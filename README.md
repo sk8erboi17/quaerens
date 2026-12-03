@@ -24,4 +24,24 @@ The goal is to turn textbook exercises into worked solutions a reader can follow
 
 Contributors interested in writing C are welcome to shape any of these areas.
 
+## Add a test
+
+1. Pick the matching folder in [tests](tests/). For an induction exercise, add this line before `\end{enumerate}` in [simple_inductions.tex](tests/sums_products_inequalities/simple_inductions.tex).
+
+   ```tex
+   \item $\displaystyle \sum_{k=1}^{n} (4k-2) = 2n^{2}$
+   ```
+
+2. Add a false variant at the same place in [false_simple_inductions.tex](tests/sums_products_inequalities/false_simple_inductions.tex). This one agrees at `n = 1` and fails at `n = 2`.
+
+   ```tex
+   \item $\displaystyle \sum_{k=1}^{n} (4k-2) = 2n^{2}+n-1$
+   ```
+
+3. From the repository root, compile and run the domain test. It reads both files automatically and prints `PASS` when the true statements are proved and the false ones are rejected.
+
+   ```sh
+   cc -std=c11 -O2 -Wall -Wextra tests/sums_products_inequalities/test_simple_inductions.c -o /tmp/quaerens-test-induction && /tmp/quaerens-test-induction
+   ```
+
 Licence: BSD 3-clause, see `LICENCE`.
