@@ -96,7 +96,7 @@
  *   14. Insiemi: notazione e albero
  *   17. Quantificatori: notazione e albero
  *   31. Matrici: notazione e albero
- *   21. Lettura degli enunciati da un file .tex
+ *   21. Lettura degli enunciati e dei vincoli sui parametri da un file .tex
  *   34. Funzioni di più variabili: notazione e albero
  *   37. Indici: notazione e albero
  *   39. Indici: metrica e componenti dichiarate
@@ -156,6 +156,7 @@ typedef enum {
     FN_ABS,     /* valore assoluto */
     FN_ARCSIN, FN_ARCCOS,  /* le inverse di seno e coseno, a valori in
                               [-pi/2, pi/2] e in [0, pi] */
+    FN_DOUBLE_FACT, /* prodotto degli interi della stessa parità fino ad a */
     FN_ARCCOT   /* l'inversa della cotangente, a valori in (0, pi) */
 } Function;
 
@@ -302,8 +303,8 @@ typedef struct {
 
 /* Un enunciato sulla derivata di una funzione: "la derivata di ordine n di
  * function, rispetto a variable, è formula". L'ordine è una lettera, quella
- * su cui si fa induzione, e allora function non la contiene e formula di
- * solito sì; oppure è un numero. Senza formula è una richiesta: "calcola la
+ * su cui si fa induzione, oppure è un numero. Nella derivata diagonale
+ * del capitolo 27o anche function contiene l'indice. Senza formula è una richiesta: "calcola la
  * derivata di function" (27k). Gli alberi stanno nell'arena. */
 typedef struct {
     int variable;     /* la lettera x rispetto a cui si deriva */
@@ -1127,14 +1128,18 @@ static Node *parse_primary(void) {
     return node_num(0);
 }
 
-/* factor := primary { '!' | '^' group } */
+/* factor := primary { '!!' | '!' | '^' group } */
 static Node *parse_factor(void) {
     Node *node = parse_primary();
     for (;;) {
         if (is_char('!')) {
             next_token();
-            if (is_char('!')) syntax("il doppio fattoriale non è supportato");
-            node = node_call(FN_FACT, node, NULL);
+            int doubled = is_char('!');
+            if (doubled) {
+                next_token();
+                if (is_char('!')) syntax("più di due punti esclamativi consecutivi: separare le operazioni con parentesi");
+            }
+            node = node_call(doubled ? FN_DOUBLE_FACT : FN_FACT, node, NULL);
         } else if (is_char('^')) {
             next_token();
             node = node_new(N_POW, node, parse_group());
@@ -1674,7 +1679,8 @@ static int parse_sequence_statement(const char *text, SequenceStatement *out) {
             out->has_since = 1;
             out->since_name = given.lhs->name;
             out->since = given.rhs->kind == N_NUM ? given.rhs->value : -given.rhs->a->value;
-        } else if (given.relation != REL_EQ) {
+        } else if (given.relation != REL_EQ && !(given.relation == REL_GT && given.lhs->kind == N_SEQ &&
+                   given.rhs->kind == N_NUM && given.rhs->value == 0)) {
             syntax("le ipotesi su una successione sono uguaglianze, più al massimo una della forma n \\ge numero");
         } else if (out->givens == MAX_GIVEN) {
             syntax("troppe ipotesi su una successione");
@@ -10173,6 +10179,42 @@ static int is_lower_bound(const char *from, const char *to, int *letter, long lo
     return q == to;
 }
 
+/* Legge l'abbreviazione con puntini dei numeri armonici. Le espressioni
+ * ai lati dei puntini vengono lette con la grammatica ordinaria, quindi
+ * graffe, spazi e le due scritture di una frazione sono equivalenti.
+ * Verifica solo la notazione di H, successione già definita nel cap. 10. */
+static int harmonic_abbreviation(const char *from, const char *to, int index) {
+    if (to - from < 8 || to - from >= 128 || *from != 'H') return 0;
+    char formula[128];
+    memcpy(formula, from, (size_t)(to - from));
+    formula[to - from] = 0;
+    const char *dots = strstr(formula, "\\dots");
+    size_t width = 5;
+    if (!dots) {
+        dots = strstr(formula, "\\cdots");
+        width = 6;
+    }
+    if (!dots) return 0;
+    char *end = (char *)dots;
+    while (end > formula && isspace((unsigned char)end[-1])) end--;
+    if (end == formula || *--end != '+') return 0;
+    *end = 0;
+    Statement head;
+    if (!parse_statement(formula, &head) || head.relation != REL_EQ || head.lhs->kind != N_SEQ || head.lhs->name != 'H' ||
+        head.lhs->a->kind != N_VAR || head.lhs->a->name != index || head.rhs->kind != N_ADD)
+        return 0;
+    Node *initial = head.rhs->a, *second = head.rhs->b;
+    if (initial->kind != N_NUM || initial->value != 1 || second->kind != N_DIV || second->a->kind != N_NUM || second->a->value != 1 ||
+        second->b->kind != N_NUM || second->b->value != 2)
+        return 0;
+    const char *tail = dots + width;
+    while (isspace((unsigned char)*tail)) tail++;
+    if (*tail++ != '+') return 0;
+    Node *last = parse_expression(tail);
+    return !syntax_error && !failure && last->kind == N_DIV && last->a->kind == N_NUM && last->a->value == 1 && last->b->kind == N_VAR &&
+           last->b->name == index;
+}
+
 /* Legge il testo [from, to) che segue la formula di un \item: prosa con
  * qualche formula tra dollari, come "per ogni intero $n\ge 2$, con $a>0$".
  *
@@ -10189,7 +10231,7 @@ static int is_lower_bound(const char *from, const char *to, int *letter, long lo
  * come "a > 0" o a parole come "pari"; 2 se c'è una formula con un segno =,
  * cioè un'altra uguaglianza. Chi chiama deve tenerne conto (vedi read_item()
  * e prove_item()). */
-static int read_conditions(const char *from, const char *to, int *variable, long long *base, int *unread, int *remark) {
+static int read_conditions(const char *from, const char *to, int *variable, long long *base, int *unread, int *remark, char *convention, size_t capacity) {
     int found = 0;
     *unread = *remark = 0;
     for (const char *p = from; p < to; ) {
@@ -10249,6 +10291,20 @@ static int read_conditions(const char *from, const char *to, int *variable, long
         /* lettera \ge numero, e nient'altro. */
         int letter;
         long long number;
+        if (found && harmonic_abbreviation(open + 1, close, *variable)) continue;
+        /* Una convenzione numerica sui fattoriali è una seconda uguaglianza:
+         * la si conserva per il controllo del motore prima del verdetto. */
+        size_t length = (size_t)(close - open - 1);
+        if (!*convention && length > 0 && length < capacity && memchr(open + 1, '!', length) && memchr(open + 1, '=', length)) {
+            int numeric = 1;
+            for (const char *q = open + 1; q < close; q++)
+                if (!isdigit((unsigned char)*q) && !isspace((unsigned char)*q) && !strchr("!()+-=", *q)) numeric = 0;
+            if (numeric) {
+                memcpy(convention, open + 1, length);
+                convention[length] = 0;
+                continue;
+            }
+        }
         if (found || !is_lower_bound(open + 1, close, &letter, &number)) {
             if (memchr(open, '=', (size_t)(close - open))) *unread = 2;
             else if (!*unread) *unread = 1;
@@ -10269,6 +10325,12 @@ typedef struct {
     int variable;               /* variabile di induzione */
     int has_base;               /* 1 se il testo indica il caso base */
     int conditional;            /* 1 se il testo pone una condizione non letta */
+    int restricted_angle;       /* angolo iniziale della ricorrenza, oppure zero */
+    int quarter_turn;           /* 1 per (0,pi/2), 0 per [0,pi] */
+    char convention[64];        /* eventuale uguaglianza numerica aggiuntiva da verificare */
+    int positive_parameter;     /* parametro dichiarato positivo prima della formula */
+    int inline_identity;        /* identità in linea seguita dal quantificatore intero */
+    int acute_angle;            /* lettera con 0 < x < pi/2 nel suffisso, oppure zero */
     int remark;                 /* 1 se un inciso tra parentesi è stato letto come commento */
     long long base;             /* il caso base, se has_base */
 } Item;
@@ -10322,6 +10384,28 @@ static int formula_append(Item *out, size_t *length, const char *prefix, const c
     *length+=a+b;item_formula[*length]=0;
     out->formula=item_formula;
     return 1;
+}
+
+/* Legge i due settori angolari indicati prima di una ricorrenza, con
+ * estremi entrambi aperti oppure entrambi chiusi. */
+static int sequence_sector(const char *from, const char *to, int *quarter) {
+    char text[48];
+    size_t used = 0;
+    for (; from < to; from++) {
+        if (isspace((unsigned char)*from)) continue;
+        if (used + 1 >= sizeof text) return 0;
+        text[used++] = *from;
+    }
+    text[used] = 0;
+    if (used > 2 && !strncmp(text, "0<", 2) && isalpha((unsigned char)text[2]) && !strcmp(text + 3, "<\\pi/2")) {
+        *quarter = 1;
+        return text[2];
+    }
+    if (used > 4 && !strncmp(text, "0\\le", 4) && isalpha((unsigned char)text[4]) && !strcmp(text + 5, "\\le\\pi")) {
+        *quarter = 0;
+        return text[4];
+    }
+    return 0;
 }
 
 /* Legge un \item che definisce una successione per ricorrenza e ne afferma
@@ -10387,18 +10471,22 @@ static const char *read_sequence_item(const char *item, const char *end, Item *o
         int letter;
         long long number;
         while (first < close && isspace((unsigned char)*first)) first++;
-        if (!since && is_lower_bound(open, close, &letter, &number)) {
+        int sector=!givens && !*unread ? sequence_sector(open,close,&out->quarter_turn) : 0;
+        if (sector && !out->restricted_angle) {
+            out->restricted_angle=sector;
+        } else if (!since && is_lower_bound(open, close, &letter, &number)) {
             char bound[48];
             snprintf(bound, sizeof bound, ", %c \\ge %lld", letter, number);
             if (!givens || !formula_append(out, &length, bound, open, open)) return givens ? long_text : PROSE;
             since = 1;
-        } else if (close - first > 2 && isalpha((unsigned char)first[0]) && first[1] == '_' && memchr(first, '=', (size_t)(close - first))) {
+        } else if (close - first > 2 && isalpha((unsigned char)first[0]) && first[1] == '_' && (memchr(first, '=', (size_t)(close - first)) || memchr(first, '>', (size_t)(close - first)))) {
             if (!formula_append(out, &length, givens++ ? ", " : "", open, close)) return long_text;
         } else {
             *unread = 1;
         }
     }
     if (!closed) return PROSE;
+    if (*unread) out->restricted_angle=0;
 
     /* 21c. Le tesi. */
     for (;;) {
@@ -10417,18 +10505,199 @@ static const char *read_sequence_item(const char *item, const char *end, Item *o
     return claims ? NULL : PROSE;
 }
 
+/* Legge un'ipotesi angolare dal suffisso completo di una formula.
+ * Il suffisso deve consistere del quantificatore intero e di una sola
+ * condizione congiunta. In questo modo una disgiunzione o una frase
+ * successiva non può diventare per errore un'ipotesi più forte.
+ * Ritorna la lettera dell'angolo acuto, oppure zero. */
+static int acute_angle_condition(const char *tail, const char *end) {
+    const char *first = memchr(tail, '$', (size_t)(end - tail));
+    if (!first) return 0;
+    char prefix[64];
+    size_t before = 0;
+    for (const char *p = tail; p < first; p++) {
+        if (isspace((unsigned char)*p)) continue;
+        if (before + 1 >= sizeof prefix) return 0;
+        prefix[before++] = *p;
+    }
+    prefix[before] = 0;
+    const char *words = prefix;
+    if (!strncmp(words, "{\\small", 7)) words += 7;
+    if (strcmp(words, "perogni") && strcmp(words, "perogniintero")) return 0;
+    const char *last = memchr(first + 1, '$', (size_t)(end - first - 1));
+    if (!last) return 0;
+    char suffix[96];
+    size_t used = 0;
+    for (const char *p = last + 1; p < end; p++) {
+        if (isspace((unsigned char)*p)) continue;
+        if (used + 1 >= sizeof suffix) return 0;
+        suffix[used++] = *p;
+    }
+    suffix[used] = '\0';
+    /* La condizione del quadrante è aperta in entrambi gli estremi. */
+    const char *p = suffix;
+    if (*p == ',') p++;
+    if (strncmp(p, "con$0<", 6)) return 0;
+    p += 6;
+    int x = (unsigned char)*p;
+    if (!isalpha(x) || !p[1] || strncmp(p + 1, "<\\pi/2$", 7)) return 0;
+    p += 8;
+    if (*p == '.') p++;
+    if (*p == '}') p++;
+    return *p ? 0 : x;
+}
+
+/* Salta gli spazi e i commenti LaTeX tra l'item, l'etichetta e la formula. */
+static const char *item_content(const char *p, const char *end) {
+    while (p < end) {
+        if (isspace((unsigned char)*p)) { p++; continue; }
+        if (*p != '%') break;
+        while (p < end && *p != '\n' && *p != '\r') p++;
+    }
+    return p;
+}
+
+/* Legge le frasi aritmetiche con quantificatore iniziale e le traduce
+ * nei predicati unari integer, even, odd. Per la divisibilità costruisce
+ * il quoziente; il motore dovrà verificare anche che il divisore sia intero
+ * e non nullo. Deve consumare l'intera frase, senza tralasciare altre tesi. */
+static int arithmetic_item(const char *item, const char *end, Item *out) {
+    if (end - item < 9 || strncmp(item, "Per ogni ", 9)) return 0;
+    const char *p = item_content(item + 9, end);
+    if (p == end || *p != '$') return 0;
+    const char *q = tex_find(p + 1, end, "$");
+    if (!q || !is_lower_bound(p + 1, q, &out->variable, &out->base)) return 0;
+    p = item_content(q + 1, end);
+    if (p < end && *p == ',') p = item_content(p + 1, end);
+    int floor = 0;
+    if (end - p >= 10 && !strncmp(p, "il numero ", 10))
+        p = item_content(p + 10, end);
+    else if (end - p >= 16 && !strncmp(p, "la parte intera ", 16)) {
+        floor = 1;
+        p = item_content(p + 16, end);
+    }
+    if (p == end || *p != '$') return 0;
+    const char *first = p + 1, *last = tex_find(first, end, "$");
+    if (!last) return 0;
+    p = item_content(last + 1, end);
+    const char *divisor = NULL, *stop = NULL, *predicate = NULL;
+    if (!floor && end - p >= 15 && !strncmp(p, "divide l'intero", 15)) {
+        divisor = first;
+        stop = last;
+        p = item_content(p + 15, end);
+        if (p == end || *p != '$') return 0;
+        first = p + 1;
+        last = tex_find(first, end, "$");
+        if (!last) return 0;
+        p = item_content(last + 1, end);
+        predicate = "\\operatorname{integer}{";
+    } else {
+        const char *const flags[] = {"è un intero pari", "è pari", "è un intero dispari", "è dispari"};
+        for (int j = 0; j < 4; j++) {
+            size_t len = strlen(flags[j]);
+            if ((size_t)(end - p) >= len && !strncmp(p, flags[j], len)) {
+                predicate = j < 2 ? "\\operatorname{even}{" : "\\operatorname{odd}{";
+                p = item_content(p + len, end);
+                break;
+            }
+        }
+        if (!predicate || (floor && ((size_t)(last - first) < 12 || strncmp(first, "\\left\\lfloor", 12)))) return 0;
+    }
+    if (p < end && *p == '.') p = item_content(p + 1, end);
+    if (p != end) return 0;
+    size_t length = 0;
+    if (!formula_append(out, &length, predicate, first, first) || !formula_append(out, &length, divisor ? "(" : "", first, last)) return 0;
+    if (divisor && (!formula_append(out, &length, ")/(", divisor, stop) || !formula_append(out, &length, ")", first, first))) return 0;
+    if (!formula_append(out, &length, "}", first, first)) return 0;
+    out->has_base = 1;
+    out->conditional = out->remark = out->acute_angle = 0;
+    return 1;
+}
+
+/* Legge un elenco di dichiarazioni di parametri prima dei due punti.
+ * Conserva la singola positività utilizzabile per il quadrante; le altre
+ * dichiarazioni devono dire esplicitamente che una lettera è reale. */
+static const char *parameter_preamble(const char *item, const char *end, int *positive) {
+    if (end - item < 5 || strncmp(item, "Per $", 5)) return item;
+    const char *p = item + 4;
+    int letter = 0;
+    while (p < end && *p == '$') {
+        const char *q = tex_find(p + 1, end, "$");
+        if (!q || q - p < 3 || !isalpha((unsigned char)p[1])) return item;
+        if (q - p == 4 && !strncmp(p + 2, ">0", 2) && !letter)
+            letter = p[1];
+        else if ((size_t)(q - p - 2) != strlen("\\in\\mathbb{R}") || strncmp(p + 2, "\\in\\mathbb{R}", (size_t)(q - p - 2)))
+            return item;
+        p = item_content(q + 1, end);
+        if (p < end && *p == ':') {
+            p = item_content(p + 1, end);
+            if (letter && p < end && *p == '$') {
+                *positive = letter;
+                return p;
+            }
+            return item;
+        }
+        if (p == end || *p != ',') return item;
+        p = item_content(p + 1, end);
+    }
+    return item;
+}
+
+/* Una formula in linea diventa un enunciato quando è seguita dal suo
+ * quantificatore completo. Si ammette un solo vincolo matematico aggiunto
+ * con "con". Se questo nomina i, la lettera resta un parametro dichiarato.
+ * Ritorna 2 per il contesto con i libera, 1 per quello con i dichiarata. */
+static int quantified_inline_tail(const char *p, const char *end) {
+    p = item_content(p, end);
+    if (end - p < 8 || strncmp(p, "per ogni", 8)) return 0;
+    p = item_content(p + 8, end);
+    if (p == end || *p != '$') return 0;
+    const char *q = tex_find(p + 1, end, "$");
+    int n;
+    long long base;
+    if (!q || !is_lower_bound(p + 1, q, &n, &base)) return 0;
+    int mode = n == 'i' ? 1 : 2;
+    p = item_content(q + 1, end);
+    int bracket = p < end && *p == '(';
+    if (bracket || (p < end && *p == ',')) p = item_content(p + 1, end);
+    if (end - p >= 3 && !strncmp(p, "con", 3)) {
+        p = item_content(p + 3, end);
+        if (p == end || *p != '$' || !(q = tex_find(p + 1, end, "$"))) return 0;
+        int inequality = 0;
+        for (const char *t = p + 1; t < q; t++) {
+            if (*t == '<' || *t == '>') inequality = 1;
+            if (*t == 'i') mode = 1;
+            if (*t == '\\') {
+                const char *cmd = t + 1;
+                while (t + 1 < q && isalpha((unsigned char)t[1])) t++;
+                size_t len = (size_t)(t + 1 - cmd);
+                inequality |= (len == 2 && !memcmp(cmd, "ne", 2)) || (len == 3 && !memcmp(cmd, "neq", 3));
+            }
+        }
+        if (!inequality) return 0;
+        p = item_content(q + 1, end);
+    } else if (bracket)
+        return 0;
+    if (bracket) {
+        if (p == end || *p != ')') return 0;
+        p = item_content(p + 1, end);
+    }
+    if (p < end && *p == '.') p = item_content(p + 1, end);
+    return p == end ? mode : 0;
+}
+
 /* Estrae in *out l'enunciato contenuto nel testo [item, end) di un \item.
  * Ritorna NULL se riesce; altrimenti ritorna il motivo, in italiano, per cui
  * il testo non è un enunciato utilizzabile. Il testo di out e valido fino
  * alla chiamata successiva, anche se nel frattempo prove azzera l'arena. */
 static const char *read_item(const char *item, const char *end, Item *out) {
-    out->formula=NULL;
-    /* Prima della formula sono ammessi spazi e commenti: un \item seguito
-     * da una nota sulla fonte resta lo stesso enunciato. */
-    while (item < end) {
-        if (isspace((unsigned char)*item)) { item++; continue; }
-        if (*item != '%') break;
-        while (item < end && *item != '\n' && *item != '\r') item++;
+    memset(out,0,sizeof *out);
+    item = item_content(item, end);
+    if (arithmetic_item(item,end,out)) return NULL;
+    item=parameter_preamble(item,end,&out->positive_parameter);
+    if (item < end && *item == '(') {
+        const char *close = memchr(item+1,')',(size_t)(end-item-1));
+        if (close && is_remark(item+1,close)) item=item_content(close+1,end);
     }
 
     /* Individua la formula: \[ ... \] oppure $\displaystyle ... $. Un \item
@@ -10442,13 +10711,20 @@ static const char *read_item(const char *item, const char *end, Item *out) {
         stop = tex_find(start, end, "\\]");
         closing = 2;
     } else if (item < end && *item == '$') {
-        /* In linea, la formula è l'enunciato solo se lo dice \displaystyle,
-         * oppure se comincia con il segno di derivata, che non può essere
-         * altro che l'inizio di un enunciato. */
+        /* Una formula in linea è introdotta da \displaystyle, dal segno
+         * di derivata, oppure è un'identità seguita dal quantificatore
+         * completo che specifica l'indice. */
         start = item + 1;
         while (start < end && isspace((unsigned char)*start)) start++;
-        if (strncmp(start, "\\displaystyle", 13) != 0 && !starts_with_derivative(start)) return PROSE;
         stop = tex_find(start, end, "$");
+        if (strncmp(start, "\\displaystyle", 13) != 0 && !starts_with_derivative(start)) {
+            const char *after = stop ? item_content(stop+1,end) : end;
+            if (!stop || (size_t)(end-after)<8 || strncmp(after,"per ogni",8) ||
+                !memchr(start,'=',(size_t)(stop-start))) return PROSE;
+            out->inline_identity=quantified_inline_tail(after,end);
+            if (!out->inline_identity) return PROSE;
+            if (out->positive_parameter) out->inline_identity=1;
+        }
     } else {
         const char *problem = read_sequence_item(item, end, out, &tail, &given_unread);
         if (problem) return problem;
@@ -10470,9 +10746,11 @@ static const char *read_item(const char *item, const char *end, Item *out) {
     int unread;
     out->variable = 'n';
     out->base = 0;
-    out->has_base = read_conditions(tail, end, &out->variable, &out->base, &unread, &out->remark);
-    out->conditional = unread == 1 || given_unread;
+    out->has_base = read_conditions(tail, end, &out->variable, &out->base, &unread, &out->remark,out->convention,sizeof out->convention);
+    out->conditional = unread == 1 || given_unread || out->restricted_angle || out->positive_parameter;
+    out->acute_angle = out->has_base && !given_unread ? acute_angle_condition(tail,end) : 0;
     if (unread == 2) return "dopo la formula ce n'è un'altra con un segno =: un \\item deve contenere un solo enunciato";
+    if (out->inline_identity && !out->has_base) return PROSE;
     return NULL;
 }
 

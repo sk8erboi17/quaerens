@@ -117,12 +117,14 @@ static const Reading readings[] = {
     {" Sia $0\\le x\\le\\pi$, $a_0=\\cos x$ e $a_{n+1}=\\sqrt{\\dfrac{1+a_n}{2}}$. Allora $a_n=\\cos\\left(\\dfrac{x}{2^n}\\right)$ per ogni $n\\ge0$.",
      "a_0=\\cos x, a_{n+1}=\\sqrt{\\dfrac{1+a_n}{2}} \\implies a_n=\\cos\\left(\\dfrac{x}{2^n}\\right)", 1, 1, 0},
     {" Sia $a_0>0$ e $a_{n+1}=a_n^2$. Allora $\\ln a_n=2^n\\ln a_0$ per ogni $n\\ge0$.",
-     "a_{n+1}=a_n^2 \\implies \\ln a_n=2^n\\ln a_0", 1, 1, 0},
+     "a_0>0, a_{n+1}=a_n^2 \\implies \\ln a_n=2^n\\ln a_0", 0, 1, 0},
     {" Let $a_0=1$ and $a_{n+1}=2a_n$. Then $a_n=2^n$.", "a_0=1, a_{n+1}=2a_n \\implies a_n=2^n", 0, 0, 0},
     {" Let $a_0=1$ and $a_{n+1}=2a_n$. Then $a_n=2^n$ if $n$ is even.", "a_0=1, a_{n+1}=2a_n \\implies a_n=2^n", 1, 0, 0},
 
-    /* Non sono enunciati di questa forma: restano prosa. */
-    {" Per ogni $n\\ge0$ il numero $\\left(1+\\sqrt3\\right)^n+\\left(1-\\sqrt3\\right)^n$ è un intero pari.", NULL, 0, 0, 0},
+    /* La parità diventa un predicato sull’espressione indicizzata. */
+    {" Per ogni $n\\ge0$ il numero $\\left(1+\\sqrt3\\right)^n+\\left(1-\\sqrt3\\right)^n$ è un intero pari.", "\\operatorname{even}{\\left(1+\\sqrt3\\right)^n+\\left(1-\\sqrt3\\right)^n}", 0, 1, 0},
+
+    /* Le frasi seguenti restano prosa. */
     {" Sia $a_0=1$ e $a_{n+1}=2a_n$.", NULL, 0, 0, 0},
     {" Sia $a_0=1$ e $a_{n+1}=2a_n$. Allora esiste $n$ con $a_n>100$.", NULL, 0, 0, 0},
     {" Let $x>0$. Then $x^2>0$.", NULL, 0, 0, 0},

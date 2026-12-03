@@ -258,8 +258,8 @@
  *     la regola di valutazione nel capitolo 11.
  *   - Identità tra i termini di una successione, come quella di Cassini per
  *     Fibonacci, F(n) F(n+2) - F(n+1)^2 = (-1)^{n+1}: gli atomi F(n) e F(n+1)
- *     sono trattati come lettere indipendenti. Servirebbe dimostrarle per
- *     induzione come lemmi e usarle nel test di annullamento (capitolo 12).
+ *     sono in genere lettere indipendenti. Nel controllo delle arcotangenti
+ *     il capitolo 12 decide invarianti polinomiali di ricorrenze di ordine due.
  *   - Somme il cui termine dipende anche da n: passando da n a n+1 cambiano
  *     tutti i termini, non solo l'ultimo. Fanno eccezione quelle con
  *     \binom{n}{k} per potenze con k all'esponente, che il teorema del
@@ -269,8 +269,8 @@
  *   - Enunciati in prosa: non sono una formula sola. Delle derivate si
  *     leggono quelle scritte con il segno di Leibniz, in testa alla
  *     formula o dentro un'espressione (capitolo 27), non f'(x); nelle
- *     formule n-esime mancano il doppio fattoriale e le funzioni che
- *     cambiano con n. Per confrontare una derivata con la forma stampata
+ *     formule n-esime si riducono i doppi fattoriali di parità nota e si
+ *     usa Leibniz quando la funzione cambia con n per un fattore affine. Per confrontare una derivata con la forma stampata
  *     sui libri il test di annullamento usa i segni che dà il dominio
  *     (11q); mancano quelli che vengono da altro, come 1 - \cos x >= 0
  *     dall'immagine del coseno, e la radice di un prodotto di fattori il cui
@@ -567,12 +567,13 @@
  *   27. Derivate: dimostrarle, calcolarle, usarle negli studi di funzione
  *   28. Insiemi qualsiasi: modelli finiti anche con SAT, istanze, uguali al posto di uguali
  *   29. Limiti
- *   30. Integrali: primitive, integrali definiti e impropri
+ *   30. Integrali: primitive, estremi, momenti beta e medie di Fourier
  *   32. Algebra lineare esatta: matrici a elementi razionali
  *   33. Sistemi lineari: l'insieme delle soluzioni, anche con un parametro
  *   35. Funzioni di più variabili: derivate parziali, gradiente, hessiana
  *   36. Punti critici, e l'ingresso delle funzioni di più variabili
  *   38. Identità con gli indici: il conto su tutti i valori
+ *   42. Induzioni con parametri analitici e controlli indipendenti
  *   20. Dimostrare un enunciato
  *   41. La spiegazione scritta                              (output.c)
  *   22. Il documento finale                                 (output.c)
@@ -2221,11 +2222,39 @@ static Rat eval_body(const Node *node, Rat index) {
     return value;
 }
 
+/* Con dati e coefficienti non negativi ogni termine futuro è non negativo.
+ * Ottenuta una finestra interamente positiva, resta tale se almeno un
+ * coefficiente è positivo. Si propagano solo i segni, senza overflow.
+ * Ritorna 2 per positivo dalla soglia, 1 per non negativo, zero se ignoto. */
+static int recurrence_sign(const Atom *a, long long base) {
+    const Sequence *s = &library[a->id];
+    __int128 first = (__int128)a->dilation * base + a->offset;
+    if (a->dilation < 0 || first < 0) return 0;
+    int window[MAX_ORDER], active = 0;
+    for (int j = 0; j < s->order; j++) {
+        if (s->init[j] < 0 || s->coef[j] < 0) return 0;
+        window[j] = s->init[j] > 0;
+        active |= s->coef[j] > 0;
+    }
+    for (int k = 0; active && k <= first && k <= 2 * MAX_ORDER; k++) {
+        int all = 1, next = 0;
+        for (int j = 0; j < s->order; j++) {
+            all &= window[j];
+            next |= window[j] && s->coef[s->order - 1 - j] > 0;
+        }
+        if (all) return 2;
+        for (int j = 1; j < s->order; j++) window[j - 1] = window[j];
+        window[s->order - 1] = next;
+    }
+    return 1;
+}
+
 /* Ritorna 1 se l'atomo è non negativo per ogni n ammesso: n stesso, quando
  * parte da zero o più; la lettera ausiliaria; le potenze di un numero primo;
  * i prodotti di fattori positivi. */
 static int atom_is_nonnegative(int atom) {
     const Atom *a = &atoms[atom];
+    if (a->kind == ATOM_REC) return recurrence_sign(a,domain_floor)>0;
     if (a->kind == ATOM_VAR) return a->id == VAR_SLACK || (a->id == induction_var && domain_floor >= 0);
     if (a->kind == ATOM_BIGOP) return a->positive;
     return a->kind == ATOM_POW && a->base == BASE_PRIME;
@@ -2257,25 +2286,30 @@ static int poly_is_real(Poly p) {
 }
 
 /* Ritorna 1 se p è evidentemente positivo: una somma di termini non negativi
- * con coefficiente positivo, uno dei quali è una costante. Un termine è non
+ * con coefficiente positivo, almeno uno strettamente positivo (una costante
+ * oppure un prodotto di termini di ricorrenza strettamente positivi). Un termine è non
  * negativo se ogni suo fattore è un atomo non negativo oppure una potenza pari
  * di un atomo reale, come x^2.
  *
  * È una condizione sufficiente, non necessaria: n^2 - n + 1 è positivo ma non
  * la soddisfa. */
 static int poly_is_positive(Poly p) {
-    int constant = 0;
+    int some_positive = 0;
     for (int i = 0; i < p.count; i++) {
         const Term *t = &p.term[i];
         if (t->coef.im.num != 0 || t->coef.re.num <= 0) return 0;
+        int strictly_positive=1;
         for (int f = 0; f < t->mono.count; f++) {
             const Factor *factor = &t->mono.factor[f];
             int even = factor->exp.den == 1 && factor->exp.num % 2 == 0;
-            if (!atom_is_nonnegative(factor->atom) && !(even && atom_is_real(factor->atom))) return 0;
+            const Atom *atom=&atoms[factor->atom];
+            int known=atom->kind==ATOM_REC ? recurrence_sign(atom,domain_floor) : atom_is_nonnegative(factor->atom);
+            if (!known && !(even && atom_is_real(factor->atom))) return 0;
+            strictly_positive &= known==2;
         }
-        if (t->mono.count == 0) constant = 1;
+        some_positive |= strictly_positive;
     }
-    return constant;
+    return some_positive;
 }
 
 /* Ritorna 1 se il corpo di node è positivo per ogni indice da lower in su.
@@ -3708,6 +3742,16 @@ static Rat eval_call(const Node *node) {
 
     Rat x = eval(argument);
     switch ((Function)node->op) {
+    case FN_DOUBLE_FACT: {
+        long long k;
+        if (!rat_integer(x,&k) || k < -1 || k > MAX_UNROLL) {
+            fail("il doppio fattoriale richiede un indice intero da -1 in su entro il limite di calcolo");
+            return rat_int(0);
+        }
+        Rat product=rat_int(1);
+        for (; k>1 && !failure; k-=2) product=rat_mul(product,rat_int(k));
+        return product;
+    }
     case FN_FACT:
         return eval_sequence('!', x);
 
@@ -4228,6 +4272,58 @@ static int log_combination_vanishes(Poly p) {
     return 1;
 }
 
+/* Separa le componenti dei coefficienti lasciando i monomi nell'ordine
+ * canonico già acquisito. I termini con componente nulla vengono omessi. */
+static Poly coefficient_component(Poly p, int imaginary) {
+    Term *terms = terms_alloc(p.count);
+    if (!terms) return (Poly){0, NULL};
+    int used = 0;
+    for (int j = 0; j < p.count; j++) {
+        Frac c = imaginary ? p.term[j].coef.im : p.term[j].coef.re;
+        if (c.num) {
+            terms[used] = p.term[j];
+            terms[used++].coef = num_frac(c);
+        }
+    }
+    return (Poly){used, terms};
+}
+
+/* 12c. Invarianti polinomiali di una ricorrenza lineare del secondo
+ * ordine. La coppia di termini consecutivi avanza per una trasformazione
+ * lineare, anche quando si procede a blocchi di più indici. I monomi di
+ * grado al più d nelle due coordinate formano quindi uno spazio stabile
+ * di D=(d+1)(d+2)/2 dimensioni. Per Cayley--Hamilton ogni combinazione
+ * di tali monomi soddisfa una ricorrenza monica di ordine D. Se D valori
+ * consecutivi sono nulli lo sono tutti. Si calcolano esattamente; se i
+ * coefficienti crescono troppo si rinuncia. */
+static int recurrence_invariant(Poly p) {
+    int sequence = -1, degree = 0, ids[2] = {-1, -1};
+    long long stride = 0;
+    for (int i = 0; i < p.count; i++) {
+        int total = 0;
+        for (int j = 0; j < p.term[i].mono.count; j++) {
+            Factor f = p.term[i].mono.factor[j];
+            const Atom *a = &atoms[f.atom];
+            if (a->kind != ATOM_REC || a->offset < 0 || a->offset > 1 || library[a->id].order != 2 || f.exp.den != 1 || f.exp.num < 0 ||
+                f.exp.num > MAX_ORDER || (sequence >= 0 && (sequence != a->id || stride != a->dilation)))
+                return 0;
+            sequence = (int)a->id;
+            stride = a->dilation;
+            ids[a->offset] = f.atom;
+            total += (int)f.exp.num;
+        }
+        if (total > degree) degree = total;
+    }
+    if (domain_floor<0 || sequence<0 || degree>MAX_ORDER || stride<1 || stride>MAX_ORDER) return 0;
+    for (int k=0;k<(degree+1)*(degree+2)/2;k++) {
+        Rat value={p,poly_const(num_int(1))};
+        for (int j=0;j<2;j++)
+            if (ids[j]>=0) value=poly_substitute(value.num,ids[j],eval_recurrence(sequence,rat_int(k*stride+j)));
+        if (failure || value.num.count) return 0;
+    }
+    return 1;
+}
+
 /* Ritorna 1 se p, non nullo, è una combinazione di arcotangenti che vale zero
  * per la regola 12c.
  *
@@ -4315,8 +4411,12 @@ static int arctan_combination_vanishes(Poly p) {
         if (failure || !proper) return 0;
 
         /* V reale, e V Q positivo. */
-        for (int k = 0; k < v.count; k++)
-            if (v.term[k].coef.im.num != 0) return 0;
+        for (int j=0;j<v.count;j++) {
+            if (!v.term[j].coef.im.num) continue;
+            if (!recurrence_invariant(coefficient_component(v,1)) || failure) return 0;
+            v=coefficient_component(v,0);
+            break;
+        }
         if (!poly_is_positive(poly_mul(v, q))) return 0;
     }
     return 1;
@@ -4883,6 +4983,7 @@ static int condition_holds(Requirement kind, Poly p, long long base, long long *
 static int atom_is_positive(int atom, long long base) {
     const Atom *a = &atoms[atom];
     long long where;
+    if (a->kind == ATOM_REC) return recurrence_sign(a,base)==2;
     if (a->kind == ATOM_VAR) return a->id == VAR_PI || (a->id == induction_var && base >= 1);
     if (a->kind == ATOM_BIGOP) return a->positive;
     if (a->kind == ATOM_ATAN) {
@@ -4908,7 +5009,7 @@ static int atom_never_zero(int atom, long long base, long long *where) {
     if (a->kind == ATOM_VAR) return a->id == VAR_PI ? 1 : -1;
     if (a->kind == ATOM_BIGOP) return a->positive ? 1 : -1;
     if (a->kind == ATOM_ATAN) return condition_holds(NEVER_ZERO, atan_args[a->id].num, base, where);
-    if (a->kind == ATOM_REC) return -1;
+    if (a->kind == ATOM_REC) return recurrence_sign(a,base)==2 ? 1 : -1;
     if (a->base == BASE_PRIME || (a->kind == ATOM_POW && a->base == BASE_EI)) return 1;
     Poly inner = a->base == BASE_ATOM ? rat_atom((int)a->id).num : base_polys[a->id];
     if (a->kind == ATOM_POW) return condition_holds(NEVER_ZERO, inner, base, where);
@@ -6160,7 +6261,7 @@ static int node_precedence(const Node *n) {
     case N_BIGOP: return 2;
     case N_MUL: return 3;
     case N_POW: return 4;
-    case N_CALL: return n->op == FN_FACT ? 4 : 5;
+    case N_CALL: return n->op == FN_FACT || n->op == FN_DOUBLE_FACT ? 4 : 5;
     case N_NUM: return n->value < 0 ? 1 : 5;
     default: return 5;
     }
@@ -6263,9 +6364,9 @@ static void put_node(const Node *n, int need) {
         break;
     }
     case N_CALL:
-        if (n->op == FN_FACT) {
+        if (n->op == FN_FACT || n->op == FN_DOUBLE_FACT) {
             put_node(n->a, 5);
-            proof_add("!");
+            proof_add(n->op == FN_FACT ? "!" : "!!");
         } else if (n->op == FN_BINOM) {
             proof_add("\\binom{");
             put_node(n->a, 0);
@@ -6557,6 +6658,22 @@ typedef struct {
 static void proof_cut(size_t length) {
     proof_length = length;
     proof_text[length] = 0;
+}
+
+/* Mette in text, di size byte, l'albero node scritto da put_node() (capitolo
+ * 13), che lo scrive in modo che si rilegga uguale. Ritorna 0 se non ci
+ * sta. Il testo della dimostrazione in corso non cambia. */
+static int node_latex(const Node *node, char *text, size_t size) {
+    size_t start = proof_length;
+    put_node(node, 0);
+    size_t length = proof_length - start;
+    int fits = proof_length < PROOF_BYTES - 1 && length < size;
+    if (fits) {
+        memcpy(text, proof_text + start, length);
+        text[length] = 0;
+    }
+    proof_cut(start);
+    return fits;
 }
 
 /* Scrive il membro `side` dell'enunciato con la variabile di induzione
@@ -26462,6 +26579,105 @@ static int put_inequality_case(const Statement *statement, long long c, int firs
     return sound;
 }
 
+/* 25d. Quando U=V, U>0 e P=R+C ln(A/B), basta una minorazione del
+ * logaritmo per dimostrare P>=0. Per t>0 vale ln(t)>=(t-1)/t
+ * (la differenza ha minimo in 1). Per t>=1 vale ln(t)>=2(t-1)/(t+1),
+ * perché la derivata della differenza è (t-1)^2/[t(t+1)^2].
+ * Per 0<t<=1 vale ln(t)>=(t-1)/sqrt(t): posto t=exp(-2s) equivale
+ * a sinh(s)>=s per s>=0, che segue da cosh(s)>=1.
+ *
+ * Raccoglie due logaritmi con coefficienti opposti. Sostituisce in claim
+ * la condizione sufficiente, con tutte le ipotesi da dare alla tabella.
+ * Ritorna la spiegazione, oppure NULL conservando la domanda originale. */
+static const char *logarithmic_step(const InequalityStep *step, char *claim, size_t size) {
+    if (!poly_equal(step->u, step->v) || !step->u.count) return NULL;
+    int present = 0;
+    for (int i = 0; i < step->p.count && !present; i++)
+        for (int j = 0; j < step->p.term[i].mono.count; j++)
+            if (atoms[step->p.term[i].mono.factor[j].atom].kind == ATOM_LN) {
+                present = 1;
+                break;
+            }
+    if (!present) return NULL;
+    int logs[2] = {-1, -1};
+    Term *group[3];
+    int used[3] = {0};
+    for (int j = 0; j < 3; j++)
+        if (!(group[j] = terms_alloc(step->p.count))) return NULL;
+    for (int i = 0; i < step->p.count; i++) {
+        Term term = step->p.term[i];
+        int which = -1;
+        for (int j = 0; j < term.mono.count; j++) {
+            Factor f = term.mono.factor[j];
+            if (atoms[f.atom].kind != ATOM_LN) continue;
+            if (which >= 0 || f.exp.num != 1 || f.exp.den != 1) return NULL;
+            which = f.atom;
+        }
+        if (which < 0) {
+            group[2][used[2]++] = term;
+            continue;
+        }
+        int slot = logs[0] == -1 || logs[0] == which ? 0 : 1;
+        if (logs[slot] != -1 && logs[slot] != which) return NULL;
+        logs[slot] = which;
+        term.mono = mono_with_exponent(&term.mono, which, frac_int(0));
+        group[slot][used[slot]++] = term;
+    }
+    Poly coefficient[2] = {{used[0], group[0]}, {used[1], group[1]}}, rest = {used[2], group[2]};
+    /* La rimozione dell'atomo può cambiare l'ordine lessicografico. */
+    for (int j = 0; j < 2; j++) coefficient[j] = poly_finish(group[j], step->p.count, used[j]);
+    if (logs[1] < 0 || !coefficient[0].count || !poly_equal(coefficient[0], poly_negate(coefficient[1]))) return NULL;
+
+    /* Il segno del primo coefficiente sceglie solo l'orientamento da
+     * tentare. Che C sia effettivamente positivo viene chiesto alla tabella. */
+    int pos = coefficient[0].term[0].coef.re.num >= 0 ? 0 : 1;
+    Poly c = coefficient[pos], a = ln_base(logs[pos]).num, b = ln_base(logs[1 - pos]).num;
+    Poly diff = poly_add(a, b, 1), scaled = poly_mul(c, diff);
+    Poly bound = poly_add(poly_mul(a, rest), scaled, 0);
+    const char *why = "For $t>0$, $\\ln t\\ge(t-1)/t$.";
+    size_t mark = proof_length;
+    unwritable = 0;
+    proof_add("(");
+    put_terms(step->u);
+    proof_add(")>0 \\land (");
+    put_terms(c);
+    proof_add(")\\ge0 \\land (");
+    put_terms(a);
+    proof_add(")>0 \\land (");
+    put_terms(b);
+    proof_add(")>0");
+
+    if (!poly_vanishes(bound)) {
+        Poly middle = poly_add(poly_mul(poly_add(a, b, 0), rest), poly_add(scaled, scaled, 0), 0);
+        if (poly_vanishes(middle)) {
+            bound = middle;
+            proof_add(" \\land (");
+            put_terms(diff);
+            proof_add(")\\ge0");
+            why = "For $t\\ge1$, $\\ln t\\ge 2(t-1)/(t+1)$ by differentiation.";
+        } else {
+            Poly square = poly_add(poly_mul(poly_mul(a, b), poly_mul(rest, rest)), poly_mul(scaled, scaled), 1);
+            if (poly_vanishes(square)) {
+                bound = square;
+                proof_add(" \\land (");
+                put_terms(diff);
+                proof_add(")\\le0 \\land (");
+                put_terms(rest);
+                proof_add(")\\ge0");
+                why = "For $0<t\\le1$, $\\ln t\\ge(t-1)/\\sqrt t$ since $\\sinh s\\ge s$ for $s=-\\ln(t)/2$. The nonnegative sides can be "
+                      "compared after squaring.";
+            }
+        }
+    }
+    proof_add(" \\land (");
+    put_terms(poly_reduce_radicals(bound, 0));
+    proof_add(")\\ge0");
+    int fits = !failure && !unwritable && proof_length < PROOF_BYTES - 1 && proof_length - mark < size;
+    if (fits) memcpy(claim, proof_text + mark, proof_length - mark + 1);
+    proof_cut(mark);
+    return fits ? why : NULL;
+}
+
 /* Il lavoro di prove_inequality() che non riguarda la tabella dei segni,
  * sull'enunciato già analizzato: i primi valori (25a e la verifica
  * indipendente), "definito per ogni n", l'identità del passo (25b) e la
@@ -26473,7 +26689,7 @@ static int put_inequality_case(const Statement *statement, long long c, int firs
  * *start mette l'n da cui parte il passo (n1 nel teorema), che non è mai
  * minore di floor. Ogni altro verdetto è già quello definitivo. */
 static Verdict inequality_plan(const Statement *statement, int variable, int has_base, long long base, long long floor,
-                               long long *start, char *question, size_t size) {
+                               long long *start, char *question, size_t size, int *log_attempt) {
     static char text[256];
     Verdict verdict = {UNSUPPORTED, variable, base, 0, NULL, NULL, NULL, NULL, NULL, NULL};
     int strict = statement->relation == REL_GT || statement->relation == REL_LT;
@@ -26576,6 +26792,11 @@ static Verdict inequality_plan(const Statement *statement, int variable, int has
         found = !problem;
     }
     failure = NULL;
+    Scratch log_mark=scratch_mark();
+    const char *log_bound = found && !strict && *log_attempt ? logarithmic_step(&step, claim, sizeof claim) : NULL;
+    scratch_drop(log_mark);
+    failure=NULL;
+    *log_attempt=log_bound!=NULL;
     int length = found ? snprintf(question, size, "\\forall %c \\in \\mathbb{R}\\ (%c \\ge %lld \\implies (%s))", variable, variable, *start, claim) : 0;
     if (!found || length <= 0 || (size_t)length >= size) {
         verdict.reason = found ? "il passo induttivo è troppo lungo da scrivere" : problem;
@@ -26627,6 +26848,7 @@ static Verdict inequality_plan(const Statement *statement, int variable, int has
     }
 
     /* La conclusione, che poggia sulla tabella dei segni scritta dopo. */
+    if (log_bound) proof_add("\\item Collect the two logarithms into a positive argument ratio. %s\n", log_bound);
     proof_add("\\item The sign table below shows that $%s$ for every real number $%c \\ge %lld$. ", claim, variable, *start);
     if (!poly_is_one(step.u)) proof_add("There a comparison holds only where its sides have a value, so the factor of $D_{%c + 1}$ is not zero. ", variable);
     if (plain) proof_add("Hence $D_{%c + 1} %s 0$.\n", variable, sign);
@@ -26702,7 +26924,7 @@ static Verdict prove_inequality(const char *formula, int variable, int has_base,
     static char reason[400];
     Verdict verdict = {UNSUPPORTED, variable, base, 0, NULL, NULL, NULL, NULL, NULL, NULL}, refusal = verdict;
     long long start = 0;
-    int asked = 0;
+    int asked = 0, allow_logs=1;
 
     /* Un tentativo per ogni n da cui far partire il passo: il primo lo
      * propone inequality_plan(); se la tabella smentisce il passo, che per
@@ -26728,7 +26950,8 @@ static Verdict prove_inequality(const char *formula, int variable, int has_base,
         statement.lhs = derivatives_expanded(statement.lhs);
         statement.rhs = derivatives_expanded(statement.rhs);
         if (failure) { verdict.reason = failure; return verdict; }
-        verdict = inequality_plan(&statement, variable, has_base, base, floor, &start, question, sizeof question);
+        int used_logs=allow_logs;
+        verdict = inequality_plan(&statement, variable, has_base, base, floor, &start, question, sizeof question, &used_logs);
         surd_powers = 0;
         if (verdict.outcome != PROVED) return asked ? refusal : verdict;
 
@@ -26740,6 +26963,15 @@ static Verdict prove_inequality(const char *formula, int variable, int has_base,
             verdict.reason = "il passo induttivo è deciso dalla tabella dei segni, e le disuguaglianze non hanno ancora una notazione nei certificati";
             verdict.proof = proof_text;
             return verdict;
+        }
+
+        /* Una minorazione sufficiente può essere troppo debole. Il passo
+         * originale resta disponibile e riparte dallo stesso caso base. */
+        if (used_logs) {
+            allow_logs=0;
+            asked=0;
+            start=LLONG_MIN;
+            continue;
         }
 
         /* Smentito in un numero reale: per gli interi non si conclude nulla,
@@ -26754,6 +26986,112 @@ static Verdict prove_inequality(const char *formula, int variable, int has_base,
         refusal.reason = reason;
         if (table.outcome != REFUTED) return refusal;
     }
+}
+
+/* 25c. Confronti termine a termine. Per numeri u_k >= 0 valgono
+ * sin(u_k) <= u_k e ln(1+u_k) <= u_k: le differenze si annullano in
+ * zero e hanno derivata non negativa. Analogamente 1+u_k <= exp(u_k).
+ * Si può sommare la stima, oppure moltiplicarla (i fattori sono positivi).
+ * Per Cauchy-Schwarz, (somma sqrt(u_k))^2 <= (numero di termini) somma u_k.
+ * In ciascun caso il nuovo enunciato è una condizione sufficiente.
+ *
+ * Tenta il confronto per una somma o prodotto con estremi interi L e n.
+ * Verifica l'intero dominio dei termini e affida la stima algebrica al
+ * capitolo 13 o 25. Gli alberi non sopravvivono alle chiamate interne:
+ * prima si scrivono tutte le formule e si ricontrollano i primi valori
+ * sommando o moltiplicando intervalli delle espressioni originali. */
+static int finite_comparison(const char *formula, int variable, long long base, Verdict *answer) {
+    Statement st;
+    arena_used = arena_keep;
+    failure = NULL;
+    proof_reset();
+    if (!parse_statement(formula, &st) || (st.relation != REL_LE && st.relation != REL_GE)) return 0;
+    Node *lower = st.relation == REL_LE ? st.lhs : st.rhs;
+    Node *upper = st.relation == REL_LE ? st.rhs : st.lhs;
+    int square = lower->kind == N_POW && lower->b->kind == N_NUM && lower->b->value == 2;
+    Node *sum = square ? lower->a : lower;
+    if (sum->kind != N_BIGOP || sum->a->kind != N_NUM || sum->b->kind != N_VAR || sum->b->name != variable || sum->name == variable ||
+        sum->a->value > base || (__int128)base - sum->a->value > MAX_UNROLL || base >= LLONG_MAX - SEARCH_SPAN)
+        return 0;
+    Node *body = sum->c, *target = upper, *u;
+    const char *lemma;
+    if (square && !sum->op && body->kind == N_CALL && body->op == FN_ROOT && body->b->kind == N_NUM && body->b->value == 2) {
+        u = body->a;
+        lemma = "The square of the sum of square roots is bounded by the number of terms times the sum of their radicands (Cauchy--Schwarz).";
+    } else if (!square && !sum->op && body->kind == N_CALL && body->op == FN_SIN) {
+        u = body->a;
+        lemma = "For $u\\ge0$, $u-\\sin u$ starts at zero and has derivative $1-\\cos u\\ge0$. Sum the resulting bounds.";
+    } else if (!square) {
+        Node *factor;
+        if (sum->op && upper->kind == N_POW && upper->a->kind == N_VAR && upper->a->name == 'e' && variable != 'e' && sum->name != 'e') {
+            factor = body;
+            target = upper->b;
+            lemma =
+                "Since $1+u\\le e^u$ for $u\\ge0$, multiplication of the positive factors bounds the product by the exponential of the sum.";
+        } else if (!sum->op && body->kind == N_CALL && body->op == FN_LN) {
+            factor = body->a;
+            lemma = "For $u\\ge0$, $u-\\ln(1+u)$ starts at zero and has derivative $u/(1+u)\\ge0$. Sum the resulting bounds.";
+        } else
+            return 0;
+        if (factor->kind != N_ADD) return 0;
+        if (factor->a->kind == N_NUM && factor->a->value == 1)
+            u = factor->b;
+        else if (factor->b->kind == N_NUM && factor->b->value == 1)
+            u = factor->a;
+        else
+            return 0;
+    } else
+        return 0;
+    if (!sign_node_plain(u, sum->name) || !sign_node_plain(target, variable)) return 0;
+
+    /* Il controllo con gli intervalli attraversa i termini uno alla volta.
+     * Un intervallo sovrapposto allo zero è compatibile con l'uguaglianza;
+     * la dimostrazione per ogni indice viene dai due controlli simbolici. */
+    Range total = range_ratio(sum->op, 1);
+    for (long long k = sum->a->value; k <= base + SEARCH_SPAN; k++) {
+        int undefined_here = 0;
+        Range at = range_ratio(k, 1), term = node_range(body, sum->name, at, &undefined_here);
+        total = sum->op ? range_mul(total, term) : range_add(total, term);
+        if (!range_known(total) || undefined_here) return 0;
+        if (k >= base) {
+            Range bound = node_range(upper, variable, at, &undefined_here);
+            Range gap = range_sub(bound, square ? range_mul(total, total) : total);
+            if (undefined_here || !range_known(gap) || gap.high < 0) return 0;
+        }
+    }
+
+    /* La domanda di segno conserva u integrale, compresi tutti i divisori.
+     * Per il secondo confronto il nuovo aggregato è sempre una somma. */
+    char term[MAX_FORMULA], lhs[MAX_FORMULA], rhs[MAX_FORMULA], question[MAX_FORMULA];
+    Node *majorant = node_new(N_BIGOP, sum->a, sum->b);
+    majorant->name = sum->name;
+    majorant->c = u;
+    if (square) {
+        Node *count = node_new(N_ADD, node_new(N_SUB, sum->b, sum->a), node_num(1));
+        majorant = node_new(N_MUL, count, majorant);
+    }
+    if (!node_latex(u, term, sizeof term) || !node_latex(majorant, lhs, sizeof lhs) || !node_latex(target, rhs, sizeof rhs) || failure)
+        return 0;
+    int bytes = snprintf(question, sizeof question, "\\forall %c \\in \\mathbb{R}\\ (%c \\ge %lld \\implies ((%s) \\ge 0))", sum->name,
+                         sum->name, sum->a->value, term);
+    if (bytes < 0 || (size_t)bytes >= sizeof question || ask_sign_table(question).outcome != PROVED) return 0;
+    bytes = snprintf(question, sizeof question, "%s = %s", lhs, rhs);
+    if (bytes < 0 || (size_t)bytes >= sizeof question) return 0;
+    Verdict inner = prove_by_induction(question, variable, 1, base);
+    if (inner.outcome != PROVED) {
+        bytes = snprintf(question, sizeof question, "%s \\le %s", lhs, rhs);
+        if (bytes < 0 || (size_t)bytes >= sizeof question) return 0;
+        inner = prove_inequality(question, variable, 1, base);
+    }
+    if (inner.outcome != PROVED) return 0;
+    proof_add("\n%s The sign table verifies that $%s\\ge0$ over the whole index range. "
+              "The bound just proved, $%s\\le %s$, therefore gives the stated inequality. $\\Box$",
+              lemma, term, lhs, rhs);
+    *answer = (Verdict){.outcome = PROVED,
+                        .method = "per confronto dei termini",
+                        .proof = proof_text,
+                        .reason = "il certificato del confronto tra somme o prodotti non è disponibile"};
+    return 1;
 }
 
 /* =============================================================================
@@ -26923,6 +27261,13 @@ static int term_span(const Node *tree, int name, long long *low, long long *high
     return term_span(tree->a, name, low, high, found) && term_span(tree->b, name, low, high, found) && term_span(tree->c, name, low, high, found);
 }
 
+/* Una lettera senza pedice è un parametro, anche se compare come nome
+ * di una successione con pedice nello stesso enunciato. */
+static int contains_sequence(const Node *tree, int name) {
+    return tree && ((tree->kind==N_SEQ && tree->name==name) || contains_sequence(tree->a,name) ||
+                    contains_sequence(tree->b,name) || contains_sequence(tree->c,name));
+}
+
 /* Legge le ipotesi di statement come dichiarazione di una successione, con
  * `variable` variabile di induzione, e riempie *seq. Ritorna NULL se hanno
  * la forma richiesta (vedi la testa del capitolo), altrimenti il motivo, in
@@ -26938,7 +27283,7 @@ static const char *declared_read(const SequenceStatement *statement, int variabl
     for (int i = 0; i < statement->givens; i++) {
         const Statement *given = &statement->given[i];
         long long a, c;
-        if (given->lhs->kind != N_SEQ || (i > 0 && given->lhs->name != seq->name)) return "ogni ipotesi deve dare un termine della stessa successione, come a_{0} = 1 oppure a_{n + 1} = 2 a_{n}";
+        if (given->relation!=REL_EQ || given->lhs->kind != N_SEQ || (i > 0 && given->lhs->name != seq->name)) return "ogni ipotesi deve dare un termine della stessa successione, come a_{0} = 1 oppure a_{n + 1} = 2 a_{n}";
         seq->name = given->lhs->name;
         if (!rat_affine(eval(given->lhs->a), &a, &c) || failure || a < 0 || a > 1 || (a == 1 && seq->step)) return "le ipotesi devono essere i valori iniziali e una sola regola per il termine di indice n + r";
         if (a == 1) { seq->shift = c; seq->step = given->rhs; continue; }
@@ -26960,8 +27305,8 @@ static const char *declared_read(const SequenceStatement *statement, int variabl
         if (index[i] < seq->first) seq->first = index[i];
     for (int i = 0; i < values; i++) {
         long long place = index[i] - seq->first;
-        if (place >= values || seq->initial[place] || node_uses_letter(value[i], seq->name) || node_uses_letter(value[i], variable))
-            return "i valori iniziali devono avere indici consecutivi, e non contenere né la lettera della successione né la variabile di induzione";
+        if (place >= values || seq->initial[place] || contains_sequence(value[i], seq->name) || node_uses_letter(value[i], variable))
+            return "i valori iniziali devono avere indici consecutivi, e non contenere né termini della successione né la variabile di induzione";
         seq->initial[place] = value[i];
     }
 
@@ -27341,6 +27686,10 @@ static Verdict bound_plan(const SequenceStatement *statement, const Declared *se
     return verdict;
 }
 
+/* Il cambio di variabile logaritmico 26e usa anche il controllo numerico
+ * delle formule (capitolo 27), perciò la definizione segue quel capitolo. */
+static int logarithmic_recurrence(const SequenceStatement *st, int n, long long base, Verdict *verdict);
+
 /* Prova a dimostrare l'enunciato su una successione definita per ricorrenza
  * scritto in formula, nella notazione di parse_sequence_statement(), con i
  * teoremi 26a e 26b. variable, has_base e base come per
@@ -27370,6 +27719,7 @@ static Verdict prove_sequence(const char *formula, int variable, int has_base, l
         induction_var = variable;
         default_base = domain_floor = 1;
         if (!parse_sequence_statement(formula, &statement)) { verdict.reason = syntax_error; return verdict; }
+        if (has_base && logarithmic_recurrence(&statement,variable,base,&verdict)) return verdict;
         const char *problem = failure ? failure : declared_read(&statement, variable, &seq);
         if (!problem && has_base && base < seq.first) problem = "la tesi parte da un indice che viene prima dei valori iniziali";
         if (problem) { verdict.reason = problem; return verdict; }
@@ -27703,6 +28053,13 @@ static Node *node_rebuilt(const Node *tree, Node *a, Node *b, Node *c) {
 static Node *node_fold(const Node *tree, int *closed) {
     if (!tree) return NULL;
     if (tree->kind == N_NUM) return (Node *)tree;
+    /* Un termine numerico della successione armonica si ricontrolla
+     * sommando i reciproci, anche quando compare nel coefficiente di un getto. */
+    if (tree->kind==N_SEQ && tree->name=='H' && tree->a->kind==N_NUM && tree->a->value>=0 && tree->a->value<=MAX_ORDER+4) {
+        Frac total=frac_int(0);
+        for (long long j=1;j<=tree->a->value;j++) total=frac_add(total,frac_make(1,j));
+        return node_new(N_DIV,node_num(total.num),node_num(total.den));
+    }
     if (tree->kind == N_VAR || tree->kind == N_SEQ || tree->kind == N_BIGOP || tree->kind == N_APPLY || tree->kind == N_DERIV) { *closed = 0; return (Node *)tree; }
     int inside = 1;
     Node *a = node_fold(tree->a, &inside), *b = node_fold(tree->b, &inside);
@@ -29088,6 +29445,101 @@ static Verdict solve_derivative(Node *f, int x, int order, Verdict verdict) {
     return verdict;
 }
 
+/* Accetta polinomi scritti senza divisioni e con la sola lettera n.
+ * Questa verifica precede la riduzione: un polo cancellato cambierebbe
+ * gli indici per i quali l'integrando ha senso. */
+static int integer_polynomial_tree(const Node *f, int n) {
+    switch (f->kind) {
+    case N_NUM:
+        return 1;
+    case N_VAR:
+        return f->name == n;
+    case N_NEG:
+        return integer_polynomial_tree(f->a, n);
+    case N_ADD:
+    case N_SUB:
+    case N_MUL:
+        return integer_polynomial_tree(f->a, n) && integer_polynomial_tree(f->b, n);
+    default:
+        return 0;
+    }
+}
+
+/* 27o. Sia f_n=L(x)^n h(x) con L affine e h indipendente da n.
+ * Per Leibniz, D^(n+1)(L f_n)=L D(D^n f_n)+(n+1)L' D^n f_n:
+ * tutti gli altri termini contengono una derivata nulla di L. Questa
+ * relazione determina le derivate diagonali dal caso base. Controlla la
+ * formula proposta anche rispetto ai getti delle prime funzioni concrete. */
+static int diagonal_derivative(Node *f, Node *g, int x, int n, long long base, Verdict *verdict) {
+    if (!g || base < 0 || base > MAX_DERIVATIVE_BASE || f->kind != N_MUL) return 0;
+    Node *power = f->a, *h = f->b;
+    if (power->kind != N_POW) {
+        power = f->b;
+        h = f->a;
+    }
+    if (power->kind != N_POW || power->b->kind != N_VAR || power->b->name != n || node_has_variable(h, n) ||
+        !integer_polynomial_tree(power->a, x))
+        return 0;
+    induction_var = x;
+    long long slope, offset;
+    if (!rat_affine(eval(power->a), &slope, &offset) || !slope) return 0;
+    induction_var = n;
+    domain_floor = base;
+    for (long long k = base; k <= base + 2; k++) {
+        Scratch mark = scratch_mark();
+        Node *direct[MAX_JET + 1] = {node_replace(f, n, node_num(k))};
+        DerivativeCheck check;
+        if (derivatives_confirmed(direct, (int)k, x, &check) != 1) return 0;
+        Node *claimed = node_replace(g, n, node_num(k));
+        if (!derivative_identity(direct[k], claimed, direct[0], n, k, x)) return 0;
+        Node *numeric = sample_tree(claimed, x, 0, 0);
+        int confirmed = 0;
+        for (int j = 0; j < DERIVATIVE_POINTS; j++) {
+            Frac p = derivative_points[j];
+            int agree = numbers_agree(check.taylor[k][j], sample_value(numeric, x, range_ratio(p.num, p.den)));
+            if (agree < 0) return 0;
+            confirmed |= agree > 0;
+        }
+        if (!confirmed || failure) return 0;
+        scratch_drop(mark);
+    }
+    Node *next = node_affine(1, n, 1);
+    Node *s = node_new(N_MUL, power->a, derive(g, x));
+    Node *t = node_new(N_MUL, next, node_new(N_MUL, node_num(slope), g));
+    Statement step = {node_replace(g, n, next), node_new(N_ADD, s, t), REL_EQ};
+    proof_add("Let $G_n=D^nf_n$. The product rule for the affine factor $L$ gives "
+              "$G_{n+1}=L G'_n+(n+1)L'G_n$. The base and the next two orders agree by direct differentiation "
+              "and independent Taylor-series checks. For the proposed formula the recurrence is verified below.\n");
+    Verdict inner = induct(&step, n, 1, base, 1);
+    if (inner.outcome != PROVED || failure) return 0;
+    *verdict = (Verdict){.outcome = PROVED,
+                         .proof = proof_text,
+                         .method = "per la regola di Leibniz",
+                         .reason = "la riduzione della derivata diagonale non ha certificato autonomo"};
+    return 1;
+}
+
+/* Espande i doppi fattoriali di parità nota per ogni n intero ammesso:
+ * (2j)!!=2^j j! e (2j-1)!!=(2j)!/(2^j j!). Basta separare i fattori
+ * pari e dispari di (2j)!, anche per j=0. Conserva gli altri nodi. */
+static Node *expand_double_factorial(Node *f, int n, long long base) {
+    if (!f || failure) return f;
+    if (f->kind == N_CALL && f->op == FN_DOUBLE_FACT) {
+        long long a, b;
+        if (!integer_polynomial_tree(f->a, n) || !rat_affine(eval(f->a), &a, &b) || a < 0 || a % 2 || (__int128)a * base + b < -1 ||
+            b == LLONG_MAX || b == LLONG_MIN) {
+            fail("la parità o il dominio del doppio fattoriale varia con l'indice");
+            return f;
+        }
+        int odd = b % 2 != 0;
+        Node *j = node_affine(a / 2, n, (b + odd) / 2);
+        Node *even = node_new(N_MUL, node_new(N_POW, node_num(2), j), node_call(FN_FACT, j, NULL));
+        return odd ? node_new(N_DIV, node_call(FN_FACT, node_new(N_MUL, node_num(2), j), NULL), even) : even;
+    }
+    return node_rebuilt(f, expand_double_factorial(f->a, n, base), expand_double_factorial(f->b, n, base),
+                        expand_double_factorial(f->c, n, base));
+}
+
 /* Prova a dimostrare l'enunciato su una derivata scritto in formula, con il
  * teorema in testa al capitolo. variable, has_base e base come per
  * prove_by_induction(); senza caso base una derivata n-esima parte da
@@ -29137,6 +29589,8 @@ static Verdict prove_derivative(const char *formula, int variable, int has_base,
     } else if (!has_base) {
         base = 0;
     }
+    if (x!=variable && !fixed && statement.order==variable && node_uses_letter(f,variable) &&
+        diagonal_derivative(f,g,x,variable,base,&verdict)) return verdict;
     if (x == variable || (!fixed && (statement.order != variable || node_uses_letter(f, variable)))) {
         verdict.reason = "l'ordine di derivazione deve essere la variabile di induzione, e la funzione da derivare non deve contenerla";
         return verdict;
@@ -29145,6 +29599,12 @@ static Verdict prove_derivative(const char *formula, int variable, int has_base,
     induction_var = variable;
     default_base = 1;
     domain_floor = base;
+
+    int doubled = strstr(formula,"!!") != NULL;
+    if (doubled && !fixed) {
+        g = expand_double_factorial(g,variable,base);
+        if (failure) { verdict.reason=failure; return verdict; }
+    }
 
     /* Le derivate di f, una dopo l'altra, con le regole. Servono fino
      * all'ordine del caso base; quelle dopo sono per la verifica, e si
@@ -29299,7 +29759,10 @@ static Verdict prove_derivative(const char *formula, int variable, int has_base,
     char order_text[48];
     if (fixed) snprintf(order_text, sizeof order_text, "%lld", base);
     else snprintf(order_text, sizeof order_text, "%c base %lld", variable, base);
-    calculus_certify(&verdict, calculus_certificate("derivative", x, order_text, f, g, NULL, NULL, NULL), f, x);
+    if (doubled && !fixed) {
+        proof_add(" The double factorial was expanded by separating the even and odd factors of an ordinary factorial.");
+        verdict.reason="la riduzione del doppio fattoriale non ha certificato autonomo";
+    } else calculus_certify(&verdict, calculus_certificate("derivative", x, order_text, f, g, NULL, NULL, NULL), f, x);
     return verdict;
 }
 
@@ -41443,22 +41906,6 @@ static void term_latex(Frac coef, const char *body, char *text, size_t size) {
     text_add(text, size, "%s", body);
 }
 
-/* Mette in text, di size byte, l'albero node scritto da put_node() (capitolo
- * 13), che lo scrive in modo che si rilegga uguale. Ritorna 0 se non ci
- * sta. Il testo della dimostrazione in corso non cambia. */
-static int node_latex(const Node *node, char *text, size_t size) {
-    size_t start = proof_length;
-    put_node(node, 0);
-    size_t length = proof_length - start;
-    int fits = proof_length < PROOF_BYTES - 1 && length < size;
-    if (fits) {
-        memcpy(text, proof_text + start, length);
-        text[length] = 0;
-    }
-    proof_cut(start);
-    return fits;
-}
-
 /* Ritorna l'albero dell'espressione scritta in text, o NULL se non si legge.
  * Il lettore dei token resta da reimpostare. */
 static Node *text_tree(const char *text) {
@@ -44343,10 +44790,297 @@ static Verdict prove_improper(const char *formula) {
     return verdict;
 }
 
+/* 30m. Due esponenti per il cambio di variabile nell'integrale beta.
+ * power[0] e power[1] sono le somme degli esponenti dei due tipi di
+ * fattori, alberi in prestito dall'arena. degree è il grado positivo di
+ * x nella sostituzione t=x^degree, oppure zero finché non è determinato.
+ * Su un arco trigonometrico si usa t=sin²x. */
+typedef struct {
+    Node *power[2];
+    int degree;
+} BetaMoment;
+
+/* Legge un prodotto di potenze di x e (1-x^d), oppure di sin(x) e
+ * cos(x). Accumula gli esponenti in moment, senza semplificare fattori
+ * estranei che potrebbero nascondere singolarità. */
+static int beta_factors(const Node *f, int x, int n, int trig, BetaMoment *moment) {
+    if (f->kind == N_MUL) return beta_factors(f->a, x, n, trig, moment) && beta_factors(f->b, x, n, trig, moment);
+    if (f->kind == N_NUM && f->value == 1) return 1;
+    Node *exponent = node_num(1);
+    if (f->kind == N_POW) {
+        exponent = f->b;
+        f = f->a;
+        if (!integer_polynomial_tree(exponent, n)) return 0;
+    }
+    int second = 0;
+    if (trig) {
+        if (f->kind != N_CALL || (f->op != FN_SIN && f->op != FN_COS)) return 0;
+        second = f->op == FN_COS;
+        f = f->a;
+    } else if (f->kind == N_SUB && f->a->kind == N_NUM && f->a->value == 1) {
+        second = 1;
+        f = f->b;
+        long long degree = 1;
+        if (f->kind == N_POW && f->b->kind == N_NUM) {
+            degree = f->b->value;
+            f = f->a;
+        }
+        if (degree < 1 || degree > MAX_ORDER || (moment->degree && degree != moment->degree)) return 0;
+        moment->degree = (int)degree;
+    }
+    if (f->kind != N_VAR || f->name != x) return 0;
+    /* Ogni esponente deve essere naturale già prima di raccogliere. */
+    long long slope, intercept;
+    if (!rat_affine(eval(exponent), &slope, &intercept) || slope < 0 || (__int128)slope * domain_floor + intercept < 0) return 0;
+    moment->power[second] = node_new(N_ADD, moment->power[second], exponent);
+    return !failure;
+}
+
+/* Accerta che il risultato dichiarato sia definito per tutti gli indici,
+ * prima di usarlo in un'identità di ricorrenza. I fattori cancellati
+ * nell'algebra conservano qui le condizioni del loro dominio originale. */
+static int scalar_defined_at_all_indices(Node *answer, int n, long long base) {
+    long long where = base;
+    const char *reason = NULL;
+    induction_var = n;
+    domain_floor = base;
+    Statement domain = {answer, node_num(0), REL_EQ};
+    Scratch mark = scratch_mark();
+    int ok = defined_for_every(&domain, base, &where, &reason) == 1;
+    scratch_drop(mark);
+    return ok && !failure;
+}
+
+/* Verifica le formule per una famiglia di momenti mediante
+ * B(a,b)=integrale da 0 a 1 di t^(a-1)(1-t)^(b-1), per a,b positivi.
+ * Integrando la derivata di t^a(1-t)^b si ha a B(a,b+1)=b B(a+1,b);
+ * inoltre B(a,b)=B(a+1,b)+B(a,b+1). Ne seguono i rapporti successivi
+ * B(a+1,b)/B(a,b)=a/(a+b) e B(a,b+1)/B(a,b)=b/(a+b).
+ * Dai passi per a e b ricava il passo per n. Controlla esattamente i
+ * valori iniziali e affida al cap. 13 l'identità della formula candidata.
+ * Ricontrolla direttamente l'integrando con somme di Riemann. */
+static int beta_integral(const IntegralStatement *st, int n, long long base, Verdict *verdict) {
+    if (!st->lower || !st->upper || !st->answer || st->variable == n || base < 0 || base > MAX_UNROLL || !only_letters(st->answer, n) ||
+        !node_has_variable(st->integrand, n) || st->lower->kind != N_NUM || st->lower->value != 0)
+        return 0;
+    const Node *end = st->upper;
+    int full = end->kind == N_VAR && end->name == VAR_PI;
+    int half = end->kind == N_DIV && end->a->kind == N_VAR && end->a->name == VAR_PI && end->b->kind == N_NUM && end->b->value == 2;
+    int trig = full || half;
+    if (!trig && (end->kind != N_NUM || end->value != 1)) return 0;
+    induction_var = n;
+    domain_floor = base;
+    BetaMoment moment = {{node_num(0), node_num(0)}, 0};
+    if (!beta_factors(st->integrand, st->variable, n, trig, &moment) || !scalar_defined_at_all_indices(st->answer, n, base)) return 0;
+    int degree = trig ? 2 : moment.degree ? moment.degree : 1;
+    long long slope[2], offset[2];
+    int stride = 1;
+    Node *param[2];
+    for (int j = 0; j < 2; j++) {
+        if (!rat_affine(eval(moment.power[j]), &slope[j], &offset[j]) || slope[j] > MAX_ORDER || offset[j] < -MAX_UNROLL ||
+            offset[j] > MAX_UNROLL)
+            return 0;
+        if (full && j == 1 && (slope[j] % 2 || offset[j] % 2)) return 0;
+        int divisor = trig || !j ? degree : 1;
+        if (slope[j] % divisor) stride = degree;
+        param[j] = node_new(N_DIV, node_new(N_ADD, moment.power[j], node_num(1)), node_num(divisor));
+    }
+
+    /* Per ciascuna classe modulo stride basta un valore iniziale.
+     * B(1,1)=1, B(1/2,1)=B(1,1/2)=2 per integrazione diretta;
+     * B(1/2,1/2)=pi con t=sin²x. I rapporti sopra danno gli altri. */
+    Rat scale = rat_frac(frac_make(full ? 2 : 1, degree));
+    for (int i = 0; i <= stride; i++) {
+        long long k = base + i;
+        long long twice[2];
+        for (int j = 0; j < 2; j++) {
+            int divisor = trig || !j ? degree : 1;
+            long long top = 2 * (slope[j] * k + offset[j] + 1);
+            if (top % divisor || top / divisor > MAX_UNROLL || top <= 0) return 0;
+            twice[j] = top / divisor;
+        }
+        int a = twice[0] % 2 ? 1 : 2, b = twice[1] % 2 ? 1 : 2;
+        Rat initial = a == 1 && b == 1 ? rat_atom(atom_var(VAR_PI)) : rat_int(a == b ? 1 : 2);
+        while (a < twice[0]) {
+            initial = rat_mul(initial, rat_frac(frac_make(a, a + b)));
+            a += 2;
+        }
+        while (b < twice[1]) {
+            initial = rat_mul(initial, rat_frac(frac_make(b, a + b)));
+            b += 2;
+        }
+        Rat claimed = side_value(st->answer, rat_int(k));
+        if (failure || !poly_vanishes(rat_add(claimed, rat_mul(scale, initial), 1).num)) return 0;
+        Node *fixed = sample_tree(node_replace(st->integrand, n, node_num(k)), st->variable, 0, 0);
+        int closed = 1;
+        fixed = node_fold(fixed, &closed);
+        Range high;
+        if (!constant_value(end, st->variable, &high)) return 0;
+        Enclosure check = riemann_enclosure(fixed, NULL, st->variable, range_ratio(0, 1), high, RIEMANN_PIECES);
+        Range value = constant_range(claimed);
+        if (failure || !check.defined || check.broken || !range_known(value) || check.integral.high < value.low ||
+            value.high < check.integral.low)
+            return 0;
+    }
+
+    /* Ogni incremento intero di un parametro moltiplica B per il
+     * parametro corrente diviso la somma corrente dei parametri. */
+    Node *top = node_num(1), *bottom = node_num(1);
+    Node *sum = node_new(N_ADD, param[0], param[1]);
+    int shift = 0;
+    for (int j = 0; j < 2; j++) {
+        int count = (int)(stride * slope[j] / (trig || !j ? degree : 1));
+        for (int k = 0; k < count; k++) {
+            top = node_new(N_MUL, top, node_new(N_ADD, param[j], node_num(k)));
+            bottom = node_new(N_MUL, bottom, node_new(N_ADD, sum, node_num(shift++)));
+        }
+    }
+    Node *next = node_replace(st->answer, n, node_affine(1, n, stride));
+    Statement step = {node_new(N_MUL, bottom, next), node_new(N_MUL, top, st->answer), REL_EQ};
+    char a[MAX_FORMULA], b[MAX_FORMULA], value[MAX_FORMULA];
+    if (!shift || !node_latex(param[0], a, sizeof a) || !node_latex(param[1], b, sizeof b) || !node_latex(st->answer, value, sizeof value) ||
+        failure)
+        return 0;
+    proof_add("Put $t=%s$. The integral becomes $%s B(%s,%s)$%s. "
+              "Integration by parts gives $B(a+1,b)=a B(a,b)/(a+b)$ and $B(a,b+1)=b B(a,b)/(a+b)$. "
+              "The initial values for the %d residue class(es) agree by direct evaluation of the beta integral and were checked by interval "
+              "Riemann sums. "
+              "For the proposed expression $%s$, the same recurrence with index increment %d follows below.\n",
+              trig ? "\\sin^2 x" : "x^d",
+              full   ? "1"
+              : trig ? "\\tfrac12"
+                     : "1/d",
+              a, b, full ? " by reflection about the midpoint" : "", stride, value, stride);
+    if (!trig) proof_add("Here $d=%d$. ", degree);
+    Verdict inner = induct(&step, n, 1, base, 1);
+    if (inner.outcome != PROVED || failure) return 0;
+    *verdict = (Verdict){.outcome = PROVED,
+                         .method = "per ricorrenza degli integrali beta",
+                         .proof = proof_text,
+                         .reason = "la riduzione all'integrale beta non ha certificato autonomo"};
+    return 1;
+}
+
+/* 30n. Ricava la frequenza m di sin(mx) o cos(mx). Il moltiplicatore è
+ * un polinomio intero nell'indice: restano esclusi eventuali poli nascosti. */
+static Node *integer_frequency(const Node *wave, int fn, int x, int n) {
+    if (wave->kind != N_CALL || wave->op != fn) return NULL;
+    Node *angle = wave->a;
+    if (angle->kind == N_VAR && angle->name == x) return node_num(1);
+    if (angle->kind != N_MUL) return NULL;
+    Node *letter = angle->a, *m = angle->b;
+    if (letter->kind != N_VAR || letter->name != x) {
+        letter = angle->b;
+        m = angle->a;
+    }
+    return letter->kind == N_VAR && letter->name == x && integer_polynomial_tree(m, n) ? m : NULL;
+}
+
+/* Calcola il coefficiente costante di due espansioni finite di Fourier.
+ * La somma geometrica per sin(mx)/sin(x) ha m frequenze distinte,
+ * m-1,m-3,...,1-m: lo zero compare una volta per m dispari, mai per m
+ * pari. Nel quadrato le coppie opposte sono esattamente m.
+ * Per cos(x)^p cos(qx), il binomio di (z+1/z)^p moltiplicato per
+ * (z^q+z^-q)/2 dà il coefficiente 2^-p binom(p,(p-q)/2).
+ * L'integrale di cos(jx), j intero non nullo, è zero su [0,pi]; su
+ * [0,pi/2] lo è per j pari. La simmetria delle frequenze elimina i seni.
+ * La media così calcolata dà un'identità da provare per tutti gli indici.
+ * Un secondo controllo integra direttamente per intervalli ai primi indici;
+ * vicino agli estremi il quoziente, prolungato per continuità, vale in
+ * modulo al più m, essendo la somma di m esponenziali di modulo uno. */
+static int fourier_integral(const IntegralStatement *st, int n, long long base, Verdict *verdict) {
+    int x = st->variable;
+    if (!st->answer || !only_letters(st->answer, n) || !st->lower || !st->upper || x == n || base < 0 || base > MAX_UNROLL ||
+        !node_has_variable(st->integrand, n) || st->lower->kind != N_NUM || st->lower->value != 0)
+        return 0;
+    Node *end = st->upper;
+    int half = end->kind == N_DIV && end->b->kind == N_NUM && end->b->value == 2;
+    const Node *pi = half ? end->a : end;
+    if (pi->kind != N_VAR || pi->name != VAR_PI) return 0;
+    induction_var = n;
+    domain_floor = base;
+    Node *f = st->integrand, *m = NULL, *mean = NULL;
+    int square = f->kind == N_POW && f->b->kind == N_NUM && f->b->value == 2;
+    const Node *quotient = square ? f->a : f;
+    long long slope, offset;
+    const char *why;
+    if (quotient->kind == N_DIV) {
+        Node *unit = integer_frequency(quotient->b, FN_SIN, x, n);
+        m = integer_frequency(quotient->a, FN_SIN, x, n);
+        if (!m || !unit || unit->kind != N_NUM || unit->value != 1 || !rat_affine(eval(m), &slope, &offset) || slope < 0 ||
+            (__int128)slope * base + offset < 1)
+            return 0;
+        if (square) {
+            mean = m;
+            why = "In the square of the geometric sum, each frequency has precisely one opposite partner.";
+        } else {
+            if (slope % 2 || (half && !(offset % 2))) return 0;
+            mean = node_num(offset % 2 != 0);
+            why = "The frequencies in the geometric sum are m-1,m-3,...,1-m, each with coefficient one.";
+        }
+    } else if (f->kind == N_MUL) {
+        Node *power = f->a, *wave = f->b;
+        if (power->kind != N_POW) {
+            power = f->b;
+            wave = f->a;
+        }
+        if (power->kind != N_POW || !integer_polynomial_tree(power->b, n)) return 0;
+        Node *unit = integer_frequency(power->a, FN_COS, x, n);
+        Node *q = integer_frequency(wave, FN_COS, x, n), *p = power->b;
+        long long a, b;
+        if (!q || !unit || unit->kind != N_NUM || unit->value != 1 || !rat_affine(eval(q), &a, &b) || a < 0 || (__int128)a * base + b < 0)
+            return 0;
+        Node *difference = node_new(N_SUB, p, q);
+        if (!rat_affine(eval(difference), &slope, &offset) || slope < 0 || (__int128)slope * base + offset < 0 || slope % 2 || offset % 2)
+            return 0;
+        Node *index = node_new(N_DIV, difference, node_num(2));
+        mean = node_new(N_DIV, node_call(FN_BINOM, p, index), node_new(N_POW, node_num(2), p));
+        why = "Expand the cosine power by the binomial theorem in exp(ix) and exp(-ix). Multiplying by the cosine selects the two opposite "
+              "frequencies, with equal binomial coefficients.";
+    } else
+        return 0;
+    if (failure) return 0;
+
+    if (!scalar_defined_at_all_indices(st->answer, n, base)) return 0;
+
+    /* Si tagliano due intervallini solo quando la formula ha sin(x) al
+     * denominatore. Il loro contributo è incluso con entrambi i segni. */
+    Range high = half ? range_div(range_pi(), range_ratio(2, 1)) : range_pi();
+    for (long long k = base; k <= base + 2; k++) {
+        Rat claimed = side_value(st->answer, rat_int(k));
+        int closed = 1;
+        Node *fixed = node_fold(sample_tree(f, x, n, k), &closed);
+        Range epsilon = range_ratio(m != NULL, 32), tail = range_ratio(0, 1);
+        if (m) {
+            Range bound = constant_range(side_value(m, rat_int(k)));
+            if (square) bound = range_mul(bound, bound);
+            tail = range_mul(range_ratio(2, 1), range_mul(epsilon, bound));
+        }
+        Enclosure check = riemann_enclosure(fixed, NULL, x, epsilon, range_sub(high, epsilon), RIEMANN_PIECES);
+        if (!check.defined || check.broken || !range_known(tail)) return 0;
+        Range total = range_add(check.integral, (Range){-tail.high, tail.high});
+        Range value = constant_range(claimed);
+        if (failure || !range_known(total) || !range_known(value) || total.high < value.low || value.high < total.low) return 0;
+    }
+    Statement identity = {node_new(N_MUL, mean, end), st->answer, REL_EQ};
+    char coefficient[MAX_FORMULA];
+    if (!node_latex(mean, coefficient, sizeof coefficient)) return 0;
+    proof_add("%s All nonconstant cosine modes integrate to zero on the stated interval. "
+              "The constant coefficient is $%s$. Direct interval integration confirms the first three indices.\n",
+              why, coefficient);
+    Verdict inner = induct(&identity, n, 1, base, 1);
+    if (inner.outcome != PROVED || failure) return 0;
+    *verdict = (Verdict){.outcome = PROVED,
+                         .method = "per ortogonalità delle frequenze intere",
+                         .proof = proof_text,
+                         .reason = "la riduzione di Fourier non ha certificato autonomo"};
+    return 1;
+}
+
 /* Prova a dimostrare, o a risolvere, l'enunciato su un integrale scritto in
  * formula (vedi 9j e la testa del capitolo). Svuota l'arena e la tabella
  * degli atomi: i risultati di chiamate precedenti non sono più validi. */
-static Verdict prove_integral(const char *formula) {
+static Verdict prove_integral(const char *formula, int n, int has_base, long long base) {
     static char answer[ANSWER_BYTES + 8];
     Verdict verdict = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL};
     IntegralStatement statement;
@@ -44361,6 +45095,12 @@ static Verdict prove_integral(const char *formula) {
     }
     int x = statement.variable;
     const Node *f = statement.integrand, *claim = statement.answer;
+    if (has_base && x != 'e' && n != 'e' && node_has_variable(f,n)) {
+        if (fourier_integral(&statement,n,base,&verdict)) return verdict;
+        failure = NULL;
+        proof_reset();
+        if (beta_integral(&statement,n,base,&verdict)) return verdict;
+    }
     if (x == 'e' || !only_letters(f, x) || !only_letters(claim, x) || !only_letters(statement.lower, 0) || !only_letters(statement.upper, 0)) {
         verdict.reason = "in un integrale le sole lettere ammesse sono la variabile, e e pi greco";
         return verdict;
@@ -51358,6 +52098,949 @@ static int uses_index_notation(const char *formula) {
 }
 
 /* =============================================================================
+ * 42. INDUZIONI CON PARAMETRI ANALITICI
+ * ============================================================================
+ *
+ * Le regole di questo capitolo combinano risultati presentati in precedenza:
+ * algebra delle ricorrenze (13), disuguaglianze (25), derivate e getti (27),
+ * angoli esatti e integrali (30). Le ipotesi vengono dall'enunciato letto.
+ * Ogni riduzione simbolica ha un secondo controllo sui membri originali.
+ * Le dimostrazioni che usano una riduzione fuori dal linguaggio di checker
+ * dichiarano nel verdetto il motivo per cui manca il certificato.
+ *
+ * Nell'ordine: stime di somme e prodotti, tracce quadratiche, ricorrenze
+ * angolari e logaritmiche, fase delle derivate, potenze complesse.
+ */
+
+/* 25e. Stime per potenze e somme di funzioni reali. Una regola produce
+ * un maggiorante o un minorante: il membro richiesto deve coincidere con
+ * quello ottenuto. Le uguaglianze algebriche sono usate solo per confronti
+ * fra polinomi in quantità reali definite. Gli argomenti, gli estremi di
+ * somma e le ipotesi di segno sono verificati prima di applicare la regola. */
+
+/* Un intero, o una funzione di una sola lettera costruita con operazioni
+ * totali. Le funzioni trigonometriche qui ammesse hanno dominio tutto R. */
+static int entire_real(const Node *f) {
+    switch (f->kind) {
+    case N_NUM:
+    case N_VAR:
+        return 1;
+    case N_NEG:
+        return entire_real(f->a);
+    case N_ADD:
+    case N_SUB:
+    case N_MUL:
+        return entire_real(f->a) && entire_real(f->b);
+    case N_DIV:
+        return f->b->kind == N_NUM && f->b->value > 0 && entire_real(f->a);
+    case N_POW:
+        return f->b->kind == N_NUM && f->b->value >= 0 && entire_real(f->a);
+    case N_CALL:
+        return (f->op == FN_SIN || f->op == FN_COS || f->op == FN_ABS) && entire_real(f->a);
+    default:
+        return 0;
+    }
+}
+
+/* Confronta espressioni dopo che il chiamante ne ha garantito il dominio.
+ * Le prove che non richiedono algebra passano per il confronto degli alberi. */
+static int same_symbolic_value(Node *a, Node *b) {
+    if (node_equal(a, b)) return 1;
+    Scratch mark = scratch_mark();
+    Rat difference = rat_add(eval(a), eval(b), 1);
+    int equal = !failure && poly_vanishes(difference.num);
+    scratch_drop(mark);
+    return equal && !failure;
+}
+
+/* Riconosce una funzione unaria e, separatamente, un numero letterale. */
+static int unary_function(const Node *tree, Function fn) {
+    return tree && tree->kind == N_CALL && tree->op == (int)fn;
+}
+
+/* Riconosce il valore scritto, senza cancellare parti del suo dominio. */
+static int node_literal_value(const Node *tree, long long value) {
+    return tree && tree->kind == N_NUM && tree->value == value;
+}
+
+/* Dice se u è un seno o un coseno su un argomento reale totale. Se viene
+ * chiesto il segno positivo, l'argomento deve essere l'angolo acuto dato. */
+static int unit_wave(const Node *u, int positive, int acute) {
+    return (unary_function(u, FN_SIN) || unary_function(u, FN_COS)) && entire_real(u->a) &&
+           (!positive || (acute && u->a->kind == N_VAR && u->a->name == acute));
+}
+
+/* Stime di convessità per la potenza intera n>=1. Il piano tangente in
+ * uno è 1+n(t-1). La stima si estende a -1<=t<0: per n>=2 il piano è
+ * al più -1, mentre t^n>=-1. La corda tra due basi non negative dà
+ * Jensen al punto medio; su [0,1] si ha inoltre t^n<=t. */
+static const char *convex_power_bound(Node *lo, Node *hi, Node *n, int acute) {
+    if (hi->kind == N_POW && node_equal(hi->b, n) && entire_real(lo)) {
+        Node *t = hi->a;
+        int valid = unit_wave(t, 0, 0) || (t->kind == N_ADD && node_literal_value(t->a, 1) && unit_wave(t->b, 0, 0));
+        Node *line = node_new(N_ADD, node_num(1), node_new(N_MUL, n, node_new(N_SUB, t, node_num(1))));
+        if (valid && same_symbolic_value(lo, line))
+            return "The tangent to the convex power at one gives the bound for a nonnegative base. For a base between minus one and zero the "
+                   "same bound holds: for orders at least two the tangent is at most minus one and the power is at least minus one. Order "
+                   "one is equality.";
+    }
+    if (hi->kind == N_DIV && node_literal_value(hi->b, 2) && hi->a->kind == N_ADD && lo->kind == N_POW && node_equal(lo->b, n)) {
+        Node *u = hi->a->a, *v = hi->a->b;
+        if (u->kind == N_POW && v->kind == N_POW && node_equal(u->b, n) && node_equal(v->b, n) && unit_wave(u->a, 1, acute) &&
+            unit_wave(v->a, 1, acute) && entire_real(lo->a) &&
+            same_symbolic_value(lo->a, node_new(N_DIV, node_new(N_ADD, u->a, v->a), node_num(2))))
+            return "Both bases are nonnegative on the given quadrant. Midpoint convexity of the integer power bounds the power of their mean "
+                   "by the mean of their powers.";
+    }
+    /* Le basi dei due termini possono essere negative, ma i loro quadrati
+     * appartengono a [0,1]. Si ricava la somma dei quadrati per algebra. */
+    Node *sum = lo->kind == N_ADD ? lo : hi;
+    if (sum->kind != N_ADD) return NULL;
+    Node *u = sum->a, *v = sum->b;
+    Node *twice = node_new(N_MUL, node_num(2), n);
+    if (u->kind != N_POW || v->kind != N_POW || !unit_wave(u->a, 0, 0) || !unit_wave(v->a, 0, 0) || !entire_real(u->b) ||
+        !entire_real(v->b) || !same_symbolic_value(u->b, twice) || !same_symbolic_value(v->b, twice))
+        return NULL;
+    Node *mass = node_new(N_ADD, node_new(N_POW, u->a, node_num(2)), node_new(N_POW, v->a, node_num(2)));
+    if (sum == lo && entire_real(hi) && same_symbolic_value(hi, mass))
+        return "Each squared base belongs to the unit interval; its positive integer power is bounded by the base. Add the two inequalities "
+               "and simplify.";
+    if (sum == hi && lo->kind == N_POW && lo->a->kind == N_NUM && lo->a->value > 0 && entire_real(lo->b)) {
+        Node *bound = node_new(N_MUL, node_num(2), node_new(N_POW, node_new(N_DIV, mass, node_num(2)), n));
+        if (same_symbolic_value(lo, bound))
+            return "Apply midpoint convexity to the two squared bases and simplify their sum by exact algebra.";
+    }
+    return NULL;
+}
+
+/* La disuguaglianza triangolare per sin(u+v) segue dall'addizione e da
+ * |cos|<=1. Per una progressione di frequenze la somma geometrica di
+ * esponenziali unitari ha modulo al più 2/|1-exp(ix)|. L'eventuale polo
+ * del maggiorante è escluso dal dominio e va dichiarato nel risultato. */
+static const char *sine_sum_bound(Node *lo, Node *hi, Node *n) {
+    if (!unary_function(lo, FN_ABS)) return NULL;
+    Node *wave = lo->a, *u = wave->a;
+    if (unary_function(wave, FN_SIN) && u->kind == N_MUL && hi->kind == N_MUL) {
+        Node *arg = node_equal(u->a, n) ? u->b : node_equal(u->b, n) ? u->a : NULL;
+        Node *norm = node_equal(hi->a, n) ? hi->b : node_equal(hi->b, n) ? hi->a : NULL;
+        if (arg && entire_real(arg) && unary_function(norm, FN_ABS) && unary_function(norm->a, FN_SIN) && node_equal(arg, norm->a->a))
+            return "Apply the sine addition formula and the triangle inequality at each of the successive multiples of the angle.";
+    }
+    if (unary_function(wave, FN_SIN) && u->kind == N_BIGOP && !u->op && hi->kind == N_BIGOP && !hi->op && u->name == hi->name &&
+        node_literal_value(u->a, 1) && node_equal(hi->a, u->a) && node_equal(u->b, n) && node_equal(hi->b, n) && entire_real(u->c) &&
+        unary_function(hi->c, FN_ABS) && unary_function(hi->c->a, FN_SIN) && node_equal(u->c, hi->c->a->a))
+        return "The sine addition formula gives the triangle inequality for two angles; induction on the number of summands gives the "
+               "displayed bound.";
+    if (wave->kind != N_BIGOP || wave->op || !node_literal_value(wave->a, 1) || !node_equal(wave->b, n) || !unit_wave(wave->c, 0, 0) ||
+        hi->kind != N_DIV || !node_literal_value(hi->a, 1) || !unary_function(hi->b, FN_ABS) || !unary_function(hi->b->a, FN_SIN))
+        return NULL;
+    Node *phase = wave->c->a, *half = hi->b->a->a;
+    if (phase->kind != N_MUL || !entire_real(half)) return NULL;
+    Node *index = node_affine(1, wave->name, 0);
+    Node *angle = node_equal(phase->a, index) ? phase->b : node_equal(phase->b, index) ? phase->a : NULL;
+    if (angle && !node_has_variable(angle, wave->name) && same_symbolic_value(angle, node_new(N_MUL, node_num(2), half)))
+        return "Where the denominator is nonzero, the geometric sum of unit exponentials has modulus at most two divided by the modulus of "
+               "one minus their common ratio. The half-angle identity gives the stated denominator. Each real or imaginary component is "
+               "bounded by the modulus.";
+    return NULL;
+}
+
+/* Accetta i polinomi reali nel termine k della somma e le loro frazioni
+ * con denominatore numerico positivo, k o una sua potenza naturale.
+ * Per k>=1 questi divisori non introducono punti esclusi. */
+static int real_at_positive_index(const Node *f, int k) {
+    if (f->kind == N_ADD || f->kind == N_SUB || f->kind == N_MUL) return real_at_positive_index(f->a, k) && real_at_positive_index(f->b, k);
+    if (f->kind == N_NEG) return real_at_positive_index(f->a, k);
+    if (f->kind == N_POW && f->b->kind == N_NUM && f->b->value >= 0) return real_at_positive_index(f->a, k);
+    if (f->kind == N_DIV) {
+        const Node *d = f->b;
+        if (d->kind == N_POW && d->b->kind == N_NUM && d->b->value >= 0) d = d->a;
+        int positive = (d->kind == N_NUM && d->value > 0) || (d->kind == N_VAR && d->name == k);
+        return positive && real_at_positive_index(f->a, k);
+    }
+    return entire_real(f);
+}
+
+/* Le somme geometriche e armoniche forniscono maggioranti dei prodotti
+ * perché 1+u<=exp(u) e si possono moltiplicare fattori non negativi.
+ * L'integrale della somma geometrica finita fino a t in [0,1) dà
+ * somma t^k/k <= -ln(1-t). Per i coseni, la differenza tra due prodotti
+ * parziali è il prodotto precedente per (1-cos u). Il precedente è al
+ * più uno anche se negativo e 1-cos u<=u²/2. */
+static const char *series_bound(Node *lo, Node *hi, Node *n, int acute) {
+    int lower_product = hi->kind == N_BIGOP && hi->op;
+    Node *series = lower_product ? hi : lo;
+    if (series->kind != N_BIGOP || !node_literal_value(series->a, 1) || !node_equal(series->b, n) || series->name == n->name) return NULL;
+    Node *k = node_affine(1, series->name, 0), *term = series->c;
+    if (lower_product) {
+        if (!unary_function(term,FN_COS) || lo->kind!=N_SUB || !node_literal_value(lo->a,1)) return NULL;
+        Node *sum=lo->b, *factor=node_num(1);
+        if (sum->kind==N_MUL) {
+            factor=sum->a;
+            sum=sum->b;
+            if (sum->kind!=N_BIGOP) {sum=lo->b->a; factor=lo->b->b;}
+        } else if (sum->kind==N_DIV && sum->b->kind==N_NUM && sum->b->value>0) {
+            factor=node_new(N_DIV,node_num(1),sum->b);
+            sum=sum->a;
+        }
+        if (sum->kind != N_BIGOP || sum->op || !node_equal(sum->a, series->a) || !node_equal(sum->b, n) || sum->name == n->name ||
+            !entire_real(factor) || !real_at_positive_index(term->a, series->name) || !real_at_positive_index(sum->c, sum->name))
+            return NULL;
+
+        /* Si confronta due volte l'addendo del difetto con il quadrato
+         * dell'angolo. Un indice fresco evita di catturare un parametro
+         * del fattore che chi scrive ha lasciato fuori dalla somma. */
+        int fresh = 'A';
+        while (fresh <= 'Z' && (node_uses_letter(lo, fresh) || node_uses_letter(hi, fresh))) fresh++;
+        if (fresh > 'Z') return NULL;
+        Node *j = node_affine(1, fresh, 0);
+        Node *angle = node_replace(term->a, series->name, j), *body = node_replace(sum->c, sum->name, j);
+        Node *twice = node_new(N_MUL, node_num(2), node_new(N_MUL, factor, body));
+        if (!same_symbolic_value(twice, node_new(N_POW, angle, node_num(2)))) return NULL;
+        return "Telescope one minus the product. Each preceding product of cosines is at most one, and each deficit is "
+               "nonnegative and at most half the square of its angle. The proposed sum has precisely these terms by exact algebra.";
+    }
+    if (series->op) {
+        if (term->kind != N_ADD || !node_literal_value(term->a, 1) || hi->kind != N_POW || hi->a->kind != N_VAR || hi->a->name != 'e' ||
+            n->name == 'e' || k->name == 'e')
+            return NULL;
+        term = term->b;
+        if (term->kind == N_DIV && node_equal(term->b, k) && unit_wave(term->a, 0, 0) && !node_has_variable(term->a, k->name)) {
+            Node *harmonic = node_new(N_SEQ, n, NULL);
+            harmonic->name = 'H';
+            if (hi->b->kind == N_MUL && ((node_equal(hi->b->a, harmonic) && node_equal(hi->b->b, term->a)) ||
+                                         (node_equal(hi->b->b, harmonic) && node_equal(hi->b->a, term->a))))
+                return "Each increment is at least minus one. Bound one plus the increment by its exponential, multiply, and sum the "
+                       "increments using the definition of the harmonic number.";
+        }
+        if (term->kind != N_POW || !node_equal(term->b, k) || !unit_wave(term->a, 1, acute) || acute == k->name) return NULL;
+        Node *t = term->a;
+        if (node_equal(hi->b, node_new(N_DIV, t, node_new(N_SUB, node_num(1), t))))
+            return "The common ratio lies strictly between zero and one. Bound each factor by its exponential and the finite sum of "
+                   "increments by the infinite geometric sum.";
+    } else if (term->kind == N_DIV && node_equal(term->b, k) && term->a->kind == N_POW && node_equal(term->a->b, k)) {
+        Node *t = term->a->a;
+        if (unit_wave(t, 1, acute) && acute != k->name && hi->kind == N_NEG && unary_function(hi->a, FN_LN) &&
+            node_equal(hi->a->a, node_new(N_SUB, node_num(1), t)))
+            return "On the interval from zero to the common ratio, the finite geometric sum is bounded by the reciprocal of one minus the "
+                   "integration variable. Integration term by term gives the inequality.";
+    }
+    return NULL;
+}
+
+/* In un controllo indipendente espande le operazioni finite agli indici
+ * numerici. Il limite sul numero di termini evita prodotti annidati enormi. */
+static Node *expand_sample(const Node *f, int *budget) {
+    if (!f || failure || *budget <= 0) return NULL;
+    (*budget)--;
+    if (f->kind == N_SEQ && f->name == 'H' && f->a->kind == N_NUM && f->a->value >= 0 && f->a->value <= *budget) {
+        Node *sum = node_num(0);
+        for (long long k = 1; k <= f->a->value; k++) sum = node_new(N_ADD, sum, node_new(N_DIV, node_num(1), node_num(k)));
+        *budget -= (int)f->a->value;
+        return sum;
+    }
+    if (f->kind == N_BIGOP) {
+        if (f->a->kind != N_NUM || f->b->kind != N_NUM || f->a->value < 0 || f->b->value > MAX_UNROLL) return NULL;
+        Node *total = node_num(f->op);
+        for (long long k = f->a->value; k <= f->b->value; k++) {
+            Node *term = expand_sample(node_replace(f->c, f->name, node_num(k)), budget);
+            if (!term) return NULL;
+            total = node_new(f->op ? N_MUL : N_ADD, total, term);
+        }
+        return total;
+    }
+    Node *a = expand_sample(f->a, budget), *b = expand_sample(f->b, budget);
+    if ((f->a && !a) || (f->b && !b) || f->c) return NULL;
+    return node_rebuilt(f, a, b, NULL);
+}
+
+/* Tenta una stima per un intero positivo e parametri reali. Oltre alla
+ * deduzione esatta, verifica i due membri originali per più indici e
+ * parametri con aritmetica per intervalli. */
+static int angular_bound(const char *formula, int variable, long long base, int acute, Verdict *verdict) {
+    if (base < 1 || base > MAX_UNROLL || (!strstr(formula, "\\sin") && !strstr(formula, "\\cos"))) return 0;
+    Statement st;
+    arena_used = arena_keep;
+    atom_count = base_poly_count = atan_count = env_count = point_count = 0;
+    failure = NULL;
+    induction_var = variable;
+    domain_floor = base;
+    if (!parse_statement(formula, &st) || (st.relation != REL_LE && st.relation != REL_GE)) return 0;
+    Node *lo = st.relation == REL_LE ? st.lhs : st.rhs, *hi = st.relation == REL_LE ? st.rhs : st.lhs;
+    Node *n = node_affine(1, variable, 0);
+    const char *why = convex_power_bound(lo, hi, n, acute);
+    if (!why && !failure) why = sine_sum_bound(lo, hi, n);
+    if (!why && !failure) why = series_bound(lo, hi, n, acute);
+    if (!why || failure) return 0;
+    int x = acute;
+    for (long long k = base; k <= base + 2; k++) {
+        Scratch mark = scratch_mark();
+        int budget = MAX_FORMULA;
+        Node *a = expand_sample(node_replace(lo, variable, node_num(k)), &budget);
+        Node *b = expand_sample(node_replace(hi, variable, node_num(k)), &budget);
+        if (!a || !b || failure) return 0;
+        /* Dopo lo svolgimento le lettere rimaste sono libere: l'indice
+         * legato di una somma non può così nascondere il vero parametro. */
+        for (int c='A'; !x && c<='z'; c++)
+            if (isalpha(c) && c!=variable && c!='e' && (node_has_variable(a,c) || node_has_variable(b,c))) x=c;
+        a = sample_tree(a, x, 0, 0);
+        b = sample_tree(b, x, 0, 0);
+        for (int j = 1; j <= 4; j++) {
+            int undefined = 0;
+            Range point = range_ratio(j, 5);
+            Range gap = range_sub(node_range(b, x, point, &undefined), node_range(a, x, point, &undefined));
+            if (undefined || !range_known(gap) || gap.high < 0) return 0;
+        }
+        scratch_drop(mark);
+    }
+    proof_reset();
+    proof_add("%s Direct interval evaluation of both sides confirms the first three indices at four parameter values. $\\Box$", why);
+    *verdict = (Verdict){.outcome = PROVED,
+                         .proof = proof_text,
+                         .method = "per stime di potenze e somme trigonometriche",
+                         .reason = "la stima analitica non ha certificato autonomo",
+                         .note = "dove entrambi i membri sono definiti"};
+    return 1;
+}
+
+/* 13i. Tracce quadratiche. Se P=u+v e Q=uv sono interi, i due numeri
+ * soddisfano z²=Pz-Q. Le somme delle potenze verificano pertanto
+ * T(0)=2, T(1)=P, T(k+2)=P T(k+1)-Q T(k). Il residuo modulo due
+ * dipende da due bit: quattro passi successivi coprono tutti gli stati
+ * visitabili da uno stato iniziale. Per la parte intera, 0<v<1 implica
+ * floor(u^k)=T(k)-1 per k positivo. */
+static Verdict quadratic_trace(const char *formula, int n, int has_base, long long base) {
+    Verdict verdict = {.outcome = UNSUPPORTED, .reason = "non ho trovato una traccia con somma e prodotto interi"};
+    size_t len = strlen(formula);
+    const char *open = strstr(formula, "}{");
+    if (!has_base || base < 0 || base > MAX_UNROLL || !open || !len || len >= MAX_FORMULA || formula[len - 1] != '}') return verdict;
+    int parity = !strncmp(formula, "\\operatorname{integer}", 22) ? -1 : !strncmp(formula, "\\operatorname{odd}", 18);
+    const char *begin = open + 2, *end = formula + len - 1;
+    int floor = end - begin >= 25 && !strncmp(begin, "\\left\\lfloor", 12) && !strncmp(end - 13, "\\right\\rfloor", 13);
+    if (floor) {
+        begin += 12;
+        end -= 13;
+    }
+    char text[MAX_FORMULA];
+    memcpy(text, begin, (size_t)(end - begin));
+    text[end - begin] = 0;
+    arena_used = arena_keep;
+    atom_count = base_poly_count = atan_count = env_count = point_count = 0;
+    induction_var = n;
+    domain_floor = base;
+    failure = NULL;
+    Node *raw = parse_expression(text), *divisor = node_num(1);
+    if (syntax_error || failure) return verdict;
+    if (!floor && raw->kind == N_DIV) {
+        Node *d = raw->b;
+        if (d->kind != N_POW || d->b->kind != N_VAR || d->b->name != n || d->a->kind != N_NUM || d->a->value < 1) return verdict;
+        divisor = d->a;
+        raw = raw->a;
+    }
+    if (!floor && raw->kind != N_ADD) return verdict;
+    Node *a = floor ? raw : raw->a, *b = floor ? NULL : raw->b;
+    if (a->kind != N_POW || a->b->kind != N_VAR || a->b->name != n || !only_letters(a->a, 0) ||
+        (b && (b->kind != N_POW || !node_equal(b->b, a->b) || !only_letters(b->a, 0))))
+        return verdict;
+    Rat u = rat_div(eval(a->a), eval(divisor)), v;
+    if (floor) {
+        /* Il termine razionale propone il secondo radicale per coniugio.
+         * Che la proposta soddisfi un polinomio monico intero è verificato
+         * dai due conti P e Q, senza assumere che il coniugio sia riuscito. */
+        if (!base || !poly_is_one(u.den)) return verdict;
+        Rat center = rat_int(0);
+        for (int j = 0; j < u.num.count; j++) {
+            Term t = u.num.term[j];
+            if (!t.mono.count && !t.coef.im.num) center = rat_frac(t.coef.re);
+        }
+        v = rat_add(rat_mul(rat_int(2), center), u, 1);
+        Range small = constant_range(v);
+        if (!range_known(small) || small.low <= 0 || small.high >= 1) return verdict;
+    } else
+        v = rat_div(eval(b->a), eval(divisor));
+    long long p, q;
+    Rat product = rat_mul(u, v);
+    product.num = poly_reduce_radicals(product.num, 0);
+    if (failure || !rat_integer(rat_add(u, v, 0), &p) || !rat_integer(product, &q)) return verdict;
+
+    /* Verifica la parità sull'intera orbita, poi confronta i valori del
+     * predicato con le potenze calcolate usando intervalli indipendenti. */
+    int prev = 0, curr = p % 2 != 0;
+    for (long long k = 0; k < base + 4; k++) {
+        if (k >= base && parity >= 0 && (prev ^ floor) != parity) return verdict;
+        int next = ((p % 2 != 0) * curr) ^ ((q % 2 != 0) * prev);
+        prev = curr;
+        curr = next;
+    }
+    Rat t = rat_int(2), next = rat_int(p);
+    for (long long k = 0; k < base + 3; k++) {
+        if (k >= base) {
+            Node *input = node_fold(node_replace(raw, n, node_num(k)), &(int){1});
+            Range value = node_range(input, 0, range_ratio(0, 1), &(int){0});
+            if (divisor->value != 1) value = range_div(value, range_power(range_ratio(divisor->value, 1), k));
+            Range trace = constant_range(t);
+            if (!range_known(value) || !range_known(trace)) return verdict;
+            if (floor) {
+                Range gap = range_sub(trace, value);
+                if (gap.low <= 0 || gap.high >= 1) return verdict;
+            } else if (numbers_agree(value, trace) <= 0)
+                return verdict;
+        }
+        Rat later = rat_add(rat_mul(rat_int(p), next), rat_mul(rat_int(q), t), 1);
+        t = next;
+        next = later;
+        if (failure) return verdict;
+    }
+    proof_reset();
+    proof_add("The two bases have sum $P=%lld$ and product $Q=%lld$. Their powers have trace "
+              "$T_0=2$, $T_1=P$, $T_{k+2}=P T_{k+1}-Q T_k$, so every trace is integral. ",
+              p, q);
+    if (floor)
+        proof_add("The conjugate lies strictly between zero and one, so the floor of the first power is one less than the trace for positive "
+                  "indices. ");
+    if (parity >= 0)
+        proof_add("Iteration of the recurrence modulo two visits at most four pairs of residues and gives the claimed parity at every index "
+                  "from %lld. ",
+                  base);
+    proof_add("Direct interval powers confirm the first three values. $\\Box$");
+    return (Verdict){.outcome = PROVED,
+                     .proof = proof_text,
+                     .method = "per ricorrenza della traccia quadratica",
+                     .reason = "la traccia quadratica non ha certificato autonomo"};
+}
+
+/* 26d. Cerca un angolo della forma t/b^(an+c) usato sotto seno, coseno
+ * o tangente. Il teorema controlla poi che sia l'unica dipendenza da n. */
+static Node *shrinking_angle(Node *tree, int n) {
+    if (!tree) return NULL;
+    if ((unary_function(tree, FN_SIN) || unary_function(tree, FN_COS) || unary_function(tree, FN_TAN)) && tree->a->kind == N_DIV &&
+        tree->a->a->kind == N_VAR && tree->a->b->kind == N_POW && tree->a->b->a->kind == N_NUM && integer_polynomial_tree(tree->a->b->b, n))
+        return tree->a;
+    Node *found = shrinking_angle(tree->a, n);
+    return found ? found : shrinking_angle(tree->b, n);
+}
+
+/* Scrive una domanda sulle due funzioni di un angolo delimitato da 0
+ * e pi/divisor. Ogni domanda resta valida dopo il riuso dell'arena. */
+static int sector_identity(char *out, size_t cap, Node *a, Node *b, int v, int divisor, int open) {
+    char left[MAX_FORMULA], right[MAX_FORMULA];
+    if (!node_latex(a, left, sizeof left) || !node_latex(b, right, sizeof right)) return 0;
+    /* La tabella usa estremi multipli di pi/12. Allargare il settore
+     * mantiene sufficiente la domanda e permette bisezioni ulteriori. */
+    if (divisor > 12) divisor = 12;
+    while (12 % divisor) divisor--;
+    const char *cmp = open ? "<" : "\\le";
+    int size = snprintf(out, cap, "\\forall %c \\in \\mathbb{R}\\ (0 %s %c \\land %c %s \\pi/%d \\implies ((%s)=(%s)))", v, cmp, v, v, cmp,
+                        divisor, left, right);
+    return size > 0 && (size_t)size < cap;
+}
+
+/* Data una ricorrenza di ordine uno, prova la rappresentazione s_n=F(t_n),
+ * con t_n un angolo che si contrae di un fattore intero b. Per la tesi
+ * sqrt(C-s_n)=G(t_n) propone F=C-G²; il segno della radice resta una
+ * condizione da verificare. La tabella decide le tre identità distinte:
+ * valore iniziale, R(F(bu))=F(u), e tesi sullo stato F(u). Il settore
+ * esatto impedisce di scegliere il ramo sbagliato della bisezione. */
+static int angular_recurrence(const Item *it, Verdict *verdict) {
+    if (!it->has_base || it->base < 0 || it->base > MAX_ORDER || !strstr(it->formula, "\\implies") || !strstr(it->formula, "\\sqrt") ||
+        strlen(it->formula) >= MAX_FORMULA)
+        return 0;
+    SequenceStatement st;
+    Declared seq;
+    proof_reset();
+    int n = it->variable;
+    arena_used = arena_keep;
+    atom_count = base_poly_count = atan_count = env_count = point_count = 0;
+    failure = NULL;
+    induction_var = n;
+    domain_floor = it->base;
+    if (!parse_sequence_statement(it->formula, &st) || declared_read(&st, n, &seq) || st.claims != 1 || st.claim[0].relation != REL_EQ ||
+        seq.order != 1 || seq.shift != 1 || seq.first != it->base || failure)
+        return 0;
+    Node *g = st.claim[0].rhs, *h = st.claim[0].lhs, *angle = shrinking_angle(g, n);
+    if (!angle) return 0;
+    int x = angle->a->name, v = 'u';
+    while (v <= 'z' &&
+           (v == x || v == n || v == seq.name || node_uses_letter(g, v) || node_uses_letter(h, v) || node_uses_letter(seq.step, v)))
+        v++;
+    if (v > 'z' || (x != VAR_PI && (x != it->restricted_angle || x == n)) || it->restricted_angle == n) return 0;
+    long long a, c, b = angle->b->a->value;
+    if (b < 2 || b > MAX_UNROLL || !rat_affine(eval(angle->b->b), &a, &c) || a < 1 || a > MAX_ORDER || (__int128)a * it->base + c < 0 ||
+        (__int128)a * it->base + c > MAX_ORDER)
+        return 0;
+    int factor = 1, initial_divisor = (x == VAR_PI || !it->quarter_turn) ? 1 : 2;
+    for (long long j = 0; j < a; j++) {
+        if (factor > MAX_UNROLL / b) return 0;
+        factor *= (int)b;
+    }
+    for (long long j = 0; j < a * it->base + c; j++) {
+        if (initial_divisor > MAX_UNROLL / b) return 0;
+        initial_divisor *= (int)b;
+    }
+    if (initial_divisor > MAX_UNROLL / factor) return 0;
+    Node *u = node_affine(1, v, 0), *index = node_affine(1, n, 0), *term = node_new(N_SEQ, index, NULL);
+    term->name = seq.name;
+    Node *goal = node_swapped(g, angle, v), *state = goal;
+    if (!only_letters(goal, v)) return 0;
+    if (!node_equal(h, term)) {
+        if (!unary_function(h, FN_ROOT) || !node_literal_value(h->b, 2) || h->a->kind != N_SUB || h->a->a->kind != N_NUM ||
+            !node_equal(h->a->b, term))
+            return 0;
+        state = node_new(N_SUB, h->a->a, node_new(N_POW, goal, node_num(2)));
+    }
+    Node *prior = node_replace(state, v, node_new(N_MUL, node_num(factor), u));
+    Node *recur = unfold_terms(seq.step, seq.name, 0, 1, &prior);
+    Node *observe = unfold_terms(h, seq.name, 0, 1, &state);
+    Node *start_angle = node_fold(node_replace(angle, n, node_num(it->base)), &(int){1});
+    Node *first = node_replace(state, v, start_angle);
+    char question[3][MAX_FORMULA];
+    int open = x != VAR_PI && it->quarter_turn;
+    if (failure || !only_letters(recur, v) || !only_letters(observe, v) ||
+        !sector_identity(question[0], MAX_FORMULA, first, seq.initial[0], x == VAR_PI ? v : x, open ? 2 : 1, open) ||
+        !sector_identity(question[1], MAX_FORMULA, recur, state, v, initial_divisor * factor, open) ||
+        !sector_identity(question[2], MAX_FORMULA, observe, goal, v, initial_divisor, open))
+        return 0;
+
+    /* Si itera la regola del testo e si confronta l'osservabile ai primi
+     * angoli, senza usare né l'identità di bisezione né la tabella. */
+    Node *rule = unfold_terms(seq.step, seq.name, 0, 1, &u), *measurement = unfold_terms(h, seq.name, 0, 1, &u);
+    for (int j = 1; j <= 4; j++) {
+        Range point = range_ratio(j, 5);
+        int undefined = 0;
+        Range current = node_range(seq.initial[0], x == VAR_PI ? 0 : x, point, &undefined);
+        for (long long k = it->base; k <= it->base + 3; k++) {
+            Node *closed = node_fold(node_replace(g, n, node_num(k)), &(int){1});
+            Range expected = node_range(closed, x == VAR_PI ? 0 : x, point, &undefined);
+            Range actual = node_range(measurement, v, current, &undefined);
+            if (undefined || numbers_agree(expected, actual) <= 0) return 0;
+            current = node_range(rule, v, current, &undefined);
+        }
+    }
+    proof_reset();
+    proof_add(
+        "Express the state through the given angle. Its successor divides the angle by %d. "
+        "We check the initial value, the recurrence on that sector, and the asserted observable in turn, retaining all square-root signs.\n",
+        factor);
+    for (int j = 0; j < 3; j++)
+        if (ask_sign_table(question[j]).outcome != PROVED) return 0;
+    proof_add("Induction now identifies the state at every index. Direct interval iteration confirms the first four terms. $\\Box$");
+    *verdict = (Verdict){.outcome = PROVED,
+                         .proof = proof_text,
+                         .method = "per induzione sull'angolo",
+                         .reason = "la riduzione della ricorrenza alla tabella trigonometrica non ha certificato autonomo"};
+    return 1;
+}
+
+/* La variabile z=ln(s_iniziale) percorre tutta la retta, anche lo zero.
+ * Le somme, i prodotti e le potenze intere non negative di z sono totali.
+ * Per dividere si chiede un denominatore indipendente da z e un reciproco
+ * definito per tutti gli indici: una cancellazione algebrica da sola non
+ * autorizza a escludere un valore iniziale positivo. */
+static int logarithmic_formula_total(Node *f, int n, int z, long long base) {
+    if (!node_has_variable(f,z)) return only_letters(f,n) && scalar_defined_at_all_indices(f,n,base);
+    switch (f->kind) {
+    case N_VAR: return f->name==z;
+    case N_NEG: return logarithmic_formula_total(f->a,n,z,base);
+    case N_ADD: case N_SUB: case N_MUL:
+        return logarithmic_formula_total(f->a,n,z,base) && logarithmic_formula_total(f->b,n,z,base);
+    case N_POW:
+        return f->b->kind==N_NUM && f->b->value>=0 && logarithmic_formula_total(f->a,n,z,base);
+    case N_DIV:
+        return !node_has_variable(f->b,z) && only_letters(f->b,n) &&
+            scalar_defined_at_all_indices(node_new(N_DIV,node_num(1),f->b),n,base) && logarithmic_formula_total(f->a,n,z,base);
+    default: return 0;
+    }
+}
+
+/* 26e. Per s iniziale positivo, la potenza e la radice positiva conservano
+ * il segno. Passando a L=ln(s), la regola s'=s^r diventa L'=rL.
+ * La tesi, con ln(s_iniziale) sostituito da una lettera libera, deve avere
+ * il giusto valore iniziale e la stessa ricorrenza per ogni indice. */
+static int logarithmic_recurrence(const SequenceStatement *st, int n, long long base, Verdict *verdict) {
+    if (st->givens != 2 || st->claims != 1 || st->claim[0].relation != REL_EQ || base < 0 || base > MAX_ORDER) return 0;
+    const Statement *start = &st->given[0], *rule = &st->given[1], *claim = &st->claim[0];
+    if (start->relation == REL_EQ) {
+        start = &st->given[1];
+        rule = &st->given[0];
+    }
+    if (start->relation != REL_GT || start->lhs->kind != N_SEQ || start->rhs->kind != N_NUM || start->rhs->value != 0 ||
+        start->lhs->a->kind != N_NUM || start->lhs->a->value != base || rule->relation != REL_EQ || rule->lhs->kind != N_SEQ ||
+        rule->lhs->name != start->lhs->name || (st->has_since && (st->since_name != n || st->since != base)))
+        return 0;
+    int name = start->lhs->name;
+    Node *next = node_affine(1, n, 1), *term = node_new(N_SEQ, node_affine(1, n, 0), NULL);
+    term->name = name;
+    if (!node_equal(rule->lhs->a, next) || !node_equal(term, rule->rhs->a) || !rule->rhs->b || rule->rhs->b->kind != N_NUM ||
+        rule->rhs->b->value <= 0)
+        return 0;
+    Node *r = rule->rhs->b;
+    if (rule->rhs->kind == N_CALL && rule->rhs->op == FN_ROOT)
+        r = node_new(N_DIV, node_num(1), r);
+    else if (rule->rhs->kind != N_POW)
+        return 0;
+    if (claim->lhs->kind != N_CALL || claim->lhs->op != FN_LN || !node_equal(claim->lhs->a, term)) return 0;
+    int z = 'A';
+    while (z <= 'Z' && (z == n || z == name || node_uses_letter(claim->rhs, z))) z++;
+    if (z > 'Z') return 0;
+    Node *initial_log = node_call(FN_LN, start->lhs, NULL);
+    Node *candidate = node_swapped(claim->rhs, initial_log, z);
+    point_count=env_count=0;
+    if (node_uses_letter(candidate, name) || !logarithmic_formula_total(candidate,n,z,base)) return 0;
+    Node *parameter = node_affine(1, z, 0);
+    Statement first = {node_replace(candidate, n, node_num(base)), parameter, REL_EQ};
+    if (!poly_vanishes(difference(&first, rat_int(base)).num) || failure) return 0;
+    /* I valori numerici sono ottenuti applicando la regola nella variabile
+     * originale positiva e confrontando il logaritmo alla fine. */
+    for (int j = 2; j <= 4; j++) {
+        Range state = range_ratio(j, 1), initial = range_ln(state);
+        Range ratio = node_range(r, 0, initial, &(int){0});
+        for (long long k = base; k <= base + 3; k++) {
+            Node *at = node_fold(node_replace(candidate, n, node_num(k)), &(int){1});
+            Range rhs = node_range(at, z, initial, &(int){0});
+            if (numbers_agree(range_ln(state), rhs) <= 0) return 0;
+            state = range_exp(range_mul(ratio, range_ln(state)));
+        }
+    }
+    Statement step = {node_replace(candidate, n, next), node_new(N_MUL, r, candidate), REL_EQ};
+    proof_add("Positive initial values stay positive. Taking the logarithm changes each power step into multiplication by its exponent. "
+              "The proposed expression agrees initially; with the initial logarithm as a free parameter its recurrence follows below.\n");
+    Verdict inner = induct(&step, n, 1, base, 1);
+    if (inner.outcome != PROVED || failure) return 0;
+    *verdict = (Verdict){.outcome = PROVED,
+                         .proof = proof_text,
+                         .method = "per induzione sul logaritmo della successione",
+                         .reason = "la trasformazione della ricorrenza non ha certificato autonomo"};
+    return 1;
+}
+
+/* 26f. Due modi di parametrizzare una ricorrenza di ordine uno.
+ * Per la tangente di una progressione angolare si pone z=tan(n theta):
+ * la formula di addizione fornisce la mappa razionale del passo. Per
+ * u^k+v^k, con uv=1 e k moltiplicato per d, si pone z=u^k; prima e
+ * dopo il passo lo stato è z+1/z e z^d+1/z^d. In entrambi i casi
+ * l'identità della mappa va controllata per la regola effettivamente data. */
+static int lifted_recurrence(const Item *it, Verdict *verdict) {
+    if (!it->has_base || it->base < 0 || it->base > MAX_ORDER || strlen(it->formula) >= MAX_FORMULA || !strstr(it->formula, "\\implies"))
+        return 0;
+    int n = it->variable;
+    arena_used = arena_keep;
+    atom_count = base_poly_count = atan_count = env_count = point_count = 0;
+    induction_var = n;
+    domain_floor = it->base;
+    failure = NULL;
+    SequenceStatement st;
+    Declared seq;
+    if (!parse_sequence_statement(it->formula, &st) || declared_read(&st, n, &seq) || seq.order != 1 || seq.shift != 1 || st.claims != 1 ||
+        st.claim[0].relation != REL_EQ || seq.first != it->base || failure)
+        return 0;
+    Node *idx = node_affine(1, n, 0), *s = node_new(N_SEQ, idx, NULL);
+    s->name = seq.name;
+    if (!node_equal(s, st.claim[0].lhs)) return 0;
+    Node *f = st.claim[0].rhs;
+    int v = 'A';
+    while (v <= 'Z' && (v == n || node_uses_letter(f, v) || node_uses_letter(seq.step, v))) v++;
+    if (v > 'Z') return 0;
+    Node *z = node_affine(1, v, 0), *represent = NULL, *next = NULL, *first = NULL;
+    const char *why;
+    int param = 0;
+    if (unary_function(f, FN_TAN) && it->base == 1 && f->a->kind == N_MUL) {
+        Node *theta = node_equal(f->a->a, idx) ? f->a->b : node_equal(f->a->b, idx) ? f->a->a : NULL;
+        if (!unary_function(theta, FN_ARCTAN) || theta->a->kind != N_VAR || theta->a->name == n || theta->a->name == VAR_PI ||
+            theta->a->name == 'e')
+            return 0;
+        param = theta->a->name;
+        first = theta->a;
+        represent = z;
+        next = node_new(N_DIV, node_new(N_ADD, z, first), node_new(N_SUB, node_num(1), node_new(N_MUL, z, first)));
+        why = "Put the angle equal to the arctangent of the parameter. Its tangent is the first value, and tangent addition gives the "
+              "rational update wherever its denominators are nonzero.";
+    } else if (f->kind == N_ADD && f->a->kind == N_POW && f->b->kind == N_POW && node_equal(f->a->b, f->b->b) && f->a->b->kind == N_POW) {
+        Node *k = f->a->b, *a = f->a->a, *b = f->b->a;
+        if (k->a->kind != N_NUM || k->a->value < 1 || k->a->value > MAX_ORDER || !node_equal(k->b, idx) || !only_letters(a, 0) ||
+            !only_letters(b, 0) || !same_symbolic_value(node_new(N_MUL, a, b), node_num(1)))
+            return 0;
+        represent = node_new(N_ADD, z, node_new(N_DIV, node_num(1), z));
+        Node *power = node_new(N_POW, z, k->a);
+        next = node_new(N_ADD, power, node_new(N_DIV, node_num(1), power));
+        first = node_replace(f, n, node_num(it->base));
+        why = "The two bases have product one by exact algebra. Their integer powers are reciprocal, so write the state as a variable plus "
+              "its reciprocal. Multiplying the exponent raises that variable to the same integer power.";
+    } else
+        return 0;
+    Node *map = unfold_terms(seq.step, seq.name, 0, 1, &represent), *rule = unfold_terms(seq.step, seq.name, 0, 1, &z);
+    if (failure || !same_symbolic_value(first, seq.initial[0]) || !same_symbolic_value(next, map)) return 0;
+    for (int j = 1; j <= 4; j++) {
+        Range point = range_ratio(j, 7);
+        int undefined = 0;
+        Range state = node_range(seq.initial[0], param, point, &undefined);
+        for (long long k = it->base; k <= it->base + 3; k++) {
+            Node *closed = node_fold(node_replace(f, n, node_num(k)), &(int){1});
+            Range rhs = node_range(closed, param, point, &undefined);
+            if (undefined || numbers_agree(state, rhs) <= 0) return 0;
+            Node *numeric = param ? node_replace(rule, param, node_new(N_DIV, node_num(j), node_num(7))) : rule;
+            state = node_range(numeric, v, state, &undefined);
+        }
+    }
+    proof_reset();
+    proof_add("%s Substituting this state into the supplied recurrence gives the next state by exact algebra. "
+              "The initial value agrees. Direct interval iteration confirms the first four values. $\\Box$",
+              why);
+    *verdict = (Verdict){.outcome = PROVED,
+                         .proof = proof_text,
+                         .method = "per sostituzione nella ricorrenza",
+                         .note = "per gli indici fino ai quali la ricorrenza è definita",
+                         .reason = "il cambio di variabile non ha certificato autonomo"};
+    return 1;
+}
+
+/* 27p. Differenziando exp(A) sin(B) con A'=a, B'=b costanti in x,
+ * i coefficienti delle due componenti ruotano: a sin B+b cos B =
+ * r sin(B+theta) se (a,b)=r(cos theta,sin theta). La stessa rotazione
+ * vale a ogni ordine. Ricava a e b dalle derivate, controlla il modulo
+ * e il quadrante della fase proposta, e confronta tre ordini con i getti. */
+static int rotating_derivative(const Item *it, Verdict *verdict) {
+    if (!it->has_base || it->base < 0 || it->base > MAX_DERIVATIVE_BASE || !starts_with_derivative(it->formula) ||
+        !strstr(it->formula, "\\sin") || strlen(it->formula) >= MAX_FORMULA)
+        return 0;
+    DerivativeStatement st;
+    arena_used = arena_keep;
+    atom_count = base_poly_count = atan_count = env_count = point_count = 0;
+    failure = NULL;
+    int n = it->variable;
+    induction_var = n;
+    domain_floor = it->base;
+    if (!parse_derivative_statement(it->formula, &st) || st.order != n || st.variable == n || !st.formula || st.function->kind != N_MUL ||
+        st.formula->kind != N_MUL)
+        return 0;
+    int x = st.variable;
+    Node *amp = st.function->a, *wave = st.function->b;
+    if (!unary_function(wave, FN_SIN)) {
+        amp = st.function->b;
+        wave = st.function->a;
+    }
+    if (!unary_function(wave, FN_SIN) || amp->kind != N_POW || amp->a->kind != N_VAR || amp->a->name != 'e' || x == 'e' || n == 'e' ||
+        node_has_variable(st.function, n) || !entire_real(amp->b) || !entire_real(wave->a))
+        return 0;
+    Node *a = node_tidy(derive(amp->b, x)), *b = node_tidy(derive(wave->a, x));
+    if (node_has_variable(a, x) || node_has_variable(b, x) || failure) return 0;
+    Node *factor[3], *pair = st.formula->a;
+    if (pair->kind == N_MUL) {
+        factor[0] = pair->a;
+        factor[1] = pair->b;
+        factor[2] = st.formula->b;
+    } else if (st.formula->b->kind == N_MUL) {
+        factor[0] = st.formula->a;
+        factor[1] = st.formula->b->a;
+        factor[2] = st.formula->b->b;
+    } else
+        return 0;
+    Node *radius = NULL, *phase = NULL;
+    int repeats = 0;
+    for (int j = 0; j < 3; j++) {
+        if (node_equal(factor[j], amp))
+            repeats++;
+        else if (unary_function(factor[j], FN_SIN))
+            phase = factor[j]->a;
+        else if (factor[j]->kind == N_POW && factor[j]->b->kind == N_DIV && node_literal_value(factor[j]->b->b, 2) &&
+                 factor[j]->b->a->kind == N_VAR && factor[j]->b->a->name == n)
+            radius = factor[j]->a;
+    }
+    if (!repeats || !radius || !entire_real(radius) || !phase || phase->kind != N_ADD || !node_equal(phase->a, wave->a)) return 0;
+    Node *delta = phase->b, *idx = node_affine(1, n, 0), *theta = NULL;
+    if (delta->kind == N_MUL && node_equal(delta->a, idx))
+        theta = delta->b;
+    else if (delta->kind == N_DIV && delta->a->kind == N_MUL && node_equal(delta->a->a, idx) && delta->b->kind == N_NUM &&
+             delta->b->value > 0)
+        theta = node_new(N_DIV, delta->a->b, delta->b);
+    if (!theta || node_has_variable(theta, n) || node_has_variable(theta, x) ||
+        !same_symbolic_value(radius, node_new(N_ADD, node_new(N_POW, a, node_num(2)), node_new(N_POW, b, node_num(2)))))
+        return 0;
+    if (unary_function(theta, FN_ARCTAN)) {
+        int positive =
+            (a->kind == N_NUM && a->value > 0) || (a->kind == N_VAR && a->name == it->positive_parameter && a->name != x && a->name != n);
+        if (!positive || theta->a->kind != N_DIV || !entire_real(theta->a->a) || !node_equal(theta->a->b, a) ||
+            !same_symbolic_value(theta->a->a, b))
+            return 0;
+    } else {
+        if (!only_letters(theta, 0)) return 0;
+        Node *norm = node_call(FN_ROOT, radius, node_num(2));
+        Node *cosine = exact_angles(node_call(FN_COS, theta, NULL), x, rat_int(0));
+        Node *sine = exact_angles(node_call(FN_SIN, theta, NULL), x, rat_int(0));
+        if (!same_symbolic_value(a, node_new(N_MUL, norm, cosine)) || !same_symbolic_value(b, node_new(N_MUL, norm, sine))) return 0;
+    }
+    Node *direct[MAX_JET + 1] = {st.function};
+    DerivativeCheck check;
+    int order = (int)it->base + 2;
+    if (derivatives_confirmed(direct, order, x, &check) != 1) return 0;
+    for (int k = (int)it->base; k <= order; k++) {
+        Node *right = sample_tree(st.formula, x, n, k);
+        int confirmed = 0;
+        for (int j = 0; j < DERIVATIVE_POINTS; j++) {
+            Frac p = derivative_points[j];
+            int agree = numbers_agree(check.taylor[k][j], sample_value(right, x, range_ratio(p.num, p.den)));
+            if (agree < 0) return 0;
+            confirmed |= agree > 0;
+        }
+        if (!confirmed || failure) return 0;
+    }
+    proof_reset();
+    proof_add("The slopes of the exponential and the angle are $");
+    put_node(a, 0);
+    proof_add("$ and $");
+    put_node(b, 0);
+    proof_add("$. The proposed squared modulus is their sum of squares. The proposed phase $");
+    put_node(theta, 0);
+    proof_add("$ has the required cosine and sine, including their signs. Differentiating once therefore multiplies the amplitude by the "
+              "modulus and adds this phase. "
+              "At order zero the expression is the original function, so induction gives all orders. Independent Taylor coefficients confirm "
+              "three successive orders. $\\Box$");
+    *verdict = (Verdict){.outcome = PROVED,
+                         .proof = proof_text,
+                         .method = "per induzione sulla fase della derivata",
+                         .reason = "la rotazione della fase non ha certificato autonomo"};
+    return 1;
+}
+
+/* 13h. Una potenza z^n è determinata dal primo valore e dal passo
+ * R(n+1)=z R(n). Per numeri complessi la riduzione simbolica usa i²=-1
+ * e le esponenziali di Eulero; la verifica indipendente calcola invece
+ * due intervalli cartesiani, moltiplicando la base per se stessa.
+ * Le sole divisioni ammesse hanno dominio stabile rispetto all'indice. */
+
+/* I due intervalli racchiudono la parte reale e quella immaginaria di un
+ * numero. Nessun puntatore: i valori appartengono alla coppia. */
+typedef struct {
+    Range re, im;
+} ComplexBox;
+
+/* Moltiplica due rettangoli cartesiani con arrotondamento verso l'esterno. */
+static ComplexBox complex_box_product(ComplexBox a, ComplexBox b) {
+    return (ComplexBox){range_sub(range_mul(a.re, b.re), range_mul(a.im, b.im)), range_add(range_mul(a.re, b.im), range_mul(a.im, b.re))};
+}
+
+/* Valuta un'espressione complessa a indice già sostituito. Le funzioni
+ * di argomento reale sono calcolate dal capitolo 24, senza usare Eulero. */
+static ComplexBox complex_sample(const Node *f, int x, Range at) {
+    ComplexBox bad = {range_none(), range_none()}, one = {range_ratio(1, 1), range_ratio(0, 1)};
+    if (!node_has_variable(f, 'i')) {
+        int undefined = 0;
+        Range v = node_range(f, x, at, &undefined);
+        return undefined ? bad : (ComplexBox){v, one.im};
+    }
+    if (f->kind == N_VAR && f->name == 'i') return (ComplexBox){one.im, one.re};
+    if (!f->a) return bad;
+    ComplexBox a = complex_sample(f->a, x, at);
+    if (f->kind == N_NEG) return (ComplexBox){range_neg(a.re), range_neg(a.im)};
+    if (f->kind == N_POW && f->b->kind == N_NUM && f->b->value >= 0 && f->b->value <= MAX_UNROLL) {
+        for (long long k = 0; k < f->b->value; k++) one = complex_box_product(one, a);
+        return one;
+    }
+    if (!f->b) return bad;
+    ComplexBox b = complex_sample(f->b, x, at);
+    switch (f->kind) {
+    case N_ADD:
+        return (ComplexBox){range_add(a.re, b.re), range_add(a.im, b.im)};
+    case N_SUB:
+        return (ComplexBox){range_sub(a.re, b.re), range_sub(a.im, b.im)};
+    case N_MUL:
+        return complex_box_product(a, b);
+    case N_DIV: {
+        Range norm = range_add(range_power(b.re, 2), range_power(b.im, 2));
+        return complex_box_product(a, (ComplexBox){range_div(b.re, norm), range_neg(range_div(b.im, norm))});
+    }
+    default:
+        return bad;
+    }
+}
+
+/* Verifica che il dominio dei coefficienti sia indipendente da n. I soli
+ * esponenti simbolici ammessi sono n; i poli delle tangenti e le basi di
+ * potenze al denominatore devono essere indipendenti dall'indice. */
+static int stable_complex_domain(const Node *f, int n) {
+    switch (f->kind) {
+    case N_NUM:
+    case N_VAR:
+        return 1;
+    case N_NEG:
+        return stable_complex_domain(f->a, n);
+    case N_DIV: {
+        Node *den = f->b->kind == N_POW ? f->b->a : f->b;
+        if (node_has_variable(den, n)) return 0;
+        break;
+    }
+    case N_POW:
+        if (!((f->b->kind == N_VAR && f->b->name == n) || (f->b->kind == N_NUM && f->b->value >= 0))) return 0;
+        break;
+    case N_CALL:
+        return (f->op == FN_SIN || f->op == FN_COS || (f->op == FN_TAN && !node_has_variable(f->a, n))) && !node_has_variable(f->a, 'i') &&
+               entire_real(f->a);
+    case N_ADD:
+    case N_SUB:
+    case N_MUL:
+        break;
+    default:
+        return 0;
+    }
+    return stable_complex_domain(f->a, n) && stable_complex_domain(f->b, n);
+}
+
+/* Tenta l'induzione moltiplicativa in un angolo reale, interpretando la
+ * lettera libera i come unità immaginaria e dichiarandolo nel verdetto. */
+static int complex_power_identity(const Item *item, Verdict *verdict) {
+    int n = item->variable;
+    if (!item->has_base || item->inline_identity != 2 || n == 'i' || item->base < 0 || item->base > MAX_UNROLL - 3 ||
+        strlen(item->formula) >= MAX_FORMULA)
+        return 0;
+    Statement st;
+    arena_used = arena_keep;
+    atom_count = base_poly_count = atan_count = env_count = point_count = 0;
+    failure = NULL;
+    induction_var = n;
+    domain_floor = item->base;
+    if (!parse_statement(item->formula, &st) || st.relation != REL_EQ || st.lhs->kind != N_POW ||
+        !node_equal(st.lhs->b, node_affine(1, n, 0)) || !node_has_variable(st.lhs, 'i') || node_has_variable(st.lhs->a, n) ||
+        !stable_complex_domain(st.lhs, n) || !stable_complex_domain(st.rhs, n))
+        return 0;
+    int x = 0;
+    for (int c = 'A'; c <= 'z'; c++) {
+        if (!isalpha(c) || c == n || c == 'i' || c == 'e' || (!node_has_variable(st.lhs, c) && !node_has_variable(st.rhs, c))) continue;
+        if (x) return 0;
+        x = c;
+    }
+    for (int t = 0; t < 4; t++) {
+        long long k = item->base + t;
+        Node *left = node_fold(node_replace(st.lhs, n, node_num(k)), &(int){1});
+        Node *right = node_fold(node_replace(st.rhs, n, node_num(k)), &(int){1});
+        for (int j = 1; j <= 4; j++) {
+            Range point = range_ratio(j, 5);
+            ComplexBox a = complex_sample(left, x, point), b = complex_sample(right, x, point);
+            if (numbers_agree(a.re, b.re) <= 0 || numbers_agree(a.im, b.im) <= 0) return 0;
+        }
+    }
+    Rat imaginary = rat_int(1);
+    imaginary.num = poly_const((Num){frac_int(0), frac_int(1)});
+    env_push('i', imaginary);
+    Node *initial = node_num(item->base);
+    int ok = same_symbolic_value(node_replace(st.lhs, n, initial), node_replace(st.rhs, n, initial)) &&
+             same_symbolic_value(node_replace(st.rhs, n, node_affine(1, n, 1)), node_new(N_MUL, st.lhs->a, st.rhs));
+    env_count = 0;
+    if (!ok || failure) return 0;
+    proof_reset();
+    proof_add("Write $z=");
+    put_node(st.lhs->a, 0);
+    proof_add("$. Taking $i^2=-1$, the stated right side agrees with $z^{%lld}$ initially. "
+              "Expanding the sine and cosine of a sum, exact algebra gives $R(%c+1)=zR(%c)$. "
+              "Induction gives the identity. Both Cartesian components were checked independently by interval multiplication. $\\Box$",
+              item->base, n, n);
+    *verdict = (Verdict){.outcome = PROVED,
+                         .proof = proof_text,
+                         .method = "per induzione sulle potenze complesse",
+                         .note = "i è l'unità immaginaria, dove i membri sono definiti",
+                         .reason = "il passo complesso non ha certificato autonomo"};
+    return 1;
+}
+
+/* =============================================================================
  * 20. DIMOSTRARE UN ENUNCIATO
  * ============================================================================
  *
@@ -51553,7 +53236,10 @@ static int has_derivative_sign(const char *text) {
  *
  * I risultati di una chiamata precedente, comprese le stringhe del suo
  * verdetto, non sono più validi dopo questa. */
-static Verdict prove_core(const char *formula, int variable, int has_base, long long base) {
+static Verdict prove_core(const Item *item) {
+    const char *formula=item->formula;
+    int variable=item->variable, has_base=item->has_base;
+    long long base=item->base;
     /* Il grafico dell'enunciato precedente non vale più, e nemmeno la sua
      * spiegazione (capitolo 40). */
     if (figure) { pl_close(figure); figure = NULL; }
@@ -51568,6 +53254,41 @@ static Verdict prove_core(const char *formula, int variable, int has_base, long 
     const Verdict too_long = {UNSUPPORTED, variable, 0, 0, "enunciato troppo lungo", NULL, NULL, NULL, NULL, NULL};
     stack_guard = strlen(formula) >= MAX_FORMULA;
 
+    if (*item->convention) {
+        Statement given;
+        arena_used = arena_keep;
+        atom_count = base_poly_count = atan_count = env_count = point_count = 0;
+        failure = NULL;
+        Num value;
+        if (!parse_statement(item->convention, &given) || given.relation != REL_EQ ||
+            !rat_number(rat_add(eval(given.lhs), eval(given.rhs), 1), &value) || failure || !num_is_zero(value))
+            return (Verdict){.outcome = NOT_PROVED, .reason = "la convenzione numerica aggiunta all'enunciato non è verificata"};
+    }
+
+    /* La notazione esplicita dell'unità immaginaria seleziona la stessa
+     * aritmetica della consueta i libera nelle identità in linea. Nel
+     * linguaggio reale una lettera dichiarata i conserva il suo senso. */
+    const char *imaginary = "\\mathrm{i}";
+    if (strstr(formula, imaginary)) {
+        if (stack_guard) return too_long;
+        char normalized[MAX_FORMULA];
+        size_t used = 0, len = strlen(imaginary);
+        for (const char *p = formula; *p;) {
+            if (!strncmp(p, imaginary, len)) {
+                normalized[used++] = 'i';
+                p += len;
+            } else
+                normalized[used++] = *p++;
+        }
+        normalized[used] = 0;
+        Item complex = *item;
+        complex.formula = normalized;
+        complex.inline_identity = 2;
+        Verdict result;
+        if (complex_power_identity(&complex, &result)) return result;
+        return (Verdict){.outcome = NOT_PROVED, .reason = "non ho verificato l'identità con unità immaginaria esplicita"};
+    }
+
     /* L'insieme delle soluzioni di un sistema lineare, \{(x, y) \in
      * \mathbb{R}^{2} \mid ...\}: un enunciato del capitolo 33, anche quando
      * scrive delle matrici. Come per le matrici qui sotto, non se lo
@@ -51579,6 +53300,9 @@ static Verdict prove_core(const char *formula, int variable, int has_base, long 
         explanation.steps = 0;
         return verdict;
     }
+
+    if (!strncmp(formula,"\\operatorname{integer}{",23) || !strncmp(formula,"\\operatorname{odd}{",19) ||
+        !strncmp(formula,"\\operatorname{even}{",20)) return quadratic_trace(formula,variable,has_base,base);
 
     /* Una matrice scritta per esteso: un enunciato del capitolo 32, prima
      * di ogni altra lettura. Tranne quando l'enunciato è sulle funzioni di
@@ -51605,7 +53329,7 @@ static Verdict prove_core(const char *formula, int variable, int has_base, long 
     }
 
     /* \int in testa: un integrale (capitolo 30), qualunque cosa segua. */
-    if (starts_with_integral(formula)) return stack_guard ? too_long : prove_integral(formula);
+    if (starts_with_integral(formula)) return stack_guard ? too_long : prove_integral(formula,variable,has_base,base);
 
     /* Il numero di elementi di un insieme e l'equipotenza vanno al capitolo
      * 28, tra insiemi qualsiasi (17x; 17w, 28q); tra insiemi di numeri no.
@@ -51660,7 +53384,9 @@ static Verdict prove_core(const char *formula, int variable, int has_base, long 
      * perché come algebra \frac{d}{dx} sarebbe la frazione 1/x (vedi
      * starts_with_derivative()); il motivo detto è quello del lettore. */
     if (starts_with_derivative(formula)) {
-        Verdict verdict = prove_derivative(formula, variable, has_base, base);
+        Verdict verdict;
+        if (rotating_derivative(item,&verdict)) return verdict;
+        verdict = prove_derivative(formula, variable, has_base, base);
         if (verdict.reason == NOT_A_DERIVATIVE && syntax_error) verdict.reason = syntax_error;
         return verdict;
     }
@@ -51686,12 +53412,30 @@ static Verdict prove_core(const char *formula, int variable, int has_base, long 
     }
     if (uses_elements(formula)) return prove_abstract(formula);
     if (uses_set_notation(formula)) return prove_sets(formula);
-    if (strstr(formula, "\\implies")) return prove_sequence(formula, variable, has_base, base);
+    if (strstr(formula, "\\implies")) {
+        Verdict verdict;
+        if (angular_recurrence(item,&verdict) || lifted_recurrence(item,&verdict)) return verdict;
+        return prove_sequence(formula, variable, has_base, base);
+    }
 
     /* Un'uguaglianza al capitolo 13; ciò che quello rifiuta perché non è
      * un'uguaglianza, al capitolo 25. */
-    Verdict verdict = prove_by_induction(formula, variable, has_base, base);
-    if (verdict.reason == NOT_AN_EQUALITY) return prove_inequality(formula, variable, has_base, base);
+    Verdict verdict;
+    if (complex_power_identity(item, &verdict)) return verdict;
+    if (item->inline_identity == 2) {
+        Statement possible;
+        arena_used = arena_keep;
+        failure = NULL;
+        if (parse_statement(formula, &possible) && (node_has_variable(possible.lhs, 'i') || node_has_variable(possible.rhs, 'i')))
+            return (Verdict){.outcome = NOT_PROVED, .reason = "non ho verificato l'identità complessa con i unità immaginaria"};
+    }
+    verdict = prove_by_induction(formula, variable, has_base, base);
+    if (verdict.reason == NOT_AN_EQUALITY) {
+        if (has_base && (angular_bound(formula, variable, base, item->acute_angle != variable ? item->acute_angle : 0, &verdict) ||
+                         finite_comparison(formula, variable, base, &verdict)))
+            return verdict;
+        return prove_inequality(formula, variable, has_base, base);
+    }
 
     /* 40b. La spiegazione di un'induzione riuscita, a verdetto dato: non lo
      * cambia. */
@@ -51760,14 +53504,14 @@ static void verdict_print(FILE *out, const Verdict *verdict) {
  * rendono inutilizzabile tutto il tentativo, anche se una strada interna
  * ha cancellato failure per provarne un'altra. Ogni chiamata riparte dai
  * contatori inizializzati dai metodi; le capacita allocate si riusano. */
-static Verdict prove(const char *formula, int variable, int has_base, long long base) {
+static Verdict prove_with_context(const Item *item) {
     work_allocation_failed = stack_exhausted = 0;
 
     /* Anche il conto delle catene riparte da qui, e non dal lettore: i
      * primi token dell'enunciato passano per la guardia prima di lui, e il
      * conto dell'enunciato precedente lo faceva rifiutare. */
     stack_chain_levels = 0;
-    Verdict verdict = prove_core(formula, variable, has_base, base);
+    Verdict verdict = prove_core(item);
     stack_guard = 0;
 
     /* La pila finita (capitolo 2) viene dopo la memoria: è la causa più
@@ -51780,12 +53524,18 @@ static Verdict prove(const char *formula, int variable, int has_base, long long 
     return verdict;
 }
 
+/* Dimostra una formula senza ulteriori condizioni sui parametri. */
+static Verdict prove(const char *formula, int variable, int has_base, long long base) {
+    Item item={.formula=formula,.variable=variable,.has_base=has_base,.base=base};
+    return prove_with_context(&item);
+}
+
 /* Dimostra l'enunciato contenuto nel testo [item, end) di un \item. */
 static Verdict prove_item(const char *item, const char *end) {
     Item statement;
     const char *problem = read_item(item, end, &statement);
     if (problem) return (Verdict){problem==OUT_OF_MEMORY?NOT_PROVED:UNSUPPORTED, 'n', 0, 0, problem, NULL, NULL, NULL, NULL, NULL};
-    Verdict verdict = prove(statement.formula, statement.variable, statement.has_base, statement.base);
+    Verdict verdict = prove_with_context(&statement);
 
     /* Una condizione scritta dopo la formula restringe i casi di cui parla
      * l'enunciato: "per ogni n pari", "con 0 < x < 1". Se il programma non

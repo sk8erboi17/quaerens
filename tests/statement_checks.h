@@ -134,17 +134,26 @@ static inline int check_false_variants(const char *path) {
         number++;
         if (read_item(item, end, &statement)) continue;
 
-        /* L'enunciato di partenza dice da quale n0 parte l'induzione. */
-        Verdict original = prove(statement.formula, statement.variable, statement.has_base, statement.base);
+        /* I metodi analitici possono descrivere il metodo senza ripetere
+         * l'indice nel verdetto. La variante eredita il quantificatore e
+         * i vincoli sui parametri letti nell'item. */
+        Item changed=statement;
+        if (!changed.has_base) {
+            Verdict original=prove_with_context(&statement);
+            if (original.variable) changed.variable=original.variable;
+            changed.base=original.base;
+            changed.has_base=1;
+        }
         char addend[2][64];
         snprintf(addend[0], sizeof addend[0], "+ 1");
-        snprintf(addend[1], sizeof addend[1], "+ %c - \\left(%lld\\right)", original.variable, original.base);
+        snprintf(addend[1], sizeof addend[1], "+ %c - \\left(%lld\\right)", changed.variable, changed.base);
 
         /* Le due varianti, con lo stesso caso base dell'originale. */
         for (int v = 0; v < 2; v++) {
             char variant[2 * MAX_FORMULA];
             if (!make_variant(statement.formula, addend[v], variant, sizeof variant)) continue;
-            Verdict verdict = prove(variant, original.variable, 1, original.base);
+            changed.formula=variant;
+            Verdict verdict=prove_with_context(&changed);
             variants++;
             if (verdict.outcome != PROVED) continue;
             proved++;

@@ -411,8 +411,8 @@ static const Case cases[] = {
     {"hypothesis with a coefficient depending on n", "\\frac{1}{n}\\sum_{k=1}^{n} k = \\frac{n + 1}{2}", NOT_PROVED},
     {"Machin's formula has too many arctangents for the size bound",
      "4\\arctan\\left(\\frac{1}{5}\\right) - \\arctan\\left(\\frac{1}{239}\\right) = \\frac{\\pi}{4}", NOT_PROVED},
-    {"needs Cassini's identity for Fibonacci numbers",
-     "\\sum_{k=1}^{n} \\arctan\\left(\\frac{1}{F_{2k + 1}}\\right) = \\frac{\\pi}{4} - \\arctan\\left(\\frac{1}{F_{2n + 2}}\\right)", NOT_PROVED},
+    {"the Fibonacci recurrence invariant closes the arctangent sum",
+     "\\sum_{k=1}^{n} \\arctan\\left(\\frac{1}{F_{2k + 1}}\\right) = \\frac{\\pi}{4} - \\arctan\\left(\\frac{1}{F_{2n + 2}}\\right)", PROVED},
 
     /* Le disuguaglianze passano dall'induzione del capitolo 25, che affida
      * il passo alla tabella dei segni; con un parametro non si applica. */
