@@ -1,0 +1,41 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Taking a measurable factor outside conditional expectation}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+In Chapter 1, Exercise 37 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions}, $X$ is integrable, $Y$ is measurable for the
+conditioning field $\mathcal A$, and $E|XY|<\infty$. Write $c$ for
+conditioning on that field. Prove $c(XY)=Yc(X)$ almost surely.
+
+On $\mathcal A$, let $m(u)$ be the measure $B\mapsto\int_B u\,dP$.
+By definition $m(c(u))=m(u)$. For nonnegative $u$ and a nonnegative
+$\mathcal A$-measurable weight $h$, $\int h\,dm(u)=\int hu\,dP$:
+this follows on indicators by definition, on simple functions by addition,
+and on increasing simple approximations by monotone convergence.
+
+In the first item $x=|X|$, $w$ integrates the weight $|Y|$, $F$ denotes
+the finite nonnegative numbers, and $k=E|Yc(X)|$. Positivity of conditioning
+gives $|c(X)|\le c(|X|)$ by applying it to $-|X|\le X\le |X|$. This gives
+the stated bound on $k$. The finite weighted integral is the hypothesis
+$E|XY|<\infty$. The conclusion makes the proposed right side integrable.
+
+In the second item $x=X$, $y=YX$, and $z=Yc(X)$, a measurable product in
+the class $H$. Now $w$ weights a signed measure by $Y$ on each conditioning
+event. Its compatibility with $m$ follows from the nonnegative weight formula
+applied to the positive and negative parts, since the products are integrable.
+Only the values at the measures in the formula are needed; elsewhere $w$ may
+be assigned arbitrarily. The conclusion follows from uniqueness among
+measurable integrable random variables, modulo almost sure equality.
+\begin{enumerate}
+\item $\displaystyle (L\subseteq V\times V\land F\subseteq V\land m\colon D\to M\land c\colon D\to D\land w\colon M\to V\land x\in D\land k\in V\land \forall y\in D\ (m(c(y))=m(y))\land \forall u,v\in V\ (((u,v)\in L\land v\in F\implies u\in F))\land w(m(x))\in F\land(k,w(m(c(x))))\in L)\implies k\in F$
+\item $\displaystyle (H\subseteq V\land c\colon V\to V\land m\colon V\to M\land w\colon M\to M\land x\in V\land y\in V\land z\in V\land z\in H\land\forall u\in V\ (m(c(u))=m(u))\land \forall u,v\in V\ ((v\in H\land m(v)=m(u)\implies v=c(u)))\land m(y)=w(m(x))\land m(z)=w(m(c(x))))\implies c(y)=z$
+\end{enumerate}
+\end{document}

@@ -100,6 +100,7 @@
  *   34. Funzioni di più variabili: notazione e albero
  *   37. Indici: notazione e albero
  *   39. Indici: metrica e componenti dichiarate
+ *   43. Modelli di campionamento, attese condizionate, rischio e confidenza
  */
 
 /* =============================================================================
@@ -13478,5 +13479,564 @@ static int parse_index_hypotheses(const char *formula, IndexStatement *out) {
     if (syntax_error || failure) return 0;
     index_scan(out->left);
     index_scan(out->right);
+    return !syntax_error;
+}
+
+/* =============================================================================
+ * 43. MODELLI DI CAMPIONAMENTO, ATTESE CONDIZIONATE, RISCHIO E CONFIDENZA
+ * =============================================================================
+ *
+ * Estimable chiede per quali numerosità intere positive esiste uno stimatore
+ * non distorto del bersaglio, su tutto l'intervallo aperto delle probabilità.
+ * Nel pedice sono dichiarati l'osservazione, la numerosità e il parametro.
+ * La notazione UMVUE elenca le masse di una legge finita; la terza
+ * grammatica legge uguaglianze in L^1 fra attese condizionate. RiskOrder
+ * e BayesAction leggono una perdita applicata alla differenza u=a-y.
+ * BernoulliUMVUE ammette numerosità simboliche e confronti fra conteggi.
+ * AffineCompetitor legge la regola da migliorare. Per intervalli e coperture
+ * il modello è dato dal quantile delle osservazioni standardizzate.
+ * Thin legge una legge di conteggio e la probabilità di conservare un evento.
+ */
+
+/* Legge un singolo simbolo letterale, oppure segnala l'errore nel modello. */
+static int sampling_letter(void) {
+    if (token.kind != T_LETTER) { syntax("serve una lettera nel modello statistico"); return 0; }
+    int name = token.ch;
+    next_token();
+    return name;
+}
+
+/* Una soglia definisce tre funzioni del conteggio: il ramo inferiore è
+ * l'argomento ordinario dell'attesa. cut è la soglia, at e above sono i
+ * rami all'uguaglianza e sopra di essa. I nodi sono posseduti dall'arena;
+ * cut nullo indica che non è stata dichiarata una funzione a tratti. */
+typedef struct {
+    Node *cut, *at, *above;
+} BinomialThreshold;
+
+/* Legge un operatore sul modello X~Bin(n,p), per la stimabilità o il
+ * valore atteso. Ritorna g (nell'arena) e i nomi X,n,p. Ogni simbolo ha un ruolo distinto
+ * e il lettore consuma l'intero enunciato, comprese le parentesi finali. */
+static Node *parse_binomial_operator(const char *text, const char *name, int *observed, int *size, int *parameter,
+                                     BinomialThreshold *threshold) {
+    const char *shape = "serve il modello binomiale con numerosità e probabilità distinte";
+    char word[32];
+    syntax_error = NULL;
+    cursor = text;
+    next_token();
+    if (!is_command("operatorname") || !matrix_word(word, sizeof word) || strcmp(word, name)) {
+        syntax("serve un operatore sul modello binomiale"); return NULL;
+    }
+    next_token();
+    expect_char('_', shape);
+    expect_char('{', shape);
+    *observed = sampling_letter();
+    if (!is_command("sim")) { syntax(shape); return NULL; }
+    next_token();
+    if (!is_command("operatorname") || !matrix_word(word, sizeof word) || strcmp(word, "Bin")) {
+        syntax(shape); return NULL;
+    }
+    next_token();
+    if (token.kind != T_OPEN) { syntax(shape); return NULL; }
+    next_token();
+    *size = sampling_letter();
+    expect_char(',', shape);
+    *parameter = sampling_letter();
+    if (token.kind != T_CLOSE) { syntax(shape); return NULL; }
+    next_token();
+    expect_char('}', shape);
+    if (*observed == *size || *observed == *parameter || *size == *parameter) syntax(shape);
+    if (token.kind != T_OPEN) { syntax("manca il bersaglio dello stimatore"); return NULL; }
+    next_token();
+    if (syntax_error) return NULL;
+    Node *target;
+    if (threshold && is_command("begin") && matrix_word(word,sizeof word) && !strcmp(word,"cases")) {
+        /* Tre confronti della stessa osservazione con la stessa soglia
+         * partizionano i suoi possibili valori, anche se la soglia non è intera. */
+        Node *branch[3];
+        next_token();
+        for (int i=0; i<3; i++) {
+            if (i) expect_char(ESCAPED+'\\',"manca la riga successiva della soglia");
+            branch[i]=parse_expr();
+            expect_char('&',"manca la condizione del ramo");
+            if (sampling_letter()!=*observed) { syntax("la soglia richiede il conteggio dichiarato"); return NULL; }
+            expect_char("<=>"[i],"servono in ordine i rami minore, uguale e maggiore");
+            Node *cut=parse_expr();
+            if (syntax_error || !cut) return NULL;
+            if (i && !node_equal(cut,threshold->cut)) { syntax("la soglia cambia fra i rami"); return NULL; }
+            threshold->cut=cut;
+        }
+        if (!is_command("end") || !matrix_word(word,sizeof word) || strcmp(word,"cases")) {
+            syntax("manca la fine della funzione a tratti"); return NULL;
+        }
+        next_token();
+        target=branch[0]; threshold->at=branch[1]; threshold->above=branch[2];
+    } else target=parse_expr();
+    if (token.kind != T_CLOSE) { syntax("manca la parentesi finale del bersaglio"); return NULL; }
+    next_token();
+    if (token.kind != T_END) syntax("testo inatteso dopo il bersaglio");
+    return syntax_error ? NULL : target;
+}
+
+/* Un esperimento con esiti distinti in ordine dichiarato. Le prime count
+ * posizioni di mass contengono le probabilità come espressioni nel solo
+ * parametro; target ne è la funzione da stimare. Tutti gli alberi sono
+ * posseduti dall'arena dell'enunciato. */
+typedef struct {
+    int parameter, count;
+    Node *mass[16], *target;
+} SamplingLaw;
+
+/* Consuma la parentesi tonda richiesta, oppure ferma il lettore. */
+static void sampling_parenthesis(int opening) {
+    if (token.kind != (opening ? T_OPEN : T_CLOSE)) syntax("parentesi del modello statistico mancante");
+    else next_token();
+}
+
+/* Legge UMVUE_{p\in(0,1)}((w_1,...,w_s),g). I valori di uno stimatore
+ * saranno restituiti nello stesso ordine delle masse. Il controllo che
+ * queste formino una legge di probabilità è compito del motore. */
+static int parse_sampling_law(const char *text, SamplingLaw *law) {
+    char name[16];
+    *law = (SamplingLaw){0};
+    syntax_error = NULL;
+    cursor = text;
+    next_token();
+    if (!is_command("operatorname") || !matrix_word(name, sizeof name) || strcmp(name, "UMVUE")) {
+        syntax("serve la richiesta di uno stimatore di varianza minima"); return 0;
+    }
+    next_token();
+    expect_char('_', "manca il parametro del modello");
+    expect_char('{', "manca la dichiarazione del parametro");
+    law->parameter = sampling_letter();
+    if (!is_command("in")) { syntax("serve l'intervallo aperto del parametro"); return 0; }
+    next_token();
+    sampling_parenthesis(1);
+    if (token.kind != T_NUM || token.value != 0) { syntax("il parametro deve variare in (0,1)"); return 0; }
+    next_token();
+    expect_char(',', "manca un estremo del parametro");
+    if (token.kind != T_NUM || token.value != 1) { syntax("il parametro deve variare in (0,1)"); return 0; }
+    next_token();
+    sampling_parenthesis(0);
+    expect_char('}', "manca la graffa del parametro");
+    sampling_parenthesis(1);
+    sampling_parenthesis(1);
+    while (!syntax_error) {
+        if (law->count == (int)(sizeof law->mass / sizeof *law->mass)) { syntax("troppi esiti del modello finito"); return 0; }
+        law->mass[law->count++] = parse_expr();
+        if (!is_char(',')) break;
+        next_token();
+    }
+    sampling_parenthesis(0);
+    expect_char(',', "manca la funzione da stimare");
+    if (syntax_error) return 0;
+    law->target = parse_expr();
+    sampling_parenthesis(0);
+    if (token.kind != T_END) syntax("testo inatteso dopo il modello finito");
+    return !syntax_error;
+}
+
+/* Una richiesta su n prove di Bernoulli indipendenti con probabilità p.
+ * total è la numerosità. Con block nullo, left è p^r. Altrimenti block è
+ * la numerosità del primo gruppo e left, relation, right descrivono un
+ * evento sui due conteggi A e B. Tutti gli alberi appartengono all'arena. */
+typedef struct {
+    Node *total, *block, *left, *right;
+    ClaimRelation relation;
+} BernoulliRequest;
+
+/* Legge BernoulliUMVUE_{n}(p^r) oppure BernoulliUMVUE_{n,m}(\Pr(A op B)).
+ * Le dimensioni e i membri del confronto possono essere espressioni.
+ * La verifica dei domini interi e il condizionamento spettano al motore. */
+static int parse_bernoulli_request(const char *text, BernoulliRequest *request) {
+    char name[32];
+    *request = (BernoulliRequest){0};
+    syntax_error = NULL;
+    cursor = text;
+    next_token();
+    if (!is_command("operatorname") || !matrix_word(name, sizeof name) || strcmp(name, "BernoulliUMVUE")) {
+        syntax("serve la richiesta di stima su un campione di Bernoulli"); return 0;
+    }
+    next_token();
+    expect_char('_', "manca la numerosità del campione");
+    expect_char('{', "manca la graffa delle numerosità");
+    request->total = parse_expr();
+    if (is_char(',')) { next_token(); request->block = parse_expr(); }
+    expect_char('}', "manca la graffa finale delle numerosità");
+    sampling_parenthesis(1);
+    if (request->block) {
+        if (!is_command("Pr")) { syntax("serve la probabilità di un evento sui conteggi A e B"); return 0; }
+        next_token();
+        sampling_parenthesis(1);
+    }
+    if (syntax_error) return 0;
+    request->left = parse_expr();
+    if (request->block) {
+        if (!parse_claim_relation(&request->relation)) { syntax("manca il confronto nell'evento"); return 0; }
+        request->right = parse_expr();
+        sampling_parenthesis(0);
+    }
+    sampling_parenthesis(0);
+    if (token.kind != T_END) syntax("testo inatteso dopo il bersaglio binomiale");
+    return !syntax_error;
+}
+
+/* Dati di un campionamento indipendente degli eventi. law è il nome LaTeX
+ * della legge del conteggio originario; shape è il numero di prove o di
+ * successi richiesti (NULL per Poisson), parameter è il parametro della
+ * legge e keep la probabilità di inclusione. Gli alberi sono dell'arena. */
+typedef struct {
+    char law[24];
+    Node *shape, *parameter, *keep;
+} ThinningRequest;
+
+/* Legge Thin_{p}(Poisson(t)), Thin_{p}(Bin(n,q)) o Thin_{p}(NegBin(r,q)).
+ * NegBin conta gli insuccessi prima del successo r-esimo. Gli intervalli
+ * ammessi per i parametri sono controllati dal motore e dal verificatore. */
+static int parse_thinning(const char *text, ThinningRequest *q) {
+    *q = (ThinningRequest){0};
+    char word[24];
+    syntax_error = NULL;
+    cursor = text;
+    next_token();
+    if (!is_command("operatorname") || !matrix_word(word, sizeof word) || strcmp(word, "Thin")) return 0;
+    next_token();
+    expect_char('_', "manca la probabilità di inclusione");
+    q->keep = parse_group();
+    sampling_parenthesis(1);
+    if (!is_command("operatorname") || !matrix_word(q->law, sizeof q->law)) return 0;
+    int shaped = !strcmp(q->law, "Bin") || !strcmp(q->law, "NegBin");
+    if (!shaped && strcmp(q->law, "Poisson")) return 0;
+    next_token();
+    sampling_parenthesis(1);
+    if (shaped) {
+        q->shape = parse_expr();
+        expect_char(',', "manca il parametro della legge di conteggio");
+    }
+    if (syntax_error) return 0;
+    q->parameter = parse_expr();
+    sampling_parenthesis(0);
+    sampling_parenthesis(0);
+    if (token.kind != T_END) syntax("testo inatteso dopo la legge del conteggio");
+    return !syntax_error;
+}
+
+/* Legge un operatore statistico unario, il suo pedice letterale e
+ * l'espressione su cui opera. Il significato del pedice dipende dal nome:
+ * una ripartizione per le perdite, l'osservazione per una regola affine.
+ * Se second non è NULL si richiedono le due marginali di un accoppiamento. */
+static Node *parse_statistical_function(const char *text, char *name, size_t size, int *subscript, int *second) {
+    syntax_error = NULL;
+    cursor = text;
+    next_token();
+    if (!is_command("operatorname") || !matrix_word(name, size)) {
+        syntax("serve il nome di un operatore statistico"); return NULL;
+    }
+    next_token();
+    expect_char('_', "manca il pedice dell'operatore");
+    int braces = is_char('{');
+    if (braces) next_token();
+    *subscript = sampling_letter();
+    if (second) { expect_char(',',"manca la seconda marginale"); *second=sampling_letter(); }
+    if (braces) expect_char('}', "manca la graffa finale del pedice");
+    sampling_parenthesis(1);
+    if (syntax_error) return NULL;
+    Node *argument = parse_expr();
+    sampling_parenthesis(0);
+    if (token.kind != T_END) syntax("testo inatteso dopo l'argomento statistico");
+    return syntax_error ? NULL : argument;
+}
+
+/* Legge il parametro aleatorio nel pedice, poi le due forme del nucleo
+ * beta a priori, i due conteggi osservati e la quantità da stimare.
+ * Gli alberi in arg sono prestati dall'arena, nell'ordine dell'input. */
+static int parse_beta_update(const char *text, int *variable, Node *arg[5]) {
+    char name[16];
+    syntax_error = NULL;
+    cursor = text;
+    next_token();
+    if (!is_command("operatorname") || !matrix_word(name,sizeof name) || strcmp(name,"BetaUpdate")) return 0;
+    next_token();
+    expect_char('_',"manca la variabile beta");
+    expect_char('{',"manca la graffa della variabile beta");
+    *variable = sampling_letter();
+    expect_char('}',"manca la fine del pedice");
+    sampling_parenthesis(1);
+    for (int i=0; i<5 && !syntax_error; i++) {
+        if (i) expect_char(',',"manca un argomento dell'aggiornamento beta");
+        if (!syntax_error) arg[i]=parse_expr();
+    }
+    sampling_parenthesis(0);
+    if (token.kind!=T_END) syntax("testo inatteso dopo l'aggiornamento beta");
+    return !syntax_error;
+}
+
+/* Tre sorgenti di una disequazione quadratica. L'operatore del modello
+ * distingue i momenti della popolazione dai riassunti del contrasto. */
+typedef enum { QUADRATIC_SUBLEVEL, NORMAL_MEAN_INTERVAL, STUDENT_CONTRAST_INTERVAL } QuadraticModel;
+
+/* Una richiesta di inversione. variable è la lettera reale da isolare.
+ * Gli alberi vivono nell'arena: per il sottolivello si leggono polynomial
+ * e gli eventuali estremi inclusi lower,upper; per un pivot size è la
+ * numerosità, mean e variance sono i due dati del modello indicato. */
+typedef struct {
+    QuadraticModel model;
+    int variable;
+    Node *polynomial, *lower, *upper;
+    Node *size, *mean, *variance;
+} QuadraticRequest;
+
+/* Legge un polinomio in una variabile libera o i due argomenti di un pivot.
+ * Il pedice del sottolivello ammette un intervallo chiuso esplicito, utile
+ * per stimare probabilità. I vincoli matematici spettano al motore. */
+static int parse_quadratic_request(const char *text, QuadraticRequest *q) {
+    char name[24];
+    *q = (QuadraticRequest){0};
+    syntax_error = NULL;
+    cursor = text;
+    next_token();
+    if (!is_command("operatorname") || !matrix_word(name, sizeof name)) return 0;
+    if (!strcmp(name, "StudentContrastCI")) q->model = STUDENT_CONTRAST_INTERVAL;
+    else if (!strcmp(name, "NormalMeanCI")) q->model = NORMAL_MEAN_INTERVAL;
+    else if (strcmp(name, "QuadraticSublevel")) return 0;
+    next_token();
+    expect_char('_', "manca il pedice del sottolivello");
+    expect_char('{', "manca la graffa del pedice");
+    if (q->model != QUADRATIC_SUBLEVEL) {
+        q->size = parse_expr();
+        expect_char(',', "manca il parametro da stimare");
+    }
+    q->variable = sampling_letter();
+    if (q->model == QUADRATIC_SUBLEVEL && is_command("in")) {
+        next_token();
+        expect_char('[', "serve un intervallo chiuso");
+        q->lower = parse_expr();
+        expect_char(',', "manca il secondo estremo");
+        q->upper = parse_expr();
+        expect_char(']', "manca la chiusura dell'intervallo");
+    }
+    expect_char('}', "manca la graffa finale del pedice");
+    sampling_parenthesis(1);
+    if (syntax_error) return 0;
+    if (q->model == QUADRATIC_SUBLEVEL) q->polynomial = parse_expr();
+    else {
+        q->mean = parse_expr();
+        expect_char(',', "manca la varianza");
+        if (syntax_error) return 0;
+        q->variance = parse_expr();
+    }
+    sampling_parenthesis(0);
+    if (token.kind != T_END) syntax("testo inatteso dopo il sottolivello");
+    return !syntax_error;
+}
+
+/* Integrale sulla retta della differenza fra due valori della stessa CDF.
+ * cdf è la lettera della funzione, variable quella del differenziale;
+ * arg conserva nell'arena i due argomenti nell'ordine della sottrazione. */
+typedef struct {
+    int cdf, variable;
+    Node *arg[2];
+} CdfDifferenceIntegral;
+
+/* La dichiarazione CDF distingue F(x) dal prodotto F*x. Si leggono
+ * esattamente i limiti e il differenziale prima di lasciare al motore il
+ * confronto degli argomenti. Una CDF diversa al secondo termine può
+ * cambiare l'integrale persino se i due argomenti sono identici. */
+static int parse_cdf_integral(const char *text, CdfDifferenceIntegral *out) {
+    char name[16];
+    syntax_error = NULL;
+    cursor = text;
+    next_token();
+    if (!is_command("operatorname") || !matrix_word(name,sizeof name) || strcmp(name,"CDF")) return 0;
+    next_token();
+    expect_char('_',"manca la ripartizione dichiarata");
+    expect_char('{',"manca la graffa della ripartizione");
+    out->cdf = sampling_letter();
+    expect_char('}',"manca la graffa finale della ripartizione");
+    if (!isupper((unsigned char)out->cdf) || !is_command("int")) return 0;
+    next_token();
+    expect_char('_',"manca il limite inferiore");
+    if (bound_infinity() != -1) return 0;
+    expect_char('^',"manca il limite superiore");
+    if (bound_infinity() <= 0) return 0;
+    sampling_parenthesis(1);
+    for (int i=0; i<2 && !syntax_error; i++) {
+        if (i) expect_char('-',"serve la differenza di due ripartizioni");
+        if (sampling_letter() != out->cdf) return 0;
+        sampling_parenthesis(1);
+        out->arg[i]=parse_expr();
+        sampling_parenthesis(0);
+    }
+    sampling_parenthesis(0);
+    if (sampling_letter() != 'd') return 0;
+    out->variable=sampling_letter();
+    return !syntax_error && token.kind == T_END && islower((unsigned char)out->variable);
+}
+
+/* Legge l'attesa da esprimere con le code della legge. Il pedice nomina
+ * l'osservazione, l'eventuale vincolo X>=0 e la sigma-algebra facoltativa.
+ * La funzione restituita è nell'arena; field nullo indica attesa ordinaria. */
+static Node *parse_tail_expectation(const char *text, int *variable, int *positive, int *field) {
+    char name[32];
+    syntax_error=NULL;
+    cursor=text;
+    next_token();
+    if (!is_command("operatorname") || !matrix_word(name,sizeof name) || strcmp(name,"TailExpectation")) return NULL;
+    next_token();
+    expect_char('_',"manca la variabile aleatoria");
+    expect_char('{',"manca la graffa del modello");
+    *variable=sampling_letter();
+    *positive=is_command("ge") || is_command("geq");
+    *field=0;
+    if (*positive) {
+        next_token();
+        if (token.kind!=T_NUM || token.value!=0) { syntax("serve il vincolo di non negatività"); return NULL; }
+        next_token();
+    }
+    if (is_command("mid")) {
+        next_token();
+        if (!is_command("mathcal") || !matrix_word(name,sizeof name) || name[1] || !isupper((unsigned char)name[0])) {
+            syntax("serve il nome di una sigma-algebra"); return NULL;
+        }
+        *field=name[0];
+        next_token();
+    }
+    expect_char('}',"manca la graffa finale del modello");
+    sampling_parenthesis(1);
+    if (syntax_error) return NULL;
+    Node *polynomial=parse_expr();
+    sampling_parenthesis(0);
+    if (token.kind!=T_END) syntax("testo inatteso dopo la funzione da mediare");
+    return syntax_error ? NULL : polynomial;
+}
+
+/* Un intervallo basato su un ordine estremo: size è la numerosità, quantile
+ * il quantile di base in u. maximum distingue massimo/minimo e scale il
+ * parametro di scala positivo dal parametro di posizione reale; coverage
+ * chiede la probabilità di coprire la posizione con due scarti arbitrari. */
+typedef struct {
+    Node *size, *quantile;
+    int maximum, scale, coverage, shortest, percentile; /* percentile chiede solo il quantile dell'estremo. */
+} OrderInterval;
+
+/* Legge LocationCI_{n}(\min,Q(u)) e le forme con ScaleCI o \max. Il
+ * quantile dichiara la distribuzione dei dati standardizzati. La crescita,
+ * il dominio e, per la scala, la positività vanno dimostrati su (0,1). */
+static int parse_order_interval(const char *text, OrderInterval *request) {
+    char name[32];
+    *request = (OrderInterval){0};
+    syntax_error = NULL;
+    cursor = text;
+    next_token();
+    if (!is_command("operatorname") || !matrix_word(name, sizeof name) ||
+        (strcmp(name, "ScaleCI") && strcmp(name, "LocationCI") && strcmp(name, "LocationCoverage") &&
+         strcmp(name, "ShortestLocationCI") && strcmp(name, "OrderQuantile"))) {
+        syntax("serve la richiesta di un intervallo per posizione o scala"); return 0;
+    }
+    request->scale = !strcmp(name, "ScaleCI");
+    request->coverage = !strcmp(name, "LocationCoverage");
+    request->shortest = !strcmp(name, "ShortestLocationCI");
+    request->percentile = !strcmp(name, "OrderQuantile");
+    next_token();
+    expect_char('_', "manca la numerosità");
+    expect_char('{', "manca la graffa della numerosità");
+    request->size = parse_expr();
+    expect_char('}', "manca la graffa finale della numerosità");
+    sampling_parenthesis(1);
+    request->maximum = is_command("max");
+    if (!request->maximum && !is_command("min")) { syntax("serve il minimo o il massimo del campione"); return 0; }
+    next_token();
+    expect_char(',', "manca il quantile della popolazione standardizzata");
+    if (syntax_error) return 0;
+    request->quantile = parse_expr();
+    sampling_parenthesis(0);
+    if (token.kind != T_END) syntax("testo inatteso dopo il quantile");
+    return !syntax_error;
+}
+
+/* Una composizione di attese su una stessa variabile integrabile. Ogni
+ * posizione di field è l'indice della sigma-algebra, partendo dall'attesa
+ * più interna; length è il numero di operatori, anche zero. */
+typedef struct {
+    int length;
+    unsigned char field[32];
+} ConditioningChain;
+
+/* Un'identità in L^1: variable è la lettera della variabile aleatoria;
+ * name elenca le sigma-algebre nominate e subset[i][j] le sole inclusioni
+ * dichiarate. I membri della tesi sono composizioni applicate a variable. */
+typedef struct {
+    int variable, count;
+    char name[4];
+    unsigned char subset[4][4];
+    ConditioningChain lhs, rhs;
+} ConditioningIdentity;
+
+/* Legge un nome \mathcal{A} e ne ritorna l'indice. I nomi si registrano
+ * anche quando compaiono solo nella tesi, perché l'idempotenza non ha
+ * bisogno di alcuna inclusione fra sigma-algebre distinte. */
+static int sampling_field(ConditioningIdentity *id) {
+    char name[8];
+    if (!is_command("mathcal") || !matrix_word(name, sizeof name) || name[1]) {
+        syntax("serve la lettera di una sigma-algebra in mathcal"); return 0;
+    }
+    next_token();
+    for (int i = 0; i < id->count; i++) if (id->name[i] == name[0]) return i;
+    if (id->count == (int)sizeof id->name) { syntax("troppe sigma-algebre per questa identità"); return 0; }
+    id->name[id->count] = name[0];
+    return id->count++;
+}
+
+/* Legge X o una catena di \mathbb{E}[... \mid \mathcal{A}]. Il numero
+ * delle parentesi deve coincidere con il numero delle sigma-algebre. */
+static void read_conditioning_chain(ConditioningIdentity *id, ConditioningChain *chain) {
+    char name[8];
+    while (!syntax_error && is_command("mathbb")) {
+        if (!matrix_word(name, sizeof name) || strcmp(name, "E")) { syntax("serve l'attesa matematica"); return; }
+        next_token();
+        expect_char('[', "serve la parentesi quadra dell'attesa");
+        if (chain->length == (int)sizeof chain->field) { syntax("troppe attese annidate"); return; }
+        chain->length++;
+    }
+    if (sampling_letter() != id->variable) { syntax("serve la variabile dichiarata integrabile"); return; }
+    for (int i = 0; i < chain->length && !syntax_error; i++) {
+        if (!is_command("mid") && !is_char('|')) { syntax("manca la condizione dell'attesa"); return; }
+        next_token();
+        chain->field[i] = (unsigned char)sampling_field(id);
+        expect_char(']', "manca la parentesi quadra di chiusura dell'attesa");
+    }
+}
+
+/* Legge X\in L^{1}, eventuali inclusioni di sigma-algebre, poi la tesi.
+ * In L^1 l'uguaglianza è modulo uguaglianza quasi certa. */
+static int parse_conditioning(const char *text, ConditioningIdentity *id) {
+    *id = (ConditioningIdentity){0};
+    syntax_error = NULL;
+    cursor = text;
+    next_token();
+    id->variable = sampling_letter();
+    if (!is_command("in")) { syntax("la variabile deve appartenere a L^1"); return 0; }
+    next_token();
+    if (sampling_letter() != 'L') { syntax("serve lo spazio L^1"); return 0; }
+    expect_char('^', "manca l'esponente dello spazio L^1");
+    int braces = is_char('{');
+    if (braces) next_token();
+    if (token.kind != T_NUM || token.value != 1) { syntax("serve integrabilità in L^1"); return 0; }
+    next_token();
+    if (braces) expect_char('}', "manca una graffa dopo l'esponente");
+    while (is_command("land") && !syntax_error) {
+        next_token();
+        int smaller = sampling_field(id);
+        if (!is_command("subseteq")) { syntax("serve un'inclusione di sigma-algebre"); return 0; }
+        next_token();
+        int larger = sampling_field(id);
+        id->subset[smaller][larger] = 1;
+    }
+    if (!is_command("implies")) { syntax("manca la tesi sull'attesa condizionata"); return 0; }
+    next_token();
+    read_conditioning_chain(id, &id->lhs);
+    expect_char('=', "serve un'uguaglianza in L^1");
+    read_conditioning_chain(id, &id->rhs);
+    if (token.kind != T_END) syntax("testo inatteso dopo l'identità in L^1");
     return !syntax_error;
 }

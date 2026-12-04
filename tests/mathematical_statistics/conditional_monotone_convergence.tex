@@ -1,0 +1,38 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Conditional monotone convergence}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+In Chapter 1, Exercise 38 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions}, nonnegative integrable $X_i$ increase almost surely
+to an integrable $X$. Fix the conditioning field and write $c$ for its
+conditional expectation. Work modulo almost sure equality.
+
+In the first item $f(i)=X_i$, $x=X$, $z=0$, $K$ orders the indices and $L$
+orders random variables almost surely. Positivity of conditional expectation
+makes $c$ order preserving. Taking the union of the exceptional sets over
+countably many indices gives a single null set. The resulting increasing
+conditional expectations have an almost sure limit bounded by $c(X)$.
+This limit is measurable for the conditioning field and integrable.
+
+In the second item $S$ contains the increasing nonnegative sequences with
+integrable limit, $v(s,i)$ selects term $i$, and $h(s)$ is the limit.
+The sequences $a,b$ contain the original and the conditioned variables.
+$H$ denotes the measurable integrable classes. For an event $e$ in the
+conditioning field $E$, $m(e,y)=\int_e y\,dP$. The numerical sequence
+$r(e,s)$ has entries $j(r(e,s),i)=m(e,v(s,i))$ and limit $k(r(e,s))$.
+Ordinary monotone convergence says $m(e,h(s))=k(r(e,s))$. The other
+assumptions are the defining integral identity and uniqueness of conditional
+expectation. The requested equality identifies the limit of $b$.
+\begin{enumerate}
+\item $\displaystyle (L\subseteq V\times V\land K\subseteq I\times I\land f\colon I\to V\land c\colon V\to V\land z\in V\land x\in V\land c(z)=z\land \forall i\in I\ ((z,f(i))\in L\land(f(i),x)\in L)\land \forall i,j\in I\ (((i,j)\in K\implies(f(i),f(j))\in L))\land \forall u,v\in V\ (((u,v)\in L\implies(c(u),c(v))\in L)))\implies(\forall i\in I\ ((z,c(f(i)))\in L\land(c(f(i)),c(x))\in L)\land\forall i,j\in I\ (((i,j)\in K\implies(c(f(i)),c(f(j)))\in L)))$
+\item $\displaystyle (h\colon S\to V\land v\colon S\times I\to V\land c\colon V\to V\land m\colon E\times V\to R\land r\colon E\times S\to D\land j\colon D\times I\to R\land k\colon D\to R\land H\subseteq V\land a\in S\land b\in S\land h(b)\in H\land \forall x\in V\ \forall e\in E\ (m(e,c(x))=m(e,x))\land \forall x,y\in V\ ((y\in H\land\forall e\in E\ (m(e,y)=m(e,x))\implies y=c(x)))\land \forall e\in E\ \forall s\in S\ \forall i\in I\ (j(r(e,s),i)=m(e,v(s,i)))\land \forall s,t\in D\ ((\forall i\in I\ (j(s,i)=j(t,i))\implies s=t))\land \forall e\in E\ \forall s\in S\ (m(e,h(s))=k(r(e,s)))\land \forall i\in I\ (v(b,i)=c(v(a,i))))\implies h(b)=c(h(a))$
+\end{enumerate}
+\end{document}

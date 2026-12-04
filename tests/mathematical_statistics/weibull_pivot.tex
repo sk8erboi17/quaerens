@@ -1,0 +1,44 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{A joint confidence set for Weibull shape and scale}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+For Chapter 7, Exercise 8 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions}, write $a,b>0$ for shape and scale in
+$f(x)=(a/b)x^{a-1}\exp(-x^a/b)$ on $x>0$. Differentiate the proposed
+CDF, which goes from zero to one on the support. The derivative matches
+the stated density for every $a,b>0$. Inverting the increasing power
+transformation shows $Y_i=X_i^a/b$ has survival $e^{-y}$ for $y\ge0$.
+
+To identify the law of the sum, compute the truncated integral of
+$e^{-u}$, then its limit. In the Laplace transform of $Y_i$ at $t\ge0$,
+substitution $u=(1+t)y$ gives the factor $1/(1+t)$. Independence
+multiplies the factors. The product identity at $z=1/(1+t)$ gives
+the transform $(1+t)^{-n}$ of a gamma law with shape $n$ and rate one.
+Consequently $R=\sum_i X_i^a/b$ is pivotal even when both parameters
+are unknown.
+
+Take $l,h$ to be the lower and upper equal-tail quantiles of that gamma
+law, so $0<l<h$. For each candidate $a>0$, set $s=\sum_i X_i^a>0$.
+Inverting $l\le s/b\le h$ gives the sublevel in the fifth item: on
+$b>0$ it holds exactly between the two zeros. The remaining identities
+simplify the roots. Thus the joint set consists of all $a>0$ with
+$s/h\le b\le s/l$; it contains the true pair with probability $1-\alpha$.
+\begin{enumerate}
+\item $\displaystyle \frac{d}{dx}(1-e^{-x^a/b})$
+\item $\displaystyle \int_0^r e^{-x}\,dx$
+\item $\displaystyle \lim_{x\to+\infty}(1-e^{-x})$
+\item $\displaystyle \prod_{j=1}^{n} z=z^n$
+\item $\displaystyle \operatorname{QuadraticSublevel}_{b}((lb-s)(hb-s))$
+\item $\displaystyle (s(l+h))^2-4lh s^2=s^2(h-l)^2$
+\item $\displaystyle (s(l+h)-s(h-l))/(2lh)=s/h$
+\item $\displaystyle (s(l+h)+s(h-l))/(2lh)=s/l$
+\end{enumerate}
+\end{document}

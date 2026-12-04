@@ -574,6 +574,8 @@
  *   36. Punti critici, e l'ingresso delle funzioni di più variabili
  *   38. Identità con gli indici: il conto su tutti i valori
  *   42. Induzioni con parametri analitici e controlli indipendenti
+ *   43. Modelli di campionamento: notazione                         (parser.c)
+ *   44. Stima non distorta, attese condizionate, rischio e confidenza
  *   20. Dimostrare un enunciato
  *   41. La spiegazione scritta                              (output.c)
  *   22. Il documento finale                                 (output.c)
@@ -55491,6 +55493,1594 @@ static int complex_power_identity(const Item *item, Verdict *verdict) {
 }
 
 /* =============================================================================
+ * 44. STIMA NON DISTORTA, ATTESE CONDIZIONATE, RISCHIO E CONFIDENZA
+ * =============================================================================
+ *
+ * I valori attesi nel modello Bin(n,p) formano lo spazio dei polinomi in p
+ * di grado al più n (la dimostrazione costruttiva è nel capitolo 21 del
+ * verificatore). La divisione esatta fra polinomi decide quali bersagli
+ * razionali vi appartengono. Il modello richiede 0<p<1 e n intero positivo.
+ * In 44b la definizione integrale riduce le identità in L^1 a deduzioni
+ * tra funzioni, certificate dal capitolo 28. Per una legge finita (44c)
+ * la stima di varianza minima si riduce a due sistemi lineari esatti.
+ * In 44d le pendenze di una perdita convessa determinano i quantili ottimi.
+ * In 44e il condizionamento sui successi totali dà stimatori per numerosità simboliche.
+ * In 44f si cerca un concorrente a rischio quadratico inferiore fra le regole affini.
+ * In 44g si inverte la ripartizione di un estremo per stimare una posizione o scala.
+ * In 44h Tonelli e la misura di un intervallo integrano differenze di ripartizioni.
+ * In 44i le differenze finite danno l'attesa di un polinomio nel conteggio binomiale.
+ * In 44j si minimizza un costo di trasporto fra marginali sulla retta.
+ * In 44k le attese, anche condizionate, si esprimono mediante le code della legge.
+ * In 44l la generatrice determina la legge di un conteggio dopo selezioni indipendenti.
+ * In 44m si invertono sottolivelli quadratici, anche per la media di un campione normale.
+ * In 44n si aggiorna un nucleo beta con conteggi e si minimizza il rischio quadratico.
+ */
+
+/* Divide la funzione razionale dell'albero nella variabile x. I domini
+ * persi nell'eventuale cancellazione sono controllati sull'albero originale
+ * dal verificatore prima di consegnare un risultato statistico. */
+static int sampling_division(Node *tree, int x, QPoly *quotient, QPoly *remainder, QPoly *denominator) {
+    Poly top, bottom;
+    QPoly a;
+    Rat value = eval(tree);
+    int atom = atom_var(x);
+    if (failure || !rat_polynomials(value, &top, &bottom) || !qpoly_from(top, atom, &a) ||
+        !qpoly_from(bottom, atom, denominator) || denominator->degree < 0) return 0;
+    qpoly_divide(a, *denominator, quotient, remainder);
+    return !failure;
+}
+
+/* Risolve la richiesta di stimabilità. Il verificatore riceve l'albero
+ * originale: anche quando eval ha cancellato un divisore, il dominio resta
+ * quello scritto dall'utente. Il risultato è l'insieme delle numerosità. */
+static Verdict solve_estimability(const char *formula) {
+    static char answer[96];
+    const char *why = NULL;
+    int observed, size = 0, parameter = 0;
+    proof_reset();
+    arena_used = arena_keep;
+    atom_count = base_poly_count = atan_count = env_count = point_count = 0;
+    failure = NULL;
+    Node *target = parse_binomial_operator(formula, "Estimable", &observed, &size, &parameter, NULL);
+    if (!target || failure) return (Verdict){.outcome = UNSUPPORTED, .reason = syntax_error ? syntax_error : failure};
+
+    /* La divisione dà sia la soglia per n sia, con un resto non nullo,
+     * l'ostacolo che vale per qualunque n finito. */
+    QPoly b, q, r;
+    if (!sampling_division(target, parameter, &q, &r, &b))
+        return (Verdict){.outcome = UNSUPPORTED, .reason = failure ? failure : "il bersaglio deve essere una funzione razionale del parametro"};
+    int minimum = r.degree >= 0 ? -1 : q.degree > 1 ? q.degree : 1;
+
+    /* Nessun verdetto positivo senza il controllo dell'albero originale. */
+    certificate_length = 0;
+    certificate_broken = cert_real = cert_declared = cert_signs = 0;
+    cert_add("certificate binomial\nparameter %c\ntarget ", parameter);
+    cert_node(target);
+    cert_add("\nminimum %d\nend\n", minimum);
+    const char *written = certificate_text;
+    if (certificate_broken || ck_check(&written, &why, checker_steps()) != CK_ACCEPTED)
+        return (Verdict){.outcome = NOT_PROVED, .reason = why ? why : "il bersaglio non ha certificato binomiale"};
+
+    /* Nello svolgimento u e m sono nomi locali indipendenti dai nomi
+     * scritti nel pedice della richiesta. */
+    proof_add("Write $m$ for the positive sample size and $u$ for the success probability. "
+              "If $K$ counts the successes, the mean of any estimator $T(K)$ is "
+              "\\[\\sum_{k=0}^{m} T(k)\\binom{m}{k}u^k(1-u)^{m-k}.\\] "
+              "It is a polynomial in $u$ of degree at most $m$. ");
+    if (minimum < 0) {
+        char den[ANSWER_BYTES] = "", rem[ANSWER_BYTES] = "";
+        qpoly_latex(b, 'u', den, sizeof den);
+        qpoly_latex(r, 'u', rem, sizeof rem);
+        proof_add("Dividing the target numerator by its denominator $%s$ leaves remainder $%s$. "
+                  "If a polynomial agreed with this target throughout $(0,1)$, multiplying by the denominator "
+                  "would give a polynomial identity and the remainder would be zero. Thus no positive sample size works.", den, rem);
+        snprintf(answer, sizeof answer, "\\varnothing");
+    } else {
+        char polynomial[ANSWER_BYTES] = "";
+        qpoly_latex(q, 'u', polynomial, sizeof polynomial);
+        proof_add("The target simplifies to $%s$. For $0\\le j\\le m$, the statistic "
+                  "$\\binom{K}{j}/\\binom{m}{j}$ has mean $u^j$: the numerator counts the subsets of "
+                  "$j$ trials that all succeed. Weighting these statistics by the coefficients of the target "
+                  "therefore gives an unbiased estimator. The degree bound is necessary as well.", polynomial);
+        snprintf(answer, sizeof answer, "%c \\ge %d", size, minimum);
+    }
+    return (Verdict){.outcome = SOLVED, .detail = answer, .proof = proof_text, .certificate = certificate_text,
+                     .method = "per la base binomiale dei valori attesi"};
+}
+
+/* Scrive nell'ordine per righe le frazioni di un testimone statistico.
+ * Il verificatore ricava le dimensioni dall'enunciato e dal tipo di dato. */
+static void sampling_witness(const char *label, Matrix m) {
+    cert_add("\n%s", label);
+    for (int i = 0; i < m.rows * m.cols; i++) cert_add(" %lld %lld", m.at[i].num, m.at[i].den);
+}
+
+/* 44c. In una famiglia finita, A contiene per colonne i coefficienti delle
+ * masse. Se Av=0, allora t+c v conserva il valore atteso per ogni c. Il
+ * termine lineare della sua varianza deve annullarsi per ogni parametro:
+ * A diag(v)t=0. Basta una base del nucleo; tutte le altre direzioni sono
+ * combinazioni lineari e il termine quadratico è sempre non negativo.
+ * Il verificatore (21b) controlla prodotti sui dati originali, senza
+ * cercare la base o risolvere nuovamente il problema di minimo. */
+static Verdict solve_finite_estimation(const char *formula) {
+    static char answer[ANSWER_BYTES];
+    SamplingLaw law;
+    proof_reset();
+    integral_reset();
+    matrix_work = 0;
+    if (!parse_sampling_law(formula, &law)) return (Verdict){.outcome = UNSUPPORTED, .reason = syntax_error};
+
+    /* Legge tutte le colonne, incluso il bersaglio b; il grado massimo
+     * determina quante equazioni sui coefficienti scrivere. */
+    QPoly columns[sizeof law.mass / sizeof *law.mass + 1], remainder, denominator;
+    int rows = 1;
+    certificate_length = 0;
+    certificate_broken = cert_real = cert_declared = cert_signs = 0;
+    cert_add("certificate finite-estimation\nparameter %c\nmasses %d", law.parameter, law.count);
+    for (int i = 0; i <= law.count; i++) {
+        int mass = i < law.count;
+        Node *tree = mass ? law.mass[i] : law.target;
+        if (!sampling_division(tree, law.parameter, &columns[i], &remainder, &denominator) || (mass && remainder.degree >= 0))
+            return (Verdict){.outcome = UNSUPPORTED, .reason = failure ? failure : "servono masse polinomiali e un bersaglio razionale"};
+        if (rows <= columns[i].degree) rows = columns[i].degree + 1;
+        cert_add(mass ? "\nmass " : "\ntarget ");
+        cert_node(tree);
+    }
+    int rational_target = remainder.degree >= 0;
+    snprintf(answer, sizeof answer, "\\varnothing");
+    if (rational_target) {
+        cert_add("\nnonpolynomial");
+        proof_add("Every expectation is a linear combination of the outcome probabilities, hence a polynomial. "
+                  "Exact division of the target leaves a nonzero remainder. A polynomial agreeing on an open "
+                  "interval would give a polynomial identity after clearing the denominator. No unbiased estimator exists.");
+    } else {
+        Matrix a = matrix_new(rows, law.count), b = matrix_new(rows, 1);
+        if (failure) return (Verdict){.outcome = UNSUPPORTED, .reason = failure};
+        for (int j = 0; j < rows; j++) {
+            for (int i = 0; i < law.count; i++) *matrix_at(a, j, i) = columns[i].c[j];
+            b.at[j] = columns[law.count].c[j];
+        }
+        Solution null = linear_solve(a, matrix_zero(rows, 1));
+        if (failure || !null.solvable) return (Verdict){.outcome = NOT_PROVED, .reason = failure ? failure : "nucleo non verificato"};
+        Matrix constraints = matrix_new(rows * (1 + null.free), law.count), rhs = matrix_zero(constraints.rows, 1);
+        if (failure) return (Verdict){.outcome = UNSUPPORTED, .reason = failure};
+        for (int j = 0; j < rows; j++) {
+            rhs.at[j] = b.at[j];
+            for (int i = 0; i < law.count; i++) {
+                Frac coeff = *matrix_at(a, j, i);
+                *matrix_at(constraints, j, i) = coeff;
+                for (int k = 0; k < null.free; k++)
+                    *matrix_at(constraints, (1 + k) * rows + j, i) = frac_mul(coeff, *matrix_at(null.kernel, i, k));
+            }
+        }
+        Solution optimal = linear_solve(constraints, rhs);
+        if (failure) return (Verdict){.outcome = UNSUPPORTED, .reason = failure};
+
+        /* Il documento espone le equazioni del modello, con la stessa
+         * numerazione delle colonne del vettore di valori chiesto. */
+        proof_add("Let $t_i$ be the estimator value on outcome $i$, in the order given. Matching coefficients "
+                  "of the powers of the parameter gives $At=b$, where \\[A=");
+        linear_put(a);
+        proof_add(",\\qquad b=");
+        linear_put(b);
+        proof_add(".\\] Adding $c v$ to $t$ preserves unbiasedness for every real $c$ exactly when $Av=0$. "
+                  "The variance changes by $2c E[tv]+c^2 E[v^2]$. Thus $t$ minimizes variance for every "
+                  "parameter exactly when $E[tv]=0$ for each such direction and every parameter. ");
+        if (null.free) {
+            proof_add("A basis of directions is given by the columns of \\[");
+            linear_put(null.kernel);
+            proof_add(".\\] For each column $v$, append the equations $A\\operatorname{diag}(v)t=0$ below $At=b$. ");
+        }
+        if (optimal.solvable) {
+            Matrix scaled = matrix_new(rows, law.count);
+            if (failure) return (Verdict){.outcome = UNSUPPORTED, .reason = failure};
+            for (int j = 0; j < rows; j++) for (int i = 0; i < law.count; i++)
+                *matrix_at(scaled, j, i) = frac_mul(*matrix_at(a, j, i), optimal.point.at[i]);
+            cert_add("\noptimal");
+            sampling_witness("values", optimal.point);
+            sampling_witness("multipliers", matrix_mul(scaled, null.left));
+            snprintf(answer, sizeof answer, "\\left(");
+            for (int i = 0; i < law.count; i++) {
+                if (i) text_add(answer, sizeof answer, ",");
+                frac_latex(optimal.point.at[i], answer, sizeof answer);
+            }
+            text_add(answer, sizeof answer, "\\right)");
+            proof_add("Solving the coefficient equations gives $t=%s$. The certificate verifies both $At=b$ "
+                      "and $A\\operatorname{diag}(t)=DA$ for a matrix $D$, so every zero-mean direction is orthogonal to $t$.", answer);
+        } else {
+            cert_add("\nimpossible %d", null.free);
+            if (null.free) sampling_witness("directions", null.kernel);
+            sampling_witness("combination", optimal.combination);
+            proof_add("Multiplying the system on the left by \\[");
+            linear_put(optimal.combination);
+            proof_add("\\] annihilates its coefficient matrix and leaves the nonzero right side $");
+            Matrix obstruction = matrix_mul(optimal.combination, rhs);
+            if (!failure) { char number[64] = ""; frac_latex(obstruction.at[0], number, sizeof number); proof_add("%s", number); }
+            proof_add("$. Hence no unbiased estimator minimizes variance throughout the interval.");
+        }
+    }
+
+    /* Anche le masse si verificano sul testo originario: positività su
+     * (0,1), somma uno e assenza di singolarità interne. */
+    cert_add("\nend\n");
+    const char *input = certificate_text, *why = NULL;
+    if (failure || proof_broken || certificate_broken || ck_check(&input, &why, checker_steps()) != CK_ACCEPTED)
+        return (Verdict){.outcome = NOT_PROVED, .reason = failure ? failure : why ? why : "certificato statistico incompleto"};
+    return (Verdict){.outcome = SOLVED, .detail = answer, .proof = proof_text, .certificate = certificate_text,
+                     .method = "per non distorsione e ortogonalità agli stimatori di media nulla"};
+}
+
+/* 44d. Una perdita poligonale per l'errore u=azione-osservazione:
+ * constant+slope*u+sum weight[j]*|u-knot[j]|. Le count coppie, in ordine
+ * crescente dei nodi, hanno ascisse distinte. Nessuna memoria è esterna. */
+typedef struct {
+    Frac constant, slope;
+    int count;
+    Frac knot[16], weight[16];
+} PolygonalLoss;
+
+/* Registra il peso di un nodo anche se lo stesso cambio di pendenza era
+ * già presente. La convessità si decide solo dopo tutte le cancellazioni. */
+static int loss_add_knot(PolygonalLoss *loss, Frac knot, Frac weight) {
+    if (!weight.num) return 1;
+    int j = 0;
+    while (j < loss->count && frac_cmp(loss->knot[j], knot) < 0) j++;
+    if (j < loss->count && !frac_cmp(loss->knot[j], knot)) {
+        loss->weight[j] = frac_add(loss->weight[j], weight);
+        return !failure;
+    }
+    if (loss->count == (int)(sizeof loss->knot / sizeof *loss->knot)) return 0;
+    for (int k = loss->count; k > j; k--) { loss->knot[k] = loss->knot[k-1]; loss->weight[k] = loss->weight[k-1]; }
+    loss->count++;
+    loss->knot[j] = knot;
+    loss->weight[j] = weight;
+    return 1;
+}
+
+/* Accumula un'espressione con il suo moltiplicatore razionale. Per un
+ * valore assoluto raccoglie prima la retta interna: |cu+d| ha nodo -d/c
+ * e peso |c|. Costanti e denominatori dipendenti da u restano distinti. */
+static int collect_loss(const Node *tree, Frac scale, PolygonalLoss *loss, int allow_abs) {
+    Frac coefficient;
+    if (literal_fraction(tree, &coefficient)) {
+        loss->constant = frac_add(loss->constant, frac_mul(scale, coefficient));
+        return !failure;
+    }
+    if (tree->kind == N_VAR && tree->name == 'u') { loss->slope = frac_add(loss->slope, scale); return !failure; }
+    if (tree->kind == N_NEG) return collect_loss(tree->a, frac_neg(scale), loss, allow_abs);
+    if (tree->kind == N_ADD || tree->kind == N_SUB)
+        return collect_loss(tree->a, scale, loss, allow_abs) &&
+               collect_loss(tree->b, tree->kind == N_SUB ? frac_neg(scale) : scale, loss, allow_abs);
+    const Node *body = scaled_operand(tree, &coefficient);
+    if (body) return collect_loss(body, frac_mul(scale, coefficient), loss, allow_abs);
+    if (!allow_abs || tree->kind != N_CALL || tree->op != FN_ABS) return 0;
+    PolygonalLoss inner = {.constant = {0, 1}, .slope = {0, 1}};
+    if (!collect_loss(tree->a, frac_int(1), &inner, 0)) return 0;
+    if (!inner.slope.num) {
+        Frac value = inner.constant.num < 0 ? frac_neg(inner.constant) : inner.constant;
+        loss->constant = frac_add(loss->constant, frac_mul(scale, value));
+        return !failure;
+    }
+    Frac knot = frac_div(frac_neg(inner.constant), inner.slope);
+    Frac magnitude = inner.slope.num < 0 ? frac_neg(inner.slope) : inner.slope;
+    return !failure && loss_add_knot(loss, knot, frac_mul(scale, magnitude));
+}
+
+/* Scrive la traslazione x-k in una variabile data, senza doppio segno. */
+static void loss_shift(char *out, size_t cap, char x, Frac k) {
+    text_add(out, cap, "%c", x);
+    if (k.num) {
+        text_add(out, cap, k.num > 0 ? "-" : "+");
+        frac_latex(k.num < 0 ? frac_neg(k) : k, out, cap);
+    }
+}
+
+/* Minimizzazione del rischio di traslazione. L'incremento della parte
+ * positiva (b-Y)_+ -(a-Y)_+ è l'integrale da a a b di 1_{Y<=s}.
+ * L'integrando è limitato: si possono scambiare aspettazione e integrale.
+ * Per una miscela di traslazioni la ripartizione è la somma pesata delle
+ * ripartizioni traslate. La soglia q viene dalle due pendenze esterne
+ * della perdita: il verificatore controlla l'identità di perdita
+ * con i pesi e la soglia effettivamente scritti. */
+static Verdict solve_expected_loss(const char *formula) {
+    static char answer[2 * MAX_FORMULA];
+    int cdf = 0;
+    char name[32];
+    proof_reset();
+    integral_reset();
+    Node *tree = parse_statistical_function(formula, name, sizeof name, &cdf, NULL);
+    if (!tree) return (Verdict){.outcome = UNSUPPORTED, .reason = syntax_error};
+    int bayes = !strcmp(name, "BayesAction");
+    if (!bayes && strcmp(name, "RiskOrder")) return (Verdict){.outcome=UNSUPPORTED, .reason="operatore di rischio sconosciuto"};
+    PolygonalLoss loss = {.constant = {0, 1}, .slope = {0, 1}};
+    if (!collect_loss(tree, frac_int(1), &loss, 1) || failure)
+        return (Verdict){.outcome = UNSUPPORTED, .reason = "serve una perdita lineare a tratti nella differenza u, con nodi razionali"};
+    Frac total = frac_int(0), moment = frac_int(0);
+    int unshifted = 1;
+    for (int i = 0; i < loss.count; i++) {
+        if (loss.weight[i].num < 0) return (Verdict){.outcome = UNSUPPORTED, .reason = "la perdita non è convessa"};
+        if (loss.weight[i].num && loss.knot[i].num) unshifted = 0;
+        total = frac_add(total, loss.weight[i]);
+        moment = frac_add(moment, frac_mul(loss.weight[i], loss.knot[i]));
+    }
+    if (!total.num || frac_cmp(loss.slope, frac_neg(total)) <= 0 || frac_cmp(loss.slope, total) >= 0)
+        return (Verdict){.outcome = UNSUPPORTED, .reason = "servono pendenza negativa a sinistra e positiva a destra"};
+    Frac level = frac_div(frac_add(total, frac_neg(loss.slope)), frac_mul(frac_int(2), total));
+    Frac tilt = frac_add(frac_int(1), frac_mul(frac_int(-2), level));
+    Frac offset = frac_add(loss.constant, frac_mul(tilt, moment));
+    char q[64] = "", w[64] = "", original[MAX_FORMULA] = "", equality[3 * MAX_FORMULA] = "", mixture[MAX_FORMULA] = "";
+    frac_latex(level, q, sizeof q);
+    frac_latex(total, w, sizeof w);
+    if (!node_latex(tree, original, sizeof original)) return (Verdict){.outcome = UNSUPPORTED, .reason = "perdita troppo lunga"};
+    text_add(equality, sizeof equality, "\\forall u\\in\\mathbb{R}\\ (%s=", original);
+    frac_latex(offset, equality, sizeof equality);
+    char distribution = unshifted ? (char)cdf : cdf == 'G' ? 'H' : 'G';
+    for (int i = 0; i < loss.count; i++) {
+        if (!loss.weight[i].num) continue;
+        char u[128] = "", a[128] = "", prob[64] = "";
+        loss_shift(u, sizeof u, 'u', loss.knot[i]);
+        loss_shift(a, sizeof a, 'a', loss.knot[i]);
+        frac_latex(frac_div(loss.weight[i], total), prob, sizeof prob);
+        text_add(equality, sizeof equality, "+(%s)(%s)(\\left|%s\\right|+(1-2(%s))(%s))", w, prob, u, q, u);
+        text_add(mixture, sizeof mixture, "%s%s%c(%s)", *mixture ? "+" : "", !strcmp(prob, "1") ? "" : prob, cdf, a);
+    }
+    text_add(equality, sizeof equality, ")");
+    if (failure || strlen(equality) >= MAX_FORMULA) return (Verdict){.outcome = UNSUPPORTED, .reason = "identità di perdita oltre i limiti"};
+    /* Il verificatore ricostruisce le rotture dall'albero originario e
+     * confronta le funzioni affini in tutti i tratti, inclusi quelli esterni. */
+    certificate_length = 0;
+    certificate_broken = cert_real = cert_declared = 0;
+    cert_signs = 1;
+    cert_add("certificate quantile-risk\n%s\nloss ", bayes ? "bayes" : "order");
+    cert_node(tree);
+    cert_signs = 0;
+    int kept = 0;
+    for (int i = 0; i < loss.count; i++) kept += loss.weight[i].num != 0;
+    cert_add("\nlevel %lld %lld\nscale %lld %lld\noffset %lld %lld\nmixture %d",
+             level.num, level.den, total.num, total.den, offset.num, offset.den, kept);
+    for (int i = 0; i < loss.count; i++) if (loss.weight[i].num) {
+        Frac prob = frac_div(loss.weight[i], total);
+        cert_add("\natom %lld %lld %lld %lld", loss.knot[i].num, loss.knot[i].den, prob.num, prob.den);
+    }
+    cert_add("\nend\n");
+    const char *input = certificate_text, *why = NULL;
+    if (failure || certificate_broken || ck_check(&input, &why, checker_steps()) != CK_ACCEPTED)
+        return (Verdict){.outcome = NOT_PROVED, .reason = why ? why : "certificato di rischio incompleto"};
+
+    /* Il verdetto analitico usa le due versioni della ripartizione: una
+     * massa nel punto può dare un intero intervallo di azioni ottime. */
+    if (bayes) snprintf(answer, sizeof answer, "%c^{-1}\\!\\left(%s\\right)", distribution, q);
+    else snprintf(answer, sizeof answer, "%c(m-)\\le %s\\le %c(m)\\quad\\Longrightarrow\\quad "
+                  "\\mathcal{R}(b)\\le\\mathcal{R}(a)\\ (a\\le b\\le m),\\quad \\mathcal{R}(a)\\le\\mathcal{R}(b)\\ (m\\le a\\le b)", distribution, q, distribution);
+    if (!unshifted) text_add(answer, sizeof answer, "\\quad %c(a)=%s", distribution, mixture);
+    if (failure) return (Verdict){.outcome = UNSUPPORTED, .reason = failure};
+    proof_reset();
+    proof_add("Write $q=%s$ and $W=%s$. The loss identity verified for every real error is "
+              "\\[%s.\\] ", q, w, equality);
+    if (bayes) proof_add("Condition on the observed data $x$ and let $%c$ be the posterior distribution function. ", cdf);
+    else proof_add("Let $%c$ be the distribution function of the observation. ", cdf);
+    if (!unshifted) proof_add("The positive weights sum to one, so $%c(a)=%s$ is a distribution function. ", distribution, mixture);
+    proof_add("For $a<b$, subtracting the two losses and taking expectation gives "
+              "\\[E[\\ell(b-Y)-\\ell(a-Y)]=2W\\int_a^b(%c(s)-q)\\,ds.\\] "
+              "Indeed the increment of $(s-Y)_+$ is the integral of the indicator of $Y\\le s$; "
+              "apply this identity to each translated observation. The integrands are bounded, so expectation commutes with integration. "
+              "If $%c(m-)\\le q\\le %c(m)$, the integrand is nonpositive to the left of $m$ and nonnegative to the right. ",
+              distribution, distribution, distribution);
+    if (bayes)
+        proof_add("The posterior first moment is finite almost surely by the finite prior first moment. "
+                  "All minimizing actions are precisely these quantiles: outside the two bounds one can move "
+                  "toward the quantiles and strictly reduce the risk. The lower generalized inverse "
+                  "$\\inf\\{a:%c(a)\\ge q\\}$ is a measurable choice because the posterior probabilities "
+                  "at rational thresholds are measurable. Integrating the conditional minimum gives a Bayes rule.", distribution);
+    else proof_add("The two risk inequalities also hold when the expectations are infinite: translating the "
+                   "loss by a finite action difference changes it by a bounded amount.");
+    return (Verdict){.outcome = SOLVED, .detail = answer, .proof = proof_text, .certificate = certificate_text,
+                     .method = "per gli incrementi esatti del rischio e i quantili",
+                     .note = "il certificato verifica la perdita e la miscela di ripartizioni che determina il quantile"};
+}
+
+/* Scrive nel linguaggio del capitolo 28 il termine che si ottiene
+ * applicando, dall'esterno all'interno, gli operatori della catena a x. */
+static void conditioning_term(const ConditioningChain *chain, const char *projection, char *out, size_t capacity) {
+    for (int i = chain->length - 1; i >= 0; i--) text_add(out, capacity, "%c(", projection[chain->field[i]]);
+    text_add(out, capacity, "x");
+    for (int i = 0; i < chain->length; i++) text_add(out, capacity, ")");
+}
+
+/* Sullo spazio di due esiti equiprobabili il campo pieno conserva (0,1).
+ * Il primo campo banale lo trasforma nel vettore costante (1/2,1/2),
+ * che ogni campo conserva. Questo conto cerca un candidato, poi il
+ * certificato matriciale ricalcola l'intero prodotto degli operatori. */
+static int conditioning_keeps_coin(const ConditioningChain *chain, unsigned full) {
+    for (int k = 0; k < chain->length; k++) if (!(full & (1u << chain->field[k]))) return 0;
+    return 1;
+}
+
+/* Scrive il prodotto ordinato degli operatori sullo spazio a due esiti.
+ * A è l'identità, B ha tutte le entrate 1/2. Le matrici sono applicate
+ * nell'ordine originario, anche quando si potrebbe saltare un fattore. */
+static void conditioning_coin_term(const ConditioningChain *chain, unsigned full, char *out, size_t capacity) {
+    for (int k = chain->length - 1; k >= 0; k--)
+        text_add(out, capacity, "%c\\cdot ", full & (1u << chain->field[k]) ? 'A' : 'B');
+    text_add(out, capacity, "\\begin{pmatrix}0\\\\1\\end{pmatrix}");
+}
+
+/* Cerca una realizzazione probabilistica della disuguaglianza compatibile
+ * con tutte le inclusioni. Ritorna 1 soltanto per un conto certificato. */
+static int conditioning_coin_witness(const ConditioningIdentity *id, Verdict *verdict) {
+    static char detail[512];
+    for (unsigned full = 0; full < (1u << id->count); full++) {
+        if (conditioning_keeps_coin(&id->lhs, full) == conditioning_keeps_coin(&id->rhs, full)) continue;
+        int valid = 1;
+        for (int i = 0; i < id->count; i++) for (int j = 0; j < id->count; j++)
+            if (id->subset[i][j] && (full & (1u << i)) && !(full & (1u << j))) valid = 0;
+        if (!valid) continue;
+        char computation[MAX_FORMULA] =
+            "A=\\begin{pmatrix}1&0\\\\0&1\\end{pmatrix},"
+            "B=\\begin{pmatrix}\\frac{1}{2}&\\frac{1}{2}\\\\\\frac{1}{2}&\\frac{1}{2}\\end{pmatrix}\\implies ";
+        conditioning_coin_term(&id->lhs, full, computation, sizeof computation);
+        text_add(computation, sizeof computation, "\\neq ");
+        conditioning_coin_term(&id->rhs, full, computation, sizeof computation);
+        if (failure) return 0;
+        Verdict checked = prove_matrix(computation);
+        if (checked.outcome != PROVED || !checked.certificate) return 0;
+        snprintf(detail, sizeof detail, "On two equally likely outcomes take $%c=(0,1)$.", id->variable);
+        for (int i = 0; i < id->count; i++)
+            text_add(detail, sizeof detail, " $\\mathcal{%c}$ is the %s field.", id->name[i],
+                     full & (1u << i) ? "full" : "trivial");
+        proof_add("\nThe full field acts by the identity. The trivial field replaces the two values by their mean, "
+                  "so its conditional expectation matrix has every entry equal to one half.");
+        *verdict = (Verdict){.outcome = REFUTED, .detail = detail, .proof = proof_text, .certificate = checked.certificate,
+                             .note = "il certificato verifica i valori delle attese sullo spazio a due esiti indicato"};
+        return 1;
+    }
+    return 0;
+}
+
+/* 44b. Caratterizzazione integrale dell'attesa condizionata. Si passa al
+ * capitolo 28 solo la definizione: appartenenza al sottospazio misurabile
+ * e uguaglianza degli integrali su ciascun evento della sigma-algebra.
+ * Su quel sottospazio l'elenco degli integrali è iniettivo (per due
+ * candidate Y,Z si prova sugli eventi Y>Z e Z>Y). Per un campo più piccolo
+ * l'elenco si restringe, e la misurabilità passa a un campo più grande.
+ * Nessuna regola dice come semplificare una composizione. Il certificato
+ * del capitolo 28 riguarda questa implicazione astratta. */
+static Verdict prove_conditioning(const char *formula) {
+    static const char projection[] = "fghj", integrals[] = "abcd", spaces[] = "UVWZ";
+    ConditioningIdentity id;
+    char statement[MAX_FORMULA] = "(";
+    failure = NULL;
+    if (!parse_conditioning(formula, &id))
+        return (Verdict){.outcome = UNSUPPORTED, .reason = syntax_error};
+
+    Verdict counterexample;
+    if (conditioning_coin_witness(&id, &counterexample)) return counterexample;
+    failure = NULL;
+
+    /* S contiene le classi di L^1; T può contenere tutti i tipi di elenchi,
+     * perché ogni confronto avviene fra elenchi della stessa sigma-algebra. */
+    for (int i = 0; i < id.count; i++) {
+        char f = projection[i], a = integrals[i], u = spaces[i];
+        text_add(statement, sizeof statement,
+                 "%s%c\\colon S\\to S\\land %c\\colon S\\to T\\land %c\\subseteq S"
+                 "\\land\\forall x\\in S\\ (%c(x)\\in %c\\land %c(%c(x))=%c(x))"
+                 "\\land\\forall x,y\\in S\\ ((x\\in %c\\land y\\in %c\\land %c(x)=%c(y))\\implies x=y)",
+                 i ? "\\land " : "", f, a, u, f, u, a, f, a, u, u, a, a);
+    }
+    for (int i = 0; i < id.count; i++) for (int j = 0; j < id.count; j++) if (i != j && id.subset[i][j]) {
+        text_add(statement, sizeof statement,
+                 "\\land %c\\subseteq %c\\land\\forall x,y\\in S\\ (%c(x)=%c(y)\\implies %c(x)=%c(y))",
+                 spaces[i], spaces[j], integrals[j], integrals[j], integrals[i], integrals[i]);
+    }
+    text_add(statement, sizeof statement, ")\\implies\\forall x\\in S\\ (");
+    conditioning_term(&id.lhs, projection, statement, sizeof statement);
+    text_add(statement, sizeof statement, "=");
+    conditioning_term(&id.rhs, projection, statement, sizeof statement);
+    text_add(statement, sizeof statement, ")");
+    if (failure) return (Verdict){.outcome = UNSUPPORTED, .reason = failure};
+
+    /* Solo le prove si trasferiscono da tutte le strutture astratte a
+     * quelle probabilistiche. Un modello astratto contrario potrebbe non
+     * essere realizzabile come spazio di probabilità. */
+    Verdict verdict = prove_abstract(statement);
+    if (verdict.outcome != PROVED || !verdict.certificate)
+        return (Verdict){.outcome = NOT_PROVED, .reason = "la caratterizzazione integrale non ha dimostrato l'identità"};
+    proof_add("\nHere $S=L^1(P)$, so equality represents almost sure equality. ");
+    for (int i = 0; i < id.count; i++)
+        proof_add("For $\\mathcal{%c}$, $%c$ denotes conditional expectation, $%c$ the measurable classes, "
+                  "and $%c(x)$ the collection of integrals of $x$ on events in that field. ",
+                  id.name[i], projection[i], spaces[i], integrals[i]);
+    proof_add("Conditioning preserves these integrals. They distinguish measurable classes: "
+              "integrate the difference of two candidates on each event where one exceeds the other. "
+              "Inclusion of fields restricts the collection of test events and preserves measurability in the larger field.");
+    verdict.proof = proof_text;
+    verdict.method = "per la definizione integrale dell'attesa condizionata";
+    verdict.note = "il certificato verifica la deduzione dalle proprietà integrali riportate nella dimostrazione";
+    return verdict;
+}
+
+/* I parametri sono interi. j e t sono legati nella risposta, p indica la
+ * probabilità incognita, A e B sono i soli conteggi. La grammatica senza
+ * divisioni rende ogni evento definito anche per 0 successi in un blocco. */
+static int bernoulli_integer(const Node *x, int counts) {
+    switch (x->kind) {
+    case N_NUM: return 1;
+    case N_VAR: return (x->name >= 'a' && x->name <= 'z' && !strchr("pjt", x->name)) ||
+                       (counts && (x->name == 'A' || x->name == 'B'));
+    case N_NEG: return bernoulli_integer(x->a, counts);
+    case N_ADD: case N_SUB: case N_MUL: return bernoulli_integer(x->a, counts) && bernoulli_integer(x->b, counts);
+    case N_POW: return bernoulli_integer(x->a, counts) && x->b->kind == N_NUM && x->b->value >= 0;
+    default: return 0;
+    }
+}
+
+/* Scrive il confronto nella forma canonica del verificatore, che usa < e
+ * <= anche per gli ordini opposti, invertendo i due membri. */
+static void bernoulli_event(const char *label, ClaimRelation relation, Node *left, Node *right) {
+    static const char *const word[] = {"=", "neq", "<", "<=", "<", "<="};
+    int reverse = relation == CLAIM_GT || relation == CLAIM_GE;
+    cert_add("\n%s ", label);
+    cert_call(word[relation], reverse ? right : left, reverse ? left : right);
+}
+
+/* 44e. Calcola la media condizionata dell'indicatore dato il totale t. Tutti
+ * i campioni binari con t successi sono equiprobabili. Il peso di A=j è il
+ * numero di modi di scegliere j posizioni nel primo gruppo e t-j nel
+ * secondo, diviso per C(n,t). La completezza del totale rende ottimo lo
+ * stimatore così ottenuto; la giustificazione è nel capitolo 21d di checker.c.
+ * Certificato e stampa usano gli stessi alberi del peso e del confronto. */
+static Verdict solve_bernoulli_request(const char *formula) {
+    static char answer[ANSWER_BYTES];
+    static const char *const sign[] = {"=", "\\ne ", "<", "\\le ", ">", "\\ge "};
+    const char *why = NULL;
+    BernoulliRequest q;
+    proof_reset();
+    integral_reset();
+    if (!parse_bernoulli_request(formula, &q) || failure)
+        return (Verdict){.outcome=UNSUPPORTED, .reason=failure ? failure : syntax_error};
+    if (!bernoulli_integer(q.total, 0) || (q.block && !bernoulli_integer(q.block, 0)))
+        return (Verdict){.outcome=UNSUPPORTED, .reason="servono numerosità intere indipendenti dai conteggi e da p"};
+    long long value;
+    Node *rest = q.block ? node_new(N_SUB, q.total, q.block) : NULL;
+    if ((constant_integer(q.total, 't', &value) && value < 1) ||
+        (rest && ((constant_integer(q.block, 't', &value) && value < 0) ||
+                  (constant_integer(rest, 't', &value) && value < 0))))
+        return (Verdict){.outcome=UNSUPPORTED, .reason="numerosità incompatibili con i blocchi di un campione"};
+
+    certificate_length = 0;
+    certificate_broken = cert_real = cert_declared = cert_signs = 0;
+    cert_add("certificate bernoulli-blocks\npopulation ");
+    cert_node(q.total);
+    Node *t = letter_node('t'), *j = letter_node('j'), *weight;
+    if (!q.block) {
+        Node *power = NULL;
+        if (q.left->kind == N_VAR && q.left->name == 'p') power = node_num(1);
+        else if (q.left->kind == N_POW && q.left->a->kind == N_VAR && q.left->a->name == 'p') power = q.left->b;
+        if (!power || !bernoulli_integer(power, 0))
+            return (Verdict){.outcome=UNSUPPORTED, .reason="serve p elevato a un esponente intero noto"};
+        cert_add("\npower "); cert_node(power);
+        weight = node_new(N_DIV, node_call(FN_BINOM, t, power), node_call(FN_BINOM, q.total, power));
+        proof_add("\\begin{cases}"); put_node(weight, 0); proof_add(" & 0\\le "); put_node(power, 0);
+        proof_add("\\le "); put_node(q.total, 0); proof_add(",\\\\ \\text{no unbiased estimator} & \\text{otherwise}.\\end{cases}");
+    } else {
+        if (!bernoulli_integer(q.left, 1) || !bernoulli_integer(q.right, 1))
+            return (Verdict){.outcome=UNSUPPORTED, .reason="l'evento deve confrontare espressioni intere nei conteggi A e B"};
+        cert_add("\nblock "); cert_node(q.block);
+        bernoulli_event("event", q.relation, q.left, q.right);
+
+        /* Un'uguaglianza A=k seleziona un solo termine, anche fuori dal
+         * supporto, dove per convenzione il suo coefficiente binomiale è zero. */
+        Node *index = NULL;
+        if (q.relation == CLAIM_EQ) {
+            if (q.left->kind == N_VAR && q.left->name == 'A' && bernoulli_integer(q.right, 0)) index = q.right;
+            if (q.right->kind == N_VAR && q.right->name == 'A' && bernoulli_integer(q.left, 0)) index = q.left;
+        }
+        if (index) {
+            cert_add("\npoint "); cert_node(index);
+        } else {
+            index = j;
+            const int from[] = {'A', 'B'};
+            const Node *to[] = {j, node_new(N_SUB, t, j)};
+            Node *left = node_substitute(q.left, from, to, 2), *right = node_substitute(q.right, from, to, 2);
+            cert_add("\nlower 0\nupper "); cert_node(q.block);
+            bernoulli_event("where", q.relation, left, right);
+            proof_add("\\sum_{j=0}^{"); put_node(q.block, 0); proof_add("}\\mathbf{1}_{\\{");
+            put_node(left, 0); proof_add("%s", sign[q.relation]); put_node(right, 0); proof_add("\\}}");
+        }
+        Node *first = node_call(FN_BINOM, q.block, index);
+        Node *second = node_call(FN_BINOM, rest, node_new(N_SUB, t, index));
+        weight = node_new(N_DIV, node_new(N_MUL, first, second), node_call(FN_BINOM, q.total, t));
+        put_node(weight, 0);
+    }
+    if (failure || proof_broken || proof_length >= sizeof answer)
+        return (Verdict){.outcome=NOT_PROVED, .reason=failure ? failure : "formula dello stimatore troppo lunga"};
+    memcpy(answer, proof_text, proof_length + 1);
+    proof_reset();
+    cert_add("\nweight "); cert_node(weight); cert_add("\nend\n");
+    const char *input = certificate_text;
+    if (certificate_broken || ck_check(&input, &why, checker_steps()) != CK_ACCEPTED)
+        return (Verdict){.outcome=NOT_PROVED, .reason=why ? why : "il peso condizionato non ha superato la verifica"};
+
+    proof_add("Let $N="); put_node(q.total, 0);
+    proof_add("$ be the positive sample size and $t$ the observed number of successes. All free design parameters are integers and $0<p<1$. ");
+    if (q.block) {
+        proof_add("The first block has size $M="); put_node(q.block, 0);
+        proof_add("$ with $0\\le M\\le N$. Given $t$, each of the $\\binom{N}{t}$ success sets is equally likely. "
+                  "There are $\\binom{M}{j}\\binom{N-M}{t-j}$ such sets with block counts $(j,t-j)$. "
+                  "Binomial coefficients with lower index outside the range from zero to the upper index are zero. "
+                  "Adding the weights of the sets satisfying the event gives the conditional mean of its indicator. ");
+    } else {
+        proof_add("For an integer exponent $r$ between zero and $N$, the fraction of $r$-subsets on which all trials succeed "
+                  "is $\\binom{t}{r}/\\binom{N}{r}$. Each fixed subset succeeds with probability $p^r$, so the fraction is unbiased. "
+                  "Every statistic on this finite sample has a polynomial mean of degree at most $N$. A higher power exceeds "
+                  "that degree and a negative power diverges as $p$ approaches zero. ");
+    }
+    proof_add("Conditioning any unbiased estimator on the total preserves its mean and discards a nonnegative expected conditional variance. "
+              "Two functions of the total with equal means for every $p$ coincide. Divide the difference of the means by "
+              "$(1-p)^N$. Its coefficient of $(p/(1-p))^s$ is $\\binom{N}{s}$ times the difference at $s$. "
+              "This polynomial vanishes on all positive reals, so every coefficient is zero. "
+              "The unique unbiased function of the total therefore has minimum variance.\\[%s\\]", answer);
+    if (proof_broken) return (Verdict){.outcome=NOT_PROVED, .reason="dimostrazione binomiale troppo lunga"};
+    return (Verdict){.outcome=SOLVED, .detail=answer, .proof=proof_text, .certificate=certificate_text,
+                     .method="per condizionamento sul totale completo dei successi"};
+}
+
+/* Coefficienti di una retta: a,b sono le forme algebriche esatte per i
+ * conti; slope,offset i relativi alberi nell'arena, anche per il certificato. */
+typedef struct {
+    Rat a, b;
+    Node *slope, *offset;
+} AffineStatistic;
+
+/* Per una retta f, b=f(0) e a=f(1)-f(0). Verifica l'identità polinomiale:
+ * due soli valori non escludono una componente quadratica. Rilegge le
+ * forme normali anche quando l'ingresso cancella termini di grado maggiore. */
+static int affine_statistic(Node *rule, int variable, AffineStatistic *out) {
+    char text[ANSWER_BYTES];
+    if (!node_everywhere(rule)) return 0;
+    const Node *point = node_num(0);
+    out->b = eval(node_substitute(rule, &variable, &point, 1));
+    point = node_num(1);
+    out->a = rat_add(eval(node_substitute(rule, &variable, &point, 1)), out->b, 1);
+    Rat line = rat_add(rat_mul(out->a, eval(letter_node(variable))), out->b, 0);
+    if (failure || rat_add(eval(rule), line, 1).num.count || !rat_latex(out->a, text, sizeof text)) return 0;
+    out->slope = parse_expression(text);
+    if (syntax_error || !out->slope || !rat_latex(out->b, text, sizeof text)) return 0;
+    out->offset = parse_expression(text);
+    return out->offset && !syntax_error && !failure;
+}
+
+/* 44f. Cerca un concorrente affine per stimare una media con perdita
+ * quadratica, su tutte le leggi a varianza finita. I valori della regola
+ * in 0 e 1 ne propongono i coefficienti; l'identità come polinomi,
+ * ricontrollata anche in 21e, decide se descrivono davvero tutta la regola.
+ * Con coefficiente angolare fuori da [0,1] si provano i due estremi
+ * dell'intervallo. La geometria dei rischi in 21e spiega perché bastano. */
+static Verdict solve_affine_competitor(const char *formula) {
+    static char answer[ANSWER_BYTES];
+    char name[32], atext[ANSWER_BYTES], btext[ANSWER_BYTES];
+    int observed;
+    const char *why = NULL;
+    proof_reset();
+    integral_reset();
+    Node *rule = parse_statistical_function(formula, name, sizeof name, &observed, NULL);
+    if (!rule || failure) return (Verdict){.outcome=UNSUPPORTED, .reason=failure ? failure : syntax_error};
+    if (strcmp(name, "AffineCompetitor") || observed < 'a' || observed > 'z')
+        return (Verdict){.outcome=UNSUPPORTED, .reason="serve una regola polinomiale nell'osservazione reale"};
+
+    AffineStatistic coeff;
+    if (!affine_statistic(rule, observed, &coeff) ||
+        !node_latex(coeff.slope, atext, sizeof atext) || !node_latex(coeff.offset, btext, sizeof btext))
+        return (Verdict){.outcome=UNSUPPORTED, .reason=failure ? failure : "la regola non è affine nell'osservazione"};
+    Rat a = coeff.a, b = coeff.b;
+    Node *slope = coeff.slope, *offset = coeff.offset;
+
+    Num av, bv;
+    const char *choice = "cases";
+    if (rat_number(a, &av) && !av.im.num) {
+        if (av.re.num < 0) choice = "anchor";
+        else if (av.re.num > av.re.den) choice = "mean";
+        else if (av.re.num < av.re.den || !b.num.count) choice = "none";
+        else choice = rat_number(b, &bv) && !bv.im.num ? "mean" : "shift";
+    }
+    certificate_length = 0;
+    certificate_broken = cert_real = cert_declared = cert_signs = 0;
+    cert_add("certificate affine-competitor\nobservation %c\nrule ", observed); cert_node(rule);
+    cert_add("\nslope "); cert_node(slope); cert_add("\noffset "); cert_node(offset);
+    cert_add("\nchoice %s", choice);
+    Node *fixed = node_new(N_DIV, offset, node_new(N_SUB, node_num(1), slope));
+    if (!strcmp(choice, "anchor")) {
+        char value[ANSWER_BYTES];
+        if (!rat_latex(rat_div(b, rat_add(rat_int(1), a, 1)), value, sizeof value) ||
+            !(fixed = parse_expression(value)) || syntax_error || failure)
+            return (Verdict){.outcome=NOT_PROVED, .reason="il punto fisso semplificato non si rilegge"};
+    } else if (!b.num.count) fixed = node_num(0);
+
+    if (!strcmp(choice, "anchor") || !strcmp(choice, "cases")) { cert_add("\nfixed "); cert_node(fixed); }
+    cert_add("\nend\n");
+    const char *input = certificate_text;
+    if (failure || certificate_broken || ck_check(&input, &why, checker_steps()) != CK_ACCEPTED)
+        return (Verdict){.outcome=NOT_PROVED, .reason=why ? why : "il concorrente affine non ha superato la verifica"};
+
+    /* Solo le alternative possibili per i coefficienti ricevuti. Il
+     * simbolo vuoto riguarda la classe dei concorrenti affini esaminata. */
+    if (!strcmp(choice, "none")) proof_add("\\varnothing");
+    else if (!strcmp(choice, "mean")) proof_add("%c", observed);
+    else if (!strcmp(choice, "anchor")) put_node(fixed, 0);
+    else if (!strcmp(choice, "shift"))
+        proof_add("\\begin{cases}%c & %s\\ne 0,\\\\ \\varnothing & %s=0.\\end{cases}", observed, btext, btext);
+    else {
+        proof_add("\\begin{cases}%c & %s>1", observed, atext);
+        if (b.num.count) proof_add("\\ \\lor\\ (%s=1\\ \\land\\ %s\\ne 0)", atext, btext);
+        proof_add(",\\\\ ");
+        put_node(fixed, 0);
+        proof_add(" & %s<0,\\\\ \\varnothing & \\text{otherwise}.\\end{cases}", atext);
+    }
+    if (proof_broken || proof_length >= sizeof answer) return (Verdict){.outcome=NOT_PROVED, .reason="concorrente troppo lungo"};
+    memcpy(answer, proof_text, proof_length + 1);
+    proof_reset();
+    proof_add("The rule has slope $A=%s$ and intercept $B=%s$. If the sample mean has mean $M$ and variance $V$, "
+              "the squared-error risk is $A^2V+((A-1)M+B)^2$. "
+              "Every $M\\in\\mathbb{R}$ and $V\\ge0$ is possible at sample size $N$. "
+              "For example, take independent observations equally likely to be $M-\\sqrt{NV}$ or $M+\\sqrt{NV}$. ", atext, btext);
+    proof_add("If $A\\ne1$, the original risk is zero at $V=0$, $M=M_0=B/(1-A)$. "
+              "A competitor of slope $K$ must agree there, so it has intercept $(1-K)M_0$. "
+              "Its risk is $K^2V+(1-K)^2(M-M_0)^2$. It improves the original rule precisely when "
+              "$|K|\\le |A|$ and $|1-K|\\le |1-A|$, with at least one inequality strict. "
+              "For $A<0$ take $K=0$. For $A>1$ take $K=1$. For $0\\le A<1$ these inequalities force $K=A$. "
+              "If $A=1$, bounded bias over all $M$ forces $K=1$, and the sample mean improves the risk by $B^2$ whenever $B\\ne0$. "
+              "An empty set means that no affine competitor improves the rule.\\[%s\\]", answer);
+    if (proof_broken) return (Verdict){.outcome=NOT_PROVED, .reason="dimostrazione del rischio troppo lunga"};
+    return (Verdict){.outcome=SOLVED, .detail=answer, .proof=proof_text, .certificate=certificate_text,
+                     .method="per confronto delle varianze e degli errori sistematici"};
+}
+
+/* Copertura di [T+C,T+D] in una famiglia di posizione con quantile di
+ * base affine. Per C<=D si valuta la CDF dell'estremo in -C e -D. La CDF
+ * della popolazione è l'inversa affine troncata a [0,1], per cui vale anche
+ * quando un estremo cade fuori dal supporto. Con una sola osservazione,
+ * nell'interno del supporto la probabilità è la lunghezza divisa per la scala. */
+static Verdict solve_location_coverage(const OrderInterval *q) {
+    static char answer[ANSWER_BYTES];
+    const char *why=NULL;
+    AffineStatistic coeff;
+    if (!affine_statistic(q->quantile, 'u', &coeff))
+        return (Verdict){.outcome=UNSUPPORTED, .reason="la copertura con scarti arbitrari richiede un quantile affine"};
+    Node *one=node_num(1), *v=letter_node('V');
+    Node *inverse=node_new(N_DIV,node_new(N_SUB,letter_node('Y'),coeff.offset),coeff.slope);
+    Node *base=q->maximum ? v : node_new(N_SUB,one,v);
+    Node *rank=node_new(N_POW,base,q->size);
+    if (!q->maximum) rank=node_new(N_SUB,one,rank);
+    certificate_length=0;
+    certificate_broken=cert_real=cert_declared=cert_signs=0;
+    cert_add("certificate order-interval\nlocation-coverage %s\nsize ", q->maximum ? "maximum" : "minimum");
+    cert_node(q->size); cert_add("\nquantile "); cert_node(q->quantile);
+    cert_add("\nslope "); cert_node(coeff.slope); cert_add("\noffset "); cert_node(coeff.offset);
+    cert_add("\ninverse "); cert_node(inverse); cert_add("\nrank-cdf "); cert_node(rank); cert_add("\nend\n");
+    const char *input=certificate_text;
+    if (failure || certificate_broken || ck_check(&input,&why,checker_steps())!=CK_ACCEPTED)
+        return (Verdict){.outcome=NOT_PROVED, .reason=failure ? failure : why ? why : "copertura non verificata"};
+
+    int single=q->size->kind==N_NUM && q->size->value==1;
+    proof_add(single ? "F(-C)-F(-D)" : "G(F(-C))-G(F(-D))");
+    proof_add("\\quad F(Y)=\\min\\!\\left(1,\\max\\!\\left(0,");
+    put_node(inverse,0); proof_add("\\right)\\right)");
+    if (!single) { proof_add(",\\quad G(V)="); put_node(rank,0); }
+    else {
+        Num slope;
+        proof_add(",\\quad P_{\\mathrm{interior}}=");
+        if (rat_number(coeff.a,&slope) && num_equal(slope,num_int(1))) proof_add("D-C");
+        else { proof_add("\\frac{D-C}{"); put_node(coeff.slope,0); proof_add("}"); }
+    }
+    if (proof_broken || proof_length>=sizeof answer) return (Verdict){.outcome=NOT_PROVED,.reason="copertura troppo lunga"};
+    memcpy(answer,proof_text,proof_length+1);
+    proof_reset();
+    proof_add("The baseline quantile is $Q(u)=Au+B$, with slope $A="); put_node(coeff.slope,0); proof_add(">0$ and intercept $B="); put_node(coeff.offset,0);
+    proof_add("$. The single-observation pivot $X-\\theta=Q(U)$ is uniform on $(B,A+B)$. "
+              "At any fixed $x$, the observation CDF is $F(x-\\theta)$, which decreases or stays constant as $\\theta$ increases. "
+              "For $T$ the sample %s, its translated CDF is $G\\circ F$, since the observations are iid. "
+              "For any $C\\le D$, the interval covers exactly when $-D\\le T-\\theta\\le-C$. The boundary points "
+              "have zero probability. The resulting coverage for arbitrary offsets is\\[%s.\\] ",q->maximum ? "maximum" : "minimum",answer);
+    if (single) {
+        proof_add("If both $-D$ and $-C$ lie in $[B,A+B]$, the CDF is affine there. Subtracting its two "
+                  "values gives $(D-C)/A$. Thus the coverage equals $1-p$ exactly when $D-C=A(1-p)$.");
+    }
+    if (proof_broken) return (Verdict){.outcome=NOT_PROVED,.reason="dimostrazione della copertura troppo lunga"};
+    return (Verdict){.outcome=SOLVED,.detail=answer,.proof=proof_text,.certificate=certificate_text,
+                     .method="per la probabilità dell'intervallo traslato"};
+}
+
+/* Inversa della ripartizione del minimo o massimo di uniformi al livello p.
+ * La coppia p,complement evita di stampare 1-(1-p) nelle code simmetriche. */
+static Node *extreme_rank(const OrderInterval *q, Node *p, Node *complement) {
+    if (q->size->kind == N_NUM && q->size->value == 1) return p;
+    Node *one = node_num(1);
+    Node *power = node_new(N_POW,q->maximum ? p : complement,node_new(N_DIV,one,q->size));
+    return q->maximum ? power : node_new(N_SUB,one,power);
+}
+
+/* Calcola il quantile dell'estremo stesso. Indipendenza e continuità
+ * rendono la sua ripartizione invertibile sul supporto; la sostituzione
+ * nel quantile di popolazione viene rigiocata sul testo del certificato. */
+static Verdict solve_order_quantile(const OrderInterval *q) {
+    static char answer[ANSWER_BYTES];
+    Node *p = letter_node('p');
+    const Node *rank = extreme_rank(q,p,node_new(N_SUB,node_num(1),p));
+    const int u = 'u';
+    Node *result = node_substitute(q->quantile,&u,&rank,1);
+    certificate_length = 0;
+    certificate_broken = cert_real = cert_declared = cert_signs = 0;
+    cert_add("certificate order-interval\npercentile %s\nsize ",q->maximum ? "maximum" : "minimum");
+    cert_node(q->size); cert_add("\nquantile "); cert_node(q->quantile);
+    cert_add("\nrank "); cert_node(rank); cert_add("\nresult "); cert_node(result); cert_add("\nend\n");
+    const char *input = certificate_text, *why = NULL;
+    if (failure || certificate_broken || ck_check(&input,&why,checker_steps()) != CK_ACCEPTED)
+        return (Verdict){.outcome=NOT_PROVED,.reason=why ? why : "il quantile dell'estremo non ha certificato"};
+    if (!node_latex(result,answer,sizeof answer)) return (Verdict){.outcome=NOT_PROVED,.reason="quantile troppo lungo"};
+    proof_add("Write each independent observation as $Q(U_i)$ with $U_i$ uniform on $(0,1)$, $Q(u)=");
+    put_node(q->quantile,0); proof_add("$ strictly increasing with the stated positive shape parameters, and $N=");
+    put_node(q->size,0); proof_add("$. ");
+    if (q->maximum) proof_add("All $N$ uniforms must be at most $r$ for their maximum to be at most $r$, so its CDF is $r^N$. ");
+    else proof_add("All $N$ uniforms must exceed $r$ for their minimum to exceed $r$, so its CDF is $1-(1-r)^N$. ");
+    proof_add("Setting this CDF equal to $0<p<1$ gives $r="); put_node(rank,0);
+    proof_add("$. An increasing transformation preserves the extreme. Its population-scale quantile is therefore\\[Q(r)=%s.\\]",answer);
+    if (proof_broken) return (Verdict){.outcome=NOT_PROVED,.reason="prova del quantile troppo lunga"};
+    return (Verdict){.outcome=SOLVED,.detail=answer,.proof=proof_text,.certificate=certificate_text,
+                     .method="per inversione della ripartizione di rango"};
+}
+
+/* 44g. Per costruire l'intervallo si uniformano le osservazioni: al
+ * massimo corrisponde la ripartizione u^n, al minimo 1-(1-u)^n. I limiti
+ * L,H racchiudono massa 1-p del rango uniforme dell'estremo. Per la richiesta
+ * di lunghezza minima si porta un estremo al bordo della distribuzione:
+ * il verificatore controlla che la curvatura renda ottima questa scelta.
+ * Un quantile crescente conserva l'ordine. Per posizione si sottrae, per
+ * scala si divide, invertendo l'ordine dei due limiti. In 21f si
+ * ricontrollano crescita e dominio del quantile, anche nei sottoalberi che
+ * un'eventuale cancellazione algebrica avrebbe nascosto. */
+static Verdict solve_order_interval(const char *formula) {
+    static char answer[ANSWER_BYTES];
+    OrderInterval q;
+    const char *why = NULL;
+    proof_reset();
+    integral_reset();
+    if (!parse_order_interval(formula, &q) || failure)
+        return (Verdict){.outcome=UNSUPPORTED, .reason=failure ? failure : syntax_error};
+    if (!((q.size->kind == N_NUM && q.size->value > 0) || (q.size->kind == N_VAR &&
+          q.size->name >= 'a' && q.size->name <= 'z' && !strchr("pu", q.size->name))))
+        return (Verdict){.outcome=UNSUPPORTED, .reason="serve una numerosità positiva o una lettera intera"};
+
+    if (q.coverage) return solve_location_coverage(&q);
+    if (q.percentile) return solve_order_quantile(&q);
+
+    /* Per il minimo l'inversa usa 1-s. Le code simmetriche permettono
+     * di scambiare i due livelli invece di scrivere due complementi. */
+    Node *one = node_num(1);
+    Node *tail = node_new(N_DIV, letter_node('p'), node_num(2)), *other = node_new(N_SUB, one, tail);
+    Node *low, *high;
+    if (q.shortest) {
+        Node *power = node_new(N_POW, letter_node('p'), node_new(N_DIV,one,q.size));
+        low = q.maximum ? power : node_num(0);
+        high = q.maximum ? one : node_new(N_SUB, one, power);
+    } else {
+        low = extreme_rank(&q,tail,other);
+        high = extreme_rank(&q,other,tail);
+    }
+    const int uniform = 'u';
+    const Node *u = letter_node('H');
+    Node *obs = letter_node('T');
+    /* Sottrarre un quantile scritto come -g equivale ad aggiungere g. */
+    int negative = !q.scale && q.quantile->kind == N_NEG;
+    const Node *transform = negative ? q.quantile->a : q.quantile;
+    NodeKind endpoint = q.scale ? N_DIV : negative ? N_ADD : N_SUB;
+    Node *left = node_new(endpoint, obs, node_substitute(transform, &uniform, &u, 1));
+    u = letter_node('L');
+    Node *right = node_new(endpoint, obs, node_substitute(transform, &uniform, &u, 1));
+
+    certificate_length = 0;
+    certificate_broken = cert_real = cert_declared = cert_signs = 0;
+    const char *model = q.shortest ? "shortest-location" : q.scale ? "scale" : "location";
+    cert_add("certificate order-interval\n%s %s\nsize ", model, q.maximum ? "maximum" : "minimum");
+    cert_node(q.size); cert_add("\nquantile "); cert_node(q.quantile);
+    cert_add("\nrank-low "); cert_node(low); cert_add("\nrank-high "); cert_node(high);
+    cert_add("\nlower "); cert_node(left); cert_add("\nupper "); cert_node(right); cert_add("\nend\n");
+    const char *input = certificate_text;
+    if (failure || certificate_broken || ck_check(&input, &why, checker_steps()) != CK_ACCEPTED)
+        return (Verdict){.outcome=NOT_PROVED, .reason=failure ? failure : why ? why : "il quantile non ha certificato di copertura"};
+
+    proof_add("\\left["); put_node(left, 0); proof_add(",\\ "); put_node(right, 0);
+    proof_add("\\right]\\quad L="); put_node(low, 0); proof_add(",\\quad H="); put_node(high, 0);
+    if (proof_broken || proof_length >= sizeof answer) return (Verdict){.outcome=NOT_PROVED, .reason="intervallo troppo lungo"};
+    memcpy(answer, proof_text, proof_length + 1);
+    proof_reset();
+    proof_add("Let $N="); put_node(q.size, 0); proof_add("$ be the positive integer sample size and let $0<p<1$ be the excluded probability. "
+              "The baseline quantile $Q(u)="); put_node(q.quantile, 0);
+    proof_add("$ is continuous and strictly increasing on $(0,1)$ for the stated positive shape parameters. "
+              "Generate the iid observations from independent uniforms $U_i$ by $X_i=%s$. "
+              "Let $T$ be the observed %s and $V$ the same order statistic of the uniforms. ",
+              q.scale ? "\\theta Q(U_i),\\ \\theta>0" : "\\theta+Q(U_i)", q.maximum ? "maximum" : "minimum");
+    if (q.maximum) proof_add("The event $V\\le u$ requires all uniforms to be at most $u$, so $G(u)=P(V\\le u)=u^N$. ");
+    else proof_add("The event $V>u$ requires all uniforms to exceed $u$, so $G(u)=P(V\\le u)=1-(1-u)^N$. ");
+    if (q.shortest) {
+        const char *curvature = q.maximum ? "concave" : "convex";
+        proof_add("Write $J(s)=Q(G^{-1}(s))$ for the pivot quantile. Both functions in this composition "
+                  "are increasing and %s, so $J$ is %s. With lower tail mass $c$, a pivot interval "
+                  "of mass $1-p$ has width $J(c+1-p)-J(c)$ for $0\\le c\\le p$. Its derivative is "
+                  "$J'(c+1-p)-J'(c)$, which is %s. Extending an interval outside the support only "
+                  "increases its length. Hence a shortest interval takes $c=%s$, giving $G(L)=%s$ "
+                  "and $G(H)=%s$. ", curvature, curvature, q.maximum ? "nonpositive" : "nonnegative",
+                  q.maximum ? "p" : "0", q.maximum ? "p" : "0", q.maximum ? "1" : "1-p");
+    } else proof_add("Choose $G(L)=p/2$ and $G(H)=1-p/2$. ");
+    proof_add("Then $P(L\\le V\\le H)=1-p$. Inverting the CDF of $T$ at these levels amounts to solving "
+              "$Q(L)\\le %s\\le Q(H)$ for $\\theta$. "
+              "Equivalently, $%s=Q(V)$ is a pivot because its law is fixed for all $\\theta$. ",
+              q.scale ? "T/\\theta" : "T-\\theta", q.scale ? "T/\\theta" : "T-\\theta");
+    if (!q.scale) proof_add("At a fixed observation, increasing the location lowers the standardized threshold, so the CDF is nonincreasing in the location. ");
+    if (q.scale) proof_add("Both pivot quantiles are positive, so dividing $T$ by the upper and lower quantiles gives the endpoints in that order. ");
+    proof_add("This gives the following interval of exact coverage $1-p$. \\[%s\\]", answer);
+    if (proof_broken) return (Verdict){.outcome=NOT_PROVED, .reason="dimostrazione di copertura troppo lunga"};
+    return (Verdict){.outcome=SOLVED, .detail=answer, .proof=proof_text, .certificate=certificate_text,
+                     .method="per inversione della ripartizione dell'estremo campionario"};
+}
+
+/* 44h. Calcola l'integrale sulla retta della differenza di una ripartizione
+ * in due argomenti affini di uguale pendenza. I momenti della popolazione
+ * possono essere infiniti. L'argomento di Tonelli è descritto in 21g.
+ * Il valore normalizzato e i due argomenti originali entrano nel certificato. */
+static Verdict solve_cdf_integral(const char *formula) {
+    static char answer[ANSWER_BYTES];
+    CdfDifferenceIntegral q;
+    AffineStatistic lines[2];
+    const char *why=NULL;
+    proof_reset();
+    integral_reset();
+    if (!parse_cdf_integral(formula,&q) || failure)
+        return (Verdict){.outcome=UNSUPPORTED,.reason="serve la differenza di una stessa ripartizione su tutta la retta"};
+    for (int i=0; i<2; i++)
+        if (!affine_statistic(q.arg[i],q.variable,&lines[i]))
+            return (Verdict){.outcome=UNSUPPORTED,.reason="gli argomenti della ripartizione devono essere affini"};
+    Num slope;
+    if (rat_add(lines[0].a,lines[1].a,1).num.count || !rat_number(lines[0].a,&slope) ||
+        slope.im.num || !slope.re.num || failure)
+        return (Verdict){.outcome=UNSUPPORTED,.reason="occorre la stessa pendenza razionale non nulla"};
+    Rat span=rat_add(lines[0].b,lines[1].b,1);
+    Rat absolute=slope.re.num<0 ? rat_add(rat_int(0),lines[0].a,1) : lines[0].a;
+    if (!rat_latex(rat_div(span,absolute),answer,sizeof answer) || failure)
+        return (Verdict){.outcome=NOT_PROVED,.reason="la lunghezza non è rappresentabile"};
+    Node *result=parse_expression(answer);
+    if (!result || syntax_error || failure) return (Verdict){.outcome=NOT_PROVED,.reason="valore dell'integrale illeggibile"};
+
+    certificate_length=0;
+    certificate_broken=cert_real=cert_declared=cert_signs=0;
+    cert_add("certificate cdf-integral\ncdf %c\nvariable %c\nslope ",q.cdf,q.variable); cert_node(lines[0].slope);
+    for (int i=0; i<2; i++) {
+        cert_add("\nargument "); cert_node(q.arg[i]); cert_add("\nshift "); cert_node(lines[i].offset);
+    }
+    cert_add("\nresult "); cert_node(result); cert_add("\nend\n");
+    const char *input=certificate_text;
+    if (failure || certificate_broken || ck_check(&input,&why,checker_steps()) != CK_ACCEPTED)
+        return (Verdict){.outcome=NOT_PROVED,.reason=why ? why : "il valore dell'integrale non ha superato la verifica"};
+
+    proof_add("Let $Y$ have CDF $%c$. The two arguments have common slope $S=",q.cdf); put_node(lines[0].slope,0);
+    proof_add("$ and offsets $H="); put_node(lines[0].offset,0); proof_add("$ and $K="); put_node(lines[1].offset,0);
+    proof_add("$. For fixed $Y=y$, subtract the indicators of $y\\le S%c+H$ and $y\\le S%c+K$. "
+              "Their difference has the sign of $H-K$ wherever it is nonzero and is supported, up to endpoints, "
+              "on the interval between $(y-H)/S$ and $(y-K)/S$. Its absolute integral is $|H-K|/|S|$, "
+              "independent of $y$. Tonelli gives absolute integrability, so Fubini permits averaging this "
+              "signed integral over $Y$. The requested integral equals $(H-K)/|S|=%s$.",q.variable,q.variable,answer);
+    if (proof_broken) return (Verdict){.outcome=NOT_PROVED,.reason="dimostrazione dell'integrale troppo lunga"};
+    return (Verdict){.outcome=SOLVED,.detail=answer,.proof=proof_text,.certificate=certificate_text,
+                     .method="per integrazione della lunghezza con segno"};
+}
+
+/* Scrive una funzione razionale calcolata come rapporto di polinomi, senza
+ * fattori monomiali comuni. Rilegge il testo che entrerà nel certificato e
+ * restituisce il suo albero nell'arena, o NULL quando non è rappresentabile. */
+static Node *binomial_moment_formula(Rat value, char *out, size_t capacity) {
+    Poly top,bottom;
+    if (failure || !rat_polynomials(value,&top,&bottom)) return NULL;
+    /* Cancella i fattori monomiali prima di scrivere. Per un numeratore
+     * di un solo termine sposta il suo denominatore numerico sotto la
+     * linea di frazione, così il valore non contiene frazioni annidate. */
+    if (!top.count) bottom=poly_const(num_int(1));
+    else {
+        Mono above=poly_common(top), below=poly_common(bottom);
+        Term multiplier={.coef=num_int(1)};
+        for (int i=0; i<above.count; i++) {
+            Factor f=above.factor[i];
+            Frac e=mono_exponent(&below,f.atom);
+            if (e.num>0) multiplier.mono.factor[multiplier.mono.count++]=(Factor){f.atom,frac_neg(frac_cmp(f.exp,e)<0 ? f.exp : e)};
+        }
+        if (top.count==1 && !poly_is_one(bottom)) multiplier.coef=num_int(top.term[0].coef.re.den);
+        Poly cancel=poly_term(multiplier);
+        top=poly_mul(top,cancel); bottom=poly_mul(bottom,cancel);
+    }
+    proof_reset();
+    put_ratio(top,bottom);
+    if (failure || proof_broken || proof_length>=capacity) return NULL;
+    memcpy(out,proof_text,proof_length+1);
+    proof_reset();
+    Node *result=parse_expression(out);
+    return syntax_error || failure ? NULL : result;
+}
+
+/* 44i. Il polinomio P(k) si scrive nella base di Newton come somma di
+ * Delta^j P(0) per binom(k,j). Un sottoinsieme di j prove fissate ha
+ * probabilità p^j di riuscire interamente, quindi E[binom(K,j)]=binom(n,j)p^j,
+ * anche quando j>n. Si interpola il solo numeratore: un denominatore libero
+ * dal conteggio resta fuori dall'attesa. Il verificatore ricontrolla il
+ * dominio originale e calcola i momenti con una ricorrenza per derivazione. */
+static Verdict solve_binomial_mean(const char *formula) {
+    static char answer[ANSWER_BYTES];
+    const char *why=NULL;
+    int observed, size, parameter;
+    proof_reset();
+    integral_reset();
+    BinomialThreshold threshold={0};
+    Node *g=parse_binomial_operator(formula,"Mean",&observed,&size,&parameter,&threshold);
+    if (!g || failure) return (Verdict){.outcome=UNSUPPORTED,.reason=failure ? failure : syntax_error};
+    Poly top, bottom, part[MAX_UNIVARIATE+1];
+    if (!rat_polynomials(eval(g),&top,&bottom) || failure)
+        return (Verdict){.outcome=UNSUPPORTED,.reason="serve una funzione razionale del conteggio"};
+    int x=atom_var(observed), degree=poly_split(top,x,part,MAX_UNIVARIATE);
+    if (degree<0 || poly_uses(bottom,x) || failure)
+        return (Verdict){.outcome=UNSUPPORTED,.reason="l'attesa richiede un polinomio nel conteggio"};
+
+    /* Valori del numeratore nei primi degree+1 interi mediante Horner. */
+    Rat diff[MAX_UNIVARIATE+1], one=rat_int(1);
+    for (int j=0; j<=degree; j++) {
+        diff[j]=(Rat){part[degree],one.den};
+        for (int i=degree-1; i>=0; i--)
+            diff[j]=rat_add(rat_mul(diff[j],rat_int(j)),(Rat){part[i],one.den},0);
+    }
+    Rat weight=one, total=rat_int(0), n=rat_atom(atom_var(size)), p=rat_atom(atom_var(parameter));
+    for (int j=0; j<=degree && !failure; j++) {
+        total=rat_add(total,rat_mul(diff[0],weight),0);
+        if (j==degree) break;
+        for (int i=0; i<degree-j; i++) diff[i]=rat_add(diff[i+1],diff[i],1);
+        weight=rat_div(rat_mul(rat_mul(weight,p),rat_add(n,rat_int(j),1)),rat_int(j+1));
+    }
+    Rat value=rat_div(total,(Rat){bottom,one.den});
+    Node *result=binomial_moment_formula(value,answer,sizeof answer);
+    if (!result || syntax_error || failure) return (Verdict){.outcome=NOT_PROVED,.reason="il valore atteso non si rilegge"};
+    certificate_length=0;
+    certificate_broken=cert_real=cert_declared=cert_signs=0;
+    cert_add("certificate binomial-mean\ncount %c\nsize %c\nprobability %c\nfunction ",observed,size,parameter);
+    cert_node(g); cert_add("\nresult "); cert_node(result);
+    size_t display_break[3]={0};
+    if (threshold.cut) {
+        /* Sotto la soglia si usa il momento appena calcolato. Negli altri
+         * due rami si somma alla base soltanto la differenza di perdita.
+         * Se è costante nel conteggio, esce dalla somma delle probabilità. */
+        Node *branch[2]={threshold.at,threshold.above}, *increment[2];
+        int outside[2];
+        if (node_mentions(threshold.cut,observed))
+            return (Verdict){.outcome=UNSUPPORTED,.reason="la soglia deve essere indipendente dal conteggio"};
+        Node *count=letter_node(observed), *sample=letter_node(size), *prob=letter_node(parameter);
+        Node *mass=node_new(N_MUL,node_new(N_MUL,node_call(FN_BINOM,sample,count),node_new(N_POW,prob,count)),
+                            node_new(N_POW,node_new(N_SUB,node_num(1),prob),node_new(N_SUB,sample,count)));
+        cert_add("\nthreshold "); cert_node(threshold.cut); cert_add("\nmass "); cert_node(mass);
+        for (int i=0; i<2; i++) {
+            char text[ANSWER_BYTES];
+            Rat change=rat_add(eval(branch[i]),eval(g),1);
+            increment[i]=binomial_moment_formula(change,text,sizeof text);
+            if (!increment[i]) return (Verdict){.outcome=NOT_PROVED,.reason="correzione di rischio illeggibile"};
+            outside[i]=!node_mentions(increment[i],observed);
+            cert_add("\n%s ",i ? "above" : "equal"); cert_node(branch[i]);
+            cert_add("\n%s ",outside[i] ? "factor" : "inside"); cert_node(increment[i]);
+        }
+        proof_reset();
+        put_node(result,0);
+        for (int i=0; i<2; i++) {
+            display_break[i]=proof_length;
+            if (increment[i]->kind==N_NUM && increment[i]->value==0) continue;
+            proof_add(" + ");
+            if (outside[i]) { proof_add("\\left("); put_node(increment[i],0); proof_add("\\right)"); }
+            proof_add("\\sum_{\\substack{0\\le %c\\le %c\\\\ %c%s",observed,size,observed,i ? ">" : "=");
+            put_node(threshold.cut,0); proof_add("}}");
+            if (!outside[i]) { proof_add("\\left("); put_node(increment[i],0); proof_add("\\right)"); }
+            proof_add("\\,w_{%c}",observed);
+        }
+        display_break[2]=proof_length;
+        proof_add("\\quad w_{%c}=",observed); put_node(mass,0);
+        if (proof_broken || proof_length>=sizeof answer) return (Verdict){.outcome=NOT_PROVED,.reason="attesa a tratti troppo lunga"};
+        memcpy(answer,proof_text,proof_length+1);
+        proof_reset();
+    }
+    cert_add("\nend\n");
+    const char *input=certificate_text;
+    if (certificate_broken || failure || ck_check(&input,&why,checker_steps()) != CK_ACCEPTED)
+        return (Verdict){.outcome=NOT_PROVED,.reason=why ? why : "il valore atteso non ha superato il controllo"};
+    proof_add("Let $%c$ be the number of successes in $%c$ independent trials, each with probability $%c$, "
+              "where $%c$ is a positive integer and $0<%c<1$. Write $g(k)$ for %s at count $k$. "
+              "For fixed parameters it is a polynomial of degree at most %d. Its Newton expansion is "
+              "$g(k)=\\sum_{j=0}^{%d}\\Delta^j g(0)\\binom{k}{j}$, where $\\Delta g(k)=g(k+1)-g(k)$. "
+              "The variable $\\binom{%c}{j}$ counts the subsets of $j$ successful trials. There are "
+              "$\\binom{%c}{j}$ possible subsets and each succeeds with probability $%c^j$. "
+              "Taking expectations term by term gives $\\mathbb{E}[g(%c)]=",
+              observed,size,parameter,size,parameter,threshold.cut ? "the below-threshold expression" : "the expression",
+              degree,degree,observed,size,parameter,observed);
+    put_node(result,0); proof_add("$.");
+    if (threshold.cut) {
+        proof_add(" Add the change from the baseline on the equality event and on the upper tail. "
+                  "Each sum runs over integer counts. An empty sum is zero, so a noninteger threshold has no tie term. "
+                  "The resulting expectation is\\[\\begin{aligned}&%.*s",(int)display_break[0],answer);
+        for (int i=0; i<2; i++) if (display_break[i+1]>display_break[i])
+            proof_add("\\\\&{}%.*s",(int)(display_break[i+1]-display_break[i]),answer+display_break[i]);
+        proof_add("\\\\&%s.\\end{aligned}\\]",answer+display_break[2]+strlen("\\quad "));
+    }
+    if (proof_broken) return (Verdict){.outcome=NOT_PROVED,.reason="dimostrazione del momento troppo lunga"};
+    return (Verdict){.outcome=SOLVED,.detail=answer,.proof=proof_text,.certificate=certificate_text,
+                     .method="per i momenti fattoriali del conteggio binomiale"};
+}
+
+/* 44j. Un costo convesso affine a tratti è la somma di una retta e di
+ * distanze da nodi, con pesi positivi. Si usa la stessa scomposizione del
+ * rischio di traslazione. Accoppiare i quantili con la stessa uniforme
+ * minimizza ogni distanza e quindi l'intera somma. Il certificato dichiara
+ * le traslazioni proprio nel verso in cui entrano nella CDF di X. */
+static Verdict solve_transport_cost(const char *formula) {
+    static char answer[2*MAX_FORMULA];
+    int f,g;
+    char name[32], quantile[2*MAX_FORMULA]="", area[2*MAX_FORMULA]="", delta[128], means[64];
+    const char *why=NULL;
+    proof_reset();
+    integral_reset();
+    Node *cost=parse_statistical_function(formula,name,sizeof name,&f,&g);
+    if (!cost || strcmp(name,"TransportCost") || !isupper((unsigned char)f) || !isupper((unsigned char)g))
+        return (Verdict){.outcome=UNSUPPORTED,.reason="servono due ripartizioni e un costo di traslazione in u"};
+    PolygonalLoss loss={.constant={0,1},.slope={0,1}};
+    if (!collect_loss(cost,frac_int(1),&loss,1) || failure)
+        return (Verdict){.outcome=UNSUPPORTED,.reason="serve un costo affine a tratti con nodi razionali"};
+    int count=0;
+    for (int j=0; j<loss.count; j++) {
+        if (loss.weight[j].num<0) return (Verdict){.outcome=NOT_PROVED,.reason="il costo non è convesso"};
+        count+=loss.weight[j].num!=0;
+    }
+
+    /* I due modi di scrivere il minimo vengono dalla stessa decomposizione.
+     * La media della parte affine dipende soltanto dalle marginali. */
+    snprintf(delta,sizeof delta,"%c^{-1}(v) - %c^{-1}(v)",f,g);
+    snprintf(means,sizeof means,"\\left(\\mu_{%c}-\\mu_{%c}\\right)",f,g);
+    term_latex(loss.constant,"",quantile,sizeof quantile); term_latex(loss.constant,"",area,sizeof area);
+    char linear[192];
+    snprintf(linear,sizeof linear,"\\left(%s\\right)",delta);
+    term_latex(loss.slope,linear,quantile,sizeof quantile); term_latex(loss.slope,means,area,sizeof area);
+    certificate_length=0;
+    certificate_broken=cert_real=cert_declared=0;
+    cert_signs=1;
+    cert_add("certificate transport-cost\nfirst %c\nsecond %c\nloss ",f,g); cert_node(cost);
+    cert_signs=0;
+    cert_add("\nfirst-quantile %c\nsecond-quantile %c\naffine %lld %lld %lld %lld\ndistances %d",
+             f,g,loss.constant.num,loss.constant.den,loss.slope.num,loss.slope.den,count);
+    for (int j=0; j<loss.count; j++) if (loss.weight[j].num) {
+        Frac k=loss.knot[j], w=loss.weight[j];
+        char distance[320], shifted[192]="", integral[384], difference[192];
+        snprintf(difference,sizeof difference,"%s",delta);
+        term_latex(frac_neg(k),"",difference,sizeof difference);
+        snprintf(distance,sizeof distance,"\\left|%s\\right|",difference);
+        term_latex(w,distance,quantile,sizeof quantile);
+        loss_shift(shifted,sizeof shifted,'t',frac_neg(k));
+        snprintf(integral,sizeof integral,"\\int_{-\\infty}^{\\infty}\\left|%c(%s)-%c(t)\\right|\\,dt",f,shifted,g);
+        term_latex(w,integral,area,sizeof area);
+        cert_add("\nfirst-cdf-shift %lld %lld %lld %lld",k.num,k.den,w.num,w.den);
+    }
+    cert_add("\nend\n");
+    const char *input=certificate_text;
+    if (failure || certificate_broken || ck_check(&input,&why,checker_steps())!=CK_ACCEPTED)
+        return (Verdict){.outcome=NOT_PROVED,.reason=why ? why : "il costo di trasporto non ha superato la verifica"};
+    answer[0]=0;
+    int terms=count+(loss.slope.num!=0)+(loss.constant.num!=0);
+    text_add(answer,sizeof answer,"\\int_0^1 %s%s%s\\,dv = %s",
+             terms>1 ? "\\left(" : "",*quantile ? quantile : "0",terms>1 ? "\\right)" : "",*area ? area : "0");
+    if (failure) return (Verdict){.outcome=NOT_PROVED,.reason=failure};
+    proof_add("Let $X,Y$ have CDFs $%c,%c$ and finite first absolute moments. For each shift $k$, "
+              "$|X-Y-k|$ is the length of the interval between $X-k$ and $Y$. By Tonelli its expectation "
+              "is the integral of the probability that exactly one of $X\\le t+k$ and $Y\\le t$ holds. "
+              "That probability is at least $|%c(t+k)-%c(t)|$. ",f,g,f,g);
+    proof_add("Take one uniform $V$ on $(0,1)$ and set $X=%c^{-1}(V)$, $Y=%c^{-1}(V)$, using generalized "
+              "inverses. Then the two events are $V\\le %c(t+k)$ and $V\\le %c(t)$. They are nested, "
+              "so their disagreement has exactly the required probability, even at atoms. "
+              "This coupling attains the lower bound for every shift simultaneously. ",f,g,f,g);
+    proof_add("The affine part has the same expectation for every coupling. Adding the absolute-value "
+              "terms with their nonnegative coefficients preserves minimality. The minimum, first written "
+              "using quantiles and then using CDFs, is\\[%s.\\]",answer);
+    if (proof_broken) return (Verdict){.outcome=NOT_PROVED,.reason="dimostrazione di trasporto troppo lunga"};
+    return (Verdict){.outcome=SOLVED,.detail=answer,.proof=proof_text,.certificate=certificate_text,
+                     .method="per accoppiamento dei quantili di due marginali"};
+}
+
+/* 44k. Trasforma l'attesa di g(X) in integrali delle code: per X fissato
+ * si integra g' da 0 a X, poi si scambia l'ordine degli integrali. Su un
+ * supporto non negativo non serve la coda inferiore. Il certificato conserva
+ * il supporto, il tipo di attesa, il valore in zero, la derivata e i segni. */
+static Verdict solve_tail_expectation(const char *formula) {
+    static char answer[2*ANSWER_BYTES];
+    int x,positive,field;
+    const char *why=NULL;
+    proof_reset();
+    integral_reset();
+    Node *g=parse_tail_expectation(formula,&x,&positive,&field);
+    if (!g || failure) return (Verdict){.outcome=UNSUPPORTED,.reason=failure ? failure : "serve un'attesa con supporto e variabile dichiarati"};
+    QPoly polynomial,remainder,denominator;
+    if (!sampling_division(g,x,&polynomial,&remainder,&denominator) || remainder.degree>=0)
+        return (Verdict){.outcome=UNSUPPORTED,.reason="serve un polinomio della variabile aleatoria"};
+    QPoly derivative=polynomial.degree>0 ? qpoly_derivative(polynomial) : qpoly_zero();
+    Frac c=polynomial.degree<0 ? frac_int(0) : polynomial.c[0];
+    char weight[ANSWER_BYTES]="", upper[128], lower[128];
+    qpoly_latex(derivative,'t',weight,sizeof weight);
+    Node *d=parse_expression(weight);
+    if (!d || syntax_error || failure) return (Verdict){.outcome=NOT_PROVED,.reason="la derivata non si rilegge"};
+    certificate_length=0;
+    certificate_broken=cert_real=cert_declared=cert_signs=0;
+    cert_add("certificate tail-expectation\nobservation %c\n%s\n",x,positive ? "nonnegative" : "real");
+    if (field) cert_add("conditional %c",field); else cert_add("ordinary");
+    cert_add("\nfunction "); cert_node(g);
+    cert_add("\nat-zero %lld %lld\nderivative ",c.num,c.den); cert_node(d);
+    cert_add("\nupper-survival %s\nend\n",positive ? "no-lower-tail" : "minus-lower-cdf");
+    const char *input=certificate_text;
+    if (certificate_broken || failure || ck_check(&input,&why,checker_steps())!=CK_ACCEPTED)
+        return (Verdict){.outcome=NOT_PROVED,.reason=why ? why : "il certificato sulle code non è stato accettato"};
+    if (field) {
+        snprintf(upper,sizeof upper,"\\Pr(%c>t\\mid\\mathcal{%c})",x,field);
+        snprintf(lower,sizeof lower,"\\Pr(%c\\le t\\mid\\mathcal{%c})",x,field);
+    } else {
+        snprintf(upper,sizeof upper,"\\left(1-F_{%c}(t)\\right)",x);
+        snprintf(lower,sizeof lower,"F_{%c}(t)",x);
+    }
+    answer[0]=0;
+    if (c.num || derivative.degree<0) frac_latex(c,answer,sizeof answer);
+    if (derivative.degree>=0) {
+        int unit=derivative.degree==0 && !frac_cmp(derivative.c[0],frac_int(1));
+        if (*answer) text_add(answer,sizeof answer," + ");
+        text_add(answer,sizeof answer,"\\int_{0}^{\\infty}");
+        if (!unit) text_add(answer,sizeof answer,"\\left(%s\\right)",weight);
+        text_add(answer,sizeof answer,"%s\\,dt",upper);
+        if (!positive) {
+            text_add(answer,sizeof answer," - \\int_{-\\infty}^{0}");
+            if (!unit) text_add(answer,sizeof answer,"\\left(%s\\right)",weight);
+            text_add(answer,sizeof answer,"%s\\,dt",lower);
+        }
+    }
+    if (failure) return (Verdict){.outcome=NOT_PROVED,.reason=failure};
+    proof_add("Write $g(%c)=",x); put_node(g,0); proof_add("$. The fundamental theorem of calculus represents "
+              "$g(x)-g(0)$ by integrating $g'(t)$ over $0<t<x$ for positive $x$, or its negative over "
+              "$x\\le t<0$ for negative $x$. Here $g'(t)=%s$. ",weight);
+    if (positive) proof_add("The observation is nonnegative, so the negative half-line contributes zero. ");
+    if (polynomial.degree>0) proof_add("The absolute integral up to the observation is bounded by a constant times "
+                                       "$1+|%c|^{%d}$. A finite absolute moment of that order permits Fubini's interchange. ",x,polynomial.degree);
+    if (polynomial.degree==1 && !field) proof_add("For an affine function, Tonelli applies separately to the two "
+        "nonnegative tail areas. Their signed difference also gives the expectation when it exists in the extended sense. ");
+    if (field) proof_add("Use a jointly measurable conditional CDF, obtained by taking right limits of versions at rational "
+                         "thresholds outside a common null set. Multiply by the indicator of any $B\\in\\mathcal{%c}$ "
+                         "and integrate. The defining property of conditional probability turns each conditional tail into the "
+                         "probability of its intersection with $B$. Fubini gives the integral of $g(%c)$ on $B$, "
+                         "which proves the conditional expectation identity almost surely. ",field,x);
+    else proof_add("At each threshold the two expected indicators are $1-F_{%c}(t)$ and $F_{%c}(t)$. "
+                   "Including or excluding the endpoint at the observation leaves its integral in $t$ unchanged, even for atomic laws. ",x,x);
+    proof_add("The expectation equals\\[%s.\\]",answer);
+    if (proof_broken) return (Verdict){.outcome=NOT_PROVED,.reason="dimostrazione del momento di coda troppo lunga"};
+    return (Verdict){.outcome=SOLVED,.detail=answer,.proof=proof_text,.certificate=certificate_text,
+                     .method="per integrazione delle probabilità di coda"};
+}
+
+/* 44l. Un parametro della legge è una lettera con il dominio dichiarato dal
+ * modello oppure un razionale esplicito. Un numero di prove è intero; una
+ * probabilità è al più uno. Positività stretta solo per la probabilità di
+ * successo della binomiale negativa e il suo numero di successi. */
+static int count_parameter(const Node *node, int integer, int probability, int positive) {
+    if (!node) return 0;
+    if (node->kind == N_VAR) return node->name >= 'a' && node->name <= 'z' && node->name != 'e';
+    if (node->kind != N_NUM && !(node->kind == N_DIV && node->a->kind == N_NUM && node->b->kind == N_NUM && node->b->value > 0)) return 0;
+    Num value;
+    if (!rat_number(eval(node), &value) || failure || value.im.num) return 0;
+    Frac v = value.re;
+    return v.num >= positive && (!integer || v.den == 1) && (!probability || v.num <= v.den);
+}
+
+/* 44l. Per ogni conteggio N seleziona indipendentemente ciascun evento
+ * con probabilità p. Posto w=z-1, la funzione generatrice del nuovo conteggio
+ * è H(1+pw). Per Poisson, binomiale e binomiale negativa la derivata del
+ * logaritmo in 1+w è m/(1-cw). La sostituzione moltiplica entrambi i
+ * coefficienti m,c per p, conservando la forma. Il verificatore ricontrolla
+ * invece l'esponente o la base della funzione generatrice in 0 e in 1. */
+static Verdict solve_thinning(const char *formula) {
+    ThinningRequest q;
+    static char answer[ANSWER_BYTES];
+    char parameter[ANSWER_BYTES], shape[96] = "";
+    proof_reset();
+    integral_reset();
+    if (!parse_thinning(formula, &q))
+        return (Verdict){.outcome=UNSUPPORTED, .reason=syntax_error ? syntax_error : "serve una legge di conteggio con parametri espliciti"};
+    int poisson = !strcmp(q.law, "Poisson"), negative = !strcmp(q.law, "NegBin");
+    if (!count_parameter(q.keep, 0, 1, 0) || !count_parameter(q.parameter, 0, !poisson, negative) ||
+        (q.shape && (!count_parameter(q.shape, 1, 0, negative) || !node_latex(q.shape, shape, sizeof shape))))
+        return (Verdict){.outcome=UNSUPPORTED, .reason="parametri fuori dal dominio della legge di conteggio"};
+    Rat p = eval(q.keep), theta = eval(q.parameter), one = rat_int(1);
+    Rat result;
+    if (negative) {
+        Rat dispersion = rat_div(rat_add(one, theta, 1), theta);
+        result = rat_div(one, rat_add(one, rat_mul(p, dispersion), 0));
+    } else result = rat_mul(p, theta);
+    Node *written = binomial_moment_formula(result, parameter, sizeof parameter);
+    if (!written || failure) return (Verdict){.outcome=NOT_PROVED, .reason="il parametro della legge risultante non si rilegge"};
+    int length = snprintf(answer, sizeof answer, "\\operatorname{%s}\\left(%s%s%s\\right)", q.law, shape, q.shape ? "," : "", parameter);
+    if (length < 0 || (size_t)length >= sizeof answer) return (Verdict){.outcome=NOT_PROVED, .reason="legge risultante troppo lunga"};
+    certificate_length = 0;
+    certificate_broken = cert_real = cert_declared = cert_signs = 0;
+    cert_add("certificate thinning\nsource %s", q.law);
+    if (q.shape) { cert_add(" "); cert_node(q.shape); }
+    cert_add(" "); cert_node(q.parameter);
+    cert_add("\nretention "); cert_node(q.keep);
+    cert_add("\nresult %s", q.law);
+    if (q.shape) { cert_add(" "); cert_node(q.shape); }
+    cert_add(" "); cert_node(written); cert_add("\nend\n");
+    const char *input = certificate_text, *why = NULL;
+    if (certificate_broken || ck_check(&input, &why, checker_steps()) != CK_ACCEPTED)
+        return (Verdict){.outcome=NOT_PROVED, .reason=why ? why : "la legge risultante non ha certificato"};
+    proof_add("Let $N$ be the original count, $X$ the retained count and $h=");
+    put_node(q.keep, 0);
+    proof_add("$ the retention probability in $[0,1]$. Given $N=k$, the $k$ independent decisions give "
+              "$E[z^X\\mid N=k]=(1-h+hz)^k$. Therefore $G_X(1+w)=G_N(1+hw)$. ");
+    if (poisson) proof_add("For a Poisson count of nonnegative rate $t$, $G_N(1+w)=\\exp(tw)$. The substitution gives rate $ht$. ");
+    else if (negative) proof_add("Count failures before $r$ successes with success probability $0<q\\le1$. "
+            "One waiting time has generating function $(1-cw)^{-1}$ at $1+w$, with $c=(1-q)/q$, by the geometric series. "
+            "The $r$ independent waiting times give $(1-cw)^{-r}$. The new coefficient is $hc$, corresponding to success probability $1/(1+hc)$. ");
+    else proof_add("For $n$ trials with success probability $q$, independence gives $G_N(1+w)=(1+qw)^n$. "
+            "The number of trials stays $n$ and the new success probability is $hq$. ");
+    proof_add("The coefficients of a probability generating function determine every count probability. Thus $X\\sim %s$.", answer);
+    if (negative) proof_add(" Adding the required number of successes gives the total number of trials. "
+            "Writing $r$ for that number of successes and $q'=%s$, the probability of $j$ trials is "
+            "$\\binom{j-1}{r-1}(q')^r(1-q')^{j-r}$ for $j=r,r+1,\\ldots$.", parameter);
+    if (proof_broken) return (Verdict){.outcome=NOT_PROVED, .reason="dimostrazione troppo lunga"};
+    return (Verdict){.outcome=SOLVED, .proof=proof_text, .detail=answer, .certificate=certificate_text,
+                     .method="per composizione delle funzioni generatrici di probabilità"};
+}
+
+/* Rilegge dal risultato già impaginato la definizione delle radici,
+ * l'intersezione col dominio e ciascuna coppia intervallo-condizione.
+ * Il verificatore riceve proprio gli estremi e i versi stampati: scambiare
+ * due radici o perdere un uguale nel documento cambia anche il certificato. */
+static int quadratic_layout_certificate(const char *answer) {
+    const char *root = strstr(answer,"\\quad r_{\\pm}=");
+    if (root) {
+        root += strlen("\\quad r_{\\pm}=");
+        const char *end = strstr(root,"\\quad(");
+        if (!end) return 0;
+        cert_add("roots %.*s\n",(int)(end-root),root);
+    }
+    const char *rows = strstr(answer,"\\begin{cases}");
+    if (!rows) return 0;
+    cert_add("apply %s\n",strstr(answer,"\\mathcal D\\cap \\begin{cases}") ? "intersection" : "unrestricted");
+    rows += strlen("\\begin{cases}");
+    while (strncmp(rows,"\\end{cases}",strlen("\\end{cases}"))) {
+        const char *end = strstr(rows,"\\\\ ");
+        if (!end) return 0;
+        cert_add("case %.*s\n",(int)(end-rows),rows);
+        rows = end+3;
+    }
+    cert_add("end\n");
+    return !certificate_broken;
+}
+
+/* 44m. Trova A,B,C dai valori in -1,0,1. L'identità P(x)=(Ax+B)x+C
+ * esclude i polinomi di grado superiore che coincidono nei tre punti.
+ * Tutte le altre lettere rimangono simboliche. Il discriminante decide
+ * se il sottolivello ha zero, uno o due estremi; se A si annulla si
+ * passa al ramo lineare prima di eseguire qualunque divisione per A. */
+static Verdict solve_quadratic_set(const char *formula) {
+    static char answer[ANSWER_BYTES];
+    char text[4][ANSWER_BYTES], var_text[ANSWER_BYTES], mean_text[ANSWER_BYTES], size_text[64];
+    QuadraticRequest q;
+    proof_reset();
+    integral_reset();
+    if (!parse_quadratic_request(formula,&q) || failure)
+        return (Verdict){.outcome=UNSUPPORTED,.reason=failure ? failure : syntax_error ? syntax_error : "richiesta di sottolivello non valida"};
+    int x = q.variable, normal = q.model == NORMAL_MEAN_INTERVAL, student = q.model == STUDENT_CONTRAST_INTERVAL;
+    int pivot = normal || student;
+    Node *size = q.size, *mean = q.mean, *variance = q.variance, *polynomial = q.polynomial;
+    if (pivot) {
+        const char *reserved = normal ? "tk" : "k";
+        if (!(size->kind == N_NUM ? size->value > student : size->kind == N_VAR && count_parameter(size,1,0,1)) ||
+            (size->kind == N_VAR && (size->name == x || strchr(reserved,size->name))) ||
+            strchr(reserved,x) || (normal && (node_mentions(mean,'t') || node_mentions(variance,'t'))) ||
+            node_mentions(mean,'k') || node_mentions(variance,'k') ||
+            !node_latex(variance,var_text,sizeof var_text) || !node_latex(mean,mean_text,sizeof mean_text) ||
+            !node_latex(size,size_text,sizeof size_text))
+            return (Verdict){.outcome=UNSUPPORTED,.reason="numerosità non valida o collisione con t e k del pivot"};
+        Num v;
+        if (rat_number(eval(variance),&v) && !v.im.num && (v.re.num < 0 || (normal && !v.re.num)))
+            return (Verdict){.outcome=UNSUPPORTED,.reason="la varianza normale deve essere positiva"};
+        Node *difference = normal ? node_new(N_SUB,letter_node('t'),mean) : mean;
+        polynomial = node_new(N_SUB,node_new(N_POW,difference,node_num(2)),node_new(N_MUL,letter_node('k'),variance));
+    } else if (q.lower && (node_mentions(q.lower,x) || node_mentions(q.upper,x) ||
+               !node_everywhere(q.lower) || !node_everywhere(q.upper) ||
+               !node_latex(q.lower,mean_text,sizeof mean_text) || !node_latex(q.upper,var_text,sizeof var_text)))
+        return (Verdict){.outcome=UNSUPPORTED,.reason="gli estremi devono essere definiti e indipendenti dalla variabile"};
+    if (x < 'a' || x > 'z' || !node_everywhere(polynomial) || failure)
+        return (Verdict){.outcome=UNSUPPORTED,.reason="serve un polinomio reale definito ovunque"};
+    Rat at[3], coefficient[4];
+    for (int j = 0; j < 3; j++) {
+        const Node *value = node_integer(j-1);
+        at[j] = eval(node_substitute(polynomial,&x,&value,1));
+    }
+    coefficient[2] = at[1];
+    coefficient[1] = rat_div(rat_add(at[2],at[0],1),rat_int(2));
+    coefficient[0] = rat_add(rat_add(at[2],at[1],1),coefficient[1],1);
+    Rat variable = eval(letter_node(x));
+    Rat line = rat_add(rat_mul(coefficient[0],variable),coefficient[1],0);
+    Rat restored = rat_add(rat_mul(line,variable),coefficient[2],0);
+    if (failure || rat_add(eval(polynomial),restored,1).num.count)
+        return (Verdict){.outcome=UNSUPPORTED,.reason="il sottolivello supera il secondo grado nel parametro"};
+    coefficient[3] = rat_add(rat_mul(coefficient[1],coefficient[1]),rat_mul(rat_int(4),rat_mul(coefficient[0],coefficient[2])),1);
+
+    Num leading;
+    const char *opening = "cases";
+    if (rat_number(coefficient[0],&leading) && !leading.im.num)
+        opening = leading.re.num > 0 ? "up" : leading.re.num < 0 ? "down" : "linear";
+    certificate_length = 0;
+    certificate_broken = cert_real = cert_declared = cert_signs = 0;
+    cert_add("certificate quadratic-set\nvariable %c\n",x);
+    if (pivot) {
+        cert_add("%s ",normal ? "normal-mean" : "student-contrast"); cert_node(size);
+        cert_add("\nmean "); cert_node(mean); cert_add("\nvariance "); cert_node(variance);
+    } else {
+        cert_add(q.lower ? "polynomial-on " : "polynomial "); cert_node(polynomial);
+        if (q.lower) { cert_add("\nlower "); cert_node(q.lower); cert_add("\nupper "); cert_node(q.upper); }
+    }
+    const char *names[] = {"quadratic","linear","constant","discriminant"};
+    for (int j = 0; j < 4; j++) {
+        Node *written = binomial_moment_formula(coefficient[j],text[j],sizeof text[j]);
+        if (!written || failure) return (Verdict){.outcome=NOT_PROVED,.reason="un coefficiente del sottolivello non si rilegge"};
+        cert_add("\n%s ",names[j]); cert_node(written);
+    }
+    cert_add("\nclosed-sublevel %s %s\n",opening,pivot ? "positive-variance" : q.lower ? "closed-domain" : "all-real");
+
+    /* r_- e r_+ hanno il segno del numeratore come indice: quando A<0
+     * r_+ è la radice minore. L'intersezione col dominio viene applicata
+     * anche al vertice isolato e ai casi in cui l'intera retta è ammessa. */
+    int up = !strcmp(opening,"up"), down = !strcmp(opening,"down"), linear = !strcmp(opening,"linear");
+    answer[0] = 0;
+    text_add(answer,sizeof answer,"\\begin{gathered}A=%s,\\quad B=%s,\\quad C=%s",text[0],text[1],text[2]);
+    if (!linear) {
+        /* A,B,C sono già scritti: l'espansione di un discriminante lungo
+         * nasconderebbe i coefficienti su cui si decide il caso. */
+        const char *delta = coefficient[3].num.count > 2 ? "B^{2}-4AC" : text[3];
+        text_add(answer,sizeof answer,"\\\\ D=%s,\\quad r_{\\pm}=\\frac{-B\\pm\\sqrt D}{2A}\\quad(A\\ne0,\\ D\\ge0)",delta);
+    }
+    if (pivot) {
+        if (normal) text_add(answer,sizeof answer,"\\\\ t=\\bar X,\\quad k=z_{1-\\alpha/2}^{2}/(%s)",size_text);
+        else text_add(answer,sizeof answer,"\\\\ k=t_{%s-1,1-\\alpha/2}^{2}/(%s)",size_text,size_text);
+        text_add(answer,sizeof answer,",\\quad \\mathcal D=\\{%c\\in\\mathbb R\\mid %s>0\\}",x,var_text);
+    }
+    if (q.lower) text_add(answer,sizeof answer,"\\\\ \\mathcal D=[%s,%s]",mean_text,var_text);
+    text_add(answer,sizeof answer,"\\\\ %s\\begin{cases}",pivot || q.lower ? "\\mathcal D\\cap " : "");
+    if (!linear && !down) {
+        const char *guard = up ? "" : "A>0,\\ ";
+        text_add(answer,sizeof answer,"[r_-,r_+] & %sD\\ge0\\\\ \\varnothing & %sD<0\\\\ ",guard,guard);
+    }
+    if (!linear && !up) {
+        const char *guard = down ? "" : "A<0,\\ ";
+        text_add(answer,sizeof answer,"(-\\infty,r_+]\\cup[r_-,\\infty) & %sD>0\\\\ \\mathbb R & %sD\\le0\\\\ ",guard,guard);
+    }
+    if (!up && !down) {
+        const char *guard = linear ? "" : "A=0,\\ ";
+        text_add(answer,sizeof answer,"(-\\infty,-C/B] & %sB>0\\\\ {}[-C/B,\\infty) & %sB<0\\\\ "
+                 "\\mathbb R & %sB=0,\\ C\\le0\\\\ \\varnothing & %sB=0,\\ C>0\\\\ ",guard,guard,guard,guard);
+    }
+    text_add(answer,sizeof answer,"\\end{cases}\\end{gathered}");
+    if (failure) return (Verdict){.outcome=NOT_PROVED,.reason=failure};
+    if (!quadratic_layout_certificate(answer)) return (Verdict){.outcome=NOT_PROVED,.reason="non riesco a rileggere i casi del sottolivello"};
+    const char *input = certificate_text, *why = NULL;
+    if (ck_check(&input,&why,checker_steps()) != CK_ACCEPTED)
+        return (Verdict){.outcome=NOT_PROVED,.reason=why ? why : "il sottolivello non ha certificato"};
+    proof_reset();
+    if (normal)
+        proof_add("With independent normal observations, the sample mean $t$ is normal with mean $m=%s$ and variance "
+                  "$v/N$, where $v=%s$ and $N=%s$. For every parameter with $v>0$, "
+                  "$Z=\\sqrt N(t-m)/\\sqrt v$ is standard normal. For $0<\\alpha<1$, the central event "
+                  "$|Z|\\le z_{1-\\alpha/2}$ has probability $1-\\alpha$. Its inverse is the exact confidence set. "
+                  "Multiplication by $v/N>0$ gives $(t-m)^2-kv\\le0$. ",mean_text,var_text,size_text);
+    if (student)
+        proof_add("For a candidate parameter, let $m=%s$ and $v=%s$ be the sample mean and unbiased sample variance of "
+                  "the contrasts, with $N=%s\\ge2$. At the true parameter the contrasts are independent centered normal "
+                  "observations of common positive variance. The standardized sample mean is standard normal and is independent "
+                  "of the scaled sample variance, which has a chi-square law with $N-1$ degrees of freedom. "
+                  "Thus $\\sqrt N m/\\sqrt v$ has Student's $t_{N-1}$ law. Its central probability is $1-\\alpha$. "
+                  "Inverting that event gives $m^2-kv\\le0$ on $v>0$. ",mean_text,var_text,size_text);
+    proof_add("Collect powers of $%c$ to obtain $A%c^2+B%c+C\\le0$. For $A\\ne0$, multiplying the polynomial "
+              "by $4A$ gives $(2A%c+B)^2-D$. If $A>0$ the solution lies between the roots, including both. "
+              "At $D=0$ this gives a singleton, and for $D<0$ it is empty. If $A<0$, the two outer rays "
+              "are included for $D>0$ and all real values work for $D\\le0$. For $A=0$ the sign of $B$ "
+              "sets the direction of the linear bound; when both coefficients vanish only $C\\le0$ matters. "
+              "For $A>0$ and $D\\ge0$, the bounded interval has squared length $D/A^2$ before any domain restriction.\\[%s\\]",
+              x,x,x,x,answer);
+    if (proof_broken) return (Verdict){.outcome=NOT_PROVED,.reason="dimostrazione troppo lunga"};
+    return (Verdict){.outcome=SOLVED,.detail=answer,.proof=proof_text,.certificate=certificate_text,
+                     .method=pivot ? "per inversione del pivot" : "per completamento del quadrato"};
+}
+
+/* 44n. Con s successi e f insuccessi il nucleo diventa quello della beta
+ * con forme A=a+s, B=b+f. Per mediare un polinomio g basta eliminare la
+ * potenza più alta usando L(x^{k-1})=(A+k-1)x^{k-1}-(A+B+k-1)x^k.
+ * Qui Lh=x(1-x)h'+(A-(A+B)x)h ha attesa nulla per integrazione per
+ * parti. Ogni eliminazione moltiplica per A+B+k-1, positivo sul dominio.
+ * Restano una costante e un testimone polinomiale per il verificatore. */
+static Verdict solve_beta_update(const char *formula) {
+    static char answer[ANSWER_BYTES];
+    char rendered[3][ANSWER_BYTES], witness_text[ANSWER_BYTES];
+    Node *input[5]={0};
+    int x;
+    proof_reset();
+    integral_reset();
+    if (!parse_beta_update(formula,&x,input) || x<'a' || x>'z')
+        return (Verdict){.outcome=UNSUPPORTED,.reason="aggiornamento beta illeggibile"};
+    for (int i=0; i<5; i++)
+        if (!node_everywhere(input[i]) || (i<4 && node_mentions(input[i],x)))
+            return (Verdict){.outcome=UNSUPPORTED,.reason="servono parametri fissi e un obiettivo polinomiale"};
+    Rat shape[2];
+    for (int i=0; i<2; i++) {
+        Rat count=eval(input[i+2]);
+        Num v;
+        if (rat_number(count,&v) && (v.im.num || v.re.den!=1 || v.re.num<0))
+            return (Verdict){.outcome=UNSUPPORTED,.reason="i conteggi devono essere interi non negativi"};
+        shape[i]=rat_add(eval(input[i]),count,0);
+        if (rat_number(shape[i],&v) && (v.im.num || v.re.num<=0))
+            return (Verdict){.outcome=UNSUPPORTED,.reason="il nucleo a posteriori non è integrabile"};
+    }
+    Rat total=rat_add(shape[0],shape[1],0), one=rat_int(1);
+    Poly top,bottom,part[MAX_UNIVARIATE+1];
+    int degree=-1;
+    if (!failure && rat_polynomials(eval(input[4]),&top,&bottom) && !poly_uses(bottom,atom_var(x)))
+        degree=poly_split(top,atom_var(x),part,MAX_UNIVARIATE);
+    if (degree<0 || failure) return (Verdict){.outcome=UNSUPPORTED,.reason="grado o coefficienti dell'obiettivo non supportati"};
+
+    /* A ogni passo Dg-LH ha come termine di grado k il coefficiente
+     * D g_k più il riporto del grado precedente. Restano da eliminare
+     * soltanto le potenze inferiori. Non si dividono polinomi simbolici. */
+    Rat d=one, carry=rat_int(0), h=rat_int(0), variable=rat_atom(atom_var(x));
+    for (int k=degree; k>0 && !failure; k--) {
+        Rat coeff=rat_add(rat_mul(d,(Rat){part[k],bottom}),carry,0);
+        Rat factor=rat_add(total,rat_int(k-1),0);
+        h=rat_add(rat_mul(factor,h),rat_mul(coeff,rat_pow_int(variable,k-1)),1);
+        carry=rat_mul(coeff,rat_add(shape[0],rat_int(k-1),0));
+        d=rat_mul(factor,d);
+    }
+    Rat value=rat_div(rat_add(rat_mul(d,(Rat){part[0],bottom}),carry,0),d);
+    Node *a=binomial_moment_formula(shape[0],rendered[0],sizeof rendered[0]);
+    Node *b=binomial_moment_formula(shape[1],rendered[1],sizeof rendered[1]);
+    Node *result=binomial_moment_formula(value,rendered[2],sizeof rendered[2]);
+    Node *witness=binomial_moment_formula(h,witness_text,sizeof witness_text);
+    if (!a || !b || !result || !witness || failure)
+        return (Verdict){.outcome=NOT_PROVED,.reason="il momento beta non si rilegge"};
+    certificate_length=0;
+    certificate_broken=cert_real=cert_declared=cert_signs=0;
+    cert_add("certificate beta-update\nvariable %c",x);
+    const char *names[]={"prior-left","prior-right","successes","failures","target"};
+    for (int i=0; i<5; i++) { cert_add("\n%s ",names[i]); cert_node(input[i]); }
+    cert_add("\nposterior-left "); cert_node(a); cert_add("\nposterior-right "); cert_node(b);
+    cert_add("\nmean "); cert_node(result); cert_add("\nwitness "); cert_node(witness); cert_add("\nend\n");
+    const char *certificate=certificate_text, *why=NULL;
+    if (certificate_broken || ck_check(&certificate,&why,checker_steps())!=CK_ACCEPTED)
+        return (Verdict){.outcome=NOT_PROVED,.reason=why ? why : "momento beta non certificato"};
+    answer[0]=0;
+    text_add(answer,sizeof answer,"\\operatorname{Beta}\\left(%s,\\ %s\\right),\\quad \\widehat g=%s",rendered[0],rendered[1],rendered[2]);
+    proof_reset();
+    proof_add("For nonnegative integer counts, multiply the prior kernel by the Bernoulli likelihood. "
+              "Adding the exponents gives posterior shapes $A=%s$ and $B=%s$. "
+              "The integral at zero and one is finite exactly when $A>0$ and $B>0$. "
+              "On that domain the posterior is beta. The derivative of "
+              "$x^A(1-x)^B h(x)$ integrates to zero on $(0,1)$ for every polynomial $h$. "
+              "Removing the highest power of the target at each step using this identity gives "
+              "$\\mathbb E[g\\mid\\mathrm{data}]=%s$. Squared posterior loss equals the posterior variance "
+              "plus the squared distance to this mean, so the mean is the unique optimal action.",
+              rendered[0],rendered[1],rendered[2]);
+    if (failure || proof_broken) return (Verdict){.outcome=NOT_PROVED,.reason="soluzione beta troppo lunga"};
+    return (Verdict){.outcome=SOLVED,.detail=answer,.proof=proof_text,.certificate=certificate_text,
+                     .method="per aggiornamento beta e integrazione per parti"};
+}
+
+/* =============================================================================
  * 20. DIMOSTRARE UN ENUNCIATO
  * ============================================================================
  *
@@ -55714,6 +57304,66 @@ static Verdict prove_core(const Item *item) {
         if (!parse_statement(item->convention, &given) || given.relation != REL_EQ ||
             !rat_number(rat_add(eval(given.lhs), eval(given.rhs), 1), &value) || failure || !num_is_zero(value))
             return (Verdict){.outcome = NOT_PROVED, .reason = "la convenzione numerica aggiunta all'enunciato non è verificata"};
+    }
+
+    if (strstr(formula, "\\operatorname{NormalMeanCI}") || strstr(formula, "\\operatorname{StudentContrastCI}") ||
+        strstr(formula, "\\operatorname{QuadraticSublevel}")) {
+        if (stack_guard) return too_long;
+        return solve_quadratic_set(formula);
+    }
+    if (strstr(formula, "\\operatorname{BetaUpdate}")) {
+        if (stack_guard) return too_long;
+        return solve_beta_update(formula);
+    }
+    if (strstr(formula, "\\operatorname{Thin}")) {
+        if (stack_guard) return too_long;
+        return solve_thinning(formula);
+    }
+    if (strstr(formula, "\\operatorname{TailExpectation}")) {
+        if (stack_guard) return too_long;
+        return solve_tail_expectation(formula);
+    }
+    if (strstr(formula, "\\operatorname{TransportCost}")) {
+        if (stack_guard) return too_long;
+        return solve_transport_cost(formula);
+    }
+    if (strstr(formula, "\\operatorname{Mean}") && strstr(formula, "\\operatorname{Bin}")) {
+        if (stack_guard) return too_long;
+        return solve_binomial_mean(formula);
+    }
+    if (strstr(formula, "\\operatorname{CDF}")) {
+        if (stack_guard) return too_long;
+        return solve_cdf_integral(formula);
+    }
+    if (strstr(formula, "\\mathbb{E}[") && strstr(formula, "\\implies")) {
+        if (stack_guard) return too_long;
+        return prove_conditioning(formula);
+    }
+    if (strstr(formula, "\\operatorname{BayesAction}") || strstr(formula, "\\operatorname{RiskOrder}")) {
+        if (stack_guard) return too_long;
+        return solve_expected_loss(formula);
+    }
+    if (strstr(formula, "\\operatorname{LocationCI}") || strstr(formula, "\\operatorname{ScaleCI}") ||
+        strstr(formula, "\\operatorname{LocationCoverage}") || strstr(formula, "\\operatorname{ShortestLocationCI}") ||
+        strstr(formula, "\\operatorname{OrderQuantile}")) {
+        if (stack_guard) return too_long;
+        return solve_order_interval(formula);
+    }
+    if (strstr(formula, "\\operatorname{AffineCompetitor}")) {
+        if (stack_guard) return too_long;
+        return solve_affine_competitor(formula);
+    }
+    if (strstr(formula, "\\operatorname{BernoulliUMVUE}")) {
+        if (stack_guard) return too_long;
+        return solve_bernoulli_request(formula);
+    }
+    if (strstr(formula, "\\operatorname{UMVUE}")) {
+        if (stack_guard) return too_long;
+        return solve_finite_estimation(formula);
+    }
+    if (strstr(formula, "\\operatorname{Estimable}")) {
+        if (stack_guard) return too_long;
+        return solve_estimability(formula);
     }
 
     /* La notazione esplicita dell'unità immaginaria seleziona la stessa

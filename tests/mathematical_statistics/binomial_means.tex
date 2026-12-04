@@ -1,0 +1,27 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Polynomial moments under a binomial law}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+Compute each expectation for every positive integer sample size and every
+success probability strictly between zero and one. The final items test
+domain errors, mismatched thresholds and the use of distinct model symbols.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(\frac{n}{n+1}(\frac{X}{n}-p)^{2}+\frac{1}{n+1}(\frac12-p)^{2})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}((\frac{X}{n}-p)^{2})$
+\item $\displaystyle \operatorname{Mean}_{Y\sim\operatorname{Bin}(m,q)}(Y)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(X/X)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(0/(2p-1))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(\begin{cases}0 & X<n \\ 1 & X=n \\ 2 & X>n+1\end{cases})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(\begin{cases}0 & X<X \\ 1 & X=X \\ 2 & X>X\end{cases})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(\begin{cases}0 & X<n \\ 1 & X=n \\ 1/(p-p) & X>n\end{cases})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(n,n)}(X)$
+\end{enumerate}
+\end{document}

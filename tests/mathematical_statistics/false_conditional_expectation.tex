@@ -1,0 +1,20 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{A false conditional expectation identity}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+Equality is almost sure and the named fields are sub-sigma-fields. The following proposed equality can fail. For example, take a fair
+coin, its indicator, the trivial sigma field, and the full sigma field.
+\begin{enumerate}
+\item $\displaystyle X\in L^{1}\land\mathcal{A}\subseteq\mathcal{B}\implies \mathbb{E}[X\mid\mathcal{A}]=\mathbb{E}[X\mid\mathcal{B}]$
+\item $\displaystyle X\in L^{1}\implies \mathbb{E}[X\mid\mathcal{G}]=X$
+\item $\displaystyle X\in L^{1}\land\mathcal{A}\subseteq\mathcal{B}\implies \mathbb{E}[\mathbb{E}[X\mid\mathcal{A}]\mid\mathcal{B}]=\mathbb{E}[X\mid\mathcal{B}]$
+\end{enumerate}
+\end{document}

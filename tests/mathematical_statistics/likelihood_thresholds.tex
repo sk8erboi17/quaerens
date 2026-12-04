@@ -1,0 +1,35 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Likelihood thresholds and type II errors}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+Chapter 6, Exercise 2 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions} considers randomized likelihood-ratio tests.
+The first question asks how a threshold changes when the test size
+increases. The second asks whether the type II error must decrease strictly.
+
+For the first question take $S=\{f_0>0\}$, which has full null probability,
+and let $r=f_1/f_0$ there. The functions $f,g$ are the rejection probabilities
+at sizes $h<i$ and thresholds $a,b$, respectively. The ordered values
+$o,z$ denote zero and one. At a tie either test may take any value between
+these bounds. The last implication in the assumptions expresses the
+monotonicity of expectation under the null distribution.
+
+For the second question use counting measure on $\{0,1\}$. Put all null
+mass at zero and all alternative mass at one. Take the allowed threshold
+$c=0$ at both sizes. At zero there is a tie, so reject with the nominal
+size as the randomization probability. At one the alternative density is
+positive, so reject with certainty. The second item compares the type II
+errors at sizes $a/2$ and $a$ using these two probability mass functions.
+\begin{enumerate}
+\item $\displaystyle (L\subseteq V\times V\land \forall u,v\in V\ ((u,v)\in L\lor(v,u)\in L)\land \forall u,v,w\in V\ (((u,v)\in L\land(v,w)\in L\implies(u,w)\in L))\land r\colon S\to V\land f\colon S\to V\land g\colon S\to V\land a\in V\land b\in V\land o\in V\land z\in V\land h\in V\land i\in V\land \forall x\in S\ ((o,f(x))\in L\land(f(x),z)\in L\land(\lnot ((r(x),a)\in L)\implies f(x)=z)\land(\lnot ((a,r(x))\in L)\implies f(x)=o))\land \forall x\in S\ ((o,g(x))\in L\land(g(x),z)\in L\land(\lnot ((r(x),b)\in L)\implies g(x)=z)\land(\lnot ((b,r(x))\in L)\implies g(x)=o))\land (\forall x\in S\ ((g(x),f(x))\in L)\implies (i,h)\in L)\land \lnot ((i,h)\in L))\implies (b,a)\in L$
+\item $\displaystyle \forall a\in\mathbb{R}\ \left((0<a\land a<1\land \frac{a}{2}<a\land 1\cdot\frac{a}{2}+0\cdot1=\frac{a}{2}\land 1\cdot a+0\cdot1=a)\implies 0\cdot(1-\frac{a}{2})+1\cdot(1-1)>0\cdot(1-a)+1\cdot(1-1)\right)$
+\end{enumerate}
+\end{document}

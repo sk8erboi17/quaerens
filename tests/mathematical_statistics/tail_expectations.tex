@@ -1,0 +1,30 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Expectations in terms of tail probabilities}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+Express each expectation by integrating probabilities over thresholds.
+In Chapter 1, Exercise 23 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions}, $X$ has CDF $F_X$ and its expectation exists.
+Chapter 1, Exercise 42 asks for the conditional form when $X$ is nonnegative
+and integrable and $\mathcal A$ is a sub-sigma-algebra. In the other polynomial
+examples assume that the absolute moment of the polynomial's degree is finite.
+\begin{enumerate}
+\item $\displaystyle \operatorname{TailExpectation}_{X}(X)$
+\item $\displaystyle \operatorname{TailExpectation}_{X\ge0\mid\mathcal{A}}(X)$
+\item $\displaystyle \operatorname{TailExpectation}_{Y\mid\mathcal{B}}(Y^{2}+1)$
+\item $\displaystyle \operatorname{TailExpectation}_{Y\ge0}(2Y^{3})$
+\item $\displaystyle \operatorname{TailExpectation}_{X}(3)$
+\item $\displaystyle \operatorname{TailExpectation}_{X}(X/X)$
+\item $\displaystyle \operatorname{TailExpectation}_{X}(X+Y)$
+\item $\displaystyle \operatorname{TailExpectation}_{X}(1/(1+X^{2}))$
+\item $\displaystyle \operatorname{TailExpectation}_{X\ge1}(X)$
+\end{enumerate}
+\end{document}

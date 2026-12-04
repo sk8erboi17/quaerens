@@ -1,0 +1,31 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Ordering expected loss and finding Bayes actions}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+For the first item, find the order of the absolute deviations in expectation
+on either side of any median of an arbitrary real observation (Shao,
+Chapter 1, Exercise 11). For the second, a real parameter has a prior
+with finite first moment. Given the data, find a Bayes rule under
+absolute error (Chapter 2, Exercise 44). Here $u=a-y$ denotes the difference
+between the action and the observation or parameter. The subscript names
+the ordinary or posterior distribution function, respectively. The other
+items test asymmetric, shifted and unsupported losses.
+\begin{enumerate}
+\item $\displaystyle \operatorname{RiskOrder}_{F}(\left|u\right|)$
+\item $\displaystyle \operatorname{BayesAction}_{F}(\left|u\right|)$
+\item $\displaystyle \operatorname{BayesAction}_{F}(3\left|2u-4\right|-2u)$
+\item $\displaystyle \operatorname{RiskOrder}_{P}(\left|u+1\right|+2\left|u-2\right|)$
+\item $\displaystyle \operatorname{BayesAction}_{F}(2\left|u\right|+u)$
+\item $\displaystyle \operatorname{BayesAction}_{F}(-\left|u\right|)$
+\item $\displaystyle \operatorname{BayesAction}_{F}(\frac{\left|u\right|}{u})$
+\item $\displaystyle \operatorname{BayesAction}_{F}(u)$
+\end{enumerate}
+\end{document}

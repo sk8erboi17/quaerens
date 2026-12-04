@@ -1,0 +1,41 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Joint density of a total and two successive shares}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+For Chapter 1, Exercise 18 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions}, start with three independent unit-rate
+exponential observations $x,y,z$. Let $u=x+y+z$, $v=x/(x+y)$ and
+$w=(x+y)/(x+y+z)$. The inverse is $(uvw,u(1-v)w,u(1-w))$ for $u>0$
+and $0<v,w<1$. These coordinates are positive, and the first three
+identities verify that the total and both observed shares are recovered.
+
+Differentiate the inverse; the corresponding determinant can be expanded
+along its last row. The next item computes that determinant from its
+entries after the three gradient checks. The density of the input vector is the exponential of minus the
+total, so the transformed density is the Jacobian times $e^{-u}$. It
+factors into a gamma density $u^2 e^{-u}/2$, the constant density one
+on the unit interval, and the beta density $2w$ there. The last items
+check the factorization and normalization. The domain is a product,
+so all three output variables are mutually independent.
+\begin{enumerate}
+\item $\displaystyle uvw+u(1-v)w+u(1-w)=u$
+\item $\displaystyle \frac{uvw}{uvw+u(1-v)w}=v$
+\item $\displaystyle \frac{uvw+u(1-v)w}{u}=w$
+\item $\displaystyle f(u,v,w)=uvw\implies\nabla f=(vw,uw,uv)$
+\item $\displaystyle f(u,v,w)=u(1-v)w\implies\nabla f=((1-v)w,-uw,u(1-v))$
+\item $\displaystyle f(u,v,w)=u(1-w)\implies\nabla f=(1-w,0,-u)$
+\item $\displaystyle (1-w)(uw\cdot u(1-v)-uv(-uw))-u(vw(-uw)-uw(1-v)w)=u^2w$
+\item $\displaystyle u^2wh=(u^2h/2)\cdot1\cdot2w$
+\item $\displaystyle \int_0^{b}\frac{x^2e^{-x}}{2}\,dx$
+\item $\displaystyle \lim_{x\to+\infty}(1-e^{-x}(1+x+x^2/2))$
+\item $\displaystyle \int_0^1 2w\,dw$
+\end{enumerate}
+\end{document}

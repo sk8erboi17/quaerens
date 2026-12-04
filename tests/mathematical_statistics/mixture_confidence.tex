@@ -1,0 +1,41 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Inverting a mixture distribution with possible jumps}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+For Chapter 7, Exercise 9 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions}, estimate the mixing weight $x\in[0,1]$ in the
+known family $H_x=xF+(1-x)G$ from one observation $T$.
+At $T$ write $a=F(T-)$, $b=F(T)$, $c=G(T-)$ and $d=G(T)$.
+Set $q=\alpha/2$ with $0<\alpha<1$. Invert the conditions
+$H_x(T)\ge q$ and $H_x(T-)\le 1-q$. These are two affine half-lines;
+their intersection with $[0,1]$ is an interval, possibly empty.
+
+The first item computes that interval. The sum of the two margins is
+$1-2q+H_x(T)-H_x(T-)>0$. The second identity checks the jump is a
+convex combination of the two nonnegative jumps. Divide the first margin
+by the positive sum to obtain $y$ and the other becomes $1-y$. The
+third item checks that nonnegative product is then equivalent to requiring
+both margins to be nonnegative.
+
+For coverage, realize $T$ as the generalized inverse $H_x^{-1}(U)$ of a
+uniform variable. The definition of the generalized inverse gives
+$H_x(T-)\le U\le H_x(T)$ almost surely, so all central $U$ are included.
+The final item computes their probability. When $F$ and $G$ are continuous,
+every $H_x$ is continuous, the two ends of the jump coincide, and the same
+central event is necessary as well. This gives exact confidence coefficient
+$1-\alpha$, including at weights zero and one.
+\begin{enumerate}
+\item $\displaystyle \operatorname{QuadraticSublevel}_{x\in[0,1]}((q-d-x(b-d))(1-q-c-x(a-c)))$
+\item $\displaystyle d+x(b-d)-(c+x(a-c))=x(b-a)+(1-x)(d-c)$
+\item $\displaystyle \forall y\in\mathbb{R}\ ((y(1-y)\ge0)\iff(y\ge0\land y\le1))$
+\item $\displaystyle \int_{q}^{1-q}1\,du$
+\end{enumerate}
+\end{document}

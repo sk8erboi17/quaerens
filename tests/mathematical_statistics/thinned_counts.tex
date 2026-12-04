@@ -1,0 +1,39 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{The distribution of a randomly thinned count}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+In Chapter 1, Exercise 34 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions}, conditional on $Y=y$, the random count $X$
+has the binomial distribution with $y$ trials and probability $p$.
+Determine its unconditional law when $Y$ is Poisson, and determine the
+law of $X+r$ when $Y+r$ is the number of trials required for $r$ successes
+of probability $q$. The operator Thin retains each of the original events
+independently with probability given in the subscript. NegBin counts
+failures, so adding $r$ gives the trial-count convention of the question.
+The later requests vary the distribution, the inclusion probability and
+the boundary values.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Thin}_{p}(\operatorname{Poisson}(t))$
+\item $\displaystyle \operatorname{Thin}_{p}(\operatorname{NegBin}(r,q))$
+\item $\displaystyle \operatorname{Thin}_{p}(\operatorname{Bin}(n,q))$
+\item $\displaystyle \operatorname{Thin}_{\frac{2}{3}}(\operatorname{NegBin}(3,\frac{1}{4}))$
+\item $\displaystyle \operatorname{Thin}_{0}(\operatorname{NegBin}(3,q))$
+\item $\displaystyle \operatorname{Thin}_{1}(\operatorname{NegBin}(r,q))$
+\item $\displaystyle \operatorname{Thin}_{p}(\operatorname{NegBin}(r,p))$
+\item $\displaystyle \operatorname{Thin}_{1}(\operatorname{Poisson}(0))$
+\item $\displaystyle \operatorname{Thin}_{0}(\operatorname{Bin}(0,1))$
+\item $\displaystyle \operatorname{Thin}_{2}(\operatorname{Poisson}(t))$
+\item $\displaystyle \operatorname{Thin}_{p}(\operatorname{NegBin}(r,0))$
+\item $\displaystyle \operatorname{Thin}_{p}(\operatorname{Bin}(\frac{3}{2},q))$
+\item $\displaystyle \operatorname{Thin}_{p}(\operatorname{Poisson}(-1))$
+\item $\displaystyle \operatorname{Thin}_{p}(\operatorname{NegBin}(0,q))$
+\end{enumerate}
+\end{document}

@@ -1,0 +1,27 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Calibrating independent simultaneous intervals}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+For Chapter 7, Exercise 45 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions}, choose the common marginal error level for $n$
+independent intervals so that the probability of simultaneous coverage is
+$1-p$. At a fixed marginal level $s$ the independent noncoverage indicators
+have the same joint law as $\mathbf 1_{\{U_i\le s\}}$ for independent
+uniforms. This representation uses only their joint law at the chosen
+level. At least one interval misses exactly when the smallest uniform is at
+most $s$. The first request finds its $p$-quantile, which is the required
+marginal error level. The second item verifies the product of $n$ equal
+individual coverage probabilities $x=1-s$.
+\begin{enumerate}
+\item $\displaystyle \operatorname{OrderQuantile}_{n}(\min,u)$
+\item $\displaystyle \prod_{j=1}^{n} x=x^{n}$
+\end{enumerate}
+\end{document}

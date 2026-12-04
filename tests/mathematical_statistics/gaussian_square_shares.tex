@@ -1,0 +1,40 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Independence of a Gaussian squared share and its total}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+For Chapter 2, Exercise 4 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions}, fix any observation from an iid standard normal
+sample. Its square and the sum of the other squares are independent
+chi-square variables with $1$ and $n-1$ degrees of freedom when $n\ge2$.
+Equivalently they are independent gammas of common scale 2 and shapes
+$p=1/2$, $q=(n-1)/2$. The total is positive almost surely.
+
+Write $u=x+y$, $v=x/(x+y)$. The domain becomes the product $u>0$ and
+$0<v<1$. Check the inverse, its gradients and determinant. With the
+absolute Jacobian $u$, the transformed density is proportional to
+$u^{p+q-1}e^{-u/2}\,v^{p-1}(1-v)^{q-1}$. The final identities collect
+the power and the exponential. Each factor is nonnegative and depends
+on a single variable; Tonelli and normalization make them proportional
+to the marginal densities, proving independence. For $n=1$ the share
+is one almost surely and is independent of the total. In the last item,
+$a,b$ are the respective factor integrals over two measurable events and
+$c,d$ their positive finite integrals over the full supports.
+\begin{enumerate}
+\item $\displaystyle uv+u(1-v)=u$
+\item $\displaystyle uv/(uv+u(1-v))=v$
+\item $\displaystyle f(u,v)=uv\implies\nabla f=(v,u)$
+\item $\displaystyle f(u,v)=u(1-v)\implies\nabla f=(1-v,-u)$
+\item $\displaystyle v(-u)-u(1-v)=-u$
+\item $\displaystyle (p-1)+(q-1)+1=p+q-1$
+\item $\displaystyle -uv/2-u(1-v)/2=-u/2$
+\item $\displaystyle \frac{ad}{cd}\frac{cb}{cd}=\frac{ab}{cd}$
+\end{enumerate}
+\end{document}

@@ -1,0 +1,40 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Adding a tight sequence to a divergent one}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+Chapter 1, Exercise 51 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions} assumes $X_n\to+\infty$ in probability and
+$Y_n$ is bounded in probability. For any target $m$ and error $e>0$,
+take $c>0$ so $P(Y_n<-c)<e/2$ eventually. Then take $n$ sufficiently
+large that $P(X_n\le m+c)<e/2$. The first item checks the decomposition
+of $X_n+Y_n-m$ into the slacks $u=X_n-(m+c)$ and $v=Y_n+c$.
+
+When $u>0$ and $v\ge0$, addition gives $u+v>0$. The second item
+checks this after dividing by $u$ and writing $r=v/u$. Consequently
+$\{X_n+Y_n\le m\}$ lies in the union of the two tail events. Their
+probabilities $s,t$ have sum below $e$, as the last identity verifies
+from their two positive slacks. Every fixed $m$ and every $e>0$ are
+allowed; no independence between the sequences is needed.
+The final implication chooses the tightness cutoff before the index from
+divergence. $c$ ranges over possible cutoffs $C$; $t(c,n)$ and $s(c,n)$
+are respectively the bad lower-tail probability of $Y_n$ and the bad
+upper-threshold probability of $X_n$. $K$ orders indices, $L$ orders
+probabilities, $p(n)$ is the probability of the sum event, and $h=e/2$.
+Tightness supplies a cutoff uniformly in $n$ (a finite initial segment
+can be absorbed by enlarging it). At each fixed cutoff divergence supplies
+an index. The deduction proves the required eventual bound for the sum.
+\begin{enumerate}
+\item $\displaystyle x+y-m=(x-m-c)+(y+c)$
+\item $\displaystyle \forall r\in\mathbb{R}\ (r\ge0\implies1+r>0)$
+\item $\displaystyle e-(s+t)=(e/2-s)+(e/2-t)$
+\item $\displaystyle (K\subseteq I\times I\land L\subseteq V\times V\land s\colon C\times I\to V\land t\colon C\times I\to V\land p\colon I\to V\land h\in V\land e\in V\land\exists c\in C\ \forall n\in I\ ((t(c,n),h)\in L)\land\forall c\in C\ \exists i\in I\ \forall n\in I\ (((i,n)\in K\implies(s(c,n),h)\in L))\land\forall c\in C\ \forall n\in I\ ((((t(c,n),h)\in L\land(s(c,n),h)\in L)\implies(p(n),e)\in L)))\implies\exists i\in I\ \forall n\in I\ (((i,n)\in K\implies(p(n),e)\in L))$
+\end{enumerate}
+\end{document}

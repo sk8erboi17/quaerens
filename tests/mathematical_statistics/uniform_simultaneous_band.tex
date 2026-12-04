@@ -1,0 +1,32 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{A simultaneous band for a uniform distribution function}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+Chapter 7, Exercise 50 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions} asks for simultaneous intervals for the uniform
+CDF on $(0,\theta)$, at every $t>0$. First construct an exact scale
+interval $[a,b]$ from the maximum of independent observations. The
+baseline quantile is $Q(u)=u$. For $s,t>0$ the CDF is
+$f(s,t)=\min(1,t/s)$. The band at $t$ is $[f(b,t),f(a,t)]$.
+
+The second item establishes exact simultaneous coverage. Here $V$ is the
+set of positive reals together with the possible positive CDF values,
+$L$ its weak order, $e=1$, and $w$ the true scale. The displayed formula
+for $f$ shows it is at most one, equals one precisely for $s\le t$, and
+decreases with $s$ at every $t$. If $a\le w\le b$ the whole curve is
+inside the band by monotonicity. Conversely evaluate simultaneous
+containment at $t=w$ and $t=b$ to recover both inequalities. Thus
+containment has exactly the coverage of the original scale interval.
+\begin{enumerate}
+\item $\displaystyle \operatorname{ScaleCI}_{n}(\max,u)$
+\item $\displaystyle (L\subseteq V\times V\land f\colon V\times V\to V\land a\in V\land b\in V\land w\in V\land e\in V\land\forall s\in V\ ((s,s)\in L)\land\forall s,t\in V\ (((s,t)\in L\land(t,s)\in L\implies s=t))\land\forall s,t\in V\ (((f(s,t),e)\in L\land (f(s,t)=e\iff(s,t)\in L)))\land\forall s,r,t\in V\ (((s,r)\in L\implies(f(r,t),f(s,t))\in L)))\implies(((a,w)\in L\land(w,b)\in L)\iff\forall t\in V\ (((f(b,t),f(w,t))\in L\land(f(w,t),f(a,t))\in L)))$
+\end{enumerate}
+\end{document}

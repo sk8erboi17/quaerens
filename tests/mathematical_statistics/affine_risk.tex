@@ -1,0 +1,37 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Dominating affine estimators under squared error}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+In Chapter 2, Exercise 35 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions}, the observations are iid with finite second
+moment. Write $x$ for their sample mean. The goal is to estimate the
+population mean under squared-error loss. Find an estimator with no
+larger risk at every distribution and strictly smaller risk at some
+distribution, first for $ax+b$ when $a>1$, then for $x+b$ when $b\ne0$.
+The parameters $a,b$ are fixed design constants. The first request asks
+for all their values, so it includes the required region $a>1$.
+An empty answer means that no \emph{affine} estimator dominates.
+The additional requests check boundary cases and unsupported rules.
+\begin{enumerate}
+\item $\displaystyle \operatorname{AffineCompetitor}_{x}(ax+b)$
+\item $\displaystyle \operatorname{AffineCompetitor}_{x}(x+b)$
+\item $\displaystyle \operatorname{AffineCompetitor}_{x}(3x+7)$
+\item $\displaystyle \operatorname{AffineCompetitor}_{x}(\frac{x}{2}+5)$
+\item $\displaystyle \operatorname{AffineCompetitor}_{x}(-2x+6)$
+\item $\displaystyle \operatorname{AffineCompetitor}_{y}(y)$
+\item $\displaystyle \operatorname{AffineCompetitor}_{x}(x+3)$
+\item $\displaystyle \operatorname{AffineCompetitor}_{x}(x+x(x-1))$
+\item $\displaystyle \operatorname{AffineCompetitor}_{x}(\frac{x^2}{x})$
+\item $\displaystyle \operatorname{AffineCompetitor}_{x}(a(x-2)+2a)$
+\item $\displaystyle \operatorname{AffineCompetitor}_{x}(-x+b)$
+\item $\displaystyle \operatorname{AffineCompetitor}_{x}(x^2-x^2+2x)$
+\end{enumerate}
+\end{document}

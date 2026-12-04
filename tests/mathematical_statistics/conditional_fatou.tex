@@ -1,0 +1,42 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Conditional Fatou and dominated convergence}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+In Chapter 1, Exercise 39 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions}, prove conditional Fatou for a nonnegative sequence
+and conditional dominated convergence for a sequence converging almost surely
+and bounded in absolute value by an integrable random variable. All orders
+on random variables hold almost surely. Countably many inequalities may be
+imposed outside one null set.
+
+For the first part take $I=\mathbb N$, $K$ its weak order, $f(i)=X_i$,
+$g(i)=\inf_{j\ge i}X_j$, $t=\liminf_i X_i$, and $c$ the conditional
+expectation. Put $h(i)=\inf_{j\ge i} c(X_j)$ and $b=\sup_i h(i)$.
+Work with extended nonnegative random variables. Since $g(i)$ increases
+to $t$, conditional monotone convergence makes $c(t)$ the least upper
+bound of $c(g(i))$. This also holds for an infinite limit: apply ordinary
+monotone convergence on each conditioning event to the two nonnegative
+sequences and use uniqueness of conditional expectation. No subtraction
+of extended values occurs. The first item deduces the inequality from
+these bounds and monotonicity.
+
+For the second part apply the first part to $Y+X_i$ and $Y-X_i$, where
+$Y$ is the integrable dominator. Their almost sure limits are $Y+X$ and
+$Y-X$. Write $t=c(X)$, $l=\liminf_i c(X_i)$, $u=\limsup_i c(X_i)$.
+These are finite since $|c(X_i)|\le c(Y)$. Translation $p(v)=c(Y)+v$
+preserves order and $m(v)=c(Y)-v$ reverses it. By linearity, the two
+Fatou inequalities read $p(t)\le p(l)$ and $m(t)\le m(u)$. The second
+item identifies both limits.
+\begin{enumerate}
+\item $\displaystyle (L\subseteq V\times V\land K\subseteq I\times I\land f\colon I\to V\land g\colon I\to V\land h\colon I\to V\land c\colon V\to V\land t\in V\land b\in V\land \forall x,y,z\in V\ (((x,y)\in L\land(y,z)\in L\implies(x,z)\in L))\land \forall x,y\in V\ (((x,y)\in L\implies(c(x),c(y))\in L))\land \forall i,j\in I\ (((i,j)\in K\implies (g(i),f(j))\in L))\land \forall i\in I\ \forall x\in V\ ((\forall j\in I\ (((i,j)\in K\implies(x,c(f(j)))\in L))\implies(x,h(i))\in L))\land \forall i\in I\ ((h(i),b)\in L)\land \forall x\in V\ ((\forall i\in I\ ((c(g(i)),x)\in L)\implies(c(t),x)\in L)))\implies(c(t),b)\in L$
+\item $\displaystyle (L\subseteq V\times V\land p\colon V\to V\land m\colon V\to V\land t\in V\land l\in V\land u\in V\land \forall x,y,z\in V\ (((x,y)\in L\land(y,z)\in L\implies(x,z)\in L))\land \forall x,y\in V\ (((x,y)\in L\land(y,x)\in L\implies x=y))\land\forall x,y\in V\ (((p(x),p(y))\in L\implies(x,y)\in L))\land\forall x,y\in V\ (((m(x),m(y))\in L\implies(y,x)\in L))\land(l,u)\in L\land(p(t),p(l))\in L\land(m(t),m(u))\in L)\implies(l=t\land u=t)$
+\end{enumerate}
+\end{document}

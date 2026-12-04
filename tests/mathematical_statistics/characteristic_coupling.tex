@@ -1,0 +1,31 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Finding a dependent law with a prescribed sum distribution}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+Chapter 1, Exercise 30 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions} asks for dependent $X,Y$ for which
+$\varphi_{X+Y}(t)=\varphi_X(t)\varphi_Y(t)$ for every real $t$.
+Choose uniform marginals on $\{0,1,2\}$ and let the nine unknowns be
+the joint probabilities in row order. The first six equations prescribe
+the marginals. The next five prescribe the probabilities of $X+Y=s$,
+for $s=0,\ldots,4$, by counting ordered pairs in the independent model.
+Finally, set the cell $(0,1)$ to zero. Its independent mass is $1/9$.
+
+Find the joint law satisfying these equations. A solution with nonnegative
+entries is a probability law. It is dependent because of the missing cell.
+Writing $z=e^{it}$, its diagonal sums are the coefficients of
+$(1+z+z^2)^2/9$, the product of the two marginal characteristic functions.
+The second item checks whether one can instead remove the cell $(0,0)$.
+\begin{enumerate}
+\item $\displaystyle \{(a,b,c,d,e,f,g,h,j)\in\mathbb{R}^{9}\mid\begin{cases}a+b+c=\frac{1}{3} \\ d+e+f=\frac{1}{3} \\ g+h+j=\frac{1}{3} \\ a+d+g=\frac{1}{3} \\ b+e+h=\frac{1}{3} \\ c+f+j=\frac{1}{3} \\ a=\frac{1}{9} \\ b+d=\frac{2}{9} \\ c+e+g=\frac{1}{3} \\ f+h=\frac{2}{9} \\ j=\frac{1}{9} \\ b=0\end{cases}\}$
+\item $\displaystyle \{(a,b,c,d,e,f,g,h,j)\in\mathbb{R}^{9}\mid\begin{cases}a+b+c=\frac{1}{3} \\ d+e+f=\frac{1}{3} \\ g+h+j=\frac{1}{3} \\ a+d+g=\frac{1}{3} \\ b+e+h=\frac{1}{3} \\ c+f+j=\frac{1}{3} \\ a=\frac{1}{9} \\ b+d=\frac{2}{9} \\ c+e+g=\frac{1}{3} \\ f+h=\frac{2}{9} \\ j=\frac{1}{9} \\ a=0\end{cases}\}$
+\end{enumerate}
+\end{document}

@@ -1,0 +1,30 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Comparing randomized estimators in a Bernoulli sample}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+In Chapter 4, Exercise 27 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions}, estimate the success probability $p$ of $n$
+independent Bernoulli observations. The randomized decision returns the
+sample mean with probability $n/(n+1)$ and the constant $1/2$ otherwise.
+Show that its squared-error risk is constant in $p$ and strictly smaller
+than the maximum risk of the sample mean. Write $X$ for the total number
+of successes. The first request averages the squared error over the
+independent randomization and then over $X$. The second computes the
+risk of the sample mean. The last three statements locate its maximum
+and compare the risks for every positive sample size.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(\frac{n}{n+1}(\frac{X}{n}-p)^{2}+\frac{1}{n+1}(\frac12-p)^{2})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}((\frac{X}{n}-p)^{2})$
+\item $\displaystyle \forall p\in\mathbb{R}\ \left(p(1-p)\le\frac{1}{4}\right)$
+\item $\displaystyle \forall p\in\mathbb{R}\ \left(p(1-p)=\frac{1}{4}\iff p=\frac{1}{2}\right)$
+\item $\displaystyle \forall n\in\mathbb{R}\ \left(n>0\implies\frac{1}{4(n+1)}<\frac{1}{4n}\right)$
+\end{enumerate}
+\end{document}

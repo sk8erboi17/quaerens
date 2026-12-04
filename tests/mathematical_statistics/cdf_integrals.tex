@@ -1,0 +1,28 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Integrals of differences of distribution functions}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+In the first item, Chapter 1, Exercise 9 of Jun Shao's
+\emph{Mathematical Statistics: Exercises and Solutions}, find the integral
+for an arbitrary real shift $a$ and an arbitrary cumulative distribution
+function $F$, including distributions with atoms or infinite mean.
+The prefix declares which symbol denotes the distribution function.
+\begin{enumerate}
+\item $\displaystyle \operatorname{CDF}_{F}\int_{-\infty}^{\infty}\left(F(x+a)-F(x)\right)\,dx$
+\item $\displaystyle \operatorname{CDF}_{G}\int_{-\infty}^{\infty}\left(G(-2t+1)-G(-2t+4)\right)\,dt$
+\item $\displaystyle \operatorname{CDF}_{F}\int_{-\infty}^{\infty}\left(F(3x+b)-F(3x+b)\right)\,dx$
+\item $\displaystyle \operatorname{CDF}_{F}\int_{-\infty}^{\infty}\left(F(x)-F(2x)\right)\,dx$
+\item $\displaystyle \operatorname{CDF}_{F}\int_{-\infty}^{\infty}\left(F(x+a)-G(x)\right)\,dx$
+\item $\displaystyle \operatorname{CDF}_{F}\int_{0}^{\infty}\left(F(x+a)-F(x)\right)\,dx$
+\item $\displaystyle \operatorname{CDF}_{F}\int_{-\infty}^{\infty}\left(F(x+x(x-1))-F(x)\right)\,dx$
+\item $\displaystyle \operatorname{CDF}_{F}\int_{-\infty}^{\infty}\left(F(a)-F(b)\right)\,dx$
+\end{enumerate}
+\end{document}

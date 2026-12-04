@@ -1,0 +1,49 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Confidence intervals from an extreme observation}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+The first two requests are Chapter 7, Exercises 4 and 5 of Jun Shao's
+\emph{Mathematical Statistics: Exercises and Solutions}. Construct an
+interval with confidence coefficient $1-p$, $0<p<1$, using the CDF of
+the indicated order statistic, and obtain the same interval from a pivot.
+
+In the first model the density is $a(x/\theta)^{a-1}/\theta$ on
+$(0,\theta)$ with known $a\ge1$. Integrating from zero to $x$ gives
+$(x/\theta)^a$. Thus the quantile of $X/\theta$ is $u^{1/a}$. Use
+the sample maximum. In the second model the density is $e^{-(x-\theta)}$
+on $(\theta,\infty)$. Integrating from $\theta$ to $x$ gives
+$1-e^{-(x-\theta)}$, so the quantile of $X-\theta$ is $-\ln(1-u)$.
+Use the sample minimum.
+
+In each request $n$ is a positive integer, and the second argument is
+the quantile of the standardized observation for $0<u<1$. Extra lowercase
+shape parameters are known and positive. The result uses $T$ for the
+observed extremum. The other items check additional transformations and
+assumptions on which exact coverage depends. The last item is Chapter 7,
+Exercise 18. The sample is uniform on $(\theta-1/2,\theta+1/2)$.
+Construct an interval for $\theta$ with exact confidence coefficient $1-p$
+for any positive sample size. Here $u-1/2$ is the quantile of $X_i-\theta$.
+\begin{enumerate}
+\item $\displaystyle \operatorname{ScaleCI}_{n}(\max,u^{\frac{1}{a}})$
+\item $\displaystyle \operatorname{LocationCI}_{n}(\min,-\ln(1-u))$
+\item $\displaystyle \operatorname{ScaleCI}_{2}(\min,1+u)$
+\item $\displaystyle \operatorname{LocationCI}_{k}(\max,3u-2)$
+\item $\displaystyle \operatorname{ScaleCI}_{k}(\max,u-1)$
+\item $\displaystyle \operatorname{LocationCI}_{n}(\min,1-u)$
+\item $\displaystyle \operatorname{LocationCI}_{n}(\max,u(1-u))$
+\item $\displaystyle \operatorname{LocationCI}_{n}(\min,u+0\ln(u-1))$
+\item $\displaystyle \operatorname{LocationCI}_{0}(\min,u)$
+\item $\displaystyle \operatorname{LocationCI}_{3}(\max,p+u)$
+\item $\displaystyle \operatorname{LocationCI}_{n}(\min,2)$
+\item $\displaystyle \operatorname{ScaleCI}_{n}(\max,\frac{u}{1-u})$
+\item $\displaystyle \operatorname{LocationCI}_{n}(\min,u-\frac12)$
+\end{enumerate}
+\end{document}

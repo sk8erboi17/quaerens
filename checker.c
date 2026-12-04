@@ -52,6 +52,42 @@
  * ck_ (Ck per i tipi, CK_ per le costanti), e il file si compila anche da
  * solo.
  *
+ * Un certificato binomial afferma per quali numerosità positive esiste uno
+ * stimatore non distorto della funzione indicata, osservando un conteggio
+ * binomiale di parametro variabile su tutto (0,1). Il capitolo 21 verifica
+ * anche il dominio della funzione originale prima delle cancellazioni.
+ * Con finite-estimation (21b) certifica l’esistenza e i valori di uno
+ * stimatore uniformemente di varianza minima fra tutti i non distorti,
+ * oppure la sua impossibilità, per le masse polinomiali dichiarate.
+ * Con quantile-risk controlla i quantili che ordinano il rischio di
+ * traslazione e, per una legge a posteriori integrabile, le azioni di Bayes.
+ * Con bernoulli-blocks certifica lo stimatore a varianza minima di una
+ * probabilità di evento su due conteggi o di una potenza intera di p,
+ * per tutti i campioni e i parametri interi ammissibili (21d). Con
+ * affine-competitor verifica un concorrente che riduce il rischio quadratico
+ * o la sua inesistenza fra le regole affini per tutte le leggi a varianza finita (21e).
+ * Con order-interval controlla la copertura esatta 1-p degli intervalli per posizione o
+ * scala da un estremo iid, e la lunghezza minima per le richieste di posizione
+ * con la curvatura appropriata, oppure il quantile di livello p dell'estremo (21f).
+ * Con cdf-integral certifica il valore
+ * dell'integrale sulla retta della differenza di una stessa ripartizione
+ * in due argomenti affini di uguale pendenza razionale non nulla (21g).
+ * Con binomial-mean controlla l'attesa di un polinomio nel conteggio di
+ * successi, verificando i divisori dell'espressione prima di semplificarla (21h).
+ * Con transport-cost certifica l'infimo di E[h(X-Y)] su tutte le leggi
+ * con le due marginali reali date e primo momento assoluto finito (21i).
+ * Con tail-expectation scrive l'attesa, anche condizionata, di un polinomio
+ * mediante le code della legge; richiede il momento assoluto del suo grado,
+ * salvo il caso affine ordinario con media definita in senso esteso (21j).
+ * Thinning ricontrolla la legge del conteggio dopo una selezione binomiale
+ * indipendente di ogni evento, per tutti i parametri della famiglia (21k).
+ * Quadratic-set certifica tutte le soluzioni reali di P(x)<=0, per ogni
+ * valore reale degli altri coefficienti. Nel modello normale certifica
+ * l'insieme di confidenza esatto sul dominio di varianza positiva, anche
+ * per un contrasto normale con varianza stimata dal campione (21l).
+ * Beta-update certifica le forme aggiornate dopo conteggi interi non negativi
+ * e la media a posteriori di un polinomio, per entrambe le forme positive (21m).
+ *
  * IL CERTIFICATO
  *
  * È un testo, una riga per voce:
@@ -304,6 +340,7 @@
  *   20. Enunciati sui numeri: testimoni, il conto completo su un intero,
  *       le dimostrazioni dalle leggi degli interi (20f), e i controesempi
  *       infiniti sugli interi (20g)
+ *   21. Stimabilità, varianza minima, rischio e intervalli di confidenza
  *   15. Controllo di un certificato
  *   16. main
  */
@@ -13611,6 +13648,1243 @@ static void ck_check_infinite(void) {
 }
 
 /* =============================================================================
+ * 21. STIMABILITÀ, VARIANZA MINIMA, RISCHIO E CONFIDENZA
+ * =============================================================================
+ *
+ * Per X binomiale, E[T(X)] è una somma di termini T(k) C(n,k)p^k(1-p)^(n-k),
+ * quindi un polinomio di grado al più n. Viceversa C(X,j)/C(n,j) ha media
+ * p^j per j<=n: contando i sottoinsiemi di j prove tutte riuscite, ogni
+ * sottoinsieme contribuisce con probabilità p^j. Per linearità si ottengono
+ * tutti i polinomi di grado al più n. Due polinomi uguali sull'intervallo
+ * aperto sono identici: una funzione razionale A/B vi coincide con un
+ * polinomio esattamente quando B divide A, purché il bersaglio sia definito.
+ */
+
+/* Verifica che il divisore sia ovunque non nullo in (0,1). Si eliminano
+ * tutti i fattori degli estremi perché il conteggio di Sturm qui richiede
+ * estremi che non siano radici. Una radice interna, anche doppia, conta. */
+static int ck_nonzero_on_unit_interval(CkPoly divisor) {
+    CkUni p, q;
+    ck_uni_of(divisor, &p);
+    if (p.degree < 0) return 0;
+    for (int i = 0; i <= 1; i++) {
+        CkNum endpoint = ck_num_int(i);
+        CkUni factor = {.degree = 1, .c = {ck_num_int(-i), ck_num_int(1)}};
+        while (p.degree > 0 && ck_status == CK_ACCEPTED && !ck_uni_at(&p, endpoint).num) {
+            ck_uni_divide(&p, &factor, &q);
+            p = q;
+        }
+    }
+    CkNum zero = ck_num_int(0), one = ck_num_int(1);
+    return ck_status == CK_ACCEPTED && (p.degree == 0 || !ck_roots(&p, &zero, &one));
+}
+
+/* Legge il parametro libero della famiglia, disabilitando l'indeterminata
+ * dei segni alterni delle induzioni: qui p^2 non si riduce a 1. */
+static void ck_sampling_parameter(void) {
+    ck_sign_var = -1;
+    ck_next_line();
+    if (!ck_word("parameter")) { ck_reject("manca il parametro statistico"); return; }
+    ck_skip();
+    if (!isalpha((unsigned char)*ck_cursor)) { ck_reject("parametro statistico non valido"); return; }
+    ck_x = *ck_cursor++;
+}
+
+/* Legge un bersaglio o una massa, controlla il suo dominio originale e
+ * divide i polinomi. Per le masse questo linguaggio verifica positività
+ * stretta in (0,1): senza radici il segno è quello nel punto medio. */
+static void ck_sampling_division(CkUni *quotient, CkUni *remainder, int mass) {
+    const CkNode *target = ck_read();
+    if (ck_status != CK_ACCEPTED) return;
+    if (!ck_expression_ok(target, 0)) { ck_unsupported("serve una funzione razionale univariata"); return; }
+    ck_abs_count = ck_seen_count = ck_nowhere = 0;
+    ck_collect_abs(target);
+    if (ck_abs_count) { ck_unsupported("valore assoluto nella funzione razionale"); return; }
+    CkRat value = ck_fraction(target, 0);
+    if (ck_nowhere) { ck_reject("funzione non definita"); return; }
+    for (int i = 0; i < ck_seen_count && ck_status == CK_ACCEPTED; i++)
+        if (!ck_nonzero_on_unit_interval(ck_seen[i])) { ck_reject("funzione non definita su tutto (0,1)"); return; }
+    CkUni den;
+    ck_uni_of(value.num, remainder);
+    ck_uni_of(value.den, &den);
+    if (ck_status != CK_ACCEPTED) return;
+    if (den.degree < 0) { ck_reject("denominatore nullo"); return; }
+    if (mass) {
+        if (!ck_nonzero_on_unit_interval(value.num)) { ck_unsupported("serve una massa strettamente positiva nell'intervallo"); return; }
+        CkNum half = ck_num_make(1, 2);
+        if (ck_num_sign(ck_uni_at(remainder, half)) != ck_num_sign(ck_uni_at(&den, half))) {
+            ck_reject("massa di probabilità negativa"); return;
+        }
+    }
+    ck_uni_divide(remainder, &den, quotient);
+}
+
+/* Confronta la minima numerosità dichiarata (-1: nessuna) con il grado
+ * del quoziente esatto, controllando tutti i divisori dell'albero originale. */
+static void ck_check_binomial(void) {
+    ck_sampling_parameter();
+    ck_next_line();
+    if (!ck_word("target")) { ck_reject("manca il bersaglio"); return; }
+    CkUni num, quotient;
+    ck_sampling_division(&quotient, &num, 0);
+    if (ck_status != CK_ACCEPTED) return;
+    int minimum = num.degree >= 0 ? -1 : quotient.degree > 1 ? quotient.degree : 1;
+    ck_next_line();
+    if (!ck_word("minimum") || ck_m_integer() != minimum) { ck_reject("numerosità minima errata"); return; }
+    ck_next_line();
+    if (!ck_word("end")) ck_reject("manca la fine del certificato binomiale");
+}
+
+/* 21b. UNA LEGGE SU UN NUMERO FINITO DI ESITI
+ *
+ * A ha per colonne i coefficienti delle masse. Il vettore dello stimatore
+ * t è non distorto per b se At=b, perché sono uguali tutti i coefficienti.
+ * Ogni concorrente è t+z con Az=0. Per ogni p, la varianza lungo t+c z è
+ * minima in c=0 se e solo se E_p[t z]=0: il termine lineare è 2c E_p[t z],
+ * quello quadratico è c^2 E_p[z^2]>=0. Quindi la varianza è minima per
+ * tutti i p se e solo se A diag(t) annulla tutto il nucleo di A.
+ *
+ * Per l'esistenza il testimone D mostra A diag(t)=DA. Per l'impossibilità
+ * bastano alcune direzioni V di media nulla e una combinazione impossibile
+ * fra le equazioni At=b e A diag(V_j)t=0. Nessuna eliminazione o ricerca
+ * viene condivisa con il motore.
+ */
+
+/* Legge una coppia numeratore-denominatore di un testimone statistico. */
+static CkNum ck_sampling_number(void) {
+    long long a = ck_m_integer();
+    long long b = ck_m_integer();
+    if (b <= 0) { ck_reject("denominatore del testimone non positivo"); return ck_num_int(0); }
+    return ck_num_make(a, b);
+}
+
+/* Legge una matrice di dimensioni già decise dall'enunciato; ogni entrata
+ * è scritta come due interi con denominatore positivo. */
+static CkMatrix ck_sampling_matrix(const char *label, int rows, int cols) {
+    ck_next_line();
+    if (!ck_word(label)) { ck_reject("manca una matrice del testimone statistico"); return (CkMatrix){0}; }
+    CkMatrix m = ck_m_new(rows, cols);
+    for (int i = 0; i < m.rows * m.cols && ck_status == CK_ACCEPTED; i++) m.at[i] = ck_sampling_number();
+    return m;
+}
+
+/* Ricontrolla i valori proposti e l'annullamento del nucleo attraverso
+ * un'identità tra matrici con lo stesso numero di righe di A. */
+static void ck_sampling_optimal(CkMatrix a, CkMatrix b) {
+    CkMatrix t = ck_sampling_matrix("values", a.cols, 1);
+    CkMatrix d = ck_sampling_matrix("multipliers", a.rows, a.rows);
+    if (ck_status != CK_ACCEPTED) return;
+    if (!ck_m_same(ck_m_mul(a, t), b)) { ck_reject("stimatore distorto per il bersaglio"); return; }
+    CkMatrix da = ck_m_mul(d, a);
+    for (int j = 0; j < a.rows && ck_status == CK_ACCEPTED; j++)
+        for (int i = 0; i < a.cols; i++)
+            if (!ck_num_same(*ck_m_at(da, j, i), ck_num_mul(*ck_m_at(a, j, i), t.at[i]))) {
+                ck_reject("il testimone non prova la varianza minima"); return;
+            }
+}
+
+/* Verifica le direzioni di media nulla e la combinazione delle equazioni.
+ * La parte sinistra deve annullarsi per ogni colonna e la destra no. */
+static void ck_sampling_impossible(CkMatrix a, CkMatrix b) {
+    long long k = ck_m_integer();
+    if (k < 0 || k > a.cols) { ck_reject("numero delle direzioni non valido"); return; }
+    CkMatrix v = {0};
+    if (k) {
+        v = ck_sampling_matrix("directions", a.cols, (int)k);
+        if (ck_status != CK_ACCEPTED) return;
+        CkMatrix av = ck_m_mul(a, v);
+        for (int i = 0; i < av.rows * av.cols; i++) if (av.at[i].num) { ck_reject("direzione con media non nulla"); return; }
+    }
+    CkMatrix y = ck_sampling_matrix("combination", 1, (int)(1 + k) * a.rows);
+    if (ck_status != CK_ACCEPTED) return;
+    CkNum rhs = ck_num_int(0);
+    for (int r = 0; r < a.rows; r++) rhs = ck_num_add(rhs, ck_num_mul(y.at[r], b.at[r]));
+    if (!rhs.num) { ck_reject("la combinazione ha termine noto nullo"); return; }
+    for (int i = 0; i < a.cols && ck_status == CK_ACCEPTED; i++) {
+        CkNum lhs = ck_num_int(0);
+        for (int r = 0; r < a.rows; r++) {
+            CkNum weight = y.at[r];
+            for (int j = 0; j < k; j++)
+                weight = ck_num_add(weight, ck_num_mul(y.at[(j + 1) * a.rows + r], *ck_m_at(v, i, j)));
+            lhs = ck_num_add(lhs, ck_num_mul(weight, *ck_m_at(a, r, i)));
+        }
+        if (lhs.num) { ck_reject("la combinazione non annulla tutte le colonne"); return; }
+    }
+}
+
+/* Rilegge legge e bersaglio. Solo dopo positività, dominio e normalizzazione
+ * può accettare un testimone di ottimalità o impossibilità. */
+static void ck_check_finite_estimation(void) {
+    CkUni polynomials[17], rest;
+    ck_m_work = 0;
+    ck_sampling_parameter();
+    ck_next_line();
+    if (!ck_word("masses")) { ck_reject("mancano le masse"); return; }
+    long long n = ck_m_integer();
+    if (n < 1 || n > 16) { ck_unsupported("numero di esiti fuori limite"); return; }
+    int degree = 0;
+    for (int i = 0; i <= n; i++) {
+        ck_next_line();
+        if (!ck_word(i < n ? "mass" : "target")) { ck_reject("manca una massa o il bersaglio"); return; }
+        ck_sampling_division(&polynomials[i], &rest, i < n);
+        if (ck_status != CK_ACCEPTED) return;
+        if (i < n && rest.degree >= 0) { ck_unsupported("massa non polinomiale"); return; }
+        if (polynomials[i].degree > degree) degree = polynomials[i].degree;
+    }
+    CkMatrix a = ck_m_new(degree + 1, n), b = ck_m_new(degree + 1, 1);
+    if (ck_status != CK_ACCEPTED) return;
+    for (int j = 0; j <= degree; j++) {
+        CkNum sum = ck_num_int(0);
+        for (int i = 0; i <= n; i++) {
+            CkNum c = j <= polynomials[i].degree ? polynomials[i].c[j] : ck_num_int(0);
+            if (i < n) { *ck_m_at(a, j, i) = c; sum = ck_num_add(sum, c); }
+            else b.at[j] = c;
+        }
+        if (!ck_num_same(sum, ck_num_int(j == 0))) { ck_reject("le masse non sommano a uno"); return; }
+    }
+    ck_next_line();
+    if (rest.degree >= 0) {
+        if (!ck_word("nonpolynomial")) { ck_reject("il bersaglio non è un polinomio"); return; }
+    } else if (ck_word("optimal")) ck_sampling_optimal(a, b);
+    else if (ck_word("impossible")) ck_sampling_impossible(a, b);
+    else { ck_reject("manca il verdetto di stima"); return; }
+    ck_next_line();
+    if (!ck_word("end")) ck_reject("manca la fine del certificato di stima");
+}
+
+/* 21c. RISCHIO DI TRASLAZIONE E QUANTILI
+ *
+ * Una rappresentazione con W>0, 0<q<1 e probabilità w_j di somma uno,
+ *   L(u)=c+W sum_j w_j (|u-k_j|+(1-2q)(u-k_j)),
+ * dà, per un'osservazione Y di ripartizione F e a<b,
+ *   E[L(b-Y)-L(a-Y)]=2W int_a^b (G(s)-q) ds, G(s)=sum_j w_j F(s-k_j).
+ * Infatti la differenza di due parti positive è l'integrale di un indicatore
+ * limitato; lo scambio dei due integrali è lecito anche se il rischio è
+ * infinito. Dal segno dell'integrando segue l'ordine sui due lati dei
+ * quantili. Con primo momento finito i minimi sono tutti e soli i quantili:
+ * se G(a)<q, per continuità destra il rischio diminuisce andando a destra;
+ * se G(a-)>q diminuisce andando a sinistra. Condizionando sui dati vale per
+ * la legge a posteriori; l'inversa generalizzata dà un'azione misurabile
+ * che minimizza anche il rischio integrato. Il certificato controlla la
+ * rappresentazione della perdita originale, su tutti i reali.
+ */
+
+/* Registrazione di tutte le possibili rotture di linearità: fino a count
+ * ascisse razionali distinte, dai valori assoluti letti e dalla miscela.
+ * Non occorre ordinarle perché si controlla l'identità in ognuna. */
+typedef struct {
+    int count;
+    CkNum at[64];
+} CkLossBreaks;
+
+/* Aggiunge un punto se nuovo; una capienza insufficiente non è una prova. */
+static void ck_loss_break(CkLossBreaks *points, CkNum x) {
+    for (int i = 0; i < points->count; i++) if (ck_num_same(points->at[i], x)) return;
+    if (points->count == (int)(sizeof points->at / sizeof *points->at)) { ck_unsupported("troppi nodi della perdita"); return; }
+    points->at[points->count++] = x;
+}
+
+/* Giustifica che ogni intervallo fra nodi è affine. Ritorna 0 per una
+ * costante, 1 per un termine che può dipendere da u. In |h|, h deve
+ * essere affine globale e il suo zero si ritrova con h(0) e h(1).
+ * Moltiplicazioni e divisioni conservano l'affinità solo per scalari. */
+static int ck_loss_partition(const CkNode *node, CkLossBreaks *points, int inside_abs) {
+    if (ck_status != CK_ACCEPTED || node->kind == CK_NUMBER) return 0;
+    if (node->kind == CK_LETTER) {
+        if (node->name != 'u') ck_reject("variabile estranea alla perdita");
+        return 1;
+    }
+    if (node->kind == CK_NEG) return ck_loss_partition(node->a, points, inside_abs);
+    if (node->kind == CK_ABS) {
+        if (inside_abs) { ck_unsupported("valori assoluti annidati nella perdita"); return 0; }
+        int variable = ck_loss_partition(node->a, points, 1), defined = 1;
+        if (!variable || ck_status != CK_ACCEPTED) return variable;
+        CkNum c = ck_value_at(node->a, ck_num_int(0), &defined);
+        CkNum d = ck_num_add(ck_value_at(node->a, ck_num_int(1), &defined), ck_num_neg(c));
+        if (!defined) ck_reject("retta della perdita non definita");
+        else if (d.num) ck_loss_break(points, ck_num_mul(ck_num_neg(c), ck_num_inv(d)));
+        return variable;
+    }
+    if (node->kind != CK_ADD && node->kind != CK_SUB && node->kind != CK_MUL && node->kind != CK_DIV) {
+        ck_unsupported("operazione non affine nella perdita"); return 0;
+    }
+    int left = ck_loss_partition(node->a, points, inside_abs);
+    int right = ck_loss_partition(node->b, points, inside_abs);
+    if ((node->kind == CK_MUL && left && right) || (node->kind == CK_DIV && right))
+        ck_unsupported("prodotto o quoziente non affine nella perdita");
+    return left || right;
+}
+
+/* Trova un punto in ciascuna semiretta esterna ai nodi. Senza nodi
+ * bastano due punti distinti per identificare un'unica funzione affine. */
+static void ck_loss_outer_points(const CkLossBreaks *points, CkNum *left, CkNum *right) {
+    CkNum low=points->count ? points->at[0] : ck_num_int(0), high=low;
+    for (int i=1; i<points->count; i++) {
+        if (ck_num_cmp(points->at[i],low)<0) low=points->at[i];
+        if (ck_num_cmp(points->at[i],high)>0) high=points->at[i];
+    }
+    *left=ck_num_add(low,ck_num_int(-1));
+    *right=ck_num_add(high,ck_num_int(1));
+}
+
+/* Rilegge il certificato e valuta i due membri ai nodi e in un punto su
+ * ciascuna semiretta esterna. Ogni tratto ha così due punti distinti:
+ * due funzioni affini che vi coincidono coincidono su tutto il tratto. */
+static void ck_check_quantile_risk(void) {
+    ck_next_line();
+    if (!ck_word("order") && !ck_word("bayes")) { ck_reject("manca il tipo di rischio"); return; }
+    ck_next_line();
+    if (!ck_word("loss")) { ck_reject("manca la perdita"); return; }
+    const CkNode *loss = ck_read();
+    CkLossBreaks points = {0};
+    ck_loss_partition(loss, &points, 0);
+    if (ck_status != CK_ACCEPTED) return;
+    ck_next_line();
+    if (!ck_word("level")) { ck_reject("manca il livello del quantile"); return; }
+    CkNum level = ck_sampling_number(), one = ck_num_int(1);
+    ck_next_line();
+    if (!ck_word("scale")) { ck_reject("manca la scala della perdita"); return; }
+    CkNum scale = ck_sampling_number();
+    ck_next_line();
+    if (!ck_word("offset")) { ck_reject("manca la costante della perdita"); return; }
+    CkNum offset = ck_sampling_number();
+    if (level.num <= 0 || ck_num_cmp(level, one) >= 0 || scale.num <= 0) { ck_reject("livello o scala del rischio errati"); return; }
+    ck_next_line();
+    if (!ck_word("mixture")) { ck_reject("manca la miscela di ripartizioni"); return; }
+    long long count = ck_m_integer();
+    CkNum knot[32], weight[32], sum = ck_num_int(0);
+    if (count < 1 || count > (long long)(sizeof knot / sizeof *knot)) { ck_unsupported("dimensione della miscela fuori limite"); return; }
+    for (int j = 0; j < count && ck_status == CK_ACCEPTED; j++) {
+        ck_next_line();
+        if (!ck_word("atom")) { ck_reject("manca un punto della miscela"); return; }
+        knot[j] = ck_sampling_number();
+        weight[j] = ck_sampling_number();
+        if (weight[j].num <= 0) { ck_reject("peso di miscela non positivo"); return; }
+        ck_loss_break(&points, knot[j]);
+        sum = ck_num_add(sum, weight[j]);
+    }
+    if (ck_status != CK_ACCEPTED) return;
+    if (!ck_num_same(sum, one)) { ck_reject("la miscela non ha massa uno"); return; }
+
+    CkNum left,right,tilt = ck_num_add(one, ck_num_mul(ck_num_int(-2), level));
+    ck_loss_outer_points(&points,&left,&right);
+    for (int i = -2; i < points.count && ck_status == CK_ACCEPTED; i++) {
+        CkNum u = i == -2 ? left : i == -1 ? right : points.at[i];
+        CkNum value = offset;
+        for (int j = 0; j < count; j++) {
+            CkNum v = ck_num_add(u, ck_num_neg(knot[j]));
+            CkNum term = ck_num_add(v.num < 0 ? ck_num_neg(v) : v, ck_num_mul(tilt, v));
+            value = ck_num_add(value, ck_num_mul(scale, ck_num_mul(weight[j], term)));
+        }
+        int defined = 1;
+        CkNum original = ck_value_at(loss, u, &defined);
+        if (!defined || !ck_num_same(original, value)) { ck_reject("la miscela non ricostruisce la perdita"); return; }
+    }
+    ck_next_line();
+    if (!ck_word("end")) ck_reject("manca la fine del certificato sul rischio");
+}
+
+/* 21d. Per n prove iid di Bernoulli, dato il totale t ogni disposizione di
+ * t successi ha la stessa probabilità. Su m posizioni il conteggio j ha
+ * dunque peso C(m,j) C(n-m,t-j)/C(n,t), con C(a,b)=0 fuori da 0<=b<=a.
+ * Il valore dell'indicatore condizionato al totale è non distorto, e la
+ * varianza condizionata mostra che il condizionamento non aumenta la varianza.
+ * Il totale è completo: dividendo una sua attesa nulla per (1-p)^n si
+ * ottiene un polinomio in p/(1-p), nullo su tutti i positivi. Si annullano
+ * tutti i coefficienti, quindi due stime non distorte basate su t coincidono.
+ * Per p^r si contano i sottoinsiemi di r prove tutte riuscite. Fuori da
+ * 0<=r<=n nessun polinomio di grado al più n può valere p^r su (0,1).
+ *
+ * Il certificato porta l'espressione dei pesi, l'evento originale e quello
+ * scritto sotto il segno di somma. Le dimensioni sono intere, n>=1 e, per
+ * gli eventi sui blocchi, 0<=m<=n. Indice j e totale osservato t sono legati. */
+
+/* Controlla che l'espressione sia un polinomio intero senza poli né
+ * catture degli indici. A e B possono comparire soltanto nell'evento. */
+static int ck_block_polynomial(const CkNode *x, int counts) {
+    if (!x) return 0;
+    switch (x->kind) {
+    case CK_NUMBER: return 1;
+    case CK_LETTER:
+        return (x->name >= 'a' && x->name <= 'z' && !strchr("pjt", x->name)) ||
+               (counts && (x->name == 'A' || x->name == 'B'));
+    case CK_NEG: return ck_block_polynomial(x->a, counts);
+    case CK_ADD: case CK_SUB: case CK_MUL:
+        return ck_block_polynomial(x->a, counts) && ck_block_polynomial(x->b, counts);
+    case CK_POW:
+        return ck_block_polynomial(x->a, counts) && x->b->kind == CK_NUMBER && x->b->value >= 0;
+    default: return 0;
+    }
+}
+
+/* Controlla una sostituzione simultanea su espressioni senza leganti.
+ * Ogni lettera di names deve diventare l'albero nella stessa posizione di
+ * values; tutte le altre operazioni ed entrambe le parti di ogni confronto
+ * devono restare identiche. Il chiamante ha già escluso catture di nomi. */
+static int ck_instantiated(const CkNode *before, const CkNode *after, const char *names, const CkNode *const *values) {
+    if (!before || !after) return before == after;
+    if (before->kind == CK_LETTER) {
+        const char *slot = strchr(names, before->name);
+        if (slot) return ck_same(after, values[slot - names]);
+    }
+    return before->kind == after->kind && before->name == after->name && before->value == after->value &&
+           ck_instantiated(before->a, after->a, names, values) && ck_instantiated(before->b, after->b, names, values) &&
+           ck_instantiated(before->c, after->c, names, values);
+}
+
+/* Riconosce un nodo binario col tipo e gli operandi prescritti. */
+static int ck_node_has_operands(const CkNode *x, CkKind kind, const CkNode *left, const CkNode *right) {
+    return x && x->kind == kind && ck_same(x->a, left) && ck_same(x->b, right);
+}
+
+/* Verifica il rapporto di coefficienti binomiali consegnato, e nel caso di
+ * una somma anche gli estremi e la sostituzione nell'evento. Per un evento
+ * A=k si può conservare il solo termine di indice k, indipendente dai dati. */
+static void ck_check_bernoulli_blocks(void) {
+    const CkNode t = {.kind=CK_LETTER, .name='t'}, j = {.kind=CK_LETTER, .name='j'};
+    const CkNode *n = ck_read_voice("population");
+    if (!ck_block_polynomial(n, 0)) { ck_reject("numerosità non intera o dipendente dai conteggi"); return; }
+    ck_next_line();
+    if (ck_word("power")) {
+        const CkNode *r = ck_read(), *value = ck_read_voice("weight");
+        if (!ck_block_polynomial(r, 0) || !value || value->kind != CK_DIV ||
+            !ck_node_has_operands(value->a, CK_BINOM, &t, r) || !ck_node_has_operands(value->b, CK_BINOM, n, r)) {
+            ck_reject("rapporto errato per la potenza della probabilità"); return;
+        }
+    } else {
+        const CkNode *m = ck_read_voice("block"), *event = ck_read_voice("event");
+        if (!ck_block_polynomial(m, 0) || !event ||
+            (event->kind != CK_EQ && event->kind != CK_NEQ && event->kind != CK_LESS && event->kind != CK_LESS_EQ) ||
+            !ck_block_polynomial(event->a, 1) || !ck_block_polynomial(event->b, 1)) {
+            ck_reject("dimensione o evento non ammessi"); return;
+        }
+        ck_next_line();
+        const CkNode *index = &j;
+        if (ck_word("point")) {
+            index = ck_read();
+            const CkNode a = {.kind=CK_LETTER, .name='A'};
+            if (!ck_block_polynomial(index, 0) ||
+                !(ck_node_has_operands(event, CK_EQ, &a, index) || ck_node_has_operands(event, CK_EQ, index, &a))) {
+                ck_reject("l'evento non seleziona l'indice scritto"); return;
+            }
+        } else {
+            const CkNode *lower = ck_read_voice("lower"), *upper = ck_read_voice("upper");
+            const CkNode *when = ck_read_voice("where");
+            const CkNode rest = {.kind=CK_SUB, .a=&t, .b=&j};
+            const CkNode *values[] = {&j, &rest};
+            if (!lower || lower->kind != CK_NUMBER || lower->value != 0 || !ck_same(upper, m) ||
+                !ck_instantiated(event, when, "AB", values)) { ck_reject("limiti o evento condizionato errati"); return; }
+        }
+        const CkNode *w = ck_read_voice("weight");
+        if (!w || w->kind != CK_DIV || !ck_node_has_operands(w->b, CK_BINOM, n, &t) ||
+            w->a->kind != CK_MUL || !ck_node_has_operands(w->a->a, CK_BINOM, m, index) ||
+            w->a->b->kind != CK_BINOM || !ck_node_has_operands(w->a->b->a, CK_SUB, n, m) ||
+            !ck_node_has_operands(w->a->b->b, CK_SUB, &t, index)) {
+            ck_reject("pesi ipergeometrici errati"); return;
+        }
+    }
+    ck_next_line();
+    if (!ck_word("end")) ck_reject("manca la fine del certificato sul campione");
+}
+
+/* 21e. Per una stima x non distorta con media u e varianza v, il rischio
+ * quadratico di a*x+b è a^2*v+((a-1)*u+b)^2. Nel modello di tutte le leggi
+ * a secondo momento finito sono realizzabili ogni u reale e v>=0, anche
+ * se x è la media di n prove iid: si scelgono valori u+-sqrt(n*v).
+ * Se a!=1, nel punto u0=b/(1-a), v=0 il rischio è nullo: un concorrente
+ * c*x+d deve quindi avere d=(1-c)*u0. Confrontando i coefficienti di v e
+ * (u-u0)^2 restano |c|<=|a| e |1-c|<=|1-a|, almeno uno stretto. Per
+ * 0<=a<1 questi intervalli si toccano solo in a; per a<0 comprendono 0,
+ * per a>1 comprendono 1. Se a=1 il confronto su tutti gli u impone c=1
+ * e il solo miglioramento possibile ha |d|<|b|. Questo esclude soltanto
+ * concorrenti affini, mentre ogni testimone positivo prova inammissibilità
+ * anche fra tutte le regole. */
+
+/* Ammette polinomi in lettere reali con coefficienti razionali. Un
+ * divisore deve essere un intero letterale non nullo, per non cancellare
+ * un punto in cui la regola di decisione non è definita. */
+static int ck_risk_polynomial(const CkNode *x) {
+    if (!x) return 0;
+    switch (x->kind) {
+    case CK_NUMBER: return 1;
+    case CK_LETTER: return x->name >= 'a' && x->name <= 'z';
+    case CK_NEG: return ck_risk_polynomial(x->a);
+    case CK_ADD: case CK_SUB: case CK_MUL: return ck_risk_polynomial(x->a) && ck_risk_polynomial(x->b);
+    case CK_DIV: return x->b->kind == CK_NUMBER && x->b->value && ck_risk_polynomial(x->a);
+    case CK_POW: return x->b->kind == CK_NUMBER && x->b->value >= 0 && ck_risk_polynomial(x->a);
+    default: return 0;
+    }
+}
+
+/* Verifica su tutti i reali l'identità rule=slope*x+offset. I coefficienti
+ * sono indipendenti da x e definiti ovunque; restituisce le forme normali
+ * per decidere in seguito quali rami dipendano ancora dai parametri. */
+static int ck_risk_line(const CkNode *x, const CkNode *rule, const CkNode *slope, const CkNode *offset,
+                        CkRat *a, CkRat *b) {
+    if (!x || x->kind != CK_LETTER || !ck_risk_polynomial(x) || !ck_risk_polynomial(rule) ||
+        !ck_risk_polynomial(slope) || !ck_risk_polynomial(offset) ||
+        ck_mentions(slope, x->name) || ck_mentions(offset, x->name)) {
+        ck_reject("regola affine o coefficienti non validi"); return 0;
+    }
+    ck_sign_var = -1;
+    *a = ck_rat_plain(ck_eval(slope)); *b = ck_rat_plain(ck_eval(offset));
+    CkRat line = ck_rat_add(ck_rat_mul(*a, ck_eval(x)), *b, 0);
+    if (ck_status != CK_ACCEPTED) return 0;
+    if (ck_rat_add(ck_eval(rule), line, 1).num.count) { ck_reject("i coefficienti non ricostruiscono la regola"); return 0; }
+    return ck_status == CK_ACCEPTED;
+}
+
+/* Rilegge la regola e i coefficienti del candidato. L'identità polinomiale
+ * è ricontrollata prima di applicare i due confronti di 21e. In particolare
+ * non basta che la regola coincida con una retta nei punti 0 e 1. */
+static void ck_check_affine_competitor(void) {
+    ck_sign_var = -1;
+    const CkNode *x = ck_read_voice("observation"), *rule = ck_read_voice("rule");
+    const CkNode *slope = ck_read_voice("slope"), *offset = ck_read_voice("offset");
+    CkRat a,b;
+    if (!ck_risk_line(x, rule, slope, offset, &a, &b)) return;
+
+    /* Controlla se le condizioni del teorema possono essere valutate già
+     * per tutti i parametri, e quale concorrente è dichiarato nel risultato. */
+    const char *classification = "cases";
+    if (ck_poly_is_constant(a.num)) {
+        CkNum c = a.num.count ? a.num.term[0].coef : ck_num_int(0);
+        if (c.num < 0) classification = "anchor";
+        else if (c.num > c.den) classification = "mean";
+        else if (c.num < c.den || !b.num.count) classification = "none";
+        else classification = ck_poly_is_constant(b.num) ? "mean" : "shift";
+    }
+    ck_next_line();
+    if (!ck_word("choice") || !ck_word(classification)) { ck_reject("classificazione del rischio errata"); return; }
+    if (!strcmp(classification, "anchor") || !strcmp(classification, "cases")) {
+        const CkNode *fixed = ck_read_voice("fixed");
+        const CkNode one = {.kind=CK_NUMBER, .value=1};
+        int canonical = fixed && fixed->kind == CK_DIV && ck_same(fixed->a, offset) &&
+                        ck_node_has_operands(fixed->b, CK_SUB, &one, slope);
+        if (!canonical) {
+            /* Un'espressione semplificata deve restare definita per tutti
+             * i parametri e verificare (1-a)*u0=b. La regola usa u0 solo
+             * quando a<0 e quindi determina un unico punto. */
+            if (!ck_risk_polynomial(fixed) || ck_mentions(fixed, x->name) ||
+                ck_rat_add(ck_rat_mul(ck_rat_add(ck_rat_int(1), a, 1), ck_eval(fixed)), b, 1).num.count) {
+                ck_reject("punto fisso della regola errato"); return;
+            }
+        }
+    }
+    ck_next_line();
+    if (!ck_word("end")) ck_reject("manca la fine del certificato sul concorrente");
+}
+
+/* 21f. Se X ha quantile continuo strettamente crescente Q ed U è uniforme
+ * su (0,1), Q(U) ha la legge di X. Per n osservazioni iid il massimo degli
+ * U ha ripartizione u^n; il minimo ha ripartizione 1-(1-u)^n. I percentili
+ * di ordine p/2 e 1-p/2 racchiudono esattamente massa 1-p. Trasformandoli
+ * con Q e isolando il parametro di posizione o di scala si ottiene
+ * l'intervallo. Nel secondo caso i due quantili devono essere positivi. */
+
+/* Informazione di segno su un'espressione del quantile. sign, unit,
+ * derivative e curvature riguardano Q, Q-1 e le prime due derivate.
+ * -1, 0, 1 sono segni certi, 2 è ignoto. Al bordo serve solo il valore. */
+typedef struct {
+    int sign, unit, derivative, curvature;
+} CkQuantileShape;
+
+/* Segno di una somma, senza ipotesi relative sulla grandezza dei termini. */
+static int ck_sign_sum(int a, int b) {
+    return !a ? b : !b || a == b ? a : 2;
+}
+
+/* Nel prodotto un fattore nullo dà zero anche se l'altro segno è ignoto. */
+static int ck_sign_product(int a, int b) {
+    return !a || !b ? 0 : a == 2 || b == 2 ? 2 : a*b;
+}
+
+/* Calcola per induzione i segni necessari alla derivata. I parametri di
+ * forma sono reali positivi e costanti rispetto a u. Un segno ignoto non
+ * autorizza né una divisione né un logaritmo. La derivata della potenza
+ * f^g, per f>0, ha il segno di g' ln(f) + g f'/f. Con g costante la
+ * seconda derivata ha il segno di g[(g-1)(f')²+f f'']. Per il logaritmo
+ * conta il segno di f f''-(f')². boundary=-1 riguarda l'intero aperto;
+ * 0 e 1 controllano solo che il valore al bordo sia definito e continuo. */
+static CkQuantileShape ck_quantile_shape(const CkNode *x, int boundary) {
+    CkQuantileShape unknown = {2,2,2,2};
+    if (!x || ck_status != CK_ACCEPTED) return unknown;
+    if (x->kind == CK_NUMBER) return (CkQuantileShape){(x->value>0)-(x->value<0), (x->value>1)-(x->value<1), 0, 0};
+    if (x->kind == CK_LETTER) {
+        if (x->name == 'u') return (CkQuantileShape){boundary == 0 ? 0 : 1, boundary == 1 ? 0 : -1, 1, 0};
+        if (x->name >= 'a' && x->name <= 'z' && x->name != 'p') return (CkQuantileShape){1,2,0,0};
+        ck_reject("nome riservato nel quantile"); return unknown;
+    }
+    if (x->kind != CK_NEG && x->kind != CK_LN && x->kind != CK_ADD && x->kind != CK_SUB &&
+        x->kind != CK_MUL && x->kind != CK_DIV && x->kind != CK_POW) {
+        ck_unsupported("operazione non coperta dal confronto dei quantili"); return unknown;
+    }
+    CkQuantileShape a = ck_quantile_shape(x->a,boundary), v = unknown;
+    if (x->kind == CK_NEG) {
+        v.sign = ck_sign_product(-1,a.sign); v.derivative = ck_sign_product(-1,a.derivative);
+        v.curvature = ck_sign_product(-1,a.curvature);
+    } else if (x->kind == CK_LN) {
+        if (a.sign != 1) { ck_reject("argomento del logaritmo non positivo su (0,1)"); return unknown; }
+        v.sign = a.unit; v.derivative = a.derivative;
+        v.curvature = ck_sign_sum(a.curvature,ck_sign_product(-1,ck_sign_product(a.derivative,a.derivative)));
+    } else {
+        CkQuantileShape b = ck_quantile_shape(x->b,boundary);
+        if (x->kind == CK_ADD || x->kind == CK_SUB) {
+            int k = x->kind == CK_SUB ? -1 : 1;
+            v.sign = ck_sign_sum(a.sign, ck_sign_product(k,b.sign));
+            v.unit = ck_sign_sum(a.unit, ck_sign_product(k,b.sign));
+            v.derivative = ck_sign_sum(a.derivative, ck_sign_product(k,b.derivative));
+            v.curvature = ck_sign_sum(a.curvature,ck_sign_product(k,b.curvature));
+            if (k == -1 && a.unit == 0) v.sign = ck_sign_product(-1,b.unit);
+            if (k == -1 && b.unit == 0) v.sign = a.unit;
+        } else if (x->kind == CK_POW) {
+            if (boundary >= 0 && a.sign == 0 && b.sign == 1) return (CkQuantileShape){0,-1,2,2};
+            if (a.sign != 1) { ck_unsupported("la potenza richiede una base strettamente positiva"); return unknown; }
+            v.sign = 1; v.unit = ck_sign_product(a.unit,b.sign);
+            v.derivative = ck_sign_sum(ck_sign_product(b.derivative,a.unit),ck_sign_product(b.sign,a.derivative));
+            if (b.derivative == 0) {
+                int square = ck_sign_product(a.derivative,a.derivative);
+                v.curvature = ck_sign_product(b.sign,ck_sign_sum(ck_sign_product(b.unit,square),a.curvature));
+            }
+        } else {
+            int k = x->kind == CK_DIV ? -1 : 1;
+            if (k == -1 && (b.sign == 0 || b.sign == 2)) { ck_reject("divisore del quantile non verificato"); return unknown; }
+            v.sign = ck_sign_product(a.sign,b.sign);
+            v.derivative = ck_sign_sum(ck_sign_product(a.derivative,b.sign),ck_sign_product(k,ck_sign_product(a.sign,b.derivative)));
+            if (k == 1) v.curvature = ck_sign_sum(ck_sign_sum(ck_sign_product(a.curvature,b.sign),
+                ck_sign_product(a.derivative,b.derivative)),ck_sign_product(a.sign,b.curvature));
+            else if (b.derivative == 0) v.curvature = ck_sign_product(a.curvature,b.sign);
+            if (k == 1) v.unit = ck_sign_sum(ck_sign_product(a.unit,b.sign),b.unit);
+            else v.unit = ck_sign_product(ck_sign_sum(a.unit,ck_sign_product(-1,b.unit)),b.sign);
+        }
+    }
+    if (v.sign == -1 || v.sign == 0) v.unit = -1;
+    return v;
+}
+
+/* Verifica il percentile s del minimo o del massimo di uniformi. Con la
+ * simmetria delle code 1-p/2 e p/2 sono già disponibili come alberi distinti. */
+static int ck_order_percentile(const CkNode *rank, const CkNode *tail, const CkNode *size, int maximum) {
+    const CkNode one = {.kind=CK_NUMBER, .value=1};
+    if (!maximum) {
+        if (!rank || rank->kind != CK_SUB || !ck_same(rank->a,&one)) return 0;
+        rank = rank->b;
+    }
+    return rank && rank->kind == CK_POW && ck_same(rank->a,tail) && ck_node_has_operands(rank->b,CK_DIV,&one,size);
+}
+
+/* Legge modello, estremi di ordine ed estremi dell'intervallo restituito.
+ * L,H sono i percentili uniformi dichiarati nel risultato; T è l'estremo
+ * osservato. Cambiare l'ordine degli estremi in una divisione cambia l'evento. */
+static void ck_check_order_interval(void) {
+    ck_next_line();
+    int percentile = ck_word("percentile");
+    int coverage = !percentile && ck_word("location-coverage");
+    int shortest = !percentile && !coverage && ck_word("shortest-location");
+    int scale = !percentile && !coverage && !shortest && ck_word("scale");
+    if (!percentile && !coverage && !shortest && !scale && !ck_word("location")) { ck_reject("modello dell'estremo mancante"); return; }
+    int maximum = ck_word("maximum");
+    if (!maximum && !ck_word("minimum")) { ck_reject("estremo campionario mancante"); return; }
+    const CkNode *n=ck_read_voice("size"), *q=ck_read_voice("quantile");
+    if (!n || !((n->kind == CK_NUMBER && n->value >= 1) ||
+        (n->kind == CK_LETTER && n->name >= 'a' && n->name <= 'z' && !strchr("pu",n->name)))) {
+        ck_reject("numerosità non ammessa"); return;
+    }
+    CkQuantileShape shape = ck_quantile_shape(q,-1);
+    if (ck_status != CK_ACCEPTED) return;
+    if (shape.derivative != 1 || (scale && shape.sign != 1)) { ck_reject("crescita o positività del quantile non verificata"); return; }
+    if (percentile) {
+        /* G(r)=r^n per il massimo e 1-(1-r)^n per il minimo. Invertire
+         * G su (0,1) dà un unico rango; la crescita di Q conserva l'ordine
+         * e porta quel rango nel quantile della popolazione osservata. */
+        const CkNode p = {.kind=CK_LETTER,.name='p'}, one = {.kind=CK_NUMBER,.value=1};
+        const CkNode complement = {.kind=CK_SUB,.a=&one,.b=&p};
+        const CkNode *rank = ck_read_voice("rank"), *written = ck_read_voice("result");
+        if (!(ck_same(n,&one) && ck_same(rank,&p)) && !ck_order_percentile(rank,maximum ? &p : &complement,n,maximum)) {
+            ck_reject("rango incompatibile con la probabilità cumulata"); return;
+        }
+        if (!written || !ck_instantiated(q,written,"u",&rank)) { ck_reject("quantile trasformato errato"); return; }
+        ck_next_line();
+        if (!ck_word("end")) ck_reject("manca la fine del certificato sul percentile");
+        return;
+    }
+    if (coverage) {
+        /* Se Q(u)=a*u+b e a>0, la CDF vale (y-b)/a nel supporto, 0 o 1
+         * fuori: troncare il rapporto a [0,1] dà la CDF ovunque. L'evento
+         * T+C<=theta<=T+D equivale a -D<=T-theta<=-C. Per continuità
+         * la differenza delle CDF ai due estremi ne dà la probabilità. */
+        const CkNode u={.kind=CK_LETTER,.name='u'}, y={.kind=CK_LETTER,.name='Y'}, v={.kind=CK_LETTER,.name='V'};
+        const CkNode one={.kind=CK_NUMBER,.value=1}, complement={.kind=CK_SUB,.a=&one,.b=&v};
+        const CkNode *slope=ck_read_voice("slope"), *offset=ck_read_voice("offset");
+        CkRat a,b;
+        if (!ck_risk_line(&u,q,slope,offset,&a,&b)) return;
+        const CkNode *inverse=ck_read_voice("inverse"), *g=ck_read_voice("rank-cdf");
+        if (!inverse || inverse->kind != CK_DIV || !ck_same(inverse->b,slope) ||
+            !ck_node_has_operands(inverse->a,CK_SUB,&y,offset)) { ck_reject("inversa affine errata"); return; }
+        if (!maximum) {
+            if (!g || g->kind!=CK_SUB || !ck_same(g->a,&one)) { ck_reject("ripartizione del minimo errata"); return; }
+            g=g->b;
+        }
+        if (!ck_node_has_operands(g,CK_POW,maximum ? &v : &complement,n)) { ck_reject("ripartizione di rango errata"); return; }
+        ck_next_line();
+        if (!ck_word("end")) ck_reject("manca la fine del certificato di copertura");
+        return;
+    }
+    const CkNode p={.kind=CK_LETTER,.name='p'}, one={.kind=CK_NUMBER,.value=1}, two={.kind=CK_NUMBER,.value=2};
+    const CkNode lower={.kind=CK_DIV,.a=&p,.b=&two}, upper={.kind=CK_SUB,.a=&one,.b=&lower};
+    const CkNode *l=ck_read_voice("rank-low"), *h=ck_read_voice("rank-high");
+    if (shortest) {
+        /* H=Q composto con l'inversa della CDF di rango. Per il minimo
+         * l'inversa 1-(1-s)^(1/n) è convessa crescente, per il massimo
+         * s^(1/n) è concava crescente. Q con la stessa curvatura la conserva.
+         * La lunghezza H(s+1-p)-H(s) è allora crescente o decrescente:
+         * la differenza delle derivate ai due estremi ne dà il segno.
+         * L'intervallo ottimo tocca il bordo inferiore o superiore. */
+        const CkNode zero={.kind=CK_NUMBER,.value=0};
+        if (shape.curvature != 0 && shape.curvature != (maximum ? -1 : 1)) {
+            ck_unsupported("curvatura del quantile insufficiente per l'ottimalità"); return;
+        }
+        ck_quantile_shape(q,maximum ? 1 : 0);
+        const CkNode *interior = maximum ? l : h;
+        if (ck_status != CK_ACCEPTED) return;
+        if (!ck_same(maximum ? h : l,maximum ? &one : &zero) || !ck_order_percentile(interior,&p,n,maximum)) {
+            ck_reject("il rango non assegna tutta la coda esclusa al lato richiesto"); return;
+        }
+    } else {
+        int single = ck_same(n,&one) && ck_same(l,&lower) && ck_same(h,&upper);
+        if (!single && (!ck_order_percentile(l, maximum ? &lower : &upper,n,maximum) ||
+            !ck_order_percentile(h, maximum ? &upper : &lower,n,maximum))) { ck_reject("percentili del campione errati"); return; }
+    }
+    const CkNode *left=ck_read_voice("lower"), *right=ck_read_voice("upper");
+    const CkNode total={.kind=CK_LETTER,.name='T'}, lo={.kind=CK_LETTER,.name='L'}, hi={.kind=CK_LETTER,.name='H'};
+    const CkNode *lv[] = {&lo}, *hv[] = {&hi};
+    CkKind op = scale ? CK_DIV : CK_SUB;
+    if (!scale && q->kind == CK_NEG && left && left->kind == CK_ADD) { op = CK_ADD; q = q->a; }
+    if (!left || !right || left->kind != op || right->kind != op ||
+        !ck_same(left->a,&total) || !ck_same(right->a,&total) ||
+        !ck_instantiated(q,left->b,"u",hv) || !ck_instantiated(q,right->b,"u",lv)) {
+        ck_reject("estremi di confidenza incompatibili con i quantili"); return;
+    }
+    ck_next_line();
+    if (!ck_word("end")) ck_reject("manca la fine del certificato di confidenza");
+}
+
+/* 21g. Per Y con ripartizione F, F(sx+h)-F(sx+k) è la media della
+ * differenza fra gli indicatori Y<=sx+h e Y<=sx+k. Per Y fissato la
+ * differenza ha segno costante e valore assoluto 1 su un intervallo di
+ * lunghezza |h-k|/|s|, nullo fuori. Tonelli sull'integrando assoluto
+ * autorizza Fubini, anche senza alcun momento di Y. Il valore firmato è
+ * (h-k)/|s|. Il certificato porta i due argomenti e le traslazioni,
+ * che si ricontrollano prima di usare questa identità. */
+static void ck_check_cdf_integral(void) {
+    const CkNode *cdf=ck_read_voice("cdf"), *x=ck_read_voice("variable");
+    const CkNode *slope=ck_read_voice("slope");
+    if (!cdf || cdf->kind != CK_LETTER || !isupper((unsigned char)cdf->name)) {
+        ck_reject("ripartizione non dichiarata"); return;
+    }
+    CkRat a, b[2];
+    for (int i=0; i<2; i++) {
+        const CkNode *arg=ck_read_voice("argument"), *shift=ck_read_voice("shift");
+        if (!ck_risk_line(x,arg,slope,shift,&a,&b[i])) return;
+    }
+    if (!ck_poly_is_constant(a.num) || !a.num.count) { ck_reject("serve una pendenza numerica non nulla"); return; }
+    CkRat absolute=a.num.term[0].coef.num < 0 ? ck_rat_add(ck_rat_int(0),a,1) : a;
+    const CkNode *result=ck_read_voice("result");
+    if (!ck_risk_polynomial(result) || ck_mentions(result,x->name) ||
+        ck_rat_add(ck_rat_mul(ck_eval(result),absolute),ck_rat_add(b[0],b[1],1),1).num.count) {
+        ck_reject("l'integrale non ricostruisce la lunghezza con segno"); return;
+    }
+    ck_next_line();
+    if (!ck_word("end")) ck_reject("manca la fine del certificato dell'integrale");
+}
+
+/* Un divisore con segno ancora ignoto può dipendere solo da p. I suoi
+ * sottoalberi sono già stati verificati. Se il numeratore non ha zeri in
+ * (0,1), la continuità permette di leggere il segno in p=1/2. */
+static int ck_moment_divisor(const CkNode *x, int sign) {
+    if (sign!=2 || ck_status!=CK_ACCEPTED || !ck_expression_ok(x,0)) return sign;
+    ck_seen_count=ck_abs_count=ck_nowhere=0;
+    CkRat value=ck_fraction(x,0);
+    if (ck_status!=CK_ACCEPTED || ck_nowhere || !ck_nonzero_on_unit_interval(value.num)) return 2;
+    int defined=1;
+    CkNum at=ck_value_at(x,ck_num_make(1,2),&defined);
+    return defined ? ck_num_sign(at) : 2;
+}
+
+/* Determina un segno certo per i divisori del modello binomiale: n>0,
+ * 0<p<1 e gli altri parametri sono reali arbitrari. Anche se moltiplicata
+ * per zero, una sottoespressione deve essere definita. Per le potenze
+ * intere negative si controlla la base come per una divisione. */
+static int ck_moment_sign(const CkNode *x, char size, char probability) {
+    if (!x || ck_status != CK_ACCEPTED) return 2;
+    if (x->kind==CK_NUMBER) return (x->value>0)-(x->value<0);
+    if (x->kind==CK_LETTER) return x->name==size || x->name==probability ? 1 : 2;
+    int a=ck_moment_sign(x->a,size,probability);
+    if (x->kind==CK_NEG) return ck_sign_product(-1,a);
+    if (x->kind==CK_POW) {
+        long long exponent;
+        if (!ck_exponent(x->b,&exponent) || exponent < -CK_MAX_POWER || exponent > CK_MAX_POWER) {
+            ck_unsupported("serve un esponente intero limitato"); return 2;
+        }
+        if (exponent<0) a=ck_moment_divisor(x->a,a);
+        if (exponent<0 && (a==0 || a==2)) ck_reject("base inversa non certamente diversa da zero");
+        return exponent==0 ? 1 : exponent%2 || a==2 || a==0 ? a : 1;
+    }
+    if (x->kind!=CK_ADD && x->kind!=CK_SUB && x->kind!=CK_MUL && x->kind!=CK_DIV) {
+        ck_unsupported("il momento richiede espressioni razionali"); return 2;
+    }
+    int b=ck_moment_sign(x->b,size,probability);
+    if (x->kind==CK_ADD) return ck_sign_sum(a,b);
+    if (x->kind==CK_SUB) {
+        if (x->a->kind==CK_NUMBER && x->a->value==1 && x->b->kind==CK_LETTER && x->b->name==probability) return 1;
+        return ck_sign_sum(a,ck_sign_product(-1,b));
+    }
+    if (x->kind==CK_DIV) {
+        b=ck_moment_divisor(x->b,b);
+        if (b==0 || b==2) ck_reject("divisore non certamente diverso da zero");
+    }
+    return ck_sign_product(a,b);
+}
+
+/* 21h. Se w_k è la massa binomiale, differenziando il prodotto di potenze
+ * che la definisce si ottiene p(1-p)w'_k=(k-np)w_k. Per M_d=E[K^d]
+ * segue M_{d+1}=np M_d+p(1-p)M'_d con M_0=1: la somma ha n+1 termini
+ * e si può derivare termine per termine a n fissato. I coefficienti della
+ * funzione da mediare possono dipendere da p e non vengono mai derivati.
+ * La regola vale per ogni n intero positivo e 0<p<1. */
+static void ck_check_binomial_mean(void) {
+    const CkNode *x=ck_read_voice("count"), *n=ck_read_voice("size"), *p=ck_read_voice("probability");
+    const CkNode *g=ck_read_voice("function"), *result=ck_read_voice("result");
+    if (!x || !n || !p || !g || !result || x->kind!=CK_LETTER || n->kind!=CK_LETTER || p->kind!=CK_LETTER ||
+        x->name==n->name || x->name==p->name || n->name==p->name || ck_mentions(result,x->name)) {
+        ck_reject("nomi incompatibili nel momento binomiale"); return;
+    }
+    ck_x=p->name;
+    ck_sign_var=-1;
+    ck_moment_sign(g,n->name,p->name);
+    ck_moment_sign(result,n->name,p->name);
+    if (ck_status!=CK_ACCEPTED) return;
+    ck_derived=0;
+    ck_dx=p->name;
+    CkRat value=ck_eval(g), prob=ck_eval(p);
+    int variable=ck_var_letter(x->name);
+    if (ck_poly_uses(value.den,variable)) { ck_unsupported("denominatore dipendente dal conteggio"); return; }
+    CkPoly moment[CK_MAX_EXTRA+1], weighted=ck_poly_number(ck_num_int(0));
+    CkPoly np=ck_poly_mul(ck_eval(n).num,prob.num);
+    CkPoly pq=ck_poly_mul(prob.num,ck_rat_add(ck_rat_int(1),prob,1).num);
+    moment[0]=ck_poly_number(ck_num_int(1));
+    int degree=0;
+    for (int i=0; i<value.num.count && ck_status==CK_ACCEPTED; i++) {
+        CkTerm term=value.num.term[i];
+        int power=term.e[variable];
+        if (power<0 || power>CK_MAX_EXTRA) { ck_unsupported("momento oltre il limite di grado"); return; }
+        while (degree<power && ck_status==CK_ACCEPTED) {
+            CkRat derivative=ck_rat_plain(ck_poly_derivative(moment[degree]));
+            if (!ck_poly_equal(derivative.den,moment[0])) { ck_reject("derivata di momento non polinomiale"); return; }
+            moment[degree+1]=ck_poly_add(ck_poly_mul(np,moment[degree]),ck_poly_mul(pq,derivative.num),0);
+            degree++;
+        }
+        if (ck_status!=CK_ACCEPTED) return;
+        term.e[variable]=0;
+        weighted=ck_poly_add(weighted,ck_poly_mul((CkPoly){1,&term},moment[power]),0);
+    }
+    if (ck_rat_add((CkRat){weighted,value.den},ck_eval(result),1).num.count) {
+        ck_reject("valore atteso incompatibile con i momenti binomiali"); return;
+    }
+    ck_next_line();
+    if (ck_word("threshold")) {
+        /* Sotto, sulla e sopra la soglia sono eventi disgiunti ed esaustivi.
+         * L'attesa del primo ramo su tutto il supporto si corregge sugli
+         * altri due eventi con la differenza dal primo, ponderata dalla
+         * massa in ciascun conteggio 0,...,n. Solo un incremento indipendente
+         * dal conteggio si può mettere fuori dalla somma. */
+        const CkNode *cut=ck_read(), *mass=ck_read_voice("mass");
+        const CkNode one={.kind=CK_NUMBER,.value=1}, complement={.kind=CK_SUB,.a=&one,.b=p},
+                     failures={.kind=CK_SUB,.a=n,.b=x};
+        if (!cut || ck_mentions(cut,x->name) || !mass || mass->kind!=CK_MUL || mass->a->kind!=CK_MUL ||
+            !ck_node_has_operands(mass->a->a,CK_BINOM,n,x) || !ck_node_has_operands(mass->a->b,CK_POW,p,x) ||
+            !ck_node_has_operands(mass->b,CK_POW,&complement,&failures)) {
+            ck_reject("soglia o massa binomiale errata"); return;
+        }
+        ck_moment_sign(cut,n->name,p->name);
+        for (int i=0; i<2 && ck_status==CK_ACCEPTED; i++) {
+            const CkNode *branch=ck_read_voice(i ? "above" : "equal");
+            ck_next_line();
+            int outside=ck_word("factor");
+            if (!outside && !ck_word("inside")) { ck_reject("posizione della correzione mancante"); return; }
+            const CkNode *change=ck_read();
+            if (!branch || !change || (outside && ck_mentions(change,x->name))) { ck_reject("correzione di ramo non valida"); return; }
+            ck_moment_sign(branch,n->name,p->name);
+            ck_moment_sign(change,n->name,p->name);
+            if (ck_status!=CK_ACCEPTED) return;
+            if (ck_rat_add(ck_rat_add(value,ck_eval(change),0),ck_eval(branch),1).num.count) {
+                ck_reject("la correzione non ricostruisce la funzione del ramo"); return;
+            }
+        }
+        ck_next_line();
+    }
+    if (!ck_word("end")) ck_reject("manca la fine del certificato sul momento");
+}
+
+/* 21i. Per ogni accoppiamento, |X-Y-k| è l'integrale in t della
+ * differenza assoluta degli indicatori X<=t+k e Y<=t. Tonelli e la
+ * disuguaglianza triangolare danno il minorante integrale |F(t+k)-G(t)|.
+ * Con X=Q_F(U), Y=Q_G(U) e lo stesso U uniforme, questi eventi sono
+ * intervalli iniziali di (0,1), dunque annidati per ogni t e k. Il limite
+ * è raggiunto per tutti i nodi contemporaneamente. I termini affini hanno
+ * attesa fissata dalle marginali; i pesi positivi conservano il minorante.
+ * I quantili sono gli inversi generalizzati e il ragionamento include gli
+ * atomi. Il primo momento assoluto finito rende finite tutte le attese. */
+static void ck_check_transport_cost(void) {
+    const CkNode *f=ck_read_voice("first"), *g=ck_read_voice("second"), *loss=ck_read_voice("loss");
+    const CkNode *qf=ck_read_voice("first-quantile"), *qg=ck_read_voice("second-quantile");
+    if (!f || !g || !loss || f->kind!=CK_LETTER || g->kind!=CK_LETTER ||
+        !isupper((unsigned char)f->name) || !isupper((unsigned char)g->name) ||
+        !ck_same(f,qf) || !ck_same(g,qg)) { ck_reject("marginali e quantili incompatibili"); return; }
+    CkLossBreaks points={0};
+    ck_loss_partition(loss,&points,0);
+    if (ck_status!=CK_ACCEPTED) return;
+    ck_next_line();
+    if (!ck_word("affine")) { ck_reject("parte affine del costo mancante"); return; }
+    CkNum c=ck_sampling_number(), slope=ck_sampling_number();
+    ck_next_line();
+    if (!ck_word("distances")) { ck_reject("numero delle distanze mancante"); return; }
+    long long count=ck_m_integer();
+    CkNum shift[32],weight[32];
+    if (count<0 || count>(long long)(sizeof shift/sizeof *shift)) { ck_unsupported("troppi termini di trasporto"); return; }
+    for (int j=0; j<count && ck_status==CK_ACCEPTED; j++) {
+        ck_next_line();
+        if (!ck_word("first-cdf-shift")) { ck_reject("traslazione della prima ripartizione mancante"); return; }
+        shift[j]=ck_sampling_number(); weight[j]=ck_sampling_number();
+        if (weight[j].num<=0) { ck_reject("peso di trasporto non positivo"); return; }
+        ck_loss_break(&points,shift[j]);
+    }
+    CkNum left,right;
+    ck_loss_outer_points(&points,&left,&right);
+    for (int i=-2; i<points.count && ck_status==CK_ACCEPTED; i++) {
+        CkNum u=i==-2 ? left : i==-1 ? right : points.at[i];
+        CkNum value=ck_num_add(c,ck_num_mul(slope,u));
+        for (int j=0; j<count; j++) {
+            CkNum v=ck_num_add(u,ck_num_neg(shift[j]));
+            value=ck_num_add(value,ck_num_mul(weight[j],v.num<0 ? ck_num_neg(v) : v));
+        }
+        int defined=1;
+        if (!ck_num_same(value,ck_value_at(loss,u,&defined)) || !defined) {
+            ck_reject("i termini di costo non ricostruiscono la perdita"); return;
+        }
+    }
+    ck_next_line();
+    if (!ck_word("end")) ck_reject("manca la fine del certificato sul trasporto");
+}
+
+/* Legge l'espressione nella sola lettera x come polinomio. Le frazioni
+ * cancellate sono ammesse solo se definite su tutta la retta: la legge
+ * potrebbe avere un atomo proprio in un punto dove si è diviso per zero. */
+static int ck_tail_polynomial(const CkNode *node, char x, CkUni *poly) {
+    ck_x=x;
+    if (!node || !ck_expression_ok(node,0)) { ck_unsupported("serve un polinomio univariato"); return 0; }
+    ck_abs_count=ck_seen_count=ck_nowhere=0;
+    ck_collect_abs(node);
+    if (ck_abs_count) { ck_unsupported("la derivata a tratti non è coperta da questo certificato"); return 0; }
+    CkRat value=ck_fraction(node,0);
+    if (ck_nowhere) { ck_reject("funzione mai definita"); return 0; }
+    for (int i=0; i<ck_seen_count && ck_status==CK_ACCEPTED; i++) {
+        CkUni divisor;
+        ck_uni_of(ck_seen[i],&divisor);
+        if (divisor.degree<0 || (divisor.degree>0 && ck_roots(&divisor,NULL,NULL))) {
+            ck_reject("il polinomio scritto ha un divisore con zeri reali"); return 0;
+        }
+    }
+    CkUni numerator,denominator;
+    ck_uni_of(value.num,&numerator); ck_uni_of(value.den,&denominator);
+    if (ck_status!=CK_ACCEPTED) return 0;
+    if (denominator.degree<0) { ck_reject("denominatore nullo nella rappresentazione del momento"); return 0; }
+    ck_uni_divide(&numerator,&denominator,poly);
+    if (numerator.degree>=0) { ck_unsupported("la funzione razionale non è un polinomio"); return 0; }
+    return ck_status==CK_ACCEPTED;
+}
+
+/* 21j. Per il teorema fondamentale, g(x)-g(0) è l'integrale di g'(t)
+ * su 0<t<x meno quello su x<=t<0. Integrare in x sostituisce a ciascun
+ * indicatore P(X>t) o P(X<=t); gli estremi in t hanno misura nulla anche
+ * se X ha atomi. Per un polinomio di grado d l'integrale assoluto è
+ * limitato da una costante per 1+|X|^d, quindi si applica Fubini.
+ * Nel caso affine si può anche applicare Tonelli alle parti positive e
+ * negative separatamente. Condizionando, basta moltiplicare per 1_B per
+ * ogni evento B della sigma-algebra: la definizione della probabilità
+ * condizionata sotto l'integrale dimostra l'identità quasi certamente. */
+static void ck_check_tail_expectation(void) {
+    /* L'indeterminata della ripartizione è reale. La riduzione s²=1
+     * riservata ai segni alterni delle induzioni non vale qui. */
+    ck_sign_var=-1;
+    const CkNode *x=ck_read_voice("observation");
+    if (!x || x->kind!=CK_LETTER) { ck_reject("variabile aleatoria mancante"); return; }
+    ck_next_line();
+    int positive=ck_word("nonnegative");
+    if (!positive && !ck_word("real")) { ck_reject("supporto mancante"); return; }
+    ck_next_line();
+    if (!ck_word("ordinary")) {
+        if (!ck_word("conditional")) { ck_reject("tipo di attesa non valido"); return; }
+        const CkNode *field=ck_read();
+        if (!field || field->kind!=CK_LETTER || !isupper((unsigned char)field->name)) { ck_reject("sigma-algebra mancante"); return; }
+    }
+    const CkNode *function=ck_read_voice("function");
+    CkUni poly,derivative;
+    if (!ck_tail_polynomial(function,x->name,&poly)) return;
+    ck_next_line();
+    if (!ck_word("at-zero")) { ck_reject("costante di integrazione mancante"); return; }
+    CkNum c=ck_sampling_number();
+    if (!ck_num_same(c,poly.degree<0 ? ck_num_int(0) : poly.c[0])) { ck_reject("valore all'origine errato"); return; }
+    if (!ck_tail_polynomial(ck_read_voice("derivative"),'t',&derivative)) return;
+    if (derivative.degree!=(poly.degree<=0 ? -1 : poly.degree-1)) { ck_reject("grado della derivata errato"); return; }
+    for (int j=0; j<=derivative.degree; j++)
+        if (!ck_num_same(derivative.c[j],ck_num_mul(ck_num_int(j+1),poly.c[j+1]))) {
+            ck_reject("peso di coda diverso dalla derivata"); return;
+        }
+    ck_next_line();
+    if (!ck_word("upper-survival") || !ck_word(positive ? "no-lower-tail" : "minus-lower-cdf")) {
+        ck_reject("coda, segno o supporto incompatibili"); return;
+    }
+    ck_next_line();
+    if (!ck_word("end")) ck_reject("manca la fine del certificato sulle code");
+}
+
+/* 21k. Una lettera ha il dominio del posto che occupa nella legge. I
+ * numeri espliciti devono appartenervi: numeratore e denominatore sono
+ * letti senza semplificare l'espressione prima di verificare il dominio. */
+static int ck_count_parameter(const CkNode *x, int integer, int probability, int positive) {
+    if (!x) return 0;
+    if (x->kind == CK_LETTER) return x->name >= 'a' && x->name <= 'z' && x->name != 'e';
+    long long n, d = 1;
+    if (x->kind == CK_NUMBER) n = x->value;
+    else if (x->kind == CK_DIV && x->a->kind == CK_NUMBER && x->b->kind == CK_NUMBER) {
+        n = x->a->value;
+        d = x->b->value;
+    } else return 0;
+    return d > 0 && n >= positive && (!integer || n % d == 0) && (!probability || n <= d);
+}
+
+/* Legge il nome di una delle tre famiglie di conteggi di 21k. */
+static const char *ck_count_law(void) {
+    if (ck_word("Poisson")) return "Poisson";
+    if (ck_word("Bin")) return "Bin";
+    if (ck_word("NegBin")) return "NegBin";
+    ck_reject("famiglia del conteggio sconosciuta");
+    return "";
+}
+
+/* Se X dato N ha legge Bin(N,p), la sua generatrice è H(1-p+pz).
+ * Per Poisson il logaritmo è affine in z, per Bin è affine la base della
+ * potenza n-esima e per NegBin il reciproco della base della potenza
+ * r-esima. Tutte sono normalizzate in z=1: confrontarle anche in z=0
+ * basta a identificarle per ogni z. Nel terzo caso il denominatore
+ * D=q+(1-q)p è strettamente positivo (q>0). Ogni divisore polinomiale di
+ * D non si annulla nel dominio: così anche un risultato semplificato si
+ * controlla senza ammettere divisioni nascoste per zero. */
+static void ck_check_thinning(void) {
+    ck_next_line();
+    if (!ck_word("source")) { ck_reject("manca la legge del conteggio originario"); return; }
+    const char *law = ck_count_law();
+    int poisson = !strcmp(law, "Poisson"), negative = !strcmp(law, "NegBin");
+    const CkNode *shape = poisson ? NULL : ck_read();
+    const CkNode *parameter = ck_read(), *keep = ck_read_voice("retention");
+    if (ck_status != CK_ACCEPTED) return;
+    if (!ck_count_parameter(parameter, 0, !poisson, negative) || !ck_count_parameter(keep, 0, 1, 0) ||
+        (!poisson && !ck_count_parameter(shape, 1, 0, negative))) {
+        ck_reject("parametri fuori dal dominio della legge"); return;
+    }
+    ck_next_line();
+    if (!ck_word("result") || strcmp(ck_count_law(), law) || (!poisson && !ck_same(ck_read(), shape))) {
+        ck_reject("famiglia o numerosità alterata"); return;
+    }
+    const CkNode *value = ck_read();
+    ck_next_line();
+    if (ck_status != CK_ACCEPTED || !ck_word("end")) { ck_reject("risultato incompleto"); return; }
+    ck_sign_var = -1;
+    CkRat q = ck_eval(parameter), p = ck_eval(keep), one = ck_rat_int(1);
+    CkRat top = negative ? q : ck_rat_mul(p, q);
+    CkRat denominator = negative ? ck_rat_add(q, ck_rat_mul(ck_rat_add(one, q, 1), p), 0) : one;
+    if (!ck_risk_polynomial(value)) {
+        if (value->kind != CK_DIV || !ck_risk_polynomial(value->a) || !ck_risk_polynomial(value->b)) {
+            ck_reject("il risultato non è un rapporto di polinomi"); return;
+        }
+        CkRat divisor = ck_eval(value->b);
+        if (!divisor.num.count || !ck_poly_divides(divisor.num, denominator.num, NULL)) {
+            ck_reject("denominatore del risultato non verificato"); return;
+        }
+    }
+    CkRat difference = ck_rat_add(ck_rat_mul(ck_eval(value), denominator), top, 1);
+    if (ck_status == CK_ACCEPTED && difference.num.count) ck_reject("la generatrice non coincide col risultato");
+}
+
+/* Controlla le celle dichiarate nell'ordine dei segni di A. Ogni riga è un
+ * intervallo del piccolo vocabolario e la sua condizione sui segni.
+ * La divisione per 2A inverte l'ordine delle radici per A<0; per delta=0
+ * la doppia radice resta inclusa. Per A=B=0 conta il solo termine noto. */
+static void ck_quadratic_regions(const char *opening, int restricted) {
+    static const char *const intervals[] = {
+        "[r_-,r_+]", "\\varnothing", "(-\\infty,r_+]\\cup[r_-,\\infty)", "\\mathbb R",
+        "(-\\infty,-C/B]", "{}[-C/B,\\infty)", "\\mathbb R", "\\varnothing"
+    };
+    static const char *const guards[] = {"D\\ge0","D<0","D>0","D\\le0","B>0","B<0","B=0,\\ C\\le0","B=0,\\ C>0"};
+    int up = !strcmp(opening,"up"), down = !strcmp(opening,"down"), linear = !strcmp(opening,"linear");
+    if (!linear) {
+        ck_next_line();
+        if (!ck_word("roots") || !ck_word("\\frac{-B\\pm\\sqrt D}{2A}")) { ck_reject("formula delle radici errata"); return; }
+    }
+    ck_next_line();
+    if (!ck_word("apply") || !ck_word(restricted ? "intersection" : "unrestricted")) { ck_reject("il risultato perde il dominio"); return; }
+    int first = down ? 2 : linear ? 4 : 0, last = up ? 2 : down ? 4 : 8;
+    for (int i=first; i<last; i++) {
+        ck_next_line();
+        if (!ck_word("case") || !ck_word(intervals[i]) || !ck_word("&") ||
+            (!up && !down && !linear && !ck_word(i<2 ? "A>0,\\" : i<4 ? "A<0,\\" : "A=0,\\")) || !ck_word(guards[i])) {
+            ck_reject("intervallo, inclusione degli estremi o condizione di segno errati"); return;
+        }
+    }
+}
+
+/* 21l. Un sottolivello quadratico ha bordi inclusi. Per A diverso da zero
+ * vale 4A P(x)=(2Ax+B)^2-D, D=B^2-4AC. Per A>0 la parabola è non
+ * positiva fra le radici, per A<0 fuori; se D=0 resta il vertice nel
+ * primo caso e tutta la retta nel secondo. Per A=0 si risolve Bx+C<=0
+ * col segno di B, compreso B=0. L'identità dei polinomi verifica ogni
+ * coefficiente per tutti i valori delle lettere, senza campionamento.
+ *
+ * Con dati iid normali di media m(x), varianza v(x)>0 e numerosità N,
+ * la media t è normale con media m e varianza v/N. Per k=z^2/N e z
+ * quantile normale di ordine 1-alpha/2, l'evento di copertura è proprio
+ * (t-m)^2-kv<=0. Il certificato conserva il dominio v>0 anche quando
+ * una semplificazione algebrica lo farebbe sparire.
+ * Per il contrasto di Student, sotto il vero parametro le N>=2 osservazioni
+ * sono iid normali centrate con varianza positiva. La media m e la varianza
+ * campionaria corretta v sono indipendenti e (N-1)v/sigma^2 è chi-quadro
+ * con N-1 gradi di libertà. Quindi sqrt(N)m/sqrt(v) è t di Student, v>0
+ * quasi certamente; invertire la disuguaglianza dà la copertura esatta. */
+static void ck_check_quadratic_set(void) {
+    const CkNode *x = ck_read_voice("variable");
+    if (!x || x->kind != CK_LETTER || !ck_risk_polynomial(x)) { ck_reject("variabile reale mancante"); return; }
+    ck_next_line();
+    int normal = ck_word("normal-mean"), student = !normal && ck_word("student-contrast");
+    CkRat target;
+    int bounded = 0;
+    if (normal || student) {
+        const CkNode *size = ck_read(), *mean = ck_read_voice("mean"), *variance = ck_read_voice("variance");
+        const char *reserved = normal ? "tk" : "k";
+        if (!size || !((size->kind == CK_NUMBER && size->value > student) ||
+            (size->kind == CK_LETTER && ck_risk_polynomial(size) && !strchr(reserved, size->name) && size->name != x->name)) ||
+            strchr(reserved, x->name) || !ck_risk_polynomial(mean) || !ck_risk_polynomial(variance) ||
+            (normal && (ck_mentions(mean,'t') || ck_mentions(variance,'t'))) || ck_mentions(mean,'k') || ck_mentions(variance,'k')) {
+            ck_reject("numerosità, parametro o momenti del modello normale non validi"); return;
+        }
+        if (normal && !(ck_global_regular(variance) & CK_POSITIVE_BIT)) {
+            ck_reject("la varianza non può essere positiva"); return;
+        }
+        CkRat v = ck_rat_plain(ck_eval(variance));
+        if (ck_poly_is_constant(v.num) && ((!v.num.count && normal) || (v.num.count && v.num.term[0].coef.num < 0))) {
+            ck_reject("varianza costante non positiva"); return;
+        }
+        const CkNode t = {.kind=CK_LETTER,.name='t'}, k = {.kind=CK_LETTER,.name='k'};
+        CkRat d = normal ? ck_rat_add(ck_eval(&t),ck_eval(mean),1) : ck_eval(mean);
+        target = ck_rat_add(ck_rat_mul(d,d), ck_rat_mul(ck_eval(&k),v), 1);
+    } else {
+        bounded = ck_word("polynomial-on");
+        if (!bounded && !ck_word("polynomial")) { ck_reject("tipo di sottolivello mancante"); return; }
+        const CkNode *polynomial = ck_read();
+        if (!ck_risk_polynomial(polynomial)) { ck_reject("il polinomio deve essere definito su tutta la retta"); return; }
+        target = ck_eval(polynomial);
+        if (bounded) {
+            const CkNode *lower = ck_read_voice("lower"), *upper = ck_read_voice("upper");
+            if (!ck_risk_polynomial(lower) || !ck_risk_polynomial(upper) ||
+                ck_mentions(lower,x->name) || ck_mentions(upper,x->name)) {
+                ck_reject("estremi del dominio non validi"); return;
+            }
+        }
+    }
+
+    /* I quattro valori appartengono all'anello dei polinomi nei parametri.
+     * Un denominatore simbolico anche cancellabile perderebbe un caso. */
+    const char *names[] = {"quadratic", "linear", "constant", "discriminant"};
+    CkRat c[4];
+    for (int i = 0; i < 4; i++) {
+        const CkNode *item = ck_read_voice(names[i]);
+        if (!ck_risk_polynomial(item) || ck_mentions(item,x->name)) { ck_reject("coefficiente o discriminante non valido"); return; }
+        c[i] = ck_rat_plain(ck_eval(item));
+    }
+    CkRat variable = ck_eval(x);
+    CkRat restored = ck_rat_add(ck_rat_mul(ck_rat_add(ck_rat_mul(c[0],variable),c[1],0),variable),c[2],0);
+    CkRat delta = ck_rat_add(ck_rat_mul(c[1],c[1]),ck_rat_mul(ck_rat_int(4),ck_rat_mul(c[0],c[2])),1);
+    if (ck_rat_add(target,restored,1).num.count || ck_rat_add(delta,c[3],1).num.count) {
+        ck_reject("i coefficienti o il discriminante non corrispondono alla richiesta"); return;
+    }
+    const char *opening = "cases";
+    if (ck_poly_is_constant(c[0].num)) {
+        int s = c[0].num.count ? ck_num_sign(c[0].num.term[0].coef) : 0;
+        opening = s > 0 ? "up" : s < 0 ? "down" : "linear";
+    }
+    ck_next_line();
+    if (!ck_word("closed-sublevel") || !ck_word(opening) || !ck_word(normal || student ? "positive-variance" : bounded ? "closed-domain" : "all-real")) {
+        ck_reject("verso, estremi o dominio del sottolivello errati"); return;
+    }
+    ck_quadratic_regions(opening,normal || student || bounded);
+    if (ck_status != CK_ACCEPTED) return;
+    ck_next_line();
+    if (!ck_word("end")) ck_reject("manca la fine del certificato sul sottolivello");
+}
+
+/* 21m. Per A,B>0 il prodotto x^A(1-x)^B H(x) vale zero a entrambi
+ * gli estremi per qualsiasi polinomio H. La sua derivata divisa per
+ * x^{A-1}(1-x)^{B-1} è LH=x(1-x)H'+(A-(A+B)x)H. Quindi un'identità
+ * D(g-m)=LH implica E[g]=m, se D non si annulla. Si usa il prodotto
+ * positivo D=(A+B)...(A+B+grado(g)-1). Il divisore letterale di m deve
+ * dividere D: cancellare un polo del risultato sarebbe scorretto. */
+static void ck_check_beta_update(void) {
+    const CkNode *x=ck_read_voice("variable");
+    const char *names[]={"prior-left","prior-right","successes","failures","target",
+                         "posterior-left","posterior-right","mean","witness"};
+    const CkNode *arg[9];
+    if (!x || x->kind!=CK_LETTER || !ck_risk_polynomial(x)) { ck_reject("variabile beta non valida"); return; }
+    for (int i=0; i<9; i++) {
+        arg[i]=ck_read_voice(names[i]);
+        if (!arg[i] || (i!=4 && i!=8 && ck_mentions(arg[i],x->name))) { ck_reject("dipendenza non valida dal parametro beta"); return; }
+        if (i==7 && arg[i]->kind==CK_DIV) {
+            if (ck_risk_polynomial(arg[i]->a) && ck_risk_polynomial(arg[i]->b)) continue;
+        }
+        if (!ck_risk_polynomial(arg[i])) { ck_reject("serve un polinomio definito su tutto il supporto"); return; }
+    }
+    CkRat shape[2];
+    for (int i=0; i<2; i++) {
+        CkRat count=ck_eval(arg[i+2]);
+        CkNum number;
+        if (ck_c_rational(count,&number) && (number.num<0 || number.den!=1)) { ck_reject("conteggio non naturale"); return; }
+        shape[i]=ck_rat_add(ck_eval(arg[i]),count,0);
+        if ((ck_c_rational(shape[i],&number) && number.num<=0) ||
+            ck_rat_add(shape[i],ck_eval(arg[i+5]),1).num.count) { ck_reject("forma a posteriori errata"); return; }
+    }
+    CkRat total=ck_rat_add(shape[0],shape[1],0), variable=ck_eval(x), one=ck_rat_int(1);
+    CkRat target=ck_rat_plain(ck_eval(arg[4])), scale=one;
+    int v=ck_var_letter(x->name), degree=0;
+    for (int i=0; i<target.num.count; i++) if (degree<target.num.term[i].e[v]) degree=target.num.term[i].e[v];
+    for (int k=0; k<degree && ck_status==CK_ACCEPTED; k++)
+        scale=ck_rat_mul(scale,ck_rat_add(total,ck_rat_int(k),0));
+    if (arg[7]->kind==CK_DIV) {
+        CkRat denominator=ck_rat_plain(ck_eval(arg[7]->b));
+        if (!denominator.num.count || !ck_poly_divides(denominator.num,ck_rat_plain(scale).num,NULL)) {
+            ck_reject("il risultato beta introduce un polo"); return;
+        }
+    }
+    ck_derived=0;
+    ck_dx=x->name;
+    CkRat h=ck_rat_plain(ck_eval(arg[8]));
+    CkRat lh=ck_rat_mul(ck_rat_mul(variable,ck_rat_add(one,variable,1)),ck_rat_derivative(h));
+    lh=ck_rat_add(lh,ck_rat_mul(ck_rat_add(shape[0],ck_rat_mul(total,variable),1),h),0);
+    CkRat difference=ck_rat_mul(scale,ck_rat_add(target,ck_eval(arg[7]),1));
+    if (ck_rat_add(difference,lh,1).num.count) { ck_reject("il testimone non verifica il momento beta"); return; }
+    ck_next_line();
+    if (!ck_word("end")) ck_reject("manca la fine del certificato beta");
+}
+
+/* =============================================================================
  * 15. CONTROLLO DI UN CERTIFICATO
  * ============================================================================
  *
@@ -13774,6 +15048,72 @@ static void ck_read_certificate(CkCertificate *cert) {
             ck_check_structure(kind);
             return;
         }
+
+    if (ck_word("beta-update")) {
+        cert->checked = 1;
+        ck_check_beta_update();
+        return;
+    }
+    if (ck_word("quadratic-set")) {
+        cert->checked = 1;
+        ck_check_quadratic_set();
+        return;
+    }
+    if (ck_word("thinning")) {
+        cert->checked = 1;
+        ck_check_thinning();
+        return;
+    }
+    if (ck_word("tail-expectation")) {
+        cert->checked = 1;
+        ck_check_tail_expectation();
+        return;
+    }
+    if (ck_word("transport-cost")) {
+        cert->checked = 1;
+        ck_check_transport_cost();
+        return;
+    }
+    if (ck_word("binomial-mean")) {
+        cert->checked = 1;
+        ck_check_binomial_mean();
+        return;
+    }
+    if (ck_word("cdf-integral")) {
+        cert->checked = 1;
+        ck_check_cdf_integral();
+        return;
+    }
+    if (ck_word("order-interval")) {
+        cert->checked = 1;
+        ck_check_order_interval();
+        return;
+    }
+    if (ck_word("affine-competitor")) {
+        cert->checked = 1;
+        ck_check_affine_competitor();
+        return;
+    }
+    if (ck_word("bernoulli-blocks")) {
+        cert->checked = 1;
+        ck_check_bernoulli_blocks();
+        return;
+    }
+    if (ck_word("quantile-risk")) {
+        cert->checked = 1;
+        ck_check_quantile_risk();
+        return;
+    }
+    if (ck_word("finite-estimation")) {
+        cert->checked = 1;
+        ck_check_finite_estimation();
+        return;
+    }
+    if (ck_word("binomial")) {
+        cert->checked = 1;
+        ck_check_binomial();
+        return;
+    }
 
     /* Una tabella dei segni: anche lei si controlla mentre la si legge
      * (capitolo 12). */

@@ -1,0 +1,42 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Power against a distinct simple alternative}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+In Chapter 6, Exercise 1 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions}, fix a most powerful test of size $0<a<1$ and
+distinct null and alternative laws. Show that its power exceeds $a$.
+The first item takes an event on which the laws differ and compares it
+with its complement. Here $L$ is strict order, $f,g$ are the null and
+alternative probabilities and $h(x)=1-x$. Denote the two probabilities
+of the event produced by $u<v$.
+
+To construct a competing randomized test, toss two independent coins
+of success probability $a$, independently of all observations. Reject on
+two heads. On heads then tails, reject if the observation belongs to the
+chosen event. On tails then heads, reject with the known probability $1-u$.
+Accept on two tails. These disjoint cases define a valid test even if
+$u=0$ or $v=1$. The next three items compute its null size, factor the
+difference between its alternative power and size, and test the sign
+of the randomization weight.
+
+In the last item $s$ is the power of this competitor, $b$ the optimal
+power at the same size, $k=a(1-a)$ and $z=0$. The operations $d,m$ are
+subtraction and multiplication on the real numbers; $L,W$ denote strict
+and weak order. The size calculation authorizes comparison with the
+most powerful test. The factorization supplies the difference $d(s,a)$.
+\begin{enumerate}
+\item $\displaystyle (L\subseteq V\times V\land f\colon E\to V\land g\colon E\to V\land c\colon E\to E\land h\colon V\to V\land p\in E\land f(p)\ne g(p)\land\forall x,y\in V\ ((x=y\lor(x,y)\in L\lor(y,x)\in L))\land\forall x,y\in V\ (((x,y)\in L\implies(h(y),h(x))\in L))\land\forall e\in E\ (f(c(e))=h(f(e))\land g(c(e))=h(g(e))))\implies \exists e\in E\ ((f(e),g(e))\in L)$
+\item $\displaystyle a^2+a(1-a)(u+1-u)=a$
+\item $\displaystyle a^2+a(1-a)(v+1-u)-a=a(1-a)(v-u)$
+\item $\displaystyle \forall a\in\mathbb{R}\ ((0<a\land a<1)\implies a(1-a)>0)$
+\item $\displaystyle (L\subseteq V\times V\land W\subseteq V\times V\land d\colon V\times V\to V\land m\colon V\times V\to V\land z\in V\land k\in V\land u\in V\land v\in V\land a\in V\land s\in V\land b\in V\land \forall x,y\in V\ (((x,y)\in L\iff(z,d(y,x))\in L))\land \forall x,y\in V\ (((z,x)\in L\land(z,y)\in L\implies(z,m(x,y))\in L))\land \forall x,y,t\in V\ (((x,y)\in L\land(y,t)\in W\implies (x,t)\in L))\land(u,v)\in L\land (z,k)\in L\land d(s,a)=m(k,d(v,u))\land(s,b)\in W)\implies(a,b)\in L$
+\end{enumerate}
+\end{document}

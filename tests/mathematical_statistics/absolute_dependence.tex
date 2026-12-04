@@ -1,0 +1,41 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Zero covariance and dependence for an absolute value}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+In Chapter 1, Exercise 25 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions}, $X$ has a density symmetric about zero and a
+finite second moment. Put $Y=|X|$. Determine their covariance and test
+independence. Symmetry gives $X$ and $-X$ the same law. The first item
+tests oddness of the product $X|X|$. This product is integrable since its
+absolute value is $X^2$.
+
+In the second item $R$ denotes equality in distribution, $n$ negates a
+random variable, $h$ negates a real number and $m$ takes an expectation.
+A measurable map preserves equality of laws, and integrable variables
+with the same law have equal expectations. The conclusion applies to
+both $g(u)=u$ and $g(u)=u|u|$. In particular both terms in
+$E[XY]-E[X]E[Y]$ vanish.
+
+For independence consider the events $\{|X|\le s\}$. Their probabilities
+are continuous for $s\ge0$, because $X$ has a density; they start at zero
+and approach one. By the intermediate value theorem one such event $e$
+has probability $1/2$. It belongs to both observation fields. The third
+item checks every probability strictly between zero and one. In the
+last item $A=\sigma(X)$ and $B=\sigma(Y)$, $d$ is event intersection, $p$
+is probability and $m$ is multiplication. The conclusion tests independence
+in its definition on pairs of events.
+\begin{enumerate}
+\item $\displaystyle \forall x\in\mathbb{R}\ ((-x)\left|-x\right|=-\left(x\left|x\right|\right))$
+\item $\displaystyle (R\subseteq V\times V\land g\colon V\to V\land n\colon V\to V\land m\colon V\to W\land h\colon W\to W\land x\in V\land z\in W\land (x,n(x))\in R\land \forall u,v\in V\ (((u,v)\in R\implies(g(u),g(v))\in R))\land \forall u,v\in V\ (((u,v)\in R\implies m(u)=m(v)))\land\forall u\in V\ (m(n(u))=h(m(u)))\land \forall t\in W\ ((t=h(t)\implies t=z))\land g(n(x))=n(g(x)))\implies m(g(x))=z$
+\item $\displaystyle \forall p\in\mathbb{R}\ ((0<p\land p<1)\implies p^2\ne p)$
+\item $\displaystyle (A\subseteq E\land B\subseteq E\land d\colon E\times E\to E\land p\colon E\to V\land m\colon V\times V\to V\land e\in E\land e\in A\land e\in B\land d(e,e)=e\land m(p(e),p(e))\ne p(e))\implies \lnot\forall x\in A\ \forall y\in B\ (p(d(x,y))=m(p(x),p(y)))$
+\end{enumerate}
+\end{document}

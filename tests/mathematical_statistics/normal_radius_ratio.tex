@@ -1,0 +1,40 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Joint density of a squared radius and a ratio}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+In Chapter 1, Exercise 17 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions}, $X,Y$ are independent standard normals.
+Use $u=x^2+y^2$ and $v=x/y$. The omitted axis $y=0$ has probability zero.
+Each $(u,v)$ with $u>0$ has two preimages:
+$y=\pm\sqrt{u/(1+v^2)}$, $x=vy$. They have the same normal density
+$e^{-u/2}/(2\pi)$. The first items verify the radius after substitution,
+the two gradients and the forward determinant. Its absolute value is
+$2(1+v^2)$, strictly positive. Sum the equal contributions of the two
+branches using the change of variables formula.
+
+Writing $h=e^{-u/2}$ and $t=\pi$, the factorization separates the
+joint density into $e^{-u/2}/2$ for the squared radius and
+$1/(\pi(1+v^2))$ for the ratio. Truncate each integral at a finite upper bound and take its limit.
+Use symmetry for the Cauchy density.
+The support is the Cartesian product $(0,\infty)\times\mathbb R$,
+so the factors are the marginals and the transformed variables are independent.
+\begin{enumerate}
+\item $\displaystyle \frac{u}{1+v^2}v^2+\frac{u}{1+v^2}=u$
+\item $\displaystyle f(x,y)=x^2+y^2\implies\nabla f=(2x,2y)$
+\item $\displaystyle f(x,y)=\frac{x}{y}\implies\nabla f=(\frac{1}{y},-\frac{x}{y^2})$
+\item $\displaystyle 2x\frac{-x}{y^2}-2y\frac{1}{y}=-2(1+(x/y)^2)$
+\item $\displaystyle \frac{2h}{2t\cdot2(1+v^2)}=\frac h2\cdot\frac{1}{t(1+v^2)}$
+\item $\displaystyle \int_0^{b}\frac{e^{-x/2}}{2}\,dx$
+\item $\displaystyle \lim_{x\to+\infty}(1-e^{-x/2})$
+\item $\displaystyle \int_0^{b}\frac{1}{1+x^2}\,dx$
+\item $\displaystyle \lim_{x\to+\infty}\arctan x$
+\end{enumerate}
+\end{document}

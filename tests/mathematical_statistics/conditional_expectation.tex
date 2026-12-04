@@ -1,0 +1,23 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Conditional expectation on nested sigma fields}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+Chapter 1, Exercise 36 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions} asks for the first two identities. The remaining items test idempotence and transitive inclusion. Here $L^1$ consists
+of integrable random variables modulo almost sure equality. Each named field
+is a sub-sigma-field of the underlying probability space.
+\begin{enumerate}
+\item $\displaystyle X\in L^{1}\land\mathcal{A}\subseteq\mathcal{B}\implies \mathbb{E}[\mathbb{E}[X\mid\mathcal{B}]\mid\mathcal{A}]=\mathbb{E}[X\mid\mathcal{A}]$
+\item $\displaystyle X\in L^{1}\land\mathcal{A}\subseteq\mathcal{B}\implies \mathbb{E}[\mathbb{E}[X\mid\mathcal{A}]\mid\mathcal{B}]=\mathbb{E}[X\mid\mathcal{A}]$
+\item $\displaystyle X\in L^{1}\implies \mathbb{E}[\mathbb{E}[X\mid\mathcal{G}]\mid\mathcal{G}]=\mathbb{E}[X\mid\mathcal{G}]$
+\item $\displaystyle X\in L^{1}\land\mathcal{A}\subseteq\mathcal{B}\land\mathcal{B}\subseteq\mathcal{C}\implies \mathbb{E}[\mathbb{E}[X\mid\mathcal{C}]\mid\mathcal{A}]=\mathbb{E}[X\mid\mathcal{A}]$
+\end{enumerate}
+\end{document}

@@ -1,0 +1,44 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Exact confidence sets from normal pivots}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+Chapter 7, Exercise 1 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions} asks when Fieller's set for a ratio of two normal
+means is bounded, splits into two rays or covers the entire line. Write
+$a,b$ for the observed sample means, $c,d,h$ for the two sample variances
+(first and second) and their covariance (in the order $c,d,h$).
+At a candidate ratio $x$, take the contrast of the second observation
+minus $x$ times the first. Its sample mean and corrected sample variance
+are the two arguments below. At the true ratio the contrasts are iid
+centered normals with positive variance, and the denominator population
+mean is nonzero. Include the linear case and keep track of any candidate
+at which the observed denominator is zero.
+
+Exercise 2 asks for a pivot and a confidence interval in a normal model
+with mean and variance both equal to the unknown positive parameter.
+The next request specifies the two population moments. In both questions
+$n$ denotes the sample size and $1-\alpha$ the confidence level. The
+remaining items vary the data or test the assumptions.
+\begin{enumerate}
+\item $\displaystyle \operatorname{StudentContrastCI}_{n,x}(b-ax,d-2hx+cx^2)$
+\item $\displaystyle \operatorname{NormalMeanCI}_{n,x}(x,x)$
+\item $\displaystyle \operatorname{NormalMeanCI}_{3,y}(2y+1,4)$
+\item $\displaystyle \operatorname{StudentContrastCI}_{2,x}(1-x,0)$
+\item $\displaystyle \operatorname{NormalMeanCI}_{1,x}(x,0)$
+\item $\displaystyle \operatorname{NormalMeanCI}_{n,x}(x^2,1)$
+\item $\displaystyle \operatorname{NormalMeanCI}_{n,x}(x+0/x,x)$
+\item $\displaystyle \operatorname{StudentContrastCI}_{1,x}(x,1)$
+\item $\displaystyle \operatorname{NormalMeanCI}_{x,x}(x,1)$
+\item $\displaystyle \operatorname{NormalMeanCI}_{n,x}(t+x,1)$
+\item $\displaystyle \operatorname{NormalMeanCI}_{n,x}(x,k)$
+\item $\displaystyle \operatorname{NormalMeanCI}_{n,x}(x,-1-x^2)$
+\end{enumerate}
+\end{document}

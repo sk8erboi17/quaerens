@@ -1,0 +1,20 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Missing assumptions in the sufficiency argument}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+These variants of the function-space implication omit, respectively,
+completeness and the mean-preserving property of conditional expectation.
+A finite countermodel suffices to refute each weakened implication.
+\begin{enumerate}
+\item $\displaystyle (S\subseteq V\land T\subseteq V\land M\subseteq V\land S\subseteq T\land z\in V\land c\colon V\to V\land d\colon V\times V\to V\land \forall x\in T\ (c(x)\in S)\land \forall x,y\in T\ (d(x,y)\in T)\land \forall x\in T\ (d(x,c(x))\in M)\land \forall x,y\in V\ ((d(x,y)=z\implies x=y)))\implies (S=T\land \forall x\in S\ ((x\in M\implies x=z)))$
+\item $\displaystyle (S\subseteq V\land T\subseteq V\land M\subseteq V\land S\subseteq T\land z\in V\land c\colon V\to V\land d\colon V\times V\to V\land \forall x\in T\ ((x\in M\implies x=z))\land \forall x\in T\ (c(x)\in S)\land \forall x,y\in T\ (d(x,y)\in T)\land \forall x,y\in V\ ((d(x,y)=z\implies x=y)))\implies (S=T\land \forall x\in S\ ((x\in M\implies x=z)))$
+\end{enumerate}
+\end{document}

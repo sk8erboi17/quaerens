@@ -1,0 +1,36 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{The binomial score interval and its length}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+In Chapter 7, Exercise 37 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions}, write $t$ for the observed fraction of successes
+and $k=z_{1-\alpha/2}^2/n>0$. Invert the score acceptance region, including
+the possible observations $t=0,1$. For $x<0$ or $x>1$ its right side
+$kx(1-x)$ is negative, so its real solutions are automatically probabilities.
+
+Compare the interval with the Wald interval of squared length $4ku$,
+where $u=t(1-t)$. The squared distance between the two roots of
+$Ax^2+Bx+C$ is $D/A^2$ for positive $A$ and nonnegative discriminant $D$.
+The second item rewrites $D$ in terms of $u$, which is nonnegative.
+The third computes the difference of the squared lengths multiplied by
+$(1+k)^2/k^2$. The fourth checks the positive denominators. Invert the
+length comparison in the feasible variable $u$ and simplify its cutoff.
+Thus Wald is at least as long precisely when $u\ge 1/(8+4k)$.
+Both operations preserve equality at the threshold.
+\begin{enumerate}
+\item $\displaystyle \operatorname{QuadraticSublevel}_{x\in[0,1]}((t-x)^2-kx(1-x))$
+\item $\displaystyle (2t+k)^2-4(1+k)t^2=k(4t(1-t)+k)$
+\item $\displaystyle \frac{4ku(1+k)^2-k(4u+k)}{k^2}=(8+4k)u-1$
+\item $\displaystyle \forall k\in\mathbb{R}\ (k>0\implies(8+4k>0\land 1+k>0))$
+\item $\displaystyle \operatorname{QuadraticSublevel}_{u\in[0,1/4]}((4u+k)-4u(1+k)^2)$
+\item $\displaystyle \frac{-k}{-8k-4k^2}=\frac{1}{8+4k}$
+\end{enumerate}
+\end{document}

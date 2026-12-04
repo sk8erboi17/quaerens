@@ -1,0 +1,43 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\title{Almost sure and Gaussian limits for a binomial logarithm}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+Chapter 1, Exercise 61 of Jun Shao's \emph{Mathematical Statistics:
+Exercises and Solutions} specifies $X_n\sim\mathrm{Bin}(n,p)$,
+$0<p<1$, without specifying the joint law across $n$. Define $Y_n$ as
+$\log(X_n/n)$ for a positive count and one otherwise. Compute the fourth
+central moment of $X_n/n$. The second identity writes the resulting
+formula as $A(p)/n^2+B(p)/n^3$. For fixed $p$, its absolute value is
+at most $(|A|+|B|)/n^2$. Markov's inequality at any fixed positive
+deviation has a summable upper bound: the next two items give a
+telescoping majorant for the square reciprocal for $n\ge2$.
+The first Borel--Cantelli lemma at all positive reciprocal integer
+thresholds gives $X_n/n\to p$ almost surely for any coupling. In
+particular the count is eventually positive and $Y_n\to\log p$
+almost surely.
+
+Within each marginal law the count is a sum of $n$ iid Bernoulli
+variables. Thus the usual iid central limit theorem gives the centered
+sample-proportion limit with variance $p(1-p)$, also checked by the
+second moment calculation. Apply the delta method to the logarithm on
+a neighborhood of $p$. The last two items compute the derivative and
+the asymptotic variance. The exceptional value at zero is eventually
+irrelevant almost surely.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}((X/n-p)^4)$
+\item $\displaystyle \frac{3np^4-6np^3-6p^4+3np^2+12p^3-7p^2+p}{n^3}=\frac{3p^2(1-p)^2}{n^2}+\frac{p(1-p)(1-6p(1-p))}{n^3}$
+\item $\displaystyle \forall x\in\mathbb{R}\ (x\ge2\implies\frac{1}{x^2}\le\frac{1}{x(x-1)})$
+\item $\displaystyle \frac{1}{n(n-1)}=\frac{1}{n-1}-\frac1n$ for every integer $n\ge 2$.
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}((X/n-p)^2)$
+\item $\displaystyle \frac{d}{dx}\ln x$
+\item $\displaystyle \frac{p(1-p)}{p^2}=\frac{1-p}{p}$
+\end{enumerate}
+\end{document}
