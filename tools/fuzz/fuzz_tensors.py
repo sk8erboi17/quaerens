@@ -7,9 +7,12 @@ Uso:
         genera enunciati a caso, veri, falsi e fuori linguaggio, e confronta i
         verdetti del programma con l'oracolo;
 
-    python3 -I fuzz_tensors.py data <mathresearcher> <file .tex> <true|false|beyond> <cartella di lavoro>
-        giudica con l'oracolo gli enunciati di un file di tests/tensor_calculus/
-        (il terzo conto sui dati presi dai libri) e li confronta con il programma;
+    python3 -I fuzz_tensors.py data <mathresearcher> <dati> <true|false|beyond> <cartella di lavoro>
+        giudica con l'oracolo gli enunciati di un blocco di dati del calcolo
+        tensoriale (il terzo conto sui dati presi dai libri) e li confronta con
+        il programma. <dati> e un file .tex, oppure il nome di un blocco di
+        tests/all.tex (index_identities, o il percorso che aveva quando era un
+        file);
 
     python3 -I fuzz_tensors.py certificates <checker> <seme> <quanti> <cartella di lavoro>
         scrive certificati giusti e sbagliati (affermazione, punto, valori,
@@ -1940,10 +1943,26 @@ def main_statements(program, seed, count, work):
     return 1 if bugs else 0
 
 
+def data_text(path):
+    """Il testo dei dati path: il file, se esiste, altrimenti il blocco di tests/all.tex che
+    ha il nome di path senza cartella ed estensione (la riga "% FILE: <nome>")."""
+    if os.path.isfile(path):
+        return open(path, encoding="utf-8").read()
+    name = os.path.splitext(os.path.basename(path))[0]
+    repository = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    text = open(os.path.join(repository, "tests", "all.tex"), encoding="utf-8").read()
+    marker = "\n% FILE: " + name + "\n"
+    if marker not in text:
+        sys.exit("no file and no block of tests/all.tex named " + path)
+    start = text.index(marker) + len(marker)
+    end = text.find("\n% FILE: ", start)
+    return text[start:end if end >= 0 else len(text)]
+
+
 def main_data(program, path, expected, work):
-    text = open(path, encoding="utf-8").read()
+    text = data_text(path)
     texts = re.findall(r"\\item \$\\displaystyle (.*)\$\s*$", text, re.M)
-    code, verdicts = run_program(program, texts, os.path.join(work, "data_" + os.path.basename(path)))
+    code, verdicts = run_program(program, texts, os.path.join(work, "data_" + os.path.splitext(os.path.basename(path))[0] + ".tex"))
     if code not in (0, 1) or len(verdicts) != len(texts):
         print("BUG: expected %d verdicts, got %d (exit %d)" % (len(texts), len(verdicts), code))
         return 1

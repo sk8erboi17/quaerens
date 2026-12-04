@@ -136,9 +136,12 @@ typedef enum {
                  lettera f, a = argomento */
     N_DERIV   /* segno di derivata di Leibniz dentro un'espressione (9d):
                  name = la variabile x, value = l'ordine (un numero da 1 in
-                 su), a = la funzione da derivare. Lo crea solo il lettore, e
-                 il motore lo sostituisce con la derivata prima di ogni conto
-                 (27j): eval() e le altre letture dell'albero non lo trattano */
+                 su), a = la funzione da derivare; per una derivata n-esima
+                 value = 0 e b = la lettera n dell'ordine, un nodo N_VAR. Lo
+                 crea solo il lettore, e il motore lo sostituisce con la
+                 derivata prima di ogni conto (27j), tranne la n-esima, che
+                 rifiuta: eval() e le altre letture dell'albero non lo
+                 trattano */
 } NodeKind;
 
 /* Le funzioni che il parser riconosce. Il secondo argomento, quando esiste, è
@@ -853,7 +856,7 @@ static Node *parse_defined_function(void) {
  * delle lettere d e x, \frac{d}{dx} x^{2} = x sarebbe un'uguaglianza vera,
  * (1/x) x^2 = x, e il programma "dimostrerebbe" che la derivata di x^2 è x.
  * È successo, con un \displaystyle davanti che questa funzione non saltava:
- * vedi tests/derivatives/false_nth_derivatives.tex. */
+ * vedi il blocco false_nth_derivatives di tests/all.tex. */
 static int starts_with_derivative(const char *text) {
     static const char *const fraction[] = {"\\frac", "\\dfrac", "\\tfrac"};
     static const char *const style[] = {"\\displaystyle", "\\textstyle"};
@@ -958,19 +961,24 @@ static Node *parse_derived_function(void) {
 
 /* 9d. leibniz term dentro un'espressione: il nodo N_DERIV, con la funzione
  * da derivare che segue il segno (parse_derived_function()).
- * Il token corrente è il \frac del segno. Dentro un'espressione l'ordine
- * deve essere un numero: una derivata n-esima chiede l'induzione del
- * capitolo 27, che parte solo da un enunciato che comincia con il segno.
- * Senza una funzione dopo il segno, \frac{d}{dx} = \frac{1}{x}, parse_term()
- * trova il simbolo inatteso e l'errore di sintassi resta. */
+ * Il token corrente è il \frac del segno. L'ordine è un numero, oppure una
+ * lettera, \frac{d^{n}}{dx^{n}}: una derivata n-esima, che nessun conto sa
+ * fare e che chiede l'induzione del capitolo 27. Il nodo la porta lo stesso,
+ * con la lettera in b, perché chi legge un enunciato con i quantificatori
+ * deve sapere che n vi compare (18n-2); chi deve calcolarla la rifiuta
+ * (27j). Senza una funzione dopo il segno, \frac{d}{dx} = \frac{1}{x},
+ * parse_term() trova il simbolo inatteso e l'errore di sintassi resta. */
 static Node *parse_derivative_sign(void) {
     int variable, order;
     long long times;
     parse_leibniz(&variable, &order, &times);
-    if (order) { syntax("dentro un'espressione l'ordine di una derivata deve essere un numero, come in \\frac{d^{2}}{dx^{2}}"); return node_num(0); }
     Node *node = node_new(N_DERIV, parse_derived_function(), NULL);
     node->name = variable;
-    node->value = times;
+    node->value = order ? 0 : times;
+    if (order) {
+        node->b = node_new(N_VAR, NULL, NULL);
+        node->b->name = order;
+    }
     return node;
 }
 
@@ -10023,7 +10031,7 @@ static int parse_linear_statement(const char *text, LinearStatement *st, MatrixS
  * 21. LETTURA DEGLI ENUNCIATI DA UN FILE .tex
  * ============================================================================
  *
- * Il formato è quello dei file in tests/: un documento LaTeX in cui ogni
+ * Il formato è quello dei dati in tests/all.tex: un documento LaTeX in cui ogni
  * \item di un elenco è un enunciato. Un \item vale come enunciato se comincia
  * con una formula in evidenza, preceduta eventualmente da spazi e commenti
  * LaTeX, in una di queste due forme:
@@ -10049,14 +10057,16 @@ static int parse_linear_statement(const char *text, LinearStatement *st, MatrixS
  * Il testo che segue la formula nello stesso \item può indicare da dove parte
  * l'induzione, per esempio "per ogni intero $n\ge 2$": la prima formula
  * "lettera \ge numero" dà la variabile di induzione e il caso base. In sua
- * assenza la variabile è n e il caso base lo sceglie prove(). Del resto di
- * quel testo il programma capisce solo le parole di "per ogni intero ... con
- * ...", e riconosce come commento un inciso tra parentesi che non restringe
- * nulla, come "(nucleo di Dirichlet)". Ogni altra cosa è una condizione che
- * non sa leggere, che sia una formula come "$a>0$" o una parola come "pari":
- * l'enunciato può ancora essere dimostrato, ma non dichiarato falso. Una formula con un segno = è
- * un'altra uguaglianza, e la risposta è NON SUPPORTATO: l'\item non è un solo
- * enunciato.
+ * assenza la variabile è n e il caso base lo sceglie prove(). Il resto di
+ * quel testo può solo restringere l'enunciato: il lettore accetta ipotesi
+ * aperte da "per", "con", "se"..., fatte di condizioni unite da "e", e
+ * riconosce come commento un inciso tra parentesi che non restringe nulla,
+ * come "(nucleo di Dirichlet)" (read_conditions(), 21d-21f). Una condizione
+ * che non sa leggere, che sia una formula come "$a>0$" o una parola come
+ * "pari", lascia l'enunciato dimostrabile ma non falso. Ciò che può
+ * allargarlo o aggiungergli una tesi, come "oppure", "e inoltre $2<1$" o
+ * una formula con un segno =, rende l'\item indecidibile, e la risposta è
+ * NON SUPPORTATO.
  *
  * Un \item che comincia con del testo, o con una formula in linea senza
  * \displaystyle, è un enunciato in prosa: non c'è una formula sola da
@@ -10105,10 +10115,10 @@ static const char *tex_find(const char *from, const char *to, const char *litera
     return NULL;
 }
 
-/* Le parole che, nel testo dopo una formula, non dicono nulla dell'enunciato:
- * quelle di "per ogni intero ... con ...", in italiano e in inglese. Ogni
- * altra parola può essere una condizione, come "pari" o "primo", e il
- * programma non la capisce. */
+/* Le parole che, tra le ipotesi di una successione definita per ricorrenza
+ * (21b), non dicono nulla dell'enunciato: quelle di "per ogni intero ... con
+ * ...", in italiano e in inglese. Ogni altra parola può essere una
+ * condizione, come "pari" o "primo", e il programma non la capisce. */
 static const char *const plain_words[] = {"per", "ogni", "intero", "interi", "con", "e", "ed",
                                           "for", "every", "all", "integer", "integers", "with", "and"};
 
@@ -10219,25 +10229,204 @@ static int harmonic_abbreviation(const char *from, const char *to, int index) {
            last->b->name == index;
 }
 
+/* Un enunciato letto da un \item: la formula e ciò che il testo dice su dove
+ * parte l'induzione. formula e presa in prestito dal deposito del lettore,
+ * fino alla successiva read_item; chi la conserva deve copiarla. */
+typedef struct {
+    const char *formula;        /* formula LaTeX terminata da '\0', presa in prestito */
+    int variable;               /* variabile di induzione */
+    int has_base;               /* 1 se il testo indica il caso base */
+    int conditional;            /* 1 se il testo pone una condizione non letta */
+    unsigned long long restricted;  /* le lettere che le condizioni non lette
+                                   restringono, una per bit (letter_bit()):
+                                   tutte, se una condizione a parole non dice
+                                   a quale lettera si applica */
+    int restricted_angle;       /* angolo iniziale della ricorrenza, oppure zero */
+    int quarter_turn;           /* 1 per (0,pi/2), 0 per [0,pi] */
+    char convention[64];        /* eventuale uguaglianza numerica aggiuntiva da verificare */
+    int positive_parameter;     /* parametro dichiarato positivo prima della formula */
+    int inline_identity;        /* identità in linea seguita dal quantificatore intero */
+    int acute_angle;            /* lettera con 0 < x < pi/2 nel suffisso, oppure zero */
+    int remark;                 /* 1 se un inciso tra parentesi è stato letto come commento */
+    long long base;             /* il caso base, se has_base */
+} Item;
+
+/* Il bit di una lettera latina in un insieme di lettere: le minuscole nei
+ * bit da 0 a 25, le maiuscole in quelli da 26 a 51. Ogni altro carattere non
+ * ha bit, e vale 0. */
+static unsigned long long letter_bit(int c) {
+    if (c >= 'a' && c <= 'z') return 1ULL << (c - 'a');
+    if (c >= 'A' && c <= 'Z') return 1ULL << (26 + c - 'A');
+    return 0;
+}
+
+/* Le lettere della formula [from, to), come insieme di bit (letter_bit()):
+ * quelle fuori dai nomi dei comandi, quindi la x di "\cos x" ma non le
+ * lettere di \cos. Quelle tra le graffe di un comando contano: la R di
+ * \mathbb{R} è una lettera in più, che chi chiama può solo usare per essere
+ * più prudente. */
+static unsigned long long formula_letters(const char *from, const char *to) {
+    unsigned long long letters = 0;
+    for (const char *p = from; p < to; p++) {
+        if (*p == '\\') {
+            while (p + 1 < to && isalpha((unsigned char)p[1])) p++;
+            continue;
+        }
+        letters |= letter_bit((unsigned char)*p);
+    }
+    return letters;
+}
+
+/* Ritorna 1 se nella formula una delle lettere di letters (un insieme di bit,
+ * letter_bit()) può essere legata: l'indice di una somma o di un prodotto,
+ * la variabile di un limite, di un quantificatore, di un insieme descritto da
+ * una condizione o di un integrale.
+ *
+ * Perché serve. Una condizione scritta dopo la formula restringe i casi di
+ * cui la formula parla solo se riguarda una lettera libera: "con $a > 0$"
+ * sotto una somma che ha a per parametro. Su una lettera legata cambia
+ * invece che cosa la formula dice: "con $k > 2$" sotto una somma su k ne
+ * toglie dei termini, "con $x > 0$" dopo "\exists x\ x < 0" lo rende falso.
+ *
+ * La lettura è prudente, perché sbagliare in questa direzione costa solo un
+ * verdetto in meno. È legata:
+ *   - ogni lettera nel pedice di un comando (\sum_{k=1}, \lim_{x \to 0},
+ *     \max_{x}, anche l'estremo a di \int_{a}), tranne \log_{a}, la cui base
+ *     è un numero e non una variabile;
+ *   - la prima lettera dopo \forall, \exists, \nexists;
+ *   - ogni lettera tra \{ e \mid, | o : (un insieme descritto da una
+ *     condizione); tra \{ e \} non c'è condizione, e nulla è legato;
+ *   - se la formula ha un integrale, ogni lettera dopo una d isolata (dx). */
+static int binds_letters(const char *formula, unsigned long long letters) {
+    unsigned long long bound = 0, differentials = 0;
+    int integral = 0;
+    for (const char *p = formula; *p; ) {
+
+        /* Fuori dai comandi conta solo il differenziale: una d che non è la
+         * fine di una parola, seguita da una lettera. */
+        if (*p != '\\') {
+            if (*p == 'd' && (p == formula || !isalpha((unsigned char)p[-1]))) differentials |= letter_bit((unsigned char)p[1]);
+            p++;
+            continue;
+        }
+
+        /* Il nome del comando. Una barra seguita da altro, come \{, \, o \\,
+         * ha un nome vuoto. */
+        const char *name = ++p;
+        while (isalpha((unsigned char)*p)) p++;
+        size_t length = (size_t)(p - name);
+        if (length == 0) {
+            if (*p == '{') {
+                const char *q = p + 1;
+                while (*q && strncmp(q, "\\mid", 4) != 0 && *q != '|' && *q != ':' && strncmp(q, "\\}", 2) != 0) q++;
+                if (*q && strncmp(q, "\\}", 2) != 0) bound |= formula_letters(p + 1, q);
+            }
+            if (*p) p++;
+            continue;
+        }
+        if (length >= 3 && memcmp(p - 3, "int", 3) == 0) integral = 1;  /* \int, \iint, \oint */
+        if ((length == 6 && (memcmp(name, "forall", 6) == 0 || memcmp(name, "exists", 6) == 0)) ||
+            (length == 7 && memcmp(name, "nexists", 7) == 0)) {
+            const char *q = p;
+            while (*q && !isalpha((unsigned char)*q)) q++;
+            bound |= letter_bit((unsigned char)*q);
+        }
+
+        /* Il pedice del comando, anche dopo \limits: fino alla graffa che
+         * chiude, o un solo carattere. */
+        const char *q = p;
+        while (isspace((unsigned char)*q)) q++;
+        if (strncmp(q, "\\limits", 7) == 0) q += 7;
+        while (isspace((unsigned char)*q)) q++;
+        if (*q != '_' || (length == 3 && memcmp(name, "log", 3) == 0)) continue;
+        q++;
+        while (isspace((unsigned char)*q)) q++;
+        const char *stop = q;
+        if (*q == '{') {
+            int depth = 0;
+            do {
+                if (*stop == '{') depth++;
+                else if (*stop == '}') depth--;
+                stop++;
+            } while (*stop && depth > 0);
+        } else if (*q) {
+            stop = q + 1;
+        }
+        bound |= formula_letters(q, stop);
+    }
+    if (integral) bound |= differentials;
+    return (bound & letters) != 0;
+}
+
+/* Le parole del testo dopo una formula, divise per ruolo (vedi
+ * read_conditions()). Sono poche apposta: una parola che non sta in nessuna
+ * lista può voler dire qualsiasi cosa, anche "oppure" o "inoltre", e il
+ * programma non prova a indovinarla.
+ *
+ * Le joining_words uniscono due condizioni, o due tesi di una successione
+ * (21c): "e", non "o". */
+static const char *const joining_words[] = {"e", "ed", "and"};
+
+/* Le hypothesis_words aprono un'ipotesi. Warning: "per" e "for" devono
+ * restare le prime due, perché read_conditions() ne ammette una sola. */
+static const char *const hypothesis_words[] = {"per", "for", "con", "with", "se", "if", "quando", "when", "dove", "where"};
+
+/* Le parole che dentro un'ipotesi dicono su quali numeri si quantifica: una
+ * sola volta per ipotesi, come "per" e "for". */
+static const char *const quantifier_words[] = {"ogni", "every", "all"};
+
+/* Le parole che dentro un'ipotesi dicono che i numeri sono interi: il
+ * dominio di un'induzione, o una parte di quello di una formula sui reali.
+ * "reale" non c'è: dopo una formula sugli interi allargherebbe i casi. */
+static const char *const integer_words[] = {"intero", "interi", "integer", "integers"};
+
+/* Le parole che dentro un'ipotesi restringono i casi senza dire di quale
+ * lettera parlano: "per ogni $n$ pari", "(caso pari)", "when n is large".
+ * Le linking_words le legano alla loro lettera ("if $n$ is even"). */
+static const char *const case_words[] = {"pari", "dispari", "caso", "casi", "grande", "grandi",
+                                         "even", "odd", "case", "cases", "large"};
+static const char *const linking_words[] = {"è", "is"};
+
 /* Legge il testo [from, to) che segue la formula di un \item: prosa con
  * qualche formula tra dollari, come "per ogni intero $n\ge 2$, con $a>0$".
+ * Mette in out il caso base, se c'è (variable, base), la convenzione sui
+ * fattoriali (convention), se un inciso tra parentesi è stato saltato perché
+ * is_remark() lo giudica un commento (remark), e le lettere delle condizioni
+ * che non sa leggere (restricted). Ritorna 1 se ha trovato il caso base.
  *
- * La prima formula che è esattamente "lettera \ge numero" dice da dove parte
- * l'induzione: la lettera va in *variable, il numero (anche negativo) in
- * *base, e la funzione ritorna 1. Se non c'è ritorna 0.
+ * Il principio. Una condizione dopo la formula può solo togliere dei casi a
+ * ciò che la formula afferma, e allora una dimostrazione senza la condizione
+ * vale anche con essa: è per questo che il programma può dimostrare un
+ * enunciato senza capire tutte le sue condizioni. Ma il testo dopo una
+ * formula può anche aggiungere casi ("per ogni $n\ge 1$ oppure $n<1$") o
+ * un'altra tesi ("e inoltre $2<1$"), e allora dimostrare la sola formula non
+ * basta. Il lettore accetta quindi solo frasi che di sicuro restringono:
  *
- * Un inciso tra parentesi che is_remark() giudica un commento viene saltato,
- * e *remark diventa 1.
+ *   21d. Subito dopo la formula, e dopo un punto, deve cominciare
+ *        un'ipotesi, con una delle hypothesis_words; sono ammessi solo
+ *        \small e le joining_words. Una formula, o qualsiasi altra parola,
+ *        qui è un'altra affermazione.
+ *   21e. Dentro un'ipotesi le condizioni sono unite da "e" e dalle virgole,
+ *        e quindi si sommano: ognuna restringe ancora. La prima formula
+ *        "lettera \ge numero" dice da dove parte l'induzione: la lettera va
+ *        in out->variable, il numero (anche negativo) in out->base. Le altre
+ *        formule senza segno = e le case_words sono condizioni che il
+ *        programma non legge; una lettera isolata è il nome della variabile
+ *        di cui parlano, e le linking_words ve le legano.
+ *   21f. Tutto il resto può allargare l'enunciato o aggiungergli una tesi:
+ *        una parola che non sta nelle liste, un secondo "per" o un secondo
+ *        "ogni" ("per ogni $n\ge 1$ e per ogni $n$ pari" unisce due insiemi
+ *        di casi), la lettera o, che in italiano è una disgiunzione, un
+ *        simbolo fuori da una formula, una formula con un segno =, che è
+ *        un'altra uguaglianza.
  *
- * Tutto il resto, se non è fatto solo di parole di plain_words e di
- * punteggiatura, è qualcosa che il programma non sa leggere, e lo dice
- * *unread: 0 se non c'è nulla del genere; 1 se ci sono condizioni, in formula
- * come "a > 0" o a parole come "pari"; 2 se c'è una formula con un segno =,
- * cioè un'altra uguaglianza. Chi chiama deve tenerne conto (vedi read_item()
- * e prove_item()). */
-static int read_conditions(const char *from, const char *to, int *variable, long long *base, int *unread, int *remark, char *convention, size_t capacity) {
-    int found = 0;
-    *unread = *remark = 0;
+ * In *unread il risultato: 0 se tutto è stato letto; 1 se ci sono
+ * condizioni che il programma non legge (21e); 2 se c'è qualcosa del caso
+ * 21f. Chi chiama deve tenerne conto (vedi read_item() e prove_item()). */
+static int read_conditions(const char *from, const char *to, Item *out, int *unread) {
+    int found = 0, hypothesis = 0, introduced = 0, quantified = 0;
+    *unread = out->remark = 0;
+    out->restricted = 0;
     for (const char *p = from; p < to; ) {
         unsigned char ch = (unsigned char)*p;
 
@@ -10253,7 +10442,7 @@ static int read_conditions(const char *from, const char *to, int *variable, long
         if (ch == '(') {
             const char *close = memchr(p, ')', (size_t)(to - p));
             if (close && is_remark(p + 1, close)) {
-                *remark = 1;
+                out->remark = 1;
                 p = close + 1;
                 continue;
             }
@@ -10267,77 +10456,87 @@ static int read_conditions(const char *from, const char *to, int *variable, long
             const char *word = ch == '\\' ? p + 1 : p, *stop = word;
             while (stop < to && (isalpha((unsigned char)*stop) || (unsigned char)*stop >= 128)) stop++;
             if (stop == word) { p = word < to ? word + 1 : word; continue; }
-            int plain = ch == '\\' ? stop - word == 5 && strncmp(word, "small", 5) == 0
-                                   : word_in(word, stop, plain_words, sizeof plain_words / sizeof *plain_words);
-            if (!plain && !*unread) *unread = 1;
             p = stop;
+
+            /* Il ruolo della parola: fuori da un'ipotesi solo "e" e le parole
+             * che ne aprono una (21d), dentro anche quelle delle altre liste
+             * e una lettera isolata (21e). Ogni altra parola, e la o, che in
+             * italiano è una disgiunzione, può allargare i casi (21f). */
+            size_t length = (size_t)(stop - word);
+            int known;
+            if (ch == '\\') known = length == 5 && strncmp(word, "small", 5) == 0;
+            else if (word_in(word, stop, joining_words, sizeof joining_words / sizeof *joining_words)) known = 1;
+            else if (word_in(word, stop, hypothesis_words, sizeof hypothesis_words / sizeof *hypothesis_words)) {
+
+                /* 21d: comincia un'ipotesi; 21f: un secondo "per". */
+                hypothesis = 1;
+                known = !word_in(word, stop, hypothesis_words, 2) || !introduced++;
+            } else if (!hypothesis) known = 0;
+            else if (word_in(word, stop, quantifier_words, sizeof quantifier_words / sizeof *quantifier_words)) known = !quantified++;
+            else if (word_in(word, stop, integer_words, sizeof integer_words / sizeof *integer_words)) known = 1;
+            else if (word_in(word, stop, linking_words, sizeof linking_words / sizeof *linking_words)) known = 1;
+            else if (word_in(word, stop, case_words, sizeof case_words / sizeof *case_words)) {
+                if (!*unread) *unread = 1;
+                out->restricted = ~0ULL;
+                known = 1;
+            } else known = length == 1 && tolower(ch) != 'o';
+            if (!known) *unread = 2;
             continue;
         }
 
-        /* Spazi, punteggiatura e graffe non dicono nulla; cifre e altri
-         * simboli fuori da una formula non sono stati capiti. */
+        /* Spazi, virgole, parentesi e graffe non dicono nulla; un punto
+         * chiude la frase, e dopo può cominciare solo un'altra ipotesi
+         * (21d); cifre e altri simboli fuori da una formula non sono stati
+         * capiti (21f). */
         if (ch != '$') {
-            if (!strchr(" \t\r\n.,;:(){}", ch) && !*unread) *unread = 1;
+            if (strchr(".;:", ch)) hypothesis = 0;
+            else if (!strchr(" \t\r\n~,(){}", ch)) *unread = 2;
             p++;
             continue;
         }
 
         /* Una formula: da un dollaro al successivo. Un dollaro senza il suo
-         * compagno è una formula non letta, ma senza dimenticare
-         * un'uguaglianza già trovata prima. */
+         * compagno lascia non letto il resto del testo. */
         const char *open = p, *close = tex_find(open + 1, to, "$");
         if (!close) {
-            if (!*unread) *unread = 1;
+            *unread = 2;
             break;
         }
         p = close + 1;
 
-        /* lettera \ge numero, e nient'altro. */
+        /* Le abbreviazioni e le convenzioni che il lettore riconosce. */
         int letter;
         long long number;
-        if (found && harmonic_abbreviation(open + 1, close, *variable)) continue;
+        if (found && harmonic_abbreviation(open + 1, close, out->variable)) continue;
         /* Una convenzione numerica sui fattoriali è una seconda uguaglianza:
          * la si conserva per il controllo del motore prima del verdetto. */
         size_t length = (size_t)(close - open - 1);
-        if (!*convention && length > 0 && length < capacity && memchr(open + 1, '!', length) && memchr(open + 1, '=', length)) {
+        if (!*out->convention && length > 0 && length < sizeof out->convention && memchr(open + 1, '!', length) && memchr(open + 1, '=', length)) {
             int numeric = 1;
             for (const char *q = open + 1; q < close; q++)
                 if (!isdigit((unsigned char)*q) && !isspace((unsigned char)*q) && !strchr("!()+-=", *q)) numeric = 0;
             if (numeric) {
-                memcpy(convention, open + 1, length);
-                convention[length] = 0;
+                memcpy(out->convention, open + 1, length);
+                out->convention[length] = 0;
                 continue;
             }
         }
-        if (found || !is_lower_bound(open + 1, close, &letter, &number)) {
-            if (memchr(open, '=', (size_t)(close - open))) *unread = 2;
-            else if (!*unread) *unread = 1;
-            continue;
+
+        /* 21d: fuori da un'ipotesi, un'altra affermazione. 21e: il caso
+         * base, oppure una condizione non letta. 21f: un'altra uguaglianza. */
+        if (!hypothesis || memchr(open, '=', (size_t)(close - open))) {
+            *unread = 2;
+        } else if (!found && is_lower_bound(open + 1, close, &letter, &number)) {
+            found = 1;
+            out->variable = letter;
+            out->base = number;
+        } else {
+            if (!*unread) *unread = 1;
+            out->restricted |= formula_letters(open + 1, close);
         }
-        found = 1;
-        *variable = letter;
-        *base = number;
     }
     return found;
 }
-
-/* Un enunciato letto da un \item: la formula e ciò che il testo dice su dove
- * parte l'induzione. formula e presa in prestito dal deposito del lettore,
- * fino alla successiva read_item; chi la conserva deve copiarla. */
-typedef struct {
-    const char *formula;        /* formula LaTeX terminata da '\0', presa in prestito */
-    int variable;               /* variabile di induzione */
-    int has_base;               /* 1 se il testo indica il caso base */
-    int conditional;            /* 1 se il testo pone una condizione non letta */
-    int restricted_angle;       /* angolo iniziale della ricorrenza, oppure zero */
-    int quarter_turn;           /* 1 per (0,pi/2), 0 per [0,pi] */
-    char convention[64];        /* eventuale uguaglianza numerica aggiuntiva da verificare */
-    int positive_parameter;     /* parametro dichiarato positivo prima della formula */
-    int inline_identity;        /* identità in linea seguita dal quantificatore intero */
-    int acute_angle;            /* lettera con 0 < x < pi/2 nel suffisso, oppure zero */
-    int remark;                 /* 1 se un inciso tra parentesi è stato letto come commento */
-    long long base;             /* il caso base, se has_base */
-} Item;
 
 /* Copia riusabile dell'item corrente, indipendente dall'arena che prove()
  * azzera. Cresce con il testo: un limite delle formule numeriche interne
@@ -10408,11 +10607,10 @@ static int study_section(const char *item, const char *end, const char **body) {
 static const char *const PROSE = "enunciato in prosa: serve una formula sola in evidenza";
 
 /* Le parole con cui comincia un \item che definisce una successione per
- * ricorrenza, quelle che vi separano le ipotesi dalla tesi, e quelle che
- * possono stare tra una tesi e l'altra. */
+ * ricorrenza e quelle che vi separano le ipotesi dalla tesi; tra una tesi e
+ * l'altra possono stare le joining_words. */
 static const char *const opening_words[] = {"sia", "siano", "con", "let", "with"};
 static const char *const closing_words[] = {"allora", "vale", "then"};
-static const char *const joining_words[] = {"e", "ed", "and"};
 
 /* Aggiunge a out->formula, lunga *length, il testo prefix seguito dai
  * caratteri [from, to), e aggiorna *length. Ritorna 0 per risorse finite.
@@ -10774,17 +10972,26 @@ static const char *read_item(const char *item, const char *end, Item *out) {
     }
 
     /* Variabile di induzione e caso base, se indicati dopo la formula, e ciò
-     * che del testo non è stato letto. Una seconda uguaglianza può essere
-     * un'altra affermazione, o un caso particolare in cui la prima non ha
-     * senso: dimostrare solo la prima e rispondere DIMOSTRATO per tutto
-     * l'\item sarebbe dire più di quanto si sa. */
+     * che del testo non è stato letto. Un testo che può aggiungere una tesi
+     * o allargare i casi (21f) rende l'\item indecidibile: dimostrare solo
+     * la formula e rispondere DIMOSTRATO per tutto l'\item sarebbe dire più
+     * di quanto si sa. */
     int unread;
     out->variable = 'n';
     out->base = 0;
-    out->has_base = read_conditions(tail, end, &out->variable, &out->base, &unread, &out->remark,out->convention,sizeof out->convention);
+    out->has_base = read_conditions(tail, end, out, &unread);
     out->conditional = unread == 1 || given_unread || out->restricted_angle || out->positive_parameter;
+
+    /* Le lettere su cui pesano le altre condizioni: quella dell'angolo e
+     * quella del parametro positivo; tutte, per le ipotesi di una
+     * successione che il lettore non ha letto, perché non si sa di quale
+     * lettera parlino. */
+    out->restricted |= letter_bit(out->restricted_angle) | letter_bit(out->positive_parameter);
+    if (given_unread) out->restricted = ~0ULL;
     out->acute_angle = out->has_base && !given_unread ? acute_angle_condition(tail,end) : 0;
-    if (unread == 2) return "dopo la formula ce n'è un'altra con un segno =: un \\item deve contenere un solo enunciato";
+    if (unread == 2)
+        return "dopo la formula c'è un'altra affermazione, o un testo che il programma non sa leggere e che può allargare i casi: "
+               "un \\item deve contenere un solo enunciato, seguito al più da condizioni che lo restringono";
     if (out->inline_identity && !out->has_base) return PROSE;
     return NULL;
 }

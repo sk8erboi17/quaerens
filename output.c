@@ -8,7 +8,7 @@
  * la formula, poi la dimostrazione o le soluzioni che il motore ha trovato,
  * oppure il verdetto quando una dimostrazione non c'è, e sotto il grafico
  * quando il motore ne ha fatto uno. Il documento è un file LaTeX, con il
- * preambolo dei file in tests/; su richiesta lo fa compilare in PDF.
+ * preambolo di tests/all.tex; su richiesta lo fa compilare in PDF.
  * Negli studi di funzione raccoglie gli esercizi sotto i titoli del percorso
  * e chiude con la curva cartesiana che il motore ha ricontrollato.
  *
@@ -63,7 +63,7 @@
  *
  * È un volume dello stesso libro di main.c, che lo include dopo il suo
  * capitolo 20. Usa ciò che main.c ha già presentato: il verdetto (capitolo
- * 13), la riga che lo riassume, verdict_print() (capitolo 20), e la
+ * 13), la riga che lo riassume, verdict_line() (capitolo 20), e la
  * spiegazione (capitolo 40). Di plot.c usa l'apertura del PDF e l'aggiunta
  * di una pagina. I capitoli hanno i numeri 41 e 22: la numerazione è una
  * sola per main.c, parser.c e output.c, e il 41, nato dopo, sta prima
@@ -516,14 +516,7 @@ static void put_proof(FILE *out, const char *proof) {
 /* Scrive su out, come testo LaTeX, la riga del verdetto. */
 static void put_plain_text(FILE *out, const Verdict *verdict) {
     char line[512];
-    FILE *memory = tmpfile();
-    if (!memory) return;
-    verdict_print(memory, verdict);
-    rewind(memory);
-    size_t length = fread(line, 1, sizeof line - 1, memory);
-    line[length] = 0;
-    fclose(memory);
-    put_escaped(out, line);
+    if (verdict_line(verdict, line, sizeof line)) put_escaped(out, line);
 }
 
 /* Compila in PDF il documento LaTeX tex_path, mettendo il PDF nella stessa
@@ -561,7 +554,7 @@ static int compile_pdf(const char *tex_path) {
 }
 
 /* Comincia il documento *document nel file path e ne scrive il preambolo,
- * che è quello dei file in tests/ più il pacchetto per includere i grafici.
+ * che è quello di tests/all.tex più il pacchetto per includere i grafici.
  * Con un nome che finisce in .pdf scrive il documento LaTeX con lo stesso
  * nome e l'estensione .tex, e document_close() poi lo compila. Ritorna NULL
  * se riesce, altrimenti il motivo, in italiano. */

@@ -52,7 +52,7 @@ Quando aggiungi codice, mettilo nel capitolo giusto. Se non esiste un capitolo a
 
 Quando il motore dimostra un enunciato scrive, dove può, un **certificato**: un testo in un linguaggio piccolo e fisso che contiene l'enunciato e i pochi dati che servono a ricontrollare la dimostrazione. `checker.c` legge il certificato e lo accetta o lo respinge. Trovare una dimostrazione è difficile, controllarla è facile: per questo il verificatore può essere piccolo, e ci si può fidare di lui più che del motore.
 
-- **Indipendenza.** `checker.c` usa solo la libreria standard C. Non include `main.c` e non usa nessuna sua funzione, tipo o variabile: ha la sua aritmetica, il suo lettore, i suoi polinomi. Deve compilarsi da solo, con `cc -std=c11 -O2 -Wall -Wextra -o checker checker.c`, e un test in `tests/checker/` lo compila così proprio per garantirlo.
+- **Indipendenza.** `checker.c` usa solo la libreria standard C. Non include `main.c` e non usa nessuna sua funzione, tipo o variabile: ha la sua aritmetica, il suo lettore, i suoi polinomi. Deve compilarsi da solo, con `cc -std=c11 -O2 -Wall -Wextra -o checker checker.c`, e i suoi test (capitolo 25 di `tests/all_tests.c`) si compilano con lui soltanto, senza il resto del programma, proprio per garantirlo.
 - **La duplicazione è voluta.** Che in `main.c` e in `checker.c` ci siano due somme di polinomi è il punto, non un difetto, e così per il lettore: `checker.c` ha il suo, e non usa `parser.c`. La review non deve "eliminare la duplicazione" spostando codice dall'uno all'altro o in un file comune.
 - **Verso unico.** `main.c` può includere `checker.c` (così il progetto resta un solo comando di compilazione) e chiamarne solo la funzione d'ingresso, quella che riceve il testo di un certificato e un budget di lavoro, e risponde. Il budget è la sola cosa che chi chiama può regolare: dice quanto il verificatore è disposto a calcolare ricontrollando un modello, mai che cosa accetta; finito il budget la risposta è "non so controllarlo". `checker.c` non sa nulla di `main.c`, né di `parser.c`, `output.c` o `plot.c`. I suoi nomi hanno il prefisso `ck_`, per non scontrarsi con quelli del programma.
 - **Piccolo.** Nel verificatore entra solo ciò che serve a controllare, mai a cercare. Niente euristiche, niente tentativi: se per accettare un certificato servirebbe una ricerca, è il certificato che deve portare con sé il risultato della ricerca. Fa eccezione ciò che si decide con un conto finito e completo, che il verificatore può fare da sé: un enunciato sugli insiemi provando tutte le regioni vuote o no, un polinomio che non si annulla provando gli interi fino al limite delle radici. Il perché il conto è completo va scritto in un teacher comment.
@@ -64,7 +64,7 @@ Quando il motore dimostra un enunciato scrive, dove può, un **certificato**: un
 
 Quando il motore risolve un esercizio in una variabile reale, il programma ne fa anche il **grafico**, e lo fa con il proprio codice: `plot.c` è una riscrittura minimale, in C, di ciò che di matplotlib serve qui. Non si usa matplotlib, né Python, né nessun'altra libreria.
 
-- **Indipendente e senza dipendenze.** `plot.c` usa solo la libreria standard C, senza `math.h` (così non serve mai `-lm`), e si compila da solo: un test in `tests/plot/` lo include senza `main.c`, con `-Wall -Wextra -Werror`, proprio per garantirlo. Non include nulla del programma e non sa che cosa sia un enunciato.
+- **Indipendente e senza dipendenze.** `plot.c` usa solo la libreria standard C, senza `math.h` (così non serve mai `-lm`), e si compila da solo: il suo test (capitolo 26 di `tests/all_tests.c`) si compila con lui soltanto, senza `main.c` e con `-Wall -Wextra -Werror`, proprio per garantirlo. Non include nulla del programma e non sa che cosa sia un enunciato.
 - **Scrive il PDF da sé.** Una figura diventa una pagina di un PDF vettoriale, scritto byte per byte: oggetti, flussi di disegno, tabella dei riferimenti. Solo i font standard dei PDF, che non vanno incorporati. Nessuna compressione, nessuna data: le stesse chiamate danno lo stesso file, byte per byte, e i test lo controllano.
 - **L'interfaccia ricalca matplotlib**, con il prefisso `pl_`: una figura, i suoi pannelli, e su ogni pannello linee (`pl_plot`), rette (`pl_axhline`, `pl_axvline`), fasce (`pl_axvspan`), punti pieni e vuoti (`pl_marker`), legenda, tacche e titoli; `pl_pdf_savefig` aggiunge la pagina. Chi conosce matplotlib deve riconoscerla. Si aggiunge una funzione solo quando un grafico del programma ne ha bisogno.
 - **Il grafico non contiene matematica del dominio.** Che cosa disegnare lo decide il motore, in `main.c`: `plot.c` riceve numeri, colori e scritte.
@@ -97,7 +97,7 @@ Il programma non si limita a confermare il risultato scritto su un libro: **riso
 
 - **Non sono né programma né test.** Il progetto si compila e i test girano senza Python. È un'eccezione dichiarata alla regola "solo C", come il compilatore LaTeX per i PDF: non aggiungerne altre senza chiedere.
 - **Solo libreria standard di Python 3.** Niente pacchetti da installare. Si lanciano con `python3 -I`, e l'uso è scritto in testa a ogni script.
-- **Il fuzz trova, i test fissano.** Un errore trovato da uno script diventa un test in `tests/`, in C, con l'enunciato o il certificato come dato. Uno script non sostituisce un test.
+- **Il fuzz trova, i test fissano.** Un errore trovato da uno script diventa un test in `tests/all_tests.c`, con l'enunciato o il certificato come dato. Uno script non sostituisce un test.
 - **Quando usarli.** Dopo una modifica al motore o al verificatore, con semi nuovi. Una riga `BUG` vuol dire che il programma ha dimostrato un falso, o che il verificatore ha accettato un certificato falso: è il caso più grave, e va corretto prima di tutto il resto. `SUSPECT` vuol dire che l'oracolo non è riuscito a confermare nella sua finestra di numeri: va guardato a mano.
 - **L'oracolo resta indipendente.** Non si corregge un oracolo copiandovi il ragionamento del motore: se i due non sono d'accordo, si capisce chi ha ragione con un terzo conto.
 - I file che gli script producono (enunciati, certificati, risultati) vanno in una cartella di lavoro data come argomento, mai dentro il repository.
@@ -117,30 +117,32 @@ Questo vale per tutte e tre le parti: la ricerca non segue percorsi fissi verso 
 
 ## Regola sui file di testo richiesti: sempre `.tex`
 
-Quando l'utente chiede un file di testo (ad esempio "fammi un `.txt` di X del tipo Y" da mettere in `tests/`), l'agente **non produce un `.txt`: produce un file `.tex`**. I `.txt` non esistono più nel progetto.
+Quando l'utente chiede un file di testo (ad esempio "fammi un `.txt` di X del tipo Y" da mettere in `tests/`), l'agente **non produce un `.txt`: produce LaTeX**. I `.txt` non esistono più nel progetto. Se sono dati per i test, diventano un blocco di `tests/all.tex`.
 
-- Il formato segue gli esempi già presenti in `tests/` (ad esempio `tests/sums_products_inequalities/simple_inductions.tex`): documento `article` completo con `amsmath`/`amssymb`, titolo, breve introduzione e un `\begin{enumerate}` con un `\item` per elemento, formula in `$\displaystyle ...$`.
-- Prima di creare un nuovo file, leggi un `.tex` già presente in `tests/` e rispetta lo stesso preambolo e la stessa struttura.
+- Un blocco di `tests/all.tex` si apre con la riga `% FILE: <nome>`, sta nella `\section` del suo dominio e ha una `\subsection` con il titolo, una breve introduzione (a che cosa serve, che cosa mette alla prova del motore, che risultato stampa il suo test) e un `\begin{enumerate}` con un `\item` per elemento, formula in `$\displaystyle ...$`.
+- Fuori dall'elenco non deve comparire `\item`: il lettore del programma prende per enunciato tutto ciò che segue un `\item`. Un blocco del corpo non contiene neppure `\end{document}`, che chiuderebbe il documento a metà. I dati che non sono esercizi (un documento di riferimento, un certificato lungo) stanno in fondo, dopo `\end{document}`, dove LaTeX non legge, conservati byte per byte.
+- Prima di aggiungere un blocco, leggi un blocco già presente nello stesso dominio e rispetta la stessa struttura.
 - La matematica è sempre in sintassi LaTeX, mai in Unicode o ASCII-art. Nessun pacchetto non standard.
-- Il file va nella cartella `tests/` del dominio giusto (vedi sezione sui test).
+- Un file chiesto fuori dai test è un documento `article` completo con `amsmath`/`amssymb`, titolo, breve introduzione e lo stesso elenco.
 - Se il programma stesso produce documenti di output (ad esempio il risultato finale), usa la stessa convenzione `.tex`, scrivendoli con la sola libreria standard C: è il compito di `output.c`. I grafici non sono testo: sono pagine di un PDF scritto da `plot.c`, che il documento `.tex` include.
-- I certificati (opzione `--certificates`) non sono documenti: sono dati per `checker`, nella sua notazione, e stanno in un file `.cert`. Nei test i certificati sono scritti dentro i file `.c` di `tests/checker/`.
+- I certificati (opzione `--certificates`) non sono documenti: sono dati per `checker`, nella sua notazione, e stanno in un file `.cert`. Nei test i certificati sono scritti dentro i test del verificatore (capitolo 25 di `tests/all_tests.c`); uno troppo lungo per una stringa è un blocco in fondo a `tests/all.tex`, dopo `\end{document}`, dove LaTeX non legge.
 
-## Regola sui test: nella cartella `tests/`
+## Regola sui test: in `tests/`, due file soli
 
-L'agente scrive i test e li mette **sempre nella cartella `tests/`**, mai accanto al sorgente principale e mai dentro il file `.c` del programma.
+`tests/` contiene due file: `all_tests.c`, con tutti i test, e `all.tex`, con tutti i dati che i test leggono. L'agente scrive i test lì, mai accanto al sorgente principale e mai dentro un file `.c` del programma, e non aggiunge altri file a `tests/`.
 
 - Il programma resta nei suoi cinque file; la regola sui file sorgente vale per il codice del programma, non per i test.
-- I test di `plot.c` stanno in `tests/plot/`: controllano la struttura dei PDF scritti (ogni riferimento punta all'oggetto giusto, le lunghezze dei flussi sono vere), che le stesse chiamate diano lo stesso file, e che ogni primitiva lasci nel file il disegno atteso.
-- I test del verificatore stanno in `tests/checker/`: certificati giusti che devono essere accettati e, soprattutto, certificati sbagliati che devono essere respinti (un passo alterato, un numero cambiato, un enunciato diverso da quello dimostrato).
-- I test sono **suddivisi per dominio**: un file (o una sottocartella) per ogni dominio, ad esempio `tests/algebra/`, `tests/geometria/`, `tests/analisi/`. Un test sta nel dominio a cui appartiene il problema che verifica, non in un contenitore generico.
-- I test del motore stesso (ricerca, calcolo, produzione del risultato) stanno in un dominio a parte, ad esempio `tests/motore/`, e verificano il comportamento generale senza riferirsi a un problema specifico.
-- Se serve un nuovo dominio, crealo; non mettere test di domini diversi nello stesso file.
-- I test non introducono dipendenze esterne: niente framework di test, solo C standard (ad esempio asserzioni semplici e un eseguibile che restituisce un codice di uscita diverso da zero in caso di fallimento).
-- I test devono poter essere compilati ed eseguiti con un solo comando, documentato in un commento in testa al file di test.
+- `all_tests.c` si legge come un libro, come i file del programma: un capitolo per dominio, e nel capitolo un paragrafo per test, una funzione `static int test_<nome>(void)` che ritorna 0 se il test è riuscito. Un test sta nel capitolo del dominio a cui appartiene il problema che verifica, non in un contenitore generico. Se serve un nuovo dominio, si aggiungono un capitolo e una `\section` di `all.tex`.
+- I test del motore stesso (ricerca, calcolo, produzione del risultato) stanno nel capitolo del motore, e verificano il comportamento generale senza riferirsi a un problema specifico.
+- `all.tex` è un documento LaTeX: una `\section` per dominio e un blocco per ogni insieme di dati (vedi la regola sui file di testo). Un test legge un blocco per nome con `read_domain_file()`; quando deve dare al programma il nome di un file, lo scrive con `place_data()` nella cartella temporanea in cui gira.
+- Il file si compila in tre modi (vedi il commento in testa): con il motore, e con `checker.c` da solo (`-DCHECKER_ALONE`) o `plot.c` da solo (`-DPLOT_ALONE`). Il comando da dare è uno, dalla cartella principale: `cc -std=c11 -O2 -Wall -Wextra -Werror -o /tmp/all_tests tests/all_tests.c && /tmp/all_tests`. Le altre due compilazioni le fa il lanciatore; con dei nomi (`limits/test_limits`) lancia solo quei test, con `--list` li elenca.
+- I test di `plot.c` (capitolo 26) controllano la struttura dei PDF scritti (ogni riferimento punta all'oggetto giusto, le lunghezze dei flussi sono vere), che le stesse chiamate diano lo stesso file, e che ogni primitiva lasci nel file il disegno atteso.
+- I test del verificatore (capitolo 25) usano solo `checker.c`: certificati giusti che devono essere accettati e, soprattutto, certificati sbagliati che devono essere respinti (un passo alterato, un numero cambiato, un enunciato diverso da quello dimostrato).
+- Un test nuovo va aggiunto anche alla tabella `tests[]` (capitolo 27), con la parte in cui si compila. Tutti i test stanno nello stesso file da compilare, quindi un nome definito a livello di file in un test non può esserlo anche in un altro: le funzioni uguali in più test stanno una volta sola nei capitoli 2 e 3, e un nome proprio di un test che un altro usa per altro porta il prefisso del test (`limit_check_requests`). Le macro di un test valgono solo nel suo paragrafo: alla fine ci sono i loro `#undef`.
+- I test non introducono dipendenze esterne: niente framework di test, solo C standard (asserzioni semplici e un codice di uscita diverso da zero in caso di fallimento). Il lanciatore e `place_data()` usano POSIX (`fork`, `waitpid`, `mkdir`, `chdir`), e solo loro.
 - I casi particolari vivono nei test, come dati forniti al motore. Non vanno mai copiati dentro il motore per far passare un test.
-- Servono anche test anti-regressione contro le false dimostrazioni (vedi la regola sulla correttezza), sempre nel dominio giusto in `tests/`.
-- Quando correggi un bug, aggiungi in `tests/` un test che lo riproduce. Nella review finale rieseguili tutti per escludere regressioni.
+- Servono anche test anti-regressione contro le false dimostrazioni (vedi la regola sulla correttezza), sempre nel dominio giusto.
+- Quando correggi un bug, aggiungi un test che lo riproduce. Nella review finale rieseguili tutti per escludere regressioni.
 
 ## Regola sulla correttezza: il motore non deve mai dimostrare il falso
 
@@ -241,7 +243,7 @@ La storia del repository si legge come un elenco di obiettivi raggiunti, non com
 - `checker.c` e `plot.c` compilano da soli e non usano nulla del resto del programma? `checker.c` non è stato indebolito per far passare un certificato?
 - Le soluzioni scritte sono state rilette, e i test con le soluzioni sbagliate restano respinti? I grafici mostrano solo ciò che la tabella dei segni ha stabilito?
 - Il motore è ancora general-purpose, senza nulla di hardcoded o specifico per un problema?
-- I test nuovi o aggiornati sono in `tests/` e passano tutti?
+- I test nuovi o aggiornati sono in `tests/all_tests.c`, i loro dati in `tests/all.tex`, e passano tutti? In `tests/` ci sono ancora solo questi due file?
 - Il motore non dimostra nulla di falso? Risultati verificati in modo indipendente e test su enunciati falsi tutti respinti?
 - Ho fatto la review: complessità inutile rimossa, astrazioni migliorate, nessuna regressione né sub-ottimizzazione?
 - Il commento di design e l'indice dei capitoli sono aggiornati?

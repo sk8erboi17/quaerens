@@ -177,6 +177,24 @@
  * Con i logaritmi la voce "defined" non è ancora controllabile: servirebbe
  * stabilire il segno degli argomenti.
  *
+ * LE DISUGUAGLIANZE
+ *
+ * L'enunciato può essere anche (>= L R), (> L R), (<= L R) o (< L R).
+ * Allora, al posto di factor, il certificato porta "start s", con s >= b, e
+ * "step U V P T": D(n) è il membro maggiore meno l'altro, e il passo è
+ * l'identità U D(n+1) = V D(n) + P T. I casi da b a s si controllano uno
+ * per uno, con i numeri; U, V e P sono polinomi in n, e i loro segni si
+ * decidono su tutti gli interi da s in su con un conto finito (il limite
+ * delle radici di Cauchy); T è un prodotto di quantità positive, come 2^n
+ * e n!. I controlli e il loro perché sono nella sezione 15b. Il teorema:
+ *
+ *     Per ogni intero n >= b e per ogni valore dei parametri tali che
+ *     l'enunciato sia definito per tutti i valori da b a n, vale la
+ *     disuguaglianza.
+ *
+ * Con la voce "defined", controllata come per le uguaglianze, l'enunciato è
+ * definito per ogni n >= b, e la disuguaglianza vale per ogni n >= b.
+ *
  * Le somme e le potenze. Una somma fino a n non ha una formula, ma non
  * serve: la si tratta come una lettera X, e la somma fino a n + 1 è X più il
  * termine nuovo. Lo stesso per un prodotto, per 2^n (con 2^{n+1} = 2 2^n) e
@@ -341,7 +359,7 @@
  *       le dimostrazioni dalle leggi degli interi (20f), e i controesempi
  *       infiniti sugli interi (20g)
  *   21. Stimabilità, varianza minima, rischio e intervalli di confidenza
- *   15. Controllo di un certificato
+ *   15. Controllo di un certificato (15b: le disuguaglianze)
  *   16. main
  */
 
@@ -1740,7 +1758,11 @@ typedef struct {
     char variable;
     long long base;
     const CkNode *left, *right;         /* i due membri dell'enunciato */
-    const CkNode *factor;               /* W */
+    int relation;                       /* 0: left = right; 1: left >= right; 2: left > right.
+                                           Per (<= L R) e (< L R) i membri sono già scambiati */
+    const CkNode *factor;               /* W, per un'uguaglianza */
+    long long start;                    /* disuguaglianza: la voce start, s (15b) */
+    const CkNode *step[4];              /* disuguaglianza: U, V, P e T della voce step (15b) */
     const CkNode *generic[CK_MAX_GENERIC];
     int generics;
     const CkNode *brick[CK_MAX_BRICKS]; /* i fattori suggeriti per i logaritmi */
@@ -1758,6 +1780,21 @@ typedef struct {
 } CkCertificate;
 
 static int ck_never_zero(CkPoly q, long long from, long long *where, int depth);
+
+/* 9d. Il limite di Cauchy di c[0] + c[1] x + ... + c[degree] x^degree, con
+ * c[degree] diverso da zero: 1 più la parte intera del più grande dei
+ * |c_i / c_degree|. Per ogni intero x con |x| maggiore del limite, quindi
+ * maggiore di 1 + M, il polinomio non è zero e ha il segno di
+ * c_degree x^degree (vedi in testa al capitolo). Con degree 0 vale 1. */
+static __int128 ck_cauchy_limit(const CkNum *c, int degree) {
+    CkNum most = ck_num_int(0);
+    for (int i = 0; i < degree; i++) {
+        CkNum size = ck_num_mul(c[i], ck_num_inv(c[degree]));
+        if (size.num < 0) size = ck_num_neg(size);
+        if (ck_num_add(size, ck_num_neg(most)).num > 0) most = size;
+    }
+    return 1 + most.num / most.den;
+}
 
 /* 9c. Ritorna 1 se la lettera v non vale zero per nessun n >= from, 0 se
  * vale zero per n = *where, -1 se non si sa. */
@@ -1837,19 +1874,14 @@ static int ck_never_zero(CkPoly q, long long from, long long *where, int depth) 
 
         /* 9d, 9e. Un polinomio in una sola quantità: i coefficienti per
          * grado, e il limite di Cauchy. */
-        CkNum c[CK_MAX_EXPONENT + 1], most = ck_num_int(0);
+        CkNum c[CK_MAX_EXPONENT + 1];
         for (int i = 0; i <= CK_MAX_EXPONENT; i++) c[i] = ck_num_int(0);
         for (int i = 0; i < p.count; i++) {
             int e = p.term[i].e[main] - low[main];
             c[e] = p.term[i].coef;
             if (e > degree) degree = e;
         }
-        for (int i = 0; i < degree; i++) {
-            CkNum size = ck_num_mul(c[i], ck_num_inv(c[degree]));
-            if (size.num < 0) size = ck_num_neg(size);
-            if (ck_num_add(size, ck_num_neg(most)).num > 0) most = size;
-        }
-        __int128 limit = 1 + most.num / most.den;
+        __int128 limit = ck_cauchy_limit(c, degree);
         if (ck_status != CK_ACCEPTED) return -1;
         if (degree == 0) continue;
 
@@ -14889,7 +14921,8 @@ static void ck_check_beta_update(void) {
  * ============================================================================
  *
  * I tre controlli descritti in testa al file, più le condizioni che rendono
- * lecito trattare somme e successioni come lettere.
+ * lecito trattare somme e successioni come lettere; la voce "recurrence";
+ * e, in 15b, i controlli di una disuguaglianza.
  */
 
 /* =============================================================================
@@ -15024,7 +15057,7 @@ static void ck_recurrence(CkCertificate *cert) {
  * compreso. Una voce sconosciuta o mancante rende il certificato sbagliato. */
 static void ck_read_certificate(CkCertificate *cert) {
     static const char *const twice = "certificato scritto male: una voce compare due volte";
-    int seen_variable = 0, seen_base = 0, ended = 0, recurrence;
+    int seen_variable = 0, seen_base = 0, seen_start = 0, ended = 0, recurrence;
     memset(cert, 0, sizeof *cert);
     while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
     if (!ck_word("certificate")) { ck_reject("certificato scritto male: manca l'intestazione"); return; }
@@ -15219,16 +15252,34 @@ static void ck_read_certificate(CkCertificate *cert) {
             }
             ck_sequence_count++;
         } else if (ck_word("statement")) {
-            /* (= L R): l'unica relazione ammessa. */
+            /* (= L R), oppure una disuguaglianza (15b): (>= L R), (> L R),
+             * (<= L R), (< L R). Le ultime due si tengono come le prime con
+             * i membri scambiati, così il membro maggiore è sempre left. */
+            static const char *const words[] = {"(>=", "(<=", "(=", "(>", "(<"};
+            static const int relations[] = {1, 1, 0, 2, 2};
+            int kind = 0;
             if (cert->left) ck_reject(twice);
             ck_skip();
-            if (strncmp(ck_cursor, "(=", 2) != 0) { ck_unsupported("enunciato che non è un'uguaglianza"); return; }
-            ck_cursor += 2;
+            while (kind < 5 && strncmp(ck_cursor, words[kind], strlen(words[kind])) != 0) kind++;
+            if (kind == 5) { ck_unsupported("enunciato che non è un'uguaglianza né una disuguaglianza"); return; }
+            ck_cursor += strlen(words[kind]);
+            cert->relation = relations[kind];
             cert->left = ck_read();
             cert->right = ck_read();
+            if (kind == 1 || kind == 4) {
+                const CkNode *smaller = cert->left;
+                cert->left = cert->right;
+                cert->right = smaller;
+            }
             ck_skip();
             if (*ck_cursor != ')') ck_reject("certificato scritto male: parentesi chiusa attesa");
             else ck_cursor++;
+        } else if (ck_word("start")) {
+            if (seen_start) ck_reject(twice);
+            seen_start = ck_read_integer(&cert->start);
+        } else if (ck_word("step")) {
+            if (cert->step[0]) ck_reject(twice);
+            for (int i = 0; i < 4 && ck_status == CK_ACCEPTED; i++) cert->step[i] = ck_read();
         } else if (ck_word("factor")) {
             if (cert->factor) ck_reject(twice);
             cert->factor = ck_read();
@@ -15274,8 +15325,20 @@ static void ck_read_certificate(CkCertificate *cert) {
             ck_reject("certificato scritto male: voce sconosciuta o \"end\" mancante");
         }
     }
-    if (ck_status == CK_ACCEPTED && (!seen_variable || !seen_base || !cert->left || !cert->factor))
-        ck_reject("certificato incompleto: servono variable, base, statement e factor");
+    /* Le voci del passo: factor per un'uguaglianza; start e step per una
+     * disuguaglianza (15b), che non ha le voci di una ricorrenza né
+     * "generic", un'ipotesi che il suo teorema non usa. */
+    int inequality = cert->relation != 0;
+    if (ck_status == CK_ACCEPTED &&
+        (!seen_variable || !seen_base || !cert->left ||
+         (inequality ? !seen_start || !cert->step[0] || cert->factor || cert->generics || cert->recurrence || cert->initials || cert->rule
+                     : !cert->factor || seen_start || cert->step[0])))
+        ck_reject("certificato incompleto: servono variable, base, statement e factor, oppure, per una disuguaglianza, "
+                  "start e step al posto di factor, senza generic né le voci di una ricorrenza");
+    if (ck_status == CK_ACCEPTED && inequality && cert->start < cert->base)
+        ck_reject("certificato scritto male: la voce start viene prima del caso base");
+    if (ck_status == CK_ACCEPTED && inequality && cert->start - cert->base > CK_MAX_UNROLL)
+        ck_unsupported("troppi casi da controllare uno per uno prima del passo induttivo");
     if (ck_status == CK_ACCEPTED && (cert->recurrence || cert->initials || cert->rule)) ck_recurrence(cert);
 
     /* Un valore si dà a un parametro, una volta sola: non alla variabile di
@@ -15304,6 +15367,225 @@ static void ck_read_certificate(CkCertificate *cert) {
     }
 }
 
+/* =============================================================================
+ * 15b. LE DISUGUAGLIANZE
+ * =============================================================================
+ *
+ *     certificate induction
+ *     variable n
+ *     base 0
+ *     start 1
+ *     statement (>= (^ 3 n) (+ (* 2 (^ n 2)) 1))
+ *     step 1 3 (* 4 (* n (- n 1))) 1
+ *     end
+ *
+ * L'enunciato è una disuguaglianza: (>= L R) o (> L R), oppure (<= L R) e
+ * (< L R), che si leggono come (>= R L) e (> R L). Sia D(n) il membro
+ * maggiore meno l'altro: l'enunciato dice D(n) >= 0, o D(n) > 0 se è
+ * stretto. Al posto di factor il certificato porta la voce "start s", con
+ * b <= s, e la voce "step U V P T", quattro espressioni. Il verificatore
+ * controlla:
+ *
+ *   15b-1. i casi da b a s, uno per uno: D(c), calcolato con i numeri, è un
+ *          numero >= 0, o > 0 se la disuguaglianza è stretta;
+ *   15b-2. U, V e P sono polinomi nella sola n;
+ *   15b-3. T, calcolato con le lettere del capitolo 7, è un solo termine,
+ *          positivo, fatto di lettere positive per ogni n >= s: le potenze
+ *          p^n di un primo, e i prodotti di cui ogni fattore è positivo
+ *          (ck_letter_positive());
+ *   15b-4. l'identità U D(n+1) = V D(n) + P T, tra frazioni di polinomi
+ *          nelle lettere, come il controllo 2;
+ *   15b-5. per ogni intero n >= s: U(n) non è zero, U(n) V(n) >= 0,
+ *          U(n) P(n) >= 0 e, se la disuguaglianza è stretta, U(n) V(n) > 0
+ *          oppure U(n) P(n) > 0 (ck_step_signs()).
+ *
+ * TEOREMA. Se il certificato è accettato, per ogni intero n >= b e per
+ * ogni valore dei parametri tali che l'enunciato sia definito per tutti i
+ * valori da b a n, vale la disuguaglianza. Con la voce "defined",
+ * controllata come nel capitolo 9, l'enunciato è definito per ogni n >= b,
+ * e la disuguaglianza vale per ogni n >= b.
+ *
+ * Perché. Per n da b a s è 15b-1 (un caso che divide per zero è respinto
+ * lì). Sia n >= s, l'enunciato definito da b a n + 1 e, per induzione,
+ * D(n) >= 0 (D(n) > 0 se stretta). L'identità 15b-4 tra polinomi vale per
+ * ogni valore delle lettere, quindi anche per quelli veri, le somme vere e
+ * le potenze vere; dove l'enunciato è definito i denominatori di D(n) e di
+ * D(n+1) non sono zero, come nel teorema dell'uguaglianza, e quello di T
+ * nemmeno, perché è fatto di lettere positive. Vale allora con i numeri
+ * U D(n+1) = V D(n) + P T. Per 15b-5 U non è zero, e dividendo per U
+ *
+ *     D(n+1) = (V/U) D(n) + (P/U) T,   V/U = U V / U^2 >= 0,   P/U = U P / U^2 >= 0,
+ *
+ * con T > 0 per 15b-3: una somma di prodotti di numeri non negativi, D(n+1)
+ * >= 0. Se la disuguaglianza è stretta D(n) > 0, e U V > 0 rende positivo
+ * il primo addendo, U P > 0 il secondo: D(n+1) > 0.
+ *
+ * I trucchi che i controlli fermano. U = V = P = 0 rende vera ogni identità:
+ * 15b-5 chiede U diverso da zero. Il fattore con l'ipotesi al denominatore,
+ * che il controllo 3 ferma per le uguaglianze, qui non si può scrivere: U, V
+ * e P sono polinomi nella sola n, e non nominano D(n). Un T negativo o di
+ * segno ignoto, come (-1)^n, renderebbe P T di segno qualunque: 15b-3.
+ *
+ * I numeri in virgola mobile non entrano: ogni segno è quello di un numero
+ * razionale calcolato esattamente.
+ */
+
+/* 15b-2. Mette in *out il polinomio p se nomina al più la variabile di
+ * induzione, che in un certificato di induzione è l'indeterminata 0
+ * (ck_check() la crea per prima), e ritorna 1; altrimenti ritorna 0. Anche
+ * un grado troppo alto ritorna 0, con il certificato non controllabile. */
+static int ck_uni_in_n(CkPoly p, CkUni *out) {
+    for (int v = 1; v < ck_var_count; v++)
+        if (ck_poly_uses(p, v)) return 0;
+    ck_uni_of(p, out);
+    return ck_status == CK_ACCEPTED;
+}
+
+/* 15b-5. 1 se le condizioni del passo valgono quando U, V e P hanno i segni
+ * u, v e p (-1, 0 o 1). */
+static int ck_step_holds_at(int u, int v, int p, int strict) {
+    return u != 0 && u * v >= 0 && u * p >= 0 && (!strict || u * v > 0 || u * p > 0);
+}
+
+/* 15b-5. Decide le condizioni del passo per ogni intero n >= from, con
+ * side[0], side[1] e side[2] i polinomi U, V e P nella sola n. Ritorna 1 se
+ * valgono; 0 se non valgono per n = *where; -1 se i valori da provare
+ * sono troppi.
+ *
+ * Perché il conto è completo. Ogni polinomio non nullo di grado d >= 1 ha il
+ * suo limite di Cauchy (9d): per ogni intero n oltre il limite non è zero e
+ * ha il segno di c_d n^d, cioè quello di c_d, perché n è positivo. Sia R il
+ * più grande dei tre limiti. Oltre R i segni di U, V e P sono quelli dei
+ * coefficienti più alti, gli stessi per ogni n: le condizioni o valgono per
+ * tutti quegli n o per nessuno, e basta guardarle una volta, con quei segni.
+ * Gli interi da from a R sono finiti, e si provano uno per uno, con i numeri
+ * razionali esatti. Un polinomio costante ha sempre il suo segno; il
+ * polinomio nullo ha segno 0, e se è U le condizioni non valgono mai. */
+static int ck_step_signs(const CkUni *side, long long from, int strict, long long *where) {
+    __int128 limit = 1;
+    for (int i = 0; i < 3; i++)
+        if (side[i].degree > 0) {
+            __int128 own = ck_cauchy_limit(side[i].c, side[i].degree);
+            if (own > limit) limit = own;
+        }
+    if (ck_status != CK_ACCEPTED || limit - from > CK_MAX_SCAN) return -1;
+
+    /* Gli interi da from al limite, uno per uno; from almeno una volta. */
+    for (long long n = from; n == from || n <= limit; n++) {
+        int sign[3];
+        for (int i = 0; i < 3; i++) sign[i] = ck_num_sign(ck_uni_at(&side[i], ck_num_int(n)));
+        if (ck_status != CK_ACCEPTED) return -1;
+        if (!ck_step_holds_at(sign[0], sign[1], sign[2], strict)) { *where = n; return 0; }
+    }
+
+    /* Oltre il limite: i segni dei coefficienti più alti. */
+    int lead[3];
+    for (int i = 0; i < 3; i++) lead[i] = side[i].degree < 0 ? 0 : ck_num_sign(side[i].c[side[i].degree]);
+    if (ck_step_holds_at(lead[0], lead[1], lead[2], strict)) return 1;
+    *where = (long long)(limit >= from ? limit + 1 : from);
+    return 0;
+}
+
+/* 15b-3. Ritorna 1 se la lettera v è positiva per ogni n >= from, 0 se non
+ * lo si sa stabilire. Positive sono la potenza p^n di un primo e un prodotto
+ * di cui ogni fattore è positivo: lo è anche quello vuoto, che vale 1.
+ * Non è una condizione necessaria: (-2)(-1) è positivo, ma qui non conta. */
+static int ck_letter_positive(int v, long long from) {
+    CkVar x = ck_vars[v];
+    long long last = x.dilation * from + x.offset, where;
+    if (x.kind == CK_VAR_EXP && x.prime) return 1;
+    if (x.kind != CK_VAR_BIG || x.node->kind != CK_PROD) return 0;
+    if (last - x.lower >= CK_MAX_UNROLL || x.dilation > CK_MAX_EXTRA) return 0;
+
+    /* I fattori di indice fino ad a from + r, uno per uno: numeri positivi. */
+    for (long long k = x.lower; k <= last && ck_status == CK_ACCEPTED; k++) {
+        CkRat value = ck_eval_body(x.node, ck_rat_int(k));
+        if (!ck_poly_is_constant(value.num) || !ck_poly_is_constant(value.den) || value.num.count == 0) return 0;
+        if (ck_num_sign(value.num.term[0].coef) * ck_num_sign(value.den.term[0].coef) < 0) return 0;
+    }
+
+    /* Gli altri hanno indice a n + r - i, con n >= from + 1 e i da 0 ad
+     * a - 1, come in 9b. Il fattore è una frazione N/Q in n, positiva dove
+     * N Q > 0: è la condizione di 15b-5 con U = 1, V = 0, P = N Q, stretta. */
+    for (long long i = 0; i < x.dilation && ck_status == CK_ACCEPTED; i++) {
+        CkRat term = ck_eval_term(x.node, x.dilation, x.offset - i);
+        CkUni side[3];
+        side[0].degree = 0;
+        side[0].c[0] = ck_num_int(1);
+        side[1].degree = -1;
+        if (!ck_uni_in_n(ck_poly_mul(term.num, term.den), &side[2]) || ck_step_signs(side, from + 1, 1, &where) != 1) return 0;
+    }
+    return ck_status == CK_ACCEPTED;
+}
+
+/* 15b. I controlli da 15b-1 a 15b-5 di una disuguaglianza: now e next sono
+ * D(n) e D(n+1), step i valori di U, V, P e T calcolati in n. */
+static void ck_verify_inequality(const CkCertificate *cert, CkRat now, CkRat next, const CkRat *step) {
+    static _Thread_local char text[160];
+    int strict = cert->relation == 2;
+    long long where = 0;
+
+    /* 15b-3. T, un solo termine positivo di lettere positive: numeratore e
+     * denominatore. */
+    const CkPoly part[2] = {step[3].num, step[3].den};
+    if (part[0].count != 1 || part[1].count != 1 ||
+        ck_num_sign(part[0].term[0].coef) * ck_num_sign(part[1].term[0].coef) <= 0) {
+        ck_reject("T non è un solo termine positivo, cioè un prodotto di quantità positive");
+        return;
+    }
+    for (int j = 0; j < 2; j++)
+        for (int v = 0; v < ck_var_count && ck_status == CK_ACCEPTED; v++)
+            if (part[j].term[0].e[v] && !ck_letter_positive(v, cert->start)) {
+                if (ck_status == CK_ACCEPTED) ck_unsupported("non so stabilire che T è positivo per ogni n del passo");
+                return;
+            }
+
+    /* 15b-2. U, V e P, polinomi nella sola n: il numeratore diviso per il
+     * denominatore, che deve essere un numero. */
+    CkUni side[3];
+    for (int i = 0; i < 3 && ck_status == CK_ACCEPTED; i++) {
+        CkRat r = step[i];
+        int plain = ck_poly_is_constant(r.den) && r.den.count > 0 &&
+                    ck_uni_in_n(ck_poly_mul(r.num, ck_poly_number(ck_num_inv(r.den.term[0].coef))), &side[i]);
+        if (!plain && ck_status == CK_ACCEPTED) ck_reject("U, V e P devono essere polinomi nella sola variabile di induzione");
+    }
+    if (ck_status != CK_ACCEPTED) return;
+
+    /* 15b-1. I casi da b a s, con i numeri. */
+    for (long long c = cert->base; c <= cert->start; c++) {
+        ck_numeric = 1;
+        ck_point = c;
+        CkRat value = ck_rat_add(ck_eval(cert->left), ck_eval(cert->right), 1);
+        ck_numeric = 0;
+        if (ck_status != CK_ACCEPTED) return;
+        if (!ck_poly_is_constant(value.num) || !ck_poly_is_constant(value.den)) {
+            ck_unsupported("non so stabilire il segno di un caso controllato uno per uno: non è un numero");
+            return;
+        }
+        int sign = value.num.count ? ck_num_sign(value.num.term[0].coef) * ck_num_sign(value.den.term[0].coef) : 0;
+        if (sign < 0 || (strict && sign == 0)) {
+            snprintf(text, sizeof text, "la disuguaglianza non vale per %c = %lld, un caso controllato uno per uno", cert->variable, c);
+            ck_reject(text);
+            return;
+        }
+    }
+
+    /* 15b-4. U D(n+1) = V D(n) + P T. */
+    CkRat left = ck_rat_mul(step[0], next), right = ck_rat_add(ck_rat_mul(step[1], now), ck_rat_mul(step[2], step[3]), 0);
+    if (ck_rat_add(left, right, 1).num.count != 0) {
+        if (ck_status == CK_ACCEPTED) ck_reject("il passo induttivo non vale: U D(n+1) e V D(n) + P T sono diversi");
+        return;
+    }
+
+    /* 15b-5. */
+    int answer = ck_step_signs(side, cert->start, strict, &where);
+    if (answer < 0 && ck_status == CK_ACCEPTED) ck_unsupported("troppi valori di n da provare uno per uno per i segni del passo induttivo");
+    if (answer == 0) {
+        snprintf(text, sizeof text, "il passo induttivo non vale per %c = %lld: U, V e P non hanno i segni che servono", cert->variable, where);
+        ck_reject(text);
+    }
+}
+
 /* Ritorna L - R con la variabile di induzione che vale n + shift. */
 static CkRat ck_difference(const CkCertificate *cert, long long shift) {
     ck_numeric = 0;
@@ -15326,10 +15608,14 @@ static void ck_verify(const CkCertificate *cert) {
         ck_bricks[ck_brick_count++] = ck_poly_monic(brick.num, &lead);
     }
 
-    /* D(n) = N0/D0, D(n+1) = N1/D1, W = Wn/Wd. */
-    CkRat now = ck_difference(cert, 0), next = ck_difference(cert, 1);
+    /* D(n) = N0/D0, D(n+1) = N1/D1, W = Wn/Wd; per una disuguaglianza U,
+     * V, P e T al posto di W (15b). */
+    CkRat now = ck_difference(cert, 0), next = ck_difference(cert, 1), factor = ck_rat_int(0), step[4];
     ck_shift = 0;
-    CkRat factor = ck_eval(cert->factor);
+    if (cert->relation)
+        for (int i = 0; i < 4; i++) step[i] = ck_eval(cert->step[i]);
+    else
+        factor = ck_eval(cert->factor);
 
     /* G: i denominatori, le espressioni "generic", e le lettere p^n con p
      * primo, che non valgono mai zero. Una "generic" deve essere un
@@ -15366,6 +15652,13 @@ static void ck_verify(const CkCertificate *cert) {
             ck_unsupported("una somma o una successione comincia dopo il suo ultimo termine, nel caso base");
             return;
         }
+    }
+
+    /* Una disuguaglianza ha i suoi controlli (15b), poi la voce "defined". */
+    if (cert->relation) {
+        ck_verify_inequality(cert, now, next, step);
+        if (cert->defined && ck_status == CK_ACCEPTED) ck_defined_decide();
+        return;
     }
 
     /* Controllo 1. */

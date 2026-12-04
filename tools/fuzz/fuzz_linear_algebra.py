@@ -4,15 +4,21 @@ r"""Fuzzing differenziale dell'algebra lineare sulle matrici a elementi razional
 Uso:
     python3 -I fuzz_linear_algebra.py <eseguibile> <seme> <quanti> <cartella di lavoro> [<checker>]
     python3 -I fuzz_linear_algebra.py letters <eseguibile> <seme> <quanti> <cartella di lavoro> [<checker>]
-    python3 -I fuzz_linear_algebra.py data <file .tex>...
-    python3 -I fuzz_linear_algebra.py answers <file .tex di richieste> <test .c con le soluzioni attese>
+    python3 -I fuzz_linear_algebra.py data <dati>...
+    python3 -I fuzz_linear_algebra.py answers <dati con le richieste> [<vettore>]
     python3 -I fuzz_linear_algebra.py systems <eseguibile> <seme> <quanti> <cartella di lavoro> [<checker>]
-    python3 -I fuzz_linear_algebra.py systems-data <file .tex>...
-    python3 -I fuzz_linear_algebra.py systems-answers <file .tex di richieste> <test .c con le risposte attese>
+    python3 -I fuzz_linear_algebra.py systems-data <dati>...
+    python3 -I fuzz_linear_algebra.py systems-answers <dati con le richieste> [<vettore>]
     python3 -I fuzz_linear_algebra.py parameter <eseguibile> <seme> <quanti> <cartella di lavoro> [<checker>]
     python3 -I fuzz_linear_algebra.py parameter-odd <eseguibile> <seme> <quanti> <cartella di lavoro> [<checker>]
-    python3 -I fuzz_linear_algebra.py parameter-data <file .tex>...
-    python3 -I fuzz_linear_algebra.py parameter-answers <file .tex di richieste> <test .c con le risposte attese>
+    python3 -I fuzz_linear_algebra.py parameter-data <dati>...
+    python3 -I fuzz_linear_algebra.py parameter-answers <dati con le richieste> [<vettore>]
+
+<dati> e un file .tex, oppure il nome di un blocco di tests/all.tex (letter_solutions,
+o il percorso che aveva quando era un file, tests/linear_algebra/letter_solutions.tex).
+<vettore> e il nome del vettore delle risposte attese in tests/all_tests.c; se manca e
+matrix_expected_solutions per answers, system_expected_answers per systems-answers,
+discussion_expected_answers per parameter-answers.
 
 I tre modi systems sono per i sistemi lineari (paragrafo 31s di parser.c, capitolo 33 di
 main.c, paragrafo 17f di checker.c): vedi I SISTEMI LINEARI, piu sotto. I tre modi
@@ -29,13 +35,13 @@ certificati scritti dal programma e poi <quanti> certificati alterati.
 Nel secondo modo fa lo stesso con gli enunciati che hanno una lettera negli
 elementi e la lettera in \mathbb{R}: vedi CON UNA LETTERA, piu sotto.
 
-Nel terzo modo non usa il programma: legge gli enunciati dei file di dati di
-tests/linear_algebra/ con il suo lettore e stampa per ognuno che cosa ne dice
+Nel terzo modo non usa il programma: legge gli enunciati dei blocchi di dati
+dell'algebra lineare in tests/all.tex con il suo lettore e stampa per ognuno che cosa ne dice
 l'oracolo (VERO, FALSO, NON DEFINITO, il valore di una richiesta, RICHIESTA
 per una richiesta di soluzioni). E il terzo conto sui risultati presi dai
 libri: i dati non si controllano con il programma. Nel quarto modo, sempre
-senza il programma, dice se le soluzioni attese scritte nel test in C sono
-quelle delle richieste del file di dati.
+senza il programma, dice se le soluzioni attese scritte in tests/all_tests.c
+sono quelle delle richieste del blocco di dati.
 
 L'ORACOLO
 
@@ -3402,12 +3408,11 @@ def systems_data_mode(paths):
         print("   " + ", ".join("%s %d" % item for item in sorted(counts.items())))
 
 
-def systems_answers_mode(tex_path, c_path):
-    """Le risposte attese delle richieste di un file di dati sui sistemi, scritte nel test
-    in C in expected_answers[]: l'oracolo dice se ognuna e l'insieme delle soluzioni della
-    sua richiesta, con i parametri liberi."""
-    source = open(c_path, encoding="utf-8").read()
-    block = re.search(r"expected_answers\[\] = \{\n(.*?)\n\};", source, re.S)
+def systems_answers_mode(tex_path, array="system_expected_answers"):
+    """Le risposte attese delle richieste di un blocco di dati sui sistemi, scritte nel
+    vettore array di tests/all_tests.c: l'oracolo dice se ognuna e l'insieme delle
+    soluzioni della sua richiesta, con i parametri liberi."""
+    block = expected_block(array)
     answers = [m.group(1).replace("\\\\", "\\") for m in re.finditer(r'^\s*"(.*)",\s*$', block.group(1), re.M)] if block else []
     requests = items_of(tex_path)
     print("%s: %d requests, %d expected answers" % (tex_path, len(requests), len(answers)))
@@ -4258,12 +4263,11 @@ def parameter_data_mode(paths):
         print("   " + ", ".join("%s %d" % item for item in sorted(counts.items())))
 
 
-def parameter_answers_mode(tex_path, c_path):
-    """Le risposte attese delle richieste con un parametro, scritte nel test in C in
-    expected_answers[] (anche su due righe): l'oracolo dice se ognuna risponde alla sua
+def parameter_answers_mode(tex_path, array="discussion_expected_answers"):
+    """Le risposte attese delle richieste con un parametro, scritte nel vettore array di
+    tests/all_tests.c (anche su due righe): l'oracolo dice se ognuna risponde alla sua
     richiesta."""
-    source = open(c_path, encoding="utf-8").read()
-    block = re.search(r"expected_answers\[\] = \{\n(.*?)\n\};", source, re.S)
+    block = expected_block(array)
     answers = []
     for entry in re.split(r",\s*\n", block.group(1)) if block else []:
         pieces = re.findall(r'"((?:[^"\\]|\\.)*)"', entry)
@@ -4291,8 +4295,35 @@ def parameter_answers_mode(tex_path, c_path):
 
 
 # ---------------------------------------------------------------- i due modi
+REPOSITORY = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def data_text(path):
+    """Il testo dei dati path: il file, se esiste, altrimenti il blocco di tests/all.tex che
+    ha il nome di path senza cartella ed estensione (la riga "% FILE: <nome>")."""
+    if os.path.isfile(path):
+        return open(path, encoding="utf-8").read()
+    name = os.path.splitext(os.path.basename(path))[0]
+    text = open(os.path.join(REPOSITORY, "tests", "all.tex"), encoding="utf-8").read()
+    marker = "\n% FILE: " + name + "\n"
+    if marker not in text:
+        sys.exit("no file and no block of tests/all.tex named " + path)
+    start = text.index(marker) + len(marker)
+    end = text.find("\n% FILE: ", start)
+    return text[start:end if end >= 0 else len(text)]
+
+
+def expected_block(array):
+    """Le righe del vettore array di tests/all_tests.c, tra la sua graffa aperta e quella chiusa."""
+    source = open(os.path.join(REPOSITORY, "tests", "all_tests.c"), encoding="utf-8").read()
+    block = re.search(r"\b" + re.escape(array) + r"\[\] = \{\n(.*?)\n\};", source, re.S)
+    if not block:
+        sys.exit("no array " + array + " in tests/all_tests.c")
+    return block
+
+
 def items_of(path):
-    text = open(path, encoding="utf-8").read()
+    text = data_text(path)
     return [m.group(1).strip() for m in re.finditer(r"\\item\s+\$\\displaystyle(.*?)\$\s*(?=\\item|\\end\{enumerate\})", text, re.S)]
 
 
@@ -4307,12 +4338,11 @@ def data_mode(paths):
             print("%4d. %s%s" % (number, words[verdict[0]], ": " + detail if detail else ""))
 
 
-def answers_mode(tex_path, c_path):
-    """Le soluzioni attese delle richieste di un file di dati, scritte nel test in C tra la
-    riga che apre expected_solutions[] e la sua graffa chiusa: l'oracolo dice se sono
+def answers_mode(tex_path, array="matrix_expected_solutions"):
+    """Le soluzioni attese delle richieste di un blocco di dati, scritte in tests/all_tests.c
+    tra la riga che apre il vettore array e la sua graffa chiusa: l'oracolo dice se sono
     quelle della richiesta."""
-    source = open(c_path, encoding="utf-8").read()
-    block = re.search(r"expected_solutions\[\] = \{\n(.*?)\n\};", source, re.S)
+    block = expected_block(array)
     answers = [m.group(1).replace("\\\\", "\\") for m in re.finditer(r'^\s*"(.*)",\s*$', block.group(1), re.M)] if block else []
     requests = items_of(tex_path)
     print("%s: %d requests, %d expected solutions" % (tex_path, len(requests), len(answers)))
@@ -4339,8 +4369,8 @@ def main():
     if len(sys.argv) >= 3 and sys.argv[1] == "data":
         data_mode(sys.argv[2:])
         return
-    if len(sys.argv) == 4 and sys.argv[1] == "answers":
-        answers_mode(sys.argv[2], sys.argv[3])
+    if len(sys.argv) in (3, 4) and sys.argv[1] == "answers":
+        answers_mode(*sys.argv[2:])
         return
     if len(sys.argv) in (6, 7) and sys.argv[1] == "letters":
         letters_mode(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], sys.argv[6] if len(sys.argv) == 7 else None)
@@ -4348,8 +4378,8 @@ def main():
     if len(sys.argv) >= 3 and sys.argv[1] == "parameter-data":
         parameter_data_mode(sys.argv[2:])
         return
-    if len(sys.argv) == 4 and sys.argv[1] == "parameter-answers":
-        parameter_answers_mode(sys.argv[2], sys.argv[3])
+    if len(sys.argv) in (3, 4) and sys.argv[1] == "parameter-answers":
+        parameter_answers_mode(*sys.argv[2:])
         return
     if len(sys.argv) in (6, 7) and sys.argv[1] == "parameter":
         parameter_mode(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], sys.argv[6] if len(sys.argv) == 7 else None)
@@ -4360,8 +4390,8 @@ def main():
     if len(sys.argv) >= 3 and sys.argv[1] == "systems-data":
         systems_data_mode(sys.argv[2:])
         return
-    if len(sys.argv) == 4 and sys.argv[1] == "systems-answers":
-        systems_answers_mode(sys.argv[2], sys.argv[3])
+    if len(sys.argv) in (3, 4) and sys.argv[1] == "systems-answers":
+        systems_answers_mode(*sys.argv[2:])
         return
     if len(sys.argv) in (6, 7) and sys.argv[1] == "systems":
         systems_mode(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], sys.argv[6] if len(sys.argv) == 7 else None)

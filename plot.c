@@ -112,7 +112,7 @@
  * Usa soltanto la libreria standard, e nessuna funzione di <math.h>, così
  * non serve mai -lm. Tutti i nomi cominciano con pl_ (Pl per i tipi, PL_
  * per le costanti), per non scontrarsi con quelli del programma. I test
- * stanno in tests/plot/test_plot.c.
+ * stanno nel capitolo 26 di tests/all_tests.c.
  *
  * INDICE DEI CAPITOLI
  *

@@ -17,7 +17,9 @@
  *
  * Allo stesso modo dimostra le disuguaglianze in n, come 2^n >= n^3 da
  * n = 10 in poi: lì il passo induttivo è a sua volta una disuguaglianza,
- * nella sola n, e la decide la tabella dei segni (capitolo 25). E gli
+ * nella sola n, e la decide la tabella dei segni (capitolo 25); quando è
+ * fatta di polinomi in n, checker.c la ricontrolla da un certificato
+ * (25d), con un conto suo sugli interi. E gli
  * enunciati su una successione che l'enunciato stesso definisce per
  * ricorrenza, "sia a_0 = 0 e a_{n+1} = \sqrt{6 + a_n}; allora a_n < 3":
  * una formula per il termine n-esimo, oppure delle stime (capitolo 26). E
@@ -418,7 +420,7 @@
  * Le frasi che collegano i fatti ("quindi", "holds", "fails") sono scritte
  * dal programma secondo schemi fissi: non c'è un controllo automatico che le
  * capisca. Le fissano i test, con una frase attesa per ogni combinazione di
- * uguale e diverso, affermato e negato (tests/engine).
+ * uguale e diverso, affermato e negato (capitolo 7 di tests/all_tests.c).
  *
  * LE SPIEGAZIONI
  *
@@ -493,7 +495,8 @@
  * e chi vuole può confrontarlo.
  *
  * Il verdetto dice sempre che cosa il certificato copre: "definiti e uguali
- * per ogni n", "uguali dove sono definiti", oppure "senza certificato", con
+ * per ogni n", "uguali dove sono definiti" ("nel verso dell'enunciato" al
+ * posto di "uguali" per una disuguaglianza), oppure "senza certificato", con
  * il motivo quando è un'induzione, una tabella dei segni, una derivata, un
  * integrale o un limite.
  *
@@ -562,7 +565,7 @@
  *       18.19  Un parametro: i controlli e il verdetto
  *   40. La spiegazione: i passaggi registrati e ricontrollati
  *   19. Quantificatori: verifica indipendente e verdetto
- *   25. Induzione su una disuguaglianza
+ *   25. Induzione su una disuguaglianza (25d: il certificato)
  *   26. Successioni definite per ricorrenza
  *   27. Derivate: dimostrarle, calcolarle, raccogliere i passaggi, usarle negli studi di funzione
  *   28. Insiemi qualsiasi: modelli finiti anche con SAT, istanze, uguali al posto di uguali
@@ -576,7 +579,7 @@
  *   42. Induzioni con parametri analitici e controlli indipendenti
  *   43. Modelli di campionamento: notazione                         (parser.c)
  *   44. Stima non distorta, attese condizionate, rischio e confidenza
- *   20. Dimostrare un enunciato
+ *   20. Dimostrare un enunciato (20a: più enunciati uniti da \land)
  *   41. La spiegazione scritta                              (output.c)
  *   22. Il documento finale                                 (output.c)
  *   23. main e ordine degli studi di funzione
@@ -665,6 +668,7 @@
 #define MAX_CRITICAL 160     /* polinomi diversi in una tabella dei segni */
 #define MAX_POINTS 192       /* punti in cui una tabella dei segni può cambiare riga */
 #define MAX_SIGN_ATOMS 32    /* confronti in un enunciato deciso con la tabella dei segni */
+#define MAX_COUNTED 32       /* confronti in un enunciato deciso contando gli interi (18p-18) */
 #define MAX_ABS 3            /* valori assoluti in un confronto della tabella dei segni */
 #define MAX_SURDS 4          /* radici quadrate diverse in un confronto della tabella dei segni */
 #define MAX_SPACES 6         /* esponenziali e logaritmi diversi in un enunciato (18p-8) */
@@ -2349,10 +2353,95 @@ static int body_is_positive(const Node *node, long long lower) {
 static int binomial_ok, binomial_used, binomial_live;
 static const Node *binomial_skip;
 
+/* MR-003: chiusura delle somme polinomiali. polynomial_sum_ok dice che la
+ * regola si può usare (lo decide induct(), come per il teorema del binomio),
+ * polynomial_sum_used che è stata usata nel conto: da lì il certificato
+ * dell'induzione non vale più, perché il verificatore non conosce la
+ * telescopia polinomiale. */
+static int polynomial_sum_ok, polynomial_sum_used;
+
 /* Prototipo in avanti necessario: la regola valuta il termine della somma
  * (eval()) e ne eleva dei pezzi a potenza (power()), e la valutazione di una
  * somma la chiama. */
 static int binomial_sum(const Node *node, long long lower, Rat upper, Rat *out);
+
+/* Coefficiente binomiale C(n, k) per n al più MAX_UNIVARIATE + 1, con
+ * aritmetica esatta; 0 se esce dai limiti. Serve alla telescopia polinomiale. */
+static long long small_binomial(int n, int k) {
+    if (k < 0 || k > n) return 0;
+    __int128 r = 1;
+    for (int i = 1; i <= k; i++) {
+        r = r * (n - k + i) / i;
+        if (r >= COEF_LIMIT || r <= -COEF_LIMIT) return 0;
+    }
+    return (long long)r;
+}
+
+/* MR-003: chiude la somma Σ_{j=lower}^{upper} p(j) quando p è un polinomio
+ * nell'indice j. Si calcola l'antidifferenza esatta Q(t) con
+ * Q(t) - Q(t - 1) = p(t) e Q(0) = 0, costruita per telescopia dai gradi più
+ * alti a quelli più bassi; allora la somma vale Q(upper) - Q(lower - 1).
+ * Ritorna 1 e mette il risultato in *closed, oppure 0 se il corpo non è un
+ * polinomio nell'indice (denominatore non costante, esponenti negativi o
+ * altri atomi) o se il conto esce dai limiti esatti. La regola è valida per
+ * estremi interi con upper >= lower: il caso base resta imposto dal chiamante. */
+static int polynomial_sum_closure(const Node *node, long long lower, Rat upper, Rat *closed) {
+    int slack = atom_var(VAR_SLACK);
+    const char *saved = failure;
+    int recording = conditions_on, domain = domain_on;
+
+    /* La prova valuta il corpo nell'indice ausiliario: come body_is_positive(),
+     * non è un conto dell'enunciato, quindi non deve raccogliere condizioni di
+     * esistenza né fatti di dominio (l'indice non è un indice vero). */
+    conditions_on = domain_on = 0;
+    Rat p = eval_body(node, rat_atom(slack));
+    int ok = failure == saved;
+    failure = saved;
+    conditions_on = recording;
+    domain_on = domain;
+    if (!ok) return 0;
+    if (!poly_is_one(p.den)) return 0;
+    long long c[MAX_UNIVARIATE + 1], scale;
+    int degree = poly_coefficients(p.num, slack, c, &scale);
+    if (degree < 0) return 0;
+
+    /* p(j) = (1/scale) Σ c[i] j^i. L'antidifferenza inizia da R = p e porta
+     * ogni coefficiente da destra a sinistra: per il grado i il contributo
+     * r/(i+1) j^{i+1} ha differenza r j^i più termini inferiori, che si
+     * sottraggono dal resto. */
+    Frac R[MAX_UNIVARIATE + 2], Q[MAX_UNIVARIATE + 2];
+    for (int i = 0; i <= degree + 1; i++) R[i] = Q[i] = frac_int(0);
+    for (int i = 0; i <= degree; i++) R[i] = frac_make(c[i], scale);
+    for (int i = degree; i >= 0; i--) {
+        Frac r = R[i];
+        if (r.num == 0) continue;
+        Frac step = frac_div(r, frac_int(i + 1));
+        Q[i + 1] = frac_add(Q[i + 1], step);
+        for (int m = 0; m <= i; m++) {
+            long long binom = small_binomial(i + 1, m);
+            if (binom == 0) return 0;
+            int sign = ((i - m) % 2 == 0) ? 1 : -1;
+            Frac delta = frac_mul(step, (Frac){sign * binom, 1});
+            R[m] = frac_add(R[m], frac_neg(delta));
+        }
+        if (failure) return 0;
+    }
+
+    /* Q(t) come polinomio nel slack, e sostituzione agli estremi. */
+    Poly qpoly = poly_const(num_int(0));
+    for (int k = 1; k <= degree + 1; k++) {
+        if (Q[k].num == 0) continue;
+        Term t;
+        t.coef = num_frac(Q[k]);
+        t.mono = mono_atom(slack, frac_int(k));
+        qpoly = poly_add(qpoly, poly_term(t), 0);
+    }
+    Rat q_upper = poly_substitute(qpoly, slack, upper);
+    Rat q_low = poly_substitute(qpoly, slack, rat_int(lower - 1));
+    if (failure) return 0;
+    *closed = rat_add(q_upper, q_low, 1);
+    return 1;
+}
 
 /* Valuta una somma o un prodotto.
  *
@@ -2423,6 +2512,22 @@ static Rat eval_bigop(const Node *node) {
         }
         fail("somma o prodotto il cui termine dipende da n: aggiungere l'ultimo termine non basta");
         return rat_int(0);
+    }
+
+    /* MR-003: somma annidata il cui estremo superiore è un indice esterno
+     * legato nell'ambiente (non la variabile di induzione). Solo qui serve la
+     * telescopia polinomiale; per le somme piatte l'atomo e l'induzione danno
+     * già il certificato, e va conservato. Il caso base resta imposto da qui
+     * come per gli atomi: la somma deve avere almeno un termine. */
+    Rat closed;
+    int inner_sum = node->b && node->b->kind == N_VAR && node->b->name != induction_var &&
+                    env_lookup(node->b->name) != NULL;
+    if (!product && polynomial_sum_ok && inner_sum && polynomial_sum_closure(node, lower, upper, &closed)) {
+        long long need = lower - c;
+        need = (need > 0) ? (need + a - 1) / a : -((-need) / a);
+        if (library_depth == 0 && need > default_base) default_base = need;
+        polynomial_sum_used = 1;
+        return closed;
     }
     int known = atom_count;
     int atom = atom_bigop(node, a, c);
@@ -2990,7 +3095,7 @@ static Poly split_linear_factors(Poly p, Factorization *f) {
  * costante resta un atomo); i fatti che non vengono da ciò che il conto
  * calcola, come |u| <= 1 per l'arcoseno o 1 - \cos x >= 0, che chiede
  * \sqrt{\frac{1 + \cos x}{1 - \cos x}} = \frac{|\sin x|}{1 - \cos x}
- * (vedi tests/derivatives/book_derivatives_beyond_about.tex). */
+ * (vedi la nota del blocco book_derivatives_beyond in tests/all.tex). */
 
 /* Ritorna 1 se r = c w per un razionale c > 0, che mette in *c. */
 static int positive_multiple(Poly r, Poly w, Frac *c) {
@@ -4572,8 +4677,11 @@ typedef enum { PROVED, REFUTED, NOT_PROVED, UNSUPPORTED, SOLVED } Outcome;
  * I campi variable, base e witness riguardano le dimostrazioni per induzione;
  * per gli altri enunciati variable vale 0, method dice come sono stati
  * dimostrati e il controesempio, se c'è, è il testo in detail. Le stringhe
- * puntate non appartengono al verdetto: method e note sono costanti; reason,
- * detail, proof e certificate restano valide fino al verdetto successivo. */
+ * puntate non appartengono al verdetto: restano valide fino al verdetto
+ * successivo (method e note sono di solito costanti, ma quelli di una
+ * congiunzione divisa in parti, 20a, sono composti per l'occasione). Il
+ * certificato di una congiunzione dimostrata parte per parte è la sequenza
+ * dei certificati delle parti, uno dopo l'altro, ognuno accettato. */
 typedef struct {
     Outcome outcome;
     int variable;        /* variabile di induzione, o 0 */
@@ -6411,7 +6519,8 @@ static void put_node(const Node *n, int need) {
     case N_DERIV:
         /* Il segno deriva tutto il term che lo segue (9d): tra parentesi,
          * non si prende i fattori scritti dopo. */
-        proof_add("\\left(\\frac{d^{%lld}}{d%c^{%lld}}\\left(", n->value, n->name, n->value);
+        if (n->b) proof_add("\\left(\\frac{d^{%c}}{d%c^{%c}}\\left(", n->b->name, n->name, n->b->name);
+        else proof_add("\\left(\\frac{d^{%lld}}{d%c^{%lld}}\\left(", n->value, n->name, n->value);
         put_node(n->a, 0);
         proof_add("\\right)\\right)");
         break;
@@ -6836,6 +6945,14 @@ static void put_induction_proof(const Statement *statement, long long base, Rat 
                   "$\\sum_{k}\\binom{N}{2k}y^{2k} = \\frac{(1 + y)^{N} + (1 - y)^{N}}{2}$ and "
                   "$\\sum_{k}\\binom{N}{2k+1}y^{2k+1} = \\frac{(1 + y)^{N} - (1 - y)^{N}}{2}$. "
                   "In the base case the sum is written out term by term instead.\n", variable);
+
+    /* MR-003: la telescopia polinomiale va detta, perché da lì in poi la
+     * somma compare solo con la sua forma chiusa. */
+    if (polynomial_sum_used)
+        proof_add("\\item \\emph{Polynomial sums}. A sum whose term is a polynomial in its index is computed in closed form by exact telescoping: "
+                  "for a polynomial $p$ one builds a polynomial $Q$ with $Q(t)-Q(t-1)=p(t)$ and $Q(0)=0$, so that "
+                  "$\\sum_{j=L}^{U}p(j)=Q(U)-Q(L-1)$ for integers $L\\le U$. "
+                  "In the base case the sum is written out term by term instead.\n");
 
     /* I due membri per n + 1, come li ha calcolati il passo induttivo. */
     Rat up[2] = {side_value(side[0], next), side_value(side[1], next)};
@@ -7316,6 +7433,8 @@ static void cert_poly(Poly p) {
     for (int i = 1; i < p.count; i++) cert_add(")");
 }
 
+static void cert_tail(int defined, int pairs);
+
 /* Scrive in certificate_text il certificato dell'enunciato statement con
  * caso base `base` e fattore top/bottom. Se generic non è NULL dichiara
  * quell'espressione dei parametri diversa da zero; se defined è diverso da
@@ -7341,7 +7460,13 @@ static void write_certificate(const Statement *statement, long long base, Poly t
         cert_add("\ngeneric ");
         cert_poly(*generic);
     }
+    cert_tail(defined, fixed_count);
+}
 
+/* Scrive le voci in fondo a un certificato di induzione: i fattori dei
+ * logaritmi, la voce "defined" se defined è diverso da zero, con i primi
+ * pairs parametri del punto di 13c, le successioni nominate, e "end". */
+static void cert_tail(int defined, int pairs) {
     /* I fattori in cui il motore ha scomposto gli argomenti dei logaritmi:
      * le basi dei suoi atomi LN. Il verificatore li prova con una divisione
      * (vedi 8g in checker.c), quindi uno in più non fa danno. */
@@ -7353,7 +7478,7 @@ static void write_certificate(const Statement *statement, long long base, Poly t
     }
     if (defined) {
         cert_add("\ndefined");
-        for (int i = 0; i < fixed_count; i++) {
+        for (int i = 0; i < pairs; i++) {
             cert_add(" ");
             cert_letter(fixed_name[i]);
             cert_add(" ");
@@ -7436,6 +7561,11 @@ static CkAnswer certify(const Statement *statement, long long base, Rat d, Rat d
          * gli si chiede nulla, e il verdetto dice perché. */
         if (binomial_used) {
             why = "il teorema del binomio non è nella notazione dei certificati";
+            break;
+        }
+        /* MR-003: il verificatore non conosce la telescopia polinomiale. */
+        if (polynomial_sum_used) {
+            why = "la telescopia delle somme polinomiali non è nella notazione dei certificati";
             break;
         }
         write_certificate(statement, base, top, bottom, generic ? &a : NULL, 0);
@@ -7584,8 +7714,11 @@ static Verdict induct_equality(const Statement *input, int variable, int has_bas
 static Verdict induct(const Statement *input, int variable, int has_base, long long base, int nested) {
     binomial_ok = 1;
     binomial_used = 0;
+    polynomial_sum_ok = 1;
+    polynomial_sum_used = 0;
     Verdict verdict = induct_equality(input, variable, has_base, base, nested);
     binomial_ok = 0;
+    polynomial_sum_ok = 0;
     return verdict;
 }
 
@@ -9976,11 +10109,16 @@ static Range poly_range(Poly p) {
  *        e sta nel codominio.
  *   18n. "Per ogni n" in un insieme di interi da un certo punto in su, di
  *        un'uguaglianza: per induzione, con il metodo del capitolo 13.
+ *        Quando l'enunciato intero è un "per ogni n" con un confronto, anche
+ *        una disuguaglianza, lo prende prima l'induzione della prosa (18n-2,
+ *        nel capitolo 20).
  *   18o. "Per ogni x" intero: per casi sul resto di x in una divisione.
  *   18p. Una variabile sola, reale o razionale, con relazioni d'ordine: la
  *        tabella dei segni. È una regola a parte: decide da sola, vero o
  *        falso, gli enunciati della sua forma, e trova gli insiemi di
- *        soluzioni; le altre regole non li vedono.
+ *        soluzioni; le altre regole non li vedono. Con una variabile intera
+ *        e dei polinomi, al posto della tabella si contano gli interi fino
+ *        al limite delle radici (18p-18, nel capitolo 19).
  *   18q. Il grafico di ciò che la tabella dei segni ha deciso.
  *   18s. Più ipotesi insieme: la tesi è una combinazione delle ipotesi, con
  *        dei polinomi per moltiplicatori. È il seguito di 18h, che tratta il
@@ -15271,6 +15409,12 @@ static int residue_holds(const Formula *f) {
  * Oltre la tabella razionale, per confronti su tutta la retta:
  *   18p-16. Segno della derivata, zero unico e isolamento per bisezione.
  *   18p-17. Controimmagini dei periodi sui due rami di una potenza pari.
+ *
+ * Al posto della tabella, sugli interi:
+ *   18p-18. Il conto completo: con polinomi a coefficienti interi in una
+ *           variabile intera, oltre il limite di Cauchy delle radici la
+ *           condizione non cambia più, e prima di lì si provano tutti gli
+ *           interi (capitolo 19, prima di decide_quantified()).
  *
  * Le radici razionali si trovano a parte, con il teorema delle radici
  * razionali, e si tolgono: così ogni punto medio, che è razionale, non è mai
@@ -26918,6 +27062,314 @@ static const char *numbers_notation(const Formula *thesis) {
  * decide_quantified() appena letto, o NULL (vedi 19z, numbers_witnessed()). */
 static const char *quantified_notation;
 
+/* 19z. IL CONTROESEMPIO COME CERTIFICATO
+ *
+ * "Per ogni a, x interi: ..." è falso, e il verdetto porta i numeri che lo
+ * mostrano: "controesempio a = 2, x = -1". Quei numeri sono un certificato
+ * numbers (capitolo 20 di checker.c): l'enunciato, che fallisce, con un
+ * testimone per ogni quantificatore che i numeri nominano. Il verificatore
+ * ricalcola l'enunciato su di loro, e accetta solo se l'esito è stabilito e
+ * falso: un quantificatore più interno che nessun numero stabilisce (un
+ * "esiste" che dovrebbe fallire per ogni valore) lo lascia non stabilito, e
+ * allora il certificato non c'è. Il testimone della n-esima volta che una
+ * lettera compare nel controesempio va all'n-esimo quantificatore, in
+ * ordine di scrittura, che la lega ("k = 1, k = 0" per due k): se fosse
+ * quello sbagliato il verificatore lo respingerebbe, non accetterebbe il
+ * falso.
+ *
+ * Lo stesso certificato, con l'esito "holds", dice un enunciato vero: quello
+ * di un conto completo sugli interi (18p-18), che il verificatore rifà da sé
+ * (regola 20e di checker.c), con il testimone di un "esiste" se c'è.
+ *
+ * L'enunciato si scrive appena letto (19z in decide_quantified()), perché
+ * il certificato deve dire quello e non un albero riscritto dalle regole. */
+
+/* Scrive il certificato numbers dell'enunciato in corso, quantified_notation,
+ * con l'esito claim, "holds" o "fails", e un testimone per ogni numero di
+ * values, scritti come in un controesempio, "x = 2, k = -1" ("" per
+ * nessuno). Lo dà al verificatore e ne ritorna la risposta: il certificato è
+ * in *text, in un deposito valido fino alla chiamata successiva, e in *why
+ * il motivo di un rifiuto. Un enunciato che la notazione non scrive, o
+ * values scritto in un altro modo, danno CK_UNSUPPORTED. */
+static CkAnswer numbers_claimed(const char *claim, const char *values, const char **text, const char **why) {
+    static char *kept;
+    static size_t size;
+    *why = "l'enunciato o i suoi testimoni non si scrivono come certificato";
+    const char *statement = quantified_notation ? strstr(quantified_notation, "\nstatement ") : NULL;
+    if (!statement) return CK_UNSUPPORTED;
+    statement += 11;
+    size_t statement_length = strcspn(statement, "\n");
+    size_t need = strlen(quantified_notation) + strlen(values) * 4 + 128;
+    if (need > size) {
+        char *grown = realloc(kept, need);
+        if (!grown) return CK_UNSUPPORTED;
+        kept = grown;
+        size = need;
+    }
+    int length = snprintf(kept, size, "certificate numbers\n%.*s\n%s\n", (int)(statement + statement_length - quantified_notation),
+                          quantified_notation, claim);
+    int seen[256] = {0};   /* per lettera: quante volte è già comparsa in values */
+    for (const char *p = values; *p;) {
+        while (*p == ' ' || *p == ',') p++;
+        if (!*p) break;
+        if (!isalpha((unsigned char)*p) || p[1] != ' ' || p[2] != '=' || p[3] != ' ') return CK_UNSUPPORTED;
+        char letter = *p;
+        p += 4;
+        const char *value = p;
+        if (*p == '-') p++;
+        if (!isdigit((unsigned char)*p)) return CK_UNSUPPORTED;
+        while (isdigit((unsigned char)*p)) p++;
+        if (*p == '/') {
+            p++;
+            if (!isdigit((unsigned char)*p)) return CK_UNSUPPORTED;
+            while (isdigit((unsigned char)*p)) p++;
+        }
+        if (*p && *p != ',') return CK_UNSUPPORTED;
+        /* L'n-esimo quantificatore, in ordine di scrittura, che lega letter. */
+        int number = 0, found = -1, skip = seen[(unsigned char)letter]++;
+        char wanted[32];
+        snprintf(wanted, sizeof wanted, " (var %d) (set", (int)(unsigned char)letter);
+        for (const char *at = statement; at < statement + statement_length; at++) {
+            if (strncmp(at, "(forall", 7) != 0 && strncmp(at, "(exists", 7) != 0) continue;
+            if (found < 0 && strncmp(at + 7, wanted, strlen(wanted)) == 0 && skip-- == 0) found = number;
+            number++;
+        }
+        if (found < 0) return CK_UNSUPPORTED;
+        length += snprintf(kept + length, size - (size_t)length, "witness %d %.*s\n", found, (int)(p - value), value);
+    }
+    snprintf(kept + length, size - (size_t)length, "end\n");
+    const char *cursor = kept;
+    *text = kept;
+    *why = "";
+    return ck_check(&cursor, why, checker_steps());
+}
+
+/* Dà al controesempio di *verdict, già controllato dalla regola che lo ha
+ * trovato, il suo certificato, se il verificatore lo accetta. */
+static void numbers_witnessed(Verdict *verdict) {
+    const char *text, *why;
+    if (numbers_claimed("fails", verdict->detail, &text, &why) == CK_ACCEPTED) verdict->certificate = text;
+}
+
+/* 18p-18. UNA VARIABILE INTERA CON RELAZIONI D'ORDINE: IL CONTO COMPLETO
+ *
+ * A che cosa serve. "Per ogni intero n, (n \ge 1 \lor n < 1) \implies n \ge
+ * 1" è falso, per n = 0; "per ogni intero n, n^{2} \ge n" è vero, ma tra i
+ * reali no (n = 1/2). La tabella dei segni (18p) lavora sulla retta reale, e
+ * gli interi non li vede: tra due suoi punti ci possono essere interi o no.
+ * Un enunciato su una sola variabile intera si decide invece provando gli
+ * interi: tutti quelli che servono, che sono un numero finito.
+ *
+ * Il teorema. La condizione C(n) è fatta di confronti tra polinomi in n (=,
+ * \neq, <, \le), uniti dai connettivi; ogni confronto dice il segno della
+ * differenza p(n) dei suoi due membri. Limite di Cauchy: se p(x) = c_d x^d +
+ * ... + c_0 con d \ge 1, ogni radice reale r di p ha |r| < 1 + M / |c_d|,
+ * con M il più grande dei |c_i| per i < d (la dimostrazione è in testa a
+ * sign_holds(), 13c-3). L'intero R = floor(M / |c_d|) + 2 è più grande di
+ * 1 + M / |c_d|: le radici stanno tutte tra -R e R, esclusi, quindi da R in
+ * su p non si annulla e non cambia segno, e così da -R in giù. Un polinomio
+ * costante non cambia mai. Si prende per R il più grande dei limiti dei
+ * confronti, e lo si allarga oltre l'estremo e i punti tolti dell'insieme A
+ * della variabile. Allora:
+ *
+ *   - per ogni intero n \ge R, C(n) ha lo stesso valore di C(R), e n sta in
+ *     A (sta sopra l'estremo, ed è diverso dai punti tolti);
+ *   - per ogni intero n \le -R, C(n) ha lo stesso valore di C(-R), e n sta
+ *     in A se e solo se A non ha un estremo.
+ *
+ * Quindi "per ogni n in A, C(n)" è vero se e solo se C vale negli interi di
+ * A tra -R e R, ed "esiste n in A con C(n)" se e solo se vale in uno di loro.
+ * Si provano tutti, nell'ordine 0, 1, -1, 2, -2, ...: il controesempio, o il
+ * testimone, è il più vicino a 0, e a pari distanza il positivo.
+ *
+ * La verifica indipendente è il certificato: l'enunciato nella notazione
+ * numbers (19z), con l'esito e il testimone, se c'è. Il verificatore rifà il
+ * conto da sé, con la sua aritmetica e il suo limite (regola 20e di
+ * checker.c), e il verdetto c'è solo se lo accetta. Per questo la regola
+ * vale solo per gli enunciati che quella notazione scrive: polinomi a
+ * coefficienti interi, senza divisioni. */
+
+/* Un confronto di un enunciato deciso da 18p-18, come polinomio nella
+ * variabile intera: il segno di c[0] + c[1] n + ... + c[degree] n^degree è
+ * quello di left - right nel confronto node. Gli elementi stanno in
+ * counted_comparison[], e valgono per l'enunciato in corso. */
+typedef struct {
+    const Formula *node;               /* il confronto: F_EQUAL, F_DISTINCT, F_LESS o F_LESS_EQ */
+    int degree;                        /* il grado, da 0 a MAX_UNIVARIATE */
+    long long c[MAX_UNIVARIATE + 1];   /* i coefficienti, interi; c[degree] diverso da zero se degree > 0 */
+} CountedComparison;
+
+static CountedComparison counted_comparison[MAX_COUNTED];
+static int counted_count;   /* elementi validi in counted_comparison[] */
+
+/* Ritorna il limite R di 18p-18 per l'insieme di interi set: almeno 1, e
+ * più di due unità oltre il valore assoluto dell'estremo e dei punti tolti,
+ * che dicono n \ge l e n \neq h. */
+static long long counted_set_bound(const NumberSet *set) {
+    long long bound = 1;
+    if (set->bounded && llabs(set->low) + 2 > bound) bound = llabs(set->low) + 2;
+    for (int i = 0; i < set->holes; i++)
+        if (llabs(set->hole[i].num) / set->hole[i].den + 2 > bound) bound = llabs(set->hole[i].num) / set->hole[i].den + 2;
+    return bound;
+}
+
+/* Prepara i confronti della condizione f, senza quantificatori, come
+ * polinomi nella variabile name, in counted_comparison[], e allarga *bound al
+ * limite R di 18p-18. Ritorna 0 se un pezzo di f non è un confronto tra
+ * polinomi in name a coefficienti interi, di grado al più MAX_UNIVARIATE, o
+ * se i confronti sono più di MAX_COUNTED. */
+static int counted_prepare(const Formula *f, int name, long long *bound) {
+    switch (f->kind) {
+    case F_NOT:
+        return counted_prepare(f->a, name, bound);
+    case F_AND: case F_OR: case F_IMPLIES: case F_IFF:
+        return counted_prepare(f->a, name, bound) && counted_prepare(f->b, name, bound);
+    case F_EQUAL: case F_DISTINCT: case F_LESS: case F_LESS_EQ:
+        break;
+    default:
+        return 0;
+    }
+    if (counted_count == MAX_COUNTED) return 0;
+
+    /* La differenza dei due membri, poi i suoi coefficienti: numeri interi. */
+    CountedComparison *k = &counted_comparison[counted_count];
+    Poly num, den, part[MAX_UNIVARIATE + 1];
+    Poly one = poly_const(num_int(1));
+    size_t mark = arena_used;
+    Rat gap = rat_add(eval(f->left), eval(f->right), 1);
+    int degree = !failure && rat_polynomials(gap, &num, &den) && poly_is_one(den) ? poly_split(num, atom_var(name), part, MAX_UNIVARIATE) : -1;
+    int integers = degree >= 0;
+    for (int j = 0; j <= degree && integers; j++) {
+        Num value;
+        integers = rat_number((Rat){part[j], one}, &value) && value.im.num == 0 && value.re.den == 1 && value.re.num > LLONG_MIN;
+        k->c[j] = integers ? value.re.num : 0;
+    }
+    arena_used = mark;
+    failure = NULL;
+    if (!integers) return 0;
+
+    /* Il limite delle radici, se il polinomio non è costante. */
+    k->node = f;
+    k->degree = degree;
+    if (degree > 0) {
+        long long largest = 0;
+        for (int i = 0; i < degree; i++)
+            if (llabs(k->c[i]) > largest) largest = llabs(k->c[i]);
+        if (largest / llabs(k->c[degree]) + 2 > *bound) *bound = largest / llabs(k->c[degree]) + 2;
+    }
+    counted_count++;
+    return 1;
+}
+
+/* Ritorna il valore della condizione f, preparata da counted_prepare(),
+ * nell'intero x. Se un conto esce dall'aritmetica esatta mette 0 in *known,
+ * che chi chiama ha messo a 1, e il valore ritornato non vale nulla. */
+static int counted_holds(const Formula *f, long long x, int *known) {
+    switch (f->kind) {
+    case F_NOT:     return !counted_holds(f->a, x, known);
+    case F_AND:     return counted_holds(f->a, x, known) && counted_holds(f->b, x, known);
+    case F_OR:      return counted_holds(f->a, x, known) || counted_holds(f->b, x, known);
+    case F_IMPLIES: return !counted_holds(f->a, x, known) || counted_holds(f->b, x, known);
+    case F_IFF:     return counted_holds(f->a, x, known) == counted_holds(f->b, x, known);
+    default:        break;
+    }
+    int i = 0;
+    while (i < counted_count - 1 && counted_comparison[i].node != f) i++;
+    int sign = univariate_sign(counted_comparison[i].c, counted_comparison[i].degree, x, known);
+    switch (f->kind) {
+    case F_EQUAL:    return sign == 0;
+    case F_DISTINCT: return sign != 0;
+    case F_LESS:     return sign < 0;
+    default:         return sign <= 0;   /* F_LESS_EQ */
+    }
+}
+
+/* 18p-18. Se thesis è un "per ogni" o un "esiste" su un insieme di interi,
+ * anche dopo una o più negazioni, con una condizione senza quantificatori
+ * fatta di confronti tra polinomi in quella variabile, e la notazione dei
+ * certificati numbers lo scrive (quantified_notation), lo decide contando
+ * gli interi: riempie *verdict e ritorna 1. Altrimenti ritorna 0 e non
+ * tocca nulla.
+ *
+ * Una negazione scambia solo l'esito: "non esiste n con C" è falso proprio
+ * quando c'è un n con C, e quel n è il suo controesempio; "non per ogni n,
+ * C" è vero proprio quando c'è un n senza C, e falso, senza un numero da
+ * mostrare, quando C vale per tutti.
+ *
+ * Il verdetto è DIMOSTRATO o FALSO solo se il verificatore accetta il
+ * certificato del conto; altrimenti è NON DIMOSTRATO, e un rifiuto conta
+ * come un passo non giustificato del motore. */
+static int decide_by_count(const Formula *thesis, Verdict *verdict) {
+    static char where[48], refused[256];
+    int negated = 0;
+    for (; thesis->kind == F_NOT; thesis = thesis->a) negated = !negated;
+    int every = thesis->kind == F_FORALL, name = thesis->variable;
+    if ((!every && thesis->kind != F_EXISTS) || !thesis->numbers.integers || thesis->pair || thesis->complex ||
+        formula_has_quantifier(thesis->a) || !quantified_notation || strncmp(quantified_notation, "kind int\n", 9) != 0)
+        return 0;
+
+    /* I confronti, e il limite R. */
+    counted_count = 0;
+    long long bound = counted_set_bound(&thesis->numbers);
+    if (!counted_prepare(thesis->a, name, &bound)) return 0;
+    proof_reset();
+    if (bound > MAX_SCAN) {
+        verdict->outcome = NOT_PROVED;
+        verdict->reason = "gli interi da provare, fino al limite delle radici, sono troppi";
+        return 1;
+    }
+
+    /* Gli interi da -R a R, dal più vicino a 0: x = 0, 1, -1, 2, -2, ...
+     * Ci si ferma al primo che decide, un controesempio del "per ogni" o un
+     * testimone dell'"esiste". */
+    int found = 0, known = 1;
+    long long x = 0;
+    for (long long step = 0; step <= 2 * bound && !found && known; step++) {
+        x = step % 2 ? (step + 1) / 2 : -(step / 2);
+        if (numbers_contain(&thesis->numbers, frac_int(x))) found = counted_holds(thesis->a, x, &known) != every && known;
+    }
+    if (!known) {
+        verdict->outcome = NOT_PROVED;
+        verdict->reason = "un conto sugli interi esce dall'aritmetica esatta";
+        return 1;
+    }
+
+    /* La dimostrazione: il limite, poi il conto. holds è l'esito del
+     * quantificatore, statement quello dell'enunciato, negazioni comprese. */
+    int holds = every != found, statement = holds != negated;
+    if (found) snprintf(where, sizeof where, "%c = %lld", name, x);
+    proof_add("Each comparison in the condition is between two polynomials in $%c$ with integer coefficients. By Cauchy's bound, "
+              "every real root of their difference lies strictly between $-%lld$ and $%lld$, and so do the endpoint and the points "
+              "removed from the set: for every integer $%c \\ge %lld$ the condition has the same truth value as at $%c = %lld$, and "
+              "for every integer $%c \\le -%lld$ the same as at $%c = -%lld$. ", name, bound, bound, name, bound, name, bound, name, bound, name, bound);
+    if (found) proof_add("Trying the integers of the set from $0$ outwards, the condition %s at $%s$.", every ? "fails" : "holds", where);
+    else proof_add("Trying every integer of the set from $-%lld$ to $%lld$, the condition %s at each of them.", bound, bound, every ? "holds" : "fails");
+    if (negated)
+        proof_add(" So the quantified statement is %s, and the statement, which denies it, is %s.", holds ? "true" : "false",
+                  statement ? "true" : "false");
+    else if (!statement)
+        proof_add(" So the statement is false.");
+    if (statement) proof_add(" $\\Box$");
+
+    /* Il certificato, che il verificatore controlla rifacendo il conto. */
+    const char *text = NULL, *why = "";
+    CkAnswer answer = numbers_claimed(statement ? "holds" : "fails", found ? where : "", &text, &why);
+    if (answer != CK_ACCEPTED) {
+        if (answer == CK_REJECTED) unjustified_steps++;
+        snprintf(refused, sizeof refused, "il verificatore indipendente %s il conto sugli interi%s%s",
+                 answer == CK_REJECTED ? "ha respinto" : "non sa rifare", *why ? ": " : "", why);
+        verdict->outcome = NOT_PROVED;
+        verdict->reason = refused;
+        return 1;
+    }
+    verdict->outcome = statement ? PROVED : REFUTED;
+    verdict->method = "con il conto completo sugli interi";
+    verdict->detail = found && !statement ? where : NULL;
+    verdict->proof = proof_text;
+    verdict->certificate = text;
+    return 1;
+}
+
 static Verdict decide_quantified(const char *formula) {
     Verdict verdict = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, "con le regole sui quantificatori", NULL, NULL};
 
@@ -27016,7 +27468,9 @@ static Verdict decide_quantified(const char *formula) {
     /* 18p. Relazioni d'ordine e numeri reali: si prova la tabella dei segni,
      * poi la monotonia e la controimmagine (18p-16/17). Le altre regole lavorano sui razionali e
      * con = e \neq. Con due lettere reali, un parametro e una variabile, la
-     * tabella si fa per casi sul parametro (18t).
+     * tabella si fa per casi sul parametro (18t). Con una sola variabile
+     * intera e dei polinomi, al posto della tabella si contano gli interi
+     * (18p-18).
      *
      * 18y. Fa eccezione un enunciato sui numeri reali senza relazioni
      * d'ordine che parla di appartenenza o di divisibilità, come "a b^{-1}
@@ -27038,7 +27492,7 @@ static Verdict decide_quantified(const char *formula) {
         else if (formula_has_kind(thesis, F_IN) || formula_has_kind(thesis, F_DIVIDES))
             verdict.reason = "le relazioni d'ordine e i numeri reali non sono ancora trattati insieme all'appartenenza a un insieme numerico e alla divisibilità";
         else if (has_parameter(thesis)) decide_with_parameter(thesis, &verdict);
-        else {
+        else if (!decide_by_count(thesis, &verdict)) {
             int failed_checks = unjustified_steps;
             decide_by_signs(thesis, &verdict);
             if ((verdict.outcome == UNSUPPORTED || verdict.outcome == NOT_PROVED) &&
@@ -27203,74 +27657,6 @@ static Verdict decide_quantified(const char *formula) {
     verdict.reason = stopped ? "la ricerca è stata interrotta: troppi tentativi senza arrivare a una dimostrazione"
                              : "le regole disponibili non bastano né a dimostrare né a smentire la tesi";
     return verdict;
-}
-
-/* 19z. IL CONTROESEMPIO COME CERTIFICATO
- *
- * "Per ogni a, x interi: ..." è falso, e il verdetto porta i numeri che lo
- * mostrano: "controesempio a = 2, x = -1". Quei numeri sono un certificato
- * numbers (capitolo 20 di checker.c): l'enunciato, che fallisce, con un
- * testimone per ogni quantificatore che i numeri nominano. Il verificatore
- * ricalcola l'enunciato su di loro, e accetta solo se l'esito è stabilito e
- * falso: un quantificatore più interno che nessun numero stabilisce (un
- * "esiste" che dovrebbe fallire per ogni valore) lo lascia non stabilito, e
- * allora il certificato non c'è. Il testimone della n-esima volta che una
- * lettera compare nel controesempio va all'n-esimo quantificatore, in
- * ordine di scrittura, che la lega ("k = 1, k = 0" per due k): se fosse
- * quello sbagliato il verificatore lo respingerebbe, non accetterebbe il
- * falso.
- *
- * L'enunciato si scrive appena letto (19z in decide_quantified()), perché
- * il certificato deve dire quello e non un albero riscritto dalle regole. */
-
-static void numbers_witnessed(Verdict *verdict) {
-    static char *text;
-    static size_t size;
-    const char *statement = strstr(quantified_notation, "\nstatement ");
-    if (!statement) return;
-    statement += 11;
-    size_t statement_length = strcspn(statement, "\n");
-    size_t need = strlen(quantified_notation) + strlen(verdict->detail) * 4 + 128;
-    if (need > size) {
-        char *grown = realloc(text, need);
-        if (!grown) return;
-        text = grown;
-        size = need;
-    }
-    int length = snprintf(text, size, "certificate numbers\n%.*s\nfails\n", (int)(statement + statement_length - quantified_notation),
-                          quantified_notation);
-    int seen[256] = {0};   /* per lettera: quante volte è già comparsa nel controesempio */
-    for (const char *p = verdict->detail; *p;) {
-        while (*p == ' ' || *p == ',') p++;
-        if (!*p) break;
-        if (!isalpha((unsigned char)*p) || p[1] != ' ' || p[2] != '=' || p[3] != ' ') return;
-        char letter = *p;
-        p += 4;
-        const char *value = p;
-        if (*p == '-') p++;
-        if (!isdigit((unsigned char)*p)) return;
-        while (isdigit((unsigned char)*p)) p++;
-        if (*p == '/') {
-            p++;
-            if (!isdigit((unsigned char)*p)) return;
-            while (isdigit((unsigned char)*p)) p++;
-        }
-        if (*p && *p != ',') return;
-        /* L'n-esimo quantificatore, in ordine di scrittura, che lega letter. */
-        int number = 0, found = -1, skip = seen[(unsigned char)letter]++;
-        char wanted[32];
-        snprintf(wanted, sizeof wanted, " (var %d) (set", (int)(unsigned char)letter);
-        for (const char *at = statement; at < statement + statement_length; at++) {
-            if (strncmp(at, "(forall", 7) != 0 && strncmp(at, "(exists", 7) != 0) continue;
-            if (found < 0 && strncmp(at + 7, wanted, strlen(wanted)) == 0 && skip-- == 0) found = number;
-            number++;
-        }
-        if (found < 0) return;
-        length += snprintf(text + length, size - (size_t)length, "witness %d %.*s\n", found, (int)(p - value), value);
-    }
-    snprintf(text + length, size - (size_t)length, "end\n");
-    const char *cursor = text, *why = "";
-    if (ck_check(&cursor, &why, checker_steps()) == CK_ACCEPTED) verdict->certificate = text;
 }
 
 /* Decide l'enunciato con quantificatori scritto in formula e ne ritorna il
@@ -27874,9 +28260,16 @@ static Verdict decide_real_maps(const Formula *thesis) {
  *   - L'identità scritta nella dimostrazione viene riletta dal testo e
  *     ricalcolata (come in 13g), a partire dai due membri dell'enunciato: i
  *     testi di U, V e P dati alla tabella sono quegli stessi caratteri.
- *   - Non c'è un certificato: la notazione di checker.c non ha né le
- *     disuguaglianze né le radici, e la tabella dei segni non ne emette. Il
- *     verdetto lo dice.
+ *   - Il certificato (25d). Quando U, V e P sono polinomi nella sola n, il
+ *     motore scrive l'enunciato, n0, n1 e l'identità nella notazione di
+ *     checker.c (sezione 15b), che ricontrolla tutto da sé: i casi da n0 a
+ *     n1 con i numeri, l'identità come polinomi, i segni di U, V e P su
+ *     tutti gli interi da n1 in su con il limite delle radici, e che T sia
+ *     fatto di quantità positive. Il verificatore guarda solo gli interi,
+ *     la tabella anche i reali: ciò che la tabella dimostra il verificatore
+ *     lo ritrova. Un certificato respinto rende il verdetto NON
+ *     DIMOSTRATO. Con una radice, un logaritmo o pi greco in U, V o P il
+ *     certificato manca, e il verdetto dice perché.
  *
  * Che cosa resta fuori: le disuguaglianze con parametri (Bernoulli con una
  * lettera), quelle in cui la somma compare al quadrato o sotto radice,
@@ -28154,6 +28547,105 @@ static const char *inequality_claim(const Statement *statement, const Inequality
     return length > 0 && (size_t)length < size ? NULL : "il passo induttivo è troppo lungo da scrivere";
 }
 
+/* 25d. IL CERTIFICATO DI UNA DISUGUAGLIANZA
+ *
+ * L'enunciato con la sua relazione, il caso base n0, la voce "start n1" e
+ * la voce "step U V P T" con l'identità di 25b: sono i dati con cui
+ * checker.c (15b) rifà la dimostrazione senza la tabella dei segni. Lo si
+ * scrive e lo si fa controllare quando la dimostrazione è pronta, prima di
+ * chiedere il passo alla tabella, che svuota la tabella degli atomi. Prima
+ * con la voce "defined": 13c ha stabilito che l'enunciato è definito per
+ * ogni n >= n0, e il verificatore lo ricontrolla; se non sa farlo, il
+ * certificato resta senza quella voce. */
+
+/* Il certificato dell'ultima disuguaglianza accettato dal verificatore, e
+ * il motivo per cui manca o è respinto. Restano validi fino alla
+ * disuguaglianza successiva. */
+static char inequality_certificate[CERTIFICATE_BYTES];
+static char inequality_certificate_problem[256];
+
+/* Ritorna 1 se p è un polinomio nella sola variabile di induzione, a
+ * coefficienti razionali: per checker.c U, V e P devono esserlo (15b-2). */
+static int poly_in_n_alone(Poly p) {
+    for (int i = 0; i < p.count; i++) {
+        if (p.term[i].coef.im.num != 0) return 0;
+        for (int f = 0; f < p.term[i].mono.count; f++) {
+            const Factor *x = &p.term[i].mono.factor[f];
+            const Atom *a = &atoms[x->atom];
+            if (a->kind != ATOM_VAR || a->id != induction_var || x->exp.den != 1 || x->exp.num < 0) return 0;
+        }
+    }
+    return 1;
+}
+
+/* Scrive in certificate_text il certificato della disuguaglianza statement,
+ * con caso base base, passo da start e identità step; con defined diverso
+ * da zero, anche la voce "defined", senza valori perché qui non ci sono
+ * parametri. Alla fine certificate_broken dice se il testo è da buttare. */
+static void write_inequality_certificate(const Statement *statement, long long base, long long start, const InequalityStep *step, int defined) {
+    const char *relation = statement->relation == REL_GE ? ">=" : statement->relation == REL_GT ? ">" :
+                           statement->relation == REL_LE ? "<=" : "<";
+    certificate_length = 0;
+    certificate_broken = 0;
+    certificate_sequences = 0;
+    cert_add("certificate induction\nvariable %c\nbase %lld\nstart %lld\nstatement (%s ", induction_var, base, start, relation);
+    cert_node(statement->lhs);
+    cert_add(" ");
+    cert_node(statement->rhs);
+    cert_add(")\nstep ");
+    const Poly part[4] = {step->u, step->v, step->p, poly_term((Term){num_int(1), step->t})};
+    for (int i = 0; i < 4; i++) {
+        if (i) cert_add(" ");
+        cert_poly(part[i]);
+    }
+    cert_tail(defined, 0);
+}
+
+/* Scrive il certificato della disuguaglianza e lo fa controllare (vedi in
+ * testa al paragrafo). Ritorna la risposta del verificatore: con
+ * CK_ACCEPTED il testo è in inequality_certificate, altrimenti il motivo è
+ * in inequality_certificate_problem. */
+static CkAnswer inequality_certify(const Statement *statement, long long base, long long start, const InequalityStep *step) {
+    const char *why = "il passo induttivo ha U, V o P che non sono polinomi nella sola variabile di induzione "
+                      "(una radice, un logaritmo, pi greco), e il verificatore vuole polinomi";
+    CkAnswer answer = CK_UNSUPPORTED;
+
+    /* Le potenze negative di n, come in P = 1 + 1/n: U, V e P si
+     * moltiplicano per la stessa n^k, che per n >= 1 è positiva. L'identità
+     * resta vera, e i segni di U, U V e U P non cambiano. Con start < 1 n^k
+     * si annullerebbe in n = 0: allora niente certificato (ma la tabella non
+     * avrebbe comunque dimostrato il passo dove 1/n non ha un valore). */
+    InequalityStep cleared = *step;
+    Poly *part[3] = {&cleared.u, &cleared.v, &cleared.p};
+    long long low = 0;
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < part[i]->count; j++)
+            for (int f = 0; f < part[i]->term[j].mono.count; f++) {
+                const Factor *x = &part[i]->term[j].mono.factor[f];
+                if (atoms[x->atom].kind == ATOM_VAR && atoms[x->atom].id == induction_var && x->exp.den == 1 && x->exp.num < low) low = x->exp.num;
+            }
+    if (low < 0 && start >= 1) {
+        Mono none = {0};
+        Term power = {num_int(1), mono_with_exponent(&none, atom_var(induction_var), frac_int(-low))};
+        for (int i = 0; i < 3; i++) *part[i] = poly_mul(*part[i], poly_term(power));
+    }
+
+    for (int defined = 1; defined >= 0 && poly_in_n_alone(cleared.u) && poly_in_n_alone(cleared.v) && poly_in_n_alone(cleared.p); defined--) {
+        write_inequality_certificate(statement, base, start, &cleared, defined);
+        if (certificate_broken || certificate_length >= sizeof inequality_certificate) {
+            why = "l'enunciato o il passo induttivo usano qualcosa che la notazione dei certificati non ha";
+            break;
+        }
+        const char *text = certificate_text;
+        answer = ck_check(&text, &why, checker_steps());
+        if (answer != CK_UNSUPPORTED) break;
+    }
+    if (answer == CK_ACCEPTED) memcpy(inequality_certificate, certificate_text, certificate_length + 1);
+    snprintf(inequality_certificate_problem, sizeof inequality_certificate_problem, "%s%s",
+             answer == CK_REJECTED ? "il verificatore indipendente ha respinto il certificato: " : "", why);
+    return answer;
+}
+
 /* Scrive nella dimostrazione il caso n = c di una disuguaglianza: i due
  * membri con il numero al posto di n, i loro valori e quello di D(c). Con
  * first diverso da zero è il caso base, altrimenti uno dei casi successivi
@@ -28299,9 +28791,10 @@ static const char *logarithmic_step(const InequalityStep *step, char *claim, siz
  * PROVED, con la condizione che la tabella deve ancora dimostrare: la mette
  * in question, lunga al più size, come enunciato "per ogni n reale", e in
  * *start mette l'n da cui parte il passo (n1 nel teorema), che non è mai
- * minore di floor. Ogni altro verdetto è già quello definitivo. */
+ * minore di floor; in *certified la risposta del verificatore sul
+ * certificato (25d). Ogni altro verdetto è già quello definitivo. */
 static Verdict inequality_plan(const Statement *statement, int variable, int has_base, long long base, long long floor,
-                               long long *start, char *question, size_t size, int *log_attempt) {
+                               long long *start, char *question, size_t size, int *log_attempt, CkAnswer *certified) {
     static char text[256];
     Verdict verdict = {UNSUPPORTED, variable, base, 0, NULL, NULL, NULL, NULL, NULL, NULL};
     int strict = statement->relation == REL_GT || statement->relation == REL_LT;
@@ -28471,6 +28964,9 @@ static Verdict inequality_plan(const Statement *statement, int variable, int has
         verdict.reason = "una formula della dimostrazione, riletta dal testo, non è confermata";
         return verdict;
     }
+
+    /* 25d. Il certificato, finché gli atomi ci sono. */
+    *certified = inequality_certify(statement, base, *start, &step);
     verdict.outcome = PROVED;
     return verdict;
 }
@@ -28531,9 +29027,10 @@ static Verdict ask_sign_table(const char *question) {
  * il metodo descritto in testa al capitolo. variable, has_base e base come
  * per prove_by_induction().
  *
- * Il verdetto DIMOSTRATO è senza certificato, e lo dice in reason. Svuota
- * l'arena e la tabella degli atomi: i risultati di chiamate precedenti non
- * sono più validi. */
+ * Il verdetto DIMOSTRATO ha il certificato che checker.c ha accettato
+ * (25d), oppure dice in reason perché manca; un certificato respinto rende
+ * il verdetto NON DIMOSTRATO. Svuota l'arena e la tabella degli atomi: i
+ * risultati di chiamate precedenti non sono più validi. */
 static Verdict prove_inequality(const char *formula, int variable, int has_base, long long base) {
     static char reason[400];
     Verdict verdict = {UNSUPPORTED, variable, base, 0, NULL, NULL, NULL, NULL, NULL, NULL}, refusal = verdict;
@@ -28565,16 +29062,28 @@ static Verdict prove_inequality(const char *formula, int variable, int has_base,
         statement.rhs = derivatives_expanded(statement.rhs);
         if (failure) { verdict.reason = failure; return verdict; }
         int used_logs=allow_logs;
-        verdict = inequality_plan(&statement, variable, has_base, base, floor, &start, question, sizeof question, &used_logs);
+        CkAnswer certified = CK_UNSUPPORTED;
+        verdict = inequality_plan(&statement, variable, has_base, base, floor, &start, question, sizeof question, &used_logs, &certified);
         surd_powers = 0;
         if (verdict.outcome != PROVED) return asked ? refusal : verdict;
 
-        /* La tabella dei segni decide il passo. */
+        /* La tabella dei segni decide il passo. Il certificato è già stato
+         * controllato: se lei dimostra il passo e il verificatore l'ha
+         * respinto, uno dei due conti del motore è sbagliato (25d), e il
+         * verdetto non si dà. Se lei non lo dimostra, il rifiuto dice la
+         * stessa cosa, e si va avanti come sempre. */
         Verdict table = ask_sign_table(question);
         asked = 1;
         if (table.outcome == PROVED) {
             proof_add("\n\\end{itemize}\n$\\Box$");
-            verdict.reason = "il passo induttivo è deciso dalla tabella dei segni, e le disuguaglianze non hanno ancora una notazione nei certificati";
+            if (certified == CK_REJECTED) {
+                unjustified_steps++;
+                verdict.outcome = NOT_PROVED;
+                verdict.reason = inequality_certificate_problem;
+                return verdict;
+            }
+            verdict.certificate = certified == CK_ACCEPTED ? inequality_certificate : NULL;
+            verdict.reason = certified == CK_ACCEPTED ? NULL : inequality_certificate_problem;
             verdict.proof = proof_text;
             return verdict;
         }
@@ -30341,6 +30850,11 @@ static Node *derivatives_expanded(Node *tree) {
     if (!tree || failure) return tree;
     Node *a = derivatives_expanded(tree->a), *b = derivatives_expanded(tree->b), *c = derivatives_expanded(tree->c);
     if (failure || tree->kind != N_DERIV) return failure ? tree : node_rebuilt(tree, a, b, c);
+    if (tree->b) {
+        fail("dentro un'espressione l'ordine di una derivata deve essere un numero, come in \\frac{d^{2}}{dx^{2}}; una derivata "
+             "n-esima si scrive come enunciato a sé, \\forall n \\in \\mathbb{N}\\ (\\frac{d^{n}}{dx^{n}} f = g)");
+        return tree;
+    }
     int x = tree->name, order = (int)tree->value;
     if (order > MAX_DERIVATIVE_BASE) { fail("l'ordine di una derivata dentro un'espressione deve essere al più 4"); return tree; }
     if (derivative_signs == MAX_EXPANDED) { fail("troppi segni di derivata in un enunciato"); return tree; }
@@ -41827,7 +42341,7 @@ static Series series_taylor(Series w, TaylorKind kind, Frac q, int target) {
     /* Il risultato ha il denominatore degli esponenti di w: chi chiama lo
      * sposta in quelle unità. Una costante andava riscritta, e senza farlo
      * 1/(2 t^{-5/2}) diventava t^5 / 2 (il controllo con i numeri lo ha
-     * visto: tests/limits/false_limits.tex). */
+     * visto: il blocco false_limits di tests/all.tex). */
     if (w.exact && w.count == 0) return series_rescale(series_const(rat_frac(a[0])), w.den);
     int v = w.count ? w.low : w.end, end = w.exact ? target : w.end;
     if (v < 1) { fail("uno sviluppo di Taylor con un argomento che non tende a 0"); return series_bounded(); }
@@ -41963,7 +42477,7 @@ static Value value_exp(Value v) {
          * limitato, cioè se nessun coefficiente contiene L (lim_logs):
          * x \cdot x^{\sin(1/x)} = t e^{-L \sin(1/x)} risultava O(t), e il
          * limite 0 DIMOSTRATO, mentre in x = 1/(3\pi/2 + 2k\pi) la funzione
-         * vale 1 (special_cases[] in tests/limits/test_limits.c). */
+         * vale 1 (limit_special_cases[] di test_limits, in tests/all_tests.c). */
         if (series_settle(&s, &lead) < 0 && s.end == 0 && !lim_logs) return value_series(series_bounded(), 1);
 
         /* 29k-f. Se il resto tende a zero i termini di esponente negativo
@@ -46160,6 +46674,62 @@ static Verdict prove_definite(const Node *f, const Node *lower, const Node *uppe
     char primitive[ANSWER_BYTES];
     Verdict verdict = {NOT_PROVED, 0, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL};
 
+    /* MR-001: estremi esattamente coincidenti. L'integrale su un intervallo
+     * degenere vale zero per definizione, purché gli estremi siano definiti e
+     * l'integranda sia definita nel punto; altrimenti si rifiuta con prudenza,
+     * senza spacciare per integrale proprio una funzione non definita lì. */
+    env_count = 0;
+    Rat la = eval(lower);
+    int la_ok = !failure;
+    Rat ua = la_ok ? eval(upper) : rat_int(0);
+    int ua_ok = la_ok && !failure;
+    failure = NULL;
+    if (la_ok && ua_ok && poly_vanishes(rat_add(la, ua, 1).num)) {
+        env_count = 0;
+        env_push(x, la);
+        eval(f);  /* solo per il dominio: se fallisce, l'integranda non è definita lì */
+        int fa_ok = !failure;
+        env_count = 0;
+        failure = NULL;
+        if (!fa_ok) {
+            verdict.reason = "gli estremi coincidono, ma l'integranda non è definita in quel punto";
+            return verdict;
+        }
+        proof_add("\\textbf{Proof.} The two limits of integration coincide, so the interval of integration has length zero; the integrand is defined there. The integral over a degenerate interval is $0$ by definition.");
+        if (!claim) {
+            verdict.outcome = SOLVED;
+            verdict.method = "per l'integrale su un intervallo degenere";
+            verdict.detail = "0";
+            verdict.proof = proof_text;
+            verdict.reason = "il certificato dell'integrale degenere non è ancora nel linguaggio del verificatore";
+            return verdict;
+        }
+        env_count = 0;
+        Rat cv = eval(claim);
+        int cv_ok = !failure;
+        failure = NULL;
+        if (cv_ok && poly_vanishes(cv.num)) {
+            proof_add(" The stated value is also $0$, so the equality holds. $\\Box$");
+            verdict.outcome = PROVED;
+            verdict.method = "per l'integrale su un intervallo degenere";
+            verdict.proof = proof_text;
+            verdict.reason = "il certificato dell'integrale degenere non è ancora nel linguaggio del verificatore";
+            return verdict;
+        }
+        Range claimed = sample_value(sample_tree(claim, x, 0, 0), x, range_none());
+        int cside;
+        if (range_known(claimed) && range_side(claimed, &cside) && cside != 0) {
+            proof_add(" The stated value is not $0$, so the equality fails. $\\Box$");
+            verdict.outcome = REFUTED;
+            verdict.method = "per l'integrale su un intervallo degenere";
+            verdict.detail = "l'integrale su un intervallo degenere vale 0";
+            verdict.proof = proof_text;
+            return verdict;
+        }
+        verdict.reason = "gli estremi coincidono e l'integrale degenere vale 0, ma non riesco a decidere il valore scritto";
+        return verdict;
+    }
+
     /* Gli estremi, esatti e con gli intervalli, nell'ordine. */
     Node *fs = sample_tree(f, x, 0, 0);
     Range a = sample_value(sample_tree(lower, x, 0, 0), x, range_none()), b = sample_value(sample_tree(upper, x, 0, 0), x, range_none());
@@ -47519,6 +48089,31 @@ static Verdict parameter_integral(const IntegralStatement *st) {
                      .method="con una primitiva e gli estremi simbolici", .proof=proof_text, .certificate=certificate_text};
 }
 
+/* MR-002: riscrive ricorsivamente sqrt(u^2) in |u| nel dominio reale. Le due
+ * espressioni hanno lo stesso dominio (sono definite esattamente dove u è
+ * definita): u^2 è sempre non negativo e la radice quadrata reale di un
+ * quadrato è il valore assoluto della base. Se non c'è nulla da riscrivere
+ * ritorna l'albero originale, altrimenti una copia riscritta nell'arena. */
+static const Node *normalize_sqrt_square(const Node *node) {
+    if (!node) return NULL;
+    if (node->kind == N_CALL && node->op == FN_ROOT &&
+        node->b && node->b->kind == N_NUM && node->b->value == 2 &&
+        node->a && node->a->kind == N_POW &&
+        node->a->b && node->a->b->kind == N_NUM && node->a->b->value == 2) {
+        return node_call(FN_ABS, (Node *)normalize_sqrt_square(node->a->a), NULL);
+    }
+    Node *a = (Node *)normalize_sqrt_square(node->a);
+    Node *b = (Node *)normalize_sqrt_square(node->b);
+    Node *c = (Node *)normalize_sqrt_square(node->c);
+    if (a == node->a && b == node->b && c == node->c) return node;
+    Node *copy = node_new(node->kind, a, b);
+    copy->value = node->value;
+    copy->name = node->name;
+    copy->op = node->op;
+    copy->c = c;
+    return copy;
+}
+
 /* Prova a dimostrare, o a risolvere, l'enunciato su un integrale scritto in
  * formula (vedi 9j e la testa del capitolo). Svuota l'arena e la tabella
  * degli atomi: i risultati di chiamate precedenti non sono più validi. */
@@ -47557,7 +48152,14 @@ static Verdict prove_integral(const char *formula, int n, int has_base, long lon
      * vedere la funzione continua su tutto [a, b]. */
     if (statement.definite) {
         int improper = statement.lower_infinite || statement.upper_infinite || statement.answer_infinite || statement.membership;
-        if (!improper) verdict = prove_definite(f, statement.lower, statement.upper, claim, x, &improper);
+        if (!improper) {
+            const Node *normalized = normalize_sqrt_square(f);
+            if (normalized != f) {
+                proof_add("\\emph{Normalization.} In the real domain $\\sqrt{u^{2}}=|u|$ for every real $u$ where the expression is defined, since $u^{2}\\ge 0$ and the square root of a square is the absolute value. The integrand is rewritten accordingly before searching for antiderivatives. ");
+                f = normalized;
+            }
+            verdict = prove_definite(f, statement.lower, statement.upper, claim, x, &improper);
+        }
         return improper ? prove_improper(formula) : verdict;
     }
 
@@ -57018,14 +57620,18 @@ static Verdict solve_beta_update(const char *formula) {
     for (int i=0; i<5; i++)
         if (!node_everywhere(input[i]) || (i<4 && node_mentions(input[i],x)))
             return (Verdict){.outcome=UNSUPPORTED,.reason="servono parametri fissi e un obiettivo polinomiale"};
+    /* Una forma numerica deve essere positiva; di una simbolica si ricorda
+     * che non è nota, perché la risposta dovrà dire dove vale. */
     Rat shape[2];
+    int known[2];
     for (int i=0; i<2; i++) {
         Rat count=eval(input[i+2]);
         Num v;
         if (rat_number(count,&v) && (v.im.num || v.re.den!=1 || v.re.num<0))
             return (Verdict){.outcome=UNSUPPORTED,.reason="i conteggi devono essere interi non negativi"};
         shape[i]=rat_add(eval(input[i]),count,0);
-        if (rat_number(shape[i],&v) && (v.im.num || v.re.num<=0))
+        known[i]=rat_number(shape[i],&v);
+        if (known[i] && (v.im.num || v.re.num<=0))
             return (Verdict){.outcome=UNSUPPORTED,.reason="il nucleo a posteriori non è integrabile"};
     }
     Rat total=rat_add(shape[0],shape[1],0), one=rat_int(1);
@@ -57065,6 +57671,14 @@ static Verdict solve_beta_update(const char *formula) {
         return (Verdict){.outcome=NOT_PROVED,.reason=why ? why : "momento beta non certificato"};
     answer[0]=0;
     text_add(answer,sizeof answer,"\\operatorname{Beta}\\left(%s,\\ %s\\right),\\quad \\widehat g=%s",rendered[0],rendered[1],rendered[2]);
+
+    /* Il teorema di 21m vale dove le due forme sono positive: una forma
+     * simbolica, come t con il nucleo improprio x^{-1}(1-x)^{-1}, porta la
+     * sua condizione nella risposta, perché fuori di lì la legge a
+     * posteriori non esiste. */
+    const char *joint="\\quad\\text{for }";
+    for (int i=0; i<2; i++)
+        if (!known[i]) { text_add(answer,sizeof answer,"%s%s>0",joint,rendered[i]); joint=",\\ "; }
     proof_reset();
     proof_add("For nonnegative integer counts, multiply the prior kernel by the Bernoulli likelihood. "
               "Adding the exponents gives posterior shapes $A=%s$ and $B=%s$. "
@@ -57108,7 +57722,16 @@ static Verdict solve_beta_update(const char *formula) {
  * decisione per regioni. Ogni altro va
  * all'induzione, dove le maiuscole compaiono solo con un pedice, come F_{k}:
  * a quella del capitolo 13 se è un'uguaglianza, a quella del capitolo 25 se
- * è una disuguaglianza. Prima però, se contiene \implies, è un enunciato su
+ * è una disuguaglianza.
+ *
+ * L'induzione si può scrivere anche con il quantificatore, ed è la forma
+ * consigliata (INSTRUCTION.md): \forall n \in \mathbb{N}\ (n \ge 5 \implies
+ * 2^{n} > n^{2}). Un enunciato che nomina \mathbb e ha quella forma, un "per
+ * ogni n" su interi con al più una guardia le cui soluzioni intere sono
+ * tutte quelle da un b in su, e un solo confronto che usa n, va agli stessi
+ * metodi della prosa, con la variabile e il caso base letti dalla formula
+ * (18n-2); se quei metodi non decidono, torna alle regole sui
+ * quantificatori. Prima però, se contiene \implies, è un enunciato su
  * una successione definita per ricorrenza, e va al capitolo 26: negli altri
  * enunciati senza \mathbb un'implicazione non ha posto. E prima ancora, se
  * comincia con il segno di derivata di Leibniz, va al capitolo 27; se
@@ -57122,6 +57745,10 @@ static Verdict solve_beta_update(const char *formula) {
  * sistema lineare, \{(x, y) \in \mathbb{R}^{2} \mid ...\}, va al capitolo 33
  * (uses_linear_systems()): nessun altro capitolo legge \mathbb{R} con un
  * esponente dopo le incognite.
+ *
+ * Più enunciati indipendenti uniti da \land, che nessun metodo legge tutti
+ * insieme, si dimostrano una parte alla volta (20a, in fondo al capitolo):
+ * solo dopo che l'enunciato intero è risultato non supportato.
  *
  * Guardare solo i simboli non basta, e ha già causato una dimostrazione falsa:
  * S \times T = T \times S non contiene né unioni né inclusioni, veniva letto
@@ -57267,6 +57894,170 @@ static int has_derivative_sign(const char *text) {
     for (const char *p = strchr(text, '\\'); p; p = strchr(p + 1, '\\'))
         if (starts_with_derivative(p)) return 1;
     return 0;
+}
+
+/* Le lettere dei segni di derivata dell'espressione node, una per bit
+ * (letter_bit()). */
+static unsigned long long node_derivative_letters(const Node *node) {
+    if (!node) return 0;
+    return (node->kind == N_DERIV ? letter_bit(node->name) : 0) | node_derivative_letters(node->a) | node_derivative_letters(node->b) |
+           node_derivative_letters(node->c);
+}
+
+/* Le lettere dei segni di derivata della formula f, una per bit; aggiunge a
+ * *quantified quelle che f quantifica. */
+static unsigned long long formula_derivative_letters(const Formula *f, unsigned long long *quantified) {
+    if (!f) return 0;
+    if (f->kind == F_FORALL || f->kind == F_EXISTS || f->kind == F_SOLVE) *quantified |= letter_bit(f->variable);
+    return node_derivative_letters(f->left) | node_derivative_letters(f->right) | formula_derivative_letters(f->a, quantified) |
+           formula_derivative_letters(f->b, quantified);
+}
+
+/* Legge text come un enunciato chiuso, con gli stessi controlli delle regole
+ * sui quantificatori: ogni lettera legata da un suo quantificatore, nessuna
+ * dichiarazione né parametro. Ritorna la formula, nell'arena, o NULL se il
+ * testo non ha quella forma; svuota l'arena e la tabella degli atomi, e
+ * lascia failure vuoto. La usano l'induzione scritta con il quantificatore
+ * (18n-2) e la congiunzione divisa in parti (20a).
+ *
+ * Fa eccezione la lettera di un segno di derivata che nessun quantificatore
+ * dell'enunciato lega: in \forall n \in \mathbb{N}\ (\frac{d^{n}}{dx^{n}}
+ * e^{2x} = 2^{n} e^{2x}) la x è la variabile della funzione, e l'uguaglianza
+ * vale dove i due membri sono definiti, come nella prosa (capitolo 27). Chi
+ * riceve la formula non le dà un valore: la passa ai metodi della prosa. */
+static Formula *closed_statement(const char *text) {
+    arena_used = arena_keep;
+    atom_count = base_poly_count = atan_count = env_count = 0;
+    map_count = statement_parameter_count = 0;
+    failure = syntax_error = NULL;
+    cursor = text;
+    next_token();
+    Formula *thesis = logic_statement();
+    int closed = !syntax_error && !failure && token.kind == T_END && !map_count && !pair_set_count && !statement_parameter_count;
+    if (closed) {
+        scope_parameters();
+        unsigned long long quantified = 0, function = formula_derivative_letters(thesis, &quantified) & ~quantified;
+        for (int letter = 'a'; letter <= 'z'; letter++)
+            if (function & letter_bit(letter)) scope_push((Bound){letter, NULL});
+        formula_check(thesis);
+        scope_count = 0;
+        closed = !failure;
+    }
+    failure = syntax_error = NULL;
+    map_count = statement_parameter_count = 0;
+    return closed ? thesis : NULL;
+}
+
+/* 18n-2. L'INDUZIONE SCRITTA CON IL QUANTIFICATORE
+ *
+ * "\forall n \in \mathbb{N}\ (2^{n} \ge n + 1)" dice la stessa cosa di
+ * "2^{n} \ge n + 1 per ogni intero n \ge 1", e deve ricevere lo stesso
+ * verdetto: chi scrive un enunciato in forma formale non deve ottenere meno
+ * di chi lo scrive in prosa. La forma riconosciuta è
+ *
+ *     \forall n \in A\ C        oppure        \forall n \in A\ (G \implies C)
+ *
+ * con A un insieme di interi, C un solo confronto tra quelli che la prosa
+ * sa dire (=, <, \le, >, \ge) che nomina n, G una condizione su n fatta di
+ * confronti tra polinomi a coefficienti interi (n \ge 3, n > 2, 2n - 1 \ge
+ * 5, n^{2} \ge 9 \land n > 0), e nessun'altra lettera libera. Un confronto
+ * senza n, come 2 + 2 = 4, non è un'induzione: resta alle regole sui
+ * quantificatori, che lo calcolano.
+ *
+ * Fa eccezione la lettera di un segno di derivata: in \forall n \in
+ * \mathbb{N}\ (\frac{d^{n}}{dx^{n}} e^{2x} = 2^{n} e^{2x}) la x è la
+ * variabile della funzione, non un'altra lettera da quantificare
+ * (closed_statement()), e la derivata n-esima va all'induzione della prosa
+ * (capitolo 27), che la conosce.
+ *
+ * Il caso base è il primo degli interi di A per cui G vale, quando quegli
+ * interi sono proprio tutti quelli da lì in su (integer_ray()): dal caso
+ * base in su l'implicazione dice C, sotto non dice nulla. C va allora, con
+ * quel caso base, agli stessi metodi della prosa (prove_core()):
+ * l'induzione su un'uguaglianza (capitolo 13) o su una disuguaglianza
+ * (capitolo 25), con i loro certificati.
+ *
+ * Quando non vale. Senza un primo elemento (\mathbb{Z} senza una guardia
+ * che lo dia) non c'è un caso base, e l'induzione direbbe di più
+ * dell'enunciato. Un buco tra gli interi per cui G vale (n^{2} \ne 4, o un
+ * punto tolto da A) l'induzione non lo conosce: proverebbe C anche lì, e il
+ * suo controesempio potrebbe essere proprio quel punto. Un
+ * confronto tra polinomi con una relazione d'ordine va invece al conto
+ * completo sugli interi (18p-18), che ha un certificato anche per le
+ * disuguaglianze. In tutti questi casi l'enunciato resta alle regole sui
+ * quantificatori, e ci torna anche quando l'induzione non lo decide; se
+ * però quelle non sanno leggerlo, il verdetto resta il "non dimostrato"
+ * dell'induzione, con il suo motivo, come per la prosa.
+ *
+ * Il controesempio di un'induzione è un intero dal caso base in su, quindi
+ * in A: se la notazione numbers scrive l'enunciato, diventa anche un
+ * certificato, come quelli delle regole sui quantificatori (19z). */
+
+/* 18n-2. Se gli interi di set per cui vale la condizione guard (NULL: tutti)
+ * sono tutti e soli quelli da un intero b in su, mette b in *base e ritorna
+ * 1; altrimenti ritorna 0. guard parla della sola lettera name, con
+ * confronti tra polinomi a coefficienti interi (counted_prepare()).
+ *
+ * Perché basta un conto finito. Sia R il limite di 18p-18 per guard e per
+ * set: da R in su guard ha il valore che ha in R, e ogni intero sta in set;
+ * da -R in giù guard ha il valore che ha in -R, e -R sta in set solo se set
+ * non ha un estremo. Si provano gli interi da -R a R. Se quelli di set con
+ * guard sono proprio quelli da un b in su, con b > -R, l'insieme intero è
+ * {n \ge b}: da b a R ci sono tutti, quindi guard vale in R e in ogni intero
+ * più grande; sotto b, fino a -R, nessuno; sotto -R nessuno, perché o set
+ * ha un estremo, che sta sopra -R, o -R non è nell'insieme, quindi guard non
+ * vale in -R né più giù. Con b = -R, invece, guard vale in -R e set non ha
+ * un estremo: ci sono tutti gli interi più piccoli, e un primo non c'è. */
+static int integer_ray(const Formula *guard, const NumberSet *set, int name, long long *base) {
+    counted_count = 0;
+    long long bound = counted_set_bound(set);
+    if ((guard && !counted_prepare(guard, name, &bound)) || bound > MAX_SCAN) return 0;
+    int known = 1, found = 0;
+    for (long long x = -bound; x <= bound; x++) {
+        int in = numbers_contain(set, frac_int(x)) && (!guard || counted_holds(guard, x, &known));
+        if (!known || (found && !in)) return 0;
+        if (in && !found) {
+            found = 1;
+            *base = x;
+        }
+    }
+    return found && *base > -bound;
+}
+
+/* 18n-2. Se l'enunciato di item, scritto con il quantificatore, ha la forma
+ * descritta sopra, mette in *out il confronto C con la sua variabile e il
+ * caso base, come li darebbe la prosa, e ritorna 1; altrimenti ritorna 0. Il
+ * testo di C resta valido fino alla chiamata successiva. Lascia in
+ * quantified_notation l'enunciato nella notazione dei certificati numbers,
+ * o NULL; svuota l'arena e la tabella degli atomi. */
+static int formal_induction(const Item *item, Item *out) {
+    static char claim_text[MAX_FORMULA];
+    quantified_notation = NULL;
+    Formula *thesis = closed_statement(item->formula);
+    if (!thesis || thesis->kind != F_FORALL || !thesis->numbers.integers || thesis->pair) return 0;
+
+    /* Il confronto, dopo la guardia se c'è, e il caso base: il primo degli
+     * interi di A per cui la guardia vale, se sono tutti quelli da lì in su. */
+    int name = thesis->variable;
+    const Formula *claim = thesis->a, *guard = claim->kind == F_IMPLIES ? claim->a : NULL;
+    long long base;
+    if (guard) claim = claim->b;
+    if ((claim->kind != F_EQUAL && claim->kind != F_LESS && claim->kind != F_LESS_EQ) || !claim->start ||
+        !formula_uses_letter(claim, name) || !integer_ray(guard, &thesis->numbers, name, &base))
+        return 0;
+
+    /* Un confronto tra polinomi con una relazione d'ordine, anche solo
+     * nella guardia, è del conto completo (18p-18). */
+    quantified_notation = numbers_notation(thesis);
+    if (quantified_notation && formula_has_order(thesis)) return 0;
+
+    /* Il confronto, com'è scritto: è il testo che la prosa scriverebbe. */
+    size_t length = (size_t)(claim->end - claim->start);
+    if (length >= sizeof claim_text) return 0;
+    memcpy(claim_text, claim->start, length);
+    claim_text[length] = 0;
+    *out = (Item){.formula = claim_text, .variable = name, .has_base = 1, .base = base};
+    return 1;
 }
 
 /* Prova a dimostrare l'enunciato scritto in formula.
@@ -57453,10 +58244,39 @@ static Verdict prove_core(const Item *item) {
     }
     if (strstr(formula, "\\mathbb")) {
         if (stack_guard) return too_long;
+
+        /* 18n-2. "Per ogni n" con un confronto: ai metodi della prosa, e
+         * se non lo decidono alle regole sui quantificatori, da capo. Se
+         * nemmeno quelle sanno leggerlo, resta il verdetto dei metodi della
+         * prosa, "non dimostrato" o "non supportato", con il suo motivo: la
+         * forma formale non deve avere meno della prosa, e il motivo della
+         * prosa è il più preciso (le regole sui quantificatori non leggono,
+         * per esempio, una derivata n-esima). Il motivo si copia, perché la
+         * seconda lettura invalida le stringhe del primo verdetto. */
+        static char induction_reason[512];
+        Verdict induction = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL};
+        Item written;
+        if (formal_induction(item, &written)) {
+            Verdict verdict = prove_core(&written);
+            if (verdict.outcome == REFUTED && verdict.variable && !verdict.certificate) {
+                char values[48];
+                const char *text, *why;
+                snprintf(values, sizeof values, "%c = %lld", written.variable, verdict.witness);
+                if (numbers_claimed("fails", values, &text, &why) == CK_ACCEPTED) verdict.certificate = text;
+            }
+            if (verdict.outcome == PROVED || verdict.outcome == REFUTED) return verdict;
+            if ((verdict.outcome == NOT_PROVED || verdict.outcome == UNSUPPORTED) && verdict.reason) {
+                snprintf(induction_reason, sizeof induction_reason, "%s", verdict.reason);
+                induction = (Verdict){verdict.outcome, verdict.variable, verdict.base, 0, induction_reason, NULL, NULL, NULL, NULL, NULL};
+            }
+            solution_plots_clear();
+            circles_clear();
+            explanation.steps = 0;
+        }
         study_table_formula = compact_study_item ? formula : NULL;
         Verdict verdict = prove_quantified(formula);
         study_table_formula = NULL;
-        return verdict;
+        return verdict.outcome == UNSUPPORTED && induction.reason ? induction : verdict;
     }
 
     /* Un'identità con gli indici del calcolo tensoriale (capitoli 37 e 38):
@@ -57565,15 +58385,17 @@ static void verdict_print(FILE *out, const Verdict *verdict) {
         }
 
         /* Che cosa copre. Per un enunciato sugli insiemi tutto: il
-         * verificatore lo ha deciso da capo. Per un'induzione l'uguaglianza
+         * verificatore lo ha deciso da capo. Per un'induzione l'uguaglianza,
+         * o la disuguaglianza se il certificato ha la voce "step" (25d),
          * dove i due membri sono definiti, e con la voce "defined" anche il
          * fatto che lo siano per ogni n, nel punto che il certificato indica
          * se ci sono parametri. */
         const char *point = strstr(verdict->certificate, "\ndefined");
+        const char *holds = strstr(verdict->certificate, "\nstep ") ? "nel verso dell'enunciato" : "uguali";
         if (!verdict->variable) fprintf(out, "; certificato verificato");
-        else if (!point) fprintf(out, "; certificato verificato: uguali dove sono definiti");
-        else if (point[8] == '\n') fprintf(out, "; certificato verificato: definiti e uguali per ogni %c", verdict->variable);
-        else fprintf(out, "; certificato verificato: uguali dove sono definiti, e definiti per ogni %c con i parametri del certificato", verdict->variable);
+        else if (!point) fprintf(out, "; certificato verificato: %s dove sono definiti", holds);
+        else if (point[8] == '\n') fprintf(out, "; certificato verificato: definiti e %s per ogni %c", holds, verdict->variable);
+        else fprintf(out, "; certificato verificato: %s dove sono definiti, e definiti per ogni %c con i parametri del certificato", holds, verdict->variable);
         if (strstr(verdict->certificate, "\ngeneric ")) fprintf(out, ", con un'ipotesi in più sui parametri");
         break;
     case REFUTED:
@@ -57607,6 +58429,189 @@ static void verdict_print(FILE *out, const Verdict *verdict) {
     }
 }
 
+/* Mette in line, di size byte, la riga che verdict_print() scrive per
+ * verdict, troncata se non ci sta. Ritorna 0, con line vuota, se manca il
+ * file temporaneo in cui farla scrivere. */
+static int verdict_line(const Verdict *verdict, char *line, size_t size) {
+    FILE *memory = tmpfile();
+    line[0] = 0;
+    if (!memory) return 0;
+    verdict_print(memory, verdict);
+    rewind(memory);
+    line[fread(line, 1, size - 1, memory)] = 0;
+    fclose(memory);
+    return 1;
+}
+
+/* 20a. LA CONGIUNZIONE DI ENUNCIATI INDIPENDENTI
+ *
+ * \forall n \in \mathbb{N}\ (2^{n} \ge n + 1) \land \forall x \in
+ * \mathbb{R}\ (x^{2} + 1 > 0) sono due enunciati, ognuno con il suo metodo
+ * (un'induzione, la tabella dei segni), e nessuna regola li legge insieme.
+ * Una congiunzione è vera se e solo se ogni sua parte lo è: è l'introduzione
+ * di \land (da A e da B segue A \land B) e la sua eliminazione (da A \land
+ * B seguono A e B). Basta allora decidere le parti una alla volta, con lo
+ * stesso punto d'ingresso (prove_core()), e mettere insieme i verdetti:
+ *
+ *   20a-1. una parte è falsa: la congiunzione è falsa, con il controesempio
+ *          e il certificato di quella parte, e la nota dice quale parte;
+ *   20a-2. ogni parte è dimostrata: la congiunzione è dimostrata. Il
+ *          verdetto riporta, tra parentesi quadre, la riga di ogni parte,
+ *          con il suo certificato o il motivo per cui manca; la
+ *          dimostrazione le mette in fila; il certificato sono quelli delle
+ *          parti, uno dopo l'altro, solo se ogni parte ne ha uno: il
+ *          verificatore li controlla uno per uno, e che la congiunzione segua
+ *          dalle parti è l'introduzione di \land;
+ *   20a-3. altrimenti la congiunzione resta aperta, con l'esito e il motivo
+ *          della prima parte che non è dimostrata.
+ *
+ * Quando si divide. Solo se ogni parte è un enunciato chiuso, letto come lo
+ * leggono le regole sui quantificatori (closed_statement()): ogni lettera
+ * legata da un quantificatore della parte, nessuna dichiarazione né
+ * parametro. In x + y = 3 \land x - y = 1 le lettere sono libere e il testo
+ * è un sistema: ogni parte da sola sarebbe un'identità in x e y, falsa, e la
+ * congiunzione risulterebbe falsa per un motivo che non c'entra. Le parti
+ * sono i pezzi tra un \land e l'altro; una catena come 1 < 2 \le 3, che il
+ * lettore scrive anche lei come una congiunzione, resta una parte sola.
+ *
+ * Quando si usa. Solo dopo che l'enunciato intero è risultato non
+ * supportato: una regola che legge la congiunzione tutta insieme (sugli
+ * insiemi, sui quantificatori) resta la prima strada, e i suoi verdetti non
+ * cambiano. */
+
+/* Al più quante parti 20a decide una alla volta. */
+#define MAX_CONJUNCTION_PARTS 8
+
+/* Un testo sullo heap che cresce in coda: un pezzo del verdetto di una
+ * congiunzione (20a), messo insieme da quelli delle parti. */
+typedef struct {
+    char *text;        /* il testo, terminato da '\0'; NULL finché nulla è stato scritto */
+    size_t length;     /* i byte scritti, terminatore escluso */
+    size_t capacity;   /* i byte riservati in text */
+} Joined;
+
+/* Aggiunge in coda a joined un pezzo scritto con la sintassi di printf.
+ * Ritorna 0 se la memoria manca: allora lo annota work_reserve(), e il
+ * verdetto diventa "non dimostrato" (prove_with_context()). */
+static int joined_add(Joined *joined, const char *format, ...) {
+    va_list arguments, again;
+    va_start(arguments, format);
+    va_copy(again, arguments);
+    int more = vsnprintf(NULL, 0, format, arguments);
+    int fits = more >= 0 && work_reserve((void **)&joined->text, &joined->capacity, joined->length + (size_t)more + 1, 1);
+    if (fits) {
+        vsnprintf(joined->text + joined->length, (size_t)more + 1, format, again);
+        joined->length += (size_t)more;
+    }
+    va_end(again);
+    va_end(arguments);
+    return fits;
+}
+
+/* Mette in part[] il testo delle parti della congiunzione f, da sinistra,
+ * dopo le parts già messe, e ritorna quante sono in tutto; 0 se sarebbero
+ * più di MAX_CONJUNCTION_PARTS o una è troppo lunga. Un \land i cui due lati
+ * hanno testi che si sovrappongono è una catena (17d), e resta una parte. */
+static int conjunction_parts(const Formula *f, char part[][MAX_FORMULA], int parts) {
+    if (f->kind == F_AND && f->a->end && f->b->start >= f->a->end) {
+        parts = conjunction_parts(f->a, part, parts);
+        return parts ? conjunction_parts(f->b, part, parts) : 0;
+    }
+    size_t length = (size_t)(f->end - f->start);
+    if (parts == MAX_CONJUNCTION_PARTS || !f->start || length >= MAX_FORMULA) return 0;
+    memcpy(part[parts], f->start, length);
+    part[parts][length] = 0;
+    return parts + 1;
+}
+
+/* 20a. Se l'enunciato di item è una congiunzione di enunciati chiusi (vedi
+ * sopra), lo decide una parte alla volta, mette il verdetto in *verdict e
+ * ritorna 1; altrimenti ritorna 0 senza toccare *verdict. In entrambi i casi
+ * i testi dei verdetti precedenti non valgono più; quelli di *verdict restano
+ * validi fino alla chiamata successiva. */
+static int prove_conjunction(const Item *item, Verdict *verdict) {
+    static char part[MAX_CONJUNCTION_PARTS][MAX_FORMULA];
+    static Joined method, proof, certificate, reason, note;
+    if (strlen(item->formula) >= MAX_FORMULA) return 0;
+    Formula *thesis = closed_statement(item->formula);
+    int parts = thesis && thesis->kind == F_AND ? conjunction_parts(thesis, part, 0) : 0;
+    if (parts < 2) return 0;
+    method.length = proof.length = certificate.length = reason.length = note.length = 0;
+    joined_add(&method, "una parte alla volta:");
+    joined_add(&proof, "A conjunction holds when each of its %d parts does, and each part is proved on its own.", parts);
+
+    /* Le parti, in ordine. La riga e la dimostrazione di una parte
+     * dimostrata si copiano subito: la parte dopo le cancella. */
+    int open = 0, uncertified = 0, refuted = 0;
+    Outcome open_outcome = UNSUPPORTED;
+    for (int k = 0; k < parts && !refuted; k++) {
+        Item piece = *item;
+        piece.formula = part[k];
+        Verdict got = prove_core(&piece);
+
+        /* Memoria o pila finite: il verdetto diventa "non dimostrato"
+         * comunque (prove_with_context()), e le altre parti non servono. */
+        if (work_allocation_failed || stack_exhausted) {
+            *verdict = got;
+            return 1;
+        }
+
+        /* 20a-1. Una parte falsa decide: il suo verdetto è l'ultimo
+         * calcolato, e i suoi testi valgono ancora. */
+        if (got.outcome == REFUTED) {
+            joined_add(&note, got.note ? "%s; nella parte %d della congiunzione" : "%snella parte %d della congiunzione",
+                       got.note ? got.note : "", k + 1);
+            proof.length = 0;
+            joined_add(&proof, "A conjunction is false as soon as one of its parts is, and part %d is false.\n\n%s", k + 1,
+                       got.proof ? got.proof : "");
+            *verdict = got;
+            verdict->note = note.text;
+            verdict->proof = proof.text;
+            refuted = 1;
+            continue;
+        }
+
+        /* 20a-3. La prima parte non dimostrata dà l'esito e il motivo, se
+         * nessuna parte dopo di lei è falsa. Chi chiede delle soluzioni non
+         * è un enunciato. */
+        if (got.outcome != PROVED) {
+            if (!open++) {
+                open_outcome = got.outcome == NOT_PROVED ? NOT_PROVED : UNSUPPORTED;
+                joined_add(&reason, "nella parte %d della congiunzione, %s", k + 1,
+                           got.outcome == SOLVED ? "che chiede delle soluzioni e non è un enunciato" : got.reason ? got.reason : "senza un motivo detto");
+            }
+            continue;
+        }
+
+        /* 20a-2. Una parte dimostrata: la sua riga senza "DIMOSTRATO ", la
+         * sua dimostrazione, il suo certificato. */
+        char line[1024];
+        verdict_line(&got, line, sizeof line);
+        joined_add(&method, " [%d: %s]", k + 1, strncmp(line, "DIMOSTRATO ", 11) ? line : line + 11);
+        joined_add(&proof, "\n\n\\textit{Part %d.} %s", k + 1, got.proof ? got.proof : "The proof of this part is not written.");
+        if (got.certificate) joined_add(&certificate, "%s%s", certificate.length ? "\n" : "", got.certificate);
+        else if (!uncertified) uncertified = k + 1;
+    }
+
+    /* Il grafico e la spiegazione dell'ultima parte non sono quelli della
+     * congiunzione. */
+    solution_plots_clear();
+    circles_clear();
+    explanation.steps = 0;
+    if (refuted) return 1;
+    if (open) {
+        *verdict = (Verdict){open_outcome, 0, 0, 0, reason.text, NULL, NULL, NULL, NULL, NULL};
+        return 1;
+    }
+    if (uncertified) {
+        reason.length = 0;
+        joined_add(&reason, "manca alla parte %d", uncertified);
+    }
+    *verdict = (Verdict){PROVED, 0, 0, 0, uncertified ? reason.text : NULL, NULL, proof.text, method.text, NULL,
+                         uncertified ? NULL : certificate.text};
+    return 1;
+}
+
 /* Punto d'ingresso protetto: una pila o un vettore cresciuti solo in parte
  * rendono inutilizzabile tutto il tentativo, anche se una strada interna
  * ha cancellato failure per provarne un'altra. Ogni chiamata riparte dai
@@ -57619,6 +58624,14 @@ static Verdict prove_with_context(const Item *item) {
      * conto dell'enunciato precedente lo faceva rifiutare. */
     stack_chain_levels = 0;
     Verdict verdict = prove_core(item);
+
+    /* 20a. Una congiunzione che nessuna regola legge tutta insieme si decide
+     * una parte alla volta. Se l'enunciato non è una congiunzione di
+     * enunciati chiusi lo si decide di nuovo, come prima: leggerlo ha
+     * svuotato l'arena, dove possono stare i testi del primo verdetto. */
+    if (verdict.outcome == UNSUPPORTED && !work_allocation_failed && !stack_exhausted &&
+        (strstr(item->formula, "\\land") || strstr(item->formula, "\\wedge")) && !prove_conjunction(item, &verdict))
+        verdict = prove_core(item);
     stack_guard = 0;
 
     /* La pila finita (capitolo 2) viene dopo la memoria: è la causa più
@@ -57650,14 +58663,33 @@ static Verdict prove_item(const char *item, const char *end) {
     Verdict verdict=prove_with_context(&statement);
 
     /* Una condizione scritta dopo la formula restringe i casi di cui parla
-     * l'enunciato: "per ogni n pari", "con 0 < x < 1". Se il programma non
-     * l'ha letta, una dimostrazione resta valida, perché copre anche quei
-     * casi; un controesempio invece potrebbe essere proprio uno dei casi
-     * esclusi, quindi non basta a dire FALSO. Senza questa cautela la somma
-     * dei (-1)^k "per ogni n pari" risultava falsa per n = 1. */
-    if (statement.conditional && verdict.outcome == REFUTED) {
-        const char *reason = "in generale non vale, ma dopo la formula c'è una condizione che il programma non sa leggere";
-        return (Verdict){NOT_PROVED, verdict.variable, 0, 0, reason, NULL, NULL, NULL, NULL, NULL};
+     * l'enunciato: "per ogni n pari", "con 0 < x < 1" (il lettore accetta
+     * solo condizioni così, 21d-21f). Se il programma non l'ha letta:
+     *
+     *   - un controesempio potrebbe essere proprio uno dei casi esclusi, e
+     *     non basta a dire FALSO. Senza questa cautela la somma dei (-1)^k
+     *     "per ogni n pari" risultava falsa per n = 1;
+     *   - le soluzioni trovate sono quelle senza la condizione, e con la
+     *     condizione sarebbero meno: "x^2 > 1 per x > 0" non ha x < -1;
+     *   - una dimostrazione resta valida, perché copre anche quei casi, ma
+     *     solo se i casi sono quelli di una lettera libera. In un enunciato
+     *     su un indice intero ("per ogni $n \ge 1$", o dimostrato per
+     *     induzione) le lettere diverse dall'indice sono parametri, e
+     *     l'enunciato vale per ogni loro valore: una condizione su un
+     *     parametro sceglie alcuni di quei valori. Su una lettera legata
+     *     nella formula (binds_letters()) la condizione cambia invece ciò
+     *     che la formula dice, e negli altri enunciati (con un "esiste", un
+     *     insieme, una matrice) non si sa quali lettere siano parametri.
+     *     "\exists x\ x < 0" seguito da "con $x > 0$" risultava dimostrato. */
+    if (statement.conditional) {
+        const char *reason = NULL;
+        if (verdict.outcome == REFUTED)
+            reason = "in generale non vale, ma dopo la formula c'è una condizione che il programma non sa leggere";
+        else if (verdict.outcome == SOLVED)
+            reason = "le soluzioni trovate non tengono conto di una condizione, scritta dopo la formula, che il programma non sa leggere";
+        else if (verdict.outcome == PROVED && ((!statement.has_base && !verdict.variable) || binds_letters(statement.formula, statement.restricted)))
+            reason = "la formula è dimostrata, ma dopo di essa c'è una condizione che il programma non sa leggere e che può cambiarne il senso";
+        if (reason) return (Verdict){NOT_PROVED, verdict.variable, 0, 0, reason, NULL, NULL, NULL, NULL, NULL};
     }
 
     /* Un inciso letto come commento non ferma un FALSO, ma chi legge il

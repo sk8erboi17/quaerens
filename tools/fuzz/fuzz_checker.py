@@ -20,6 +20,15 @@ il verificatore ha accettato il falso: BUG. Se il certificato ha la voce
 "defined", con quei valori dei parametri l'enunciato deve anche essere
 definito per ogni n provato, fino a oltre 200 passi dal caso base.
 
+I certificati delle disuguaglianze (sezione 15b di checker.c: relazione
+>=, >, <=, < nell'enunciato, voci start e step) entrano dai file dati come
+argomento, e vengono alterati anche loro: un numero o un pezzo di U, V, P
+o T, la relazione, il caso base, la voce start. Per ognuno accettato
+l'oracolo calcola i due membri per 400 valori di n dal caso base, e la
+relazione deve valere in ognuno in cui l'enunciato è definito (da b fino a
+n). Molti controesempi di un passo sbagliato compaiono solo lontano, per
+questo i valori sono tanti.
+
 Segnala anche le identità vere per costruzione che il verificatore respinge
 (non è un errore di correttezza, ma è una dimostrazione vera persa).
 """
@@ -73,6 +82,13 @@ def read_certificates(path):
                 cert["base"] = int(rest)
             elif word in ("statement", "factor"):
                 cert[word] = parse(tokens(rest), 0)[0]
+            elif word == "start":
+                cert["start"] = int(rest)
+            elif word == "step":
+                tok, i, cert["step"] = tokens(rest), 0, []
+                while i < len(tok):
+                    node, i = parse(tok, i)
+                    cert["step"].append(node)
             elif word in ("generic", "brick"):
                 cert[word].append(parse(tokens(rest), 0)[0])
             elif word in ("sequence", "define"):
@@ -83,14 +99,18 @@ def read_certificates(path):
                     value, j = parse(tok, i + 1)
                     cert["defined"].append((tok[i], value))
                     i = j
-        if "statement" in cert and "factor" in cert:
+        if "statement" in cert and ("factor" in cert or "step" in cert):
             out.append(cert)
     return out
 
 
 def write(cert):
-    lines = ["certificate induction", "variable %s" % cert["variable"], "base %d" % cert["base"],
-             "statement %s" % show(cert["statement"]), "factor %s" % show(cert["factor"])]
+    lines = ["certificate induction", "variable %s" % cert["variable"], "base %d" % cert["base"]]
+    if "step" in cert:
+        lines += ["start %d" % cert["start"], "statement %s" % show(cert["statement"]),
+                  "step %s" % " ".join(show(x) for x in cert["step"])]
+    else:
+        lines += ["statement %s" % show(cert["statement"]), "factor %s" % show(cert["factor"])]
     lines += ["generic %s" % show(g) for g in cert["generic"]]
     lines += ["brick %s" % show(b) for b in cert.get("brick", [])]
     if cert.get("defined") is not None:
@@ -134,6 +154,19 @@ def is_zero(value):
 
 def same(a, b):
     return a == b if EXACT else abs(a - b) <= TINY * max(1, abs(a), abs(b))
+
+
+def holds(relation, a, b):
+    """La relazione dell'enunciato tra i due membri calcolati. Con i decimali
+    un confronto stretto non si può smentire entro la tolleranza: lì basta
+    che non sia smentito il confronto largo."""
+    if relation in ("<=", "<"):
+        relation, a, b = {"<=": ">=", "<": ">"}[relation], b, a
+    if relation == "=":
+        return same(a, b)
+    if EXACT:
+        return a >= b if relation == ">=" else a > b
+    return a - b >= -TINY * max(1, abs(a), abs(b))
 
 
 def whole(value):
@@ -182,8 +215,13 @@ def ev(node, env, seqs):
             raise Undefined()
         return a.ln()
     if op == "^":
+        # Il teorema in testa a checker.c: non è definita una potenza a base
+        # nulla con esponente negativo, o con un esponente che dipende da n.
+        # Un esponente senza lettere, come (* 2 0), è una costante, e 0^0 è
+        # il prodotto vuoto, 1, come per (^ 0 0). Prima qui si chiedeva un
+        # numero scritto, e (^ (* 0 y) (* 2 0)) risultava un falso BUG.
         a, e = ev(node[1], env, seqs), integer(ev(node[2], env, seqs), "exponent")
-        if is_zero(a) and (e < 0 or not (isinstance(node[2], str) and re.fullmatch(r"-?\d+", node[2]))):
+        if is_zero(a) and (e < 0 or letters(node[2])):
             raise Undefined()
         if abs(e) > 3000:
             raise Undefined()
@@ -292,6 +330,7 @@ def judge(cert):
     for name, value in cert.get("defined") or []:
         fixed[name] = ev(value, {}, seqs)
     claimed = cert.get("defined") is not None
+    span = 400 if "step" in cert else 230 if claimed else 9
     for attempt in range(2 if claimed else 6):
         env = {p: num(pool[(attempt + i) % 4] if attempt < 2 else rnd.choice(pool)) for i, p in enumerate(parameters)}
         env.update(fixed)
@@ -303,7 +342,7 @@ def judge(cert):
             if claimed:
                 return "a generic entry is zero or undefined at the point %s" % {p: str(env[p]) for p in parameters}
             continue
-        for n in range(cert["base"], cert["base"] + (230 if claimed else 9)):
+        for n in range(cert["base"], cert["base"] + span):
             env[variable] = num(n)
             try:
                 left, right = ev(cert["statement"][1], env, seqs), ev(cert["statement"][2], env, seqs)
@@ -311,7 +350,7 @@ def judge(cert):
                 if claimed:
                     return "claimed defined, but undefined at n = %d, %s" % (n, {p: str(env[p]) for p in parameters})
                 break
-            if not same(left, right):
+            if not holds(cert["statement"][0], left, right):
                 return "n = %d, %s: %s vs %s" % (n, {p: str(env[p]) for p in parameters}, left, right)
     return None
 
@@ -363,6 +402,23 @@ def point_for(cert):
     return [(name, rnd.choice(values)) for name in free if rnd.random() < 0.9]
 
 
+def tree_names(cert):
+    """Gli alberi di un certificato che si possono alterare."""
+    return ["statement"] + (["step%d" % i for i in range(len(cert["step"]))] if "step" in cert else ["factor"])
+
+
+def tree_of(cert, where):
+    return cert["step"][int(where[4:])] if where.startswith("step") else cert[where]
+
+
+def set_tree(cert, where, value):
+    if where.startswith("step"):
+        cert["step"] = list(cert["step"])
+        cert["step"][int(where[4:])] = value
+    else:
+        cert[where] = value
+
+
 def mutate(cert, pool):
     out = dict(cert, generic=list(cert["generic"]), sequence=list(cert["sequence"]), define=list(cert["define"]),
                brick=list(cert.get("brick", [])))
@@ -372,8 +428,8 @@ def mutate(cert, pool):
         out["defined"] = None
     for _ in range(rnd.choice([1, 1, 1, 2, 3])):
         kind = rnd.random()
-        where = "statement" if rnd.random() < 0.75 else "factor"
-        tree = out[where]
+        where = "statement" if rnd.random() < 0.6 else rnd.choice(tree_names(out))
+        tree = tree_of(out, where)
         all_paths = [p for p in paths(tree) if p]
         if not all_paths:
             all_paths = [()]
@@ -384,26 +440,37 @@ def mutate(cert, pool):
             if numbers:
                 path = rnd.choice(numbers)
                 value = int(get(tree, path))
-                out[where] = put(tree, path, str(rnd.choice([value + 1, value - 1, value * 2, 0, -value, value + 2])))
+                set_tree(out, where, put(tree, path, str(rnd.choice([value + 1, value - 1, value * 2, 0, -value, value + 2]))))
         elif kind < 0.40:
             swaps = {"+": "-", "-": "+", "*": "/", "/": "*", "sum": "prod", "prod": "sum", "^": "*", "neg": "fact", "fact": "neg",
                      "ln": "lnabs", "lnabs": "ln"}
             if not isinstance(node, str) and node[0] in swaps:
-                out[where] = put(tree, path, [swaps[node[0]]] + node[1:])
+                set_tree(out, where, put(tree, path, [swaps[node[0]]] + node[1:]))
         elif kind < 0.55:
             other = rnd.choice(pool)
-            source = other[rnd.choice(["statement", "factor"])]
-            out[where] = put(tree, path, get(source, rnd.choice(list(paths(source)))))
+            source = tree_of(other, rnd.choice(tree_names(other)))
+            set_tree(out, where, put(tree, path, get(source, rnd.choice(list(paths(source))))))
         elif kind < 0.65:
             if not isinstance(node, str) and len(node) == 3 and node[0] not in ("seq",):
-                out[where] = put(tree, path, [node[0], node[2], node[1]])
+                set_tree(out, where, put(tree, path, [node[0], node[2], node[1]]))
         elif kind < 0.75:
             names = sorted(letters(cert["statement"]) | {cert["variable"], "k", "x"})
             leaves = [p for p in all_paths if isinstance(get(tree, p), str)]
             if leaves:
-                out[where] = put(tree, rnd.choice(leaves), rnd.choice(names + ["1", "0", "2"]))
+                set_tree(out, where, put(tree, rnd.choice(leaves), rnd.choice(names + ["1", "0", "2"])))
         elif kind < 0.82:
             out["base"] = cert["base"] + rnd.choice([-2, -1, 1, 2, 5])
+        elif kind < 0.90 and "step" in out:
+            # Una disuguaglianza: la relazione, la voce start, o un pezzo
+            # del passo al posto di un altro o di un numero.
+            n, choice = cert["variable"], rnd.random()
+            if choice < 0.4:
+                others = {">=": [">", "<=", "<"], ">": [">=", "<"], "<=": ["<", ">=", ">"], "<": ["<=", ">"]}
+                out["statement"] = [rnd.choice(others.get(out["statement"][0], [">="]))] + out["statement"][1:]
+            elif choice < 0.7:
+                out["start"] = out["start"] + rnd.choice([-2, -1, 1, 2, 5])
+            else:
+                set_tree(out, "step%d" % rnd.randrange(4), rnd.choice(["0", "1", "-1", "2", n, ["-", n, "3"], tree_of(out, rnd.choice(tree_names(out)))]))
         elif kind < 0.90:
             n = cert["variable"]
             out["factor"] = rnd.choice(["0", "1", "-1", "2", n, ["/", ["+", n, "2"], ["+", n, "1"]], trick(out),
@@ -699,7 +766,7 @@ def main():
     while len(certs) < COUNT:
         certs.append(mutate(rnd.choice(pool), pool))
         origin.append("mutant")
-    stats = {"accepted": 0, "defined accepted": 0, "bug": 0, "strange": 0, "lost": 0, "true accepted": 0, "true unsupported": 0,
+    stats = {"accepted": 0, "defined accepted": 0, "inequality accepted": 0, "bug": 0, "strange": 0, "lost": 0, "true accepted": 0, "true unsupported": 0,
              "vanishing rejected": 0, "vanishing unsupported": 0, "log true accepted": 0, "log true not accepted": 0, "log false rejected": 0}
     lost, unsupported = {}, {}
     for start in range(0, len(certs), 500):
@@ -719,6 +786,8 @@ def main():
                 stats["accepted"] += 1
                 if cert.get("defined") is not None:
                     stats["defined accepted"] += 1
+                if "step" in cert:
+                    stats["inequality accepted"] += 1
                 if kind == "true":
                     stats["true accepted"] += 1
                 try:
