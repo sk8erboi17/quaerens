@@ -6,7 +6,7 @@
  * di dominio dicono solo quali file leggere. Questo non è un test: non ha un
  * main() e non contiene enunciati.
  *
- * I controlli sono cinque.
+ * I controlli sono sette.
  *
  *   1. check_all_proved(): ogni enunciato del file è dimostrato, e il motore
  *      ne ha scritto la dimostrazione.
@@ -35,6 +35,12 @@
  *      rileggendolo, accetta; e lo stesso certificato alterato (senza le
  *      voci instance e witness, o con il modello dichiarato del tipo
  *      opposto) non è accettato.
+ *
+ *   6. check_book_exercises(): ogni risposta corretta deve avere una prova
+ *      certificata e ogni variante errata della stessa raccolta va confutata.
+ *
+ *   7. check_book_requests(): il motore riceve il solo quesito e restituisce
+ *      la risposta esatta, da confrontare con il risultato tenuto a parte.
  *
  * Ogni funzione stampa i casi che non vanno e una riga finale PASS o FAIL, e
  * ritorna 1 se il controllo è riuscito. Sono `static inline` perché un test può
@@ -311,4 +317,158 @@ static inline int check_structure_certificates(const char *path, int expected) {
     int passed = check_result(verdicts >= expected && certified == verdicts, summary);
     snprintf(summary, sizeof summary, "%d of %d altered certificates not accepted for %s", wrong - wrong_accepted, wrong, path);
     return check_result(wrong == certified && wrong_accepted == 0, summary) && passed;
+}
+
+/* Ricontrolla il certificato del verdetto prima che il prossimo esercizio
+ * riusi il suo testo. Un certificato assente o illeggibile non vale. */
+static inline int exercise_certificate_accepted(const Verdict *verdict) {
+    const char *certificate = verdict->certificate, *why;
+    return certificate && ck_check(&certificate, &why, 0) == CK_ACCEPTED;
+}
+
+/* Per alcuni conti esatti (per esempio un integrale definito) il motore
+ * certifica il valore corretto, ma non scrive un certificato per quello
+ * errato. Dato F = a già certificato, F = b è falso se a e b sono diversi.
+ * Rilegge le due uguaglianze semplici con lo stesso primo membro e fa
+ * certificare la separazione fra i due risultati. Usa una variabile reale
+ * muta: traslare entrambi i numeri della stessa quantità conserva l'ordine.
+ * Ritorna 0 se le formule non hanno questa forma o il controllo fallisce. */
+static inline int different_exercise_values(const char *item, const char *end,
+                                            const char *changed, const char *changed_end) {
+    Item input;
+    char original[MAX_FORMULA];
+    if (read_item(item, end, &input) || strlen(input.formula) >= sizeof original) return 0;
+    strcpy(original, input.formula);
+    if (read_item(changed, changed_end, &input)) return 0;
+
+    /* Ogni membro destro deve essere un numero. Il lettore e il certificato
+     * controllano la sintassi dei numeri interi e delle frazioni LaTeX. */
+    const char *first = strchr(original, '='), *second = strchr(input.formula, '=');
+    if (!first || !second || first - original != second - input.formula ||
+        strncmp(original, input.formula, (size_t)(first - original)) != 0) return 0;
+    first++;
+    second++;
+    const char *values[] = {first, second};
+    for (size_t i = 0; i < 2; i++) {
+        const char *p = values[i];
+        p += strspn(p, " 0123456789-{}");
+        while (strncmp(p, "\\frac", 5) == 0) {
+            p += 5;
+            p += strspn(p, " 0123456789-{}");
+        }
+        if (*p) return 0;
+    }
+    char comparison[2 * MAX_FORMULA + 80];
+    int written = snprintf(comparison, sizeof comparison,
+             "\\forall x \\in \\mathbb{R}\\ \\left(x+(%s) \\neq x+(%s)\\right)", first, second);
+    if (written < 0 || (size_t)written >= sizeof comparison) return 0;
+    Verdict distinct = prove(comparison, 'n', 0, 0);
+    return distinct.outcome == PROVED && exercise_certificate_accepted(&distinct);
+}
+
+/* Legge in parallelo i due elenchi attraverso l'ingresso degli esercizi.
+ * Esige una prova scritta e certificata per ciascun risultato corretto e
+ * FALSO per la variante. Se il certificato negativo esiste, deve passare;
+ * altrimenti serve il controllo sui due valori. max_indirect limita questi
+ * ultimi ai casi previsti, così si rileva la perdita di certificati. */
+static inline int check_book_exercises(const char *path, const char *false_path,
+                                       int expected_count, int max_indirect) {
+    char *text = read_file(path), *variants = read_file(false_path);
+    int matched = 0, count = 0, indirect = 0, same_length = 1;
+    if (text && variants) {
+        const char *p = text, *q = variants, *item, *end, *changed, *changed_end;
+        for (;;) {
+            int found = next_item(&p, &item, &end);
+            int found_variant = next_item(&q, &changed, &changed_end);
+            if (!found || !found_variant) { same_length = found == found_variant; break; }
+            count++;
+            Verdict correct = prove_item(item, end);
+            if (correct.outcome != PROVED || !correct.proof || !*correct.proof ||
+                !exercise_certificate_accepted(&correct)) {
+                printf("%s item %d: expected a certified written proof\n", path, count);
+                continue;
+            }
+
+            Verdict incorrect = prove_item(changed, changed_end);
+            if (incorrect.outcome != REFUTED) {
+                printf("%s item %d: expected a refutation\n", false_path, count);
+                continue;
+            }
+            if (incorrect.certificate) {
+                if (exercise_certificate_accepted(&incorrect)) { matched++; continue; }
+            } else if (different_exercise_values(item, end, changed, changed_end)) {
+                indirect++;
+                matched++;
+                continue;
+            }
+            printf("%s item %d: could not independently confirm the refutation\n", false_path, count);
+        }
+    }
+    free(text);
+    free(variants);
+    char summary[512];
+    snprintf(summary, sizeof summary,
+             "%s: %d of %d exercise pairs verified (expected %d); %d refutations checked by comparing values",
+             path, matched, count, expected_count, indirect);
+    return check_result(same_length && count == expected_count && matched == count &&
+                        indirect <= max_indirect && !unjustified_steps, summary);
+}
+
+/* Per un quesito della forma {x reale | x = E} con risposta x = a,
+ * il certificato dell'uguaglianza E = a verifica la soluzione anche quando
+ * il risolutore non allega un certificato dell'insieme. Usa il valore appena
+ * restituito dal motore. Ritorna 0 per forme diverse e certificati respinti. */
+static inline int certified_singleton_value(const char *item, const char *end, const char *answer) {
+    const char prefix[] = "\\displaystyle \\{x \\in \\mathbb{R} \\mid x = ";
+    Item input;
+    if (strncmp(answer, "x = ", 4) || read_item(item, end, &input) ||
+        strncmp(input.formula, prefix, sizeof prefix - 1)) return 0;
+    const char *expression = input.formula + sizeof prefix - 1;
+    size_t length = strlen(expression);
+    if (length < 3 || strcmp(expression + length - 2, "\\}")) return 0;
+    /* Qui x deve comparire soltanto a sinistra: x = E(x) è invece un
+     * problema di punti fissi e non segue dal valore di una costante. */
+    if (memchr(expression, 'x', length - 2) || strchr(answer + 4, 'x')) return 0;
+    char equality[2 * MAX_FORMULA];
+    int written = snprintf(equality, sizeof equality, "%.*s = %s", (int)(length - 2), expression, answer + 4);
+    if (written < 0 || (size_t)written >= sizeof equality) return 0;
+    Verdict value = prove(equality, 'n', 0, 0);
+    return value.outcome == PROVED && exercise_certificate_accepted(&value);
+}
+
+/* Legge la soluzione attesa dal commento a fine riga e passa a prove_item
+ * soltanto il testo che la precede. Esige RISOLTO, la risposta esatta e
+ * un certificato indipendente per ciascun esercizio. */
+static inline int check_book_requests(const char *path, int expected_count) {
+    char *text = read_file(path);
+    if (!text) return check_result(0, path);
+    const char *position = text, *item, *end;
+    const char marker[] = "% Expected ";
+    int count = 0, matched = 0;
+    while (next_item(&position, &item, &end)) {
+        const char *comment = memchr(item, '%', (size_t)(end - item));
+        count++;
+        if (!comment || (size_t)(end - comment) < sizeof marker - 1 ||
+            strncmp(comment, marker, sizeof marker - 1)) {
+            printf("%s item %d: missing expected answer\n", path, count);
+            continue;
+        }
+        const char *expected = comment + sizeof marker - 1;
+        size_t length = strcspn(expected, "\r\n");
+        Verdict result = prove_item(item, comment);
+        if (result.outcome != SOLVED || !result.detail || strlen(result.detail) != length ||
+            strncmp(result.detail, expected, length)) {
+            printf("%s item %d: expected %.*s, got %s\n", path, count, (int)length,
+                   expected, result.detail ? result.detail : "no solution");
+            continue;
+        }
+        if (result.certificate ? exercise_certificate_accepted(&result) :
+            certified_singleton_value(item, comment, result.detail)) matched++;
+        else printf("%s item %d: the computed answer has no verified certificate\n", path, count);
+    }
+    free(text);
+    char summary[512];
+    snprintf(summary, sizeof summary, "%s: %d of %d answers computed and verified (expected %d)",
+             path, matched, count, expected_count);
+    return check_result(count == expected_count && matched == count && !unjustified_steps, summary);
 }

@@ -1,0 +1,638 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{3em}
+\allowdisplaybreaks
+
+\title{Vector Quantization and Signal Compression --- Exercises}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+These 500 original exercises are based on topics in Allen Gersho and Robert M. Gray, \emph{Vector Quantization and Signal Compression}. Prove each proposed result using the given data.
+
+\subsection*{Scalar nearest-neighbor thresholds}
+Chapter 5. Derive the decision threshold for two reconstruction levels under squared error. The lower level wins ties.
+\begin{enumerate}
+\setcounter{enumi}{0}
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x - \frac{16}{3})^{2} \le (x - \frac{25}{3})^{2} \iff x \le \frac{41}{6})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x + \frac{2}{3})^{2} \le (x - \frac{29}{6})^{2} \iff x \le \frac{25}{12})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x + \frac{16}{3})^{2} \le (x + \frac{10}{3})^{2} \iff x \le -\frac{13}{3})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x - 19)^{2} \le (x - 30)^{2} \iff x \le \frac{49}{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x + \frac{20}{3})^{2} \le (x + \frac{8}{3})^{2} \iff x \le -\frac{14}{3})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x - 3)^{2} \le (x - \frac{19}{4})^{2} \iff x \le \frac{31}{8})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x - 11)^{2} \le (x - 14)^{2} \iff x \le \frac{25}{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x - 2)^{2} \le (x - 13)^{2} \iff x \le \frac{15}{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x - 1)^{2} \le (x - \frac{5}{2})^{2} \iff x \le \frac{7}{4})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x - 15)^{2} \le (x - 23)^{2} \iff x \le 19)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x - \frac{19}{2})^{2} \le (x - \frac{21}{2})^{2} \iff x \le 10)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x + \frac{2}{3})^{2} \le (x - \frac{4}{3})^{2} \iff x \le \frac{1}{3})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x + \frac{2}{3})^{2} \le (x - \frac{37}{12})^{2} \iff x \le \frac{29}{24})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x - \frac{15}{2})^{2} \le (x - \frac{37}{4})^{2} \iff x \le \frac{67}{8})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x + 2)^{2} \le (x - \frac{7}{2})^{2} \iff x \le \frac{3}{4})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x - 6)^{2} \le (x - 18)^{2} \iff x \le 12)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x + 1)^{2} \le (x + \frac{1}{2})^{2} \iff x \le -\frac{3}{4})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x + 8)^{2} \le (x - 6)^{2} \iff x \le -1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x + \frac{19}{3})^{2} \le (x + \frac{7}{3})^{2} \iff x \le -\frac{13}{3})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x - \frac{20}{3})^{2} \le (x - \frac{23}{3})^{2} \iff x \le \frac{43}{6})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x - 4)^{2} \le (x - 5)^{2} \iff x \le \frac{9}{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x - 14)^{2} \le (x - 21)^{2} \iff x \le \frac{35}{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x + \frac{1}{2})^{2} \le (x - 2)^{2} \iff x \le \frac{3}{4})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x - 5)^{2} \le (x - \frac{27}{4})^{2} \iff x \le \frac{47}{8})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x - \frac{15}{2})^{2} \le (x - \frac{27}{2})^{2} \iff x \le \frac{21}{2})$
+\end{enumerate}
+
+\subsection*{Uniform-cell distortion}
+Chapter 5. A scalar is uniform on the interval of integration. Compute the conditional mean squared error for the reconstruction level shown in the integrand.
+\begin{enumerate}
+\setcounter{enumi}{25}
+\item $\displaystyle \int_{-12}^{-9} \frac{1}{3} (x + \frac{21}{2})^{2}\,dx = \frac{3}{4}$
+\item $\displaystyle \int_{-2}^{10} \frac{1}{12} (x - 1)^{2}\,dx = 21$
+\item $\displaystyle \int_{8}^{17} \frac{1}{9} (x - \frac{41}{4})^{2}\,dx = \frac{189}{16}$
+\item $\displaystyle \int_{0}^{9} \frac{1}{9} (x - 3)^{2}\,dx = 9$
+\item $\displaystyle \int_{-8}^{-6} \frac{1}{2} (x + \frac{15}{2})^{2}\,dx = \frac{7}{12}$
+\item $\displaystyle \int_{9}^{17} \frac{1}{8} (x - 13)^{2}\,dx = \frac{16}{3}$
+\item $\displaystyle \int_{-9}^{0} \frac{1}{9} (x + \frac{27}{4})^{2}\,dx = \frac{189}{16}$
+\item $\displaystyle \int_{6}^{16} \frac{1}{10} (x - \frac{17}{2})^{2}\,dx = \frac{175}{12}$
+\item $\displaystyle \int_{-2}^{6} \frac{1}{8} (x - 2)^{2}\,dx = \frac{16}{3}$
+\item $\displaystyle \int_{-7}^{-6} 1 (x + \frac{13}{2})^{2}\,dx = \frac{1}{12}$
+\item $\displaystyle \int_{-9}^{-3} \frac{1}{6} (x + 6)^{2}\,dx = 3$
+\item $\displaystyle \int_{-5}^{-3} \frac{1}{2} (x + 4)^{2}\,dx = \frac{1}{3}$
+\item $\displaystyle \int_{-3}^{8} \frac{1}{11} (x - \frac{2}{3})^{2}\,dx = \frac{121}{9}$
+\item $\displaystyle \int_{1}^{10} \frac{1}{9} (x - \frac{11}{2})^{2}\,dx = \frac{27}{4}$
+\item $\displaystyle \int_{-7}^{-1} \frac{1}{6} (x + 4)^{2}\,dx = 3$
+\item $\displaystyle \int_{10}^{12} \frac{1}{2} (x - \frac{21}{2})^{2}\,dx = \frac{7}{12}$
+\item $\displaystyle \int_{0}^{7} \frac{1}{7} (x - \frac{7}{4})^{2}\,dx = \frac{343}{48}$
+\item $\displaystyle \int_{-2}^{-1} 1 (x + \frac{5}{3})^{2}\,dx = \frac{1}{9}$
+\item $\displaystyle \int_{4}^{16} \frac{1}{12} (x - 7)^{2}\,dx = 21$
+\item $\displaystyle \int_{3}^{13} \frac{1}{10} (x - \frac{19}{3})^{2}\,dx = \frac{100}{9}$
+\item $\displaystyle \int_{4}^{7} \frac{1}{3} (x - 5)^{2}\,dx = 1$
+\item $\displaystyle \int_{8}^{11} \frac{1}{3} (x - 9)^{2}\,dx = 1$
+\item $\displaystyle \int_{-1}^{4} \frac{1}{5} (x - \frac{2}{3})^{2}\,dx = \frac{25}{9}$
+\item $\displaystyle \int_{-7}^{0} \frac{1}{7} (x + \frac{7}{2})^{2}\,dx = \frac{49}{12}$
+\item $\displaystyle \int_{8}^{15} \frac{1}{7} (x - \frac{31}{3})^{2}\,dx = \frac{49}{9}$
+\end{enumerate}
+
+\subsection*{Centroid optimality}
+Chapter 6. Complete the square for a weighted scalar training cell. The squared displacement from the centroid gives the excess distortion for any reconstruction value.
+\begin{enumerate}
+\setcounter{enumi}{50}
+\item $\displaystyle \forall x \in \mathbb{R}\ (2 (x + 3)^{2} + 2 (x - 1)^{2} + 4 (x - 2)^{2} = 8 (x - \frac{1}{2})^{2} + 34)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (2 (x + 9)^{2} + 4 (x - 8)^{2} + 2 x^{2} = 8 (x - \frac{7}{4})^{2} + \frac{787}{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (2 (x + 3)^{2} + 5 (x + 9)^{2} + 1 x^{2} = 8 (x + \frac{51}{8})^{2} + \frac{783}{8})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (3 (x + 5)^{2} + 2 (x + 6)^{2} + 1 (x - 5)^{2} = 6 (x + \frac{11}{3})^{2} + \frac{274}{3})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (1 (x + 7)^{2} + 3 (x - 9)^{2} + 3 (x + 2)^{2} = 7 (x - 2)^{2} + 276)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (4 (x - 8)^{2} + 1 (x + 8)^{2} + 5 (x - 4)^{2} = 10 (x - \frac{22}{5})^{2} + \frac{1032}{5})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (3 (x + 4)^{2} + 1 (x - 3)^{2} + 5 (x + 2)^{2} = 9 (x + \frac{19}{9})^{2} + \frac{332}{9})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (5 (x - 2)^{2} + 1 (x + 3)^{2} + 3 (x - 9)^{2} = 9 (x - \frac{34}{9})^{2} + \frac{1292}{9})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (1 (x - 7)^{2} + 4 (x + 3)^{2} + 5 x^{2} = 10 (x + \frac{1}{2})^{2} + \frac{165}{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (4 (x + 8)^{2} + 3 (x - 7)^{2} + 2 (x - 8)^{2} = 9 (x - \frac{5}{9})^{2} + \frac{4754}{9})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (5 (x - 1)^{2} + 1 (x - 8)^{2} + 2 (x - 4)^{2} = 8 (x - \frac{21}{8})^{2} + \frac{367}{8})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (5 (x - 4)^{2} + 2 (x - 6)^{2} + 5 (x - 7)^{2} = 12 (x - \frac{67}{12})^{2} + \frac{275}{12})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (3 (x - 3)^{2} + 1 (x + 2)^{2} + 4 (x + 9)^{2} = 8 (x + \frac{29}{8})^{2} + \frac{1999}{8})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (2 (x - 6)^{2} + 4 (x + 2)^{2} + 1 (x - 1)^{2} = 7 (x - \frac{5}{7})^{2} + \frac{598}{7})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (5 (x + 2)^{2} + 1 (x + 8)^{2} + 2 (x + 3)^{2} = 8 (x + 3)^{2} + 30)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (5 (x + 2)^{2} + 3 x^{2} + 3 (x - 6)^{2} = 11 (x - \frac{8}{11})^{2} + \frac{1344}{11})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (5 (x - 8)^{2} + 1 (x + 4)^{2} + 2 (x - 1)^{2} = 8 (x - \frac{19}{4})^{2} + \frac{315}{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (1 (x - 2)^{2} + 1 (x + 4)^{2} + 1 (x + 3)^{2} = 3 (x + \frac{5}{3})^{2} + \frac{62}{3})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (1 (x - 8)^{2} + 2 (x - 7)^{2} + 1 (x + 6)^{2} = 4 (x - 4)^{2} + 134)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (2 (x - 4)^{2} + 1 (x - 7)^{2} + 2 (x - 8)^{2} = 5 (x - \frac{31}{5})^{2} + \frac{84}{5})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (5 (x + 2)^{2} + 3 x^{2} + 1 (x + 3)^{2} = 9 (x + \frac{13}{9})^{2} + \frac{92}{9})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (5 (x - 6)^{2} + 2 (x + 8)^{2} + 3 (x - 3)^{2} = 10 (x - \frac{23}{10})^{2} + \frac{2821}{10})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (1 (x + 2)^{2} + 2 (x - 6)^{2} + 2 (x - 1)^{2} = 5 (x - \frac{12}{5})^{2} + \frac{246}{5})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (1 (x - 8)^{2} + 2 (x + 3)^{2} + 3 (x + 8)^{2} = 6 (x + \frac{11}{3})^{2} + \frac{580}{3})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (2 x^{2} + 1 (x - 4)^{2} + 5 (x + 4)^{2} = 8 (x + 2)^{2} + 64)$
+\end{enumerate}
+
+\subsection*{Overload distortion}
+Chapter 5. Outside the two end levels the decoder saturates. Given tail probabilities and the corresponding overload errors as columns, compute their contribution to unconditional squared error.
+\begin{enumerate}
+\setcounter{enumi}{75}
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{10} & 0 \\ 0 & \frac{1}{20} \end{pmatrix}, E = \begin{pmatrix} -7 \\ 5 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{123}{20}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{5} & 0 \\ 0 & \frac{2}{5} \end{pmatrix}, E = \begin{pmatrix} -6 \\ 3 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{54}{5}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{5} & 0 \\ 0 & \frac{1}{5} \end{pmatrix}, E = \begin{pmatrix} -5 \\ 2 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{29}{5}$
+\item $\displaystyle P = \begin{pmatrix} \frac{2}{5} & 0 \\ 0 & \frac{1}{10} \end{pmatrix}, E = \begin{pmatrix} -5 \\ 2 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{52}{5}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{10} & 0 \\ 0 & \frac{1}{10} \end{pmatrix}, E = \begin{pmatrix} -4 \\ 9 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{97}{10}$
+\item $\displaystyle P = \begin{pmatrix} \frac{3}{20} & 0 \\ 0 & \frac{3}{10} \end{pmatrix}, E = \begin{pmatrix} -5 \\ 3 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{129}{20}$
+\item $\displaystyle P = \begin{pmatrix} \frac{7}{20} & 0 \\ 0 & \frac{2}{5} \end{pmatrix}, E = \begin{pmatrix} -3 \\ 1 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{71}{20}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{5} & 0 \\ 0 & \frac{1}{20} \end{pmatrix}, E = \begin{pmatrix} -7 \\ 4 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{53}{5}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{20} & 0 \\ 0 & \frac{1}{20} \end{pmatrix}, E = \begin{pmatrix} -8 \\ 6 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = 5$
+\item $\displaystyle P = \begin{pmatrix} \frac{3}{10} & 0 \\ 0 & \frac{1}{10} \end{pmatrix}, E = \begin{pmatrix} -9 \\ 6 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{279}{10}$
+\item $\displaystyle P = \begin{pmatrix} \frac{7}{20} & 0 \\ 0 & \frac{1}{10} \end{pmatrix}, E = \begin{pmatrix} -7 \\ 3 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{361}{20}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{5} & 0 \\ 0 & \frac{3}{20} \end{pmatrix}, E = \begin{pmatrix} -6 \\ 6 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{63}{5}$
+\item $\displaystyle P = \begin{pmatrix} \frac{7}{20} & 0 \\ 0 & \frac{3}{20} \end{pmatrix}, E = \begin{pmatrix} -1 \\ 8 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{199}{20}$
+\item $\displaystyle P = \begin{pmatrix} \frac{3}{10} & 0 \\ 0 & \frac{1}{20} \end{pmatrix}, E = \begin{pmatrix} -9 \\ 6 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{261}{10}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{10} & 0 \\ 0 & \frac{3}{10} \end{pmatrix}, E = \begin{pmatrix} -3 \\ 5 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{42}{5}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{5} & 0 \\ 0 & \frac{3}{10} \end{pmatrix}, E = \begin{pmatrix} -2 \\ 8 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = 20$
+\item $\displaystyle P = \begin{pmatrix} \frac{2}{5} & 0 \\ 0 & \frac{1}{20} \end{pmatrix}, E = \begin{pmatrix} -4 \\ 7 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{177}{20}$
+\item $\displaystyle P = \begin{pmatrix} \frac{7}{20} & 0 \\ 0 & \frac{1}{20} \end{pmatrix}, E = \begin{pmatrix} -8 \\ 9 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{529}{20}$
+\item $\displaystyle P = \begin{pmatrix} \frac{7}{20} & 0 \\ 0 & \frac{1}{4} \end{pmatrix}, E = \begin{pmatrix} -3 \\ 2 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{83}{20}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{4} & 0 \\ 0 & \frac{1}{5} \end{pmatrix}, E = \begin{pmatrix} -1 \\ 1 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{9}{20}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{5} & 0 \\ 0 & \frac{1}{10} \end{pmatrix}, E = \begin{pmatrix} -7 \\ 6 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{67}{5}$
+\item $\displaystyle P = \begin{pmatrix} \frac{3}{20} & 0 \\ 0 & \frac{1}{10} \end{pmatrix}, E = \begin{pmatrix} -2 \\ 1 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{7}{10}$
+\item $\displaystyle P = \begin{pmatrix} \frac{7}{20} & 0 \\ 0 & \frac{1}{20} \end{pmatrix}, E = \begin{pmatrix} -6 \\ 4 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{67}{5}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{10} & 0 \\ 0 & \frac{1}{20} \end{pmatrix}, E = \begin{pmatrix} -7 \\ 7 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{147}{20}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{20} & 0 \\ 0 & \frac{1}{20} \end{pmatrix}, E = \begin{pmatrix} -5 \\ 8 \end{pmatrix} \implies \operatorname{tr}(E^{T} P E) = \frac{89}{20}$
+\end{enumerate}
+
+\subsection*{Vector Voronoi cells}
+Chapter 10. Intersect a two-dimensional codebook with a horizontal scan line. Determine exactly where the middle codeword is at least as close as either neighbor, including ties.
+\begin{enumerate}
+\setcounter{enumi}{100}
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x - 6)^{2} + (-3 - (0))^{2} \le (x + 2)^{2} + (-3 - (-3))^{2} \land (x - 6)^{2} + (-3 - (0))^{2} \le (x - 9)^{2} + (-3 - (2))^{2}) \iff (\frac{41}{16} \le x \land x \le \frac{61}{6}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x + 3)^{2} + (-4 - (-3))^{2} \le (x + 11)^{2} + (-4 - (2))^{2} \land (x + 3)^{2} + (-4 - (-3))^{2} \le (x - 1)^{2} + (-4 - (-2))^{2}) \iff (-\frac{147}{16} \le x \land x \le -\frac{5}{8}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x - 5)^{2} + (1 - (1))^{2} \le (x + 1)^{2} + (1 - (2))^{2} \land (x - 5)^{2} + (1 - (1))^{2} \le (x - 13)^{2} + (1 - (-1))^{2}) \iff (\frac{23}{12} \le x \land x \le \frac{37}{4}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x - 1)^{2} + (-2 - (0))^{2} \le (x + 7)^{2} + (-2 - (-1))^{2} \land (x - 1)^{2} + (-2 - (0))^{2} \le (x - 7)^{2} + (-2 - (-2))^{2}) \iff (-\frac{45}{16} \le x \land x \le \frac{11}{3}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x - 7)^{2} + (3 - (0))^{2} \le (x - 2)^{2} + (3 - (-3))^{2} \land (x - 7)^{2} + (3 - (0))^{2} \le (x - 13)^{2} + (3 - (0))^{2}) \iff (\frac{9}{5} \le x \land x \le 10))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x - 5)^{2} + (1 - (-1))^{2} \le x^{2} + (1 - (-1))^{2} \land (x - 5)^{2} + (1 - (-1))^{2} \le (x - 10)^{2} + (1 - (-3))^{2}) \iff (\frac{5}{2} \le x \land x \le \frac{87}{10}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x + 6)^{2} + (1 - (0))^{2} \le (x + 13)^{2} + (1 - (0))^{2} \land (x + 6)^{2} + (1 - (0))^{2} \le x^{2} + (1 - (1))^{2}) \iff (-\frac{19}{2} \le x \land x \le -\frac{37}{12}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x + 8)^{2} + (-3 - (2))^{2} \le (x + 15)^{2} + (-3 - (3))^{2} \land (x + 8)^{2} + (-3 - (2))^{2} \le (x + 5)^{2} + (-3 - (-3))^{2}) \iff (-\frac{86}{7} \le x \land x \le -\frac{32}{3}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x - 5)^{2} + (1 - (3))^{2} \le x^{2} + (1 - (1))^{2} \land (x - 5)^{2} + (1 - (3))^{2} \le (x - 12)^{2} + (1 - (-2))^{2}) \iff (\frac{29}{10} \le x \land x \le \frac{62}{7}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x + 8)^{2} + (3 - (3))^{2} \le (x + 13)^{2} + (3 - (1))^{2} \land (x + 8)^{2} + (3 - (3))^{2} \le (x + 5)^{2} + (3 - (-3))^{2}) \iff (-\frac{109}{10} \le x \land x \le -\frac{1}{2}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x + 7)^{2} + (-4 - (2))^{2} \le (x + 13)^{2} + (-4 - (-3))^{2} \land (x + 7)^{2} + (-4 - (2))^{2} \le x^{2} + (-4 - (-3))^{2}) \iff (-\frac{85}{12} \le x \land x \le -6))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x + 6)^{2} + (-3 - (-1))^{2} \le (x + 14)^{2} + (-3 - (2))^{2} \land (x + 6)^{2} + (-3 - (-1))^{2} \le (x + 3)^{2} + (-3 - (-3))^{2}) \iff (-\frac{181}{16} \le x \land x \le -\frac{31}{6}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x - 5)^{2} + (-3 - (3))^{2} \le (x + 3)^{2} + (-3 - (1))^{2} \land (x - 5)^{2} + (-3 - (3))^{2} \le (x - 11)^{2} + (-3 - (-1))^{2}) \iff (\frac{9}{4} \le x \land x \le \frac{16}{3}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x - 8)^{2} + (-4 - (0))^{2} \le (x - 2)^{2} + (-4 - (0))^{2} \land (x - 8)^{2} + (-4 - (0))^{2} \le (x - 13)^{2} + (-4 - (3))^{2}) \iff (5 \le x \land x \le \frac{69}{5}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x - 3)^{2} + (4 - (1))^{2} \le (x + 2)^{2} + (4 - (0))^{2} \land (x - 3)^{2} + (4 - (1))^{2} \le (x - 11)^{2} + (4 - (3))^{2}) \iff (-\frac{1}{5} \le x \land x \le \frac{13}{2}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x + 3)^{2} + (-3 - (1))^{2} \le (x + 6)^{2} + (-3 - (-3))^{2} \land (x + 3)^{2} + (-3 - (1))^{2} \le (x - 3)^{2} + (-3 - (-1))^{2}) \iff (-\frac{11}{6} \le x \land x \le -1))$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x^{2} + (1 - (-2))^{2} \le (x + 7)^{2} + (1 - (2))^{2} \land x^{2} + (1 - (-2))^{2} \le (x - 6)^{2} + (1 - (0))^{2}) \iff (-\frac{41}{14} \le x \land x \le \frac{7}{3}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x + 8)^{2} + (3 - (1))^{2} \le (x + 14)^{2} + (3 - (3))^{2} \land (x + 8)^{2} + (3 - (1))^{2} \le (x + 4)^{2} + (3 - (2))^{2}) \iff (-\frac{32}{3} \le x \land x \le -\frac{51}{8}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x - 5)^{2} + (0 - (-1))^{2} \le (x - 1)^{2} + (0 - (-3))^{2} \land (x - 5)^{2} + (0 - (-1))^{2} \le (x - 10)^{2} + (0 - (0))^{2}) \iff (2 \le x \land x \le \frac{37}{5}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x - 3)^{2} + (1 - (-2))^{2} \le (x + 3)^{2} + (1 - (2))^{2} \land (x - 3)^{2} + (1 - (-2))^{2} \le (x - 9)^{2} + (1 - (2))^{2}) \iff (\frac{2}{3} \le x \land x \le \frac{16}{3}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x + 6)^{2} + (1 - (-2))^{2} \le (x + 13)^{2} + (1 - (0))^{2} \land (x + 6)^{2} + (1 - (-2))^{2} \le (x + 2)^{2} + (1 - (2))^{2}) \iff (-\frac{125}{14} \le x \land x \le -5))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x + 4)^{2} + (0 - (2))^{2} \le (x + 7)^{2} + (0 - (2))^{2} \land (x + 4)^{2} + (0 - (2))^{2} \le (x + 1)^{2} + (0 - (2))^{2}) \iff (-\frac{11}{2} \le x \land x \le -\frac{5}{2}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x + 4)^{2} + (-2 - (-2))^{2} \le (x + 11)^{2} + (-2 - (2))^{2} \land (x + 4)^{2} + (-2 - (-2))^{2} \le (x + 1)^{2} + (-2 - (-3))^{2}) \iff (-\frac{121}{14} \le x \land x \le -\frac{7}{3}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x - 7)^{2} + (1 - (-3))^{2} \le (x - 2)^{2} + (1 - (-1))^{2} \land (x - 7)^{2} + (1 - (-3))^{2} \le (x - 15)^{2} + (1 - (0))^{2}) \iff (\frac{57}{10} \le x \land x \le \frac{161}{16}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x - 4)^{2} + (4 - (2))^{2} \le (x + 1)^{2} + (4 - (-2))^{2} \land (x - 4)^{2} + (4 - (2))^{2} \le (x - 10)^{2} + (4 - (-3))^{2}) \iff (-\frac{17}{10} \le x \land x \le \frac{43}{4}))$
+\end{enumerate}
+
+\subsection*{Weighted nearest neighbors}
+Chapter 10. Two codewords compete for an input under a positive definite quadratic distortion. Compute the signed distortion difference (first codeword minus second). Its sign determines the winner.
+\begin{enumerate}
+\setcounter{enumi}{125}
+\item $\displaystyle X = \begin{pmatrix} -4 \\ 2 \end{pmatrix}, A = \begin{pmatrix} 0 \\ 0 \end{pmatrix}, B = \begin{pmatrix} 5 \\ 0 \end{pmatrix}, W = \begin{pmatrix} 16 & -12 \\ -12 & 18 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -1280$
+\item $\displaystyle X = \begin{pmatrix} -4 \\ 3 \end{pmatrix}, A = \begin{pmatrix} 5 \\ -4 \end{pmatrix}, B = \begin{pmatrix} -3 \\ -5 \end{pmatrix}, W = \begin{pmatrix} 9 & -12 \\ -12 & 20 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = 1740$
+\item $\displaystyle X = \begin{pmatrix} 5 \\ 3 \end{pmatrix}, A = \begin{pmatrix} -4 \\ 4 \end{pmatrix}, B = \begin{pmatrix} 0 \\ 0 \end{pmatrix}, W = \begin{pmatrix} 1 & -1 \\ -1 & 17 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -32$
+\item $\displaystyle X = \begin{pmatrix} -2 \\ 2 \end{pmatrix}, A = \begin{pmatrix} -2 \\ -4 \end{pmatrix}, B = \begin{pmatrix} 3 \\ -5 \end{pmatrix}, W = \begin{pmatrix} 9 & -3 \\ -3 & 26 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -773$
+\item $\displaystyle X = \begin{pmatrix} -5 \\ -2 \end{pmatrix}, A = \begin{pmatrix} -2 \\ 2 \end{pmatrix}, B = \begin{pmatrix} -3 \\ -5 \end{pmatrix}, W = \begin{pmatrix} 16 & -20 \\ -20 & 41 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -353$
+\item $\displaystyle X = \begin{pmatrix} -4 \\ 5 \end{pmatrix}, A = \begin{pmatrix} -3 \\ -2 \end{pmatrix}, B = \begin{pmatrix} 2 \\ -2 \end{pmatrix}, W = \begin{pmatrix} 9 & -6 \\ -6 & 29 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -735$
+\item $\displaystyle X = \begin{pmatrix} 5 \\ -4 \end{pmatrix}, A = \begin{pmatrix} 3 \\ -4 \end{pmatrix}, B = \begin{pmatrix} 1 \\ -5 \end{pmatrix}, W = \begin{pmatrix} 1 & -2 \\ -2 & 8 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -4$
+\item $\displaystyle X = \begin{pmatrix} -3 \\ -4 \end{pmatrix}, A = \begin{pmatrix} -4 \\ -2 \end{pmatrix}, B = \begin{pmatrix} 1 \\ 0 \end{pmatrix}, W = \begin{pmatrix} 4 & -4 \\ -4 & 29 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -264$
+\item $\displaystyle X = \begin{pmatrix} -2 \\ -5 \end{pmatrix}, A = \begin{pmatrix} 0 \\ -1 \end{pmatrix}, B = \begin{pmatrix} 3 \\ 0 \end{pmatrix}, W = \begin{pmatrix} 4 & -10 \\ -10 & 34 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -50$
+\item $\displaystyle X = \begin{pmatrix} 0 \\ 2 \end{pmatrix}, A = \begin{pmatrix} -3 \\ 5 \end{pmatrix}, B = \begin{pmatrix} 4 \\ -4 \end{pmatrix}, W = \begin{pmatrix} 4 & -2 \\ -2 & 10 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -358$
+\item $\displaystyle X = \begin{pmatrix} 4 \\ -2 \end{pmatrix}, A = \begin{pmatrix} 4 \\ 0 \end{pmatrix}, B = \begin{pmatrix} -1 \\ 3 \end{pmatrix}, W = \begin{pmatrix} 9 & 9 \\ 9 & 34 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -489$
+\item $\displaystyle X = \begin{pmatrix} 5 \\ -5 \end{pmatrix}, A = \begin{pmatrix} 3 \\ 2 \end{pmatrix}, B = \begin{pmatrix} -2 \\ -1 \end{pmatrix}, W = \begin{pmatrix} 9 & 12 \\ 12 & 41 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = 1284$
+\item $\displaystyle X = \begin{pmatrix} 0 \\ -2 \end{pmatrix}, A = \begin{pmatrix} 0 \\ 3 \end{pmatrix}, B = \begin{pmatrix} -4 \\ 3 \end{pmatrix}, W = \begin{pmatrix} 9 & 6 \\ 6 & 29 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = 96$
+\item $\displaystyle X = \begin{pmatrix} -5 \\ 2 \end{pmatrix}, A = \begin{pmatrix} 1 \\ 5 \end{pmatrix}, B = \begin{pmatrix} 2 \\ 0 \end{pmatrix}, W = \begin{pmatrix} 4 & -2 \\ -2 & 5 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -155$
+\item $\displaystyle X = \begin{pmatrix} 4 \\ 0 \end{pmatrix}, A = \begin{pmatrix} 3 \\ -3 \end{pmatrix}, B = \begin{pmatrix} 1 \\ 1 \end{pmatrix}, W = \begin{pmatrix} 9 & -3 \\ -3 & 2 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -92$
+\item $\displaystyle X = \begin{pmatrix} 4 \\ 3 \end{pmatrix}, A = \begin{pmatrix} 2 \\ -3 \end{pmatrix}, B = \begin{pmatrix} 1 \\ -4 \end{pmatrix}, W = \begin{pmatrix} 16 & 8 \\ 8 & 8 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -328$
+\item $\displaystyle X = \begin{pmatrix} 4 \\ -5 \end{pmatrix}, A = \begin{pmatrix} 3 \\ 0 \end{pmatrix}, B = \begin{pmatrix} -3 \\ -4 \end{pmatrix}, W = \begin{pmatrix} 16 & -12 \\ -12 & 10 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -576$
+\item $\displaystyle X = \begin{pmatrix} -5 \\ 0 \end{pmatrix}, A = \begin{pmatrix} -3 \\ 2 \end{pmatrix}, B = \begin{pmatrix} 4 \\ 3 \end{pmatrix}, W = \begin{pmatrix} 16 & -20 \\ -20 & 34 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -482$
+\item $\displaystyle X = \begin{pmatrix} 3 \\ -1 \end{pmatrix}, A = \begin{pmatrix} -4 \\ -5 \end{pmatrix}, B = \begin{pmatrix} 1 \\ 5 \end{pmatrix}, W = \begin{pmatrix} 16 & -8 \\ -8 & 13 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -180$
+\item $\displaystyle X = \begin{pmatrix} -1 \\ -4 \end{pmatrix}, A = \begin{pmatrix} -2 \\ 2 \end{pmatrix}, B = \begin{pmatrix} 4 \\ -5 \end{pmatrix}, W = \begin{pmatrix} 16 & -4 \\ -4 & 5 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -201$
+\item $\displaystyle X = \begin{pmatrix} -4 \\ 5 \end{pmatrix}, A = \begin{pmatrix} -2 \\ -4 \end{pmatrix}, B = \begin{pmatrix} -1 \\ -1 \end{pmatrix}, W = \begin{pmatrix} 16 & -12 \\ -12 & 10 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = 370$
+\item $\displaystyle X = \begin{pmatrix} -1 \\ -5 \end{pmatrix}, A = \begin{pmatrix} -5 \\ 0 \end{pmatrix}, B = \begin{pmatrix} -1 \\ 3 \end{pmatrix}, W = \begin{pmatrix} 16 & 16 \\ 16 & 17 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -1047$
+\item $\displaystyle X = \begin{pmatrix} 2 \\ -5 \end{pmatrix}, A = \begin{pmatrix} 0 \\ 3 \end{pmatrix}, B = \begin{pmatrix} 0 \\ 5 \end{pmatrix}, W = \begin{pmatrix} 16 & 20 \\ 20 & 41 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -1316$
+\item $\displaystyle X = \begin{pmatrix} -3 \\ 0 \end{pmatrix}, A = \begin{pmatrix} -1 \\ 3 \end{pmatrix}, B = \begin{pmatrix} -1 \\ -3 \end{pmatrix}, W = \begin{pmatrix} 9 & -9 \\ -9 & 10 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = -216$
+\item $\displaystyle X = \begin{pmatrix} 1 \\ -2 \end{pmatrix}, A = \begin{pmatrix} 4 \\ 1 \end{pmatrix}, B = \begin{pmatrix} 3 \\ -1 \end{pmatrix}, W = \begin{pmatrix} 1 & 4 \\ 4 & 32 \end{pmatrix} \implies \operatorname{tr}((X-A)^{T} W (X-A))-\operatorname{tr}((X-B)^{T} W (X-B)) = 317$
+\end{enumerate}
+
+\subsection*{Vector Lloyd centroids}
+Chapter 11. The columns are training vectors assigned to one cell. Update its reproduction vector using the supplied normalized weights.
+\begin{enumerate}
+\setcounter{enumi}{150}
+\item $\displaystyle X = \begin{pmatrix} -2 & -3 & 3 \\ 0 & 4 & -3 \end{pmatrix}, P = \begin{pmatrix} \frac{1}{2} \\ \frac{1}{3} \\ \frac{1}{6} \end{pmatrix} \implies X P = \begin{pmatrix} -\frac{3}{2} \\ \frac{5}{6} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -3 & -3 & -5 & -3 \\ -2 & -2 & -5 & -4 \\ 0 & -2 & 5 & 5 \end{pmatrix}, P = \begin{pmatrix} \frac{2}{13} \\ \frac{4}{13} \\ \frac{4}{13} \\ \frac{3}{13} \end{pmatrix} \implies X P = \begin{pmatrix} -\frac{47}{13} \\ -\frac{44}{13} \\ \frac{27}{13} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -5 & -4 & 1 \\ -5 & -5 & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{2}{5} \\ \frac{2}{5} \\ \frac{1}{5} \end{pmatrix} \implies X P = \begin{pmatrix} -\frac{17}{5} \\ -\frac{19}{5} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 2 & -2 & -4 & 5 \\ -1 & 2 & -4 & 1 \\ -2 & 1 & -5 & 4 \end{pmatrix}, P = \begin{pmatrix} \frac{2}{11} \\ \frac{1}{11} \\ \frac{2}{11} \\ \frac{6}{11} \end{pmatrix} \implies X P = \begin{pmatrix} \frac{24}{11} \\ -\frac{2}{11} \\ 1 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -1 & 1 & 4 \\ 5 & -1 & 4 \end{pmatrix}, P = \begin{pmatrix} \frac{2}{7} \\ \frac{2}{7} \\ \frac{3}{7} \end{pmatrix} \implies X P = \begin{pmatrix} \frac{12}{7} \\ \frac{20}{7} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 0 & -1 & -4 & -2 \\ -2 & 1 & -5 & 1 \\ 2 & 4 & -5 & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{3}{17} \\ \frac{6}{17} \\ \frac{4}{17} \\ \frac{4}{17} \end{pmatrix} \implies X P = \begin{pmatrix} -\frac{30}{17} \\ -\frac{16}{17} \\ \frac{14}{17} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 3 & -5 & -3 \\ -1 & 3 & -2 \end{pmatrix}, P = \begin{pmatrix} \frac{1}{4} \\ \frac{5}{8} \\ \frac{1}{8} \end{pmatrix} \implies X P = \begin{pmatrix} -\frac{11}{4} \\ \frac{11}{8} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -4 & 5 & -2 & 0 \\ -2 & -3 & -4 & -4 \\ 0 & -2 & -3 & 3 \end{pmatrix}, P = \begin{pmatrix} \frac{5}{16} \\ \frac{1}{8} \\ \frac{1}{4} \\ \frac{5}{16} \end{pmatrix} \implies X P = \begin{pmatrix} -\frac{9}{8} \\ -\frac{13}{4} \\ -\frac{1}{16} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -2 & 3 & -4 \\ -5 & 2 & -3 \end{pmatrix}, P = \begin{pmatrix} \frac{4}{9} \\ \frac{1}{3} \\ \frac{2}{9} \end{pmatrix} \implies X P = \begin{pmatrix} -\frac{7}{9} \\ -\frac{20}{9} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 2 & 0 & 2 & 2 \\ 4 & 1 & 5 & -3 \\ -2 & -1 & -2 & -2 \end{pmatrix}, P = \begin{pmatrix} \frac{1}{3} \\ \frac{1}{5} \\ \frac{1}{3} \\ \frac{2}{15} \end{pmatrix} \implies X P = \begin{pmatrix} \frac{8}{5} \\ \frac{14}{5} \\ -\frac{9}{5} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 0 & -1 & -2 \\ -4 & 5 & 4 \end{pmatrix}, P = \begin{pmatrix} \frac{1}{2} \\ \frac{3}{10} \\ \frac{1}{5} \end{pmatrix} \implies X P = \begin{pmatrix} -\frac{7}{10} \\ \frac{3}{10} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -5 & 2 & -2 & 2 \\ -1 & -1 & 3 & -4 \\ 2 & 5 & 3 & -1 \end{pmatrix}, P = \begin{pmatrix} \frac{2}{7} \\ \frac{1}{7} \\ \frac{1}{7} \\ \frac{3}{7} \end{pmatrix} \implies X P = \begin{pmatrix} -\frac{4}{7} \\ -\frac{12}{7} \\ \frac{9}{7} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 5 & 5 & 2 \\ 5 & -2 & -5 \end{pmatrix}, P = \begin{pmatrix} \frac{1}{4} \\ \frac{1}{4} \\ \frac{1}{2} \end{pmatrix} \implies X P = \begin{pmatrix} \frac{7}{2} \\ -\frac{7}{4} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -4 & 3 & -3 & -4 \\ -4 & 1 & 4 & 5 \\ 1 & 4 & 5 & 4 \end{pmatrix}, P = \begin{pmatrix} \frac{4}{11} \\ \frac{1}{11} \\ \frac{1}{11} \\ \frac{5}{11} \end{pmatrix} \implies X P = \begin{pmatrix} -\frac{36}{11} \\ \frac{14}{11} \\ 3 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -1 & -5 & 3 \\ 4 & 0 & -1 \end{pmatrix}, P = \begin{pmatrix} \frac{1}{4} \\ \frac{1}{2} \\ \frac{1}{4} \end{pmatrix} \implies X P = \begin{pmatrix} -2 \\ \frac{3}{4} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 0 & -3 & 1 & -2 \\ 0 & -4 & -4 & 1 \\ -1 & 2 & -1 & 2 \end{pmatrix}, P = \begin{pmatrix} \frac{1}{4} \\ \frac{3}{16} \\ \frac{5}{16} \\ \frac{1}{4} \end{pmatrix} \implies X P = \begin{pmatrix} -\frac{3}{4} \\ -\frac{7}{4} \\ \frac{5}{16} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 5 & 2 & 1 \\ -3 & 3 & 2 \end{pmatrix}, P = \begin{pmatrix} \frac{1}{4} \\ \frac{3}{8} \\ \frac{3}{8} \end{pmatrix} \implies X P = \begin{pmatrix} \frac{19}{8} \\ \frac{9}{8} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 4 & 2 & 1 & -5 \\ 0 & 5 & 4 & -3 \\ 0 & 3 & 2 & 0 \end{pmatrix}, P = \begin{pmatrix} \frac{2}{11} \\ \frac{3}{11} \\ \frac{2}{11} \\ \frac{4}{11} \end{pmatrix} \implies X P = \begin{pmatrix} -\frac{4}{11} \\ 1 \\ \frac{13}{11} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 0 & -1 & 1 \\ 3 & -4 & -4 \end{pmatrix}, P = \begin{pmatrix} \frac{3}{8} \\ \frac{5}{16} \\ \frac{5}{16} \end{pmatrix} \implies X P = \begin{pmatrix} 0 \\ -\frac{11}{8} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 4 & 5 & -5 & 3 \\ -3 & 3 & 2 & -4 \\ -5 & -1 & -2 & 4 \end{pmatrix}, P = \begin{pmatrix} \frac{1}{11} \\ \frac{5}{11} \\ \frac{1}{11} \\ \frac{4}{11} \end{pmatrix} \implies X P = \begin{pmatrix} \frac{36}{11} \\ -\frac{2}{11} \\ \frac{4}{11} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -3 & 2 & -1 \\ -3 & -5 & 4 \end{pmatrix}, P = \begin{pmatrix} \frac{1}{4} \\ \frac{1}{2} \\ \frac{1}{4} \end{pmatrix} \implies X P = \begin{pmatrix} 0 \\ -\frac{9}{4} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -1 & 4 & -4 & -5 \\ -4 & -2 & -4 & 4 \\ 5 & 2 & 1 & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{3}{8} \\ \frac{1}{4} \\ \frac{1}{4} \\ \frac{1}{8} \end{pmatrix} \implies X P = \begin{pmatrix} -1 \\ -\frac{5}{2} \\ \frac{11}{4} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -3 & 5 & -5 \\ -4 & -4 & 5 \end{pmatrix}, P = \begin{pmatrix} \frac{3}{4} \\ \frac{1}{8} \\ \frac{1}{8} \end{pmatrix} \implies X P = \begin{pmatrix} -\frac{9}{4} \\ -\frac{23}{8} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 3 & -1 & -1 & -5 \\ -3 & -5 & 1 & -3 \\ -3 & -2 & 5 & 5 \end{pmatrix}, P = \begin{pmatrix} \frac{5}{13} \\ \frac{1}{13} \\ \frac{6}{13} \\ \frac{1}{13} \end{pmatrix} \implies X P = \begin{pmatrix} \frac{3}{13} \\ -\frac{17}{13} \\ \frac{18}{13} \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 5 & 0 & 5 \\ -4 & -5 & -2 \end{pmatrix}, P = \begin{pmatrix} \frac{4}{15} \\ \frac{2}{5} \\ \frac{1}{3} \end{pmatrix} \implies X P = \begin{pmatrix} 3 \\ -\frac{56}{15} \end{pmatrix}$
+\end{enumerate}
+
+\subsection*{Distortion decrease after a Lloyd update}
+Chapter 11. The columns of the two error matrices are sample residuals before and after a centroid update on the same cell. Find the reduction in mean squared Euclidean distortion per training vector.
+\begin{enumerate}
+\setcounter{enumi}{175}
+\item $\displaystyle A = \begin{pmatrix} 4 & -2 \\ 2 & -1 \end{pmatrix}, B = \begin{pmatrix} 3 & -3 \\ \frac{3}{2} & -\frac{3}{2} \end{pmatrix} \implies \frac{1}{2}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{5}{4}$
+\item $\displaystyle A = \begin{pmatrix} 8 & 6 & 4 \\ 4 & 0 & -1 \\ 0 & -2 & -8 \end{pmatrix}, B = \begin{pmatrix} 2 & 0 & -2 \\ 3 & -1 & -2 \\ \frac{10}{3} & \frac{4}{3} & -\frac{14}{3} \end{pmatrix} \implies \frac{1}{3}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{433}{9}$
+\item $\displaystyle A = \begin{pmatrix} -5 & 1 & -4 & -5 \\ 2 & 0 & 5 & -2 \end{pmatrix}, B = \begin{pmatrix} -\frac{7}{4} & \frac{17}{4} & -\frac{3}{4} & -\frac{7}{4} \\ \frac{3}{4} & -\frac{5}{4} & \frac{15}{4} & -\frac{13}{4} \end{pmatrix} \implies \frac{1}{4}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{97}{8}$
+\item $\displaystyle A = \begin{pmatrix} 0 & 2 \\ 0 & 4 \\ 1 & -1 \end{pmatrix}, B = \begin{pmatrix} -1 & 1 \\ -2 & 2 \\ 1 & -1 \end{pmatrix} \implies \frac{1}{2}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = 5$
+\item $\displaystyle A = \begin{pmatrix} 1 & 2 & 4 \\ 1 & -4 & -3 \end{pmatrix}, B = \begin{pmatrix} -\frac{4}{3} & -\frac{1}{3} & \frac{5}{3} \\ 3 & -2 & -1 \end{pmatrix} \implies \frac{1}{3}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{85}{9}$
+\item $\displaystyle A = \begin{pmatrix} 4 & -1 & 4 & -2 \\ -3 & 7 & 2 & -1 \\ 0 & 6 & 2 & 4 \end{pmatrix}, B = \begin{pmatrix} \frac{11}{4} & -\frac{9}{4} & \frac{11}{4} & -\frac{13}{4} \\ -\frac{17}{4} & \frac{23}{4} & \frac{3}{4} & -\frac{9}{4} \\ -3 & 3 & -1 & 1 \end{pmatrix} \implies \frac{1}{4}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{97}{8}$
+\item $\displaystyle A = \begin{pmatrix} 2 & -6 \\ -1 & -2 \end{pmatrix}, B = \begin{pmatrix} 4 & -4 \\ \frac{1}{2} & -\frac{1}{2} \end{pmatrix} \implies \frac{1}{2}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{25}{4}$
+\item $\displaystyle A = \begin{pmatrix} 3 & -2 & -3 \\ 4 & -1 & 0 \\ -7 & -3 & 0 \end{pmatrix}, B = \begin{pmatrix} \frac{11}{3} & -\frac{4}{3} & -\frac{7}{3} \\ 3 & -2 & -1 \\ -\frac{11}{3} & \frac{1}{3} & \frac{10}{3} \end{pmatrix} \implies \frac{1}{3}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{113}{9}$
+\item $\displaystyle A = \begin{pmatrix} -3 & -9 & -7 & -8 \\ 3 & -2 & -2 & 2 \end{pmatrix}, B = \begin{pmatrix} \frac{15}{4} & -\frac{9}{4} & -\frac{1}{4} & -\frac{5}{4} \\ \frac{11}{4} & -\frac{9}{4} & -\frac{9}{4} & \frac{7}{4} \end{pmatrix} \implies \frac{1}{4}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{365}{8}$
+\item $\displaystyle A = \begin{pmatrix} 4 & 2 \\ 6 & 7 \\ -3 & 1 \end{pmatrix}, B = \begin{pmatrix} 1 & -1 \\ -\frac{1}{2} & \frac{1}{2} \\ -2 & 2 \end{pmatrix} \implies \frac{1}{2}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{209}{4}$
+\item $\displaystyle A = \begin{pmatrix} 0 & -5 & -6 \\ -1 & -5 & 1 \end{pmatrix}, B = \begin{pmatrix} \frac{11}{3} & -\frac{4}{3} & -\frac{7}{3} \\ \frac{2}{3} & -\frac{10}{3} & \frac{8}{3} \end{pmatrix} \implies \frac{1}{3}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{146}{9}$
+\item $\displaystyle A = \begin{pmatrix} 7 & 5 & 4 & 3 \\ -8 & 1 & -7 & -1 \\ 6 & 1 & 0 & 7 \end{pmatrix}, B = \begin{pmatrix} \frac{9}{4} & \frac{1}{4} & -\frac{3}{4} & -\frac{7}{4} \\ -\frac{17}{4} & \frac{19}{4} & -\frac{13}{4} & \frac{11}{4} \\ \frac{5}{2} & -\frac{5}{2} & -\frac{7}{2} & \frac{7}{2} \end{pmatrix} \implies \frac{1}{4}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{391}{8}$
+\item $\displaystyle A = \begin{pmatrix} 5 & -1 \\ -4 & -2 \end{pmatrix}, B = \begin{pmatrix} 3 & -3 \\ -1 & 1 \end{pmatrix} \implies \frac{1}{2}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = 13$
+\item $\displaystyle A = \begin{pmatrix} -5 & -3 & -5 \\ 3 & 1 & -2 \\ -8 & -3 & -8 \end{pmatrix}, B = \begin{pmatrix} -\frac{2}{3} & \frac{4}{3} & -\frac{2}{3} \\ \frac{7}{3} & \frac{1}{3} & -\frac{8}{3} \\ -\frac{5}{3} & \frac{10}{3} & -\frac{5}{3} \end{pmatrix} \implies \frac{1}{3}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{178}{3}$
+\item $\displaystyle A = \begin{pmatrix} 2 & -8 & -4 & -7 \\ -1 & 4 & 5 & 1 \end{pmatrix}, B = \begin{pmatrix} \frac{25}{4} & -\frac{15}{4} & \frac{1}{4} & -\frac{11}{4} \\ -\frac{13}{4} & \frac{7}{4} & \frac{11}{4} & -\frac{5}{4} \end{pmatrix} \implies \frac{1}{4}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{185}{8}$
+\item $\displaystyle A = \begin{pmatrix} 4 & 5 \\ -1 & -2 \\ -3 & -5 \end{pmatrix}, B = \begin{pmatrix} -\frac{1}{2} & \frac{1}{2} \\ \frac{1}{2} & -\frac{1}{2} \\ 1 & -1 \end{pmatrix} \implies \frac{1}{2}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{77}{2}$
+\item $\displaystyle A = \begin{pmatrix} 1 & -8 & -6 \\ 3 & -4 & 4 \end{pmatrix}, B = \begin{pmatrix} \frac{16}{3} & -\frac{11}{3} & -\frac{5}{3} \\ 2 & -5 & 3 \end{pmatrix} \implies \frac{1}{3}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{178}{9}$
+\item $\displaystyle A = \begin{pmatrix} 3 & -4 & -4 & 4 \\ 5 & 3 & 5 & 4 \\ 3 & -3 & 2 & 2 \end{pmatrix}, B = \begin{pmatrix} \frac{13}{4} & -\frac{15}{4} & -\frac{15}{4} & \frac{17}{4} \\ \frac{3}{4} & -\frac{5}{4} & \frac{3}{4} & -\frac{1}{4} \\ 2 & -4 & 1 & 1 \end{pmatrix} \implies \frac{1}{4}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{153}{8}$
+\item $\displaystyle A = \begin{pmatrix} -3 & -5 \\ -3 & -1 \end{pmatrix}, B = \begin{pmatrix} 1 & -1 \\ -1 & 1 \end{pmatrix} \implies \frac{1}{2}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = 20$
+\item $\displaystyle A = \begin{pmatrix} -6 & 0 & -1 \\ 2 & 4 & -4 \\ 0 & -1 & -8 \end{pmatrix}, B = \begin{pmatrix} -\frac{11}{3} & \frac{7}{3} & \frac{4}{3} \\ \frac{4}{3} & \frac{10}{3} & -\frac{14}{3} \\ 3 & 2 & -5 \end{pmatrix} \implies \frac{1}{3}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{134}{9}$
+\item $\displaystyle A = \begin{pmatrix} -4 & 0 & -3 & -8 \\ 5 & 5 & -1 & -2 \end{pmatrix}, B = \begin{pmatrix} -\frac{1}{4} & \frac{15}{4} & \frac{3}{4} & -\frac{17}{4} \\ \frac{13}{4} & \frac{13}{4} & -\frac{11}{4} & -\frac{15}{4} \end{pmatrix} \implies \frac{1}{4}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{137}{8}$
+\item $\displaystyle A = \begin{pmatrix} 4 & -5 \\ 0 & 7 \\ 2 & 6 \end{pmatrix}, B = \begin{pmatrix} \frac{9}{2} & -\frac{9}{2} \\ -\frac{7}{2} & \frac{7}{2} \\ -2 & 2 \end{pmatrix} \implies \frac{1}{2}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{57}{2}$
+\item $\displaystyle A = \begin{pmatrix} 4 & 2 & -2 \\ 0 & 3 & -4 \end{pmatrix}, B = \begin{pmatrix} \frac{8}{3} & \frac{2}{3} & -\frac{10}{3} \\ \frac{1}{3} & \frac{10}{3} & -\frac{11}{3} \end{pmatrix} \implies \frac{1}{3}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{17}{9}$
+\item $\displaystyle A = \begin{pmatrix} 2 & -3 & -2 & 4 \\ 4 & 6 & 4 & 4 \\ -5 & -1 & 0 & -3 \end{pmatrix}, B = \begin{pmatrix} \frac{7}{4} & -\frac{13}{4} & -\frac{9}{4} & \frac{15}{4} \\ -\frac{1}{2} & \frac{3}{2} & -\frac{1}{2} & -\frac{1}{2} \\ -\frac{11}{4} & \frac{5}{4} & \frac{9}{4} & -\frac{3}{4} \end{pmatrix} \implies \frac{1}{4}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{203}{8}$
+\item $\displaystyle A = \begin{pmatrix} -7 & -6 \\ 0 & -5 \end{pmatrix}, B = \begin{pmatrix} -\frac{1}{2} & \frac{1}{2} \\ \frac{5}{2} & -\frac{5}{2} \end{pmatrix} \implies \frac{1}{2}(\operatorname{tr}(A^{T} A)-\operatorname{tr}(B^{T} B)) = \frac{97}{2}$
+\end{enumerate}
+
+\subsection*{Rectangular lattice indices}
+Chapter 10. Each axis uses the spacing on the diagonal of the lattice basis. Compute the signed residual for the proposed index in units of each axis spacing. An index is nearest when every absolute residual is at most one half.
+\begin{enumerate}
+\setcounter{enumi}{200}
+\item $\displaystyle B = \begin{pmatrix} 8 & 0 \\ 0 & 6 \end{pmatrix}, X = \begin{pmatrix} 24 \\ -\frac{72}{5} \end{pmatrix}, K = \begin{pmatrix} 3 \\ -2 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} 0 \\ -\frac{2}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 5 & 0 & 0 \\ 0 & 3 & 0 \\ 0 & 0 & 4 \end{pmatrix}, X = \begin{pmatrix} 19 \\ -\frac{63}{5} \\ 0 \end{pmatrix}, K = \begin{pmatrix} 4 \\ -4 \\ 0 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} -\frac{1}{5} \\ -\frac{1}{5} \\ 0 \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 4 & 0 & 0 & 0 \\ 0 & 6 & 0 & 0 \\ 0 & 0 & 7 & 0 \\ 0 & 0 & 0 & 5 \end{pmatrix}, X = \begin{pmatrix} -\frac{72}{5} \\ \frac{132}{5} \\ -\frac{84}{5} \\ 3 \end{pmatrix}, K = \begin{pmatrix} -4 \\ 4 \\ -2 \\ 1 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} \frac{2}{5} \\ \frac{2}{5} \\ -\frac{2}{5} \\ -\frac{2}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 6 & 0 \\ 0 & 7 \end{pmatrix}, X = \begin{pmatrix} \frac{78}{5} \\ \frac{77}{5} \end{pmatrix}, K = \begin{pmatrix} 3 \\ 2 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} -\frac{2}{5} \\ \frac{1}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 3 & 0 & 0 \\ 0 & 8 & 0 \\ 0 & 0 & 4 \end{pmatrix}, X = \begin{pmatrix} 3 \\ \frac{104}{5} \\ \frac{84}{5} \end{pmatrix}, K = \begin{pmatrix} 1 \\ 3 \\ 4 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} 0 \\ -\frac{2}{5} \\ \frac{1}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 7 & 0 & 0 & 0 \\ 0 & 5 & 0 & 0 \\ 0 & 0 & 5 & 0 \\ 0 & 0 & 0 & 8 \end{pmatrix}, X = \begin{pmatrix} -\frac{98}{5} \\ 14 \\ -15 \\ -\frac{112}{5} \end{pmatrix}, K = \begin{pmatrix} -3 \\ 3 \\ -3 \\ -3 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} \frac{1}{5} \\ -\frac{1}{5} \\ 0 \\ \frac{1}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 6 & 0 \\ 0 & 5 \end{pmatrix}, X = \begin{pmatrix} 0 \\ 16 \end{pmatrix}, K = \begin{pmatrix} 0 \\ 3 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} 0 \\ \frac{1}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 6 & 0 & 0 \\ 0 & 7 & 0 \\ 0 & 0 & 3 \end{pmatrix}, X = \begin{pmatrix} -6 \\ \frac{49}{5} \\ -12 \end{pmatrix}, K = \begin{pmatrix} -1 \\ 1 \\ -4 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} 0 \\ \frac{2}{5} \\ 0 \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 7 & 0 & 0 & 0 \\ 0 & 8 & 0 & 0 \\ 0 & 0 & 7 & 0 \\ 0 & 0 & 0 & 7 \end{pmatrix}, X = \begin{pmatrix} -\frac{98}{5} \\ \frac{152}{5} \\ -\frac{21}{5} \\ -\frac{119}{5} \end{pmatrix}, K = \begin{pmatrix} -3 \\ 4 \\ -1 \\ -3 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} \frac{1}{5} \\ -\frac{1}{5} \\ \frac{2}{5} \\ -\frac{2}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 3 & 0 \\ 0 & 3 \end{pmatrix}, X = \begin{pmatrix} -\frac{36}{5} \\ \frac{42}{5} \end{pmatrix}, K = \begin{pmatrix} -2 \\ 3 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} -\frac{2}{5} \\ -\frac{1}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 3 & 0 & 0 \\ 0 & 5 & 0 \\ 0 & 0 & 3 \end{pmatrix}, X = \begin{pmatrix} \frac{42}{5} \\ -7 \\ -\frac{54}{5} \end{pmatrix}, K = \begin{pmatrix} 3 \\ -1 \\ -4 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} -\frac{1}{5} \\ -\frac{2}{5} \\ \frac{2}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 2 & 0 & 0 & 0 \\ 0 & 4 & 0 & 0 \\ 0 & 0 & 4 & 0 \\ 0 & 0 & 0 & 5 \end{pmatrix}, X = \begin{pmatrix} -\frac{8}{5} \\ -4 \\ -\frac{8}{5} \\ 20 \end{pmatrix}, K = \begin{pmatrix} -1 \\ -1 \\ 0 \\ 4 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} \frac{1}{5} \\ 0 \\ -\frac{2}{5} \\ 0 \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 8 & 0 \\ 0 & 5 \end{pmatrix}, X = \begin{pmatrix} \frac{72}{5} \\ -10 \end{pmatrix}, K = \begin{pmatrix} 2 \\ -2 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} -\frac{1}{5} \\ 0 \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 5 & 0 & 0 \\ 0 & 3 & 0 \\ 0 & 0 & 7 \end{pmatrix}, X = \begin{pmatrix} -16 \\ \frac{54}{5} \\ 0 \end{pmatrix}, K = \begin{pmatrix} -3 \\ 4 \\ 0 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} -\frac{1}{5} \\ -\frac{2}{5} \\ 0 \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 2 & 0 & 0 & 0 \\ 0 & 6 & 0 & 0 \\ 0 & 0 & 7 & 0 \\ 0 & 0 & 0 & 2 \end{pmatrix}, X = \begin{pmatrix} -\frac{14}{5} \\ \frac{72}{5} \\ \frac{7}{5} \\ \frac{24}{5} \end{pmatrix}, K = \begin{pmatrix} -1 \\ 2 \\ 0 \\ 2 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} -\frac{2}{5} \\ \frac{2}{5} \\ \frac{1}{5} \\ \frac{2}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 7 & 0 \\ 0 & 8 \end{pmatrix}, X = \begin{pmatrix} -\frac{28}{5} \\ -\frac{96}{5} \end{pmatrix}, K = \begin{pmatrix} -1 \\ -2 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} \frac{1}{5} \\ -\frac{2}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 2 & 0 & 0 \\ 0 & 3 & 0 \\ 0 & 0 & 5 \end{pmatrix}, X = \begin{pmatrix} -\frac{22}{5} \\ -\frac{57}{5} \\ -11 \end{pmatrix}, K = \begin{pmatrix} -2 \\ -4 \\ -2 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} -\frac{1}{5} \\ \frac{1}{5} \\ -\frac{1}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 6 & 0 & 0 & 0 \\ 0 & 5 & 0 & 0 \\ 0 & 0 & 2 & 0 \\ 0 & 0 & 0 & 7 \end{pmatrix}, X = \begin{pmatrix} \frac{18}{5} \\ 7 \\ -\frac{42}{5} \\ -\frac{119}{5} \end{pmatrix}, K = \begin{pmatrix} 1 \\ 1 \\ -4 \\ -3 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} -\frac{2}{5} \\ \frac{2}{5} \\ -\frac{1}{5} \\ -\frac{2}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 4 & 0 \\ 0 & 4 \end{pmatrix}, X = \begin{pmatrix} -\frac{64}{5} \\ -\frac{8}{5} \end{pmatrix}, K = \begin{pmatrix} -3 \\ 0 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} -\frac{1}{5} \\ -\frac{2}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 7 & 0 & 0 \\ 0 & 2 & 0 \\ 0 & 0 & 4 \end{pmatrix}, X = \begin{pmatrix} \frac{49}{5} \\ -\frac{6}{5} \\ \frac{8}{5} \end{pmatrix}, K = \begin{pmatrix} 1 \\ -1 \\ 0 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} \frac{2}{5} \\ \frac{2}{5} \\ \frac{2}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 5 & 0 & 0 & 0 \\ 0 & 5 & 0 & 0 \\ 0 & 0 & 7 & 0 \\ 0 & 0 & 0 & 3 \end{pmatrix}, X = \begin{pmatrix} -20 \\ -7 \\ -7 \\ \frac{48}{5} \end{pmatrix}, K = \begin{pmatrix} -4 \\ -1 \\ -1 \\ 3 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} 0 \\ -\frac{2}{5} \\ 0 \\ \frac{1}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 2 & 0 \\ 0 & 8 \end{pmatrix}, X = \begin{pmatrix} 8 \\ 24 \end{pmatrix}, K = \begin{pmatrix} 4 \\ 3 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} 0 \\ 0 \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 5 & 0 & 0 \\ 0 & 3 & 0 \\ 0 & 0 & 7 \end{pmatrix}, X = \begin{pmatrix} -21 \\ \frac{9}{5} \\ -\frac{91}{5} \end{pmatrix}, K = \begin{pmatrix} -4 \\ 1 \\ -3 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} -\frac{1}{5} \\ -\frac{2}{5} \\ \frac{2}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 4 & 0 & 0 & 0 \\ 0 & 5 & 0 & 0 \\ 0 & 0 & 4 & 0 \\ 0 & 0 & 0 & 8 \end{pmatrix}, X = \begin{pmatrix} \frac{36}{5} \\ -18 \\ -8 \\ \frac{112}{5} \end{pmatrix}, K = \begin{pmatrix} 2 \\ -4 \\ -2 \\ 3 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} -\frac{1}{5} \\ \frac{2}{5} \\ 0 \\ -\frac{1}{5} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 8 & 0 \\ 0 & 2 \end{pmatrix}, X = \begin{pmatrix} -\frac{88}{5} \\ -8 \end{pmatrix}, K = \begin{pmatrix} -2 \\ -4 \end{pmatrix} \implies B^{-1} X-K = \begin{pmatrix} -\frac{1}{5} \\ 0 \end{pmatrix}$
+\end{enumerate}
+
+\subsection*{Product codebook distortion}
+Chapter 12. Two independently coded blocks form a product reconstruction. Sum their squared errors and normalize by the total number of scalar coordinates.
+\begin{enumerate}
+\setcounter{enumi}{225}
+\item $\displaystyle X = \begin{pmatrix} 1 \\ -1 \end{pmatrix}, U = \begin{pmatrix} -2 \\ -1 \end{pmatrix}, Y = \begin{pmatrix} 2 \end{pmatrix}, V = \begin{pmatrix} 1 \end{pmatrix} \implies \frac{1}{3}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{10}{3}$
+\item $\displaystyle X = \begin{pmatrix} -3 \\ 4 \\ -4 \end{pmatrix}, U = \begin{pmatrix} -2 \\ 3 \\ 0 \end{pmatrix}, Y = \begin{pmatrix} 0 \end{pmatrix}, V = \begin{pmatrix} 2 \end{pmatrix} \implies \frac{1}{4}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{11}{2}$
+\item $\displaystyle X = \begin{pmatrix} 0 \\ 0 \end{pmatrix}, U = \begin{pmatrix} 3 \\ 2 \end{pmatrix}, Y = \begin{pmatrix} -3 \\ -2 \end{pmatrix}, V = \begin{pmatrix} 4 \\ -4 \end{pmatrix} \implies \frac{1}{4}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{33}{2}$
+\item $\displaystyle X = \begin{pmatrix} -2 \\ 4 \\ -3 \end{pmatrix}, U = \begin{pmatrix} -4 \\ -1 \\ -2 \end{pmatrix}, Y = \begin{pmatrix} 5 \\ 2 \end{pmatrix}, V = \begin{pmatrix} 2 \\ 2 \end{pmatrix} \implies \frac{1}{5}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{39}{5}$
+\item $\displaystyle X = \begin{pmatrix} 2 \\ -4 \end{pmatrix}, U = \begin{pmatrix} -3 \\ -4 \end{pmatrix}, Y = \begin{pmatrix} 4 \\ -2 \\ 2 \end{pmatrix}, V = \begin{pmatrix} -4 \\ 4 \\ -4 \end{pmatrix} \implies \frac{1}{5}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{161}{5}$
+\item $\displaystyle X = \begin{pmatrix} 1 \\ 2 \\ 5 \end{pmatrix}, U = \begin{pmatrix} -3 \\ 0 \\ 0 \end{pmatrix}, Y = \begin{pmatrix} 1 \\ -5 \\ -5 \end{pmatrix}, V = \begin{pmatrix} -2 \\ 4 \\ 5 \end{pmatrix} \implies \frac{1}{6}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{235}{6}$
+\item $\displaystyle X = \begin{pmatrix} -4 \\ -4 \end{pmatrix}, U = \begin{pmatrix} -4 \\ 0 \end{pmatrix}, Y = \begin{pmatrix} -5 \end{pmatrix}, V = \begin{pmatrix} -5 \end{pmatrix} \implies \frac{1}{3}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{16}{3}$
+\item $\displaystyle X = \begin{pmatrix} 5 \\ 5 \\ 2 \end{pmatrix}, U = \begin{pmatrix} -1 \\ -1 \\ 5 \end{pmatrix}, Y = \begin{pmatrix} -4 \end{pmatrix}, V = \begin{pmatrix} 1 \end{pmatrix} \implies \frac{1}{4}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{53}{2}$
+\item $\displaystyle X = \begin{pmatrix} -1 \\ -4 \end{pmatrix}, U = \begin{pmatrix} -4 \\ 4 \end{pmatrix}, Y = \begin{pmatrix} -3 \\ -5 \end{pmatrix}, V = \begin{pmatrix} -1 \\ -1 \end{pmatrix} \implies \frac{1}{4}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{93}{4}$
+\item $\displaystyle X = \begin{pmatrix} -1 \\ -2 \\ 4 \end{pmatrix}, U = \begin{pmatrix} -2 \\ -5 \\ -2 \end{pmatrix}, Y = \begin{pmatrix} 2 \\ 0 \end{pmatrix}, V = \begin{pmatrix} 5 \\ 2 \end{pmatrix} \implies \frac{1}{5}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{59}{5}$
+\item $\displaystyle X = \begin{pmatrix} -2 \\ -5 \end{pmatrix}, U = \begin{pmatrix} 2 \\ 1 \end{pmatrix}, Y = \begin{pmatrix} -1 \\ 3 \\ -3 \end{pmatrix}, V = \begin{pmatrix} -4 \\ 3 \\ 4 \end{pmatrix} \implies \frac{1}{5}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = 22$
+\item $\displaystyle X = \begin{pmatrix} 3 \\ 3 \\ -5 \end{pmatrix}, U = \begin{pmatrix} -3 \\ 1 \\ -5 \end{pmatrix}, Y = \begin{pmatrix} -2 \\ -5 \\ -4 \end{pmatrix}, V = \begin{pmatrix} -4 \\ 0 \\ 2 \end{pmatrix} \implies \frac{1}{6}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{35}{2}$
+\item $\displaystyle X = \begin{pmatrix} -3 \\ 2 \end{pmatrix}, U = \begin{pmatrix} 2 \\ -5 \end{pmatrix}, Y = \begin{pmatrix} -2 \end{pmatrix}, V = \begin{pmatrix} -3 \end{pmatrix} \implies \frac{1}{3}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = 25$
+\item $\displaystyle X = \begin{pmatrix} 0 \\ 2 \\ -4 \end{pmatrix}, U = \begin{pmatrix} 0 \\ 4 \\ -3 \end{pmatrix}, Y = \begin{pmatrix} 5 \end{pmatrix}, V = \begin{pmatrix} -4 \end{pmatrix} \implies \frac{1}{4}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{43}{2}$
+\item $\displaystyle X = \begin{pmatrix} -3 \\ 0 \end{pmatrix}, U = \begin{pmatrix} -3 \\ 5 \end{pmatrix}, Y = \begin{pmatrix} 5 \\ 4 \end{pmatrix}, V = \begin{pmatrix} 0 \\ 5 \end{pmatrix} \implies \frac{1}{4}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{51}{4}$
+\item $\displaystyle X = \begin{pmatrix} -5 \\ 5 \\ 3 \end{pmatrix}, U = \begin{pmatrix} -4 \\ -1 \\ 5 \end{pmatrix}, Y = \begin{pmatrix} -1 \\ -1 \end{pmatrix}, V = \begin{pmatrix} 5 \\ 5 \end{pmatrix} \implies \frac{1}{5}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{113}{5}$
+\item $\displaystyle X = \begin{pmatrix} -4 \\ 1 \end{pmatrix}, U = \begin{pmatrix} 2 \\ 0 \end{pmatrix}, Y = \begin{pmatrix} -4 \\ 1 \\ -3 \end{pmatrix}, V = \begin{pmatrix} 2 \\ 3 \\ 5 \end{pmatrix} \implies \frac{1}{5}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{141}{5}$
+\item $\displaystyle X = \begin{pmatrix} 2 \\ 3 \\ 0 \end{pmatrix}, U = \begin{pmatrix} 1 \\ 2 \\ -1 \end{pmatrix}, Y = \begin{pmatrix} 0 \\ -3 \\ -3 \end{pmatrix}, V = \begin{pmatrix} 0 \\ 1 \\ 4 \end{pmatrix} \implies \frac{1}{6}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{34}{3}$
+\item $\displaystyle X = \begin{pmatrix} 3 \\ -2 \end{pmatrix}, U = \begin{pmatrix} 1 \\ -3 \end{pmatrix}, Y = \begin{pmatrix} 2 \end{pmatrix}, V = \begin{pmatrix} 5 \end{pmatrix} \implies \frac{1}{3}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{14}{3}$
+\item $\displaystyle X = \begin{pmatrix} -2 \\ 2 \\ -3 \end{pmatrix}, U = \begin{pmatrix} -3 \\ 1 \\ -3 \end{pmatrix}, Y = \begin{pmatrix} -4 \end{pmatrix}, V = \begin{pmatrix} 1 \end{pmatrix} \implies \frac{1}{4}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{27}{4}$
+\item $\displaystyle X = \begin{pmatrix} 2 \\ 3 \end{pmatrix}, U = \begin{pmatrix} 5 \\ 4 \end{pmatrix}, Y = \begin{pmatrix} -1 \\ 0 \end{pmatrix}, V = \begin{pmatrix} 4 \\ 4 \end{pmatrix} \implies \frac{1}{4}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{51}{4}$
+\item $\displaystyle X = \begin{pmatrix} -2 \\ 1 \\ 4 \end{pmatrix}, U = \begin{pmatrix} 3 \\ -2 \\ 2 \end{pmatrix}, Y = \begin{pmatrix} 3 \\ 2 \end{pmatrix}, V = \begin{pmatrix} 4 \\ -1 \end{pmatrix} \implies \frac{1}{5}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{48}{5}$
+\item $\displaystyle X = \begin{pmatrix} 1 \\ -5 \end{pmatrix}, U = \begin{pmatrix} -5 \\ -1 \end{pmatrix}, Y = \begin{pmatrix} 2 \\ -1 \\ -1 \end{pmatrix}, V = \begin{pmatrix} -4 \\ 5 \\ 2 \end{pmatrix} \implies \frac{1}{5}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{133}{5}$
+\item $\displaystyle X = \begin{pmatrix} 1 \\ -2 \\ -2 \end{pmatrix}, U = \begin{pmatrix} 5 \\ 2 \\ 5 \end{pmatrix}, Y = \begin{pmatrix} -5 \\ 0 \\ -4 \end{pmatrix}, V = \begin{pmatrix} -1 \\ -3 \\ -2 \end{pmatrix} \implies \frac{1}{6}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{55}{3}$
+\item $\displaystyle X = \begin{pmatrix} 4 \\ 0 \end{pmatrix}, U = \begin{pmatrix} 4 \\ -1 \end{pmatrix}, Y = \begin{pmatrix} 1 \end{pmatrix}, V = \begin{pmatrix} 0 \end{pmatrix} \implies \frac{1}{3}(\operatorname{tr}((X-U)^{T}(X-U))+\operatorname{tr}((Y-V)^{T}(Y-V))) = \frac{2}{3}$
+\end{enumerate}
+
+\subsection*{Multistage residual quantization}
+Chapter 12. The first and second stages supply additive codewords. Recover the unquantized residual after both stages.
+\begin{enumerate}
+\setcounter{enumi}{250}
+\item $\displaystyle X = \begin{pmatrix} 10 \\ -2 \end{pmatrix}, A = \begin{pmatrix} 2 \\ 2 \end{pmatrix}, B = \begin{pmatrix} 4 \\ -2 \end{pmatrix} \implies X-A-B = \begin{pmatrix} 4 \\ -2 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 2 \\ -7 \\ 5 \end{pmatrix}, A = \begin{pmatrix} 2 \\ -4 \\ -1 \end{pmatrix}, B = \begin{pmatrix} -2 \\ 0 \\ 5 \end{pmatrix} \implies X-A-B = \begin{pmatrix} 2 \\ -3 \\ 1 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -10 \\ 0 \\ 2 \\ 2 \end{pmatrix}, A = \begin{pmatrix} -3 \\ 1 \\ -5 \\ -1 \end{pmatrix}, B = \begin{pmatrix} -3 \\ 2 \\ 2 \\ -2 \end{pmatrix} \implies X-A-B = \begin{pmatrix} -4 \\ -3 \\ 5 \\ 5 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 3 \\ 4 \end{pmatrix}, A = \begin{pmatrix} -5 \\ 4 \end{pmatrix}, B = \begin{pmatrix} 3 \\ 2 \end{pmatrix} \implies X-A-B = \begin{pmatrix} 5 \\ -2 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 3 \\ -5 \\ -1 \end{pmatrix}, A = \begin{pmatrix} 1 \\ 3 \\ 0 \end{pmatrix}, B = \begin{pmatrix} 5 \\ -4 \\ -1 \end{pmatrix} \implies X-A-B = \begin{pmatrix} -3 \\ -4 \\ 0 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 8 \\ 5 \\ -3 \\ -11 \end{pmatrix}, A = \begin{pmatrix} 2 \\ 4 \\ -2 \\ -5 \end{pmatrix}, B = \begin{pmatrix} 4 \\ 3 \\ -5 \\ -2 \end{pmatrix} \implies X-A-B = \begin{pmatrix} 2 \\ -2 \\ 4 \\ -4 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -3 \\ 4 \end{pmatrix}, A = \begin{pmatrix} -2 \\ 4 \end{pmatrix}, B = \begin{pmatrix} 0 \\ -3 \end{pmatrix} \implies X-A-B = \begin{pmatrix} -1 \\ 3 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 3 \\ 4 \\ 7 \end{pmatrix}, A = \begin{pmatrix} 4 \\ 2 \\ 5 \end{pmatrix}, B = \begin{pmatrix} -5 \\ 1 \\ 1 \end{pmatrix} \implies X-A-B = \begin{pmatrix} 4 \\ 1 \\ 1 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 0 \\ 5 \\ 0 \\ -5 \end{pmatrix}, A = \begin{pmatrix} -1 \\ -3 \\ -2 \\ -4 \end{pmatrix}, B = \begin{pmatrix} -3 \\ 3 \\ 4 \\ 3 \end{pmatrix} \implies X-A-B = \begin{pmatrix} 4 \\ 5 \\ -2 \\ -4 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 6 \\ -2 \end{pmatrix}, A = \begin{pmatrix} 1 \\ -4 \end{pmatrix}, B = \begin{pmatrix} 3 \\ -1 \end{pmatrix} \implies X-A-B = \begin{pmatrix} 2 \\ 3 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -8 \\ 6 \\ -7 \end{pmatrix}, A = \begin{pmatrix} -2 \\ 1 \\ -3 \end{pmatrix}, B = \begin{pmatrix} -5 \\ 3 \\ -4 \end{pmatrix} \implies X-A-B = \begin{pmatrix} -1 \\ 2 \\ 0 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 1 \\ 9 \\ -6 \\ 1 \end{pmatrix}, A = \begin{pmatrix} -4 \\ 2 \\ -4 \\ -2 \end{pmatrix}, B = \begin{pmatrix} 5 \\ 4 \\ -5 \\ 5 \end{pmatrix} \implies X-A-B = \begin{pmatrix} 0 \\ 3 \\ 3 \\ -2 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 0 \\ 13 \end{pmatrix}, A = \begin{pmatrix} 1 \\ 3 \end{pmatrix}, B = \begin{pmatrix} 0 \\ 5 \end{pmatrix} \implies X-A-B = \begin{pmatrix} -1 \\ 5 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 1 \\ -12 \\ -8 \end{pmatrix}, A = \begin{pmatrix} -4 \\ -2 \\ -5 \end{pmatrix}, B = \begin{pmatrix} 2 \\ -5 \\ -1 \end{pmatrix} \implies X-A-B = \begin{pmatrix} 3 \\ -5 \\ -2 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -3 \\ 0 \\ -13 \\ -3 \end{pmatrix}, A = \begin{pmatrix} 4 \\ -2 \\ -5 \\ -3 \end{pmatrix}, B = \begin{pmatrix} -5 \\ -2 \\ -5 \\ -1 \end{pmatrix} \implies X-A-B = \begin{pmatrix} -2 \\ 4 \\ -3 \\ 1 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 4 \\ -10 \end{pmatrix}, A = \begin{pmatrix} 0 \\ -1 \end{pmatrix}, B = \begin{pmatrix} 3 \\ -5 \end{pmatrix} \implies X-A-B = \begin{pmatrix} 1 \\ -4 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -2 \\ 4 \\ 0 \end{pmatrix}, A = \begin{pmatrix} -3 \\ 3 \\ 5 \end{pmatrix}, B = \begin{pmatrix} 2 \\ -1 \\ -2 \end{pmatrix} \implies X-A-B = \begin{pmatrix} -1 \\ 2 \\ -3 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 2 \\ -4 \\ -1 \\ 1 \end{pmatrix}, A = \begin{pmatrix} -4 \\ -1 \\ 1 \\ -2 \end{pmatrix}, B = \begin{pmatrix} 4 \\ 1 \\ -3 \\ 2 \end{pmatrix} \implies X-A-B = \begin{pmatrix} 2 \\ -4 \\ 1 \\ 1 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 2 \\ 13 \end{pmatrix}, A = \begin{pmatrix} 0 \\ 4 \end{pmatrix}, B = \begin{pmatrix} -1 \\ 4 \end{pmatrix} \implies X-A-B = \begin{pmatrix} 3 \\ 5 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -1 \\ 0 \\ 4 \end{pmatrix}, A = \begin{pmatrix} 2 \\ -1 \\ 4 \end{pmatrix}, B = \begin{pmatrix} -5 \\ 5 \\ -1 \end{pmatrix} \implies X-A-B = \begin{pmatrix} 2 \\ -4 \\ 1 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 0 \\ -14 \\ 0 \\ -3 \end{pmatrix}, A = \begin{pmatrix} -1 \\ -5 \\ -3 \\ 1 \end{pmatrix}, B = \begin{pmatrix} 0 \\ -5 \\ 5 \\ -5 \end{pmatrix} \implies X-A-B = \begin{pmatrix} 1 \\ -4 \\ -2 \\ 1 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -7 \\ -8 \end{pmatrix}, A = \begin{pmatrix} -5 \\ -5 \end{pmatrix}, B = \begin{pmatrix} -3 \\ -2 \end{pmatrix} \implies X-A-B = \begin{pmatrix} 1 \\ -1 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -8 \\ -4 \\ -4 \end{pmatrix}, A = \begin{pmatrix} 0 \\ -3 \\ -3 \end{pmatrix}, B = \begin{pmatrix} -5 \\ 2 \\ 2 \end{pmatrix} \implies X-A-B = \begin{pmatrix} -3 \\ -3 \\ -3 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} -6 \\ -2 \\ -3 \\ 2 \end{pmatrix}, A = \begin{pmatrix} -3 \\ -3 \\ -3 \\ 5 \end{pmatrix}, B = \begin{pmatrix} 2 \\ 0 \\ -1 \\ -5 \end{pmatrix} \implies X-A-B = \begin{pmatrix} -5 \\ 1 \\ 1 \\ 2 \end{pmatrix}$
+\item $\displaystyle X = \begin{pmatrix} 4 \\ 4 \end{pmatrix}, A = \begin{pmatrix} 1 \\ 2 \end{pmatrix}, B = \begin{pmatrix} 3 \\ 1 \end{pmatrix} \implies X-A-B = \begin{pmatrix} 0 \\ 1 \end{pmatrix}$
+\end{enumerate}
+
+\subsection*{Finite-codebook bit budgets}
+Chapter 10. A block code uses fixed-length binary labels. Determine the largest codebook that fits the specified total bit budget for the given number of equal-size blocks. The exponent is the available bits per block, an integer in these examples.
+\begin{enumerate}
+\setcounter{enumi}{275}
+\item $\displaystyle 2^{\frac{134 - 14}{10}} = 4096$
+\item $\displaystyle 2^{\frac{79 - 1}{13}} = 64$
+\item $\displaystyle 2^{\frac{71 - 7}{8}} = 256$
+\item $\displaystyle 2^{\frac{128 - 2}{14}} = 512$
+\item $\displaystyle 2^{\frac{33 - 6}{9}} = 8$
+\item $\displaystyle 2^{\frac{63 - 14}{7}} = 128$
+\item $\displaystyle 2^{\frac{56 - 12}{4}} = 2048$
+\item $\displaystyle 2^{\frac{70 - 14}{14}} = 16$
+\item $\displaystyle 2^{\frac{78 - 8}{14}} = 32$
+\item $\displaystyle 2^{\frac{100 - 4}{12}} = 256$
+\item $\displaystyle 2^{\frac{71 - 15}{14}} = 16$
+\item $\displaystyle 2^{\frac{59 - 4}{11}} = 32$
+\item $\displaystyle 2^{\frac{69 - 4}{13}} = 32$
+\item $\displaystyle 2^{\frac{51 - 3}{6}} = 256$
+\item $\displaystyle 2^{\frac{46 - 1}{5}} = 512$
+\item $\displaystyle 2^{\frac{35 - 3}{8}} = 16$
+\item $\displaystyle 2^{\frac{93 - 9}{7}} = 4096$
+\item $\displaystyle 2^{\frac{105 - 14}{13}} = 128$
+\item $\displaystyle 2^{\frac{31 - 15}{8}} = 4$
+\item $\displaystyle 2^{\frac{43 - 13}{10}} = 8$
+\item $\displaystyle 2^{\frac{75 - 3}{6}} = 4096$
+\item $\displaystyle 2^{\frac{87 - 10}{11}} = 128$
+\item $\displaystyle 2^{\frac{71 - 11}{12}} = 32$
+\item $\displaystyle 2^{\frac{68 - 5}{9}} = 128$
+\item $\displaystyle 2^{\frac{104 - 4}{10}} = 1024$
+\end{enumerate}
+
+\subsection*{Entropy of a dyadic source}
+Chapter 9. A binary prefix tree generates the positive probabilities in the expression. Compute the Shannon entropy in bits per emitted symbol.
+\begin{enumerate}
+\setcounter{enumi}{300}
+\item $\displaystyle \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{4} \log_{2}\left(4\right) = \frac{9}{4}$
+\item $\displaystyle \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{2} \log_{2}\left(2\right) = \frac{17}{8}$
+\item $\displaystyle \frac{1}{2} \log_{2}\left(2\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) = \frac{7}{4}$
+\item $\displaystyle \frac{1}{64} \log_{2}\left(64\right) + \frac{1}{64} \log_{2}\left(64\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{2} \log_{2}\left(2\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{32} \log_{2}\left(32\right) = \frac{77}{32}$
+\item $\displaystyle \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{4} \log_{2}\left(4\right) = \frac{45}{16}$
+\item $\displaystyle \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{2} \log_{2}\left(2\right) + \frac{1}{16} \log_{2}\left(16\right) = \frac{15}{8}$
+\item $\displaystyle \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{64} \log_{2}\left(64\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{2} \log_{2}\left(2\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{64} \log_{2}\left(64\right) + \frac{1}{8} \log_{2}\left(8\right) = \frac{75}{32}$
+\item $\displaystyle \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{2} \log_{2}\left(2\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{16} \log_{2}\left(16\right) = \frac{17}{8}$
+\item $\displaystyle \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{32} \log_{2}\left(32\right) = \frac{51}{16}$
+\item $\displaystyle \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{2} \log_{2}\left(2\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{32} \log_{2}\left(32\right) = \frac{19}{8}$
+\item $\displaystyle \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{16} \log_{2}\left(16\right) = \frac{43}{16}$
+\item $\displaystyle \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{4} \log_{2}\left(4\right) = \frac{21}{8}$
+\item $\displaystyle \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{16} \log_{2}\left(16\right) = \frac{25}{8}$
+\item $\displaystyle \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{32} \log_{2}\left(32\right) = \frac{39}{16}$
+\item $\displaystyle \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{8} \log_{2}\left(8\right) = \frac{23}{8}$
+\item $\displaystyle \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{2} \log_{2}\left(2\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{16} \log_{2}\left(16\right) = \frac{9}{4}$
+\item $\displaystyle \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{8} \log_{2}\left(8\right) = \frac{5}{2}$
+\item $\displaystyle \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{2} \log_{2}\left(2\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{16} \log_{2}\left(16\right) = 2$
+\item $\displaystyle \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) = \frac{49}{16}$
+\item $\displaystyle \frac{1}{2} \log_{2}\left(2\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{32} \log_{2}\left(32\right) = \frac{31}{16}$
+\item $\displaystyle \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{64} \log_{2}\left(64\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{2} \log_{2}\left(2\right) + \frac{1}{64} \log_{2}\left(64\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{8} \log_{2}\left(8\right) = \frac{71}{32}$
+\item $\displaystyle \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{4} \log_{2}\left(4\right) = 2$
+\item $\displaystyle \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{16} \log_{2}\left(16\right) = \frac{47}{16}$
+\item $\displaystyle \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{32} \log_{2}\left(32\right) = \frac{11}{4}$
+\item $\displaystyle \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{8} \log_{2}\left(8\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{4} \log_{2}\left(4\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{32} \log_{2}\left(32\right) + \frac{1}{16} \log_{2}\left(16\right) + \frac{1}{4} \log_{2}\left(4\right) = \frac{47}{16}$
+\end{enumerate}
+
+\subsection*{Variable-length rate}
+Chapter 17. A prefix code assigns the listed lengths to vector indices. Weight code lengths by their use probabilities, then divide by the vector dimension to obtain bits per scalar.
+\begin{enumerate}
+\setcounter{enumi}{325}
+\item $\displaystyle P = \begin{pmatrix} \frac{4}{17} & \frac{9}{17} & \frac{4}{17} \end{pmatrix}, L = \begin{pmatrix} 2 \\ 1 \\ 2 \end{pmatrix} \implies \frac{1}{2} \operatorname{tr}(P L) = \frac{25}{34}$
+\item $\displaystyle P = \begin{pmatrix} \frac{5}{28} & \frac{1}{28} & \frac{2}{7} & \frac{9}{28} & \frac{5}{28} \end{pmatrix}, L = \begin{pmatrix} 3 \\ 3 \\ 1 \\ 3 \\ 3 \end{pmatrix} \implies \frac{1}{3} \operatorname{tr}(P L) = \frac{17}{21}$
+\item $\displaystyle P = \begin{pmatrix} \frac{2}{7} & \frac{5}{21} & \frac{5}{21} & \frac{5}{21} \end{pmatrix}, L = \begin{pmatrix} 2 \\ 3 \\ 1 \\ 3 \end{pmatrix} \implies \frac{1}{4} \operatorname{tr}(P L) = \frac{47}{84}$
+\item $\displaystyle P = \begin{pmatrix} \frac{9}{37} & \frac{9}{37} & \frac{1}{37} & \frac{9}{37} & \frac{9}{37} \end{pmatrix}, L = \begin{pmatrix} 3 \\ 2 \\ 3 \\ 2 \\ 2 \end{pmatrix} \implies \frac{1}{5} \operatorname{tr}(P L) = \frac{84}{185}$
+\item $\displaystyle P = \begin{pmatrix} \frac{9}{34} & \frac{9}{34} & \frac{9}{34} & \frac{2}{17} & \frac{3}{34} \end{pmatrix}, L = \begin{pmatrix} 3 \\ 3 \\ 2 \\ 2 \\ 2 \end{pmatrix} \implies \frac{1}{2} \operatorname{tr}(P L) = \frac{43}{34}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{25} & \frac{2}{25} & \frac{6}{25} & \frac{9}{25} & \frac{7}{25} \end{pmatrix}, L = \begin{pmatrix} 2 \\ 3 \\ 3 \\ 2 \\ 2 \end{pmatrix} \implies \frac{1}{3} \operatorname{tr}(P L) = \frac{58}{75}$
+\item $\displaystyle P = \begin{pmatrix} \frac{6}{31} & \frac{6}{31} & \frac{8}{31} & \frac{2}{31} & \frac{9}{31} \end{pmatrix}, L = \begin{pmatrix} 2 \\ 3 \\ 3 \\ 2 \\ 2 \end{pmatrix} \implies \frac{1}{4} \operatorname{tr}(P L) = \frac{19}{31}$
+\item $\displaystyle P = \begin{pmatrix} \frac{2}{25} & \frac{9}{25} & \frac{6}{25} & \frac{3}{25} & \frac{1}{5} \end{pmatrix}, L = \begin{pmatrix} 3 \\ 2 \\ 3 \\ 2 \\ 2 \end{pmatrix} \implies \frac{1}{5} \operatorname{tr}(P L) = \frac{58}{125}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{6} & \frac{1}{6} & \frac{1}{18} & \frac{2}{9} & \frac{7}{18} \end{pmatrix}, L = \begin{pmatrix} 3 \\ 1 \\ 3 \\ 3 \\ 3 \end{pmatrix} \implies \frac{1}{2} \operatorname{tr}(P L) = \frac{4}{3}$
+\item $\displaystyle P = \begin{pmatrix} \frac{7}{17} & \frac{5}{17} & \frac{5}{17} \end{pmatrix}, L = \begin{pmatrix} 1 \\ 2 \\ 2 \end{pmatrix} \implies \frac{1}{3} \operatorname{tr}(P L) = \frac{9}{17}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{7} & \frac{3}{28} & \frac{2}{7} & \frac{5}{28} & \frac{2}{7} \end{pmatrix}, L = \begin{pmatrix} 3 \\ 3 \\ 3 \\ 3 \\ 1 \end{pmatrix} \implies \frac{1}{4} \operatorname{tr}(P L) = \frac{17}{28}$
+\item $\displaystyle P = \begin{pmatrix} \frac{3}{25} & \frac{6}{25} & \frac{8}{25} & \frac{1}{5} & \frac{3}{25} \end{pmatrix}, L = \begin{pmatrix} 2 \\ 2 \\ 3 \\ 2 \\ 3 \end{pmatrix} \implies \frac{1}{5} \operatorname{tr}(P L) = \frac{61}{125}$
+\item $\displaystyle P = \begin{pmatrix} \frac{3}{22} & \frac{3}{22} & \frac{7}{22} & \frac{9}{22} \end{pmatrix}, L = \begin{pmatrix} 3 \\ 3 \\ 1 \\ 2 \end{pmatrix} \implies \frac{1}{2} \operatorname{tr}(P L) = \frac{43}{44}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{3} & \frac{2}{7} & \frac{8}{21} \end{pmatrix}, L = \begin{pmatrix} 2 \\ 2 \\ 1 \end{pmatrix} \implies \frac{1}{3} \operatorname{tr}(P L) = \frac{34}{63}$
+\item $\displaystyle P = \begin{pmatrix} \frac{5}{26} & \frac{7}{26} & \frac{4}{13} & \frac{2}{13} & \frac{1}{13} \end{pmatrix}, L = \begin{pmatrix} 1 \\ 3 \\ 3 \\ 3 \\ 3 \end{pmatrix} \implies \frac{1}{4} \operatorname{tr}(P L) = \frac{17}{26}$
+\item $\displaystyle P = \begin{pmatrix} \frac{3}{13} & \frac{7}{13} & \frac{3}{13} \end{pmatrix}, L = \begin{pmatrix} 1 \\ 2 \\ 2 \end{pmatrix} \implies \frac{1}{5} \operatorname{tr}(P L) = \frac{23}{65}$
+\item $\displaystyle P = \begin{pmatrix} \frac{9}{38} & \frac{9}{38} & \frac{3}{38} & \frac{9}{38} & \frac{4}{19} \end{pmatrix}, L = \begin{pmatrix} 3 \\ 1 \\ 3 \\ 3 \\ 3 \end{pmatrix} \implies \frac{1}{2} \operatorname{tr}(P L) = \frac{24}{19}$
+\item $\displaystyle P = \begin{pmatrix} \frac{4}{11} & \frac{3}{22} & \frac{3}{22} & \frac{2}{11} & \frac{2}{11} \end{pmatrix}, L = \begin{pmatrix} 3 \\ 3 \\ 2 \\ 2 \\ 2 \end{pmatrix} \implies \frac{1}{3} \operatorname{tr}(P L) = \frac{5}{6}$
+\item $\displaystyle P = \begin{pmatrix} \frac{5}{22} & \frac{9}{22} & \frac{4}{11} \end{pmatrix}, L = \begin{pmatrix} 2 \\ 1 \\ 2 \end{pmatrix} \implies \frac{1}{4} \operatorname{tr}(P L) = \frac{35}{88}$
+\item $\displaystyle P = \begin{pmatrix} \frac{7}{30} & \frac{1}{6} & \frac{1}{5} & \frac{1}{5} & \frac{1}{5} \end{pmatrix}, L = \begin{pmatrix} 3 \\ 2 \\ 2 \\ 2 \\ 3 \end{pmatrix} \implies \frac{1}{5} \operatorname{tr}(P L) = \frac{73}{150}$
+\item $\displaystyle P = \begin{pmatrix} \frac{9}{29} & \frac{1}{29} & \frac{7}{29} & \frac{7}{29} & \frac{5}{29} \end{pmatrix}, L = \begin{pmatrix} 3 \\ 1 \\ 3 \\ 3 \\ 3 \end{pmatrix} \implies \frac{1}{2} \operatorname{tr}(P L) = \frac{85}{58}$
+\item $\displaystyle P = \begin{pmatrix} \frac{2}{11} & \frac{1}{22} & \frac{2}{11} & \frac{3}{11} & \frac{7}{22} \end{pmatrix}, L = \begin{pmatrix} 2 \\ 2 \\ 2 \\ 3 \\ 3 \end{pmatrix} \implies \frac{1}{3} \operatorname{tr}(P L) = \frac{19}{22}$
+\item $\displaystyle P = \begin{pmatrix} \frac{3}{32} & \frac{9}{32} & \frac{9}{32} & \frac{1}{8} & \frac{7}{32} \end{pmatrix}, L = \begin{pmatrix} 2 \\ 2 \\ 3 \\ 3 \\ 2 \end{pmatrix} \implies \frac{1}{4} \operatorname{tr}(P L) = \frac{77}{128}$
+\item $\displaystyle P = \begin{pmatrix} \frac{1}{7} & \frac{5}{7} & \frac{1}{7} \end{pmatrix}, L = \begin{pmatrix} 1 \\ 2 \\ 2 \end{pmatrix} \implies \frac{1}{5} \operatorname{tr}(P L) = \frac{13}{35}$
+\item $\displaystyle P = \begin{pmatrix} \frac{3}{20} & \frac{1}{20} & \frac{3}{10} & \frac{1}{5} & \frac{3}{10} \end{pmatrix}, L = \begin{pmatrix} 3 \\ 2 \\ 2 \\ 3 \\ 2 \end{pmatrix} \implies \frac{1}{2} \operatorname{tr}(P L) = \frac{47}{40}$
+\end{enumerate}
+
+\subsection*{Transform coding}
+Chapter 8. An orthogonal synthesis transform maps quantization errors in two transform coefficients to the signal domain. Find the resulting squared Euclidean reconstruction error.
+\begin{enumerate}
+\setcounter{enumi}{350}
+\item $\displaystyle Q = \begin{pmatrix} \frac{8}{17} & -\frac{15}{17} \\ \frac{15}{17} & \frac{8}{17} \end{pmatrix}, E = \begin{pmatrix} 1 \\ \frac{3}{5} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{34}{25}$
+\item $\displaystyle Q = \begin{pmatrix} -\frac{24}{25} & \frac{7}{25} \\ -\frac{7}{25} & -\frac{24}{25} \end{pmatrix}, E = \begin{pmatrix} \frac{1}{3} \\ -\frac{3}{2} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{85}{36}$
+\item $\displaystyle Q = \begin{pmatrix} -\frac{8}{17} & \frac{15}{17} \\ -\frac{15}{17} & -\frac{8}{17} \end{pmatrix}, E = \begin{pmatrix} 5 \\ \frac{1}{4} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{401}{16}$
+\item $\displaystyle Q = \begin{pmatrix} \frac{24}{25} & \frac{7}{25} \\ -\frac{7}{25} & \frac{24}{25} \end{pmatrix}, E = \begin{pmatrix} 4 \\ \frac{1}{3} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{145}{9}$
+\item $\displaystyle Q = \begin{pmatrix} -\frac{5}{13} & -\frac{12}{13} \\ \frac{12}{13} & -\frac{5}{13} \end{pmatrix}, E = \begin{pmatrix} \frac{2}{5} \\ 3 \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{229}{25}$
+\item $\displaystyle Q = \begin{pmatrix} -\frac{24}{25} & \frac{7}{25} \\ -\frac{7}{25} & -\frac{24}{25} \end{pmatrix}, E = \begin{pmatrix} 2 \\ \frac{1}{2} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{17}{4}$
+\item $\displaystyle Q = \begin{pmatrix} \frac{8}{17} & \frac{15}{17} \\ -\frac{15}{17} & \frac{8}{17} \end{pmatrix}, E = \begin{pmatrix} -\frac{5}{4} \\ -\frac{1}{2} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{29}{16}$
+\item $\displaystyle Q = \begin{pmatrix} -\frac{4}{5} & \frac{3}{5} \\ -\frac{3}{5} & -\frac{4}{5} \end{pmatrix}, E = \begin{pmatrix} -1 \\ \frac{1}{2} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{5}{4}$
+\item $\displaystyle Q = \begin{pmatrix} -\frac{3}{5} & -\frac{4}{5} \\ \frac{4}{5} & -\frac{3}{5} \end{pmatrix}, E = \begin{pmatrix} -\frac{1}{4} \\ -\frac{1}{6} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{13}{144}$
+\item $\displaystyle Q = \begin{pmatrix} \frac{24}{25} & \frac{7}{25} \\ -\frac{7}{25} & \frac{24}{25} \end{pmatrix}, E = \begin{pmatrix} -\frac{5}{4} \\ -\frac{1}{3} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{241}{144}$
+\item $\displaystyle Q = \begin{pmatrix} -\frac{5}{13} & \frac{12}{13} \\ -\frac{12}{13} & -\frac{5}{13} \end{pmatrix}, E = \begin{pmatrix} \frac{4}{3} \\ -\frac{4}{3} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{32}{9}$
+\item $\displaystyle Q = \begin{pmatrix} -\frac{24}{25} & \frac{7}{25} \\ -\frac{7}{25} & -\frac{24}{25} \end{pmatrix}, E = \begin{pmatrix} -\frac{4}{3} \\ -\frac{3}{2} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{145}{36}$
+\item $\displaystyle Q = \begin{pmatrix} \frac{7}{25} & -\frac{24}{25} \\ \frac{24}{25} & \frac{7}{25} \end{pmatrix}, E = \begin{pmatrix} \frac{3}{4} \\ -\frac{2}{3} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{145}{144}$
+\item $\displaystyle Q = \begin{pmatrix} -\frac{12}{13} & \frac{5}{13} \\ -\frac{5}{13} & -\frac{12}{13} \end{pmatrix}, E = \begin{pmatrix} \frac{3}{2} \\ 1 \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{13}{4}$
+\item $\displaystyle Q = \begin{pmatrix} -\frac{5}{13} & \frac{12}{13} \\ -\frac{12}{13} & -\frac{5}{13} \end{pmatrix}, E = \begin{pmatrix} \frac{5}{2} \\ \frac{1}{2} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{13}{2}$
+\item $\displaystyle Q = \begin{pmatrix} \frac{12}{13} & \frac{5}{13} \\ -\frac{5}{13} & \frac{12}{13} \end{pmatrix}, E = \begin{pmatrix} -1 \\ -1 \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = 2$
+\item $\displaystyle Q = \begin{pmatrix} -\frac{7}{25} & -\frac{24}{25} \\ \frac{24}{25} & -\frac{7}{25} \end{pmatrix}, E = \begin{pmatrix} -\frac{1}{4} \\ -1 \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{17}{16}$
+\item $\displaystyle Q = \begin{pmatrix} -\frac{12}{13} & \frac{5}{13} \\ -\frac{5}{13} & -\frac{12}{13} \end{pmatrix}, E = \begin{pmatrix} -\frac{2}{3} \\ -\frac{5}{3} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{29}{9}$
+\item $\displaystyle Q = \begin{pmatrix} \frac{5}{13} & \frac{12}{13} \\ -\frac{12}{13} & \frac{5}{13} \end{pmatrix}, E = \begin{pmatrix} \frac{5}{2} \\ -\frac{1}{5} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{629}{100}$
+\item $\displaystyle Q = \begin{pmatrix} -\frac{12}{13} & \frac{5}{13} \\ -\frac{5}{13} & -\frac{12}{13} \end{pmatrix}, E = \begin{pmatrix} \frac{4}{3} \\ 4 \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{160}{9}$
+\item $\displaystyle Q = \begin{pmatrix} -\frac{3}{5} & -\frac{4}{5} \\ \frac{4}{5} & -\frac{3}{5} \end{pmatrix}, E = \begin{pmatrix} -\frac{3}{2} \\ -\frac{2}{3} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{97}{36}$
+\item $\displaystyle Q = \begin{pmatrix} \frac{15}{17} & \frac{8}{17} \\ -\frac{8}{17} & \frac{15}{17} \end{pmatrix}, E = \begin{pmatrix} 2 \\ \frac{2}{3} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{40}{9}$
+\item $\displaystyle Q = \begin{pmatrix} -\frac{7}{25} & \frac{24}{25} \\ -\frac{24}{25} & -\frac{7}{25} \end{pmatrix}, E = \begin{pmatrix} 1 \\ -\frac{3}{4} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{25}{16}$
+\item $\displaystyle Q = \begin{pmatrix} -\frac{15}{17} & \frac{8}{17} \\ -\frac{8}{17} & -\frac{15}{17} \end{pmatrix}, E = \begin{pmatrix} -\frac{1}{2} \\ \frac{3}{4} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{13}{16}$
+\item $\displaystyle Q = \begin{pmatrix} \frac{3}{5} & -\frac{4}{5} \\ \frac{4}{5} & \frac{3}{5} \end{pmatrix}, E = \begin{pmatrix} -\frac{1}{3} \\ \frac{5}{6} \end{pmatrix} \implies \operatorname{tr}((Q E)^{T}(Q E)) = \frac{29}{36}$
+\end{enumerate}
+
+\subsection*{Linear prediction}
+Chapter 4. Solve the second-order Wiener--Hopf equations for a stationary signal. The Toeplitz matrix contains lags zero and one, and the column contains lags one and two.
+\begin{enumerate}
+\setcounter{enumi}{375}
+\item $\displaystyle R = \begin{pmatrix} 1 & \frac{2}{7} \\ \frac{2}{7} & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{2}{7} \\ \frac{13}{49} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} \frac{8}{35} \\ \frac{1}{5} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & \frac{18}{35} \\ \frac{18}{35} & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{18}{35} \\ \frac{13}{49} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} \frac{3240}{6307} \\ \frac{1}{901} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & \frac{9}{28} \\ \frac{9}{28} & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{9}{28} \\ \frac{165}{1568} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} \frac{12627}{39368} \\ \frac{3}{1406} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & -\frac{19}{70} \\ -\frac{19}{70} & 1 \end{pmatrix}, P = \begin{pmatrix} -\frac{19}{70} \\ \frac{29}{392} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} -\frac{11495}{42364} \\ \frac{1}{3026} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & -\frac{33}{70} \\ -\frac{33}{70} & 1 \end{pmatrix}, P = \begin{pmatrix} -\frac{33}{70} \\ \frac{1241}{3920} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} -\frac{88407}{213416} \\ \frac{1849}{15244} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & \frac{33}{70} \\ \frac{33}{70} & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{33}{70} \\ \frac{1241}{3920} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} \frac{88407}{213416} \\ \frac{1849}{15244} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & \frac{17}{140} \\ \frac{17}{140} & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{17}{140} \\ \frac{433}{7840} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} \frac{41973}{360472} \\ \frac{529}{12874} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & -\frac{13}{140} \\ -\frac{13}{140} & 1 \end{pmatrix}, P = \begin{pmatrix} -\frac{13}{140} \\ \frac{2761}{7840} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} -\frac{22009}{362712} \\ \frac{4489}{12954} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & \frac{23}{140} \\ \frac{23}{140} & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{23}{140} \\ \frac{1321}{7840} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} \frac{49979}{355992} \\ \frac{1849}{12714} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & -\frac{1}{140} \\ -\frac{1}{140} & 1 \end{pmatrix}, P = \begin{pmatrix} -\frac{1}{140} \\ \frac{2089}{7840} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} -\frac{1917}{365848} \\ \frac{3481}{13066} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & \frac{71}{140} \\ \frac{71}{140} & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{71}{140} \\ \frac{1073}{3920} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} \frac{67379}{135884} \\ \frac{108}{4853} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & \frac{3}{140} \\ \frac{3}{140} & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{3}{140} \\ \frac{87}{784} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} \frac{10455}{548548} \\ \frac{2166}{19591} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & -\frac{121}{280} \\ -\frac{121}{280} & 1 \end{pmatrix}, P = \begin{pmatrix} -\frac{121}{280} \\ \frac{3803}{15680} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} -\frac{479039}{1190168} \\ \frac{1458}{21253} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & \frac{19}{140} \\ \frac{19}{140} & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{19}{140} \\ \frac{947}{3920} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} \frac{18829}{179564} \\ \frac{1458}{6413} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & \frac{37}{140} \\ \frac{37}{140} & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{37}{140} \\ \frac{55}{784} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} \frac{44955}{170156} \\ \frac{2}{6077} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & \frac{69}{140} \\ \frac{69}{140} & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{69}{140} \\ \frac{1977}{7840} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} \frac{36777}{75544} \\ \frac{33}{2698} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & \frac{27}{70} \\ \frac{27}{70} & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{27}{70} \\ \frac{1481}{3920} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} \frac{65853}{233576} \\ \frac{4489}{16684} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & -\frac{1}{7} \\ -\frac{1}{7} & 1 \end{pmatrix}, P = \begin{pmatrix} -\frac{1}{7} \\ \frac{13}{196} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} -\frac{61}{448} \\ \frac{3}{64} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & \frac{17}{56} \\ \frac{17}{56} & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{17}{56} \\ \frac{439}{3136} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} \frac{15283}{53144} \\ \frac{50}{949} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & \frac{5}{14} \\ \frac{5}{14} & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{5}{14} \\ \frac{31}{196} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} \frac{275}{798} \\ \frac{2}{57} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & -\frac{57}{280} \\ -\frac{57}{280} & 1 \end{pmatrix}, P = \begin{pmatrix} -\frac{57}{280} \\ \frac{1073}{15680} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} -\frac{832599}{4208456} \\ \frac{2116}{75151} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & \frac{9}{35} \\ \frac{9}{35} & 1 \end{pmatrix}, P = \begin{pmatrix} \frac{9}{35} \\ \frac{13}{196} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} \frac{8235}{32032} \\ \frac{1}{4576} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & -\frac{5}{14} \\ -\frac{5}{14} & 1 \end{pmatrix}, P = \begin{pmatrix} -\frac{5}{14} \\ \frac{61}{196} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} -\frac{75}{266} \\ \frac{4}{19} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & -\frac{23}{140} \\ -\frac{23}{140} & 1 \end{pmatrix}, P = \begin{pmatrix} -\frac{23}{140} \\ \frac{113}{3920} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} -\frac{9729}{59332} \\ \frac{4}{2119} \end{pmatrix}$
+\item $\displaystyle R = \begin{pmatrix} 1 & -\frac{19}{35} \\ -\frac{19}{35} & 1 \end{pmatrix}, P = \begin{pmatrix} -\frac{19}{35} \\ \frac{74}{245} \end{pmatrix} \implies R^{-1} P = \begin{pmatrix} -\frac{361}{672} \\ \frac{1}{96} \end{pmatrix}$
+\end{enumerate}
+
+\subsection*{Closed-loop DPCM}
+Chapter 7. Decode the quantized innovations from an initial zero state. The bidiagonal matrix subtracts a fraction of the previous reconstructed sample at each time.
+\begin{enumerate}
+\setcounter{enumi}{400}
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 \\ -\frac{2}{3} & 1 & 0 \\ 0 & -\frac{2}{3} & 1 \end{pmatrix}, E = \begin{pmatrix} -4 \\ -3 \\ -1 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} -4 \\ -\frac{17}{3} \\ -\frac{43}{9} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 & 0 \\ -\frac{5}{6} & 1 & 0 & 0 \\ 0 & -\frac{5}{6} & 1 & 0 \\ 0 & 0 & -\frac{5}{6} & 1 \end{pmatrix}, E = \begin{pmatrix} 1 \\ -2 \\ -4 \\ -1 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 1 \\ -\frac{7}{6} \\ -\frac{179}{36} \\ -\frac{1111}{216} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 & 0 & 0 \\ -\frac{5}{6} & 1 & 0 & 0 & 0 \\ 0 & -\frac{5}{6} & 1 & 0 & 0 \\ 0 & 0 & -\frac{5}{6} & 1 & 0 \\ 0 & 0 & 0 & -\frac{5}{6} & 1 \end{pmatrix}, E = \begin{pmatrix} -2 \\ -4 \\ 2 \\ -2 \\ 3 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} -2 \\ -\frac{17}{3} \\ -\frac{49}{18} \\ -\frac{461}{108} \\ -\frac{361}{648} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 \\ -\frac{5}{6} & 1 & 0 \\ 0 & -\frac{5}{6} & 1 \end{pmatrix}, E = \begin{pmatrix} 1 \\ 3 \\ -2 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 1 \\ \frac{23}{6} \\ \frac{43}{36} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 & 0 \\ \frac{2}{3} & 1 & 0 & 0 \\ 0 & \frac{2}{3} & 1 & 0 \\ 0 & 0 & \frac{2}{3} & 1 \end{pmatrix}, E = \begin{pmatrix} 1 \\ 3 \\ 4 \\ 0 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 1 \\ \frac{7}{3} \\ \frac{22}{9} \\ -\frac{44}{27} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 & 0 & 0 \\ \frac{2}{3} & 1 & 0 & 0 & 0 \\ 0 & \frac{2}{3} & 1 & 0 & 0 \\ 0 & 0 & \frac{2}{3} & 1 & 0 \\ 0 & 0 & 0 & \frac{2}{3} & 1 \end{pmatrix}, E = \begin{pmatrix} 5 \\ -3 \\ -1 \\ 3 \\ 2 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 5 \\ -\frac{19}{3} \\ \frac{29}{9} \\ \frac{23}{27} \\ \frac{116}{81} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 \\ -\frac{1}{2} & 1 & 0 \\ 0 & -\frac{1}{2} & 1 \end{pmatrix}, E = \begin{pmatrix} 3 \\ -3 \\ -1 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 3 \\ -\frac{3}{2} \\ -\frac{7}{4} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 & 0 \\ \frac{1}{6} & 1 & 0 & 0 \\ 0 & \frac{1}{6} & 1 & 0 \\ 0 & 0 & \frac{1}{6} & 1 \end{pmatrix}, E = \begin{pmatrix} 3 \\ 1 \\ 3 \\ -2 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 3 \\ \frac{1}{2} \\ \frac{35}{12} \\ -\frac{179}{72} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 & 0 & 0 \\ -\frac{1}{6} & 1 & 0 & 0 & 0 \\ 0 & -\frac{1}{6} & 1 & 0 & 0 \\ 0 & 0 & -\frac{1}{6} & 1 & 0 \\ 0 & 0 & 0 & -\frac{1}{6} & 1 \end{pmatrix}, E = \begin{pmatrix} 5 \\ 1 \\ -3 \\ 4 \\ -2 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 5 \\ \frac{11}{6} \\ -\frac{97}{36} \\ \frac{767}{216} \\ -\frac{1825}{1296} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 \\ \frac{1}{3} & 1 & 0 \\ 0 & \frac{1}{3} & 1 \end{pmatrix}, E = \begin{pmatrix} -1 \\ 0 \\ 2 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} -1 \\ \frac{1}{3} \\ \frac{17}{9} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 & 0 \\ \frac{1}{3} & 1 & 0 & 0 \\ 0 & \frac{1}{3} & 1 & 0 \\ 0 & 0 & \frac{1}{3} & 1 \end{pmatrix}, E = \begin{pmatrix} -1 \\ 3 \\ 3 \\ -3 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} -1 \\ \frac{10}{3} \\ \frac{17}{9} \\ -\frac{98}{27} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 & 0 & 0 \\ \frac{2}{3} & 1 & 0 & 0 & 0 \\ 0 & \frac{2}{3} & 1 & 0 & 0 \\ 0 & 0 & \frac{2}{3} & 1 & 0 \\ 0 & 0 & 0 & \frac{2}{3} & 1 \end{pmatrix}, E = \begin{pmatrix} -2 \\ 2 \\ -3 \\ 2 \\ 1 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} -2 \\ \frac{10}{3} \\ -\frac{47}{9} \\ \frac{148}{27} \\ -\frac{215}{81} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 \\ -\frac{2}{3} & 1 & 0 \\ 0 & -\frac{2}{3} & 1 \end{pmatrix}, E = \begin{pmatrix} 3 \\ -2 \\ 2 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 3 \\ 0 \\ 2 \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 & 0 \\ -\frac{2}{3} & 1 & 0 & 0 \\ 0 & -\frac{2}{3} & 1 & 0 \\ 0 & 0 & -\frac{2}{3} & 1 \end{pmatrix}, E = \begin{pmatrix} -2 \\ -1 \\ 3 \\ -4 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} -2 \\ -\frac{7}{3} \\ \frac{13}{9} \\ -\frac{82}{27} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 & 0 & 0 \\ -\frac{1}{6} & 1 & 0 & 0 & 0 \\ 0 & -\frac{1}{6} & 1 & 0 & 0 \\ 0 & 0 & -\frac{1}{6} & 1 & 0 \\ 0 & 0 & 0 & -\frac{1}{6} & 1 \end{pmatrix}, E = \begin{pmatrix} -1 \\ 4 \\ 3 \\ 1 \\ -4 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} -1 \\ \frac{23}{6} \\ \frac{131}{36} \\ \frac{347}{216} \\ -\frac{4837}{1296} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 \\ -\frac{1}{2} & 1 & 0 \\ 0 & -\frac{1}{2} & 1 \end{pmatrix}, E = \begin{pmatrix} 2 \\ -4 \\ 4 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 2 \\ -3 \\ \frac{5}{2} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 & 0 \\ \frac{1}{2} & 1 & 0 & 0 \\ 0 & \frac{1}{2} & 1 & 0 \\ 0 & 0 & \frac{1}{2} & 1 \end{pmatrix}, E = \begin{pmatrix} 2 \\ 4 \\ 0 \\ 4 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 2 \\ 3 \\ -\frac{3}{2} \\ \frac{19}{4} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 & 0 & 0 \\ \frac{2}{3} & 1 & 0 & 0 & 0 \\ 0 & \frac{2}{3} & 1 & 0 & 0 \\ 0 & 0 & \frac{2}{3} & 1 & 0 \\ 0 & 0 & 0 & \frac{2}{3} & 1 \end{pmatrix}, E = \begin{pmatrix} 1 \\ 2 \\ 0 \\ -4 \\ 1 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 1 \\ \frac{4}{3} \\ -\frac{8}{9} \\ -\frac{92}{27} \\ \frac{265}{81} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 \\ -\frac{1}{6} & 1 & 0 \\ 0 & -\frac{1}{6} & 1 \end{pmatrix}, E = \begin{pmatrix} 4 \\ 1 \\ -4 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 4 \\ \frac{5}{3} \\ -\frac{67}{18} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 & 0 \\ -\frac{2}{3} & 1 & 0 & 0 \\ 0 & -\frac{2}{3} & 1 & 0 \\ 0 & 0 & -\frac{2}{3} & 1 \end{pmatrix}, E = \begin{pmatrix} 1 \\ -1 \\ 2 \\ -1 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 1 \\ -\frac{1}{3} \\ \frac{16}{9} \\ \frac{5}{27} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 & 0 & 0 \\ \frac{1}{6} & 1 & 0 & 0 & 0 \\ 0 & \frac{1}{6} & 1 & 0 & 0 \\ 0 & 0 & \frac{1}{6} & 1 & 0 \\ 0 & 0 & 0 & \frac{1}{6} & 1 \end{pmatrix}, E = \begin{pmatrix} 5 \\ 3 \\ 2 \\ -1 \\ -2 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 5 \\ \frac{13}{6} \\ \frac{59}{36} \\ -\frac{275}{216} \\ -\frac{2317}{1296} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 \\ -\frac{5}{6} & 1 & 0 \\ 0 & -\frac{5}{6} & 1 \end{pmatrix}, E = \begin{pmatrix} 3 \\ -3 \\ 2 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 3 \\ -\frac{1}{2} \\ \frac{19}{12} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 & 0 \\ \frac{1}{6} & 1 & 0 & 0 \\ 0 & \frac{1}{6} & 1 & 0 \\ 0 & 0 & \frac{1}{6} & 1 \end{pmatrix}, E = \begin{pmatrix} -4 \\ 0 \\ 1 \\ -3 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} -4 \\ \frac{2}{3} \\ \frac{8}{9} \\ -\frac{85}{27} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 & 0 & 0 \\ \frac{1}{6} & 1 & 0 & 0 & 0 \\ 0 & \frac{1}{6} & 1 & 0 & 0 \\ 0 & 0 & \frac{1}{6} & 1 & 0 \\ 0 & 0 & 0 & \frac{1}{6} & 1 \end{pmatrix}, E = \begin{pmatrix} 2 \\ 0 \\ 3 \\ 2 \\ -3 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 2 \\ -\frac{1}{3} \\ \frac{55}{18} \\ \frac{161}{108} \\ -\frac{2105}{648} \end{pmatrix}$
+\item $\displaystyle B = \begin{pmatrix} 1 & 0 & 0 \\ \frac{5}{6} & 1 & 0 \\ 0 & \frac{5}{6} & 1 \end{pmatrix}, E = \begin{pmatrix} 1 \\ 1 \\ 1 \end{pmatrix} \implies B^{-1} E = \begin{pmatrix} 1 \\ \frac{1}{6} \\ \frac{31}{36} \end{pmatrix}$
+\end{enumerate}
+
+\subsection*{Bit allocation}
+Chapter 8. Under the high-resolution model each added bit quarters the distortion of its band. With the total rate held fixed, compute the change in modeled distortion when one bit moves from the second band to the first (old minus new).
+\begin{enumerate}
+\setcounter{enumi}{425}
+\item $\displaystyle (13 \cdot 4^{-3} + 11 \cdot 4^{-1}) - (13 \cdot 4^{-4} + 11 \cdot 4^{0}) = -\frac{2073}{256}$
+\item $\displaystyle (6 \cdot 4^{-4} + 8 \cdot 4^{-4}) - (6 \cdot 4^{-5} + 8 \cdot 4^{-3}) = -\frac{39}{512}$
+\item $\displaystyle (3 \cdot 4^{0} + 6 \cdot 4^{-3}) - (3 \cdot 4^{-1} + 6 \cdot 4^{-2}) = \frac{63}{32}$
+\item $\displaystyle (15 \cdot 4^{-1} + 14 \cdot 4^{-3}) - (15 \cdot 4^{-2} + 14 \cdot 4^{-2}) = \frac{69}{32}$
+\item $\displaystyle (12 \cdot 4^{-2} + 6 \cdot 4^{-2}) - (12 \cdot 4^{-3} + 6 \cdot 4^{-1}) = -\frac{9}{16}$
+\item $\displaystyle (14 \cdot 4^{-1} + 7 \cdot 4^{-4}) - (14 \cdot 4^{-2} + 7 \cdot 4^{-3}) = \frac{651}{256}$
+\item $\displaystyle (1 \cdot 4^{-1} + 3 \cdot 4^{-3}) - (1 \cdot 4^{-2} + 3 \cdot 4^{-2}) = \frac{3}{64}$
+\item $\displaystyle (6 \cdot 4^{-2} + 2 \cdot 4^{-1}) - (6 \cdot 4^{-3} + 2 \cdot 4^{0}) = -\frac{39}{32}$
+\item $\displaystyle (7 \cdot 4^{-5} + 5 \cdot 4^{-1}) - (7 \cdot 4^{-6} + 5 \cdot 4^{0}) = -\frac{15339}{4096}$
+\item $\displaystyle (1 \cdot 4^{-2} + 12 \cdot 4^{-1}) - (1 \cdot 4^{-3} + 12 \cdot 4^{0}) = -\frac{573}{64}$
+\item $\displaystyle (12 \cdot 4^{-1} + 3 \cdot 4^{-2}) - (12 \cdot 4^{-2} + 3 \cdot 4^{-1}) = \frac{27}{16}$
+\item $\displaystyle (8 \cdot 4^{0} + 5 \cdot 4^{-3}) - (8 \cdot 4^{-1} + 5 \cdot 4^{-2}) = \frac{369}{64}$
+\item $\displaystyle (11 \cdot 4^{-4} + 2 \cdot 4^{-4}) - (11 \cdot 4^{-5} + 2 \cdot 4^{-3}) = \frac{9}{1024}$
+\item $\displaystyle (2 \cdot 4^{-4} + 15 \cdot 4^{-2}) - (2 \cdot 4^{-5} + 15 \cdot 4^{-1}) = -\frac{1437}{512}$
+\item $\displaystyle (4 \cdot 4^{-5} + 1 \cdot 4^{-5}) - (4 \cdot 4^{-6} + 1 \cdot 4^{-4}) = 0$
+\item $\displaystyle (14 \cdot 4^{-5} + 7 \cdot 4^{-5}) - (14 \cdot 4^{-6} + 7 \cdot 4^{-4}) = -\frac{21}{2048}$
+\item $\displaystyle (4 \cdot 4^{0} + 7 \cdot 4^{-5}) - (4 \cdot 4^{-1} + 7 \cdot 4^{-4}) = \frac{3051}{1024}$
+\item $\displaystyle (13 \cdot 4^{-2} + 3 \cdot 4^{-5}) - (13 \cdot 4^{-3} + 3 \cdot 4^{-4}) = \frac{615}{1024}$
+\item $\displaystyle (12 \cdot 4^{-5} + 1 \cdot 4^{-5}) - (12 \cdot 4^{-6} + 1 \cdot 4^{-4}) = \frac{3}{512}$
+\item $\displaystyle (7 \cdot 4^{-3} + 12 \cdot 4^{-2}) - (7 \cdot 4^{-4} + 12 \cdot 4^{-1}) = -\frac{555}{256}$
+\item $\displaystyle (2 \cdot 4^{-4} + 15 \cdot 4^{-1}) - (2 \cdot 4^{-5} + 15 \cdot 4^{0}) = -\frac{5757}{512}$
+\item $\displaystyle (8 \cdot 4^{-2} + 13 \cdot 4^{-5}) - (8 \cdot 4^{-3} + 13 \cdot 4^{-4}) = \frac{345}{1024}$
+\item $\displaystyle (9 \cdot 4^{-2} + 14 \cdot 4^{-4}) - (9 \cdot 4^{-3} + 14 \cdot 4^{-3}) = \frac{33}{128}$
+\item $\displaystyle (6 \cdot 4^{-3} + 9 \cdot 4^{-5}) - (6 \cdot 4^{-4} + 9 \cdot 4^{-4}) = \frac{45}{1024}$
+\item $\displaystyle (4 \cdot 4^{-1} + 6 \cdot 4^{-1}) - (4 \cdot 4^{-2} + 6 \cdot 4^{0}) = -\frac{15}{4}$
+\end{enumerate}
+
+\subsection*{Gain-shape coding}
+Chapter 12. The decoder receives a scalar gain and a unit shape vector. Evaluate the squared error of the gain-shape reconstruction.
+\begin{enumerate}
+\setcounter{enumi}{450}
+\item $\displaystyle X = \begin{pmatrix} -1 \\ 4 \end{pmatrix}, U = \begin{pmatrix} \frac{8}{17} \\ -\frac{15}{17} \end{pmatrix}, E = X-2 U \implies \operatorname{tr}(E^{T} E) = 37$
+\item $\displaystyle X = \begin{pmatrix} 3 \\ 3 \end{pmatrix}, U = \begin{pmatrix} -\frac{24}{25} \\ \frac{7}{25} \end{pmatrix}, E = X-\frac{9}{4} U \implies \operatorname{tr}(E^{T} E) = \frac{12897}{400}$
+\item $\displaystyle X = \begin{pmatrix} 1 \\ 1 \end{pmatrix}, U = \begin{pmatrix} -\frac{8}{17} \\ \frac{15}{17} \end{pmatrix}, E = X-\frac{3}{4} U \implies \operatorname{tr}(E^{T} E) = \frac{529}{272}$
+\item $\displaystyle X = \begin{pmatrix} -2 \\ 1 \end{pmatrix}, U = \begin{pmatrix} \frac{12}{13} \\ \frac{5}{13} \end{pmatrix}, E = X-\frac{1}{2} U \implies \operatorname{tr}(E^{T} E) = \frac{349}{52}$
+\item $\displaystyle X = \begin{pmatrix} 5 \\ -3 \end{pmatrix}, U = \begin{pmatrix} -\frac{8}{17} \\ -\frac{15}{17} \end{pmatrix}, E = X-2 U \implies \operatorname{tr}(E^{T} E) = \frac{626}{17}$
+\item $\displaystyle X = \begin{pmatrix} -3 \\ 4 \end{pmatrix}, U = \begin{pmatrix} -\frac{24}{25} \\ \frac{7}{25} \end{pmatrix}, E = X-3 U \implies \operatorname{tr}(E^{T} E) = 10$
+\item $\displaystyle X = \begin{pmatrix} -5 \\ 2 \end{pmatrix}, U = \begin{pmatrix} \frac{5}{13} \\ \frac{12}{13} \end{pmatrix}, E = X-\frac{2}{5} U \implies \operatorname{tr}(E^{T} E) = \frac{9497}{325}$
+\item $\displaystyle X = \begin{pmatrix} -3 \\ -5 \end{pmatrix}, U = \begin{pmatrix} -\frac{4}{5} \\ \frac{3}{5} \end{pmatrix}, E = X-\frac{7}{4} U \implies \operatorname{tr}(E^{T} E) = \frac{3133}{80}$
+\item $\displaystyle X = \begin{pmatrix} -2 \\ 0 \end{pmatrix}, U = \begin{pmatrix} -\frac{3}{5} \\ -\frac{4}{5} \end{pmatrix}, E = X-\frac{7}{3} U \implies \operatorname{tr}(E^{T} E) = \frac{173}{45}$
+\item $\displaystyle X = \begin{pmatrix} -4 \\ 3 \end{pmatrix}, U = \begin{pmatrix} \frac{12}{13} \\ \frac{5}{13} \end{pmatrix}, E = X-\frac{1}{5} U \implies \operatorname{tr}(E^{T} E) = \frac{8468}{325}$
+\item $\displaystyle X = \begin{pmatrix} 4 \\ -4 \end{pmatrix}, U = \begin{pmatrix} -\frac{8}{17} \\ \frac{15}{17} \end{pmatrix}, E = X-\frac{2}{3} U \implies \operatorname{tr}(E^{T} E) = \frac{6068}{153}$
+\item $\displaystyle X = \begin{pmatrix} 2 \\ -2 \end{pmatrix}, U = \begin{pmatrix} -\frac{12}{13} \\ \frac{5}{13} \end{pmatrix}, E = X-10 U \implies \operatorname{tr}(E^{T} E) = \frac{2084}{13}$
+\item $\displaystyle X = \begin{pmatrix} -3 \\ 4 \end{pmatrix}, U = \begin{pmatrix} \frac{7}{25} \\ -\frac{24}{25} \end{pmatrix}, E = X-4 U \implies \operatorname{tr}(E^{T} E) = \frac{1961}{25}$
+\item $\displaystyle X = \begin{pmatrix} 4 \\ 3 \end{pmatrix}, U = \begin{pmatrix} -\frac{24}{25} \\ \frac{7}{25} \end{pmatrix}, E = X-\frac{11}{5} U \implies \operatorname{tr}(E^{T} E) = \frac{1076}{25}$
+\item $\displaystyle X = \begin{pmatrix} -4 \\ 4 \end{pmatrix}, U = \begin{pmatrix} -\frac{3}{5} \\ \frac{4}{5} \end{pmatrix}, E = X-4 U \implies \operatorname{tr}(E^{T} E) = \frac{16}{5}$
+\item $\displaystyle X = \begin{pmatrix} 0 \\ -5 \end{pmatrix}, U = \begin{pmatrix} \frac{4}{5} \\ \frac{3}{5} \end{pmatrix}, E = X-\frac{1}{4} U \implies \operatorname{tr}(E^{T} E) = \frac{425}{16}$
+\item $\displaystyle X = \begin{pmatrix} -2 \\ 2 \end{pmatrix}, U = \begin{pmatrix} -\frac{7}{25} \\ -\frac{24}{25} \end{pmatrix}, E = X-6 U \implies \operatorname{tr}(E^{T} E) = \frac{1508}{25}$
+\item $\displaystyle X = \begin{pmatrix} -1 \\ 5 \end{pmatrix}, U = \begin{pmatrix} -\frac{4}{5} \\ \frac{3}{5} \end{pmatrix}, E = X-8 U \implies \operatorname{tr}(E^{T} E) = \frac{146}{5}$
+\item $\displaystyle X = \begin{pmatrix} 5 \\ -2 \end{pmatrix}, U = \begin{pmatrix} \frac{8}{17} \\ \frac{15}{17} \end{pmatrix}, E = X-2 U \implies \operatorname{tr}(E^{T} E) = \frac{521}{17}$
+\item $\displaystyle X = \begin{pmatrix} -4 \\ 5 \end{pmatrix}, U = \begin{pmatrix} -\frac{24}{25} \\ \frac{7}{25} \end{pmatrix}, E = X-5 U \implies \operatorname{tr}(E^{T} E) = \frac{68}{5}$
+\item $\displaystyle X = \begin{pmatrix} 2 \\ 1 \end{pmatrix}, U = \begin{pmatrix} -\frac{8}{17} \\ -\frac{15}{17} \end{pmatrix}, E = X-\frac{10}{3} U \implies \operatorname{tr}(E^{T} E) = \frac{4325}{153}$
+\item $\displaystyle X = \begin{pmatrix} -1 \\ 3 \end{pmatrix}, U = \begin{pmatrix} \frac{15}{17} \\ \frac{8}{17} \end{pmatrix}, E = X-\frac{7}{2} U \implies \operatorname{tr}(E^{T} E) = \frac{1261}{68}$
+\item $\displaystyle X = \begin{pmatrix} -1 \\ 1 \end{pmatrix}, U = \begin{pmatrix} -\frac{8}{17} \\ \frac{15}{17} \end{pmatrix}, E = X-3 U \implies \operatorname{tr}(E^{T} E) = \frac{49}{17}$
+\item $\displaystyle X = \begin{pmatrix} -5 \\ -1 \end{pmatrix}, U = \begin{pmatrix} -\frac{15}{17} \\ \frac{8}{17} \end{pmatrix}, E = X-\frac{9}{5} U \implies \operatorname{tr}(E^{T} E) = \frac{6397}{425}$
+\item $\displaystyle X = \begin{pmatrix} 0 \\ 4 \end{pmatrix}, U = \begin{pmatrix} \frac{7}{25} \\ -\frac{24}{25} \end{pmatrix}, E = X-\frac{11}{5} U \implies \operatorname{tr}(E^{T} E) = \frac{4717}{125}$
+\end{enumerate}
+
+\subsection*{Adaptive codebooks}
+Chapter 16. After an encoder selects a codeword, move that codeword a specified fraction of the way toward the input. Compute its new position.
+\begin{enumerate}
+\setcounter{enumi}{475}
+\item $\displaystyle C = \begin{pmatrix} 2 \\ 1 \end{pmatrix}, X = \begin{pmatrix} -4 \\ 3 \end{pmatrix} \implies C+\frac{1}{2}(X-C) = \begin{pmatrix} -1 \\ 2 \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} 1 \\ 2 \\ 2 \end{pmatrix}, X = \begin{pmatrix} -3 \\ 0 \\ 4 \end{pmatrix} \implies C+\frac{1}{2}(X-C) = \begin{pmatrix} -1 \\ 1 \\ 3 \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} -1 \\ -2 \\ 1 \\ 3 \end{pmatrix}, X = \begin{pmatrix} 4 \\ 2 \\ -2 \\ 2 \end{pmatrix} \implies C+\frac{1}{3}(X-C) = \begin{pmatrix} \frac{2}{3} \\ -\frac{2}{3} \\ 0 \\ \frac{8}{3} \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} 4 \\ 4 \end{pmatrix}, X = \begin{pmatrix} -1 \\ -2 \end{pmatrix} \implies C+\frac{1}{3}(X-C) = \begin{pmatrix} \frac{7}{3} \\ 2 \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} 3 \\ 0 \\ 2 \end{pmatrix}, X = \begin{pmatrix} 0 \\ -1 \\ 0 \end{pmatrix} \implies C+\frac{1}{2}(X-C) = \begin{pmatrix} \frac{3}{2} \\ -\frac{1}{2} \\ 1 \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} -2 \\ -4 \\ -2 \\ 4 \end{pmatrix}, X = \begin{pmatrix} -5 \\ -1 \\ -2 \\ -1 \end{pmatrix} \implies C+\frac{5}{6}(X-C) = \begin{pmatrix} -\frac{9}{2} \\ -\frac{3}{2} \\ -2 \\ -\frac{1}{6} \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} -2 \\ 5 \end{pmatrix}, X = \begin{pmatrix} -4 \\ -1 \end{pmatrix} \implies C+\frac{1}{2}(X-C) = \begin{pmatrix} -3 \\ 2 \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} 4 \\ 5 \\ 1 \end{pmatrix}, X = \begin{pmatrix} -2 \\ 4 \\ 2 \end{pmatrix} \implies C+\frac{5}{6}(X-C) = \begin{pmatrix} -1 \\ \frac{25}{6} \\ \frac{11}{6} \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} 0 \\ -3 \\ -5 \\ 4 \end{pmatrix}, X = \begin{pmatrix} 2 \\ -2 \\ 2 \\ -2 \end{pmatrix} \implies C+\frac{1}{2}(X-C) = \begin{pmatrix} 1 \\ -\frac{5}{2} \\ -\frac{3}{2} \\ 1 \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} -4 \\ -3 \end{pmatrix}, X = \begin{pmatrix} 2 \\ -3 \end{pmatrix} \implies C+\frac{1}{2}(X-C) = \begin{pmatrix} -1 \\ -3 \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} 5 \\ 4 \\ 4 \end{pmatrix}, X = \begin{pmatrix} 4 \\ 4 \\ -2 \end{pmatrix} \implies C+\frac{5}{6}(X-C) = \begin{pmatrix} \frac{25}{6} \\ 4 \\ -1 \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} -3 \\ -4 \\ 2 \\ 2 \end{pmatrix}, X = \begin{pmatrix} 4 \\ -2 \\ -1 \\ -5 \end{pmatrix} \implies C+\frac{1}{2}(X-C) = \begin{pmatrix} \frac{1}{2} \\ -3 \\ \frac{1}{2} \\ -\frac{3}{2} \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} 0 \\ -5 \end{pmatrix}, X = \begin{pmatrix} 2 \\ -4 \end{pmatrix} \implies C+\frac{1}{6}(X-C) = \begin{pmatrix} \frac{1}{3} \\ -\frac{29}{6} \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} 1 \\ -4 \\ -2 \end{pmatrix}, X = \begin{pmatrix} 4 \\ 2 \\ -3 \end{pmatrix} \implies C+\frac{2}{3}(X-C) = \begin{pmatrix} 3 \\ 0 \\ -\frac{8}{3} \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} 1 \\ -3 \\ -2 \\ 3 \end{pmatrix}, X = \begin{pmatrix} 3 \\ 4 \\ 2 \\ 5 \end{pmatrix} \implies C+\frac{1}{3}(X-C) = \begin{pmatrix} \frac{5}{3} \\ -\frac{2}{3} \\ -\frac{2}{3} \\ \frac{11}{3} \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} -3 \\ 0 \end{pmatrix}, X = \begin{pmatrix} -3 \\ -3 \end{pmatrix} \implies C+\frac{1}{6}(X-C) = \begin{pmatrix} -3 \\ -\frac{1}{2} \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} -5 \\ -3 \\ 2 \end{pmatrix}, X = \begin{pmatrix} 3 \\ 3 \\ 0 \end{pmatrix} \implies C+\frac{1}{2}(X-C) = \begin{pmatrix} -1 \\ 0 \\ 1 \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} -3 \\ -4 \\ 5 \\ -3 \end{pmatrix}, X = \begin{pmatrix} 4 \\ 1 \\ 4 \\ -1 \end{pmatrix} \implies C+\frac{5}{6}(X-C) = \begin{pmatrix} \frac{17}{6} \\ \frac{1}{6} \\ \frac{25}{6} \\ -\frac{4}{3} \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} 2 \\ 1 \end{pmatrix}, X = \begin{pmatrix} 5 \\ 5 \end{pmatrix} \implies C+\frac{1}{6}(X-C) = \begin{pmatrix} \frac{5}{2} \\ \frac{5}{3} \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} -3 \\ 1 \\ -3 \end{pmatrix}, X = \begin{pmatrix} 1 \\ -1 \\ -3 \end{pmatrix} \implies C+\frac{1}{2}(X-C) = \begin{pmatrix} -1 \\ 0 \\ -3 \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} -5 \\ -2 \\ -4 \\ 3 \end{pmatrix}, X = \begin{pmatrix} -1 \\ -4 \\ -3 \\ 4 \end{pmatrix} \implies C+\frac{1}{2}(X-C) = \begin{pmatrix} -3 \\ -3 \\ -\frac{7}{2} \\ \frac{7}{2} \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} -5 \\ -2 \end{pmatrix}, X = \begin{pmatrix} -3 \\ -1 \end{pmatrix} \implies C+\frac{5}{6}(X-C) = \begin{pmatrix} -\frac{10}{3} \\ -\frac{7}{6} \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} 3 \\ 3 \\ 1 \end{pmatrix}, X = \begin{pmatrix} -2 \\ 3 \\ 3 \end{pmatrix} \implies C+\frac{2}{3}(X-C) = \begin{pmatrix} -\frac{1}{3} \\ 3 \\ \frac{7}{3} \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} -1 \\ -1 \\ 5 \\ -1 \end{pmatrix}, X = \begin{pmatrix} 3 \\ -3 \\ 1 \\ 3 \end{pmatrix} \implies C+\frac{1}{2}(X-C) = \begin{pmatrix} 1 \\ -2 \\ 3 \\ 1 \end{pmatrix}$
+\item $\displaystyle C = \begin{pmatrix} -1 \\ 4 \end{pmatrix}, X = \begin{pmatrix} 3 \\ -3 \end{pmatrix} \implies C+\frac{2}{3}(X-C) = \begin{pmatrix} \frac{5}{3} \\ -\frac{2}{3} \end{pmatrix}$
+\end{enumerate}
+
+\end{document}
