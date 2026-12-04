@@ -10,9 +10,9 @@
  *      limiti con un numero cambiato di uno, un segno cambiato, un infinito
  *      con il segno sbagliato, un "non esiste" sbagliato, e il risultato
  *      stampato sbagliato;
- *   3. nessun enunciato di book_limits_beyond.tex viene dichiarato falso:
- *      sono veri, ma il motore non li sa ancora decidere;
- *   4. almeno 256 dei 260 enunciati falsi vengono dichiarati falsi, non solo
+ *   3. i quattro prodotti oscillanti di book_limits_beyond.tex sono dimostrati
+ *      e risolti anche senza indicare il risultato;
+ *   4. tutti i 260 enunciati falsi vengono dichiarati falsi, non solo
  *      "non dimostrati": se una modifica facesse scendere questo numero il
  *      motore saprebbe riconoscere meno errori di oggi (erano 247 prima
  *      della scala delle crescite, 29k);
@@ -274,7 +274,7 @@ static int check_requests(const char *path) {
 /* Controllo 6: ogni enunciato di path, tolto ciò che dice del limite,
  * diventa una richiesta; la risposta del motore, riletta come enunciato,
  * deve essere dimostrata. Ritorna 1 se il controllo è riuscito. */
-static int check_book_requests(const char *path) {
+static int check_limit_book_requests(const char *path) {
     static char request[MAX_FORMULA], written[MAX_FORMULA];
     char summary[512];
     char *text = read_file(path);
@@ -357,14 +357,15 @@ int main(void) {
      * resoconto è completo. */
     int passed = check_all_proved("tests/limits/book_limits.tex");
     passed = check_none_proved("tests/limits/false_limits.tex") && passed;
-    passed = check_none_refuted("tests/limits/book_limits_beyond.tex") && passed;
-    passed = check_outcomes("tests/limits/false_limits.tex", PROVED, REFUTED, 256) && passed;
+    passed = check_all_proved("tests/limits/book_limits_beyond.tex") && passed;
+    passed = check_limit_book_requests("tests/limits/book_limits_beyond.tex") && passed;
+    passed = check_outcomes("tests/limits/false_limits.tex", PROVED, REFUTED, 260) && passed;
     passed = check_requests("tests/limits/limit_requests.tex") && passed;
-    passed = check_book_requests("tests/limits/book_limits.tex") && passed;
+    passed = check_limit_book_requests("tests/limits/book_limits.tex") && passed;
     passed = check_all_proved("tests/limits/growth_scale_limits.tex") && passed;
     passed = check_none_proved("tests/limits/false_growth_scale_limits.tex") && passed;
     passed = check_outcomes("tests/limits/false_growth_scale_limits.tex", PROVED, REFUTED, 101) && passed;
-    passed = check_book_requests("tests/limits/growth_scale_limits.tex") && passed;
+    passed = check_limit_book_requests("tests/limits/growth_scale_limits.tex") && passed;
     passed = check_special_cases() && passed;
     passed = check_written_expansions() && passed;
 

@@ -5,8 +5,8 @@
  * COSA FA
  *
  * Disegna grafici nel piano (curve, rette di riferimento, bande, marcatori,
- * legenda) e li scrive in un file PDF, una figura per pagina. È un matplotlib
- * in miniatura, riscritto in C: stessi nomi, stesso aspetto predefinito, e
+ * legenda ed etichette) e li scrive in un file PDF, una figura per pagina.
+ * È un matplotlib in miniatura, riscritto in C: stessi nomi, stesso aspetto predefinito, e
  * soltanto ciò che serve a illustrare un enunciato, per esempio il grafico
  * dei due membri di una disequazione con sotto la retta dei numeri su cui è
  * segnato l'insieme delle soluzioni.
@@ -63,8 +63,9 @@
  *
  * I pannelli di una figura sono impilati dall'alto in basso, larghi quanto
  * la figura meno i margini, con le altezze proporzionali ai pesi. I margini
- * sono fissi, in punti (capitolo 1): non si misura il testo per decidere
- * quanto spazio dargli, e basta finché le etichette dell'asse y sono numeri
+ * sono fissi, in punti (capitolo 1). Un pannello quadrato centra il lato
+ * minore nello spazio disponibile per mantenere circolari gli archi.
+ * I margini non dipendono dalla misura del testo, e bastano finché le etichette dell'asse y sono numeri
  * di poche cifre.
  *
  * GLI ERRORI
@@ -244,7 +245,8 @@ typedef enum {
     PL_HLINE,  /* una retta orizzontale da bordo a bordo: pl_axhline() */
     PL_VLINE,  /* una retta verticale da bordo a bordo: pl_axvline() */
     PL_SPAN,   /* una banda verticale: pl_axvspan() */
-    PL_MARKER  /* un marcatore tondo: pl_marker() */
+    PL_MARKER, /* un marcatore tondo: pl_marker() */
+    PL_TEXT    /* una scritta centrata in un punto del pannello */
 } PlKind;
 
 /* Un elemento del disegno: ciò che ha chiesto una chiamata a pl_plot(),
@@ -260,10 +262,10 @@ struct PlItem {
     double width;   /* PL_LINE, PL_HLINE, PL_VLINE: spessore del tratto, in punti */
     int dashed;     /* PL_HLINE, PL_VLINE: 1 tratteggiata, 0 continua */
     int filled;     /* PL_MARKER: 1 pieno, 0 vuoto (interno bianco) */
-    double a, b;    /* PL_HLINE: y = a. PL_VLINE: x = a. PL_SPAN: da x = a a x = b. PL_MARKER: il punto (a, b) */
+    double a, b;    /* PL_HLINE: y = a. PL_VLINE: x = a. PL_SPAN: da x = a a x = b. PL_MARKER e PL_TEXT: il punto (a, b) */
     double *x, *y;  /* PL_LINE: le coordinate dei punti; copie possedute */
     int count;      /* PL_LINE: quanti punti */
-    char *label;    /* PL_LINE: la voce in legenda, copia posseduta, o NULL */
+    char *label;    /* PL_LINE: voce in legenda; PL_TEXT: testo centrato; copia posseduta o NULL */
 };
 
 /* I limiti di un asse scelti con pl_set_xlim() o pl_set_ylim(): ai due bordi
@@ -295,6 +297,7 @@ struct PlAxes {
     PlLimits limits[2];    /* i limiti scelti per l'asse x e per l'asse y */
     PlTicks ticks[2];      /* le tacche scelte per l'asse x e per l'asse y */
     PlItem *first, *last;  /* gli elementi, nell'ordine delle chiamate; posseduti */
+    int square;        /* 1 per una cornice quadrata, indipendentemente dal formato della pagina */
     int legend;        /* 1 se è stata chiesta la legenda */
 };
 
@@ -378,6 +381,12 @@ void pl_set_title(PlAxes *axes, const char *text) {
     axes->title = pl_copy_text(axes->figure, text);
 }
 
+/* Riserva al pannello una cornice quadrata centrata nello spazio disponibile.
+ * Con la stessa escursione sui due assi una circonferenza conserva la forma. */
+void pl_set_box_square(PlAxes *axes) {
+    if (axes) axes->square = 1;
+}
+
 /* Fissa i limiti dell'asse x: al bordo sinistro della cornice sta x = low,
  * al destro x = high. Con low maggiore di high l'asse è rovesciato. Se la
  * funzione non viene chiamata i limiti seguono i dati (capitolo 5). */
@@ -453,6 +462,16 @@ static PlItem *pl_add_item(PlAxes *axes, PlKind kind, PlColor color) {
     else axes->first = item;
     axes->last = item;
     return item;
+}
+
+/* Centra il testo alla coordinata (x,y) del pannello. Il pannello ne
+ * possiede una copia e segnala eventuali errori di memoria al salvataggio. */
+void pl_text(PlAxes *axes, double x, double y, const char *text) {
+    PlItem *item = pl_add_item(axes, PL_TEXT, PL_BLACK);
+    if (!item) return;
+    item->a = x;
+    item->b = y;
+    item->label = pl_copy_text(axes->figure, text);
 }
 
 /* Disegna la spezzata che passa per i count punti (x[i], y[i]), con un
@@ -876,7 +895,7 @@ static int pl_limits(const PlAxes *axes, PlDirection direction, PlScale *scale) 
         scale->low = DBL_MAX;
         scale->high = -DBL_MAX;
         for (const PlItem *item = axes->first; item; item = item->next) {
-            if (item->kind == PL_MARKER) pl_cover(item->a, item->b, direction, &scale->low, &scale->high);
+            if (item->kind == PL_MARKER || item->kind == PL_TEXT) pl_cover(item->a, item->b, direction, &scale->low, &scale->high);
             for (int i = 0; i < item->count; i++) pl_cover(item->x[i], item->y[i], direction, &scale->low, &scale->high);
         }
         if (scale->low > scale->high) {
@@ -1102,7 +1121,7 @@ static void pl_draw_legend(PlPdf *pdf, const PlAxes *axes, const PlFrame *frame)
     int rows = 0;
     double widest = 0;
     for (const PlItem *item = axes->first; item; item = item->next) {
-        if (!item->label) continue;
+        if (item->kind != PL_LINE || !item->label) continue;
         double length = pl_text_width(item->label, PL_LABEL_SIZE);
         if (length > widest) widest = length;
         rows++;
@@ -1122,7 +1141,7 @@ static void pl_draw_legend(PlPdf *pdf, const PlAxes *axes, const PlFrame *frame)
     double middle = top - PL_LEGEND_PAD - PL_LABEL_SIZE / 2;
     double sample = left + PL_LEGEND_PAD;
     for (const PlItem *item = axes->first; item; item = item->next) {
-        if (!item->label) continue;
+        if (item->kind != PL_LINE || !item->label) continue;
         pl_put(pdf, "q\n");
         pl_put_stroke(pdf, item->color, item->width, 0);
         pl_put(pdf, "%.2f %.2f m %.2f %.2f l S\nQ\n", sample, middle, sample + PL_LEGEND_SAMPLE, middle);
@@ -1179,6 +1198,9 @@ static void pl_draw_axes(PlPdf *pdf, const PlAxes *axes, const PlFrame *frame) {
     /* 7c. Un cerchio riempito e bordato: l'interno del colore del bordo se
      * il marcatore è pieno, bianco se è vuoto. */
     for (const PlItem *item = axes->first; item; item = item->next) {
+        if (item->kind == PL_TEXT && pl_is_finite(item->a) && pl_is_finite(item->b)) {
+            pl_put_text(pdf, pl_map(across, item->a), pl_map(up, item->b), PL_LABEL_SIZE, 0.5, item->label);
+        }
         if (item->kind != PL_MARKER) continue;
         pl_put(pdf, "q\n%.2f w\n", PL_MARKER_EDGE);
         pl_put_color(pdf, item->color, 1, "RG");
@@ -1255,8 +1277,15 @@ static void pl_draw_figure(PlPdf *pdf, const PlFigure *figure, double room, doub
         frame.scale[PL_Y].start = top - frame.scale[PL_Y].length;
         pl_limits(axes, PL_X, &frame.scale[PL_X]);
         pl_limits(axes, PL_Y, &frame.scale[PL_Y]);
-        pl_draw_axes(pdf, axes, &frame);
         top = frame.scale[PL_Y].start - PL_PANEL_GAP;
+        if (axes->square) {
+            double side = width < frame.scale[PL_Y].length ? width : frame.scale[PL_Y].length;
+            for (int d = PL_X; d <= PL_Y; d++) {
+                frame.scale[d].start += (frame.scale[d].length - side) / 2;
+                frame.scale[d].length = side;
+            }
+        }
+        pl_draw_axes(pdf, axes, &frame);
     }
 }
 

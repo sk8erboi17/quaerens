@@ -571,6 +571,19 @@ static void test_text(void) {
           "a title is centred over its panel, using the Helvetica widths");
     free(pdf.bytes);
 
+    /* Un pannello quadrato centra il lato minore. L'etichetta conserva
+     * il testo ricevuto anche quando il chiamante riusa la sua memoria. */
+    figure = bare_figure(&axes, -1, 1, -1, 1);
+    pl_set_box_square(axes);
+    char label[] = "angle";
+    pl_text(axes, 0, 0, label);
+    label[0] = 'X';
+    pdf = render_one("square axes", figure);
+    check(has(&pdf, "%.2f %.2f %.2f %.2f re S", FRAME_LEFT + (FRAME_WIDTH - FRAME_HEIGHT) / 2,
+              FRAME_BOTTOM, FRAME_HEIGHT, FRAME_HEIGHT), "a square panel has equal sides and is centered");
+    check(has(&pdf, "(angle) Tj"), "text annotations copy their labels into the figure");
+    free(pdf.bytes);
+
     /* Un titolo cambiato o tolto: resta l'ultima scelta. */
     figure = bare_figure(&axes, 0, 1, 0, 1);
     pl_set_title(axes, "first");

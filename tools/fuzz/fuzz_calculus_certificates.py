@@ -3,7 +3,7 @@
 Uso: python3 -I fuzz_calculus_certificates.py <checker> <seme> <quanti> <cartella di lavoro> <file di certificati>...
 
 I file di certificati sono quelli scritti da mathresearcher --certificates: se
-ne prendono i certificati derivative, antiderivative e integral, e se ne
+ne prendono i certificati derivative, antiderivative, integral e global-integral, e se ne
 ricavano <quanti> alterati a caso, con da una a tre alterazioni ciascuno: un
 numero, un operatore, una funzione al posto di un'altra, un termine tolto o
 aggiunto, la variabile spostata, l'indice di una radice, l'ordine o il caso
@@ -108,10 +108,10 @@ def write_certificate(v):
     if v["kind"] == "derivative":
         out += ["order " + v["order"], "function " + v["function"], "derivative " + v["derivative"]]
     else:
-        if v["kind"] == "integral":
+        if v["kind"] in ("integral", "global-integral"):
             out += ["lower " + v["lower"], "upper " + v["upper"]]
         out += ["integrand " + v["integrand"], "primitive " + v["primitive"]]
-        if v["kind"] == "integral":
+        if v["kind"] in ("integral", "global-integral"):
             out.append("value " + v["value"])
     return "\n".join(out + ["end"]) + "\n"
 
@@ -122,7 +122,7 @@ def read_certificates(paths):
         text = open(path, encoding="utf-8").read()
         for block in re.split(r"(?=^certificate )", text, flags=re.M):
             head = block.split("\n", 1)[0].strip()
-            if head in ("certificate derivative", "certificate antiderivative", "certificate integral"):
+            if head in ("certificate derivative", "certificate antiderivative", "certificate integral", "certificate global-integral"):
                 out.append(read_certificate(block))
     return out
 
@@ -415,14 +415,15 @@ def quadrature(f, env, x, a, b, parts):
     return total * width / 2
 
 
-def judge_integral(v):
+def judge_integral(v, env):
+    """Verifica dominio, derivata e quadratura alla stessa assegnazione dei parametri."""
     x = v["variable"]
     f, F = tree(v["integrand"]), tree(v["primitive"])
     with localcontext() as c:
         c.prec = 40
         try:
-            a, b = evaluate(tree(v["lower"]), {}, x, False), evaluate(tree(v["upper"]), {}, x, False)
-            value = evaluate(tree(v["value"]), {}, x, False)
+            a, b = evaluate(tree(v["lower"]), env, x, False), evaluate(tree(v["upper"]), env, x, False)
+            value = evaluate(tree(v["value"]), env, x, False)
         except Undefined:
             return False, "un estremo o il valore non è un numero"
         low, high = min(a, b), max(a, b)
@@ -432,8 +433,8 @@ def judge_integral(v):
         grid += [Decimal(k) / 12 for k in range(int(low * 12) - 1, int(high * 12) + 2) if low <= Decimal(k) / 12 <= high]
         for point in grid:
             try:
-                evaluate(f, {x: point}, x, False)
-                evaluate(F, {x: point}, x, True)
+                evaluate(f, {**env, x: point}, x, False)
+                evaluate(F, {**env, x: point}, x, True)
             except Undefined:
                 return False, "f o F non è definita in %s = %s, dentro l'intervallo" % (x, point)
     for i in range(5):
@@ -441,13 +442,13 @@ def judge_integral(v):
         with localcontext() as c:
             c.prec = 70
             try:
-                if compare(derivative_at(F, {}, x, point, 1), evaluate(f, {x: point}, x, False)) < 0:
+                if compare(derivative_at(F, env, x, point, 1), evaluate(f, {**env, x: point}, x, False)) < 0:
                     return False, "F' diversa da f in %s = %s" % (x, point)
             except Undefined:
                 pass
     with localcontext() as c:
         c.prec = 40
-        coarse, fine = quadrature(f, {}, x, a, b, 64), quadrature(f, {}, x, a, b, 128)
+        coarse, fine = quadrature(f, env, x, a, b, 64), quadrature(f, env, x, a, b, 128)
         size = 1 + abs(fine)
         if abs(coarse - fine) > Decimal(10) ** -12 * size:
             raise Unknown("la quadratura non converge abbastanza")
@@ -461,8 +462,14 @@ def judge_integral(v):
 
 def judge(v):
     """(vero, perché): ciò che il certificato v afferma, deciso dall'oracolo."""
-    if v["kind"] == "integral":
-        return judge_integral(v)
+    if v["kind"] in ("integral", "global-integral"):
+        letters = parameters(v)
+        for _ in range(3 if letters else 1):
+            env = {p: random_point() for p in letters}
+            match, why = judge_integral(v, env)
+            if not match:
+                return False, f"{why} ({env})"
+        return True, ""
     if v["kind"] == "antiderivative":
         return judge_derivative_like(v, tree(v["primitive"]), tree(v["integrand"]), [(1, 0)], None)
     order = v["order"].split()
@@ -525,7 +532,7 @@ def alter(v):
     v = dict(v)
     x = v["variable"]
     choices = ["integrand", "primitive", "both"] if v["kind"] != "derivative" else ["function", "derivative", "order", "both"]
-    if v["kind"] == "integral":
+    if v["kind"] in ("integral", "global-integral"):
         choices += ["value", "lower", "upper", "swap", "move", "move"]
     what = rnd.choice(choices)
     if what == "both":

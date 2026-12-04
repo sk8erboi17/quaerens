@@ -290,6 +290,30 @@ typedef struct {
 } Expected;
 
 static const Expected expected[] = {
+    /* Il fattore positivo lascia invariato il segno del cofattore ma anche
+     * un termine moltiplicato per zero conserva i poli del suo esponente. */
+    {"\\forall x \\in \\mathbb{R}\\ (\\frac{d}{dx}(x e^{4-x^2}) > 0 \\iff -\\frac{1}{\\sqrt{2}} < x < \\frac{1}{\\sqrt{2}})", PROVED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ (\\frac{d}{dx}(x e^{4-x^2}) > 0 \\iff -\\frac{1}{\\sqrt{2}} \\le x < \\frac{1}{\\sqrt{2}})", REFUTED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ (\\frac{d^2}{dx^2}(x e^{4-x^2})=0 \\iff x=-\\frac{\\sqrt{6}}{2} \\lor x=0 \\lor x=\\frac{\\sqrt{6}}{2})", PROVED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ (\\frac{d^2}{dx^2}(x e^{4-x^2})=0 \\iff x=-\\frac{\\sqrt{6}}{2} \\lor x=\\frac{\\sqrt{6}}{2})", REFUTED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ (\\frac{d^2}{dx^2}(x e^{4-x^2})>0 \\iff -\\frac{\\sqrt{6}}{2}<x<0 \\lor x>\\frac{\\sqrt{6}}{2})", PROVED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ (\\frac{d^2}{dx^2}(x e^{4-x^2})>0 \\iff x<-\\frac{\\sqrt{6}}{2} \\lor 0<x<\\frac{\\sqrt{6}}{2})", REFUTED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ ((x-1)e^{1/(x-2)}>0 \\iff x>1 \\land x\\ne 2)", PROVED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ ((x-1)e^{1/(x-2)}>0 \\iff x>1)", REFUTED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ (0 e^{1/(x-2)}=0 \\iff x\\ne 2)", PROVED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ (0 e^{1/(x-2)}=0 \\iff x=x)", REFUTED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ ((1/2)^{x^2-1}-1>0 \\iff -1<x<1)", PROVED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ ((1/2)^{x^2-1}-1>0 \\iff x<-1 \\lor x>1)", REFUTED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ (x 3^{x^2}<0 \\iff x<0)", PROVED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ (x 3^{x^2}<0 \\iff x\\le 0)", REFUTED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ (e^{(x^3-x)/x} > 1 \\lor e^{x^2-1}<1 \\iff x\\ne -1 \\land x\\ne 1)", PROVED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ (e^{(x^3-x)/x} < 1 \\lor e^{x^2-1}>1 \\iff x\\ne -1 \\land x\\ne 1)", REFUTED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ ((x-2)/e^{1/(x-1)}<0 \\iff x<2 \\land x\\ne 1)", PROVED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ ((x-2)/e^{1/(x-1)}<0 \\iff x<2)", REFUTED, NULL},
+    /* Il numero di Nepero va distinto dalla variabile legata e. Un
+     * esponente che si riduce a zero conserva il calcolo ordinario. */
+    {"\\forall e \\in \\mathbb{R}\\ (e>0)", REFUTED, NULL},
+    {"\\forall x \\in \\mathbb{R}\\ (x+e^{x^2-x^2}=0 \\iff x=-1)", PROVED, NULL},
     /* u^v con x nella base e nell'esponente: il verdetto dice come lo si
      * intende. */
     {"\\frac{d}{dx}\\left( x^{x} \\right) = x^{x}(\\ln x + 1)", PROVED, "e^{v ln u}"},

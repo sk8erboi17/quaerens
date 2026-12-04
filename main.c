@@ -275,8 +275,8 @@
  *     (11q); mancano quelli che vengono da altro, come 1 - \cos x >= 0
  *     dall'immagine del coseno, e la radice di un prodotto di fattori il cui
  *     segno è noto ma che il conto non vede separati. Negli studi di
- *     funzione mancano gli esponenziali con l'esponente non di primo grado
- *     (e^{1/x}, e^{-x^2}: sono della tabella dei segni, 18p-8) e i punti in
+ *     funzione 18p-8 tratta i fattori esponenziali positivi con esponente
+ *     razionale, anche non affine. Restano aperti, tra gli altri, i punti in
  *     cui la funzione è definita da tutte e due le parti ma le regole non
  *     ne danno la derivata, come 0 per x|x| (27l): servirebbe il limite del
  *     rapporto incrementale.
@@ -289,11 +289,9 @@
  *     parametri, le funzioni definite a pezzi; nella scala delle crescite,
  *     un esponenziale di un esponenziale come fattore e i logaritmi annidati
  *     più di una volta. Il capitolo 29 dice dove andrebbero.
- *   - Negli integrali: le aree, le primitive con arcoseno o funzioni
- *     iperboliche, la ricerca delle primitive delle radici di polinomi di
- *     secondo grado, i parametri; negli impropri, le oscillazioni
- *     (\int_0^{+\infty} \cos x \, dx) e i domini che la tabella dei segni
- *     non sa decidere. Il capitolo 30 dice dove andrebbero.
+ *   - Negli integrali: parametri, radicali che richiedono sostituzioni di
+ *     Eulero e domini o limiti delle primitive che i capitoli 18 e 29
+ *     non riescono a determinare. Vedi il capitolo 30.
  *   - Negli enunciati con quantificatori: i numeri complessi scritti con dei
  *     numeri (1 + 2i) e le operazioni tra loro fuori dalla regola di
  *     un'applicazione; le disuguaglianze nella tesi insieme ad applicazioni
@@ -440,8 +438,10 @@
  * checker.c. E di un'uguaglianza dimostrata per induzione si registrano i
  * primi valori dei due membri, che diventano una tabella e un grafico, e
  * il passo induttivo svolto riga per riga (40b). Le spiegazioni entrano
- * nel documento di --proofs; chi vuole il documento con le sole
- * dimostrazioni lo chiede con --plain-proofs.
+ * nel documento di --proofs. Un cammino minimo raggruppa le regole già
+ * verificate di una derivata; negli studi si può rinviare a una tabella o
+ * derivata già svolta. --full-proofs conserva il registro integrale e
+ * --plain-proofs scrive le sole dimostrazioni.
  *
  * I CERTIFICATI
  *
@@ -564,7 +564,7 @@
  *   19. Quantificatori: verifica indipendente e verdetto
  *   25. Induzione su una disuguaglianza
  *   26. Successioni definite per ricorrenza
- *   27. Derivate: dimostrarle, calcolarle, usarle negli studi di funzione
+ *   27. Derivate: dimostrarle, calcolarle, raccogliere i passaggi, usarle negli studi di funzione
  *   28. Insiemi qualsiasi: modelli finiti anche con SAT, istanze, uguali al posto di uguali
  *   29. Limiti
  *   30. Integrali: primitive, estremi, momenti beta e medie di Fourier
@@ -577,7 +577,7 @@
  *   20. Dimostrare un enunciato
  *   41. La spiegazione scritta                              (output.c)
  *   22. Il documento finale                                 (output.c)
- *   23. main
+ *   23. main e ordine degli studi di funzione
  */
 
 /* =============================================================================
@@ -15251,8 +15251,8 @@ static int residue_holds(const Formula *f) {
  *
  *   18p-7.  Radici quadrate e valori assoluti: ogni radice è una lettera, e
  *           il segno di P + Q s viene da quelli di P, Q e P^2 - Q^2 R.
- *   18p-8.  Esponenziali e logaritmi: una lettera per p^(x/L) o per
- *           log_b f(x), con i suoi gradini.
+ *   18p-8.  Esponenziali e logaritmi: lettere per p^(x/L), b^g(x) e log_b f(x),
+ *           con i loro gradini e le condizioni di esistenza.
  *   18p-9.  Monomi di potenze di basi diverse.
  *   18p-10. Numeri con logaritmi, e e pi tra i coefficienti e gli estremi.
  *   18p-11. Funzioni goniometriche: la lettera t = tan(u / 2).
@@ -15265,6 +15265,10 @@ static int residue_holds(const Formula *f) {
  *
  *   18p-15. Il certificato: la tabella, data a checker.c, che la ricontrolla
  *           per conto suo (capitolo 12 di checker.c).
+ *
+ * Oltre la tabella razionale, per confronti su tutta la retta:
+ *   18p-16. Segno della derivata, zero unico e isolamento per bisezione.
+ *   18p-17. Controimmagini dei periodi sui due rami di una potenza pari.
  *
  * Le radici razionali si trovano a parte, con il teorema delle radici
  * razionali, e si tolgono: così ogni punto medio, che è razionale, non è mai
@@ -15714,9 +15718,10 @@ typedef struct {
 static Kappa kappa[MAX_KAPPAS];
 static int kappas;
 
-/* I due tipi di spazio (18p-8). */
+/* Le lettere ausiliarie della tabella dei segni (18p-8). */
 typedef enum {
     SPACE_EXP,  /* la lettera è p^(x/L): un esponenziale, sempre positivo */
+    SPACE_COMPOSED_EXP, /* la lettera è b^g, positiva dove g è definita */
     SPACE_LOG   /* la lettera è il logaritmo in base b di un'espressione */
 } SpaceKind;
 
@@ -15736,7 +15741,7 @@ typedef struct {
     int kappa;             /* posto in sign_poly[], o -1 */
 } Step;
 
-/* Uno spazio: una funzione della variabile, crescente, che nei conti della
+/* Uno spazio: una funzione della variabile che nei conti della
  * tabella è una lettera sola. I polinomi nella lettera sono colonne con il
  * numero dello spazio in sign_space[]; i gradini, in ordine crescente, sono
  * le loro radici reali. Gli spazi valgono per l'enunciato in corso. */
@@ -15744,16 +15749,17 @@ typedef struct {
     SpaceKind kind;
     long long prime;       /* SPACE_EXP: il primo p; 0 per il numero e */
     long long scale;       /* SPACE_EXP: L, con la lettera uguale a p^(x/L) */
-    Frac base;             /* SPACE_LOG: la base b > 1 */
-    int natural;           /* SPACE_LOG: 1 se la base è il numero e */
-    const Node *argument;  /* SPACE_LOG: l'argomento, com'è scritto */
+    Frac base;             /* base del logaritmo o dell’esponenziale composto, se razionale */
+    int natural;           /* 1 per la base e nei logaritmi e negli esponenziali composti */
+    const Node *argument;  /* argomento del logaritmo o esponente composto, nell’arena */
+    Rat polynomial;        /* esponente polinomiale totale in forma esatta; den vuoto se manca */
     int letter;            /* l'atomo che sta per la funzione */
     int steps;             /* quanti gradini, in step[] */
     Step step[MAX_STEPS];  /* i gradini, in ordine crescente (space_process()) */
 } Space;
 
 /* Gli spazi dell'enunciato in corso: li crea space_collect(), con
- * space_exp() e space_log(). */
+ * space_exp() e space_composed(). */
 static Space space[MAX_SPACES];
 static int spaces;
 
@@ -16144,6 +16150,12 @@ static void sign_points(int where) {
  *     di sé si sa in quale tratto si trova, e il segno di ogni polinomio su
  *     quel tratto si calcola in un punto razionale del tratto.
  *
+ * Con un esponente razionale g(x) anche non affine, la lettera b^g è
+ * strettamente positiva nel dominio di g. I suoi fattori comuni si
+ * raccolgono con la stessa regola dei polinomi in più lettere. I divisori
+ * di g restano condizioni di esistenza anche se il fattore si cancella.
+ * Un gradino uguale a uno si riporta a g(x) = 0.
+ *
  * Due casi si risolvono senza gradini. Una somma di logaritmi nella stessa
  * base con coefficienti razionali, più un numero, ha il segno di un
  * prodotto di potenze degli argomenti meno una potenza della base
@@ -16162,7 +16174,7 @@ static void sign_points(int where) {
  * è un polinomio in quel rapporto (sign_one_ratio()).
  *
  * Che cosa resta fuori: la variabile sia all'esponente sia fuori senza che
- * il polinomio si spezzi (x + 2^x), esponenti non di primo grado, un
+ * il polinomio si spezzi (le somme monotone passano anche per 18p-16), un
  * logaritmo o un rapporto di esponenziali uguale a un numero irrazionale
  * che non so scrivere, somme di logaritmi in basi diverse. Il programma lo
  * dice.
@@ -16183,18 +16195,41 @@ static Space *space_exp(long long prime, int create) {
     return sp;
 }
 
-/* Ritorna il numero dello spazio del logaritmo in base base (o in base e,
- * se natural) dell'espressione argument, creandolo se create non è zero; -1
- * se non c'è, o non c'è più posto. Due logaritmi sono lo stesso spazio se
- * hanno la stessa base e l'argomento scritto allo stesso modo. */
-static int space_log(Frac base, int natural, const Node *argument, int create) {
+/* Ritorna 1 se tree ha un valore per ogni valore reale delle sue lettere:
+ * numeri, lettere, somme, prodotti, potenze con esponente naturale scritto
+ * come numero, seno, coseno, arcotangente, arcocotangente e valore assoluto
+ * di espressioni così. È ciò che permette a node_tidy() di scrivere 0 al
+ * posto di 0 u senza cambiare dove l'espressione è definita. Le potenze di
+ * e non ci sono: se e fosse la variabile, e^{1/2} non sarebbe definita
+ * ovunque. */
+static int node_total(const Node *tree) {
+    switch (tree->kind) {
+    case N_NUM: case N_VAR: return 1;
+    case N_NEG: return node_total(tree->a);
+    case N_ADD: case N_SUB: case N_MUL: return node_total(tree->a) && node_total(tree->b);
+    case N_POW:
+        return tree->b->kind == N_NUM && tree->b->value >= 0 && node_total(tree->a);
+    case N_CALL:
+        return (tree->op == FN_SIN || tree->op == FN_COS || tree->op == FN_ARCTAN || tree->op == FN_ARCCOT || tree->op == FN_ABS) && node_total(tree->a);
+    default: return 0;
+    }
+}
+
+/* Cerca lo spazio del logaritmo o dell'esponenziale composto per tipo, base
+ * e argomento. Due esponenti polinomiali definiti su tutta la retta possono
+ * coincidere anche se scritti diversamente. Per gli altri si confrontano gli
+ * alberi: cancellare un denominatore altererebbe il dominio. Con create lo
+ * registra se c'è posto; altrimenti restituisce -1 quando manca. L'argomento resta di proprietà dell'arena. */
+static int space_composed(SpaceKind kind, Frac base, int natural, const Node *argument, const Rat *polynomial, int create) {
     for (int s = 0; s < spaces; s++)
-        if (space[s].kind == SPACE_LOG && space[s].natural == natural && (natural || frac_cmp(space[s].base, base) == 0) && node_equal(space[s].argument, argument)) return s;
+        if (space[s].kind == kind && space[s].natural == natural && (natural || frac_cmp(space[s].base, base) == 0) &&
+            (node_equal(space[s].argument, argument) || (polynomial && space[s].polynomial.den.count && rat_same(space[s].polynomial, *polynomial)))) return s;
     if (!create || spaces == MAX_SPACES) return -1;
     Space *sp = &space[spaces];
     memset(sp, 0, sizeof *sp);
-    sp->kind = SPACE_LOG;
+    sp->kind = kind;
     sp->base = base;
+    if (polynomial) sp->polynomial = *polynomial;
     sp->natural = natural;
     sp->argument = argument;
     sp->letter = atom_var(SURD_NAMES + MAX_SURDS + spaces);
@@ -16215,6 +16250,7 @@ static int space_of(int atom) {
  * variabile dell'enunciato né una variabile con un valore. */
 static int constant_base(const Node *node, Frac *value, int *euler) {
     Num number;
+    *value = frac_int(1);
     *euler = node->kind == N_VAR && node->name == 'e' && sign_name != 'e' && !env_lookup('e');
     if (*euler) return 1;
     if (node_uses_letter(node, sign_name)) return 0;
@@ -16249,6 +16285,7 @@ static long long exact_root(long long v, int m) {
  * stessa lettera. Per il logaritmo naturale *euler = 1 e il fattore è 1. */
 static int log_base(const Node *node, Frac *value, int *euler, Frac *factor) {
     *factor = frac_int(1);
+    *value = frac_int(1);
     *euler = node->op == FN_LN;
     if (*euler) return 1;
     if (!node->b || !constant_base(node->b, value, euler)) return 0;
@@ -16284,8 +16321,16 @@ static void space_collect(const Node *node) {
     space_collect(node->a);
     space_collect(node->b);
     space_collect(node->c);
-    if (node->kind == N_POW && node_uses_letter(node->b, sign_name) && constant_base(node->a, &base, &euler) &&
-        rat_affine_in(eval(node->b), sign_x, &alpha, &beta)) {
+    if (node->kind == N_POW && node_uses_letter(node->b, sign_name) && constant_base(node->a, &base, &euler)) {
+        /* Se le lettere p^(x/L) non rappresentano questa potenza, la sua
+         * positività basta ancora per raccoglierla da un prodotto. Valutare
+         * l'esponente durante il conto conserverà anche tutti i suoi divisori. */
+        Rat exponent = eval(node->b);
+        if (!rat_affine_in(exponent, sign_x, &alpha, &beta)) {
+            if (!failure && term_is_rational(node->b) && (poly_uses(exponent.num, sign_x) || poly_uses(exponent.den, sign_x)))
+                space_composed(SPACE_COMPOSED_EXP, base, euler, node->b, node_total(node->b) ? &exponent : NULL, 1);
+            return;
+        }
         Space *sp = euler ? space_exp(0, 1) : NULL;
         if (sp) sp->scale = lcm_small(sp->scale, alpha.den);
         for (int side = 0; side < 2 && !euler; side++) {
@@ -16297,7 +16342,7 @@ static void space_collect(const Node *node) {
         }
     }
     if (node->kind == N_CALL && (node->op == FN_LN || node->op == FN_LOG) && node_uses_letter(node->a, sign_name) && log_base(node, &base, &euler, &factor))
-        space_log(base, euler, node->a, 1);
+        space_composed(SPACE_LOG, base, euler, node->a, NULL, 1);
 }
 
 /* Dopo space_collect(): per ogni radice di node il cui radicando è un
@@ -16353,8 +16398,10 @@ static void formula_spaces(const Formula *f) {
 }
 
 /* 18p-8. Se node, una potenza, ha la variabile all'esponente, una base
- * numerica positiva e l'esponente di primo grado a x + c con c intero, mette
- * in *out il suo valore nelle lettere degli spazi e ritorna 1:
+ * numerica positiva e uno spazio registrato, mette in *out il suo valore e
+ * ritorna 1. Per un esponente composto è la lettera intera, dopo averne
+ * valutato l'esponente per conservare le condizioni di esistenza. Per un
+ * esponente di primo grado a x + c con c intero usa la scomposizione:
  *
  *     b^(a x + c) = b^c * prodotto sui primi p di b di (p^(x/L))^(e_p a L),
  *
@@ -16366,7 +16413,14 @@ static int exp_letters(const Node *node, Rat *out) {
     int euler, done = 1, listed = conditions_on;
     long long prime, times;
     if (!space_live || !node_uses_letter(node->b, sign_name) || !constant_base(node->a, &base, &euler)) return 0;
-    if (!rat_affine_in(eval(node->b), sign_x, &alpha, &beta) || beta.den != 1 || (euler && beta.num != 0)) return 0;
+    Rat exponent = eval(node->b);
+    if (!rat_affine_in(exponent, sign_x, &alpha, &beta)) {
+        int s = space_composed(SPACE_COMPOSED_EXP, base, euler, node->b, node_total(node->b) ? &exponent : NULL, 0);
+        if (failure || s < 0) return 0;
+        *out = rat_atom(space[s].letter);
+        return 1;
+    }
+    if (beta.den != 1 || (euler && beta.num)) return 0;
     conditions_on = 0;
     if (euler) {
         /* La base e: una lettera sola, e nessun numero davanti. */
@@ -16461,7 +16515,7 @@ static void alias_collect(const Node *node, const Formula *f) {
     alias_collect(node->c, f);
     if (node->kind != N_CALL || (node->op != FN_LN && node->op != FN_LOG) || node->a->kind != N_POW || node->a->b->kind != N_NUM || node->a->b->value < 2) return;
     if (aliases == MAX_LOG_ALIAS || !node_uses_letter(node->a->a, sign_name) || !log_base(node, &base, &euler, &factor)) return;
-    int s = space_log(base, euler, node->a->a, 0);
+    int s = space_composed(SPACE_LOG, base, euler, node->a->a, NULL, 0);
     if (s < 0 || (!log_present(f->left, base, euler, node->a->a) && !log_present(f->right, base, euler, node->a->a))) return;
     alias_node[aliases] = node;
     alias_space[aliases] = s;
@@ -16477,7 +16531,7 @@ static int log_letter(const Node *node, Rat *out) {
     Frac base, factor;
     int euler;
     if (!space_live || !node_uses_letter(node->a, sign_name) || !log_base(node, &base, &euler, &factor)) return 0;
-    int s = space_log(base, euler, node->a, 0);
+    int s = space_composed(SPACE_LOG, base, euler, node->a, NULL, 0);
     for (int i = 0; i < aliases; i++) {
         if (alias_node[i] != node) continue;
         s = alias_space[i];
@@ -16545,6 +16599,10 @@ static Node *trig_root[2];
  * si legge un giro solo, il numero 0. */
 static int windows;
 static long long window_low, window_high, window_first, window_last, window_turn;
+/* Giri da rappresentare, misurati dal semiasse positivo: floor(min/2pi)
+ * e ceil(max/2pi)-1 degli estremi delle finestre. */
+static long long circle_first_turn, circle_last_turn;
+
 
 /* Se e = a x + b pi, con x la variabile dell'enunciato periodico, mette a
  * in *slope e b in *turn e ritorna 1. */
@@ -16561,6 +16619,74 @@ static int trig_affine(Rat e, Frac *slope, Frac *turn) {
     }
     *slope = frac_div(*slope, e.den.term[0].coef.re);
     *turn = frac_div(*turn, e.den.term[0].coef.re);
+    return !failure;
+}
+
+/* Coefficienti razionali scritti con operazioni aritmetiche. La lettura
+ * strutturale mantiene i vincoli del dominio: x/x non è una costante su R. */
+static int literal_fraction(const Node *n, Frac *q) {
+    Frac a, b;
+    if (n->kind == N_NUM) {
+        *q = frac_int(n->value);
+        return 1;
+    }
+    if (n->kind == N_NEG && literal_fraction(n->a, &a)) {
+        *q = frac_neg(a);
+        return 1;
+    }
+    if (n->kind != N_ADD && n->kind != N_SUB && n->kind != N_MUL && n->kind != N_DIV)
+        return 0;
+    if (!literal_fraction(n->a, &a) || !literal_fraction(n->b, &b))
+        return 0;
+    if (n->kind == N_DIV && !b.num)
+        return 0;
+    *q = n->kind == N_DIV ? frac_div(a, b) : n->kind == N_MUL ? frac_mul(a, b) : frac_add(a, n->kind == N_ADD ? b : frac_neg(b));
+    return !failure;
+}
+
+/* Riconosce una moltiplicazione o divisione per uno scalare razionale.
+ * Ritorna l'altro operando, conservando anche gli eventuali vincoli di
+ * dominio di un termine moltiplicato per zero. */
+static const Node *scaled_operand(const Node *n, Frac *factor) {
+    if (n->kind == N_MUL && literal_fraction(n->a, factor))
+        return n->b;
+    if ((n->kind == N_MUL || n->kind == N_DIV) && literal_fraction(n->b, factor)) {
+        if (n->kind == N_DIV) {
+            if (!factor->num)
+                return NULL;
+            *factor = frac_div(frac_int(1), *factor);
+        }
+        return n->a;
+    }
+    return NULL;
+}
+
+/* Stabilisce strutturalmente che n è affine e definita su tutta la retta.
+ * Il termine noto può anche essere pi; serve soltanto la pendenza esatta. */
+static int global_slope(const Node *n, int x, Frac *slope) {
+    Frac a, b;
+    if (n->kind == N_VAR && n->name == x) {
+        *slope = frac_int(1);
+        return 1;
+    }
+    if (literal_fraction(n, &a) || (n->kind == N_VAR && (n->name == VAR_PI || n->name == 'e'))) {
+        *slope = frac_int(0);
+        return !failure;
+    }
+    if (n->kind == N_NEG && global_slope(n->a, x, &a)) {
+        *slope = frac_neg(a);
+        return 1;
+    }
+    if (n->kind == N_ADD || n->kind == N_SUB) {
+        if (!global_slope(n->a, x, &a) || !global_slope(n->b, x, &b))
+            return 0;
+        *slope = frac_add(a, n->kind == N_ADD ? b : frac_neg(b));
+        return !failure;
+    }
+    const Node *term = scaled_operand(n, &a);
+    if (!term || !global_slope(term, x, &b))
+        return 0;
+    *slope = frac_mul(a, b);
     return !failure;
 }
 
@@ -16822,15 +16948,21 @@ static int trig_value(const Node *node, Rat argument, Rat *out) {
     if (!trig_live || !trig_affine(argument, &slope, &turn)) return 0;
     Frac multiple = frac_div(slope, trig_scale);
     if (multiple.den != 1) return 0;
+    Rat cosine, sine;
+    if (!trig_constant(turn, &cosine, &sine)) return 0;
 
-    Rat cn, sn, cb, sb;
-    trig_multiple(multiple.num, &cn, &sn);
-    if (!trig_constant(turn, &cb, &sb)) return 0;
-
-    /* Formule di addizione. */
-    Rat sine = rat_add(rat_mul(sn, cb), rat_mul(cn, sb), 0), cosine = rat_add(rat_mul(cn, cb), rat_mul(sn, sb), 1);
+    /* All'angolo costante basta il valore esatto appena calcolato: un
+     * denominatore nullo resta nullo anche se scritto come differenza tra
+     * una tangente e un radicale. Con la variabile si applicano le formule
+     * di addizione per n u + turn pi. */
+    if (multiple.num) {
+        Rat cn, sn, cb = cosine, sb = sine;
+        trig_multiple(multiple.num, &cn, &sn);
+        sine = rat_add(rat_mul(sn, cb), rat_mul(cn, sb), 0);
+        cosine = rat_add(rat_mul(cn, cb), rat_mul(sn, sb), 1);
+    }
     *out = node->op == FN_SIN ? sine : node->op == FN_COS ? cosine : node->op == FN_TAN ? rat_div(sine, cosine) : rat_div(cosine, sine);
-    return !failure;
+    return 1;  /* anche una divisione per zero è un caso riconosciuto */
 }
 
 /* =============================================================================
@@ -17646,7 +17778,7 @@ static int space_sign(int s, int row, int column) {
     if (sp->steps == 0) return uni_sign_at(p, (Wide){1, 1});
     if (k == sp->steps) return uni_sign_at(p, (Wide){sp->step[k - 1].high.num / sp->step[k - 1].high.den + 2, 1});
     if (k > 0) return uni_sign_at(p, wide_between(sp->step[k - 1].high, sp->step[k].low));
-    return uni_sign_at(p, sp->kind == SPACE_EXP ? wide_between((Wide){0, 1}, sp->step[0].low) : (Wide){sp->step[0].low.num / sp->step[0].low.den - 2, 1});
+    return uni_sign_at(p, sp->kind != SPACE_LOG ? wide_between((Wide){0, 1}, sp->step[0].low) : (Wide){sp->step[0].low.num / sp->step[0].low.den - 2, 1});
 }
 
 /* Ritorna il segno del nodo dove i polinomi hanno i segni di sign[]; mette 0
@@ -17799,6 +17931,40 @@ static int powers_difference(const Node *left, const Node *right, Rat *out) {
     return 1;
 }
 
+static int compact_proofs;       /* --proofs sceglie i passaggi da mostrare dopo la verifica */
+static int explanations_wanted;  /* --proofs richiede anche lo svolgimento didattico */
+
+/* Scrive il raccoglimento quando il membro confrontato con zero è E^k R(x),
+ * con E esponenziale composto, k intero e R razionale. Controlla che il
+ * quoziente contenga soltanto x. Il conto serve solo alla spiegazione. */
+static void explain_exponential_factor(Rat value, int x, int reverse) {
+    if (!value.num.count || failure) return;
+    for (int i = 0; i < spaces; i++) {
+        const Space *sp = &space[i];
+        if (sp->kind != SPACE_COMPOSED_EXP) continue;
+        Scratch mark = scratch_mark();
+        Frac k = frac_add(mono_exponent(&value.num.term[0].mono, sp->letter),
+                          frac_neg(mono_exponent(&value.den.term[0].mono, sp->letter)));
+        Uni polynomial;
+        int shift;
+        if (k.den == 1 && k.num && k.num >= -MAX_POWER && k.num <= MAX_POWER) {
+            Rat rest = rat_mul(value, rat_pow_int(rat_atom(sp->letter), -k.num));
+            if (reverse) rest = rat_add(rat_int(0), rest, 1);
+            if (!failure && uni_from_poly(rest.num, x, &polynomial, &shift) && uni_from_poly(rest.den, x, &polynomial, &shift)) {
+                int letter = sign_name == 'E' ? 'T' : 'E';
+                proof_add("\\textbf{Fattore positivo.} Sul dominio dell'espressione poniamo $%c=", letter);
+                if (sp->natural) proof_add("e"); else { proof_add("\\left("); put_frac(sp->base); proof_add("\\right)"); }
+                proof_add("^{"); put_node(sp->argument, 0); proof_add("}>0$. Il membro confrontato con zero si raccoglie come $%c", letter);
+                if (k.num != 1) proof_add("^{%lld}", k.num);
+                proof_add("\\left("); put_rat(rest); proof_add("\\right)$. Il suo segno coincide con quello di $");
+                put_rat(rest); proof_add("$.\n\n");
+            }
+        }
+        scratch_drop(mark);
+        failure = NULL;
+    }
+}
+
 /* Calcola left - right (solo left se right è NULL) con i valori assoluti
  * presi secondo `pattern`, e ne prepara in *out l'albero dei segni nella
  * variabile di atomo x, con le condizioni di esistenza. Annota un errore se
@@ -17894,6 +18060,9 @@ static void sign_fraction(const Node *left, const Node *right, unsigned pattern,
     unsigned seen = space_seen;
     for (int s = 0; s < spaces; s++)
         if (seen >> s & 1) sign_require(out, eval(space[s].argument), surd_count, 2, x);
+    if (explanations_wanted && right && !abs_count && !surd_count &&
+        ((left->kind == N_NUM && !left->value) || (right->kind == N_NUM && !right->value)))
+        explain_exponential_factor(d, x, left->kind == N_NUM && !left->value);
 }
 
 /* =============================================================================
@@ -18118,6 +18287,12 @@ static void window_prepare(const Formula *f, SignAtom *atom, int x) {
     atom->inner_count = 0;
     if (!windows || atom->home < window_low) window_low = atom->home;
     if (!windows || atom->home > window_high) window_high = atom->home;
+    /* Per i cerchi con origine a zero si prendono il pavimento del
+     * primo estremo in giri e il soffitto dell’ultimo meno uno. */
+    long long first = whole.num / bottom - (whole.num % bottom < 0);
+    long long last = whole.num / bottom + (whole.num % bottom > 0) - 1;
+    if (!windows || first < circle_first_turn) circle_first_turn = first;
+    if (!windows || last > circle_last_turn) circle_last_turn = last;
     windows++;
 
     /* Il segno di u_0 - gamma_0: nel punto u_0 = pi, oppure sulle righe. */
@@ -18271,7 +18446,7 @@ static void space_process(int s, int name, int x) {
         /* Un esponenziale è positivo: i gradini da zero in giù non lo
          * riguardano. Una radice irrazionale va stretta finché non si sa da
          * che parte dello zero sta. */
-        if (sp->kind == SPACE_EXP) {
+        if (sp->kind != SPACE_LOG) {
             while (!failure && !point->exact && point->low.num <= 0 && point->high.num >= 0) point_refine(point);
             if (point->high.num <= 0) continue;
         }
@@ -18293,7 +18468,18 @@ static void space_process(int s, int name, int x) {
         variable->name = name;
 
         long long index = step->exact ? 1 : step_pure(step, &pure);
-        if (sp->kind == SPACE_EXP && index && power_of_prime(step->exact ? step->low : pure, sp->prime, &power)) {
+        if (sp->kind == SPACE_COMPOSED_EXP) {
+            /* b^g è sempre positiva. Per la soglia 1 il segno di b^g - 1
+             * è quello di g se b > 1, l'opposto se 0 < b < 1. Non serve
+             * supporre che g sia monotona. Una soglia diversa resta aperta. */
+            if (!step->exact || wide_cmp(step->low, (Wide){1, 1}) != 0) {
+                fail("una soglia positiva diversa da uno per un esponenziale composto");
+                return;
+            }
+            Node *g = (Node *)sp->argument, *zero = node_num(0);
+            int increasing = sp->natural || frac_cmp(sp->base, frac_int(1)) > 0;
+            step->above = increasing ? sign_threshold(g, zero, x) : sign_threshold(zero, g, x);
+        } else if (sp->kind == SPACE_EXP && index && power_of_prime(step->exact ? step->low : pure, sp->prime, &power)) {
             /* p^(x/L) = p^(k/n): x = L k / n, un razionale. Capita con n > 1
              * quando il gradino è la radice n-esima di una potenza di p. */
             Frac at = frac_make((__int128)sp->scale * power, index);
@@ -18553,8 +18739,8 @@ static int conditions_hold(int *broken) {
 }
 
 /* Ritorna 1 se la condizione f, senza quantificatori, vale quando la
- * variabile di nome name è il razionale value, calcolando ogni confronto
- * direttamente con i numeri: un confronto in cui un'espressione non è
+ * variabile di nome name è il razionale value (moltiplicato per pi se
+ * pi_multiple). Ogni confronto si calcola direttamente con i numeri: un confronto in cui un'espressione non è
  * definita non vale. È il controllo indipendente della tabella dei segni:
  * non usa né polinomi in una variabile né radici.
  *
@@ -18562,18 +18748,18 @@ static int conditions_hold(int *broken) {
  * programma (numeri troppo grandi, un segno che non si riesce a stabilire)
  * l'errore resta annotato e la risposta non vuol dire nulla: chi chiama lo
  * deve guardare. */
-static int sign_holds_at(const Formula *f, int name, Frac value) {
+static int numeric_holds_at(const Formula *f, int name, Frac value, int pi_multiple) {
     /* Un errore già annotato va lasciato dov'è. Prima ogni confronto lo
      * azzerava: se il primo membro di un "se e solo se" usciva dai limiti e
      * il secondo no, l'errore spariva e la riga, invece che non controllata,
      * risultava in disaccordo con la tabella. */
     if (failure) return 0;
     switch (f->kind) {
-    case F_AND:     return sign_holds_at(f->a, name, value) && sign_holds_at(f->b, name, value);
-    case F_OR:      return sign_holds_at(f->a, name, value) || sign_holds_at(f->b, name, value);
-    case F_IMPLIES: return !sign_holds_at(f->a, name, value) || sign_holds_at(f->b, name, value);
-    case F_IFF:     return sign_holds_at(f->a, name, value) == sign_holds_at(f->b, name, value);
-    case F_NOT:     return !sign_holds_at(f->a, name, value);
+    case F_AND:     return numeric_holds_at(f->a, name, value, pi_multiple) && numeric_holds_at(f->b, name, value, pi_multiple);
+    case F_OR:      return numeric_holds_at(f->a, name, value, pi_multiple) || numeric_holds_at(f->b, name, value, pi_multiple);
+    case F_IMPLIES: return !numeric_holds_at(f->a, name, value, pi_multiple) || numeric_holds_at(f->b, name, value, pi_multiple);
+    case F_IFF:     return numeric_holds_at(f->a, name, value, pi_multiple) == numeric_holds_at(f->b, name, value, pi_multiple);
+    case F_NOT:     return !numeric_holds_at(f->a, name, value, pi_multiple);
     default:        break;
     }
     /* Prima con gli intervalli (capitolo 24), che dicono due cose certe:
@@ -18581,6 +18767,7 @@ static int sign_holds_at(const Formula *f, int name, Frac value) {
      * se tutti e due ce l'hanno. */
     int nowhere = 0, side = 0;
     Range point = range_ratio(value.num, value.den);
+    if (pi_multiple) point = range_mul(point, range_pi());
     Range left = node_range(f->left, name, point, &nowhere), right = node_range(f->right, name, point, &nowhere);
     if (nowhere) return 0;
     int certain = range_known(left) && range_known(right);
@@ -18594,7 +18781,9 @@ static int sign_holds_at(const Formula *f, int name, Frac value) {
     Scratch mark = scratch_mark();
     undefined = 0;
     env_count = 0;
-    env_push(name, rat_frac(value));
+    Rat argument = rat_frac(value);
+    if (pi_multiple) argument = rat_mul(argument, rat_atom(atom_var(VAR_PI)));
+    env_push(name, argument);
     condition_count = conditions_lost = 0;
     conditions_on = 1;
     Rat d = rat_add(eval(f->left), eval(f->right), 1);
@@ -18617,6 +18806,11 @@ static int sign_holds_at(const Formula *f, int name, Frac value) {
     }
     if (!known) return 0;
     return f->kind == F_EQUAL ? side == 0 : f->kind == F_DISTINCT ? side != 0 : f->kind == F_LESS ? side < 0 : side <= 0;
+}
+
+/* Controllo ordinario della tabella nel razionale value. */
+static int sign_holds_at(const Formula *f, int name, Frac value) {
+    return numeric_holds_at(f, name, value, 0);
 }
 
 /* Ritorna 1 se i due membri del confronto f sono la stessa funzione: se la
@@ -18741,6 +18935,26 @@ static int truth_join(FormulaKind kind, int a, int b) {
     if (kind == F_AND) return a == 0 || b == 0 ? 0 : a < 0 || b < 0 ? -1 : 1;
     if (kind == F_IFF) return a < 0 || b < 0 ? -1 : a == b;
     return a == 1 || b == 1 ? 1 : a < 0 || b < 0 ? -1 : 0;
+}
+
+/* In un polo l'intervallo contiene lo zero del denominatore e non può
+ * distinguerlo da un numero piccolissimo. Sostituiamo il multiplo esatto
+ * di pi nell'espressione originale, valutando i seni e i coseni del numero
+ * dato con le coordinate del cerchio o con le formule di Eulero.
+ * Ritorna -1 se il conto simbolico o il dominio non si possono stabilire. */
+static int angle_membership(const Formula *f, int name, Frac turns) {
+    if (family_owner(f)) return -1;
+    if (f->kind == F_AND || f->kind == F_OR || f->kind == F_IMPLIES || f->kind == F_IFF || f->kind == F_NOT) {
+        int a = angle_membership(f->a, name, turns);
+        int b = f->b ? angle_membership(f->b, name, turns) : -1;
+        return truth_join(f->kind, a, b);
+    }
+    int live = trig_live;
+    trig_live = 1;
+    int seen = numeric_holds_at(f, name, turns, 1);
+    trig_live = live;
+    if (failure) { failure = NULL; return -1; }
+    return seen;
 }
 
 /* Ritorna 1 se la condizione f, senza quantificatori, vale di sicuro quando
@@ -19097,7 +19311,7 @@ static int sign_piece(const Formula *f, int from, Piece *piece) {
     return 1;
 }
 
-/* Scrive in solution_text i valori della variabile name per cui vale la
+/* Scrive in text, di size byte, i valori della variabile name per cui vale la
  * condizione f, secondo le righe di sign_row[]: una condizione in LaTeX
  * com'è scritta nei libri, per esempio x < -3 \lor x \ge 2, con un pezzo
  * per ogni intervallo o punto (sign_piece()).
@@ -19105,30 +19319,30 @@ static int sign_piece(const Formula *f, int from, Piece *piece) {
  * Ritorna 1 se il testo si può rileggere e ricontrollare; 0 se usa un nome
  * per una radice che non ha una scrittura, o se è una delle due frasi senza
  * estremi ("nessun x", "ogni x"). */
-static int sign_solution(const Formula *f, int name) {
+static int sign_solution(const Formula *f, int name, char *text, size_t size) {
     int pieces = 0, plain = 1;
     Piece piece;
-    solution_text[0] = solution_note[0] = '\0';
+    text[0] = solution_note[0] = '\0';
     for (int from = 0; !failure && sign_piece(f, from, &piece); from = piece.last + 1) {
         int low = piece.low, high = piece.high, low_closed = piece.low_closed, high_closed = piece.high_closed;
-        if (pieces++) text_add(solution_text, sizeof solution_text, " \\lor ");
+        if (pieces++) text_add(text, size, " \\lor ");
         if (low < 0 && high < 0) {
-            text_add(solution_text, sizeof solution_text, "\\forall %c \\in \\mathbb{R}", name);
+            text_add(text, size, "\\forall %c \\in \\mathbb{R}", name);
             plain = 0;
         } else if (piece.first == piece.last && low_closed) {
-            text_add(solution_text, sizeof solution_text, "%c = ", name);
-            point_latex(low, name, solution_text, sizeof solution_text);
+            text_add(text, size, "%c = ", name);
+            point_latex(low, name, text, size);
         } else if (low < 0 || high < 0) {
-            text_add(solution_text, sizeof solution_text, "%c %s ", name, low < 0 ? (high_closed ? "\\le" : "<") : (low_closed ? "\\ge" : ">"));
-            point_latex(low < 0 ? high : low, name, solution_text, sizeof solution_text);
+            text_add(text, size, "%c %s ", name, low < 0 ? (high_closed ? "\\le" : "<") : (low_closed ? "\\ge" : ">"));
+            point_latex(low < 0 ? high : low, name, text, size);
         } else {
-            point_latex(low, name, solution_text, sizeof solution_text);
-            text_add(solution_text, sizeof solution_text, " %s %c %s ", low_closed ? "\\le" : "<", name, high_closed ? "\\le" : "<");
-            point_latex(high, name, solution_text, sizeof solution_text);
+            point_latex(low, name, text, size);
+            text_add(text, size, " %s %c %s ", low_closed ? "\\le" : "<", name, high_closed ? "\\le" : "<");
+            point_latex(high, name, text, size);
         }
     }
     if (!pieces) {
-        text_add(solution_text, sizeof solution_text, "\\nexists %c \\in \\mathbb{R}", name);
+        text_add(text, size, "\\nexists %c \\in \\mathbb{R}", name);
         plain = 0;
     }
     return plain && !solution_note[0];
@@ -19149,14 +19363,14 @@ static Formula *condition_reread(const char *text) {
     return written;
 }
 
-/* Rilegge le soluzioni scritte in solution_text e controlla che dicano ciò
+/* Rilegge le soluzioni scritte in text e controlla che dicano ciò
  * che dice la tabella: in ogni riga razionale la condizione riletta, con il
  * valore della riga al posto della variabile name, deve valere esattamente
  * quando vale f. È il controllo di ciò che si consegna, cioè del testo: un
  * < scritto al posto di un \le, o un estremo con il segno sbagliato, qui si
  * vede. Ritorna 1 se tutte le righe concordano. */
-static int solution_reread(const Formula *f, int name) {
-    const Formula *written = condition_reread(solution_text);
+static int solution_reread(const Formula *f, int name, const char *text) {
+    const Formula *written = condition_reread(text);
     if (!written) return 0;
     for (int row = 0; row < sign_rows; row++) {
         const SignRow *r = &sign_row[row];
@@ -19355,11 +19569,11 @@ static void arc_home(Arc *arc, Frac period) {
     arc->period = period;
 }
 
-/* Aggiunge a text, di size byte, l'angolo a diviso per g = trig_scale, cioè
- * il valore della variabile, più il multiplo del periodo period (in giri di
- * pi, già diviso per g) se with_period non è zero: \frac{\pi}{6} + 2k\pi. */
-static void angle_latex(Angle a, Frac period, int with_period, char *text, size_t size) {
-    Frac turns = frac_div(a.turns, trig_scale), factor = frac_div(frac_int(a.kind == 2 ? 2 : 1), trig_scale);
+/* Scrive l'angolo a diviso per scale: con scale uguale a uno si legge
+ * l'angolo stesso, con la frequenza si legge l'ascissa. with_period
+ * aggiunge k volte period, già espresso nella scala richiesta. */
+static void angle_latex(Angle a, Frac scale, Frac period, int with_period, char *text, size_t size) {
+    Frac turns = frac_div(a.turns, scale), factor = frac_div(frac_int(a.kind == 2 ? 2 : 1), scale);
     int written = 0;
 
     /* La parte fissa: un'arcotangente, con il suo fattore. */
@@ -19407,6 +19621,24 @@ static void angle_latex(Angle a, Frac period, int with_period, char *text, size_
 static Arc trig_arc[MAX_ARCS];
 static int trig_arcs;
 static Frac trig_period;
+
+/* Scrive gli archi già trovati nella lettera name, dividendone angoli e
+ * periodi per scale. Con scale=1 descrivono u; con scale=g descrivono x.
+ * Il periodo nullo contraddistingue gli archi di una finestra limitata. */
+static void write_solution_arcs(char *text, size_t size, int name, Frac scale) {
+    if (!trig_arcs) text_add(text, size, "\\nexists %c \\in \\mathbb{R}", name);
+    for (int i = 0; i < trig_arcs && !failure; i++) {
+        const Arc *arc = &trig_arc[i];
+        Frac period = frac_div(arc->period, scale);
+        if (i) text_add(text, size, " \\lor ");
+        if (arc->single) text_add(text, size, "%c = ", name);
+        angle_latex(arc->from, scale, period, period.num != 0, text, size);
+        if (!arc->single) {
+            text_add(text, size, " %s %c %s ", arc->from_closed ? "\\le" : "<", name, arc->to_closed ? "\\le" : "<");
+            angle_latex(arc->to, scale, period, period.num != 0, text, size);
+        }
+    }
+}
 
 /* 18p-12. Scrive in solution_text le soluzioni, nella variabile name, della
  * condizione periodica f, dalle righe della tabella in t e dal valore
@@ -19532,19 +19764,7 @@ static int trig_solution(const Formula *f, int name, int at_pi) {
     for (int a = 0; a < trig_arcs; a++)
         for (int b = a + 1; b < trig_arcs; b++)
             if (trig_arc[b].from.near < trig_arc[a].from.near) { Arc swap = trig_arc[a]; trig_arc[a] = trig_arc[b]; trig_arc[b] = swap; }
-    for (int a = 0; a < trig_arcs && !failure; a++) {
-        const Arc *arc = &trig_arc[a];
-        Frac shown = frac_div(arc->period, trig_scale);
-        if (a) text_add(solution_text, sizeof solution_text, " \\lor ");
-        if (arc->single) {
-            text_add(solution_text, sizeof solution_text, "%c = ", name);
-            angle_latex(arc->from, shown, 1, solution_text, sizeof solution_text);
-            continue;
-        }
-        angle_latex(arc->from, shown, 1, solution_text, sizeof solution_text);
-        text_add(solution_text, sizeof solution_text, " %s %c %s ", arc->from_closed ? "\\le" : "<", name, arc->to_closed ? "\\le" : "<");
-        angle_latex(arc->to, shown, 1, solution_text, sizeof solution_text);
-    }
+    write_solution_arcs(solution_text, sizeof solution_text, name, trig_scale);
     return !failure;
 }
 
@@ -19577,6 +19797,7 @@ static int window_solution(const Formula *f, int name, int pi_truth[][3]) {
             if (!arc && trig_arcs == MAX_ARCS) { fail("troppi archi nelle soluzioni di una condizione periodica"); break; }
             if (!arc) {
                 arc = &trig_arc[trig_arcs++];
+                arc->period = frac_int(0);
                 arc->from = piece.low < 0 ? start : angle_turn(angle_of_point(piece.low), shift);
                 arc->from_closed = piece.low >= 0 && piece.low_closed;
             }
@@ -19600,19 +19821,7 @@ static int window_solution(const Formula *f, int name, int pi_truth[][3]) {
     if (failure) return 0;
 
     /* Il testo: gli intervalli sono già in ordine. */
-    if (trig_arcs == 0) text_add(solution_text, sizeof solution_text, "\\nexists %c \\in \\mathbb{R}", name);
-    for (int a = 0; a < trig_arcs && !failure; a++) {
-        const Arc *arc = &trig_arc[a];
-        if (a) text_add(solution_text, sizeof solution_text, " \\lor ");
-        if (arc->single) {
-            text_add(solution_text, sizeof solution_text, "%c = ", name);
-            angle_latex(arc->from, frac_int(0), 0, solution_text, sizeof solution_text);
-            continue;
-        }
-        angle_latex(arc->from, frac_int(0), 0, solution_text, sizeof solution_text);
-        text_add(solution_text, sizeof solution_text, " %s %c %s ", arc->from_closed ? "\\le" : "<", name, arc->to_closed ? "\\le" : "<");
-        angle_latex(arc->to, frac_int(0), 0, solution_text, sizeof solution_text);
-    }
+    write_solution_arcs(solution_text, sizeof solution_text, name, trig_scale);
     return !failure;
 }
 
@@ -19663,6 +19872,68 @@ static Range angle_range(Angle a) {
 static PlFigure *figure;
 static int figures_wanted;
 
+/* Nel quarto passaggio di uno studio si conserva la scrittura della
+ * funzione: i nodi appartengono all'enunciato e scadono alla prova seguente.
+ * Nel nono passaggio una nuova tabella controlla il suo dominio naturale
+ * prima di tracciare la curva. Negli esercizi ordinari i due modi sono spenti. */
+static int study_read_curve, study_draw_curve, study_variable;
+static char study_expression[MAX_FORMULA];
+
+/* Un punto classificato dalla tabella di f' o f''. Il colore identifica
+ * minimo, massimo o flesso; le coordinate approssimate servono soltanto al
+ * disegno, mentre label conserva l'ascissa esatta per la didascalia. */
+typedef struct {
+    PlColor color;
+    double x, y;
+    char label[128];
+} StudyPoint;
+
+/* Una lista per ordine, sostituita da ogni nuova tabella dello stesso zero.
+ * Durante una sezione sulle derivate, study_order vale 1 o 2. Il nodo della
+ * derivata richiesta vale solo nell'arena dell'enunciato corrente. */
+static StudyPoint study_points[2][MAX_POINTS];
+static int study_counts[2], study_order;
+static const Node *study_derivative;
+static Node *study_expansion;
+
+/* Una pagina aggiuntiva del disegno. La didascalia in LaTeX specifica
+ * il valore del parametro o il periodo nei grafici che mostrano una sezione. */
+typedef struct SolutionPage {
+    PlFigure *plot;             /* figura posseduta da questa pagina */
+    char caption[400];          /* vuota per i normali pannelli dei confronti */
+    struct SolutionPage *next;  /* pagina successiva posseduta, oppure NULL */
+} SolutionPage;
+static SolutionPage *solution_pages, *last_solution_page;
+static char excluded_text[sizeof solution_text]; /* complemento nel dominio richiesto */
+
+/* Riserva una figura aggiuntiva e la registra per il documento in ordine
+ * di lettura. Ritorna NULL se non è stato possibile crearla. */
+static SolutionPage *solution_page(double width, double height) {
+    SolutionPage *page = calloc(1, sizeof *page);
+    if (!page) return NULL;
+    page->plot = pl_figure(width, height);
+    if (!page->plot) { free(page); return NULL; }
+    if (last_solution_page) last_solution_page->next = page;
+    else solution_pages = page;
+    last_solution_page = page;
+    return page;
+}
+
+/* Chiude i pannelli cartesiani e le sezioni della richiesta precedente,
+ * anche se la costruzione o la verifica si sono fermate a metà. */
+static void solution_plots_clear(void) {
+    pl_close(figure);
+    figure = NULL;
+    while (solution_pages) {
+        SolutionPage *page = solution_pages;
+        solution_pages = page->next;
+        pl_close(page->plot);
+        free(page);
+    }
+    last_solution_page = NULL;
+    excluded_text[0] = 0;
+}
+
 /* Ritorna il valore, in virgola mobile, dell'espressione node quando la
  * variabile name vale x: il punto medio dell'intervallo che lo contiene
  * (capitolo 24). Mette 0 in *ok, che chi chiama ha messo a 1, se lì non ha
@@ -19707,14 +19978,22 @@ static double point_approx(int k) {
     return figure_place((low + high) / 2);
 }
 
-/* Mette in list[], che ha MAX_PANELS + 1 posti, i confronti della
- * condizione f nell'ordine in cui sono scritti, e ne aggiorna il numero
- * *count; oltre MAX_PANELS + 1 smette di contare. */
-static void comparisons_collect(const Formula *f, const Formula **list, int *count) {
-    if (!f || *count > MAX_PANELS) return;
+/* Raccoglie al massimo limit confronti nell'ordine in cui appaiono. */
+static void comparisons_collect(const Formula *f, const Formula **list, int *count, int limit) {
+    if (!f || *count >= limit) return;
     if (f->kind == F_EQUAL || f->kind == F_DISTINCT || f->kind == F_LESS || f->kind == F_LESS_EQ) { list[(*count)++] = f; return; }
-    comparisons_collect(f->a, list, count);
-    comparisons_collect(f->b, list, count);
+    comparisons_collect(f->a, list, count, limit);
+    comparisons_collect(f->b, list, count, limit);
+}
+
+/* Ritorna il segno di confronto di f in LaTeX, com'era scritto. */
+static const char *comparison_latex(const Formula *f) {
+    switch (f->kind) {
+    case F_EQUAL:    return "=";
+    case F_DISTINCT: return "\\neq";
+    case F_LESS:     return f->swapped ? ">" : "<";
+    default:         return f->swapped ? "\\ge" : "\\le";
+    }
 }
 
 /* Confronto tra double per qsort. */
@@ -19741,8 +20020,8 @@ static int point_edge(const Formula *f, int k) {
 /* Disegna in axes, tra low e high, il pannello del confronto f nella
  * variabile name: le due curve, le fasce verdi dove vale, quelle grigie e
  * le rette tratteggiate dove non ha un valore. title è il titolo del
- * pannello. */
-static void figure_panel(PlAxes *axes, const Formula *f, int name, double low, double high, const char *title) {
+ * pannello; curve_only richiede solo il grafico cartesiano del primo membro. */
+static void figure_panel(PlAxes *axes, const Formula *f, int name, double low, double high, const char *title, int curve_only) {
     static double xs[FIGURE_SAMPLES + MAX_POINTS], left[FIGURE_SAMPLES + MAX_POINTS], right[FIGURE_SAMPLES + MAX_POINTS], seen[2 * FIGURE_SAMPLES];
     volatile double zero = 0;
     double hole = zero / zero;  /* "non un numero": dove plot.c spezza una linea */
@@ -19791,6 +20070,12 @@ static void figure_panel(PlAxes *axes, const Formula *f, int name, double low, d
         top = seen[values - 1 - values / 10];
         if (flat && bottom > 0) bottom = 0;
         if (flat && top < 0) top = 0;
+        if (curve_only)
+            for (int d = 0; d < 2; d++) for (int i = 0; i < study_counts[d]; i++) {
+                double y = study_points[d][i].y;
+                if (y < bottom) bottom = y;
+                if (y > top) top = y;
+            }
         double margin = (top - bottom) / 2;
         if (margin < 0.5) margin = 0.5;
         bottom -= margin;
@@ -19799,6 +20084,38 @@ static void figure_panel(PlAxes *axes, const Formula *f, int name, double low, d
     pl_set_title(axes, title);
     pl_set_xlim(axes, low, high);
     pl_set_ylim(axes, bottom, top);
+
+    /* Nel grafico conclusivo la linea blu è la funzione e gli assi
+     * passano per l'origine; i buchi nella spezzata rispettano il dominio. */
+    if (curve_only) {
+        pl_axhline(axes, 0, PL_BLACK, 0.8, 0);
+        pl_axvline(axes, 0, PL_BLACK, 0.8, 0);
+        pl_plot(axes, xs, left, count, PL_BLUE, 1.8, NULL);
+        for (int k = 0; k < sign_points_count; k++) {
+            if (!point_edge(f, k) || !row_defined(f, 2 * k + 1)) continue;
+            int ok = 1;
+            double x = point_approx(k), y = node_value(first, name, x, &ok);
+            if (ok) pl_marker(axes, x, y, PL_BLUE, 1);
+        }
+        for (int d = 0; d < 2; d++) for (int i = 0; i < study_counts[d]; i++) {
+            const StudyPoint *p = &study_points[d][i];
+            pl_marker(axes, p->x, p->y, p->color, 1);
+        }
+        /* Cinque tacche coprono il giro da -pi/g a pi/g. Le etichette
+         * esprimono le ascisse in unità di pi, senza arrotondare i quarti. */
+        if (trig_on) {
+            double at[5];
+            char label[5][64];
+            const char *names[5];
+            for (int k = 0; k < 5; k++) {
+                at[k] = (k - 2) * high / 2;
+                wide_text(wide_make((__int128)(k - 2) * trig_scale.den, 2 * (__int128)trig_scale.num), label[k], sizeof label[k]);
+                names[k] = label[k];
+            }
+            pl_set_xticks(axes, at, names, 5);
+        }
+        return;
+    }
 
     /* Dove il confronto non ha valore: una fascia grigia per ogni tratto di
      * righe consecutive in cui non è definito. Un punto solo, come uno zero
@@ -19889,14 +20206,197 @@ static int point_matters(const Formula *f, int k) {
     return truth[0] != truth[1] || truth[1] != truth[2];
 }
 
+/* Le figure del cerchio unitario per una richiesta risolta. Un giro
+ * con finestra ha due estremi distinti che occupano lo stesso punto. */
+typedef struct {
+    PlFigure *plot;      /* pagina posseduta dal motore, fino al prossimo enunciato */
+    long long turn;      /* l'angolo va da 2 turn pi a 2 (turn+1) pi */
+    int start, end;      /* verità della condizione ai due estremi del giro */
+} CircleTurn;
+
+/* Vista dell'ultimo insieme di soluzioni goniometrico ricontrollato. */
+typedef struct {
+    CircleTurn turns[MAX_TURNS]; /* prime count pagine possedute, in ordine */
+    int count, variable;         /* numero di figure; lettera dell'incognita */
+    Frac scale;                  /* g positivo nella sostituzione u=g x */
+    char angles[sizeof solution_text]; /* soluzioni nella lettera angolare prima di dividere per g */
+    int preimage_variable, preimage_degree; /* lettera e grado della potenza, oppure zero */
+    int requested;               /* richiesta periodica risolta, anche se il disegno manca */
+} CircleStudy;
+static CircleStudy circles;
+
+/* Libera anche una costruzione parziale: un disegno incompleto non si consegna. */
+static void circles_clear(void) {
+    for (int i = 0; i < circles.count; i++) pl_close(circles.turns[i].plot);
+    circles.count = circles.requested = circles.preimage_variable = circles.preimage_degree = 0;
+}
+
+/* Coordinate del punto all'angolo a, per il solo disegno. La verità degli
+ * archi e degli estremi viene dai segni esatti, mai da queste coordinate. */
+static void circle_xy(double a, double *x, double *y) {
+    Range sine, cosine;
+    range_sin_cos((Range){a, a}, &sine, &cosine);
+    *x = (cosine.low + cosine.high) / 2;
+    *y = (sine.low + sine.high) / 2;
+}
+
+/* Disegna l'arco orientato da a a b. La suddivisione determina soltanto
+ * la finezza della spezzata. Una soluzione isolata è disegnata a parte. */
+static void circle_stroke(PlAxes *axes, double a, double b, PlColor color, double width) {
+    double x[129], y[129];
+    int pieces = 1 + (int)((b - a) * 20);  /* al più 126 tratti in un giro */
+    for (int i = 0; i <= pieces; i++) circle_xy(a + (b - a) * i / pieces, &x[i], &y[i]);
+    pl_plot(axes, x, y, pieces + 1, color, width, NULL);
+}
+
+/* Evidenzia l'intervallo aperto tra le coordinate date; l'appartenenza
+ * degli estremi è rappresentata dai marcatori, oppure indicata nel testo. */
+static void solution_segment(PlAxes *axes, double low, double high) {
+    double ends[] = {low, high}, level[] = {0, 0};
+    pl_plot(axes, ends, level, 2, PL_GREEN, 4, NULL);
+}
+
+/* Legge un semicerchio dalla tabella in t. Da 0 a pi si usa t>=0 nel
+ * giro corrente; da pi a 2pi si usa t<=0 nel giro successivo. Si tagliano
+ * le coordinate per il disegno; segni e inclusione sono quelli delle righe. */
+static void circle_half(PlAxes *axes, PlAxes *line, const Formula *body, const double *edge, double pi, int upper) {
+    double lo = upper ? 0 : -pi, hi = upper ? pi : 0;
+    for (int i = 0; i <= sign_points_count; i++) {
+        double a = edge[i] < lo ? lo : edge[i], b = edge[i + 1] > hi ? hi : edge[i + 1];
+        double offset = upper ? 0 : 2;
+        if (b > a && sign_truth(body, sign_row[2 * i].sign)) {
+            circle_stroke(axes, a, b, PL_BLUE, 3.5);
+            solution_segment(line, offset + a / pi, offset + b / pi);
+        }
+        if (i == sign_points_count || edge[i + 1] <= lo || edge[i + 1] >= hi || !point_matters(body, i)) continue;
+        double x, y;
+        circle_xy(edge[i + 1], &x, &y);
+        int included = sign_truth(body, sign_row[2 * i + 1].sign);
+        pl_marker(axes, x, y, PL_BLUE, included);
+        pl_marker(line, offset + edge[i + 1] / pi, 0, PL_GREEN, included);
+    }
+}
+
+/* Per ogni punto che il conto per intervalli non ha potuto controllare,
+ * prova direttamente l'angolo esatto nell'espressione di partenza. La riga
+ * deve concordare in ciascun giro, anche quando il punto è una singolarità. */
+static int circle_rows_checked(const Formula *body, int name) {
+    for (int r = 0; r < sign_rows; r++) {
+        if (sign_row[r].confirmed) continue;
+        if (!(r % 2) || !sign_row[r].inside) return 0;
+        Angle angle = angle_of_point(r / 2);
+        if (failure || angle.kind != 0) { failure = NULL; return 0; }
+        for (long long j = window_first; j <= window_last; j++) {
+            Frac x = frac_div(frac_add(angle.turns, frac_int(2 * j)), trig_scale);
+            if (failure) { failure = NULL; return 0; }
+            window_turn = j;
+            int expected = sign_truth(body, sign_row[r].sign);
+            window_turn = 0;
+            if (angle_membership(body, name, x) != expected) return 0;
+        }
+    }
+    return 1;
+}
+
+/* Costruisce i cerchi della condizione risolta, uno per giro della finestra
+ * oppure uno che si ripete. Lo zero di t ha segni dati dai termini costanti;
+ * u=pi, escluso dalla sostituzione, ha il suo valore verificato in pi_truth.
+ * Il punto a destra mostra l'inizio; se alla fine del giro la finestra dà
+ * una risposta diversa, entrambi i valori sono riportati nella didascalia. */
+static void solution_circles(const Formula *body, int name, int pi_truth[][3]) {
+    int zero[MAX_CRITICAL];
+    double edge[MAX_POINTS + 2];
+    Range rad = range_pi();
+    double pi = (rad.low + rad.high) / 2;
+    long long first = windows ? circle_first_turn : 0, last = windows ? circle_last_turn : 0;
+    if (last < first) last = first;
+    if (last - first >= MAX_TURNS) return;
+    if (!circle_rows_checked(body, name)) return;
+    for (int i = 0; i < sign_polys; i++) {
+        if (sign_space[i] >= 0 || sign_kappa[i] >= 0) return;
+        zero[i] = (sign_poly[i].c[0] > 0) - (sign_poly[i].c[0] < 0);
+    }
+    edge[0] = -pi;
+    for (int i = 0; i < sign_points_count; i++)
+        edge[i + 1] = point_approx(i) * ((double)trig_scale.num / trig_scale.den);
+    edge[sign_points_count + 1] = pi;
+    circles_clear();
+    circles.variable = name;
+    circles.scale = trig_scale;
+    circles.angles[0] = '\0';
+    if (!solution_note[0]) {
+        if (strncmp(solution_text, "\\forall ", 8) == 0) snprintf(circles.angles, sizeof circles.angles, "%c\\in\\mathbb R", name == 'u' ? 'v' : 'u');
+        else write_solution_arcs(circles.angles, sizeof circles.angles, name == 'u' ? 'v' : 'u', frac_int(1));
+        if (failure) { failure = NULL; circles.angles[0] = '\0'; }
+    }
+    for (long long j = first; j <= last; j++) {
+        CircleTurn *turn = &circles.turns[circles.count++];
+        turn->turn = j;
+        turn->plot = pl_figure(3.8, 3.8);
+        PlAxes *axes = pl_add_axes(turn->plot, 1);
+        PlAxes *line = pl_add_axes(turn->plot, 0.1);
+        if (!line) { circles_clear(); break; }
+        /* La retta distingue gli estremi sovrapposti sul cerchio. Per il
+         * disegno va da 0 a 2; le tacche danno i valori esatti di x/pi. */
+        const double ticks[] = {0, 1, 2};
+        char labels[3][64], axis_name[16];
+        const char *tick_labels[] = {labels[0], labels[1], labels[2]};
+        for (int k = 0; k < 3; k++)
+            wide_text(wide_make((__int128)(2 * j + k) * trig_scale.den, trig_scale.num), labels[k], sizeof labels[k]);
+        snprintf(axis_name, sizeof axis_name, "%c / pi", name);
+        pl_set_title(line, axis_name);
+        pl_set_xlim(line, -0.07, 2.07);
+        pl_set_ylim(line, -1, 1);
+        pl_set_xticks(line, ticks, tick_labels, 3);
+        pl_set_yticks(line, NULL, NULL, 0);
+        pl_axhline(line, 0, PL_GRAY, 0.6, 0);
+        pl_set_box_square(axes);
+        pl_set_xlim(axes, -1.32, 1.32);
+        pl_set_ylim(axes, -1.32, 1.32);
+        pl_set_xticks(axes, NULL, NULL, 0);
+        pl_set_yticks(axes, NULL, NULL, 0);
+        pl_axhline(axes, 0, PL_GRAY, 0.5, 1);
+        pl_axvline(axes, 0, PL_GRAY, 0.5, 1);
+        circle_stroke(axes, -pi, pi, PL_GRAY, 1.2);
+        window_turn = j;
+        turn->start = sign_truth(body, zero);
+        circle_half(axes, line, body, edge, pi, 1);
+        pl_marker(axes, -1, 0, PL_BLUE, pi_truth[j - window_first][0]);
+        window_turn = windows ? j + 1 : 0;
+        turn->end = sign_truth(body, zero);
+        circle_half(axes, line, body, edge, pi, 0);
+        pl_marker(axes, 1, 0, PL_BLUE, turn->start);
+        pl_marker(line, 0, 0, PL_GREEN, turn->start);
+        pl_marker(line, 1, 0, PL_GREEN, pi_truth[j - window_first][0]);
+        pl_marker(line, 2, 0, PL_GREEN, turn->end);
+        pl_text(axes, 1.14, 0.08, "0");
+        pl_text(axes, 0, 1.1, "pi/2");
+        pl_text(axes, -1.14, 0.08, "pi");
+        pl_text(axes, 0, -1.21, "3pi/2");
+    }
+    window_turn = 0;
+}
+
+/* Imposta una retta per le soluzioni verificate. Il tratto sottile resta
+ * visibile dove la condizione è falsa; i tratti pieni si aggiungono sopra. */
+static PlAxes *solution_axis(SolutionPage *page, double low, double high) {
+    if (!page) return NULL;
+    PlAxes *axes = pl_add_axes(page->plot, 1);
+    pl_set_xlim(axes, low, high);
+    pl_set_ylim(axes, -1, 1);
+    pl_set_yticks(axes, NULL, NULL, 0);
+    pl_axhline(axes, 0, PL_GRAY, 0.8, 0);
+    return axes;
+}
+
 /* 18q. Costruisce in `figure` il grafico della condizione f nella variabile
- * name, dalla tabella dei segni appena riempita. Se la condizione ha più di
- * MAX_PANELS confronti, o manca la memoria, non lo costruisce. */
+ * name, dalla tabella dei segni appena riempita. I sistemi lunghi occupano
+ * più pagine con lo stesso asse e la stessa retta delle soluzioni. */
 static void sign_figure(const Formula *f, int name) {
-    const Formula *panel[MAX_PANELS + 1];
+    const Formula *panel[MAX_SIGN_ATOMS];
     int panels = 0;
-    comparisons_collect(f, panel, &panels);
-    if (panels == 0 || panels > MAX_PANELS) return;
+    comparisons_collect(f, panel, &panels, MAX_SIGN_ATOMS);
+    if (!panels) return;
 
     /* L'asse x: dal primo all'ultimo punto in cui cambia qualcosa, con un
      * margine; se non ce ne sono, un intervallo attorno allo zero. Non tutti
@@ -19913,6 +20413,13 @@ static void sign_figure(const Formula *f, int name) {
         if (!seen++) low = point_approx(k);
         high = point_approx(k);
     }
+    if (study_draw_curve)
+        for (int d = 0; d < 2; d++) for (int i = 0; i < study_counts[d]; i++) {
+            double at = study_points[d][i].x;
+            if (!seen || at < low) low = at;
+            if (!seen || at > high) high = at;
+            seen = 1;
+        }
     if (seen) {
         double margin = (high - low) / 2;
         if (margin < 2) margin = 2;
@@ -19928,16 +20435,170 @@ static void sign_figure(const Formula *f, int name) {
         low = -high;
     }
 
-    /* I pannelli dei confronti, poi la retta delle soluzioni. */
-    figure = pl_figure(6.4, 1.2 + 1.9 * panels);
-    if (!figure) return;
-    for (int k = 0; k <= panels; k++) {
-        char title[64];
-        PlAxes *axes = pl_add_axes(figure, k < panels ? 1 : 0.3);
-        if (!axes) { pl_close(figure); figure = NULL; return; }
-        if (k == panels) { figure_solutions(axes, f, low, high); break; }
-        snprintf(title, sizeof title, panels > 1 ? "comparison %d (green: where it holds)" : "green: where the comparison holds", k + 1);
-        figure_panel(axes, panel[k], name, low, high, title);
+    /* La richiesta interna per il grafico finale è sempre f(x)=0. La
+     * medesima tabella fornisce i bordi del dominio ma il pannello mostra
+     * l'intera curva, comprese le sue parti positive e negative. */
+    if (study_draw_curve) {
+        if (panels != 1) return;
+        figure = pl_figure(6.4, 3.8);
+        PlAxes *axes = pl_add_axes(figure, 1);
+        if (!axes) { solution_plots_clear(); return; }
+        char title[48];
+        snprintf(title, sizeof title, trig_on ? "y = f(%c)   |   ascisse in unita di pi" : "y = f(%c)", name);
+        figure_panel(axes, panel[0], name, low, high, title, 1);
+        return;
+    }
+
+    /* Ogni pagina resta leggibile anche nei sistemi con molti confronti. */
+    for (int first = 0; first < panels; first += MAX_PANELS) {
+        int count = panels - first < MAX_PANELS ? panels - first : MAX_PANELS;
+        double height = 1.2 + 1.9 * count;
+        PlFigure *plot;
+        if (!first) plot = figure = pl_figure(6.4, height);
+        else {
+            SolutionPage *page = solution_page(6.4, height);
+            plot = page ? page->plot : NULL;
+        }
+        if (!plot) { solution_plots_clear(); return; }
+        for (int k = 0; k <= count; k++) {
+            PlAxes *axes = pl_add_axes(plot, k < count ? 1 : 0.3);
+            if (!axes) { solution_plots_clear(); return; }
+            if (k == count) figure_solutions(axes, f, low, high);
+            else {
+                char title[64];
+                snprintf(title, sizeof title, panels > 1 ? "comparison %d (green: where it holds)" : "green: where the comparison holds", first + k + 1);
+                figure_panel(axes, panel[first + k], name, low, high, title, 0);
+            }
+        }
+    }
+}
+
+/* Registra la funzione di uno studio soltanto dalla tabella dell'enunciato
+ * originale risolto. Le tabelle ausiliarie, per esempio quelle di un singolo
+ * caso di un parametro, rappresentano un problema diverso. Una finestra
+ * periodica restringe l'esercizio sul segno ma lascia riconoscibile la
+ * funzione: dev'esserci un unico confronto oltre a quelli della finestra. */
+static void study_remember_function(const Formula *request) {
+    if (request->kind != F_SOLVE || !request->numbers.reals || request->numbers.bounded ||
+        request->numbers.holes || sign_atoms - windows != 1) return;
+    for (int i = 0; i < sign_atoms; i++) {
+        if (sign_atom[i].window) continue;
+        const Formula *f = sign_atom[i].source;
+        const Node *value = NULL;
+        if (f->right->kind == N_NUM && !f->right->value) value = f->left;
+        else if (f->left->kind == N_NUM && !f->left->value) value = f->right;
+        if (value && node_latex(value, study_expression, sizeof study_expression)) study_variable = request->variable;
+    }
+}
+
+/* La tabella citabile nello studio corrente. source è il numero della voce
+ * che l'ha stampata, compact_study_item quella in lavorazione (zero fuori dallo studio),
+ * reference la voce a cui rinviare. tree conserva l'operando originale per
+ * valore anche dopo il riuso dell'arena; used conta i nodi occupati. */
+static int compact_study_item;
+static const char *study_table_formula; /* solo l’enunciato originale, mai le tabelle ausiliarie */
+static struct {
+    int source, reference;       /* numeri di voce, zero in assenza di una tabella */
+    int variable, zero_left;     /* lettera e posizione dello zero come scritti */
+    unsigned used;
+    Node tree[256];              /* una copia troppo lunga lascia la tabella per esteso */
+} study_table;
+
+/* Copia un operando nell'archivio della tabella, in preordine. Se lo spazio
+ * finisce used supera la capienza e il chiamante scarta l'intera copia. */
+static Node *study_copy_operand(const Node *value) {
+    if (!value) return NULL;
+    if (study_table.used >= sizeof study_table.tree / sizeof *study_table.tree) {
+        study_table.used = sizeof study_table.tree / sizeof *study_table.tree + 1;
+        return NULL;
+    }
+    Node *copy = &study_table.tree[study_table.used++];
+    *copy = *value;
+    copy->a = study_copy_operand(value->a);
+    copy->b = study_copy_operand(value->b);
+    copy->c = study_copy_operand(value->c);
+    return copy;
+}
+
+/* Due confronti con zero possono leggere la stessa tabella se l'operando,
+ * il dominio, la variabile e l'ordine dei membri coincidono. Con una
+ * derivata conserviamo l'albero prima dell'espansione, incluse le condizioni
+ * della funzione originale. Il rinvio sostituisce solo il testo: ogni
+ * esercizio deve aver già superato i propri controlli e la rilettura. */
+static void study_reuse_table(const Formula *q, const Verdict *verdict) {
+    if (!compact_study_item || verdict->outcome != SOLVED || !verdict->proof || verdict->note ||
+        verdict->detail != solution_text || !excluded_text[0] || q->kind != F_SOLVE ||
+        !q->numbers.reals || q->numbers.bounded || q->numbers.holes || trig_on ||
+        sign_atoms != 1 || sign_atom[0].source != q->a) return;
+    for (int i = 0; i < sign_rows; i++)
+        if (sign_row[i].inside && !sign_row[i].confirmed) return;
+    const Formula *f = q->a;
+    const Node *value = f->left, *zero = f->right;
+    int zero_left = f->swapped;
+    if (zero->kind != N_NUM || zero->value) {
+        zero = f->left;
+        value = f->right;
+        zero_left = !zero_left;
+        if (zero->kind != N_NUM || zero->value) return;
+    }
+    if (derivative_signs) {
+        if (derivative_signs != 1 || !study_derivative || value != study_expansion) return;
+        value = study_derivative;
+    }
+    if (study_table.source && study_table.variable == q->variable &&
+        study_table.zero_left == zero_left && node_equal(study_table.tree, value)) {
+        study_table.reference = study_table.source;
+        return;
+    }
+    study_table.used = 0;
+    study_copy_operand(value);
+    study_table.variable = q->variable;
+    study_table.zero_left = zero_left;
+    study_table.source = study_table.used <= sizeof study_table.tree / sizeof *study_table.tree ? compact_study_item : 0;
+}
+
+/* Ricontrolla il segno stretto della derivata sul campione dell'intervallo
+ * r. Il confronto nella tabella è una differenza: se la derivata era a
+ * destra, si inverte il segno. Zero comprende anche un controllo incerto. */
+static int study_derivative_side(const Formula *f, int name, const SignRow *r, Node *derivative, Node *zero) {
+    int defined = 1, side = sign_compare(f, r->sign, &defined);
+    if (!defined || !r->confirmed || !side) return 0;
+    if (f->right == derivative) side = -side;
+    Formula strict = *f;
+    strict.kind = F_LESS;
+    strict.left = side < 0 ? derivative : zero;
+    strict.right = side < 0 ? zero : derivative;
+    return table_agrees(&strict, name, r->sample, NULL, 1) == 1 ? side : 0;
+}
+
+/* Classifica gli zeri della derivata richiesta nella sezione corrente solo
+ * per la curva dello studio e su tutta la retta. Il passaggio da - a + di
+ * f' dà un minimo locale, quello da + a - un massimo; un cambio di segno
+ * di f'' in un punto dove esiste dà un flesso. Ogni lato deve risultare
+ * definito e il segno stretto è ricontrollato nell'espressione originale. */
+static void study_derivative_zeros(const Formula *q, Node *expanded) {
+    if (q->kind != F_SOLVE || q->numbers.bounded || q->numbers.holes || trig_on ||
+        q->variable != study_variable || q->a->kind != F_EQUAL || solution_note[0]) return;
+    const Formula *f = q->a;
+    Node *other = f->left == expanded ? f->right : f->right == expanded ? f->left : NULL;
+    if (!other || other->kind != N_NUM || other->value) return;
+    int d = study_order - 1;
+    study_counts[d] = 0;
+    for (int k = 0; k < sign_points_count; k++) {
+        int row = 2 * k + 1, defined = 1;
+        if (!sign_row[row].confirmed || sign_compare(f, sign_row[row].sign, &defined) || !defined) continue;
+        int before = study_derivative_side(f, q->variable, &sign_row[row - 1], expanded, other);
+        int after = study_derivative_side(f, q->variable, &sign_row[row + 1], expanded, other);
+        if (!before || after != -before) continue;
+        int ok = 1;
+        double x = point_approx(k), y = node_value(study_derivative->a, q->variable, x, &ok);
+        if (!ok) continue;
+        StudyPoint *p = &study_points[d][study_counts[d]++];
+        p->color = d ? PL_ORANGE : before < 0 ? PL_GREEN : PL_RED;
+        p->x = x;
+        p->y = y;
+        p->label[0] = 0;
+        point_latex(k, q->variable, p->label, sizeof p->label);
     }
 }
 
@@ -20036,7 +20697,7 @@ static void row_where(int row, int name, int shown, const char *turn_text, char 
         Angle angle = row % 2 ? angle_of_point(row / 2) : (Angle){2, frac_int(0), frac_int(0), 0, 0};
         if (angle.kind != 2) {
             snprintf(where, size, "%c = ", name);
-            angle_latex(angle_turn(angle, frac_int(2 * window_turn)), frac_int(0), 0, where, size);
+            angle_latex(angle_turn(angle, frac_int(2 * window_turn)), trig_scale, frac_int(0), 0, where, size);
             return;
         }
         if (row % 2) point_latex(row / 2, shown, value, sizeof value); else wide_latex(r->sample, value, sizeof value);
@@ -20124,9 +20785,9 @@ static void periodic_solutions(const Formula *body, int name, int pi_truth[][3],
  * punto della dimostrazione da cui comincia la tabella, da cancellare se il
  * controllo non riesce. Riempie *verdict. */
 static void table_solutions(const Formula *body, int name, size_t opening, Verdict *verdict) {
-    int plain = sign_solution(body, name);
+    int plain = sign_solution(body, name, solution_text, sizeof solution_text);
     if (failure) { verdict->reason = failure; failure = NULL; proof_cut(opening); return; }
-    if (plain && !solution_reread(body, name)) {
+    if (plain && !solution_reread(body, name, solution_text)) {
         unjustified_steps++;
         proof_cut(opening);
         verdict->outcome = NOT_PROVED;
@@ -20140,6 +20801,22 @@ static void table_solutions(const Formula *body, int name, size_t opening, Verdi
         static char note[sizeof solution_note + 96];
         snprintf(note, sizeof note, "radici senza una scrittura con i radicali: le soluzioni scritte non sono state rilette%s", solution_note);
         verdict->note = note;
+    }
+    /* La stessa tabella letta al contrario indica dove la condizione
+     * fallisce, sempre nel dominio richiesto. Rileggiamo anche questa
+     * scrittura. I nomi ausiliari delle radici richiedono le note della
+     * dimostrazione: in quel caso i singoli intervalli restano nel registro. */
+    if (figures_wanted && explanations_wanted && !solution_note[0]) {
+        int memory = work_allocation_failed, stack = stack_exhausted;
+        Scratch mark = scratch_mark();
+        Formula opposite = {.kind = F_NOT, .a = (Formula *)body};
+        int readable = sign_solution(&opposite, name, excluded_text, sizeof excluded_text);
+        if (failure || solution_note[0] || (readable && !solution_reread(&opposite, name, excluded_text))) excluded_text[0] = 0;
+        solution_note[0] = 0;
+        failure = NULL;
+        work_allocation_failed = memory;
+        stack_exhausted = stack;
+        scratch_drop(mark);
     }
     verdict->proof = proof_text;
 }
@@ -20163,6 +20840,7 @@ static void decide_by_signs(const Formula *thesis, Verdict *verdict) {
     const NumberSet *set = &q->numbers;
     int every = q->kind == F_FORALL, solving = q->kind == F_SOLVE, name = q->variable, x = atom_var(name), shown = name;
     static int pi_truth[MAX_TURNS][3];
+    int pi_checked = 1;
     char pi_text[64] = "";
 
     /* 18p-11. Un enunciato con funzioni goniometriche della variabile è
@@ -20209,7 +20887,10 @@ static void decide_by_signs(const Formula *thesis, Verdict *verdict) {
             /* Il controllo con i numeri, nel punto x = (2j + 1) pi / g. */
             Range pi_point = range_div(range_mul(range_ratio(2 * window_turn + 1, 1), range_pi()), range_ratio(trig_scale.num, trig_scale.den));
             int seen = range_truth(body, name, pi_point, 1);
-            if (seen < 0 || seen == at_pi[0]) continue;
+            if (seen < 0 && figures_wanted && solving)
+                seen = angle_membership(body, name, frac_div(frac_int(2 * window_turn + 1), trig_scale));
+            if (seen < 0) { pi_checked = 0; continue; }
+            if (seen == at_pi[0]) continue;
             unjustified_steps++;
             trig_on = 0;
             window_turn = 0;
@@ -20260,6 +20941,31 @@ static void decide_by_signs(const Formula *thesis, Verdict *verdict) {
      * "esiste"; per un insieme di soluzioni servono tutte. */
     size_t opening = proof_length;
     int decided = -1, rechecked = 1;
+
+    /* La differenza fra i membri ha il segno del confronto nello stesso
+     * dominio. Per i sistemi si mantiene l'ordine di lettura, anche quando
+     * il lettore ha scambiato i membri di un > o di un maggiore o uguale. */
+    const Formula *shown_comparisons[MAX_SIGN_ATOMS];
+    int shown_count = 0;
+    if (solving && !trig_on && figures_wanted && explanations_wanted) {
+        comparisons_collect(body, shown_comparisons, &shown_count, MAX_SIGN_ATOMS);
+        const Formula *only = shown_count == 1 ? shown_comparisons[0] : NULL;
+        const Node *right = only ? (only->swapped ? only->left : only->right) : NULL;
+        if (compact_proofs && right && right->kind == N_NUM && !right->value) {
+            proof_add("Nella tabella $D_{1}$ indica il membro sinistro del confronto, dove è definito.\n\n");
+        } else {
+            proof_add("\\textbf{Confronto con zero.} Per ogni confronto sottraiamo il secondo membro dal primo, "
+                      "nei punti in cui entrambi sono definiti. ");
+            for (int c = 0; c < shown_count; c++) {
+                const Formula *f = shown_comparisons[c];
+                proof_add("\\[D_{%d}=\\left(", c + 1);
+                put_node(f->swapped ? f->right : f->left, 0);
+                proof_add("\\right)-\\left(");
+                put_node(f->swapped ? f->left : f->right, 0);
+                proof_add("\\right),\\qquad D_{%d}%s0.\\]\n", c + 1, comparison_latex(f));
+            }
+        }
+    }
     if (trig_on) {
         /* La sostituzione, detta al lettore: da qui la tabella è in t. */
         char angle[48] = "x";
@@ -20269,7 +20975,7 @@ static void decide_by_signs(const Formula *thesis, Verdict *verdict) {
         proof_add("\\textbf{Substitution.} Put $u = %s$ and $t = \\tan\\frac{u}{2}$: then $\\sin u = \\frac{2t}{1 + t^{2}}$ and "
                   "$\\cos u = \\frac{1 - t^{2}}{1 + t^{2}}$, and every comparison becomes one between expressions in $t$. As $u$ runs "
                   "over one turn, from $-\\pi$ to $\\pi$, $t$ runs once over the whole real line; the point $u = \\pi$, where $t$ has no "
-                  "value, is checked apart. The statement has period $2\\pi$ in $u$.\n\n", angle);
+                  "value, is checked apart. The trigonometric expressions repeat after $2\\pi$ in $u$.\n\n", angle);
     }
     proof_add("\\textbf{Sign table.} Each comparison counts as false where one of its sides has no value. "
               "Its truth can change only where one of these expressions in $%c$ is zero: ", shown);
@@ -20289,7 +20995,7 @@ static void decide_by_signs(const Formula *thesis, Verdict *verdict) {
         if (window_turn) {
             /* Il giro, come multiplo di pi da aggiungere al valore di x. */
             snprintf(turn_text, sizeof turn_text, window_turn < 0 ? " - " : " + ");
-            angle_latex((Angle){0, frac_int(window_turn < 0 ? -2 * window_turn : 2 * window_turn), frac_int(0), 0, 0}, frac_int(0), 0, turn_text, sizeof turn_text);
+            angle_latex((Angle){0, frac_int(window_turn < 0 ? -2 * window_turn : 2 * window_turn), frac_int(0), 0, 0}, trig_scale, frac_int(0), 0, turn_text, sizeof turn_text);
         }
         if (windows)
             proof_add("\\item[] With $u$ from $%lld\\pi$ to $%lld\\pi$%s:\n", 2 * window_turn - 1, 2 * window_turn + 1,
@@ -20300,6 +21006,13 @@ static void decide_by_signs(const Formula *thesis, Verdict *verdict) {
             int truth = sign_truth(body, r->sign);
             proof_add("\\item ");
             put_row(row, shown);
+            for (int c = 0; c < shown_count; c++) {
+                const Formula *f = shown_comparisons[c];
+                int defined = 1, sign = sign_compare(f, r->sign, &defined);
+                if (f->swapped) sign = -sign;
+                if (defined) proof_add(", $D_{%d}%s0$", c + 1, sign < 0 ? "<" : sign > 0 ? ">" : "=");
+                else proof_add(", $D_{%d}$ non definita", c + 1);
+            }
             if (body->kind == F_IFF)
                 proof_add(": the left side is %s, the right side is %s.\n", sign_truth(body->a, r->sign) ? "true" : "false", sign_truth(body->b, r->sign) ? "true" : "false");
             else
@@ -20317,7 +21030,7 @@ static void decide_by_signs(const Formula *thesis, Verdict *verdict) {
         /* In un enunciato periodico, il punto lasciato fuori dalla tabella. */
         if (trig_on && decided < 0) {
             pi_text[0] = '\0';
-            angle_latex((Angle){0, frac_int(2 * window_turn + 1), frac_int(0), 0, 0}, frac_int(0), 0, pi_text, sizeof pi_text);
+            angle_latex((Angle){0, frac_int(2 * window_turn + 1), frac_int(0), 0, 0}, trig_scale, frac_int(0), 0, pi_text, sizeof pi_text);
             proof_add("\\item $%c = %s$, where $t$ has no value", name, pi_text);
             if (body->kind == F_IFF) proof_add(": the left side is %s, the right side is %s.\n", at_pi[1] ? "true" : "false", at_pi[2] ? "true" : "false");
             else proof_add(": the condition %s.\n", at_pi[0] ? "holds" : "fails");
@@ -20338,19 +21051,28 @@ static void decide_by_signs(const Formula *thesis, Verdict *verdict) {
 
     /* Il grafico, se serve: della condizione, o del primo membro quando
      * l'enunciato la confronta con il suo risultato. Si fa solo se il conto
-     * con i numeri ha confermato ogni riga che deve confermare (must), anche
+     * con i numeri ha confermato ogni riga del dominio, anche
      * quelle dopo la riga che ha deciso. Di una condizione periodica si
      * disegna un periodo; di una ristretta a un intervallo (18p-14), che si
      * legge un giro alla volta, il grafico non c'è ancora. */
     int drawable = figures_wanted && !windows;
     for (int row = 0; row < sign_rows; row++)
-        if (sign_row[row].inside && sign_row[row].must && !sign_row[row].confirmed) drawable = 0;
+        if (sign_row[row].inside && !sign_row[row].confirmed) drawable = 0;
+    if (study_draw_curve && trig_on && !windows)
+        drawable = figures_wanted && pi_checked && circle_rows_checked(body, name);
     if (drawable) sign_figure(body->kind == F_IFF && !solving ? body->a : body, name);
 
     /* Un insieme di soluzioni: lo si legge dalla tabella, e ciò che si è
      * scritto lo si rilegge. Se una radice non ha una scrittura con i
      * radicali la rilettura non si può fare, e il verdetto lo dice. */
-    if (solving && trig_on) { periodic_solutions(body, name, pi_truth, opening, verdict); return; }
+    if (solving && trig_on) {
+        periodic_solutions(body, name, pi_truth, opening, verdict);
+        if (figures_wanted && !study_draw_curve && verdict->outcome == SOLVED) {
+            if (pi_checked) solution_circles(body, name, pi_truth);
+            circles.requested = 1;
+        }
+        return;
+    }
     if (solving) { table_solutions(body, name, opening, verdict); return; }
 
     /* Il verdetto. "Per ogni" è vero se nessuna riga lo smentisce, "esiste"
@@ -20359,6 +21081,808 @@ static void decide_by_signs(const Formula *thesis, Verdict *verdict) {
     if (decided >= 0) proof_add("At this value the condition %s.", every ? "fails" : "holds");
     else proof_add("The condition %s on every row, hence for every value of $%c$ in the set.", every ? "holds" : "fails", shown);
     claim_verdict(verdict, holds, negated, decided >= 0 ? where : NULL);
+}
+
+/* 18p-16. Oltre le frazioni della tabella: una funzione analitica monotona.
+ * linear è la pendenza della parte affine; variation è la somma di |ca|
+ * per i termini c sin(ax+b) e c cos(ax+b); exponential è il verso comune
+ * dei termini esponenziali non costanti (0 se assenti). Sono numeri esatti.
+ * Un'istanza descrive la differenza dei due membri su tutta la retta. */
+typedef struct {
+    Frac linear, variation;
+    int exponential;
+} SlopeBounds;
+
+/* Accumula il contributo di factor*n alla derivata. La regola della catena
+ * limita in modulo ogni derivata goniometrica con |ca|. Per c B^(ax+b),
+ * B>0, il segno è quello di ca ln B, noto anche senza calcolare ln B. */
+static int slope_bounds(const Node *n, int x, Frac factor, SlopeBounds *bounds) {
+    Frac a, scale;
+    if (global_slope(n, x, &a)) {
+        bounds->linear = frac_add(bounds->linear, frac_mul(a, factor));
+        return !failure;
+    }
+    if (n->kind == N_NEG)
+        return slope_bounds(n->a, x, frac_neg(factor), bounds);
+    if (n->kind == N_ADD || n->kind == N_SUB)
+        return slope_bounds(n->a, x, factor, bounds) && slope_bounds(n->b, x, n->kind == N_ADD ? factor : frac_neg(factor), bounds);
+    const Node *term = scaled_operand(n, &scale);
+    if (term)
+        return slope_bounds(term, x, frac_mul(scale, factor), bounds);
+    if (n->kind == N_CALL && (n->op == FN_SIN || n->op == FN_COS) && global_slope(n->a, x, &a)) {
+        a = frac_mul(a, factor);
+        bounds->variation = frac_add(bounds->variation, a.num < 0 ? frac_neg(a) : a);
+        return !failure;
+    }
+    if (n->kind != N_POW || !global_slope(n->b, x, &a))
+        return 0;
+    int base_sign;
+    if (n->a->kind == N_VAR && n->a->name == 'e' && x != 'e')
+        base_sign = 1;
+    else {
+        Frac base;
+        if (!literal_fraction(n->a, &base) || base.num <= 0)
+            return 0;
+        base_sign = frac_cmp(base, frac_int(1));
+    }
+    int direction = base_sign * ((a.num > 0) - (a.num < 0)) * ((factor.num > 0) - (factor.num < 0));
+    if (direction && bounds->exponential && direction != bounds->exponential)
+        return 0;
+    if (direction)
+        bounds->exponential = direction;
+    return !failure;
+}
+
+/* Segno rigoroso del divario sinistra-destra nel razionale q; se gli
+ * intervalli contengono zero tenta solo un'uguaglianza esatta nell'albero
+ * originale. Ritorna 0 se nessuno dei due controlli decide. */
+static int gap_at(const Formula *f, int x, Frac q, int *sign) {
+    int absent = 0;
+    Range p = range_ratio(q.num, q.den);
+    Range a = node_range(f->left, x, p, &absent), b = node_range(f->right, x, p, &absent);
+    if (absent || !range_known(a) || !range_known(b))
+        return 0;
+    if (range_side(range_sub(a, b), sign))
+        return 1;
+    Formula eq = {.kind = F_EQUAL, .left = f->left, .right = f->right};
+    int equal = numeric_holds_at(&eq, x, q, 0) && !failure;
+    failure = NULL;
+    if (equal)
+        *sign = 0;
+    return equal;
+}
+
+/* Istanza di uno zero isolato: left e right hanno segni opposti; se
+ * coincidono lo zero è il razionale esatto in entrambi i campi.
+ * radius conserva gli estremi interi iniziali per mostrarne i segni. */
+typedef struct {
+    Frac left, right;
+    long long radius;
+} RootBracket;
+
+/* Trova due segni stretti opposti e restringe l'intervallo con bisezione.
+ * Un cambio di segno serve anche quando la griglia contiene la radice
+ * esatta: prova che la funzione analitica monotona non è costante. */
+static int bracket_zero(const Formula *gap, int x, int direction, RootBracket *bracket) {
+    int left_sign, right_sign, found = 0;
+    for (long long radius = 1; radius <= (1LL << 20); radius *= 2) {
+        bracket->left = frac_int(-radius);
+        bracket->right = frac_int(radius);
+        if (gap_at(gap, x, bracket->left, &left_sign) && gap_at(gap, x, bracket->right, &right_sign) && left_sign == -direction &&
+            right_sign == direction) {
+            bracket->radius = radius;
+            found = 1;
+            break;
+        }
+    }
+    if (!found)
+        return 0;
+    for (int i = 0; i < 36; i++) {
+        Frac mid = frac_div(frac_add(bracket->left, bracket->right), frac_int(2));
+        int sign;
+        if (failure || !gap_at(gap, x, mid, &sign))
+            break;
+        if (!sign) {
+            bracket->left = bracket->right = mid;
+            break;
+        }
+        if (sign == direction)
+            bracket->right = mid;
+        else
+            bracket->left = mid;
+    }
+    return !failure;
+}
+
+/* Valore di un confronto normalizzato quando il segno sinistra-destra
+ * è già noto. Non applicare in punti esclusi dal dominio. */
+static int comparison_at_sign(FormulaKind kind, int sign) {
+    return kind == F_EQUAL ? sign == 0 : kind == F_DISTINCT ? sign != 0 : kind == F_LESS ? sign < 0 : sign <= 0;
+}
+
+/* Pannelli cartesiani per un confronto continuo quando il metodo ha già
+ * determinato gli intervalli. Il chiamante aggiunge le fasce e gli estremi
+ * esatti. Nello studio finale basta il pannello della funzione. */
+static PlAxes *analytic_axes(const Formula *f, int x, double lo, double hi, PlAxes **line) {
+    *line = NULL;
+    PlFigure *plot;
+    if (study_draw_curve)
+        plot = figure = pl_figure(6.4, 3.8);
+    else {
+        SolutionPage *page = solution_page(6.4, 3.6);
+        if (!page)
+            return NULL;
+        snprintf(page->caption, sizeof page->caption,
+                 "In verde i valori di $%c$ che verificano il confronto nella finestra mostrata. Gli estremi pieni sono inclusi.", x);
+        plot = page->plot;
+    }
+    PlAxes *axes = pl_add_axes(plot, 1);
+    if (!axes)
+        return NULL;
+    const Node *first = f->swapped ? f->right : f->left, *second = f->swapped ? f->left : f->right;
+    if (study_draw_curve && first->kind == N_NUM && !first->value) {
+        const Node *swap = first;
+        first = second;
+        second = swap;
+    }
+    double at[FIGURE_SAMPLES], a[FIGURE_SAMPLES], b[FIGURE_SAMPLES], bottom = 0, top = 0;
+    for (int i = 0; i < FIGURE_SAMPLES; i++) {
+        int ok = 1;
+        at[i] = lo + (hi - lo) * i / (FIGURE_SAMPLES - 1);
+        a[i] = node_value(first, x, at[i], &ok);
+        b[i] = node_value(second, x, at[i], &ok);
+        if (!ok)
+            return NULL;
+        if (a[i] < bottom)
+            bottom = a[i];
+        if (a[i] > top)
+            top = a[i];
+        if (b[i] < bottom)
+            bottom = b[i];
+        if (b[i] > top)
+            top = b[i];
+    }
+    double margin = (top - bottom) * 0.1 + 0.1;
+    pl_set_xlim(axes, lo, hi);
+    pl_set_ylim(axes, bottom - margin, top + margin);
+    pl_axhline(axes, 0, PL_BLACK, 0.7, 0);
+    pl_axvline(axes, 0, PL_GRAY, 0.5, 0);
+    pl_plot(axes, at, a, FIGURE_SAMPLES, PL_BLUE, 1.5, study_draw_curve ? NULL : "primo membro");
+    if (study_draw_curve)
+        return axes;
+    pl_plot(axes, at, b, FIGURE_SAMPLES, PL_ORANGE, 1.2, "secondo membro");
+    pl_legend(axes);
+    *line = pl_add_axes(plot, 0.22);
+    if (!*line)
+        return NULL;
+    pl_set_xlim(*line, lo, hi);
+    pl_set_ylim(*line, -1, 1);
+    pl_set_yticks(*line, NULL, NULL, 0);
+    pl_axhline(*line, 0, PL_GRAY, 0.7, 0);
+    return axes;
+}
+
+/* Evidenzia l'intervallo nella curva e sulla retta. L'appartenenza dei
+ * bordi viene indicata separatamente, anche per una soluzione isolata. */
+static void analytic_span(PlAxes *axes, PlAxes *line, double lo, double hi) {
+    if (!line || hi <= lo)
+        return;
+    pl_axvspan(axes, lo, hi, PL_GREEN);
+    solution_segment(line, lo, hi);
+}
+
+/* Registra per lo studio finale il membro confrontato con zero, prima che
+ * il motore liberi l'albero. La variabile resta nulla se la forma è ambigua. */
+static void analytic_study_function(const Formula *f, int x) {
+    if (!study_read_curve)
+        return;
+    const Node *n = f->left;
+    if (!(f->right->kind == N_NUM && !f->right->value)) {
+        if (n->kind != N_NUM || n->value)
+            return;
+        n = f->right;
+    }
+    if (node_latex(n, study_expression, sizeof study_expression))
+        study_variable = x;
+}
+
+/* Il capitolo 27 fornisce la derivata da mostrare accanto alla stima. */
+static Node *derive(const Node *f, int x);
+
+/* Estremo decimale a nove cifre arrotondato verso l'esterno con la sola
+ * divisione intera. I valori isolati da bracket_zero sono entro 2^20. */
+static void decimal_bound(Frac q, int upper, char *out, size_t size) {
+    const long long unit = 1000000000;
+    __int128 scaled = (__int128)q.num * unit;
+    long long n = (long long)(scaled / q.den);
+    if (scaled % q.den)
+        n += upper ? (scaled > 0) : -(scaled < 0);
+    long long magnitude = n < 0 ? -n : n;
+    snprintf(out, size, "%s%lld.%09lld", n < 0 ? "-" : "", magnitude / unit, magnitude % unit);
+}
+
+/* Dato il cambio di segno unico risolve qualsiasi confronto con zero.
+ * Per una radice implicita la lettera r è definita dal teorema di esistenza
+ * e unicità e dall'intervallo razionale. La condizione stampata è riletta
+ * in tre posizioni (prima, sulla radice e dopo), confrontandola con i segni
+ * matematici della funzione: nessuna approssimazione decide l'inclusione. */
+static int monotone_solutions(const Formula *f, int x, Verdict *verdict) {
+    SlopeBounds bounds = {frac_int(0), frac_int(0), 0};
+    const Node *first = f->swapped ? f->right : f->left, *second = f->swapped ? f->left : f->right;
+    if (!slope_bounds(first, x, frac_int(1), &bounds) || !slope_bounds(second, x, frac_int(-1), &bounds) || failure)
+        return 0;
+    int lower = frac_cmp(bounds.linear, bounds.variation);
+    int upper = frac_cmp(bounds.linear, frac_neg(bounds.variation));
+    int dir, strict;
+    if (lower >= 0 && bounds.exponential >= 0) {
+        dir = 1;
+        strict = lower > 0 || bounds.exponential > 0;
+    } else if (upper <= 0 && bounds.exponential <= 0) {
+        dir = -1;
+        strict = upper < 0 || bounds.exponential < 0;
+    } else {
+        return 0;
+    }
+    int canonical = f->swapped ? -dir : dir;
+    RootBracket bracket;
+    if (!bracket_zero(f, x, canonical, &bracket))
+        return 0;
+    int exact = !frac_cmp(bracket.left, bracket.right);
+    int root_letter = x == 'r' ? 's' : 'r';
+    char root[96] = "", left[96] = "", right[96] = "";
+    if (exact)
+        wide_latex((Wide){bracket.left.num, bracket.left.den}, root, sizeof root);
+    else {
+        snprintf(root, sizeof root, "%c", root_letter);
+        decimal_bound(bracket.left, 0, left, sizeof left);
+        decimal_bound(bracket.right, 1, right, sizeof right);
+    }
+    const char *relation = f->kind == F_EQUAL      ? "="
+                           : f->kind == F_DISTINCT ? "\\ne"
+                           : f->kind == F_LESS     ? (canonical > 0 ? "<" : ">")
+                                                   : (canonical > 0 ? "\\le" : "\\ge");
+    snprintf(solution_text, sizeof solution_text, "%c %s %s", x, relation, root);
+    const Formula *written = condition_reread(solution_text);
+    if (!written || written->kind != f->kind)
+        return 0;
+    const Node *anchor = written->swapped ? written->left : written->right;
+    const Node *letter = written->swapped ? written->right : written->left;
+    Frac rational;
+    if (letter->kind != N_VAR || letter->name != x ||
+        (exact ? !literal_fraction(anchor, &rational) || frac_cmp(rational, bracket.left)
+               : anchor->kind != N_VAR || anchor->name != root_letter))
+        return 0;
+    for (int sign = -1; sign <= 1; sign++) {
+        if (comparison_at_sign(written->kind, written->swapped ? -sign : sign) != comparison_at_sign(f->kind, canonical * sign))
+            return 0;
+    }
+    proof_reset();
+    proof_add("Riportiamo il confronto a $F(%c)=", x);
+    put_node(first, 0);
+    if (second->kind != N_NUM || second->value) {
+        proof_add("-\\left(");
+        put_node(second, 0);
+        proof_add("\\right)");
+    }
+    proof_add("$. Per derivazione $F'(%c)=", x);
+    put_node(derive(node_new(N_SUB, (Node *)first, (Node *)second), x), 0);
+    proof_add("$. ");
+    char linear[96] = "", variation[96] = "";
+    wide_latex((Wide){bounds.linear.num, bounds.linear.den}, linear, sizeof linear);
+    wide_latex((Wide){bounds.variation.num, bounds.variation.den}, variation, sizeof variation);
+    if (bounds.variation.num)
+        proof_add("Nella derivata la parte affine contribuisce $%s$ e il contributo dei seni e coseni è compreso fra "
+                  "$-%s$ e $%s$, perché il loro valore assoluto è al più uno. ",
+                  linear, variation, variation);
+    if (bounds.exponential)
+        proof_add("Ogni termine esponenziale ha derivata di segno %s, dalla regola $(B^{u})'=B^{u}\\ln(B)u'$. ",
+                  bounds.exponential > 0 ? "positivo" : "negativo");
+    const char *derivative_sign = dir > 0 ? (strict ? ">" : "\\ge") : (strict ? "<" : "\\le");
+    const char *order = dir > 0 ? "<" : ">";
+    proof_add("Dunque $F' %s 0$ su tutta la retta. Siccome $F(-%lld)%s0%s F(%lld)$, per continuità esiste uno zero. ",
+              derivative_sign, bracket.radius, order, order, bracket.radius);
+    if (strict)
+        proof_add("La funzione è strettamente %s, quindi lo zero è unico. ", dir > 0 ? "crescente" : "decrescente");
+    else
+        proof_add("Se la funzione prendesse due volte lo stesso valore, per monotonia sarebbe costante fra quei due punti. "
+                  "Essendo analitica sarebbe allora costante su tutta la retta, mentre i segni agli estremi sono opposti. Lo zero è unico. ");
+    static char note[320];
+    if (exact)
+        proof_add("Sostituendo $%c=%s$ si ottiene esattamente zero. ", x, root);
+    else {
+        snprintf(note, sizeof note, "%c è l'unico zero, %s < %c < %s", root_letter, left, root_letter, right);
+        proof_add("Per bisezione, con segni opposti verificati agli estremi, $%s < %c < %s$. ", left, root_letter, right);
+    }
+    proof_add("Perciò $%s$. $\\Box$", solution_text);
+    *verdict = (Verdict){.outcome = SOLVED,
+                         .method = "per monotonia e isolamento dello zero",
+                         .detail = solution_text,
+                         .note = exact ? NULL : note,
+                         .proof = proof_text,
+                         .reason = "il certificato della tabella razionale non descrive la monotonia trascendente"};
+    if (figures_wanted) {
+        double root_x = ((double)bracket.left.num / bracket.left.den + (double)bracket.right.num / bracket.right.den) / 2;
+        double lo = root_x - 2, hi = root_x + 2;
+        PlAxes *line;
+        PlAxes *axes = analytic_axes(f, x, lo, hi, &line);
+        if (!axes)
+            solution_plots_clear();
+        else if (line) {
+            if (comparison_at_sign(f->kind, -canonical))
+                analytic_span(axes, line, lo, root_x);
+            if (comparison_at_sign(f->kind, canonical))
+                analytic_span(axes, line, root_x, hi);
+            pl_marker(line, root_x, 0, PL_GREEN, comparison_at_sign(f->kind, 0));
+        }
+    }
+    analytic_study_function(f, x);
+    return 1;
+}
+
+/* Ritorna una copia di tree in cui ogni sotto-albero scritto come h è la
+ * lettera t. */
+static Node *replace_subtree(const Node *tree, const Node *h, Node *t) {
+    if (!tree)
+        return NULL;
+    if (node_equal(tree, h))
+        return t;
+    Node *copy = node_new(tree->kind, replace_subtree(tree->a, h, t), replace_subtree(tree->b, h, t));
+    copy->value = tree->value;
+    copy->name = tree->name;
+    copy->op = tree->op;
+    copy->c = replace_subtree(tree->c, h, t);
+    return copy;
+}
+
+/* Le operazioni puntuali conservano un periodo comune, anche per il dominio
+ * di una divisione. Ogni occorrenza libera di x deve essere protetta da un
+ * seno o coseno con argomento affine su tutta R. Il MCD razionale delle
+ * frequenze dà un periodo 2 pi / g, senza pretendere che sia il minimo. */
+static int periodic_frequency(const Node *n, int x, Frac *frequency) {
+    if (!n || !node_uses_letter(n, x))
+        return 1;
+    if (n->kind == N_CALL && (n->op == FN_SIN || n->op == FN_COS)) {
+        Frac slope;
+        if (global_slope(n->a, x, &slope)) {
+            if (slope.num < 0)
+                slope = frac_neg(slope);
+            if (slope.num) {
+                Frac g = *frequency;
+                *frequency =
+                    !g.num ? slope
+                           : frac_make(gcd128((__int128)g.num * slope.den, (__int128)slope.num * g.den), (__int128)g.den * slope.den);
+            }
+            return !failure;
+        }
+    }
+    if (n->kind != N_ADD && n->kind != N_SUB && n->kind != N_NEG && n->kind != N_MUL && n->kind != N_DIV && n->kind != N_POW &&
+        n->kind != N_CALL)
+        return 0;
+    return periodic_frequency(n->a, x, frequency) && periodic_frequency(n->b, x, frequency);
+}
+
+/* Cerca un cambio v=x^d con d pari positivo. Il chiamante verifica che
+ * nessuna x sia rimasta fuori dal sottoalbero sostituito. */
+static const Node *even_power(const Node *n, int x) {
+    if (!n)
+        return NULL;
+    if (n->kind == N_POW && n->a->kind == N_VAR && n->a->name == x && n->b->kind == N_NUM && n->b->value >= 2 &&
+        n->b->value <= MAX_UNI && !(n->b->value % 2))
+        return n;
+    const Node *found = even_power(n->a, x);
+    return found ? found : even_power(n->b, x);
+}
+
+/* Riconosce operazioni definite e continue per tutti i valori reali delle
+ * lettere. Serve sia per tracciare una spezzata sia prima di semplificare
+ * il radicando di una famiglia: cancellare k/k perderebbe il buco in k=0. */
+static int entire_curve(const Node *n) {
+    if (n->kind == N_NUM || n->kind == N_VAR)
+        return 1;
+    if (n->kind == N_NEG || (n->kind == N_CALL && (n->op == FN_SIN || n->op == FN_COS)))
+        return entire_curve(n->a);
+    if (n->kind == N_ADD || n->kind == N_SUB || n->kind == N_MUL)
+        return entire_curve(n->a) && entire_curve(n->b);
+    if (n->kind == N_POW)
+        return n->b->kind == N_NUM && n->b->value > 0 && entire_curve(n->a);
+    Frac q;
+    return n->kind == N_DIV && literal_fraction(n->b, &q) && q.num && entire_curve(n->a);
+}
+
+/* Scrive le coordinate razionali di un estremo dopo averlo elevato alla
+ * potenza pari. Il segno della radice identifica il semiasse. */
+static int inverse_offset(const Node *n, int degree, int k, Frac period, int *negative, Frac *offset) {
+    *negative = n->kind == N_NEG;
+    if (*negative)
+        n = n->a;
+    if (n->kind != N_CALL || n->op != FN_ROOT || n->b->kind != N_NUM || n->b->value != degree)
+        return 0;
+    Frac step;
+    Rat start;
+    Num q;
+    if (!entire_curve(n->a) || !family_period(n->a, k, &step, &start) || frac_cmp(step, period))
+        return 0;
+    if (!rat_number(rat_div(start, rat_atom(atom_var(VAR_PI))), &q) || q.im.num || failure)
+        return 0;
+    *offset = q.re;
+    return 1;
+}
+
+/* Un intervallo proposto in un semiasse: lo e hi misurano v/pi nel
+ * primo giro, closed indica l'inclusione dei due estremi. */
+typedef struct {
+    Frac lo, hi;
+    int negative, closed_lo, closed_hi;
+} InverseBand;
+
+/* Rilegge una disgiunzione di punti e intervalli di radici. Il periodo e
+ * l'immagine del semiasse devono coincidere prima di confrontare le celle. */
+static int read_inverse_bands(const Formula *f, int x, int degree, int k, Frac period, InverseBand *bands, int *count) {
+    if (f->kind == F_OR)
+        return read_inverse_bands(f->a, x, degree, k, period, bands, count) &&
+               read_inverse_bands(f->b, x, degree, k, period, bands, count);
+    Family item;
+    if (*count >= 2 * MAX_ARCS || !family_read(f, x, k, 0, &item) || item.holes)
+        return 0;
+    InverseBand *b = &bands[(*count)++];
+    Frac l, h;
+    int other;
+    if (!inverse_offset(item.low, degree, k, period, &b->negative, &l) || !inverse_offset(item.high, degree, k, period, &other, &h) ||
+        b->negative != other)
+        return 0;
+    b->lo = b->negative ? h : l;
+    b->hi = b->negative ? l : h;
+    b->closed_lo = b->negative ? item.high_closed : item.low_closed;
+    b->closed_hi = b->negative ? item.low_closed : item.high_closed;
+    return b->lo.num >= 0 && frac_cmp(b->lo, b->hi) <= 0 && frac_cmp(b->hi, period) <= 0;
+}
+
+/* Appartenenza a un periodo della famiglia proposta. Per v=T contano
+ * anche i punti iniziali del giro successivo; per v=0 i semiassi coincidono. */
+static int inverse_member(const InverseBand *bands, int count, int negative, Frac at, Frac period) {
+    for (int i = 0; i < count; i++) {
+        const InverseBand *b = &bands[i];
+        if (at.num && b->negative != negative)
+            continue;
+        int left = frac_cmp(at, b->lo), right = frac_cmp(at, b->hi);
+        if ((left > 0 || (!left && b->closed_lo)) && (right < 0 || (!right && b->closed_hi)))
+            return 1;
+        if (!frac_cmp(at, period) && !b->lo.num && b->closed_lo && (b->hi.num || b->closed_hi))
+            return 1;
+    }
+    return 0;
+}
+
+/* Ordinamento esatto delle frontiere razionali per la lettura delle celle. */
+static int fraction_order(const void *a, const void *b) { return frac_cmp(*(const Frac *)a, *(const Frac *)b); }
+
+/* Confronta gli archi con la condizione originale, anche nel punto pi
+ * escluso dalla tangente e alla giunzione del periodo. Fra le frontiere
+ * già isolate dalla tabella basta un solo punto per intervallo aperto. */
+static int angular_solution_checked(const Formula *condition, int v, Frac scale, Frac period) {
+    Frac edges[2 * MAX_ARCS + 3];
+    InverseBand bands[MAX_ARCS];
+    int count = 0;
+    edges[count++] = frac_int(0);
+    edges[count++] = frac_div(frac_int(1), scale);
+    edges[count++] = period;
+    for (int i = 0; i < trig_arcs; i++) {
+        const Arc *arc = &trig_arc[i];
+        if (arc->from.kind || arc->to.kind)
+            return 0;
+        Frac lo = frac_div(arc->from.turns, scale), hi = frac_div(arc->to.turns, scale);
+        if (lo.num < 0 || frac_cmp(lo, hi) > 0 || frac_cmp(hi, period) > 0 || (!frac_cmp(hi, period) && arc->to_closed))
+            return 0;
+        bands[i] = (InverseBand){lo, hi, 0, arc->from_closed, arc->to_closed};
+        edges[count++] = lo;
+        edges[count++] = hi;
+    }
+    qsort(edges, (size_t)count, sizeof *edges, fraction_order);
+    for (int i = 0; i < count; i++) {
+        if (i && !frac_cmp(edges[i - 1], edges[i]))
+            continue;
+        for (int mid = 0; mid <= (i > 0); mid++) {
+            Frac at = mid ? frac_div(frac_add(edges[i - 1], edges[i]), frac_int(2)) : edges[i];
+            if (failure)
+                return 0;
+            Range point = range_mul(range_pi(), range_ratio(at.num, at.den));
+            int seen = range_truth(condition, v, point, 0);
+            if (seen < 0)
+                seen = angle_membership(condition, v, at);
+            if (seen != inverse_member(bands, trig_arcs, 0, at, period))
+                return 0;
+        }
+    }
+    return !failure;
+}
+
+/* Verifica le soluzioni proposte su tutti gli estremi e un punto per ogni
+ * cella del primo giro. Tra due frontiere nessuna appartenenza cambia.
+ * Il primo zero della semiretta e la giunzione fra due giri sono distinti:
+ * a v=T, a differenza di v=0, esiste anche un giro precedente. */
+static int power_equivalence(const Formula *candidate, int x, int degree, Frac g, Frac period, Verdict *verdict) {
+    if (candidate->kind != F_EXISTS || !candidate->numbers.integers || !candidate->numbers.bounded || candidate->numbers.low != 0 ||
+        candidate->numbers.strict || candidate->numbers.holes || candidate->variable == x)
+        return 0;
+    InverseBand proposed[2 * MAX_ARCS], expected[2 * MAX_ARCS];
+    int used = 0, wanted = 0, edges = 0;
+    Frac edge[6 * MAX_ARCS + 2];
+    edge[edges++] = frac_int(0);
+    edge[edges++] = period;
+    if (!read_inverse_bands(candidate->a, x, degree, candidate->variable, period, proposed, &used))
+        return 0;
+    for (int i = 0; i < used; i++) {
+        edge[edges++] = proposed[i].lo;
+        edge[edges++] = proposed[i].hi;
+    }
+    for (int i = 0; i < trig_arcs; i++) {
+        const Arc *arc = &trig_arc[i];
+        Frac lo = frac_div(arc->from.turns, g), hi = frac_div(arc->to.turns, g);
+        edge[edges++] = lo;
+        edge[edges++] = hi;
+        for (int neg = 0; neg < 2; neg++)
+            expected[wanted++] = (InverseBand){lo, hi, neg, arc->from_closed, arc->to_closed};
+    }
+    if (failure)
+        return 0;
+    qsort(edge, (size_t)edges, sizeof *edge, fraction_order);
+    for (int i = 0; i < edges; i++) {
+        if (i && !frac_cmp(edge[i], edge[i - 1]))
+            continue;
+        for (int mid = 0; mid <= (i > 0); mid++) {
+            Frac at = mid ? frac_div(frac_add(edge[i - 1], edge[i]), frac_int(2)) : edge[i];
+            if (failure)
+                return 0;
+            for (int neg = 0; neg < 2; neg++) {
+                if (inverse_member(expected, wanted, neg, at, period) == inverse_member(proposed, used, neg, at, period))
+                    continue;
+                static char witness[160];
+                char turn[80] = "";
+                wide_latex((Wide){at.num, at.den}, turn, sizeof turn);
+                snprintf(witness, sizeof witness, "%c = %s\\sqrt[%d]{%s\\pi}", x, neg ? "-" : "", degree, turn);
+                verdict->outcome = REFUTED;
+                verdict->detail = witness;
+                proof_add("\n\nLa famiglia proposta dà una diversa appartenenza per $%s$.", witness);
+                verdict->proof = proof_text;
+                return 1;
+            }
+        }
+    }
+    proof_add("\n\nLe famiglie coincidono su entrambi i rami, in ogni estremo e intervallo fra estremi del giro, compresa la "
+              "giunzione col successivo. $\\Box$");
+    verdict->outcome = PROVED;
+    verdict->detail = NULL;
+    verdict->proof = proof_text;
+    return 1;
+}
+
+/* Un confronto proposto tra x e un numero razionale ha un solo confine b.
+ * Se F(b)=0, basta confrontare i tre segni sui due lati e nel punto. Per
+ * smentire una proposta con una soglia diversa si richiede un testimone
+ * razionale ricontrollato direttamente in entrambi i confronti. */
+static int monotone_equivalence(const Formula *f, const Formula *other, int x, Verdict *verdict) {
+    if (!other->left || !other->right ||
+        (other->kind != F_EQUAL && other->kind != F_LESS && other->kind != F_LESS_EQ && other->kind != F_DISTINCT))
+        return 0;
+    const Node *n = other->left, *value = other->right;
+    int reverse = 0;
+    if (n->kind != N_VAR || n->name != x) {
+        n = other->right;
+        value = other->left;
+        reverse = 1;
+    }
+    Frac at;
+    if (n->kind != N_VAR || n->name != x || !literal_fraction(value, &at))
+        return 0;
+    if (!monotone_solutions(f, x, verdict))
+        return 0;
+    verdict->note = NULL;
+    int center;
+    if (!gap_at(f, x, at, &center))
+        return 0;
+    for (int i = 0; i < (center ? 24 : 1); i++) {
+        Frac delta = frac_make(1, 1LL << i);
+        for (int side = -1; side <= 1; side++) {
+            Frac sample = frac_add(at, frac_mul(frac_int(side), delta));
+            int seen;
+            if (failure || !gap_at(f, x, sample, &seen))
+                return 0;
+            if (comparison_at_sign(f->kind, seen) == comparison_at_sign(other->kind, reverse ? -side : side))
+                continue;
+            static char witness[120];
+            char label[80] = "";
+            wide_latex((Wide){sample.num, sample.den}, label, sizeof label);
+            snprintf(witness, sizeof witness, "%c = %s", x, label);
+            verdict->outcome = REFUTED;
+            verdict->detail = witness;
+            proof_add("\n\nPer $%s$ i due confronti hanno verità diverse.", witness);
+            return 1;
+        }
+    }
+    if (center)
+        return 0;
+    verdict->outcome = PROVED;
+    verdict->detail = NULL;
+    proof_add("\n\nIl confine proposto è lo zero unico. I due confronti coincidono a sinistra, nel punto e a destra. $\\Box$");
+    return 1;
+}
+
+/* Scrive e rilegge una branca inversa. Sul semiasse negativo l'ordine
+ * dei due estremi si scambia, insieme ai rispettivi segni di inclusione. */
+static int inverse_branch(const Arc *arc, int x, int degree, int negative, Frac scale, Frac period) {
+    Angle edge[2] = {negative ? arc->to : arc->from, negative ? arc->from : arc->to};
+    int closed[2] = {negative ? arc->to_closed : arc->from_closed, negative ? arc->from_closed : arc->to_closed};
+    char root[2][240] = {{0}}, index[24] = "";
+    if (degree != 2)
+        snprintf(index, sizeof index, "[%d]", degree);
+    for (int j = 0; j < 2; j++) {
+        char inside[120] = "";
+        angle_latex(edge[j], scale, period, 1, inside, sizeof inside);
+        snprintf(root[j], sizeof root[j], "%s\\sqrt%s{%s}", negative ? "-" : "", index, inside);
+    }
+    char branch[560];
+    if (arc->single)
+        snprintf(branch, sizeof branch, "%c = %s", x, root[0]);
+    else
+        snprintf(branch, sizeof branch, "%s %s %c %s %s", root[0], closed[0] ? "\\le" : "<", x, closed[1] ? "\\le" : "<", root[1]);
+    Formula *written = condition_reread(branch);
+    Family read;
+    int neg_lo, neg_hi;
+    Frac lo, hi;
+    if (!written || !family_read(written, x, 'k', 0, &read) || read.single != arc->single || read.low_closed != closed[0] ||
+        read.high_closed != closed[1] || !inverse_offset(read.low, degree, 'k', period, &neg_lo, &lo) || neg_lo != negative ||
+        frac_cmp(lo, frac_div(edge[0].turns, scale)) || !inverse_offset(read.high, degree, 'k', period, &neg_hi, &hi) ||
+        neg_hi != negative || frac_cmp(hi, frac_div(edge[1].turns, scale)))
+        return 0;
+    text_add(solution_text, sizeof solution_text, "%s%s", solution_text[0] ? " \\lor " : "", branch);
+    return !failure;
+}
+
+/* Coordinate di una radice nel solo disegno delle due branche. Lo zero e
+ * l'inclusione degli estremi sono già stati stabiliti esattamente. */
+static double inverse_coordinate(Frac turns, int degree) {
+    if (!turns.num)
+        return 0;
+    Range v = range_mul(range_pi(), range_ratio(turns.num, turns.den));
+    Range r = range_exp(range_div(range_ln(v), range_ratio(degree, 1)));
+    return (r.low + r.high) / 2;
+}
+
+/* Traccia i due rami del primo giro nella variabile originale. Ai bordi
+ * esterni inizia il giro seguente: la loro appartenenza è quella di v=0. */
+static void power_plot(const Formula *f, int x, int degree, Frac scale, Frac period) {
+    if (!entire_curve(f->left) || !entire_curve(f->right))
+        return;
+    double width = inverse_coordinate(period, degree);
+    PlAxes *line;
+    PlAxes *axes = analytic_axes(f, x, -width, width, &line);
+    if (!axes) {
+        solution_plots_clear();
+        return;
+    }
+    if (!line)
+        return;
+    int at_zero = 0;
+    for (int i = 0; i < trig_arcs; i++) {
+        const Arc *arc = &trig_arc[i];
+        double lo = inverse_coordinate(frac_div(arc->from.turns, scale), degree);
+        double hi = inverse_coordinate(frac_div(arc->to.turns, scale), degree);
+        if (!arc->from.turns.num && arc->from_closed)
+            at_zero = 1;
+        analytic_span(axes, line, lo, hi);
+        analytic_span(axes, line, -hi, -lo);
+        for (int sign = -1; sign <= 1; sign += 2) {
+            pl_marker(line, sign * lo, 0, PL_GREEN, arc->from_closed);
+            if (!arc->single)
+                pl_marker(line, sign * hi, 0, PL_GREEN, arc->to_closed);
+        }
+    }
+    pl_marker(line, -width, 0, PL_GREEN, at_zero);
+    pl_marker(line, width, 0, PL_GREEN, at_zero);
+}
+
+/* 18p-17. Controimmagine di una condizione periodica mediante v=x^d.
+ * La tabella esistente risolve il primo giro semiaperto; tutti i valori di
+ * v>=0 si ottengono una sola volta aggiungendo kT, k intero non negativo.
+ * Le inverse reali sono le due radici opposte. Si accettano qui soltanto
+ * estremi razionali in unità di pi, verificabili di nuovo da family_period. */
+static int power_solutions(const Formula *request, const Formula *candidate, Verdict *verdict) {
+    int x = request->variable, v = x == 'v' ? 'w' : 'v';
+    const Formula *f = request->a;
+    const Node *power = even_power(f->left, x);
+    if (!power)
+        power = even_power(f->right, x);
+    if (!power || x == 'k' || formula_uses_letter(f, v))
+        return 0;
+    Node *variable = node_affine(1, v, 0);
+    Formula reduced = *f;
+    reduced.left = replace_subtree(f->left, power, variable);
+    reduced.right = replace_subtree(f->right, power, variable);
+    Frac g = frac_int(0);
+    if (node_uses_letter(reduced.left, x) || node_uses_letter(reduced.right, x) || !periodic_frequency(reduced.left, v, &g) ||
+        !periodic_frequency(reduced.right, v, &g) || !g.num || failure)
+        return 0;
+    Frac period = frac_div(frac_int(2), g);
+    char bound[96] = "", window[160];
+    wide_latex((Wide){period.num, period.den}, bound, sizeof bound);
+    snprintf(window, sizeof window, "0 \\le %c < %s\\pi", v, bound);
+    Formula *within = condition_reread(window);
+    if (!within || failure)
+        return 0;
+    Formula body = {.kind = F_AND, .a = within, .b = &reduced};
+    Formula inner = {.kind = F_SOLVE, .variable = v, .numbers = request->numbers, .a = &body};
+    Verdict checked = {.outcome = UNSUPPORTED};
+    proof_reset();
+    proof_add("Poniamo $%c=%c^{%lld}$. Calcoliamo gli intervalli nel primo giro $%s$. ", v, x, power->b->value, window);
+    decide_by_signs(&inner, &checked);
+    if (checked.outcome != SOLVED || solution_note[0] || failure || frac_cmp(trig_scale, g) || !circle_rows_checked(&body, v))
+        return 0;
+    if (!angular_solution_checked(&reduced, v, g, period))
+        return 0;
+    int degree = (int)power->b->value;
+    solution_text[0] = 0;
+    if (!trig_arcs)
+        snprintf(solution_text, sizeof solution_text, "\\nexists %c \\in \\mathbb{R}", x);
+    for (int i = 0; i < trig_arcs; i++) {
+        if (!inverse_branch(&trig_arc[i], x, degree, 0, g, period) || !inverse_branch(&trig_arc[i], x, degree, 1, g, period))
+            return 0;
+    }
+    if (trig_arcs && !condition_reread(solution_text))
+        return 0;
+    proof_add("\n\nPer $%c\\ge0$ trasliamo ogni intervallo di $kT$, con $T=%s\\pi$ e $k=0,1,2,\\ldots$. "
+              "Invertiamo $%c=%c^{%d}$ sui due semiassi: la radice positiva conserva l'ordine, quella con il segno meno lo inverte. "
+              "Nel punto zero le due branche coincidono.\\[ %s \\] $\\Box$",
+              v, bound, v, x, degree, solution_text);
+    *verdict = (Verdict){.outcome = SOLVED,
+                         .method = "per controimmagine degli intervalli angolari",
+                         .detail = solution_text,
+                         .proof = proof_text,
+                         .note = trig_arcs ? "k intero non negativo" : NULL,
+                         .reason = "la notazione dei certificati non descrive gli intervalli angolari"};
+    if (candidate) {
+        verdict->note = NULL;
+        return power_equivalence(candidate, x, degree, g, period, verdict);
+    }
+    if (figures_wanted) {
+        circles.preimage_variable = x;
+        circles.preimage_degree = degree;
+        power_plot(f, x, degree, g, period);
+    }
+    analytic_study_function(f, x);
+    return 1;
+}
+
+/* Tenta i metodi analitici sul confronto originale, oppure confronta la
+ * soluzione con la famiglia proposta in una equivalenza universale. Un
+ * tentativo fallito non deve lasciare una prova o un grafico ausiliario. */
+static int analytic_comparison(const Formula *q, Verdict *verdict) {
+    if (!q->numbers.reals || q->numbers.bounded || q->numbers.holes)
+        return 0;
+    const Formula *candidate = NULL, *f = q->a;
+    if (q->kind == F_FORALL && f->kind == F_IFF) {
+        candidate = f->b;
+        f = f->a;
+    } else if (q->kind != F_SOLVE)
+        return 0;
+    if (f->kind != F_EQUAL && f->kind != F_DISTINCT && f->kind != F_LESS && f->kind != F_LESS_EQ)
+        return 0;
+    Formula solve = {.kind = F_SOLVE, .variable = q->variable, .a = (Formula *)f, .numbers = q->numbers};
+    Verdict trial = {.outcome = UNSUPPORTED};
+    failure = NULL;
+    int ok = candidate ? monotone_equivalence(f, candidate, q->variable, &trial) : monotone_solutions(f, q->variable, &trial);
+    if (!ok) {
+        failure = NULL;
+        ok = power_solutions(&solve, candidate, &trial);
+    }
+    if (ok && !failure) {
+        *verdict = trial;
+        return 1;
+    }
+    circles_clear();
+    solution_plots_clear();
+    proof_reset();
+    failure = NULL;
+    return 0;
 }
 
 /* 18p-15. IL CERTIFICATO DELLA TABELLA
@@ -20601,7 +22125,7 @@ static void sign_certify(const Formula *thesis, Verdict *verdict) {
             unjustified_steps++;
             snprintf(problem, sizeof problem, "il verificatore indipendente ha respinto il certificato della tabella dei segni: %s", why);
             *verdict = (Verdict){NOT_PROVED, 0, 0, 0, problem, NULL, NULL, NULL, NULL, NULL};
-            if (figure) { pl_close(figure); figure = NULL; }
+            solution_plots_clear();
             return;
         }
         snprintf(problem, sizeof problem, "il verificatore non sa controllarlo, %s", why);
@@ -22354,8 +23878,58 @@ static int has_parameter(const Formula *thesis) {
     return (thesis->kind == F_FORALL || thesis->kind == F_EXISTS || thesis->kind == F_SOLVE) && thesis->numbers.reals && formula_has_real_letter(thesis->a);
 }
 
+/* Conserva la retta delle soluzioni per il valore del parametro già
+ * sostituito nella cella c. Per una cella aperta è una sezione nel valore
+ * indicato, mentre la soluzione simbolica nel testo vale per tutta la cella.
+ * closed è NULL quando la condizione si è ridotta a una costante. */
+static void parameter_slice(int c, int name, int variable, const Formula *closed) {
+    double low = -3, high = 3;
+    if (closed) {
+        for (int r = 0; r < sign_rows; r++) if (sign_row[r].inside && !sign_row[r].confirmed) return;
+        if (sign_points_count) {
+            low = point_approx(0);
+            high = point_approx(sign_points_count - 1);
+            double margin = (high - low) / 5 + 1;
+            low -= margin;
+            high += margin;
+        }
+    }
+    SolutionPage *page = solution_page(6.4, 1.6);
+    if (!page) return;
+    char value[96] = "";
+    if (c % 2) snprintf(value, sizeof value, "%s", param_point[c / 2].text);
+    else wide_latex(param_cell[c].sample, value, sizeof value);
+    snprintf(page->caption, sizeof page->caption, "Soluzioni sulla retta di $%c$ per $%c=%s$.", variable, name, value);
+    if (closed) figure_solutions(pl_add_axes(page->plot, 1), closed, low, high);
+    else {
+        PlAxes *axes = solution_axis(page, low, high);
+        if (param_cell[c].kind == 2) solution_segment(axes, low, high);
+    }
+}
+
+/* Disegna le celle della retta del parametro dopo il controllo della
+ * proiezione e della griglia. Un punto ha la verità della sua cella,
+ * indipendentemente da quella dei due intervalli adiacenti. */
+static void parameter_axis(int name, const double *points) {
+    double low = param_points ? points[0] : 0, high = param_points ? points[param_points - 1] : 0;
+    double margin = (high - low) / 5 + 2;
+    low -= margin;
+    high += margin;
+    SolutionPage *page = solution_page(6.4, 1.6);
+    if (!page) return;
+    snprintf(page->caption, sizeof page->caption, "Valori del parametro $%c$ che verificano la condizione.", name);
+    PlAxes *axes = solution_axis(page, low, high);
+    for (int c = 0; c < param_cells; c += 2)
+        if (param_cell[c].truth) solution_segment(axes, c ? points[c / 2 - 1] : low, c / 2 < param_points ? points[c / 2] : high);
+    for (int k = 0; k < param_points; k++) {
+        int c = 2 * k + 1;
+        if (param_cell[c].truth != param_cell[c - 1].truth || param_cell[c].truth != param_cell[c + 1].truth)
+            pl_marker(axes, points[k], 0, PL_GREEN, param_cell[c].truth);
+    }
+}
+
 /* Il lavoro di decide_with_parameter(), che ne descrive il contratto. */
-static void param_decide(const Formula *thesis, Verdict *verdict) {
+static void param_decide(const Formula *thesis, Verdict *verdict, int draw) {
     static char text[PARAM_TEXT], where[320];
     int negated;
     const Formula *q = without_negations(thesis, &negated);
@@ -22379,6 +23953,11 @@ static void param_decide(const Formula *thesis, Verdict *verdict) {
     if (request && !failure) candidates_build(atom_var(request->variable), a);
     if (!failure) param_cells_build(name);
     if (failure) { verdict->reason = failure; failure = NULL; return; }
+
+    /* La prima tabella conserva ancora le coordinate dei valori critici;
+     * le successive riguarderanno invece la variabile interna. */
+    double points[MAX_PARAM_POINTS];
+    if (draw && solving) for (int k = 0; k < param_points; k++) points[k] = point_approx(k);
 
     /* La dimostrazione scritta comincia dai valori critici: vanno detti
      * adesso, perché le colonne non sopravvivono alla prima cella. */
@@ -22424,14 +24003,17 @@ static void param_decide(const Formula *thesis, Verdict *verdict) {
                 problem = verdict->reason;
             } else if (solve.a == &closed_constant[0] || solve.a == &closed_constant[1]) {
                 cell->kind = solve.a == &closed_constant[1] ? 2 : 0;
+                if (draw) parameter_slice(c, name, request->variable, NULL);
             } else {
                 decide_by_signs(&solve, &inner);
                 proof_cut(before);
                 if (inner.outcome != SOLVED) {
                     verdict->outcome = inner.outcome;
                     problem = inner.reason ? inner.reason : PARAM_INNER;
-                } else if (!cell_solutions(cell, c % 2, solve.a, name, request->variable)) {
-                    problem = failure ? failure : PARAM_WRITE;
+                } else {
+                    if (draw) parameter_slice(c, name, request->variable, solve.a);
+                    if (!cell_solutions(cell, c % 2, solve.a, name, request->variable))
+                        problem = failure ? failure : PARAM_WRITE;
                 }
             }
             if (!problem && cell->kind == 1) proof_add(": the solutions are $%s$.\n", cell->text);
@@ -22522,6 +24104,7 @@ static void param_decide(const Formula *thesis, Verdict *verdict) {
         return;
     }
     proof_add("Hence the condition holds exactly for $%s$. $\\Box$", text);
+    if (draw && solving) parameter_axis(name, points);
     verdict->outcome = SOLVED;
     verdict->detail = text;
     verdict->proof = proof_text;
@@ -22535,11 +24118,12 @@ static void param_decide(const Formula *thesis, Verdict *verdict) {
  *
  * Mentre lavora, i grafici sono spenti: ogni cella passa da
  * decide_by_signs(), che altrimenti ne costruirebbe uno per volta, e il
- * disegno di una cella non è il disegno dell'enunciato. */
+ * disegno di ogni sezione porta il valore del parametro a cui si riferisce. */
 static void decide_with_parameter(const Formula *thesis, Verdict *verdict) {
     int wanted = figures_wanted;
     figures_wanted = 0;
-    param_decide(thesis, verdict);
+    param_decide(thesis, verdict, wanted);
+    if (verdict->outcome != SOLVED) solution_plots_clear();
     figures_wanted = wanted;
 }
 
@@ -22693,6 +24277,9 @@ typedef enum {
                             text[0] il valore della variabile, text[1] e
                             text[2] i valori dei due membri, text[3] il segno
                             di confronto, flag 1 se lì il confronto vale */
+    EXPLAIN_DERIVATIVE_ORDER, /* ordine count: text[0] la funzione da derivare, text[1] il risultato;
+                                text[2] e text[3] la sostituzione e la forma raccolta se verificate,
+                                group la voce dove lo stesso calcolo è già svolto o zero */
     EXPLAIN_DERIVE,      /* la derivata di un pezzo dell'espressione (27n):
                             text[0] il pezzo, text[1] la sua derivata, flag
                             la regola usata (DerivativeRule), count la
@@ -22730,6 +24317,9 @@ typedef struct {
     int group;            /* il confronto a cui si riferisce, da 1; 0 se a tutti */
     int count, flag;      /* secondo il tipo: vedi ExplainKind */
     const char *text[4];  /* secondo il tipo: vedi ExplainKind */
+    int child[2];         /* derivate usate dalla regola, indici positivi in step o zero */
+    int polynomial;       /* la regola deriva un polinomio termine per termine */
+    int next;             /* primo passo dopo il gruppo scelto, zero nel registro integrale */
 } ExplainStep;
 
 /* Che cosa dice una riga della tabella di una spiegazione. */
@@ -22774,6 +24364,7 @@ typedef struct {
     int equivalence;             /* 1 se la condizione è "A se e solo se B" e si
                                     spiega A, confrontandone la verità con B */
     int comparisons;             /* quanti confronti si spiegano */
+    int short_table;             /* la tabella completa basta per leggere soluzione e complemento */
     int steps;                   /* passi validi in step[] */
     ExplainStep step[MAX_EXPLAIN_STEPS];
     int columns;                 /* colonne della tabella: i punti e gli
@@ -22792,7 +24383,6 @@ typedef struct {
  * explanations_wanted dice se le spiegazioni servono: finché nessuno le
  * mette in un documento non vengono costruite. */
 static Explanation explanation;
-static int explanations_wanted;
 
 /* Lo stato della spiegazione in corso. explain_wrong: un anello non ha
  * superato un controllo di 40a, o ciò che si è scritto non si rilegge.
@@ -22930,16 +24520,6 @@ static int explain_relation_holds(const Formula *f, int side) {
     }
 }
 
-/* Ritorna il segno di confronto di f in LaTeX, com'era scritto. */
-static const char *explain_relation(const Formula *f) {
-    switch (f->kind) {
-    case F_EQUAL:    return "=";
-    case F_DISTINCT: return "\\neq";
-    case F_LESS:     return f->swapped ? ">" : "<";
-    default:         return f->swapped ? "\\ge" : "\\le";
-    }
-}
-
 /* 40a. Ritorna 1 se la condizione f, senza quantificatori, vale quando la
  * variabile name vale value, calcolando ogni confronto con il conto esatto
  * (explain_sign_at()); un confronto in cui un membro non ha un valore non
@@ -22976,7 +24556,7 @@ static void put_written(const Formula *f) {
     static const char *const joint[] = {[F_AND] = "\\land", [F_OR] = "\\lor", [F_IMPLIES] = "\\implies", [F_IFF] = "\\iff"};
     if (f->kind < F_AND) {
         put_node(f->swapped ? f->right : f->left, 0);
-        proof_add(" %s ", explain_relation(f));
+        proof_add(" %s ", comparison_latex(f));
         put_node(f->swapped ? f->left : f->right, 0);
         return;
     }
@@ -23371,7 +24951,7 @@ typedef struct {
 static void explain_chain(const Formula *f, int group, int name, int x, ExplainChain *chain) {
     const Node *first = f->swapped ? f->right : f->left, *second = f->swapped ? f->left : f->right;
     int direct = second->kind == N_NUM && second->value == 0;
-    const char *relation = explain_relation(f);
+    const char *relation = comparison_latex(f);
     memset(chain, 0, sizeof *chain);
     chain->source = f;
 
@@ -23646,7 +25226,7 @@ static void explain_tests(const ExplainChain *chain, int count, int name) {
                 step->text[1 + s] = explain_piece(start);
                 if (explain_broken || !explain_number_is(step->text[1 + s], rat_frac(value[s].re))) return;
             }
-            step->text[3] = explain_relation(f);
+            step->text[3] = comparison_latex(f);
             step->flag = holds;
         }
     }
@@ -23699,7 +25279,7 @@ static void explain_signs(const Formula *thesis, const Verdict *verdict) {
     if (negated || trig_on || spaces || kappas || !explain_rational(q->a, q->variable)) return;
     const Formula *body = q->a, *shown = body->kind == F_IFF && q->kind != F_SOLVE ? body->a : body;
     int name = q->variable, x = atom_var(name);
-    comparisons_collect(shown, panel, &count);
+    comparisons_collect(shown, panel, &count, MAX_PANELS + 1);
     if (count == 0 || count > MAX_PANELS) return;
 
     /* Lo stato da rimettere com'era. */
@@ -23743,6 +25323,11 @@ static void explain_signs(const Formula *thesis, const Verdict *verdict) {
     }
     if (!explain_wrong && !explain_broken) explain_tests(chain, count, name);
     if (!explain_wrong && !explain_broken) explain_answer(verdict);
+    /* Il controllo delle colonne è già avvenuto. Se la soluzione ha anche
+     * il certificato e il complemento riletto, bastano le trasformazioni,
+     * la tabella e la sua lettura; i campioni restano nel registro integrale. */
+    explanation.short_table = compact_proofs && q->kind == F_SOLVE && verdict->certificate &&
+                              !verdict->note && excluded_text[0];
 
     /* Un anello che non regge: niente spiegazione, e il contatore sale. */
     if (failure || work_allocation_failed != memory || stack_exhausted != stack) explain_broken = 1;
@@ -25013,6 +26598,19 @@ static void solve_by_residues(const Formula *solve, Verdict *verdict) {
         return;
     }
 
+    /* Una classe è un punto discreto per periodo. Con molti resti i punti
+     * vuoti si sovrapporrebbero: mostriamo allora solo quelli ammessi, con
+     * la convenzione esplicita nella didascalia. */
+    if (figures_wanted) {
+        SolutionPage *page = solution_page(6.4, 1.6);
+        if (page) {
+            snprintf(page->caption, sizeof page->caption, "Resti modulo $%lld$. I punti pieni sono ammessi. Ogni altro resto è escluso.", shortest);
+            PlAxes *axes = solution_axis(page, -0.5, shortest - 0.5);
+            for (long long r = 0; r < shortest; r++)
+                if (good[r] || shortest <= 24) pl_marker(axes, (double)r, 0, PL_GREEN, good[r]);
+        }
+    }
+
     proof_add("Whether $%c$ satisfies the condition depends only on its remainder modulo $%lld$: each part of the condition says that "
               "a polynomial with integer coefficients is a multiple of a number that divides $%lld$. Trying the remainders "
               "$0, \\ldots, %lld$ one by one, the condition holds exactly for $%s$. $\\Box$", name, period, period, period - 1, residue_text);
@@ -25396,7 +26994,14 @@ static Verdict decide_quantified(const char *formula) {
             verdict.reason = doubt;
         } else {
             decide_by_signs(thesis, &verdict);
+            if (verdict.outcome == SOLVED) {
+                for (int s = 0; s < spaces; s++)
+                    if (space[s].kind == SPACE_COMPOSED_EXP)
+                        verdict.reason = "il certificato della tabella non comprende gli esponenziali composti e il segno di derivata";
+                if (study_derivative && derivative_signs == 1) study_derivative_zeros(thesis, study_expansion);
+            }
             if (derivative_edges && !verdict.note) verdict.note = DERIVATIVE_EDGES;
+            if (formula == study_table_formula) study_reuse_table(thesis, &verdict);
         }
         return verdict;
     }
@@ -25406,8 +27011,8 @@ static Verdict decide_quantified(const char *formula) {
     if (!syntax_error && !failure && thesis->kind == F_SOLVE && thesis->numbers.integers && !map_count && decide_by_residues(thesis, &verdict))
         return verdict;
 
-    /* 18p. Relazioni d'ordine e numeri reali: li tratta solo la tabella dei
-     * segni, che decide da sola. Le altre regole lavorano sui razionali e
+    /* 18p. Relazioni d'ordine e numeri reali: si prova la tabella dei segni,
+     * poi la monotonia e la controimmagine (18p-16/17). Le altre regole lavorano sui razionali e
      * con = e \neq. Con due lettere reali, un parametro e una variabile, la
      * tabella si fa per casi sul parametro (18t).
      *
@@ -25432,11 +27037,16 @@ static Verdict decide_quantified(const char *formula) {
             verdict.reason = "le relazioni d'ordine e i numeri reali non sono ancora trattati insieme all'appartenenza a un insieme numerico e alla divisibilità";
         else if (has_parameter(thesis)) decide_with_parameter(thesis, &verdict);
         else {
+            int failed_checks = unjustified_steps;
             decide_by_signs(thesis, &verdict);
+            if ((verdict.outcome == UNSUPPORTED || verdict.outcome == NOT_PROVED) &&
+                failed_checks == unjustified_steps && analytic_comparison(thesis,&verdict)) return verdict;
             sign_certify(thesis, &verdict);
+            if (study_read_curve && verdict.outcome == SOLVED) study_remember_function(thesis);
 
             /* 40. La spiegazione, a verdetto dato: non lo cambia. */
             if (explanations_wanted) explain_signs(thesis, &verdict);
+            if (formula == study_table_formula) study_reuse_table(thesis, &verdict);
         }
         return verdict;
     }
@@ -26875,16 +28485,18 @@ static Verdict inequality_plan(const Statement *statement, int variable, int has
  * dimostrazione del metodo senza il quadratino con cui la chiude. Se insieme
  * non stanno nel testo, del metodo resta solo la frase short. Se il metodo
  * non dimostra e non risolve, il testo è quello che il metodo ha lasciato,
- * oppure, con keep, quello di prima. Il grafico non viene costruito:
- * sarebbe quello di un passo, non dell'enunciato. */
+ * oppure, con keep, quello di prima. Grafico e spiegazione separata sono
+ * riservati all'enunciato principale, non alle domande intermedie. */
 static Verdict ask_method(Verdict (*method)(const char *), const char *question, const char *short_text, int keep) {
     static char written[PROOF_BYTES];
     static const char box[] = " $\\Box$";
     size_t length = proof_length, closing = sizeof box - 1;
-    int wanted = figures_wanted;
+    int wanted = figures_wanted, explain = explanations_wanted;
     memcpy(written, proof_text, length + 1);
     figures_wanted = 0;
+    explanations_wanted = 0;
     Verdict answer = method(question);
+    explanations_wanted = explain;
     figures_wanted = wanted;
     if (answer.outcome != PROVED && answer.outcome != SOLVED) {
         if (keep) {
@@ -28079,7 +29691,6 @@ static Node *node_fold(const Node *tree, int *closed) {
 
 /* Ritorna outer per la derivata di inner rispetto a x: la regola della
  * catena. Se inner è x stessa il fattore è 1 e non si scrive. */
-static Node *derive(const Node *f, int x);
 static Node *chain(Node *outer, const Node *inner, int x) {
     if (inner->kind == N_VAR && inner->name == x) return outer;
     return node_new(N_MUL, outer, derive(inner, x));
@@ -28743,6 +30354,13 @@ static Node *derivatives_expanded(Node *tree) {
     int closed = 1;
     for (int k = 1; k < order; k++) guard = node_new(N_ADD, guard, direct[k]);
     Node *value = node_fold(node_new(N_ADD, direct[order], node_new(N_MUL, node_num(0), guard)), &closed);
+    if (study_order == order && x == study_variable) {
+        char label[sizeof study_expression];
+        if (node_latex(a, label, sizeof label) && !strcmp(label, study_expression)) {
+            study_derivative = tree;
+            study_expansion = value;
+        }
+    }
     expanded_function[derivative_signs] = domain;
     expanded_value[derivative_signs++] = value;
     return value;
@@ -28824,10 +30442,12 @@ static int node_occurs(const Node *tree, const Node *pattern) {
     return tree && (node_equal(tree, pattern) || node_occurs(tree->a, pattern) || node_occurs(tree->b, pattern) || node_occurs(tree->c, pattern));
 }
 
-/* Ritorna una potenza con x all'esponente che compare in tree e in other, e
- * che la valutazione non sa calcolare; NULL se non ce n'è. */
-static const Node *shared_power(const Node *tree, const Node *other, int x) {
+/* Ritorna una potenza non valutabile o un arcoseno/arcocoseno identico nei
+ * due membri; NULL se manca. Sostituire ovunque lo stesso sottoalbero con
+ * una lettera libera preserva ogni identità dimostrata per quella lettera. */
+static const Node *shared_unevaluated(const Node *tree, const Node *other, int x) {
     if (!tree) return NULL;
+    if (tree->kind == N_CALL && (tree->op == FN_ARCSIN || tree->op == FN_ARCCOS) && node_occurs(other, tree)) return tree;
     if (tree->kind == N_POW && node_has_variable(tree->b, x) && node_occurs(other, tree)) {
         const char *was = failure;
         Scratch mark = scratch_mark();
@@ -28838,29 +30458,31 @@ static const Node *shared_power(const Node *tree, const Node *other, int x) {
         scratch_drop(mark);
         if (unknown) return tree;
     }
-    const Node *found = shared_power(tree->a, other, x);
-    if (!found) found = shared_power(tree->b, other, x);
-    return found ? found : shared_power(tree->c, other, x);
+    const Node *found = shared_unevaluated(tree->a, other, x);
+    if (!found) found = shared_unevaluated(tree->b, other, x);
+    return found ? found : shared_unevaluated(tree->c, other, x);
 }
 
+/* Verifica left = right con la procedura di 27a descritta sopra; function
+ * dà il dominio e order, se presente, assume il valore base. */
 static int derivative_identity(const Node *left, const Node *right, const Node *function, int order, long long base, int x) {
     Statement s = {(Node *)left, (Node *)right, REL_EQ};
     const Node *source = function;
     int holds = 1, kept = induction_var;
     if (x != 'e') { s.lhs = node_euler(left); s.rhs = node_euler(right); source = node_euler(function); }
 
-    /* Le potenze in comune che il conto non sa fare, una lettera nuova
+    /* Per i sottoalberi in comune che il conto non sa fare, una lettera nuova
      * per ognuna: le lettere maiuscole, che qui non nominano nulla. La
      * funzione, che dà solo i fatti del dominio, cambia allo stesso modo, e
      * nemmeno lei deve usare la lettera: due quantità diverse con lo stesso
      * nome darebbero un fatto falso. */
     for (int letter = 'A', tries = 0; letter <= 'Z' && tries < 4; letter++) {
         if (node_uses_letter(s.lhs, letter) || node_uses_letter(s.rhs, letter) || node_uses_letter(source, letter)) continue;
-        const Node *power = shared_power(s.lhs, s.rhs, x);
-        if (!power) break;
-        s.lhs = node_swapped(s.lhs, power, letter);
-        s.rhs = node_swapped(s.rhs, power, letter);
-        source = node_swapped(source, power, letter);
+        const Node *opaque = shared_unevaluated(s.lhs, s.rhs, x);
+        if (!opaque) break;
+        s.lhs = node_swapped(s.lhs, opaque, letter);
+        s.rhs = node_swapped(s.rhs, opaque, letter);
+        source = node_swapped(source, opaque, letter);
         tries++;
     }
     abs_count = 0;
@@ -29122,26 +30744,6 @@ static int node_coefficient(Node *tree, long long *number, Node **rest) {
     return 1;
 }
 
-/* Ritorna 1 se tree ha un valore per ogni valore reale delle sue lettere:
- * numeri, lettere, somme, prodotti, potenze con esponente naturale scritto
- * come numero, seno, coseno, arcotangente, arcocotangente e valore assoluto
- * di espressioni così. È ciò che permette a node_tidy() di scrivere 0 al
- * posto di 0 u senza cambiare dove l'espressione è definita. Le potenze di
- * e non ci sono: se e fosse la variabile, e^{1/2} non sarebbe definita
- * ovunque. */
-static int node_total(const Node *tree) {
-    switch (tree->kind) {
-    case N_NUM: case N_VAR: return 1;
-    case N_NEG: return node_total(tree->a);
-    case N_ADD: case N_SUB: case N_MUL: return node_total(tree->a) && node_total(tree->b);
-    case N_POW:
-        return tree->b->kind == N_NUM && tree->b->value >= 0 && node_total(tree->a);
-    case N_CALL:
-        return (tree->op == FN_SIN || tree->op == FN_COS || tree->op == FN_ARCTAN || tree->op == FN_ARCCOT || tree->op == FN_ABS) && node_total(tree->a);
-    default: return 0;
-    }
-}
-
 /* Ritorna il prodotto di number per rest (rest NULL: il solo numero). */
 static Node *node_scaled(long long number, Node *rest) {
     if (!rest) return node_num(number);
@@ -29240,8 +30842,11 @@ static Node *node_tidy(const Node *tree) {
  * controllare (arcoseno, arcocoseno, somme) non è un errore, ma senza
  * controllo non si mostra, e con lei cade la spiegazione.
  *
- * Che cosa non c'è ancora: gli ordini oltre il primo (sarebbe la stessa
- * cosa ripetuta sulla derivata), le derivate dimostrate invece che
+ * Nel documento compatto si minimizzano le righe per ordine con il cammino
+ * minimo descritto in plan_derivative_steps(). I passi integrali restano
+ * disponibili con --full-proofs.
+ *
+ * Che cosa non c'è ancora: le derivate dimostrate invece che
  * richieste, e la figura con la retta tangente in un punto.
  */
 
@@ -29286,12 +30891,13 @@ static int explain_derivative_line(const char *function, const char *derivative,
  * variabile e non è la variabile stessa, con il pezzo, la sua derivata
  * (derive(), ripulita come la risposta da node_tidy()) e la regola usata.
  * Un pezzo che compare due volte si scrive una volta. Ogni riga si registra
- * solo se checker.c la accetta (explain_derivative_line()). */
-static void explain_rules(const Node *u, int x) {
-    if (explain_wrong || explain_broken || !u || !node_has_variable(u, x) || u->kind == N_VAR) return;
-    explain_rules(u->a, x);
-    explain_rules(u->b, x);
-    if (explain_wrong || explain_broken) return;
+ * solo se checker.c la accetta (explain_derivative_line()). Ritorna l'indice
+ * registrato o riusato a partire da first, oppure zero per una foglia o un errore. */
+static int explain_rules(const Node *u, int x, int first) {
+    if (explain_wrong || explain_broken || !u || !node_has_variable(u, x) || u->kind == N_VAR) return 0;
+    int left = explain_rules(u->a, x, first);
+    int right = explain_rules(u->b, x, first);
+    if (explain_wrong || explain_broken) return 0;
 
     /* La regola: la stessa scelta che fa derive() guardando il nodo. */
     const Node *inner = u->a;
@@ -29305,36 +30911,140 @@ static void explain_rules(const Node *u, int x) {
         if (rule == RULE_EXPONENTIAL) inner = u->b;
         break;
     case N_CALL: rule = RULE_FUNCTION; break;
-    default: explain_broken = 1; return;
+    default: explain_broken = 1; return 0;
     }
 
     /* Il pezzo e la sua derivata, scritti. */
     size_t start = proof_length;
     put_node(u, 0);
     const char *function = explain_piece(start);
-    for (int i = 0; i < explanation.steps; i++)
-        if (explanation.step[i].kind == EXPLAIN_DERIVE && strcmp(explanation.step[i].text[0], function) == 0) return;
+    for (int i = first; i < explanation.steps; i++)
+        if (explanation.step[i].kind == EXPLAIN_DERIVE && strcmp(explanation.step[i].text[0], function) == 0) return i;
     start = proof_length;
     put_node(node_tidy(derive(u, x)), 0);
     const char *derivative = explain_piece(start);
-    if (failure || explain_broken) { failure = NULL; explain_broken = 1; return; }
-    if (!explain_derivative_line(function, derivative, x)) return;
+    if (failure || explain_broken) { failure = NULL; explain_broken = 1; return 0; }
+    if (!explain_derivative_line(function, derivative, x)) return 0;
     ExplainStep *step = explain_step(EXPLAIN_DERIVE, 0);
     step->flag = rule;
     step->count = u->kind == N_CALL ? u->op : 0;
     step->group = (rule == RULE_POWER || rule == RULE_EXPONENTIAL || rule == RULE_FUNCTION) && inner->kind != N_VAR;
     step->text[0] = function;
     step->text[1] = derivative;
+    step->child[0] = left;
+    step->child[1] = right;
+    step->polynomial = compact_proofs && term_is_rational(u) && node_total(u);
+    return explanation.steps - 1;
+}
+
+/* 27n. Piano di lunghezza minima per le righe già verificate di un ordine.
+ * Un arco [i,j] costa una riga: una regola, due regole consecutive per
+ * sostituzione diretta, oppure un polinomio derivato termine per termine.
+ * Un risultato assorbito ha un utilizzatore nel gruppo e nessuno dopo j:
+ * una derivata comune a due rami rimane disponibile dove occorre.
+ *
+ * Il problema lineare ha un flusso unitario dal primo indice all'ultimo,
+ * conservato a ogni indice intermedio, con flussi non negativi e costo pari
+ * alla loro somma. Nel grafo aciclico ogni flusso si scompone in cammini
+ * pesati: il loro costo medio è almeno quello del più corto, che è a sua
+ * volta ammissibile. Si ottiene quindi il minimo del problema convesso con
+ * distanze intere calcolate a ritroso, senza tolleranze numeriche. */
+static void plan_derivative_steps(ExplainStep *steps, int first, int end) {
+    int last_use[MAX_EXPLAIN_STEPS] = {0}, cost[MAX_EXPLAIN_STEPS + 1] = {0};
+    for (int j = first; j < end; j++) {
+        for (int k = 0; k < 2; k++) {
+            int child = steps[j].child[k];
+            if (child >= first && child < j) last_use[child] = j;
+        }
+    }
+    for (int i = end - 1; i >= first; i--) {
+        int latest = 0, polynomial = steps[i].polynomial;
+        steps[i].next = i + 1;
+        cost[i] = 1 + cost[i + 1];
+        for (int j = i + 1; j < end; j++) {
+            if (!last_use[j - 1]) break;
+            if (last_use[j - 1] > latest) latest = last_use[j - 1];
+            polynomial = polynomial && steps[j].polynomial;
+            int substitution = j == i + 1 && (steps[j].child[0] == i || steps[j].child[1] == i);
+            if (!polynomial && !substitution) break;
+            if (latest <= j && 1 + cost[j + 1] <= cost[i]) {
+                steps[i].next = j + 1;
+                cost[i] = 1 + cost[j + 1];
+            }
+        }
+    }
+}
+
+/* 27n. Per P e G polinomi, derivare P exp(G) lascia exp(G) come fattore:
+ * il nuovo coefficiente è P' + P G'. È un arco di costo uno per ordine,
+ * quindi ottimo se disponibile. Costruiamo sia la sostituzione sia la forma
+ * raccolta e le facciamo rileggere al verificatore come derivate della
+ * forma precedente. I fattori sono definiti ovunque: il raccoglimento
+ * non elimina punti di discontinuità. Un limite di spazio o del verificatore
+ * lascia disponibile il piano ordinario; nessun tentativo modifica il verdetto. */
+static void plan_exponential_product(const Node *input, int x) {
+    if (input->kind != N_MUL || x == 'e') return;
+    Node *p = input->a, *exponential = input->b;
+    if (term_is_rational(exponential)) { p = input->b; exponential = input->a; }
+    if (exponential->kind != N_POW || exponential->a->kind != N_VAR || exponential->a->name != 'e' ||
+        !term_is_rational(p) || !node_total(p) || !term_is_rational(exponential->b) || !node_total(exponential->b)) return;
+
+    Scratch mark = scratch_mark();
+    int memory = work_allocation_failed, stack = stack_exhausted;
+    size_t saved = proof_length;
+    const char *previous = explanation.step[0].text[0];
+    Node *slope = node_tidy(derive(exponential->b, x));
+    for (int i = 1; i < explanation.steps && !failure && !explain_broken && !explain_wrong; i++) {
+        ExplainStep *round = &explanation.step[i];
+        if (round->kind != EXPLAIN_DERIVATIVE_ORDER) continue;
+        Node *sum = node_new(N_ADD, node_tidy(derive(p, x)), node_new(N_MUL, p, slope));
+        size_t start = proof_length;
+        put_node(node_new(N_MUL, sum, exponential), 0);
+        const char *substitution = explain_piece(start);
+        start = proof_length;
+        Rat coefficient = eval(sum);
+        if (failure) break;
+        put_rat(coefficient);
+        p = parse_expression(explain_piece(start));
+        if (syntax_error || failure || explain_broken) break;
+        start = proof_length;
+        put_node(node_tidy(node_new(N_MUL, p, exponential)), 0);
+        const char *result = explain_piece(start);
+        if (failure || explain_broken || !explain_derivative_line(previous, substitution, x) ||
+            !explain_derivative_line(previous, result, x)) break;
+        round->text[2] = substitution;
+        round->text[3] = previous = result;
+    }
+
+    /* O l'intera catena ha le sue formule, oppure ogni ordine riparte dal
+     * registro ordinario: mai collegare due forme non confrontate. */
+    int complete = !failure && !syntax_error && !explain_broken && !explain_wrong &&
+                   memory == work_allocation_failed && stack == stack_exhausted;
+    for (int i = 1; i < explanation.steps; i++)
+        if (explanation.step[i].kind == EXPLAIN_DERIVATIVE_ORDER && !explanation.step[i].text[3]) complete = 0;
+    if (!complete) {
+        for (int i = 1; i < explanation.steps; i++)
+            if (explanation.step[i].kind == EXPLAIN_DERIVATIVE_ORDER)
+                explanation.step[i].text[2] = explanation.step[i].text[3] = NULL;
+        proof_broken = 0;
+        proof_cut(saved);
+    }
+    if (explain_wrong) unjustified_steps++;
+    explain_broken = explain_wrong = 0;
+    failure = syntax_error = NULL;
+    work_allocation_failed = memory;
+    stack_exhausted = stack;
+    scratch_drop(mark);
 }
 
 /* 27n. Registra in `explanation` la spiegazione della richiesta di derivare
- * f rispetto a x, la cui risposta scritta è answer: che cosa si chiede, una
+ * direct[0] rispetto a x, fino a order, la cui risposta scritta è answer: che cosa si chiede, una
  * riga per regola (explain_rules()), la risposta. Va chiamata prima di
  * scrivere il certificato del verdetto, perché usa lo stesso deposito, e
  * rimette com'era tutto il resto: la memoria, un errore annotato, i segnali
  * di memoria e pila finite. Se una riga non regge la spiegazione resta
  * vuota, e se è il verificatore a respingerla unjustified_steps sale. */
-static void explain_derivative(const Node *f, int x, const char *answer) {
+static void explain_derivative(Node *const direct[], int order, int x, const char *answer) {
     Scratch mark = scratch_mark();
     const char *was = failure;
     int memory = work_allocation_failed, stack = stack_exhausted;
@@ -29347,12 +31057,37 @@ static void explain_derivative(const Node *f, int x, const char *answer) {
     explanation.equivalence = 0;
     ExplainStep *ask = explain_step(EXPLAIN_ASK, 0);
     size_t start = proof_length;
-    put_node(f, 0);
+    put_node(direct[0], 0);
     ask->text[0] = explain_piece(start);
-    explain_rules(f, x);
+    ask->count = order;
+
+    /* Ogni ordine riparte dalla derivata precedente. Si certifica anche
+     * il passaggio completo: vale per le costanti e per la variabile stessa,
+     * dove non ci sono sottoespressioni a cui applicare una regola. */
+    for (int k = 1; k <= order && !explain_broken && !explain_wrong; k++) {
+        const Node *input = k == 1 ? direct[0] : node_tidy(direct[k - 1]);
+        if (order > 1 || compact_proofs) {
+            ExplainStep *round = explain_step(EXPLAIN_DERIVATIVE_ORDER, 0);
+            round->count = k;
+            start = proof_length;
+            put_node(input, 0);
+            round->text[0] = explain_piece(start);
+            start = proof_length;
+            put_node(node_tidy(direct[k]), 0);
+            round->text[1] = explain_piece(start);
+            if (failure || explain_broken || !explain_derivative_line(round->text[0], round->text[1], x)) break;
+        }
+        int first = explanation.steps;
+        explain_rules(input, x, compact_proofs ? first : 0);
+        if (compact_proofs && !explain_wrong && !explain_broken)
+            plan_derivative_steps(explanation.step, first, explanation.steps);
+    }
     explain_step(EXPLAIN_ANSWER, 0)->text[0] = answer;
 
-    /* Senza nemmeno una riga non c'è nulla da spiegare: la derivata di x. */
+    /* Solo un registro integro ammette una seconda scrittura certificata. */
+    if (compact_proofs && !failure && !explain_wrong && !explain_broken &&
+        memory == work_allocation_failed && stack == stack_exhausted)
+        plan_exponential_product(direct[0], x);
     if (explanation.steps < 3 || failure || work_allocation_failed != memory || stack_exhausted != stack) explain_broken = 1;
     if (explain_wrong) unjustified_steps++;
     if (explain_wrong || explain_broken) explanation.steps = 0;
@@ -29433,7 +31168,7 @@ static Verdict solve_derivative(Node *f, int x, int order, Verdict verdict) {
     /* 27n. La spiegazione, una regola alla volta: prima del certificato del
      * verdetto, perché usa lo stesso deposito per far ricontrollare ogni
      * riga. Non cambia il verdetto. */
-    if (explanations_wanted && order == 1) explain_derivative(f, x, answer);
+    if (explanations_wanted && order > 0) explain_derivative(direct, order, x, answer);
 
     /* 27m. Il certificato dice ciò che dice il testo scritto, riletto. */
     char order_text[24];
@@ -39258,6 +40993,19 @@ static Verdict prove_abstract(const char *formula) {
  * e la precisione di ogni lato. Il verificatore rifà gli sviluppi con la sua
  * aritmetica e le sue regole (il suo capitolo 14), e il verdetto vuole che
  * lo accetti; vedi limit_certify().
+ *
+ * 29o. DUE SUCCESSIONI PER UNA FUNZIONE PERIODICA
+ *
+ * Se le serie non decidono un limite reale all'infinito, due progressioni
+ * di passo pari a un periodo portano a due valori costanti distinti. Si
+ * ricontrollano i valori nell'espressione originale con intervalli disgiunti.
+ *
+ * 29p. PRODOTTI CON UN FATTORE OSCILLANTE
+ *
+ * Si separa l'ampiezza algebrica dalla modulazione limitata. Il limite
+ * dell'ampiezza, un vincolo uniforme sulla modulazione o due sue fasi
+ * verificate decidono il prodotto. Si ricontrolla la scomposizione
+ * nell'espressione originale e si rilegge la risposta.
  */
 
 /* Il nome interno della lettera L = ln(1/t) (29d): non è un carattere. */
@@ -41252,8 +43000,9 @@ static const char *limit_start(const char *formula, LimitStatement *st, Rat *cla
  * l'enunciato, falso; per RISOLTO la risposta riletta dal testo scritto
  * (29j), vera. Per una successione il certificato parla della funzione con
  * n reale: se questa ha limite la successione ha lo stesso (teorema ponte).
- * Un "non esiste" a +\infty non è mai vero per il verificatore, perché lì
- * c'è un lato solo: e nemmeno per il motore, che lo dichiara falso.
+ * Il certificato per serie può escludere un limite confrontando due lati.
+ * All'infinito il metodo delle due successioni ha una prova distinta e
+ * dichiara che questa notazione non la certifica.
  *
  * Le risposte, come per la tabella dei segni (18p-15). Accettato: il
  * verdetto porta il certificato. Respinto: il motore e il verificatore non
@@ -41409,6 +43158,417 @@ static void limit_certify(const LimitStatement *st, const SideResult *sides, int
     verdict->reason = problem;
 }
 
+/* Verifica che il dominio sia rispettato anche dentro una potenza con
+ * esponente nullo: una semplificazione del valore non autorizza a ignorare
+ * un denominatore o un radicando non definito nella base. */
+static int witness_defined(const Node *n, int x, Range p) {
+    if (!n)
+        return 1;
+    if (!witness_defined(n->a, x, p) || !witness_defined(n->b, x, p) || !witness_defined(n->c, x, p))
+        return 0;
+    int absent = 0;
+    if (n->kind == N_POW && n->b->kind == N_NUM && !n->b->value) {
+        int side;
+        if (!range_side(node_range(n->a, x, p, &absent), &side))
+            return 0;
+    }
+    return range_known(node_range(n, x, p, &absent)) && !absent;
+}
+
+/* 29o. Tenta una prova di non esistenza lungo due successioni reali dirette
+ * allo stesso infinito. Gli intervalli disgiunti certificano due valori
+ * distinti; la periodicità dimostrata sopra li mantiene costanti per ogni
+ * indice. Un campionamento che non li separa non autorizza alcun verdetto.
+ * La successione di interi n richiederebbe testimoni interi, qui esclusi. */
+static int oscillating_limit(const LimitStatement *st, Verdict *verdict) {
+    if (!st->infinity || st->sequence)
+        return 0;
+    Frac g = frac_int(0), origin = frac_int(0);
+    if (!periodic_frequency(st->function, st->variable, &g) || !g.num || failure)
+        return 0;
+    Frac period = frac_div(frac_int(2 * st->infinity), g);
+    Range first = range_none();
+    for (int i = 0; i < 24 && !failure; i++) {
+        /* Prima i due estremi del seno, poi l'intero giro in passi di pi/12.
+         * Anche fasi che non sono estremi sono testimoni validi. */
+        int phase = i == 0 ? 6 : i == 1 ? 18 : i == 6 ? 0 : i == 18 ? 1 : i;
+        Frac at = frac_div(frac_make(phase, 12), g);
+        Range pos = range_mul(range_ratio(at.num, at.den), range_pi());
+        int undefined_here = 0, side;
+        Range value = node_range(st->function, st->variable, pos, &undefined_here);
+        if (undefined_here || !range_known(value) || !witness_defined(st->function, st->variable, pos))
+            continue;
+        if (!range_known(first)) {
+            first = value;
+            origin = at;
+            continue;
+        }
+        if (!range_side(range_sub(first, value), &side))
+            continue;
+
+        /* Ricalcola entrambi i valori dopo una traslazione, sulla funzione
+         * originale: l'ordine deve essere identico a quello delle origini. */
+        Range shift = range_mul(range_ratio(period.num, period.den), range_pi());
+        Range p = range_mul(range_ratio(origin.num, origin.den), range_pi());
+        Range a = node_range(st->function, st->variable, range_add(p, shift), &undefined_here);
+        Range b = node_range(st->function, st->variable, range_add(pos, shift), &undefined_here);
+        int check;
+        if (undefined_here || !range_side(range_sub(a, b), &check) || check != side)
+            continue;
+
+        char left[96] = "", right[96] = "", step[96] = "";
+        wide_latex((Wide){origin.num, origin.den}, left, sizeof left);
+        wide_latex((Wide){at.num, at.den}, right, sizeof right);
+        wide_latex((Wide){period.num, period.den}, step, sizeof step);
+        proof_reset();
+        proof_add("Ogni angolo cambia di un multiplo intero di $2\\pi$ traslando la variabile di $T=%s\\pi$. "
+                  "Per $n\\to+\\infty$ prendiamo\\[a_n=%s\\pi+nT,\\qquad b_n=%s\\pi+nT.\\] "
+                  "Entrambe le successioni tendono a $%s\\infty$. Per periodicità $f(a_n)=f(a_0)$ e $f(b_n)=f(b_0)$. ",
+                  step, left, right, st->infinity > 0 ? "+" : "-");
+        /* I valori interi più semplici si rileggono esattamente quando il
+         * calcolo simbolico lo consente. Negli altri casi basta l'ordine certo. */
+        Frac pts[] = {origin, at};
+        for (int j = 0; j < 2; j++)
+            for (int k = -1; k <= 1; k++) {
+                Formula eq = {.kind = F_EQUAL, .left = st->function, .right = node_num(k)};
+                if (numeric_holds_at(&eq, st->variable, pts[j], 1) && !failure) {
+                    proof_add("$f(%c_0)=%d$. ", j ? 'b' : 'a', k);
+                    break;
+                }
+                failure = NULL;
+            }
+        proof_add("La valutazione per intervalli dà $f(a_0)%sf(b_0)$. Due successioni con immagini costanti diverse escludono un "
+                  "limite comune. $\\Box$",
+                  side > 0 ? ">" : "<");
+        static char answer[MAX_FORMULA];
+        if (st->claim == LIMIT_ASKED) {
+            if ((size_t)(st->to - st->from) + 10 >= sizeof answer)
+                return 0;
+            snprintf(answer, sizeof answer, "\\nexists %.*s", (int)(st->to - st->from), st->from);
+            LimitStatement reread;
+            if (!parse_limit_statement(answer, &reread) || reread.claim != LIMIT_NONE || reread.infinity != st->infinity ||
+                !node_equal(reread.function, st->function))
+                return 0;
+            verdict->detail = answer;
+        }
+        verdict->outcome = st->claim == LIMIT_ASKED ? SOLVED : st->claim == LIMIT_NONE ? PROVED : REFUTED;
+        verdict->method = "con due successioni";
+        verdict->reason = "il certificato dei limiti per serie non descrive due successioni";
+        if (verdict->outcome == REFUTED)
+            verdict->detail = "due successioni con immagini costanti distinte";
+        verdict->proof = proof_text;
+        return 1;
+    }
+    return 0;
+}
+
+/* 29p. Un prodotto A(x) P(x), equivalente all'espressione di partenza sul
+ * suo dominio. I due alberi appartengono all'arena del problema. A raccoglie
+ * il fattore di crescita, P i coefficienti e le oscillazioni limitate. */
+typedef struct {
+    Node *amplitude;
+    Node *modulation;
+} OscillatingProduct;
+
+/* Intervallo finito che contiene P su tutta la retta. Ogni regola ammessa
+ * garantisce anche che P sia definita e continua: la divisione deve avere
+ * denominatore separato da zero, la potenza variabile ha base positiva.
+ * Per seno e coseno basta che l'argomento sia ovunque definito.
+ * Le occorrenze dello stesso angolo possono dare una stima larga: soltanto
+ * un intervallo interamente da una parte dello zero decide il segno. */
+static Range oscillation_bounds(const Node *p) {
+    if (p->kind == N_NUM || p->kind == N_VAR) {
+        int absent = 0;
+        return node_range(p, lim_x, range_none(), &absent);
+    }
+    if (p->kind == N_CALL && (p->op == FN_SIN || p->op == FN_COS) && entire_curve(p->a))
+        return (Range){-1, 1};
+    if (p->kind == N_NEG)
+        return range_neg(oscillation_bounds(p->a));
+    if (p->kind != N_ADD && p->kind != N_SUB && p->kind != N_MUL && p->kind != N_DIV && p->kind != N_POW)
+        return range_none();
+    Range a = oscillation_bounds(p->a);
+    if (!range_known(a))
+        return range_none();
+    if (p->kind == N_POW && p->b->kind == N_NUM && p->b->value > 0 && p->b->value <= MAX_UNI) {
+        Range power = range_power(a, p->b->value);
+        /* Una potenza pari è non negativa anche se l'intervallo attraversa zero. */
+        if (!(p->b->value % 2) && range_known(power) && power.low < 0)
+            power.low = 0;
+        return power;
+    }
+    Range b = oscillation_bounds(p->b);
+    if (p->kind == N_ADD)
+        return range_add(a, b);
+    if (p->kind == N_SUB)
+        return range_sub(a, b);
+    if (p->kind == N_MUL)
+        return range_mul(a, b);
+    if (p->kind == N_DIV)
+        return range_div(a, b);
+    return range_exp(range_mul(b, range_ln(a)));
+}
+
+/* Moltiplica o divide senza stampare fattori unitari. Non si cancellano
+ * fattori uguali né zeri, perché così sparirebbero punti esclusi. */
+static Node *oscillation_product_node(NodeKind op, Node *a, Node *b) {
+    if (b->kind == N_NUM && b->value == 1)
+        return a;
+    if (op == N_MUL && a->kind == N_NUM && a->value == 1)
+        return b;
+    return node_new(op, a, b);
+}
+
+/* Separa i prodotti e i quozienti e raccoglie la stessa ampiezza in una
+ * somma, per distributività. Dove la separazione si ferma conserva l'albero
+ * originale intero: un'ampiezza non trattabile verrà scartata. */
+static OscillatingProduct oscillation_split(Node *f, Node *one) {
+    if (range_known(oscillation_bounds(f)))
+        return (OscillatingProduct){one, f};
+    if (f->kind == N_NEG) {
+        OscillatingProduct p = oscillation_split(f->a, one);
+        p.modulation = node_new(N_NEG, p.modulation, NULL);
+        return p;
+    }
+    if (f->kind == N_MUL || f->kind == N_DIV || f->kind == N_ADD || f->kind == N_SUB) {
+        OscillatingProduct a = oscillation_split(f->a, one);
+        OscillatingProduct b = oscillation_split(f->b, one);
+        if (f->kind == N_MUL || f->kind == N_DIV)
+            return (OscillatingProduct){oscillation_product_node(f->kind, a.amplitude, b.amplitude),
+                                        oscillation_product_node(f->kind, a.modulation, b.modulation)};
+        if (node_equal(a.amplitude, b.amplitude))
+            return (OscillatingProduct){a.amplitude, node_new(f->kind, a.modulation, b.modulation)};
+    }
+    return (OscillatingProduct){f, one};
+}
+
+/* Un'espressione algebrica reale ha dominio semialgebrico: sulla retta è
+ * unione finita di punti e intervalli. Quando il capitolo 29 ne stabilisce
+ * il limite all'infinito sul dominio, un'intera semiretta appartiene dunque
+ * al dominio. Questo autorizza a usare tutte le fasi delle successioni.
+ * Gli esponenti razionali sono costanti scritte, senza buchi cancellabili. */
+static int algebraic_amplitude(const Node *a) {
+    if (a->kind == N_NUM || a->kind == N_VAR)
+        return 1;
+    if (a->kind == N_NEG)
+        return algebraic_amplitude(a->a);
+    if (a->kind == N_CALL && (a->op == FN_ABS || (a->op == FN_ROOT && a->b->kind == N_NUM && a->b->value >= 2)))
+        return algebraic_amplitude(a->a);
+    if (a->kind == N_POW) {
+        Frac exponent;
+        return literal_fraction(a->b, &exponent) && exponent.num && algebraic_amplitude(a->a);
+    }
+    return (a->kind == N_ADD || a->kind == N_SUB || a->kind == N_MUL || a->kind == N_DIV) && algebraic_amplitude(a->a) &&
+           algebraic_amplitude(a->b);
+}
+
+/* Ricontrolla la scomposizione nell'espressione originale, in punti della
+ * semiretta e senza espandere in serie. Una discordanza tra gli intervalli
+ * smentisce il conto. La prova globale viene dalle identità di 29p. */
+static int oscillation_product_checked(const Node *f, OscillatingProduct p, Range box) {
+    int checked = 0;
+    for (int k = 1; k <= 18; k++) {
+        int absent = 0, sign;
+        Range at = range_ratio(lim_infinity * (1LL << k), 1);
+        Range original = node_range(f, lim_x, at, &absent);
+        Range a = node_range(p.amplitude, lim_x, at, &absent);
+        Range b = node_range(p.modulation, lim_x, at, &absent);
+        Range gap = range_sub(original, range_mul(a, b));
+        if (absent || !range_known(gap))
+            continue;
+        if (range_side(gap, &sign) || b.high < box.low || b.low > box.high)
+            return 0;
+        checked++;
+    }
+    return checked >= 2;
+}
+
+/* Nel punto x=at*pi ritorna il segno di P (o 2 per "ignoto"). Un intervallo
+ * disgiunto da zero prova un segno stretto; per lo zero serve l'uguaglianza
+ * simbolica nell'angolo esatto. P è già stata verificata su tutta R. */
+static int modulation_sign(Node *p, Frac at) {
+    Range point = range_mul(range_ratio(at.num, at.den), range_pi());
+    int absent = 0, sign;
+    Range value = node_range(p, lim_x, point, &absent);
+    if (absent || !range_known(value))
+        return 2;
+    if (range_side(value, &sign))
+        return sign;
+    Formula eq = {.kind = F_EQUAL, .left = p, .right = node_num(0)};
+    /* Nel calcolo dei limiti la lettera ha già il valore at*pi. La
+     * sostituzione t=tan(u/2) appartiene alla tabella di un altro esercizio. */
+    int live = trig_live;
+    trig_live = 0;
+    int zero = numeric_holds_at(&eq, lim_x, at, 1) && !failure;
+    trig_live = live;
+    failure = NULL;
+    return zero ? 0 : 2;
+}
+
+/* Cerca due fasi verificate in cui i limiti del prodotto siano diversi.
+ * La griglia serve solo per trovare testimoni; il periodo li rende validi
+ * per ogni indice. Con segni opposti, la continuità di P assicura anche
+ * uno zero per periodo: è esclusa pure la divergenza in modulo. */
+static int product_witnesses(const LimitStatement *st, Node *p, int growth) {
+    Frac freq = frac_int(0), phase[3];
+    int seen[3] = {0};
+    if (st->sequence || !periodic_frequency(p, lim_x, &freq) || !freq.num || failure)
+        return 0;
+    Frac period = frac_div(frac_int(2 * st->infinity), freq);
+    /* Prima i quattro punti degli assi, poi le altre fasi della griglia. */
+    for (int i = 0; i < 24 && !failure; i++) {
+        int phase_index = 6 * (i % 4) + i / 4;
+        Frac at = frac_div(frac_make(phase_index, 12), freq);
+        int sign = modulation_sign(p, at);
+        if (sign == 2 || seen[sign + 1])
+            continue;
+        Frac shifted = frac_add(at, period);
+        if (failure || modulation_sign(p, shifted) != sign)
+            continue;
+        phase[sign + 1] = at;
+        seen[sign + 1] = 1;
+        if (seen[0] && seen[2])
+            break;
+    }
+    if (failure || seen[0] + seen[1] + seen[2] < 2)
+        return 0;
+    int first = seen[0] && seen[2] ? 1 : 0;
+    int second = seen[0] ? -1 : 1;
+    char step[96] = "", starts[2][128] = {{0}};
+    angle_latex((Angle){.turns = period}, frac_int(1), frac_int(0), 0, step, sizeof step);
+    for (int j = 0; j < 2; j++) {
+        Frac at = phase[(j ? second : first) + 1];
+        char point[96] = "";
+        if (at.num)
+            angle_latex((Angle){.turns = at}, frac_int(1), frac_int(0), 0, point, sizeof point);
+        snprintf(starts[j], sizeof starts[j], "%s%snT", point, at.num ? "+" : "");
+    }
+    const char *images[] = {"-\\infty", "0", "+\\infty"};
+    const char *signs[] = {"<", "=", ">"};
+    proof_add("La modulazione $P$ si ripete con passo $T=%s$. "
+              "Le successioni $a_n=%s$ e $b_n=%s$ tendono entrambe a $%s\\infty$. "
+              "In ogni giro $P(a_n)=P(a_0)%s0$ e $P(b_n)=P(b_0)%s0$. "
+              "Moltiplicando per $A$ otteniamo $f(a_n)\\to %s$ e $f(b_n)\\to %s$. ",
+              step, starts[0], starts[1], st->infinity > 0 ? "+" : "-", signs[first + 1], signs[second + 1],
+              images[first * growth + 1], images[second * growth + 1]);
+    if (first * second < 0)
+        proof_add("Per continuità $P$ assume anche il valore zero fra le due fasi, in ogni giro. ");
+    proof_add("I due limiti diversi escludono un limite comune. ");
+    return !failure;
+}
+
+/* Scrive e rilegge la conclusione matematica e la confronta con la domanda.
+ * I soli esiti di 29p sono zero, un infinito con segno e la non esistenza
+ * dimostrata sopra, che esclude anche l'infinito senza segno. */
+static int product_limit_verdict(const LimitStatement *st, Rat claimed, LimitClaim result, Verdict *verdict) {
+    static char answer[MAX_FORMULA];
+    int len = (int)(st->to - st->from);
+    if (len < 0 || (size_t)len + 16 >= sizeof answer)
+        return 0;
+    const char *value = result == LIMIT_PLUS ? "+\\infty" : result == LIMIT_MINUS ? "-\\infty" : "0";
+    if (result == LIMIT_NONE)
+        snprintf(answer, sizeof answer, "\\nexists %.*s", len, st->from);
+    else
+        snprintf(answer, sizeof answer, "%.*s = %s", len, st->from, value);
+    LimitStatement read;
+    if (!parse_limit_statement(answer, &read) || read.claim != result || read.variable != st->variable ||
+        read.infinity != st->infinity || !node_equal(read.function, st->function) ||
+        (result == LIMIT_VALUE && (read.value->kind != N_NUM || read.value->value)))
+        return 0;
+
+    int holds = result == st->claim;
+    if (st->claim == LIMIT_UNSIGNED)
+        holds = result == LIMIT_PLUS || result == LIMIT_MINUS;
+    if (st->claim == LIMIT_VALUE && result == LIMIT_VALUE) {
+        int side;
+        int known = constant_sign(claimed, &side);
+        if (known < 0)
+            return 0;
+        holds = known == 0;
+    }
+    proof_add("$\\Box$");
+    if (failure || proof_length >= PROOF_BYTES - 1)
+        return 0;
+    *verdict = (Verdict){.outcome = st->claim == LIMIT_ASKED ? SOLVED
+                                    : holds                  ? PROVED
+                                                             : REFUTED,
+                         .method = result == LIMIT_NONE ? "con due successioni del prodotto" : "per confronto dei fattori",
+                         .detail = st->claim == LIMIT_ASKED ? answer : NULL,
+                         .note = st->claim != LIMIT_ASKED && !holds ? "la dimostrazione dà un esito diverso da quello proposto" : NULL,
+                         .proof = proof_text,
+                         .reason = "il certificato per serie non descrive il confronto con un fattore oscillante"};
+    return 1;
+}
+
+/* Conclude dal limite di A e da proprietà globali di P. Se A va a zero
+ * basta che P sia limitata. Se A diverge, P deve essere separata da zero
+ * con segno costante, oppure fornire due successioni incompatibili. */
+static int oscillating_product_limit(const LimitStatement *st, Rat claimed, Verdict *verdict) {
+    if (!st->infinity)
+        return 0;
+    OscillatingProduct p = oscillation_split(st->function, node_num(1));
+    if (!node_uses_letter(p.modulation, lim_x) || !node_uses_letter(p.amplitude, lim_x) || !algebraic_amplitude(p.amplitude) ||
+        failure)
+        return 0;
+    Range box = oscillation_bounds(p.modulation);
+    if (!range_known(box) || !oscillation_product_checked(st->function, p, box))
+        return 0;
+    SideResult amplitude;
+    limit_side(p.amplitude, 0, &amplitude);
+    if (amplitude.limit.kind != V_LIMIT)
+        return 0;
+    limit_check(p.amplitude, &amplitude);
+    if (amplitude.check != CHECK_CONFIRMED)
+        return 0;
+    int sign, growth = amplitude.limit.infinite;
+    if (!growth && constant_sign(amplitude.limit.value, &sign) != 0)
+        return 0;
+
+    proof_reset();
+    proof_add("Scriviamo $f(%c)=A(%c)P(%c)$ con $A(%c)=", lim_x, lim_x, lim_x, lim_x);
+    put_node(p.amplitude, 0);
+    proof_add("$ e $P(%c)=", lim_x);
+    put_node(p.modulation, 0);
+    proof_add("$. Per il fattore $A$ calcoliamo il limite.\n\\begin{itemize}\n");
+    if (!put_side_proof(st, &amplitude))
+        return 0;
+    proof_add("\\end{itemize}\n");
+    LimitClaim result;
+    if (!growth) {
+        proof_add("Seno e coseno restano fra $-1$ e $1$. Propagando questi estremi nelle operazioni si ottiene "
+                  "un limite superiore finito $M$ per $|P|$. Da $|AP|\\le M|A|$ segue $f\\to0$. ");
+        result = LIMIT_VALUE;
+    } else if (range_side(box, &sign)) {
+        /* Una frazione diadica strettamente interna al margine è leggibile
+         * nella prova. Il confronto usa gli estremi allargati, non campioni. */
+        Range magnitude = sign > 0 ? box : range_neg(box);
+        double lower = magnitude.low;
+        int halvings = 0;
+        /* Moltiplicare per due un estremo binario positivo minore di uno
+         * è esatto anche per i subnormali. Ne segue |P| >= 2^(-halvings). */
+        while (lower < 1) {
+            lower *= 2;
+            halvings++;
+        }
+        char bound[96] = "";
+        if (halvings < 60)
+            wide_latex((Wide){1, 1LL << halvings}, bound, sizeof bound);
+        else
+            snprintf(bound, sizeof bound, "2^{-%d}", halvings);
+        proof_add("Da $-1\\le\\sin u,\\cos u\\le1$, per aritmetica di intervalli su tutta la retta, "
+                  "$P(%c)%s%s%s$. Dunque $|AP|\\ge |A|\\cdot %s$ e il segno finale del prodotto è %s. "
+                  "Il limite è $%s\\infty$. ",
+                  lim_x, sign > 0 ? "\\ge " : "\\le ", sign > 0 ? "" : "-", bound, bound, growth * sign > 0 ? "positivo" : "negativo",
+                  growth * sign > 0 ? "+" : "-");
+        result = growth * sign > 0 ? LIMIT_PLUS : LIMIT_MINUS;
+    } else {
+        if (!product_witnesses(st, p.modulation, growth))
+            return 0;
+        result = LIMIT_NONE;
+    }
+    return product_limit_verdict(st, claimed, result, verdict);
+}
+
 /* 29j. Prova a dimostrare, smentire o risolvere l'enunciato sul limite
  * scritto in formula (vedi la testa del capitolo). Svuota l'arena e la
  * tabella degli atomi: i risultati di chiamate precedenti non sono più
@@ -41418,7 +43578,7 @@ static Verdict prove_limit(const char *formula) {
     Verdict verdict = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL};
     LimitStatement st;
     SideResult sides[2];
-    Rat claimed;
+    Rat claimed = {0};
     proof_reset();
     if ((verdict.reason = limit_start(formula, &st, &claimed))) return verdict;
 
@@ -41432,7 +43592,15 @@ static Verdict prove_limit(const char *formula) {
     /* Ogni lato deve essere calcolato e confermato dai numeri. */
     verdict.outcome = NOT_PROVED;
     for (int i = 0; i < count; i++) {
-        if (sides[i].limit.kind == V_UNKNOWN) { verdict.reason = sides[i].limit.why; return verdict; }
+        if (sides[i].limit.kind == V_UNKNOWN) {
+            verdict.reason = sides[i].limit.why;
+            failure = NULL;
+            if (!oscillating_limit(&st, &verdict)) {
+                failure = NULL;
+                oscillating_product_limit(&st, claimed, &verdict);
+            }
+            return verdict;
+        }
         if (sides[i].check == CHECK_CONTRADICTED) {
             unjustified_steps++;
             verdict.reason = "il controllo con i numeri contraddice il limite calcolato";
@@ -41652,16 +43820,18 @@ static LeadingTerm limit_leading(const char *formula) {
  *        per i fattori ripetuti, fattori del denominatore su Q (radici
  *        razionali e fattori di secondo grado), fratti semplici con un
  *        sistema lineare esatto, logaritmi e arcotangenti; e x^m = s quando
- *        la funzione è x^{m-1} R(x^m);
+ *        la funzione è x^{m-1} R(x^m); fattori quadratici reali per
+ *        biquadratiche positive anche irriducibili sui razionali;
  *   30e. i polinomi per esponenziali, P(x) e^{(a + i b) x}: seni e coseni
  *        sono esponenziali complessi (capitolo 11), quindi le potenze di
  *        seni e coseni, i loro prodotti (Werner), x^n sin x, e^x sin x (il
  *        caso "ciclico" dell'integrazione per parti) sono un caso solo;
  *   30f. per parti, con la regola di scelta: si deriva il logaritmo o
- *        l'arcotangente, si integra il resto;
+ *        la funzione goniometrica inversa, si integra il resto;
  *   30g. per sostituzione: t = h(x) quando la funzione è g(h(x)) h'(x), a
  *        meno di una costante; e le sostituzioni che rendono la funzione
- *        razionale, t = (a x + b)^{1/n} e t = b^{g x};
+ *        razionale, t = (a x + b)^{1/n} e t = b^{g x}; riduzione polinomiale
+ *        di P/sqrt(Q) per Q quadratica concava;
  *   30h. le funzioni razionali di seno e coseno, con t = tan(x/2), o
  *        t = tan x quando la funzione non cambia sommando pi a x.
  *
@@ -41685,7 +43855,8 @@ static LeadingTerm limit_leading(const char *formula) {
  * Un estremo infinito, o una funzione non limitata vicino a un estremo o a
  * un punto interno: l'integrale è un limite di integrali su intervalli
  * compatti. Con una primitiva F (30k) è il limite di F agli estremi, che
- * calcola il capitolo 29 con la scala delle crescite (29k), dopo che la
+ * calcola il capitolo 29 per sviluppi o, in caso di oscillazione, con
+ * due successioni che escludono un limite comune. Si procede dopo che la
  * tabella dei segni ha mostrato le funzioni definite sull'intervallo aperto
  * e diviso l'intervallo nei punti in cui non lo sono. Senza primitiva (30l)
  * la convergenza si decide per confronto con t^{e} (\ln\frac{1}{t})^{d}, dal
@@ -41705,23 +43876,14 @@ static LeadingTerm limit_leading(const char *formula) {
  *
  * COSA NON C'È ANCORA
  *
- *   - Le aree, e negli integrali impropri le oscillazioni
- *     (\int_0^{+\infty} \cos x \, dx non converge, ma il motore non lo sa
- *     dire), i domini che la tabella dei segni non sa decidere
- *     (\frac{1}{e^{\sqrt{x}} - 1} su (0, 1)), le funzioni la cui primitiva non
- *     si trova e la cui convergenza vuole stime più fini del termine
- *     principale.
- *   - Le funzioni che derive() non tratta ancora: il valore assoluto fuori
- *     da un logaritmo (in una primitiva; in un integrale definito lo toglie
- *     30i-2), arcoseno e arcocoseno, seno e coseno iperbolici. Le primitive
- *     che le contengono restano non decise; il lettore e le regole di
- *     derivazione sono del capitolo 27.
- *   - Le radici di polinomi di secondo grado, \sqrt{a x^2 + b x + c}: le
- *     sostituzioni di Eulero e quelle iperboliche. Si verificano le primitive
- *     scritte, ma non si cercano; né si cerca quella di x^3 \sqrt{2 - x^2},
- *     che chiederebbe t = \sqrt{2 - x^2} con x^2 = 2 - t^2.
+ *   - I domini che la tabella dei segni non sa decidere, e le funzioni
+ *     senza primitiva trovata la cui convergenza richiede stime più fini
+ *     del termine principale.
+ *   - I radicali quadratici che richiedono le sostituzioni generali di
+ *     Eulero o quelle iperboliche e i certificati con arcoseno o arcocoseno.
  *   - ln(e) = 1 nei conti esatti: un estremo come e^{3/2} non si calcola.
- *   - Lettere oltre alla variabile, a e pi greco (i parametri).
+ *   - Con parametri reali gli integrali definiti richiedono una primitiva
+ *     e la verifica indipendente della regolarità sul segmento (30j).
  *   - Il certificato (30cert, con le funzioni di 27m) di un integrale diviso
  *     in parti da un valore assoluto (30i-2), e di uno con una condizione di
  *     esistenza che non è un polinomio in x (una tangente, un denominatore
@@ -41801,6 +43963,11 @@ static PrimitiveCheck primitive_check(const Node *f, const Node *F, int x) {
     int vanishes = vanishes_where_defined(&claim, F, rat_int(0));
     const char *trouble = failure;
     failure = NULL;
+    /* Un'inversa presente identica sui due lati si può trattare come una
+     * lettera indipendente (27a). Il controllo numerico usa gli alberi originali. */
+    if (!vanishes && shared_unevaluated(derivative, f, x))
+        vanishes = derivative_identity(derivative, f, F, 0, 0, x);
+    failure = NULL;
 
     /* 30b. In ogni punto di prova in cui f è definita: la derivata letta
      * dalla serie di Taylor di F, quella delle regole, e f. */
@@ -41865,8 +44032,9 @@ static PrimitiveCheck primitive_check(const Node *f, const Node *F, int x) {
  *   30e.   polinomi per esponenziali, anche questi con una formula
  *          generale;
  *   30c-2. linearità: un fattore costante, o un segno, si porta fuori;
- *   30f.   per parti, con un logaritmo o un'arcotangente;
- *   30g.   per sostituzione, e le sostituzioni che rendono la funzione
+ *   30f.   per parti, con logaritmi e funzioni goniometriche inverse;
+ *   30g.   riduzione di P/sqrt(Q) per Q quadratica concava, oppure
+ *          per sostituzione, e le sostituzioni che rendono la funzione
  *          razionale (una radice, un esponenziale);
  *   30h.   seni e coseni con t = tan(theta/2);
  *   30c-8. linearità: una somma si integra un termine alla volta.
@@ -41883,6 +44051,7 @@ static PrimitiveCheck primitive_check(const Node *f, const Node *F, int x) {
 
 /* Il metodo che ha trovato l'ultima primitiva, per il verdetto. */
 static const char *primitive_method;
+static char primitive_step[ANSWER_BYTES]; /* passaggio del metodo scelto alla profondità zero, valido fino alla ricerca successiva */
 
 /* Aggiunge a text, di size byte, il razionale v in LaTeX: 3, -\frac{5}{2}. */
 static void frac_latex(Frac v, char *text, size_t size) {
@@ -42289,6 +44458,55 @@ static int power_substitution(QPoly num, QPoly den, int letter, char *text, size
     return 0;
 }
 
+/* 30d. Fratti semplici reali per la parte pari (m x²+n) di una biquadratica
+ * monica D=x⁴+b x²+d². Se h²=2d-b e j²=2d+b sono positivi, i fattori
+ * Q±=x²±h x+d sono positivi (4Q±=(2x±h)²+j²). Scrivendo i numeratori
+ * come un multiplo di Q±' più una costante si ottengono il logaritmo
+ * di Q+/Q- con coefficiente (n/d-m)/(4h) e la somma delle due arcotangenti
+ * con coefficiente (n/d+m)/(2j). La formula è continua anche in x=0.
+ * Aggiunge i termini al quoziente già integrato; richiede d razionale. */
+static int even_quartic_primitive(QPoly num, QPoly den, int x, char *text, size_t size, int depth) {
+    if (den.degree != 4 || den.c[1].num || den.c[3].num || den.c[0].num <= 0 ||
+        num.degree > 2 || num.c[1].num) return 0;
+    long long top = exact_root(den.c[0].num, 2), bottom = exact_root(den.c[0].den, 2);
+    if (!top || !bottom) return 0;
+    Frac d = frac_make(top, bottom), twice = frac_mul(frac_int(2), d);
+    Frac h2 = frac_add(twice, frac_neg(den.c[2])), j2 = frac_add(twice, den.c[2]);
+    if (failure || h2.num <= 0 || j2.num <= 0) return 0;
+
+    char h[80] = "", j[80] = "", constant[80] = "", body[1024];
+    frac_latex(h2, h, sizeof h);
+    frac_latex(j2, j, sizeof j);
+    frac_latex(d, constant, sizeof constant);
+    Frac n = frac_div(num.c[0], d), m = num.c[2];
+    Frac log_weight = frac_div(frac_add(n, frac_neg(m)), frac_int(4));
+    Frac atan_weight = frac_div(frac_add(n, m), frac_int(2));
+    snprintf(body, sizeof body, "\\frac{1}{\\sqrt{%s}}\\ln\\left(\\frac{%c^{2}+\\sqrt{%s}%c+%s}{%c^{2}-\\sqrt{%s}%c+%s}\\right)",
+             h, x, h, x, constant, x, h, x, constant);
+    term_latex(log_weight, body, text, size);
+    snprintf(body, sizeof body, "\\frac{1}{\\sqrt{%s}}\\left(\\arctan\\left(\\frac{2%c+\\sqrt{%s}}{\\sqrt{%s}}\\right)"
+             "+\\arctan\\left(\\frac{2%c-\\sqrt{%s}}{\\sqrt{%s}}\\right)\\right)", j, x, h, j, x, h, j);
+    term_latex(atan_weight, body, text, size);
+    if (!depth && compact_proofs && !failure) {
+        char denominator[256] = "", numerator[256] = "", log_factor[80] = "", constant_factor[80] = "";
+        qpoly_latex(den, x, denominator, sizeof denominator);
+        qpoly_latex(num, x, numerator, sizeof numerator);
+        frac_latex(log_weight, log_factor, sizeof log_factor);
+        frac_latex(frac_div(atan_weight, frac_int(2)), constant_factor, sizeof constant_factor);
+        /* Una frazione troppo grande nel solo passaggio espositivo non
+         * preclude il controllo della primitiva già scritta. */
+        if (failure) { failure = NULL; return 1; }
+        snprintf(primitive_step, sizeof primitive_step,
+                 "Per i fratti semplici poniamo $Q_{\\pm}=%c^2\\pm\\sqrt{%s}%c+%s$. "
+                 "Il prodotto è $Q_+Q_-=%s$. Confrontando i numeratori troviamo"
+                 "\\[\\frac{%s}{Q_+ Q_-}=\\frac{%s}{\\sqrt{%s}}\\left(\\frac{Q'_+}{Q_+}-\\frac{Q'_-}{Q_-}\\right)"
+                 "+\\left(%s\\right)\\left(\\frac{1}{Q_+}+\\frac{1}{Q_-}\\right).\\]"
+                 "Le derivate logaritmiche danno il logaritmo del rapporto. Per i reciproci completiamo il quadrato e integriamo con l'arcotangente.\n\n",
+                 x, h, x, constant, denominator, numerator, log_factor, h, constant_factor);
+    }
+    return !failure;
+}
+
 /* 30d. Scrive in text, di size byte, una primitiva di num/den (den non
  * nullo) nella variabile di nome letter, con l'algoritmo in testa al
  * paragrafo. Ritorna 1 se ci riesce, 0 se un fattore di den resta
@@ -42422,6 +44640,7 @@ static int rational_primitive(QPoly num, QPoly den, int letter, char *text, size
         left.degree = u.degree;
         qpoly_trim(&left);
     }
+    if (!failure && left.degree == 4 && d2.degree == 4 && even_quartic_primitive(s, d2, letter, text, size, depth)) return 1;
     if (left.degree == 2) quadratic[quadratics++] = qpoly_monic(left);
     else if (left.degree >= 3 || failure) return 0;
 
@@ -42721,8 +44940,9 @@ static int exponential_method(const Node *f, int x, int depth, char *text, size_
  *
  * perché (u v)' = u' v + u v'. La regola di scelta dei libri: u è il
  * fattore che derivando si semplifica, v' quello che si sa integrare. Qui u
- * è un logaritmo o un'arcotangente L (anche una sua potenza L^k), la cui
- * derivata è razionale nell'argomento, e v' è tutto il resto P: ci si
+ * è un logaritmo o una funzione goniometrica inversa L (anche una sua
+ * potenza L^k). La derivata introduce al più una radice quadratica
+ * nell'argomento, e v' è tutto il resto P: ci si
  * aspetta che V = \int P dx non contenga più logaritmi né arcotangenti (un
  * polinomio, una funzione razionale), e allora resta \int V (L^k)' dx, che
  * ha L^{k-1} al posto di L^k. x^2 ln x, ln(1 + x^2), x arctan(1 + 16 x),
@@ -42732,14 +44952,15 @@ static int exponential_method(const Node *f, int x, int depth, char *text, size_
  * non passano di qui: sono il paragrafo 30e, che li fa tutti con una
  * formula. */
 
-/* Ritorna 1 se il nodo è un logaritmo o un'arcotangente di un argomento con
+/* Ritorna 1 se il nodo è un logaritmo o una funzione goniometrica inversa di un argomento con
  * x, o una sua potenza a esponente intero positivo scritto come numero. */
 static int is_log_like(const Node *node, int x) {
     if (node->kind == N_POW && node->b->kind == N_NUM && node->b->value >= 1) node = node->a;
-    return node->kind == N_CALL && (node->op == FN_LN || node->op == FN_LOG || node->op == FN_ARCTAN) && node_has_variable(node->a, x);
+    return node->kind == N_CALL && (node->op == FN_LN || node->op == FN_LOG || node->op == FN_ARCTAN ||
+                                    node->op == FN_ARCSIN || node->op == FN_ARCCOS) && node_has_variable(node->a, x);
 }
 
-/* Ritorna 1 se in tree compare un logaritmo o un'arcotangente di x. */
+/* Ritorna 1 se in tree compare un fattore logaritmico o goniometrico inverso da derivare per parti. */
 static int has_log_like(const Node *tree, int x) {
     if (!tree) return 0;
     if (is_log_like(tree, x)) return 1;
@@ -42785,7 +45006,20 @@ static int parts_method(const Node *f, int x, int depth, char *text, size_t size
     if (failure) { failure = NULL; return 0; }
     if (!primitive_text(node_new(N_MUL, v, slope), x, depth + 1, tail, sizeof tail)) return 0;
     Node *g = text_tree(tail);
-    if (!g || !node_latex(node_new(N_SUB, node_new(N_MUL, v, (Node *)log), g), text, size)) return 0;
+    if (!g) return 0;
+    Node *product = node_new(N_MUL, v, (Node *)log);
+    Node *answer = g->kind == N_NEG ? node_new(N_ADD, product, g->a) : node_new(N_SUB, product, g);
+    if (!node_latex(answer, text, size)) return 0;
+    if (!depth && compact_proofs) {
+        char u[ANSWER_BYTES];
+        if (node_latex(log, u, sizeof u)) {
+            int length = snprintf(primitive_step, sizeof primitive_step,
+                                  "Integriamo per parti con $u=%s$ e $v=%s$. "
+                                  "Nella formula $\\int u\\,dv=uv-\\int v\\,du$, il secondo integrale ha primitiva $%s$.\n\n",
+                                  u, inner, tail);
+            if (length < 0 || (size_t)length >= sizeof primitive_step) primitive_step[0] = 0;
+        }
+    }
     primitive_method = "per parti";
     return 1;
 }
@@ -42817,19 +45051,6 @@ static int parts_method(const Node *f, int x, int depth, char *text, size_t size
  * diventano potenze di t e dx = dt / (g ln(B) t). In tutti e due i casi
  * la funzione nella nuova variabile è spesso razionale (30d), o ha una
  * radice di un polinomio di primo grado in t, e si ricomincia. */
-
-/* Ritorna una copia di tree in cui ogni sotto-albero scritto come h è la
- * lettera t. */
-static Node *replace_subtree(const Node *tree, const Node *h, Node *t) {
-    if (!tree) return NULL;
-    if (node_equal(tree, h)) return t;
-    Node *copy = node_new(tree->kind, replace_subtree(tree->a, h, t), replace_subtree(tree->b, h, t));
-    copy->value = tree->value;
-    copy->name = tree->name;
-    copy->op = tree->op;
-    copy->c = replace_subtree(tree->c, h, t);
-    return copy;
-}
 
 /* Aggiunge a list[] (di *count posti, al più MAX_INNER) le funzioni
  * interne di tree che contengono x: le chiamate di funzione, le potenze con
@@ -42973,6 +45194,86 @@ static int collect_roots(const Node *tree, int x, RootNode *list, int *count) {
         list[(*count)++] = (RootNode){tree, index, power};
     }
     return collect_roots(tree->a, x, list, count) && collect_roots(tree->b, x, list, count);
+}
+
+/* Legge un'espressione come polinomio razionale nella sola x, anche se
+ * il calcolo ha lasciato fattori comuni al denominatore. */
+static int integral_polynomial(const Node *tree, int x, QPoly *result) {
+    Poly top, bottom;
+    QPoly n, d, remainder;
+    Rat value = eval(tree);
+    if (failure) return 0;
+    /* La parte intera degli esponenti simbolici va sviluppata conservando
+     * il valore: in particolare sqrt(Q) per sqrt(Q) ridiventa Q. */
+    value.num = poly_reduce_radicals(value.num, 1);
+    value.den = poly_reduce_radicals(value.den, 1);
+    if (failure || !rat_polynomials(value, &top, &bottom) || !qpoly_from(top, atom_var(x), &n) ||
+        !qpoly_from(bottom, atom_var(x), &d) || d.degree < 0) return 0;
+    qpoly_divide(n, d, result, &remainder);
+    return !failure && remainder.degree < 0;
+}
+
+/* Restituisce la radice positiva di un razionale positivo, semplificata
+ * quando numeratore e denominatore sono quadrati perfetti. */
+static Node *positive_root_node(Frac v) {
+    long long a = exact_root(v.num, 2), b = exact_root(v.den, 2);
+    return a && b ? frac_node(frac_make(a, b)) : node_call(FN_ROOT, frac_node(v), node_num(2));
+}
+
+/* 30g. Se f=P/sqrt(Q) con Q quadratica concava, cerchiamo S e k con
+ * P=QS'+Q'S/2+k. Per grado n>=1 il monomio di grado n-1 di S dà in P
+ * il coefficiente n volte il coefficiente principale di Q. Eliminarlo
+ * abbassa il grado e lascia infine k. Dunque la primitiva è S sqrt(Q)
+ * più k volte quella di 1/sqrt(Q). Completando il quadrato Q=A(r²-(x-h)²),
+ * l'ultimo termine usa arcsin((x-h)/r)/sqrt(A), sul dominio aperto Q>0.
+ * Il risultato scritto passa per i controlli ordinari di 30a e 30b. */
+static int quadratic_radical_method(const Node *f, int x, int depth, char *text, size_t size) {
+    RootNode roots[MAX_INNER];
+    int count = 0;
+    if (!collect_roots(f, x, roots, &count) || !count || roots[0].index != 2) return 0;
+    const Node *base = roots[0].node->a;
+    QPoly q, p, s = qpoly_zero();
+    if (!integral_polynomial(base, x, &q) || q.degree != 2 || q.c[2].num >= 0) return 0;
+    Node *root = node_call(FN_ROOT, (Node *)base, node_num(2));
+    if (!integral_polynomial(node_new(N_MUL, (Node *)f, root), x, &p)) return 0;
+
+    Frac a = frac_neg(q.c[2]), h = frac_div(q.c[1], frac_mul(frac_int(2), a));
+    Frac radius2 = frac_add(frac_mul(h, h), frac_div(q.c[0], a));
+    if (failure || radius2.num <= 0) return 0;
+    QPoly half_slope = qpoly_scale(qpoly_derivative(q), frac_make(1, 2));
+    while (p.degree >= 1 && !failure) {
+        int n = p.degree;
+        QPoly term = qpoly_scale(qpoly_power_of_x(n - 1), frac_div(p.c[n], frac_mul(q.c[2], frac_int(n))));
+        s = qpoly_add(s, term, frac_int(1));
+        QPoly removed = qpoly_add(qpoly_mul(q, qpoly_derivative(term)), qpoly_mul(half_slope, term), frac_int(1));
+        p = qpoly_add(p, removed, frac_int(-1));
+        if (p.degree >= n) return 0;
+    }
+    if (failure) return 0;
+    char polynomial[ANSWER_BYTES] = "";
+    qpoly_latex(s, x, polynomial, sizeof polynomial);
+    Node *coefficient = text_tree(polynomial);
+    if (!coefficient) return 0;
+    Node *answer = node_new(N_MUL, coefficient, root);
+    if (p.c[0].num) {
+        Node *u = node_new(N_DIV, node_new(N_SUB, letter_node(x), frac_node(h)), positive_root_node(radius2));
+        Node *k = node_new(N_DIV, frac_node(p.c[0]), positive_root_node(a));
+        Node *inverse = node_new(N_MUL, k, node_call(FN_ARCSIN, u, NULL));
+        answer = s.degree < 0 ? inverse : node_new(N_ADD, answer, inverse);
+    }
+    if (!depth && compact_proofs && !failure) {
+        char radicand[ANSWER_BYTES] = "", constant[80] = "";
+        qpoly_latex(q, x, radicand, sizeof radicand);
+        frac_latex(p.c[0], constant, sizeof constant);
+        int length = snprintf(primitive_step, sizeof primitive_step,
+                              "Poniamo $Q=%s$. Scritta l'integranda come $P/\\sqrt{Q}$, "
+                              "separiamo la derivata di $S\\sqrt{Q}$ usando $P=QS'+SQ'/2+k$. "
+                              "Confrontando i coefficienti troviamo $S=%s$ e $k=%s$.%s\n\n", radicand, polynomial, constant,
+                              p.c[0].num ? " Resta l'integrale di $k/\\sqrt Q$, che dà un arcoseno completando il quadrato." : "");
+        if (length < 0 || (size_t)length >= sizeof primitive_step) primitive_step[0] = 0;
+    }
+    primitive_method = "per riduzione della radice quadratica e completamento del quadrato";
+    return !failure && node_latex(node_tidy(answer), text, size);
 }
 
 /* Ritorna una copia di tree con le radici di list[] scritte come potenze di
@@ -43312,7 +45613,7 @@ static int sum_method(const Node *f, int x, int depth, char *text, size_t size) 
  * Warning: se aggiungi un metodo, aggiungilo anche all'elenco in testa a 30c
  * e al commento di design del capitolo. */
 static int (*const primitive_methods[])(const Node *, int, int, char *, size_t) = {
-    constant_method, rational_method, exponential_method, factor_method, parts_method,
+    constant_method, rational_method, exponential_method, factor_method, quadratic_radical_method, parts_method,
     substitution_method, root_method, exponential_substitution, trig_method, sum_method,
 };
 
@@ -43337,6 +45638,7 @@ static int primitive_text(const Node *f, int x, int depth, char *text, size_t si
     Scratch mark = scratch_mark();
     int found = 0;
     for (size_t i = 0; i < sizeof primitive_methods / sizeof *primitive_methods && !found; i++) {
+        if (!depth) primitive_step[0] = 0;
         found = primitive_methods[i](f, x, depth, text, size);
         if (!found) text[0] = 0;
         failure = NULL;
@@ -43754,10 +46056,9 @@ static int split_pieces(Node *f, int x, Rat p, Rat q, Range low, Range high, Str
 
 /* 30j. IL VERDETTO
  *
- * prove_integral() legge l'enunciato (9j), controlla che vi compaiano solo
- * la variabile, e e pi greco, e sceglie la strada: verificare una primitiva
+ * prove_integral() legge l'enunciato (9j) e sceglie la strada: verificare una primitiva
  * (30a, 30b), cercarne una (30c-30h) e verificarla, o calcolare un integrale
- * definito (30i). Le dimostrazioni scritte sono in inglese, come le altre. */
+ * definito (30i). Con parametri reali 30j valuta simbolicamente la primitiva. */
 
 /* Ritorna 1 se in tree compaiono solo la lettera x, e e pi greco (x = 0:
  * solo e e pi greco), e niente somme, successioni o applicazioni. */
@@ -43775,26 +46076,34 @@ static int only_letters(const Node *tree, int x) {
  * scriverla. */
 static int put_primitive_check(const Node *f, const Node *F, int x, const PrimitiveCheck *check) {
     char written[ANSWER_BYTES];
-    proof_add("By the rules of differentiation, ");
+    int readable = node_latex(check->derivative, written, sizeof written) && strlen(written) < 1500;
     int sound = 1;
-    if (node_latex(check->derivative, written, sizeof written) && strlen(written) < 1500) {
-        proof_add("$\\frac{d}{d%c}\\left(", x);
-        put_node(F, 0);
-        proof_add("\\right) = %s$, and the difference from the integrand reduces to $0$ by exact algebra", written);
-
+    if (readable) {
         /* La derivata scritta, riletta, contro f nel punto di conferma. */
         Node *back = text_tree(written);
         Range at = range_ratio(check->point.num, check->point.den);
         sound = back && numbers_agree(sample_value(sample_tree(back, x, 0, 0), x, at), sample_value(sample_tree(f, x, 0, 0), x, at)) > 0;
-    } else {
-        proof_add("the derivative of the right side, too long to write here, minus the integrand reduces to $0$ by exact algebra");
     }
-    proof_add(". So the derivative of $");
-    put_node(F, 0);
-    proof_add("$ is the integrand on every open interval where both are defined, and there every antiderivative is this function plus a "
-              "constant (two antiderivatives on an interval differ by a constant, by the mean value theorem). \\emph{Check with numbers}: at $%c = "
-              "\\frac{%lld}{%lld}$ the derivative read from the Taylor series of the antiderivative, computed with interval arithmetic, agrees "
-              "with the integrand.", x, check->point.num, check->point.den);
+    if (compact_proofs) {
+        proof_add("Derivando e semplificando, la differenza $F'-f$ si riduce esattamente a zero dove le formule sono definite. "
+                  "Come controllo indipendente, il coefficiente lineare della serie di Taylor di $F$ è compatibile con "
+                  "l'integranda nella verifica per intervalli in $%c=\\frac{%lld}{%lld}$. ", x, check->point.num, check->point.den);
+    } else {
+        proof_add("By the rules of differentiation, ");
+        if (readable) {
+            proof_add("$\\frac{d}{d%c}\\left(", x);
+            put_node(F, 0);
+            proof_add("\\right) = %s$, and the difference from the integrand reduces to $0$ by exact algebra", written);
+        } else {
+            proof_add("the derivative of the right side, too long to write here, minus the integrand reduces to $0$ by exact algebra");
+        }
+        proof_add(". So the derivative of $");
+        put_node(F, 0);
+        proof_add("$ is the integrand on every open interval where both are defined, and there every antiderivative is this function plus a "
+                  "constant (two antiderivatives on an interval differ by a constant, by the mean value theorem). \\emph{Check with numbers}: at $%c = "
+                  "\\frac{%lld}{%lld}$ the derivative read from the Taylor series of the antiderivative, computed with interval arithmetic, agrees "
+                  "with the integrand.", x, check->point.num, check->point.den);
+    }
     if (check->outside) proof_add(" The antiderivative is not defined everywhere the integrand is: for example at $%c = \\frac{%lld}{%lld}$.", x, check->where.num, check->where.den);
     proof_add("\n");
     return sound;
@@ -43817,6 +46126,7 @@ static Verdict primitive_verdict(const PrimitiveCheck *check, int x) {
  * verifica smentisce è un errore del programma: unjustified_steps sale. */
 static Node *found_primitive(const Node *f, int x, char *text, size_t size, PrimitiveCheck *check) {
     primitive_method = NULL;
+    primitive_step[0] = 0;
     primitive_budget = MAX_PRIMITIVE_CALLS;
     *check = (PrimitiveCheck){NOT_PROVED, "non trovo una primitiva con i metodi del programma", {0, 1}, 0, {0, 1}, NULL};
     if (!primitive_text(f, x, 0, text, size)) { failure = NULL; return NULL; }
@@ -44098,7 +46408,8 @@ typedef enum {
     IMPROPER_FINITE,      /* converge */
     IMPROPER_PLUS,        /* vale +\infty */
     IMPROPER_MINUS,       /* vale -\infty */
-    IMPROPER_NEITHER,     /* non converge, e non vale un infinito */
+    IMPROPER_NEITHER,     /* due parti divergono con segni opposti */
+    IMPROPER_NO_LIMIT,    /* la primitiva manca di limite anche esteso a un estremo */
     IMPROPER_DIVERGENT    /* non converge; se valga un infinito non si sa */
 } ImproperResult;
 
@@ -44294,7 +46605,8 @@ static int end_between(const EndText *p, const EndText *c, const EndText *q, int
 static int improper_domain(const char *conditions, int x) {
     static char question[MAX_FORMULA], low[ANSWER_BYTES], high[ANSWER_BYTES];
     if (!conditions[0]) {
-        proof_add("Every operation in the integrand is defined for every real number, so it is continuous everywhere.\n");
+        proof_add(compact_proofs ? "L'integranda è continua su tutta la retta.\n\n"
+                                 : "Every operation in the integrand is defined for every real number, so it is continuous everywhere.\n");
         return 1;
     }
     for (int i = 0; i < improper_pieces;) {
@@ -44311,11 +46623,19 @@ static int improper_domain(const char *conditions, int x) {
          * segue ha righe anche fuori dall'intervallo, dove l'implicazione
          * vale perché la sua ipotesi è falsa. Con le sole condizioni, una riga
          * come "x = 0: la condizione vale" sembrava dire x \ne 0 in x = 0. */
+        size_t mark = proof_length;
         proof_add("\n\\emph{Where the functions are defined}, on $(%s, %s)$: the conditions $%s$ must hold there, that is $%s$; "
                   "outside the interval the implication holds because its hypothesis is false.\n", low, high, conditions, question);
         Verdict table = ask_method(prove_quantified, question, "The sign table, too long to be written here, shows that the conditions hold on every row.", 1);
         proof_add("\n");
-        if (table.outcome == PROVED) { i++; continue; }
+        if (table.outcome == PROVED) {
+            if (compact_proofs) {
+                proof_cut(mark);
+                proof_add("Su $(%s,%s)$ la tabella dei segni conferma $%s$.\n\n", low, high, conditions);
+            }
+            i++;
+            continue;
+        }
 
         /* Smentite in un punto c: si divide la parte in c. */
         const char *value = table.outcome == REFUTED && table.detail ? strstr(table.detail, "= ") : NULL;
@@ -44326,8 +46646,8 @@ static int improper_domain(const char *conditions, int x) {
         for (int k = improper_pieces; k > i; k--) improper_point[k + 1] = improper_point[k];
         improper_point[i + 1] = c;
         improper_pieces++;
-        proof_add("\nThe sign table finds a point where a condition fails, $%c = %s$: the interval is split there, and each part is improper "
-                  "at that end.\n", x, c.text);
+        proof_add("\nThe sign table finds a point where a condition fails, $%c = %s$: the interval is split there, and the two one-sided limits "
+                  "are taken separately.\n", x, c.text);
     }
     return 1;
 }
@@ -44335,24 +46655,39 @@ static int improper_domain(const char *conditions, int x) {
 /* 30k-3. Il limite della funzione scritta in function quando x tende
  * all'estremo end, da destra se side è +1 e da sinistra se è -1 (per un
  * estremo infinito side non conta), chiesto al capitolo 29: mette in *out
- * l'infinito o il valore scritto, e ritorna 1 se il limite è calcolato. La
+ * il numero o l'infinito quando esiste. Ritorna anche la non esistenza
+ * dimostrata, distinta da un limite sconosciuto. La
  * dimostrazione del limite entra nel testo, dopo intro. */
-static int improper_limit(const char *function, int x, const EndText *end, int side, const char *intro, EndText *out) {
+static ImproperResult improper_limit(const char *function, int x, const EndText *end, int side, const char *intro, EndText *out) {
     static char question[MAX_FORMULA];
     int wanted = end->infinite ? snprintf(question, sizeof question, "\\lim_{%c \\to %s} %s", x, end->infinite > 0 ? "+\\infty" : "-\\infty", function)
                                : snprintf(question, sizeof question, "\\lim_{%c \\to %s^{%c}} %s", x, end->text, side > 0 ? '+' : '-', function);
-    if (wanted < 0 || (size_t)wanted >= sizeof question) return 0;
+    if (wanted < 0 || (size_t)wanted >= sizeof question) return IMPROPER_UNKNOWN;
+    size_t mark = proof_length;
     proof_add("%s", intro);
     Verdict limit = ask_method(prove_limit, question, "The limit, computed with the expansions of chapter 29, is the one written here.", 1);
     proof_add("\n");
-    if (limit.outcome != SOLVED || !limit.detail) return 0;
+    if (limit.outcome != SOLVED || !limit.detail) return IMPROPER_UNKNOWN;
+    /* Il capitolo 29 rilegge l'enunciato di non esistenza prima di
+     * consegnarlo. Propaghiamo solo un esito risolto, con la sua prova. */
+    LimitStatement statement;
+    if (strncmp(limit.detail, "\\nexists", 8) == 0 &&
+        parse_limit_statement(limit.detail, &statement) && statement.claim == LIMIT_NONE)
+        return IMPROPER_NO_LIMIT;
     const char *value = NULL;
     for (const char *s = strstr(limit.detail, " = "); s; s = strstr(s + 1, " = ")) value = s + 3;
-    if (!value) return 0;
+    if (!value) return IMPROPER_UNKNOWN;
     out->infinite = infinity_text(value, value + strlen(value));
-    if (out->infinite == 2) return 0;
+    if (out->infinite == 2) return IMPROPER_UNKNOWN;
     snprintf(out->text, sizeof out->text, "%s", value);
-    return 1;
+    if (compact_proofs) {
+        proof_cut(mark);
+        char where[ANSWER_BYTES];
+        end_latex(end, where, sizeof where);
+        proof_add("$\\lim_{%c\\to %s%s} F(%c)=%s$.\\par\n", x, where,
+                  end->infinite ? "" : side > 0 ? "^{+}" : "^{-}", x, out->text);
+    }
+    return out->infinite > 0 ? IMPROPER_PLUS : out->infinite < 0 ? IMPROPER_MINUS : IMPROPER_FINITE;
 }
 
 /* 30l. IL CONFRONTO
@@ -44461,10 +46796,12 @@ static ImproperResult improper_compare(const char *function, int x, const EndTex
  * suoi count estremi (30l): converge se converge vicino a ogni estremo; un
  * infinito, se tutti quelli che divergono hanno lo stesso segno e degli
  * altri si sa che convergono; nessuno dei due, se due divergono con segni
- * opposti (+\infty - \infty non ha un valore). */
+ * opposti (+\infty - \infty non ha un valore) o se a un estremo manca
+ * anche il limite esteso. */
 static ImproperResult improper_combine(const ImproperResult *result, int count) {
     int unknown = 0, plus = 0, minus = 0;
     for (int i = 0; i < count; i++) {
+        if (result[i] == IMPROPER_NO_LIMIT) return IMPROPER_NO_LIMIT;
         unknown |= result[i] == IMPROPER_UNKNOWN;
         plus |= result[i] == IMPROPER_PLUS;
         minus |= result[i] == IMPROPER_MINUS;
@@ -44485,13 +46822,19 @@ static int improper_limits(const char *function, int x, EndText *from, EndText *
             const EndText *point = &improper_point[i + end];
             EndText *limit = end ? &to[i] : &from[i];
             end_latex(point, where, sizeof where);
-            snprintf(intro, sizeof intro, "\n\\emph{The limit of $F$ as $%c \\to %s%s$}.\n", x, where, point->infinite ? "" : end ? "^{-}" : "^{+}");
-            if (!improper_limit(function, x, point, end ? -1 : 1, intro, limit)) return 0;
+            const char *side = point->infinite ? "" : end ? "^{-}" : "^{+}";
+            if (compact_proofs)
+                snprintf(intro, sizeof intro, "\nPer $%c\\to %s%s$ applichiamo il criterio delle successioni alla funzione $f=F$. ",
+                         x, where, side);
+            else snprintf(intro, sizeof intro, "\n\\emph{The limit of $F$ as $%c \\to %s%s$}.\n", x, where, side);
+            ImproperResult found = improper_limit(function, x, point, end ? -1 : 1, intro, limit);
+            if (found == IMPROPER_UNKNOWN) return 0;
 
             /* Vicino all'estremo destro l'integrale va come F, vicino al
              * sinistro come -F. */
-            int sign = end ? limit->infinite : -limit->infinite;
-            result[2 * i + end] = sign > 0 ? IMPROPER_PLUS : sign < 0 ? IMPROPER_MINUS : IMPROPER_FINITE;
+            if (!end && found == IMPROPER_PLUS) found = IMPROPER_MINUS;
+            else if (!end && found == IMPROPER_MINUS) found = IMPROPER_PLUS;
+            result[2 * i + end] = found;
         }
     }
     return 1;
@@ -44613,9 +46956,14 @@ static Verdict prove_improper(const char *formula) {
     }
     Node *F = found_primitive(st.integrand, x, F_text, sizeof F_text, &check);
     failure = NULL;
-    proof_add("\\textbf{Proof.} The integral is improper: by definition it is the limit of the integrals over the compact intervals inside "
-              "the interval of integration, with the interval split at the points where the functions are not defined; it converges if "
-              "the limit is finite on every part. ");
+    if (compact_proofs)
+        proof_add("\\textbf{Calcolo.} ");
+    else if (!a.infinite && !b.infinite)
+        proof_add("\\textbf{Proof.} Calcoliamo gli integrali sui sottointervalli interni e passiamo ai limiti "
+                  "laterali agli estremi. I punti interni dove serve separare il calcolo si studiano dai due lati. ");
+    else
+        proof_add("\\textbf{Proof.} The integral is improper: it converges if the partial integrals have a finite "
+                  "limit at every end of every part. ");
     size_t opening = proof_length;
     int with_F = 0;
     if (F) {
@@ -44623,15 +46971,19 @@ static Verdict prove_improper(const char *formula) {
         with_F = domain_conditions(F, x, all_conditions, sizeof all_conditions) && check.derivative &&
                  domain_conditions(check.derivative, x, all_conditions, sizeof all_conditions);
         if (with_F) {
-            proof_add("Let $F = ");
+            if (compact_proofs && primitive_step[0]) proof_add("%s", primitive_step);
+            proof_add(compact_proofs ? "Una primitiva è $F = " : "Let $F = ");
             put_node(F, 0);
-            proof_add("$, found by the search for an antiderivative. ");
+            proof_add(compact_proofs ? "$. " : "$, found by the search for an antiderivative. ");
             if (!put_primitive_check(st.integrand, F, x, &check)) {
                 unjustified_steps++;
                 verdict.reason = "la derivata scritta nella dimostrazione, riletta, non è confermata";
                 return verdict;
             }
-            proof_add("By the fundamental theorem of calculus, on every compact interval $[p, q]$ where $f$ is continuous and $F$ "
+            if (compact_proofs)
+                proof_add("Su ogni intervallo interno $[p,q]$ il teorema fondamentale dà $\\int_p^q\\left(%s\\right)\\,d%c=F(q)-F(p)$. "
+                          "Passiamo al limite agli estremi.\n\n", f_text, x);
+            else proof_add("By the fundamental theorem of calculus, on every compact interval $[p, q]$ where $f$ is continuous and $F$ "
                       "differentiable, the integral is $F(q) - F(p)$: on each part, the improper integral is the limit of $F$ at its right end "
                       "minus the limit at its left end.\n\n");
         }
@@ -44670,12 +47022,34 @@ static Verdict prove_improper(const char *formula) {
         }
         int compared = 0;
         for (int i = 0; i < 2 * improper_pieces; i++) compared += again[i] != IMPROPER_UNKNOWN;
-        if (compared)
+        if (compared && !compact_proofs)
             proof_add("\n\\emph{Second check, by comparison} (which does not use $F$): at %d of the %d ends the behaviour of the integrand, "
                       "compared with a power of the distance from the end and of its logarithm, gives the same convergence or divergence.\n",
                       compared, 2 * improper_pieces);
     }
     if (flip) result = result == IMPROPER_PLUS ? IMPROPER_MINUS : result == IMPROPER_MINUS ? IMPROPER_PLUS : result;
+
+    /* Una radice nulla all'estremo può impedire il controllo di Taylor
+     * su un intorno esterno senza compromettere la continuità sul chiuso.
+     * Le condizioni della sola integranda, verificate anche agli estremi,
+     * distinguono l'integrale proprio da quello realmente improprio. */
+    int proper = 0;
+    if (with_F && result == IMPROPER_FINITE && !a.infinite && !b.infinite) {
+        proper = !f_conditions[0];
+        if (!proper) {
+            char domain[MAX_FORMULA];
+            int length = snprintf(domain, sizeof domain, "\\forall %c \\in \\mathbb{R}\\ "
+                                  "(%s \\le %c \\land %c \\le %s \\implies %s)", x,
+                                  improper_point[0].text, x, x, improper_point[improper_pieces].text, f_conditions);
+            if (length > 0 && (size_t)length < sizeof domain) {
+                size_t mark = proof_length;
+                proper = ask_method(prove_quantified, domain, "", 1).outcome == PROVED;
+                proof_cut(mark);
+            }
+        }
+        if (proper) proof_add("Le condizioni di esistenza dell'integranda valgono su tutto l'intervallo chiuso. "
+                              "È continua anche agli estremi, quindi l'integrale è proprio.\n\n");
+    }
 
     /* Da qui servono di nuovo gli alberi: si rileggono dai testi. */
     integral_reset();
@@ -44685,6 +47059,7 @@ static Verdict prove_improper(const char *formula) {
     /* 30k-4. Il controllo con i numeri, su ogni parte, con F. */
     if (with_F) {
         Node *fs = sample_tree(text_tree(f_text), x, 0, 0), *Fs = sample_tree(text_tree(F_text), x, 0, 0);
+        size_t mark = proof_length;
         proof_add("\n\\emph{Check with numbers}, with Riemann sums in interval arithmetic, which use neither $F$ nor exact algebra: ");
         for (int i = 0; i < improper_pieces; i++) {
             int steps;
@@ -44706,7 +47081,10 @@ static Verdict prove_improper(const char *formula) {
             put_range(integral);
             proof_add("$");
         }
-        proof_add(".\n\n");
+        if (compact_proofs) {
+            proof_cut(mark);
+            proof_add("Come verifica indipendente, le somme di Riemann racchiudono $F(q)-F(p)$ sugli intervalli interni controllati.\n\n");
+        } else proof_add(".\n\n");
     }
 
     /* Il valore, per una parte alla volta, con i conti esatti. */
@@ -44725,11 +47103,12 @@ static Verdict prove_improper(const char *formula) {
     /* Il verdetto: holds è 1 se l'enunciato è vero, 0 se è falso, -1 se non
      * si sa. */
     int holds = -1;
-    const char *method = with_F ? "come integrale improprio, con la primitiva e i suoi limiti agli estremi" : "come integrale improprio, per confronto";
-    int divergent = result == IMPROPER_PLUS || result == IMPROPER_MINUS || result == IMPROPER_NEITHER || result == IMPROPER_DIVERGENT;
+    const char *method = proper ? "con la primitiva e i valori limite agli estremi dell'intervallo chiuso"
+                        : with_F ? "come integrale improprio, con la primitiva e i suoi limiti agli estremi" : "come integrale improprio, per confronto";
+    int divergent = result == IMPROPER_PLUS || result == IMPROPER_MINUS || result == IMPROPER_NEITHER || result == IMPROPER_NO_LIMIT || result == IMPROPER_DIVERGENT;
     if (st.membership) holds = result == IMPROPER_FINITE ? st.membership > 0 : divergent ? st.membership < 0 : -1;
     else if (st.answer_infinite) holds = result == IMPROPER_PLUS ? st.answer_infinite > 0 : result == IMPROPER_MINUS ? st.answer_infinite < 0
-                                        : result == IMPROPER_FINITE || result == IMPROPER_NEITHER ? 0 : -1;
+                                        : result == IMPROPER_FINITE || result == IMPROPER_NEITHER || result == IMPROPER_NO_LIMIT ? 0 : -1;
     else if (st.answer && divergent) holds = 0;
     else if (st.answer && result == IMPROPER_FINITE && with_F) {
         env_count = 0;
@@ -44741,14 +47120,16 @@ static Verdict prove_improper(const char *formula) {
     }
 
     /* La conclusione scritta. */
-    if (result == IMPROPER_FINITE) proof_add("Hence the integral converges");
+    if (result == IMPROPER_FINITE) proof_add(compact_proofs ? "L'integrale converge" : "Hence the integral converges");
     else if (result == IMPROPER_PLUS || result == IMPROPER_MINUS) proof_add("Hence the integral is $%s\\infty$", result == IMPROPER_PLUS ? "+" : "-");
+    else if (result == IMPROPER_NO_LIMIT) proof_add("La primitiva ha due comportamenti distinti a un estremo. L'integrale parziale non ha limite, nemmeno infinito");
     else if (result == IMPROPER_NEITHER) proof_add("Hence the integral does not converge: on one part it is $+\\infty$ and on another $-\\infty$, and the sum has no value");
     else if (result == IMPROPER_DIVERGENT) proof_add("Hence the integral does not converge, because it diverges near one end");
     if (!st.answer && !st.answer_infinite && !st.membership) {
         /* Una richiesta: il valore, o l'infinito, scritto e riletto. */
         verdict.method = method;
         if (result == IMPROPER_PLUS || result == IMPROPER_MINUS) snprintf(answer, sizeof answer, "%s\\infty", result == IMPROPER_PLUS ? "+" : "-");
+        else if (result == IMPROPER_NO_LIMIT) snprintf(answer, sizeof answer, "non esiste (la primitiva non ha limite a un estremo)");
         else if (result == IMPROPER_FINITE && with_F) {
             Node *back = rat_latex(exact, answer, sizeof answer) ? text_tree(answer) : NULL;
             env_count = 0;
@@ -44759,7 +47140,10 @@ static Verdict prove_improper(const char *formula) {
                 verdict.reason = back ? "il valore scritto, riletto, non è quello calcolato" : "non riesco a scrivere il valore dell'integrale";
                 return verdict;
             }
-            proof_add(", and its value is $%s$", answer);
+            if (compact_proofs && improper_pieces == 1) {
+                const char *above = flip ? from[0].text : to[0].text, *below = flip ? to[0].text : from[0].text;
+                proof_add(" e vale $\\left(%s\\right)-\\left(%s\\right)=%s$", above, below, answer);
+            } else proof_add(compact_proofs ? " e vale $%s$" : ", and its value is $%s$", answer);
         } else {
             verdict.reason = result == IMPROPER_FINITE ? CONVERGES_WITHOUT_VALUE
                            : result == IMPROPER_NEITHER ? "l'integrale non converge, e non vale né +\\infty né -\\infty"
@@ -44770,7 +47154,8 @@ static Verdict prove_improper(const char *formula) {
         proof_add(". $\\Box$");
         verdict.outcome = SOLVED;
         verdict.detail = answer;
-        verdict.reason = "gli integrali non hanno una notazione nei certificati";
+        verdict.reason = with_F ? "il certificato di integrale non copre il calcolo tramite limiti della primitiva"
+                                : "il certificato di integrale non copre la convergenza per confronto";
         verdict.proof = proof_text;
         return verdict;
     }
@@ -44785,7 +47170,8 @@ static Verdict prove_improper(const char *formula) {
     proof_add(holds ? ". This is what the statement says. $\\Box$" : ". The statement says otherwise, so it is false. $\\Box$");
     verdict.outcome = holds ? PROVED : REFUTED;
     verdict.method = method;
-    verdict.reason = "gli integrali non hanno una notazione nei certificati";
+    verdict.reason = with_F ? "il certificato di integrale non copre il calcolo tramite limiti della primitiva"
+                                : "il certificato di integrale non copre la convergenza per confronto";
     verdict.proof = proof_text;
     return verdict;
 }
@@ -45077,6 +47463,60 @@ static int fourier_integral(const IntegralStatement *st, int n, long long base, 
     return 1;
 }
 
+/* 30j. Calcola F(b)-F(a) con i parametri lasciati liberi. Non occorre
+ * fissare l'ordine degli estremi: l'integrale orientato cambia segno
+ * scambiandoli. Il risultato, riletto, è valido solo se il verificatore
+ * dimostra anche F'=f e il dominio per ogni valore reale dei parametri. */
+static Verdict parameter_integral(const IntegralStatement *st) {
+    static char answer[ANSWER_BYTES];
+    char primitive[ANSWER_BYTES];
+    Verdict verdict = {.outcome=NOT_PROVED, .reason="non trovo una primitiva con questi parametri"};
+    int x = st->variable;
+    primitive_budget = MAX_PRIMITIVE_CALLS;
+    primitive_method = NULL;
+    if (!primitive_text(st->integrand, x, 0, primitive, sizeof primitive)) return verdict;
+    Node *F = text_tree(primitive);
+    if (!F) return verdict;
+
+    /* Prima si tenta il valore ridotto; se la scrittura richiede numeri
+     * complessi, si mantiene la differenza delle due espressioni reali. */
+    Rat hi = value_at(F, x, eval(st->upper));
+    Rat lo = value_at(F, x, eval(st->lower));
+    Rat gap = rat_add(hi, lo, 1);
+    const Node *value = st->answer;
+    if (failure) { verdict.reason = failure; failure = NULL; return verdict; }
+    if (value) {
+        Rat difference = rat_add(gap, eval(value), 1);
+        if (failure || !poly_vanishes(difference.num)) {
+            failure = NULL;
+            verdict.reason = "la primitiva agli estremi non conferma il valore proposto";
+            return verdict;
+        }
+    } else {
+        if (rat_latex(gap, answer, sizeof answer)) value = text_tree(answer);
+        if (!value) {
+            Node *bounds = node_new(N_SUB, node_replace(F, x, st->upper), node_replace(F, x, st->lower));
+            if (node_latex(bounds, answer, sizeof answer)) value = text_tree(answer);
+        }
+        if (!value) { verdict.reason = "il valore simbolico agli estremi non si rilegge"; return verdict; }
+    }
+
+    const char *why = calculus_certificate("global-integral", x, NULL, F, st->integrand, st->lower, st->upper, value);
+    const char *input = certificate_text;
+    if (why || ck_check(&input, &why, checker_steps()) != CK_ACCEPTED) {
+        verdict.reason = why;
+        return verdict;
+    }
+    proof_add("Fix the real parameters. An antiderivative is $F(%c)=%s$. "
+              "Differentiating it gives the integrand, and the domain check covers the entire segment. "
+              "By the fundamental theorem of calculus the oriented integral equals $F(", x, primitive);
+    put_node(st->upper, 0); proof_add(")-F("); put_node(st->lower, 0);
+    proof_add(")="); put_node(value, 0); proof_add("$.");
+    if (proof_broken) { verdict.reason = "dimostrazione troppo lunga"; return verdict; }
+    return (Verdict){.outcome=st->answer ? PROVED : SOLVED, .detail=st->answer ? NULL : answer,
+                     .method="con una primitiva e gli estremi simbolici", .proof=proof_text, .certificate=certificate_text};
+}
+
 /* Prova a dimostrare, o a risolvere, l'enunciato su un integrale scritto in
  * formula (vedi 9j e la testa del capitolo). Svuota l'arena e la tabella
  * degli atomi: i risultati di chiamate precedenti non sono più validi. */
@@ -45102,6 +47542,10 @@ static Verdict prove_integral(const char *formula, int n, int has_base, long lon
         if (beta_integral(&statement,n,base,&verdict)) return verdict;
     }
     if (x == 'e' || !only_letters(f, x) || !only_letters(claim, x) || !only_letters(statement.lower, 0) || !only_letters(statement.upper, 0)) {
+        if (x != 'e' && statement.definite && statement.lower && statement.upper &&
+            !statement.answer_infinite && !statement.membership && !node_has_variable(statement.lower, x) &&
+            !node_has_variable(statement.upper, x) && !node_has_variable(claim, x))
+            return parameter_integral(&statement);
         verdict.reason = "in un integrale le sole lettere ammesse sono la variabile, e e pi greco";
         return verdict;
     }
@@ -45144,9 +47588,15 @@ static Verdict prove_integral(const char *formula, int n, int has_base, long lon
     verdict.outcome = NOT_PROVED;
     verdict.reason = check.reason;
     if (!F) return verdict;
-    proof_add("\\textbf{Solution.} The search for an antiderivative gives $");
-    put_node(F, 0);
-    proof_add("$, which is checked as any stated antiderivative. ");
+    if (compact_proofs) {
+        proof_add("%s\\textbf{Primitiva.} $", primitive_step);
+        put_node(F, 0);
+        proof_add(" + C$, con $C$ costante su ogni intervallo. ");
+    } else {
+        proof_add("\\textbf{Solution.} The search for an antiderivative gives $");
+        put_node(F, 0);
+        proof_add("$, which is checked as any stated antiderivative. ");
+    }
     if (!put_primitive_check(f, F, x, &check)) {
         unjustified_steps++;
         verdict.reason = "la derivata scritta nella dimostrazione, riletta, non è confermata";
@@ -53242,7 +55692,8 @@ static Verdict prove_core(const Item *item) {
     long long base=item->base;
     /* Il grafico dell'enunciato precedente non vale più, e nemmeno la sua
      * spiegazione (capitolo 40). */
-    if (figure) { pl_close(figure); figure = NULL; }
+    solution_plots_clear();
+    circles_clear();
     explanation.steps = 0;
 
     /* Un enunciato lungo lo legge solo il linguaggio degli insiemi
@@ -53350,7 +55801,13 @@ static Verdict prove_core(const Item *item) {
         else if (verdict.outcome == UNSUPPORTED && counts && !count_met) verdict.reason = count_reason;
         return verdict;
     }
-    if (strstr(formula, "\\mathbb")) return stack_guard ? too_long : prove_quantified(formula);
+    if (strstr(formula, "\\mathbb")) {
+        if (stack_guard) return too_long;
+        study_table_formula = compact_study_item ? formula : NULL;
+        Verdict verdict = prove_quantified(formula);
+        study_table_formula = NULL;
+        return verdict;
+    }
 
     /* Un'identità con gli indici del calcolo tensoriale (capitoli 37 e 38):
      * la riconosce una delta di Kronecker o un simbolo di Levi-Civita con i
@@ -53534,8 +55991,13 @@ static Verdict prove(const char *formula, int variable, int has_base, long long 
 static Verdict prove_item(const char *item, const char *end) {
     Item statement;
     const char *problem = read_item(item, end, &statement);
-    if (problem) return (Verdict){problem==OUT_OF_MEMORY?NOT_PROVED:UNSUPPORTED, 'n', 0, 0, problem, NULL, NULL, NULL, NULL, NULL};
-    Verdict verdict = prove_with_context(&statement);
+    if (problem) {
+        solution_plots_clear();
+        circles_clear();
+        explanation.steps = 0;
+        return (Verdict){problem==OUT_OF_MEMORY?NOT_PROVED:UNSUPPORTED, 'n', 0, 0, problem, NULL, NULL, NULL, NULL, NULL};
+    }
+    Verdict verdict=prove_with_context(&statement);
 
     /* Una condizione scritta dopo la formula restringe i casi di cui parla
      * l'enunciato: "per ogni n pari", "con 0 < x < 1". Se il programma non
@@ -53564,6 +56026,9 @@ static Verdict prove_item(const char *item, const char *end) {
  * 23. MAIN
  * ============================================================================
  *
+ * Le voci etichettate di uno studio si raggruppano per argomento. Il
+ * grafico cartesiano della funzione chiude ciascuno studio nel documento.
+ *
  * Modi d'uso:
  *
  *     mathresearcher FILE.tex ...                  dimostra o risolve ogni enunciato dei file
@@ -53573,6 +56038,7 @@ static Verdict prove_item(const char *item, const char *end) {
  *                                                  OUT-plots.pdf) e compilato in PDF; dove
  *                                                  il motore ha registrato i passaggi, ogni
  *                                                  voce comincia con lo svolgimento
+ *     mathresearcher --full-proofs OUT.pdf FILE.tex ... conserva tutti i passi e il registro
  *     mathresearcher --plain-proofs OUT.pdf FILE.tex ...
  *                                                  lo stesso documento senza gli svolgimenti:
  *                                                  le sole dimostrazioni, con i grafici
@@ -53609,50 +56075,153 @@ typedef struct {
     int solved;       /* insiemi di soluzioni trovati */
 } Report;
 
-/* Dimostra tutti gli enunciati del file path. Riempie *report con i conteggi
- * e, se out non è NULL, vi scrive una riga per enunciato. Se document non è
- * NULL vi scrive, come elenco, ogni enunciato con la sua dimostrazione e il
- * suo grafico; se certificates non è NULL vi scrive i certificati
- * verificati, uno dopo l'altro. Ritorna 0 se il file non si può leggere, 1
- * altrimenti. */
+/* La prima derivata già stampata in questo studio. Il confronto comprende
+ * l'ingresso e il risultato visibile, verificati e conservati per valore.
+ * Una nuova arena o una forma equivalente scritta diversamente non può
+ * far citare il calcolo di un'altra funzione. */
+static char study_first_input[MAX_FORMULA], study_first_result[MAX_FORMULA];
+static int study_first_source, study_first_variable;
+
+/* Annota nella prima riga di ordine un rinvio alla stessa derivata già
+ * calcolata; altrimenti conserva la riga corrente come primo svolgimento.
+ * Si chiama a verdetto definitivo, soltanto per una derivata certificata. */
+static void study_reuse_derivative(void) {
+    ExplainStep *round = &explanation.step[1];
+    if (round->kind != EXPLAIN_DERIVATIVE_ORDER || round->count != 1) return;
+    const char *input = round->text[0], *result = round->text[3] ? round->text[3] : round->text[1];
+    if (study_first_source && study_first_variable == explanation.variable &&
+        !strcmp(input, study_first_input) && !strcmp(result, study_first_result)) {
+        round->group = study_first_source;
+    } else if (strlen(input) < sizeof study_first_input && strlen(result) < sizeof study_first_result) {
+        strcpy(study_first_input, input);
+        strcpy(study_first_result, result);
+        study_first_variable = explanation.variable;
+        study_first_source = compact_study_item;
+    }
+}
+
+/* Decide un enunciato e consegna subito dimostrazione, certificato e
+ * grafici: tutti appartengono al motore solo fino alla chiamata seguente. */
+static void report_item(const char *item, const char *end, Report *report, FILE *out, Document *document, FILE *certificates) {
+    Verdict verdict = prove_item(item, end);
+    if (study_read_curve && (verdict.outcome != SOLVED || verdict.detail != solution_text)) study_variable = 0;
+    report->total++;
+    if (compact_study_item && verdict.outcome == SOLVED && verdict.certificate &&
+        explanation.steps > 1 && explanation.request == EXPLAIN_DERIVATIVE)
+        study_reuse_derivative();
+    if (compact_study_item && verdict.outcome != SOLVED && study_table.source == compact_study_item) study_table.source = 0;
+    switch (verdict.outcome) {
+    case PROVED:      report->proved++; break;
+    case REFUTED:     report->refuted++; break;
+    case NOT_PROVED:  report->not_proved++; break;
+    case UNSUPPORTED: report->unsupported++; break;
+    case SOLVED:      report->solved++; break;
+    }
+    if (verdict.certificate) {
+        if (verdict.outcome == PROVED) report->certified++;
+        if (certificates) fprintf(certificates, "%s\n", verdict.certificate);
+    }
+    if (out) {
+        fprintf(out, "%4d. ", report->total);
+        verdict_print(out, &verdict);
+        fputc('\n', out);
+    }
+
+    /* Nel documento l'enunciato va com'è scritto nel file: lo si rilegge
+     * dal testo, perché prove_item() ne ritorna solo il verdetto. */
+    if (document) {
+        Item statement;
+        const char *unreadable = read_item(item, end, &statement);
+        document_item(document, unreadable ? NULL : statement.formula, &verdict, figure, &explanation);
+    }
+}
+
+/* Una voce di uno studio: section è l'indice in study_sections; item ed end
+ * delimitano nel file di ingresso il testo originale, preso in prestito. */
+typedef struct {
+    int section;
+    const char *item, *end;
+} StudyItem;
+
+/* Decide un gruppo di voci dello stesso studio nell'ordine delle sezioni.
+ * All'interno di una sezione conserva l'ordine originale, per esempio il
+ * calcolo della derivata prima dei confronti sul suo segno. */
+static void report_study(const StudyItem *items, size_t count, Report *report, FILE *out, Document *document, FILE *certificates) {
+    int previous = 0;
+    study_table.source = study_first_source = 0;
+    study_variable = study_counts[0] = study_counts[1] = 0;
+    for (size_t section = 0; section < sizeof study_sections / sizeof *study_sections; section++) {
+        int number = study_sections[section].number;
+        for (size_t i = 0; i < count; i++) {
+            if (items[i].section != (int)section) continue;
+            if (document && number != previous) {
+                if (previous) document_list(document, 0);
+                document_study_list(document, number, number == 4 ? "Positività, negatività e zeri" : study_sections[section].label, report->total);
+            }
+            previous = number;
+            study_read_curve = document && number == 4 && !study_variable;
+            study_order = document && number >= 7 ? number - 6 : 0;
+            compact_study_item = compact_proofs && document ? report->total + 1 : 0;
+            report_item(items[i].item, items[i].end, report, out, document, certificates);
+            compact_study_item = study_table.reference = 0;
+            study_read_curve = study_order = 0;
+            study_derivative = study_expansion = NULL;
+        }
+    }
+    if (!document) return;
+    if (previous) document_list(document, 0);
+
+    /* L'equazione serve solo a ricontrollare il dominio e i punti critici.
+     * Il grafico non aggiunge una tesi né un certificato al resoconto. */
+    PlFigure *curve = NULL;
+    if (study_variable) {
+        char equation[sizeof study_expression + 80];
+        snprintf(equation, sizeof equation, "\\{%c \\in \\mathbb{R} \\mid %s = 0\\}", study_variable, study_expression);
+        study_draw_curve = 1;
+        Verdict checked = prove(equation, study_variable, 0, 0);
+        study_draw_curve = 0;
+        if (checked.outcome == SOLVED && checked.detail == solution_text) curve = figure;
+    }
+    document_study_graph(document, study_variable, study_expression, curve);
+}
+
+/* Decide ogni enunciato di path e aggiorna report e gli output richiesti.
+ * Una sequenza di voci etichettate nello stesso enumerate forma uno studio.
+ * La fine dell'elenco o una voce ordinaria lo chiude, così due esercizi
+ * distinti non si mescolano. Restituisce 0 in caso di errore di lettura o
+ * memoria. Il documento e i certificati conservano l'ordine del resoconto. */
 static int prove_file(const char *path, Report *report, FILE *out, Document *document, FILE *certificates) {
     memset(report, 0, sizeof *report);
     char *text = read_file(path);
     if (!text) return 0;
 
-    if (document) document_list(document, 1);
-    const char *position = text, *item, *end;
+    const char *position = text, *item, *end, *body;
+    StudyItem *study = NULL;
+    size_t count = 0, capacity = 0;
+    int ordinary_list = 0, ok = 1;
     while (next_item(&position, &item, &end)) {
-        Verdict verdict = prove_item(item, end);
-        report->total++;
-        switch (verdict.outcome) {
-        case PROVED:      report->proved++; break;
-        case REFUTED:     report->refuted++; break;
-        case NOT_PROVED:  report->not_proved++; break;
-        case UNSUPPORTED: report->unsupported++; break;
-        case SOLVED:      report->solved++; break;
+        int section = study_section(item, end, &body);
+        if (section >= 0) {
+            if (ordinary_list) { document_list(document, 0); ordinary_list = 0; }
+            if (!work_reserve((void **)&study, &capacity, count + 1, sizeof *study)) { ok = 0; break; }
+            study[count++] = (StudyItem){section, item, end};
+            /* next_item ferma end al prossimo item, alla chiusura
+             * dell'enumerate oppure alla fine del file. */
+            if (strncmp(end, "\\item", 5) == 0) continue;
         }
-        if (verdict.certificate) {
-            if (verdict.outcome == PROVED) report->certified++;
-            if (certificates) fprintf(certificates, "%s\n", verdict.certificate);
+        if (count) {
+            report_study(study, count, report, out, document, certificates);
+            count = 0;
         }
-        if (out) {
-            fprintf(out, "%4d. ", report->total);
-            verdict_print(out, &verdict);
-            fputc('\n', out);
-        }
-
-        /* Nel documento l'enunciato va com'è scritto nel file: lo si rilegge
-         * dal testo, perché prove_item() ne ritorna solo il verdetto. */
-        if (document) {
-            Item statement;
-            const char *unreadable = read_item(item, end, &statement);
-            document_item(document, unreadable ? NULL : statement.formula, &verdict, figure, &explanation);
+        if (section < 0) {
+            if (document && !ordinary_list) { document_list(document, 1); ordinary_list = 1; }
+            report_item(item, end, report, out, document, certificates);
         }
     }
-    if (document) document_list(document, 0);
+    if (ordinary_list) document_list(document, 0);
+    free(study);
     free(text);
-    return 1;
+    return ok;
 }
 
 /* Legge un budget decimale positivo senza conversioni con trabocco. */
@@ -53708,6 +56277,7 @@ int main(int argc, char **argv) {
      * fa costruire i grafici e le spiegazioni (capitolo 40): senza un
      * documento non servono.
      *
+     * --full-proofs conserva il registro completo, anche dove --proofs può accorpare.
      * --plain-proofs: lo stesso documento senza le spiegazioni, con le sole
      * dimostrazioni e i grafici delle tabelle dei segni: quello che il
      * programma scriveva prima del capitolo 40. È un'opzione a sé, e non un
@@ -53744,7 +56314,8 @@ int main(int argc, char **argv) {
             if (!certificates) { printf("ERRORE: impossibile scrivere %s\n", argv[first + 1]); return 1; }
             continue;
         }
-        int worked = strcmp(argv[first], "--proofs") == 0;
+        int compact = strcmp(argv[first], "--proofs") == 0;
+        int worked = compact || strcmp(argv[first], "--full-proofs") == 0;
         if ((!worked && strcmp(argv[first], "--plain-proofs") != 0) || documented) { printf("ERRORE: opzione sconosciuta o ripetuta: %s\n", argv[first]); return 1; }
         const char *problem = document_open(&document, argv[first + 1]);
         if (problem) { printf("ERRORE: %s: %s\n", problem, argv[first + 1]); return 1; }
@@ -53754,6 +56325,7 @@ int main(int argc, char **argv) {
          * già chiesto le spiegazioni. */
         documented = figures_wanted = 1;
         explanations_wanted = worked;
+        compact_proofs = compact;
     }
 
     /* Un file per argomento. */
@@ -53784,6 +56356,7 @@ int main(int argc, char **argv) {
         const char *problem = document_close(&document);
         if (problem) printf("ERRORE: %s\n", problem);
     }
-    if (figure) pl_close(figure);
+    solution_plots_clear();
+    circles_clear();
     return all_proved ? 0 : 1;
 }

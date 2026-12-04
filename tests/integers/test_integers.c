@@ -100,6 +100,17 @@ int main(void) {
     passed = check_none_proved("tests/integers/false_congruences.tex") && passed;
     passed = check_solutions("tests/integers/congruence_solutions.tex") && passed;
 
+    /* La classe 1 modulo 3 occupa un solo punto del periodo. I due
+     * resti vicini sono disegnati ma esclusi. */
+    figures_wanted = 1;
+    Verdict v = prove("\\{x \\in \\mathbb{Z} \\mid x \\equiv 1 \\pmod{3}\\}", 'n', 0, 0);
+    int dots = 0, correct = 0;
+    if (solution_pages && solution_pages->plot->first)
+        for (const PlItem *item = solution_pages->plot->first->first; item; item = item->next)
+            if (item->kind == PL_MARKER) { dots++; correct += item->filled == (item->a == 1); }
+    passed = check_result(v.outcome == SOLVED && dots == 3 && correct == 3, "the periodic discrete plot distinguishes included and excluded residues") && passed;
+    solution_plots_clear();
+
     /* Ogni fatto scritto in una dimostrazione, ogni conto sui resti e ogni
      * soluzione scritta vengono ricontrollati dal programma con un metodo
      * indipendente: nessuno deve essere stato scartato. */

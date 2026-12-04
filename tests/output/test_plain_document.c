@@ -1,5 +1,5 @@
-/* Test delle due opzioni che chiedono il documento finale, dalla riga di
- * comando: --proofs, con gli svolgimenti (capitolo 40 di main.c), e
+/* Test dei documenti integrale e asciutto dalla riga di comando:
+ * --full-proofs, con gli svolgimenti (capitolo 40 di main.c), e
  * --plain-proofs, senza.
  *
  * Il documento asciutto deve essere quello che il programma scriveva prima
@@ -16,7 +16,7 @@
  *   2. Il PDF dei grafici è quello di prima: stessa lunghezza e stessa
  *      somma di controllo (un PDF non sta nel repository: di quello di prima
  *      qui ci sono i due numeri).
- *   3. Con --proofs gli svolgimenti ci sono, e sotto ognuno c'è ancora la
+ *   3. Con --full-proofs gli svolgimenti ci sono, e sotto ognuno c'è ancora la
  *      dimostrazione del documento asciutto.
  *   4. Le due opzioni non si danno insieme, né una due volte: il programma
  *      lo dice ed esce con 1.
@@ -148,12 +148,12 @@ int main(void) {
 
     /* 3. Il documento con gli svolgimenti: ci sono, e sotto ognuno resta la
      * dimostrazione, quella del documento asciutto. */
-    check(run("--proofs", worked, NULL, NULL) == 1, "the program writes the document with the worked solutions");
+    check(run("--full-proofs", worked, NULL, NULL) == 1, "the program writes the document with the worked solutions");
     char *full = read_file(worked);
     check(full != NULL, "the document with the worked solutions can be read");
     if (full && written) {
         int solutions = count(full, "\\textbf{Worked solution.}");
-        check(solutions >= 2, "with --proofs the statements the engine can explain open with a worked solution");
+        check(solutions >= 2, "with --full-proofs the statements the engine can explain open with a worked solution");
         check(count(full, "{\\small \\textbf{The proof on record.} ") == solutions, "and each worked solution is followed by the proof on record");
         check(strstr(full, "Hence the condition holds exactly for $x < -3 \\lor x \\ge 2$. $\\Box$\\par}") != NULL &&
               strstr(written, "Hence the condition holds exactly for $x < -3 \\lor x \\ge 2$. $\\Box$\n") != NULL, "the proof on record is the proof of the plain document");

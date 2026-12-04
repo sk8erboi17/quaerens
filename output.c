@@ -9,6 +9,8 @@
  * oppure il verdetto quando una dimostrazione non c'è, e sotto il grafico
  * quando il motore ne ha fatto uno. Il documento è un file LaTeX, con il
  * preambolo dei file in tests/; su richiesta lo fa compilare in PDF.
+ * Negli studi di funzione raccoglie gli esercizi sotto i titoli del percorso
+ * e chiude con la curva cartesiana che il motore ha ricontrollato.
  *
  * Qui non si decide nulla e non si calcola nulla: si riporta ciò che il
  * motore ha già stabilito e ricontrollato. Se scrivere un risultato
@@ -44,8 +46,9 @@
  * main.c) il documento non riporta solo la dimostrazione: prima spiega, come
  * alla lavagna. Che cosa si chiede, la figura, poi un passo alla volta, e in
  * fondo la dimostrazione di sempre, in piccolo, come registro. È ciò che
- * --proofs fa sempre, dove il motore ha registrato i passaggi: chi chiede
- * le dimostrazioni scritte le vuole capire. Dove il motore non ha
+ * --full-proofs conserva integralmente. Con --proofs si stampa il cammino
+ * scelto per le derivate, la tabella completa delle soluzioni razionali
+ * certificate o il rinvio a una tabella già letta. Dove il motore non ha
  * registrato nulla, la voce resta quella di prima, carattere per carattere;
  * e così tutto il documento con --plain-proofs, che non fa registrare
  * nulla (main(), capitolo 23): qui non c'è un secondo modo di scrivere, c'è
@@ -126,6 +129,11 @@ static void put_explanation_opening(FILE *out, const Explanation *explanation) {
         return;
     }
     if (explanation->request == EXPLAIN_DERIVATIVE) {
+        if (ask->count > 1) {
+            fprintf(out, "Calcoliamo la derivata di ordine %d rispetto a $%c$. A ogni passaggio deriviamo il risultato precedente.\n\\[ \\fitmath{%s} \\]\n",
+                    ask->count, x, ask->text[0]);
+            return;
+        }
         fprintf(out, "\\emph{What is asked.} The derivative with respect to $%c$ of\n\\[ \\fitmath{%s} \\]\nthat is, the function that gives the slope of "
                      "its graph at each $%c$. The expression is built from smaller pieces, and each rule of differentiation gives the derivative "
                      "of a piece from the derivatives of the pieces inside it. So the plan is: start from the innermost pieces and work outwards, "
@@ -242,7 +250,7 @@ static const char *const rewrite_reason[] = {
  * I passi dello stesso tipo arrivano uno dopo l'altro, nell'ordine in cui
  * il motore li registra (explain_signs()): un gruppo si apre al primo e si
  * chiude quando il tipo cambia. */
-static void put_explanation_steps(FILE *out, const Explanation *explanation) {
+static void put_explanation_steps(FILE *out, const Explanation *explanation, int short_table) {
     int x = explanation->variable, number = 0;
     for (int i = 1; i < explanation->steps; i++) {
         const ExplainStep *step = &explanation->step[i], *next = i + 1 < explanation->steps ? step + 1 : NULL;
@@ -296,6 +304,7 @@ static void put_explanation_steps(FILE *out, const Explanation *explanation) {
             put_explanation_table(out, explanation);
             break;
         case EXPLAIN_TEST:
+            if (short_table) break;
             if (first) {
                 put_step_title(out, &number, "One value in each piece.");
                 fprintf(out, " The table can be checked by hand: put a value of each piece in place of $%c$ and compute the two sides.\n\\begin{itemize}\n", x);
@@ -305,6 +314,10 @@ static void put_explanation_steps(FILE *out, const Explanation *explanation) {
             fprintf(out, ": the left side is $%s$, the right side is $%s$, and $%s %s %s$ is %s.\n", step->text[1], step->text[2],
                     step->text[1], step->text[3], step->text[2], step->flag ? "true" : "false");
             if (last) fprintf(out, "\\end{itemize}\n\n");
+            break;
+        case EXPLAIN_DERIVATIVE_ORDER:
+            fprintf(out, "\\par\\textbf{Derivata di ordine %d.}\n\\[ \\fitmath{\\frac{d}{d%c}\\left(%s\\right) = %s} \\]\n",
+                    step->count, x, step->text[0], step->text[1]);
             break;
         case EXPLAIN_DERIVE:
             if (first) {
@@ -356,11 +369,16 @@ static void put_explanation_steps(FILE *out, const Explanation *explanation) {
             if (last && next && next->kind != EXPLAIN_TARGET) fprintf(out, "Both sides become the same expression, so the claim is true for $%c + 1$.\n\n", x);
             break;
         case EXPLAIN_ANSWER:
+            if (short_table) break;
             put_step_title(out, &number, explanation->request == EXPLAIN_INDUCTION ? "Conclusion." : "The answer.");
             if (explanation->request == EXPLAIN_INDUCTION)
                 fprintf(out, " %s the claim for every integer $%c \\ge %s$.\n\n", step->count ? "The base case and the inductive step give"
                         : "The inductive step is carried out in the proof on record below. With the base case, it gives", x, explanation->step[0].text[1]);
-            else if (explanation->request == EXPLAIN_DERIVATIVE)
+            else if (explanation->request == EXPLAIN_DERIVATIVE && explanation->step[0].count > 1) {
+                int order = explanation->step[0].count;
+                fprintf(out, "\\[ \\fitmath{\\frac{d^{%d}}{d%c^{%d}}\\left(%s\\right) = %s} \\]\n",
+                        order, x, order, explanation->step[0].text[0], step->text[0]);
+            } else if (explanation->request == EXPLAIN_DERIVATIVE)
                 fprintf(out, " The last line is the derivative that was asked:\n\\[ \\fitmath{\\frac{d}{d%c}\\left(%s\\right) = %s} \\]\n", x, explanation->step[0].text[0], step->text[0]);
             else if (explanation->request == EXPLAIN_SOLVE && step->count == 0)
                 fprintf(out, " The condition is true exactly in the columns marked $\\checkmark$ on the last line of the table:\n\\[ \\fitmath{%s} \\]\n", step->text[0]);
@@ -387,7 +405,9 @@ static void put_explanation_steps(FILE *out, const Explanation *explanation) {
  * document_section(), document_list() che apre l'elenco, un document_item()
  * per enunciato, document_list() che lo chiude; alla fine document_close().
  * Una voce con la spiegazione (capitolo 41) la scrive document_item() intorno
- * al grafico: l'apertura, il grafico, i passi, la dimostrazione.
+ * al grafico: l'apertura, il grafico, i passi, la dimostrazione. In uno
+ * studio document_study_list() apre le sezioni e document_study_graph()
+ * scrive l'ultima, con il grafico della funzione.
  */
 
 /* Il documento finale in corso di scrittura, con il PDF dei suoi grafici. */
@@ -597,22 +617,48 @@ static void document_list(Document *document, int opening) {
     fprintf(document->tex, opening ? "\\begin{enumerate}\n" : "\\end{enumerate}\n");
 }
 
-/* Scrive nel documento il grafico plot, con due righe che dicono come
- * leggerlo: quello di una tabella dei segni (18q), oppure, con values
- * diverso da zero, quello dei primi valori di un enunciato per induzione
- * (40b).
- *
- * Il grafico diventa una pagina del PDF dei grafici, e il documento la
- * include per numero di pagina. Se il PDF non si può scrivere il documento
- * resta senza quel grafico, e document_close() lo segnala. */
-static void document_figure(Document *document, const PlFigure *plot, int values) {
+/* Apre una sezione dello studio con la numerazione che prosegue dal
+ * resoconto: completed enunciati sono già stati stampati nello stesso file. */
+static void document_study_list(Document *document, int number, const char *title, int completed) {
+    fprintf(document->tex, "\n\\subsection*{%d. %s}\n", number, title);
+    document_list(document, 1);
+    if (completed) fprintf(document->tex, "\\setcounter{enumi}{%d}\n", completed);
+}
+
+/* Aggiunge plot al PDF vettoriale e include la pagina alla frazione width
+ * della larghezza del testo. Un errore viene segnalato da document_close(). */
+static void document_plot_page(Document *document, const PlFigure *plot, const char *width) {
     /* La pagina del grafico, e la sua inclusione. Il nome è senza cartella:
      * i due file stanno insieme (vedi compile_pdf()). */
     if (!document->plots) document->plots = pl_pdf_open(document->plots_path);
     if (!document->plots || !pl_pdf_savefig(document->plots, plot)) { document->plots_failed = 1; return; }
     const char *slash = strrchr(document->plots_path, '/');
-    fprintf(document->tex, "\\begin{center}\n\\includegraphics[page=%d,width=0.8\\textwidth]{%s}\n\\end{center}\n",
-            ++document->plots_pages, slash ? slash + 1 : document->plots_path);
+    fprintf(document->tex, "\\begin{center}\n\\includegraphics[page=%d,width=%s\\textwidth]{%s}\n\\end{center}\n",
+            ++document->plots_pages, width, slash ? slash + 1 : document->plots_path);
+}
+
+/* Chiude lo studio con la curva della funzione effettivamente controllata;
+ * se il motore non l'ha ottenuta, ne dà conto nello stesso posto. */
+static void document_study_graph(Document *document, int variable, const char *expression, const PlFigure *curve) {
+    fprintf(document->tex, curve ? "\n\\clearpage\n\\subsection*{9. Grafico finale}\n" : "\n\\subsection*{9. Grafico finale}\n");
+    if (curve) {
+        fprintf(document->tex, "\\[\\fitmath{f(%c)=%s}\\]\n", variable, expression);
+        document_plot_page(document, curve, "0.9");
+        for (int d = 0; d < 2; d++) for (int i = 0; i < study_counts[d]; i++) {
+            const StudyPoint *p = &study_points[d][i];
+            const char *label = p->color == PL_GREEN ? "Minimo locale (verde)" :
+                                p->color == PL_RED ? "Massimo locale (rosso)" : "Flesso (arancione)";
+            fprintf(document->tex, "%s in $%c=%s$.\\par\n", label, variable, p->label);
+        }
+    } else {
+        fputs("Grafico non disponibile: manca uno studio del segno con una tabella verificata per la funzione.\n", document->tex);
+    }
+}
+
+/* Aggiunge il grafico cartesiano della condizione o i valori di un'induzione
+ * e ne descrive i segni grafici al lettore. */
+static void document_figure(Document *document, const PlFigure *plot, int values) {
+    document_plot_page(document, plot, "0.8");
     if (values)
         fprintf(document->tex, "{\\small \\textbf{Graph.} The rows of the table: a dot for each value of the left side, and a line that joins the values "
                                "of the right side. Every dot lies on the line, because the two sides are the same number.}\n\n");
@@ -620,6 +666,93 @@ static void document_figure(Document *document, const PlFigure *plot, int values
         fprintf(document->tex, "{\\small \\textbf{Graph.} Each panel shows the two sides of one comparison, or one side and the axis when the other is $0$. "
                                "Green bands: where that comparison holds. Gray bands and dashed lines: where a side has no value. "
                                "Bottom line: where the whole condition holds.}\n\n");
+}
+
+/* Stampa i cerchi prima della tabella di verifica. L'angolo percorre la
+ * circonferenza in senso antiorario; il motore fornisce già gli archi e
+ * le due letture della stessa soluzione, prima in u e poi nell'incognita. */
+static void document_circles(Document *document, const CircleStudy *study, const char *solution) {
+    FILE *out = document->tex;
+    char coefficient[64];
+    if (study->scale.den == 1) snprintf(coefficient, sizeof coefficient, "%lld", study->scale.num);
+    else snprintf(coefficient, sizeof coefficient, "\\frac{%lld}{%lld}", study->scale.num, study->scale.den);
+    if (study->preimage_degree)
+        fprintf(out, "Nel cerchio usiamo $%c=%c^{%d}$. ", study->variable, study->preimage_variable, study->preimage_degree);
+    fprintf(out, "\\textbf{Cerchio unitario.} Poniamo $%c=%s%c$. Partendo da destra, percorri il cerchio in senso antiorario. ",
+            study->variable == 'u' ? 'v' : 'u', strcmp(coefficient, "1") ? coefficient : "", study->variable);
+    fprintf(out, "Il coseno è la coordinata orizzontale e il seno quella verticale. "
+                 "Il blu indica le soluzioni e il grigio gli angoli esclusi. "
+                 "Un punto pieno è incluso, un punto vuoto è escluso. Sulla retta verde le tacche sono multipli di $\\pi$.\n\n");
+    for (int i = 0; i < study->count; i++) {
+        const CircleTurn *turn = &study->turns[i];
+        if (study->count > 1 || turn->turn)
+            fprintf(out, "\\noindent Giro da $%lld\\pi$ a $%lld\\pi$. ", 2 * turn->turn, 2 * turn->turn + 2);
+        document_plot_page(document, turn->plot, "0.52");
+        if (turn->start != turn->end)
+            fprintf(out, "Sul semiasse destro coincide la direzione dei due estremi. Il punto rappresenta l'inizio "
+                         "del giro (%s) e la fine è %s.\\par\n", turn->start ? "incluso" : "escluso", turn->end ? "inclusa" : "esclusa");
+    }
+    if (study->angles[0])
+        fprintf(out, "In termini dell'angolo si ottiene\\[\\fitmath{%s}.\\]\n", study->angles);
+    if (strcmp(coefficient, "1"))
+        fprintf(out, "Dividiamo per $%s$, che è positivo e conserva il verso delle disuguaglianze. ", coefficient);
+    if (study->preimage_degree)
+        fprintf(out, "Torniamo ai due rami di $%c$, con $k=0,1,2,\\ldots$. ", study->preimage_variable);
+    fprintf(out, "Le soluzioni in $%c$ sono\\[\\fitmath{%s}.\\]\n",
+            study->preimage_degree ? study->preimage_variable : study->variable, solution);
+}
+
+/* Scrive il cammino scelto in 27n. Ogni ordine ha un risultato; per una
+ * sostituzione si mostra anche la derivata interna. Un gruppo polinomiale
+ * più lungo usa la linearità e la regola di potenza in una sola riga. */
+static void document_short_derivative(FILE *out, const Explanation *work, const Verdict *verdict) {
+    static const char *const rules[] = {
+        [RULE_SUM] = "Linearità", [RULE_FACTOR] = "Fattore costante",
+        [RULE_PRODUCT] = "Regola del prodotto", [RULE_QUOTIENT] = "Regola del quoziente",
+        [RULE_POWER] = "Derivata di una potenza", [RULE_EXPONENTIAL] = "Derivata dell'esponenziale",
+        [RULE_TOWER] = "Derivazione logaritmica", [RULE_FUNCTION] = "Derivata della funzione"
+    };
+    int x = work->variable;
+    for (int i = 1; i < work->steps && work->step[i].kind == EXPLAIN_DERIVATIVE_ORDER;) {
+        const ExplainStep *round = &work->step[i++];
+        int end = i;
+        while (end < work->steps && work->step[end].kind == EXPLAIN_DERIVE) end++;
+        if (round->group) {
+            fprintf(out, "Riprendiamo la derivata prima calcolata nell'esercizio~%d.\\par\n", round->group);
+            if (work->step[0].count == 1)
+                fprintf(out, "\\[\\fitmath{f'(%c) = %s}\\]\n", x, round->text[3] ? round->text[3] : round->text[1]);
+        } else if (round->text[3]) {
+            if (round->count == 1) fputs("Scriviamo $f=P e^G$. Per il prodotto e la catena, "
+                                         "$(P e^G)'=(P'+P G')e^G$.\\par\n", out);
+            fputs("\\[\\fitmath{f", out);
+            if (round->count <= 2) fputs(round->count == 1 ? "'" : "''", out);
+            else fprintf(out, "^{(%d)}", round->count);
+            fprintf(out, "(%c) = %s", x, round->text[2]);
+            if (strcmp(round->text[2], round->text[3])) fprintf(out, " = %s", round->text[3]);
+            fputs("}\\]\n", out);
+        } else {
+            if (work->step[0].count > 1) fprintf(out, "\\par\\textbf{Derivata di ordine %d.}\\par\n", round->count);
+            if (i == end)
+                fprintf(out, "\\[\\fitmath{\\frac{d}{d%c}\\left(%s\\right) = %s}\\]\n", x, round->text[0], round->text[1]);
+            for (int start = i; start < end;) {
+                int next = work->step[start].next;
+                const ExplainStep *last = &work->step[next - 1];
+                fputs(next > start + 2 ? "Deriviamo il polinomio termine per termine" : rules[last->flag], out);
+                if (last->group && next <= start + 2) fputs(" e regola della catena", out);
+                fputs(".\n\\[\\fitmath{", out);
+                if (next == start + 2)
+                    fprintf(out, "\\left(%s\\right)' = %s,\\qquad ", work->step[start].text[0], work->step[start].text[1]);
+                fprintf(out, "\\frac{d}{d%c}\\left(%s\\right) = %s}\\]\n", x, last->text[0], next == end ? round->text[1] : last->text[1]);
+                start = next;
+            }
+        }
+        i = end;
+    }
+    if (verdict->note) {
+        fputs("La formula vale ", out);
+        put_escaped(out, verdict->note);
+        fputs(".\\par\n", out);
+    }
 }
 
 /* Scrive una voce dell'elenco: l'enunciato com'è scritto nel file (formula,
@@ -642,7 +775,23 @@ static void document_item(Document *document, const char *formula, const Verdict
      * evidenza, stretta se serve, come nelle dimostrazioni (put_proof()). */
     if (formula && long_formula(formula, strlen(formula))) put_display(tex, formula, strlen(formula), 0);
     else if (formula) fprintf(tex, strncmp(formula, "\\displaystyle", 13) == 0 ? "$%s$\n\n" : "$\\displaystyle %s$\n\n", formula);
-    if (explained) {
+    if (verdict->outcome == SOLVED && circles.count && verdict->detail == solution_text)
+        document_circles(document, &circles, verdict->detail);
+    else if (verdict->outcome == SOLVED && circles.requested && verdict->detail == solution_text)
+        fputs("Il cerchio completo non è disponibile per questa tabella. I punti e gli intervalli sono riportati nello svolgimento.\\par\n", tex);
+    int derivative = compact_proofs && explained && explanation->request == EXPLAIN_DERIVATIVE &&
+                     verdict->outcome == SOLVED && verdict->certificate;
+    int short_table = compact_proofs && explained && explanation->request == EXPLAIN_SOLVE && explanation->short_table;
+    int reference = study_table.reference && compact_study_item && verdict->outcome == SOLVED &&
+                    verdict->detail == solution_text && excluded_text[0] && !verdict->note;
+    if (reference) {
+        fprintf(tex, "Dalla tabella dei segni dell'esercizio~%d leggiamo le colonne che soddisfano "
+                     "il confronto richiesto.\\par\n", study_table.reference);
+    } else if (derivative) {
+        document_short_derivative(tex, explanation, verdict);
+    } else if (short_table) {
+        put_explanation_steps(tex, explanation, 1);
+    } else if (explained) {
         put_explanation_opening(tex, explanation);
     } else if (verdict->proof) {
         put_proof(tex, verdict->proof);
@@ -652,13 +801,22 @@ static void document_item(Document *document, const char *formula, const Verdict
         put_plain_text(tex, verdict);
         fprintf(tex, "\n\n");
     }
-    if (plot) document_figure(document, plot, explained && explanation->request == EXPLAIN_INDUCTION);
-    if (!explained) return;
+    if (plot && verdict->proof) document_figure(document, plot, explained && explanation->request == EXPLAIN_INDUCTION);
+    if (verdict->proof) for (const SolutionPage *page = solution_pages; page; page = page->next) {
+        if (page->caption[0]) {
+            fprintf(tex, "\\par\\noindent %s\\par\\nobreak\n", page->caption);
+            document_plot_page(document, page->plot, "0.8");
+        } else document_figure(document, page->plot, 0);
+    }
+    if (verdict->outcome == SOLVED && verdict->detail == solution_text && excluded_text[0])
+        fprintf(tex, "\\textbf{Lettura della retta.} Nell'insieme richiesto la condizione è verificata per"
+                     "\\[\\fitmath{%s}\\] ed è esclusa per\\[\\fitmath{%s}.\\]\n", verdict->detail, excluded_text);
+    if (!explained || reference || derivative || short_table) return;
 
     /* I passi, e poi la dimostrazione: il \par chiude l'ultimo capoverso
      * prima che finisca il carattere piccolo, che altrimenti non varrebbe
      * per la sua interlinea. */
-    put_explanation_steps(tex, explanation);
+    put_explanation_steps(tex, explanation, 0);
     fprintf(tex, "{\\small \\textbf{The proof on record.} ");
     put_proof(tex, verdict->proof);
     fprintf(tex, "\\par}\n\n");

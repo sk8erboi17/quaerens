@@ -16,8 +16,8 @@
  *      con la derivata sbagliata (un fattore dimenticato, un segno, un
  *      addendo in meno) è respinta dal verificatore.
  *   3. Ciò che non si sa spiegare resta senza spiegazione, con la sua
- *      risposta: una derivata seconda, e l'arcoseno, che il verificatore
- *      non conosce.
+ *      risposta: l'arcoseno, che il verificatore non conosce. Per le derivate
+ *      successive si controllano la catena completa e i passaggi costanti.
  *   4. Nessuna riga ha fallito il controllo (unjustified_steps a zero).
  *   5. Il documento: ogni voce comincia con lo svolgimento, ha le righe con
  *      la loro regola e conserva in fondo la soluzione di sempre.
@@ -173,7 +173,6 @@ static void check_liars(void) {
 /* Controllo 3: ciò che resta senza spiegazione. */
 static void check_unexplained(void) {
     static const char *const outside[] = {
-        "\\frac{d^{2}}{dx^{2}}\\left( x^{3} - 2x \\right)",
         "\\frac{d}{dx}\\left( \\arcsin x \\right)",
     };
     for (size_t i = 0; i < sizeof outside / sizeof *outside; i++) {
@@ -181,6 +180,29 @@ static void check_unexplained(void) {
         check(verdict.outcome == SOLVED && explanation.steps > 0, 0, "a first derivative the checker knows is explained");
         verdict = prove(outside[i], 'n', 0, 0);
         check(verdict.outcome == SOLVED && verdict.proof && explanation.steps == 0, 0, "a request outside the layer keeps its answer, without an explanation");
+    }
+}
+
+/* Controlla ogni passaggio completo, comprese le derivate che diventano
+ * costanti, e verifica che la formula conclusiva riporti l'ordine giusto. */
+static void check_orders(void) {
+    const char *input[] = {"\\sin(3x)", "x^{2}"};
+    const char *values[][4] = {{"3\\cos(3x)", "-9\\sin(3x)"}, {"2x", "2", "0", "0"}};
+    for (int i = 0; i < 2; i++) {
+        char formula[160];
+        int order = i ? 4 : 2, rounds = 0;
+        snprintf(formula, sizeof formula, "\\frac{d^{%d}}{dx^{%d}}\\left(%s\\right)", order, order, input[i]);
+        Verdict v = prove(formula, 'n', 0, 0);
+        check(v.outcome == SOLVED && v.certificate && explanation.step[0].count == order, 0, "the requested order is certified and explained");
+        for (int k = 0; k < explanation.steps; k++) {
+            const ExplainStep *step = &explanation.step[k];
+            if (step->kind != EXPLAIN_DERIVATIVE_ORDER) continue;
+            check(rounds < order && step->count == rounds + 1 &&
+                  same_value(step->text[0], rounds ? values[i][rounds - 1] : input[i]) &&
+                  same_value(step->text[1], values[i][rounds]), 0, "each derivative starts from the preceding result");
+            rounds++;
+        }
+        check(rounds == order, 0, "all derivative stages are printed");
     }
 }
 
@@ -224,6 +246,7 @@ int main(void) {
     check_lines("tests/derivatives/worked_derivatives.tex");
     check_liars();
     check_unexplained();
+    check_orders();
     check(unjustified_steps == 0, 0, "no recorded line failed its independent check");
     check_document("tests/derivatives/worked_derivatives.tex");
     check(unjustified_steps == 0, 0, "no line failed its independent check while the document was written");

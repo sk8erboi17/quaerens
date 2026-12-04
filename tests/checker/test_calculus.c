@@ -56,6 +56,8 @@ typedef struct {
 #define DERIVATIVE(order, f, g) "certificate derivative\nvariable x\norder " order "\nfunction " f "\nderivative " g "\nend\n"
 #define PRIMITIVE(f, F) "certificate antiderivative\nvariable x\nintegrand " f "\nprimitive " F "\nend\n"
 #define INTEGRAL(a, b, f, F, v) "certificate integral\nvariable x\nlower " a "\nupper " b "\nintegrand " f "\nprimitive " F "\nvalue " v "\nend\n"
+/* Il formato globale richiede una prova di regolarità per tutti i parametri. */
+#define GLOBAL(a, b, f, F, v) "certificate global-integral\nvariable x\nlower " a "\nupper " b "\nintegrand " f "\nprimitive " F "\nvalue " v "\nend\n"
 
 /* La funzione razionale dell'esercizio 2 di 30d: (2x - 1)/(x^2 - 9x + 20),
  * con primitiva 9 ln|x - 5| - 7 ln|x - 4|. */
@@ -113,6 +115,19 @@ static const Case cases[] = {
      PRIMITIVE("(* (exp x) (sin x))", "(* (/ 1 2) (* (exp x) (- (sin x) (cos x))))")},
 
     /* Integrali definiti. */
+    {"moving endpoints in arbitrary order", CK_ACCEPTED, "", GLOBAL("a", "b", "(* 2 x)", "(^ x 2)", "(- (^ b 2) (^ a 2))")},
+    {"positive denominator for arbitrary upper endpoint", CK_ACCEPTED, "", GLOBAL("0","b","(/ 1 (+ 1 (^ x 2)))","(atan x)","(atan b)")},
+    {"negative sum of a positive constant and squares", CK_ACCEPTED, "", GLOBAL("a","b","(/ 1 (- (neg 1) (^ p 2)))",
+        "(/ x (- (neg 1) (^ p 2)))","(/ (- b a) (- (neg 1) (^ p 2)))")},
+    {"a sum of squares can still be zero", CK_UNSUPPORTED, "regolarità", GLOBAL("0","1","(/ (^ a 2) (^ a 2))","x","1")},
+    {"opposite signs cannot exclude a pole", CK_UNSUPPORTED, "regolarità", GLOBAL("0","1","(/ (- 1 (^ a 2)) (- 1 (^ a 2)))","x","1")},
+    {"an even power does not cure a hole", CK_UNSUPPORTED, "regolarità", GLOBAL("0","1","(^ (/ 0 a) 2)","0","0")},
+    {"missing lower endpoint in a symbolic integral", CK_REJECTED, "F(b) - F(a)", GLOBAL("a", "b", "1", "x", "(+ (- b a) 1)")},
+    {"a moving pole survives symbolic cancellation", CK_UNSUPPORTED, "regolarità", GLOBAL("a", "(+ a 1)", "(/ x x)", "x", "1")},
+    {"a removable singularity in a parameter", CK_UNSUPPORTED, "regolarità", GLOBAL("0", "1", "(/ a a)", "x", "1")},
+    {"an endpoint undefined for an allowed parameter", CK_UNSUPPORTED, "regolarità", GLOBAL("(/ a a)", "2", "1", "x", "1")},
+    {"a proposed value with a hidden pole", CK_UNSUPPORTED, "regolarità", GLOBAL("a", "(+ a 1)", "1", "x", "(/ a a)")},
+    {"a zero power cannot erase an undefined base", CK_UNSUPPORTED, "regolarità", GLOBAL("a", "(+ a 1)", "(^ (/ 1 a) 0)", "x", "1")},
     {"the integral of x^2 from 0 to 1", CK_ACCEPTED, "", INTEGRAL("0", "1", "(^ x 2)", "(/ (^ x 3) 3)", "(/ 1 3)")},
     {"the same with the bounds exchanged", CK_ACCEPTED, "", INTEGRAL("1", "0", "(^ x 2)", "(/ (^ x 3) 3)", "(neg (/ 1 3))")},
     {"a rational function between its poles, with logarithms", CK_ACCEPTED, "",

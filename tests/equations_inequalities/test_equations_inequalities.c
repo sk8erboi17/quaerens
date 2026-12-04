@@ -130,7 +130,7 @@ static const SetCase set_cases[] = {
      * detto. Antiregressione: una regola sui "due termini positivi" ha
      * risolto la prima con "ogni x", che è falso (x = -1), e avrebbe
      * dimostrato la seconda. */
-    {"the variable both in an exponent and outside it is beyond the sign table", "\\{x \\in \\mathbb{R} \\mid x + 2^{x} > 0\\}", UNSUPPORTED},
+    {"a mixed affine and exponential comparison has a unique crossing", "\\{x \\in \\mathbb{R} \\mid x + 2^{x} > 0\\}", SOLVED},
     {"x + 2^x is not always positive", "\\forall x \\in \\mathbb{R}\\ (x + 2^{x} > 0)", UNSUPPORTED},
     {"nor is x 2^x + 1", "\\forall x \\in \\mathbb{R}\\ (x \\cdot 2^{x} + 1 > 0)", UNSUPPORTED},
     {"a sum of two exponentials is positive", "\\forall x \\in \\mathbb{R}\\ (2^{x} + 3^{x} > 0)", PROVED},

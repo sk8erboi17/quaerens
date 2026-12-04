@@ -202,7 +202,8 @@
  *   - "certificate antiderivative": su ogni intervallo aperto in cui la
  *     primitiva F è regolare e f è definita, le primitive di f sono le F + c.
  *   - "certificate integral": f è continua su [a, b] e il suo integrale da
- *     a a b vale V. I teoremi esatti sono in testa al capitolo 13.
+ *     a a b vale V. "global-integral" attesta lo stesso risultato per tutti
+ *     i parametri reali, con funzioni regolari ovunque (13e).
  *   - "certificate limit" (capitolo 14): da ogni lato del punto la funzione,
  *     preso il suo dominio naturale, o non ha valori in un intorno bucato, o
  *     li ha tutti e ha un limite; e il limite nel punto, dentro il dominio,
@@ -5949,6 +5950,8 @@ static void ck_check_signs(void) {
  *     value (/ 1 3)
  *     end
  *
+ * L'intestazione "global-integral" richiede anche la regolarità in tutte
+ * le variabili reali; consente estremi parametrici in qualsiasi ordine.
  * Una derivata n-esima ha "order n base n0", con n una lettera: allora G
  * può contenere n, F no. Dopo le voci, come nel capitolo 8, possono venire
  * delle voci "brick", fattori in cui provare a scomporre gli argomenti dei
@@ -6690,7 +6693,10 @@ static void ck_calculus_zero(CkRat difference, const char *wrong) {
  * vi ha sempre lo stesso segno. Si sa fare solo con i polinomi nella sola
  * x: con le altre lettere il certificato non è controllabile.
  *
- * Gli estremi sono numeri razionali, oppure c_0 + c_1 pi + c_2 e con i c_j
+ * Se l'integranda e la primitiva sono regolari per tutti i reali e gli
+ * estremi e il risultato sono ovunque definiti, non occorre ordinare gli
+ * estremi: possono essere funzioni dei parametri. Negli altri casi
+ * gli estremi sono numeri razionali, oppure c_0 + c_1 pi + c_2 e con i c_j
  * razionali. Allora si controlla un intervallo razionale [l, h] che contiene
  * [a, b], con 333/106 < pi < 355/113 (pi = 3.14159265..., 333/106 =
  * 3.14150943..., 355/113 = 3.14159292...) e 2.718 < e < 2.719 (e =
@@ -6815,6 +6821,55 @@ static void ck_check_interval(CkNum low, CkNum high, int exact) {
     }
 }
 
+/* Maschere dei tre segni reali: si uniscono con OR per registrare tutte
+ * le possibilità consentite. Lo zero della maschera segnala dominio incerto. */
+enum { CK_NEGATIVE_BIT=1, CK_ZERO_BIT=2, CK_POSITIVE_BIT=4, CK_ALL_SIGNS=7 };
+
+/* Regolarità su tutto lo spazio reale con insieme dei segni possibili:
+ * il bit 1<<(s+1) rappresenta il segno s=-1,0,1. La maschera vuota dice
+ * che manca la garanzia di dominio. Una somma di termini non negativi
+ * con almeno uno positivo è positiva: questo certifica ad esempio un
+ * denominatore 1+x^2 senza cancellare un eventuale polo nei sottoalberi. */
+static int ck_global_regular(const CkNode *node) {
+    if (!node) return 0;
+    switch (node->kind) {
+    case CK_NUMBER: return node->value < 0 ? CK_NEGATIVE_BIT : node->value ? CK_POSITIVE_BIT : CK_ZERO_BIT;
+    case CK_LETTER: return CK_ALL_SIGNS;
+    case CK_PI: return CK_POSITIVE_BIT;
+    case CK_SIN: case CK_COS: case CK_ATAN: return ck_global_regular(node->a) ? CK_ALL_SIGNS : 0;
+    case CK_EXP: return ck_global_regular(node->a) ? CK_POSITIVE_BIT : 0;
+    case CK_POW: {
+        long long exponent;
+        if (!ck_exponent(node->b,&exponent)) return 0;
+        int base = ck_global_regular(node->a);
+        if (!base || (exponent < 0 && (base & CK_ZERO_BIT))) return 0;
+        if (!exponent) return CK_POSITIVE_BIT;
+        if (exponent % 2) return base;
+        return (base & CK_ZERO_BIT) | ((base & (CK_NEGATIVE_BIT | CK_POSITIVE_BIT)) ? CK_POSITIVE_BIT : 0);
+    }
+    case CK_NEG: case CK_ADD: case CK_SUB: case CK_MUL: case CK_DIV: {
+        int left = ck_global_regular(node->a);
+        if (node->kind == CK_NEG) return ((left & CK_NEGATIVE_BIT) << 2) | (left & CK_ZERO_BIT) | ((left & CK_POSITIVE_BIT) >> 2);
+        int right = ck_global_regular(node->b), result = 0;
+        if (!left || !right || (node->kind == CK_DIV && (right & CK_ZERO_BIT))) return 0;
+        for (int a=-1; a<=1; a++) if (left & (1 << (a+1))) {
+            for (int b=-1; b<=1; b++) if (right & (1 << (b+1))) {
+                int sign;
+                if (node->kind == CK_MUL || node->kind == CK_DIV) sign = a*b;
+                else {
+                    int other = node->kind == CK_SUB ? -b : b;
+                    if (a*other < 0) return CK_ALL_SIGNS;
+                    sign = a ? a : other;
+                }
+                result |= 1 << (sign+1);
+            }
+        }
+        return result;
+    }
+    default: return 0;
+    }
+}
+
 /* 13f. LA LETTURA E I CONTI
  *
  * Il certificato si calcola tre volte, come quelli di induzione (capitolo
@@ -6825,6 +6880,7 @@ static void ck_check_interval(CkNum low, CkNum high, int exact) {
 /* Un certificato del capitolo 13, come è stato letto. */
 typedef struct {
     int kind;               /* 0 derivative, 1 antiderivative, 2 integral */
+    int global;             /* 1 se il certificato richiede regolarità su tutto lo spazio dei parametri */
     char order_letter;      /* derivative: la lettera n dell'ordine, o 0 */
     long long order;        /* derivative: l'ordine k, o il caso base n0 */
     const CkNode *function; /* F: la funzione da derivare, o la primitiva */
@@ -6934,18 +6990,23 @@ static void ck_calculus_pass(const CkCalculus *cert, int final) {
 
     /* 13e. Gli estremi, le condizioni su [a, b], il valore. */
     CkRat lower = ck_eval(cert->lower), upper = ck_eval(cert->upper);
-    CkNum low[2], high[2];
-    int exact = ck_endpoint(lower, &low[0], &high[0]);
-    exact = ck_endpoint(upper, &low[1], &high[1]) && exact;
-    if (ck_status != CK_ACCEPTED) return;
-    int order = ck_num_cmp(low[0], low[1]) <= 0;
-    ck_check_interval(order ? low[0] : low[1], ck_num_cmp(high[0], high[1]) >= 0 ? high[0] : high[1], exact);
-    if (ck_status != CK_ACCEPTED) return;
-    /* Il valore e gli estremi devono essere numeri reali (testa di 13e):
-     * prima del confronto, che non lo vede. */
-    ck_real_number(cert->lower);
-    ck_real_number(cert->upper);
-    ck_real_number(cert->value);
+    if (!(ck_global_regular(cert->function) && ck_global_regular(cert->claim) &&
+          ck_global_regular(cert->lower) && ck_global_regular(cert->upper) && ck_global_regular(cert->value))) {
+        if (cert->global) {
+            ck_unsupported("non è stabilita la regolarità su tutto lo spazio dei parametri");
+            return;
+        }
+        CkNum low[2], high[2];
+        int exact = ck_endpoint(lower, &low[0], &high[0]);
+        exact = ck_endpoint(upper, &low[1], &high[1]) && exact;
+        if (ck_status != CK_ACCEPTED) return;
+        int order = ck_num_cmp(low[0], low[1]) <= 0;
+        ck_check_interval(order ? low[0] : low[1], ck_num_cmp(high[0], high[1]) >= 0 ? high[0] : high[1], exact);
+        if (ck_status != CK_ACCEPTED) return;
+        ck_real_number(cert->lower);
+        ck_real_number(cert->upper);
+        ck_real_number(cert->value);
+    }
     CkRat gap = ck_rat_add(ck_eval_at(cert->function, upper), ck_eval_at(cert->function, lower), 1);
     if (final && ck_status == CK_ACCEPTED) ck_calculus_zero(ck_rat_add(ck_eval(cert->value), gap, 1), "il valore dell'integrale non è F(b) - F(a)");
 }
@@ -6963,6 +7024,8 @@ static const CkNode *ck_read_voice(const char *word) {
 static void ck_check_calculus(int kind) {
     CkCalculus cert;
     memset(&cert, 0, sizeof cert);
+    cert.global = kind == 3;
+    if (cert.global) kind = 2;
     cert.kind = kind;
     cert.order = 1;
 
@@ -13721,8 +13784,8 @@ static void ck_read_certificate(CkCertificate *cert) {
     }
 
     /* Una derivata, una primitiva, un integrale (capitolo 13). */
-    static const char *const calculus[] = {"derivative", "antiderivative", "integral"};
-    for (int kind = 0; kind < 3; kind++)
+    static const char *const calculus[] = {"derivative", "antiderivative", "integral", "global-integral"};
+    for (int kind = 0; kind < 4; kind++)
         if (ck_word(calculus[kind])) {
             cert->checked = 1;
             ck_check_calculus(kind);
@@ -14016,6 +14079,13 @@ static void ck_begin(const char *text, long long steps) {
     ck_status = CK_ACCEPTED;
     ck_reason = "";
     ck_used = 0;
+    /* Gli indici delle indeterminate e i loro polinomi appartengono alla
+     * stessa arena del certificato. Riutilizzarli dopo ck_used=0 farebbe
+     * dipendere il dominio e il budget di una prova da quella precedente. */
+    ck_var_count = 0;
+    ck_sign_var = -1;
+    ck_variable = 0;
+    ck_numeric = ck_shift = ck_trial = 0;
     ck_sequence_count = 0;
     ck_env_count = 0;
     ck_depth = 0;

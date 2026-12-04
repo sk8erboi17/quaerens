@@ -17,6 +17,10 @@ e^{q x^r} a +\infty, o scritti in 1/x verso 0^{+}, di cui l'oracolo trova il
 termine principale con l'ordine lessicografico della scala e lo ricontrolla
 con i logaritmi dei termini in x = 10^{40} e 10^{80} (vedi growth()).
 
+Le prove comprendono anche un'ampiezza razionale moltiplicata per una
+funzione oscillante: i gradi e l'immagine esatta di un giro ne decidono
+il limite indipendentemente dal calcolo del programma.
+
 L'ORACOLO
 
 Il limite lo calcola questo script, con un'aritmetica delle serie scritta qui
@@ -622,6 +626,42 @@ def value_tex(q):
     return "%s\\frac{%d}{%d}" % ("-" if q < 0 else "", abs(q.numerator), q.denominator)
 
 
+def oscillating_product(rnd):
+    """Oracolo per prodotti: il grado dà la crescita razionale e l'immagine
+    esatta della sinusoide (o della sua potenza) dà tutti i segni raggiunti
+    infinite volte. Se l'immagine contiene zero, una successione di zeri
+    esclude anche la divergenza in modulo."""
+    direction = rnd.choice([-1, 1])
+    degree = rnd.choice([1, 3, 4, 5])
+    leading = rnd.choice([-3, -1, 1, 2])
+    amp = r"\frac{%d x^{%d}}{x^{2}+1}" % (leading, degree)
+    angle = r"%d x+\frac{\pi}{%d}" % (rnd.randint(1, 5), rnd.choice([2, 3, 4, 6]))
+    wave = rnd.choice([r"\sin", r"\cos"]) + r"\left(%s\right)" % angle
+    shape = rnd.choice(["linear", "square", "power"])
+    if shape == "power":
+        base = rnd.randint(2, 5)
+        wave = "%d^{%s}" % (base, wave)
+        low, high = Fr(1, base), Fr(base)
+    elif shape == "square":
+        wave = r"\left(%s\right)^{2}" % wave
+        low, high = Fr(0), Fr(1)
+    else:
+        low, high = Fr(-1), Fr(1)
+
+    scale = rnd.choice([-3, -1, 1, 2])
+    low, high = sorted((scale * low, scale * high))
+    offset = rnd.choice([-low, -high, 1-low, -1-high, -(low+high)/2])
+    factor = r"\left(%s + (%d)%s\right)" % (value_tex(offset), scale, wave)
+    expression = rnd.choice([amp + factor, factor + amp])
+    limit = r"\lim_{x \to %s\infty} %s" % ("+" if direction > 0 else "-", expression)
+    if degree < 2:
+        return limit, ("value", Fr(0))
+    if low + offset <= 0 <= high + offset:
+        return limit, ("none", 0)
+    sign = (1 if leading > 0 else -1) * direction**degree * (1 if low + offset > 0 else -1)
+    return limit, ("inf", sign)
+
+
 def claims(result):
     """Il valore giusto e alcuni sbagliati di poco, come testi da mettere dopo
     il segno = (None vuol dire "non esiste", con \\nexists davanti)."""
@@ -711,7 +751,9 @@ def main():
         choice = rnd.random()
         if choice < 0.12:
             limit, result = logarithmic(rnd)
-        elif choice < 0.4:
+        elif choice < 0.25:
+            limit, result = oscillating_product(rnd)
+        elif choice < 0.5:
             case = growth(rnd)
             if case is None:
                 continue
@@ -754,11 +796,11 @@ def main():
         if isinstance(expected, tuple):
             kind = "request"
             if verdict == "RISOLTO":
-                detail = answer.split(": ", 1)[1].split(" (")[0]
+                detail = answer.split(": ", 1)[1]
                 if detail.startswith("\\nexists"):
                     good = expected[1][0] == "none"
                 else:
-                    written = answer_value(detail.split(" = ")[-1])
+                    written = answer_value(detail.rsplit(" = ", 1)[-1].split(" (", 1)[0])
                     if written is None:
                         print("SUSPECT: statement %d, cannot read the answer: %s\n   %s" % (number, detail[-80:], text))
                         good = True

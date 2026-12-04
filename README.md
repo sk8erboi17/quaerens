@@ -28,6 +28,30 @@ cc -std=c11 -O2 -o mathresearcher main.c
 ./mathresearcher --proofs /tmp/rational_inequality.pdf tests/equations_inequalities/rational_inequality.tex
 ```
 
+Run `./mathresearcher --proofs results.pdf exercises.tex` to see the worked steps. Real equations and inequalities use a solution line with open or filled endpoints. Trigonometric solutions also show the accepted angles on a unit circle. For certified derivatives, a shortest-path calculation minimizes the number of worked lines among the available substitutions and termwise polynomial steps. For a polynomial times an exponential of a polynomial, the product and chain rules can give one checked line per order. For a certified rational equation or inequality, the compact solution keeps the algebra, the sign table, and the intervals where the condition holds or fails. A labelled study refers back to an earlier calculation when it uses the same sign table or first derivative. Use `--full-proofs` for the detailed derivation and full proof record or `--plain-proofs` for the proof record alone.
+
+For real limits at either infinity, Quaerens can exhibit two sequences with distinct constant images when it establishes a common trigonometric period. For example, it proves that the limit of `\sin(3x)` does not exist. For conditions such as `\sin(x^2)>0`, it solves one angular period and takes both real inverse branches of the even power. For sums such as `x+\sin x` and `x+2^x`, it checks a global derivative bound and opposite signs. An implicit root is reported with a rational enclosure. These methods re-check the witnesses, interval endpoints, or root signs internally. Their proofs currently have no standalone checker certificate.
+
+For oscillating products at real infinity, the engine can factor out a common algebraic amplitude. A bounded multiplier preserves a zero limit. A multiplier uniformly separated from zero with a known sign preserves or reverses divergence. Otherwise, when it finds two verified phases of a common period, it shows the two sequences and their distinct limits. These comparison proofs currently have no standalone certificate.
+
+For first- and second-derivative signs, the sign table can collect a positive exponential with a rational exponent, including a polynomial or a quotient in the variable. It keeps the original domain and checks the signs on the original expression. For example, the sign of the first derivative of `x e^{4-x^2}` is the sign of `1-2x^2`. These sign tables have no standalone checker certificate. In a labelled function study, an equation for the zeros of a derivative on the real line can also mark local extrema or inflection points on the final curve when the signs on both sides have been verified.
+
+Quaerens finds antiderivatives of polynomial numerators over the square root of a concave quadratic, and can integrate inverse sine and cosine by parts. For positive even quartics with a rational square constant after normalization, it can also split the denominator into two positive real quadratics and integrate even numerators. It differentiates the written result and checks it independently with Taylor coefficients. For definite integrals it can recover the exact value at a radical endpoint. For improper integrals it can prove divergence by exhibiting two sequences on which the partial integrals have different limits.
+
+For a function study, put the exercises in one LaTeX `enumerate` and label each `\item` with its topic. Quaerens orders the topics as shown below, even when the input is mixed.
+
+1. `Dominio`
+2. `Simmetrie`
+3. `Intersezioni con gli assi`
+4. `Positività`, `Negatività`, `Zeri`
+5. `Limiti e continuità`
+6. `Asintoti`
+7. `Derivata prima`
+8. `Derivata seconda`
+9. `Grafico finale` (generated automatically)
+
+For example, `\item[Positività] $\displaystyle \{x \in \mathbb{R} \mid x^2-1>0\}$` identifies the function for the final graph. The sign exercise can also cover a trigonometric interval. The graph uses a fresh, checked sign table for the function on its natural domain. If the function or its table cannot be determined, the graph section reports that. The other sections contain the supplied exercises and the steps the engine can solve.
+
 ## Roadmap
 
 The goal is to turn textbook exercises into worked solutions a reader can follow on paper. We currently estimate that Quaerens covers **about 20% of the exercise types we want to support**. This is a planning estimate. The [test collection](tests/) shows what the solver can do today.

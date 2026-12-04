@@ -24,7 +24,7 @@
  *   6. le richieste di integral_requests.tex: ogni risposta del motore,
  *      riscritta come enunciato, viene dimostrata, e differisce dal
  *      risultato del libro per una costante (per un integrale definito: è
- *      lo stesso numero); almeno 69 delle 80 hanno risposta, e nessuna è un
+ *      lo stesso numero); almeno 73 delle 80 hanno risposta, e nessuna è un
  *      verdetto diverso da RISOLTO o "non so". Erano 57 prima degli
  *      integrali impropri e dei fatti del dominio (11q, 12d), che fanno
  *      verificare le primitive che mescolano \sqrt[3]{x}, la radice cubica
@@ -417,7 +417,7 @@ int main(void) {
     ok &= check_all_proved("tests/integrals/integral_conventions.tex");
     ok &= check_none_proved("tests/integrals/false_integral_conventions.tex");
     ok &= check_refuted_at_least("tests/integrals/false_integrals.tex", 140);
-    ok &= check_requests("tests/integrals/integral_requests.tex", 69);
+    ok &= check_requests("tests/integrals/integral_requests.tex", 73);
     ok &= check_all_proved("tests/integrals/improper_integrals.tex");
     ok &= check_none_proved("tests/integrals/false_improper_integrals.tex");
     ok &= check_refuted_at_least("tests/integrals/false_improper_integrals.tex", 50);

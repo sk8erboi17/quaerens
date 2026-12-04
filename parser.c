@@ -96,7 +96,7 @@
  *   14. Insiemi: notazione e albero
  *   17. Quantificatori: notazione e albero
  *   31. Matrici: notazione e albero
- *   21. Lettura degli enunciati e dei vincoli sui parametri da un file .tex
+ *   21. Lettura degli enunciati, dei vincoli sui parametri e delle etichette da un file .tex
  *   34. Funzioni di più variabili: notazione e albero
  *   37. Indici: notazione e albero
  *   39. Indici: metrica e componenti dichiarate
@@ -10030,7 +10030,10 @@ static int parse_linear_statement(const char *text, LinearStatement *st, MatrixS
  *     \item $\displaystyle FORMULA$
  *     \item \[ FORMULA \]
  *
- * oppure con una formula in linea che comincia con il segno di derivata,
+ * Negli studi la formula può essere preceduta da un'etichetta di sezione,
+ * per esempio \item[Positività] prima di un insieme di soluzioni.
+ *
+ * Un enunciato può anche cominciare con una formula in linea con il segno di derivata,
  * \frac{d^n}{dx^n} o \dfrac{d^n}{dx^n}: è così che gli eserciziari scrivono
  * gli enunciati sulle derivate n-esime, e quel segno in testa a un \item non
  * può essere altro che l'inizio di un enunciato.
@@ -10359,6 +10362,47 @@ static int next_item(const char **position, const char **item, const char **end)
     return 1;
 }
 
+/* Le etichette degli esercizi e la sezione cui appartengono. Le tre
+ * domande sul segno condividono la quarta sezione; l'ordine in tabella
+ * determina l'ordine dei passaggi anche se l'input li presenta mescolati.
+ * La nona sezione è costruita dal motore a partire dalla funzione studiata. */
+static const struct {
+    const char *label; /* etichetta facoltativa dell'item, testo statico */
+    int number;        /* sezione dello studio, numerata a partire da uno */
+} study_sections[] = {
+    {"Dominio", 1}, {"Simmetrie", 2}, {"Intersezioni con gli assi", 3},
+    {"Positività", 4}, {"Negatività", 4}, {"Zeri", 4},
+    {"Limiti e continuità", 5}, {"Asintoti", 6},
+    {"Derivata prima", 7}, {"Derivata seconda", 8}
+};
+
+/* Salta gli spazi e i commenti LaTeX tra l'item, l'etichetta e la formula. */
+static const char *item_content(const char *p, const char *end) {
+    while (p < end) {
+        if (isspace((unsigned char)*p)) { p++; continue; }
+        if (*p != '%') break;
+        while (p < end && *p != '\n' && *p != '\r') p++;
+    }
+    return p;
+}
+
+/* Riconosce una delle etichette dello studio all'inizio dell'item. Restituisce
+ * l'indice, oppure -1 per un enunciato ordinario. In *body lascia l'inizio
+ * del testo ancora da leggere, inclusa un'eventuale etichetta sconosciuta. */
+static int study_section(const char *item, const char *end, const char **body) {
+    *body = item_content(item, end);
+    if (*body == end || **body != '[') return -1;
+    const char *name = *body + 1;
+    for (size_t i = 0; i < sizeof study_sections / sizeof *study_sections; i++) {
+        size_t n = strlen(study_sections[i].label);
+        if ((size_t)(end - name) > n && name[n] == ']' && memcmp(name, study_sections[i].label, n) == 0) {
+            *body = item_content(name + n + 1, end);
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
 /* Il motivo per cui un \item scritto a parole non è un enunciato. */
 static const char *const PROSE = "enunciato in prosa: serve una formula sola in evidenza";
 
@@ -10547,16 +10591,6 @@ static int acute_angle_condition(const char *tail, const char *end) {
     return *p ? 0 : x;
 }
 
-/* Salta gli spazi e i commenti LaTeX tra l'item, l'etichetta e la formula. */
-static const char *item_content(const char *p, const char *end) {
-    while (p < end) {
-        if (isspace((unsigned char)*p)) { p++; continue; }
-        if (*p != '%') break;
-        while (p < end && *p != '\n' && *p != '\r') p++;
-    }
-    return p;
-}
-
 /* Legge le frasi aritmetiche con quantificatore iniziale e le traduce
  * nei predicati unari integer, even, odd. Per la divisibilità costruisce
  * il quoziente; il motore dovrà verificare anche che il divisore sia intero
@@ -10692,7 +10726,7 @@ static int quantified_inline_tail(const char *p, const char *end) {
  * alla chiamata successiva, anche se nel frattempo prove azzera l'arena. */
 static const char *read_item(const char *item, const char *end, Item *out) {
     memset(out,0,sizeof *out);
-    item = item_content(item, end);
+    study_section(item, end, &item);
     if (arithmetic_item(item,end,out)) return NULL;
     item=parameter_preamble(item,end,&out->positive_parameter);
     if (item < end && *item == '(') {

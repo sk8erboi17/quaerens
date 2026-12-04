@@ -549,7 +549,8 @@ def mode_check(mr, paths):
         print(os.path.basename(path), tally)
 
 
-if sys.argv[1] == "syntax":
-    mode_syntax(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
-else:
-    mode_check(sys.argv[2], sys.argv[3:])
+if __name__ == "__main__":
+    if sys.argv[1] == "syntax":
+        mode_syntax(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+    else:
+        mode_check(sys.argv[2], sys.argv[3:])
