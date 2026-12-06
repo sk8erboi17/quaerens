@@ -32014,7 +32014,7 @@ static int test_recurrence_certificates(void) {
     if (!two || !fibonacci) return 1;
     recurrence_certificates_refused(two, "initial 5", "initial 6", "initial value", "a wrong initial value is rejected");
     recurrence_certificates_refused(two, "(* 6 (seq a n))", "(* 5 (seq a n))", NULL, "the changed rule is rejected");
-    recurrence_certificates_refused(two, "(+ (^ 2 n) (^ 3 n))", "(+ (^ 2 n) (^ 3 (+ n 1)))", NULL, "la formula cambiata è respinta");
+    recurrence_certificates_refused(two, "(+ (^ 2 n) (^ 3 n))", "(+ (^ 2 n) (^ 3 (+ n 1)))", NULL, "the changed formula is rejected");
     recurrence_certificates_refused(two, "(seq a (+ n 1))", "(seq a (+ n 2))", "preceding", "a term outside the window of the rule is rejected");
     recurrence_certificates_refused(two, "base 0", "base 1", "m0", "a base case that is not m0 is rejected");
     recurrence_certificates_refused(two, "initial 5\n", "", "d initial entries", "one initial value fewer is rejected");

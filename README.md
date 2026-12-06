@@ -55,17 +55,17 @@ Quaerens finds antiderivatives of polynomial numerators over the square root of 
 
 For a function study, put the exercises in one LaTeX `enumerate` and label each `\item` with its topic. Quaerens orders the topics as shown below, even when the input is mixed.
 
-1. `Dominio`
-2. `Simmetrie`
-3. `Intersezioni con gli assi`
-4. `Positività`, `Negatività`, `Zeri`
-5. `Limiti e continuità`
-6. `Asintoti`
-7. `Derivata prima`
-8. `Derivata seconda`
-9. `Grafico finale` (generated automatically)
+1. `Domain`
+2. `Symmetries`
+3. `Intersections with the axes`
+4. `Positivity`, `Negativity`, `Zeros`
+5. `Limits and continuity`
+6. `Asymptotes`
+7. `First derivative`
+8. `Second derivative`
+9. `Final graph` (generated automatically)
 
-For example, `\item[Positività] $\displaystyle \{x \in \mathbb{R} \mid x^2-1>0\}$` identifies the function for the final graph. The sign exercise can also cover a trigonometric interval. The graph uses a fresh, checked sign table for the function on its natural domain. If the function or its table cannot be determined, the graph section reports that. The other sections contain the supplied exercises and the steps the engine can solve.
+For example, `\item[Positivity] $\displaystyle \{x \in \mathbb{R} \mid x^2-1>0\}$` identifies the function for the final graph. The sign exercise can also cover a trigonometric interval. The graph uses a fresh, checked sign table for the function on its natural domain. If the function or its table cannot be determined, the graph section reports that. The other sections contain the supplied exercises and the steps the engine can solve.
 
 ## Roadmap
 
