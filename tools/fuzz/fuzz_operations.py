@@ -247,7 +247,7 @@ def main():
     tally = {}
     for number, (case, line) in enumerate(zip(cases, lines), 1):
         text = line.split(". ", 1)[1]
-        verdict = "P" if text.startswith("DIMOSTRATO") else "R" if text.startswith("FALSO") else "N" if text.startswith("NON DIMOSTRATO") else "U"
+        verdict = "P" if text.startswith("PROVED") else "R" if text.startswith("FALSE") else "N" if text.startswith("NOT PROVED") else "U"
         key = ("trap" if case.trap else "op", verdict)
         tally[key] = tally.get(key, 0) + 1
         for severity, message in case.check(verdict):

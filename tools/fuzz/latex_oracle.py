@@ -505,11 +505,11 @@ def mode_syntax(mr, seed, count, work):
     lines = run_engine(mr, ["%s = %s" % (s, paren(tree)) for s, tree in cases], os.path.join(work, "syntax_%d.tex" % seed))
     tally = {}
     for (s, tree), text in zip(cases, lines):
-        kind = "P" if text.startswith("DIMOSTRATO") else "R" if text.startswith("FALSO") else "N" if text.startswith("NON DIMOSTRATO") else "U"
+        kind = "P" if text.startswith("PROVED") else "R" if text.startswith("FALSE") else "N" if text.startswith("NOT PROVED") else "U"
         tally[kind] = tally.get(kind, 0) + 1
         if kind in ("R", "N"):
             print("MISMATCH [%s]\n   %s\n   = %s" % (text[:70], s, paren(tree)))
-        elif kind == "U" and ("simbolo" in text or "manca" in text or "testo inatteso" in text or "incompleta" in text):
+        elif kind == "U" and ("symbol" in text or "missing" in text or "unexpected text" in text or "incomplete" in text):
             print("REJECTED [%s]\n   %s" % (text[:70], s))
     print("seed %d:" % seed, tally)
 
@@ -524,8 +524,8 @@ def mode_check(mr, paths):
         os.remove(path + ".check")
         tally = {"P": 0, "R": 0, "checked": 0, "unreadable": 0}
         for s, verdict in zip(statements, lines):
-            proved = re.match(r"DIMOSTRATO per induzione su (\w) >= (-?\d+)", verdict)
-            refuted = re.match(r"FALSO: non vale per (\w) = (-?\d+)", verdict)
+            proved = re.match(r"PROVED by induction on (\w) >= (-?\d+)", verdict)
+            refuted = re.match(r"FALSE: does not hold for (\w) = (-?\d+)", verdict)
             if not proved and not refuted:
                 continue
             tally["P" if proved else "R"] += 1

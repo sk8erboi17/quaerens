@@ -75,7 +75,7 @@ Righe stampate:
        oppure ha detto "falso per n = w" (o "controesempio x = p/q") quando
        lì, nei punti e con i parametri che il programma usa, la formula è
        giusta; oppure ha scritto una derivata, o delle soluzioni, che in un
-       punto sono di sicuro sbagliate. Anche la riga ATTENZIONE del
+       punto sono di sicuro sbagliate. Anche la riga WARNING del
        programma, che conta i passi scartati dai suoi controlli: una regola
        di derive() smentita dalla serie di Taylor è un errore del programma,
        anche se il verdetto resta prudente.
@@ -566,20 +566,30 @@ def read_items(path):
     return [(i + 1, p.strip()) for i, p in enumerate(parts)]
 
 
+# La derivata n-esima scritta con il quantificatore (18n-2 di main.c):
+# \forall n \in \mathbb{N}_{0}\ (F) o \forall n \in \mathbb{N}\ (F), anche con
+# \left( \right) e con la guardia n \ge b \implies davanti a F.
+QUANTIFIED = re.compile(r"\s*(?:\\displaystyle\s*)?\\forall\s*([a-z])\s*\\in\s*\\mathbb\{N\}(_\{?0\}?)?\s*(?:\\[ ,;]\s*)*"
+                        r"(?:\\left)?\(\s*(?:\1\s*\\ge\s*\{?(-?\d+)\}?\s*\\implies)?(.*?)(?:\\right)?\)\s*$", re.S)
+
+
 def read_statement(item):
     """Dall'\\item l'enunciato: la formula con il segno di derivata (in \\[ \\] o
-    tra $) e il caso base "n \\ge n0" scritto dopo. None se non è una derivata."""
+    tra $), sola o dentro il suo quantificatore, che dà il caso base. None se
+    non è una derivata."""
     pieces = re.findall(r"\\\[(.*?)\\\]|\$(.*?)\$", item, re.S)
     for math_text in (a or b for a, b in pieces):
+        quantified = QUANTIFIED.match(math_text)
+        base = 0
+        if quantified:
+            low = 0 if quantified.group(2) else 1
+            base = max(low, int(quantified.group(3))) if quantified.group(3) else low
+            math_text = quantified.group(4)
         if not re.match(r"\s*(\\(display|text)style\s*)?\\[dt]?frac\s*\{\s*d", math_text):
             continue
         var, order, f, g = Reader(math_text).derivative(request=True)
-        base = 0
-        if isinstance(order, str):
-            rest = item.split(math_text, 1)[1]
-            found = re.search(r"%s\s*\\ge\s*\{?(-?\d+)" % order, rest)
-            if found:
-                base = int(found.group(1))
+        if isinstance(order, str) != bool(quantified) or (quantified and order != quantified.group(1)):
+            continue
         return {"x": var, "order": order, "f": f, "g": g, "base": base, "request": g is None}
     return None
 
@@ -772,6 +782,54 @@ def exact(t, env):
     return None
 
 
+def derivative_by_quotients(g, x, x0, env):
+    """La derivata prima di g in x0, un punto in cui un pezzo di g non ha la
+    serie di Taylor (|u| con u = 0, una radice di zero) ma g è definita da
+    tutte e due le parti: dai rapporti incrementali, senza le regole di
+    derivazione e senza il teorema che usa il programma (27l-1 di main.c).
+
+    Con p le cifre in uso, i rapporti (g(x0 + s) - g(x0)) / s si calcolano
+    con 3p cifre per s = h, h/2, h/4 da ogni parte, h = 10^-p. Se g è liscia
+    da quella parte, q(s) = L + a s + b s^2 + ..., e l'estrapolazione di
+    Richardson 2 q(s/2) - q(s) toglie il termine in s: due estrapolazioni
+    devono coincidere fino a circa 10^-2p (il conto perde p cifre nella
+    differenza, e ne restano 2p). Se non coincidono nemmeno a 10^-1.5p (una
+    potenza frazionaria, come s^(1/2)), non si sa: Unsure. Un rapporto oltre
+    10^(p/2) che cresce quando s cala è una derivata infinita da quella
+    parte, e due limiti che differiscono più di 10^(-p/2) sono derivate
+    diverse dalle due parti: in tutti e due i casi la derivata non c'è,
+    Undefined. Altrimenti ritorna il limite comune, che un vero zero dà
+    sotto 10^-2p: con le FINE cifre di side_of() scende ancora, come deve.
+    Funziona solo se x0 è proprio il punto, come i punti razionali con un
+    numero finito di cifre; altrimenti i rapporti non si assestano, e la
+    risposta è Unsure."""
+    p = getcontext().prec
+    getcontext().prec = 3 * p
+    try:
+        g0 = taylor(g, x, x0, 0, dict(env))[0]
+        h, limits = D(10) ** -p, []
+        for sign in (-1, 1):
+            q = []
+            for k in range(3):
+                s = sign * h / 2 ** k
+                q.append((taylor(g, x, x0 + s, 0, dict(env))[0] - g0) / s)
+            if abs(q[2]) > D(10) ** (p // 2) and abs(q[2]) > abs(q[0]) * D("1.3"):
+                raise Undefined("an infinite derivative from one side")
+            first, second = 2 * q[1] - q[0], 2 * q[2] - q[1]
+            if abs(first - second) > D(10) ** -(3 * p // 2) * (1 + abs(second)):
+                raise Unsure("difference quotients that do not settle")
+            limits.append(second)
+        gap = abs(limits[0] - limits[1])
+        if gap > D(10) ** -(p // 2) * (1 + abs(limits[1])):
+            raise Undefined("different derivatives from the two sides")
+        if gap > D(10) ** -(3 * p // 2) * (1 + abs(limits[1])):
+            raise Unsure("derivatives from the two sides that are neither equal nor different")
+        value = limits[1]
+    finally:
+        getcontext().prec = p
+    return +value
+
+
 def taylor(t, x, x0, K, env):
     """La serie di Taylor di t in x = x0 (un Decimal), fino al grado K; le
     altre lettere hanno i valori razionali di env."""
@@ -830,14 +888,17 @@ def taylor(t, x, x0, K, env):
             return t_deriv_order(taylor(t[3], x, x0, K + t[2], dict(env)), t[2])
         except NotAnalytic:
             # Un pezzo non è derivabile lì. Se la funzione non è definita da
-            # una delle due parti, la derivata non c'è; altrimenti non si sa.
+            # una delle due parti, la derivata non c'è; altrimenti, per la
+            # derivata prima, la dicono i rapporti incrementali.
             delta = D(10) ** -30
             for side in (x0 - delta, x0 + delta):
                 try:
                     taylor(t[3], x, side, 0, dict(env))
                 except Undefined:
                     raise Undefined("derivative at an edge of the domain")
-            raise Unsure("derivative at a point where a piece is not differentiable")
+            if t[2] != 1 or K:
+                raise Unsure("derivative at a point where a piece is not differentiable")
+            return [derivative_by_quotients(t[3], x, x0, env)]
     if op == "log":
         return t_div(t_ln(rec(t[2])), t_ln(rec(t[1])))
     if op == "root":
@@ -1058,7 +1119,9 @@ def statement_tex(st):
     st["style"] è "bracket" (\\[ ... \\]), "inline" ($\\dfrac{d}{dx} ...$) o
     "display" ($\\displaystyle \\frac{d}{dx} ...$); con st["bare"] gli
     argomenti semplici sono senza parentesi. La funzione è sempre tra
-    \\left( e \\right)."""
+    \\left( e \\right). Un ordine n sta sotto il suo quantificatore, che
+    dice il caso base; il segno resta \\dfrac nella forma "inline", che con
+    il quantificatore davanti ha bisogno di \\displaystyle."""
     order, style, bare = st["order"], st.get("style", "bracket"), st.get("bare", False)
     sign = r"\frac{d}{dx}" if order == 1 else r"\frac{d^{%s}}{dx^{%s}}" % (order, order)
     if style == "inline":
@@ -1066,10 +1129,16 @@ def statement_tex(st):
     formula = "%s %s" % (sign, paren(tex(st["f"], bare)[0]))
     if not st.get("request"):
         formula += " = " + tex(st["g"], bare)[0]
+    if not isinstance(order, int):
+        base = st["base"]
+        if base in (0, 1):
+            formula = r"\forall %s \in %s\ \left(%s\right)" % (order, r"\mathbb{N}_{0}" if base == 0 else r"\mathbb{N}", formula)
+        else:
+            formula = r"\forall %s \in \mathbb{N}_{0}\ (%s \ge %d \implies %s)" % (order, order, base, formula)
+        if style == "inline":
+            style = "display"
     math = r"\[ %s \]" % formula if style == "bracket" else r"$\displaystyle %s$" % formula if style == "display" else "$%s$" % formula
-    if isinstance(order, int):
-        return r"\item %s" % math
-    return r"\item %s for every integer $%s \ge %d$." % (math, order, st["base"])
+    return r"\item %s" % math
 
 
 # =============================================================================
@@ -1439,10 +1508,10 @@ def replace_pi(t):
 
 def run_engine(exe, path):
     """Fa decidere al programma il file path: l'esito, le righe dei verdetti
-    e le righe ATTENZIONE."""
+    e le righe WARNING."""
     run = subprocess.run([exe, path], capture_output=True, text=True, timeout=3600)
     lines = [l for l in run.stdout.splitlines() if re.match(r"\s*\d+\. ", l)]
-    warning = [l for l in run.stdout.splitlines() if l.startswith("ATTENZIONE")]
+    warning = [l for l in run.stdout.splitlines() if l.startswith("WARNING")]
     return run, lines, warning
 
 
@@ -1456,10 +1525,10 @@ def classify_request(st, line, label):
     (S) si rilegge e si confronta con la derivata vera nei punti di prova.
     Una richiesta senza risposta (N, U) non è un errore."""
     text = short(line)
-    if not text.startswith("RISOLTO"):
-        verdict = "N" if text.startswith("NON DIMOSTRATO") else "U"
+    if not text.startswith("SOLVED"):
+        verdict = "N" if text.startswith("NOT PROVED") else "U"
         return verdict, "request", "NOTE: request not answered\n   %s [%s]: %s" % (label, text[:90], st["text"][:600])
-    answer = text.split(": ", 1)[1].rsplit(" (dove", 1)[0]
+    answer = text.split(": ", 1)[1].rsplit(" (where", 1)[0]
     reader = Reader(answer)
     written = reader.expr()
     if reader.peek()[0] != "end":
@@ -1480,7 +1549,7 @@ def classify(st, line, label):
     if st.get("request"):
         return classify_request(st, line, label)
     text = short(line)
-    verdict = "P" if text.startswith("DIMOSTRATO") else "R" if text.startswith("FALSO") else "N" if text.startswith("NON DIMOSTRATO") else "U"
+    verdict = "P" if text.startswith("PROVED") else "R" if text.startswith("FALSE") else "N" if text.startswith("NOT PROVED") else "U"
     truth, where = verdict_of(st)
     problem = None
     if verdict == "P" and truth == "false":
@@ -1488,7 +1557,7 @@ def classify(st, line, label):
     elif verdict == "P" and truth == "unsure":
         problem = "SUSPECT: proved, and the oracle cannot decide order %s" % where
     elif verdict == "R":
-        found = re.search(r"per n = (-?\d+)", text)
+        found = re.search(r"for n = (-?\d+)", text)
         point = re.search(r"x = (-?\d+)/(\d+)", text)
         k = int(found.group(1)) if found else st["order"]
         at = Fr(int(point.group(1)), int(point.group(2))) if point and not found else None
@@ -1736,7 +1805,7 @@ def check_study(item, line, label, false_file):
     math_text = next((a or b for a, b in pieces), "")
     truth, where = statement_truth(read_condition(math_text))
     text = short(line)
-    verdict = "P" if text.startswith("DIMOSTRATO") else "R" if text.startswith("FALSO") else "N" if text.startswith("NON DIMOSTRATO") else "U"
+    verdict = "P" if text.startswith("PROVED") else "R" if text.startswith("FALSE") else "N" if text.startswith("NOT PROVED") else "U"
     if verdict == "P" and truth != "true":
         print("BUG: proved, but the oracle finds it %s at x = %s\n   %s: %s" % (truth, str(where)[:24], label, math_text[:300]))
     elif verdict == "R" and truth == "true":
@@ -1961,20 +2030,27 @@ def zeros_of(s):
     return points
 
 
-def constants_in(f):
+def constants_in(f, k=None):
     """I membri senza lettere dei confronti di f: gli estremi scritti, come
-    alberi, perché si calcolino con le cifre che servono."""
+    alberi, perché si calcolino con le cifre che servono. Gli estremi di una
+    famiglia scritta con una lettera intera k (\\exists k \\in \\mathbb{Z})
+    entrano con k = -1, 0, 1: senza, un estremo spostato di poco, come
+    2\\arctan(5 + \\sqrt{15}) al posto di 2\\arctan(4 + \\sqrt{15}), lascia un
+    tratto sbagliato più stretto della griglia (fuzz degli studi, seme
+    6901)."""
     found = []
     if f[0] == "cmp":
         for side in f[1]:
             if not letters(side):
                 found.append(side)
+            elif k and letters(side) == {k}:
+                found += [subst(side, k, N(v)) for v in (-1, 0, 1)]
     elif f[0] in ("and", "or", "iff", "implies"):
-        found = constants_in(f[1]) + constants_in(f[2])
+        found = constants_in(f[1], k) + constants_in(f[2], k)
     elif f[0] == "not":
-        found = constants_in(f[1])
+        found = constants_in(f[1], k)
     elif f[0] in ("forall", "exists"):
-        found = constants_in(f[3])
+        found = constants_in(f[3], f[1] if f[2] == ("Z",) else k)
     return found
 
 
@@ -2062,10 +2138,12 @@ def statement_truth(f):
 # =============================================================================
 
 def study_function(rnd):
-    """Una funzione di una famiglia che la tabella dei segni tratta."""
+    """Una funzione di una famiglia che la tabella dei segni tratta, anche
+    con valori assoluti, che hanno spigoli."""
     c = lambda: rnd.choice([1, 2, 3, -1, -2, Fr(1, 2)])
     r = lambda: rnd.choice([-3, -2, -1, 0, 1, 2, 3, Fr(1, 2), Fr(-3, 2)])
-    kind = rnd.choice(["roots", "poly", "rational", "rational2", "exp", "exp2", "log", "xlog", "sqrt", "atan", "trig", "trig2", "cbrt"])
+    kind = rnd.choice(["roots", "poly", "rational", "rational2", "exp", "exp2", "log", "xlog", "sqrt", "atan", "trig", "trig2", "cbrt",
+                       "abs", "abs"])
     if kind == "roots":
         f = N(c())
         for _ in range(rnd.choice([2, 3, 3, 4])):
@@ -2095,6 +2173,14 @@ def study_function(rnd):
                            pw(fn("sin", X), N(2))])
     if kind == "trig2":
         return add(fn("cos", lin(2, 0)), mul(N(rnd.choice([1, 2, -2])), fn("sin", X)))
+    if kind == "abs":
+        # Spigoli e punti in cui le regole non danno la derivata (27l-1 di
+        # main.c): dove l'argomento si annulla la derivata può esserci, come
+        # per (x - a)|x - a|, o no, come per |x - a|.
+        a, b = rnd.randint(-2, 2), rnd.randint(-2, 2)
+        return rnd.choice([mul(lin(1, -a), ("abs", lin(1, -b))), ("abs", add(pw(X, N(2)), N(-rnd.choice([1, 4])))),
+                           add(("abs", lin(1, -a)), mul(N(rnd.choice([1, 2, -1])), X)), mul(pw(X, N(2)), ("abs", lin(1, -a))),
+                           ("root", 2, ("abs", lin(1, -a)))])
     return ("root", 3, lin(1, rnd.randint(-2, 2)))
 
 
@@ -2115,11 +2201,11 @@ def answer_of(line):
     """Le soluzioni scritte in una riga RISOLTO: (testo, periodiche), oppure
     None se la riga non è una risposta o usa nomi di radici."""
     text = short(line)
-    if not text.startswith("RISOLTO"):
+    if not text.startswith("SOLVED"):
         return None
     answer = text.split(": ", 1)[1]
-    periodic = answer.endswith(" (k intero)")
-    answer = re.sub(r" \((k intero|negli estremi[^)]*|radici[^)]*)\)$", "", answer)
+    periodic = answer.endswith(" (k integer)")
+    answer = re.sub(r" \((k integer|at the endpoints[^)]*|roots[^)]*)\)$", "", answer)
     if "r_{" in answer:
         return None
     return answer, periodic
@@ -2225,7 +2311,7 @@ def studies(exe, seed, count, work):
         print("BUG: " + w)
     for index, (statement, line) in enumerate(zip(statements, lines), 1):
         text = short(line)
-        verdict = "P" if text.startswith("DIMOSTRATO") else "R" if text.startswith("FALSO") else "N"
+        verdict = "P" if text.startswith("PROVED") else "R" if text.startswith("FALSE") else "N"
         try:
             truth, where = statement_truth(read_condition(statement))
         except Unsupported as why:
@@ -2240,7 +2326,7 @@ def studies(exe, seed, count, work):
             # Il controesempio del programma: lì i due membri devono differire.
             # Si calcola con FINE cifre: è spesso una radice, come 2 + sqrt 3,
             # dove la derivata con 80 cifre non è ancora zero.
-            point = re.search(r"controesempio x = (.*?)( \(.*\))?$", text)
+            point = re.search(r"counterexample x = (.*?)( \(.*\))?$", text)
             body = read_condition(statement)[3]
             previous = getcontext().prec
             getcontext().prec = FINE

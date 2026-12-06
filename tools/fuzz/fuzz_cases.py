@@ -1,8 +1,8 @@
 """Fuzzing differenziale delle applicazioni definite per casi (17s, 18v).
 
-Uso: python3 -I fuzz_cases.py <eseguibile> <seme> <quanti> <cartella di lavoro> [tutti]
+Uso: python3 -I fuzz_cases.py <eseguibile> <seme> <quanti> <cartella di lavoro> [all]
 
-Con "tutti" stampa anche, come NOTE, gli enunciati ben definiti che il
+Con "all" stampa anche, come NOTE, gli enunciati ben definiti che il
 programma non ha deciso: non sono errori, ma dicono dove le regole non
 arrivano.
 
@@ -49,7 +49,7 @@ import sys
 from fractions import Fraction as Fr
 
 MR, SEED, COUNT, WORK = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
-VERBOSE = len(sys.argv) > 5 and sys.argv[5] == "tutti"
+VERBOSE = len(sys.argv) > 5 and sys.argv[5] == "all"
 rnd = random.Random(SEED)
 
 
@@ -828,8 +828,8 @@ def main():
     tally = {}
     for number, (case, line) in enumerate(zip(cases, lines), 1):
         text = line.split(". ", 1)[1]
-        verdict = "P" if text.startswith("DIMOSTRATO") else "R" if text.startswith("FALSO") else "N" if text.startswith("NON DIMOSTRATO") else "U"
-        detail = text.split("controesempio ", 1)[1] if "controesempio " in text else None
+        verdict = "P" if text.startswith("PROVED") else "R" if text.startswith("FALSE") else "N" if text.startswith("NOT PROVED") else "U"
+        detail = text.split("counterexample ", 1)[1] if "counterexample " in text else None
         tally[verdict] = tally.get(verdict, 0) + 1
         if verdict == "U" or (VERBOSE and verdict == "N" and case.ill_defined() is None):
             print("NOTE %d: %s\n      %s" % (number, text, case.tex()))

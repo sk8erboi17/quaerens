@@ -55,9 +55,9 @@ def main():
 
     checked = 0
     for (n,family,extreme,quantile),line in zip(records,lines):
-        if not line.startswith("RISOLTO"):
+        if not line.startswith("SOLVED"):
             raise SystemExit(f"Unanswered: {line}")
-        answer = line.split("verificato: ",1)[1]
+        answer = line.split("certificate checked: ",1)[1]
         lower, rest = answer.removeprefix(r"\left[").split(r",\ ",1)
         upper, ranks = rest.split(r"\right]\quad L=")
         low, high = ranks.split(r",\quad H=")
@@ -91,9 +91,9 @@ def main():
     if len(lines) != len(designs):
         raise SystemExit("missing coverage outcomes")
     for (n,maximum,a,b),line in zip(designs,lines):
-        if not line.startswith("RISOLTO"):
+        if not line.startswith("SOLVED"):
             raise SystemExit(f"Unanswered: {line}")
-        answer = line.split("verificato: ",1)[1]
+        answer = line.split("certificate checked: ",1)[1]
         args, tail = answer.split(r"\quad F(Y)=\min\!\left(1,\max\!\left(0,",1)
         inverse, tail = tail.split(r"\right)\right),\quad ",1)
         inverse = expression(inverse)
@@ -138,9 +138,9 @@ def main():
         raise SystemExit("missing shortest intervals")
     comparisons = 0
     for (maximum,n,quantile),line in zip(shortest,lines):
-        if not line.startswith("RISOLTO"):
+        if not line.startswith("SOLVED"):
             raise SystemExit(f"Unanswered: {line}")
-        answer = line.split("verificato: ",1)[1]
+        answer = line.split("certificate checked: ",1)[1]
         lower, rest = answer.removeprefix(r"\left[").split(r",\ ",1)
         upper,ranks = rest.split(r"\right]\quad L=")
         low,high = ranks.split(r",\quad H=")
@@ -184,7 +184,7 @@ def main():
     path.write_text("\\begin{enumerate}\n"+"\n".join(actual)+"\n\\end{enumerate}\n")
     run = subprocess.run([engine,str(path)],capture_output=True,text=True,check=True)
     (work/"percentiles.log").write_text(run.stdout)
-    answers = re.findall(r"verificato: (.+)",run.stdout)
+    answers = re.findall(r"certificate checked: (.+)",run.stdout)
     if len(answers) != len(records):
         raise SystemExit("missing certified order quantiles")
     for (n,_,extreme,quantile),answer in zip(records,answers):

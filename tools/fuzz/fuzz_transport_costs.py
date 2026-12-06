@@ -34,7 +34,7 @@ def main():
     path.write_text("\\begin{enumerate}\n"+"\n".join(items)+"\n\\end{enumerate}\n")
     proc=subprocess.run([engine,str(path)],capture_output=True,text=True)
     (work/"results.log").write_text(proc.stdout+proc.stderr)
-    answers=re.findall(r"^\s*\d+\. RISOLTO .*?verificato: (.+)$",proc.stdout,re.M)
+    answers=re.findall(r"^\s*\d+\. SOLVED .*?certificate checked: (.+)$",proc.stdout,re.M)
     if len(answers)!=len(models):
         raise SystemExit(f"Unanswered: {len(models)-len(answers)}")
 

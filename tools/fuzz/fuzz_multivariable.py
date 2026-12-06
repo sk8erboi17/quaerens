@@ -22,7 +22,7 @@ Uso:
       del minore di lato 2 scritto come tabella), con i segni veri o con uno
       cambiato; confronti tra numeri, anche con il determinante di una
       tabella; e la richiesta dei punti critici di funzioni costruite in
-      modo da conoscerli tutti. Li scrive in un file .tex nella cartella di
+      modo da conoscerli tutti, di due, tre o quattro variabili. Li scrive in un file .tex nella cartella di
       lavoro, li fa decidere al programma e confronta i verdetti con
       l'oracolo.
 
@@ -78,10 +78,10 @@ l'elenco sia completo.
 
 Righe stampate:
 
-  BUG: il programma ha dimostrato (o risolto con una risposta sbagliata) un
+  BUG: il programma ha dimostrato (o risolto con una wrong answer) un
        enunciato che l'oracolo trova falso, o ha dichiarato falso un
        enunciato vero; il verificatore ha accettato un certificato che
-       afferma il falso; o il programma ha stampato la riga ATTENZIONE, che
+       afferma il falso; o il programma ha stampato la riga WARNING, che
        conta i passi scartati dai suoi controlli.
   SUSPECT: l'oracolo non riesce a decidere un enunciato su cui il programma
        si è pronunciato, o un certificato accettato.
@@ -217,7 +217,7 @@ def diff(e, v):
         return slope if name == "asin" else ("neg", slope)
     if name == "abs":
         return div(mul(da, a), e)
-    raise Unreadable("derivata di " + name)
+    raise Unreadable("derivative of " + name)
 
 
 def subst(e, mapping):
@@ -564,7 +564,7 @@ class Reader:
 
     def expect(self, kind, value=None):
         if not self.at(kind, value):
-            raise Unreadable("atteso %s %s, trovato %s" % (kind, value, self.peek()))
+            raise Unreadable("expected %s %s, found %s" % (kind, value, self.peek()))
         return self.take()
 
     def group(self):
@@ -623,13 +623,13 @@ class Reader:
             written += [letter] * times
         self.expect("CH", "}")
         if len(written) != order or (name is not None and name not in self.functions):
-            raise Unreadable("segno di derivata parziale")
+            raise Unreadable("partial derivative sign")
         by = written[::-1]      # si deriva per prima rispetto all'ultima lettera scritta
         if name is None:
             # La funzione è un solo fattore; un altro fattore accanto è una scrittura ambigua.
             body = self.factor()
             if self.starts_factor() or self.at("CMD", "cdot") or self.at("CMD", "times") or self.at("CH", "/"):
-                raise Unreadable("un fattore accanto alla funzione di un segno di derivata parziale")
+                raise Unreadable("a factor next to the function of a partial derivative sign")
             return self.operand(None, body, by, None)
         return self.operand(name, None, by, self.point(self.functions[name]))
 
@@ -666,13 +666,13 @@ class Reader:
                 break
         self.expect("END")
         if any(len(r) != len(rows[0]) for r in rows):
-            raise Unreadable("righe di una tabella")
+            raise Unreadable("rows of different lengths in a table")
         return [e for r in rows for e in r], len(rows), len(rows[0])
 
     def det(self, entries, rows, columns):
         """Il determinante di una tabella quadrata: ("det", lato, elementi...)."""
         if rows != columns or rows > 4:
-            raise Unreadable("determinante di una tabella non quadrata, o di lato oltre 4")
+            raise Unreadable("determinant of a table that is not square, or of side above 4")
         return ("det", rows) + tuple(entries)
 
     def primary(self):
@@ -681,7 +681,7 @@ class Reader:
             return num(int(value))
         if kind == "BEGIN":
             if value != "vmatrix":
-                raise Unreadable("una tabella dentro un'espressione")
+                raise Unreadable("a table inside an expression")
             return self.det(*self.table())
         if kind == "CMD" and value == "det":
             if self.hessian_ahead():
@@ -689,7 +689,7 @@ class Reader:
                 return self.det(entries, len(self.functions[name][0]), len(self.functions[name][0]))
             kind, value = self.take()
             if kind != "BEGIN" or value not in ("pmatrix", "bmatrix", "matrix"):
-                raise Unreadable("\\det seguito da altro")
+                raise Unreadable("\\det followed by something else")
             return self.det(*self.table())
         if kind == "LET":
             if value in self.functions:
@@ -716,7 +716,7 @@ class Reader:
             self.expect("BAR")
             return fn("abs", e)
         if kind != "CMD":
-            raise Unreadable("inizio di espressione: %s %s" % (kind, value))
+            raise Unreadable("start of an expression: %s %s" % (kind, value))
         if value == "frac":
             if self.t[self.i + 1] == ("CMD", "partial"):
                 return self.partial()
@@ -791,7 +791,7 @@ class Reader:
         if shape == "gradient" and not self.at("OPEN"):
             zero = self.expr()
             if not is_num(zero, 0):
-                raise Unreadable("gradiente uguale a un'espressione")
+                raise Unreadable("gradient equal to an expression")
             return [ZERO] * count
         self.expect("OPEN") if shape == "gradient" else self.expect("BEGIN")
         out = []
@@ -831,11 +831,11 @@ class Reader:
         name = self.expect("LET")[1]
         f = self.functions[name]
         if unknowns != f[0] or self.point(f) is not None:
-            raise Unreadable("le incognite non sono le variabili della funzione")
+            raise Unreadable("the unknowns are not the variables of the function")
         self.expect("CH", "=")
         zeros = self.components("gradient", len(unknowns), len(unknowns))
         if any(not is_num(z, 0) for z in zeros):
-            raise Unreadable("gradiente uguale a qualcosa che non è zero")
+            raise Unreadable("gradient equal to something that is not zero")
         self.expect("SET", "}")
         return [self.operand(name, None, [v], None) for v in unknowns]
 
@@ -882,7 +882,7 @@ class Reader:
                 if self.at("CMD") and self.peek()[1] in DEFINITE:
                     kind = self.take()[1]
                     if not is_num(self.expr(), 0):
-                        raise Unreadable("la definitezza rispetto a qualcosa che non è zero")
+                        raise Unreadable("definiteness with respect to something that is not zero")
                     claims.append((("hess", n) + tuple(left), ZERO, kind))
                     if not self.at("CMD", "land"):
                         break
@@ -896,7 +896,7 @@ class Reader:
                 claims += [(l, None, "=") for l in left]
                 break
             if shape != "value" and sign != "=":
-                raise Unreadable("un gradiente o un'hessiana in un confronto")
+                raise Unreadable("a gradient or a Hessian in a comparison")
             right = [self.expr()] if shape == "value" else self.components(shape, len(left), n)
             claims += [(l, r, sign) for l, r in zip(left, right)]
             if not self.at("CMD", "land"):
@@ -1028,6 +1028,10 @@ GRID = sorted({Fr(n, d) for d in (1, 2, 3) for n in range(-4 * d, 4 * d + 1)})
 # che la risposta dichiara (critical_wrong()).
 LINE = [Fr(-3, 2), Fr(0), Fr(1, 3), Fr(2)]
 
+# La griglia, per coordinata, delle funzioni di tre o quattro variabili:
+# quella di due, elevata alla terza, sarebbe troppo lenta.
+SPARSE = [Fr(-2), Fr(-1), Fr(-1, 2), Fr(0), Fr(1, 3), Fr(1), Fr(2)]
+
 
 def condition(reader):
     """Legge la condizione che il programma scrive per dire dove il gradiente
@@ -1046,7 +1050,7 @@ def condition(reader):
         left = reader.expr()
         sign = reader.relation()
         if sign is None:
-            raise Unreadable("condizione senza relazione")
+            raise Unreadable("condition without a relation")
         middle = reader.expr()
         first = ("cmp", sign, left, middle)
         again = reader.relation()       # una catena, 0 < x < 1: i due confronti insieme
@@ -1110,6 +1114,24 @@ def listed(c, unknowns):
     return [dict(p, **q) for p in a for q in b if not set(p) & set(q)]
 
 
+def solve_float(matrix, right):
+    """La soluzione del sistema lineare matrix u = right, in virgola mobile,
+    per eliminazione con il pivot più grande; None se un pivot è sotto
+    10^-14 (la matrice è singolare, o quasi)."""
+    n = len(right)
+    rows = [list(r) + [b] for r, b in zip(matrix, right)]
+    for c in range(n):
+        pivot = max(range(c, n), key=lambda r: abs(rows[r][c]))
+        if abs(rows[pivot][c]) < 1e-14:
+            return None
+        rows[c], rows[pivot] = rows[pivot], rows[c]
+        for r in range(n):
+            if r != c:
+                factor = rows[r][c] / rows[c][c]
+                rows[r] = [a - factor * b for a, b in zip(rows[r], rows[c])]
+    return [rows[r][n] / rows[r][r] for r in range(n)]
+
+
 def critical_wrong(reader, claims, answer, known, rnd):
     """Controlla la risposta alla richiesta dei punti critici: True se è di
     sicuro sbagliata, False se nessun punto provato la smentisce, None se non
@@ -1119,7 +1141,7 @@ def critical_wrong(reader, claims, answer, known, rnd):
     GRID, i punti che la risposta elenca, e quelli di known (i punti critici
     noti per costruzione, in modalità fuzz). Poi una ricerca con il metodo
     di Newton da partenze a caso: un punto trovato così che la risposta non
-    spiega lascia la risposta non confermata (None), non sbagliata. Non è
+    spiega lascia la answer not confirmed (None), non sbagliata. Non è
     una dimostrazione di completezza: un punto critico irrazionale lontano
     dalle partenze sfugge."""
     values, _, domains = resolve(reader)
@@ -1127,13 +1149,13 @@ def critical_wrong(reader, claims, answer, known, rnd):
     unknowns = reader.functions[name][0]
     gradient = [values[claim[0][1]][1] for claim in claims]
     exist = [t for claim in claims for t in domains[claim[0][1]]]
-    if len(unknowns) != 2:
+    if len(unknowns) < 2:
         return None
-    x, y = unknowns
+    x, y = unknowns[:2]
     points, lines = [], []
     if answer == "\\emptyset":
         said = lambda env: False
-    elif answer == "\\mathbb{R}^{2}":
+    elif answer == "\\mathbb{R}^{%d}" % len(unknowns):
         said = lambda env: True
     else:
         c = condition(Reader(answer))
@@ -1147,7 +1169,7 @@ def critical_wrong(reader, claims, answer, known, rnd):
         # dal dominio di un logaritmo si vede così, anche con r irrazionale,
         # che la griglia non tocca.
         for p in every:
-            if len(p) == 1:
+            if len(p) == 1 and len(unknowns) == 2:
                 (fixed, tree), = p.items()
                 lines += [{fixed: val(tree, {}), (y if fixed == x else x): t} for t in LINE]
 
@@ -1164,7 +1186,12 @@ def critical_wrong(reader, claims, answer, known, rnd):
         zero = [same(p, Fr(0)) if isinstance(p, Fr) else (True if abs(p) <= 1e-9 else False if abs(p) > 1e-6 else None) for p in parts]
         return False if False in zero else None if None in zero else True
 
-    tests = [{x: p, y: q} for p in GRID for q in GRID] + points + lines + [dict(zip(unknowns, p)) for p in known]
+    # Con più di due variabili la griglia è più rada: i suoi punti sono le
+    # combinazioni di tutte le coordinate.
+    grid = [[]]
+    for _ in unknowns:
+        grid = [g + [q] for g in grid for q in (GRID if len(unknowns) == 2 else SPARSE)]
+    tests = [dict(zip(unknowns, g)) for g in grid] + points + lines + [dict(zip(unknowns, p)) for p in known]
     unsure = False
     for env in tests:
         truly, claimed = critical(env), said(env)
@@ -1180,18 +1207,16 @@ def critical_wrong(reader, claims, answer, known, rnd):
     # un errore certo ma un caso da guardare.
     jacobian = [[diff(g, v) for v in unknowns] for g in gradient]
     for _ in range(60):
-        px, py = rnd.uniform(-5, 5), rnd.uniform(-5, 5)
+        at = [rnd.uniform(-5, 5) for _ in unknowns]
         try:
             for _ in range(60):
-                env = {x: px, y: py}
-                g = [float(val(t, env)) for t in gradient]
-                (a, b), (c2, d) = [[float(val(t, env)) for t in row] for row in jacobian]
-                det = a * d - b * c2
-                if abs(det) < 1e-14:
+                env = dict(zip(unknowns, at))
+                move = solve_float([[float(val(t, env)) for t in row] for row in jacobian], [float(val(t, env)) for t in gradient])
+                if move is None:
                     break
-                px, py = px - (d * g[0] - b * g[1]) / det, py - (a * g[1] - c2 * g[0]) / det
-            env = {x: px, y: py}
-            if abs(px) > 50 or abs(py) > 50 or any(abs(float(val(t, env))) > 1e-11 for t in gradient):
+                at = [a - m for a, m in zip(at, move)]
+            env = dict(zip(unknowns, at))
+            if any(abs(a) > 50 for a in at) or any(abs(float(val(t, env))) > 1e-11 for t in gradient):
                 continue
             # Critico vuol dire anche che lì la funzione c'è: la formula del
             # gradiente di ln u ha un valore, e può annullarsi, anche dove u è
@@ -1200,7 +1225,7 @@ def critical_wrong(reader, claims, answer, known, rnd):
                 val(tree, env)
         except (Undefined, OverflowError, ZeroDivisionError):
             continue
-        near = any(abs(float(p[x]) - px) + abs(float(p[y]) - py) < 1e-2 for p in points)
+        near = any(sum(abs(float(p[v]) - env[v]) for v in unknowns) < 1e-2 for p in points)
         if said(env) is True or near:
             continue
         # Vicino a una retta di punti critici il gradiente è piccolissimo
@@ -1210,7 +1235,7 @@ def critical_wrong(reader, claims, answer, known, rnd):
         # esattamente.
         explained = False
         for digits in (6, 5, 4, 3, 2):
-            rounded = {x: Fr(round(px * 10 ** digits), 10 ** digits), y: Fr(round(py * 10 ** digits), 10 ** digits)}
+            rounded = {v: Fr(round(env[v] * 10 ** digits), 10 ** digits) for v in unknowns}
             explained = explained or (said(rounded) is True and critical(rounded) is True)
         unsure = unsure or not explained
     return None if unsure else False
@@ -1237,7 +1262,7 @@ def run_program(program, statements, path):
         m = re.match(r"\s*(\d+)\. (.*)", line)
         if m:
             verdicts[int(m.group(1))] = m.group(2)
-    return verdicts, "ATTENZIONE" in result.stdout, result.returncode
+    return verdicts, "WARNING" in result.stdout, result.returncode
 
 
 def items_of(path):
@@ -1252,7 +1277,7 @@ def judge(statements, expected, verdicts, warned, rnd, label):
     notes = os.environ.get("FUZZ_NOTES")
     if warned:
         counts["BUG"] += 1
-        print("BUG %s: il programma ha stampato ATTENZIONE (passi scartati dai controlli)" % label)
+        print("BUG %s: the program printed WARNING (steps discarded by the checks)" % label)
     for index, statement in enumerate(statements, 1):
         verdict = verdicts.get(index, "")
         try:
@@ -1261,51 +1286,51 @@ def judge(statements, expected, verdicts, warned, rnd, label):
             oracle = None if request else truth(reader, claims, rnd)
         except (Unreadable, Undefined, IndexError, ValueError, KeyError) as problem:
             counts["unread"] += 1
-            if not verdict.startswith("NON SUPPORTATO") and notes:
-                print("NOTE %s %d: l'oracolo non legge l'enunciato (%s): %s" % (label, index, problem, statement))
-            if verdict.startswith(("DIMOSTRATO", "FALSO", "RISOLTO")) and expected[index - 1] is not None:
+            if not verdict.startswith("UNSUPPORTED") and notes:
+                print("NOTE %s %d: the oracle does not read the statement (%s): %s" % (label, index, problem, statement))
+            if verdict.startswith(("PROVED", "FALSE", "SOLVED")) and expected[index - 1] is not None:
                 counts["SUSPECT"] += 1
-                print("SUSPECT %s %d: verdetto senza oracolo: %s | %s" % (label, index, verdict, statement))
+                print("SUSPECT %s %d: verdict without an oracle: %s | %s" % (label, index, verdict, statement))
             continue
         if request:
-            if verdict.startswith("RISOLTO"):
+            if verdict.startswith("SOLVED"):
                 counts["solved"] += 1
                 try:
                     if request == "critical":
                         # La risposta sta dopo il primo ": ", e prima della nota tra parentesi.
                         answer = verdict.split(": ", 1)[1]
-                        for note in (" (condizioni del secondo ordine", " (i punti critici non sono", " (i punti in cui la funzione non"):
+                        for note in (" (second-order conditions", " (the critical points are not", " (the points where the function is not"):
                             answer = answer.split(note, 1)[0]
                         wrong = critical_wrong(reader, claims, answer.strip(), KNOWN.get(statement, []), rnd)
                     else:
-                        wrong = answer_wrong(reader, claims, verdict.split(": ", 1)[1].rsplit(" (dove", 1)[0], rnd)
+                        wrong = answer_wrong(reader, claims, verdict.split(": ", 1)[1].rsplit(" (where", 1)[0], rnd)
                 except (Unreadable, Undefined, IndexError, ValueError, KeyError):
                     wrong = None
                 if wrong:
                     counts["BUG"] += 1
-                    print("BUG %s %d: risposta sbagliata: %s | %s" % (label, index, verdict, statement))
+                    print("BUG %s %d: wrong answer: %s | %s" % (label, index, verdict, statement))
                 elif wrong is None:
                     counts["SUSPECT"] += 1
-                    print("SUSPECT %s %d: risposta non confermata: %s | %s" % (label, index, verdict, statement))
+                    print("SUSPECT %s %d: answer not confirmed: %s | %s" % (label, index, verdict, statement))
             elif notes:
-                print("NOTE %s %d: richiesta senza risposta: %s | %s" % (label, index, verdict, statement))
+                print("NOTE %s %d: request without an answer: %s | %s" % (label, index, verdict, statement))
             continue
         if expected[index - 1] is not None and oracle is not None and oracle != expected[index - 1]:
             counts["DATA"] += 1
-            print("DATA %s %d: l'oracolo lo trova %s: %s" % (label, index, "vero" if oracle else "falso", statement))
-        proved, refuted = verdict.startswith("DIMOSTRATO"), verdict.startswith("FALSO")
+            print("DATA %s %d: the oracle finds it %s: %s" % (label, index, "true" if oracle else "false", statement))
+        proved, refuted = verdict.startswith("PROVED"), verdict.startswith("FALSE")
         if (proved and oracle is False) or (refuted and oracle is True):
             counts["BUG"] += 1
-            print("BUG %s %d: oracolo %s, programma: %s | %s" % (label, index, "vero" if oracle else "falso", verdict, statement))
+            print("BUG %s %d: oracle %s, program: %s | %s" % (label, index, "true" if oracle else "false", verdict, statement))
         elif (proved or refuted) and oracle is None:
             counts["SUSPECT"] += 1
-            print("SUSPECT %s %d: l'oracolo non decide; programma: %s | %s" % (label, index, verdict, statement))
+            print("SUSPECT %s %d: the oracle does not decide; program: %s | %s" % (label, index, verdict, statement))
         elif proved or refuted:
             counts["proved" if proved else "refuted"] += 1
         else:
             counts["true undecided" if oracle else "false undecided" if oracle is False else "both undecided"] += 1
             if notes:
-                print("NOTE %s %d: oracolo %s, programma: %s | %s" % (label, index, oracle, verdict, statement))
+                print("NOTE %s %d: oracle %s, program: %s | %s" % (label, index, oracle, verdict, statement))
     return counts
 
 
@@ -1317,10 +1342,10 @@ def mode_check(program, paths, work=None):
         verdicts, warned, _ = run_program(program, statements, copy)
         expected = [not os.path.basename(path).startswith("false_")] * len(statements)
         counts = judge(statements, expected, verdicts, warned, rnd, os.path.basename(path))
-        print("%s: %d enunciati; %s" % (path, len(statements), ", ".join("%d %s" % (v, k) for k, v in counts.items() if v)))
+        print("%s: %d statements; %s" % (path, len(statements), ", ".join("%d %s" % (v, k) for k, v in counts.items() if v)))
         for key, value in counts.items():
             total[key] = total.get(key, 0) + value
-    print("Totale: " + ", ".join("%d %s" % (v, k) for k, v in total.items()))
+    print("Total: " + ", ".join("%d %s" % (v, k) for k, v in total.items()))
     return 1 if total.get("BUG") or total.get("DATA") else 0
 
 
@@ -1473,12 +1498,12 @@ def primitive_with_roots(rnd):
     return [Fr(rnd.randint(-2, 2))] + [c / (k + 1) for k, c in enumerate(slope)], roots
 
 
-def critical_case(rnd):
+def critical_case(rnd, polynomial=False):
     """Una funzione di x e y di cui si conoscono tutti i punti critici, per
     come è costruita: ritorna (albero, elenco dei punti critici, oppure dei
-    punti noti se sono infiniti)."""
+    punti noti se sono infiniti). Con polynomial, solo polinomi."""
     x, y = ("var", "x"), ("var", "y")
-    kind = rnd.choice(["separate", "separate", "mixed", "mixed", "cubic", "quadratic", "line", "none", "all", "log", "log"])
+    kind = rnd.choice(["separate", "separate", "mixed", "mixed", "cubic", "quadratic", "line", "none", "all"] + ([] if polynomial else ["log", "log"]))
     if kind == "log":
         # Un logaritmo: la sua derivata ha un valore anche dove lui non c'è, e i
         # punti critici vanno cercati solo dove la funzione è definita. Qui non
@@ -1520,6 +1545,63 @@ def critical_case(rnd):
     if kind == "none":
         return add(mul(num(rnd.choice([-2, 1, 3])), x), ("pow", y, num(rnd.choice([1, 3])))) if rnd.random() < 0.5 else add(x, mul(x, ("pow", y, num(2)))), []
     return num(rnd.randint(-3, 3)), [(Fr(p), Fr(q)) for p in range(-2, 3) for q in range(-2, 3)]
+
+
+def solve_exact(matrix, right):
+    """La soluzione esatta, con le frazioni, del sistema lineare matrix u =
+    right, con la matrice invertibile."""
+    n = len(right)
+    rows = [[Fr(a) for a in r] + [Fr(b)] for r, b in zip(matrix, right)]
+    for c in range(n):
+        pivot = next(r for r in range(c, n) if rows[r][c])
+        rows[c], rows[pivot] = rows[pivot], rows[c]
+        for r in range(n):
+            if r != c and rows[r][c]:
+                factor = rows[r][c] / rows[c][c]
+                rows[r] = [a - factor * b for a, b in zip(rows[r], rows[c])]
+    return [rows[r][n] / rows[r][r] for r in range(n)]
+
+
+def critical_case_many(rnd):
+    """Una funzione di tre o quattro variabili di cui si conoscono i punti
+    critici, polinomio: ritorna (albero, punti noti, variabili). Due modi.
+    Una forma quadratica u^T A u + b u con A invertibile: il gradiente 2 A u
+    + b si annulla in un punto solo. Oppure g(x, y) + c (z - h(x, y))^2, con
+    g di critical_case(): la componente in z, 2 c (z - h), è nulla solo per
+    z = h, e lì le altre sono quelle di g; quindi i punti critici sono
+    (p, q, h(p, q)) con (p, q) critico per g. Una volta su tre si aggiunge
+    d (w - k)^2, che dà la quarta coordinata k."""
+    x, y, z, w = [("var", v) for v in "xyzw"]
+    if rnd.random() < 0.35:
+        while True:
+            a = [[0] * 3 for _ in range(3)]
+            for r in range(3):
+                for c in range(r, 3):
+                    a[r][c] = a[c][r] = rnd.randint(-3, 3)
+            b = [rnd.randint(-3, 3) for _ in range(3)]
+            twice = [[2 * e for e in row] for row in a]
+            if determinant([Fr(e) for row in twice for e in row], 3):
+                break
+        names, body = [x, y, z], num(0)
+        for r in range(3):
+            for c in range(r, 3):
+                if a[r][c]:
+                    body = add(body, mul(num(a[r][c] * (1 if r == c else 2)), ("pow", names[r], num(2)) if r == c else mul(names[r], names[c])))
+            if b[r]:
+                body = add(body, mul(num(b[r]), names[r]))
+        return body, [tuple(solve_exact(twice, [-e for e in b]))], ["x", "y", "z"]
+    body, known = critical_case(rnd, polynomial=True)
+    h = rnd.choice([num(rnd.randint(-2, 2)), add(mul(num(rnd.choice([-2, -1, 1, 2])), x), num(rnd.randint(-2, 2))),
+                    sub(mul(x, y), num(1)), add(("pow", y, num(2)), x)])
+    c = rnd.choice([-2, -1, 1, 3])
+    body = add(body, mul(num(c), ("pow", sub(z, h), num(2))))
+    known = [(p, q, val(h, {"x": p, "y": q})) for p, q in known]
+    names = ["x", "y", "z"]
+    if rnd.random() < 0.35:
+        k = rnd.randint(-2, 2)
+        body = add(body, mul(num(rnd.choice([-1, 2])), ("pow", sub(w, num(k)), num(2))))
+        known, names = [p + (Fr(k),) for p in known], names + ["w"]
+    return body, known, names
 
 
 def generate(rnd, count):
@@ -1711,8 +1793,13 @@ def generate(rnd, count):
             statements.append("f(%s) = %s \\implies %sH_{f}%s \\%s 0" % (", ".join(variables), tex(body), critical, where, rnd.choice(DEFINITE)))
         elif kind == "critical":
             # I punti critici di una funzione di cui si conoscono, per come è costruita.
-            body, known = critical_case(rnd)
-            statement = "f(x, y) = %s \\implies \\{(x, y) \\mid \\nabla f%s = %s\\}" % (tex(body), rnd.choice(["", "(x, y)"]), rnd.choice(["0", "(0, 0)"]))
+            if rnd.random() < 0.35:
+                body, known, names = critical_case_many(rnd)
+            else:
+                (body, known), names = critical_case(rnd), ["x", "y"]
+            letters_list = ", ".join(names)
+            statement = "f(%s) = %s \\implies \\{(%s) \\mid \\nabla f%s = %s\\}" % (letters_list, tex(body), letters_list, rnd.choice(["", "(%s)" % letters_list]),
+                                                                              rnd.choice(["0", "(%s)" % ", ".join("0" for _ in names)]))
             KNOWN[statement] = known
             statements.append(statement)
     return statements
@@ -1722,8 +1809,8 @@ def mode_fuzz(program, seed, count, work):
     rnd = random.Random(seed)
     statements = generate(rnd, count)
     verdicts, warned, _ = run_program(program, statements, os.path.join(work, "fuzz_multivariable_%d.tex" % seed))
-    counts = judge(statements, [None] * len(statements), verdicts, warned, rnd, "seme %d" % seed)
-    print("seme %d: %d enunciati; %s" % (seed, len(statements), ", ".join("%d %s" % (v, k) for k, v in counts.items())))
+    counts = judge(statements, [None] * len(statements), verdicts, warned, rnd, "seed %d" % seed)
+    print("seed %d: %d statements; %s" % (seed, len(statements), ", ".join("%d %s" % (v, k) for k, v in counts.items())))
     return 1 if counts["BUG"] else 0
 
 
@@ -1741,7 +1828,7 @@ def sexpr(text):
     if text[0] != "(":
         m = re.match(r"-?\d+|[A-Za-z]", text)
         if not m:
-            raise Unreadable("certificato: " + text[:20])
+            raise Unreadable("certificate: " + text[:20])
         return m.group(0), text[m.end():]
     word, rest = re.match(r"\((\S+?)(?=[\s()])(.*)", text, re.S).groups()
     items = [word]
@@ -1940,21 +2027,21 @@ def mode_certificates(checker, seed, count, work, paths):
     for path in paths:
         originals += [c for c in re.findall(r"certificate partial\n.*?\nend\n", open(path).read(), re.S)]
     if not originals:
-        print("nessun certificato partial nei file")
+        print("no partial certificates in the files")
         return 1
     batch = originals + [altered(rnd, rnd.choice(originals)) for _ in range(count)]
     path = os.path.join(work, "fuzz_partial_%d.cert" % seed)
     open(path, "w").write("\n".join(batch))
     result = subprocess.run([checker, path], capture_output=True, text=True)
     answers = {int(m.group(1)): m.group(2) for m in re.finditer(r"^\s*(\d+)\. (\S+)", result.stdout, re.M)}
-    counts = {"accettati": 0, "respinti": 0, "non controllabili": 0, "accettati e veri": 0, "VACUOUS": 0, "BUG": 0, "SUSPECT": 0}
+    counts = {"accepted": 0, "rejected": 0, "cannot check": 0, "accepted and true": 0, "VACUOUS": 0, "BUG": 0, "SUSPECT": 0}
     for index, text in enumerate(batch, 1):
         answer = answers.get(index, "?")
-        counts["accettati" if answer == "ACCETTATO" else "respinti" if answer == "RESPINTO:" else "non controllabili"] += 1
-        if index <= len(originals) and answer != "ACCETTATO":
+        counts["accepted" if answer == "ACCEPTED" else "rejected" if answer == "REJECTED:" else "cannot check"] += 1
+        if index <= len(originals) and answer != "ACCEPTED":
             counts["BUG"] += 1
-            print("BUG seme %d: un certificato del motore non è accettato (%s):\n%s" % (seed, answer, text))
-        if answer != "ACCETTATO":
+            print("BUG seed %d: a certificate of the engine is not accepted (%s):\n%s" % (seed, answer, text))
+        if answer != "ACCEPTED":
             continue
         try:
             verdict = certificate_truth(text, rnd)
@@ -1962,15 +2049,15 @@ def mode_certificates(checker, seed, count, work, paths):
             verdict = None
         if verdict is False:
             counts["BUG"] += 1
-            print("BUG seme %d: accettato un certificato che afferma il falso:\n%s" % (seed, text))
+            print("BUG seed %d: accepted a certificate that claims something false:\n%s" % (seed, text))
         elif verdict == "vacuous":
             counts["VACUOUS"] += 1
         elif verdict is None:
             counts["SUSPECT"] += 1
-            print("SUSPECT seme %d: accettato un certificato che l'oracolo non decide:\n%s" % (seed, text))
+            print("SUSPECT seed %d: accepted a certificate that the oracle does not decide:\n%s" % (seed, text))
         else:
-            counts["accettati e veri"] += 1
-    print("seme %d: %d certificati (%d del motore); %s" % (seed, len(batch), len(originals), ", ".join("%d %s" % (v, k) for k, v in counts.items())))
+            counts["accepted and true"] += 1
+    print("seed %d: %d certificates (%d of the engine); %s" % (seed, len(batch), len(originals), ", ".join("%d %s" % (v, k) for k, v in counts.items())))
     return 1 if counts["BUG"] else 0
 
 

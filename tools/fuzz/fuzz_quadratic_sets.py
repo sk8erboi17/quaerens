@@ -99,7 +99,7 @@ def main():
     path.write_text("\\begin{enumerate}\n"+"\n".join(r"\item $\displaystyle "+r+"$" for r in requests)+"\n\\end{enumerate}\n")
     out = subprocess.run([engine,str(path)],capture_output=True,text=True,check=True).stdout
     (work/"results.log").write_text(out)
-    answers = re.findall(r"verificato: (.+)",out)
+    answers = re.findall(r"checked: (.+)",out)
     if len(answers) != len(requests) or r"k=z_{1-\alpha/2}^{2}/(n)" not in answers[3] or r"k=t_{n-1,1-\alpha/2}^{2}/(n)" not in answers[4]:
         raise ValueError("Missing or incorrect pivot")
     total = 0

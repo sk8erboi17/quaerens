@@ -16,7 +16,7 @@
  *
  * COME È FATTO
  *
- * Cinque notazioni, cinque alberi, una sola tecnica (discesa ricorsiva:
+ * Sei notazioni, sei alberi, una sola tecnica (discesa ricorsiva:
  * una funzione per regola della grammatica):
  *
  *   - le espressioni, con somme, prodotti, potenze e funzioni: Node
@@ -47,7 +47,12 @@
  *   - gli enunciati sulle matrici scritte per esteso, con i loro prodotti,
  *     determinanti, ranghi e inverse: MatrixNode (capitolo 31), le cui
  *     foglie sono espressioni. Lì stanno anche gli enunciati sull'insieme
- *     delle soluzioni di un sistema lineare (31s): LinearStatement.
+ *     delle soluzioni di un sistema lineare (31s): LinearStatement;
+ *   - gli enunciati sulle permutazioni di {1, ..., n}, scritte in cicli o
+ *     su due righe, con \mathrm{Sym}(n), \mathrm{Alt}(n), i sottogruppi
+ *     generati e gli insiemi dati da una condizione: PermNode (capitolo 45).
+ *     Qui il lettore fissa la convenzione del prodotto, fg con f che agisce
+ *     per prima.
  *
  * Svolgere una definizione è l'unico punto, oltre alle convenzioni di
  * lettura, in cui questo file può cambiare il senso di un enunciato. Lo
@@ -61,10 +66,12 @@
  * (17s), e il motore ricontrolla sui numeri che i casi diano gli stessi
  * valori della regola com'è scritta.
  *
- * Il capitolo 21 legge il documento: trova gli \item, la formula di
- * ognuno e le poche parole che possono seguirla ("per ogni intero n \ge 2").
- * I commenti LaTeX intorno alla formula non sono condizioni o elementi
- * dell'elenco; la formula mantiene invece la sua grammatica matematica.
+ * Il capitolo 21 legge il documento: trova gli \item e la formula di
+ * ognuno, che è tutto l'enunciato: il programma non legge la prosa, e dopo
+ * la formula non ci deve essere altro testo. I commenti LaTeX intorno alla
+ * formula non sono elementi dell'elenco; la formula mantiene invece la sua
+ * grammatica matematica. Una ricorrenza scritta in formula il capitolo 21 la
+ * riscrive nella forma che legge il capitolo 26 di main.c.
  *
  * Il capitolo 37 legge un'altra notazione, quella con gli indici del calcolo
  * tensoriale (\delta_{ij}, \varepsilon_{ijk}, a_{i}), in un albero suo,
@@ -96,11 +103,12 @@
  *   14. Insiemi: notazione e albero
  *   17. Quantificatori: notazione e albero
  *   31. Matrici: notazione e albero
- *   21. Lettura degli enunciati, dei vincoli sui parametri e delle etichette da un file .tex
+ *   21. Lettura degli enunciati, delle ricorrenze e delle etichette da un file .tex
  *   34. Funzioni di più variabili: notazione e albero
  *   37. Indici: notazione e albero
  *   39. Indici: metrica e componenti dichiarate
  *   43. Modelli di campionamento, attese condizionate, rischio e confidenza
+ *   45. Permutazioni: notazione e albero
  */
 
 /* =============================================================================
@@ -148,7 +156,12 @@ typedef enum {
  * indicato tra parentesi.
  *
  * Warning: se aggiungi una funzione, aggiungi il suo nome in function_names[]
- * (capitolo 9), se è un comando LaTeX, e il suo case in eval_call(). */
+ * (capitolo 9), se è un comando LaTeX che si scrive come \sin, e il suo case
+ * in eval_call(). call_name[] di put_node() e function_rule[] di output.c
+ * sono indicizzati da Function e si fermano a FN_ARCCOT: una funzione che
+ * passa da lì (come FN_GCD, FN_LCM, FN_DIV, FN_MOD e FN_XOR, che put_node()
+ * scrive prima e derive() rifiuta) non deve raggiungerli, oppure va aggiunta
+ * anche a loro. */
 typedef enum {
     FN_FACT,    /* a! */
     FN_BINOM,   /* coefficiente binomiale "a su b" */
@@ -161,7 +174,12 @@ typedef enum {
     FN_ARCSIN, FN_ARCCOS,  /* le inverse di seno e coseno, a valori in
                               [-pi/2, pi/2] e in [0, pi] */
     FN_DOUBLE_FACT, /* prodotto degli interi della stessa parità fino ad a */
-    FN_ARCCOT   /* l'inversa della cotangente, a valori in (0, pi) */
+    FN_ARCCOT,  /* l'inversa della cotangente, a valori in (0, pi) */
+    FN_GCD,     /* massimo comun divisore degli interi a e (b), mai negativo */
+    FN_LCM,     /* minimo comune multiplo degli interi a e (b), mai negativo */
+    FN_DIV,     /* quoziente della divisione euclidea dell'intero a per l'intero (b), 9l */
+    FN_MOD,     /* resto della divisione euclidea di a per (b), mai negativo, 9l */
+    FN_XOR      /* o esclusivo bit per bit degli interi a e (b), in complemento a due, 9l */
 } Function;
 
 /* Un nodo dell'albero: una sotto-espressione dell'enunciato. I figli non usati
@@ -328,20 +346,41 @@ typedef enum { LIMIT_ASKED, LIMIT_VALUE, LIMIT_PLUS, LIMIT_MINUS, LIMIT_UNSIGNED
 
 /* Un enunciato su un limite: "il limite di function per variable che tende
  * al punto è ...". Il punto è un'espressione senza la variabile, oppure
- * +\infty o -\infty; il limite può essere da un lato solo. Gli alberi stanno
- * nell'arena; che il punto non contenga la variabile lo controlla il motore
- * (capitolo 29). */
+ * +\infty o -\infty; il limite può essere da un lato solo. Con due
+ * variabili, \lim_{(x, y) \to (a, b)} f, il punto è (point, second_point),
+ * finito e senza lato. Gli alberi stanno nell'arena; che il punto non
+ * contenga le variabili lo controlla il motore (capitolo 29). */
 typedef struct {
     int variable;         /* la lettera x che tende al punto */
+    int second;           /* con due variabili la lettera y; altrimenti 0 */
+    Node *second_point;   /* con due variabili la coordinata b del punto; altrimenti NULL */
     int sequence;         /* 1 se la lettera è n: un indice naturale, e il punto è +\infty */
     int infinity;         /* 0 per un punto finito, +1 per +\infty, -1 per -\infty */
     Node *point;          /* il punto finito, o NULL */
     int side;             /* +1 da destra (a^{+}), -1 da sinistra (a^{-}), 0 da tutte e due */
-    Node *function;       /* la funzione di cui si fa il limite */
+    Node *function;       /* la funzione di cui si fa il limite; NULL con integral */
     LimitClaim claim;     /* che cosa l'enunciato ne dice */
     Node *value;          /* il valore, per LIMIT_VALUE; altrimenti NULL */
     const char *from, *to;  /* il testo "\lim_{...} f" nell'enunciato: [from, to) */
+    const char *integral; /* 9i-1: se dopo \lim_{n \to +\infty} viene \int, il
+                             testo da \int alla fine, che legge
+                             parse_integral_limit() (9j-1); altrimenti NULL */
 } LimitStatement;
+
+/* Al più quanti casi ha la risposta di un integrale con un parametro (9j). */
+#define MAX_INTEGRAL_CASES 8
+
+/* Un caso della risposta per casi di un integrale con dei parametri reali
+ * (9j, 30j-1): "quando le lettere di zero valgono 0 e quelle di nonzero no,
+ * l'integrale è answer". Le condizioni si scrivono solo così, L = 0 e
+ * L \neq 0, perché sono i casi che nascono quando una primitiva divide per
+ * un parametro. Le stringhe hanno ogni lettera al più una volta, e nessuna
+ * lettera sta in tutte e due. */
+typedef struct {
+    Node *answer;       /* il valore, o la primitiva senza la costante; nell'arena */
+    char zero[8];       /* le lettere che il caso vuole uguali a zero */
+    char nonzero[8];    /* le lettere che il caso vuole diverse da zero */
+} IntegralCase;
 
 /* Un enunciato su un integrale (9j): "l'integrale di integrand in
  * d variable è answer". Senza estremi è un integrale indefinito, e answer è
@@ -351,7 +390,8 @@ typedef struct {
  * motore (capitolo 30). Un estremo può essere +\infty o -\infty, e allora il
  * suo albero è NULL; un integrale definito può dire anche di valere
  * +\infty o -\infty, o di convergere (\in \mathbb{R}) o no (\notin
- * \mathbb{R}). Gli alberi stanno nell'arena. */
+ * \mathbb{R}). Con dei parametri la risposta può essere per casi
+ * (IntegralCase). Gli alberi stanno nell'arena. */
 typedef struct {
     int variable;         /* la lettera x del differenziale dx */
     Node *integrand;      /* la funzione integranda, senza il dx */
@@ -362,6 +402,8 @@ typedef struct {
     int answer_infinite;  /* +1 se l'enunciato dice "= +\infty", -1 se "= -\infty", altrimenti 0 */
     int membership;       /* +1 per "\in \mathbb{R}" (converge), -1 per "\notin \mathbb{R}", altrimenti 0 */
     int constant;         /* la lettera della costante di F, se c'è; altrimenti 0 */
+    int cases;            /* con la risposta per casi, quanti sono in piece[] (e answer è NULL); altrimenti 0 */
+    IntegralCase piece[MAX_INTEGRAL_CASES];
 } IntegralStatement;
 
 /* =============================================================================
@@ -371,9 +413,9 @@ typedef struct {
  * Il sottoinsieme di LaTeX accettato, dalla precedenza più bassa alla più alta:
  *
  *     statement := expr ('=' | \ge | \le | '<' | '>') expr
- *     expr      := sum [ operazione sum ]
+ *     expr      := sum [ operazione sum ] | sum { \operatorname '{' xor '}' sum }
  *     sum       := ['-' | '+'] term { ('+' | '-') term }
- *     term      := factor { [\cdot | '/'] factor }
+ *     term      := factor { [\cdot | '/' | \operatorname '{' div '}' | \bmod] factor }
  *     factor    := primary { '!' | '^' group }
  *     primary   := numero | lettera ['_' group] | \pi
  *                | applicazione '(' expr ')'
@@ -383,6 +425,7 @@ typedef struct {
  *                | \sqrt ['[' expr ']'] group
  *                | (\sum | \prod) '_' '{' lettera '=' expr '}' '^' group term
  *                | funzione ['^' group] argomento
+ *                | (\gcd | \operatorname '{' lcm '}') '(' expr ',' expr ')' 
  *     leibniz   := \frac '{' 'd' ['^' group] '}' '{' 'd' lettera ['^' group] '}'
  *     group     := '{' expr '}' | un solo token
  *     argomento := '(' expr ')' | factor
@@ -403,21 +446,31 @@ typedef struct {
  * Una quarta, per i limiti (vedi parse_limit_statement(), 9i):
  *
  *     limit  := [\nexists] \lim '_' '{' lettera (\to | \rightarrow) punto '}' expr ['=' valore]
+ *             | \lim '_' '{' n (\to | \rightarrow) ['+'] \infty '}' integral
  *     punto  := ['+' | '-'] \infty | expr [ '^' ('+' | '-' | '{+}' | '{-}') ]
  *     valore := ['+' | '-'] \infty | expr
+ *
+ * Nella seconda riga integral è un integrale definito della quinta forma,
+ * con n dentro, e il suo valore è il valore del limite (9j-1).
  *
  * Una quinta, per gli integrali (vedi parse_integral_statement(), 9j):
  *
  *     integral  := \int [ '_' estremo '^' estremo ] expr [ '=' risposta | (\in | \notin) \mathbb{R} ]
  *     estremo   := group | \infty | '{' ['+' | '-'] \infty '}'
- *     risposta  := ['+' | '-'] \infty | expr
+ *     risposta  := ['+' | '-'] \infty | expr | casi
+ *     casi      := \begin{cases} expr '&' cond { '\\' expr '&' cond } ['\\'] \end{cases}
+ *     cond      := lettera ('=' | \neq) 0 { \land lettera ('=' | \neq) 0 }
  *
  * dove nella prima expr compare una volta sola il differenziale dx; un
- * infinito come risposta, \in e \notin solo con gli estremi.
+ * infinito come risposta, \in e \notin solo con gli estremi. Nei casi di
+ * un integrale indefinito ogni expr è una primitiva con la sua costante,
+ * F + c, la stessa lettera in tutti.
  *
  * Le convenzioni che la grammatica fissa, e che in LaTeX sono implicite:
  *
- *   - Due fattori accostati si moltiplicano: `2k`, `n(n+1)`, `k k!`.
+ *   - Due fattori accostati si moltiplicano: `2k`, `n(n+1)`, `k k!`. Non
+ *     due numeri, `1 2`, né un numero e una frazione di numeri,
+ *     `3\frac{1}{2}`, che si leggono come 12 e come un numero misto (9k).
  *   - Una somma si estende a tutto il term che la segue: in `\sum f g + h`
  *     il sommando è f g, e h resta fuori.
  *   - L'argomento di una funzione senza parentesi è un solo fattore:
@@ -461,14 +514,17 @@ typedef struct {
 
 /* Tipi di token. \left( e ( producono entrambi T_OPEN: per il valore assoluto
  * invece \left| e \right| restano distinti, perché una sbarra da sola non
- * dice se apre o chiude. */
-typedef enum { T_END, T_NUM, T_LETTER, T_COMMAND, T_OPEN, T_CLOSE, T_ABS_OPEN, T_ABS_CLOSE, T_CHAR } TokenKind;
+ * dice se apre o chiude. Un intero che non entra in un long long è
+ * T_BIGNUM, e lo accetta solo un'espressione (9a): dove la notazione vuole
+ * un intero piccolo (un indice, un esponente di un insieme, un conteggio)
+ * resta un errore di sintassi. */
+typedef enum { T_END, T_NUM, T_BIGNUM, T_LETTER, T_COMMAND, T_OPEN, T_CLOSE, T_ABS_OPEN, T_ABS_CLOSE, T_CHAR } TokenKind;
 
 /* Il token corrente: l'unità che il parser guarda per decidere. */
 typedef struct {
     TokenKind kind;
     long long value;    /* T_NUM */
-    int digits;         /* T_NUM: numero di cifre */
+    int digits;         /* T_NUM, T_BIGNUM: numero di cifre, che per T_BIGNUM cominciano in start */
     int ch;             /* T_LETTER, T_CHAR: il carattere */
     char name[24];      /* T_COMMAND: il nome senza barra */
     const char *start;  /* dove inizia nel testo */
@@ -551,16 +607,19 @@ static void next_token(void) {
         /* Fine del testo. */
         if (c == 0) { token.kind = T_END; return; }
 
-        /* Numero intero. */
+        /* Numero intero. Oltre i long long è T_BIGNUM, fino alle cifre che i
+         * numeri grandi del capitolo 3 possono tenere. */
         if (isdigit(c)) {
             token.kind = T_NUM;
             token.value = 0;
             token.digits = 0;
             while (isdigit((unsigned char)*cursor)) {
-                if (token.value > (LLONG_MAX - 9) / 10) { syntax("numero troppo grande"); return; }
-                token.value = token.value * 10 + (*cursor++ - '0');
+                if (token.kind == T_NUM && token.value > (LLONG_MAX - 9) / 10) token.kind = T_BIGNUM;
+                if (token.kind == T_NUM) token.value = token.value * 10 + (*cursor - '0');
+                cursor++;
                 token.digits++;
             }
+            if (token.kind == T_BIGNUM && token.digits > BIG_WORDS * 9) { syntax("number too large"); return; }
             return;
         }
 
@@ -579,7 +638,7 @@ static void next_token(void) {
                     token.ch = ESCAPED + *cursor++;
                     return;
                 }
-                syntax("comando LaTeX non riconosciuto");
+                syntax("LaTeX command not recognized");
                 return;
             }
             size_t length = 0;
@@ -597,7 +656,7 @@ static void next_token(void) {
                 if (d == '|') token.kind = left ? T_ABS_OPEN : T_ABS_CLOSE;
                 else if (left && (d == '(' || d == '[')) token.kind = T_OPEN;
                 else if (right && (d == ')' || d == ']')) token.kind = T_CLOSE;
-                else { syntax("delimitatore non riconosciuto dopo \\left o \\right"); return; }
+                else { syntax("delimiter not recognized after \\left or \\right"); return; }
                 cursor++;
                 return;
             }
@@ -717,14 +776,14 @@ static Node *parse_group(void) {
     if (is_char('{')) {
         next_token();
         Node *inner = parse_expr();
-        expect_char('}', "manca }");
+        expect_char('}', "} is missing");
         return inner;
     }
 
     /* Senza graffe TeX prende un token solo, e per TeX ogni cifra è un token:
      * `\frac12` è un mezzo. Il nostro lettore ha già raggruppato le cifre,
      * quindi ne teniamo una e riportiamo il cursore subito dopo. */
-    if (token.kind == T_NUM && token.digits > 1) {
+    if ((token.kind == T_NUM || token.kind == T_BIGNUM) && token.digits > 1) {
         Node *digit = node_num(token.start[0] - '0');
         cursor = token.start + 1;
         next_token();
@@ -742,17 +801,17 @@ static Node *parse_bigop(void) {
 
     /* Pedice: indice ed estremo inferiore. Il segno '=' qui dentro è parte
      * della notazione, non la relazione dell'enunciato. */
-    expect_char('_', "dopo \\sum o \\prod serve il pedice con l'indice");
-    expect_char('{', "il pedice di \\sum o \\prod va tra graffe");
-    if (token.kind != T_LETTER) { syntax("l'indice di \\sum o \\prod deve essere una lettera"); return node_num(0); }
+    expect_char('_', "\\sum or \\prod needs a subscript with the index");
+    expect_char('{', "the subscript of \\sum or \\prod must be in braces");
+    if (token.kind != T_LETTER) { syntax("the index of \\sum or \\prod must be a letter"); return node_num(0); }
     int index = token.ch;
     next_token();
-    expect_char('=', "manca = nel pedice di \\sum o \\prod");
+    expect_char('=', "= is missing in the subscript of \\sum or \\prod");
     Node *lower = parse_expr();
-    expect_char('}', "manca } nel pedice di \\sum o \\prod");
+    expect_char('}', "} is missing in the subscript of \\sum or \\prod");
 
     /* Apice: estremo superiore. */
-    expect_char('^', "manca l'estremo superiore di \\sum o \\prod");
+    expect_char('^', "the upper bound of \\sum or \\prod is missing");
     Node *upper = parse_group();
 
     /* Corpo: tutto il term che segue. */
@@ -787,9 +846,9 @@ static Node *parse_function(Function fn) {
     if (token.kind == T_OPEN) {
         next_token();
         argument = parse_expr();
-        if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+        if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
     } else {
-        int number = token.kind == T_NUM;
+        int number = token.kind == T_NUM || token.kind == T_BIGNUM;
         argument = parse_factor();
         while (number && (token.kind == T_LETTER || is_command("pi")) && !syntax_error)
             argument = node_new(N_MUL, argument, parse_factor());
@@ -800,6 +859,68 @@ static Node *parse_function(Function fn) {
     if (fn == FN_LOG && !base) base = node_num(10);
     Node *call = node_call(fn, argument, base);
     return exponent ? node_new(N_POW, call, exponent) : call;
+}
+
+/* (\gcd | \operatorname '{' lcm '}') '(' expr ',' expr ')'
+ *
+ * Il token corrente è il comando, e per il minimo comune multiplo il
+ * cursore è già dopo {lcm}; fn dice quale dei due. Il massimo comun
+ * divisore e il minimo comune multiplo hanno due argomenti, tra parentesi e
+ * separati da una virgola, come nei libri: \gcd 84, 30 non si legge, perché
+ * non si saprebbe dove finisce il secondo. */
+static Node *parse_divisor_call(Function fn) {
+    static const char *const shape = "\\gcd and \\operatorname{lcm} take two arguments in parentheses, as \\gcd(a, b)";
+    next_token();
+    if (token.kind != T_OPEN) { syntax(shape); return node_num(0); }
+    next_token();
+    Node *first = parse_expr();
+    if (!is_char(',')) { syntax(shape); return node_num(0); }
+    next_token();
+    Node *second = parse_expr();
+    if (token.kind == T_CLOSE) next_token(); else syntax(shape);
+    return node_call(fn, first, second);
+}
+
+/* Se il token corrente è \operatorname e dopo c'è {lcm}, ritorna dove
+ * finisce la graffa chiusa; altrimenti NULL. Non sposta nulla: serve anche a
+ * starts_factor(), che guarda soltanto. */
+static const char *lcm_ahead(void) {
+    if (!is_command("operatorname")) return NULL;
+    const char *p = cursor;
+    while (isspace((unsigned char)*p)) p++;
+    return strncmp(p, "{lcm}", 5) == 0 ? p + 5 : NULL;
+}
+
+/* 9l. DIVISIONE EUCLIDEA, RESTO E XOR
+ *
+ * I tre operatori degli interi che i libri di programmi usano (Leino,
+ * Program Proofs; Dafny li scrive /, % e ^):
+ *
+ *     a \operatorname{div} b   il quoziente della divisione euclidea,
+ *     a \bmod b                il resto, mai negativo,
+ *     a \operatorname{xor} b   l'o esclusivo bit per bit, in complemento a due.
+ *
+ * I primi due legano come \cdot, da sinistra: a \cdot b \bmod c è
+ * (a b) \bmod c, a - b \bmod c è a - (b \bmod c), e un segno davanti vale
+ * per tutto il termine, come in -a b: -a \bmod b è -(a \bmod b) (chi vuole
+ * l'altro scrive (-a) \bmod b). Lo xor lega meno di ogni altra operazione e
+ * si scrive solo tra fattori soli, come un'operazione dichiarata (9g):
+ * x \operatorname{xor} y + 1 non si legge, perché non si saprebbe quale dei
+ * due intende chi lo scrive; una catena x \operatorname{xor} y
+ * \operatorname{xor} z sì, da sinistra, perché lo xor è associativo. \oplus
+ * non serve a questo: è il simbolo di un'operazione dichiarata (5.8 di
+ * INSTRUCTION.md). Il significato (la divisione per zero compresa) è in
+ * frac_euclid() e frac_xor() di core.c. */
+
+/* Se il token corrente è \operatorname e dopo c'è {word}, ritorna dove
+ * finisce la graffa chiusa; altrimenti NULL. Non sposta nulla, come
+ * lcm_ahead(). */
+static const char *operator_word_ahead(const char *word) {
+    if (!is_command("operatorname")) return NULL;
+    const char *p = cursor;
+    while (isspace((unsigned char)*p)) p++;
+    size_t length = strlen(word);
+    return *p == '{' && strncmp(p + 1, word, length) == 0 && p[1 + length] == '}' ? p + 2 + length : NULL;
 }
 
 /* 9h. FUNZIONI DEFINITE CON LE ALTRE
@@ -906,7 +1027,7 @@ static int starts_with_derivative(const char *text) {
  * di un enunciato (parse_derivative_statement()) e l'interno di
  * un'espressione (9d). */
 static void parse_leibniz(int *variable, int *order, long long *times) {
-    const char *shape = "il segno di derivata si scrive \\frac{d^{n}}{dx^{n}}, con lo stesso ordine sopra e sotto";
+    const char *shape = "the derivative sign is written \\frac{d^{n}}{dx^{n}}, with the same order above and below";
     Node *above = NULL, *below = NULL;
     *variable = *order = 0;
     *times = 1;
@@ -954,8 +1075,8 @@ static Node *parse_derived_function(void) {
     if (token.kind != T_OPEN) return parse_term();
     Node *function = parse_factor();
     if (is_command("cdot") || is_command("times") || is_char('/') || (starts_factor() && !is_char(DIFFERENTIAL)))
-        syntax("dopo il segno di derivata una parentesi dice dove finisce la funzione: un altro fattore accanto è ambiguo; "
-               "si scrive con tutto il prodotto in una sola parentesi, oppure con la derivata tra parentesi");
+        syntax("after the derivative sign a parenthesis says where the function ends: another factor next to it is "
+               "ambiguous; write the whole product in a single parenthesis, or put the derivative in parentheses");
     return function;
 }
 
@@ -1019,6 +1140,23 @@ static Node *parse_integral_piece(void) {
  * prototipo è in avanti perché quel lettore chiama a sua volta parse_term(). */
 static Node *parse_partial_piece(void);
 
+/* 9a. Ritorna l'albero di un intero di digits cifre, che cominciano in
+ * digits_at e non entrano in un long long: a blocchi di 18 cifre,
+ * ((b_0 10^18 + b_1) 10^18 + b_2) ... Ogni blocco e 10^18 stanno in un
+ * long long, e il conto lo fa esatto la valutazione, con i numeri grandi
+ * del capitolo 3: l'albero vale l'intero, e chi lo guarda vede
+ * un'espressione come le altre, senza un tipo di nodo in più. */
+static Node *big_literal(const char *digits_at, int digits) {
+    Node *value = NULL;
+    for (int at = 0, size = digits % 18 ? digits % 18 : 18; at < digits; at += size, size = 18) {
+        long long block = 0;
+        for (int i = 0; i < size; i++) block = block * 10 + (digits_at[at + i] - '0');
+        Node *part = node_num(block);
+        value = value ? node_new(N_ADD, node_new(N_MUL, value, node_new(N_POW, node_num(10), node_num(18))), part) : part;
+    }
+    return value;
+}
+
 /* primary: vedi la grammatica in testa al capitolo. */
 static Node *parse_primary(void) {
     Function fn;
@@ -1037,6 +1175,11 @@ static Node *parse_primary(void) {
         next_token();
         return node;
     }
+    if (token.kind == T_BIGNUM) {
+        Node *node = big_literal(token.start, token.digits);
+        next_token();
+        return node;
+    }
 
     /* 9b. Lettera: un'applicazione dichiarata dall'enunciato, che vuole il suo
      * argomento tra parentesi, oppure una variabile, con eventuale pedice. */
@@ -1052,11 +1195,11 @@ static Node *parse_primary(void) {
                 next_token();
                 times = parse_group();
             }
-            if (token.kind != T_OPEN) { syntax("un'applicazione va scritta con l'argomento tra parentesi, come f(x)"); return node_num(0); }
+            if (token.kind != T_OPEN) { syntax("a map must be written with its argument in parentheses, as f(x)"); return node_num(0); }
             next_token();
             node = node_new(N_APPLY, parse_expr(), NULL);
             node->c = times;
-            if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+            if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
         } else if (is_char('_')) {
             next_token();
             node = node_new(N_SEQ, parse_group(), NULL);
@@ -1071,13 +1214,13 @@ static Node *parse_primary(void) {
     if (token.kind == T_OPEN) {
         next_token();
         Node *inner = parse_expr();
-        if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+        if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
         return inner;
     }
     if (token.kind == T_ABS_OPEN) {
         next_token();
         Node *inner = parse_expr();
-        if (token.kind == T_ABS_CLOSE) next_token(); else syntax("manca \\right|");
+        if (token.kind == T_ABS_CLOSE) next_token(); else syntax("\\right| is missing");
         return node_call(FN_ABS, inner, NULL);
     }
     if (is_char('|')) {
@@ -1085,7 +1228,7 @@ static Node *parse_primary(void) {
         open_bars++;
         Node *inner = parse_expr();
         open_bars--;
-        if (is_char('|')) next_token(); else syntax("manca la sbarra che chiude il valore assoluto");
+        if (is_char('|')) next_token(); else syntax("the bar closing the absolute value is missing");
         return node_call(FN_ABS, inner, NULL);
     }
 
@@ -1110,7 +1253,7 @@ static Node *parse_primary(void) {
         if (is_char('[')) {
             next_token();
             index = parse_expr();
-            expect_char(']', "manca ] nell'indice della radice");
+            expect_char(']', "missing ] in the index of the root");
         }
         Node *radicand = parse_group();
         return node_call(FN_ROOT, radicand, index ? index : node_num(2));
@@ -1119,6 +1262,12 @@ static Node *parse_primary(void) {
     /* 9e. Somme, prodotti, funzioni, pi greco. */
     if (is_command("sum") || is_command("prod")) return parse_bigop();
     if (is_function(&fn)) return parse_function(fn);
+    if (is_command("gcd")) return parse_divisor_call(FN_GCD);
+    const char *after_lcm = lcm_ahead();
+    if (after_lcm) {
+        cursor = after_lcm;
+        return parse_divisor_call(FN_LCM);
+    }
     if (defined_function() >= 0) return parse_defined_function();
     if (is_command("pi")) {
         next_token();
@@ -1127,32 +1276,40 @@ static Node *parse_primary(void) {
         return node;
     }
 
-    /* 9f. Nient'altro può iniziare un'espressione. Il massimo comun divisore
-     * ha un motivo a sé: è il comando che gli esercizi sui numeri usano di
-     * più tra quelli che il programma non conosce, e chi legge il verdetto
-     * deve sapere che manca la sua teoria, non un simbolo. */
-    if (is_command("gcd") || is_command("lcm"))
-        syntax("il massimo comun divisore e il minimo comune multiplo non sono trattati: servirebbero i loro teoremi (Euclide, Bézout), non solo il simbolo");
-    syntax(token.kind == T_COMMAND ? "comando LaTeX non supportato" : "espressione incompleta o simbolo inatteso");
+    /* 9f. Nient'altro può iniziare un'espressione. \lcm ha un motivo a sé:
+     * non è un comando di LaTeX, e chi lo scrive riceve la scrittura giusta. */
+    if (is_command("lcm")) syntax("the least common multiple is written \\operatorname{lcm}(a, b): \\lcm is not a LaTeX command");
+    syntax(token.kind == T_COMMAND ? "LaTeX command not supported" : "incomplete expression or unexpected symbol");
     return node_num(0);
 }
 
+/* 9k. 1 se l'ultimo fattore letto da parse_factor() è un numero scritto da
+ * solo, senza potenza e senza fattoriale: parse_term() non gli accosta un
+ * altro numero né una frazione di numeri. */
+static int bare_number;
+
 /* factor := primary { '!!' | '!' | '^' group } */
 static Node *parse_factor(void) {
+    int number = token.kind == T_NUM || token.kind == T_BIGNUM;
     Node *node = parse_primary();
     for (;;) {
         if (is_char('!')) {
+            number = 0;
             next_token();
             int doubled = is_char('!');
             if (doubled) {
                 next_token();
-                if (is_char('!')) syntax("più di due punti esclamativi consecutivi: separare le operazioni con parentesi");
+                if (is_char('!')) syntax("more than two consecutive exclamation marks: separate the operations with parentheses");
             }
             node = node_call(doubled ? FN_DOUBLE_FACT : FN_FACT, node, NULL);
         } else if (is_char('^')) {
+            number = 0;
             next_token();
             node = node_new(N_POW, node, parse_group());
         } else {
+            /* Si scrive all'uscita: i fattori letti dentro il primario o
+             * l'esponente lo hanno già scritto, ma conta il fattore intero. */
+            bare_number = number;
             return node;
         }
     }
@@ -1163,11 +1320,11 @@ static Node *parse_factor(void) {
  * sbarra aperta (open_bars). */
 static int starts_factor(void) {
     Function fn;
-    return token.kind == T_NUM || token.kind == T_LETTER || token.kind == T_OPEN ||
+    return token.kind == T_NUM || token.kind == T_BIGNUM || token.kind == T_LETTER || token.kind == T_OPEN ||
            token.kind == T_ABS_OPEN || (is_char('|') && !open_bars) || is_function(&fn) || is_command("frac") ||
            is_command("dfrac") || is_command("tfrac") || is_command("binom") ||
            is_command("sqrt") || is_command("sum") || is_command("prod") || is_command("pi") || defined_function() >= 0 ||
-           is_char(DIFFERENTIAL);
+           is_command("gcd") || lcm_ahead() || is_char(DIFFERENTIAL);
 }
 
 /* Quanti segni, prodotti e quozienti sono stati letti, fuori da ogni
@@ -1176,7 +1333,21 @@ static int starts_factor(void) {
  * dichiarata è scritto in modo non ambiguo (9g). */
 static int joins;
 
-/* term := factor { [\cdot | '/'] factor } */
+/* term := factor { [\cdot | '/'] factor }
+ *
+ * 9k. Due fattori accostati si moltiplicano, tranne in due scritture che i
+ * libri non usano per un prodotto, e che chi legge intende in un altro modo:
+ *
+ *   9k-1. un numero subito dopo un numero, anche separati da uno spazio come
+ *         `\,`: `1 2` si legge come 12, e `(1\,2\,3)` è un ciclo di una
+ *         permutazione, non 1 · 2 · 3 = 6;
+ *   9k-2. una frazione di due numeri subito dopo un numero: `3\frac{1}{2}`
+ *         è il numero misto 3 + 1/2 dei libri di scuola, non 3 · 1/2.
+ *
+ * Lette come prodotti, (1\,2\,3) = (1\,2)(1\,3) e 3\frac{1}{2} = \frac{3}{2}
+ * risultavano dimostrate. Il prodotto si scrive con \cdot, il numero misto
+ * con +. Dopo una potenza o una parentesi un numero resta un prodotto:
+ * `2^{3} 3^{2}` è 72 nei libri come qui, e `3\frac{x}{2}` è 3x/2. */
 static Node *parse_term(void) {
     Node *node = parse_factor();
     for (;;) {
@@ -1186,8 +1357,23 @@ static Node *parse_term(void) {
         } else if (is_char('/')) {
             next_token();
             node = node_new(N_DIV, node, parse_factor());
+        } else if (is_command("bmod") || operator_word_ahead("div")) {
+            /* 9l. Quoziente e resto, da sinistra come i prodotti. */
+            Function fn = is_command("bmod") ? FN_MOD : FN_DIV;
+            if (fn == FN_DIV) cursor = operator_word_ahead("div");
+            next_token();
+            node = node_call(fn, node, parse_factor());
         } else if (starts_factor()) {
-            node = node_new(N_MUL, node, parse_factor());
+            int after_number = bare_number;
+            if (after_number && (token.kind == T_NUM || token.kind == T_BIGNUM))
+                syntax("two numbers next to each other are not a product: 1 2 reads as 12, and (1\\,2\\,3) as a cycle; "
+                       "write the product with \\cdot");
+            int fraction = is_command("frac") || is_command("dfrac") || is_command("tfrac");
+            Node *factor = parse_factor();
+            if (after_number && fraction && factor->kind == N_DIV && factor->a->kind == N_NUM && factor->b->kind == N_NUM)
+                syntax("a fraction of numbers next to a number reads as a mixed number, 3\\frac{1}{2} = 3 + \\frac{1}{2}: "
+                       "write the product with \\cdot, or the sum with +");
+            node = node_new(N_MUL, node, factor);
         } else {
             return node;
         }
@@ -1224,13 +1410,26 @@ static Node *parse_expr(void) {
     joins = 0;
     Node *node = parse_sum();
     int name = operation_name();
-    if (name && map_find(name)) {
-        if (joins) syntax("accanto a un'operazione dichiarata somme, prodotti e segni vanno tra parentesi");
+    if (operator_word_ahead("xor")) {
+        /* 9l. Una catena di xor tra fattori soli. */
+        static const char *const alone = "next to \\operatorname{xor}, sums, products and signs must be in parentheses";
+        if (joins) syntax(alone);
+        const char *after;
+        while ((after = operator_word_ahead("xor"))) {
+            cursor = after;
+            next_token();
+            joins = 0;
+            Node *right = parse_sum();
+            if (joins) syntax(alone);
+            node = node_call(FN_XOR, node, right);
+        }
+    } else if (name && map_find(name)) {
+        if (joins) syntax("next to a declared operation, sums, products and signs must be in parentheses");
         next_token();
         joins = 0;
         Node *right = parse_sum();
-        if (joins) syntax("accanto a un'operazione dichiarata somme, prodotti e segni vanno tra parentesi");
-        if (operation_name()) syntax("un'operazione dichiarata, se è ripetuta, vuole le parentesi");
+        if (joins) syntax("next to a declared operation, sums, products and signs must be in parentheses");
+        if (operation_name()) syntax("a declared operation, if repeated, needs parentheses");
         node = node_new(N_APPLY, node, right);
         node->name = name;
     }
@@ -1245,7 +1444,7 @@ static Node *parse_expression(const char *text) {
     cursor = text;
     next_token();
     Node *node = parse_expr();
-    if (token.kind != T_END) syntax("testo inatteso dopo l'espressione");
+    if (token.kind != T_END) syntax("unexpected text after the expression");
     return node;
 }
 
@@ -1260,7 +1459,7 @@ static void parse_comparison(Statement *statement) {
     else if (is_command("le") || is_command("leq")) statement->relation = REL_LE;
     else if (is_char('>')) statement->relation = REL_GT;
     else if (is_char('<')) statement->relation = REL_LT;
-    else syntax("manca la relazione tra i due membri");
+    else syntax("the relation between the two sides is missing");
     next_token();
 
     statement->rhs = parse_expr();
@@ -1273,8 +1472,30 @@ static int parse_statement(const char *text, Statement *statement) {
     cursor = text;
     next_token();
     parse_comparison(statement);
-    if (token.kind != T_END) syntax("testo inatteso dopo l'enunciato");
+    if (token.kind != T_END) syntax("unexpected text after the statement");
     return syntax_error == NULL;
+}
+
+/* Se text è "A \ne B" (o \neq), due espressioni con il segno tra loro, ne
+ * mette i membri in *lhs e *rhs, in *at e *after dove il segno comincia e
+ * dove comincia il testo che lo segue, e ritorna 1. Altrimenti ritorna 0, e
+ * syntax_error resta NULL: non essere di questa forma non è un errore, lo
+ * decide chi chiama (20d di main.c). */
+static int parse_distinct(const char *text, Node **lhs, Node **rhs, size_t *at, size_t *after) {
+    syntax_error = NULL;
+    cursor = text;
+    next_token();
+    *lhs = parse_expr();
+    int distinct = !syntax_error && (is_command("ne") || is_command("neq"));
+    if (distinct) {
+        *at = (size_t)(token.start - text);
+        next_token();
+        *after = (size_t)(token.start - text);
+        *rhs = parse_expr();
+        distinct = !syntax_error && token.kind == T_END;
+    }
+    syntax_error = NULL;
+    return distinct;
 }
 
 /* Analizza text come enunciato su una derivata (vedi DerivativeStatement) e
@@ -1298,17 +1519,17 @@ static int parse_derivative_statement(const char *text, DerivativeStatement *out
     syntax_error = NULL;
     cursor = text;
     next_token();
-    if (!is_command("frac") && !is_command("dfrac") && !is_command("tfrac")) syntax("l'enunciato non comincia con il segno di derivata");
+    if (!is_command("frac") && !is_command("dfrac") && !is_command("tfrac")) syntax("the statement does not begin with the derivative sign");
     parse_leibniz(&out->variable, &out->order, &out->times);
 
     /* La funzione; poi, se non è una richiesta, il segno di uguale e la
      * formula. */
     out->function = parse_derived_function();
     if (token.kind != T_END) {
-        expect_char('=', "dopo la funzione da derivare serve = e la formula della derivata");
+        expect_char('=', "after the function to differentiate, = and the formula of the derivative are needed");
         out->formula = parse_expr();
     }
-    if (token.kind != T_END) syntax("testo inatteso dopo l'enunciato");
+    if (token.kind != T_END) syntax("unexpected text after the statement");
     return syntax_error == NULL;
 }
 
@@ -1392,11 +1613,13 @@ static int side_suffix(const char *point, const char **end) {
  *     \lim_{x \to 0} \frac{\sin x}{x} = 1,     \lim_{x \to 0^{+}} x^{x},
  *     \lim_{x \to +\infty} x^{2} = +\infty,    \nexists \lim_{x \to 0} \frac{1}{x}.
  *
+ * e con due variabili \lim_{(x, y) \to (0, 0)} \frac{xy}{x^{2} + y^{2}}.
  * Ritorna 1 se text ha questa forma; altrimenti ritorna 0 e syntax_error
  * dice perché. */
 static int parse_limit_statement(const char *text, LimitStatement *out) {
     static char point_text[MAX_FORMULA];
-    const char *shape = "un limite si scrive \\lim_{x \\to a} f, con a un numero, +\\infty o -\\infty, oppure a^{+} o a^{-}";
+    const char *shape = "a limit is written \\lim_{x \\to a} f, with a a number, +\\infty or -\\infty, or a^{+} or a^{-}";
+    const char *pair = "a limit in two variables is written \\lim_{(x, y) \\to (a, b)} f, with a and b numbers";
     memset(out, 0, sizeof *out);
     syntax_error = NULL;
     cursor = text;
@@ -1411,36 +1634,80 @@ static int parse_limit_statement(const char *text, LimitStatement *out) {
     const char *close = is_char('{') ? brace_close(cursor) : NULL;
     if (!close) { syntax(shape); return 0; }
     next_token();
+    int two = token.kind == T_OPEN;
+    if (two) next_token();
     if (token.kind != T_LETTER) { syntax(shape); return 0; }
     out->variable = token.ch;
-    out->sequence = out->variable == 'n';
+    out->sequence = out->variable == 'n' && !two;
     next_token();
-    if (!is_command("to") && !is_command("rightarrow")) { syntax(shape); return 0; }
+    if (two) {
+        /* Le due variabili, diverse, tra parentesi. */
+        if (!is_char(',')) { syntax(pair); return 0; }
+        next_token();
+        if (token.kind != T_LETTER || token.ch == out->variable) { syntax(pair); return 0; }
+        out->second = token.ch;
+        next_token();
+        if (token.kind != T_CLOSE) { syntax(pair); return 0; }
+        next_token();
+    }
+    if (!is_command("to") && !is_command("rightarrow")) { syntax(two ? pair : shape); return 0; }
     const char *point = cursor, *end = close;
     out->side = side_suffix(point, &end);
-    if ((size_t)(end - point) >= sizeof point_text) { syntax("enunciato troppo lungo"); return 0; }
+    if ((size_t)(end - point) >= sizeof point_text) { syntax("statement too long"); return 0; }
     memcpy(point_text, point, (size_t)(end - point));
     point_text[end - point] = 0;
+
+    /* Con due variabili il punto è (a, b): due espressioni, senza lato e
+     * senza infiniti. Un errore dentro il punto (un \infty, che le
+     * espressioni non conoscono) si dice con la forma attesa. */
+    if (two) {
+        cursor = point_text;
+        next_token();
+        if (out->side || token.kind != T_OPEN) { syntax(pair); return 0; }
+        next_token();
+        out->point = parse_expr();
+        if (!syntax_error && is_char(',')) {
+            next_token();
+            out->second_point = parse_expr();
+        }
+        if (syntax_error || !out->second_point || token.kind != T_CLOSE) { syntax_error = NULL; syntax(pair); return 0; }
+        next_token();
+        if (token.kind != T_END) syntax("unexpected text in the point the variables tend to");
+        if (syntax_error) return 0;
+    }
 
     /* Il punto: un infinito, oppure un'espressione. Senza segno l'infinito
      * è ambiguo per una variabile reale (+\infty, -\infty, o |x| che
      * cresce?), non per l'indice di una successione. */
-    out->infinity = infinity_text(point_text, point_text + strlen(point_text));
-    if (out->infinity == 2 && !out->sequence) { syntax("\\infty senza segno: scrivere +\\infty oppure -\\infty"); return 0; }
+    if (!two) out->infinity = infinity_text(point_text, point_text + strlen(point_text));
+    if (out->infinity == 2 && !out->sequence) { syntax("\\infty without a sign: write +\\infty or -\\infty"); return 0; }
     if (out->infinity == 2) out->infinity = 1;
-    if (out->infinity && out->side) { syntax("+\\infty e -\\infty non hanno un lato da cui avvicinarsi"); return 0; }
-    if (out->sequence && out->infinity != 1) { syntax("una successione ha limite solo per n \\to +\\infty"); return 0; }
-    if (!out->infinity) {
+    if (out->infinity && out->side) { syntax("+\\infty and -\\infty have no side to approach from"); return 0; }
+    if (out->sequence && out->infinity != 1) { syntax("a sequence has a limit only for n \\to +\\infty"); return 0; }
+    if (!out->infinity && !two) {
         cursor = point_text;
         next_token();
         out->point = parse_expr();
-        if (token.kind != T_END) syntax("testo inatteso nel punto a cui tende la variabile");
+        if (token.kind != T_END) syntax("unexpected text in the point the variable tends to");
         if (syntax_error) return 0;
     }
 
-    /* La funzione, fino al segno = o alla fine; poi, se c'è, il valore. */
+    /* 9i-1. Un integrale dopo il pedice: è il limite di una successione di
+     * integrali, e il resto, "= valore" compreso, lo legge il lettore degli
+     * integrali (parse_integral_limit(), 9j-1). Solo per l'indice n, che è
+     * un intero: i libri scrivono così i limiti di \int_{a}^{b} f_{n}. */
     cursor = close + 1;
     next_token();
+    if (is_command("int")) {
+        if (!out->sequence || out->claim == LIMIT_NONE) {
+            syntax("the limit of a sequence of integrals is written \\lim_{n \\to +\\infty} \\int_{a}^{b} f \\, dx, with the index n");
+            return 0;
+        }
+        out->integral = token.start;
+        return 1;
+    }
+
+    /* La funzione, fino al segno = o alla fine; poi, se c'è, il valore. */
     out->function = parse_expr();
     out->to = token.start;
     if (is_char('=') && out->claim != LIMIT_NONE) {
@@ -1455,7 +1722,7 @@ static int parse_limit_statement(const char *text, LimitStatement *out) {
             out->value = parse_expr();
         }
     }
-    if (token.kind != T_END) syntax("testo inatteso dopo l'enunciato");
+    if (token.kind != T_END) syntax("unexpected text after the statement");
     return syntax_error == NULL;
 }
 
@@ -1493,6 +1760,14 @@ static int parse_limit_statement(const char *text, LimitStatement *out) {
  *
  *     \int_{1}^{+\infty} \frac{dx}{x^{2}} = 1     \int_{1}^{\infty} \frac{dx}{x} = +\infty
  *     \int_{1}^{+\infty} \sin^{2}\frac{1}{x} \, dx \in \mathbb{R}
+ *
+ *   - Con un parametro reale la risposta può essere per casi, come nei
+ *     libri: \begin{cases} A & a \neq 0 \\ B & a = 0 \end{cases}, ogni
+ *     condizione fatta di L = 0 e L \neq 0 uniti da \land. Per una primitiva
+ *     ogni caso ha la sua costante, la stessa lettera in tutti (vedi
+ *     integral_cases()). Il \forall a \in \mathbb{R} davanti non si legge
+ *     qui: lo legge il motore (18n-3), che passa a questo lettore solo
+ *     l'integrale.
  *
  * Che cosa vuol dire l'enunciato lo stabilisce il motore (capitolo 30). */
 
@@ -1548,6 +1823,65 @@ static int is_integration_constant(const Node *node) {
     return node->kind == N_VAR && (node->name == 'c' || node->name == 'C' || node->name == 'k' || node->name == 'K');
 }
 
+/* Toglie dalla risposta answer di un integrale indefinito, scritta F + c, la
+ * costante c, che annota in out->constant, e ritorna F (0 se answer è la
+ * costante e basta). Se la costante manca, o non è la stessa di un caso
+ * precedente, lo dice syntax_error. */
+static Node *without_constant(Node *answer, IntegralStatement *out) {
+    int letter = 0;
+    if (is_integration_constant(answer)) letter = answer->name, answer = node_num(0);
+    else if (answer->kind == N_ADD && is_integration_constant(answer->b)) letter = answer->b->name, answer = answer->a;
+    else syntax("the constant is missing: an indefinite integral is written F + c");
+    if (letter && out->constant && letter != out->constant) syntax("every case of an antiderivative is written with the same constant");
+    if (letter) out->constant = letter;
+    return answer;
+}
+
+/* 9j. Legge la risposta per casi di un integrale (vedi la grammatica in
+ * testa al capitolo), dal token \begin fino a \end{cases} compreso, e la
+ * mette in out->piece[]. Ogni caso è una risposta, una & e le sue condizioni
+ * unite da \land; le righe sono separate da \\. Se il testo non ha questa
+ * forma lo dice syntax_error. */
+static void integral_cases(IntegralStatement *out) {
+    const char *shape = "an answer by cases is written \\begin{cases} answer & L = 0 \\\\ answer & L \\neq 0 \\end{cases}, with L a letter";
+    const char *p = cursor;
+    while (isspace((unsigned char)*p)) p++;
+    if (strncmp(p, "{cases}", 7)) { syntax(shape); return; }
+    cursor = p + 7;
+    next_token();
+    while (!syntax_error && !is_command("end")) {
+        if (out->cases == MAX_INTEGRAL_CASES) { syntax("too many cases in the answer of an integral"); return; }
+        IntegralCase *piece = &out->piece[out->cases++];
+        piece->answer = parse_expr();
+        if (!out->definite && !syntax_error) piece->answer = without_constant(piece->answer, out);
+        expect_char('&', shape);
+
+        /* Le condizioni del caso: L = 0 o L \neq 0, unite da \land. */
+        do {
+            if (is_command("land")) next_token();
+            int letter = token.kind == T_LETTER ? token.ch : 0;
+            if (!letter || letter == out->variable || strchr(piece->zero, letter) || strchr(piece->nonzero, letter)) { syntax(shape); return; }
+            next_token();
+            int zero = is_char('=');
+            if (!zero && !is_command("neq") && !is_command("ne")) { syntax(shape); return; }
+            next_token();
+            if (token.kind != T_NUM || token.value != 0) { syntax(shape); return; }
+            next_token();
+            char *list = zero ? piece->zero : piece->nonzero;
+            size_t used = strlen(list);
+            if (used + 1 >= sizeof piece->zero) { syntax("too many conditions in a case of an integral"); return; }
+            list[used] = (char)letter;
+            list[used + 1] = 0;
+        } while (!syntax_error && is_command("land"));
+        if (is_char(ESCAPED + '\\')) next_token();
+    }
+    p = cursor;
+    while (isspace((unsigned char)*p)) p++;
+    if (syntax_error || !out->cases || strncmp(p, "{cases}", 7)) { syntax(shape); return; }
+    cursor = p + 7;
+    next_token();
+}
+
 /* Ritorna 1 se text comincia con \int, dopo eventuali \displaystyle. */
 static int starts_with_integral(const char *text) {
     syntax_error = NULL;
@@ -1562,7 +1896,7 @@ static int starts_with_integral(const char *text) {
  * convenzioni di 9j) e lo mette in *out. Ritorna 1 se riesce; altrimenti
  * ritorna 0 e syntax_error dice perché. */
 static int parse_integral_statement(const char *text, IntegralStatement *out) {
-    const char *misplaced = "il differenziale dx deve moltiplicare tutta la funzione integranda, una volta sola";
+    const char *misplaced = "the differential dx must multiply the whole integrand, exactly once";
     memset(out, 0, sizeof *out);
     syntax_error = NULL;
     cursor = text;
@@ -1572,7 +1906,7 @@ static int parse_integral_statement(const char *text, IntegralStatement *out) {
     /* \int e gli estremi, in qualsiasi ordine. Il differenziale si accende
      * prima del token che segue, che può già essere il dx. */
     next_token();
-    if (!is_command("int")) syntax("l'enunciato non comincia con \\int");
+    if (!is_command("int")) syntax("the statement does not begin with \\int");
     differential_open = 1;
     next_token();
     int has_lower = 0, has_upper = 0;
@@ -1581,7 +1915,7 @@ static int parse_integral_statement(const char *text, IntegralStatement *out) {
             next_token();
             has_lower = 1;
             int infinite = bound_infinity();
-            if (infinite == 2) syntax("\\infty senza segno come estremo inferiore: scrivere +\\infty oppure -\\infty");
+            if (infinite == 2) syntax("\\infty without a sign as lower limit: write +\\infty or -\\infty");
             else if (infinite) out->lower_infinite = infinite;
             else out->lower = parse_group();
         } else if (is_char('^') && !has_upper) {
@@ -1594,7 +1928,7 @@ static int parse_integral_statement(const char *text, IntegralStatement *out) {
             break;
         }
     }
-    if (has_lower != has_upper) syntax("un integrale definito vuole tutti e due gli estremi");
+    if (has_lower != has_upper) syntax("a definite integral needs both limits");
     out->definite = has_lower;
     if (differentials) syntax(misplaced);
 
@@ -1604,7 +1938,7 @@ static int parse_integral_statement(const char *text, IntegralStatement *out) {
     Node *integrand = parse_expr();
     differential_open = 0;
     int membership = is_command("in") ? 1 : is_command("notin") ? -1 : 0;
-    if (token.kind == T_COMMAND && !membership) syntax("comando LaTeX non supportato");
+    if (token.kind == T_COMMAND && !membership) syntax("LaTeX command not supported");
     if (!syntax_error) {
         const Node *last = integrand;
         while (last->kind == N_ADD || last->kind == N_SUB) last = last->b;
@@ -1618,7 +1952,7 @@ static int parse_integral_statement(const char *text, IntegralStatement *out) {
     /* Converge o no: \in \mathbb{R}, \notin \mathbb{R}, dopo un integrale
      * definito e fino alla fine. */
     if (membership && !syntax_error) {
-        if (!out->definite || !is_reals_text(cursor)) syntax("dopo un integrale, \\in e \\notin si scrivono solo con \\mathbb{R}, e solo per un integrale definito");
+        if (!out->definite || !is_reals_text(cursor)) syntax("after an integral, \\in and \\notin are written only with \\mathbb{R}, and only for a definite integral");
         out->membership = membership;
         cursor = "";
         next_token();
@@ -1627,7 +1961,7 @@ static int parse_integral_statement(const char *text, IntegralStatement *out) {
     /* Un integrale definito che vale +\infty o -\infty: come nel valore di
      * un limite (9i), il testo dopo il segno = è l'infinito e nient'altro. */
     int infinite = is_char('=') && out->definite ? infinity_text(cursor, cursor + strlen(cursor)) : 0;
-    if (infinite == 2) syntax("\\infty senza segno: scrivere +\\infty oppure -\\infty");
+    if (infinite == 2) syntax("\\infty without a sign: write +\\infty or -\\infty");
     if (infinite == 1 || infinite == -1) {
         out->answer_infinite = infinite;
         cursor = "";
@@ -1635,28 +1969,54 @@ static int parse_integral_statement(const char *text, IntegralStatement *out) {
     }
 
     /* La risposta, se c'è: per un integrale indefinito F + c, e la
-     * costante si stacca qui. */
+     * costante si stacca qui; oppure i casi, ognuno con la sua. */
     if (is_char('=')) {
         next_token();
-        Node *answer = parse_expr();
-        int indefinite = !out->definite;
-        if (token.kind == T_COMMAND) syntax("comando LaTeX non supportato");
-        if (syntax_error) {
-            /* L'errore c'è già: la costante non si cerca. */
-        } else if (indefinite && is_integration_constant(answer)) {
-            out->constant = answer->name;
-            answer = node_num(0);
-        } else if (indefinite && answer->kind == N_ADD && is_integration_constant(answer->b)) {
-            out->constant = answer->b->name;
-            answer = answer->a;
-        } else if (indefinite) {
-            syntax("manca la costante: un integrale indefinito si scrive F + c");
+        if (is_command("begin")) {
+            integral_cases(out);
+        } else {
+            Node *answer = parse_expr();
+            if (token.kind == T_COMMAND) syntax("LaTeX command not supported");
+            if (!syntax_error && !out->definite) answer = without_constant(answer, out);
+            out->answer = answer;
         }
-        if (out->constant && out->constant == out->variable) syntax("la costante di una primitiva deve essere una lettera diversa dalla variabile");
-        out->answer = answer;
+        if (out->constant && out->constant == out->variable) syntax("the constant of an antiderivative must be a letter different from the variable");
     }
-    if (token.kind != T_END) syntax("testo inatteso dopo l'enunciato");
+    if (token.kind != T_END) syntax("unexpected text after the statement");
     return syntax_error == NULL;
+}
+
+/* 9j-1. IL LIMITE DI UNA SUCCESSIONE DI INTEGRALI
+ *
+ *     \lim_{n \to +\infty} \int_{\frac{1}{n}}^{2\pi} \sin x \, dx = 0
+ *     \lim_{n \to \infty} \int_{1}^{+\infty} \frac{\sin(nx)}{x^{3}} e^{-n\sqrt{x}} \, dx
+ *
+ * Il pedice è quello di 9i, con l'indice n; ciò che segue è un enunciato su
+ * un integrale definito (9j), con n nella funzione o negli estremi, e il
+ * valore che quell'enunciato darebbe all'integrale è il valore del limite:
+ * un numero, +\infty o -\infty, oppure niente, e allora è una richiesta.
+ * "\in \mathbb{R}" e le risposte per casi non hanno senso per un limite, e
+ * sono errori. Che cosa vuol dire l'enunciato lo stabilisce il motore
+ * (30p). */
+
+/* 9j-1. Analizza text come limite di una successione di integrali (vedi
+ * sopra): mette il limite in *limit, con claim e value dal valore scritto, e
+ * l'integrale in *integral, come una richiesta (answer NULL). Ritorna 1 se
+ * riesce; altrimenti ritorna 0 e syntax_error dice perché. */
+static int parse_integral_limit(const char *text, LimitStatement *limit, IntegralStatement *integral) {
+    const char *shape = "the limit of a sequence of integrals is written \\lim_{n \\to +\\infty} \\int_{a}^{b} f \\, dx, followed by = and a "
+                        "number, +\\infty or -\\infty, or by nothing";
+    if (!parse_limit_statement(text, limit)) return 0;
+    if (!limit->integral) { syntax(shape); return 0; }
+    if (!parse_integral_statement(limit->integral, integral)) return 0;
+    if (!integral->definite || integral->membership || integral->cases) { syntax(shape); return 0; }
+    if (integral->variable == limit->variable) { syntax("the variable of integration must be a letter different from the index n"); return 0; }
+    limit->claim = integral->answer_infinite > 0 ? LIMIT_PLUS : integral->answer_infinite < 0 ? LIMIT_MINUS
+                   : integral->answer ? LIMIT_VALUE : LIMIT_ASKED;
+    limit->value = integral->answer;
+    integral->answer = NULL;
+    integral->answer_infinite = 0;
+    return 1;
 }
 
 /* Analizza text come enunciato su una successione definita per ricorrenza
@@ -1690,9 +2050,9 @@ static int parse_sequence_statement(const char *text, SequenceStatement *out) {
             out->since = given.rhs->kind == N_NUM ? given.rhs->value : -given.rhs->a->value;
         } else if (given.relation != REL_EQ && !(given.relation == REL_GT && given.lhs->kind == N_SEQ &&
                    given.rhs->kind == N_NUM && given.rhs->value == 0)) {
-            syntax("le ipotesi su una successione sono uguaglianze, più al massimo una della forma n \\ge numero");
+            syntax("the hypotheses on a sequence are equalities, plus at most one of the form n \\ge number");
         } else if (out->givens == MAX_GIVEN) {
-            syntax("troppe ipotesi su una successione");
+            syntax("too many hypotheses on a sequence");
         } else {
             out->given[out->givens++] = given;
         }
@@ -1700,16 +2060,16 @@ static int parse_sequence_statement(const char *text, SequenceStatement *out) {
         next_token();
     }
     if (is_command("implies") || is_command("Rightarrow") || is_command("Longrightarrow")) next_token();
-    else syntax("dopo le ipotesi su una successione serve \\implies e la tesi");
+    else syntax("after the hypotheses on a sequence, \\implies and the conclusion are needed");
 
     /* Le tesi. */
     for (;;) {
-        if (out->claims == MAX_CLAIMS) { syntax("troppe tesi su una successione"); break; }
+        if (out->claims == MAX_CLAIMS) { syntax("too many conclusions on a sequence"); break; }
         parse_comparison(&out->claim[out->claims++]);
         if (!is_command("land") && !is_command("wedge")) break;
         next_token();
     }
-    if (token.kind != T_END) syntax("testo inatteso dopo l'enunciato");
+    if (token.kind != T_END) syntax("unexpected text after the statement");
     return syntax_error == NULL;
 }
 
@@ -1822,8 +2182,8 @@ static int set_var_index(int name) {
     for (int i = 0; i < set_var_count; i++)
         if (set_var_name[i] == name) return i;
     if (set_var_count == (parts_world ? MAX_SET_LETTERS : MAX_SET_VARS)) {
-        syntax(parts_world ? "troppe lettere in un enunciato su relazioni o applicazioni tra parti: al massimo 12"
-                           : "troppi insiemi distinti in un enunciato: al massimo 4");
+        syntax(parts_world ? "too many letters in a statement on relations or maps between subsets: at most 12"
+                           : "too many distinct sets in a statement: at most 4");
         return 0;
     }
     set_var_name[set_var_count] = name;
@@ -1889,21 +2249,21 @@ static SetNode *set_primary(void) {
     if (token.kind == T_OPEN) {
         next_token();
         SetNode *inner = set_formula();
-        if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+        if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
         return inner;
     }
 
     /* 17r. Un'applicazione tra parti applicata, f(A). Una relazione tra
      * parti non è un insieme di cui si parli: se ne dice solo (A, B) \in G. */
     int rule = parts_world && token.kind == T_LETTER ? part_rule_find(token.ch) : -1;
-    if (rule >= 0 && part_rules[rule].arity == 2) syntax("una relazione tra parti si usa solo come (A, B) \\in G");
+    if (rule >= 0 && part_rules[rule].arity == 2) syntax("a relation between subsets is used only as (A, B) \\in G");
     if (rule >= 0 && part_rules[rule].arity == 1) {
         SetNode *node = set_node(SET_APPLY, NULL, NULL);
         node->var = rule;
         next_token();
-        if (token.kind == T_OPEN) next_token(); else syntax("un'applicazione tra parti va scritta con l'argomento tra parentesi, f(X)");
+        if (token.kind == T_OPEN) next_token(); else syntax("a map between subsets must be written with its argument in parentheses, f(X)");
         node->a = set_union();
-        if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+        if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
         return node;
     }
 
@@ -1925,27 +2285,27 @@ static SetNode *set_primary(void) {
     /* Insieme delle parti: \mathcal{P}( ... ). */
     if (is_command("mathcal")) {
         next_token();
-        expect_char('{', "dopo \\mathcal serve {P}");
-        if (token.kind != T_LETTER || token.ch != 'P') syntax("l'unico \\mathcal riconosciuto è \\mathcal{P}, l'insieme delle parti");
+        expect_char('{', "after \\mathcal, {P} is needed");
+        if (token.kind != T_LETTER || token.ch != 'P') syntax("the only \\mathcal recognized is \\mathcal{P}, the power set");
         next_token();
-        expect_char('}', "dopo \\mathcal serve {P}");
-        if (token.kind != T_OPEN) { syntax("dopo \\mathcal{P} serve l'argomento tra parentesi"); return set_node(SET_EMPTY, NULL, NULL); }
+        expect_char('}', "after \\mathcal, {P} is needed");
+        if (token.kind != T_OPEN) { syntax("after \\mathcal{P} the argument in parentheses is needed"); return set_node(SET_EMPTY, NULL, NULL); }
         next_token();
         SetNode *inner = set_formula();
-        if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+        if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
         return set_node(SET_POWER, inner, NULL);
     }
 
     /* La collezione \{\emptyset\}. */
     if (is_char(ESCAPED + '{')) {
         next_token();
-        if (!is_command("emptyset") && !is_command("varnothing")) syntax("tra \\{ e \\} è riconosciuto solo \\emptyset");
+        if (!is_command("emptyset") && !is_command("varnothing")) syntax("between \\{ and \\} only \\emptyset is recognized");
         next_token();
-        expect_char(ESCAPED + '}', "manca \\}");
+        expect_char(ESCAPED + '}', "\\} is missing");
         return set_node(SET_ONLY_EMPTY, NULL, NULL);
     }
 
-    syntax("enunciato sugli insiemi incompleto o simbolo inatteso");
+    syntax("incomplete statement on sets or unexpected symbol");
     return set_node(SET_EMPTY, NULL, NULL);
 }
 
@@ -1981,14 +2341,14 @@ static SetNode *set_union(void) {
  * token corrente è \mathcal, e ritorna l'indice della lettera. */
 static int parts_of(void) {
     next_token();
-    expect_char('{', "dopo \\mathcal serve {P}");
-    if (token.kind != T_LETTER || token.ch != 'P') syntax("l'unico \\mathcal riconosciuto è \\mathcal{P}, l'insieme delle parti");
+    expect_char('{', "after \\mathcal, {P} is needed");
+    if (token.kind != T_LETTER || token.ch != 'P') syntax("the only \\mathcal recognized is \\mathcal{P}, the power set");
     next_token();
-    expect_char('}', "dopo \\mathcal serve {P}");
-    if (token.kind == T_OPEN) next_token(); else syntax("dopo \\mathcal{P} serve l'insieme tra parentesi");
+    expect_char('}', "after \\mathcal, {P} is needed");
+    if (token.kind == T_OPEN) next_token(); else syntax("after \\mathcal{P} the set in parentheses is needed");
     int base = token.kind == T_LETTER && isupper(token.ch) ? set_var_index(token.ch) : 0;
-    if (token.kind == T_LETTER && isupper(token.ch)) next_token(); else syntax("dopo \\mathcal{P} serve la lettera di un insieme tra parentesi");
-    if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+    if (token.kind == T_LETTER && isupper(token.ch)) next_token(); else syntax("after \\mathcal{P} the letter of a set in parentheses is needed");
+    if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
     return base;
 }
 
@@ -2020,10 +2380,10 @@ static SetNode *parts_relation(void) {
         next_token();
         if (is_command("colon")) {
             next_token();
-            if (is_command("mathcal")) base = parts_of(); else syntax("in 17r un'applicazione va da \\mathcal{P}(S) a \\mathcal{P}(T)");
-            if (is_command("to")) next_token(); else syntax("in una dichiarazione f \\colon A \\to B manca \\to");
-            if (is_command("mathcal")) parts_of(); else syntax("in 17r un'applicazione va da \\mathcal{P}(S) a \\mathcal{P}(T)");
-            if (part_rule_count == MAX_PART_RULES) syntax("troppe relazioni e applicazioni tra parti in un enunciato");
+            if (is_command("mathcal")) base = parts_of(); else syntax("in 17r a map goes from \\mathcal{P}(S) to \\mathcal{P}(T)");
+            if (is_command("to")) next_token(); else syntax("in a declaration f \\colon A \\to B, \\to is missing");
+            if (is_command("mathcal")) parts_of(); else syntax("in 17r a map goes from \\mathcal{P}(S) to \\mathcal{P}(T)");
+            if (part_rule_count == MAX_PART_RULES) syntax("too many relations and maps between subsets in a statement");
             if (!syntax_error) part_rules[part_rule_count++] = (PartRule){name, 1, {0, 0}, base, NULL};
             return &parts_declared;
         }
@@ -2034,33 +2394,33 @@ static SetNode *parts_relation(void) {
                  * \mathcal{P}(S), e la barra. */
                 PartRule rule = {name, 2, {0, 0}, 0, NULL};
                 next_token();
-                if (token.kind == T_OPEN) next_token(); else syntax("una relazione tra parti si scrive G = \\{(X, Y) \\in \\mathcal{P}(S)^{2} \\mid ...\\}");
+                if (token.kind == T_OPEN) next_token(); else syntax("a relation between subsets is written G = \\{(X, Y) \\in \\mathcal{P}(S)^{2} \\mid ...\\}");
                 for (int i = 0; i < 2 && !syntax_error; i++) {
-                    if (token.kind != T_LETTER || part_rule_find(token.ch) >= 0) { syntax("le due componenti della coppia, in una relazione tra parti, sono due lettere"); break; }
+                    if (token.kind != T_LETTER || part_rule_find(token.ch) >= 0) { syntax("the two components of the pair, in a relation between subsets, are two letters"); break; }
                     rule.param[i] = set_var_index(token.ch);
                     next_token();
-                    if (i == 0) expect_char(',', "le due componenti della coppia, in una relazione tra parti, sono due lettere");
+                    if (i == 0) expect_char(',', "the two components of the pair, in a relation between subsets, are two letters");
                 }
-                if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
-                if (is_command("in")) next_token(); else syntax("in G = \\{(X, Y) \\in \\mathcal{P}(S)^{2} \\mid ...\\} manca \\in");
-                if (is_command("mathcal")) rule.base = parts_of(); else syntax("una relazione tra parti si scrive G = \\{(X, Y) \\in \\mathcal{P}(S)^{2} \\mid ...\\}");
+                if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
+                if (is_command("in")) next_token(); else syntax("in G = \\{(X, Y) \\in \\mathcal{P}(S)^{2} \\mid ...\\} \\in is missing");
+                if (is_command("mathcal")) rule.base = parts_of(); else syntax("a relation between subsets is written G = \\{(X, Y) \\in \\mathcal{P}(S)^{2} \\mid ...\\}");
                 if (is_command("times")) {
                     next_token();
-                    if (!is_command("mathcal") || parts_of() != rule.base) syntax("le due componenti di una relazione tra parti sono parti dello stesso insieme");
+                    if (!is_command("mathcal") || parts_of() != rule.base) syntax("the two components of a relation between subsets are subsets of the same set");
                 } else {
-                    expect_char('^', "una relazione tra parti si scrive G = \\{(X, Y) \\in \\mathcal{P}(S)^{2} \\mid ...\\}");
+                    expect_char('^', "a relation between subsets is written G = \\{(X, Y) \\in \\mathcal{P}(S)^{2} \\mid ...\\}");
                     int braces = is_char('{');
                     if (braces) next_token();
-                    if (token.kind != T_NUM || token.value != 2) syntax("di un insieme è riconosciuto solo il quadrato, A^{2}");
+                    if (token.kind != T_NUM || token.value != 2) syntax("of a set only the square, A^{2}, is recognized");
                     next_token();
-                    if (braces) expect_char('}', "manca }");
+                    if (braces) expect_char('}', "} is missing");
                 }
-                if (is_command("mid") || is_char(':')) next_token(); else syntax("in G = \\{(X, Y) \\in \\mathcal{P}(S)^{2} \\mid ...\\} manca \\mid");
+                if (is_command("mid") || is_char(':')) next_token(); else syntax("in G = \\{(X, Y) \\in \\mathcal{P}(S)^{2} \\mid ...\\} \\mid is missing");
                 rule.rule = set_formula();
-                expect_char(ESCAPED + '}', "manca \\}");
+                expect_char(ESCAPED + '}', "\\} is missing");
                 if (!syntax_error && (rule.param[0] == rule.param[1] || rule.param[0] == rule.base || rule.param[1] == rule.base || parts_rule_unfit(rule.rule)))
-                    syntax("la regola di una relazione tra parti ha due lettere diverse, diverse dall'insieme, e nessun quantificatore");
-                if (part_rule_count == MAX_PART_RULES) syntax("troppe relazioni e applicazioni tra parti in un enunciato");
+                    syntax("the rule of a relation between subsets has two different letters, different from the set, and no quantifier");
+                if (part_rule_count == MAX_PART_RULES) syntax("too many relations and maps between subsets in a statement");
                 if (!syntax_error) part_rules[part_rule_count++] = rule;
                 return &parts_declared;
             }
@@ -2082,7 +2442,7 @@ static SetNode *parts_relation(void) {
             if (closed && (negative || is_command("in"))) {
                 next_token();
                 int rule = token.kind == T_LETTER ? part_rule_find(token.ch) : -1;
-                if (rule < 0 || part_rules[rule].arity != 2) syntax("dopo (A, B) \\in serve una relazione tra parti, dichiarata con G = \\{(X, Y) \\in \\mathcal{P}(S)^{2} \\mid ...\\}");
+                if (rule < 0 || part_rules[rule].arity != 2) syntax("after (A, B) \\in a relation between subsets is needed, declared with G = \\{(X, Y) \\in \\mathcal{P}(S)^{2} \\mid ...\\}");
                 next_token();
                 SetNode *member = set_node(SET_PAIR_IN, first, second);
                 member->var = rule;
@@ -2125,7 +2485,7 @@ static SetNode *set_negation(void) {
         do {
             next_token();  /* supera il quantificatore, poi ogni virgola */
             if (token.kind != T_LETTER || (!isupper(token.ch) && !parts_world) || vars == MAX_SET_VARS) {
-                syntax("dopo \\exists o \\forall servono le lettere degli insiemi, non più di 4");
+                syntax("after \\exists or \\forall the letters of the sets are needed, at most 4");
                 return set_node(SET_EMPTY, NULL, NULL);
             }
             var[vars++] = set_var_index(token.ch);
@@ -2140,7 +2500,7 @@ static SetNode *set_negation(void) {
         } else if (is_command("in")) {
             next_token();
             SetNode *parts = set_primary();
-            if (parts->kind != SET_POWER) syntax("dopo \\in, in un quantificatore su insiemi, serve un insieme delle parti \\mathcal{P}(A)");
+            if (parts->kind != SET_POWER) syntax("after \\in, in a quantifier over sets, a power set \\mathcal{P}(A) is needed");
             limit = parts->a;
         }
 
@@ -2152,7 +2512,7 @@ static SetNode *set_negation(void) {
             node->a->a->kind == SET_VAR && node->a->a->var == var[0] && !part_rules[node->a->var].rule) {
             PartRule *rule = &part_rules[node->a->var];
             if (limit->var != rule->base || var[0] == rule->base || parts_rule_unfit(node->b))
-                syntax("la regola di un'applicazione tra parti vale su tutte le parti del suo dominio e non ha quantificatori");
+                syntax("the rule of a map between subsets holds on all the subsets of its domain and has no quantifiers");
             rule->param[0] = var[0];
             rule->rule = node->b;
             return &parts_declared;
@@ -2384,7 +2744,7 @@ static void reindex_apply(SetNode *n, int frees, int *used) {
         reindex_apply(n->b, frees, used);
         return;
     }
-    if (reindex_count == MAX_SET_LETTERS) { syntax("troppi quantificatori uno dentro l'altro in un enunciato sugli insiemi"); return; }
+    if (reindex_count == MAX_SET_LETTERS) { syntax("too many nested quantifiers in a statement on sets"); return; }
     int index = frees;
     for (int taken = 1; taken; ) {
         taken = 0;
@@ -2415,7 +2775,7 @@ static void parts_reindex(SetNode *root, int *free_map) {
     reindex_count = 0;
     used = frees;
     reindex_apply(root, frees, &used);
-    if (used > MAX_SET_VARS) { syntax("troppi insiemi distinti in un enunciato: al massimo 4"); return; }
+    if (used > MAX_SET_VARS) { syntax("too many distinct sets in a statement: at most 4"); return; }
 
     /* I nomi delle lettere nuove, dopo quelle libere. */
     for (int i = frees; i < used; i++) {
@@ -2571,7 +2931,7 @@ static void parts_reindex(SetNode *root, int *free_map) {
 
 /* Ritorna 1 se il numero value appartiene a set. */
 static int numbers_contain(const NumberSet *set, Frac value) {
-    if (set->integers && value.den != 1) return 0;
+    if (set->integers && !frac_is_int(value)) return 0;
     if (set->bounded) {
         int side = frac_cmp(value, frac_int(set->low));
         if (side < 0 || (side == 0 && set->strict)) return 0;
@@ -2766,12 +3126,12 @@ static NumberSet parse_numbers(void) {
 
     /* La lettera tra graffe. */
     int letter = 0;
-    if (!is_command("mathbb")) syntax("serve un insieme numerico, come \\mathbb{N} o \\mathbb{Q}");
+    if (!is_command("mathbb")) syntax("a numeric set is needed, such as \\mathbb{N} or \\mathbb{Q}");
     next_token();
-    expect_char('{', "dopo \\mathbb serve una lettera tra graffe");
+    expect_char('{', "after \\mathbb a letter in braces is needed");
     if (token.kind == T_LETTER) letter = token.ch;
     next_token();
-    expect_char('}', "dopo \\mathbb serve una lettera tra graffe");
+    expect_char('}', "after \\mathbb a letter in braces is needed");
 
     /* Il pedice 0 oppure l'apice +, con o senza graffe. */
     int zero = 0, plus = 0;
@@ -2782,9 +3142,9 @@ static NumberSet parse_numbers(void) {
         if (braces) next_token();
         if (subscript && token.kind == T_NUM && token.value == 0) zero = 1;
         else if (!subscript && is_char('+')) plus = 1;
-        else syntax("dopo un insieme numerico sono riconosciuti solo il pedice 0 e l'apice +");
+        else syntax("after a numeric set only the subscript 0 and the superscript + are recognized");
         next_token();
-        if (braces) expect_char('}', "manca }");
+        if (braces) expect_char('}', "} is missing");
     }
 
     /* Quale insieme è. \mathbb{N} parte da 1, \mathbb{N}_{0} da 0. */
@@ -2792,33 +3152,33 @@ static NumberSet parse_numbers(void) {
     else if (letter == 'Z' && !zero && !plus) set.integers = 1;
     else if ((letter == 'Q' || letter == 'R') && !zero) { set.bounded = set.strict = plus; set.reals = letter == 'R'; }
     else if (letter == 'C' && !zero && !plus && complex_wanted) set.reals = set.complex = 1;
-    else syntax("insieme numerico non trattato: sono ammessi \\mathbb{N}, \\mathbb{N}_{0}, \\mathbb{Z}, \\mathbb{Q}, \\mathbb{Q}^{+}, \\mathbb{R} e \\mathbb{R}^{+}, "
-                "e \\mathbb{C} dopo un quantificatore o in una dichiarazione f \\colon A \\to B");
+    else syntax("numeric set not handled: \\mathbb{N}, \\mathbb{N}_{0}, \\mathbb{Z}, \\mathbb{Q}, \\mathbb{Q}^{+}, \\mathbb{R} and \\mathbb{R}^{+} are allowed, and "
+                "\\mathbb{C} after a quantifier or in a declaration f \\colon A \\to B");
 
     /* I punti tolti. Devono appartenere all'insieme ed essere distinti: è
      * l'invariante di NumberSet. */
     while (is_command("setminus")) {
         next_token();
-        expect_char(ESCAPED + '{', "dopo \\setminus servono dei numeri tra \\{ e \\}");
+        expect_char(ESCAPED + '{', "after \\setminus numbers between \\{ and \\} are needed");
         for (;;) {
             Num value;
             Node *element = parse_expr();
             if (syntax_error) break;
-            if (!rat_number(eval(element), &value) || value.im.num != 0) { syntax("tra \\{ e \\} servono dei numeri"); break; }
+            if (!rat_number(eval(element), &value) || !frac_is_zero(value.im)) { syntax("between \\{ and \\} numbers are needed"); break; }
             if (set.holes == MAX_HOLES || !numbers_contain(&set, value.re)) {
-                syntax("i punti tolti con \\setminus devono appartenere all'insieme, essere distinti e non più di 4");
+                syntax("the points removed with \\setminus must belong to the set, be distinct and be at most 4");
                 break;
             }
             set.hole[set.holes++] = value.re;
             if (!is_char(',')) break;
             next_token();
         }
-        expect_char(ESCAPED + '}', "manca \\}");
+        expect_char(ESCAPED + '}', "\\} is missing");
     }
 
     /* Why: \mathbb{C} \setminus \{0\} non è il prodotto di due insiemi di
      * reali, e letto come coppia toglierebbe lo zero da ogni componente. */
-    if (set.complex && set.holes) syntax("\\mathbb{C} si legge solo intero, senza punti tolti");
+    if (set.complex && set.holes) syntax("\\mathbb{C} is read only whole, without removed points");
     set.end = consumed;
 
     /* Un insieme di interi privato del suo primo elemento comincia da quello
@@ -2931,7 +3291,7 @@ static char letter_taken[128];
 static int fresh_letter(void) {
     for (const char *c = "abcdfghjkmnpqrstuvwxyzABCDFGHJKLMNPQRSTUVWXYZ"; *c; c++)
         if (!letter_taken[(int)*c]) { letter_taken[(int)*c] = 1; return *c; }
-    syntax("le lettere non bastano per svolgere le definizioni dell'enunciato");
+    syntax("the letters are not enough to expand the definitions of the statement");
     return 'a';
 }
 
@@ -3044,7 +3404,7 @@ static size_t unfolded;
  * l'errore. */
 static void draft_add(const char *from, const char *to) {
     size_t length = (size_t)(to - from);
-    if (length >= sizeof draft - draft_length) { syntax("enunciato troppo lungo, una volta svolte le definizioni"); return; }
+    if (length >= sizeof draft - draft_length) { syntax("statement too long, once the definitions are expanded"); return; }
     memcpy(draft + draft_length, from, length);
     draft_length += length;
 }
@@ -3121,13 +3481,13 @@ static void draft_rewrite(const char *start, const char *end, const int *from, c
 static Formula *unfold(void) {
     char *text = arena_alloc(draft_length + 1);
     unfolded += draft_length;
-    if (unfolded > MAX_UNFOLDED) syntax("enunciato troppo lungo, una volta svolte le definizioni");
+    if (unfolded > MAX_UNFOLDED) syntax("statement too long, once the definitions are expanded");
     if (!text || syntax_error) text = "";
     else { memcpy(text, draft, draft_length); text[draft_length] = 0; }
 
     Detour detour = detour_begin(text);
     Formula *node = logic_formula();
-    if (token.kind != T_END) syntax("testo inatteso dopo una definizione svolta");
+    if (token.kind != T_END) syntax("unexpected text after an expanded definition");
     detour_end(detour);
     return node;
 }
@@ -3146,19 +3506,19 @@ static NumberSet parse_side(void) {
     if (token.kind != T_OPEN) return parse_numbers();
     next_token();
     NumberSet set = parse_numbers();
-    if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+    if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
     return set;
 }
 
 /* Legge l'apice di un quadrato cartesiano, ^2 oppure ^{2}. */
 static void parse_square(void) {
-    if (!is_char('^')) { syntax("serve un insieme di coppie: A \\times B oppure A^{2}"); return; }
+    if (!is_char('^')) { syntax("a set of pairs is needed: A \\times B or A^{2}"); return; }
     next_token();
     int braces = is_char('{');
     if (braces) next_token();
-    if (token.kind != T_NUM || token.value != 2 || token.digits != 1) syntax("di un insieme è riconosciuto solo il quadrato, A^{2}");
+    if (token.kind != T_NUM || token.value != 2 || token.digits != 1) syntax("of a set only the square, A^{2}, is recognized");
     next_token();
-    if (braces) expect_char('}', "manca }");
+    if (braces) expect_char('}', "} is missing");
 }
 
 /* pairs := side \times side | side '^' 2
@@ -3175,14 +3535,32 @@ static void parse_pairs(NumberSet *side) {
     parse_square();
 }
 
+/* Aggiunge la lettera legata letter a set->bound, se non c'è già.
+ *
+ * Why una volta sola: lo svolgimento di (s, t) \in R dà a ogni lettera
+ * dell'elenco un nome nuovo, e lo mette al posto di quella lettera in tutta
+ * la regola. Una lettera legata da due quantificatori, come p in
+ * \exists p\ (p \mid x) \land \exists p\ (p \mid y), elencata due volte
+ * riceveva due nomi: il testo riscritto usava il primo, l'albero sostituito
+ * il secondo nel quantificatore e il primo nel corpo, e i due svolgimenti
+ * non coincidevano. Un nome solo per tutte e due è corretto: ogni
+ * quantificatore lega ancora le sue occorrenze, e le lettere libere della
+ * regola (le due componenti, i simboli dichiarati) non sono toccate. Una
+ * regola che lega anche una delle due componenti, come x = 1 \lor
+ * \exists x\ (y = x), resta rifiutata: lì il controllo dello svolgimento
+ * (logic_member()) trova due formule diverse. */
+static void bound_add(PairSet *set, int letter) {
+    for (int i = 0; i < set->bounds; i++)
+        if (set->bound[i] == letter) return;
+    if (set->bounds == MAX_RENAMED) { syntax("too many bound letters in the rule of a relation"); return; }
+    set->bound[set->bounds++] = letter;
+}
+
 /* Aggiunge a set->bound l'indice di ogni somma o prodotto dell'espressione
  * node. */
 static void bound_indices(const Node *node, PairSet *set) {
     if (!node) return;
-    if (node->kind == N_BIGOP) {
-        if (set->bounds == MAX_RENAMED) { syntax("troppe lettere legate nella regola di una relazione"); return; }
-        set->bound[set->bounds++] = node->name;
-    }
+    if (node->kind == N_BIGOP) bound_add(set, node->name);
     bound_indices(node->a, set);
     bound_indices(node->b, set);
     bound_indices(node->c, set);
@@ -3192,10 +3570,7 @@ static void bound_indices(const Node *node, PairSet *set) {
  * dei quantificatori e gli indici delle somme. */
 static void bound_letters(const Formula *f, PairSet *set) {
     if (!f) return;
-    if (f->kind == F_FORALL || f->kind == F_EXISTS) {
-        if (set->bounds == MAX_RENAMED) { syntax("troppe lettere legate nella regola di una relazione"); return; }
-        set->bound[set->bounds++] = f->variable;
-    }
+    if (f->kind == F_FORALL || f->kind == F_EXISTS) bound_add(set, f->variable);
     bound_indices(f->left, set);
     bound_indices(f->right, set);
     bound_letters(f->a, set);
@@ -3270,16 +3645,16 @@ static int part_find(const PartName *part, int count, int letter, long long inde
 /* 17t-1. Legge un nome: lettera [ '_' cifra | '_' '{' cifra '}' ]. */
 static PartName parse_part_name(void) {
     PartName name = {token.ch, 0};
-    if (token.kind != T_LETTER) { syntax("in una relazione tra coppie le componenti sono lettere, anche con un pedice di una cifra"); return name; }
+    if (token.kind != T_LETTER) { syntax("in a relation between pairs the components are letters, possibly with a one-digit subscript"); return name; }
     next_token();
     if (!is_char('_')) return name;
     next_token();
     int braces = is_char('{');
     if (braces) next_token();
-    if (token.kind != T_NUM || token.digits != 1 || token.value < 1) syntax("in una relazione tra coppie il pedice di una componente è una cifra");
+    if (token.kind != T_NUM || token.digits != 1 || token.value < 1) syntax("in a relation between pairs the subscript of a component is a digit");
     name.index = (int)token.value;
     next_token();
-    if (braces) expect_char('}', "manca }");
+    if (braces) expect_char('}', "} is missing");
     return name;
 }
 
@@ -3290,7 +3665,7 @@ static void parse_pair_side(NumberSet *side) {
     if (open) next_token();
     parse_pairs(side);
     if (open && token.kind == T_CLOSE) next_token();
-    else if (open) syntax("manca la parentesi chiusa");
+    else if (open) syntax("the closing parenthesis is missing");
 }
 
 /* 17t-1. Aggiunge alla bozza il testo [start, end) in cui ogni nome part[i],
@@ -3380,8 +3755,8 @@ static void bound_letters(const Formula *f, PairSet *set);
  * width già scritti, e lo registra in pair_sets[]. start è l'inizio della
  * dichiarazione. */
 static Formula *logic_pairs_of_pairs(PairSet *set, const char *start) {
-    static const char shape[] = "una relazione tra coppie si scrive R = \\{((x_{1}, y_{1}), (x_{2}, y_{2})) \\in (A \\times B)^{2} \\mid ...\\}, "
-                                "e tra numeri complessi R = \\{(a + ib, c + id) \\in A^{2} \\mid ...\\}";
+    static const char shape[] = "a relation between pairs is written R = \\{((x_{1}, y_{1}), (x_{2}, y_{2})) \\in (A \\times B)^{2} \\mid "
+                                "...\\}, and between complex numbers R = \\{(a + ib, c + id) \\in A^{2} \\mid ...\\}";
     PartName part[4];
 
     /* Le quattro componenti: il token corrente è la seconda parentesi, o la
@@ -3424,11 +3799,11 @@ static Formula *logic_pairs_of_pairs(PairSet *set, const char *start) {
         if (is_command("times")) next_token(); else syntax(shape);
     }
     if (is_command("mid") || is_char(':')) next_token(); else syntax(shape);
-    if (scope_count) syntax("una relazione si dichiara tra le ipotesi, fuori dai quantificatori");
-    else if (pair_set_find(set->name) || map_find(set->name)) syntax("la stessa lettera è dichiarata due volte");
-    else if (pair_set_count == MAX_PAIR_SETS) syntax("troppe relazioni dichiarate in un enunciato");
+    if (scope_count) syntax("a relation is declared among the hypotheses, outside the quantifiers");
+    else if (pair_set_find(set->name) || map_find(set->name)) syntax("the same letter is declared twice");
+    else if (pair_set_count == MAX_PAIR_SETS) syntax("too many relations declared in a statement");
     for (int i = 0; i < 4; i++)
-        if (part_find(part, i, part[i].letter, part[i].index) >= 0) syntax("le componenti di una relazione tra coppie devono avere nomi diversi");
+        if (part_find(part, i, part[i].letter, part[i].index) >= 0) syntax("the components of a relation between pairs must have different names");
     if (syntax_error) return logic_nothing(start);
 
     /* La regola, letta una volta com'è scritta: per sapere dove finisce, e
@@ -3436,7 +3811,7 @@ static Formula *logic_pairs_of_pairs(PairSet *set, const char *start) {
     const char *from = token.start;
     const Formula *written = logic_formula();
     const char *to = consumed;
-    expect_char(ESCAPED + '}', "manca \\}");
+    expect_char(ESCAPED + '}', "\\} is missing");
     if (syntax_error) return logic_nothing(start);
 
     /* Lettere nuove per le componenti, e la regola riscritta con loro, letta
@@ -3452,14 +3827,14 @@ static Formula *logic_pairs_of_pairs(PairSet *set, const char *start) {
     for (int i = 0; i < 4; i++) if (!scope_push((Bound){set->letter[i], &set->numbers[i]})) break;
     set->condition = logic_formula();
     scope_count = 0;
-    if (token.kind != T_END) syntax("testo inatteso dopo una definizione svolta");
+    if (token.kind != T_END) syntax("unexpected text after an expanded definition");
     detour_end(detour);
     set->start = text;
     set->end = text + draft_length;
 
     /* Il controllo della riscrittura (17t-1). */
     if (!syntax_error && !formula_parts_renamed(written, set->condition, part, set->letter, 4))
-        syntax("la riscrittura delle componenti di una relazione tra coppie, ricontrollata, non dà la stessa formula");
+        syntax("the rewriting of the components of a relation between pairs, rechecked, does not give the same formula");
     bound_letters(set->condition, set);
     if (!syntax_error) pair_sets[pair_set_count++] = *set;
     return formula_node(F_MAP, NULL, NULL, start);
@@ -3484,7 +3859,7 @@ static int plus_follows(void) {
  * start l'inizio della dichiarazione. Le due lettere dopo la barra devono
  * essere quelle del numero, nello stesso ordine. */
 static Formula *logic_complex_set(int name, const char *start) {
-    static const char shape[] = "un insieme di numeri complessi si scrive A = \\{a + ib \\mid a, b \\in S\\}, con S un insieme numerico";
+    static const char shape[] = "a set of complex numbers is written A = \\{a + ib \\mid a, b \\in S\\}, with S a numeric set";
     int letter[2] = {token.ch, 0};
     next_token();
     if (is_char('+')) next_token(); else syntax(shape);
@@ -3498,11 +3873,11 @@ static Formula *logic_complex_set(int name, const char *start) {
     }
     if (is_command("in")) next_token(); else syntax(shape);
     NumberSet part = parse_numbers();
-    expect_char(ESCAPED + '}', "manca \\}");
+    expect_char(ESCAPED + '}', "\\} is missing");
     if (letter[0] == letter[1] || letter[0] == 'i') syntax(shape);
-    else if (scope_count) syntax("un insieme si dichiara tra le ipotesi, fuori dai quantificatori");
-    else if (pair_set_find(name) || map_find(name) || complex_set_find(name)) syntax("la stessa lettera è dichiarata due volte");
-    else if (complex_set_count == MAX_PAIR_SETS) syntax("troppi insiemi di numeri complessi dichiarati in un enunciato");
+    else if (scope_count) syntax("a set is declared among the hypotheses, outside the quantifiers");
+    else if (pair_set_find(name) || map_find(name) || complex_set_find(name)) syntax("the same letter is declared twice");
+    else if (complex_set_count == MAX_PAIR_SETS) syntax("too many sets of complex numbers declared in a statement");
     if (!syntax_error) complex_sets[complex_set_count++] = (ComplexSet){name, part};
     return formula_node(F_MAP, NULL, NULL, start);
 }
@@ -3525,14 +3900,14 @@ static Formula *logic_pair_set(int name, const char *start) {
     /* (x, y) \in A \times B, e la barra; con una seconda parentesi, una
      * relazione tra coppie (17t). */
     if (token.kind == T_LETTER && plus_follows()) return logic_complex_set(name, start);
-    if (token.kind == T_OPEN) next_token(); else syntax("una relazione data da una regola si scrive R = \\{(x, y) \\in A \\times B \\mid ...\\}");
+    if (token.kind == T_OPEN) next_token(); else syntax("a relation given by a rule is written R = \\{(x, y) \\in A \\times B \\mid ...\\}");
     if (token.kind == T_OPEN || (token.kind == T_LETTER && plus_follows())) {
         set.width = 2;
         set.complex = token.kind == T_LETTER;
         return logic_pairs_of_pairs(&set, start);
     }
-    static const char components[] = "le due componenti della coppia, in una relazione data da una regola, devono essere due lettere, o due coppie di "
-                                     "lettere (17t): i numeri complessi scritti a + ib non sono trattati";
+    static const char components[] = "the two components of the pair, in a relation given by a rule, must be two letters, or two pairs of letters "
+                                     "(17t): complex numbers written a + ib are not handled";
     for (int i = 0; i < 2 && !syntax_error; i++) {
         if (token.kind != T_LETTER) { syntax(components); break; }
         set.letter[i] = token.ch;
@@ -3540,16 +3915,16 @@ static Formula *logic_pair_set(int name, const char *start) {
         if (i == 0) expect_char(',', components);
     }
     if (token.kind == T_CLOSE) next_token(); else syntax(components);
-    if (is_command("in")) next_token(); else syntax("in R = \\{(x, y) \\in A \\times B \\mid ...\\} manca \\in");
+    if (is_command("in")) next_token(); else syntax("in R = \\{(x, y) \\in A \\times B \\mid ...\\} \\in is missing");
     parse_pairs(set.numbers);
-    if (is_command("mid") || is_char(':')) next_token(); else syntax("in R = \\{(x, y) \\in A \\times B \\mid ...\\} manca \\mid");
+    if (is_command("mid") || is_char(':')) next_token(); else syntax("in R = \\{(x, y) \\in A \\times B \\mid ...\\} \\mid is missing");
 
     /* Una dichiarazione sta fuori dai quantificatori: la sua regola non può
      * dipendere da una lettera che cambia. */
-    if (scope_count) syntax("una relazione si dichiara tra le ipotesi, fuori dai quantificatori");
-    else if (set.letter[0] == set.letter[1]) syntax("le due componenti della coppia devono essere due lettere diverse");
-    else if (pair_set_find(name) || map_find(name)) syntax("la stessa lettera è dichiarata due volte");
-    else if (pair_set_count == MAX_PAIR_SETS) syntax("troppe relazioni dichiarate in un enunciato");
+    if (scope_count) syntax("a relation is declared among the hypotheses, outside the quantifiers");
+    else if (set.letter[0] == set.letter[1]) syntax("the two components of the pair must be two different letters");
+    else if (pair_set_find(name) || map_find(name)) syntax("the same letter is declared twice");
+    else if (pair_set_count == MAX_PAIR_SETS) syntax("too many relations declared in a statement");
 
     /* La condizione, con le due lettere visibili. */
     set.start = token.start;
@@ -3557,7 +3932,7 @@ static Formula *logic_pair_set(int name, const char *start) {
     set.condition = logic_formula();
     scope_count = 0;
     set.end = consumed;
-    expect_char(ESCAPED + '}', "manca \\}");
+    expect_char(ESCAPED + '}', "\\} is missing");
     bound_letters(set.condition, &set);
     if (!syntax_error) pair_sets[pair_set_count++] = set;
     return formula_node(F_MAP, NULL, NULL, start);
@@ -3592,7 +3967,7 @@ static int member_is_plain(const Node *argument, const NumberSet *numbers, int *
         if (numbers_equal(variable->numbers, numbers)) *letter = argument->name;
         return numbers_subset(variable->numbers, numbers);
     }
-    return node_is_numeral(argument) && rat_number(eval(argument), &value) && value.im.num == 0 && numbers_contain(numbers, value.re);
+    return node_is_numeral(argument) && rat_number(eval(argument), &value) && frac_is_zero(value.im) && numbers_contain(numbers, value.re);
 }
 
 /* IL CONTROLLO DELLO SVOLGIMENTO (17j)
@@ -3810,7 +4185,7 @@ static Formula *logic_member(const char *start) {
     const Formula *core = plain[0] && plain[1] ? atom : atom->kind == F_AND ? atom->b : NULL;
     alike_count = 0;
     if (!syntax_error && (!core || !formula_alike(core, formula_substitute(set->condition, letter, tree, count))))
-        syntax("lo svolgimento di una relazione, rifatto in un secondo modo, non dà la stessa formula");
+        syntax("the expansion of a relation, redone in a second way, does not give the same formula");
 
     /* Chi afferma l'appartenenza afferma che le lettere scritte da sole
      * stanno nel loro insieme: lo si annota per 17m. */
@@ -3962,7 +4337,7 @@ static Formula *logic_pair_member(const char *start) {
         if (!alone[i]) continue;
         PairVariable *v = pair_variable_for(alone[i], &set->numbers[2 * i], set->complex);
         if (!v) {
-            syntax("una lettera scritta al posto di una coppia deve variare tra le coppie, e non essere usata anche come numero");
+            syntax("a letter written in place of a pair must vary among the pairs, and not also be used as a number");
             return logic_nothing(start);
         }
         for (int k = 0; k < 2; k++) {
@@ -4019,7 +4394,7 @@ static Formula *logic_pair_member(const char *start) {
     const Formula *core = all_plain ? atom : atom->kind == F_AND ? atom->b : NULL;
     alike_count = 0;
     if (!syntax_error && (!core || !formula_alike(core, formula_substitute(set->condition, letter, tree, count))))
-        syntax("lo svolgimento di una relazione, rifatto in un secondo modo, non dà la stessa formula");
+        syntax("the expansion of a relation, redone in a second way, does not give the same formula");
 
     /* Chi afferma l'appartenenza afferma che la lettera di una coppia
      * scritta da sola sta tra le coppie della relazione: lo si annota per
@@ -4040,9 +4415,9 @@ static Formula *logic_pair_member(const char *start) {
 static Formula *logic_unique(const char *start) {
     next_token();
     int name = token.ch;
-    if (token.kind != T_LETTER) syntax("dopo \\exists! servono una lettera, \\in e un insieme numerico");
+    if (token.kind != T_LETTER) syntax("after \\exists! a letter, \\in and a numeric set are needed");
     next_token();
-    if (is_command("in")) next_token(); else syntax("dopo \\exists! servono una lettera, \\in e un insieme numerico");
+    if (is_command("in")) next_token(); else syntax("after \\exists! a letter, \\in and a numeric set are needed");
     NumberSet numbers = parse_numbers();
 
     /* Dove comincia e dove finisce P. */
@@ -4088,7 +4463,7 @@ static Formula *logic_unique(const char *start) {
     alike_count = 0;
     if (!syntax_error && (!step || step->kind != F_IMPLIES || !formula_alike(both->a, condition) ||
                           !formula_alike(step->a, formula_substitute(condition, &name, tree, 1))))
-        syntax("lo svolgimento di \\exists!, rifatto in un secondo modo, non dà la stessa formula");
+        syntax("the expansion of \\exists!, redone in a second way, does not give the same formula");
     return whole;
 }
 
@@ -4195,7 +4570,7 @@ static void pair_side_text(char **out, size_t *length, const char *from, const c
     if (explicit) n = snprintf(piece, sizeof piece, "%.*s", (int)(to - from), from);
     else if (node->kind == N_VAR) n = snprintf(piece, sizeof piece, "%c", node->name);
     else n = snprintf(piece, sizeof piece, "%.*s_{%d}", (int)(to - from), from, k + 1);
-    if (n < 0 || (size_t)n >= sizeof piece || *length + (size_t)n + 8 > 400) { syntax("componente di una coppia troppo lunga"); return; }
+    if (n < 0 || (size_t)n >= sizeof piece || *length + (size_t)n + 8 > 400) { syntax("component of a pair too long"); return; }
     memcpy(*out + *length, piece, (size_t)n);
     *length += (size_t)n;
 }
@@ -4227,7 +4602,7 @@ static Formula *pair_comparison(const char *start, const char *left_end, Node **
             right[1] = parse_expr();
             span[1][1] = consumed;
             if (token.kind == T_CLOSE) { next_token(); explicit = 1; }
-            else syntax("manca la parentesi chiusa");
+            else syntax("the closing parenthesis is missing");
         }
         if (!explicit && !syntax_error) parser_restore(before);
         else if (!explicit) return logic_nothing(start);
@@ -4235,7 +4610,7 @@ static Formula *pair_comparison(const char *start, const char *left_end, Node **
     const char *right_start = token.start;
     if (!explicit) {
         Node *whole = parse_expr();
-        if (!syntax_error && !pair_parts(whole, right)) syntax("una coppia si confronta solo con un'altra coppia");
+        if (!syntax_error && !pair_parts(whole, right)) syntax("a pair is compared only with another pair");
         span[0][1] = span[1][1] = consumed;
     }
     if (syntax_error) return logic_nothing(start);
@@ -4281,13 +4656,13 @@ static Formula *pair_comparison(const char *start, const char *left_end, Node **
 static Formula *logic_iterate(int name, Node *times, const char *start) {
     Node *inner = NULL;
     next_token();
-    if (token.kind != T_LETTER || token.ch != name) syntax("dopo f^{n} = serve f, oppure f \\circ f^{m}");
+    if (token.kind != T_LETTER || token.ch != name) syntax("after f^{n} = f is needed, or f \\circ f^{m}");
     next_token();
     if (!syntax_error && is_command("circ")) {
         next_token();
-        if (token.kind != T_LETTER || token.ch != name) syntax("dopo f \\circ serve la stessa applicazione, f^{m}");
+        if (token.kind != T_LETTER || token.ch != name) syntax("after f \\circ the same map is needed, f^{m}");
         next_token();
-        if (!is_char('^')) syntax("dopo f \\circ serve un'iterata di f, f^{m}");
+        if (!is_char('^')) syntax("after f \\circ an iterate of f is needed, f^{m}");
         next_token();
         inner = parse_group();
     }
@@ -4372,7 +4747,7 @@ static Formula *logic_unary(void) {
         do {
             next_token();  /* supera il quantificatore, poi ogni virgola */
             if (token.kind != T_LETTER) {
-                syntax("dopo un quantificatore servono delle lettere separate da virgole");
+                syntax("after a quantifier letters separated by commas are needed");
                 break;
             }
             if (!work_reserve((void **)&name, &name_capacity, (size_t)names + 1, sizeof *name)) {
@@ -4391,7 +4766,7 @@ static Formula *logic_unary(void) {
         memset(numbers, 0, number_count * sizeof *numbers);
         int stated = is_command("in") || !pair_set_count, first_pair = pair_variable_count;
         if (stated) {
-            if (!is_command("in")) syntax("dopo le lettere di un quantificatore servono \\in e un insieme numerico");
+            if (!is_command("in")) syntax("after the letters of a quantifier \\in and a numeric set are needed");
             next_token();
 
             /* 17t-2. Un insieme di coppie, A \times B o A^{2}, o (17t-4) un
@@ -4421,7 +4796,7 @@ static Formula *logic_unary(void) {
                 }
                 memset(numbers, 0, number_count * sizeof *numbers);
                 for (int i = 0; i < names; i++)
-                    if (!pair_variable_add(name[i], &numbers[i], side, complex || complex_numbers)) syntax("troppe lettere che stanno per una coppia");
+                    if (!pair_variable_add(name[i], &numbers[i], side, complex || complex_numbers)) syntax("too many letters standing for a pair");
             }
             for (int i = 1; i < names && numbers[0].start; i++) numbers[i] = numbers[0];
         }
@@ -4440,9 +4815,9 @@ static Formula *logic_unary(void) {
          * non deve essere stata usata anche come numero. */
         for (int i = 0; i < names && !syntax_error; i++) {
             const PairVariable *pair = pair_variable_find(name[i], &numbers[i]);
-            if (pair && numbers[i].start) syntax("una lettera è usata sia come coppia sia come numero");
+            if (pair && numbers[i].start) syntax("a letter is used both as a pair and as a number");
             else if (!stated && ((!numbers[i].start && !pair) || !imposes_membership(node, kind == F_FORALL, name[i])))
-                syntax("un quantificatore senza insieme è ammesso solo se la condizione obbliga la lettera a stare in un insieme, con un'appartenenza a una relazione dichiarata");
+                syntax("a quantifier without a set is allowed only if the condition forces the letter to be in a set, by membership in a declared relation");
         }
 
         /* \forall a, b è \forall a \forall b: un nodo per lettera, costruiti
@@ -4479,14 +4854,14 @@ static Formula *logic_unary(void) {
     if (is_command("begin")) {
         Formula *node = NULL;
         for (int closing = 0; closing < 2 && !syntax_error; closing++) {
-            if (!is_command(closing ? "end" : "begin")) { syntax("sistema \\begin{cases} ... \\end{cases} scritto male"); break; }
+            if (!is_command(closing ? "end" : "begin")) { syntax("malformed system \\begin{cases} ... \\end{cases}"); break; }
             next_token();
-            expect_char('{', "dopo \\begin e \\end serve {cases}");
+            expect_char('{', "after \\begin and \\end {cases} is needed");
             for (const char *word = "cases"; *word && !syntax_error; word++) {
-                if (token.kind != T_LETTER || token.ch != *word) syntax("di \\begin{...} è riconosciuto solo cases");
+                if (token.kind != T_LETTER || token.ch != *word) syntax("of \\begin{...} only cases is recognized");
                 next_token();
             }
-            expect_char('}', "dopo \\begin e \\end serve {cases}");
+            expect_char('}', "after \\begin and \\end {cases} is needed");
             if (closing) break;
             node = logic_formula();
             while (!syntax_error && is_char(ESCAPED + '\\')) {
@@ -4523,18 +4898,18 @@ static Formula *logic_unary(void) {
              * due argomenti non sono trattate. */
             int complex_domain = !symbol && domain[0].complex;
             if (!symbol && !syntax_error && pairs_second(&domain[0], &domain[1]) && !complex_domain)
-                syntax("un'applicazione di due argomenti, f \\colon A \\times B \\to C, non è trattata: si leggono solo le "
-                       "operazioni scritte con un simbolo, x \\ast y, e le applicazioni di \\mathbb{C}");
+                syntax("a map of two arguments, f \\colon A \\times B \\to C, is not handled: only operations written with "
+                       "a symbol, x \\ast y, and maps of \\mathbb{C} are read");
             if (is_command("to") || is_command("rightarrow") || is_command("longrightarrow")) next_token();
-            else syntax("in una dichiarazione f \\colon A \\to B manca \\to");
+            else syntax("in a declaration f \\colon A \\to B, \\to is missing");
             complex_wanted = !symbol;
             NumberSet codomain = parse_numbers(), second;
             complex_wanted = 0;
 
             /* 17s. A valori in coppie: due applicazioni, una per componente. */
             int paired = !symbol && pairs_second(&codomain, &second);
-            if (map_find(name) || pair_set_find(name)) syntax("la stessa applicazione è dichiarata due volte");
-            else if (map_count + 1 + paired > MAX_MAPS) syntax("troppe applicazioni dichiarate in un enunciato");
+            if (map_find(name) || pair_set_find(name)) syntax("the same map is declared twice");
+            else if (map_count + 1 + paired > MAX_MAPS) syntax("too many maps declared in a statement");
             else if (!syntax_error) {
                 int binary = symbol != 0 || complex_domain;
                 maps[map_count++] = (Map){name, domain[0], codomain, 0, NULL, binary, domain[1], 0, 0, {{0}}, paired ? PAIR_NAMES + name : 0, 0, 0, 0, 0};
@@ -4609,7 +4984,7 @@ static Formula *logic_unary(void) {
             letters[count++] = token.ch;
             next_token();
         }
-        if (!is_command("in")) { syntax("dopo delle lettere separate da virgole servono \\in e un insieme numerico"); free(letters); return logic_nothing(start); }
+        if (!is_command("in")) { syntax("after letters separated by commas \\in and a numeric set are needed"); free(letters); return logic_nothing(start); }
         next_token();
         NumberSet numbers = parse_numbers();
         Formula *all = NULL;
@@ -4645,7 +5020,7 @@ static Formula *logic_unary(void) {
         next_token();
         Node *right = parse_expr(), *divisor = left;
         if (congruence) {
-            if (is_command("pmod")) next_token(); else syntax("dopo a \\equiv b serve il modulo, scritto \\pmod{m}");
+            if (is_command("pmod")) next_token(); else syntax("after a \\equiv b the modulus is needed, written \\pmod{m}");
             divisor = parse_group();
             right = node_new(N_SUB, left, right);
         }
@@ -4680,13 +5055,13 @@ static Formula *logic_unary(void) {
     if (token.kind == T_OPEN) {
         next_token();
         Formula *inner = logic_formula();
-        if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+        if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
         return inner;
     }
 
     /* 17f. Nient'altro è una condizione. Se l'espressione era illeggibile si
      * riporta quell'errore, che è il più preciso. */
-    syntax(problem ? problem : "dopo un'espressione serve una relazione: =, \\neq, <, >, \\le, \\ge");
+    syntax(problem ? problem : "after an expression a relation is needed: =, \\neq, <, >, \\le, \\ge");
     Formula *nothing = formula_node(F_EQUAL, NULL, NULL, start);
     nothing->left = nothing->right = node_num(0);
     return nothing;
@@ -4783,16 +5158,16 @@ static Formula *logic_statement(void) {
     if (!is_char(ESCAPED + '{')) return logic_formula();
     next_token();
     int name = token.ch;
-    if (token.kind != T_LETTER) syntax("in \\{x \\in A \\mid ...\\} dopo \\{ serve una lettera");
+    if (token.kind != T_LETTER) syntax("in \\{x \\in A \\mid ...\\} a letter is needed after \\{");
     next_token();
-    if (!is_command("in")) syntax("in \\{x \\in A \\mid ...\\} dopo la lettera servono \\in e un insieme numerico");
+    if (!is_command("in")) syntax("in \\{x \\in A \\mid ...\\} after the letter \\in and a numeric set are needed");
     next_token();
     NumberSet numbers = parse_numbers();
-    if (is_command("mid") || is_char(':')) next_token(); else syntax("in \\{x \\in A \\mid ...\\} manca \\mid");
+    if (is_command("mid") || is_char(':')) next_token(); else syntax("in \\{x \\in A \\mid ...\\} \\mid is missing");
     Formula *node = formula_node(F_SOLVE, logic_formula(), NULL, start);
     node->variable = name;
     node->numbers = numbers;
-    expect_char(ESCAPED + '}', "manca \\}");
+    expect_char(ESCAPED + '}', "\\} is missing");
     return node;
 }
 
@@ -4837,7 +5212,7 @@ static int argument_in(const Node *node, const NumberSet *domain) {
         term_check(node);
         return inner && numbers_subset(&inner->codomain, domain);
     }
-    return node_is_numeral(node) && rat_number(eval(node), &value) && value.im.num == 0 && numbers_contain(domain, value.re);
+    return node_is_numeral(node) && rat_number(eval(node), &value) && frac_is_zero(value.im) && numbers_contain(domain, value.re);
 }
 
 static void term_check(const Node *node) {
@@ -4851,16 +5226,16 @@ static void term_check(const Node *node) {
          * non cambia nulla: ciò che dimostrano vale per ogni valore, e ciò
          * che smentiscono è un polinomio a coefficienti razionali che non
          * si annulla, e in e non si annulla perché e è trascendente. */
-        if (node->name != VAR_PI && node->name != 'e' && !scope_find(node->name)) fail("negli enunciati con quantificatori ogni lettera deve essere quantificata");
+        if (node->name != VAR_PI && node->name != 'e' && !scope_find(node->name)) fail("in statements with quantifiers every letter must be quantified");
         return;
     case N_APPLY: {
         const Map *map = map_find(node->name);
-        if (node->c && map->iterates != 3) fail("un'iterata f^{n} è usata senza la sua definizione: f^{c} = f e f^{n+1} = f \\circ f^{n}");
+        if (node->c && map->iterates != 3) fail("an iterate f^{n} is used without its definition: f^{c} = f and f^{n+1} = f \\circ f^{n}");
         term_check(node->c);
-        if (!map->body && !map->cases) fail("un'applicazione è usata prima della regola che la definisce");
-        else if (map->binary && !node->b) fail("un'applicazione di \\mathbb{C} si calcola in una variabile che varia in \\mathbb{C}");
+        if (!map->body && !map->cases) fail("a map is used before the rule that defines it");
+        else if (map->binary && !node->b) fail("a map of \\mathbb{C} is evaluated at a variable that ranges over \\mathbb{C}");
         else if (!argument_in(node->a, &map->domain) || (map->binary && !argument_in(node->b, &map->second)))
-            fail("un'applicazione va applicata a un elemento del suo dominio: una variabile che vi varia, un numero che vi appartiene, o un valore di un'applicazione che vi arriva");
+            fail("a map must be applied to an element of its domain: a variable that ranges over it, a number that belongs to it, or a value of a map that lands in it");
         return;
     }
     case N_BIGOP:
@@ -4868,7 +5243,7 @@ static void term_check(const Node *node) {
          * variabile già in uso: nelle regole una lettera è un atomo solo. */
         term_check(node->a);
         term_check(node->b);
-        if (scope_find(node->name) || map_find(node->name)) { fail("la stessa lettera ha due significati nello stesso punto dell'enunciato"); return; }
+        if (scope_find(node->name) || map_find(node->name)) { fail("the same letter has two meanings at the same point of the statement"); return; }
         if (!scope_push((Bound){node->name, NULL})) return;
         term_check(node->c);
         scope_count--;
@@ -4924,7 +5299,7 @@ static void formula_check(const Formula *f) {
         term_check(f->right);
         return;
     case F_IN:
-        if (f->numbers.complex) fail("\\mathbb{C} si legge, come coppie di reali, solo dopo un quantificatore e in una dichiarazione f \\colon A \\to B");
+        if (f->numbers.complex) fail("\\mathbb{C} is read, as pairs of reals, only after a quantifier and in a declaration f \\colon A \\to B");
         term_check(f->left);
         return;
     case F_DIVIDES:
@@ -4932,11 +5307,11 @@ static void formula_check(const Formula *f) {
         term_check(f->right);
         return;
     case F_MAP:
-        fail("un'applicazione, un'operazione o una relazione si possono dichiarare solo tra le ipotesi");
+        fail("a map, an operation or a relation can be declared only among the hypotheses");
         return;
     case F_FORALL: case F_EXISTS: case F_SOLVE:
-        if (f->numbers.complex) { fail("\\mathbb{C} si legge, come coppie di reali, solo dopo un quantificatore e in una dichiarazione f \\colon A \\to B"); return; }
-        if (scope_find(f->variable) || map_find(f->variable) || pair_set_find(f->variable)) { fail("la stessa lettera ha due significati nello stesso punto dell'enunciato"); return; }
+        if (f->numbers.complex) { fail("\\mathbb{C} is read, as pairs of reals, only after a quantifier and in a declaration f \\colon A \\to B"); return; }
+        if (scope_find(f->variable) || map_find(f->variable) || pair_set_find(f->variable)) { fail("the same letter has two meanings at the same point of the statement"); return; }
         if (!scope_push((Bound){f->variable, &f->numbers})) return;
         if (scope_count > quantifier_depth) quantifier_depth = scope_count;
         formula_check(f->a);
@@ -5057,10 +5432,10 @@ static void case_condition_check(const Formula *c) {
         term_check(c->left);
         term_check(c->right);
         if (!term_is_rational(c->left) || !term_is_rational(c->right))
-            fail("le condizioni di una definizione per casi devono confrontare espressioni razionali");
+            fail("the conditions of a definition by cases must compare rational expressions");
         return;
     default:
-        fail("la condizione di un caso può contenere solo confronti, divisibilità, appartenenze e connettivi");
+        fail("the condition of a case can contain only comparisons, divisibility, memberships and connectives");
     }
 }
 
@@ -5071,8 +5446,8 @@ static void case_condition_check(const Formula *c) {
 static void case_add(Map *map, const Formula *when, Node *value) {
     Node *bars = abs_innermost(value);
     if (!bars) {
-        if (!term_is_rational(value)) fail("la regola di un'applicazione deve essere un'espressione razionale");
-        else if (map->cases == MAX_MAP_CASES) fail("troppi casi nella definizione di un'applicazione");
+        if (!term_is_rational(value)) fail("the rule of a map must be a rational expression");
+        else if (map->cases == MAX_MAP_CASES) fail("too many cases in the definition of a map");
         else map->piece[map->cases++] = (MapCase){when, value};
         return;
     }
@@ -5113,17 +5488,17 @@ static void cases_read(const Formula *f, const Formula *rule, Map **map) {
     const Node *applied = equation && equation->kind == F_EQUAL && equation->left->kind == N_APPLY ? equation->left : NULL;
     Map *named = applied ? map_find(applied->name) : NULL;
     if (!named || named->binary || applied->a->kind != N_VAR || applied->a->name != f->variable) {
-        fail("in una definizione per casi ogni caso è \"condizione \\implies f(x) = valore\", con x la variabile del \"per ogni\"");
+        fail("in a definition by cases each case is \"condition \\implies f(x) = value\", with x the variable of the \"for all\"");
         return;
     }
-    if (*map && named != *map) { fail("i casi di una definizione devono parlare della stessa applicazione"); return; }
-    if (!*map && (named->body || named->cases)) { fail("un'applicazione ha due regole"); return; }
+    if (*map && named != *map) { fail("the cases of a definition must speak of the same map"); return; }
+    if (!*map && (named->body || named->cases)) { fail("a map has two rules"); return; }
     *map = named;
-    if (!numbers_equal(&f->numbers, &named->domain)) { fail("la regola di un'applicazione deve valere su tutto il suo dominio"); return; }
+    if (!numbers_equal(&f->numbers, &named->domain)) { fail("the rule of a map must hold on its whole domain"); return; }
 
     /* Condizione e valore possono nominare solo x e i parametri. */
     scope_parameters();
-    if (scope_find(f->variable)) fail("la stessa lettera ha due significati nello stesso punto dell'enunciato");
+    if (scope_find(f->variable)) fail("the same letter has two meanings at the same point of the statement");
     if (!scope_push((Bound){f->variable, &f->numbers})) return;
     case_condition_check(rule->a);
     term_check(equation->right);
@@ -5140,9 +5515,9 @@ static int parameter_read(const Formula *f) {
     if (f->kind != F_IN || f->swapped || f->left->kind != N_VAR || f->left->name == VAR_PI) return 0;
     int name = f->left->name;
     for (int i = 0; i < statement_parameter_count; i++)
-        if (statement_parameters[i].name == name) { fail("lo stesso parametro è dichiarato due volte"); return 1; }
-    if (map_find(name) || pair_set_find(name)) fail("la stessa lettera ha due significati nello stesso punto dell'enunciato");
-    else if (statement_parameter_count == MAX_PARAMETERS) fail("troppi parametri dichiarati in un enunciato");
+        if (statement_parameters[i].name == name) { fail("the same parameter is declared twice"); return 1; }
+    if (map_find(name) || pair_set_find(name)) fail("the same letter has two meanings at the same point of the statement");
+    else if (statement_parameter_count == MAX_PARAMETERS) fail("too many parameters declared in a statement");
     else statement_parameters[statement_parameter_count++] = (Bound){name, &f->numbers};
     return 1;
 }
@@ -5181,7 +5556,7 @@ static void parameters_unshadowed(Formula *f) {
                     word[hidden][1] = 0;
                     to[hidden] = word[hidden];
                     size_t used = strlen(unshadowed_note);
-                    snprintf(unshadowed_note + used, sizeof unshadowed_note - used, "%sla %c legata, che nasconde il parametro, si chiama %c",
+                    snprintf(unshadowed_note + used, sizeof unshadowed_note - used, "%sthe bound %c, which hides the parameter, is called %c",
                              used ? "; " : "", q->variable, word[hidden][0]);
                     hidden++;
                 }
@@ -5215,12 +5590,12 @@ static int iterates_read(const Formula *f) {
 
     /* f^{c} = f, con c un intero. */
     if (!step) {
-        if (f->right || !node_is_numeral(f->left) || !rat_number(eval(f->left), &c) || c.re.den != 1 || c.im.num != 0) {
-            fail("le iterate si definiscono con f^{c} = f, c un intero, e f^{n+1} = f \\circ f^{n}");
+        if (f->right || !node_is_numeral(f->left) || !rat_number(eval(f->left), &c) || !frac_is_int(c.re) || !frac_is_zero(c.im)) {
+            fail("iterates are defined with f^{c} = f, c an integer, and f^{n+1} = f \\circ f^{n}");
             return 1;
         }
         map->iterates |= 1;
-        map->iterate_from = c.re.num;
+        map->iterate_from = frac_num(c.re);
         return 1;
     }
 
@@ -5231,7 +5606,7 @@ static int iterates_read(const Formula *f) {
                    ((up->a->kind == N_VAR && up->a->name == n && up->b->kind == N_NUM && up->b->value == 1) ||
                     (up->b->kind == N_VAR && up->b->name == n && up->a->kind == N_NUM && up->a->value == 1));
     if (!plus_one || !inner || inner->kind != N_VAR || inner->name != n || !f->numbers.integers || !f->numbers.bounded || f->numbers.holes) {
-        fail("le iterate si definiscono con f^{c} = f e \\forall n \\in \\mathbb{N}\\ (f^{n+1} = f \\circ f^{n})");
+        fail("iterates are defined with f^{c} = f and \\forall n \\in \\mathbb{N}\\ (f^{n+1} = f \\circ f^{n})");
         return 1;
     }
     map->iterates |= 2;
@@ -5347,21 +5722,21 @@ static int complex_rule_read(const Formula *f, Map *map) {
     Node *re, *im, *value[2];
     Map *partner = map_find(map->partner);
     if (!partner) {
-        fail("un'applicazione di \\mathbb{C} è trattata solo a valori in \\mathbb{C}, dove il valore ha una parte reale e una immaginaria");
+        fail("a map of \\mathbb{C} is handled only with values in \\mathbb{C}, where the value has a real and an imaginary part");
         return 1;
     }
     if (!complex_parts(applied->a, &re, &im) || !re || !im || re->kind != N_VAR || im->kind != N_VAR ||
         re->name == im->name || re->name == 'i' || im->name == 'i') {
-        fail("la regola di un'applicazione di \\mathbb{C} si scrive \\forall a, b \\in \\mathbb{R}\\ (f(a + ib) = \\ldots)");
+        fail("the rule of a map of \\mathbb{C} is written \\forall a, b \\in \\mathbb{R}\\ (f(a + ib) = \\ldots)");
         return 1;
     }
     int bound[2] = {f->variable, inner->variable};
     if (!((re->name == bound[0] && im->name == bound[1]) || (re->name == bound[1] && im->name == bound[0])) ||
         !numbers_equal(&f->numbers, &map->domain) || !numbers_equal(&inner->numbers, &map->second)) {
-        fail("la regola di un'applicazione di \\mathbb{C} deve valere per ogni parte reale e immaginaria");
+        fail("the rule of a map of \\mathbb{C} must hold for every real and imaginary part");
         return 1;
     }
-    if (!complex_parts(rule->right, &value[0], &value[1])) { fail("il valore di un'applicazione di \\mathbb{C} non si divide in parte reale e immaginaria"); return 1; }
+    if (!complex_parts(rule->right, &value[0], &value[1])) { fail("the value of a map of \\mathbb{C} does not split into real and imaginary part"); return 1; }
     for (int k = 0; k < 2; k++) {
         if (!value[k]) value[k] = node_num(0);
         scope_parameters();
@@ -5369,7 +5744,7 @@ static int complex_rule_read(const Formula *f, Map *map) {
         if (!scope_push((Bound){im->name, &map->second})) return 1;
         term_check(value[k]);
         scope_count = 0;
-        if (!term_is_rational(value[k])) { fail("la regola di un'applicazione deve essere un'espressione razionale"); return 1; }
+        if (!term_is_rational(value[k])) { fail("the rule of a map must be a rational expression"); return 1; }
     }
     map->parameter = partner->parameter = re->name;
     map->parameter2 = partner->parameter2 = im->name;
@@ -5410,11 +5785,11 @@ static void definitions_read(const Formula *f) {
     Map *map = applied ? map_find(applied->name) : NULL;
     if (map && inner && map->binary && map->name < OPERATION_NAMES && !applied->b && !map->body && complex_rule_read(f, map)) return;
     if (!map || map->binary != (inner != NULL) || applied->a->kind != N_VAR || (inner && applied->b->kind != N_VAR)) {
-        fail("ipotesi non trattata: sono ammesse la dichiarazione di un'applicazione, di un'operazione o di una relazione, "
-             "di un parametro, e la regola di un'applicazione o di un'operazione, anche per casi");
+        fail("hypothesis not handled: allowed are the declaration of a map, of an operation or of a relation, of a "
+             "parameter, and the rule of a map or of an operation, also by cases");
         return;
     }
-    if (map->body || map->cases) { fail("un'applicazione ha due regole"); return; }
+    if (map->body || map->cases) { fail("a map has two rules"); return; }
 
     /* Ogni argomento è la variabile di uno dei quantificatori, che varia
      * sull'insieme di quell'argomento. Per un'operazione le due variabili
@@ -5422,11 +5797,11 @@ static void definitions_read(const Formula *f) {
     const Formula *first = f, *second = inner;
     if (inner && applied->a->name == inner->variable) { first = inner; second = f; }
     if (applied->a->name != first->variable || (inner && (applied->b->name != second->variable || f->variable == inner->variable))) {
-        fail("gli argomenti, nella regola di un'applicazione, devono essere le variabili dei suoi quantificatori");
+        fail("the arguments, in the rule of a map, must be the variables of its quantifiers");
         return;
     }
     if (!numbers_equal(&first->numbers, &map->domain) || (inner && !numbers_equal(&second->numbers, &map->second))) {
-        fail("la regola di un'applicazione deve valere su tutto il suo dominio");
+        fail("the rule of a map must hold on its whole domain");
         return;
     }
 
@@ -5436,7 +5811,7 @@ static void definitions_read(const Formula *f) {
      * NULL e viene respinta da term_check(). */
     scope_parameters();
     if (scope_find(first->variable) || (inner && scope_find(second->variable)))
-        fail("la stessa lettera ha due significati nello stesso punto dell'enunciato");
+        fail("the same letter has two meanings at the same point of the statement");
     if (!scope_push((Bound){first->variable, &first->numbers})) return;
     if (inner && !scope_push((Bound){second->variable, &second->numbers})) return;
     term_check(rule->right);
@@ -5453,7 +5828,7 @@ static void definitions_read(const Formula *f) {
         map->body = rule->right;
         return;
     }
-    if (!term_is_rational(rule->right)) { fail("la regola di un'applicazione deve essere un'espressione razionale"); return; }
+    if (!term_is_rational(rule->right)) { fail("the rule of a map must be a rational expression"); return; }
     map->body = rule->right;
 }
 
@@ -5913,7 +6288,7 @@ static int symbol_append(Symbol symbol) {
 static void symbol_add(Symbol symbol) {
     int taken = symbol_find(symbol.name, symbol.index) >= 0 || visible_find(symbol.name, symbol.index) >= 0;
     for (int i = 0; i < sort_count; i++) taken = taken || (sort_data[i].index == symbol.index && sort_data[i].name == symbol.name);
-    if (taken) syntax("la stessa lettera ha due significati nello stesso enunciato");
+    if (taken) syntax("the same letter has two meanings in the same statement");
     else symbol_append(symbol);
 }
 
@@ -5945,11 +6320,11 @@ static int relation_name(int *index) {
         if (inner) next_token();
         if (token.kind == T_LETTER) *index = LETTER_INDEX - token.ch;
         else if (token.kind == T_NUM && token.value >= 1 && token.value <= INT_MAX && (inner || token.digits==1)) *index = (int)token.value;
-        else syntax("come pedice di una relazione serve una lettera o un intero positivo rappresentabile; piu cifre richiedono le graffe");
+        else syntax("as the subscript of a relation a letter or a representable positive integer is needed; more digits require braces");
         next_token();
-        if (inner) expect_char('}', "manca }");
+        if (inner) expect_char('}', "} is missing");
     }
-    if (braces) expect_char('}', "manca }");
+    if (braces) expect_char('}', "} is missing");
     return name;
 }
 
@@ -5980,10 +6355,10 @@ static int abstract_name_or_section(int *index, int *letter) {
     if (braces) next_token();
     if (letter && token.kind == T_LETTER) *letter = token.ch;
     else if (token.kind != T_NUM || token.value < 0 || token.value > INT_MAX || (!braces && token.digits!=1))
-        syntax("come pedice di un nome serve un intero non negativo rappresentabile; piu cifre richiedono le graffe");
+        syntax("as the subscript of a name a representable non-negative integer is needed; more digits require braces");
     else *index = token.value ? (int)token.value : ZERO_INDEX;
     next_token();
-    if (braces) expect_char('}', "manca }");
+    if (braces) expect_char('}', "} is missing");
     return name;
 }
 
@@ -6025,7 +6400,7 @@ static int sort_append(SortData value) {
  * nome di una parte, di una relazione o di un insieme definito (17p). */
 static int sort_index_sub(int letter, int sub) {
     if (letter >= 128 || !isupper(letter) || symbol_find(letter, sub) >= 0 || definition_find(letter, sub, 0)) {
-        syntax("serve un insieme: una lettera maiuscola che non sia stata dichiarata come parte o come relazione");
+        syntax("a set is needed: a capital letter that has not been declared as a subset or as a relation");
         return 0;
     }
     for (int i = 0; i < sort_count; i++)
@@ -6097,7 +6472,7 @@ static int abstract_power_sort(void);
 static int abstract_sort(void) {
     if (is_command("mathcal")) return sort_derived(SORT_PARTS, abstract_power_sort(), -1);
     if (is_char('{'))
-        syntax("una relazione con un nome tra graffe, {\\le}, scritta tra gli elementi come x \\le y, non è trattata: si scrive (x, y) \\in R");
+        syntax("a relation with a name in braces, {\\le}, written between the elements as x \\le y, is not handled: write (x, y) \\in R");
     int letter = token.kind == T_LETTER ? token.ch : 0, sub = 0;
     if (letter) next_token();
     if (letter && is_char('_')) {
@@ -6105,8 +6480,8 @@ static int abstract_sort(void) {
         int braces = is_char('{');
         if (braces) next_token();
         if (token.kind == T_NUM && token.value >= 1 && token.value <= INT_MAX && (braces || token.digits==1)) { sub = (int)token.value; next_token(); }
-        else syntax("come pedice di un insieme serve un intero positivo rappresentabile; piu cifre richiedono le graffe");
-        if (braces) expect_char('}', "manca }");
+        else syntax("a set subscript needs a representable positive integer; more digits need braces");
+        if (braces) expect_char('}', "} is missing");
     }
     return sort_index_sub(letter, sub);
 }
@@ -6145,7 +6520,7 @@ static int elem_sort(const Elem *e) {
  * sa ancora dove varia lo impara qui; una che non esiste (elem_sort()) no. */
 static void elem_expect(const Elem *e, int sort) {
     if (e->symbol < 0 && e->slot >= 0 && e->slot < slot_count && slot_data[e->slot].sort < 0) slot_data[e->slot].sort = sort;
-    if (elem_sort(e) != sort) syntax("un elemento è usato dove serve un elemento di un altro insieme");
+    if (elem_sort(e) != sort) syntax("an element is used where an element of another set is needed");
 }
 
 /* Ritorna un nuovo nodo di tipo kind con componenti a e b, il cui testo va
@@ -6190,7 +6565,7 @@ static Sentence *abstract_unary(void);
 static Elem *abstract_application(int symbol) {
     Elem *e = elem_new(symbol, 0, NULL, NULL), *arg[MAX_ARITY];
     if (symbols[symbol].arity == 0) return e;
-    if (token.kind != T_OPEN) { syntax("un'applicazione dichiarata va scritta con i suoi argomenti, f(x)"); return e; }
+    if (token.kind != T_OPEN) { syntax("a declared map must be written with its arguments, f(x)"); return e; }
 
     /* Le parentesi sono quelle dell'applicazione: dentro, dei membri
      * separati da virgole, ognuno con le sue componenti. */
@@ -6203,9 +6578,9 @@ static Elem *abstract_application(int symbol) {
         if (!is_char(',')) break;
         next_token();
     }
-    if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+    if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
     if (!syntax_error && count != symbols[symbol].arity)
-        syntax("un'applicazione va scritta con tanti argomenti quanti ne ha nella sua dichiarazione");
+        syntax("a map must be written with as many arguments as its declaration has");
     for (int i = 0; i < symbols[symbol].arity && !syntax_error; i++) {
         e->arg[i] = arg[i];
         elem_expect(e->arg[i], symbols[symbol].domain[i]);
@@ -6222,7 +6597,7 @@ static Elem *abstract_apply_object(Elem *e) {
     if (sort < 0 || sort>=sort_count || sort_data[sort].kind != SORT_MAPS || token.kind != T_OPEN) return e;
     next_token();
     Elem *point = abstract_term();
-    if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+    if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
     if (!syntax_error) elem_expect(point, sort_data[sort].base);
     return elem_new(sort_data[sort].symbol, 0, e, point);
 }
@@ -6264,7 +6639,7 @@ static int slot_new(int letter, int index, int sort);
  * elementi diversi; il capitolo 28 lo sa (28m), perché nei modelli la loro
  * tabella è fissata. */
 static int numeral_symbol(long long value) {
-    if (value < 0 || value >= MAX_NUMERAL) { syntax("come elemento è riconosciuto un numero naturale piccolo"); return 0; }
+    if (value < 0 || value >= MAX_NUMERAL) { syntax("a small natural number is recognized as an element"); return 0; }
     int found = symbol_find(NUMERAL_NAMES + (int)value, 0), sort = -1;
     if (found >= 0) return found;
     for (int i = 0; i < sort_count && sort < 0; i++)
@@ -6294,7 +6669,7 @@ static Elem *abstract_factor(void) {
     if (token.kind == T_OPEN) {
         next_token();
         Elem *inner = abstract_term();
-        if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+        if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
         return inner;
     }
 
@@ -6317,9 +6692,9 @@ static Elem *abstract_factor(void) {
     if (slot >= 0) return abstract_apply_object(elem_new(-1, slot, NULL, NULL));
     if (symbol < 0 || symbols[symbol].range == TRUTH) {
         syntax(name && !index && (pair_find(name) >= 0 || (symbol_find(name, 1) >= 0 && symbols[symbol_find(name, 1)].paired))
-                   ? "una coppia è scritta dove serve un elemento: le sue componenti sono x_{1} e x_{2}"
-               : name ? "una lettera non è né quantificata né dichiarata come elemento o applicazione"
-                      : "serve un elemento: una lettera, un'applicazione f(x), o un'operazione tra parentesi");
+                   ? "a pair is written where an element is needed: its components are x_{1} and x_{2}"
+               : name ? "a letter is neither quantified nor declared as an element or a map"
+                      : "an element is needed: a letter, a map f(x), or an operation in parentheses");
         return elem_new(-1, 0, NULL, NULL);
     }
     return abstract_application(symbol);
@@ -6358,7 +6733,7 @@ static int abstract_tuple(Elem **out, int count) {
         if (inner && !syntax_error && is_char(',')) {
             next_token();
             inner = abstract_tuple(out, inner);
-            if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa di una coppia");
+            if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis of a pair is missing");
             return syntax_error ? 0 : inner;
         }
 
@@ -6399,7 +6774,7 @@ static int abstract_tuple(Elem **out, int count) {
         stack_chain_levels = levels;
     }
     if (count == MAX_ARITY) {
-        syntax("un membro ha al più quattro componenti: una coppia di coppie");
+        syntax("a side has at most four components: a pair of pairs");
         return 0;
     }
     out[count] = abstract_term();
@@ -6501,7 +6876,7 @@ static int name_taken(int letter, int index) {
  * ha già un significato, o troppe variabili. */
 static int slot_bind(int letter, int index, int sort) {
     if (name_taken(letter, index)) {
-        syntax("la stessa lettera ha due significati nello stesso punto dell'enunciato");
+        syntax("the same letter has two meanings at the same point of the statement");
         return -1;
     }
     int slot = slot_new(letter, index, sort);
@@ -6517,7 +6892,7 @@ static int slot_bind(int letter, int index, int sort) {
 static int pair_make(int slot, int second) {
     int letter = slot_data[slot].letter;
     if (slot_data[slot].index || slot_data[slot].pair >= 0 || name_taken(letter, 1) || name_taken(letter, 2)) {
-        syntax("una variabile che varia in un prodotto, x \\in S \\times T, ha per componenti x_{1} e x_{2}: x non deve avere un pedice, e x_{1} e x_{2} non devono avere già un significato");
+        syntax("a variable ranging over a product, x \\in S \\times T, has components x_{1} and x_{2}: x must not have a subscript, and x_{1} and x_{2} must not already have a meaning");
         return -1;
     }
     int other = slot_new(letter, 2, second);
@@ -6584,13 +6959,13 @@ static void abstract_range(int *sort, int *part, SetTerm **term) {
  * cui token corrente è \mathcal, e ritorna il posto dell'insieme. */
 static int abstract_power_sort(void) {
     next_token();
-    expect_char('{', "dopo \\mathcal serve {P}");
-    if (token.kind != T_LETTER || token.ch != 'P') syntax("l'unico \\mathcal riconosciuto è \\mathcal{P}, l'insieme delle parti");
+    expect_char('{', "after \\mathcal, {P} is needed");
+    if (token.kind != T_LETTER || token.ch != 'P') syntax("the only \\mathcal recognized is \\mathcal{P}, the power set");
     next_token();
-    expect_char('}', "dopo \\mathcal serve {P}");
-    if (token.kind == T_OPEN) next_token(); else syntax("dopo \\mathcal{P} serve l'insieme tra parentesi");
+    expect_char('}', "after \\mathcal, {P} is needed");
+    if (token.kind == T_OPEN) next_token(); else syntax("after \\mathcal{P} the set in parentheses is needed");
     int sort = abstract_sort();
-    if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+    if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
     return sort;
 }
 
@@ -6828,9 +7203,9 @@ static void set_term_shape(SetTerm *t, const SetTerm *model) {
 static void describe_settle(SetTerm *d) {
     int sort = slot_data[d->bound[0]].sort;
     if (sort < 0 || syntax_error) return;
-    if (sort>=sort_count || sort_data[sort].kind != SORT_PARTS) { syntax("un insieme è scritto dove serve un elemento che non è una parte"); return; }
+    if (sort>=sort_count || sort_data[sort].kind != SORT_PARTS) { syntax("a set is written where an element that is not a subset is needed"); return; }
     if (!d->a->arity) { d->a->arity = 1; d->a->sort[0] = sort_data[sort].base; }
-    if (d->a->sort[0] != sort_data[sort].base) syntax("un insieme è scritto dove serve una parte di un altro insieme");
+    if (d->a->sort[0] != sort_data[sort].base) syntax("a set is written where a subset of another set is needed");
 }
 
 /* 17v. Dà all'elenco t, i cui elementi non sanno ancora in quale insieme
@@ -6846,7 +7221,7 @@ static void set_term_learn(SetTerm *t, int sort) {
     }
     if (t->kind == ST_LIST && t->sort[0] < 0) t->sort[0] = sort;
     for (int i = 0; t->kind == ST_LIST && i < t->items && !syntax_error; i++) elem_expect(t->item[i], t->sort[0]);
-    if (t->sort[0] != sort && !syntax_error) syntax("due insiemi confrontati, o messi insieme, hanno membri di tipo diverso: elementi di insiemi diversi, o elementi e coppie");
+    if (t->sort[0] != sort && !syntax_error) syntax("two sets that are compared, or put together, have members of different types: elements of different sets, or elements and pairs");
 }
 
 /* Controlla che a e b abbiano membri dello stesso tipo: la stessa arità e
@@ -6860,7 +7235,7 @@ static void set_terms_match(SetTerm *a, SetTerm *b) {
         if (a->sort[0] < 0) set_term_learn(a, b->sort[0]); else set_term_learn(b, a->sort[0]);
     }
     if (a->arity != b->arity || memcmp(a->sort, b->sort, sizeof a->sort) != 0)
-        syntax("due insiemi confrontati, o messi insieme, hanno membri di tipo diverso: elementi di insiemi diversi, o elementi e coppie");
+        syntax("two sets compared or combined have members of different kinds: elements of different sets, or elements and pairs");
 }
 
 /* Se il token corrente è un apice, lo legge: ritorna 1 per l'asterisco,
@@ -6922,7 +7297,7 @@ static int abstract_product(int *sort, const SetTerm **within, int count) {
         if (token.kind == T_OPEN) {
             next_token();
             count = abstract_product(sort, within, count);
-            if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+            if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
         } else if (count < MAX_ARITY && defined && defined->term->arity == 1) {
             next_token();
             within[count] = defined->term;
@@ -6931,7 +7306,7 @@ static int abstract_product(int *sort, const SetTerm **within, int count) {
             within[count] = NULL;
             sort[count++] = abstract_sort();
         } else {
-            syntax("troppe componenti: al massimo quattro, una coppia di coppie");
+            syntax("too many components: at most four, a pair of pairs");
             return count;
         }
 
@@ -6944,18 +7319,18 @@ static int abstract_product(int *sort, const SetTerm **within, int count) {
             if (braces) next_token();
             if (token.kind == T_LETTER) {
                 int domain = abstract_sort();
-                if (braces) expect_char('}', "manca }");
-                if (count != first + 1) syntax("di un prodotto non è riconosciuto l'insieme delle applicazioni: T^{S} vuole un insieme T");
+                if (braces) expect_char('}', "} is missing");
+                if (count != first + 1) syntax("the set of maps is not recognized for a product: T^{S} needs a set T");
                 else if (!syntax_error) sort[first] = sort_derived(SORT_MAPS, domain, sort[first]);
                 if (!is_command("times") || syntax_error) return count;
                 next_token();
                 continue;
             }
-            if (token.kind != T_NUM || token.value != 2) syntax("di un insieme è riconosciuto solo il quadrato, A^{2}");
+            if (token.kind != T_NUM || token.value != 2) syntax("of a set only the square, A^{2}, is recognized");
             next_token();
-            if (braces) expect_char('}', "manca }");
+            if (braces) expect_char('}', "} is missing");
             for (int i = first, end = count; i < end && !syntax_error; i++) {
-                if (count == MAX_ARITY) { syntax("troppe componenti: al massimo quattro, una coppia di coppie"); break; }
+                if (count == MAX_ARITY) { syntax("too many components: at most four, a pair of pairs"); break; }
                 within[count] = within[i];
                 sort[count++] = sort[i];
             }
@@ -6974,9 +7349,9 @@ static SetTerm *abstract_builder(const int *letter, const int *index, int count)
     if (is_command("in")) {
         next_token();
         sorts = abstract_product(sort, within, 0);
-        if (sorts != count) syntax("lo schema di un insieme dato da una regola e l'insieme in cui varia hanno un numero diverso di componenti");
+        if (sorts != count) syntax("the scheme of a set given by a rule and the set it ranges over have different numbers of components");
     }
-    if (is_command("mid") || is_char(':')) next_token(); else syntax("in \\{(x, y) \\mid ...\\} manca \\mid");
+    if (is_command("mid") || is_char(':')) next_token(); else syntax("in \\{(x, y) \\mid ...\\} \\mid is missing");
 
     /* Le lettere dello schema, in vista mentre si legge la condizione: una
      * variabile per lettera, anche quando la lettera si ripete. Sono legate
@@ -6996,7 +7371,7 @@ static SetTerm *abstract_builder(const int *letter, const int *index, int count)
             visible_push(slot);
             t->bound[t->bounds++] = slot;
         } else if (sorts && slot_data[slot].sort != sort[i]) {
-            syntax("una lettera ripetuta nello schema deve stare ogni volta nello stesso insieme");
+            syntax("a letter repeated in the scheme must lie in the same set every time");
         }
         t->item[t->items++] = elem_new(-1, slot, NULL, NULL);
     }
@@ -7018,7 +7393,7 @@ static SetTerm *abstract_builder(const int *letter, const int *index, int count)
     }
     abstract_positive = positive;
     visible_count = outer;
-    expect_char(ESCAPED + '}', "manca \\}");
+    expect_char(ESCAPED + '}', "\\} is missing");
     if (syntax_error) return t;
 
     /* Senza un insieme scritto, quello di ogni lettera lo fissa la
@@ -7026,9 +7401,9 @@ static SetTerm *abstract_builder(const int *letter, const int *index, int count)
      * schema non diventa una coppia: lo schema ne scrive le componenti. */
     for (int i = 0; i < t->bounds && !syntax_error; i++) {
         if (slot_data[t->bound[i]].pair >= 0)
-            syntax("in \\{(x, y) \\mid ...\\} una lettera dello schema è un elemento: una coppia si scrive con le sue componenti, ((x_{1}, x_{2}), y)");
+            syntax("in \\{(x, y) \\mid ...\\} a letter of the scheme is an element: a pair is written with its components, ((x_{1}, x_{2}), y)");
         else if (slot_data[t->bound[i]].sort < 0 || (!sorts && !sentence_forces(t->condition, 0, t->bound[i])))
-            syntax("in \\{(x, y) \\mid ...\\} senza un insieme scritto la condizione deve obbligare ogni lettera dello schema a stare in un insieme, con un'appartenenza");
+            syntax("in \\{(x, y) \\mid ...\\} without a written set the condition must force every letter of the scheme to lie in a set, with a membership");
     }
     for (int i = 0; i < count && !syntax_error; i++) t->sort[i] = slot_data[t->item[i]->slot].sort;
     return t;
@@ -7103,13 +7478,13 @@ static SetTerm *abstract_replacement(void) {
     next_token();
 
     for (int i = 0; i < frame.slots; i++) {
-        if (slot_data[frame.slot[i]].sort < 0) { syntax("in \\{E \\mid C\\} ogni lettera nuova deve stare in un insieme, con un'appartenenza in C"); return t; }
+        if (slot_data[frame.slot[i]].sort < 0) { syntax("in \\{E \\mid C\\} every new letter must lie in a set, with a membership in C"); return t; }
         t->bound[t->bounds++] = frame.slot[i];
     }
     t->condition = condition;
     t->arity = 1;
     if (e) {
-        if (e->arity != 1 || e->sort[0] < 0) { syntax("in \\{E \\mid C\\} E è un elemento o un insieme di elementi"); return t; }
+        if (e->arity != 1 || e->sort[0] < 0) { syntax("in \\{E \\mid C\\} E is an element or a set of elements"); return t; }
         t->a = e;
         t->sort[0] = sort_derived(SORT_PARTS, e->sort[0], -1);
         t->symbol = sort_data[t->sort[0]].symbol;
@@ -7144,7 +7519,7 @@ static SetTerm *abstract_tuple_list(void) {
     for (int i = 0; i < t->arity; i++) {
         t->sort[i] = elem_sort(list[i]);
         for (int k = 0; k < t->items && !syntax_error; k++) elem_expect(list[k * t->arity + i], t->sort[i]);
-        if (t->sort[i] < 0 && !syntax_error) syntax("non si sa in quale insieme stiano le componenti delle coppie scritte tra graffe");
+        if (t->sort[i] < 0 && !syntax_error) syntax("it is not known which set the components of the pairs written in braces lie in");
     }
     t->tuple = list;
     return t;
@@ -7186,13 +7561,13 @@ static SetTerm *abstract_braces(void) {
     }
     describe_allowed++;
     for (;;) {
-        if (t->items == MAX_ARITY) { syntax("troppi elementi tra graffe: al massimo quattro"); break; }
+        if (t->items == MAX_ARITY) { syntax("too many elements in braces: at most four"); break; }
         t->item[t->items++] = abstract_term();
         if (syntax_error || !is_char(',')) break;
         next_token();
     }
     describe_allowed--;
-    expect_char(ESCAPED + '}', "manca \\}");
+    expect_char(ESCAPED + '}', "\\} is missing");
     t->arity = 1;
     t->sort[0] = -1;
     for (int i = 0; i < t->items && t->sort[0] < 0; i++) t->sort[0] = elem_sort(t->item[i]);
@@ -7242,12 +7617,12 @@ static SetTerm *set_term_map(Elem *e, int apply, int mark) {
         reader_back(&before);
     }
     SetTerm *t = set_term_new(mark ? ST_PREIMAGE : ST_IMAGE), want = {0};
-    if (token.kind == T_OPEN) next_token(); else syntax("un'applicazione, dove serve un insieme, va scritta con l'insieme tra parentesi: f(X), f^{-1}(Y)");
+    if (token.kind == T_OPEN) next_token(); else syntax("a map, where a set is needed, must be written with the set in parentheses: f(X), f^{-1}(Y)");
     t->symbol = apply;
     t->item[0] = e;
     t->items = 1;
     t->a = abstract_set_term();
-    if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+    if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
     want.arity = t->arity = 1;
     want.sort[0] = mark ? sort_data[sort].target : sort_data[sort].base;
     t->sort[0] = mark ? sort_data[sort].base : sort_data[sort].target;
@@ -7260,12 +7635,12 @@ static SetTerm *set_term_map(Elem *e, int apply, int mark) {
 static SetTerm *abstract_big(void) {
     SetTerm *t = set_term_new(is_command("bigcup") ? ST_BIG_UNION : ST_BIG_INTER);
     next_token();
-    expect_char('_', "dopo \\bigcup e \\bigcap serve l'indice, come in \\bigcup_{i \\in I}");
-    expect_char('{', "dopo \\bigcup e \\bigcap serve l'indice, come in \\bigcup_{i \\in I}");
+    expect_char('_', "after \\bigcup and \\bigcap the index is needed, as in \\bigcup_{i \\in I}");
+    expect_char('{', "after \\bigcup and \\bigcap the index is needed, as in \\bigcup_{i \\in I}");
     int index, sort = -1, letter = abstract_letter(&index);
     if (letter && is_command("in")) { next_token(); abstract_range(&sort, &t->symbol, &t->b); }
-    else syntax("dopo \\bigcup e \\bigcap serve l'indice, come in \\bigcup_{i \\in I}");
-    expect_char('}', "manca }");
+    else syntax("after \\bigcup and \\bigcap the index is needed, as in \\bigcup_{i \\in I}");
+    expect_char('}', "} is missing");
     if (syntax_error) return t;
 
     /* L'insieme di cui si fa l'unione, con l'indice in vista. */
@@ -7276,7 +7651,7 @@ static SetTerm *abstract_big(void) {
     t->a = abstract_set_factor();
     visible_count = outer;
     set_term_shape(t, t->a);
-    if (!t->arity && !syntax_error) syntax("non si sa di che cosa sia l'unione o l'intersezione di insiemi vuoti");
+    if (!t->arity && !syntax_error) syntax("it is not known what the union or intersection of empty sets is a union or intersection of");
     return t;
 }
 
@@ -7285,7 +7660,7 @@ static SetTerm *abstract_set_factor(void) {
     if (token.kind == T_OPEN) {
         next_token();
         SetTerm *inner = abstract_set_term();
-        if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+        if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
         return inner;
     }
     if (is_command("emptyset") || is_command("varnothing")) {
@@ -7302,15 +7677,15 @@ static SetTerm *abstract_set_factor(void) {
      * qualsiasi; altrimenti le parti contenute in E. */
     if (is_command("mathcal")) {
         next_token();
-        expect_char('{', "dopo \\mathcal serve {P}");
-        if (token.kind != T_LETTER || token.ch != 'P') syntax("l'unico \\mathcal riconosciuto è \\mathcal{P}, l'insieme delle parti");
+        expect_char('{', "after \\mathcal, {P} is needed");
+        if (token.kind != T_LETTER || token.ch != 'P') syntax("the only \\mathcal recognized is \\mathcal{P}, the power set");
         next_token();
-        expect_char('}', "dopo \\mathcal serve {P}");
-        if (token.kind == T_OPEN) next_token(); else syntax("dopo \\mathcal{P} serve l'insieme tra parentesi");
+        expect_char('}', "after \\mathcal, {P} is needed");
+        if (token.kind == T_OPEN) next_token(); else syntax("after \\mathcal{P} the set in parentheses is needed");
         SetTerm *inner = abstract_set_term();
-        if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+        if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
         if (syntax_error) return inner;
-        if (inner->arity != 1) { syntax("\\mathcal{P}(E) è letto per un insieme di elementi"); return inner; }
+        if (inner->arity != 1) { syntax("\\mathcal{P}(E) is read for a set of elements"); return inner; }
         SetTerm *t = set_term_new(inner->kind == ST_SORT ? ST_SORT : ST_POWERSET);
         t->arity = 1;
         t->sort[0] = sort_derived(SORT_PARTS, inner->sort[0], -1);
@@ -7322,7 +7697,7 @@ static SetTerm *abstract_set_factor(void) {
     /* Un nome, con quello che lo segue. */
     int index, letter, name = abstract_name_or_section(&index, &letter);
     if (!name) {
-        syntax("serve un insieme: una parte o una relazione, un insieme dato da una regola, un'immagine f(X), o un insieme qualsiasi");
+        syntax("a set is needed: a subset or a relation, a set given by a rule, an image f(X), or any set");
         return set_term_new(ST_EMPTY);
     }
 
@@ -7332,7 +7707,7 @@ static SetTerm *abstract_set_factor(void) {
         int slot = visible_find(letter, 0);
         t->symbol = symbol_find(name, 0);
         if (t->symbol < 0 || !symbols[t->symbol].family || slot < 0) {
-            syntax("X_{i}, con una lettera per pedice, è la parte di indice i di una famiglia dichiarata con \\forall i \\in I\\ (X_{i} \\subseteq S)");
+            syntax("X_{i}, with a letter as subscript, is the subset of index i of a family declared with \\forall i \\in I\\ (X_{i} \\subseteq S)");
             return t;
         }
         t->item[0] = elem_new(-1, slot, NULL, NULL);
@@ -7376,11 +7751,11 @@ static SetTerm *abstract_set_factor(void) {
          * la copia locale resta valida anche se il deposito cresce. */
         Symbol f = symbols[symbol];
         SetTerm *t = set_term_new(mark ? ST_PREIMAGE : ST_IMAGE), want = {0};
-        if (f.arity != 1) syntax("immagini e controimmagini sono lette solo per le applicazioni di un argomento");
-        if (token.kind == T_OPEN) next_token(); else syntax("un'applicazione, dove serve un insieme, va scritta con l'insieme tra parentesi: f(X), f^{-1}(Y)");
+        if (f.arity != 1) syntax("images and preimages are read only for maps of one argument");
+        if (token.kind == T_OPEN) next_token(); else syntax("a map, where a set is needed, must be written with the set in parentheses: f(X), f^{-1}(Y)");
         t->symbol = symbol;
         t->a = abstract_set_term();
-        if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+        if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
         want.arity = t->arity = 1;
         want.sort[0] = mark ? f.range : f.domain[0];
         t->sort[0] = mark ? f.domain[0] : f.range;
@@ -7388,7 +7763,7 @@ static SetTerm *abstract_set_factor(void) {
         return t;
     }
     if (mark) {
-        syntax(mark == 1 ? "un nome con l'asterisco va definito prima di usarlo: R^{*} = \\{...\\}" : "^{-1} è letto solo dopo un'applicazione, per la controimmagine");
+        syntax(mark == 1 ? "a name with an asterisk must be defined before it is used: R^{*} = \\{...\\}" : "^{-1} is read only after a map, for the preimage");
         return set_term_new(ST_EMPTY);
     }
 
@@ -7398,7 +7773,7 @@ static SetTerm *abstract_set_factor(void) {
         t->symbol = symbol;
         t->arity = symbols[symbol].arity;
         for (int i = 0; i < t->arity; i++) t->sort[i] = symbols[symbol].domain[i];
-        if (!t->arity) syntax("un elemento non è un insieme: per un insieme di un solo elemento si scrive \\{a\\}");
+        if (!t->arity) syntax("an element is not a set: for a set of a single element write \\{a\\}");
         return t;
     }
 
@@ -7406,7 +7781,7 @@ static SetTerm *abstract_set_factor(void) {
     SetTerm *t = set_term_new(ST_SORT);
     t->arity = 1;
     t->sort[0] = index ? 0 : sort_index(name);
-    if (index) syntax("una lettera non è né un insieme né dichiarata come parte o relazione");
+    if (index) syntax("a letter is neither a set nor declared as a subset or a relation");
     return t;
 }
 
@@ -7418,7 +7793,7 @@ static Elem *abstract_described(void) {
     SetTerm *e = abstract_set_factor();
     if (syntax_error) return elem_new(-1, 0, NULL, NULL);
     if (describe_count == MAX_DESCRIBED || e->arity > 1 || (e->arity && e->sort[0] < 0)) {
-        syntax("troppe parti scritte come insiemi in una condizione, o una che non è un insieme di elementi");
+        syntax("too many subsets written as sets in a condition, or one that is not a set of elements");
         return elem_new(-1, 0, NULL, NULL);
     }
     int index, letter = fresh_name(&index), slot = slot_new(letter, index, e->arity ? sort_derived(SORT_PARTS, e->sort[0], -1) : -1);
@@ -7438,9 +7813,9 @@ static Sentence *describe_wrap(Sentence *s, int from, const char *start) {
     while (describe_count > from && !syntax_error) {
         int slot = describe_slot[--describe_count];
         SetTerm *e = describe_term[describe_count];
-        if (slot_data[slot].sort < 0 || sort_data[slot_data[slot].sort].kind != SORT_PARTS) { syntax("un insieme è scritto dove serve un elemento che non è una parte"); break; }
+        if (slot_data[slot].sort < 0 || sort_data[slot_data[slot].sort].kind != SORT_PARTS) { syntax("a set is written where an element that is not a subset is needed"); break; }
         if (!e->arity) { e->arity = 1; e->sort[0] = sort_data[slot_data[slot].sort].base; }
-        if (e->sort[0] != sort_data[slot_data[slot].sort].base) { syntax("un insieme è scritto dove serve una parte di un altro insieme"); break; }
+        if (e->sort[0] != sort_data[slot_data[slot].sort].base) { syntax("a set is written where a subset of another set is needed"); break; }
         Sentence *same = sentence_new(S_SAME, NULL, NULL, start);
         same->set = set_term_part(elem_new(-1, slot, NULL, NULL));
         same->other = e;
@@ -7521,8 +7896,8 @@ static Sentence *abstract_set_relation(const char *start, int *seen) {
     SetTerm *right = abstract_set_term();
     if (syntax_error) return NULL;
     set_terms_match(left, right);
-    if (!left->arity && !syntax_error) syntax("non si sa di che cosa siano i due insiemi vuoti confrontati");
-    if (left->arity == 1 && left->sort[0] < 0 && !syntax_error) syntax("non si sa in quale insieme stiano gli elementi scritti tra graffe");
+    if (!left->arity && !syntax_error) syntax("it is not known what the two empty sets being compared are sets of");
+    if (left->arity == 1 && left->sort[0] < 0 && !syntax_error) syntax("it is not known which set the elements written in braces lie in");
     Sentence *s = sentence_new(kind, NULL, NULL, start);
     s->set = swap ? right : left;
     s->other = swap ? left : right;
@@ -7583,7 +7958,7 @@ static Sentence *abstract_atom_plain(const char *start) {
         int symbol = symbol_find(relation, relation_index);
         if (symbol < 0) symbol = relation_declare(relation, relation_index, pair, 2);
         if (symbol < 0 || symbols[symbol].range != TRUTH || symbols[symbol].arity != 2) {
-            syntax("x \\le y vuole una relazione tra due insiemi noti, come {\\le} \\subseteq S \\times S");
+            syntax("x \\le y needs a relation between two known sets, as in {\\le} \\subseteq S \\times S");
             return NULL;
         }
         elem_expect(left[0], symbols[symbol].domain[0]);
@@ -7610,11 +7985,11 @@ static Sentence *abstract_atom_plain(const char *start) {
         }
         count = tuple_widen(left, count, set->arity);
         if (set->arity != count) {
-            syntax("un elemento appartiene a un insieme di elementi, una coppia a un insieme di coppie");
+            syntax("an element belongs to a set of elements, a pair to a set of pairs");
             return NULL;
         }
         if (count == 1 && set->sort[0] < 0 && elem_sort(left[0]) >= 0) set_term_learn(set, elem_sort(left[0]));
-        if (count == 1 && set->sort[0] < 0 && !syntax_error) syntax("non si sa in quale insieme stiano gli elementi scritti tra graffe");
+        if (count == 1 && set->sort[0] < 0 && !syntax_error) syntax("it is not known which set the elements written in braces lie in");
         for (int i = 0; i < count; i++)
             if (set->sort[i] >= 0) elem_expect(left[i], set->sort[i]);
         Sentence *member = sentence_new(set->kind == ST_SYMBOL ? S_HOLDS : S_MEMBER, NULL, NULL, start);
@@ -7633,14 +8008,14 @@ static Sentence *abstract_atom_plain(const char *start) {
     if (!distinct && !is_char('=')) return NULL;
     next_token();
     if (abstract_tuple(right, 0) != count) {
-        syntax("i due membri di un'uguaglianza devono essere due elementi o due coppie");
+        syntax("both sides of an equality must be two elements or two pairs");
         return NULL;
     }
     Sentence *all = NULL;
     for (int i = 0; i < count; i++) {
         /* I due membri stanno nello stesso insieme; se di uno solo si sa
          * quale, l'altro lo impara. */
-        if (elem_sort(left[i]) < 0 && elem_sort(right[i]) < 0) syntax("non si sa in quale insieme stiano i due membri di un'uguaglianza");
+        if (elem_sort(left[i]) < 0 && elem_sort(right[i]) < 0) syntax("it is not known which set both sides of an equality lie in");
         else if (elem_sort(left[i]) < 0) elem_expect(left[i], elem_sort(right[i]));
         else elem_expect(right[i], elem_sort(left[i]));
         Sentence *equal = sentence_new(S_EQUAL, NULL, NULL, start);
@@ -7698,7 +8073,7 @@ static Sentence *abstract_declaration(const char *start) {
     if (section && fresh && is_command("subseteq")) {
         int slot = visible_find(section, 0);
         if (slot < 0 || slot_data[slot].sort < 0) {
-            syntax("X_{i} \\subseteq S dichiara una famiglia di parti solo dentro \\forall i \\in I");
+            syntax("X_{i} \\subseteq S declares a family of subsets only inside \\forall i \\in I");
             return sentence_new(S_TRUE, NULL, NULL, start);
         }
         next_token();
@@ -7717,8 +8092,8 @@ static Sentence *abstract_declaration(const char *start) {
     if (fresh && !section && !operation && symbol.name < 128 && isupper(symbol.name) && is_char('=')) {
         next_token();
         SetTerm *term = abstract_set_term();
-        if (!syntax_error && !term->arity) syntax("una definizione G = \\emptyset non dice di che cosa sia G un insieme");
-        if (definition_count == MAX_DEFINITIONS) syntax("troppi insiemi definiti in un enunciato");
+        if (!syntax_error && !term->arity) syntax("a definition G = \\emptyset does not say what G is a set of");
+        if (definition_count == MAX_DEFINITIONS) syntax("too many sets defined in a statement");
         if (!syntax_error) definitions[definition_count++] = (Definition){symbol.name, symbol.index, starred, term};
         return sentence_new(S_TRUE, NULL, NULL, start);
     }
@@ -7737,12 +8112,12 @@ static Sentence *abstract_declaration(const char *start) {
         symbol.arity = 1;
         if (is_command("times")) { next_token(); symbol.domain[1] = abstract_sort(); symbol.arity = 2; }
         if (is_command("to") || is_command("rightarrow") || is_command("longrightarrow")) next_token();
-        else syntax("in una dichiarazione f \\colon A \\to B manca \\to");
+        else syntax("in a declaration f \\colon A \\to B, \\to is missing");
         symbol.range = abstract_sort();
-        if (operation && symbol.arity != 2) syntax("un'operazione si dichiara su un insieme di coppie, A \\times B");
+        if (operation && symbol.arity != 2) syntax("an operation is declared on a set of pairs, A \\times B");
         if (is_command("times") && !syntax_error) {
             if (operation || symbol.index || name_taken(symbol.name, 1) || name_taken(symbol.name, 2))
-                syntax("un'applicazione f a valori in un prodotto ha per componenti f_{1} e f_{2}: f non deve avere un pedice, e f_{1} e f_{2} non devono avere già un significato");
+                syntax("a map f with values in a product has components f_{1} and f_{2}: f must not have a subscript, and f_{1} and f_{2} must not already have a meaning");
             next_token();
             Symbol second = symbol;
             second.range = abstract_sort();
@@ -7940,8 +8315,8 @@ static Sentence *abstract_quantifier(const char *start) {
         }
         int read = abstract_letter(&names[letters].index);
         if (!read) {
-            syntax(is_char('{') ? "una relazione con un nome tra graffe, {\\le}, scritta tra gli elementi come x \\le y, non è trattata: si scrive (x, y) \\in R"
-                                : "dopo un quantificatore servono delle lettere separate da virgole");
+            syntax(is_char('{') ? "a relation with a name in braces, {\\le}, written between the elements as x \\le y, is not handled: write (x, y) \\in R"
+                                : "after a quantifier letters separated by commas are needed");
             break;
         }
         names[letters++].letter = read;
@@ -7958,7 +8333,7 @@ static Sentence *abstract_quantifier(const char *start) {
     /* Un'applicazione o un'operazione da cercare: in testa all'enunciato è
      * la richiesta di un esempio, che legge abstract_statement(); qui no. */
     if (is_command("colon"))
-        syntax("un'applicazione da costruire, \\exists f \\colon S \\to T dentro l'enunciato, non è trattata: il programma cerca degli elementi, o un esempio intero in testa all'enunciato");
+        syntax("a map to be constructed, \\exists f \\colon S \\to T inside the statement, is not handled: the program searches for elements, or for a whole example at the head of the statement");
 
     /* L'insieme: una parte dichiarata (allora part è il suo simbolo), un
      * insieme qualsiasi, oppure nessuno. Dopo un insieme, ^ e un altro
@@ -7983,7 +8358,7 @@ static Sentence *abstract_quantifier(const char *start) {
             int braces = is_char('{');
             if (braces) next_token();
             domain = abstract_sort();
-            if (braces) expect_char('}', "manca }");
+            if (braces) expect_char('}', "} is missing");
             maps = 1;
         }
 
@@ -8014,7 +8389,7 @@ static Sentence *abstract_quantifier(const char *start) {
     /* "Per ogni applicazione": una dichiarazione, e poi la condizione. */
     if (maps) {
         if (kind != S_FORALL || !abstract_positive)
-            syntax("\\forall f \\in T^{S} è letto solo in testa alla tesi, dove vale quanto dichiarare f; un'applicazione da cercare non è trattata");
+            syntax("\\forall f \\in T^{S} is read only at the head of the conclusion, where it counts as declaring f; a map to be searched for is not handled");
         for (int i = 0; i < letters && !syntax_error; i++) symbol_add((Symbol){names[i].letter, names[i].index, 1, {domain, 0}, sort, 0, 0});
         map_quantifiers++;
         free(names);
@@ -8048,7 +8423,7 @@ static Sentence *abstract_quantifier(const char *start) {
     for (int i = 0; i < letters && sort < 0; i++)
         if (slot_data[slot[i]].sort < 0 || (slot_data[slot[i]].pair >= 0 && slot_data[slot_data[slot[i]].pair].sort < 0) ||
             !sentence_forces(node, kind == S_FORALL, slot[i]))
-            syntax("un quantificatore senza insieme è ammesso solo se la condizione obbliga la lettera a stare in un insieme, con un'appartenenza a una parte o a una relazione dichiarata");
+            syntax("a quantifier without a set is allowed only if the condition forces the letter to lie in a set, with a membership in a declared subset or relation");
 
     /* \in X, con X una parte, o (17v) un insieme scritto come nei libri:
      * la forma svolta. Poi un nodo per lettera, dall'ultima alla prima; per
@@ -8082,7 +8457,7 @@ static Sentence *abstract_quantifier(const char *start) {
 static Sentence *abstract_unique(const char *start) {
     next_token();
     int index, sort = -1, part = -1, letter = abstract_letter(&index);
-    if (!letter) syntax("dopo \\exists! serve una lettera");
+    if (!letter) syntax("after \\exists! a letter is needed");
     SetTerm *range = NULL;
     if (is_command("in")) { next_token(); abstract_range(&sort, &part, &range); }
     if (syntax_error) return sentence_new(S_TRUE, NULL, NULL, start);
@@ -8093,9 +8468,9 @@ static Sentence *abstract_unique(const char *start) {
     abstract_positive = positive;
     visible_count = outer;
     if (syntax_error) return body;
-    if (slot_data[slot].pair >= 0) syntax("\\exists! è letto per un elemento, non per una coppia");
+    if (slot_data[slot].pair >= 0) syntax("\\exists! is read for an element, not for a pair");
     else if (sort < 0 && (slot_data[slot].sort < 0 || !sentence_forces(body, 0, slot)))
-        syntax("\\exists! senza insieme è ammesso solo se la condizione obbliga la lettera a stare in un insieme, con un'appartenenza");
+        syntax("\\exists! without a set is allowed only if the condition forces the letter to lie in a set, with a membership");
     if (part >= 0 || range) body = sentence_new(S_AND, range_member(slot, part, range, start), body, start);
     Sentence *unique = sentence_new(S_UNIQUE, body, NULL, start);
     unique->slot = slot;
@@ -8165,8 +8540,8 @@ static int equipotence_factor(void);
  * un'ipotesi che non sa leggere, come T \cap V = \emptyset tra i due insiemi
  * dell'unione. */
 static const char *const equipotence_exponent_reason =
-    "le applicazioni da un prodotto o da un'unione, S^{T \\times V} o S^{T \\cup V}, non sono un insieme di oggetti del capitolo 28: "
-    "un'applicazione di due argomenti, o definita su un'unione di due insiemi, non è elemento di un insieme dell'enunciato";
+    "maps from a product or from a union, S^{T \\times V} or S^{T \\cup V}, are not a set of objects of chapter 28: a map of two "
+    "arguments, or defined on a union of two sets, is not an element of a set of the statement";
 
 /* 17w. Ritorna 1 se formula ha un esponente tra graffe con dentro \times o
  * \cup, come S^{T \cup V}. Usa il lettore di token, e lascia il suo stato da
@@ -8191,7 +8566,7 @@ static int equipotence_base(void) {
     if (token.kind != T_OPEN) return abstract_sort();
     next_token();
     int sort = equipotence_factor();
-    if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+    if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
     return sort;
 }
 
@@ -8209,7 +8584,7 @@ static int equipotence_factor(void) {
         syntax(equipotence_exponent_reason);
         return target;
     }
-    if (braces) expect_char('}', "manca }");
+    if (braces) expect_char('}', "} is missing");
     return syntax_error ? target : sort_derived(SORT_MAPS, base, target);
 }
 
@@ -8220,7 +8595,7 @@ static int equipotence_side(int *sort) {
     if (!is_command("times")) return 1;
     next_token();
     sort[1] = equipotence_factor();
-    if (is_command("times")) syntax("un lato di un'equipotenza è un insieme o il prodotto di due: un prodotto di tre insiemi non è trattato");
+    if (is_command("times")) syntax("a side of an equinumerosity is a set or the product of two: a product of three sets is not handled");
     return 2;
 }
 
@@ -8232,7 +8607,7 @@ static Sentence *abstract_equipotence(const char *start) {
     Sentence *s = sentence_new(S_EQUIPOTENT, NULL, NULL, start);
     int sort[2][2] = {{0, 0}, {0, 0}};
     s->sides[0] = equipotence_side(sort[0]);
-    if (!is_command("sim") && !syntax_error) syntax("in A \\sim B, ognuno dei due lati è un insieme o il prodotto di due insiemi");
+    if (!is_command("sim") && !syntax_error) syntax("in A \\sim B, each of the two sides is a set or the product of two sets");
     if (syntax_error) return s;
     next_token();
     s->sides[1] = equipotence_side(sort[1]);
@@ -8292,9 +8667,9 @@ static Sentence *abstract_equipotence(const char *start) {
  * numero scritto. Lo usa anche prove_core() (capitolo 20), per l'enunciato
  * in cui il lettore si è fermato prima di arrivarci. */
 static const char count_reason[] =
-    "il numero di elementi di un insieme è trattato solo tra insiemi qualsiasi e confrontato con un numero scritto, come |S| = 3 o "
-    "|S| \\le 2: contare con una lettera chiede l'induzione sul numero degli elementi, che il capitolo 28 non fa, e dire infinito un "
-    "insieme chiede, per le sue parti numerabili, l'assioma della scelta";
+    "the number of elements of a set is handled only between arbitrary sets and compared with a written number, as |S| = 3 or |S| "
+    "\\le 2: counting with a letter needs induction on the number of elements, which chapter 28 does not do, and calling a set "
+    "infinite needs, for its countable subsets, the axiom of choice";
 
 /* 17x. Quanti numeri di elementi il lettore ha incontrato nell'enunciato in
  * corso, anche senza riuscire a leggerli: lo azzera abstract_statement().
@@ -8311,10 +8686,10 @@ static Sentence *abstract_count(const char *start) {
     SetTerm *set = abstract_set_term();
     if (syntax_error) return sentence_new(S_TRUE, NULL, NULL, start);
     if (left ? token.kind == T_ABS_CLOSE : is_char('|')) next_token();
-    else syntax("manca la sbarra che chiude il numero degli elementi di un insieme, |T|");
-    if (!set->arity && !syntax_error) syntax("non si sa di che cosa sia l'insieme vuoto di cui si contano gli elementi");
+    else syntax("the bar closing the number of elements of a set, |T|, is missing");
+    if (!set->arity && !syntax_error) syntax("it is not known what the empty set whose elements are counted is a set of");
     for (int i = 0; i < set->arity && !syntax_error; i++)
-        if (set->sort[i] < 0) syntax("non si sa in quale insieme stiano gli elementi scritti tra graffe");
+        if (set->sort[i] < 0) syntax("it is not known which set the elements written in braces lie in");
 
     /* Il confronto. I tre negati si leggono come il loro contrario. */
     int equal = is_char('=') || is_command("neq") || is_command("ne");
@@ -8371,7 +8746,7 @@ static Sentence *abstract_unary(void) {
     const char *braced_consumed = consumed;
     int braced_index;
     if (is_char('{') && !relation_name(&braced_index)) {
-        syntax("tra graffe, in testa a una condizione, è letto solo il nome di una relazione, come {\\le}");
+        syntax("between braces, at the head of a condition, only the name of a relation is read, as {\\le}");
         return sentence_new(S_TRUE, NULL, NULL, start);
     }
     parser_restore(braced);
@@ -8406,7 +8781,7 @@ static Sentence *abstract_unary(void) {
     if (token.kind == T_OPEN) {
         next_token();
         Sentence *inner = abstract_formula();
-        if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+        if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
 
         /* Se nemmeno così si legge, l'errore più preciso è quello del
          * tentativo arrivato più avanti nel testo: il confronto, se si è
@@ -8414,7 +8789,7 @@ static Sentence *abstract_unary(void) {
         if (syntax_error && problem && where >= syntax_where) syntax_error = problem;
         return inner;
     }
-    syntax(problem ? problem : "serve una condizione: un'uguaglianza tra elementi, un'appartenenza, o una formula tra parentesi");
+    syntax(problem ? problem : "a condition is needed: an equality between elements, a membership, or a formula in parentheses");
     return sentence_new(S_TRUE, NULL, NULL, start);
 }
 
@@ -8508,7 +8883,7 @@ static Sentence *abstract_implication(void) {
     int before = map_quantifiers;
     Sentence *node = abstract_disjunction();
     if (!is_command("implies") && !is_command("Rightarrow") && !is_command("Longrightarrow")) return node;
-    if (map_quantifiers != before) syntax("\\forall f \\in T^{S} è letto solo in testa alla tesi, dove vale quanto una dichiarazione: un'ipotesi su tutte le applicazioni non è trattata");
+    if (map_quantifiers != before) syntax("\\forall f \\in T^{S} is read only at the head of the conclusion, where it counts as a declaration: a hypothesis on all maps is not handled");
     next_token();
     Sentence *right = abstract_implication();
     return sentence_new(S_IMPLIES, node, right, start);
@@ -8527,7 +8902,7 @@ static Sentence *abstract_formula(void) {
         next_token();
         Sentence *right = abstract_implication();
         node = sentence_new(S_IFF, node, right, start);
-        if (map_quantifiers != before) syntax("\\forall f \\in T^{S} è letto solo in testa alla tesi, dove vale quanto una dichiarazione: in un'equivalenza ognuno dei due lati è anche un'ipotesi, e un'ipotesi su tutte le applicazioni non è trattata");
+        if (map_quantifiers != before) syntax("\\forall f \\in T^{S} is read only at the head of the conclusion, where it counts as a declaration: in an equivalence each of the two sides is also a hypothesis, and a hypothesis on all maps is not handled");
     }
     return node;
 }
@@ -8632,7 +9007,7 @@ static Sentence *abstract_statement(void) {
                 int braces = is_char('{');
                 if (braces) next_token();
                 shape.domain[0] = abstract_sort();
-                if (braces) expect_char('}', "manca }");
+                if (braces) expect_char('}', "} is missing");
                 for (int i = 0; i < count && !syntax_error; i++) {
                     shape.name = names[i].letter;
                     shape.index = names[i].index;
@@ -8671,7 +9046,7 @@ static Sentence *abstract_statement(void) {
                 for (int i = 0; i < count; i++)
                     nonempty=slot_set_with(nonempty,sort_index_sub(names[i].letter,names[i].index));
                 next_token();
-                if (is_command("emptyset") || is_command("varnothing")) next_token(); else syntax("dopo \\exists S \\neq serve \\emptyset");
+                if (is_command("emptyset") || is_command("varnothing")) next_token(); else syntax("after \\exists S \\neq \\emptyset is needed");
             } else for (int i=0;i<count;i++) sort_index_sub(names[i].letter,names[i].index);
             continue;
         }
@@ -8682,9 +9057,9 @@ static Sentence *abstract_statement(void) {
         if (is_command("times")) { next_token(); shape.domain[1] = abstract_sort(); shape.arity = 2; }
         if (map) {
             if (is_command("to") || is_command("rightarrow") || is_command("longrightarrow")) next_token();
-            else syntax("in una dichiarazione f \\colon A \\to B manca \\to");
+            else syntax("in a declaration f \\colon A \\to B, \\to is missing");
             shape.range = abstract_sort();
-            if (operation && shape.arity != 2) syntax("un'operazione si dichiara su un insieme di coppie, A \\times B");
+            if (operation && shape.arity != 2) syntax("an operation is declared on a set of pairs, A \\times B");
         }
         for (int i = 0; i < count && !syntax_error; i++) {
             shape.name = names[i].letter;
@@ -8718,9 +9093,9 @@ static Sentence *abstract_statement(void) {
         chain_link();  /* un livello per ogni insieme non vuoto dell'elenco */
         root = sentence_new(S_AND, exists, root, root->start);
     }
-    if (token.kind != T_END) syntax("testo inatteso dopo l'enunciato");
+    if (token.kind != T_END) syntax("unexpected text after the statement");
     for (int i = 0; i < sort_count; i++) sorts_used += sort_data[i].kind == SORT_PLAIN;
-    if (abstract_example && sorts_used != sorts_declared) syntax("in un enunciato che chiede un esempio ogni insieme va introdotto con \\exists");
+    if (abstract_example && sorts_used != sorts_declared) syntax("in a statement that asks for an example every set must be introduced with \\exists");
 
     /* 17u. Dove un "per ogni parte" vale quanto una dichiarazione. Nella
      * condizione di un esempio no: lì ciò che è dichiarato è cercato, e
@@ -8735,7 +9110,7 @@ static Sentence *abstract_statement(void) {
     if (failure || syntax_error) return root;
     int misplaced = root->kind == S_IMPLIES && !abstract_example ? declaration_misplaced(root->a, 1) || declaration_misplaced(root->b, 0)
                                                                   : declaration_misplaced(root, abstract_example);
-    if (misplaced) syntax("un'applicazione, un'operazione, una parte, un elemento o un insieme si dichiarano o si definiscono solo tra le ipotesi, in cima all'enunciato");
+    if (misplaced) syntax("a map, an operation, a subset, an element or a set is declared or defined only among the hypotheses, at the top of the statement");
     return root;
 }
 
@@ -9291,6 +9666,34 @@ static Sentence *abstract_unfold(const Sentence *root) {
  * valgono, e come l'enunciato si riscrive con il loro valore, è il
  * paragrafo 32g di main.c.
  *
+ * UN CONFRONTO TRA MATRICI CON LE LETTERE. Dove quei capitoli leggono un
+ * atomo, un'uguaglianza tra numeri, può stare un confronto tra due matrici
+ * i cui elementi hanno le lettere dell'enunciato:
+ *
+ *     confronto := msum ('=' | \neq | \ne) msum
+ *                 | msum \equiv msum \pmod group
+ *
+ *     \forall a, b, c, d \in \mathbb{Z}\ \exists p, q \in \mathbb{Z}\ \left(
+ *         \begin{pmatrix} a & b \\ -b & a \end{pmatrix} \begin{pmatrix} c & d \\ -d & c \end{pmatrix}
+ *         = \begin{pmatrix} p & q \\ -q & p \end{pmatrix} \right)
+ *
+ * È come i libri scrivono "il prodotto di due matrici dell'insieme sta
+ * nell'insieme". Con \equiv e un modulo le matrici sono su \mathbb{Z}_{m},
+ * scritte con interi che ne rappresentano le classi; il modulo si copia
+ * com'è scritto. Il primo membro comincia con una tabella che non è un
+ * determinante, o con il nome di una matrice definita
+ * (matrix_comparison_starts_here()), e il confronto deve essere un atomo
+ * intero: prima del primo membro c'è l'inizio dell'enunciato, una parentesi
+ * aperta, lo spazio \ dopo un quantificatore, un connettivo o il \mid di
+ * un insieme scritto (saltati gli spazi e \displaystyle); dopo il
+ * secondo una parentesi chiusa, un connettivo, la graffa che chiude
+ * l'insieme o la fine del testo (matrix_comparison()). Così "2
+ * \begin{pmatrix} ... \end{pmatrix} = ..." non si legge a metà, come se il 2
+ * stesse fuori dal confronto: si rifiuta, e il multiplo si scrive dopo la
+ * matrice o dentro gli elementi. Che cosa vuol dire il confronto (le due
+ * matrici hanno gli stessi elementi) e come l'enunciato si riscrive elemento
+ * per elemento è il paragrafo 32g-1 di main.c.
+ *
  * I SISTEMI LINEARI hanno una grammatica loro, che usa questa: è il
  * paragrafo 31s, in fondo al capitolo.
  *
@@ -9353,6 +9756,7 @@ typedef struct {
     MatrixRelation relation;
     int definitions;             /* definizioni valide in definition[] */
     MatrixNode *definition[26];  /* gli alberi delle matrici con un nome: al più una per lettera */
+    char name[26];               /* la lettera maiuscola di ogni definizione, nello stesso ordine */
 } MatrixStatement;
 
 /* Gli ambienti LaTeX che scrivono una tabella di numeri. determinant dice se
@@ -9412,13 +9816,13 @@ static MatrixNode *matrix_table(void) {
     if (matrix_word(name, sizeof name))
         for (size_t i = 0; i < sizeof matrix_environments / sizeof *matrix_environments; i++)
             if (strcmp(name, matrix_environments[i].name) == 0) environment = (int)i;
-    if (environment < 0) { syntax("dopo \\begin serve un ambiente che scrive una matrice, come pmatrix"); return matrix_node(M_SCALAR, NULL, NULL); }
+    if (environment < 0) { syntax("after \\begin an environment that writes a matrix is needed, such as pmatrix"); return matrix_node(M_SCALAR, NULL, NULL); }
 
     /* Le colonne di array, {ccc} o {rr|r}: dicono solo come allineare. */
     if (matrix_environments[environment].columns) {
         while (isspace((unsigned char)*cursor)) cursor++;
         const char *close = *cursor == '{' ? strchr(cursor, '}') : NULL;
-        if (!close) { syntax("dopo \\begin{array} servono le colonne tra graffe"); return matrix_node(M_SCALAR, NULL, NULL); }
+        if (!close) { syntax("after \\begin{array} the columns in braces are needed"); return matrix_node(M_SCALAR, NULL, NULL); }
         cursor = close + 1;
     }
     next_token();
@@ -9435,7 +9839,7 @@ static MatrixNode *matrix_table(void) {
 
         /* Fine di una riga: tutte devono avere gli stessi elementi. */
         if (table->rows == 0) table->cols = in_row;
-        else if (in_row != table->cols) syntax("le righe di una matrice devono avere lo stesso numero di elementi");
+        else if (in_row != table->cols) syntax("the rows of a matrix must have the same number of entries");
         table->rows++;
         in_row = 0;
         if (!is_char(ESCAPED + '\\')) break;
@@ -9445,7 +9849,7 @@ static MatrixNode *matrix_table(void) {
 
     /* La chiusura, con lo stesso ambiente. */
     if (!is_command("end") || !matrix_word(closing, sizeof closing) || strcmp(closing, name) != 0)
-        syntax("una matrice va chiusa con \\end e lo stesso ambiente con cui è aperta");
+        syntax("a matrix is closed with \\end and the same environment it was opened with");
     else next_token();
     return matrix_environments[environment].determinant ? matrix_node(M_DET, table, NULL) : table;
 }
@@ -9479,7 +9883,7 @@ static MatrixNode *matrix_primary(void) {
     if (token.kind == T_OPEN) {
         next_token();
         MatrixNode *inner = matrix_sum();
-        if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa");
+        if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
         return inner;
     }
     if (is_command("det")) {
@@ -9493,12 +9897,12 @@ static MatrixNode *matrix_primary(void) {
         int name = token.ch;
         next_token();
         if (matrix_named[name - 'A']) return matrix_named[name - 'A'];
-        if (name != 'I') { syntax("una lettera maiuscola è una matrice, e va definita prima di \\implies: A = ... \\implies ..."); return matrix_node(M_SCALAR, NULL, NULL); }
+        if (name != 'I') { syntax("an uppercase letter is a matrix, and must be defined before \\implies: A = ... \\implies ..."); return matrix_node(M_SCALAR, NULL, NULL); }
         MatrixNode *identity = matrix_node(M_IDENTITY, NULL, NULL);
         if (is_char('_')) {
             next_token();
             Node *size = parse_group();
-            if (size->kind != N_NUM || size->value < 1 || size->value > INT_MAX) syntax("il pedice di I è la sua dimensione: un numero intero positivo");
+            if (size->kind != N_NUM || size->value < 1 || size->value > INT_MAX) syntax("the subscript of I is its size: a positive integer");
             else identity->rows = (int)size->value;
         }
         return identity;
@@ -9510,14 +9914,14 @@ static MatrixNode *matrix_primary(void) {
         number->scalar = parse_factor();
         return number;
     }
-    syntax(token.kind == T_COMMAND ? "comando LaTeX non supportato in un enunciato sulle matrici" : "espressione incompleta o simbolo inatteso");
+    syntax(token.kind == T_COMMAND ? "LaTeX command not supported in a statement on matrices" : "incomplete expression or unexpected symbol");
     return matrix_node(M_SCALAR, NULL, NULL);
 }
 
 /* esponente: il token corrente è '^'. Ritorna base con l'esponente
  * applicato: la trasposta, oppure una potenza intera. */
 static MatrixNode *matrix_exponent(MatrixNode *base) {
-    const char *shape = "l'esponente di una matrice è T, per la trasposta, oppure un numero intero";
+    const char *shape = "the exponent of a matrix is T, for the transpose, or an integer";
     char word[4];
     next_token();
     int braces = is_char('{');
@@ -9569,7 +9973,7 @@ static int matrix_starts_factor(void) {
 static MatrixNode *matrix_term(void) {
     MatrixNode *node = matrix_factor();
     while (!syntax_error) {
-        if (is_command("times")) syntax("\\times non è letto come prodotto tra matrici: si accostano i fattori, o si scrive \\cdot");
+        if (is_command("times")) syntax("\\times is not read as a product between matrices: the factors are placed side by side, or \\cdot is written");
         if (is_command("cdot")) next_token();
         else if (!matrix_starts_factor()) break;
         node = matrix_node(M_MUL, node, matrix_factor());
@@ -9608,7 +10012,7 @@ static void matrix_start(const char *text) {
         if (!isdigit((unsigned char)*p) || !isspace((unsigned char)*next)) continue;
         while (isspace((unsigned char)*next)) next++;
         if (isdigit((unsigned char)*next))
-            syntax("due numeri scritti uno dopo l'altro: tra due elementi di una matrice serve &, e un prodotto si scrive con \\cdot");
+            syntax("two numbers written one after the other: between two entries of a matrix & is needed, and a product is written with \\cdot");
     }
 }
 
@@ -9618,17 +10022,18 @@ static void matrix_start(const char *text) {
  * così nessuna può nominare sé stessa o una che la segue. */
 static void matrix_definitions(MatrixStatement *out) {
     for (int defining = 1; defining && !syntax_error;) {
-        if (token.kind != T_LETTER || !isupper(token.ch)) { syntax("prima di \\implies servono definizioni di matrici: A = ..., B = ..."); break; }
+        if (token.kind != T_LETTER || !isupper(token.ch)) { syntax("before \\implies matrix definitions are needed: A = ..., B = ..."); break; }
         int name = token.ch;
         next_token();
-        if (matrix_named[name - 'A']) syntax("una matrice è definita due volte");
-        expect_char('=', "manca = nella definizione di una matrice");
+        if (matrix_named[name - 'A']) syntax("a matrix is defined twice");
+        expect_char('=', "= is missing in the definition of a matrix");
         MatrixNode *value = matrix_sum();
         if (syntax_error) break;
         matrix_named[name - 'A'] = value;
+        out->name[out->definitions] = (char)name;
         out->definition[out->definitions++] = value;
         if (is_command("implies")) defining = 0;
-        else if (!is_char(',')) syntax("dopo la definizione di una matrice serve una virgola o \\implies");
+        else if (!is_char(',')) syntax("after the definition of a matrix a comma or \\implies is needed");
         if (!syntax_error) next_token();
     }
 }
@@ -9651,6 +10056,136 @@ static int matrix_starts_here(void) {
     return found;
 }
 
+/* Un confronto tra due matrici dentro un enunciato con le lettere (vedi "UN
+ * CONFRONTO TRA MATRICI CON LE LETTERE" in testa al capitolo): i due membri
+ * nell'ordine in cui sono scritti, la relazione (MATRIX_EQ o MATRIX_NEQ) e,
+ * per ogni membro, dove comincia e dove finisce nel testo, per citarlo
+ * nella dimostrazione. Una congruenza, \equiv ... \pmod{m}, ha relation
+ * MATRIX_EQ e in modulus[] l'inizio e la fine del testo del modulo, con la
+ * graffa se c'è; un'uguaglianza ha modulus[0] a NULL. I nodi stanno
+ * nell'arena; i puntatori al testo puntano dentro l'enunciato letto. */
+typedef struct {
+    MatrixNode *side[2];
+    MatrixRelation relation;
+    const char *from[2], *to[2];
+    const char *modulus[2];
+} MatrixComparison;
+
+/* I comandi che stanno ai bordi di un atomo intero: i connettivi e il \mid
+ * di un insieme scritto. Un confronto tra matrici è preceduto da uno di
+ * questi (o da una parentesi, o dallo spazio \ di un quantificatore) e
+ * seguito da uno di questi tranne \lnot, \neg e \mid. */
+static const char *const matrix_atom_borders[] = {"land", "lor", "wedge", "vee", "implies", "iff", "lnot", "neg", "mid"};
+#define MATRIX_ATOM_CLOSERS 6  /* i primi sei di matrix_atom_borders[] possono anche seguire un atomo */
+
+/* Ritorna 1 se il token corrente comincia il primo membro di un confronto
+ * tra matrici: una tabella che non è un determinante (non vmatrix), o la
+ * maiuscola di una matrice definita. Non sposta nulla. */
+static int matrix_comparison_starts_here(void) {
+    if (token.kind == T_LETTER && isupper(token.ch)) return matrix_named[token.ch - 'A'] != NULL;
+    ParserState here = parser_save();
+    char name[16];
+    int found = 0;
+    if (is_command("begin") && matrix_word(name, sizeof name))
+        for (size_t i = 0; i < sizeof matrix_environments / sizeof *matrix_environments; i++)
+            found |= strcmp(name, matrix_environments[i].name) == 0 && !matrix_environments[i].determinant;
+    parser_restore(here);
+    return found;
+}
+
+/* Ritorna l'inizio (la barra) del comando che nel testo text chiude
+ * esattamente prima di end, o NULL se prima di end non c'è un comando
+ * fatto di lettere. */
+static const char *matrix_command_before(const char *text, const char *end) {
+    const char *word = end;
+    while (word > text && isalpha((unsigned char)word[-1])) word--;
+    return word == end || word == text || word[-1] != '\\' ? NULL : word - 1;
+}
+
+/* Ritorna 1 se in name, lungo length, c'è uno dei nomi della lista list,
+ * lunga count. */
+static int matrix_name_in(const char *name, size_t length, const char *const *list, size_t count) {
+    for (size_t i = 0; i < count; i++)
+        if (strlen(list[i]) == length && strncmp(name, list[i], length) == 0) return 1;
+    return 0;
+}
+
+/* Ritorna 1 se il testo che comincia in text e finisce prima di end si
+ * chiude, a meno di spazi, con l'inizio di un atomo: niente, una parentesi
+ * aperta (anche \left(), lo spazio \ che segue un quantificatore, oppure un
+ * comando di matrix_atom_borders[]. Si saltano, come fa next_token(), gli
+ * spazi \, \; \: \! e i comandi di sola presentazione: un enunciato che
+ * comincia con il confronto arriva qui con \displaystyle davanti. */
+static int matrix_atom_opens(const char *text, const char *end) {
+    static const char *const presentation[] = {"displaystyle", "textstyle", "quad", "qquad"};
+    const char *command;
+    for (;;) {
+        while (end > text && isspace((unsigned char)end[-1])) end--;
+        if (end - text >= 2 && end[-2] == '\\' && strchr(",;:!", end[-1])) { end -= 2; continue; }
+        command = matrix_command_before(text, end);
+        if (command && matrix_name_in(command + 1, (size_t)(end - command - 1), presentation, sizeof presentation / sizeof *presentation)) {
+            end = command;
+            continue;
+        }
+        break;
+    }
+    if (end == text || end[-1] == '(') return 1;
+
+    /* Lo spazio \ : la barra resta l'ultimo carattere, perché lo spazio che
+     * la segue è stato saltato. Due barre, \\, sono invece un a capo. */
+    if (end[-1] == '\\') return end - text < 2 || end[-2] != '\\';
+
+    /* Un comando, tra i bordi di un atomo. */
+    return command && matrix_name_in(command + 1, (size_t)(end - command - 1), matrix_atom_borders, sizeof matrix_atom_borders / sizeof *matrix_atom_borders);
+}
+
+/* confronto := msum ('=' | \neq | \ne) msum | msum \equiv msum \pmod group
+ *
+ * Il token corrente comincia il primo membro (matrix_comparison_starts_here()),
+ * dentro l'enunciato che comincia in text. Legge il confronto e lo mette in
+ * *out, lasciando come token corrente il primo dopo il secondo membro.
+ * Ritorna 1 se riesce; altrimenti ritorna 0 e syntax_error dice perché:
+ * anche quando il confronto non è un atomo intero (vedi la testa del
+ * capitolo). */
+static int matrix_comparison(const char *text, MatrixComparison *out) {
+    const char *border = "a comparison between matrices with letters is a whole atom: it begins at the start of the statement, after a parenthesis, a "
+                         "connective, \\mid or the space after a quantifier, and ends before a closing parenthesis or a connective; a multiple is written after the matrix, or inside its entries";
+    memset(out, 0, sizeof *out);
+    if (!matrix_atom_opens(text, token.start)) { syntax(border); return 0; }
+
+    /* Il primo membro, la relazione, il secondo. */
+    out->from[0] = token.start;
+    out->side[0] = matrix_sum();
+    out->to[0] = consumed;
+    if (syntax_error) return 0;
+    int order = is_char('<') || is_char('>') || is_command("le") || is_command("leq") || is_command("ge") || is_command("geq");
+    int congruence = is_command("equiv");
+    if (is_char('=') || congruence) out->relation = MATRIX_EQ;
+    else if (is_command("neq") || is_command("ne")) out->relation = MATRIX_NEQ;
+    else { syntax(order ? "two matrices are compared only with =, \\neq and \\equiv" : border); return 0; }
+    next_token();
+    out->from[1] = token.start;
+    out->side[1] = matrix_sum();
+    out->to[1] = consumed;
+    if (syntax_error) return 0;
+
+    /* Il modulo di una congruenza, che si copia com'è scritto. */
+    if (congruence) {
+        if (!is_command("pmod")) { syntax("after a \\equiv b the modulus is needed, written \\pmod{m}"); return 0; }
+        next_token();
+        out->modulus[0] = token.start;
+        parse_group();
+        out->modulus[1] = consumed;
+        if (syntax_error) return 0;
+    }
+
+    /* Che cosa segue: la fine dell'atomo. */
+    int closes = token.kind == T_END || token.kind == T_CLOSE || is_char(ESCAPED + '}');
+    for (int i = 0; i < MATRIX_ATOM_CLOSERS && token.kind == T_COMMAND; i++) closes |= is_command(matrix_atom_borders[i]);
+    if (!closes) syntax(border);
+    return syntax_error == NULL;
+}
+
 /* Analizza text come enunciato sulle matrici (vedi la grammatica in testa
  * al capitolo) e lo mette in *out. Ritorna 1 se riesce; altrimenti ritorna
  * 0 e syntax_error dice perché. */
@@ -9668,11 +10203,11 @@ static int parse_matrix_statement(const char *text, MatrixStatement *out) {
         else if (is_char('>')) out->relation = MATRIX_GT;
         else if (is_command("le") || is_command("leq")) out->relation = MATRIX_LE;
         else if (is_command("ge") || is_command("geq")) out->relation = MATRIX_GE;
-        else syntax("manca la relazione tra i due membri");
+        else syntax("the relation between the two sides is missing");
         next_token();
         out->right = matrix_sum();
     }
-    if (token.kind != T_END) syntax("testo inatteso dopo l'enunciato");
+    if (token.kind != T_END) syntax("unexpected text after the statement");
     return syntax_error == NULL;
 }
 
@@ -9811,13 +10346,13 @@ typedef struct {
 static void linear_letter(LinearLetter *out) {
     out->name = 0;
     out->index = -1;
-    if (token.kind != T_LETTER || !islower(token.ch)) { syntax("un'incognita, o un parametro, è una lettera minuscola, anche con un pedice numerico"); return; }
+    if (token.kind != T_LETTER || !islower(token.ch)) { syntax("an unknown, or a parameter, is a lowercase letter, possibly with a numeric subscript"); return; }
     out->name = token.ch;
     next_token();
     if (!is_char('_')) return;
     next_token();
     Node *index = parse_group();
-    if (index->kind != N_NUM) syntax("il pedice di un'incognita è un numero");
+    if (index->kind != N_NUM) syntax("the subscript of an unknown is a number");
     else out->index = index->value;
 }
 
@@ -9833,46 +10368,46 @@ static void linear_reals(void) {
     reals = reals && token.kind == T_LETTER && token.ch == 'R';
     next_token();
     if (reals && is_char('}')) next_token();
-    else syntax("le incognite di un sistema stanno in \\mathbb{R}^{n}, e i parametri di un insieme scritto in \\mathbb{R}");
+    else syntax("the unknowns of a system lie in \\mathbb{R}^{n}, and the parameters of a written set in \\mathbb{R}");
 }
 
 /* Legge l'inizio di un insieme di soluzioni, dal token \{ fino all'esponente
  * di \mathbb{R} compreso: \{ incognite \in \mathbb{R}^{n}. Mette in st le
  * incognite, la dimensione e la forma del sistema. */
 static void linear_unknowns(LinearStatement *st) {
-    expect_char(ESCAPED + '{', "un insieme di soluzioni comincia con \\{");
+    expect_char(ESCAPED + '{', "a set of solutions begins with \\{");
     st->vector = token.kind != T_OPEN;
     if (st->vector) {
         linear_letter(&st->unknown[st->unknowns++]);
     } else {
         do {
             next_token();
-            if (st->unknowns == MAX_UNKNOWNS) { syntax("troppe incognite in un sistema"); return; }
+            if (st->unknowns == MAX_UNKNOWNS) { syntax("too many unknowns in a system"); return; }
             linear_letter(&st->unknown[st->unknowns]);
             for (int i = 0; i < st->unknowns && !syntax_error; i++)
-                if (linear_same(st->unknown[i], st->unknown[st->unknowns])) syntax("un'incognita è dichiarata due volte");
+                if (linear_same(st->unknown[i], st->unknown[st->unknowns])) syntax("an unknown is declared twice");
             st->unknowns++;
         } while (is_char(',') && !syntax_error);
-        if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa dopo le incognite");
+        if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis after the unknowns is missing");
     }
-    if (is_command("in")) next_token(); else syntax("dopo le incognite di un sistema serve \\in \\mathbb{R}^{n}");
+    if (is_command("in")) next_token(); else syntax("after the unknowns of a system \\in \\mathbb{R}^{n} is needed");
     linear_reals();
-    expect_char('^', "le incognite di un sistema stanno in \\mathbb{R}^{n}: manca l'esponente");
+    expect_char('^', "the unknowns of a system lie in \\mathbb{R}^{n}: the exponent is missing");
     Node *dimension = syntax_error ? node_num(0) : parse_group();
     if (syntax_error) return;
-    if (dimension->kind != N_NUM || dimension->value > MAX_UNKNOWNS) { syntax("l'esponente di \\mathbb{R} è il numero delle incognite: un intero, non troppo grande"); return; }
+    if (dimension->kind != N_NUM || dimension->value > MAX_UNKNOWNS) { syntax("the exponent of \\mathbb{R} is the number of unknowns: an integer, not too large"); return; }
     st->dimension = (int)dimension->value;
-    if (!st->vector && st->unknowns != st->dimension) syntax("le incognite dichiarate non sono quante dice l'esponente di \\mathbb{R}");
-    if (st->dimension < 2) syntax("un sistema in una sola incognita è un'equazione: si scrive \\{x \\in \\mathbb{R} \\mid ...\\}");
+    if (!st->vector && st->unknowns != st->dimension) syntax("the declared unknowns are not as many as the exponent of \\mathbb{R} says");
+    if (st->dimension < 2) syntax("a system in a single unknown is an equation: write \\{x \\in \\mathbb{R} \\mid ...\\}");
 }
 
 /* equazione := expr ['&'] '=' ['&'] expr. La aggiunge a st. Il segno & è
  * quello con cui un ambiente allinea le equazioni: non dice nulla. */
 static void linear_equation(LinearStatement *st) {
-    if (st->equations == MAX_SYSTEM_EQUATIONS) { syntax("troppe equazioni in un sistema"); return; }
+    if (st->equations == MAX_SYSTEM_EQUATIONS) { syntax("too many equations in a system"); return; }
     st->left[st->equations] = parse_expr();
     if (is_char('&')) next_token();
-    expect_char('=', "in un sistema ogni condizione è un'equazione: manca =");
+    expect_char('=', "in a system every condition is an equation: = is missing");
     if (is_char('&')) next_token();
     st->right[st->equations++] = parse_expr();
 }
@@ -9883,16 +10418,16 @@ static void linear_solutions(LinearStatement *st) {
     char name[16];
     st->set_start = token.start;
     linear_unknowns(st);
-    if (is_command("mid") || is_char(':')) next_token(); else syntax("in \\{(x, y) \\in \\mathbb{R}^{2} \\mid ...\\} manca \\mid");
+    if (is_command("mid") || is_char(':')) next_token(); else syntax("in \\{(x, y) \\in \\mathbb{R}^{2} \\mid ...\\} \\mid is missing");
     if (syntax_error) return;
 
     /* La condizione, nelle sue tre scritture. */
     if (st->vector) {
         st->matrix_left = matrix_sum();
-        expect_char('=', "con un vettore per incognita la condizione è un'uguaglianza tra matrici: A x = B");
+        expect_char('=', "with a vector as unknown the condition is an equality between matrices: A x = B");
         st->matrix_right = matrix_sum();
     } else if (is_command("begin")) {
-        if (!matrix_word(name, sizeof name) || strcmp(name, "cases") != 0) { syntax("le equazioni di un sistema si scrivono in \\begin{cases}, oppure unite da \\land"); return; }
+        if (!matrix_word(name, sizeof name) || strcmp(name, "cases") != 0) { syntax("the equations of a system are written in \\begin{cases}, or joined by \\land"); return; }
         next_token();
         while (!syntax_error) {
             linear_equation(st);
@@ -9900,7 +10435,7 @@ static void linear_solutions(LinearStatement *st) {
             next_token();
             if (is_command("end")) break;  /* un a capo dopo l'ultima equazione */
         }
-        if (!is_command("end") || !matrix_word(name, sizeof name) || strcmp(name, "cases") != 0) syntax("un sistema aperto con \\begin{cases} va chiuso con \\end{cases}");
+        if (!is_command("end") || !matrix_word(name, sizeof name) || strcmp(name, "cases") != 0) syntax("a system opened with \\begin{cases} is closed with \\end{cases}");
         else next_token();
     } else {
         linear_equation(st);
@@ -9910,7 +10445,7 @@ static void linear_solutions(LinearStatement *st) {
         }
     }
     st->set_end = token.start + 2;
-    expect_char(ESCAPED + '}', "un insieme di soluzioni va chiuso con \\}");
+    expect_char(ESCAPED + '}', "a set of solutions must be closed with \\}");
 }
 
 /* Ritorna 1 se il token corrente, una parentesi aperta, comincia una tupla:
@@ -9932,14 +10467,14 @@ static void linear_vector(VectorSum *out) {
     if (negative || is_char('+')) next_token();
     out->size = out->terms = 0;
     while (!syntax_error) {
-        if (out->terms == MAX_UNKNOWNS + 1) { syntax("troppi addendi in un vettore scritto"); return; }
+        if (out->terms == MAX_UNKNOWNS + 1) { syntax("too many summands in a written vector"); return; }
         VectorTerm *term = &out->term[out->terms++];
         term->factor = NULL;
         term->negative = negative;
 
         /* I numeri che moltiplicano la tupla, poi la tupla. */
         while (!syntax_error && !(token.kind == T_OPEN && linear_tuple_here())) {
-            if (!starts_factor()) { syntax("un vettore si scrive tra parentesi, con le componenti separate da virgole: (1, 2, 3)"); return; }
+            if (!starts_factor()) { syntax("a vector is written in parentheses, with the components separated by commas: (1, 2, 3)"); return; }
             Node *factor = parse_factor();
             term->factor = term->factor ? node_new(N_MUL, term->factor, factor) : factor;
             if (is_command("cdot")) next_token();
@@ -9950,12 +10485,12 @@ static void linear_vector(VectorSum *out) {
         int entries = 0;
         do {
             next_token();
-            if (entries == MAX_UNKNOWNS) { syntax("troppe componenti in un vettore"); return; }
+            if (entries == MAX_UNKNOWNS) { syntax("too many components in a vector"); return; }
             term->entry[entries++] = parse_expr();
         } while (is_char(',') && !syntax_error);
-        if (token.kind == T_CLOSE) next_token(); else syntax("manca la parentesi chiusa di un vettore");
+        if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis of a vector is missing");
         if (out->terms == 1) out->size = entries;
-        else if (entries != out->size) syntax("i vettori di una somma devono avere lo stesso numero di componenti");
+        else if (entries != out->size) syntax("the vectors of a sum must have the same number of components");
 
         /* Un altro addendo? */
         negative = is_char('-');
@@ -9972,21 +10507,21 @@ static void linear_written(LinearStatement *st) {
         next_token();
         return;
     }
-    expect_char(ESCAPED + '{', "le soluzioni si scrivono come un insieme: \\emptyset, \\{(1, 2)\\} oppure \\{(1, 0) + t (2, 1) \\mid t \\in \\mathbb{R}\\}");
+    expect_char(ESCAPED + '{', "the solutions are written as a set: \\emptyset, \\{(1, 2)\\} or \\{(1, 0) + t (2, 1) \\mid t \\in \\mathbb{R}\\}");
     linear_vector(&st->stated);
     if (is_command("mid") || is_char(':')) {
         do {
             next_token();
-            if (st->parameters == MAX_UNKNOWNS) { syntax("troppi parametri in un insieme scritto"); return; }
+            if (st->parameters == MAX_UNKNOWNS) { syntax("too many parameters in a written set"); return; }
             linear_letter(&st->parameter[st->parameters]);
             for (int i = 0; i < st->parameters && !syntax_error; i++)
-                if (linear_same(st->parameter[i], st->parameter[st->parameters])) syntax("un parametro è dichiarato due volte");
+                if (linear_same(st->parameter[i], st->parameter[st->parameters])) syntax("a parameter is declared twice");
             st->parameters++;
         } while (is_char(',') && !syntax_error);
-        if (is_command("in")) next_token(); else syntax("dopo i parametri di un insieme scritto serve \\in \\mathbb{R}");
+        if (is_command("in")) next_token(); else syntax("after the parameters of a written set \\in \\mathbb{R} is needed");
         linear_reals();
     }
-    expect_char(ESCAPED + '}', "un insieme scritto va chiuso con \\}");
+    expect_char(ESCAPED + '}', "a written set must be closed with \\}");
 }
 
 /* fatto: vedi la grammatica in testa al paragrafo. Lo legge dal token
@@ -9998,7 +10533,7 @@ static void linear_fact(LinearStatement *st) {
         linear_vector(&st->stated);
         if (is_command("in")) st->relation = LINEAR_IN;
         else if (is_command("notin")) st->relation = LINEAR_NOTIN;
-        else syntax("un enunciato su un sistema è un insieme di soluzioni, \\{(x, y) \\in \\mathbb{R}^{2} \\mid ...\\}, oppure un vettore e la sua appartenenza a quello");
+        else syntax("a statement on a system is a set of solutions, \\{(x, y) \\in \\mathbb{R}^{2} \\mid ...\\}, or a vector and its membership in that set");
         next_token();
         if (!syntax_error) linear_solutions(st);
         return;
@@ -10023,7 +10558,7 @@ static int parse_linear_statement(const char *text, LinearStatement *st, MatrixS
     matrix_start(text);
     if (token.kind == T_LETTER && isupper(token.ch)) matrix_definitions(names);
     if (!syntax_error) linear_fact(st);
-    if (token.kind != T_END) syntax("testo inatteso dopo l'enunciato");
+    if (token.kind != T_END) syntax("unexpected text after the statement");
     return syntax_error == NULL;
 }
 
@@ -10032,49 +10567,48 @@ static int parse_linear_statement(const char *text, LinearStatement *st, MatrixS
  * ============================================================================
  *
  * Il formato è quello dei dati in tests/all.tex: un documento LaTeX in cui ogni
- * \item di un elenco è un enunciato. Un \item vale come enunciato se comincia
- * con una formula in evidenza, preceduta eventualmente da spazi e commenti
- * LaTeX, in una di queste due forme:
+ * \item di un elenco è un enunciato. Il programma legge solo la notazione
+ * formale di INSTRUCTION.md: un \item contiene una formula in evidenza,
+ * preceduta eventualmente da spazi e commenti LaTeX, in una di queste due
+ * forme:
  *
  *     \item $\displaystyle FORMULA$
  *     \item \[ FORMULA \]
  *
- * Negli studi la formula può essere preceduta da un'etichetta di sezione,
- * per esempio \item[Positività] prima di un insieme di soluzioni.
+ * e nient'altro, tranne spazi, commenti e un punto finale (21a). Ogni
+ * condizione sta dentro la formula: il dominio di una lettera è l'insieme
+ * del suo quantificatore, un'ipotesi è la premessa di un \implies, il caso
+ * base di un'induzione è l'insieme, o una premessa n \ge b.
  *
- * Un enunciato può anche cominciare con una formula in linea con il segno di derivata,
- * \frac{d^n}{dx^n} o \dfrac{d^n}{dx^n}: è così che gli eserciziari scrivono
- * gli enunciati sulle derivate n-esime, e quel segno in testa a un \item non
- * può essere altro che l'inizio di un enunciato.
+ * Perché niente prosa. Il lettore accettava, dopo la formula, del testo che
+ * poteva solo restringere l'enunciato ("per ogni intero $n \ge 2$", "con $a
+ * > 0$"), e una prosa fissa che definiva una successione ("Sia ... Allora
+ * ..."). Giudicare se un testo restringe o allarga i casi è un giudizio su
+ * una lingua, e più di una volta il lettore ha sbagliato verso il lato
+ * pericoloso: "\exists x\ x < 0" seguito da "con $x > 0$" risultava
+ * dimostrato. In una formula le condizioni hanno la loro grammatica, e
+ * non c'è nulla da indovinare: chi trascrive un esercizio scritto a parole
+ * lo formalizza (vedi AGENTS.md).
  *
- * Fuori dalla formula, % apre una nota fino all'a capo: non introduce
- * condizioni, \item o chiusure dell'elenco. La riga successiva si legge
- * comunque, per non perdere le condizioni che contiene. Le barre protette
- * non aprono comandi e \% non apre una nota. Dentro la formula, una nota non
- * nasconde il suo delimitatore vero, ma resta fuori dalla grammatica delle
- * espressioni: se il lettore non la capisce, rifiuta l'enunciato intero.
+ * Negli studi di funzione la formula può essere preceduta da un'etichetta
+ * di sezione, per esempio \item[Positivity] prima di un insieme di
+ * soluzioni: è la struttura del documento, non matematica.
  *
- * Il testo che segue la formula nello stesso \item può indicare da dove parte
- * l'induzione, per esempio "per ogni intero $n\ge 2$": la prima formula
- * "lettera \ge numero" dà la variabile di induzione e il caso base. In sua
- * assenza la variabile è n e il caso base lo sceglie prove(). Il resto di
- * quel testo può solo restringere l'enunciato: il lettore accetta ipotesi
- * aperte da "per", "con", "se"..., fatte di condizioni unite da "e", e
- * riconosce come commento un inciso tra parentesi che non restringe nulla,
- * come "(nucleo di Dirichlet)" (read_conditions(), 21d-21f). Una condizione
- * che non sa leggere, che sia una formula come "$a>0$" o una parola come
- * "pari", lascia l'enunciato dimostrabile ma non falso. Ciò che può
- * allargarlo o aggiungergli una tesi, come "oppure", "e inoltre $2<1$" o
- * una formula con un segno =, rende l'\item indecidibile, e la risposta è
- * NON SUPPORTATO.
+ * Un enunciato può anche cominciare con una formula in linea con il segno
+ * di derivata, \frac{d^n}{dx^n} o \dfrac{d^n}{dx^n}, anche dopo
+ * \textstyle: quel segno in testa a un \item non può essere altro che
+ * l'inizio di un enunciato.
  *
- * Un \item che comincia con del testo, o con una formula in linea senza
- * \displaystyle, è un enunciato in prosa: non c'è una formula sola da
- * dimostrare e la risposta è NON SUPPORTATO. Fa eccezione la prosa che
- * definisce una successione per ricorrenza e ne afferma qualcosa, "Sia
- * $a_0 = 0$ e $a_{n+1} = \sqrt{6 + a_n}$. Allora $a_n < 3$ per ogni
- * $n \ge 0$": le formule sono tra dollari e le parole intorno sono poche e
- * fisse, quindi la si legge senza indovinare (read_sequence_item()).
+ * Fuori dalla formula, % apre una nota fino all'a capo, e non introduce
+ * \item o chiusure dell'elenco. Le barre protette non aprono comandi e \%
+ * non apre una nota. Dentro la formula, una nota non nasconde il suo
+ * delimitatore vero, ma resta fuori dalla grammatica delle espressioni: se
+ * il lettore non la capisce, rifiuta l'enunciato intero.
+ *
+ * Una sola forma il lettore la riscrive prima di darla al motore: la
+ * ricorrenza (21b), i valori iniziali e la regola di una successione che
+ * implicano una tesi sui suoi termini. Il capitolo 26 la legge nella sua
+ * scrittura interna, con le ipotesi separate da virgole.
  */
 
 /* Legge tutto il file path in un blocco terminato da '\0', da liberare con
@@ -10115,64 +10649,6 @@ static const char *tex_find(const char *from, const char *to, const char *litera
     return NULL;
 }
 
-/* Le parole che, tra le ipotesi di una successione definita per ricorrenza
- * (21b), non dicono nulla dell'enunciato: quelle di "per ogni intero ... con
- * ...", in italiano e in inglese. Ogni altra parola può essere una
- * condizione, come "pari" o "primo", e il programma non la capisce. */
-static const char *const plain_words[] = {"per", "ogni", "intero", "interi", "con", "e", "ed",
-                                          "for", "every", "all", "integer", "integers", "with", "and"};
-
-/* Le parole che, dentro un inciso tra parentesi, fanno pensare a una
- * condizione e non a un commento: quelle che la introducono ("per", "se",
- * "quando") e quelle che restringono i casi ("pari", "primo", "positivo"). */
-static const char *const restricting_words[] = {
-    "per", "con", "se", "quando", "dove", "purché", "tranne", "solo", "ogni", "tutti", "caso", "casi",
-    "pari", "dispari", "primo", "primi", "positivo", "positivi", "negativo", "negativi", "grande", "grandi",
-    "piccolo", "piccoli", "reale", "reali", "intero", "interi", "naturale", "naturali",
-    "for", "with", "if", "when", "where", "whenever", "provided", "unless", "except", "only", "every", "all", "any",
-    "case", "cases", "even", "odd", "prime", "positive", "negative", "large", "small", "real", "integer", "integers",
-    "natural"};
-
-/* Ritorna 1 se la parola [word, stop) è una delle `count` di list, senza
- * distinguere maiuscole e minuscole nelle lettere non accentate. */
-static int word_in(const char *word, const char *stop, const char *const *list, size_t count) {
-    for (size_t i = 0; i < count; i++) {
-        const char *w = list[i], *p = word;
-        while (p < stop && *w && tolower((unsigned char)*p) == (unsigned char)*w) { p++; w++; }
-        if (p == stop && !*w) return 1;
-    }
-    return 0;
-}
-
-/* Ritorna 1 se il testo [from, to), il contenuto di una coppia di parentesi,
- * è un commento e non una condizione: il nome di una formula, come "nucleo
- * di Dirichlet". Deve essere fatto di sole parole, almeno una, nessuna delle
- * quali sia tra le restricting_words o sia una lettera isolata, che sarebbe
- * il nome di una variabile ("n pari").
- *
- * È un giudizio sul testo, e può sbagliare: un inciso che restringe i casi
- * con parole che l'elenco non conosce verrebbe preso per un commento. Per
- * questo un verdetto FALSO dato ignorando un inciso lo dichiara (vedi
- * prove_item()). */
-static int is_remark(const char *from, const char *to) {
-    int words = 0;
-    for (const char *p = from; p < to; ) {
-        unsigned char ch = (unsigned char)*p;
-        if (isalpha(ch) || ch >= 128) {
-            const char *stop = p;
-            while (stop < to && (isalpha((unsigned char)*stop) || (unsigned char)*stop >= 128)) stop++;
-            if (stop - p == 1 || word_in(p, stop, restricting_words, sizeof restricting_words / sizeof *restricting_words)) return 0;
-            words++;
-            p = stop;
-        } else if (strchr(" \t\r\n.,;:'-", ch)) {
-            p++;
-        } else {
-            return 0;
-        }
-    }
-    return words > 0;
-}
-
 /* Ritorna 1 se la formula [from, to) è esattamente "lettera \ge numero", con
  * spazi e graffe facoltativi e nient'altro, e allora mette la lettera in
  * *letter e il numero (anche negativo) in *number. */
@@ -10193,62 +10669,51 @@ static int is_lower_bound(const char *from, const char *to, int *letter, long lo
     return q == to;
 }
 
-/* Legge l'abbreviazione con puntini dei numeri armonici. Le espressioni
- * ai lati dei puntini vengono lette con la grammatica ordinaria, quindi
- * graffe, spazi e le due scritture di una frazione sono equivalenti.
- * Verifica solo la notazione di H, successione già definita nel cap. 10. */
-static int harmonic_abbreviation(const char *from, const char *to, int index) {
-    if (to - from < 8 || to - from >= 128 || *from != 'H') return 0;
-    char formula[128];
-    memcpy(formula, from, (size_t)(to - from));
-    formula[to - from] = 0;
-    const char *dots = strstr(formula, "\\dots");
-    size_t width = 5;
-    if (!dots) {
-        dots = strstr(formula, "\\cdots");
-        width = 6;
-    }
-    if (!dots) return 0;
-    char *end = (char *)dots;
-    while (end > formula && isspace((unsigned char)end[-1])) end--;
-    if (end == formula || *--end != '+') return 0;
-    *end = 0;
-    Statement head;
-    if (!parse_statement(formula, &head) || head.relation != REL_EQ || head.lhs->kind != N_SEQ || head.lhs->name != 'H' ||
-        head.lhs->a->kind != N_VAR || head.lhs->a->name != index || head.rhs->kind != N_ADD)
-        return 0;
-    Node *initial = head.rhs->a, *second = head.rhs->b;
-    if (initial->kind != N_NUM || initial->value != 1 || second->kind != N_DIV || second->a->kind != N_NUM || second->a->value != 1 ||
-        second->b->kind != N_NUM || second->b->value != 2)
-        return 0;
-    const char *tail = dots + width;
-    while (isspace((unsigned char)*tail)) tail++;
-    if (*tail++ != '+') return 0;
-    Node *last = parse_expression(tail);
-    return !syntax_error && !failure && last->kind == N_DIV && last->a->kind == N_NUM && last->a->value == 1 && last->b->kind == N_VAR &&
-           last->b->name == index;
-}
+/* Al più quante lettere reali accompagnano la n di un'induzione (25f di
+ * main.c). */
+#define MAX_REAL_PARAMETERS 3
 
-/* Un enunciato letto da un \item: la formula e ciò che il testo dice su dove
- * parte l'induzione. formula e presa in prestito dal deposito del lettore,
- * fino alla successiva read_item; chi la conserva deve copiarla. */
+/* Una lettera reale di un'induzione sulle disuguaglianze (25f di main.c):
+ * legata da \forall su \mathbb{R} o \mathbb{Q} accanto alla n, con i
+ * limiti che le ipotesi le danno, come x \ge -1. Senza il limite inferiore
+ * la lettera scende senza fine, senza il superiore sale senza fine. Su
+ * \mathbb{Q} è come su \mathbb{R}: una dimostrazione per ogni reale vale
+ * per ogni razionale, e i valori di prova sono razionali, così un
+ * controesempio vale per entrambi. La riempie il motore, quando riscrive
+ * un'induzione con il quantificatore (18n-2). */
+typedef struct {
+    int letter;                   /* la lettera */
+    int lower, upper;             /* 1 se c'è il limite inferiore, il superiore */
+    Frac low, high;               /* i limiti, dove ci sono */
+    int low_strict, high_strict;  /* 1 se il limite è escluso: x > a, x < b */
+} RealParameter;
+
+/* Un enunciato letto da un \item: la formula e ciò che il motore deve sapere
+ * su di essa oltre al testo. Il lettore riempie formula, variable, has_base
+ * e base, e per una ricorrenza (21b) anche conditional, restricted_angle e
+ * quarter_turn; le altre informazioni le aggiunge il motore, quando riscrive
+ * un'induzione con il quantificatore (18n-2 di main.c). formula è presa in
+ * prestito dal deposito del lettore, fino alla successiva read_item; chi la
+ * conserva deve copiarla. */
 typedef struct {
     const char *formula;        /* formula LaTeX terminata da '\0', presa in prestito */
     int variable;               /* variabile di induzione */
-    int has_base;               /* 1 se il testo indica il caso base */
-    int conditional;            /* 1 se il testo pone una condizione non letta */
-    unsigned long long restricted;  /* le lettere che le condizioni non lette
-                                   restringono, una per bit (letter_bit()):
-                                   tutte, se una condizione a parole non dice
-                                   a quale lettera si applica */
-    int restricted_angle;       /* angolo iniziale della ricorrenza, oppure zero */
-    int quarter_turn;           /* 1 per (0,pi/2), 0 per [0,pi] */
-    char convention[64];        /* eventuale uguaglianza numerica aggiuntiva da verificare */
-    int positive_parameter;     /* parametro dichiarato positivo prima della formula */
-    int inline_identity;        /* identità in linea seguita dal quantificatore intero */
-    int acute_angle;            /* lettera con 0 < x < pi/2 nel suffisso, oppure zero */
-    int remark;                 /* 1 se un inciso tra parentesi è stato letto come commento */
+    int has_base;               /* 1 se l'enunciato dice il caso base */
     long long base;             /* il caso base, se has_base */
+    int conditional;            /* 1 se delle ipotesi restringono le lettere, e il
+                                   programma non controlla che un controesempio
+                                   le rispetti */
+    int restricted_angle;       /* la lettera dell'angolo di una ricorrenza
+                                   angolare, ristretta a un settore, oppure 0 */
+    int quarter_turn;           /* il settore: 1 per (0, pi/2), 0 per [0, pi] */
+    int positive_parameter;     /* la lettera p di un'ipotesi p > 0, oppure 0 */
+    int imaginary_unit;         /* 1 se la lettera i è l'unità immaginaria */
+    int acute_angle;            /* la lettera x dell'unica ipotesi 0 < x < pi/2, oppure 0 */
+    int real_parameters;        /* quante lettere reali in real_parameter[] (25f di main.c) */
+    RealParameter real_parameter[MAX_REAL_PARAMETERS];
+    int bounds_complete;        /* 1 se ogni ipotesi è un limite di una lettera di
+                                   real_parameter[], letto lì: allora un
+                                   controesempio di 25f rispetta le ipotesi */
 } Item;
 
 /* Il bit di una lettera latina in un insieme di lettere: le minuscole nei
@@ -10275,267 +10740,6 @@ static unsigned long long formula_letters(const char *from, const char *to) {
         letters |= letter_bit((unsigned char)*p);
     }
     return letters;
-}
-
-/* Ritorna 1 se nella formula una delle lettere di letters (un insieme di bit,
- * letter_bit()) può essere legata: l'indice di una somma o di un prodotto,
- * la variabile di un limite, di un quantificatore, di un insieme descritto da
- * una condizione o di un integrale.
- *
- * Perché serve. Una condizione scritta dopo la formula restringe i casi di
- * cui la formula parla solo se riguarda una lettera libera: "con $a > 0$"
- * sotto una somma che ha a per parametro. Su una lettera legata cambia
- * invece che cosa la formula dice: "con $k > 2$" sotto una somma su k ne
- * toglie dei termini, "con $x > 0$" dopo "\exists x\ x < 0" lo rende falso.
- *
- * La lettura è prudente, perché sbagliare in questa direzione costa solo un
- * verdetto in meno. È legata:
- *   - ogni lettera nel pedice di un comando (\sum_{k=1}, \lim_{x \to 0},
- *     \max_{x}, anche l'estremo a di \int_{a}), tranne \log_{a}, la cui base
- *     è un numero e non una variabile;
- *   - la prima lettera dopo \forall, \exists, \nexists;
- *   - ogni lettera tra \{ e \mid, | o : (un insieme descritto da una
- *     condizione); tra \{ e \} non c'è condizione, e nulla è legato;
- *   - se la formula ha un integrale, ogni lettera dopo una d isolata (dx). */
-static int binds_letters(const char *formula, unsigned long long letters) {
-    unsigned long long bound = 0, differentials = 0;
-    int integral = 0;
-    for (const char *p = formula; *p; ) {
-
-        /* Fuori dai comandi conta solo il differenziale: una d che non è la
-         * fine di una parola, seguita da una lettera. */
-        if (*p != '\\') {
-            if (*p == 'd' && (p == formula || !isalpha((unsigned char)p[-1]))) differentials |= letter_bit((unsigned char)p[1]);
-            p++;
-            continue;
-        }
-
-        /* Il nome del comando. Una barra seguita da altro, come \{, \, o \\,
-         * ha un nome vuoto. */
-        const char *name = ++p;
-        while (isalpha((unsigned char)*p)) p++;
-        size_t length = (size_t)(p - name);
-        if (length == 0) {
-            if (*p == '{') {
-                const char *q = p + 1;
-                while (*q && strncmp(q, "\\mid", 4) != 0 && *q != '|' && *q != ':' && strncmp(q, "\\}", 2) != 0) q++;
-                if (*q && strncmp(q, "\\}", 2) != 0) bound |= formula_letters(p + 1, q);
-            }
-            if (*p) p++;
-            continue;
-        }
-        if (length >= 3 && memcmp(p - 3, "int", 3) == 0) integral = 1;  /* \int, \iint, \oint */
-        if ((length == 6 && (memcmp(name, "forall", 6) == 0 || memcmp(name, "exists", 6) == 0)) ||
-            (length == 7 && memcmp(name, "nexists", 7) == 0)) {
-            const char *q = p;
-            while (*q && !isalpha((unsigned char)*q)) q++;
-            bound |= letter_bit((unsigned char)*q);
-        }
-
-        /* Il pedice del comando, anche dopo \limits: fino alla graffa che
-         * chiude, o un solo carattere. */
-        const char *q = p;
-        while (isspace((unsigned char)*q)) q++;
-        if (strncmp(q, "\\limits", 7) == 0) q += 7;
-        while (isspace((unsigned char)*q)) q++;
-        if (*q != '_' || (length == 3 && memcmp(name, "log", 3) == 0)) continue;
-        q++;
-        while (isspace((unsigned char)*q)) q++;
-        const char *stop = q;
-        if (*q == '{') {
-            int depth = 0;
-            do {
-                if (*stop == '{') depth++;
-                else if (*stop == '}') depth--;
-                stop++;
-            } while (*stop && depth > 0);
-        } else if (*q) {
-            stop = q + 1;
-        }
-        bound |= formula_letters(q, stop);
-    }
-    if (integral) bound |= differentials;
-    return (bound & letters) != 0;
-}
-
-/* Le parole del testo dopo una formula, divise per ruolo (vedi
- * read_conditions()). Sono poche apposta: una parola che non sta in nessuna
- * lista può voler dire qualsiasi cosa, anche "oppure" o "inoltre", e il
- * programma non prova a indovinarla.
- *
- * Le joining_words uniscono due condizioni, o due tesi di una successione
- * (21c): "e", non "o". */
-static const char *const joining_words[] = {"e", "ed", "and"};
-
-/* Le hypothesis_words aprono un'ipotesi. Warning: "per" e "for" devono
- * restare le prime due, perché read_conditions() ne ammette una sola. */
-static const char *const hypothesis_words[] = {"per", "for", "con", "with", "se", "if", "quando", "when", "dove", "where"};
-
-/* Le parole che dentro un'ipotesi dicono su quali numeri si quantifica: una
- * sola volta per ipotesi, come "per" e "for". */
-static const char *const quantifier_words[] = {"ogni", "every", "all"};
-
-/* Le parole che dentro un'ipotesi dicono che i numeri sono interi: il
- * dominio di un'induzione, o una parte di quello di una formula sui reali.
- * "reale" non c'è: dopo una formula sugli interi allargherebbe i casi. */
-static const char *const integer_words[] = {"intero", "interi", "integer", "integers"};
-
-/* Le parole che dentro un'ipotesi restringono i casi senza dire di quale
- * lettera parlano: "per ogni $n$ pari", "(caso pari)", "when n is large".
- * Le linking_words le legano alla loro lettera ("if $n$ is even"). */
-static const char *const case_words[] = {"pari", "dispari", "caso", "casi", "grande", "grandi",
-                                         "even", "odd", "case", "cases", "large"};
-static const char *const linking_words[] = {"è", "is"};
-
-/* Legge il testo [from, to) che segue la formula di un \item: prosa con
- * qualche formula tra dollari, come "per ogni intero $n\ge 2$, con $a>0$".
- * Mette in out il caso base, se c'è (variable, base), la convenzione sui
- * fattoriali (convention), se un inciso tra parentesi è stato saltato perché
- * is_remark() lo giudica un commento (remark), e le lettere delle condizioni
- * che non sa leggere (restricted). Ritorna 1 se ha trovato il caso base.
- *
- * Il principio. Una condizione dopo la formula può solo togliere dei casi a
- * ciò che la formula afferma, e allora una dimostrazione senza la condizione
- * vale anche con essa: è per questo che il programma può dimostrare un
- * enunciato senza capire tutte le sue condizioni. Ma il testo dopo una
- * formula può anche aggiungere casi ("per ogni $n\ge 1$ oppure $n<1$") o
- * un'altra tesi ("e inoltre $2<1$"), e allora dimostrare la sola formula non
- * basta. Il lettore accetta quindi solo frasi che di sicuro restringono:
- *
- *   21d. Subito dopo la formula, e dopo un punto, deve cominciare
- *        un'ipotesi, con una delle hypothesis_words; sono ammessi solo
- *        \small e le joining_words. Una formula, o qualsiasi altra parola,
- *        qui è un'altra affermazione.
- *   21e. Dentro un'ipotesi le condizioni sono unite da "e" e dalle virgole,
- *        e quindi si sommano: ognuna restringe ancora. La prima formula
- *        "lettera \ge numero" dice da dove parte l'induzione: la lettera va
- *        in out->variable, il numero (anche negativo) in out->base. Le altre
- *        formule senza segno = e le case_words sono condizioni che il
- *        programma non legge; una lettera isolata è il nome della variabile
- *        di cui parlano, e le linking_words ve le legano.
- *   21f. Tutto il resto può allargare l'enunciato o aggiungergli una tesi:
- *        una parola che non sta nelle liste, un secondo "per" o un secondo
- *        "ogni" ("per ogni $n\ge 1$ e per ogni $n$ pari" unisce due insiemi
- *        di casi), la lettera o, che in italiano è una disgiunzione, un
- *        simbolo fuori da una formula, una formula con un segno =, che è
- *        un'altra uguaglianza.
- *
- * In *unread il risultato: 0 se tutto è stato letto; 1 se ci sono
- * condizioni che il programma non legge (21e); 2 se c'è qualcosa del caso
- * 21f. Chi chiama deve tenerne conto (vedi read_item() e prove_item()). */
-static int read_conditions(const char *from, const char *to, Item *out, int *unread) {
-    int found = 0, hypothesis = 0, introduced = 0, quantified = 0;
-    *unread = out->remark = 0;
-    out->restricted = 0;
-    for (const char *p = from; p < to; ) {
-        unsigned char ch = (unsigned char)*p;
-
-        /* Una nota con % non restringe l'enunciato. Si riprende dalla riga
-         * successiva, dove può esserci ancora una condizione da leggere. */
-        if (ch == '%') {
-            while (p < to && *p != '\n' && *p != '\r') p++;
-            continue;
-        }
-
-        /* Un inciso tra parentesi, se è un commento. Altrimenti la parentesi
-         * è punteggiatura, e ciò che contiene si legge come il resto. */
-        if (ch == '(') {
-            const char *close = memchr(p, ')', (size_t)(to - p));
-            if (close && is_remark(p + 1, close)) {
-                out->remark = 1;
-                p = close + 1;
-                continue;
-            }
-        }
-
-        /* Una parola, o un comando LaTeX: barra seguita da una parola. I byte
-         * oltre 127 sono le lettere accentate. Una barra seguita da altro,
-         * come \, è uno spazio. L'unico comando ammesso è \small, che cambia
-         * solo la grandezza dei caratteri. */
-        if (isalpha(ch) || ch >= 128 || ch == '\\') {
-            const char *word = ch == '\\' ? p + 1 : p, *stop = word;
-            while (stop < to && (isalpha((unsigned char)*stop) || (unsigned char)*stop >= 128)) stop++;
-            if (stop == word) { p = word < to ? word + 1 : word; continue; }
-            p = stop;
-
-            /* Il ruolo della parola: fuori da un'ipotesi solo "e" e le parole
-             * che ne aprono una (21d), dentro anche quelle delle altre liste
-             * e una lettera isolata (21e). Ogni altra parola, e la o, che in
-             * italiano è una disgiunzione, può allargare i casi (21f). */
-            size_t length = (size_t)(stop - word);
-            int known;
-            if (ch == '\\') known = length == 5 && strncmp(word, "small", 5) == 0;
-            else if (word_in(word, stop, joining_words, sizeof joining_words / sizeof *joining_words)) known = 1;
-            else if (word_in(word, stop, hypothesis_words, sizeof hypothesis_words / sizeof *hypothesis_words)) {
-
-                /* 21d: comincia un'ipotesi; 21f: un secondo "per". */
-                hypothesis = 1;
-                known = !word_in(word, stop, hypothesis_words, 2) || !introduced++;
-            } else if (!hypothesis) known = 0;
-            else if (word_in(word, stop, quantifier_words, sizeof quantifier_words / sizeof *quantifier_words)) known = !quantified++;
-            else if (word_in(word, stop, integer_words, sizeof integer_words / sizeof *integer_words)) known = 1;
-            else if (word_in(word, stop, linking_words, sizeof linking_words / sizeof *linking_words)) known = 1;
-            else if (word_in(word, stop, case_words, sizeof case_words / sizeof *case_words)) {
-                if (!*unread) *unread = 1;
-                out->restricted = ~0ULL;
-                known = 1;
-            } else known = length == 1 && tolower(ch) != 'o';
-            if (!known) *unread = 2;
-            continue;
-        }
-
-        /* Spazi, virgole, parentesi e graffe non dicono nulla; un punto
-         * chiude la frase, e dopo può cominciare solo un'altra ipotesi
-         * (21d); cifre e altri simboli fuori da una formula non sono stati
-         * capiti (21f). */
-        if (ch != '$') {
-            if (strchr(".;:", ch)) hypothesis = 0;
-            else if (!strchr(" \t\r\n~,(){}", ch)) *unread = 2;
-            p++;
-            continue;
-        }
-
-        /* Una formula: da un dollaro al successivo. Un dollaro senza il suo
-         * compagno lascia non letto il resto del testo. */
-        const char *open = p, *close = tex_find(open + 1, to, "$");
-        if (!close) {
-            *unread = 2;
-            break;
-        }
-        p = close + 1;
-
-        /* Le abbreviazioni e le convenzioni che il lettore riconosce. */
-        int letter;
-        long long number;
-        if (found && harmonic_abbreviation(open + 1, close, out->variable)) continue;
-        /* Una convenzione numerica sui fattoriali è una seconda uguaglianza:
-         * la si conserva per il controllo del motore prima del verdetto. */
-        size_t length = (size_t)(close - open - 1);
-        if (!*out->convention && length > 0 && length < sizeof out->convention && memchr(open + 1, '!', length) && memchr(open + 1, '=', length)) {
-            int numeric = 1;
-            for (const char *q = open + 1; q < close; q++)
-                if (!isdigit((unsigned char)*q) && !isspace((unsigned char)*q) && !strchr("!()+-=", *q)) numeric = 0;
-            if (numeric) {
-                memcpy(out->convention, open + 1, length);
-                out->convention[length] = 0;
-                continue;
-            }
-        }
-
-        /* 21d: fuori da un'ipotesi, un'altra affermazione. 21e: il caso
-         * base, oppure una condizione non letta. 21f: un'altra uguaglianza. */
-        if (!hypothesis || memchr(open, '=', (size_t)(close - open))) {
-            *unread = 2;
-        } else if (!found && is_lower_bound(open + 1, close, &letter, &number)) {
-            found = 1;
-            out->variable = letter;
-            out->base = number;
-        } else {
-            if (!*unread) *unread = 1;
-            out->restricted |= formula_letters(open + 1, close);
-        }
-    }
-    return found;
 }
 
 /* Copia riusabile dell'item corrente, indipendente dall'arena che prove()
@@ -10570,10 +10774,10 @@ static const struct {
     const char *label; /* etichetta facoltativa dell'item, testo statico */
     int number;        /* sezione dello studio, numerata a partire da uno */
 } study_sections[] = {
-    {"Dominio", 1}, {"Simmetrie", 2}, {"Intersezioni con gli assi", 3},
-    {"Positività", 4}, {"Negatività", 4}, {"Zeri", 4},
-    {"Limiti e continuità", 5}, {"Asintoti", 6},
-    {"Derivata prima", 7}, {"Derivata seconda", 8}
+    {"Domain", 1}, {"Symmetries", 2}, {"Intersections with the axes", 3},
+    {"Positivity", 4}, {"Negativity", 4}, {"Zeros", 4},
+    {"Limits and continuity", 5}, {"Asymptotes", 6},
+    {"First derivative", 7}, {"Second derivative", 8}
 };
 
 /* Salta gli spazi e i commenti LaTeX tra l'item, l'etichetta e la formula. */
@@ -10603,14 +10807,13 @@ static int study_section(const char *item, const char *end, const char **body) {
     return -1;
 }
 
-/* Il motivo per cui un \item scritto a parole non è un enunciato. */
-static const char *const PROSE = "enunciato in prosa: serve una formula sola in evidenza";
-
-/* Le parole con cui comincia un \item che definisce una successione per
- * ricorrenza e quelle che vi separano le ipotesi dalla tesi; tra una tesi e
- * l'altra possono stare le joining_words. */
-static const char *const opening_words[] = {"sia", "siano", "con", "let", "with"};
-static const char *const closing_words[] = {"allora", "vale", "then"};
+/* I motivi per cui un \item non è un enunciato: non comincia con una
+ * formula, o dopo la formula c'è del testo (21a). */
+static const char *const NOT_A_FORMULA =
+    "the \\item does not start with a formula in display style: write the statement in the formal notation of INSTRUCTION.md";
+static const char *const TEXT_AFTER_FORMULA =
+    "after the formula there is text: an \\item holds one formula in the formal notation of INSTRUCTION.md, with its conditions "
+    "inside it";
 
 /* Aggiunge a out->formula, lunga *length, il testo prefix seguito dai
  * caratteri [from, to), e aggiorna *length. Ritorna 0 per risorse finite.
@@ -10629,9 +10832,95 @@ static int formula_append(Item *out, size_t *length, const char *prefix, const c
     return 1;
 }
 
-/* Legge i due settori angolari indicati prima di una ricorrenza, con
- * estremi entrambi aperti oppure entrambi chiusi. */
-static int sequence_sector(const char *from, const char *to, int *quarter) {
+/* 21b. Cerca in [from, to) il comando \command, scritto senza barra in
+ * command, fuori da ogni parentesi tonda e graffa. Le parentesi di \left( e
+ * \right) contano come le altre, e così \{ e \}, che sono appaiate anche
+ * loro. Ritorna dove comincia la barra, o NULL. */
+static const char *top_level_command(const char *from, const char *to, const char *command) {
+    size_t length = strlen(command);
+    int depth = 0;
+    for (const char *p = from; p < to; p++) {
+        if (*p == '(' || *p == '{') depth++;
+        else if (*p == ')' || *p == '}') depth--;
+        else if (!depth && *p == '\\' && (size_t)(to - p - 1) >= length && !memcmp(p + 1, command, length) &&
+                 (p + 1 + length == to || !isalpha((unsigned char)p[1 + length])))
+            return p;
+    }
+    return NULL;
+}
+
+/* 21b. Legge [from, to) come "\forall v \in A\ (C)", con A uno tra
+ * \mathbb{N} e \mathbb{N}_{0}, le parentesi anche nella forma \left(
+ * \right), e C che può cominciare con la guardia "v \ge q \implies". Mette
+ * in *letter la lettera v, in *low il primo intero di cui C parla (il più
+ * piccolo di A, o q se è più grande), in [*body, *body_end) il testo di C
+ * senza la guardia, e ritorna 1; ritorna 0 se il testo non ha questa
+ * forma. */
+static int integer_quantifier(const char *from, const char *to, int *letter, long long *low, const char **body, const char **body_end) {
+    static const char *const sets[] = {"\\mathbb{N}_{0}", "\\mathbb{N}_0", "\\mathbb{N}"};
+    const char *p = item_content(from, to);
+    if (to - p < 8 || strncmp(p, "\\forall", 7) || isalpha((unsigned char)p[7])) return 0;
+    p = item_content(p + 7, to);
+    if (p == to || !isalpha((unsigned char)*p)) return 0;
+    *letter = *p;
+    p = item_content(p + 1, to);
+    if (to - p < 4 || strncmp(p, "\\in", 3) || isalpha((unsigned char)p[3])) return 0;
+    p = item_content(p + 3, to);
+    size_t k = 0;
+    while (k < 3 && ((size_t)(to - p) < strlen(sets[k]) || strncmp(p, sets[k], strlen(sets[k])))) k++;
+    if (k == 3) return 0;
+    *low = k == 2;
+    p += strlen(sets[k]);
+
+    /* Gli spazi prima della parentesi, anche quelli scritti \ e \,. */
+    while (p < to && (isspace((unsigned char)*p) || (*p == '\\' && p + 1 < to && strchr(" ,;", p[1])))) p += *p == '\\' ? 2 : 1;
+    int left = to - p >= 6 && !strncmp(p, "\\left(", 6);
+    if (left) p += 5;
+    if (p == to || *p != '(') return 0;
+
+    /* La parentesi che chiude, e dopo di lei solo spazi. */
+    int depth = 0;
+    const char *close = p;
+    for (; close < to; close++) {
+        if (*close == '(') depth++;
+        else if (*close == ')' && --depth == 0) break;
+    }
+    if (close == to || item_content(close + 1, to) != to) return 0;
+    if (left && (close - p < 7 || strncmp(close - 6, "\\right", 6))) return 0;
+    *body = p + 1;
+    *body_end = left ? close - 6 : close;
+
+    /* La guardia "v \ge q", se c'è. */
+    const char *arrow = top_level_command(*body, *body_end, "implies");
+    int guarded;
+    long long first;
+    if (arrow && is_lower_bound(*body, arrow, &guarded, &first) && guarded == *letter) {
+        if (first > *low) *low = first;
+        *body = arrow + 8;
+    }
+
+    /* Il testo di C, senza spazi intorno. */
+    *body = item_content(*body, *body_end);
+    while (*body_end > *body && isspace((unsigned char)(*body_end)[-1])) (*body_end)--;
+    return 1;
+}
+
+/* 21b. Ritorna 1 se [from, to) è un'ipotesi su un termine di una
+ * successione: comincia con una lettera con pedice, a_{0} o a_{n+1}, e ha
+ * un segno = o >. Che sia un'uguaglianza, o a_{k} > 0, lo controlla poi
+ * parse_sequence_statement(). */
+static int is_sequence_given(const char *from, const char *to) {
+    return to - from > 2 && isalpha((unsigned char)from[0]) && from[1] == '_' &&
+           (memchr(from, '=', (size_t)(to - from)) || memchr(from, '>', (size_t)(to - from)));
+}
+
+/* 21b. Se [from, to) è uno dei due settori in cui le regole sulle
+ * ricorrenze angolari (capitolo 26) sanno muovere l'angolo, 0 < x <
+ * \frac{\pi}{2} (anche scritto \pi/2) o 0 \le x \le \pi, mette in *quarter 1
+ * per il primo e 0 per il secondo e ritorna la lettera x; altrimenti ritorna
+ * 0. */
+static int angle_sector(const char *from, const char *to, int *quarter) {
+    static const char *const open_ends[] = {"<\\frac{\\pi}{2}", "<\\pi/2"}, *const closed_ends[] = {"\\le\\pi", "\\leq\\pi"};
     char text[48];
     size_t used = 0;
     for (; from < to; from++) {
@@ -10640,360 +10929,153 @@ static int sequence_sector(const char *from, const char *to, int *quarter) {
         text[used++] = *from;
     }
     text[used] = 0;
-    if (used > 2 && !strncmp(text, "0<", 2) && isalpha((unsigned char)text[2]) && !strcmp(text + 3, "<\\pi/2")) {
-        *quarter = 1;
-        return text[2];
-    }
-    if (used > 4 && !strncmp(text, "0\\le", 4) && isalpha((unsigned char)text[4]) && !strcmp(text + 5, "\\le\\pi")) {
-        *quarter = 0;
-        return text[4];
+    for (int open = 1; open >= 0; open--) {
+        const char *start = open ? "0<" : text[3] == 'q' ? "0\\leq" : "0\\le";
+        size_t length = strlen(start);
+        if (strncmp(text, start, length) || !isalpha((unsigned char)text[length])) continue;
+        const char *const *ends = open ? open_ends : closed_ends;
+        for (int i = 0; i < 2; i++)
+            if (!strcmp(text + length + 1, ends[i])) {
+                *quarter = open;
+                return text[length];
+            }
     }
     return 0;
 }
 
-/* Legge un \item che definisce una successione per ricorrenza e ne afferma
- * qualcosa, scritto a parole con le formule tra dollari:
+/* 21b. Legge la formula [from, to) come enunciato su una successione
+ * definita per ricorrenza, nella forma formale
  *
- *     Sia $a_0=0$, $a_1=\sin x$ e $a_{n+1}=2\cos x\,a_n-a_{n-1}$ per $n\ge1$.
- *     Allora $a_n=\sin(nx)$ per ogni $n\ge0$.
+ *     H_1 \land ... \land H_k \implies \forall n \in A\ (C)
  *
- * e ne mette in out->formula la scrittura in formula, quella che legge
- * parse_sequence_statement():
+ * dove tra le ipotesi H_i c'è la regola, \forall n \in B\ (a_{n+r} = ...),
+ * e le altre sono i valori iniziali (a_{0} = 0), un segno (a_{0} > 0), o
+ * condizioni sui parametri. Per esempio
  *
- *     a_0=0, a_1=\sin x, a_{n+1}=2\cos x\,a_n-a_{n-1}, n \ge 1 \implies a_n=\sin(nx)
+ *     a_{0} = 0 \land a_{1} = \sin x \land \forall n \in \mathbb{N}\
+ *     (a_{n+1} = 2\cos x\, a_{n} - a_{n-1}) \implies \forall n \in
+ *     \mathbb{N}_{0}\ (a_{n} = \sin(n x))
  *
- * Che cosa viene letto, e nient'altro:
+ * Se la formula ha questa forma, ne mette in out->formula la scrittura che
+ * legge parse_sequence_statement(), con il caso base, e ritorna 1:
  *
- *   21a. una delle opening_words;
- *   21b. le ipotesi, fino a una delle closing_words: le formule che
- *        cominciano con una lettera con pedice e contengono un segno =; una
- *        formula "lettera \ge numero" dice da dove vale la regola. Ogni
- *        altra formula o parola ("$a_0>0$", "$0\le x\le\pi$", "tale che...")
- *        è una condizione che il programma non sa leggere, e *unread
- *        diventa 1: l'enunciato può ancora essere dimostrato, senza usarla,
- *        ma non dichiarato falso;
- *   21c. le tesi: le formule che si susseguono, separate solo da virgole e
- *        da una delle joining_words.
+ *     a_{0} = 0, a_{1} = \sin x, a_{n+1} = 2\cos x\, a_{n} - a_{n-1}, n \ge 1
+ *     \implies a_{n} = \sin(n x)
  *
- * Mette in *tail il punto dove le tesi finiscono: il testo che resta è
- * quello di ogni \item, e lo legge read_conditions(). Ritorna NULL se
- * riesce, PROSE se l'\item non ha questa forma, o un altro motivo, in
- * italiano. */
-static const char *read_sequence_item(const char *item, const char *end, Item *out, const char **tail, int *unread) {
-    const char *long_text = OUT_OF_MEMORY;
+ * In *problem mette NULL, o il motivo per cui l'enunciato non si può
+ * leggere. Ritorna 0, senza toccare *problem, se la formula non ha una
+ * regola tra le ipotesi: non è una ricorrenza, e la legge il resto del
+ * programma.
+ *
+ * Che cosa dice ogni pezzo:
+ *
+ *   - B dice da dove vale la regola: "n \ge q", con q il primo intero di B
+ *     (integer_quantifier()). Il motore controlla che sia proprio il primo
+ *     n da cui la regola definisce i termini dopo i valori iniziali: una
+ *     regola data da più in là, o da prima, non definisce la successione;
+ *   - A dice il caso base, e la regola e la tesi devono usare la stessa
+ *     lettera;
+ *   - un settore dell'angolo (angle_sector()) restringe la lettera
+ *     dell'angolo, per le ricorrenze angolari (restricted_angle);
+ *   - un'altra condizione, come \forall k \in \mathbb{N}_{0}\ (\cos(2^{k}
+ *     x) \neq 0), il programma non la usa. Con una condizione così il
+ *     settore non si usa: le regole angolari sanno dimostrare con il
+ *     settore solo, e la condizione potrebbe restringere la stessa lettera
+ *     in un modo che non conoscono.
+ *
+ * Il settore e le altre condizioni restringono i valori delle lettere: una
+ * dimostrazione che vale per tutti i valori vale anche per quelli, ma un
+ * controesempio potrebbe essere uno dei valori esclusi, e allora non basta
+ * a dire FALSO (out->conditional). */
+static int read_recurrence(const char *from, const char *to, Item *out, const char **problem) {
+    static const char *const style = "\\displaystyle";
+    from = item_content(from, to);
+    if ((size_t)(to - from) > strlen(style) && !strncmp(from, style, strlen(style))) from += strlen(style);
+    const char *arrow = top_level_command(from, to, "implies"), *claims, *claims_end, *rule, *rule_end;
+    int letter, rule_letter = 0, unread = 0, sector = 0, quarter = 0;
+    long long base, since = 0, low;
+    if (!arrow || !integer_quantifier(arrow + 8, to, &letter, &base, &claims, &claims_end)) return 0;
+
+    /* Le ipotesi, una alla volta: la regola e le ipotesi sui termini vanno
+     * nella scrittura interna, nell'ordine in cui sono scritte. */
     size_t length = 0;
-    int givens = 0, claims = 0, since = 0, closed = 0;
-    const char *p = item;
-    *unread = 0;
-
-    /* 21a. La parola d'apertura. */
-    while (p < end && isalpha((unsigned char)*p)) p++;
-    if (!word_in(item, p, opening_words, sizeof opening_words / sizeof *opening_words)) return PROSE;
-
-    /* 21b. Le ipotesi. */
-    while (p < end && !closed) {
-        unsigned char ch = (unsigned char)*p;
-        if (isalpha(ch) || ch >= 128) {
-            const char *word = p;
-            while (p < end && (isalpha((unsigned char)*p) || (unsigned char)*p >= 128)) p++;
-            if (givens && word_in(word, p, closing_words, sizeof closing_words / sizeof *closing_words)) closed = 1;
-            else if (!word_in(word, p, plain_words, sizeof plain_words / sizeof *plain_words)) *unread = 1;
-            continue;
+    int givens = 0;
+    for (const char *part = from; part < arrow;) {
+        const char *next = top_level_command(part, arrow, "land"), *stop = next ? next : arrow;
+        const char *first = item_content(part, stop), *last = stop;
+        while (last > first && isspace((unsigned char)last[-1])) last--;
+        part = next ? next + 5 : arrow;
+        int index;
+        int ruled = !rule_letter && integer_quantifier(first, last, &index, &low, &rule, &rule_end) && is_sequence_given(rule, rule_end);
+        if (ruled) {
+            rule_letter = index;
+            since = low;
+            first = rule;
+            last = rule_end;
         }
-        if (ch != '$') {
-            if (!strchr(" \t\r\n.,;:(){}", ch)) *unread = 1;
-            p++;
+        if (ruled || is_sequence_given(first, last)) {
+            if (!formula_append(out, &length, givens++ ? ", " : "", first, last)) return *problem = OUT_OF_MEMORY, 1;
+        } else if (!sector && (sector = angle_sector(first, last, &quarter)) != 0) {
             continue;
-        }
-        const char *open = p + 1, *close = memchr(open, '$', (size_t)(end - open)), *first = open;
-        if (!close) return PROSE;
-        p = close + 1;
-
-        /* Una formula: da dove vale la regola, un'ipotesi, o una condizione
-         * non letta. */
-        int letter;
-        long long number;
-        while (first < close && isspace((unsigned char)*first)) first++;
-        int sector=!givens && !*unread ? sequence_sector(open,close,&out->quarter_turn) : 0;
-        if (sector && !out->restricted_angle) {
-            out->restricted_angle=sector;
-        } else if (!since && is_lower_bound(open, close, &letter, &number)) {
-            char bound[48];
-            snprintf(bound, sizeof bound, ", %c \\ge %lld", letter, number);
-            if (!givens || !formula_append(out, &length, bound, open, open)) return givens ? long_text : PROSE;
-            since = 1;
-        } else if (close - first > 2 && isalpha((unsigned char)first[0]) && first[1] == '_' && (memchr(first, '=', (size_t)(close - first)) || memchr(first, '>', (size_t)(close - first)))) {
-            if (!formula_append(out, &length, givens++ ? ", " : "", open, close)) return long_text;
         } else {
-            *unread = 1;
+            unread = 1;
         }
     }
-    if (!closed) return PROSE;
-    if (*unread) out->restricted_angle=0;
+    if (!rule_letter) return 0;
+    *problem = rule_letter == letter ? NULL : "the rule of a recurrence and its conclusion must use the same index letter";
 
-    /* 21c. Le tesi. */
-    for (;;) {
-        const char *q = p;
-        while (q < end && (isspace((unsigned char)*q) || *q == ',')) q++;
-        const char *word = q;
-        while (q < end && isalpha((unsigned char)*q)) q++;
-        if (q > word && !(claims && word_in(word, q, joining_words, sizeof joining_words / sizeof *joining_words))) break;
-        while (q < end && isspace((unsigned char)*q)) q++;
-        const char *close = q < end && *q == '$' ? memchr(q + 1, '$', (size_t)(end - q - 1)) : NULL;
-        if (!close) break;
-        if (!formula_append(out, &length, claims++ ? " \\land " : " \\implies ", q + 1, close)) return long_text;
-        p = close + 1;
-    }
-    *tail = p;
-    return claims ? NULL : PROSE;
-}
-
-/* Legge un'ipotesi angolare dal suffisso completo di una formula.
- * Il suffisso deve consistere del quantificatore intero e di una sola
- * condizione congiunta. In questo modo una disgiunzione o una frase
- * successiva non può diventare per errore un'ipotesi più forte.
- * Ritorna la lettera dell'angolo acuto, oppure zero. */
-static int acute_angle_condition(const char *tail, const char *end) {
-    const char *first = memchr(tail, '$', (size_t)(end - tail));
-    if (!first) return 0;
-    char prefix[64];
-    size_t before = 0;
-    for (const char *p = tail; p < first; p++) {
-        if (isspace((unsigned char)*p)) continue;
-        if (before + 1 >= sizeof prefix) return 0;
-        prefix[before++] = *p;
-    }
-    prefix[before] = 0;
-    const char *words = prefix;
-    if (!strncmp(words, "{\\small", 7)) words += 7;
-    if (strcmp(words, "perogni") && strcmp(words, "perogniintero")) return 0;
-    const char *last = memchr(first + 1, '$', (size_t)(end - first - 1));
-    if (!last) return 0;
-    char suffix[96];
-    size_t used = 0;
-    for (const char *p = last + 1; p < end; p++) {
-        if (isspace((unsigned char)*p)) continue;
-        if (used + 1 >= sizeof suffix) return 0;
-        suffix[used++] = *p;
-    }
-    suffix[used] = '\0';
-    /* La condizione del quadrante è aperta in entrambi gli estremi. */
-    const char *p = suffix;
-    if (*p == ',') p++;
-    if (strncmp(p, "con$0<", 6)) return 0;
-    p += 6;
-    int x = (unsigned char)*p;
-    if (!isalpha(x) || !p[1] || strncmp(p + 1, "<\\pi/2$", 7)) return 0;
-    p += 8;
-    if (*p == '.') p++;
-    if (*p == '}') p++;
-    return *p ? 0 : x;
-}
-
-/* Legge le frasi aritmetiche con quantificatore iniziale e le traduce
- * nei predicati unari integer, even, odd. Per la divisibilità costruisce
- * il quoziente; il motore dovrà verificare anche che il divisore sia intero
- * e non nullo. Deve consumare l'intera frase, senza tralasciare altre tesi. */
-static int arithmetic_item(const char *item, const char *end, Item *out) {
-    if (end - item < 9 || strncmp(item, "Per ogni ", 9)) return 0;
-    const char *p = item_content(item + 9, end);
-    if (p == end || *p != '$') return 0;
-    const char *q = tex_find(p + 1, end, "$");
-    if (!q || !is_lower_bound(p + 1, q, &out->variable, &out->base)) return 0;
-    p = item_content(q + 1, end);
-    if (p < end && *p == ',') p = item_content(p + 1, end);
-    int floor = 0;
-    if (end - p >= 10 && !strncmp(p, "il numero ", 10))
-        p = item_content(p + 10, end);
-    else if (end - p >= 16 && !strncmp(p, "la parte intera ", 16)) {
-        floor = 1;
-        p = item_content(p + 16, end);
-    }
-    if (p == end || *p != '$') return 0;
-    const char *first = p + 1, *last = tex_find(first, end, "$");
-    if (!last) return 0;
-    p = item_content(last + 1, end);
-    const char *divisor = NULL, *stop = NULL, *predicate = NULL;
-    if (!floor && end - p >= 15 && !strncmp(p, "divide l'intero", 15)) {
-        divisor = first;
-        stop = last;
-        p = item_content(p + 15, end);
-        if (p == end || *p != '$') return 0;
-        first = p + 1;
-        last = tex_find(first, end, "$");
-        if (!last) return 0;
-        p = item_content(last + 1, end);
-        predicate = "\\operatorname{integer}{";
-    } else {
-        const char *const flags[] = {"è un intero pari", "è pari", "è un intero dispari", "è dispari"};
-        for (int j = 0; j < 4; j++) {
-            size_t len = strlen(flags[j]);
-            if ((size_t)(end - p) >= len && !strncmp(p, flags[j], len)) {
-                predicate = j < 2 ? "\\operatorname{even}{" : "\\operatorname{odd}{";
-                p = item_content(p + len, end);
-                break;
-            }
-        }
-        if (!predicate || (floor && ((size_t)(last - first) < 12 || strncmp(first, "\\left\\lfloor", 12)))) return 0;
-    }
-    if (p < end && *p == '.') p = item_content(p + 1, end);
-    if (p != end) return 0;
-    size_t length = 0;
-    if (!formula_append(out, &length, predicate, first, first) || !formula_append(out, &length, divisor ? "(" : "", first, last)) return 0;
-    if (divisor && (!formula_append(out, &length, ")/(", divisor, stop) || !formula_append(out, &length, ")", first, first))) return 0;
-    if (!formula_append(out, &length, "}", first, first)) return 0;
+    /* Da dove vale la regola, poi la tesi. */
+    char bound[48];
+    snprintf(bound, sizeof bound, ", %c \\ge %lld \\implies ", letter, since);
+    if (!formula_append(out, &length, bound, claims, claims_end)) *problem = OUT_OF_MEMORY;
+    out->variable = letter;
+    out->base = base;
     out->has_base = 1;
-    out->conditional = out->remark = out->acute_angle = 0;
+    out->conditional = unread || sector;
+    out->restricted_angle = unread ? 0 : sector;
+    out->quarter_turn = quarter;
     return 1;
 }
 
-/* Legge un elenco di dichiarazioni di parametri prima dei due punti.
- * Conserva la singola positività utilizzabile per il quadrante; le altre
- * dichiarazioni devono dire esplicitamente che una lettera è reale. */
-static const char *parameter_preamble(const char *item, const char *end, int *positive) {
-    if (end - item < 5 || strncmp(item, "Per $", 5)) return item;
-    const char *p = item + 4;
-    int letter = 0;
-    while (p < end && *p == '$') {
-        const char *q = tex_find(p + 1, end, "$");
-        if (!q || q - p < 3 || !isalpha((unsigned char)p[1])) return item;
-        if (q - p == 4 && !strncmp(p + 2, ">0", 2) && !letter)
-            letter = p[1];
-        else if ((size_t)(q - p - 2) != strlen("\\in\\mathbb{R}") || strncmp(p + 2, "\\in\\mathbb{R}", (size_t)(q - p - 2)))
-            return item;
-        p = item_content(q + 1, end);
-        if (p < end && *p == ':') {
-            p = item_content(p + 1, end);
-            if (letter && p < end && *p == '$') {
-                *positive = letter;
-                return p;
-            }
-            return item;
-        }
-        if (p == end || *p != ',') return item;
-        p = item_content(p + 1, end);
-    }
-    return item;
-}
-
-/* Una formula in linea diventa un enunciato quando è seguita dal suo
- * quantificatore completo. Si ammette un solo vincolo matematico aggiunto
- * con "con". Se questo nomina i, la lettera resta un parametro dichiarato.
- * Ritorna 2 per il contesto con i libera, 1 per quello con i dichiarata. */
-static int quantified_inline_tail(const char *p, const char *end) {
-    p = item_content(p, end);
-    if (end - p < 8 || strncmp(p, "per ogni", 8)) return 0;
-    p = item_content(p + 8, end);
-    if (p == end || *p != '$') return 0;
-    const char *q = tex_find(p + 1, end, "$");
-    int n;
-    long long base;
-    if (!q || !is_lower_bound(p + 1, q, &n, &base)) return 0;
-    int mode = n == 'i' ? 1 : 2;
-    p = item_content(q + 1, end);
-    int bracket = p < end && *p == '(';
-    if (bracket || (p < end && *p == ',')) p = item_content(p + 1, end);
-    if (end - p >= 3 && !strncmp(p, "con", 3)) {
-        p = item_content(p + 3, end);
-        if (p == end || *p != '$' || !(q = tex_find(p + 1, end, "$"))) return 0;
-        int inequality = 0;
-        for (const char *t = p + 1; t < q; t++) {
-            if (*t == '<' || *t == '>') inequality = 1;
-            if (*t == 'i') mode = 1;
-            if (*t == '\\') {
-                const char *cmd = t + 1;
-                while (t + 1 < q && isalpha((unsigned char)t[1])) t++;
-                size_t len = (size_t)(t + 1 - cmd);
-                inequality |= (len == 2 && !memcmp(cmd, "ne", 2)) || (len == 3 && !memcmp(cmd, "neq", 3));
-            }
-        }
-        if (!inequality) return 0;
-        p = item_content(q + 1, end);
-    } else if (bracket)
-        return 0;
-    if (bracket) {
-        if (p == end || *p != ')') return 0;
-        p = item_content(p + 1, end);
-    }
-    if (p < end && *p == '.') p = item_content(p + 1, end);
-    return p == end ? mode : 0;
-}
-
 /* Estrae in *out l'enunciato contenuto nel testo [item, end) di un \item.
- * Ritorna NULL se riesce; altrimenti ritorna il motivo, in italiano, per cui
- * il testo non è un enunciato utilizzabile. Il testo di out e valido fino
- * alla chiamata successiva, anche se nel frattempo prove azzera l'arena. */
+ * Ritorna NULL se riesce; altrimenti il motivo per cui il testo non è un
+ * enunciato nella notazione formale. Il testo di out è valido fino alla
+ * chiamata successiva, anche se nel frattempo prove azzera l'arena. */
 static const char *read_item(const char *item, const char *end, Item *out) {
-    memset(out,0,sizeof *out);
+    memset(out, 0, sizeof *out);
+    out->variable = 'n';
     study_section(item, end, &item);
-    if (arithmetic_item(item,end,out)) return NULL;
-    item=parameter_preamble(item,end,&out->positive_parameter);
-    if (item < end && *item == '(') {
-        const char *close = memchr(item+1,')',(size_t)(end-item-1));
-        if (close && is_remark(item+1,close)) item=item_content(close+1,end);
-    }
 
-    /* Individua la formula: \[ ... \] oppure $\displaystyle ... $. Un \item
-     * che comincia con una parola può definire una successione (vedi
-     * read_sequence_item()), e allora la formula la compone il lettore. */
-    const char *start = NULL, *stop = NULL, *tail = NULL;
+    /* 21a. La formula: \[ ... \], oppure $ ... $ introdotta da
+     * \displaystyle o dal segno di derivata. */
+    const char *start = NULL, *stop = NULL;
     size_t closing = 1;  /* lunghezza del delimitatore che chiude la formula */
-    int given_unread = 0;
     if (end - item >= 2 && strncmp(item, "\\[", 2) == 0) {
         start = item + 2;
         stop = tex_find(start, end, "\\]");
         closing = 2;
     } else if (item < end && *item == '$') {
-        /* Una formula in linea è introdotta da \displaystyle, dal segno
-         * di derivata, oppure è un'identità seguita dal quantificatore
-         * completo che specifica l'indice. */
         start = item + 1;
         while (start < end && isspace((unsigned char)*start)) start++;
         stop = tex_find(start, end, "$");
-        if (strncmp(start, "\\displaystyle", 13) != 0 && !starts_with_derivative(start)) {
-            const char *after = stop ? item_content(stop+1,end) : end;
-            if (!stop || (size_t)(end-after)<8 || strncmp(after,"per ogni",8) ||
-                !memchr(start,'=',(size_t)(stop-start))) return PROSE;
-            out->inline_identity=quantified_inline_tail(after,end);
-            if (!out->inline_identity) return PROSE;
-            if (out->positive_parameter) out->inline_identity=1;
-        }
-    } else {
-        const char *problem = read_sequence_item(item, end, out, &tail, &given_unread);
-        if (problem) return problem;
+        if (strncmp(start, "\\displaystyle", 13) != 0 && !starts_with_derivative(start)) return NOT_A_FORMULA;
     }
+    if (!stop) return NOT_A_FORMULA;
 
-    /* Copia la formula in una stringa a sé. */
-    if (!tail) {
-        if (!stop || stop > end) return PROSE;
-        size_t length=0;
-        if (!formula_append(out,&length,"",start,stop)) return OUT_OF_MEMORY;
-        tail = stop + closing;
-    }
+    /* 21a. Dopo la formula solo spazi, note e un punto: un'altra parola
+     * potrebbe aggiungere una tesi o cambiare i casi, e il programma non la
+     * legge. */
+    const char *after = item_content(stop + closing, end);
+    if (after < end && *after == '.') after = item_content(after + 1, end);
+    if (after != end) return TEXT_AFTER_FORMULA;
 
-    /* Variabile di induzione e caso base, se indicati dopo la formula, e ciò
-     * che del testo non è stato letto. Un testo che può aggiungere una tesi
-     * o allargare i casi (21f) rende l'\item indecidibile: dimostrare solo
-     * la formula e rispondere DIMOSTRATO per tutto l'\item sarebbe dire più
-     * di quanto si sa. */
-    int unread;
-    out->variable = 'n';
-    out->base = 0;
-    out->has_base = read_conditions(tail, end, out, &unread);
-    out->conditional = unread == 1 || given_unread || out->restricted_angle || out->positive_parameter;
+    /* 21b. Una ricorrenza: la sua scrittura interna. */
+    const char *problem = NULL;
+    if (read_recurrence(start, stop, out, &problem)) return problem;
 
-    /* Le lettere su cui pesano le altre condizioni: quella dell'angolo e
-     * quella del parametro positivo; tutte, per le ipotesi di una
-     * successione che il lettore non ha letto, perché non si sa di quale
-     * lettera parlino. */
-    out->restricted |= letter_bit(out->restricted_angle) | letter_bit(out->positive_parameter);
-    if (given_unread) out->restricted = ~0ULL;
-    out->acute_angle = out->has_base && !given_unread ? acute_angle_condition(tail,end) : 0;
-    if (unread == 2)
-        return "dopo la formula c'è un'altra affermazione, o un testo che il programma non sa leggere e che può allargare i casi: "
-               "un \\item deve contenere un solo enunciato, seguito al più da condizioni che lo restringono";
-    if (out->inline_identity && !out->has_base) return PROSE;
-    return NULL;
+    /* Ogni altro enunciato: la formula com'è scritta, in una stringa a sé. */
+    size_t length = 0;
+    return formula_append(out, &length, "", start, stop) ? NULL : OUT_OF_MEMORY;
 }
 
 /* =============================================================================
@@ -11238,14 +11320,14 @@ static Node *partial_operand(int function, Node *body, const int *by, int order,
         node->name = VAR_OPERAND + k;
         return node;
     }
-    if (st->operands == MAX_OPERANDS) { syntax("troppe derivate parziali in un enunciato"); return node_num(0); }
+    if (st->operands == MAX_OPERANDS) { syntax("too many partial derivatives in a statement"); return node_num(0); }
     PartialOperand *operand = &st->operand[st->operands];
     memset(operand, 0, sizeof *operand);
     operand->function = function;
     operand->body = body;
     operand->order = order;
     for (int i = 0; i < order; i++) {
-        if (by[i] == 'e') syntax("la lettera e è il numero di Nepero: non si deriva rispetto a lei");
+        if (by[i] == 'e') syntax("the letter e is Euler's number: one does not differentiate with respect to it");
         operand->by[i] = by[i];
     }
     for (int i = 0; i < variables; i++) operand->point[i] = point[i];
@@ -11259,7 +11341,7 @@ static Node *partial_operand(int function, Node *body, const int *by, int order,
  * ritorna 0 se non c'è la parentesi, o se contiene le variabili stesse della
  * funzione, f(x, y), che è un altro modo di scrivere f. */
 static int parse_point(const DeclaredFunction *f, Node **point) {
-    const char *shape = "dopo una funzione dichiarata la parentesi contiene un valore per ogni sua variabile, separati da virgole";
+    const char *shape = "after a declared function the parentheses contain a value for each of its variables, separated by commas";
     int same = 1;
     if (token.kind != T_OPEN) return 0;
     next_token();
@@ -11275,7 +11357,7 @@ static int parse_point(const DeclaredFunction *f, Node **point) {
      * f(x + 1, y), sarebbe una composizione: non è trattata. */
     for (int i = 0; i < f->variables; i++)
         for (int j = 0; j < f->variables; j++)
-            if (node_uses_letter_parser(point[i], f->variable[j])) syntax("le coordinate di un punto non possono contenere le variabili della funzione");
+            if (node_uses_letter_parser(point[i], f->variable[j])) syntax("the coordinates of a point cannot contain the variables of the function");
     return 1;
 }
 
@@ -11312,7 +11394,7 @@ static long long parse_partial_exponent(const char *shape) {
  * Il token corrente è il \frac del segno. L'ordine k scritto sopra (1 se
  * manca) deve essere la somma degli esponenti scritti sotto. */
 static Node *parse_partial_fraction(void) {
-    const char *shape = "una derivata parziale si scrive \\frac{\\partial^{2} f}{\\partial x \\partial y}, con lo stesso ordine sopra e sotto, al più 4";
+    const char *shape = "a partial derivative is written \\frac{\\partial^{2} f}{\\partial x \\partial y}, with the same order above and below, at most 4";
     int written[MAX_PARTIAL_ORDER], by[MAX_PARTIAL_ORDER], order = 0, function = -1;
     long long above = 1;
     Node *point[MAX_FUNCTION_VARIABLES];
@@ -11324,7 +11406,7 @@ static Node *parse_partial_fraction(void) {
     if (is_char('^')) { next_token(); above = parse_partial_exponent(shape); }
     if (token.kind == T_LETTER) {
         function = partial_function(token.ch);
-        if (function < 0) syntax("la funzione scritta sopra il segno di derivata parziale non è dichiarata: serve f(x, y) = ... \\implies prima della tesi");
+        if (function < 0) syntax("the function written above the partial derivative sign is not declared: f(x, y) = ... \\implies is needed before the conclusion");
         next_token();
     }
     expect_char('}', shape);
@@ -11355,8 +11437,8 @@ static Node *parse_partial_fraction(void) {
     if (function < 0) {
         Node *body = parse_factor();
         if (starts_factor() || is_command("cdot") || is_command("times") || is_char('/'))
-            syntax("dopo il segno \\frac{\\partial}{\\partial x} la funzione è un solo fattore, di solito tra parentesi: un altro fattore accanto "
-                   "si potrebbe leggere dentro o fuori dalla derivata, e va scritto prima del segno");
+            syntax("after the sign \\frac{\\partial}{\\partial x} the function is a single factor, usually in parentheses: another factor next to "
+                   "it could be read inside or outside the derivative, and must be written before the sign");
         return partial_operand(-1, body, by, order, NULL);
     }
     int at = parse_point(&partial_statement->function[function], point);
@@ -11521,8 +11603,8 @@ static int definiteness_ahead(void) {
 /* Dove possono stare quelle scritture: il motivo dato a chi le mette
  * altrove (dopo una tabella, un determinante, un gradiente). */
 static const char *const definiteness_place =
-    "\\succ, \\prec, \\succeq e \\preceq si scrivono solo dopo l'hessiana di una funzione dichiarata e solo rispetto a 0, come in "
-    "H_{f}(1, 2) \\succ 0: i criteri sui minori valgono per una matrice simmetrica, e di una tabella qualsiasi i minori si scrivono con \\det";
+    "\\succ, \\prec, \\succeq and \\preceq are written only after the Hessian of a declared function and only with respect to 0, as in "
+    "H_{f}(1, 2) \\succ 0: the criteria on minors hold for a symmetric matrix, and the minors of an arbitrary table are written with \\det";
 
 /* Ritorna l'albero del minore principale della matrice di lato n i cui
  * elementi, per righe, sono entry[]: il determinante della sottomatrice
@@ -11545,8 +11627,8 @@ static Node *partial_principal(Node *const *entry, int n, unsigned keep) {
  * ciò che contiene. Il token corrente è \det o \begin. Ritorna l'albero del
  * determinante svolto (partial_minor()). */
 static Node *parse_partial_determinant(void) {
-    const char *shape = "dopo \\det serve l'hessiana di una funzione dichiarata, come in \\det H_{f}(1, 2), oppure una tabella quadrata "
-                        "\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}, di lato al più 4; una tabella da sola sta solo tra due sbarre (vmatrix)";
+    const char *shape = "after \\det the Hessian of a declared function is needed, as in \\det H_{f}(1, 2), or a square table \\begin{pmatrix} a "
+                        "& b \\\\ c & d \\end{pmatrix}, of size at most 4; a table alone stands only between two bars (vmatrix)";
     Node *entry[MAX_FUNCTION_VARIABLES * MAX_FUNCTION_VARIABLES], *point[MAX_FUNCTION_VARIABLES];
     int bars = is_command("begin");
     partial_statement->determinant = 1;
@@ -11579,11 +11661,11 @@ static Node *parse_partial_determinant(void) {
  * toccare nulla. Fuori da un enunciato sulle funzioni di più variabili
  * ritorna sempre NULL. */
 static Node *parse_partial_piece(void) {
-    const char *subscript = "il pedice di una funzione dichiarata elenca le lettere rispetto a cui si deriva, al più 4, come in f_{xy}";
+    const char *subscript = "the subscript of a declared function lists the letters with respect to which one differentiates, at most 4, as in f_{xy}";
     int by[MAX_PARTIAL_ORDER], order = 0;
     Node *point[MAX_FUNCTION_VARIABLES];
     if (!partial_statement) return NULL;
-    if (is_command("nabla")) { syntax("il gradiente e l'hessiana si scrivono da soli al primo membro di un'uguaglianza"); return node_num(0); }
+    if (is_command("nabla")) { syntax("the gradient and the Hessian are written alone on the left side of an equality"); return node_num(0); }
     if ((is_command("frac") || is_command("dfrac") || is_command("tfrac")) && starts_with_partial(token.start)) return parse_partial_fraction();
     if (is_command("det") || is_command("begin")) return parse_partial_determinant();
     int function = token.kind == T_LETTER ? partial_function(token.ch) : -1;
@@ -11634,9 +11716,9 @@ static int starts_with_definition(const char *text) {
  * corrente: aggiunge la funzione a quelle dichiarate di *out. La funzione è
  * nota solo dopo la sua definizione: non può comparire dentro se stessa. */
 static void parse_definition(PartialStatement *out) {
-    const char *shape = "una funzione si dichiara come f(x, y) = espressione, con al più 4 lettere diverse tra parentesi";
-    const char *names = "il nome di una funzione dichiarata non può essere una sua variabile, comparire nella sua definizione, o essere un nome già usato";
-    const char *euler = "la lettera e è il numero di Nepero: non può essere una funzione dichiarata o una sua variabile";
+    const char *shape = "a function is declared as f(x, y) = expression, with at most 4 distinct letters in parentheses";
+    const char *names = "the name of a declared function cannot be one of its variables, appear in its definition, or be a name already in use";
+    const char *euler = "the letter e is Euler's number: it cannot be a declared function or one of its variables";
     DeclaredFunction f;
     memset(&f, 0, sizeof f);
     if (token.kind != T_LETTER) { syntax(shape); return; }
@@ -11662,14 +11744,14 @@ static void parse_definition(PartialStatement *out) {
     f.body = parse_expr();
     if (f.name == 'e') syntax(euler);
     else if (partial_function(f.name) >= 0 || node_uses_letter_parser(f.body, f.name)) syntax(names);
-    else if (out->functions == MAX_FUNCTIONS) syntax("troppe funzioni dichiarate in un enunciato");
+    else if (out->functions == MAX_FUNCTIONS) syntax("too many functions declared in a statement");
     if (!syntax_error) out->function[out->functions++] = f;
 }
 
 /* Aggiunge a *out la tesi "lhs relation rhs" (rhs NULL: una componente di
  * una richiesta). */
 static void partial_claim_add(PartialStatement *out, Node *lhs, ClaimRelation relation, Node *rhs) {
-    if (out->claims == MAX_PARTIAL_CLAIMS) { syntax("troppe tesi in un enunciato sulle funzioni di più variabili"); return; }
+    if (out->claims == MAX_PARTIAL_CLAIMS) { syntax("too many conclusions in a statement on functions of several variables"); return; }
     out->claim[out->claims++] = (PartialClaim){lhs, rhs, relation};
 }
 
@@ -11729,7 +11811,7 @@ static void parse_partial_claim(PartialStatement *out) {
     if (is_command("nabla")) {
         next_token();
         function = token.kind == T_LETTER ? partial_function(token.ch) : -1;
-        if (function < 0) { syntax("dopo \\nabla serve una funzione dichiarata, come in f(x, y) = ... \\implies \\nabla f = (..., ...)"); return; }
+        if (function < 0) { syntax("after \\nabla a declared function is needed, as in f(x, y) = ... \\implies \\nabla f = (..., ...)"); return; }
         next_token();
         shape = ASKED_GRADIENT;
     } else {
@@ -11759,7 +11841,7 @@ static void parse_partial_claim(PartialStatement *out) {
     /* Senza una relazione è una richiesta, che deve essere la sola tesi: la
      * risposta è una sola. */
     if (!parse_claim_relation(&relation)) {
-        if (out->claims || is_command("land") || is_command("wedge")) { syntax("una richiesta, senza il segno di uguale, deve essere la sola tesi"); return; }
+        if (out->claims || is_command("land") || is_command("wedge")) { syntax("a request, without the equals sign, must be the only conclusion"); return; }
         out->request = shape;
         out->columns = columns;
         out->asked_from = from;
@@ -11772,10 +11854,10 @@ static void parse_partial_claim(PartialStatement *out) {
      * per un'hessiana una tabella. Un gradiente e un'hessiana sono liste, e
      * di una lista si dice solo che è uguale a un'altra. */
     if (shape == ASKED_VALUE) { partial_claim_add(out, left[0], relation, parse_expr()); return; }
-    if (relation != CLAIM_EQ) { syntax("un gradiente e un'hessiana si confrontano solo con il segno di uguale: un confronto si scrive tra due numeri, come in f_{x}(1, 2) \\neq 0"); return; }
+    if (relation != CLAIM_EQ) { syntax("a gradient and a Hessian are compared only with the equals sign: a comparison is written between two numbers, as in f_{x}(1, 2) \\neq 0"); return; }
     const char *form = shape == ASKED_HESSIAN
-                           ? "un'hessiana è uguale a una matrice \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}, con tante righe e colonne quante sono le variabili"
-                           : "un gradiente è uguale a una lista (a, b) con una componente per variabile, oppure a 0";
+                           ? "a Hessian is equal to a matrix \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}, with as many rows and columns as there are variables"
+                           : "a gradient is equal to a list (a, b) with one component per variable, or to 0";
     if (shape == ASKED_HESSIAN) {
         if (!is_command("begin")) { syntax(form); return; }
         MatrixNode *table = matrix_table();
@@ -11805,8 +11887,8 @@ static void parse_partial_claim(PartialStatement *out) {
  * parentesi devono essere le variabili di f, nel loro ordine: sono loro le
  * incognite, e il loro ordine è quello delle coordinate di un punto. */
 static void parse_critical(PartialStatement *out) {
-    const char *shape = "i punti critici si chiedono con \\{(x, y) \\mid \\nabla f(x, y) = (0, 0)\\}: tra parentesi le variabili della funzione, nel loro "
-                        "ordine, e il gradiente uguale a zero";
+    const char *shape = "the critical points are requested with \\{(x, y) \\mid \\nabla f(x, y) = (0, 0)\\}: in parentheses the variables of the "
+                        "function, in their order, and the gradient equal to zero";
     int letter[MAX_FUNCTION_VARIABLES], letters = 0;
     Node *left[MAX_FUNCTION_VARIABLES], *point[MAX_FUNCTION_VARIABLES];
     const char *from = token.start;
@@ -11829,7 +11911,7 @@ static void parse_critical(PartialStatement *out) {
     if (!is_command("nabla")) { syntax(shape); return; }
     next_token();
     int function = token.kind == T_LETTER ? partial_function(token.ch) : -1;
-    if (function < 0) { syntax("dopo \\nabla serve una funzione dichiarata, come in f(x, y) = ... \\implies \\{(x, y) \\mid \\nabla f(x, y) = (0, 0)\\}"); return; }
+    if (function < 0) { syntax("after \\nabla a declared function is needed, as in f(x, y) = ... \\implies \\{(x, y) \\mid \\nabla f(x, y) = (0, 0)\\}"); return; }
     const DeclaredFunction *f = &out->function[function];
     next_token();
     int same = letters == f->variables && !parse_point(f, point);
@@ -11875,7 +11957,7 @@ static int parse_partial_statement(const char *text, PartialStatement *out) {
             next_token();
         }
         if (is_command("implies") || is_command("Rightarrow") || is_command("Longrightarrow")) next_token();
-        else syntax("dopo le definizioni delle funzioni serve \\implies e la tesi");
+        else syntax("after the definitions of the functions \\implies and the conclusion are needed");
     }
 
     /* La richiesta dei punti critici, che comincia con una graffa, oppure
@@ -11889,7 +11971,7 @@ static int parse_partial_statement(const char *text, PartialStatement *out) {
             next_token();
         }
     }
-    if (token.kind != T_END) syntax("testo inatteso dopo l'enunciato");
+    if (token.kind != T_END) syntax("unexpected text after the statement");
 
     /* Da qui in poi ogni lettore torna quello di sempre, anche dopo un
      * errore. */
@@ -12213,20 +12295,20 @@ static void index_complain(const char *format, ...) {
 static void index_unexpected(void) {
     static const char *const derivative[] = {"partial", "nabla"}, *const vector[] = {"times", "mathbf", "vec", "boldsymbol", "bm", "hat"};
     static const char *const relation[] = {"neq", "ne", "le", "leq", "ge", "geq", "approx", "equiv"};
-    if (token.kind == T_END) { syntax("l'identità con gli indici è incompleta"); return; }
+    if (token.kind == T_END) { syntax("the identity with indices is incomplete"); return; }
     for (size_t i = 0; i < sizeof derivative / sizeof *derivative; i++)
-        if (is_command(derivative[i])) { syntax("le derivate (\\partial, \\nabla) non sono ancora trattate nelle identità con gli indici"); return; }
+        if (is_command(derivative[i])) { syntax("derivatives (\\partial, \\nabla) are not yet handled in identities with indices"); return; }
     for (size_t i = 0; i < sizeof vector / sizeof *vector; i++)
-        if (is_command(vector[i])) { syntax("la notazione con i vettori (\\times, \\mathbf) non è trattata: l'identità va scritta con gli indici"); return; }
+        if (is_command(vector[i])) { syntax("the notation with vectors (\\times, \\mathbf) is not handled: the identity must be written with indices"); return; }
     for (size_t i = 0; i < sizeof relation / sizeof *relation; i++)
-        if (is_command(relation[i])) { syntax("un'identità con gli indici è un'uguaglianza: le altre relazioni non sono trattate"); return; }
-    if (is_command("Gamma")) { syntax("i simboli di Christoffel chiedono una metrica: non sono ancora trattati"); return; }
-    if (is_command("sum")) { syntax("un segno di somma su un indice va scritto davanti a tutto il suo prodotto"); return; }
-    if (is_char('^')) { syntax("una potenza non è trattata nelle identità con gli indici: si scrive il prodotto, con un indice sommato diverso in ogni fattore"); return; }
-    if (is_char('<') || is_char('>')) { syntax("un'identità con gli indici è un'uguaglianza: le altre relazioni non sono trattate"); return; }
+        if (is_command(relation[i])) { syntax("an identity with indices is an equality: other relations are not handled"); return; }
+    if (is_command("Gamma")) { syntax("Christoffel symbols need a metric: they are not yet handled"); return; }
+    if (is_command("sum")) { syntax("a summation sign over an index must be written in front of its whole product"); return; }
+    if (is_char('^')) { syntax("a power is not handled in identities with indices: write the product, with a different summed index in each factor"); return; }
+    if (is_char('<') || is_char('>')) { syntax("an identity with indices is an equality: other relations are not handled"); return; }
     for (size_t i = 0; i < sizeof greek_letters / sizeof *greek_letters; i++)
-        if (is_command(greek_letters[i])) { syntax("le lettere greche, come nomi di tensori o di scalari, non sono ancora trattate nelle identità con gli indici"); return; }
-    syntax(token.kind == T_COMMAND ? "comando LaTeX non supportato in un'identità con gli indici" : "simbolo inatteso in un'identità con gli indici");
+        if (is_command(greek_letters[i])) { syntax("Greek letters, as names of tensors or scalars, are not yet handled in identities with indices"); return; }
+    syntax(token.kind == T_COMMAND ? "LaTeX command not supported in an identity with indices" : "unexpected symbol in an identity with indices");
 }
 
 /* 37f. Se il token corrente è una lettera che può fare da indice, ritorna la
@@ -12240,7 +12322,7 @@ static int index_token_letter(void) {
         if (!is_command(greek_letters[i]) || strcmp(greek_letters[i], "delta") == 0) continue;
         if (!index_alias[i]) {
             IndexSet spare = ~index_taken & ((1ULL << INDEX_LETTERS) - 1);
-            if (!spare) { syntax("troppi indici: non restano lettere latine per rappresentare quelli greci"); return 0; }
+            if (!spare) { syntax("too many indices: there are not enough Latin letters left to represent the Greek ones"); return 0; }
             int slot = index_first_slot(spare);
             index_taken |= 1ULL << slot;
             index_alias[i] = index_letter(slot);
@@ -12255,8 +12337,8 @@ static int index_token_letter(void) {
 /* 37d. Annota che una dichiarazione fa cominciare da first i valori degli
  * indici: da 0 o da 1, e tutte le dichiarazioni devono dire lo stesso. */
 static void index_range(long long first) {
-    if (first != 0 && first != 1) syntax("i valori degli indici cominciano da 1, oppure da 0");
-    else if (index_low >= 0 && index_low != first) syntax("i valori degli indici sono dichiarati in due modi che non sono d'accordo: a partire da 0 e a partire da 1");
+    if (first != 0 && first != 1) syntax("index values start from 1, or from 0");
+    else if (index_low >= 0 && index_low != first) syntax("index values are declared in two ways that disagree: starting from 0 and starting from 1");
     else index_low = (int)first;
 }
 
@@ -12285,7 +12367,7 @@ static int index_is_leaf(const IndexNode *node) {
  * tensore nullo, \varepsilon_{ijk} a_{j} a_{k} = 0: vale zero in ogni
  * punto, e ha gli indici liberi che ha l'altro membro, o l'altro addendo
  * (37c). */
-static int index_is_zero(const IndexNode *node) { return node->kind == IX_NUM && node->number.num == 0; }
+static int index_is_zero(const IndexNode *node) { return node->kind == IX_NUM && frac_is_zero(node->number); }
 
 /* Legge i gruppi di indici che seguono un simbolo, in basso e in alto, e li
  * mette in leaf nell'ordine in cui sono scritti. Tra due gruppi è ammessa la
@@ -12318,7 +12400,7 @@ static void index_groups(IndexNode *leaf) {
         do {
             int letter = index_token_letter();
             if (letter) {
-                if (count == MAX_FORMULA) { syntax("troppi indici"); return; }
+                if (count == MAX_FORMULA) { syntax("too many indices"); return; }
                 index_used |= 1ULL << index_slot(letter);
                 entry[count] = letter;
                 above[count++] = (unsigned char)upper;
@@ -12332,33 +12414,33 @@ static void index_groups(IndexNode *leaf) {
                  * da 2, e non lo si legge in nessuno dei due modi. */
                 int table = leaf->kind == IX_TENSOR && (index_given_names >> index_slot(leaf->name) & 1) && index_first[index_slot(leaf->name)]->rank == 2;
                 if (upper && !index_engine_text && !table && (index_metric_slot < 0 || leaf->kind == IX_TENSOR)) {
-                    syntax("un numero in alto può essere una potenza: gli indici numerici si scrivono in basso, e le potenze non sono trattate");
+                    syntax("a number in the upper position may be a power: numeric indices are written in the lower position, and powers are not handled");
                     return;
                 }
-                if (!braces && token.digits > 1) { syntax("più indici numerici vanno scritti tra graffe, come \\varepsilon_{123}"); return; }
+                if (!braces && token.digits > 1) { syntax("several numeric indices must be written in braces, as \\varepsilon_{123}"); return; }
                 for (int k = 0; k < token.digits; k++) {
                     /* Se lo 0 e il numero più grande sono tra i valori
                      * degli indici lo si sa a enunciato finito (37d). */
                     int digit = token.start[k] - '0';
-                    if (count == MAX_FORMULA) { syntax("troppi indici"); return; }
+                    if (count == MAX_FORMULA) { syntax("too many indices"); return; }
                     if (digit == 0) index_zero = 1;
                     if (digit > index_top) index_top = digit;
                     entry[count] = digit;
                     above[count++] = (unsigned char)upper;
                 }
             } else if (is_char(',') || is_char(';')) {
-                syntax("una virgola o un punto e virgola tra gli indici indicano una derivata: non è ancora trattata");
+                syntax("a comma or a semicolon between indices denotes a derivative: it is not yet handled");
                 return;
             } else if (is_command("delta") || is_command("varepsilon") || is_command("epsilon")) {
-                syntax("\\delta e \\varepsilon sono i simboli di questo linguaggio: come indici non si usano, e all'indice si dà un'altra lettera");
+                syntax("\\delta and \\varepsilon are symbols of this language: they are not used as indices, and the index is given another letter");
                 return;
             } else if (!syntax_error) {
-                syntax("tra gli indici sono ammesse solo lettere e cifre");
+                syntax("only letters and digits are allowed among the indices");
                 return;
             }
             next_token();
         } while (braces && !is_char('}') && !syntax_error);
-        if (braces) expect_char('}', "manca la graffa che chiude gli indici");
+        if (braces) expect_char('}', "the brace closing the indices is missing");
         if (syntax_error) return;
     }
 
@@ -12380,12 +12462,12 @@ static void index_declare(IndexNode *leaf) {
     index_names |= 1ULL << slot;
     if (!first) { index_first[slot] = leaf; return; }
     if (first->rank != leaf->rank) {
-        index_complain("la lettera %c compare con %d e con %d indici: non si sa se è la stessa grandezza", leaf->name, first->rank, leaf->rank);
+        index_complain("the letter %c appears with %d and with %d indices: it is not known whether it is the same quantity", leaf->name, first->rank, leaf->rank);
         return;
     }
     if (index_metric_slot < 0 && memcmp(first->upper, leaf->upper, (size_t)leaf->rank) != 0)
-        index_complain("il tensore %c compare con gli indici in posizioni diverse, in alto e in basso: per passare dalle une alle altre serve una metrica, "
-                       "che va dichiarata tra le ipotesi, g_{ij} = \\operatorname{diag}(c_1, ..., c_d) \\implies ...", leaf->name);
+        index_complain("the tensor %c appears with indices in different positions, upper and lower: to pass from one to the other a metric is needed, "
+                       "which must be declared among the hypotheses, g_{ij} = \\operatorname{diag}(c_1, ..., c_d) \\implies ...", leaf->name);
 }
 
 /* Ritorna 1 se il token corrente può cominciare un fattore. */
@@ -12409,15 +12491,15 @@ static void index_number(Frac *out) {
     } else {
         next_token();
         for (int k = 0; k < 2 && !syntax_error; k++) {
-            expect_char('{', "dopo \\frac servono due numeri tra graffe");
-            if (!syntax_error && token.kind != T_NUM) syntax("in un'identità con gli indici una frazione ha per termini due numeri interi");
+            expect_char('{', "after \\frac two numbers in braces are needed");
+            if (!syntax_error && token.kind != T_NUM) syntax("in an identity with indices a fraction has two integers as terms");
             if (syntax_error) return;
             part[k] = token.value;
             next_token();
-            expect_char('}', "dopo \\frac servono due numeri tra graffe");
+            expect_char('}', "after \\frac two numbers in braces are needed");
         }
         if (syntax_error) return;
-        if (part[1] == 0) { syntax("frazione con il denominatore nullo"); return; }
+        if (part[1] == 0) { syntax("fraction with zero denominator"); return; }
     }
     *out = frac_make(part[0], part[1]);
 }
@@ -12429,7 +12511,7 @@ static IndexNode *index_sum(void);
  * dice l'esponente, un intero da 1 a 16: il prodotto ripetuto è ciò che il
  * resto del programma conosce, e i suoi fattori sono lo stesso nodo. */
 static IndexNode *index_power(IndexNode *base) {
-    static const char *const form = "nella diagonale della metrica un esponente è un numero intero da 1 a 16, come r^{2}";
+    static const char *const form = "in the diagonal of the metric an exponent is an integer from 1 to 16, as r^{2}";
     next_token();
     int braces = is_char('{');
     if (braces) next_token();
@@ -12460,7 +12542,7 @@ static IndexNode *index_factor(void) {
         node = index_sum();
         if (syntax_error) return node;
         if (token.kind != T_CLOSE) {
-            if (is_char('=') || token.kind == T_END) syntax("manca la parentesi chiusa");
+            if (is_char('=') || token.kind == T_END) syntax("the closing parenthesis is missing");
             else index_unexpected();
             return node;
         }
@@ -12488,12 +12570,12 @@ static IndexNode *index_factor(void) {
     }
     index_groups(node);
     if (syntax_error || failure) return node;
-    if (delta && node->rank != 2) { syntax("la delta di Kronecker ha due indici"); return node; }
-    if (node->kind == IX_METRIC && node->rank != 2) { syntax("la metrica dichiarata ha due indici"); return node; }
+    if (delta && node->rank != 2) { syntax("the Kronecker delta has two indices"); return node; }
+    if (node->kind == IX_METRIC && node->rank != 2) { syntax("the declared metric has two indices"); return node; }
     if (epsilon) {
-        if (node->rank < 2) { syntax("il simbolo di Levi-Civita ha tanti indici quante sono le dimensioni, almeno due"); return node; }
+        if (node->rank < 2) { syntax("the Levi-Civita symbol has as many indices as there are dimensions, at least two"); return node; }
         if (index_epsilon && index_epsilon != node->rank) {
-            index_complain("due simboli di Levi-Civita hanno %d e %d indici: la dimensione è una sola", index_epsilon, node->rank);
+            index_complain("two Levi-Civita symbols have %d and %d indices: the dimension is only one", index_epsilon, node->rank);
             return node;
         }
         index_epsilon = node->rank;
@@ -12501,9 +12583,9 @@ static IndexNode *index_factor(void) {
         /* 37b. Senza una metrica \varepsilon ha ogni volta gli indici nelle
          * stesse posizioni, come un tensore qualsiasi. */
         if (index_metric_slot < 0 && index_first_epsilon && memcmp(index_first_epsilon->upper, node->upper, (size_t)node->rank) != 0) {
-            syntax("\\varepsilon compare con gli indici in posizioni diverse, in alto e in basso: i due valori differiscono per il determinante della "
-                   "metrica, che va dichiarata tra le ipotesi insieme al valore di \\varepsilon con gli indici in ordine, "
-                   "g_{ij} = \\operatorname{diag}(c_1, ..., c_d) \\land \\varepsilon_{12...d} = 1 \\implies ...");
+            syntax("\\varepsilon appears with indices in different positions, upper and lower: the two values differ by the determinant of the "
+                   "metric, which must be declared among the hypotheses together with the value of \\varepsilon with the indices in order, g_{ij} = "
+                   "\\operatorname{diag}(c_1, ..., c_d) \\land \\varepsilon_{12...d} = 1 \\implies ...");
             return node;
         }
         if (!index_first_epsilon) index_first_epsilon = node;
@@ -12517,7 +12599,7 @@ static IndexNode *index_factor(void) {
  * comincia da 1, o da 0, e arriva a un numero scritto: dice così da dove
  * cominciano i valori degli indici e quanti sono, cioè la dimensione. */
 static IndexSum *index_sum_sign(void) {
-    static const char *const form = "un segno di somma su un indice si scrive \\sum_{i=1}^{3}";
+    static const char *const form = "a summation sign over an index is written \\sum_{i=1}^{3}";
     next_token();
     expect_char('_', form);
     expect_char('{', form);
@@ -12528,7 +12610,7 @@ static IndexSum *index_sum_sign(void) {
     index_used |= 1ULL << slot;
     next_token();
     expect_char('=', form);
-    if (!syntax_error && (token.kind != T_NUM || token.value > 1)) syntax("una somma su un indice comincia da 1, oppure da 0");
+    if (!syntax_error && (token.kind != T_NUM || token.value > 1)) syntax("a sum over an index starts from 1, or from 0");
     if (syntax_error) return NULL;
     int first = (int)token.value;
     index_range(first);
@@ -12543,7 +12625,7 @@ static IndexSum *index_sum_sign(void) {
     next_token();
     if (braces) expect_char('}', form);
     if (syntax_error) return NULL;
-    if (index_summed && index_summed != count) { syntax("due segni di somma arrivano a numeri diversi: la dimensione è una sola"); return NULL; }
+    if (index_summed && index_summed != count) { syntax("two summation signs go up to different numbers: the dimension is only one"); return NULL; }
     index_summed = count;
     IndexSum *sum = arena_alloc(sizeof *sum);
     if (!sum) return NULL;
@@ -12615,7 +12697,7 @@ static void index_identity(IndexStatement *out) {
  * da 1 o da 0. Annota da dove cominciano (index_range()) e ritorna quanti
  * sono; 0 dopo un errore. */
 static int index_values(void) {
-    static const char *const form = "i valori degli indici si scrivono per esteso e in ordine, a partire da 1 oppure da 0: \\{1, 2, 3\\}";
+    static const char *const form = "the index values are written out in full and in order, starting from 1 or from 0: \\{1, 2, 3\\}";
     if (!is_char(ESCAPED + '{')) { syntax(form); return 0; }
     long long first = 0;
     int count = 0;
@@ -12644,15 +12726,15 @@ static int index_prefix(IndexSet *declared) {
         do {
             next_token();
             int letter = index_token_letter();
-            if (!letter) { syntax("dopo \\forall servono gli indici liberi: lettere separate da virgole"); return 0; }
+            if (!letter) { syntax("after \\forall the free indices are needed: letters separated by commas"); return 0; }
             *declared |= 1ULL << index_slot(letter);
             next_token();
         } while (is_char(','));
-        if (!is_command("in")) { syntax("dopo gli indici quantificati serve \\in e l'insieme dei loro valori, \\{1, 2, 3\\}"); return 0; }
+        if (!is_command("in")) { syntax("after the quantified indices \\in and the set of their values are needed, \\{1, 2, 3\\}"); return 0; }
         next_token();
         int count = index_values();
         if (!count) return 0;
-        if (dimension && dimension != count) { syntax("gli indici quantificati variano in insiemi diversi: la dimensione è una sola"); return 0; }
+        if (dimension && dimension != count) { syntax("the quantified indices range over different sets: the dimension is only one"); return 0; }
         dimension = count;
     }
     return dimension;
@@ -12693,7 +12775,7 @@ static void index_scan(IndexNode *node) {
         for (int i = 0; i < node->rank; i++) {
             if (node->index[i] < 'A') continue;
             IndexSet bit = 1ULL << index_slot(node->index[i]);
-            if (twice & bit) { index_complain("l'indice %c compare più di due volte nello stesso simbolo", node->index[i]); return; }
+            if (twice & bit) { index_complain("the index %c appears more than twice in the same symbol", node->index[i]); return; }
             twice |= once & bit;
             once |= bit;
         }
@@ -12711,8 +12793,8 @@ static void index_scan(IndexNode *node) {
     } else if (node->kind == IX_MUL) {
         IndexSet clash = (a->bound & (b->free | b->bound)) | (b->bound & a->free);
         if (clash) {
-            index_complain("l'indice %s compare più di due volte in un prodotto: un indice ripetuto due volte è sommato, tre non hanno significato; "
-                           "si rinomina l'indice sommato", index_label[index_first_slot(clash)]);
+            index_complain("the index %s appears more than twice in a product: an index repeated twice is summed, three have no meaning; rename the "
+                           "summed index", index_label[index_first_slot(clash)]);
             return;
         }
         node->here = a->free & b->free;
@@ -12720,7 +12802,7 @@ static void index_scan(IndexNode *node) {
         node->bound = a->bound | b->bound | node->here;
     } else {
         if (!index_is_zero(a) && !index_is_zero(b) && a->free != b->free) {
-            index_complain("due addendi di una somma hanno indici liberi diversi: l'indice %s è libero in uno solo dei due",
+            index_complain("two summands of a sum have different free indices: the index %s is free in only one of the two",
                            index_label[index_first_slot(a->free ^ b->free)]);
             return;
         }
@@ -12826,7 +12908,7 @@ static int index_statement_body(int dimension, IndexStatement *out) {
         index_identity(out);
     }
     if (!syntax_error && token.kind != T_END) {
-        if (is_char('=')) syntax("in un'identità con gli indici c'è un solo segno =");
+        if (is_char('=')) syntax("in an identity with indices there is a single = sign");
         else index_unexpected();
     }
 
@@ -12844,7 +12926,7 @@ static int index_statement_body(int dimension, IndexStatement *out) {
     if (syntax_error) return 0;
     out->free = index_is_zero(out->left) ? out->right->free : out->left->free;
     if (!index_is_zero(out->left) && !index_is_zero(out->right) && out->left->free != out->right->free) {
-        index_complain("i due membri hanno indici liberi diversi: l'indice %s è libero in uno solo dei due",
+        index_complain("the two sides have different free indices: the index %s is free in only one of the two",
                        index_label[index_first_slot(out->left->free ^ out->right->free)]);
         return 0;
     }
@@ -12853,13 +12935,13 @@ static int index_statement_body(int dimension, IndexStatement *out) {
      * somma già nel suo prodotto. */
     for (const IndexSum *sum = index_sums; sum; sum = sum->next)
         if (!(sum->term->bound >> sum->slot & 1)) {
-            index_complain("il segno di somma su %s rende esplicita la somma di un indice ripetuto: qui %s non compare due volte nel prodotto che lo segue",
+            index_complain("the summation sign over %s makes explicit the sum of a repeated index: here %s does not appear twice in the product that follows it",
                            index_label[sum->slot], index_label[sum->slot]);
             return 0;
         }
     if (listed && declared != out->free) {
         int slot = index_first_slot(declared ^ out->free);
-        index_complain(declared >> slot & 1 ? "l'indice %s è quantificato, ma nell'identità non è libero" : "l'indice %s è libero nell'identità, ma non è quantificato",
+        index_complain(declared >> slot & 1 ? "the index %s is quantified, but in the identity it is not free" : "the index %s is free in the identity, but it is not quantified",
                        index_label[slot]);
         return 0;
     }
@@ -12867,7 +12949,7 @@ static int index_statement_body(int dimension, IndexStatement *out) {
     /* 37a. Una lettera è il nome di una grandezza o un indice, non tutti e
      * due: k \delta_{ik} si leggerebbe in due modi. */
     if (index_names & index_used) {
-        index_complain("la lettera %s è usata sia come indice sia come nome di una grandezza", index_label[index_first_slot(index_names & index_used)]);
+        index_complain("the letter %s is used both as an index and as the name of a quantity", index_label[index_first_slot(index_names & index_used)]);
         return 0;
     }
 
@@ -12878,23 +12960,24 @@ static int index_statement_body(int dimension, IndexStatement *out) {
     for (size_t i = 0; i < sizeof said / sizeof *said; i++) {
         if (!said[i]) continue;
         if (out->dimension && out->dimension != said[i]) {
-            index_complain("la dimensione è detta in due modi che non sono d'accordo, %d e %d: dai quantificatori, dal numero di indici del simbolo "
-                           "di Levi-Civita, da un segno di somma, dalle ipotesi", out->dimension, said[i]);
+            index_complain("the dimension is stated in two ways that disagree, %d and %d: by the quantifiers, by the number of indices of the "
+                           "Levi-Civita symbol, by a summation sign, by the hypotheses", out->dimension, said[i]);
             return 0;
         }
         out->dimension = said[i];
     }
     if (!out->dimension) {
-        syntax("la dimensione non è dichiarata: la dicono i quantificatori davanti all'identità, \\forall i, j \\in \\{1, 2, 3\\}, "
-               "un simbolo di Levi-Civita, che ha tanti indici quante sono le dimensioni, o un segno di somma, \\sum_{i=1}^{3}");
+        syntax("the dimension is not declared: it is stated by the quantifiers in front of the identity, \\forall i, j \\in \\{1, "
+               "2, 3\\}, a Levi-Civita symbol, which has as many indices as there are dimensions, or a summation sign, "
+               "\\sum_{i=1}^{3}");
         return 0;
     }
 
     /* 37d, 37f. Da dove cominciano i valori: da 1, se nessuno lo dice; con
      * un indice greco va detto. */
     if (index_greek && index_low < 0) {
-        syntax("con gli indici greci va dichiarato da dove cominciano i loro valori, perché i libri li contano da 0 a 3 oppure da 1 a 4: "
-               "\\forall \\mu \\in \\{0, 1, 2, 3\\} davanti all'identità, \\sum_{\\mu=0}^{3}, oppure \\mu, \\nu \\in \\{0, 1, 2, 3\\} tra le ipotesi");
+        syntax("with Greek indices one must declare where their values start, because books count them from 0 to 3 or from 1 to 4: \\forall \\mu "
+               "\\in \\{0, 1, 2, 3\\} in front of the identity, \\sum_{\\mu=0}^{3}, or \\mu, \\nu \\in \\{0, 1, 2, 3\\} among the hypotheses");
         return 0;
     }
     out->origin = index_low < 0 ? 1 : index_low;
@@ -12903,9 +12986,9 @@ static int index_statement_body(int dimension, IndexStatement *out) {
      * passano ai valori da 1 a d del programma. */
     int last = out->origin + out->dimension - 1, below = index_zero && out->origin == 1;
     if (below || index_top > last) {
-        index_complain("l'indice numerico %d è fuori dai valori da %d a %d%s", below ? 0 : index_top, out->origin, last,
-                       below ? ": se gli indici cominciano da 0 lo deve dichiarare l'enunciato, con \\forall \\mu \\in \\{0, 1, 2, 3\\}, con \\sum_{\\mu=0}^{3} "
-                               "o tra le ipotesi" : "");
+        index_complain("the numeric index %d is outside the values from %d to %d%s", below ? 0 : index_top, out->origin, last,
+                       below ? ": if the indices start from 0 the statement must declare it, with \\forall \\mu \\in \\{0, 1, 2, 3\\}, with \\sum_{\\mu=0}^{3} "
+                               "or among the hypotheses" : "");
         return 0;
     }
     index_shift(out->left, 1 - out->origin);
@@ -13109,8 +13192,8 @@ static IndexSet index_spare;
  * ne dicono una devono dire la stessa. */
 static void index_said(int count) {
     if (index_said_size && index_said_size != count)
-        index_complain("due ipotesi dicono due dimensioni diverse, %d e %d: i numeri della diagonale della metrica, le righe di una tabella, "
-                       "gli elementi di un elenco e i valori degli indici devono essere altrettanti", index_said_size, count);
+        index_complain("two hypotheses state two different dimensions, %d and %d: the numbers of the diagonal of the metric, the rows of a "
+                       "table, the elements of a list and the index values must be equally many", index_said_size, count);
     else index_said_size = count;
 }
 
@@ -13118,7 +13201,7 @@ static void index_said(int count) {
 static void index_signed_number(Frac *out) {
     int negative = is_char('-');
     if (negative) next_token();
-    if (!index_starts_number()) { syntax("in un'ipotesi serve un numero: un intero o una frazione di due interi, anche con il segno meno"); return; }
+    if (!index_starts_number()) { syntax("a number is needed in a hypothesis: an integer or a fraction of two integers, possibly with the minus sign"); return; }
     index_number(out);
     if (negative && !syntax_error) *out = frac_neg(*out);
 }
@@ -13130,8 +13213,8 @@ static void index_function_check(const IndexNode *node) {
     if (syntax_error || node->kind == IX_NUM) return;
     if (index_is_leaf(node)) {
         if (node->kind != IX_TENSOR || node->rank != 0 || (index_given_names >> index_slot(node->name) & 1))
-            syntax("un elemento della diagonale della metrica è un numero o una funzione delle coordinate: numeri e lettere senza indici, "
-                   "come in \\operatorname{diag}(1, r^{2})");
+            syntax("an entry of the diagonal of the metric is a number or a function of the coordinates: numbers and letters without "
+                   "indices, as in \\operatorname{diag}(1, r^{2})");
         return;
     }
     index_function_check(node->a);
@@ -13142,7 +13225,7 @@ static void index_function_check(const IndexNode *node) {
  * un elemento della diagonale che non è un numero, dal token corrente, e ne
  * mette il numeratore in *top e il denominatore in *bottom. */
 static void index_metric_entry(IndexNode **top, IndexNode **bottom) {
-    static const char *const form = "un elemento della diagonale della metrica è un numero, un polinomio nelle lettere delle coordinate o una frazione di due polinomi";
+    static const char *const form = "an entry of the diagonal of the metric is a number, a polynomial in the coordinate letters or a fraction of two polynomials";
     ParserState here = parser_save();
     int negative = is_char('-'), fraction = 0;
     index_in_metric = 1;
@@ -13182,14 +13265,14 @@ static void index_metric_entry(IndexNode **top, IndexNode **bottom) {
  * index_metric; se un elemento è una funzione delle coordinate, mette gli
  * alberi di tutti in index_metric_top e index_metric_bottom. */
 static void index_metric_hypothesis(const IndexNode *leaf) {
-    static const char *const form = "la metrica si dichiara con g_{ij} = \\operatorname{diag}(c_1, ..., c_d), con i due indici in basso o i due in alto";
+    static const char *const form = "the metric is declared with g_{ij} = \\operatorname{diag}(c_1, ..., c_d), with both indices lower or both upper";
     /* Gli elementi letti: non possono essere più dei caratteri dell'enunciato. */
     static Frac value[MAX_FORMULA];
     static IndexNode *top[MAX_FORMULA], *bottom[MAX_FORMULA];
     int slot = index_slot(leaf->name), count = 0, functions = 0;
-    if (index_metric) { syntax("la metrica è dichiarata due volte"); return; }
+    if (index_metric) { syntax("the metric is declared twice"); return; }
     if (leaf->rank != 2 || leaf->upper[0] != leaf->upper[1]) { syntax(form); return; }
-    if (index_first[slot]) { index_complain("la lettera %c è già il nome di un tensore: non può essere anche la metrica", leaf->name); return; }
+    if (index_first[slot]) { index_complain("the letter %c is already the name of a tensor: it cannot also be the metric", leaf->name); return; }
     next_token();
     expect_char('{', form);
     for (const char *word = "diag"; *word && !syntax_error; word++) {
@@ -13205,12 +13288,12 @@ static void index_metric_hypothesis(const IndexNode *leaf) {
      * funzione delle coordinate (39f), e si rilegge dall'inizio. */
     do {
         next_token();
-        if (count == MAX_FORMULA) { syntax("troppi numeri nella metrica"); return; }
+        if (count == MAX_FORMULA) { syntax("too many numbers in the metric"); return; }
         ParserState here = parser_save();
         index_signed_number(&value[count]);
         if (failure) return;
         if (!syntax_error && (is_char(',') || token.kind == T_CLOSE)) {
-            if (value[count].num == 0) { syntax("un numero della diagonale della metrica è zero: la metrica non avrebbe un'inversa"); return; }
+            if (frac_is_zero(value[count])) { syntax("a number of the diagonal of the metric is zero: the metric would have no inverse"); return; }
             if (leaf->upper[0]) value[count] = frac_div(frac_int(1), value[count]);
             top[count] = index_new(IX_NUM, NULL, NULL);
             top[count]->number = value[count];
@@ -13227,7 +13310,7 @@ static void index_metric_hypothesis(const IndexNode *leaf) {
     } while (is_char(','));
     if (token.kind != T_CLOSE) { syntax(form); return; }
     next_token();
-    if (index_first[slot]) { index_complain("la lettera %c è la metrica: non può comparire tra i suoi elementi", leaf->name); return; }
+    if (index_first[slot]) { index_complain("the letter %c is the metric: it cannot appear among its entries", leaf->name); return; }
     index_metric = arena_alloc(sizeof *index_metric * (size_t)count);
     if (!index_metric) return;
     memcpy(index_metric, value, sizeof *value * (size_t)count);
@@ -13251,21 +13334,21 @@ static void index_element_check(const IndexNode *node) {
     if (syntax_error || node->kind == IX_NUM) return;
     if (index_is_leaf(node)) {
         if (node->kind != IX_TENSOR) {
-            syntax("un elemento di una tabella è fatto di numeri, di scalari e di componenti di tensori qualsiasi: non di \\delta, di \\varepsilon o della metrica");
+            syntax("an entry of a table is made of numbers, scalars and components of arbitrary tensors: not of \\delta, of \\varepsilon or of the metric");
             return;
         }
         if (index_given_names >> index_slot(node->name) & 1) {
-            index_complain("un elemento di una tabella nomina %c, che è un tensore dato per componenti: una tabella non può nominare sé stessa né un'altra, "
-                           "perché le due potrebbero contraddirsi", node->name);
+            index_complain("an entry of a table names %c, which is a tensor given by components: a table cannot name itself or another, because the two "
+                           "could contradict each other", node->name);
             return;
         }
         for (int i = 0; i < node->rank; i++)
-            if (node->index[i] >= 'A') { syntax("un elemento di una tabella è una sola componente: i suoi indici sono numeri, come E_{1}, non lettere"); return; }
+            if (node->index[i] >= 'A') { syntax("an entry of a table is a single component: its indices are numbers, as E_{1}, not letters"); return; }
         return;
     }
     if (node->kind == IX_MUL && node->b->kind == IX_NUM) {
-        syntax("in un elemento di una tabella un numero sta solo davanti ai fattori che moltiplica: due numeri uno dopo l'altro sono quasi sempre "
-               "due elementi a cui manca il segno che li separa");
+        syntax("in an entry of a table a number stands only in front of the factors it multiplies: two numbers one after the other are almost "
+               "always two entries missing the sign that separates them");
         return;
     }
     index_element_check(node->a);
@@ -13276,7 +13359,7 @@ static void index_element_check(const IndexNode *node) {
 static IndexNode *index_element(void) {
     const IndexSum *sums = index_sums;
     IndexNode *element = index_sum();
-    if (!syntax_error && index_sums != sums) syntax("in un elemento di una tabella non c'è nulla da sommare: un segno di somma non ha posto");
+    if (!syntax_error && index_sums != sums) syntax("in an entry of a table there is nothing to sum: a summation sign has no place");
     if (!syntax_error && !failure) index_element_check(element);
     return element;
 }
@@ -13291,7 +13374,7 @@ static void index_given_hypothesis(IndexNode *leaf) {
     static IndexNode *entry[MAX_FORMULA];
     int slot = index_slot(leaf->name), count = 0, rows = 0;
     if (index_first[slot] || slot == index_metric_slot) {
-        index_complain("la lettera %c è già usata: un tensore dato per componenti si dichiara una volta sola, prima di nominarlo", leaf->name);
+        index_complain("the letter %c is already used: a tensor given by components is declared only once, before it is named", leaf->name);
         return;
     }
 
@@ -13303,15 +13386,15 @@ static void index_given_hypothesis(IndexNode *leaf) {
     if (token.kind == T_OPEN) {
         /* Un elenco: un indice. */
         if (leaf->rank != 1) {
-            syntax("un elenco tra parentesi dà le componenti di un tensore con un indice: con due indici serve una tabella, \\begin{pmatrix} ... \\end{pmatrix}");
+            syntax("a list in parentheses gives the components of a tensor with one index: with two indices a table is needed, \\begin{pmatrix} ... \\end{pmatrix}");
             return;
         }
         do {
             next_token();
-            if (count == MAX_FORMULA) { syntax("troppi elementi in un elenco"); return; }
+            if (count == MAX_FORMULA) { syntax("too many elements in a list"); return; }
             entry[count++] = index_element();
         } while (is_char(',') && !syntax_error);
-        if (!syntax_error && token.kind != T_CLOSE) syntax("un elenco di componenti si chiude con la parentesi: A^{i} = (a_1, ..., a_d)");
+        if (!syntax_error && token.kind != T_CLOSE) syntax("a list of components is closed with the parenthesis: A^{i} = (a_1, ..., a_d)");
         if (syntax_error) return;
         next_token();
         rows = count;
@@ -13322,24 +13405,24 @@ static void index_given_hypothesis(IndexNode *leaf) {
         char name[16], closing[16];
         int known = 0, cols = 0, in_row = 0;
         if (leaf->rank != 2) {
-            syntax("una tabella dà le componenti di un tensore con due indici, il primo per le righe e il secondo per le colonne: "
-                   "con un indice serve un elenco, A^{i} = (a_1, ..., a_d)");
+            syntax("a table gives the components of a tensor with two indices, the first for the rows and the second for the "
+                   "columns: with one index a list is needed, A^{i} = (a_1, ..., a_d)");
             return;
         }
         if (matrix_word(name, sizeof name))
             for (size_t i = 0; i < sizeof matrix_environments / sizeof *matrix_environments; i++)
                 known |= strcmp(name, matrix_environments[i].name) == 0 && !matrix_environments[i].determinant && !matrix_environments[i].columns;
-        if (!known) { syntax("le componenti di un tensore con due indici si danno con una tabella: \\begin{pmatrix} ... \\end{pmatrix}, oppure bmatrix o matrix"); return; }
+        if (!known) { syntax("the components of a tensor with two indices are given by a table: \\begin{pmatrix} ... \\end{pmatrix}, or bmatrix or matrix"); return; }
         next_token();
         while (!syntax_error) {
-            if (count == MAX_FORMULA) { syntax("troppi elementi in una tabella"); return; }
+            if (count == MAX_FORMULA) { syntax("too many elements in a table"); return; }
             entry[count++] = index_element();
             in_row++;
             if (is_char('&')) { next_token(); continue; }
 
             /* Fine di una riga: tutte hanno lo stesso numero di elementi. */
             if (rows == 0) cols = in_row;
-            else if (in_row != cols) syntax("le righe di una tabella devono avere lo stesso numero di elementi");
+            else if (in_row != cols) syntax("the rows of a table must have the same number of entries");
             rows++;
             in_row = 0;
             if (!is_char(ESCAPED + '\\')) break;
@@ -13348,12 +13431,12 @@ static void index_given_hypothesis(IndexNode *leaf) {
         }
         if (syntax_error) return;
         if (!is_command("end") || !matrix_word(closing, sizeof closing) || strcmp(closing, name) != 0) {
-            syntax("una tabella va chiusa con \\end e lo stesso ambiente con cui è aperta");
+            syntax("a table must be closed with \\end and the same environment it was opened with");
             return;
         }
         next_token();
         if (rows != cols) {
-            index_complain("la tabella di %c ha %d righe e %d colonne: le componenti di un tensore con due indici sono una tabella quadrata", leaf->name, rows, cols);
+            index_complain("the table of %c has %d rows and %d columns: the components of a tensor with two indices form a square table", leaf->name, rows, cols);
             return;
         }
     }
@@ -13367,10 +13450,10 @@ static void index_given_hypothesis(IndexNode *leaf) {
  * metrica, o le componenti di un tensore dato; il token corrente è la sua
  * lettera. */
 static void index_tensor_hypothesis(void) {
-    static const char *const form = "un'ipotesi su un tensore lo scrive con i suoi indici, lettere tutte diverse, e ne dà la metrica o le componenti: "
+    static const char *const form = "a hypothesis on a tensor writes it with its indices, all distinct letters, and gives its metric or its components: "
                                     "g_{ij} = \\operatorname{diag}(c_1, ..., c_d), F_{ij} = \\begin{pmatrix} ... \\end{pmatrix}, A^{i} = (a_1, ..., a_d)";
     if (token.kind != T_LETTER) {
-        syntax("le lettere greche, come nomi di tensori, non sono ancora trattate: la metrica e i tensori dati per componenti hanno per nome una lettera latina");
+        syntax("Greek letters, as names of tensors, are not yet handled: the metric and the tensors given by components are named by a Latin letter");
         return;
     }
     IndexNode *leaf = index_new(IX_TENSOR, NULL, NULL);
@@ -13384,8 +13467,8 @@ static void index_tensor_hypothesis(void) {
     index_used = used;
     if (syntax_error || failure) return;
     if (leaf->rank == 0) {
-        index_complain("l'ipotesi su %c va scritta con i suoi indici, %c_{ij} = ... oppure %c^{ij} = ...: senza, non dice se le componenti sono quelle "
-                       "con gli indici in basso o in alto", leaf->name, leaf->name, leaf->name);
+        index_complain("the hypothesis on %c must be written with its indices, %c_{ij} = ... or %c^{ij} = ...: without them, it does not say whether "
+                       "the components are those with the indices lower or upper", leaf->name, leaf->name, leaf->name);
         return;
     }
     for (int i = 0; i < leaf->rank; i++) {
@@ -13404,8 +13487,8 @@ static void index_tensor_hypothesis(void) {
  * indici in ordine; il token corrente è \varepsilon. Gli indici in ordine
  * dicono anche da dove cominciano i valori: \varepsilon_{0123}. */
 static void index_epsilon_hypothesis(void) {
-    static const char *const form = "il valore di \\varepsilon si dichiara con gli indici in ordine, \\varepsilon_{1234} = 1 oppure \\varepsilon^{1234} = 1";
-    if (index_epsilon_said) { syntax("il valore di \\varepsilon è dichiarato due volte"); return; }
+    static const char *const form = "the value of \\varepsilon is declared with the indices in order, \\varepsilon_{1234} = 1 or \\varepsilon^{1234} = 1";
+    if (index_epsilon_said) { syntax("the value of \\varepsilon is declared twice"); return; }
     next_token();
     int upper = is_char('^');
     if (!upper && !is_char('_')) { syntax(form); return; }
@@ -13422,7 +13505,7 @@ static void index_epsilon_hypothesis(void) {
     expect_char('=', form);
     if (syntax_error) return;
     index_signed_number(&index_epsilon_value);
-    if (!syntax_error && !failure && index_epsilon_value.num == 0) syntax("il valore dichiarato di \\varepsilon è zero");
+    if (!syntax_error && !failure && frac_is_zero(index_epsilon_value)) syntax("the declared value of \\varepsilon is zero");
     index_epsilon_said = 1;
     index_epsilon_upper = upper;
 }
@@ -13430,7 +13513,7 @@ static void index_epsilon_hypothesis(void) {
 /* 39e. Legge l'ipotesi che dichiara i valori degli indici, \mu, \nu \in
  * \{0, 1, 2, 3\}; il token corrente è la sua prima lettera. */
 static void index_values_hypothesis(void) {
-    static const char *const form = "i valori degli indici si dichiarano elencando gli indici e poi i valori, \\mu, \\nu \\in \\{0, 1, 2, 3\\}";
+    static const char *const form = "the index values are declared by listing the indices and then the values, \\mu, \\nu \\in \\{0, 1, 2, 3\\}";
     for (;;) {
         int letter = index_token_letter();
         if (!letter) { syntax(form); return; }
@@ -13460,12 +13543,12 @@ static void index_hypotheses(void) {
             if (listed) index_values_hypothesis();
             else index_tensor_hypothesis();
         } else if (!syntax_error) {
-            syntax("un'ipotesi dichiara la metrica, g_{ij} = \\operatorname{diag}(-1, 1, 1, 1), le componenti di un tensore, F_{ij} = \\begin{pmatrix} ... \\end{pmatrix}, "
-                   "il valore di \\varepsilon con gli indici in ordine, \\varepsilon_{1234} = 1, oppure i valori degli indici, \\mu, \\nu \\in \\{0, 1, 2, 3\\}");
+            syntax("a hypothesis declares the metric, g_{ij} = \\operatorname{diag}(-1, 1, 1, 1), the components of a tensor, F_{ij} = \\begin{pmatrix} ... "
+                   "\\end{pmatrix}, the value of \\varepsilon with the indices in order, \\varepsilon_{1234} = 1, or the index values, \\mu, \\nu \\in \\{0, 1, 2, 3\\}");
         }
         if (syntax_error || failure) return;
         if (is_command("implies")) { next_token(); return; }
-        if (!is_command("land")) { syntax("dopo un'ipotesi serve \\land e un'altra ipotesi, oppure \\implies e l'identità"); return; }
+        if (!is_command("land")) { syntax("after a hypothesis \\land and another hypothesis are needed, or \\implies and the identity"); return; }
         next_token();
     }
 }
@@ -13484,7 +13567,7 @@ static void index_positions(IndexNode *node) {
     if (index_is_leaf(node)) {
         IndexSet above = 0, below = 0;
         if (node->kind == IX_DELTA && node->upper[0] == node->upper[1]) {
-            syntax("con una metrica dichiarata la delta di Kronecker ha un indice in alto e uno in basso: con due in basso o due in alto sarebbe la metrica");
+            syntax("with a declared metric the Kronecker delta has one upper index and one lower: with two lower or two upper it would be the metric");
             return;
         }
         for (int i = 0; i < node->rank; i++) {
@@ -13494,7 +13577,7 @@ static void index_positions(IndexNode *node) {
             else below |= bit;
         }
         if (node->here & ~(above & below)) {
-            index_complain("l'indice %s è sommato, ma compare due volte nella stessa posizione: con una metrica si contrae un indice in alto con uno in basso",
+            index_complain("the index %s is summed, but it appears twice in the same position: with a metric an upper index is contracted with a lower one",
                            index_label[index_first_slot(node->here & ~(above & below))]);
             return;
         }
@@ -13510,14 +13593,14 @@ static void index_positions(IndexNode *node) {
     } else if (node->kind == IX_MUL) {
         IndexSet same = node->here & ~(a->up ^ b->up);
         if (same) {
-            index_complain("l'indice %s è sommato, ma compare due volte nella stessa posizione: con una metrica si contrae un indice in alto con uno in basso",
+            index_complain("the index %s is summed, but it appears twice in the same position: with a metric an upper index is contracted with a lower one",
                            index_label[index_first_slot(same)]);
             return;
         }
         node->up = (a->up | b->up) & node->free;
     } else {
         if (!index_is_zero(a) && !index_is_zero(b) && a->up != b->up) {
-            index_complain("l'indice libero %s è in alto in un addendo e in basso in un altro", index_label[index_first_slot(a->up ^ b->up)]);
+            index_complain("the free index %s is upper in one summand and lower in another", index_label[index_first_slot(a->up ^ b->up)]);
             return;
         }
         node->up = index_is_zero(a) ? b->up : a->up;
@@ -13527,7 +13610,7 @@ static void index_positions(IndexNode *node) {
 /* 39c. Ritorna una lettera che nell'enunciato non compare, e la toglie da
  * quelle disponibili; 0, con l'errore annotato, se sono finite. */
 static int index_fresh(void) {
-    if (!index_spare) { syntax("troppi indici: non restano lettere per svolgere quelli alzati e abbassati"); return 0; }
+    if (!index_spare) { syntax("too many indices: there are not enough letters left to unfold the raised and lowered ones"); return 0; }
     int slot = index_first_slot(index_spare);
     index_spare &= ~(1ULL << slot);
     return index_letter(slot);
@@ -13626,11 +13709,11 @@ static int parse_index_hypotheses(const char *formula, IndexStatement *out) {
     index_hypotheses();
     if (syntax_error || failure) return 0;
     if (index_epsilon_said && !index_metric) {
-        syntax("tra le ipotesi manca la metrica: il valore di \\varepsilon si dichiara insieme a g_{ij} = \\operatorname{diag}(c_1, ..., c_d), con i numeri della sua diagonale");
+        syntax("the metric is missing among the hypotheses: the value of \\varepsilon is declared together with g_{ij} = \\operatorname{diag}(c_1, ..., c_d), with the numbers of its diagonal");
         return 0;
     }
     if (index_epsilon_said && index_epsilon_digits != index_metric_size) {
-        index_complain("il valore di \\varepsilon è dichiarato con %d indici, ma la metrica ha %d numeri sulla diagonale", index_epsilon_digits, index_metric_size);
+        index_complain("the value of \\varepsilon is declared with %d indices, but the metric has %d numbers on the diagonal", index_epsilon_digits, index_metric_size);
         return 0;
     }
     if (!index_statement_body(index_said_size, out)) return 0;
@@ -13649,12 +13732,12 @@ static int parse_index_hypotheses(const char *formula, IndexStatement *out) {
     /* Senza una metrica non c'è altro: valgono le regole del capitolo 37. */
     if (!index_metric) return 1;
     if (index_used >> index_metric_slot & 1) {
-        index_complain("la lettera %s è la metrica: non può fare anche da indice", index_label[index_metric_slot]);
+        index_complain("the letter %s is the metric: it cannot also serve as an index", index_label[index_metric_slot]);
         return 0;
     }
     if (index_epsilon && !index_epsilon_said) {
-        syntax("con una metrica dichiarata va detto tra le ipotesi quanto vale \\varepsilon con gli indici in ordine, in basso o in alto: "
-               "\\varepsilon_{1234} = 1 oppure \\varepsilon^{1234} = 1");
+        syntax("with a declared metric the hypotheses must say what \\varepsilon equals with the indices in order, lower or upper: "
+               "\\varepsilon_{1234} = 1 or \\varepsilon^{1234} = 1");
         return 0;
     }
 
@@ -13663,7 +13746,7 @@ static int parse_index_hypotheses(const char *formula, IndexStatement *out) {
     index_positions(out->right);
     if (syntax_error) return 0;
     if (!index_is_zero(out->left) && !index_is_zero(out->right) && out->left->up != out->right->up) {
-        index_complain("l'indice libero %s è in alto in un membro e in basso nell'altro", index_label[index_first_slot(out->left->up ^ out->right->up)]);
+        index_complain("the free index %s is upper in one side and lower in the other", index_label[index_first_slot(out->left->up ^ out->right->up)]);
         return 0;
     }
 
@@ -13703,11 +13786,13 @@ static int parse_index_hypotheses(const char *formula, IndexStatement *out) {
  * AffineCompetitor legge la regola da migliorare. Per intervalli e coperture
  * il modello è dato dal quantile delle osservazioni standardizzate.
  * Thin legge una legge di conteggio e la probabilità di conservare un evento.
+ * Mean accetta, oltre alla binomiale, le leggi con nome di law_names[]
+ * (Poisson, Gamma, Beta, N, Pareto) con parametri qualsiasi espressioni.
  */
 
 /* Legge un singolo simbolo letterale, oppure segnala l'errore nel modello. */
 static int sampling_letter(void) {
-    if (token.kind != T_LETTER) { syntax("serve una lettera nel modello statistico"); return 0; }
+    if (token.kind != T_LETTER) { syntax("a letter is needed in the statistical model"); return 0; }
     int name = token.ch;
     next_token();
     return name;
@@ -13726,13 +13811,13 @@ typedef struct {
  * e il lettore consuma l'intero enunciato, comprese le parentesi finali. */
 static Node *parse_binomial_operator(const char *text, const char *name, int *observed, int *size, int *parameter,
                                      BinomialThreshold *threshold) {
-    const char *shape = "serve il modello binomiale con numerosità e probabilità distinte";
+    const char *shape = "the binomial model with distinct sample size and probability is needed";
     char word[32];
     syntax_error = NULL;
     cursor = text;
     next_token();
     if (!is_command("operatorname") || !matrix_word(word, sizeof word) || strcmp(word, name)) {
-        syntax("serve un operatore sul modello binomiale"); return NULL;
+        syntax("an operator on the binomial model is needed"); return NULL;
     }
     next_token();
     expect_char('_', shape);
@@ -13753,7 +13838,7 @@ static Node *parse_binomial_operator(const char *text, const char *name, int *ob
     next_token();
     expect_char('}', shape);
     if (*observed == *size || *observed == *parameter || *size == *parameter) syntax(shape);
-    if (token.kind != T_OPEN) { syntax("manca il bersaglio dello stimatore"); return NULL; }
+    if (token.kind != T_OPEN) { syntax("the target of the estimator is missing"); return NULL; }
     next_token();
     if (syntax_error) return NULL;
     Node *target;
@@ -13763,25 +13848,25 @@ static Node *parse_binomial_operator(const char *text, const char *name, int *ob
         Node *branch[3];
         next_token();
         for (int i=0; i<3; i++) {
-            if (i) expect_char(ESCAPED+'\\',"manca la riga successiva della soglia");
+            if (i) expect_char(ESCAPED+'\\',"the next row of the threshold is missing");
             branch[i]=parse_expr();
-            expect_char('&',"manca la condizione del ramo");
-            if (sampling_letter()!=*observed) { syntax("la soglia richiede il conteggio dichiarato"); return NULL; }
-            expect_char("<=>"[i],"servono in ordine i rami minore, uguale e maggiore");
+            expect_char('&',"the condition of the branch is missing");
+            if (sampling_letter()!=*observed) { syntax("the threshold requires the declared count"); return NULL; }
+            expect_char("<=>"[i],"the branches less than, equal and greater are needed in order");
             Node *cut=parse_expr();
             if (syntax_error || !cut) return NULL;
-            if (i && !node_equal(cut,threshold->cut)) { syntax("la soglia cambia fra i rami"); return NULL; }
+            if (i && !node_equal(cut,threshold->cut)) { syntax("the threshold changes between the branches"); return NULL; }
             threshold->cut=cut;
         }
         if (!is_command("end") || !matrix_word(word,sizeof word) || strcmp(word,"cases")) {
-            syntax("manca la fine della funzione a tratti"); return NULL;
+            syntax("the end of the piecewise function is missing"); return NULL;
         }
         next_token();
         target=branch[0]; threshold->at=branch[1]; threshold->above=branch[2];
     } else target=parse_expr();
-    if (token.kind != T_CLOSE) { syntax("manca la parentesi finale del bersaglio"); return NULL; }
+    if (token.kind != T_CLOSE) { syntax("the final parenthesis of the target is missing"); return NULL; }
     next_token();
-    if (token.kind != T_END) syntax("testo inatteso dopo il bersaglio");
+    if (token.kind != T_END) syntax("unexpected text after the target");
     return syntax_error ? NULL : target;
 }
 
@@ -13796,7 +13881,7 @@ typedef struct {
 
 /* Consuma la parentesi tonda richiesta, oppure ferma il lettore. */
 static void sampling_parenthesis(int opening) {
-    if (token.kind != (opening ? T_OPEN : T_CLOSE)) syntax("parentesi del modello statistico mancante");
+    if (token.kind != (opening ? T_OPEN : T_CLOSE)) syntax("parenthesis of the statistical model missing");
     else next_token();
 }
 
@@ -13810,36 +13895,36 @@ static int parse_sampling_law(const char *text, SamplingLaw *law) {
     cursor = text;
     next_token();
     if (!is_command("operatorname") || !matrix_word(name, sizeof name) || strcmp(name, "UMVUE")) {
-        syntax("serve la richiesta di uno stimatore di varianza minima"); return 0;
+        syntax("the request for a minimum-variance estimator is needed"); return 0;
     }
     next_token();
-    expect_char('_', "manca il parametro del modello");
-    expect_char('{', "manca la dichiarazione del parametro");
+    expect_char('_', "the parameter of the model is missing");
+    expect_char('{', "the declaration of the parameter is missing");
     law->parameter = sampling_letter();
-    if (!is_command("in")) { syntax("serve l'intervallo aperto del parametro"); return 0; }
+    if (!is_command("in")) { syntax("the open interval of the parameter is needed"); return 0; }
     next_token();
     sampling_parenthesis(1);
-    if (token.kind != T_NUM || token.value != 0) { syntax("il parametro deve variare in (0,1)"); return 0; }
+    if (token.kind != T_NUM || token.value != 0) { syntax("the parameter must range over (0,1)"); return 0; }
     next_token();
-    expect_char(',', "manca un estremo del parametro");
-    if (token.kind != T_NUM || token.value != 1) { syntax("il parametro deve variare in (0,1)"); return 0; }
+    expect_char(',', "an endpoint of the parameter is missing");
+    if (token.kind != T_NUM || token.value != 1) { syntax("the parameter must range over (0,1)"); return 0; }
     next_token();
     sampling_parenthesis(0);
-    expect_char('}', "manca la graffa del parametro");
+    expect_char('}', "the brace of the parameter is missing");
     sampling_parenthesis(1);
     sampling_parenthesis(1);
     while (!syntax_error) {
-        if (law->count == (int)(sizeof law->mass / sizeof *law->mass)) { syntax("troppi esiti del modello finito"); return 0; }
+        if (law->count == (int)(sizeof law->mass / sizeof *law->mass)) { syntax("too many outcomes of the finite model"); return 0; }
         law->mass[law->count++] = parse_expr();
         if (!is_char(',')) break;
         next_token();
     }
     sampling_parenthesis(0);
-    expect_char(',', "manca la funzione da stimare");
+    expect_char(',', "the function to be estimated is missing");
     if (syntax_error) return 0;
     law->target = parse_expr();
     sampling_parenthesis(0);
-    if (token.kind != T_END) syntax("testo inatteso dopo il modello finito");
+    if (token.kind != T_END) syntax("unexpected text after the finite model");
     return !syntax_error;
 }
 
@@ -13862,29 +13947,29 @@ static int parse_bernoulli_request(const char *text, BernoulliRequest *request) 
     cursor = text;
     next_token();
     if (!is_command("operatorname") || !matrix_word(name, sizeof name) || strcmp(name, "BernoulliUMVUE")) {
-        syntax("serve la richiesta di stima su un campione di Bernoulli"); return 0;
+        syntax("the estimation request on a Bernoulli sample is needed"); return 0;
     }
     next_token();
-    expect_char('_', "manca la numerosità del campione");
-    expect_char('{', "manca la graffa delle numerosità");
+    expect_char('_', "the sample size is missing");
+    expect_char('{', "the brace of the sample sizes is missing");
     request->total = parse_expr();
     if (is_char(',')) { next_token(); request->block = parse_expr(); }
-    expect_char('}', "manca la graffa finale delle numerosità");
+    expect_char('}', "the final brace of the sample sizes is missing");
     sampling_parenthesis(1);
     if (request->block) {
-        if (!is_command("Pr")) { syntax("serve la probabilità di un evento sui conteggi A e B"); return 0; }
+        if (!is_command("Pr")) { syntax("the probability of an event on the counts A and B is needed"); return 0; }
         next_token();
         sampling_parenthesis(1);
     }
     if (syntax_error) return 0;
     request->left = parse_expr();
     if (request->block) {
-        if (!parse_claim_relation(&request->relation)) { syntax("manca il confronto nell'evento"); return 0; }
+        if (!parse_claim_relation(&request->relation)) { syntax("the comparison in the event is missing"); return 0; }
         request->right = parse_expr();
         sampling_parenthesis(0);
     }
     sampling_parenthesis(0);
-    if (token.kind != T_END) syntax("testo inatteso dopo il bersaglio binomiale");
+    if (token.kind != T_END) syntax("unexpected text after the binomial target");
     return !syntax_error;
 }
 
@@ -13908,7 +13993,7 @@ static int parse_thinning(const char *text, ThinningRequest *q) {
     next_token();
     if (!is_command("operatorname") || !matrix_word(word, sizeof word) || strcmp(word, "Thin")) return 0;
     next_token();
-    expect_char('_', "manca la probabilità di inclusione");
+    expect_char('_', "the inclusion probability is missing");
     q->keep = parse_group();
     sampling_parenthesis(1);
     if (!is_command("operatorname") || !matrix_word(q->law, sizeof q->law)) return 0;
@@ -13918,13 +14003,13 @@ static int parse_thinning(const char *text, ThinningRequest *q) {
     sampling_parenthesis(1);
     if (shaped) {
         q->shape = parse_expr();
-        expect_char(',', "manca il parametro della legge di conteggio");
+        expect_char(',', "the parameter of the count law is missing");
     }
     if (syntax_error) return 0;
     q->parameter = parse_expr();
     sampling_parenthesis(0);
     sampling_parenthesis(0);
-    if (token.kind != T_END) syntax("testo inatteso dopo la legge del conteggio");
+    if (token.kind != T_END) syntax("unexpected text after the count law");
     return !syntax_error;
 }
 
@@ -13937,20 +14022,20 @@ static Node *parse_statistical_function(const char *text, char *name, size_t siz
     cursor = text;
     next_token();
     if (!is_command("operatorname") || !matrix_word(name, size)) {
-        syntax("serve il nome di un operatore statistico"); return NULL;
+        syntax("the name of a statistical operator is needed"); return NULL;
     }
     next_token();
-    expect_char('_', "manca il pedice dell'operatore");
+    expect_char('_', "the subscript of the operator is missing");
     int braces = is_char('{');
     if (braces) next_token();
     *subscript = sampling_letter();
-    if (second) { expect_char(',',"manca la seconda marginale"); *second=sampling_letter(); }
-    if (braces) expect_char('}', "manca la graffa finale del pedice");
+    if (second) { expect_char(',',"the second marginal is missing"); *second=sampling_letter(); }
+    if (braces) expect_char('}', "the final brace of the subscript is missing");
     sampling_parenthesis(1);
     if (syntax_error) return NULL;
     Node *argument = parse_expr();
     sampling_parenthesis(0);
-    if (token.kind != T_END) syntax("testo inatteso dopo l'argomento statistico");
+    if (token.kind != T_END) syntax("unexpected text after the statistical argument");
     return syntax_error ? NULL : argument;
 }
 
@@ -13964,17 +14049,76 @@ static int parse_beta_update(const char *text, int *variable, Node *arg[5]) {
     next_token();
     if (!is_command("operatorname") || !matrix_word(name,sizeof name) || strcmp(name,"BetaUpdate")) return 0;
     next_token();
-    expect_char('_',"manca la variabile beta");
-    expect_char('{',"manca la graffa della variabile beta");
+    expect_char('_',"the beta variable is missing");
+    expect_char('{',"the brace of the beta variable is missing");
     *variable = sampling_letter();
-    expect_char('}',"manca la fine del pedice");
+    expect_char('}',"the end of the subscript is missing");
     sampling_parenthesis(1);
     for (int i=0; i<5 && !syntax_error; i++) {
-        if (i) expect_char(',',"manca un argomento dell'aggiornamento beta");
+        if (i) expect_char(',',"an argument of the beta update is missing");
         if (!syntax_error) arg[i]=parse_expr();
     }
     sampling_parenthesis(0);
-    if (token.kind!=T_END) syntax("testo inatteso dopo l'aggiornamento beta");
+    if (token.kind!=T_END) syntax("unexpected text after the beta update");
+    return !syntax_error;
+}
+
+/* Le leggi con nome che Mean sa mediare oltre alla binomiale (44o).
+ * Warning: se aggiungi una legge, aggiorna anche law_names[], law_moment()
+ * e law_domain() in main.c e ck_law_moments() in checker.c (21n). */
+typedef enum { LAW_POISSON, LAW_GAMMA, LAW_BETA, LAW_NORMAL, LAW_PARETO } LawKind;
+
+/* Nome LaTeX, nome nel certificato e numero di parametri di ogni legge,
+ * nell'ordine di LawKind. */
+static const struct { const char *name, *word; int parameters; } law_names[] = {
+    {"Poisson", "poisson", 1}, {"Gamma", "gamma", 2}, {"Beta", "beta", 2}, {"N", "normal", 2}, {"Pareto", "pareto", 2}
+};
+
+/* Una richiesta Mean_{X\sim L(first,second)}(function): l'attesa di una
+ * funzione dell'osservazione sotto una legge con nome. Gli alberi stanno
+ * nell'arena; che i parametri non dipendano dall'osservazione e che la
+ * funzione abbia la forma giusta lo controlla il motore. */
+typedef struct {
+    LawKind kind;                     /* La legge. */
+    int observed;                     /* La lettera dell'osservazione, X. */
+    Node *first, *second, *function;  /* I parametri (second NULL per Poisson) e g. */
+} LawMean;
+
+/* Legge \operatorname{Mean}_{X\sim\operatorname{Gamma}(a,s)}(g) e le
+ * forme analoghe delle altre leggi di law_names[]. Ritorna 0 se il testo
+ * non ha questa forma; la binomiale resta a parse_binomial_operator(). */
+static int parse_law_mean(const char *text, LawMean *q) {
+    const char *shape = "a named law, as X\\sim\\operatorname{Gamma}(a,s), is needed in the subscript";
+    char word[32];
+    *q = (LawMean){0};
+    syntax_error = NULL;
+    cursor = text;
+    next_token();
+    if (!is_command("operatorname") || !matrix_word(word, sizeof word) || strcmp(word, "Mean")) return 0;
+    next_token();
+    expect_char('_', shape);
+    expect_char('{', shape);
+    q->observed = sampling_letter();
+    if (syntax_error || !is_command("sim")) { syntax(shape); return 0; }
+    next_token();
+    if (!is_command("operatorname") || !matrix_word(word, sizeof word)) { syntax(shape); return 0; }
+    size_t kind = 0;
+    while (kind < sizeof law_names / sizeof *law_names && strcmp(word, law_names[kind].name)) kind++;
+    if (kind == sizeof law_names / sizeof *law_names) { syntax("unknown law: Poisson, Gamma, Beta, N or Pareto is needed"); return 0; }
+    q->kind = (LawKind)kind;
+    next_token();
+    sampling_parenthesis(1);
+    if (!syntax_error) q->first = parse_expr();
+    if (!syntax_error && law_names[kind].parameters == 2) {
+        expect_char(',', "the second parameter of the law is missing");
+        if (!syntax_error) q->second = parse_expr();
+    }
+    sampling_parenthesis(0);
+    expect_char('}', "the final brace of the subscript is missing");
+    sampling_parenthesis(1);
+    if (!syntax_error) q->function = parse_expr();
+    sampling_parenthesis(0);
+    if (token.kind != T_END) syntax("unexpected text after the function to be averaged");
     return !syntax_error;
 }
 
@@ -14007,33 +14151,33 @@ static int parse_quadratic_request(const char *text, QuadraticRequest *q) {
     else if (!strcmp(name, "NormalMeanCI")) q->model = NORMAL_MEAN_INTERVAL;
     else if (strcmp(name, "QuadraticSublevel")) return 0;
     next_token();
-    expect_char('_', "manca il pedice del sottolivello");
-    expect_char('{', "manca la graffa del pedice");
+    expect_char('_', "the subscript of the sublevel is missing");
+    expect_char('{', "the brace of the subscript is missing");
     if (q->model != QUADRATIC_SUBLEVEL) {
         q->size = parse_expr();
-        expect_char(',', "manca il parametro da stimare");
+        expect_char(',', "the parameter to be estimated is missing");
     }
     q->variable = sampling_letter();
     if (q->model == QUADRATIC_SUBLEVEL && is_command("in")) {
         next_token();
-        expect_char('[', "serve un intervallo chiuso");
+        expect_char('[', "a closed interval is needed");
         q->lower = parse_expr();
-        expect_char(',', "manca il secondo estremo");
+        expect_char(',', "the second endpoint is missing");
         q->upper = parse_expr();
-        expect_char(']', "manca la chiusura dell'intervallo");
+        expect_char(']', "the closing of the interval is missing");
     }
-    expect_char('}', "manca la graffa finale del pedice");
+    expect_char('}', "the final brace of the subscript is missing");
     sampling_parenthesis(1);
     if (syntax_error) return 0;
     if (q->model == QUADRATIC_SUBLEVEL) q->polynomial = parse_expr();
     else {
         q->mean = parse_expr();
-        expect_char(',', "manca la varianza");
+        expect_char(',', "the variance is missing");
         if (syntax_error) return 0;
         q->variance = parse_expr();
     }
     sampling_parenthesis(0);
-    if (token.kind != T_END) syntax("testo inatteso dopo il sottolivello");
+    if (token.kind != T_END) syntax("unexpected text after the sublevel");
     return !syntax_error;
 }
 
@@ -14056,19 +14200,19 @@ static int parse_cdf_integral(const char *text, CdfDifferenceIntegral *out) {
     next_token();
     if (!is_command("operatorname") || !matrix_word(name,sizeof name) || strcmp(name,"CDF")) return 0;
     next_token();
-    expect_char('_',"manca la ripartizione dichiarata");
-    expect_char('{',"manca la graffa della ripartizione");
+    expect_char('_',"the declared partition is missing");
+    expect_char('{',"the brace of the partition is missing");
     out->cdf = sampling_letter();
-    expect_char('}',"manca la graffa finale della ripartizione");
+    expect_char('}',"the final brace of the partition is missing");
     if (!isupper((unsigned char)out->cdf) || !is_command("int")) return 0;
     next_token();
-    expect_char('_',"manca il limite inferiore");
+    expect_char('_',"the lower limit is missing");
     if (bound_infinity() != -1) return 0;
-    expect_char('^',"manca il limite superiore");
+    expect_char('^',"the upper limit is missing");
     if (bound_infinity() <= 0) return 0;
     sampling_parenthesis(1);
     for (int i=0; i<2 && !syntax_error; i++) {
-        if (i) expect_char('-',"serve la differenza di due ripartizioni");
+        if (i) expect_char('-',"the difference of two partitions is needed");
         if (sampling_letter() != out->cdf) return 0;
         sampling_parenthesis(1);
         out->arg[i]=parse_expr();
@@ -14090,30 +14234,30 @@ static Node *parse_tail_expectation(const char *text, int *variable, int *positi
     next_token();
     if (!is_command("operatorname") || !matrix_word(name,sizeof name) || strcmp(name,"TailExpectation")) return NULL;
     next_token();
-    expect_char('_',"manca la variabile aleatoria");
-    expect_char('{',"manca la graffa del modello");
+    expect_char('_',"the random variable is missing");
+    expect_char('{',"the brace of the model is missing");
     *variable=sampling_letter();
     *positive=is_command("ge") || is_command("geq");
     *field=0;
     if (*positive) {
         next_token();
-        if (token.kind!=T_NUM || token.value!=0) { syntax("serve il vincolo di non negatività"); return NULL; }
+        if (token.kind!=T_NUM || token.value!=0) { syntax("the non-negativity constraint is needed"); return NULL; }
         next_token();
     }
     if (is_command("mid")) {
         next_token();
         if (!is_command("mathcal") || !matrix_word(name,sizeof name) || name[1] || !isupper((unsigned char)name[0])) {
-            syntax("serve il nome di una sigma-algebra"); return NULL;
+            syntax("the name of a sigma-algebra is needed"); return NULL;
         }
         *field=name[0];
         next_token();
     }
-    expect_char('}',"manca la graffa finale del modello");
+    expect_char('}',"the final brace of the model is missing");
     sampling_parenthesis(1);
     if (syntax_error) return NULL;
     Node *polynomial=parse_expr();
     sampling_parenthesis(0);
-    if (token.kind!=T_END) syntax("testo inatteso dopo la funzione da mediare");
+    if (token.kind!=T_END) syntax("unexpected text after the function to be averaged");
     return syntax_error ? NULL : polynomial;
 }
 
@@ -14138,26 +14282,26 @@ static int parse_order_interval(const char *text, OrderInterval *request) {
     if (!is_command("operatorname") || !matrix_word(name, sizeof name) ||
         (strcmp(name, "ScaleCI") && strcmp(name, "LocationCI") && strcmp(name, "LocationCoverage") &&
          strcmp(name, "ShortestLocationCI") && strcmp(name, "OrderQuantile"))) {
-        syntax("serve la richiesta di un intervallo per posizione o scala"); return 0;
+        syntax("the request for an interval for location or scale is needed"); return 0;
     }
     request->scale = !strcmp(name, "ScaleCI");
     request->coverage = !strcmp(name, "LocationCoverage");
     request->shortest = !strcmp(name, "ShortestLocationCI");
     request->percentile = !strcmp(name, "OrderQuantile");
     next_token();
-    expect_char('_', "manca la numerosità");
-    expect_char('{', "manca la graffa della numerosità");
+    expect_char('_', "the sample size is missing");
+    expect_char('{', "the brace of the sample size is missing");
     request->size = parse_expr();
-    expect_char('}', "manca la graffa finale della numerosità");
+    expect_char('}', "the final brace of the sample size is missing");
     sampling_parenthesis(1);
     request->maximum = is_command("max");
-    if (!request->maximum && !is_command("min")) { syntax("serve il minimo o il massimo del campione"); return 0; }
+    if (!request->maximum && !is_command("min")) { syntax("the minimum or the maximum of the sample is needed"); return 0; }
     next_token();
-    expect_char(',', "manca il quantile della popolazione standardizzata");
+    expect_char(',', "the quantile of the standardized population is missing");
     if (syntax_error) return 0;
     request->quantile = parse_expr();
     sampling_parenthesis(0);
-    if (token.kind != T_END) syntax("testo inatteso dopo il quantile");
+    if (token.kind != T_END) syntax("unexpected text after the quantile");
     return !syntax_error;
 }
 
@@ -14185,11 +14329,11 @@ typedef struct {
 static int sampling_field(ConditioningIdentity *id) {
     char name[8];
     if (!is_command("mathcal") || !matrix_word(name, sizeof name) || name[1]) {
-        syntax("serve la lettera di una sigma-algebra in mathcal"); return 0;
+        syntax("the letter of a sigma-algebra in mathcal is needed"); return 0;
     }
     next_token();
     for (int i = 0; i < id->count; i++) if (id->name[i] == name[0]) return i;
-    if (id->count == (int)sizeof id->name) { syntax("troppe sigma-algebre per questa identità"); return 0; }
+    if (id->count == (int)sizeof id->name) { syntax("too many sigma-algebras for this identity"); return 0; }
     id->name[id->count] = name[0];
     return id->count++;
 }
@@ -14199,18 +14343,18 @@ static int sampling_field(ConditioningIdentity *id) {
 static void read_conditioning_chain(ConditioningIdentity *id, ConditioningChain *chain) {
     char name[8];
     while (!syntax_error && is_command("mathbb")) {
-        if (!matrix_word(name, sizeof name) || strcmp(name, "E")) { syntax("serve l'attesa matematica"); return; }
+        if (!matrix_word(name, sizeof name) || strcmp(name, "E")) { syntax("the expectation is needed"); return; }
         next_token();
-        expect_char('[', "serve la parentesi quadra dell'attesa");
-        if (chain->length == (int)sizeof chain->field) { syntax("troppe attese annidate"); return; }
+        expect_char('[', "the square bracket of the expectation is needed");
+        if (chain->length == (int)sizeof chain->field) { syntax("too many nested expectations"); return; }
         chain->length++;
     }
-    if (sampling_letter() != id->variable) { syntax("serve la variabile dichiarata integrabile"); return; }
+    if (sampling_letter() != id->variable) { syntax("the variable declared integrable is needed"); return; }
     for (int i = 0; i < chain->length && !syntax_error; i++) {
-        if (!is_command("mid") && !is_char('|')) { syntax("manca la condizione dell'attesa"); return; }
+        if (!is_command("mid") && !is_char('|')) { syntax("the condition of the expectation is missing"); return; }
         next_token();
         chain->field[i] = (unsigned char)sampling_field(id);
-        expect_char(']', "manca la parentesi quadra di chiusura dell'attesa");
+        expect_char(']', "the closing square bracket of the expectation is missing");
     }
 }
 
@@ -14222,28 +14366,1416 @@ static int parse_conditioning(const char *text, ConditioningIdentity *id) {
     cursor = text;
     next_token();
     id->variable = sampling_letter();
-    if (!is_command("in")) { syntax("la variabile deve appartenere a L^1"); return 0; }
+    if (!is_command("in")) { syntax("the variable must belong to L^1"); return 0; }
     next_token();
-    if (sampling_letter() != 'L') { syntax("serve lo spazio L^1"); return 0; }
-    expect_char('^', "manca l'esponente dello spazio L^1");
+    if (sampling_letter() != 'L') { syntax("the space L^1 is needed"); return 0; }
+    expect_char('^', "the exponent of the space L^1 is missing");
     int braces = is_char('{');
     if (braces) next_token();
-    if (token.kind != T_NUM || token.value != 1) { syntax("serve integrabilità in L^1"); return 0; }
+    if (token.kind != T_NUM || token.value != 1) { syntax("integrability in L^1 is needed"); return 0; }
     next_token();
-    if (braces) expect_char('}', "manca una graffa dopo l'esponente");
+    if (braces) expect_char('}', "a brace after the exponent is missing");
     while (is_command("land") && !syntax_error) {
         next_token();
         int smaller = sampling_field(id);
-        if (!is_command("subseteq")) { syntax("serve un'inclusione di sigma-algebre"); return 0; }
+        if (!is_command("subseteq")) { syntax("an inclusion of sigma-algebras is needed"); return 0; }
         next_token();
         int larger = sampling_field(id);
         id->subset[smaller][larger] = 1;
     }
-    if (!is_command("implies")) { syntax("manca la tesi sull'attesa condizionata"); return 0; }
+    if (!is_command("implies")) { syntax("the conclusion about the conditional expectation is missing"); return 0; }
     next_token();
     read_conditioning_chain(id, &id->lhs);
-    expect_char('=', "serve un'uguaglianza in L^1");
+    expect_char('=', "an equality in L^1 is needed");
     read_conditioning_chain(id, &id->rhs);
-    if (token.kind != T_END) syntax("testo inatteso dopo l'identità in L^1");
+    if (token.kind != T_END) syntax("unexpected text after the identity in L^1");
     return !syntax_error;
+}
+
+/* =============================================================================
+ * 45. PERMUTAZIONI: NOTAZIONE E ALBERO
+ * ============================================================================
+ *
+ * A che cosa serve. Gli esercizi sui gruppi di permutazioni chiedono conti
+ * su permutazioni date: "decomporre f nel prodotto di cicli disgiunti", "il
+ * periodo di f", "f è pari", "il sottogruppo generato da (1 2)(3 4) e
+ * (1 2 3)", "la classe di coniugio di f in S_7", "<f> non è normale in
+ * S_7". Sono enunciati su gruppi finiti che si possono scrivere per intero:
+ * il gruppo simmetrico di grado n ha n! elementi, e per i gradi dei libri
+ * (fino a 9) si possono provare tutti. Il capitolo 46 di main.c li decide
+ * così, con un conto completo; qui c'è solo com'è scritto l'enunciato.
+ *
+ *     (f = \begin{pmatrix} 1 & 2 & 3 \\ 2 & 3 & 1 \end{pmatrix} \land f \in \mathrm{Sym}(3)) \implies (f = (1\,2\,3) \land |f| = 3)
+ *     \forall f \in \mathrm{Sym}(4)\ (f \in \mathrm{Alt}(4) \iff f^{2} \in \mathrm{Alt}(4))
+ *     \langle (1\,2)(3\,4), (1\,2\,3) \rangle = \mathrm{Alt}(4)
+ *     f = (1\,6\,3)(2\,5\,7) \implies |\{g^{-1} f g \mid g \in \mathrm{Sym}(7)\}| = 280
+ *
+ * Le convenzioni, che sono quelle del libro di Franciosi e de Giovanni:
+ *
+ *   - \mathrm{Sym}(n) e \mathrm{Alt}(n) sono il gruppo simmetrico e il
+ *     gruppo alterno sui punti 1, ..., n. Non S_n e A_n: S_{12} è già un
+ *     insieme qualsiasi con un indice (17w).
+ *   - Una permutazione si scrive in cicli, (1\,2\,3)(4\,5), con i punti
+ *     separati da \, (due cifre separate solo da uno spazio LaTeX le stampa
+ *     attaccate, 12, e il lettore le rifiuta come in 31), oppure su due
+ *     righe con pmatrix: la prima riga i punti, la seconda le loro
+ *     immagini. \mathrm{id} è l'identità, e così 1 dove si aspetta una
+ *     permutazione, come nel libro.
+ *   - Il prodotto si legge da sinistra a destra: in fg agisce prima f, poi
+ *     g, cioè (fg)(x) = g(f(x)). È la convenzione del libro (x^{fg} =
+ *     (x^{f})^{g}): con l'altra (1\,2)(2\,3) sarebbe un'altra permutazione.
+ *   - f^{k} è una potenza, con k intero anche negativo o una lettera; |f| è
+ *     il periodo di f, |H| il numero degli elementi di H; f(i) è
+ *     l'immagine del punto i.
+ *   - Ogni permutazione muove un numero finito di punti e fissa gli altri:
+ *     \mathrm{Sym}(3) è contenuto in \mathrm{Sym}(4). Così un enunciato ha
+ *     lo stesso senso qualunque sia il punto più grande che nomina.
+ *
+ * 45a. Sottogruppi, quozienti, isomorfismi. Gli esercizi sui gruppi finiti
+ * dati chiedono anche "i sottogruppi normali di S_4", "S_4/V è isomorfo a
+ * S_3", "D_8 e Q_8 non sono isomorfi", "ogni sottogruppo proprio di A_5 ha
+ * ordine al più 12". Si scrivono così:
+ *
+ *     \forall H \le \mathrm{Alt}(5)\ (H \neq \mathrm{Alt}(5) \implies |H| \le 12)
+ *     (V = \{\mathrm{id}, (1\,2)(3\,4), (1\,3)(2\,4), (1\,4)(2\,3)\}) \implies \mathrm{Sym}(4) / V \cong \mathrm{Sym}(3)
+ *     \exists N \trianglelefteq \mathrm{Sym}(4)\ (|\mathrm{Sym}(4) : N| = 2)
+ *
+ *   - H \le G dice che H è un sottogruppo di G, H \trianglelefteq G che è
+ *     un sottogruppo normale; \forall H \le G e \exists N \trianglelefteq G
+ *     legano una lettera a ogni sottogruppo (normale) di G, che è finito.
+ *   - A \cong B (o \simeq) dice che i gruppi A e B sono isomorfi, A \not\cong
+ *     B che non lo sono; A e B sono insiemi di permutazioni che devono
+ *     essere gruppi, o quozienti G / N con N normale in G.
+ *   - |G / N| è l'ordine del quoziente, |G : H| l'indice di H in G.
+ *   - \langle H, x \rangle: tra i generatori possono stare insiemi, e
+ *     generano tutti i loro elementi.
+ *
+ * 45b. I gruppi con un nome. Quattro gruppi del libro non sono dati come
+ * permutazioni di punti scritti: \mathrm{Q}_{8}, il gruppo dei quaternioni
+ * \{\pm 1, \pm i, \pm j, \pm k\}; (\mathbb{Z}_{n}, +), le classi di resti
+ * con la somma; (\mathcal{U}(\mathbb{Z}_{n}), \cdot), le classi invertibili
+ * con il prodotto; e il prodotto diretto A \times B di due di questi o di
+ * \mathrm{Sym}(n), \mathrm{Alt}(n). Il motore li tiene come gruppi di
+ * permutazioni, con un'azione fedele scelta una volta per tutte (capitolo
+ * 46f): è una rappresentazione, che l'enunciato non deve poter vedere.
+ * Per questo ogni insieme e ogni permutazione ha un ambiente: 0 per le
+ * permutazioni scritte (cicli, due righe, \mathrm{Sym}, \mathrm{Alt}),
+ * un numero proprio per ciascun gruppo con un nome, -1 per l'identità, che
+ * è di tutti. Due cose di ambienti diversi non si confrontano, non si
+ * moltiplicano e non stanno nello stesso insieme: (1\,2) \in
+ * (\mathbb{Z}_{2}, +) direbbe qualcosa della rappresentazione, non del
+ * gruppo. Restano i confronti che non dipendono da come il gruppo è
+ * scritto: \cong, gli ordini, i periodi. Gli elementi di un gruppo con un
+ * nome non si scrivono: li nominano solo le lettere e l'identità.
+ *
+ * La grammatica:
+ *
+ *     enunciato    := [ ipotesi (\implies | \Rightarrow) ] formula
+ *     ipotesi      := ['('] definizione { (\land | \wedge) (definizione | unaria) } [')']
+ *     definizione  := lettera '=' (insieme | permutazione)
+ *     formula      := implicazione { (\iff | \Leftrightarrow) implicazione }
+ *     implicazione := disgiunzione [ (\implies | \Rightarrow) implicazione ]
+ *     disgiunzione := congiunzione { (\lor | \vee) congiunzione }
+ *     congiunzione := unaria { (\land | \wedge) unaria }
+ *     unaria       := (\lnot | \neg) unaria | quantificatore | '(' formula ')' | atomo
+ *     quantificatore := (\forall | \exists) lettera { ',' lettera } (\in dominio | (\le | \trianglelefteq) insieme) unaria
+ *     dominio      := insieme | \mathbb{Z} | \mathbb{N} | \mathbb{N}_{0}
+ *     atomo        := insieme ('=' | \neq | \subseteq | \subsetneq | \supseteq | \supsetneq | \le | \trianglelefteq) insieme
+ *                   | gruppo (\cong | \simeq | \not\cong | \not\simeq) gruppo
+ *                   | permutazione ('=' | \neq) permutazione
+ *                   | permutazione (\in | \notin) insieme
+ *                   | numero ('=' | \neq | '<' | \le | '>' | \ge | \mid | \nmid) numero
+ *     gruppo       := insieme [ '/' insieme ]
+ *     permutazione := fattore { [\cdot] fattore }
+ *     fattore      := primario [ '^' esponente ]
+ *     primario     := ciclo | due righe | \mathrm{id} | 1 | lettera | '(' permutazione ')'
+ *     ciclo        := '(' punto punto { punto } ')'
+ *     esponente    := '{' ['-'] (intero | lettera) '}' | cifra | lettera
+ *     insieme      := prodotto { \cap prodotto }
+ *     prodotto     := semplice { \times semplice }       (solo tra gruppi con un nome, 45b)
+ *     semplice     := \mathrm{Sym}(n) | \mathrm{Alt}(n) | lettera
+ *                   | \mathrm{Q}_{8} | (\mathbb{Z}_{n}, +) | (\mathcal{U}(\mathbb{Z}_{n}), \cdot)
+ *                   | \langle generatore { ',' generatore } \rangle
+ *                   | \{ permutazione { ',' permutazione } \}
+ *                   | \{ lettera \in insieme \mid formula \}
+ *                   | \{ permutazione \mid lettera \in insieme \}
+ *                   | \{1, \ldots, n\} | \{1, 2, \ldots, n\}
+ *     generatore   := permutazione | insieme
+ *     numero       := intero | '|' (gruppo | insieme ':' insieme | permutazione) '|' | punto
+ *     punto        := intero | lettera | fattore '(' punto ')'
+ *
+ * Le lettere. Ogni lettera è legata: da una definizione, da un
+ * quantificatore o da un insieme scritto con una condizione, e il dominio
+ * ne dà il tipo: una permutazione (il dominio è un insieme di
+ * permutazioni), un punto (\{1, \ldots, n\}), un intero (\mathbb{Z},
+ * \mathbb{N}, \mathbb{N}_{0}), un insieme (\forall H \le G, i sottogruppi
+ * di G); una definizione dà anche un insieme. Un
+ * intero sta solo in un esponente, f^{k} o f^{-k}: è ciò che permette al
+ * motore di provarne un numero finito (la periodicità, capitolo 46), e il
+ * lettore lo fa rispettare. Un punto sta dove sta un numero, e come
+ * argomento di f(i).
+ *
+ * Le definizioni. "Si consideri nel gruppo S_9 la permutazione f = ...":
+ *
+ *     (f = \begin{pmatrix} ... \end{pmatrix} \land f \in \mathrm{Sym}(9)) \implies |f| = 6
+ *
+ * Una definizione, letta come ipotesi, dice "per ogni f, se f = P allora
+ * ...": è il resto con P al posto di f. Il lettore non sostituisce il
+ * testo: lega la lettera, e l'albero ha un nodo PG_LET, che il motore
+ * calcola una volta sola. Le altre ipotesi restano ipotesi, e una
+ * definizione può nominare quelle che la precedono.
+ *
+ * Le ambiguità, e come le scioglie il lettore:
+ *   - '(' apre un ciclo se la seguono due numeri, un gruppo con un nome
+ *     se la segue \mathbb{Z} o \mathcal{U} (45b); altrimenti una formula,
+ *     se dopo la parentesi chiusa viene un connettivo o la fine, e se no
+ *     una permutazione o un numero.
+ *   - \le tra due insiemi è "sottogruppo di", tra due numeri "minore o
+ *     uguale": il primo membro dice quale dei due.
+ *   - f(1) è l'immagine del punto 1: un ciclo ha almeno due punti, quindi
+ *     (1) non lo è, e il prodotto fg si ferma prima di una parentesi che
+ *     racchiude un punto solo.
+ *   - \{1, \ldots, n\} sono dei punti; \{1, (1\,2)\} un insieme di
+ *     permutazioni, che contiene l'identità.
+ *   - Un atomo che comincia come un insieme è un confronto tra insiemi;
+ *     altrimenti lo si prova a leggere come confronto tra permutazioni, e
+ *     poi tra numeri. Se nessuna lettura riesce, l'errore è quello della
+ *     lettura arrivata più avanti.
+ *   - 1 è l'identità e anche il numero uno. In 1 = f(4) la lettura come
+ *     permutazione si ferma a 1 = f, prima di (4): una lettura che non
+ *     arriva a ciò che può seguire una formula non vale, e si prova quella
+ *     come numeri, che legge tutto l'atomo.
+ */
+
+#define PERM_POINTS 32  /* il punto più grande che una permutazione scritta può muovere */
+#define PERM_SLOTS 64   /* lettere legate in un enunciato: una per bit di un unsigned long long (capitolo 46) */
+#define PERM_NAME 16    /* caratteri del nome di una lettera, pedice compreso */
+#define PERM_AMBIENTS 8 /* gruppi con un nome diversi in un enunciato (45b) */
+
+/* Il tipo di ciò che denota un nodo, o una lettera: una permutazione, un
+ * insieme di permutazioni, un punto, un insieme di punti, un intero
+ * (lettera di \mathbb{Z}, \mathbb{N}, \mathbb{N}_{0}), un numero, una
+ * formula, un dominio di interi (\mathbb{Z} stesso), un quoziente G / N
+ * (solo in \cong e in |G / N|), o la famiglia dei sottogruppi di un gruppo
+ * (il dominio di \forall H \le G, i cui elementi sono insiemi). */
+typedef enum { PG_IS_PERM, PG_IS_SET, PG_IS_POINT, PG_IS_POINTS, PG_IS_INTEGER, PG_IS_NUMBER, PG_IS_FORMULA, PG_IS_DOMAIN,
+               PG_IS_QUOTIENT, PG_IS_SUBGROUPS } PermSort;
+
+/* Tipi di nodo. Tra parentesi i campi usati.
+ *
+ * Warning: se aggiungi un tipo, aggiungi il suo caso in pg_sort() qui
+ * sotto, nel calcolo (pg_free(), e la funzione del suo tipo tra
+ * pg_value_perm(), pg_value_set(), pg_value_points(), pg_value_number(),
+ * pg_holds()) e nel certificato (pg_cert()) del capitolo 46, e la sua
+ * parola nel capitolo 22 di checker.c. */
+typedef enum {
+    /* permutazioni */
+    PG_ID,        /* l'identità */
+    PG_LITERAL,   /* scritta in cicli o su due righe: image */
+    PG_PRODUCT,   /* a b: prima a, poi b */
+    PG_POWER,     /* a^b, b un numero (PG_NUMBER, PG_VAR, PG_NEGATE) */
+    /* insiemi di permutazioni */
+    PG_SYM,       /* \mathrm{Sym}(value) */
+    PG_ALT,       /* \mathrm{Alt}(value) */
+    PG_GENERATED, /* \langle item \rangle: il sottogruppo generato */
+    PG_LIST,      /* \{ item \}: gli elementi scritti */
+    PG_FILTER,    /* \{slot \in a \mid b\}; anche di punti, se a lo è */
+    PG_IMAGE,     /* \{b \mid slot \in a\} */
+    PG_CAP,       /* a \cap b */
+    PG_QUATERNION,/* \mathrm{Q}_{8} (45b) */
+    PG_RESIDUES,  /* (\mathbb{Z}_{value}, +) */
+    PG_UNITS,     /* (\mathcal{U}(\mathbb{Z}_{value}), \cdot) */
+    PG_DIRECT,    /* a \times b, tra gruppi con un nome o \mathrm{Sym}, \mathrm{Alt} */
+    /* quozienti e famiglie di sottogruppi (45a) */
+    PG_QUOTIENT,  /* a / b */
+    PG_SUBGROUPS, /* i sottogruppi di a; i soli normali se value è 1 */
+    /* insiemi di punti, e i domini degli interi */
+    PG_RANGE,     /* \{1, \ldots, value\} */
+    PG_INTEGERS,  /* \mathbb{Z}, \mathbb{N}, \mathbb{N}_{0}: value è PG_Z, PG_N, PG_N0 */
+    /* numeri */
+    PG_NUMBER,    /* l'intero value */
+    PG_ORDER,     /* |a|: il periodo della permutazione a */
+    PG_CARD,      /* |a|: il numero degli elementi dell'insieme a */
+    PG_APPLY,     /* a(b): l'immagine del punto b */
+    PG_NEGATE,    /* -a, solo in un esponente */
+    PG_INDEX,     /* |a : b|: l'indice del sottogruppo b nel gruppo a */
+    /* lettere, di ogni tipo: slot */
+    PG_VAR,
+    /* formule */
+    PG_NOT, PG_AND, PG_OR, PG_IMPLIES, PG_IFF,
+    PG_FORALL,    /* per ogni slot in a, b */
+    PG_EXISTS,    /* esiste slot in a tale che b */
+    PG_LET,       /* slot = a, e allora b */
+    PG_EQUAL, PG_DIFFERENT,   /* permutazioni a e b: = e \neq */
+    PG_IN, PG_NOTIN,          /* permutazione a, insieme b */
+    PG_SAME, PG_OTHER,        /* insiemi a e b: = e \neq */
+    PG_SUBSET, PG_PROPER,     /* a \subseteq b, a \subsetneq b */
+    PG_SUBGROUP, PG_NORMAL,   /* a \le b, a \trianglelefteq b (45a) */
+    PG_ISO, PG_NONISO,        /* gruppi a e b: \cong e \not\cong */
+    PG_COMPARE                /* numeri a e b, relazione value (PermRelation) */
+} PermKind;
+
+/* I domini degli interi, in PermNode.value di PG_INTEGERS. */
+enum { PG_Z, PG_N, PG_N0 };
+
+/* Le relazioni tra due numeri. > e \ge si leggono come < e \le con i membri
+ * scambiati; \mid è "divide". */
+typedef enum { PG_REL_EQ, PG_REL_NE, PG_REL_LT, PG_REL_LE, PG_REL_DIVIDES, PG_REL_NDIVIDES } PermRelation;
+
+/* Un nodo dell'albero di un enunciato sulle permutazioni: una permutazione,
+ * un insieme, un numero o una formula, secondo kind (pg_sort() ne dice il
+ * tipo). I nodi stanno nell'arena; l'albero non cambia dopo la lettura,
+ * tranne i due campi in fondo, che scrive il motore. */
+typedef struct PermNode PermNode;
+struct PermNode {
+    PermKind kind;
+    PermNode *a, *b;        /* i figli, come dice il commento del tipo */
+    PermNode **item;        /* PG_GENERATED, PG_LIST: gli elementi scritti */
+    int count;              /* quanti sono in item */
+    int slot;               /* PG_VAR: la lettera; PG_FORALL, PG_EXISTS, PG_FILTER, PG_IMAGE, PG_LET: la lettera legata */
+    long long value;        /* PG_NUMBER: il numero; PG_SYM, PG_ALT, PG_RANGE, PG_RESIDUES, PG_UNITS: n; PG_INTEGERS: il dominio;
+                               PG_COMPARE: la relazione; PG_SUBGROUPS: 1 per i soli normali */
+    int ambient;            /* insiemi e permutazioni: l'ambiente di 45b (0 le permutazioni scritte, -1 l'identità,
+                               k > 0 il k-esimo gruppo con un nome); 0 per gli altri nodi */
+    unsigned char *image;   /* PG_LITERAL: image[i - 1] è l'immagine del punto i, per i da 1 a PERM_POINTS */
+    const char *from;       /* formule: dove comincia nel testo, per la dimostrazione scritta */
+    int length;             /* formule: quanti caratteri occupa; 0 per la congiunzione delle ipotesi in testa */
+    unsigned long long free;/* motore: le lettere dei quantificatori da cui dipende il valore, un bit ciascuna */
+    void *cache;            /* motore: il valore di un insieme che non dipende da nessuna di loro */
+};
+
+/* Un enunciato sulle permutazioni letto: l'albero, il punto più grande che
+ * nomina (il grado su cui il motore fa i conti) e le lettere legate,
+ * numerate in ordine di comparsa. Una lettera ha il suo posto (slot) anche
+ * se il suo nome torna in un altro ambito, come x in due quantificatori
+ * fratelli. */
+typedef struct {
+    PermNode *root;
+    int degree;                         /* il punto più grande nominato, da 1 a PERM_POINTS */
+    int slots;                          /* lettere legate */
+    PermSort sort[PERM_SLOTS];          /* il tipo di ciascuna */
+    int ambient[PERM_SLOTS];            /* l'ambiente dei suoi valori (45b), per una permutazione o un insieme */
+    char named[PERM_AMBIENTS][32];      /* i gruppi con un nome, per firma (pg_named_ambient()): l'ambiente k è named[k - 1] */
+    int nameds;                         /* quanti sono */
+    char name[PERM_SLOTS][PERM_NAME];   /* come è scritta, in LaTeX */
+    char defined[PERM_SLOTS];           /* 1 per le lettere delle definizioni, il cui valore è fisso */
+} PermStatement;
+
+/* L'enunciato che si sta leggendo, e le lettere visibili nel punto in cui
+ * si legge: pg_scope[0..pg_depth-1] sono i loro posti, dal più esterno. */
+static PermStatement *pg_out;
+static int pg_scope[PERM_SLOTS], pg_depth;
+
+/* Lo stato del lettore di questo capitolo: quello dei token, più le lettere
+ * visibili, quelle legate e il grado. Rimetterlo com'era annulla un
+ * tentativo di lettura (vedi le ambiguità in testa al capitolo). */
+typedef struct {
+    ParserState parser;
+    const char *consumed;
+    int depth, slots, degree;
+} PermState;
+
+/* Ritorna lo stato attuale del lettore. */
+static PermState pg_save(void) {
+    return (PermState){parser_save(), consumed, pg_depth, pg_out->slots, pg_out->degree};
+}
+
+/* Riporta il lettore allo stato state, ottenuto da pg_save(). */
+static void pg_restore(PermState state) {
+    parser_restore(state.parser);
+    consumed = state.consumed;
+    pg_depth = state.depth;
+    pg_out->slots = state.slots;
+    pg_out->degree = state.degree;
+}
+
+/* Ritorna un nodo nuovo di tipo kind con figli a e b, gli altri campi a
+ * zero. Se l'arena è piena annota l'errore e ritorna un nodo di riserva. */
+static PermNode *pg_node(PermKind kind, PermNode *a, PermNode *b) {
+    static PermNode spare;
+    PermNode *node = arena_alloc(sizeof *node);
+    if (!node) { syntax(OUT_OF_MEMORY); node = &spare; }
+    memset(node, 0, sizeof *node);
+    node->kind = kind;
+    node->a = a;
+    node->b = b;
+    return node;
+}
+
+/* Il tipo di ciò che denota il nodo n. */
+static PermSort pg_sort(const PermNode *n) {
+    switch (n->kind) {
+    case PG_ID: case PG_LITERAL: case PG_PRODUCT: case PG_POWER: return PG_IS_PERM;
+    case PG_SYM: case PG_ALT: case PG_GENERATED: case PG_LIST: case PG_IMAGE: case PG_CAP:
+    case PG_QUATERNION: case PG_RESIDUES: case PG_UNITS: case PG_DIRECT: return PG_IS_SET;
+    case PG_FILTER: return pg_sort(n->a);
+    case PG_RANGE: return PG_IS_POINTS;
+    case PG_INTEGERS: return PG_IS_DOMAIN;
+    case PG_QUOTIENT: return PG_IS_QUOTIENT;
+    case PG_SUBGROUPS: return PG_IS_SUBGROUPS;
+    case PG_NUMBER: case PG_ORDER: case PG_CARD: case PG_APPLY: case PG_NEGATE: case PG_INDEX: return PG_IS_NUMBER;
+    case PG_VAR: return pg_out->sort[n->slot];
+    default: return PG_IS_FORMULA;
+    }
+}
+
+/* Il tipo degli elementi di un dominio del tipo sort. */
+static PermSort pg_element(PermSort sort) {
+    return sort == PG_IS_SET ? PG_IS_PERM : sort == PG_IS_POINTS ? PG_IS_POINT : sort == PG_IS_SUBGROUPS ? PG_IS_SET : PG_IS_INTEGER;
+}
+
+/* L'ambiente comune di due cose (45b): l'identità (-1) sta con tutte, e due
+ * ambienti diversi sono un errore, perché il confronto direbbe qualcosa
+ * della rappresentazione e non del gruppo. */
+static int pg_meet(int a, int b) {
+    if (a < 0) return b;
+    if (b < 0 || a == b) return a;
+    syntax("elements of two different groups are compared, multiplied or put in one set: only \\cong, orders and periods compare them");
+    return a;
+}
+
+/* Annota che l'enunciato nomina il punto point: il grado è il più grande. */
+static void pg_point_named(long long point) {
+    if (point > pg_out->degree) pg_out->degree = (int)point;
+}
+
+/* Le lettere greche che possono nominare una permutazione o un insieme. */
+static const char *const pg_greek[] = {"alpha", "beta", "gamma", "delta", "sigma", "tau", "rho", "varphi", "phi", "psi", "omega"};
+
+/* Se il token corrente comincia una lettera, una minuscola, una maiuscola o
+ * una greca, con un pedice facoltativo (f_{1}, g_{i}), ne scrive il nome in
+ * name, la supera e ritorna 1. Altrimenti ritorna 0 e non sposta nulla. */
+static int pg_letter(char name[PERM_NAME]) {
+    if (token.kind == T_LETTER) snprintf(name, PERM_NAME, "%c", token.ch);
+    else {
+        size_t i = 0;
+        while (i < sizeof pg_greek / sizeof *pg_greek && !is_command(pg_greek[i])) i++;
+        if (i == sizeof pg_greek / sizeof *pg_greek) return 0;
+        snprintf(name, PERM_NAME, "\\%s", pg_greek[i]);
+    }
+    next_token();
+    if (!is_char('_')) return 1;
+
+    /* Il pedice: un numero o una lettera, tra graffe o da solo. */
+    next_token();
+    int braced = is_char('{');
+    size_t used = strlen(name);
+    if (braced) next_token();
+    if (token.kind == T_NUM && (braced || token.digits == 1) && token.value < 100000)
+        snprintf(name + used, PERM_NAME - used, "_{%lld}", token.value);
+    else if (token.kind == T_LETTER) snprintf(name + used, PERM_NAME - used, "_{%c}", token.ch);
+    else { syntax("the subscript of a letter is a number or a letter"); return 1; }
+    next_token();
+    if (braced) expect_char('}', "the brace that closes the subscript is missing");
+    return 1;
+}
+
+/* Il posto della lettera name tra quelle visibili, la più interna; -1 se
+ * non è legata. */
+static int pg_find(const char *name) {
+    for (int i = pg_depth - 1; i >= 0; i--)
+        if (strcmp(pg_out->name[pg_scope[i]], name) == 0) return pg_scope[i];
+    return -1;
+}
+
+/* Lega la lettera name, del tipo sort e dell'ambiente ambient (45b), e la
+ * rende visibile; ritorna il suo posto. Una lettera già visibile non si
+ * lega di nuovo: dentro il suo ambito il nome indicherebbe due cose. */
+static int pg_bind(const char *name, PermSort sort, int ambient) {
+    if (pg_find(name) >= 0) { syntax("a letter is bound twice: an inner quantifier or definition needs another letter"); return 0; }
+    if (pg_out->slots == PERM_SLOTS) { syntax("too many letters in a statement about permutations"); return 0; }
+    int slot = pg_out->slots++;
+    snprintf(pg_out->name[slot], PERM_NAME, "%s", name);
+    pg_out->sort[slot] = sort;
+    pg_out->ambient[slot] = ambient;
+    pg_scope[pg_depth++] = slot;
+    return slot;
+}
+
+/* Il tipo della lettera visibile che comincia al token corrente, o -1 se il
+ * token non comincia una lettera visibile. Non sposta nulla. */
+static int pg_letter_sort(void) {
+    char name[PERM_NAME];
+    PermState here = pg_save();
+    int slot = pg_letter(name) && !syntax_error ? pg_find(name) : -1;
+    pg_restore(here);
+    return slot < 0 ? -1 : (int)pg_out->sort[slot];
+}
+
+/* Ritorna 1 se il token corrente è \mathrm (o \operatorname) seguito dalla
+ * parola word tra graffe. Non sposta nulla. */
+static int pg_mathrm(const char *word) {
+    if (!is_command("mathrm") && !is_command("operatorname")) return 0;
+    const char *p = cursor;
+    size_t length = strlen(word);
+    while (isspace((unsigned char)*p)) p++;
+    return *p == '{' && strncmp(p + 1, word, length) == 0 && p[1 + length] == '}';
+}
+
+/* Supera \mathrm{parola}, già riconosciuto da pg_mathrm(). */
+static void pg_take_mathrm(void) {
+    char word[16];
+    matrix_word(word, sizeof word);
+    next_token();
+}
+
+/* Ritorna 1 se il token corrente è uno dei comandi dati, separati da
+ * spazi in names. */
+static int pg_command(const char *names) {
+    if (token.kind != T_COMMAND) return 0;
+    size_t length = strlen(token.name);
+    for (const char *p = names; *p; p += strcspn(p, " "), p += *p == ' ')
+        if (strncmp(p, token.name, length) == 0 && (p[length] == ' ' || p[length] == 0)) return 1;
+    return 0;
+}
+
+/* Ritorna 1 se il token corrente apre un ciclo: '(' seguita da due numeri.
+ * Non sposta nulla. */
+static int pg_cycle_ahead(void) {
+    if (token.kind != T_OPEN) return 0;
+    PermState here = pg_save();
+    next_token();
+    int cycle = token.kind == T_NUM;
+    if (cycle) next_token();
+    cycle = cycle && token.kind == T_NUM;
+    pg_restore(here);
+    return cycle;
+}
+
+/* Ritorna 1 se il token corrente apre una parentesi che racchiude un punto
+ * solo, un numero o una lettera di un punto: (1), (i). È l'argomento di
+ * f(1), non un fattore del prodotto. Non sposta nulla. */
+static int pg_argument_ahead(void) {
+    if (token.kind != T_OPEN) return 0;
+    PermState here = pg_save();
+    next_token();
+    int point = token.kind == T_NUM || pg_letter_sort() == PG_IS_POINT;
+    if (point) {
+        char name[PERM_NAME];
+        if (token.kind == T_NUM) next_token();
+        else pg_letter(name);
+    }
+    point = point && token.kind == T_CLOSE;
+    pg_restore(here);
+    return point;
+}
+
+/* Ritorna 1 se il token corrente comincia un gruppo con un nome (45b):
+ * \mathrm{Q}_{8}, o '(' seguita da \mathbb{Z} o da \mathcal{U}. Non sposta
+ * nulla. */
+static int pg_named_ahead(void) {
+    if (pg_mathrm("Q")) return 1;
+    if (token.kind != T_OPEN) return 0;
+    PermState here = pg_save();
+    next_token();
+    int named = is_command("mathbb") || is_command("mathcal");
+    pg_restore(here);
+    return named;
+}
+
+/* Ritorna 1 se il token corrente comincia un insieme. Non sposta nulla. */
+static int pg_starts_set(void) {
+    if (is_command("langle") || is_char(ESCAPED + '{') || pg_mathrm("Sym") || pg_mathrm("Alt") || pg_named_ahead()) return 1;
+    int sort = pg_letter_sort();
+    return sort == PG_IS_SET || sort == PG_IS_POINTS;
+}
+
+/* Ritorna 1 se il token corrente comincia una permutazione. Non sposta
+ * nulla. */
+static int pg_starts_perm(void) {
+    if (token.kind == T_OPEN || pg_mathrm("id") || is_command("begin")) return 1;
+    if (token.kind == T_NUM && token.value == 1 && token.digits == 1) return 1;
+    return pg_letter_sort() == PG_IS_PERM;
+}
+
+static PermNode *pg_read_perm(void);
+static PermNode *pg_read_set(void);
+static PermNode *pg_read_formula(void);
+static PermNode *pg_read_unary(void);
+
+/* ciclo := '(' punto punto { punto } ')'
+ *
+ * Il token corrente è '(' (pg_cycle_ahead()). I punti vanno da 1 a
+ * PERM_POINTS, tutti diversi: ognuno va nel successivo, l'ultimo nel
+ * primo. */
+static PermNode *pg_read_cycle(void) {
+    PermNode *node = pg_node(PG_LITERAL, NULL, NULL);
+    unsigned char point[PERM_POINTS];
+    int count = 0;
+    node->image = arena_alloc(PERM_POINTS);
+    if (!node->image) { syntax(OUT_OF_MEMORY); return node; }
+    next_token();
+    while (token.kind == T_NUM && !syntax_error) {
+        if (token.value < 1 || token.value > PERM_POINTS) { syntax("a point of a cycle is a number from 1 to 32"); break; }
+        for (int i = 0; i < count; i++)
+            if (point[i] == token.value) syntax("a point appears twice in a cycle");
+        if (count == PERM_POINTS) { syntax("a cycle with too many points"); break; }
+        point[count++] = (unsigned char)token.value;
+        pg_point_named(token.value);
+        next_token();
+    }
+    if (token.kind != T_CLOSE) syntax("the points of a cycle are numbers separated by \\, and the cycle closes with )");
+    if (syntax_error) return node;
+    next_token();
+    for (int i = 0; i < PERM_POINTS; i++) node->image[i] = (unsigned char)(i + 1);
+    for (int i = 0; i < count; i++) node->image[point[i] - 1] = point[(i + 1) % count];
+    return node;
+}
+
+/* due righe := \begin{pmatrix} punto { & punto } \\ punto { & punto } [\\] \end{pmatrix}
+ *
+ * Il token corrente è \begin. La prima riga sono i punti, tutti diversi;
+ * la seconda le loro immagini, che devono essere gli stessi punti in un
+ * altro ordine: altrimenti non è una permutazione. */
+static PermNode *pg_read_two_lines(void) {
+    PermNode *node = pg_node(PG_LITERAL, NULL, NULL);
+    unsigned char row[2][PERM_POINTS];
+    int count[2] = {0, 0};
+    char name[16];
+    node->image = arena_alloc(PERM_POINTS);
+    if (!node->image) { syntax(OUT_OF_MEMORY); return node; }
+    if (!matrix_word(name, sizeof name) || strcmp(name, "pmatrix") != 0) { syntax("a permutation on two lines is written with pmatrix"); return node; }
+    next_token();
+    for (int r = 0; r < 2 && !syntax_error; r++) {
+        if (r) {
+            if (!is_char(ESCAPED + '\\')) { syntax("a permutation on two lines has two rows separated by \\\\"); break; }
+            next_token();
+        }
+        for (;;) {
+            if (token.kind != T_NUM || token.value < 1 || token.value > PERM_POINTS) { syntax("the entries of a permutation on two lines are points from 1 to 32"); break; }
+            if (count[r] == PERM_POINTS) { syntax("a permutation on two lines with too many points"); break; }
+            for (int i = 0; i < count[r]; i++)
+                if (row[r][i] == token.value) syntax("a point appears twice in a row of a permutation on two lines");
+            row[r][count[r]++] = (unsigned char)token.value;
+            pg_point_named(token.value);
+            next_token();
+            if (!is_char('&')) break;
+            next_token();
+        }
+    }
+    if (is_char(ESCAPED + '\\')) next_token();
+    if (!syntax_error && (!is_command("end") || !matrix_word(name, sizeof name) || strcmp(name, "pmatrix") != 0))
+        syntax("a permutation on two lines closes with \\end{pmatrix}");
+    if (syntax_error) return node;
+    next_token();
+
+    /* La seconda riga deve avere gli stessi punti della prima: contando
+     * quelli che compaiono in entrambe, con le righe senza ripetizioni. */
+    int shared = 0;
+    for (int i = 0; i < count[1]; i++)
+        for (int j = 0; j < count[0]; j++) shared += row[1][i] == row[0][j];
+    if (count[0] != count[1] || shared != count[0]) { syntax("the second row of a permutation on two lines must rearrange the points of the first"); return node; }
+    for (int i = 0; i < PERM_POINTS; i++) node->image[i] = (unsigned char)(i + 1);
+    for (int i = 0; i < count[0]; i++) node->image[row[0][i] - 1] = row[1][i];
+    return node;
+}
+
+/* esponente := '{' ['-'] (intero | lettera) '}' | cifra | lettera
+ *
+ * Il token corrente segue '^'. La lettera è un intero o un punto. */
+static PermNode *pg_read_exponent(void) {
+    int braced = is_char('{'), negative = 0;
+    PermNode *node;
+    char name[PERM_NAME];
+    if (braced) next_token();
+    if (braced && is_char('-')) { negative = 1; next_token(); }
+    if (token.kind == T_NUM) {
+        if (!braced && token.digits > 1) { syntax("an exponent with more digits needs braces: f^{12}"); return pg_node(PG_NUMBER, NULL, NULL); }
+        node = pg_node(PG_NUMBER, NULL, NULL);
+        node->value = negative ? -token.value : token.value;
+        next_token();
+    } else {
+        int slot = pg_letter(name) ? pg_find(name) : -1;
+        if (slot < 0 || (pg_out->sort[slot] != PG_IS_INTEGER && pg_out->sort[slot] != PG_IS_POINT)) {
+            syntax("an exponent is an integer, or a letter over \\mathbb{Z}, \\mathbb{N} or \\{1, \\ldots, n\\}");
+            return pg_node(PG_NUMBER, NULL, NULL);
+        }
+        node = pg_node(PG_VAR, NULL, NULL);
+        node->slot = slot;
+        if (negative) node = pg_node(PG_NEGATE, node, NULL);
+    }
+    if (braced) expect_char('}', "the brace that closes the exponent is missing");
+    return node;
+}
+
+/* primario := ciclo | due righe | \mathrm{id} | 1 | lettera | '(' permutazione ')' */
+static PermNode *pg_read_primary(void) {
+    char name[PERM_NAME];
+    if (pg_cycle_ahead()) return pg_read_cycle();
+    if (token.kind == T_OPEN) {
+        next_token();
+        PermNode *inner = pg_read_perm();
+        if (token.kind != T_CLOSE) syntax("the parenthesis that closes a product of permutations is missing");
+        else next_token();
+        return inner;
+    }
+    if (pg_mathrm("id") || (token.kind == T_NUM && token.value == 1 && token.digits == 1)) {
+        if (token.kind == T_NUM) next_token();
+        else pg_take_mathrm();
+        PermNode *identity = pg_node(PG_ID, NULL, NULL);
+        identity->ambient = -1;
+        return identity;
+    }
+    if (is_command("begin")) return pg_read_two_lines();
+    int slot = pg_letter(name) ? pg_find(name) : -1;
+    if (slot < 0 || pg_out->sort[slot] != PG_IS_PERM) {
+        syntax(slot < 0 ? "a permutation is expected: a cycle, two rows in pmatrix, \\mathrm{id}, or a letter bound to a permutation"
+                        : "the letter does not stand for a permutation here");
+        return pg_node(PG_ID, NULL, NULL);
+    }
+    PermNode *node = pg_node(PG_VAR, NULL, NULL);
+    node->slot = slot;
+    node->ambient = pg_out->ambient[slot];
+    return node;
+}
+
+/* fattore := primario [ '^' esponente ] */
+static PermNode *pg_read_factor(void) {
+    PermNode *node = pg_read_primary();
+    if (is_char('^') && !syntax_error) {
+        next_token();
+        node = pg_node(PG_POWER, node, pg_read_exponent());
+        node->ambient = node->a->ambient;
+    }
+    return node;
+}
+
+/* permutazione := fattore { [\cdot] fattore }
+ *
+ * Il prodotto si legge da sinistra a destra, ed è associativo: l'albero
+ * pende a sinistra. Si ferma prima di una parentesi che racchiude un punto
+ * solo, l'argomento di f(1), e prima di un numero. */
+static PermNode *pg_read_perm(void) {
+    PermNode *node = pg_read_factor();
+    while (!syntax_error) {
+        if (is_command("cdot")) next_token();
+        else if (token.kind == T_NUM || !pg_starts_perm() || pg_argument_ahead()) break;
+        chain_link();
+        node = pg_node(PG_PRODUCT, node, pg_read_factor());
+        node->ambient = pg_meet(node->a->ambient, node->b->ambient);
+    }
+    return node;
+}
+
+/* Legge, dal token corrente, un elenco di permutazioni separate da
+ * virgole, e lo mette in node->item, con il loro ambiente comune in
+ * node->ambient. Si ferma al primo token che, dopo un elemento, non è una
+ * virgola. Con sets = 1 (i generatori di \langle ... \rangle, 45a) un
+ * elemento può essere anche un insieme di permutazioni. */
+static void pg_read_list(PermNode *node, int sets) {
+    PermNode *items[PERM_POINTS * 8];
+    node->count = 0;
+    node->ambient = -1;
+    for (;;) {
+        if ((size_t)node->count == sizeof items / sizeof *items) { syntax("too many elements written in a set of permutations"); return; }
+        PermNode *item = sets && pg_starts_set() ? pg_read_set() : pg_read_perm();
+        if (!syntax_error && pg_sort(item) != PG_IS_PERM && pg_sort(item) != PG_IS_SET) syntax("a generator is a permutation or a set of permutations");
+        node->ambient = pg_meet(node->ambient, item->ambient);
+        items[node->count++] = item;
+        if (!is_char(',') || syntax_error) break;
+        next_token();
+    }
+    node->item = arena_alloc(sizeof *node->item * (size_t)node->count);
+    if (!node->item) { syntax(OUT_OF_MEMORY); node->count = 0; return; }
+    memcpy(node->item, items, sizeof *node->item * (size_t)node->count);
+}
+
+/* Ritorna 1 se, dal token corrente, prima della graffa che chiude
+ * l'insieme viene \mid, fuori da ogni parentesi: allora l'insieme è
+ * \{E \mid x \in S\}. Non sposta nulla. */
+static int pg_mid_ahead(void) {
+    PermState here = pg_save();
+    int depth = 0, found = 0;
+    while (token.kind != T_END && !syntax_error) {
+        if (depth == 0 && is_command("mid")) { found = 1; break; }
+        if (token.kind == T_OPEN || is_char('{') || is_char(ESCAPED + '{') || is_command("langle") || token.kind == T_ABS_OPEN) depth++;
+        if (token.kind == T_CLOSE || is_char('}') || is_char(ESCAPED + '}') || is_command("rangle") || token.kind == T_ABS_CLOSE) {
+            if (depth == 0) break;
+            depth--;
+        }
+        next_token();
+    }
+    pg_restore(here);
+    return found;
+}
+
+/* Ritorna 1 se il token corrente comincia una lettera seguita da \in. Non
+ * sposta nulla. */
+static int pg_binder_ahead(void) {
+    char name[PERM_NAME];
+    PermState here = pg_save();
+    int binder = pg_letter(name) && is_command("in");
+    pg_restore(here);
+    return binder;
+}
+
+/* Le forme tra \{ e \}: i punti \{1, \ldots, n\}, un insieme con una
+ * condizione, l'immagine \{E \mid x \in S\}, gli elementi scritti. Il
+ * token corrente è \{. */
+static PermNode *pg_read_braces(void) {
+    char name[PERM_NAME];
+    next_token();
+
+    /* \{1, \ldots, n\} oppure \{1, 2, \ldots, n\}. */
+    if (token.kind == T_NUM && token.value == 1) {
+        PermState here = pg_save();
+        next_token();
+        int range = is_char(',');
+        if (range) next_token();
+        if (range && token.kind == T_NUM && token.value == 2) {
+            next_token();
+            range = is_char(',');
+            if (range) next_token();
+        }
+        if (range && pg_command("ldots dots")) {
+            next_token();
+            expect_char(',', "after \\ldots a comma and the last point are needed");
+            if (token.kind != T_NUM || token.value < 1 || token.value > PERM_POINTS) { syntax("the points go from 1 to n, with n from 1 to 32"); return pg_node(PG_RANGE, NULL, NULL); }
+            PermNode *node = pg_node(PG_RANGE, NULL, NULL);
+            node->value = token.value;
+            pg_point_named(token.value);
+            next_token();
+            expect_char(ESCAPED + '}', "the brace \\} that closes the set is missing");
+            return node;
+        }
+        pg_restore(here);
+    }
+
+    /* \{x \in S \mid F\}: la lettera vale dentro la condizione. */
+    if (pg_binder_ahead()) {
+        pg_letter(name);
+        next_token();
+        PermNode *domain = pg_read_set();
+        if (!is_command("mid")) { syntax("\\mid is expected after the set of a set-builder"); return domain; }
+        next_token();
+        PermNode *node = pg_node(PG_FILTER, domain, NULL);
+        node->slot = pg_bind(name, pg_element(pg_sort(domain)), domain->ambient);
+        node->ambient = domain->ambient;
+        node->b = pg_read_formula();
+        pg_depth--;
+        expect_char(ESCAPED + '}', "the brace \\} that closes the set is missing");
+        return node;
+    }
+
+    /* \{E \mid x \in S\}: si legge prima la lettera e il suo insieme, poi
+     * E con la lettera legata, poi si riprende dopo la graffa. */
+    if (pg_mid_ahead()) {
+        PermState start = pg_save();
+        while (!is_command("mid") && !syntax_error) next_token();
+        next_token();
+        if (!pg_letter(name) || !is_command("in")) { syntax("after \\mid the letter and its set are expected: x \\in S"); return pg_node(PG_LIST, NULL, NULL); }
+        next_token();
+        PermNode *domain = pg_read_set();
+        expect_char(ESCAPED + '}', "the brace \\} that closes the set is missing");
+        PermState end = pg_save();
+        if (syntax_error) return domain;
+
+        parser_restore(start.parser);
+        consumed = start.consumed;
+        PermNode *node = pg_node(PG_IMAGE, domain, NULL);
+        node->slot = pg_bind(name, pg_element(pg_sort(domain)), domain->ambient);
+        node->b = pg_read_perm();
+        node->ambient = node->b->ambient;
+        pg_depth--;
+        if (!is_command("mid")) syntax("the element written before \\mid must be a permutation");
+        if (syntax_error) return node;
+        parser_restore(end.parser);
+        consumed = end.consumed;
+        return node;
+    }
+
+    /* Gli elementi scritti; il token corrente è già il primo. */
+    PermNode *node = pg_node(PG_LIST, NULL, NULL);
+    pg_read_list(node, 0);
+    expect_char(ESCAPED + '}', "the brace \\} that closes the set is missing");
+    return node;
+}
+
+/* Legge un pedice numerico, _{n} o _n con una cifra sola, e ritorna n; 0
+ * con l'errore annotato se manca. */
+static long long pg_read_index(void) {
+    if (!is_char('_')) { syntax("the group needs its index: \\mathbb{Z}_{n}"); return 0; }
+    next_token();
+    int braced = is_char('{');
+    if (braced) next_token();
+    if (token.kind != T_NUM || (!braced && token.digits > 1)) { syntax("the index is a number, in braces if it has more digits: \\mathbb{Z}_{12}"); return 0; }
+    long long n = token.value;
+    next_token();
+    if (braced) expect_char('}', "the brace after the index is missing");
+    return n;
+}
+
+/* Il numero dei punti su cui il motore fa agire il gruppo con un nome n
+ * (46f): n per \mathrm{Sym}(n), \mathrm{Alt}(n), \mathbb{Z}_{n} e
+ * \mathcal{U}(\mathbb{Z}_{n}), 8 per \mathrm{Q}_{8}, la somma dei fattori per
+ * un prodotto diretto. Il capitolo 46 di main.c costruisce le azioni con
+ * questa stessa funzione. Warning: checker.c ha la sua ck_pg_width(), con
+ * gli stessi numeri; se cambiano qui, i certificati con direct vengono
+ * respinti finché non cambiano anche là. */
+static long long pg_width(const PermNode *n) {
+    if (n->kind == PG_QUATERNION) return 8;
+    if (n->kind == PG_DIRECT) return pg_width(n->a) + pg_width(n->b);
+    return n->value;
+}
+
+/* Scrive in out la firma del gruppo con un nome n: "Q8", "Z12", "U15",
+ * "S3", "A4", "(Z2xZ4)". Due scritture dello stesso gruppo hanno la
+ * stessa firma, quindi lo stesso ambiente. Ritorna la lunghezza della
+ * firma intera: se è almeno size la firma non ci sta, e non si usa.
+ *
+ * Perché il controllo: una firma troncata potrebbe coincidere con quella
+ * di un altro gruppo, e gli elementi dei due gruppi verrebbero confrontati
+ * come se fossero di un gruppo solo. */
+static int pg_signature(const PermNode *n, char *out, size_t size) {
+    char left[32], right[32];
+    switch (n->kind) {
+    case PG_QUATERNION: return snprintf(out, size, "Q8");
+    case PG_RESIDUES: return snprintf(out, size, "Z%lld", n->value);
+    case PG_UNITS: return snprintf(out, size, "U%lld", n->value);
+    case PG_SYM: return snprintf(out, size, "S%lld", n->value);
+    case PG_ALT: return snprintf(out, size, "A%lld", n->value);
+    default:
+        if (pg_signature(n->a, left, sizeof left) >= (int)sizeof left || pg_signature(n->b, right, sizeof right) >= (int)sizeof right)
+            return (int)size;
+        return snprintf(out, size, "(%sx%s)", left, right);
+    }
+}
+
+/* Dà al gruppo con un nome n il suo ambiente (45b), lo stesso per la
+ * stessa firma, e annota i punti su cui agisce. */
+static void pg_named_ambient(PermNode *n) {
+    char signature[32];
+    long long width = pg_width(n);
+    if (width > PERM_POINTS) { syntax("a group with a name acts on at most 32 points: a direct product of larger factors is out of reach"); return; }
+    pg_point_named(width);
+    if (pg_signature(n, signature, sizeof signature) >= (int)sizeof signature) { syntax("a direct product of this many factors is out of reach"); return; }
+    for (int i = 0; i < pg_out->nameds; i++)
+        if (strcmp(pg_out->named[i], signature) == 0) { n->ambient = i + 1; return; }
+    if (pg_out->nameds == PERM_AMBIENTS) { syntax("too many different groups with a name in one statement"); return; }
+    snprintf(pg_out->named[pg_out->nameds], sizeof pg_out->named[0], "%s", signature);
+    n->ambient = ++pg_out->nameds;
+}
+
+/* gruppo con un nome := \mathrm{Q}_{8} | (\mathbb{Z}_{n}, +) | (\mathcal{U}(\mathbb{Z}_{n}), \cdot)
+ *
+ * Il token corrente è quello visto da pg_named_ahead(). */
+static PermNode *pg_read_named(void) {
+    char word[4];
+    if (pg_mathrm("Q")) {
+        pg_take_mathrm();
+        PermNode *node = pg_node(PG_QUATERNION, NULL, NULL);
+        if (pg_read_index() != 8 && !syntax_error) syntax("the quaternion group is \\mathrm{Q}_{8}");
+        pg_named_ambient(node);
+        return node;
+    }
+    next_token();
+    int units = is_command("mathcal");
+    PermNode *node = pg_node(units ? PG_UNITS : PG_RESIDUES, NULL, NULL);
+    if (units) {
+        if (!matrix_word(word, sizeof word) || strcmp(word, "U") != 0) { syntax("the group of the units is written (\\mathcal{U}(\\mathbb{Z}_{n}), \\cdot)"); return node; }
+        next_token();
+        if (token.kind != T_OPEN) { syntax("the group of the units is written (\\mathcal{U}(\\mathbb{Z}_{n}), \\cdot)"); return node; }
+        next_token();
+    }
+    if (!is_command("mathbb") || !matrix_word(word, sizeof word) || strcmp(word, "Z") != 0) { syntax("a group of residues is written (\\mathbb{Z}_{n}, +) or (\\mathcal{U}(\\mathbb{Z}_{n}), \\cdot)"); return node; }
+    next_token();
+    node->value = pg_read_index();
+    if (syntax_error) return node;
+    if (node->value < 1 || node->value > PERM_POINTS) { syntax("the residues are taken modulo a number from 1 to 32"); return node; }
+    if (units) {
+        if (token.kind != T_CLOSE) { syntax("the parenthesis after \\mathbb{Z}_{n} is missing"); return node; }
+        next_token();
+    }
+    if (!is_char(',')) { syntax("a group of residues names its operation: (\\mathbb{Z}_{n}, +)"); return node; }
+    next_token();
+    if (units ? !is_command("cdot") : !is_char('+')) { syntax(units ? "the units of \\mathbb{Z}_{n} form a group with \\cdot" : "the residues form a group with +"); return node; }
+    next_token();
+    if (token.kind != T_CLOSE) { syntax("the parenthesis that closes the group is missing"); return node; }
+    next_token();
+    pg_named_ambient(node);
+    return node;
+}
+
+/* semplice := \mathrm{Sym}(n) | \mathrm{Alt}(n) | gruppo con un nome | lettera | \langle ... \rangle | \{ ... \} */
+static PermNode *pg_read_simple_set(void) {
+    char name[PERM_NAME];
+    if (pg_named_ahead()) return pg_read_named();
+    if (pg_mathrm("Sym") || pg_mathrm("Alt")) {
+        PermNode *node = pg_node(pg_mathrm("Sym") ? PG_SYM : PG_ALT, NULL, NULL);
+        pg_take_mathrm();
+        if (token.kind != T_OPEN) { syntax("\\mathrm{Sym} and \\mathrm{Alt} need the degree in parentheses: \\mathrm{Sym}(4)"); return node; }
+        next_token();
+        if (token.kind != T_NUM || token.value < 1 || token.value > PERM_POINTS) { syntax("the degree of \\mathrm{Sym} and \\mathrm{Alt} is a number from 1 to 32"); return node; }
+        node->value = token.value;
+        pg_point_named(token.value);
+        next_token();
+        if (token.kind != T_CLOSE) syntax("the parenthesis after the degree is missing");
+        else next_token();
+        return node;
+    }
+    if (is_command("langle")) {
+        PermNode *node = pg_node(PG_GENERATED, NULL, NULL);
+        next_token();
+        pg_read_list(node, 1);
+        if (!is_command("rangle")) syntax("\\rangle is missing after the generators");
+        else next_token();
+        return node;
+    }
+    if (is_char(ESCAPED + '{')) return pg_read_braces();
+    int slot = pg_letter(name) ? pg_find(name) : -1;
+    if (slot < 0 || (pg_out->sort[slot] != PG_IS_SET && pg_out->sort[slot] != PG_IS_POINTS)) {
+        syntax("a set is expected: \\mathrm{Sym}(n), \\mathrm{Alt}(n), \\langle ... \\rangle, \\{ ... \\}, or a letter defined as a set");
+        return pg_node(PG_LIST, NULL, NULL);
+    }
+    PermNode *node = pg_node(PG_VAR, NULL, NULL);
+    node->slot = slot;
+    node->ambient = pg_out->ambient[slot];
+    return node;
+}
+
+/* 1 se n può essere un fattore di un prodotto diretto (45b): un gruppo
+ * con un nome, \mathrm{Sym}(n) o \mathrm{Alt}(n), di cui il motore sa su
+ * quanti punti agisce. */
+static int pg_is_factor(const PermNode *n) {
+    return n->kind == PG_SYM || n->kind == PG_ALT || n->kind == PG_QUATERNION || n->kind == PG_RESIDUES ||
+           n->kind == PG_UNITS || n->kind == PG_DIRECT;
+}
+
+/* prodotto := semplice { \times semplice }; il prodotto pende a sinistra. */
+static PermNode *pg_read_product(void) {
+    PermNode *node = pg_read_simple_set();
+    while (is_command("times") && !syntax_error) {
+        next_token();
+        node = pg_node(PG_DIRECT, node, pg_read_simple_set());
+        if (syntax_error) break;
+        if (!pg_is_factor(node->a) || !pg_is_factor(node->b)) { syntax("\\times is read only between \\mathrm{Sym}(n), \\mathrm{Alt}(n) and the groups with a name"); break; }
+        pg_named_ambient(node);
+    }
+    return node;
+}
+
+/* insieme := prodotto { \cap prodotto }, solo tra insiemi di permutazioni. */
+static PermNode *pg_read_set(void) {
+    PermNode *node = pg_read_product();
+    while (is_command("cap") && !syntax_error) {
+        next_token();
+        node = pg_node(PG_CAP, node, pg_read_product());
+        if (pg_sort(node->a) != PG_IS_SET || pg_sort(node->b) != PG_IS_SET) syntax("\\cap is read only between sets of permutations");
+        node->ambient = pg_meet(node->a->ambient, node->b->ambient);
+    }
+    return node;
+}
+
+/* gruppo := insieme [ '/' insieme ]: un insieme di permutazioni, o il
+ * quoziente di due (45a), che sta solo accanto a \cong e in |G / N|. */
+static PermNode *pg_read_group(void) {
+    PermNode *node = pg_read_set();
+    if (!is_char('/') || syntax_error) return node;
+    next_token();
+    node = pg_node(PG_QUOTIENT, node, pg_read_set());
+    if (!syntax_error && (pg_sort(node->a) != PG_IS_SET || pg_sort(node->b) != PG_IS_SET)) syntax("a quotient G / N is taken between sets of permutations");
+    node->ambient = pg_meet(node->a->ambient, node->b->ambient);
+    return node;
+}
+
+/* punto := intero | lettera | fattore '(' punto ')'
+ *
+ * Un intero qui è un punto, da 1 a PERM_POINTS. */
+static PermNode *pg_read_point(void) {
+    char name[PERM_NAME];
+    if (token.kind == T_NUM) {
+        if (token.value < 1 || token.value > PERM_POINTS) { syntax("a point is a number from 1 to 32"); return pg_node(PG_NUMBER, NULL, NULL); }
+        PermNode *node = pg_node(PG_NUMBER, NULL, NULL);
+        node->value = token.value;
+        pg_point_named(token.value);
+        next_token();
+        return node;
+    }
+    int sort = pg_letter_sort();
+    if (sort == PG_IS_POINT) {
+        PermNode *node = pg_node(PG_VAR, NULL, NULL);
+        pg_letter(name);
+        node->slot = pg_find(name);
+        return node;
+    }
+    if (sort == PG_IS_INTEGER) { syntax("a letter over \\mathbb{Z} or \\mathbb{N} stands only in an exponent, f^{k}"); return pg_node(PG_NUMBER, NULL, NULL); }
+    if (!pg_starts_perm()) { syntax("a number is expected: an integer, |f|, |H|, f(i) or a letter over \\{1, \\ldots, n\\}"); return pg_node(PG_NUMBER, NULL, NULL); }
+    PermNode *perm = pg_read_factor();
+    if (token.kind != T_OPEN) { syntax("after a permutation, in a number, the point in parentheses is needed: f(1)"); return perm; }
+    if (perm->ambient > 0) { syntax("the image of a point is read only for the permutations written by their points, not for the elements of a group with a name"); return perm; }
+    next_token();
+    PermNode *node = pg_node(PG_APPLY, perm, pg_read_point());
+    if (token.kind != T_CLOSE) syntax("the parenthesis after the point is missing");
+    else next_token();
+    return node;
+}
+
+/* numero := intero | '|' (insieme | permutazione) '|' | punto */
+static PermNode *pg_read_number(void) {
+    if (is_char('|') || token.kind == T_ABS_OPEN) {
+        int left = token.kind == T_ABS_OPEN;
+        next_token();
+        int set = pg_starts_set();
+        PermNode *inside = set ? pg_read_group() : pg_read_perm(), *number;
+        if (set && is_char(':') && !syntax_error) {
+            /* |G : H|, l'indice (45a). */
+            next_token();
+            number = pg_node(PG_INDEX, inside, pg_read_set());
+            if (!syntax_error && (pg_sort(number->a) != PG_IS_SET || pg_sort(number->b) != PG_IS_SET)) syntax("the index |G : H| is taken between sets of permutations");
+            pg_meet(number->a->ambient, number->b->ambient);
+        } else number = pg_node(set ? PG_CARD : PG_ORDER, inside, NULL);
+        if (left ? token.kind != T_ABS_CLOSE : !is_char('|')) { syntax("the bar that closes |...| is missing"); return inside; }
+        next_token();
+        return number;
+    }
+    if (token.kind == T_NUM) {
+        PermNode *node = pg_node(PG_NUMBER, NULL, NULL);
+        node->value = token.value;
+        next_token();
+        return node;
+    }
+    return pg_read_point();
+}
+
+/* atomo, primo caso: due insiemi dello stesso tipo e la relazione; o due
+ * gruppi e \cong (45a), dove un membro può essere un quoziente e i due
+ * ambienti possono differire (l'isomorfismo non guarda come sono scritti). */
+static PermNode *pg_read_set_atom(void) {
+    PermNode *left = pg_read_group();
+    PermKind kind;
+    int swap = 0;
+    if (is_char('=')) kind = PG_SAME;
+    else if (pg_command("neq ne")) kind = PG_OTHER;
+    else if (is_command("subseteq")) kind = PG_SUBSET;
+    else if (is_command("subsetneq")) kind = PG_PROPER;
+    else if (is_command("supseteq")) { kind = PG_SUBSET; swap = 1; }
+    else if (is_command("supsetneq")) { kind = PG_PROPER; swap = 1; }
+    else if (pg_command("le leq")) kind = PG_SUBGROUP;
+    else if (pg_command("trianglelefteq unlhd")) kind = PG_NORMAL;
+    else if (pg_command("cong simeq")) kind = PG_ISO;
+    else if (is_command("ncong")) kind = PG_NONISO;
+    else if (is_command("not")) {
+        next_token();
+        if (!pg_command("cong simeq")) { syntax("\\not is written before \\cong or \\simeq; a negated formula is \\lnot (...)"); return left; }
+        kind = PG_NONISO;
+    } else { syntax("a relation between sets is expected: =, \\neq, \\subseteq, \\subsetneq, \\le, \\trianglelefteq or \\cong"); return left; }
+    next_token();
+    if (kind == PG_ISO || kind == PG_NONISO) {
+        PermNode *right = pg_read_group();
+        if (!syntax_error && (pg_sort(left) == PG_IS_POINTS || pg_sort(right) == PG_IS_POINTS)) syntax("\\cong compares groups of permutations, not sets of points");
+        return pg_node(kind, left, right);
+    }
+    if (pg_sort(left) == PG_IS_QUOTIENT) { syntax("a quotient G / N stands only beside \\cong or in |G / N|"); return left; }
+    PermNode *right = pg_read_set();
+    if (!syntax_error && pg_sort(left) != pg_sort(right)) syntax("a set of permutations is compared with a set of points");
+    if (!syntax_error && (kind == PG_SUBGROUP || kind == PG_NORMAL) && pg_sort(left) != PG_IS_SET) syntax("\\le and \\trianglelefteq relate sets of permutations");
+    pg_meet(left->ambient, right->ambient);
+    return swap ? pg_node(kind, right, left) : pg_node(kind, left, right);
+}
+
+/* atomo, secondo caso: una permutazione, e un'altra o un insieme. */
+static PermNode *pg_read_perm_atom(void) {
+    PermNode *left = pg_read_perm();
+    if (syntax_error) return left;
+    if (is_char('=') || pg_command("neq ne")) {
+        PermKind kind = is_char('=') ? PG_EQUAL : PG_DIFFERENT;
+        next_token();
+        PermNode *node = pg_node(kind, left, pg_read_perm());
+        pg_meet(left->ambient, node->b->ambient);
+        return node;
+    }
+    if (pg_command("in notin")) {
+        PermKind kind = is_command("in") ? PG_IN : PG_NOTIN;
+        next_token();
+        PermNode *set = pg_read_set();
+        if (!syntax_error && pg_sort(set) != PG_IS_SET) syntax("a permutation belongs to a set of permutations, not of points");
+        pg_meet(left->ambient, set->ambient);
+        return pg_node(kind, left, set);
+    }
+    syntax("a relation is expected after the permutation: =, \\neq, \\in or \\notin");
+    return left;
+}
+
+/* atomo, terzo caso: due numeri e la relazione. */
+static PermNode *pg_read_number_atom(void) {
+    PermNode *left = pg_read_number();
+    PermRelation relation;
+    int swap = 0;
+    if (is_char('=')) relation = PG_REL_EQ;
+    else if (pg_command("neq ne")) relation = PG_REL_NE;
+    else if (is_char('<')) relation = PG_REL_LT;
+    else if (pg_command("le leq")) relation = PG_REL_LE;
+    else if (is_char('>')) { relation = PG_REL_LT; swap = 1; }
+    else if (pg_command("ge geq")) { relation = PG_REL_LE; swap = 1; }
+    else if (is_command("mid")) relation = PG_REL_DIVIDES;
+    else if (is_command("nmid")) relation = PG_REL_NDIVIDES;
+    else { syntax("a relation between numbers is expected: =, \\neq, <, \\le, >, \\ge, \\mid"); return left; }
+    next_token();
+    PermNode *right = pg_read_number();
+    PermNode *node = swap ? pg_node(PG_COMPARE, right, left) : pg_node(PG_COMPARE, left, right);
+    node->value = relation;
+    return node;
+}
+
+/* Ritorna 1 se il token corrente può seguire una formula: un connettivo,
+ * una parentesi o una graffa che chiude, la fine. */
+static int pg_formula_follows(void) {
+    return token.kind == T_END || token.kind == T_CLOSE || is_char(ESCAPED + '}') ||
+           pg_command("land wedge lor vee implies Rightarrow iff Leftrightarrow");
+}
+
+/* atomo := confronto tra insiemi | tra permutazioni | tra numeri
+ *
+ * Vedi le ambiguità in testa al capitolo: se la lettura come permutazione
+ * non riesce si riprova come numero, e l'errore che resta è quello della
+ * lettura arrivata più avanti. */
+static PermNode *pg_read_atom(void) {
+    if (pg_starts_set()) return pg_read_set_atom();
+    if (!pg_starts_perm()) return pg_read_number_atom();
+    PermState start = pg_save();
+    PermNode *node = pg_read_perm_atom();
+    if (!syntax_error && pg_formula_follows()) return node;
+    if (!syntax_error) syntax("after a comparison a connective, a closing parenthesis or brace, or the end is expected");
+    const char *problem = syntax_error, *where = syntax_where;
+    pg_restore(start);
+    node = pg_read_number_atom();
+    if (syntax_error && where > syntax_where) { syntax_error = problem; syntax_where = where; }
+    return node;
+}
+
+/* dominio := insieme | \mathbb{Z} | \mathbb{N} | \mathbb{N}_{0} */
+static PermNode *pg_read_domain(void) {
+    char word[4];
+    if (!is_command("mathbb")) return pg_read_set();
+    PermNode *node = pg_node(PG_INTEGERS, NULL, NULL);
+    if (!matrix_word(word, sizeof word) || (strcmp(word, "Z") != 0 && strcmp(word, "N") != 0)) { syntax("a quantifier over numbers ranges over \\mathbb{Z}, \\mathbb{N} or \\mathbb{N}_{0}"); return node; }
+    node->value = word[0] == 'Z' ? PG_Z : PG_N;
+    next_token();
+    if (node->value == PG_N && is_char('_')) {
+        next_token();
+        int braced = is_char('{');
+        if (braced) next_token();
+        if (token.kind != T_NUM || token.value != 0) { syntax("the only subscript of \\mathbb{N} is 0"); return node; }
+        next_token();
+        if (braced) expect_char('}', "the brace after \\mathbb{N}_{0} is missing");
+        node->value = PG_N0;
+    }
+    return node;
+}
+
+/* quantificatore := (\forall | \exists) lettera { ',' lettera } \in dominio unaria
+ *
+ * Il dominio si legge prima di legare le lettere, che non vi compaiono;
+ * \forall x, y \in S diventa \forall x \in S\ \forall y \in S, con lo
+ * stesso nodo per il dominio. */
+static PermNode *pg_read_quantifier(void) {
+    PermKind kind = is_command("exists") ? PG_EXISTS : PG_FORALL;
+    char names[8][PERM_NAME];
+    int count = 0, slot[8];
+    do {
+        next_token();
+        if (count == 8 || !pg_letter(names[count])) { syntax("a quantifier names one letter or a few, separated by commas"); return pg_node(PG_ID, NULL, NULL); }
+        count++;
+    } while (is_char(','));
+    PermNode *domain;
+    if (pg_command("le leq trianglelefteq unlhd")) {
+        /* \forall H \le G: i sottogruppi di G (45a), o i soli normali. */
+        int normal = pg_command("trianglelefteq unlhd");
+        next_token();
+        domain = pg_node(PG_SUBGROUPS, pg_read_set(), NULL);
+        domain->value = normal;
+        domain->ambient = domain->a->ambient;
+        if (!syntax_error && pg_sort(domain->a) != PG_IS_SET) syntax("the subgroups are those of a set of permutations");
+    } else {
+        if (!is_command("in")) { syntax("a quantified letter needs its set: \\forall x \\in S, or \\forall H \\le G"); return pg_node(PG_ID, NULL, NULL); }
+        next_token();
+        domain = pg_read_domain();
+    }
+    if (syntax_error) return domain;
+    if (pg_sort(domain) != PG_IS_SET && pg_sort(domain) != PG_IS_POINTS && pg_sort(domain) != PG_IS_DOMAIN && pg_sort(domain) != PG_IS_SUBGROUPS) { syntax("a quantifier ranges over a set"); return domain; }
+    PermSort sort = pg_element(pg_sort(domain));
+    for (int i = 0; i < count; i++) slot[i] = pg_bind(names[i], sort, domain->ambient);
+    PermNode *node = pg_read_unary();
+    pg_depth -= count;
+    for (int i = count - 1; i >= 0; i--) {
+        node = pg_node(kind, domain, node);
+        node->slot = slot[i];
+    }
+    return node;
+}
+
+/* unaria := (\lnot | \neg) unaria | quantificatore | '(' formula ')' | atomo
+ *
+ * Ogni nodo letto qui ricorda il suo testo, per la dimostrazione scritta. */
+static PermNode *pg_read_unary(void) {
+    const char *from = token.start;
+    PermNode *node;
+    if (pg_command("lnot neg")) {
+        next_token();
+        node = pg_node(PG_NOT, pg_read_unary(), NULL);
+    } else if (pg_command("forall exists")) node = pg_read_quantifier();
+    else {
+        node = NULL;
+        if (token.kind == T_OPEN && !pg_cycle_ahead() && !pg_named_ahead()) {
+            /* Una formula tra parentesi, se dopo la chiusa viene ciò che
+             * segue una formula; altrimenti la parentesi è di un atomo. */
+            PermState start = pg_save();
+            next_token();
+            node = pg_read_formula();
+            if (!syntax_error && token.kind == T_CLOSE) {
+                next_token();
+                if (!pg_formula_follows()) node = NULL;
+            } else node = NULL;
+            if (!node) {
+                const char *problem = syntax_error, *where = syntax_where;
+                pg_restore(start);
+                node = pg_read_atom();
+                if (syntax_error && problem && where > syntax_where) { syntax_error = problem; syntax_where = where; }
+            }
+        } else node = pg_read_atom();
+    }
+    node->from = from;
+    node->length = (int)(consumed - from);
+    return node;
+}
+
+/* Il nodo del connettivo kind tra left e right, con il suo testo: va
+ * dall'inizio di left alla fine di ciò che è stato letto. La dimostrazione
+ * scritta cita le affermazioni con il loro testo, anche quando sono una
+ * disgiunzione o un'implicazione. */
+static PermNode *pg_join(PermKind kind, PermNode *left, PermNode *right) {
+    PermNode *node = pg_node(kind, left, right);
+    node->from = left->from;
+    node->length = (int)(consumed - left->from);
+    return node;
+}
+
+/* congiunzione, disgiunzione, implicazione, formula: le regole dei
+ * connettivi, dalla precedenza più alta alla più bassa. */
+static PermNode *pg_read_conjunction(void) {
+    PermNode *node = pg_read_unary();
+    while (pg_command("land wedge") && !syntax_error) {
+        next_token();
+        chain_link();
+        node = pg_join(PG_AND, node, pg_read_unary());
+    }
+    return node;
+}
+
+static PermNode *pg_read_disjunction(void) {
+    PermNode *node = pg_read_conjunction();
+    while (pg_command("lor vee") && !syntax_error) {
+        next_token();
+        chain_link();
+        node = pg_join(PG_OR, node, pg_read_conjunction());
+    }
+    return node;
+}
+
+static PermNode *pg_read_implication(void) {
+    PermNode *node = pg_read_disjunction();
+    if (pg_command("implies Rightarrow") && !syntax_error) {
+        next_token();
+        node = pg_join(PG_IMPLIES, node, pg_read_implication());
+    }
+    return node;
+}
+
+static PermNode *pg_read_formula(void) {
+    PermNode *node = pg_read_implication();
+    while (pg_command("iff Leftrightarrow") && !syntax_error) {
+        next_token();
+        chain_link();
+        node = pg_join(PG_IFF, node, pg_read_implication());
+    }
+    return node;
+}
+
+/* Ritorna 1 se il token corrente comincia una definizione: una lettera non
+ * legata seguita da '='. Non sposta nulla. */
+static int pg_defines(void) {
+    char name[PERM_NAME];
+    PermState here = pg_save();
+    int definition = pg_letter(name) && !syntax_error && pg_find(name) < 0 && is_char('=');
+    pg_restore(here);
+    return definition;
+}
+
+/* enunciato := [ ipotesi \implies ] formula
+ *
+ * Le ipotesi con le definizioni (vedi in testa al capitolo): ogni
+ * definizione diventa un nodo PG_LET che racchiude tutto ciò che segue;
+ * le altre ipotesi, unite da \land, diventano la premessa di
+ * un'implicazione, dentro le definizioni. Senza una definizione in testa
+ * l'enunciato è una formula qualsiasi. */
+static PermNode *pg_read_statement(void) {
+    PermState start = pg_save();
+    int parenthesis = token.kind == T_OPEN;
+    if (parenthesis) next_token();
+    if (!pg_defines()) { pg_restore(start); return pg_read_formula(); }
+
+    PermNode *lets[PERM_SLOTS], *hypothesis = NULL;
+    int count = 0;
+    for (;;) {
+        char name[PERM_NAME];
+        if (pg_defines()) {
+            pg_letter(name);
+            next_token();
+            int set = pg_starts_set();
+            PermNode *value = set ? pg_read_set() : pg_read_perm();
+            if (syntax_error) return value;
+            PermNode *let = pg_node(PG_LET, value, NULL);
+            let->slot = pg_bind(name, set ? pg_sort(value) : PG_IS_PERM, value->ambient);
+            pg_out->defined[let->slot] = 1;
+            lets[count++] = let;
+        } else {
+            /* La congiunzione delle ipotesi resta senza testo: tra
+             * un'ipotesi e l'altra possono stare definizioni, e la
+             * dimostrazione ne scrive le parti una per una. */
+            PermNode *condition = pg_read_unary();
+            hypothesis = hypothesis ? pg_node(PG_AND, hypothesis, condition) : condition;
+        }
+        if (syntax_error || !pg_command("land wedge")) break;
+        next_token();
+    }
+    if (syntax_error) return pg_node(PG_ID, NULL, NULL);
+    if (parenthesis) {
+        if (token.kind != T_CLOSE) { syntax("the parenthesis that closes the definitions is missing"); return pg_node(PG_ID, NULL, NULL); }
+        next_token();
+    }
+    if (!pg_command("implies Rightarrow")) { syntax("after the definitions \\implies and the claim are needed"); return pg_node(PG_ID, NULL, NULL); }
+    next_token();
+    PermNode *body = pg_read_formula();
+    if (hypothesis) body = pg_node(PG_IMPLIES, hypothesis, body);
+    for (int i = count - 1; i >= 0; i--) {
+        lets[i]->b = body;
+        body = lets[i];
+    }
+    return body;
+}
+
+/* Analizza text come enunciato sulle permutazioni (la grammatica è in testa
+ * al capitolo) e lo mette in *out. Ritorna 1 se riesce; altrimenti ritorna
+ * 0 e syntax_error dice perché. */
+static int parse_permutation_statement(const char *text, PermStatement *out) {
+    memset(out, 0, sizeof *out);
+    pg_out = out;
+    pg_depth = 0;
+    syntax_error = NULL;
+    cursor = text;
+    next_token();
+
+    /* Due cifre separate solo da spazi: LaTeX le stampa attaccate, come un
+     * numero solo (vedi in testa al capitolo). */
+    for (const char *p = text; *p; p++) {
+        const char *next = p + 1;
+        if (!isdigit((unsigned char)*p) || !isspace((unsigned char)*next)) continue;
+        while (isspace((unsigned char)*next)) next++;
+        if (isdigit((unsigned char)*next)) { syntax("two numbers written one after the other: the points of a cycle are separated by \\,"); return 0; }
+    }
+
+    out->root = pg_read_statement();
+    if (!syntax_error && token.kind != T_END) syntax("unexpected text after the statement");
+    if (out->degree == 0) out->degree = 1;
+    return syntax_error == NULL;
 }

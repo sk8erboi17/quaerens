@@ -133,7 +133,7 @@ class Case:
         if verdict == "R":
             if self.true:
                 out.append(("BUG", "refuted, but the thesis is a combination of the hypotheses"))
-            values = dict((name, Fr(v)) for name, v in re.findall(r"(\w) = (-?\d+(?:/\d+)?)", text.split("controesempio ", 1)[-1]))
+            values = dict((name, Fr(v)) for name, v in re.findall(r"(\w) = (-?\d+(?:/\d+)?)", text.split("counterexample ", 1)[-1]))
             if set(values) == set(self.vars) and (any(peval(h, values) != 0 for h in self.hyps) or peval(self.thesis, values) == 0):
                 out.append(("BUG", "the counterexample does not falsify the statement"))
         return out
@@ -156,7 +156,7 @@ def main():
     tally = {}
     for number, (case, text, line) in enumerate(zip(cases, texts, lines), 1):
         answer = line.split(". ", 1)[1]
-        verdict = "P" if answer.startswith("DIMOSTRATO") else "R" if answer.startswith("FALSO") else "N" if answer.startswith("NON DIMOSTRATO") else "U"
+        verdict = "P" if answer.startswith("PROVED") else "R" if answer.startswith("FALSE") else "N" if answer.startswith("NOT PROVED") else "U"
         key = ("true" if case.true else "false", verdict)
         tally[key] = tally.get(key, 0) + 1
         for severity, message in case.check(verdict, answer):

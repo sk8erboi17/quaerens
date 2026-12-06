@@ -96,7 +96,7 @@ def main():
                                r'\begin{document}\begin{enumerate}', *(item for item, _ in cases),
                                r'\end{enumerate}\end{document}']))
     run = subprocess.run([str(Path(executable).resolve()), str(data)], cwd=path, text=True, capture_output=True)
-    answers = re.findall(r'^\s*([0-9]+)\. RISOLTO .*?: (.*)$', run.stdout, re.M)
+    answers = re.findall(r'^\s*([0-9]+)\. SOLVED .*?: (.*)$', run.stdout, re.M)
     ok = len(answers) == len(cases) and run.returncode == 0
     for idx, value in answers:
         expected = cases[int(idx) - 1][1]

@@ -23,7 +23,7 @@ def run(binary, path):
 
 def kind(line):
     text = line.split(". ", 1)[1]
-    for word in ("DIMOSTRATO", "FALSO", "NON DIMOSTRATO", "NON SUPPORTATO"):
+    for word in ("PROVED", "FALSE", "NOT PROVED", "UNSUPPORTED"):
         if text.startswith(word):
             return word
     return "?"
@@ -41,9 +41,9 @@ def one(path):
 changes, total, warnings = {}, 0, 0
 with ThreadPoolExecutor(8) as pool:
     for path, (old, _), (new, raw) in pool.map(one, FILES):
-        if "ATTENZIONE" in raw or "Sanitizer" in raw or "runtime error" in raw:
+        if "WARNING" in raw or "Sanitizer" in raw or "runtime error" in raw:
             warnings += 1
-            print("WARNING in %s: %s" % (path, [l for l in raw.splitlines() if "ATTENZIONE" in l or "ERROR" in l or "runtime error" in l][:3]))
+            print("WARNING in %s: %s" % (path, [l for l in raw.splitlines() if "WARNING" in l or "ERROR" in l or "runtime error" in l][:3]))
         if old is None or new is None or len(old) != len(new):
             print("DIFFERENT SHAPE: %s (%s vs %s)" % (path, old and len(old), new and len(new)))
             continue
@@ -51,7 +51,7 @@ with ThreadPoolExecutor(8) as pool:
         for i, (a, b) in enumerate(zip(old, new)):
             total += 1
             ta, tb = a.split(". ", 1)[1], b.split(". ", 1)[1]
-            if ta.split(" (ignorato")[0] != tb.split(" (ignorato")[0]:
+            if ta.split(" (ignored")[0] != tb.split(" (ignored")[0]:
                 key = "%s -> %s" % (kind(a), kind(b))
                 changes.setdefault(key, []).append((path.split("/")[-1], i + 1, ta[:110], tb[:110], items[i][:200] if i < len(items) else ""))
 print("%d statements compared, %d files with warnings" % (total, warnings))

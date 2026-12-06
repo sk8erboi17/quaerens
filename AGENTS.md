@@ -1,37 +1,49 @@
 # AGENTS.md
 
-Istruzioni per gli agenti che lavorano su questo repository.
+Instructions for the agents that work on this repository.
 
-## Regola sulla lingua: commenti in italiano, test in inglese
+## Language rule: comments in Italian, everything else in English
 
-- **Tutti i commenti nel codice sono scritti in italiano**: commenti di design, function comments, why/teacher/checklist/guide comments, banner dei capitoli. Vale anche per i commenti dentro i file di test.
-- **I test sono scritti in inglese**: nomi dei test, descrizioni, messaggi di errore e asserzioni.
-- Gli identificatori (variabili, funzioni, tipi) e i nomi dei file sono in inglese.
+- **Every comment in the code is written in Italian**: design comments, function comments, why/teacher/checklist/guide comments, chapter banners. This holds for the comments inside the test file too, and for the comments and docstrings of the scripts in `tools/fuzz/`.
+- **Everything else is in English**: identifiers (variables, functions, types) and file names; tests (test names, descriptions, error messages and assertions); everything the program prints or writes (verdicts, reasons, errors, the summary, the proof document, the text in the plots); the documentation (`README.md`, `INSTRUCTION.md`, `README2.md`, this file); the descriptions of the data blocks in `tests/all.tex`; commit messages.
+- A new message of the program is written in English from the start. A comment is never translated into English, and English text is never written as a comment to dodge the rule.
 
-## Regola di struttura: cinque file `.c`, ognuno organizzato come un libro
+## Input rule: the program reads only the formal notation
 
-Il codice vive in **cinque file sorgente**, uno per responsabilità:
+The program reads statements written in the formal notation specified in `INSTRUCTION.md`: LaTeX formulas with explicit quantifiers, such as `\forall n \in \mathbb{N}\ (n \ge 5 \implies 2^{n} > n^{2})`. It does not read prose, in any language: no "for every integer $n \ge 1$" after a formula, no "Let ... Then ...", no predicates written in words ("is even", "divides"). The section labels of a function study (`\item[Domain]`, `\item[First derivative]`, in English) are the structure of the document, not mathematics, and stay.
 
-- `main.c`: il **motore**. Tutto ciò che cerca, calcola, decide e ricontrolla sta qui, insieme a `main()`.
-- `parser.c`: la **lettura del LaTeX**. Trasforma il testo in alberi (espressioni, enunciati sugli insiemi, enunciati con quantificatori, insiemi di soluzioni) e trova gli `\item` di un file `.tex`. Non contiene regole di dimostrazione.
-- `output.c`: la **generazione del documento finale**. Scrive il `.tex` con enunciati, dimostrazioni, soluzioni e grafici, e lo fa compilare in PDF. Non decide nulla: riporta ciò che il motore ha stabilito.
-- `plot.c`: i **grafici**. Un piccolo matplotlib riscritto in C, che disegna figure e le scrive in PDF da solo (vedi la regola sui grafici, più sotto).
-- `checker.c`: il **verificatore indipendente** dei certificati (vedi la regola sul verificatore, più sotto).
+- **An exercise from a book is formalized by whoever transcribes it.** When an exercise comes from a book, a photo or any other source and is written in prose, the AI that transcribes it (Claude, ChatGPT or any other agent) writes it in the formal notation, following `INSTRUCTION.md`, before it enters `tests/all.tex` or is given to the program. Every hypothesis and every quantifier of the prose must appear in the formula: the domain of each letter, the base case of an induction, the conditions on parameters.
+- **The formalization must be faithful.** It says exactly what the book says, no more and no less; if the book's wording is ambiguous, the formalization chooses the reading the book's answer confirms, and the choice is recorded in the block's introduction. The original wording may be kept in a LaTeX comment (`% ...`) above the item, for reference.
+- **What the notation cannot express does not enter in prose.** If an exercise cannot be written in the formal notation, the notation is extended (in `parser.c` and `INSTRUCTION.md` together, with tests), or the exercise waits and is listed among those not yet handled. The reader never grows a prose form again.
 
-Non creare altri `.c` né header separati, salvo richiesta esplicita.
+## Structure rule: seven `.c` files, each organized like a book
 
-Come stanno insieme:
+The code lives in **seven source files**, one per responsibility:
 
-- **Un solo comando di compilazione.** `main.c` include gli altri quattro, ognuno nel punto in cui serve. Nessun altro file include qualcosa.
-- **Due file indipendenti: `checker.c` e `plot.c`.** Usano solo la libreria standard C, non sanno nulla del resto del programma e si compilano da soli. I loro nomi hanno un prefisso (`ck_`, `pl_`) per non scontrarsi con quelli del programma, e `main.c` ne usa solo l'interfaccia. `checker.c` è indipendente perché chi controlla una dimostrazione non deve condividere codice con chi l'ha prodotta; `plot.c` perché disegnare non ha niente a che fare con la matematica degli enunciati.
-- **Due volumi dello stesso libro: `parser.c` e `output.c`.** Non sono programmi a sé: `main.c` li include nel punto giusto, e usano ciò che `main.c` ha già presentato sopra quel punto (errori, memoria, numeri esatti; per `output.c` anche il verdetto). La numerazione dei capitoli è una sola per `main.c`, `parser.c` e `output.c`, perché commenti, test e README citano le regole per numero (17d, 18p): un capitolo che cambia file conserva il suo numero.
-- **Ogni cosa nel suo file.** Una regola nuova della grammatica va in `parser.c`, una regola di dimostrazione in `main.c`, un modo nuovo di scrivere il risultato in `output.c`, una primitiva di disegno in `plot.c`. Se per aggiungere una cosa bisogna toccare il file sbagliato (il lettore che decide un enunciato, il documento che ricalcola un risultato, il grafico che conosce le disequazioni), l'astrazione è sbagliata.
+- `main.c`: **Quaerens Math**, the engine of mathematics. Everything that searches, computes, decides and checks again lives here, together with `main()`.
+- `cs.c`: **Quaerens CS**, the engine of programs. It reads Hoare triples about programs written in its own small language, computes their verification conditions, has Quaerens Math prove them, and runs the programs with exact integers to look for an input that breaks the promise (see the programs rule below).
+- `core.c`: the **common foundations** of the engines: errors, working memory, exact numbers (chapters 2 and 3). It knows nothing of statements: no LaTeX, no trees, no proof rules.
+- `parser.c`: the **reading of the LaTeX**. It turns the text into trees (expressions, statements about sets, statements with quantifiers, solution sets) and finds the `\item`s of a `.tex` file. It contains no proof rules.
+- `output.c`: the **generation of the final document**. It writes the `.tex` with statements, proofs, solutions and plots, and has it compiled into a PDF. It decides nothing: it reports what the engine established.
+- `plot.c`: the **plots**. A small matplotlib rewritten in C, which draws figures and writes them to PDF by itself (see the plot rule below).
+- `checker.c`: the **independent checker** of the certificates (see the checker rule below).
 
-Ognuno dei file si legge dall'inizio alla fine come un libro, quindi va diviso in **capitoli/paragrafi** nell'ordine in cui un lettore ne ha bisogno:
+Do not create other `.c` files or separate headers unless explicitly asked.
 
-1. **Commento di design in testa al file** (vedi sotto): cosa fa il programma, come, e perché con queste scelte.
-2. **Indice dei capitoli**, in un commento, subito dopo il commento di design.
-3. **Capitoli numerati**, ognuno aperto da un banner ben visibile, ad esempio:
+How they fit together:
+
+- **One compiler command per engine.** `main.c` includes `core.c`, `parser.c`, `output.c`, `plot.c` and `checker.c`, each at the point where it is needed. `cs.c` includes `main.c` (and with it the rest) at its top, renaming its `main()`; when `main.c` is already there, as in the tests, `cs.c` recognizes it from the macro `QUAERENS_MATH` and does not include it again. No other file includes anything.
+- **Two independent programs: `checker.c` and `plot.c`.** They use only the C standard library, know nothing of the rest of the program and compile on their own. Their names carry a prefix (`ck_`, `pl_`) so as not to clash with the program's, and `main.c` uses only their interface. `checker.c` is independent because whoever checks a proof must not share code with whoever produced it; `plot.c` because drawing has nothing to do with the mathematics of the statements.
+- **One independent library: `core.c`.** It uses only the C standard library and compiles on its own (its test, chapter 27 of `tests/all_tests.c`, compiles with it alone), but it is not a program: it has no `main()`, and `main.c` includes it where its two chapters stood. Its names carry no prefix, because they are the common vocabulary of the engines (`fail`, `arena_alloc`, `frac_add`). `checker.c` does not include it: the checker keeps its own arithmetic.
+- **Two volumes of the same book: `parser.c` and `output.c`.** They are not programs of their own: `main.c` includes them at the right point, and they use what `main.c` and `core.c` have already presented above that point (errors, memory, exact numbers; for `output.c` the verdict too). The chapter numbering is one for `main.c`, `core.c`, `parser.c` and `output.c`, because comments, tests and READMEs cite the rules by number (17d, 18p): a chapter that changes file keeps its number.
+- **The second engine uses the first, never the other way round.** `cs.c` calls Quaerens Math through `prove()` and uses the reading functions of `parser.c` and the exact numbers of `core.c`; `main.c` knows nothing of programs. All the names of `cs.c` carry the prefix `cs_` (types `Cs`, constants `CS_`), so as not to clash with those of `main.c` and of the tests, which include both. Its chapters are numbered on their own (C1, C2, ...).
+- **Everything in its own file.** A new grammar rule goes in `parser.c`, a proof rule in `main.c`, a new way of writing the result in `output.c`, a drawing primitive in `plot.c`, something every engine needs before knowing what it proves (an error, memory, an exact number) in `core.c`, a construct of the program language or a rule about programs in `cs.c`. If adding something requires touching the wrong file (the reader deciding a statement, the document recomputing a result, the plot knowing about inequalities, `core.c` knowing about statements), the abstraction is wrong.
+
+Each file reads from beginning to end like a book, so it is divided into **chapters/paragraphs** in the order a reader needs them:
+
+1. **Design comment at the top of the file** (see below): what the program does, how, and why with these choices.
+2. **Table of contents of the chapters**, in a comment, right after the design comment.
+3. **Numbered chapters**, each opened by a clearly visible banner, for example:
 
 ```c
 /* =============================================================================
@@ -43,157 +55,168 @@ Ognuno dei file si legge dall'inizio alla fine come un libro, quindi va diviso i
  */
 ```
 
-4. Ordine tipico dei capitoli: include e costanti → tipi e strutture dati → utilità di base → logica del dominio → I/O → `main()` in fondo. Le dipendenze vanno dall'alto verso il basso: un capitolo usa solo ciò che è già stato presentato sopra, così da non servire prototipi in avanti se non strettamente necessari. Vale anche tra i file: un volume incluso usa solo ciò che in `main.c` sta sopra la riga che lo include, e il suo commento di design dice che cosa.
-5. Dentro ogni capitolo, il codice è diviso in **paragrafi**: gruppi di istruzioni correlate separati da una riga vuota e introdotti da un commento (guide comment).
+4. Typical chapter order: includes and constants → types and data structures → basic utilities → domain logic → I/O → `main()` at the bottom. Dependencies go from top to bottom: a chapter uses only what has already been presented above, so that forward prototypes are not needed unless strictly necessary. This holds between files too: an included volume uses only what stands in `main.c` above the line that includes it, and its design comment says what.
+5. Inside each chapter, the code is divided into **paragraphs**: groups of related statements separated by a blank line and introduced by a comment (guide comment).
 
-Quando aggiungi codice, mettilo nel capitolo giusto. Se non esiste un capitolo adatto, creane uno nuovo e aggiorna l'indice.
+When you add code, put it in the right chapter. If no suitable chapter exists, create a new one and update the table of contents.
 
-## Regola sul verificatore: `checker.c` resta piccolo e indipendente
+## Checker rule: `checker.c` stays small and independent
 
-Quando il motore dimostra un enunciato scrive, dove può, un **certificato**: un testo in un linguaggio piccolo e fisso che contiene l'enunciato e i pochi dati che servono a ricontrollare la dimostrazione. `checker.c` legge il certificato e lo accetta o lo respinge. Trovare una dimostrazione è difficile, controllarla è facile: per questo il verificatore può essere piccolo, e ci si può fidare di lui più che del motore.
+When the engine proves a statement it writes, where it can, a **certificate**: a text in a small, fixed language that contains the statement and the few data needed to check the proof again. `checker.c` reads the certificate and accepts or rejects it. Finding a proof is hard, checking it is easy: that is why the checker can be small, and why it can be trusted more than the engine.
 
-- **Indipendenza.** `checker.c` usa solo la libreria standard C. Non include `main.c` e non usa nessuna sua funzione, tipo o variabile: ha la sua aritmetica, il suo lettore, i suoi polinomi. Deve compilarsi da solo, con `cc -std=c11 -O2 -Wall -Wextra -o checker checker.c`, e i suoi test (capitolo 25 di `tests/all_tests.c`) si compilano con lui soltanto, senza il resto del programma, proprio per garantirlo.
-- **La duplicazione è voluta.** Che in `main.c` e in `checker.c` ci siano due somme di polinomi è il punto, non un difetto, e così per il lettore: `checker.c` ha il suo, e non usa `parser.c`. La review non deve "eliminare la duplicazione" spostando codice dall'uno all'altro o in un file comune.
-- **Verso unico.** `main.c` può includere `checker.c` (così il progetto resta un solo comando di compilazione) e chiamarne solo la funzione d'ingresso, quella che riceve il testo di un certificato e un budget di lavoro, e risponde. Il budget è la sola cosa che chi chiama può regolare: dice quanto il verificatore è disposto a calcolare ricontrollando un modello, mai che cosa accetta; finito il budget la risposta è "non so controllarlo". `checker.c` non sa nulla di `main.c`, né di `parser.c`, `output.c` o `plot.c`. I suoi nomi hanno il prefisso `ck_`, per non scontrarsi con quelli del programma.
-- **Piccolo.** Nel verificatore entra solo ciò che serve a controllare, mai a cercare. Niente euristiche, niente tentativi: se per accettare un certificato servirebbe una ricerca, è il certificato che deve portare con sé il risultato della ricerca. Fa eccezione ciò che si decide con un conto finito e completo, che il verificatore può fare da sé: un enunciato sugli insiemi provando tutte le regioni vuote o no, un polinomio che non si annulla provando gli interi fino al limite delle radici. Il perché il conto è completo va scritto in un teacher comment.
-- **Mai indebolirlo per far passare un certificato.** Se il verificatore respinge il certificato di una dimostrazione, si corregge il motore, o si arricchisce il certificato. Una regola nuova entra nel verificatore solo con la sua giustificazione matematica scritta in un teacher comment, e con i test che mostrano che i certificati sbagliati restano respinti.
-- **Tre risposte.** Il verificatore risponde "accettato", "respinto" (un controllo è fallito) oppure "non so controllarlo" (il certificato usa qualcosa che non conosce, i numeri sono troppo grandi, o il budget di lavoro è finito). La terza non è un sì.
-- **Che cosa certifica, va detto.** Il commento di design di `checker.c` enuncia con precisione il teorema che un certificato accettato dimostra, comprese le ipotesi (per esempio "dove i due membri sono definiti"). Il motore non deve presentare come certificato più di questo.
+- **Independence.** `checker.c` uses only the C standard library. It does not include `main.c` and uses none of its functions, types or variables: it has its own arithmetic, its own reader, its own polynomials. It must compile on its own, with `cc -std=c11 -O2 -Wall -Wextra -o checker checker.c`, and its tests (chapter 25 of `tests/all_tests.c`) compile with it alone, without the rest of the program, precisely to guarantee this.
+- **The duplication is intended.** That `main.c` and `checker.c` both have a sum of polynomials is the point, not a defect, and the same goes for the reader: `checker.c` has its own and does not use `parser.c`. A review must not "remove the duplication" by moving code from one to the other or into a shared file.
+- **One direction only.** `main.c` may include `checker.c` (so the project stays a single compiler command) and call only its entry function, the one that receives the text of a certificate and a work budget, and answers. The budget is the only thing the caller can set: it says how much the checker is willing to compute when checking a model again, never what it accepts; when the budget runs out the answer is "cannot check it". `checker.c` knows nothing of `main.c`, nor of `parser.c`, `output.c` or `plot.c`. Its names carry the prefix `ck_`, so as not to clash with the program's.
+- **Small.** Only what is needed to check enters the checker, never what is needed to search. No heuristics, no attempts: if accepting a certificate would require a search, it is the certificate that must carry the result of the search with it. The exception is what is decided by a finite and complete computation, which the checker can do by itself: a statement about sets by trying every region empty or not, a polynomial that does not vanish by trying the integers up to the root bound. Why the computation is complete must be written in a teacher comment.
+- **Never weaken it to let a certificate through.** If the checker rejects the certificate of a proof, the engine is fixed, or the certificate is enriched. A new rule enters the checker only with its mathematical justification written in a teacher comment, and with tests showing that wrong certificates are still rejected.
+- **Three answers.** The checker answers "accepted", "rejected" (a check failed) or "cannot check it" (the certificate uses something it does not know, the numbers are too large, or the work budget ran out). The third is not a yes.
+- **What it certifies must be stated.** The design comment of `checker.c` states precisely the theorem that an accepted certificate proves, including the hypotheses (for example "where both sides are defined"). The engine must not present as certified more than that.
 
-## Regola sui grafici: `plot.c`, un piccolo matplotlib in C
+## Plot rule: `plot.c`, a small matplotlib in C
 
-Quando il motore risolve un esercizio in una variabile reale, il programma ne fa anche il **grafico**, e lo fa con il proprio codice: `plot.c` è una riscrittura minimale, in C, di ciò che di matplotlib serve qui. Non si usa matplotlib, né Python, né nessun'altra libreria.
+When the engine solves an exercise in one real variable, the program also draws its **plot**, and does so with its own code: `plot.c` is a minimal rewrite, in C, of the part of matplotlib needed here. Neither matplotlib, nor Python, nor any other library is used.
 
-- **Indipendente e senza dipendenze.** `plot.c` usa solo la libreria standard C, senza `math.h` (così non serve mai `-lm`), e si compila da solo: il suo test (capitolo 26 di `tests/all_tests.c`) si compila con lui soltanto, senza `main.c` e con `-Wall -Wextra -Werror`, proprio per garantirlo. Non include nulla del programma e non sa che cosa sia un enunciato.
-- **Scrive il PDF da sé.** Una figura diventa una pagina di un PDF vettoriale, scritto byte per byte: oggetti, flussi di disegno, tabella dei riferimenti. Solo i font standard dei PDF, che non vanno incorporati. Nessuna compressione, nessuna data: le stesse chiamate danno lo stesso file, byte per byte, e i test lo controllano.
-- **L'interfaccia ricalca matplotlib**, con il prefisso `pl_`: una figura, i suoi pannelli, e su ogni pannello linee (`pl_plot`), rette (`pl_axhline`, `pl_axvline`), fasce (`pl_axvspan`), punti pieni e vuoti (`pl_marker`), legenda, tacche e titoli; `pl_pdf_savefig` aggiunge la pagina. Chi conosce matplotlib deve riconoscerla. Si aggiunge una funzione solo quando un grafico del programma ne ha bisogno.
-- **Il grafico non contiene matematica del dominio.** Che cosa disegnare lo decide il motore, in `main.c`: `plot.c` riceve numeri, colori e scritte.
-- **Che cosa mostra il grafico di un esercizio.** Un pannello per ogni confronto della condizione, con le curve dei due membri; le fasce dove quel confronto **è verificato**; una retta tratteggiata dove un membro non è definito (il **campo di esistenza**); in fondo la retta dei numeri con l'**insieme delle soluzioni** di tutta la condizione, con gli estremi pieni se compresi e vuoti se esclusi, e i punti critici sulle tacche.
-- **Il grafico illustra, non dimostra.** Fasce, punti esclusi ed estremi vengono dalla tabella dei segni, cioè da conti esatti già ricontrollati; nel grafico i numeri in virgola mobile servono solo a tracciare le curve e non decidono mai nulla. Se una riga della tabella non è stata confermata dal controllo indipendente, il grafico non si fa.
-- **I PDF dei grafici sono risultati, non sorgenti**: stanno accanto al documento che li include, mai nel repository.
+- **Independent and without dependencies.** `plot.c` uses only the C standard library, without `math.h` (so `-lm` is never needed), and compiles on its own: its test (chapter 26 of `tests/all_tests.c`) compiles with it alone, without `main.c` and with `-Wall -Wextra -Werror`, precisely to guarantee this. It includes nothing of the program and does not know what a statement is.
+- **It writes the PDF by itself.** A figure becomes a page of a vector PDF, written byte by byte: objects, drawing streams, cross-reference table. Only the standard PDF fonts, which need not be embedded. No compression, no date: the same calls give the same file, byte for byte, and the tests check it.
+- **The interface follows matplotlib**, with the prefix `pl_`: a figure, its panels, and on each panel lines (`pl_plot`), straight lines (`pl_axhline`, `pl_axvline`), bands (`pl_axvspan`), filled and hollow points (`pl_marker`), legend, ticks and titles; `pl_pdf_savefig` adds the page. Whoever knows matplotlib must recognize it. A function is added only when a plot of the program needs it.
+- **The plot contains no mathematics of the domain.** What to draw is decided by the engine, in `main.c`: `plot.c` receives numbers, colors and labels.
+- **What the plot of an exercise shows.** One panel for each comparison of the condition, with the curves of the two sides; bands where that comparison **holds**; a dashed line where a side is not defined (the **domain**); at the bottom the number line with the **solution set** of the whole condition, with the endpoints filled if included and hollow if excluded, and the critical points on the ticks.
+- **The plot illustrates, it does not prove.** Bands, excluded points and endpoints come from the sign table, that is from exact computations already checked; in the plot floating-point numbers only serve to trace the curves and never decide anything. If a row of the table was not confirmed by the independent check, no plot is made.
+- **The PDFs of the plots are results, not sources**: they stay next to the document that includes them, never in the repository.
 
-## Regola sul risolvere: una soluzione è un risultato da ricontrollare
+## Solving rule: a solution is a result to be checked again
 
-Il programma non si limita a confermare il risultato scritto su un libro: **risolve**. Un enunciato della forma `\{x \in \mathbb{R} \mid condizione\}` chiede l'insieme delle soluzioni, e il verdetto è `RISOLTO`, con le soluzioni scritte come nei libri (`x < -3 \lor x \ge 2`). Lo stesso vale per `\{x \in \mathbb{Z} \mid condizione\}` con una condizione fatta di congruenze, che ha per soluzioni delle classi di resto (`x \equiv 16 \pmod{36}`): lì il metodo generale è provare tutti i resti, e le regole qui sotto valgono allo stesso modo. Con un parametro, `\forall a \in \mathbb{R}\ \{x \in \mathbb{R} \mid condizione\}`, le soluzioni sono un elenco di casi sul parametro, e ciò che si scrive va riletto in ogni caso.
+The program does not merely confirm the result printed in a book: it **solves**. A statement of the form `\{x \in \mathbb{R} \mid condition\}` asks for the solution set, and the verdict is `SOLVED`, with the solutions written as books write them (`x < -3 \lor x \ge 2`). The same holds for `\{x \in \mathbb{Z} \mid condition\}` with a condition made of congruences, whose solutions are residue classes (`x \equiv 16 \pmod{36}`): there the general method is to try every remainder, and the rules below apply in the same way. With a parameter, `\forall a \in \mathbb{R}\ \{x \in \mathbb{R} \mid condition\}`, the solutions are a list of cases on the parameter, and what is written must be read back in every case.
 
-- **Con il metodo generale.** Le soluzioni si leggono dalla tabella dei segni, lo stesso metodo che decide gli enunciati `\forall x \in \mathbb{R}\ (\ldots)`. Nessuna formula risolutiva per un tipo di esercizio, nessun caso riconosciuto dalla forma.
-- **Ciò che si consegna va riletto.** Le soluzioni scritte vengono rilette dal lettore del programma e confrontate con la tabella in ogni riga razionale: un `<` al posto di un `\le` è un errore come una dimostrazione sbagliata. Le soluzioni di una condizione periodica, scritte con un intero `k` (`x = \frac{\pi}{6} + 2k\pi`), si rileggono come "esiste `k` intero" e si confrontano con la condizione in molti valori e negli estremi scritti. Dove la rilettura non si può fare (una radice senza scrittura con i radicali) il verdetto lo dice.
-- **Soluzioni sbagliate nei test.** Per ogni tipo di esercizio risolto, in `tests/` ci sono gli enunciati `\forall x\ (\text{condizione} \iff \text{soluzioni})` con le soluzioni giuste, che devono essere dimostrati, e quelli con soluzioni sbagliate di poco (un estremo spostato, un estremo compreso al posto di uno escluso, un pezzo dimenticato), che devono essere dichiarati falsi.
-- **I risultati dei libri sono dati.** Gli esercizi con il risultato stampato entrano nei test come enunciati; se il programma e il libro non sono d'accordo si capisce chi ha ragione con un terzo conto, e non si corregge il motore per far tornare un risultato.
+- **With the general method.** The solutions are read from the sign table, the same method that decides the statements `\forall x \in \mathbb{R}\ (\ldots)`. No solving formula for one type of exercise, no case recognized by its shape.
+- **What is delivered is read back.** The written solutions are read back by the program's reader and compared with the table in every rational row: a `<` instead of a `\le` is an error just like a wrong proof. The solutions of a periodic condition, written with an integer `k` (`x = \frac{\pi}{6} + 2k\pi`), are read back as "there is an integer `k`" and compared with the condition at many values and at the written endpoints. Where reading back is not possible (a root that cannot be written with radicals) the verdict says so.
+- **Wrong solutions in the tests.** For each type of exercise solved, `tests/` contains the statements `\forall x\ (\text{condition} \iff \text{solutions})` with the right solutions, which must be proved, and those with solutions slightly wrong (an endpoint moved, an endpoint included instead of excluded, a piece forgotten), which must be declared false.
+- **The books' results are data.** Exercises with a printed result enter the tests as statements; if the program and the book disagree, who is right is settled with a third computation, and the engine is not changed to make a result come out.
 
-## Regola sulle dipendenze: nessuna dipendenza esterna
+## Programs rule: `cs.c` proves through Quaerens Math and runs to refute
 
-**Non introdurre dipendenze esterne**, a meno che l'utente non le richieda esplicitamente. Questo vale per librerie di terze parti, framework, strumenti di build aggiuntivi e codice copiato da altri progetti.
+Quaerens CS decides Hoare triples, `\{P\}\ C\ \{Q\}` (partial correctness) and `[P]\ C\ [Q]` (total correctness), about programs written in its own language: assignments, sequences, `\mathbf{if}`, `\mathbf{while}` with invariant and measure, `\mathbf{assert}` and `\mathbf{assume}`, over integer letters. The notation is specified in `INSTRUCTION.md`.
 
-- Usa solo la libreria standard C (e, se necessario, la libreria matematica `-lm`).
-- Se ti serve una funzionalità mancante, scrivila nel file: una versione piccola e adatta al caso d'uso vale più di una libreria generica.
-- Se pensi che una dipendenza sia davvero necessaria, **fermati e chiedilo all'utente** spiegando perché, invece di aggiungerla.
-- Il progetto deve compilarsi con un solo comando del compilatore, `cc -std=c11 -O2 -o mathresearcher main.c` (`main.c` include `parser.c`, `output.c`, `plot.c` e `checker.c`). Il verificatore si compila anche da solo, con `cc -std=c11 -O2 -o checker checker.c`.
-- Il compilatore LaTeX, chiamato da `output.c` per ottenere il PDF del documento finale, resta l'unica cosa esterna su cui il programma si appoggia: senza, il documento `.tex` viene scritto lo stesso. Non aggiungerne altre: i grafici, in particolare, li scrive `plot.c`.
+- **Its own language, no real one.** The language does not depend on C or on any other programming language or compiler, like the mathematics of the books. A new construct enters the language in `cs.c` and `INSTRUCTION.md` together, with tests.
+- **It proves nothing by itself.** The verification conditions are computed from the program (Nipkow–Klein, *Concrete Semantics*, 12.4) and each one is proved by `prove()` as a statement of Quaerens Math. `PROVED` requires that every condition has a certificate accepted by `checker.c`; a condition proved without a certificate leaves the triple `NOT PROVED`. If a missing proof rule is needed, it goes in `main.c`, as a general rule of arithmetic, never as a rule about programs.
+- **Every written condition is read back.** The text given to Quaerens Math is read again by the reader of `cs.c` and compared with the computed condition: a forgotten bracket would prove another statement.
+- **`FALSE` only with a run.** A triple is false only with an input from which the exact execution (the integers of `core.c`) really ends with the postcondition false, an assertion failing or a letter leaving its set. The input is written in the verdict and can be run again. A false condition is not enough: it may say that the invariant is wrong, not the program; and a run that exceeds its step bound proves nothing, since it might end later.
+- **Runs check the proofs.** The programs are also run on a window of small inputs: if every condition is certified but a run breaks the promise, one of the two parts is wrong, the verdict is `NOT PROVED` and the step counts as unjustified.
+- **Tests.** For each construct, `tests/all.tex` contains valid triples that must be proved, false triples that must be refuted by a run, and wrong annotations (an invariant too weak, a measure that does not decrease) that must stay `NOT PROVED`.
 
-## Regola sugli strumenti di fuzz: `tools/fuzz/`, fuori dal programma e dai test
+## Dependency rule: no external dependencies
 
-`tools/fuzz/` contiene script Python che generano enunciati e certificati a caso e confrontano le risposte del programma con un **oracolo indipendente**: un secondo modo di stabilire la verità, scritto nello script, che non chiama mai il programma per decidere.
+**Do not introduce external dependencies** unless the user explicitly asks for them. This applies to third-party libraries, frameworks, additional build tools and code copied from other projects.
 
-- **Non sono né programma né test.** Il progetto si compila e i test girano senza Python. È un'eccezione dichiarata alla regola "solo C", come il compilatore LaTeX per i PDF: non aggiungerne altre senza chiedere.
-- **Solo libreria standard di Python 3.** Niente pacchetti da installare. Si lanciano con `python3 -I`, e l'uso è scritto in testa a ogni script.
-- **Il fuzz trova, i test fissano.** Un errore trovato da uno script diventa un test in `tests/all_tests.c`, con l'enunciato o il certificato come dato. Uno script non sostituisce un test.
-- **Quando usarli.** Dopo una modifica al motore o al verificatore, con semi nuovi. Una riga `BUG` vuol dire che il programma ha dimostrato un falso, o che il verificatore ha accettato un certificato falso: è il caso più grave, e va corretto prima di tutto il resto. `SUSPECT` vuol dire che l'oracolo non è riuscito a confermare nella sua finestra di numeri: va guardato a mano.
-- **L'oracolo resta indipendente.** Non si corregge un oracolo copiandovi il ragionamento del motore: se i due non sono d'accordo, si capisce chi ha ragione con un terzo conto.
-- I file che gli script producono (enunciati, certificati, risultati) vanno in una cartella di lavoro data come argomento, mai dentro il repository.
+- Use only the C standard library (and, if necessary, the math library `-lm`).
+- If you need a missing feature, write it in the file: a small version suited to the use case is worth more than a generic library.
+- If you think a dependency is really necessary, **stop and ask the user**, explaining why, instead of adding it.
+- Each engine must compile with a single compiler command: `cc -std=c11 -O2 -o mathresearcher main.c` (`main.c` includes `core.c`, `parser.c`, `output.c`, `plot.c` and `checker.c`) and `cc -std=c11 -O2 -o quaerens-cs cs.c` (`cs.c` includes `main.c`). The checker also compiles on its own, with `cc -std=c11 -O2 -o checker checker.c`.
+- The LaTeX compiler, called by `output.c` to obtain the PDF of the final document, remains the only external thing the program relies on: without it, the `.tex` document is written anyway. Do not add others: the plots, in particular, are written by `plot.c`.
 
-## Regola sul motore: sempre general-purpose, mai hardcoded
+## Fuzz tools rule: `tools/fuzz/`, outside the program and the tests
 
-Il **motore** è tutto ciò che esegue la **ricerca**, il **calcolo** e la **produzione del risultato finale**. Deve essere **general-purpose**. Non deve mai essere hardcoded né specifico per un problema, un teorema, un dataset o un esempio.
+`tools/fuzz/` contains Python scripts that generate random statements and certificates and compare the program's answers with an **independent oracle**: a second way of establishing the truth, written in the script, which never calls the program to decide.
 
-Questo vale per tutte e tre le parti: la ricerca non segue percorsi fissi verso una risposta nota, il calcolo non contiene formule valide solo per un caso, e il risultato finale viene prodotto dal metodo generale, mai scritto a mano o preconfezionato.
+- **They are neither program nor tests.** The project compiles and the tests run without Python. It is a declared exception to the "C only" rule, like the LaTeX compiler for the PDFs: do not add others without asking.
+- **Python 3 standard library only.** No packages to install. They are run with `python3 -I`, and the usage is written at the top of each script.
+- **Fuzzing finds, tests pin down.** An error found by a script becomes a test in `tests/all_tests.c`, with the statement or the certificate as data. A script does not replace a test.
+- **When to use them.** After a change to the engine or to the checker, with new seeds. A `BUG` line means that the program proved a falsehood, or that the checker accepted a false certificate: it is the most serious case, and must be fixed before anything else. `SUSPECT` means that the oracle could not confirm within its window of numbers: it must be looked at by hand.
+- **The oracle stays independent.** An oracle is not fixed by copying the engine's reasoning into it: if the two disagree, who is right is settled with a third computation.
+- The files the scripts produce (statements, certificates, results) go in a work folder given as an argument, never inside the repository.
 
-- Il motore non contiene conoscenza di casi particolari: niente `if` su un problema noto, niente costanti magiche legate a un esempio, niente scorciatoie che funzionano solo per un input specifico.
-- Ogni problema entra nel motore **come dato** (input, definizione, parametri), mai come codice nel motore. Se per supportare un nuovo problema devi modificare il motore, l'astrazione è sbagliata: correggila.
-- Se un caso particolare richiede logica propria, tienila **fuori dal motore**, in un capitolo separato del file (ad esempio "problemi/esempi"), che usa il motore attraverso la sua interfaccia generale.
-- Non barare sui test: un risultato ottenuto perché il motore "sa già" la risposta non vale. Il motore deve arrivarci con il metodo generale.
-- Quando una soluzione specifica sembra più comoda, chiediti quale regola generale la produce, e implementa quella. Documenta la scelta in un design comment.
-- In review verifica esplicitamente che nessun dettaglio specifico sia filtrato nel motore.
+## Engine rule: always general-purpose, never hardcoded
 
-## Regola sui file di testo richiesti: sempre `.tex`
+The **engine** is everything that performs the **search**, the **computation** and the **production of the final result**. It must be **general-purpose**. It must never be hardcoded or specific to a problem, a theorem, a dataset or an example.
 
-Quando l'utente chiede un file di testo (ad esempio "fammi un `.txt` di X del tipo Y" da mettere in `tests/`), l'agente **non produce un `.txt`: produce LaTeX**. I `.txt` non esistono più nel progetto. Se sono dati per i test, diventano un blocco di `tests/all.tex`.
+This holds for all three parts: the search does not follow fixed paths towards a known answer, the computation contains no formulas valid only for one case, and the final result is produced by the general method, never written by hand or prepackaged.
 
-- Un blocco di `tests/all.tex` si apre con la riga `% FILE: <nome>`, sta nella `\section` del suo dominio e ha una `\subsection` con il titolo, una breve introduzione (a che cosa serve, che cosa mette alla prova del motore, che risultato stampa il suo test) e un `\begin{enumerate}` con un `\item` per elemento, formula in `$\displaystyle ...$`.
-- Fuori dall'elenco non deve comparire `\item`: il lettore del programma prende per enunciato tutto ciò che segue un `\item`. Un blocco del corpo non contiene neppure `\end{document}`, che chiuderebbe il documento a metà. I dati che non sono esercizi (un documento di riferimento, un certificato lungo) stanno in fondo, dopo `\end{document}`, dove LaTeX non legge, conservati byte per byte.
-- Prima di aggiungere un blocco, leggi un blocco già presente nello stesso dominio e rispetta la stessa struttura.
-- La matematica è sempre in sintassi LaTeX, mai in Unicode o ASCII-art. Nessun pacchetto non standard.
-- Un file chiesto fuori dai test è un documento `article` completo con `amsmath`/`amssymb`, titolo, breve introduzione e lo stesso elenco.
-- Se il programma stesso produce documenti di output (ad esempio il risultato finale), usa la stessa convenzione `.tex`, scrivendoli con la sola libreria standard C: è il compito di `output.c`. I grafici non sono testo: sono pagine di un PDF scritto da `plot.c`, che il documento `.tex` include.
-- I certificati (opzione `--certificates`) non sono documenti: sono dati per `checker`, nella sua notazione, e stanno in un file `.cert`. Nei test i certificati sono scritti dentro i test del verificatore (capitolo 25 di `tests/all_tests.c`); uno troppo lungo per una stringa è un blocco in fondo a `tests/all.tex`, dopo `\end{document}`, dove LaTeX non legge.
+- The engine contains no knowledge of particular cases: no `if` on a known problem, no magic constants tied to an example, no shortcuts that work only for a specific input.
+- Every problem enters the engine **as data** (input, definition, parameters), never as code in the engine. If supporting a new problem requires changing the engine, the abstraction is wrong: fix it.
+- If a particular case needs logic of its own, keep it **outside the engine**, in a separate chapter of the file (for example "problems/examples"), which uses the engine through its general interface.
+- Do not cheat on the tests: a result obtained because the engine "already knows" the answer is worthless. The engine must get there with the general method.
+- When a specific solution looks more convenient, ask yourself which general rule produces it, and implement that. Document the choice in a design comment.
+- In review, check explicitly that no specific detail has leaked into the engine.
 
-## Regola sui test: in `tests/`, due file soli
+## Rule on requested text files: always `.tex`
 
-`tests/` contiene due file: `all_tests.c`, con tutti i test, e `all.tex`, con tutti i dati che i test leggono. L'agente scrive i test lì, mai accanto al sorgente principale e mai dentro un file `.c` del programma, e non aggiunge altri file a `tests/`.
+When the user asks for a text file (for example "make me a `.txt` of X of type Y" to put in `tests/`), the agent **does not produce a `.txt`: it produces LaTeX**. `.txt` files no longer exist in the project. If they are data for the tests, they become a block of `tests/all.tex`.
 
-- Il programma resta nei suoi cinque file; la regola sui file sorgente vale per il codice del programma, non per i test.
-- `all_tests.c` si legge come un libro, come i file del programma: un capitolo per dominio, e nel capitolo un paragrafo per test, una funzione `static int test_<nome>(void)` che ritorna 0 se il test è riuscito. Un test sta nel capitolo del dominio a cui appartiene il problema che verifica, non in un contenitore generico. Se serve un nuovo dominio, si aggiungono un capitolo e una `\section` di `all.tex`.
-- I test del motore stesso (ricerca, calcolo, produzione del risultato) stanno nel capitolo del motore, e verificano il comportamento generale senza riferirsi a un problema specifico.
-- `all.tex` è un documento LaTeX: una `\section` per dominio e un blocco per ogni insieme di dati (vedi la regola sui file di testo). Un test legge un blocco per nome con `read_domain_file()`; quando deve dare al programma il nome di un file, lo scrive con `place_data()` nella cartella temporanea in cui gira.
-- Il file si compila in tre modi (vedi il commento in testa): con il motore, e con `checker.c` da solo (`-DCHECKER_ALONE`) o `plot.c` da solo (`-DPLOT_ALONE`). Il comando da dare è uno, dalla cartella principale: `cc -std=c11 -O2 -Wall -Wextra -Werror -o /tmp/all_tests tests/all_tests.c && /tmp/all_tests`. Le altre due compilazioni le fa il lanciatore; con dei nomi (`limits/test_limits`) lancia solo quei test, con `--list` li elenca.
-- I test di `plot.c` (capitolo 26) controllano la struttura dei PDF scritti (ogni riferimento punta all'oggetto giusto, le lunghezze dei flussi sono vere), che le stesse chiamate diano lo stesso file, e che ogni primitiva lasci nel file il disegno atteso.
-- I test del verificatore (capitolo 25) usano solo `checker.c`: certificati giusti che devono essere accettati e, soprattutto, certificati sbagliati che devono essere respinti (un passo alterato, un numero cambiato, un enunciato diverso da quello dimostrato).
-- Un test nuovo va aggiunto anche alla tabella `tests[]` (capitolo 27), con la parte in cui si compila. Tutti i test stanno nello stesso file da compilare, quindi un nome definito a livello di file in un test non può esserlo anche in un altro: le funzioni uguali in più test stanno una volta sola nei capitoli 2 e 3, e un nome proprio di un test che un altro usa per altro porta il prefisso del test (`limit_check_requests`). Le macro di un test valgono solo nel suo paragrafo: alla fine ci sono i loro `#undef`.
-- I test non introducono dipendenze esterne: niente framework di test, solo C standard (asserzioni semplici e un codice di uscita diverso da zero in caso di fallimento). Il lanciatore e `place_data()` usano POSIX (`fork`, `waitpid`, `mkdir`, `chdir`), e solo loro.
-- I casi particolari vivono nei test, come dati forniti al motore. Non vanno mai copiati dentro il motore per far passare un test.
-- Servono anche test anti-regressione contro le false dimostrazioni (vedi la regola sulla correttezza), sempre nel dominio giusto.
-- Quando correggi un bug, aggiungi un test che lo riproduce. Nella review finale rieseguili tutti per escludere regressioni.
+- A block of `tests/all.tex` opens with the line `% FILE: <name>`, stands in the `\section` of its domain and has a `\subsection` with the title, a short introduction (what it is for, what it puts to the test in the engine, what result its test prints) and a `\begin{enumerate}` with one `\item` per element, the formula in `$\displaystyle ...$`, in the formal notation of `INSTRUCTION.md` (see the input rule).
+- Outside the list no `\item` may appear: the program's reader takes as a statement everything that follows an `\item`. A block of the body does not contain `\end{document}` either, which would close the document halfway. Data that are not exercises (a reference document, a long certificate) stay at the bottom, after `\end{document}`, where LaTeX does not read, preserved byte for byte.
+- Before adding a block, read a block already present in the same domain and follow the same structure.
+- Mathematics is always in LaTeX syntax, never in Unicode or ASCII art. No non-standard packages.
+- A file requested outside the tests is a complete `article` document with `amsmath`/`amssymb`, a title, a short introduction and the same list.
+- If the program itself produces output documents (for example the final result), it uses the same `.tex` convention, writing them with the C standard library only: that is the job of `output.c`. Plots are not text: they are pages of a PDF written by `plot.c`, which the `.tex` document includes.
+- Certificates (option `--certificates`) are not documents: they are data for `checker`, in its notation, and stand in a `.cert` file. In the tests, certificates are written inside the checker tests (chapter 25 of `tests/all_tests.c`); one too long for a string is a block at the bottom of `tests/all.tex`, after `\end{document}`, where LaTeX does not read.
 
-## Regola sulla correttezza: il motore non deve mai dimostrare il falso
+## Test rule: in `tests/`, two files only
 
-**Ogni volta** che lavori sul motore, o fai girare il motore su un enunciato, devi assicurarti che **non stia dimostrando qualcosa di falso**. Una "dimostrazione" di un'affermazione falsa è il peggior bug possibile, peggiore di un crash: il motore deve preferire non rispondere piuttosto che rispondere male.
+`tests/` contains two files: `all_tests.c`, with all the tests, and `all.tex`, with all the data the tests read. The agent writes the tests there, never next to the main source and never inside a `.c` file of the program, and adds no other files to `tests/`.
 
-- **Verifica indipendente del risultato:** ogni dimostrazione prodotta va controllata con un metodo diverso da quello che l'ha generata (ad esempio un controllo passo per passo di ogni deduzione, oppure una verifica numerica o esaustiva sui casi piccoli). Un risultato non verificato non è un risultato.
-- **Certificato:** dove il linguaggio dei certificati copre l'enunciato, il verdetto "dimostrato" richiede che `checker.c` abbia accettato il certificato. Un certificato respinto è un errore del motore: il verdetto diventa "non dimostrato", e l'enunciato diventa un test. Dove il linguaggio non arriva, il verdetto deve dire che il certificato manca.
-- **Test su enunciati falsi:** in `tests/` devono esistere enunciati **falsi** (controesempi noti, formule con un coefficiente sbagliato, disuguaglianze che valgono solo per certi `n`). Il motore deve rifiutarli o segnalare che non riesce a dimostrarli, mai "dimostrarli".
-- **Test anti-regressione:** oltre ai falsi generici, in `tests/` ci devono essere test anti-regressione che impediscono al motore di essere spinto, da una modifica futura, a provare qualcosa di falso. Ogni volta che il motore dimostra (o rischia di dimostrare) un falso, l'enunciato che lo ha causato diventa un test permanente che deve restare respinto. Questi test non si cancellano né si indeboliscono per far passare una modifica: se falliscono, si corregge il motore.
-- **Ogni passo deve essere giustificato:** il motore applica solo regole di deduzione valide e dichiara le ipotesi usate. Niente passaggi taciti, niente assunzioni non dichiarate, niente divisioni per zero o dominî ignorati.
-- **Nel dubbio, fallire onestamente:** se il motore non riesce a dimostrare un enunciato, restituisce "non dimostrato", non un esito positivo e non un tentativo spacciato per dimostrazione.
-- **I numeri in virgola mobile non decidono mai da soli.** Nel motore compaiono solo come estremi di intervalli allargati verso l'esterno a ogni operazione (capitolo 24 di `main.c`), che contengono di sicuro il numero vero: da un intervallo si ricava un segno o un ordine solo quando è certo, altrimenti la risposta è "non so". Servono a mettere in ordine numeri come `\ln 3` e `\frac{\pi}{6}` e a ricontrollare le righe di una tabella; un'uguaglianza non la dimostrano mai. Un confronto tra due `double` per decidere qualcosa è un errore.
-- **Dopo ogni modifica al motore:** riesegui tutti i test, enunciati falsi inclusi, e controlla che nessuno sia diventato "dimostrato". Una semplificazione o un'ottimizzazione che fa passare un falso è una regressione.
-- **Riportare con onestà:** nel riferire il risultato di una task, dì chiaramente cosa è stato verificato e come, e cosa no.
+- The program stays in its seven files; the source-file rule applies to the program's code, not to the tests.
+- `all_tests.c` reads like a book, like the program's files: one chapter per domain, and in the chapter one paragraph per test, a function `static int test_<name>(void)` that returns 0 if the test succeeded. A test stands in the chapter of the domain to which the problem it checks belongs, not in a generic container. If a new domain is needed, a chapter and a `\section` of `all.tex` are added.
+- The tests of the engine itself (search, computation, production of the result) stand in the engine's chapter, and check the general behavior without referring to a specific problem.
+- `all.tex` is a LaTeX document: one `\section` per domain and one block for each data set (see the rule on text files). A test reads a block by name with `read_domain_file()`; when it must give the program the name of a file, it writes it with `place_data()` in the temporary folder where it runs.
+- The file compiles in four ways (see the comment at its top): with the engine, and with `checker.c` alone (`-DCHECKER_ALONE`), `plot.c` alone (`-DPLOT_ALONE`) or `core.c` alone (`-DCORE_ALONE`). The command to give is one, from the main folder: `cc -std=c11 -O2 -Wall -Wextra -Werror -o /tmp/all_tests tests/all_tests.c && /tmp/all_tests`. The other three compilations are done by the launcher; with names (`limits/test_limits`) it runs only those tests, with `--list` it lists them.
+- The tests of `plot.c` (chapter 26) check the structure of the PDFs written (every reference points to the right object, the stream lengths are true), that the same calls give the same file, and that each primitive leaves the expected drawing in the file.
+- The checker tests (chapter 25) use only `checker.c`: right certificates that must be accepted and, above all, wrong certificates that must be rejected (an altered step, a changed number, a statement different from the one proved).
+- A new test must also be added to the `tests[]` table (chapter 28), with the part in which it compiles. All the tests are in the same file to compile, so a name defined at file level in one test cannot be defined in another too: functions shared by several tests stand once in chapters 2 and 3, and a name specific to a test that another uses for something else carries the test's prefix (`limit_check_requests`). The macros of a test hold only in its paragraph: at the end come their `#undef`s.
+- The tests introduce no external dependencies: no test framework, only standard C (simple assertions and a non-zero exit code on failure). The launcher and `place_data()` use POSIX (`fork`, `waitpid`, `mkdir`, `chdir`), and only they do.
+- Particular cases live in the tests, as data given to the engine. They are never copied into the engine to make a test pass.
+- Anti-regression tests against false proofs are needed too (see the correctness rule), always in the right domain.
+- When you fix a bug, add a test that reproduces it. In the final review run them all again to rule out regressions.
 
-## Regola sulla semplicità: codice minimale
+## Correctness rule: the engine must never prove a falsehood
 
-Scrivi il minimo codice che risolve il problema in modo corretto e leggibile.
+**Every time** you work on the engine, or run the engine on a statement, you must make sure that **it is not proving something false**. A "proof" of a false statement is the worst possible bug, worse than a crash: the engine must prefer not answering to answering wrongly.
 
-- Niente funzionalità non richieste, niente generalizzazioni "per il futuro", niente parametri o opzioni che nessuno usa.
-- Niente astrazioni premature: introduci una funzione, una struct o una macro solo quando elimina una duplicazione reale o rende il codice più chiaro.
-- Preferisci soluzioni semplici e dirette a quelle ingegnose. Se una soluzione semplice basta, dillo in un design comment (vedi sotto).
-- Meno righe non significa codice migliore: la leggibilità e i commenti non vanno sacrificati per accorciare.
+- **Independent check of the result:** every proof produced must be checked with a method different from the one that generated it (for example a step-by-step check of each deduction, or a numerical or exhaustive check on small cases). An unchecked result is not a result.
+- **Certificate:** where the certificate language covers the statement, the verdict "proved" requires that `checker.c` has accepted the certificate. A rejected certificate is an engine error: the verdict becomes "not proved", and the statement becomes a test. Where the language does not reach, the verdict must say that the certificate is missing.
+- **Tests on false statements:** `tests/` must contain **false** statements (known counterexamples, formulas with a wrong coefficient, inequalities that hold only for some `n`). The engine must reject them or report that it cannot prove them, never "prove" them.
+- **Anti-regression tests:** besides the generic false statements, `tests/` must contain anti-regression tests that prevent the engine from being pushed, by a future change, into proving something false. Every time the engine proves (or risks proving) a falsehood, the statement that caused it becomes a permanent test that must stay rejected. These tests are neither deleted nor weakened to let a change through: if they fail, the engine is fixed.
+- **Every step must be justified:** the engine applies only valid deduction rules and declares the hypotheses used. No tacit steps, no undeclared assumptions, no divisions by zero or ignored domains.
+- **When in doubt, fail honestly:** if the engine cannot prove a statement, it returns "not proved", not a positive outcome and not an attempt passed off as a proof.
+- **Floating-point numbers never decide on their own.** In the engine they appear only as endpoints of intervals widened outwards at each operation (chapter 24 of `main.c`), which surely contain the true number: a sign or an order is derived from an interval only when it is certain, otherwise the answer is "don't know". They serve to order numbers such as `\ln 3` and `\frac{\pi}{6}` and to check the rows of a table again; they never prove an equality. A comparison between two `double`s to decide something is an error.
+- **After every change to the engine:** run all the tests again, false statements included, and check that none has become "proved". A simplification or an optimization that lets a falsehood through is a regression.
+- **Report honestly:** when reporting the result of a task, say clearly what was checked and how, and what was not.
 
-## Review obbligatoria prima di completare una task
+## Simplicity rule: minimal code
 
-**Prima di dichiarare conclusa una task, rileggi tutto il codice che hai toccato** (e quello che lo circonda) e fai una review critica con due obiettivi:
+Write the minimum code that solves the problem correctly and readably.
 
-1. **Eliminare la complessità inutile**: codice morto, variabili e parametri non usati, casi speciali superflui, rami impossibili, indirezioni che non servono, duplicazioni.
-2. **Trovare dove astrarre meglio**: logica ripetuta che merita una funzione, responsabilità mescolate in un'unica funzione, nomi che non dicono cosa fanno, capitoli del file che non rispecchiano più il contenuto.
+- No features that were not asked for, no generalizations "for the future", no parameters or options that nobody uses.
+- No premature abstractions: introduce a function, a struct or a macro only when it removes a real duplication or makes the code clearer.
+- Prefer simple and direct solutions to clever ones. If a simple solution is enough, say so in a design comment (see below).
+- Fewer lines does not mean better code: readability and comments are not to be sacrificed for brevity.
 
-Vincoli della review, per non peggiorare le cose:
+## Mandatory review before completing a task
 
-- **Niente sub-ottimizzazione**: non rendere il codice più lento o più sprecone di memoria solo per semplificarlo, soprattutto nei cicli critici. Se una scelta meno semplice è motivata dalle prestazioni, lasciala e spiegala in un why comment.
-- **Niente regressioni**: ogni semplificazione o refactoring deve preservare il comportamento esistente. Dopo aver modificato, ricompila (senza warning) e riesegui i test o gli esempi disponibili, e confronta i risultati con quelli di prima.
-- Se non puoi verificare che un refactoring sia sicuro, non farlo e segnalalo all'utente.
-- Aggiorna commenti, indice dei capitoli e commento di design in base a ciò che la review ha cambiato.
+**Before declaring a task done, reread all the code you touched** (and the code around it) and do a critical review with two goals:
 
-## Regola sui commenti
+1. **Remove needless complexity**: dead code, unused variables and parameters, superfluous special cases, impossible branches, useless indirections, duplications.
+2. **Find where to abstract better**: repeated logic that deserves a function, responsibilities mixed in a single function, names that do not say what they do, chapters of the file that no longer reflect their content.
 
-I commenti sono parte del codice, non un'aggiunta. Scrivili per il lettore futuro (che può essere te stesso tra sei mesi): servono a **ridurre il carico cognitivo** e a spiegare ciò che il codice da solo non può dire. Un commento scritto bene è anche un test: se non riesci a spiegare un comportamento, probabilmente c'è un buco da sistemare.
+Constraints of the review, so as not to make things worse:
 
-Non basta "il codice si spiega da solo". Molti commenti non dicono *cosa* fa il codice, ma *perché* lo fa, o perché lo fa così invece che nel modo che sembrerebbe più naturale.
+- **No sub-optimization**: do not make the code slower or more wasteful of memory just to simplify it, especially in critical loops. If a less simple choice is motivated by performance, keep it and explain it in a why comment.
+- **No regressions**: every simplification or refactoring must preserve the existing behavior. After changing, recompile (without warnings) and run the available tests or examples again, and compare the results with those from before.
+- If you cannot verify that a refactoring is safe, do not do it and report it to the user.
+- Update comments, the table of contents and the design comment according to what the review changed.
 
-### Tipi di commento da scrivere
+## Comment rule
 
-1. **Function comments**: sopra ogni funzione (e macro, struct, blocco con interfaccia propria). Descrivono contratto, parametri, valore di ritorno, effetti collaterali, casi di errore. Chi legge il chiamante deve poter trattare la funzione come una scatola nera senza leggerne il corpo. Quando cambi la funzione, aggiorna il commento nello stesso momento.
+Comments are part of the code, not an addition. Write them for the future reader (who may be yourself in six months): they serve to **reduce the cognitive load** and to explain what the code alone cannot say. A well-written comment is also a test: if you cannot explain a behavior, there is probably a hole to fix.
 
-   **Ogni `struct` (e `enum`, `union`, `typedef`) deve avere un commento** che dice:
-   - **a quale astrazione serve**: quale concetto del dominio o del motore rappresenta e che ruolo ha nel programma;
-   - **a cosa si riferisce**: cosa indica un'istanza (es. "un'espressione", "uno stato di ricerca") e, campo per campo, cosa significa ogni membro, con unità, intervalli validi, invarianti e chi possiede la memoria puntata.
+"The code explains itself" is not enough. Many comments do not say *what* the code does, but *why* it does it, or why it does it this way instead of the way that would seem more natural.
+
+### Kinds of comment to write
+
+1. **Function comments**: above every function (and macro, struct, block with an interface of its own). They describe the contract, parameters, return value, side effects, error cases. Whoever reads the caller must be able to treat the function as a black box without reading its body. When you change the function, update the comment at the same time.
+
+   **Every `struct` (and `enum`, `union`, `typedef`) must have a comment** that says:
+   - **which abstraction it serves**: which concept of the domain or of the engine it represents and what role it has in the program;
+   - **what it refers to**: what an instance denotes (e.g. "an expression", "a search state") and, field by field, what each member means, with units, valid ranges, invariants and who owns the memory pointed to.
 
    ```c
    /* Rappresenta <astrazione>: <cosa indica una singola istanza>.
@@ -204,52 +227,53 @@ Non basta "il codice si spiega da solo". Molti commenti non dicono *cosa* fa il 
    };
    ```
 
-2. **Design comments**: in testa al file e all'inizio dei capitoli importanti. Spiegano l'approccio generale, gli algoritmi scelti, i trucchi usati e, se la soluzione sembra troppo semplice, quali alternative sono state considerate e perché questa basta. La semplicità deve risultare frutto di un ragionamento, non di pigrizia.
+2. **Design comments**: at the top of the file and at the start of important chapters. They explain the general approach, the algorithms chosen, the tricks used and, if the solution looks too simple, which alternatives were considered and why this one is enough. Simplicity must appear as the fruit of reasoning, not of laziness.
 
-3. **Why comments**: spiegano il motivo di un'istruzione anche quando *cosa* fa è ovvio. Obbligatori quando l'ordine delle operazioni è importante, quando una riga sembra spostabile ma non lo è, o quando c'è un vincolo non evidente (invarianti, stabilità numerica, casi limite, bug passati).
+3. **Why comments**: they explain the reason for a statement even when *what* it does is obvious. Mandatory when the order of operations matters, when a line looks movable but is not, or when there is a non-obvious constraint (invariants, numerical stability, edge cases, past bugs).
 
-4. **Teacher comments**: questo è un progetto di matematica. Quando il codice usa un concetto, un teorema, una formula o un algoritmo che il lettore potrebbe non ricordare, **insegnalo nel commento**: enuncia il risultato, giustifica i passaggi, indica le ipotesi, e se serve riporta un riferimento. Quando un algoritmo ha più casi, descrivi i casi nel commento con etichette (`3a`, `3b`…) e riusa le stesse etichette nel codice che li implementa.
+4. **Teacher comments**: this is a mathematics project. When the code uses a concept, a theorem, a formula or an algorithm the reader may not remember, **teach it in the comment**: state the result, justify the steps, give the hypotheses, and if needed a reference. When an algorithm has several cases, describe the cases in the comment with labels (`3a`, `3b`…) and reuse the same labels in the code that implements them.
 
-5. **Checklist comments**: dove una modifica qui richiede una modifica altrove (aggiungere un caso a un `enum` e a una tabella, rispettare un ordine di chiamata, ecc.) lascia un avviso esplicito: `Warning: se aggiungi X, aggiorna anche Y()`.
+5. **Checklist comments**: where a change here requires a change elsewhere (adding a case to an `enum` and to a table, respecting a call order, etc.) leave an explicit warning: `Warning: se aggiungi X, aggiorna anche Y()`.
 
-6. **Guide comments**: breve commento prima di ogni paragrafo di codice che dice cosa sta per succedere. Danno ritmo, dividono il codice in sezioni e confermano al lettore di aver capito bene. Sono encouraged, ma devono essere più veloci da leggere del codice che introducono.
+6. **Guide comments**: a short comment before each paragraph of code that says what is about to happen. They give rhythm, divide the code into sections and confirm to the reader that they understood correctly. They are encouraged, but must be quicker to read than the code they introduce.
 
-   Quando lavori con API a stato implicito (stack, buffer, iteratori, indici), **annota lo stato dopo ogni passo**, ad esempio `/* Stack: a, b, c */`, così il lettore non deve ricostruirlo a mente.
+   When working with APIs with implicit state (stacks, buffers, iterators, indices), **annotate the state after each step**, for example `/* Stack: a, b, c */`, so that the reader does not have to reconstruct it in their head.
 
-### Tipi di commento da evitare
+### Kinds of comment to avoid
 
-- **Trivial comments**: commenti che costano più fatica del codice che descrivono. Vietato: `i++; /* incrementa i */`.
-- **Backup comments**: niente codice vecchio commentato "per sicurezza". C'è git. Se il codice non è pronto, non va committato.
-- **Debt comments** (`TODO`, `FIXME`, `XXX`, "hack"): da evitare. Se proprio inevitabili, devono essere specifici (cosa manca, quando servirebbe, dove intervenire) e vanno segnalati all'utente a fine lavoro. Meglio spiegare nel commento di design perché una cosa non c'è ancora e dove andrebbe aggiunta.
+- **Trivial comments**: comments that cost more effort than the code they describe. Forbidden: `i++; /* incrementa i */`.
+- **Backup comments**: no old code commented out "just in case". There is git. If the code is not ready, it is not committed.
+- **Debt comments** (`TODO`, `FIXME`, `XXX`, "hack"): to be avoided. If truly unavoidable, they must be specific (what is missing, when it would be needed, where to intervene) and must be reported to the user at the end of the work. Better to explain in the design comment why something is not there yet and where it would be added.
 
-### Regole pratiche
+### Practical rules
 
-- Un commento che spiega un bug corretto o una regressione ("lo spostiamo qui perché prima…") è un buon commento: aggiungilo nel momento in cui correggi.
-- Commenti e codice devono restare coerenti: se modifichi il comportamento, modifica il commento. Un commento stale è peggio di nessun commento.
-- Scrivi per essere letto da programmatori anche non esperti del dominio matematico: i teacher comments servono a questo.
-- Non aggiungere commenti decorativi o ripetitivi; ogni commento deve guadagnarsi il suo posto riducendo lo sforzo del lettore o trasmettendo un'informazione che il codice non ha.
+- A comment that explains a fixed bug or a regression ("we move it here because before…") is a good comment: add it when you fix.
+- Comments and code must stay consistent: if you change the behavior, change the comment. A stale comment is worse than no comment.
+- Write to be read by programmers who are not experts in the mathematical domain too: teacher comments serve this purpose.
+- Do not add decorative or repetitive comments; every comment must earn its place by reducing the reader's effort or by conveying information the code does not have.
 
-## Regola sulla storia di git: in inglese, un commit per obiettivo
+## Git history rule: in English, one commit per goal
 
-La storia del repository si legge come un elenco di obiettivi raggiunti, non come un diario di lavoro.
+The history of the repository reads as a list of goals reached, not as a work diary.
 
-- **In inglese.** Titolo e corpo di ogni messaggio di commit sono in inglese, anche se commenti e documentazione del codice sono in italiano.
-- **Pochi commit, uno per obiettivo.** Un commit raccoglie un obiettivo compiuto (una famiglia di regole con i suoi test, un nuovo tipo di esercizi risolti, una riorganizzazione dei file), non un passo intermedio: niente "update main.c", niente commit di salvataggio a metà lavoro.
-- **Il messaggio dice l'obiettivo.** Il titolo lo nomina; il corpo elenca che cosa è entrato (citando regole e capitoli per numero) e lo stato dei test.
+- **In English.** Title and body of every commit message are in English.
+- **Few commits, one per goal.** A commit gathers a completed goal (a family of rules with its tests, a new type of exercises solved, a reorganization of the files), not an intermediate step: no "update main.c", no save commits halfway through the work.
+- **The message states the goal.** The title names it; the body lists what went in (citing rules and chapters by number) and the state of the tests.
 
-## Prima di consegnare
+## Before delivering
 
-- Il progetto è ancora fatto dei suoi cinque file (`main.c`, `parser.c`, `output.c`, `plot.c`, `checker.c`), ogni cosa nel file giusto, senza dipendenze esterne non richieste?
-- `checker.c` e `plot.c` compilano da soli e non usano nulla del resto del programma? `checker.c` non è stato indebolito per far passare un certificato?
-- Le soluzioni scritte sono state rilette, e i test con le soluzioni sbagliate restano respinti? I grafici mostrano solo ciò che la tabella dei segni ha stabilito?
-- Il motore è ancora general-purpose, senza nulla di hardcoded o specifico per un problema?
-- I test nuovi o aggiornati sono in `tests/all_tests.c`, i loro dati in `tests/all.tex`, e passano tutti? In `tests/` ci sono ancora solo questi due file?
-- Il motore non dimostra nulla di falso? Risultati verificati in modo indipendente e test su enunciati falsi tutti respinti?
-- Ho fatto la review: complessità inutile rimossa, astrazioni migliorate, nessuna regressione né sub-ottimizzazione?
-- Il commento di design e l'indice dei capitoli sono aggiornati?
-- Commenti in italiano e test in inglese?
-- Se c'è un commit: messaggio in inglese, un obiettivo compiuto per commit?
-- Ogni nuova funzione ha il suo function comment?
-- Ogni nuova `struct` dice a quale astrazione serve e a cosa si riferisce?
-- Ogni scelta non ovvia ha il suo why comment? Ogni concetto matematico non banale ha il suo teacher comment?
-- Nessun commento banale, nessun codice commentato, nessun TODO senza spiegazione?
+- Is the project still made of its seven files (`main.c`, `cs.c`, `core.c`, `parser.c`, `output.c`, `plot.c`, `checker.c`), everything in the right file, with no external dependencies that were not asked for?
+- Do `checker.c`, `plot.c` and `core.c` compile on their own and use nothing of the rest of the program? Has `checker.c` not been weakened to let a certificate through?
+- Have the written solutions been read back, and are the tests with wrong solutions still rejected? Do the plots show only what the sign table established?
+- Is the engine still general-purpose, with nothing hardcoded or specific to a problem?
+- Are the new or updated tests in `tests/all_tests.c`, their data in `tests/all.tex`, and do they all pass? Does `tests/` still contain only these two files?
+- Does the engine prove nothing false? Results checked independently and tests on false statements all rejected?
+- Is every new exercise written in the formal notation of `INSTRUCTION.md`, with no prose?
+- Did I do the review: needless complexity removed, abstractions improved, no regressions or sub-optimizations?
+- Are the design comment and the table of contents up to date?
+- Comments in Italian, and everything else (tests, messages, documentation) in English?
+- If there is a commit: message in English, one completed goal per commit?
+- Does every new function have its function comment?
+- Does every new `struct` say which abstraction it serves and what it refers to?
+- Does every non-obvious choice have its why comment? Does every non-trivial mathematical concept have its teacher comment?
+- No trivial comments, no commented-out code, no unexplained TODOs?

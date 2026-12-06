@@ -496,12 +496,12 @@ def check_solution(answer, data):
     intervallo, contando tra le radici anche gli estremi che il programma ha scritto.
     Ritorna "ok", "bug" oppure "suspect"."""
     condition, roots, d = data
-    text = answer.split(": ", 1)[1].split(" (estremi irrazionali")[0]
+    text = answer.split(": ", 1)[1].split(" (irrational endpoints")[0]
 
     # Una radice senza scrittura ha un nome, e il programma dice tra quali numeri sta: l'oracolo, che
     # conosce tutte le radici, deve trovarne lì una sola, ed è quella.
     names = {}
-    for m in re.finditer(r"(r_\{\d+\}) è la radice di .*? tra (-?\d+(?:/\d+)?) e (-?\d+(?:/\d+)?)", answer):
+    for m in re.finditer(r"(r_\{\d+\}) is the root of .*? between (-?\d+(?:/\d+)?) and (-?\d+(?:/\d+)?)", answer):
         low, high = Fraction(m.group(2)), Fraction(m.group(3))
         inside = [r for r, lo, hi in cells(roots) if lo is hi and lo is not None and sign(r - low) > 0 and sign(high - r) > 0]
         if len(inside) != 1:
@@ -533,8 +533,8 @@ def main():
     tally = {}
     for number, ((text, truth, data), line) in enumerate(zip(cases, lines), 1):
         answer = line.split(". ", 1)[1]
-        verdict = ("P" if answer.startswith("DIMOSTRATO") else "R" if answer.startswith("FALSO") else "S" if answer.startswith("RISOLTO")
-                   else "N" if answer.startswith("NON DIMOSTRATO") else "U")
+        verdict = ("P" if answer.startswith("PROVED") else "R" if answer.startswith("FALSE") else "S" if answer.startswith("SOLVED")
+                   else "N" if answer.startswith("NOT PROVED") else "U")
         kind = "solve" if truth is None else "true" if truth else "false"
         tally[(kind, verdict)] = tally.get((kind, verdict), 0) + 1
         if truth is None and verdict == "S":
@@ -549,8 +549,8 @@ def main():
             print("BUG: statement %d is %s but the program says %s\n   %s" % (number, "true" if truth else "false", answer[:90], text))
         elif verdict in ("N", "U"):
             print("NOTE: statement %d not decided (%s)\n   %s" % (number, answer[:100], text[:300]))
-    if "ATTENZIONE" in run.stdout:
-        print("BUG: the program discarded a step of its own proof: %s" % [l for l in run.stdout.splitlines() if "ATTENZIONE" in l])
+    if "WARNING" in run.stdout:
+        print("BUG: the program discarded a step of its own proof: %s" % [l for l in run.stdout.splitlines() if "WARNING" in l])
     print("seed %d:" % SEED, ", ".join("%s/%s=%d" % (k[0], k[1], v) for k, v in sorted(tally.items())))
 
 

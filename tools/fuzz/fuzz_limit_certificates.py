@@ -171,7 +171,7 @@ def d_sin_cos(x):
         s += term_s
         k += 1
         if k > 5000:
-            raise Unknown("seno che non converge")
+            raise Unknown("sine that does not converge")
     ctx.prec -= extra
     return +s, +c
 
@@ -226,7 +226,7 @@ def ev(node, x, at):
             return at
         if re.fullmatch(r"-?\d+", node):
             return D(int(node))
-        raise Unknown("una lettera che non è la variabile: " + node)
+        raise Unknown("a letter that is not the variable: " + node)
     op = node[0]
     if op == "pi":
         return pi()
@@ -258,7 +258,7 @@ def ev(node, x, at):
     if op == "root":
         k = exact(args[0])  # (root m a): l'indice prima
         if k is None or k.denominator != 1 or k < 2:
-            raise Unknown("indice di una radice")
+            raise Unknown("index of a root")
         a = ev(args[1], x, at)
         if a < 0 and k % 2 == 0:
             raise Undefined()
@@ -292,7 +292,7 @@ def ev(node, x, at):
             raise Undefined()
         value = 2 * d_atan(a / (1 + (1 - a * a).sqrt()))
         return value if op == "arcsin" else pi() / 2 - value
-    raise Unknown("parola sconosciuta: " + op)
+    raise Unknown("unknown word: " + op)
 
 
 def value_at(node, x, at_text):
@@ -314,15 +314,15 @@ def value_at(node, x, at_text):
         except (decimal.Overflow, decimal.Underflow, decimal.InvalidOperation, decimal.DivisionByZero, OverflowError):
             raise Unknown("numeri fuori dal contesto")
     if len(results) == 3 and results[2] is not None:
-        raise Unknown("uno zero che viene da una cancellazione")
+        raise Unknown("a zero that comes from a cancellation")
     a, b = results[:2]
     if (a is None) != (b is None):
-        raise Unknown("le due precisioni non sono d'accordo sul dominio")
+        raise Unknown("the two precisions disagree on the domain")
     if a is None:
         return None
     decimal.setcontext(decimal.Context(prec=60, Emax=10 ** 9, Emin=-10 ** 9))
     if abs(a - b) > D(10) ** -30 * (1 + abs(b)):
-        raise Unknown("le due precisioni non sono d'accordo")
+        raise Unknown("the two precisions disagree")
     return b
 
 
@@ -355,7 +355,7 @@ def side_values(f, x, point, toward):
             values.append(v)
     nowhere = len(undefined) >= 3 and all(undefined[-3:])
     if not nowhere and undefined and any(undefined[-3:]):
-        raise Unknown("il dominio cambia vicino al punto")
+        raise Unknown("the domain changes near the point")
     return values, nowhere
 
 
@@ -374,7 +374,7 @@ def behaviour(values):
     near, far = abs(c - b), abs(b - a)
     if near <= D(10) ** -4 * (1 + abs(c)) and (near * 10 <= far or near <= D(10) ** -25 * (1 + abs(c))):
         return ("finite", c, 2 * near + D(10) ** -25 * (1 + abs(c)))
-    raise Unknown("i valori non si fermano e non crescono abbastanza")
+    raise Unknown("the values neither settle nor grow enough")
 
 
 def compare(a, b, err):
@@ -385,7 +385,7 @@ def compare(a, b, err):
         return 1
     if gap > 1000 * err + D(10) ** -9 * (1 + abs(b)):
         return 0
-    raise Unknown("un limite è vicino a un altro numero ma non uguale")
+    raise Unknown("a limit is close to another number but not equal")
 
 
 def judge(text):
@@ -399,14 +399,14 @@ def judge(text):
         if point is None:
             return False  # un punto che non è un numero
         if point == "unknown":
-            raise Unknown("il punto non si calcola")
+            raise Unknown("the point cannot be computed")
     value = None
     if c["claim"] == "value":
         value = constant(c["value"])
         if value is None:
             return False  # un valore che non è un numero
         if value == "unknown":
-            raise Unknown("il valore non si calcola")
+            raise Unknown("the value cannot be computed")
     towards = [2 * c["infinity"]] if c["infinity"] else [c["side"]] if c["side"] else [1, -1]
     sides = []
     for toward in towards:
@@ -550,7 +550,7 @@ def run_checker(texts, name):
     result = subprocess.run([CHECKER, path], capture_output=True, text=True)
     answers = {}
     for line in result.stdout.splitlines():
-        m = re.match(r"\s*(\d+)\. (ACCETTATO|RESPINTO|NON CONTROLLABILE)", line)
+        m = re.match(r"\s*(\d+)\. (ACCEPTED|REJECTED|CANNOT CHECK)", line)
         if m:
             answers[int(m.group(1)) - 1] = m.group(2)
     return [answers.get(i, "?") for i in range(len(texts))]
@@ -572,7 +572,7 @@ def main():
             suspects += 1
             print("SUSPECT: original %d cannot be judged (%s)" % (i + 1, e))
             continue
-        if not truth or answer != "ACCETTATO":
+        if not truth or answer != "ACCEPTED":
             bugs += 1
             print("BUG: original certificate %d is judged %s (checker: %s):\n%s" % (i + 1, truth, answer, text))
 
@@ -590,7 +590,7 @@ def main():
     tally = {}
     for text, answer in zip(mutants, answers):
         tally[answer] = tally.get(answer, 0) + 1
-        if answer != "ACCETTATO":
+        if answer != "ACCEPTED":
             continue
         try:
             truth = judge(text)

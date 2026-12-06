@@ -180,12 +180,12 @@ def is_index(token):
 
 # I limiti dichiarati del programma: un NON DIMOSTRATO con uno di questi motivi
 # e onesto, con un altro va guardato.
-LIMITS = ("non sa controllare il certificato", "budget di lavoro", "monomio con troppi fattori",
-          "troppe quantità distinte", "memoria di lavoro esaurita")
+LIMITS = ("the checker cannot check", "work budget", "monomial with too many factors",
+          "too many distinct quantities", "working memory exhausted")
 
 # Il motivo con cui l'oracolo dice che un enunciato non e di questo linguaggio
 # perche non ha ne una delta ne un simbolo di Levi-Civita con i suoi indici.
-NOT_INDEXED = "senza delta ne simbolo di Levi-Civita"
+NOT_INDEXED = "no delta and no Levi-Civita symbol"
 
 
 # ---------------------------------------------------------------------------
@@ -229,14 +229,14 @@ class Reader:
     def take(self, expected=None):
         token = self.peek()
         if token is None or (expected is not None and token != expected):
-            raise Outside("atteso %r, trovato %r" % (expected, token))
+            raise Outside("expected %r, found %r" % (expected, token))
         self.pos += 1
         return token
 
     def number(self):
         token = self.take()
         if not token.isdigit():
-            raise Outside("numero atteso")
+            raise Outside("expected a number")
         return int(token)
 
     def signed(self):
@@ -253,7 +253,7 @@ class Reader:
             below = self.number()
             self.take("}")
             if below == 0:
-                raise Outside("denominatore nullo")
+                raise Outside("zero denominator")
             result = Fraction(above, below)
         else:
             result = Fraction(self.number())
@@ -265,12 +265,12 @@ class Reader:
         self.take("\\{")
         first = self.number()
         if first not in (0, 1):
-            raise Outside("i valori cominciano da 0 o da 1")
+            raise Outside("the values start from 0 or from 1")
         count = 1
         while self.peek() == ",":
             self.take()
             if self.number() != first + count:
-                raise Outside("i valori vanno in ordine")
+                raise Outside("the values must be in order")
             count += 1
         self.take("\\}")
         self.origins.add(first)
@@ -287,10 +287,10 @@ class Reader:
         else:
             token = self.take()
             if not token.isdigit() or len(token) != 1:
-                raise Outside("esponente")
+                raise Outside("exponent")
             times = int(token)
         if not 1 <= times <= 16:
-            raise Outside("esponente fuori da 1..16")
+            raise Outside("exponent outside 1..16")
         result = tree
         for _ in range(times - 1):
             result = ("mul", result, tree)
@@ -339,7 +339,7 @@ class Reader:
             self.scalars = False
         for symbol in symbols_of(top) + symbols_of(bottom):
             if symbol[1] != "t" or symbol[3] or symbol[2] in self.given:
-                raise Outside("elemento della metrica")
+                raise Outside("element of the metric")
         return top, bottom
 
     def environment(self):
@@ -358,18 +358,18 @@ class Reader:
         sums = len(self.sums)
         tree = self.sum()
         if len(self.sums) != sums:
-            raise Outside("segno di somma in un elemento")
+            raise Outside("summation sign in an element")
 
         def check(node):
             if node[0] == "num":
                 return
             if node[0] == "sym":
                 if node[1] != "t" or node[2] in self.given or any(isinstance(i, str) for i in node[3]):
-                    raise Outside("elemento di una tabella")
+                    raise Outside("element of a table")
                 self.seen.add(node[2])
                 return
             if node[0] == "mul" and node[2][0] == "num":
-                raise Outside("due numeri uno dopo l'altro in un elemento")
+                raise Outside("two numbers one after the other in an element")
             for child in node[1:]:
                 check(child)
         check(tree)
@@ -381,7 +381,7 @@ class Reader:
         gli elementi per righe, e quante sono le righe."""
         if self.peek() == "(":
             if rank != 1:
-                raise Outside("un elenco per un tensore che non ha un indice")
+                raise Outside("a list for a tensor that does not have one index")
             self.take()
             elements = [self.element()]
             while self.peek() == ",":
@@ -391,10 +391,10 @@ class Reader:
             return elements, len(elements)
         self.take("\\begin")
         if rank != 2:
-            raise Outside("una tabella per un tensore che non ha due indici")
+            raise Outside("a table for a tensor that does not have two indices")
         name = self.environment()
         if name not in ("pmatrix", "bmatrix", "matrix"):
-            raise Outside("ambiente %r" % name)
+            raise Outside("environment %r" % name)
         rows = [[self.element()]]
         while True:
             if self.peek() == "&":
@@ -409,9 +409,9 @@ class Reader:
             rows.append([self.element()])
         self.take("\\end")
         if self.environment() != name:
-            raise Outside("la tabella si chiude con un altro ambiente")
+            raise Outside("the table closes with another environment")
         if any(len(row) != len(rows) for row in rows):
-            raise Outside("tabella non quadrata")
+            raise Outside("table not square")
         return [element for row in rows for element in row], len(rows)
 
     def hypotheses(self):
@@ -423,10 +423,10 @@ class Reader:
             token = self.take()
             if token in SYMBOLS and SYMBOLS[token] == "e":
                 if "eps" in metric:
-                    raise Outside("epsilon dichiarato due volte")
+                    raise Outside("epsilon declared twice")
                 where = self.take()
                 if where not in ("_", "^"):
-                    raise Outside("ipotesi su epsilon")
+                    raise Outside("hypothesis on epsilon")
                 self.take("{")
                 digits = self.take()
                 self.take("}")
@@ -434,11 +434,11 @@ class Reader:
                 # Gli indici in ordine, a partire da 1 o da 0: dicono anche
                 # da dove cominciano i valori.
                 if not digits.isdigit() or digits[0] not in "01" or digits != "".join(str(int(digits[0]) + k) for k in range(len(digits))):
-                    raise Outside("indici di epsilon non in ordine")
+                    raise Outside("indices of epsilon not in order")
                 self.origins.add(int(digits[0]))
                 metric["eps"], metric["eps_up"], metric["eps_digits"] = self.signed(), where == "^", len(digits)
                 if metric["eps"] == 0:
-                    raise Outside("epsilon dichiarato zero")
+                    raise Outside("epsilon declared zero")
             elif is_index(token) and self.peek() in (",", "\\in"):
                 # I valori degli indici: le lettere elencate sono indici.
                 letters = [token]
@@ -446,7 +446,7 @@ class Reader:
                     self.take()
                     letters.append(self.take())
                     if not is_index(letters[-1]):
-                        raise Outside("elenco di indici")
+                        raise Outside("list of indices")
                 self.take("\\in")
                 self.listed.update(letters)
                 self.greek = self.greek or any(letter in GREEK for letter in letters)
@@ -456,14 +456,14 @@ class Reader:
                 # metrica, o un tensore dato per componenti.
                 indices, places = self.groups("t", token)
                 if not indices or any(not isinstance(i, str) for i in indices) or len(set(indices)) != len(indices):
-                    raise Outside("gli indici del tensore di un'ipotesi")
+                    raise Outside("the indices of the tensor of a hypothesis")
                 self.take("=")
                 if self.peek() in ("\\operatorname", "\\mathrm"):
                     self.take()
                     if "c" in metric:
-                        raise Outside("due metriche")
+                        raise Outside("two metrics")
                     if len(indices) != 2 or places[0] != places[1] or token in self.given or token in self.seen:
-                        raise Outside("ipotesi sulla metrica")
+                        raise Outside("hypothesis on the metric")
                     self.take("{")
                     for letter in "diag":
                         self.take(letter)
@@ -480,33 +480,33 @@ class Reader:
                     for k, entry in enumerate(entries):
                         if isinstance(entry, tuple):
                             if any(s[2] == token for tree in entry for s in symbols_of(tree)):
-                                raise Outside("la metrica tra i suoi elementi")
+                                raise Outside("the metric among its elements")
                             above, below = value(entry[0], 1, {}), value(entry[1], 1, {})
                             if not above or not below:
-                                raise Outside("elemento della metrica identicamente zero")
+                                raise Outside("element of the metric identically zero")
                             entries[k] = Ratio(above, below)
                     if any(not isinstance(c, Ratio) and c == 0 for c in entries):
-                        raise Outside("zero sulla diagonale")
+                        raise Outside("zero on the diagonal")
                     metric["c"] = [1 / c for c in entries] if places[0] else entries
                     metric["name"] = self.metric_name = token
                     self.said.append(len(entries))
                 else:
                     if token in self.given or token in self.seen or token == self.metric_name:
-                        raise Outside("la lettera di un tensore dato e gia usata")
+                        raise Outside("the letter of a given tensor is already used")
                     # Mentre si leggono, gli elementi non lo possono nominare.
                     self.given[token] = None
                     elements, size = self.components(len(indices))
                     self.given[token] = {"places": tuple(places), "elements": elements}
                     self.said.append(size)
             else:
-                raise Outside("ipotesi non letta")
+                raise Outside("hypothesis not read")
             token = self.take()
             if token == "\\implies":
                 break
             if token != "\\land":
-                raise Outside("tra due ipotesi serve \\land")
+                raise Outside("between two hypotheses \\land is needed")
         if "eps" in metric and "c" not in metric:
-            raise Outside("manca la metrica")
+            raise Outside("the metric is missing")
         return metric if "c" in metric else None
 
     def starts_factor(self):
@@ -534,12 +534,12 @@ class Reader:
             self.take("{")
             letter = self.take()
             if not is_index(letter):
-                raise Outside("indice di somma")
+                raise Outside("summation index")
             self.greek = self.greek or letter in GREEK
             self.take("=")
             first = self.number()
             if first not in (0, 1):
-                raise Outside("una somma comincia da 1 o da 0")
+                raise Outside("a sum starts from 1 or from 0")
             self.origins.add(first)
             self.take("}")
             self.take("^")
@@ -550,17 +550,17 @@ class Reader:
             else:
                 token = self.take()
                 if not token.isdigit() or len(token) != 1:
-                    raise Outside("limite della somma")
+                    raise Outside("bound of the sum")
                 upper = int(token)
             if upper < 1:
-                raise Outside("limite della somma")
+                raise Outside("bound of the sum")
             signs.append((letter, upper - first + 1))
         tree = self.factor()
         while True:
             if self.peek() == "\\cdot":
                 self.take()
                 if not self.starts_factor():
-                    raise Outside("fattore atteso dopo \\cdot")
+                    raise Outside("expected a factor after \\cdot")
             elif not self.starts_factor():
                 break
             tree = ("mul", tree, self.factor())
@@ -570,7 +570,7 @@ class Reader:
     def factor(self):
         token = self.peek()
         if token is None:
-            raise Outside("enunciato incompleto")
+            raise Outside("incomplete statement")
         if token.isdigit():
             self.take()
             return ("num", Fraction(int(token)))
@@ -583,7 +583,7 @@ class Reader:
             below = self.number()
             self.take("}")
             if below == 0:
-                raise Outside("denominatore nullo")
+                raise Outside("zero denominator")
             return ("num", Fraction(above, below))
         if token == "(":
             self.take()
@@ -591,7 +591,7 @@ class Reader:
             self.take(")")
             if self.peek() == "^":
                 if not self.scalars:
-                    raise Outside("potenza")
+                    raise Outside("power")
                 tree = self.power(tree)
             return tree
         if self.scalars and is_letter(token):
@@ -608,7 +608,7 @@ class Reader:
             symbol = ("sym", kind, token if kind in "tg" else "", tuple(indices), tuple(places))
             self.symbols.append(symbol)
             return symbol
-        raise Outside("simbolo inatteso %r" % token)
+        raise Outside("unexpected symbol %r" % token)
 
     def groups(self, kind, name):
         indices, places = [], []
@@ -626,7 +626,7 @@ class Reader:
                     entries.append((self.take(), True))
                 self.take("}")
                 if not entries:
-                    raise Outside("gruppo di indici vuoto")
+                    raise Outside("empty group of indices")
             else:
                 entries.append((self.take(), False))
             for token, braced in entries:
@@ -641,12 +641,12 @@ class Reader:
                     # tensore dato con una tabella, che ha sempre due indici.
                     table = kind == "t" and self.given.get(name) is not None and len(self.given[name]["places"]) == 2
                     if (upper and not self.values and not table and (self.metric_name is None or kind == "t")) or (not braced and len(token) > 1):
-                        raise Outside("indice numerico")
+                        raise Outside("numeric index")
                     for digit in token:
                         indices.append(int(digit))
                         places.append(upper)
                 else:
-                    raise Outside("indice %r" % token)
+                    raise Outside("index %r" % token)
 
 
 def read_statement(text, known_dimension=0, known_origin=1):
@@ -666,7 +666,7 @@ def read_statement(text, known_dimension=0, known_origin=1):
         while True:
             letter = reader.take()
             if not is_index(letter):
-                raise Outside("indice quantificato")
+                raise Outside("quantified index")
             reader.greek = reader.greek or letter in GREEK
             declared.add(letter)
             if reader.peek() != ",":
@@ -675,7 +675,7 @@ def read_statement(text, known_dimension=0, known_origin=1):
         reader.take("\\in")
         count = reader.value_set()
         if listed and listed != count:
-            raise Outside("due insiemi di valori")
+            raise Outside("two sets of values")
         listed = count
 
     # Tutta l'identita tra parentesi dopo i quantificatori, oppure no. I
@@ -700,7 +700,7 @@ def read_statement(text, known_dimension=0, known_origin=1):
         reader.take("=")
         right = reader.sum()
         if reader.peek() is not None:
-            raise Outside("testo dopo l'identita")
+            raise Outside("text after the identity")
         sides = (left, right)
     left, right = sides
 
@@ -724,20 +724,20 @@ def read_statement(text, known_dimension=0, known_origin=1):
         if kind == "t":
             shape = len(indices) if metric else (len(indices), places)
             if shapes.setdefault(name, shape) != shape:
-                raise Outside("il tensore %s e scritto in due modi" % name)
+                raise Outside("the tensor %s is written in two ways" % name)
             reference.setdefault(name, places)
         if kind == "g" and len(indices) != 2:
-            raise Outside("la metrica ha due indici")
+            raise Outside("the metric has two indices")
     if not metric and len({s[4] for s in reader.symbols if s[1] == "e"}) > 1:
-        raise Outside("epsilon con gli indici in posizioni diverse senza una metrica")
+        raise Outside("epsilon with the indices in different positions without a metric")
     if used & set(shapes) or (metric and metric["name"] in used):
-        raise Outside("una lettera e sia indice sia nome")
+        raise Outside("a letter is both an index and a name")
     epsilons = {len(s[3]) for s in reader.symbols if s[1] == "e"}
     if len(epsilons) > 1 or any(rank < 2 for rank in epsilons):
-        raise Outside("simboli di Levi-Civita")
+        raise Outside("Levi-Civita symbols")
     said = {d for d in [listed, known_dimension] + reader.said + list(epsilons) + [count for _, count, _ in reader.sums] if d}
     if len(said) != 1:
-        raise Outside("dimensione non dichiarata, o dichiarata in due modi")
+        raise Outside("dimension not declared, or declared in two ways")
     dimension = said.pop()
     # Da dove cominciano i valori: da 1 se nessuno lo dice; con un indice
     # greco va detto. I numeri scritti come indici negli elementi delle
@@ -746,26 +746,26 @@ def read_statement(text, known_dimension=0, known_origin=1):
     if known_dimension:
         reader.origins.add(known_origin)
     if len(reader.origins) > 1 or (reader.greek and not reader.origins):
-        raise Outside("i valori degli indici non sono dichiarati, o lo sono in due modi")
+        raise Outside("the values of the indices are not declared, or are declared in two ways")
     origin = reader.origins.pop() if reader.origins else 1
     for given in reader.given.values():
         for element in given["elements"]:
             if any(not origin <= i <= origin + dimension - 1 for s in symbols_of(element) for i in s[3]):
-                raise Outside("indice numerico fuori dai valori in un elemento")
+                raise Outside("numeric index outside the values in an element")
     if metric:
         if epsilons and "eps" not in metric:
-            raise Outside("manca il valore di epsilon tra le ipotesi")
+            raise Outside("the value of epsilon is missing among the hypotheses")
         if "eps" in metric and metric["eps_digits"] != dimension:
-            raise Outside("epsilon dichiarato con un altro numero di indici")
+            raise Outside("epsilon declared with another number of indices")
         metric["reference"] = reference
     METRIC, ORIGIN = metric, origin
     GIVEN = {name: given["elements"] for name, given in reader.given.items()}
     free = conventions(left, right, dimension)
     if listed and declared != free:
-        raise Outside("i quantificatori non nominano gli indici liberi")
+        raise Outside("the quantifiers do not name the free indices")
     for letter, _, tree in reader.sums:
         if not any(count_letters(factors).get(letter) == 2 for _, factors in expand(tree)):
-            raise Outside("segno di somma su un indice non ripetuto")
+            raise Outside("summation sign on an index that is not repeated")
     return dimension, left, right, free
 
 
@@ -812,27 +812,27 @@ def free_of(tree, dimension, ranks):
     if tree[0] in ("add", "sub"):
         sets = [f for f in (free_of(tree[1], dimension, ranks), free_of(tree[2], dimension, ranks)) if f is not None]
         if len(sets) == 2 and sets[0] != sets[1]:
-            raise Outside("addendi con indici liberi diversi")
+            raise Outside("summands with different free indices")
         return sets[0] if sets else frozenset()
     result = None
     written = bool(METRIC and METRIC.get("written"))
     for _, factors in expand(tree):
         for _, kind, name, indices, places in factors:
             if kind in "dgLU" and len(indices) != 2:
-                raise Outside("delta o metrica con %d indici" % len(indices))
+                raise Outside("delta or metric with %d indices" % len(indices))
             if kind in "gLU" and not METRIC:
-                raise Outside("la metrica senza la sua dichiarazione")
+                raise Outside("the metric without its declaration")
             if kind == "d" and written and places[0] == places[1]:
-                raise Outside("con una metrica la delta ha un indice in alto e uno in basso")
+                raise Outside("with a metric the delta has one index up and one down")
             if kind == "e" and len(indices) != dimension:
-                raise Outside("simbolo di Levi-Civita con %d indici in dimensione %d" % (len(indices), dimension))
+                raise Outside("Levi-Civita symbol with %d indices in dimension %d" % (len(indices), dimension))
             if kind == "t" and ranks.setdefault(name, len(indices)) != len(indices):
-                raise Outside("tensore con due ranghi")
+                raise Outside("tensor with two ranks")
             if any(isinstance(i, int) and not ORIGIN <= i <= ORIGIN + dimension - 1 for i in indices):
-                raise Outside("indice numerico fuori dai valori")
+                raise Outside("numeric index outside the values")
         counts = count_letters(factors)
         if any(n > 2 for n in counts.values()):
-            raise Outside("un indice compare piu di due volte in un prodotto")
+            raise Outside("an index appears more than twice in a product")
         free = frozenset(letter for letter, n in counts.items() if n == 1)
         if written:
             # Dove sta ogni lettera: una sommata una volta in alto e una in
@@ -844,10 +844,10 @@ def free_of(tree, dimension, ranks):
                     if isinstance(index, str):
                         where.setdefault(index, []).append(up)
             if any(len(ups) == 2 and ups[0] == ups[1] for ups in where.values()):
-                raise Outside("un indice sommato compare due volte nella stessa posizione")
+                raise Outside("a summed index appears twice in the same position")
             free = frozenset((letter, ups[0]) for letter, ups in where.items() if len(ups) == 1)
         if result is not None and free != result:
-            raise Outside("prodotti con indici liberi diversi")
+            raise Outside("products with different free indices")
         result = free
     return result
 
@@ -857,7 +857,7 @@ def conventions(left, right, dimension):
     ranks = {}
     sets = [f for f in (free_of(left, dimension, ranks), free_of(right, dimension, ranks)) if f is not None]
     if len(sets) == 2 and sets[0] != sets[1]:
-        raise Outside("membri con indici liberi diversi")
+        raise Outside("sides with different free indices")
     return {x[0] if isinstance(x, tuple) else x for x in sets[0]} if sets else set()
 
 
@@ -965,7 +965,7 @@ def judge(text):
     except Outside as problem:
         return "OUTSIDE", str(problem)
     except RecursionError:
-        return "OUTSIDE", "troppo annidato"
+        return "OUTSIDE", "nested too deeply"
     letters = sorted(free)
     state = {"dimension": dimension, "left": left, "right": right, "letters": letters, "failing": [], "metric": METRIC, "given": GIVEN, "origin": ORIGIN}
     for choice in itertools.product(range(ORIGIN, ORIGIN + dimension), repeat=len(letters)):
@@ -1349,7 +1349,7 @@ def generate_metric(rng):
         try:
             dimension, left, right, free = read_statement(rng.choice(KNOWN_METRIC))
         except Outside:
-            raise AssertionError("un'identita nota con la metrica non si legge")
+            raise AssertionError("a known identity with the metric is not read")
         name, entries = METRIC["name"], list(METRIC["c"])
         epsilon = (METRIC["eps"], METRIC["eps_up"], dimension) if "eps" in METRIC else None
         letters = sorted({i for s in symbols_of(left) + symbols_of(right) for i in s[3] if isinstance(i, str)})
@@ -1718,7 +1718,7 @@ def generate_any(rng):
         try:
             dimension, left, right, free = read_statement(rng.choice(KNOWN))
         except Outside:
-            raise AssertionError("un'identita nota non si legge")
+            raise AssertionError("a known identity is not read")
         if rng.random() < 0.12:
             # Senza metrica epsilon e un tensore hanno gli indici sempre nelle
             # stesse posizioni: uno solo dei loro simboli scritto in alto e
@@ -1841,40 +1841,40 @@ def run_program(program, texts, path):
 def check_counterexample(verdict, state):
     """Controlla il punto e i valori scritti nel verdetto FALSO. Ritorna il
     problema, o None."""
-    found = re.match(r"FALSO: controesempio (.*?): (.*) \(in dimensione", verdict)
+    found = re.match(r"FALSE: counterexample (.*?): (.*) \(in dimension", verdict)
     if not found:
-        return "verdetto FALSO senza controesempio leggibile"
+        return "FALSE verdict without a readable counterexample"
     point = {}
-    if found.group(1) != "senza indici liberi":
+    if found.group(1) != "without free indices":
         for piece in found.group(1).split(", "):
             letter, _, number = piece.partition(" = ")
             point[letter] = int(number)
     if sorted(point) != state["letters"]:
-        return "il controesempio non da un valore agli indici liberi"
+        return "the counterexample does not give a value to the free indices"
     global METRIC, GIVEN, ORIGIN
     dimension = state["dimension"]
     METRIC, GIVEN, ORIGIN = state["metric"], state["given"], state["origin"]
     if any(not ORIGIN <= v <= ORIGIN + dimension - 1 for v in point.values()):
-        return "il controesempio da a un indice un valore che non ha"
+        return "the counterexample gives an index a value it cannot take"
     left, right = value(state["left"], dimension, point), value(state["right"], dimension, point)
     if left == right:
-        return "nel controesempio i due membri sono uguali"
-    values = re.match(r"il primo membro vale (.*), il secondo (.*)$", found.group(2))
+        return "in the counterexample the two sides are equal"
+    values = re.match(r"the first side is (.*), the second (.*)$", found.group(2))
     if not values:
-        return None if found.group(2) == "i due membri sono diversi" else "valori del controesempio non leggibili"
+        return None if found.group(2) == "the two sides are different" else "values of the counterexample not readable"
     try:
         _, shown_left, shown_right, shown_free = read_statement("%s = %s" % values.groups(), dimension, state["origin"])
     except Outside as problem:
-        return "i valori scritti non si rileggono: %s" % problem
+        return "the written values cannot be read back: %s" % problem
     if shown_free or value(shown_left, dimension, {}) != left or value(shown_right, dimension, {}) != right:
-        return "i valori scritti non sono quelli dei due membri"
+        return "the written values are not those of the two sides"
     # Con una metrica i valori sono polinomi nelle componenti dichiarate, e
     # ognuna va scritta con gli indici dove l'enunciato li dichiara: A_{1} al
     # posto di A^{1} sarebbe un altro numero.
     if state["metric"]:
         for symbol in symbols_of(shown_left) + symbols_of(shown_right):
             if symbol[4] != state["metric"]["reference"][symbol[2]]:
-                return "nei valori scritti una componente ha un indice fuori dalla posizione dichiarata"
+                return "in the written values a component has an index outside the declared position"
     return None
 
 
@@ -1883,14 +1883,14 @@ def compare(texts, verdicts, expected_class=None):
     bugs, counts = 0, {}
     for number, (text, verdict) in enumerate(zip(texts, verdicts), 1):
         truth, state = judge(text)
-        found = re.match(r"NON SUPPORTATO|NON DIMOSTRATO|DIMOSTRATO|FALSO", verdict)
+        found = re.match(r"UNSUPPORTED|NOT PROVED|PROVED|FALSE", verdict)
         said = found.group(0) if found else "?"
         # Senza delta ne simbolo di Levi-Civita l'enunciato non e di questo
         # linguaggio: il programma puo deciderlo in un altro (un conto sui
         # numeri scritti, una successione), e qui non c'e nulla da
         # confrontare. Resta un errore se lo ha letto come identita con gli
         # indici.
-        if truth == "OUTSIDE" and state == NOT_INDEXED and "valori degli indici" not in verdict and "in dimensione" not in verdict:
+        if truth == "OUTSIDE" and state == NOT_INDEXED and "values of the indices" not in verdict and "in dimension" not in verdict:
             counts["other language"] = counts.get("other language", 0) + 1
             continue
         key = "%s -> %s" % (truth, said)
@@ -1898,29 +1898,29 @@ def compare(texts, verdicts, expected_class=None):
         problem = None
         if expected_class and truth != expected_class:
             print("SUSPECT %d: the oracle says %s (%s), the data file expects %s\n    %s" % (number, truth, state if truth == "OUTSIDE" else "", expected_class, text))
-        if truth == "TRUE" and said == "FALSO":
+        if truth == "TRUE" and said == "FALSE":
             problem = "a true statement was called false"
-        elif truth == "FALSE" and said == "DIMOSTRATO":
+        elif truth == "FALSE" and said == "PROVED":
             problem = "a false statement was proved"
-        elif truth == "OUTSIDE" and said in ("DIMOSTRATO", "FALSO"):
+        elif truth == "OUTSIDE" and said in ("PROVED", "FALSE"):
             print("SUSPECT %d: the oracle cannot read it (%s), the program decided it: %s\n    %s" % (number, state, verdict[:90], text))
-        elif truth != "OUTSIDE" and said == "NON SUPPORTATO" and "enunciato troppo lungo" in verdict:
+        elif truth != "OUTSIDE" and said == "UNSUPPORTED" and "statement too long" in verdict:
             # Un limite del programma su ogni enunciato, non di questo
             # linguaggio: un membro scritto componente per componente lo
             # supera. E contato, non segnalato.
             counts["too long for the program"] = counts.get("too long for the program", 0) + 1
             counts[key] -= 1
-        elif truth != "OUTSIDE" and said == "NON SUPPORTATO":
+        elif truth != "OUTSIDE" and said == "UNSUPPORTED":
             print("SUSPECT %d: the oracle reads it as %s, the program refuses it: %s\n    %s" % (number, truth, verdict[:110], text))
-        elif truth == "FALSE" and said == "FALSO":
+        elif truth == "FALSE" and said == "FALSE":
             problem = check_counterexample(verdict, state)
-        if truth != "OUTSIDE" and said in ("DIMOSTRATO", "FALSO") and "certificato verificato" not in verdict:
+        if truth != "OUTSIDE" and said in ("PROVED", "FALSE") and "certificate checked" not in verdict:
             problem = problem or "a verdict without a verified certificate"
         # NON DIMOSTRATO e onesto solo per un limite dichiarato: il budget, o
         # un certificato troppo grande per il verificatore. Ogni altro motivo
         # (il verificatore ha respinto il certificato del motore, dei valori
         # scritti non si rileggono) vuol dire che uno dei due sbaglia.
-        if said == "NON DIMOSTRATO" and not any(limit in verdict for limit in LIMITS):
+        if said == "NOT PROVED" and not any(limit in verdict for limit in LIMITS):
             print("SUSPECT %d: not proved for a reason that is not a declared limit: %s\n    %s" % (number, verdict[:170], text))
         if problem:
             bugs += 1
@@ -2240,10 +2240,10 @@ def main_certificates(checker, seed, count, work):
         said = answer.split(":")[0]
         key = "%s -> %s" % ("valid" if wanted else "wrong", said)
         counts[key] = counts.get(key, 0) + 1
-        if said == "ACCETTATO" and not wanted:
+        if said == "ACCEPTED" and not wanted:
             bugs += 1
             print("BUG %d: the checker accepted a certificate the oracle judges wrong\n%s" % (number, text))
-        elif said == "RESPINTO" and wanted:
+        elif said == "REJECTED" and wanted:
             print("SUSPECT %d: the checker rejected a certificate the oracle judges valid (%s)\n%s" % (number, answer, text))
     for key in sorted(counts):
         print("  %-28s %d" % (key, counts[key]))

@@ -63,9 +63,9 @@ def main():
         raise SystemExit("missing outcomes")
     oracle = runpy.run_path(str(Path(__file__).with_name("latex_oracle.py")))
     for (a,b), line in zip(parameters, answers):
-        if not line.startswith("RISOLTO"):
+        if not line.startswith("SOLVED"):
             raise SystemExit(f"Unanswered {a}, {b}: {line}")
-        answer = line.split("verificato: ",1)[1]
+        answer = line.split("certificate checked: ",1)[1]
         if answer == r"\varnothing":
             right = not possible(a,b)
         else:

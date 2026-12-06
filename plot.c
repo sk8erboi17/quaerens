@@ -781,7 +781,7 @@ static const short pl_glyph_width[] = {
 };
 
 /* Una voce mancante farebbe leggere fuori dalla tabella per il carattere '~'. */
-_Static_assert(sizeof pl_glyph_width == ('~' - ' ' + 1) * sizeof *pl_glyph_width, "pl_glyph_width deve avere una voce per carattere, da ' ' a '~'");
+_Static_assert(sizeof pl_glyph_width == ('~' - ' ' + 1) * sizeof *pl_glyph_width, "pl_glyph_width must have one entry per character, from ' ' to '~'");
 
 /* Ritorna c se è un carattere ASCII stampabile, altrimenti '?': è ciò che
  * viene scritto, e misurato, al posto di un byte che non si sa disegnare. */

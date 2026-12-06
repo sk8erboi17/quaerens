@@ -29,6 +29,14 @@ relazione deve valere in ognuno in cui l'enunciato è definito (da b fino a
 n). Molti controesempi di un passo sbagliato compaiono solo lontano, per
 questo i valori sono tanti.
 
+Le disuguaglianze con lettere reali (sezione 15c: voci "parameter x >= a
+<= b" e "shift Q x >= a") si alterano anche nelle voci: un limite cambiato,
+girato o tolto, una voce tolta, una scelta di shift diversa. Il teorema vale
+solo per i valori che rispettano i limiti dichiarati: per ogni certificato
+accettato l'oracolo prende le lettere dentro quei limiti (gli estremi
+compresi, i punti a k/8 da ogni estremo fino a 2, a 10, i numeri della lista
+fissa), più volte che per gli altri certificati.
+
 Segnala anche le identità vere per costruzione che il verificatore respinge
 (non è un errore di correttezza, ma è una dimostrazione vera persa).
 """
@@ -73,7 +81,8 @@ def read_certificates(path):
     for block in open(path, encoding="utf-8").read().split("certificate ")[1:]:
         if not block.startswith("induction"):
             continue
-        cert = {"variable": "n", "base": 1, "generic": [], "sequence": [], "define": [], "defined": None, "brick": []}
+        cert = {"variable": "n", "base": 1, "generic": [], "sequence": [], "define": [], "defined": None, "brick": [],
+                "parameter": [], "shift": []}
         for line in block.strip().splitlines():
             word, _, rest = line.strip().partition(" ")
             if word == "variable":
@@ -99,6 +108,22 @@ def read_certificates(path):
                     value, j = parse(tok, i + 1)
                     cert["defined"].append((tok[i], value))
                     i = j
+            elif word == "parameter":
+                # La lettera, poi coppie (relazione, limite).
+                tok, i, limits = tokens(rest), 1, []
+                while i < len(tok):
+                    value, j = parse(tok, i + 1)
+                    limits.append((tok[i], value))
+                    i = j
+                cert["parameter"].append((tok[0], limits))
+            elif word == "shift":
+                # La parte (U, V, P o un caso), poi terne (lettera, relazione, limite).
+                tok, i, moves = tokens(rest), 1, []
+                while i + 1 < len(tok):
+                    value, j = parse(tok, i + 2)
+                    moves.append((tok[i], tok[i + 1], value))
+                    i = j
+                cert["shift"].append((tok[0], moves))
         if "statement" in cert and ("factor" in cert or "step" in cert):
             out.append(cert)
     return out
@@ -111,6 +136,8 @@ def write(cert):
                   "step %s" % " ".join(show(x) for x in cert["step"])]
     else:
         lines += ["statement %s" % show(cert["statement"]), "factor %s" % show(cert["factor"])]
+    lines += ["parameter %s %s" % (name, " ".join("%s %s" % (op, show(v)) for op, v in limits)) for name, limits in cert.get("parameter", [])]
+    lines += ["shift %s %s" % (part, " ".join("%s %s %s" % (name, op, show(v)) for name, op, v in moves)) for part, moves in cert.get("shift", [])]
     lines += ["generic %s" % show(g) for g in cert["generic"]]
     lines += ["brick %s" % show(b) for b in cert.get("brick", [])]
     if cert.get("defined") is not None:
@@ -301,6 +328,30 @@ def letters(node, bound=()):
     return out
 
 
+def respects(value, bounds):
+    """1 se value rispetta tutti i limiti (relazione, numero)."""
+    return all(value > b if op == ">" else value >= b if op == ">=" else value < b if op == "<" else value <= b for op, b in bounds)
+
+
+def bounds_of(limits, seqs):
+    """I limiti di una voce parameter, come coppie (relazione, numero)."""
+    try:
+        return [(op, ev(tree, {}, seqs)) for op, tree in limits]
+    except (Undefined, Strange):
+        raise Strange("a parameter bound that is not a number")
+
+
+def inside(bounds, pool):
+    """I valori di prova di una lettera con i limiti bounds, in ordine: gli
+    estremi compresi, i punti a k/8 da ogni estremo verso l'interno fino a
+    2, quelli a 10 e i numeri di pool, se rispettano tutti i limiti."""
+    candidates = list(pool)
+    for op, value in bounds:
+        inward = 1 if op.startswith(">") else -1
+        candidates += [value] + [value + inward * Fraction(k, 8) for k in range(1, 17)] + [value + inward * 10]
+    return sorted({Fraction(v) for v in candidates if respects(Fraction(v), bounds)})
+
+
 def judge(cert):
     """Ritorna None se il teorema regge sui punti provati, altrimenti il testo del controesempio."""
     global EXACT
@@ -324,15 +375,43 @@ def judge(cert):
     seqs["#parameters"] = set(parameters)
     pool = [Fraction(v) for v in (2, 3, -2, 5, 7, -3, 1, -1, 0, 11)] + [Fraction(1, 2), Fraction(-3, 2), Fraction(5, 3), Fraction(101), Fraction(7, 10)]
 
+    # Le lettere con la voce parameter (15c) variano dentro i loro limiti:
+    # il teorema non dice nulla fuori. Senza valori dentro, non dice nulla.
+    bounds = {name: bounds_of(limits, seqs) for name, limits in cert.get("parameter", [])}
+    ranges = {name: inside(b, pool) for name, b in bounds.items()}
+    if any(not values for values in ranges.values()):
+        return None
+
     # Con la voce "defined" i parametri nominati hanno il loro valore, e
     # l'enunciato deve essere definito per ogni n: lo si prova molto più in là.
     fixed = {}
     for name, value in cert.get("defined") or []:
         fixed[name] = ev(value, {}, seqs)
     claimed = cert.get("defined") is not None
+
+    # Un punto della voce defined fuori dai limiti di una voce parameter: lì
+    # il teorema dice solo che l'enunciato è definito per ogni n. La
+    # relazione si prova poi dentro i limiti, come senza la voce.
+    if any(name in bounds and not respects(value, bounds[name]) for name, value in fixed.items()):
+        env = {p: num(pool[i % 4]) for i, p in enumerate(parameters)}
+        env.update(fixed)
+        for n in range(cert["base"], cert["base"] + 230):
+            env[variable] = num(n)
+            try:
+                ev(cert["statement"][1], env, seqs), ev(cert["statement"][2], env, seqs)
+                zero = any(is_zero(ev(g, env, seqs)) for g in cert["generic"])
+            except Undefined:
+                zero = True
+            if zero:
+                return "claimed defined, but undefined at n = %d, %s" % (n, {p: str(env[p]) for p in parameters})
+        fixed, claimed = {}, False
     span = 400 if "step" in cert else 230 if claimed else 9
-    for attempt in range(2 if claimed else 6):
+    for attempt in range(2 if claimed else 12 if ranges else 6):
         env = {p: num(pool[(attempt + i) % 4] if attempt < 2 else rnd.choice(pool)) for i, p in enumerate(parameters)}
+        for p in parameters:
+            if p in ranges:
+                values = ranges[p]
+                env[p] = num(values[0] if attempt == 0 else values[-1] if attempt == 1 else rnd.choice(values))
         env.update(fixed)
         try:
             zero = any(is_zero(ev(g, env, seqs)) for g in cert["generic"])
@@ -419,14 +498,68 @@ def set_tree(cert, where, value):
         cert[where] = value
 
 
+def mutate_parameters(out):
+    """Un'alterazione delle voci parameter e shift (15c)."""
+    numbers = ["0", "1", "-1", "2", "-2", "-3", ["/", "1", "2"], ["/", "-1", "2"], "4"]
+    choice = rnd.random()
+    if choice < 0.35 and out["parameter"]:
+        # Un limite: il numero cambiato, la relazione girata, tolto.
+        k = rnd.randrange(len(out["parameter"]))
+        name, limits = out["parameter"][k]
+        limits = list(limits)
+        if limits and rnd.random() < 0.7:
+            i = rnd.randrange(len(limits))
+            op, value = limits[i]
+            what = rnd.random()
+            if what < 0.5:
+                limits[i] = (op, rnd.choice(numbers + [["-", value, "1"], ["+", value, "1"], ["*", "2", value]]))
+            elif what < 0.8:
+                limits[i] = ({">=": "<=", "<=": ">=", ">": ">=", "<": "<="}[op], value)
+            else:
+                del limits[i]
+        else:
+            limits.append((rnd.choice([">=", "<=", ">", "<"]), rnd.choice(numbers)))
+        out["parameter"][k] = (name, limits)
+    elif choice < 0.5 and out["parameter"]:
+        del out["parameter"][rnd.randrange(len(out["parameter"]))]
+    elif choice < 0.85 and out["shift"]:
+        # Una scelta di shift: la parte, il limite, il lato, tolta.
+        k = rnd.randrange(len(out["shift"]))
+        part, moves = out["shift"][k]
+        moves = list(moves)
+        what = rnd.random()
+        if what < 0.25:
+            part = rnd.choice(["U", "V", "P", str(out["base"]), str(out["start"])])
+        elif what < 0.55 and moves:
+            i = rnd.randrange(len(moves))
+            name, op, value = moves[i]
+            moves[i] = (name, op, rnd.choice(numbers))
+        elif what < 0.8 and moves:
+            i = rnd.randrange(len(moves))
+            name, op, value = moves[i]
+            moves[i] = (name, ">=" if op == "<=" else "<=", value)
+        else:
+            del out["shift"][k]
+            return
+        out["shift"][k] = (part, moves)
+    else:
+        # Una voce shift nuova, per una lettera di una voce parameter.
+        names = [name for name, _ in out["parameter"]] or ["x"]
+        out["shift"].append((rnd.choice(["U", "V", "P", str(out["base"])]), [(rnd.choice(names), rnd.choice([">=", "<="]), rnd.choice(numbers))]))
+
+
 def mutate(cert, pool):
     out = dict(cert, generic=list(cert["generic"]), sequence=list(cert["sequence"]), define=list(cert["define"]),
-               brick=list(cert.get("brick", [])))
+               brick=list(cert.get("brick", [])), parameter=[(name, list(limits)) for name, limits in cert.get("parameter", [])],
+               shift=[(part, list(moves)) for part, moves in cert.get("shift", [])])
     if rnd.random() < 0.45:
         out["defined"] = point_for(out)
     elif rnd.random() < 0.3:
         out["defined"] = None
     for _ in range(rnd.choice([1, 1, 1, 2, 3])):
+        if out["parameter"] and "step" in out and rnd.random() < 0.4:
+            mutate_parameters(out)
+            continue
         kind = rnd.random()
         where = "statement" if rnd.random() < 0.6 else rnd.choice(tree_names(out))
         tree = tree_of(out, where)
@@ -777,12 +910,12 @@ def main():
             continue
         for cert, answer, kind in zip(chunk, answers, origin[start:start + 500]):
             if kind == "log true":
-                stats["log true accepted" if answer.startswith("ACCETTATO") else "log true not accepted"] += 1
-            if kind == "log false" and answer.startswith("RESPINTO"):
+                stats["log true accepted" if answer.startswith("ACCEPTED") else "log true not accepted"] += 1
+            if kind == "log false" and answer.startswith("REJECTED"):
                 stats["log false rejected"] += 1
-            if kind == "vanishing" and not answer.startswith("ACCETTATO"):
-                stats["vanishing rejected" if answer.startswith("RESPINTO") else "vanishing unsupported"] += 1
-            if answer.startswith("ACCETTATO"):
+            if kind == "vanishing" and not answer.startswith("ACCEPTED"):
+                stats["vanishing rejected" if answer.startswith("REJECTED") else "vanishing unsupported"] += 1
+            if answer.startswith("ACCEPTED"):
                 stats["accepted"] += 1
                 if cert.get("defined") is not None:
                     stats["defined accepted"] += 1
@@ -803,7 +936,7 @@ def main():
                     stats["bug"] += 1
                     print("BUG: accepted but false at %s\n%s" % (problem, write(cert)))
             elif kind == "true":
-                if answer.startswith("RESPINTO"):
+                if answer.startswith("REJECTED"):
                     try:
                         problem = judge(cert)
                     except (Strange, RecursionError):

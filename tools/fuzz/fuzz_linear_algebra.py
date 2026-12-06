@@ -2380,13 +2380,13 @@ def letters_mode(binary, seed, count, work, checker):
         bugs += 1
     for number, (line, (text, expected)) in enumerate(zip(lines, cases), 1):
         answer = line.split(". ", 1)[1]
-        outcome = (answer.split()[0] + (" " + answer.split()[1] if answer.startswith("NON") else "")).rstrip(":")
-        decided = outcome in ("DIMOSTRATO", "FALSO", "RISOLTO")
-        if decided and "certificato verificato" not in answer and "ha il suo certificato, verificato" not in answer:
+        outcome = (answer.split()[0] + (" " + answer.split()[1] if answer.startswith("NOT") else "")).rstrip(":")
+        decided = outcome in ("PROVED", "FALSE", "SOLVED")
+        if decided and "certificate checked" not in answer and "has its certificate, checked" not in answer:
             print("BUG: statement %d is decided and no certificate is mentioned: %s\n   %s" % (number, answer[:160], text))
             bugs += 1
         kind = expected[0]
-        if kind == "request" and outcome == "RISOLTO":
+        if kind == "request" and outcome == "SOLVED":
             # Le soluzioni scritte, rilette qui e confrontate con la condizione.
             written = answer.split(": ", 1)[1] if ": " in answer else ""
             try:
@@ -2413,7 +2413,7 @@ def letters_mode(binary, seed, count, work, checker):
                 print("MISS: statement %d is not solved: %s\n   %s" % (number, answer[:160], text))
                 misses += 1
         elif kind in ("true", "false"):
-            right = "DIMOSTRATO" if kind == "true" else "FALSO"
+            right = "PROVED" if kind == "true" else "FALSE"
             if decided and outcome != right:
                 print("BUG: statement %d is %s but the program says %s\n   %s" % (number, kind, answer[:160], text))
                 bugs += 1
@@ -2426,8 +2426,8 @@ def letters_mode(binary, seed, count, work, checker):
             print("SUSPECT: statement %d is %s for the oracle (%s) but the program says %s\n   %s" % (number, kind, expected[1], answer[:160], text))
             suspects += 1
         tally[(kind, outcome)] = tally.get((kind, outcome), 0) + 1
-    if "ATTENZIONE" in run.stdout:
-        print("SUSPECT: the program discarded a step of its own proof: %s" % [l for l in run.stdout.splitlines() if "ATTENZIONE" in l])
+    if "WARNING" in run.stdout:
+        print("SUSPECT: the program discarded a step of its own proof: %s" % [l for l in run.stdout.splitlines() if "WARNING" in l])
         suspects += 1
 
     # I certificati: tutti accettati dal verificatore, e quelli delle matrici riletti
@@ -2451,7 +2451,7 @@ def letters_mode(binary, seed, count, work, checker):
                     print("SUSPECT: the oracle cannot read a certificate of the program (%s)\n%s" % (problem, cert))
                     suspects += 1
                     continue
-            if "ACCETTATO" not in answer or not good:
+            if "ACCEPTED" not in answer or not good:
                 print("BUG: a certificate of the program is %s by the checker and %s for the oracle\n%s" % (answer.split(". ", 1)[1][:80], good, cert))
                 bugs += 1
         variants = []
@@ -2472,7 +2472,7 @@ def letters_mode(binary, seed, count, work, checker):
             suspects += 1
         else:
             for variant, answer in zip(variants, answers):
-                if "ACCETTATO" not in answer:
+                if "ACCEPTED" not in answer:
                     continue
                 accepted += 1
                 try:
@@ -3290,10 +3290,10 @@ def systems_mode(binary, seed, count, work, checker):
         bugs += 1
     for number, (line, (text, expected)) in enumerate(zip(lines, cases), 1):
         answer = line.split(". ", 1)[1]
-        outcome = (answer.split()[0] + (" " + answer.split()[1] if answer.startswith("NON") else "")).rstrip(":")
+        outcome = (answer.split()[0] + (" " + answer.split()[1] if answer.startswith("NOT") else "")).rstrip(":")
         tally[(expected[0], outcome)] = tally.get((expected[0], outcome), 0) + 1
-        decided = outcome in ("DIMOSTRATO", "FALSO", "RISOLTO")
-        if decided and "certificato verificato" not in answer:
+        decided = outcome in ("PROVED", "FALSE", "SOLVED")
+        if decided and "certificate checked" not in answer:
             print("BUG: statement %d is decided without a verified certificate: %s\n   %s" % (number, answer[:120], text))
             bugs += 1
         if expected[0] in ("unreadable", "skip"):
@@ -3305,7 +3305,7 @@ def systems_mode(binary, seed, count, work, checker):
                 print("BUG: statement %d has no meaning but the program says %s\n   %s" % (number, answer[:120], text))
                 bugs += 1
         elif expected[0] == "request":
-            if outcome == "RISOLTO":
+            if outcome == "SOLVED":
                 try:
                     if not system_answer_right(expected[1], answer.split(": ", 1)[1]):
                         print("BUG: statement %d is solved wrongly: %s\n   %s" % (number, answer[:300], text))
@@ -3320,15 +3320,15 @@ def systems_mode(binary, seed, count, work, checker):
                 print("MISS: statement %d is not solved: %s\n   %s" % (number, answer[:120], text))
                 misses += 1
         else:
-            right = "DIMOSTRATO" if expected[0] == "true" else "FALSO"
+            right = "PROVED" if expected[0] == "true" else "FALSE"
             if decided and outcome != right:
                 print("BUG: statement %d is %s but the program says %s\n   %s" % (number, expected[0], answer[:120], text))
                 bugs += 1
             elif not decided:
                 print("MISS: statement %d is %s and the program does not decide it: %s\n   %s" % (number, expected[0], answer[:120], text))
                 misses += 1
-    if "ATTENZIONE" in run.stdout:
-        print("SUSPECT: the program discarded a step of its own proof: %s" % [l for l in run.stdout.splitlines() if "ATTENZIONE" in l])
+    if "WARNING" in run.stdout:
+        print("SUSPECT: the program discarded a step of its own proof: %s" % [l for l in run.stdout.splitlines() if "WARNING" in l])
         suspects += 1
 
     # I certificati: quelli del programma, poi quelli alterati.
@@ -3344,7 +3344,7 @@ def systems_mode(binary, seed, count, work, checker):
                 print("SUSPECT: the oracle cannot read a certificate of the program (%s)\n%s" % (problem, cert))
                 suspects += 1
                 continue
-            if "ACCETTATO" not in answer or not good:
+            if "ACCEPTED" not in answer or not good:
                 print("BUG: a certificate of the program is %s by the checker and %s for the oracle\n%s" % (answer.split(". ", 1)[1][:80], good, cert))
                 bugs += 1
         if len(answers) != len(certs):
@@ -3367,7 +3367,7 @@ def systems_mode(binary, seed, count, work, checker):
             suspects += 1
         else:
             for variant, answer in zip(variants, answers):
-                if "ACCETTATO" not in answer:
+                if "ACCEPTED" not in answer:
                     continue
                 accepted += 1
                 try:
@@ -3397,7 +3397,7 @@ def systems_mode(binary, seed, count, work, checker):
 
 def systems_data_mode(paths):
     """Il terzo conto sui file di dati dei sistemi: che cosa ne dice l'oracolo."""
-    words = {"true": "VERO", "false": "FALSO", "undefined": "NON DEFINITO", "unreadable": "NON LETTO", "request": "RICHIESTA", "skip": "NON DECISO DALL'ORACOLO"}
+    words = {"true": "TRUE", "false": "FALSE", "undefined": "UNDEFINED", "unreadable": "UNREADABLE", "request": "REQUEST", "skip": "NOT DECIDED BY THE ORACLE"}
     for path in paths:
         print(path)
         counts = {}
@@ -3421,12 +3421,12 @@ def systems_answers_mode(tex_path, array="system_expected_answers"):
         verdict = system_judge(text)
         try:
             if verdict[0] != "request":
-                outcome = "NON E UNA RICHIESTA PER L'ORACOLO (%s)" % (verdict[1] if len(verdict) > 1 else verdict[0])
+                outcome = "NOT A REQUEST FOR THE ORACLE (%s)" % (verdict[1] if len(verdict) > 1 else verdict[0])
             else:
-                outcome = "CONFERMATA" if system_answer_right(verdict[1], answer) else "SBAGLIATA"
+                outcome = "CONFIRMED" if system_answer_right(verdict[1], answer) else "WRONG"
         except (Unreadable, IndexError, Undefined, TooBig) as problem:
-            outcome = "NON DECISA DALL'ORACOLO (%s)" % problem
-        wrong += outcome != "CONFERMATA"
+            outcome = "NOT DECIDED BY THE ORACLE (%s)" % problem
+        wrong += outcome != "CONFIRMED"
         print("%4d. %s: %s" % (number, outcome, answer))
     wrong += abs(len(requests) - len(answers))
     print("%d not confirmed" % wrong)
@@ -3972,16 +3972,16 @@ def parameter_run(binary, checker, cases, work, name, rnd, count):
         bugs += 1
     for number, (line, (text, expected)) in enumerate(zip(lines, cases), 1):
         answer = line.split(". ", 1)[1]
-        outcome = (answer.split()[0] + (" " + answer.split()[1] if answer.startswith("NON") else "")).rstrip(":")
-        decided = outcome in ("DIMOSTRATO", "FALSO", "RISOLTO")
-        written = answer.split(": ", 1)[1] if outcome == "RISOLTO" and ": " in answer else None
+        outcome = (answer.split()[0] + (" " + answer.split()[1] if answer.startswith("NOT") else "")).rstrip(":")
+        decided = outcome in ("PROVED", "FALSE", "SOLVED")
+        written = answer.split(": ", 1)[1] if outcome == "SOLVED" and ": " in answer else None
         answers.append(written)
         kind = expected[0]
-        if decided and "certificato verificato" not in answer and "ha i suoi certificati, verificati" not in answer:
+        if decided and "certificate checked" not in answer and "has its certificates, checked" not in answer:
             print("BUG: statement %d is decided and no certificate is mentioned: %s\n   %s" % (number, answer[:160], text))
             bugs += 1
         if kind in ("request", "cases"):
-            if outcome == "RISOLTO":
+            if outcome == "SOLVED":
                 try:
                     right = cases_right(expected[1], written) if kind == "cases" else same_solutions(expected[1], written)
                     if not right:
@@ -3999,7 +3999,7 @@ def parameter_run(binary, checker, cases, work, name, rnd, count):
                 print("MISS: statement %d is not solved: %s\n   %s" % (number, answer[:160], text))
                 misses += 1
         elif kind in ("true", "false"):
-            right = "DIMOSTRATO" if kind == "true" else "FALSO"
+            right = "PROVED" if kind == "true" else "FALSE"
             if decided and outcome != right:
                 print("BUG: statement %d is %s but the program says %s\n   %s" % (number, kind, answer[:160], text))
                 bugs += 1
@@ -4013,7 +4013,7 @@ def parameter_run(binary, checker, cases, work, name, rnd, count):
             print("SUSPECT: statement %d is not a statement for the reader of this script (%s) but the program says %s\n   %s" % (number, expected[1], answer[:160], text))
             suspects += 1
         tally[(kind, outcome)] = tally.get((kind, outcome), 0) + 1
-    if "ATTENZIONE" in run.stdout:
+    if "WARNING" in run.stdout:
         print("SUSPECT: the program discarded a step of its own proof")
         suspects += 1
 
@@ -4033,7 +4033,7 @@ def parameter_run(binary, checker, cases, work, name, rnd, count):
                 print("SUSPECT: the oracle cannot read a certificate of the program (%s)\n%s" % (problem, cert))
                 suspects += 1
                 continue
-            if "ACCETTATO" not in reply or good is False:
+            if "ACCEPTED" not in reply or good is False:
                 print("BUG: a certificate of the program is %s by the checker and %s for the oracle\n%s" % (reply.split(". ", 1)[1][:80], good, cert))
                 bugs += 1
         ours = [c for c in certs if c.startswith("certificate matrices")]
@@ -4056,7 +4056,7 @@ def parameter_run(binary, checker, cases, work, name, rnd, count):
             suspects += 1
         else:
             for variant, reply in zip(variants, replies):
-                if "ACCETTATO" not in reply:
+                if "ACCEPTED" not in reply:
                     continue
                 accepted += 1
                 try:
@@ -4251,8 +4251,8 @@ def parameter_odd_mode(binary, seed, count, work, checker):
 
 def parameter_data_mode(paths):
     """Il terzo conto sui file di dati con un parametro: che cosa ne dice l'oracolo."""
-    words = {"true": "VERO", "false": "FALSO", "undefined": "NON DEFINITO", "unreadable": "NON LETTO", "request": "RICHIESTA", "cases": "RICHIESTA PER CASI",
-             "skip": "NON DECISO DALL'ORACOLO"}
+    words = {"true": "TRUE", "false": "FALSE", "undefined": "UNDEFINED", "unreadable": "UNREADABLE", "request": "REQUEST", "cases": "REQUEST BY CASES",
+             "skip": "NOT DECIDED BY THE ORACLE"}
     for path in paths:
         print(path)
         counts = {}
@@ -4280,14 +4280,14 @@ def parameter_answers_mode(tex_path, array="discussion_expected_answers"):
         verdict = parameter_judge(text)
         try:
             if verdict[0] == "cases":
-                outcome = "CONFERMATA" if cases_right(verdict[1], answer) else "SBAGLIATA"
+                outcome = "CONFIRMED" if cases_right(verdict[1], answer) else "WRONG"
             elif verdict[0] == "request":
-                outcome = "CONFERMATA" if same_solutions(verdict[1], answer) else "SBAGLIATA"
+                outcome = "CONFIRMED" if same_solutions(verdict[1], answer) else "WRONG"
             else:
-                outcome = "NON E UNA RICHIESTA PER L'ORACOLO (%s)" % (verdict[1] if len(verdict) > 1 else verdict[0])
+                outcome = "NOT A REQUEST FOR THE ORACLE (%s)" % (verdict[1] if len(verdict) > 1 else verdict[0])
         except (Unreadable, IndexError, Undefined, Skip, TooBig) as problem:
-            outcome = "NON DECISA DALL'ORACOLO (%s)" % problem
-        wrong += outcome != "CONFERMATA"
+            outcome = "NOT DECIDED BY THE ORACLE (%s)" % problem
+        wrong += outcome != "CONFIRMED"
         print("%4d. %s: %s" % (number, outcome, answer[:150]))
     wrong += abs(len(requests) - len(answers))
     print("%d not confirmed" % wrong)
@@ -4332,8 +4332,8 @@ def data_mode(paths):
         print(path)
         for number, text in enumerate(items_of(path), 1):
             verdict = letter_judge(text) if "\\mathbb" in text else judge(text)
-            words = {"true": "VERO", "false": "FALSO", "undefined": "NON DEFINITO", "unreadable": "NON LETTO", "value": "VALORE",
-                     "request": "RICHIESTA", "skip": "NON DECISO DALL'ORACOLO"}
+            words = {"true": "TRUE", "false": "FALSE", "undefined": "UNDEFINED", "unreadable": "UNREADABLE", "value": "VALUE",
+                     "request": "REQUEST", "skip": "NOT DECIDED BY THE ORACLE"}
             detail = tex_value(verdict[1]) if verdict[0] == "value" else "" if verdict[0] == "request" else verdict[1] if len(verdict) > 1 else ""
             print("%4d. %s%s" % (number, words[verdict[0]], ": " + detail if detail else ""))
 
@@ -4351,14 +4351,14 @@ def answers_mode(tex_path, array="matrix_expected_solutions"):
         verdict = letter_judge(text)
         try:
             if verdict[0] != "request":
-                outcome = "NON E UNA RICHIESTA PER L'ORACOLO (%s)" % (verdict[1] if len(verdict) > 1 else verdict[0])
+                outcome = "NOT A REQUEST FOR THE ORACLE (%s)" % (verdict[1] if len(verdict) > 1 else verdict[0])
             elif not same_solutions(verdict[1], answer):
-                outcome = "SBAGLIATA"
+                outcome = "WRONG"
             else:
-                outcome = "CONFERMATA" if verdict[1][0] == "solve" else "CONFERMATA IN %d VALORI DEL PARAMETRO" % len(PARAMETER_VALUES)
+                outcome = "CONFIRMED" if verdict[1][0] == "solve" else "CONFIRMED FOR %d VALUES OF THE PARAMETER" % len(PARAMETER_VALUES)
         except (Unreadable, IndexError, Undefined, Skip, TooBig) as problem:
-            outcome = "NON DECISA DALL'ORACOLO (%s)" % problem
-        wrong += not outcome.startswith("CONFERMATA")
+            outcome = "NOT DECIDED BY THE ORACLE (%s)" % problem
+        wrong += not outcome.startswith("CONFIRMED")
         print("%4d. %s: %s" % (number, outcome, answer))
     wrong += abs(len(requests) - len(answers))
     print("%d not confirmed" % wrong)
@@ -4442,11 +4442,11 @@ def main():
         bugs += 1
     for number, (line, (text, expected)) in enumerate(zip(lines, cases), 1):
         answer = line.split(". ", 1)[1]
-        outcome = answer.split()[0] + (" " + answer.split()[1] if answer.startswith("NON") else "")
+        outcome = answer.split()[0] + (" " + answer.split()[1] if answer.startswith("NOT") else "")
         outcome = outcome.rstrip(":")
         tally[(expected[0], outcome)] = tally.get((expected[0], outcome), 0) + 1
-        decided = outcome in ("DIMOSTRATO", "FALSO", "RISOLTO")
-        if decided and "certificato verificato" not in answer:
+        decided = outcome in ("PROVED", "FALSE", "SOLVED")
+        if decided and "certificate checked" not in answer:
             print("BUG: statement %d is decided without a verified certificate: %s\n   %s" % (number, answer[:120], text))
             bugs += 1
         if expected[0] == "unreadable":
@@ -4458,7 +4458,7 @@ def main():
                 print("BUG: statement %d has no meaning but the program says %s\n   %s" % (number, answer[:120], text))
                 bugs += 1
         elif expected[0] == "value":
-            if outcome == "RISOLTO":
+            if outcome == "SOLVED":
                 found = judge(answer.split(": ", 1)[1]) if ": " in answer else ("unreadable",)
                 if found[0] != "value":
                     print("SUSPECT: statement %d, cannot read the answer: %s\n   %s" % (number, answer[-120:], text))
@@ -4473,15 +4473,15 @@ def main():
                 print("MISS: statement %d is not solved: %s\n   %s" % (number, answer[:120], text))
                 misses += 1
         else:
-            right = "DIMOSTRATO" if expected[0] == "true" else "FALSO"
+            right = "PROVED" if expected[0] == "true" else "FALSE"
             if decided and outcome != right:
                 print("BUG: statement %d is %s but the program says %s\n   %s" % (number, expected[0], answer[:120], text))
                 bugs += 1
             elif not decided:
                 print("MISS: statement %d is %s and the program does not decide it: %s\n   %s" % (number, expected[0], answer[:120], text))
                 misses += 1
-    if "ATTENZIONE" in run.stdout:
-        print("SUSPECT: the program discarded a step of its own proof: %s" % [l for l in run.stdout.splitlines() if "ATTENZIONE" in l])
+    if "WARNING" in run.stdout:
+        print("SUSPECT: the program discarded a step of its own proof: %s" % [l for l in run.stdout.splitlines() if "WARNING" in l])
         suspects += 1
 
     # I certificati: quelli del programma, poi quelli alterati.
@@ -4498,7 +4498,7 @@ def main():
                 print("SUSPECT: the oracle cannot read a certificate of the program (%s)\n%s" % (problem, cert))
                 suspects += 1
                 continue
-            if "ACCETTATO" not in answer or not good:
+            if "ACCEPTED" not in answer or not good:
                 print("BUG: a certificate of the program is %s by the checker and %s for the oracle\n%s" % (answer.split(". ", 1)[1][:80], good, cert))
                 bugs += 1
                 rejected_right += 1
@@ -4522,7 +4522,7 @@ def main():
             suspects += 1
         else:
             for variant, answer in zip(variants, answers):
-                if "ACCETTATO" not in answer:
+                if "ACCEPTED" not in answer:
                     continue
                 accepted += 1
                 try:

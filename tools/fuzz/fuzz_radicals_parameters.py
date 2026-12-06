@@ -1973,7 +1973,7 @@ def check_answer(answer, data):
     anche il fine di wide_line(). Ritorna ("ok" | "bug" | "suspect", dove)."""
     condition, names, hints = data[:3]
     try:
-        written = read(answer.split(": ", 1)[1].split(" (estremi irrazionali")[0], "formula")
+        written = read(answer.split(": ", 1)[1].split(" (irrational endpoints")[0], "formula")
         both, doubt = ("iff", condition, written), None
         for env in sweep(both, names, hints, False, data[3] if len(data) > 3 else None):
             agree, certain = judge(both, env)
@@ -2012,8 +2012,8 @@ def fuzz(program, seed, count, work, families=FAMILIES, label="fuzz_radicals_par
     tally = {}
     for position, ((family, text, truth, data), row) in enumerate(zip(cases, lines), 1):
         answer = row.split(". ", 1)[1]
-        verdict = ("P" if answer.startswith("DIMOSTRATO") else "R" if answer.startswith("FALSO") else "S" if answer.startswith("RISOLTO")
-                   else "N" if answer.startswith("NON DIMOSTRATO") else "U")
+        verdict = ("P" if answer.startswith("PROVED") else "R" if answer.startswith("FALSE") else "S" if answer.startswith("SOLVED")
+                   else "N" if answer.startswith("NOT PROVED") else "U")
         kind = "solve" if truth is None else "true" if truth else "false"
         tally[(family, kind, verdict)] = tally.get((family, kind, verdict), 0) + 1
         if truth is None and verdict == "S":
@@ -2028,8 +2028,8 @@ def fuzz(program, seed, count, work, families=FAMILIES, label="fuzz_radicals_par
             print("BUG: statement %d is %s but the program says %s\n   %s" % (position, "true" if truth else "false", answer[:90], text))
         elif verdict in ("N", "U"):
             print("NOTE: statement %d not decided (%s)\n   %s" % (position, answer[:100], text[:300]))
-    if "ATTENZIONE" in run.stdout:
-        print("BUG: the program discarded a step of its own proof: %s" % [line for line in run.stdout.splitlines() if "ATTENZIONE" in line])
+    if "WARNING" in run.stdout:
+        print("BUG: the program discarded a step of its own proof: %s" % [line for line in run.stdout.splitlines() if "WARNING" in line])
     print("seed %d:" % seed, ", ".join("%s:%s/%s=%d" % (k + (v,)) for k, v in sorted(tally.items())))
 
 

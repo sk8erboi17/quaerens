@@ -243,8 +243,8 @@ class Case:
         if truth != (verdict == "P"):
             out.append(("BUG", "the statement is %s but the verdict is %s" % (truth, verdict)))
         # Un controesempio di un enunciato di soli "per ogni" si ricalcola.
-        if verdict == "R" and "controesempio " in text and set(self.quant) == {"A"}:
-            values = dict((name, int(v)) for name, v in re.findall(r"(\w) = (-?\d+)", text.split("controesempio ", 1)[1]))
+        if verdict == "R" and "counterexample " in text and set(self.quant) == {"A"}:
+            values = dict((name, int(v)) for name, v in re.findall(r"(\w) = (-?\d+)", text.split("counterexample ", 1)[1]))
             if set(values) == set(self.vars):
                 inside = all(set_has(s, values[v]) for v, s in zip(self.vars, self.sets))
                 if not inside or self.holds(self.matrix, values):
@@ -268,8 +268,8 @@ def main():
     tally = {}
     for number, (case, line) in enumerate(zip(cases, lines), 1):
         text = line.split(". ", 1)[1]
-        verdict = ("P" if text.startswith("DIMOSTRATO") else "R" if text.startswith("FALSO") else "S" if text.startswith("RISOLTO")
-                   else "N" if text.startswith("NON DIMOSTRATO") else "U")
+        verdict = ("P" if text.startswith("PROVED") else "R" if text.startswith("FALSE") else "S" if text.startswith("SOLVED")
+                   else "N" if text.startswith("NOT PROVED") else "U")
         key = ("solve" if case.solve else "%d var" % len(case.vars), verdict)
         tally[key] = tally.get(key, 0) + 1
         if verdict in ("N", "U"):

@@ -91,17 +91,17 @@ def main():
     with open(os.path.join(work, "results_%d.log" % seed), "w", encoding="utf-8") as out:
         out.write(run.stdout + run.stderr)
     lines = [line for line in run.stdout.splitlines() if re.match(r"\s*\d+\. ", line)]
-    if run.returncode not in (0, 1) or len(lines) != len(cases) or "ATTENZIONE" in run.stdout:
+    if run.returncode not in (0, 1) or len(lines) != len(cases) or "WARNING" in run.stdout:
         print("BUG: expected %d verdicts, got %d (exit %d)" % (len(cases), len(lines), run.returncode))
         return 1
     bugs = notes = 0
     for i, ((formula, truth, example), line) in enumerate(zip(cases, lines), 1):
         verdict = line.split(". ", 1)[1]
-        wrong = (verdict.startswith("DIMOSTRATO") and not truth) or (verdict.startswith("FALSO") and truth)
+        wrong = (verdict.startswith("PROVED") and not truth) or (verdict.startswith("FALSE") and truth)
         if wrong:
             bugs += 1
             print("BUG %d: %s\n%s" % (i, verdict, formula))
-        elif (example and truth and not verdict.startswith("DIMOSTRATO")) or (not example and not truth and not verdict.startswith("FALSO")):
+        elif (example and truth and not verdict.startswith("PROVED")) or (not example and not truth and not verdict.startswith("FALSE")):
             notes += 1
             print("NOTE %d: a finite model was not found: %s" % (i, verdict))
     print("seed %d: %d statements, %d BUG, %d NOTE" % (seed, len(cases), bugs, notes))

@@ -115,7 +115,7 @@ def main():
 
     bugs, tally, undecided = 0, {}, {}
     for number, (case, answer) in enumerate(zip(cases, answers), 1):
-        verdict = "P" if answer.startswith("DIMOSTRATO") else "R" if answer.startswith("FALSO") else "N" if answer.startswith("NON DIMOSTRATO") else "U"
+        verdict = "P" if answer.startswith("PROVED") else "R" if answer.startswith("FALSE") else "N" if answer.startswith("NOT PROVED") else "U"
         tally[case.kind + "/" + verdict] = tally.get(case.kind + "/" + verdict, 0) + 1
         failure = case.first_failure()
         if case.kind.startswith("true") and failure is not None:

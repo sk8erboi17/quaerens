@@ -74,7 +74,7 @@ def main():
                                r'\end{enumerate}\end{document}']))
     run = subprocess.run([str(Path(executable).resolve()), str(data)], cwd=path,
                          capture_output=True, text=True)
-    results = re.findall(r'^\s*([0-9]+)\. RISOLTO .*?: (.*)$', run.stdout, re.M)
+    results = re.findall(r'^\s*([0-9]+)\. SOLVED .*?: (.*)$', run.stdout, re.M)
     ok = run.returncode == 0 and len(results) == len(expected)
     for idx, verdict in results:
         i = int(idx) - 1

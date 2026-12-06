@@ -38,7 +38,7 @@ def main():
     path.write_text("\\begin{enumerate}\n"+"\n".join(items)+"\n\\end{enumerate}\n")
     proc=subprocess.run([engine,str(path)],capture_output=True,text=True)
     (work/"results.log").write_text(proc.stdout+proc.stderr)
-    lines=re.findall(r"^\s*\d+\. RISOLTO .*?verificato: (.+)$",proc.stdout,re.M)
+    lines=re.findall(r"^\s*\d+\. SOLVED .*?certificate checked: (.+)$",proc.stdout,re.M)
     if len(lines)!=len(expected):
         raise SystemExit(f"Unanswered: {len(expected)-len(lines)}")
     for line,target in zip(lines,expected):

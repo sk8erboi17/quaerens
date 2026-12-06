@@ -550,8 +550,8 @@ def main():
     tally = {}
     for number, (case, text, line) in enumerate(zip(cases, texts, lines), 1):
         answer = line.split(". ", 1)[1]
-        verdict = "P" if answer.startswith("DIMOSTRATO") else "R" if answer.startswith("FALSO") else "N" if answer.startswith("NON DIMOSTRATO") else "U"
-        detail = answer.split("controesempio ", 1)[1] if "controesempio " in answer else None
+        verdict = "P" if answer.startswith("PROVED") else "R" if answer.startswith("FALSE") else "N" if answer.startswith("NOT PROVED") else "U"
+        detail = answer.split("counterexample ", 1)[1] if "counterexample " in answer else None
         key = (type(case).__name__, verdict)
         tally[key] = tally.get(key, 0) + 1
         for severity, message in case.check(verdict, detail):

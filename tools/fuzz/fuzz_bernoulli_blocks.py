@@ -121,7 +121,7 @@ def main():
     if len(lines) != len(cases):
         raise SystemExit("missing outcomes")
     for (form, n, expected), line in zip(cases, lines):
-        if not line.startswith("RISOLTO") or answers(line.split("verificato: ", 1)[1], n) != expected:
+        if not line.startswith("SOLVED") or answers(line.split("certificate checked: ", 1)[1], n) != expected:
             raise SystemExit(f"BUG {form}\n{line}\nexpected {expected}")
     print(f"{count}/{count} matched exhaustive enumeration; seed {seed}")
 

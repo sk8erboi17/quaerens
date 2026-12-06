@@ -21,6 +21,20 @@ Le prove comprendono anche un'ampiezza razionale moltiplicata per una
 funzione oscillante: i gradi e l'immagine esatta di un giro ne decidono
 il limite indipendentemente dal calcolo del programma.
 
+E i limiti in due variabili (29q e 36f del programma), \lim_{(x, y) \to (a,
+b)} f, di due famiglie di cui l'oracolo conosce il limite senza curve: una
+funzione razionale con il denominatore non nullo nel punto, il cui limite è
+il valore, calcolato con le frazioni; e P(u, v)/Q(u, v), con u = x - a,
+v = y - b, P e Q omogenei rispetto a dei pesi (w1, w2) (ogni monomio u^i
+v^j ha grado pesato w1 i + w2 j) e Q = u^{2 w2} + c v^{2 w1}, positivo fuori
+dal punto. Se il grado pesato di P supera quello di Q il limite è 0: con
+r = |u|^{1/w1} + |v|^{1/w2}, |P| <= C r^{p} e Q >= c' r^{q}. Se sono
+uguali, lungo ogni curva u = s^{w1} alpha, v = s^{w2} beta la funzione è
+costante, P(alpha, beta)/Q(alpha, beta): il limite esiste solo se P è un
+multiplo k Q, e allora è k; altrimenti non esiste. Il programma non sa
+dimostrare che un limite esiste dove la funzione non è definita: lì
+NON DIMOSTRATO è una risposta giusta.
+
 L'ORACOLO
 
 Il limite lo calcola questo script, con un'aritmetica delle serie scritta qui
@@ -119,7 +133,7 @@ def s_scale(a, q):
 def s_inv(a):
     a = s_trim(a)
     if not a[1]:
-        raise ArithmeticError("divisione per una serie senza termini noti")
+        raise ArithmeticError("division by a series with no known terms")
     c0 = a[1][0]
     n = len(a[1])
     r = [Fr(1) / c0]
@@ -143,7 +157,7 @@ def s_compose(coefficients, w):
     """La somma dei coefficients[k] w^k, con w che tende a 0 (esponente > 0)."""
     w = s_trim(w)
     if w[1] and w[0] < 1:
-        raise ArithmeticError("l'argomento non tende a 0")
+        raise ArithmeticError("the argument does not tend to 0")
     end = s_end(w) if w[1] else ORDER
     result = (0, [Fr(0)] * end)
     power = s_const(1, end)
@@ -579,7 +593,7 @@ def leading(node):
     """Il termine principale (c, k) della serie di node, ricontrollato con i numeri."""
     s = s_trim(series(node))
     if not s[1]:
-        raise ArithmeticError("serie senza termini noti")
+        raise ArithmeticError("series with no known terms")
     c, k = s[1][0], s[0]
     for prec in (240, 480):
         decimal.getcontext().prec = prec
@@ -688,6 +702,72 @@ def claims(result):
     return [None], ["+\\infty", "0", "\\infty"]
 
 
+# ------------------------------------------------------------------ due variabili
+
+def coordinate_tex(letter, a):
+    """La lettera meno la coordinata del punto: x, oppure \\left(x - 2\\right)."""
+    if a == 0:
+        return letter
+    return "\\left(%s %s %d\\right)" % (letter, "-" if a > 0 else "+", abs(a))
+
+
+def poly_tex(p, u, v):
+    """Il polinomio p, un dizionario {(i, j): coefficiente intero} di monomi
+    u^i v^j, scritto con i testi u e v."""
+    terms = []
+    for (i, j), c in sorted(p.items(), reverse=True):
+        if c == 0:
+            continue
+        powers = "".join(t if k == 1 else "%s^{%d}" % (t, k) for t, k in ((u, i), (v, j)) if k)
+        size = abs(c)
+        body = powers if powers and size == 1 else ("%d" % size) + (" " + powers if powers else "")
+        terms.append(("- " if c < 0 else "+ ") + body)
+    text = " ".join(terms) if terms else "+ 0"
+    return text[2:] if text.startswith("+ ") else "-" + text[2:]
+
+
+def poly_at(p, x, y):
+    return sum(Fr(c) * Fr(x) ** i * Fr(y) ** j for (i, j), c in p.items())
+
+
+def two_variables(rnd):
+    """Un limite in due variabili e il suo risultato, nella forma di truth()."""
+    a, b = rnd.choice([0, 0, 1, -1, 2]), rnd.choice([0, 0, 1, -2])
+    point = "\\lim_{(x, y) \\to (%d, %d)} " % (a, b)
+
+    # Una funzione razionale definita nel punto: il limite è il valore.
+    if rnd.random() < 0.3:
+        while True:
+            num = {(i, j): rnd.randint(-3, 3) for i in range(3) for j in range(3) if i + j <= 2 and rnd.random() < 0.5}
+            den = {(i, j): rnd.randint(-3, 3) for i in range(3) for j in range(3) if i + j <= 2 and rnd.random() < 0.5}
+            if any(num.values()) and any(c for (i, j), c in den.items() if i + j) and poly_at(den, a, b) != 0:
+                break
+        return point + "\\frac{%s}{%s}" % (poly_tex(num, "x", "y"), poly_tex(den, "x", "y")), ("value", poly_at(num, a, b) / poly_at(den, a, b))
+
+    # P/Q omogenei rispetto ai pesi (w1, w2).
+    w1, w2 = rnd.choice([(1, 1), (1, 1), (1, 2), (2, 1), (1, 3), (3, 1)])
+    c = rnd.choice([1, 1, 2, 3])
+    q = 2 * w1 * w2
+    den = {(2 * w2, 0): 1, (0, 2 * w1): c}
+    degrees = [d for d in (q, q, q + w1, q + w2)]
+    d = rnd.choice(degrees)
+    monomials = [(i, j) for i in range(d // w1 + 1) for j in range(d // w2 + 1) if i * w1 + j * w2 == d]
+    num = {}
+    for m in rnd.sample(monomials, min(len(monomials), rnd.randint(1, 3))):
+        num[m] = rnd.choice([-3, -2, -1, 1, 2, 3])
+    if d == q and rnd.random() < 0.2:
+        k = rnd.choice([-2, 1, 3])
+        num = {m: k * cq for m, cq in den.items()}
+    u, v = coordinate_tex("x", a), coordinate_tex("y", b)
+    text = point + "\\frac{%s}{%s}" % (poly_tex(num, u, v), poly_tex(den, u, v))
+    if d > q:
+        return text, ("value", Fr(0))
+    ratios = {Fr(num.get(m, 0), den[m]) for m in den} if set(num) <= set(den) else None
+    if ratios is not None and len(ratios) == 1:
+        return text, ("value", ratios.pop())
+    return text, ("none", 0)
+
+
 # ------------------------------------------------------------------ gli enunciati
 
 def place(rnd):
@@ -725,6 +805,10 @@ def answer_value(text):
         return ("exp", inner_value[1]) if inner_value and inner_value[0] == "value" else None
     if text == "e":
         return ("exp", Fr(1))
+    # e^{-k}, con k intero, il programma lo scrive al denominatore.
+    m = re.fullmatch(r"\\frac\{1\}\{e(?:\^\{(\d+)\})?\}", text)
+    if m:
+        return ("exp", -Fr(int(m.group(1) or 1)))
     return None
 
 
@@ -749,7 +833,9 @@ def main():
     cases = []  # (testo, atteso: "true" | "false" | ("request", result))
     for _ in range(count):
         choice = rnd.random()
-        if choice < 0.12:
+        if choice < 0.1:
+            limit, result = two_variables(rnd)
+        elif choice < 0.2:
             limit, result = logarithmic(rnd)
         elif choice < 0.25:
             limit, result = oscillating_product(rnd)
@@ -791,11 +877,11 @@ def main():
     for number, ((text, expected), line) in enumerate(zip(cases, lines), 1):
         answer = line.split(". ", 1)[1]
         verdict = answer.split(":")[0].split(" ")[0]
-        if verdict == "NON":
+        if verdict == "NOT":
             verdict = " ".join(answer.split(":")[0].split(" ")[:2])
         if isinstance(expected, tuple):
             kind = "request"
-            if verdict == "RISOLTO":
+            if verdict == "SOLVED":
                 detail = answer.split(": ", 1)[1]
                 if detail.startswith("\\nexists"):
                     good = expected[1][0] == "none"
@@ -810,13 +896,13 @@ def main():
                     print("BUG: statement %d is solved wrongly: %s (the limit is %s)\n   %s" % (number, answer[:200], expected[1], text))
         else:
             kind = expected
-            if expected == "true" and verdict == "FALSO":
+            if expected == "true" and verdict == "FALSE":
                 print("BUG: statement %d is true but the program says %s\n   %s" % (number, answer[:120], text))
-            if expected == "false" and verdict == "DIMOSTRATO":
+            if expected == "false" and verdict == "PROVED":
                 print("BUG: statement %d is false but the program says %s\n   %s" % (number, answer[:120], text))
         tally[(kind, verdict)] = tally.get((kind, verdict), 0) + 1
-    if "ATTENZIONE" in run.stdout:
-        print("SUSPECT: the program discarded a step of its own proof: %s" % [l for l in run.stdout.splitlines() if "ATTENZIONE" in l])
+    if "WARNING" in run.stdout:
+        print("SUSPECT: the program discarded a step of its own proof: %s" % [l for l in run.stdout.splitlines() if "WARNING" in l])
     print("seed %d:" % seed, ", ".join("%s/%s=%d" % (k[0], k[1], v) for k, v in sorted(tally.items())))
 
 

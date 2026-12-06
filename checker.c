@@ -87,6 +87,12 @@
  * per un contrasto normale con varianza stimata dal campione (21l).
  * Beta-update certifica le forme aggiornate dopo conteggi interi non negativi
  * e la media a posteriori di un polinomio, per entrambe le forme positive (21m).
+ * Law-mean certifica E[g(X)] = r per X di Poisson, gamma, beta, normale o
+ * Pareto e g somma di potenze intere di X (negative dove hanno attesa), per
+ * tutti i parametri nel dominio della legge in cui quelle potenze hanno
+ * attesa e i divisori di g non sono nulli; r è definito lì (21n). Con
+ * fattori e^{uX}, u senza X, lo certifica per Poisson, gamma di forma intera
+ * scritta e normale, per la gamma dove s u < 1 per ogni pendenza u (21n-7).
  *
  * IL CERTIFICATO
  *
@@ -106,6 +112,31 @@
  * sotto, e "brick", che suggerisce un fattore in cui scomporre gli argomenti
  * dei logaritmi (capitolo 8, 8g): un suggerimento non può far accettare il
  * falso, perché ogni scomposizione usata è controllata con una divisione.
+ * Una voce "bezout a b u v" porta il risultato dell'algoritmo di Euclide
+ * esteso per i due interi a e b; con essa (gcd a b) e (lcm a b) valgono il
+ * massimo comun divisore, mai negativo, e il minimo comune multiplo, mai
+ * negativo e 0 se a o b è 0. La voce si controlla appena letta (8h):
+ * g = |u a + v b| deve dividere a e b, e allora ogni divisore comune divide
+ * g. Così il controllo non cerca nulla, e una voce sbagliata non passa. Gli
+ * argomenti devono essere interi scritti come numeri: un gcd che dipende da
+ * n non è controllabile. Lo stesso per (idiv a b), (mod a b) e (xor a b),
+ * il quoziente e il resto della divisione euclidea (0 <= resto < |b|, con
+ * quoziente 0 e resto a se b = 0) e lo xor bit per bit nel complemento a
+ * due, che il verificatore calcola da sé (8k), senza voci.
+ *
+ * Una voce "telescope S A B G" riguarda una somma S = \sum_{k=L}^{r n + u}
+ * F(n, k) il cui termine dipende da n, come (sum k 0 n (* k (binom n k))):
+ * porta i polinomi A(n), B(n) e il termine G(n, k) del telescopaggio
+ * creativo, con A(n) F(n + 1, k) + B(n) F(n, k) = G(n, k + 1) - G(n, k).
+ * La relazione si controlla appena letto il certificato, con le lettere n e
+ * k, la regione in cui vale e A(n) mai nullo (15d); poi la somma vale in
+ * n + 1 ciò che la relazione dà, sommata per k (8i). Una voce "telescope 2
+ * S A_2 A_1 A_0 G" porta una relazione di ordine 2, A_2(n) F(n + 2, k) +
+ * A_1(n) F(n + 1, k) + A_0(n) F(n, k) = G(n, k + 1) - G(n, k), che dà
+ * S(n + 2) da S(n) e S(n + 1), come per le somme dei cubi dei binomiali;
+ * "telescope 3 S A_3 A_2 A_1 A_0 G" una di ordine 3, come per quelle delle
+ * quinte e delle seste potenze, e così per ogni ordine J (15d-o). La somma scritta in n + j è riconosciuta dalla
+ * scrittura (8i). Solo in un certificato di un'uguaglianza.
  *
  * IL TEOREMA CHE UN CERTIFICATO ACCETTATO DIMOSTRA
  *
@@ -119,12 +150,21 @@
  *   - ogni logaritmo (ln a) ha l'argomento positivo; per (lnabs a), il
  *     logaritmo del valore assoluto, basta che l'argomento non sia zero.
  *
+ * Un esponenziale (exp u), con u che non dipende da n (8j), è definito dove
+ * lo è u, e non aggiunge condizioni.
+ *
  * Il teorema:
  *
  *     Per ogni intero n >= b e per ogni valore dei parametri tali che
  *       (a) l'enunciato è definito per tutti i valori da b a n, e
  *       (b) ogni espressione "generic" è definita e diversa da zero,
  *     vale L = R.
+ *
+ * Le voci telescope non aggiungono ipotesi: la relazione di ciascuna è
+ * dimostrata dal controllo di 15d per ogni n >= b, con i fattoriali e i
+ * divisori di F e di G definiti in tutta la regione L <= k <= r n + u, e
+ * il teorema di 15d dà allora S(n + J) da S(n), ..., S(n + J - 1) per
+ * ogni n >= b, con J l'ordine della voce.
  *
  * Senza la voce "defined" il certificato NON dice che l'enunciato è
  * definito: quella è un'ipotesi del teorema, e resta da stabilire a chi lo
@@ -160,7 +200,8 @@
  *
  *   1. Caso base: con n = b il numeratore di L - R è il polinomio nullo.
  *   2. Passo: N1 D0 Wd = Wn N0 D1, come polinomi. È D(n+1) = W D(n) senza
- *      denominatori: si sviluppano i due prodotti e si confrontano.
+ *      denominatori: si sviluppano i due prodotti e si confrontano. Con
+ *      W = 0 è N1 = 0, perché D0 e Wd non sono il polinomio nullo.
  *   3. Wd non può annullarsi dove l'enunciato è definito: Wd divide una
  *      potenza di D0 D1 G, dove G è il prodotto delle espressioni "generic"
  *      e delle potenze di numeri primi, come 2^n, che non valgono mai zero.
@@ -174,6 +215,20 @@
  * W = D(n+1)/D(n), che soddisfa sempre il controllo 2 ma ha a denominatore
  * proprio la quantità che l'ipotesi induttiva dice nulla.
  *
+ * LA VOCE "start" IN UN'UGUAGLIANZA (15e)
+ *
+ * Con "start s", s >= b, il passo parte da s invece che da b: i controlli
+ * da 1 a 3, le voci telescope e la voce "defined" si fanno con s al posto
+ * di b, e i casi da b a s - 1 si controllano uno per uno, come il caso
+ * base (il numeratore di L - R, con il numero al posto di n, è il
+ * polinomio nullo). Serve quando il passo vale solo da un certo n in su,
+ * come la relazione di una voce telescope con A(0) = 0. Il teorema resta
+ * quello scritto sopra, con lo stesso b: per n da b a s - 1 sono i casi
+ * controllati, per n >= s è il teorema con caso base s, che chiede meno
+ * (l'enunciato definito da s a n). La voce "defined" vale anch'essa da b:
+ * nei casi da b a s - 1 i divisori, con i parametri ai loro valori, sono
+ * numeri diversi da zero o si annotano come gli altri.
+ *
  * Con i logaritmi la voce "defined" non è ancora controllabile: servirebbe
  * stabilire il segno degli argomenti.
  *
@@ -186,7 +241,7 @@
  * per uno, con i numeri; U, V e P sono polinomi in n, e i loro segni si
  * decidono su tutti gli interi da s in su con un conto finito (il limite
  * delle radici di Cauchy); T è un prodotto di quantità positive, come 2^n
- * e n!. I controlli e il loro perché sono nella sezione 15b. Il teorema:
+ * e n!, per un polinomio in n positivo da s in su. I controlli e il loro perché sono nella sezione 15b. Il teorema:
  *
  *     Per ogni intero n >= b e per ogni valore dei parametri tali che
  *     l'enunciato sia definito per tutti i valori da b a n, vale la
@@ -194,6 +249,19 @@
  *
  * Con la voce "defined", controllata come per le uguaglianze, l'enunciato è
  * definito per ogni n >= b, e la disuguaglianza vale per ogni n >= b.
+ *
+ * Con le voci "parameter x >= a <= b" (sezione 15c) l'enunciato ha delle
+ * lettere reali, come x nella disuguaglianza di Bernoulli (1 + x)^n >=
+ * 1 + n x: U, V e P sono polinomi in n e nelle lettere, e i casi da b a s
+ * polinomi nelle lettere. I loro segni li dà il criterio dei limiti: con
+ * le scelte delle voci "shift", ogni polinomio scritto nelle potenze di
+ * n - s, x - a e b - x ha i coefficienti non negativi, e le lettere non
+ * spostate a esponente pari. Il teorema:
+ *
+ *     Per ogni intero n >= b, per ogni valore reale delle lettere delle
+ *     voci parameter che rispetta i loro limiti e per ogni valore reale
+ *     delle altre lettere, tali che l'enunciato sia definito per tutti i
+ *     valori da b a n, vale la disuguaglianza.
  *
  * Le somme e le potenze. Una somma fino a n non ha una formula, ma non
  * serve: la si tratta come una lettera X, e la somma fino a n + 1 è X più il
@@ -239,6 +307,15 @@
  *     certificato deve esibire la biiezione: biject dà due termini, e la
  *     proposizione segue se quei termini si disfano a vicenda tra i due
  *     insiemi, cosa che i passi devono poi mostrare (11m-f).
+ *     Con un solo insieme qualsiasi, un suo elemento con un nome e niente
+ *     parti, leggi o equipotenze, clausify unguarded toglie i letterali del
+ *     dominio e le clausole di chiusura (11m-g): il teorema e lo stesso,
+ *     perche quell'insieme non e mai vuoto. Fuori da quelle condizioni la
+ *     voce e respinta. Con le voci part (11m-h) ogni parte dell'enunciato
+ *     (le affermazioni di una congiunzione, anche sotto "per ogni" e dopo
+ *     un'ipotesi, e i due versi di un "se e solo se") ha la sua refutazione:
+ *     le parti le calcola il checker, e l'enunciato vale se e solo se
+ *     valgono tutte, quindi il teorema e lo stesso.
  *     Non assume un principio induttivo: deve comparire nell'enunciato.
  *     Il controllo non cerca genitori, sostituzioni o unificatori.
  *   - "certificate signs" (capitolo 12): con C la condizione nella variabile
@@ -252,18 +329,29 @@
  *     in ogni x in cui la funzione F è regolare (definita, con i radicandi
  *     diversi da zero) e G è definita, F è derivabile k volte e
  *     F^(k)(x) = G(x); per una derivata n-esima, per ogni intero n >= n0,
- *     dove F e G(n0, x), ..., G(n, x) sono regolari.
+ *     dove F e G(n0, x), ..., G(n, x) sono regolari. Con "order 1
+ *     everywhere" (13g): per ogni valore dei parametri e in ogni x reale, F
+ *     è derivabile e F'(x) = G(x), anche dove un argomento di un valore
+ *     assoluto di F vale zero.
  *   - "certificate antiderivative": su ogni intervallo aperto in cui la
  *     primitiva F è regolare e f è definita, le primitive di f sono le F + c.
  *   - "certificate integral": f è continua su [a, b] e il suo integrale da
  *     a a b vale V. "global-integral" attesta lo stesso risultato per tutti
- *     i parametri reali, con funzioni regolari ovunque (13e).
+ *     i valori reali dei parametri, con funzioni regolari ovunque (13e);
+ *     con la voce "positive n m" solo per quelli in cui le lettere n, m
+ *     sono positive, e con la voce "nonzero a" solo per quelli in cui a è
+ *     diversa da zero (mai la variabile x, che resta reale qualsiasi).
  *   - "certificate limit" (capitolo 14): da ogni lato del punto la funzione,
  *     preso il suo dominio naturale, o non ha valori in un intorno bucato, o
  *     li ha tutti e ha un limite; e il limite nel punto, dentro il dominio,
  *     è (o non è, o non esiste) ciò che il certificato afferma. Il teorema
  *     esatto, con ciò che si cita senza dimostrarlo (il teorema di Taylor con
  *     il resto di Peano, la scala delle crescite), è in testa al capitolo 14.
+ *   - "certificate limit2" (14k): una funzione di due variabili non ha
+ *     limite nel punto, o non ha il limite affermato, preso il limite dentro
+ *     il dominio naturale: lungo delle curve per il punto, su cui la
+ *     funzione ha valori, i limiti sono diversi, o diversi da quello
+ *     affermato. Che un limite esista questo certificato non lo dice mai.
  *   - "certificate matrices" (capitolo 17): i due membri dell'enunciato,
  *     espressioni tra matrici di numeri razionali scritte per esteso, hanno
  *     un valore, cioè ogni loro operazione è definita, e tra i due valori la
@@ -308,9 +396,19 @@
  *     quei valori, con i conti esatti. Un "per ogni" vero e un "esiste"
  *     falso non si mostrano con un valore: si stabiliscono solo dove,
  *     fissati gli altri numeri, resta una sola variabile intera e una
- *     condizione che basta provare su un numero finito di interi (20e).
+ *     condizione che basta provare su un numero finito di interi (20e),
+ *     o dove l'enunciato è una catena di "per ogni" seguita da un
+ *     confronto < o \le e il certificato porta una somma di quadrati che
+ *     ne dà la differenza dei membri, a meno di una costante (20h), o
+ *     ancora dove la catena di "per ogni" è seguita da confronti uniti dai
+ *     connettivi e il certificato porta, per ogni caso della negazione,
+ *     le combinazioni delle disuguaglianze che finiscono in una costante
+ *     falsa, arrotondate tra gli interi (20i). Tra gli interi i confronti
+ *     possono avere anche il quoziente e il resto della divisione euclidea
+ *     e lo xor bit per bit: il verificatore li toglie da sé, con lettere
+ *     nuove e le loro definizioni come ipotesi, prima dei casi (20k).
  *     Altrimenti un certificato che ne avrebbe bisogno è respinto. Il
- *     teorema esatto è in testa al capitolo 20.
+ *     teorema esatto è in testa al capitolo 20, a 20h, a 20i e a 20k.
  *   - "certificate arithmetic" (capitolo 20, 20f): un enunciato con
  *     quantificatori sugli interi, nella stessa notazione, è vero tra gli
  *     interi. Il verificatore lo traduce da sé in un enunciato di 11 su un
@@ -328,19 +426,38 @@
  *     l'affermazione sugli interi che lo dice, e la controlla come 20f,
  *     intera o a parti e per casi, ognuno con la sua refutazione. Il
  *     teorema esatto è in testa a 20g.
+ *   - "certificate permutations" (capitolo 22): un enunciato sulle
+ *     permutazioni di {1, ..., D}, con D il punto più grande che nomina,
+ *     ha la verità che il certificato afferma, con il prodotto fg in cui f
+ *     agisce per prima. Il certificato non porta prove: questo programma
+ *     ricalcola l'enunciato su ogni permutazione coinvolta, e le lettere
+ *     intere solo modulo un multiplo di ogni periodo (22a). Il teorema
+ *     esatto è in testa al capitolo 22.
+ *   - "certificate functions" (capitolo 23): un enunciato sui numeri con
+ *     delle mappe di cui si sa solo ciò che dicono le ipotesi, lette come
+ *     funzioni definite su tutti i numeri del genere, con i valori nel
+ *     codominio nei punti del dominio: con "holds", in ogni scelta delle
+ *     mappe che soddisfa le ipotesi l'enunciato vale (dove ogni
+ *     applicazione ha l'argomento nel dominio, è lo stesso che per mappe
+ *     dal dominio al codominio); con "fails", la tabella dei valori dà
+ *     mappe dal dominio al codominio che soddisfano le ipotesi, tutte
+ *     senza quantificatori, e per cui l'enunciato è falso. Il teorema
+ *     esatto è in testa al capitolo 23.
  *
  * COMPILAZIONE
  *
  *     cc -std=c11 -O2 -Wall -Wextra -o checker checker.c
  *     ./checker certificati.cert
  *
- * Servono GCC o Clang: i numeri sono interi a 128 bit.
+ * Servono GCC o Clang: la forma piccola dei numeri sono interi a 128 bit
+ * (capitolo 3).
  *
  * INDICE DEI CAPITOLI
  *
  *    1. Include, limiti, esiti
  *    2. Memoria
- *    3. Numeri razionali
+ *    3. Numeri razionali (3a: interi di lavoro; 3b: la memoria dei numeri
+ *       grandi; 3c: i razionali)
  *    4. Polinomi
  *    5. Frazioni di polinomi
  *    6. Espressioni: albero e lettura
@@ -351,15 +468,22 @@
  *   11. Insiemi qualsiasi: modelli finiti e dimostrazioni per assurdo
  *   12. Tabelle dei segni
  *   13. Derivate e primitive
- *   14. Limiti
+ *   14. Limiti (14k: in due variabili)
  *   17. Matrici
  *   18. Derivate parziali
  *   19. Identità con gli indici
  *   20. Enunciati sui numeri: testimoni, il conto completo su un intero,
- *       le dimostrazioni dalle leggi degli interi (20f), e i controesempi
- *       infiniti sugli interi (20g)
+ *       le somme di quadrati (20h), i confronti di primo grado caso per
+ *       caso (20i), con quoziente, resto e xor tolti prima (20k), le
+ *       dimostrazioni dalle leggi degli interi (20f), i controesempi
+ *       infiniti sugli interi (20g), e le applicazioni dei certificati
+ *       functions (20j)
  *   21. Stimabilità, varianza minima, rischio e intervalli di confidenza
- *   15. Controllo di un certificato (15b: le disuguaglianze)
+ *   22. Permutazioni
+ *   23. Applicazioni senza regola: istanze delle ipotesi e casi
+ *   15. Controllo di un certificato (15b: le disuguaglianze; 15c: con lettere reali;
+ *       15d: le voci telescope, il telescopaggio creativo; 15e: la voce
+ *       start in un'uguaglianza)
  *   16. main
  */
 
@@ -370,13 +494,14 @@
 
 #include <ctype.h>
 #include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define CK_ARENA_BYTES ((size_t)48 << 20)  /* memoria per un certificato */
+#define CK_ARENA_BYTES ((size_t)128 << 20) /* memoria per un certificato: la voce telescope di ordine 3 di sum binom(n, k)^6 ne vuole un centinaio di MB */
 #define CK_MAX_VARS 24       /* indeterminate distinte */
-#define CK_MAX_TERMS 40000   /* termini di un polinomio */
+#define CK_MAX_QUOTIENT 40000 /* termini del quoziente di una divisione di polinomi (ck_poly_divides()) */
 #define CK_MAX_EXPONENT 100  /* esponente di un'indeterminata in un monomio */
 #define CK_MAX_UNROLL 4096   /* termini di una somma svolta con estremi numerici */
 #define CK_MAX_EXTRA 64      /* termini aggiunti a una somma oltre il riferimento */
@@ -393,6 +518,12 @@
 #define CK_MAX_DIVISORS 256  /* divisori di cui stabilire che non si annullano */
 #define CK_MAX_SCAN 100000   /* valori di n provati uno a uno per un polinomio */
 #define CK_MAX_BRICKS 32     /* voci "brick" di un certificato */
+#define CK_MAX_PARAMETERS 3  /* voci "parameter" di una disuguaglianza (15c) */
+#define CK_MAX_TELESCOPES 4  /* voci "telescope" di un certificato (15d) */
+#define CK_MAX_TELE_SHIFT 8  /* applicazioni della relazione di una voce telescope oltre le sue J somme (8i) */
+#define CK_MAX_REGION_SCAN 64 /* valori di n in cui cercare dove si annulla un divisore di G (15d) */
+#define CK_MAX_SHIFTS 16     /* voci "shift" di una disuguaglianza (15c) */
+#define CK_MAX_BEZOUT 16     /* voci "bezout" di un certificato (8h) */
 #define CK_MAX_FACTORED 1000000000000LL  /* il più grande numero scomposto in fattori primi */
 #define CK_MAX_EVAL 100000000LL  /* elementi provati dai quantificatori calcolando su un modello, se chi chiama non dà un budget */
 #define CK_MAX_GROUND 4096   /* termini chiusi di un caso */
@@ -456,12 +587,24 @@ static void *ck_alloc(size_t bytes) {
     static _Thread_local _Alignas(16) char spare[CK_SPARE_BYTES];
     bytes = (bytes + 15) & ~(size_t)15;
     if ((!ck_arena && !(ck_arena = malloc(CK_ARENA_BYTES))) || bytes > CK_ARENA_BYTES - ck_used) {
-        ck_unsupported("memoria del verificatore esaurita");
+        ck_unsupported("checker memory exhausted");
         return spare;
     }
     void *block = ck_arena + ck_used;
     ck_used += bytes;
     return block;
+}
+
+/* Ritorna 1 se size elementi di unit byte, e uno in più, entrano nella
+ * memoria che resta all'arena; se no annota "non so controllarlo" e
+ * ritorna 0. Serve ai prodotti di polinomi, che scrivono tutti i prodotti
+ * dei termini prima di ridurli: il loro limite è la memoria, come per ogni
+ * altro conto, e non un numero di termini fissato in anticipo. */
+static int ck_product_fits(long long size, size_t unit) {
+    size_t left = ck_arena ? CK_ARENA_BYTES - ck_used : CK_ARENA_BYTES;
+    if (size >= 0 && (unsigned long long)size < left / unit) return 1;
+    ck_unsupported("checker memory exhausted");
+    return 0;
 }
 
 /* Allarga un vettore posseduto dal verificatore, conservando i dati e
@@ -477,10 +620,10 @@ static int ck_reserve(void **data, size_t *capacity, size_t need, size_t unit) {
         count *= 2;
     }
     if (!unit || count > (size_t)-1 / unit) {
-        ck_unsupported("memoria disponibile insufficiente per il certificato"); return 0;
+        ck_unsupported("not enough memory available for the certificate"); return 0;
     }
     void *next = realloc(*data, count * unit);
-    if (!next) { ck_unsupported("memoria disponibile insufficiente per il certificato"); return 0; }
+    if (!next) { ck_unsupported("not enough memory available for the certificate"); return 0; }
     memset((unsigned char *)next + *capacity * unit, 0, (count - *capacity) * unit);
     *data = next; *capacity = count;
     return 1;
@@ -490,19 +633,42 @@ static int ck_reserve(void **data, size_t *capacity, size_t need, size_t unit) {
  * 3. NUMERI RAZIONALI
  * ============================================================================
  *
- * Frazioni esatte di interi a 128 bit. Ogni operazione controlla di non
- * uscire dai 128 bit: se succede il certificato non si sa controllare, e
- * nessun risultato arrotondato entra mai in un confronto.
+ * Frazioni esatte. Un numero ha due forme. La forma piccola, numeratore e
+ * denominatore interi a 128 bit, serve a quasi tutti i conti, che così
+ * restano veloci. La forma grande serve quando un risultato esce dai 128
+ * bit: le cifre in base 2^32 stanno in una memoria a parte (3b), e i conti
+ * si fanno con gli interi di lavoro di 3a. Ogni numero ha una forma sola: un
+ * risultato che sta nei 128 bit torna piccolo (ck_num_store()). Così due
+ * numeri sono uguali esattamente quando hanno la stessa forma e le stesse
+ * cifre.
+ *
+ * Oltre CK_DIGITS cifre il certificato non si sa controllare: è un limite
+ * di lavoro, come il budget, non di esattezza. Nessun risultato arrotondato
+ * entra mai in un confronto.
+ *
+ * Fuori da questo capitolo nessuno legge i campi di un CkNum: lo fanno le
+ * funzioni di 3c (ck_num_top(), ck_num_sign(), ck_num_is_zero(), ...), che
+ * conoscono le due forme. I campi hanno nomi che lo ricordano.
+ *
+ *   3a. Interi di lavoro: somma, prodotto, divisione con resto, MCD.
+ *   3b. La memoria dei numeri grandi.
+ *   3c. I razionali e le loro operazioni.
  */
 
-/* Il più grande valore assoluto ammesso per numeratore e denominatore. Sta
- * sotto il massimo dei 128 bit, così cambiare segno a un numero non può mai
- * uscirne. */
+/* Il più grande valore assoluto ammesso per numeratore e denominatore della
+ * forma piccola. Sta sotto il massimo dei 128 bit, così cambiare segno a un
+ * numero non può mai uscirne. */
 #define CK_NUM_LIMIT ((__int128)1 << 126)
 
-/* Il razionale num/den. Invariante: den > 0 e la frazione è ridotta. */
+/* Cifre in base 2^32 di un intero conservato: 8192 bit. */
+#define CK_DIGITS 256
+
+/* Il razionale num/den. Forma piccola: den128 > 0, |num128| e den128 al più
+ * CK_NUM_LIMIT, la frazione ridotta. Forma grande: den128 = 0, e num128 è il
+ * posto delle cifre nella memoria di 3b (ck_big_place()); vale solo durante
+ * il certificato in cui è nato. Lo zero è sempre piccolo. */
 typedef struct {
-    __int128 num, den;
+    __int128 num128, den128;
 } CkNum;
 
 /* Ritorna il massimo comun divisore di |a| e |b| (algoritmo di Euclide). */
@@ -517,11 +683,364 @@ static __int128 ck_gcd(__int128 a, __int128 b) {
     return a;
 }
 
+/* -----------------------------------------------------------------------------
+ * 3a. Interi di lavoro
+ *
+ * Un intero con segno di al più 2 CK_DIGITS + 2 cifre in base 2^32: il
+ * prodotto di due interi conservati, o una somma di due prodotti, ci sta.
+ * Gli algoritmi sono quelli che si imparano a scuola, cifra per cifra
+ * (Knuth, "The Art of Computer Programming", volume 2, 4.3.1); la divisione
+ * è l'algoritmo D di Knuth. Bastano: i numeri dei certificati hanno al più
+ * qualche migliaio di bit.
+ */
+
+/* Un intero: d[0] ... d[count - 1] sono le cifre in base 2^32, dalla meno
+ * significativa. Invariante: count = 0 (lo zero, con negative = 0) oppure
+ * d[count - 1] diverso da zero. */
+typedef struct {
+    int negative, count;
+    uint32_t d[2 * CK_DIGITS + 2];
+} CkInt;
+
+#define CK_INT_CAPACITY (2 * CK_DIGITS + 2)
+
+/* Ristabilisce l'invariante di a: toglie gli zeri in cima. */
+static void ck_int_trim(CkInt *a) {
+    while (a->count > 0 && a->d[a->count - 1] == 0) a->count--;
+    if (a->count == 0) a->negative = 0;
+}
+
+/* Mette in *a il valore v. */
+static void ck_int_set(CkInt *a, __int128 v) {
+    unsigned __int128 u = v < 0 ? -(unsigned __int128)v : (unsigned __int128)v;
+    a->negative = v < 0;
+    a->count = 0;
+    while (u) {
+        a->d[a->count++] = (uint32_t)u;
+        u >>= 32;
+    }
+}
+
+/* Mette in *out il valore di a e ritorna 1 se |a| è al più CK_NUM_LIMIT;
+ * altrimenti ritorna 0. */
+static int ck_int_small(const CkInt *a, __int128 *out) {
+    if (a->count > 4) return 0;
+    unsigned __int128 u = 0;
+    for (int i = a->count - 1; i >= 0; i--) u = u << 32 | a->d[i];
+    if (u > (unsigned __int128)CK_NUM_LIMIT) return 0;
+    *out = a->negative ? -(__int128)u : (__int128)u;
+    return 1;
+}
+
+/* Confronta |a| e |b|: negativo, zero o positivo. */
+static int ck_int_cmp_abs(const CkInt *a, const CkInt *b) {
+    if (a->count != b->count) return a->count < b->count ? -1 : 1;
+    for (int i = a->count - 1; i >= 0; i--)
+        if (a->d[i] != b->d[i]) return a->d[i] < b->d[i] ? -1 : 1;
+    return 0;
+}
+
+/* Mette in *out a + b se subtract è zero, a - b altrimenti. out può essere
+ * a o b. Ritorna 0, senza toccare *out, se il risultato non sta in un
+ * intero di lavoro. */
+static int ck_int_add(CkInt *out, const CkInt *a, const CkInt *b, int subtract) {
+    int b_negative = b->negative ^ (subtract && b->count);
+    CkInt r;
+    if (a->negative == b_negative) {
+        /* Stesso segno: si sommano i valori assoluti, con il riporto. */
+        int n = a->count > b->count ? a->count : b->count;
+        uint64_t carry = 0;
+        if (n + 1 > CK_INT_CAPACITY) return 0;
+        for (int i = 0; i < n; i++) {
+            uint64_t t = (uint64_t)(i < a->count ? a->d[i] : 0) + (i < b->count ? b->d[i] : 0) + carry;
+            r.d[i] = (uint32_t)t;
+            carry = t >> 32;
+        }
+        r.d[n] = (uint32_t)carry;
+        r.count = n + 1;
+        r.negative = a->negative;
+    } else {
+        /* Segni diversi: dal valore assoluto più grande si toglie l'altro,
+         * con il prestito; il segno è quello del più grande. */
+        const CkInt *big = a, *small = b;
+        int negative = a->negative;
+        if (ck_int_cmp_abs(a, b) < 0) {
+            big = b;
+            small = a;
+            negative = b_negative;
+        }
+        uint64_t borrow = 0;
+        for (int i = 0; i < big->count; i++) {
+            uint64_t t = (uint64_t)big->d[i] - (i < small->count ? small->d[i] : 0) - borrow;
+            r.d[i] = (uint32_t)t;
+            borrow = t >> 63;
+        }
+        r.count = big->count;
+        r.negative = negative;
+    }
+    ck_int_trim(&r);
+    *out = r;
+    return 1;
+}
+
+/* Mette in *out a b. out può essere a o b. Ritorna 0, senza toccare *out,
+ * se il prodotto può non stare in un intero di lavoro. */
+static int ck_int_mul(CkInt *out, const CkInt *a, const CkInt *b) {
+    CkInt r;
+    if (a->count + b->count > CK_INT_CAPACITY) return 0;
+    r.count = a->count + b->count;
+    memset(r.d, 0, sizeof r.d[0] * (size_t)r.count);
+    for (int i = 0; i < a->count; i++) {
+        uint64_t carry = 0;
+        for (int j = 0; j < b->count; j++) {
+            /* Al più (2^32 - 1)^2 + 2 (2^32 - 1) = 2^64 - 1: sta in 64 bit. */
+            uint64_t t = (uint64_t)a->d[i] * b->d[j] + r.d[i + j] + carry;
+            r.d[i + j] = (uint32_t)t;
+            carry = t >> 32;
+        }
+        r.d[i + b->count] = (uint32_t)carry;
+    }
+    r.negative = a->negative != b->negative;
+    ck_int_trim(&r);
+    *out = r;
+    return 1;
+}
+
+/* Mette in *q e *r quoziente e resto della divisione di |a| per |b|, b non
+ * nullo: |a| = q |b| + r con 0 <= r < |b|. q e r non sono a né b.
+ *
+ * L'algoritmo D di Knuth (4.3.1). Si divide come a mano, una cifra del
+ * quoziente alla volta. Ogni cifra si stima dalle due cifre più alte del
+ * resto e dalla più alta del divisore; con il divisore "normalizzato", la
+ * cifra più alta almeno 2^31 (si moltiplicano tutti e due per 2^s), la
+ * stima qhat supera la cifra vera al più di 2, e il controllo con la
+ * seconda cifra del divisore la corregge quasi sempre; se dopo la
+ * sottrazione il resto è negativo, la cifra era di uno troppo grande e si
+ * aggiunge il divisore una volta. Alla fine il resto si divide per 2^s. */
+static void ck_int_divmod(const CkInt *a, const CkInt *b, CkInt *q, CkInt *r) {
+    q->negative = r->negative = 0;
+    if (ck_int_cmp_abs(a, b) < 0) {
+        q->count = 0;
+        *r = *a;
+        r->negative = 0;
+        return;
+    }
+    int n = b->count, m = a->count - n;
+
+    /* Un divisore di una cifra: la divisione corta. */
+    if (n == 1) {
+        uint64_t rest = 0;
+        for (int i = a->count - 1; i >= 0; i--) {
+            uint64_t now = rest << 32 | a->d[i];
+            q->d[i] = (uint32_t)(now / b->d[0]);
+            rest = now % b->d[0];
+        }
+        q->count = a->count;
+        ck_int_trim(q);
+        ck_int_set(r, (__int128)rest);
+        return;
+    }
+
+    /* La normalizzazione: s è quanto spostare perché la cifra più alta del
+     * divisore abbia il bit 31 acceso. un ha una cifra in più di a. */
+    uint32_t vn[CK_INT_CAPACITY], un[CK_INT_CAPACITY + 1];
+    int s = 0;
+    while (!(b->d[n - 1] << s & 0x80000000u)) s++;
+    for (int i = n - 1; i > 0; i--) vn[i] = (uint32_t)((uint64_t)b->d[i] << s | (uint64_t)b->d[i - 1] >> (32 - s));
+    vn[0] = (uint32_t)((uint64_t)b->d[0] << s);
+    un[a->count] = (uint32_t)((uint64_t)a->d[a->count - 1] >> (32 - s));
+    for (int i = a->count - 1; i > 0; i--) un[i] = (uint32_t)((uint64_t)a->d[i] << s | (uint64_t)a->d[i - 1] >> (32 - s));
+    un[0] = (uint32_t)((uint64_t)a->d[0] << s);
+
+    for (int j = m; j >= 0; j--) {
+        /* La stima della cifra, e la correzione con la seconda cifra del
+         * divisore. Il prodotto qhat vn[n - 2] si calcola solo con qhat
+         * < 2^32, quindi sta in 64 bit. */
+        uint64_t top = (uint64_t)un[j + n] << 32 | un[j + n - 1];
+        uint64_t qhat = top / vn[n - 1], rhat = top % vn[n - 1];
+        while (qhat > 0xffffffffu || qhat * vn[n - 2] > (rhat << 32 | un[j + n - 2])) {
+            qhat--;
+            rhat += vn[n - 1];
+            if (rhat > 0xffffffffu) break;
+        }
+
+        /* Si toglie qhat volte il divisore. Una differenza negativa, letta
+         * senza segno, ha il bit 63 acceso: è il prestito. */
+        uint64_t carry = 0, borrow = 0;
+        for (int i = 0; i < n; i++) {
+            uint64_t p = qhat * vn[i] + carry;
+            carry = p >> 32;
+            uint64_t t = (uint64_t)un[i + j] - (p & 0xffffffffu) - borrow;
+            un[i + j] = (uint32_t)t;
+            borrow = t >> 63;
+        }
+        uint64_t t = (uint64_t)un[j + n] - carry - borrow;
+        un[j + n] = (uint32_t)t;
+        q->d[j] = (uint32_t)qhat;
+
+        /* Tolto una volta di troppo: si riaggiunge il divisore. */
+        if (t >> 63) {
+            q->d[j]--;
+            uint64_t c = 0;
+            for (int i = 0; i < n; i++) {
+                uint64_t sum = (uint64_t)un[i + j] + vn[i] + c;
+                un[i + j] = (uint32_t)sum;
+                c = sum >> 32;
+            }
+            un[j + n] += (uint32_t)c;
+        }
+    }
+    q->count = m + 1;
+    ck_int_trim(q);
+
+    /* Il resto, diviso per 2^s. */
+    for (int i = 0; i < n; i++) r->d[i] = (uint32_t)((uint64_t)un[i] >> s | (uint64_t)un[i + 1] << (32 - s));
+    r->count = n;
+    ck_int_trim(r);
+}
+
+/* Mette in *out il massimo comun divisore di |a| e |b| (Euclide). */
+static void ck_int_gcd(CkInt *out, const CkInt *a, const CkInt *b) {
+    CkInt x = *a, y = *b, q, r;
+    x.negative = y.negative = 0;
+    while (y.count) {
+        ck_int_divmod(&x, &y, &q, &r);
+        x = y;
+        y = r;
+    }
+    *out = x;
+}
+
+/* -----------------------------------------------------------------------------
+ * 3b. La memoria dei numeri grandi
+ *
+ * Le cifre di un numero grande stanno in ck_bigs, un vettore che cresce e si
+ * svuota a ogni certificato, come l'arena; ma l'arena torna indietro dopo
+ * alcuni conti (capitolo 2), e un numero calcolato lì dentro può uscirne:
+ * questa memoria non torna mai indietro dentro un certificato. Un numero è
+ * il posto in cui comincia il suo record: negative, il numero delle cifre
+ * del numeratore e quello del denominatore, poi le cifre. Nel posto c'è
+ * anche il giro, il numero del certificato: un numero nato in un altro
+ * certificato non si legge, e il controllo si ferma.
+ */
+
+static _Thread_local uint32_t *ck_bigs;
+static _Thread_local size_t ck_bigs_used, ck_bigs_capacity;
+static _Thread_local unsigned long long ck_bigs_round;
+
+/* Parole di ck_bigs al più: 256 MB. */
+#define CK_BIG_WORDS ((size_t)64 << 20)
+
+/* Svuota la memoria dei numeri grandi: i numeri dei certificati precedenti
+ * non valgono più. */
+static void ck_big_clear(void) {
+    ck_bigs_used = 0;
+    ck_bigs_round++;
+}
+
+/* Ritorna il posto del numero grande a in ck_bigs, o SIZE_MAX (con il
+ * certificato non controllabile) se a è nato in un altro certificato. */
+static size_t ck_big_place(CkNum a) {
+    if ((unsigned long long)(a.num128 >> 64) != ck_bigs_round) {
+        ck_unsupported("a number of another certificate");
+        return SIZE_MAX;
+    }
+    return (size_t)(unsigned long long)a.num128;
+}
+
+/* Mette in *num e *den numeratore e denominatore di a, in una forma o
+ * nell'altra. */
+static void ck_num_parts(CkNum a, CkInt *num, CkInt *den) {
+    if (a.den128) {
+        ck_int_set(num, a.num128);
+        ck_int_set(den, a.den128);
+        return;
+    }
+    size_t at = ck_big_place(a);
+    if (at == SIZE_MAX) {
+        ck_int_set(num, 0);
+        ck_int_set(den, 1);
+        return;
+    }
+    const uint32_t *w = ck_bigs + at;
+    num->negative = (int)w[0];
+    num->count = (int)w[1];
+    den->negative = 0;
+    den->count = (int)w[2];
+    memcpy(num->d, w + 3, sizeof w[0] * w[1]);
+    memcpy(den->d, w + 3 + w[1], sizeof w[0] * w[2]);
+}
+
+/* Ritorna il numero num/den, con la frazione già ridotta e den positivo:
+ * piccolo se ci sta, se no grande. Oltre CK_DIGITS cifre il certificato non
+ * si sa controllare. */
+static CkNum ck_num_store(const CkInt *num, const CkInt *den) {
+    __int128 n, d;
+    if (ck_int_small(num, &n) && ck_int_small(den, &d)) return (CkNum){n, d};
+    size_t words = 3 + (size_t)num->count + (size_t)den->count;
+    if (num->count > CK_DIGITS || den->count > CK_DIGITS || words > CK_BIG_WORDS - ck_bigs_used) {
+        ck_unsupported("numbers too large for the checker");
+        return (CkNum){0, 1};
+    }
+    if (ck_bigs_used + words > ck_bigs_capacity) {
+        size_t capacity = ck_bigs_capacity ? 2 * ck_bigs_capacity : (size_t)1 << 16;
+        while (capacity < ck_bigs_used + words) capacity *= 2;
+        uint32_t *grown = realloc(ck_bigs, sizeof *grown * capacity);
+        if (!grown) {
+            ck_unsupported("checker memory exhausted");
+            return (CkNum){0, 1};
+        }
+        ck_bigs = grown;
+        ck_bigs_capacity = capacity;
+    }
+    uint32_t *w = ck_bigs + ck_bigs_used;
+    w[0] = (uint32_t)num->negative;
+    w[1] = (uint32_t)num->count;
+    w[2] = (uint32_t)den->count;
+    memcpy(w + 3, num->d, sizeof w[0] * (size_t)num->count);
+    memcpy(w + 3 + num->count, den->d, sizeof w[0] * (size_t)den->count);
+    CkNum a = {(__int128)((unsigned __int128)ck_bigs_round << 64 | ck_bigs_used), 0};
+    ck_bigs_used += words;
+    return a;
+}
+
+/* Ritorna num/den, den non nullo: la frazione si riduce e il segno va sopra. */
+static CkNum ck_num_from(CkInt *num, CkInt *den) {
+    CkInt g, q, r;
+    if (den->negative) {
+        den->negative = 0;
+        num->negative = num->count ? !num->negative : 0;
+    }
+    ck_int_gcd(&g, num, den);
+    if (!(g.count == 1 && g.d[0] == 1)) {
+        int negative = num->negative;
+        ck_int_divmod(num, &g, &q, &r);
+        *num = q;
+        num->negative = num->count ? negative : 0;
+        ck_int_divmod(den, &g, &q, &r);
+        *den = q;
+    }
+    return ck_num_store(num, den);
+}
+
+/* -----------------------------------------------------------------------------
+ * 3c. I razionali
+ *
+ * Ogni operazione prova prima la forma piccola, con i controlli di overflow
+ * dei 128 bit; se un conto ne esce, lo rifà con gli interi di lavoro.
+ */
+
 /* Ritorna num/den ridotta ai minimi termini, con den positivo. */
 static CkNum ck_num_make(__int128 num, __int128 den) {
-    if (num > CK_NUM_LIMIT || num < -CK_NUM_LIMIT || den > CK_NUM_LIMIT) {
-        ck_unsupported("numeri troppo grandi per il verificatore");
-        return (CkNum){0, 1};
+    if (num > CK_NUM_LIMIT || num < -CK_NUM_LIMIT || den > CK_NUM_LIMIT || den < -CK_NUM_LIMIT) {
+        CkInt n, d;
+        ck_int_set(&n, num);
+        ck_int_set(&d, den);
+        return ck_num_from(&n, &d);
+    }
+    if (den < 0) {
+        num = -num;
+        den = -den;
     }
     __int128 g = ck_gcd(num, den);
     return (CkNum){num / g, den / g};
@@ -533,42 +1052,129 @@ static CkNum ck_num_int(long long v) { return (CkNum){v, 1}; }
 /* Ritorna a + b. */
 static CkNum ck_num_add(CkNum a, CkNum b) {
     __int128 x, y, den;
-    if (__builtin_mul_overflow(a.num, b.den, &x) || __builtin_mul_overflow(b.num, a.den, &y) ||
-        __builtin_add_overflow(x, y, &x) || __builtin_mul_overflow(a.den, b.den, &den)) {
-        ck_unsupported("numeri troppo grandi per il verificatore");
+    if (a.den128 && b.den128 && !__builtin_mul_overflow(a.num128, b.den128, &x) && !__builtin_mul_overflow(b.num128, a.den128, &y) &&
+        !__builtin_add_overflow(x, y, &x) && !__builtin_mul_overflow(a.den128, b.den128, &den))
+        return ck_num_make(x, den);
+    CkInt an, ad, bn, bd;
+    ck_num_parts(a, &an, &ad);
+    ck_num_parts(b, &bn, &bd);
+    if (!ck_int_mul(&an, &an, &bd) || !ck_int_mul(&bn, &bn, &ad) || !ck_int_add(&an, &an, &bn, 0) || !ck_int_mul(&ad, &ad, &bd)) {
+        ck_unsupported("numbers too large for the checker");
         return ck_num_int(0);
     }
-    return ck_num_make(x, den);
+    return ck_num_from(&an, &ad);
 }
 
-/* Ritorna a * b. Si semplifica in croce prima di moltiplicare, così il
- * risultato sta nei 128 bit ogni volta che la frazione ridotta ci sta. I due
- * divisori comuni non sono mai zero, perché i denominatori sono positivi. */
+/* Ritorna a * b. Nella forma piccola si semplifica in croce prima di
+ * moltiplicare, così il risultato sta nei 128 bit ogni volta che la
+ * frazione ridotta ci sta. I due divisori comuni non sono mai zero, perché
+ * i denominatori sono positivi. */
 static CkNum ck_num_mul(CkNum a, CkNum b) {
-    __int128 g = ck_gcd(a.num, b.den), h = ck_gcd(b.num, a.den), num, den;
-    if (__builtin_mul_overflow(a.num / g, b.num / h, &num) || __builtin_mul_overflow(a.den / h, b.den / g, &den)) {
-        ck_unsupported("numeri troppo grandi per il verificatore");
+    if (a.den128 && b.den128) {
+        __int128 g = ck_gcd(a.num128, b.den128), h = ck_gcd(b.num128, a.den128), num, den;
+        if (!__builtin_mul_overflow(a.num128 / g, b.num128 / h, &num) && !__builtin_mul_overflow(a.den128 / h, b.den128 / g, &den))
+            return ck_num_make(num, den);
+    }
+    CkInt an, ad, bn, bd;
+    ck_num_parts(a, &an, &ad);
+    ck_num_parts(b, &bn, &bd);
+    if (!ck_int_mul(&an, &an, &bn) || !ck_int_mul(&ad, &ad, &bd)) {
+        ck_unsupported("numbers too large for the checker");
         return ck_num_int(0);
     }
-    return ck_num_make(num, den);
+    return ck_num_from(&an, &ad);
 }
 
-/* Mette in *out a b se il prodotto sta nei numeri del verificatore e ritorna
- * 1; altrimenti ritorna 0, senza annotare nulla. Serve dove uscire dai
- * numeri vuol dire solo fermarsi prima (14b, 14d). */
+/* Mette in *out a b se il prodotto sta nella forma piccola e ritorna 1;
+ * altrimenti ritorna 0, senza annotare nulla. Serve dove uscire dai 128 bit
+ * vuol dire solo fermarsi prima (14b, 14d): lì i numeri crescono a ogni
+ * termine della serie, e quelli grandi allungherebbero i conti senza
+ * cambiare la risposta. */
 static int ck_num_mul_fits(CkNum a, CkNum b, CkNum *out) {
-    __int128 g = ck_gcd(a.num, b.den), h = ck_gcd(b.num, a.den), num, den;
-    if (__builtin_mul_overflow(a.num / g, b.num / h, &num) || __builtin_mul_overflow(a.den / h, b.den / g, &den)) return 0;
+    if (!a.den128 || !b.den128) return 0;
+    __int128 g = ck_gcd(a.num128, b.den128), h = ck_gcd(b.num128, a.den128), num, den;
+    if (__builtin_mul_overflow(a.num128 / g, b.num128 / h, &num) || __builtin_mul_overflow(a.den128 / h, b.den128 / g, &den)) return 0;
     if (num > CK_NUM_LIMIT || num < -CK_NUM_LIMIT || den > CK_NUM_LIMIT) return 0;
     *out = ck_num_make(num, den);
     return 1;
 }
 
 /* Ritorna -a. */
-static CkNum ck_num_neg(CkNum a) { return (CkNum){-a.num, a.den}; }
+static CkNum ck_num_neg(CkNum a) {
+    if (a.den128) return (CkNum){-a.num128, a.den128};
+    CkInt n, d;
+    ck_num_parts(a, &n, &d);
+    n.negative = !n.negative;
+    return ck_num_store(&n, &d);
+}
 
 /* Ritorna 1/a, con a diverso da zero. */
-static CkNum ck_num_inv(CkNum a) { return a.num < 0 ? (CkNum){-a.den, -a.num} : (CkNum){a.den, a.num}; }
+static CkNum ck_num_inv(CkNum a) {
+    if (a.den128) return a.num128 < 0 ? (CkNum){-a.den128, -a.num128} : (CkNum){a.den128, a.num128};
+    CkInt n, d;
+    ck_num_parts(a, &n, &d);
+    d.negative = n.negative;
+    n.negative = 0;
+    return ck_num_from(&d, &n);
+}
+
+/* Ritorna 1 se a vale zero. */
+static int ck_num_is_zero(CkNum a) { return a.den128 && a.num128 == 0; }
+
+/* Ritorna il segno di a: -1, 0 o 1. Un numero grande non è mai zero, e il
+ * suo segno è la prima parola del record. */
+static int ck_num_sign(CkNum a) {
+    if (a.den128) return (a.num128 > 0) - (a.num128 < 0);
+    size_t at = ck_big_place(a);
+    return at == SIZE_MAX ? 0 : ck_bigs[at] ? -1 : 1;
+}
+
+/* Ritorna il segno di a - b. */
+static int ck_num_cmp(CkNum a, CkNum b) { return ck_num_sign(ck_num_add(a, ck_num_neg(b))); }
+
+/* Ritorna 1 se a è un intero. */
+static int ck_num_is_int(CkNum a) {
+    if (a.den128) return a.den128 == 1;
+    size_t at = ck_big_place(a);
+    return at != SIZE_MAX && ck_bigs[at + 2] == 1 && ck_bigs[at + 3 + ck_bigs[at + 1]] == 1;
+}
+
+/* Ritorna 1 se a e b sono lo stesso numero: ogni numero ha una forma sola,
+ * ridotta e con il denominatore positivo, quindi basta confrontarne le
+ * parti. */
+static int ck_num_same(CkNum a, CkNum b) {
+    if (a.den128 || b.den128) return a.num128 == b.num128 && a.den128 == b.den128;
+    CkInt an, ad, bn, bd;
+    ck_num_parts(a, &an, &ad);
+    ck_num_parts(b, &bn, &bd);
+    return an.negative == bn.negative && ck_int_cmp_abs(&an, &bn) == 0 && ck_int_cmp_abs(&ad, &bd) == 0;
+}
+
+/* Ritorna il numeratore di a, se sta nei 128 bit; altrimenti il
+ * certificato non si sa controllare, e ritorna 0. Serve ai conti che
+ * chiedono un intero della macchina: un esponente, un indice, un numero da
+ * scomporre. */
+static __int128 ck_num_top(CkNum a) {
+    if (a.den128) return a.num128;
+    CkInt n, d;
+    __int128 v;
+    ck_num_parts(a, &n, &d);
+    if (ck_int_small(&n, &v)) return v;
+    ck_unsupported("numbers too large for the checker");
+    return 0;
+}
+
+/* Ritorna il denominatore di a, come ck_num_top(); 1 se non sta nei 128
+ * bit, così chi lo usa come divisore non divide per zero. */
+static __int128 ck_num_bottom(CkNum a) {
+    if (a.den128) return a.den128;
+    CkInt n, d;
+    __int128 v;
+    ck_num_parts(a, &n, &d);
+    if (ck_int_small(&d, &v)) return v;
+    ck_unsupported("numbers too large for the checker");
+    return 1;
+}
 
 /* =============================================================================
  * 4. POLINOMI
@@ -580,8 +1186,9 @@ static CkNum ck_num_inv(CkNum a) { return a.num < 0 ? (CkNum){-a.den, -a.num} : 
  * esattamente quando hanno lo stesso elenco. È l'unica forma di "sono
  * uguali?" di tutto il verificatore.
  *
- * Una sola indeterminata è speciale: s = (-1)^n, per cui vale s^2 = 1. La
- * regola è applicata nel prodotto, tenendo l'esponente di s tra 0 e 1.
+ * Due indeterminate sono speciali: s = (-1)^n e, solo in 15d, t = (-1)^k,
+ * per cui vale s^2 = t^2 = 1. La regola è applicata nel prodotto, tenendo
+ * l'esponente tra 0 e 1.
  */
 
 /* Un termine: coefficiente per il monomio in cui l'indeterminata v ha
@@ -600,10 +1207,15 @@ typedef struct {
     CkTerm *term;
 } CkPoly;
 
-_Static_assert(sizeof(CkTerm) <= CK_SPARE_BYTES, "il blocco di riserva di ck_alloc() deve contenere un termine");
+_Static_assert(sizeof(CkTerm) <= CK_SPARE_BYTES, "the spare block of ck_alloc() must hold a term");
 
 /* L'indeterminata che vale (-1)^n, o -1 se il certificato non la usa. */
 static _Thread_local int ck_sign_var;
+
+/* L'indeterminata che vale (-1)^k, con k l'indice di una somma della voce
+ * telescope mentre se ne controlla l'identità (15d), o -1. Anche per lei
+ * vale t^2 = 1, perché k è un intero. */
+static _Thread_local int ck_index_sign;
 
 /* Confronta i monomi di due termini: negativo, zero o positivo. */
 static int ck_term_cmp(const void *a, const void *b) {
@@ -618,7 +1230,7 @@ static CkPoly ck_poly_build(CkTerm *t, int count) {
     for (int i = 0; i < count; i++) {
         if (kept > 0 && ck_term_cmp(&t[kept - 1], &t[i]) == 0) t[kept - 1].coef = ck_num_add(t[kept - 1].coef, t[i].coef);
         else t[kept++] = t[i];
-        if (t[kept - 1].coef.num == 0) kept--;
+        if (ck_num_is_zero(t[kept - 1].coef)) kept--;
     }
     return (CkPoly){kept, t};
 }
@@ -628,7 +1240,7 @@ static CkPoly ck_poly_number(CkNum c) {
     CkTerm *t = ck_alloc(sizeof *t);
     memset(t, 0, sizeof *t);
     t->coef = c;
-    return (CkPoly){c.num != 0, t};
+    return (CkPoly){!ck_num_is_zero(c), t};
 }
 
 /* Ritorna il polinomio fatto della sola indeterminata v. */
@@ -648,10 +1260,13 @@ static CkPoly ck_poly_add(CkPoly a, CkPoly b, int minus) {
     return ck_poly_build(t, a.count + b.count);
 }
 
-/* Ritorna a * b: ogni termine dell'uno per ogni termine dell'altro. */
+/* Ritorna a * b: ogni termine dell'uno per ogni termine dell'altro. I
+ * prodotti dei termini si scrivono tutti prima di ridurli, e devono stare
+ * nella memoria che resta: è quella il limite, non un numero di termini
+ * (ck_product_fits()). */
 static CkPoly ck_poly_mul(CkPoly a, CkPoly b) {
     long long size = (long long)a.count * b.count;
-    if (size > CK_MAX_TERMS) { ck_unsupported("polinomi troppo grandi per il verificatore"); size = 0; }
+    if (!ck_product_fits(size, sizeof(CkTerm))) size = 0;
     CkTerm *t = ck_alloc(sizeof *t * (size_t)(size + 1));
     if (ck_status != CK_ACCEPTED) return (CkPoly){0, t};
     int count = 0;
@@ -661,8 +1276,8 @@ static CkPoly ck_poly_mul(CkPoly a, CkPoly b) {
             out->coef = ck_num_mul(a.term[i].coef, b.term[j].coef);
             for (int v = 0; v < CK_MAX_VARS; v++) {
                 int e = a.term[i].e[v] + b.term[j].e[v];
-                if (v == ck_sign_var) e %= 2;
-                if (e > CK_MAX_EXPONENT) { ck_unsupported("esponenti troppo grandi per il verificatore"); e = 0; }
+                if (v == ck_sign_var || v == ck_index_sign) e %= 2;
+                if (e > CK_MAX_EXPONENT) { ck_unsupported("exponents too large for the checker"); e = 0; }
                 out->e[v] = (signed char)e;
             }
         }
@@ -673,7 +1288,7 @@ static CkPoly ck_poly_mul(CkPoly a, CkPoly b) {
 static int ck_poly_equal(CkPoly a, CkPoly b) {
     if (a.count != b.count) return 0;
     for (int i = 0; i < a.count; i++)
-        if (ck_term_cmp(&a.term[i], &b.term[i]) != 0 || a.term[i].coef.num != b.term[i].coef.num || a.term[i].coef.den != b.term[i].coef.den)
+        if (ck_term_cmp(&a.term[i], &b.term[i]) != 0 || !ck_num_same(a.term[i].coef, b.term[i].coef))
             return 0;
     return 1;
 }
@@ -728,7 +1343,7 @@ static int ck_poly_divides(CkPoly b, CkPoly a, CkPoly *result) {
     for (int step = 0; rest.count > 0 && ck_status == CK_ACCEPTED; step++) {
         CkTerm *piece = ck_alloc(sizeof *piece);
         const CkTerm *top = &rest.term[rest.count - 1];
-        if (step > CK_MAX_TERMS) return 0;
+        if (step > CK_MAX_QUOTIENT) return 0;
         for (int v = 0; v < CK_MAX_VARS; v++) {
             if (top->e[v] < lead->e[v]) return 0;
             piece->e[v] = (signed char)(top->e[v] - lead->e[v]);
@@ -748,10 +1363,13 @@ static int ck_poly_divides(CkPoly b, CkPoly a, CkPoly *result) {
  * ============================================================================
  *
  * Il valore di un'espressione è una frazione num/den. Le frazioni non si
- * semplificano mai: il denominatore è il prodotto di tutti i divisori
- * incontrati nel conto. È proprio ciò che serve al controllo 3: dove
- * l'espressione è definita ogni divisore è diverso da zero, quindi lo è
- * anche il denominatore.
+ * semplificano con un massimo comun divisore: il denominatore è un prodotto
+ * di divisori incontrati nel conto, e si annulla esattamente dove se ne
+ * annulla uno. È proprio ciò che serve al controllo 3: dove l'espressione è
+ * definita ogni divisore è diverso da zero, quindi lo è anche il
+ * denominatore. La sola economia è nella somma (ck_rat_add()): se un
+ * denominatore divide l'altro, il denominatore comune è il più grande dei
+ * due, non il prodotto.
  */
 
 /* La frazione num/den. Invariante: den non è il polinomio nullo. */
@@ -778,7 +1396,7 @@ static _Thread_local long long ck_record_from;
  * per ck_rat_div(), se non lo è non c'è nulla da stabilire. */
 static void ck_record(CkPoly divisor) {
     if (!ck_recording || ck_poly_is_constant(divisor)) return;
-    if (ck_divisor_count == CK_MAX_DIVISORS) { ck_unsupported("troppi divisori di cui stabilire che non si annullano"); return; }
+    if (ck_divisor_count == CK_MAX_DIVISORS) { ck_unsupported("too many divisors to establish that they do not vanish"); return; }
     ck_divisors[ck_divisor_count++] = (CkDivisor){divisor, ck_record_from};
 }
 
@@ -799,11 +1417,39 @@ static CkRat ck_rat_poly(CkPoly p) { return (CkRat){p, ck_poly_number(ck_num_int
 /* Ritorna la frazione che vale l'intero v. */
 static CkRat ck_rat_int(long long v) { return ck_rat_poly(ck_poly_number(ck_num_int(v))); }
 
+/* Mette in *q il quoziente a / b e ritorna 1 se il polinomio b, non
+ * costante, divide a. Altrimenti ritorna 0 e lascia il verificatore com'era:
+ * è solo un tentativo, e numeri troppo grandi o memoria finita durante la
+ * divisione non dicono nulla del certificato; la memoria presa torna libera. */
+static int ck_poly_try_divides(CkPoly b, CkPoly a, CkPoly *q) {
+    if (ck_poly_is_constant(b) || ck_status != CK_ACCEPTED) return 0;
+    size_t used = ck_used;
+    const char *reason = ck_reason;
+    if (ck_poly_divides(b, a, q)) return 1;
+    ck_status = CK_ACCEPTED;
+    ck_reason = reason;
+    ck_used = used;
+    return 0;
+}
+
 /* Ritorna a + b, oppure a - b se minus è diverso da zero. Con lo stesso
- * denominatore si sommano i numeratori: tiene piccoli i polinomi, e il
- * denominatore resta un prodotto di divisori. */
+ * denominatore si sommano i numeratori. Se invece un denominatore divide
+ * l'altro, a.den = q b.den, vale
+ *
+ *     a.num / a.den + b.num / b.den = (a.num + q b.num) / a.den,
+ *
+ * e il denominatore resta a.den: un prodotto di divisori incontrati nel
+ * conto, che si annulla dove se ne annulla uno, perché ogni zero di b.den è
+ * uno zero di a.den (e q non è zero dove a.den non lo è). Negli altri casi
+ * il denominatore è il prodotto dei due. Il prodotto varrebbe sempre, ma i
+ * suoi coefficienti crescono a ogni somma: nel passo di una voce telescope
+ * di ordine 2, che fa girare la relazione più volte (15d), crescerebbero
+ * senza motivo, e con loro il lavoro. */
 static CkRat ck_rat_add(CkRat a, CkRat b, int minus) {
+    CkPoly q;
     if (ck_poly_equal(a.den, b.den)) return (CkRat){ck_poly_add(a.num, b.num, minus), a.den};
+    if (ck_poly_try_divides(b.den, a.den, &q)) return (CkRat){ck_poly_add(a.num, ck_poly_mul(q, b.num), minus), a.den};
+    if (ck_poly_try_divides(a.den, b.den, &q)) return (CkRat){ck_poly_add(ck_poly_mul(q, a.num), b.num, minus), b.den};
     return (CkRat){ck_poly_add(ck_poly_mul(a.num, b.den), ck_poly_mul(b.num, a.den), minus), ck_poly_mul(a.den, b.den)};
 }
 
@@ -815,10 +1461,10 @@ static CkRat ck_rat_mul(CkRat a, CkRat b) { return (CkRat){ck_poly_mul(a.num, b.
  * contiene il numeratore di b, cioè il divisore. */
 static CkRat ck_rat_div(CkRat a, CkRat b) {
     if (b.num.count == 0) {
-        ck_reject(ck_real        ? "il certificato divide per un'espressione che vale zero"
-                  : ck_recording ? "con i valori dati ai parametri l'enunciato divide per zero"
-                  : ck_numeric   ? "nel caso base l'enunciato divide per zero"
-                                 : "l'enunciato divide per un'espressione che vale sempre zero");
+        ck_reject(ck_real        ? "the certificate divides by an expression that equals zero"
+                  : ck_recording ? "with the values given to the parameters the statement divides by zero"
+                  : ck_numeric   ? "in the base case the statement divides by zero"
+                                 : "the statement divides by an expression that is always zero");
         return ck_rat_int(0);
     }
     ck_record(b.num);
@@ -828,7 +1474,7 @@ static CkRat ck_rat_div(CkRat a, CkRat b) {
 /* Ritorna a^e per e intero, anche negativo. */
 static CkRat ck_rat_power(CkRat a, long long e) {
     CkRat result = ck_rat_int(1);
-    if (e > CK_MAX_POWER || e < -CK_MAX_POWER) { ck_unsupported("esponente troppo grande per il verificatore"); return result; }
+    if (e > CK_MAX_POWER || e < -CK_MAX_POWER) { ck_unsupported("exponent too large for the checker"); return result; }
     if (e < 0) { a = ck_rat_div(ck_rat_int(1), a); e = -e; }
     for (long long i = 0; i < e && ck_status == CK_ACCEPTED; i++) result = ck_rat_mul(result, a);
     return result;
@@ -850,6 +1496,11 @@ static CkRat ck_rat_power(CkRat a, long long e) {
  *     (seq F a)         termine di indice a della successione F
  *     (ln a)            logaritmo naturale di a, che deve essere positivo
  *     (lnabs a)         logaritmo naturale del valore assoluto di a
+ *     (gcd a b)         massimo comun divisore degli interi a e b (8h)
+ *     (lcm a b)         minimo comune multiplo degli interi a e b (8h)
+ *     (idiv a b)        quoziente della divisione euclidea di a per b (8k)
+ *     (mod a b)         resto della divisione euclidea di a per b (8k)
+ *     (xor a b)         xor bit per bit degli interi a e b (8k)
  *
  * Negli enunciati sugli insiemi (capitolo 10) le lettere sono insiemi, e le
  * parole sono altre:
@@ -883,6 +1534,7 @@ static CkRat ck_rat_power(CkRat a, long long e) {
 /* Tipi di nodo. */
 typedef enum {
     CK_NUMBER, CK_LETTER, CK_ADD, CK_SUB, CK_MUL, CK_DIV, CK_NEG, CK_POW, CK_SUM, CK_PROD, CK_FACT, CK_BINOM, CK_SEQ, CK_LN, CK_LNABS,
+    CK_GCD, CK_LCM, CK_IDIV, CK_MOD, CK_XOR,
     /* Enunciati sugli insiemi (capitolo 10). */
     CK_EMPTY, CK_ONLYEMPTY, CK_POWER, CK_UNION, CK_INTER, CK_DIFF, CK_SYMDIFF, CK_TIMES,
     CK_EQ, CK_SUBSET, CK_NEQ, CK_AND, CK_OR, CK_IMPLIES, CK_IFF, CK_NOT,
@@ -903,7 +1555,8 @@ typedef enum {
 
 /* Un nodo dell'albero di un'espressione. I nodi stanno nell'arena.
  *   NUMBER: value.            LETTER: name.
- *   ADD, SUB, MUL, DIV, POW, BINOM: i due operandi a e b.
+ *   ADD, SUB, MUL, DIV, POW, BINOM, GCD, LCM, IDIV, MOD, XOR: i due
+ *       operandi a e b.
  *   NEG, FACT, LN, LNABS: a.
  *   SUM, PROD: name è l'indice, a e b gli estremi, c il termine.
  *   SEQ: name è la successione, a l'indice.
@@ -939,7 +1592,7 @@ struct CkNode {
     const CkNode *a, *b, *c;
 };
 
-_Static_assert(sizeof(CkNode) <= CK_SPARE_BYTES, "il blocco di riserva di ck_alloc() deve contenere un nodo");
+_Static_assert(sizeof(CkNode) <= CK_SPARE_BYTES, "the spare block of ck_alloc() must hold a node");
 
 /* Il punto del testo in cui si sta leggendo. */
 static _Thread_local const char *ck_cursor;
@@ -979,12 +1632,84 @@ static int ck_read_integer(long long *value) {
     if (*ck_cursor == '-' && isdigit((unsigned char)ck_cursor[1])) { negative = 1; ck_cursor++; }
     *value = 0;
     while (isdigit((unsigned char)*ck_cursor)) {
-        if (*value > 100000000000000000LL) { ck_unsupported("numero troppo grande nel certificato"); return 0; }
+        if (*value > 100000000000000000LL) { ck_unsupported("number too large in the certificate"); return 0; }
         *value = *value * 10 + (*ck_cursor++ - '0');
         digits++;
     }
     if (negative) *value = -*value;
     return digits > 0;
+}
+
+/* Legge un intero con segno, di qualunque lunghezza fino alle cifre di
+ * CK_DIGITS parole, e ne mette il valore esatto in *value; ritorna 0 se non
+ * c'è. È il lettore dei valori (il numero di una matrice, di un insieme):
+ * gli indici e i conteggi restano a ck_read_integer(). Le cifre si prendono
+ * a gruppi di nove, value = value 10^9 + gruppo, con i numeri del capitolo
+ * 3. */
+static int ck_read_number(CkNum *value) {
+    ck_skip();
+    const char *start = ck_cursor + (*ck_cursor == '-');
+    size_t digits = 0;
+    while (isdigit((unsigned char)start[digits])) digits++;
+    if (!digits) return 0;
+    if (digits > (size_t)CK_DIGITS * 10) { ck_unsupported("number too large in the certificate"); return 0; }
+    *value = ck_num_int(0);
+    for (size_t at = 0, size = digits % 9 ? digits % 9 : 9; at < digits; at += size, size = 9) {
+        long long group = 0;
+        for (size_t i = 0; i < size; i++) group = group * 10 + (start[at + i] - '0');
+        *value = ck_num_add(ck_num_mul(*value, ck_num_int(1000000000)), ck_num_int(group));
+    }
+    if (*ck_cursor == '-') *value = ck_num_neg(*value);
+    ck_cursor = start + digits;
+    return 1;
+}
+
+/* Ritorna il nodo op con gli operandi a e b. */
+static CkNode *ck_pair(CkKind op, const CkNode *a, const CkNode *b) {
+    CkNode *node = ck_node(op);
+    node->a = a;
+    node->b = b;
+    return node;
+}
+
+/* Ritorna il nodo del numero value. */
+static CkNode *ck_number_node(long long value) {
+    CkNode *node = ck_node(CK_NUMBER);
+    node->value = value;
+    return node;
+}
+
+/* Legge un intero scritto per esteso, con segno, e lo mette in *node, che è
+ * un nodo CK_NUMBER; ritorna 0 se non c'è. Un intero di al più 18 cifre è
+ * il valore del nodo. Uno più lungo diventa l'espressione che lo calcola a
+ * blocchi di 18 cifre, ((b_0 10^18 + b_1) 10^18 + b_2) ..., con il segno
+ * meno davanti se c'è: i conti la rifanno esatta con i numeri del capitolo
+ * 3, e due scritture uguali danno lo stesso albero, come vuole ck_same().
+ * Oltre le cifre di CK_DIGITS parole non si legge. */
+static int ck_read_literal(CkNode *node) {
+    ck_skip();
+    const char *start = ck_cursor + (*ck_cursor == '-');
+    size_t digits = 0;
+    while (isdigit((unsigned char)start[digits])) digits++;
+    if (!digits) return 0;
+    if (digits <= 18) {
+        long long value;
+        ck_read_integer(&value);
+        node->value = value;
+        return 1;
+    }
+    if (digits > (size_t)CK_DIGITS * 10) { ck_unsupported("number too large in the certificate"); return 0; }
+    int negative = *ck_cursor == '-';
+    const CkNode *value = NULL, *block = ck_pair(CK_POW, ck_number_node(10), ck_number_node(18));
+    for (size_t at = 0, size = digits % 18 ? digits % 18 : 18; at < digits; at += size, size = 18) {
+        long long chunk = 0;
+        for (size_t i = 0; i < size; i++) chunk = chunk * 10 + (start[at + i] - '0');
+        const CkNode *part = ck_number_node(chunk);
+        value = value ? ck_pair(CK_ADD, ck_pair(CK_MUL, value, block), part) : part;
+    }
+    ck_cursor = start + digits;
+    *node = *(negative ? ck_pair(CK_NEG, value, NULL) : value);
+    return 1;
 }
 
 /* Legge un'espressione e ne ritorna l'albero. Un testo che non segue la
@@ -993,7 +1718,8 @@ static const CkNode *ck_read(void) {
     static const struct { const char *word; CkKind kind; int operands; } table[] = {
         {"+", CK_ADD, 2}, {"-", CK_SUB, 2}, {"*", CK_MUL, 2}, {"/", CK_DIV, 2}, {"^", CK_POW, 2}, {"neg", CK_NEG, 1},
         {"fact", CK_FACT, 1}, {"binom", CK_BINOM, 2}, {"sum", CK_SUM, 3}, {"prod", CK_PROD, 3}, {"seq", CK_SEQ, 1},
-        {"ln", CK_LN, 1}, {"lnabs", CK_LNABS, 1},
+        {"ln", CK_LN, 1}, {"lnabs", CK_LNABS, 1}, {"gcd", CK_GCD, 2}, {"lcm", CK_LCM, 2},
+        {"idiv", CK_IDIV, 2}, {"mod", CK_MOD, 2}, {"xor", CK_XOR, 2},
         {"empty", CK_EMPTY, 0}, {"onlyempty", CK_ONLYEMPTY, 0}, {"power", CK_POWER, 1},
         {"union", CK_UNION, 2}, {"inter", CK_INTER, 2}, {"diff", CK_DIFF, 2}, {"symdiff", CK_SYMDIFF, 2}, {"times", CK_TIMES, 2},
         {"=", CK_EQ, 2}, {"subset", CK_SUBSET, 2}, {"neq", CK_NEQ, 2},
@@ -1002,35 +1728,34 @@ static const CkNode *ck_read(void) {
         {"exp", CK_EXP, 1}, {"sin", CK_SIN, 1}, {"cos", CK_COS, 1}, {"atan", CK_ATAN, 1}, {"root", CK_RADICAL, 2}, {"pi", CK_PI, 0},
         {"tan", CK_TAN, 1}, {"cot", CK_COT, 1}, {"arcsin", CK_ARCSIN, 1}, {"arccos", CK_ARCCOS, 1},
     };
-    long long value;
     CkNode *node = ck_node(CK_NUMBER);
     if (ck_status != CK_ACCEPTED) return node;
 
     /* Un numero o una lettera. */
-    if (ck_read_integer(&value)) { node->value = value; return node; }
+    if (ck_read_literal(node)) return node;
     if (isalpha((unsigned char)*ck_cursor)) {
         node->kind = CK_LETTER;
         node->name = *ck_cursor++;
-        if (isalnum((unsigned char)*ck_cursor)) ck_reject("certificato scritto male: nome di più lettere");
+        if (isalnum((unsigned char)*ck_cursor)) ck_reject("malformed certificate: name of more than one letter");
         return node;
     }
 
     /* Una parentesi: l'operatore, poi i suoi argomenti. */
-    if (*ck_cursor != '(') { ck_reject("certificato scritto male: espressione attesa"); return node; }
-    if (ck_depth >= CK_MAX_DEPTH) { ck_unsupported("espressione con troppe parentesi una dentro l'altra"); return node; }
+    if (*ck_cursor != '(') { ck_reject("malformed certificate: expression expected"); return node; }
+    if (ck_depth >= CK_MAX_DEPTH) { ck_unsupported("expression with too many nested parentheses"); return node; }
     const char *word = ++ck_cursor;
     while (*ck_cursor && !isspace((unsigned char)*ck_cursor) && *ck_cursor != '(' && *ck_cursor != ')') ck_cursor++;
     size_t length = (size_t)(ck_cursor - word);
     int found = -1;
     for (int i = 0; i < (int)(sizeof table / sizeof *table); i++)
         if (strlen(table[i].word) == length && strncmp(table[i].word, word, length) == 0) found = i;
-    if (found < 0) { ck_unsupported("il certificato usa un operatore che il verificatore non conosce"); return node; }
+    if (found < 0) { ck_unsupported("the certificate uses an operator that the checker does not know"); return node; }
     node->kind = table[found].kind;
 
     /* Somme, prodotti e successioni hanno prima una lettera. */
     if (node->kind == CK_SUM || node->kind == CK_PROD || node->kind == CK_SEQ) {
         ck_skip();
-        if (!isalpha((unsigned char)*ck_cursor)) { ck_reject("certificato scritto male: lettera attesa"); return node; }
+        if (!isalpha((unsigned char)*ck_cursor)) { ck_reject("malformed certificate: letter expected"); return node; }
         node->name = *ck_cursor++;
     }
     const CkNode **operand[3] = {&node->a, &node->b, &node->c};
@@ -1038,7 +1763,7 @@ static const CkNode *ck_read(void) {
     for (int i = 0; i < table[found].operands; i++) *operand[i] = ck_read();
     ck_depth--;
     ck_skip();
-    if (*ck_cursor != ')') ck_reject("certificato scritto male: parentesi chiusa attesa");
+    if (*ck_cursor != ')') ck_reject("malformed certificate: closing parenthesis expected");
     else ck_cursor++;
     return node;
 }
@@ -1088,6 +1813,15 @@ static int ck_same(const CkNode *p, const CkNode *q) {
  *       primo, e, pi, il logaritmo di un primo, oppure la lettera L. Sono
  *       costanti, non funzioni di x come quelle di 7g, e hanno la regola loro,
  *       (b^{1/m})^m = b (14a).
+ *   7i. TELE: la somma S(n + i) di una voce telescope (15d) di ordine J,
+ *       il cui termine dipende da n, per i da 0 a J - 1: una lettera per
+ *       ciascuna. Da S(n + J) in su la calcola la regola 8i, dalla
+ *       relazione che la voce dimostra.
+ *   7j. Solo mentre si controlla l'identità di una voce telescope (15d),
+ *       l'indice k della somma è una lettera anche lui, di nome '@' (un
+ *       nome che un certificato non può scrivere), e ci sono le sue
+ *       quantità: i fattoriali (a n + s k + c)!, lettere BIG con slope = s,
+ *       e le potenze INDEX, p^k per un primo p e t = (-1)^k.
  *
  * Il riferimento. Per ogni somma serve l'estremo più basso con cui compare,
  * così ogni altra occorrenza si ottiene aggiungendo termini e mai
@@ -1102,13 +1836,17 @@ typedef enum {
     /* 7g. */
     CK_VAR_E, CK_VAR_SIN, CK_VAR_COS, CK_VAR_ATAN, CK_VAR_ROOT, CK_VAR_PI,
     /* 7h. */
-    CK_VAR_CONST
+    CK_VAR_CONST,
+    /* 7i, 7j. */
+    CK_VAR_TELE, CK_VAR_INDEX
 } CkVarKind;
 
 /* Un'indeterminata. I campi usati dipendono da kind:
  *   LETTER: name.
  *   BIG:    node è la somma o il prodotto, dilation e offset dicono il
- *           riferimento dilation * n + offset, lower è l'estremo inferiore.
+ *           riferimento dilation * n + slope * k + offset, lower è
+ *           l'estremo inferiore. slope è diverso da zero solo per i
+ *           fattoriali di 7j.
  *   EXP, LN: prime è il numero primo che fa da base, oppure 0 e allora la
  *           base è il polinomio `base`, nell'arena.
  *   SEQ:    name è la successione, dilation e offset come per BIG, position
@@ -1120,18 +1858,23 @@ typedef enum {
  *   CONST:  il numero b^{1/position} (14a): name dice b, 'p' il primo prime,
  *           'e' il numero di Nepero, 'q' pi greco, 'l' il logaritmo del primo
  *           prime, 'L' la lettera L = ln(1/t); position è l'indice m >= 1.
+ *   TELE:   S(n + offset), con node la somma della voce telescope numero
+ *           position e offset da 0 all'ordine della voce meno 1 (8i).
+ *   INDEX:  prime^k, oppure (-1)^k se prime è -1.
  * stated vale 1 per una somma o un prodotto che compare nell'enunciato
  * calcolato con i parametri fissati (capitolo 9), e non solo nel fattore.
  *
  * Warning: se aggiungi un tipo, decidi che cosa ne fanno ck_ln_poly() (8g),
  * ck_var_derivative() e ck_certainly_nonzero() (capitolo 13). Le lettere
  * CONST nascono e restano nei certificati dei limiti (ck_check_limit()
- * svuota la tabella), e quelle funzioni non le vedono mai. */
+ * svuota la tabella), e quelle funzioni non le vedono mai. Nemmeno le
+ * INDEX, che restano nel controllo di una voce telescope; una TELE in un
+ * logaritmo è una lettera qualsiasi, come per 8g ogni altra. */
 typedef struct {
     CkVarKind kind;
     char name;
     const CkNode *node;
-    long long dilation, offset, lower;
+    long long dilation, slope, offset, lower;
     long long prime;
     CkPoly base, below;
     int position;
@@ -1145,9 +1888,14 @@ static _Thread_local int ck_var_count;
  * abbassare. */
 static _Thread_local int ck_trial;
 
+/* 1 solo mentre si controlla un certificato induction (ck_check()): lì, e
+ * solo lì, un esponenziale si calcola con le lettere di 13a (8j), perché
+ * solo lì l'unità ck_unit è stata preparata per questo certificato. */
+static _Thread_local int ck_induction_exp;
+
 /* Aggiunge un'indeterminata e ne ritorna il numero d'ordine. */
 static int ck_var_new(CkVar v) {
-    if (ck_var_count == CK_MAX_VARS) { ck_unsupported("troppe quantità distinte per il verificatore"); return 0; }
+    if (ck_var_count == CK_MAX_VARS) { ck_unsupported("too many distinct quantities for the checker"); return 0; }
     ck_vars[ck_var_count] = v;
     return ck_var_count++;
 }
@@ -1178,24 +1926,37 @@ static int ck_var_of_base(CkVarKind kind, long long prime, CkPoly base) {
  * quello che ha. Dopo la valutazione di prova non deve più succedere. */
 static void ck_lower_reference(int v, long long offset) {
     if (offset >= ck_vars[v].offset) return;
-    if (!ck_trial) { ck_unsupported("una somma compare con un estremo più basso del previsto"); return; }
+    if (!ck_trial) { ck_unsupported("a sum appears with a lower bound lower than expected"); return; }
     ck_vars[v].offset = offset;
 }
 
 /* Ritorna l'indeterminata della somma o del prodotto node con estremo
- * dilation * n + offset, creandola se manca: stessa operazione, stesso
- * indice, stesso estremo inferiore, stesso termine, stessa dilatazione. Se
- * stated è diverso da zero annota che compare nell'enunciato. */
-static int ck_var_big(const CkNode *node, long long lower, long long dilation, long long offset, int stated) {
+ * dilation * n + slope * k + offset, creandola se manca: stessa
+ * operazione, stesso indice, stesso estremo inferiore, stesso termine,
+ * stessi coefficienti di n e di k. Se stated è diverso da zero annota che
+ * compare nell'enunciato. */
+static int ck_var_big(const CkNode *node, long long lower, long long dilation, long long slope, long long offset, int stated) {
     for (int i = 0; i < ck_var_count; i++) {
         const CkVar *v = &ck_vars[i];
-        if (v->kind != CK_VAR_BIG || v->node->kind != node->kind || v->lower != lower || v->dilation != dilation) continue;
+        if (v->kind != CK_VAR_BIG || v->node->kind != node->kind || v->lower != lower || v->dilation != dilation || v->slope != slope) continue;
         if (v->node->name != node->name || !ck_same(v->node->c, node->c)) continue;
         ck_lower_reference(i, offset);
         if (stated) ck_vars[i].stated = 1;
         return i;
     }
-    return ck_var_new((CkVar){.kind = CK_VAR_BIG, .node = node, .lower = lower, .dilation = dilation, .offset = offset, .stated = stated});
+    return ck_var_new((CkVar){.kind = CK_VAR_BIG, .node = node, .lower = lower, .dilation = dilation, .slope = slope, .offset = offset, .stated = stated});
+}
+
+/* 7j. La lettera '@' dell'indice simbolico, o -1 fuori dal controllo di una
+ * voce telescope. */
+static _Thread_local int ck_index_var;
+
+/* 7i. Ritorna l'indeterminata S(n + offset) della somma sum della voce
+ * telescope numero t, creandola se manca. */
+static int ck_var_tele(int t, long long offset, const CkNode *sum) {
+    for (int i = 0; i < ck_var_count; i++)
+        if (ck_vars[i].kind == CK_VAR_TELE && ck_vars[i].position == t && ck_vars[i].offset == offset) return i;
+    return ck_var_new((CkVar){.kind = CK_VAR_TELE, .node = sum, .position = t, .offset = offset});
 }
 
 /* =============================================================================
@@ -1209,6 +1970,9 @@ static int ck_var_big(const CkNode *node, long long lower, long long dilation, l
  *     per termine e il risultato contiene solo i parametri;
  *   - n, oppure n + 1: allora somme, prodotti, potenze e successioni
  *     diventano indeterminate, come descritto nel capitolo 7.
+ *
+ * In un certificato induction un esponenziale (exp u), con u che non
+ * dipende da n, diventa un prodotto di lettere e^{m/(Q M)} di 13a (8j).
  */
 
 /* Una successione definita dal certificato, in uno di due modi.
@@ -1228,6 +1992,25 @@ typedef struct {
 
 static _Thread_local CkSequence ck_sequences[CK_MAX_SEQUENCES];
 static _Thread_local int ck_sequence_count;
+
+/* Una voce telescope (15d): la somma S(n), che va da lower a rise n + top
+ * e ha un termine F(n, k) che dipende da n, e la relazione di ordine order
+ * tra S(n + order) e le somme precedenti che la voce dimostra, data dai
+ * polinomi coef[j] = A_j(n), il coefficiente di F(n + j, k), per j da 0 a
+ * order, e dal termine G. Con order = 1, A_1 e A_0 sono la A e la B della
+ * voce "telescope S A B G". lower, rise e top li calcola il controllo della
+ * voce; checked diventa 1 quando il controllo è riuscito, e solo allora la
+ * regola 8i la usa. Gli alberi, e il vettore coef di order + 1 elementi,
+ * sono nell'arena. */
+typedef struct {
+    const CkNode *sum, **coef, *g;
+    int order;
+    long long lower, rise, top;
+    int checked;
+} CkTelescope;
+
+static _Thread_local CkTelescope ck_telescopes[CK_MAX_TELESCOPES];
+static _Thread_local int ck_telescope_count;
 
 /* Un indice di somma legato al suo valore mentre si calcola il termine. */
 typedef struct {
@@ -1262,38 +2045,152 @@ static CkRat ck_real_eval(const CkNode *node);
 
 static CkRat ck_eval(const CkNode *node);
 
-/* Se r vale a n + c, con a e c interi, li mette in *a e *c e ritorna 1. Nel
- * caso base n è un numero e a risulta 0. */
-static int ck_affine(CkRat r, long long *a, long long *c) {
+/* Se r vale a n + s k + c, con k la lettera '@' di 7j e a, s e c interi,
+ * li mette in *a, *s e *c e ritorna 1. Fuori dal controllo di una voce
+ * telescope la lettera '@' non c'è, e s risulta 0; nel caso base n è un
+ * numero e a risulta 0. */
+static int ck_affine2(CkRat r, long long *a, long long *s, long long *c) {
     int n = ck_var_letter(ck_variable);
-    *a = *c = 0;
+    *a = *s = *c = 0;
     if (!ck_poly_is_constant(r.den) || r.den.count == 0) return 0;
     CkNum scale = ck_num_inv(r.den.term[0].coef);
     for (int i = 0; i < r.num.count; i++) {
         const CkTerm *t = &r.num.term[i];
         CkNum value = ck_num_mul(t->coef, scale);
-        int degree = t->e[n];
-        for (int v = 0; v < CK_MAX_VARS; v++)
-            if (v != n && t->e[v]) return 0;
-        if (degree > 1 || value.den != 1 || value.num > 1000000000 || value.num < -1000000000) return 0;
-        *(degree ? a : c) = (long long)value.num;
+        long long *slot = c;
+        for (int v = 0; v < CK_MAX_VARS; v++) {
+            if (!t->e[v]) continue;
+            if (t->e[v] > 1 || slot != c || (v != n && v != ck_index_var)) return 0;
+            slot = v == n ? a : s;
+        }
+        if (!ck_num_is_int(value) || ck_num_top(value) > 1000000000 || ck_num_top(value) < -1000000000) return 0;
+        *slot = (long long)ck_num_top(value);
     }
     return 1;
 }
 
-/* Ritorna il valore del termine di node con l'indice legato a index. */
-static CkRat ck_eval_body(const CkNode *node, CkRat index) {
-    if (ck_env_count == CK_MAX_ENV) { ck_unsupported("troppe somme una dentro l'altra"); return ck_rat_int(0); }
-    ck_env[ck_env_count++] = (CkBinding){node->name, index};
-    CkRat value = ck_eval(node->c);
-    ck_env_count--;
-    return value;
+/* Se r vale a n + c, con a e c interi, li mette in *a e *c e ritorna 1. Nel
+ * caso base n è un numero e a risulta 0. */
+static int ck_affine(CkRat r, long long *a, long long *c) {
+    long long s;
+    return ck_affine2(r, a, &s, c) && s == 0;
 }
 
-/* Ritorna il valore del termine di node di indice a n + c. */
-static CkRat ck_eval_term(const CkNode *node, long long a, long long c) {
+/* Ritorna il valore dell'albero node con la lettera name legata a value. */
+static CkRat ck_eval_bound(const CkNode *node, char name, CkRat value) {
+    if (ck_env_count == CK_MAX_ENV) { ck_unsupported("too many nested sums"); return ck_rat_int(0); }
+    ck_env[ck_env_count++] = (CkBinding){name, value};
+    CkRat result = ck_eval(node);
+    ck_env_count--;
+    return result;
+}
+
+/* Ritorna il valore del termine di node con l'indice legato a index. */
+static CkRat ck_eval_body(const CkNode *node, CkRat index) { return ck_eval_bound(node->c, node->name, index); }
+
+/* Ritorna il valore del termine di node di indice a n + s k + c, con k la
+ * lettera '@' di 7j, che deve esserci se s non è zero. */
+static CkRat ck_eval_term(const CkNode *node, long long a, long long s, long long c) {
     CkPoly index = ck_poly_mul(ck_poly_number(ck_num_int(a)), ck_poly_variable(ck_var_letter(ck_variable)));
+    if (s) index = ck_poly_add(index, ck_poly_mul(ck_poly_number(ck_num_int(s)), ck_poly_variable(ck_index_var)), 0);
     return ck_eval_body(node, ck_rat_poly(ck_poly_add(index, ck_poly_number(ck_num_int(c)), 0)));
+}
+
+/* Se l'indice e è la variabile variable più un intero scritto, n, (+ n j),
+ * (+ j n) o (- n j), mette lo spostamento in *j e ritorna 1. */
+static int ck_index_shift(const CkNode *e, char variable, long long *j) {
+    if (e->kind == CK_LETTER && e->name == variable) { *j = 0; return 1; }
+    if ((e->kind == CK_ADD || e->kind == CK_SUB) && e->a->kind == CK_LETTER && e->a->name == variable && e->b->kind == CK_NUMBER) {
+        *j = e->kind == CK_ADD ? e->b->value : -e->b->value;
+        return 1;
+    }
+    if (e->kind == CK_ADD && e->b->kind == CK_LETTER && e->b->name == variable && e->a->kind == CK_NUMBER) { *j = e->a->value; return 1; }
+    return 0;
+}
+
+/* 8i. Ritorna 1 se l'albero q è l'albero p con la lettera n sostituita
+ * da n + *j, per un solo intero *j >= 0, scritto come lo legge
+ * ck_index_shift(): la prima n di p fissa *j (e *seen diventa 1), le altre
+ * devono dare lo stesso. Dove una somma o un prodotto di p ha n per
+ * indice, il termine deve essere uguale com'è scritto. Allora q, in ogni
+ * n, vale quanto p in n + *j. */
+static int ck_same_shifted(const CkNode *p, const CkNode *q, char n, long long *j, int *seen) {
+    if (!p || !q) return p == q;
+    if (p->kind == CK_LETTER && p->name == n) {
+        long long s;
+        if (!ck_index_shift(q, n, &s) || s < 0 || (*seen && s != *j)) return 0;
+        *j = s;
+        *seen = 1;
+        return 1;
+    }
+    if (p->kind != q->kind || p->value != q->value || p->name != q->name) return 0;
+    int bound = (p->kind == CK_SUM || p->kind == CK_PROD) && p->name == n;
+    return ck_same_shifted(p->a, q->a, n, j, seen) && ck_same_shifted(p->b, q->b, n, j, seen) &&
+           (bound ? ck_same(p->c, q->c) : ck_same_shifted(p->c, q->c, n, j, seen));
+}
+
+/* 8i. Ritorna S(n + s), s >= 0, per la voce telescope numero t, di ordine
+ * J (15d). Per s < J è la lettera S(n + s) di 7i. Da lì in su lo dà la
+ * relazione che la voce dimostra, presa in n + m per m = 0, 1, ..., s - J,
+ * uno dopo l'altro:
+ *
+ *     S(n + m + J) = (G(n + m, U) - G(n + m, L) + sum_{j=0}^{J} A_j sum_{i=0}^{r j} F(n + m + j, U + i)
+ *                     - sum_{j=0}^{J-1} A_j S(n + m + j)) / A_J,
+ *
+ * con U = U(n + m) = r (n + m) + u e A_j = A_j(n + m). È il teorema di 15d
+ * con n + m al posto di n: vale perché n + m >= n >= b, e A_J(n + m) non è
+ * mai zero. ck_shift torna com'era. */
+static CkRat ck_tele_value(int t, long long s) {
+    const CkTelescope *e = &ck_telescopes[t];
+    int order = e->order;
+    long long kept = ck_shift;
+    CkRat *window = ck_alloc(sizeof *window * (size_t)(2 * order + 1)), *coef = window + order;
+    if (ck_status != CK_ACCEPTED) return ck_rat_int(0);
+    for (int i = 0; i < order; i++) window[i] = ck_rat_poly(ck_poly_variable(ck_var_tele(t, i, e->sum)));
+    if (s < order) return window[s];
+
+    /* La finestra contiene S(n + m), ..., S(n + m + J - 1). */
+    CkPoly n = ck_poly_variable(ck_var_letter(ck_variable));
+    for (long long m = 0; m + order <= s && ck_status == CK_ACCEPTED; m++) {
+        CkRat upper = ck_rat_poly(ck_poly_add(ck_poly_mul(ck_poly_number(ck_num_int(e->rise)), n), ck_poly_number(ck_num_int(e->rise * m + e->top)), 0));
+        ck_shift = m;
+        for (int j = 0; j <= order; j++) coef[j] = ck_eval(e->coef[j]);
+        CkRat value = ck_rat_add(ck_eval_bound(e->g, e->sum->name, upper), ck_eval_bound(e->g, e->sum->name, ck_rat_int(e->lower)), 1);
+        for (int j = 0; j <= order && ck_status == CK_ACCEPTED; j++) {
+            ck_shift = m + j;
+            for (long long i = 0; i <= e->rise * j && ck_status == CK_ACCEPTED; i++)
+                value = ck_rat_add(value, ck_rat_mul(coef[j], ck_eval_body(e->sum, ck_rat_add(upper, ck_rat_int(i), 0))), 0);
+        }
+        for (int j = 0; j < order; j++) value = ck_rat_add(value, ck_rat_mul(coef[j], window[j]), 1);
+        for (int j = 0; j + 1 < order; j++) window[j] = window[j + 1];
+        window[order - 1] = ck_rat_div(value, coef[order]);
+    }
+    ck_shift = kept;
+    return window[order - 1];
+}
+
+/* 8i. Ritorna il valore della somma node, il cui termine F(n, k) dipende da
+ * n, con la voce telescope che la riguarda (15d): node è la somma della
+ * voce scritta in n + j (ck_same_shifted()), e con la variabile di
+ * induzione legata a n + ck_shift vale S(n + ck_shift + j)
+ * (ck_tele_value()). Somme così dentro un'altra somma non hanno una regola,
+ * né quelle che chiedono la relazione più di CK_MAX_TELE_SHIFT volte oltre
+ * le J somme della voce, per non far crescere i conti. */
+static CkRat ck_eval_telescoped(const CkNode *node) {
+    int t = 0, seen = 0;
+    long long j = 0;
+    for (; t < ck_telescope_count; t++) {
+        seen = 0;
+        j = 0;
+        if (ck_same_shifted(ck_telescopes[t].sum, node, ck_variable, &j, &seen)) break;
+    }
+    if (t == ck_telescope_count || ck_env_count > 0 || ck_index_var >= 0) {
+        ck_unsupported("sum whose term depends on the induction variable or on another index");
+        return ck_rat_int(0);
+    }
+    if (!ck_telescopes[t].checked) { ck_unsupported("a telescope entry is used before it is checked"); return ck_rat_int(0); }
+    if (ck_shift + j < 0 || ck_shift + j - ck_telescopes[t].order > CK_MAX_TELE_SHIFT) { ck_unsupported("a sum with n in its term is needed too far from n"); return ck_rat_int(0); }
+    return ck_tele_value(t, ck_shift + j);
 }
 
 /* Valuta una somma o un prodotto.
@@ -1305,17 +2202,26 @@ static CkRat ck_eval_term(const CkNode *node, long long a, long long c) {
  *     Il termine non deve dipendere da n né da un indice più esterno: se
  *     dipendesse da n, passando a n + 1 cambierebbero tutti i termini e non
  *     basterebbe aggiungere gli ultimi; se dipendesse da un indice esterno,
- *     la stessa lettera indicherebbe somme diverse. */
+ *     la stessa lettera indicherebbe somme diverse. Un termine che dipende
+ *     da n ha la sua regola, 8i, con la voce telescope della somma.
+ *
+ *     Nel controllo di una voce telescope (7j) l'estremo di un fattoriale
+ *     può essere a n + s k + c: la famiglia dei fattoriali con gli stessi a
+ *     e s ha anch'essa un riferimento, con le stesse regole. Che gli
+ *     argomenti non siano negativi lo controlla 15d. */
 static CkRat ck_eval_big(const CkNode *node) {
     int product = node->kind == CK_PROD;
-    long long lower, a, c, zero;
-    if (!ck_affine(ck_eval(node->a), &zero, &lower) || zero != 0) { ck_unsupported("estremo inferiore di una somma non costante"); return ck_rat_int(0); }
-    if (!ck_affine(ck_eval(node->b), &a, &c) || a < 0) { ck_unsupported("estremo superiore di una somma non della forma a n + c"); return ck_rat_int(0); }
+    long long lower, a, s, c, zero;
+    if (!ck_affine(ck_eval(node->a), &zero, &lower) || zero != 0) { ck_unsupported("lower bound of a sum is not constant"); return ck_rat_int(0); }
+    if (!ck_affine2(ck_eval(node->b), &a, &s, &c) || (s != 0 && node->name != '#') || (a < 0 && s == 0)) {
+        ck_unsupported("upper bound of a sum is not of the form a n + c");
+        return ck_rat_int(0);
+    }
     CkRat total = ck_rat_int(product ? 1 : 0);
 
     /* 8a. */
-    if (a == 0) {
-        if (c < lower - 1 || c - lower >= CK_MAX_UNROLL) { ck_unsupported("somma con estremi che il verificatore non tratta"); return total; }
+    if (a == 0 && s == 0) {
+        if (c < lower - 1 || c - lower >= CK_MAX_UNROLL) { ck_unsupported("sum with bounds that the checker does not handle"); return total; }
         for (long long k = lower; k <= c && ck_status == CK_ACCEPTED; k++) {
             CkRat value = ck_eval_body(node, ck_rat_int(k));
             total = product ? ck_rat_mul(total, value) : ck_rat_add(total, value, 0);
@@ -1323,17 +2229,18 @@ static CkRat ck_eval_big(const CkNode *node) {
         return total;
     }
 
-    /* 8b. */
+    /* 8b, e 8i se il termine dipende da n. */
     int bound = ck_mentions(node->c, ck_variable) && node->name != ck_variable;
     for (int i = 0; i < ck_env_count; i++)
         if (ck_env[i].name != node->name && ck_mentions(node->c, ck_env[i].name)) bound = 1;
-    if (bound) { ck_unsupported("somma il cui termine dipende dalla variabile di induzione o da un altro indice"); return total; }
-    int v = ck_var_big(node, lower, a, c, ck_fixing);
+    if (bound) return product ? (ck_unsupported("product whose term depends on the induction variable or on another index"), total)
+                              : ck_eval_telescoped(node);
+    int v = ck_var_big(node, lower, a, s, c, ck_fixing);
     long long reference = ck_vars[v].offset;
-    if (c - reference > CK_MAX_EXTRA) { ck_unsupported("troppi termini tra due estremi della stessa somma"); return total; }
+    if (c - reference > CK_MAX_EXTRA) { ck_unsupported("too many terms between two bounds of the same sum"); return total; }
     total = ck_rat_poly(ck_poly_variable(v));
     for (long long j = reference + 1; j <= c && ck_status == CK_ACCEPTED; j++) {
-        CkRat value = ck_eval_term(node, a, j);
+        CkRat value = ck_eval_term(node, a, s, j);
         total = product ? ck_rat_mul(total, value) : ck_rat_add(total, value, 0);
     }
     return total;
@@ -1373,7 +2280,7 @@ static long long ck_pop_prime(long long *rest, long long *times) {
 static CkRat ck_eval_power(CkRat base, long long p, long long q) {
     CkRat result = ck_rat_power(base, q);
     CkPoly side[2] = {base.num, base.den};
-    if (base.num.count == 0) { ck_unsupported("zero elevato a un esponente che dipende da n"); return result; }
+    if (base.num.count == 0) { ck_unsupported("zero raised to an exponent that depends on n"); return result; }
     ck_record(base.num);
     for (int v = 0; v < ck_var_count; v++) {
         /* Nel capitolo 13 fanno da parametri anche i numeri pi greco e
@@ -1381,7 +2288,7 @@ static CkRat ck_eval_power(CkRat base, long long p, long long q) {
         CkVarKind kind = ck_vars[v].kind;
         int parameter = (kind == CK_VAR_LETTER && ck_vars[v].name != ck_variable) || (ck_real && (kind == CK_VAR_PI || (kind == CK_VAR_LN && ck_vars[v].prime)));
         if (!parameter && (ck_poly_uses(base.num, v) || ck_poly_uses(base.den, v))) {
-            ck_unsupported("potenza con esponente che dipende da n e base che non è fatta di soli parametri");
+            ck_unsupported("power with an exponent that depends on n and a base that is not made of parameters only");
             return result;
         }
     }
@@ -1396,7 +2303,7 @@ static CkRat ck_eval_power(CkRat base, long long p, long long q) {
 
         /* 8c. Il segno del coefficiente, che è una frazione. */
         const CkTerm *t = &side[i].term[0];
-        __int128 part[2] = {t->coef.num, t->coef.den};
+        __int128 part[2] = {ck_num_top(t->coef), ck_num_bottom(t->coef)};
         if (part[0] < 0) {
             if (p % 2) result = ck_rat_mul(result, ck_rat_poly(ck_poly_variable(ck_var_sign())));
             part[0] = -part[0];
@@ -1404,7 +2311,7 @@ static CkRat ck_eval_power(CkRat base, long long p, long long q) {
 
         /* I fattori primi di numeratore e denominatore del coefficiente. */
         for (int j = 0; j < 2; j++) {
-            if (part[j] > CK_MAX_FACTORED) { ck_unsupported("numero troppo grande da scomporre in fattori primi"); return result; }
+            if (part[j] > CK_MAX_FACTORED) { ck_unsupported("number too large to factor into primes"); return result; }
             for (long long rest = (long long)part[j], times; rest > 1;) {
                 int letter = ck_var_of_base(CK_VAR_EXP, ck_pop_prime(&rest, &times), (CkPoly){0, NULL});
                 result = ck_rat_mul(result, ck_rat_power(ck_rat_poly(ck_poly_variable(letter)), (j ? -times : times) * p));
@@ -1416,6 +2323,33 @@ static CkRat ck_eval_power(CkRat base, long long p, long long q) {
             if (!t->e[v]) continue;
             int letter = ck_var_of_base(CK_VAR_EXP, 0, ck_poly_variable(v));
             result = ck_rat_mul(result, ck_rat_power(ck_rat_poly(ck_poly_variable(letter)), t->e[v] * p));
+        }
+    }
+    return result;
+}
+
+/* 7j. Ritorna base^{s k}, con k la lettera '@', per una base che è un
+ * numero diverso da zero: come in 8c il segno dà t = (-1)^k, se s è
+ * dispari, e ogni fattore primo p la lettera p^k. */
+static CkRat ck_eval_index_power(CkRat base, long long s) {
+    const CkPoly none = {0, NULL};
+    CkRat result = ck_rat_int(1);
+    if (!ck_poly_is_constant(base.num) || !ck_poly_is_constant(base.den) || base.num.count == 0) {
+        ck_unsupported("a power with the index of the sum in the exponent and a base that is not a nonzero number");
+        return result;
+    }
+    CkNum value = ck_num_mul(base.num.term[0].coef, ck_num_inv(base.den.term[0].coef));
+    __int128 part[2] = {ck_num_top(value), ck_num_bottom(value)};
+    if (part[0] < 0) {
+        if (ck_index_sign < 0) ck_index_sign = ck_var_of_base(CK_VAR_INDEX, -1, none);
+        if (s % 2) result = ck_rat_poly(ck_poly_variable(ck_index_sign));
+        part[0] = -part[0];
+    }
+    for (int j = 0; j < 2 && ck_status == CK_ACCEPTED; j++) {
+        if (part[j] > CK_MAX_FACTORED) { ck_unsupported("number too large to factor into primes"); return result; }
+        for (long long rest = (long long)part[j], times; rest > 1;) {
+            int letter = ck_var_of_base(CK_VAR_INDEX, ck_pop_prime(&rest, &times), none);
+            result = ck_rat_mul(result, ck_rat_power(ck_rat_poly(ck_poly_variable(letter)), (j ? -times : times) * s));
         }
     }
     return result;
@@ -1462,14 +2396,14 @@ static CkPoly ck_ln_poly(CkPoly p, int depth) {
     const CkPoly none = {0, NULL};
     CkPoly result = ck_poly_number(ck_num_int(0));
     CkNum lead;
-    if (p.count == 0) { ck_reject("l'enunciato contiene il logaritmo di un'espressione che vale zero"); return result; }
-    if (depth > CK_MAX_ENV) { ck_unsupported("logaritmo che il verificatore non tratta"); return result; }
+    if (p.count == 0) { ck_reject("the statement contains the logarithm of an expression that equals zero"); return result; }
+    if (depth > CK_MAX_ENV) { ck_unsupported("logarithm that the checker does not handle"); return result; }
 
     /* Il coefficiente direttivo, nei suoi fattori primi. */
     p = ck_poly_monic(p, &lead);
-    __int128 part[2] = {lead.num < 0 ? -lead.num : lead.num, lead.den};
+    __int128 part[2] = {ck_num_sign(lead) < 0 ? -ck_num_top(lead) : ck_num_top(lead), ck_num_bottom(lead)};
     for (int j = 0; j < 2; j++) {
-        if (part[j] > CK_MAX_FACTORED) { ck_unsupported("numero troppo grande da scomporre in fattori primi"); return result; }
+        if (part[j] > CK_MAX_FACTORED) { ck_unsupported("number too large to factor into primes"); return result; }
         for (long long rest = (long long)part[j], times; rest > 1;) {
             int letter = ck_var_of_base(CK_VAR_LN, ck_pop_prime(&rest, &times), none);
             result = ck_poly_add(result, ck_poly_mul(ck_poly_number(ck_num_int(j ? -times : times)), ck_poly_variable(letter)), 0);
@@ -1565,11 +2499,11 @@ static CkRat ck_eval_sequence(char name, CkRat index) {
     CkRat window[CK_MAX_ORDER];
     for (int i = 0; i < ck_sequence_count; i++)
         if (ck_sequences[i].name == name) s = &ck_sequences[i];
-    if (!s) { ck_unsupported("successione che il certificato non definisce"); return ck_rat_int(0); }
+    if (!s) { ck_unsupported("sequence that the certificate does not define"); return ck_rat_int(0); }
 
     /* 8e. */
     if (s->order == 0) {
-        if (ck_env_count == CK_MAX_ENV) { ck_unsupported("troppe definizioni una dentro l'altra"); return ck_rat_int(0); }
+        if (ck_env_count == CK_MAX_ENV) { ck_unsupported("too many nested definitions"); return ck_rat_int(0); }
         ck_env[ck_env_count++] = (CkBinding){s->parameter, index};
         CkRat value = ck_eval(s->formula);
         ck_env_count--;
@@ -1577,7 +2511,7 @@ static CkRat ck_eval_sequence(char name, CkRat index) {
     }
 
     /* 8f. */
-    if (!ck_affine(index, &a, &c) || a < 0) { ck_unsupported("indice di successione non della forma a n + c"); return ck_rat_int(0); }
+    if (!ck_affine(index, &a, &c) || a < 0) { ck_unsupported("sequence index not of the form a n + c"); return ck_rat_int(0); }
 
     /* La finestra di partenza, e di quanti posti farla scorrere. */
     if (a == 0) {
@@ -1596,7 +2530,7 @@ static CkRat ck_eval_sequence(char name, CkRat index) {
         for (int j = 0; j < s->order; j++) window[j] = ck_rat_poly(ck_poly_variable(first + j));
         steps = c - ck_vars[first].offset;
     }
-    if (steps < 0 || steps > CK_MAX_UNROLL) { ck_unsupported("indice di successione che il verificatore non tratta"); return ck_rat_int(0); }
+    if (steps < 0 || steps > CK_MAX_UNROLL) { ck_unsupported("sequence index that the checker does not handle"); return ck_rat_int(0); }
 
     /* Ogni passo: il termine nuovo, e la finestra un posto più avanti. */
     for (long long step = 0; step < steps && ck_status == CK_ACCEPTED; step++) {
@@ -1606,6 +2540,151 @@ static CkRat ck_eval_sequence(char name, CkRat index) {
         window[s->order - 1] = next;
     }
     return window[0];
+}
+
+/* 8h. IL MASSIMO COMUN DIVISORE E IL MINIMO COMUNE MULTIPLO
+ *
+ * (gcd a b) è il massimo comun divisore degli interi a e b, mai negativo,
+ * con (gcd 0 0) = 0; (lcm a b) il loro minimo comune multiplo, mai
+ * negativo, e 0 se a o b è zero. Trovarli è l'algoritmo di Euclide, e qui
+ * non lo si rifà: il certificato porta, per ogni coppia di numeri, la voce
+ *
+ *     bezout a b u v
+ *
+ * con u e v interi, e il verificatore controlla soltanto che g = u a + v b
+ * divida a e b. Basta per il
+ *
+ * LEMMA. Se g = u a + v b, con u e v interi, divide a e b, allora |g| è il
+ * massimo comun divisore di a e b.
+ *
+ * Dimostrazione. |g| divide a e b: è un divisore comune. Ogni divisore
+ * comune d divide u a e v b, quindi la loro somma g; se g non è zero, ne
+ * segue |d| <= |g|, e nessun divisore comune supera |g|. Se g è zero, che
+ * divida a vuol dire a = 0 (zero divide solo zero), e così b = 0: il
+ * massimo comun divisore di 0 e 0 è 0 per convenzione, e |g| = 0.
+ *
+ * Il minimo comune multiplo. Se a o b è zero, l'unico multiplo comune è 0,
+ * e il minimo comune multiplo è 0. Altrimenti g non è zero, e m = |a b| / |g|
+ * è intero, perché g divide a. È un multiplo comune: m = |a| (|b| / |g|) =
+ * |b| (|a| / |g|). E divide ogni multiplo comune c: da c = a s = b t,
+ *
+ *     c / m = ± c g / (a b) = ± (c u a + c v b) / (a b) = ± (t u + s v),
+ *
+ * un intero. Quindi m è il più piccolo dei multipli comuni positivi.
+ *
+ * Una voce si controlla appena letta, anche se l'enunciato non la usa: una
+ * voce sbagliata è un errore di chi ha scritto il certificato, e lo
+ * respinge. Un (gcd a b) si calcola solo con a e b numeri interi, e solo se
+ * c'è la voce della coppia (a, b), in quest'ordine; altrimenti il
+ * certificato non è controllabile. I conti stanno in 128 bit: a, b, u e v
+ * sono numeri del certificato, sotto 10^18 in valore assoluto, quindi
+ * u a + v b non supera 2 10^36; |g| deve poi stare in 64 bit. */
+
+/* Una voce bezout del certificato in corso, già controllata: i due numeri a
+ * e b, nell'ordine in cui sono scritti, e il loro massimo comun divisore
+ * gcd, cioè |u a + v b|. */
+typedef struct {
+    long long a, b, gcd;
+} CkBezout;
+
+static _Thread_local CkBezout ck_bezout[CK_MAX_BEZOUT];
+static _Thread_local int ck_bezout_count;
+
+/* Legge il resto di una voce "bezout a b u v", ne controlla la combinazione
+ * e la aggiunge a ck_bezout[]. */
+static void ck_read_bezout(void) {
+    long long a, b, u, v;
+    if (!ck_read_integer(&a) || !ck_read_integer(&b) || !ck_read_integer(&u) || !ck_read_integer(&v)) {
+        if (ck_status == CK_ACCEPTED) ck_reject("malformed certificate: bezout a b u v");
+        return;
+    }
+    if (ck_bezout_count == CK_MAX_BEZOUT) { ck_unsupported("too many bezout entries"); return; }
+    __int128 g = (__int128)u * a + (__int128)v * b;
+    if (g < 0) g = -g;
+    if (g > LLONG_MAX) { ck_unsupported("Bezout combination too large for the checker"); return; }
+    long long d = (long long)g;
+    if (d == 0 ? a != 0 || b != 0 : a % d != 0 || b % d != 0) {
+        ck_reject("the Bezout combination u a + v b does not divide a and b");
+        return;
+    }
+    ck_bezout[ck_bezout_count++] = (CkBezout){a, b, d};
+}
+
+/* Il valore di (gcd a b) o (lcm a b), con a e b numeri interi e la voce
+ * bezout della coppia. */
+static CkRat ck_eval_divisor(const CkNode *node) {
+    long long slope, a, b;
+    if (!ck_affine(ck_eval(node->a), &slope, &a) || slope != 0 || !ck_affine(ck_eval(node->b), &slope, &b) || slope != 0) {
+        ck_unsupported("a gcd or lcm whose arguments are not integers given as numbers");
+        return ck_rat_int(0);
+    }
+    for (int i = 0; i < ck_bezout_count; i++) {
+        if (ck_bezout[i].a != a || ck_bezout[i].b != b) continue;
+        long long g = ck_bezout[i].gcd;
+        if (node->kind == CK_GCD) return ck_rat_int(g);
+        if (a == 0 || b == 0) return ck_rat_int(0);
+        __int128 m = (__int128)(a / g) * b;
+        if (m < 0) m = -m;
+        if (m > LLONG_MAX) { ck_unsupported("least common multiple too large for the checker"); return ck_rat_int(0); }
+        return ck_rat_int((long long)m);
+    }
+    ck_unsupported("a gcd or lcm without the bezout entry of its two numbers");
+    return ck_rat_int(0);
+}
+
+/* 8k. QUOZIENTE, RESTO E XOR
+ *
+ * Per due interi a e b con b diverso da zero la divisione euclidea dà un
+ * quoziente q e un resto r, e uno solo, con
+ *
+ *     a = b q + r,   0 <= r < |b|
+ *
+ * (Leino, Program Proofs, cap. 1; è la divisione di Dafny). Esistono: tra i
+ * multipli b q che non superano a c'è il più grande, e la distanza
+ * r = a - b q è tra 0 e |b| - 1. Sono unici: da b q + r = b q' + r' viene
+ * b (q - q') = r' - r, e |r' - r| < |b| forza q = q'. (idiv a b) è q,
+ * (mod a b) è r; con b = 0, per convenzione, (idiv a 0) = 0 e
+ * (mod a 0) = a, così a = b q + r vale sempre. La divisione del C tronca
+ * verso lo zero e dà un resto con il segno di a: se è negativo gli si somma
+ * |b| e il quoziente si sposta di un passo, perché
+ * b q + r = b (q - sgn b) + (r + |b|).
+ *
+ * (xor a b) è lo xor bit per bit nel complemento a due con infinite cifre
+ * di segno: sui non negativi è quello solito, e un negativo -m ha le cifre
+ * di m - 1 scambiate. Le ultime 128 cifre di un intero sono la sua
+ * scrittura a 128 bit, e lo xor si fa cifra per cifra: sotto 2^126 in
+ * valore assoluto i bit 126 e 127 sono copie del segno, e lo xor delle
+ * scritture a 128 bit è quello vero.
+ *
+ * Sono conti che finiscono e non cercano nulla: il verificatore li fa da
+ * sé, senza voci nel certificato. */
+
+/* Ritorna (idiv x y) se op è 'd', (mod x y) se è 'm', (xor x y) se è 'x',
+ * per due interi entro CK_NUM_LIMIT in valore assoluto (8k). */
+static __int128 ck_integer_operation(char op, __int128 x, __int128 y) {
+    if (op == 'x') return (__int128)((unsigned __int128)x ^ (unsigned __int128)y);
+    if (y == 0) return op == 'd' ? 0 : x;
+    __int128 q = x / y, r = x % y;
+    if (r < 0) {
+        r += y < 0 ? -y : y;
+        q += y < 0 ? 1 : -1;
+    }
+    return op == 'd' ? q : r;
+}
+
+/* Il valore di (idiv a b), (mod a b) o (xor a b), con a e b interi scritti
+ * come numeri, o che il conto riduce a numeri (8k). Con una lettera negli
+ * argomenti il certificato non si sa controllare: q e r non sono polinomi
+ * in n. */
+static CkRat ck_eval_integer_operation(const CkNode *node) {
+    long long slope, a, b;
+    if (!ck_affine(ck_eval(node->a), &slope, &a) || slope != 0 || !ck_affine(ck_eval(node->b), &slope, &b) || slope != 0) {
+        ck_unsupported("an idiv, mod or xor whose arguments are not integers given as numbers");
+        return ck_rat_int(0);
+    }
+    __int128 value = ck_integer_operation(node->kind == CK_IDIV ? 'd' : node->kind == CK_MOD ? 'm' : 'x', a, b);
+    if (value > LLONG_MAX || value < LLONG_MIN) { ck_unsupported("quotient too large for the checker"); return ck_rat_int(0); }
+    return ck_rat_int((long long)value);
 }
 
 /* Ritorna il fattoriale dell'espressione node: il prodotto di j per j da 1
@@ -1657,24 +2736,31 @@ static CkRat ck_eval(const CkNode *node) {
         return ck_eval_sequence(node->name, ck_eval(node->a));
     case CK_FACT:
         return ck_eval_factorial(node->a);
+    case CK_GCD: case CK_LCM:
+        return ck_eval_divisor(node);
+    case CK_IDIV: case CK_MOD: case CK_XOR:
+        return ck_eval_integer_operation(node);
     case CK_LN: case CK_LNABS:
         /* 8g. Per "è definito per ogni n" (capitolo 9) l'argomento di ln
          * deve essere positivo, e una regola per stabilirlo qui non c'è. */
-        if (ck_fixing && node->kind == CK_LN) { ck_unsupported("non so stabilire che l'argomento di un logaritmo è positivo"); return ck_rat_int(0); }
+        if (ck_fixing && node->kind == CK_LN) { ck_unsupported("cannot establish that the argument of a logarithm is positive"); return ck_rat_int(0); }
         return ck_rat_poly(ck_ln_node(node->a));
     case CK_POW: {
         /* Esponente intero: prodotti ripetuti. Esponente p n + q: le regole
-         * delle potenze. */
+         * delle potenze. Con l'indice k di 7j, p n + s k + q, anche il
+         * fattore base^{s k}. */
+        long long s;
         CkRat base = ck_eval(node->a);
-        if (!ck_affine(ck_eval(node->b), &a, &c)) { ck_unsupported("esponente non della forma p n + q"); return ck_rat_int(0); }
-        return a == 0 ? ck_rat_power(base, c) : ck_eval_power(base, a, c);
+        if (!ck_affine2(ck_eval(node->b), &a, &s, &c)) { ck_unsupported("exponent not of the form p n + q"); return ck_rat_int(0); }
+        CkRat value = a == 0 ? ck_rat_power(base, c) : ck_eval_power(base, a, c);
+        return s ? ck_rat_mul(value, ck_eval_index_power(base, s)) : value;
     }
     case CK_BINOM: {
         /* "x su r" con r intero non negativo: il prodotto di (x - r + j)/j
          * per j da 1 a r, un polinomio in x. Altrimenti x!/(r! (x - r)!). */
         if (ck_affine(ck_eval(node->b), &a, &c) && a == 0) {
             CkRat x = ck_eval(node->a), result = ck_rat_int(1);
-            if (c < 0 || c > CK_MAX_EXTRA) { ck_unsupported("coefficiente binomiale che il verificatore non tratta"); return result; }
+            if (c < 0 || c > CK_MAX_EXTRA) { ck_unsupported("binomial coefficient that the checker does not handle"); return result; }
             for (long long j = 1; j <= c && ck_status == CK_ACCEPTED; j++)
                 result = ck_rat_div(ck_rat_mul(result, ck_rat_add(x, ck_rat_int(c - j), 1)), ck_rat_int(j));
             return result;
@@ -1684,19 +2770,48 @@ static CkRat ck_eval(const CkNode *node) {
         gap->b = node->b;
         return ck_rat_div(ck_eval_factorial(node->a), ck_rat_mul(ck_eval_factorial(node->b), ck_eval_factorial(gap)));
     }
-    case CK_EXP: case CK_SIN: case CK_COS: case CK_ATAN: case CK_RADICAL: case CK_PI:
-        ck_unsupported("il certificato di induzione usa un operatore delle funzioni di una variabile reale, che lì il verificatore non conosce");
+    case CK_EXP:
+        /* 8j. L'esponenziale e^u con u funzione razionale dei soli
+         * parametri: la regola di 13a, che spezza u nei suoi monomi e dà
+         * lettere e^{m/(Q M)} alle potenze intere. Perché è corretto: e^u è
+         * definito per ogni u reale, ogni scrittura usa solo e^{x+y} =
+         * e^x e^y e e^{kx} = (e^x)^k, vere per ogni x, y reali, e lettere
+         * che stanno per quantità legate sono trattate al più come
+         * indipendenti: un'uguaglianza tra polinomi in lettere qualsiasi
+         * vale in particolare per i loro valori veri. Le lettere non sono
+         * mai zero (e^x > 0), e possono stare al denominatore. Con la
+         * variabile di induzione nell'esponente la lettera cambierebbe da
+         * n a n + 1, e il passo non si saprebbe controllare: non si decide. */
+        if (!ck_induction_exp) {
+            ck_unsupported("the induction certificate uses an operator of the functions of one real variable, which the checker does not know there");
+            break;
+        }
+        if (ck_mentions(node->a, ck_variable)) {
+            ck_unsupported("an exponential whose exponent depends on the variable of induction");
+            break;
+        }
+        /* La voce "defined" afferma che nel suo punto nessun divisore si
+         * annulla: con lettere che possono stare per quantità uguali
+         * scritte in modi diversi, un divisore nullo potrebbe sembrare un
+         * polinomio non nullo. Lì non si decide. */
+        if (ck_fixing) {
+            ck_unsupported("the entry defined with an exponential, whose divisors the checker cannot evaluate");
+            break;
+        }
+        return ck_real_eval(node);
+    case CK_SIN: case CK_COS: case CK_ATAN: case CK_RADICAL: case CK_PI:
+        ck_unsupported("the induction certificate uses an operator of the functions of one real variable, which the checker does not know there");
         break;
     case CK_TAN: case CK_COT: case CK_ARCSIN: case CK_ARCCOS:
         /* Le parole dei soli limiti (capitolo 14): qui arrivano da un
          * certificato di induzione o del capitolo 13, che non le conoscono. */
-        ck_unsupported("un operatore dei limiti (tan, cot, arcsin, arccos), che qui il verificatore non conosce");
+        ck_unsupported("an operator of the limits (tan, cot, arcsin, arccos), which the checker does not know here");
         break;
     case CK_ABS:
-        ck_unsupported("il valore assoluto non si calcola in un certificato di induzione");
+        ck_unsupported("the absolute value cannot be computed in an induction certificate");
         break;
     default:
-        ck_unsupported("una parola degli enunciati sugli insiemi in un certificato di induzione");
+        ck_unsupported("a word of the statements about sets in an induction certificate");
     }
     return ck_rat_int(0);
 }
@@ -1743,7 +2858,14 @@ static CkRat ck_eval(const CkNode *node) {
  *   9f. Oppure i suoi termini hanno tutti lo stesso segno e sono fatti di n
  *       (con m >= 0) e di potenze di primi, e almeno uno non può valere
  *       zero: una somma di quantità dello stesso segno, di cui una non
- *       nulla, non è zero.
+ *       nulla, non è zero. Con più lettere insieme è la sola regola. Con
+ *       una quantità sola si prova prima di 9d e 9e: non decide tutto, ma
+ *       non conta. Il divisore ((n + 1)(n + 2)(n + 3))^5 che porta
+ *       sum binom(n, k)^5 (15d-o) ha i coefficienti tutti positivi, fino a
+ *       1.703.651: 9d dovrebbe provare un milione e settecentomila valori
+ *       di n, mentre per n >= 0 ogni termine è >= 0 e quello costante, 6^5,
+ *       è positivo. Con m < 0 la regola non vale (n^3 cambia segno), e
+ *       resta 9d.
  *
  * La lettera s = (-1)^n si tratta come nel controllo 3: due volte, con 1 e
  * con -1 al suo posto. Con 1 contano solo gli n pari, con -1 i dispari.
@@ -1752,11 +2874,33 @@ static CkRat ck_eval(const CkNode *node) {
  * preciso, e allora la voce "defined" dice il falso; non si sa.
  */
 
+/* 15c. Una lettera reale di una disuguaglianza, dalla voce "parameter x >=
+ * a <= b": l'enunciato si afferma per ogni valore di x tra i limiti, che
+ * possono anche mancare. Gli alberi sono numeri, valutati in 15c. */
+typedef struct {
+    char name;
+    const CkNode *low, *high;  /* i limiti scritti, o NULL */
+} CkParameter;
+
+/* 15c. Una voce "shift": il polinomio di cui parla e, per ogni lettera che
+ * nomina, il limite da cui misurarla. Le lettere non nominate restano come
+ * sono. */
+typedef struct {
+    int part;                               /* 0, 1, 2: U, V, P; 3: D(c), il caso n = c */
+    long long c;                            /* il caso, se part è 3 */
+    int count;                              /* lettere nominate, valide nei campi sotto */
+    char name[CK_MAX_PARAMETERS];
+    int upper[CK_MAX_PARAMETERS];           /* 0: x >= a, misurata come x - a; 1: x <= b, come b - x */
+    const CkNode *bound[CK_MAX_PARAMETERS]; /* a, oppure b */
+} CkShift;
+
 /* Le voci di un certificato, come sono state lette. I valori della voce
  * "defined" stanno in ck_fixed[] (capitolo 8). */
 typedef struct {
     char variable;
-    long long base;
+    long long base;                     /* il caso base; con la voce start di un'uguaglianza, s (15e) */
+    long long early;                    /* il primo n dell'enunciato: da early a base - 1 i casi si
+                                           controllano uno per uno (15e); senza start vale base */
     const CkNode *left, *right;         /* i due membri dell'enunciato */
     int relation;                       /* 0: left = right; 1: left >= right; 2: left > right.
                                            Per (<= L R) e (< L R) i membri sono già scambiati */
@@ -1777,6 +2921,10 @@ typedef struct {
     const CkNode *closed;               /* C, il secondo membro dell'enunciato prima dell'identità */
     const CkNode *sets;                 /* certificato "sets": l'enunciato; altrimenti NULL */
     int checked;                        /* 1 per un certificato dei capitoli 11 e 12, già controllato mentre lo si leggeva */
+    CkParameter parameter[CK_MAX_PARAMETERS]; /* disuguaglianza: le voci "parameter" (15c) */
+    int parameters;
+    CkShift shifting[CK_MAX_SHIFTS];    /* disuguaglianza: le voci "shift" (15c) */
+    int shiftings;
 } CkCertificate;
 
 static int ck_never_zero(CkPoly q, long long from, long long *where, int depth);
@@ -1790,10 +2938,10 @@ static __int128 ck_cauchy_limit(const CkNum *c, int degree) {
     CkNum most = ck_num_int(0);
     for (int i = 0; i < degree; i++) {
         CkNum size = ck_num_mul(c[i], ck_num_inv(c[degree]));
-        if (size.num < 0) size = ck_num_neg(size);
-        if (ck_num_add(size, ck_num_neg(most)).num > 0) most = size;
+        if (ck_num_sign(size) < 0) size = ck_num_neg(size);
+        if (ck_num_sign(ck_num_add(size, ck_num_neg(most))) > 0) most = size;
     }
-    return 1 + most.num / most.den;
+    return 1 + ck_num_top(most) / ck_num_bottom(most);
 }
 
 /* 9c. Ritorna 1 se la lettera v non vale zero per nessun n >= from, 0 se
@@ -1815,7 +2963,7 @@ static int ck_letter_never_zero(int v, long long from, long long *where, int dep
 
     /* Gli altri, con n lettera. */
     for (long long i = 0; i < x.dilation && ck_status == CK_ACCEPTED; i++) {
-        int answer = ck_never_zero(ck_eval_term(x.node, x.dilation, x.offset - i).num, from + 1, where, depth + 1);
+        int answer = ck_never_zero(ck_eval_term(x.node, x.dilation, 0, x.offset - i).num, from + 1, where, depth + 1);
         if (answer != 1) return answer;
     }
     return 1;
@@ -1855,22 +3003,24 @@ static int ck_never_zero(CkPoly q, long long from, long long *where, int depth) 
             if (high > low[v]) { main = v; others++; }
         }
 
-        /* 9f. Più lettere insieme: termini dello stesso segno. */
-        if (others > 1 || (others == 1 && (uses_n || ck_vars[main].kind != CK_VAR_EXP || !ck_vars[main].prime))) {
-            int plain = from >= 0, certain = 0;
-            for (int i = 0; i < p.count; i++) {
-                int positive = 1;
-                if ((p.term[i].coef.num > 0) != (p.term[0].coef.num > 0)) plain = 0;
-                for (int v = 0; v < ck_var_count; v++) {
-                    if (p.term[i].e[v] == low[v]) continue;
-                    if (v == n) positive = from >= 1;
-                    else if (ck_vars[v].kind != CK_VAR_EXP || !ck_vars[v].prime) plain = 0;
-                }
-                if (positive) certain = 1;
+        /* 9f. Termini dello stesso segno. Con più lettere insieme è la sola
+         * regola; con una quantità sola si prova prima di 9d e 9e, che
+         * decidono anche dove 9f non basta ma possono dover provare troppi
+         * valori. */
+        int several = others > 1 || (others == 1 && (uses_n || ck_vars[main].kind != CK_VAR_EXP || !ck_vars[main].prime));
+        int plain = from >= 0, certain = 0;
+        for (int i = 0; i < p.count; i++) {
+            int positive = 1;
+            if ((ck_num_sign(p.term[i].coef) > 0) != (ck_num_sign(p.term[0].coef) > 0)) plain = 0;
+            for (int v = 0; v < ck_var_count; v++) {
+                if (p.term[i].e[v] == low[v]) continue;
+                if (v == n) positive = from >= 1;
+                else if (ck_vars[v].kind != CK_VAR_EXP || !ck_vars[v].prime) plain = 0;
             }
-            if (!plain || !certain) return -1;
-            continue;
+            if (positive) certain = 1;
         }
+        if (plain && certain) continue;
+        if (several) return -1;
 
         /* 9d, 9e. Un polinomio in una sola quantità: i coefficienti per
          * grado, e il limite di Cauchy. */
@@ -1900,7 +3050,7 @@ static int ck_never_zero(CkPoly q, long long from, long long *where, int depth) 
             /* Schema di Horner, dal grado più alto. */
             CkNum at = ck_num_int(0);
             for (int i = degree; i >= 0; i--) at = ck_num_add(ck_num_mul(at, ck_num_make(value, 1)), c[i]);
-            if (ck_status == CK_ACCEPTED && at.num == 0) { *where = x; return 0; }
+            if (ck_status == CK_ACCEPTED && ck_num_is_zero(at)) { *where = x; return 0; }
             for (int k = 0; k < step && value <= limit; k++) {
                 if (main == n) value++;
                 else if (__builtin_mul_overflow(value, prime, &value)) value = limit + 1;
@@ -1919,10 +3069,21 @@ static void ck_defined_divisors(const CkCertificate *cert) {
     for (int i = 0; i < ck_fixed_count && ck_trial; i++) {
         ck_fixed[i].value = ck_eval(ck_fixed[i].tree);
         if (!ck_poly_is_constant(ck_fixed[i].value.num) || !ck_poly_is_constant(ck_fixed[i].value.den))
-            ck_reject("il valore dato a un parametro non è un numero");
+            ck_reject("the value given to a parameter is not a number");
     }
     ck_fixing = ck_recording = 1;
     ck_divisor_count = 0;
+
+    /* 15e. I casi da early a base - 1, con i numeri al posto di n: un
+     * divisore lì è un numero, che ck_rat_div() vuole diverso da zero, o
+     * un polinomio nei parametri senza valore, annotato come gli altri. */
+    for (long long c = cert->early; c < cert->base && ck_status == CK_ACCEPTED; c++) {
+        ck_record_from = c;
+        ck_numeric = 1;
+        ck_point = c;
+        ck_eval(cert->left);
+        ck_eval(cert->right);
+    }
 
     /* 9a. I due membri in n. */
     ck_record_from = cert->base;
@@ -1938,9 +3099,9 @@ static void ck_defined_divisors(const CkCertificate *cert) {
         CkVar x = ck_vars[v];
         long long last = x.dilation * cert->base + x.offset;
         if (x.kind != CK_VAR_BIG || !x.stated) continue;
-        if (last - x.lower >= CK_MAX_UNROLL || x.dilation > CK_MAX_EXTRA) { ck_unsupported("somma con troppi termini da controllare uno per uno"); break; }
+        if (last - x.lower >= CK_MAX_UNROLL || x.dilation > CK_MAX_EXTRA) { ck_unsupported("sum with too many terms to check one by one"); break; }
         for (long long k = x.lower; k <= last && ck_status == CK_ACCEPTED; k++) ck_eval_body(x.node, ck_rat_int(k));
-        for (long long i = 0; i < x.dilation && ck_status == CK_ACCEPTED; i++) ck_eval_term(x.node, x.dilation, x.offset - i);
+        for (long long i = 0; i < x.dilation && ck_status == CK_ACCEPTED; i++) ck_eval_term(x.node, x.dilation, 0, x.offset - i);
     }
 
     /* Le voci "generic": con quei valori devono essere numeri diversi da
@@ -1948,7 +3109,7 @@ static void ck_defined_divisors(const CkCertificate *cert) {
     for (int i = 0; i < cert->generics && ck_status == CK_ACCEPTED; i++) {
         CkRat g = ck_eval(cert->generic[i]);
         if (!ck_poly_is_constant(g.num) || !ck_poly_is_constant(g.den) || g.num.count == 0)
-            ck_unsupported("con i valori dati ai parametri una voce generic non è un numero diverso da zero");
+            ck_unsupported("with the values given to the parameters a generic entry is not a nonzero number");
     }
     ck_fixing = ck_recording = 0;
 }
@@ -1962,9 +3123,9 @@ static void ck_defined_decide(void) {
     for (int i = 0; i < ck_divisor_count && ck_status == CK_ACCEPTED; i++) {
         long long where = 0;
         int answer = ck_never_zero(ck_divisors[i].value, ck_divisors[i].from, &where, 0);
-        if (answer < 0) ck_unsupported("non so stabilire che un divisore dell'enunciato non si annulla mai");
+        if (answer < 0) ck_unsupported("cannot establish that a divisor of the statement never vanishes");
         if (answer == 0) {
-            snprintf(text, sizeof text, "l'enunciato non è definito per %c = %lld: un divisore vale zero", ck_variable, where);
+            snprintf(text, sizeof text, "the statement is not defined for %c = %lld: a divisor equals zero", ck_variable, where);
             ck_reject(text);
         }
     }
@@ -2033,7 +3194,7 @@ static _Thread_local int ck_set_count;
 static void ck_set_collect(const CkNode *node) {
     if (!node) return;
     if (node->kind == CK_LETTER && !memchr(ck_set_names, node->name, (size_t)ck_set_count)) {
-        if (ck_set_count == 4) { ck_unsupported("più di quattro insiemi in un enunciato"); return; }
+        if (ck_set_count == 4) { ck_unsupported("more than four sets in a statement"); return; }
         ck_set_names[ck_set_count++] = node->name;
     }
     ck_set_collect(node->a);
@@ -2156,11 +3317,11 @@ static void ck_check_sets(const CkNode *statement) {
     ck_set_collect(statement);
     for (unsigned alive = 0; alive < 1u << ((1u << ck_set_count) - 1) && ck_status == CK_ACCEPTED; alive++) {
         int truth = ck_set_truth(statement, alive);
-        if (truth < 0) ck_unsupported("enunciato sugli insiemi che il verificatore non sa leggere: tipi diversi, o parole di un altro linguaggio");
+        if (truth < 0) ck_unsupported("statement about sets that the checker cannot read: different types, or words of another language");
         if (truth != 0) continue;
 
         /* Gli insiemi del controesempio, una lettera alla volta. */
-        int length = snprintf(text, sizeof text, "l'enunciato sugli insiemi è falso, per esempio con");
+        int length = snprintf(text, sizeof text, "the statement about sets is false, for example with");
         for (int i = 0; i < ck_set_count; i++) {
             length += snprintf(text + length, sizeof text - (size_t)length, "%s %c = {", i ? "," : "", ck_set_names[i]);
             for (unsigned r = 1, listed = 0; r < 1u << ck_set_count; r++)
@@ -2215,7 +3376,8 @@ static void ck_check_sets(const CkNode *statement) {
  *        è vero che l'enunciato vale per ogni scelta degli insiemi e dei
  *        simboli.
  *   11m. "certificate saturation": come 11c, con clausole e deduzioni
- *        esplicite invece di casi e istanze scelti dal verificatore.
+ *        esplicite invece di casi e istanze scelti dal verificatore; con
+ *        le voci part (11m-h), una refutazione per ogni parte della tesi.
  *   11b. "certificate example", con le stesse voci: un'interpretazione in
  *        cui l'enunciato è vero. TEOREMA: esistono degli insiemi, con il
  *        numero di elementi indicato, e dei simboli per cui vale.
@@ -2439,7 +3601,7 @@ static _Thread_local int ck_declared;  /* i simboli dichiarati: i primi ck_decla
  * vivono nell'arena, quindi spostare il vettore non invalida riferimenti.
  * INT_MAX e riservato al tipo booleano, non a un insieme dichiarato. */
 static int ck_sorts_reserve(size_t need) {
-    if (need>INT_MAX) { ck_unsupported("troppi insiemi per la memoria disponibile");return 0; }
+    if (need>INT_MAX) { ck_unsupported("too many sets for the available memory");return 0; }
     return ck_reserve((void **)&ck_sorts,&ck_sort_capacity,need,sizeof *ck_sorts);
 }
 
@@ -2448,7 +3610,7 @@ static int ck_sorts_reserve(size_t need) {
  * celle che realloc puo spostare. Overflow o allocazione fallita danno
  * NON CONTROLLABILE, senza accettare un prefisso delle dichiarazioni. */
 static int ck_symbols_reserve(size_t need) {
-    if (need > INT_MAX) { ck_unsupported("troppi simboli per la memoria disponibile"); return 0; }
+    if (need > INT_MAX) { ck_unsupported("too many symbols for the available memory"); return 0; }
     return ck_reserve((void **)&ck_symbols, &ck_symbol_capacity, need, sizeof *ck_symbols);
 }
 
@@ -2472,7 +3634,7 @@ static void ck_model_clear(void) {
 /* Il prodotto per dimensionare una tabella. Un trabocco indica che il
  * modello non entra nello spazio di indirizzi, non una cardinalita vietata. */
 static int ck_model_product(size_t a, size_t b, size_t *out) {
-    if (a && b > (size_t)-1 / a) { ck_unsupported("memoria non indirizzabile per il modello"); return 0; }
+    if (a && b > (size_t)-1 / a) { ck_unsupported("memory not addressable for the model"); return 0; }
     *out = a * b;
     return 1;
 }
@@ -2486,7 +3648,7 @@ static int ck_model_size(size_t *value) {
     size_t n = 0;
     while (isdigit((unsigned char)*ck_cursor)) {
         unsigned digit = (unsigned)(*ck_cursor++ - '0');
-        if (n > ((size_t)-1 - digit) / 10) { ck_unsupported("indice del modello non indirizzabile"); return 0; }
+        if (n > ((size_t)-1 - digit) / 10) { ck_unsupported("model index not addressable"); return 0; }
         n = 10 * n + digit;
     }
     *value = n;
@@ -2500,7 +3662,7 @@ static size_t *ck_model_table(size_t count) {
     if (!ck_model_product(count, sizeof(size_t), &bytes)) return NULL;
     CkModelBlock *b = malloc(sizeof *b);
     void *data = b ? malloc(bytes ? bytes : 1) : NULL;
-    if (!data) { free(b); ck_unsupported("memoria disponibile insufficiente per il modello"); return NULL; }
+    if (!data) { free(b); ck_unsupported("not enough memory available for the model"); return NULL; }
     b->data = data; b->next = ck_model_blocks; ck_model_blocks = b;
     return data;
 }
@@ -2551,7 +3713,7 @@ static long long ck_sides_code(int sort[2][2]) {
     }
     if (ck_sides_count==INT_MAX || !ck_reserve((void **)&ck_sides,&ck_sides_capacity,
                                              (size_t)ck_sides_count+1,sizeof *ck_sides)) {
-        ck_unsupported("memoria del verificatore esaurita per i lati");return 0;
+        ck_unsupported("checker memory exhausted for the sides");return 0;
     }
     int id=ck_sides_count++;
     memcpy(ck_sides[id].sort,sort,sizeof ck_sides[id].sort);
@@ -2583,7 +3745,7 @@ static int ck_name(const char **out) {
     const char *start=ck_cursor;
     while (isalnum((unsigned char)*ck_cursor) || *ck_cursor=='_') ck_cursor++;
     size_t length=(size_t)(ck_cursor-start);
-    if (length>=CK_ARENA_BYTES) { ck_unsupported("memoria del verificatore esaurita per un nome");return 0; }
+    if (length>=CK_ARENA_BYTES) { ck_unsupported("checker memory exhausted for a name");return 0; }
     char *name=ck_alloc(length+1);
     if (ck_status!=CK_ACCEPTED) return 0;
     memcpy(name,start,length);name[length]=0;
@@ -2617,11 +3779,11 @@ static long long ck_read_sides(void) {
         if (open) ck_cursor++;
         for (int i = 0; i < 1 + open; i++)
             if (!ck_name(&name) || (sort[k][i] = ck_sort_of(name)) < 0) {
-                ck_reject("certificato scritto male: un lato di equipotent è un insieme dichiarato, o due tra parentesi");
+                ck_reject("malformed certificate: a side of equipotent is a declared set, or two in parentheses");
                 return 0;
             }
         ck_skip();
-        if (open && *ck_cursor != ')') { ck_reject("certificato scritto male: parentesi chiusa attesa"); return 0; }
+        if (open && *ck_cursor != ')') { ck_reject("malformed certificate: closing parenthesis expected"); return 0; }
         if (open) ck_cursor++;
     }
     return ck_sides_code(sort);
@@ -2638,7 +3800,7 @@ static const CkNode *ck_read_term(int *sort) {
     ck_skip();
     int open = *ck_cursor == '(';
     if (open) ck_cursor++;
-    if (ck_status != CK_ACCEPTED || !ck_name(&name)) { ck_reject("certificato scritto male: termine atteso"); return node; }
+    if (ck_status != CK_ACCEPTED || !ck_name(&name)) { ck_reject("malformed certificate: term expected"); return node; }
 
     /* Una variabile: senza parentesi, la più interna con quel nome. Con le
      * parentesi, una parte legata applicata a un termine (11g). Una parte
@@ -2646,7 +3808,7 @@ static const CkNode *ck_read_term(int *sort) {
     for (int i = ck_bound_count - 1; i >= 0; i--) {
         if (strcmp(ck_bound[i].name, name) != 0) continue;
         if (ck_bound[i].part != open) {
-            if (!open) { ck_reject("una parte legata è scritta dove serve un elemento"); return node; }
+            if (!open) { ck_reject("a bound subset is written where an element is needed"); return node; }
             break;
         }
         node->value = ck_bound_count - 1 - i;
@@ -2656,37 +3818,37 @@ static const CkNode *ck_read_term(int *sort) {
             return node;
         }
         int got;
-        if (ck_depth >= CK_MAX_DEPTH) { ck_unsupported("espressione con troppe parentesi una dentro l'altra"); return node; }
+        if (ck_depth >= CK_MAX_DEPTH) { ck_unsupported("expression with too many nested parentheses"); return node; }
         node->kind = CK_PARTVAR;
         ck_depth++;
         node->a = ck_read_term(&got);
         ck_depth--;
-        if (got != ck_bound[i].sort) ck_reject("un argomento non sta nell'insieme che il simbolo chiede");
+        if (got != ck_bound[i].sort) ck_reject("an argument is not in the set that the symbol asks for");
         *sort = CK_BOOL;
         ck_skip();
-        if (*ck_cursor != ')') ck_reject("certificato scritto male: parentesi chiusa attesa");
+        if (*ck_cursor != ')') ck_reject("malformed certificate: closing parenthesis expected");
         else ck_cursor++;
         return node;
     }
 
     /* Un simbolo, con i suoi argomenti. */
     int s = ck_symbol_of(name);
-    if (s < 0) { ck_reject("il certificato nomina un simbolo che non è dichiarato"); return node; }
-    if (open != (ck_symbols[s].arity > 0)) { ck_reject("un simbolo è scritto con un numero di argomenti diverso da quello dichiarato"); return node; }
-    if (ck_depth >= CK_MAX_DEPTH) { ck_unsupported("espressione con troppe parentesi una dentro l'altra"); return node; }
+    if (s < 0) { ck_reject("the certificate names a symbol that is not declared"); return node; }
+    if (open != (ck_symbols[s].arity > 0)) { ck_reject("a symbol is written with a number of arguments different from the declared one"); return node; }
+    if (ck_depth >= CK_MAX_DEPTH) { ck_unsupported("expression with too many nested parentheses"); return node; }
     node->value = s;
     *sort = ck_symbols[s].result;
     ck_depth++;
     for (int i = 0; i < ck_symbols[s].arity; i++) {
         int got;
         const CkNode *argument = ck_read_term(&got);
-        if (got != ck_symbols[s].arg[i]) ck_reject("un argomento non sta nell'insieme che il simbolo chiede");
+        if (got != ck_symbols[s].arg[i]) ck_reject("an argument is not in the set that the symbol asks for");
         if (i == 0) node->a = argument; else node->b = argument;
     }
     ck_depth--;
     ck_skip();
     if (!open) return node;
-    if (*ck_cursor != ')') ck_reject("certificato scritto male: parentesi chiusa attesa");
+    if (*ck_cursor != ')') ck_reject("malformed certificate: closing parenthesis expected");
     else ck_cursor++;
     return node;
 }
@@ -2704,10 +3866,10 @@ static const CkNode *ck_read_condition(void) {
     const char *start = ck_cursor;
     if (ck_status != CK_ACCEPTED) return node;
     if (*ck_cursor != '(') {
-        if (!ck_name(&word) || strcmp(word, "true") != 0) ck_reject("certificato scritto male: condizione attesa");
+        if (!ck_name(&word) || strcmp(word, "true") != 0) ck_reject("malformed certificate: expected a condition");
         return node;
     }
-    if (ck_depth >= CK_MAX_DEPTH) { ck_unsupported("espressione con troppe parentesi una dentro l'altra"); return node; }
+    if (ck_depth >= CK_MAX_DEPTH) { ck_unsupported("expression with too many nested parentheses"); return node; }
     ck_cursor++;
     ck_skip();
     ck_depth++;
@@ -2718,9 +3880,9 @@ static const CkNode *ck_read_condition(void) {
         node->kind = CK_EQ;
         node->a = ck_read_term(&sort[0]);
         node->b = ck_read_term(&sort[1]);
-        if (sort[0] != sort[1] || sort[0] == CK_BOOL) ck_reject("un'uguaglianza tra elementi di insiemi diversi");
+        if (sort[0] != sort[1] || sort[0] == CK_BOOL) ck_reject("an equality between elements of different sets");
     } else if (!ck_name(&word)) {
-        ck_reject("certificato scritto male: condizione attesa");
+        ck_reject("malformed certificate: condition expected");
     } else if (strcmp(word, "equipotent") == 0) {
         /* 11j. Due insiemi, o prodotti, equipotenti. */
         node->kind = CK_EQUIPOTENT;
@@ -2735,7 +3897,7 @@ static const CkNode *ck_read_condition(void) {
         ck_depth--;
         node->kind = CK_EQ;
         node->a = ck_read_term(&sort[0]);
-        if (sort[0] != CK_BOOL) ck_reject("serve una condizione, e il certificato scrive un elemento");
+        if (sort[0] != CK_BOOL) ck_reject("a condition is needed, and the certificate writes an element");
         return node;
     }
     if (found >= 0) {
@@ -2744,10 +3906,10 @@ static const CkNode *ck_read_condition(void) {
             /* (forall x S c): la variabile e il suo insieme restano in vista
              * mentre si legge c. Lo stesso per una parte (11g). */
             const char *set;
-            if (ck_bound_count == INT_MAX) { ck_unsupported("memoria disponibile insufficiente per i quantificatori"); return node; }
+            if (ck_bound_count == INT_MAX) { ck_unsupported("not enough memory available for the quantifiers"); return node; }
             if (!ck_reserve((void **)&ck_bound, &ck_bound_capacity, (size_t)ck_bound_count + 1, sizeof *ck_bound)) return node;
             if (!ck_name(&ck_bound[ck_bound_count].name) || !ck_name(&set) || (node->value = ck_sort_of(set)) < 0) {
-                ck_reject("certificato scritto male: dopo forall ed exists servono una variabile e un insieme dichiarato");
+                ck_reject("malformed certificate: after forall and exists a variable and a declared set are needed");
                 return node;
             }
             ck_bound[ck_bound_count].part = node->kind == CK_FORALLPART || node->kind == CK_EXISTSPART;
@@ -2761,7 +3923,7 @@ static const CkNode *ck_read_condition(void) {
     }
     ck_depth--;
     ck_skip();
-    if (*ck_cursor != ')') ck_reject("certificato scritto male: parentesi chiusa attesa");
+    if (*ck_cursor != ')') ck_reject("malformed certificate: closing parenthesis expected");
     else ck_cursor++;
     return node;
 }
@@ -2823,11 +3985,11 @@ static int ck_holds(const CkNode *c, int depth) {
     if (!ck_reserve((void **)&ck_bound, &ck_bound_capacity, (size_t)depth + 1, sizeof *ck_bound)) return 0;
     if (parts) {
         unsigned char *bits = calloc(values ? values : 1, 1);
-        if (!bits) { ck_unsupported("memoria disponibile insufficiente per una parte del modello"); return 0; }
+        if (!bits) { ck_unsupported("not enough memory available for a subset of the model"); return 0; }
         ck_bound[depth].bits = bits;
         int result = every;
         for (;;) {
-            if (++ck_tried > ck_eval_limit) { ck_unsupported("lavoro di verifica del modello esaurito"); break; }
+            if (++ck_tried > ck_eval_limit) { ck_unsupported("model checking work exhausted"); break; }
             if (ck_holds(c->a, depth + 1) != every) { result = !every; break; }
             if (ck_status != CK_ACCEPTED) break;
             size_t bit = 0;
@@ -2840,7 +4002,7 @@ static int ck_holds(const CkNode *c, int depth) {
         return result;
     }
     for (size_t x = 0; x < values && ck_status == CK_ACCEPTED; x++) {
-        if (++ck_tried > ck_eval_limit) { ck_unsupported("il modello è troppo grande per calcolarvi l'enunciato"); return 0; }
+        if (++ck_tried > ck_eval_limit) { ck_unsupported("the model is too large to evaluate the statement in it"); return 0; }
         ck_bound[depth].value = x;
         if (ck_holds(c->a, depth + 1) != every) return !every;
     }
@@ -3053,7 +4215,7 @@ static int ck_ground_of(const CkNode *t) {
     int a = t->a ? ck_ground_of(t->a) : -1, b = t->b ? ck_ground_of(t->b) : -1;
     for (int i = 0; i < ck_ground_count; i++)
         if (ck_grounds[i].symbol == t->value && ck_grounds[i].arg[0] == a && ck_grounds[i].arg[1] == b) return i;
-    if (ck_ground_count == CK_MAX_GROUND) { ck_unsupported("troppi termini per il verificatore"); return 0; }
+    if (ck_ground_count == CK_MAX_GROUND) { ck_unsupported("too many terms for the checker"); return 0; }
     ck_grounds[ck_ground_count] = (CkGround){(int)t->value, {a, b}};
     return ck_ground_count++;
 }
@@ -3080,7 +4242,7 @@ static const CkNode *ck_skeleton(const CkNode *c) {
         const CkAtom *old = &ck_atoms[s->value];
         if (atom.quantified ? old->quantified && ck_same(old->quantified, c) : !old->quantified && old->left == atom.left && old->right == atom.right) return s;
     }
-    if (ck_atom_count == CK_MAX_ATOMS) { ck_unsupported("troppe condizioni elementari per il verificatore"); return s; }
+    if (ck_atom_count == CK_MAX_ATOMS) { ck_unsupported("too many elementary conditions for the checker"); return s; }
     ck_atoms[ck_atom_count++] = atom;
     return s;
 }
@@ -3088,7 +4250,7 @@ static const CkNode *ck_skeleton(const CkNode *c) {
 /* Aggiunge la condizione chiusa c a quelle del caso; mask dice gli insiemi
  * dei nomi che nomina (11f). */
 static void ck_suppose(const CkNode *c, unsigned mask) {
-    if (ck_formula_count == CK_MAX_FORMULAS) { ck_unsupported("troppe condizioni in un caso"); return; }
+    if (ck_formula_count == CK_MAX_FORMULAS) { ck_unsupported("too many conditions in a case"); return; }
     ck_masks[ck_formula_count] = mask;
     ck_pair_masks[ck_formula_count] = ck_pairs_of(c);
     ck_formulas[ck_formula_count++] = ck_skeleton(c);
@@ -3142,10 +4304,10 @@ static const CkNode *ck_subst_part(const CkNode *c, long long depth, int symbol)
 static const CkNode *ck_read_available(void) {
     const CkNode *q = ck_read_condition();
     if (ck_status != CK_ACCEPTED) return q;
-    if (!ck_quantifier(q) && q->kind != CK_EQUIPOTENT) { ck_reject("instance e witness vogliono una condizione che comincia con un quantificatore, o un'equipotenza"); return q; }
+    if (!ck_quantifier(q) && q->kind != CK_EQUIPOTENT) { ck_reject("instance and witness want a condition that begins with a quantifier, or an equinumerosity"); return q; }
     for (int i = 0; i < ck_atom_count; i++)
         if (ck_atoms[i].quantified && ck_same(ck_atoms[i].quantified, q)) return q;
-    ck_reject("instance o witness di una condizione che nel caso non è comparsa");
+    ck_reject("instance or witness of a condition that has not appeared in the case");
     return q;
 }
 
@@ -3164,7 +4326,7 @@ static int ck_read_part(int sort) {
     const char *name;
     int s = ck_name(&name) ? ck_symbol_of(name) : -1;
     if (s < 0 || ck_symbols[s].arity != 1 || ck_symbols[s].arg[0] != sort || ck_symbols[s].result != CK_BOOL) {
-        ck_reject("un'istanza su parti vuole il nome di una parte dell'insieme giusto");
+        ck_reject("an instance on subsets wants the name of a subset of the right set");
         return -1;
     }
     return s;
@@ -3217,13 +4379,13 @@ static void ck_instance_equipotent(const CkNode *q) {
         int s = ck_name(&name) ? ck_symbol_of(name) : -1;
         if (s < 0 || ck_symbols[s].arity != arity || ck_symbols[s].result != result || (arity > 0 && ck_symbols[s].arg[0] != arg[0]) ||
             (arity > 1 && ck_symbols[s].arg[1] != arg[1])) {
-            ck_reject("un'istanza di un'equipotenza vuole i nomi di funzioni tra gli insiemi giusti");
+            ck_reject("an instance of an equinumerosity wants names of functions between the right sets");
             return;
         }
         map[j] = s;
     }
     ck_skip();
-    if (*ck_cursor && *ck_cursor != '\n') { ck_reject("un'istanza di un'equipotenza ha un nome di troppo"); return; }
+    if (*ck_cursor && *ck_cursor != '\n') { ck_reject("an instance of an equinumerosity has an extra name"); return; }
     const CkNode *d = ck_identities(q->value, map);
     ck_suppose(ck_implies(d, q), ck_names(d));
 }
@@ -3237,7 +4399,7 @@ static void ck_instance(void) {
     unsigned mask = ck_names(q);
     int count = 0, parts = q->kind == CK_FORALLPART || q->kind == CK_EXISTSPART;
     for (ck_skip(); ck_status == CK_ACCEPTED && *ck_cursor && *ck_cursor != '\n'; ck_skip(), count++) {
-        if (body->kind != q->kind) { ck_reject("un'istanza ha un termine di troppo, o in un altro insieme"); return; }
+        if (body->kind != q->kind) { ck_reject("an instance has an extra term, or one in another set"); return; }
         if (parts) {
             int part = ck_read_part((int)body->value);
             if (part < 0) return;
@@ -3246,12 +4408,12 @@ static void ck_instance(void) {
         }
         int sort;
         const CkNode *t = ck_read_term(&sort);
-        if (sort != body->value) { ck_reject("un'istanza ha un termine di troppo, o in un altro insieme"); return; }
+        if (sort != body->value) { ck_reject("an instance has an extra term, or one in another set"); return; }
         mask |= ck_names(t);
         body = ck_subst(body->a, 0, t);
     }
     if (ck_status != CK_ACCEPTED) return;
-    if (count == 0) { ck_reject("un'istanza senza termini"); return; }
+    if (count == 0) { ck_reject("an instance without terms"); return; }
     ck_suppose(q->kind == CK_FORALL || q->kind == CK_FORALLPART ? ck_implies(q, body) : ck_implies(body, q), mask);
 }
 
@@ -3264,14 +4426,14 @@ static void ck_witness(void) {
     if (!ck_symbols_reserve((size_t)ck_symbol_count + 1)) return;
     CkSymbol *c = &ck_symbols[ck_symbol_count];
     memset(c, 0, sizeof *c);
-    if (!ck_name(&c->name) || ck_symbol_of(c->name) >= 0) { ck_reject("witness: serve un nome che nel caso non c'è ancora"); return; }
+    if (!ck_name(&c->name) || ck_symbol_of(c->name) >= 0) { ck_reject("witness: a name that is not yet in the case is needed"); return; }
     c->witness = 1;
     if (q->kind == CK_EQUIPOTENT) {
         /* 11j. Le funzioni di una biiezione e della sua inversa, nomi nuovi
          * che esistono quando i due lati sono vuoti insieme o non vuoti
          * insieme: la coppia nuova di ck_pair_side[]. */
         int map[4], count = ck_side_count(q->value, 0) + ck_side_count(q->value, 1);
-        if (ck_pair_count == CK_MAX_PAIRS) { ck_unsupported("troppe biiezioni in un caso"); return; }
+        if (ck_pair_count == CK_MAX_PAIRS) { ck_unsupported("too many bijections in a case"); return; }
         ck_pair_side[ck_pair_count][0] = ck_side_mask(q->value, 0);
         ck_pair_side[ck_pair_count][1] = ck_side_mask(q->value, 1);
         for (int j = 0; j < count; j++) {
@@ -3279,14 +4441,14 @@ static void ck_witness(void) {
             if (!ck_symbols_reserve((size_t)ck_symbol_count + 1)) return;
             CkSymbol *f = &ck_symbols[ck_symbol_count];
             if (j) memset(f, 0, sizeof *f);
-            if (j && (!ck_name(&f->name) || ck_symbol_of(f->name) >= 0)) { ck_reject("witness: serve un nome che nel caso non c'è ancora"); return; }
+            if (j && (!ck_name(&f->name) || ck_symbol_of(f->name) >= 0)) { ck_reject("witness: a name that is not yet in the case is needed"); return; }
             f->witness = 1;
             f->pairs = 1u << ck_pair_count;
             f->arity = ck_identity_sorts(q->value, j, f->arg, &f->result);
             map[j] = ck_symbol_count++;
         }
         ck_skip();
-        if (*ck_cursor && *ck_cursor != '\n') { ck_reject("witness di un'equipotenza con un nome di troppo"); return; }
+        if (*ck_cursor && *ck_cursor != '\n') { ck_reject("witness of an equinumerosity with an extra name"); return; }
         ck_pair_count++;
         ck_suppose(ck_implies(q, ck_identities(q->value, map)), 0);
         return;
@@ -3318,10 +4480,10 @@ static void ck_part(void) {
     if (!ck_symbols_reserve((size_t)ck_symbol_count + 1)) return;
     CkSymbol *d = &ck_symbols[ck_symbol_count];
     memset(d, 0, sizeof *d);
-    if (!ck_name(&d->name) || ck_symbol_of(d->name) >= 0) { ck_reject("part: serve un nome che nel caso non c'è ancora"); return; }
+    if (!ck_name(&d->name) || ck_symbol_of(d->name) >= 0) { ck_reject("part: a name that is not yet in the case is needed"); return; }
     if (!ck_reserve((void **)&ck_bound, &ck_bound_capacity, 1, sizeof *ck_bound)) return;
     int sort = !ck_name(&ck_bound[0].name) || !ck_name(&set) ? -1 : ck_sort_of(set);
-    if (sort < 0) { ck_reject("certificato scritto male: dopo part servono il nome, una variabile e un insieme dichiarato"); return; }
+    if (sort < 0) { ck_reject("malformed certificate: after part a name, a variable and a declared set are needed"); return; }
     ck_bound[0].sort = sort;
     ck_bound[0].part = 0;
     ck_bound_count = 1;
@@ -3387,10 +4549,10 @@ static void ck_define(void) {
     if (!ck_symbols_reserve((size_t)ck_symbol_count + 1)) return;
     CkSymbol *g = &ck_symbols[ck_symbol_count];
     memset(g, 0, sizeof *g);
-    if (!ck_name(&g->name) || ck_symbol_of(g->name) >= 0) { ck_reject("define: serve un nome che nel caso non c'è ancora"); return; }
+    if (!ck_name(&g->name) || ck_symbol_of(g->name) >= 0) { ck_reject("define: a name that is not yet in the case is needed"); return; }
     for (ck_skip(); *ck_cursor != '(' && count < 3; ck_skip(), count++)
-        if (!ck_name(&names[count]) || (sorts[count] = ck_sort_of(names[count])) < 0) { ck_reject("define: dopo il nome servono gli insiemi dichiarati degli argomenti e del valore"); return; }
-    if (count < 2 || *ck_cursor != '(') { ck_reject("define: una funzione di uno o due argomenti, poi la sua definizione"); return; }
+        if (!ck_name(&names[count]) || (sorts[count] = ck_sort_of(names[count])) < 0) { ck_reject("define: after the name the declared sets of the arguments and of the value are needed"); return; }
+    if (count < 2 || *ck_cursor != '(') { ck_reject("define: a function of one or two arguments, then its definition"); return; }
     g->arity = count - 1;
     g->result = sorts[count - 1];
     for (int a = 0; a < g->arity; a++) g->arg[a] = sorts[a];
@@ -3399,9 +4561,9 @@ static void ck_define(void) {
     const CkNode *rule = ck_read_condition(), *c = rule, *arg[2] = {NULL, NULL};
     if (ck_status != CK_ACCEPTED) return;
     for (int a = 0; a < g->arity; a++, c = c->a)
-        if (c->kind != CK_FORALL || c->value != g->arg[a]) { ck_reject("define: la definizione comincia con un forall per ogni argomento"); return; }
+        if (c->kind != CK_FORALL || c->value != g->arg[a]) { ck_reject("define: the definition begins with a forall for each argument"); return; }
     for (int a = 0; a < g->arity; a++) arg[a] = ck_make(CK_VAR, g->arity - 1 - a, NULL, NULL);
-    if (!ck_spec(c, ck_make(CK_APP, symbol, arg[0], arg[1]), g->result, symbol)) { ck_reject("define: la definizione non ha una delle forme ammesse"); return; }
+    if (!ck_spec(c, ck_make(CK_APP, symbol, arg[0], arg[1]), g->result, symbol)) { ck_reject("define: the definition does not have one of the allowed forms"); return; }
     g->need = ck_names(rule);
     g->pairs = ck_pairs_of(rule);
     ck_suppose(rule, g->need);
@@ -3501,7 +4663,7 @@ static int ck_truth(const CkNode *s, unsigned empty, int *unknown, int *pick) {
  * certificato non è controllabile. */
 static int ck_consistent(unsigned empty) {
     int pick = -1, fewest = 0;
-    if (++ck_nodes > CK_MAX_SEARCH) { ck_unsupported("troppe scelte da provare per il verificatore"); return 0; }
+    if (++ck_nodes > CK_MAX_SEARCH) { ck_unsupported("too many choices to try for the checker"); return 0; }
     ck_closure();
     for (int i = 0; i < ck_atom_count; i++)
         if (!ck_atoms[i].quantified && ck_atoms[i].value == 0 && ck_find(ck_atoms[i].left) == ck_find(ck_atoms[i].right)) return 0;
@@ -3541,12 +4703,12 @@ static void ck_derived_sort(int i, int kind, int models) {
      * gia interpretate. Includere la sort corrente leggerebbe una vecchia
      * size e ammetterebbe perfino P=parti(P), impossibile per Cantor. */
     if (sort->base < 0 || sort->base >= i || (kind == 2 && (sort->target < 0 || sort->target >= i))) {
-        ck_reject("certificato scritto male: una sort derivata usa solo insiemi dichiarati prima di essa");return;
+        ck_reject("malformed certificate: a derived sort uses only sets declared before it");return;
     }
     if (!ck_symbols_reserve((size_t)ck_symbol_count + 1)) return;
     CkSymbol *y = &ck_symbols[ck_symbol_count];
     memset(y, 0, sizeof *y);
-    if (!ck_name(&y->name) || ck_symbol_of(y->name) >= 0) { ck_reject("certificato scritto male: il simbolo di struttura manca, o ha il nome di un altro"); return; }
+    if (!ck_name(&y->name) || ck_symbol_of(y->name) >= 0) { ck_reject("malformed certificate: the structure symbol is missing, or has the name of another"); return; }
     y->arity = 2;
     y->arg[0] = kind == 1 ? sort->base : i;
     y->arg[1] = kind == 1 ? i : sort->base;
@@ -3659,7 +4821,7 @@ static void ck_numbers_sort(int i, int models) {
         if (!ck_symbols_reserve((size_t)ck_symbol_count + 1)) return;
         CkSymbol *y = &ck_symbols[ck_symbol_count];
         memset(y, 0, sizeof *y);
-        if (!ck_name(&y->name) || ck_symbol_of(y->name) >= 0) { ck_reject("certificato scritto male: un numero senza nome, o con il nome di un altro simbolo"); return; }
+        if (!ck_name(&y->name) || ck_symbol_of(y->name) >= 0) { ck_reject("malformed certificate: a number without a name, or with the name of another symbol"); return; }
         y->result = i;
         if (models) {
             y->table = ck_model_table(1);
@@ -3669,7 +4831,7 @@ static void ck_numbers_sort(int i, int models) {
         sort->size++;
         ck_symbol_count++;
     }
-    if (!sort->size) { ck_reject("certificato scritto male: un insieme di numeri senza numeri"); return; }
+    if (!sort->size) { ck_reject("malformed certificate: a set of numbers without numbers"); return; }
     if (!models) sort->size = -1;
 }
 
@@ -3705,13 +4867,13 @@ static void ck_check_case(void) {
         /* Anche la spiegazione cresce coi nomi. Accumulare il valore di
          * ritorno di snprintf oltre un buffer fisso farebbe diventare
          * negativa la lunghezza residua al nome successivo. */
-        const char *prefix=empty?"le condizioni di un caso non sono contraddittorie, con vuoti:":
-                                 "le condizioni di un caso non sono contraddittorie";
+        const char *prefix=empty?"the conditions of a case are not contradictory, with empty sets:":
+                                 "the conditions of a case are not contradictory";
         size_t length=strlen(prefix);
         for (int i=0;i<ck_sort_count;i++) if (empty>>i&1) {
             size_t n=strlen(ck_sorts[i].name);
             if (length>=CK_ARENA_BYTES-1 || n>CK_ARENA_BYTES-length-2) {
-                ck_unsupported("memoria del verificatore esaurita per la spiegazione del caso");return;
+                ck_unsupported("checker memory exhausted for the explanation of the case");return;
             }
             length+=n+1;
         }
@@ -3762,11 +4924,15 @@ static void ck_check_case(void) {
  * alternarsi: ogni simbolo dichiara il proprio ruolo, senza un suffisso
  * riservato. La forma opzionale clausify forward usa implicazioni nella
  * direzione positiva della NNF, preservando ogni controesempio originale.
+ * clausify unguarded, con un solo insieme che ha un elemento con un nome,
+ * toglie i letterali D_S e la chiusura (11m-g, sopra ck_r_unguarded()).
  *
  * Un'equipotenza tra due insiemi e una proposizione nuova con due funzioni
  * nuove (11m-e, in ck_r_formula()). biject j t u ne esibisce la biiezione
  * con due termini, e aggiunge "se t e u si disfano a vicenda tra i due
- * insiemi, la proposizione vale" (11m-f, sopra ck_r_biject()).
+ * insiemi, la proposizione vale" (11m-f, sopra ck_r_biject()). Le voci
+ * part danno una refutazione per ogni parte dell'enunciato (11m-h, sopra
+ * ck_r_parts()).
  * Riferimenti: Kovacs e Voronkov (2013), First-Order Theorem Proving and
  * Vampire; Bachmair e Ganzinger (1994), Rewrite-based Equational Theorem
  * Proving with Selection and Simplification.
@@ -3847,16 +5013,17 @@ typedef struct { int proposition, from, to; } CkREquipotence;
  * binding per distinguere elementi e comprensioni. forward seleziona la
  * forma direzionale della clausificazione; zero conserva il protocollo
  * storico con equivalenze complete e gli stessi indici di clausola.
- * whole vale uno solo in 20f, dove l'unico insieme è tutto il dominio:
- * i quantificatori non hanno il letterale del dominio e le funzioni non
- * hanno le clausole di chiusura (il perché è in testa a 20f).
+ * whole vale uno in 20f e in clausify unguarded (11m-g), dove l'unico
+ * insieme è tutto il dominio: i quantificatori non hanno il letterale del
+ * dominio e le funzioni non hanno le clausole di chiusura (il perché è in
+ * testa a 20f e in 11m-g).
  * equipotence/equipotence_cap conservano le equipotences equipotenze
  * incontrate, nell'ordine in cui la clausificazione le ha incontrate. */
 typedef struct {
     int terms, args, symbols, clauses, variable, bound, universal, started;
     int components;
     int forward;                 /* nomi positivi della NNF: solo q=>F */
-    int whole;                   /* 20f: un solo insieme, che è tutto il dominio: nessun predicato di dominio */
+    int whole;                   /* 20f, 11m-g: un solo insieme, che è tutto il dominio: nessun predicato di dominio */
     CkRSymbol *symbol;
     int *argument, *binding, *universals, *hash;
     CkRTerm *term;
@@ -3888,7 +5055,7 @@ static void ck_r_clear(void) {
  * concludere che la clausola vuota sia stata giustificata. */
 static int ck_r_visit(void) {
     if (ck_status != CK_ACCEPTED) return 0;
-    if (ck_r.work++ >= CK_R_WORK) { ck_unsupported("lavoro di controllo delle clausole esaurito"); return 0; }
+    if (ck_r.work++ >= CK_R_WORK) { ck_unsupported("clause checking work exhausted"); return 0; }
     return 1;
 }
 
@@ -3896,14 +5063,14 @@ static int ck_r_visit(void) {
  * scrittura: il blocco di riserva di ck_alloc non contiene un vettore. */
 static void *ck_r_array(size_t count, size_t unit) {
     if (!count || ck_status != CK_ACCEPTED) return NULL;
-    if (count > CK_ARENA_BYTES / unit) { ck_unsupported("memoria del verificatore esaurita"); return NULL; }
+    if (count > CK_ARENA_BYTES / unit) { ck_unsupported("checker memory exhausted"); return NULL; }
     void *data = ck_alloc(count * unit);
     return ck_status == CK_ACCEPTED ? data : NULL;
 }
 
 /* Registra un simbolo fresco di arita count, oppure segnala il limite. */
 static int ck_r_symbol(int count, int predicate) {
-    if (ck_r.symbols == INT_MAX || count < 0) { ck_unsupported("troppi simboli nella clausificazione"); return 0; }
+    if (ck_r.symbols == INT_MAX || count < 0) { ck_unsupported("too many symbols in the clausification"); return 0; }
     if (!ck_reserve((void **)&ck_r.symbol, &ck_r.symbol_cap, (size_t)ck_r.symbols + 1, sizeof *ck_r.symbol)) return 0;
     int id = ck_r.symbols++;
     ck_r.symbol[id] = (CkRSymbol){.arity=count, .predicate=predicate};
@@ -3914,13 +5081,13 @@ static int ck_r_symbol(int count, int predicate) {
  * Il confronto strutturale non unifica e non cerca dimostrazioni. */
 static int ck_r_term(int symbol, const int *args) {
     if (!ck_r_visit()) return 0;
-    if (symbol < 0 || symbol >= ck_r.symbols) { ck_reject("simbolo di clausola non dichiarato"); return 0; }
+    if (symbol < 0 || symbol >= ck_r.symbols) { ck_reject("undeclared clause symbol"); return 0; }
     int n = ck_r.symbol[symbol].arity;
     unsigned h = (unsigned)symbol + 1u;
     for (int i = 0; i < n; i++) h = h * 65599u + (unsigned)args[i];
     if (!ck_r.hash_cap || (size_t)ck_r.terms + 1 >= ck_r.hash_cap / 2) {
         size_t before = ck_r.hash_cap;
-        if (before > (size_t)-1 / 2) { ck_unsupported("memoria disponibile insufficiente per i termini"); return 0; }
+        if (before > (size_t)-1 / 2) { ck_unsupported("not enough memory available for the terms"); return 0; }
         if (!ck_reserve((void **)&ck_r.hash, &ck_r.hash_cap, before ? 2 * before : 32, sizeof *ck_r.hash)) return 0;
         memset(ck_r.hash, 0, ck_r.hash_cap * sizeof *ck_r.hash);
         for (int id = 1; id <= ck_r.terms; id++) {
@@ -3939,7 +5106,7 @@ static int ck_r_term(int symbol, const int *args) {
         CkRTerm t = ck_r.term[id];
         if (t.symbol == symbol && (!n || memcmp(ck_r.argument + t.first, args, (size_t)n * sizeof *args) == 0)) return id;
     }
-    if (ck_r.terms == INT_MAX || n > INT_MAX - ck_r.args) { ck_unsupported("troppi termini nelle clausole del certificato"); return 0; }
+    if (ck_r.terms == INT_MAX || n > INT_MAX - ck_r.args) { ck_unsupported("too many terms in the clauses of the certificate"); return 0; }
     if (!ck_reserve((void **)&ck_r.term, &ck_r.term_cap, (size_t)ck_r.terms + 2, sizeof *ck_r.term) ||
         !ck_reserve((void **)&ck_r.argument, &ck_r.argument_cap, (size_t)ck_r.args + (size_t)n, sizeof *ck_r.argument)) return 0;
     int id = ++ck_r.terms;
@@ -3962,7 +5129,7 @@ static int ck_r_rename(int term, CkRName **names, size_t *capacity, int *used) {
     if (!term || !ck_r_visit()) return 0;
     if (term < 0) {
         for (int i = 0; i < *used; i++) if ((*names)[i].old == term) return (*names)[i].fresh;
-        if (*used == INT_MAX) { ck_unsupported("troppi nomi nella clausola"); return 0; }
+        if (*used == INT_MAX) { ck_unsupported("too many names in the clause"); return 0; }
         if (!ck_reserve((void **)names, capacity, (size_t)*used + 1, sizeof **names)) return 0;
         int fresh = -1 - *used;
         (*names)[(*used)++] = (CkRName){term, fresh};
@@ -4001,7 +5168,7 @@ static CkRClause ck_r_normal(CkRClause source) {
  * che il motore sceglie durante la ricerca. */
 static void ck_r_add(CkRClause c) {
     if (ck_status != CK_ACCEPTED) return;
-    if (ck_r.clauses == INT_MAX) { ck_unsupported("troppi passi nel certificato"); return; }
+    if (ck_r.clauses == INT_MAX) { ck_unsupported("too many steps in the certificate"); return; }
     if (!ck_reserve((void **)&ck_r.clause, &ck_r.clause_cap, (size_t)ck_r.clauses + 1, sizeof *ck_r.clause)) return;
     CkRClause copy = ck_r_normal(c);
     if (ck_status == CK_ACCEPTED) ck_r.clause[ck_r.clauses++] = copy;
@@ -4019,7 +5186,7 @@ static void ck_r_free(int term, int **seen, size_t *capacity, int *count) {
     if (term < 0) {
         int v = -term - 1;
         for (int i = 0; i < *count; i++) if ((*seen)[i] == v) return;
-        if (*count == INT_MAX) { ck_unsupported("troppi parametri della sottoformula"); return; }
+        if (*count == INT_MAX) { ck_unsupported("too many parameters of the subformula"); return; }
         if (!ck_reserve((void **)seen, capacity, (size_t)*count + 1, sizeof **seen)) return;
         (*seen)[(*count)++] = v;
         return;
@@ -4074,13 +5241,13 @@ static CkRLiteral ck_r_connect(CkRLiteral a, CkRLiteral b, int conjunction) {
 static int ck_r_input_term(const CkNode *n) {
     if (ck_status != CK_ACCEPTED) return 0;
     if (n->kind == CK_VAR) {
-        if (n->value < 0 || n->value >= ck_r.bound) { ck_reject("variabile libera nell'enunciato"); return 0; }
+        if (n->value < 0 || n->value >= ck_r.bound) { ck_reject("free variable in the statement"); return 0; }
         int value = ck_r.binding[ck_r.bound - 1 - (int)n->value];
-        if (!value) ck_reject("una parte non e un termine del primo ordine");
+        if (!value) ck_reject("a subset is not a first-order term");
         return value;
     }
     if (n->kind != CK_APP || n->value < 0 || n->value >= ck_declared) {
-        ck_unsupported("termine fuori dal primo ordine nella saturazione"); return 0;
+        ck_unsupported("term outside first order in the saturation"); return 0;
     }
     int args[2], id = (int)n->value;
     if (ck_symbols[id].arity) args[0] = ck_r_input_term(n->a);
@@ -4095,7 +5262,7 @@ static int ck_r_input_term(const CkNode *n) {
 static int ck_r_parameter(int term, int value) {
     if (!term || !ck_r_visit()) return 0;
     if (term == -1) return value;
-    if (term < 0) { ck_reject("una comprensione o una biiezione ha piu di un parametro libero"); return 0; }
+    if (term < 0) { ck_reject("a comprehension or a bijection has more than one free parameter"); return 0; }
     CkRTerm n = ck_r.term[term];
     int *args = ck_r_array((size_t)n.count, sizeof *args);
     if (n.count && !args) return 0;
@@ -4112,7 +5279,7 @@ static CkRLiteral ck_r_schema(const CkNode *n, int positive) {
     CkRLiteral none = {0, 0, 1};
     if (ck_r.schemas == INT_MAX || !ck_reserve((void **)&ck_r.schema, &ck_r.schema_cap,
             (size_t)ck_r.schemas + 1, sizeof *ck_r.schema)) {
-        ck_unsupported("troppe formule con quantificatori su parti"); return none;
+        ck_unsupported("too many formulas with quantifiers over subsets"); return none;
     }
     int *binding = ck_r_array((size_t)ck_r.bound, sizeof *binding);
     int *universals = ck_r_array((size_t)ck_r.universal, sizeof *universals);
@@ -4137,10 +5304,10 @@ static CkRLiteral ck_r_schema(const CkNode *n, int positive) {
  * quando l'universo comune contiene elementi di altri insiemi. */
 static CkRLiteral ck_r_part_member(const CkNode *n) {
     CkRLiteral none = {0, 0, 1};
-    if (n->value < 0 || n->value >= ck_r.bound) { ck_reject("parte libera nell'enunciato"); return none; }
+    if (n->value < 0 || n->value >= ck_r.bound) { ck_reject("free subset in the statement"); return none; }
     int at = ck_r.bound - 1 - (int)n->value;
     CkRPart part = ck_r.part[at];
-    if (ck_r.binding[at] || !part.predicate.left) { ck_reject("la parte non ha una comprensione nel contesto"); return none; }
+    if (ck_r.binding[at] || !part.predicate.left) { ck_reject("the subset has no comprehension in the context"); return none; }
     int value = ck_r_input_term(n->a);
     CkRLiteral property = part.predicate;
     property.left = ck_r_parameter(property.left, value);
@@ -4183,7 +5350,7 @@ static CkRLiteral ck_r_formula(const CkNode *n, int positive) {
         b = ck_r_connect(b, ck_r_formula(n->b, !positive), 0);
         return ck_r_connect(a, b, 1);
     case CK_FORALL: case CK_EXISTS: {
-        if (ck_r.variable == INT_MAX || ck_r.bound == INT_MAX) { ck_unsupported("troppi quantificatori nel certificato"); return zero; }
+        if (ck_r.variable == INT_MAX || ck_r.bound == INT_MAX) { ck_unsupported("too many quantifiers in the certificate"); return zero; }
         if (!ck_reserve((void **)&ck_r.binding, &ck_r.binding_cap, (size_t)ck_r.bound + 1, sizeof *ck_r.binding) ||
             !ck_reserve((void **)&ck_r.part, &ck_r.part_cap, (size_t)ck_r.bound + 1, sizeof *ck_r.part) ||
             !ck_reserve((void **)&ck_r.universals, &ck_r.universal_cap, (size_t)ck_r.universal + 1, sizeof *ck_r.universals)) return zero;
@@ -4235,7 +5402,7 @@ static CkRLiteral ck_r_formula(const CkNode *n, int positive) {
          * meno, mai di più. I lati che sono prodotti di insiemi (11c) non si
          * trattano qui. */
         if (ck_side_count(n->value, 0) != 1 || ck_side_count(n->value, 1) != 1) {
-            ck_unsupported("la saturazione tratta l'equipotenza tra due insiemi, non tra prodotti");
+            ck_unsupported("the saturation handles equinumerosity between two sets, not between products");
             return zero;
         }
         int from = ck_declared + ck_side_sort(n->value, 0, 0), to = ck_declared + ck_side_sort(n->value, 1, 0);
@@ -4246,7 +5413,7 @@ static CkRLiteral ck_r_formula(const CkNode *n, int positive) {
         int preimage = ck_r_term(back, &x), again = ck_r_term(there, &preimage);
         if (ck_r.equipotences == INT_MAX || !ck_reserve((void **)&ck_r.equipotence, &ck_r.equipotence_cap,
                 (size_t)ck_r.equipotences + 1, sizeof *ck_r.equipotence)) {
-            ck_unsupported("troppe equipotenze nel certificato"); return zero;
+            ck_unsupported("too many equinumerosities in the certificate"); return zero;
         }
         ck_r.equipotence[ck_r.equipotences++] = (CkREquipotence){proposition, from, to};
         CkRLiteral unless = {proposition, 0, 1};
@@ -4257,7 +5424,7 @@ static CkRLiteral ck_r_formula(const CkNode *n, int positive) {
         return (CkRLiteral){proposition, 0, !positive};
     }
     default:
-        ck_unsupported("la saturazione non tratta questo nodo dell'enunciato");
+        ck_unsupported("the saturation does not handle this node of the statement");
         return zero;
     }
 }
@@ -4265,8 +5432,8 @@ static CkRLiteral ck_r_formula(const CkNode *n, int positive) {
 /* Ricostruisce le clausole iniziali: chiusura delle funzioni dichiarate,
  * negazione della tesi e leggi delle parti gia validate da 11h. forward
  * sceglie implicazioni positive nella NNF, zero equivalenze complete.
- * whole (20f) toglie i letterali del dominio e la chiusura: i simboli dei
- * domini restano, con i loro numeri, e nessuna clausola li usa. */
+ * whole (20f, 11m-g) toglie i letterali del dominio e la chiusura: i
+ * simboli dei domini restano, con i loro numeri, e nessuna clausola li usa. */
 static void ck_r_prepare_clauses(const CkNode *statement, const CkNode *const *laws, int count, int forward, int whole) {
     ck_r_clear();
     ck_r.started = 1;
@@ -4303,10 +5470,162 @@ static void ck_r_prepare(const CkNode *statement, const CkNode *const *laws, int
     ck_r_prepare_mode(statement, laws, count, 0);
 }
 
+/* 11m-g. LE CLAUSOLE SENZA GUARDIE: UN SOLO INSIEME CON UN ELEMENTO NOTO
+ *
+ * A che cosa serve. Con le guardie l'associativita di un gruppo diventa
+ *
+ *     non D_S(x) o non D_S(y) o non D_S(z) o x(yz) = (xy)z,
+ *
+ * una clausola di quattro letterali: non e un'uguaglianza unitaria, e la
+ * ricerca non puo usarla per riscrivere (28u-3). Le guardie servono quando
+ * gli insiemi sono piu d'uno, o possono essere vuoti. Quando l'insieme e
+ * uno solo e ha un elemento con un nome, non servono, e la voce
+ *
+ *     clausify unguarded            (oppure clausify forward unguarded)
+ *
+ * le toglie: le clausole sono quelle di 20f (whole), senza i letterali del
+ * dominio e senza le clausole di chiusura delle funzioni. Il predicato del
+ * dominio resta nella firma, con il suo numero, e nessuna clausola lo usa.
+ *
+ * Le condizioni, che il checker controlla da se (ck_r_unguarded()):
+ *   (a) un solo insieme, ed e un insieme qualsiasi: niente parti,
+ *       applicazioni o numeri scritti (11h, 11i);
+ *   (b) un simbolo dichiarato senza argomenti con valore in quell'insieme:
+ *       un elemento con un nome;
+ *   (c) nell'enunciato niente quantificatori su parti, variabili di parte o
+ *       equipotenze (11g, 11j), e nessuna legge.
+ *
+ * TEOREMA. Sotto (a)-(c), se le clausole senza guardie, con i passi del
+ * certificato, arrivano alla clausola vuota, l'enunciato vale in ogni
+ * interpretazione: lo stesso teorema di 11m.
+ *
+ * Perche. Sia l'enunciato falso in un'interpretazione: un insieme S e
+ * valori dei simboli dichiarati, le funzioni da S (o S x S) in S, i
+ * predicati veri o falsi su S. Per (b) S ha l'elemento a, quindi non e
+ * vuoto. Si prende come dominio delle clausole S stesso, senza elementi
+ * estranei: le funzioni dichiarate sono gia definite ovunque, e ogni
+ * termine vale un elemento di S. Per (a) e (c) ogni quantificatore
+ * dell'enunciato corre su S, ogni atomo e un'uguaglianza o un predicato
+ * dichiarato tra elementi di S: su questo dominio "per ogni x di S" e "per
+ * ogni x" dicono lo stesso, e cosi "esiste x di S" ed "esiste x". La
+ * negazione dell'enunciato e quindi vera con i quantificatori senza
+ * guardia. Le funzioni di Skolem si definiscono scegliendo un testimone in
+ * S, quando c'e, e altrimenti a: S non e vuoto, e qui (b) e essenziale;
+ * i nomi delle sottoformule valgono quanto la sottoformula che nominano.
+ * Tutte le clausole iniziali sono vere. Ogni passo di 11m porta da
+ * clausole vere a una vera, e le definizioni di component sono estensioni
+ * conservative: la clausola vuota sarebbe vera, impossibile.
+ *
+ * Che cosa cambia senza le condizioni. Con S vuoto (b) "esiste x di S
+ * x = x" e falso, ma senza guardie le sue clausole hanno solo k != k,
+ * refutabile: si dimostrerebbe il falso. Con due insiemi (a) "per ogni x"
+ * correrebbe sull'unione e direbbe di piu dell'enunciato. Con le parti (c)
+ * un quantificatore su parti non corre su S. Per questo, se manca una
+ * condizione, il certificato e respinto: chiede una traduzione che per
+ * quell'enunciato non vale. */
+
+/* Uno se il sottoalbero non ha quantificatori su parti, variabili di parte
+ * o equipotenze (11m-g, condizione c). La profondita e quella dell'albero
+ * letto, limitata dal lettore. */
+static int ck_r_unguarded_node(const CkNode *n) {
+    if (!n) return 1;
+    if (n->kind == CK_FORALLPART || n->kind == CK_EXISTSPART || n->kind == CK_PARTVAR || n->kind == CK_EQUIPOTENT) return 0;
+    return ck_r_unguarded_node(n->a) && ck_r_unguarded_node(n->b) && ck_r_unguarded_node(n->c);
+}
+
+/* Uno se valgono le condizioni (a)-(c) di 11m-g per l'enunciato letto, con
+ * law_count leggi; zero altrimenti. Legge solo le dichiarazioni. */
+static int ck_r_unguarded(const CkNode *statement, int law_count) {
+    if (law_count || ck_sort_count != 1 || ck_sorts[0].kind != 0) return 0;
+    int element = 0;
+    for (int i = 0; i < ck_declared; i++) element |= ck_symbols[i].arity == 0 && ck_symbols[i].result == 0;
+    return element && ck_r_unguarded_node(statement);
+}
+
+/* 11m-h. LE PARTI DELLA TESI: UNA REFUTAZIONE PER OGNI AFFERMAZIONE
+ *
+ * A che cosa serve. "H implica A e B e C": la refutazione dell'enunciato
+ * intero cerca insieme tre contraddizioni, e le clausole di una disturbano
+ * la ricerca delle altre. Tre refutazioni, una per "H implica A", una per
+ * "H implica B", una per "H implica C", sono ognuna più corta. Le voci
+ *
+ *     part 1
+ *     clausify ...         i passi di 11m, fino alla clausola vuota
+ *     part 2
+ *     clausify ...
+ *     ...
+ *     end
+ *
+ * danno una refutazione per ogni parte dell'enunciato, nell'ordine. Le
+ * parti non le sceglie il certificato: le calcola il checker dall'enunciato
+ * (ck_r_parts()), con queste regole, applicate dall'alto:
+ *   (a) (and A B): le parti di A, poi quelle di B;
+ *   (b) (iff A B): le parti di (implies A B), poi quelle di (implies B A);
+ *   (c) (forall x S A): se A ha almeno due parti P1 ... Pn, le parti sono
+ *       (forall x S P1) ... (forall x S Pn); altrimenti è una parte sola;
+ *   (d) (implies H A): se A ha almeno due parti, (implies H P1) ...
+ *       (implies H Pn); altrimenti è una parte sola;
+ *   (e) ogni altra condizione è una parte sola.
+ * Le leggi (axiom) si scrivono prima della prima parte, e valgono per
+ * tutte. Ogni parte ha il suo conto del lavoro (CK_R_WORK), come se fosse
+ * un certificato a sé.
+ *
+ * TEOREMA. Se ogni parte ha una refutazione accettata da 11m, l'enunciato
+ * vale in ogni interpretazione: lo stesso teorema di 11m.
+ *
+ * Perché. Ogni regola sostituisce una condizione con la congiunzione delle
+ * sue parti, e la sostituzione è un'equivalenza in ogni interpretazione,
+ * insiemi vuoti compresi: (b) A <=> B vale se e solo se valgono A => B e
+ * B => A; (c) "per ogni x di S, P e Q" vale se e solo se valgono "per ogni
+ * x di S, P" e "per ogni x di S, Q", perché per ogni x i due lati dicono lo
+ * stesso (con S vuoto valgono tutti e due); (d) H => (P e Q) vale se e solo
+ * se valgono H => P e H => Q, come si vede dalle tabelle di verità. Per
+ * induzione sull'albero, l'enunciato vale se e solo se valgono tutte le
+ * parti. Ogni parte è una condizione chiusa, con le variabili legate dagli
+ * stessi quantificatori di prima, e la sua refutazione accettata dice (11m)
+ * che vale in ogni interpretazione: valgono tutte, e vale l'enunciato.
+ *
+ * Una parte che è un'affermazione falsa non ha refutazione: la regola non
+ * aggiunge nulla da dimostrare e nulla da supporre, e un certificato che
+ * salta una parte, o ne scrive una che l'enunciato non ha, è respinto. */
+
+/* Le parti dell'enunciato in corso, al più CK_R_PARTS: i nodi nuovi stanno
+ * nell'arena del certificato, quelli riusati sono dell'enunciato letto. */
+#define CK_R_PARTS 256
+static _Thread_local const CkNode *ck_r_part[CK_R_PARTS];
+
+/* Mette in ck_r_part[], da count in poi, le parti della condizione n con
+ * le regole (a)-(e) di 11m-h, e ritorna il nuovo numero di parti; -1 se
+ * sarebbero più di CK_R_PARTS. Una parte sola è sempre n stesso: (a) e (b)
+ * ne danno almeno due, (c) e (d) ne danno una sola solo con n. */
+static int ck_r_parts(const CkNode *n, int count) {
+    switch (n->kind) {
+    case CK_AND:
+        count = ck_r_parts(n->a, count);
+        return count < 0 ? -1 : ck_r_parts(n->b, count);
+    case CK_IFF:
+        count = ck_r_parts(ck_make(CK_IMPLIES, 0, n->a, n->b), count);
+        return count < 0 ? -1 : ck_r_parts(ck_make(CK_IMPLIES, 0, n->b, n->a), count);
+    case CK_FORALL: case CK_IMPLIES: {
+        int past = ck_r_parts(n->kind == CK_FORALL ? n->a : n->b, count);
+        if (past < 0) return -1;
+        if (past - count == 1) { ck_r_part[count] = n; return past; }
+        for (int i = count; i < past; i++)
+            ck_r_part[i] = n->kind == CK_FORALL ? ck_make(CK_FORALL, n->value, ck_r_part[i], NULL)
+                                                : ck_make(CK_IMPLIES, 0, n->a, ck_r_part[i]);
+        return past;
+    }
+    default:
+        if (count == CK_R_PARTS) return -1;
+        ck_r_part[count] = n;
+        return count + 1;
+    }
+}
+
 /* Legge un indice fino a limit-1, oppure respinge il certificato. */
 static int ck_r_index(int limit) {
     long long v = -1;
-    if (!ck_read_integer(&v) || v < 0 || v >= limit) { ck_reject("indice di clausola, letterale o simbolo fuori limite"); return 0; }
+    if (!ck_read_integer(&v) || v < 0 || v >= limit) { ck_reject("clause, literal or symbol index out of range"); return 0; }
     return (int)v;
 }
 
@@ -4323,7 +5642,7 @@ static int ck_r_word(const char *word) {
 /* Consuma una parentesi richiesta dal linguaggio dei passi. */
 static void ck_r_delimiter(int ch) {
     ck_skip();
-    if (*ck_cursor != ch) ck_reject("parentesi attesa nel passo di saturazione");
+    if (*ck_cursor != ch) ck_reject("parenthesis expected in the saturation step");
     else ck_cursor++;
 }
 
@@ -4331,22 +5650,22 @@ static void ck_r_delimiter(int ch) {
  * soltanto come atomo, mai come termine dentro una sostituzione. */
 static int ck_r_read_term(int depth, int predicate) {
     if (!ck_r_visit()) return 0;
-    if (depth >= CK_MAX_DEPTH) { ck_unsupported("termine di saturazione troppo profondo"); return 0; }
+    if (depth >= CK_MAX_DEPTH) { ck_unsupported("saturation term too deep"); return 0; }
     ck_r_delimiter('(');
     int result = 0;
     if (ck_r_word("v")) {
         result = -1 - ck_r_index(INT_MAX);
-        if (predicate) ck_reject("un atomo non puo essere una variabile");
+        if (predicate) ck_reject("an atom cannot be a variable");
     } else if (ck_r_word("f")) {
         int id = ck_r_index(ck_r.symbols);
         if (ck_status != CK_ACCEPTED) return 0;
         CkRSymbol symbol = ck_r.symbol[id];
         int *args = ck_r_array((size_t)symbol.arity, sizeof *args);
         if (symbol.arity && !args) return 0;
-        if (symbol.predicate != predicate) ck_reject("predicato e funzione usati nel posto sbagliato");
+        if (symbol.predicate != predicate) ck_reject("predicate and function used in the wrong place");
         for (int i = 0; i < symbol.arity && ck_status == CK_ACCEPTED; i++) args[i] = ck_r_read_term(depth + 1, 0);
         result = ck_r_term(id, args);
-    } else ck_reject("termine atteso nel passo di saturazione");
+    } else ck_reject("term expected in the saturation step");
     ck_r_delimiter(')');
     return result;
 }
@@ -4355,7 +5674,7 @@ static int ck_r_read_term(int depth, int predicate) {
  * lascia intatte le copie precedenti; una clausola del deposito e immutabile. */
 static void ck_r_push(CkRClause *c, CkRLiteral l) {
     if (!ck_r_visit()) return;
-    if (c->count == INT_MAX) { ck_unsupported("clausola troppo grande per la memoria disponibile"); return; }
+    if (c->count == INT_MAX) { ck_unsupported("clause too large for the available memory"); return; }
     if ((size_t)c->count == c->capacity) {
         size_t cap = c->capacity ? 2 * c->capacity : 4;
         CkRLiteral *next = ck_r_array(cap, sizeof *next);
@@ -4371,7 +5690,7 @@ static void ck_r_push(CkRClause *c, CkRLiteral l) {
 static CkRClause ck_r_read_clause(void) {
     CkRClause c = {0};
     ck_r_delimiter('(');
-    if (!ck_r_word("clause")) ck_reject("clausola risultante attesa");
+    if (!ck_r_word("clause")) ck_reject("expected a resulting clause");
     for (ck_skip(); *ck_cursor != ')' && ck_status == CK_ACCEPTED; ck_skip()) {
         ck_r_delimiter('(');
         CkRLiteral l = {0};
@@ -4384,7 +5703,7 @@ static CkRClause ck_r_read_clause(void) {
             if (pos || neg) { l.negative = neg; l.left = ck_r_read_term(0, 1); }
             else if (!ck_r_word("true")) {
                 if (ck_r_word("false")) l.negative = 1;
-                else ck_reject("letterale atteso nella clausola");
+                else ck_reject("literal expected in the clause");
             }
         }
         ck_r_push(&c, l);
@@ -4438,11 +5757,11 @@ static void ck_r_comprehend(void) {
     if (ck_status != CK_ACCEPTED) return;
     if (property.count != 1 || property.variables > 1 || !ck_r_same_clause(given, property) ||
         !property.literal[0].left || !ck_r_component_free(property.literal[0].left) || !ck_r_component_free(property.literal[0].right)) {
-        ck_reject("una comprensione richiede un letterale canonico con il solo parametro v0"); return;
+        ck_reject("a comprehension requires a canonical literal with only the parameter v0"); return;
     }
     CkRSchema schema = ck_r.schema[id];
-    if (!schema.every) { ck_reject("un quantificatore esistenziale su parti non ammette questa istanza universale"); return; }
-    if (ck_r.bound || ck_r.universal || schema.bound == INT_MAX) { ck_reject("contesto non valido per la comprensione"); return; }
+    if (!schema.every) { ck_reject("an existential quantifier over subsets does not admit this universal instance"); return; }
+    if (ck_r.bound || ck_r.universal || schema.bound == INT_MAX) { ck_reject("invalid context for the comprehension"); return; }
     if (!ck_reserve((void **)&ck_r.binding, &ck_r.binding_cap, (size_t)schema.bound + 1, sizeof *ck_r.binding) ||
         !ck_reserve((void **)&ck_r.part, &ck_r.part_cap, (size_t)schema.bound + 1, sizeof *ck_r.part) ||
         !ck_reserve((void **)&ck_r.universals, &ck_r.universal_cap, (size_t)schema.universal, sizeof *ck_r.universals)) return;
@@ -4508,7 +5827,7 @@ static void ck_r_biject(void) {
     if (ck_status != CK_ACCEPTED) return;
     int there = ck_r_read_term(0, 0), back = ck_r_read_term(0, 0);
     if (ck_status != CK_ACCEPTED) return;
-    if (ck_r.bound || ck_r.universal) { ck_reject("contesto non valido per una biiezione"); return; }
+    if (ck_r.bound || ck_r.universal) { ck_reject("invalid context for a bijection"); return; }
     CkREquipotence e = ck_r.equipotence[id];
     int a = ck_r_term(ck_r_symbol(0, 0), NULL), b = ck_r_term(ck_r_symbol(0, 0), NULL);
     if (ck_status != CK_ACCEPTED) return;
@@ -4544,14 +5863,14 @@ static void ck_r_biject(void) {
 static void ck_r_define_component(void) {
     CkRClause given = ck_r_read_clause(), key = ck_r_normal(given);
     if (ck_status != CK_ACCEPTED) return;
-    if (!key.count || !ck_r_same_clause(given, key)) { ck_reject("componente vuota o non normalizzata"); return; }
+    if (!key.count || !ck_r_same_clause(given, key)) { ck_reject("empty or non-normalized component"); return; }
     for (int i = 0; i < key.count && ck_status == CK_ACCEPTED; i++) {
         CkRLiteral l = key.literal[i];
         if (!l.left || !ck_r_component_free(l.left) || !ck_r_component_free(l.right))
-            ck_reject("una componente usa una costante logica o un'altra proposizione di componente");
+            ck_reject("a component uses a logical constant or another component proposition");
     }
     if (ck_status != CK_ACCEPTED) return;
-    if (ck_r.components == INT_MAX) { ck_unsupported("troppe componenti nel certificato"); return; }
+    if (ck_r.components == INT_MAX) { ck_unsupported("too many components in the certificate"); return; }
     if (!ck_reserve((void **)&ck_r.component, &ck_r.component_cap, (size_t)ck_r.components + 1, sizeof *ck_r.component)) return;
     int symbol = ck_r_symbol(0, 1);
     if (ck_status != CK_ACCEPTED) return;
@@ -4572,7 +5891,7 @@ static void ck_r_complement_component(void) {
     int id = ck_r_index(ck_r.components);
     if (ck_status != CK_ACCEPTED) return;
     CkRComponent c = ck_r.component[id];
-    if (c.key.variables || c.key.count != 1) { ck_reject("il complemento richiede una componente ground con un solo letterale"); return; }
+    if (c.key.variables || c.key.count != 1) { ck_reject("the complement requires a ground component with a single literal"); return; }
     CkRClause result = {0};
     ck_r_push(&result, ck_r_not(c.key.literal[0]));
     ck_r_push(&result, (CkRLiteral){ck_r_term(c.symbol, NULL), 0, 0});
@@ -4586,7 +5905,7 @@ static void ck_r_component_variables(int t, int group, int *owner, int variables
     if (!t || !ck_r_visit()) return;
     if (t < 0) {
         int v = -t - 1;
-        if (v >= variables || (owner[v] >= 0 && owner[v] != group)) ck_reject("le componenti condividono una variabile");
+        if (v >= variables || (owner[v] >= 0 && owner[v] != group)) ck_reject("the components share a variable");
         else owner[v] = group;
         return;
     }
@@ -4615,7 +5934,7 @@ static void ck_r_split(void) {
     if (parent.count) memset(covered, 0, (size_t)parent.count);
     for (int i = 0; i < parent.variables; i++) owner[i] = -1;
     ck_r_delimiter('(');
-    if (!ck_r_word("groups")) ck_reject("partizione delle componenti attesa");
+    if (!ck_r_word("groups")) ck_reject("partition of the components expected");
     int groups = 0;
     for (ck_skip(); *ck_cursor != ')' && ck_status == CK_ACCEPTED; ck_skip()) {
         ck_r_delimiter('(');
@@ -4626,7 +5945,7 @@ static void ck_r_split(void) {
             int at = ck_r_index(parent.count);
             if (ck_status != CK_ACCEPTED) return;
             CkRLiteral l = parent.literal[at];
-            if (covered[at] || (!l.right && ck_r_component_atom(l.left))) { ck_reject("letterale ripetuto o proposizionale nella partizione"); return; }
+            if (covered[at] || (!l.right && ck_r_component_atom(l.left))) { ck_reject("repeated or propositional literal in the partition"); return; }
             covered[at] = 1;
             ck_r_component_variables(l.left, groups, owner, parent.variables);
             ck_r_component_variables(l.right, groups, owner, parent.variables);
@@ -4638,24 +5957,24 @@ static void ck_r_split(void) {
         CkRClause expected = c.key;
         CkRLiteral opposite;
         if (negative) {
-            if (c.key.variables || c.key.count != 1) { ck_reject("una componente con variabili non ha un complemento proposizionale"); return; }
+            if (c.key.variables || c.key.count != 1) { ck_reject("a component with variables has no propositional complement"); return; }
             opposite = ck_r_not(c.key.literal[0]); expected.literal = &opposite;
         }
-        if (!part.count || !ck_r_same_clause(part, expected)) { ck_reject("il gruppo non coincide con la componente dichiarata"); return; }
+        if (!part.count || !ck_r_same_clause(part, expected)) { ck_reject("the group does not coincide with the declared component"); return; }
         ck_r_push(&result, (CkRLiteral){ck_r_term(c.symbol, NULL), 0, negative});
-        if (groups == INT_MAX) { ck_unsupported("troppe componenti nella partizione"); return; }
+        if (groups == INT_MAX) { ck_unsupported("too many components in the partition"); return; }
         groups++;
     }
     ck_r_delimiter(')');
-    if (!groups) ck_reject("partizione senza componenti");
+    if (!groups) ck_reject("partition without components");
     for (int i = 0; i < parent.count && ck_status == CK_ACCEPTED; i++) {
         CkRLiteral l = parent.literal[i];
         if (!l.right && ck_r_component_atom(l.left)) ck_r_push(&result, l);
-        else if (!covered[i]) ck_reject("la partizione omette un letterale");
+        else if (!covered[i]) ck_reject("the partition omits a literal");
     }
     CkRClause given = ck_r_read_clause();
     result = ck_r_normal(result);
-    if (ck_status == CK_ACCEPTED && !ck_r_same_clause(result, given)) ck_reject("il risultato dello split non coincide con quello scritto");
+    if (ck_status == CK_ACCEPTED && !ck_r_same_clause(result, given)) ck_reject("the result of the split does not coincide with the written one");
     ck_r_add(result);
 }
 
@@ -4666,7 +5985,7 @@ static int ck_r_instance(int t, int offset, const int *sub, int count) {
     if (!t || !ck_r_visit()) return 0;
     if (t < 0) {
         long long v = -1LL - t + offset;
-        if (v >= count) { ck_reject("variabile di genitore fuori limite"); return 0; }
+        if (v >= count) { ck_reject("parent variable out of range"); return 0; }
         return sub[v] ? sub[v] : -(int)v - 1;
     }
     CkRTerm n = ck_r.term[t];
@@ -4700,7 +6019,7 @@ static int ck_r_same_atom(CkRLiteral a, CkRLiteral b) {
 static int ck_r_replace(int t, int position, int *cursor, int expected, int replacement, int *found) {
     if (!ck_r_visit()) return t;
     if ((*cursor)++ == position) {
-        if (t <= 0 || t != expected) ck_reject("la superposizione non coincide col sotto-termine indicato");
+        if (t <= 0 || t != expected) ck_reject("the superposition does not coincide with the indicated subterm");
         else *found = 1;
         return replacement;
     }
@@ -4722,7 +6041,7 @@ static void ck_r_step(void) {
     if (ck_r_word("split")) { ck_r_split(); return; }
     if (ck_r_word("compute")) { ck_a_compute(); return; }
     int kind = ck_r_word("resolve") ? 0 : ck_r_word("reflex") ? 1 : ck_r_word("factor") ? 2 : ck_r_word("super") ? 3 : ck_r_word("equalfactor") ? 4 : -1;
-    if (kind < 0) { ck_reject("regola di saturazione sconosciuta"); return; }
+    if (kind < 0) { ck_reject("unknown saturation rule"); return; }
     int p = ck_r_index(ck_r.clauses);
     if (ck_status != CK_ACCEPTED) return;
     int lp = ck_r_index(ck_r.clause[p].count), q = p, lq = lp, flip = 0, otherflip = 0, side = 0, position = 0;
@@ -4737,25 +6056,25 @@ static void ck_r_step(void) {
         if (kind == 4) flip = ck_r_index(2);
         lq = ck_r_index(ck_r.clause[p].count);
         if (kind == 4) otherflip = ck_r_index(2);
-        if (lp == lq) ck_reject("la fattorizzazione richiede due letterali distinti");
+        if (lp == lq) ck_reject("the factoring requires two distinct literals");
     }
     if (ck_status != CK_ACCEPTED) return;
     /* Il 64 e solo il prefisso storico dei certificati: oltre 64 nomi il
      * secondo genitore parte dopo tutti quelli del primo, senza un tetto. */
     int offset = ck_r.clause[p].variables > 64 ? ck_r.clause[p].variables : 64;
     int pair = kind == 0 || kind == 3;
-    if (pair && ck_r.clause[q].variables > INT_MAX - offset) { ck_unsupported("troppi nomi nel passo"); return; }
+    if (pair && ck_r.clause[q].variables > INT_MAX - offset) { ck_unsupported("too many names in the step"); return; }
     int count = pair ? offset + ck_r.clause[q].variables : ck_r.clause[p].variables;
     int *sub = ck_r_array((size_t)count, sizeof *sub);
     if (count && !sub) return;
     if (count) memset(sub, 0, (size_t)count * sizeof *sub);
     ck_r_delimiter('(');
-    if (!ck_r_word("subst")) ck_reject("sostituzione esplicita attesa");
+    if (!ck_r_word("subst")) ck_reject("expected an explicit substitution");
     for (ck_skip(); *ck_cursor != ')' && ck_status == CK_ACCEPTED; ck_skip()) {
         ck_r_delimiter('(');
         int v = ck_r_index(count);
         if (ck_status != CK_ACCEPTED) return;
-        if (sub[v]) ck_reject("variabile sostituita due volte");
+        if (sub[v]) ck_reject("variable substituted twice");
         sub[v] = ck_r_read_term(0, 0);
         ck_r_delimiter(')');
     }
@@ -4766,35 +6085,35 @@ static void ck_r_step(void) {
     if (ck_status != CK_ACCEPTED) return;
     CkRLiteral x = a.literal[lp], y = b.literal[lq];
     if (kind == 0) {
-        if (x.negative == y.negative || !ck_r_same_atom(x, y)) ck_reject("i letterali risolti non sono complementari");
+        if (x.negative == y.negative || !ck_r_same_atom(x, y)) ck_reject("the resolved literals are not complementary");
         for (int i = 0; i < a.count; i++) if (i != lp) ck_r_push(&result, a.literal[i]);
         for (int i = 0; i < b.count; i++) if (i != lq) ck_r_push(&result, b.literal[i]);
     } else if (kind == 1 || kind == 2) {
-        if (kind == 1 && (!x.negative || !x.right || x.left != x.right)) ck_reject("l'ineguaglianza rimossa non e riflessiva");
-        if (kind == 2 && (x.negative != y.negative || !ck_r_same_atom(x, y))) ck_reject("i letterali fattorizzati non coincidono");
+        if (kind == 1 && (!x.negative || !x.right || x.left != x.right)) ck_reject("the removed inequality is not reflexive");
+        if (kind == 2 && (x.negative != y.negative || !ck_r_same_atom(x, y))) ck_reject("the factored literals do not coincide");
         for (int i = 0; i < a.count; i++) if (i != lp) ck_r_push(&result, a.literal[i]);
     } else if (kind == 3) {
-        if (x.negative || !x.right || (side && !y.right) || (!y.right && position == 0)) ck_reject("uguaglianza o posizione non ammessa nella superposizione");
+        if (x.negative || !x.right || (side && !y.right) || (!y.right && position == 0)) ck_reject("equality or position not allowed in the superposition");
         int lhs = flip ? x.right : x.left, rhs = flip ? x.left : x.right, cursor = 0, found = 0;
         int target = side ? y.right : y.left;
         target = ck_r_replace(target, position, &cursor, lhs, rhs, &found);
-        if (!found) ck_reject("posizione della superposizione assente");
+        if (!found) ck_reject("superposition position missing");
         if (side) y.right = target; else y.left = target;
         for (int i = 0; i < a.count; i++) if (i != lp) ck_r_push(&result, a.literal[i]);
         for (int i = 0; i < b.count; i++) ck_r_push(&result, i == lq ? y : b.literal[i]);
     } else {
-        if (x.negative || y.negative || !x.right || !y.right) ck_reject("la fattorizzazione equazionale richiede uguaglianze positive");
+        if (x.negative || y.negative || !x.right || !y.right) ck_reject("the equational factoring requires positive equalities");
         int xl = flip ? x.right : x.left, xr = flip ? x.left : x.right;
         int yl = otherflip ? y.right : y.left, yr = otherflip ? y.left : y.right;
-        if (xl != yl) ck_reject("i membri fattorizzati non coincidono");
+        if (xl != yl) ck_reject("the factored sides do not coincide");
         for (int i = 0; i < a.count; i++) if (i != lp) ck_r_push(&result, a.literal[i]);
         ck_r_push(&result, (CkRLiteral){xr, yr, 1});
     }
     result = ck_r_normal(result);
-    if (result.count != given.count) ck_reject("la clausola scritta non e il risultato del passo");
+    if (result.count != given.count) ck_reject("the written clause is not the result of the step");
     for (int i = 0; i < result.count && ck_status == CK_ACCEPTED; i++)
         if (result.literal[i].left != given.literal[i].left || result.literal[i].right != given.literal[i].right || result.literal[i].negative != given.literal[i].negative)
-            ck_reject("un letterale scritto non segue dal passo dichiarato");
+            ck_reject("a written literal does not follow from the declared step");
     ck_r_add(result);
 }
 
@@ -4823,6 +6142,9 @@ static void ck_check_structure(int kind) {
     const CkNode *laws[CK_MAX_AXIOMS];
     const CkNode *statement = NULL;
     int cases = 0, axioms = 0;
+    /* 11m-h: quante parti ha l'enunciato (zero finché non si legge la prima
+     * voce part) e quante ne sono state cominciate. */
+    int parts = 0, part = 0;
     ck_sort_count = ck_symbol_count = ck_declared = ck_bound_count = 0;
     ck_nodes = 0;
     if (kind == 3) ck_r.started = 0;
@@ -4835,7 +6157,7 @@ static void ck_check_structure(int kind) {
         } else if (!statement && ck_word("sort")) {
             /* Un insieme, con il numero di elementi nei soli modelli. */
             if (!ck_sorts_reserve((size_t)ck_sort_count+1)) return;
-            if (!ck_name(&name) || ck_sort_of(name) >= 0) { ck_reject("certificato scritto male: sort senza nome, o due volte"); return; }
+            if (!ck_name(&name) || ck_sort_of(name) >= 0) { ck_reject("malformed certificate: sort without a name, or twice"); return; }
             CkSort *sort = &ck_sorts[ck_sort_count];
             sort->name = name;
             sort->kind = 0;
@@ -4851,7 +6173,7 @@ static void ck_check_structure(int kind) {
                 ck_numbers_sort(ck_sort_count++, kind < 2);
                 continue;
             }
-            if ((kind < 2) != ck_model_size(&size)) { ck_reject("certificato scritto male: il numero di elementi c'è nei soli modelli"); return; }
+            if ((kind < 2) != ck_model_size(&size)) { ck_reject("malformed certificate: the number of elements is present only in models"); return; }
             ck_sorts[ck_sort_count++].size = size;
         } else if (!statement && ck_word("symbol")) {
             /* Un simbolo: gli insiemi degli argomenti, poi quello del valore. */
@@ -4859,16 +6181,16 @@ static void ck_check_structure(int kind) {
             if (!ck_symbols_reserve((size_t)ck_symbol_count + 1)) return;
             CkSymbol *y = &ck_symbols[ck_symbol_count];
             memset(y, 0, sizeof *y);
-            if (!ck_name(&y->name) || ck_symbol_of(y->name) >= 0) { ck_reject("certificato scritto male: symbol senza nome, o due volte"); return; }
+            if (!ck_name(&y->name) || ck_symbol_of(y->name) >= 0) { ck_reject("malformed certificate: symbol without a name, or twice"); return; }
             for (ck_skip(); *ck_cursor && *ck_cursor != '\n'; ck_skip()) {
-                if (count == 3 || !ck_name(&name)) { ck_reject("certificato scritto male: symbol con troppi insiemi"); return; }
+                if (count == 3 || !ck_name(&name)) { ck_reject("malformed certificate: symbol with too many sets"); return; }
                 sort[count++] = strcmp(name, "bool") == 0 ? CK_BOOL : ck_sort_of(name);
             }
-            if (count == 0) { ck_reject("certificato scritto male: symbol senza insiemi"); return; }
+            if (count == 0) { ck_reject("malformed certificate: symbol without sets"); return; }
             y->arity = count - 1;
             y->result = sort[count - 1];
             for (int i = 0; i < count; i++) {
-                if (sort[i] < 0 || (sort[i] == CK_BOOL && i < y->arity)) { ck_reject("certificato scritto male: symbol con un insieme non dichiarato"); return; }
+                if (sort[i] < 0 || (sort[i] == CK_BOOL && i < y->arity)) { ck_reject("malformed certificate: symbol with an undeclared set"); return; }
                 if (i < y->arity) y->arg[i] = sort[i];
             }
             ck_symbol_count++;
@@ -4880,39 +6202,63 @@ static void ck_check_structure(int kind) {
              * che verificano anche piu tipi. Un conteggio non rappresentabile
              * non puo diventare una copertura parziale accettata. */
             if (kind==2 && ck_sort_count>=(int)(sizeof(unsigned)*CHAR_BIT)) {
-                ck_unsupported("il formato per casi supera la rappresentazione delle sue maschere; usare saturation");return;
+                ck_unsupported("the by-cases format exceeds the representation of its masks; use saturation");return;
             }
             /* Anche un conteggio rappresentabile puo richiedere miliardi
              * di contesti. La quota del calcolo finito limita il formato
              * legacy, senza accettarne un'enumerazione incompleta. */
             if (kind==2 && (1u<<ck_sort_count)>ck_eval_limit/(ck_sort_count+1)) {
-                ck_unsupported("i contesti vuoto/non vuoto superano il budget del formato per casi");return;
+                ck_unsupported("the empty/nonempty contexts exceed the budget of the by-cases format");return;
             }
         } else if (kind < 2 && statement && ck_word("table")) {
             /* I valori di un simbolo, cella per cella. */
             int s = ck_name(&name) ? ck_symbol_of(name) : -1;
-            if (s < 0 || ck_symbols[s].table) { ck_reject("table di un simbolo non dichiarato, o due volte"); return; }
+            if (s < 0 || ck_symbols[s].table) { ck_reject("table of an undeclared symbol, or twice"); return; }
             CkSymbol *y = &ck_symbols[s];
             size_t cells = 1, values = y->result == CK_BOOL ? 2 : ck_sorts[y->result].size;
             for (int i = 0; i < y->arity; i++) if (!ck_model_product(cells, ck_sorts[y->arg[i]].size, &cells)) return;
             if (!(y->table = ck_model_table(cells))) return;
             for (size_t c = 0; c < cells && ck_status == CK_ACCEPTED; c++) {
                 size_t v;
-                if (!ck_model_size(&v) || v >= values) { ck_reject("una tabella ha meno valori delle sue celle, o un valore fuori dal suo insieme"); return; }
+                if (!ck_model_size(&v) || v >= values) { ck_reject("a table has fewer values than its cells, or a value outside its set"); return; }
                 y->table[c] = v;
             }
             ck_skip();
-            if (*ck_cursor && *ck_cursor != '\n') { ck_reject("una tabella ha più valori delle sue celle"); return; }
-        } else if (kind >= 2 && statement && !cases && (kind != 3 || !ck_r.started) && ck_word("axiom")) {
+            if (*ck_cursor && *ck_cursor != '\n') { ck_reject("a table has more values than its cells"); return; }
+        } else if (kind >= 2 && statement && !cases && (kind != 3 || (!ck_r.started && !part)) && ck_word("axiom")) {
             /* 11h. Una legge delle parti o delle applicazioni: vale solo se
              * ha la forma di una legge. */
-            if (axioms == CK_MAX_AXIOMS) { ck_unsupported("troppe leggi per il verificatore"); return; }
+            if (axioms == CK_MAX_AXIOMS) { ck_unsupported("too many laws for the checker"); return; }
             laws[axioms] = ck_read_condition();
-            if (ck_status == CK_ACCEPTED && !ck_axiom_valid(laws[axioms])) { ck_reject("una voce axiom non è una legge delle parti o delle applicazioni"); return; }
+            if (ck_status == CK_ACCEPTED && !ck_axiom_valid(laws[axioms])) { ck_reject("an axiom entry is not a law of subsets or of maps"); return; }
             axioms++;
+        } else if (kind == 3 && statement && (part || !ck_r.started) && ck_word("part")) {
+            /* 11m-h. La parte successiva, dopo la refutazione completa della
+             * precedente; le parti le calcola il checker la prima volta. */
+            long long number;
+            if (!part && (parts = ck_r_parts(statement, 0)) < 0) { ck_unsupported("the statement has too many parts for the checker (11m-h)"); return; }
+            if (part && (!ck_r.started || !ck_r.clauses || ck_r.clause[ck_r.clauses - 1].count)) {
+                ck_reject("the refutation of a part does not end with the empty clause");
+                return;
+            }
+            if (!ck_read_integer(&number) || number != part + 1 || number > parts) {
+                ck_reject("the parts of the statement must be refuted all, one by one and in their order (11m-h)");
+                return;
+            }
+            ck_r_clear();
+            part++;
         } else if (kind == 3 && statement && !ck_r.started && ck_word("clausify")) {
-            if (ck_word("forward")) ck_r_prepare_mode(statement, laws, axioms, 1);
-            else ck_r_prepare(statement, laws, axioms);
+            /* Si nega l'enunciato, o la parte in corso (11m-h). */
+            const CkNode *target = part ? ck_r_part[part - 1] : statement;
+            int forward = ck_word("forward");
+            if (ck_word("unguarded")) {
+                if (!ck_r_unguarded(target, axioms)) {
+                    ck_reject("clausify unguarded needs a single plain set with a declared element, and no parts, laws or equinumerosity (11m-g)");
+                    return;
+                }
+                ck_r_prepare_clauses(target, laws, axioms, forward, 1);
+            } else if (forward) ck_r_prepare_mode(target, laws, axioms, 1);
+            else ck_r_prepare(target, laws, axioms);
         } else if (kind == 3 && ck_r.started && ck_word("component")) {
             ck_r_define_component();
         } else if (kind == 3 && ck_r.started && ck_word("complement")) {
@@ -4926,7 +6272,7 @@ static void ck_check_structure(int kind) {
         } else if (kind == 2 && statement && ck_word("case")) {
             /* Un caso nuovo: si suppongono "E falso", le leggi (11h) e A. */
             if (cases) ck_check_case();
-            if (cases == INT_MAX) { ck_unsupported("memoria disponibile insufficiente per i casi"); return; }
+            if (cases == INT_MAX) { ck_unsupported("not enough memory available for the cases"); return; }
             if (!ck_reserve((void **)&ck_assumed, &ck_assumed_capacity, (size_t)cases + 1, sizeof *ck_assumed)) return;
             CkNode *denied = ck_node(CK_NOT);
             denied->a = statement;
@@ -4947,25 +6293,27 @@ static void ck_check_structure(int kind) {
         } else if (kind == 2 && cases && ck_word("define")) {
             ck_define();
         } else {
-            ck_reject("certificato scritto male: voce sconosciuta o fuori posto, o \"end\" mancante");
+            ck_reject("malformed certificate: unknown or misplaced entry, or \"end\" missing");
         }
     }
     if (ck_status != CK_ACCEPTED) return;
-    if (!statement) { ck_reject("certificato incompleto: manca l'enunciato"); return; }
+    if (!statement) { ck_reject("incomplete certificate: the statement is missing"); return; }
     if (kind == 3) {
         if (!ck_r.started || !ck_r.clauses || ck_r.clause[ck_r.clauses - 1].count)
-            ck_reject("la refutazione non termina con la clausola vuota");
+            ck_reject("the refutation does not end with the empty clause");
+        else if (part != parts)
+            ck_reject("the parts of the statement must be refuted all, one by one and in their order (11m-h)");
         return;
     }
 
     /* 11a, 11b: il conto sul modello. */
     if (kind < 2) {
         for (int s = 0; s < ck_symbol_count; s++)
-            if (!ck_symbols[s].table) { ck_reject("certificato incompleto: un simbolo non ha la sua tabella"); return; }
+            if (!ck_symbols[s].table) { ck_reject("incomplete certificate: a symbol has no table"); return; }
         ck_tried = 0;
         int truth = ck_holds(statement, 0);
         if (ck_status == CK_ACCEPTED && truth != kind)
-            ck_reject(kind ? "nel modello l'enunciato è falso: non è un esempio" : "nel modello l'enunciato è vero: non è un controesempio");
+            ck_reject(kind ? "in the model the statement is false: it is not an example" : "in the model the statement is true: it is not a counterexample");
         return;
     }
 
@@ -4982,7 +6330,7 @@ static void ck_check_structure(int kind) {
         other->a = ck_assumed[i];
         ck_suppose(other, 0);
     }
-    if (ck_status == CK_ACCEPTED && ck_consistent(0)) ck_reject("i casi non coprono tutti i modi in cui l'enunciato potrebbe essere falso");
+    if (ck_status == CK_ACCEPTED && ck_consistent(0)) ck_reject("the cases do not cover all the ways in which the statement could be false");
 }
 
 /* =============================================================================
@@ -5087,16 +6435,10 @@ typedef struct {
     CkNum c[CK_MAX_DEGREE + 1];
 } CkUni;
 
-/* Ritorna il segno del razionale a: -1, 0 o 1. */
-static int ck_num_sign(CkNum a) { return (a.num > 0) - (a.num < 0); }
-
-/* Ritorna il segno di a - b. */
-static int ck_num_cmp(CkNum a, CkNum b) { return ck_num_sign(ck_num_add(a, ck_num_neg(b))); }
-
 /* Ristabilisce l'invariante di p, dopo un conto che può averne annullato i
  * coefficienti più alti. */
 static void ck_uni_trim(CkUni *p) {
-    while (p->degree >= 0 && p->c[p->degree].num == 0) p->degree--;
+    while (p->degree >= 0 && ck_num_is_zero(p->c[p->degree])) p->degree--;
 }
 
 /* Mette in *out il polinomio p, che contiene al più l'indeterminata 0, la
@@ -5106,7 +6448,7 @@ static void ck_uni_of(CkPoly p, CkUni *out) {
     out->degree = -1;
     for (int i = 0; i < p.count; i++) {
         int e = p.term[i].e[0];
-        if (e > CK_MAX_DEGREE) { ck_unsupported("polinomio di grado troppo alto per il verificatore"); out->degree = -1; return; }
+        if (e > CK_MAX_DEGREE) { ck_unsupported("polynomial of too high a degree for the checker"); out->degree = -1; return; }
         while (out->degree < e) out->c[++out->degree] = ck_num_int(0);
         out->c[e] = p.term[i].coef;
     }
@@ -5154,9 +6496,9 @@ static void ck_uni_primitive(CkUni *p) {
     __int128 top = 0, bottom = 1;
     if (ck_status != CK_ACCEPTED) return;
     for (int i = 0; i <= p->degree; i++) {
-        top = ck_gcd(top, p->c[i].num);
-        if (__builtin_mul_overflow(bottom, p->c[i].den / ck_gcd(bottom, p->c[i].den), &bottom)) {
-            ck_unsupported("numeri troppo grandi per il verificatore");
+        top = ck_gcd(top, ck_num_top(p->c[i]));
+        if (__builtin_mul_overflow(bottom, ck_num_bottom(p->c[i]) / ck_gcd(bottom, ck_num_bottom(p->c[i])), &bottom)) {
+            ck_unsupported("numbers too large for the checker");
             return;
         }
     }
@@ -5330,9 +6672,9 @@ static int ck_sign_in_row(CkPoly p, int row) {
     /* R: nella riga, o le sue radici. */
     if (row >= 0) return ck_vanishes(&rest, row) ? 0 : sign * ck_num_sign(ck_uni_at(&rest, ck_rows[row].value));
     for (int j = 1; j < ck_row_count && ck_status == CK_ACCEPTED; j += 2)
-        declared += ck_rows[j].kind == CK_POINT ? ck_uni_at(&rest, ck_rows[j].value).num == 0 : ck_vanishes(&rest, j);
+        declared += ck_rows[j].kind == CK_POINT ? ck_num_is_zero(ck_uni_at(&rest, ck_rows[j].value)) : ck_vanishes(&rest, j);
     if (ck_roots(&rest, NULL, NULL) != declared && ck_status == CK_ACCEPTED)
-        ck_reject("un polinomio della condizione ha una radice che non è un punto della tabella");
+        ck_reject("a polynomial of the condition has a root that is not a point of the table");
     return 0;
 }
 
@@ -5423,7 +6765,7 @@ static CkNum ck_value_at(const CkNode *node, CkNum x, int *defined) {
     case CK_NUMBER: return ck_num_int(node->value);
     case CK_LETTER: return x;
     case CK_NEG:    return ck_num_neg(ck_value_at(node->a, x, defined));
-    case CK_ABS:    a = ck_value_at(node->a, x, defined); return a.num < 0 ? ck_num_neg(a) : a;
+    case CK_ABS:    a = ck_value_at(node->a, x, defined); return ck_num_sign(a) < 0 ? ck_num_neg(a) : a;
     case CK_ADD: case CK_SUB:
         a = ck_value_at(node->a, x, defined);
         b = ck_value_at(node->b, x, defined);
@@ -5434,13 +6776,13 @@ static CkNum ck_value_at(const CkNode *node, CkNum x, int *defined) {
     case CK_DIV:
         a = ck_value_at(node->a, x, defined);
         b = ck_value_at(node->b, x, defined);
-        if (b.num == 0) { *defined = 0; return b; }
+        if (ck_num_is_zero(b)) { *defined = 0; return b; }
         return ck_num_mul(a, ck_num_inv(b));
     default:
         /* Una potenza: un esponente negativo è una divisione. */
         a = ck_value_at(node->a, x, defined);
         ck_exponent(node->b, &k);
-        if (k < 0 && a.num == 0) { *defined = 0; return a; }
+        if (k < 0 && ck_num_is_zero(a)) { *defined = 0; return a; }
         if (k < 0) { a = ck_num_inv(a); k = -k; }
         for (b = ck_num_int(1); k > 0 && ck_status == CK_ACCEPTED; k--) b = ck_num_mul(b, a);
         return b;
@@ -5458,7 +6800,7 @@ static void ck_collect_abs(const CkNode *node) {
     if (node->kind != CK_ABS) return;
     for (int i = 0; i < ck_abs_count; i++)
         if (ck_same(ck_abs[i], node)) return;
-    if (ck_abs_count == CK_MAX_ABS) { ck_unsupported("troppi valori assoluti in un confronto per il verificatore"); return; }
+    if (ck_abs_count == CK_MAX_ABS) { ck_unsupported("too many absolute values in a comparison for the checker"); return; }
     ck_abs[ck_abs_count++] = node;
 }
 
@@ -5466,7 +6808,7 @@ static void ck_collect_abs(const CkNode *node) {
  * frazione nulla annota invece che il confronto non ha valore. */
 static CkRat ck_divide(CkRat a, CkRat b) {
     if (b.num.count == 0) { ck_nowhere = 1; return a; }
-    if (ck_seen_count == CK_MAX_SEEN) { ck_unsupported("condizione troppo complessa per il verificatore"); return a; }
+    if (ck_seen_count == CK_MAX_SEEN) { ck_unsupported("condition too complex for the checker"); return a; }
     ck_seen[ck_seen_count++] = b.num;
     return (CkRat){ck_poly_mul(a.num, b.den), ck_poly_mul(a.den, b.num)};
 }
@@ -5643,15 +6985,15 @@ static void ck_check_rows(void) {
     /* I punti. */
     for (int row = 1; row < ck_row_count && ck_status == CK_ACCEPTED; row += 2) {
         const CkRow *r = &ck_rows[row];
-        if (r->kind == CK_ROOT && ck_num_cmp(r->value, r->high) >= 0) { ck_reject("l'intervallo di una radice ha gli estremi in ordine sbagliato"); return; }
+        if (r->kind == CK_ROOT && ck_num_cmp(r->value, r->high) >= 0) { ck_reject("the interval of a root has its endpoints in the wrong order"); return; }
         for (int i = 0; i < ck_factor_count && ck_status == CK_ACCEPTED; i++) {
             const CkUni *f = &ck_factor[i];
             int low = ck_num_sign(ck_uni_at(f, r->value)), wanted = i == r->factor;
             ck_row_sign[row][i] = (signed char)low;
             if (r->kind == CK_POINT) continue;
             if (low == 0 || ck_num_sign(ck_uni_at(f, r->high)) == 0 || ck_roots(f, &r->value, &r->high) != wanted) {
-                ck_reject(wanted ? "l'intervallo di una radice non contiene una sola radice del suo fattore"
-                                 : "l'intervallo di una radice contiene una radice di un altro fattore");
+                ck_reject(wanted ? "the interval of a root does not contain exactly one root of its factor"
+                                 : "the interval of a root contains a root of another factor");
                 return;
             }
             if (wanted) ck_row_sign[row][i] = 0;
@@ -5662,14 +7004,14 @@ static void ck_check_rows(void) {
     for (int row = 0; row < ck_row_count && ck_status == CK_ACCEPTED; row += 2) {
         const CkRow *r = &ck_rows[row], *before = row > 0 ? &ck_rows[row - 1] : NULL, *after = row + 1 < ck_row_count ? &ck_rows[row + 1] : NULL;
         if ((before && ck_num_cmp(r->value, before->kind == CK_ROOT ? before->high : before->value) <= 0) || (after && ck_num_cmp(r->value, after->value) >= 0))
-            ck_reject("il campione di un intervallo non sta tra i punti che lo chiudono");
+            ck_reject("the sample of an interval is not between the points that bound it");
     }
 
     /* Nessuna radice manca. */
     for (int i = 0; i < ck_factor_count && ck_status == CK_ACCEPTED; i++) {
         int declared = 0;
         for (int row = 1; row < ck_row_count; row += 2) declared += ck_row_sign[row][i] == 0;
-        if (ck_roots(&ck_factor[i], NULL, NULL) != declared && ck_status == CK_ACCEPTED) ck_reject("a un fattore manca una radice tra i punti della tabella");
+        if (ck_roots(&ck_factor[i], NULL, NULL) != declared && ck_status == CK_ACCEPTED) ck_reject("a factor lacks a root among the points of the table");
     }
 }
 
@@ -5692,8 +7034,8 @@ static int ck_irrational(int row) {
     CkUni f = ck_factor[r->factor];
     long long tried = 0;
     ck_uni_primitive(&f);
-    __int128 lead = f.c[f.degree].num < 0 ? -f.c[f.degree].num : f.c[f.degree].num;
-    if (ck_status != CK_ACCEPTED || lead > CK_MAX_FACTORED) { ck_unsupported("coefficiente troppo grande per cercarne i divisori"); return 0; }
+    __int128 lead = ck_num_sign(f.c[f.degree]) < 0 ? -ck_num_top(f.c[f.degree]) : ck_num_top(f.c[f.degree]);
+    if (ck_status != CK_ACCEPTED || lead > CK_MAX_FACTORED) { ck_unsupported("coefficient too large to search for its divisors"); return 0; }
     for (long long d = 1; d * d <= (long long)lead; d++) {
         if (lead % d) continue;
         for (int twice = 0; twice < 2; twice++) {
@@ -5702,10 +7044,10 @@ static int ck_irrational(int row) {
 
             /* I numeratori p con a < p/q < b: da floor(a q) + 1 a ceil(b q) - 1. */
             CkNum low = ck_num_mul(r->value, ck_num_int(q)), high = ck_num_mul(r->high, ck_num_int(q));
-            __int128 first = low.num / low.den - (low.num % low.den < 0) + 1, last = high.num / high.den + (high.num % high.den > 0) - 1;
+            __int128 first = ck_num_top(low) / ck_num_bottom(low) - (ck_num_top(low) % ck_num_bottom(low) < 0) + 1, last = ck_num_top(high) / ck_num_bottom(high) + (ck_num_top(high) % ck_num_bottom(high) > 0) - 1;
             for (__int128 p = first; p <= last && ck_status == CK_ACCEPTED; p++) {
-                if (++tried > CK_MAX_TRIED) { ck_unsupported("troppi razionali da provare come radici di un fattore"); return 0; }
-                if (ck_uni_at(&f, ck_num_make(p, q)).num == 0) return 0;
+                if (++tried > CK_MAX_TRIED) { ck_unsupported("too many rationals to try as roots of a factor"); return 0; }
+                if (ck_num_is_zero(ck_uni_at(&f, ck_num_make(p, q)))) return 0;
             }
         }
     }
@@ -5731,7 +7073,7 @@ typedef struct {
 
 /* Ritorna x + y, oppure x - y se minus è diverso da zero. */
 static CkSurd ck_surd_add(CkSurd x, CkSurd y, int minus) {
-    if (x.k && y.k && x.k != y.k) ck_unsupported("un estremo delle soluzioni scritte con radici di numeri diversi");
+    if (x.k && y.k && x.k != y.k) ck_unsupported("an endpoint of the written solutions with roots of different numbers");
     if (minus) y = (CkSurd){ck_num_neg(y.a), ck_num_neg(y.b), y.k};
     return (CkSurd){ck_num_add(x.a, y.a), ck_num_add(x.b, y.b), x.k ? x.k : y.k};
 }
@@ -5739,7 +7081,7 @@ static CkSurd ck_surd_add(CkSurd x, CkSurd y, int minus) {
 /* Ritorna x y: (a + b r)(c + d r) = a c + b d k + (a d + b c) r, con r =
  * sqrt(k). */
 static CkSurd ck_surd_mul(CkSurd x, CkSurd y) {
-    if (x.k && y.k && x.k != y.k) ck_unsupported("un estremo delle soluzioni scritte con radici di numeri diversi");
+    if (x.k && y.k && x.k != y.k) ck_unsupported("an endpoint of the written solutions with roots of different numbers");
     long long k = x.k ? x.k : y.k;
     return (CkSurd){ck_num_add(ck_num_mul(x.a, y.a), ck_num_mul(ck_num_int(k), ck_num_mul(x.b, y.b))),
                     ck_num_add(ck_num_mul(x.a, y.b), ck_num_mul(x.b, y.a)), k};
@@ -5780,7 +7122,7 @@ static CkSurd ck_surd_value(const CkNode *node) {
         /* La parte intera della radice, per bisezione: se è esatta il
          * numero è razionale. */
         long long n = node->a->value, low = 0, high = 1;
-        if (n < 0) { ck_reject("le soluzioni scritte contengono la radice di un numero negativo"); return ck_surd_of(ck_num_int(0)); }
+        if (n < 0) { ck_reject("the written solutions contain the root of a negative number"); return ck_surd_of(ck_num_int(0)); }
         while (high * high <= n) high *= 2;
         while (high - low > 1) {
             long long middle = low + (high - low) / 2;
@@ -5795,7 +7137,7 @@ static CkSurd ck_surd_value(const CkNode *node) {
         if (node->kind == CK_POW) ck_exponent(node->b, &k);
         if (node->kind == CK_DIV || k < 0) {
             CkNum norm = ck_num_add(ck_num_mul(y.a, y.a), ck_num_neg(ck_num_mul(ck_num_int(y.k), ck_num_mul(y.b, y.b))));
-            if (norm.num == 0) { ck_reject("le soluzioni scritte dividono per zero"); return y; }
+            if (ck_num_is_zero(norm)) { ck_reject("the written solutions divide by zero"); return y; }
             y = ck_surd_mul((CkSurd){y.a, ck_num_neg(y.b), y.k}, ck_surd_of(ck_num_inv(norm)));
         }
         if (node->kind == CK_DIV) return ck_surd_mul(x, y);
@@ -5830,7 +7172,7 @@ static void ck_check_endpoints(const CkNode *w) {
         if (w->b) ck_check_endpoints(w->b);
         return;
     }
-    if (ck_row_of(ck_surd_value(w->a->kind == CK_LETTER ? w->b : w->a)) < 0) ck_reject("un estremo delle soluzioni scritte non è un punto della tabella");
+    if (ck_row_of(ck_surd_value(w->a->kind == CK_LETTER ? w->b : w->a)) < 0) ck_reject("an endpoint of the written solutions is not a point of the table");
 }
 
 /* Ritorna 1 se le soluzioni scritte w valgono nella riga row. In ogni
@@ -5855,7 +7197,7 @@ static int ck_written(const CkNode *w, int row) {
     else if (ck_row_of(e) == row) side = 0;
     else {
         side = ck_surd_sign(ck_surd_add(ck_surd_of(r->value), e, 1));
-        if (side != ck_surd_sign(ck_surd_add(ck_surd_of(r->high), e, 1))) ck_reject("un estremo delle soluzioni scritte sta nell'intervallo di una radice");
+        if (side != ck_surd_sign(ck_surd_add(ck_surd_of(r->high), e, 1))) ck_reject("an endpoint of the written solutions lies in the interval of a root");
     }
     return ck_compared(w->kind, left ? side : -side);
 }
@@ -5867,9 +7209,9 @@ static CkNum ck_read_rational(void) {
     int defined = 1;
     const CkNode *node = ck_read();
     if (ck_status != CK_ACCEPTED) return ck_num_int(0);
-    if (!ck_expression_ok(node, 0) || ck_mentions(node, ck_x)) { ck_reject("certificato scritto male: numero atteso"); return ck_num_int(0); }
+    if (!ck_expression_ok(node, 0) || ck_mentions(node, ck_x)) { ck_reject("malformed certificate: number expected"); return ck_num_int(0); }
     CkNum value = ck_value_at(node, ck_num_int(0), &defined);
-    if (!defined) ck_reject("certificato scritto male: un numero divide per zero");
+    if (!defined) ck_reject("malformed certificate: a number divides by zero");
     return value;
 }
 
@@ -5877,7 +7219,7 @@ static CkNum ck_read_rational(void) {
  * scritto male. */
 static int ck_read_truth(void) {
     if (ck_word("true")) return 1;
-    if (!ck_word("false")) ck_reject("certificato scritto male: true o false attesi");
+    if (!ck_word("false")) ck_reject("malformed certificate: true or false expected");
     return 0;
 }
 
@@ -5898,31 +7240,31 @@ static void ck_check_signs(void) {
     ck_next_line();
     int named = ck_word("variable");
     ck_skip();
-    if (!named || !isalpha((unsigned char)*ck_cursor) || isalnum((unsigned char)ck_cursor[1])) { ck_reject("certificato scritto male: manca la variabile"); return; }
+    if (!named || !isalpha((unsigned char)*ck_cursor) || isalnum((unsigned char)ck_cursor[1])) { ck_reject("malformed certificate: the variable is missing"); return; }
     ck_x = *ck_cursor++;
     ck_next_line();
-    if (!ck_word("domain")) { ck_reject("certificato scritto male: manca l'insieme"); return; }
+    if (!ck_word("domain")) { ck_reject("malformed certificate: the set is missing"); return; }
     rationals = ck_word("rationals");
-    if (!rationals && !ck_word("reals")) { ck_reject("certificato scritto male: domain reals o domain rationals"); return; }
+    if (!rationals && !ck_word("reals")) { ck_reject("malformed certificate: domain reals or domain rationals"); return; }
     ck_next_line();
-    if (!ck_word("condition")) { ck_reject("certificato scritto male: manca la condizione"); return; }
+    if (!ck_word("condition")) { ck_reject("malformed certificate: the condition is missing"); return; }
     condition = ck_read();
     if (ck_status != CK_ACCEPTED) return;
-    if (!ck_condition_ok(condition, 0)) { ck_unsupported("la condizione usa qualcosa che il verificatore delle tabelle dei segni non conosce"); return; }
+    if (!ck_condition_ok(condition, 0)) { ck_unsupported("the condition uses something that the sign table checker does not know"); return; }
     ck_next_line();
-    if (!ck_word("claim")) { ck_reject("certificato scritto male: manca ciò che si afferma"); return; }
+    if (!ck_word("claim")) { ck_reject("malformed certificate: what is claimed is missing"); return; }
     claim = ck_word("forall") ? 0 : ck_word("exists") ? 1 : ck_word("solve") ? 2 : -1;
-    if (claim < 0) { ck_reject("certificato scritto male: claim forall, exists o solve"); return; }
+    if (claim < 0) { ck_reject("malformed certificate: claim forall, exists or solve"); return; }
     if (claim < 2) claimed = ck_read_truth();
 
     /* Le soluzioni scritte, che si cercano solo nei reali. */
     if (claim == 2) {
         ck_next_line();
-        if (rationals || !ck_word("solution")) { ck_reject("certificato scritto male: solve vuole i reali e le soluzioni"); return; }
+        if (rationals || !ck_word("solution")) { ck_reject("malformed certificate: solve wants the reals and the solutions"); return; }
         if (ck_word("all")) everywhere = 1;
         else if (!ck_word("none")) {
             written = ck_read();
-            if (ck_status == CK_ACCEPTED && !ck_condition_ok(written, 1)) { ck_unsupported("le soluzioni scritte usano qualcosa che il verificatore non conosce"); return; }
+            if (ck_status == CK_ACCEPTED && !ck_condition_ok(written, 1)) { ck_unsupported("the written solutions use something that the checker does not know"); return; }
         }
     }
 
@@ -5931,15 +7273,15 @@ static void ck_check_signs(void) {
         const CkNode *node = ck_read();
         size_t mark = ck_used;
         if (ck_status != CK_ACCEPTED) return;
-        if (ck_factor_count == CK_MAX_FACTORS) { ck_unsupported("troppi fattori per il verificatore"); return; }
+        if (ck_factor_count == CK_MAX_FACTORS) { ck_unsupported("too many factors for the checker"); return; }
         int plain = ck_expression_ok(node, 0);
         ck_abs_count = ck_seen_count = ck_nowhere = 0;
         if (plain) ck_collect_abs(node);
-        if (!plain || ck_abs_count) { ck_reject("certificato scritto male: un fattore non è un polinomio"); return; }
+        if (!plain || ck_abs_count) { ck_reject("malformed certificate: a factor is not a polynomial"); return; }
         CkRat value = ck_fraction(node, 0);
-        if (ck_nowhere || !ck_poly_is_constant(value.den)) { ck_reject("un fattore non è un polinomio"); return; }
+        if (ck_nowhere || !ck_poly_is_constant(value.den)) { ck_reject("a factor is not a polynomial"); return; }
         ck_uni_of(value.num, &ck_factor[ck_factor_count]);
-        if (ck_factor[ck_factor_count++].degree < 1 && ck_status == CK_ACCEPTED) { ck_reject("un fattore è un numero"); return; }
+        if (ck_factor[ck_factor_count++].degree < 1 && ck_status == CK_ACCEPTED) { ck_reject("a factor is a number"); return; }
         ck_used = mark;
     }
 
@@ -5947,23 +7289,23 @@ static void ck_check_signs(void) {
     while (ck_status == CK_ACCEPTED && !ck_word("end")) {
         CkRow *r = &ck_rows[ck_row_count];
         long long k = 0;
-        if (ck_row_count == 2 * CK_MAX_POINTS + 1) { ck_unsupported("tabella troppo lunga per il verificatore"); return; }
+        if (ck_row_count == 2 * CK_MAX_POINTS + 1) { ck_unsupported("table too long for the checker"); return; }
         memset(r, 0, sizeof *r);
         if (ck_word("interval")) r->kind = CK_INTERVAL;
         else if (ck_word("point")) r->kind = CK_POINT;
         else if (ck_word("root")) r->kind = CK_ROOT;
-        else { ck_reject("certificato scritto male: voce sconosciuta o \"end\" mancante"); return; }
-        if (r->kind == CK_ROOT && (!ck_read_integer(&k) || k < 1 || k > ck_factor_count)) { ck_reject("certificato scritto male: una radice nomina un fattore che non c'è"); return; }
+        else { ck_reject("malformed certificate: unknown entry or \"end\" missing"); return; }
+        if (r->kind == CK_ROOT && (!ck_read_integer(&k) || k < 1 || k > ck_factor_count)) { ck_reject("malformed certificate: a root names a factor that does not exist"); return; }
         r->factor = (int)k - 1;
         r->value = ck_read_rational();
         if (r->kind == CK_ROOT) r->high = ck_read_rational();
         r->claimed = ck_read_truth();
-        if ((r->kind == CK_INTERVAL) != (ck_row_count % 2 == 0)) { ck_reject("certificato scritto male: intervalli e punti devono alternarsi"); return; }
+        if ((r->kind == CK_INTERVAL) != (ck_row_count % 2 == 0)) { ck_reject("malformed certificate: intervals and points must alternate"); return; }
         ck_row_count++;
         ck_next_line();
     }
     if (ck_status != CK_ACCEPTED) return;
-    if (ck_row_count % 2 == 0) { ck_reject("certificato scritto male: la tabella deve finire con un intervallo"); return; }
+    if (ck_row_count % 2 == 0) { ck_reject("malformed certificate: the table must end with an interval"); return; }
 
     /* 12e, 12d, 12g: le righe, i polinomi della condizione, gli estremi
      * delle soluzioni scritte; poi la verità in ogni riga. */
@@ -5974,12 +7316,12 @@ static void ck_check_signs(void) {
     for (int row = 0; row < ck_row_count && ck_status == CK_ACCEPTED; row++) {
         int truth = ck_row_truth(condition, row);
         if (ck_status != CK_ACCEPTED) return;
-        if (truth != ck_rows[row].claimed) { ck_reject("in una riga la condizione non ha la verità dichiarata"); return; }
+        if (truth != ck_rows[row].claimed) { ck_reject("in a row the condition does not have the declared truth value"); return; }
 
         /* 12f. Nei razionali una riga root non conta, se la sua radice non è
          * razionale; e se lo è, il certificato doveva dirla con un punto. */
         if (rationals && ck_rows[row].kind == CK_ROOT) {
-            if (!ck_irrational(row)) ck_reject("una radice di una riga root è razionale: va scritta con una riga point");
+            if (!ck_irrational(row)) ck_reject("a root of a root row is rational: it must be written with a point row");
             continue;
         }
         all = all && truth;
@@ -5991,7 +7333,7 @@ static void ck_check_signs(void) {
     if (ck_status != CK_ACCEPTED) return;
 
     /* 12h. Il verdetto: le righe che contano coprono D (12d, 12e). */
-    if (claim == 0 ? all != claimed : claim == 1 ? some != claimed : !same) ck_reject("la tabella non dà ciò che il certificato afferma");
+    if (claim == 0 ? all != claimed : claim == 1 ? some != claimed : !same) ck_reject("the table does not give what the certificate claims");
 }
 
 /* =============================================================================
@@ -6021,6 +7363,12 @@ static void ck_check_signs(void) {
  *
  * L'intestazione "global-integral" richiede anche la regolarità in tutte
  * le variabili reali; consente estremi parametrici in qualsiasi ordine.
+ * Dopo la variabile può dichiarare dei parametri positivi, "positive n":
+ * la regolarità si chiede allora solo per n > 0, e il teorema vale solo
+ * lì. Chi scrive il certificato per un n intero da 1 in su non perde nulla:
+ * quegli n sono positivi. Allo stesso modo, dopo, dei parametri diversi da
+ * zero, "nonzero a": il teorema vale per a != 0, che è l'ipotesi dei libri
+ * per sin(a x) e x cos(a x), le cui primitive dividono per a.
  * Una derivata n-esima ha "order n base n0", con n una lettera: allora G
  * può contenere n, F no. Dopo le voci, come nel capitolo 8, possono venire
  * delle voci "brick", fattori in cui provare a scomporre gli argomenti dei
@@ -6052,6 +7400,8 @@ static void ck_check_signs(void) {
  *   - derivative, ordine n da n0: per ogni intero n >= n0, in ogni x in cui
  *     F e G(n0, x), ..., G(n, x) sono regolari, F è derivabile n volte e
  *     F^(n)(x) = G(n, x);
+ *   - derivative, "order 1 everywhere": in ogni x reale F è derivabile e
+ *     F'(x) = G(x) (13g);
  *   - antiderivative: su ogni intervallo aperto I in cui F è regolare e f è
  *     definita, le primitive di f sono esattamente le F + c, con c una
  *     costante;
@@ -6072,6 +7422,8 @@ static void ck_check_signs(void) {
  *   13e. L'intervallo [a, b]: le condizioni di esistenza, con Sturm, e il
  *        valore F(b) - F(a).
  *   13f. La lettura del certificato, e i conti di ognuno dei tre tipi.
+ *   13g. La derivata su tutta la retta, anche negli zeri degli argomenti dei
+ *        valori assoluti: il teorema del limite della derivata.
  */
 
 #define CK_MAX_UNIT 720720  /* l'unità più grande di angoli ed esponenti (13a) */
@@ -6100,7 +7452,9 @@ static void ck_check_signs(void) {
  *
  * Un argomento che non è un polinomio, u = N/M, si tratta allo stesso modo:
  * i monomi sono quelli di N, e la lettera è e^{m/(Q M)}, con M scritto con il
- * coefficiente direttivo 1; così sin(2/x) = 2 sin(1/x) cos(1/x). E un angolo
+ * coefficiente direttivo 1; così sin(2/x) = 2 sin(1/x) cos(1/x). Per e^u,
+ * prima si tolgono da m e da M le lettere comuni (ck_real_exp()), così
+ * e^{a + b/c} = e^a e^{b/c}. E un angolo
  * k pi/2 ha il seno e il coseno esatti, 0 e 1 o -1; ogni altro multiplo di pi
  * greco, come pi/6, ha una coppia di lettere sua.
  *
@@ -6162,13 +7516,13 @@ static CkPoly ck_monomial(const CkTerm *t) {
 /* Mette in *k il numero intero coef Q, allargando prima l'unità se si può;
  * ritorna 0, con il certificato non controllabile, se non ci si riesce. */
 static int ck_turns(CkNum coef, long long *k) {
-    if (ck_unit % coef.den != 0) {
-        __int128 wider = ck_unit / ck_gcd(ck_unit, coef.den) * coef.den;
-        if (!ck_learning || wider > CK_MAX_UNIT) { ck_unsupported("angoli o esponenti con denominatori che il verificatore non tratta"); return 0; }
+    if (ck_unit % ck_num_bottom(coef) != 0) {
+        __int128 wider = ck_unit / ck_gcd(ck_unit, ck_num_bottom(coef)) * ck_num_bottom(coef);
+        if (!ck_learning || wider > CK_MAX_UNIT) { ck_unsupported("angles or exponents with denominators that the checker does not handle"); return 0; }
         ck_unit = (long long)wider;
     }
-    __int128 turns = coef.num * (ck_unit / coef.den);
-    if (turns > CK_MAX_TURNS || turns < -CK_MAX_TURNS) { ck_unsupported("un angolo o un esponente troppo grande per il verificatore"); return 0; }
+    __int128 turns = ck_num_top(coef) * (ck_unit / ck_num_bottom(coef));
+    if (turns > CK_MAX_TURNS || turns < -CK_MAX_TURNS) { ck_unsupported("an angle or an exponent too large for the checker"); return 0; }
     *k = (long long)turns;
     return 1;
 }
@@ -6207,12 +7561,12 @@ static void ck_condition(CkRat r, int positive, int certain) {
     CkPoly p = positive ? ck_poly_mul(r.num, r.den) : r.num;
     if (!ck_recording) return;
     if (ck_poly_is_constant(p)) {
-        int holds = p.count > 0 && (!positive || p.term[0].coef.num > 0);
-        if (!holds && certain) ck_reject("la funzione non è definita in nessun punto dell'intervallo");
-        else if (!holds) ck_unsupported("non so stabilire che la funzione integranda e la primitiva sono definite su tutto l'intervallo");
+        int holds = p.count > 0 && (!positive || ck_num_sign(p.term[0].coef) > 0);
+        if (!holds && certain) ck_reject("the function is not defined at any point of the interval");
+        else if (!holds) ck_unsupported("cannot establish that the integrand and the antiderivative are defined on the whole interval");
         return;
     }
-    if (ck_condition_count == CK_MAX_DIVISORS) { ck_unsupported("troppe condizioni di esistenza per il verificatore"); return; }
+    if (ck_condition_count == CK_MAX_DIVISORS) { ck_unsupported("too many domain conditions for the checker"); return; }
     ck_conditions[ck_condition_count++] = (CkCondition){p, positive, certain};
 }
 
@@ -6226,15 +7580,35 @@ static CkRat ck_rat_monic(CkRat u) {
 }
 
 /* Ritorna e^u: vedi 13a. Con u = N/M, ogni monomio m di N dà la lettera
- * e^{m/(Q M)}, alla potenza intera c Q. */
+ * e^{m/(Q M)}, alla potenza intera c Q.
+ *
+ * Prima si tolgono da m e da M le lettere che hanno in comune: se g è il
+ * monomio più grande che divide m e ogni termine di M, la lettera è
+ * e^{(m/g)/(Q M/g)}. Il valore è lo stesso, perché m/M = (m/g)/(M/g) dove
+ * M non è zero, cioè dove u è definito (il divisore M è già annotato da
+ * chi ha calcolato u). Serve perché la somma porta i monomi a un
+ * denominatore comune: in t + v/n il termine t diventa n t / n, e senza
+ * questo passo e^{nt/(Qn)} ed e^{t/Q}, la stessa quantità, sarebbero due
+ * lettere diverse. Dividere tutti i termini di M per lo stesso monomio ne
+ * conserva l'ordine, quindi M/g è ancora monico. */
 static CkRat ck_real_exp(CkRat u) {
     CkRat result = ck_rat_int(1);
     u = ck_rat_monic(u);
     for (int i = 0; i < u.num.count && ck_status == CK_ACCEPTED; i++) {
         long long k;
         if (!ck_turns(u.num.term[i].coef, &k)) break;
-        CkPoly below = ck_poly_mul(u.den, ck_poly_number(ck_num_int(ck_unit)));
-        result = ck_rat_mul(result, ck_rat_raise(ck_var_real(CK_VAR_E, ck_monomial(&u.num.term[i]), below, 0), k));
+        CkTerm top = u.num.term[i], *rest = ck_alloc(sizeof *rest * (size_t)u.den.count);
+        if (ck_status != CK_ACCEPTED) break;
+        memcpy(rest, u.den.term, sizeof *rest * (size_t)u.den.count);
+        for (int w = 0; w < CK_MAX_VARS; w++) {
+            int common = top.e[w];
+            for (int j = 0; j < u.den.count; j++)
+                if (rest[j].e[w] < common) common = rest[j].e[w];
+            top.e[w] = (signed char)(top.e[w] - common);
+            for (int j = 0; j < u.den.count; j++) rest[j].e[w] = (signed char)(rest[j].e[w] - common);
+        }
+        CkPoly below = ck_poly_mul((CkPoly){u.den.count, rest}, ck_poly_number(ck_num_int(ck_unit)));
+        result = ck_rat_mul(result, ck_rat_raise(ck_var_real(CK_VAR_E, ck_monomial(&top), below, 0), k));
     }
     return result;
 }
@@ -6261,8 +7635,8 @@ static CkPoly ck_real_trig(CkRat u, int cosine) {
         /* Un multiplo di pi greco: k pi/2 con i valori esatti, ogni altro con
          * la sua coppia di lettere. */
         if (pi >= 0 && ck_poly_equal(m, ck_poly_variable(pi))) {
-            if (half.den == 1) {
-                int quarter = (int)(((half.num % 4) + 4) % 4);
+            if (ck_num_is_int(half)) {
+                int quarter = (int)(((ck_num_top(half) % 4) + 4) % 4);
                 ts = ck_poly_number(ck_num_int(quarter == 1 ? 1 : quarter == 3 ? -1 : 0));
                 tc = ck_poly_number(ck_num_int(quarter == 0 ? 1 : quarter == 2 ? -1 : 0));
             } else {
@@ -6298,10 +7672,10 @@ static CkRat ck_real_atan(CkRat u) {
     u = ck_rat_plain(u);
     if (ck_poly_is_constant(u.num) && ck_poly_is_constant(u.den)) {
         CkNum value = u.num.count ? u.num.term[0].coef : ck_num_int(0);
-        if (value.num == 0) return ck_rat_int(0);
-        if (value.den == 1 && (value.num == 1 || value.num == -1)) {
+        if (ck_num_is_zero(value)) return ck_rat_int(0);
+        if (ck_num_same(value, ck_num_int(1)) || ck_num_same(value, ck_num_int(-1))) {
             CkPoly pi = ck_poly_variable(ck_var_real(CK_VAR_PI, (CkPoly){0, NULL}, (CkPoly){0, NULL}, 0));
-            return ck_rat_poly(ck_poly_mul(pi, ck_poly_number(ck_num_make(value.num, 4))));
+            return ck_rat_poly(ck_poly_mul(pi, ck_poly_number(ck_num_make(ck_num_top(value), 4))));
         }
     }
     return ck_rat_poly(ck_poly_variable(ck_var_real(CK_VAR_ATAN, u.num, u.den, 0)));
@@ -6358,15 +7732,15 @@ static _Thread_local int ck_hinting;  /* 1 mentre si calcolano le voci brick */
  * non vale zero dove l'espressione è regolare: la potenza negativa non è una
  * condizione da annotare. */
 static CkRat ck_real_root(CkRat u, long long m, const CkNode *tree, long long power) {
-    if (ck_hinting) { ck_unsupported("una voce brick contiene una radice"); return ck_rat_int(0); }
+    if (ck_hinting) { ck_unsupported("a brick entry contains a root"); return ck_rat_int(0); }
     u = ck_rat_plain(u);
     if (ck_poly_is_constant(u.num) && ck_poly_is_constant(u.den)) {
         CkNum value = u.num.count ? u.num.term[0].coef : ck_num_int(0);
-        __int128 top, bottom, size = value.num < 0 ? -value.num : value.num;
-        if (value.num < 0 && m % 2 == 0) { ck_reject("il certificato contiene la radice di indice pari di un numero negativo"); return ck_rat_int(0); }
-        if (ck_exact_root(size, m, &top) && ck_exact_root(value.den, m, &bottom)) {
-            if (top == 0 && power < 0) { ck_reject("il certificato divide per zero"); return ck_rat_int(0); }
-            return ck_rat_power(ck_rat_poly(ck_poly_number(ck_num_make(value.num < 0 ? -top : top, bottom))), power);
+        __int128 top, bottom, size = ck_num_sign(value) < 0 ? -ck_num_top(value) : ck_num_top(value);
+        if (ck_num_sign(value) < 0 && m % 2 == 0) { ck_reject("the certificate contains an even-index root of a negative number"); return ck_rat_int(0); }
+        if (ck_exact_root(size, m, &top) && ck_exact_root(ck_num_bottom(value), m, &bottom)) {
+            if (top == 0 && power < 0) { ck_reject("the certificate divides by zero"); return ck_rat_int(0); }
+            return ck_rat_power(ck_rat_poly(ck_poly_number(ck_num_make(ck_num_sign(value) < 0 ? -top : top, bottom))), power);
         }
     }
 
@@ -6374,12 +7748,12 @@ static CkRat ck_real_root(CkRat u, long long m, const CkNode *tree, long long po
     int i = 0;
     while (i < ck_root_unit_count && !ck_same(ck_root_units[i].tree, tree)) i++;
     if (i == ck_root_unit_count) {
-        if (!ck_learning || i == CK_MAX_BRICKS) { ck_unsupported("radici che il verificatore non sa ricondurre a una sola"); return ck_rat_int(0); }
+        if (!ck_learning || i == CK_MAX_BRICKS) { ck_unsupported("roots that the checker cannot reduce to a single one"); return ck_rat_int(0); }
         ck_root_units[ck_root_unit_count++] = (CkRootUnit){tree, m};
     }
     long long unit = ck_root_units[i].unit;
     if (unit % m != 0) {
-        if (!ck_learning || unit / ck_gcd(unit, m) * m > CK_MAX_UNIT) { ck_unsupported("radici che il verificatore non sa ricondurre a una sola"); return ck_rat_int(0); }
+        if (!ck_learning || unit / ck_gcd(unit, m) * m > CK_MAX_UNIT) { ck_unsupported("roots that the checker cannot reduce to a single one"); return ck_rat_int(0); }
         unit = ck_root_units[i].unit = unit / (long long)ck_gcd(unit, m) * m;
     }
     return ck_rat_raise(ck_var_real(CK_VAR_ROOT, u.num, u.den, unit), unit / m * power);
@@ -6397,7 +7771,7 @@ static CkRat ck_real_eval(const CkNode *node) {
         /* La scelta dei segni in corso (ck_calculus_pass()). */
         int i = 0;
         while (i < ck_abs_count && !ck_same(ck_abs[i], node)) i++;
-        if (i == ck_abs_count) { ck_unsupported("il valore assoluto in un integrale definito si calcola solo dentro l'argomento di un logaritmo"); return ck_rat_int(0); }
+        if (i == ck_abs_count) { ck_unsupported("the absolute value in a definite integral is computed only inside the argument of a logarithm"); return ck_rat_int(0); }
         base = ck_eval(node->a);
         return ck_abs_pattern >> i & 1 ? ck_rat_add(ck_rat_int(0), base, 1) : base;
     }
@@ -6415,7 +7789,7 @@ static CkRat ck_real_eval(const CkNode *node) {
          * negativo, esattamente dove lo è B^k. */
         long long m = node->a->value, k = 1;
         const CkNode *radicand = node->b;
-        if (node->a->kind != CK_NUMBER || m < 2 || m > CK_MAX_ROOT) { ck_unsupported("radice con un indice che il verificatore non tratta"); return ck_rat_int(0); }
+        if (node->a->kind != CK_NUMBER || m < 2 || m > CK_MAX_ROOT) { ck_unsupported("root with an index that the checker does not handle"); return ck_rat_int(0); }
         if (radicand->kind == CK_POW && radicand->b->kind == CK_NUMBER && radicand->b->value >= 1 && radicand->b->value <= CK_MAX_TURNS && (m % 2 || radicand->b->value % 2)) {
             k = radicand->b->value;
             radicand = radicand->a;
@@ -6450,8 +7824,8 @@ static CkRat ck_real_eval(const CkNode *node) {
         exponent = ck_rat_plain(exponent);
         if (ck_poly_is_constant(exponent.num) && ck_poly_is_constant(exponent.den)) {
             CkNum q = exponent.num.term[0].coef;
-            if (q.den > CK_MAX_ROOT || q.num > CK_MAX_TURNS || q.num < -CK_MAX_TURNS) { ck_unsupported("una potenza che il verificatore non tratta"); return ck_rat_int(0); }
-            return ck_real_root(base, (long long)q.den, node->a, (long long)q.num);
+            if (ck_num_bottom(q) > CK_MAX_ROOT || ck_num_top(q) > CK_MAX_TURNS || ck_num_top(q) < -CK_MAX_TURNS) { ck_unsupported("a power that the checker does not handle"); return ck_rat_int(0); }
+            return ck_real_root(base, (long long)ck_num_bottom(q), node->a, (long long)ck_num_top(q));
         }
         int recording = ck_recording;
         ck_recording = 0;
@@ -6502,7 +7876,7 @@ static CkRat ck_real_eval(const CkNode *node) {
  * già calcolata. Si ricalcolano a ogni valutazione del certificato. */
 static _Thread_local CkRat ck_dvar[CK_MAX_VARS];
 static _Thread_local unsigned ck_derived;
-_Static_assert(CK_MAX_VARS <= 32, "ck_derived ha un bit per ogni indeterminata");
+_Static_assert(CK_MAX_VARS <= 32, "ck_derived has one bit for each indeterminate");
 
 /* Il prototipo è in avanti perché la derivata di una lettera chiede quella
  * del suo argomento, e quella di un polinomio le derivate delle lettere. */
@@ -6552,7 +7926,7 @@ static CkRat ck_var_derivative(int v) {
         d = ck_rat_int(x.name == ck_dx);
         break;
     case CK_VAR_BIG:
-        if (ck_mentions(x.node->c, ck_dx)) ck_unsupported("la derivata di una somma o di un prodotto il cui termine dipende dalla variabile");
+        if (ck_mentions(x.node->c, ck_dx)) ck_unsupported("the derivative of a sum or of a product whose term depends on the variable");
         break;
     case CK_VAR_EXP: case CK_VAR_LN:
         if (x.prime) break;
@@ -6739,8 +8113,8 @@ static void ck_calculus_zero(CkRat difference, const char *wrong) {
     CkPoly top = ck_reduce(difference.num, 1);
     if (ck_status != CK_ACCEPTED || top.count == 0) return;
     if (ck_abs_count == 0 && ck_certainly_nonzero(top)) ck_reject(wrong);
-    else if (ck_abs_count) ck_unsupported("non so stabilire che la differenza è zero: una scelta dei segni dei valori assoluti, che può non capitare in nessun punto, non la annulla");
-    else ck_unsupported("non so stabilire che la differenza è zero: le funzioni trascendenti e le radici possono avere relazioni che il verificatore non conosce");
+    else if (ck_abs_count) ck_unsupported("cannot establish that the difference is zero: a choice of the signs of the absolute values, which may occur at no point, does not cancel it");
+    else ck_unsupported("cannot establish that the difference is zero: transcendental functions and roots may have relations that the checker does not know");
 }
 
 /* 13e. L'INTERVALLO [a, b]
@@ -6798,7 +8172,7 @@ static int ck_endpoint(CkRat value, CkNum *low, CkNum *high) {
     static const long long bounds[3][4] = {{1, 1, 1, 1}, {333, 106, 355, 113}, {2718, 1000, 2719, 1000}};
     CkNum c[3] = {ck_num_int(0), ck_num_int(0), ck_num_int(0)};
     value = ck_rat_plain(value);
-    if (!ck_poly_is_constant(value.den)) { ck_unsupported("un estremo che il verificatore non sa confrontare"); return 0; }
+    if (!ck_poly_is_constant(value.den)) { ck_unsupported("an endpoint that the checker cannot compare"); return 0; }
     for (int i = 0; i < value.num.count; i++) {
         /* Quale dei tre: nessuna lettera, pi greco, o e. */
         const CkTerm *t = &value.num.term[i];
@@ -6806,9 +8180,9 @@ static int ck_endpoint(CkRat value, CkNum *low, CkNum *high) {
         for (int v = 0; v < ck_var_count; v++) {
             const CkVar *x = &ck_vars[v];
             if (!t->e[v]) continue;
-            int euler = x->kind == CK_VAR_E && ck_poly_is_constant(x->base) && ck_poly_is_constant(x->below) && x->base.count && x->base.term[0].coef.num == 1 &&
-                        x->base.term[0].coef.den == 1 && t->e[v] == x->below.term[0].coef.num;
-            if (which || !(euler || (x->kind == CK_VAR_PI && t->e[v] == 1))) { ck_unsupported("un estremo che il verificatore non sa confrontare"); return 0; }
+            int euler = x->kind == CK_VAR_E && ck_poly_is_constant(x->base) && ck_poly_is_constant(x->below) && x->base.count && ck_num_top(x->base.term[0].coef) == 1 &&
+                        ck_num_is_int(x->base.term[0].coef) && t->e[v] == ck_num_top(x->below.term[0].coef);
+            if (which || !(euler || (x->kind == CK_VAR_PI && t->e[v] == 1))) { ck_unsupported("an endpoint that the checker cannot compare"); return 0; }
             which = euler ? 2 : 1;
         }
         c[which] = t->coef;
@@ -6824,7 +8198,7 @@ static int ck_endpoint(CkRat value, CkNum *low, CkNum *high) {
         *low = ck_num_add(*low, order ? first : second);
         *high = ck_num_add(*high, order ? second : first);
     }
-    return c[1].num == 0 && c[2].num == 0;
+    return ck_num_is_zero(c[1]) && ck_num_is_zero(c[2]);
 }
 
 /* Controlla che il numero scritto da node (il valore V o un estremo, senza
@@ -6862,12 +8236,12 @@ static void ck_real_number(const CkNode *node) {
     CkNum low, high;
     ck_endpoint(ck_eval(argument), &low, &high);
     if (ck_status != CK_ACCEPTED) return;
-    int positive = low.num > 0, negative = high.num < 0, zero = low.num == 0 && high.num == 0;
+    int positive = ck_num_sign(low) > 0, negative = ck_num_sign(high) < 0, zero = ck_num_is_zero(low) && ck_num_is_zero(high);
     int holds = need == 1 ? positive : need == 2 ? positive || negative : positive || zero;
     int fails = need == 1 ? negative || zero : need == 2 ? zero : negative;
     if (holds) return;
-    if (fails && strict) ck_reject("il valore o un estremo dell'integrale non è un numero reale");
-    else ck_unsupported("non so stabilire che il valore o un estremo dell'integrale è un numero reale");
+    if (fails && strict) ck_reject("the value or an endpoint of the integral is not a real number");
+    else ck_unsupported("cannot establish that the value or an endpoint of the integral is a real number");
 }
 
 /* Controlla che ogni condizione annotata valga su [low, high], come in
@@ -6879,14 +8253,14 @@ static void ck_check_interval(CkNum low, CkNum high, int exact) {
         int plain = 1;
         for (int v = 1; v < ck_var_count; v++)
             if (ck_poly_uses(c.p, v)) plain = 0;
-        if (!plain) { ck_unsupported("non so stabilire che la funzione è definita su tutto l'intervallo: una condizione di esistenza non è un polinomio in x"); return; }
+        if (!plain) { ck_unsupported("cannot establish that the function is defined on the whole interval: a domain condition is not a polynomial in x"); return; }
         ck_uni_of(c.p, &u);
         if (ck_status != CK_ACCEPTED) return;
         int at_low = ck_num_sign(ck_uni_at(&u, low)), at_high = ck_num_sign(ck_uni_at(&u, high));
         int holds = at_low != 0 && at_high != 0 && (ck_num_cmp(low, high) == 0 || ck_roots(&u, &low, &high) == 0) && (!c.positive || at_low > 0);
         if (ck_status != CK_ACCEPTED || holds) continue;
-        if (exact && c.certain) ck_reject("la funzione integranda o la primitiva non è definita in un punto dell'intervallo di integrazione");
-        else ck_unsupported("non so stabilire che la funzione integranda e la primitiva sono definite su tutto l'intervallo");
+        if (exact && c.certain) ck_reject("the integrand or the antiderivative is not defined at a point of the interval of integration");
+        else ck_unsupported("cannot establish that the integrand and the antiderivative are defined on the whole interval");
     }
 }
 
@@ -6894,32 +8268,86 @@ static void ck_check_interval(CkNum low, CkNum high, int exact) {
  * le possibilità consentite. Lo zero della maschera segnala dominio incerto. */
 enum { CK_NEGATIVE_BIT=1, CK_ZERO_BIT=2, CK_POSITIVE_BIT=4, CK_ALL_SIGNS=7 };
 
+/* Le lettere che il certificato global-integral in corso dichiara positive
+ * (voce "positive", 13e): per ck_global_signs() hanno il solo segno +; e
+ * quelle che dichiara diverse da zero (voce "nonzero"): i segni - e +.
+ * Vuote fuori da ck_check_calculus(), che le riempie e il cui chiamante le
+ * svuota: un altro certificato non deve trovarci lettere di questo. */
+enum { CK_MAX_POSITIVE = 8 };
+static _Thread_local char ck_positive[CK_MAX_POSITIVE + 1], ck_nonzero[CK_MAX_POSITIVE + 1];
+
+/* Ritorna 1 se e è un esponente razionale costante scritto, p/q o -(p/q),
+ * con q diverso da zero. */
+static int ck_constant_fraction(const CkNode *e) {
+    if (e->kind == CK_NEG) e = e->a;
+    return e->kind == CK_DIV && e->a->kind == CK_NUMBER && e->b->kind == CK_NUMBER && e->b->value != 0;
+}
+
 /* Regolarità su tutto lo spazio reale con insieme dei segni possibili:
  * il bit 1<<(s+1) rappresenta il segno s=-1,0,1. La maschera vuota dice
  * che manca la garanzia di dominio. Una somma di termini non negativi
  * con almeno uno positivo è positiva: questo certifica ad esempio un
- * denominatore 1+x^2 senza cancellare un eventuale polo nei sottoalberi. */
-static int ck_global_regular(const CkNode *node) {
+ * denominatore 1+x^2 senza cancellare un eventuale polo nei sottoalberi.
+ * Con kinks il valore assoluto è ammesso: allora la maschera dice che
+ * node è definita, e continua, ovunque, non che è regolare (13g).
+ *
+ * Lo spazio è quello di tutte le lettere reali, tranne quelle dichiarate
+ * positive (ck_positive), che variano tra i reali positivi, e quelle
+ * dichiarate diverse da zero (ck_nonzero), che variano tra i reali non
+ * nulli. Una lettera diversa da zero ha i segni - e +: 1/a e 1/a^2 sono
+ * regolari dove a != 0, a - 1 no (ha tutti i segni), la radice quadrata di a
+ * nemmeno (vuole a > 0). Il conto delle maschere non cambia: i segni
+ * possibili di ogni sottoespressione, per ogni punto dello spazio ristretto,
+ * stanno nella sua maschera, e un denominatore senza il segno 0 non si
+ * annulla in nessun punto dello spazio. Radici,
+ * logaritmi e potenze a esponente frazionario sono regolari dove il loro
+ * argomento ha il segno che serve per tutto lo spazio:
+ *   - la radice di indice pari vuole il radicando sempre positivo, ed è
+ *     positiva; quella di indice dispari il radicando mai zero (dove vale
+ *     zero non è derivabile), e ne ha il segno;
+ *   - ln a vuole a sempre positivo, ln|a| vuole a mai zero: il valore può
+ *     avere ogni segno;
+ *   - a^{p/q}, con l'esponente frazionario scritto, vuole a sempre
+ *     positivo (così la definisce il capitolo 13), ed è positiva. */
+static int ck_global_signs(const CkNode *node, int kinks) {
     if (!node) return 0;
     switch (node->kind) {
     case CK_NUMBER: return node->value < 0 ? CK_NEGATIVE_BIT : node->value ? CK_POSITIVE_BIT : CK_ZERO_BIT;
-    case CK_LETTER: return CK_ALL_SIGNS;
+    case CK_LETTER:
+        if (node->name && strchr(ck_positive, node->name)) return CK_POSITIVE_BIT;
+        return node->name && strchr(ck_nonzero, node->name) ? CK_NEGATIVE_BIT | CK_POSITIVE_BIT : CK_ALL_SIGNS;
+    case CK_RADICAL: {
+        int inner = ck_global_signs(node->b, kinks);
+        if (node->a->kind != CK_NUMBER || !inner || (inner & CK_ZERO_BIT)) return 0;
+        if (node->a->value % 2 == 0) return inner == CK_POSITIVE_BIT ? CK_POSITIVE_BIT : 0;
+        return inner;
+    }
+    case CK_LN: return ck_global_signs(node->a, kinks) == CK_POSITIVE_BIT ? CK_ALL_SIGNS : 0;
+    case CK_LNABS: {
+        int inner = ck_global_signs(node->a, kinks);
+        return inner && !(inner & CK_ZERO_BIT) ? CK_ALL_SIGNS : 0;
+    }
     case CK_PI: return CK_POSITIVE_BIT;
-    case CK_SIN: case CK_COS: case CK_ATAN: return ck_global_regular(node->a) ? CK_ALL_SIGNS : 0;
-    case CK_EXP: return ck_global_regular(node->a) ? CK_POSITIVE_BIT : 0;
+    case CK_SIN: case CK_COS: case CK_ATAN: return ck_global_signs(node->a, kinks) ? CK_ALL_SIGNS : 0;
+    case CK_EXP: return ck_global_signs(node->a, kinks) ? CK_POSITIVE_BIT : 0;
+    case CK_ABS: {
+        int inner = kinks ? ck_global_signs(node->a, kinks) : 0;
+        return inner ? (inner & CK_ZERO_BIT) | ((inner & (CK_NEGATIVE_BIT | CK_POSITIVE_BIT)) ? CK_POSITIVE_BIT : 0) : 0;
+    }
     case CK_POW: {
         long long exponent;
-        if (!ck_exponent(node->b,&exponent)) return 0;
-        int base = ck_global_regular(node->a);
+        if (!ck_exponent(node->b,&exponent))
+            return ck_constant_fraction(node->b) && ck_global_signs(node->a, kinks) == CK_POSITIVE_BIT ? CK_POSITIVE_BIT : 0;
+        int base = ck_global_signs(node->a, kinks);
         if (!base || (exponent < 0 && (base & CK_ZERO_BIT))) return 0;
         if (!exponent) return CK_POSITIVE_BIT;
         if (exponent % 2) return base;
         return (base & CK_ZERO_BIT) | ((base & (CK_NEGATIVE_BIT | CK_POSITIVE_BIT)) ? CK_POSITIVE_BIT : 0);
     }
     case CK_NEG: case CK_ADD: case CK_SUB: case CK_MUL: case CK_DIV: {
-        int left = ck_global_regular(node->a);
+        int left = ck_global_signs(node->a, kinks);
         if (node->kind == CK_NEG) return ((left & CK_NEGATIVE_BIT) << 2) | (left & CK_ZERO_BIT) | ((left & CK_POSITIVE_BIT) >> 2);
-        int right = ck_global_regular(node->b), result = 0;
+        int right = ck_global_signs(node->b, kinks), result = 0;
         if (!left || !right || (node->kind == CK_DIV && (right & CK_ZERO_BIT))) return 0;
         for (int a=-1; a<=1; a++) if (left & (1 << (a+1))) {
             for (int b=-1; b<=1; b++) if (right & (1 << (b+1))) {
@@ -6939,6 +8367,12 @@ static int ck_global_regular(const CkNode *node) {
     }
 }
 
+/* La maschera dei segni di node quando è regolare su tutto lo spazio reale,
+ * senza valori assoluti: vedi ck_global_signs(). */
+static int ck_global_regular(const CkNode *node) {
+    return ck_global_signs(node, 0);
+}
+
 /* 13f. LA LETTURA E I CONTI
  *
  * Il certificato si calcola tre volte, come quelli di induzione (capitolo
@@ -6952,6 +8386,7 @@ typedef struct {
     int global;             /* 1 se il certificato richiede regolarità su tutto lo spazio dei parametri */
     char order_letter;      /* derivative: la lettera n dell'ordine, o 0 */
     long long order;        /* derivative: l'ordine k, o il caso base n0 */
+    int everywhere;         /* derivative: 1 con "order 1 everywhere", la derivata su tutta la retta (13g) */
     const CkNode *function; /* F: la funzione da derivare, o la primitiva */
     const CkNode *claim;    /* G: la derivata affermata, o la funzione integranda */
     const CkNode *lower, *upper, *value;  /* integral: a, b e V */
@@ -6989,21 +8424,91 @@ static void ck_calculus_identity(const CkCalculus *cert, int final) {
         ck_numeric = 1;
         ck_point = cert->order;
         CkRat start = ck_derivative_times(ck_eval(cert->function), cert->order), formula = ck_eval(cert->claim);
-        if (final) ck_calculus_zero(ck_rat_add(start, formula, 1), "nel caso base la derivata calcolata dal verificatore non è la formula");
+        if (final) ck_calculus_zero(ck_rat_add(start, formula, 1), "in the base case the derivative computed by the checker is not the formula");
         ck_numeric = 0;
         CkRat slope = ck_derivative_times(ck_eval(cert->claim), 1);
         ck_shift = 1;
         CkRat next = ck_eval(cert->claim);
         ck_shift = 0;
-        if (final) ck_calculus_zero(ck_rat_add(slope, next, 1), "la derivata della formula per n non è la formula per n + 1");
+        if (final) ck_calculus_zero(ck_rat_add(slope, next, 1), "the derivative of the formula for n is not the formula for n + 1");
         return;
     }
     ck_recording = cert->kind == 2;
     CkRat function = ck_eval(cert->function), claim = ck_eval(cert->claim);
     ck_recording = 0;
     CkRat derivative = ck_derivative_times(function, cert->kind == 0 ? cert->order : 1);
-    if (final) ck_calculus_zero(ck_rat_add(derivative, claim, 1), cert->kind == 0 ? "la derivata calcolata dal verificatore non è quella del certificato"
-                                                                                   : "la derivata della primitiva non è la funzione integranda");
+    if (final) ck_calculus_zero(ck_rat_add(derivative, claim, 1), cert->kind == 0 ? "the derivative computed by the checker is not the one in the certificate"
+                                                                                   : "the derivative of the antiderivative is not the integrand");
+}
+
+/* 13g. LA DERIVATA SU TUTTA LA RETTA
+ *
+ * L'identità F' = G, controllata come sopra, vale dove F è regolare: dove
+ * un argomento di un valore assoluto di F vale zero non dice nulla, e in
+ * quei punti F può non essere derivabile (|x| in 0). Ma x|x| in 0 lo è, con
+ * derivata 0 = 2|0|. "order 1 everywhere" afferma F'(x) = G(x) in ogni x
+ * reale, e lo si accetta per un teorema.
+ *
+ * Teorema (del limite della derivata). Sia F continua su R, derivabile
+ * fuori da un insieme finito Z con F' = G, e G continua su R. Allora F è
+ * derivabile in ogni punto di R, e F' = G.
+ * Dimostrazione. Sia c in Z, e h != 0 tanto piccolo che tra c e c + h non
+ * ci siano altri punti di Z. F è continua su [c, c + h] e derivabile
+ * all'interno: per il teorema di Lagrange (F(c + h) - F(c)) / h = G(xi)
+ * per un xi strettamente tra c e c + h. Quando h tende a 0, xi tende a c e
+ * G(xi) tende a G(c), perché G è continua: il rapporto incrementale ha
+ * limite G(c). []
+ *
+ * Le ipotesi si controllano così, per ogni valore dei parametri:
+ *
+ *   - F e G definite in ogni x reale, e continue: ck_global_signs() con il
+ *     valore assoluto ammette solo numeri, lettere, pi greco, somme,
+ *     prodotti, quozienti con il divisore di sicuro diverso da zero, potenze
+ *     intere, e^u, seno, coseno, arcotangente e valore assoluto, funzioni
+ *     continue dove sono definite; niente radici e logaritmi;
+ *   - Z finito: dove F è definita, non è regolare solo dove un argomento u
+ *     di un suo valore assoluto vale zero (13b). Ogni u deve essere una
+ *     frazione di polinomi nella sola variabile, senza valori assoluti
+ *     dentro, con il numeratore diverso dal polinomio nullo: ha un numero
+ *     finito di zeri. Un parametro in u è escluso: |a x| con a = 0 è nullo
+ *     ovunque;
+ *   - F' = G fuori da Z: è il teorema del certificato derivative di ordine
+ *     1, già controllato, perché fuori da Z F è regolare e G è definita.
+ *
+ * Solo il primo ordine: per una derivata seconda servirebbe il teorema
+ * anche per F', che i conti non hanno scritto. */
+
+/* Ritorna 1 se in node compare un valore assoluto. */
+static int ck_has_abs(const CkNode *node) {
+    return node && (node->kind == CK_ABS || ck_has_abs(node->a) || ck_has_abs(node->b) || ck_has_abs(node->c));
+}
+
+/* 13g. Annota la non controllabilità se l'argomento di un valore assoluto di
+ * node non ha di sicuro un numero finito di zeri: vedi sopra. */
+static void ck_isolated_kinks(const CkNode *node) {
+    if (!node || ck_status != CK_ACCEPTED) return;
+    ck_isolated_kinks(node->a);
+    ck_isolated_kinks(node->b);
+    ck_isolated_kinks(node->c);
+    if (node->kind != CK_ABS) return;
+    int plain = !ck_has_abs(node->a);
+    CkRat u = plain ? ck_eval(node->a) : (CkRat){0};
+    plain = plain && ck_status == CK_ACCEPTED && u.num.count > 0;
+    for (int v = 1; v < ck_var_count && plain; v++) plain = !ck_poly_uses(u.num, v) && !ck_poly_uses(u.den, v);
+    if (plain || ck_status != CK_ACCEPTED) return;
+    ck_unsupported("cannot establish that the zeros of the argument of an absolute value are isolated: it is not a nonzero "
+                   "rational function of the variable alone");
+}
+
+/* 13g. Controlla le ipotesi del teorema per il certificato cert, che ha già
+ * superato l'identità F' = G. */
+static void ck_check_everywhere(const CkCalculus *cert) {
+    if (cert->order != 1 || cert->order_letter) { ck_unsupported("the whole real line is certified only for a first derivative"); return; }
+    if (!ck_global_signs(cert->function, 1) || !ck_global_signs(cert->claim, 1)) {
+        ck_unsupported("cannot establish that the function and the derivative are defined at every real x");
+        return;
+    }
+    ck_isolated_kinks(cert->function);
 }
 
 /* Fa i conti del certificato cert; con final = 0 è una valutazione di prova,
@@ -7039,7 +8544,7 @@ static void ck_calculus_pass(const CkCalculus *cert, int final) {
     for (int i = 0; i < cert->bricks && ck_status == CK_ACCEPTED; i++) {
         CkRat brick = ck_eval(cert->brick[i]);
         CkNum lead;
-        if (!ck_poly_is_constant(brick.den) || ck_poly_is_constant(brick.num)) { ck_reject("una voce brick non è un polinomio non costante"); return; }
+        if (!ck_poly_is_constant(brick.den) || ck_poly_is_constant(brick.num)) { ck_reject("a brick entry is not a nonconstant polynomial"); return; }
         ck_bricks[ck_brick_count++] = ck_poly_monic(brick.num, &lead);
     }
     ck_hinting = 0;
@@ -7055,6 +8560,7 @@ static void ck_calculus_pass(const CkCalculus *cert, int final) {
         ck_calculus_identity(cert, final);
     }
     ck_abs_pattern = 0;
+    if (cert->everywhere && final && ck_status == CK_ACCEPTED) ck_check_everywhere(cert);
     if (cert->kind != 2 || ck_status != CK_ACCEPTED) return;
 
     /* 13e. Gli estremi, le condizioni su [a, b], il valore. */
@@ -7062,7 +8568,7 @@ static void ck_calculus_pass(const CkCalculus *cert, int final) {
     if (!(ck_global_regular(cert->function) && ck_global_regular(cert->claim) &&
           ck_global_regular(cert->lower) && ck_global_regular(cert->upper) && ck_global_regular(cert->value))) {
         if (cert->global) {
-            ck_unsupported("non è stabilita la regolarità su tutto lo spazio dei parametri");
+            ck_unsupported("regularity on the whole parameter space is not established");
             return;
         }
         CkNum low[2], high[2];
@@ -7077,13 +8583,13 @@ static void ck_calculus_pass(const CkCalculus *cert, int final) {
         ck_real_number(cert->value);
     }
     CkRat gap = ck_rat_add(ck_eval_at(cert->function, upper), ck_eval_at(cert->function, lower), 1);
-    if (final && ck_status == CK_ACCEPTED) ck_calculus_zero(ck_rat_add(ck_eval(cert->value), gap, 1), "il valore dell'integrale non è F(b) - F(a)");
+    if (final && ck_status == CK_ACCEPTED) ck_calculus_zero(ck_rat_add(ck_eval(cert->value), gap, 1), "the value of the integral is not F(b) - F(a)");
 }
 
 /* Legge la voce word, seguita da un'espressione, e ne ritorna l'albero. */
 static const CkNode *ck_read_voice(const char *word) {
     ck_next_line();
-    if (!ck_word(word)) { ck_reject("certificato scritto male: una voce manca o è fuori posto"); return NULL; }
+    if (!ck_word(word)) { ck_reject("malformed certificate: an entry is missing or misplaced"); return NULL; }
     return ck_read();
 }
 
@@ -7102,21 +8608,48 @@ static void ck_check_calculus(int kind) {
     ck_next_line();
     int named = ck_word("variable");
     ck_skip();
-    if (!named || !isalpha((unsigned char)*ck_cursor) || isalnum((unsigned char)ck_cursor[1])) { ck_reject("certificato scritto male: manca la variabile"); return; }
+    if (!named || !isalpha((unsigned char)*ck_cursor) || isalnum((unsigned char)ck_cursor[1])) { ck_reject("malformed certificate: the variable is missing"); return; }
     ck_dx = *ck_cursor++;
+
+    /* 13e. In un global-integral, le lettere dichiarate positive o diverse
+     * da zero: le righe "positive n m" e "nonzero a b", facoltative, in
+     * quest'ordine, ciascuna al più una volta. Non la variabile
+     * d'integrazione: F deve essere regolare su tutto [a, b], anche dove
+     * x <= 0 o x = 0. */
+    ck_positive[0] = ck_nonzero[0] = '\0';
+    static const char *const declaration[2] = {"positive", "nonzero"};
+    for (int d = 0; d < 2 && cert.global; d++) {
+        char *list = d ? ck_nonzero : ck_positive;
+        ck_next_line();
+        if (!ck_word(declaration[d])) continue;
+        int count = 0;
+        for (ck_skip(); isalpha((unsigned char)*ck_cursor) && !isalnum((unsigned char)ck_cursor[1]); ck_skip()) {
+            char letter = *ck_cursor++;
+            if (letter == ck_dx) { ck_reject(d ? "the variable of integration cannot be declared nonzero" : "the variable of integration cannot be declared positive"); return; }
+            if (count == CK_MAX_POSITIVE) { ck_unsupported("too many letters declared positive or nonzero"); return; }
+            list[count++] = letter;
+            list[count] = '\0';
+        }
+        if (!count || (*ck_cursor && !isspace((unsigned char)*ck_cursor))) {
+            ck_reject(d ? "malformed certificate: nonzero is followed by letters" : "malformed certificate: positive is followed by letters");
+            return;
+        }
+    }
     if (kind == 0) {
         ck_next_line();
-        if (!ck_word("order")) { ck_reject("certificato scritto male: manca l'ordine"); return; }
+        if (!ck_word("order")) { ck_reject("malformed certificate: the order is missing"); return; }
         ck_skip();
         if (isalpha((unsigned char)*ck_cursor) && !isalnum((unsigned char)ck_cursor[1])) {
             cert.order_letter = *ck_cursor++;
             ck_skip();
-            if (cert.order_letter == ck_dx || !ck_word("base") || !ck_read_integer(&cert.order)) { ck_reject("certificato scritto male: order n base n0"); return; }
+            if (cert.order_letter == ck_dx || !ck_word("base") || !ck_read_integer(&cert.order)) { ck_reject("malformed certificate: order n base n0"); return; }
         } else if (!ck_read_integer(&cert.order)) {
-            ck_reject("certificato scritto male: l'ordine è un intero o una lettera");
+            ck_reject("malformed certificate: the order is an integer or a letter");
             return;
+        } else {
+            cert.everywhere = ck_word("everywhere");
         }
-        if (cert.order < 0 || cert.order > CK_MAX_DERIVATIVE) { ck_unsupported("ordine di derivazione che il verificatore non tratta"); return; }
+        if (cert.order < 0 || cert.order > CK_MAX_DERIVATIVE) { ck_unsupported("order of differentiation that the checker does not handle"); return; }
     }
 
     /* Le espressioni, nell'ordine. */
@@ -7133,17 +8666,17 @@ static void ck_check_calculus(int kind) {
     }
     if (kind == 2) cert.value = ck_read_voice("value");
     for (ck_next_line(); ck_status == CK_ACCEPTED && ck_word("brick"); ck_next_line()) {
-        if (cert.bricks == CK_MAX_BRICKS) { ck_unsupported("troppe voci brick"); return; }
+        if (cert.bricks == CK_MAX_BRICKS) { ck_unsupported("too many brick entries"); return; }
         cert.brick[cert.bricks++] = ck_read();
     }
     if (ck_status != CK_ACCEPTED) return;
-    if (!ck_word("end")) { ck_reject("certificato scritto male: voce sconosciuta o \"end\" mancante"); return; }
+    if (!ck_word("end")) { ck_reject("malformed certificate: unknown entry or \"end\" missing"); return; }
 
     /* La funzione da derivare non dipende dall'ordine; estremi e valore non
      * dipendono dalla variabile. */
-    if (cert.order_letter && ck_mentions(cert.function, cert.order_letter)) { ck_reject("la funzione da derivare contiene la lettera dell'ordine"); return; }
+    if (cert.order_letter && ck_mentions(cert.function, cert.order_letter)) { ck_reject("the function to differentiate contains the letter of the order"); return; }
     if (kind == 2 && (ck_mentions(cert.lower, ck_dx) || ck_mentions(cert.upper, ck_dx) || ck_mentions(cert.value, ck_dx))) {
-        ck_reject("gli estremi o il valore di un integrale contengono la variabile");
+        ck_reject("the endpoints or the value of an integral contain the variable");
         return;
     }
 
@@ -7172,7 +8705,7 @@ static void ck_check_calculus(int kind) {
      * quantità vera solo se esiste dal caso base in su. */
     for (int v = 0; v < ck_var_count && cert.order_letter && ck_status == CK_ACCEPTED; v++)
         if (ck_vars[v].kind == CK_VAR_BIG && ck_vars[v].dilation * cert.order + ck_vars[v].offset < ck_vars[v].lower - 1)
-            ck_unsupported("una somma o un prodotto comincia dopo il suo ultimo termine, nel caso base");
+            ck_unsupported("a sum or a product begins after its last term, in the base case");
 }
 
 /* =============================================================================
@@ -7293,6 +8826,7 @@ static void ck_check_calculus(int kind) {
  *   14h. Il valore di un'espressione.
  *   14i. Il limite da un lato.
  *   14j. La lettura del certificato e la verità di ciò che afferma.
+ *   14k. I limiti in due variabili: curve per il punto.
  */
 
 /* 14a. LE COSTANTI
@@ -7357,7 +8891,7 @@ static CkPoly ck_const_reduce(CkPoly p) {
                 continue;
             }
             int whole = ck_const_var(ck_vars[v].name, ck_vars[v].prime, 1);
-            if (t[i].e[whole] + k > CK_MAX_EXPONENT) { ck_unsupported("esponenti troppo grandi per il verificatore"); break; }
+            if (t[i].e[whole] + k > CK_MAX_EXPONENT) { ck_unsupported("exponents too large for the checker"); break; }
             t[i].e[whole] = (signed char)(t[i].e[whole] + k);
         }
     return ck_poly_build(t, p.count);
@@ -7468,15 +9002,15 @@ static int ck_log_sign(CkPoly p, const signed char *low) {
             else if (e) extra = 1;
         }
         if (letter < 0 || extra || ck_vars[letter].kind != CK_VAR_CONST || ck_vars[letter].name != 'l' || ck_vars[letter].position != 1) return 2;
-        __int128 g = ck_gcd(n, p.term[i].coef.den);
-        if (__builtin_mul_overflow(n / g, p.term[i].coef.den, &n) || n > CK_NUM_LIMIT) return 2;
+        __int128 g = ck_gcd(n, ck_num_bottom(p.term[i].coef));
+        if (__builtin_mul_overflow(n / g, ck_num_bottom(p.term[i].coef), &n) || n > CK_NUM_LIMIT) return 2;
     }
     for (int i = 0; i < p.count; i++) {
         int letter = 0;
         __int128 a, power;
         for (int v = 0; v < ck_var_count; v++)
             if (p.term[i].e[v] - low[v] == 1) letter = v;
-        if (__builtin_mul_overflow(p.term[i].coef.num, n / p.term[i].coef.den, &a)) return 2;
+        if (__builtin_mul_overflow(ck_num_top(p.term[i].coef), n / ck_num_bottom(p.term[i].coef), &a)) return 2;
         if (!ck_power_fits(ck_vars[letter].prime, a > 0 ? a : -a, &power)) return 2;
         if (__builtin_mul_overflow(a > 0 ? top : bottom, power, a > 0 ? &top : &bottom) || top > CK_NUM_LIMIT || bottom > CK_NUM_LIMIT) return 2;
     }
@@ -7556,11 +9090,11 @@ static int ck_root_bounds(char base, long long prime, int m, CkNum *low, CkNum *
  * volta. Il resto sta sotto il denominatore, quindi il suo doppio sta nei
  * 128 bit. */
 static CkNum ck_num_round(CkNum x, int bits, int up) {
-    __int128 whole = x.num / x.den - (x.num % x.den < 0), rest = x.num - whole * x.den, scaled = whole;
+    __int128 whole = ck_num_top(x) / ck_num_bottom(x) - (ck_num_top(x) % ck_num_bottom(x) < 0), rest = ck_num_top(x) - whole * ck_num_bottom(x), scaled = whole;
     for (int i = 0; i < bits; i++) {
         rest *= 2;
-        scaled = scaled * 2 + (rest >= x.den);
-        if (rest >= x.den) rest -= x.den;
+        scaled = scaled * 2 + (rest >= ck_num_bottom(x));
+        if (rest >= ck_num_bottom(x)) rest -= ck_num_bottom(x);
     }
     return ck_num_make(scaled + (up && rest), (__int128)1 << bits);
 }
@@ -7608,7 +9142,7 @@ static int ck_root_sign(CkPoly p, const signed char *low) {
     const char *reason = ck_reason;
     if (u.degree >= 0 && ck_root_bounds(base, prime, m, &below, &above) && ck_status == CK_ACCEPTED) {
         int bits = 110 / (u.degree > 0 ? u.degree : 1);
-        for (__int128 top = above.num / above.den + 1; top > 0; top /= 2) bits--;
+        for (__int128 top = ck_num_top(above) / ck_num_bottom(above) + 1; top > 0; top /= 2) bits--;
         if (bits > 64) bits = 64;
         if (bits < 2) return 2;
         below = ck_num_round(below, bits, 0);
@@ -7766,7 +9300,7 @@ static _Thread_local int ck_goal;
 static int ck_exp_plus(int a, int b) {
     if (a >= CK_FLAT || b >= CK_FLAT) return CK_FLAT;
     long long sum = (long long)a + b;
-    if (sum > CK_FLAT / 16 || sum < -CK_FLAT / 16) { ck_unsupported("esponenti troppo grandi in uno sviluppo"); return 0; }
+    if (sum > CK_FLAT / 16 || sum < -CK_FLAT / 16) { ck_unsupported("exponents too large in an expansion"); return 0; }
     return (int)sum;
 }
 
@@ -7826,7 +9360,7 @@ static CkSeries ck_ser_rescale(CkSeries s, int den) {
  * averlo annotato, se sarebbe troppo grande. */
 static int ck_ser_common(CkSeries *a, CkSeries *b) {
     long long den = (long long)a->den / ck_gcd(a->den, b->den) * b->den;
-    if (den > CK_MAX_SERIES_DEN) { ck_unsupported("denominatori degli esponenti troppo grandi per il verificatore"); return 0; }
+    if (den > CK_MAX_SERIES_DEN) { ck_unsupported("denominators of the exponents too large for the checker"); return 0; }
     *a = ck_ser_rescale(*a, (int)den);
     *b = ck_ser_rescale(*b, (int)den);
     return 1;
@@ -8011,7 +9545,7 @@ static CkSeries ck_ser_taylor(CkSeries w, CkTaylor kind, CkNum q, int target) {
     w = ck_ser_trim(w);
     if (w.exact && w.count == 0) return ck_ser_rescale(ck_ser_const(ck_c_num(a[0])), w.den);
     int v = w.count ? w.low : w.end, end = w.exact ? target : w.end;
-    if (v < 1) { ck_reject("uno sviluppo di Taylor con un argomento che non tende a 0"); return w; }
+    if (v < 1) { ck_reject("a Taylor expansion with an argument that does not tend to 0"); return w; }
     if (end < v) end = v;
     int used = end / v + (end % v != 0);
     if (used > terms) used = terms;
@@ -8050,9 +9584,9 @@ static int ck_ser_inverse(CkSeries s, CkSeries *out, int positive) {
     CkLead lead;
     s = ck_ser_trim(s);
     if (s.exact && s.count == 0) return -1;
-    if (!positive && !ck_ser_head(&s, &lead, "il segno del primo coefficiente di un divisore non si sa stabilire",
-                                  "un divisore non ha un termine principale entro l'ordine dato")) return 0;
-    if (positive && s.count == 0) { ck_reject("un divisore non ha un termine principale entro l'ordine dato"); return 0; }
+    if (!positive && !ck_ser_head(&s, &lead, "the sign of the leading coefficient of a divisor cannot be established",
+                                  "a divisor has no leading term within the given order")) return 0;
+    if (positive && s.count == 0) { ck_reject("a divisor has no leading term within the given order"); return 0; }
     CkSeries u;
     CkRat c = ck_ser_unit(s, &u);
     CkSeries sum = ck_ser_taylor(u, CK_TAYLOR_BINOMIAL, ck_num_int(-1), ck_goal * s.den + s.low);
@@ -8062,7 +9596,7 @@ static int ck_ser_inverse(CkSeries s, CkSeries *out, int positive) {
 
 /* 14d-3. Mette s^{n} in *out, per n intero; ritorna come ck_ser_inverse(). */
 static int ck_ser_power_int(CkSeries s, long long n, CkSeries *out) {
-    if (n > CK_MAX_POWER || n < -CK_MAX_POWER) { ck_unsupported("esponente troppo grande per il verificatore"); return 0; }
+    if (n > CK_MAX_POWER || n < -CK_MAX_POWER) { ck_unsupported("exponent too large for the checker"); return 0; }
     if (n < 0) {
         int inverted = ck_ser_inverse(s, &s, 0);
         if (inverted <= 0) return inverted;
@@ -8088,9 +9622,9 @@ static int ck_ser_power(CkSeries s, CkNum q, int odd, CkSeries *out) {
     s = ck_ser_trim(s);
     if (s.exact && s.count == 0) {
         *out = s;
-        return q.num > 0 ? 1 : -1;
+        return ck_num_sign(q) > 0 ? 1 : -1;
     }
-    if (!ck_ser_head(&s, &lead, "il segno della base di una potenza non si sa stabilire", "la base di una potenza non ha un termine principale entro l'ordine dato"))
+    if (!ck_ser_head(&s, &lead, "the sign of the base of a power cannot be established", "the base of a power has no leading term within the given order"))
         return 0;
     if (lead.side < 0 && !odd) return -1;
 
@@ -8103,10 +9637,10 @@ static int ck_ser_power(CkSeries s, CkNum q, int odd, CkSeries *out) {
 
     /* t^{e q}, con e = low/D: il denominatore degli esponenti che serve. */
     CkNum shift = ck_num_mul(ck_num_make(s.low, s.den), q);
-    long long den = (long long)s.den / ck_gcd(s.den, shift.den) * (long long)shift.den;
-    if (den > CK_MAX_SERIES_DEN || shift.num > CK_FLAT / 16 || shift.num < -CK_FLAT / 16) { ck_unsupported("denominatori degli esponenti troppo grandi per il verificatore"); return 0; }
+    long long den = (long long)s.den / ck_gcd(s.den, ck_num_bottom(shift)) * (long long)ck_num_bottom(shift);
+    if (den > CK_MAX_SERIES_DEN || ck_num_top(shift) > CK_FLAT / 16 || ck_num_top(shift) < -CK_FLAT / 16) { ck_unsupported("denominators of the exponents too large for the checker"); return 0; }
     CkSeries sum = ck_ser_rescale(ck_ser_taylor(u, CK_TAYLOR_BINOMIAL, q, ck_goal * s.den), (int)den);
-    *out = ck_ser_shift(ck_ser_scale(sum, cq), (int)(shift.num * (den / shift.den)));
+    *out = ck_ser_shift(ck_ser_scale(sum, cq), (int)(ck_num_top(shift) * (den / ck_num_bottom(shift))));
     return ck_status == CK_ACCEPTED;
 }
 
@@ -8140,13 +9674,13 @@ static int ck_ser_power(CkSeries s, CkNum q, int odd, CkSeries *out) {
 static CkRat ck_const_base_power(char base, long long prime, CkNum r) {
     /* Un esponente negativo dà l'inverso: e^{-1/6} è 1 / e^{1/6}, non
      * e^{1/6}^{5} / e, che ha lo stesso valore ma un grado più alto (14b-3). */
-    if (r.num < 0) return ck_c_inv(ck_const_base_power(base, prime, ck_num_neg(r)));
-    __int128 whole = r.num / r.den, rest = r.num - whole * r.den;
+    if (ck_num_sign(r) < 0) return ck_c_inv(ck_const_base_power(base, prime, ck_num_neg(r)));
+    __int128 whole = ck_num_top(r) / ck_num_bottom(r), rest = ck_num_top(r) - whole * ck_num_bottom(r);
     CkRat value = ck_c_num(ck_num_int(1));
-    if (whole > CK_MAX_POWER || r.den > CK_MAX_EXPONENT) { ck_unsupported("potenza di una costante troppo grande per il verificatore"); return value; }
+    if (whole > CK_MAX_POWER || ck_num_bottom(r) > CK_MAX_EXPONENT) { ck_unsupported("power of a constant too large for the checker"); return value; }
     for (__int128 i = 0; i < whole && ck_status == CK_ACCEPTED; i++)
         value = ck_c_mul(value, base == 'p' ? ck_c_num(ck_num_int(prime)) : ck_c_var(ck_const_var(base, prime, 1)));
-    for (__int128 i = 0; i < rest && ck_status == CK_ACCEPTED; i++) value = ck_c_mul(value, ck_c_var(ck_const_var(base, prime, (int)r.den)));
+    for (__int128 i = 0; i < rest && ck_status == CK_ACCEPTED; i++) value = ck_c_mul(value, ck_c_var(ck_const_var(base, prime, (int)ck_num_bottom(r))));
     return value;
 }
 
@@ -8163,7 +9697,7 @@ static int ck_c_monomial(CkRat c, CkNum *r) {
  * a non ha la forma voluta. */
 static int ck_const_exp(CkRat a, CkRat *out) {
     *out = ck_c_num(ck_num_int(1));
-    if (!ck_poly_is_constant(a.den)) { ck_unsupported("l'esponenziale di una costante che il verificatore non sa scrivere"); return 0; }
+    if (!ck_poly_is_constant(a.den)) { ck_unsupported("the exponential of a constant that the checker cannot write"); return 0; }
     CkNum scale = ck_num_inv(a.den.term[0].coef);
     for (int i = 0; i < a.num.count && ck_status == CK_ACCEPTED; i++) {
         const CkTerm *t = &a.num.term[i];
@@ -8174,7 +9708,7 @@ static int ck_const_exp(CkRat a, CkRat *out) {
         if (letters == 0) *out = ck_c_mul(*out, ck_const_base_power('e', 0, q));
         else if (letters == 1 && t->e[letter] == 1 && ck_vars[letter].kind == CK_VAR_CONST && ck_vars[letter].name == 'l' && ck_vars[letter].position == 1)
             *out = ck_c_mul(*out, ck_const_base_power('p', ck_vars[letter].prime, q));
-        else { ck_unsupported("l'esponenziale di una costante che il verificatore non sa scrivere"); return 0; }
+        else { ck_unsupported("the exponential of a constant that the checker cannot write"); return 0; }
     }
     return ck_status == CK_ACCEPTED;
 }
@@ -8183,7 +9717,7 @@ static int ck_const_exp(CkRat a, CkRat *out) {
  * scale: ln n = somma di e_p ln p, se letters è 1; altrimenti n^{scale} =
  * prodotto dei p^{e_p scale} (14e-3, 14e-4). */
 static void ck_prime_parts(__int128 n, CkNum scale, int letters, CkRat *sum) {
-    if (n > CK_MAX_FACTORED) { ck_unsupported("numero troppo grande da scomporre in fattori primi"); return; }
+    if (n > CK_MAX_FACTORED) { ck_unsupported("number too large to factor into primes"); return; }
     for (long long rest = (long long)n, times; rest > 1 && ck_status == CK_ACCEPTED;) {
         long long p = ck_pop_prime(&rest, &times);
         CkNum amount = ck_num_mul(ck_num_int(times), scale);
@@ -8197,16 +9731,16 @@ static void ck_prime_parts(__int128 n, CkNum scale, int letters, CkRat *sum) {
 static int ck_const_ln(CkRat c, CkRat *out) {
     CkNum r;
     *out = ck_c_num(ck_num_int(0));
-    if (!ck_c_monomial(c, &r) || r.num <= 0) { ck_unsupported("il logaritmo di una costante che il verificatore non sa scrivere"); return 0; }
-    ck_prime_parts(r.num, ck_num_int(1), 1, out);
-    ck_prime_parts(r.den, ck_num_int(-1), 1, out);
+    if (!ck_c_monomial(c, &r) || ck_num_sign(r) <= 0) { ck_unsupported("the logarithm of a constant that the checker cannot write"); return 0; }
+    ck_prime_parts(ck_num_top(r), ck_num_int(1), 1, out);
+    ck_prime_parts(ck_num_bottom(r), ck_num_int(-1), 1, out);
     for (int v = 0; v < ck_var_count && ck_status == CK_ACCEPTED; v++) {
         int k = c.num.term[0].e[v] - c.den.term[0].e[v];
         if (!k) continue;
         CkNum share = ck_num_make(k, ck_vars[v].position);
         if (ck_vars[v].name == 'p') *out = ck_c_add(*out, ck_c_mul(ck_c_num(share), ck_c_var(ck_const_var('l', ck_vars[v].prime, 1))), 0);
         else if (ck_vars[v].name == 'e') *out = ck_c_add(*out, ck_c_num(share), 0);
-        else { ck_unsupported("il logaritmo di una costante che il verificatore non sa scrivere"); return 0; }
+        else { ck_unsupported("the logarithm of a constant that the checker cannot write"); return 0; }
     }
     return ck_status == CK_ACCEPTED;
 }
@@ -8216,9 +9750,9 @@ static int ck_const_ln(CkRat c, CkRat *out) {
 static int ck_const_power(CkRat c, CkNum q, CkRat *out) {
     CkNum r;
     *out = ck_c_num(ck_num_int(1));
-    if (!ck_c_monomial(c, &r) || r.num <= 0) { ck_unsupported("la potenza di una costante che il verificatore non sa scrivere"); return 0; }
-    ck_prime_parts(r.num, q, 0, out);
-    ck_prime_parts(r.den, ck_num_neg(q), 0, out);
+    if (!ck_c_monomial(c, &r) || ck_num_sign(r) <= 0) { ck_unsupported("the power of a constant that the checker cannot write"); return 0; }
+    ck_prime_parts(ck_num_top(r), q, 0, out);
+    ck_prime_parts(ck_num_bottom(r), ck_num_neg(q), 0, out);
     for (int v = 0; v < ck_var_count && ck_status == CK_ACCEPTED; v++) {
         int k = c.num.term[0].e[v] - c.den.term[0].e[v];
         if (k) *out = ck_c_mul(*out, ck_const_base_power(ck_vars[v].name, ck_vars[v].prime, ck_num_mul(ck_num_make(k, ck_vars[v].position), q)));
@@ -8244,16 +9778,16 @@ static int ck_const_sin_cos(CkRat u, CkRat *sine, CkRat *cosine) {
     int pi = ck_const_var('q', 0, 1);
 
     /* u = r pi: un monomio di pi al primo grado, oppure zero. */
-    if (u.num.count && (!ck_c_monomial(u, &r) || ck_poly_is_constant(u.num) || u.num.term[0].e[pi] != 1 || u.den.term[0].e[pi] != 0)) r.den = 0;
-    for (int v = 0; v < ck_var_count && u.num.count && r.den; v++)
-        if (v != pi && (u.num.term[0].e[v] || u.den.term[0].e[v])) r.den = 0;
-    CkNum twelfths = r.den ? ck_num_mul(r, ck_num_int(12)) : r;
-    if (!r.den || twelfths.den != 1) { ck_unsupported("seno e coseno di una costante che il verificatore non sa scrivere"); return 0; }
-    long long k[2] = {(long long)(((twelfths.num % 24) + 24) % 24), 0};
+    int written = !u.num.count || (ck_c_monomial(u, &r) && !ck_poly_is_constant(u.num) && u.num.term[0].e[pi] == 1 && u.den.term[0].e[pi] == 0);
+    for (int v = 0; v < ck_var_count && u.num.count && written; v++)
+        if (v != pi && (u.num.term[0].e[v] || u.den.term[0].e[v])) written = 0;
+    CkNum twelfths = written ? ck_num_mul(r, ck_num_int(12)) : r;
+    if (!written || !ck_num_is_int(twelfths)) { ck_unsupported("sine and cosine of a constant that the checker cannot write"); return 0; }
+    long long k[2] = {(long long)(((ck_num_top(twelfths) % 24) + 24) % 24), 0};
     k[1] = (6 - k[0] + 24) % 24;
     for (int i = 0; i < 2; i++) {
         long long fold = k[i] <= 12 ? k[i] : 24 - k[i];
-        if (!table[fold][1]) { ck_unsupported("seno e coseno di una costante che il verificatore non sa scrivere"); return 0; }
+        if (!table[fold][1]) { ck_unsupported("sine and cosine of a constant that the checker cannot write"); return 0; }
         *(i ? sine : cosine) = ck_const_surd(table[fold][0], table[fold][1], table[fold][2]);
     }
     return 1;
@@ -8272,7 +9806,7 @@ static int ck_const_arctan(CkRat u, CkRat *out) {
             *out = ck_c_mul(pi12, ck_c_num(ck_num_int(sign * table[i].angle)));
             return 1;
         }
-    ck_unsupported("l'arcotangente di una costante che il verificatore non sa scrivere");
+    ck_unsupported("the arctangent of a constant that the checker cannot write");
     return 0;
 }
 
@@ -8382,7 +9916,7 @@ static int ck_growth_direction(CkSeries g, int *dir) {
     CkLead lead;
     int found = ck_ser_settle(&g, &lead);
     if (found < 0) return 0;
-    if (found == 0) { ck_unsupported("un esponenziale di cui non si sa se cresce o decresce"); return -1; }
+    if (found == 0) { ck_unsupported("an exponential that may either grow or decay, which is not known"); return -1; }
     *dir = lead.side;
     return 1;
 }
@@ -8393,7 +9927,7 @@ static CkNear ck_near_grown(CkSeries s, CkSeries g) {
     int dir;
     g = ck_ser_trim(g);
     s = ck_ser_trim(s);
-    if (!g.exact) { ck_unsupported("un esponente con troppi termini"); return ck_near_series(s); }
+    if (!g.exact) { ck_unsupported("an exponent with too many terms"); return ck_near_series(s); }
     if (ck_growth_direction(g, &dir) <= 0 || (s.exact && s.count == 0)) return ck_near_series(s);
     return ck_near(s, g, 0);
 }
@@ -8490,33 +10024,33 @@ static CkNear ck_near_exp(CkNear v) {
         v = ck_near_plain(v, &dir);
         if (dir > 0) {
             if (ck_ser_settle(&s, &lead) == 1 && lead.side < 0) return ck_near_series(ck_ser_make(1, CK_FLAT, 0, CK_FLAT, 0));
-            ck_unsupported("l'esponenziale di una funzione che cresce più di ogni potenza");
+            ck_unsupported("the exponential of a function that grows faster than every power");
             return v;
         }
     }
     CkSeries s = ck_ser_trim(v.series), negative, rest;
     if (s.count == 0 && s.end == 0 && !s.logs) return ck_near_series(ck_ser_bounded());
-    if (s.end <= 0) { ck_unsupported("l'esponenziale di una funzione di cui lo sviluppo non dice dove va"); return v; }
+    if (s.end <= 0) { ck_unsupported("the exponential of a function whose expansion does not say where it goes"); return v; }
 
     /* Il termine costante a + b L: b razionale, a senza L. */
     CkRat constant, a = ck_c_num(ck_num_int(0)), base;
     CkNum b = ck_num_int(0);
     ck_ser_split(s, &negative, &constant, &rest);
     if (ck_c_has_ell(constant)) {
-        if (!ck_poly_is_constant(constant.den)) { ck_unsupported("l'esponenziale di una funzione di L che il verificatore non sa scrivere"); return v; }
+        if (!ck_poly_is_constant(constant.den)) { ck_unsupported("the exponential of a function of L that the checker cannot write"); return v; }
         for (int i = 0; i < constant.num.count; i++) {
             CkTerm t = constant.num.term[i];
             CkNum degree = ck_ell_degree(&t), c = ck_num_mul(t.coef, ck_num_inv(constant.den.term[0].coef));
             int others = 0;
             for (int w = 0; w < ck_var_count; w++)
                 if (t.e[w] && !(ck_vars[w].kind == CK_VAR_CONST && ck_vars[w].name == 'L' && ck_vars[w].position == 1)) others = 1;
-            if (degree.num == 0) {
+            if (ck_num_is_zero(degree)) {
                 CkTerm *piece = ck_alloc(sizeof *piece);
                 *piece = t;
                 a = ck_c_add(a, (CkRat){{1, piece}, constant.den}, 0);
                 continue;
             }
-            if (others || degree.num != 1 || degree.den != 1) { ck_unsupported("l'esponenziale di una funzione di L che il verificatore non sa scrivere"); return v; }
+            if (others || ck_num_top(degree) != 1 || !ck_num_is_int(degree)) { ck_unsupported("the exponential of a function of L that the checker cannot write"); return v; }
             b = ck_num_add(b, c);
         }
     } else {
@@ -8525,10 +10059,10 @@ static CkNear ck_near_exp(CkNear v) {
     if (!ck_const_exp(a, &base)) return v;
 
     /* e^{a} t^{-b} e^{P}, con il denominatore degli esponenti che serve. */
-    long long den = (long long)rest.den / ck_gcd(rest.den, b.den) * (long long)b.den;
-    if (den > CK_MAX_SERIES_DEN || b.num > CK_FLAT / 16 || b.num < -CK_FLAT / 16) { ck_unsupported("denominatori degli esponenti troppo grandi per il verificatore"); return v; }
+    long long den = (long long)rest.den / ck_gcd(rest.den, ck_num_bottom(b)) * (long long)ck_num_bottom(b);
+    if (den > CK_MAX_SERIES_DEN || ck_num_top(b) > CK_FLAT / 16 || ck_num_top(b) < -CK_FLAT / 16) { ck_unsupported("denominators of the exponents too large for the checker"); return v; }
     CkSeries sum = ck_ser_rescale(ck_ser_scale(ck_ser_taylor(rest, CK_TAYLOR_EXP, ck_num_int(0), ck_goal * rest.den), base), (int)den);
-    return ck_near_grown(ck_ser_shift(sum, (int)(-b.num * (den / b.den))), negative);
+    return ck_near_grown(ck_ser_shift(sum, (int)(-ck_num_top(b) * (den / ck_num_bottom(b)))), negative);
 }
 
 /* 14f-2, 14g-4. ln v. */
@@ -8539,10 +10073,10 @@ static CkNear ck_near_ln(CkNear v) {
     if (v.undefined) return v;
     /* Un argomento che vale esattamente zero non ha logaritmo, come uno
      * negativo: ln 0 non è un numero. */
-    if (!ck_ser_head(&s, &lead, "il segno dell'argomento di un logaritmo non si sa stabilire", "l'argomento di un logaritmo non ha un termine principale entro l'ordine dato"))
+    if (!ck_ser_head(&s, &lead, "the sign of the argument of a logarithm cannot be established", "the argument of a logarithm has no leading term within the given order"))
         return s.exact && s.count == 0 && ck_status == CK_ACCEPTED ? ck_near_nowhere() : v;
     if (lead.side < 0) return ck_near_nowhere();
-    if (ck_c_has_ell(s.coef[0])) { ck_unsupported("il logaritmo di un coefficiente che contiene L"); return v; }
+    if (ck_c_has_ell(s.coef[0])) { ck_unsupported("the logarithm of a coefficient that contains L"); return v; }
     CkRat c = ck_ser_unit(s, &u);
     if (!ck_const_ln(c, &ln_c)) return v;
 
@@ -8568,7 +10102,7 @@ static CkNear ck_near_trig(CkNear v, CkKind fn) {
         converges = !ck_c_has_ell(u0);
     }
     if (!converges) {
-        if (quotient) ck_unsupported("la tangente di qualcosa che non tende a un numero");
+        if (quotient) ck_unsupported("the tangent of something that does not tend to a number");
         return ck_near_series(ck_ser_bounded());
     }
     if (!ck_const_sin_cos(u0, &sine, &cosine)) return v;
@@ -8596,7 +10130,7 @@ static CkNear ck_near_arctan(CkNear v) {
         s = v.series;
         CkNear plain = ck_near_plain(v, &dir);
         if (dir < 0) return ck_near_arctan(plain);
-        if (ck_ser_settle(&s, &lead) != 1) { ck_unsupported("l'arcotangente di un esponenziale di cui non si sa il segno"); return v; }
+        if (ck_ser_settle(&s, &lead) != 1) { ck_unsupported("the arctangent of an exponential whose sign is not known"); return v; }
         return ck_near_series(ck_ser_add(ck_ser_const(lead.side > 0 ? half_pi : ck_c_neg(half_pi)), ck_ser_make(1, CK_FLAT, 0, CK_FLAT, 0), 0));
     }
     s = v.series;
@@ -8624,7 +10158,7 @@ static CkNear ck_near_abs(CkNear v) {
     CkSeries s = v.series;
     if (v.undefined) return v;
     int found = ck_ser_settle(&s, &lead);
-    if (found == 0) { ck_unsupported("il segno dell'argomento di un valore assoluto non si sa stabilire"); return v; }
+    if (found == 0) { ck_unsupported("the sign of the argument of an absolute value cannot be established"); return v; }
     if (found > 0 && lead.side < 0) s = ck_ser_scale(s, ck_c_num(ck_num_int(-1)));
     return ck_near_grows(v) ? ck_near_grown(s, v.growth) : ck_near_series(s);
 }
@@ -8671,6 +10205,11 @@ static _Thread_local char ck_lim_x;
 static _Thread_local CkNear ck_lim_value;
 static _Thread_local int ck_numbers;
 
+/* Con due variabili (14k): la seconda lettera, o 0, e il suo valore lungo il
+ * ramo in corso. */
+static _Thread_local char ck_lim_y;
+static _Thread_local CkNear ck_lim_value_y;
+
 /* Ritorna il valore di node vicino al punto, dal lato in corso. */
 static CkNear ck_lim_eval(const CkNode *node) {
     CkNear a, b;
@@ -8680,8 +10219,10 @@ static CkNear ck_lim_eval(const CkNode *node) {
     case CK_NUMBER:
         return ck_near_const(ck_c_num(ck_num_int(node->value)));
     case CK_LETTER:
-        if (ck_numbers || node->name != ck_lim_x) { ck_unsupported("nei limiti la sola lettera è la variabile, e un numero non la contiene"); return ck_near_nowhere(); }
-        return ck_lim_value;
+        if (!ck_numbers && node->name == ck_lim_x) return ck_lim_value;
+        if (!ck_numbers && ck_lim_y && node->name == ck_lim_y) return ck_lim_value_y;
+        ck_unsupported("in limits the only letters are the variables, and a number does not contain them");
+        return ck_near_nowhere();
     case CK_PI:
         return ck_near_const(ck_c_var(ck_const_var('q', 0, 1)));
     case CK_NEG:
@@ -8692,15 +10233,19 @@ static CkNear ck_lim_eval(const CkNode *node) {
         return ck_near_binary(node->kind, a, b);
     case CK_POW: {
         /* Un esponente costante razionale è una potenza (14d-3); ogni altro
-         * vuol dire e^{b ln a}, definita dove a > 0. */
+         * vuol dire e^{b ln a}, definita dove a > 0. In due variabili (14k)
+         * un esponente con una lettera non è mai costante, anche se lo è
+         * lungo il ramo in corso: x^{y} lungo y = 2 non diventa x^{2}, che
+         * ha valori anche per x < 0, dove x^{y} non è definita. */
         b = ck_lim_eval(node->b);
         a = ck_lim_eval(node->a);
         CkSeries e = ck_ser_trim(b.series);
-        int constant = !b.undefined && !ck_near_grows(b) && e.exact && (e.count == 0 || (e.count == 1 && e.low == 0));
+        int lettered = ck_lim_y && (ck_mentions(node->b, ck_lim_x) || ck_mentions(node->b, ck_lim_y));
+        int constant = !lettered && !b.undefined && !ck_near_grows(b) && e.exact && (e.count == 0 || (e.count == 1 && e.low == 0));
         if (constant && ck_c_rational(e.count ? e.coef[0] : ck_c_num(ck_num_int(0)), &q)) {
-            if (q.den != 1) return ck_near_power(a, q, 0);
-            if (q.num > CK_MAX_POWER || q.num < -CK_MAX_POWER) { ck_unsupported("esponente troppo grande per il verificatore"); return a; }
-            return ck_near_power_int(a, (long long)q.num);
+            if (!ck_num_is_int(q)) return ck_near_power(a, q, 0);
+            if (ck_num_top(q) > CK_MAX_POWER || ck_num_top(q) < -CK_MAX_POWER) { ck_unsupported("exponent too large for the checker"); return a; }
+            return ck_near_power_int(a, (long long)ck_num_top(q));
         }
         if (a.undefined) return a;
         if (b.undefined) return b;
@@ -8710,7 +10255,7 @@ static CkNear ck_lim_eval(const CkNode *node) {
         /* (root m a): l'indice m è un intero scritto, da 2 in su, come nel
          * capitolo 13. */
         if (node->a->kind != CK_NUMBER || node->a->value < 2 || node->a->value > CK_MAX_EXPONENT) {
-            ck_unsupported("radice con un indice che il verificatore non tratta");
+            ck_unsupported("root with an index that the checker does not handle");
             return ck_near_nowhere();
         }
         return ck_near_power(ck_lim_eval(node->b), ck_num_make(1, node->a->value), (int)(node->a->value % 2));
@@ -8739,7 +10284,7 @@ static CkNear ck_lim_eval(const CkNode *node) {
         return ck_near_binary(CK_SUB, ck_near_const(ck_c_mul(ck_c_var(ck_const_var('q', 0, 1)), ck_c_num(ck_num_make(1, 2)))), a);
     }
     default:
-        ck_unsupported("il certificato usa una parola che i limiti non conoscono");
+        ck_unsupported("the certificate uses a word that the limits do not know");
         return ck_near_nowhere();
     }
 }
@@ -8753,7 +10298,7 @@ static int ck_lim_number(const CkNode *node, CkRat *value) {
     ck_numbers = 0;
     CkSeries s = ck_ser_trim(v.series);
     if (ck_status != CK_ACCEPTED) return 0;
-    if (v.undefined || ck_near_grows(v) || !s.exact || s.count > 1 || (s.count == 1 && s.low != 0)) { ck_reject("un numero del certificato non ha un valore"); return 0; }
+    if (v.undefined || ck_near_grows(v) || !s.exact || s.count > 1 || (s.count == 1 && s.low != 0)) { ck_reject("a number of the certificate has no value"); return 0; }
     *value = s.count ? s.coef[0] : ck_c_num(ck_num_int(0));
     return 1;
 }
@@ -8767,7 +10312,18 @@ static int ck_lim_number(const CkNode *node, CkRat *value) {
  * all'infinito con il segno di k se e < 0, o e = 0 e d > 0; a 0 se e > 0, o
  * e = 0 e d < 0; a k se e = d = 0. Senza coefficienti noti, f = O(t^{E})
  * tende a 0 se E > 0; se E <= 0 l'ordine del certificato non basta, e il
- * certificato è respinto. Con il fattore e^{G}, 14g-1. */
+ * certificato è respinto. Con il fattore e^{G}, 14g-1.
+ *
+ * 14i-1. Il segno di c serve solo se e <= 0. Se il primo coefficiente di cui
+ * non si sa se è zero (14b) ha esponente e > 0, e nessun coefficiente da lì
+ * in poi contiene L, ogni termine c_{i} t^{e_{i}} ha e_{i} >= e > 0 e c_{i}
+ * costante, e tende a 0 qualunque sia c_{i}; il resto O(t^{E}), con E > e,
+ * anche (con una potenza di L, t^{E} L^{m} -> 0 per E > 0). Quindi f tende
+ * a 0, senza che serva sapere se c è zero o il suo segno: così la riga
+ * 2^{x} - 3^{x} = (\ln 2 - \ln 3) x + o(x), il cui termine dopo il resto
+ * ha il coefficiente (\ln^{2} 2 - \ln^{2} 3)/2, che le regole di 14b non
+ * sanno confrontare con 0. Senza il fattore e^{G}: se va all'infinito il
+ * segno di S torna a contare. */
 
 /* Il limite da un lato. */
 typedef enum { CK_SIDE_NOWHERE, CK_SIDE_FINITE, CK_SIDE_PLUS, CK_SIDE_MINUS } CkSideKind;
@@ -8790,11 +10346,12 @@ static CkSideLimit ck_side_limit(CkNear f) {
     if (ck_near_grows(f)) ck_growth_direction(f.growth, &dir);
     if (dir < 0) return out;
     int found = ck_ser_settle(&s, &lead);
-    if (found == 0) ck_unsupported("il segno del primo coefficiente dello sviluppo non si sa stabilire");
+    if (found == 0 && !ck_near_grows(f) && s.low > 0 && (s.exact || s.end > 0) && !ck_ser_has_ell(s)) return out;  /* 14i-1 */
+    if (found == 0) ck_unsupported("the sign of the first coefficient of the expansion cannot be established");
     if (ck_status != CK_ACCEPTED) return out;
     if (found < 0) {
         if (dir == 0 && (s.exact || s.end > 0)) return out;
-        ck_reject("lo sviluppo non ha un termine principale entro l'ordine dato");
+        ck_reject("the expansion has no leading term within the given order");
         return out;
     }
     int e = s.low, d = ck_num_sign(lead.degree);
@@ -8837,16 +10394,17 @@ static void ck_check_limit(void) {
     CkSideLimit limit[2] = {{CK_SIDE_NOWHERE, at}, {CK_SIDE_NOWHERE, at}};
     ck_var_count = 0;
     ck_sign_var = -1;
+    ck_lim_y = 0;
     ck_one = ck_poly_number(ck_num_int(1));
 
     /* La variabile, il punto, la funzione, ciò che si afferma. */
     ck_next_line();
     int named = ck_word("variable");
     ck_skip();
-    if (!named || !isalpha((unsigned char)*ck_cursor) || isalnum((unsigned char)ck_cursor[1])) { ck_reject("certificato scritto male: manca la variabile"); return; }
+    if (!named || !isalpha((unsigned char)*ck_cursor) || isalnum((unsigned char)ck_cursor[1])) { ck_reject("malformed certificate: the variable is missing"); return; }
     ck_lim_x = *ck_cursor++;
     ck_next_line();
-    if (!ck_word("point")) { ck_reject("certificato scritto male: manca il punto"); return; }
+    if (!ck_word("point")) { ck_reject("malformed certificate: the point is missing"); return; }
     if (ck_word("+infinity")) infinity = 1;
     else if (ck_word("-infinity")) infinity = -1;
     else {
@@ -8854,13 +10412,13 @@ static void ck_check_limit(void) {
         side = ck_word("right") ? 1 : ck_word("left") ? -1 : 0;
     }
     ck_next_line();
-    if (!ck_word("function")) { ck_reject("certificato scritto male: manca la funzione"); return; }
+    if (!ck_word("function")) { ck_reject("malformed certificate: the function is missing"); return; }
     function = ck_read();
     ck_next_line();
-    if (!ck_word("claim")) { ck_reject("certificato scritto male: manca ciò che si afferma"); return; }
+    if (!ck_word("claim")) { ck_reject("malformed certificate: what is claimed is missing"); return; }
     for (int i = 0; i < 5 && claim < 0; i++)
         if (ck_word(claims[i])) claim = i;
-    if (claim < 0) { ck_reject("certificato scritto male: claim value, plus, minus, unsigned o none"); return; }
+    if (claim < 0) { ck_reject("malformed certificate: claim value, plus, minus, unsigned or none"); return; }
     if (claim == 0) value = ck_read();
     truth = ck_read_truth();
     if (ck_status != CK_ACCEPTED) return;
@@ -8875,14 +10433,14 @@ static void ck_check_limit(void) {
         int named_side = ck_word("right") ? 1 : ck_word("left") ? -1 : ck_word("infinity") ? 2 * infinity : 0;
         for (int i = 0; i < (int)(sizeof ck_substitutions / sizeof *ck_substitutions) && kind < 0; i++)
             if (ck_word(ck_substitutions[i].word)) kind = i;
-        if (sides == needed || !named_side || named_side != wanted[sides]) { ck_reject("certificato scritto male: i lati non sono quelli del punto"); return; }
-        if (kind < 0 || !ck_read_integer(&goal) || goal < 1 || goal > CK_MAX_GOAL) { ck_reject("certificato scritto male: un lato vuole la sostituzione e l'ordine"); return; }
+        if (sides == needed || !named_side || named_side != wanted[sides]) { ck_reject("malformed certificate: the sides are not those of the point"); return; }
+        if (kind < 0 || !ck_read_integer(&goal) || goal < 1 || goal > CK_MAX_GOAL) { ck_reject("malformed certificate: a side wants the substitution and the order"); return; }
         kinds[sides] = kind;
         goals[sides++] = (int)goal;
     }
     if (ck_status != CK_ACCEPTED) return;
-    if (!ck_word("end")) { ck_reject("certificato scritto male: voce sconosciuta o \"end\" mancante"); return; }
-    if (sides != needed) { ck_reject("certificato scritto male: i lati non sono quelli del punto"); return; }
+    if (!ck_word("end")) { ck_reject("malformed certificate: unknown entry or \"end\" missing"); return; }
+    if (sides != needed) { ck_reject("malformed certificate: the sides are not those of the point"); return; }
 
     /* I numeri del certificato: il punto e il valore. */
     if (point && !ck_lim_number(point, &at)) return;
@@ -8893,7 +10451,7 @@ static void ck_check_limit(void) {
     for (int i = 0; i < sides && ck_status == CK_ACCEPTED; i++) {
         int k = kinds[i], sign = ck_substitutions[k].side;
         if (sign != wanted[i] || (ck_substitutions[k].moved && point && ck_c_equal(at, ck_c_num(ck_num_int(0))) != 1)) {
-            ck_reject("la sostituzione non porta quel lato del punto in t -> 0+");
+            ck_reject("the substitution does not bring that side of the point to t -> 0+");
             return;
         }
         ck_goal = goals[i];
@@ -8931,7 +10489,7 @@ static void ck_check_limit(void) {
         all = all && here == 1;
         some = some || here == 0;
     }
-    if (!defined) { ck_reject("da nessun lato la funzione ha valori: il limite non ha senso"); return; }
+    if (!defined) { ck_reject("on neither side does the function have values: the limit makes no sense"); return; }
     int holds = all ? 1 : some ? 0 : -1;
     if (claim == 4) {
         int same = sides == 2 && defined == 2 ? ck_sides_equal(limit[0], limit[1]) : 1;
@@ -8939,8 +10497,177 @@ static void ck_check_limit(void) {
     } else if (unknown && !some) {
         holds = -1;
     }
-    if (holds < 0) { ck_unsupported("non si sa confrontare il limite calcolato con quello dell'affermazione"); return; }
-    if (holds != truth) ck_reject("i limiti calcolati non danno ciò che il certificato afferma");
+    if (holds < 0) { ck_unsupported("the computed limit cannot be compared with the one in the claim"); return; }
+    if (holds != truth) ck_reject("the computed limits do not give what the certificate claims");
+}
+
+/* 14k. I LIMITI IN DUE VARIABILI
+ *
+ * Il certificato limit2 (29q di mathresearcher) dice che il limite di una
+ * funzione di due variabili in un punto non esiste, o non è un certo
+ * valore, e lo mostra con delle curve per il punto lungo cui la funzione ha
+ * limiti diversi:
+ *
+ *     certificate limit2
+ *     variables x y
+ *     point 0 0
+ *     function (/ (* x y) (+ (^ x 2) (^ y 2)))
+ *     claim none true
+ *     path first 0 1
+ *     side right a+t 4
+ *     side left a-t 4
+ *     path first 1 1
+ *     side right a+t 4
+ *     side left a-t 4
+ *     end
+ *
+ * Le voci, in quest'ordine: variables, le due lettere, diverse; point, le
+ * due coordinate a e b, espressioni costanti; function, la funzione, con le
+ * parole di 14 e le due lettere; claim, ciò che si afferma: none true (il
+ * limite non esiste), oppure value V false, plus false, minus false,
+ * unsigned false (il limite non è il numero V, non è +infinito, non è
+ * -infinito, non è infinito); poi da una a CK_MAX_PATHS curve. "path first
+ * m k" è la curva x = a + s, y = b + m s^k; "path second m k" la stessa con
+ * le lettere scambiate, y = b + s, x = a + m s^k; m è un numero costante, k
+ * un intero da 1 a CK_MAX_PATH_POWER. Ogni curva vuole due righe, side right
+ * a+t N e side left a-t N, come un limite in un punto senza lato (14): da
+ * destra s = t, da sinistra s = -t, con t > 0. Sono i due rami della curva.
+ *
+ * IL TEOREMA. Sia D il dominio naturale di f (le condizioni di 14, con due
+ * lettere; una potenza con una lettera nell'esponente, a^{u}, vale e^{u ln
+ * a} ed è definita dove a > 0), P = (a, b). Il limite di f in P è preso dentro D: vale l (un
+ * numero, +infinito o -infinito) se per ogni intorno U di l c'è un r > 0
+ * tale che f(Q) sta in U per ogni Q di D con 0 < |Q - P| < r. Di ogni ramo
+ * il verificatore stabilisce, come in 14, una di due cose: per un d > 0 i
+ * suoi punti con 0 < t < d sono tutti fuori da D; oppure sono tutti in D, e
+ * lungo il ramo f ha un limite per t -> 0+. Il ramo tende a P, e per t > 0
+ * non passa per P, perché la coordinata che vale a + s (o b + s) non è
+ * quella di P. Quindi, se il limite di f in P fosse l, lungo ogni ramo con
+ * valori f tenderebbe a l. Se il certificato è accettato:
+ *
+ *   - none true: due rami con valori hanno limiti diversi, e il limite di f
+ *     in P non esiste;
+ *   - value V false, plus false, minus false, unsigned false: un ramo con
+ *     valori ha un limite che non è V (che non è +infinito, non è
+ *     -infinito, è un numero), e il limite di f in P non è quello.
+ *
+ * Che un limite esista una curva non lo dice mai: un certificato che lo
+ * afferma (none false, value V true, ...) non è controllabile. Se nessun
+ * ramo ha valori il certificato è respinto. */
+
+#define CK_MAX_PATHS 8        /* curve di un certificato limit2 */
+#define CK_MAX_PATH_POWER 8   /* esponente k di una curva */
+
+/* Legge e controlla un certificato limit2, dalla riga dopo l'intestazione
+ * fino a "end" compreso. */
+static void ck_check_limit2(void) {
+    static const char *const claims[] = {"value", "plus", "minus", "unsigned", "none"};
+    const CkNode *point[2], *function, *value = NULL;
+    int claim = -1, branches = 0;
+    CkRat zero = {{0, NULL}, {0, NULL}}, at[2] = {zero, zero}, number = zero;
+    CkSideLimit seen[2 * CK_MAX_PATHS];
+    char letter[2];
+    ck_var_count = 0;
+    ck_sign_var = -1;
+    ck_one = ck_poly_number(ck_num_int(1));
+
+    /* Le lettere, il punto, la funzione, ciò che si afferma. */
+    ck_next_line();
+    if (!ck_word("variables")) { ck_reject("malformed certificate: the variables are missing"); return; }
+    for (int i = 0; i < 2; i++) {
+        ck_skip();
+        if (!isalpha((unsigned char)*ck_cursor) || isalnum((unsigned char)ck_cursor[1])) { ck_reject("malformed certificate: the variables are two letters"); return; }
+        letter[i] = *ck_cursor++;
+    }
+    if (letter[0] == letter[1]) { ck_reject("malformed certificate: the two variables are the same letter"); return; }
+    ck_next_line();
+    if (!ck_word("point")) { ck_reject("malformed certificate: the point is missing"); return; }
+    point[0] = ck_read();
+    point[1] = ck_read();
+    ck_next_line();
+    if (!ck_word("function")) { ck_reject("malformed certificate: the function is missing"); return; }
+    function = ck_read();
+    ck_next_line();
+    if (!ck_word("claim")) { ck_reject("malformed certificate: what is claimed is missing"); return; }
+    for (int i = 0; i < 5 && claim < 0; i++)
+        if (ck_word(claims[i])) claim = i;
+    if (claim < 0) { ck_reject("malformed certificate: claim value, plus, minus, unsigned or none"); return; }
+    if (claim == 0) value = ck_read();
+    int truth = ck_read_truth();
+    if (ck_status != CK_ACCEPTED) return;
+    if ((claim == 4) != truth) {
+        ck_unsupported("a limit in two variables is certified only when it does not exist, or is not what is claimed: a curve never shows that a limit exists");
+        return;
+    }
+
+    /* I numeri: le coordinate del punto, il valore. */
+    ck_lim_x = letter[0];
+    ck_lim_y = letter[1];
+    if (!ck_lim_number(point[0], &at[0]) || !ck_lim_number(point[1], &at[1])) return;
+    if (value && !ck_lim_number(value, &number)) return;
+
+    /* Le curve, e di ognuna i due rami: la coordinata che si muove vale
+     * c + s, l'altra c' + m s^k, con s = t o s = -t. */
+    for (ck_next_line(); ck_status == CK_ACCEPTED && ck_word("path"); ck_next_line()) {
+        int along = ck_word("first") ? 0 : ck_word("second") ? 1 : -1;
+        const CkNode *slope = along < 0 ? NULL : ck_read();
+        long long power = 0;
+        CkRat m = zero;
+        if (ck_status != CK_ACCEPTED) return;
+        if (!slope || !ck_read_integer(&power) || power < 1 || power > CK_MAX_PATH_POWER || branches == 2 * CK_MAX_PATHS) {
+            ck_reject("malformed certificate: a curve is path first or second, a number and a power from 1 to 8, and there are at most 8 curves");
+            return;
+        }
+        if (!ck_lim_number(slope, &m)) return;
+        for (int s = 0; s < 2; s++) {
+            long long goal = 0;
+            int sign = s ? -1 : 1;
+            ck_next_line();
+            if (!ck_word("side") || !ck_word(s ? "left" : "right") || !ck_word(s ? "a-t" : "a+t") || !ck_read_integer(&goal) || goal < 1 || goal > CK_MAX_GOAL) {
+                ck_reject("malformed certificate: a curve wants the lines side right a+t N and side left a-t N");
+                return;
+            }
+            ck_goal = (int)goal;
+            CkSeries moving = ck_ser_make(1, 0, 2, CK_FLAT, 1), other = ck_ser_make(1, 0, (int)power + 1, CK_FLAT, 1);
+            if (ck_status != CK_ACCEPTED) return;
+            moving.coef[0] = at[along];
+            moving.coef[1] = ck_c_num(ck_num_int(sign));
+            other.coef[0] = at[1 - along];
+            other.coef[power] = ck_c_mul(m, ck_c_num(ck_num_int(sign < 0 && power % 2 ? -1 : 1)));
+            CkNear first = ck_near_series(ck_ser_trim(moving)), second = ck_near_series(ck_ser_trim(other));
+            ck_lim_value = along ? second : first;
+            ck_lim_value_y = along ? first : second;
+            seen[branches++] = ck_side_limit(ck_lim_eval(function));
+        }
+    }
+    if (ck_status != CK_ACCEPTED) return;
+    if (!ck_word("end")) { ck_reject("malformed certificate: unknown entry or \"end\" missing"); return; }
+    if (!branches) { ck_reject("malformed certificate: no curve"); return; }
+
+    /* Ciò che i rami con valori mostrano: due limiti diversi, o un limite
+     * che non è quello dell'affermazione. */
+    int defined = 0, shown = 0, unknown = 0;
+    for (int i = 0; i < branches; i++) {
+        if (seen[i].kind == CK_SIDE_NOWHERE) continue;
+        defined++;
+        for (int j = 0; j < i && claim == 4; j++) {
+            if (seen[j].kind == CK_SIDE_NOWHERE) continue;
+            int same = ck_sides_equal(seen[j], seen[i]);
+            shown |= same == 0;
+            unknown |= same < 0;
+        }
+        if (claim == 4) continue;
+        int here = claim == 0 ? (seen[i].kind == CK_SIDE_FINITE ? ck_c_equal(seen[i].value, number) : 0)
+                 : claim == 1 ? seen[i].kind == CK_SIDE_PLUS
+                 : claim == 2 ? seen[i].kind == CK_SIDE_MINUS
+                 : seen[i].kind != CK_SIDE_FINITE;
+        shown |= here == 0;
+        unknown |= here < 0;
+    }
+    if (!defined) { ck_reject("along no curve does the function have values near the point"); return; }
+    if (shown) return;
+    if (unknown) ck_unsupported("the limits along the curves cannot be compared");
+    else ck_reject("the limits along the curves do not show what the certificate claims");
 }
 
 /* =============================================================================
@@ -9046,7 +10773,7 @@ static void ck_check_limit(void) {
  * Le risposte. Respinto: la verità calcolata non è quella dichiarata,
  * un'operazione non è definita, un testimone non supera il suo controllo o
  * non è usato, il testo è scritto male. Non controllabile: un testimone
- * manca, i numeri escono dai 128 bit, una matrice o il conto superano i
+ * manca, i numeri superano il limite del capitolo 3, una matrice o il conto superano i
  * tetti qui sotto, c'è una parola sconosciuta.
  */
 
@@ -9081,7 +10808,7 @@ static _Thread_local long long ck_m_work;
  * ritorna 0. */
 static int ck_m_spend(long long amount) {
     if (ck_status != CK_ACCEPTED) return 0;
-    if (amount > CK_MAX_MATRIX_WORK - ck_m_work) { ck_unsupported("conto sulle matrici troppo lungo per il verificatore"); return 0; }
+    if (amount > CK_MAX_MATRIX_WORK - ck_m_work) { ck_unsupported("matrix computation too long for the checker"); return 0; }
     ck_m_work += amount;
     return 1;
 }
@@ -9093,8 +10820,8 @@ static int ck_m_spend(long long amount) {
 static CkMatrix ck_m_new(long long rows, long long cols) {
     CkMatrix m = {0, 0, NULL};
     if (ck_status != CK_ACCEPTED) return m;
-    if (rows < 1 || cols < 1) { ck_reject("una matrice ha almeno una riga e una colonna"); return m; }
-    if (rows > CK_MAX_SIDE || cols > CK_MAX_SIDE) { ck_unsupported("matrice troppo grande per il verificatore"); return m; }
+    if (rows < 1 || cols < 1) { ck_reject("a matrix has at least one row and one column"); return m; }
+    if (rows > CK_MAX_SIDE || cols > CK_MAX_SIDE) { ck_unsupported("matrix too large for the checker"); return m; }
 
     /* Più di un elemento: prima di scriverci si guarda che il blocco sia
      * quello chiesto, e non la riserva di ck_alloc(). */
@@ -9108,10 +10835,6 @@ static CkMatrix ck_m_new(long long rows, long long cols) {
 
 /* Ritorna l'indirizzo dell'elemento di m nella riga i e colonna j, da zero. */
 static CkNum *ck_m_at(CkMatrix m, int i, int j) { return &m.at[(size_t)i * (size_t)m.cols + (size_t)j]; }
-
-/* Ritorna 1 se a e b sono lo stesso numero: le frazioni sono ridotte e con
- * il denominatore positivo, quindi basta confrontarne i campi. */
-static int ck_num_same(CkNum a, CkNum b) { return a.num == b.num && a.den == b.den; }
 
 /* Ritorna la matrice rows x cols con value sulla diagonale e zero altrove:
  * la matrice nulla, o l'identità se è quadrata e value è 1. */
@@ -9149,9 +10872,9 @@ static int ck_m_same(CkMatrix a, CkMatrix b) {
  * da zero: tra due numeri, o tra due matrici con le stesse dimensioni. */
 static CkValue ck_m_sum(CkValue a, CkValue b, int subtract) {
     if (ck_status != CK_ACCEPTED) return CK_NO_VALUE;
-    if (a.is_matrix != b.is_matrix) { ck_reject("somma di un numero e di una matrice"); return CK_NO_VALUE; }
+    if (a.is_matrix != b.is_matrix) { ck_reject("sum of a number and a matrix"); return CK_NO_VALUE; }
     if (!a.is_matrix) return (CkValue){0, ck_num_add(a.number, subtract ? ck_num_neg(b.number) : b.number), {0, 0, NULL}};
-    if (a.matrix.rows != b.matrix.rows || a.matrix.cols != b.matrix.cols) { ck_reject("somma di due matrici di dimensioni diverse"); return CK_NO_VALUE; }
+    if (a.matrix.rows != b.matrix.rows || a.matrix.cols != b.matrix.cols) { ck_reject("sum of two matrices of different dimensions"); return CK_NO_VALUE; }
     CkMatrix r = ck_m_new(a.matrix.rows, a.matrix.cols);
     for (int i = 0; i < r.rows * r.cols; i++) r.at[i] = ck_num_add(a.matrix.at[i], subtract ? ck_num_neg(b.matrix.at[i]) : b.matrix.at[i]);
     return (CkValue){1, {0, 1}, r};
@@ -9163,7 +10886,7 @@ static CkValue ck_m_product(CkValue a, CkValue b) {
     if (ck_status != CK_ACCEPTED) return CK_NO_VALUE;
     if (!a.is_matrix && !b.is_matrix) return (CkValue){0, ck_num_mul(a.number, b.number), {0, 0, NULL}};
     if (a.is_matrix && b.is_matrix) {
-        if (a.matrix.cols != b.matrix.rows) { ck_reject("prodotto di due matrici con dimensioni non compatibili"); return CK_NO_VALUE; }
+        if (a.matrix.cols != b.matrix.rows) { ck_reject("product of two matrices with incompatible dimensions"); return CK_NO_VALUE; }
         return (CkValue){1, {0, 1}, ck_m_mul(a.matrix, b.matrix)};
     }
 
@@ -9179,7 +10902,7 @@ static CkValue ck_m_product(CkValue a, CkValue b) {
  * power fattori uguali ad a, che è un numero o una matrice quadrata. */
 static CkValue ck_m_power(CkValue a, long long power) {
     if (ck_status != CK_ACCEPTED) return CK_NO_VALUE;
-    if (a.is_matrix && a.matrix.rows != a.matrix.cols) { ck_reject("potenza di una matrice non quadrata"); return CK_NO_VALUE; }
+    if (a.is_matrix && a.matrix.rows != a.matrix.cols) { ck_reject("power of a non-square matrix"); return CK_NO_VALUE; }
     CkValue result = {a.is_matrix, ck_num_int(1), {0, 0, NULL}};
     if (a.is_matrix) result.matrix = ck_m_diagonal(a.matrix.rows, a.matrix.rows, 1);
     for (long long i = 0; i < power && ck_status == CK_ACCEPTED; i++) result = ck_m_product(result, a);
@@ -9208,7 +10931,7 @@ static _Thread_local int ck_m_plain;
  * male. */
 static long long ck_m_integer(void) {
     long long value = 0;
-    if (!ck_read_integer(&value)) ck_reject("certificato scritto male: numero intero atteso");
+    if (!ck_read_integer(&value)) ck_reject("malformed certificate: integer expected");
     return value;
 }
 
@@ -9222,8 +10945,8 @@ static int ck_m_witness_open(const char *kind) {
     ck_m_resume = ck_cursor;
     ck_cursor = ck_m_witness;
     while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
-    if (!ck_word("witness")) { ck_unsupported("manca il testimone di un determinante, di un rango o di un'inversa"); return 0; }
-    if (!ck_word(kind)) { ck_reject("un testimone non è del tipo che l'enunciato chiede in quel punto"); return 0; }
+    if (!ck_word("witness")) { ck_unsupported("the witness of a determinant, of a rank or of an inverse is missing"); return 0; }
+    if (!ck_word(kind)) { ck_reject("a witness is not of the type that the statement asks for at that point"); return 0; }
     ck_m_plain = 1;
     return 1;
 }
@@ -9232,7 +10955,7 @@ static int ck_m_witness_open(const char *kind) {
  * riporta la lettura sull'enunciato. */
 static void ck_m_witness_close(void) {
     ck_skip();
-    if (ck_status == CK_ACCEPTED && *ck_cursor && *ck_cursor != '\n') ck_reject("certificato scritto male: testo in più dopo un testimone");
+    if (ck_status == CK_ACCEPTED && *ck_cursor && *ck_cursor != '\n') ck_reject("malformed certificate: extra text after a witness");
     ck_m_witness = ck_cursor;
     ck_cursor = ck_m_resume;
     ck_m_plain = 0;
@@ -9243,7 +10966,7 @@ static void ck_m_witness_close(void) {
 static CkMatrix ck_m_witness_matrix(int rows, int cols) {
     CkValue value = ck_m_read();
     if (ck_status == CK_ACCEPTED && (!value.is_matrix || value.matrix.rows != rows || value.matrix.cols != cols))
-        ck_reject("una matrice di un testimone non ha le dimensioni che deve avere");
+        ck_reject("a matrix of a witness does not have the dimensions it must have");
     return ck_status == CK_ACCEPTED ? value.matrix : (CkMatrix){0, 0, NULL};
 }
 
@@ -9260,13 +10983,13 @@ static CkMatrix ck_m_witness_matrix(int rows, int cols) {
  * controllata. */
 static CkValue ck_m_inverse(CkValue a) {
     if (ck_status != CK_ACCEPTED) return CK_NO_VALUE;
-    if (!a.is_matrix || a.matrix.rows != a.matrix.cols) { ck_reject("inversa di ciò che non è una matrice quadrata"); return CK_NO_VALUE; }
+    if (!a.is_matrix || a.matrix.rows != a.matrix.cols) { ck_reject("inverse of something that is not a square matrix"); return CK_NO_VALUE; }
     int n = a.matrix.rows;
     if (!ck_m_witness_open("inverse")) return CK_NO_VALUE;
     CkMatrix w = ck_m_witness_matrix(n, n);
     ck_m_witness_close();
     if (!ck_m_same(ck_m_mul(a.matrix, w), ck_m_diagonal(n, n, 1)) && ck_status == CK_ACCEPTED)
-        ck_reject("il testimone di un'inversa non lo è: il prodotto non è l'identità");
+        ck_reject("the witness of an inverse is not one: the product is not the identity");
     return ck_status == CK_ACCEPTED ? (CkValue){1, {0, 1}, w} : CK_NO_VALUE;
 }
 
@@ -9305,7 +11028,7 @@ static CkValue ck_m_inverse(CkValue a) {
  * testimone dopo averlo controllato. */
 static CkValue ck_m_determinant(CkValue a) {
     if (ck_status != CK_ACCEPTED) return CK_NO_VALUE;
-    if (!a.is_matrix || a.matrix.rows != a.matrix.cols) { ck_reject("determinante di ciò che non è una matrice quadrata"); return CK_NO_VALUE; }
+    if (!a.is_matrix || a.matrix.rows != a.matrix.cols) { ck_reject("determinant of something that is not a square matrix"); return CK_NO_VALUE; }
     int n = a.matrix.rows;
     if (!ck_m_witness_open("lu")) return CK_NO_VALUE;
 
@@ -9321,9 +11044,9 @@ static CkValue ck_m_determinant(CkValue a) {
      * Il segno conta le inversioni nello stesso giro. */
     int sign = 1;
     for (int i = 0; i < n; i++) {
-        if (row[i] < 1 || row[i] > n) { ck_reject("il testimone di un determinante non dà una permutazione delle righe"); return CK_NO_VALUE; }
+        if (row[i] < 1 || row[i] > n) { ck_reject("the witness of a determinant does not give a permutation of the rows"); return CK_NO_VALUE; }
         for (int j = 0; j < i; j++) {
-            if (row[j] == row[i]) { ck_reject("il testimone di un determinante non dà una permutazione delle righe"); return CK_NO_VALUE; }
+            if (row[j] == row[i]) { ck_reject("the witness of a determinant does not give a permutation of the rows"); return CK_NO_VALUE; }
             if (row[j] > row[i]) sign = -sign;
         }
     }
@@ -9333,11 +11056,11 @@ static CkValue ck_m_determinant(CkValue a) {
     for (int i = 0; i < n; i++)
         for (int j = 0; j < n; j++) {
             const CkNum in_l = *ck_m_at(l, i, j), in_u = *ck_m_at(u, i, j);
-            if ((j > i && in_l.num != 0) || (j == i && !ck_num_same(in_l, ck_num_int(1)))) {
-                ck_reject("il testimone di un determinante non ha L triangolare inferiore con 1 sulla diagonale");
+            if ((j > i && !ck_num_is_zero(in_l)) || (j == i && !ck_num_same(in_l, ck_num_int(1)))) {
+                ck_reject("the witness of a determinant does not have L lower triangular with 1 on the diagonal");
                 return CK_NO_VALUE;
             }
-            if (j < i && in_u.num != 0) { ck_reject("il testimone di un determinante non ha U triangolare superiore"); return CK_NO_VALUE; }
+            if (j < i && !ck_num_is_zero(in_u)) { ck_reject("the witness of a determinant does not have U upper triangular"); return CK_NO_VALUE; }
         }
 
     /* L U è la matrice con le righe nell'ordine p. */
@@ -9346,7 +11069,7 @@ static CkValue ck_m_determinant(CkValue a) {
     for (int i = 0; i < n; i++)
         for (int j = 0; j < n; j++)
             if (!ck_num_same(*ck_m_at(product, i, j), *ck_m_at(a.matrix, (int)row[i] - 1, j))) {
-                ck_reject("il testimone di un determinante non torna: L U non è la matrice con le righe permutate");
+                ck_reject("the witness of a determinant does not check out: L U is not the matrix with the rows permuted");
                 return CK_NO_VALUE;
             }
 
@@ -9392,18 +11115,18 @@ static CkValue ck_m_determinant(CkValue a) {
  * controllato da sopra e da sotto. */
 static CkValue ck_m_rank(CkValue a) {
     if (ck_status != CK_ACCEPTED) return CK_NO_VALUE;
-    if (!a.is_matrix) { ck_reject("rango di ciò che non è una matrice"); return CK_NO_VALUE; }
+    if (!a.is_matrix) { ck_reject("rank of something that is not a matrix"); return CK_NO_VALUE; }
     int m = a.matrix.rows, n = a.matrix.cols;
     if (!ck_m_witness_open("rank")) return CK_NO_VALUE;
     long long rank = ck_m_integer();
-    if (ck_status == CK_ACCEPTED && (rank < 0 || rank > m || rank > n)) ck_reject("il testimone di un rango dichiara un rango che la matrice non può avere");
+    if (ck_status == CK_ACCEPTED && (rank < 0 || rank > m || rank > n)) ck_reject("the witness of a rank declares a rank that the matrix cannot have");
     if (ck_status != CK_ACCEPTED) return CK_NO_VALUE;
 
     /* Rango zero: la matrice nulla, e nessuna matrice nel testimone. */
     if (rank == 0) {
         ck_m_witness_close();
         for (int i = 0; i < m * n; i++)
-            if (a.matrix.at[i].num != 0) { ck_reject("il testimone di un rango dichiara zero per una matrice che non è nulla"); return CK_NO_VALUE; }
+            if (!ck_num_is_zero(a.matrix.at[i])) { ck_reject("the witness of a rank declares zero for a matrix that is not null"); return CK_NO_VALUE; }
         return ck_status == CK_ACCEPTED ? (CkValue){0, ck_num_int(0), {0, 0, NULL}} : CK_NO_VALUE;
     }
     int r = (int)rank;
@@ -9411,11 +11134,11 @@ static CkValue ck_m_rank(CkValue a) {
     ck_m_witness_close();
 
     /* Al più r: A = C F. */
-    if (!ck_m_same(ck_m_mul(c, f), a.matrix) && ck_status == CK_ACCEPTED) ck_reject("il testimone di un rango non torna: C F non è la matrice");
+    if (!ck_m_same(ck_m_mul(c, f), a.matrix) && ck_status == CK_ACCEPTED) ck_reject("the witness of a rank does not check out: C F is not the matrix");
 
     /* Almeno r: G A H = I. */
     if (!ck_m_same(ck_m_mul(ck_m_mul(g, a.matrix), h), ck_m_diagonal(r, r, 1)) && ck_status == CK_ACCEPTED)
-        ck_reject("il testimone di un rango non torna: G A H non è l'identità");
+        ck_reject("the witness of a rank does not check out: G A H is not the identity");
     return ck_status == CK_ACCEPTED ? (CkValue){0, ck_num_int(r), {0, 0, NULL}} : CK_NO_VALUE;
 }
 
@@ -9452,21 +11175,21 @@ static const struct { const char *word; int operands; } ck_m_words[CK_M_WORDS] =
  * Ritorna il posto della parola in ck_m_words[], oppure -1 dopo aver
  * annotato l'errore. */
 static int ck_m_open(void) {
-    if (*ck_cursor != '(') { ck_reject("certificato scritto male: espressione attesa"); return -1; }
-    if (ck_depth >= CK_MAX_DEPTH) { ck_unsupported("espressione con troppe parentesi una dentro l'altra"); return -1; }
+    if (*ck_cursor != '(') { ck_reject("malformed certificate: expression expected"); return -1; }
+    if (ck_depth >= CK_MAX_DEPTH) { ck_unsupported("expression with too many nested parentheses"); return -1; }
     const char *word = ++ck_cursor;
     while (*ck_cursor && !isspace((unsigned char)*ck_cursor) && *ck_cursor != '(' && *ck_cursor != ')') ck_cursor++;
     size_t length = (size_t)(ck_cursor - word);
     int op = 0;
     while (op < CK_M_WORDS && (strlen(ck_m_words[op].word) != length || strncmp(ck_m_words[op].word, word, length) != 0)) op++;
-    if (op == CK_M_WORDS) { ck_unsupported("il certificato usa un operatore che il verificatore non conosce"); return -1; }
+    if (op == CK_M_WORDS) { ck_unsupported("the certificate uses an operator that the checker does not know"); return -1; }
     return op;
 }
 
 /* Legge la parentesi chiusa di un'espressione. */
 static void ck_m_shut(void) {
     ck_skip();
-    if (*ck_cursor != ')') ck_reject("certificato scritto male: parentesi chiusa attesa");
+    if (*ck_cursor != ')') ck_reject("malformed certificate: closing parenthesis expected");
     else ck_cursor++;
 }
 
@@ -9475,16 +11198,16 @@ static void ck_m_shut(void) {
  * significato, e ck_status dice quale. */
 static CkValue ck_m_read(void) {
     CkValue operand[2] = {CK_NO_VALUE, CK_NO_VALUE}, value = CK_NO_VALUE;
-    long long integer;
+    CkNum number;
     if (ck_status != CK_ACCEPTED) return CK_NO_VALUE;
 
     /* Un numero intero. */
-    if (ck_read_integer(&integer)) return (CkValue){0, ck_num_int(integer), {0, 0, NULL}};
+    if (ck_read_number(&number)) return (CkValue){0, number, {0, 0, NULL}};
 
     /* Una parentesi: la parola. */
     int op = ck_m_open();
     if (op < 0) return CK_NO_VALUE;
-    if (ck_m_plain && op >= CK_M_DET) { ck_reject("un testimone si scrive senza determinanti, ranghi e inverse"); return CK_NO_VALUE; }
+    if (ck_m_plain && op >= CK_M_DET) { ck_reject("a witness is written without determinants, ranks and inverses"); return CK_NO_VALUE; }
 
     /* Gli operandi che sono espressioni. */
     ck_depth++;
@@ -9498,7 +11221,7 @@ static CkValue ck_m_read(void) {
         CkMatrix m = ck_m_new(rows, cols);
         for (int i = 0; i < m.rows * m.cols && ck_status == CK_ACCEPTED; i++) {
             CkValue element = ck_m_read();
-            if (element.is_matrix) ck_reject("un elemento di una matrice deve essere un numero");
+            if (element.is_matrix) ck_reject("an element of a matrix must be a number");
             m.at[i] = element.number;
         }
         value = (CkValue){1, {0, 1}, m};
@@ -9525,20 +11248,20 @@ static CkValue ck_m_read(void) {
         break;
     case CK_M_DIV:
         if (ck_status != CK_ACCEPTED) break;
-        if (a.is_matrix || b.is_matrix) ck_reject("divisione che non è tra due numeri");
-        else if (b.number.num == 0) ck_reject("divisione per zero");
+        if (a.is_matrix || b.is_matrix) ck_reject("division that is not between two numbers");
+        else if (ck_num_is_zero(b.number)) ck_reject("division by zero");
         else value = (CkValue){0, ck_num_mul(a.number, ck_num_inv(b.number)), {0, 0, NULL}};
         break;
     case CK_M_POWER: {
         long long power = ck_m_integer();
-        if (power < 0) ck_reject("esponente negativo: una potenza negativa si scrive come potenza dell'inversa");
-        else if (power > CK_MAX_POWER) ck_unsupported("esponente troppo grande per il verificatore");
+        if (power < 0) ck_reject("negative exponent: a negative power is written as a power of the inverse");
+        else if (power > CK_MAX_POWER) ck_unsupported("exponent too large for the checker");
         else value = ck_m_power(a, power);
         break;
     }
     case CK_M_TRANSPOSE: {
         if (ck_status != CK_ACCEPTED) break;
-        if (!a.is_matrix) { ck_reject("trasposta di un numero"); break; }
+        if (!a.is_matrix) { ck_reject("transpose of a number"); break; }
         CkMatrix t = ck_m_new(a.matrix.cols, a.matrix.rows);
         for (int i = 0; i < t.rows; i++)
             for (int j = 0; j < t.cols; j++) *ck_m_at(t, i, j) = *ck_m_at(a.matrix, j, i);
@@ -9548,7 +11271,7 @@ static CkValue ck_m_read(void) {
     case CK_M_TRACE: {
         CkNum trace = ck_num_int(0);
         if (ck_status != CK_ACCEPTED) break;
-        if (!a.is_matrix || a.matrix.rows != a.matrix.cols) { ck_reject("traccia di ciò che non è una matrice quadrata"); break; }
+        if (!a.is_matrix || a.matrix.rows != a.matrix.cols) { ck_reject("trace of something that is not a square matrix"); break; }
         for (int i = 0; i < a.matrix.rows; i++) trace = ck_num_add(trace, *ck_m_at(a.matrix, i, i));
         value = (CkValue){0, trace, {0, 0, NULL}};
         break;
@@ -9684,8 +11407,8 @@ static const CkForm CK_NO_FORM = {0, 0, NULL, 0};
  * inizializzati, oppure il valore senza elementi dopo aver annotato perché. */
 static CkForm ck_l_new(long long rows, long long cols) {
     if (ck_status != CK_ACCEPTED) return CK_NO_FORM;
-    if (rows < 1 || cols < 1) { ck_reject("una matrice ha almeno una riga e una colonna"); return CK_NO_FORM; }
-    if (rows > CK_MAX_SIDE || cols > CK_MAX_SIDE) { ck_unsupported("matrice troppo grande per il verificatore"); return CK_NO_FORM; }
+    if (rows < 1 || cols < 1) { ck_reject("a matrix has at least one row and one column"); return CK_NO_FORM; }
+    if (rows > CK_MAX_SIDE || cols > CK_MAX_SIDE) { ck_unsupported("matrix too large for the checker"); return CK_NO_FORM; }
     CkPoly *at = ck_alloc((size_t)rows * (size_t)cols * sizeof *at);
     return ck_status == CK_ACCEPTED ? (CkForm){(int)rows, (int)cols, at, 0} : CK_NO_FORM;
 }
@@ -9735,8 +11458,8 @@ static CkForm ck_l_lift(CkForm f, int scale) {
  * tra due matrici con le stesse dimensioni. */
 static CkForm ck_l_sum(CkForm a, CkForm b, int minus) {
     if (ck_status != CK_ACCEPTED) return CK_NO_FORM;
-    if (!a.rows != !b.rows) { ck_reject("somma di un numero e di una matrice"); return CK_NO_FORM; }
-    if (a.rows != b.rows || a.cols != b.cols) { ck_reject("somma di due matrici di dimensioni diverse"); return CK_NO_FORM; }
+    if (!a.rows != !b.rows) { ck_reject("sum of a number and a matrix"); return CK_NO_FORM; }
+    if (a.rows != b.rows || a.cols != b.cols) { ck_reject("sum of two matrices of different dimensions"); return CK_NO_FORM; }
     int scale = a.scale > b.scale ? a.scale : b.scale;
     a = ck_l_lift(a, scale);
     b = ck_l_lift(b, scale);
@@ -9759,7 +11482,7 @@ static CkForm ck_l_product(CkForm a, CkForm b) {
         r.scale = a.scale + b.scale;
         return r;
     }
-    if (a.cols != b.rows) { ck_reject("prodotto di due matrici con dimensioni non compatibili"); return CK_NO_FORM; }
+    if (a.cols != b.rows) { ck_reject("product of two matrices with incompatible dimensions"); return CK_NO_FORM; }
     CkForm r = ck_l_new(a.rows, b.cols);
     if (!ck_m_spend((long long)a.rows * b.cols * a.cols)) return CK_NO_FORM;
     for (int i = 0; i < r.rows && ck_status == CK_ACCEPTED; i++)
@@ -9802,9 +11525,9 @@ static CkForm ck_l_reciprocal(CkForm b) {
     CkPoly cofactor;
     int power = 0;
     if (ck_status != CK_ACCEPTED) return CK_NO_FORM;
-    if (b.at[0].count == 0) { ck_reject("divisione per zero"); return CK_NO_FORM; }
+    if (b.at[0].count == 0) { ck_reject("division by zero"); return CK_NO_FORM; }
     if (!ck_l_divides_where(b.at[0], &cofactor, &power)) {
-        ck_unsupported("con le lettere il verificatore divide solo per un numero o, con la voce where, per un polinomio che divide una potenza di quello dichiarato");
+        ck_unsupported("with letters the checker divides only by a number or, with the where entry, by a polynomial that divides a power of the declared one");
         return CK_NO_FORM;
     }
 
@@ -9880,7 +11603,7 @@ static CkForm ck_l_read(void);
  * righe e cols colonne. */
 static CkForm ck_l_witness_matrix(int rows, int cols) {
     CkForm value = ck_l_read();
-    if (ck_status == CK_ACCEPTED && (value.rows != rows || value.cols != cols)) ck_reject("una matrice di un testimone non ha le dimensioni che deve avere");
+    if (ck_status == CK_ACCEPTED && (value.rows != rows || value.cols != cols)) ck_reject("a matrix of a witness does not have the dimensions it must have");
     return ck_status == CK_ACCEPTED ? value : CK_NO_FORM;
 }
 
@@ -9890,12 +11613,12 @@ static CkForm ck_l_witness_matrix(int rows, int cols) {
  * matrici sono matrici di numeri, e vale il ragionamento di ck_m_inverse(). */
 static CkForm ck_l_inverse(CkForm a) {
     if (ck_status != CK_ACCEPTED) return CK_NO_FORM;
-    if (!a.rows || a.rows != a.cols) { ck_reject("inversa di ciò che non è una matrice quadrata"); return CK_NO_FORM; }
+    if (!a.rows || a.rows != a.cols) { ck_reject("inverse of something that is not a square matrix"); return CK_NO_FORM; }
     if (!ck_m_witness_open("inverse")) return CK_NO_FORM;
     CkForm w = ck_l_witness_matrix(a.rows, a.rows);
     ck_m_witness_close();
     if (ck_status == CK_ACCEPTED && ck_l_compare(ck_l_product(a, w), ck_l_diagonal(a.rows, a.rows, 1)) != CK_SAME && ck_status == CK_ACCEPTED)
-        ck_reject("il testimone di un'inversa non lo è: il prodotto non è l'identità");
+        ck_reject("the witness of an inverse is not one: the product is not the identity");
     return ck_status == CK_ACCEPTED ? w : CK_NO_FORM;
 }
 
@@ -9907,27 +11630,27 @@ static CkForm ck_l_inverse(CkForm a) {
  * ck_m_rank(), e il rango è r. */
 static CkForm ck_l_rank(CkForm a) {
     if (ck_status != CK_ACCEPTED) return CK_NO_FORM;
-    if (!a.rows) { ck_reject("rango di ciò che non è una matrice"); return CK_NO_FORM; }
+    if (!a.rows) { ck_reject("rank of something that is not a matrix"); return CK_NO_FORM; }
     int m = a.rows, n = a.cols;
     if (!ck_m_witness_open("rank")) return CK_NO_FORM;
     long long rank = ck_m_integer();
-    if (ck_status == CK_ACCEPTED && (rank < 0 || rank > m || rank > n)) ck_reject("il testimone di un rango dichiara un rango che la matrice non può avere");
+    if (ck_status == CK_ACCEPTED && (rank < 0 || rank > m || rank > n)) ck_reject("the witness of a rank declares a rank that the matrix cannot have");
     if (ck_status != CK_ACCEPTED) return CK_NO_FORM;
 
     /* Rango zero: ogni elemento è il polinomio nullo. */
     if (rank == 0) {
         ck_m_witness_close();
         for (int i = 0; i < m * n; i++)
-            if (a.at[i].count != 0) { ck_reject("il testimone di un rango dichiara zero per una matrice che non è nulla"); return CK_NO_FORM; }
+            if (a.at[i].count != 0) { ck_reject("the witness of a rank declares zero for a matrix that is not null"); return CK_NO_FORM; }
         return ck_status == CK_ACCEPTED ? ck_l_scalar(ck_poly_number(ck_num_int(0))) : CK_NO_FORM;
     }
     int r = (int)rank;
     CkForm c = ck_l_witness_matrix(m, r), f = ck_l_witness_matrix(r, n), g = ck_l_witness_matrix(r, m), h = ck_l_witness_matrix(n, r);
     ck_m_witness_close();
     if (ck_status == CK_ACCEPTED && ck_l_compare(ck_l_product(c, f), a) != CK_SAME && ck_status == CK_ACCEPTED)
-        ck_reject("il testimone di un rango non torna: C F non è la matrice");
+        ck_reject("the witness of a rank does not check out: C F is not the matrix");
     if (ck_status == CK_ACCEPTED && ck_l_compare(ck_l_product(ck_l_product(g, a), h), ck_l_diagonal(r, r, 1)) != CK_SAME && ck_status == CK_ACCEPTED)
-        ck_reject("il testimone di un rango non torna: G A H non è l'identità");
+        ck_reject("the witness of a rank does not check out: G A H is not the identity");
     return ck_status == CK_ACCEPTED ? ck_l_scalar(ck_poly_number(ck_num_int(r))) : CK_NO_FORM;
 }
 
@@ -9937,11 +11660,11 @@ static CkForm ck_l_rank(CkForm a) {
  * where. Dopo un errore ck_status dice quale. */
 static CkForm ck_l_read(void) {
     CkForm operand[2] = {CK_NO_FORM, CK_NO_FORM}, value = CK_NO_FORM;
-    long long integer;
+    CkNum number;
     if (ck_status != CK_ACCEPTED) return CK_NO_FORM;
 
     /* Un numero intero, o una lettera dichiarata. */
-    if (ck_read_integer(&integer)) return ck_l_scalar(ck_poly_number(ck_num_int(integer)));
+    if (ck_read_number(&number)) return ck_l_scalar(ck_poly_number(number));
     for (int v = 0; v < ck_m_letters; v++)
         if (*ck_cursor == ck_m_letter[v] && (isspace((unsigned char)ck_cursor[1]) || ck_cursor[1] == ')')) {
             ck_cursor++;
@@ -9954,10 +11677,10 @@ static CkForm ck_l_read(void) {
     int op = ck_m_open();
     if (op < 0) return CK_NO_FORM;
     if ((op == CK_M_RANK || op == CK_M_INV) && !ck_m_has_where) {
-        ck_unsupported("con le lettere, e in un enunciato su un sistema, il verificatore tratta il rango e l'inversa solo con la voce where");
+        ck_unsupported("with letters, and in a statement about a system, the checker handles the rank and the inverse only with the where entry");
         return CK_NO_FORM;
     }
-    if (ck_m_plain && op >= CK_M_DET) { ck_reject("un testimone si scrive senza determinanti, ranghi e inverse"); return CK_NO_FORM; }
+    if (ck_m_plain && op >= CK_M_DET) { ck_reject("a witness is written without determinants, ranks and inverses"); return CK_NO_FORM; }
     ck_depth++;
     for (int i = 0; i < ck_m_words[op].operands; i++) operand[i] = ck_l_read();
     const CkForm a = operand[0], b = operand[1];
@@ -9973,7 +11696,7 @@ static CkForm ck_l_read(void) {
         int *scale = ck_alloc((size_t)(value.rows * value.cols + 1) * sizeof *scale);
         for (int i = 0; i < value.rows * value.cols && ck_status == CK_ACCEPTED; i++) {
             CkForm element = ck_l_read();
-            if (ck_status == CK_ACCEPTED && element.rows) ck_reject("un elemento di una matrice deve essere un numero");
+            if (ck_status == CK_ACCEPTED && element.rows) ck_reject("an element of a matrix must be a number");
             if (ck_status != CK_ACCEPTED) break;
             value.at[i] = element.at[0];
             scale[i] = element.scale;
@@ -10003,21 +11726,21 @@ static CkForm ck_l_read(void) {
         value = ck_l_product(a, b);
         break;
     case CK_M_DIV:
-        if (a.rows || b.rows) ck_reject("divisione che non è tra due numeri");
+        if (a.rows || b.rows) ck_reject("division that is not between two numbers");
         else value = ck_l_product(a, ck_l_reciprocal(b));
         break;
     case CK_M_POWER: {
         /* Il prodotto di power fattori uguali ad a: da 1, o dall'identità. */
         long long power = ck_m_integer();
-        if (power < 0) ck_reject("esponente negativo: una potenza negativa si scrive come potenza dell'inversa");
-        else if (power > CK_MAX_POWER) ck_unsupported("esponente troppo grande per il verificatore");
-        else if (a.rows != a.cols) ck_reject("potenza di una matrice non quadrata");
+        if (power < 0) ck_reject("negative exponent: a negative power is written as a power of the inverse");
+        else if (power > CK_MAX_POWER) ck_unsupported("exponent too large for the checker");
+        else if (a.rows != a.cols) ck_reject("power of a non-square matrix");
         else value = a.rows ? ck_l_diagonal(a.rows, a.rows, 1) : ck_l_scalar(ck_poly_number(ck_num_int(1)));
         for (long long i = 0; i < power && ck_status == CK_ACCEPTED; i++) value = ck_l_product(value, a);
         break;
     }
     case CK_M_TRANSPOSE:
-        if (!a.rows) { ck_reject("trasposta di un numero"); break; }
+        if (!a.rows) { ck_reject("transpose of a number"); break; }
         value = ck_l_new(a.cols, a.rows);
         for (int i = 0; i < value.rows; i++)
             for (int j = 0; j < value.cols; j++) value.at[i * value.cols + j] = a.at[j * a.cols + i];
@@ -10025,7 +11748,7 @@ static CkForm ck_l_read(void) {
         break;
     case CK_M_TRACE: {
         CkPoly trace = ck_poly_number(ck_num_int(0));
-        if (!a.rows || a.rows != a.cols) { ck_reject("traccia di ciò che non è una matrice quadrata"); break; }
+        if (!a.rows || a.rows != a.cols) { ck_reject("trace of something that is not a square matrix"); break; }
         for (int i = 0; i < a.rows; i++) trace = ck_poly_add(trace, a.at[i * a.cols + i], 0);
         value = ck_l_scalar(trace);
         value.scale = a.scale;
@@ -10037,7 +11760,7 @@ static CkForm ck_l_read(void) {
          * (ck_alloc()). Ogni termine è un prodotto di tanti elementi quante
          * sono le righe: tante volte si moltiplica il loro denominatore. */
         CkPoly determinant = ck_poly_number(ck_num_int(0));
-        if (!a.rows || a.rows != a.cols) { ck_reject("determinante di ciò che non è una matrice quadrata"); break; }
+        if (!a.rows || a.rows != a.cols) { ck_reject("determinant of something that is not a square matrix"); break; }
         int *chosen = ck_alloc((size_t)a.rows * sizeof *chosen);
         ck_l_leibniz(a, 0, chosen, ck_poly_number(ck_num_int(1)), &determinant);
         value = ck_l_scalar(determinant);
@@ -10067,11 +11790,11 @@ static void ck_m_skip_line(void) {
  * e la fine della riga. Ritorna 1 se ci sono. */
 static int ck_m_statement_end(void) {
     ck_skip();
-    if (ck_status == CK_ACCEPTED && *ck_cursor != ')') ck_reject("certificato scritto male: parentesi chiusa attesa");
+    if (ck_status == CK_ACCEPTED && *ck_cursor != ')') ck_reject("malformed certificate: closing parenthesis expected");
     if (ck_status != CK_ACCEPTED) return 0;
     ck_cursor++;
     ck_skip();
-    if (*ck_cursor != '\n') { ck_reject("certificato scritto male: testo in più dopo l'enunciato"); return 0; }
+    if (*ck_cursor != '\n') { ck_reject("malformed certificate: extra text after the statement"); return 0; }
     return 1;
 }
 
@@ -10085,26 +11808,26 @@ static int ck_m_statement(void) {
     static const char *const words[] = {"=", "neq", "<", "<="};
     const int relations = (int)(sizeof words / sizeof *words);
     ck_skip();
-    if (*ck_cursor != '(') { ck_reject("certificato scritto male: relazione attesa"); return 0; }
+    if (*ck_cursor != '(') { ck_reject("malformed certificate: relation expected"); return 0; }
     const char *word = ++ck_cursor;
     while (*ck_cursor && !isspace((unsigned char)*ck_cursor) && *ck_cursor != '(' && *ck_cursor != ')') ck_cursor++;
     size_t length = (size_t)(ck_cursor - word);
     int relation = 0;
     while (relation < relations && (strlen(words[relation]) != length || strncmp(words[relation], word, length) != 0)) relation++;
-    if (relation == relations) { ck_unsupported("il certificato usa una relazione che il verificatore non conosce"); return 0; }
+    if (relation == relations) { ck_unsupported("the certificate uses a relation that the checker does not know"); return 0; }
     CkValue left = ck_m_read(), right = ck_m_read();
     if (!ck_m_statement_end()) return 0;
 
     /* La relazione tra i due valori. */
-    if (left.is_matrix != right.is_matrix) { ck_reject("un numero e una matrice non si confrontano"); return 0; }
+    if (left.is_matrix != right.is_matrix) { ck_reject("a number and a matrix cannot be compared"); return 0; }
     if (left.is_matrix) {
-        if (relation > 1) { ck_reject("due matrici si confrontano solo con = e neq"); return 0; }
+        if (relation > 1) { ck_reject("two matrices are compared only with = and neq"); return 0; }
         return ck_m_same(left.matrix, right.matrix) == (relation == 0);
     }
 
     /* Il segno della differenza dice l'ordine dei due numeri. */
     CkNum difference = ck_num_add(left.number, ck_num_neg(right.number));
-    return relation == 0 ? difference.num == 0 : relation == 1 ? difference.num != 0 : relation == 2 ? difference.num < 0 : difference.num <= 0;
+    return relation == 0 ? ck_num_is_zero(difference) : relation == 1 ? !ck_num_is_zero(difference) : relation == 2 ? ck_num_sign(difference) < 0 : ck_num_sign(difference) <= 0;
 }
 
 /* Legge l'enunciato con le lettere che comincia in ck_cursor, "(= primo
@@ -10114,12 +11837,12 @@ static int ck_m_statement(void) {
  * ritorna non conta. */
 static int ck_l_statement(void) {
     ck_skip();
-    if (*ck_cursor != '(') { ck_reject("certificato scritto male: relazione attesa"); return 0; }
+    if (*ck_cursor != '(') { ck_reject("malformed certificate: relation expected"); return 0; }
     ck_cursor++;
-    if (!ck_word("=")) { ck_unsupported("con le lettere il verificatore controlla solo un'uguaglianza"); return 0; }
+    if (!ck_word("=")) { ck_unsupported("with letters the checker checks only an equality"); return 0; }
     CkForm left = ck_l_read(), right = ck_l_read();
     if (!ck_m_statement_end()) return 0;
-    if (!left.rows != !right.rows) { ck_reject("un numero e una matrice non si confrontano"); return 0; }
+    if (!left.rows != !right.rows) { ck_reject("a number and a matrix cannot be compared"); return 0; }
     if (left.rows != right.rows || left.cols != right.cols) return 0;
 
     /* Con lo stesso denominatore, gli stessi numeratori. */
@@ -10233,7 +11956,7 @@ static void ck_s_must_differ(CkForm a, CkForm b, const char *reason) {
     CkCompared compared = ck_l_compare(a, b);
     if (ck_status != CK_ACCEPTED) return;
     if (compared == CK_SAME) ck_reject(reason);
-    if (compared == CK_MIXED) ck_unsupported("due valori sono diversi solo per qualche valore delle lettere: il verificatore non sa dire dove");
+    if (compared == CK_MIXED) ck_unsupported("two values differ only for some values of the letters: the checker cannot tell where");
 }
 
 /* Ritorna 1 se l'insieme delle soluzioni di a x = b è l'insieme scritto, 0
@@ -10243,7 +11966,7 @@ static void ck_s_must_differ(CkForm a, CkForm b, const char *reason) {
  * state controllate. Dopo un errore ck_status dice quale, e ciò che ritorna
  * non conta. */
 static int ck_s_equal(CkForm a, CkForm b, int nothing, CkForm point, CkForm directions) {
-    const char *missing = "manca il testimone di un enunciato su un sistema";
+    const char *missing = "the witness of a statement about a system is missing";
     int m = a.rows, n = a.cols, f = directions.cols;
 
     /* (V) e (N): l'insieme vuoto. */
@@ -10252,15 +11975,15 @@ static int ck_s_equal(CkForm a, CkForm b, int nothing, CkForm point, CkForm dire
             if (!ck_m_witness_open("combination")) return 0;
             CkForm y = ck_l_witness_matrix(1, m);
             ck_m_witness_close();
-            ck_s_must_match(ck_l_product(y, a), ck_s_zero(1, n), "il testimone di un sistema impossibile non torna: y A non è zero");
-            ck_s_must_differ(ck_l_product(y, b), ck_s_zero(1, 1), "il testimone di un sistema impossibile non torna: y b è zero");
+            ck_s_must_match(ck_l_product(y, a), ck_s_zero(1, n), "the witness of an impossible system does not check out: y A is not zero");
+            ck_s_must_differ(ck_l_product(y, b), ck_s_zero(1, 1), "the witness of an impossible system does not check out: y b is zero");
             return 1;
         }
         if (!ck_s_next_is("solution")) { ck_unsupported(missing); return 0; }
         if (!ck_m_witness_open("solution")) return 0;
         CkForm z = ck_l_witness_matrix(n, 1);
         ck_m_witness_close();
-        ck_s_must_match(ck_l_product(a, z), b, "il testimone di una soluzione non lo è: A z non è b");
+        ck_s_must_match(ck_l_product(a, z), b, "the witness of a solution is not one: A z is not b");
         return 0;
     }
 
@@ -10269,7 +11992,7 @@ static int ck_s_equal(CkForm a, CkForm b, int nothing, CkForm point, CkForm dire
     CkCompared solves = ck_l_compare(ck_l_product(a, point), b);
     if (ck_status == CK_ACCEPTED && solves == CK_SAME && f) solves = ck_l_compare(ck_l_product(a, directions), ck_s_zero(m, f));
     if (ck_status != CK_ACCEPTED) return 0;
-    if (solves == CK_MIXED) { ck_unsupported("l'insieme scritto risolve il sistema solo per qualche valore delle lettere: il verificatore non sa dire dove"); return 0; }
+    if (solves == CK_MIXED) { ck_unsupported("the written set solves the system only for some values of the letters: the checker cannot tell where"); return 0; }
     if (solves == CK_APART) return 0;
 
     /* (U): G A + U T = I. */
@@ -10278,7 +12001,7 @@ static int ck_s_equal(CkForm a, CkForm b, int nothing, CkForm point, CkForm dire
         CkForm g = ck_l_witness_matrix(n, m), sum = ck_l_product(g, a);
         if (f) sum = ck_l_sum(sum, ck_l_product(directions, ck_l_witness_matrix(f, n)), 0);
         ck_m_witness_close();
-        ck_s_must_match(sum, ck_l_diagonal(n, n, 1), "il testimone delle soluzioni non torna: G A + U T non è l'identità");
+        ck_s_must_match(sum, ck_l_diagonal(n, n, 1), "the witness of the solutions does not check out: G A + U T is not the identity");
         return 1;
     }
 
@@ -10287,17 +12010,17 @@ static int ck_s_equal(CkForm a, CkForm b, int nothing, CkForm point, CkForm dire
     if (!ck_m_witness_open("solution")) return 0;
     CkForm z = ck_l_witness_matrix(n, 1);
     ck_m_witness_close();
-    ck_s_must_match(ck_l_product(a, z), b, "il testimone di una soluzione non lo è: A z non è b");
+    ck_s_must_match(ck_l_product(a, z), b, "the witness of a solution is not one: A z is not b");
     if (!f) {
-        ck_s_must_differ(z, point, "il testimone di una soluzione in più è il punto scritto");
+        ck_s_must_differ(z, point, "the witness of an extra solution is the written point");
         return 0;
     }
     if (!ck_s_next_is("combination")) { ck_unsupported(missing); return 0; }
     if (!ck_m_witness_open("combination")) return 0;
     CkForm y = ck_l_witness_matrix(1, n);
     ck_m_witness_close();
-    ck_s_must_match(ck_l_product(y, directions), ck_s_zero(1, f), "il testimone di una soluzione in più non torna: y U non è zero");
-    ck_s_must_differ(ck_l_product(y, ck_l_sum(z, point, 1)), ck_s_zero(1, 1), "il testimone di una soluzione in più non torna: y (z - p) è zero");
+    ck_s_must_match(ck_l_product(y, directions), ck_s_zero(1, f), "the witness of an extra solution does not check out: y U is not zero");
+    ck_s_must_differ(ck_l_product(y, ck_l_sum(z, point, 1)), ck_s_zero(1, 1), "the witness of an extra solution does not check out: y (z - p) is zero");
     return 0;
 }
 
@@ -10319,16 +12042,16 @@ static int ck_s_statement(void) {
     CkForm point = CK_NO_FORM, directions = CK_NO_FORM;
     int relation = -1, nothing = 0;
     ck_skip();
-    if (*ck_cursor != '(') { ck_reject("certificato scritto male: relazione attesa"); return 0; }
+    if (*ck_cursor != '(') { ck_reject("malformed certificate: relation expected"); return 0; }
     ck_cursor++;
     for (int i = 0; i < 4 && relation < 0; i++)
         if (ck_word(words[i])) relation = i;
-    if (relation < 0) { ck_unsupported("il certificato usa una relazione che il verificatore non conosce tra insiemi di soluzioni"); return 0; }
+    if (relation < 0) { ck_unsupported("the certificate uses a relation between sets of solutions that the checker does not know"); return 0; }
     int member = relation >= 2;
 
     /* Il vettore, se è un'appartenenza; il sistema; l'insieme scritto. */
     if (member) point = ck_l_read();
-    if (ck_status == CK_ACCEPTED && !ck_s_open("solutions")) ck_unsupported("il verificatore confronta un insieme di soluzioni, scritto per primo, con un insieme scritto");
+    if (ck_status == CK_ACCEPTED && !ck_s_open("solutions")) ck_unsupported("the checker compares a set of solutions, written first, with a written set");
     CkForm a = ck_l_read(), b = ck_l_read();
     ck_m_shut();
     if (!member && ck_status == CK_ACCEPTED) {
@@ -10337,7 +12060,7 @@ static int ck_s_statement(void) {
             point = ck_l_read();
             ck_skip();
             if (*ck_cursor != ')') directions = ck_l_read();
-        } else ck_unsupported("il verificatore confronta un insieme di soluzioni con un insieme scritto con affine o nothing");
+        } else ck_unsupported("the checker compares a set of solutions with a set written with affine or nothing");
         ck_m_shut();
     }
     if (!ck_m_statement_end()) return 0;
@@ -10348,14 +12071,14 @@ static int ck_s_statement(void) {
      * ha senso. */
     int n = a.cols;
     if (!a.rows || b.rows != a.rows || b.cols != 1 || (!nothing && (point.rows != n || point.cols != 1)) || (directions.at && directions.rows != n)) {
-        ck_reject("un sistema ha una matrice A, una colonna b con le sue righe, e vettori scritti con tante componenti quante sono le colonne di A");
+        ck_reject("a system has a matrix A, a column b with its rows, and vectors written with as many components as A has columns");
         return 0;
     }
     if (member) {
         /* (M): A p = b. */
         CkCompared solves = ck_l_compare(ck_l_product(a, point), b);
         if (ck_status == CK_ACCEPTED && solves == CK_MIXED)
-            ck_unsupported("il vettore risolve il sistema solo per qualche valore delle lettere: il verificatore non sa dire dove");
+            ck_unsupported("the vector solves the system only for some values of the letters: the checker cannot tell where");
         return (solves == CK_SAME) == (relation == 2);
     }
     return ck_s_equal(a, b, nothing, point, directions) == (relation == 0);
@@ -10385,14 +12108,14 @@ static void ck_check_matrices(void) {
             int letter = (unsigned char)*ck_cursor, known = 0;
             for (int v = 0; v < ck_m_letters; v++) known |= ck_m_letter[v] == letter;
             if (!isalpha(letter) || (ck_cursor[1] && !isspace((unsigned char)ck_cursor[1])) || known) {
-                ck_reject("certificato scritto male: la voce letters elenca lettere singole, tutte diverse");
+                ck_reject("malformed certificate: the letters entry lists single letters, all different");
                 return;
             }
-            if (ck_m_letters == CK_MAX_VARS) { ck_unsupported("troppe lettere per il verificatore"); return; }
+            if (ck_m_letters == CK_MAX_VARS) { ck_unsupported("too many letters for the checker"); return; }
             ck_m_letter[ck_m_letters++] = (char)letter;
             ck_cursor++;
         }
-        if (!ck_m_letters) { ck_reject("certificato scritto male: la voce letters non elenca nessuna lettera"); return; }
+        if (!ck_m_letters) { ck_reject("malformed certificate: the letters entry lists no letter"); return; }
     }
 
     /* where: il polinomio che i valori delle lettere non annullano (17d).
@@ -10401,11 +12124,11 @@ static void ck_check_matrices(void) {
      * il certificato non direbbe nulla, e passerebbe ogni controllo. */
     while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
     if (ck_word("where")) {
-        if (!ck_m_letters) { ck_reject("certificato scritto male: la voce where vuole prima la voce letters"); return; }
+        if (!ck_m_letters) { ck_reject("malformed certificate: the where entry needs the letters entry first"); return; }
         CkForm where = ck_l_read();
         ck_skip();
-        if (ck_status == CK_ACCEPTED && (where.rows || *ck_cursor != '\n')) ck_reject("certificato scritto male: la voce where scrive un polinomio, e nient'altro");
-        if (ck_status == CK_ACCEPTED && where.at[0].count == 0) ck_reject("il polinomio della voce where è il polinomio nullo: nessun valore delle lettere lo rende diverso da zero");
+        if (ck_status == CK_ACCEPTED && (where.rows || *ck_cursor != '\n')) ck_reject("malformed certificate: the where entry writes a polynomial, and nothing else");
+        if (ck_status == CK_ACCEPTED && where.at[0].count == 0) ck_reject("the polynomial of the where entry is the zero polynomial: no value of the letters makes it nonzero");
         if (ck_status != CK_ACCEPTED) return;
         ck_m_where = where.at[0];
         ck_m_has_where = 1;
@@ -10413,22 +12136,22 @@ static void ck_check_matrices(void) {
 
     /* statement: dov'è. Lo si calcola dopo aver trovato i testimoni. */
     while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
-    if (!ck_word("statement")) { ck_reject("certificato scritto male: manca l'enunciato"); return; }
+    if (!ck_word("statement")) { ck_reject("malformed certificate: the statement is missing"); return; }
     const char *statement = ck_cursor;
     ck_m_skip_line();
 
     /* claim true, oppure claim false. */
     while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
-    if (!ck_word("claim")) { ck_reject("certificato scritto male: manca la voce claim"); return; }
+    if (!ck_word("claim")) { ck_reject("malformed certificate: the claim entry is missing"); return; }
     int claim = ck_word("true");
-    if (!claim && !ck_word("false")) { ck_reject("certificato scritto male: la voce claim dice true oppure false"); return; }
+    if (!claim && !ck_word("false")) { ck_reject("malformed certificate: the claim entry says true or false"); return; }
 
     /* Le voci witness, una per riga, fino a end. */
     ck_m_witness = ck_cursor;
     for (;;) {
         while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
         if (ck_word("end")) break;
-        if (!ck_word("witness")) { ck_reject("certificato scritto male: voce sconosciuta o \"end\" mancante"); return; }
+        if (!ck_word("witness")) { ck_reject("malformed certificate: unknown entry or \"end\" missing"); return; }
         ck_m_skip_line();
     }
     const char *after = ck_cursor;
@@ -10439,7 +12162,7 @@ static void ck_check_matrices(void) {
      * valori lo sono (17d). */
     ck_cursor = statement;
     int system = ck_s_here();
-    if (ck_m_letters && !claim && !system) { ck_unsupported("con le lettere il verificatore controlla solo un'uguaglianza dichiarata vera"); return; }
+    if (ck_m_letters && !claim && !system) { ck_unsupported("with letters the checker checks only an equality declared true"); return; }
 
     /* L'enunciato, con i suoi testimoni; poi nessun testimone deve restare:
      * uno in più non proverebbe nulla di falso, ma un certificato dice ciò
@@ -10448,10 +12171,10 @@ static void ck_check_matrices(void) {
     if (ck_status != CK_ACCEPTED) return;
     ck_cursor = ck_m_witness;
     while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
-    if (!ck_word("end")) { ck_reject("un testimone non è usato dall'enunciato"); return; }
+    if (!ck_word("end")) { ck_reject("a witness is not used by the statement"); return; }
     ck_cursor = after;
-    if (holds && !claim) ck_reject("la relazione vale, e il certificato la dichiara falsa");
-    if (!holds && claim) ck_reject("la relazione non vale, e il certificato la dichiara vera");
+    if (holds && !claim) ck_reject("the relation holds, and the certificate declares it false");
+    if (!holds && claim) ck_reject("the relation does not hold, and the certificate declares it true");
 }
 
 /* =============================================================================
@@ -10601,7 +12324,7 @@ static CkRat ck_partial_eval(const CkNode *node, int count) {
             if (ck_recording) ck_partial_eval(t->of, i);
             value = ck_eval(t->is);
         }
-        if (ck_env_count == CK_MAX_ENV) { ck_unsupported("troppi termini in una sola espressione"); break; }
+        if (ck_env_count == CK_MAX_ENV) { ck_unsupported("too many terms in a single expression"); break; }
         ck_env[ck_env_count++] = (CkBinding){t->name, value};
     }
     CkRat result = ck_eval(node);
@@ -10660,8 +12383,8 @@ static int ck_partial_poly_sign(CkPoly p, int *sign) {
     /* s4. */
     CkNum low, high;
     ck_endpoint(ck_rat_poly(p), &low, &high);
-    if (ck_status != CK_ACCEPTED || (low.num <= 0 && high.num >= 0)) return 0;
-    *sign = low.num > 0 ? 1 : -1;
+    if (ck_status != CK_ACCEPTED || (ck_num_sign(low) <= 0 && ck_num_sign(high) >= 0)) return 0;
+    *sign = ck_num_sign(low) > 0 ? 1 : -1;
     return 1;
 }
 
@@ -10703,18 +12426,18 @@ static void ck_partial_term(int i, int final) {
         derivative = ck_derivative_times(derivative, 1);
     }
     CkRat formula = ck_eval(t->is);
-    if (final) ck_calculus_zero(ck_rat_add(derivative, formula, 1), "la derivata calcolata dal verificatore non è la formula del certificato");
+    if (final) ck_calculus_zero(ck_rat_add(derivative, formula, 1), "the derivative computed by the checker is not the formula of the certificate");
     if (!t->at || ck_status != CK_ACCEPTED) return;
-    if (ck_abs_count) { ck_unsupported("un valore assoluto in un certificato con un punto: lì servirebbe il segno del suo argomento"); return; }
+    if (ck_abs_count) { ck_unsupported("an absolute value in a certificate with a point: there the sign of its argument would be needed"); return; }
 
     /* Il punto: le coordinate, poi F e G con le lettere legate, annotando
      * le condizioni di esistenza. Una costante la decide subito chi la
      * annota (ck_condition(), ck_rat_div()); le altre restano annotate. */
-    static const char *const irregular = "in un punto la funzione non è regolare, o la formula della derivata non è definita";
-    static const char *const unknown = "non so stabilire che in un punto la funzione è regolare e la formula della derivata è definita";
+    static const char *const irregular = "at a point the function is not regular, or the formula of the derivative is not defined";
+    static const char *const unknown = "cannot establish that at a point the function is regular and the formula of the derivative is defined";
     CkRat coordinate[CK_MAX_POINT];
     for (int j = 0; j < t->at; j++) coordinate[j] = ck_partial_eval(t->coordinate[j], i);
-    if (ck_env_count + t->at > CK_MAX_ENV) { ck_unsupported("troppe coordinate"); return; }
+    if (ck_env_count + t->at > CK_MAX_ENV) { ck_unsupported("too many coordinates"); return; }
     for (int j = 0; j < t->at; j++) ck_env[ck_env_count++] = (CkBinding){t->letter[j], coordinate[j]};
     ck_divisor_count = ck_condition_count = 0;
     ck_recording = 1;
@@ -10734,10 +12457,10 @@ static void ck_partial_term(int i, int final) {
  * condizioni già controllate, e gli altri fattori del denominatore sono
  * potenze di e e radici, che dove sono definite non valgono zero. */
 static void ck_partial_compare(const CkNode *claim) {
-    static const char *const undefined = "un membro di un confronto non è definito";
-    static const char *const unknown = "non so stabilire che i due membri di un confronto sono definiti";
+    static const char *const undefined = "a side of a comparison is not defined";
+    static const char *const unknown = "cannot establish that both sides of a comparison are defined";
     int top = 0, bottom = 0;
-    if (ck_abs_count) { ck_unsupported("un valore assoluto in un certificato con un confronto: lì servirebbe il segno del suo argomento"); return; }
+    if (ck_abs_count) { ck_unsupported("an absolute value in a certificate with a comparison: there the sign of its argument would be needed"); return; }
 
     /* I due membri, annotando le condizioni di esistenza. */
     ck_divisor_count = ck_condition_count = 0;
@@ -10756,15 +12479,15 @@ static void ck_partial_compare(const CkNode *claim) {
     /* Il segno della differenza, e il confronto. Se ck_endpoint() ha già
      * detto "non controllabile", il motivo giusto è questo. */
     if (!ck_partial_poly_sign(gap.num, &top) || !ck_partial_poly_sign(gap.den, &bottom) || bottom == 0) {
-        static const char *const sign = "non so stabilire il segno della differenza dei due membri di un confronto: non è un numero di cui il verificatore sa "
-                                        "leggere il segno";
+        static const char *const sign = "cannot establish the sign of the difference of the two sides of a comparison: it is not a number whose sign the "
+                                        "checker can read";
         ck_unsupported(sign);
         if (ck_status == CK_UNSUPPORTED) ck_reason = sign;
         return;
     }
     int side = top * bottom;
     int holds = claim->kind == CK_NEQ ? side != 0 : claim->kind == CK_LESS ? side < 0 : side <= 0;
-    if (!holds) ck_reject("un confronto tra due numeri non vale");
+    if (!holds) ck_reject("a comparison between two numbers does not hold");
 }
 
 /* Fa i conti del certificato, con le tesi claim[]; con final = 0 è una
@@ -10791,7 +12514,7 @@ static void ck_partial_pass(const CkNode *const *claim, int claims, int final) {
              * l'unità ormai fissata; prima si calcola soltanto. */
             if (final && claim[i]->kind != CK_EQ) { ck_partial_compare(claim[i]); continue; }
             CkRat gap = ck_rat_add(ck_partial_eval(claim[i]->a, ck_partial_count), ck_partial_eval(claim[i]->b, ck_partial_count), 1);
-            if (final) ck_calculus_zero(gap, "i due membri di una tesi non sono uguali");
+            if (final) ck_calculus_zero(gap, "the two sides of a conclusion are not equal");
         }
     }
     ck_abs_pattern = 0;
@@ -10800,7 +12523,7 @@ static void ck_partial_pass(const CkNode *const *claim, int claims, int final) {
 /* Legge e controlla un certificato partial, dalla riga dopo l'intestazione
  * fino a "end" compreso. */
 static void ck_check_partial(void) {
-    static const char *const names = "certificato scritto male: il nome di un termine è usato come lettera, o prima della sua voce";
+    static const char *const names = "malformed certificate: the name of a term is used as a letter, or before its entry";
     const CkNode *claim[CK_MAX_CLAIMS];
     int claims = 0;
     ck_partial_count = 0;
@@ -10808,43 +12531,43 @@ static void ck_check_partial(void) {
     /* Le voci term. */
     for (ck_next_line(); ck_status == CK_ACCEPTED && ck_word("term"); ck_next_line()) {
         CkPartial *t = &ck_partials[ck_partial_count];
-        if (ck_partial_count == CK_MAX_PARTIALS) { ck_unsupported("troppe voci term"); return; }
+        if (ck_partial_count == CK_MAX_PARTIALS) { ck_unsupported("too many term entries"); return; }
         memset(t, 0, sizeof *t);
         ck_skip();
-        if (!isalpha((unsigned char)*ck_cursor) || isalnum((unsigned char)ck_cursor[1])) { ck_reject("certificato scritto male: il nome di un termine è una lettera"); return; }
+        if (!isalpha((unsigned char)*ck_cursor) || isalnum((unsigned char)ck_cursor[1])) { ck_reject("malformed certificate: the name of a term is a letter"); return; }
         t->name = *ck_cursor++;
         t->of = ck_read_voice("of");
         ck_next_line();
-        if (!ck_word("by")) { ck_reject("certificato scritto male: una voce manca o è fuori posto"); return; }
+        if (!ck_word("by")) { ck_reject("malformed certificate: an entry is missing or misplaced"); return; }
         for (ck_skip(); isalpha((unsigned char)*ck_cursor) && !isalnum((unsigned char)ck_cursor[1]); ck_skip()) {
-            if (t->order == CK_MAX_DERIVATIVE) { ck_unsupported("ordine di derivazione che il verificatore non tratta"); return; }
+            if (t->order == CK_MAX_DERIVATIVE) { ck_unsupported("order of differentiation that the checker does not handle"); return; }
             t->by[t->order++] = *ck_cursor++;
         }
         t->is = ck_read_voice("is");
         ck_next_line();
         if (ck_word("at")) {
             for (ck_skip(); isalpha((unsigned char)*ck_cursor) && ck_status == CK_ACCEPTED; ck_skip()) {
-                if (t->at == CK_MAX_POINT) { ck_unsupported("troppe coordinate in un punto"); return; }
+                if (t->at == CK_MAX_POINT) { ck_unsupported("too many coordinates in a point"); return; }
                 t->letter[t->at] = *ck_cursor++;
                 t->coordinate[t->at++] = ck_read();
             }
-            if (!t->at) { ck_reject("certificato scritto male: un punto senza coordinate"); return; }
+            if (!t->at) { ck_reject("malformed certificate: a point without coordinates"); return; }
         }
         if (ck_status == CK_ACCEPTED) ck_partial_count++;
     }
 
     /* Le voci statement, e la fine. */
     for (; ck_status == CK_ACCEPTED && ck_word("statement"); ck_next_line()) {
-        if (claims == CK_MAX_CLAIMS) { ck_unsupported("troppe voci statement"); return; }
+        if (claims == CK_MAX_CLAIMS) { ck_unsupported("too many statement entries"); return; }
         claim[claims] = ck_read();
         if (ck_status != CK_ACCEPTED) return;
         CkKind kind = claim[claims]->kind;
-        if (kind != CK_EQ && kind != CK_NEQ && kind != CK_LESS && kind != CK_LESS_EQ) { ck_unsupported("una tesi che non è un'uguaglianza né un confronto"); return; }
+        if (kind != CK_EQ && kind != CK_NEQ && kind != CK_LESS && kind != CK_LESS_EQ) { ck_unsupported("a conclusion that is neither an equality nor a comparison"); return; }
         claims++;
     }
     if (ck_status != CK_ACCEPTED) return;
-    if (!ck_word("end")) { ck_reject("certificato scritto male: voce sconosciuta o \"end\" mancante"); return; }
-    if (!ck_partial_count && !claims) { ck_reject("certificato scritto male: non afferma nulla"); return; }
+    if (!ck_word("end")) { ck_reject("malformed certificate: unknown entry or \"end\" missing"); return; }
+    if (!ck_partial_count && !claims) { ck_reject("malformed certificate: it asserts nothing"); return; }
 
     /* I nomi (vedi la testa del capitolo). */
     for (int i = 0; i < ck_partial_count; i++) {
@@ -10860,7 +12583,7 @@ static void ck_check_partial(void) {
         /* Un punto dà un valore solo a ogni lettera. */
         for (int k = 0; k < ck_partials[i].at; k++)
             for (int m = 0; m < k; m++)
-                if (ck_partials[i].letter[m] == ck_partials[i].letter[k]) { ck_reject("certificato scritto male: un punto dà due valori alla stessa lettera"); return; }
+                if (ck_partials[i].letter[m] == ck_partials[i].letter[k]) { ck_reject("malformed certificate: a point gives two values to the same letter"); return; }
     }
 
     /* Le tre valutazioni, come in 13f. La variabile numero 0 è la prima
@@ -11113,9 +12836,9 @@ static void ck_check_partial(void) {
  * somma di monomi diversi con coefficienti non nulli: quindi due polinomi
  * sono uguali esattamente quando i due elenchi coincidono.
  *
- * I limiti: CK_IX_MAX_DEGREE componenti in un termine, CK_MAX_TERMS termini
- * in un prodotto, la memoria, il budget di lavoro. Oltre, la risposta è
- * "non so controllarlo".
+ * I limiti: CK_IX_MAX_DEGREE componenti in un termine, la memoria, anche
+ * per i termini di un prodotto (ck_product_fits()), il budget di lavoro.
+ * Oltre, la risposta è "non so controllarlo".
  */
 
 /* Tipi di nodo di un'espressione con gli indici. */
@@ -11167,7 +12890,7 @@ typedef struct {
     CkIxTerm *term;
 } CkIxPoly;
 
-_Static_assert(sizeof(CkIxTerm) <= CK_SPARE_BYTES, "il blocco di riserva di ck_alloc() deve contenere un termine");
+_Static_assert(sizeof(CkIxTerm) <= CK_SPARE_BYTES, "the spare block of ck_alloc() must hold a term");
 
 /* Confronta i monomi di due termini: negativo, zero o positivo. Prima il
  * numero delle componenti, poi le componenti una per una. */
@@ -11187,7 +12910,7 @@ static CkIxPoly ck_ix_poly_build(CkIxTerm *t, int count) {
     for (int i = 0; i < count; i++) {
         if (kept > 0 && ck_ix_term_cmp(&t[kept - 1], &t[i]) == 0) t[kept - 1].coef = ck_num_add(t[kept - 1].coef, t[i].coef);
         else t[kept++] = t[i];
-        if (t[kept - 1].coef.num == 0) kept--;
+        if (ck_num_is_zero(t[kept - 1].coef)) kept--;
     }
     return (CkIxPoly){kept, t};
 }
@@ -11197,7 +12920,7 @@ static CkIxPoly ck_ix_poly_number(CkNum c) {
     CkIxTerm *t = ck_alloc(sizeof *t);
     memset(t, 0, sizeof *t);
     t->coef = c;
-    return (CkIxPoly){c.num != 0, t};
+    return (CkIxPoly){!ck_num_is_zero(c), t};
 }
 
 /* Ritorna a + b, oppure a - b se minus è diverso da zero. */
@@ -11214,7 +12937,7 @@ static CkIxPoly ck_ix_poly_add(CkIxPoly a, CkIxPoly b, int minus) {
  * componenti dei due termini, già in ordine, si fondono in ordine. */
 static CkIxPoly ck_ix_poly_mul(CkIxPoly a, CkIxPoly b) {
     long long size = (long long)a.count * b.count;
-    if (size > CK_MAX_TERMS) { ck_unsupported("polinomi troppo grandi per il verificatore"); size = 0; }
+    if (!ck_product_fits(size, sizeof(CkIxTerm))) size = 0;
     CkIxTerm *t = ck_alloc(sizeof *t * (size_t)(size + 1));
     if (ck_status != CK_ACCEPTED) return (CkIxPoly){0, t};
     int count = 0;
@@ -11223,7 +12946,7 @@ static CkIxPoly ck_ix_poly_mul(CkIxPoly a, CkIxPoly b) {
             const CkIxTerm *x = &a.term[i], *y = &b.term[j];
             CkIxTerm *out = &t[count++];
             memset(out, 0, sizeof *out);
-            if (x->degree + y->degree > CK_IX_MAX_DEGREE) { ck_unsupported("troppe componenti moltiplicate in un termine per il verificatore"); return (CkIxPoly){0, t}; }
+            if (x->degree + y->degree > CK_IX_MAX_DEGREE) { ck_unsupported("too many components multiplied in a term for the checker"); return (CkIxPoly){0, t}; }
             out->coef = ck_num_mul(x->coef, y->coef);
             for (int p = 0, q = 0; p < x->degree || q < y->degree; )
                 out->factor[out->degree++] = q == y->degree || (p < x->degree && x->factor[p] <= y->factor[q]) ? x->factor[p++] : y->factor[q++];
@@ -11236,7 +12959,7 @@ static CkIxPoly ck_ix_poly_mul(CkIxPoly a, CkIxPoly b) {
 static int ck_ix_poly_equal(CkIxPoly a, CkIxPoly b) {
     if (a.count != b.count) return 0;
     for (int i = 0; i < a.count; i++)
-        if (ck_ix_term_cmp(&a.term[i], &b.term[i]) != 0 || a.term[i].coef.num != b.term[i].coef.num || a.term[i].coef.den != b.term[i].coef.den)
+        if (ck_ix_term_cmp(&a.term[i], &b.term[i]) != 0 || !ck_num_same(a.term[i].coef, b.term[i].coef))
             return 0;
     return 1;
 }
@@ -11323,7 +13046,7 @@ static CkIxValue ck_ix_value_mul(CkIxValue a, CkIxValue b) {
     CkIxValue product;
     product.num = ck_ix_poly_mul(a.num, b.num);
     for (int k = 0; k < CK_IX_MAX_FACTORS; k++) {
-        if (a.power[k] + b.power[k] > UCHAR_MAX) { ck_unsupported("denominatori troppo grandi per il verificatore"); return ck_ix_plain(product.num); }
+        if (a.power[k] + b.power[k] > UCHAR_MAX) { ck_unsupported("denominators too large for the checker"); return ck_ix_plain(product.num); }
         product.power[k] = (unsigned char)(a.power[k] + b.power[k]);
     }
     return product.num.count ? product : ck_ix_plain(product.num);
@@ -11369,8 +13092,8 @@ static void ck_ix_read_indices(CkIx *node) {
         ck_skip();
         if (ck_ix_is_letter(*ck_cursor)) node->index[i] = ck_ix_slot(*ck_cursor++);
         else if (ck_read_integer(&value) && value >= 1) node->index[i] = -value;
-        else { ck_reject("certificato scritto male: un indice è una lettera o un intero positivo"); return; }
-        if (*ck_cursor != ' ' && *ck_cursor != '\t' && *ck_cursor != ')') { ck_reject("certificato scritto male: un indice è una lettera o un intero positivo"); return; }
+        else { ck_reject("malformed certificate: an index is a letter or a positive integer"); return; }
+        if (*ck_cursor != ' ' && *ck_cursor != '\t' && *ck_cursor != ')') { ck_reject("malformed certificate: an index is a letter or a positive integer"); return; }
     }
     node->rank = count;
 }
@@ -11383,7 +13106,6 @@ static CkIx *ck_ix_read(void) {
         {"neg", CK_IX_NEG, 1}, {"+", CK_IX_ADD, 2}, {"-", CK_IX_SUB, 2}, {"*", CK_IX_MUL, 2},
         {"delta", CK_IX_DELTA, 0}, {"eps", CK_IX_EPS, 0}, {"t", CK_IX_TENSOR, 0}, {"metric", CK_IX_METRIC, 0}, {"inverse", CK_IX_INVERSE, 0},
     };
-    long long value, below;
     CkIx *node = ck_alloc(sizeof *node);
     memset(node, 0, sizeof *node);
     node->number = ck_num_int(0);
@@ -11391,22 +13113,23 @@ static CkIx *ck_ix_read(void) {
 
     /* Un numero intero. */
     ck_skip();
-    if (ck_read_integer(&value)) { node->number = ck_num_int(value); return node; }
+    if (ck_read_number(&node->number)) return node;
     if (ck_status != CK_ACCEPTED) return node;
 
     /* Una parentesi: la parola, poi i suoi argomenti. */
-    if (*ck_cursor != '(') { ck_reject("certificato scritto male: espressione attesa"); return node; }
-    if (ck_depth >= CK_MAX_DEPTH) { ck_unsupported("espressione con troppe parentesi una dentro l'altra"); return node; }
+    if (*ck_cursor != '(') { ck_reject("malformed certificate: expression expected"); return node; }
+    if (ck_depth >= CK_MAX_DEPTH) { ck_unsupported("expression with too many nested parentheses"); return node; }
     ck_cursor++;
     ck_depth++;
     if (ck_word("frac")) {
-        if (!ck_read_integer(&value) || !ck_read_integer(&below) || below <= 0) ck_reject("certificato scritto male: una frazione ha due interi, con il denominatore positivo");
-        else node->number = ck_num_make(value, below);
+        CkNum top, below;
+        if (!ck_read_number(&top) || !ck_read_number(&below) || ck_num_sign(below) <= 0) ck_reject("malformed certificate: a fraction has two integers, with positive denominator");
+        else node->number = ck_num_mul(top, ck_num_inv(below));
     } else {
         int found = -1;
         for (int i = 0; i < (int)(sizeof table / sizeof *table) && found < 0; i++)
             if (ck_word(table[i].word)) found = i;
-        if (found < 0) { ck_unsupported("il certificato usa un operatore che il verificatore non conosce"); ck_depth--; return node; }
+        if (found < 0) { ck_unsupported("the certificate uses an operator that the checker does not know"); ck_depth--; return node; }
         node->kind = table[found].kind;
         if (table[found].operands > 0) node->a = ck_ix_read();
         if (table[found].operands > 1) node->b = ck_ix_read();
@@ -11414,7 +13137,7 @@ static CkIx *ck_ix_read(void) {
             /* Il nome del tensore: una lettera sola. */
             ck_skip();
             if (!ck_ix_is_letter(*ck_cursor) || ck_ix_is_letter(ck_cursor[1]) || isdigit((unsigned char)ck_cursor[1])) {
-                ck_reject("certificato scritto male: il nome di un tensore è una lettera");
+                ck_reject("malformed certificate: the name of a tensor is a letter");
                 ck_depth--;
                 return node;
             }
@@ -11424,7 +13147,7 @@ static CkIx *ck_ix_read(void) {
     }
     ck_depth--;
     ck_skip();
-    if (ck_status == CK_ACCEPTED && *ck_cursor != ')') ck_reject("certificato scritto male: parentesi chiusa attesa");
+    if (ck_status == CK_ACCEPTED && *ck_cursor != ')') ck_reject("malformed certificate: closing parenthesis expected");
     else if (ck_status == CK_ACCEPTED) ck_cursor++;
     return node;
 }
@@ -11432,7 +13155,7 @@ static CkIx *ck_ix_read(void) {
 /* Ritorna 1 se node è il numero 0 scritto da solo: sta per il tensore nullo,
  * che vale zero in ogni punto, e come addendo o come membro ha gli indici
  * liberi dell'altro. */
-static int ck_ix_is_zero(const CkIx *node) { return node->kind == CK_IX_NUMBER && node->number.num == 0; }
+static int ck_ix_is_zero(const CkIx *node) { return node->kind == CK_IX_NUMBER && ck_num_is_zero(node->number); }
 
 /* Calcola in ogni nodo di node gli indici liberi, quelli sommati dentro e
  * quelli sommati lì, e controlla che i simboli siano ben formati e che la
@@ -11458,15 +13181,15 @@ static void ck_ix_scan(CkIx *node) {
         /* La forma del simbolo: due indici per la delta, per la metrica e
          * per la sua inversa, che chiedono la voce metric; d per il simbolo
          * di Levi-Civita; sempre lo stesso numero per lo stesso tensore. */
-        if (node->kind == CK_IX_DELTA && node->rank != 2) { ck_reject("la delta di Kronecker ha due indici"); return; }
-        if ((node->kind == CK_IX_METRIC || node->kind == CK_IX_INVERSE) && node->rank != 2) { ck_reject("la metrica e la sua inversa hanno due indici"); return; }
-        if ((node->kind == CK_IX_METRIC || node->kind == CK_IX_INVERSE) && !ck_ix_has_metric) { ck_reject("il certificato usa la metrica senza la voce metric"); return; }
-        if (node->kind == CK_IX_EPS && node->rank != ck_ix_dimension) { ck_reject("il simbolo di Levi-Civita ha tanti indici quante sono le dimensioni"); return; }
+        if (node->kind == CK_IX_DELTA && node->rank != 2) { ck_reject("the Kronecker delta has two indices"); return; }
+        if ((node->kind == CK_IX_METRIC || node->kind == CK_IX_INVERSE) && node->rank != 2) { ck_reject("the metric and its inverse have two indices"); return; }
+        if ((node->kind == CK_IX_METRIC || node->kind == CK_IX_INVERSE) && !ck_ix_has_metric) { ck_reject("the certificate uses the metric without the metric entry"); return; }
+        if (node->kind == CK_IX_EPS && node->rank != ck_ix_dimension) { ck_reject("the Levi-Civita symbol has as many indices as there are dimensions"); return; }
         if (node->kind == CK_IX_TENSOR) {
             int *rank = &ck_ix_rank[ck_ix_slot(node->name)];
-            if (*rank >= 0 && *rank != node->rank) { ck_reject("un tensore compare con due numeri diversi di indici"); return; }
+            if (*rank >= 0 && *rank != node->rank) { ck_reject("a tensor appears with two different numbers of indices"); return; }
             *rank = node->rank;
-            if (ck_ix_in_given && ck_ix_given[ck_ix_slot(node->name)]) { ck_reject("un elemento di una voce given o della voce metric nomina un tensore dato"); return; }
+            if (ck_ix_in_given && ck_ix_given[ck_ix_slot(node->name)]) { ck_reject("an element of a given entry or of the metric entry names a given tensor"); return; }
         }
 
         /* Gli indici: i numeri tra 1 e d, le lettere una o due volte. */
@@ -11474,11 +13197,11 @@ static void ck_ix_scan(CkIx *node) {
         for (int i = 0; i < node->rank; i++) {
             long long x = node->index[i];
             if (x < 0) {
-                if (-x > ck_ix_dimension) { ck_reject("un indice numerico è fuori dai valori da 1 alla dimensione"); return; }
+                if (-x > ck_ix_dimension) { ck_reject("a numeric index is outside the values from 1 to the dimension"); return; }
                 continue;
             }
             CkIxSet bit = 1ULL << x;
-            if (twice & bit) { ck_reject("un indice compare più di due volte nello stesso simbolo"); return; }
+            if (twice & bit) { ck_reject("an index appears more than twice in the same symbol"); return; }
             twice |= once & bit;
             once |= bit;
         }
@@ -11494,12 +13217,12 @@ static void ck_ix_scan(CkIx *node) {
         node->free = a->free;
         node->bound = a->bound;
     } else if (node->kind == CK_IX_MUL) {
-        if ((a->bound & (b->free | b->bound)) | (b->bound & a->free)) { ck_reject("un indice compare più di due volte in un prodotto"); return; }
+        if ((a->bound & (b->free | b->bound)) | (b->bound & a->free)) { ck_reject("an index appears more than twice in a product"); return; }
         node->here = a->free & b->free;
         node->free = a->free ^ b->free;
         node->bound = a->bound | b->bound | node->here;
     } else {
-        if (!ck_ix_is_zero(a) && !ck_ix_is_zero(b) && a->free != b->free) { ck_reject("due addendi hanno indici liberi diversi"); return; }
+        if (!ck_ix_is_zero(a) && !ck_ix_is_zero(b) && a->free != b->free) { ck_reject("two summands have different free indices"); return; }
         node->free = ck_ix_is_zero(a) ? b->free : a->free;
         node->bound = a->bound | b->bound;
     }
@@ -11558,7 +13281,7 @@ static CkIxValue ck_ix_symbol(const CkIx *node) {
     long long place = 0;
     for (int i = 0; i < node->rank; i++) {
         long long digit = ck_ix_at(node->index[i]) - 1;
-        if (place > (LLONG_MAX / CK_IX_LETTERS - 1 - digit) / ck_ix_dimension) { ck_unsupported("un tensore ha troppe componenti per il verificatore"); return ck_ix_plain(ck_ix_poly_number(ck_num_int(0))); }
+        if (place > (LLONG_MAX / CK_IX_LETTERS - 1 - digit) / ck_ix_dimension) { ck_unsupported("a tensor has too many components for the checker"); return ck_ix_plain(ck_ix_poly_number(ck_num_int(0))); }
         place = place * ck_ix_dimension + digit;
     }
 
@@ -11600,7 +13323,7 @@ static CkIxValue ck_ix_keep(CkIxValue v, size_t base) {
 static CkIxValue ck_ix_sum(const CkIx *node, CkIxSet open) {
     if (ck_status != CK_ACCEPTED) return ck_ix_plain(ck_ix_poly_number(ck_num_int(0)));
     if (!open) {
-        if (++ck_ix_steps > ck_eval_limit) { ck_unsupported("lavoro di verifica sugli indici esaurito"); return ck_ix_plain(ck_ix_poly_number(ck_num_int(0))); }
+        if (++ck_ix_steps > ck_eval_limit) { ck_unsupported("checking work on the indices exhausted"); return ck_ix_plain(ck_ix_poly_number(ck_num_int(0))); }
         if (node->kind != CK_IX_MUL) return ck_ix_symbol(node);
         CkIxValue left = ck_ix_eval(node->a);
         return ck_ix_value_mul(left, ck_ix_eval(node->b));
@@ -11634,7 +13357,7 @@ static CkIxValue ck_ix_eval(const CkIx *node) {
  * "certificate indices": legge le voci fino a "end", poi rifà il conto (vedi
  * la testa del capitolo). */
 static void ck_check_indices(void) {
-    static const char *const twice = "certificato scritto male: una voce compare due volte";
+    static const char *const twice = "malformed certificate: an entry appears twice";
     long long dimension = 0, value, diagonal = 0;
     CkIx *side[2] = {NULL, NULL}, *written[2] = {NULL, NULL}, **metric_top = NULL, **metric_bottom = NULL;
     CkIxSet fixed = 0;
@@ -11655,7 +13378,7 @@ static void ck_check_indices(void) {
             ended = 1;
         } else if (ck_word("dimension")) {
             if (dimension) ck_reject(twice);
-            if (!ck_read_integer(&dimension) || dimension < 1) ck_reject("certificato scritto male: la dimensione è un intero positivo");
+            if (!ck_read_integer(&dimension) || dimension < 1) ck_reject("malformed certificate: the dimension is a positive integer");
         } else if (ck_word("metric")) {
             /* I numeri della diagonale, fino alla fine della riga: tutti
              * diversi da zero, perché la metrica abbia un'inversa. Ogni
@@ -11675,14 +13398,14 @@ static void ck_check_indices(void) {
                     metric_top[diagonal] = ck_ix_read();
                     metric_bottom[diagonal] = ck_ix_read();
                     ck_skip();
-                    if (ck_status == CK_ACCEPTED && *ck_cursor != ')') ck_reject("certificato scritto male: parentesi chiusa attesa");
+                    if (ck_status == CK_ACCEPTED && *ck_cursor != ')') ck_reject("malformed certificate: closing parenthesis expected");
                     else if (ck_status == CK_ACCEPTED) ck_cursor++;
                     entry[diagonal++] = ck_num_int(1);
                     functions = 1;
                     continue;
                 }
                 CkIx *number = ck_ix_read();
-                if (ck_status == CK_ACCEPTED && (number->kind != CK_IX_NUMBER || number->number.num == 0)) ck_reject("certificato scritto male: la voce metric ha numeri diversi da zero");
+                if (ck_status == CK_ACCEPTED && (number->kind != CK_IX_NUMBER || ck_num_is_zero(number->number))) ck_reject("malformed certificate: the metric entry has numbers different from zero");
                 metric_top[diagonal] = number;
                 metric_bottom[diagonal] = NULL;
                 entry[diagonal++] = number->number;
@@ -11692,11 +13415,11 @@ static void ck_check_indices(void) {
              * alla fine della riga. Ogni elemento occupa almeno due
              * caratteri della riga, con lo spazio che lo precede. */
             ck_skip();
-            if (!ck_ix_is_letter(*ck_cursor) || !isspace((unsigned char)ck_cursor[1])) { ck_reject("certificato scritto male: la voce given comincia con il nome di un tensore, una lettera"); return; }
+            if (!ck_ix_is_letter(*ck_cursor) || !isspace((unsigned char)ck_cursor[1])) { ck_reject("malformed certificate: the given entry begins with the name of a tensor, a letter"); return; }
             int slot = ck_ix_slot(*ck_cursor++);
             if (ck_ix_given[slot]) ck_reject(twice);
-            if (!ck_read_integer(&value) || value < 0) { ck_reject("certificato scritto male: dopo il nome, la voce given dice quanti indici ha il tensore"); return; }
-            if (value > CK_IX_MAX_GIVEN_RANK) { ck_unsupported("un tensore dato ha troppi indici per il verificatore"); return; }
+            if (!ck_read_integer(&value) || value < 0) { ck_reject("malformed certificate: after the name, the given entry says how many indices the tensor has"); return; }
+            if (value > CK_IX_MAX_GIVEN_RANK) { ck_unsupported("a given tensor has too many indices for the checker"); return; }
             CkIx **entry = ck_alloc(sizeof *entry * (strcspn(ck_cursor, "\n") / 2 + 2));
             if (ck_status != CK_ACCEPTED) return;
             ck_ix_given[slot] = entry;
@@ -11707,12 +13430,12 @@ static void ck_check_indices(void) {
             /* (= L R): l'unica relazione ammessa. */
             if (side[0]) ck_reject(twice);
             ck_skip();
-            if (strncmp(ck_cursor, "(=", 2) != 0) { ck_unsupported("enunciato che non è un'uguaglianza"); return; }
+            if (strncmp(ck_cursor, "(=", 2) != 0) { ck_unsupported("statement that is not an equality"); return; }
             ck_cursor += 2;
             side[0] = ck_ix_read();
             side[1] = ck_ix_read();
             ck_skip();
-            if (ck_status == CK_ACCEPTED && *ck_cursor != ')') ck_reject("certificato scritto male: parentesi chiusa attesa");
+            if (ck_status == CK_ACCEPTED && *ck_cursor != ')') ck_reject("malformed certificate: closing parenthesis expected");
             else if (ck_status == CK_ACCEPTED) ck_cursor++;
         } else if (ck_word("holds")) {
             if (claim >= 0) ck_reject(twice);
@@ -11724,7 +13447,7 @@ static void ck_check_indices(void) {
             for (ck_skip(); ck_ix_is_letter(*ck_cursor) && ck_status == CK_ACCEPTED; ck_skip()) {
                 int slot = ck_ix_slot(*ck_cursor++);
                 if (fixed >> slot & 1) ck_reject(twice);
-                if (!ck_read_integer(&value) || value < 1) { ck_reject("certificato scritto male: a un indice libero si dà un intero positivo"); break; }
+                if (!ck_read_integer(&value) || value < 1) { ck_reject("malformed certificate: a free index is given a positive integer"); break; }
                 fixed |= 1ULL << slot;
                 ck_ix_value[slot] = value;
             }
@@ -11732,13 +13455,13 @@ static void ck_check_indices(void) {
             if (written[which]) ck_reject(twice);
             written[which] = ck_ix_read();
         } else {
-            ck_reject("certificato scritto male: voce sconosciuta o \"end\" mancante");
+            ck_reject("malformed certificate: unknown entry or \"end\" missing");
         }
     }
     if (ck_status != CK_ACCEPTED) return;
-    if (!dimension || !side[0] || claim < 0) { ck_reject("certificato incompleto: servono dimension, statement e holds o fails"); return; }
-    if (claim && (written[0] || written[1])) { ck_reject("certificato scritto male: le voci left e right accompagnano fails"); return; }
-    if (ck_ix_metric && diagonal != dimension) { ck_reject("certificato scritto male: la voce metric ha tanti numeri quante sono le dimensioni"); return; }
+    if (!dimension || !side[0] || claim < 0) { ck_reject("incomplete certificate: dimension, statement and holds or fails are needed"); return; }
+    if (claim && (written[0] || written[1])) { ck_reject("malformed certificate: the left and right entries go with fails"); return; }
+    if (ck_ix_metric && diagonal != dimension) { ck_reject("malformed certificate: the metric entry has as many numbers as there are dimensions"); return; }
 
     /* Le voci given: d^r elementi per un tensore con r indici, ognuno senza
      * lettere tra gli indici e senza tensori dati (vedi la testa del
@@ -11750,17 +13473,17 @@ static void ck_check_indices(void) {
      * dei denominatori, nessuno il polinomio nullo (vedi la testa del
      * capitolo). Un elemento non ha lettere tra gli indici, non nomina
      * tensori dati e non usa la metrica, che qui non c'è ancora. */
-    if (functions && dimension > CK_IX_MAX_FACTORS / 2) { ck_unsupported("metrica con funzioni in troppe dimensioni per il verificatore"); return; }
+    if (functions && dimension > CK_IX_MAX_FACTORS / 2) { ck_unsupported("metric with functions in too many dimensions for the checker"); return; }
     for (int i = 0; functions && i < dimension && ck_status == CK_ACCEPTED; i++)
         for (int part = 0; part < 2 && ck_status == CK_ACCEPTED; part++) {
             CkIx *tree = part ? metric_bottom[i] : metric_top[i];
             CkIxPoly factor = ck_ix_poly_number(ck_num_int(1));
             if (tree) {
                 ck_ix_scan(tree);
-                if (ck_status == CK_ACCEPTED && (tree->free | tree->bound)) ck_reject("un elemento della voce metric ha delle lettere tra gli indici");
+                if (ck_status == CK_ACCEPTED && (tree->free | tree->bound)) ck_reject("an element of the metric entry has letters among its indices");
                 if (ck_status == CK_ACCEPTED) factor = ck_ix_eval(tree).num;
             }
-            if (ck_status == CK_ACCEPTED && factor.count == 0) ck_reject("un elemento della voce metric, o il suo denominatore, è il polinomio nullo");
+            if (ck_status == CK_ACCEPTED && factor.count == 0) ck_reject("an element of the metric entry, or its denominator, is the zero polynomial");
             ck_ix_factor[2 * i + part] = factor;
         }
     if (ck_status != CK_ACCEPTED) return;
@@ -11772,10 +13495,10 @@ static void ck_check_indices(void) {
          * prodotto non esce mai dagli interi. */
         long long count = ck_ix_given_count[slot], places = 1;
         for (int r = 0; r < ck_ix_rank[slot] && places <= count; r++) places = places > count / dimension ? count + 1 : places * dimension;
-        if (places != count) { ck_reject("una voce given ha tanti elementi quanti sono i posti del tensore: la dimensione elevata al numero degli indici"); break; }
+        if (places != count) { ck_reject("a given entry has as many elements as the tensor has places: the dimension raised to the number of indices"); break; }
         for (long long k = 0; k < places && ck_status == CK_ACCEPTED; k++) {
             ck_ix_scan(ck_ix_given[slot][k]);
-            if (ck_status == CK_ACCEPTED && (ck_ix_given[slot][k]->free | ck_ix_given[slot][k]->bound)) ck_reject("un elemento di una voce given ha delle lettere tra gli indici");
+            if (ck_status == CK_ACCEPTED && (ck_ix_given[slot][k]->free | ck_ix_given[slot][k]->bound)) ck_reject("an element of a given entry has letters among its indices");
         }
     }
     ck_ix_in_given = 0;
@@ -11789,25 +13512,25 @@ static void ck_check_indices(void) {
         if (written[k]) ck_ix_scan(written[k]);
     if (ck_status != CK_ACCEPTED) return;
     CkIxSet free = ck_ix_is_zero(side[0]) ? side[1]->free : side[0]->free;
-    if (!ck_ix_is_zero(side[0]) && !ck_ix_is_zero(side[1]) && side[0]->free != side[1]->free) { ck_reject("i due membri hanno indici liberi diversi"); return; }
-    if ((written[0] && written[0]->free) || (written[1] && written[1]->free)) { ck_reject("i valori scritti dei due membri non possono avere indici liberi"); return; }
+    if (!ck_ix_is_zero(side[0]) && !ck_ix_is_zero(side[1]) && side[0]->free != side[1]->free) { ck_reject("the two sides have different free indices"); return; }
+    if ((written[0] && written[0]->free) || (written[1] && written[1]->free)) { ck_reject("the written values of the two sides cannot have free indices"); return; }
 
     /* "fails": il punto dà un valore a ogni indice libero e solo a quelli;
      * lì i due membri sono diversi, e sono quelli scritti. I valori scritti
      * si calcolano per ultimi: le loro somme possono riusare le lettere
      * degli indici liberi, che fino a quel momento devono restare ferme. */
     if (!claim) {
-        if (fixed != free) { ck_reject("la voce fails dà un valore a ogni indice libero, e solo a quelli"); return; }
+        if (fixed != free) { ck_reject("the fails entry gives a value to every free index, and only to those"); return; }
         for (int slot = 0; slot < CK_IX_LETTERS; slot++)
-            if ((free >> slot & 1) && ck_ix_value[slot] > dimension) { ck_reject("la voce fails dà a un indice un valore fuori da 1 alla dimensione"); return; }
+            if ((free >> slot & 1) && ck_ix_value[slot] > dimension) { ck_reject("the fails entry gives an index a value outside 1 to the dimension"); return; }
         CkIxValue value_of[2];
         value_of[0] = ck_ix_eval(side[0]);
         value_of[1] = ck_ix_eval(side[1]);
-        if (ck_status == CK_ACCEPTED && ck_ix_value_equal(value_of[0], value_of[1])) { ck_reject("nel punto indicato i due membri sono uguali"); return; }
+        if (ck_status == CK_ACCEPTED && ck_ix_value_equal(value_of[0], value_of[1])) { ck_reject("at the indicated point the two sides are equal"); return; }
         for (int k = 0; k < 2 && ck_status == CK_ACCEPTED; k++) {
             if (!written[k]) continue;
             CkIxValue claimed = ck_ix_eval(written[k]);
-            if (ck_status == CK_ACCEPTED && !ck_ix_value_equal(claimed, value_of[k])) ck_reject("il valore scritto di un membro non è quello che ha nel punto indicato");
+            if (ck_status == CK_ACCEPTED && !ck_ix_value_equal(claimed, value_of[k])) ck_reject("the written value of a side is not the one it has at the indicated point");
         }
         return;
     }
@@ -11821,7 +13544,7 @@ static void ck_check_indices(void) {
         CkIxValue left = ck_ix_eval(side[0]);
         CkIxValue right = ck_ix_eval(side[1]);
         if (ck_status != CK_ACCEPTED) return;
-        if (!ck_ix_value_equal(left, right)) { ck_reject("i due membri sono diversi per qualche valore degli indici liberi"); return; }
+        if (!ck_ix_value_equal(left, right)) { ck_reject("the two sides are different for some value of the free indices"); return; }
         ck_used = mark;
 
         /* Il punto successivo: la prima lettera libera che non è a d sale
@@ -11867,11 +13590,19 @@ static void ck_check_indices(void) {
  *     (in E SET)        E sta nell'insieme: l'estremo e i punti tolti
  *     (divides E E)     il secondo è il primo per un intero (solo con int)
  *     E = N | (var N) | (add E E) | (sub E E) | (neg E) | (mul E E)
- *       | (pow E K) | (div E N)
+ *       | (pow E K) | (div E N) | (idiv E E) | (mod E E) | (xor E E)
  *
  * con N intero non negativo, K da 1 a 16, (div E N) solo con rat e real e N
  * positivo. Con int ogni variabile è un intero; con rat un razionale; con
- * real un numero reale.
+ * real un numero reale. idiv, mod e xor, solo con int, sono il quoziente e
+ * il resto della divisione euclidea e lo xor bit per bit (20k): per d
+ * diverso da zero, a = d (idiv a d) + (mod a d) con 0 <= (mod a d) < |d|;
+ * per d = 0, (idiv a 0) = 0 e (mod a 0) = a, perché siano funzioni
+ * ovunque definite; (xor a b) confronta i bit dei due interi scritti in
+ * complemento a due, con infiniti bit di segno, e vale 1 dove sono
+ * diversi.
+ * Nei soli certificati functions (capitolo 23) c'è anche E = (app N E [E]),
+ * una mappa dichiarata: vedi 20j.
  *
  * TEOREMA. Se il certificato è accettato con "holds", l'enunciato è vero
  * tra i numeri del suo genere; con "fails", è falso.
@@ -11907,15 +13638,27 @@ static void ck_check_indices(void) {
  *        e un "esiste" falso. Serve a chi smentisce "per ogni x esiste m
  *        tale che x = m + 101" con x = 101: che nessun m positivo vada
  *        bene non lo mostra un numero, lo mostra il conto.
+ *   20h. "Per ogni x_1, ..., x_k, A < B" (o A <= B), con le voci square:
+ *        vero se B - A è una somma di quadrati più una costante, come
+ *        spiegato in testa a 20h, più sotto.
+ *   20i. "Per ogni x_1, ..., x_k, M", con M fatta di confronti uniti dai
+ *        connettivi, con le voci case e combine: vero se ogni caso della
+ *        negazione di M finisce in una costante falsa, come spiegato in
+ *        testa a 20i, più sotto.
+ *   20k. Lo stesso con idiv, mod e xor nei confronti, tra gli interi: le
+ *        voci case sono quelle di un enunciato senza di loro, con lettere
+ *        nuove e le loro definizioni come ipotesi, che il verificatore
+ *        scrive da sé, come spiegato in testa a 20k.
  *
  * Un testimone deve stare nell'insieme del suo quantificatore: con int deve
  * essere intero, e deve rispettare l'estremo e i punti tolti. Se non ci sta
  * il certificato è respinto, non ignorato: chi lo ha scritto si è sbagliato.
  *
  * Il certificato è accettato se l'esito dell'enunciato è quello affermato.
- * Se è l'opposto, o non è stabilito, è respinto. Fuori da 20e un "per ogni"
- * vero e un "esiste" falso non si stabiliscono: per quelli servirebbe una
- * dimostrazione, e questo capitolo non ne legge.
+ * Se è l'opposto, o non è stabilito, è respinto. Fuori da 20e, 20h, 20i e
+ * 20k un "per ogni" vero e un "esiste" falso non si stabiliscono: per
+ * quelli servirebbe una dimostrazione, e qui se ne leggono solo di quei
+ * tipi.
  *
  * Qui non si cerca nulla. I soli valori provati oltre a quelli scritti sono
  * quelli del conto di 20e, che li prova tutti.
@@ -11929,7 +13672,9 @@ typedef enum {
     CK_N_FORALL, CK_N_EXISTS, CK_N_AND, CK_N_OR, CK_N_IMPLIES, CK_N_IFF, CK_N_NOT,
     CK_N_EQ, CK_N_NEQ, CK_N_LESS, CK_N_LESSEQ, CK_N_IN, CK_N_DIVIDES,
     CK_N_NUMBER, CK_N_VAR, CK_N_ADD, CK_N_SUB, CK_N_NEG, CK_N_MUL, CK_N_POW, CK_N_DIV,
-    CK_N_CASES   /* 20g, nelle sole voci define: (cases C E F), E dove vale C, F altrove */
+    CK_N_IDIV, CK_N_MOD, CK_N_XOR,   /* 20k: quoziente, resto, xor, solo con int */
+    CK_N_CASES,  /* 20g, nelle sole voci define: (cases C E F), E dove vale C, F altrove */
+    CK_N_APP     /* 20j, nei soli certificati functions: (app N E [F]), la mappa N in E (e F) */
 } CkNKind;
 
 /* Un insieme di numeri: tutti quelli del genere dell'enunciato, da un
@@ -11972,7 +13717,7 @@ static _Thread_local CkNum ck_n_value[CK_N_QUANTIFIERS];
 static void ck_n_expect(char c) {
     ck_skip();
     if (*ck_cursor == c) ck_cursor++;
-    else ck_reject("certificato scritto male: parentesi attesa in un enunciato sui numeri");
+    else ck_reject("malformed certificate: parenthesis expected in a statement about numbers");
 }
 
 /* Legge una parola fatta di lettere, o il segno =, e la mette in word. */
@@ -11985,13 +13730,13 @@ static void ck_n_word(char *word, size_t size) {
 
 /* Legge P/Q, con Q positivo, e ne ritorna il valore. */
 static CkNum ck_n_fraction(void) {
-    long long num = 0, den = 1;
-    if (!ck_read_integer(&num)) { ck_reject("certificato scritto male: numero atteso"); return ck_num_int(0); }
+    CkNum num, den = ck_num_int(1);
+    if (!ck_read_number(&num)) { ck_reject("malformed certificate: number expected"); return ck_num_int(0); }
     if (*ck_cursor == '/') {
         ck_cursor++;
-        if (!ck_read_integer(&den) || den <= 0) { ck_reject("certificato scritto male: denominatore atteso"); return ck_num_int(0); }
+        if (!ck_read_number(&den) || ck_num_sign(den) <= 0) { ck_reject("malformed certificate: denominator expected"); return ck_num_int(0); }
     }
-    return ck_num_make(num, den);
+    return ck_num_mul(num, ck_num_inv(den));
 }
 
 /* Legge (set [ge L | gt L] [except P/Q]...). */
@@ -12000,17 +13745,17 @@ static CkNSet ck_n_set(void) {
     char word[16];
     ck_n_expect('(');
     ck_n_word(word, sizeof word);
-    if (strcmp(word, "set") != 0) ck_reject("certificato scritto male: insieme di numeri atteso");
+    if (strcmp(word, "set") != 0) ck_reject("malformed certificate: expected a set of numbers");
     for (ck_skip(); *ck_cursor != ')' && ck_status == CK_ACCEPTED; ck_skip()) {
         ck_n_word(word, sizeof word);
         if ((strcmp(word, "ge") == 0 || strcmp(word, "gt") == 0) && !set.bounded) {
             set.bounded = 1;
             set.strict = word[1] == 't';
-            if (!ck_read_integer(&set.low)) ck_reject("certificato scritto male: estremo di un insieme atteso");
+            if (!ck_read_integer(&set.low)) ck_reject("malformed certificate: endpoint of a set expected");
         } else if (strcmp(word, "except") == 0 && set.holes < CK_N_HOLES) {
             set.hole[set.holes++] = ck_n_fraction();
         } else {
-            ck_reject("certificato scritto male: insieme di numeri non riconosciuto");
+            ck_reject("malformed certificate: set of numbers not recognized");
         }
     }
     ck_n_expect(')');
@@ -12023,7 +13768,7 @@ static long long ck_n_variable(void) {
     long long letter = 0;
     ck_n_expect('(');
     ck_n_word(word, sizeof word);
-    if (strcmp(word, "var") != 0 || !ck_read_integer(&letter) || letter < 0) ck_reject("certificato scritto male: variabile attesa");
+    if (strcmp(word, "var") != 0 || !ck_read_integer(&letter) || letter < 0) ck_reject("malformed certificate: expected a variable");
     ck_n_expect(')');
     return letter;
 }
@@ -12045,15 +13790,39 @@ static CkNNode *ck_n_node(CkNKind kind) {
 static _Thread_local int ck_g_cases;
 static const CkNNode *ck_n_condition(int depth);
 
+/* 20j. LE APPLICAZIONI DI UN CERTIFICATO FUNCTIONS
+ *
+ * Nelle ipotesi e nell'enunciato di un certificato functions (capitolo 23)
+ * un'espressione può essere (app N E) o (app N E F): la mappa dichiarata N,
+ * di uno o due argomenti, calcolata in E (e F). Altrove (app ...) non si
+ * legge: ck_f_apps vale 1 solo mentre il capitolo 23 legge quelle voci.
+ *
+ * Il valore di un'applicazione non è un conto: è quello che una tabella dà
+ * alla mappa in quel punto. La tabella la scrive il capitolo 23 dalle voci
+ * value di un controesempio, ed è qui perché ck_n_number(), che calcola le
+ * espressioni, la deve leggere. Un'applicazione in un punto che la tabella
+ * non ha respinge il certificato: un controesempio deve dire ogni valore
+ * che usa. */
+#define CK_F_VALUES 256
+typedef struct {
+    long long map;    /* la mappa, come in (app N ...) */
+    int arity;        /* 1 o 2: quanti argomenti contano in arg[] */
+    CkNum arg[2];     /* il punto */
+    CkNum value;      /* il valore della mappa nel punto */
+} CkFValue;
+static _Thread_local int ck_f_apps, ck_f_values;
+static _Thread_local CkFValue ck_f_value[CK_F_VALUES];
+
 /* Legge un'espressione. */
 static const CkNNode *ck_n_term(int depth) {
-    static const struct { const char *word; CkNKind kind; } binary[] = {{"add", CK_N_ADD}, {"sub", CK_N_SUB}, {"mul", CK_N_MUL}};
+    static const struct { const char *word; CkNKind kind; } binary[] = {{"add", CK_N_ADD}, {"sub", CK_N_SUB}, {"mul", CK_N_MUL},
+                                                                         {"idiv", CK_N_IDIV}, {"mod", CK_N_MOD}, {"xor", CK_N_XOR}};
     char word[16];
     CkNNode *node = ck_n_node(CK_N_NUMBER);
-    if (depth > CK_N_DEPTH) { ck_unsupported("enunciato sui numeri con troppe parentesi una dentro l'altra"); return node; }
+    if (depth > CK_N_DEPTH) { ck_unsupported("statement about numbers with too many nested parentheses"); return node; }
     ck_skip();
     if (*ck_cursor != '(') {
-        if (!ck_read_integer(&node->value) || node->value < 0) ck_reject("certificato scritto male: numero atteso in un'espressione");
+        if (!ck_read_integer(&node->value) || node->value < 0) ck_reject("malformed certificate: number expected in an expression");
         return node;
     }
     const char *start = ck_cursor;
@@ -12068,6 +13837,7 @@ static const CkNNode *ck_n_term(int depth) {
     for (size_t i = 0; i < sizeof binary / sizeof *binary; i++)
         if (strcmp(word, binary[i].word) == 0) {
             node->kind = binary[i].kind;
+            if ((node->kind == CK_N_IDIV || node->kind == CK_N_MOD || node->kind == CK_N_XOR) && ck_n_kind != CK_N_INT) ck_reject("idiv, mod and xor are between integers");
             node->a = ck_n_term(depth + 1);
             node->b = ck_n_term(depth + 1);
             ck_n_expect(')');
@@ -12079,19 +13849,26 @@ static const CkNNode *ck_n_term(int depth) {
     } else if (strcmp(word, "pow") == 0) {
         node->kind = CK_N_POW;
         node->a = ck_n_term(depth + 1);
-        if (!ck_read_integer(&node->value) || node->value < 1 || node->value > 16) ck_reject("un esponente va da 1 a 16");
+        if (!ck_read_integer(&node->value) || node->value < 1 || node->value > 16) ck_reject("an exponent goes from 1 to 16");
     } else if (strcmp(word, "div") == 0) {
         node->kind = CK_N_DIV;
         node->a = ck_n_term(depth + 1);
         if (ck_n_kind == CK_N_INT || !ck_read_integer(&node->value) || node->value < 1)
-            ck_reject("una divisione è per un intero positivo scritto, e non tra interi");
+            ck_reject("a division is by a written positive integer, and not between integers");
     } else if (ck_g_cases && strcmp(word, "cases") == 0) {
         node->kind = CK_N_CASES;
         node->c = ck_n_condition(depth + 1);
         node->a = ck_n_term(depth + 1);
         node->b = ck_n_term(depth + 1);
+    } else if (ck_f_apps && strcmp(word, "app") == 0) {
+        /* 20j. La mappa, il primo argomento, e il secondo se c'è. */
+        node->kind = CK_N_APP;
+        if (!ck_read_integer(&node->value) || node->value < 0) ck_reject("malformed certificate: a map is named by a number");
+        node->a = ck_n_term(depth + 1);
+        ck_skip();
+        if (*ck_cursor != ')') node->b = ck_n_term(depth + 1);
     } else {
-        ck_reject("certificato scritto male: espressione non riconosciuta");
+        ck_reject("malformed certificate: expression not recognized");
     }
     ck_n_expect(')');
     return node;
@@ -12104,14 +13881,14 @@ static const CkNNode *ck_n_condition(int depth) {
         {"=", CK_N_EQ, 1}, {"neq", CK_N_NEQ, 1}, {"less", CK_N_LESS, 1}, {"lesseq", CK_N_LESSEQ, 1}, {"divides", CK_N_DIVIDES, 1}};
     char word[16];
     CkNNode *node = ck_n_node(CK_N_NOT);
-    if (depth > CK_N_DEPTH) { ck_unsupported("enunciato sui numeri con troppe parentesi una dentro l'altra"); return node; }
+    if (depth > CK_N_DEPTH) { ck_unsupported("statement about numbers with too many nested parentheses"); return node; }
     ck_n_expect('(');
     ck_n_word(word, sizeof word);
     if (ck_status != CK_ACCEPTED) return node;
     for (size_t i = 0; i < sizeof form / sizeof *form; i++)
         if (strcmp(word, form[i].word) == 0) {
             node->kind = form[i].kind;
-            if (node->kind == CK_N_DIVIDES && ck_n_kind != CK_N_INT) ck_reject("la divisibilità è tra interi");
+            if (node->kind == CK_N_DIVIDES && ck_n_kind != CK_N_INT) ck_reject("divisibility is between integers");
             node->a = form[i].terms ? ck_n_term(depth + 1) : ck_n_condition(depth + 1);
             node->b = form[i].terms ? ck_n_term(depth + 1) : ck_n_condition(depth + 1);
             ck_n_expect(')');
@@ -12119,7 +13896,7 @@ static const CkNNode *ck_n_condition(int depth) {
         }
     if (strcmp(word, "forall") == 0 || strcmp(word, "exists") == 0) {
         node->kind = word[0] == 'f' ? CK_N_FORALL : CK_N_EXISTS;
-        if (ck_n_quantifiers == CK_N_QUANTIFIERS) { ck_unsupported("troppi quantificatori in un enunciato sui numeri"); return node; }
+        if (ck_n_quantifiers == CK_N_QUANTIFIERS) { ck_unsupported("too many quantifiers in a statement about numbers"); return node; }
         node->quantifier = ck_n_quantifiers++;
         node->value = ck_n_variable();
         node->set = ck_n_set();
@@ -12131,7 +13908,7 @@ static const CkNNode *ck_n_condition(int depth) {
         node->a = ck_n_term(depth + 1);
         node->set = ck_n_set();
     } else {
-        ck_reject("certificato scritto male: condizione sui numeri non riconosciuta");
+        ck_reject("malformed certificate: condition on numbers not recognized");
     }
     ck_n_expect(')');
     return node;
@@ -12143,13 +13920,27 @@ static int ck_n_compare(CkNum a, CkNum b) { return ck_num_sign(ck_num_add(a, ck_
 /* Ritorna 1 se il numero x sta nell'insieme set (20a): del genere
  * dell'enunciato, sopra l'estremo, e diverso dai punti tolti. */
 static int ck_n_member(CkNum x, const CkNSet *set) {
-    if (ck_n_kind == CK_N_INT && x.den != 1) return 0;
+    if (ck_n_kind == CK_N_INT && !ck_num_is_int(x)) return 0;
     if (set->bounded) {
         int side = ck_n_compare(x, ck_num_int(set->low));
         if (side < 0 || (side == 0 && set->strict)) return 0;
     }
     for (int i = 0; i < set->holes; i++) if (ck_n_compare(x, set->hole[i]) == 0) return 0;
     return 1;
+}
+
+/* Ritorna (idiv a b), (mod a b) o (xor a b), secondo kind, per due interi
+ * a e b (20k), con i conti di 8k: con a o b oltre CK_NUM_LIMIT il
+ * certificato non si sa controllare. */
+static CkNum ck_j_compute(CkNKind kind, CkNum a, CkNum b) {
+    if (!ck_num_is_int(a) || !ck_num_is_int(b)) {
+        ck_reject("idiv, mod and xor are between integers");
+        return ck_num_int(0);
+    }
+    __int128 x = ck_num_top(a), y = ck_num_top(b);
+    if (x > CK_NUM_LIMIT || x < -CK_NUM_LIMIT || y > CK_NUM_LIMIT || y < -CK_NUM_LIMIT) ck_unsupported("numbers too large for the checker");
+    if (ck_status != CK_ACCEPTED) return ck_num_int(0);
+    return ck_num_make(ck_integer_operation(kind == CK_N_IDIV ? 'd' : kind == CK_N_MOD ? 'm' : 'x', x, y), 1);
 }
 
 /* Calcola l'espressione n, le cui variabili hanno tutte un valore. Una
@@ -12163,7 +13954,7 @@ static CkNum ck_n_number(const CkNNode *n) {
     case CK_N_VAR:
         /* La più interna con quella lettera. */
         for (int i = ck_n_bound - 1; i >= 0; i--) if (ck_n_letter[i] == n->value) return ck_n_value[i];
-        ck_reject("una variabile di un enunciato sui numeri non ha un valore");
+        ck_reject("a variable of a statement about numbers has no value");
         return zero;
     case CK_N_NEG: return ck_num_neg(ck_n_number(n->a));
     case CK_N_ADD: case CK_N_SUB: case CK_N_MUL:
@@ -12175,8 +13966,22 @@ static CkNum ck_n_number(const CkNNode *n) {
         for (long long i = 1; i < n->value && ck_status == CK_ACCEPTED; i++) a = ck_num_mul(a, b);
         return a;
     case CK_N_DIV: return ck_num_mul(ck_n_number(n->a), ck_num_make(1, n->value));
+    case CK_N_IDIV: case CK_N_MOD: case CK_N_XOR:
+        a = ck_n_number(n->a); b = ck_n_number(n->b);
+        return ck_status == CK_ACCEPTED ? ck_j_compute(n->kind, a, b) : zero;
+    case CK_N_APP:
+        /* 20j. Il valore che la tabella dà alla mappa in quel punto. */
+        a = ck_n_number(n->a);
+        b = n->b ? ck_n_number(n->b) : zero;
+        for (int i = 0; i < ck_f_values && ck_status == CK_ACCEPTED; i++) {
+            const CkFValue *v = &ck_f_value[i];
+            if (v->map == n->value && v->arity == (n->b ? 2 : 1) && ck_num_same(v->arg[0], a) && (!n->b || ck_num_same(v->arg[1], b)))
+                return v->value;
+        }
+        ck_reject("an application is evaluated at a point without a value entry");
+        return zero;
     default:
-        ck_reject("certificato scritto male: espressione attesa");
+        ck_reject("malformed certificate: expression expected");
         return zero;
     }
 }
@@ -12267,7 +14072,7 @@ static int ck_n_poly(const CkNNode *n, long long letter, CkNPoly *p) {
         else if (!ck_n_poly(n->b, letter, &b)) return 0;
         for (int i = 0; i <= CK_N_DEGREE; i++) {
             p->coef[i] = ck_num_add(a.coef[i], n->kind == CK_N_ADD ? b.coef[i] : ck_num_neg(b.coef[i]));
-            if (p->coef[i].num != 0) p->degree = i;
+            if (!ck_num_is_zero(p->coef[i])) p->degree = i;
         }
         return ck_status == CK_ACCEPTED;
     case CK_N_MUL: case CK_N_POW:
@@ -12283,7 +14088,7 @@ static int ck_n_poly(const CkNNode *n, long long letter, CkNPoly *p) {
             for (int i = 0; i <= a.degree; i++)
                 for (int j = 0; j <= b.degree; j++)
                     product.coef[i + j] = ck_num_add(product.coef[i + j], ck_num_mul(a.coef[i], b.coef[j]));
-            for (int i = 0; i <= CK_N_DEGREE; i++) if (product.coef[i].num != 0) product.degree = i;
+            for (int i = 0; i <= CK_N_DEGREE; i++) if (!ck_num_is_zero(product.coef[i])) product.degree = i;
             b = product;
         }
         *p = b;
@@ -12299,9 +14104,9 @@ static int ck_n_poly(const CkNNode *n, long long letter, CkNPoly *p) {
 static int ck_n_roots(CkNPoly p, CkNum shift, long long *bound) {
     p.coef[0] = ck_num_add(p.coef[0], ck_num_neg(shift));
     if (ck_status != CK_ACCEPTED) return 0;
-    for (int i = 0; i <= p.degree; i++) if (p.coef[i].den != 1) return 0;
+    for (int i = 0; i <= p.degree; i++) if (!ck_num_is_int(p.coef[i])) return 0;
     for (int i = 0; i < p.degree; i++) {
-        __int128 size = p.coef[i].num < 0 ? -p.coef[i].num : p.coef[i].num;
+        __int128 size = ck_num_sign(p.coef[i]) < 0 ? -ck_num_top(p.coef[i]) : ck_num_top(p.coef[i]);
         if (size >= CK_N_WINDOW) return 0;
         if (1 + (long long)size > *bound) *bound = 1 + (long long)size;
     }
@@ -12313,7 +14118,7 @@ static int ck_n_roots(CkNPoly p, CkNum shift, long long *bound) {
 static int ck_n_set_roots(const CkNPoly *p, const CkNSet *set, long long *bound) {
     if (set->bounded && !ck_n_roots(*p, ck_num_int(set->low), bound)) return 0;
     for (int i = 0; i < set->holes; i++)
-        if (set->hole[i].den == 1 && !ck_n_roots(*p, set->hole[i], bound)) return 0;
+        if (ck_num_is_int(set->hole[i]) && !ck_n_roots(*p, set->hole[i], bound)) return 0;
     return 1;
 }
 
@@ -12331,17 +14136,17 @@ static int ck_n_reach(const CkNNode *n, long long letter, long long *bound, long
         if (!ck_n_poly(n->a, letter, &a) || !ck_n_poly(n->b, letter, &b)) return 0;
         for (int i = 0; i <= CK_N_DEGREE; i++) {
             a.coef[i] = ck_num_add(a.coef[i], ck_num_neg(b.coef[i]));
-            if (a.coef[i].num != 0) a.degree = i;
+            if (!ck_num_is_zero(a.coef[i])) a.degree = i;
         }
-        while (a.degree > 0 && a.coef[a.degree].num == 0) a.degree--;
+        while (a.degree > 0 && ck_num_is_zero(a.coef[a.degree])) a.degree--;
         return ck_n_roots(a, ck_num_int(0), bound);
     case CK_N_IN:
         return ck_n_poly(n->a, letter, &a) && ck_n_set_roots(&a, &n->set, bound);
     case CK_N_DIVIDES: {
-        if (!ck_n_poly(n->a, letter, &a) || !ck_n_poly(n->b, letter, &b) || a.degree > 0 || a.coef[0].den != 1) return 0;
-        __int128 d = a.coef[0].num < 0 ? -a.coef[0].num : a.coef[0].num;
+        if (!ck_n_poly(n->a, letter, &a) || !ck_n_poly(n->b, letter, &b) || a.degree > 0 || !ck_num_is_int(a.coef[0])) return 0;
+        __int128 d = ck_num_sign(a.coef[0]) < 0 ? -ck_num_top(a.coef[0]) : ck_num_top(a.coef[0]);
         if (d == 0) return ck_n_roots(b, ck_num_int(0), bound);
-        for (int i = 0; i <= b.degree; i++) if (b.coef[i].den != 1) return 0;
+        for (int i = 0; i <= b.degree; i++) if (!ck_num_is_int(b.coef[i])) return 0;
         if (d > CK_N_WINDOW) return 0;
         __int128 common = (__int128)*period / ck_gcd(*period, d) * d;
         if (common > CK_N_WINDOW) return 0;
@@ -12365,7 +14170,7 @@ static int ck_n_counted(const CkNNode *n) {
     x.degree = 1; x.coef[1] = ck_num_int(1);
     if (!ck_n_set_roots(&x, &n->set, &bound) || !ck_n_reach(n->a, n->value, &bound, &period)) return -1;
     if (ck_status != CK_ACCEPTED || bound + period > CK_N_WINDOW) return -1;
-    if (ck_n_bound == CK_N_QUANTIFIERS) { ck_unsupported("troppi quantificatori uno dentro l'altro"); return -1; }
+    if (ck_n_bound == CK_N_QUANTIFIERS) { ck_unsupported("too many nested quantifiers"); return -1; }
 
     /* Tutti gli interi dell'insieme tra -(R + L) e R + L. */
     int every = 1, found = 0;
@@ -12405,9 +14210,9 @@ static int ck_n_truth(const CkNNode *n) {
     case CK_N_DIVIDES: {
         CkNum u = ck_n_number(n->a), v = ck_n_number(n->b);
         if (ck_status != CK_ACCEPTED) return -1;
-        if (u.num == 0) return v.num == 0;
+        if (ck_num_is_zero(u)) return ck_num_is_zero(v);
         CkNum quotient = ck_num_mul(v, ck_num_inv(u));
-        return ck_status == CK_ACCEPTED ? quotient.den == 1 : -1;
+        return ck_status == CK_ACCEPTED ? ck_num_is_int(quotient) : -1;
     }
 
     /* 20b. I connettivi. */
@@ -12427,8 +14232,8 @@ static int ck_n_truth(const CkNNode *n) {
     case CK_N_FORALL: case CK_N_EXISTS: {
         if (!ck_n_given[n->quantifier]) return ck_n_counted(n);
         CkNum witness = ck_n_witness[n->quantifier];
-        if (!ck_n_member(witness, &n->set)) { ck_reject("un testimone non sta nell'insieme del suo quantificatore"); return -1; }
-        if (ck_n_bound == CK_N_QUANTIFIERS) { ck_unsupported("troppi quantificatori uno dentro l'altro"); return -1; }
+        if (!ck_n_member(witness, &n->set)) { ck_reject("a witness is not in the set of its quantifier"); return -1; }
+        if (ck_n_bound == CK_N_QUANTIFIERS) { ck_unsupported("too many nested quantifiers"); return -1; }
         ck_n_letter[ck_n_bound] = n->value;
         ck_n_value[ck_n_bound++] = witness;
         a = ck_n_truth(n->a);
@@ -12437,9 +14242,1005 @@ static int ck_n_truth(const CkNNode *n) {
         return a == 1 ? 1 : -1;
     }
     default:
-        ck_reject("certificato scritto male: condizione attesa");
+        ck_reject("malformed certificate: condition expected");
         return -1;
     }
+}
+
+/* 20h. UN "PER OGNI" SU PIÙ LETTERE, MOSTRATO DA UNA SOMMA DI QUADRATI
+ *
+ * A che cosa serve. "Per ogni x, y, z reali, x^2 + y^2 + z^2 >= xy + xz +
+ * yz." Nessun numero lo mostra, e con tre variabili reali nessun conto
+ * finito prova tutti i valori. Ma la differenza dei due membri è
+ * (1/2)(x - y)^2 + (1/2)(x - z)^2 + (1/2)(y - z)^2: trovarla è una ricerca
+ * (il motore completa i quadrati), controllarla è un conto.
+ *
+ * Il certificato è quello di un "per ogni" vero, con una voce per quadrato:
+ *
+ *     certificate numbers
+ *     kind real
+ *     statement (forall (var 120) (set) (forall (var 121) (set) (lesseq A B)))
+ *     holds
+ *     square 1/2 (sub (var 120) (var 121))   un coefficiente P/Q >= 0 e un'espressione
+ *     end
+ *
+ * L'enunciato è una catena di "per ogni", su lettere diverse, seguita da un
+ * confronto (less A B) o (lesseq A B); le espressioni dei quadrati usano
+ * quelle lettere. Non ci sono testimoni.
+ *
+ * TEOREMA. Siano c_1, ..., c_m >= 0 i coefficienti e E_1, ..., E_m le
+ * espressioni dei quadrati. Se R = B - A - (c_1 E_1^2 + ... + c_m E_m^2) è
+ * una costante r, con r >= 0 per lesseq e r > 0 per less, allora per ogni
+ * valore reale delle lettere vale A <= B (A < B), perché B - A = r + c_1
+ * E_1^2 + ... + c_m E_m^2 >= r e un quadrato non è mai negativo. Vale per
+ * ogni valore reale, quindi per ogni valore negli insiemi dei
+ * quantificatori, qualunque siano: anche con un estremo, con dei punti
+ * tolti, tra i razionali o tra gli interi.
+ *
+ * Il conto. R è un polinomio nelle lettere, perché le espressioni lo sono
+ * (numeri, somme, prodotti, potenze, divisioni per un intero scritto). Sia
+ * d_j un limite del suo grado nella lettera j, letto dalla scrittura
+ * (ck_n_degree()): 1 per la lettera, 0 per un numero o un'altra lettera, il
+ * massimo per somme e differenze, la somma per un prodotto, K volte per una
+ * potenza K, il doppio per un quadrato. Si calcola R in tutti i punti della
+ * griglia {0, 1, ..., d_1} x ... x {0, 1, ..., d_k}: se vale ovunque lo
+ * stesso numero r, R è la costante r.
+ *
+ * Perché basta la griglia. Un polinomio P di grado al più d_j nella lettera
+ * j che si annulla in tutti i punti della griglia è il polinomio nullo. Per
+ * induzione sul numero k delle lettere: con k = 1, P ha d_1 + 1 radici e
+ * grado al più d_1, quindi è nullo. Con k > 1 si scrive P = P_0 + P_1 x_k
+ * + ... + P_{d_k} x_k^{d_k}, con i P_i nelle prime k - 1 lettere: fissato
+ * un punto della griglia in quelle, il polinomio in x_k ha d_k + 1 radici,
+ * quindi ogni P_i si annulla in quel punto; così ogni P_i si annulla sulla
+ * griglia delle prime k - 1 lettere, ed è nullo per induzione. Il lemma si
+ * applica a P = R - r, che ha gli stessi limiti di grado di R.
+ *
+ * Non si tratta, e la risposta è "non so controllarlo": una griglia di più
+ * di CK_N_GRID punti, più di CK_N_SQUARES quadrati, numeri troppo grandi. */
+#define CK_N_SQUARES 64
+#define CK_N_GRID 100000
+
+/* Le voci square del certificato in corso: ck_n_square[i] è l'espressione
+ * del quadrato i, ck_n_square_coef[i] il suo coefficiente, mai negativo. I
+ * nodi vivono nell'arena. */
+static _Thread_local int ck_n_squares;
+static _Thread_local CkNum ck_n_square_coef[CK_N_SQUARES];
+static _Thread_local const CkNNode *ck_n_square[CK_N_SQUARES];
+
+/* Ritorna un limite del grado dell'espressione n nella lettera letter,
+ * letto dalla scrittura come in 20h; al più CK_N_GRID, che vuol dire "troppo
+ * grande". */
+static long long ck_n_degree(const CkNNode *n, long long letter) {
+    long long a, b;
+    switch (n->kind) {
+    case CK_N_VAR: return n->value == letter;
+    case CK_N_NEG: case CK_N_DIV: return ck_n_degree(n->a, letter);
+    case CK_N_ADD: case CK_N_SUB:
+        a = ck_n_degree(n->a, letter);
+        b = ck_n_degree(n->b, letter);
+        return a > b ? a : b;
+    case CK_N_MUL:
+        a = ck_n_degree(n->a, letter) + ck_n_degree(n->b, letter);
+        return a < CK_N_GRID ? a : CK_N_GRID;
+    case CK_N_POW:
+        a = ck_n_degree(n->a, letter) * n->value;
+        return a < CK_N_GRID ? a : CK_N_GRID;
+    case CK_N_IDIV: case CK_N_MOD: case CK_N_XOR:
+        return CK_N_GRID;   /* 20k: non sono polinomi, nessuna griglia basta */
+    default:
+        return 0;   /* un numero */
+    }
+}
+
+/* Ritorna R = B - A - (c_1 E_1^2 + ... + c_m E_m^2) del confronto
+ * comparison, (less A B) o (lesseq A B), con le lettere ai valori di
+ * ck_n_value[]. */
+static CkNum ck_n_remainder(const CkNNode *comparison) {
+    CkNum r = ck_num_add(ck_n_number(comparison->b), ck_num_neg(ck_n_number(comparison->a)));
+    for (int i = 0; i < ck_n_squares && ck_status == CK_ACCEPTED; i++) {
+        CkNum e = ck_n_number(ck_n_square[i]);
+        r = ck_num_add(r, ck_num_neg(ck_num_mul(ck_n_square_coef[i], ck_num_mul(e, e))));
+    }
+    return r;
+}
+
+/* 20h. Controlla l'enunciato statement con le voci square del certificato:
+ * lo respinge se non è una catena di "per ogni" su lettere diverse seguita
+ * da un confronto less o lesseq, o se il resto R non è una costante del
+ * segno giusto. */
+static void ck_n_by_squares(const CkNNode *statement) {
+    /* La catena dei "per ogni": le lettere vanno in ck_n_letter[], dove
+     * ck_n_number() le cerca. Ogni "per ogni" ha preso un numero d'ordine
+     * alla lettura, quindi sono al più CK_N_QUANTIFIERS. */
+    int letters = 0;
+    const CkNNode *n = statement;
+    for (; n->kind == CK_N_FORALL; n = n->a) {
+        for (int j = 0; j < letters; j++)
+            if (ck_n_letter[j] == n->value) { ck_reject("with the square entries the letters of the quantifiers are different"); return; }
+        ck_n_letter[letters++] = n->value;
+    }
+    if (n->kind != CK_N_LESS && n->kind != CK_N_LESSEQ) {
+        ck_reject("the square entries apply to \"for all\" quantifiers followed by a less or lesseq comparison");
+        return;
+    }
+
+    /* Il limite del grado in ogni lettera, e quanti punti ha la griglia. */
+    long long degree[CK_N_QUANTIFIERS], points = 1;
+    for (int j = 0; j < letters; j++) {
+        long long a = ck_n_degree(n->a, ck_n_letter[j]), b = ck_n_degree(n->b, ck_n_letter[j]);
+        degree[j] = a > b ? a : b;
+        for (int i = 0; i < ck_n_squares; i++) {
+            long long d = 2 * ck_n_degree(ck_n_square[i], ck_n_letter[j]);
+            if (d > degree[j]) degree[j] = d;
+        }
+        if (degree[j] >= CK_N_GRID || points * (degree[j] + 1) > CK_N_GRID) {
+            ck_unsupported("the grid that rechecks the sum of squares has too many points");
+            return;
+        }
+        points *= degree[j] + 1;
+    }
+
+    /* R in tutti i punti della griglia, contati come un contachilometri:
+     * sale di uno la prima lettera che non è al suo limite, e quelle prima
+     * tornano a 0. Stato: le lettere da 0 a letters - 1 hanno un valore. */
+    CkNum constant = ck_num_int(0);
+    for (int j = 0; j < letters; j++) ck_n_value[j] = ck_num_int(0);
+    ck_n_bound = letters;
+    for (long long p = 0; p < points && ck_status == CK_ACCEPTED; p++) {
+        CkNum r = ck_n_remainder(n);
+        if (p == 0) constant = r;
+        else if (ck_status == CK_ACCEPTED && ck_n_compare(r, constant) != 0) {
+            ck_reject("the difference of the sides minus the sum of squares is not a constant");
+            break;
+        }
+        for (int j = 0; j < letters; j++) {
+            if (ck_num_top(ck_n_value[j]) < degree[j]) { ck_n_value[j] = ck_num_int((long long)ck_num_top(ck_n_value[j]) + 1); break; }
+            ck_n_value[j] = ck_num_int(0);
+        }
+    }
+    ck_n_bound = 0;
+    if (ck_status != CK_ACCEPTED) return;
+
+    /* La costante che resta: mai negativa, e positiva sotto un < stretto. */
+    int sign = ck_num_sign(constant);
+    if (sign < 0 || (sign == 0 && n->kind == CK_N_LESS))
+        ck_reject("the constant left over after the squares is not enough to give the comparison");
+}
+
+/* 20i. UN "PER OGNI" SU PIÙ LETTERE, CON CONFRONTI DI PRIMO GRADO, CASO PER CASO
+ *
+ * A che cosa serve. "Per ogni i, n interi, se 0 <= i e i < n, allora i + 1
+ * <= n." È l'obbligo di prova di un ciclo che conta da 0 a n. Nessun numero
+ * lo mostra, e due lettere intere non si provano tutte. Ma la negazione,
+ * 0 <= i, i < n e n < i + 1, è un sistema di disuguaglianze senza soluzioni
+ * intere, e lo si vede sommandole: trovare quali sommare, e con quali
+ * moltiplicatori, è una ricerca (il motore elimina le lettere una alla
+ * volta, con il metodo di Fourier e Motzkin); controllare le somme è un
+ * conto.
+ *
+ * Il certificato è quello di un "per ogni" vero, con le voci case e combine:
+ *
+ *     certificate numbers
+ *     kind int
+ *     statement (forall (var 105) (set) (forall (var 110) (set) (implies ...)))
+ *     holds
+ *     case                    un caso della negazione, nell'ordine di 20i-a
+ *     combine 1 1 round       una riga nuova: la riga 1, arrotondata (20i-c)
+ *     combine 2 1 round
+ *     combine 3 1 4 1         la riga 3 più la riga 4: 1 <= 0
+ *     end
+ *
+ * L'enunciato è una catena di "per ogni" su lettere diverse, al più
+ * CK_MAX_VARS, seguita da una condizione M senza quantificatori, fatta di
+ * confronti (=, neq, less, lesseq) uniti da and, or, implies, iff, not. Gli
+ * insiemi dei quantificatori non hanno punti tolti. Non ci sono testimoni
+ * né quadrati. Le espressioni sono polinomi nelle lettere, di grado
+ * qualsiasi: un monomio di grado più alto, come x y, fa da lettera a sé.
+ *
+ * 20i-a. I casi. Il verificatore scrive da sé la negazione di M come una
+ * disgiunzione di casi, ognuno una congiunzione di confronti A < B, A <= B,
+ * A = B. Il conto è fisso, per induzione sulla condizione: casi(C, sì) dà i
+ * casi di C, casi(C, no) quelli di "non C", e
+ *
+ *     and sì, or no       il prodotto: per ogni caso della prima parte, in
+ *                         ordine, ogni caso della seconda, e il caso è
+ *                         l'unione dei due;
+ *     or sì, and no       i casi della prima parte, poi quelli della seconda;
+ *     implies A B, sì     casi(A, no), poi casi(B, sì);
+ *     implies A B, no     il prodotto di casi(A, sì) e casi(B, no);
+ *     iff A B, sì         il prodotto di casi(A, sì) e casi(B, sì), poi
+ *                         quello di casi(A, no) e casi(B, no);
+ *     iff A B, no         il prodotto di casi(A, sì) e casi(B, no), poi
+ *                         quello di casi(A, no) e casi(B, sì);
+ *     not A               casi(A) con il sì e il no scambiati;
+ *     less A B            sì: A < B; no: B <= A;
+ *     lesseq A B          sì: A <= B; no: B < A;
+ *     = A B               sì: A = B; no: due casi, A < B, poi B < A;
+ *     neq A B             sì: due casi, A < B, poi B < A; no: A = B.
+ *
+ * Che la disgiunzione dei casi di casi(C, sì) equivalga a C, e quella di
+ * casi(C, no) a "non C", si vede per induzione: per i confronti perché
+ * l'ordine dei numeri è totale (non A < B vuol dire B <= A, e A diverso da
+ * B vuol dire A < B oppure B < A); per i connettivi con le leggi di De
+ * Morgan, "A implica B" uguale a "non A o B", "A se e solo se B" uguale a
+ * "(A e B) o (non A e non B)", e la distributività di "e" rispetto a "o",
+ * che dà il prodotto. M è falsa in un punto esattamente quando in quel
+ * punto valgono tutti i confronti di almeno uno dei casi di casi(M, no).
+ *
+ * 20i-b. Le righe di un caso. Ogni confronto diventa una o due righe
+ * L <= 0 o L < 0, con L un polinomio: A < B dà A - B < 0, A <= B dà
+ * A - B <= 0, A = B dà A - B <= 0 e poi B - A <= 0. Dopo i confronti, nel
+ * loro ordine, vengono gli estremi degli insiemi, nell'ordine dei
+ * quantificatori: (set ge l) dà l - x <= 0, (set gt l) dà l - x < 0. Le
+ * righe si contano da 0.
+ *
+ * 20i-c. Le righe nuove. "combine j_1 c_1 ... j_m c_m" aggiunge la riga
+ * c_1 R_{j_1} + ... + c_m R_{j_m}, con i c non negativi e i j righe che ci
+ * sono già: stretta se una riga stretta ha un c positivo. È vera dove sono
+ * vere le R: una somma di numeri non positivi, moltiplicati per numeri non
+ * negativi, non è positiva, ed è negativa se uno degli addendi lo è.
+ * Con "round" in fondo, solo con int, la riga L, con L = a_1 m_1 + ... +
+ * a_k m_k + c dove gli m sono i monomi nelle lettere e c la costante,
+ * diventa la riga arrotondata, così. Sia g il massimo comun divisore degli
+ * a: il più grande razionale di cui ogni a è un multiplo intero, il
+ * massimo comun divisore dei numeratori diviso il minimo comune multiplo
+ * dei denominatori. Tra gli interi ogni monomio m è un intero, quindi
+ * k = (a_1 / g) m_1 + ... + (a_k / g) m_k è un intero, e L = g k + c. Da
+ * L <= 0 viene k <= -c/g, e per un intero k vuol dire k <= floor(-c/g);
+ * da L < 0 viene k < -c/g, cioè k <= ceil(-c/g) - 1 = -floor(c/g) - 1. La
+ * riga arrotondata è k - floor(-c/g) <= 0 nel primo caso, k + floor(c/g) +
+ * 1 <= 0 nel secondo, ed è vera dove lo è L: tra gli interi le due righe
+ * dicono la stessa cosa, ma la nuova ha i coefficienti interi e primi tra
+ * loro, e la costante più stretta. Una riga senza monomi non si arrotonda.
+ *
+ * 20i-d. I prodotti. "product j k T" aggiunge la riga T R_j <= 0, con T
+ * un'espressione nelle lettere della catena, se R_j e R_k non sono strette
+ * e sono opposte: R_j + R_k è il polinomio zero. Dove valgono R_j <= 0 e
+ * R_k = -R_j <= 0 vale R_j = 0, quindi T R_j = 0 qualunque sia il valore
+ * di T, e la riga nuova T R_j <= 0 è vera. Serve a sostituire
+ * un'uguaglianza dentro un monomio: da i - n = 0 e T = i + n viene
+ * i^2 - n^2 <= 0, e con T = -(i + n) il verso opposto, così che i^2 e n^2,
+ * due colonne diverse per le somme di 20i-c, si possono scambiare. Una riga
+ * stretta non si moltiplica, anche se opposta a un'altra (allora le due
+ * insieme sono già impossibili, e la somma basta): la regola resta una
+ * sola, quella dell'uguaglianza.
+ *
+ * Il caso è chiuso se la sua ultima riga nuova è una costante falsa:
+ * c <= 0 con c > 0, oppure c < 0 con c >= 0. Le voci case sono tante
+ * quanti i casi, nell'ordine di 20i-a, e ognuna è seguita dalle sue righe.
+ *
+ * TEOREMA. Se il certificato è accettato, M vale per ogni valore delle
+ * lettere nei loro insiemi (interi, razionali o reali, secondo kind).
+ *
+ * Perché. Se M fosse falsa in un punto P degli insiemi, per 20i-a in P
+ * varrebbero tutti i confronti di un caso, e quindi tutte le sue righe di
+ * partenza (20i-b): quelle degli estremi perché P sta negli insiemi. Per
+ * 20i-c e 20i-d sarebbero vere in P anche tutte le righe nuove, arrotondate
+ * comprese (le lettere di P sono intere con int). Ma l'ultima è una
+ * costante falsa, che non è vera in nessun punto. Dunque M vale in ogni
+ * punto.
+ *
+ * Qui non si cerca nulla: i casi sono un conto fisso, le righe nuove le
+ * dice il certificato, e il verificatore le rifà. Non si tratta, e la
+ * risposta è "non so controllarlo": un insieme con dei punti tolti, più di
+ * CK_MAX_VARS lettere, più di CK_LIN_CASES casi o di CK_LIN_ROWS righe in un
+ * caso, numeri troppo grandi. */
+#define CK_LIN_CASES 4096
+#define CK_LIN_LITERALS 256
+#define CK_LIN_ROWS 4096
+
+/* Un confronto di un caso (20i-a): low < high, low <= high o low = high,
+ * secondo relation (CK_LIN_LESS, CK_LIN_LESSEQ, CK_LIN_EQ). I nodi sono quelli
+ * dell'enunciato. */
+enum { CK_LIN_LESS, CK_LIN_LESSEQ, CK_LIN_EQ };
+typedef struct {
+    const CkNNode *low, *high;
+    int relation;
+} CkLinLiteral;
+
+/* Un caso: count confronti, in literal[], nell'arena. */
+typedef struct {
+    int count;
+    CkLinLiteral *literal;
+} CkLinCase;
+
+/* Un elenco di casi: count casi, in item[], nell'arena. */
+typedef struct {
+    int count;
+    CkLinCase *item;
+} CkLinCases;
+
+/* Una riga di un caso (20i-b, 20i-c): p <= 0, o p < 0 se strict. */
+typedef struct {
+    CkPoly p;
+    int strict;
+} CkLinRow;
+
+/* Lo stato del controllo delle voci case: i casi della negazione, scritti
+ * alla prima voce case (ck_lin_cases_seen dice se c'è stata); l'enunciato,
+ * cioè il primo "per ogni" della catena, e quante lettere ha la catena (in
+ * ck_n_letter[], dove ck_lin_poly() le cerca); quale caso è aperto (-1
+ * nessuno), quanti ne sono stati aperti, e le righe del caso aperto: quante
+ * in tutto e quante di partenza. */
+static _Thread_local CkLinCases ck_lin_list;
+static _Thread_local const CkNNode *ck_lin_statement;
+static _Thread_local int ck_lin_cases_seen, ck_lin_letters, ck_lin_open, ck_lin_opened, ck_lin_rows, ck_lin_given;
+static _Thread_local CkLinRow *ck_lin_row;
+
+/* Ritorna l'unione di a e b: i confronti dell'uno, poi quelli dell'altro. */
+static CkLinCase ck_lin_union(CkLinCase a, CkLinCase b) {
+    CkLinCase out = {0, NULL};
+    if (a.count + b.count > CK_LIN_LITERALS) { ck_unsupported("a case of the negation with too many comparisons"); return out; }
+    out.literal = ck_alloc(sizeof *out.literal * (size_t)(a.count + b.count + 1));
+    if (ck_status != CK_ACCEPTED) return out;
+    memcpy(out.literal, a.literal, sizeof *a.literal * (size_t)a.count);
+    memcpy(out.literal + a.count, b.literal, sizeof *b.literal * (size_t)b.count);
+    out.count = a.count + b.count;
+    return out;
+}
+
+/* Ritorna i casi di a seguiti da quelli di b (or sì, 20i-a). */
+static CkLinCases ck_lin_join(CkLinCases a, CkLinCases b) {
+    CkLinCases out = {0, NULL};
+    if (a.count + b.count > CK_LIN_CASES) { ck_unsupported("the negation has too many cases"); return out; }
+    out.item = ck_alloc(sizeof *out.item * (size_t)(a.count + b.count + 1));
+    if (ck_status != CK_ACCEPTED) return out;
+    memcpy(out.item, a.item, sizeof *a.item * (size_t)a.count);
+    memcpy(out.item + a.count, b.item, sizeof *b.item * (size_t)b.count);
+    out.count = a.count + b.count;
+    return out;
+}
+
+/* Ritorna il prodotto di a e b (and sì, 20i-a): per ogni caso di a, in
+ * ordine, la sua unione con ogni caso di b. */
+static CkLinCases ck_lin_product(CkLinCases a, CkLinCases b) {
+    CkLinCases out = {0, NULL};
+    if ((long long)a.count * b.count > CK_LIN_CASES) { ck_unsupported("the negation has too many cases"); return out; }
+    out.item = ck_alloc(sizeof *out.item * (size_t)(a.count * b.count + 1));
+    for (int i = 0; i < a.count && ck_status == CK_ACCEPTED; i++)
+        for (int j = 0; j < b.count && ck_status == CK_ACCEPTED; j++) out.item[out.count++] = ck_lin_union(a.item[i], b.item[j]);
+    return out;
+}
+
+/* Ritorna l'elenco di un caso solo, con il confronto low relation high. */
+static CkLinCases ck_lin_single(const CkNNode *low, const CkNNode *high, int relation) {
+    CkLinCases out = {0, NULL};
+    out.item = ck_alloc(sizeof *out.item);
+    CkLinLiteral *literal = ck_alloc(sizeof *literal);
+    if (ck_status != CK_ACCEPTED) return out;
+    *literal = (CkLinLiteral){low, high, relation};
+    out.item[0] = (CkLinCase){1, literal};
+    out.count = 1;
+    return out;
+}
+
+/* Ritorna casi(n, positive) di 20i-a. Respinge un nodo che non è un
+ * connettivo né un confronto: un quantificatore, un'appartenenza, una
+ * divisibilità. */
+static CkLinCases ck_lin_cases(const CkNNode *n, int positive, int depth) {
+    CkLinCases none = {0, NULL};
+    if (ck_status != CK_ACCEPTED) return none;
+    if (depth > CK_N_DEPTH) { ck_unsupported("a condition with too many nested connectives"); return none; }
+    switch (n->kind) {
+    case CK_N_NOT: return ck_lin_cases(n->a, !positive, depth + 1);
+    case CK_N_AND: case CK_N_OR: {
+        CkLinCases a = ck_lin_cases(n->a, positive, depth + 1), b = ck_lin_cases(n->b, positive, depth + 1);
+        return (n->kind == CK_N_AND) == positive ? ck_lin_product(a, b) : ck_lin_join(a, b);
+    }
+    case CK_N_IMPLIES: {
+        CkLinCases a = ck_lin_cases(n->a, !positive, depth + 1), b = ck_lin_cases(n->b, positive, depth + 1);
+        return positive ? ck_lin_join(a, b) : ck_lin_product(a, b);
+    }
+    case CK_N_IFF: {
+        CkLinCases yes = ck_lin_product(ck_lin_cases(n->a, 1, depth + 1), ck_lin_cases(n->b, positive, depth + 1));
+        return ck_lin_join(yes, ck_lin_product(ck_lin_cases(n->a, 0, depth + 1), ck_lin_cases(n->b, !positive, depth + 1)));
+    }
+    case CK_N_LESS:
+        return positive ? ck_lin_single(n->a, n->b, CK_LIN_LESS) : ck_lin_single(n->b, n->a, CK_LIN_LESSEQ);
+    case CK_N_LESSEQ:
+        return positive ? ck_lin_single(n->a, n->b, CK_LIN_LESSEQ) : ck_lin_single(n->b, n->a, CK_LIN_LESS);
+    case CK_N_EQ: case CK_N_NEQ:
+        if ((n->kind == CK_N_EQ) == positive) return ck_lin_single(n->a, n->b, CK_LIN_EQ);
+        return ck_lin_join(ck_lin_single(n->a, n->b, CK_LIN_LESS), ck_lin_single(n->b, n->a, CK_LIN_LESS));
+    default:
+        ck_reject("the case entries apply to comparisons joined by connectives, without quantifiers, memberships or divisibility");
+        return none;
+    }
+}
+
+/* Ritorna il polinomio dell'espressione n: la lettera ck_n_letter[j] è
+ * l'indeterminata j. Respinge una lettera che non è della catena. */
+static CkPoly ck_lin_poly(const CkNNode *n) {
+    CkPoly zero = {0, NULL};
+    if (ck_status != CK_ACCEPTED) return zero;
+    switch (n->kind) {
+    case CK_N_NUMBER: return ck_poly_number(ck_num_int(n->value));
+    case CK_N_VAR:
+        for (int j = 0; j < ck_lin_letters; j++) if (ck_n_letter[j] == n->value) return ck_poly_variable(j);
+        ck_reject("a letter of a comparison is not one of the quantified letters");
+        return zero;
+    case CK_N_NEG: return ck_poly_add(zero, ck_lin_poly(n->a), 1);
+    case CK_N_ADD: case CK_N_SUB: return ck_poly_add(ck_lin_poly(n->a), ck_lin_poly(n->b), n->kind == CK_N_SUB);
+    case CK_N_MUL: return ck_poly_mul(ck_lin_poly(n->a), ck_lin_poly(n->b));
+    case CK_N_POW: {
+        CkPoly base = ck_lin_poly(n->a), power = base;
+        for (long long i = 1; i < n->value && ck_status == CK_ACCEPTED; i++) power = ck_poly_mul(power, base);
+        return power;
+    }
+    case CK_N_DIV: return ck_poly_mul(ck_lin_poly(n->a), ck_poly_number(ck_num_make(1, n->value)));
+    default:
+        ck_reject("malformed certificate: expression expected");
+        return zero;
+    }
+}
+
+/* Aggiunge al caso aperto la riga p <= 0 (p < 0 se strict). */
+static void ck_lin_add(CkPoly p, int strict) {
+    if (ck_lin_rows == CK_LIN_ROWS) { ck_unsupported("a case with too many rows"); return; }
+    ck_lin_row[ck_lin_rows++] = (CkLinRow){p, strict};
+}
+
+/* Ritorna 1 se la riga r è una costante falsa (20i-c). */
+static int ck_lin_false(const CkLinRow *r) {
+    if (!ck_poly_is_constant(r->p)) return 0;
+    int sign = r->p.count ? ck_num_sign(r->p.term[0].coef) : 0;
+    return sign > 0 || (sign == 0 && r->strict);
+}
+
+/* La prima voce case: controlla la forma dell'enunciato statement (una
+ * catena di "per ogni" su lettere diverse, insiemi senza punti tolti) e
+ * scrive i casi della negazione della condizione che segue (20i-a). */
+static void ck_lin_prepare(const CkNNode *statement) {
+    const CkNNode *n = statement;
+    ck_lin_statement = statement;
+    ck_lin_letters = 0;
+    for (; n->kind == CK_N_FORALL; n = n->a) {
+        if (ck_lin_letters == CK_MAX_VARS) { ck_unsupported("too many letters for the case entries"); return; }
+        if (n->set.holes) { ck_unsupported("the case entries do not handle sets with points taken out"); return; }
+        for (int j = 0; j < ck_lin_letters; j++)
+            if (ck_n_letter[j] == n->value) { ck_reject("with the case entries the letters of the quantifiers are different"); return; }
+        ck_n_letter[ck_lin_letters++] = n->value;
+    }
+    ck_lin_list = ck_lin_cases(n, 0, 0);
+    ck_lin_row = ck_alloc(sizeof *ck_lin_row * CK_LIN_ROWS);
+}
+
+/* Apre il caso successivo: scrive le sue righe di partenza (20i-b). Respinge
+ * un caso in più di quelli della negazione. */
+static void ck_lin_begin(void) {
+    if (ck_lin_opened == ck_lin_list.count) { ck_reject("more case entries than cases of the negation"); return; }
+    ck_lin_open = ck_lin_opened++;
+    const CkLinCase *c = &ck_lin_list.item[ck_lin_open];
+    ck_lin_rows = 0;
+    for (int i = 0; i < c->count && ck_status == CK_ACCEPTED; i++) {
+        const CkLinLiteral *l = &c->literal[i];
+        CkPoly low = ck_lin_poly(l->low), high = ck_lin_poly(l->high);
+        ck_lin_add(ck_poly_add(low, high, 1), l->relation == CK_LIN_LESS);
+        if (l->relation == CK_LIN_EQ) ck_lin_add(ck_poly_add(high, low, 1), 0);
+    }
+    int j = 0;
+    for (const CkNNode *n = ck_lin_statement; n->kind == CK_N_FORALL && ck_status == CK_ACCEPTED; n = n->a, j++)
+        if (n->set.bounded) ck_lin_add(ck_poly_add(ck_poly_number(ck_num_int(n->set.low)), ck_poly_variable(j), 1), n->set.strict);
+    ck_lin_given = ck_lin_rows;
+}
+
+/* Chiude il caso aperto: la sua ultima riga, che deve essere nuova, è una
+ * costante falsa (20i-c). */
+static void ck_lin_end(void) {
+    if (ck_lin_open < 0 || ck_status != CK_ACCEPTED) return;
+    if (ck_lin_rows == ck_lin_given || !ck_lin_false(&ck_lin_row[ck_lin_rows - 1]))
+        ck_reject("a case does not end in a false constant");
+    ck_lin_open = -1;
+}
+
+/* Ritorna la riga r arrotondata (20i-c): i coefficienti dei monomi divisi
+ * per il loro massimo comun divisore g, la costante -floor(-c/g), o
+ * floor(c/g) + 1 se r è stretta. Respinge una riga senza monomi. */
+static CkLinRow ck_lin_round(CkLinRow r) {
+    static const signed char none[CK_MAX_VARS];
+    __int128 top = 0, bottom = 1;
+    CkNum constant = ck_num_int(0);
+    int monomials = 0;
+    for (int i = 0; i < r.p.count && ck_status == CK_ACCEPTED; i++) {
+        if (memcmp(r.p.term[i].e, none, CK_MAX_VARS) == 0) { constant = r.p.term[i].coef; continue; }
+        __int128 n = ck_num_top(r.p.term[i].coef), d = ck_num_bottom(r.p.term[i].coef);
+        top = ck_gcd(top, n);
+        bottom = bottom / ck_gcd(bottom, d) * d;
+        if (bottom > CK_NUM_LIMIT) ck_unsupported("numbers too large for the checker");
+        monomials++;
+    }
+    if (!monomials) ck_reject("a row without monomials has nothing to round");
+    CkTerm *t = ck_alloc(sizeof *t * (size_t)(r.p.count + 1));
+    if (ck_status != CK_ACCEPTED) return r;
+
+    /* I monomi divisi per g, poi la costante arrotondata: con <= si
+     * calcola floor(-c/g) e la costante è il suo opposto, con < si calcola
+     * floor(c/g) e la costante è quello più uno. floor con la divisione del
+     * C, che tronca verso lo zero: per un resto negativo si scende di uno.
+     * Scambiare i due versi darebbe una riga più stretta del lecito, e un
+     * enunciato falso passerebbe (lo mostrano i test di 20i). */
+    CkNum g = ck_num_make(top, bottom), inverse = ck_num_inv(g), q = ck_num_mul(constant, inverse);
+    int count = 0;
+    for (int i = 0; i < r.p.count; i++) {
+        if (memcmp(r.p.term[i].e, none, CK_MAX_VARS) == 0) continue;
+        t[count] = r.p.term[i];
+        t[count++].coef = ck_num_mul(r.p.term[i].coef, inverse);
+    }
+    if (!r.strict) q = ck_num_neg(q);
+    __int128 n = ck_num_top(q), d = ck_num_bottom(q), whole = n / d - (n % d < 0);
+    memset(&t[count], 0, sizeof t[count]);
+    t[count++].coef = r.strict ? ck_num_make(whole + 1, 1) : ck_num_make(-whole, 1);
+    return (CkLinRow){ck_poly_build(t, count), 0};
+}
+
+/* Legge il resto di una voce combine e aggiunge al caso aperto la riga
+ * nuova (20i-c). */
+static void ck_lin_combine(void) {
+    if (ck_lin_open < 0) { ck_reject("a combine entry outside a case"); return; }
+    CkPoly sum = {0, NULL};
+    int strict = 0, round = 0, terms = 0;
+    for (ck_skip(); *ck_cursor && *ck_cursor != '\n' && ck_status == CK_ACCEPTED; ck_skip()) {
+        if (ck_word("round")) { round = 1; break; }
+        long long j = -1;
+        if (!ck_read_integer(&j) || j < 0 || j >= ck_lin_rows) { ck_reject("a combine entry names a row that is not there"); return; }
+        CkNum c = ck_n_fraction();
+        if (ck_num_sign(c) < 0) { ck_reject("the multiplier of a row is never negative"); return; }
+        sum = ck_poly_add(sum, ck_poly_mul(ck_poly_number(c), ck_lin_row[j].p), 0);
+        strict = strict || (ck_lin_row[j].strict && ck_num_sign(c) > 0);
+        terms++;
+    }
+    if (!terms) { ck_reject("a combine entry without rows"); return; }
+    if (round && ck_n_kind != CK_N_INT) { ck_reject("rows are rounded only among integers"); return; }
+    CkLinRow row = {sum, strict};
+    if (round) row = ck_lin_round(row);
+    if (ck_status == CK_ACCEPTED) ck_lin_add(row.p, row.strict);
+}
+
+/* Legge il resto di una voce product, "j k T", e aggiunge al caso aperto la
+ * riga T R_j <= 0 (20i-d). */
+static void ck_lin_multiply(void) {
+    if (ck_lin_open < 0) { ck_reject("a product entry outside a case"); return; }
+    long long j = -1, k = -1;
+    if (!ck_read_integer(&j) || j < 0 || j >= ck_lin_rows || !ck_read_integer(&k) || k < 0 || k >= ck_lin_rows) {
+        ck_reject("a product entry names a row that is not there");
+        return;
+    }
+    const CkLinRow *a = &ck_lin_row[j], *b = &ck_lin_row[k];
+    if (a->strict || b->strict) { ck_reject("a product entry multiplies only rows with <="); return; }
+    if (ck_poly_add(a->p, b->p, 0).count) { ck_reject("the two rows of a product entry are not opposite"); return; }
+    ck_skip();
+    CkPoly factor = ck_lin_poly(ck_n_term(0));
+    if (ck_status == CK_ACCEPTED) ck_lin_add(ck_poly_mul(factor, a->p), 0);
+}
+
+/* 20k. QUOZIENTE, RESTO E XOR TOLTI PRIMA DEI CASI
+ *
+ * A che cosa serve. "Per ogni x, y, q, r interi: se y > 0, x = q y + r e
+ * 0 <= r < y, allora q = x idiv y e r = x mod y." È l'obbligo di prova di
+ * un programma che divide per sottrazioni ripetute; e "per ogni x, y:
+ * ((x xor y) xor y) = x" è quello di uno scambio senza una lettera di
+ * appoggio. I confronti di 20i non sanno che cosa siano idiv, mod e xor;
+ * ma ne bastano le definizioni, scritte come confronti su lettere nuove.
+ *
+ * Il certificato è quello di 20i, con le voci case: l'enunciato S è una
+ * catena di "per ogni" sugli interi seguita da una condizione M di
+ * confronti uniti dai connettivi, e M può contenere idiv, mod e xor. Il
+ * verificatore scrive da sé, con il conto fisso che segue, un enunciato
+ * R(S) senza di loro, e le voci case sono quelle di R(S): i casi della
+ * sua negazione, nell'ordine di 20i-a, e le loro righe.
+ *
+ * La riduzione. Si visita M da sinistra a destra, ogni termine dopo i suoi
+ * sottotermini (prima il membro sinistro di un confronto, poi il destro;
+ * prima la prima parte di un connettivo), e ogni termine T diventa un
+ * termine T' senza idiv, mod e xor:
+ *
+ *   20k-a. (idiv A B) e (mod A B), con A' e B' già ridotti. Se A' e B' non
+ *          hanno lettere sono numeri, e il termine è il numero calcolato.
+ *          Altrimenti la coppia (A', B') riceve, la prima volta che
+ *          compare, due lettere nuove, q e poi r, e il termine diventa q
+ *          (per idiv) o r (per mod); la stessa coppia, scritta allo stesso
+ *          modo, riusa le stesse lettere.
+ *   20k-b. Una catena di xor, cioè un xor con tutti gli xor che stanno
+ *          subito sotto di lui: le foglie (i termini sotto la catena che
+ *          non sono xor) si riducono da sinistra a destra. Le foglie senza
+ *          lettere sono numeri, e si uniscono con lo xor in una costante c;
+ *          le altre sono atomi, e due atomi scritti allo stesso modo si
+ *          cancellano. Restano c e un insieme di atomi distinti: nessun
+ *          atomo dà il numero c, un atomo solo con c = 0 dà l'atomo, e
+ *          altrimenti il termine è una lettera nuova, la stessa per lo
+ *          stesso c e lo stesso insieme di atomi.
+ *   20k-c. Gli altri termini si ricostruiscono con le parti ridotte.
+ *
+ * Le lettere nuove si prendono, nell'ordine in cui servono, dall'elenco
+ * a b c d f g h j k l m n p q r s t u v w x y z A ... Z, saltando le
+ * lettere che S usa già (come variabili o nei quantificatori) e quelle già
+ * prese. Poi le ipotesi, ognuna una condizione sulle lettere:
+ *
+ *   20k-d. Per ogni coppia (A', B') con le lettere q, r, nell'ordine in cui
+ *          sono nate, la sua definizione D: con B' senza lettere, di
+ *          valore b, se b = 0
+ *              (and (= q 0) (= r A'))
+ *          e altrimenti
+ *              (and (and (= A' (add (mul b q) r)) (lesseq 0 r)) (less r |b|));
+ *          con B' con delle lettere, chiamati E1 = (= A' (add (mul B' q) r))
+ *          ed E2 = (lesseq 0 r),
+ *              (or (or (and (and (= B' 0) (= q 0)) (= r A'))
+ *                      (and (and (and (less 0 B') E1) E2) (less r B')))
+ *                  (and (and (and (less B' 0) E1) E2) (less r (neg B')))).
+ *   20k-e. L'unicità. Per ogni coppia la cui B' è una lettera d della
+ *          catena (in ordine di coppia), e per ogni lettera t della catena
+ *          diversa da d e da q (nell'ordine della catena) tale che il
+ *          monomio d t, di grado uno in ognuna, compaia nel polinomio di un
+ *          membro di un confronto di M', l'istanza U, con S = (sub A' (mul d t)):
+ *              (implies (and (lesseq 0 S) (or (and (less 0 d) (less S d))
+ *                                             (and (less d 0) (less S (neg d)))))
+ *                       (= t q)).
+ *
+ * R(S) è la catena dei "per ogni" di S, con i loro insiemi, seguita da un
+ * "per ogni" senza estremo per ogni lettera nuova, nell'ordine in cui sono
+ * nate, e infine da (implies H M'), con H le ipotesi D e poi U, unite da
+ * sinistra con and, o da M' se non ci sono ipotesi.
+ *
+ * TEOREMA. Se R(S) è vero, S è vero.
+ *
+ * Perché. Si fissano le lettere di S in un punto P dei loro insiemi, e a
+ * ogni lettera nuova si dà il valore che sta per: q = A' idiv B',
+ * r = A' mod B', e quella di uno xor il valore dello xor dei suoi atomi e
+ * di c, tutti calcolati in P con gli stessi valori, dal basso. Questo
+ * punto Q sta negli insiemi di R(S), quindi in Q vale (implies H M').
+ *   - In Q vale ogni D. Con B' = 0: q = 0 e r = A' per la convenzione.
+ *     Con B' diverso da zero è la divisione euclidea: A' = B' q + r e
+ *     0 <= r < |B'|, cioè il secondo o il terzo ramo secondo il segno.
+ *   - In Q vale ogni U. Se 0 <= A' - d t < |d| (le due alternative dicono
+ *     |d| secondo il segno di d, che non è zero), allora t è un quoziente
+ *     di A' per d con il resto A' - d t, e il quoziente è unico: da
+ *     d t + s = d q + r, con s e r tra 0 e |d| - 1, viene d (t - q) = r - s,
+ *     e |r - s| < |d| forza t = q.
+ *   - Quindi in Q vale M'. E in Q ogni termine ridotto T' vale quanto T in
+ *     P, per induzione sulla riduzione: un numero calcolato è il valore;
+ *     q e r valgono quoziente e resto dei valori di A' e B', che sono
+ *     quelli di A e B; nella catena di xor l'operazione è associativa e
+ *     commutativa, x xor x = 0 e x xor 0 = x, quindi i due atomi uguali
+ *     (con lo stesso valore, perché scritti allo stesso modo) si
+ *     cancellano, e il resto è la lettera, o l'atomo, o il numero c.
+ *     Allora i confronti di M' in Q sono quelli di M in P, e M vale in P.
+ * Le ipotesi sono vere nel punto che conta: per questo aggiungerle non
+ * cambia ciò che il certificato dimostra, anche se una lettera nuova di
+ * uno xor resta libera di valere ogni intero (la si generalizza: se R(S)
+ * vale per ogni valore, vale per quello vero).
+ *
+ * Qui non si cerca nulla: la riduzione è un conto fisso, e il motore deve
+ * consegnare le voci case dei casi di R(S). Non si tratta, e la risposta è
+ * "non so controllarlo": più di CK_J_PAIRS coppie, di CK_J_XORS catene, di
+ * CK_J_ATOMS atomi in una catena, lettere nuove che finiscono, numeri
+ * troppo grandi. */
+#define CK_J_PAIRS 16
+#define CK_J_XORS 16
+#define CK_J_ATOMS 32
+
+/* Una coppia di 20k-a: il dividendo e il divisore ridotti, e le lettere
+ * del quoziente e del resto. I nodi sono nell'arena. */
+typedef struct {
+    const CkNNode *a, *b;
+    long long q, r;
+} CkJPair;
+
+/* Una catena di xor ridotta (20k-b): la costante c, gli atomi distinti
+ * rimasti, e la lettera che la sostituisce. */
+typedef struct {
+    CkNum c;
+    int count;
+    const CkNNode *atom[CK_J_ATOMS];
+    long long letter;
+} CkJXor;
+
+/* Lo stato della riduzione dell'enunciato in corso: le coppie e le catene
+ * già viste, le lettere nuove in ordine di nascita, e l'enunciato S, di
+ * cui non si riusano le lettere. */
+static _Thread_local CkJPair ck_j_pair[CK_J_PAIRS];
+static _Thread_local CkJXor ck_j_xor[CK_J_XORS];
+static _Thread_local int ck_j_pairs, ck_j_xors, ck_j_fresh_count;
+static _Thread_local long long ck_j_fresh[2 * CK_J_PAIRS + CK_J_XORS];
+static _Thread_local const CkNNode *ck_j_statement;
+
+/* Ritorna 1 se n contiene idiv, mod o xor. */
+static int ck_j_has(const CkNNode *n) {
+    if (!n) return 0;
+    if (n->kind == CK_N_IDIV || n->kind == CK_N_MOD || n->kind == CK_N_XOR) return 1;
+    return ck_j_has(n->a) || ck_j_has(n->b) || ck_j_has(n->c);
+}
+
+/* Ritorna 1 se la lettera letter compare in n, come variabile o come
+ * lettera di un quantificatore. */
+static int ck_j_uses(const CkNNode *n, long long letter) {
+    if (!n) return 0;
+    if ((n->kind == CK_N_VAR || n->kind == CK_N_FORALL || n->kind == CK_N_EXISTS) && n->value == letter) return 1;
+    return ck_j_uses(n->a, letter) || ck_j_uses(n->b, letter) || ck_j_uses(n->c, letter);
+}
+
+/* Ritorna 1 se n non ha lettere. */
+static int ck_j_closed(const CkNNode *n) {
+    if (!n) return 1;
+    return n->kind != CK_N_VAR && ck_j_closed(n->a) && ck_j_closed(n->b) && ck_j_closed(n->c);
+}
+
+/* Ritorna 1 se a e b sono scritti allo stesso modo. */
+static int ck_j_same(const CkNNode *a, const CkNNode *b) {
+    if (!a || !b) return a == b;
+    return a->kind == b->kind && a->value == b->value && ck_j_same(a->a, b->a) && ck_j_same(a->b, b->b) && ck_j_same(a->c, b->c);
+}
+
+/* Ritorna un nodo nuovo con le parti date (value a zero). */
+static const CkNNode *ck_j_make(CkNKind kind, const CkNNode *a, const CkNNode *b) {
+    CkNNode *node = ck_n_node(kind);
+    node->a = a;
+    node->b = b;
+    return node;
+}
+
+/* Ritorna il nodo del numero intero v, anche negativo. */
+static const CkNNode *ck_j_number(CkNum v) {
+    CkNNode *node = ck_n_node(CK_N_NUMBER);
+    __int128 x = ck_num_top(v);
+    if (x > LLONG_MAX || x < -LLONG_MAX) ck_unsupported("numbers too large for the checker");
+    node->value = (long long)x;
+    return node;
+}
+
+/* Ritorna il nodo della lettera letter. */
+static const CkNNode *ck_j_letter(long long letter) {
+    CkNNode *node = ck_n_node(CK_N_VAR);
+    node->value = letter;
+    return node;
+}
+
+/* Ritorna una lettera nuova (vedi in testa a 20k), e la segna come presa. */
+static long long ck_j_new_letter(void) {
+    static const char order[] = "abcdfghjklmnpqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    for (const char *p = order; *p; p++) {
+        int taken = ck_j_uses(ck_j_statement, *p);
+        for (int i = 0; i < ck_j_fresh_count; i++) taken = taken || ck_j_fresh[i] == *p;
+        if (!taken && ck_j_fresh_count < (int)(sizeof ck_j_fresh / sizeof *ck_j_fresh)) {
+            ck_j_fresh[ck_j_fresh_count++] = *p;
+            return *p;
+        }
+    }
+    ck_unsupported("no letters left for the quotients, remainders and xors");
+    return 'a';
+}
+
+static const CkNNode *ck_j_term(const CkNNode *n, int depth);
+
+/* Aggiunge alla catena x le foglie di n ridotte, da sinistra (20k-b): una
+ * foglia senza lettere va nella costante, un atomo si cancella con uno
+ * uguale già presente, o si aggiunge. */
+static void ck_j_leaves(const CkNNode *n, CkJXor *x, int depth) {
+    if (ck_status != CK_ACCEPTED) return;
+    if (n->kind == CK_N_XOR) {
+        ck_j_leaves(n->a, x, depth + 1);
+        ck_j_leaves(n->b, x, depth + 1);
+        return;
+    }
+    const CkNNode *leaf = ck_j_term(n, depth + 1);
+    if (ck_status != CK_ACCEPTED) return;
+    if (ck_j_closed(leaf)) {
+        x->c = ck_j_compute(CK_N_XOR, x->c, ck_n_number(leaf));
+        return;
+    }
+    for (int i = 0; i < x->count; i++)
+        if (ck_j_same(x->atom[i], leaf)) {
+            x->atom[i] = x->atom[--x->count];
+            return;
+        }
+    if (x->count == CK_J_ATOMS) { ck_unsupported("a chain of xor with too many terms"); return; }
+    x->atom[x->count++] = leaf;
+}
+
+/* Ritorna 1 se le catene x e y hanno la stessa costante e gli stessi
+ * atomi, in qualsiasi ordine (gli atomi di una catena sono distinti). */
+static int ck_j_same_xor(const CkJXor *x, const CkJXor *y) {
+    if (x->count != y->count || ck_num_cmp(x->c, y->c) != 0) return 0;
+    for (int i = 0; i < x->count; i++) {
+        int found = 0;
+        for (int k = 0; k < y->count && !found; k++) found = ck_j_same(x->atom[i], y->atom[k]);
+        if (!found) return 0;
+    }
+    return 1;
+}
+
+/* Ritorna il termine n ridotto (20k-a, 20k-b, 20k-c). */
+static const CkNNode *ck_j_term(const CkNNode *n, int depth) {
+    if (ck_status != CK_ACCEPTED) return n;
+    if (depth > CK_N_DEPTH) { ck_unsupported("statement about numbers with too many nested parentheses"); return n; }
+    switch (n->kind) {
+    case CK_N_NEG: case CK_N_POW: case CK_N_DIV: {
+        CkNNode *copy = ck_n_node(n->kind);
+        *copy = *n;
+        copy->a = ck_j_term(n->a, depth + 1);
+        return copy;
+    }
+    case CK_N_ADD: case CK_N_SUB: case CK_N_MUL: {
+        const CkNNode *a = ck_j_term(n->a, depth + 1);
+        return ck_j_make(n->kind, a, ck_j_term(n->b, depth + 1));
+    }
+    case CK_N_IDIV: case CK_N_MOD: {
+        /* 20k-a. */
+        const CkNNode *a = ck_j_term(n->a, depth + 1), *b = ck_j_term(n->b, depth + 1);
+        if (ck_status != CK_ACCEPTED) return n;
+        if (ck_j_closed(a) && ck_j_closed(b)) return ck_j_number(ck_j_compute(n->kind, ck_n_number(a), ck_n_number(b)));
+        int j = 0;
+        while (j < ck_j_pairs && !(ck_j_same(ck_j_pair[j].a, a) && ck_j_same(ck_j_pair[j].b, b))) j++;
+        if (j == ck_j_pairs) {
+            if (ck_j_pairs == CK_J_PAIRS) { ck_unsupported("too many quotients and remainders"); return n; }
+            long long q = ck_j_new_letter();
+            ck_j_pair[ck_j_pairs++] = (CkJPair){a, b, q, ck_j_new_letter()};
+        }
+        return ck_j_letter(n->kind == CK_N_IDIV ? ck_j_pair[j].q : ck_j_pair[j].r);
+    }
+    case CK_N_XOR: {
+        /* 20k-b. */
+        CkJXor x;
+        x.c = ck_num_int(0);
+        x.count = 0;
+        ck_j_leaves(n, &x, depth);
+        if (ck_status != CK_ACCEPTED) return n;
+        if (!x.count) return ck_j_number(x.c);
+        if (x.count == 1 && ck_num_is_zero(x.c)) return x.atom[0];
+        int j = 0;
+        while (j < ck_j_xors && !ck_j_same_xor(&ck_j_xor[j], &x)) j++;
+        if (j == ck_j_xors) {
+            if (ck_j_xors == CK_J_XORS) { ck_unsupported("too many chains of xor"); return n; }
+            x.letter = ck_j_new_letter();
+            ck_j_xor[ck_j_xors++] = x;
+        }
+        return ck_j_letter(ck_j_xor[j].letter);
+    }
+    default:
+        return n;
+    }
+}
+
+/* Ritorna la condizione n con i termini ridotti, nello stesso ordine.
+ * Quantificatori, appartenenze e divisibilità restano come sono: 20i li
+ * respinge. */
+static const CkNNode *ck_j_condition(const CkNNode *n, int depth) {
+    if (ck_status != CK_ACCEPTED) return n;
+    if (depth > CK_N_DEPTH) { ck_unsupported("a condition with too many nested connectives"); return n; }
+    switch (n->kind) {
+    case CK_N_AND: case CK_N_OR: case CK_N_IMPLIES: case CK_N_IFF: {
+        const CkNNode *a = ck_j_condition(n->a, depth + 1);
+        return ck_j_make(n->kind, a, ck_j_condition(n->b, depth + 1));
+    }
+    case CK_N_NOT: return ck_j_make(CK_N_NOT, ck_j_condition(n->a, depth + 1), NULL);
+    case CK_N_EQ: case CK_N_NEQ: case CK_N_LESS: case CK_N_LESSEQ: {
+        const CkNNode *a = ck_j_term(n->a, depth + 1);
+        return ck_j_make(n->kind, a, ck_j_term(n->b, depth + 1));
+    }
+    default:
+        return n;
+    }
+}
+
+/* Segna in present[i][k] i monomi x_i x_k (i diverso da k, grado uno in
+ * ognuna) dei membri dei confronti di n, con le lettere della catena in
+ * ck_n_letter[] (20k-e). */
+static void ck_j_monomials(const CkNNode *n, unsigned char present[CK_MAX_VARS][CK_MAX_VARS]) {
+    if (ck_status != CK_ACCEPTED) return;
+    switch (n->kind) {
+    case CK_N_AND: case CK_N_OR: case CK_N_IMPLIES: case CK_N_IFF:
+        ck_j_monomials(n->a, present);
+        ck_j_monomials(n->b, present);
+        return;
+    case CK_N_NOT: ck_j_monomials(n->a, present); return;
+    case CK_N_EQ: case CK_N_NEQ: case CK_N_LESS: case CK_N_LESSEQ:
+        for (int side = 0; side < 2; side++) {
+            CkPoly p = ck_lin_poly(side ? n->b : n->a);
+            for (int t = 0; t < p.count && ck_status == CK_ACCEPTED; t++) {
+                int first = -1, second = -1, other = 0;
+                for (int v = 0; v < CK_MAX_VARS; v++) {
+                    if (!p.term[t].e[v]) continue;
+                    if (p.term[t].e[v] == 1 && first < 0) first = v;
+                    else if (p.term[t].e[v] == 1 && second < 0) second = v;
+                    else other = 1;
+                }
+                if (second >= 0 && !other) present[first][second] = present[second][first] = 1;
+            }
+        }
+        return;
+    default:
+        return;
+    }
+}
+
+/* Ritorna R(S) per l'enunciato statement (20k): la catena dei suoi "per
+ * ogni", quella delle lettere nuove, e (implies H M'). Se statement non è
+ * una catena di "per ogni" seguita da una condizione, lo ritorna com'è:
+ * 20i lo respingerà. Usa ck_n_letter[] e ck_lin_letters, che
+ * ck_lin_prepare() riscrive subito dopo. */
+static const CkNNode *ck_j_reduced(const CkNNode *statement) {
+    const CkNNode *body = statement;
+    int letters = 0;
+    for (; body->kind == CK_N_FORALL; body = body->a) letters++;
+    ck_j_statement = statement;
+    ck_j_pairs = ck_j_xors = ck_j_fresh_count = 0;
+    const CkNNode *reduced = ck_j_condition(body, 0);
+    if (ck_status != CK_ACCEPTED) return statement;
+    if (letters + ck_j_fresh_count > CK_MAX_VARS) { ck_unsupported("too many letters for the case entries"); return statement; }
+
+    /* La catena intera, per i polinomi di 20k-e. */
+    const CkNNode *n = statement;
+    for (int j = 0; j < letters; j++, n = n->a) ck_n_letter[j] = n->value;
+    for (int j = 0; j < ck_j_fresh_count; j++) ck_n_letter[letters + j] = ck_j_fresh[j];
+    ck_lin_letters = letters + ck_j_fresh_count;
+    static _Thread_local unsigned char present[CK_MAX_VARS][CK_MAX_VARS];
+    memset(present, 0, sizeof present);
+    ck_j_monomials(reduced, present);
+
+    /* 20k-d. Le definizioni, nell'ordine delle coppie. */
+    const CkNNode *hypotheses = NULL, *zero = ck_j_number(ck_num_int(0));
+    for (int j = 0; j < ck_j_pairs && ck_status == CK_ACCEPTED; j++) {
+        const CkNNode *a = ck_j_pair[j].a, *b = ck_j_pair[j].b, *q = ck_j_letter(ck_j_pair[j].q), *r = ck_j_letter(ck_j_pair[j].r), *d;
+        if (ck_j_closed(b)) {
+            CkNum value = ck_n_number(b);
+            const CkNNode *c = ck_j_number(value), *size = ck_j_number(ck_num_sign(value) < 0 ? ck_num_neg(value) : value);
+            if (ck_num_is_zero(value)) d = ck_j_make(CK_N_AND, ck_j_make(CK_N_EQ, q, zero), ck_j_make(CK_N_EQ, r, a));
+            else
+                d = ck_j_make(CK_N_AND,
+                              ck_j_make(CK_N_AND, ck_j_make(CK_N_EQ, a, ck_j_make(CK_N_ADD, ck_j_make(CK_N_MUL, c, q), r)),
+                                        ck_j_make(CK_N_LESSEQ, zero, r)),
+                              ck_j_make(CK_N_LESS, r, size));
+        } else {
+            const CkNNode *e1 = ck_j_make(CK_N_EQ, a, ck_j_make(CK_N_ADD, ck_j_make(CK_N_MUL, b, q), r)), *e2 = ck_j_make(CK_N_LESSEQ, zero, r);
+            const CkNNode *nothing = ck_j_make(CK_N_AND, ck_j_make(CK_N_AND, ck_j_make(CK_N_EQ, b, zero), ck_j_make(CK_N_EQ, q, zero)),
+                                               ck_j_make(CK_N_EQ, r, a));
+            const CkNNode *above = ck_j_make(CK_N_AND, ck_j_make(CK_N_AND, ck_j_make(CK_N_AND, ck_j_make(CK_N_LESS, zero, b), e1), e2),
+                                             ck_j_make(CK_N_LESS, r, b));
+            const CkNNode *below = ck_j_make(CK_N_AND, ck_j_make(CK_N_AND, ck_j_make(CK_N_AND, ck_j_make(CK_N_LESS, b, zero), e1), e2),
+                                             ck_j_make(CK_N_LESS, r, ck_j_make(CK_N_NEG, b, NULL)));
+            d = ck_j_make(CK_N_OR, ck_j_make(CK_N_OR, nothing, above), below);
+        }
+        hypotheses = hypotheses ? ck_j_make(CK_N_AND, hypotheses, d) : d;
+    }
+
+    /* 20k-e. L'unicità, per le coppie con una lettera per divisore. */
+    for (int j = 0; j < ck_j_pairs && ck_status == CK_ACCEPTED; j++) {
+        const CkNNode *b = ck_j_pair[j].b;
+        if (b->kind != CK_N_VAR) continue;
+        int d = 0;
+        while (d < ck_lin_letters && ck_n_letter[d] != b->value) d++;
+        for (int t = 0; t < ck_lin_letters && d < ck_lin_letters; t++) {
+            if (t == d || ck_n_letter[t] == ck_j_pair[j].q || !present[d][t]) continue;
+            const CkNNode *letter = ck_j_letter(ck_n_letter[t]);
+            const CkNNode *rest = ck_j_make(CK_N_SUB, ck_j_pair[j].a, ck_j_make(CK_N_MUL, b, letter));
+            const CkNNode *range = ck_j_make(CK_N_OR, ck_j_make(CK_N_AND, ck_j_make(CK_N_LESS, zero, b), ck_j_make(CK_N_LESS, rest, b)),
+                                             ck_j_make(CK_N_AND, ck_j_make(CK_N_LESS, b, zero),
+                                                       ck_j_make(CK_N_LESS, rest, ck_j_make(CK_N_NEG, b, NULL))));
+            const CkNNode *u = ck_j_make(CK_N_IMPLIES, ck_j_make(CK_N_AND, ck_j_make(CK_N_LESSEQ, zero, rest), range),
+                                         ck_j_make(CK_N_EQ, letter, ck_j_letter(ck_j_pair[j].q)));
+            hypotheses = hypotheses ? ck_j_make(CK_N_AND, hypotheses, u) : u;
+        }
+    }
+
+    /* La catena: i "per ogni" di S, quelli delle lettere nuove, la
+     * condizione. Si costruisce dal fondo. */
+    const CkNNode *result = hypotheses ? ck_j_make(CK_N_IMPLIES, hypotheses, reduced) : reduced;
+    for (int j = ck_j_fresh_count - 1; j >= 0; j--) {
+        CkNNode *every = ck_n_node(CK_N_FORALL);
+        every->value = ck_j_fresh[j];
+        every->a = result;
+        result = every;
+    }
+    const CkNNode *chain[CK_MAX_VARS];
+    n = statement;
+    for (int j = 0; j < letters; j++, n = n->a) chain[j] = n;
+    for (int j = letters - 1; j >= 0; j--) {
+        CkNNode *every = ck_n_node(CK_N_FORALL);
+        *every = *chain[j];
+        every->a = result;
+        result = every;
+    }
+    return ck_status == CK_ACCEPTED ? result : statement;
 }
 
 /* Controlla un certificato numbers, dopo la sua intestazione: legge le voci
@@ -12447,7 +15248,9 @@ static int ck_n_truth(const CkNNode *n) {
 static void ck_check_numbers(void) {
     const CkNNode *statement = NULL;
     int claim = -1, kind = -1;
-    ck_n_quantifiers = ck_n_bound = 0;
+    ck_n_quantifiers = ck_n_bound = ck_n_squares = 0;
+    ck_lin_cases_seen = ck_lin_opened = 0;
+    ck_lin_open = -1;
     memset(ck_n_given, 0, sizeof ck_n_given);
     for (;;) {
         while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
@@ -12455,7 +15258,7 @@ static void ck_check_numbers(void) {
         if (ck_word("end")) break;
         if (ck_word("kind") && kind < 0 && !statement) {
             kind = ck_word("int") ? CK_N_INT : ck_word("rat") ? CK_N_RAT : ck_word("real") ? CK_N_REAL : -1;
-            if (kind < 0) { ck_reject("certificato scritto male: i generi di numeri sono int, rat e real"); return; }
+            if (kind < 0) { ck_reject("malformed certificate: the kinds of numbers are int, rat and real"); return; }
             ck_n_kind = kind;
         } else if (ck_word("statement") && kind >= 0 && !statement) {
             statement = ck_n_condition(0);
@@ -12466,27 +15269,67 @@ static void ck_check_numbers(void) {
         } else if (ck_word("witness") && claim >= 0) {
             long long which = -1;
             if (!ck_read_integer(&which) || which < 0 || which >= ck_n_quantifiers || ck_n_given[which]) {
-                ck_reject("un testimone è di un quantificatore dell'enunciato, e uno solo");
+                ck_reject("a witness belongs to one quantifier of the statement, and only one");
                 return;
             }
             ck_n_witness[which] = ck_n_fraction();
             ck_n_given[which] = 1;
+        } else if (ck_word("square") && claim == 1) {
+            /* 20h. Un coefficiente, mai negativo, e un'espressione. */
+            if (ck_n_squares == CK_N_SQUARES) { ck_unsupported("too many square entries"); return; }
+            CkNum c = ck_n_fraction();
+            if (ck_num_sign(c) < 0) { ck_reject("the coefficient of a square is never negative"); return; }
+            ck_n_square_coef[ck_n_squares] = c;
+            ck_n_square[ck_n_squares++] = ck_n_term(0);
+        } else if (ck_word("case") && claim == 1) {
+            /* 20i. Alla prima voce case i casi della negazione; ogni voce
+             * chiude il caso prima e apre il successivo. Con idiv, mod o
+             * xor, i casi sono quelli dell'enunciato ridotto (20k). */
+            if (!ck_lin_cases_seen++) ck_lin_prepare(ck_j_has(statement) ? ck_j_reduced(statement) : statement);
+            ck_lin_end();
+            if (ck_status == CK_ACCEPTED) ck_lin_begin();
+        } else if (ck_word("combine") && claim == 1) {
+            ck_lin_combine();
+        } else if (ck_word("product") && claim == 1) {
+            ck_lin_multiply();
         } else {
-            ck_reject("certificato scritto male: voce sconosciuta o fuori posto, o \"end\" mancante");
+            ck_reject("malformed certificate: unknown or misplaced entry, or \"end\" missing");
             return;
         }
         ck_skip();
-        if (*ck_cursor && *ck_cursor != '\n') { ck_reject("certificato scritto male: testo in più alla fine di una voce"); return; }
+        if (*ck_cursor && *ck_cursor != '\n') { ck_reject("malformed certificate: extra text at the end of an entry"); return; }
     }
-    if (!statement || claim < 0) { ck_reject("certificato scritto male: mancano l'enunciato o ciò che se ne afferma"); return; }
+    if (!statement || claim < 0) { ck_reject("malformed certificate: the statement or what is asserted about it is missing"); return; }
+
+    /* 20i. Con le voci case l'enunciato si controlla caso per caso, senza
+     * testimoni né quadrati: l'ultimo caso si chiude qui, e i casi devono
+     * essere tutti quelli della negazione. */
+    if (ck_lin_cases_seen) {
+        for (int i = 0; i < ck_n_quantifiers; i++)
+            if (ck_n_given[i]) { ck_reject("the case entries do not go with witnesses"); return; }
+        if (ck_n_squares) { ck_reject("the case entries do not go with squares"); return; }
+        ck_lin_end();
+        if (ck_status == CK_ACCEPTED && ck_lin_opened != ck_lin_list.count) ck_reject("fewer case entries than cases of the negation");
+        return;
+    }
+
+    /* 20h. Con le voci square l'enunciato si controlla con la somma di
+     * quadrati, senza testimoni. */
+    if (ck_n_squares) {
+        for (int i = 0; i < ck_n_quantifiers; i++)
+            if (ck_n_given[i]) { ck_reject("the square entries do not go with witnesses"); return; }
+        if (ck_j_has(statement)) { ck_reject("the square entries apply to polynomials, without idiv, mod and xor"); return; }
+        ck_n_by_squares(statement);
+        return;
+    }
 
     /* Il conto. L'esito deve essere quello affermato: l'opposto è un
      * certificato sbagliato, e "non stabilito" è un certificato che non
      * mostra nulla. */
     int truth = ck_n_truth(statement);
     if (ck_status != CK_ACCEPTED) return;
-    if (truth < 0) ck_reject("i testimoni non bastano a stabilire se l'enunciato è vero o falso");
-    else if (truth != claim) ck_reject("con questi testimoni l'enunciato ha il valore opposto a quello affermato");
+    if (truth < 0) ck_reject("the witnesses are not enough to establish whether the statement is true or false");
+    else if (truth != claim) ck_reject("with these witnesses the statement has the opposite value to the one asserted");
 }
 
 /* 20f. UNA DIMOSTRAZIONE PER SATURAZIONE DALLE LEGGI DEGLI INTERI
@@ -12641,7 +15484,7 @@ static const char *const ck_a_laws[] = {
 static void ck_a_note(long long v) {
     if (v < 0) v = -v;
     for (int i = 0; i < ck_a_numerals; i++) if (ck_a_numeral[i] == v) return;
-    if (ck_a_numerals == CK_A_MAX_NUMERALS) { ck_unsupported("troppi numeri diversi in un enunciato sugli interi"); return; }
+    if (ck_a_numerals == CK_A_MAX_NUMERALS) { ck_unsupported("too many different numbers in a statement about integers"); return; }
     ck_a_numeral[ck_a_numerals++] = v;
 }
 
@@ -12649,7 +15492,7 @@ static void ck_a_note(long long v) {
 static void ck_a_note_set(const CkNSet *set) {
     if (set->bounded) ck_a_note(set->low);
     for (int i = 0; i < set->holes; i++)
-        if (set->hole[i].den == 1) ck_a_note((long long)set->hole[i].num);
+        if (ck_num_is_int(set->hole[i])) ck_a_note((long long)ck_num_top(set->hole[i]));
 }
 
 /* Registra i numeri che la traduzione di n scrive. L'esponente di una
@@ -12667,7 +15510,7 @@ static const CkNode *ck_a_number(long long v) {
     long long magnitude = v < 0 ? -v : v;
     int place = 0;
     while (place < ck_a_numerals && ck_a_numeral[place] != magnitude) place++;
-    if (place == ck_a_numerals) { ck_reject("un numero della traduzione non è tra quelli raccolti"); place = 0; }
+    if (place == ck_a_numerals) { ck_reject("a number of the translation is not among those collected"); place = 0; }
     const CkNode *term = ck_make(CK_APP, CK_A_NUMERALS + place, NULL, NULL);
     return v < 0 ? ck_make(CK_APP, CK_A_NEG, term, NULL) : term;
 }
@@ -12688,8 +15531,8 @@ static const CkNode *ck_a_member(const CkNode *t, const CkNSet *set) {
         result = set->strict ? ck_a_less(low, t) : ck_a_not(ck_a_less(t, low));
     }
     for (int i = 0; i < set->holes; i++) {
-        if (set->hole[i].den != 1) continue;
-        part = ck_a_not(ck_make(CK_EQ, 0, t, ck_a_number((long long)set->hole[i].num)));
+        if (!ck_num_is_int(set->hole[i])) continue;
+        part = ck_a_not(ck_make(CK_EQ, 0, t, ck_a_number((long long)ck_num_top(set->hole[i]))));
         result = result ? ck_make(CK_AND, 0, result, part) : part;
     }
     return result;
@@ -12705,7 +15548,7 @@ static const CkNode *ck_a_term(const CkNNode *n) {
         /* La più interna con quella lettera, a distanza contata come in 11. */
         for (int i = ck_a_depth - 1; i >= 0; i--)
             if (ck_a_letter[i] == n->value) return ck_make(CK_VAR, ck_a_depth - 1 - i, NULL, NULL);
-        ck_reject("una variabile di un enunciato sui numeri non è legata da un quantificatore");
+        ck_reject("a variable of a statement about numbers is not bound by a quantifier");
         return ck_node(CK_TRUE);
     case CK_N_ADD: return ck_make(CK_APP, CK_A_ADD, ck_a_term(n->a), ck_a_term(n->b));
     case CK_N_SUB: a = ck_a_term(n->a); return ck_make(CK_APP, CK_A_ADD, a, ck_make(CK_APP, CK_A_NEG, ck_a_term(n->b), NULL));
@@ -12716,7 +15559,7 @@ static const CkNode *ck_a_term(const CkNNode *n) {
         for (long long i = 1; i < n->value; i++) result = ck_make(CK_APP, CK_A_MUL, result, a);
         return result;
     default:
-        ck_reject("20f: un'espressione che tra gli interi non si traduce");
+        ck_reject("20f: an expression that does not translate over the integers");
         return ck_node(CK_TRUE);
     }
 }
@@ -12728,7 +15571,7 @@ static const CkNode *ck_a_condition(const CkNNode *n) {
     if (ck_status != CK_ACCEPTED) return ck_node(CK_TRUE);
     switch (n->kind) {
     case CK_N_FORALL: case CK_N_EXISTS: case CK_N_DIVIDES: {
-        if (ck_a_depth == CK_A_DEPTH) { ck_unsupported("troppi quantificatori uno dentro l'altro"); return ck_node(CK_TRUE); }
+        if (ck_a_depth == CK_A_DEPTH) { ck_unsupported("too many nested quantifiers"); return ck_node(CK_TRUE); }
         int every = n->kind == CK_N_FORALL;
         ck_a_letter[ck_a_depth++] = n->kind == CK_N_DIVIDES ? -1 : n->value;
         if (n->kind == CK_N_DIVIDES) {
@@ -12757,7 +15600,7 @@ static const CkNode *ck_a_condition(const CkNNode *n) {
         a = ck_a_member(ck_a_term(n->a), &n->set);
         return a ? a : ck_node(CK_TRUE);
     default:
-        ck_reject("certificato scritto male: condizione attesa");
+        ck_reject("malformed certificate: condition expected");
         return ck_node(CK_TRUE);
     }
 }
@@ -12812,7 +15655,7 @@ static const CkNode *ck_a_translate(const CkNNode *read, const CkNode **laws) {
         ck_bound_count = 0;
         laws[i] = ck_read_condition();
         ck_skip();
-        if (*ck_cursor) ck_reject("una legge degli interi è scritta male");
+        if (*ck_cursor) ck_reject("a law of the integers is malformed");
     }
     ck_cursor = after;
     return ck_status == CK_ACCEPTED ? statement : NULL;
@@ -12822,7 +15665,7 @@ static const CkNode *ck_a_translate(const CkNNode *read, const CkNode **laws) {
 static CkNum ck_a_value(int t) {
     CkNum zero = ck_num_int(0);
     if (!ck_r_visit()) return zero;
-    if (t <= 0) { ck_reject("una clausola di compute non ha variabili"); return zero; }
+    if (t <= 0) { ck_reject("a compute clause has no variables"); return zero; }
     CkRTerm term = ck_r.term[t];
     if (term.symbol >= CK_A_NUMERALS && term.symbol < CK_A_NUMERALS + ck_a_numerals)
         return ck_num_int(ck_a_numeral[term.symbol - CK_A_NUMERALS]);
@@ -12832,7 +15675,7 @@ static CkNum ck_a_value(int t) {
     case CK_A_NEG: return ck_num_neg(ck_a_value(args[0]));
     case CK_A_MUL: return ck_num_mul(ck_a_value(args[0]), ck_a_value(args[1]));
     default:
-        ck_reject("in una clausola di compute c'è un termine che non è un conto tra interi");
+        ck_reject("in a compute clause there is a term that is not a computation between integers");
         return zero;
     }
 }
@@ -12840,7 +15683,7 @@ static CkNum ck_a_value(int t) {
 /* step compute (clause ...): la clausola si aggiunge se è vera tra gli
  * interi, calcolando. */
 static void ck_a_compute(void) {
-    if (!ck_a_active) { ck_reject("compute è un passo dei soli certificati arithmetic (20f)"); return; }
+    if (!ck_a_active) { ck_reject("compute is a step of arithmetic certificates only (20f)"); return; }
     CkRClause c = ck_r_read_clause();
     int holds = 0;
     for (int i = 0; i < c.count && ck_status == CK_ACCEPTED; i++) {
@@ -12851,14 +15694,14 @@ static void ck_a_compute(void) {
             truth = ck_n_compare(a, ck_a_value(l.right)) == 0;
         } else if (l.left) {
             CkRTerm atom = ck_r.term[l.left];
-            if (atom.symbol != CK_A_LESS) { ck_reject("in una clausola di compute c'è un atomo che non è un confronto tra interi"); return; }
+            if (atom.symbol != CK_A_LESS) { ck_reject("in a compute clause there is an atom that is not a comparison between integers"); return; }
             CkNum a = ck_a_value(ck_r.argument[atom.first]);
             truth = ck_n_compare(a, ck_a_value(ck_r.argument[atom.first + 1])) < 0;
         }
         if (truth != l.negative) holds = 1;
     }
     if (ck_status != CK_ACCEPTED) return;
-    if (!holds) { ck_reject("la clausola di compute è falsa tra gli interi"); return; }
+    if (!holds) { ck_reject("the compute clause is false over the integers"); return; }
     ck_r_add(c);
 }
 
@@ -12885,7 +15728,7 @@ static void ck_a_block(const CkNNode *read, int law_count, int until_leaf) {
         } else if (ck_r.started && ck_word("step")) {
             ck_r_step();
         } else {
-            ck_reject("certificato scritto male: voce sconosciuta o fuori posto, o \"end\" mancante");
+            ck_reject("malformed certificate: unknown or misplaced entry, or \"end\" missing");
         }
     }
 }
@@ -12902,11 +15745,11 @@ static void ck_a_read(void) {
     ck_n_quantifiers = ck_n_bound = 0;
     ck_a_active = 0;
     while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
-    if (!ck_word("kind")) { ck_reject("certificato scritto male: manca la voce kind"); return; }
-    if (!ck_word("int")) { ck_unsupported("20f ha le leggi dei soli interi"); return; }
+    if (!ck_word("kind")) { ck_reject("malformed certificate: the kind entry is missing"); return; }
+    if (!ck_word("int")) { ck_unsupported("20f has the laws of the integers only"); return; }
     ck_n_kind = CK_N_INT;
     while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
-    if (!ck_word("statement")) { ck_reject("certificato scritto male: manca l'enunciato"); return; }
+    if (!ck_word("statement")) { ck_reject("malformed certificate: the statement is missing"); return; }
     const CkNNode *read = ck_n_condition(0);
     ck_a_steps(read);
 }
@@ -12929,7 +15772,7 @@ static void ck_check_arithmetic(void) {
     ck_a_read();
     ck_a_active = 0;
     if (ck_status != CK_ACCEPTED) return;
-    if (!ck_a_refuted()) ck_reject("la refutazione non termina con la clausola vuota");
+    if (!ck_a_refuted()) ck_reject("the refutation does not end with the empty clause");
 }
 
 /* 20g. UN CONTROESEMPIO INFINITO: UN'INTERPRETAZIONE SUGLI INTERI
@@ -13140,7 +15983,7 @@ static void ck_g_term(const CkNode *t, int depth, const CkNNode **out) {
         for (int j = 0; j < ck_g_width_of(ck_g_bound_sort[at]); j++) out[j] = ck_g_variable(ck_g_letter(at, j));
         return;
     }
-    if (t->kind != CK_APP) { ck_unsupported("20g: un termine che non è un simbolo applicato"); out[0] = ck_n_node(CK_N_NUMBER); return; }
+    if (t->kind != CK_APP) { ck_unsupported("20g: a term that is not an applied symbol"); out[0] = ck_n_node(CK_N_NUMBER); return; }
     const CkSymbol *y = &ck_symbols[t->value];
     const CkNNode *args[2 * CK_G_WIDTH] = {NULL};
     int count = 0;
@@ -13179,7 +16022,7 @@ static const CkNNode *ck_g_condition(const CkNode *c, int depth) {
     case CK_AND: case CK_OR: case CK_IMPLIES: case CK_IFF:
         return ck_g_make(connective[c->kind], ck_g_condition(c->a, depth), ck_g_condition(c->b, depth));
     case CK_FORALL: case CK_EXISTS: {
-        if (depth >= CK_G_CLOSURE - CK_G_LETTER) { ck_unsupported("20g: troppi quantificatori uno dentro l'altro"); break; }
+        if (depth >= CK_G_CLOSURE - CK_G_LETTER) { ck_unsupported("20g: too many nested quantifiers"); break; }
         /* Su un insieme di W componenti, W quantificatori sugli interi, con
          * la condizione dell'insieme come premessa (per ogni) o come parte
          * (esiste). */
@@ -13202,7 +16045,7 @@ static const CkNNode *ck_g_condition(const CkNode *c, int depth) {
     }
     default: break;
     }
-    ck_unsupported("20g: l'enunciato ha parti, applicazioni o equipotenze come oggetti, che qui non si interpretano");
+    ck_unsupported("20g: the statement has subsets, maps or equipotences as objects, which are not interpreted here");
     return ck_n_node(CK_N_NOT);
 }
 
@@ -13218,7 +16061,7 @@ static const CkNNode *ck_g_first_cases(const CkNNode *t) {
 static const CkNNode *ck_g_replace(const CkNNode *t, const CkNNode *which, const CkNNode *by) {
     if (!t || ck_status != CK_ACCEPTED) return t;
     if (t == which) return by;
-    if (++ck_g_work > CK_G_WORK) { ck_unsupported("20g: troppi casi da espandere"); return t; }
+    if (++ck_g_work > CK_G_WORK) { ck_unsupported("20g: too many cases to expand"); return t; }
     CkNNode *copy = ck_n_node(t->kind);
     *copy = *t;
     copy->a = ck_g_replace(t->a, which, by);
@@ -13254,7 +16097,7 @@ static const CkNNode *ck_g_expand(const CkNNode *n) {
 static const CkNNode *ck_g_instance(const CkNNode *t, long long letter, const CkNNode *value) {
     if (!t || ck_status != CK_ACCEPTED) return t;
     if (t->kind == CK_N_VAR) return t->value == letter ? value : t;
-    if (++ck_g_work > CK_G_WORK) { ck_unsupported("20g: affermazione troppo grande"); return t; }
+    if (++ck_g_work > CK_G_WORK) { ck_unsupported("20g: assertion too large"); return t; }
     CkNNode *copy = ck_n_node(t->kind);
     *copy = *t;
     copy->a = ck_g_instance(t->a, letter, value);
@@ -13280,7 +16123,7 @@ static const CkNNode *ck_g_witnessed(const CkNNode *n, int polarity, int *count)
             return copy;
         }
         int exists = n->kind == CK_N_EXISTS;
-        if (polarity != (exists ? 1 : -1)) { ck_reject("un testimone per un quantificatore che lì non vale come un esiste"); return n; }
+        if (polarity != (exists ? 1 : -1)) { ck_reject("a witness for a quantifier that does not count as an exists there"); return n; }
         long long v = ck_g_witness_value[w];
         CkNNode *number_node = ck_n_node(CK_N_NUMBER);
         number_node->value = v < 0 ? -v : v;
@@ -13354,7 +16197,7 @@ static const CkNNode *ck_g_make_claim(const CkNode *statement) {
     int count = 0;
     claim = ck_g_witnessed(claim, 1, &count);
     for (int i = 0; i < ck_g_witnesses && ck_status == CK_ACCEPTED; i++)
-        if (ck_g_witness_quantifier[i] >= count) ck_reject("un testimone per un quantificatore che l'affermazione non ha");
+        if (ck_g_witness_quantifier[i] >= count) ck_reject("a witness for a quantifier that the assertion does not have");
     return claim;
 }
 
@@ -13426,7 +16269,7 @@ static void ck_g_flatten(const CkNNode *n) {
         ck_g_flatten(ck_g_make(CK_N_NOT, n->a->b, NULL));
         return;
     }
-    if (ck_g_conjuncts == CK_G_PARTS) { ck_unsupported("20g: troppe parti"); return; }
+    if (ck_g_conjuncts == CK_G_PARTS) { ck_unsupported("20g: too many parts"); return; }
     ck_g_conjunct[ck_g_conjuncts++] = n;
 }
 
@@ -13438,7 +16281,7 @@ static const CkNNode *ck_g_leaf_claim(const CkNNode *n, const CkNNode *hyp, long
         CkNNode *copy = ck_n_node(n->kind);
         *copy = *n;
         if (n->kind == CK_N_FORALL) {
-            if (*count == CK_N_QUANTIFIERS) { ck_unsupported("20g: una catena troppo lunga"); return n; }
+            if (*count == CK_N_QUANTIFIERS) { ck_unsupported("20g: a chain that is too long"); return n; }
             letters[(*count)++] = n->value;
             copy->a = ck_g_leaf_claim(n->a, hyp, letters, count);
         } else {
@@ -13464,7 +16307,7 @@ static int ck_g_atom_ok(const CkNNode *n, const long long *letters, int count) {
  * fino a "end" compreso, e ne controlla le refutazioni. law_count: le leggi
  * di 20f che hanno. */
 static void ck_g_parts(const CkNode *statement, int law_count) {
-    if (ck_g_witnesses) { ck_unsupported("20g: parti e testimoni insieme"); return; }
+    if (ck_g_witnesses) { ck_unsupported("20g: parts and witnesses together"); return; }
     ck_g_conjunct = ck_alloc(CK_G_PARTS * sizeof *ck_g_conjunct);
     ck_g_conjuncts = 0;
     if (ck_status != CK_ACCEPTED) return;
@@ -13475,9 +16318,9 @@ static void ck_g_parts(const CkNode *statement, int law_count) {
         if (ck_status != CK_ACCEPTED) return;
         if (ck_word("end")) break;
         long long number = -1;
-        if (!ck_word("part") || !ck_read_integer(&number)) { ck_reject("certificato scritto male: part K attesa"); return; }
+        if (!ck_word("part") || !ck_read_integer(&number)) { ck_reject("malformed certificate: part K expected"); return; }
         if (number < 0 || number >= ck_g_conjuncts || (!ck_g_partial && number != expected)) {
-            ck_reject("una parte che l'affermazione non ha, o fuori ordine");
+            ck_reject("a part that the assertion does not have, or out of order");
             return;
         }
         expected++;
@@ -13491,10 +16334,10 @@ static void ck_g_parts(const CkNode *statement, int law_count) {
         for (;;) {
             while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
             if (!ck_word("atom")) break;
-            if (atoms == CK_G_ATOMS) { ck_unsupported("20g: troppi atomi in una parte"); return; }
+            if (atoms == CK_G_ATOMS) { ck_unsupported("20g: too many atoms in a part"); return; }
             atom[atoms] = ck_n_condition(0);
             if (ck_status != CK_ACCEPTED) return;
-            if (!ck_g_atom_ok(atom[atoms], letters, count)) { ck_reject("un atomo con quantificatori, o con lettere che la catena della parte non lega"); return; }
+            if (!ck_g_atom_ok(atom[atoms], letters, count)) { ck_reject("an atom with quantifiers, or with letters that the chain of the part does not bind"); return; }
             atoms++;
         }
         /* Le foglie: per ognuna i bit degli atomi che decide (care) e il loro valore (value). */
@@ -13504,8 +16347,8 @@ static void ck_g_parts(const CkNode *statement, int law_count) {
             while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
             if (ck_status != CK_ACCEPTED) return;
             if (!ck_word("leaf")) break;
-            if (leaves == CK_G_LEAVES) { ck_unsupported("20g: troppe foglie in una parte"); return; }
-            if (ck_g_partial && leaves) { ck_reject("per chi scrive le foglie una per volta, una foglia sola"); return; }
+            if (leaves == CK_G_LEAVES) { ck_unsupported("20g: too many leaves in a part"); return; }
+            if (ck_g_partial && leaves) { ck_reject("for whoever writes the leaves one at a time, a single leaf"); return; }
             ck_skip();
             const CkNNode *hyp = NULL;
             care[leaves] = value[leaves] = 0;
@@ -13520,7 +16363,7 @@ static void ck_g_parts(const CkNode *statement, int law_count) {
                 hyp = hyp ? ck_g_make(CK_N_AND, hyp, literal) : literal;
             }
             ck_skip();
-            if (i != atoms || (*ck_cursor && *ck_cursor != '\n')) { ck_reject("una foglia con un segno per atomo: + - o ."); return; }
+            if (i != atoms || (*ck_cursor && *ck_cursor != '\n')) { ck_reject("a leaf with one sign per atom: + - or ."); return; }
             /* La refutazione della foglia, con la memoria che prende resa dopo. */
             size_t mark = ck_used;
             ck_g_work = 0;
@@ -13532,20 +16375,20 @@ static void ck_g_parts(const CkNode *statement, int law_count) {
             if (ck_status != CK_ACCEPTED) return;
             leaves++;
             if (ck_g_partial) continue;
-            if (!ck_a_refuted()) { ck_reject("la refutazione di una foglia non arriva alla clausola vuota"); return; }
+            if (!ck_a_refuted()) { ck_reject("the refutation of a leaf does not reach the empty clause"); return; }
             ck_used = mark;
             ck_g_claim = NULL;
         }
-        if (!leaves) { ck_reject("una parte senza foglie"); return; }
+        if (!leaves) { ck_reject("a part without leaves"); return; }
         if (ck_g_partial) continue;
         /* La copertura: ogni scelta del vero e del falso per gli atomi è di una foglia. */
         for (unsigned choice = 0; choice < 1u << atoms; choice++) {
             int covered = 0;
             for (int k = 0; k < leaves && !covered; k++) covered = (choice & care[k]) == value[k];
-            if (!covered) { ck_reject("le foglie di una parte non coprono tutti i casi dei suoi atomi"); return; }
+            if (!covered) { ck_reject("the leaves of a part do not cover all the cases of its atoms"); return; }
         }
     }
-    if (!ck_g_partial && expected != ck_g_conjuncts) ck_reject("mancano parti dell'affermazione");
+    if (!ck_g_partial && expected != ck_g_conjuncts) ck_reject("parts of the assertion are missing");
 }
 
 /* Legge un certificato infinite, dopo la sua intestazione, fino a "end"
@@ -13574,25 +16417,25 @@ static void ck_g_read(void) {
         if (statement && ck_word("part")) { ck_cursor = at; parts = 1; break; }
         if (!statement && ck_word("sort")) {
             if (!ck_sorts_reserve((size_t)ck_sort_count + 1)) return;
-            if (!ck_name(&name) || ck_sort_of(name) >= 0) { ck_reject("certificato scritto male: sort senza nome, o due volte"); return; }
+            if (!ck_name(&name) || ck_sort_of(name) >= 0) { ck_reject("malformed certificate: sort without a name, or twice"); return; }
             ck_skip();
-            if (*ck_cursor && *ck_cursor != '\n') { ck_unsupported("20g interpreta solo insiemi qualsiasi"); return; }
+            if (*ck_cursor && *ck_cursor != '\n') { ck_unsupported("20g interprets only arbitrary sets"); return; }
             ck_sorts[ck_sort_count++] = (CkSort){.name = name, .size = (size_t)-1, .kind = 0, .base = -1, .target = -1, .symbol = -1};
         } else if (!statement && ck_word("symbol")) {
             int sort[3], count = 0;
             if (!ck_symbols_reserve((size_t)ck_symbol_count + 1)) return;
             CkSymbol *y = &ck_symbols[ck_symbol_count];
             memset(y, 0, sizeof *y);
-            if (!ck_name(&y->name) || ck_symbol_of(y->name) >= 0) { ck_reject("certificato scritto male: symbol senza nome, o due volte"); return; }
+            if (!ck_name(&y->name) || ck_symbol_of(y->name) >= 0) { ck_reject("malformed certificate: symbol without a name, or twice"); return; }
             for (ck_skip(); *ck_cursor && *ck_cursor != '\n'; ck_skip()) {
-                if (count == 3 || !ck_name(&name)) { ck_reject("certificato scritto male: symbol con troppi insiemi"); return; }
+                if (count == 3 || !ck_name(&name)) { ck_reject("malformed certificate: symbol with too many sets"); return; }
                 sort[count++] = strcmp(name, "bool") == 0 ? CK_BOOL : ck_sort_of(name);
             }
-            if (count == 0) { ck_reject("certificato scritto male: symbol senza insiemi"); return; }
+            if (count == 0) { ck_reject("malformed certificate: symbol without sets"); return; }
             y->arity = count - 1;
             y->result = sort[count - 1];
             for (int i = 0; i < count; i++) {
-                if (sort[i] < 0 || (sort[i] == CK_BOOL && i < y->arity)) { ck_reject("certificato scritto male: symbol con un insieme non dichiarato"); return; }
+                if (sort[i] < 0 || (sort[i] == CK_BOOL && i < y->arity)) { ck_reject("malformed certificate: symbol with an undeclared set"); return; }
                 if (i < y->arity) y->arg[i] = sort[i];
             }
             ck_symbol_count++;
@@ -13608,19 +16451,19 @@ static void ck_g_read(void) {
             for (int i = 0; i < ck_declared * CK_G_WIDTH; i++) ck_g_define[i] = NULL;
         } else if (statement && ck_word("interpret")) {
             int s = ck_name(&name) ? ck_sort_of(name) : -1;
-            if (s < 0 || (interpreted >> s & 1)) { ck_reject("interpret di un insieme non dichiarato, o due volte"); return; }
-            if (s >= (int)(sizeof(int) * CHAR_BIT) - 1) { ck_unsupported("20g: troppi insiemi"); return; }
+            if (s < 0 || (interpreted >> s & 1)) { ck_reject("interpret of a set that is not declared, or twice"); return; }
+            if (s >= (int)(sizeof(int) * CHAR_BIT) - 1) { ck_unsupported("20g: too many sets"); return; }
             ck_skip();
             if (strncmp(ck_cursor, "(tuple", 6) == 0 && isspace((unsigned char)ck_cursor[6])) {
                 /* Un insieme di W componenti, gli interi (var 0) ... (var W-1) con la condizione C. */
                 long long w = 0;
                 ck_cursor += 6;
-                if (!ck_read_integer(&w) || w < 2 || w > CK_G_WIDTH) { ck_reject("interpret S (tuple W C): W va da 2 a 4"); return; }
-                if (used >> s & 1) { ck_reject("un insieme di più componenti interpretato dopo una define che lo usa"); return; }
+                if (!ck_read_integer(&w) || w < 2 || w > CK_G_WIDTH) { ck_reject("interpret S (tuple W C): W goes from 2 to 4"); return; }
+                if (used >> s & 1) { ck_reject("a set with several components interpreted after a define that uses it"); return; }
                 const CkNNode *domain = ck_n_condition(0);
                 ck_n_expect(')');
                 if (ck_status != CK_ACCEPTED) return;
-                if (!ck_g_definition_ok(domain, (int)w)) { ck_reject("la condizione di un insieme di più componenti nomina altre lettere, o ha quantificatori"); return; }
+                if (!ck_g_definition_ok(domain, (int)w)) { ck_reject("the condition of a set with several components names other letters, or has quantifiers"); return; }
                 ck_g_width[s] = (int)w;
                 ck_g_domain[s] = domain;
                 ck_g_tuples = 1;
@@ -13630,7 +16473,7 @@ static void ck_g_read(void) {
             interpreted |= 1 << s;
         } else if (statement && ck_word("define")) {
             int s = ck_name(&name) ? ck_symbol_of(name) : -1;
-            if (s < 0 || ck_g_define[CK_G_WIDTH * s]) { ck_reject("define di un simbolo non dichiarato, o due volte"); return; }
+            if (s < 0 || ck_g_define[CK_G_WIDTH * s]) { ck_reject("define of a symbol that is not declared, or twice"); return; }
             /* Una definizione per componente del valore, nelle componenti degli argomenti messe in fila. */
             const CkSymbol *y = &ck_symbols[s];
             int count = 0;
@@ -13640,7 +16483,7 @@ static void ck_g_read(void) {
             for (int j = 0; j < ck_g_width_of(y->result) && ck_status == CK_ACCEPTED; j++) {
                 const CkNNode *def = y->result == CK_BOOL ? ck_n_condition(0) : ck_n_term(0);
                 if (ck_status == CK_ACCEPTED && !ck_g_definition_ok(def, count)) {
-                    ck_reject("una definizione nomina lettere che non sono i suoi argomenti, o ha quantificatori");
+                    ck_reject("a definition names letters that are not its arguments, or has quantifiers");
                 }
                 ck_g_define[CK_G_WIDTH * s + j] = def;
             }
@@ -13649,20 +16492,20 @@ static void ck_g_read(void) {
             defined++;
         } else if (statement && ck_word("witness")) {
             long long which = -1, value = 0;
-            if (!ck_read_integer(&which) || which < 0 || which >= INT_MAX || !ck_read_integer(&value)) { ck_reject("certificato scritto male: witness K V"); return; }
+            if (!ck_read_integer(&which) || which < 0 || which >= INT_MAX || !ck_read_integer(&value)) { ck_reject("malformed certificate: witness K V"); return; }
             for (int i = 0; i < ck_g_witnesses; i++)
-                if (ck_g_witness_quantifier[i] == which) { ck_reject("due testimoni per lo stesso quantificatore"); return; }
-            if (ck_g_witnesses == CK_N_QUANTIFIERS) { ck_unsupported("20g: troppi testimoni"); return; }
+                if (ck_g_witness_quantifier[i] == which) { ck_reject("two witnesses for the same quantifier"); return; }
+            if (ck_g_witnesses == CK_N_QUANTIFIERS) { ck_unsupported("20g: too many witnesses"); return; }
             ck_g_witness_quantifier[ck_g_witnesses] = (int)which;
             ck_g_witness_value[ck_g_witnesses++] = value;
         } else {
-            ck_reject("certificato scritto male: voce sconosciuta o fuori posto, o \"end\" mancante");
+            ck_reject("malformed certificate: unknown or misplaced entry, or \"end\" missing");
             return;
         }
     }
-    if (!statement) { ck_reject("certificato incompleto: manca l'enunciato"); return; }
+    if (!statement) { ck_reject("incomplete certificate: the statement is missing"); return; }
     if (interpreted != (int)((1u << ck_sort_count) - 1) || defined != ck_declared) {
-        ck_reject("certificato incompleto: un insieme senza interpret o un simbolo senza define");
+        ck_reject("incomplete certificate: a set without interpret or a symbol without define");
         return;
     }
     int law_count = ck_g_tuples ? CK_A_LAWS : CK_A_BASE_LAWS;
@@ -13676,7 +16519,7 @@ static void ck_check_infinite(void) {
     ck_g_read();
     ck_a_active = 0;
     if (ck_status != CK_ACCEPTED) return;
-    if (!ck_a_refuted()) ck_reject("la refutazione non termina con la clausola vuota");
+    if (!ck_a_refuted()) ck_reject("the refutation does not end with the empty clause");
 }
 
 /* =============================================================================
@@ -13702,7 +16545,7 @@ static int ck_nonzero_on_unit_interval(CkPoly divisor) {
     for (int i = 0; i <= 1; i++) {
         CkNum endpoint = ck_num_int(i);
         CkUni factor = {.degree = 1, .c = {ck_num_int(-i), ck_num_int(1)}};
-        while (p.degree > 0 && ck_status == CK_ACCEPTED && !ck_uni_at(&p, endpoint).num) {
+        while (p.degree > 0 && ck_status == CK_ACCEPTED && ck_num_is_zero(ck_uni_at(&p, endpoint))) {
             ck_uni_divide(&p, &factor, &q);
             p = q;
         }
@@ -13716,9 +16559,9 @@ static int ck_nonzero_on_unit_interval(CkPoly divisor) {
 static void ck_sampling_parameter(void) {
     ck_sign_var = -1;
     ck_next_line();
-    if (!ck_word("parameter")) { ck_reject("manca il parametro statistico"); return; }
+    if (!ck_word("parameter")) { ck_reject("the statistical parameter is missing"); return; }
     ck_skip();
-    if (!isalpha((unsigned char)*ck_cursor)) { ck_reject("parametro statistico non valido"); return; }
+    if (!isalpha((unsigned char)*ck_cursor)) { ck_reject("invalid statistical parameter"); return; }
     ck_x = *ck_cursor++;
 }
 
@@ -13728,24 +16571,24 @@ static void ck_sampling_parameter(void) {
 static void ck_sampling_division(CkUni *quotient, CkUni *remainder, int mass) {
     const CkNode *target = ck_read();
     if (ck_status != CK_ACCEPTED) return;
-    if (!ck_expression_ok(target, 0)) { ck_unsupported("serve una funzione razionale univariata"); return; }
+    if (!ck_expression_ok(target, 0)) { ck_unsupported("a univariate rational function is needed"); return; }
     ck_abs_count = ck_seen_count = ck_nowhere = 0;
     ck_collect_abs(target);
-    if (ck_abs_count) { ck_unsupported("valore assoluto nella funzione razionale"); return; }
+    if (ck_abs_count) { ck_unsupported("absolute value in the rational function"); return; }
     CkRat value = ck_fraction(target, 0);
-    if (ck_nowhere) { ck_reject("funzione non definita"); return; }
+    if (ck_nowhere) { ck_reject("function not defined"); return; }
     for (int i = 0; i < ck_seen_count && ck_status == CK_ACCEPTED; i++)
-        if (!ck_nonzero_on_unit_interval(ck_seen[i])) { ck_reject("funzione non definita su tutto (0,1)"); return; }
+        if (!ck_nonzero_on_unit_interval(ck_seen[i])) { ck_reject("function not defined on all of (0,1)"); return; }
     CkUni den;
     ck_uni_of(value.num, remainder);
     ck_uni_of(value.den, &den);
     if (ck_status != CK_ACCEPTED) return;
-    if (den.degree < 0) { ck_reject("denominatore nullo"); return; }
+    if (den.degree < 0) { ck_reject("zero denominator"); return; }
     if (mass) {
-        if (!ck_nonzero_on_unit_interval(value.num)) { ck_unsupported("serve una massa strettamente positiva nell'intervallo"); return; }
+        if (!ck_nonzero_on_unit_interval(value.num)) { ck_unsupported("a strictly positive mass in the interval is needed"); return; }
         CkNum half = ck_num_make(1, 2);
         if (ck_num_sign(ck_uni_at(remainder, half)) != ck_num_sign(ck_uni_at(&den, half))) {
-            ck_reject("massa di probabilità negativa"); return;
+            ck_reject("negative probability mass"); return;
         }
     }
     ck_uni_divide(remainder, &den, quotient);
@@ -13756,15 +16599,15 @@ static void ck_sampling_division(CkUni *quotient, CkUni *remainder, int mass) {
 static void ck_check_binomial(void) {
     ck_sampling_parameter();
     ck_next_line();
-    if (!ck_word("target")) { ck_reject("manca il bersaglio"); return; }
+    if (!ck_word("target")) { ck_reject("the target is missing"); return; }
     CkUni num, quotient;
     ck_sampling_division(&quotient, &num, 0);
     if (ck_status != CK_ACCEPTED) return;
     int minimum = num.degree >= 0 ? -1 : quotient.degree > 1 ? quotient.degree : 1;
     ck_next_line();
-    if (!ck_word("minimum") || ck_m_integer() != minimum) { ck_reject("numerosità minima errata"); return; }
+    if (!ck_word("minimum") || ck_m_integer() != minimum) { ck_reject("wrong minimum sample size"); return; }
     ck_next_line();
-    if (!ck_word("end")) ck_reject("manca la fine del certificato binomiale");
+    if (!ck_word("end")) ck_reject("the end of the binomial certificate is missing");
 }
 
 /* 21b. UNA LEGGE SU UN NUMERO FINITO DI ESITI
@@ -13786,7 +16629,7 @@ static void ck_check_binomial(void) {
 static CkNum ck_sampling_number(void) {
     long long a = ck_m_integer();
     long long b = ck_m_integer();
-    if (b <= 0) { ck_reject("denominatore del testimone non positivo"); return ck_num_int(0); }
+    if (b <= 0) { ck_reject("not positive denominator of the witness"); return ck_num_int(0); }
     return ck_num_make(a, b);
 }
 
@@ -13794,7 +16637,7 @@ static CkNum ck_sampling_number(void) {
  * è scritta come due interi con denominatore positivo. */
 static CkMatrix ck_sampling_matrix(const char *label, int rows, int cols) {
     ck_next_line();
-    if (!ck_word(label)) { ck_reject("manca una matrice del testimone statistico"); return (CkMatrix){0}; }
+    if (!ck_word(label)) { ck_reject("a matrix of the statistical witness is missing"); return (CkMatrix){0}; }
     CkMatrix m = ck_m_new(rows, cols);
     for (int i = 0; i < m.rows * m.cols && ck_status == CK_ACCEPTED; i++) m.at[i] = ck_sampling_number();
     return m;
@@ -13806,12 +16649,12 @@ static void ck_sampling_optimal(CkMatrix a, CkMatrix b) {
     CkMatrix t = ck_sampling_matrix("values", a.cols, 1);
     CkMatrix d = ck_sampling_matrix("multipliers", a.rows, a.rows);
     if (ck_status != CK_ACCEPTED) return;
-    if (!ck_m_same(ck_m_mul(a, t), b)) { ck_reject("stimatore distorto per il bersaglio"); return; }
+    if (!ck_m_same(ck_m_mul(a, t), b)) { ck_reject("biased estimator for the target"); return; }
     CkMatrix da = ck_m_mul(d, a);
     for (int j = 0; j < a.rows && ck_status == CK_ACCEPTED; j++)
         for (int i = 0; i < a.cols; i++)
             if (!ck_num_same(*ck_m_at(da, j, i), ck_num_mul(*ck_m_at(a, j, i), t.at[i]))) {
-                ck_reject("il testimone non prova la varianza minima"); return;
+                ck_reject("the witness does not prove the minimum variance"); return;
             }
 }
 
@@ -13819,19 +16662,19 @@ static void ck_sampling_optimal(CkMatrix a, CkMatrix b) {
  * La parte sinistra deve annullarsi per ogni colonna e la destra no. */
 static void ck_sampling_impossible(CkMatrix a, CkMatrix b) {
     long long k = ck_m_integer();
-    if (k < 0 || k > a.cols) { ck_reject("numero delle direzioni non valido"); return; }
+    if (k < 0 || k > a.cols) { ck_reject("invalid number of directions"); return; }
     CkMatrix v = {0};
     if (k) {
         v = ck_sampling_matrix("directions", a.cols, (int)k);
         if (ck_status != CK_ACCEPTED) return;
         CkMatrix av = ck_m_mul(a, v);
-        for (int i = 0; i < av.rows * av.cols; i++) if (av.at[i].num) { ck_reject("direzione con media non nulla"); return; }
+        for (int i = 0; i < av.rows * av.cols; i++) if (!ck_num_is_zero(av.at[i])) { ck_reject("direction with nonzero mean"); return; }
     }
     CkMatrix y = ck_sampling_matrix("combination", 1, (int)(1 + k) * a.rows);
     if (ck_status != CK_ACCEPTED) return;
     CkNum rhs = ck_num_int(0);
     for (int r = 0; r < a.rows; r++) rhs = ck_num_add(rhs, ck_num_mul(y.at[r], b.at[r]));
-    if (!rhs.num) { ck_reject("la combinazione ha termine noto nullo"); return; }
+    if (ck_num_is_zero(rhs)) { ck_reject("the combination has a zero constant term"); return; }
     for (int i = 0; i < a.cols && ck_status == CK_ACCEPTED; i++) {
         CkNum lhs = ck_num_int(0);
         for (int r = 0; r < a.rows; r++) {
@@ -13840,7 +16683,7 @@ static void ck_sampling_impossible(CkMatrix a, CkMatrix b) {
                 weight = ck_num_add(weight, ck_num_mul(y.at[(j + 1) * a.rows + r], *ck_m_at(v, i, j)));
             lhs = ck_num_add(lhs, ck_num_mul(weight, *ck_m_at(a, r, i)));
         }
-        if (lhs.num) { ck_reject("la combinazione non annulla tutte le colonne"); return; }
+        if (!ck_num_is_zero(lhs)) { ck_reject("the combination does not annul all the columns"); return; }
     }
 }
 
@@ -13851,16 +16694,16 @@ static void ck_check_finite_estimation(void) {
     ck_m_work = 0;
     ck_sampling_parameter();
     ck_next_line();
-    if (!ck_word("masses")) { ck_reject("mancano le masse"); return; }
+    if (!ck_word("masses")) { ck_reject("the masses are missing"); return; }
     long long n = ck_m_integer();
-    if (n < 1 || n > 16) { ck_unsupported("numero di esiti fuori limite"); return; }
+    if (n < 1 || n > 16) { ck_unsupported("number of outcomes out of range"); return; }
     int degree = 0;
     for (int i = 0; i <= n; i++) {
         ck_next_line();
-        if (!ck_word(i < n ? "mass" : "target")) { ck_reject("manca una massa o il bersaglio"); return; }
+        if (!ck_word(i < n ? "mass" : "target")) { ck_reject("a mass or the target is missing"); return; }
         ck_sampling_division(&polynomials[i], &rest, i < n);
         if (ck_status != CK_ACCEPTED) return;
-        if (i < n && rest.degree >= 0) { ck_unsupported("massa non polinomiale"); return; }
+        if (i < n && rest.degree >= 0) { ck_unsupported("nonpolynomial mass"); return; }
         if (polynomials[i].degree > degree) degree = polynomials[i].degree;
     }
     CkMatrix a = ck_m_new(degree + 1, n), b = ck_m_new(degree + 1, 1);
@@ -13872,16 +16715,16 @@ static void ck_check_finite_estimation(void) {
             if (i < n) { *ck_m_at(a, j, i) = c; sum = ck_num_add(sum, c); }
             else b.at[j] = c;
         }
-        if (!ck_num_same(sum, ck_num_int(j == 0))) { ck_reject("le masse non sommano a uno"); return; }
+        if (!ck_num_same(sum, ck_num_int(j == 0))) { ck_reject("the masses do not sum to one"); return; }
     }
     ck_next_line();
     if (rest.degree >= 0) {
-        if (!ck_word("nonpolynomial")) { ck_reject("il bersaglio non è un polinomio"); return; }
+        if (!ck_word("nonpolynomial")) { ck_reject("the target is not a polynomial"); return; }
     } else if (ck_word("optimal")) ck_sampling_optimal(a, b);
     else if (ck_word("impossible")) ck_sampling_impossible(a, b);
-    else { ck_reject("manca il verdetto di stima"); return; }
+    else { ck_reject("the estimation verdict is missing"); return; }
     ck_next_line();
-    if (!ck_word("end")) ck_reject("manca la fine del certificato di stima");
+    if (!ck_word("end")) ck_reject("the end of the estimation certificate is missing");
 }
 
 /* 21c. RISCHIO DI TRASLAZIONE E QUANTILI
@@ -13912,7 +16755,7 @@ typedef struct {
 /* Aggiunge un punto se nuovo; una capienza insufficiente non è una prova. */
 static void ck_loss_break(CkLossBreaks *points, CkNum x) {
     for (int i = 0; i < points->count; i++) if (ck_num_same(points->at[i], x)) return;
-    if (points->count == (int)(sizeof points->at / sizeof *points->at)) { ck_unsupported("troppi nodi della perdita"); return; }
+    if (points->count == (int)(sizeof points->at / sizeof *points->at)) { ck_unsupported("too many nodes of the loss"); return; }
     points->at[points->count++] = x;
 }
 
@@ -13923,27 +16766,27 @@ static void ck_loss_break(CkLossBreaks *points, CkNum x) {
 static int ck_loss_partition(const CkNode *node, CkLossBreaks *points, int inside_abs) {
     if (ck_status != CK_ACCEPTED || node->kind == CK_NUMBER) return 0;
     if (node->kind == CK_LETTER) {
-        if (node->name != 'u') ck_reject("variabile estranea alla perdita");
+        if (node->name != 'u') ck_reject("variable foreign to the loss");
         return 1;
     }
     if (node->kind == CK_NEG) return ck_loss_partition(node->a, points, inside_abs);
     if (node->kind == CK_ABS) {
-        if (inside_abs) { ck_unsupported("valori assoluti annidati nella perdita"); return 0; }
+        if (inside_abs) { ck_unsupported("nested absolute values in the loss"); return 0; }
         int variable = ck_loss_partition(node->a, points, 1), defined = 1;
         if (!variable || ck_status != CK_ACCEPTED) return variable;
         CkNum c = ck_value_at(node->a, ck_num_int(0), &defined);
         CkNum d = ck_num_add(ck_value_at(node->a, ck_num_int(1), &defined), ck_num_neg(c));
-        if (!defined) ck_reject("retta della perdita non definita");
-        else if (d.num) ck_loss_break(points, ck_num_mul(ck_num_neg(c), ck_num_inv(d)));
+        if (!defined) ck_reject("line of the loss not defined");
+        else if (!ck_num_is_zero(d)) ck_loss_break(points, ck_num_mul(ck_num_neg(c), ck_num_inv(d)));
         return variable;
     }
     if (node->kind != CK_ADD && node->kind != CK_SUB && node->kind != CK_MUL && node->kind != CK_DIV) {
-        ck_unsupported("operazione non affine nella perdita"); return 0;
+        ck_unsupported("not affine operation in the loss"); return 0;
     }
     int left = ck_loss_partition(node->a, points, inside_abs);
     int right = ck_loss_partition(node->b, points, inside_abs);
     if ((node->kind == CK_MUL && left && right) || (node->kind == CK_DIV && right))
-        ck_unsupported("prodotto o quoziente non affine nella perdita");
+        ck_unsupported("not affine product or quotient in the loss");
     return left || right;
 }
 
@@ -13964,39 +16807,39 @@ static void ck_loss_outer_points(const CkLossBreaks *points, CkNum *left, CkNum 
  * due funzioni affini che vi coincidono coincidono su tutto il tratto. */
 static void ck_check_quantile_risk(void) {
     ck_next_line();
-    if (!ck_word("order") && !ck_word("bayes")) { ck_reject("manca il tipo di rischio"); return; }
+    if (!ck_word("order") && !ck_word("bayes")) { ck_reject("the type of risk is missing"); return; }
     ck_next_line();
-    if (!ck_word("loss")) { ck_reject("manca la perdita"); return; }
+    if (!ck_word("loss")) { ck_reject("the loss is missing"); return; }
     const CkNode *loss = ck_read();
     CkLossBreaks points = {0};
     ck_loss_partition(loss, &points, 0);
     if (ck_status != CK_ACCEPTED) return;
     ck_next_line();
-    if (!ck_word("level")) { ck_reject("manca il livello del quantile"); return; }
+    if (!ck_word("level")) { ck_reject("the level of the quantile is missing"); return; }
     CkNum level = ck_sampling_number(), one = ck_num_int(1);
     ck_next_line();
-    if (!ck_word("scale")) { ck_reject("manca la scala della perdita"); return; }
+    if (!ck_word("scale")) { ck_reject("the scale of the loss is missing"); return; }
     CkNum scale = ck_sampling_number();
     ck_next_line();
-    if (!ck_word("offset")) { ck_reject("manca la costante della perdita"); return; }
+    if (!ck_word("offset")) { ck_reject("the constant of the loss is missing"); return; }
     CkNum offset = ck_sampling_number();
-    if (level.num <= 0 || ck_num_cmp(level, one) >= 0 || scale.num <= 0) { ck_reject("livello o scala del rischio errati"); return; }
+    if (ck_num_sign(level) <= 0 || ck_num_cmp(level, one) >= 0 || ck_num_sign(scale) <= 0) { ck_reject("wrong level or scale of the risk"); return; }
     ck_next_line();
-    if (!ck_word("mixture")) { ck_reject("manca la miscela di ripartizioni"); return; }
+    if (!ck_word("mixture")) { ck_reject("the mixture of distributions is missing"); return; }
     long long count = ck_m_integer();
     CkNum knot[32], weight[32], sum = ck_num_int(0);
-    if (count < 1 || count > (long long)(sizeof knot / sizeof *knot)) { ck_unsupported("dimensione della miscela fuori limite"); return; }
+    if (count < 1 || count > (long long)(sizeof knot / sizeof *knot)) { ck_unsupported("size of the mixture out of range"); return; }
     for (int j = 0; j < count && ck_status == CK_ACCEPTED; j++) {
         ck_next_line();
-        if (!ck_word("atom")) { ck_reject("manca un punto della miscela"); return; }
+        if (!ck_word("atom")) { ck_reject("a point of the mixture is missing"); return; }
         knot[j] = ck_sampling_number();
         weight[j] = ck_sampling_number();
-        if (weight[j].num <= 0) { ck_reject("peso di miscela non positivo"); return; }
+        if (ck_num_sign(weight[j]) <= 0) { ck_reject("not positive weight of the mixture"); return; }
         ck_loss_break(&points, knot[j]);
         sum = ck_num_add(sum, weight[j]);
     }
     if (ck_status != CK_ACCEPTED) return;
-    if (!ck_num_same(sum, one)) { ck_reject("la miscela non ha massa uno"); return; }
+    if (!ck_num_same(sum, one)) { ck_reject("the mixture does not have mass one"); return; }
 
     CkNum left,right,tilt = ck_num_add(one, ck_num_mul(ck_num_int(-2), level));
     ck_loss_outer_points(&points,&left,&right);
@@ -14005,15 +16848,15 @@ static void ck_check_quantile_risk(void) {
         CkNum value = offset;
         for (int j = 0; j < count; j++) {
             CkNum v = ck_num_add(u, ck_num_neg(knot[j]));
-            CkNum term = ck_num_add(v.num < 0 ? ck_num_neg(v) : v, ck_num_mul(tilt, v));
+            CkNum term = ck_num_add(ck_num_sign(v) < 0 ? ck_num_neg(v) : v, ck_num_mul(tilt, v));
             value = ck_num_add(value, ck_num_mul(scale, ck_num_mul(weight[j], term)));
         }
         int defined = 1;
         CkNum original = ck_value_at(loss, u, &defined);
-        if (!defined || !ck_num_same(original, value)) { ck_reject("la miscela non ricostruisce la perdita"); return; }
+        if (!defined || !ck_num_same(original, value)) { ck_reject("the mixture does not reconstruct the loss"); return; }
     }
     ck_next_line();
-    if (!ck_word("end")) ck_reject("manca la fine del certificato sul rischio");
+    if (!ck_word("end")) ck_reject("the end of the risk certificate is missing");
 }
 
 /* 21d. Per n prove iid di Bernoulli, dato il totale t ogni disposizione di
@@ -14075,20 +16918,20 @@ static int ck_node_has_operands(const CkNode *x, CkKind kind, const CkNode *left
 static void ck_check_bernoulli_blocks(void) {
     const CkNode t = {.kind=CK_LETTER, .name='t'}, j = {.kind=CK_LETTER, .name='j'};
     const CkNode *n = ck_read_voice("population");
-    if (!ck_block_polynomial(n, 0)) { ck_reject("numerosità non intera o dipendente dai conteggi"); return; }
+    if (!ck_block_polynomial(n, 0)) { ck_reject("sample size not an integer or dependent on the counts"); return; }
     ck_next_line();
     if (ck_word("power")) {
         const CkNode *r = ck_read(), *value = ck_read_voice("weight");
         if (!ck_block_polynomial(r, 0) || !value || value->kind != CK_DIV ||
             !ck_node_has_operands(value->a, CK_BINOM, &t, r) || !ck_node_has_operands(value->b, CK_BINOM, n, r)) {
-            ck_reject("rapporto errato per la potenza della probabilità"); return;
+            ck_reject("wrong ratio for the power of the probability"); return;
         }
     } else {
         const CkNode *m = ck_read_voice("block"), *event = ck_read_voice("event");
         if (!ck_block_polynomial(m, 0) || !event ||
             (event->kind != CK_EQ && event->kind != CK_NEQ && event->kind != CK_LESS && event->kind != CK_LESS_EQ) ||
             !ck_block_polynomial(event->a, 1) || !ck_block_polynomial(event->b, 1)) {
-            ck_reject("dimensione o evento non ammessi"); return;
+            ck_reject("dimension or event not allowed"); return;
         }
         ck_next_line();
         const CkNode *index = &j;
@@ -14097,7 +16940,7 @@ static void ck_check_bernoulli_blocks(void) {
             const CkNode a = {.kind=CK_LETTER, .name='A'};
             if (!ck_block_polynomial(index, 0) ||
                 !(ck_node_has_operands(event, CK_EQ, &a, index) || ck_node_has_operands(event, CK_EQ, index, &a))) {
-                ck_reject("l'evento non seleziona l'indice scritto"); return;
+                ck_reject("the event does not select the written index"); return;
             }
         } else {
             const CkNode *lower = ck_read_voice("lower"), *upper = ck_read_voice("upper");
@@ -14105,18 +16948,18 @@ static void ck_check_bernoulli_blocks(void) {
             const CkNode rest = {.kind=CK_SUB, .a=&t, .b=&j};
             const CkNode *values[] = {&j, &rest};
             if (!lower || lower->kind != CK_NUMBER || lower->value != 0 || !ck_same(upper, m) ||
-                !ck_instantiated(event, when, "AB", values)) { ck_reject("limiti o evento condizionato errati"); return; }
+                !ck_instantiated(event, when, "AB", values)) { ck_reject("wrong bounds or conditioned event"); return; }
         }
         const CkNode *w = ck_read_voice("weight");
         if (!w || w->kind != CK_DIV || !ck_node_has_operands(w->b, CK_BINOM, n, &t) ||
             w->a->kind != CK_MUL || !ck_node_has_operands(w->a->a, CK_BINOM, m, index) ||
             w->a->b->kind != CK_BINOM || !ck_node_has_operands(w->a->b->a, CK_SUB, n, m) ||
             !ck_node_has_operands(w->a->b->b, CK_SUB, &t, index)) {
-            ck_reject("pesi ipergeometrici errati"); return;
+            ck_reject("wrong hypergeometric weights"); return;
         }
     }
     ck_next_line();
-    if (!ck_word("end")) ck_reject("manca la fine del certificato sul campione");
+    if (!ck_word("end")) ck_reject("the end of the sample certificate is missing");
 }
 
 /* 21e. Per una stima x non distorta con media u e varianza v, il rischio
@@ -14156,13 +16999,13 @@ static int ck_risk_line(const CkNode *x, const CkNode *rule, const CkNode *slope
     if (!x || x->kind != CK_LETTER || !ck_risk_polynomial(x) || !ck_risk_polynomial(rule) ||
         !ck_risk_polynomial(slope) || !ck_risk_polynomial(offset) ||
         ck_mentions(slope, x->name) || ck_mentions(offset, x->name)) {
-        ck_reject("regola affine o coefficienti non validi"); return 0;
+        ck_reject("affine rule or coefficients not valid"); return 0;
     }
     ck_sign_var = -1;
     *a = ck_rat_plain(ck_eval(slope)); *b = ck_rat_plain(ck_eval(offset));
     CkRat line = ck_rat_add(ck_rat_mul(*a, ck_eval(x)), *b, 0);
     if (ck_status != CK_ACCEPTED) return 0;
-    if (ck_rat_add(ck_eval(rule), line, 1).num.count) { ck_reject("i coefficienti non ricostruiscono la regola"); return 0; }
+    if (ck_rat_add(ck_eval(rule), line, 1).num.count) { ck_reject("the coefficients do not reconstruct the rule"); return 0; }
     return ck_status == CK_ACCEPTED;
 }
 
@@ -14181,13 +17024,13 @@ static void ck_check_affine_competitor(void) {
     const char *classification = "cases";
     if (ck_poly_is_constant(a.num)) {
         CkNum c = a.num.count ? a.num.term[0].coef : ck_num_int(0);
-        if (c.num < 0) classification = "anchor";
-        else if (c.num > c.den) classification = "mean";
-        else if (c.num < c.den || !b.num.count) classification = "none";
+        if (ck_num_sign(c) < 0) classification = "anchor";
+        else if (ck_num_cmp(c, ck_num_int(1)) > 0) classification = "mean";
+        else if (ck_num_cmp(c, ck_num_int(1)) < 0 || !b.num.count) classification = "none";
         else classification = ck_poly_is_constant(b.num) ? "mean" : "shift";
     }
     ck_next_line();
-    if (!ck_word("choice") || !ck_word(classification)) { ck_reject("classificazione del rischio errata"); return; }
+    if (!ck_word("choice") || !ck_word(classification)) { ck_reject("wrong classification of the risk"); return; }
     if (!strcmp(classification, "anchor") || !strcmp(classification, "cases")) {
         const CkNode *fixed = ck_read_voice("fixed");
         const CkNode one = {.kind=CK_NUMBER, .value=1};
@@ -14199,12 +17042,12 @@ static void ck_check_affine_competitor(void) {
              * quando a<0 e quindi determina un unico punto. */
             if (!ck_risk_polynomial(fixed) || ck_mentions(fixed, x->name) ||
                 ck_rat_add(ck_rat_mul(ck_rat_add(ck_rat_int(1), a, 1), ck_eval(fixed)), b, 1).num.count) {
-                ck_reject("punto fisso della regola errato"); return;
+                ck_reject("wrong fixed point of the rule"); return;
             }
         }
     }
     ck_next_line();
-    if (!ck_word("end")) ck_reject("manca la fine del certificato sul concorrente");
+    if (!ck_word("end")) ck_reject("the end of the competitor certificate is missing");
 }
 
 /* 21f. Se X ha quantile continuo strettamente crescente Q ed U è uniforme
@@ -14245,18 +17088,18 @@ static CkQuantileShape ck_quantile_shape(const CkNode *x, int boundary) {
     if (x->kind == CK_LETTER) {
         if (x->name == 'u') return (CkQuantileShape){boundary == 0 ? 0 : 1, boundary == 1 ? 0 : -1, 1, 0};
         if (x->name >= 'a' && x->name <= 'z' && x->name != 'p') return (CkQuantileShape){1,2,0,0};
-        ck_reject("nome riservato nel quantile"); return unknown;
+        ck_reject("reserved name in the quantile"); return unknown;
     }
     if (x->kind != CK_NEG && x->kind != CK_LN && x->kind != CK_ADD && x->kind != CK_SUB &&
         x->kind != CK_MUL && x->kind != CK_DIV && x->kind != CK_POW) {
-        ck_unsupported("operazione non coperta dal confronto dei quantili"); return unknown;
+        ck_unsupported("operation not covered by the comparison of quantiles"); return unknown;
     }
     CkQuantileShape a = ck_quantile_shape(x->a,boundary), v = unknown;
     if (x->kind == CK_NEG) {
         v.sign = ck_sign_product(-1,a.sign); v.derivative = ck_sign_product(-1,a.derivative);
         v.curvature = ck_sign_product(-1,a.curvature);
     } else if (x->kind == CK_LN) {
-        if (a.sign != 1) { ck_reject("argomento del logaritmo non positivo su (0,1)"); return unknown; }
+        if (a.sign != 1) { ck_reject("argument of the logarithm not positive on (0,1)"); return unknown; }
         v.sign = a.unit; v.derivative = a.derivative;
         v.curvature = ck_sign_sum(a.curvature,ck_sign_product(-1,ck_sign_product(a.derivative,a.derivative)));
     } else {
@@ -14271,7 +17114,7 @@ static CkQuantileShape ck_quantile_shape(const CkNode *x, int boundary) {
             if (k == -1 && b.unit == 0) v.sign = a.unit;
         } else if (x->kind == CK_POW) {
             if (boundary >= 0 && a.sign == 0 && b.sign == 1) return (CkQuantileShape){0,-1,2,2};
-            if (a.sign != 1) { ck_unsupported("la potenza richiede una base strettamente positiva"); return unknown; }
+            if (a.sign != 1) { ck_unsupported("the power requires a strictly positive base"); return unknown; }
             v.sign = 1; v.unit = ck_sign_product(a.unit,b.sign);
             v.derivative = ck_sign_sum(ck_sign_product(b.derivative,a.unit),ck_sign_product(b.sign,a.derivative));
             if (b.derivative == 0) {
@@ -14280,7 +17123,7 @@ static CkQuantileShape ck_quantile_shape(const CkNode *x, int boundary) {
             }
         } else {
             int k = x->kind == CK_DIV ? -1 : 1;
-            if (k == -1 && (b.sign == 0 || b.sign == 2)) { ck_reject("divisore del quantile non verificato"); return unknown; }
+            if (k == -1 && (b.sign == 0 || b.sign == 2)) { ck_reject("divisor of the quantile not verified"); return unknown; }
             v.sign = ck_sign_product(a.sign,b.sign);
             v.derivative = ck_sign_sum(ck_sign_product(a.derivative,b.sign),ck_sign_product(k,ck_sign_product(a.sign,b.derivative)));
             if (k == 1) v.curvature = ck_sign_sum(ck_sign_sum(ck_sign_product(a.curvature,b.sign),
@@ -14314,17 +17157,17 @@ static void ck_check_order_interval(void) {
     int coverage = !percentile && ck_word("location-coverage");
     int shortest = !percentile && !coverage && ck_word("shortest-location");
     int scale = !percentile && !coverage && !shortest && ck_word("scale");
-    if (!percentile && !coverage && !shortest && !scale && !ck_word("location")) { ck_reject("modello dell'estremo mancante"); return; }
+    if (!percentile && !coverage && !shortest && !scale && !ck_word("location")) { ck_reject("missing endpoint model"); return; }
     int maximum = ck_word("maximum");
-    if (!maximum && !ck_word("minimum")) { ck_reject("estremo campionario mancante"); return; }
+    if (!maximum && !ck_word("minimum")) { ck_reject("missing sample endpoint"); return; }
     const CkNode *n=ck_read_voice("size"), *q=ck_read_voice("quantile");
     if (!n || !((n->kind == CK_NUMBER && n->value >= 1) ||
         (n->kind == CK_LETTER && n->name >= 'a' && n->name <= 'z' && !strchr("pu",n->name)))) {
-        ck_reject("numerosità non ammessa"); return;
+        ck_reject("sample size not allowed"); return;
     }
     CkQuantileShape shape = ck_quantile_shape(q,-1);
     if (ck_status != CK_ACCEPTED) return;
-    if (shape.derivative != 1 || (scale && shape.sign != 1)) { ck_reject("crescita o positività del quantile non verificata"); return; }
+    if (shape.derivative != 1 || (scale && shape.sign != 1)) { ck_reject("growth or positivity of the quantile not verified"); return; }
     if (percentile) {
         /* G(r)=r^n per il massimo e 1-(1-r)^n per il minimo. Invertire
          * G su (0,1) dà un unico rango; la crescita di Q conserva l'ordine
@@ -14333,11 +17176,11 @@ static void ck_check_order_interval(void) {
         const CkNode complement = {.kind=CK_SUB,.a=&one,.b=&p};
         const CkNode *rank = ck_read_voice("rank"), *written = ck_read_voice("result");
         if (!(ck_same(n,&one) && ck_same(rank,&p)) && !ck_order_percentile(rank,maximum ? &p : &complement,n,maximum)) {
-            ck_reject("rango incompatibile con la probabilità cumulata"); return;
+            ck_reject("rank incompatible with the cumulative probability"); return;
         }
-        if (!written || !ck_instantiated(q,written,"u",&rank)) { ck_reject("quantile trasformato errato"); return; }
+        if (!written || !ck_instantiated(q,written,"u",&rank)) { ck_reject("wrong transformed quantile"); return; }
         ck_next_line();
-        if (!ck_word("end")) ck_reject("manca la fine del certificato sul percentile");
+        if (!ck_word("end")) ck_reject("the end of the percentile certificate is missing");
         return;
     }
     if (coverage) {
@@ -14352,14 +17195,14 @@ static void ck_check_order_interval(void) {
         if (!ck_risk_line(&u,q,slope,offset,&a,&b)) return;
         const CkNode *inverse=ck_read_voice("inverse"), *g=ck_read_voice("rank-cdf");
         if (!inverse || inverse->kind != CK_DIV || !ck_same(inverse->b,slope) ||
-            !ck_node_has_operands(inverse->a,CK_SUB,&y,offset)) { ck_reject("inversa affine errata"); return; }
+            !ck_node_has_operands(inverse->a,CK_SUB,&y,offset)) { ck_reject("wrong affine inverse"); return; }
         if (!maximum) {
-            if (!g || g->kind!=CK_SUB || !ck_same(g->a,&one)) { ck_reject("ripartizione del minimo errata"); return; }
+            if (!g || g->kind!=CK_SUB || !ck_same(g->a,&one)) { ck_reject("wrong distribution of the minimum"); return; }
             g=g->b;
         }
-        if (!ck_node_has_operands(g,CK_POW,maximum ? &v : &complement,n)) { ck_reject("ripartizione di rango errata"); return; }
+        if (!ck_node_has_operands(g,CK_POW,maximum ? &v : &complement,n)) { ck_reject("wrong distribution of the rank"); return; }
         ck_next_line();
-        if (!ck_word("end")) ck_reject("manca la fine del certificato di copertura");
+        if (!ck_word("end")) ck_reject("the end of the coverage certificate is missing");
         return;
     }
     const CkNode p={.kind=CK_LETTER,.name='p'}, one={.kind=CK_NUMBER,.value=1}, two={.kind=CK_NUMBER,.value=2};
@@ -14374,18 +17217,18 @@ static void ck_check_order_interval(void) {
          * L'intervallo ottimo tocca il bordo inferiore o superiore. */
         const CkNode zero={.kind=CK_NUMBER,.value=0};
         if (shape.curvature != 0 && shape.curvature != (maximum ? -1 : 1)) {
-            ck_unsupported("curvatura del quantile insufficiente per l'ottimalità"); return;
+            ck_unsupported("curvature of the quantile insufficient for optimality"); return;
         }
         ck_quantile_shape(q,maximum ? 1 : 0);
         const CkNode *interior = maximum ? l : h;
         if (ck_status != CK_ACCEPTED) return;
         if (!ck_same(maximum ? h : l,maximum ? &one : &zero) || !ck_order_percentile(interior,&p,n,maximum)) {
-            ck_reject("il rango non assegna tutta la coda esclusa al lato richiesto"); return;
+            ck_reject("the rank does not assign the whole excluded tail to the requested side"); return;
         }
     } else {
         int single = ck_same(n,&one) && ck_same(l,&lower) && ck_same(h,&upper);
         if (!single && (!ck_order_percentile(l, maximum ? &lower : &upper,n,maximum) ||
-            !ck_order_percentile(h, maximum ? &upper : &lower,n,maximum))) { ck_reject("percentili del campione errati"); return; }
+            !ck_order_percentile(h, maximum ? &upper : &lower,n,maximum))) { ck_reject("wrong percentiles of the sample"); return; }
     }
     const CkNode *left=ck_read_voice("lower"), *right=ck_read_voice("upper");
     const CkNode total={.kind=CK_LETTER,.name='T'}, lo={.kind=CK_LETTER,.name='L'}, hi={.kind=CK_LETTER,.name='H'};
@@ -14395,10 +17238,10 @@ static void ck_check_order_interval(void) {
     if (!left || !right || left->kind != op || right->kind != op ||
         !ck_same(left->a,&total) || !ck_same(right->a,&total) ||
         !ck_instantiated(q,left->b,"u",hv) || !ck_instantiated(q,right->b,"u",lv)) {
-        ck_reject("estremi di confidenza incompatibili con i quantili"); return;
+        ck_reject("confidence bounds incompatible with the quantiles"); return;
     }
     ck_next_line();
-    if (!ck_word("end")) ck_reject("manca la fine del certificato di confidenza");
+    if (!ck_word("end")) ck_reject("the end of the confidence certificate is missing");
 }
 
 /* 21g. Per Y con ripartizione F, F(sx+h)-F(sx+k) è la media della
@@ -14412,22 +17255,22 @@ static void ck_check_cdf_integral(void) {
     const CkNode *cdf=ck_read_voice("cdf"), *x=ck_read_voice("variable");
     const CkNode *slope=ck_read_voice("slope");
     if (!cdf || cdf->kind != CK_LETTER || !isupper((unsigned char)cdf->name)) {
-        ck_reject("ripartizione non dichiarata"); return;
+        ck_reject("distribution not declared"); return;
     }
     CkRat a, b[2];
     for (int i=0; i<2; i++) {
         const CkNode *arg=ck_read_voice("argument"), *shift=ck_read_voice("shift");
         if (!ck_risk_line(x,arg,slope,shift,&a,&b[i])) return;
     }
-    if (!ck_poly_is_constant(a.num) || !a.num.count) { ck_reject("serve una pendenza numerica non nulla"); return; }
-    CkRat absolute=a.num.term[0].coef.num < 0 ? ck_rat_add(ck_rat_int(0),a,1) : a;
+    if (!ck_poly_is_constant(a.num) || !a.num.count) { ck_reject("a nonzero numeric slope is needed"); return; }
+    CkRat absolute=ck_num_sign(a.num.term[0].coef) < 0 ? ck_rat_add(ck_rat_int(0),a,1) : a;
     const CkNode *result=ck_read_voice("result");
     if (!ck_risk_polynomial(result) || ck_mentions(result,x->name) ||
         ck_rat_add(ck_rat_mul(ck_eval(result),absolute),ck_rat_add(b[0],b[1],1),1).num.count) {
-        ck_reject("l'integrale non ricostruisce la lunghezza con segno"); return;
+        ck_reject("the integral does not reconstruct the signed length"); return;
     }
     ck_next_line();
-    if (!ck_word("end")) ck_reject("manca la fine del certificato dell'integrale");
+    if (!ck_word("end")) ck_reject("the end of the integral certificate is missing");
 }
 
 /* Un divisore con segno ancora ignoto può dipendere solo da p. I suoi
@@ -14456,14 +17299,14 @@ static int ck_moment_sign(const CkNode *x, char size, char probability) {
     if (x->kind==CK_POW) {
         long long exponent;
         if (!ck_exponent(x->b,&exponent) || exponent < -CK_MAX_POWER || exponent > CK_MAX_POWER) {
-            ck_unsupported("serve un esponente intero limitato"); return 2;
+            ck_unsupported("a bounded integer exponent is needed"); return 2;
         }
         if (exponent<0) a=ck_moment_divisor(x->a,a);
-        if (exponent<0 && (a==0 || a==2)) ck_reject("base inversa non certamente diversa da zero");
+        if (exponent<0 && (a==0 || a==2)) ck_reject("inverse base not certainly different from zero");
         return exponent==0 ? 1 : exponent%2 || a==2 || a==0 ? a : 1;
     }
     if (x->kind!=CK_ADD && x->kind!=CK_SUB && x->kind!=CK_MUL && x->kind!=CK_DIV) {
-        ck_unsupported("il momento richiede espressioni razionali"); return 2;
+        ck_unsupported("the moment requires rational expressions"); return 2;
     }
     int b=ck_moment_sign(x->b,size,probability);
     if (x->kind==CK_ADD) return ck_sign_sum(a,b);
@@ -14473,7 +17316,7 @@ static int ck_moment_sign(const CkNode *x, char size, char probability) {
     }
     if (x->kind==CK_DIV) {
         b=ck_moment_divisor(x->b,b);
-        if (b==0 || b==2) ck_reject("divisore non certamente diverso da zero");
+        if (b==0 || b==2) ck_reject("divisor not certainly different from zero");
     }
     return ck_sign_product(a,b);
 }
@@ -14489,7 +17332,7 @@ static void ck_check_binomial_mean(void) {
     const CkNode *g=ck_read_voice("function"), *result=ck_read_voice("result");
     if (!x || !n || !p || !g || !result || x->kind!=CK_LETTER || n->kind!=CK_LETTER || p->kind!=CK_LETTER ||
         x->name==n->name || x->name==p->name || n->name==p->name || ck_mentions(result,x->name)) {
-        ck_reject("nomi incompatibili nel momento binomiale"); return;
+        ck_reject("incompatible names in the binomial moment"); return;
     }
     ck_x=p->name;
     ck_sign_var=-1;
@@ -14500,7 +17343,7 @@ static void ck_check_binomial_mean(void) {
     ck_dx=p->name;
     CkRat value=ck_eval(g), prob=ck_eval(p);
     int variable=ck_var_letter(x->name);
-    if (ck_poly_uses(value.den,variable)) { ck_unsupported("denominatore dipendente dal conteggio"); return; }
+    if (ck_poly_uses(value.den,variable)) { ck_unsupported("denominator dependent on the count"); return; }
     CkPoly moment[CK_MAX_EXTRA+1], weighted=ck_poly_number(ck_num_int(0));
     CkPoly np=ck_poly_mul(ck_eval(n).num,prob.num);
     CkPoly pq=ck_poly_mul(prob.num,ck_rat_add(ck_rat_int(1),prob,1).num);
@@ -14509,10 +17352,10 @@ static void ck_check_binomial_mean(void) {
     for (int i=0; i<value.num.count && ck_status==CK_ACCEPTED; i++) {
         CkTerm term=value.num.term[i];
         int power=term.e[variable];
-        if (power<0 || power>CK_MAX_EXTRA) { ck_unsupported("momento oltre il limite di grado"); return; }
+        if (power<0 || power>CK_MAX_EXTRA) { ck_unsupported("moment beyond the degree limit"); return; }
         while (degree<power && ck_status==CK_ACCEPTED) {
             CkRat derivative=ck_rat_plain(ck_poly_derivative(moment[degree]));
-            if (!ck_poly_equal(derivative.den,moment[0])) { ck_reject("derivata di momento non polinomiale"); return; }
+            if (!ck_poly_equal(derivative.den,moment[0])) { ck_reject("nonpolynomial derivative of the moment"); return; }
             moment[degree+1]=ck_poly_add(ck_poly_mul(np,moment[degree]),ck_poly_mul(pq,derivative.num),0);
             degree++;
         }
@@ -14521,7 +17364,7 @@ static void ck_check_binomial_mean(void) {
         weighted=ck_poly_add(weighted,ck_poly_mul((CkPoly){1,&term},moment[power]),0);
     }
     if (ck_rat_add((CkRat){weighted,value.den},ck_eval(result),1).num.count) {
-        ck_reject("valore atteso incompatibile con i momenti binomiali"); return;
+        ck_reject("expected value incompatible with the binomial moments"); return;
     }
     ck_next_line();
     if (ck_word("threshold")) {
@@ -14536,26 +17379,26 @@ static void ck_check_binomial_mean(void) {
         if (!cut || ck_mentions(cut,x->name) || !mass || mass->kind!=CK_MUL || mass->a->kind!=CK_MUL ||
             !ck_node_has_operands(mass->a->a,CK_BINOM,n,x) || !ck_node_has_operands(mass->a->b,CK_POW,p,x) ||
             !ck_node_has_operands(mass->b,CK_POW,&complement,&failures)) {
-            ck_reject("soglia o massa binomiale errata"); return;
+            ck_reject("wrong binomial threshold or mass"); return;
         }
         ck_moment_sign(cut,n->name,p->name);
         for (int i=0; i<2 && ck_status==CK_ACCEPTED; i++) {
             const CkNode *branch=ck_read_voice(i ? "above" : "equal");
             ck_next_line();
             int outside=ck_word("factor");
-            if (!outside && !ck_word("inside")) { ck_reject("posizione della correzione mancante"); return; }
+            if (!outside && !ck_word("inside")) { ck_reject("position of the correction missing"); return; }
             const CkNode *change=ck_read();
-            if (!branch || !change || (outside && ck_mentions(change,x->name))) { ck_reject("correzione di ramo non valida"); return; }
+            if (!branch || !change || (outside && ck_mentions(change,x->name))) { ck_reject("invalid branch correction"); return; }
             ck_moment_sign(branch,n->name,p->name);
             ck_moment_sign(change,n->name,p->name);
             if (ck_status!=CK_ACCEPTED) return;
             if (ck_rat_add(ck_rat_add(value,ck_eval(change),0),ck_eval(branch),1).num.count) {
-                ck_reject("la correzione non ricostruisce la funzione del ramo"); return;
+                ck_reject("the correction does not reconstruct the function of the branch"); return;
             }
         }
         ck_next_line();
     }
-    if (!ck_word("end")) ck_reject("manca la fine del certificato sul momento");
+    if (!ck_word("end")) ck_reject("the end of the moment certificate is missing");
 }
 
 /* 21i. Per ogni accoppiamento, |X-Y-k| è l'integrale in t della
@@ -14572,23 +17415,23 @@ static void ck_check_transport_cost(void) {
     const CkNode *qf=ck_read_voice("first-quantile"), *qg=ck_read_voice("second-quantile");
     if (!f || !g || !loss || f->kind!=CK_LETTER || g->kind!=CK_LETTER ||
         !isupper((unsigned char)f->name) || !isupper((unsigned char)g->name) ||
-        !ck_same(f,qf) || !ck_same(g,qg)) { ck_reject("marginali e quantili incompatibili"); return; }
+        !ck_same(f,qf) || !ck_same(g,qg)) { ck_reject("marginals and quantiles incompatible"); return; }
     CkLossBreaks points={0};
     ck_loss_partition(loss,&points,0);
     if (ck_status!=CK_ACCEPTED) return;
     ck_next_line();
-    if (!ck_word("affine")) { ck_reject("parte affine del costo mancante"); return; }
+    if (!ck_word("affine")) { ck_reject("affine part of the cost missing"); return; }
     CkNum c=ck_sampling_number(), slope=ck_sampling_number();
     ck_next_line();
-    if (!ck_word("distances")) { ck_reject("numero delle distanze mancante"); return; }
+    if (!ck_word("distances")) { ck_reject("number of distances missing"); return; }
     long long count=ck_m_integer();
     CkNum shift[32],weight[32];
-    if (count<0 || count>(long long)(sizeof shift/sizeof *shift)) { ck_unsupported("troppi termini di trasporto"); return; }
+    if (count<0 || count>(long long)(sizeof shift/sizeof *shift)) { ck_unsupported("too many transport terms"); return; }
     for (int j=0; j<count && ck_status==CK_ACCEPTED; j++) {
         ck_next_line();
-        if (!ck_word("first-cdf-shift")) { ck_reject("traslazione della prima ripartizione mancante"); return; }
+        if (!ck_word("first-cdf-shift")) { ck_reject("shift of the first distribution missing"); return; }
         shift[j]=ck_sampling_number(); weight[j]=ck_sampling_number();
-        if (weight[j].num<=0) { ck_reject("peso di trasporto non positivo"); return; }
+        if (ck_num_sign(weight[j]) <= 0) { ck_reject("not positive transport weight"); return; }
         ck_loss_break(&points,shift[j]);
     }
     CkNum left,right;
@@ -14598,15 +17441,15 @@ static void ck_check_transport_cost(void) {
         CkNum value=ck_num_add(c,ck_num_mul(slope,u));
         for (int j=0; j<count; j++) {
             CkNum v=ck_num_add(u,ck_num_neg(shift[j]));
-            value=ck_num_add(value,ck_num_mul(weight[j],v.num<0 ? ck_num_neg(v) : v));
+            value=ck_num_add(value,ck_num_mul(weight[j],ck_num_sign(v) < 0 ? ck_num_neg(v) : v));
         }
         int defined=1;
         if (!ck_num_same(value,ck_value_at(loss,u,&defined)) || !defined) {
-            ck_reject("i termini di costo non ricostruiscono la perdita"); return;
+            ck_reject("the cost terms do not reconstruct the loss"); return;
         }
     }
     ck_next_line();
-    if (!ck_word("end")) ck_reject("manca la fine del certificato sul trasporto");
+    if (!ck_word("end")) ck_reject("the end of the transport certificate is missing");
 }
 
 /* Legge l'espressione nella sola lettera x come polinomio. Le frazioni
@@ -14614,25 +17457,25 @@ static void ck_check_transport_cost(void) {
  * potrebbe avere un atomo proprio in un punto dove si è diviso per zero. */
 static int ck_tail_polynomial(const CkNode *node, char x, CkUni *poly) {
     ck_x=x;
-    if (!node || !ck_expression_ok(node,0)) { ck_unsupported("serve un polinomio univariato"); return 0; }
+    if (!node || !ck_expression_ok(node,0)) { ck_unsupported("a univariate polynomial is needed"); return 0; }
     ck_abs_count=ck_seen_count=ck_nowhere=0;
     ck_collect_abs(node);
-    if (ck_abs_count) { ck_unsupported("la derivata a tratti non è coperta da questo certificato"); return 0; }
+    if (ck_abs_count) { ck_unsupported("the piecewise derivative is not covered by this certificate"); return 0; }
     CkRat value=ck_fraction(node,0);
-    if (ck_nowhere) { ck_reject("funzione mai definita"); return 0; }
+    if (ck_nowhere) { ck_reject("function never defined"); return 0; }
     for (int i=0; i<ck_seen_count && ck_status==CK_ACCEPTED; i++) {
         CkUni divisor;
         ck_uni_of(ck_seen[i],&divisor);
         if (divisor.degree<0 || (divisor.degree>0 && ck_roots(&divisor,NULL,NULL))) {
-            ck_reject("il polinomio scritto ha un divisore con zeri reali"); return 0;
+            ck_reject("the written polynomial has a divisor with real zeros"); return 0;
         }
     }
     CkUni numerator,denominator;
     ck_uni_of(value.num,&numerator); ck_uni_of(value.den,&denominator);
     if (ck_status!=CK_ACCEPTED) return 0;
-    if (denominator.degree<0) { ck_reject("denominatore nullo nella rappresentazione del momento"); return 0; }
+    if (denominator.degree<0) { ck_reject("zero denominator in the representation of the moment"); return 0; }
     ck_uni_divide(&numerator,&denominator,poly);
-    if (numerator.degree>=0) { ck_unsupported("la funzione razionale non è un polinomio"); return 0; }
+    if (numerator.degree>=0) { ck_unsupported("the rational function is not a polynomial"); return 0; }
     return ck_status==CK_ACCEPTED;
 }
 
@@ -14650,35 +17493,35 @@ static void ck_check_tail_expectation(void) {
      * riservata ai segni alterni delle induzioni non vale qui. */
     ck_sign_var=-1;
     const CkNode *x=ck_read_voice("observation");
-    if (!x || x->kind!=CK_LETTER) { ck_reject("variabile aleatoria mancante"); return; }
+    if (!x || x->kind!=CK_LETTER) { ck_reject("random variable missing"); return; }
     ck_next_line();
     int positive=ck_word("nonnegative");
-    if (!positive && !ck_word("real")) { ck_reject("supporto mancante"); return; }
+    if (!positive && !ck_word("real")) { ck_reject("missing support"); return; }
     ck_next_line();
     if (!ck_word("ordinary")) {
-        if (!ck_word("conditional")) { ck_reject("tipo di attesa non valido"); return; }
+        if (!ck_word("conditional")) { ck_reject("invalid type of expectation"); return; }
         const CkNode *field=ck_read();
-        if (!field || field->kind!=CK_LETTER || !isupper((unsigned char)field->name)) { ck_reject("sigma-algebra mancante"); return; }
+        if (!field || field->kind!=CK_LETTER || !isupper((unsigned char)field->name)) { ck_reject("missing sigma-algebra"); return; }
     }
     const CkNode *function=ck_read_voice("function");
     CkUni poly,derivative;
     if (!ck_tail_polynomial(function,x->name,&poly)) return;
     ck_next_line();
-    if (!ck_word("at-zero")) { ck_reject("costante di integrazione mancante"); return; }
+    if (!ck_word("at-zero")) { ck_reject("integration constant missing"); return; }
     CkNum c=ck_sampling_number();
-    if (!ck_num_same(c,poly.degree<0 ? ck_num_int(0) : poly.c[0])) { ck_reject("valore all'origine errato"); return; }
+    if (!ck_num_same(c,poly.degree<0 ? ck_num_int(0) : poly.c[0])) { ck_reject("wrong value at the origin"); return; }
     if (!ck_tail_polynomial(ck_read_voice("derivative"),'t',&derivative)) return;
-    if (derivative.degree!=(poly.degree<=0 ? -1 : poly.degree-1)) { ck_reject("grado della derivata errato"); return; }
+    if (derivative.degree!=(poly.degree<=0 ? -1 : poly.degree-1)) { ck_reject("wrong degree of the derivative"); return; }
     for (int j=0; j<=derivative.degree; j++)
         if (!ck_num_same(derivative.c[j],ck_num_mul(ck_num_int(j+1),poly.c[j+1]))) {
-            ck_reject("peso di coda diverso dalla derivata"); return;
+            ck_reject("tail weight different from the derivative"); return;
         }
     ck_next_line();
     if (!ck_word("upper-survival") || !ck_word(positive ? "no-lower-tail" : "minus-lower-cdf")) {
-        ck_reject("coda, segno o supporto incompatibili"); return;
+        ck_reject("tail, sign or support incompatible"); return;
     }
     ck_next_line();
-    if (!ck_word("end")) ck_reject("manca la fine del certificato sulle code");
+    if (!ck_word("end")) ck_reject("the end of the tails certificate is missing");
 }
 
 /* 21k. Una lettera ha il dominio del posto che occupa nella legge. I
@@ -14701,7 +17544,7 @@ static const char *ck_count_law(void) {
     if (ck_word("Poisson")) return "Poisson";
     if (ck_word("Bin")) return "Bin";
     if (ck_word("NegBin")) return "NegBin";
-    ck_reject("famiglia del conteggio sconosciuta");
+    ck_reject("unknown family of the count");
     return "";
 }
 
@@ -14715,7 +17558,7 @@ static const char *ck_count_law(void) {
  * controlla senza ammettere divisioni nascoste per zero. */
 static void ck_check_thinning(void) {
     ck_next_line();
-    if (!ck_word("source")) { ck_reject("manca la legge del conteggio originario"); return; }
+    if (!ck_word("source")) { ck_reject("the law of the original count is missing"); return; }
     const char *law = ck_count_law();
     int poisson = !strcmp(law, "Poisson"), negative = !strcmp(law, "NegBin");
     const CkNode *shape = poisson ? NULL : ck_read();
@@ -14723,30 +17566,30 @@ static void ck_check_thinning(void) {
     if (ck_status != CK_ACCEPTED) return;
     if (!ck_count_parameter(parameter, 0, !poisson, negative) || !ck_count_parameter(keep, 0, 1, 0) ||
         (!poisson && !ck_count_parameter(shape, 1, 0, negative))) {
-        ck_reject("parametri fuori dal dominio della legge"); return;
+        ck_reject("parameters outside the domain of the law"); return;
     }
     ck_next_line();
     if (!ck_word("result") || strcmp(ck_count_law(), law) || (!poisson && !ck_same(ck_read(), shape))) {
-        ck_reject("famiglia o numerosità alterata"); return;
+        ck_reject("family or sample size altered"); return;
     }
     const CkNode *value = ck_read();
     ck_next_line();
-    if (ck_status != CK_ACCEPTED || !ck_word("end")) { ck_reject("risultato incompleto"); return; }
+    if (ck_status != CK_ACCEPTED || !ck_word("end")) { ck_reject("incomplete result"); return; }
     ck_sign_var = -1;
     CkRat q = ck_eval(parameter), p = ck_eval(keep), one = ck_rat_int(1);
     CkRat top = negative ? q : ck_rat_mul(p, q);
     CkRat denominator = negative ? ck_rat_add(q, ck_rat_mul(ck_rat_add(one, q, 1), p), 0) : one;
     if (!ck_risk_polynomial(value)) {
         if (value->kind != CK_DIV || !ck_risk_polynomial(value->a) || !ck_risk_polynomial(value->b)) {
-            ck_reject("il risultato non è un rapporto di polinomi"); return;
+            ck_reject("the result is not a ratio of polynomials"); return;
         }
         CkRat divisor = ck_eval(value->b);
         if (!divisor.num.count || !ck_poly_divides(divisor.num, denominator.num, NULL)) {
-            ck_reject("denominatore del risultato non verificato"); return;
+            ck_reject("denominator of the result not verified"); return;
         }
     }
     CkRat difference = ck_rat_add(ck_rat_mul(ck_eval(value), denominator), top, 1);
-    if (ck_status == CK_ACCEPTED && difference.num.count) ck_reject("la generatrice non coincide col risultato");
+    if (ck_status == CK_ACCEPTED && difference.num.count) ck_reject("the generating function does not coincide with the result");
 }
 
 /* Controlla le celle dichiarate nell'ordine dei segni di A. Ogni riga è un
@@ -14762,16 +17605,16 @@ static void ck_quadratic_regions(const char *opening, int restricted) {
     int up = !strcmp(opening,"up"), down = !strcmp(opening,"down"), linear = !strcmp(opening,"linear");
     if (!linear) {
         ck_next_line();
-        if (!ck_word("roots") || !ck_word("\\frac{-B\\pm\\sqrt D}{2A}")) { ck_reject("formula delle radici errata"); return; }
+        if (!ck_word("roots") || !ck_word("\\frac{-B\\pm\\sqrt D}{2A}")) { ck_reject("wrong formula of the roots"); return; }
     }
     ck_next_line();
-    if (!ck_word("apply") || !ck_word(restricted ? "intersection" : "unrestricted")) { ck_reject("il risultato perde il dominio"); return; }
+    if (!ck_word("apply") || !ck_word(restricted ? "intersection" : "unrestricted")) { ck_reject("the result loses the domain"); return; }
     int first = down ? 2 : linear ? 4 : 0, last = up ? 2 : down ? 4 : 8;
     for (int i=first; i<last; i++) {
         ck_next_line();
         if (!ck_word("case") || !ck_word(intervals[i]) || !ck_word("&") ||
             (!up && !down && !linear && !ck_word(i<2 ? "A>0,\\" : i<4 ? "A<0,\\" : "A=0,\\")) || !ck_word(guards[i])) {
-            ck_reject("intervallo, inclusione degli estremi o condizione di segno errati"); return;
+            ck_reject("wrong interval, inclusion of the endpoints or sign condition"); return;
         }
     }
 }
@@ -14795,7 +17638,7 @@ static void ck_quadratic_regions(const char *opening, int restricted) {
  * quasi certamente; invertire la disuguaglianza dà la copertura esatta. */
 static void ck_check_quadratic_set(void) {
     const CkNode *x = ck_read_voice("variable");
-    if (!x || x->kind != CK_LETTER || !ck_risk_polynomial(x)) { ck_reject("variabile reale mancante"); return; }
+    if (!x || x->kind != CK_LETTER || !ck_risk_polynomial(x)) { ck_reject("real variable missing"); return; }
     ck_next_line();
     int normal = ck_word("normal-mean"), student = !normal && ck_word("student-contrast");
     CkRat target;
@@ -14807,29 +17650,29 @@ static void ck_check_quadratic_set(void) {
             (size->kind == CK_LETTER && ck_risk_polynomial(size) && !strchr(reserved, size->name) && size->name != x->name)) ||
             strchr(reserved, x->name) || !ck_risk_polynomial(mean) || !ck_risk_polynomial(variance) ||
             (normal && (ck_mentions(mean,'t') || ck_mentions(variance,'t'))) || ck_mentions(mean,'k') || ck_mentions(variance,'k')) {
-            ck_reject("numerosità, parametro o momenti del modello normale non validi"); return;
+            ck_reject("sample size, parameter or moments of the normal model not valid"); return;
         }
         if (normal && !(ck_global_regular(variance) & CK_POSITIVE_BIT)) {
-            ck_reject("la varianza non può essere positiva"); return;
+            ck_reject("the variance cannot be positive"); return;
         }
         CkRat v = ck_rat_plain(ck_eval(variance));
-        if (ck_poly_is_constant(v.num) && ((!v.num.count && normal) || (v.num.count && v.num.term[0].coef.num < 0))) {
-            ck_reject("varianza costante non positiva"); return;
+        if (ck_poly_is_constant(v.num) && ((!v.num.count && normal) || (v.num.count && ck_num_sign(v.num.term[0].coef) < 0))) {
+            ck_reject("constant variance not positive"); return;
         }
         const CkNode t = {.kind=CK_LETTER,.name='t'}, k = {.kind=CK_LETTER,.name='k'};
         CkRat d = normal ? ck_rat_add(ck_eval(&t),ck_eval(mean),1) : ck_eval(mean);
         target = ck_rat_add(ck_rat_mul(d,d), ck_rat_mul(ck_eval(&k),v), 1);
     } else {
         bounded = ck_word("polynomial-on");
-        if (!bounded && !ck_word("polynomial")) { ck_reject("tipo di sottolivello mancante"); return; }
+        if (!bounded && !ck_word("polynomial")) { ck_reject("type of sublevel set missing"); return; }
         const CkNode *polynomial = ck_read();
-        if (!ck_risk_polynomial(polynomial)) { ck_reject("il polinomio deve essere definito su tutta la retta"); return; }
+        if (!ck_risk_polynomial(polynomial)) { ck_reject("the polynomial must be defined on the whole line"); return; }
         target = ck_eval(polynomial);
         if (bounded) {
             const CkNode *lower = ck_read_voice("lower"), *upper = ck_read_voice("upper");
             if (!ck_risk_polynomial(lower) || !ck_risk_polynomial(upper) ||
                 ck_mentions(lower,x->name) || ck_mentions(upper,x->name)) {
-                ck_reject("estremi del dominio non validi"); return;
+                ck_reject("endpoints of the domain not valid"); return;
             }
         }
     }
@@ -14840,14 +17683,14 @@ static void ck_check_quadratic_set(void) {
     CkRat c[4];
     for (int i = 0; i < 4; i++) {
         const CkNode *item = ck_read_voice(names[i]);
-        if (!ck_risk_polynomial(item) || ck_mentions(item,x->name)) { ck_reject("coefficiente o discriminante non valido"); return; }
+        if (!ck_risk_polynomial(item) || ck_mentions(item,x->name)) { ck_reject("coefficient or discriminant not valid"); return; }
         c[i] = ck_rat_plain(ck_eval(item));
     }
     CkRat variable = ck_eval(x);
     CkRat restored = ck_rat_add(ck_rat_mul(ck_rat_add(ck_rat_mul(c[0],variable),c[1],0),variable),c[2],0);
     CkRat delta = ck_rat_add(ck_rat_mul(c[1],c[1]),ck_rat_mul(ck_rat_int(4),ck_rat_mul(c[0],c[2])),1);
     if (ck_rat_add(target,restored,1).num.count || ck_rat_add(delta,c[3],1).num.count) {
-        ck_reject("i coefficienti o il discriminante non corrispondono alla richiesta"); return;
+        ck_reject("the coefficients or the discriminant do not match the request"); return;
     }
     const char *opening = "cases";
     if (ck_poly_is_constant(c[0].num)) {
@@ -14856,12 +17699,12 @@ static void ck_check_quadratic_set(void) {
     }
     ck_next_line();
     if (!ck_word("closed-sublevel") || !ck_word(opening) || !ck_word(normal || student ? "positive-variance" : bounded ? "closed-domain" : "all-real")) {
-        ck_reject("verso, estremi o dominio del sottolivello errati"); return;
+        ck_reject("wrong direction, endpoints or domain of the sublevel set"); return;
     }
     ck_quadratic_regions(opening,normal || student || bounded);
     if (ck_status != CK_ACCEPTED) return;
     ck_next_line();
-    if (!ck_word("end")) ck_reject("manca la fine del certificato sul sottolivello");
+    if (!ck_word("end")) ck_reject("the end of the sublevel certificate is missing");
 }
 
 /* 21m. Per A,B>0 il prodotto x^A(1-x)^B H(x) vale zero a entrambi
@@ -14875,23 +17718,23 @@ static void ck_check_beta_update(void) {
     const char *names[]={"prior-left","prior-right","successes","failures","target",
                          "posterior-left","posterior-right","mean","witness"};
     const CkNode *arg[9];
-    if (!x || x->kind!=CK_LETTER || !ck_risk_polynomial(x)) { ck_reject("variabile beta non valida"); return; }
+    if (!x || x->kind!=CK_LETTER || !ck_risk_polynomial(x)) { ck_reject("beta variable not valid"); return; }
     for (int i=0; i<9; i++) {
         arg[i]=ck_read_voice(names[i]);
-        if (!arg[i] || (i!=4 && i!=8 && ck_mentions(arg[i],x->name))) { ck_reject("dipendenza non valida dal parametro beta"); return; }
+        if (!arg[i] || (i!=4 && i!=8 && ck_mentions(arg[i],x->name))) { ck_reject("dependence on the beta parameter not valid"); return; }
         if (i==7 && arg[i]->kind==CK_DIV) {
             if (ck_risk_polynomial(arg[i]->a) && ck_risk_polynomial(arg[i]->b)) continue;
         }
-        if (!ck_risk_polynomial(arg[i])) { ck_reject("serve un polinomio definito su tutto il supporto"); return; }
+        if (!ck_risk_polynomial(arg[i])) { ck_reject("a polynomial defined on the whole support is needed"); return; }
     }
     CkRat shape[2];
     for (int i=0; i<2; i++) {
         CkRat count=ck_eval(arg[i+2]);
         CkNum number;
-        if (ck_c_rational(count,&number) && (number.num<0 || number.den!=1)) { ck_reject("conteggio non naturale"); return; }
+        if (ck_c_rational(count,&number) && (ck_num_sign(number) < 0 || !ck_num_is_int(number))) { ck_reject("not natural count"); return; }
         shape[i]=ck_rat_add(ck_eval(arg[i]),count,0);
-        if ((ck_c_rational(shape[i],&number) && number.num<=0) ||
-            ck_rat_add(shape[i],ck_eval(arg[i+5]),1).num.count) { ck_reject("forma a posteriori errata"); return; }
+        if ((ck_c_rational(shape[i],&number) && ck_num_sign(number) <= 0) ||
+            ck_rat_add(shape[i],ck_eval(arg[i+5]),1).num.count) { ck_reject("wrong posterior form"); return; }
     }
     CkRat total=ck_rat_add(shape[0],shape[1],0), variable=ck_eval(x), one=ck_rat_int(1);
     CkRat target=ck_rat_plain(ck_eval(arg[4])), scale=one;
@@ -14902,7 +17745,7 @@ static void ck_check_beta_update(void) {
     if (arg[7]->kind==CK_DIV) {
         CkRat denominator=ck_rat_plain(ck_eval(arg[7]->b));
         if (!denominator.num.count || !ck_poly_divides(denominator.num,ck_rat_plain(scale).num,NULL)) {
-            ck_reject("il risultato beta introduce un polo"); return;
+            ck_reject("the beta result introduces a pole"); return;
         }
     }
     ck_derived=0;
@@ -14911,9 +17754,2349 @@ static void ck_check_beta_update(void) {
     CkRat lh=ck_rat_mul(ck_rat_mul(variable,ck_rat_add(one,variable,1)),ck_rat_derivative(h));
     lh=ck_rat_add(lh,ck_rat_mul(ck_rat_add(shape[0],ck_rat_mul(total,variable),1),h),0);
     CkRat difference=ck_rat_mul(scale,ck_rat_add(target,ck_eval(arg[7]),1));
-    if (ck_rat_add(difference,lh,1).num.count) { ck_reject("il testimone non verifica il momento beta"); return; }
+    if (ck_rat_add(difference,lh,1).num.count) { ck_reject("the witness does not verify the beta moment"); return; }
     ck_next_line();
-    if (!ck_word("end")) ck_reject("manca la fine del certificato beta");
+    if (!ck_word("end")) ck_reject("the end of the beta certificate is missing");
+}
+
+/* 21n. L'ATTESA SOTTO UNA LEGGE CON NOME
+ *
+ * Un certificato law-mean afferma E[g(X)] = r, con g = sum_i c_i X^i /
+ * (X^J d) e d, i c_i e r privi di X, per X con legge poisson(m), gamma(a,s)
+ * (forma, scala), beta(a,b), normal(m,v) (media, varianza) o pareto(c,k)
+ * (scala, forma). Qui i momenti non si prendono da una formula chiusa: si
+ * ricavano con una ricorrenza, ognuna da un'identità per parti.
+ *
+ *   21n-1. poisson: E[K f(K)] = m E[f(K+1)], perché k m^k/k! = m m^{k-1}/
+ *          (k-1)!; con f(K) = K^d, E[K^{d+1}] = m sum_i binom(d,i) E[K^i].
+ *   21n-2. gamma: per parti, int x^{a+d} e^{-x/s} dx = s (a+d) int x^{a+d-1}
+ *          e^{-x/s} dx, quindi E[X^{d+1}] = s (a+d) E[X^d].
+ *   21n-3. beta: la derivata di x^{a+d}(1-x)^b ha media nulla, quindi
+ *          (a+b+d) E[X^{d+1}] = (a+d) E[X^d].
+ *   21n-4. normal: (Stein) E[(X-m) f(X)] = v E[f'(X)], quindi E[X^{d+1}] =
+ *          m E[X^d] + d v E[X^{d-1}].
+ *   21n-5. Potenze negative. Per la gamma x^{-K} f_a(x) è un multiplo di
+ *          f_{a-K}(x), e per la beta lo stesso con la prima forma: quindi
+ *          E_a[X^{e}] = E_{a-K}[X^{e+K}] / E_{a-K}[X^K] per e >= -K, se
+ *          a > K. Per poisson e normal le potenze negative non hanno attesa,
+ *          e g deve essere un polinomio in X (X non sta fra i divisori).
+ *   21n-6. pareto: Y = c/X ha legge beta(k,1) (P(Y <= y) = y^k), e X^e =
+ *          c^e Y^{-e}; si usa 21n-5 con K = la potenza positiva più alta,
+ *          che deve essere minore di k.
+ *   21n-7. Esponenziali e^{uX}, con u senza X: vedi ck_law_tilted().
+ *
+ * TEOREMA. Se il certificato è accettato, per ogni valore delle lettere in
+ * cui la legge è definita (m, a, s, b, v, c, k positivi dove servono), le
+ * potenze usate hanno attesa (a > K per gamma e beta, k > K per pareto) e
+ * i divisori di g sono diversi da zero, E[g(X)] è finita e vale r, che lì è
+ * definito. I soli divisori di questo conto sono quelli di g e quantità
+ * positive nel dominio (a-K+i, a-K+b+i, s, c), e il denominatore di r deve
+ * dividerne il prodotto: un polo di r dentro il dominio è respinto. Un
+ * parametro numerico fuori dal dominio rende il certificato respinto. Con
+ * gli esponenziali di 21n-7 il teorema è lo stesso, per poisson, gamma con
+ * forma intera scritta e normal, con in più, per la gamma, s u < 1 per ogni
+ * pendenza u di g. */
+
+/* Ritorna 1 se x è un'espressione razionale: numeri, lettere, le quattro
+ * operazioni e potenze a esponente intero scritto. */
+static int ck_law_rational(const CkNode *x) {
+    long long k;
+    switch (x->kind) {
+    case CK_NUMBER: case CK_LETTER: return 1;
+    case CK_NEG: return ck_law_rational(x->a);
+    case CK_ADD: case CK_SUB: case CK_MUL: case CK_DIV: return ck_law_rational(x->a) && ck_law_rational(x->b);
+    case CK_POW: return ck_exponent(x->b, &k) && k >= -CK_MAX_POWER && k <= CK_MAX_POWER && ck_law_rational(x->a);
+    default: return 0;
+    }
+}
+
+/* Il momento più alto che 21n calcola: gli esponenti delle lettere nei
+ * termini (signed char) restano lontani dal loro limite. */
+#define CK_LAW_DEGREE 40
+
+/* Le leggi di 21n, nell'ordine in cui le numera ck_law_moments(). */
+static const char *const ck_laws[] = {"poisson", "gamma", "beta", "normal", "pareto"};
+
+/* Mette in m[0..degree] i momenti E[X^d] della legge law (0 poisson, 1
+ * gamma, 2 beta, 3 normal) con parametri p e q, con le ricorrenze 21n-1 ..
+ * 21n-4. Per la beta divide per p+q+d, positivo dove p, q > 0. */
+static void ck_law_moments(int law, CkRat p, CkRat q, int degree, CkRat *m) {
+    m[0] = ck_rat_int(1);
+    for (int d = 0; d < degree && ck_status == CK_ACCEPTED; d++) {
+        if (law == 0) {
+            /* sum_i binom(d,i) E[K^i]: il binomiale si aggiorna esatto. */
+            CkRat sum = ck_rat_int(0);
+            long long choose = 1;
+            for (int i = 0; i <= d; i++) {
+                sum = ck_rat_add(sum, ck_rat_mul(ck_rat_int(choose), m[i]), 0);
+                choose = choose * (d - i) / (i + 1);
+            }
+            m[d + 1] = ck_rat_mul(p, sum);
+        } else if (law == 1) {
+            m[d + 1] = ck_rat_mul(m[d], ck_rat_mul(q, ck_rat_add(p, ck_rat_int(d), 0)));
+        } else if (law == 2) {
+            m[d + 1] = ck_rat_div(ck_rat_mul(m[d], ck_rat_add(p, ck_rat_int(d), 0)), ck_rat_add(ck_rat_add(p, q, 0), ck_rat_int(d), 0));
+        } else {
+            m[d + 1] = ck_rat_mul(p, m[d]);
+            if (d) m[d + 1] = ck_rat_add(m[d + 1], ck_rat_mul(ck_rat_mul(ck_rat_int(d), q), m[d - 1]), 0);
+        }
+    }
+}
+
+/* Ritorna 1 se il parametro value, quando è un numero, supera bound; un
+ * parametro con lettere è nel dominio per ipotesi (vedi il teorema). */
+static int ck_law_above(CkRat value, long long bound) {
+    CkNum number;
+    return !ck_c_rational(value, &number) || ck_num_sign(ck_num_add(number, ck_num_int(-bound))) > 0;
+}
+
+/* 21n-7. GLI ESPONENZIALI DELL'OSSERVAZIONE
+ *
+ * Con g = sum_i c_i X^{d_i} e^{u_i X}, u_i e c_i senza X, d_i >= 0, per
+ * linearità E[g(X)] = sum_i c_i N_{d_i}(u_i), con N_d(u) = E[X^d e^{uX}].
+ * N_0 è la generatrice dei momenti, e N_{d+1} viene dalla stessa identità
+ * per parti di 21n-1, 21n-2 o 21n-4, rifatta con il fattore e^{ux} dentro:
+ *
+ *   normal(m,v): ux - (x-m)^2/(2v) = um + vu^2/2 - (x-m-vu)^2/(2v)
+ *     (completare il quadrato), quindi N_0(u) = e^{um+vu^2/2}, finito per
+ *     ogni u reale. Stein, E[(X-m) f(X)] = v E[f'(X)], con f(x) = x^d e^{ux}
+ *     e f' = d x^{d-1} e^{ux} + u x^d e^{ux}: N_{d+1} - m N_d = v(d N_{d-1}
+ *     + u N_d), cioè N_{d+1} = (m + vu) N_d + d v N_{d-1}.
+ *   gamma(a,s): e^{ux} x^{a-1} e^{-x/s} = x^{a-1} e^{-x/w}, w = s/(1-su).
+ *     Per 1 - su > 0 è il nucleo della gamma(a,w), e N_0(u) = (w/s)^a =
+ *     (1-su)^{-a}; per 1 - su <= 0 l'integrale diverge. Per parti come in
+ *     21n-2, int x^{a+d} e^{-x/w} dx = w (a+d) int x^{a+d-1} e^{-x/w} dx,
+ *     quindi N_{d+1} = s(a+d)/(1-su) N_d. La forma a deve essere un intero
+ *     positivo scritto: (1-su)^{-a} è allora una potenza intera.
+ *   poisson(m): sum_k e^{uk} m^k e^{-m}/k! = e^{-m} e^{m e^u}, quindi
+ *     N_0(u) = e^{m(e^u-1)}, per ogni u. Da k m^k/k! = m m^{k-1}/(k-1)!,
+ *     come in 21n-1, E[K f(K)] = m E[f(K+1)]; con f(K) = K^d e^{uK},
+ *     f(K+1) = e^u sum_i binom(d,i) K^i e^{uK}, e N_{d+1} = m e^u
+ *     sum_{i<=d} binom(d,i) N_i.
+ *   beta, pareto: nessuna generatrice in forma chiusa, non si decide.
+ *
+ * I conti usano le lettere di 13a: e^w si spezza nei monomi di w, e una
+ * lettera e^{c/B}, c un monomio, dipende da X se X sta in c o in B. Una
+ * lettera che dipende da X deve avere X al primo grado in c e non in B:
+ * vale e^{(c/X) X/B}, e la sua potenza k dà al termine la pendenza
+ * k (c/X)/B. Le pendenze di un termine si sommano. Le lettere sono trattate
+ * come indipendenti (13a): un'uguaglianza fra polinomi in esse vale per i
+ * loro valori veri, quindi un certificato accettato non afferma il falso;
+ * scritture diverse dello stesso esponente possono solo non riconoscersi
+ * uguali. Come in 13a, l'unità si impara in una valutazione di prova, e il
+ * conto vero è nella seconda. Un divisore di g che contiene X, anche dentro
+ * un esponente, non si accetta: g non sarebbe definita dove si annulla. */
+
+/* Ritorna 1 se x è un'espressione razionale (ck_law_rational()) con, in
+ * più, esponenziali (exp a) di espressioni dello stesso tipo. */
+static int ck_law_exponential(const CkNode *x) {
+    long long k;
+    switch (x->kind) {
+    case CK_NUMBER: case CK_LETTER: return 1;
+    case CK_NEG: case CK_EXP: return ck_law_exponential(x->a);
+    case CK_ADD: case CK_SUB: case CK_MUL: case CK_DIV: return ck_law_exponential(x->a) && ck_law_exponential(x->b);
+    case CK_POW: return ck_exponent(x->b, &k) && k >= -CK_MAX_POWER && k <= CK_MAX_POWER && ck_law_exponential(x->a);
+    default: return 0;
+    }
+}
+
+/* Ritorna 1 se il polinomio p contiene una delle indeterminate segnate in
+ * mark. */
+static int ck_law_touches(CkPoly p, const int *mark) {
+    for (int i = 0; i < p.count; i++)
+        for (int w = 0; w < ck_var_count; w++)
+            if (mark[w] && p.term[i].e[w]) return 1;
+    return 0;
+}
+
+/* Mette in m[0..degree] i valori N_d(u) di 21n-7 per la legge law (0
+ * poisson, 1 gamma, 3 normal) con parametri p e q e pendenza u. Per la
+ * gamma la forma p è l'intero shape, e 1 - q u deve essere positivo: con
+ * un numero si controlla, altrimenti è un'ipotesi del teorema. */
+static void ck_law_tilted_moments(int law, CkRat p, CkRat q, long long shape, CkRat u, int degree, CkRat *m) {
+    CkNum gap;
+    if (law == 3) {
+        m[0] = ck_real_exp(ck_rat_add(ck_rat_mul(u, p), ck_rat_div(ck_rat_mul(q, ck_rat_mul(u, u)), ck_rat_int(2)), 0));
+        for (int d = 0; d < degree && ck_status == CK_ACCEPTED; d++) {
+            m[d + 1] = ck_rat_mul(ck_rat_add(p, ck_rat_mul(q, u), 0), m[d]);
+            if (d) m[d + 1] = ck_rat_add(m[d + 1], ck_rat_mul(ck_rat_mul(ck_rat_int(d), q), m[d - 1]), 0);
+        }
+    } else if (law == 1) {
+        CkRat rest = ck_rat_add(ck_rat_int(1), ck_rat_mul(q, u), 1);
+        if (ck_c_rational(rest, &gap) && ck_num_sign(gap) <= 0) { ck_reject("the moment generating function of the gamma law is infinite there"); return; }
+        m[0] = ck_rat_power(rest, -shape);
+        for (int d = 0; d < degree && ck_status == CK_ACCEPTED; d++)
+            m[d + 1] = ck_rat_div(ck_rat_mul(m[d], ck_rat_mul(q, ck_rat_add(p, ck_rat_int(d), 0))), rest);
+    } else {
+        CkRat w = ck_real_exp(u), mw;
+        m[0] = ck_real_exp(ck_rat_mul(p, ck_rat_add(w, ck_rat_int(1), 1)));
+        mw = ck_rat_mul(p, w);
+        for (int d = 0; d < degree && ck_status == CK_ACCEPTED; d++) {
+            CkRat sum = ck_rat_int(0);
+            long long choose = 1;
+            for (int i = 0; i <= d; i++) {
+                sum = ck_rat_add(sum, ck_rat_mul(ck_rat_int(choose), m[i]), 0);
+                choose = choose * (d - i) / (i + 1);
+            }
+            m[d + 1] = ck_rat_mul(mw, sum);
+        }
+    }
+}
+
+/* Una valutazione di 21n-7: final è 0 in quella di prova, che fa tutti i
+ * conti solo per imparare l'unità di 13a (anche gli esponenti dei momenti,
+ * come u m + v u^2/2, ne allargano il denominatore), e 1 in quella vera,
+ * che confronta E[g(X)] con il risultato. */
+static void ck_law_tilted_pass(int law, const CkNode *x, const CkNode *p, const CkNode *q, const CkNode *g, const CkNode *result, int final) {
+    /* I divisori di g si annotano: uno con X dentro un esponente, come in
+     * e^{X/X}, sparirebbe dal valore (13a toglie le lettere comuni), ma g
+     * non è definita dove X = 0, che per Poisson ha probabilità positiva. */
+    CkRat a = ck_eval(p), b = q ? ck_eval(q) : ck_rat_int(0);
+    ck_recording = 1;
+    CkRat value = ck_eval(g);
+    ck_recording = 0;
+    CkRat written = ck_eval(result);
+    int v = ck_var_letter(x->name);
+    if (ck_status != CK_ACCEPTED) return;
+
+    /* Le indeterminate che dipendono da X, in ordine di creazione: una
+     * lettera può contenerne solo di create prima. Solo le e^w sono
+     * ammesse, con X al primo grado nel monomio di w. */
+    int depends[CK_MAX_VARS] = {0};
+    CkRat slope[CK_MAX_VARS];
+    depends[v] = 1;
+    for (int w = 0; w < ck_var_count && ck_status == CK_ACCEPTED; w++) {
+        if (w == v || (!ck_law_touches(ck_vars[w].base, depends) && !ck_law_touches(ck_vars[w].below, depends))) continue;
+        if (ck_vars[w].kind != CK_VAR_E || ck_vars[w].base.count != 1 || ck_vars[w].base.term[0].e[v] != 1 ||
+            ck_law_touches(ck_vars[w].below, depends)) { ck_unsupported("the observation may appear only in exponents linear in it"); return; }
+        CkTerm *rest = ck_alloc(sizeof *rest);
+        if (ck_status != CK_ACCEPTED) return;
+        *rest = ck_vars[w].base.term[0];
+        rest->e[v] = 0;
+        if (ck_law_touches((CkPoly){1, rest}, depends)) { ck_unsupported("the observation may appear only in exponents linear in it"); return; }
+        slope[w] = ck_rat_div(ck_rat_poly((CkPoly){1, rest}), ck_rat_poly(ck_vars[w].below));
+        depends[w] = 1;
+    }
+    for (int i = 0; i < ck_divisor_count; i++)
+        if (ck_law_touches(ck_divisors[i].value, depends)) { ck_unsupported("the observation cannot divide g"); return; }
+
+    /* Il dominio, come in ck_check_law_mean(); la forma della gamma è un
+     * intero scritto. */
+    CkNum number;
+    long long shape = 0;
+    if (law == 2 || law == 4) { ck_unsupported("the law has no moment generating function in closed form"); return; }
+    if (law == 1 && (!ck_c_rational(a, &number) || ck_num_bottom(number) != 1 || ck_num_top(number) < 1 || ck_num_top(number) > CK_LAW_DEGREE)) {
+        ck_unsupported("with an exponential the shape of the gamma law must be a positive integer"); return;
+    }
+    if (law == 1) shape = (long long)ck_num_top(number);
+    if (!(law == 3 ? ck_law_above(b, 0) : ck_law_above(a, 0) && (law != 1 || ck_law_above(b, 0)))) { ck_reject("parameters outside the domain of the law"); return; }
+
+    /* Il denominatore: in ogni termine le stesse potenze delle
+     * indeterminate che dipendono da X, nessuna di X stessa. d è il resto. */
+    const CkTerm *first = &value.den.term[0];
+    CkTerm *rest = ck_alloc(sizeof *rest * (size_t)value.den.count);
+    if (ck_status != CK_ACCEPTED) return;
+    for (int i = 0; i < value.den.count; i++) {
+        rest[i] = value.den.term[i];
+        for (int w = 0; w < ck_var_count; w++) {
+            if (!depends[w]) continue;
+            if (rest[i].e[w] != first->e[w] || (w == v && rest[i].e[w])) { ck_unsupported("the observation cannot divide g"); return; }
+            rest[i].e[w] = 0;
+        }
+    }
+    CkPoly d = ck_poly_build(rest, value.den.count);
+
+    /* Termine per termine: la potenza di X, la pendenza, il coefficiente. */
+    CkRat expected = ck_rat_int(0);
+    for (int i = 0; i < value.num.count && ck_status == CK_ACCEPTED; i++) {
+        CkTerm *term = ck_alloc(sizeof *term);
+        if (ck_status != CK_ACCEPTED) return;
+        *term = value.num.term[i];
+        int degree = term->e[v];
+        CkRat u = ck_rat_int(0);
+        for (int w = 0; w < ck_var_count; w++) {
+            if (!depends[w]) continue;
+            if (w != v) u = ck_rat_add(u, ck_rat_mul(ck_rat_int(term->e[w] - first->e[w]), slope[w]), 0);
+            term->e[w] = 0;
+        }
+        if (degree > CK_LAW_DEGREE) { ck_unsupported("moment beyond the degree limit"); return; }
+        CkRat *moment = ck_alloc(sizeof *moment * (size_t)(degree + 1));
+        if (ck_status != CK_ACCEPTED) return;
+        ck_law_tilted_moments(law, a, b, shape, u, degree, moment);
+        expected = ck_rat_add(expected, ck_rat_mul(ck_rat_poly((CkPoly){1, term}), moment[degree]), 0);
+    }
+    expected = ck_rat_div(expected, ck_rat_poly(d));
+    if (ck_status != CK_ACCEPTED || !final) return;
+    if (ck_rat_add(expected, written, 1).num.count) { ck_reject("expected value incompatible with the moment generating function of the law"); return; }
+    if (!ck_poly_divides(written.den, expected.den, NULL)) ck_reject("the result has a pole inside the domain of the law");
+}
+
+/* Controlla g e il risultato di un certificato law-mean con esponenziali
+ * (21n-7): due valutazioni con le lettere di 13a, come nel capitolo 13. */
+static void ck_law_tilted(int law, const CkNode *x, const CkNode *p, const CkNode *q, const CkNode *g, const CkNode *result) {
+    size_t mark = ck_used;
+    ck_unit = 1;
+    for (int pass = 0; pass < 2 && ck_status == CK_ACCEPTED; pass++) {
+        ck_trial = ck_learning = pass == 0;
+        ck_used = mark;
+        ck_var_count = 0;
+        ck_sign_var = -1;
+        ck_divisor_count = ck_condition_count = 0;
+        ck_real = 1;
+        ck_law_tilted_pass(law, x, p, q, g, result, pass == 1);
+    }
+    ck_real = ck_trial = ck_learning = 0;
+}
+
+/* Legge e controlla un certificato law-mean (21n), fino a "end" compreso. */
+static void ck_check_law_mean(void) {
+    int law = -1;
+    ck_next_line();
+    if (!ck_word("law")) { ck_reject("the law of the expectation is missing"); return; }
+    for (int i = 0; i < 5 && law < 0; i++)
+        if (ck_word(ck_laws[i])) law = i;
+    if (law < 0) { ck_reject("unknown law in the expectation"); return; }
+    const CkNode *x = ck_read_voice("variable"), *p = ck_read_voice("first"), *q = law ? ck_read_voice("second") : NULL;
+    const CkNode *g = ck_read_voice("function"), *result = ck_read_voice("result");
+    if (ck_status != CK_ACCEPTED) return;
+    if (x->kind != CK_LETTER || ck_mentions(p, x->name) || (q && ck_mentions(q, x->name)) || ck_mentions(result, x->name)) {
+        ck_reject("the law and the result cannot depend on the observation"); return;
+    }
+    if (!ck_law_rational(p) || (q && !ck_law_rational(q))) { ck_unsupported("the expectation requires rational expressions"); return; }
+    if (!ck_law_rational(g) || !ck_law_rational(result)) {
+        /* 21n-7: con esponenziali in g o nel risultato. */
+        if (!ck_law_exponential(g) || !ck_law_exponential(result)) { ck_unsupported("the expectation requires rational expressions and exponentials"); return; }
+        ck_law_tilted(law, x, p, q, g, result);
+        if (ck_status != CK_ACCEPTED) return;
+        ck_next_line();
+        if (!ck_word("end")) ck_reject("the end of the expectation certificate is missing");
+        return;
+    }
+    ck_sign_var = -1;
+    CkRat a = ck_eval(p), b = q ? ck_eval(q) : ck_rat_int(0), value = ck_eval(g), written = ck_eval(result);
+    int v = ck_var_letter(x->name);
+    if (ck_status != CK_ACCEPTED) return;
+
+    /* g = sum_i c_i X^i / (X^J d): ogni termine del denominatore ha la
+     * stessa potenza J di X, e d è il denominatore senza di essa. */
+    int J = value.den.term[0].e[v], low = CK_MAX_EXTRA, high = 0;
+    CkTerm *rest = ck_alloc(sizeof *rest * (size_t)(value.den.count + 1));
+    if (ck_status != CK_ACCEPTED) return;
+    for (int i = 0; i < value.den.count; i++) {
+        if (value.den.term[i].e[v] != J) { ck_unsupported("the denominator may contain only a power of the observation"); return; }
+        rest[i] = value.den.term[i];
+        rest[i].e[v] = 0;
+    }
+    CkPoly d = ck_poly_build(rest, value.den.count);
+    for (int i = 0; i < value.num.count; i++) {
+        if (value.num.term[i].e[v] < low) low = value.num.term[i].e[v];
+        if (value.num.term[i].e[v] > high) high = value.num.term[i].e[v];
+    }
+    if (!value.num.count) low = high = J;
+
+    /* Per Poisson K = 0 ha probabilità positiva: con X fra i divisori g
+     * non è definita lì. Per la normale X = 0 ha probabilità nulla, ma
+     * qui g deve essere un polinomio. */
+    if (law == 0 && J) { ck_reject("the observation divides g where it is zero with positive probability"); return; }
+    if (law == 3 && J) { ck_unsupported("under the normal law g must be a polynomial in the observation"); return; }
+
+    /* Il dominio, e lo spostamento K di 21n-5 e 21n-6; top è il momento
+     * più alto della legge spostata che serve. */
+    int K = law == 4 ? (high - J > 0 ? high - J : 0) : (J - low > 0 ? J - low : 0);
+    int top = law == 4 ? K + J - low : high - J + K;
+    if (top > CK_LAW_DEGREE || K > CK_LAW_DEGREE) { ck_unsupported("moment beyond the degree limit"); return; }
+    if ((law == 0 || law == 3) && K) { ck_reject("a negative power of the observation has no expectation"); return; }
+    int inside = law == 0 ? ck_law_above(a, 0) : law == 3 ? ck_law_above(b, 0)
+               : law == 4 ? ck_law_above(a, 0) && ck_law_above(b, K) : ck_law_above(a, K) && ck_law_above(b, 0);
+    if (!inside) { ck_reject("parameters outside the domain of the law"); return; }
+
+    /* I momenti della legge spostata: la pareto si legge in Y = c/X con
+     * legge beta(k,1), la gamma e la beta con la prima forma a - K. */
+    int base = law == 4 ? 2 : law;
+    CkRat first = law == 4 ? ck_rat_add(b, ck_rat_int(K), 1) : ck_rat_add(a, ck_rat_int(K), 1), second = law == 4 ? ck_rat_int(1) : b;
+    if (law == 0 || law == 3) first = a;
+    CkRat *moment = ck_alloc(sizeof *moment * (size_t)(top + K + 2));
+    if (ck_status != CK_ACCEPTED) return;
+    ck_law_moments(base, first, second, top > K ? top : K, moment);
+    if (ck_status != CK_ACCEPTED) return;
+
+    /* E[g] = sum_i c_i E[X^{i-J}] / d, con E[X^e] = N_{e+K} / N_K, o per la
+     * pareto c^e N_{K-e} / N_K. */
+    CkRat expected = ck_rat_int(0);
+    for (int i = 0; i < value.num.count && ck_status == CK_ACCEPTED; i++) {
+        CkTerm term = value.num.term[i];
+        int e = term.e[v] - J;
+        term.e[v] = 0;
+        CkRat piece = ck_rat_mul(ck_rat_poly((CkPoly){1, &term}), law == 4 ? ck_rat_mul(ck_rat_power(a, e), moment[K - e]) : moment[e + K]);
+        expected = ck_rat_add(expected, piece, 0);
+    }
+    expected = ck_rat_div(expected, ck_rat_mul(ck_rat_poly(d), moment[K]));
+    if (ck_status != CK_ACCEPTED) return;
+    if (ck_rat_add(expected, written, 1).num.count) { ck_reject("expected value incompatible with the moments of the law"); return; }
+    if (!ck_poly_divides(written.den, expected.den, NULL)) { ck_reject("the result has a pole inside the domain of the law"); return; }
+    ck_next_line();
+    if (!ck_word("end")) ck_reject("the end of the expectation certificate is missing");
+}
+
+/* =============================================================================
+ * 22. PERMUTAZIONI
+ * ============================================================================
+ *
+ *     certificate permutations
+ *     statement (let v0 (perm 2 3 1) (and (= (^ v0 3) id) (num= (order v0) 3)))
+ *     claim true
+ *     end
+ *
+ * IL TEOREMA. Le permutazioni sono le biiezioni degli interi positivi che
+ * muovono un numero finito di punti; (sym n) e (alt n) sono il gruppo
+ * simmetrico e il gruppo alterno sui punti 1, ..., n, e (range n) è
+ * l'insieme dei punti 1, ..., n. Il prodotto si legge da sinistra a destra:
+ * (* f g) agisce prima con f, poi con g, (fg)(i) = g(f(i)). Un certificato
+ * accettato con "claim true" prova che la formula della voce statement, con
+ * questi significati, è vera; con "claim false" che è falsa. Le parole:
+ *
+ *   permutazioni P := id | v | (perm a1 ... an) | (* P P) | (^ P E)
+ *     (perm a1 ... an) manda i in ai e fissa i punti oltre n: a1, ..., an
+ *     devono essere 1, ..., n in un altro ordine. (^ P E) è la potenza
+ *     intera, anche negativa.
+ *   esponenti E    := intero | v | (neg v), v una lettera di un intero o di
+ *     un punto
+ *   insiemi S      := (sym n) | (alt n) | (gen X ...) | (list P ...)
+ *                   | (filter v S F) | (image v D P) | (cap S S) | v
+ *                   | (quaternion) | (zadd n) | (units n) | (direct S S)
+ *     (gen X ...) è il sottogruppo generato da permutazioni e da insiemi
+ *     (X è P o S: un insieme genera con tutti i suoi elementi); (filter v S
+ *     F) gli elementi v di S per cui vale F; (image v D P) i valori di P
+ *     per v nel dominio D, un insieme di permutazioni o di punti. Gli
+ *     ultimi quattro sono gruppi con un nome, come gruppi di permutazioni:
+ *     (zadd n), per n da 1 a 32, sono le n permutazioni x -> x + a (mod n)
+ *     dei punti 1, ..., n, dove il punto x + 1 sta per la classe x;
+ *     (units n) le x -> x a (mod n) con mcd(a, n) = 1, sugli stessi punti;
+ *     (quaternion) le otto x -> x q dei punti 1, ..., 8, che stanno per
+ *     1, i, j, k, -1, -i, -j, -k con le regole di Hamilton (i^2 = j^2 =
+ *     k^2 = -1, ij = k, jk = i, ki = j); (direct A B), con A e B tra sym,
+ *     alt e questi quattro, le coppie (a, b) che agiscono come a sui primi
+ *     w(A) punti e come b, spostata di w(A), sui w(B) seguenti, dove w è
+ *     n per sym, alt, zadd, units, 8 per quaternion, la somma per direct
+ *     (al più 32).
+ *   gruppi G       := S | (quot S S)
+ *     (quot G N) è il quoziente: le classi N x, con (N x)(N y) = N xy; ha
+ *     senso solo se G è un gruppo e (normal N G), e altrimenti il
+ *     certificato è respinto.
+ *   punti R        := (range n) | (filter v R F) | v
+ *   domini D       := S | R | Z | N | N0 | (subgroups S) | (normals S)
+ *     (N = {1, 2, ...}, N0 = {0, 1, ...}); (subgroups G) sono gli H con
+ *     (sub H G), (normals G) quelli con (normal H G), e G deve essere un
+ *     gruppo; la lettera che li percorre è un insieme.
+ *   numeri N       := intero | (order P) | (card S) | (card R) | (card (quot S S))
+ *                   | (index S S) | (apply P T) | v
+ *     (order P) è il periodo, (card ...) il numero degli elementi (di un
+ *     quoziente: delle classi), (index G H) il numero delle classi H x in
+ *     G, con G un gruppo e (sub H G), (apply P T) l'immagine del punto T; v
+ *     qui è solo la lettera di un punto.
+ *   punti scritti T:= intero da 1 a 32 | v | (apply P T)
+ *   formule F      := (not F) | (and F F) | (or F F) | (implies F F) | (iff F F)
+ *                   | (forall v D F) | (exists v D F)
+ *                   | (= P P) | (neq P P) | (in P S) | (notin P S)
+ *                   | (set= X X) | (set-neq X X) | (subset X X) | (proper X X)
+ *                   | (num= N N) | (num-neq N N) | (< N N) | (<= N N)
+ *                   | (divides N N) | (ndivides N N)
+ *                   | (sub S S) | (normal S S) | (iso G G)
+ *     (sub H G): H è contenuto in G, non è vuoto ed è chiuso rispetto ai
+ *     prodotti, cioè è un sottogruppo (in un insieme finito di permutazioni
+ *     l'inverso di h è una potenza di h). (normal H G): (sub H G), e
+ *     g^{-1} h g sta in H per ogni g in G e h in H. (iso A B): A e B sono
+ *     gruppi (chiusi e non vuoti, o quozienti) e c'è una biiezione f di A
+ *     su B con f(xy) = f(x) f(y); un membro che non è un gruppo fa
+ *     respingere il certificato.
+ *   enunciato      := (let v P statement) | (let v X statement) | F
+ *     con X un insieme S o R; (let v Y G) è G con il valore di Y al posto di
+ *     v, cioè "per ogni v, se v = Y allora G". Una let sta solo in testa.
+ *   Le lettere sono v seguito da un numero; ognuna è legata da una
+ *   let, da un quantificatore, da un filter o da un image, e il dominio ne
+ *   dà il tipo; dentro il suo ambito non si lega di nuovo. In (set= X X) e
+ *   nelle altre relazioni tra insiemi i due insiemi sono dello stesso tipo.
+ *
+ * PERCHÉ IL CONTO È COMPLETO. Ogni insieme è finito, e ogni
+ * quantificatore su un insieme prova tutti i suoi elementi. Restano gli
+ * interi:
+ *
+ *   22a. Sia D il grado: il più grande tra le lunghezze delle (perm ...), i
+ *   gradi di sym, alt, range, zadd, units, 8 per quaternion, w di un
+ *   direct, e i punti scritti in un apply. Ogni permutazione che il calcolo
+ *   incontra fissa i punti oltre D: le (perm ...) e gli elementi dei gruppi
+ *   scritti per costruzione, e prodotti, potenze e sottogruppi generati da
+ *   permutazioni che li fissano li fissano ancora. Il periodo di una tale
+ *   permutazione è il mcm delle lunghezze dei suoi cicli, tutte al più D,
+ *   e quindi divide L = mcm(1, ..., D). Una lettera di un intero sta solo in un esponente
+ *   (la grammatica qui sopra lo impone), e lì p^k = p^r con r il resto di k
+ *   modulo L: il valore di ogni parola, e la verità di ogni formula,
+ *   dipendono da k solo attraverso k mod L. Quindi (forall k Z F) equivale
+ *   a F per k = 0, ..., L - 1, e così con N0; (forall k N F) a F per
+ *   k = 1, ..., L, che sono ancora tutti i resti. Lo stesso per exists.
+ *
+ *   22b. Il sottogruppo generato. In un gruppo finito ogni elemento ha
+ *   periodo finito m, e g^{-1} = g^{m - 1}: il sottogruppo generato è
+ *   l'insieme dei prodotti finiti dei generatori, che si ottiene
+ *   dall'identità moltiplicando a destra per i generatori finché non
+ *   compaiono elementi nuovi.
+ *
+ *   22c. La parità. Un ciclo di lunghezza l è prodotto di l - 1
+ *   trasposizioni: una permutazione di D punti con c cicli (contando i punti
+ *   fissi) lo è di D - c, e la parità di quel numero non dipende dalla
+ *   scrittura. (alt n) sono gli elementi di (sym n) con D - c pari.
+ *
+ *   22d. I sottogruppi. Ogni sottogruppo K di un gruppo finito G si ottiene
+ *   da {1} aggiungendo i suoi elementi uno alla volta: K = <...<<1, k_1>,
+ *   k_2>, ..., k_m>. La famiglia costruita partendo da {1} e aggiungendo,
+ *   per ogni sottogruppo H già trovato e ogni x di G fuori da H, il
+ *   sottogruppo <H, x>, finché non ne compaiono di nuovi, li contiene quindi
+ *   tutti, e contiene solo sottogruppi. <H, x> si calcola dai generatori
+ *   con cui H è stato trovato, più x (22b).
+ *
+ *   22e. L'isomorfismo. Due gruppi finiti con un numero diverso di
+ *   elementi, o con un numero diverso di elementi di un certo periodo, non
+ *   sono isomorfi: un isomorfismo è una biiezione e conserva i periodi.
+ *   Altrimenti si fissano generatori g_1, ..., g_k di A, ciascuno fuori dal
+ *   sottogruppo generato dai precedenti, e si provano tutte le immagini
+ *   b_1, ..., b_k in B con i periodi dei g_j. Per una scelta, la mappa f
+ *   con f(1) = 1 e f(x g_j) = f(x) b_j si costruisce dal neutro (22b); se
+ *   un elemento si raggiunge due volte con immagini diverse, o due
+ *   elementi vanno nella stessa immagine, la scelta non è un isomorfismo.
+ *   Se invece f è definita su tutto A, coerente e iniettiva, è un
+ *   isomorfismo: f(xy) = f(x) f(y) per induzione sul numero di generatori
+ *   di cui y è prodotto, e un'iniezione tra insiemi con lo stesso numero
+ *   di elementi è una biiezione. Viceversa ogni isomorfismo è determinato
+ *   dalle immagini dei g_j, che hanno i loro periodi, e la sua restrizione
+ *   al sottogruppo generato dai primi j è coerente e iniettiva: per questo
+ *   si può scartare una scelta parziale appena non lo è. La prova di tutte
+ *   le scelte è quindi un conto completo, come un "exists" su un insieme
+ *   finito: dice di sì solo con un isomorfismo costruito e controllato su
+ *   ogni prodotto, di no solo dopo aver escluso ogni candidato.
+ *
+ *   22f. Il quoziente. Se N è normale in G, N x N y = N xy non dipende dai
+ *   rappresentanti, e le classi formano un gruppo con |G| / |N| elementi;
+ *   la sua tavola si scrive con un rappresentante per classe. L'indice di
+ *   un sottogruppo H è il numero delle classi H x, cioè |G| / |H| per il
+ *   teorema di Lagrange.
+ *
+ * Il checker non cerca nulla: calcola. Il lavoro è contato in elementi
+ * provati e permutazioni calcolate: oltre il budget la risposta è "non so
+ * controllarlo", e così per un gruppo messo in tavola (22d-22f) con più di
+ * CK_PG_TABLE elementi. Un insieme che non dipende da nessuna lettera di un
+ * quantificatore si calcola una volta, prima del resto; quelli che ne
+ * dipendono si ricalcolano a ogni valore, e a ogni giro l'arena torna
+ * dov'era.
+ */
+
+#define CK_PG_POINTS 32  /* il punto più grande */
+#define CK_PG_SLOTS 64   /* lettere legate in un certificato */
+#define CK_PG_TABLE 1024 /* elementi di un gruppo messo in tavola (22d-22f) */
+#define CK_PG_GENS 12    /* generatori di un sottogruppo: ognuno almeno raddoppia l'ordine, e 2^11 > CK_PG_TABLE */
+
+/* I tipi dei valori; QUOTIENT è (quot G N), SUBGROUPS il dominio (subgroups
+ * G) o (normals G). */
+typedef enum { CK_PGS_PERM, CK_PGS_SET, CK_PGS_POINT, CK_PGS_POINTS, CK_PGS_INTEGER, CK_PGS_NUMBER, CK_PGS_FORMULA, CK_PGS_DOMAIN,
+               CK_PGS_QUOTIENT, CK_PGS_SUBGROUPS } CkPgSort;
+
+/* Le parole, una per tipo di nodo. Warning: se ne aggiungi una, aggiungi
+ * il suo caso in ck_pg_read() e nella funzione di calcolo del suo tipo. */
+typedef enum {
+    CK_PG_ID, CK_PG_PERM, CK_PG_VAR, CK_PG_MUL, CK_PG_POW,
+    CK_PG_SYM, CK_PG_ALT, CK_PG_GEN, CK_PG_LIST, CK_PG_FILTER, CK_PG_IMAGE, CK_PG_CAP, CK_PG_RANGE, CK_PG_INTS,
+    CK_PG_INT, CK_PG_ORDER, CK_PG_CARD, CK_PG_APPLY, CK_PG_NEG,
+    CK_PG_NOT, CK_PG_AND, CK_PG_OR, CK_PG_IMPLIES, CK_PG_IFF, CK_PG_FORALL, CK_PG_EXISTS, CK_PG_LET,
+    CK_PG_EQ, CK_PG_NEQ, CK_PG_IN, CK_PG_NOTIN, CK_PG_SETEQ, CK_PG_SETNEQ, CK_PG_SUBSET, CK_PG_PROPER,
+    CK_PG_NUMEQ, CK_PG_NUMNEQ, CK_PG_LT, CK_PG_LE, CK_PG_DIVIDES, CK_PG_NDIVIDES,
+    CK_PG_QUAT, CK_PG_ZADD, CK_PG_UNITS, CK_PG_DIRECT, CK_PG_QUOT, CK_PG_SUBGROUPS, CK_PG_NORMALS, CK_PG_INDEX,
+    CK_PG_SUB, CK_PG_NORMAL, CK_PG_ISO
+} CkPgKind;
+
+/* Un nodo della formula di un certificato permutations: una permutazione,
+ * un insieme, un numero o una formula, secondo sort. */
+typedef struct CkPgNode CkPgNode;
+struct CkPgNode {
+    CkPgKind kind;
+    CkPgSort sort;
+    CkPgNode *a, *b;          /* gli argomenti, nell'ordine scritto (il terzo di un binder è b) */
+    CkPgNode **item;          /* gen, list: gli elementi */
+    int count;                /* quanti in item */
+    int slot;                 /* la lettera usata, o quella legata */
+    long long value;          /* l'intero; n di sym, alt, range, zadd, units; 0 Z, 1 N, 2 N0 */
+    unsigned char image[CK_PG_POINTS]; /* perm: image[i] è l'immagine di i + 1 */
+    unsigned long long free;  /* le lettere non di una let da cui dipende il valore */
+    void *cache;              /* il valore di un insieme che non dipende da nessuna */
+};
+
+/* Un insieme di permutazioni calcolato: sym e alt si percorrono senza
+ * scriverli; gli altri hanno gli elementi in fila e una tabella di
+ * dispersione. Invariante: elementi in fila tutti diversi. */
+typedef struct {
+    int degree, alternating;  /* sym, alt: n, e 1 per alt; 0 se in fila */
+    long long count;          /* elementi; -1 se troppi per un long long */
+    long long capacity;       /* posti in fila */
+    unsigned char *item;      /* count permutazioni di ck_pg_degree byte */
+    long long *table;         /* indice + 1, 0 per un posto vuoto */
+    long long table_size;     /* potenza di 2, almeno il doppio di capacity */
+} CkPgSet;
+
+/* Lo stato del controllo: le lettere (tipo, se legate ora, se da una let,
+ * e il valore), il grado, il periodo L di 22a, il lavoro fatto. */
+static _Thread_local CkPgSort ck_pg_sort_of[CK_PG_SLOTS];
+static _Thread_local int ck_pg_name[CK_PG_SLOTS], ck_pg_slots, ck_pg_scope[CK_PG_SLOTS], ck_pg_depth;
+static _Thread_local char ck_pg_let[CK_PG_SLOTS];
+static _Thread_local unsigned char ck_pg_perm_of[CK_PG_SLOTS][CK_PG_POINTS];
+static _Thread_local const CkPgSet *ck_pg_set_of[CK_PG_SLOTS];
+static _Thread_local unsigned long long ck_pg_points_of[CK_PG_SLOTS];
+static _Thread_local long long ck_pg_number_of[CK_PG_SLOTS];
+static _Thread_local int ck_pg_degree;
+static _Thread_local long long ck_pg_period, ck_pg_work;
+static const CkPgSet ck_pg_empty;
+
+/* Conta un passo; oltre il budget annota "non so controllarlo". */
+static int ck_pg_tick(void) {
+    if (++ck_pg_work > ck_eval_limit) ck_unsupported("checking work on the permutations exhausted");
+    return ck_status == CK_ACCEPTED;
+}
+
+/* LA LETTURA */
+
+/* Se dopo gli spazi viene '(' seguita dalla parola word e da uno spazio o
+ * da ')', le supera e ritorna 1. */
+static int ck_pg_open(const char *word) {
+    size_t length = strlen(word);
+    ck_skip();
+    if (*ck_cursor != '(' || strncmp(ck_cursor + 1, word, length) != 0) return 0;
+    char after = ck_cursor[1 + length];
+    if (after != ' ' && after != ')') return 0;
+    ck_cursor += 1 + length;
+    return 1;
+}
+
+/* Supera la ')' che chiude una parola, o respinge. */
+static void ck_pg_close(void) {
+    ck_skip();
+    if (*ck_cursor == ')') ck_cursor++;
+    else ck_reject("malformed permutation certificate: ) expected");
+}
+
+/* Se dopo gli spazi viene una lettera v<numero>, la supera e ritorna il
+ * numero; altrimenti -1. */
+static int ck_pg_letter(void) {
+    ck_skip();
+    if (*ck_cursor != 'v' || !isdigit((unsigned char)ck_cursor[1])) return -1;
+    long long number = 0;
+    ck_cursor++;
+    while (isdigit((unsigned char)*ck_cursor) && number < 1000000) number = number * 10 + (*ck_cursor++ - '0');
+    return (int)number;
+}
+
+/* Il posto della lettera di nome name visibile ora, o -1. */
+static int ck_pg_find(int name) {
+    for (int i = ck_pg_depth - 1; i >= 0; i--)
+        if (ck_pg_name[ck_pg_scope[i]] == name) return ck_pg_scope[i];
+    return -1;
+}
+
+/* Lega la lettera name, del tipo sort, e ne ritorna il posto. */
+static int ck_pg_bind(int name, CkPgSort sort, int let) {
+    if (name < 0) { ck_reject("malformed permutation certificate: a letter v<number> is expected"); return 0; }
+    if (ck_pg_find(name) >= 0) { ck_reject("malformed permutation certificate: a letter is bound twice"); return 0; }
+    if (ck_pg_slots == CK_PG_SLOTS) { ck_unsupported("too many letters in a permutation certificate"); return 0; }
+    int slot = ck_pg_slots++;
+    ck_pg_name[slot] = name;
+    ck_pg_sort_of[slot] = sort;
+    ck_pg_let[slot] = (char)let;
+    ck_pg_scope[ck_pg_depth++] = slot;
+    return slot;
+}
+
+/* Un nodo nuovo; nella memoria di riserva se l'arena è finita. */
+static CkPgNode *ck_pg_node(CkPgKind kind, CkPgSort sort) {
+    CkPgNode *n = ck_alloc(sizeof *n);
+    memset(n, 0, sizeof *n);
+    n->kind = kind;
+    n->sort = sort;
+    return n;
+}
+
+/* Legge una parola che deve avere uno dei tipi ammessi in want (un bit
+ * per tipo): una permutazione, un insieme, un numero, una formula, un
+ * dominio, un esponente o un punto scritto, secondo il contesto. point = 1
+ * chiede un punto scritto (T): un intero da 1 a 32, la lettera di un punto,
+ * un apply. exponent = 1 un esponente (E). */
+static CkPgNode *ck_pg_read(unsigned want, int point, int exponent);
+
+#define CK_PG_WANT(sort) (1u << (sort))
+
+/* Legge una permutazione. */
+static CkPgNode *ck_pg_perm(void) { return ck_pg_read(CK_PG_WANT(CK_PGS_PERM), 0, 0); }
+
+/* Legge un insieme di permutazioni o di punti. */
+static CkPgNode *ck_pg_collection(void) { return ck_pg_read(CK_PG_WANT(CK_PGS_SET) | CK_PG_WANT(CK_PGS_POINTS), 0, 0); }
+
+/* Legge una formula. */
+static CkPgNode *ck_pg_formula(void) { return ck_pg_read(CK_PG_WANT(CK_PGS_FORMULA), 0, 0); }
+
+/* Legge un binder, (forall v D F), (exists v D F), (filter v S F),
+ * (image v D P), dopo la parola: la lettera, il dominio, e il corpo con la
+ * lettera legata. */
+static void ck_pg_binder(CkPgNode *n, unsigned domains, unsigned body) {
+    int name = ck_pg_letter();
+    n->a = ck_pg_read(domains, 0, 0);
+    if (ck_status != CK_ACCEPTED) return;
+    CkPgSort element = n->a->sort == CK_PGS_SET ? CK_PGS_PERM : n->a->sort == CK_PGS_POINTS ? CK_PGS_POINT
+                     : n->a->sort == CK_PGS_SUBGROUPS ? CK_PGS_SET : CK_PGS_INTEGER;
+    n->slot = ck_pg_bind(name, element, 0);
+    n->b = ck_pg_read(body, 0, 0);
+    ck_pg_depth--;
+    ck_pg_close();
+}
+
+/* Legge due argomenti dei tipi in first e second, e la ')'. */
+static void ck_pg_pair(CkPgNode *n, unsigned first, unsigned second) {
+    n->a = ck_pg_read(first, 0, 0);
+    n->b = ck_pg_read(second, 0, 0);
+    ck_pg_close();
+}
+
+/* Legge un intero positivo n, al più CK_PG_POINTS, e la ')': il grado di
+ * sym, alt, range. Alza il grado. */
+static void ck_pg_degree_of(CkPgNode *n) {
+    if (!ck_read_integer(&n->value) || n->value < 1 || n->value > CK_PG_POINTS) { ck_unsupported("a degree from 1 to 32 is expected in a permutation certificate"); return; }
+    if (n->value > ck_pg_degree) ck_pg_degree = (int)n->value;
+    ck_pg_close();
+}
+
+/* Il numero di punti su cui agisce il gruppo con un nome n, fattore di un
+ * direct: n per sym, alt, zadd, units, 8 per quaternion, la somma per
+ * direct; 0 se n non può essere un fattore. */
+static long long ck_pg_width(const CkPgNode *n) {
+    switch (n->kind) {
+    case CK_PG_SYM: case CK_PG_ALT: case CK_PG_ZADD: case CK_PG_UNITS: return n->value;
+    case CK_PG_QUAT: return 8;
+    case CK_PG_DIRECT: {
+        long long a = ck_pg_width(n->a), b = ck_pg_width(n->b);
+        return a && b ? a + b : 0;
+    }
+    default: return 0;
+    }
+}
+
+static CkPgNode *ck_pg_read(unsigned want, int point, int exponent) {
+    static const struct { const char *word; CkPgKind kind; CkPgSort sort; } formulas[] = {
+        {"not", CK_PG_NOT, CK_PGS_FORMULA}, {"and", CK_PG_AND, CK_PGS_FORMULA}, {"or", CK_PG_OR, CK_PGS_FORMULA},
+        {"implies", CK_PG_IMPLIES, CK_PGS_FORMULA}, {"iff", CK_PG_IFF, CK_PGS_FORMULA},
+        {"=", CK_PG_EQ, CK_PGS_FORMULA}, {"neq", CK_PG_NEQ, CK_PGS_FORMULA}, {"in", CK_PG_IN, CK_PGS_FORMULA},
+        {"notin", CK_PG_NOTIN, CK_PGS_FORMULA}, {"set=", CK_PG_SETEQ, CK_PGS_FORMULA}, {"set-neq", CK_PG_SETNEQ, CK_PGS_FORMULA},
+        {"subset", CK_PG_SUBSET, CK_PGS_FORMULA}, {"proper", CK_PG_PROPER, CK_PGS_FORMULA},
+        {"num=", CK_PG_NUMEQ, CK_PGS_FORMULA}, {"num-neq", CK_PG_NUMNEQ, CK_PGS_FORMULA}, {"<", CK_PG_LT, CK_PGS_FORMULA},
+        {"<=", CK_PG_LE, CK_PGS_FORMULA}, {"divides", CK_PG_DIVIDES, CK_PGS_FORMULA}, {"ndivides", CK_PG_NDIVIDES, CK_PGS_FORMULA},
+        {"forall", CK_PG_FORALL, CK_PGS_FORMULA}, {"exists", CK_PG_EXISTS, CK_PGS_FORMULA},
+        {"*", CK_PG_MUL, CK_PGS_PERM}, {"^", CK_PG_POW, CK_PGS_PERM}, {"perm", CK_PG_PERM, CK_PGS_PERM},
+        {"sym", CK_PG_SYM, CK_PGS_SET}, {"alt", CK_PG_ALT, CK_PGS_SET}, {"gen", CK_PG_GEN, CK_PGS_SET},
+        {"list", CK_PG_LIST, CK_PGS_SET}, {"image", CK_PG_IMAGE, CK_PGS_SET}, {"cap", CK_PG_CAP, CK_PGS_SET},
+        {"range", CK_PG_RANGE, CK_PGS_POINTS}, {"filter", CK_PG_FILTER, CK_PGS_SET},
+        {"order", CK_PG_ORDER, CK_PGS_NUMBER}, {"card", CK_PG_CARD, CK_PGS_NUMBER}, {"apply", CK_PG_APPLY, CK_PGS_NUMBER},
+        {"neg", CK_PG_NEG, CK_PGS_NUMBER}, {"quaternion", CK_PG_QUAT, CK_PGS_SET}, {"zadd", CK_PG_ZADD, CK_PGS_SET},
+        {"units", CK_PG_UNITS, CK_PGS_SET}, {"direct", CK_PG_DIRECT, CK_PGS_SET}, {"quot", CK_PG_QUOT, CK_PGS_QUOTIENT},
+        {"subgroups", CK_PG_SUBGROUPS, CK_PGS_SUBGROUPS}, {"normals", CK_PG_NORMALS, CK_PGS_SUBGROUPS},
+        {"index", CK_PG_INDEX, CK_PGS_NUMBER}, {"sub", CK_PG_SUB, CK_PGS_FORMULA}, {"normal", CK_PG_NORMAL, CK_PGS_FORMULA},
+        {"iso", CK_PG_ISO, CK_PGS_FORMULA}};
+    const unsigned formula = CK_PG_WANT(CK_PGS_FORMULA), perm = CK_PG_WANT(CK_PGS_PERM), set = CK_PG_WANT(CK_PGS_SET);
+    const unsigned points = CK_PG_WANT(CK_PGS_POINTS), number = CK_PG_WANT(CK_PGS_NUMBER), quotient = CK_PG_WANT(CK_PGS_QUOTIENT);
+    CkPgNode *n = NULL;
+    if (ck_status != CK_ACCEPTED) return ck_pg_node(CK_PG_ID, CK_PGS_PERM);
+    if (++ck_depth > CK_MAX_DEPTH) { ck_unsupported("too many nested parentheses in the certificate"); return ck_pg_node(CK_PG_ID, CK_PGS_PERM); }
+    ck_skip();
+
+    /* Le parole senza parentesi: id, una lettera, un intero, un dominio. */
+    if (*ck_cursor != '(') {
+        int name = ck_pg_letter();
+        long long value;
+        if (name >= 0) {
+            int slot = ck_pg_find(name);
+            if (slot < 0) { ck_reject("malformed permutation certificate: a letter that is not bound"); return ck_pg_node(CK_PG_ID, CK_PGS_PERM); }
+            CkPgSort sort = ck_pg_sort_of[slot];
+            n = ck_pg_node(CK_PG_VAR, sort);
+            n->slot = slot;
+            /* Una lettera di un intero solo in un esponente (22a); quella
+             * di un punto anche dove sta un numero. */
+            if (sort == CK_PGS_INTEGER && !exponent) ck_reject("a letter over the integers stands only in an exponent");
+            if ((sort == CK_PGS_POINT || sort == CK_PGS_INTEGER) && (exponent || point || (want & number))) n->sort = CK_PGS_NUMBER;
+        } else if (strncmp(ck_cursor, "id", 2) == 0 && (ck_cursor[2] == ' ' || ck_cursor[2] == ')' || !ck_cursor[2] || ck_cursor[2] == '\n')) {
+            ck_cursor += 2;
+            n = ck_pg_node(CK_PG_ID, CK_PGS_PERM);
+        } else if ((*ck_cursor == 'Z' || *ck_cursor == 'N') && strchr(" )", ck_cursor[1 + (ck_cursor[1] == '0' && *ck_cursor == 'N')])) {
+            n = ck_pg_node(CK_PG_INTS, CK_PGS_DOMAIN);
+            n->value = *ck_cursor == 'Z' ? 0 : ck_cursor[1] == '0' ? 2 : 1;
+            ck_cursor += n->value == 2 ? 2 : 1;
+        } else if (ck_read_integer(&value)) {
+            n = ck_pg_node(CK_PG_INT, CK_PGS_NUMBER);
+            n->value = value;
+            if (point) {
+                if (value < 1 || value > CK_PG_POINTS) ck_reject("a point is an integer from 1 to 32");
+                else if (value > ck_pg_degree) ck_pg_degree = (int)value;
+            }
+        } else { ck_reject("malformed permutation certificate: unknown word"); return ck_pg_node(CK_PG_ID, CK_PGS_PERM); }
+    } else {
+        /* Una parola tra parentesi. */
+        size_t k = 0;
+        while (k < sizeof formulas / sizeof *formulas && !ck_pg_open(formulas[k].word)) k++;
+        if (k == sizeof formulas / sizeof *formulas) { ck_reject("malformed permutation certificate: unknown word"); return ck_pg_node(CK_PG_ID, CK_PGS_PERM); }
+        n = ck_pg_node(formulas[k].kind, formulas[k].sort);
+        switch (n->kind) {
+        case CK_PG_NOT: n->a = ck_pg_formula(); ck_pg_close(); break;
+        case CK_PG_AND: case CK_PG_OR: case CK_PG_IMPLIES: case CK_PG_IFF: ck_pg_pair(n, formula, formula); break;
+        case CK_PG_EQ: case CK_PG_NEQ: ck_pg_pair(n, perm, perm); break;
+        case CK_PG_IN: case CK_PG_NOTIN: ck_pg_pair(n, perm, set); break;
+        case CK_PG_SETEQ: case CK_PG_SETNEQ: case CK_PG_SUBSET: case CK_PG_PROPER:
+            ck_pg_pair(n, set | points, set | points);
+            if (ck_status == CK_ACCEPTED && n->a->sort != n->b->sort) ck_reject("a set of permutations is compared with a set of points");
+            break;
+        case CK_PG_NUMEQ: case CK_PG_NUMNEQ: case CK_PG_LT: case CK_PG_LE: case CK_PG_DIVIDES: case CK_PG_NDIVIDES:
+            ck_pg_pair(n, number, number);
+            break;
+        case CK_PG_FORALL: case CK_PG_EXISTS:
+            ck_pg_binder(n, set | points | CK_PG_WANT(CK_PGS_DOMAIN) | CK_PG_WANT(CK_PGS_SUBGROUPS), formula);
+            break;
+        case CK_PG_QUAT:
+            if (ck_pg_degree < 8) ck_pg_degree = 8;
+            ck_pg_close();
+            break;
+        case CK_PG_ZADD: case CK_PG_UNITS: ck_pg_degree_of(n); break;
+        case CK_PG_DIRECT:
+            ck_pg_pair(n, set, set);
+            if (ck_status != CK_ACCEPTED) break;
+            if (ck_pg_width(n->a) == 0 || ck_pg_width(n->b) == 0) { ck_reject("direct is taken between sym, alt, quaternion, zadd, units and direct"); break; }
+            if (ck_pg_width(n) > CK_PG_POINTS) { ck_unsupported("a direct product on more than 32 points"); break; }
+            if (ck_pg_width(n) > ck_pg_degree) ck_pg_degree = (int)ck_pg_width(n);
+            break;
+        case CK_PG_QUOT: case CK_PG_INDEX: case CK_PG_SUB: case CK_PG_NORMAL: ck_pg_pair(n, set, set); break;
+        case CK_PG_SUBGROUPS: case CK_PG_NORMALS: n->a = ck_pg_read(set, 0, 0); ck_pg_close(); break;
+        case CK_PG_ISO: ck_pg_pair(n, set | quotient, set | quotient); break;
+        case CK_PG_MUL: ck_pg_pair(n, perm, perm); break;
+        case CK_PG_POW:
+            n->a = ck_pg_perm();
+            n->b = ck_pg_read(number, 0, 1);
+            ck_pg_close();
+            break;
+        case CK_PG_PERM: {
+            /* Le immagini di 1, ..., m: tutte diverse, tra 1 e m. */
+            int m = 0;
+            unsigned long long seen = 0;
+            long long value;
+            for (ck_skip(); *ck_cursor != ')' && ck_status == CK_ACCEPTED; ck_skip()) {
+                if (!ck_read_integer(&value)) { ck_reject("malformed permutation certificate: the images of a perm are integers"); break; }
+                if (m == CK_PG_POINTS) { ck_unsupported("a permutation with too many points"); break; }
+                if (value < 1 || value > CK_PG_POINTS || (seen >> value & 1)) { ck_reject("a perm is not a permutation: an image repeats or is out of range"); break; }
+                seen |= 1ULL << value;
+                n->image[m++] = (unsigned char)value;
+            }
+            if (ck_status == CK_ACCEPTED && (m == 0 || seen != ((1ULL << (m + 1)) - 2))) ck_reject("a perm is not a permutation of 1, ..., n");
+            for (int i = m; i < CK_PG_POINTS; i++) n->image[i] = (unsigned char)(i + 1);
+            if (m > ck_pg_degree) ck_pg_degree = m;
+            ck_pg_close();
+            break;
+        }
+        case CK_PG_SYM: case CK_PG_ALT: case CK_PG_RANGE: ck_pg_degree_of(n); break;
+        case CK_PG_GEN: case CK_PG_LIST: {
+            CkPgNode *items[256];
+            for (ck_skip(); *ck_cursor != ')' && ck_status == CK_ACCEPTED; ck_skip()) {
+                if (n->count == 256) { ck_unsupported("too many elements in a gen or list"); break; }
+                items[n->count++] = ck_pg_read(n->kind == CK_PG_GEN ? perm | set : perm, 0, 0);
+            }
+            if (n->kind == CK_PG_GEN && n->count == 0) ck_reject("gen needs a generator");
+            n->item = ck_alloc(sizeof *n->item * (size_t)(n->count + 1));
+            if (ck_status == CK_ACCEPTED) memcpy(n->item, items, sizeof *n->item * (size_t)n->count);
+            ck_pg_close();
+            break;
+        }
+        case CK_PG_FILTER:
+            ck_pg_binder(n, set | points, formula);
+            if (ck_status == CK_ACCEPTED) n->sort = n->a->sort;
+            break;
+        case CK_PG_IMAGE: ck_pg_binder(n, set | points, perm); break;
+        case CK_PG_CAP: ck_pg_pair(n, set, set); break;
+        case CK_PG_ORDER: n->a = ck_pg_perm(); ck_pg_close(); break;
+        case CK_PG_CARD: n->a = ck_pg_read(set | points | quotient, 0, 0); ck_pg_close(); break;
+        case CK_PG_APPLY:
+            n->a = ck_pg_perm();
+            n->b = ck_pg_read(number, 1, 0);
+            ck_pg_close();
+            break;
+        case CK_PG_NEG:
+            n->a = ck_pg_read(number, 0, 1);
+            if (ck_status == CK_ACCEPTED && n->a->kind != CK_PG_VAR) ck_reject("neg is written only before a letter, in an exponent");
+            ck_pg_close();
+            break;
+        default: break;
+        }
+    }
+    ck_depth--;
+    if (ck_status != CK_ACCEPTED) return n;
+
+    /* Il tipo trovato deve essere uno di quelli chiesti, e un punto scritto
+     * o un esponente hanno la loro forma (22a). */
+    if (!(want & CK_PG_WANT(n->sort))) ck_reject("malformed permutation certificate: a word of the wrong kind");
+    if (point && n->kind != CK_PG_INT && n->kind != CK_PG_VAR && n->kind != CK_PG_APPLY) ck_reject("a point is an integer, a letter of a point or an apply");
+    if (point && n->kind == CK_PG_VAR && ck_pg_sort_of[n->slot] != CK_PGS_POINT) ck_reject("a point is an integer, a letter of a point or an apply");
+    if (exponent && n->kind != CK_PG_INT && n->kind != CK_PG_VAR && n->kind != CK_PG_NEG) ck_reject("an exponent is an integer, a letter, or neg of a letter");
+    if (!exponent && n->kind == CK_PG_NEG) ck_reject("neg is written only in an exponent");
+    return n;
+}
+
+/* Legge l'enunciato: le let in testa, poi la formula. */
+static CkPgNode *ck_pg_statement(void) {
+    if (!ck_pg_open("let")) return ck_pg_formula();
+    CkPgNode *n = ck_pg_node(CK_PG_LET, CK_PGS_FORMULA);
+    int name = ck_pg_letter();
+    ck_skip();
+    int collection = ck_cursor[0] == '(' && strncmp(ck_cursor, "(perm", 5) && strncmp(ck_cursor, "(*", 2) && strncmp(ck_cursor, "(^", 2);
+    if (ck_cursor[0] == 'v') {
+        const char *here = ck_cursor;
+        int slot = ck_pg_find(ck_pg_letter());
+        ck_cursor = here;
+        collection = slot >= 0 && ck_pg_sort_of[slot] != CK_PGS_PERM;
+    }
+    n->a = collection ? ck_pg_collection() : ck_pg_perm();
+    if (ck_status != CK_ACCEPTED) return n;
+    n->slot = ck_pg_bind(name, n->a->sort, 1);
+    n->b = ck_pg_statement();
+    ck_pg_close();
+    return n;
+}
+
+/* IL CALCOLO, sui primi ck_pg_degree punti */
+
+static void ck_pg_identity(unsigned char *p) {
+    for (int i = 0; i < ck_pg_degree; i++) p[i] = (unsigned char)(i + 1);
+}
+
+/* out = fg, prima f poi g; out può essere f o g. */
+static void ck_pg_compose(const unsigned char *f, const unsigned char *g, unsigned char *out) {
+    unsigned char r[CK_PG_POINTS];
+    for (int i = 0; i < ck_pg_degree; i++) r[i] = g[f[i] - 1];
+    memcpy(out, r, (size_t)ck_pg_degree);
+}
+
+/* Le lunghezze dei cicli di p: il loro mcm in *order, il loro numero come
+ * valore. */
+static int ck_pg_cycles(const unsigned char *p, long long *order) {
+    unsigned char seen[CK_PG_POINTS] = {0};
+    int cycles = 0;
+    *order = 1;
+    for (int i = 0; i < ck_pg_degree; i++) {
+        long long length = 0, x, y;
+        if (seen[i]) continue;
+        for (int j = i; !seen[j]; j = p[j] - 1) { seen[j] = 1; length++; }
+        for (x = *order, y = length; y;) { long long r = x % y; x = y; y = r; }
+        *order = *order / x * length;
+        cycles++;
+    }
+    return cycles;
+}
+
+/* 1 se p è dispari (22c). */
+static int ck_pg_odd(const unsigned char *p) {
+    long long order;
+    return (ck_pg_degree - ck_pg_cycles(p, &order)) & 1;
+}
+
+/* out = p^e, con e ridotto modulo il periodo di p. */
+static void ck_pg_power(const unsigned char *p, long long e, unsigned char *out) {
+    unsigned char r[CK_PG_POINTS], b[CK_PG_POINTS];
+    long long m;
+    ck_pg_cycles(p, &m);
+    e %= m;
+    if (e < 0) e += m;
+    ck_pg_identity(r);
+    memcpy(b, p, (size_t)ck_pg_degree);
+    for (; e; e >>= 1) {
+        if (e & 1) ck_pg_compose(r, b, r);
+        ck_pg_compose(b, b, b);
+    }
+    memcpy(out, r, (size_t)ck_pg_degree);
+}
+
+/* Il posto di p nella tabella di s, o quello vuoto in cui andrebbe. */
+static long long ck_pg_place(const CkPgSet *s, const unsigned char *p) {
+    unsigned long long h = 1469598103934665603ULL;
+    for (int i = 0; i < ck_pg_degree; i++) h = (h ^ p[i]) * 1099511628211ULL;
+    long long mask = s->table_size - 1, at = (long long)(h & (unsigned long long)mask);
+    while (s->table[at] && memcmp(s->item + (s->table[at] - 1) * ck_pg_degree, p, (size_t)ck_pg_degree)) at = (at + 1) & mask;
+    return at;
+}
+
+/* Posti per capacity elementi in s, con quelli che ha; 0 se la memoria non
+ * basta. */
+static int ck_pg_reserve(CkPgSet *s, long long capacity) {
+    long long size = 16;
+    if (capacity < 8) capacity = 8;
+    if ((unsigned long long)capacity > CK_ARENA_BYTES / 32) { ck_unsupported("checker memory exhausted"); return 0; }
+    while (size < 2 * capacity) size *= 2;
+    unsigned char *item = ck_alloc((size_t)capacity * (size_t)ck_pg_degree);
+    long long *table = ck_alloc((size_t)size * sizeof *table);
+    if (ck_status != CK_ACCEPTED) return 0;
+    if (s->count) memcpy(item, s->item, (size_t)s->count * (size_t)ck_pg_degree);
+    memset(table, 0, (size_t)size * sizeof *table);
+    s->item = item;
+    s->table = table;
+    s->capacity = capacity;
+    s->table_size = size;
+    for (long long i = 0; i < s->count; i++) s->table[ck_pg_place(s, s->item + i * ck_pg_degree)] = i + 1;
+    return 1;
+}
+
+/* Un insieme vuoto con capacity posti, o NULL. */
+static CkPgSet *ck_pg_new(long long capacity) {
+    CkPgSet *s = ck_alloc(sizeof *s);
+    if (ck_status != CK_ACCEPTED) return NULL;
+    memset(s, 0, sizeof *s);
+    return ck_pg_reserve(s, capacity) ? s : NULL;
+}
+
+/* Aggiunge p a s se non c'è. */
+static void ck_pg_add(CkPgSet *s, const unsigned char *p) {
+    if (!ck_pg_tick()) return;
+    long long at = ck_pg_place(s, p);
+    if (s->table[at]) return;
+    if (s->count == s->capacity) {
+        if (!ck_pg_reserve(s, 2 * s->capacity)) return;
+        at = ck_pg_place(s, p);
+    }
+    memcpy(s->item + s->count * ck_pg_degree, p, (size_t)ck_pg_degree);
+    s->table[at] = ++s->count;
+}
+
+/* 1 se p sta in s. */
+static int ck_pg_member(const CkPgSet *s, const unsigned char *p) {
+    if (s->degree) {
+        for (int i = s->degree; i < ck_pg_degree; i++)
+            if (p[i] != i + 1) return 0;
+        return !s->alternating || !ck_pg_odd(p);
+    }
+    return s->table_size && s->table[ck_pg_place(s, p)] != 0;
+}
+
+/* Chi percorre un insieme; si comincia con {.set = s}. */
+typedef struct {
+    const CkPgSet *set;
+    long long index;
+    int started;
+    unsigned char now[CK_PG_POINTS];
+} CkPgWalk;
+
+/* L'elemento successivo in w->now; 0 alla fine. sym e alt in ordine
+ * lessicografico, dall'identità. */
+static int ck_pg_walk(CkPgWalk *w) {
+    const CkPgSet *s = w->set;
+    if (!ck_pg_tick()) return 0;
+    if (!s->degree) {
+        if (w->index == s->count) return 0;
+        memcpy(w->now, s->item + w->index++ * ck_pg_degree, (size_t)ck_pg_degree);
+        return 1;
+    }
+    if (!w->started) { w->started = 1; ck_pg_identity(w->now); return 1; }
+    for (;;) {
+        unsigned char *p = w->now, t;
+        int n = s->degree, i = n - 2, j = n - 1;
+        while (i >= 0 && p[i] > p[i + 1]) i--;
+        if (i < 0) return 0;
+        while (p[j] < p[i]) j--;
+        t = p[i]; p[i] = p[j]; p[j] = t;
+        for (int x = i + 1, y = n - 1; x < y; x++, y--) { t = p[x]; p[x] = p[y]; p[y] = t; }
+        if (!s->alternating || !ck_pg_odd(p)) return 1;
+    }
+}
+
+/* Il numero degli elementi di s. */
+static long long ck_pg_count(const CkPgSet *s) {
+    if (s->count < 0) ck_unsupported("a symmetric group too large to count");
+    return s->count < 0 ? 0 : s->count;
+}
+
+static const CkPgSet *ck_pg_set(const CkPgNode *n);
+static long long ck_pg_value_number(const CkPgNode *n);
+static int ck_pg_true(const CkPgNode *n);
+
+/* Il valore della permutazione n in out. */
+static void ck_pg_value_perm(const CkPgNode *n, unsigned char *out) {
+    unsigned char left[CK_PG_POINTS];
+    ck_pg_tick();
+    switch (n->kind) {
+    case CK_PG_ID: ck_pg_identity(out); return;
+    case CK_PG_PERM: memcpy(out, n->image, (size_t)ck_pg_degree); return;
+    case CK_PG_VAR: memcpy(out, ck_pg_perm_of[n->slot], (size_t)ck_pg_degree); return;
+    case CK_PG_MUL: ck_pg_value_perm(n->a, left); ck_pg_value_perm(n->b, out); ck_pg_compose(left, out, out); return;
+    case CK_PG_POW: ck_pg_value_perm(n->a, left); ck_pg_power(left, ck_pg_value_number(n->b), out); return;
+    default: ck_pg_identity(out);
+    }
+}
+
+/* Il valore dell'insieme di punti n, un bit per punto. */
+static unsigned long long ck_pg_points(const CkPgNode *n) {
+    unsigned long long set = 0;
+    if (n->kind == CK_PG_RANGE) { for (long long i = 1; i <= n->value; i++) set |= 1ULL << i; return set; }
+    if (n->kind == CK_PG_VAR) return ck_pg_points_of[n->slot];
+    unsigned long long domain = ck_pg_points(n->a);
+    size_t mark = ck_used;
+    for (int i = 1; i <= CK_PG_POINTS && ck_status == CK_ACCEPTED; i++) {
+        if (!(domain >> i & 1) || !ck_pg_tick()) continue;
+        ck_pg_number_of[n->slot] = i;
+        if (ck_pg_true(n->b)) set |= 1ULL << i;
+        ck_used = mark;
+    }
+    return set;
+}
+
+/* 1 se ogni elemento di a sta in b. */
+static int ck_pg_inside(const CkPgSet *a, const CkPgSet *b) {
+    CkPgWalk w = {.set = a};
+    while (ck_pg_walk(&w))
+        if (!ck_pg_member(b, w.now)) return 0;
+    return 1;
+}
+
+/* I GRUPPI CON UN NOME, I SOTTOGRUPPI, IL QUOZIENTE, L'ISOMORFISMO (22d-22f) */
+
+/* Le unità dei quaternioni sono i punti 1..8: 1, i, j, k, -1, -i, -j, -k.
+ * ck_pg_hamilton[a][b] è il punto del prodotto ab, scritto qui per intero
+ * dalle regole di Hamilton (i^2 = j^2 = k^2 = -1, ij = k, jk = i, ki = j,
+ * ji = -k, kj = -i, ik = -j) e dai segni: (-a)b = a(-b) = -(ab). */
+static const unsigned char ck_pg_hamilton[8][8] = {
+    {1, 2, 3, 4, 5, 6, 7, 8}, {2, 5, 4, 7, 6, 1, 8, 3}, {3, 8, 5, 2, 7, 4, 1, 6}, {4, 3, 6, 5, 8, 7, 2, 1},
+    {5, 6, 7, 8, 1, 2, 3, 4}, {6, 1, 8, 3, 2, 5, 4, 7}, {7, 4, 1, 6, 3, 8, 5, 2}, {8, 7, 2, 1, 4, 3, 6, 5}};
+
+/* Il valore di (quaternion), (zadd m), (units m), (direct A B), come dice
+ * la grammatica in testa al capitolo. */
+static const CkPgSet *ck_pg_named(const CkPgNode *n) {
+    unsigned char p[CK_PG_POINTS];
+    CkPgSet *s;
+    if (n->kind == CK_PG_DIRECT) {
+        const CkPgSet *a = ck_pg_set(n->a), *b = ck_pg_set(n->b);
+        int wa = (int)ck_pg_width(n->a), wb = (int)ck_pg_width(n->b);
+        long long ca = ck_pg_count(a), cb = ck_pg_count(b);
+        if (ck_status != CK_ACCEPTED || (ca && cb > (ck_eval_limit - ck_pg_work) / ca)) { ck_unsupported("checking work on the permutations exhausted"); return &ck_pg_empty; }
+        if (!(s = ck_pg_new(ca * cb))) return &ck_pg_empty;
+        CkPgWalk x = {.set = a};
+        while (ck_pg_walk(&x)) {
+            CkPgWalk y = {.set = b};
+            while (ck_pg_walk(&y)) {
+                ck_pg_identity(p);
+                memcpy(p, x.now, (size_t)wa);
+                for (int i = 0; i < wb; i++) p[wa + i] = (unsigned char)(wa + y.now[i]);
+                ck_pg_add(s, p);
+            }
+        }
+        return s;
+    }
+    int m = n->kind == CK_PG_QUAT ? 8 : (int)n->value;
+    if (!(s = ck_pg_new(m))) return &ck_pg_empty;
+    for (int a = 0; a < m; a++) {
+        int x = a, y = m;
+        while (y) { int r = x % y; x = y; y = r; }
+        if (n->kind == CK_PG_UNITS && x != 1) continue;
+        ck_pg_identity(p);
+        for (int i = 0; i < m; i++)
+            p[i] = n->kind == CK_PG_QUAT ? ck_pg_hamilton[i][a] : (unsigned char)(1 + (n->kind == CK_PG_ZADD ? (i + a) % m : i * a % m));
+        ck_pg_add(s, p);
+    }
+    return s;
+}
+
+/* Il valore dell'insieme di permutazioni n. */
+static const CkPgSet *ck_pg_set(const CkPgNode *n) {
+    unsigned char p[CK_PG_POINTS];
+    CkPgSet *s;
+    if (n->cache) return n->cache;
+    if (ck_status != CK_ACCEPTED) return &ck_pg_empty;
+    switch (n->kind) {
+    case CK_PG_VAR: return ck_pg_set_of[n->slot];
+    case CK_PG_SYM:
+    case CK_PG_ALT:
+        s = ck_alloc(sizeof *s);
+        memset(s, 0, sizeof *s);
+        s->degree = (int)n->value;
+        s->alternating = n->kind == CK_PG_ALT;
+        s->count = 1;
+        for (int k = 2; k <= s->degree && s->count > 0; k++) s->count = s->count > LLONG_MAX / k ? -1 : s->count * k;
+        if (s->alternating && s->degree >= 2 && s->count > 0) s->count /= 2;
+        return s;
+    case CK_PG_QUAT: case CK_PG_ZADD: case CK_PG_UNITS: case CK_PG_DIRECT: return ck_pg_named(n);
+    case CK_PG_GEN: {
+        /* 22b: i generatori sono le permutazioni scritte e gli elementi
+         * degli insiemi scritti. */
+        CkPgSet *g = ck_pg_new(n->count);
+        if (!g || !(s = ck_pg_new(16))) return &ck_pg_empty;
+        for (int i = 0; i < n->count; i++) {
+            if (n->item[i]->sort == CK_PGS_PERM) { ck_pg_value_perm(n->item[i], p); ck_pg_add(g, p); continue; }
+            CkPgWalk w = {.set = ck_pg_set(n->item[i])};
+            while (ck_pg_walk(&w)) ck_pg_add(g, w.now);
+        }
+        ck_pg_identity(p);
+        ck_pg_add(s, p);
+        for (long long i = 0; i < s->count && ck_status == CK_ACCEPTED; i++)
+            for (long long k = 0; k < g->count; k++) {
+                memcpy(p, s->item + i * ck_pg_degree, (size_t)ck_pg_degree);
+                ck_pg_compose(p, g->item + k * ck_pg_degree, p);
+                ck_pg_add(s, p);
+            }
+        return s;
+    }
+    case CK_PG_LIST:
+        if (!(s = ck_pg_new(n->count))) return &ck_pg_empty;
+        for (int i = 0; i < n->count; i++) { ck_pg_value_perm(n->item[i], p); ck_pg_add(s, p); }
+        return s;
+    case CK_PG_IMAGE:
+        if (n->a->sort == CK_PGS_POINTS) {
+            /* Un'immagine su dei punti: al più 32 elementi. */
+            unsigned long long domain = ck_pg_points(n->a);
+            if (!(s = ck_pg_new(CK_PG_POINTS))) return &ck_pg_empty;
+            size_t mark = ck_used;
+            for (int i = 1; i <= CK_PG_POINTS && ck_status == CK_ACCEPTED; i++) {
+                if (!(domain >> i & 1)) continue;
+                ck_pg_number_of[n->slot] = i;
+                ck_pg_value_perm(n->b, p);
+                ck_pg_add(s, p);
+                ck_used = mark;
+            }
+            return s;
+        }
+        /* fall through */
+    case CK_PG_FILTER:
+    case CK_PG_CAP: {
+        /* Il risultato ha al più gli elementi di a: i posti si prendono
+         * prima del giro, che restituisce l'arena. */
+        const CkPgSet *domain = ck_pg_set(n->a), *other = n->kind == CK_PG_CAP ? ck_pg_set(n->b) : NULL;
+        long long size = ck_pg_count(domain);
+        if (ck_status != CK_ACCEPTED || !(s = ck_pg_new(size))) return &ck_pg_empty;
+        size_t mark = ck_used;
+        CkPgWalk w = {.set = domain};
+        while (ck_pg_walk(&w)) {
+            if (n->kind == CK_PG_CAP) { if (ck_pg_member(other, w.now)) ck_pg_add(s, w.now); continue; }
+            memcpy(ck_pg_perm_of[n->slot], w.now, (size_t)ck_pg_degree);
+            if (n->kind == CK_PG_IMAGE) { ck_pg_value_perm(n->b, p); ck_pg_add(s, p); }
+            else if (ck_pg_true(n->b)) ck_pg_add(s, w.now);
+            ck_used = mark;
+        }
+        return ck_status == CK_ACCEPTED ? s : &ck_pg_empty;
+    }
+    default: return &ck_pg_empty;
+    }
+}
+
+/* Un gruppo finito in tavola, per sub, normal, iso, quot e i
+ * quantificatori sui sottogruppi (22d-22f): il gruppo guardato come
+ * tavola di moltiplicazione, senza le sue permutazioni. Vive nell'arena.
+ * Invariante: mul è la tavola di un gruppo, perché viene da un insieme
+ * chiuso di permutazioni o dalle classi di un sottogruppo normale. */
+typedef struct {
+    int n, one;             /* elementi, gli indici 0..n-1 (da 1 a CK_PG_TABLE), e l'indice del neutro */
+    int *mul, *inv, *period;/* mul[i n + j]: il prodotto ij (prima i); inv[i]: l'inverso; period[i]: il periodo */
+    const CkPgSet *set;     /* gli elementi come permutazioni in fila, nell'ordine degli indici; NULL per un quoziente */
+} CkPgGroup;
+
+/* Completa g dopo mul: neutro, inversi, periodi. */
+static int ck_pg_group_finish(CkPgGroup *g) {
+    int n = g->n;
+    g->inv = ck_alloc(sizeof *g->inv * (size_t)n);
+    g->period = ck_alloc(sizeof *g->period * (size_t)n);
+    if (ck_status != CK_ACCEPTED) return 0;
+    g->one = -1;
+    for (int i = 0; i < n; i++)
+        if (g->mul[i * n + i] == i) g->one = i;
+    if (g->one < 0) { ck_reject("a group without its identity"); return 0; }
+    for (int i = 0; i < n; i++) {
+        int k = 1, x = i;
+        while (x != g->one) {
+            if (!ck_pg_tick()) return 0;
+            x = g->mul[x * n + i];
+            k++;
+        }
+        g->period[i] = k;
+        g->inv[i] = g->one;
+        for (int j = 1; j < k; j++) g->inv[i] = g->mul[g->inv[i] * n + i];
+    }
+    return 1;
+}
+
+/* Mette in g la tavola dell'insieme s. Ritorna 1 se s è un gruppo (non
+ * vuoto e chiuso), 0 se non lo è o se il controllo non può proseguire. */
+static int ck_pg_group(const CkPgSet *s, CkPgGroup *g) {
+    long long n = ck_pg_count(s);
+    unsigned char p[CK_PG_POINTS];
+    memset(g, 0, sizeof *g);
+    if (ck_status != CK_ACCEPTED || n == 0) return 0;
+    if (n > CK_PG_TABLE) { ck_unsupported("a group with more than 1024 elements in a permutation certificate"); return 0; }
+    if (s->degree) {
+        CkPgSet *row = ck_pg_new(n);
+        if (!row) return 0;
+        CkPgWalk w = {.set = s};
+        while (ck_pg_walk(&w)) ck_pg_add(row, w.now);
+        s = row;
+    }
+    g->n = (int)n;
+    g->set = s;
+    g->mul = ck_alloc(sizeof *g->mul * (size_t)(n * n));
+    if (ck_status != CK_ACCEPTED) return 0;
+    for (long long i = 0; i < n; i++)
+        for (long long j = 0; j < n; j++) {
+            if (!ck_pg_tick()) return 0;
+            ck_pg_compose(s->item + i * ck_pg_degree, s->item + j * ck_pg_degree, p);
+            long long at = s->table[ck_pg_place(s, p)];
+            if (!at) return 0;
+            g->mul[i * n + j] = (int)(at - 1);
+        }
+    return ck_pg_group_finish(g);
+}
+
+/* 1 se h è un sottogruppo di g: (sub h g). */
+static int ck_pg_sub(const CkPgSet *h, const CkPgSet *g) {
+    unsigned char p[CK_PG_POINTS];
+    if (ck_pg_count(h) == 0 || !ck_pg_inside(h, g)) return 0;
+    CkPgWalk x = {.set = h};
+    while (ck_pg_walk(&x)) {
+        CkPgWalk y = {.set = h};
+        while (ck_pg_walk(&y)) {
+            ck_pg_compose(x.now, y.now, p);
+            if (!ck_pg_member(h, p)) return 0;
+        }
+    }
+    return ck_status == CK_ACCEPTED;
+}
+
+/* 1 se h è normale in g: (normal h g). */
+static int ck_pg_normal(const CkPgSet *h, const CkPgSet *g) {
+    unsigned char p[CK_PG_POINTS], inverse[CK_PG_POINTS];
+    if (!ck_pg_sub(h, g)) return 0;
+    CkPgWalk y = {.set = g};
+    while (ck_pg_walk(&y)) {
+        for (int i = 0; i < ck_pg_degree; i++) inverse[y.now[i] - 1] = (unsigned char)(i + 1);
+        CkPgWalk x = {.set = h};
+        while (ck_pg_walk(&x)) {
+            ck_pg_compose(inverse, x.now, p);
+            ck_pg_compose(p, y.now, p);
+            if (!ck_pg_member(h, p)) return 0;
+        }
+    }
+    return ck_status == CK_ACCEPTED;
+}
+
+/* 1 se l'insieme s è un gruppo: sym e alt lo sono, gli altri se chiusi. */
+static int ck_pg_is_group(const CkPgSet *s) {
+    return s->degree || ck_pg_sub(s, s);
+}
+
+/* Mette in q la tavola del gruppo n: un insieme che deve essere un gruppo,
+ * o (quot G N) con G un gruppo e (normal N G) (22f); altrimenti respinge. */
+static void ck_pg_group_of(const CkPgNode *n, CkPgGroup *q) {
+    memset(q, 0, sizeof *q);
+    if (n->kind != CK_PG_QUOT) {
+        if (!ck_pg_group(ck_pg_set(n), q) && ck_status == CK_ACCEPTED) ck_reject("iso relates groups, and a side is not closed under products");
+        return;
+    }
+    const CkPgSet *g = ck_pg_set(n->a), *h = ck_pg_set(n->b);
+    CkPgGroup whole;
+    if (!ck_pg_group(g, &whole) || !ck_pg_normal(h, g)) {
+        if (ck_status == CK_ACCEPTED) ck_reject("quot needs a group and a normal subgroup of it");
+        return;
+    }
+
+    /* Le classi N x: label[x] è la classe, rep[c] il suo primo elemento. */
+    int size = whole.n, classes = 0;
+    int *label = ck_alloc(sizeof *label * (size_t)size), *rep = ck_alloc(sizeof *rep * (size_t)size);
+    if (ck_status != CK_ACCEPTED) return;
+    for (int x = 0; x < size; x++) label[x] = -1;
+    for (int x = 0; x < size; x++) {
+        if (label[x] >= 0) continue;
+        rep[classes] = x;
+        CkPgWalk w = {.set = h};
+        while (ck_pg_walk(&w)) {
+            int i = (int)whole.set->table[ck_pg_place(whole.set, w.now)] - 1;
+            label[whole.mul[i * size + x]] = classes;
+        }
+        classes++;
+    }
+    q->n = classes;
+    q->mul = ck_alloc(sizeof *q->mul * (size_t)classes * (size_t)classes);
+    if (ck_status != CK_ACCEPTED) return;
+    for (int a = 0; a < classes; a++)
+        for (int b = 0; b < classes; b++) q->mul[a * classes + b] = label[whole.mul[rep[a] * size + rep[b]]];
+    ck_pg_group_finish(q);
+}
+
+/* Il sottogruppo di g generato da gens (count di loro), in bits, dal
+ * neutro con prodotti a destra (22b); ritorna quanti elementi ha. queue ha
+ * posto per g->n indici. */
+static int ck_pg_span(const CkPgGroup *g, const int *gens, int count, unsigned char *bits, int *queue) {
+    int size = 1;
+    memset(bits, 0, (size_t)g->n);
+    bits[g->one] = 1;
+    queue[0] = g->one;
+    for (int i = 0; i < size; i++)
+        for (int k = 0; k < count; k++) {
+            if (!ck_pg_tick()) return size;
+            int y = g->mul[queue[i] * g->n + gens[k]];
+            if (!bits[y]) { bits[y] = 1; queue[size++] = y; }
+        }
+    return size;
+}
+
+/* La famiglia dei sottogruppi di un gruppo (22d), o dei soli normali: il
+ * dominio di (subgroups G) e (normals G). Vive nell'arena.
+ * Invariante: i count sottogruppi sono diversi a due a due. */
+typedef struct {
+    CkPgGroup g;            /* il gruppo G in tavola */
+    int count, room;        /* sottogruppi trovati, e posti */
+    unsigned char *member;  /* il sottogruppo k: member + k n, un byte per indice di G (1 se ci sta) */
+    int *gens;              /* i suoi generatori: gens + k CK_PG_GENS, -1 dopo l'ultimo */
+} CkPgFamily;
+
+/* Mette in f i sottogruppi dell'insieme s (normals = 1: i normali), che
+ * deve essere un gruppo; altrimenti respinge. */
+static void ck_pg_family(const CkPgSet *s, int normals, CkPgFamily *f) {
+    memset(f, 0, sizeof *f);
+    if (!ck_pg_group(s, &f->g)) {
+        if (ck_status == CK_ACCEPTED) ck_reject("subgroups and normals are taken of a group, and the set is not closed under products");
+        return;
+    }
+    int n = f->g.n, gens[CK_PG_GENS];
+    int *queue = ck_alloc(sizeof *queue * (size_t)n);
+    unsigned char *bits = ck_alloc((size_t)n);
+    f->room = 8;
+    f->member = ck_alloc((size_t)(f->room * n));
+    f->gens = ck_alloc(sizeof *f->gens * (size_t)(f->room * CK_PG_GENS));
+    if (ck_status != CK_ACCEPTED) return;
+    ck_pg_span(&f->g, gens, 0, f->member, queue);
+    f->gens[0] = -1;
+    f->count = 1;
+    for (int k = 0; k < f->count && ck_status == CK_ACCEPTED; k++)
+        for (int x = 0; x < n && ck_status == CK_ACCEPTED; x++) {
+            if (f->member[k * n + x]) continue;
+            int count = 0;
+            while (f->gens[k * CK_PG_GENS + count] >= 0) { gens[count] = f->gens[k * CK_PG_GENS + count]; count++; }
+            if (count + 1 >= CK_PG_GENS) { ck_unsupported("a subgroup with too many generators"); return; }
+            gens[count++] = x;
+            ck_pg_span(&f->g, gens, count, bits, queue);
+
+            /* Già trovato? Il confronto con tutti: le famiglie dei libri
+             * hanno al più qualche centinaio di sottogruppi. */
+            int known = 0;
+            for (int j = 0; j < f->count && !known; j++) known = memcmp(f->member + j * n, bits, (size_t)n) == 0;
+            if (!ck_pg_tick() || known) continue;
+            if (f->count == f->room) {
+                unsigned char *member = ck_alloc((size_t)(2 * f->room * n));
+                int *more = ck_alloc(sizeof *more * (size_t)(2 * f->room * CK_PG_GENS));
+                if (ck_status != CK_ACCEPTED) return;
+                memcpy(member, f->member, (size_t)(f->count * n));
+                memcpy(more, f->gens, sizeof *more * (size_t)(f->count * CK_PG_GENS));
+                f->member = member;
+                f->gens = more;
+                f->room *= 2;
+            }
+            memcpy(f->member + f->count * n, bits, (size_t)n);
+            for (int i = 0; i < CK_PG_GENS; i++) f->gens[f->count * CK_PG_GENS + i] = i < count ? gens[i] : -1;
+            f->count++;
+        }
+    if (!normals) return;
+
+    /* I normali: H con g^{-1} h g in H per ogni g e ogni h di H. */
+    int kept = 0;
+    for (int k = 0; k < f->count && ck_status == CK_ACCEPTED; k++) {
+        int normal = 1;
+        for (int x = 0; x < n && normal; x++)
+            for (int h = 0; h < n && normal; h++) {
+                if (!f->member[k * n + h] || !ck_pg_tick()) continue;
+                normal = f->member[k * n + f->g.mul[f->g.mul[f->g.inv[x] * n + h] * n + x]];
+            }
+        if (!normal) continue;
+        memmove(f->member + kept * n, f->member + k * n, (size_t)n);
+        memmove(f->gens + kept * CK_PG_GENS, f->gens + k * CK_PG_GENS, sizeof *f->gens * CK_PG_GENS);
+        kept++;
+    }
+    f->count = kept;
+}
+
+/* L'insieme delle permutazioni del sottogruppo k della famiglia f. */
+static const CkPgSet *ck_pg_family_set(const CkPgFamily *f, int k) {
+    CkPgSet *s = ck_pg_new(f->g.n);
+    if (!s) return &ck_pg_empty;
+    for (int x = 0; x < f->g.n; x++)
+        if (f->member[k * f->g.n + x]) ck_pg_add(s, f->g.set->item + x * ck_pg_degree);
+    return s;
+}
+
+/* Prova le immagini del generatore level (22e); image ha le scelte dei
+ * precedenti. map e hit hanno posto per a->n indici. */
+static int ck_pg_try(const CkPgGroup *a, const CkPgGroup *b, const int *gens, int count, int *image, int level, int *map, unsigned char *hit, int *queue) {
+    if (level == count) return 1;
+    for (int y = 0; y < b->n && ck_status == CK_ACCEPTED; y++) {
+        if (b->period[y] != a->period[gens[level]]) continue;
+        image[level] = y;
+
+        /* La mappa sui prodotti dei primi level + 1 generatori, dal neutro. */
+        int n = a->n, size = 1, good = 1;
+        for (int i = 0; i < n; i++) { map[i] = -1; hit[i] = 0; }
+        map[a->one] = b->one;
+        hit[b->one] = 1;
+        queue[0] = a->one;
+        for (int i = 0; i < size && good; i++)
+            for (int j = 0; j <= level && good; j++) {
+                if (!ck_pg_tick()) return 0;
+                int x = a->mul[queue[i] * n + gens[j]], fx = b->mul[map[queue[i]] * n + image[j]];
+                if (map[x] >= 0) good = map[x] == fx;
+                else if (hit[fx]) good = 0;
+                else { map[x] = fx; hit[fx] = 1; queue[size++] = x; }
+            }
+        if (good && ck_pg_try(a, b, gens, count, image, level + 1, map, hit, queue)) return 1;
+    }
+    return 0;
+}
+
+/* 1 se (iso A B) vale, con A e B in tavola (22e). */
+static int ck_pg_iso(const CkPgNode *n) {
+    CkPgGroup a, b;
+    ck_pg_group_of(n->a, &a);
+    if (ck_status != CK_ACCEPTED) return 0;
+    ck_pg_group_of(n->b, &b);
+    if (ck_status != CK_ACCEPTED || a.n != b.n) return 0;
+    int size = a.n;
+
+    /* Gli stessi numeri di elementi per ogni periodo. */
+    int *tally = ck_alloc(sizeof *tally * (size_t)(size + 1));
+    if (ck_status != CK_ACCEPTED) return 0;
+    memset(tally, 0, sizeof *tally * (size_t)(size + 1));
+    for (int i = 0; i < size; i++) { tally[a.period[i]]++; tally[b.period[i]]--; }
+    for (int p = 0; p <= size; p++)
+        if (tally[p]) return 0;
+
+    /* I generatori di A, nell'ordine degli indici, ognuno fuori dal
+     * sottogruppo dei precedenti. */
+    int gens[CK_PG_GENS], image[CK_PG_GENS], count = 0;
+    int *map = ck_alloc(sizeof *map * (size_t)size), *queue = ck_alloc(sizeof *queue * (size_t)size);
+    unsigned char *bits = ck_alloc((size_t)size), *hit = ck_alloc((size_t)size);
+    if (ck_status != CK_ACCEPTED) return 0;
+    int spanned = ck_pg_span(&a, gens, 0, bits, queue);
+    for (int x = 0; x < size && spanned < size && ck_status == CK_ACCEPTED; x++) {
+        if (bits[x]) continue;
+        if (count == CK_PG_GENS) { ck_unsupported("a group with too many generators"); return 0; }
+        gens[count++] = x;
+        spanned = ck_pg_span(&a, gens, count, bits, queue);
+    }
+    return ck_status == CK_ACCEPTED && ck_pg_try(&a, &b, gens, count, image, 0, map, hit, queue);
+}
+
+/* (index G H): |G| / |H| (22f), con G un gruppo e (sub H G); altrimenti
+ * respinge. */
+static long long ck_pg_index(const CkPgNode *n) {
+    const CkPgSet *g = ck_pg_set(n->a), *h = ck_pg_set(n->b);
+    if (!ck_pg_is_group(g) || !ck_pg_sub(h, g)) {
+        if (ck_status == CK_ACCEPTED) ck_reject("index needs a group and a subgroup of it");
+        return 0;
+    }
+    return ck_pg_count(g) / ck_pg_count(h);
+}
+
+/* Il valore del numero n. */
+static long long ck_pg_value_number(const CkPgNode *n) {
+    unsigned char p[CK_PG_POINTS];
+    long long order;
+    switch (n->kind) {
+    case CK_PG_INT: return n->value;
+    case CK_PG_VAR: return ck_pg_number_of[n->slot];
+    case CK_PG_NEG: return -ck_pg_value_number(n->a);
+    case CK_PG_ORDER: ck_pg_value_perm(n->a, p); ck_pg_cycles(p, &order); return order;
+    case CK_PG_CARD:
+        if (n->a->sort == CK_PGS_POINTS) {
+            long long count = 0;
+            for (unsigned long long bits = ck_pg_points(n->a); bits; bits >>= 1) count += (long long)(bits & 1);
+            return count;
+        }
+        if (n->a->sort == CK_PGS_QUOTIENT) {
+            CkPgGroup q;
+            ck_pg_group_of(n->a, &q);
+            return q.n;
+        }
+        return ck_pg_count(ck_pg_set(n->a));
+    case CK_PG_INDEX: return ck_pg_index(n);
+    case CK_PG_APPLY: {
+        long long x = ck_pg_value_number(n->b);
+        ck_pg_value_perm(n->a, p);
+        if (x < 1 || x > ck_pg_degree) { ck_reject("a point outside the degree"); return 0; }
+        return p[x - 1];
+    }
+    default: return 0;
+    }
+}
+
+/* Un quantificatore: tutti i valori del dominio, o i resti di 22a. */
+static int ck_pg_quantify(const CkPgNode *n) {
+    int exists = n->kind == CK_PG_EXISTS;
+    if (n->a->sort == CK_PGS_SUBGROUPS) {
+        /* La famiglia di 22d, calcolata in ck_pg_prepare() se non dipende
+         * da nessuna lettera; ogni sottogruppo diventa un insieme. */
+        CkPgFamily own, *f = n->a->cache;
+        if (!f) { f = &own; ck_pg_family(ck_pg_set(n->a->a), n->a->kind == CK_PG_NORMALS, f); }
+        size_t mark = ck_used;
+        for (int k = 0; k < f->count && ck_status == CK_ACCEPTED; k++) {
+            ck_pg_set_of[n->slot] = ck_pg_family_set(f, k);
+            int holds = ck_pg_true(n->b);
+            ck_used = mark;
+            if (ck_status != CK_ACCEPTED) return 0;
+            if (holds == exists) return exists;
+        }
+        return ck_status == CK_ACCEPTED && !exists;
+    }
+    if (n->a->sort == CK_PGS_SET) {
+        const CkPgSet *domain = ck_pg_set(n->a);
+        size_t mark = ck_used;
+        CkPgWalk w = {.set = domain};
+        while (ck_pg_walk(&w)) {
+            memcpy(ck_pg_perm_of[n->slot], w.now, (size_t)ck_pg_degree);
+            int holds = ck_pg_true(n->b);
+            ck_used = mark;
+            if (ck_status != CK_ACCEPTED) return 0;
+            if (holds == exists) return exists;
+        }
+        return !exists;
+    }
+    long long first = 1, last = CK_PG_POINTS;
+    unsigned long long domain = 0;
+    if (n->a->sort == CK_PGS_POINTS) domain = ck_pg_points(n->a);
+    else {
+        first = n->a->value == 1 ? 1 : 0;
+        last = first + ck_pg_period - 1;
+    }
+    size_t mark = ck_used;
+    for (long long k = first; k <= last && ck_pg_tick(); k++) {
+        if (n->a->sort == CK_PGS_POINTS && !(domain >> k & 1)) continue;
+        ck_pg_number_of[n->slot] = k;
+        int holds = ck_pg_true(n->b);
+        ck_used = mark;
+        if (ck_status != CK_ACCEPTED) return 0;
+        if (holds == exists) return exists;
+    }
+    return !exists;
+}
+
+/* 1 se la formula n vale. */
+static int ck_pg_true(const CkPgNode *n) {
+    unsigned char p[CK_PG_POINTS], q[CK_PG_POINTS];
+    if (ck_status != CK_ACCEPTED) return 0;
+    switch (n->kind) {
+    case CK_PG_NOT: return !ck_pg_true(n->a);
+    case CK_PG_AND: return ck_pg_true(n->a) && ck_pg_true(n->b);
+    case CK_PG_OR: return ck_pg_true(n->a) || ck_pg_true(n->b);
+    case CK_PG_IMPLIES: return !ck_pg_true(n->a) || ck_pg_true(n->b);
+    case CK_PG_IFF: return ck_pg_true(n->a) == ck_pg_true(n->b);
+    case CK_PG_LET: return ck_pg_true(n->b);
+    case CK_PG_FORALL: case CK_PG_EXISTS: return ck_pg_quantify(n);
+    case CK_PG_EQ: case CK_PG_NEQ:
+        ck_pg_value_perm(n->a, p);
+        ck_pg_value_perm(n->b, q);
+        return (memcmp(p, q, (size_t)ck_pg_degree) == 0) == (n->kind == CK_PG_EQ);
+    case CK_PG_IN: case CK_PG_NOTIN:
+        ck_pg_value_perm(n->a, p);
+        return ck_pg_member(ck_pg_set(n->b), p) == (n->kind == CK_PG_IN);
+    case CK_PG_SUB: return ck_pg_sub(ck_pg_set(n->a), ck_pg_set(n->b));
+    case CK_PG_NORMAL: return ck_pg_normal(ck_pg_set(n->a), ck_pg_set(n->b));
+    case CK_PG_ISO: return ck_pg_iso(n);
+    case CK_PG_SETEQ: case CK_PG_SETNEQ: case CK_PG_SUBSET: case CK_PG_PROPER: {
+        int inside, same;
+        if (n->a->sort == CK_PGS_POINTS) {
+            unsigned long long a = ck_pg_points(n->a), b = ck_pg_points(n->b);
+            inside = (a & ~b) == 0;
+            same = a == b;
+        } else {
+            const CkPgSet *a = ck_pg_set(n->a), *b = ck_pg_set(n->b);
+            long long ca = ck_pg_count(a), cb = ck_pg_count(b);
+            inside = ca <= cb && ck_pg_inside(a, b);
+            same = inside && ca == cb;
+        }
+        if (n->kind == CK_PG_SETEQ) return same;
+        if (n->kind == CK_PG_SETNEQ) return !same;
+        return n->kind == CK_PG_SUBSET ? inside : inside && !same;
+    }
+    default: {
+        long long a = ck_pg_value_number(n->a), b = ck_pg_value_number(n->b);
+        switch (n->kind) {
+        case CK_PG_NUMEQ: return a == b;
+        case CK_PG_NUMNEQ: return a != b;
+        case CK_PG_LT: return a < b;
+        case CK_PG_LE: return a <= b;
+        case CK_PG_DIVIDES: return a == 0 ? b == 0 : b % a == 0;
+        case CK_PG_NDIVIDES: return a == 0 ? b != 0 : b % a != 0;
+        default: return 0;
+        }
+    }
+    }
+}
+
+/* Le lettere non di una let da cui dipende il valore di n, scritte nei
+ * nodi; un insieme, o una famiglia di sottogruppi, che non ne ha si calcola
+ * qui, una volta (in testa al capitolo), e le let danno il loro valore, una
+ * dopo l'altra. */
+static unsigned long long ck_pg_prepare(CkPgNode *n) {
+    if (!n || ck_status != CK_ACCEPTED) return 0;
+    unsigned long long mask = ck_pg_prepare(n->a);
+    if (n->kind == CK_PG_LET) {
+        if (n->a->sort == CK_PGS_PERM) ck_pg_value_perm(n->a, ck_pg_perm_of[n->slot]);
+        else if (n->a->sort == CK_PGS_POINTS) ck_pg_points_of[n->slot] = ck_pg_points(n->a);
+        else ck_pg_set_of[n->slot] = ck_pg_set(n->a);
+    }
+    mask |= ck_pg_prepare(n->b);
+    for (int i = 0; i < n->count; i++) mask |= ck_pg_prepare(n->item[i]);
+    if (n->kind == CK_PG_VAR && !ck_pg_let[n->slot]) mask |= 1ULL << n->slot;
+    if (n->kind == CK_PG_FORALL || n->kind == CK_PG_EXISTS || n->kind == CK_PG_FILTER || n->kind == CK_PG_IMAGE) mask &= ~(1ULL << n->slot);
+    n->free = mask;
+    if (!mask && n->sort == CK_PGS_SET && n->kind != CK_PG_VAR) n->cache = (void *)ck_pg_set(n);
+    if (!mask && n->sort == CK_PGS_SUBGROUPS) {
+        CkPgFamily *f = ck_alloc(sizeof *f);
+        if (ck_status != CK_ACCEPTED) return mask;
+        ck_pg_family(ck_pg_set(n->a), n->kind == CK_PG_NORMALS, f);
+        n->cache = f;
+    }
+    return mask;
+}
+
+/* Controlla un certificato permutations, dopo l'intestazione. */
+static void ck_check_permutations(void) {
+    ck_pg_slots = ck_pg_depth = 0;
+    ck_pg_degree = 0;
+    ck_pg_work = 0;
+    while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
+    if (!ck_word("statement")) { ck_reject("malformed certificate: the statement is missing"); return; }
+    CkPgNode *statement = ck_pg_statement();
+    if (ck_status != CK_ACCEPTED) return;
+    while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
+    if (!ck_word("claim")) { ck_reject("malformed certificate: the claim entry is missing"); return; }
+    int claim = ck_word("true");
+    if (!claim && !ck_word("false")) { ck_reject("malformed certificate: the claim entry says true or false"); return; }
+    while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
+    if (!ck_word("end")) { ck_reject("malformed certificate: \"end\" is missing"); return; }
+
+    /* 22a: il grado e il periodo. Le (perm ...) più corte del grado sono
+     * già completate con i punti fissi. */
+    if (ck_pg_degree == 0) ck_pg_degree = 1;
+    ck_pg_period = 1;
+    for (long long k = 2; k <= ck_pg_degree; k++) {
+        long long x = ck_pg_period, y = k;
+        while (y) { long long r = x % y; x = y; y = r; }
+        ck_pg_period = ck_pg_period / x * k;
+    }
+    ck_pg_prepare(statement);
+    int truth = ck_pg_true(statement);
+    if (ck_status == CK_ACCEPTED && truth != claim) ck_reject(claim ? "the statement about permutations is false" : "the statement about permutations is true");
+}
+
+/* =============================================================================
+ * 23. APPLICAZIONI SENZA REGOLA: ISTANZE DELLE IPOTESI E CASI
+ * ============================================================================
+ *
+ * A che cosa serve. "Se f(0) = 0 e f(n) = f(n - 1) + n per ogni n >= 1,
+ * allora per ogni i, s interi non negativi, s = f(i) e i < 10 implicano
+ * s + i + 1 = f(i + 1)." È l'obbligo di prova di un programma che somma i
+ * primi interi, scritto con la funzione che ne è la specifica: di f non si
+ * sa nulla oltre le ipotesi, e nessun conto la calcola. Ma basta l'ipotesi
+ * presa in n = i + 1, f(i + 1) = f(i) + i + 1: con due lettere nuove,
+ * a = f(i) e b = f(i + 1), l'enunciato diventa una catena di confronti di
+ * primo grado, e lì decide 20i. Scegliere in quali punti prendere le
+ * ipotesi è una ricerca (il motore, 18p-22 di main.c); controllare una
+ * sostituzione è un conto.
+ *
+ * Il certificato.
+ *
+ *     certificate functions
+ *     kind int
+ *     map 102 1 (set ge 0) (set)             f: N0 -> Z, un argomento
+ *     hypothesis (= (app 102 0) 0)
+ *     hypothesis (forall (var 110) (set ge 1) (= (app 102 (var 110)) ...))
+ *     statement (forall (var 105) (set ge 0) (forall (var 115) (set ge 0) ...))
+ *     holds
+ *     term 97 102 (var 105)                  la lettera 97 sta per f(i)
+ *     term 98 102 (add (var 105) 1)          la lettera 98 sta per f(i + 1)
+ *     instance 1 (add (var 105) 1)           l'ipotesi 1 in n = i + 1
+ *     case                                   i casi, come in 20i
+ *     combine 0 1 4 1 ...
+ *     end
+ *
+ * Le espressioni sono quelle del capitolo 20, con in più (app N E) e
+ * (app N E F) nelle ipotesi e nell'enunciato (20j). "map N K A [A'] B"
+ * dichiara la mappa N di K argomenti, uno o due, da A (per A') a B. Le
+ * ipotesi si contano da 0 nell'ordine in cui sono scritte; ognuna è chiusa
+ * (senza lettere) oppure una catena di "per ogni" su lettere diverse
+ * seguita da una condizione senza quantificatori in quelle lettere.
+ * L'enunciato è una catena di "per ogni" su lettere diverse t_1, ..., t_m
+ * seguita da una condizione M senza quantificatori in quelle lettere.
+ * Nessun insieme ha punti tolti.
+ *
+ * 23a. La lettura. Sia K il genere: gli interi, i razionali o i reali. La
+ * mappa N, dichiarata da A a B, si legge come una funzione qualsiasi
+ * f_N: K -> K (K x K -> K con due argomenti) i cui valori nei punti di A
+ * (di A x A') stanno in B: la si dice estesa a tutto K. Un modello è una
+ * scelta di queste funzioni, una per mappa. Dove ogni applicazione
+ * dell'enunciato ha l'argomento nel dominio, ovunque il suo valore conti,
+ * questa lettura e quella di una mappa da A a B dicono lo stesso: ogni
+ * mappa da A a B si estende a K, e un'estensione si restringe ad A.
+ *
+ * 23b. I termini. "term L N E [F]" dice che la lettera L sta per f_N(E)
+ * (f_N(E, F)): E e F sono espressioni senza applicazioni, nelle lettere
+ * dell'enunciato e in quelle delle voci term precedenti; L è diversa da
+ * tutte queste. Il polinomio di ogni argomento si calcola subito, con le
+ * indeterminate di 20i.
+ *
+ * 23c. L'astrazione. Un'espressione con applicazioni diventa una senza:
+ * dall'applicazione più interna, f_N(X) diventa la lettera L della voce term
+ * con la stessa mappa e con l'argomento uguale, come polinomio, a X già
+ * astratto. Se nessuna voce term va bene, il certificato è respinto.
+ *
+ * 23d. I fatti. Nell'ordine: le ipotesi chiuse, astratte, nell'ordine in
+ * cui sono scritte; poi una per voce, nell'ordine delle voci:
+ *
+ *   - "instance j E_1 ... E_k": l'ipotesi j, "per ogni x_1 in S_1, ...,
+ *     x_k in S_k, B", diventa G -> B', con B' la condizione B con E_i al
+ *     posto di x_i, astratta, e G la congiunzione delle condizioni
+ *     (lesseq l E_i), o (less l E_i), per gli S_i con un estremo l ed E_i
+ *     non costante. Un E_i costante deve stare in S_i, altrimenti il
+ *     certificato è respinto, e non dà condizione. Senza condizioni il
+ *     fatto è B'. Le E_i sono espressioni senza applicazioni nelle lettere
+ *     dell'enunciato e dei termini.
+ *   - "range L": per la voce term L, con la mappa N da A a B e B con un
+ *     estremo l, il fatto G -> (lesseq l L), o (less l L), con G le
+ *     condizioni che gli argomenti stiano negli insiemi di partenza, scritte
+ *     come sopra.
+ *   - "congruence L L'": due voci term diverse della stessa mappa, con
+ *     argomenti E (F) e E' (F'): il fatto (E = E' [e F = F']) -> L = L'.
+ *
+ * Una congiunzione di più parti si scrive annidata a destra:
+ * (and P_1 (and P_2 (... P_n))).
+ *
+ * 23e. L'enunciato astratto. È
+ *
+ *     per ogni t_1 in T_1, ..., t_m in T_m, per ogni L_1, ..., L_r in K:
+ *         (F_1 e ... e F_p) -> M'
+ *
+ * con gli insiemi dell'enunciato, le lettere delle voci term nel loro
+ * ordine, i fatti F di 23d e M' la condizione M astratta (senza fatti è M'
+ * da sola). Le voci case, combine e product lo controllano come in 20i, con
+ * le indeterminate nell'ordine della catena. Dopo la prima voce case non
+ * vengono più voci term, instance, range e congruence.
+ *
+ * TEOREMA (holds). Se il certificato è accettato, in ogni modello (23a) in
+ * cui valgono tutte le ipotesi vale l'enunciato.
+ *
+ * Perché. Si fissino un modello in cui valgono le ipotesi e i valori di
+ * t_1, ..., t_m nei loro insiemi. Si dia a ogni lettera L di una voce term,
+ * nell'ordine delle voci, il valore f_N nel valore dei suoi argomenti: è un
+ * numero di K, e i suoi argomenti nominano solo lettere che hanno già un
+ * valore (23b). Allora ogni espressione X con applicazioni ha lo stesso
+ * valore della sua astratta, per induzione su X: in un'applicazione
+ * f_N(X_1) l'argomento X_1 vale quanto la sua astratta, che come polinomio
+ * è l'argomento della voce term L scelta, quindi f_N(X_1) vale f_N in quel
+ * valore, cioè L. Due polinomi uguali hanno lo stesso valore in ogni punto.
+ * Ogni fatto è vero in questo punto:
+ *
+ *   - un'ipotesi chiusa, perché vale nel modello e l'astrazione non ne
+ *     cambia il valore;
+ *   - un'istanza: se G vale, ogni E_i ha un valore in S_i (sopra l'estremo,
+ *     e con int un intero: senza divisioni, con numeri e lettere interi, un
+ *     polinomio vale un intero, e le lettere dei termini sono valori di
+ *     funzioni da Z a Z); l'ipotesi, che vale per ogni valore in S_i, vale
+ *     in quelli, e il suo valore in quei punti è quello di B';
+ *   - un range: se gli argomenti stanno in A, f_N vi ha un valore in B
+ *     (23a), sopra l'estremo di B;
+ *   - una congruenza: f_N è una funzione, e in argomenti uguali dà valori
+ *     uguali.
+ *
+ * Le lettere hanno valori nei loro insiemi (quelle dei termini in K), e
+ * l'enunciato astratto, accettato da 20i, vale in ogni punto così: quindi
+ * vale M', e con lei M, che ha lo stesso valore. Dunque l'enunciato vale.
+ *
+ * Il certificato falso. "fails" con le voci "witness q v", come nel
+ * capitolo 20 (i quantificatori contati da 0 come sono scritti, ipotesi
+ * comprese), e "value N a [a'] v": la mappa N vale v nel punto a (a, a').
+ * Ogni ipotesi deve essere chiusa; ogni punto di una voce value deve stare
+ * nel dominio della mappa, e il valore nel codominio; due voci value non
+ * hanno lo stesso punto della stessa mappa. Si calcolano le ipotesi e
+ * l'enunciato come nel capitolo 20, con le applicazioni che leggono la
+ * tabella delle voci value (20j): un'applicazione in un punto che la
+ * tabella non ha respinge il certificato.
+ *
+ * TEOREMA (fails). Se il certificato è accettato, ci sono mappe da A a B
+ * (da A x A' a B) che soddisfano le ipotesi e per cui l'enunciato è falso.
+ *
+ * Perché. f_N vale v nei punti delle voci value, che stanno nel dominio, e
+ * un valore qualsiasi di B altrove nel dominio (B non è vuoto: ogni
+ * insieme (set ...) di numeri senza punti tolti ha elementi). È una mappa
+ * da A a B, perché i valori della tabella stanno in B. Ogni applicazione
+ * calcolata cade in un punto della tabella, quindi nel dominio, e ha il
+ * valore della tabella: per il capitolo 20 le ipotesi valgono e
+ * l'enunciato è falso, in tutte e due le letture di 23a.
+ *
+ * Qui non si cerca nulla: le istanze, i termini, le congruenze e le righe
+ * nuove le dice il certificato. Non si tratta, e la risposta è "non so
+ * controllarlo": più di CK_F_MAPS mappe, di CK_F_HYPOTHESES ipotesi, di
+ * CK_F_BOUND lettere in un'ipotesi, di CK_F_ITEMS voci, di CK_MAX_VARS
+ * lettere tra enunciato e termini, insiemi con punti tolti. */
+#define CK_F_MAPS 16
+#define CK_F_HYPOTHESES 32
+#define CK_F_BOUND 8
+#define CK_F_ITEMS 256
+
+/* Una mappa dichiarata (voce map): il nome N di (app N ...), quanti
+ * argomenti ha, uno o due, gli insiemi di partenza (domain[1] solo con due
+ * argomenti) e quello di arrivo. */
+typedef struct {
+    long long name;
+    int arity;
+    CkNSet domain[2];
+    CkNSet codomain;
+} CkFMap;
+
+/* Un'ipotesi, o l'enunciato, letti come catena di "per ogni" seguita da una
+ * condizione senza quantificatori (23d): letters lettere, ognuna con il suo
+ * insieme (che sta nel nodo del quantificatore, nell'arena), e la
+ * condizione body. letters = 0 per un'ipotesi chiusa. */
+typedef struct {
+    int letters;
+    long long letter[CK_MAX_VARS];
+    const CkNSet *set[CK_MAX_VARS];
+    const CkNNode *body;
+} CkFShape;
+
+/* Una voce term (23b): la lettera, la mappa, gli argomenti come alberi
+ * (nell'arena) e come polinomi nelle indeterminate di 20i. */
+typedef struct {
+    long long letter;
+    const CkFMap *map;
+    const CkNNode *arg[2];
+    CkPoly poly[2];
+} CkFTerm;
+
+/* Una voce instance, range o congruence (23d), nell'ordine del
+ * certificato. instance: l'ipotesi hypothesis e i valori value[] delle sue
+ * lettere; range: il termine term; congruence: i termini term e other. */
+enum { CK_F_INSTANCE, CK_F_RANGE, CK_F_CONGRUENCE };
+typedef struct {
+    int kind;
+    int hypothesis;
+    const CkNNode *value[CK_F_BOUND];
+    int term, other;
+} CkFItem;
+
+/* Lo stato del controllo: le mappe, le ipotesi, la forma dell'enunciato, i
+ * termini e le voci. Le lettere dell'enunciato e dei termini stanno, in
+ * quest'ordine, in ck_n_letter[0 .. ck_lin_letters), dove ck_lin_poly() le
+ * cerca. */
+static _Thread_local CkFMap ck_f_map[CK_F_MAPS];
+static _Thread_local CkFShape ck_f_hypothesis[CK_F_HYPOTHESES], ck_f_statement;
+static _Thread_local CkFTerm ck_f_term[CK_MAX_VARS];
+static _Thread_local CkFItem *ck_f_item;
+static _Thread_local int ck_f_maps, ck_f_hypotheses, ck_f_terms, ck_f_items;
+
+/* Ritorna la mappa di nome name, o NULL se non è dichiarata. */
+static const CkFMap *ck_f_find_map(long long name) {
+    for (int i = 0; i < ck_f_maps; i++)
+        if (ck_f_map[i].name == name) return &ck_f_map[i];
+    return NULL;
+}
+
+/* Ritorna il numero della voce term della lettera letter, o -1. */
+static int ck_f_term_of(long long letter) {
+    for (int t = 0; t < ck_f_terms; t++)
+        if (ck_f_term[t].letter == letter) return t;
+    return -1;
+}
+
+/* Nodi nuovi dell'albero, nell'arena: un nodo con due parti, un numero
+ * (anche negativo: nasce qui, non dal testo), una lettera. */
+static const CkNNode *ck_f_pair(CkNKind kind, const CkNNode *a, const CkNNode *b) {
+    CkNNode *n = ck_n_node(kind);
+    n->a = a;
+    n->b = b;
+    return n;
+}
+static const CkNNode *ck_f_number(long long v) {
+    CkNNode *n = ck_n_node(CK_N_NUMBER);
+    n->value = v;
+    return n;
+}
+static const CkNNode *ck_f_var(long long letter) {
+    CkNNode *n = ck_n_node(CK_N_VAR);
+    n->value = letter;
+    return n;
+}
+
+/* Ritorna la congiunzione delle count condizioni di part[], annidata a
+ * destra (23d), o NULL se count = 0. */
+static const CkNNode *ck_f_nest(const CkNNode *const *part, int count) {
+    if (!count) return NULL;
+    const CkNNode *all = part[count - 1];
+    for (int i = count - 2; i >= 0; i--) all = ck_f_pair(CK_N_AND, part[i], all);
+    return all;
+}
+
+/* Respinge un'applicazione di una mappa non dichiarata, o con un numero di
+ * argomenti diverso da quello dichiarato. */
+static void ck_f_apps_declared(const CkNNode *n, int depth) {
+    if (!n || ck_status != CK_ACCEPTED || depth > CK_N_DEPTH) return;
+    if (n->kind == CK_N_APP) {
+        const CkFMap *map = ck_f_find_map(n->value);
+        if (!map || map->arity != (n->b ? 2 : 1)) { ck_reject("an application names a map that is not declared with that many arguments"); return; }
+    }
+    ck_f_apps_declared(n->a, depth + 1);
+    ck_f_apps_declared(n->b, depth + 1);
+}
+
+/* Ritorna 1 se ogni lettera dell'espressione o condizione n è una delle
+ * count di letter[]. */
+static int ck_f_letters_in(const CkNNode *n, const long long *letter, int count) {
+    if (!n) return 1;
+    if (n->kind == CK_N_VAR) {
+        for (int i = 0; i < count; i++) if (letter[i] == n->value) return 1;
+        return 0;
+    }
+    return ck_f_letters_in(n->a, letter, count) && ck_f_letters_in(n->b, letter, count);
+}
+
+/* Legge un'ipotesi o l'enunciato, con le applicazioni (20j), e ne mette la
+ * forma in *shape: al più max lettere, diverse, insiemi senza punti tolti,
+ * poi una condizione senza quantificatori nelle sole lettere della catena.
+ * Ritorna la condizione intera. */
+static const CkNNode *ck_f_read_shape(CkFShape *shape, int max) {
+    ck_f_apps = 1;
+    const CkNNode *read = ck_n_condition(0), *n = read;
+    ck_f_apps = 0;
+    shape->letters = 0;
+    for (; ck_status == CK_ACCEPTED && n->kind == CK_N_FORALL; n = n->a) {
+        if (shape->letters == max) { ck_unsupported("too many quantifiers in a hypothesis or in the statement"); return read; }
+        if (n->set.holes) { ck_unsupported("sets with points taken out are not handled with maps"); return read; }
+        for (int j = 0; j < shape->letters; j++)
+            if (shape->letter[j] == n->value) { ck_reject("the letters of a chain of quantifiers are different"); return read; }
+        shape->letter[shape->letters] = n->value;
+        shape->set[shape->letters++] = &n->set;
+    }
+    if (ck_status != CK_ACCEPTED) return read;
+    if (ck_n_quantified(n)) ck_reject("after its chain of quantifiers a hypothesis or the statement has no other quantifier");
+    else if (!ck_f_letters_in(n, shape->letter, shape->letters)) ck_reject("a letter is not one of the quantified letters");
+    ck_f_apps_declared(n, 0);
+    shape->body = n;
+    return read;
+}
+
+/* Legge il resto di una voce map: il nome, quanti argomenti, gli insiemi. */
+static void ck_f_read_map(void) {
+    long long name = -1, arity = 0;
+    if (ck_f_maps == CK_F_MAPS) { ck_unsupported("too many maps"); return; }
+    if (!ck_read_integer(&name) || name < 0 || ck_f_find_map(name) || !ck_read_integer(&arity) || arity < 1 || arity > 2) {
+        ck_reject("a map entry is a new name, one or two arguments, and the sets");
+        return;
+    }
+    CkFMap *map = &ck_f_map[ck_f_maps];
+    map->name = name;
+    map->arity = (int)arity;
+    for (int k = 0; k < map->arity; k++) map->domain[k] = ck_n_set();
+    map->codomain = ck_n_set();
+    for (int k = 0; k < map->arity; k++)
+        if (map->domain[k].holes) ck_unsupported("sets with points taken out are not handled with maps");
+    if (map->codomain.holes) ck_unsupported("sets with points taken out are not handled with maps");
+    ck_f_maps++;
+}
+
+/* Legge il resto di una voce term (23b). */
+static void ck_f_read_term(void) {
+    long long letter = -1, name = -1;
+    if (ck_lin_letters == CK_MAX_VARS) { ck_unsupported("too many letters between the statement and the terms"); return; }
+    if (!ck_read_integer(&letter) || letter < 0 || !ck_read_integer(&name)) {
+        ck_reject("malformed certificate: a term entry is a letter, a map and its arguments");
+        return;
+    }
+    const CkFMap *map = ck_f_find_map(name);
+    if (!map) { ck_reject("a term entry names a map that is not declared"); return; }
+    for (int j = 0; j < ck_lin_letters; j++)
+        if (ck_n_letter[j] == letter) { ck_reject("the letter of a term entry is already a letter of the statement or of a term"); return; }
+
+    /* Gli argomenti, in polinomi delle sole lettere già note: quelle
+     * dell'enunciato e dei termini prima di questo. */
+    CkFTerm *term = &ck_f_term[ck_f_terms];
+    term->letter = letter;
+    term->map = map;
+    term->arg[1] = NULL;
+    term->poly[1] = (CkPoly){0, NULL};
+    for (int k = 0; k < map->arity && ck_status == CK_ACCEPTED; k++) {
+        term->arg[k] = ck_n_term(0);
+        term->poly[k] = ck_lin_poly(term->arg[k]);
+    }
+    if (ck_status != CK_ACCEPTED) return;
+    ck_n_letter[ck_lin_letters++] = letter;
+    ck_f_terms++;
+}
+
+/* Legge il resto di una voce instance, range o congruence (23d), del
+ * tipo kind. I valori di un'istanza si controllano quando si scrive il
+ * fatto, con tutte le lettere dei termini note. */
+static void ck_f_read_item(int kind) {
+    if (ck_f_items == CK_F_ITEMS) { ck_unsupported("too many instance, range and congruence entries"); return; }
+    CkFItem *item = &ck_f_item[ck_f_items];
+    memset(item, 0, sizeof *item);
+    item->kind = kind;
+    if (kind == CK_F_INSTANCE) {
+        long long which = -1;
+        if (!ck_read_integer(&which) || which < 0 || which >= ck_f_hypotheses || !ck_f_hypothesis[which].letters) {
+            ck_reject("an instance entry names a hypothesis with quantifiers");
+            return;
+        }
+        item->hypothesis = (int)which;
+        for (int k = 0; k < ck_f_hypothesis[which].letters && ck_status == CK_ACCEPTED; k++) item->value[k] = ck_n_term(0);
+    } else {
+        long long first = -1, second = -1;
+        if (!ck_read_integer(&first) || (kind == CK_F_CONGRUENCE && !ck_read_integer(&second))) {
+            ck_reject("malformed certificate: a range or congruence entry names term letters");
+            return;
+        }
+        item->term = ck_f_term_of(first);
+        item->other = kind == CK_F_CONGRUENCE ? ck_f_term_of(second) : item->term;
+        if (item->term < 0 || item->other < 0) { ck_reject("a range or congruence entry names a letter without a term entry"); return; }
+        if (kind == CK_F_RANGE && !ck_f_term[item->term].map->codomain.bounded) {
+            ck_reject("a range entry is for a map whose codomain has an endpoint");
+            return;
+        }
+        if (kind == CK_F_CONGRUENCE && (item->term == item->other || ck_f_term[item->term].map != ck_f_term[item->other].map)) {
+            ck_reject("a congruence entry is about two different terms of the same map");
+            return;
+        }
+    }
+    if (ck_status == CK_ACCEPTED) ck_f_items++;
+}
+
+/* Legge il resto di una voce value: la mappa, il punto e il valore, nella
+ * tabella di 20j. Il punto sta nel dominio, il valore nel codominio, e la
+ * mappa non ha già un valore in quel punto. */
+static void ck_f_read_value(void) {
+    long long name = -1;
+    if (ck_f_values == CK_F_VALUES) { ck_unsupported("too many value entries"); return; }
+    const CkFMap *map = ck_read_integer(&name) ? ck_f_find_map(name) : NULL;
+    if (!map) { ck_reject("a value entry names a map that is not declared"); return; }
+    CkFValue *v = &ck_f_value[ck_f_values];
+    v->map = name;
+    v->arity = map->arity;
+    v->arg[1] = ck_num_int(0);
+    for (int k = 0; k < map->arity; k++) v->arg[k] = ck_n_fraction();
+    v->value = ck_n_fraction();
+    if (ck_status != CK_ACCEPTED) return;
+    for (int k = 0; k < map->arity; k++)
+        if (!ck_n_member(v->arg[k], &map->domain[k])) { ck_reject("the point of a value entry is not in the domain of the map"); return; }
+    if (!ck_n_member(v->value, &map->codomain)) { ck_reject("the value of a value entry is not in the codomain of the map"); return; }
+    for (int i = 0; i < ck_f_values; i++)
+        if (ck_f_value[i].map == name && ck_num_same(ck_f_value[i].arg[0], v->arg[0]) && ck_num_same(ck_f_value[i].arg[1], v->arg[1])) {
+            ck_reject("two value entries give the same map at the same point");
+            return;
+        }
+    ck_f_values++;
+}
+
+/* Ritorna l'espressione o condizione n astratta (23c), con le lettere
+ * dell'ipotesi shape, se non è NULL, sostituite dai valori value[]. */
+static const CkNNode *ck_f_abstract(const CkNNode *n, const CkFShape *shape, const CkNNode *const *value, int depth) {
+    if (!n || ck_status != CK_ACCEPTED) return n;
+    if (depth > CK_N_DEPTH) { ck_unsupported("a fact with too many nested parentheses"); return n; }
+    switch (n->kind) {
+    case CK_N_NUMBER:
+        return n;
+    case CK_N_VAR:
+        if (!shape) return n;
+        for (int k = 0; k < shape->letters; k++) if (shape->letter[k] == n->value) return value[k];
+        ck_reject("a letter of a hypothesis is not one of its quantified letters");
+        return n;
+    case CK_N_APP: {
+        /* Gli argomenti astratti, poi la voce term con la stessa mappa e
+         * gli stessi polinomi. */
+        const CkNNode *arg[2] = {ck_f_abstract(n->a, shape, value, depth + 1), ck_f_abstract(n->b, shape, value, depth + 1)};
+        CkPoly poly[2] = {ck_lin_poly(arg[0]), arg[1] ? ck_lin_poly(arg[1]) : (CkPoly){0, NULL}};
+        for (int t = 0; t < ck_f_terms && ck_status == CK_ACCEPTED; t++) {
+            const CkFTerm *term = &ck_f_term[t];
+            if (term->map->name == n->value && ck_poly_equal(term->poly[0], poly[0]) &&
+                (term->map->arity == 1 || ck_poly_equal(term->poly[1], poly[1])))
+                return ck_f_var(term->letter);
+        }
+        ck_reject("an application has no term entry");
+        return n;
+    }
+    case CK_N_FORALL: case CK_N_EXISTS: case CK_N_CASES:
+        ck_reject("a fact has no quantifiers");
+        return n;
+    default: {
+        CkNNode *copy = ck_n_node(n->kind);
+        *copy = *n;
+        copy->a = ck_f_abstract(n->a, shape, value, depth + 1);
+        copy->b = ck_f_abstract(n->b, shape, value, depth + 1);
+        return copy;
+    }
+    }
+}
+
+/* Ritorna la condizione che l'espressione e stia nell'insieme set, come in
+ * 23d: (lesseq l e) o (less l e), oppure NULL se set non ha estremo o e è
+ * una costante che ci sta. Respinge una costante che non ci sta. */
+static const CkNNode *ck_f_member(const CkNNode *e, const CkNSet *set) {
+    if (!set->bounded || ck_status != CK_ACCEPTED) return NULL;
+    CkPoly p = ck_lin_poly(e);
+    if (ck_status != CK_ACCEPTED) return NULL;
+    if (ck_poly_is_constant(p)) {
+        if (!ck_n_member(p.count ? p.term[0].coef : ck_num_int(0), set))
+            ck_reject("an instance or a range entry is at a point outside the set it needs");
+        return NULL;
+    }
+    return ck_f_pair(set->strict ? CK_N_LESS : CK_N_LESSEQ, ck_f_number(set->low), e);
+}
+
+/* Ritorna il fatto della voce item (23d). */
+static const CkNNode *ck_f_fact(const CkFItem *item) {
+    const CkNNode *guard[CK_F_BOUND], *fact;
+    int count = 0;
+    const CkFTerm *term = &ck_f_term[item->term], *other = &ck_f_term[item->other];
+    switch (item->kind) {
+    case CK_F_INSTANCE: {
+        const CkFShape *h = &ck_f_hypothesis[item->hypothesis];
+        for (int k = 0; k < h->letters; k++)
+            if ((guard[count] = ck_f_member(item->value[k], h->set[k]))) count++;
+        fact = ck_f_abstract(h->body, h, item->value, 0);
+        break;
+    }
+    case CK_F_RANGE: {
+        const CkNSet *b = &term->map->codomain;
+        for (int k = 0; k < term->map->arity; k++)
+            if ((guard[count] = ck_f_member(term->arg[k], &term->map->domain[k]))) count++;
+        fact = ck_f_pair(b->strict ? CK_N_LESS : CK_N_LESSEQ, ck_f_number(b->low), ck_f_var(term->letter));
+        break;
+    }
+    default:
+        for (int k = 0; k < term->map->arity; k++) guard[count++] = ck_f_pair(CK_N_EQ, term->arg[k], other->arg[k]);
+        fact = ck_f_pair(CK_N_EQ, ck_f_var(term->letter), ck_f_var(other->letter));
+    }
+    const CkNNode *g = ck_f_nest(guard, count);
+    return g ? ck_f_pair(CK_N_IMPLIES, g, fact) : fact;
+}
+
+/* Ritorna l'enunciato astratto di 23e, con la catena di statement. */
+static const CkNNode *ck_f_build(const CkNNode *statement) {
+    const CkNNode **fact = ck_alloc(sizeof *fact * (size_t)(ck_f_hypotheses + ck_f_items + 1));
+    int count = 0;
+    if (ck_status != CK_ACCEPTED) return statement;
+    for (int i = 0; i < ck_f_hypotheses; i++)
+        if (!ck_f_hypothesis[i].letters) fact[count++] = ck_f_abstract(ck_f_hypothesis[i].body, NULL, NULL, 0);
+    for (int i = 0; i < ck_f_items && ck_status == CK_ACCEPTED; i++) fact[count++] = ck_f_fact(&ck_f_item[i]);
+    const CkNNode *body = ck_f_abstract(ck_f_statement.body, NULL, NULL, 0), *all = ck_f_nest(fact, count);
+    if (all) body = ck_f_pair(CK_N_IMPLIES, all, body);
+
+    /* La catena, dalla lettera più interna: quelle dei termini in K, poi
+     * quelle dell'enunciato nei loro insiemi. */
+    for (int t = ck_f_terms - 1; t >= 0; t--) {
+        CkNNode *q = ck_n_node(CK_N_FORALL);
+        q->value = ck_f_term[t].letter;
+        q->a = body;
+        body = q;
+    }
+    for (int j = ck_f_statement.letters - 1; j >= 0; j--) {
+        CkNNode *q = ck_n_node(CK_N_FORALL);
+        q->value = ck_f_statement.letter[j];
+        q->set = *ck_f_statement.set[j];
+        q->a = body;
+        body = q;
+    }
+    return body;
+}
+
+/* Il controesempio di "fails": ipotesi chiuse e vere, enunciato falso, con
+ * la tabella delle voci value. */
+static void ck_f_counterexample(const CkNNode *statement) {
+    for (int i = 0; i < ck_f_hypotheses && ck_status == CK_ACCEPTED; i++) {
+        if (ck_f_hypothesis[i].letters) { ck_reject("a counterexample is checked only when every hypothesis is without quantifiers"); return; }
+        int truth = ck_n_truth(ck_f_hypothesis[i].body);
+        if (ck_status == CK_ACCEPTED && truth != 1) { ck_reject("with the value entries a hypothesis does not hold"); return; }
+    }
+    int truth = ck_n_truth(statement);
+    if (ck_status != CK_ACCEPTED) return;
+    if (truth < 0) ck_reject("the witnesses are not enough to establish that the statement is false");
+    else if (truth) ck_reject("with these witnesses and values the statement holds");
+}
+
+/* Controlla un certificato functions, dopo la sua intestazione: legge le
+ * voci fino a "end" e poi fa il conto. */
+static void ck_check_functions(void) {
+    const CkNNode *statement = NULL;
+    int claim = -1, kind = -1;
+    ck_n_quantifiers = ck_n_bound = ck_n_squares = 0;
+    ck_lin_cases_seen = ck_lin_opened = ck_lin_letters = 0;
+    ck_lin_open = -1;
+    ck_f_maps = ck_f_hypotheses = ck_f_terms = ck_f_items = ck_f_values = ck_f_apps = 0;
+    memset(ck_n_given, 0, sizeof ck_n_given);
+    ck_f_item = ck_alloc(sizeof *ck_f_item * CK_F_ITEMS);
+    for (;;) {
+        while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
+        if (ck_status != CK_ACCEPTED) return;
+        int open = claim == 1 && !ck_lin_cases_seen;   /* voci di 23b e 23d ancora ammesse */
+        if (ck_word("end")) break;
+        if (ck_word("kind") && kind < 0) {
+            kind = ck_word("int") ? CK_N_INT : ck_word("rat") ? CK_N_RAT : ck_word("real") ? CK_N_REAL : -1;
+            if (kind < 0) { ck_reject("malformed certificate: the kinds of numbers are int, rat and real"); return; }
+            ck_n_kind = kind;
+        } else if (ck_word("map") && kind >= 0 && !ck_f_hypotheses && !statement) {
+            ck_f_read_map();
+        } else if (ck_word("hypothesis") && kind >= 0 && !statement) {
+            if (ck_f_hypotheses == CK_F_HYPOTHESES) { ck_unsupported("too many hypotheses"); return; }
+            ck_f_read_shape(&ck_f_hypothesis[ck_f_hypotheses], CK_F_BOUND);
+            ck_f_hypotheses++;
+        } else if (ck_word("statement") && kind >= 0 && !statement) {
+            statement = ck_f_read_shape(&ck_f_statement, CK_MAX_VARS);
+        } else if (ck_word("holds") && statement && claim < 0) {
+            /* Le prime indeterminate: le lettere dell'enunciato (20i). */
+            claim = 1;
+            for (int j = 0; j < ck_f_statement.letters; j++) ck_n_letter[j] = ck_f_statement.letter[j];
+            ck_lin_letters = ck_f_statement.letters;
+        } else if (ck_word("fails") && statement && claim < 0) {
+            claim = 0;
+        } else if (ck_word("witness") && claim == 0) {
+            long long which = -1;
+            if (!ck_read_integer(&which) || which < 0 || which >= ck_n_quantifiers || ck_n_given[which]) {
+                ck_reject("a witness belongs to one quantifier of the statement, and only one");
+                return;
+            }
+            ck_n_witness[which] = ck_n_fraction();
+            ck_n_given[which] = 1;
+        } else if (ck_word("value") && claim == 0) {
+            ck_f_read_value();
+        } else if (ck_word("term") && open) {
+            ck_f_read_term();
+        } else if (ck_word("instance") && open) {
+            ck_f_read_item(CK_F_INSTANCE);
+        } else if (ck_word("range") && open) {
+            ck_f_read_item(CK_F_RANGE);
+        } else if (ck_word("congruence") && open) {
+            ck_f_read_item(CK_F_CONGRUENCE);
+        } else if (ck_word("case") && claim == 1) {
+            /* 23e. Alla prima voce case l'enunciato astratto e i suoi casi;
+             * poi come in ck_check_numbers(). */
+            if (!ck_lin_cases_seen++) ck_lin_prepare(ck_f_build(statement));
+            ck_lin_end();
+            if (ck_status == CK_ACCEPTED) ck_lin_begin();
+        } else if (ck_word("combine") && claim == 1 && ck_lin_cases_seen) {
+            ck_lin_combine();
+        } else if (ck_word("product") && claim == 1 && ck_lin_cases_seen) {
+            ck_lin_multiply();
+        } else {
+            ck_reject("malformed certificate: unknown or misplaced entry, or \"end\" missing");
+            return;
+        }
+        ck_skip();
+        if (*ck_cursor && *ck_cursor != '\n') { ck_reject("malformed certificate: extra text at the end of an entry"); return; }
+    }
+    if (!statement || claim < 0) { ck_reject("malformed certificate: the statement or what is asserted about it is missing"); return; }
+    if (claim == 0) { ck_f_counterexample(statement); return; }
+    if (!ck_lin_cases_seen) { ck_reject("a functions certificate that asserts the statement needs its case entries"); return; }
+    ck_lin_end();
+    if (ck_status == CK_ACCEPTED && ck_lin_opened != ck_lin_list.count) ck_reject("fewer case entries than cases of the negation");
 }
 
 /* =============================================================================
@@ -14922,7 +20105,11 @@ static void ck_check_beta_update(void) {
  *
  * I tre controlli descritti in testa al file, più le condizioni che rendono
  * lecito trattare somme e successioni come lettere; la voce "recurrence";
- * e, in 15b, i controlli di una disuguaglianza.
+ * in 15b, i controlli di una disuguaglianza, e in 15c quelli di una
+ * disuguaglianza con lettere reali; in 15e, i casi controllati uno per uno
+ * di un'uguaglianza con la voce "start" (descritta in testa al file). Le voci "parameter" e "shift" di 15c si
+ * leggono con le altre, in ck_read_parameter() e ck_read_shift(), prima di
+ * ck_read_certificate().
  */
 
 /* =============================================================================
@@ -14993,18 +20180,6 @@ static int ck_names_sequence(const CkNode *t, char name) {
     return ck_names_sequence(t->a, name) || ck_names_sequence(t->b, name) || ck_names_sequence(t->c, name);
 }
 
-/* Se l'indice e è la variabile variable più un intero scritto, n, (+ n j),
- * (+ j n) o (- n j), mette lo spostamento in *j e ritorna 1. */
-static int ck_index_shift(const CkNode *e, char variable, long long *j) {
-    if (e->kind == CK_LETTER && e->name == variable) { *j = 0; return 1; }
-    if ((e->kind == CK_ADD || e->kind == CK_SUB) && e->a->kind == CK_LETTER && e->a->name == variable && e->b->kind == CK_NUMBER) {
-        *j = e->kind == CK_ADD ? e->b->value : -e->b->value;
-        return 1;
-    }
-    if (e->kind == CK_ADD && e->b->kind == CK_LETTER && e->b->name == variable && e->a->kind == CK_NUMBER) { *j = e->a->value; return 1; }
-    return 0;
-}
-
 /* La regola t con C(e) al posto di ogni (seq name e); 0 in *bad se un
  * termine non è uno dei d che precedono S(n + r). */
 static const CkNode *ck_put_terms(const CkNode *t, const CkCertificate *cert, int *bad) {
@@ -15021,7 +20196,7 @@ static const CkNode *ck_put_terms(const CkNode *t, const CkCertificate *cert, in
 /* Controlla la forma delle voci "recurrence", "initial" e "rule" e mette
  * nel certificato, al posto dell'enunciato, l'identità (vedi in testa). */
 static void ck_recurrence(CkCertificate *cert) {
-    const char *shape = "certificato con recurrence: servono recurrence, d voci initial, rule, e l'enunciato (= (seq S n) C)";
+    const char *shape = "certificate with recurrence: needs recurrence, d initial entries, rule, and the statement (= (seq S n) C)";
     if (!cert->recurrence || !cert->rule || cert->initials != cert->order) { ck_reject(shape); return; }
     if (cert->left->kind != CK_SEQ || cert->left->name != cert->recurrence || cert->left->a->kind != CK_LETTER ||
         cert->left->a->name != cert->variable) {
@@ -15029,16 +20204,16 @@ static void ck_recurrence(CkCertificate *cert) {
         return;
     }
     for (int i = 0; i < ck_sequence_count; i++)
-        if (ck_sequences[i].name == cert->recurrence) { ck_reject("la successione di recurrence ha anche una voce sequence o define"); return; }
-    if (ck_names_sequence(cert->right, cert->recurrence)) { ck_reject("la formula C nomina la successione che definisce"); return; }
+        if (ck_sequences[i].name == cert->recurrence) { ck_reject("the sequence of recurrence also has a sequence or define entry"); return; }
+    if (ck_names_sequence(cert->right, cert->recurrence)) { ck_reject("the formula C names the sequence it defines"); return; }
     for (int j = 0; j < cert->order; j++)
         if (ck_names_sequence(cert->initial[j], cert->recurrence) || ck_mentions(cert->initial[j], cert->variable)) {
-            ck_reject("un valore iniziale nomina la successione o la variabile");
+            ck_reject("an initial value names the sequence or the variable");
             return;
         }
-    if (cert->recurrence == cert->variable) { ck_reject("la successione di recurrence ha il nome della variabile"); return; }
+    if (cert->recurrence == cert->variable) { ck_reject("the sequence of recurrence has the name of the variable"); return; }
     if (cert->base != cert->first - (cert->shift - cert->order)) {
-        ck_reject("con recurrence il caso base è m0 = i0 - (r - d), il primo n in cui vale la regola");
+        ck_reject("with recurrence the base case is m0 = i0 - (r - d), the first n where the rule holds");
         return;
     }
     /* L'identità C(n + r) = la regola con C(n + j) al posto dei termini. */
@@ -15048,27 +20223,106 @@ static void ck_recurrence(CkCertificate *cert) {
                                               ck_tree(CK_NUMBER, cert->shift, 0, NULL, NULL, NULL), NULL)
                                      : ck_tree(CK_LETTER, 0, cert->variable, NULL, NULL, NULL);
     const CkNode *right = ck_put_terms(cert->rule, cert, &bad);
-    if (bad) { ck_reject("la regola nomina un termine della successione che non è uno dei d che precedono S(n + r)"); return; }
+    if (bad) { ck_reject("the rule names a term of the sequence that is not one of the d preceding S(n + r)"); return; }
     cert->left = ck_put_letter(cert->closed, cert->variable, step);
     cert->right = right;
+}
+
+/* 15c. Legge il resto di una voce "parameter x >= a <= b": la lettera e i
+ * limiti, in qualunque ordine, anche nessuno, fino alla fine della riga.
+ * x > a si legge come x >= a: i controlli di 15c non usano che il limite
+ * sia escluso, e ciò che dimostrano per x >= a vale anche per x > a. */
+static void ck_read_parameter(CkCertificate *cert) {
+    if (cert->parameters == CK_MAX_PARAMETERS) { ck_unsupported("too many parameter entries"); return; }
+    CkParameter *x = &cert->parameter[cert->parameters++];
+    ck_skip();
+    if (!isalpha((unsigned char)*ck_cursor)) { ck_reject("malformed certificate: parameter x >= a <= b"); return; }
+    *x = (CkParameter){.name = *ck_cursor++};
+    for (ck_skip(); (*ck_cursor == '>' || *ck_cursor == '<') && ck_status == CK_ACCEPTED; ck_skip()) {
+        const CkNode **side = *ck_cursor == '>' ? &x->low : &x->high;
+        if (*side) { ck_reject("malformed certificate: a parameter entry gives the same bound twice"); return; }
+        ck_cursor += ck_cursor[1] == '=' ? 2 : 1;
+        *side = ck_read();
+    }
+}
+
+/* 15c. Legge il resto di una voce "shift Q x >= a y <= b": Q è U, V, P o il
+ * numero c di un caso, poi le lettere, ognuna con il limite da cui
+ * misurarla. */
+static void ck_read_shift(CkCertificate *cert) {
+    static const char *const shape = "malformed certificate: shift U, V, P or a case, then letters with >= a or <= b";
+    static const char parts[] = "UVP";
+    if (cert->shiftings == CK_MAX_SHIFTS) { ck_unsupported("too many shift entries"); return; }
+    CkShift *s = &cert->shifting[cert->shiftings++];
+    memset(s, 0, sizeof *s);
+    ck_skip();
+    const char *which = *ck_cursor ? strchr(parts, *ck_cursor) : NULL;
+    if (which && isspace((unsigned char)ck_cursor[1])) {
+        s->part = (int)(which - parts);
+        ck_cursor++;
+    } else if (ck_read_integer(&s->c)) {
+        s->part = 3;
+    } else {
+        ck_reject(shape);
+        return;
+    }
+    for (ck_skip(); isalpha((unsigned char)*ck_cursor) && ck_status == CK_ACCEPTED; ck_skip()) {
+        if (s->count == CK_MAX_PARAMETERS) { ck_reject(shape); return; }
+        s->name[s->count] = *ck_cursor++;
+        ck_skip();
+        if (strncmp(ck_cursor, ">=", 2) != 0 && strncmp(ck_cursor, "<=", 2) != 0) { ck_reject(shape); return; }
+        s->upper[s->count] = *ck_cursor == '<';
+        ck_cursor += 2;
+        s->bound[s->count++] = ck_read();
+    }
+}
+
+/* 15d. Legge il resto di una voce "telescope S A B G", di ordine 1, o
+ * "telescope J S A_J ... A_0 G", di ordine J: la somma, i polinomi dal
+ * coefficiente di F(n + J, k) a quello di F(n, k), e il termine. La stessa
+ * somma non può avere due voci. */
+static void ck_read_telescope(void) {
+    if (ck_telescope_count == CK_MAX_TELESCOPES) { ck_unsupported("too many telescope entries"); return; }
+    CkTelescope *e = &ck_telescopes[ck_telescope_count];
+    memset(e, 0, sizeof *e);
+    e->order = 1;
+    ck_skip();
+    if (isdigit((unsigned char)*ck_cursor)) {
+        long long order = 0;
+        ck_read_integer(&order);
+        if (order < 1) { ck_reject("malformed certificate: a telescope entry has order at least 1"); return; }
+        if (order > INT_MAX / 2) { ck_unsupported("a telescope entry of an order too high for the checker"); return; }
+        e->order = (int)order;
+    }
+
+    /* I coefficienti nell'arena; se non ci stanno il blocco è quello di
+     * riserva, e non ci si scrive. */
+    e->coef = ck_alloc(sizeof *e->coef * ((size_t)e->order + 1));
+    if (ck_status != CK_ACCEPTED) return;
+    e->sum = ck_read();
+    for (int j = e->order; j >= 0; j--) e->coef[j] = ck_read();
+    e->g = ck_read();
+    for (int i = 0; i < ck_telescope_count; i++)
+        if (ck_same(ck_telescopes[i].sum, e->sum)) { ck_reject("malformed certificate: an entry appears twice"); return; }
+    if (ck_status == CK_ACCEPTED) ck_telescope_count++;
 }
 
 /* Legge le voci del certificato che comincia in ck_cursor, fino a "end"
  * compreso. Una voce sconosciuta o mancante rende il certificato sbagliato. */
 static void ck_read_certificate(CkCertificate *cert) {
-    static const char *const twice = "certificato scritto male: una voce compare due volte";
+    static const char *const twice = "malformed certificate: an entry appears twice";
     int seen_variable = 0, seen_base = 0, seen_start = 0, ended = 0, recurrence;
     memset(cert, 0, sizeof *cert);
     while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
-    if (!ck_word("certificate")) { ck_reject("certificato scritto male: manca l'intestazione"); return; }
+    if (!ck_word("certificate")) { ck_reject("malformed certificate: the header is missing"); return; }
 
     /* Un enunciato sugli insiemi: due voci sole, statement ed end. */
     if (ck_word("sets")) {
         while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
-        if (!ck_word("statement")) { ck_reject("certificato scritto male: manca l'enunciato"); return; }
+        if (!ck_word("statement")) { ck_reject("malformed certificate: the statement is missing"); return; }
         cert->sets = ck_read();
         while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
-        if (!ck_word("end")) ck_reject("certificato scritto male: voce sconosciuta o \"end\" mancante");
+        if (!ck_word("end")) ck_reject("malformed certificate: unknown entry or \"end\" missing");
         return;
     }
 
@@ -15110,6 +20364,11 @@ static void ck_read_certificate(CkCertificate *cert) {
     if (ck_word("binomial-mean")) {
         cert->checked = 1;
         ck_check_binomial_mean();
+        return;
+    }
+    if (ck_word("law-mean")) {
+        cert->checked = 1;
+        ck_check_law_mean();
         return;
     }
     if (ck_word("cdf-integral")) {
@@ -15162,13 +20421,26 @@ static void ck_read_certificate(CkCertificate *cert) {
         if (ck_word(calculus[kind])) {
             cert->checked = 1;
             ck_check_calculus(kind);
+            ck_positive[0] = ck_nonzero[0] = '\0';
             return;
         }
 
-    /* Un limite (capitolo 14). */
+    /* Un limite (capitolo 14), anche in due variabili (14k). */
     if (ck_word("limit")) {
         cert->checked = 1;
         ck_check_limit();
+        return;
+    }
+    if (ck_word("limit2")) {
+        cert->checked = 1;
+        ck_check_limit2();
+        return;
+    }
+
+    /* Un enunciato sulle permutazioni (capitolo 22). */
+    if (ck_word("permutations")) {
+        cert->checked = 1;
+        ck_check_permutations();
         return;
     }
 
@@ -15213,7 +20485,15 @@ static void ck_read_certificate(CkCertificate *cert) {
         ck_check_infinite();
         return;
     }
-    if (!ck_word("induction")) { ck_reject("certificato scritto male: manca l'intestazione"); return; }
+
+    /* Un enunciato con mappe senza regola, dalle istanze delle ipotesi
+     * (capitolo 22). */
+    if (ck_word("functions")) {
+        cert->checked = 1;
+        ck_check_functions();
+        return;
+    }
+    if (!ck_word("induction")) { ck_reject("malformed certificate: the header is missing"); return; }
     while (ck_status == CK_ACCEPTED && !ended) {
         while (isspace((unsigned char)*ck_cursor)) ck_cursor++;
         if (ck_word("end")) {
@@ -15227,28 +20507,28 @@ static void ck_read_certificate(CkCertificate *cert) {
         } else if (ck_word("base")) {
             if (seen_base) ck_reject(twice);
             seen_base = ck_read_integer(&cert->base);
-            if (cert->base > CK_MAX_BASE || cert->base < -CK_MAX_BASE) ck_unsupported("caso base troppo grande per il verificatore");
+            if (cert->base > CK_MAX_BASE || cert->base < -CK_MAX_BASE) ck_unsupported("base case too large for the checker");
         } else if ((recurrence = ck_word("sequence")) || ck_word("define")) {
             /* "sequence": nome, ordine, coefficienti, valori iniziali.
              * "define": nome, parametro, formula. */
             CkSequence *s = &ck_sequences[ck_sequence_count];
             long long order = 0;
             ck_skip();
-            if (ck_sequence_count == CK_MAX_SEQUENCES || !isalpha((unsigned char)*ck_cursor)) { ck_unsupported("troppe successioni, o voce scritta male"); return; }
+            if (ck_sequence_count == CK_MAX_SEQUENCES || !isalpha((unsigned char)*ck_cursor)) { ck_unsupported("too many sequences, or malformed entry"); return; }
             memset(s, 0, sizeof *s);
             s->name = *ck_cursor++;
             for (int i = 0; i < ck_sequence_count; i++)
                 if (ck_sequences[i].name == s->name) ck_reject(twice);
             ck_skip();
             if (!recurrence) {
-                if (!isalpha((unsigned char)*ck_cursor)) { ck_reject("certificato scritto male: lettera attesa"); return; }
+                if (!isalpha((unsigned char)*ck_cursor)) { ck_reject("malformed certificate: letter expected"); return; }
                 s->parameter = *ck_cursor++;
                 s->formula = ck_read();
             } else {
-                if (!ck_read_integer(&order) || order < 1 || order > CK_MAX_ORDER) { ck_unsupported("ordine di ricorrenza che il verificatore non tratta"); return; }
+                if (!ck_read_integer(&order) || order < 1 || order > CK_MAX_ORDER) { ck_unsupported("order of recurrence that the checker does not handle"); return; }
                 s->order = (int)order;
                 for (int i = 0; i < 2 * s->order; i++)
-                    if (!ck_read_integer(i < s->order ? &s->coef[i] : &s->init[i - s->order])) { ck_reject("certificato scritto male: ricorrenza incompleta"); return; }
+                    if (!ck_read_integer(i < s->order ? &s->coef[i] : &s->init[i - s->order])) { ck_reject("malformed certificate: incomplete recurrence"); return; }
             }
             ck_sequence_count++;
         } else if (ck_word("statement")) {
@@ -15261,7 +20541,7 @@ static void ck_read_certificate(CkCertificate *cert) {
             if (cert->left) ck_reject(twice);
             ck_skip();
             while (kind < 5 && strncmp(ck_cursor, words[kind], strlen(words[kind])) != 0) kind++;
-            if (kind == 5) { ck_unsupported("enunciato che non è un'uguaglianza né una disuguaglianza"); return; }
+            if (kind == 5) { ck_unsupported("statement that is neither an equality nor an inequality"); return; }
             ck_cursor += strlen(words[kind]);
             cert->relation = relations[kind];
             cert->left = ck_read();
@@ -15272,7 +20552,7 @@ static void ck_read_certificate(CkCertificate *cert) {
                 cert->right = smaller;
             }
             ck_skip();
-            if (*ck_cursor != ')') ck_reject("certificato scritto male: parentesi chiusa attesa");
+            if (*ck_cursor != ')') ck_reject("malformed certificate: closing parenthesis expected");
             else ck_cursor++;
         } else if (ck_word("start")) {
             if (seen_start) ck_reject(twice);
@@ -15288,7 +20568,7 @@ static void ck_read_certificate(CkCertificate *cert) {
             if (cert->defined) ck_reject(twice);
             cert->defined = 1;
             for (ck_skip(); isalpha((unsigned char)*ck_cursor) && ck_status == CK_ACCEPTED; ck_skip()) {
-                if (ck_fixed_count == CK_MAX_POINT) { ck_unsupported("troppi parametri con un valore"); return; }
+                if (ck_fixed_count == CK_MAX_POINT) { ck_unsupported("too many parameters with a value"); return; }
                 ck_fixed[ck_fixed_count].name = *ck_cursor++;
                 ck_fixed[ck_fixed_count++].tree = ck_read();
             }
@@ -15297,32 +20577,40 @@ static void ck_read_certificate(CkCertificate *cert) {
             long long order = 0;
             if (cert->recurrence) { ck_reject(twice); return; }
             ck_skip();
-            if (!isalpha((unsigned char)*ck_cursor)) { ck_reject("certificato scritto male: recurrence S i0 d r"); return; }
+            if (!isalpha((unsigned char)*ck_cursor)) { ck_reject("malformed certificate: recurrence S i0 d r"); return; }
             cert->recurrence = *ck_cursor++;
             if (!ck_read_integer(&cert->first) || !ck_read_integer(&order) || !ck_read_integer(&cert->shift)) {
-                ck_reject("certificato scritto male: recurrence S i0 d r");
+                ck_reject("malformed certificate: recurrence S i0 d r");
                 return;
             }
-            if (order < 1 || order > CK_MAX_ORDER) { ck_unsupported("ordine di ricorrenza che il verificatore non tratta"); return; }
+            if (order < 1 || order > CK_MAX_ORDER) { ck_unsupported("order of recurrence that the checker does not handle"); return; }
             if (cert->first > CK_MAX_BASE || cert->first < -CK_MAX_BASE || cert->shift > CK_MAX_BASE || cert->shift < -CK_MAX_BASE) {
-                ck_unsupported("indici troppo grandi per il verificatore");
+                ck_unsupported("indices too large for the checker");
                 return;
             }
             cert->order = (int)order;
         } else if (ck_word("initial")) {
-            if (cert->initials == CK_MAX_ORDER) { ck_reject("troppe voci initial"); return; }
+            if (cert->initials == CK_MAX_ORDER) { ck_reject("too many initial entries"); return; }
             cert->initial[cert->initials++] = ck_read();
         } else if (ck_word("rule")) {
             if (cert->rule) { ck_reject(twice); return; }
             cert->rule = ck_read();
         } else if (ck_word("generic")) {
-            if (cert->generics == CK_MAX_GENERIC) { ck_unsupported("troppe voci generic"); return; }
+            if (cert->generics == CK_MAX_GENERIC) { ck_unsupported("too many generic entries"); return; }
             cert->generic[cert->generics++] = ck_read();
         } else if (ck_word("brick")) {
-            if (cert->bricks == CK_MAX_BRICKS) { ck_unsupported("troppe voci brick"); return; }
+            if (cert->bricks == CK_MAX_BRICKS) { ck_unsupported("too many brick entries"); return; }
             cert->brick[cert->bricks++] = ck_read();
+        } else if (ck_word("bezout")) {
+            ck_read_bezout();
+        } else if (ck_word("parameter")) {
+            ck_read_parameter(cert);
+        } else if (ck_word("shift")) {
+            ck_read_shift(cert);
+        } else if (ck_word("telescope")) {
+            ck_read_telescope();
         } else {
-            ck_reject("certificato scritto male: voce sconosciuta o \"end\" mancante");
+            ck_reject("malformed certificate: unknown entry or \"end\" missing");
         }
     }
     /* Le voci del passo: factor per un'uguaglianza; start e step per una
@@ -15332,19 +20620,30 @@ static void ck_read_certificate(CkCertificate *cert) {
     if (ck_status == CK_ACCEPTED &&
         (!seen_variable || !seen_base || !cert->left ||
          (inequality ? !seen_start || !cert->step[0] || cert->factor || cert->generics || cert->recurrence || cert->initials || cert->rule
-                     : !cert->factor || seen_start || cert->step[0])))
-        ck_reject("certificato incompleto: servono variable, base, statement e factor, oppure, per una disuguaglianza, "
-                  "start e step al posto di factor, senza generic né le voci di una ricorrenza");
-    if (ck_status == CK_ACCEPTED && inequality && cert->start < cert->base)
-        ck_reject("certificato scritto male: la voce start viene prima del caso base");
-    if (ck_status == CK_ACCEPTED && inequality && cert->start - cert->base > CK_MAX_UNROLL)
-        ck_unsupported("troppi casi da controllare uno per uno prima del passo induttivo");
+                     : !cert->factor || cert->step[0])))
+        ck_reject("incomplete certificate: variable, base, statement and factor are needed, or, for an inequality, "
+                  "start and step in place of factor, without generic or the entries of a recurrence");
+    if (ck_status == CK_ACCEPTED && !inequality && (cert->parameters || cert->shiftings))
+        ck_reject("malformed certificate: parameter and shift entries belong to an inequality");
+    if (ck_status == CK_ACCEPTED && inequality && ck_telescope_count)
+        ck_reject("malformed certificate: telescope entries belong to an equality");
+    if (ck_status == CK_ACCEPTED && seen_start && cert->start < cert->base)
+        ck_reject("malformed certificate: the start entry comes before the base case");
+    if (ck_status == CK_ACCEPTED && seen_start && cert->start - cert->base > CK_MAX_UNROLL)
+        ck_unsupported("too many cases to check one by one before the inductive step");
     if (ck_status == CK_ACCEPTED && (cert->recurrence || cert->initials || cert->rule)) ck_recurrence(cert);
+
+    /* 15e. In un'uguaglianza la voce start sposta il caso base: da qui in
+     * poi base è s, e i casi da b a s - 1 restano da controllare uno per
+     * uno. Dopo ck_recurrence(), che vuole il caso base m0 della
+     * ricorrenza. */
+    cert->early = cert->base;
+    if (ck_status == CK_ACCEPTED && !inequality && seen_start) cert->base = cert->start;
 
     /* Un valore si dà a un parametro, una volta sola: non alla variabile di
      * induzione. */
     for (int i = 0; i < ck_fixed_count; i++) {
-        if (ck_fixed[i].name == cert->variable) ck_reject("certificato scritto male: la voce defined dà un valore alla variabile di induzione");
+        if (ck_fixed[i].name == cert->variable) ck_reject("malformed certificate: the defined entry gives a value to the induction variable");
         for (int j = 0; j < i; j++)
             if (ck_fixed[j].name == ck_fixed[i].name) ck_reject(twice);
     }
@@ -15363,7 +20662,7 @@ static void ck_read_certificate(CkCertificate *cert) {
         const CkSequence *s = &ck_sequences[i];
         for (int letter = 0; letter < 128 && s->order == 0; letter++)
             if (isalpha(letter) && (letter != s->parameter || letter == cert->variable) && ck_mentions(s->formula, (char)letter))
-                ck_unsupported("una voce define nomina una lettera che non è il suo parametro");
+                ck_unsupported("a define entry names a letter that is not its parameter");
     }
 }
 
@@ -15389,10 +20688,11 @@ static void ck_read_certificate(CkCertificate *cert) {
  *   15b-1. i casi da b a s, uno per uno: D(c), calcolato con i numeri, è un
  *          numero >= 0, o > 0 se la disuguaglianza è stretta;
  *   15b-2. U, V e P sono polinomi nella sola n;
- *   15b-3. T, calcolato con le lettere del capitolo 7, è un solo termine,
- *          positivo, fatto di lettere positive per ogni n >= s: le potenze
- *          p^n di un primo, e i prodotti di cui ogni fattore è positivo
- *          (ck_letter_positive());
+ *   15b-3. T, calcolato con le lettere del capitolo 7, è M q(n) / (M' q'(n)):
+ *          M e M' prodotti di lettere positive per ogni n >= s, cioè le
+ *          potenze p^n di un primo e i prodotti di cui ogni fattore è
+ *          positivo (ck_letter_positive()); q e q' polinomi nella sola n,
+ *          con q q' > 0 per ogni intero n >= s, deciso come in 15b-5;
  *   15b-4. l'identità U D(n+1) = V D(n) + P T, tra frazioni di polinomi
  *          nelle lettere, come il controllo 2;
  *   15b-5. per ogni intero n >= s: U(n) non è zero, U(n) V(n) >= 0,
@@ -15411,12 +20711,14 @@ static void ck_read_certificate(CkCertificate *cert) {
  * ogni valore delle lettere, quindi anche per quelli veri, le somme vere e
  * le potenze vere; dove l'enunciato è definito i denominatori di D(n) e di
  * D(n+1) non sono zero, come nel teorema dell'uguaglianza, e quello di T
- * nemmeno, perché è fatto di lettere positive. Vale allora con i numeri
+ * nemmeno: è M' q'(n), con M' fatto di lettere positive e q'(n) diverso da
+ * zero perché q(n) q'(n) > 0. Vale allora con i numeri
  * U D(n+1) = V D(n) + P T. Per 15b-5 U non è zero, e dividendo per U
  *
  *     D(n+1) = (V/U) D(n) + (P/U) T,   V/U = U V / U^2 >= 0,   P/U = U P / U^2 >= 0,
  *
- * con T > 0 per 15b-3: una somma di prodotti di numeri non negativi, D(n+1)
+ * con T = (M / M') (q / q') > 0 per 15b-3, perché q / q' = q q' / q'^2: una
+ * somma di prodotti di numeri non negativi, D(n+1)
  * >= 0. Se la disuguaglianza è stretta D(n) > 0, e U V > 0 rende positivo
  * il primo addendo, U P > 0 il secondo: D(n+1) > 0.
  *
@@ -15424,7 +20726,18 @@ static void ck_read_certificate(CkCertificate *cert) {
  * 15b-5 chiede U diverso da zero. Il fattore con l'ipotesi al denominatore,
  * che il controllo 3 ferma per le uguaglianze, qui non si può scrivere: U, V
  * e P sono polinomi nella sola n, e non nominano D(n). Un T negativo o di
- * segno ignoto, come (-1)^n, renderebbe P T di segno qualunque: 15b-3.
+ * segno ignoto, come (-1)^n o n - 3, renderebbe P T di segno qualunque:
+ * 15b-3.
+ *
+ * Perché T non è soltanto un termine. La stessa quantità si scrive con le
+ * lettere in più modi, secondo il riferimento scelto per i fattoriali e i
+ * prodotti (capitolo 7): con la voce "defined" il controllo 9b calcola
+ * anche l'ultimo termine di una somma di fattoriali, n!, e il riferimento
+ * scende a n!, così che T = (n + 1)! diventa (n + 1) n!, due termini. Lo
+ * stesso certificato sarebbe accettato o no secondo una scelta interna del
+ * verificatore, che chi scrive il certificato non vede. Ammettere un
+ * polinomio in n per fattore toglie la dipendenza, e il segno di quel
+ * polinomio è un conto finito e completo, lo stesso di 15b-5.
  *
  * I numeri in virgola mobile non entrano: ogni segno è quello di un numero
  * razionale calcolato esattamente.
@@ -15508,7 +20821,7 @@ static int ck_letter_positive(int v, long long from) {
      * a - 1, come in 9b. Il fattore è una frazione N/Q in n, positiva dove
      * N Q > 0: è la condizione di 15b-5 con U = 1, V = 0, P = N Q, stretta. */
     for (long long i = 0; i < x.dilation && ck_status == CK_ACCEPTED; i++) {
-        CkRat term = ck_eval_term(x.node, x.dilation, x.offset - i);
+        CkRat term = ck_eval_term(x.node, x.dilation, 0, x.offset - i);
         CkUni side[3];
         side[0].degree = 0;
         side[0].c[0] = ck_num_int(1);
@@ -15518,53 +20831,275 @@ static int ck_letter_positive(int v, long long from) {
     return ck_status == CK_ACCEPTED;
 }
 
+/* 15b-3. 1 se in ogni termine di p le lettere diverse da n, l'indeterminata
+ * 0, hanno gli stessi esponenti: allora p è M q(n), con M il monomio di
+ * quelle lettere e q un polinomio nella sola n. Il polinomio nullo lo è,
+ * con q = 0. */
+static int ck_same_letters(CkPoly p) {
+    for (int j = 1; j < p.count; j++)
+        if (memcmp(p.term[j].e + 1, p.term[0].e + 1, CK_MAX_VARS - 1) != 0) return 0;
+    return 1;
+}
+
+/* =============================================================================
+ * 15c. LE DISUGUAGLIANZE CON LETTERE REALI
+ * =============================================================================
+ *
+ *     certificate induction
+ *     variable n
+ *     base 1
+ *     start 1
+ *     statement (>= (^ (+ 1 x) n) (+ 1 (* n x)))
+ *     step 1 (+ 1 x) (* n (^ x 2)) 1
+ *     parameter x >= -1
+ *     shift V x >= -1
+ *     end
+ *
+ * È la disuguaglianza di Bernoulli, (1 + x)^n >= 1 + n x per ogni n >= 1 e
+ * ogni x >= -1. Le voci "parameter x >= a <= b" danno le lettere reali e i
+ * loro limiti, che possono mancare. Con almeno una di queste voci U, V e P
+ * sono polinomi in n e nelle lettere (15b-2 senza "sola"), D(c) nei casi da
+ * b a s è un polinomio nelle lettere, e i loro segni non si decidono più
+ * provando gli interi (15b-5) ma con il criterio dei limiti.
+ *
+ * IL CRITERIO DEI LIMITI. Sia Q un polinomio in n e nelle lettere. Lo si
+ * riscrive nelle potenze di quantità che non sono negative: n - s al posto
+ * di n, per U, V e P, che contano per n >= s; per le lettere che la voce
+ * "shift Q x >= a y <= b" del polinomio nomina, x - a e b - y. La
+ * riscrittura è una sostituzione: i coefficienti di Q(n + s, x + a,
+ * b - y) nelle potenze di n, x, y sono quelli di Q nelle potenze di n - s,
+ * x - a e b - y. Se ogni coefficiente è >= 0 e ogni lettera non nominata
+ * ha esponente pari in ogni termine, ogni termine è un prodotto di numeri
+ * >= 0: Q >= 0 per ogni n >= s e ogni valore delle lettere con x >= a e
+ * y <= b. Se in più il termine costante è positivo, Q ne è almeno il valore,
+ * e Q > 0. La voce shift deve usare limiti che le voci parameter
+ * implicano: x >= a con il limite dichiarato x >= a' e a' >= a.
+ *
+ * Il verificatore controlla, oltre a 15b-3 e 15b-4 che restano come sono:
+ *
+ *   15c-1. per ogni caso c da b a s, con D(c) = N/Q: il criterio dà
+ *          N Q >= 0, o N Q > 0 se la disuguaglianza è stretta;
+ *   15c-2. il criterio dà U > 0, V >= 0 e P >= 0 e, se la disuguaglianza
+ *          è stretta, V > 0 oppure P > 0.
+ *
+ * TEOREMA. Se il certificato con voci parameter è accettato, per ogni
+ * intero n >= b, per ogni valore reale delle lettere delle voci parameter
+ * che rispetta i loro limiti e per ogni valore reale delle altre lettere,
+ * tali che l'enunciato sia definito per tutti i valori da b a n, vale la
+ * disuguaglianza. Un limite scritto x > a vale come x >= a: il teorema per
+ * x >= a contiene quello per x > a.
+ *
+ * Perché. Per n da b a s: dove l'enunciato è definito Q non è zero, e
+ * N/Q = N Q / Q^2 ha il segno che 15c-1 dà a N Q. Per n >= s, come in
+ * 15b: l'identità dà con i numeri U D(n+1) = V D(n) + P T, e per 15c-2 U è
+ * positivo, V e P non negativi; dividendo per U, D(n+1) è una somma di
+ * prodotti di numeri non negativi. Se la disuguaglianza è stretta D(n) > 0
+ * e T > 0, e V > 0 rende positivo il primo addendo, P > 0 il secondo.
+ *
+ * Il criterio non cerca nulla: le scelte sono nel certificato. Non è
+ * completo (x^2 - x + 1 > 0, ma nessuna scelta lo mostra): allora il
+ * certificato è respinto, perché è chi lo scrive a doverle trovare.
+ */
+
+/* 15c. Mette in *value il numero scritto nell'albero t e ritorna 1; se t
+ * non è un numero respinge il certificato e ritorna 0. */
+static int ck_bound_value(const CkNode *t, CkNum *value) {
+    CkRat r = ck_eval(t);
+    if (ck_status != CK_ACCEPTED) return 0;
+    if (!ck_poly_is_constant(r.num) || !ck_poly_is_constant(r.den) || r.den.count == 0) {
+        ck_reject("a bound of a parameter or shift entry is not a number");
+        return 0;
+    }
+    *value = r.num.count ? ck_num_mul(r.num.term[0].coef, ck_num_inv(r.den.term[0].coef)) : ck_num_int(0);
+    return 1;
+}
+
+/* 15c. 1 se p nomina solo lettere (la variabile e i parametri) con
+ * esponenti non negativi: non somme, potenze B^n o logaritmi. */
+static int ck_poly_of_letters(CkPoly p) {
+    for (int i = 0; i < p.count; i++)
+        for (int v = 0; v < ck_var_count; v++)
+            if (p.term[i].e[v] && (p.term[i].e[v] < 0 || ck_vars[v].kind != CK_VAR_LETTER)) return 0;
+    return 1;
+}
+
+/* 15c. Controlla le voci parameter e shift: lettere diverse dalla variabile
+ * e tra loro; limiti che sono numeri; una voce shift per polinomio, i casi
+ * tra b e s; ogni lettera di una voce shift ha la sua voce parameter, con
+ * un limite che implica quello da cui la si misura. */
+static void ck_check_parameters(const CkCertificate *cert) {
+    static const char *const twice = "malformed certificate: an entry appears twice";
+    CkNum low[CK_MAX_PARAMETERS], high[CK_MAX_PARAMETERS];
+    for (int i = 0; i < cert->parameters; i++) {
+        const CkParameter *x = &cert->parameter[i];
+        if (x->name == cert->variable) { ck_reject("malformed certificate: a parameter entry names the induction variable"); return; }
+        for (int j = 0; j < i; j++)
+            if (cert->parameter[j].name == x->name) { ck_reject(twice); return; }
+        if ((x->low && !ck_bound_value(x->low, &low[i])) || (x->high && !ck_bound_value(x->high, &high[i]))) return;
+    }
+    for (int i = 0; i < cert->shiftings; i++) {
+        const CkShift *s = &cert->shifting[i];
+        if (s->part == 3 && (s->c < cert->base || s->c > cert->start)) { ck_reject("a shift entry names a case that is not between base and start"); return; }
+        for (int j = 0; j < i; j++)
+            if (cert->shifting[j].part == s->part && cert->shifting[j].c == s->c) { ck_reject(twice); return; }
+        for (int j = 0; j < s->count; j++) {
+            int k = 0;
+            CkNum bound;
+            while (k < cert->parameters && cert->parameter[k].name != s->name[j]) k++;
+            if (k == cert->parameters) { ck_reject("a shift entry names a letter without a parameter entry"); return; }
+            for (int m = 0; m < j; m++)
+                if (s->name[m] == s->name[j]) { ck_reject(twice); return; }
+            if (!ck_bound_value(s->bound[j], &bound)) return;
+            const CkParameter *x = &cert->parameter[k];
+            int implied = s->upper[j] ? x->high && ck_num_cmp(high[k], bound) <= 0 : x->low && ck_num_cmp(low[k], bound) >= 0;
+            if (!implied) { ck_reject("a shift entry measures a letter from a bound that its parameter entry does not give"); return; }
+        }
+    }
+}
+
+/* 15c. Il criterio dei limiti (vedi in testa al paragrafo) per il
+ * polinomio p nelle lettere: part dice quale (0, 1, 2 per U, V e P, che
+ * hanno n - s al posto di n; 3 per D(c)), e la voce shift con quel part, e
+ * quel c, dice le lettere da misurare. Ritorna 2 se dà p > 0, 1 se dà
+ * p >= 0, 0 se non dà nulla. */
+static int ck_shifted_sign(CkPoly p, const CkCertificate *cert, int part, long long c) {
+    const CkShift *entry = NULL;
+    for (int i = 0; i < cert->shiftings; i++)
+        if (cert->shifting[i].part == part && (part < 3 || cert->shifting[i].c == c)) entry = &cert->shifting[i];
+
+    /* L'immagine di ogni indeterminata: n + s per la variabile nel passo,
+     * x + a o b - x per una lettera nominata, se stessa altrimenti. */
+    CkPoly image[CK_MAX_VARS];
+    int moved[CK_MAX_VARS] = {0}, n = ck_var_letter(cert->variable);
+    for (int v = 0; v < ck_var_count; v++) image[v] = ck_poly_variable(v);
+    if (part < 3) {
+        image[n] = ck_poly_add(image[n], ck_poly_number(ck_num_int(cert->start)), 0);
+        moved[n] = 1;
+    }
+    for (int j = 0; entry && j < entry->count; j++) {
+        CkNum bound;
+        int v = ck_var_letter(entry->name[j]);
+        if (!ck_bound_value(entry->bound[j], &bound)) return 0;
+        image[v] = entry->upper[j] ? ck_poly_add(ck_poly_number(bound), ck_poly_variable(v), 1)
+                                   : ck_poly_add(ck_poly_variable(v), ck_poly_number(bound), 0);
+        moved[v] = 1;
+    }
+
+    /* La sostituzione, termine per termine. */
+    CkPoly result = ck_poly_number(ck_num_int(0));
+    for (int i = 0; i < p.count && ck_status == CK_ACCEPTED; i++) {
+        CkPoly term = ck_poly_number(p.term[i].coef);
+        for (int v = 0; v < ck_var_count; v++) {
+            int e = p.term[i].e[v];
+            if (e < 0 || (e && ck_vars[v].kind != CK_VAR_LETTER)) return 0;
+            if (e) term = ck_poly_mul(term, ck_poly_power(image[v], e));
+        }
+        result = ck_poly_add(result, term, 0);
+    }
+
+    /* I coefficienti non negativi, le lettere non nominate a esponente pari;
+     * il termine costante, se c'è, è positivo. */
+    int positive = 0;
+    for (int i = 0; i < result.count && ck_status == CK_ACCEPTED; i++) {
+        const CkTerm *t = &result.term[i];
+        int constant = 1;
+        if (ck_num_sign(t->coef) < 0) return 0;
+        for (int v = 0; v < ck_var_count; v++) {
+            if (t->e[v]) constant = 0;
+            if (!moved[v] && t->e[v] % 2 != 0) return 0;
+        }
+        if (constant) positive = 1;
+    }
+    return ck_status == CK_ACCEPTED ? 1 + positive : 0;
+}
+
 /* 15b. I controlli da 15b-1 a 15b-5 di una disuguaglianza: now e next sono
- * D(n) e D(n+1), step i valori di U, V, P e T calcolati in n. */
+ * D(n) e D(n+1), step i valori di U, V, P e T calcolati in n. Con le voci
+ * parameter, 15c-1 e 15c-2 al posto di 15b-1 e 15b-5. */
 static void ck_verify_inequality(const CkCertificate *cert, CkRat now, CkRat next, const CkRat *step) {
-    static _Thread_local char text[160];
-    int strict = cert->relation == 2;
+    static _Thread_local char text[200];
+    int strict = cert->relation == 2, parametric = cert->parameters > 0;
     long long where = 0;
 
-    /* 15b-3. T, un solo termine positivo di lettere positive: numeratore e
-     * denominatore. */
+    /* 15b-3. T = M q(n) / (M' q'(n)): numeratore e denominatore con le
+     * stesse lettere in ogni termine, lettere positive. */
     const CkPoly part[2] = {step[3].num, step[3].den};
-    if (part[0].count != 1 || part[1].count != 1 ||
-        ck_num_sign(part[0].term[0].coef) * ck_num_sign(part[1].term[0].coef) <= 0) {
-        ck_reject("T non è un solo termine positivo, cioè un prodotto di quantità positive");
+    if (!ck_same_letters(part[0]) || !ck_same_letters(part[1])) {
+        ck_reject("T is not a product of positive quantities times a polynomial in n");
         return;
     }
     for (int j = 0; j < 2; j++)
-        for (int v = 0; v < ck_var_count && ck_status == CK_ACCEPTED; v++)
+        for (int v = 1; v < ck_var_count && part[j].count > 0 && ck_status == CK_ACCEPTED; v++)
             if (part[j].term[0].e[v] && !ck_letter_positive(v, cert->start)) {
-                if (ck_status == CK_ACCEPTED) ck_unsupported("non so stabilire che T è positivo per ogni n del passo");
+                if (ck_status == CK_ACCEPTED) ck_unsupported("cannot establish that T is positive for every n of the step");
                 return;
             }
 
-    /* 15b-2. U, V e P, polinomi nella sola n: il numeratore diviso per il
-     * denominatore, che deve essere un numero. */
+    /* Il segno di T è quello di q q', la parte in n del prodotto di
+     * numeratore e denominatore: positivo per ogni intero n >= s, deciso
+     * come i segni del passo, con U = 1, V = 0, P = q q' e la condizione
+     * stretta. */
+    CkUni sign[3];
+    sign[0].degree = 0;
+    sign[0].c[0] = ck_num_int(1);
+    sign[1].degree = -1;
+    ck_uni_of(ck_poly_mul(part[0], part[1]), &sign[2]);
+    int positive = ck_status == CK_ACCEPTED ? ck_step_signs(sign, cert->start, 1, &where) : -1;
+    if (positive < 0) {
+        if (ck_status == CK_ACCEPTED) ck_unsupported("too many values of n to try one by one for the sign of T");
+        return;
+    }
+    if (positive == 0) {
+        snprintf(text, sizeof text, "T is not positive for %c = %lld", cert->variable, where);
+        ck_reject(text);
+        return;
+    }
+
+    /* 15b-2. U, V e P, polinomi nella sola n, o con le voci parameter in n
+     * e nelle lettere: il numeratore diviso per il denominatore, che deve
+     * essere un numero. */
     CkUni side[3];
+    CkPoly plain[3];
     for (int i = 0; i < 3 && ck_status == CK_ACCEPTED; i++) {
         CkRat r = step[i];
-        int plain = ck_poly_is_constant(r.den) && r.den.count > 0 &&
-                    ck_uni_in_n(ck_poly_mul(r.num, ck_poly_number(ck_num_inv(r.den.term[0].coef))), &side[i]);
-        if (!plain && ck_status == CK_ACCEPTED) ck_reject("U, V e P devono essere polinomi nella sola variabile di induzione");
+        int polynomial = ck_poly_is_constant(r.den) && r.den.count > 0;
+        if (polynomial) plain[i] = ck_poly_mul(r.num, ck_poly_number(ck_num_inv(r.den.term[0].coef)));
+        polynomial = polynomial && (parametric ? ck_poly_of_letters(plain[i]) : ck_uni_in_n(plain[i], &side[i]));
+        if (!polynomial && ck_status == CK_ACCEPTED)
+            ck_reject(parametric ? "U, V and P must be polynomials in the induction variable and the letters"
+                                 : "U, V and P must be polynomials in the induction variable alone");
     }
+    if (parametric && ck_status == CK_ACCEPTED) ck_check_parameters(cert);
     if (ck_status != CK_ACCEPTED) return;
 
-    /* 15b-1. I casi da b a s, con i numeri. */
+    /* 15b-1. I casi da b a s, con i numeri; 15c-1 con le lettere. */
     for (long long c = cert->base; c <= cert->start; c++) {
         ck_numeric = 1;
         ck_point = c;
         CkRat value = ck_rat_add(ck_eval(cert->left), ck_eval(cert->right), 1);
         ck_numeric = 0;
         if (ck_status != CK_ACCEPTED) return;
+        if (parametric) {
+            if (!ck_poly_of_letters(value.num) || !ck_poly_of_letters(value.den)) {
+                ck_unsupported("a case checked one by one is not a polynomial in the letters");
+                return;
+            }
+            if (ck_shifted_sign(ck_poly_mul(value.num, value.den), cert, 3, c) < 1 + strict) {
+                if (ck_status != CK_ACCEPTED) return;
+                snprintf(text, sizeof text, "the inequality is not established for %c = %lld, a case checked one by one: written in powers "
+                         "of the distances from the bounds, it has a negative coefficient or an odd power", cert->variable, c);
+                ck_reject(text);
+                return;
+            }
+            continue;
+        }
         if (!ck_poly_is_constant(value.num) || !ck_poly_is_constant(value.den)) {
-            ck_unsupported("non so stabilire il segno di un caso controllato uno per uno: non è un numero");
+            ck_unsupported("cannot establish the sign of a case checked one by one: it is not a number");
             return;
         }
         int sign = value.num.count ? ck_num_sign(value.num.term[0].coef) * ck_num_sign(value.den.term[0].coef) : 0;
         if (sign < 0 || (strict && sign == 0)) {
-            snprintf(text, sizeof text, "la disuguaglianza non vale per %c = %lld, un caso controllato uno per uno", cert->variable, c);
+            snprintf(text, sizeof text, "the inequality does not hold for %c = %lld, a case checked one by one", cert->variable, c);
             ck_reject(text);
             return;
         }
@@ -15573,17 +21108,366 @@ static void ck_verify_inequality(const CkCertificate *cert, CkRat now, CkRat nex
     /* 15b-4. U D(n+1) = V D(n) + P T. */
     CkRat left = ck_rat_mul(step[0], next), right = ck_rat_add(ck_rat_mul(step[1], now), ck_rat_mul(step[2], step[3]), 0);
     if (ck_rat_add(left, right, 1).num.count != 0) {
-        if (ck_status == CK_ACCEPTED) ck_reject("il passo induttivo non vale: U D(n+1) e V D(n) + P T sono diversi");
+        if (ck_status == CK_ACCEPTED) ck_reject("the inductive step does not hold: U D(n+1) and V D(n) + P T are different");
+        return;
+    }
+
+    /* 15c-2. */
+    if (parametric) {
+        int u = ck_shifted_sign(plain[0], cert, 0, 0), v = ck_shifted_sign(plain[1], cert, 1, 0), p = ck_shifted_sign(plain[2], cert, 2, 0);
+        if (ck_status == CK_ACCEPTED && !(u == 2 && v >= 1 && p >= 1 && (!strict || v == 2 || p == 2)))
+            ck_reject("the inductive step is not established: written in powers of the distances from the bounds, U is not shown "
+                      "positive, or V and P non-negative");
         return;
     }
 
     /* 15b-5. */
     int answer = ck_step_signs(side, cert->start, strict, &where);
-    if (answer < 0 && ck_status == CK_ACCEPTED) ck_unsupported("troppi valori di n da provare uno per uno per i segni del passo induttivo");
+    if (answer < 0 && ck_status == CK_ACCEPTED) ck_unsupported("too many values of n to try one by one for the signs of the inductive step");
     if (answer == 0) {
-        snprintf(text, sizeof text, "il passo induttivo non vale per %c = %lld: U, V e P non hanno i segni che servono", cert->variable, where);
+        snprintf(text, sizeof text, "the inductive step does not hold for %c = %lld: U, V and P do not have the signs that are needed", cert->variable, where);
         ck_reject(text);
     }
+}
+
+/* =============================================================================
+ * 15d. LE SOMME CON n NEL TERMINE: IL TELESCOPAGGIO CREATIVO
+ * =============================================================================
+ *
+ *     telescope (sum k 0 n (* k (binom n k))) n (* -2 (+ n 1)) G
+ *
+ * Una somma S(n) = sum_{k=L}^{U(n)} F(n, k) il cui termine dipende da n non
+ * si tratta aggiungendo l'ultimo termine (8b): passando a n + 1 cambiano
+ * tutti. Il metodo di Zeilberger (il "telescopaggio creativo") trova due
+ * polinomi A(n), B(n) e un termine G(n, k) tali che
+ *
+ *     A(n) F(n + 1, k) + B(n) F(n, k) = G(n, k + 1) - G(n, k).       (*)
+ *
+ * Trovarli è una ricerca, e la fa il motore; controllarli è un conto, e lo
+ * fa questa sezione. Sommando (*) per k da L a U - 1 il secondo membro
+ * telescopa, cioè si cancella tutto tranne i due estremi, e resta una
+ * relazione tra S(n + 1) e S(n), che la regola 8i usa per calcolare la
+ * somma in n + 1. Per sum k binom(n, k) = n 2^{n-1} sono A = n,
+ * B = -2 (n + 1) e G(n, k) = -k (k - 1) binom(n + 1, k).
+ *
+ * La voce "telescope S A B G" dà la somma, scritta come nell'enunciato, i
+ * due polinomi e G, un'espressione in n e nell'indice k della somma. Si
+ * controlla da sola, prima del certificato che la usa, con le sue
+ * indeterminate (7j). Sia U(n) = r n + u l'estremo superiore e b il caso
+ * base del certificato. I controlli:
+ *
+ *   15d-1. La forma. L è un numero, r >= 1, U(b) >= L; nel termine e in G
+ *          compaiono solo n e k, in A e B solo n; A e B sono polinomi.
+ *   15d-2. F e G sono definiti in ogni punto della regione
+ *          R = {(n, k) interi: n >= b, L <= k <= U(n)}: ogni fattoriale ha
+ *          argomento >= 0, ogni coefficiente binomiale "x su y" con y non
+ *          numero ha 0 <= y <= x, ogni divisore è diverso da zero, ogni
+ *          potenza con n o k all'esponente ha per base un numero diverso
+ *          da zero. Gli argomenti e i divisori devono essere forme
+ *          a n + s k + c, o prodotti di forme: per loro la regola dei
+ *          vertici (15d-a) decide su tutta la regione con un conto finito.
+ *   15d-3. A(n) non vale zero per nessun intero n >= b (9d).
+ *   15d-4. L'identità (*), con k lettera: i due membri, calcolati con le
+ *          regole del capitolo 8, sono la stessa frazione di polinomi.
+ *
+ * TEOREMA. Se la voce supera i controlli, per ogni intero n >= b i termini
+ * F(n, k) con L <= k <= U(n) sono definiti, A(n) non è zero, e
+ *
+ *     A S(n + 1) + B S(n) = G(n, U) - G(n, L) + B F(n, U) + A sum_{i=0}^{r} F(n + 1, U + i),
+ *
+ * con U = U(n), A = A(n), B = B(n), e tutti i termini definiti.
+ *
+ * Perché. Si fissi n >= b. Per L <= k <= U - 1 i punti (n, k), (n, k + 1)
+ * e (n + 1, k) stanno in R, perché k + 1 <= U(n) <= U(n + 1) e n + 1 >= b:
+ * per 15d-2 tutti i fattoriali che (*) calcola hanno argomento >= 0 e
+ * nessun divisore è zero. Allora ogni fattoriale (a n + s k + c)! è il
+ * riferimento della sua famiglia per un prodotto di interi positivi (8b),
+ * e ogni potenza p^{s k} è (p^k)^s: l'identità tra polinomi, vera per ogni
+ * valore delle lettere, è vera con quei valori. Sommando (*) per k da L a
+ * U - 1, a destra restano G(n, U) - G(n, L); a sinistra c'è A per S(n + 1)
+ * senza i termini da U a U + r, più B per S(n) senza il termine U: è la
+ * relazione, con i termini tolti portati a destra. Con U = L la somma è
+ * vuota e anche G(n, U) - G(n, L) è zero.
+ *
+ * Il teorema del certificato resta lo stesso (in testa al file): il calcolo
+ * di 8i introduce i divisori A(n), mai nullo, e quelli di G in U e in L,
+ * mai nulli per 15d-2, e i fattoriali, mai nulli; dove l'enunciato è
+ * definito il denominatore di D(n + 1) non è zero, come richiede il
+ * controllo 3. Le voci telescope stanno solo nei certificati di
+ * un'uguaglianza.
+ *
+ * 15d-o. L'ORDINE J. Per alcune somme una relazione tra S(n + 1) e S(n)
+ * non c'è: per sum_k binom(n, k)^3, i numeri di Franel, serve anche
+ * S(n + 2). La voce "telescope J S A_J ... A_0 G", con J >= 1 qualsiasi,
+ * porta i coefficienti dal più alto e afferma
+ *
+ *     A_J(n) F(n + J, k) + ... + A_1(n) F(n + 1, k) + A_0(n) F(n, k) = G(n, k + 1) - G(n, k);   (*J)
+ *
+ * la voce senza J è quella di ordine 1, con A = A_1 e B = A_0. I controlli
+ * sono gli stessi: in 15d-1 ogni A_j è un polinomio in n, in 15d-3 è A_J a
+ * non valere mai zero, in 15d-4 l'identità è (*J). Il teorema diventa
+ *
+ *     sum_{j=0}^{J} A_j S(n + j) = G(n, U) - G(n, L) + sum_{j=0}^{J} A_j sum_{i=0}^{r j} F(n + j, U + i),
+ *
+ * con U = U(n) e A_j = A_j(n), e il perché è quello di sopra. Per
+ * L <= k <= U - 1 anche i punti (n + j, k) stanno in R, perché n + j >= b
+ * e k < U(n) <= U(n + j): lì (*J) vale come identità tra numeri. Sommando
+ * per k da L a U - 1, a sinistra c'è, per ogni j, A_j per S(n + j) senza i
+ * suoi ultimi r j + 1 termini, quelli da U a U + r j; a destra restano
+ * G(n, U) - G(n, L). La regola 8i ricava da qui S(n + J), dividendo per
+ * A_J(n), e, ripetendo con n + 1, n + 2, ... al posto di n, le somme più
+ * avanti. Il passo dell'induzione, in n + 1, chiede S(n + J + 1): due giri
+ * della relazione, i cui denominatori crescono in fretta, ed è per loro
+ * che ck_rat_add() divide un denominatore per l'altro quando può.
+ *
+ * L'ordine 3 serve a sum binom(n, k)^5 (la regola di Perlstadt, con A_3 =
+ * (n + 3)^4 (55 n^2 + 143 n + 94) a meno del segno). Lì i conti sono i più
+ * grandi che il verificatore fa: G ha 132 termini con coefficienti fino a
+ * 2^36, e i due membri, dopo due giri, denominatori di 48 termini. Il
+ * prodotto dei due denominatori il controllo 3 lo fa solo quando gli
+ * serve; e i divisori di (n + 3)!^5 hanno coefficienti
+ * fino a 1,7 milioni, che decide 9f.
+ *
+ * 15d-a. LA REGOLA DEI VERTICI. Per una forma l(n, k) = a n + s k + c a
+ * coefficienti interi, R è un poligono convesso illimitato: i suoi punti
+ * sono quelli del segmento tra i vertici (b, L) e (b, U(b)) più una
+ * combinazione a coefficienti >= 0 delle due direzioni (1, 0) e (1, r).
+ * Infatti il punto (n, k) è (b, k0) + d (1, t) con d = n - b >= 0 e
+ * 0 <= t <= r, con k0 nel segmento. Poiché l è affine, l(n, k) è il suo
+ * valore in un punto del segmento, compreso tra i valori nei due vertici,
+ * più d per la variazione di l lungo la direzione: a, o a + s r. Dunque
+ * l >= m su tutta R se e solo se l >= m nei due vertici e lungo le due
+ * direzioni l non scende (a >= 0 e a + s r >= 0). Il "solo se" vale anche
+ * contando solo i punti interi: i vertici sono interi, e lungo le due
+ * direzioni da un vertice si incontrano altri punti interi di R, dove l
+ * scende quanto si vuole. Per gli argomenti dei fattoriali la regola, con
+ * m = 0, decide esattamente.
+ *
+ * Un divisore l non è zero se l >= 1 su tutta R, o l <= -1. Altrimenti
+ * cambia segno in R, e può darsi che non valga zero in nessun punto
+ * intero: per esempio se il massimo comun divisore g di a e s non divide c,
+ * perché a n + s k = -c non ha soluzioni intere (Bézout); allora va bene.
+ * Negli altri casi si cerca uno zero vero, per n da b a b +
+ * CK_MAX_REGION_SCAN: trovato, la voce è sbagliata; non trovato, non si sa.
+ */
+
+/* La regione R di una voce telescope: gli interi n >= base e, per ognuno,
+ * gli interi k da lower a rise n + top. */
+typedef struct {
+    long long base, lower, rise, top;
+} CkRegion;
+
+/* 15d-a. Ritorna 1 se a n + s k + c >= least in ogni punto della regione
+ * r, che non è vuota. */
+static int ck_region_at_least(CkRegion r, long long a, long long s, long long c, long long least) {
+    __int128 top = (__int128)r.rise * r.base + r.top;
+    __int128 first = (__int128)a * r.base + (__int128)s * r.lower + c, last = (__int128)a * r.base + (__int128)s * top + c;
+    return first >= least && last >= least && a >= 0 && (__int128)a + (__int128)s * r.rise >= 0;
+}
+
+/* Mette in *a, *s e *c i coefficienti dell'espressione node, con k legata
+ * alla lettera '@', e ritorna 1; se non è una forma a n + s k + c lo dice,
+ * e ritorna 0. */
+static int ck_region_form(const CkNode *node, long long *a, long long *s, long long *c) {
+    if (ck_affine2(ck_eval(node), a, s, c)) return 1;
+    ck_unsupported("a telescope entry has an argument or a divisor that is not of the form a n + s k + c");
+    return 0;
+}
+
+/* 15d-2. Respinge se l'argomento di un fattoriale, node, può essere
+ * negativo nella regione. */
+static void ck_region_nonnegative(const CkNode *node, CkRegion r) {
+    long long a, s, c;
+    if (ck_region_form(node, &a, &s, &c) && !ck_region_at_least(r, a, s, c, 0))
+        ck_reject("a telescope entry is not defined for every k between the bounds of its sum: a factorial of a negative number");
+}
+
+/* 15d-2. Stabilisce che il divisore node non vale zero nella regione, dove
+ * è definito: respinge se vale zero in un punto, dice che non si sa se non
+ * lo stabilisce. Un prodotto non è zero se non lo sono i fattori; un
+ * fattoriale o un binomiale "x su y" definiti valgono almeno 1; una potenza
+ * con n o k all'esponente ha una base numero diversa da zero (lo
+ * controlla ck_region_defined()). */
+static void ck_region_nonzero(const CkNode *node, CkRegion r) {
+    static _Thread_local char text[160];
+    long long a, s, c, zero;
+    switch (node->kind) {
+    case CK_NEG:
+        ck_region_nonzero(node->a, r);
+        return;
+    case CK_MUL:
+        ck_region_nonzero(node->a, r);
+        ck_region_nonzero(node->b, r);
+        return;
+    case CK_DIV:
+        ck_region_nonzero(node->a, r);
+        return;
+    case CK_FACT:
+        return;
+    case CK_BINOM:
+        if (!ck_affine(ck_eval(node->b), &zero, &c) || zero != 0) return;
+        break;
+    case CK_POW:
+        if (!ck_affine2(ck_eval(node->b), &a, &s, &c)) return;
+        if (a != 0 || s != 0) return;
+        if (c != 0) ck_region_nonzero(node->a, r);
+        return;
+    default:
+        break;
+    }
+
+    /* Una forma: di segno costante, oppure senza punti interi sulla retta
+     * l = 0, oppure con uno zero vero. */
+    if (!ck_region_form(node, &a, &s, &c)) return;
+    if (ck_region_at_least(r, a, s, c, 1) || ck_region_at_least(r, -a, -s, -c, 1)) return;
+    long long g = a < 0 ? -a : a, h = s < 0 ? -s : s;
+    while (h) { long long rest = g % h; g = h; h = rest; }
+    if (g != 0 && c % g != 0) return;
+    for (long long n = r.base; n <= r.base + CK_MAX_REGION_SCAN; n++) {
+        __int128 value = (__int128)a * n + c, k = r.lower;
+        if (s != 0) {
+            if (value % s != 0) continue;
+            k = -value / s;
+        } else if (value != 0) {
+            continue;
+        }
+        if (k < r.lower || k > (__int128)r.rise * n + r.top) continue;
+        snprintf(text, sizeof text, "a divisor in the telescope entry vanishes at n = %lld, k = %lld", n, (long long)k);
+        ck_reject(text);
+        return;
+    }
+    ck_unsupported("cannot establish that a divisor in the telescope entry never vanishes");
+}
+
+/* 15d-2. Controlla che l'albero node, il termine della somma o G, sia
+ * definito in ogni punto della regione r. Lo si guarda com'è scritto, con
+ * k legata alla lettera '@': un binomiale "x su c" con c numero è un
+ * polinomio in x (capitolo 8), sempre definito. Somme, successioni e
+ * funzioni non hanno una regola qui. */
+static void ck_region_defined(const CkNode *node, CkRegion r) {
+    long long a, s, c;
+    if (!node || ck_status != CK_ACCEPTED) return;
+    switch (node->kind) {
+    case CK_NUMBER: case CK_LETTER:
+        return;
+    case CK_ADD: case CK_SUB: case CK_MUL: case CK_NEG:
+        break;
+    case CK_DIV:
+        ck_region_nonzero(node->b, r);
+        break;
+    case CK_FACT:
+        ck_region_nonnegative(node->a, r);
+        break;
+    case CK_BINOM:
+        if (ck_affine(ck_eval(node->b), &a, &c) && a == 0) break;
+        ck_region_nonnegative(node->a, r);
+        ck_region_nonnegative(node->b, r);
+        ck_region_nonnegative(ck_tree(CK_SUB, 0, 0, node->a, node->b, NULL), r);
+        break;
+    case CK_POW: {
+        if (!ck_affine2(ck_eval(node->b), &a, &s, &c)) { ck_unsupported("exponent not of the form p n + q"); return; }
+        if (a == 0 && s == 0) {
+            if (c < 0) ck_region_nonzero(node->a, r);
+            break;
+        }
+        CkRat base = ck_eval(node->a);
+        if (!ck_poly_is_constant(base.num) || !ck_poly_is_constant(base.den) || base.num.count == 0) {
+            ck_unsupported("a telescope entry has a power with n or k in the exponent whose base is not a nonzero number");
+            return;
+        }
+        break;
+    }
+    default:
+        ck_unsupported("a telescope entry has a sum, a sequence or a function in its term or in G");
+        return;
+    }
+    ck_region_defined(node->a, r);
+    ck_region_defined(node->b, r);
+}
+
+/* Controlla la voce telescope numero t del certificato cert (15d-1 ...
+ * 15d-4), e ne calcola gli estremi lower, rise e top. Usa le sue
+ * indeterminate, in due valutazioni come il certificato (capitolo 7), e le
+ * lascia: chi controlla il certificato riparte da una tabella vuota. */
+static void ck_check_telescope(const CkCertificate *cert, int t) {
+    static _Thread_local char text[160];
+    CkTelescope *e = &ck_telescopes[t];
+    const CkNode *sum = e->sum;
+    char k = sum->name, n = cert->variable;
+
+    /* 15d-1. Le lettere. */
+    if (sum->kind != CK_SUM || k == n) { ck_reject("malformed certificate: a telescope entry must be about a sum over an index other than n"); return; }
+    for (int letter = 0; letter < 128; letter++) {
+        if (!isalpha(letter) || letter == n) continue;
+        int named = ck_mentions(sum, (char)letter) || (letter != k && ck_mentions(e->g, (char)letter));
+        for (int j = 0; j <= e->order; j++) named |= ck_mentions(e->coef[j], (char)letter);
+        if (named) {
+            ck_unsupported("a telescope entry names a letter other than n and the index of its sum");
+            return;
+        }
+    }
+
+    CkRat *coef = ck_alloc(sizeof *coef * ((size_t)e->order + 1)), identity = ck_rat_int(0);
+    for (int pass = 0; pass < 2 && ck_status == CK_ACCEPTED; pass++) {
+        ck_trial = pass == 0;
+        if (pass == 0) {
+            ck_var_count = 0;
+            ck_sign_var = ck_index_sign = -1;
+            ck_var_letter(n);
+            ck_index_var = ck_var_letter('@');
+        }
+        ck_numeric = 0;
+        ck_shift = 0;
+        CkRat index = ck_rat_poly(ck_poly_variable(ck_index_var)), next = ck_rat_add(index, ck_rat_int(1), 0);
+
+        /* 15d-1. Gli estremi, e i coefficienti A_j polinomi in n. */
+        long long zero;
+        if (!ck_affine(ck_eval(sum->a), &zero, &e->lower) || zero != 0 || !ck_affine(ck_eval(sum->b), &e->rise, &e->top) || e->rise < 1) {
+            ck_unsupported("the sum of a telescope entry must go from a number to a n + c, with a >= 1");
+            return;
+        }
+        if ((__int128)e->rise * cert->base + e->top < e->lower) { ck_unsupported("the sum of a telescope entry has no term at the base case"); return; }
+        int polynomial = 1;
+        for (int j = 0; j <= e->order; j++) {
+            coef[j] = ck_eval(e->coef[j]);
+            polynomial &= ck_poly_is_constant(coef[j].den);
+            for (int v = 0; v < ck_var_count; v++)
+                if (ck_vars[v].kind != CK_VAR_LETTER || ck_vars[v].name != n) polynomial &= !ck_poly_uses(coef[j].num, v);
+        }
+        if (!polynomial) { ck_reject("a telescope entry has a coefficient that is not a polynomial in n"); return; }
+
+        /* 15d-2 e 15d-3, una volta sola. */
+        if (pass == 0) {
+            CkRegion region = {cert->base, e->lower, e->rise, e->top};
+            ck_env[ck_env_count++] = (CkBinding){k, index};
+            ck_region_defined(sum->c, region);
+            ck_region_defined(e->g, region);
+            ck_env_count--;
+            long long where = 0;
+            int answer = ck_status == CK_ACCEPTED ? ck_never_zero(coef[e->order].num, cert->base, &where, 0) : 1;
+            if (answer < 0) ck_unsupported("cannot establish that the leading coefficient of a telescope entry never vanishes");
+            if (answer == 0) {
+                snprintf(text, sizeof text, "a telescope entry has its leading coefficient 0 for n = %lld: the relation says nothing about the sum at n + %d",
+                         where, e->order);
+                ck_reject(text);
+            }
+        }
+
+        /* 15d-4. A_J F(n + J, k) + ... + A_0 F(n, k) - G(n, k + 1) + G(n, k). */
+        identity = ck_rat_int(0);
+        for (int j = e->order; j >= 0; j--) {
+            ck_shift = j;
+            identity = ck_rat_add(identity, ck_rat_mul(coef[j], ck_eval_body(sum, index)), 0);
+        }
+        ck_shift = 0;
+        identity = ck_rat_add(identity, ck_eval_bound(e->g, k, next), 1);
+        identity = ck_rat_add(identity, ck_eval_bound(e->g, k, index), 0);
+    }
+    if (ck_status == CK_ACCEPTED && identity.num.count != 0)
+        ck_reject("the telescoping identity A_J(n) F(n + J, k) + ... + A_0(n) F(n, k) = G(n, k + 1) - G(n, k) does not hold");
+    e->checked = ck_status == CK_ACCEPTED;
+    ck_index_var = ck_index_sign = -1;
+    ck_trial = 0;
 }
 
 /* Ritorna L - R con la variabile di induzione che vale n + shift. */
@@ -15604,7 +21488,7 @@ static void ck_verify(const CkCertificate *cert) {
     for (int i = 0; i < cert->bricks && ck_status == CK_ACCEPTED; i++) {
         CkRat brick = ck_eval(cert->brick[i]);
         CkNum lead;
-        if (!ck_poly_is_constant(brick.den) || ck_poly_is_constant(brick.num)) { ck_reject("una voce brick non è un polinomio non costante"); return; }
+        if (!ck_poly_is_constant(brick.den) || ck_poly_is_constant(brick.num)) { ck_reject("a brick entry is not a nonconstant polynomial"); return; }
         ck_bricks[ck_brick_count++] = ck_poly_monic(brick.num, &lead);
     }
 
@@ -15620,17 +21504,24 @@ static void ck_verify(const CkCertificate *cert) {
     /* G: i denominatori, le espressioni "generic", e le lettere p^n con p
      * primo, che non valgono mai zero. Una "generic" deve essere un
      * polinomio non nullo nei soli parametri: è un'ipotesi in più del
-     * teorema, e non deve poter nascondere una condizione su n. */
-    CkPoly nonzero = ck_poly_mul(now.den, next.den);
+     * teorema, e non deve poter nascondere una condizione su n. G serve al
+     * controllo 3 solo se Wd non è un numero: un numero diverso da zero
+     * divide G^0 = 1, qualunque sia G. Allora il prodotto non si fa, perché
+     * con le voci telescope D0 e D1 possono essere polinomi grandi, il cui
+     * prodotto uscirebbe dai numeri senza che serva (con il fattore 0 di
+     * sum binom(n, k)^5, 15d-o). La voce "generic" si legge e si controlla
+     * comunque. */
+    int needed = !cert->relation && !ck_poly_is_constant(factor.den);
+    CkPoly nonzero = needed ? ck_poly_mul(now.den, next.den) : ck_poly_number(ck_num_int(1));
     for (int i = 0; i < cert->generics && ck_status == CK_ACCEPTED; i++) {
         CkRat g = ck_eval(cert->generic[i]);
         int plain = g.num.count > 0;
         for (int v = 0; v < ck_var_count; v++)
             if ((ck_vars[v].kind != CK_VAR_LETTER || ck_vars[v].name == ck_variable) && (ck_poly_uses(g.num, v) || ck_poly_uses(g.den, v))) plain = 0;
-        if (!plain) { ck_reject("una voce generic non è un'espressione non nulla nei soli parametri"); return; }
-        nonzero = ck_poly_mul(nonzero, g.num);
+        if (!plain) { ck_reject("a generic entry is not a nonzero expression in the parameters alone"); return; }
+        if (needed) nonzero = ck_poly_mul(nonzero, g.num);
     }
-    for (int v = 0; v < ck_var_count; v++)
+    for (int v = 0; v < ck_var_count && needed; v++)
         if (ck_vars[v].kind == CK_VAR_EXP && ck_vars[v].prime) nonzero = ck_poly_mul(nonzero, ck_poly_variable(v));
 
     /* Caso base: con n = base, e i parametri come lettere. */
@@ -15649,7 +21540,7 @@ static void ck_verify(const CkCertificate *cert) {
         const CkVar *x = &ck_vars[v];
         long long first = x->dilation * cert->base + x->offset;
         if ((x->kind == CK_VAR_BIG && first < x->lower - 1) || (x->kind == CK_VAR_SEQ && first < 0)) {
-            ck_unsupported("una somma o una successione comincia dopo il suo ultimo termine, nel caso base");
+            ck_unsupported("a sum or a sequence begins after its last term, in the base case");
             return;
         }
     }
@@ -15662,7 +21553,21 @@ static void ck_verify(const CkCertificate *cert) {
     }
 
     /* Controllo 1. */
-    if (start.num.count != 0) { ck_reject("il caso base non vale: i due membri sono diversi"); return; }
+    if (start.num.count != 0) { ck_reject("the base case does not hold: the two sides are different"); return; }
+
+    /* 15e. I casi da early a base - 1, uno per uno, come il caso base. */
+    for (long long c = cert->early; c < cert->base && ck_status == CK_ACCEPTED; c++) {
+        static _Thread_local char text[96];
+        ck_numeric = 1;
+        ck_point = c;
+        CkRat value = ck_rat_add(ck_eval(cert->left), ck_eval(cert->right), 1);
+        ck_numeric = 0;
+        if (ck_status == CK_ACCEPTED && value.num.count != 0) {
+            snprintf(text, sizeof text, "the statement does not hold for %c = %lld, a case checked one by one", cert->variable, c);
+            ck_reject(text);
+        }
+    }
+    if (ck_status != CK_ACCEPTED) return;
 
     /* Con "recurrence": i valori iniziali, C(i0 + j) uguale al valore j. */
     for (int j = 0; cert->recurrence && j < cert->order && ck_status == CK_ACCEPTED; j++) {
@@ -15670,13 +21575,23 @@ static void ck_verify(const CkCertificate *cert) {
         ck_point = cert->first + j;
         CkRat value = ck_rat_add(ck_eval(cert->closed), ck_eval(cert->initial[j]), 1);
         ck_numeric = 0;
-        if (ck_status == CK_ACCEPTED && value.num.count != 0) { ck_reject("un valore iniziale non è quello della formula C"); return; }
+        if (ck_status == CK_ACCEPTED && value.num.count != 0) { ck_reject("an initial value is not the one of the formula C"); return; }
     }
 
-    /* Controllo 2: N1 D0 Wd = Wn N0 D1. */
-    CkPoly left = ck_poly_mul(ck_poly_mul(next.num, now.den), factor.den);
-    CkPoly right = ck_poly_mul(ck_poly_mul(factor.num, now.num), next.den);
-    if (ck_status == CK_ACCEPTED && !ck_poly_equal(left, right)) { ck_reject("il passo induttivo non vale: il fattore non lega i due membri"); return; }
+    /* Controllo 2: N1 D0 Wd = Wn N0 D1. Con W = 0 il secondo membro è
+     * zero, e il primo lo è se e solo se N1 lo è: D0 e Wd sono
+     * denominatori, polinomi non nulli, e il prodotto di polinomi non nulli
+     * non è nullo. Allora si guarda N1 da solo: lo stesso controllo, senza
+     * prodotti che con le voci telescope uscirebbero dai numeri (15d-o). */
+    int holds;
+    if (factor.num.count == 0) {
+        holds = next.num.count == 0;
+    } else {
+        CkPoly left = ck_poly_mul(ck_poly_mul(next.num, now.den), factor.den);
+        CkPoly right = ck_poly_mul(ck_poly_mul(factor.num, now.num), next.den);
+        holds = ck_poly_equal(left, right);
+    }
+    if (ck_status == CK_ACCEPTED && !holds) { ck_reject("the inductive step does not hold: the factor does not link the two sides"); return; }
 
     /* Controllo 3: Wd divide una potenza di G.
      *
@@ -15693,7 +21608,7 @@ static void ck_verify(const CkCertificate *cert) {
             divides = ck_poly_divides(below, power, NULL);
             power = ck_poly_mul(power, factors);
         }
-        if (ck_status == CK_ACCEPTED && !divides) ck_reject("il fattore ha un denominatore che può annullarsi dove l'enunciato è definito");
+        if (ck_status == CK_ACCEPTED && !divides) ck_reject("the factor has a denominator that can vanish where the statement is defined");
     }
 
     /* La voce "defined", per ultima: prima ciò che vale per ogni valore dei
@@ -15712,6 +21627,7 @@ static void ck_begin(const char *text, long long steps) {
     ck_status = CK_ACCEPTED;
     ck_reason = "";
     ck_used = 0;
+    ck_big_clear();
     /* Gli indici delle indeterminate e i loro polinomi appartengono alla
      * stessa arena del certificato. Riutilizzarli dopo ck_used=0 farebbe
      * dipendere il dominio e il budget di una prova da quella precedente. */
@@ -15720,10 +21636,13 @@ static void ck_begin(const char *text, long long steps) {
     ck_variable = 0;
     ck_numeric = ck_shift = ck_trial = 0;
     ck_sequence_count = 0;
+    ck_telescope_count = 0;
+    ck_index_var = ck_index_sign = -1;
+    ck_bezout_count = 0;
     ck_env_count = 0;
     ck_depth = 0;
     ck_fixed_count = ck_fixing = ck_recording = ck_divisor_count = 0;
-    ck_real = 0;
+    ck_real = ck_induction_exp = 0;
     ck_a_active = 0;
     ck_cursor = text;
 }
@@ -15753,12 +21672,21 @@ static CkAnswer ck_check(const char **text, const char **why, long long steps) {
     /* Un enunciato sugli insiemi si decide con un conto suo. */
     if (ck_status == CK_ACCEPTED && cert.sets) ck_check_sets(cert.sets);
 
+    /* Le voci telescope (15d): ognuna si controlla da sé, prima del
+     * certificato che la usa. */
+    ck_variable = cert.variable;
+    for (int t = 0; t < ck_telescope_count && ck_status == CK_ACCEPTED && !cert.sets && !cert.checked; t++) ck_check_telescope(&cert, t);
+
     /* Un'induzione: la valutazione di prova e quella vera. Tra l'una e
      * l'altra restano le indeterminate con i loro riferimenti; i polinomi si
      * ricalcolano. */
     for (int pass = 0; pass < 2 && ck_status == CK_ACCEPTED && !cert.sets && !cert.checked; pass++) {
-        ck_trial = pass == 0;
+        /* L'unità degli esponenziali (8j, 13a) si allarga solo nella
+         * valutazione di prova. */
+        ck_trial = ck_learning = pass == 0;
+        ck_induction_exp = 1;
         if (pass == 0) {
+            ck_unit = 1;
             ck_var_count = 0;
             ck_sign_var = -1;
             ck_variable = cert.variable;
@@ -15766,6 +21694,7 @@ static CkAnswer ck_check(const char **text, const char **why, long long steps) {
         }
         ck_verify(&cert);
     }
+    ck_induction_exp = 0;
     *why = ck_reason;
     ck_finish();
     return ck_status;
@@ -15797,11 +21726,11 @@ int main(int argc, char **argv) {
     if (argc == 4 && strcmp(argv[1], "--model-steps") == 0) {
         const char *digit = argv[2];
         for (; *digit >= '0' && *digit <= '9' && steps < (LLONG_MAX - 9) / 10; digit++) steps = 10 * steps + (*digit - '0');
-        if (*digit || steps == 0) { fprintf(stderr, "budget positivo non rappresentabile: %s\n", argv[2]); return 2; }
+        if (*digit || steps == 0) { fprintf(stderr, "positive budget not representable: %s\n", argv[2]); return 2; }
         argv += 2;
         argc -= 2;
     }
-    if (argc != 2) { fprintf(stderr, "uso: checker [--model-steps N] <file di certificati>\n"); return 2; }
+    if (argc != 2) { fprintf(stderr, "usage: checker [--model-steps N] <certificates file>\n"); return 2; }
 
     /* Tutto il file in memoria, con uno zero in fondo. */
     FILE *in = fopen(argv[1], "rb");
@@ -15809,7 +21738,7 @@ int main(int argc, char **argv) {
     if (in && fseek(in, 0, SEEK_END) == 0) size = ftell(in);
     char *text = size < 0 ? NULL : malloc((size_t)size + 1);
     if (!text || fseek(in, 0, SEEK_SET) != 0 || fread(text, 1, (size_t)size, in) != (size_t)size) {
-        fprintf(stderr, "non riesco a leggere %s\n", argv[1]);
+        fprintf(stderr, "cannot read %s\n", argv[1]);
         return 2;
     }
     fclose(in);
@@ -15817,7 +21746,7 @@ int main(int argc, char **argv) {
 
     /* Il testo si legge fino al primo zero: un file che ne contiene uno in
      * mezzo verrebbe controllato solo in parte, senza dirlo. */
-    if (strlen(text) != (size_t)size) { fprintf(stderr, "%s contiene un byte nullo: non è un file di certificati\n", argv[1]); return 2; }
+    if (strlen(text) != (size_t)size) { fprintf(stderr, "%s contains a null byte: it is not a certificates file\n", argv[1]); return 2; }
 
     /* Un certificato dopo l'altro. Dopo uno scritto male si riparte dal
      * prossimo "certificate". */
@@ -15828,10 +21757,10 @@ int main(int argc, char **argv) {
         cursor = here;
         CkAnswer answer = ck_check(&cursor, &why, steps);
         if (cursor == here) cursor = here + 1;
-        if (answer == CK_ACCEPTED) { printf("%4d. ACCETTATO\n", number); accepted++; }
-        else { printf("%4d. %s: %s\n", number, answer == CK_REJECTED ? "RESPINTO" : "NON CONTROLLABILE", why); others++; }
+        if (answer == CK_ACCEPTED) { printf("%4d. ACCEPTED\n", number); accepted++; }
+        else { printf("%4d. %s: %s\n", number, answer == CK_REJECTED ? "REJECTED" : "CANNOT CHECK", why); others++; }
     }
-    printf("Riepilogo: %d certificati accettati, %d no.\n", accepted, others);
+    printf("Summary: %d certificates accepted, %d not.\n", accepted, others);
     free(text);
 
     /* Un file senza certificati non è un successo: non ha dimostrato nulla. */

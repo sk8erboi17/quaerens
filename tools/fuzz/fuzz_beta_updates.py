@@ -110,16 +110,16 @@ def main():
         return oracle["val"](tree, env)
 
     bugs = checked = refused = 0
-    answer = re.compile(r"verificato: \\operatorname\{Beta\}\\left\((.*?),\\ (.*?)\\right\),\\quad \\widehat g=(.*?)"
+    answer = re.compile(r"checked: \\operatorname\{Beta\}\\left\((.*?),\\ (.*?)\\right\),\\quad \\widehat g=(.*?)"
                         r"(\\quad\\text\{for \}.*)?$")
     for number, (text, data) in enumerate(requests, 1):
         line = lines.get(number, "")
-        found = answer.search(line) if line.startswith("RISOLTO") else None
+        found = answer.search(line) if line.startswith("SOLVED") else None
         if data[0] == "numeric":
             _, shape_a, shape_b, s, f, terms = data
             admissible = s.denominator == 1 and s >= 0 and f.denominator == 1 and f >= 0 and shape_a > 0 and shape_b > 0
             if not admissible:
-                if line.startswith("RISOLTO"):
+                if line.startswith("SOLVED"):
                     print(f"BUG answered an inadmissible request: {text}\n    {line}")
                     bugs += 1
                 refused += 1

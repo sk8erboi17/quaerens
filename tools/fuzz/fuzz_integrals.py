@@ -5,7 +5,8 @@ Uso:
   python3 -I fuzz_integrals.py fuzz <eseguibile> <seme> <quanti> <cartella di lavoro>
       Costruisce a caso delle primitive F da famiglie note (polinomi,
       ln|a x + b| e ln(a x + b), arctan, e^{a x + b}, x^k e^{a x}, seni e
-      coseni, e^{a x} sin(b x), 1/(a x + b)^k, radici di a x + b,
+      coseni, e^{a x} sin(b x), x^k sin(q pi x) e x^k cos(q pi x),
+      1/(a x + b)^k, radici di a x + b,
       ln(x^2 + p x + q), x ln x, x arctan x, tan, potenze di seni e coseni, e
       funzioni composte come e^{x^2}, sqrt(ln x), arctan(e^x)), con
       coefficienti razionali; ne calcola la derivata f con le regole di
@@ -27,14 +28,27 @@ Uso:
       (b - x)^{-p} vicino a un estremo, x^m e^{-k x}, 1/(x (ln x)^beta),
       1/(x^2 + 1) su una semiretta o su tutta la retta, ln x da 0, e
       funzioni non definite in un punto interno (1/(x - m)^2, 1/(x - m),
-      la radice cubica reale di x - m). Per ognuno: il valore giusto, valori
-      sbagliati, "= +\\infty", \\in e \\notin \\mathbb{R}, e la richiesta.
+      la radice cubica reale di x - m), e funzioni che oscillano a un
+      estremo infinito, P/Q per un seno o un coseno di w x + phi (30o). Per
+      ognuno: il valore giusto, valori sbagliati, "= +\\infty", \\in e
+      \\notin \\mathbb{R}, e la richiesta.
       L'oracolo: il valore in forma chiusa e la convergenza dai teoremi sugli
       esponenti (vedi improper_case()), con il valore ricontrollato da una
       quadratura a doppio esponenziale (tanh-sinh, exp-sinh), divisa nel
       punto interno, a due passi che devono concordare entro 10^-9 tra loro
       ed entro 10^-7 con la forma chiusa: se no la riga ORACLE, e il caso si
       scarta.
+
+  python3 -I fuzz_integrals.py parameters <eseguibile> <seme> <quanti> <cartella di lavoro>
+      Integrali con un parametro reale a (30j-1): richieste \\forall a \\in
+      \\mathbb{R}\\ \\int f \\, dx e \\int_p^r f \\, dx (o \\mathbb{R}^{+}),
+      con a nella frequenza o nell'esponente (x^k sin(q a x), x^k e^{q a x})
+      o come coefficiente. L'oracolo legge la risposta per casi, controlla
+      che copra a = 0 e a \\neq 0, e ogni caso a valori razionali di a con la
+      quadratura o con il rapporto incrementale; poi fa decidere un secondo
+      file con le risposte confermate riscritte come enunciati (da
+      dimostrare) e con varianti sbagliate (da non dimostrare). Vedi il
+      capitolo "Integrali con un parametro reale" più sotto.
 
 L'oracolo non usa il programma per decidere. Ha le sue regole di derivazione
 (simboliche, sugli alberi di questo file), il suo calcolo con i numeri in
@@ -65,7 +79,7 @@ Righe stampate:
 
   BUG: il programma ha dimostrato un enunciato falso, ha detto FALSO di uno
        vero (o ha dato un controesempio x = p/q in cui F' = f), ha dato una
-       risposta sbagliata; oppure ha stampato la riga ATTENZIONE, cioè un suo
+       risposta sbagliata; oppure ha stampato la riga WARNING, cioè un suo
        controllo indipendente ha smentito un suo passo.
   SUSPECT: l'oracolo non riesce a controllare una risposta del programma.
   NOTE: un enunciato vero non dimostrato, o una richiesta senza risposta
@@ -93,7 +107,9 @@ class Unsupported(Exception):
 # ---------------------------------------------------------------------------
 # Alberi: tuple (tipo, figli...). Tipi: num (Fraction), x, add, sub, mul, div,
 # neg, pow (base, esponente Fraction), exp (e^a), ln, lnabs, sin, cos, tan,
-# atan, sqrt, root (radicando, indice), abs, pi, e.
+# atan, sqrt, root (radicando, indice), abs, pi, e; e a, il parametro reale
+# della modalità parameters, che value() non sa calcolare: prima di un conto
+# subst_a() gli sostituisce un razionale.
 # ---------------------------------------------------------------------------
 
 def N(v):
@@ -353,7 +369,7 @@ PREC = {"add": 1, "sub": 1, "neg": 1, "mul": 3, "div": 5, "pow": 4}
 def prec(t):
     if t[0] == "num":
         return 1 if t[1] < 0 or t[1].denominator != 1 else 7
-    if t[0] in ("x", "pi", "e"):
+    if t[0] in ("x", "pi", "e", "a"):
         return 7
     return PREC.get(t[0], 5)
 
@@ -373,6 +389,8 @@ def tex(t, bare=False):
         return "\\pi"
     if k == "e":
         return "e"
+    if k == "a":
+        return "a"
     if k == "add":
         return "%s + %s" % (wrap(t[1], 1, bare), wrap(t[2], 2, bare))
     if k == "sub":
@@ -562,7 +580,7 @@ class Reader:
                 return X
             if v == "e":
                 return ("e",)
-            raise Unsupported("letter %s" % v)
+            return self._letter(v)
         if k == "open":
             e = self.expr()
             self.expect("close")
@@ -642,7 +660,7 @@ def block(rnd):
     """Un pezzo di primitiva, con il suo coefficiente."""
     a, b = rq(rnd, True), rq(rnd)
     c = rq(rnd)
-    kind = rnd.randrange(22)
+    kind = rnd.randrange(23)
     if kind == 0:
         body = power(X, rnd.randint(1, 5))
     elif kind == 1:
@@ -687,6 +705,11 @@ def block(rnd):
         body = ("lnabs", ("lnabs", X))
     elif kind == 20:
         body = ("root", X, rnd.choice([3, 4, 6]))
+    elif kind == 21:
+        # Una frequenza con pi (30e): x^k sin(q pi x) o x^k cos(q pi x).
+        wave = (rnd.choice(["sin", "cos"]), mul(mul(N(rq(rnd)), ("pi",)), X))
+        k = rnd.randint(0, 3)
+        body = mul(power(X, k), wave) if k else wave
     else:
         body = div(N(1), lin(a, b))
     return mul(N(c), body)
@@ -899,16 +922,16 @@ def make_case(rnd):
 def run_engine(exe, path):
     run = subprocess.run([exe, path], capture_output=True, text=True, timeout=7200)
     lines = [l for l in run.stdout.splitlines() if re.match(r"\s*\d+\. ", l)]
-    warning = [l for l in run.stdout.splitlines() if l.startswith("ATTENZIONE")]
+    warning = [l for l in run.stdout.splitlines() if l.startswith("WARNING")]
     return run, lines, warning
 
 
 def classify(case, line):
     """Una riga BUG, SUSPECT o NOTE, oppure None."""
     text = line.split(". ", 1)[1]
-    proved = text.startswith("DIMOSTRATO")
-    refuted = text.startswith("FALSO")
-    solved = text.startswith("RISOLTO")
+    proved = text.startswith("PROVED")
+    refuted = text.startswith("FALSE")
+    solved = text.startswith("SOLVED")
     kind = case["kind"]
     if kind in ("primitive", "definite"):
         if proved and case["truth"] == "false":
@@ -1113,7 +1136,7 @@ def improper_case(rnd):
     va all'infinito troppo piano per l'exp-sinh, e con x = e^u diventa
     u^{-2}; (b - x)^{-p} si calcola meglio in u = b - x."""
     c = rq(rnd)
-    kind = rnd.randrange(7)
+    kind = rnd.randrange(8)
     if kind == 0:
         # \int_a^{+\infty} c (x + s)^{-p}: per p > 1 vale c (a + s)^{1-p} / (p - 1).
         s = rnd.randint(-2, 3)
@@ -1176,9 +1199,43 @@ def improper_case(rnd):
             return div(N(c), sub(X, N(m))), a, b, m, "neither", None
         f = div(N(c), ("cbrt", sub(X, N(m))))
         return f, a, b, m, "finite", mul(N(c * Fr(3, 2)), sub(power(N(b - m), Fr(2, 3)), power(N(m - a), Fr(2, 3))))
+    if kind == 6:
+        return oscillating_case(rnd)
     # \int_0^b c \ln x = c (b \ln b - b), b > 0.
     b = Fr(rnd.choice([1, 2, 3, 1]))
     return mul(N(c), ("ln", X)), Fr(0), b, None, "finite", mul(N(c), sub(mul(N(b), ("ln", N(b))), N(b)))
+
+
+def oscillating_case(rnd):
+    """h s(w x + phi) a un estremo infinito, con s un seno o un coseno e
+    h = P/Q razionale, Q senza zeri sulla semiretta. La verità dai teoremi
+    dei libri, non dal programma: se deg P < deg Q, h -> 0 e h' = O(x^{-2}),
+    e per il criterio di Dirichlet l'integrale converge; se deg P = deg Q,
+    h -> L != 0 e h - L = O(1/x): l'integrale di (h - L) s converge, quello
+    di L s oscilla tra due valori, e l'integrale non converge e non è un
+    infinito. Il valore non ha forma chiusa (il seno integrale): solo la
+    convergenza."""
+    shape = rnd.randrange(3)
+    s = rnd.randint(-2, 2)
+    if shape == 0:
+        q, degree = add(power(X, 2), N(rnd.randint(1, 3))), 2
+    elif shape == 1:
+        q, degree = add(X, N(s)), 1
+    else:
+        q, degree = power(add(X, N(s)), 2), 2
+    top = degree - 1 if rnd.random() < 0.7 else degree
+    p = N(0)
+    for i in range(top + 1):
+        if i == top or rnd.random() < 0.5:
+            p = add(p, mul(N(rq(rnd, True)), power(X, i)))
+    w = rnd.choice([Fr(1), Fr(2), Fr(3), Fr(-1), Fr(1, 2)])
+    arg = add(mul(N(w), X), N(rnd.choice([0, 0, 1, -2])))
+    f = div(mul(p, (rnd.choice(["sin", "cos"]), arg)), q)
+    truth = "finite" if top < degree else "neither"
+    # Verso -\infty solo con Q = x^2 + r, che non si annulla mai.
+    if shape == 0 and rnd.random() < 0.3:
+        return f, None, Fr(rnd.randint(-3, 1)), None, truth, None
+    return f, Fr(rnd.randint(-s + 1, 3) if shape else rnd.randint(-2, 3)), None, None, truth, None
 
 
 def improper(exe, seed, count, work):
@@ -1194,7 +1251,13 @@ def improper(exe, seed, count, work):
         lower = "-\\infty" if a is None else frac_tex(a)
         upper = "+\\infty" if b is None else frac_tex(b)
         head = "\\int_{%s}^{%s} %s \\, dx" % (lower, upper, tex(f))
-        if truth == "finite":
+        if truth == "finite" and exact is None:
+            # Converge, senza un valore noto (oscillating_case()).
+            cases.append((head + " \\in \\mathbb{R}", "true"))
+            for wrong in (" \\notin \\mathbb{R}", " = +\\infty", " = -\\infty"):
+                cases.append((head + wrong, "false"))
+            cases.append((head, ("request", "finite", None)))
+        elif truth == "finite":
             try:
                 v = finite_value(exact, 0.0)
             except Undefined:
@@ -1247,11 +1310,16 @@ def improper(exe, seed, count, work):
         if isinstance(expected, tuple):
             _, truth, v = expected
             key = "request"
-            if verdict in ("DIMOSTRATO", "FALSO"):
+            if verdict in ("PROVED", "FALSE"):
                 problem = "BUG: a request answered with %s" % verdict
-            elif verdict == "RISOLTO":
+            elif verdict == "SOLVED":
                 written = answer.split(": ", 1)[1].split(" (")[0]
-                if written in ("+\\infty", "-\\infty"):
+                if written == "does not exist":
+                    if truth != "neither":
+                        problem = "BUG: answered that it does not exist, the integral is %s" % truth
+                elif v is None and truth == "finite" and written not in ("+\\infty", "-\\infty"):
+                    problem = "SUSPECT: a value the oracle does not know: %s" % written[:200]
+                elif written in ("+\\infty", "-\\infty"):
                     if truth != ("plus" if written[0] == "+" else "minus"):
                         problem = "BUG: answered %s, the integral is %s" % (written, truth)
                 else:
@@ -1264,13 +1332,337 @@ def improper(exe, seed, count, work):
                             problem = "BUG: answered %s, the integral is %s %s" % (written[:200], truth, v)
         else:
             key = expected
-            if expected == "true" and verdict == "FALSO":
-                problem = "BUG: true, but the program says FALSO"
-            if expected == "false" and verdict == "DIMOSTRATO":
-                problem = "BUG: false, but the program says DIMOSTRATO"
+            if expected == "true" and verdict == "FALSE":
+                problem = "BUG: true, but the program says FALSE"
+            if expected == "false" and verdict == "PROVED":
+                problem = "BUG: false, but the program says PROVED"
         tally[(key, verdict)] = tally.get((key, verdict), 0) + 1
         if problem:
             print("%s\n   %d [%s]: %s" % (problem, index, answer[:120], text[:400]))
+    print("seed %d: %s" % (seed, ", ".join("%s/%s=%d" % (k + (v,)) for k, v in sorted(tally.items()))))
+
+
+# ---------------------------------------------------------------------------
+# Integrali con un parametro reale a (30j-1 di main.c, 18n-3 e 9j di
+# parser.c).
+#
+# L'integrando ha a nella frequenza o nell'esponente, c x^k sin(q a x),
+# c x^k cos(q a x), c x^k e^{q a x}, oppure come coefficiente, c a^m x^k, con
+# a volte un termine senza a. La richiesta è \forall a \in D\ \int f \, dx o
+# \forall a \in D\ \int_p^r f \, dx, con D = \mathbb{R} o \mathbb{R}^{+}; la
+# risposta del programma è per casi, \begin{cases} A & a \neq 0 \\ B & a = 0
+# \end{cases}, o una sola espressione se nessun denominatore contiene a.
+#
+# L'oracolo legge la risposta con il suo lettore, controlla che ogni valore
+# di prova di a stia in un caso, e lì sostituisce ad a quel razionale: per un
+# integrale definito confronta il valore con la quadratura di f, per uno
+# indefinito controlla F' = f con il rapporto incrementale. Poi un secondo
+# file riscrive le risposte confermate come enunciati, che il programma deve
+# dimostrare (altrimenti NOTE), e le varianti sbagliate, che non deve
+# dimostrare (BUG): il caso a = 0 spostato di 1 (o di x per una primitiva),
+# il caso a \neq 0 spostato di 1/7 (o di x), il caso a \neq 0 da solo senza
+# l'ipotesi a \neq 0 quando in a = 0 non è definito.
+# ---------------------------------------------------------------------------
+
+A = ("a",)
+
+# I valori di prova del parametro: pochi e piccoli, perché e^{q a x} resti
+# un numero in virgola mobile sensato negli intervalli e nei punti usati.
+NONZERO_A = [Fr(9, 4), Fr(-3, 2), Fr(1, 3), Fr(-1), Fr(7, 5), Fr(-2, 7)]
+
+
+def subst_a(t, a_value):
+    """t con il razionale a_value al posto del parametro."""
+    if t == A:
+        return N(a_value)
+    return tuple(subst_a(c, a_value) if isinstance(c, tuple) else c for c in t)
+
+
+class ParamReader(Reader):
+    """Il lettore delle risposte, che legge la lettera a come il parametro."""
+
+    def _letter(self, v):
+        if v == "a":
+            return A
+        raise Unsupported("letter %s" % v)
+
+
+def read_param(text):
+    r = ParamReader(text)
+    e = r.expr()
+    if r.peek()[0] != "end":
+        raise Unsupported("trailing %s" % (r.peek(),))
+    return e
+
+
+def param_wave(rnd):
+    """Un termine con a: la frequenza o l'esponente q a x, o il coefficiente a^m."""
+    c, k = rq(rnd), rnd.randint(0, 2)
+    q = rnd.choice([Fr(1), Fr(-1), Fr(2), Fr(1, 2), Fr(-2), Fr(3, 2)])
+    arg = mul(mul(N(abs(q)), A), X)
+    if q < 0:
+        arg = neg(arg)
+    kind = rnd.randrange(4)
+    if kind == 3:
+        inner = power(A, rnd.randint(1, 2))
+    else:
+        inner = ("exp", arg) if kind == 2 else (("sin", "cos")[kind], arg)
+    return mul(N(c), mul(power(X, k), inner))
+
+
+def param_free(rnd):
+    """Un termine senza a."""
+    c, kind = rq(rnd), rnd.randrange(3)
+    if kind == 0:
+        return mul(N(c), power(X, rnd.randint(0, 3)))
+    q = rq(rnd, True)
+    return mul(N(c), ("exp", mul(N(q), X)) if kind == 1 else (rnd.choice(["sin", "cos"]), mul(N(q), X)))
+
+
+def param_request(rnd):
+    """Una richiesta con il parametro, e ciò che l'oracolo ne sa."""
+    f = param_wave(rnd)
+    if rnd.random() < 0.3:
+        f = add(f, param_wave(rnd))
+    if rnd.random() < 0.4:
+        f = add(f, param_free(rnd))
+    positive = rnd.random() < 0.2
+    domain = "\\mathbb{R}^{+}" if positive else "\\mathbb{R}"
+    if rnd.random() < 0.5:
+        return {"integral": "\\int %s \\, dx" % tex(f), "domain": domain, "positive": positive, "f": f, "bounds": None}
+    p = Fr(rnd.randint(-4, 2), 2)
+    r = p + Fr(rnd.randint(1, 6), 2)
+    return {"integral": "\\int_{%s}^{%s} %s \\, dx" % (frac_tex(p), frac_tex(r), tex(f)), "domain": domain,
+            "positive": positive, "f": f, "bounds": (p, r)}
+
+
+def answer_of(line):
+    """Il testo della risposta in una riga SOLVED, senza la nota sulla costante."""
+    answer = line.split(". ", 1)[1].split(": ", 1)[1]
+    return re.sub(r" \(c constant on every interval[^)]*\)$", "", answer)
+
+
+def param_piece(text, definite):
+    """L'albero di un caso della risposta; per una primitiva senza + c."""
+    text = text.strip()
+    if not definite:
+        if text == "c":
+            return N(0)
+        if not text.endswith(" + c"):
+            raise Unsupported("the constant")
+        text = text[:-4]
+    return read_param(text)
+
+
+def param_cases(answer, definite):
+    """La risposta come lista di (testo, albero, regione), con la regione
+    "nonzero", "zero" o "all"; Unsupported se l'oracolo non la sa leggere."""
+    answer = answer.strip()
+    if not answer.startswith("\\begin{cases}"):
+        return [(answer, param_piece(answer, definite), "all")]
+    if not answer.endswith("\\end{cases}"):
+        raise Unsupported("cases")
+    rows = []
+    for row in answer[len("\\begin{cases}"):-len("\\end{cases}")].split("\\\\"):
+        if "&" not in row:
+            raise Unsupported("a row without &")
+        text, condition = row.rsplit("&", 1)
+        region = {"a \\neq 0": "nonzero", "a = 0": "zero"}.get(condition.strip())
+        if region is None:
+            raise Unsupported("the condition %s" % condition.strip())
+        rows.append((text.strip(), param_piece(text, definite), region))
+    return rows
+
+
+def in_region(region, a_value):
+    return region == "all" or (region == "zero") == (a_value == 0)
+
+
+def param_samples(case):
+    return [a for a in NONZERO_A if a > 0] if case["positive"] else NONZERO_A + [Fr(0)]
+
+
+def param_check(case, G, a_value):
+    """None se l'albero G (un caso della risposta) è giusto per a = a_value,
+    altrimenti una riga BUG o SUSPECT."""
+    f = subst_a(case["f"], a_value)
+    try:
+        g = subst_a(G, a_value)
+        if case["bounds"]:
+            v = finite_value(g, 0.0)
+        else:
+            finite_value(g, POINTS[0])
+    except Undefined:
+        return ("BUG" if a_value == 0 else "SUSPECT") + ": the answer is not defined at a = %s" % a_value
+    if not case["bounds"]:
+        truth, where = check_primitive(g, f)
+        if truth == "false":
+            return "BUG: wrong antiderivative at a = %s, x = %s" % (a_value, where)
+        return None if truth == "true" else "SUSPECT: the oracle cannot confirm the antiderivative at a = %s" % a_value
+    q = integral(f, *case["bounds"])
+    if q is None or close(v, q, 1e-8):
+        return None
+    if not close(v, q, 1e-4):
+        return "BUG: wrong value at a = %s: %.15g, the quadrature gives %.15g" % (a_value, v, q)
+    return "SUSPECT: at a = %s the value %.15g and the quadrature %.15g are close but not equal" % (a_value, v, q)
+
+
+def param_answer(case, line):
+    """Controlla una risposta SOLVED: ritorna (problema, casi letti)."""
+    try:
+        rows = param_cases(answer_of(line), case["bounds"] is not None)
+    except Unsupported as why:
+        return "SUSPECT: the oracle cannot read the answer (%s)" % why, None
+    for a_value in param_samples(case):
+        found = [row for row in rows if in_region(row[2], a_value)]
+        if not found:
+            return "BUG: no case of the answer covers a = %s" % a_value, None
+        for _, G, _ in found:
+            problem = param_check(case, G, a_value)
+            if problem:
+                return problem, None
+    return None, rows
+
+
+def shifted(text, definite, amount):
+    """Il testo di un caso spostato: + amount per un valore, + x per una primitiva."""
+    if definite:
+        return "%s + %s" % (text, amount)
+    return "x + c" if text == "c" else text[:-4] + " + x + c"
+
+
+def param_claims(case, rows):
+    """Gli enunciati tratti da una risposta confermata: (testo, atteso), con
+    atteso "true" (da dimostrare) o "false" (da non dimostrare)."""
+    definite = case["bounds"] is not None
+    head = "\\forall a \\in %s\\ \\left(%%s%s = %%s\\right)" % (case["domain"], case["integral"])
+    guarded = "\\forall a \\in \\mathbb{R}\\ \\left(a \\neq 0 \\implies %s = %%s\\right)" % case["integral"]
+    claims = []
+    if len(rows) == 1:
+        text = rows[0][0]
+        claims.append((head % ("", text), "true", case))
+        claims.append((head % ("", shifted(text, definite, "\\frac{1}{7}")), "false", case))
+        return claims
+    region = {row[2]: row for row in rows}
+    if set(region) != {"nonzero", "zero"}:
+        return claims
+    whole = "\\begin{cases} %s & a \\neq 0 \\\\ %s & a = 0 \\end{cases}"
+    A_text, B_text = region["nonzero"][0], region["zero"][0]
+    claims.append((head % ("", whole % (A_text, B_text)), "true", case))
+    claims.append((head % ("", whole % (A_text, shifted(B_text, definite, "1"))), "false", case))
+    claims.append((head % ("", whole % (shifted(A_text, definite, "\\frac{1}{7}"), B_text)), "false", case))
+    claims.append((guarded % A_text, "true", case))
+    claims.append((guarded % shifted(A_text, definite, "\\frac{1}{7}"), "false", case))
+    try:
+        finite_value(subst_a(region["nonzero"][1], Fr(0)), POINTS[0])
+    except Undefined:
+        claims.append((head % ("", A_text), "false", case))
+    return claims
+
+
+def counterexample_holds(case, claim, line):
+    """Per un enunciato falso refutato: True se nel controesempio stampato
+    (a = ..., e x = ... per una primitiva) l'enunciato in realtà vale."""
+    text = line.split(". ", 1)[1]
+    found = re.search(r"counterexample a = ([^;,]+)", text)
+    if not found:
+        return False
+    try:
+        a_value = Fr(read_number(found.group(1)))
+    except (Unsupported, Undefined, ValueError):
+        return False
+    stated = claim.split(" = ", 1)[1] if "\\implies" in claim else None
+    if stated is None or stated.startswith("\\begin"):
+        return False
+    stated = stated[:-len("\\right)")]
+    try:
+        G = subst_a(param_piece(stated, case["bounds"] is not None), a_value)
+        f = subst_a(case["f"], a_value)
+        if case["bounds"]:
+            q = integral(f, *case["bounds"])
+            return q is not None and close(finite_value(G, 0.0), q, 1e-7)
+        point = re.search(r"x = ([^;,]+)", text)
+        if not point:
+            return False
+        x = float(read_number(point.group(1)))
+        s1, _ = slope(G, x)
+        return close(s1, finite_value(f, x), 1e-7)
+    except (Unsupported, Undefined):
+        return False
+
+
+def read_number(text):
+    text = text.strip()
+    if re.fullmatch(r"-?\d+(/\d+)?", text):
+        return Fr(text)
+    return Fr(number(read_answer(text))).limit_denominator(10 ** 9)
+
+
+def write_items(path, texts):
+    with open(path, "w", encoding="utf-8") as out:
+        out.write("\\begin{enumerate}\n")
+        for text in texts:
+            out.write("\\item $\\displaystyle %s$\n" % text)
+        out.write("\\end{enumerate}\n")
+
+
+def parameters(exe, seed, count, work):
+    rnd = random.Random(seed)
+    cases = [param_request(rnd) for _ in range(count)]
+    os.makedirs(work, exist_ok=True)
+    tally = {}
+
+    # Prima le richieste.
+    path = os.path.join(work, "fuzz_integrals_parameters_%d_requests.tex" % seed)
+    write_items(path, ["\\forall a \\in %s\\ %s" % (case["domain"], case["integral"]) for case in cases])
+    run, lines, warning = run_engine(exe, path)
+    if len(lines) != len(cases) or run.returncode not in (0, 1):
+        print("BUG: the program answered %d of %d requests (exit %d)\n%s" % (len(lines), len(cases), run.returncode, run.stderr[-2000:]))
+        return
+    for w in warning:
+        print("BUG: " + w)
+    claims = []
+    for index, (case, line) in enumerate(zip(cases, lines), 1):
+        verdict = line.split(". ", 1)[1].split(" ")[0].rstrip(":")
+        tally[("request", verdict)] = tally.get(("request", verdict), 0) + 1
+        problem, rows = None, None
+        if verdict in ("PROVED", "FALSE"):
+            problem = "BUG: a request answered with %s" % verdict
+        elif verdict != "SOLVED":
+            problem = "NOTE: request not answered"
+        else:
+            problem, rows = param_answer(case, line)
+        if rows:
+            claims += param_claims(case, rows)
+        if problem and (NOTES or not problem.startswith("NOTE")):
+            print("%s\n   request %d [%s]: \\forall a \\in %s\\ %s" % (problem, index, line.split(". ", 1)[1][:300], case["domain"], case["integral"][:300]))
+
+    # Poi gli enunciati tratti dalle risposte confermate.
+    if not claims:
+        print("seed %d: %s" % (seed, ", ".join("%s/%s=%d" % (k + (v,)) for k, v in sorted(tally.items()))))
+        return
+    path = os.path.join(work, "fuzz_integrals_parameters_%d_claims.tex" % seed)
+    write_items(path, [text for text, _, _ in claims])
+    run, lines, warning = run_engine(exe, path)
+    if len(lines) != len(claims) or run.returncode not in (0, 1):
+        print("BUG: the program answered %d of %d claims (exit %d)\n%s" % (len(lines), len(claims), run.returncode, run.stderr[-2000:]))
+        return
+    for w in warning:
+        print("BUG: " + w)
+    for index, ((text, expected, case), line) in enumerate(zip(claims, lines), 1):
+        verdict = line.split(". ", 1)[1].split(" ")[0].rstrip(":")
+        tally[(expected, verdict)] = tally.get((expected, verdict), 0) + 1
+        problem = None
+        if expected == "false" and verdict == "PROVED":
+            problem = "BUG: false, but the program says PROVED"
+        elif expected == "false" and verdict == "FALSE" and counterexample_holds(case, text, line):
+            problem = "BUG: refuted at a point where the statement holds"
+        elif expected == "true" and verdict == "FALSE":
+            problem = "BUG: true (checked by the oracle), but the program says FALSE"
+        elif expected == "true" and verdict != "PROVED":
+            problem = "NOTE: true, not proved"
+        if problem and (NOTES or not problem.startswith("NOTE")):
+            print("%s\n   claim %d [%s]: %s" % (problem, index, line.split(". ", 1)[1][:200], text[:500]))
     print("seed %d: %s" % (seed, ", ".join("%s/%s=%d" % (k + (v,)) for k, v in sorted(tally.items()))))
 
 
@@ -1279,6 +1671,8 @@ def main():
         fuzz(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
     elif len(sys.argv) >= 6 and sys.argv[1] == "improper":
         improper(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+    elif len(sys.argv) >= 6 and sys.argv[1] == "parameters":
+        parameters(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
     else:
         print(__doc__)
         sys.exit(2)

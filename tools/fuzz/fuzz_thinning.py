@@ -57,7 +57,7 @@ def main():
     path.write_text("\\begin{enumerate}\n"+"\n".join(r"\item $\displaystyle "+s+"$" for s in requests)+"\n\\end{enumerate}\n")
     proc = subprocess.run([engine,str(path)],capture_output=True,text=True,check=True)
     (work / "results.log").write_text(proc.stdout)
-    answers = re.findall(r"verificato: \\operatorname\{(\w+)\}\\left\((.*?)\\right\)",proc.stdout)
+    answers = re.findall(r"certificate checked: \\operatorname\{(\w+)\}\\left\((.*?)\\right\)",proc.stdout)
     if [a[0] for a in answers] != list(families):
         raise SystemExit("Incorrect or missing named distribution")
 

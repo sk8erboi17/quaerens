@@ -394,8 +394,8 @@ def main():
     tally = {}
     for number, (case, line) in enumerate(zip(cases, lines), 1):
         text = line.split(". ", 1)[1]
-        verdict = "P" if text.startswith("DIMOSTRATO") else "R" if text.startswith("FALSO") else "N" if text.startswith("NON DIMOSTRATO") else "U"
-        detail = text.split("controesempio ", 1)[1] if "controesempio " in text else None
+        verdict = "P" if text.startswith("PROVED") else "R" if text.startswith("FALSE") else "N" if text.startswith("NOT PROVED") else "U"
+        detail = text.split("counterexample ", 1)[1] if "counterexample " in text else None
         key = (type(case).__name__, verdict)
         tally[key] = tally.get(key, 0) + 1
         if verdict == "U" and "memoria" in text:

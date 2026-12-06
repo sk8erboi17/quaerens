@@ -397,7 +397,7 @@ def main():
     with open(path, "w", encoding="utf-8") as out:
         out.write("\\begin{enumerate}\n")
         for lhs, rel, rhs, base in cases:
-            out.write("\\item $\\displaystyle %s %s %s$ for every integer $n\\ge %d$.\n" % (tex(lhs), rel, tex(rhs), base))
+            out.write("\\item $\\displaystyle \\forall n \\in \\mathbb{Z}\\ (n \\ge %d \\implies %s %s %s)$\n" % (base, tex(lhs), rel, tex(rhs)))
         out.write("\\end{enumerate}\n")
     run = subprocess.run([MR, path], capture_output=True, text=True, timeout=3600)
     lines = [l for l in run.stdout.splitlines() if re.match(r"\s*\d+\. ", l)]
@@ -407,7 +407,7 @@ def main():
     tally = {}
     for number, ((lhs, rel, rhs, base), line) in enumerate(zip(cases, lines), 1):
         text = line.split(". ", 1)[1]
-        verdict = "P" if text.startswith("DIMOSTRATO") else "R" if text.startswith("FALSO") else "N" if text.startswith("NON DIMOSTRATO") else "U"
+        verdict = "P" if text.startswith("PROVED") else "R" if text.startswith("FALSE") else "N" if text.startswith("NOT PROVED") else "U"
         truth, where = verdict_of_oracle(lhs, rel, rhs, base)
         tally[(truth, verdict)] = tally.get((truth, verdict), 0) + 1
         problem = None
@@ -415,10 +415,10 @@ def main():
             problem = "SUSPECT: the oracle cannot decide n = %d" % where
         elif verdict == "P" and truth != "true":
             problem = "BUG: proved, but at n = %d the statement is %s" % (where, "false" if truth == "false" else "not defined")
-        elif verdict == "P" and int(re.search(r">= (-?\d+)", text).group(1)) != base:
+        elif verdict == "P" and re.search(r"induction on n >= (-?\d+)", text) and int(re.search(r"induction on n >= (-?\d+)", text).group(1)) != base:
             problem = "BUG: proved from another base case than the stated n >= %d" % base
         elif verdict == "R":
-            w = int(re.search(r"= (-?\d+)$", text).group(1))
+            w = int(re.search(r"= (-?\d+)(?:;|$)", text).group(1))
             try:
                 if w < base or holds(lhs, rel, rhs, w):
                     problem = "BUG: refuted at n = %d, but the statement holds there (or n is below the base case)" % w

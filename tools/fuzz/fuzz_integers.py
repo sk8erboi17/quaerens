@@ -95,12 +95,12 @@ def main():
     if len(lines) != len(cases) or run.returncode not in (0, 1):
         print("BUG: the program answered %d of %d statements (exit %d)\n%s" % (len(lines), len(cases), run.returncode, run.stderr[-2000:]))
         return
-    if "ATTENZIONE" in run.stdout:
-        print("BUG: a written proof step was not confirmed: %s" % [l for l in run.stdout.splitlines() if "ATTENZIONE" in l][0])
+    if "WARNING" in run.stdout:
+        print("BUG: a written proof step was not confirmed: %s" % [l for l in run.stdout.splitlines() if "WARNING" in l][0])
     tally = {}
     for number, (case, line) in enumerate(zip(cases, lines), 1):
         text = line.split(". ", 1)[1]
-        verdict = "P" if text.startswith("DIMOSTRATO") else "R" if text.startswith("FALSO") else "N" if text.startswith("NON DIMOSTRATO") else "U"
+        verdict = "P" if text.startswith("PROVED") else "R" if text.startswith("FALSE") else "N" if text.startswith("NOT PROVED") else "U"
         ok = truth(case)
         small = case[1] <= 6
         key = ("true" if ok else "false", "m<=6" if small else "m>6", verdict)
@@ -111,7 +111,7 @@ def main():
         elif verdict == "R" and ok:
             problem = "BUG: declared false, but every remainder of x gives a listed remainder"
         elif verdict == "R":
-            found = re.search(r"controesempio x = (-?\d+)$", text)
+            found = re.search(r"counterexample x = (-?\d+)(?:;|$)", text)
             c, m, shown, where = case
             if found and value(c, int(found.group(1))) % m in set(a % m for a in shown):
                 problem = "BUG: the counterexample x = %s is not one" % found.group(1)

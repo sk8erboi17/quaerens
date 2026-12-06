@@ -277,12 +277,12 @@ def main():
     if len(lines) != len(cases) or run.returncode not in (0, 1):
         print("BUG: the program answered %d of %d statements (exit %d)\n%s" % (len(lines), len(cases), run.returncode, run.stderr[-2000:]))
         return
-    if "ATTENZIONE" in run.stdout:
+    if "WARNING" in run.stdout:
         print("SUSPECT: the program reports steps that failed their independent check:\n%s" % run.stdout.splitlines()[-1])
     tally = {}
     for number, (case, text, line) in enumerate(zip(cases, texts, lines), 1):
         answer = line.split(". ", 1)[1]
-        verdict = "P" if answer.startswith("DIMOSTRATO") else "R" if answer.startswith("FALSO") else "N" if answer.startswith("NON DIMOSTRATO") else "U"
+        verdict = "P" if answer.startswith("PROVED") else "R" if answer.startswith("FALSE") else "N" if answer.startswith("NOT PROVED") else "U"
         key = ("trap" if case.trap else case.form, verdict)
         tally[key] = tally.get(key, 0) + 1
         for severity, message in case.check(verdict, answer):

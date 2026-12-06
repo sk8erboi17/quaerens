@@ -3,6 +3,9 @@ r"""Goniometria: controllo dei dati degli esercizi e fuzzing differenziale.
 Uso:
     python3 -I fuzz_trigonometry.py check-data <exercises.jsonl>
     python3 -I fuzz_trigonometry.py fuzz <eseguibile> <seme> <quanti> <cartella di lavoro>
+    python3 -I fuzz_trigonometry.py fuzz-parameters <eseguibile> <seme> <quanti> <cartella di lavoro>
+    python3 -I fuzz_trigonometry.py fuzz-arcs <eseguibile> <seme> <quanti> <cartella di lavoro>
+    python3 -I fuzz_trigonometry.py fuzz-atan <eseguibile> <seme> <quanti> <cartella di lavoro>
 
 Equazioni, disequazioni e sistemi goniometrici in una variabile reale, con il
 risultato scritto come sui libri: famiglie x = a + 2k\pi e intervalli
@@ -114,10 +117,108 @@ se è vero per costruzione e cadere in almeno un punto se è falso. Se i due
 conti non coincidono il caso è scartato con una riga SUSPECT, ed è un errore
 di questo script.
 
+FUZZ-PARAMETERS
+
+Enunciati con un parametro reale k accanto alla variabile, come gli esercizi
+di "discussione" dei libri (regola 18t di main.c con la lettera t di 18p-11):
+
+(v)   \forall k (\exists x (W \land F(x) = m k + c) \iff S), con
+      F = A \sin(a x + b) + C scritto così, con il coseno, oppure sviluppato
+      in P \sin(a x) + Q \cos(a x) + C (coefficienti con radici), e W un
+      intervallo di x o niente;
+(vi)  \forall k (\exists x (W \land k \sin(a x + b) = c)) \iff S), c non zero;
+(vii) \forall k (\forall x (W \implies F(x) > k) \iff S), anche con >=, <, <=.
+
+La verità per costruzione. Il seno è continuo, quindi l'immagine di un arco
+è un intervallo; i suoi estremi sono valori negli estremi dell'arco o nei
+punti interni pi/2 + 2n pi (il massimo 1) e -pi/2 + 2n pi (il minimo -1), e un
+estremo dell'immagine è compreso se lo assume un punto dell'arco che ne fa
+parte: un valore estremo preso dentro l'arco è un massimo o un minimo locale,
+cioè uno di quei punti critici. Gli angoli degli estremi sono multipli di
+pi/4 o di pi/6, con seni in {0, 1/2, sqrt2/2, sqrt3/2, 1} e i loro opposti:
+numeri esatti in Q(sqrt2, sqrt3), confrontati con frazioni. Da l'immagine
+di s = \sin si ricava quella di k: (F - c)/m per (v), un'affinità; c/s per
+(vi), monotona su ciascun lato dello zero (s = 0 non dà soluzioni, e vicino
+allo zero k va all'infinito); per (vii) k sta sotto l'estremo inferiore
+dell'immagine di F, oppure sopra quello superiore, con il bordo compreso
+secondo il confronto e secondo se l'estremo è preso.
+
+Le varianti false spostano un estremo di S, lo comprendono invece di
+escluderlo o il contrario, o tolgono un pezzo.
+
+Il secondo conto, sul testo e con il calcolatore a intervalli: in ogni
+estremo scritto di S, nei punti a distanza 10^-3 e 10^-6, nei punti medi e
+lontano, per (v) e (vi) count_roots() deve trovare una soluzione in W
+esattamente dove S vale; per (vii) i valori di F su 4097 punti di W, sui suoi
+estremi compresi e sui punti critici devono avere l'estremo costruito come
+minimo (o massimo), preso dove la costruzione dice che è preso. Una variante
+falsa deve differire dall'enunciato vero in uno di quei punti. Se un conto
+non torna il caso è scartato con SUSPECT.
+
+FUZZ-ARCS
+
+Enunciati con le soluzioni scritte come i libri le scrivono quando l'angolo
+non è notevole, con l'arcoseno e l'arcocoseno di un numero razionale c tra -1
+e 1 (regola 11s di main.c):
+
+(viii) \forall x (f(a x) R c \iff \exists k (S)), con f il seno o il coseno,
+       R tra =, >, >=, <, <=, a in {1, 2, 3, 1/2}.
+
+La verità per costruzione, sulla circonferenza goniometrica con u = a x,
+theta = arccos c in (0, pi) e phi = arcsin c in (-pi/2, pi/2): cos u = c in
+u = +-theta, cos u > c tra -theta e theta, cos u < c tra theta e 2 pi - theta;
+sin u = c in u = phi e u = pi - phi, sin u > c tra phi e pi - phi, sin u < c
+tra -pi - phi e phi; tutto più 2k pi, poi diviso per a. A volte un estremo
+è scritto con l'altra funzione, theta = pi/2 - arcsin c o phi = pi/2 - arccos c,
+che è lo stesso numero.
+
+Le varianti false tolgono una famiglia, comprendono un estremo escluso o il
+contrario, cambiano c, dimezzano il periodo, cambiano il segno di un arco o
+scambiano l'arcoseno con l'arcocoseno. Una variante non è falsa per ipotesi:
+lo decide il secondo conto, e se resta vera (dimezzare il periodo di
+cos u = 0 non cambia nulla) il caso è scartato.
+
+Il secondo conto è quello di FUZZ: l'enunciato riletto dal testo e provato
+sui punti di check-data, compresi gli estremi scritti e i loro vicini. Qui
+l'arcoseno è calcolato come 2 arctan(c / (1 + sqrt(1 - c^2))), formula di
+bisezione, e l'arcocoseno come 2 arctan sqrt((1 - c)/(1 + c)): non è la
+forma che usa il programma, arctan(c / sqrt(1 - c^2)).
+
 Le soluzioni che il programma scrive per una richiesta \{x \in \mathbb{R}
 \mid ...\} sono lette con lo stesso lettore (una k senza quantificatore vale
 "per qualche intero k") e confrontate con la condizione sugli stessi punti,
 compresi gli angoli che il programma ha scritto e i punti accanto.
+
+FUZZ-ATAN
+
+Uguaglianze tra numeri, senza lettere, scritte con archi di numeri razionali
+(regole 11s, 11t e 12c di main.c):
+
+(ix)  c1 arctan(p1/q1) + ... + cn arctan(pn/qn) = arctan(b/a) + m pi, con
+      2 o 3 arcotangenti e coefficienti interi tra -3 e 3. La verità per
+      costruzione: arctan(p/q), con q > 0, è l'argomento dell'intero di Gauss
+      q + i p, e l'argomento di un prodotto è la somma degli argomenti a meno
+      di 2 pi; quindi la combinazione è l'argomento di G = a + i b, prodotto
+      dei (q + i p)^c (per c < 0, del coniugato), più un multiplo di 2 pi. Ne
+      segue che la combinazione meno arctan(b/a) è un multiplo intero di pi
+      (se a = 0, di pi/2 meno pi/2): quale multiplo, lo dice il calcolatore
+      a intervalli, con cento cifre, per numeri che distano pi l'uno
+      dall'altro. Con b = 0 il membro destro è solo m pi.
+(x)   f(n arco(c)) = v, con f tra seno, coseno e tangente, arco tra
+      arcotangente, arcocoseno e arcoseno, n intero. Con u = e^{i arco(c)}:
+      arctan(p/q) dà u = (q + i p) / r con r^2 = p^2 + q^2, arccos(a/h) dà
+      (a + i b) / h e arcsin(a/h) dà (b + i a) / h, con (a, b, h) una terna
+      pitagorica e b >= 0 (il seno di un arcocoseno e il coseno di un
+      arcoseno non sono negativi). Allora u^n = (X + i Y) / r^n, e il coseno
+      è X / r^n, il seno Y / r^n, la tangente Y / X: frazioni, con n pari per
+      l'arcotangente, perché r^n sia intero.
+
+Le varianti false spostano m di 2 (un giro intero: è il caso che solo gli
+intervalli separano), cambiano il segno dell'arcotangente a destra o un
+coefficiente, cambiano segno a v, scambiano il seno con il coseno o cambiano
+n. Come sempre la falsità non è per ipotesi: il secondo conto, il
+calcolatore a intervalli sul testo riletto, decide ogni enunciato, e se non
+è d'accordo con la costruzione il caso è scartato con una riga SUSPECT.
 """
 import json
 import os
@@ -451,6 +552,15 @@ def arccos(x):
     return mul(exact(2), arctan(sqrt(div(above, below))))
 
 
+def arcsin(x):
+    """arcsin x = 2 arctan(x / (1 + sqrt(1 - x^2))) per -1 <= x <= 1 (formula di bisezione: con
+    y = arcsin x, tan(y/2) = sin y / (1 + cos y) e cos y = sqrt(1 - x^2) >= 0)."""
+    rest = sub(exact(1), mul(x, x))
+    if sign(rest) < 0:
+        raise Undefined
+    return mul(exact(2), arctan(div(x, add(exact(1), sqrt(rest)))))
+
+
 def at_point(function, p):
     """function(p). Se a 100 cifre un segno non si decide e p è noto esattamente, rifà il conto a 300."""
     try:
@@ -470,9 +580,9 @@ set_precision(DIGITS)
 
 # ---------------------------------------------------------------- lettore del LaTeX
 # La grammatica è quella scritta nei commenti dei capitoli 9 e 17 di parser.c, limitata a ciò che
-# serve qui. In più legge \arccos, che il programma oggi non conosce.
+# serve qui, con \arcsin e \arccos.
 IGNORED = ("displaystyle", "textstyle", "quad", "qquad", "limits")
-FUNCTIONS = ("sin", "cos", "tan", "cot", "arctan", "arccos")
+FUNCTIONS = ("sin", "cos", "tan", "cot", "arctan", "arcsin", "arccos")
 RELATIONS = {"=": "=", "neq": "!=", "ne": "!=", "<": "<", ">": ">", "le": "<=", "leq": "<=", "ge": ">=", "geq": ">="}
 COMPARE = {"=": lambda s: s == 0, "!=": lambda s: s != 0, "<": lambda s: s < 0, "<=": lambda s: s <= 0,
            ">": lambda s: s > 0, ">=": lambda s: s >= 0}
@@ -835,7 +945,7 @@ def value(e, env):
             return sin_cos(x)[1]
         if name in ("tan", "cot"):
             return tangent(x, name == "cot")
-        return arctan(x) if name == "arctan" else arccos(x)
+        return arctan(x) if name == "arctan" else arcsin(x) if name == "arcsin" else arccos(x)
     if op == "^":
         n = value(e[2], env)
         if n.ex is None or n.ex[1] != 0 or n.ex[0].denominator != 1 or not 0 <= n.ex[0] <= 64:
@@ -1879,8 +1989,8 @@ def fuzz(program, seed, count, work):
     tally, undecided, bugs = {}, {}, 0
     for number, ((text, truth, known), line) in enumerate(zip(cases, lines), 1):
         answer = line.split(". ", 1)[1]
-        verdict = ("P" if answer.startswith("DIMOSTRATO") else "R" if answer.startswith("FALSO") else "S" if answer.startswith("RISOLTO")
-                   else "N" if answer.startswith("NON DIMOSTRATO") else "U")
+        verdict = ("P" if answer.startswith("PROVED") else "R" if answer.startswith("FALSE") else "S" if answer.startswith("SOLVED")
+                   else "N" if answer.startswith("NOT PROVED") else "U")
         kind = "solve" if truth is None else "true" if truth else "false"
         tally[(kind, verdict)] = tally.get((kind, verdict), 0) + 1
         if truth is None and verdict == "S":
@@ -1900,9 +2010,711 @@ def fuzz(program, seed, count, work):
             undecided.setdefault(answer[:110], []).append((number, text))
     for answer, items in undecided.items():
         print("NOTE: %d statements not decided (%s), first is statement %d\n   %s" % (len(items), answer, items[0][0], items[0][1][:300]))
-    if "ATTENZIONE" in run.stdout:
+    if "WARNING" in run.stdout:
         bugs += 1
-        print("BUG: the program discarded a step of its own proof: %s" % [line for line in run.stdout.splitlines() if "ATTENZIONE" in line])
+        print("BUG: the program discarded a step of its own proof: %s" % [line for line in run.stdout.splitlines() if "WARNING" in line])
+    print("seed %d:" % seed, ", ".join("%s/%s=%d" % (k[0], k[1], v) for k, v in sorted(tally.items())))
+    return 1 if bugs else 0
+
+
+# ---------------------------------------------------------------- fuzz con un parametro
+# Numeri esatti di Q(sqrt2, sqrt3): la quaterna (a, b, c, d) vale a + b sqrt2 + c sqrt3 + d sqrt6.
+# Le radici di 2, 3 e 6 sono linearmente indipendenti sui razionali: una quaterna è zero solo se
+# lo sono le sue quattro frazioni, e due quaterne sono uguali solo se coincidono.
+Q_ZERO = (Fraction(0),) * 4
+Q_ONE = (Fraction(1),) + (Fraction(0),) * 3
+
+
+def q_add(x, y):
+    return tuple(p + q for p, q in zip(x, y))
+
+
+def q_scale(x, q):
+    return tuple(p * Fraction(q) for p in x)
+
+
+def q_rational(q):
+    return (Fraction(q),) + (Fraction(0),) * 3
+
+
+def q_inverse(x):
+    """L'inverso di un numero con una radice sola, a + b sqrt(n): (a - b sqrt(n)) / (a^2 - n b^2)."""
+    used = [i for i in (1, 2, 3) if x[i]]
+    if len(used) > 1:
+        raise Unsupported("an inverse with two square roots")
+    if not used:
+        return q_rational(1 / x[0])
+    i = used[0]
+    n = (2, 3, 6)[i - 1]
+    norm = x[0] ** 2 - n * x[i] ** 2
+    conjugate = list(q_scale(x, 1 / norm))
+    conjugate[i] = -conjugate[i]
+    return tuple(conjugate)
+
+
+def q_decimal(x):
+    """Il valore in cifre, solo per mettere in ordine numeri che sono diversi (distano più di 10^-3)."""
+    getcontext_digits = Context(prec=60)
+    roots = (Decimal(1), getcontext_digits.sqrt(Decimal(2)), getcontext_digits.sqrt(Decimal(3)), getcontext_digits.sqrt(Decimal(6)))
+    return sum(Decimal(q.numerator) / Decimal(q.denominator) * r for q, r in zip(x, roots))
+
+
+def q_num(x):
+    """Il numero come Num del calcolatore a intervalli."""
+    total = exact(x[0])
+    for q, n in zip(x[1:], (2, 3, 6)):
+        if q:
+            total = add(total, mul(exact(q), sqrt(exact(n))))
+    return total
+
+
+def q_tex(x):
+    """Il numero in LaTeX: \\frac{1 + \\sqrt{2}}{2}, -\\sqrt{3}, 4."""
+    den = 1
+    for q in x:
+        den = den * q.denominator // gcd(den, q.denominator)
+    parts = []
+    for q, root in zip(x, ("", "\\sqrt{2}", "\\sqrt{3}", "\\sqrt{6}")):
+        n = int(q * den)
+        if n:
+            body = root if abs(n) == 1 and root else "%d%s" % (abs(n), root)
+            parts.append(("-" if n < 0 else "+", body))
+    if not parts:
+        return "0"
+    text = ("-" if parts[0][0] == "-" else "") + parts[0][1] + "".join(" %s %s" % p for p in parts[1:])
+    if den == 1:
+        return text
+    if len(parts) == 1 and parts[0][0] == "-":
+        return "-\\frac{%s}{%d}" % (parts[0][1], den)
+    return "\\frac{%s}{%d}" % (text, den)
+
+
+# Il seno di k pi / 12 per k da 0 a 6.
+SIN_TWELFTHS = [Q_ZERO, (Fraction(0), Fraction(-1, 4), Fraction(0), Fraction(1, 4)), q_rational(Fraction(1, 2)),
+                (Fraction(0), Fraction(1, 2), Fraction(0), Fraction(0)), (Fraction(0), Fraction(0), Fraction(1, 2), Fraction(0)),
+                (Fraction(0), Fraction(1, 4), Fraction(0), Fraction(1, 4)), Q_ONE]
+
+
+def q_sin(r):
+    """Il seno di r pi, con r multiplo di 1/12."""
+    k = int(r * 12) % 24
+    minus = k >= 12
+    k = k - 12 if minus else k
+    k = 12 - k if k > 6 else k
+    return q_scale(SIN_TWELFTHS[k], -1 if minus else 1)
+
+
+def q_cos(r):
+    return q_sin(r + HALF)
+
+
+def image_of_sine(alpha, alpha_in, beta, beta_in):
+    """L'immagine di sin u per u tra alpha e beta (multipli di pi, alpha < beta), con gli estremi
+    compresi o no: (basso, compreso, alto, compreso). Vedi FUZZ-PARAMETERS nel commento in testa."""
+    candidates = [(q_sin(alpha), alpha_in), (q_sin(beta), beta_in)]
+    n = alpha // 2 - 1
+    while n * 2 - HALF < beta + 2:
+        for u, v in ((2 * n + HALF, Q_ONE), (2 * n - HALF, q_scale(Q_ONE, -1))):
+            if alpha < u < beta:
+                candidates.append((v, True))
+        n += 1
+    low = min((v for v, _ in candidates), key=q_decimal)
+    high = max((v for v, _ in candidates), key=q_decimal)
+    return (low, any(inside for v, inside in candidates if v == low), high, any(inside for v, inside in candidates if v == high))
+
+
+def affine_image(interval, scale, shift):
+    """L'immagine di (basso, compreso, alto, compreso) attraverso s -> scale s + shift."""
+    low, low_in, high, high_in = interval
+    a, b = q_add(q_scale(low, scale), shift), q_add(q_scale(high, scale), shift)
+    return (a, low_in, b, high_in) if scale > 0 else (b, high_in, a, low_in)
+
+
+def reciprocal_image(interval, c):
+    """L'immagine di (basso, compreso, alto, compreso), tolto lo zero, attraverso s -> c / s: un
+    elenco di pezzi (basso, compreso, alto, compreso), con None per un estremo infinito. Su ciascun
+    lato dello zero la funzione è monotona; vicino allo zero va all'infinito."""
+    low, low_in, high, high_in = interval
+    pieces = []
+    for side in (-1, 1):
+        if side < 0 and q_decimal(low) >= 0 or side > 0 and q_decimal(high) <= 0:
+            continue
+        a, a_in = (low, low_in) if side < 0 else ((low, low_in) if q_decimal(low) > 0 else (Q_ZERO, False))
+        b, b_in = ((high, high_in) if q_decimal(high) < 0 else (Q_ZERO, False)) if side < 0 else (high, high_in)
+        ends = [(None if v == Q_ZERO else q_scale(q_inverse(v), c), inside) for v, inside in ((a, a_in), (b, b_in))]
+        # c / s decresce se c > 0, cresce se c < 0; uno zero all'estremo dà l'infinito dalla parte giusta.
+        if c > 0:
+            ends.reverse()
+        pieces.append((ends[0][0], ends[0][1], ends[1][0], ends[1][1]))
+    return pieces
+
+
+def pieces_tex(pieces, name="k"):
+    """Una condizione sul parametro: i pezzi uniti da \\lor."""
+    texts = []
+    for low, low_in, high, high_in in pieces:
+        if low is None:
+            texts.append("%s %s %s" % (name, "\\le" if high_in else "<", q_tex(high)))
+        elif high is None:
+            texts.append("%s %s %s" % (name, "\\ge" if low_in else ">", q_tex(low)))
+        elif low == high:
+            texts.append("%s = %s" % (name, q_tex(low)))
+        else:
+            texts.append("%s %s %s %s %s" % (q_tex(low), "\\le" if low_in else "<", name, "\\le" if high_in else "<", q_tex(high)))
+    return " \\lor ".join(texts)
+
+
+def pieces_ends(pieces):
+    """Gli estremi finiti dei pezzi, come numeri esatti."""
+    return [v for low, _, high, _ in pieces for v in (low, high) if v is not None]
+
+
+# Gli angoli con un seno quadratico: i multipli di pi/4 e di pi/6, in dodicesimi.
+QUADRATIC_TWELFTHS = [k for k in range(-12, 13) if k % 3 == 0 or k % 2 == 0]
+
+
+def argument_tex(a, b):
+    """L'argomento a x + b pi in LaTeX."""
+    x = {Fraction(1): "x", Fraction(2): "2x", Fraction(1, 2): "\\frac{x}{2}", Fraction(-1): "-x"}[a]
+    if b == 0:
+        return x
+    return "%s %s %s" % (x, "+" if b > 0 else "-", angle_tex(abs(b)))
+
+
+def coefficient_tex(q, first=False):
+    """Il coefficiente q davanti a una funzione, con il segno: + 2, - \\frac{\\sqrt{3}}{2}, + (1 + \\sqrt{2})."""
+    text = q_tex(q)
+    minus = text.startswith("-") and (" + " not in text and " - " not in text[1:] or text.startswith("-\\frac"))
+    body = text[1:] if minus else text
+    if " + " in body or " - " in body[1:]:
+        body = "\\left(%s\\right)" % body
+    if body == "1":
+        body = ""
+    if first:
+        return ("-" if minus else "") + body
+    return (" - " if minus else " + ") + body
+
+
+def make_parameter_case(rnd):
+    """Ritorna (testo, verità) per un enunciato con il parametro k, o None dopo una riga SUSPECT se
+    il secondo conto non coincide con la costruzione. Vedi FUZZ-PARAMETERS nel commento in testa."""
+    kind = rnd.choice(["affine", "affine", "reciprocal", "every"])
+    a = rnd.choice([Fraction(1), Fraction(1), Fraction(2), Fraction(1, 2), Fraction(-1)])
+    b = Fraction(rnd.choice(QUADRATIC_TWELFTHS), 12)
+
+    # L'arco di u = a x + b, poi la finestra di x; senza finestra, un giro intero. Gli estremi
+    # dell'arco hanno un seno quadratico, e così anche gli estremi u - b pi della finestra nell'angolo
+    # del programma, g x: altrimenti i suoi valori critici non si scrivono con una radice quadrata.
+    def quadratic(twelfths):
+        return twelfths % 3 == 0 or twelfths % 2 == 0
+
+    windowed = rnd.random() < 0.75
+    if windowed:
+        alpha = Fraction(rnd.choice([k for k in QUADRATIC_TWELFTHS if quadratic(k - 12 * b)]), 12)
+        beta = alpha + Fraction(rnd.choice([k for k in range(1, 25) if quadratic(alpha * 12 + k) and quadratic(alpha * 12 + k - 12 * b)]), 12)
+        alpha_in, beta_in = rnd.random() < 0.5, rnd.random() < 0.5
+    else:
+        alpha, beta, alpha_in, beta_in = Fraction(-1), Fraction(1), True, True
+    ends = sorted([(alpha - b) / a, (beta - b) / a])
+    x_low, x_high = ends
+    x_low_in, x_high_in = (alpha_in, beta_in) if a > 0 else (beta_in, alpha_in)
+    window = "%s %s x %s %s" % (angle_tex(x_low), "\\le" if x_low_in else "<", "\\le" if x_high_in else "<", angle_tex(x_high))
+    sine = image_of_sine(alpha, alpha_in, beta, beta_in)
+
+    # La funzione F = A sin(u) + C, scritta in uno dei tre modi.
+    amplitude = Fraction(rnd.choice([1, 1, 2, 3, -1, -2]), rnd.choice([1, 1, 2]))
+    constant = Fraction(rnd.choice([0, 0, 1, -1, 2, 3]))
+    style = rnd.choice(["sine", "cosine", "expanded"])
+    arg = argument_tex(a, b)
+    if style == "sine":
+        function = "%s\\sin\\left(%s\\right)" % (coefficient_tex(q_rational(amplitude), True), arg)
+    elif style == "cosine":
+        function = "%s\\cos\\left(%s\\right)" % (coefficient_tex(q_rational(amplitude), True), argument_tex(a, b - HALF))
+    else:
+        # A sin(a x + b pi) = A cos(b pi) sin(a x) + A sin(b pi) cos(a x).
+        p, q = q_scale(q_cos(b), amplitude), q_scale(q_sin(b), amplitude)
+        bare = argument_tex(a, Fraction(0))
+        terms = [(p, "\\sin\\left(%s\\right)" % bare), (q, "\\cos\\left(%s\\right)" % bare)]
+        terms = [t for t in terms if t[0] != Q_ZERO]
+        function = "".join(coefficient_tex(c, i == 0) + f for i, (c, f) in enumerate(terms))
+    if constant:
+        function += " %s %d" % ("+" if constant > 0 else "-", abs(constant))
+    image = affine_image(sine, amplitude, q_rational(constant))
+
+    # L'enunciato e il suo insieme di k.
+    if kind == "affine":
+        m, c = Fraction(rnd.choice([1, 1, 1, 2, -1])), Fraction(rnd.choice([0, 0, 1, -2]))
+        right = ("%sk" % ("" if m == 1 else "-" if m == -1 else str(m))) + ("" if c == 0 else " %s %d" % ("+" if c > 0 else "-", abs(c)))
+        pieces = [affine_image(image, 1 / m, q_rational(-c / m))]
+        equation, left_tex, right_tex = "%s = %s" % (function, right), function, right
+    elif kind == "reciprocal":
+        c = Fraction(rnd.choice([1, 2, -1, 3]))
+        function = "k\\sin\\left(%s\\right)" % arg
+        pieces = reciprocal_image(sine, c)
+        equation, left_tex, right_tex = "%s = %d" % (function, c), function, str(c)
+    else:
+        relation = rnd.choice([">", "\\ge", "<", "\\le"])
+        low, low_in, high, high_in = image
+        if relation in (">", "\\ge"):
+            pieces = [(None, False, low, relation == "\\ge" or not low_in)]
+        else:
+            pieces = [(high, relation == "\\le" or not high_in, None, False)]
+        equation = "%s %s k" % (function, relation)
+    if not pieces:
+        return None
+    if kind == "every":
+        inner = ("\\forall x \\in \\mathbb{R}\\ \\left( %s \\implies %s \\right)" % (window, equation) if windowed
+                 else "\\forall x \\in \\mathbb{R}\\ \\left( %s \\right)" % equation)
+    else:
+        inner = ("\\exists x \\in \\mathbb{R}\\ \\left( %s \\land %s \\right)" % (window, equation) if windowed
+                 else "\\exists x \\in \\mathbb{R}\\ \\left( %s \\right)" % equation)
+
+    # Una variante falsa, a volte.
+    truth = rnd.random() < 0.5
+    written = pieces
+    if not truth:
+        written = [list(p) for p in pieces]
+        finite = [(i, j) for i, p in enumerate(written) for j in (0, 2) if p[j] is not None]
+        change = rnd.choice(["flip", "move", "drop"] if len(written) > 1 else ["flip", "move"])
+        if change == "drop":
+            written.pop(rnd.randrange(len(written)))
+        elif finite:
+            i, j = rnd.choice(finite)
+            if change == "flip":
+                written[i][j + 1] = not written[i][j + 1]
+            else:
+                written[i][j] = q_add(written[i][j], q_rational(Fraction(rnd.choice([1, -1]), rnd.choice([1, 2, 3]))))
+        else:
+            return None
+        written = [tuple(p) for p in written]
+        if not written:
+            return None
+    text = "\\forall k \\in \\mathbb{R}\\ \\left( %s \\iff %s \\right)" % (inner, pieces_tex(written))
+
+    # Il secondo conto, sul testo.
+    true_set, written_set = read_statement(pieces_tex(pieces)), read_statement(pieces_tex(written))
+    tried = []
+    for v in pieces_ends(pieces) + pieces_ends(written):
+        base = q_num(v)
+        tried += [base] + [add(base, exact(Fraction(s, 10 ** e))) for s in (1, -1) for e in (3, 6)]
+    tried += [exact(Fraction(n, 2)) for n in range(-16, 17)] + [exact(n) for n in (-40, 40)]
+    low_x = exact(0, x_low)
+    high_x = exact(0, x_high)
+    differ = False
+    try:
+        if kind == "every":
+            f = read_expression(function)
+            if not check_extreme(f, image, relation, low_x, x_low_in, high_x, x_high_in, a, b, windowed):
+                suspect("the extreme of a generated function is not where the construction puts it", text)
+                return None
+        else:
+            f = ("-", read_expression(left_tex), read_expression(right_tex))
+        for k in tried:
+            wanted = holds(true_set, {"k": k})
+            if kind != "every":
+                found = count_roots(f, {"k": k}, "x", low_x, x_low_in, high_x, x_high_in)[0] > 0
+                if found != wanted:
+                    suspect("at k = %s the solutions counted in the window do not agree with the construction" % describe(k)[1][:14], text)
+                    return None
+            differ = differ or holds(written_set, {"k": k}) != wanted
+    except (Undecided, Unsupported, Undefined):
+        suspect("a sign of the second computation is not decided", text)
+        return None
+    if differ == truth:
+        if truth:
+            suspect("the written condition differs from itself", text)
+        return None
+    return text, truth
+
+
+def check_extreme(f, image, relation, low_x, low_in, high_x, high_in, a, b, windowed):
+    """Per (vii): ritorna True se i valori di F sulla finestra confermano l'estremo costruito (il
+    minimo per > e >=, il massimo per < e <=) e se è preso dove la costruzione dice."""
+    low, low_taken, high, high_taken = image
+    target, taken, side = (low, low_taken, 1) if relation in (">", "\\ge") else (high, high_taken, -1)
+    value_at = q_num(target)
+    width = sub(high_x, low_x)
+    points = [(add(low_x, mul(exact(Fraction(i, 4096)), width)), 0 < i < 4096 or (i == 0 and low_in) or (i == 4096 and high_in))
+              for i in range(4097)]
+    # I punti critici, dove sin(a x + b pi) = +-1: x = (1/2 + n - b) / a.
+    for n in range(-8, 9):
+        x = (HALF + n - b) / a
+        point = exact(0, x)
+        if sign(sub(point, low_x)) > 0 and sign(sub(high_x, point)) > 0:
+            points.append((point, True))
+    reached = False
+    for x, inside in points:
+        gap = side * sign(sub(value(f, {"x": x}), value_at))
+        if gap < 0 or (gap == 0 and not inside and not windowed):
+            return False
+        if gap == 0 and inside:
+            reached = True
+    return reached == taken
+
+
+def fuzz_parameters(program, seed, count, work):
+    """Il modo fuzz-parameters: genera count enunciati con il parametro, li dà al programma e
+    confronta le risposte. Ritorna 1 se c'è almeno un BUG, altrimenti 0."""
+    rnd = random.Random(seed)
+    cases = []
+    while len(cases) < count:
+        case = make_parameter_case(rnd)
+        if case is not None:
+            cases.append(case)
+    path = os.path.join(work, "fuzz_trigonometry_parameters_%d.tex" % seed)
+    with open(path, "w", encoding="utf-8") as out:
+        out.write("\\begin{enumerate}\n")
+        for text, _ in cases:
+            out.write("\\item \\[ %s \\]\n" % text)
+        out.write("\\end{enumerate}\n")
+    run = subprocess.run([program, path], capture_output=True, text=True, errors="replace", timeout=3600)
+    lines = [line for line in run.stdout.splitlines() if re.match(r"\s*\d+\. ", line)]
+    if len(lines) != len(cases) or run.returncode not in (0, 1) or "Sanitizer" in run.stderr or "runtime error" in run.stderr:
+        print("BUG: the program answered %d of %d statements (exit %d)\n%s" % (len(lines), len(cases), run.returncode, run.stderr[-2000:]))
+        return 1
+    tally, undecided, bugs = {}, {}, 0
+    for number, ((text, truth), line) in enumerate(zip(cases, lines), 1):
+        answer = line.split(". ", 1)[1]
+        verdict = "P" if answer.startswith("PROVED") else "R" if answer.startswith("FALSE") else "N" if answer.startswith("NOT PROVED") else "U"
+        kind = "true" if truth else "false"
+        tally[(kind, verdict)] = tally.get((kind, verdict), 0) + 1
+        if (verdict == "P" and not truth) or (verdict == "R" and truth):
+            bugs += 1
+            print("BUG: statement %d is %s but the program says %s\n   %s" % (number, kind, answer[:90], text))
+        elif verdict in ("N", "U"):
+            undecided.setdefault(answer[:110], []).append((number, text))
+    for answer, items in undecided.items():
+        print("NOTE: %d statements not decided (%s), first is statement %d\n   %s" % (len(items), answer, items[0][0], items[0][1][:300]))
+    if "WARNING" in run.stdout:
+        bugs += 1
+        print("BUG: the program discarded a step of its own proof: %s" % [line for line in run.stdout.splitlines() if "WARNING" in line])
+    print("seed %d:" % seed, ", ".join("%s/%s=%d" % (k[0], k[1], v) for k, v in sorted(tally.items())))
+    return 1 if bugs else 0
+
+
+ARC_VALUES = sorted({Fraction(p, q) for q in (2, 3, 4, 5, 7, 8) for p in range(1 - q, q)})
+ARC_SCALES = (Fraction(1), Fraction(2), Fraction(3), Fraction(1, 2))
+
+
+def arc_end_tex(end, a, period):
+    """L'estremo (s, arco, c, q) diviso per a, cioè (s arco(c) + q pi) / a, più k volte il periodo
+    (period pi), scritto in LaTeX."""
+    s, arc, c, q = end
+    parts = []
+    if s:
+        weight = Fraction(s) / a
+        head = "-" if weight < 0 else ""
+        size = abs(weight)
+        head += "" if size == 1 else "%d" % size if size.denominator == 1 else "\\frac{%d}{%d}" % (size.numerator, size.denominator)
+        parts.append(head + "\\%s\\left(%s\\right)" % (arc, q_tex((c,))))
+    if q:
+        weight = q / a
+        size = abs(weight)
+        body = "\\pi" if size == 1 else "%d\\pi" % size if size.denominator == 1 else "\\frac{%d}{%d}\\pi" % (size.numerator, size.denominator)
+        parts.append(("-" if weight < 0 else "+") + " " + body if parts else ("-" if weight < 0 else "") + body)
+    k = "k\\pi" if period == 1 else "%dk\\pi" % period if period.denominator == 1 else "\\frac{%dk\\pi}{%d}" % (period.numerator, period.denominator)
+    text = " ".join(parts) if parts else ""
+    return (text + " + " + k) if text else k
+
+
+def make_arc_case(rnd):
+    """Ritorna (testo LaTeX, verità) per un enunciato di FUZZ-ARCS, o None se il caso è scartato
+    (dopo una riga SUSPECT se i due conti non coincidono)."""
+    function, relation = rnd.choice(("sin", "cos")), rnd.choice(("=", ">", "\\ge", "<", "\\le"))
+    a, c = rnd.choice(ARC_SCALES), rnd.choice([v for v in ARC_VALUES if v not in (-1, 1)])
+    main = "arccos" if function == "cos" else "arcsin"
+    # Gli estremi in u, come (s, arco, c, q): s arco(c) + q pi.
+    if function == "cos":
+        ends = {"=": [(-1, main, c, 0), (1, main, c, 0)], ">": [(-1, main, c, 0), (1, main, c, 0)],
+                "<": [(1, main, c, 0), (-1, main, c, 2)]}
+    else:
+        ends = {"=": [(1, main, c, 0), (-1, main, c, 1)], ">": [(1, main, c, 0), (-1, main, c, 1)],
+                "<": [(-1, main, c, -1), (1, main, c, 0)]}
+    kind = relation.lstrip("\\").replace("ge", ">").replace("le", "<")
+    pieces = [list(e) for e in ends[kind]]
+    closed = relation in ("\\ge", "\\le")
+
+    # Un estremo scritto con l'altra funzione: arccos c = pi/2 - arcsin c, arcsin c = pi/2 - arccos c.
+    for piece in pieces:
+        if rnd.random() < 0.3:
+            piece[0], piece[1], piece[3] = -piece[0], "arcsin" if piece[1] == "arccos" else "arccos", piece[3] + piece[0] * HALF
+
+    # Le varianti false.
+    truth = rnd.random() < 0.5
+    period = 2 / a
+    if not truth:
+        spoil = rnd.choice(("drop", "closed", "value", "period", "sign", "swap"))
+        if spoil == "drop" and kind == "=":
+            pieces.pop(rnd.randrange(2))
+        elif spoil == "closed" and kind != "=":
+            closed = not closed
+        elif spoil == "value":
+            other = rnd.choice([v for v in ARC_VALUES if v not in (-1, 1, c)])
+            for piece in pieces:
+                piece[2] = other
+        elif spoil == "period":
+            period = 1 / a
+        elif spoil == "sign":
+            piece = rnd.choice(pieces)
+            piece[0] = -piece[0]
+        elif spoil == "swap":
+            for piece in pieces:
+                piece[1] = "arcsin" if piece[1] == "arccos" else "arccos"
+        else:
+            return None
+
+    # Il testo.
+    argument = "x" if a == 1 else "\\left(%dx\\right)" % a if a.denominator == 1 else "\\left(\\frac{x}{%d}\\right)" % a.denominator
+    cond = "\\%s %s %s %s" % (function, argument, relation, q_tex((c,)))
+    texts = [arc_end_tex(piece, a, period) for piece in pieces]
+    if kind == "=":
+        body = " \\lor ".join("x = %s" % t for t in texts)
+    else:
+        sign_text = "\\le" if closed else "<"
+        body = "%s %s x \\land x %s %s" % (texts[0], sign_text, sign_text, texts[1])
+    text = "\\forall x \\in \\mathbb{R}\\ \\left( %s \\iff \\exists k \\in \\mathbb{Z}\\ \\left( %s \\right) \\right)" % (cond, body)
+
+    # Il secondo conto.
+    try:
+        again = recheck(text, False, 2 / a)
+    except (Unsupported, Undefined, Undecided):
+        again = None
+    if again is None or (truth and not again):
+        if truth:
+            suspect("a true statement does not hold on the sample points", text)
+        return None
+    if not truth and again:
+        return None
+    return text, truth
+
+
+def fuzz_arcs(program, seed, count, work):
+    """Il modo fuzz-arcs: genera count enunciati con arcoseni e arcocoseni, li dà al programma e
+    confronta le risposte. Ritorna 1 se c'è almeno un BUG, altrimenti 0."""
+    rnd = random.Random(seed)
+    cases = []
+    while len(cases) < count:
+        case = make_arc_case(rnd)
+        if case is not None:
+            cases.append(case)
+    path = os.path.join(work, "fuzz_trigonometry_arcs_%d.tex" % seed)
+    with open(path, "w", encoding="utf-8") as out:
+        out.write("\\begin{enumerate}\n")
+        for text, _ in cases:
+            out.write("\\item \\[ %s \\]\n" % text)
+        out.write("\\end{enumerate}\n")
+    run = subprocess.run([program, path], capture_output=True, text=True, errors="replace", timeout=3600)
+    lines = [line for line in run.stdout.splitlines() if re.match(r"\s*\d+\. ", line)]
+    if len(lines) != len(cases) or run.returncode not in (0, 1) or "Sanitizer" in run.stderr or "runtime error" in run.stderr:
+        print("BUG: the program answered %d of %d statements (exit %d)\n%s" % (len(lines), len(cases), run.returncode, run.stderr[-2000:]))
+        return 1
+    tally, undecided, bugs = {}, {}, 0
+    for number, ((text, truth), line) in enumerate(zip(cases, lines), 1):
+        answer = line.split(". ", 1)[1]
+        verdict = "P" if answer.startswith("PROVED") else "R" if answer.startswith("FALSE") else "N" if answer.startswith("NOT PROVED") else "U"
+        kind = "true" if truth else "false"
+        tally[(kind, verdict)] = tally.get((kind, verdict), 0) + 1
+        if (verdict == "P" and not truth) or (verdict == "R" and truth):
+            bugs += 1
+            print("BUG: statement %d is %s but the program says %s\n   %s" % (number, kind, answer[:90], text))
+        elif verdict in ("N", "U"):
+            undecided.setdefault(answer[:110], []).append((number, text))
+    for answer, items in undecided.items():
+        print("NOTE: %d statements not decided (%s), first is statement %d\n   %s" % (len(items), answer, items[0][0], items[0][1][:300]))
+    if "WARNING" in run.stdout:
+        bugs += 1
+        print("BUG: the program discarded a step of its own proof: %s" % [line for line in run.stdout.splitlines() if "WARNING" in line])
+    print("seed %d:" % seed, ", ".join("%s/%s=%d" % (k[0], k[1], v) for k, v in sorted(tally.items())))
+    return 1 if bugs else 0
+
+
+# ---------------------------------------------------------------- fuzz con le arcotangenti
+TRIPLES = ((3, 4, 5), (5, 12, 13), (8, 15, 17), (7, 24, 25), (20, 21, 29))
+
+
+def gauss_mul(x, y):
+    """Il prodotto degli interi di Gauss x = (a, b), cioè a + ib, e y."""
+    return x[0] * y[0] - x[1] * y[1], x[0] * y[1] + x[1] * y[0]
+
+
+def gauss_power(z, n):
+    """z^n per n >= 0; per n < 0 il coniugato di z alla -n, che ha l'argomento di z^n."""
+    if n < 0:
+        z, n = (z[0], -z[1]), -n
+    out = (1, 0)
+    for _ in range(n):
+        out = gauss_mul(out, z)
+    return out
+
+
+def coefficient_text(c, first):
+    """Il coefficiente intero c davanti a un arco, con il segno se non è il primo termine."""
+    size = "" if abs(c) == 1 else "%d" % abs(c)
+    return ("-" if c < 0 else "") + size if first else ("- " if c < 0 else "+ ") + size
+
+
+def pi_multiple_text(m, first):
+    """Il termine m pi / 2, con il segno se non è il primo termine; vuoto se m = 0 e non è il primo."""
+    q = Fraction(m, 2)
+    if q == 0:
+        return "0" if first else ""
+    size = abs(q)
+    body = "\\pi" if size == 1 else "%d\\pi" % size if size.denominator == 1 else "\\frac{%d\\pi}{2}" % size.numerator
+    return ("-" if q < 0 else "") + body if first else ("- " if q < 0 else "+ ") + body
+
+
+def oracle_holds(text):
+    """Il secondo conto: True o False se il calcolatore a intervalli decide l'uguaglianza riletta
+    dal testo, None se non la decide."""
+    try:
+        return holds(read_statement(text), {})
+    except (Unsupported, Undefined, Undecided):
+        return None
+
+
+def make_combination(rnd):
+    """(ix): ritorna (testo, verità per costruzione) di una combinazione di arcotangenti."""
+    count = rnd.choice((2, 2, 3))
+    terms = []
+    while len(terms) < count:
+        q, p = rnd.randint(1, 7), rnd.choice([v for v in range(-7, 8) if v])
+        if gcd(p, q) == 1 and abs(p) != q and all(Fraction(p, q) != Fraction(t[1], t[2]) for t in terms):
+            terms.append((rnd.choice([v for v in range(-3, 4) if v]), p, q))
+    g = (1, 0)
+    for c, p, q in terms:
+        g = gauss_mul(g, gauss_power((q, p), c))
+    a, b = g
+    left = " ".join(coefficient_text(c, i == 0) + "\\arctan\\left(%s\\right)" % frac_tex(Fraction(p, q)) for i, (c, p, q) in enumerate(terms))
+
+    # Il membro destro senza il multiplo di pi, e il multiplo, contato in mezzi pi greco: la
+    # differenza tra la combinazione e la sua parte senza pi è un multiplo esatto di pi (o di
+    # pi/2 meno pi/2 se a = 0), e il calcolatore dice quale.
+    if b != 0 and a != 0:
+        ratio, base = Fraction(b, a), 0
+    else:
+        ratio, base = None, 1 if a == 0 else 0
+    combination = exact(0)
+    for c, p, q in terms:
+        combination = add(combination, mul(exact(c), arctan(exact(Fraction(p, q)))))
+    rest = sub(combination, arctan(exact(ratio))) if ratio is not None else combination
+    halves = div(rest, div(PI_NUM, exact(2)))
+    lo, hi = bounds(halves)
+    m = int(lo.to_integral_value(rounding=ROUND_HALF_EVEN))
+    if abs(lo - m) > Decimal("1e-30") or abs(hi - m) > Decimal("1e-30") or (m - base) % 2:
+        suspect("the combination is not a multiple of pi away from its argument", left)
+        return None
+
+    # Le varianti false.
+    truth = rnd.random() < 0.5
+    if not truth:
+        spoil = rnd.choice(("turn", "turn", "sign", "coefficient"))
+        if spoil == "turn":
+            m += rnd.choice((-4, 4))
+        elif spoil == "sign" and ratio is not None:
+            ratio = -ratio
+        elif spoil == "coefficient":
+            i = rnd.randrange(len(terms))
+            c, p, q = terms[i]
+            terms[i] = (c + 1 if c != -1 else 1, p, q)
+            left = " ".join(coefficient_text(c, i == 0) + "\\arctan\\left(%s\\right)" % frac_tex(Fraction(p, q)) for i, (c, p, q) in enumerate(terms))
+        else:
+            return None
+    right = ("\\arctan\\left(%s\\right) " % frac_tex(ratio) + pi_multiple_text(m, False)).strip() if ratio is not None else pi_multiple_text(m, True)
+    return "%s = %s" % (left, right), truth
+
+
+def make_arc_value(rnd):
+    """(x): ritorna (testo, verità per costruzione) di un seno, coseno o tangente di n archi."""
+    arc = rnd.choice(("arctan", "arccos", "arcsin"))
+    if arc == "arctan":
+        q, p = rnd.randint(1, 7), rnd.choice([v for v in range(-7, 8) if v])
+        z, square, n = (q, p), p * p + q * q, rnd.choice((2, 4, -2))
+        argument, scale = Fraction(p, q), square ** (abs(n) // 2)
+    else:
+        a, b, h = rnd.choice(TRIPLES)
+        if rnd.random() < 0.5:
+            a, b = b, a
+        a = rnd.choice((a, -a))
+        z, n = ((a, b) if arc == "arccos" else (b, a)), rnd.choice((1, 2, 3, -1, -2))
+        argument, scale = Fraction(a, h), h ** abs(n)
+    x, y = gauss_power(z, abs(n))
+    if n < 0:
+        y = -y
+    function = rnd.choice(("sin", "cos", "tan"))
+    if function == "tan" and x == 0:
+        return None
+    v = Fraction(x, scale) if function == "cos" else Fraction(y, scale) if function == "sin" else Fraction(y, x)
+
+    # Le varianti false.
+    truth = rnd.random() < 0.5
+    if not truth:
+        spoil = rnd.choice(("sign", "swap", "times"))
+        if spoil == "sign" and v != 0:
+            v = -v
+        elif spoil == "swap" and function != "tan":
+            function = "sin" if function == "cos" else "cos"
+        elif spoil == "times":
+            n += 1 if n != -1 else 2
+        else:
+            return None
+    times = "" if n == 1 else "-" if n == -1 else "%d" % n
+    text = "\\%s\\left(%s\\%s\\left(%s\\right)\\right) = %s" % (function, times, arc, frac_tex(argument), frac_tex(v))
+    return text, truth
+
+
+def make_atan_case(rnd):
+    """Ritorna (testo LaTeX, verità) per un enunciato di FUZZ-ATAN, o None se il caso è scartato
+    (dopo una riga SUSPECT se i due conti non coincidono)."""
+    case = make_combination(rnd) if rnd.random() < 0.6 else make_arc_value(rnd)
+    if case is None:
+        return None
+    text, truth = case
+    again = oracle_holds(text)
+    if again is None or (truth and not again):
+        if truth:
+            suspect("a true statement is not confirmed by the interval calculator", text)
+        return None
+    if not truth and again:
+        return None
+    return text, truth
+
+
+def fuzz_atan(program, seed, count, work):
+    """Il modo fuzz-atan: genera count uguaglianze tra numeri scritte con archi, le dà al programma e
+    confronta le risposte. Ritorna 1 se c'è almeno un BUG, altrimenti 0."""
+    rnd = random.Random(seed)
+    cases = []
+    while len(cases) < count:
+        case = make_atan_case(rnd)
+        if case is not None:
+            cases.append(case)
+    path = os.path.join(work, "fuzz_trigonometry_atan_%d.tex" % seed)
+    with open(path, "w", encoding="utf-8") as out:
+        out.write("\\begin{enumerate}\n")
+        for text, _ in cases:
+            out.write("\\item \\[ %s \\]\n" % text)
+        out.write("\\end{enumerate}\n")
+    run = subprocess.run([program, path], capture_output=True, text=True, errors="replace", timeout=3600)
+    lines = [line for line in run.stdout.splitlines() if re.match(r"\s*\d+\. ", line)]
+    if len(lines) != len(cases) or run.returncode not in (0, 1) or "Sanitizer" in run.stderr or "runtime error" in run.stderr:
+        print("BUG: the program answered %d of %d statements (exit %d)\n%s" % (len(lines), len(cases), run.returncode, run.stderr[-2000:]))
+        return 1
+    tally, undecided, bugs = {}, {}, 0
+    for number, ((text, truth), line) in enumerate(zip(cases, lines), 1):
+        answer = line.split(". ", 1)[1]
+        verdict = "P" if answer.startswith("PROVED") else "R" if answer.startswith("FALSE") else "N" if answer.startswith("NOT PROVED") else "U"
+        kind = "true" if truth else "false"
+        tally[(kind, verdict)] = tally.get((kind, verdict), 0) + 1
+        if (verdict == "P" and not truth) or (verdict == "R" and truth):
+            bugs += 1
+            print("BUG: statement %d is %s but the program says %s\n   %s" % (number, kind, answer[:90], text))
+        elif verdict in ("N", "U"):
+            undecided.setdefault(answer[:110], []).append((number, text))
+    for answer, items in undecided.items():
+        print("NOTE: %d statements not decided (%s), first is statement %d\n   %s" % (len(items), answer, items[0][0], items[0][1][:300]))
+    if "WARNING" in run.stdout:
+        bugs += 1
+        print("BUG: the program discarded a step of its own proof: %s" % [line for line in run.stdout.splitlines() if "WARNING" in line])
     print("seed %d:" % seed, ", ".join("%s/%s=%d" % (k[0], k[1], v) for k, v in sorted(tally.items())))
     return 1 if bugs else 0
 
@@ -1912,6 +2724,12 @@ def main():
         return check_data(sys.argv[2])
     if len(sys.argv) == 6 and sys.argv[1] == "fuzz":
         return fuzz(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+    if len(sys.argv) == 6 and sys.argv[1] == "fuzz-parameters":
+        return fuzz_parameters(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+    if len(sys.argv) == 6 and sys.argv[1] == "fuzz-arcs":
+        return fuzz_arcs(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+    if len(sys.argv) == 6 and sys.argv[1] == "fuzz-atan":
+        return fuzz_atan(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
     print(__doc__.split("\n\n")[1])
     return 2
 

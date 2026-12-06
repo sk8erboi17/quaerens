@@ -794,7 +794,7 @@ def run_checker(texts, name):
     result = subprocess.run([CHECKER, path], capture_output=True, text=True)
     answers = {}
     for line in result.stdout.splitlines():
-        m = re.match(r"\s*(\d+)\. (ACCETTATO|RESPINTO|NON CONTROLLABILE)", line)
+        m = re.match(r"\s*(\d+)\. (ACCEPTED|REJECTED|CANNOT CHECK)", line)
         if m:
             answers[int(m.group(1)) - 1] = m.group(2)
     return [answers.get(i, "?") for i in range(len(texts))]
@@ -834,7 +834,7 @@ def main():
     tally = {}
     for text, answer in zip(mutants, answers):
         tally[answer] = tally.get(answer, 0) + 1
-        if answer != "ACCETTATO":
+        if answer != "ACCEPTED":
             continue
         try:
             truth = judge(text)

@@ -61,12 +61,12 @@ def main():
     with open(os.path.join(work, "results_%d.log" % seed), "w", encoding="utf-8") as out:
         out.write(run.stdout + run.stderr)
     lines = [line for line in run.stdout.splitlines() if re.match(r"\s*\d+\. ", line)]
-    if run.returncode not in (0, 1) or len(lines) != len(cases) or "ATTENZIONE" in run.stdout:
+    if run.returncode not in (0, 1) or len(lines) != len(cases) or "WARNING" in run.stdout:
         print("BUG: expected %d verdicts, got %d (exit %d)" % (len(cases), len(lines), run.returncode))
         return 1
     bugs = 0
     for i, ((text, truth), line) in enumerate(zip(cases, lines), 1):
-        expected = "DIMOSTRATO" if truth else "FALSO"
+        expected = "PROVED" if truth else "FALSE"
         verdict = line.split(". ", 1)[1]
         if not verdict.startswith(expected):
             bugs += 1

@@ -15,6 +15,13 @@
 - Statements joined by `\land` are proved one part at a time, and n-th derivatives also work inside a quantifier.
 - Inequalities proved by induction carry a certificate the standalone checker accepts: 31 of the 42 in the tests.
 
+06 / 12 / 2026 - A second engine, Quaerens CS (`cs.c`), proves Hoare triples about programs written in its own small language: each verification condition is proved by Quaerens Math with a checked certificate, and a false triple is refuted by an exact run.
+
+- The common foundations of the two engines (errors, memory, exact numbers) live in `core.c`. Build the new engine with `cc -std=c11 -O2 -o quaerens-cs cs.c`.
+- New decision rules, with certificates where the checker's language reaches: linear arithmetic over several letters, quadratic forms, maps declared without a rule, integer quotient, remainder and xor.
+- The PDFs show every intermediate step, each re-checked: integrals, limits, derivatives, function studies, linear systems, matrices, exponentials, logarithms and trigonometry.
+- New textbook exercises: finite and permutation groups, mathematical statistics and real analysis. 190 of 191 tests pass.
+
 A prover and solver for mathematical statements written in LaTeX, in dependency-free C: it reads the statements, proves or solves them with the sign table, and re-checks its results. An independent checker verifies proofs covered by its certificate language.
 It produces a `.tex`/PDF document with proofs, solutions and plots (drawn by a small matplotlib rewritten in C), backed by tests and fuzz scripts that keep it from ever proving a falsehood.
 

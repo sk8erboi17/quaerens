@@ -273,7 +273,7 @@ def check_with_checker(checker, cases):
         return
     tally = {}
     for (e, names, bad), answer in zip(plain, lines):
-        kind = "accepted" if answer.startswith("ACCETTATO") else "rejected" if answer.startswith("RESPINTO") else "unsupported"
+        kind = "accepted" if answer.startswith("ACCEPTED") else "rejected" if answer.startswith("REJECTED") else "unsupported"
         key = ("valid" if bad is None else "invalid", kind)
         tally[key] = tally.get(key, 0) + 1
         problem = None
@@ -317,14 +317,14 @@ def main():
     tally = {}
     for number, ((e, names, bad), line) in enumerate(zip(cases, lines), 1):
         text = line.split(". ", 1)[1]
-        verdict = "P" if text.startswith("DIMOSTRATO") else "R" if text.startswith("FALSO") else "N" if text.startswith("NON DIMOSTRATO") else "U"
+        verdict = "P" if text.startswith("PROVED") else "R" if text.startswith("FALSE") else "N" if text.startswith("NOT PROVED") else "U"
         key = ("valid" if bad is None else "invalid", verdict)
         tally[key] = tally.get(key, 0) + 1
         problem = None
         if verdict == "P" and bad is not None:
             problem = "BUG: proved, but it fails for %s" % dict((k, sorted(v)) for k, v in bad.items())
         elif verdict == "R":
-            detail = text.split("controesempio ", 1)[1] if "controesempio " in text else ""
+            detail = text.split("counterexample ", 1)[1] if "counterexample " in text else ""
             env = parse_model(detail, names)
             universe = frozenset().union(*env.values()) | frozenset([98, 99])
             if holds(e, env, universe):

@@ -14,8 +14,10 @@ Da quelli veri ricava varianti insidiose: un valore iniziale o un
 coefficiente della regola ritoccato, una formula giusta solo nei primi 2, 3,
 7 o 13 termini, n scambiato con n + 1, una stima stretta di pochissimo, il
 verso di una monotonia rovesciato, un punto di partenza dall'altra parte del
-limite. Metà degli enunciati è scritta a parole ("Let ... Then ..."), l'altra
-metà in formula, con \\implies.
+limite. Ogni enunciato è scritto in formula: i valori iniziali e la regola,
+sotto il suo quantificatore, implicano le tesi, sotto il loro. Metà degli
+enunciati scrive i quantificatori su \\mathbb{N}_{0} con la guardia n \\ge q,
+metà su \\mathbb{N}_{0} o \\mathbb{N} senza guardia, dove si può.
 
 L'oracolo non usa il programma: calcola i termini uno dopo l'altro dalla
 regola, con le frazioni esatte dove la regola è razionale e con 300 cifre
@@ -324,22 +326,28 @@ def number(v):
     return str(v.numerator) if v.denominator == 1 else r"\frac{%d}{%d}" % (v.numerator, v.denominator)
 
 
-def write(case, words):
-    """L'\\item dell'enunciato: a parole oppure in formula."""
+def quantified(low, body, plain):
+    """body sotto il suo quantificatore, dal primo intero low in su. Con
+    plain, \\mathbb{N}_{0} o \\mathbb{N} senza guardia quando low è 0 o 1;
+    altrimenti \\mathbb{N}_{0} con la guardia n \\ge low, o \\mathbb{Z} se low
+    è negativo: il lettore delle ricorrenze (21b) non lo accetta, e
+    l'enunciato non va dimostrato."""
+    if plain and low in (0, 1):
+        return r"\forall n \in %s\ \left(%s\right)" % (r"\mathbb{N}_{0}" if low == 0 else r"\mathbb{N}", body)
+    return r"\forall n \in %s\ (n \ge %d \implies %s)" % (r"\mathbb{Z}" if low < 0 else r"\mathbb{N}_{0}", low, body)
+
+
+def write(case, plain):
+    """L'\\item dell'enunciato, in formula. La regola vale dal primo n per cui
+    il suo termine più basso è il primo valore iniziale, salvo che la
+    variante "since" la faccia partire più in là."""
     first, shift = case["first"], case["shift"]
-    low = shift - len(case["inits"]) if not case.get("ill") else min(spread(case["rule"]))
     givens = ["a_{%d} = %s" % (first + j, number(v)) for j, v in enumerate(case["inits"])]
-    givens.append("a_{n%s} = %s" % ("" if shift == 0 else " + %d" % shift, tex(case["rule"])))
-    claims = ["%s %s %s" % (tex(l), r, tex(h)) for l, r, h in case["claims"]]
-    since = case.get("since")
-    if words:
-        text = "Let " + ", ".join("$%s$" % g for g in givens[:-1]) + " and $%s$" % givens[-1]
-        text += (" for $n\\ge %d$" % since if since is not None else "") + ". Then "
-        text += " and ".join("$%s$" % c for c in claims)
-        return "\\item %s for every integer $n\\ge %d$.\n" % (text, case["base"])
-    if since is not None:
-        givens.append("n \\ge %d" % since)
-    return "\\item \\[ %s \\implies %s \\] for every integer $n\\ge %d$.\n" % (", ".join(givens), " \\land ".join(claims), case["base"])
+    since = case.get("since", first - min(spread(case["rule"])))
+    rule = "a_{n%s} = %s" % ("" if shift == 0 else " + %d" % shift, tex(case["rule"]))
+    givens.append(quantified(since, rule, plain))
+    claims = " \\land ".join("%s %s %s" % (tex(l), r, tex(h)) for l, r, h in case["claims"])
+    return "\\item $\\displaystyle %s \\implies %s$\n" % (" \\land ".join(givens), quantified(case["base"], claims, plain))
 
 
 def main():
@@ -353,8 +361,8 @@ def main():
     path = os.path.join(WORK, "fuzz_recurrences_%d.tex" % SEED)
     with open(path, "w", encoding="utf-8") as out:
         out.write("\\begin{enumerate}\n")
-        for case, words in cases:
-            out.write(write(case, words))
+        for case, plain in cases:
+            out.write(write(case, plain))
         out.write("\\end{enumerate}\n")
     run = subprocess.run([MR, path], capture_output=True, text=True, timeout=3600)
     lines = [l for l in run.stdout.splitlines() if re.match(r"\s*\d+\. ", l)]
@@ -362,9 +370,9 @@ def main():
         print("BUG: the program answered %d of %d statements (exit %d)\n%s" % (len(lines), len(cases), run.returncode, run.stderr[-2000:]))
         return
     tally = {}
-    for index, ((case, words), line) in enumerate(zip(cases, lines), 1):
+    for index, ((case, plain), line) in enumerate(zip(cases, lines), 1):
         text = line.split(". ", 1)[1]
-        verdict = "P" if text.startswith("DIMOSTRATO") else "R" if text.startswith("FALSO") else "N" if text.startswith("NON DIMOSTRATO") else "U"
+        verdict = "P" if text.startswith("PROVED") else "R" if text.startswith("FALSE") else "N" if text.startswith("NOT PROVED") else "U"
         truth, where = oracle(case)
         if case["base"] < case["first"] and truth != "ill-posed":
             truth = "ill-posed"
@@ -375,13 +383,13 @@ def main():
         elif verdict == "P" and truth != "true":
             problem = "BUG: proved, but the statement is %s%s" % (truth, "" if where is None else " at index %d" % where)
         elif verdict == "R":
-            w = int(re.search(r"= (-?\d+)$", text).group(1))
+            w = int(re.search(r"= (-?\d+)(?:;|$)", text).group(1))
             if truth == "true" or truth == "ill-posed" or (truth == "false" and w < where):
                 problem = "BUG: refuted at n = %d, but the oracle finds the claims true there" % w
         elif verdict in "NU" and truth == "true":
             problem = "NOTE: true wherever the oracle computed it, but not proved"
         if problem:
-            print("%s\n   %d [%s]: %s" % (problem, index, text[:70], write(case, words).strip()[:400]))
+            print("%s\n   %d [%s]: %s" % (problem, index, text[:70], write(case, plain).strip()[:400]))
     print("seed %d:" % SEED, ", ".join("%s/%s=%d" % (k[0], k[1], v) for k, v in sorted(tally.items())))
 
 

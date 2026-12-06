@@ -10,7 +10,10 @@ aggiunto, la variabile spostata, l'indice di una radice, l'ordine o il caso
 base, un estremo, gli estremi scambiati, il valore; e due alterazioni
 "plausibili": x al posto di 2x da tutte e due le parti, e per un integrale
 un altro intervallo con il valore F(b') - F(a') scritto apposta, che solo il
-controllo dell'intervallo può fermare. Il verificatore li
+controllo dell'intervallo può fermare; e per una derivata prima "everywhere"
+aggiunto all'ordine, o tolto, che solo il controllo delle ipotesi di 13g può
+fermare; e per un global-integral con la voce "positive" o "nonzero" la
+dichiarazione tolta, o spostata sulla variabile. Il verificatore li
 controlla tutti, e per ognuno che ACCETTA l'oracolo decide da sé se ciò che il
 certificato afferma è vero.
 
@@ -22,13 +25,20 @@ Taylor, l'arcotangente dimezzando l'angolo), e
     di ordine k di F, con passo h = 10^-30 e 40 + 30 k cifre (l'errore del
     troncamento è circa h^2, quello degli arrotondamenti 10^-40), in punti
     razionali a caso in cui F è definita in tutto lo schema e G in x; per una
-    derivata n-esima con n dal caso base a tre ordini dopo;
+    derivata n-esima con n dal caso base a tre ordini dopo; con "order 1
+    everywhere" (13g) anche negli zeri degli argomenti dei valori assoluti
+    di F tra -20 e 20, trovati con la bisezione, dove il rapporto
+    incrementale da destra e quello da sinistra (non la differenza
+    centrale, che in un punto angoloso fa la media) devono valere G;
   - per una primitiva fa lo stesso con k = 1;
   - per un integrale controlla che f e F siano definite in 101 punti di
     [a, b], estremi compresi, e nei multipli di 1/12 che vi cadono, che
     F' = f in cinque punti, e confronta il valore con la formula di
     Gauss-Legendre a 10 nodi su 64 e su 128 parti.
-Le altre lettere (i parametri) prendono valori razionali a caso.
+Le altre lettere (i parametri) prendono valori razionali a caso; quelle che
+un global-integral dichiara positive (voce "positive") solo valori positivi,
+quelle che dichiara diverse da zero (voce "nonzero") solo valori non nulli,
+perché il teorema del certificato parla solo di quelli.
 
 BUG: il verificatore ha accettato un certificato che afferma il falso (o un
 certificato del motore, non alterato, che l'oracolo smentisce).
@@ -88,7 +98,7 @@ def show(node):
     return node if isinstance(node, str) else "(" + " ".join(show(x) for x in node) + ")"
 
 
-VOICES = ["variable", "order", "lower", "upper", "function", "derivative", "integrand", "primitive", "value"]
+VOICES = ["variable", "positive", "nonzero", "order", "lower", "upper", "function", "derivative", "integrand", "primitive", "value"]
 
 
 def read_certificate(block):
@@ -105,6 +115,10 @@ def read_certificate(block):
 
 def write_certificate(v):
     out = ["certificate " + v["kind"], "variable " + v["variable"]]
+    if v.get("positive"):
+        out.append("positive " + v["positive"])
+    if v.get("nonzero"):
+        out.append("nonzero " + v["nonzero"])
     if v["kind"] == "derivative":
         out += ["order " + v["order"], "function " + v["function"], "derivative " + v["derivative"]]
     else:
@@ -217,7 +231,7 @@ def evaluate(node, env, x, regular):
             return Decimal(int(node))
         if node in env:
             return env[node]
-        raise Unknown("lettera senza valore: " + node)
+        raise Unknown("letter without a value: " + node)
     op, args = node[0], node[1:]
     if op == "pi":
         return pi_value()
@@ -294,7 +308,7 @@ def evaluate(node, env, x, regular):
         for k in range(2, int(vals[0]) + 1):
             result *= k
         return result
-    raise Unknown("parola sconosciuta all'oracolo: " + op)
+    raise Unknown("word unknown to the oracle: " + op)
 
 
 def binomial(k, j):
@@ -339,6 +353,74 @@ def parameters(v):
     return sorted(letters)
 
 
+def kinks(function, env, x):
+    """Gli zeri degli argomenti dei valori assoluti di function tra -20 e 20:
+    i punti della griglia di passo 1/8 in cui un argomento vale zero, e un
+    punto per ogni cambio di segno tra due punti vicini, con la bisezione."""
+    out = []
+    arguments = [node[1] for _, node in subtrees(function) if not isinstance(node, str) and node[0] == "abs"]
+    for u in arguments:
+        def at(t):
+            inner = dict(env)
+            inner[x] = t
+            return evaluate(u, inner, x, False)
+        grid = [Decimal(k) / 8 for k in range(-160, 161)]
+        values = []
+        for t in grid:
+            try:
+                values.append(at(t))
+            except (Undefined, ArithmeticError):
+                values.append(None)
+        for t, a, t2, b in zip(grid, values, grid[1:], values[1:]):
+            if a == 0:
+                out.append(t)
+            if a is None or b is None or a * b >= 0:
+                continue
+            low, high = t, t2
+            for _ in range(200):
+                middle = (low + high) / 2
+                m = at(middle)
+                if m == 0:
+                    low = high = middle
+                    break
+                if (m > 0) == (a > 0):
+                    low = middle
+                else:
+                    high = middle
+            out.append((low + high) / 2)
+    return out
+
+
+def judge_kinks(v, function, claim):
+    """Per una derivata prima "everywhere": in ogni zero di un argomento di un
+    valore assoluto F è definita, e i due rapporti incrementali unilaterali
+    tendono a G. Falso con il punto, se no."""
+    x = v["variable"]
+    for _ in range(2):
+        env = {p: Decimal(rnd.randint(-9, 9) or 1) / rnd.choice([2, 3, 5]) for p in parameters(v)}
+        with localcontext() as c:
+            c.prec = 80
+            for point in kinks(function, env, x):
+                h = Decimal(10) ** -20
+                inner = dict(env)
+                values = []
+                try:
+                    for t in (point - h, point, point + h):
+                        inner[x] = t
+                        values.append(evaluate(function, inner, x, False))
+                    inner[x] = point
+                    expected = evaluate(claim, inner, x, False)
+                except Undefined:
+                    return False, "%s = %s is a zero of an absolute value where an expression is not defined" % (x, point)
+                except ArithmeticError:
+                    continue
+                for side in ((values[2] - values[1]) / h, (values[1] - values[0]) / h):
+                    size = 1 + max(abs(side), abs(expected))
+                    if abs(side - expected) > Decimal(10) ** -6 * size:
+                        return False, "%s = %s, a one-sided difference quotient is %s and the derivative claimed %s" % (x, point, side, expected)
+    return True, ""
+
+
 def judge_derivative_like(v, function, claim, orders, letter):
     """Vero se in ogni punto valido F^(k) = G; Unknown se non c'è nessun punto da guardare."""
     x = v["variable"]
@@ -364,14 +446,14 @@ def judge_derivative_like(v, function, claim, orders, letter):
                     defined += 1
                     agreement = compare(found, expected)
                 if agreement < 0:
-                    return False, "%s = %s, %s" % (x, point, "ordine %d" % k)
+                    return False, "%s = %s, %s" % (x, point, "order %d" % k)
                 seen += agreement > 0
                 if agreement > 0:
                     break
     if not defined:
-        raise Vacuous("nessun punto in cui le due espressioni siano definite insieme")
+        raise Vacuous("no point where both expressions are defined")
     if not seen:
-        raise Unknown("i numeri non bastano a confrontare le due espressioni")
+        raise Unknown("the numbers do not suffice to compare the two expressions")
     return True, ""
 
 
@@ -425,7 +507,7 @@ def judge_integral(v, env):
             a, b = evaluate(tree(v["lower"]), env, x, False), evaluate(tree(v["upper"]), env, x, False)
             value = evaluate(tree(v["value"]), env, x, False)
         except Undefined:
-            return False, "un estremo o il valore non è un numero"
+            return False, "an endpoint or the value is not a number"
         low, high = min(a, b), max(a, b)
         # 101 punti in fila, e i multipli di 1/12 tra gli estremi, dove
         # cadono di solito i poli delle funzioni dei test.
@@ -436,7 +518,7 @@ def judge_integral(v, env):
                 evaluate(f, {**env, x: point}, x, False)
                 evaluate(F, {**env, x: point}, x, True)
             except Undefined:
-                return False, "f o F non è definita in %s = %s, dentro l'intervallo" % (x, point)
+                return False, "f or F is not defined at %s = %s, inside the interval" % (x, point)
     for i in range(5):
         point = low + (high - low) * Decimal(rnd.randint(1, 99)) / 100
         with localcontext() as c:
@@ -451,21 +533,22 @@ def judge_integral(v, env):
         coarse, fine = quadrature(f, env, x, a, b, 64), quadrature(f, env, x, a, b, 128)
         size = 1 + abs(fine)
         if abs(coarse - fine) > Decimal(10) ** -12 * size:
-            raise Unknown("la quadratura non converge abbastanza")
+            raise Unknown("the quadrature does not converge enough")
         gap = abs(value - fine)
         if gap > Decimal(10) ** -6 * size:
-            return False, "il valore %s non è l'integrale %s" % (value, fine)
+            return False, "the value %s is not the integral %s" % (value, fine)
         if gap > Decimal(10) ** -10 * size:
-            raise Unknown("valore e quadratura troppo vicini per dire")
+            raise Unknown("value and quadrature too close to tell")
     return True, ""
 
 
 def judge(v):
     """(vero, perché): ciò che il certificato v afferma, deciso dall'oracolo."""
     if v["kind"] in ("integral", "global-integral"):
-        letters = parameters(v)
+        letters, positive, nonzero = parameters(v), v.get("positive", "").split(), v.get("nonzero", "").split()
         for _ in range(3 if letters else 1):
-            env = {p: random_point() for p in letters}
+            env = {p: abs(random_point()) or Decimal(1) if p in positive else (random_point() or Decimal(-1)) if p in nonzero
+                   else random_point() for p in letters}
             match, why = judge_integral(v, env)
             if not match:
                 return False, f"{why} ({env})"
@@ -473,6 +556,11 @@ def judge(v):
     if v["kind"] == "antiderivative":
         return judge_derivative_like(v, tree(v["primitive"]), tree(v["integrand"]), [(1, 0)], None)
     order = v["order"].split()
+    if order[-1] == "everywhere":
+        truth = judge_kinks(v, tree(v["function"]), tree(v["derivative"]))
+        if not truth[0]:
+            return truth
+        order = order[:-1]
     if len(order) == 1:
         k = int(order[0])
         return judge_derivative_like(v, tree(v["function"]), tree(v["derivative"]), [(k, 0)], None)
@@ -531,9 +619,13 @@ BOUNDS = ["-3", "-2", "-1", "0", "1", "2", "3", "4", "5", "(/ 1 2)", "(/ -1 2)",
 def alter(v):
     v = dict(v)
     x = v["variable"]
-    choices = ["integrand", "primitive", "both"] if v["kind"] != "derivative" else ["function", "derivative", "order", "both"]
+    choices = ["integrand", "primitive", "both"] if v["kind"] != "derivative" else ["function", "derivative", "order", "both", "everywhere"]
     if v["kind"] in ("integral", "global-integral"):
         choices += ["value", "lower", "upper", "swap", "move", "move"]
+    if v.get("positive"):
+        choices += ["positive"]
+    if v.get("nonzero"):
+        choices += ["nonzero"]
     what = rnd.choice(choices)
     if what == "both":
         # x -> 2x da tutte e due le parti: la derivata di F(2x) è 2 F'(2x).
@@ -546,15 +638,32 @@ def alter(v):
         v["lower"], v["upper"] = rnd.sample(BOUNDS, 2)
         F = tree(v["primitive"])
         v["value"] = show(["-", substitute(F, x, tree(v["upper"])), substitute(F, x, tree(v["lower"]))])
+    elif what == "everywhere":
+        # "everywhere" aggiunto a una derivata prima, o tolto.
+        words = v["order"].split()
+        if words[-1] == "everywhere":
+            words.pop()
+        elif len(words) == 1:
+            words.append("everywhere")
+        v["order"] = " ".join(words)
     elif what == "order":
         words = v["order"].split()
-        if len(words) == 1:
+        if words[-1] == "everywhere":
+            words[0] = str(max(0, int(words[0]) + rnd.choice([1, -1])))
+        elif len(words) == 1:
             words[0] = str(max(0, int(words[0]) + rnd.choice([1, -1])))
         else:
             words[2] = str(max(0, int(words[2]) + rnd.choice([1, -1])))
         v["order"] = " ".join(words)
     elif what == "swap":
         v["lower"], v["upper"] = v["upper"], v["lower"]
+    elif what == "positive":
+        # La dichiarazione tolta (il teorema torna su tutti i reali), o la
+        # variabile dichiarata positiva (il verificatore deve respingerla).
+        v["positive"] = rnd.choice(["", x])
+    elif what == "nonzero":
+        # Come sopra: la dichiarazione tolta, o spostata sulla variabile.
+        v["nonzero"] = rnd.choice(["", x])
     else:
         v[what] = show(alter_tree(tree(v[what]), x))
     return v
@@ -569,7 +678,7 @@ def run_checker(texts, name):
     result = subprocess.run([CHECKER, path], capture_output=True, text=True)
     answers = {}
     for line in result.stdout.splitlines():
-        m = re.match(r"\s*(\d+)\. (ACCETTATO|RESPINTO|NON CONTROLLABILE)", line)
+        m = re.match(r"\s*(\d+)\. (ACCEPTED|REJECTED|CANNOT CHECK)", line)
         if m:
             answers[int(m.group(1)) - 1] = m.group(2)
     return [answers.get(i, "?") for i in range(len(texts))]
@@ -610,7 +719,7 @@ def main():
     tally = {}
     for v, text, answer in zip(mutants, texts, run_checker(texts, "mutants_%d.cert" % SEED)):
         tally[answer] = tally.get(answer, 0) + 1
-        if answer != "ACCETTATO":
+        if answer != "ACCEPTED":
             continue
         try:
             truth, why = judge(v)

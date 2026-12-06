@@ -19,10 +19,11 @@ nessuna differenza cambia segno, quindi C ha lo stesso valore in ogni intero,
 e basta provare gli interi fino a lì, più uno per parte.
 
 inductions genera "per ogni n" con un confronto tra potenze, fattoriali,
-somme e polinomi, scritto in due modi: con il quantificatore, a volte con
-l'ipotesi n \\ge b o n > b, e in prosa, "\\[ C \\] per ogni intero $n \\ge b$".
-Le due forme devono avere lo stesso esito quando lo hanno tutte e due
-(DIMOSTRATO o FALSO). L'oracolo calcola C con i numeri esatti per gli n dal
+somme e polinomi, scritto in due modi: con un insieme qualsiasi tra Z, N e
+N0, a volte con l'ipotesi n \\ge b o n > b, e nella forma più semplice,
+\\forall n \\in \\mathbb{N}_{0}\\ (C), \\forall n \\in \\mathbb{N}\\ (C) o
+\\forall n \\in \\mathbb{N}\\ (n \\ge b \\implies C). Le due forme devono avere
+lo stesso esito quando lo hanno tutte e due (PROVED o FALSE). L'oracolo calcola C con i numeri esatti per gli n dal
 caso base in su, fino a WINDOW valori: un DIMOSTRATO con un n che lo smentisce
 lì è un BUG, e così un controesempio che non lo è o non sta nell'insieme.
 
@@ -86,17 +87,17 @@ def run(path, count):
     if len(lines) != count or result.returncode not in (0, 1):
         print("BUG: the program answered %d of %d statements (exit %d)\n%s" % (len(lines), count, result.returncode, result.stderr[-2000:]))
         sys.exit(1)
-    if "ATTENZIONE" in result.stdout:
-        print("BUG: a step failed its independent check: %s" % [l for l in result.stdout.splitlines() if "ATTENZIONE" in l][0])
+    if "WARNING" in result.stdout:
+        print("BUG: a step failed its independent check: %s" % [l for l in result.stdout.splitlines() if "WARNING" in l][0])
     return lines
 
 
 def outcome(text):
-    return "P" if text.startswith("DIMOSTRATO") else "R" if text.startswith("FALSO") else "N" if text.startswith("NON DIMOSTRATO") else "U"
+    return "P" if text.startswith("PROVED") else "R" if text.startswith("FALSE") else "N" if text.startswith("NOT PROVED") else "U"
 
 
 def counterexample(text):
-    found = re.search(r"controesempio n = (-?\d+)", text)
+    found = re.search(r"counterexample n = (-?\d+)", text)
     return int(found.group(1)) if found else None
 
 
@@ -180,7 +181,7 @@ def orders():
             # Il controesempio di "per ogni" non soddisfa C, quello di "non esiste" sì.
             if (low is not None and x < low) or x in holes or order_condition(case, x) == every:
                 problem = "BUG: n = %d is not a counterexample" % x
-        elif verdict in ("P", "R") and "certificato verificato" not in text and any(a[1] not in ("=", r"\neq") for a in case[3]):
+        elif verdict in ("P", "R") and "certificate checked" not in text and any(a[1] not in ("=", r"\neq") for a in case[3]):
             problem = "NOTE: decided without an accepted certificate (%s)" % text[:80]
         elif verdict in ("N", "U"):
             problem = "NOTE: not decided (%s)" % text[:100]
@@ -214,7 +215,7 @@ def make_induction():
 
 
 def induction_forms(case):
-    """Le due scritture e il caso base: (formale, prosa, caso base, primo elemento dell'insieme)."""
+    """Le due scritture e il caso base: (una forma qualsiasi, la forma più semplice, caso base)."""
     left, relation, right, form, b = case
     claim = "%s %s %s" % (left[0], relation, right[0])
     sets = [(r"\mathbb{N}", 1), (r"\mathbb{N}_{0}", 0), (r"\mathbb{Z}", None)]
@@ -225,7 +226,11 @@ def induction_forms(case):
         formal, base = r"\forall n \in %s\ (n > %d \implies %s)" % (name, b - 1, claim), max(b, low if low is not None else b)
     else:
         formal, base = r"\forall n \in %s\ (n \ge %d \implies %s)" % (name, b, claim), max(b, low if low is not None else b)
-    return formal, r"\[ %s \] per ogni intero $n \ge %d$." % (claim, base), base
+    if base in (0, 1):
+        plain = r"\forall n \in %s\ (%s)" % (r"\mathbb{N}_{0}" if base == 0 else r"\mathbb{N}", claim)
+    else:
+        plain = r"\forall n \in \mathbb{N}\ (n \ge %d \implies %s)" % (base, claim)
+    return formal, plain, base
 
 
 def induction_holds(case, n):
@@ -237,13 +242,13 @@ def inductions():
     cases = [make_induction() for _ in range(COUNT)]
     forms = [induction_forms(case) for case in cases]
     formal_path = os.path.join(WORK, "fuzz_formal_inductions_%d.tex" % SEED)
-    prose_path = os.path.join(WORK, "fuzz_prose_inductions_%d.tex" % SEED)
+    plain_path = os.path.join(WORK, "fuzz_plain_inductions_%d.tex" % SEED)
     write(formal_path, ["$\\displaystyle %s$" % f[0] for f in forms])
-    write(prose_path, [f[1] for f in forms])
+    write(plain_path, ["$\\displaystyle %s$" % f[1] for f in forms])
     tally = {}
-    for number, (case, (formal, _, base), text, prose) in enumerate(zip(cases, forms, run(formal_path, len(cases)), run(prose_path, len(cases))), 1):
+    for number, (case, (formal, _, base), text, plain) in enumerate(zip(cases, forms, run(formal_path, len(cases)), run(plain_path, len(cases))), 1):
         failing = next((n for n in range(base, base + WINDOW) if not induction_holds(case, n)), None)
-        verdict, other = outcome(text), outcome(prose)
+        verdict, other = outcome(text), outcome(plain)
         tally[(failing is None, verdict)] = tally.get((failing is None, verdict), 0) + 1
         problem = None
         if verdict == "P" and failing is not None:
@@ -252,8 +257,8 @@ def inductions():
             x = counterexample(text)
             if x < base or induction_holds(case, x):
                 problem = "BUG: n = %d is not a counterexample" % x
-        if not problem and verdict in ("P", "R") and other in ("P", "R") and (verdict != other or counterexample(text) != counterexample(prose)):
-            problem = "MISMATCH: formal %s, prose %s" % (text[:70], prose[:70])
+        if not problem and verdict in ("P", "R") and other in ("P", "R") and (verdict != other or counterexample(text) != counterexample(plain)):
+            problem = "MISMATCH: %s, in the plain form %s" % (text[:70], plain[:70])
         if problem:
             print("%s\n   %d: %s" % (problem, number, formal))
     print("inductions seed %d:" % SEED, ", ".join("%s/%s=%d" % ("holds" if k[0] else "fails", k[1], v) for k, v in sorted(tally.items())))

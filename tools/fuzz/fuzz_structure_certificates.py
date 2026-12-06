@@ -471,7 +471,7 @@ def main():
     for number, (mutant, answer) in enumerate(zip(mutants, answers), 1):
         verdict = answer.split(". ", 1)[1].split(":")[0]
         stats[verdict] = stats.get(verdict, 0) + 1
-        if verdict != "ACCETTATO":
+        if verdict != "ACCEPTED":
             continue
         try:
             problem = judge(mutant)

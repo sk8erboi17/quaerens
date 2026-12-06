@@ -112,13 +112,13 @@ def main():
     with open(os.path.join(work, "results_%d.log" % seed), "w", encoding="utf-8") as out:
         out.write(result.stdout + result.stderr)
     lines = [s for s in result.stdout.splitlines() if re.match(r"\s*\d+\. ", s)]
-    if result.returncode not in (0, 1) or len(lines) != count or "ATTENZIONE" in result.stdout:
+    if result.returncode not in (0, 1) or len(lines) != count or "WARNING" in result.stdout:
         print("BUG: expected %d verdicts, got %d (exit %d)" % (count, len(lines), result.returncode))
         return 1
     bugs = unknown = saturation = 0
     for i, ((text, truth), answer) in enumerate(zip(cases, lines), 1):
-        proved, refuted = "DIMOSTRATO" in answer and "NON DIMOSTRATO" not in answer, "FALSO" in answer
-        saturation += "per saturazione" in answer
+        proved, refuted = "PROVED" in answer and "NOT PROVED" not in answer, "FALSE" in answer
+        saturation += "by clause saturation" in answer
         unknown += not proved and not refuted
         if (proved and not truth) or (refuted and truth):
             print("BUG %d: oracle=%s, answer=%s\n%s" % (i, truth, answer.strip(), text))

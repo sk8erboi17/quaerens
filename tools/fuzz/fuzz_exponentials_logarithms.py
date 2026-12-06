@@ -1843,7 +1843,7 @@ def check_solution(answer, breaks, cells):
     # Una radice senza scrittura ha un nome, e il programma dice tra quali numeri sta: l'oracolo, che
     # conosce tutti i punti di rottura, deve trovarne lì uno solo, ed è quello.
     names = {}
-    for m in re.finditer(r"(r_\{\d+\}) è la radice di .*? tra (-?\d+(?:/\d+)?) e (-?\d+(?:/\d+)?)", answer):
+    for m in re.finditer(r"(r_\{\d+\}) is the root of .*? between (-?\d+(?:/\d+)?) and (-?\d+(?:/\d+)?)", answer):
         low, high = TOP.fraction(Fraction(m.group(2))), TOP.fraction(Fraction(m.group(3)))
         inside = [p for p in breaks if compare(p.interval, low) > 0 and compare(p.interval, high) < 0]
         if len(inside) != 1:
@@ -1879,8 +1879,8 @@ def fuzz(program, seed, count, work):
     tally, undecided = {}, {}
     for number, ((text, true, generator, breaks, cells), line) in enumerate(zip(cases, lines), 1):
         answer = line.split(". ", 1)[1]
-        verdict = ("P" if answer.startswith("DIMOSTRATO") else "R" if answer.startswith("FALSO") else "S" if answer.startswith("RISOLTO")
-                   else "N" if answer.startswith("NON DIMOSTRATO") else "U")
+        verdict = ("P" if answer.startswith("PROVED") else "R" if answer.startswith("FALSE") else "S" if answer.startswith("SOLVED")
+                   else "N" if answer.startswith("NOT PROVED") else "U")
         kind = "solve" if true is None else "true" if true else "false"
         tally[(generator, kind, verdict)] = tally.get((generator, kind, verdict), 0) + 1
         if true is None and verdict == "S":
@@ -1899,8 +1899,8 @@ def fuzz(program, seed, count, work):
     for (generator, reason), found in sorted(undecided.items()):
         print("NOTE: %d statements of %s not decided (%s), for example statement %d\n   %s"
               % (len(found), generator, reason, found[0][0], found[0][1][:300]))
-    if "ATTENZIONE" in run.stdout:
-        print("BUG: the program discarded a step of its own proof: %s" % [l for l in run.stdout.splitlines() if "ATTENZIONE" in l])
+    if "WARNING" in run.stdout:
+        print("BUG: the program discarded a step of its own proof: %s" % [l for l in run.stdout.splitlines() if "WARNING" in l])
     print("seed %d:" % seed, ", ".join("%s/%s/%s=%d" % (k[0], k[1], k[2], v) for k, v in sorted(tally.items())))
 
 

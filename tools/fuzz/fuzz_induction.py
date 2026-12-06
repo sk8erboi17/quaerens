@@ -474,7 +474,7 @@ def main():
     tally = {}
     for number, ((lhs, rhs), line) in enumerate(zip(cases, lines), 1):
         text = line.split(". ", 1)[1]
-        verdict = "P" if text.startswith("DIMOSTRATO") else "R" if text.startswith("FALSO") else "N" if text.startswith("NON DIMOSTRATO") else "U"
+        verdict = "P" if text.startswith("PROVED") else "R" if text.startswith("FALSE") else "N" if text.startswith("NOT PROVED") else "U"
         ok, where, defined = truth(lhs, rhs)
         gap = first_undefined(lhs, rhs, 1)
         key = ("false" if not ok else "undefined later" if gap else "true", verdict)
@@ -491,7 +491,7 @@ def main():
             elif gap_from_base:
                 problem = "BUG: proved from n >= %d, but the statement is not defined at n = %d" % (base, gap_from_base)
         elif verdict == "R":
-            w = int(re.search(r"= (-?\d+)$", text).group(1))
+            w = int(re.search(r"= (-?\d+)(?:;|$)", text).group(1))
             differs, _, was_defined = truth(lhs, rhs, w, w)
             if differs and was_defined:
                 problem = "BUG: refuted at n = %d, but the two sides coincide there" % w
