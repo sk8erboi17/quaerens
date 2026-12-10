@@ -1,5 +1,5 @@
 r"""Fuzzing differenziale dell'algebra lineare sulle matrici a elementi razionali
-(capitolo 31 di parser.c, capitolo 32 di main.c, capitolo 17 di checker.c).
+(capitoli 31 e 32 di main.c, capitolo 17 di checker.c).
 
 Uso:
     python3 -I fuzz_linear_algebra.py <eseguibile> <seme> <quanti> <cartella di lavoro> [<checker>]
@@ -20,7 +20,7 @@ o il percorso che aveva quando era un file, tests/linear_algebra/letter_solution
 matrix_expected_solutions per answers, system_expected_answers per systems-answers,
 discussion_expected_answers per parameter-answers.
 
-I tre modi systems sono per i sistemi lineari (paragrafo 31s di parser.c, capitolo 33 di
+I tre modi systems sono per i sistemi lineari (paragrafo 31s di main.c, capitolo 33 di
 main.c, paragrafo 17f di checker.c): vedi I SISTEMI LINEARI, piu sotto. I tre modi
 parameter sono per i ranghi e i sistemi con un parametro, discussi per casi (33f-33h di
 main.c, la voce where di 17d di checker.c): vedi CON UN PARAMETRO: LA DISCUSSIONE.

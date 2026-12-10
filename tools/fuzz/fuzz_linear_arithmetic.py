@@ -2,7 +2,7 @@
 (18p-20, l'eliminazione di Fourier e Motzkin, e 20i del verificatore).
 
 Uso:
-    python3 -I fuzz_linear_arithmetic.py <eseguibile> <seme> <quanti> <cartella di lavoro>
+    python3 -I fuzz_linear_arithmetic.py <eseguibile> <seme> <quanti> <cartella di lavoro> [large]
 
 Genera enunciati
 
@@ -28,6 +28,23 @@ lo dimostra: la griglia è finita, e una regione di controesempi lontana o
 più sottile del passo le sfugge. Per questo il controesempio del programma
 si controlla da sé, nell'enunciato, e quando la griglia non ne trova
 nessuno quello del programma basta.
+
+La famiglia dei numeri grandi (quinto argomento large). Il problema del 9
+dicembre 2026: \\forall a \\in \\mathbb{Z}\\ (a \\ge 7 \\implies 108000 < 16100a)
+non era dimostrato, perché il motore scriveva un certificato del conto che il
+verificatore non poteva rifare. La famiglia genera ipotesi che danno a ogni
+lettera un estremo inferiore, uno superiore, tutti e due o nessuno, stretti o
+larghi, e una tesi sum c_i x_i R d, con R tra <, \\le, >, \\ge; i coefficienti
+e gli estremi hanno una grandezza a caso, in cinque classi (fino a 10^3, fino
+a 10^6, fino a 10^12, fino a 10^18, oltre i 64 bit), oppure sono un enunciato
+piccolo moltiplicato per 10, 10^2, 10^3, 10^6, 10^9 o 10^12 (la classe
+scaled). La costante d è l'estremo della forma sulla scatola delle ipotesi,
+spostata di -1, 0 o 1: i veri e i falsi stanno sul confine. L'oracolo qui è
+esatto, senza griglia: il minimo (o il massimo) di una forma di primo grado su
+una scatola è la somma dei minimi dei suoi termini, ognuno in un estremo della
+sua lettera, e tra i reali si sa anche se è raggiunto (tutti gli estremi usati
+sono larghi). Una scatola vuota rende l'enunciato vero. Alla fine i conteggi
+per classe: decisi, dimostrati, falsi, sul totale.
 
 BUG: dimostrato un enunciato che la griglia smentisce; un controesempio in
 cui la condizione vale; un passo scartato dal controllo indipendente.
@@ -245,6 +262,170 @@ def run(path, count):
     return lines
 
 
+# ---------------------------------------------------------------- la famiglia dei numeri grandi
+CLASSES = [("1e3", 3), ("1e6", 6), ("1e12", 12), ("1e18", 18), ("beyond64", 25), ("scaled", 0)]
+LARGE_SETS = [(r"\mathbb{Z}", True, None), (r"\mathbb{N}", True, 1), (r"\mathbb{N}_{0}", True, 0),
+              (r"\mathbb{Q}", False, None), (r"\mathbb{R}", False, None)]
+
+
+def magnitude(digits):
+    """Un intero positivo con un numero di cifre a caso fino a digits."""
+    return rnd.randint(1, 10 ** rnd.randint(1, digits))
+
+
+def large_case():
+    """Un enunciato della famiglia: (testo, classe, insieme intero, estremo dell'insieme, scatole, coefficienti,
+    relazione, costante)."""
+    name, digits = rnd.choice(CLASSES)
+    k = rnd.choice([1, 1, 2, 3])
+    set_name, integers, set_low = rnd.choice(LARGE_SETS)
+    factor = rnd.choice([10, 100, 1000, 10 ** 6, 10 ** 9, 10 ** 12]) if name == "scaled" else 1
+    size = (lambda: rnd.randint(1, 12)) if name == "scaled" else (lambda: magnitude(digits))
+    boxes = []
+    for _ in range(k):
+        low = (rnd.randint(-1, 1) * size(), rnd.random() < 0.4) if rnd.random() < 0.8 else None
+        high = (low[0] + size() if low else rnd.randint(-1, 1) * size(), rnd.random() < 0.4) if rnd.random() < 0.35 else None
+        boxes.append([low, high])
+    relation = rnd.choice(["<", r"\le", ">", r"\ge"])
+    # Il segno di ogni coefficiente, quasi sempre quello che la scatola limita dalla parte che la tesi guarda:
+    # altrimenti la forma non ha estremo, e l'enunciato è falso lontano dal confine.
+    lower = relation in (">", r"\ge")
+    coef = []
+    for low, high in boxes:
+        sign = rnd.choice([1, -1])
+        if rnd.random() < 0.85 and (low or high or set_low is not None):
+            sign = 1 if (low or (set_low is not None and integers)) else -1
+            sign = sign if lower else -sign
+        coef.append(sign * size())
+    extreme = box_extreme(coef, boxes, integers, set_low, relation in (">", r"\ge"))
+    base = extreme[0] if extreme and extreme[0] is not None else rnd.randint(-1, 1) * size()
+    constant = base + rnd.choice([-1, 0, 0, 1]) * (1 if name != "scaled" else rnd.choice([1, 2]))
+    if name == "scaled":
+        coef = [c * factor for c in coef]
+        constant *= factor
+        boxes = [[(b[0][0], b[0][1]) if b[0] else None, (b[1][0], b[1][1]) if b[1] else None] for b in boxes]
+    hypotheses = []
+    for i, (low, high) in enumerate(boxes):
+        if low:
+            hypotheses.append("%s %s %d" % (LETTERS[i], ">" if low[1] else r"\ge", low[0]))
+        if high:
+            hypotheses.append("%s %s %d" % (LETTERS[i], "<" if high[1] else r"\le", high[0]))
+    terms = []
+    for i, c in enumerate(coef):
+        terms.append(("-" if c < 0 else "+", ("" if abs(c) == 1 else str(abs(c))) + LETTERS[i]))
+    form = ("-" if terms[0][0] == "-" else "") + terms[0][1] + "".join(" %s %s" % t for t in terms[1:])
+    thesis = "%s %s %d" % (form, relation, constant)
+    body = "%s \\implies %s" % (r" \land ".join(hypotheses), thesis) if hypotheses else thesis
+    text = r"$\displaystyle \forall %s \in %s\ (%s)$" % (", ".join(LETTERS[:k]), set_name, body)
+    return text, name, integers, set_low, boxes, coef, relation, constant
+
+
+def integer_bounds(box, set_low):
+    """La scatola di una lettera intera: estremi interi compresi (None se manca)."""
+    low, high = box
+    lo = None if not low else low[0] + (1 if low[1] else 0)
+    if set_low is not None:
+        lo = set_low if lo is None else max(lo, set_low)
+    hi = None if not high else high[0] - (1 if high[1] else 0)
+    return lo, hi
+
+
+def box_extreme(coef, boxes, integers, set_low, lower):
+    """L'estremo inferiore (lower) o superiore della forma sum c_i x_i sulla scatola: (valore, raggiunto), con
+    valore None se infinito; None se la scatola è vuota."""
+    total, reached = 0, True
+    for c, box in zip(coef, boxes):
+        if integers:
+            lo, hi = integer_bounds(box, set_low)
+            if lo is not None and hi is not None and lo > hi:
+                return None
+            lo, hi = ((lo, False), (hi, False))
+        else:
+            lo = (box[0][0], box[0][1]) if box[0] else (None, False)
+            hi = (box[1][0], box[1][1]) if box[1] else (None, False)
+            if lo[0] is not None and hi[0] is not None and (lo[0] > hi[0] or (lo[0] == hi[0] and (lo[1] or hi[1]))):
+                return None
+        bound = lo if (c > 0) == lower else hi
+        if bound[0] is None:
+            total = None
+        elif total is not None:
+            total += c * bound[0]
+        reached = reached and not bound[1]
+    return total, reached
+
+
+def large_truth(case):
+    """La verità esatta dell'enunciato della famiglia."""
+    _, _, integers, set_low, boxes, coef, relation, constant = case
+    lower = relation in (">", r"\ge")
+    extreme = box_extreme(coef, boxes, integers, set_low, lower)
+    if extreme is None:
+        return True
+    value, reached = extreme
+    if value is None:
+        return False
+    strict = relation in ("<", ">")
+    gap = value - constant if lower else constant - value
+    return gap > 0 or (gap == 0 and (not strict or not reached))
+
+
+def large_point_ok(case, text):
+    """Ritorna None se il controesempio scritto in text sta negli insiemi, soddisfa le ipotesi e smentisce la
+    tesi; altrimenti il problema."""
+    _, _, integers, set_low, boxes, coef, relation, constant = case
+    found = re.search(r"counterexample (.*?)(;|$)", text)
+    if not found:
+        return None
+    point = dict(re.findall(r"([a-z]) = (-?\d+(?:/\d+)?)", found.group(1)))
+    values = [Fraction(point.get(LETTERS[i], "0")) for i in range(len(coef))]
+    for v, (low, high) in zip(values, boxes):
+        if integers and (v.denominator != 1 or (set_low is not None and v < set_low)):
+            return "the counterexample is outside the sets of the letters"
+        if (low and (v < low[0] or (low[1] and v == low[0]))) or (high and (v > high[0] or (high[1] and v == high[0]))):
+            return "the counterexample does not satisfy the hypotheses"
+    form = sum(c * v for c, v in zip(coef, values))
+    holds = {"<": form < constant, r"\le": form <= constant, ">": form > constant, r"\ge": form >= constant}[relation]
+    return "the thesis holds at the counterexample" if holds else None
+
+
+def large_main():
+    cases = [large_case() for _ in range(COUNT)]
+    path = os.path.join(WORK, "linear_large_%d.tex" % SEED)
+    with open(path, "w", encoding="utf-8") as out:
+        out.write("\\begin{enumerate}\n")
+        for case in cases:
+            out.write("\\item %s\n" % case[0])
+        out.write("\\end{enumerate}\n")
+    tally = {}
+    for number, (text, case) in enumerate(zip(run(path, COUNT), cases), 1):
+        truth = large_truth(case)
+        verdict = "P" if text.startswith("PROVED") else "R" if text.startswith("FALSE") else "U" if text.startswith("UNSUPPORTED") else "N"
+        row = tally.setdefault(case[1], {"total": 0, "true": 0, "proved": 0, "false": 0, "refuted": 0, "unsupported": 0})
+        row["total"] += 1
+        row["true" if truth else "false"] += 1
+        row["proved"] += verdict == "P"
+        row["refuted"] += verdict == "R"
+        row["unsupported"] += verdict == "U"
+        problem = None
+        if verdict == "P" and not truth:
+            problem = "BUG: proved, but the statement is false"
+        elif verdict == "R" and truth:
+            problem = "BUG: declared false, but the statement is true"
+        elif verdict == "R":
+            point = large_point_ok(case, text)
+            problem = "BUG: %s" % point if point else None
+        elif verdict == "P" and "certificate checked" not in text:
+            problem = "NOTE: proved without a checked certificate (%s)" % text[:120]
+        if problem:
+            print("%s\n   %d: %s\n   %s" % (problem, number, case[0], text[:200]))
+    for name, _ in CLASSES:
+        row = tally.get(name)
+        if row:
+            print("linear large seed %d class %s: %d statements (%d true, %d false), %d proved, %d refuted, %d unsupported, %d not decided" % (
+                SEED, name, row["total"], row["true"], row["false"], row["proved"], row["refuted"], row["unsupported"],
+                row["total"] - row["proved"] - row["refuted"] - row["unsupported"]))
+
+
 def main():
     cases = [make() for _ in range(COUNT)]
     path = os.path.join(WORK, "linear_arithmetic_%d.tex" % SEED)
@@ -281,4 +462,7 @@ def main():
         for (i, t, v, e), n in sorted(tally.items())))
 
 
-main()
+if len(sys.argv) > 5 and sys.argv[5] == "large":
+    large_main()
+else:
+    main()

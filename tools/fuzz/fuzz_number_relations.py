@@ -1,5 +1,5 @@
 """Fuzzing differenziale dei divisori, delle potenze, delle coppie e dei reali
-nelle relazioni tra numeri (regole 18w, 18x, 18y di main.c e 17t di parser.c).
+nelle relazioni tra numeri (regole 18w, 18x, 18y e 17t di main.c).
 
 Uso: python3 -I fuzz_number_relations.py <eseguibile> <seme> <quanti> <cartella di lavoro>
 

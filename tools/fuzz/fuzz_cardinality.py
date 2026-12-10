@@ -1,5 +1,5 @@
 """Fuzzing differenziale del numero degli elementi di un insieme confrontato
-con un numero scritto, |T| = 3 (17x di parser.c, svolto da 17q e ricontrollato
+con un numero scritto, |T| = 3 (17x di main.c, svolto da 17q e ricontrollato
 da 28h di main.c).
 
 Uso: python3 -I fuzz_cardinality.py <eseguibile> <seme> <quanti> <cartella di lavoro>

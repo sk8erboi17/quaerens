@@ -2,11 +2,12 @@
 
 Uso: python3 -I fuzz_law_means.py <eseguibile> <seme> <quanti> <cartella>
 
-Genera richieste Mean_{X~L}(g), con L fra Poisson, Gamma, Beta, N e Pareto
-(parametri scritti con lettere) e g somma di potenze intere di X, anche
-negative, con coefficienti che possono contenere una lettera libera u. Poi
-valuta ogni risposta del programma in punti razionali e la confronta con un
-oracolo che non usa le formule del programma:
+Genera richieste Mean_{X~L}(g), con L fra Poisson, Gamma, Beta, N, Pareto,
+NegBin, Uniform e Laplace (parametri scritti con lettere) e g somma di
+potenze intere di X, anche negative, con coefficienti che possono contenere
+una lettera libera u. Poi valuta ogni risposta del programma in punti
+razionali e la confronta con un oracolo che non usa le formule del
+programma:
 
   - Poisson: E[K^d] = e^{-m} (x D)^d e^x in x = m, con l'operatore x D
     applicato al polinomio di Touchard, T_{d+1} = x (T_d + T_d');
@@ -14,7 +15,16 @@ oracolo che non usa le formule del programma:
     dell'esponenziale calcolata da f' = q' f;
   - gamma e beta: E[X^j] = s^j Gamma(a+j)/Gamma(a) e B(a+j,b)/B(a,b) con
     math.lgamma, in virgola mobile e con una tolleranza;
-  - Pareto: l'integrale della densità k c^k x^{-k-1} su (c, inf), esatto.
+  - Pareto: l'integrale della densità k c^k x^{-k-1} su (c, inf), esatto;
+  - binomiale negativa (i fallimenti prima del successo numero r): la serie
+    sum k^j w_k, con w_0 = p^r e w_{k+1} = w_k (k + r)(1 - p)/(k + 1), il
+    rapporto tra due probabilità consecutive, sommata in virgola mobile
+    finché i termini non contano più;
+  - uniforme su (A,B): l'integrale di x^j/(B-A) dalla primitiva
+    x^{j+1}/(j+1), esatto; j = -1 (un logaritmo) e, con A <= 0, le potenze
+    negative non hanno un'attesa razionale;
+  - Laplace(m,s): d! [t^d] della generatrice e^{mt}/(1-s^2t^2), prodotto
+    delle due serie, esatto.
 
 Una risposta che vale in un punto dove le sue condizioni sono vere ma il
 momento non esiste, o che ha un valore diverso, è un BUG. Un rifiuto dove il
@@ -38,7 +48,24 @@ LAWS = {
     "Beta": [("a", "b"), ("n", "1"), ("a+1", "b")],
     "N": [("m", "v"), ("0", "v"), ("m", "1")],
     "Pareto": [("c", "k"), ("c", "k+1"), ("1", "2k")],
+    "NegBin": [("n", "\\frac{1}{2}"), ("a", "\\frac{1}{a+1}"), ("n+1", "\\frac{a}{a+1}")],
+    "Uniform": [("a", "a+b"), ("0", "s"), ("c-1", "c+1"), ("-a", "b")],
+    "Laplace": [("m", "s"), ("0", "s"), ("m", "1"), ("-m", "2s")],
 }
+
+
+def negbin_moment(r, p, j):
+    """E[K^j] per K binomiale negativa: la serie dei termini k^j w_k, con le
+    probabilità w_k date dal loro rapporto. Si ferma quando un termine, dopo
+    il massimo, è sotto 1e-18 della somma."""
+    q, w, total = float(1 - p), float(p) ** float(r), 0.0
+    for k in range(200000):
+        term = k ** j * w
+        total += term
+        if k > j + float(r) / max(float(p), 1e-9) and term < 1e-18 * max(total, 1e-300):
+            return total
+        w *= (k + float(r)) * q / (k + 1)
+    return total
 
 
 def touchard(d):
@@ -67,13 +94,35 @@ def normal_moment(m, v, d):
     return f[d] * math.factorial(d)
 
 
+def laplace_moment(m, s, d):
+    """E[X^d] per X di Laplace: d! per il coefficiente di t^d nel prodotto
+    delle serie di e^{mt} e di 1/(1-s^2t^2) = sum s^{2i} t^{2i}."""
+    coefficient = sum(m ** (d - 2 * i) / math.factorial(d - 2 * i) * s ** (2 * i) for i in range(d // 2 + 1))
+    return coefficient * math.factorial(d)
+
+
+def uniform_moment(a, b, j):
+    """E[X^j] per X uniforme su (a,b), a < b: l'integrale di x^j/(b-a) con
+    la primitiva x^{j+1}/(j+1); None per j = -1 o per j < 0 con a <= 0."""
+    if j == -1 or (j < 0 and a <= 0):
+        return None
+    return (b ** (j + 1) - a ** (j + 1)) / ((j + 1) * (b - a))
+
+
 def moment(law, p, q, j):
     """E[X^j] per la legge law con parametri numerici p, q; None se non
     esiste. Gamma e beta in virgola mobile."""
+    if law == "Uniform":
+        return uniform_moment(p, q, j)
+    if law == "Laplace":
+        return laplace_moment(p, q, j) if j >= 0 else None
     if law == "Poisson":
         return poisson_moment(p, j) if j >= 0 else None
     if law == "N":
         return normal_moment(p, q, j) if j >= 0 else None
+    if law == "NegBin":
+        # K = 0 ha probabilità p^r > 0: le potenze negative non hanno attesa.
+        return negbin_moment(p, q, j) if j >= 0 else None
     if law == "Gamma":
         if p + j <= 0:
             return None
@@ -103,7 +152,7 @@ def main():
         law = rng.choice(sorted(LAWS))
         params = rng.choice(LAWS[law])
         # Potenze negative anche sotto Poisson e N, dove vanno rifiutate.
-        low = rng.randint(-2, 0) if rng.random() < (0.7 if law in ("Gamma", "Beta", "Pareto") else 0.2) else 0
+        low = rng.randint(-3, 0) if rng.random() < (0.7 if law in ("Gamma", "Beta", "Pareto", "Uniform") else 0.2) else 0
         high = rng.randint(max(low, 0), 3)
         terms, powers = [], {}
         for j in range(low, high + 1):
@@ -137,7 +186,8 @@ def main():
 
     checked = refused = suspect = 0
     for (number, outcome, rest), (law, params, powers) in zip(lines, records):
-        exists_somewhere = law not in ("Poisson", "N") or min(powers) >= 0
+        exists_somewhere = (law not in ("Poisson", "N", "NegBin", "Laplace") or min(powers) >= 0) and \
+            not (law == "Uniform" and -1 in powers)
         if outcome != "SOLVED":
             if outcome in ("PROVED", "FALSE"):
                 raise SystemExit(f"BUG item {number}: verdict {outcome} for a request")
@@ -158,7 +208,9 @@ def main():
             numbers = [oracle["val"](tree(p), env) for p in params]
             p = numbers[0]
             q = numbers[1] if len(numbers) > 1 else None
-            if law == "Poisson" and p <= 0 or law in ("Gamma", "Beta", "Pareto") and (p <= 0 or q <= 0) or law == "N" and q <= 0:
+            if law == "Poisson" and p <= 0 or law in ("Gamma", "Beta", "Pareto") and (p <= 0 or q <= 0) \
+                    or law in ("N", "Laplace") and q <= 0 or law == "NegBin" and (p <= 0 or not 0 < q <= 1) \
+                    or law == "Uniform" and q <= p:
                 continue
             claimed = all(oracle["val"](t, env) > limit for t, limit in zip(condition_trees, limits))
             if not claimed:

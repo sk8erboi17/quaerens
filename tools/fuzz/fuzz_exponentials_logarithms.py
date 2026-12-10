@@ -27,7 +27,7 @@ programma per sapere che cosa è vero.
 L'ORACOLO NUMERICO (usato da check-data, e da fuzz come controllo di sé)
 
 Un lettore suo del LaTeX (la grammatica è quella scritta nei commenti dei
-capitoli 9 e 17 di parser.c, ridotta a ciò che serve qui: una sola variabile
+capitoli 9 e 17 di main.c, ridotta a ciò che serve qui: una sola variabile
 x, la lettera e per il numero di Nepero, \ln e \log_{b}, radici, frazioni,
 valori assoluti, potenze) e un calcolatore che sostituisce un numero al posto
 di x nell'enunciato com'è scritto, senza portarlo in un'altra forma.
@@ -389,7 +389,7 @@ def tokenize(text):
 
 
 class Reader:
-    """Discesa ricorsiva sulla grammatica dei capitoli 9 e 17 di parser.c: una funzione per
+    """Discesa ricorsiva sulla grammatica dei capitoli 9 e 17 di main.c: una funzione per
     regola. names associa a un nome come "r_{1}" l'intervallo del numero che indica."""
 
     def __init__(self, text, names=None):

@@ -1,4 +1,4 @@
-"""Fuzzing differenziale degli integrali (capitolo 30 di main.c, 9h di parser.c).
+"""Fuzzing differenziale degli integrali (capitolo 30 e regola 9h di main.c).
 
 Uso:
 
@@ -49,6 +49,29 @@ Uso:
       file con le risposte confermate riscritte come enunciati (da
       dimostrare) e con varianti sbagliate (da non dimostrare). Vedi il
       capitolo "Integrali con un parametro reale" più sotto.
+
+  python3 -I fuzz_integrals.py audit2 <eseguibile> <seme> <quanti> <cartella di lavoro>
+      Le famiglie della seconda sessione dell'audit: funzioni razionali con
+      \\sqrt{p} nei coefficienti (30z-80), derivate di y \\ln^j(u) e^{g} e
+      funzioni e^{l x} \\ln x senza primitiva elementare (30z-90), 1/\\ln(a x
+      + b) e x^{s} e^{-c x} rifiutate attraverso una sostituzione (30z-100),
+      funzioni per casi e con la parte intera (capitolo 190), e integrali
+      definiti di Frullani, di Dirichlet, gaussiani, di Bose e Einstein e di
+      Fermi e Dirac, di x^m \\ln^j x \\ln(1 \\pm x), di Mellin e del
+      logaritmo del seno (capitolo 191), e valori principali di funzioni
+      razionali con poli semplici (capitolo 192). Vedi il capitolo "Le
+      famiglie della seconda sessione" più sotto.
+
+  python3 -I fuzz_integrals.py families <eseguibile> <seme> <quanti> <cartella di lavoro>
+      Le famiglie della regola 30z: funzioni razionali con un denominatore
+      di grado 3-6 senza radici ripetute (richieste, e primitive scritte come
+      somma sulle radici, giuste o con un numero cambiato), derivate di
+      y e^{g}, y sin g, y cos g con g di grado 2 o 3, funzioni senza
+      primitiva elementare per un teorema (c e^{g}, e^{a x}/(x - r),
+      sin(a x)/(x - r), binomi di Čebyšëv), binomi elementari, polinomi per
+      potenze di un logaritmo. L'oracolo calcola da sé le somme sulle radici
+      (Durand-Kerner e il logaritmo complesso) e Phi (math.erf). Vedi il
+      capitolo "Le famiglie della regola 30z" più sotto.
 
 L'oracolo non usa il programma per decidere. Ha le sue regole di derivazione
 (simboliche, sugli alberi di questo file), il suo calcolo con i numeri in
@@ -226,6 +249,8 @@ def value(t, x):
     """Il valore di t in x, in virgola mobile; Undefined fuori dal dominio."""
     k = t[0]
     try:
+        if k == "oracle":
+            return t[1](x)
         if k == "num":
             return float(t[1])
         if k == "x":
@@ -351,7 +376,7 @@ def noise(t, x):
 
 
 # ---------------------------------------------------------------------------
-# LaTeX nel lettore del programma (capitolo 9 di parser.c), con le parentesi
+# LaTeX nel lettore del programma (capitolo 9 di main.c), con le parentesi
 # \left( \right) dove servono.
 # ---------------------------------------------------------------------------
 
@@ -425,6 +450,8 @@ def tex(t, bare=False):
         return "\\sqrt[%d]{%s}" % (t[2], tex(t[1], bare))
     if k == "cbrt":
         return "\\sqrt[3]{%s}" % tex(t[1], bare)
+    if k == "abs":
+        return "\\left|%s\\right|" % tex(t[1], bare)
     raise Unsupported(k)
 
 
@@ -1343,8 +1370,7 @@ def improper(exe, seed, count, work):
 
 
 # ---------------------------------------------------------------------------
-# Integrali con un parametro reale a (30j-1 di main.c, 18n-3 e 9j di
-# parser.c).
+# Integrali con un parametro reale a (30j-1, 18n-3 e 9j di main.c).
 #
 # L'integrando ha a nella frequenza o nell'esponente, c x^k sin(q a x),
 # c x^k cos(q a x), c x^k e^{q a x}, oppure come coefficiente, c a^m x^k, con
@@ -1666,6 +1692,980 @@ def parameters(exe, seed, count, work):
     print("seed %d: %s" % (seed, ", ".join("%s/%s=%d" % (k + (v,)) for k, v in sorted(tally.items()))))
 
 
+# ---------------------------------------------------------------------------
+# Le famiglie della regola 30z del programma: le somme sulle radici di un
+# polinomio, l'equazione di Risch degli esponenziali di polinomi, le potenze
+# di un logaritmo, i binomi di Čebyšëv.
+#
+# L'oracolo è indipendente dal programma:
+#   - una somma sulle radici \sum_{P(\alpha)=0} c(\alpha) \ln(u - \alpha) la
+#     calcola da sé: le radici complesse di P con l'iterazione di Durand e
+#     Kerner (Weierstrass), poi la parte reale di \sum c(\alpha) Log(u -
+#     \alpha) con il logaritmo principale di cmath; la derivata è il rapporto
+#     incrementale, come per ogni altra primitiva;
+#   - \Phi(t) = (1 + erf(t / \sqrt{2}))/2, con math.erf;
+#   - la verità di "non elementare" viene da come si costruisce il caso, con
+#     un teorema scritto qui: c e^{g} con g polinomio di grado almeno 2 e c
+#     un numero (l'equazione di Risch y' + g' y = c non ha soluzioni
+#     razionali per il grado); e^{a x}/(x - r), \sin(a x)/(x - r) (un polo
+#     semplice); x^m (a + b x^n)^p con p, (m+1)/n e (m+1)/n + p non interi
+#     (Čebyšëv). Le primitive elementari sono derivate da questo file (d()).
+# Righe in più, oltre a quelle del modo fuzz:
+#   BUG: il programma dice "no elementary antiderivative" di una funzione
+#        che ne ha una (costruita come derivata).
+# ---------------------------------------------------------------------------
+
+import cmath
+
+
+def poly_trim(p):
+    while len(p) > 1 and p[-1] == 0:
+        p = p[:-1]
+    return p
+
+
+def poly_add(a, b, k=1):
+    n = max(len(a), len(b))
+    return poly_trim([(a[i] if i < len(a) else 0) + k * (b[i] if i < len(b) else 0) for i in range(n)])
+
+
+def poly_mul(a, b):
+    out = [Fr(0)] * (len(a) + len(b) - 1)
+    for i, u in enumerate(a):
+        for j, v in enumerate(b):
+            out[i + j] += u * v
+    return poly_trim(out)
+
+
+def poly_deriv(p):
+    return poly_trim([i * p[i] for i in range(1, len(p))] or [Fr(0)])
+
+
+def poly_divmod(a, b):
+    a = list(a)
+    q = [Fr(0)] * max(1, len(a) - len(b) + 1)
+    while len(a) >= len(b) and any(a):
+        k = a[-1] / b[-1]
+        s = len(a) - len(b)
+        q[s] = k
+        for i, v in enumerate(b):
+            a[s + i] -= k * v
+        a = poly_trim(a[:-1]) if len(a) > 1 else [Fr(0)]
+    return poly_trim(q), poly_trim(a)
+
+
+def poly_gcd(a, b):
+    while any(b):
+        a, b = b, poly_divmod(a, b)[1]
+    return a
+
+
+def poly_tree(p, var):
+    t = N(0)
+    for k in range(len(p) - 1, -1, -1):
+        if p[k] != 0:
+            t = add(t, N(p[k]) if k == 0 else mul(N(p[k]), var if k == 1 else ("pow", var, Fr(k))))
+    return t
+
+
+def poly_tex(p, name):
+    out = ""
+    for k in range(len(p) - 1, -1, -1):
+        c = p[k]
+        if c == 0:
+            continue
+        body = "" if k == 0 else name if k == 1 else "%s^{%d}" % (name, k)
+        mag = abs(c)
+        coef = "" if (mag == 1 and body) else frac_tex(mag)
+        out += (" - " if c < 0 else " + ") if out else ("-" if c < 0 else "")
+        out += coef + body
+    return out or "0"
+
+
+ALPHA = ("alpha",)
+
+
+def alpha_poly(t):
+    """I coefficienti (Fraction) del polinomio in \\alpha scritto in t."""
+    k = t[0]
+    if k == "num":
+        return [t[1]]
+    if k == "alpha":
+        return [Fr(0), Fr(1)]
+    if k in ("add", "sub"):
+        return poly_add(alpha_poly(t[1]), alpha_poly(t[2]), 1 if k == "add" else -1)
+    if k == "neg":
+        return poly_add([Fr(0)], alpha_poly(t[1]), -1)
+    if k == "mul":
+        return poly_mul(alpha_poly(t[1]), alpha_poly(t[2]))
+    if k == "div" and t[2][0] == "num":
+        return [c / t[2][1] for c in alpha_poly(t[1])]
+    if k == "pow" and not isinstance(t[2], tuple) and t[2].denominator == 1 and t[2] >= 0:
+        out = [Fr(1)]
+        for _ in range(int(t[2])):
+            out = poly_mul(out, alpha_poly(t[1]))
+        return out
+    raise Unsupported("not a polynomial in alpha")
+
+
+def complex_roots(p):
+    """Le radici di p (Fraction) con Durand-Kerner: Undefined se non converge."""
+    n = len(p) - 1
+    lead = complex(p[-1])
+    c = [complex(v) / lead for v in p]
+    roots = [(0.4 + 0.9j) ** k for k in range(n)]
+    for _ in range(2000):
+        moved = 0.0
+        for i in range(n):
+            num = 0j
+            for v in reversed(c):
+                num = num * roots[i] + v
+            den = 1 + 0j
+            for j in range(n):
+                if j != i:
+                    den *= roots[i] - roots[j]
+            if den == 0:
+                raise Undefined()
+            step = num / den
+            roots[i] -= step
+            moved = max(moved, abs(step))
+        if moved < 1e-15:
+            return roots
+    raise Undefined()
+
+
+def cvalue(t, x, a):
+    """Il valore complesso di t con x reale e \\alpha = a complessa."""
+    k = t[0]
+    if k == "alpha":
+        return a
+    if not tree_has(t, "alpha"):
+        return complex(value(t, x))
+    if k == "add":
+        return cvalue(t[1], x, a) + cvalue(t[2], x, a)
+    if k == "sub":
+        return cvalue(t[1], x, a) - cvalue(t[2], x, a)
+    if k == "neg":
+        return -cvalue(t[1], x, a)
+    if k == "mul":
+        return cvalue(t[1], x, a) * cvalue(t[2], x, a)
+    if k == "div":
+        b = cvalue(t[2], x, a)
+        if b == 0:
+            raise Undefined()
+        return cvalue(t[1], x, a) / b
+    if k == "pow" and not isinstance(t[2], tuple) and t[2].denominator == 1:
+        b = cvalue(t[1], x, a)
+        if b == 0 and t[2] < 0:
+            raise Undefined()
+        return b ** int(t[2])
+    if k in ("ln", "lnabs"):
+        b = cvalue(t[1], x, a)
+        if b == 0:
+            raise Undefined()
+        return cmath.log(b)
+    raise Unsupported("complex %s" % k)
+
+
+def tree_has(t, kind):
+    if t[0] == kind:
+        return True
+    return any(tree_has(c, kind) for c in t[1:] if isinstance(c, tuple))
+
+
+def rootsum_value(t, x):
+    """Re \\sum_{P(\\alpha)=0} B(\\alpha), per t = ("rootsum", P, B)."""
+    p = alpha_poly(t[1])
+    if len(p) < 2:
+        raise Undefined()
+    total = 0j
+    for r in complex_roots(p):
+        total += cvalue(t[2], x, r)
+    return total.real
+
+
+def ncdf(v):
+    return 0.5 * (1 + math.erf(v / math.sqrt(2)))
+
+
+class FamilyReader(Reader):
+    """Il lettore delle risposte, con le somme sulle radici e \\Phi."""
+
+    def starts_factor(self):
+        k, v = self.peek()
+        return Reader.starts_factor(self) or (k == "cmd" and v in ("alpha", "Phi", "sum"))
+
+    def primary(self):
+        k, v = self.peek()
+        if k == "cmd" and v == "alpha":
+            self.take()
+            return ALPHA
+        if k == "cmd" and v == "Phi":
+            self.take()
+            self.expect("open")
+            arg = self.expr()
+            self.expect("close")
+            return ("ncdf", arg)
+        if k == "cmd" and v == "sum":
+            self.take()
+            self.expect("ch", "_")
+            self.expect("ch", "{")
+            left = self.expr()
+            self.expect("ch", "=")
+            right = self.expr()
+            self.expect("ch", "}")
+            return ("rootsum", sub(left, right), self.term())
+        return Reader.primary(self)
+
+
+def family_value(t, x):
+    """value() con le somme sulle radici e \\Phi."""
+    k = t[0]
+    if k == "rootsum":
+        return rootsum_value(t, x)
+    if k == "ncdf":
+        return ncdf(family_value(t[1], x))
+    if k in ("add", "sub", "mul", "div", "neg") or (k == "pow" and tree_has(t, "rootsum")):
+        parts = [family_value(c, x) if isinstance(c, tuple) else c for c in t[1:]]
+        if k == "add":
+            return parts[0] + parts[1]
+        if k == "sub":
+            return parts[0] - parts[1]
+        if k == "mul":
+            return parts[0] * parts[1]
+        if k == "neg":
+            return -parts[0]
+        if k == "div":
+            if parts[1] == 0:
+                raise Undefined()
+            return parts[0] / parts[1]
+    if tree_has(t, "ncdf") or tree_has(t, "rootsum"):
+        if k == "pow" and isinstance(t[2], tuple):
+            return math.exp(family_value(t[2], x) * math.log(family_value(t[1], x)))
+        raise Unsupported("family %s" % k)
+    return value(t, x)
+
+
+FAMILY_POINTS = POINTS + [-1.85, -2.2, -3.1, -4.4, -5.3, -7.7, 2.05, 3.3, 7.4, 8.1]
+
+
+def family_check(G, f):
+    """check_primitive() con family_value() per G, su più punti."""
+    agree = 0
+    for x in FAMILY_POINTS:
+        try:
+            fx = finite_value(f, x)
+            out = []
+            for h in (1e-5, 3e-6):
+                step = h * (1 + abs(x))
+                out.append((family_value(G, x + step) - family_value(G, x - step)) / (2 * step))
+        except (Undefined, OverflowError, ValueError, ZeroDivisionError):
+            continue
+        s1, s2 = out
+        if not close(s1, s2, 1e-6):
+            continue
+        if close(s1, fx, 1e-5):
+            agree += 1
+        elif not close(s1, fx, 1e-3) and not close(s2, fx, 1e-3):
+            return "false", x
+    return ("true" if agree >= 3 else "unsure"), None
+
+
+def squarefree_poly(rnd, low, high):
+    """Un polinomio a coefficienti interi di grado tra low e high, senza
+    radici ripetute e senza la radice 0."""
+    while True:
+        n = rnd.randint(low, high)
+        p = [Fr(rnd.randint(-3, 3)) for _ in range(n)] + [Fr(1)]
+        if p[0] == 0:
+            continue
+        if len(poly_gcd(p, poly_deriv(p))) == 1:
+            return p
+
+
+def family_case(rnd):
+    """Un caso: una richiesta, una primitiva affermata o una falsa."""
+    kind = rnd.choice(["roots", "roots", "roots_claim", "roots_claim", "risch", "risch", "nonelementary", "binomial", "logpower", "abs", "euler",
+                       "nested"])
+    if kind == "abs":
+        # |Q| con Q = c (x - r_1)...(x - r_k), a volte per x^2 + 1, e un
+        # polinomio davanti.
+        q = [Fr(rq(rnd, True))]
+        for _ in range(rnd.randint(1, 3)):
+            q = poly_mul(q, [-Fr(rnd.randint(-3, 3), rnd.choice([1, 1, 2])), Fr(1)])
+        if rnd.random() < 0.3:
+            q = poly_mul(q, [Fr(1), Fr(0), Fr(1)])
+        front = poly_tree([Fr(rnd.randint(-2, 2)) for _ in range(rnd.randint(1, 2))] or [Fr(1)], X)
+        if is_num(front, 0):
+            front = N(1)
+        f = mul(front, ("abs", poly_tree(q, X)))
+        return {"kind": "request", "f": f, "text": "\\int %s \\, dx" % tex(f), "family": "abs"}
+    if kind == "euler":
+        # Una funzione razionale di x e di \sqrt{Q}, Q = x^2 + b x + c o
+        # Q = (x - r_1)(x - r_2) o c (1 + k x^2) con c un quadrato.
+        b, c0 = Fr(rnd.randint(-3, 3)), Fr(rnd.choice([1, 4, 9, 2, 3]))
+        q = rnd.choice([[c0, b, Fr(1)], poly_mul([-Fr(rnd.randint(-3, 3)), Fr(1)], [-Fr(rnd.randint(-3, 3)), Fr(1)]), [Fr(1), Fr(0), Fr(rnd.randint(1, 3))]])
+        root = ("sqrt", poly_tree(q, X))
+        k = rq(rnd, True)
+        f = rnd.choice([div(N(1), add(lin(1, k), root)), div(N(1), mul(lin(1, k), root)), div(X, add(N(1), root)), div(N(1), add(poly_tree(q, X), root))])
+        return {"kind": "request", "f": f, "text": "\\int %s \\, dx" % tex(f), "family": "euler"}
+    if kind == "nested":
+        a, b, c = rnd.randint(1, 3), rnd.randint(1, 3), rnd.randint(0, 2)
+        inner = ("sqrt", add(N(b), ("sqrt", lin(1, c))))
+        f = rnd.choice([div(N(1), add(N(a), inner)), inner, div(X, inner)])
+        return {"kind": "request", "f": f, "text": "\\int %s \\, dx" % tex(f), "family": "nested"}
+    if kind in ("roots", "roots_claim"):
+        q = squarefree_poly(rnd, 3, 6)
+        top = poly_trim([Fr(rnd.randint(-3, 3)) for _ in range(rnd.randint(1, len(q) - 1))] or [Fr(1)])
+        if not any(top):
+            top = [Fr(1)]
+        f = div(poly_tree(top, X), poly_tree(q, X))
+        text = "\\int \\frac{%s}{%s} \\, dx" % (poly_tex(top, "x"), poly_tex(q, "x"))
+        if kind == "roots":
+            return {"kind": "request", "f": f, "text": text, "family": "roots"}
+        # La primitiva del teorema: c = top/q', vera; falsa con un numero cambiato.
+        wrong = rnd.random() < 0.5
+        c_top = list(top)
+        if wrong:
+            c_top[0] += rnd.choice([1, -1, 2])
+        claim = "\\sum_{%s = 0} \\frac{%s}{%s}\\ln\\left(x - \\alpha\\right)" % (poly_tex(q, "\\alpha"), poly_tex(c_top, "\\alpha"),
+                                                                             poly_tex(poly_deriv(q), "\\alpha"))
+        F = FamilyReader(claim).expr()
+        truth, _ = family_check(F, f)
+        if truth == "unsure":
+            raise Undefined()
+        return {"kind": "primitive", "f": f, "F": F, "truth": truth, "text": text + " = " + claim + " + c", "family": "roots"}
+    if kind == "risch":
+        # F = y e^{g}, y sin g o y cos g, con g di grado 2 o 3 e y un
+        # polinomio o un polinomio su (x - r)^k.
+        g = poly_trim([Fr(0)] + [Fr(rnd.randint(-2, 2)) for _ in range(rnd.randint(2, 3))])
+        if len(g) < 3:
+            raise Undefined()
+        y = poly_tree([Fr(rnd.randint(-2, 2)) for _ in range(rnd.randint(1, 3))], X)
+        if rnd.random() < 0.3:
+            y = div(y, power(lin(1, -rq(rnd, True)), rnd.randint(1, 2)))
+        G = poly_tree(g, X)
+        F = mul(y, rnd.choice([("exp", G), ("sin", G), ("cos", G)]))
+        f = d(F)
+        if is_num(f, 0):
+            raise Undefined()
+        return {"kind": "request", "f": f, "text": "\\int %s \\, dx" % tex(f), "family": "risch"}
+    if kind == "nonelementary":
+        c = rq(rnd, True)
+        g = poly_trim([Fr(0)] + [Fr(rnd.randint(-2, 2)) for _ in range(rnd.randint(2, 3))])
+        if len(g) < 3:
+            raise Undefined()
+        r = rq(rnd, True)
+        choice = rnd.choice(["gauss", "pole", "wave"])
+        wave = rnd.choice(["exp", "sin", "cos"])
+        if choice == "gauss":
+            f = mul(N(c), (wave, poly_tree(g, X)))
+        elif choice == "pole":
+            f = div(("exp", mul(N(c), X)), lin(1, -r))
+        else:
+            f = div(rnd.choice([("sin", mul(N(c), X)), ("cos", mul(N(c), X))]), lin(1, -r))
+        # La gaussiana e^{-a x^2 + b x} ha la sua primitiva con \Phi: non è
+        # un caso di questo gruppo.
+        if choice == "gauss" and wave == "exp" and len(g) == 3 and g[2] < 0:
+            raise Undefined()
+        return {"kind": "request", "f": f, "text": "\\int %s \\, dx" % tex(f), "family": "nonelementary"}
+    if kind == "binomial":
+        n = rnd.randint(1, 4)
+        p = Fr(rnd.choice([-3, -2, -1, 1, 2, 3, 4, 5]), rnd.choice([2, 3, 4]))
+        m = Fr(rnd.randint(-4, 4), rnd.choice([1, 1, 2, 3]))
+        if p.denominator == 1:
+            raise Undefined()
+        a, b = rq(rnd, True), rq(rnd, True)
+        f = mul(power(X, m) if m != 0 else N(1), ("pow", add(N(a), mul(N(b), power(X, Fr(n)))), p))
+        ratio = (m + 1) / n
+        elementary = ratio.denominator == 1 or (ratio + p).denominator == 1
+        return {"kind": "request", "f": f, "text": "\\int %s \\, dx" % tex(f), "family": "binomial" if elementary else "nonelementary"}
+    # Le potenze di un logaritmo: P(x) \ln^m(a x + b).
+    a, b = rq(rnd, True), rq(rnd, True)
+    P = poly_tree([Fr(rnd.randint(-2, 2)) for _ in range(rnd.randint(1, 4))], X)
+    f = mul(P, power(("ln", lin(a, b)), rnd.randint(2, 5)))
+    if is_num(P, 0):
+        raise Undefined()
+    return {"kind": "request", "f": f, "text": "\\int %s \\, dx" % tex(f), "family": "logpower"}
+
+
+def family_classify(case, line):
+    text = line.split(". ", 1)[1]
+    family = case["family"]
+    refused = "no elementary antiderivative" in text
+    if case["kind"] == "primitive":
+        if text.startswith("PROVED") and case["truth"] == "false":
+            return "BUG: proved, but it is false"
+        if text.startswith("FALSE") and case["truth"] == "true":
+            return "BUG: refuted, but it is true"
+        if not text.startswith("PROVED") and case["truth"] == "true":
+            return "NOTE: true, not proved"
+        return None
+    if refused and family != "nonelementary":
+        return "BUG: called not elementary, but it has an elementary antiderivative"
+    if text.startswith("PROVED") or text.startswith("FALSE"):
+        return "BUG: a request answered with %s" % text[:20]
+    if not text.startswith("SOLVED"):
+        if family == "nonelementary" and not refused:
+            return "NOTE: not elementary, refused without the reason"
+        return None if family == "nonelementary" else "NOTE: request not answered"
+    answer = text.split(": ", 1)[1]
+    answer = answer.split(" + c (")[0] if " + c (" in answer else answer[:-4] if answer.endswith(" + c") else answer
+    try:
+        G = FamilyReader(answer).expr()
+    except Unsupported as why:
+        return "SUSPECT: the oracle cannot read the answer (%s): %s" % (why, answer[:200])
+    truth, where = family_check(G, case["f"])
+    if truth == "false":
+        return "BUG: wrong antiderivative (at x = %s): %s" % (where, answer[:300])
+    if family == "nonelementary":
+        return "BUG: an antiderivative of a function that has no elementary one: %s" % answer[:300]
+    if truth == "unsure":
+        return "SUSPECT: the oracle cannot confirm the antiderivative: %s" % answer[:300]
+    return None
+
+
+def families(exe, seed, count, work):
+    rnd = random.Random(seed)
+    cases = []
+    while len(cases) < count:
+        try:
+            case = family_case(rnd)
+        except (Undefined, Unsupported, ZeroDivisionError, OverflowError):
+            case = None
+        if case and len(case["text"]) < 3000:
+            cases.append(case)
+    os.makedirs(work, exist_ok=True)
+    path = os.path.join(work, "fuzz_integral_families_%d.tex" % seed)
+    with open(path, "w", encoding="utf-8") as out:
+        out.write("\\begin{enumerate}\n")
+        for case in cases:
+            out.write("\\item $\\displaystyle %s$\n" % case["text"])
+        out.write("\\end{enumerate}\n")
+    run, lines, warning = run_engine(exe, path)
+    if len(lines) != len(cases) or run.returncode not in (0, 1):
+        print("BUG: the program answered %d of %d items (exit %d)\n%s" % (len(lines), len(cases), run.returncode, run.stderr[-2000:]))
+        return
+    for w in warning:
+        print("BUG: " + w)
+    tally = {}
+    for index, (case, line) in enumerate(zip(cases, lines), 1):
+        problem = family_classify(case, line)
+        key = (case["family"], case["kind"], line.split(". ", 1)[1].split(" ")[0])
+        tally[key] = tally.get(key, 0) + 1
+        if problem and (NOTES or not problem.startswith("NOTE")):
+            print("%s\n   %d [%s]: %s" % (problem, index, line.split(". ", 1)[1][:160], case["text"][:400]))
+    print("seed %d: %s" % (seed, ", ".join("%s/%s/%s=%d" % (k + (v,)) for k, v in sorted(tally.items()))))
+
+
+# ---------------------------------------------------------------------------
+# Le famiglie della seconda sessione: 30z-80 (i coefficienti con una radice
+# quadrata), 30z-90 (un logaritmo nei coefficienti dell'equazione di Risch),
+# 30z-100 (il rifiuto attraverso una sostituzione), il capitolo 190 (le
+# funzioni per casi e la parte intera) e il capitolo 191 (gli integrali
+# definiti con un valore noto).
+#
+# L'oracolo, che non chiede nulla al programma:
+#   - le primitive con il rapporto incrementale (family_check()), con la
+#     parte intera calcolata da sé (floor_value()) e i casi letti da sé
+#     (read_cases());
+#   - i valori degli integrali per pezzi con le frazioni esatte: le
+#     primitive dei polinomi, pezzo per pezzo (piece_integral());
+#   - i valori di 191 con la quadratura a doppio esponenziale
+#     (numeric_improper()) e, per \sin(w x)/x senza smorzamento, con la
+#     quadratura su [0, R] più la coda di Si per parti (sine_tail()): conti
+#     diversi dai teoremi del programma;
+#   - i rifiuti: una funzione di una famiglia senza primitiva elementare per
+#     un teorema (e^{l x} \ln x, 1/\ln(a x + b), x^{s} e^{-c x} con s non
+#     intero) non deve avere una risposta.
+# ---------------------------------------------------------------------------
+
+def floor_tex(arg):
+    return "\\lfloor %s \\rfloor" % tex(arg)
+
+
+def poly_value_exact(p, x):
+    """Il valore esatto del polinomio p (Fraction, dal grado 0) in x."""
+    out = Fr(0)
+    for c in reversed(p):
+        out = out * x + c
+    return out
+
+
+def poly_primitive_exact(p):
+    return [Fr(0)] + [c / (k + 1) for k, c in enumerate(p)]
+
+
+def piece_integral(pieces, a, b):
+    """\\int_a^b di una funzione con i pezzi [(lo, hi, p)] (lo, hi Fraction o
+    None, p un polinomio), esatto."""
+    total = Fr(0)
+    for lo, hi, p in pieces:
+        left = a if lo is None or lo < a else lo
+        right = b if hi is None or hi > b else hi
+        if left >= right:
+            continue
+        P = poly_primitive_exact(p)
+        total += poly_value_exact(P, right) - poly_value_exact(P, left)
+    return total
+
+
+def floor_value(t, x):
+    """value() con la parte intera."""
+    k = t[0]
+    if k == "floor":
+        return float(math.floor(floor_value(t[1], x)))
+    if k in ("add", "sub", "mul", "div", "neg") or (k == "pow" and tree_has(t, "floor")):
+        parts = [floor_value(c, x) if isinstance(c, tuple) else c for c in t[1:]]
+        if k == "add":
+            return parts[0] + parts[1]
+        if k == "sub":
+            return parts[0] - parts[1]
+        if k == "mul":
+            return parts[0] * parts[1]
+        if k == "neg":
+            return -parts[0]
+        if k == "div":
+            if parts[1] == 0:
+                raise Undefined()
+            return parts[0] / parts[1]
+        if k == "pow":
+            return parts[0] ** int(parts[1])
+    return value(t, x)
+
+
+class PieceReader(FamilyReader):
+    """Il lettore delle risposte, con la parte intera \\left\\lfloor u \\right\\rfloor."""
+
+    def starts_factor(self):
+        k, v = self.peek()
+        return FamilyReader.starts_factor(self) or (k == "cmd" and v == "lfloor")
+
+    def primary(self):
+        k, v = self.peek()
+        if k == "cmd" and v == "lfloor":
+            self.take()
+            arg = self.expr()
+            self.expect("cmd", "rfloor")
+            return ("floor", arg)
+        return FamilyReader.primary(self)
+
+
+def piece_tokens(text):
+    """tokenize() con \\left\\lfloor e \\right\\rfloor come \\lfloor e \\rfloor."""
+    return tokenize(text.replace("\\left\\lfloor", "\\lfloor").replace("\\right\\rfloor", "\\rfloor"))
+
+
+def read_piece(text):
+    r = PieceReader("0")
+    r.t = piece_tokens(text)
+    r.i = 0
+    e = r.expr()
+    if r.peek()[0] != "end":
+        raise Unsupported("trailing %s" % (r.peek(),))
+    return e
+
+
+def read_cases(text):
+    """I casi di una risposta \\begin{cases} v & c \\\\ ... \\end{cases}: una
+    lista di (basso, basso compreso, alto, alto compreso, albero), con gli
+    estremi Fraction o None."""
+    body = text.strip()
+    if not body.startswith("\\begin{cases}") or not body.endswith("\\end{cases}"):
+        raise Unsupported("cases")
+    body = body[len("\\begin{cases}"):-len("\\end{cases}")]
+    out = []
+    for row in body.split("\\\\"):
+        if not row.strip():
+            continue
+        value_text, condition = row.split("&")
+        parts = re.split(r"(\\le|<)", condition.replace(" ", ""))
+        low = high = None
+        low_in = high_in = False
+        if parts[0] == "x":
+            high, high_in = read_number(parts[2]), parts[1] == "\\le"
+        elif len(parts) == 3:
+            low, low_in = read_number(parts[0]), parts[1] == "\\le"
+        else:
+            low, low_in = read_number(parts[0]), parts[1] == "\\le"
+            high, high_in = read_number(parts[4]), parts[3] == "\\le"
+        out.append((low, low_in, high, high_in, read_piece(value_text)))
+    return out
+
+
+def cases_value(cases, x):
+    for low, low_in, high, high_in, t in cases:
+        if low is not None and (x < low or (x == low and not low_in)):
+            continue
+        if high is not None and (x > high or (x == high and not high_in)):
+            continue
+        return floor_value(t, x)
+    raise Undefined()
+
+
+def sine_tail(w, R):
+    """\\int_R^\\infty \\sin(w x)/x dx, w > 0, per parti: con T = w R, la coda
+    di Si, \\frac{\\cos T}{T} (1 - \\frac{2}{T^2} + \\frac{24}{T^4}) +
+    \\frac{\\sin T}{T^2} (1 - \\frac{6}{T^2} + \\frac{120}{T^4}), con un errore
+    sotto 10^{-12} per T \\ge 200."""
+    T = w * R
+    return math.cos(T) / T * (1 - 2 / T ** 2 + 24 / T ** 4) + math.sin(T) / T ** 2 * (1 - 6 / T ** 2 + 120 / T ** 4)
+
+
+def audit2_case(rnd):
+    """Un caso: una richiesta, un enunciato vero o falso."""
+    kind = rnd.choice(["norm", "norm", "explog", "explog", "explog_none", "substitution", "substitution_ok", "cases", "cases", "cases_def",
+                       "floor_def", "floor", "frullani", "dirichlet", "gauss", "bose", "logs", "mellin", "logsine", "pv"])
+    if kind == "norm":
+        # Una funzione razionale con \sqrt{p} in un coefficiente del
+        # denominatore (o del numeratore).
+        p = rnd.choice([2, 3, 5])
+        r = ("sqrt", N(p))
+        b, c = Fr(rnd.randint(-2, 2)), Fr(rnd.randint(1, 4))
+        den = add(add(power(X, 2), mul(add(N(b), r), X)), N(c)) if rnd.random() < 0.7 else add(X, add(N(b), r))
+        top = rnd.choice([N(1), X, add(X, r), mul(N(rnd.randint(1, 3)), r)])
+        f = div(top, den)
+        return {"kind": "request", "f": f, "text": "\\int %s \\, dx" % tex(f), "family": "norm"}
+    if kind == "explog":
+        # F = y \ln^j(u) e^{g}: la richiesta della sua derivata, o F stessa
+        # affermata, giusta o con un termine in più.
+        g = poly_trim([Fr(0)] + [Fr(rnd.choice([-2, -1, 1, 2, 3]))] + ([Fr(rnd.choice([-1, 1]))] if rnd.random() < 0.3 else []))
+        y = poly_tree([Fr(rnd.randint(-2, 2)) for _ in range(rnd.randint(1, 2))] or [Fr(1)], X)
+        if is_num(y, 0):
+            y = N(1)
+        u = rnd.choice([X, lin(rnd.choice([1, 2]), rnd.choice([1, 2]))])
+        F = mul(mul(y, power(("ln", u), rnd.randint(1, 2))), ("exp", poly_tree(g, X)))
+        f = d(F)
+        choice = rnd.random()
+        if choice < 0.5:
+            return {"kind": "request", "f": f, "text": "\\int %s \\, dx" % tex(f), "family": "explog"}
+        wrong = choice < 0.75
+        G = add(F, X) if wrong else F
+        return {"kind": "primitive", "f": f, "F": G, "truth": "false" if wrong else "true", "text": "\\int %s \\, dx = %s + c" % (tex(f), tex(G)),
+                "family": "explog"}
+    if kind == "explog_none":
+        l = Fr(rnd.choice([-3, -2, -1, 1, 2, 3]))
+        f = mul(N(rq(rnd, True)), mul(("exp", mul(N(l), X)), ("ln", X)))
+        return {"kind": "request", "f": f, "text": "\\int %s \\, dx" % tex(f), "family": "nonelementary"}
+    if kind == "substitution":
+        if rnd.random() < 0.5:
+            a, b = rnd.choice([1, 2, 3]), rnd.choice([0, 1, 2])
+            f = div(N(1), ("ln", lin(a, b)))
+        else:
+            # Con s mezzo intero la primitiva si scrive con \\Phi (30z-15):
+            # non è un caso di questo gruppo.
+            s = Fr(rnd.choice([1, 2, 4, 7]), rnd.choice([3, 5]))
+            f = mul(power(X, s), ("exp", mul(N(-rnd.choice([1, 2, 3])), X)))
+        return {"kind": "request", "f": f, "text": "\\int %s \\, dx" % tex(f), "family": "nonelementary"}
+    if kind == "substitution_ok":
+        f = rnd.choice([div(N(1), mul(X, ("ln", X))), ("exp", ("sqrt", X)), div(("ln", lin(2, 1)), lin(2, 1))])
+        return {"kind": "request", "f": f, "text": "\\int %s \\, dx" % tex(f), "family": "substitution"}
+    if kind in ("cases", "cases_def"):
+        breaks = sorted(rnd.sample([Fr(-2), Fr(-1), Fr(-1, 2), Fr(0), Fr(1, 2), Fr(1), Fr(2)], rnd.randint(1, 2)))
+        polys = [[Fr(rnd.randint(-2, 2)) for _ in range(rnd.randint(1, 3))] for _ in range(len(breaks) + 1)]
+        pieces, rows = [], []
+        for i, p in enumerate(polys):
+            lo = breaks[i - 1] if i else None
+            hi = breaks[i] if i < len(breaks) else None
+            pieces.append((lo, hi, p))
+            cond = ("x < %s" % frac_tex(hi)) if lo is None else ("%s \\le x" % frac_tex(lo)) if hi is None else \
+                   ("%s \\le x < %s" % (frac_tex(lo), frac_tex(hi)))
+            rows.append("%s & %s" % (poly_tex(p, "x") if any(p) else "0", cond))
+        body = "\\begin{cases} %s \\end{cases}" % " \\\\ ".join(rows)
+        if kind == "cases":
+            return {"kind": "cases_request", "pieces": pieces, "text": "\\int %s \\, dx" % body, "family": "cases"}
+        a, b = sorted(rnd.sample([Fr(-3), Fr(-2), Fr(-1), Fr(-1, 2), Fr(0), Fr(1, 2), Fr(1), Fr(3, 2), Fr(5, 2)], 2))
+        value = piece_integral(pieces, a, b)
+        bounds = "\\int_{%s}^{%s}" % (frac_tex(a), frac_tex(b))
+        choice = rnd.random()
+        if choice < 0.4:
+            return {"kind": "value_request", "value": float(value), "text": "%s %s \\, dx" % (bounds, body), "family": "cases"}
+        wrong = choice < 0.7
+        claim = value + (Fr(1, 3) if wrong else 0)
+        return {"kind": "value_claim", "truth": "false" if wrong else "true", "text": "%s %s \\, dx = %s" % (bounds, body, frac_tex(claim)), "family": "cases"}
+    if kind == "floor_def":
+        alpha, beta = rnd.choice([Fr(1), Fr(2), Fr(1, 2)]), rnd.choice([Fr(0), Fr(1), Fr(1, 2)])
+        c, q = Fr(rnd.randint(1, 3)), Fr(rnd.randint(-1, 1))
+        a = Fr(rnd.randint(-4, 2), 2)
+        b = a + Fr(rnd.randint(1, 6), 2)
+        # I pezzi: dove alpha x + beta passa per un intero.
+        cuts = sorted(set([a, b] + [(k - beta) / alpha for k in range(-20, 21) if a < (k - beta) / alpha < b]))
+        value = Fr(0)
+        for left, right in zip(cuts, cuts[1:]):
+            k = math.floor((alpha * (left + right) / 2 + beta))
+            value += c * k * (right - left) + q * (right * right - left * left) / 2
+        u = add(mul(N(alpha), X), N(beta)) if alpha != 1 else add(X, N(beta))
+        body = "%s%s %s" % (frac_tex(c) if c != 1 else "", floor_tex(u), ("+ %s x" % frac_tex(q)) if q > 0 else ("- %s x" % frac_tex(-q)) if q < 0 else "")
+        bounds = "\\int_{%s}^{%s}" % (frac_tex(a), frac_tex(b))
+        if rnd.random() < 0.5:
+            return {"kind": "value_request", "value": float(value), "text": "%s %s \\, dx" % (bounds, body), "family": "floor"}
+        wrong = rnd.random() < 0.5
+        claim = value + (Fr(1, 2) if wrong else 0)
+        return {"kind": "value_claim", "truth": "false" if wrong else "true", "text": "%s %s \\, dx = %s" % (bounds, body, frac_tex(claim)), "family": "floor"}
+    if kind == "floor":
+        alpha, beta = rnd.choice([Fr(1), Fr(2), Fr(1, 2), Fr(3)]), rnd.choice([Fr(0), Fr(1), Fr(1, 2)])
+        u = add(mul(N(alpha), X), N(beta)) if alpha != 1 else add(X, N(beta))
+        fl = ("floor", u)
+        f = rnd.choice([fl, mul(N(rnd.randint(2, 3)), fl), add(fl, X), mul(X, fl), power(fl, 2), add(mul(N(2), fl), N(1))])
+        text = tex(f).replace("\\left(\\lfloor", "\\left(\\lfloor") if False else None
+        return {"kind": "floor_request", "f": f, "u": (alpha, beta), "text": "\\int %s \\, dx" % floor_text(f), "family": "floor"}
+    if kind == "frullani":
+        z = rnd.sample([Fr(-1), Fr(-2), Fr(-3), Fr(-1, 2), Fr(-5)], rnd.randint(2, 3))
+        c = [Fr(rnd.randint(1, 3)) for _ in z[:-1]]
+        c.append(-sum(c))
+        g = None
+        for ci, zi in zip(c, z):
+            term = mul(N(ci), ("exp", mul(N(zi), X)))
+            g = term if g is None else add(g, term)
+        f = div(g, X)
+        return {"kind": "known", "f": f, "a": 0, "b": None, "text": "\\int_{0}^{+\\infty} %s \\, dx" % tex(f), "family": "frullani"}
+    if kind == "dirichlet":
+        w, lam = rnd.choice([1, 2, 3, -1]), rnd.choice([0, 0, 1, 2])
+        wave = ("sin", mul(N(w), X)) if w != 1 else ("sin", X)
+        top = wave if lam == 0 else mul(("exp", mul(N(-lam), X)), wave)
+        f = div(top, X)
+        return {"kind": "known", "f": f, "a": 0, "b": None, "dirichlet": (w, lam), "text": "\\int_{0}^{+\\infty} %s \\, dx" % tex(f),
+                "family": "dirichlet"}
+    if kind == "gauss":
+        alpha, rho, w = rnd.choice([1, 2, Fr(1, 2)]), rnd.choice([0, 0, 1, -1]), rnd.choice([0, 1, 2, 3])
+        P = poly_tree([Fr(rnd.randint(-1, 2)) for _ in range(rnd.randint(1, 3))] or [Fr(1)], X)
+        if is_num(P, 0):
+            P = N(1)
+        expo = ("exp", add(mul(N(-alpha), power(X, 2)), mul(N(rho), X)) if rho else mul(N(-alpha), power(X, 2)))
+        f = mul(mul(P, expo), ("cos", mul(N(w), X))) if w else mul(P, expo)
+        return {"kind": "known", "f": f, "a": None, "b": None, "text": "\\int_{-\\infty}^{+\\infty} %s \\, dx" % tex(f), "family": "gauss"}
+    if kind == "bose":
+        m, a, sigma = rnd.choice([1, 3, 5]), rnd.choice([1, 2]), rnd.choice([-1, 1])
+        f = div(power(X, m), add(("exp", mul(N(a), X)) if a != 1 else ("exp", X), N(sigma)))
+        return {"kind": "known", "f": f, "a": 0, "b": None, "text": "\\int_{0}^{+\\infty} %s \\, dx" % tex(f), "family": "bose"}
+    if kind == "pv":
+        # P(x)/((x - c_1) ... (x - c_k)), poli semplici razionali dentro
+        # (a, b): il valore principale. L'oracolo toglie a f i fratti
+        # r_i/(x - c_i), con i residui esatti, integra il resto, continuo, con
+        # la quadratura, e aggiunge r_i \ln|(b - c_i)/(a - c_i)|.
+        poles = sorted(rnd.sample([Fr(-1), Fr(0), Fr(1, 2), Fr(1), Fr(2)], rnd.randint(1, 2)))
+        a, b = poles[0] - Fr(rnd.randint(1, 3), 2), poles[-1] + Fr(rnd.randint(1, 3), 2)
+        P = [Fr(rnd.randint(-2, 2)) for _ in range(rnd.randint(1, len(poles)))] or [Fr(1)]
+        if not any(P):
+            P = [Fr(1)]
+        den = [Fr(1)]
+        for c in poles:
+            den = poly_mul(den, [-c, Fr(1)])
+        residue = []
+        for c in poles:
+            rest = Fr(1)
+            for e in poles:
+                if e != c:
+                    rest *= c - e
+            residue.append(poly_value_exact(P, c) / rest)
+        f = div(poly_tree(P, X), poly_tree(den, X))
+
+        def regular(x):
+            return finite_value(f, x) - sum(float(r) / (x - float(c)) for r, c in zip(residue, poles))
+        part = integral(("oracle", regular), a, b)
+        if part is None:
+            raise Undefined()
+        value = part + sum(float(r) * math.log(abs(float(b - c) / float(a - c))) for r, c in zip(residue, poles))
+        return {"kind": "known", "f": f, "a": a, "b": b, "pv": value,
+                "text": "\\operatorname{PV}\\int_{%s}^{%s} \\frac{%s}{%s} \\, dx" % (frac_tex(a), frac_tex(b), poly_tex(P, "x"), poly_tex(den, "x")),
+                "family": "pv"}
+    if kind == "mellin":
+        # c x^a/(b + d x^q), con 0 < (a + 1)/q < 1.
+        q = rnd.randint(2, 7)
+        a = rnd.randint(0, q - 2)
+        b, lead = Fr(rnd.choice([1, 1, 2, 3])), Fr(rnd.choice([1, 1, 2]))
+        f = div(mul(N(rnd.randint(1, 3)), power(X, a)) if a else N(rnd.randint(1, 3)), add(N(b), mul(N(lead), power(X, q))))
+        return {"kind": "known", "f": f, "a": 0, "b": None, "text": "\\int_{0}^{+\\infty} %s \\, dx" % tex(f), "family": "mellin"}
+    if kind == "logsine":
+        # p_0 + p_1 L + p_2 L^2, L = \ln(\sin x), su [0, \pi] o [0, \pi/2].
+        L = ("ln", ("sin", X))
+        f = add(add(N(rnd.randint(-2, 2)), mul(N(rnd.randint(-2, 2)), L)), mul(N(rnd.randint(-1, 1)), power(L, 2)))
+        if not tree_has(f, "ln"):
+            f = L
+        half = rnd.random() < 0.4
+        return {"kind": "known", "f": f, "a": 0, "b": math.pi / 2 if half else math.pi,
+                "text": "\\int_{0}^{%s} %s \\, dx" % ("\\frac{\\pi}{2}" if half else "\\pi", tex(f)), "family": "logsine"}
+    # logs: x^m \ln^j x \ln(1 \pm x) su [0, 1].
+    m, j, s = rnd.choice([-1, 0, 1, 2]), rnd.choice([0, 1]), rnd.choice([-1, 1])
+    if m == -1:
+        j = 0
+    f = mul(power(X, m) if m else N(1), ("ln", add(N(1), X) if s > 0 else sub(N(1), X)))
+    if j:
+        f = mul(("ln", X), f)
+    return {"kind": "known", "f": f, "a": 0, "b": 1, "text": "\\int_{0}^{1} %s \\, dx" % tex(f), "family": "logs"}
+
+
+def floor_text(t):
+    """tex() con la parte intera."""
+    if t[0] == "floor":
+        return floor_tex(t[1])
+    if t[0] == "pow" and t[1][0] == "floor":
+        return "%s^{%s}" % (floor_tex(t[1][1]), frac_tex(t[2]))
+    if t[0] in ("add", "sub", "mul"):
+        sign = {"add": " + ", "sub": " - ", "mul": " "}[t[0]]
+        return "%s%s%s" % (floor_text(t[1]), sign, floor_text(t[2]))
+    return tex(t)
+
+
+def known_value(case):
+    """Il valore dell'integrale di 191 per l'oracolo, o None."""
+    f = case["f"]
+    if "pv" in case:
+        return case["pv"]
+    if case.get("dirichlet") and case["dirichlet"][1] == 0:
+        w = case["dirichlet"][0]
+        R = 200.0 / abs(w)
+        head = de_quadrature(lambda x: finite_value(f, x), 0.0, R, 1 / 32)
+        if head is None:
+            return None
+        return head + math.copysign(1, w) * sine_tail(abs(w), R)
+    # Con uno smorzamento e^{-l x} o una gaussiana la coda oltre R è sotto
+    # 10^{-15}: la quadratura su [0, R] o [-R, R], che non soffre le
+    # oscillazioni come quella sulla semiretta.
+    if case.get("dirichlet") or case["family"] == "gauss":
+        R = 40.0 / case["dirichlet"][1] if case.get("dirichlet") else 14.0
+        out = [de_quadrature(lambda x: finite_value(f, x), -R if case["a"] is None else 0.0, R, h) for h in (1 / 64, 1 / 128)]
+        return out[1] if None not in out and close(out[0], out[1], 1e-9) else None
+    # Vicino a 0 una funzione come x/(e^{x} - 1) non si calcola in virgola
+    # mobile, ma il suo peso nella quadratura è trascurabile.
+    def g(x):
+        try:
+            return finite_value(f, x)
+        except Undefined:
+            # E lontano, dove e^{x} esce dai numeri della macchina, il suo
+            # peso è e^{-x} per un polinomio: anche lì trascurabile.
+            if (case["a"] == 0 and 0 < x < 1e-12) or (case["b"] is None and x > 100):
+                return 0.0
+            raise
+    return numeric_improper(("oracle", g), case["a"], case["b"])
+
+
+def audit2_classify(case, line):
+    text = line.split(". ", 1)[1]
+    family, kind = case["family"], case["kind"]
+    refused = "no elementary antiderivative" in text
+    if kind in ("primitive", "value_claim"):
+        if text.startswith("PROVED") and case["truth"] == "false":
+            return "BUG: proved, but it is false"
+        if text.startswith("FALSE") and case["truth"] == "true":
+            return "BUG: refuted, but it is true"
+        if not text.startswith("PROVED") and case["truth"] == "true":
+            return "NOTE: true, not proved"
+        if not text.startswith("FALSE") and case["truth"] == "false":
+            return "NOTE: false, not refuted"
+        return None
+    if refused and family != "nonelementary":
+        return "BUG: called not elementary, but it has an elementary antiderivative"
+    if text.startswith("PROVED") or text.startswith("FALSE"):
+        return "BUG: a request answered with %s" % text[:20]
+    if not text.startswith("SOLVED"):
+        if family == "nonelementary" and not refused:
+            return "NOTE: not elementary, refused without the reason"
+        return None if family == "nonelementary" else "NOTE: request not answered"
+    if family == "nonelementary":
+        return "BUG: an answer for a function that has no elementary antiderivative: %s" % text[:300]
+    # La risposta viene dopo il motivo tra parentesi, che può avere i due punti.
+    answer = text.split("): ", 1)[1] if text.split(":", 1)[0].count("(") > text.split(":", 1)[0].count(")") else text.split(": ", 1)[1]
+    answer = answer.split(" + c (")[0] if " + c (" in answer else answer[:-4] if answer.endswith(" + c") else answer
+    if kind in ("value_request", "known"):
+        try:
+            v = finite_value(read_piece(answer), 0.0)
+        except (Unsupported, Undefined) as why:
+            return "SUSPECT: the oracle cannot read the value (%s): %s" % (why, answer[:200])
+        truth = case.get("value")
+        if truth is None:
+            truth = known_value(case)
+        if truth is None:
+            return "SUSPECT: the oracle cannot compute the integral: %s" % answer[:200]
+        if close(v, truth, 1e-7):
+            return None
+        if not close(v, truth, 1e-4):
+            return "BUG: wrong value %s, the oracle gives %.15g" % (answer[:200], truth)
+        return "SUSPECT: the value %s and the oracle %.15g are close but not equal" % (answer[:200], truth)
+    if kind == "cases_request":
+        try:
+            cases = read_cases(answer)
+        except (Unsupported, ValueError) as why:
+            return "SUSPECT: the oracle cannot read the cases (%s): %s" % (why, answer[:200])
+        # F' = f dentro ogni pezzo di f, e F continua nei punti di rottura.
+        for lo, hi, p in case["pieces"]:
+            left = float(lo) if lo is not None else float(hi) - 3
+            right = float(hi) if hi is not None else float(lo) + 3
+            for x in (left + (right - left) * t for t in (0.23, 0.5, 0.81)):
+                step = 1e-6
+                s1 = (cases_value(cases, x + step) - cases_value(cases, x - step)) / (2 * step)
+                if not close(s1, float(poly_value_exact(p, Fr(x))), 1e-5):
+                    return "BUG: wrong antiderivative by cases at x = %g: %s" % (x, answer[:300])
+            if hi is not None:
+                gap = cases_value(cases, float(hi) + 1e-9) - cases_value(cases, float(hi) - 1e-9)
+                if abs(gap) > 1e-6:
+                    return "BUG: the antiderivative by cases jumps at x = %s: %s" % (hi, answer[:300])
+        return None
+    if kind == "floor_request":
+        try:
+            G = read_piece(answer)
+        except Unsupported as why:
+            return "SUSPECT: the oracle cannot read the answer (%s): %s" % (why, answer[:200])
+        alpha, beta = case["u"]
+        for k in range(-3, 4):
+            # dentro il pezzo in cui alpha x + beta sta tra k e k + 1, e il salto in x_k
+            x = float((k + Fr(37, 100) - beta) / alpha)
+            step = 1e-6
+            s1 = (floor_value(G, x + step) - floor_value(G, x - step)) / (2 * step)
+            if not close(s1, floor_value(case["f"], x), 1e-5):
+                return "BUG: wrong antiderivative with the integer part at x = %g: %s" % (x, answer[:300])
+            xk = float((k - beta) / alpha)
+            if abs(floor_value(G, xk + 1e-9) - floor_value(G, xk - 1e-9)) > 1e-6:
+                return "BUG: the antiderivative jumps at x = %g: %s" % (xk, answer[:300])
+        return None
+    try:
+        G = PieceReader("0")
+        G.t = piece_tokens(answer)
+        G.i = 0
+        G = G.expr()
+    except Unsupported as why:
+        return "SUSPECT: the oracle cannot read the answer (%s): %s" % (why, answer[:200])
+    truth, where = family_check(G, case["f"])
+    if truth == "false":
+        return "BUG: wrong antiderivative (at x = %s): %s" % (where, answer[:300])
+    if truth == "unsure":
+        return "SUSPECT: the oracle cannot confirm the antiderivative: %s" % answer[:300]
+    return None
+
+
+def audit2(exe, seed, count, work):
+    rnd = random.Random(seed)
+    cases = []
+    while len(cases) < count:
+        try:
+            case = audit2_case(rnd)
+        except (Undefined, Unsupported, ZeroDivisionError, OverflowError):
+            case = None
+        if case and len(case["text"]) < 3000:
+            cases.append(case)
+    os.makedirs(work, exist_ok=True)
+    path = os.path.join(work, "fuzz_integral_audit2_%d.tex" % seed)
+    with open(path, "w", encoding="utf-8") as out:
+        out.write("\\begin{enumerate}\n")
+        for case in cases:
+            out.write("\\item $\\displaystyle %s$\n" % case["text"])
+        out.write("\\end{enumerate}\n")
+    run, lines, warning = run_engine(exe, path)
+    if len(lines) != len(cases) or run.returncode not in (0, 1):
+        print("BUG: the program answered %d of %d items (exit %d)\n%s" % (len(lines), len(cases), run.returncode, run.stderr[-2000:]))
+        return
+    for w in warning:
+        print("BUG: " + w)
+    tally = {}
+    for index, (case, line) in enumerate(zip(cases, lines), 1):
+        problem = audit2_classify(case, line)
+        key = (case["family"], case["kind"], line.split(". ", 1)[1].split(" ")[0])
+        tally[key] = tally.get(key, 0) + 1
+        if problem and (NOTES or not problem.startswith("NOTE")):
+            print("%s\n   %d [%s]: %s" % (problem, index, line.split(". ", 1)[1][:160], case["text"][:400]))
+    print("seed %d: %s" % (seed, ", ".join("%s/%s/%s=%d" % (k + (v,)) for k, v in sorted(tally.items()))))
+
+
 def main():
     if len(sys.argv) >= 6 and sys.argv[1] == "fuzz":
         fuzz(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
@@ -1673,6 +2673,10 @@ def main():
         improper(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
     elif len(sys.argv) >= 6 and sys.argv[1] == "parameters":
         parameters(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+    elif len(sys.argv) >= 6 and sys.argv[1] == "families":
+        families(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+    elif len(sys.argv) >= 6 and sys.argv[1] == "audit2":
+        audit2(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
     else:
         print(__doc__)
         sys.exit(2)

@@ -50,7 +50,7 @@ Uso:
       \\iff ...), che l'oracolo decide sulla griglia e negli estremi.
 
 L'oracolo non usa il programma. Legge il LaTeX con un lettore suo, scritto
-sulla grammatica del capitolo 9 di parser.c e non sul suo codice, e calcola
+sulla grammatica del capitolo 9 di main.c e non sul suo codice, e calcola
 le derivate di ordine k = n0, ..., n0 + 6 (o l'ordine fisso) con le serie di
 Taylor troncate, in aritmetica decimale a 80 cifre, in dieci punti x e con tre
 scelte dei parametri. Le serie sono scritte qui in un altro modo rispetto a
@@ -258,7 +258,7 @@ def subst(t, name, value):
 
 
 # =============================================================================
-# 3. Il lettore di LaTeX, indipendente da parser.c.
+# 3. Il lettore di LaTeX, indipendente da main.c.
 # =============================================================================
 
 FUNCTIONS = {"sin", "cos", "tan", "cot", "ln", "arctan", "arcsin", "arccos", "arccot"}

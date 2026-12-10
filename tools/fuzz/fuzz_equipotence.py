@@ -1,5 +1,5 @@
-"""Fuzzing differenziale dell'equipotenza, A \\sim B (17w di parser.c, 28q di
-main.c, 11j di checker.c).
+"""Fuzzing differenziale dell'equipotenza, A \\sim B (17w e 28q di main.c, 11j
+di checker.c).
 
 Uso: python3 -I fuzz_equipotence.py <eseguibile> <seme> <quanti> <cartella di lavoro>
 

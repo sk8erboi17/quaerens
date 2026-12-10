@@ -250,10 +250,19 @@ def ev(node, env, seqs):
         a, e = ev(node[1], env, seqs), integer(ev(node[2], env, seqs), "exponent")
         if is_zero(a) and (e < 0 or letters(node[2])):
             raise Undefined()
-        if abs(e) > 3000:
-            raise Undefined()
         if e == 0:
             return num(1)
+        # Le basi 0, 1 e -1 hanno potenze calcolabili con qualunque
+        # esponente (1^{10^{6}} = 1): il limite dell'oracolo vale per le
+        # altre, i cui numeri diventerebbero troppo grandi da confrontare.
+        if a == 0:
+            return num(0)
+        if a == 1 or (a == -1 and e % 2 == 0):
+            return num(1)
+        if a == -1:
+            return num(-1)
+        if abs(e) > 3000:
+            raise Undefined()
         return a ** e
     if op in ("sum", "prod"):
         lo, hi = integer(ev(node[2], env, seqs), "bound"), integer(ev(node[3], env, seqs), "bound")

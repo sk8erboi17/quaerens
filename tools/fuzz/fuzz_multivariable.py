@@ -1,4 +1,4 @@
-"""Fuzzing differenziale degli enunciati sulle funzioni di più variabili (capitolo 34 di parser.c, 35 e 36 di main.c, 18 di checker.c).
+"""Fuzzing differenziale degli enunciati sulle funzioni di più variabili (capitoli 34, 35 e 36 di main.c, 18 di checker.c).
 
 Uso:
 
@@ -41,7 +41,7 @@ Uso:
       decide da sé se ciò che afferma è vero.
 
 L'oracolo non usa il programma. Legge il LaTeX e i certificati con lettori
-suoi, scritti sulla grammatica dei commenti (capitoli 9 e 34 di parser.c, 6 e
+suoi, scritti sulla grammatica dei commenti (capitoli 9 e 34 di main.c, 6 e
 18 di checker.c) e non sul loro codice; deriva con regole sue, sull'albero; e
 confronta i due membri di ogni tesi in 24 punti razionali a caso in cui le
 funzioni sono regolari: con le frazioni esatte di Python quando l'enunciato

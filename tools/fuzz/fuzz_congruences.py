@@ -35,6 +35,29 @@ import sys
 from fractions import Fraction as Fr
 
 MR, SEED, COUNT, WORK = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+
+
+def answer_predicate(answer):
+    """Legge le soluzioni scritte dal programma come un predicato su x.
+
+    Le risposte sono classi di resto (x \\equiv r \\pmod{m}), il complemento
+    di una disgiunzione di classi (\\neg(...)), e confronti di x con numeri
+    (x \\ge n, x \\le n, x \\ne n, x = n, n \\le x \\le m), uniti da \\land
+    e \\lor. Si traducono in Python; None se il testo esce da questa forma."""
+    t = re.sub(r"x \\equiv (-?\d+) \\pmod\{(\d+)\}", r"((x - (\1)) % \2 == 0)", answer)
+    t = re.sub(r"(-?\d+) \\le x \\le (-?\d+)", r"(\1 <= x <= \2)", t)
+    t = t.replace(r"\neg(", " not (").replace(r"\land", " and ").replace(r"\lor", " or ")
+    t = t.replace(r"\ge", ">=").replace(r"\le", "<=").replace(r"\ne", "!=")
+    t = re.sub(r"(?<![<>!=])=(?!=)", "==", t)
+    if not re.fullmatch(r"[\sx0-9()%=<>!+\-a-z]*", t) or re.search(r"[a-wyz]{2,}", t.replace("and", "").replace("or", "").replace("not", "")):
+        return None
+    try:
+        code = compile(t.strip(), "<answer>", "eval")
+    except SyntaxError:
+        return None
+    return lambda v: bool(eval(code, {"__builtins__": {}}, {"x": v}))
+
+
 rnd = random.Random(SEED)
 
 SETS = [("Z", None), ("Z", None), ("N", None), ("N0", None), ("Z", 0), ("N", 1), ("Z", 2)]
@@ -218,13 +241,14 @@ class Case:
         """Confronta le soluzioni scritte dal programma con la condizione, intero per intero."""
         classes = [(int(r), int(d)) for r, d in re.findall(r"x \\equiv (-?\d+) \\pmod\{(\d+)\}", answer)]
         everything, nothing = answer.startswith(r"\forall"), answer.startswith(r"\nexists")
-        if not classes and not everything and not nothing:
+        written = None if everything or nothing else answer_predicate(answer)
+        if written is None and not everything and not nothing:
             return [("BUG", "the solutions cannot be read: %s" % answer)]
         span = 2 * self.period()
         for d in [c[1] for c in classes]:
             span = lcm(span, d)
         for v in set_window(self.sets[0], -span, 2 * span):
-            said = everything or any((v - r) % d == 0 for r, d in classes)
+            said = everything or (not nothing and written(v))
             if said != self.holds(self.matrix, {"x": v}):
                 return [("BUG", "x = %d is %s a solution, but the answer is %s" % (v, "not" if said else "", answer))]
         return []

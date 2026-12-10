@@ -3,7 +3,7 @@
 Uso: python3 -I fuzz_parts.py <eseguibile> <seme> <quanti> <cartella di lavoro>
 
 Genera enunciati di due famiglie, in cui \\mathcal{P}(S) è un insieme di
-oggetti (paragrafo 17v di parser.c, 28m-28o di main.c):
+oggetti (paragrafo 17v e 28m-28o di main.c):
 
   - una relazione tra le parti di S data da una regola,
     R = \\{(X, Y) \\in \\mathcal{P}(S)^{2} \\mid c\\}, con c una condizione tra X,

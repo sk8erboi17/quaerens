@@ -1,4 +1,4 @@
-"""Fuzzing dei commenti LaTeX intorno agli enunciati (parser.c, capitolo 21).
+"""Fuzzing dei commenti LaTeX intorno agli enunciati (main.c, capitolo 21).
 
 Uso: python3 -I fuzz_tex_comments.py <eseguibile> <seme> <quanti> <cartella di lavoro>
 

@@ -33,7 +33,7 @@ entrambe. Non chiama mai il programma per sapere che cosa è vero.
 L'ORACOLO
 
 Un lettore suo del LaTeX (la grammatica è quella scritta nei commenti dei
-capitoli 9 e 17 di parser.c, ridotta a ciò che serve qui) e un calcolatore
+capitoli 9 e 17 di main.c, ridotta a ciò che serve qui) e un calcolatore
 che sostituisce i numeri nell'enunciato com'è scritto, senza portarlo in
 un'altra forma. I numeri sono esatti finché si può:
 
@@ -489,7 +489,7 @@ def samples(points):
 # un enunciato può esserci ("solve", lettera, p), la richiesta di soluzioni, anche sotto un
 # ("forall", parametro, ...).
 #
-# Della grammatica di parser.c manca ciò che qui non compare mai: \implies, i sistemi, gli altri
+# Della grammatica di main.c manca ciò che qui non compare mai: \implies, i sistemi, gli altri
 # insiemi numerici, le funzioni. Chi li incontra solleva Unreadable, e non tira a indovinare.
 RELATION = {"=": "=", "<": "<", ">": ">", "neq": "\\neq", "ne": "\\neq", "le": "\\le", "leq": "\\le", "ge": "\\ge", "geq": "\\ge"}
 

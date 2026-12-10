@@ -1,5 +1,5 @@
-"""Fuzzing delle identita con gli indici del calcolo tensoriale (capitoli 37 e
-39 di parser.c, capitolo 38 di main.c, capitolo 19 di checker.c).
+"""Fuzzing delle identita con gli indici del calcolo tensoriale (capitoli 37,
+38 e 39 di main.c, capitolo 19 di checker.c).
 
 Uso:
 
@@ -32,7 +32,7 @@ qualsiasi sono indeterminate di un polinomio a coefficienti razionali
 (fractions), e due membri sono uguali se lo sono come polinomi, per ogni valore
 degli indici liberi: e una decisione, non una prova a campione.
 
-Con una metrica dichiarata tra le ipotesi (capitolo 39 di parser.c) il
+Con una metrica dichiarata tra le ipotesi (capitolo 39 di main.c) il
 programma svolge ogni indice alzato o abbassato in una contrazione con la
 metrica, e decide l'identita svolta. L'oracolo non svolge nulla: calcola
 l'identita com'e scritta, moltiplicando ogni componente per il numero della

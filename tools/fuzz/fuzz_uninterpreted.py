@@ -308,6 +308,51 @@ def check_counterexample(case, text):
     return None
 
 
+def contract_steps(case, text):
+    """Un FALSE su un contratto. Dall'8 dicembre 2026 (18p-140 di main.c) è
+    lecito quando l'ipotesi sta nel frammento delle proprietà degli array,
+    cioè con a = 0: h(x) \\ge b per x \\ge g0, dove x compare solo nella
+    guardia e come argomento di h. Il controesempio dà le mappe a gradini:
+    h vale, in x, quanto nel più grande punto della tabella che non supera
+    x (nel più piccolo se x sta sotto tutti). L'oracolo calcola l'ipotesi
+    su ogni x di una finestra che contiene i punti della tabella e g0 con
+    tre interi in più da ogni parte: oltre, h e la guardia sono costanti, e
+    la finestra decide; poi la tesi nel punto. Ritorna il problema, o None."""
+    _, a, b, guarded, g0, k, c, d, h0 = case
+    if a != 0:
+        return "BUG: FALSE with a hypothesis that has a for every outside the array property fragment"
+    found = re.search(r"counterexample (.*?);", text)
+    if not found:
+        return "BUG: a FALSE without a readable counterexample"
+    point, table = {}, {}
+    for part in found.group(1).split(", "):
+        m = re.fullmatch(r"h\((-?\d+)\) = (-?\d+)", part.strip())
+        if m:
+            table[int(m.group(1))] = int(m.group(2))
+            continue
+        m = re.fullmatch(r"([a-z]) = (-?\d+)", part.strip())
+        if not m:
+            return "BUG: a FALSE without a readable counterexample"
+        point[m.group(1)] = int(m.group(2))
+    if not table or "y" not in point:
+        return "BUG: a FALSE without a readable counterexample"
+    points = sorted(table)
+
+    def h(x):
+        below = [p for p in points if p <= x]
+        return table[below[-1] if below else points[0]]
+    reach = max([abs(p) for p in points] + [abs(g0)]) + 3
+    if any((not guarded or x >= g0) and h(x) < b for x in range(-reach, reach + 1)):
+        return "BUG: the hypothesis fails for the maps constant between the points of the counterexample"
+    y = point["y"]
+    value = h(y + k)
+    if "r" in point and point["r"] != value:
+        return "BUG: the counterexample gives r a value that is not h at its point"
+    if y >= h0 and not value >= c * y + d:
+        return None
+    return "BUG: the statement holds at the counterexample"
+
+
 # FAMIGLIA recursion.
 
 def make_recursion():
@@ -426,7 +471,8 @@ def main():
             if verdict == "P" and not true:
                 problem = "BUG: proved, but a model of the hypotheses refutes it"
             elif verdict == "R":
-                problem = "BUG: FALSE with a hypothesis that has a for every"
+                problem = contract_steps(case, text) if family == "contract" else \
+                    "BUG: FALSE with a hypothesis that has a for every outside the array property fragment"
         if verdict == "P" and not problem and "certificate checked" not in text:
             problem = "NOTE: proved without a checked certificate (%s)" % text[:120]
         key = (family, truth, verdict)

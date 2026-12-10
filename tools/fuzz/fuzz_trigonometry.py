@@ -15,7 +15,7 @@ Lo script non chiede mai al programma che cosa è vero.
 L'ORACOLO NUMERICO (serve a entrambi i modi)
 
 Un lettore del LaTeX scritto qui, che segue la grammatica nei commenti dei
-capitoli 9 e 17 di parser.c e non il suo codice, e un calcolatore con errore
+capitoli 9 e 17 di main.c e non il suo codice, e un calcolatore con errore
 garantito: ogni numero è un intervallo [lo, hi] di decimali a 100 cifre che
 contiene il valore vero, perché ogni operazione arrotonda lo verso il basso e
 hi verso l'alto. Pi greco viene dalla formula di Machin, seno e coseno dalla
@@ -579,7 +579,7 @@ set_precision(DIGITS)
 
 
 # ---------------------------------------------------------------- lettore del LaTeX
-# La grammatica è quella scritta nei commenti dei capitoli 9 e 17 di parser.c, limitata a ciò che
+# La grammatica è quella scritta nei commenti dei capitoli 9 e 17 di main.c, limitata a ciò che
 # serve qui, con \arcsin e \arccos.
 IGNORED = ("displaystyle", "textstyle", "quad", "qquad", "limits")
 FUNCTIONS = ("sin", "cos", "tan", "cot", "arctan", "arcsin", "arccos")
