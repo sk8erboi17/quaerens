@@ -24,7 +24,7 @@ pianificazione. Questo script fa due cose:
             stesso budget in unità di lavoro per B e per C, per confrontarle
             a parità di lavoro); confronta ogni
             verdetto con l'oracolo, ricontrolla ogni certificato con il
-            checker compilato da solo (cc -o checker checker.c), e scrive
+            checker compilato da solo (cc -o checker quaerens/checker.c), e scrive
             results.json con le misure voce per voce e i totali;
   compare   mette fianco a fianco due results.json (di solito B, il
             riferimento, e la configurazione nuova).

@@ -2,6 +2,7 @@ photos/
 .DS_Store
 __pycache__/
 /mathresearcher
+/quaerens-cli
 /checker
 README2.md
 .claude/

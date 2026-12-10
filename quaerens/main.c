@@ -780,7 +780,8 @@
  *              segno di un prodotto di fattori dati dalle ipotesi; 18p-27: la
  *              proiezione esatta dei quantificatori reali; 18p-28: certificati di positivita';
  *              18p-28b: il Positivstellensatz di grado limitato, con il simplesso; 18p-28c: lo stesso tra gli interi,
- *              con le divisioni esatte; 18p-29: quozienti reali con dominio;
+ *              con le divisioni esatte; 18p-28d: lo stesso tra gli interi, nell'ultima eliminazione
+ *              senza parametro; 18p-29: quozienti reali con dominio;
  *              18p-29a: i denominatori tolti, caso per caso sui loro segni;
  *              18p-260: un polinomio in più lettere mai negativo, dalle medie
  *              pesate dei termini, con il simplesso esatto (18p-260a);
@@ -798,9 +799,13 @@
  *       occorrenze (18p-180; 18p-180a i multinsiemi diversi, con i conti in
  *       più valori); i testimoni di un "esiste" nella tesi
  *       (18p-181; 18p-181a le catene \exists i, j; 18p-181b un testimone
- *       per caso); quozienti e resti (18p-182); tutte nel capitolo 19,
+ *       per caso); quozienti e resti (18p-182; 18p-182a quelli delle
+ *       lettere legate dentro l'enunciato o nella premessa, letti come due
+ *       mappe con le leggi della divisione euclidea); tutte nel capitolo 19,
  *       prima di decide_quantified(); 18p-22d: le istanze anche dove un
- *       argomento ha le lettere di fuori
+ *       argomento ha le lettere di fuori; 18p-22g: le congruenze che le
+ *       uguaglianze già dicono, quando l'eliminazione non dà un punto;
+ *       18p-22h: prima i fatti di primo grado
  *  121. I casi della negazione per rami (18p-183, DPLL con la teoria e il
  *       salto all'indietro; 18p-183e un albero senza casi, che si
  *       scrive senza voci case): nel capitolo 18p-20, prima di
@@ -2701,6 +2706,9 @@ int pl_pdf_close(PlPdf *pdf) {
 #define MAX_GUARDS 64        /* appartenenze che fissano l'insieme di una lettera (17m) */
 #define MAX_UNFOLDED 262144  /* caratteri riscritti svolgendo le definizioni di un enunciato */
 #define OPERATION_NAMES 2000 /* "nomi" delle operazioni dichiarate (9g): non sono caratteri */
+#define DIVISION_NAMES (OPERATION_NAMES + 900) /* 18p-182a: il quoziente e il resto letti come due operazioni
+                                senza regola, DIVISION_NAMES e DIVISION_NAMES + 1; nessun simbolo di
+                                operation_symbols[] arriva fin qui, e si scrivono \operatorname{div} e \bmod */
 #define MAX_COUNT_CASES 20000000  /* valutazioni di un enunciato sugli insiemi deciso contando (15f) */
 #define MAX_GENERATORS 256   /* multipli delle ipotesi provati per ottenere la tesi (18s, 18u) */
 #define MAX_LEAVES 8         /* parti di una disgiunzione esaminate insieme (18u) */
@@ -2973,6 +2981,59 @@ static size_t arena_round(size_t bytes) { return (bytes + 15) & ~(size_t)15; }
  * che aggiunge un'unità per ogni struttura che conserva. */
 static unsigned long long work_units;
 
+/* --- Integrato in main.c: qa_budget.h --- */
+/* Quaerens: a cooperative, deterministic budget shared by mathematical search.
+ * Included after work_units. No external runtime or wall-clock dependency.
+ *
+ * A unit is an arena allocation OR one explicitly charged search visit. These
+ * are deliberately additive: an allocating visit performs both kinds of work.
+ * Existing atomic algebra/checker operations finish safely; allocation itself
+ * is never made to fail merely because the search budget has expired.
+ */
+
+static unsigned long long qa_search_limit; /* 0: retain legacy per-method budgets */
+static unsigned long long qa_start_work, qa_charged;
+static unsigned long long qa_last_limit, qa_last_used;
+static unsigned qa_depth, qa_restoring;
+static int qa_stopped, qa_last_stopped;
+
+static unsigned long long qa_budget_used(void) {
+    unsigned long long arena_work = work_units - qa_start_work;
+    return qa_charged > ULLONG_MAX - arena_work ? ULLONG_MAX : arena_work + qa_charged;
+}
+
+static unsigned long long qa_budget_left(void) {
+    if (!qa_search_limit || !qa_depth || qa_restoring) return ULLONG_MAX;
+    unsigned long long used = qa_budget_used();
+    return used >= qa_search_limit ? 0 : qa_search_limit - used;
+}
+
+/* Ask BEFORE a candidate/visit. Zero units is a non-consuming checkpoint. */
+static int qa_work(unsigned long long units) {
+    if (!qa_search_limit || !qa_depth || qa_restoring) return 1;
+    unsigned long long left = qa_budget_left();
+    if (qa_stopped || !left || units > left) { qa_stopped = 1; return 0; }
+    qa_charged += units;
+    return 1;
+}
+
+static void qa_budget_enter(void) {
+    if (!qa_depth++) {
+        qa_start_work = work_units;
+        qa_charged = 0;
+        qa_stopped = 0;
+        qa_restoring = 0;
+    }
+}
+
+static void qa_budget_leave(void) {
+    if (qa_depth && !--qa_depth) {
+        qa_last_limit = qa_search_limit;
+        qa_last_used = qa_budget_used();
+        qa_last_stopped = qa_stopped;
+    }
+}
+/* --- Fine integrazione: qa_budget.h --- */
 /* Ritorna un blocco di bytes byte, allineato a 16 e non inizializzato, oppure
  * NULL (con fail()) se l'arena è piena. */
 static void *arena_alloc(size_t bytes) {
@@ -6698,7 +6759,12 @@ static Node *parse_partial_piece(void);
  * ((b_0 10^18 + b_1) 10^18 + b_2) ... Ogni blocco e 10^18 stanno in un
  * long long, e il conto lo fa esatto la valutazione, con i numeri grandi
  * del capitolo 3: l'albero vale l'intero, e chi lo guarda vede
- * un'espressione come le altre, senza un tipo di nodo in più. */
+ * un'espressione come le altre, senza un tipo di nodo in più.
+ * Warning (9a-1): i metodi che seguono devono calcolare con i numeri grandi
+ * di 3b, non con frac_num(): l'eliminazione (fm_round(), fm_point_from())
+ * lo fa, e i certificati scrivono 10^{18} con le sue cifre (numbers_term());
+ * la tabella dei segni e la regola del parametro calcolano con gli interi
+ * del C, e lasciano il posto all'eliminazione. */
 static Node *big_literal(const char *digits_at, int digits) {
     Node *value = NULL;
     for (int at = 0, size = digits % 18 ? digits % 18 : 18; at < digits; at += size, size = 18) {
@@ -40016,7 +40082,19 @@ static Rat fractional_power(Rat base, Frac q, int odd) {
     Factorization side[2] = {factorize(base.num), factorize(base.den)};
     if (failure) return rat_int(0);
     int loose[2] = {!poly_is_one(side[0].rest), !poly_is_one(side[1].rest)};
-    if (loose[0] && loose[1] && !odd) { fail("root of a fraction whose two terms have unknown sign"); return rat_int(0); }
+    if (loose[0] && loose[1] && !odd) {
+        /* Principal real powers of a nonnegative quotient. Both signs of
+         * the denominator are allowed: N/D = (N D)/(D^2), with D^2>0
+         * wherever the original quotient is defined. Thus
+         * (N/D)^q=(N D)^q/(D^2)^q. In particular sqrt(D^2)=|D|;
+         * replacing it by D would be wrong on every negative-denominator
+         * component. The recursive calls have denominator 1, so this
+         * normalization cannot recurse into the same obstruction. */
+        Poly one = poly_const(num_int(1));
+        Rat top = fractional_power((Rat){poly_mul(base.num,base.den),one},q,0);
+        Rat bottom = fractional_power((Rat){poly_mul(base.den,base.den),one},q,0);
+        return failure ? rat_int(0) : rat_div(top,bottom);
+    }
     for (int s = 0; s < 2; s++) {
         Frac direction = frac_int(s ? -1 : 1);
 
@@ -40737,7 +40815,7 @@ static int telescope_unfinished_count;
  * finito (telescope_out) e ferma il conto in corso con TELESCOPE_UNFINISHED;
  * ritorna 0. */
 static int tele_charge(unsigned long long cost) {
-    if (cost > telescope_left) {
+    if (cost > telescope_left || !qa_work(cost)) {
         telescope_left = 0;
         telescope_out = 1;
         fail(TELESCOPE_UNFINISHED);
@@ -45734,7 +45812,9 @@ static void put_node(const Node *n, int need) {
         if (n->name >= OPERATION_NAMES) {
             proof_add("\\left(");
             put_node(n->a, 5);
-            proof_add(" \\%s ", operation_symbols[n->name - OPERATION_NAMES]);
+            if (n->name == DIVISION_NAMES || n->name == DIVISION_NAMES + 1)
+                proof_add(n->name == DIVISION_NAMES ? " \\operatorname{div} " : " \\bmod ");
+            else proof_add(" \\%s ", operation_symbols[n->name - OPERATION_NAMES]);
             put_node(n->b, 5);
             proof_add("\\right)");
             break;
@@ -57463,7 +57543,10 @@ static int residue_holds(const Formula *f) {
  *           lo controlla con il teorema di 83 a zero casi.
  *   18p-182. Quozienti e resti accanto alle mappe senza regola: lettere
  *           nuove con la divisione euclidea, poi 18p-22 (capitolo 19,
- *           prima di 18p-22).
+ *           prima di 18p-22). 18p-182a: quelli che nominano una lettera
+ *           legata dentro l'enunciato, o che stanno nella premessa, sono
+ *           due mappe di due argomenti con le leggi della divisione
+ *           euclidea come ipotesi (223 di checker.c).
  *   18p-23. Quoziente, resto e xor: \operatorname{div}, \bmod e
  *           \operatorname{xor} tra lettere intere diventano lettere nuove,
  *           con le loro definizioni (la divisione euclidea, la sua unicità,
@@ -66506,8 +66589,13 @@ static const char *sign_certificate(const Formula *thesis, const Verdict *verdic
  *   - i fattori e le righe in t, come in 18p-15 (sign_table_lines()), nella
  *     lettera t, o w se la variabile è t.
  *
- * Che cosa resta senza certificato: le finestre (18p-14), cioè una
- * condizione ristretta a un intervallo, che non è periodica; un testo
+ * Le finestre (18p-14), una condizione ristretta a un intervallo, hanno lo
+ * stesso certificato (214x di checker.c): le finestre stanno nella
+ * condizione com'è scritta, le righe e la voce pi dicono le verità del giro
+ * 0, che il verificatore ricontrolla, e ciò che si afferma il verificatore
+ * lo controlla in ogni giro, dal giro prima dell'estremo più basso a quello
+ * dopo il più alto; le soluzioni scritte, un numero finito di intervalli, si
+ * rileggono senza "esiste k". Resta senza certificato un testo
  * dell'enunciato che non si rilegge. */
 
 /* Scrive la formula f, senza quantificatori salvo le famiglie
@@ -66547,7 +66635,6 @@ static const char *half_angle_certificate(const Formula *thesis, const Verdict *
     const Formula *q = without_negations(thesis, &negated);
     const Formula *body = q->a, *written = NULL;
     int name = q->variable, every = q->kind == F_FORALL, solving = q->kind == F_SOLVE, letter = name == 't' ? 'w' : 't';
-    if (windows) return "a periodic condition restricted to an interval has no certificate yet";
     if (!body->start || !body->end || body->end <= body->start || name >= 128 || !isalpha(name))
         return "the condition cannot be read back from the statement";
 
@@ -66572,9 +66659,10 @@ static const char *half_angle_certificate(const Formula *thesis, const Verdict *
     for (int k = 0; k < sign_bases; k++) place[k] = sign_base[k].degree < 2 ? 0 : ++factors;
     int all = solving && strncmp(solution_text, "\\forall", 7) == 0, none = solving && strncmp(solution_text, "\\nexists", 8) == 0;
     memset(cert_named, 0, sizeof cert_named);
+    int family = strstr(solution_text, "k\\pi") != NULL;
     if (solving && !all && !none) {
-        if (!strstr(solution_text, "k\\pi")) return "the written solutions are not a family with an integer k";
-        written = named_roots_reread(name, place, named, "\\exists k \\in \\mathbb{Z}\\ \\left(%s\\right)");
+        if (!family && !windows) return "the written solutions are not a family with an integer k";
+        written = named_roots_reread(name, place, named, family ? "\\exists k \\in \\mathbb{Z}\\ \\left(%s\\right)" : NULL);
         if (!written) { memset(cert_named, 0, sizeof cert_named); return "the written solutions cannot be read back"; }
     }
 
@@ -66589,7 +66677,11 @@ static const char *half_angle_certificate(const Formula *thesis, const Verdict *
     if (!solving) cert_add("\nclaim %s %s", every ? "forall" : "exists", (verdict->outcome == PROVED) != negated ? "true" : "false");
     else if (written) { cert_add("\nclaim solve\nsolution "); half_formula(written); }
     else cert_add("\nclaim solve\nsolution %s", all ? "all" : "none");
-    cert_add("\npi %s", trig_pi_truth[0] ? "true" : "false");
+    /* La verità in u = pi del giro 0: con le finestre i giri letti vanno da
+     * window_first a window_last, e fuori da lì ogni giro vale quello più
+     * vicino (18p-14). */
+    long long zero = windows ? (window_first > 0 ? window_first : window_last < 0 ? window_last : 0) - window_first : 0;
+    cert_add("\npi %s", (windows ? trig_pi_turns[zero][0] : trig_pi_truth[0]) ? "true" : "false");
     int hole_column[MAX_HOLES], floor_column = set_columns(&q->numbers, hole_column);
     sign_table_lines(body, &q->numbers, floor_column, hole_column, every, place, named, letter);
     cert_signs = cert_real = cert_half = 0;
@@ -82037,8 +82129,30 @@ static int tw_state_copy(TwState *out, const TwState *in) {
     out->atoms = in->atoms; out->steps = in->steps; out->cost = in->cost;
     return 1;
 }
+/* With an explicit global budget, transcendental search uses expanding
+ * rounds. Legacy entry points keep precisely their old quotas. Precision
+ * storage bounds stay fixed; recursion is checked against the actual stack. */
+static unsigned qa_tr_horizon = 1;
+static int qa_tr_resource_limited, qa_tr_needs_more;
+static int qa_tr_explicit(void) { return qa_search_limit && qa_depth && !qa_restoring; }
+static int qa_tr_quota(int legacy) {
+    if (!qa_tr_explicit()) return legacy;
+    unsigned long long value = (unsigned long long)legacy * qa_tr_horizon;
+    return value > (unsigned long long)(INT_MAX / 4) ? INT_MAX / 4 : (int)value;
+}
+static int qa_tr_charge(int nodes, long long bits, unsigned multiplier) {
+    unsigned long long words = bits > 0 ? (unsigned long long)(bits + 63) / 64 : 1;
+    return qa_work((unsigned long long)(nodes > 0 ? nodes : 1) * words * multiplier);
+}
+static long long qa_tr_next_bits(long long bits, long long ceiling) {
+    if (!qa_tr_explicit()) return bits * 2;
+    if (bits >= ceiling) return ceiling + 1;
+    return bits > ceiling / 2 ? ceiling : bits * 2;
+}
+
 /* Applica il passo st allo stato s (aggiunge il passo alla lista). */
 static int tw_apply(TxDag *g, TwState *s, TwStep st) {
+    if (!qa_work(1)) return 0;
     TrAtom *a = realloc(s->atom, sizeof *a * (size_t)(s->atoms + 4));
     TwStep *p = realloc(s->step, sizeof *p * (size_t)(s->steps + 1));
     if (!a || !p) { if (a) s->atom = a; if (p) s->step = p; return 0; }
@@ -82107,9 +82221,9 @@ static int tw_subst_step(TxDag *g, TwState *s, int k, int sub, int out, const ch
 }
 /* Semplifica lo stato finché una regola accorcia (budget di passi). */
 static void tw_simplify(TxDag *g, TwFacts *F, TwState *s, int budget) {
-    for (int changed = 1; changed && budget > 0;) {
+    for (int changed = 1; changed && budget > 0 && qa_work(1);) {
         changed = 0;
-        for (int k = 0; k < s->atoms && budget > 0; k++) {
+        for (int k = 0; k < s->atoms && budget > 0 && qa_work(1); k++) {
             /* Un atomo "definito" tiene il dominio di un termine tolto: non
              * si riscrive (lo si toglie solo se il termine è sempre definito). */
             if (s->atom[k].rel == TR_DEF) continue;
@@ -82128,7 +82242,7 @@ static void tw_simplify(TxDag *g, TwFacts *F, TwState *s, int budget) {
         }
         /* Un atomo "definito" di un termine sempre definito non dice nulla:
          * si toglie. Anche un doppione. */
-        for (int k = 0; k < s->atoms && budget > 0; k++) {
+        for (int k = 0; k < s->atoms && budget > 0 && qa_work(1); k++) {
             int dup = 0;
             for (int j = 0; j < k; j++) dup |= s->atom[j].node == s->atom[k].node && s->atom[j].rel == s->atom[k].rel;
             if (dup || (s->atom[k].rel == TR_DEF && tw_fact(F, s->atom[k].node).always)) {
@@ -82137,6 +82251,7 @@ static void tw_simplify(TxDag *g, TwFacts *F, TwState *s, int budget) {
             }
         }
     }
+    if (qa_tr_explicit() && budget <= 0) qa_tr_needs_more = 1;
 }
 /* 60d-1. Il costo di uno stato: pesi per operazione, la profondità, e uno
  * sconto per un atomo trigonometrico che 63 sa risolvere per famiglie. */
@@ -82169,7 +82284,7 @@ static long long tw_cost(const TxDag *g, const TwState *s) {
  * atomo, dà un figlio (semplificato). */
 static int tw_children(TxDag *g, TwFacts *F, const TwState *s, TwState *kids, int cap) {
     int n = 0;
-    for (int k = 0; k < s->atoms && n < cap; k++) {
+    for (int k = 0; k < s->atoms && n < cap && qa_work(1); k++) {
         if (s->atom[k].rel == TR_DEF) continue;
         /* i termini: la prima mossa strategica in ogni atomo */
         int *seen = calloc((size_t)g->count, sizeof *seen);
@@ -82200,7 +82315,7 @@ static int tw_children(TxDag *g, TwFacts *F, const TwState *s, TwState *kids, in
             else tw_state_free(&kids[n]);
         }
     }
-    for (int i = 0; i < n; i++) { tw_simplify(g, F, &kids[i], 64); kids[i].cost = tw_cost(g, &kids[i]); }
+    for (int i = 0; i < n; i++) { tw_simplify(g, F, &kids[i], qa_tr_quota(64)); kids[i].cost = tw_cost(g, &kids[i]); }
     return n;
 }
 /* Due stati con gli stessi atomi (nello stesso ordine) sono lo stesso. */
@@ -82216,24 +82331,46 @@ static int tw_search(TxDag *g, TwFacts *F, const TwState *start, TwState *out, i
     int cap = budget + 16, count = 0, done = 0;
     TwState *pool = calloc((size_t)cap, sizeof *pool);
     unsigned char *open = calloc((size_t)cap, 1);
-    if (!pool || !open) { free(pool); free(open); return 0; }
+    if (!pool || !open) { free(pool); free(open); qa_tr_resource_limited = 1; return 0; }
     if (!tw_state_copy(&pool[0], start)) { free(pool); free(open); return 0; }
-    tw_simplify(g, F, &pool[0], 256);
+    tw_simplify(g, F, &pool[0], qa_tr_quota(256));
     pool[0].cost = tw_cost(g, &pool[0]);
     count = 1; open[0] = 1;
-    while (done < budget) {
+    while (done < budget && qa_work(1)) {
         int best = -1;
         for (int i = 0; i < count; i++) if (open[i] && (best < 0 || pool[i].cost < pool[best].cost)) best = i;
         if (best < 0) break;
         open[best] = 0; done++;
-        TwState kids[16];
-        int nk = tw_children(g, F, &pool[best], kids, 16);
+        /* At most three strategic moves are generated per atom. This
+         * structural bound replaces the old beam of sixteen only in the
+         * explicit-budget path; storage is owned by this visit. */
+        int child_cap = 16;
+        if (qa_tr_explicit()) {
+            if (pool[best].atoms > (INT_MAX - 1) / 3) { qa_tr_resource_limited = 1; break; }
+            int all = 3 * pool[best].atoms;
+            if (all > child_cap) child_cap = all;
+        }
+        TwState fixed_kids[16], *kids = fixed_kids;
+        if (child_cap > 16) {
+            if (!qa_work((unsigned)child_cap)) break;
+            kids = calloc((size_t)child_cap, sizeof *kids);
+            if (!kids) { qa_tr_resource_limited = 1; break; }
+        }
+        int nk = tw_children(g, F, &pool[best], kids, child_cap);
         for (int i = 0; i < nk; i++) {
             int dup = 0;
             for (int j = 0; j < count && !dup; j++) dup = tw_same_atoms(&pool[j], &kids[i]);
-            if (dup || count >= cap) { tw_state_free(&kids[i]); continue; }
+            if (dup || count >= cap) {
+                if (!dup && qa_tr_explicit()) qa_tr_needs_more = 1;
+                tw_state_free(&kids[i]); continue;
+            }
             pool[count] = kids[i]; open[count] = 1; count++;
         }
+        if (kids != fixed_kids) free(kids);
+    }
+    if (qa_tr_explicit()) {
+        if (count > max) qa_tr_needs_more = 1;
+        if (done >= budget) for (int i = 0; i < count; i++) if (open[i]) { qa_tr_needs_more = 1; break; }
     }
     *explored = done;
     /* I migliori: il primo resta il testo semplificato, poi per costo. */
@@ -82894,10 +83031,26 @@ static TrQ tr_q(__int128 num, __int128 den) {
     return q;
 }
 static TrQ tr_inf(int side) { TrQ q = {0, 1, side}; return q; }
+/* Euclidean comparison avoids overflowing a 128-bit cross product when
+ * budget-driven subdivision approaches the 2^100 coordinate boundary. */
 static int tr_q_cmp(TrQ a, TrQ b) {
     if (a.inf || b.inf) return (a.inf > b.inf) - (a.inf < b.inf);
-    __int128 l = a.num * b.den, r = b.num * a.den;
-    return (l > r) - (l < r);
+    int sa = (a.num > 0) - (a.num < 0), sb = (b.num > 0) - (b.num < 0);
+    if (sa != sb) return (sa > sb) - (sa < sb);
+    if (!sa) return 0;
+    unsigned __int128 an = sa < 0 ? -(unsigned __int128)a.num : (unsigned __int128)a.num;
+    unsigned __int128 bn = sb < 0 ? -(unsigned __int128)b.num : (unsigned __int128)b.num;
+    unsigned __int128 ad = (unsigned __int128)a.den, bd = (unsigned __int128)b.den;
+    int direction = sa;
+    for (;;) {
+        unsigned __int128 aq = an / ad, bq = bn / bd;
+        if (aq != bq) return direction * ((aq > bq) - (aq < bq));
+        an %= ad; bn %= bd;
+        if (!an || !bn) return direction * ((an > 0) - (bn > 0));
+        unsigned __int128 t = an; an = ad; ad = t;
+        t = bn; bn = bd; bd = t;
+        direction = -direction;
+    }
 }
 /* a (8 - t)/8 + b t/8, con il minimo comune multiplo dei denominatori:
  * i tagli hanno denominatori che sono potenze di 2 per quelli della
@@ -82916,6 +83069,28 @@ static int tr_q_eighth(TrQ a, TrQ b, int t, TrQ *out) {
     return 1;
 }
 static int tr_q_mid(TrQ a, TrQ b, TrQ *out) { return tr_q_eighth(a, b, 4, out); }
+/* A root box may be much more precise than the gap which must be split.
+ * Using its exact midpoint as the next cut needlessly propagates those bits
+ * into every later coordinate. Prefer the least dyadic denominator with an
+ * interior point. At level k, integer=floor(a*2^k), with a nonnegative
+ * remainder below a.den. All doubling stays inside the coordinate budget. */
+static int tr_q_between(TrQ a, TrQ b, TrQ *out) {
+    const __int128 limit = (__int128)1 << 100;
+    if (a.inf || b.inf || a.den <= 0 || b.den <= 0 ||
+        a.den > limit || b.den > limit || a.num > limit || a.num < -limit ||
+        b.num > limit || b.num < -limit || tr_q_cmp(a, b) >= 0) return 0;
+    __int128 integer = a.num / a.den, rem = a.num % a.den, den = 1;
+    if (rem < 0) { integer--; rem += a.den; }
+    for (;;) {
+        if (!qa_work(1) || integer >= limit || integer < -limit) return 0;
+        TrQ c = tr_q(integer + 1, den);
+        if (tr_q_cmp(c, a) > 0 && tr_q_cmp(c, b) < 0) { *out = c; return 1; }
+        if (den > limit / 2 || integer > limit / 2 || integer < -limit / 2) break;
+        integer *= 2; rem *= 2; den *= 2;
+        if (rem >= a.den) { integer++; rem -= a.den; }
+    }
+    return qa_work(1) && tr_q_mid(a, b, out) && tr_q_cmp(a, *out) < 0 && tr_q_cmp(*out, b) < 0;
+}
 static int tr_q_dyadic(TrQ q) { return q.den > 0 && !(q.den & (q.den - 1)); }
 /* L'intervallo più stretto che contiene q: esatto se il denominatore è una
  * potenza di 2. */
@@ -83466,6 +83641,11 @@ static int tr_atom_outcome(const TrAtom *a, const TxVal *v) {
  * del valore (2 se non si sa, 3 se l'atomo non è definito lì). Ritorna 1 se
  * ogni segno è noto. */
 static int tr_point_signs(TrProblem *p, TrQ q, long long bits, int *sign) {
+    if (!qa_tr_charge(p->g->count, bits, 1)) {
+        for (int j = 0; j < p->atoms; j++) sign[j] = 2;
+        memset(p->val, 0, (size_t)p->g->count * sizeof *p->val);
+        return 0;
+    }
     Mb X; tr_q_box(&X, q, bits);
     memset(p->clip, 0, (size_t)p->g->count);
     tx_eval(p->g, p->used, &X, 0, bits, NULL, p->val);
@@ -83489,7 +83669,7 @@ static int tr_point_state(TrProblem *p, TrQ q, int *bits_used) {
     int *sign = malloc(sizeof *sign * (size_t)p->atoms);
     if (!sign) return -1;
     int state = -1;
-    for (long long bits = 64; bits <= p->max_bits && state < 0; bits *= 2) {
+    for (long long bits = 64; bits <= p->max_bits && state < 0; bits = qa_tr_next_bits(bits, p->max_bits)) {
         tr_point_signs(p, q, bits, sign);
         *bits_used = (int)bits;
         int unknown = 0, out = 0;
@@ -83512,7 +83692,7 @@ static int tr_atom_point_sign(TrProblem *p, int j, TrQ q, long long *bits_used) 
     int *sign = malloc(sizeof *sign * (size_t)p->atoms);
     if (!sign) return 2;
     int s = 2;
-    for (long long bits = 64; bits <= p->max_bits; bits *= 2) {
+    for (long long bits = 64; bits <= p->max_bits; bits = qa_tr_next_bits(bits, p->max_bits)) {
         tr_point_signs(p, q, bits, sign);
         s = sign[j] == 3 ? 2 : sign[j];
         *bits_used = bits;
@@ -83525,6 +83705,11 @@ static int tr_atom_point_sign(TrProblem *p, int j, TrQ q, long long *bits_used) 
  * e la monotonia per quelli non decisi se with_monotone. out[j]: 1, 0, -1;
  * how[j]: 'v' o 'm'; dsign[j]: segno certo della derivata o 0. */
 static void tr_cell_outcomes(TrProblem *p, TrQ lo, TrQ hi, long long bits, int with_monotone, int *out, char *how, int *dsign) {
+    if (!qa_tr_charge(p->g->count, bits, 2)) {
+        for (int j = 0; j < p->atoms; j++) { out[j] = -1; how[j] = '-'; dsign[j] = 0; }
+        memset(p->val, 0, (size_t)p->g->count * sizeof *p->val);
+        return;
+    }
     Mb X; tr_span(&X, lo, hi, bits);
     tx_eval(p->g, p->used, &X, 1, bits, p->clip, p->val);
     p->work += 2 * p->g->count;
@@ -83571,6 +83756,7 @@ static void tr_cell_outcomes(TrProblem *p, TrQ lo, TrQ hi, long long bits, int w
  * (62f-1), quando gli intervalli non bastano: checker.c (42d) lo rifà con
  * il suo (42h). */
 static int tr_taylor_sign(TrProblem *p, int j, TrQ c, TrQ lo, TrQ hi, int side, long long bits, int *order) {
+    if (!qa_tr_charge(p->g->count, bits, MF_JET * MF_JET)) return 0;
     if (c.inf || !tr_q_dyadic(c)) return 0;
     MbJet *at = malloc(sizeof *at), *over = malloc(sizeof *over);
     int result = 0;
@@ -83606,6 +83792,7 @@ static int tr_taylor_sign(TrProblem *p, int j, TrQ c, TrQ lo, TrQ hi, int side, 
  * stretto \sigma e tutti gli altri termini hanno segno \sigma o nullo, f ha
  * il segno \sigma su tutta la coda. */
 static int tr_tail_sign(TrProblem *p, int j, TrQ c, int right, long long bits, int *order) {
+    if (!qa_tr_charge(p->g->count, bits, MF_JET * MF_JET)) return 0;
     MbJet *at = malloc(sizeof *at), *over = malloc(sizeof *over);
     int result = 0;
     if (!at || !over) { free(at); free(over); return 0; }
@@ -83639,6 +83826,7 @@ static int tr_tail_sign(TrProblem *p, int j, TrQ c, int right, long long bits, i
 /* 62g. LE CELLE */
 static int tr_push_cell(TrProblem *p, TrCell c) {
     if (p->cells == p->cell_cap) {
+        if (p->cell_cap > INT_MAX / 2 || (size_t)(p->cell_cap ? 2 * p->cell_cap : 64) > SIZE_MAX / sizeof *p->cell) return 0;
         int cap = p->cell_cap ? 2 * p->cell_cap : 64;
         TrCell *n = realloc(p->cell, sizeof *n * (size_t)cap);
         if (!n) return 0;
@@ -83649,6 +83837,7 @@ static int tr_push_cell(TrProblem *p, TrCell c) {
 }
 static int tr_push_point(TrProblem *p, TrQ at, int in, int bits) {
     if (p->points == p->point_cap) {
+        if (p->point_cap > INT_MAX / 2 || (size_t)(p->point_cap ? 2 * p->point_cap : 64) > SIZE_MAX / sizeof *p->point) return 0;
         int cap = p->point_cap ? 2 * p->point_cap : 64;
         TrPoint *n = realloc(p->point, sizeof *n * (size_t)cap);
         if (!n) return 0;
@@ -83759,11 +83948,13 @@ static int tr_work_alloc(TrWork *w, int A) {
  * stata scritta, 2 se va divisa in *split, 0 se non si decide (*reason
  * dice perché), -1 senza memoria. */
 static int tr_try(TrProblem *p, TrQ lo, TrQ hi, long long bits, TrWork *w, TrQ *split, char *reason) {
+    if (!qa_work(1)) { *reason = 'b'; return 0; }
     int A = p->atoms, false_atom = -1, unknown = 0, first_unknown = -1;
     memset(p->clip, 0, (size_t)p->g->count);
     tr_cell_outcomes(p, lo, hi, bits, 1, w->out, w->how, w->ds);
     if (!lo.inf) tr_point_signs(p, lo, bits, w->sl); else for (int j = 0; j < A; j++) w->sl[j] = 2;
     if (!hi.inf) tr_point_signs(p, hi, bits, w->sh); else for (int j = 0; j < A; j++) w->sh[j] = 2;
+    if (!qa_work(0)) { *reason = 'b'; return 0; }
     /* Il segno stretto di ogni atomo provato vero per valore: servirà come
      * taglio nel secondo giro. */
     for (int j = 0; j < A; j++) {
@@ -83857,8 +84048,8 @@ static int tr_try(TrProblem *p, TrQ lo, TrQ hi, long long bits, TrWork *w, TrQ *
             /* Un altro atomo non si decide accanto alla radice (un bordo del
              * dominio, un polo): si stacca la parte lontana, così la cella
              * con la radice si stringe attorno a lei e il taglio basta. */
-            if (right_bad && tr_q_mid(rhi, hi, split) && tr_q_cmp(*split, hi) < 0 && tr_q_cmp(*split, rhi) > 0) return 2;
-            if (left_bad && tr_q_mid(lo, rlo, split) && tr_q_cmp(*split, lo) > 0 && tr_q_cmp(*split, rlo) < 0) return 2;
+            if (right_bad && tr_q_between(rhi, hi, split) && tr_q_cmp(*split, hi) < 0 && tr_q_cmp(*split, rhi) > 0) return 2;
+            if (left_bad && tr_q_between(lo, rlo, split) && tr_q_cmp(*split, lo) > 0 && tr_q_cmp(*split, rlo) < 0) return 2;
             *reason = 's';
             return 0;
         }
@@ -83873,23 +84064,39 @@ static int tr_try(TrProblem *p, TrQ lo, TrQ hi, long long bits, TrWork *w, TrQ *
 /* Classifica la cella [lo, hi] o la divide (62d). Ritorna 0 solo se manca
  * la memoria. */
 static int tr_cell(TrProblem *p, TrQ lo, TrQ hi, int depth) {
-    if (p->work > p->work_limit || p->cells > 2500) { tr_unresolved(p, lo, hi, 'b'); return 1; }
+    if (p->work > p->work_limit || p->cells > qa_tr_quota(2500) || !qa_work(1)) {
+        if (qa_tr_explicit() && (p->work > p->work_limit || p->cells > qa_tr_quota(2500))) qa_tr_needs_more = 1;
+        tr_unresolved(p, lo, hi, 'b'); return 1;
+    }
     TrWork w;
     if (!tr_work_alloc(&w, p->atoms)) { tr_work_free(&w); return 0; }
     char reason = 'd';
     TrQ split;
     int result = 0;
-    for (long long bits = 64; bits <= p->max_bits; bits *= 2) {
+    for (long long bits = 64; bits <= p->max_bits; bits = qa_tr_next_bits(bits, p->max_bits)) {
         result = tr_try(p, lo, hi, bits, &w, &split, &reason);
         if (result != 0 || reason != 'p') break;
     }
     tr_work_free(&w);
     if (result < 0) return 0;
     if (result == 1) return 1;
-    if (result == 2) return tr_split(p, lo, hi, split, depth);
+    /* Both kinds of recursive split pass this measured-stack guard. The
+     * explicit search has no fixed mathematical depth horizon; coordinates
+     * still have to fit tr_q_eighth and the actual C stack must have room. */
+    if (qa_tr_explicit() && stack_used() > stack_budget / 2) {
+        qa_tr_resource_limited = 1;
+        tr_unresolved(p, lo, hi, 'k'); return 1;
+    }
+    if (result == 2) {
+        if (qa_tr_explicit() && (depth >= p->max_depth || !qa_work(0))) {
+            tr_unresolved(p, lo, hi, qa_stopped ? 'b' : 'd'); return 1;
+        }
+        return tr_split(p, lo, hi, split, depth);
+    }
     /* La cella non si decide: si divide, se si può. */
     TrQ c;
-    if (depth < p->max_depth && p->work <= p->work_limit && tr_cut(p, lo, hi, &c)) return tr_split(p, lo, hi, c, depth);
+    if (depth < p->max_depth && p->work <= p->work_limit && qa_work(0) && tr_cut(p, lo, hi, &c)) return tr_split(p, lo, hi, c, depth);
+    if (qa_tr_explicit() && p->work > p->work_limit) qa_tr_needs_more = 1;
     tr_unresolved(p, lo, hi, lo.inf || hi.inf ? 'a' : reason);
     return 1;
 }
@@ -84165,6 +84372,7 @@ static void tr_exact_root(TrProblem *p, TrCell *c) {
     Mb lo, hi;
     tr_q_box(&lo, c->lo, 256); tr_q_box(&hi, c->hi, 256);
     for (int i = 0; i < cand->count && !c->exact; i++) {
+        if (!qa_work(50)) break;
         Mb box;
         if (!tr_text_value(cand->text[i], v) || !xv_box(v, 256, &box) || box.lo_inf || box.hi_inf) continue;
         /* Dentro la cella, con gli intervalli: box.lo >= lo.hi e box.hi <= hi.lo. */
@@ -84564,6 +84772,7 @@ static const char *tr_obstacle(char reason) {
     case 'p': return "the numerical precision budget was exhausted at a point";
     case 's': return "a singularity or a domain boundary is not separated from the neighbouring conditions";
     case 'b': return "the work budget was exhausted";
+    case 'k': return "the working stack budget was exhausted before subdivision";
     case 'a': return "an unbounded tail has no certified sign (no monotone or Taylor bound applies)";
     default: return "interval dependency: the cell enclosure stays too wide at the depth limit";
     }
@@ -84669,9 +84878,12 @@ static int tr_setup(TrProblem *p, TxDag *g, const Formula *q) {
     if (!p->atoms && (p->lo.inf == 0 || p->hi.inf == 0) && !tr_add_atom(p, tx_num(g, 0, 1, 0), TR_EQ, 0)) return 0;
     if (!p->atoms) return 0;
     if (!p->lo.inf && !p->hi.inf && tr_q_cmp(p->lo, p->hi) >= 0) return 0;
-    /* Budget: precisione fino a 2048 bit, 40 livelli, e un tetto di lavoro
-     * contato in valutazioni di nodi (deterministico, non a tempo). */
-    p->max_bits = 2048; p->max_depth = 40; p->work_limit = 1500000;
+    /* Legacy: 2048 bits and 40 levels. An explicit search budget grows the
+     * scheduling quotas; fixed precision storage, coordinate arithmetic
+     * and the measured C stack remain representation/resource guards. */
+    p->max_bits = qa_tr_explicit() ? MF_BITS_MAX : 2048;
+    p->max_depth = qa_tr_explicit() ? INT_MAX : 40;
+    p->work_limit = qa_tr_explicit() ? 1500000LL * qa_tr_horizon : 1500000;
     return 1;
 }
 
@@ -85799,13 +86011,13 @@ static void tr_keep(Verdict *v) {
 /* La composizione (64): ritorna 1 con un verdetto deciso, 2 con il miglior
  * risultato parziale certificato (NOT_PROVED, con un certificato accettato
  * per le celle decise), 0 se nessun metodo dà nulla. */
-static int transcendental_solutions(const Formula *q, Verdict *verdict) {
+static int transcendental_solutions_round(const Formula *q, Verdict *verdict) {
     const char *saved = failure;
     TxDag g; TrProblem base;
     memset(&g, 0, sizeof g); memset(&base, 0, sizeof base);
     int ok = 0, best_decided = 0, best_cells = 0;
     if (tr_setup(&base, &g, q)) {
-        if (tr_light) { base.work_limit /= 30; base.max_bits = 512; }
+        if (tr_light && !qa_tr_explicit()) { base.work_limit /= 30; base.max_bits = 512; }
         /* 64a: la rilettura, con le guardie del testo per valutare. */
         TrProblem check = base;
         check.atom = malloc(sizeof *check.atom * (size_t)base.atoms);
@@ -85835,22 +86047,24 @@ static int transcendental_solutions(const Formula *q, Verdict *verdict) {
             F.hi_nonpos = !base.hi.inf && base.hi.num <= 0;
             tw_window_point(&F, base.lo, base.hi);
             TwState start = {.atom = malloc(sizeof(TrAtom) * (size_t)base.atoms), .atoms = base.atoms};
-            TwState cand[6];
+            int candidate_cap = qa_tr_quota(6);
+            TwState fixed_cand[6], *cand = candidate_cap == 6 ? fixed_cand : calloc((size_t)candidate_cap, sizeof *cand);
             int explored = 0, n = 0;
-            if (start.atom) {
+            if (!cand) qa_tr_resource_limited = 1;
+            if (start.atom && cand) {
                 memcpy(start.atom, base.atom, sizeof(TrAtom) * (size_t)base.atoms);
-                n = tw_search(&g, &F, &start, cand, 6, 48, &explored);
+                n = tw_search(&g, &F, &start, cand, candidate_cap, qa_tr_quota(48), &explored);
                 /* Con il budget leggero restano il testo e una sola altra
                  * forma: una forma di Horner (60c-4) se la ricerca ne ha
                  * trovata una, perché è quella che decide le code. */
-                for (int i = 2; tr_light && i < n; i++) {
+                for (int i = 2; tr_light && !qa_tr_explicit() && i < n; i++) {
                     int horner = 0;
                     for (int k = 0; k < cand[i].steps && !horner; k++) horner = !strcmp(cand[i].step[k].rule, "horner");
                     int second = 0;
                     for (int k = 0; k < cand[1].steps && !second; k++) second = !strcmp(cand[1].step[k].rule, "horner");
                     if (horner && !second) { TwState t = cand[1]; cand[1] = cand[i]; cand[i] = t; }
                 }
-                for (; tr_light && n > 2; n--) tw_state_free(&cand[n - 1]);
+                for (; tr_light && !qa_tr_explicit() && n > 2; n--) tw_state_free(&cand[n - 1]);
             }
             free(start.atom);
             /* Un verdetto con radici isolate r_{i} non ferma la ricerca: le
@@ -85859,7 +86073,7 @@ static int transcendental_solutions(const Formula *q, Verdict *verdict) {
              * vince la risposta con meno radici isolate. */
             int isolated = 0;
             for (int i = 0; i < n; i++) {
-                if (!ok || (isolated > 0 && !tr_light)) {
+                if ((!ok || (isolated > 0 && (!tr_light || qa_tr_explicit()))) && qa_work(1)) {
                     TrProblem p;
                     memset(&p, 0, sizeof p);
                     p.g = &g; p.lo = base.lo; p.hi = base.hi; p.closed_lo = base.closed_lo; p.closed_hi = base.closed_hi;
@@ -85912,6 +86126,7 @@ static int transcendental_solutions(const Formula *q, Verdict *verdict) {
                 }
                 tw_state_free(&cand[i]);
             }
+            if (cand != fixed_cand) free(cand);
             free(F.fact);
         }
     }
@@ -85923,6 +86138,29 @@ static int transcendental_solutions(const Formula *q, Verdict *verdict) {
         return 2;
     }
     return ok;
+}
+
+/* Doubling is scheduling, not a completeness claim. A finite round leaves
+ * work for alternative representations; further rounds grow visits, retained
+ * candidates and cell quotas until a result or the explicit budget. The old
+ * one-round behavior is preserved when --search-work is absent. */
+static int transcendental_solutions(const Formula *q, Verdict *verdict) {
+    if (!qa_tr_explicit()) return transcendental_solutions_round(q, verdict);
+    unsigned saved_horizon = qa_tr_horizon;
+    int saved_resource = qa_tr_resource_limited, saved_more = qa_tr_needs_more, best = 0;
+    qa_tr_horizon = 1; qa_tr_resource_limited = 0;
+    for (;;) {
+        if (!qa_work(1)) break;
+        qa_tr_needs_more = 0;
+        Verdict candidate = {.outcome = UNSUPPORTED};
+        int result = transcendental_solutions_round(q, &candidate);
+        if (result == 1) { *verdict = candidate; best = 1; break; }
+        if (result == 2) { *verdict = candidate; tr_keep(verdict); best = 2; }
+        if (!qa_tr_needs_more || qa_tr_resource_limited || qa_tr_horizon > (unsigned)INT_MAX / 192 || !qa_work(0)) break;
+        qa_tr_horizon *= 2;
+    }
+    qa_tr_horizon = saved_horizon; qa_tr_resource_limited = saved_resource; qa_tr_needs_more = saved_more;
+    return best;
 }
 
 /* 64c. UNA RICHIESTA RISOLTA SENZA CERTIFICATO, O CON RADICI ISOLATE
@@ -87041,7 +87279,7 @@ static const char verification_problem[] = "work budget of the independent check
 
 /* Conta una visita del verificatore numerico, senza traboccare il contatore. */
 static int verification_step(void) {
-    if (verification_limited || !verification_left) {
+    if (verification_limited || !verification_left || !qa_work(1)) {
         verification_limited = 1; fail(verification_problem); return 0;
     }
     verification_left--;
@@ -91912,8 +92150,10 @@ static int fm_round(FmRow *r) {
     Frac g = frac_int(0);
     for (int j = 0; j < fm_columns; j++) g = frac_gcd(g, r->coef[j]);
     if (frac_is_zero(g)) return 0;
+    /* frac_floor_exact(), non frac_floor(): una costante oltre i long long
+     * (x > 10^{20}) si arrotonda come le altre, nei numeri grandi di 3b. */
     Frac q = frac_div(r->constant, g), constant;
-    constant = r->strict ? frac_int(frac_floor(q) + 1) : frac_neg(frac_int(frac_floor(frac_neg(q))));
+    constant = r->strict ? frac_add(frac_floor_exact(q), frac_int(1)) : frac_neg(frac_floor_exact(frac_neg(q)));
     if (!r->strict && frac_same(g, frac_int(1)) && frac_same(constant, r->constant)) return 0;
     for (int j = 0; j < fm_columns; j++) r->coef[j] = frac_div(r->coef[j], g);
     r->constant = constant;
@@ -92244,7 +92484,9 @@ static int fm_positive_rows(int *active,int *count,const FmCase *original) {
 /* 1 dove 18p-28b può chiudere un caso: dentro
  * decide_by_cleared_denominators(), nell'ultima eliminazione del ramo con
  * più lettere, dopo i segni dei fattori (18p-26) e gli "esiste" (18p-262),
- * e tra gli interi con le definizioni esatte delle divisioni (18p-28c).
+ * tra gli interi con le definizioni esatte delle divisioni (18p-28c), e
+ * nell'ultima eliminazione degli enunciati con lettere tutte intere
+ * (18p-28d).
  * Altrove l'eliminazione resta quella di prima: una regola nuova non toglie
  * a una vecchia gli enunciati che quella già decideva con il suo
  * certificato. */
@@ -92597,16 +92839,20 @@ static int fm_point_from(int step, int integers, Frac *value, int *budget) {
         else value[column] = high_strict ? frac_add(high, frac_int(-1)) : high;
         return !failure && fm_point_from(step - 1, integers, value, budget);
     }
-    long long first = 0, last = 0;
-    if (has_low) first = low_strict ? frac_floor(low) + 1 : -frac_floor(frac_neg(low));
-    if (has_high) last = high_strict ? -frac_floor(frac_neg(high)) - 1 : frac_floor(high);
-    if (failure || first < LLONG_MIN / 2 || last > LLONG_MAX / 2) return 0;
-    int room = !has_low || !has_high || first <= last;
-    long long start = has_low && first > 0 ? first : has_high && last < 0 ? last : 0;
+
+    /* Gli interi estremi tra i limiti, con i numeri esatti di 3b: un limite
+     * oltre i long long (x > 10^{20}) ha il suo intero come gli altri
+     * (9a-1); fino al 10 dicembre 2026 frac_floor() si fermava lì. */
+    Frac first = frac_int(0), last = frac_int(0);
+    if (has_low) first = low_strict ? frac_add(frac_floor_exact(low), frac_int(1)) : frac_neg(frac_floor_exact(frac_neg(low)));
+    if (has_high) last = high_strict ? frac_add(frac_neg(frac_floor_exact(frac_neg(high))), frac_int(-1)) : frac_floor_exact(high);
+    if (failure) return 0;
+    int room = !has_low || !has_high || frac_cmp(first, last) <= 0;
+    Frac start = has_low && frac_sign(first) > 0 ? first : has_high && frac_sign(last) < 0 ? last : frac_int(0);
 
     /* Tra i razionali: un intero se c'è, altrimenti il punto medio. */
     if (!integers) {
-        if (room) value[column] = frac_int(start);
+        if (room) value[column] = start;
         else {
             int side = frac_cmp(low, high);
             if (side > 0 || (side == 0 && (low_strict || high_strict))) return 0;
@@ -92618,12 +92864,12 @@ static int fm_point_from(int step, int integers, Frac *value, int *budget) {
     /* Tra gli interi: start, start + 1, start - 1, start + 2, ... */
     if (!room) return 0;
     for (long long t = 0;; t++) {
-        long long v = t % 2 ? start + (t + 1) / 2 : start - t / 2;
-        int above = has_high && start + (t + 1) / 2 > last, below = has_low && start - t / 2 < first;
+        Frac up = frac_add(start, frac_int((t + 1) / 2)), down = frac_add(start, frac_int(-(t / 2))), v = t % 2 ? up : down;
+        int above = has_high && frac_cmp(up, last) > 0, below = has_low && frac_cmp(down, first) < 0;
         if (above && below) return 0;
-        if ((has_high && v > last) || (has_low && v < first)) continue;
+        if ((has_high && frac_cmp(v, last) > 0) || (has_low && frac_cmp(v, first) < 0)) continue;
         if (--*budget < 0) return 0;
-        value[column] = frac_int(v);
+        value[column] = v;
         if (fm_point_from(step - 1, integers, value, budget)) return 1;
         if (failure) return 0;
     }
@@ -95958,11 +96204,51 @@ static int fx_present(const FxItem *item) {
  * fatto si scrive (i termini che nomina nascono con profondità depth).
  * Ritorna 1 se l'ha aggiunta. Una voce lasciata fuori per il posto, o
  * perché il fatto non si scrive, annota fx_overflow (18p-140). */
+/* 18p-22h. PRIMA I FATTI DI PRIMO GRADO
+ *
+ * Il punto dell'eliminazione guida la scelta dei fatti (vedi in testa), ma
+ * c'è solo finché le colonne sono lettere: un fatto con un prodotto, come
+ * a = b D(a, b) + M(a, b) con b una lettera (18p-182a), fa di b D(a, b)
+ * una colonna, e dal giro dopo il punto non c'è più; restano tutti i fatti
+ * insieme, che moltiplicano i casi. Così, tra i fatti che il punto
+ * smentisce, si prendono prima quelli senza prodotti di lettere; gli altri
+ * solo se di quelli non ce n'è nessuno. Si sceglie solo l'ordine: ogni
+ * fatto resta vero, e il verificatore lo rifà. fx_linear_first: 1 mentre
+ * fx_add() rifiuta i fatti con un prodotto. */
+static int fx_linear_first;
+
+/* Ritorna 1 se un confronto di f ha un monomio di grado almeno 2, o non si
+ * scrive come polinomio. */
+static int fx_formula_products(const Formula *f) {
+    if (!f) return 0;
+    if (f->kind == F_EQUAL || f->kind == F_DISTINCT || f->kind == F_LESS || f->kind == F_LESS_EQ) {
+        Poly a, b;
+        if (!fx_poly(f->left, &a) || !fx_poly(f->right, &b)) { failure = NULL; return 1; }
+        Poly p = poly_add(a, b, 1);
+        for (int t = 0; t < p.count; t++) {
+            long long degree = 0;
+            for (int k = 0; k < p.term[t].mono.count; k++) degree += frac_num(p.term[t].mono.factor[k].exp);
+            if (degree >= 2) return 1;
+        }
+        return 0;
+    }
+    return fx_formula_products(f->a) || fx_formula_products(f->b);
+}
+
 static int fx_add(FxItem item, int depth) {
     if (fx_present(&item)) return 0;
     if (fx_items == FX_ITEMS) { fx_overflow = 1; return 0; }
     size_t mark = arena_used;
     int terms = fx_terms, written = fx_fact(&item, depth);
+    if (written > 0 && fx_linear_first && fx_formula_products(item.fact)) {
+        /* I termini nati per il fatto tornano liberi, con le loro lettere,
+         * come in fx_holds_with_table(): il fatto si riprova dopo. */
+        for (int t = terms; t < fx_terms; t++) fx_known[fx_term[t].letter] = letter_taken[fx_term[t].letter] = 0;
+        arena_used = mark;
+        fx_terms = terms;
+        failure = NULL;
+        return 0;
+    }
     if (written <= 0) {
         arena_used = mark;
         fx_terms = terms;
@@ -95978,7 +96264,7 @@ static int fx_add(FxItem item, int depth) {
  * che il punto calcola e smentisce (18p-22a), quelli che smentisce con la
  * tabella delle mappe (18p-22a, se i primi mancano), o anche quelli di cui il
  * punto non sa il valore (18p-22b). */
-enum { FX_ALL, FX_FALSE, FX_TABLE, FX_UNKNOWN };
+enum { FX_ALL, FX_FALSE, FX_TABLE, FX_UNKNOWN, FX_ENTAILED };
 
 /* Ritorna 1 se i termini t e u sono della stessa mappa con gli argomenti
  * uguali nel punto. */
@@ -95989,15 +96275,204 @@ static int fx_same_point(int t, int u) {
     return same;
 }
 
+/* 18p-22g. LE CONGRUENZE CHE LE UGUAGLIANZE GIÀ DICONO
+ *
+ * A che cosa serve. Il passo della potenza per quadrati, "m = 2q + 1,
+ * r P(x, m) = P(b, k), P(xx, q) = P(x, 2q), P(x, m) = x P(x, m - 1)
+ * implicano r x P(xx, q) = P(b, k)", ha prodotti di lettere e di termini,
+ * r P(x, m) e r x P(xx, q), che per l'eliminazione sono colonne: il punto
+ * che dà quando non dimostra è un punto delle colonne, non delle lettere, e
+ * 18p-22 vi aggiunge allora tutti i fatti possibili. Le congruenze delle
+ * coppie di termini della stessa mappa sono tante (sei con quattro termini),
+ * e ognuna con la sua guardia moltiplica i casi fino al limite; quella che
+ * serve, P(x, m - 1) = P(x, 2q), si perde tra le altre.
+ *
+ * La regola. Le uguaglianze delle ipotesi senza quantificatori e della
+ * premessa della tesi dicono già quali argomenti sono uguali: risolte una
+ * dopo l'altra per una lettera di primo grado (l'eliminazione di Gauss per
+ * sostituzione: da m - 2q - 1 = 0 viene m = 2q + 1, e ogni uguaglianza
+ * dopo si scrive con le sostituzioni di prima), danno a ogni polinomio una
+ * forma in cui le lettere risolte non ci sono più. Due termini della stessa
+ * mappa con gli argomenti di forma uguale hanno argomenti uguali dove le
+ * ipotesi valgono, e la loro congruenza è il fatto che serve: senza un
+ * punto, prima di tutti i fatti, si aggiungono solo queste. Le altre
+ * restano per il giro dopo, come prima. Si sceglie solo quali fatti
+ * prendere: ognuno resta vero, e il verificatore lo rifà (23d di
+ * checker.c). */
+#define FX_EQUALITIES 32
+
+/* Le sostituzioni trovate, nell'ordine: l'atomo solved_atom[k] vale
+ * solved_value[k], un polinomio senza gli atomi risolti prima. */
+static int fx_solved_atom[FX_EQUALITIES], fx_solved;
+static Poly fx_solved_value[FX_EQUALITIES];
+
+/* La copia di p con il polinomio value al posto dell'atomo atom. */
+static Poly fx_substitute(Poly p, int atom, Poly value) {
+    Poly out = poly_const(num_int(0));
+    for (int t = 0; t < p.count && !failure; t++) {
+        long long e = 0;
+        Mono rest = {0};
+        for (int f = 0; f < p.term[t].mono.count; f++) {
+            if (p.term[t].mono.factor[f].atom == atom) e = frac_num(p.term[t].mono.factor[f].exp);
+            else rest.factor[rest.count++] = p.term[t].mono.factor[f];
+        }
+        Poly piece = poly_term((Term){p.term[t].coef, rest});
+        for (long long k = 0; k < e && !failure; k++) piece = poly_mul(piece, value);
+        out = poly_add(out, piece, 0);
+    }
+    return out;
+}
+
+/* La forma di p con le sostituzioni di fx_solved, nell'ordine: ognuna
+ * toglie il suo atomo, e quelle dopo non lo rimettono. */
+static Poly fx_normal(Poly p) {
+    for (int k = 0; k < fx_solved && !failure; k++) p = fx_substitute(p, fx_solved_atom[k], fx_solved_value[k]);
+    return p;
+}
+
+/* Aggiunge alle sostituzioni l'uguaglianza left = right, se dopo quelle di
+ * prima ha un atomo che compare in un solo monomio, da solo e con
+ * esponente 1: il primo, nell'ordine dei monomi. */
+static void fx_solve(const Node *left, const Node *right) {
+    Poly a, b;
+    if (fx_solved == FX_EQUALITIES || !fx_poly(left, &a) || !fx_poly(right, &b)) { failure = NULL; return; }
+    Poly p = fx_normal(poly_add(a, b, 1));
+    for (int t = 0; t < p.count && !failure; t++) {
+        const Mono *m = &p.term[t].mono;
+        if (m->count != 1 || !frac_same(m->factor[0].exp, frac_int(1))) continue;
+        int atom = m->factor[0].atom, alone = 1;
+        for (int u = 0; u < p.count && alone; u++)
+            for (int f = 0; f < p.term[u].mono.count && u != t; f++) alone &= p.term[u].mono.factor[f].atom != atom;
+        if (!alone) continue;
+        Poly rest = poly_add(p, poly_term(p.term[t]), 1);
+        fx_solved_atom[fx_solved] = atom;
+        fx_solved_value[fx_solved++] = poly_mul(rest, poly_const(num_frac(frac_div(frac_int(-1), p.term[t].coef.re))));
+        break;
+    }
+    failure = NULL;
+}
+
+/* 18p-22g. Gli estremi di una lettera intera: tra gli interi, i confronti
+ * di una lettera sola con un numero, c v + k \le 0, c v + k < 0 e
+ * c v + k \ne 0, la chiudono tra due interi, con dei valori tolti; se ne
+ * resta uno solo, la lettera vale lui, ed è un'uguaglianza come le altre.
+ * Da 0 \le r < 2 e r \ne 1, il resto di m diviso 2 che non è 1, viene
+ * r = 0, e con m = 2q + r gli argomenti m e 2q diventano uguali. */
+#define FX_BOUNDED 16
+#define FX_EXCLUDED 4
+/* Gli estremi interi di una lettera, letti dai confronti con un numero:
+ * atom è la lettera (un atomo), low e high gli estremi compresi, validi se
+ * low_known e high_known, value[0 .. excluded) gli interi tolti da un \ne. */
+typedef struct {
+    int atom, low_known, high_known, excluded;
+    long long low, high, value[FX_EXCLUDED];
+} FxBound;
+static FxBound fx_bound[FX_BOUNDED];
+static int fx_bounds;
+
+/* Annota il confronto kind tra left e right, se è c v + k con v un atomo
+ * di primo grado e c, k numeri (vedi sopra). */
+static void fx_bound_read(FormulaKind kind, const Node *left, const Node *right) {
+    Poly a, b;
+    if (!fx_poly(left, &a) || !fx_poly(right, &b)) { failure = NULL; return; }
+    Poly p = poly_add(a, b, 1);
+    int atom = -1;
+    Frac c = frac_int(0), k = frac_int(0);
+    for (int t = 0; t < p.count && !failure; t++) {
+        const Mono *m = &p.term[t].mono;
+        if (!m->count) k = p.term[t].coef.re;
+        else if (m->count == 1 && frac_same(m->factor[0].exp, frac_int(1)) && atom < 0) atom = m->factor[0].atom, c = p.term[t].coef.re;
+        else { failure = NULL; return; }
+    }
+    if (atom < 0 || failure || frac_is_big(c) || frac_is_big(k)) { failure = NULL; return; }
+    int i = 0;
+    while (i < fx_bounds && fx_bound[i].atom != atom) i++;
+    if (i == fx_bounds) {
+        if (fx_bounds == FX_BOUNDED) return;
+        fx_bound[fx_bounds++] = (FxBound){atom, 0, 0, 0, 0, 0, {0}};
+    }
+    FxBound *e = &fx_bound[i];
+
+    /* c v + k R 0: v R' -k/c, con il verso cambiato se c < 0. */
+    Frac x = frac_div(frac_neg(k), c);
+    if (kind == F_DISTINCT) {
+        if (frac_is_int(x) && e->excluded < FX_EXCLUDED) e->value[e->excluded++] = frac_num(x);
+        return;
+    }
+    int upper = frac_sign(c) > 0;
+    long long bound = upper ? frac_floor(x) : -frac_floor(frac_neg(x));
+    if (kind == F_LESS && frac_is_int(x)) bound += upper ? -1 : 1;
+    if (upper && (!e->high_known || bound < e->high)) e->high = bound, e->high_known = 1;
+    if (!upper && (!e->low_known || bound > e->low)) e->low = bound, e->low_known = 1;
+}
+
+/* Come fx_solve_all() qui sotto, per i confronti di fx_bound_read(). */
+static void fx_bound_all(const Formula *f, int premise) {
+    if (!f) return;
+    if (f->kind == F_AND) { fx_bound_all(f->a, premise); fx_bound_all(f->b, premise); }
+    else if ((f->kind == F_LESS || f->kind == F_LESS_EQ || f->kind == F_DISTINCT) && !premise) fx_bound_read(f->kind, f->left, f->right);
+    else if (f->kind == F_IMPLIES && premise) { fx_bound_all(f->a, 0); fx_bound_all(f->b, 1); }
+}
+
+/* Risolve le uguaglianze della congiunzione f; con premise anche quelle
+ * delle premesse delle implicazioni annidate a destra (la tesi H \implies
+ * (H' \implies T)). */
+static void fx_solve_all(const Formula *f, int premise) {
+    if (!f) return;
+    if (f->kind == F_AND) { fx_solve_all(f->a, premise); fx_solve_all(f->b, premise); }
+    else if (f->kind == F_EQUAL && !premise) fx_solve(f->left, f->right);
+    else if (f->kind == F_IMPLIES && premise) { fx_solve_all(f->a, 0); fx_solve_all(f->b, 1); }
+}
+
+/* 18p-22g. Le lettere intere a cui gli estremi lasciano un valore solo
+ * diventano sostituzioni, prima delle uguaglianze. */
+static void fx_solve_bounds(void) {
+    fx_bounds = 0;
+    if (fx_kind != 1) return;
+    for (int i = 0; i < fx_hypotheses; i++) if (fx_ground[i]) fx_bound_all(fx_ground[i], 0);
+    fx_bound_all(fx_target, 1);
+    for (int i = 0; i < fx_bounds && fx_solved < FX_EQUALITIES; i++) {
+        const FxBound *e = &fx_bound[i];
+        if (!e->low_known || !e->high_known || e->high < e->low || e->high - e->low > FX_EXCLUDED) continue;
+        long long only = 0;
+        int left = 0;
+        for (long long v = e->low; v <= e->high; v++) {
+            int out = 0;
+            for (int j = 0; j < e->excluded; j++) out |= e->value[j] == v;
+            if (!out) only = v, left++;
+        }
+        if (left != 1) continue;
+        fx_solved_atom[fx_solved] = e->atom;
+        fx_solved_value[fx_solved++] = poly_const(num_int(only));
+    }
+}
+
+/* Ritorna 1 se i termini t e u, della stessa mappa, hanno gli argomenti
+ * di forma uguale (vedi in testa). */
+static int fx_entailed(int t, int u) {
+    int same = 1;
+    for (int j = 0; j < fx_term[t].arity && same && !failure; j++) same = poly_equal(fx_normal(fx_term[t].arg[j]), fx_normal(fx_term[u].arg[j]));
+    failure = NULL;
+    return same;
+}
+
 /* Aggiunge le congruenze delle coppie di termini della stessa mappa: tutte
- * (FX_ALL), o quelle con gli argomenti uguali e i valori diversi nel
+ * (FX_ALL), quelle con gli argomenti di forma uguale (FX_ENTAILED,
+ * 18p-22g), o quelle con gli argomenti uguali e i valori diversi nel
  * punto. Ritorna quante. */
 static int fx_congruences(int mode) {
     int added = 0, terms = fx_terms;
+    if (mode == FX_ENTAILED) {
+        fx_solved = 0;
+        fx_solve_bounds();
+        for (int i = 0; i < fx_hypotheses; i++) if (fx_ground[i]) fx_solve_all(fx_ground[i], 0);
+        fx_solve_all(fx_target, 1);
+    }
     for (int t = 0; t < terms; t++)
         for (int u = t + 1; u < terms; u++) {
             int violated = fx_term[t].map == fx_term[u].map;
-            if (mode != FX_ALL)
+            if (mode == FX_ENTAILED) violated = violated && fx_entailed(t, u);
+            else if (mode != FX_ALL)
                 violated = fx_same_point(t, u) && fx_known[fx_term[t].letter] && fx_known[fx_term[u].letter] &&
                            !frac_same(fx_point[fx_term[t].letter], fx_point[fx_term[u].letter]);
             if (violated) added += fx_add((FxItem){FX_CONGRUENCE, 0, {{0, NULL}}, t, u, NULL}, 0);
@@ -96450,6 +96925,8 @@ static int fx_point_text(int t, char *text, size_t size) {
     for (int j = 0; j < fx_term[t].arity; j++) if (!fx_at(fx_term[t].arg[j], &v[j])) return 0;
     snprintf(first, sizeof first, "%s", fm_number(v[0]));
     if (fx_term[t].arity == 1) snprintf(text, size, "%c(%s)", fx_term[t].map->name, first);
+    else if (fx_term[t].map->name == DIVISION_NAMES || fx_term[t].map->name == DIVISION_NAMES + 1)
+        snprintf(text, size, "(%s %s %s)", first, fx_term[t].map->name == DIVISION_NAMES ? "\\operatorname{div}" : "\\bmod", fm_number(v[1]));
     else snprintf(text, size, "(%s \\%s %s)", first, operation_symbols[fx_term[t].map->name - OPERATION_NAMES], fm_number(v[1]));
     return 1;
 }
@@ -96739,7 +97216,7 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
      * ne sono il punto è un modello dei fatti (18p-22c); se non ne trova, si
      * aggiungono tutti i fatti possibili, al più due volte. */
     Verdict v = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL};
-    int decided = 0, eager = 0, model = 0, round;
+    int decided = 0, eager = 0, entailed = 0, model = 0, round;
     for (round = 0; round < FX_ROUNDS && !model; round++) {
         Formula *letters = fx_statement(0);
         int added = 0;
@@ -96752,15 +97229,19 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
         if (decided && v.outcome != REFUTED) break;
         if (decided) {
             if (!v.detail || !fx_point_read(v.detail)) { decided = 0; break; }
-            added = fx_select(FX_FALSE);
-            if (!added) added = fx_select(FX_TABLE);
-            if (!added) added = fx_select(FX_UNKNOWN);
+            for (fx_linear_first = 1; fx_linear_first >= 0 && !added; fx_linear_first--) {
+                added = fx_select(FX_FALSE);
+                if (!added) added = fx_select(FX_TABLE);
+                if (!added) added = fx_select(FX_UNKNOWN);
+            }
+            fx_linear_first = 0;
             model = !added;
-        } else if (eager++ < 2) {
-            added = fx_select(FX_ALL);
-            if (!added) break;
         } else {
-            break;
+            /* 18p-22g. Senza un punto, prima le congruenze che le
+             * uguaglianze già dicono, poi, al più due volte, tutti i fatti. */
+            added = entailed++ ? 0 : fx_congruences(FX_ENTAILED);
+            if (!added && eager++ < 2) added = fx_select(FX_ALL);
+            if (!added) break;
         }
     }
 
@@ -98310,7 +98791,11 @@ static Formula *mset_reduce(const Formula *premise, const Formula *thesis, const
     mset_letters = mset_memos = mset_definitions = mset_points = mset_chosen = 0;
     mset_problem = NULL;
     memset(mset_used, 0, sizeof mset_used);
-    for (int i = 0; i < map_count; i++) mset_used[maps[i].name] = 1;
+    /* Solo i nomi di lettera: un'operazione di due argomenti ha un nome
+     * da OPERATION_NAMES in su, fuori da mset_used[] (fino al 10 dicembre
+     * 2026 vi si scriveva oltre la fine). */
+    for (int i = 0; i < map_count; i++)
+        if (maps[i].name > 0 && maps[i].name < 256) mset_used[maps[i].name] = 1;
     mset_mark(premise);
     mset_mark(thesis);
     extra[0] = 0;
@@ -99053,9 +99538,12 @@ static Formula *quotient_formula(const Formula *f) {
     return copy;
 }
 
-/* La definizione della coppia p (20k-d di checker.c). */
-static Formula *quotient_definition(const QuotientPair *p) {
-    Node *a = p->dividend, *b = p->divisor, *q = euclid_letter(p->q), *r = euclid_letter(p->r), *zero = node_num(0);
+/* La divisione euclidea di a per b con il quoziente q e il resto r (20k-d
+ * di checker.c): per casi sul segno di b se b ha delle lettere, con il suo
+ * valore se è un numero. q e r sono lettere (18p-182) o applicazioni delle
+ * operazioni nuove (18p-182a). */
+static Formula *quotient_euclid(Node *a, Node *b, Node *q, Node *r) {
+    Node *zero = node_num(0);
     if (b->kind == N_NUM) {
         if (b->value == 0) return mset_and(euclid_compare(F_EQUAL, q, zero), euclid_compare(F_EQUAL, r, a));
         return mset_and(mset_and(euclid_compare(F_EQUAL, a, node_new(N_ADD, node_new(N_MUL, b, q), r)), euclid_compare(F_LESS_EQ, zero, r)),
@@ -99068,16 +99556,376 @@ static Formula *quotient_definition(const QuotientPair *p) {
     return mset_or(mset_or(nothing, above), below);
 }
 
+/* La definizione della coppia p (20k-d di checker.c). */
+static Formula *quotient_definition(const QuotientPair *p) {
+    return quotient_euclid(p->dividend, p->divisor, euclid_letter(p->q), euclid_letter(p->r));
+}
+
+/* 18p-182a. I QUOZIENTI COME MAPPE: LE LETTERE LEGATE DENTRO L'ENUNCIATO
+ *
+ * A che cosa serve. "Se g((j - 1) \operatorname{div} 2) \le g(j) per ogni
+ * j con 1 \le j < n, allora g(0) \le g(i)": la proprietà di uno heap
+ * (Cormen, Leiserson, Rivest e Stein, capitolo 6), dove il padre di j è
+ * (j - 1) \operatorname{div} 2. Il quoziente nomina j, legata dal \forall
+ * dell'ipotesi: il suo valore cambia con j, e una lettera nuova della
+ * spina (18p-182) non lo può prendere. Così il buffer circolare,
+ * u((h + j) \bmod c) per ogni j, e le regole delle funzioni che dividono,
+ * G(y, x \bmod y) = G(x, y) per ogni x, y, che stanno nella premessa.
+ *
+ * Il metodo è quello delle funzioni libere con un assioma (Barrett e
+ * Tinelli, "Satisfiability Modulo Theories", Handbook of Model Checking,
+ * 2018, 11.3). Il quoziente e il resto sono due funzioni di due argomenti:
+ * si leggono come due operazioni nuove senza regola, D e M (i nomi
+ * DIVISION_NAMES e DIVISION_NAMES + 1), di cui si sa solo la divisione
+ * euclidea, scritta come ipotesi in più della premessa:
+ *
+ *   E: per ogni a, b interi, (b = 0, D(a, b) = 0 e M(a, b) = a) oppure
+ *      (b > 0, a = b D(a, b) + M(a, b) e 0 \le M(a, b) < b) oppure
+ *      (b < 0, a = b D(a, b) + M(a, b) e 0 \le M(a, b) < -b),
+ *
+ * la definizione di 18p-23a, con la convenzione di \operatorname{div} e
+ * \bmod per b = 0, divisa in due: E_R, i casi del segno di b con il resto
+ * tra 0 e |b| - 1, ed E_Q, a = b D(a, b) + M(a, b). Con un divisore lettera
+ * E_Q ha il prodotto b D(a, b), che l'eliminazione non lega a nulla; per
+ * questo seguono quattro sue conseguenze di primo grado (le dimostra 223c
+ * di checker.c):
+ *
+ *   U: due numeri x < z con lo stesso resto differiscono almeno di |b|
+ *      (due indici diversi di un buffer circolare non si incontrano);
+ *   S: un dividendo tra 0 e |b| - 1 è il suo resto, con il quoziente 0;
+ *   P: togliere b al dividendo lascia il resto, e abbassa il quoziente di
+ *      uno se b \ne 0 (dal resto di y basta un passo per quello di y - x);
+ *   e l'assorbimento, che riscrive l'enunciato: (A \bmod B + C) \bmod B =
+ *      (A + C) \bmod B (quotient_absorb()).
+ *
+ * Ogni quoziente A \operatorname{div} B dell'enunciato,
+ * dal più interno, anche sotto un quantificatore e nelle ipotesi della
+ * premessa, diventa D(A, B), ogni resto M(A, B): una funzione si può
+ * applicare a una lettera legata, e il suo valore segue la lettera.
+ * L'enunciato ridotto R(S), con le operazioni nuove e l'ipotesi E, lo
+ * decide 18p-22: le istanze di E nei punti che i termini D(A, B) e M(A, B)
+ * nominano danno, termine per termine, le definizioni di 18p-182; le
+ * istanze di un'ipotesi in j = t danno i termini D(t - 1, 2) che la tesi
+ * scrive allo stesso modo, e la congruenza li lega.
+ *
+ * Il teorema (223 di checker.c, che scrive R(S) da sé). Se R(S) vale per
+ * ogni scelta delle operazioni in cui valgono E e le ipotesi riscritte,
+ * S vale: si scelgano le operazioni vere, \operatorname{div} e \bmod;
+ * E vale, le ipotesi riscritte sono quelle di S, e R(S) è S. Mai FALSO:
+ * un punto di R(S) dà a D e M valori che E vincola solo nei punti presi.
+ *
+ * Quando. Se un quoziente o un resto nomina una lettera legata dentro
+ * l'enunciato, o se ne ha uno la premessa; altrimenti restano le lettere
+ * nuove di 18p-182, che non moltiplicano i casi con le disgiunzioni di E,
+ * e le mappe si provano solo se quelle non dimostrano (y \bmod x = y - x
+ * per x < y < 2x chiede il quoziente 1, che x q non dà al primo grado).
+ * Tutti i quozienti dell'enunciato diventano applicazioni, anche quelli
+ * delle sole lettere della spina: scritti allo stesso modo, il termine
+ * della tesi e quello dell'istanza sono lo stesso termine, e non serve
+ * l'unicità della divisione (18p-23b), che con un divisore lettera non è
+ * di primo grado. */
+
+/* Ritorna 1 se n, dentro un quoziente o un resto quando inside è 1, nomina
+ * una lettera che non è della spina, quotient_letter[]. */
+static int quotient_names_inside(const Node *n, int inside) {
+    if (!n) return 0;
+    if (n->kind == N_VAR) {
+        if (!inside) return 0;
+        for (int k = 0; k < quotient_letters; k++)
+            if (quotient_letter[k] == n->name) return 0;
+        return 1;
+    }
+    inside |= n->kind == N_CALL && (n->op == FN_DIV || n->op == FN_MOD);
+    return quotient_names_inside(n->a, inside) || quotient_names_inside(n->b, inside) || quotient_names_inside(n->c, inside);
+}
+
+/* Come quotient_names_inside(), per ogni espressione della condizione f. */
+static int quotient_formula_inside(const Formula *f) {
+    if (!f) return 0;
+    return quotient_names_inside(f->left, 0) || quotient_names_inside(f->right, 0) || quotient_formula_inside(f->a) ||
+           quotient_formula_inside(f->b);
+}
+
+/* 18p-182a. L'assorbimento dei resti: la copia della somma x (attraverso
+ * somme, differenze e opposti) con ogni addendo M(A, B'), B' scritto come
+ * b, al posto di A. Vale (A \bmod B + C) \bmod B = (A + C) \bmod B: con
+ * B = 0 i due membri sono A + C; altrimenti A \bmod B = A - B (A
+ * \operatorname{div} B), quindi l'addendo cambia di un multiplo di B, con
+ * il segno che ha nella somma, e due interi che differiscono di un
+ * multiplo di B hanno lo stesso resto, l'unico r con 0 \le r < |B| che
+ * differisce da loro di un multiplo di B. Serve dove un programma tiene un
+ * indice già ridotto, h := (h + 1) \bmod c, e lo legge come
+ * (h + j) \bmod c: senza, i due resti sono termini diversi, e uguagliarli
+ * chiede un multiplo di c, che non è di primo grado. */
+static Node *quotient_absorb(Node *x, const Node *b) {
+    if (x->kind == N_APPLY && x->name == DIVISION_NAMES + 1 && node_equal(x->b, b)) return x->a;
+    if (x->kind != N_ADD && x->kind != N_SUB && x->kind != N_NEG) return x;
+    Node *copy = node_new(x->kind, quotient_absorb(x->a, b), x->b ? quotient_absorb(x->b, b) : NULL);
+    return copy;
+}
+
+/* 18p-182a. La copia di n con ogni quoziente e resto, dal più interno,
+ * come applicazione di D o di M, i resti assorbiti; NULL con il motivo in
+ * mset_problem. */
+static Node *quotient_map_node(const Node *n) {
+    if (!n) return NULL;
+    Node *a = n->a ? quotient_map_node(n->a) : NULL, *b = n->b ? quotient_map_node(n->b) : NULL, *c = n->c ? quotient_map_node(n->c) : NULL;
+    if ((n->a && !a) || (n->b && !b) || (n->c && !c)) return NULL;
+    if (n->kind == N_CALL && n->op == FN_XOR) { mset_fail("an exclusive or next to maps without a rule"); return NULL; }
+    Node *copy = node_new(n->kind, a, b);
+    copy->c = c;
+    copy->value = n->value, copy->name = n->name, copy->op = n->op;
+    if (n->kind == N_CALL && (n->op == FN_DIV || n->op == FN_MOD)) {
+        copy->kind = N_APPLY;
+        copy->name = DIVISION_NAMES + (n->op == FN_MOD);
+        copy->op = 0;
+        if (n->op == FN_MOD) copy->a = quotient_absorb(copy->a, copy->b);
+    }
+    return copy;
+}
+
+/* La copia di f con i quozienti e i resti come applicazioni. */
+static Formula *quotient_map_formula(const Formula *f) {
+    if (!f || mset_problem) return NULL;
+    Formula *copy = arena_alloc(sizeof *copy);
+    if (!copy) { mset_fail(OUT_OF_MEMORY); return NULL; }
+    *copy = *f;
+    if (f->left && !(copy->left = quotient_map_node(f->left))) return NULL;
+    if (f->right && !(copy->right = quotient_map_node(f->right))) return NULL;
+    if (f->a && !(copy->a = quotient_map_formula(f->a))) return NULL;
+    if (f->b && !(copy->b = quotient_map_formula(f->b))) return NULL;
+    return copy;
+}
+
+/* Scrive nel certificato una voce hypothesis per ogni parte della
+ * congiunzione f che non è una dichiarazione, da sinistra a destra, com'è
+ * scritta: l'ordine di fx_hypotheses_read(). Ritorna 0 se una non si
+ * scrive. */
+static int quotient_map_hypotheses(const Formula *f) {
+    if (f->kind == F_AND) return quotient_map_hypotheses(f->a) && quotient_map_hypotheses(f->b);
+    if (f->kind == F_MAP) return 1;
+    cert_add("hypothesis ");
+    numbers_bound_count = 0;
+    int written = numbers_formula(f);
+    cert_add("\n");
+    return written;
+}
+
+/* 18p-182a. La premessa premise con in fondo la legge body, chiusa dai
+ * \forall delle lettere chain[0 .. count) sugli interi z, in quell'ordine:
+ * l'ordine che 223c di checker.c dà alle sue lettere, perché le voci
+ * instance danno i valori per posizione. */
+static Formula *quotient_law(Formula *premise, Formula *body, const int *chain, int count, const NumberSet *z) {
+    for (int k = count - 1; k >= 0; k--) {
+        Formula *every = formula_node(F_FORALL, body, NULL, NULL);
+        every->variable = chain[k];
+        every->numbers = *z;
+        body = every;
+    }
+    return mset_and(premise, body);
+}
+
+/* 18p-182a: decide thesis, con le ipotesi premise e delle mappe senza
+ * regola, leggendo i quozienti e i resti come le operazioni D e M (vedi
+ * sopra). Ritorna 1 con il verdetto in *verdict, DIMOSTRATO con il
+ * certificato quotients accettato o NON DIMOSTRATO con il perché; ritorna
+ * 0, senza toccarlo, se l'enunciato non ha la forma di 18p-22 e la tesi
+ * non ha quozienti: allora le altre regole lo leggono come prima. Toglie
+ * le due operazioni da maps[] prima di tornare. */
+static int decide_by_quotient_maps(const Formula *premise, Formula *thesis, Verdict *verdict) {
+    static char reason[700];
+    static char *kept;
+    static size_t kept_size;
+    static const char integers[] = "\\mathbb{Z}";
+    if (map_count + 2 > MAX_MAPS) return 0;
+
+    /* Le due operazioni, da \mathbb{Z} \times \mathbb{Z} a \mathbb{Z}, e
+     * le lettere di E, che i termini di 18p-22 non devono prendere. */
+    int saved = map_count, letter[3], letters = 0;
+    char taken[sizeof letter_taken];
+    memcpy(taken, letter_taken, sizeof taken);
+    NumberSet z;
+    memset(&z, 0, sizeof z);
+    z.integers = 1;
+    z.start = integers;
+    z.end = integers + strlen(integers);
+    for (int k = 0; k < 2; k++) {
+        Map *m = &maps[map_count++];
+        memset(m, 0, sizeof *m);
+        m->name = DIVISION_NAMES + k;
+        m->binary = 1;
+        m->domain = m->second = m->codomain = z;
+    }
+    memset(mset_used, 0, sizeof mset_used);
+    mset_mark(premise);
+    mset_mark(thesis);
+    for (const char *p = "abcdfghjklmnpqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"; *p && letters < 3; p++)
+        if (!mset_used[(unsigned char)*p] && !letter_taken[(unsigned char)*p] && !map_find(*p)) {
+            letter[letters++] = *p;
+            letter_taken[(unsigned char)*p] = 1;
+        }
+
+    /* R(S): la premessa riscritta con E in fondo, e la tesi riscritta. */
+    mset_problem = NULL;
+    Formula *premise_maps = letters == 3 ? quotient_map_formula(premise) : NULL;
+    Formula *goal = premise_maps ? quotient_map_formula(thesis) : NULL;
+    Verdict w = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL};
+    int decided = 0;
+    if (goal) {
+        Node *a = euclid_letter(letter[0]), *b = euclid_letter(letter[1]);
+        Node *q = node_new(N_APPLY, a, b), *r = node_new(N_APPLY, a, b);
+        q->name = DIVISION_NAMES;
+        r->name = DIVISION_NAMES + 1;
+        /* E in due parti: E_R, i casi del segno di b con il resto tra 0 e
+         * |b| - 1, di primo grado; E_Q, a = b D(a, b) + M(a, b), un prodotto
+         * se b è una lettera. Insieme dicono E: con b = 0, E_Q è a = 0 +
+         * a; e 18p-22h prende E_Q solo quando i fatti di primo grado non
+         * bastano. */
+        Node *zero = node_num(0);
+        Formula *range = mset_or(mset_or(mset_and(mset_and(euclid_compare(F_EQUAL, b, zero), euclid_compare(F_EQUAL, q, zero)), euclid_compare(F_EQUAL, r, a)),
+                                         mset_and(mset_and(euclid_compare(F_LESS, zero, b), euclid_compare(F_LESS_EQ, zero, r)), euclid_compare(F_LESS, r, b))),
+                                 mset_and(mset_and(euclid_compare(F_LESS, b, zero), euclid_compare(F_LESS_EQ, zero, r)),
+                                          euclid_compare(F_LESS, r, node_new(N_NEG, b, NULL))));
+        const int pair[2] = {letter[0], letter[1]}, triple[3] = {letter[0], letter[2], letter[1]};
+        premise_maps = quotient_law(premise_maps, range, pair, 2, &z);
+        premise_maps = quotient_law(premise_maps, euclid_compare(F_EQUAL, a, node_new(N_ADD, node_new(N_MUL, b, q), r)), pair, 2, &z);
+
+        /* U: due numeri diversi con lo stesso resto differiscono almeno di
+         * |b| (vedi in testa); le lettere a, y, b. */
+        Node *y = euclid_letter(letter[2]), *ra = node_new(N_APPLY, a, b), *ry = node_new(N_APPLY, y, b), *gap = node_new(N_SUB, y, a);
+        ra->name = ry->name = DIVISION_NAMES + 1;
+        premise_maps = quotient_law(premise_maps,
+                                    formula_node(F_IMPLIES, mset_and(euclid_compare(F_EQUAL, ra, ry), euclid_compare(F_LESS, a, y)),
+                                                 mset_and(euclid_compare(F_LESS_EQ, b, gap), euclid_compare(F_LESS_EQ, node_new(N_NEG, b, NULL), gap)), NULL),
+                                    triple, 3, &z);
+
+        /* S: un dividendo tra 0 e |b| - 1 è il suo resto, con il quoziente
+         * 0 (vedi in testa); due leggi, perché ognuna si prenda solo dove
+         * il suo termine c'è già. */
+        Formula *small = mset_and(euclid_compare(F_LESS_EQ, zero, a),
+                                  mset_or(euclid_compare(F_LESS, a, b), euclid_compare(F_LESS, a, node_new(N_NEG, b, NULL))));
+        premise_maps = quotient_law(premise_maps, formula_node(F_IMPLIES, small, euclid_compare(F_EQUAL, r, a), NULL), pair, 2, &z);
+        premise_maps = quotient_law(premise_maps, formula_node(F_IMPLIES, small, euclid_compare(F_EQUAL, q, zero), NULL), pair, 2, &z);
+
+        /* P: togliere b al dividendo lascia il resto e abbassa il quoziente
+         * di uno, se b \ne 0 (vedi in testa). */
+        Node *lower = node_new(N_SUB, a, b), *qd = node_new(N_APPLY, lower, b), *rd = node_new(N_APPLY, lower, b);
+        qd->name = DIVISION_NAMES;
+        rd->name = DIVISION_NAMES + 1;
+        premise_maps = quotient_law(premise_maps, euclid_compare(F_EQUAL, r, rd), pair, 2, &z);
+        premise_maps = quotient_law(premise_maps,
+                                    formula_node(F_IMPLIES, mset_or(euclid_compare(F_LESS, b, zero), euclid_compare(F_LESS, zero, b)),
+                                                 euclid_compare(F_EQUAL, q, node_new(N_ADD, qd, node_num(1))), NULL),
+                                    pair, 2, &z);
+        proof_reset();
+        decided = decide_by_instances(premise_maps, goal, &w, FX_RULES_FAILED);
+    }
+    map_count = saved;
+    memcpy(letter_taken, taken, sizeof taken);
+    failure = NULL;
+    if (!decided && !euclid_formula_has(thesis)) {
+        proof_reset();
+        return 0;
+    }
+    *verdict = (Verdict){NOT_PROVED, 0, 0, 0, NULL, NULL, NULL, "by the quotients read as maps", NULL, NULL};
+    if (!decided || w.outcome != PROVED) {
+        const char *what = !goal ? "the statement cannot be rewritten" : !decided ? "the statement is outside the rule of instances" : "it is not proved";
+        const char *why = !goal ? mset_problem : decided ? w.reason : NULL;
+        snprintf(reason, sizeof reason, "with the quotients and remainders read as two maps defined by Euclidean division, %s%s%s", what,
+                 why ? ": " : "", why ? why : "");
+        verdict->reason = reason;
+        proof_reset();
+        return 1;
+    }
+
+    /* Il certificato quotients (223 di checker.c): le mappe e le ipotesi di
+     * S com'è scritto, S, la riga division e le voci della prova di R(S). */
+    const char *holds = w.certificate ? strstr(w.certificate, "\nholds\n") : NULL;
+    int written = holds != NULL;
+    certificate_length = 0;
+    certificate_broken = 0;
+    numbers_base = 1;
+    numbers_bound_count = 0;
+    numbers_applications = 1;
+    cert_add("certificate quotients\nproof functions\nkind int\n");
+    for (int i = 0; i < map_count && written; i++) {
+        cert_add("map %d %d ", maps[i].name, maps[i].binary ? 2 : 1);
+        written = numbers_set(&maps[i].domain);
+        if (maps[i].binary) { cert_add(" "); written = written && numbers_set(&maps[i].second); }
+        cert_add(" ");
+        written = written && numbers_set(&maps[i].codomain);
+        cert_add("\n");
+    }
+    written = written && quotient_map_hypotheses(premise);
+    cert_add("statement ");
+    numbers_bound_count = 0;
+    written = written && numbers_formula(thesis);
+    if (written) cert_add("\ndivision %d %d%s", DIVISION_NAMES, DIVISION_NAMES + 1, holds);
+    numbers_applications = 0;
+    numbers_bound_count = 0;
+    written = written && !certificate_broken;
+    if (written && certificate_length + 1 > kept_size) {
+        char *grown = realloc(kept, certificate_length + 1);
+        if (grown) kept = grown, kept_size = certificate_length + 1;
+    }
+    written = written && certificate_length + 1 <= kept_size;
+    if (written) {
+        memcpy(kept, certificate_text, certificate_length);
+        kept[certificate_length] = 0;
+    }
+    certificate_length = 0;
+    certificate_broken = 0;
+    const char *cursor = kept, *why = "";
+    CkAnswer answer = written ? ck_check(&cursor, &why, checker_steps()) : CK_UNSUPPORTED;
+    if (answer != CK_ACCEPTED) {
+        if (answer == CK_REJECTED) unjustified_steps++;
+        snprintf(reason, sizeof reason, "with the quotients and remainders read as maps it is proved, but the independent checker %s its "
+                 "certificate%s%s", answer == CK_REJECTED ? "rejected" : "cannot recheck", *why ? ": " : "", why);
+        verdict->reason = reason;
+        proof_reset();
+        return 1;
+    }
+
+    /* La dimostrazione: le operazioni, E, poi quella di R(S). */
+    size_t length = proof_length;
+    char *proof = malloc(length + 1);
+    if (!proof) { verdict->reason = OUT_OF_MEMORY; proof_reset(); return 1; }
+    memcpy(proof, proof_text, length + 1);
+    proof_reset();
+    proof_add("\\textbf{Quotients as maps.} Each quotient $A \\operatorname{div} B$ and each remainder $A \\bmod B$ is read as the "
+              "value at $(A, B)$ of an operation of two integer arguments, about which only Euclidean division is assumed: for all "
+              "integers $a, b$, if $b = 0$ the quotient is $0$ and the remainder is $a$, otherwise $a = b q + r$ with $0 \\le r < |b|$. "
+              "The true quotient and remainder satisfy this, so the statement follows from the one with these operations, which "
+              "is proved:\n\n%s", proof);
+    free(proof);
+    if (proof_broken) { verdict->reason = "proof too long"; return 1; }
+    verdict->outcome = PROVED;
+    verdict->reason = NULL;
+    verdict->proof = proof_text;
+    verdict->certificate = kept;
+    verdict->method = "by the quotients read as maps defined by Euclidean division, instances of the hypotheses and Fourier-Motzkin "
+                      "elimination";
+    return 1;
+}
+
 /* 18p-182: decide thesis, con le ipotesi premise e delle mappe senza regola,
  * se ha un quoziente o un resto con delle lettere, e ritorna 1 con il
  * verdetto in *verdict; altrimenti ritorna 0 senza toccarlo. */
 static int decide_by_quotients_with_maps(const Formula *premise, Formula *thesis, Verdict *verdict) {
     static char reason[700];
-    if (!premise || !euclid_formula_has(thesis) || euclid_formula_has(premise) || !mset_maps_fit(1)) return 0;
+    if (!premise || !mset_maps_fit(1)) return 0;
+
+    /* 18p-182a. Un quoziente nella premessa: le operazioni D e M. */
+    if (euclid_formula_has(premise)) return decide_by_quotient_maps(premise, thesis, verdict);
+    if (!euclid_formula_has(thesis)) return 0;
     mset_letters = mset_memos = mset_definitions = quotient_pairs = quotient_letters = 0;
     mset_problem = NULL;
     memset(mset_used, 0, sizeof mset_used);
-    for (int i = 0; i < map_count; i++) mset_used[maps[i].name] = 1;
+    /* Solo i nomi di lettera: un'operazione di due argomenti ha un nome
+     * da OPERATION_NAMES in su, fuori da mset_used[] (fino al 10 dicembre
+     * 2026 vi si scriveva oltre la fine). */
+    for (int i = 0; i < map_count; i++)
+        if (maps[i].name > 0 && maps[i].name < 256) mset_used[maps[i].name] = 1;
     mset_mark(premise);
     mset_mark(thesis);
 
@@ -99098,6 +99946,12 @@ static int decide_by_quotients_with_maps(const Formula *premise, Formula *thesis
             f = f->b;
         } else break;
     }
+
+    /* 18p-182a. Un quoziente che nomina una lettera legata dentro
+     * l'enunciato: le operazioni D e M. */
+    int inside = quotient_formula_inside(f);
+    for (int k = 0; k < hypotheses; k++) inside |= quotient_formula_inside(hypothesis[k]);
+    if (inside) return decide_by_quotient_maps(premise, thesis, verdict);
     verdict->outcome = UNSUPPORTED;
     verdict->reason = "quotients and remainders next to maps are decided when their terms name only the letters of the outer \\forall";
 
@@ -99154,6 +100008,17 @@ static int decide_by_quotients_with_maps(const Formula *premise, Formula *thesis
     const char *refused = reduced_prove(premise, thesis, reduced, "quotients", NULL, verdict, &functions_proof);
     if (refused) {
         snprintf(reason, sizeof reason, "the statement with new letters for the quotients and remainders is %s", refused);
+
+        /* 18p-182a. Le lettere nuove non bastano: con un divisore lettera,
+         * y \bmod x = y - x per x < y < 2x chiede il quoziente 1, che x q
+         * non dà al primo grado; le leggi di 18p-182a lo danno. Se nemmeno
+         * loro dimostrano, resta il motivo delle lettere nuove. */
+        Verdict maps_verdict;
+        if (decide_by_quotient_maps(premise, thesis, &maps_verdict) && maps_verdict.outcome == PROVED) {
+            *verdict = maps_verdict;
+            return 1;
+        }
+        verdict->outcome = NOT_PROVED;
         verdict->reason = reason;
         return 1;
     }
@@ -99195,6 +100060,78 @@ static int requests_rational_solution(const Formula *f) {
 
 /* Decide la formula e conserva nel parametro d'uscita il contratto di
  * certificazione delle nuove richieste di soluzioni razionali. */
+/* --- Integrato in main.c: qa_derivative_routing.h --- */
+/* Extend derivative solution sets to the existing general transcendental
+ * pipeline. The AST has already been differentiated and carries all
+ * original-domain guards. No exercise-specific derivative is recognized.
+ *
+ * Include immediately before decide_quantified. The shared budget hook is
+ * declared here as well so isolated C11 compilation can provide it later.
+ */
+static int qa_work(unsigned long long units);
+
+static int qa_derivative_transcendental(const Formula *query, Verdict *out) {
+    if (!query || query->kind != F_SOLVE || !query->numbers.reals ||
+        query->numbers.integers || query->numbers.holes || !qa_work(1)) return 0;
+    /* A failed attempt can still reuse the other solvers' static strings.
+     * Keep the previous verdict alive without replaying search work. */
+    static char *fallback[6];
+    const char *fields[6] = {out->reason, out->detail, out->proof, out->method, out->note, out->certificate};
+    char *owned[6] = {0};
+    for (int j = 0; j < 6; ++j) {
+        if (fields[j] && !limit_keep(&owned[j], fields[j])) {
+            for (int k = 0; k < 6; ++k) free(owned[k]);
+            return 0;
+        }
+    }
+    for (int j = 0; j < 6; ++j) { free(fallback[j]); fallback[j] = owned[j]; }
+    out->reason = fallback[0]; out->detail = fallback[1]; out->proof = fallback[2];
+    out->method = fallback[3]; out->note = fallback[4]; out->certificate = fallback[5];
+    Verdict candidate = {.outcome = UNSUPPORTED};
+    int found = transcendental_solutions(query, &candidate);
+    if (found != 1 || candidate.outcome != SOLVED) return 0;
+    /* A certificate for the expanded expression does not itself certify
+     * the substitution of derivatives in the user's original formula. */
+    static char *proof, *note;
+    const char *intro =
+        "\\textbf{Derivative and domain.} Apply the general differentiation rules, "
+        "retaining the original function and lower-order derivatives as domain guards. "
+        "The existing transcendental solver then rewrites the resulting comparisons. "
+        "In particular, $u^v=\\exp(v\\ln u)$ on $u>0$ is strictly positive, so it may "
+        "be removed as a multiplicative factor only while retaining its full domain. "
+        "No pole or undefined base is restored by cancellation. The derivative expansion "
+        "has the engine's independent numerical cross-check; the combination of these "
+        "steps into one checker certificate for the original derivative statement is not available.\n\n";
+    size_t a = strlen(intro), b = candidate.proof ? strlen(candidate.proof) : 0;
+    if (b > SIZE_MAX - a - 1) return 0;
+    char *joined = malloc(a + b + 1);
+    if (!joined) return 0;
+    memcpy(joined, intro, a);
+    if (b) memcpy(joined + a, candidate.proof, b);
+    joined[a + b] = 0;
+    char *note_copy = NULL;
+    if (candidate.note) {
+        const char *suffix = "; the roots r_{i} cannot be read back, so the written set is checked by the certificate only";
+        const char *at = strstr(candidate.note, suffix);
+        const char *qualification = at ? "; isolated roots are validated for the expanded expression; the original derivative statement has no combined certificate" : "";
+        size_t prefix = at ? (size_t)(at - candidate.note) : strlen(candidate.note), tail = strlen(qualification);
+        if (tail > SIZE_MAX - prefix - 1 || !(note_copy = malloc(prefix + tail + 1))) { free(joined); return 0; }
+        memcpy(note_copy, candidate.note, prefix);
+        memcpy(note_copy + prefix, qualification, tail + 1);
+    }
+    free(proof);
+    free(note);
+    proof = joined;
+    note = note_copy;
+    candidate.proof = proof;
+    candidate.note = note;
+    candidate.method = "by differentiation with domain guards and general transcendental rewrites";
+    candidate.certificate = NULL;
+    candidate.reason = "the combined derivative expansion and transcendental sign proof have no independent checker.c certificate";
+    *out = candidate;
+    return 1;
+}
+/* --- Fine integrazione: qa_derivative_routing.h --- */
 static Verdict decide_quantified(const char *formula, int *rational_solution) {
     Verdict verdict = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, "by the quantifier rules", NULL, NULL};
     int failed_at_start = unjustified_steps;   /* per 18p-20, in fondo */
@@ -99266,7 +100203,7 @@ static Verdict decide_quantified(const char *formula, int *rational_solution) {
 
     /* 18p-182. Un quoziente o un resto accanto alle mappe senza regola:
      * lettere nuove con le loro definizioni (capitolo 120). */
-    if (!syntax_error && failure != OUT_OF_MEMORY && premise && euclid_formula_has(thesis)) {
+    if (!syntax_error && failure != OUT_OF_MEMORY && premise && (euclid_formula_has(thesis) || euclid_formula_has(premise))) {
         const char *before = failure;
         failure = NULL;
         if (decide_by_quotients_with_maps(premise, thesis, &verdict)) return verdict;
@@ -99419,6 +100356,12 @@ static Verdict decide_quantified(const char *formula, int *rational_solution) {
             }
             if (examined) proof_add(held >= 0 ? " At the other points the sign table decides.\n\n" : "\n\n");
             decide_by_signs(thesis, &verdict);
+            /* For F_SOLVE, derivative_split has already rejected exceptional
+             * points with a derivative value; inspecting undefined points
+             * alone does not prevent the domain-guarded fallback. */
+            if (!negated && (verdict.outcome == UNSUPPORTED || verdict.outcome == NOT_PROVED)) {
+                if (qa_derivative_transcendental(q, &verdict)) return verdict;
+            }
             if (examined && verdict.method) verdict.method = "by the sign table and the limits of the derivative at a point";
             /* 18p-15b. Una tabella in t = tan(u/2) ha il certificato
              * half-angle, con i segni di derivata com'erano scritti: il
@@ -99524,6 +100467,11 @@ static Verdict decide_quantified(const char *formula, int *rational_solution) {
         else if (has_parameter(thesis)) {
             int failed_checks = unjustified_steps;
             decide_with_parameter(thesis, &verdict);
+
+            /* 9a-1. La regola del parametro calcola con gli interi del C, e
+             * si ferma davanti a una costante oltre i 64 bit; l'eliminazione
+             * calcola nei numeri grandi (3b), e prova lo stesso. */
+            if (failure && !strcmp(failure, "numbers too large for exact computation")) failure = NULL;
             logical_elimination(thesis, normal_thesis, &verdict, failed_checks, 1);
             /* 18p-265. Un "esiste" dimostrato dai casi senza certificato;
              * 18p-268, un controesempio dei casi senza certificato. */
@@ -99599,6 +100547,23 @@ static Verdict decide_quantified(const char *formula, int *rational_solution) {
                 logical_elimination(thesis, normal_thesis, &verdict, failed_checks, 0)) {
                 if (failed_checks == unjustified_steps) transcendental_certify(thesis, &verdict);
                 return verdict;
+            }
+
+            /* 18p-28d. Tra gli interi, come tra i reali (18p-28b nel ramo con
+             * il parametro), l'ultima eliminazione con i prodotti delle
+             * ipotesi e i quadrati: "n \ge 2 e 6q = n^{3} - n implicano
+             * q \ge 1" chiede (n - 2)(n^2 + 2n + 3) \ge 0, che nessuna somma
+             * di righe dà. È il rilassamento reale: un punto intero è un punto
+             * reale, e se nessun reale soddisfa le righe di un caso nessun
+             * intero le soddisfa (il certificato kind int lo dice a 20i-f-2
+             * di checker.c). Solo con lettere tutte intere: con lettere reali
+             * il ramo del parametro l'ha già provata. */
+            if ((verdict.outcome == UNSUPPORTED || verdict.outcome == NOT_PROVED) && failed_checks == unjustified_steps &&
+                integer_only_quantifiers()) {
+                fm_psatz_on = 1;
+                int decided = logical_elimination(thesis, normal_thesis, &verdict, failed_checks, 0);
+                fm_psatz_on = 0;
+                if (decided) return verdict;
             }
             if (verdict.outcome == UNSUPPORTED && failed_checks == unjustified_steps && decide_recast(formula, thesis, &verdict)) {
                 if (failed_checks == unjustified_steps) transcendental_certify(thesis, &verdict);
@@ -107213,6 +108178,8 @@ static Node *node_domain(const Node *f) {
 /* Vedi la dichiarazione subito dopo la parte della lettura. I segni annidati,
  * \frac{d}{dx}(\frac{d}{dx}(g)), si espandono dal più interno: la funzione
  * del più esterno è già un'espansione, con le sue condizioni. */
+static Node *qa_complete_absolute_derivative(Node *function, Node *derivative, int x);
+
 static Node *derivatives_expanded(Node *tree) {
     if (!tree || failure) return tree;
     Node *a = derivatives_expanded(tree->a), *b = derivatives_expanded(tree->b), *c = derivatives_expanded(tree->c);
@@ -107230,6 +108197,10 @@ static Node *derivatives_expanded(Node *tree) {
     Node *direct[MAX_JET + 1] = {a};
     DerivativeCheck check;
     if (derivatives_confirmed(direct, order, x, &check) < 1) return tree;
+
+    /* The same independently checked continuation used by a standalone
+     * derivative also applies when that derivative occurs in a sign query. */
+    if (order == 1) direct[1] = qa_complete_absolute_derivative(a, direct[1], x);
 
     /* La derivata, con le condizioni di esistenza della funzione e delle
      * derivate prima di lei. */
@@ -107869,6 +108840,23 @@ static Node *node_cancel_absolute(Node *tree) {
         if (u && v && node_equal(u, v) && !__builtin_add_overflow(p, q, &sum)) return node_scaled(sum, u);
     }
     return node_rebuilt(tree, a, b, tree->c);
+}
+
+/* Extend only a continuous derivative across finitely many polynomial
+ * absolute-value zeros. The independent checker validates its everywhere
+ * theorem; an uncheckable candidate leaves the original domain untouched. */
+static Node *qa_complete_absolute_derivative(Node *function, Node *derivative, int x) {
+    if (!smooth_but_absolute(function, x)) return derivative;
+    Node *written = node_tidy(derivative);
+    if (failure || node_total(written)) return derivative;
+    Node *cancelled = node_tidy(node_cancel_absolute(written));
+    if (failure || !node_total(cancelled) || !qa_work(1)) return derivative;
+    const char *why = calculus_certificate("derivative", x, "1 everywhere", function, cancelled,
+                                            NULL, NULL, NULL, NULL, NULL);
+    const char *certificate = certificate_text;
+    CkAnswer status = why ? CK_UNSUPPORTED : ck_check(&certificate, &why, checker_steps());
+    if (status != CK_ACCEPTED) return derivative;
+    return cancelled;
 }
 
 /* 27n. LA SPIEGAZIONE DI UNA DERIVATA: UNA REGOLA ALLA VOLTA
@@ -110248,7 +111236,7 @@ typedef struct {
 /* Registra lavoro prima di eseguirlo; un budget esaurito non e UNSAT. */
 static int sat_spend(SatState *s, unsigned long long count) {
     unsigned long long budget = s->budget ? s->budget : model_work_limit;
-    if (s->broken || s->work > budget || count > budget - s->work) { s->broken = 1; return 0; }
+    if (s->broken || s->work > budget || count > budget - s->work || !qa_work(count)) { s->broken = 1; return 0; }
     s->work += count;
     return 1;
 }
@@ -110908,7 +111896,7 @@ static int model_sat(const Sentence *root, int wanted, Model *m, unsigned long l
 /* Consuma visite delle coordinate e dei tipi senza overflow del contatore.
  * Un budget esaurito non e una risposta di UNSAT. */
 static int model_visit(unsigned long long *work,unsigned long long count) {
-    if (*work>model_work_limit || count>model_work_limit-*work) { *work=model_work_limit;return 0; }
+    if (*work>model_work_limit || count>model_work_limit-*work || !qa_work(count)) { *work=model_work_limit;return 0; }
     *work+=count;return 1;
 }
 
@@ -111643,7 +112631,7 @@ static int instance_spent;                /* 1 dopo che il budget è finito */
 /* Spende units passi del budget delle istanze. Ritorna 1 se c'erano; 0 se
  * il budget è finito, e allora annota exhausted (vedi sopra). */
 static int instance_spend(unsigned long long units) {
-    if (instance_spent || units > instance_work_limit - instance_work) {
+    if (instance_spent || units > instance_work_limit - instance_work || !qa_work(units)) {
         instance_work = instance_work_limit;
         instance_spent = exhausted = 1;
         return 0;
@@ -116444,7 +117432,7 @@ static size_t sp_memory_left(const SpState *s) {
  * nello stesso punto su ogni macchina. */
 static int sp_visit(SpState *s) {
     if (s->limited || s->unsupported) return 0;
-    if (s->work >= saturation_work_limit) { s->limited = 1; return 0; }
+    if (s->work >= saturation_work_limit || !qa_work(1)) { s->limited = 1; return 0; }
     if (s->quota && s->work >= s->quota) { s->limited = s->resumable = 1; return 0; }
     s->work++;
     return 1;
@@ -126839,7 +127827,7 @@ static void explain_limit(const LimitStatement *st, const SideResult *sides, int
  * scritto in formula (vedi la testa del capitolo). Svuota l'arena e la
  * tabella degli atomi: i risultati di chiamate precedenti non sono più
  * validi. */
-static Verdict prove_limit(const char *formula) {
+static Verdict prove_limit_core(const char *formula) {
     static char answer[MAX_FORMULA];
     Verdict verdict = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL};
     LimitStatement st;
@@ -126993,6 +127981,866 @@ static Verdict prove_limit(const char *formula) {
     return verdict;
 }
 
+/* --- Integrato in main.c: qa_limits.h --- */
+/* Quaerens: compositional one-variable limit families.
+ * Include immediately after prove_limit_core (the former prove_limit).
+ * All transformations preserve eventual real domains. New composition steps
+ * deliberately do not inherit the certificate of a transformed expression.
+ * qa_work(1) belongs to the host's cooperative search budget.
+ */
+
+typedef struct {
+    int known; /* 0 unknown, 1 value, 2 no limit, 3 no accumulating domain */
+    int changed;
+    Value value;
+    const char *rule;
+} QaLimitResult;
+
+typedef struct {
+    int x, infinity, side, moved, goal, logs, exponential;
+    Rat point;
+} QaLimitContext;
+
+static QaLimitContext qa_limit_context(void) {
+    return (QaLimitContext){lim_x, lim_infinity, lim_side, lim_moved,
+        lim_goal, lim_logs, lim_exponential, lim_point};
+}
+static void qa_limit_restore(QaLimitContext c) {
+    lim_x=c.x; lim_infinity=c.infinity; lim_side=c.side; lim_moved=c.moved;
+    lim_goal=c.goal; lim_logs=c.logs; lim_exponential=c.exponential; lim_point=c.point;
+    failure=NULL;
+}
+static Node *qa_lvar(int name) { return node_affine(1,name,0); }
+static int qa_lzero(const Node *n) { return n && n->kind==N_NUM && n->value==0; }
+static int qa_lone(const Node *n) { return n && n->kind==N_NUM && n->value==1; }
+static Node *qa_lbin(NodeKind kind,Node *a,Node *b) {
+    if (kind==N_ADD) { if (qa_lzero(a)) return b; if (qa_lzero(b)) return a; }
+    if (kind==N_SUB && qa_lzero(b)) return a;
+    if (kind==N_MUL) { if (qa_lone(a)) return b; if (qa_lone(b)) return a; }
+    if (kind==N_DIV && qa_lone(b)) return a;
+    return node_new(kind,a,b);
+}
+static Node *qa_labs(Node *n) { return node_call(FN_ABS,n,NULL); }
+static Node *qa_lcopy(const Node *n,Node *a,Node *b,Node *c) {
+    Node *r=node_new(n->kind,a,b);
+    r->c=c; r->name=n->name; r->op=n->op; r->value=n->value;
+    return r;
+}
+static int qa_lhas(const Node *n,NodeKind kind,int op) {
+    return n && ((n->kind==kind && (op<0 || n->op==op)) ||
+        qa_lhas(n->a,kind,op) || qa_lhas(n->b,kind,op) || qa_lhas(n->c,kind,op));
+}
+static int qa_lconversion_failed;
+static int qa_lfraction(const Node *n,Frac *q) {
+    int ok=n && literal_fraction(n,q) && !failure; failure=NULL; return ok;
+}
+static Node *qa_lfrac(Frac q) {
+    if (!q.den64) { qa_lconversion_failed=1; return node_num(0); }
+    long long a=frac_num(q),b=frac_den(q);
+    return b==1 ? node_num(a) : node_new(N_DIV,node_num(a),node_num(b));
+}
+
+/* A direct limit is accepted only with the kernel's ordinary numerical
+ * consistency check. The check is not the mathematical proof. */
+static int qa_ldirect(Node *f,int side,QaLimitResult *out) {
+    SideResult r;
+    limit_side(f,side,&r);
+    if (r.limit.kind!=V_LIMIT && r.limit.kind!=V_UNDEFINED) return 0;
+    limit_check(f,&r);
+    if (r.check!=CHECK_CONFIRMED) { failure=NULL; return 0; }
+    out->known=r.limit.kind==V_UNDEFINED ? 3 : 1;
+    out->value=r.limit;
+    return 1;
+}
+static int qa_lpositive(Node *f,int side) {
+    SideResult r;
+    limit_side(f,side,&r);
+    if (r.limit.kind!=V_LIMIT) return 0;
+    if (r.limit.infinite) return r.limit.infinite>0;
+    int s=0,k=constant_sign(r.limit.value,&s);
+    failure=NULL;
+    return k==1 ? s>0 : k==0 && r.limit.approach>0;
+}
+static int qa_lconstant(Node *n,Rat *r) {
+    if (!n || node_uses_letter(n,lim_x)) return 0;
+    int ok=value_constant(limit_eval(n),r) && !failure; failure=NULL; return ok;
+}
+
+/* Endpoints only decide a punctured neighbourhood. Inclusivity at the
+ * endpoint never changes a one-sided limit. Overlapping eventual branches
+ * are rejected even if the source happened to order them. */
+static int qa_lendpoint(Node *n,int *sign) {
+    Rat q;
+    if (!qa_lconstant(n,&q)) return 0;
+    int k=constant_sign(rat_add(q,lim_point,1),sign);
+    if (!k) *sign=0;
+    int ok=k>=0 && !failure; failure=NULL; return ok;
+}
+static int qa_lactive(Node *condition,int side,int *active) {
+    if (!condition || condition->kind!=N_INTERVAL || !condition->c ||
+        condition->c->kind!=N_VAR || condition->c->name!=lim_x) return 0;
+    if (lim_infinity) {
+        /* A bound must be a finite real constant even on the opposite end. */
+        Rat q;
+        if ((condition->a && !qa_lconstant(condition->a,&q)) ||
+            (condition->b && !qa_lconstant(condition->b,&q))) return 0;
+        *active=lim_infinity>0 ? condition->b==NULL : condition->a==NULL;
+        return 1;
+    }
+    int low=-1,high=1;
+    if ((condition->a && !qa_lendpoint(condition->a,&low)) ||
+        (condition->b && !qa_lendpoint(condition->b,&high))) return 0;
+    *active=(low<0 || (!low && side>0)) && (high>0 || (!high && side<0));
+    return 1;
+}
+
+/* Resolve every local cases/floor node, including ones nested in a quotient.
+ * A floor at an integer needs an eventually known approach sign, or an
+ * exactly constant argument. A merely small unknown remainder is insufficient. */
+static Node *qa_llocal(Node *n,int side,int *changed,int *domain,int *ok) {
+    if (!n || !*ok || !*domain) return n;
+    if (n->kind==N_CASES) {
+        Node *chosen=NULL;
+        for (Node *p=n;p;p=p->c) {
+            int active=0;
+            if (p->kind!=N_CASES || !qa_lactive(p->b,side,&active)) { *ok=0; return n; }
+            if (active) {
+                if (chosen) { *ok=0; return n; }
+                chosen=p->a;
+            }
+        }
+        *changed=1;
+        if (!chosen) { *domain=0; return n; }
+        return qa_llocal(chosen,side,changed,domain,ok);
+    }
+    Node *a=qa_llocal(n->a,side,changed,domain,ok);
+    Node *b=qa_llocal(n->b,side,changed,domain,ok);
+    Node *c=qa_llocal(n->c,side,changed,domain,ok);
+    if (!*ok || !*domain) return n;
+    if (n->kind==N_FLOOR) {
+        SideResult r;
+        limit_side(a,side,&r);
+        Num q;
+        if (r.limit.kind!=V_LIMIT || r.limit.infinite ||
+            !rat_number(r.limit.value,&q) || !frac_is_zero(q.im) || !q.re.den64) { *ok=0; return n; }
+        long long top=q.re.num64,bottom=q.re.den64,k=top/bottom;
+        if (top<0 && top%bottom) k--;
+        if (!(top%bottom)) {
+            if (r.limit.approach<0) {
+                if (k==LLONG_MIN) { *ok=0; return n; }
+                k--;
+            } else if (!r.limit.approach) {
+                Rat exact;
+                if (!value_constant(r.value,&exact)) { *ok=0; return n; }
+            }
+        }
+        *changed=1; return node_num(k);
+    }
+    if (a==n->a && b==n->b && c==n->c) return n;
+    return qa_lcopy(n,a,b,c);
+}
+
+/* Positive exponential products are combined before taking limits. These
+ * identities require no cancellation across a zero denominator. */
+static int qa_lexp(const Node *n) {
+    return n && n->kind==N_POW && n->a->kind==N_VAR && n->a->name=='e';
+}
+static Node *qa_lnormalize(Node *n,int *changed) {
+    if (!n) return NULL;
+    Node *a=qa_lnormalize(n->a,changed),*b=qa_lnormalize(n->b,changed),*c=qa_lnormalize(n->c,changed);
+    if ((n->kind==N_DIV || n->kind==N_MUL) && qa_lexp(a) && qa_lexp(b)) {
+        *changed=1;
+        return node_new(N_POW,qa_lvar('e'),node_new(n->kind==N_DIV?N_SUB:N_ADD,a->b,b->b));
+    }
+    if (a==n->a && b==n->b && c==n->c) return n;
+    return qa_lcopy(n,a,b,c);
+}
+
+/* Rational trigonometric expressions have a degree-derived finite witness
+ * grid. This is not a fixed search-depth limit: larger formula degrees give
+ * larger grids, and each point consumes the user's work budget. Distinct
+ * interval values plus exact periodicity, not samples alone, prove failure
+ * of a limit. Hidden denominator factors are counted in holes. */
+typedef struct { unsigned long long p,q,holes; int ok; } QaTrigDegree;
+static unsigned long long qa_lsum_degree(unsigned long long a,unsigned long long b,int *ok) {
+    if (ULLONG_MAX-a<b) { *ok=0; return 0; } return a+b;
+}
+static QaTrigDegree qa_ltrig_degree(const Node *n,int x,Frac g) {
+    QaTrigDegree z={0,0,0,1};
+    if (!n || !node_uses_letter(n,x)) return z;
+    if (n->kind==N_CALL && (n->op==FN_SIN || n->op==FN_COS || n->op==FN_TAN || n->op==FN_COT)) {
+        Frac slope;
+        if (!global_slope(n->a,x,&slope)) { z.ok=0; return z; }
+        Frac k=frac_div(slope,g);
+        if (!k.den64 || k.den64!=1 || k.num64==LLONG_MIN) { z.ok=0; return z; }
+        z.p=(unsigned long long)(k.num64<0 ? -k.num64:k.num64);
+        if (n->op==FN_TAN || n->op==FN_COT) z.q=z.holes=z.p;
+        return z;
+    }
+    QaTrigDegree a=qa_ltrig_degree(n->a,x,g),b=qa_ltrig_degree(n->b,x,g);
+    z.ok=a.ok && b.ok;
+    if (!z.ok) return z;
+    z.holes=qa_lsum_degree(a.holes,b.holes,&z.ok);
+    if (n->kind==N_NEG) return a;
+    if (n->kind==N_ADD || n->kind==N_SUB) {
+        unsigned long long u=qa_lsum_degree(a.p,b.q,&z.ok),v=qa_lsum_degree(b.p,a.q,&z.ok);
+        z.p=u>v?u:v; z.q=qa_lsum_degree(a.q,b.q,&z.ok); return z;
+    }
+    if (n->kind==N_MUL || n->kind==N_DIV) {
+        z.p=qa_lsum_degree(a.p,n->kind==N_MUL?b.p:b.q,&z.ok);
+        z.q=qa_lsum_degree(a.q,n->kind==N_MUL?b.q:b.p,&z.ok);
+        if (n->kind==N_DIV) z.holes=qa_lsum_degree(z.holes,b.p,&z.ok);
+        return z;
+    }
+    if (n->kind==N_POW && n->b->kind==N_NUM && n->b->value!=LLONG_MIN) {
+        unsigned long long k=(unsigned long long)(n->b->value<0 ? -n->b->value:n->b->value);
+        if ((a.p && ULLONG_MAX/a.p<k) || (a.q && ULLONG_MAX/a.q<k)) { z.ok=0; return z; }
+        z.p=(n->b->value<0?a.q:a.p)*k; z.q=(n->b->value<0?a.p:a.q)*k;
+        if (n->b->value<=0) z.holes=qa_lsum_degree(z.holes,a.p,&z.ok);
+        return z;
+    }
+    z.ok=0; return z;
+}
+static int qa_lperiodic(Node *f,int x) {
+    Frac g=frac_int(0);
+    if (!periodic_frequency(f,x,&g) || frac_is_zero(g) || failure) { failure=NULL; return 0; }
+    QaTrigDegree d=qa_ltrig_degree(f,x,g);
+    int ok=d.ok;
+    unsigned long long degree=qa_lsum_degree(d.p>d.q?d.p:d.q,d.holes,&ok);
+    if (!ok || degree>(unsigned long long)(LLONG_MAX-3)/2) return 0;
+    unsigned long long grid=2*degree+3;
+    Range first=range_none();
+    for (unsigned long long j=0;j<grid;j++) {
+        if (!qa_work(1)) return 0;
+        Frac phase=frac_div(frac_make((__int128)2*j,grid),g);
+        if (failure) { failure=NULL; return 0; }
+        Range at=range_mul(range_ratio(frac_num(phase),frac_den(phase)),range_pi());
+        int absent=0,s=0;
+        Range value=node_range(f,x,at,&absent);
+        if (absent || !range_known(value) || !witness_defined(f,x,at)) continue;
+        if (!range_known(first)) first=value;
+        else if (range_side(range_sub(first,value),&s) && s) return 1;
+    }
+    failure=NULL; return 0;
+}
+
+static int qa_lrational(const Node *n,int x) {
+    if (!n) return 1;
+    if (n->kind==N_NUM) return 1;
+    if (n->kind==N_VAR) return n->name==x || n->name=='e' || n->name==VAR_PI;
+    if (n->kind==N_NEG) return qa_lrational(n->a,x);
+    if (n->kind==N_ADD || n->kind==N_SUB || n->kind==N_MUL || n->kind==N_DIV)
+        return qa_lrational(n->a,x) && qa_lrational(n->b,x);
+    return n->kind==N_POW && n->b->kind==N_NUM && qa_lrational(n->a,x);
+}
+static int qa_lcoordinate(const Node *n,int x) {
+    if (!n || !node_uses_letter(n,x)) return 0;
+    if (n->kind==N_CALL && n->op==FN_LN && n->a->kind==N_VAR && n->a->name==x) return 1;
+    if (qa_lexp(n) && n->b->kind==N_VAR && n->b->name==x) return 1;
+    return (n->kind==N_DIV || (n->kind==N_POW && n->b->kind==N_NUM && n->b->value<0)) && qa_lrational(n,x);
+}
+static int qa_levaluate(Node *f,LimitStatement *st,int side,QaLimitResult *out);
+/* When u=exp(x), every exp(a*x+b) is exp(b)*u^a. The
+ * original affine expression is defined on the whole line (global_slope).
+ * Doing this only inside the coordinate substitution prevents rewrite loops. */
+static Node *qa_lexp_coordinate(Node *n,int x,int y,int *changed) {
+    if (!n) return NULL;
+    if (qa_lexp(n)) {
+        Frac slope;
+        if (global_slope(n->b,x,&slope) && !frac_is_zero(slope)) {
+            Node *offset=node_replace(n->b,x,node_num(0));
+            Node *factor=node_new(N_POW,qa_lvar('e'),offset);
+            Node *power=frac_same(slope,frac_int(1))?qa_lvar(y):node_new(N_POW,qa_lvar(y),qa_lfrac(slope));
+            *changed=1;
+            return node_new(N_MUL,factor,power);
+        }
+        failure=NULL;
+    }
+    Node *a=qa_lexp_coordinate(n->a,x,y,changed),*b=qa_lexp_coordinate(n->b,x,y,changed),*c=qa_lexp_coordinate(n->c,x,y,changed);
+    if (a==n->a && b==n->b && c==n->c) return n;
+    return qa_lcopy(n,a,b,c);
+}
+
+static int qa_ltry_coordinate(Node *whole,Node *candidate,LimitStatement *st,int side,QaLimitResult *out) {
+    if (!candidate) return 0;
+    if (candidate!=whole && qa_lcoordinate(candidate,st->variable) && qa_work(1)) {
+        int y=st->variable=='y'?'z':'y';
+        int shifted=0;
+        Node *reduced=qa_lexp(candidate)?qa_lexp_coordinate(whole,st->variable,y,&shifted):node_replaced_alike(whole,candidate,qa_lvar(y));
+        if (!node_uses_letter(reduced,st->variable)) {
+            SideResult image;
+            limit_side(candidate,side,&image);
+            if (image.limit.kind==V_LIMIT && image.limit.infinite) {
+                QaLimitContext saved=qa_limit_context();
+                LimitStatement mapped=*st;
+                mapped.variable=y; mapped.infinity=image.limit.infinite; mapped.sequence=0; mapped.side=0;
+                mapped.point=NULL; mapped.function=reduced;
+                lim_x=y; lim_infinity=mapped.infinity; lim_point=rat_int(0); lim_side=0; lim_moved=0;
+                QaLimitResult r={0};
+                if (qa_levaluate(reduced,&mapped,0,&r) && r.known==1) {
+                    qa_limit_restore(saved); *out=r; out->changed=1;
+                    out->rule="composition with an unbounded logarithmic, exponential or rational coordinate";
+                    return 1;
+                }
+                /* A real rational pole reaches a whole tail by continuity.
+                 * Integer n does not: periodic counterexamples are deliberately
+                 * unavailable for a discretely sampled coordinate. */
+                if (!st->sequence && qa_lrational(candidate,st->variable) && qa_lperiodic(reduced,y)) {
+                    qa_limit_restore(saved); out->known=2; out->changed=1;
+                    out->rule="two periodic subsequences lifted through a rational pole";
+                    return 1;
+                }
+                qa_limit_restore(saved);
+            }
+        }
+    }
+    return qa_ltry_coordinate(whole,candidate->a,st,side,out) ||
+           qa_ltry_coordinate(whole,candidate->b,st,side,out) ||
+           qa_ltry_coordinate(whole,candidate->c,st,side,out);
+}
+
+/* Stirling in logarithmic form, with a retained error bound:
+ * log(z!)=(z+1/2)log z-z+log(2pi)/2+r, 0<r<1/(12z).
+ * z is an integer polynomial that tends to +infinity. Algebra on an
+ * approximation carries an absolute error expression, and the final method
+ * succeeds only after that error has been proved to tend to zero.
+ */
+typedef struct { Node *value,*error; int ok,used; } QaApprox;
+static int qa_linteger_poly(const Node *n,int x) {
+    if (n->kind==N_NUM) return 1;
+    if (n->kind==N_VAR) return n->name==x;
+    if (n->kind==N_NEG) return qa_linteger_poly(n->a,x);
+    if (n->kind==N_ADD || n->kind==N_SUB || n->kind==N_MUL)
+        return qa_linteger_poly(n->a,x) && qa_linteger_poly(n->b,x);
+    return n->kind==N_POW && n->b->kind==N_NUM && n->b->value>=0 && qa_linteger_poly(n->a,x);
+}
+/* Coefficients B_(2j)/(2j(2j-1)), generated exactly on demand. The
+ * required order is derived from the error's actual power of n; it is not
+ * a compile-time maximum and every recurrence step spends budget. */
+static Frac *qa_lstirling_coeff;
+static unsigned long long qa_lstirling_terms;
+static int qa_lbernoulli(unsigned long long terms) {
+    if (terms>(SIZE_MAX/sizeof(Frac)-2)/2 || terms>(unsigned long long)(LLONG_MAX-2)/2 || !qa_work(terms+1)) return 0;
+    size_t count=(size_t)(2*terms+3);
+    Frac *a=calloc(count,sizeof *a),*coef=calloc((size_t)terms+1,sizeof *coef);
+    if (!a || !coef) { free(a); free(coef); return 0; }
+    for (unsigned long long m=0;m<=2*terms+2;m++) {
+        a[m]=frac_make(1,m+1);
+        for (unsigned long long j=m;j>0;j--) {
+            if (!qa_work(1)) { free(a); free(coef); return 0; }
+            a[j-1]=frac_mul(frac_int((long long)j),frac_add(a[j-1],frac_neg(a[j])));
+            if (failure) { failure=NULL; free(a); free(coef); return 0; }
+        }
+        if (m>=2 && !(m%2)) coef[m/2-1]=frac_div(a[0],frac_make((__int128)m*(m-1),1));
+    }
+    free(a); free(qa_lstirling_coeff);
+    qa_lstirling_coeff=coef; qa_lstirling_terms=terms; return 1;
+}
+
+static QaApprox qa_llog(Node *n,int side) {
+    QaApprox r={NULL,node_num(0),0,0};
+    if (n->kind==N_CALL && n->op==FN_FACT) {
+        if (!qa_linteger_poly(n->a,lim_x)) return r;
+        SideResult z; limit_side(n->a,side,&z);
+        if (z.limit.kind!=V_LIMIT || z.limit.infinite<=0) return r;
+        Node *half=node_new(N_DIV,node_num(1),node_num(2));
+        Node *main=node_new(N_SUB,node_new(N_MUL,node_new(N_ADD,n->a,half),node_call(FN_LN,n->a,NULL)),n->a);
+        Node *constant=node_new(N_MUL,half,node_call(FN_LN,node_new(N_MUL,node_num(2),qa_lvar(VAR_PI)),NULL));
+        r.value=node_new(N_ADD,main,constant);
+        for (unsigned long long j=0;j<qa_lstirling_terms;j++) {
+            Node *term=node_new(N_DIV,qa_lfrac(qa_lstirling_coeff[j]),node_new(N_POW,n->a,node_num((long long)(2*j+1))));
+            r.value=node_new(N_ADD,r.value,term);
+        }
+        Frac next=qa_lstirling_coeff?qa_lstirling_coeff[qa_lstirling_terms]:frac_make(1,12);
+        if (frac_sign(next)<0) next=frac_neg(next);
+        r.error=node_new(N_DIV,qa_lfrac(next),node_new(N_POW,n->a,node_num((long long)(2*qa_lstirling_terms+1))));
+        r.ok=r.used=1; return r;
+    }
+    if (n->kind==N_MUL || n->kind==N_DIV) {
+        QaApprox a=qa_llog(n->a,side),b=qa_llog(n->b,side);
+        if (!a.ok || !b.ok) return r;
+        r.value=qa_lbin(n->kind==N_MUL?N_ADD:N_SUB,a.value,b.value);
+        r.error=qa_lbin(N_ADD,a.error,b.error); r.used=a.used||b.used; r.ok=1; return r;
+    }
+    if (n->kind==N_POW) {
+        if (qa_lhas(n->b,N_CALL,FN_FACT)) return r;
+        QaApprox a=qa_llog(n->a,side);
+        if (!a.ok) return r;
+        r.value=qa_lbin(N_MUL,n->b,a.value);
+        r.error=qa_lzero(a.error)?a.error:qa_lbin(N_MUL,qa_labs(n->b),a.error);
+        r.used=a.used; r.ok=1; return r;
+    }
+    if (n->kind==N_CALL && n->op==FN_ROOT && !qa_lhas(n->b,N_CALL,FN_FACT)) {
+        Frac q;
+        if (!qa_lfraction(n->b,&q) || !frac_is_int(q) || frac_cmp(q,frac_int(2))<0) return r;
+        QaApprox a=qa_llog(n->a,side);
+        if (!a.ok) return r;
+        r.value=qa_lbin(N_DIV,a.value,n->b);
+        r.error=qa_lzero(a.error)?a.error:qa_lbin(N_DIV,a.error,n->b);
+        r.used=a.used; r.ok=1; return r;
+    }
+    if (qa_lhas(n,N_CALL,FN_FACT) || !qa_lpositive(n,side)) return r;
+    r.value=qa_lexp(n)?n->b:node_call(FN_LN,n,NULL);
+    r.ok=1; return r;
+}
+
+/* Exact sums of rational polynomials reuse the existing antidifference
+ * kernel. Nonintegral powers use integral comparison, carrying its error;
+ * cancellation of leading terms can never silently erase that error. */
+static Node *qa_lratnode(Rat q) {
+    size_t start=proof_length;
+    put_rat(q);
+    char text[MAX_FORMULA];
+    size_t length=proof_length-start;
+    if (length>=sizeof text || proof_length>=PROOF_BYTES-1) { proof_cut(start); return NULL; }
+    memcpy(text,proof_text+start,length); text[length]=0; proof_cut(start);
+    return text_tree(text);
+}
+static int qa_lsum_bounds(Node *n,long long *lower) {
+    Frac q;
+    if (n->kind!=N_BIGOP || n->op || !qa_lfraction(n->a,&q) || !q.den64 || q.den64!=1 ||
+        q.num64<1 || n->name==lim_x || !qa_linteger_poly(n->b,lim_x)) return 0;
+    SideResult upper; limit_side(n->b,0,&upper);
+    if (upper.limit.kind!=V_LIMIT || upper.limit.infinite<=0) return 0;
+    *lower=q.num64; return 1;
+}
+/* Polynomial antidifferences may only see a source expression whose domain
+ * is already established. eval() can simplify sqrt(k-1)/sqrt(k-1) to 1;
+ * that does not make the original summand defined at k=1. Recognize a
+ * polynomial in the bound index and the outer sequence variable BEFORE
+ * any evaluation. Coefficients and divisors must be literal, defined
+ * rational constants; every operand is checked, including zero factors. */
+static int qa_lpolynomial_summand(const Node *n,int index,int outer) {
+    if (!n || !qa_work(1)) return 0;
+    if (n->kind==N_VAR) return n->name==index || n->name==outer;
+    Frac q;
+    if (qa_lfraction(n,&q)) return 1;
+    if (n->kind==N_NEG) return qa_lpolynomial_summand(n->a,index,outer);
+    if (n->kind==N_ADD || n->kind==N_SUB || n->kind==N_MUL)
+        return qa_lpolynomial_summand(n->a,index,outer) &&
+               qa_lpolynomial_summand(n->b,index,outer);
+    if (n->kind==N_DIV)
+        return qa_lpolynomial_summand(n->a,index,outer) &&
+               qa_lfraction(n->b,&q) && !frac_is_zero(q);
+    if (n->kind==N_POW)
+        return qa_lpolynomial_summand(n->a,index,outer) &&
+               qa_lfraction(n->b,&q) && frac_is_int(q) && frac_sign(q)>=0;
+    return 0;
+}
+static QaApprox qa_lpower_sum(Node *n) {
+    QaApprox r={n,node_num(0),0,0};
+    long long lower;
+    if (!qa_lsum_bounds(n,&lower) || !qa_work(1)) return r;
+    if (qa_lpolynomial_summand(n->c,n->name,lim_x)) {
+        Rat exact;
+        int old_env=env_count;
+        env_count=0;
+        Rat upper=eval(n->b);
+        if (!failure && polynomial_sum_closure(n,lower,upper,&exact)) {
+            Node *closed=qa_lratnode(exact);
+            if (closed && !failure) { env_count=old_env; r.value=closed; r.ok=r.used=1; return r; }
+        }
+        failure=NULL; env_count=old_env;
+    }
+    /* k^p, or a root of k; p is any rational number greater than -1. */
+    Frac power;
+    if (n->c->kind==N_VAR && n->c->name==n->name) power=frac_int(1);
+    else if (n->c->kind==N_POW && n->c->a->kind==N_VAR && n->c->a->name==n->name && qa_lfraction(n->c->b,&power)) {}
+    else if (n->c->kind==N_CALL && n->c->op==FN_ROOT && n->c->a->kind==N_VAR && n->c->a->name==n->name &&
+             qa_lfraction(n->c->b,&power) && frac_is_int(power) && frac_cmp(power,frac_int(2))>=0)
+        power=frac_div(frac_int(1),power);
+    else return r;
+    if (frac_cmp(power,frac_int(-1))<=0) return r;
+    Frac exponent=frac_add(power,frac_int(1));
+    r.value=node_new(N_DIV,node_new(N_POW,n->b,qa_lfrac(exponent)),qa_lfrac(exponent));
+    if (frac_sign(power)>=0) {
+        if (lower==LLONG_MAX) return r;
+        Node *end=node_new(N_POW,node_new(N_ADD,n->b,node_num(1)),qa_lfrac(power));
+        Node *initial=node_new(N_MUL,node_num(lower),node_new(N_POW,node_num(lower),qa_lfrac(power)));
+        r.error=node_new(N_ADD,node_new(N_ADD,end,initial),node_num(1));
+    } else {
+        if (lower==LLONG_MAX) return r;
+        r.error=node_new(N_ADD,node_num(lower+1),node_new(N_DIV,node_num(1),qa_lfrac(exponent)));
+    }
+    r.ok=r.used=1; return r;
+}
+
+/* A homogeneous summand n^d f(k/n) is obtained structurally. Denominators
+ * are retained in f, so a pole at a grid point cannot disappear through
+ * algebraic cancellation. This covers rational and elementary Riemann sums. */
+typedef struct { Node *f; Frac degree; int ok; } QaHomogeneous;
+static QaHomogeneous qa_lhomogeneous(Node *n,int x,int k,int t) {
+    QaHomogeneous r={n,frac_int(0),1};
+    if (!node_uses_letter(n,x) && !node_uses_letter(n,k)) return r;
+    if (n->kind==N_VAR) {
+        if (n->name==x) { r.f=node_num(1); r.degree=frac_int(1); return r; }
+        if (n->name==k) { r.f=qa_lvar(t); r.degree=frac_int(1); return r; }
+        r.ok=0; return r;
+    }
+    QaHomogeneous a=qa_lhomogeneous(n->a,x,k,t),b={NULL,frac_int(0),1};
+    if (n->b) b=qa_lhomogeneous(n->b,x,k,t);
+    if (!a.ok || !b.ok) { r.ok=0; return r; }
+    if (n->kind==N_NEG) { r.f=node_new(N_NEG,a.f,NULL); r.degree=a.degree; return r; }
+    if (n->kind==N_ADD || n->kind==N_SUB) {
+        if (!frac_same(a.degree,b.degree)) { r.ok=0; return r; }
+        r.f=node_new(n->kind,a.f,b.f); r.degree=a.degree; return r;
+    }
+    if (n->kind==N_MUL || n->kind==N_DIV) {
+        r.f=node_new(n->kind,a.f,b.f);
+        r.degree=frac_add(a.degree,n->kind==N_MUL?b.degree:frac_neg(b.degree)); return r;
+    }
+    if (n->kind==N_POW) {
+        Frac p;
+        if (qa_lfraction(n->b,&p)) {
+            r.f=node_new(N_POW,a.f,n->b); r.degree=frac_mul(a.degree,p); return r;
+        }
+        if (frac_is_zero(a.degree) && frac_is_zero(b.degree)) { r.f=node_new(N_POW,a.f,b.f); return r; }
+        r.ok=0; return r;
+    }
+    if (n->kind==N_CALL) {
+        if (n->op==FN_ROOT) {
+            Frac p;
+            if (!qa_lfraction(n->b,&p) || !frac_is_int(p) || frac_cmp(p,frac_int(2))<0) { r.ok=0; return r; }
+            r.f=node_call(FN_ROOT,a.f,n->b); r.degree=frac_div(a.degree,p); return r;
+        }
+        if (frac_is_zero(a.degree) && frac_is_zero(b.degree)) { r.f=node_call((Function)n->op,a.f,b.f); return r; }
+    }
+    r.ok=0; return r;
+}
+static int qa_lcontinuous(Node *n,int x,Range interval) {
+    if (!n) return 1;
+    if (n->kind==N_NUM) return 1;
+    if (n->kind==N_VAR) return n->name==x || n->name=='e' || n->name==VAR_PI;
+    if (!qa_lcontinuous(n->a,x,interval) || !qa_lcontinuous(n->b,x,interval)) return 0;
+    if (n->kind==N_NEG || n->kind==N_ADD || n->kind==N_SUB || n->kind==N_MUL) return 1;
+    int absent=0;
+    if (n->kind==N_DIV) {
+        Range b=node_range(n->b,x,interval,&absent);
+        return !absent && range_known(b) && (b.low>0 || b.high<0);
+    }
+    if (n->kind==N_POW) {
+        Frac p;
+        Range a=node_range(n->a,x,interval,&absent);
+        if (absent || !range_known(a)) return 0;
+        if (!qa_lfraction(n->b,&p)) return a.low>0;
+        if (frac_is_int(p) && frac_sign(p)>0) return 1;
+        if (frac_is_int(p)) return a.low>0 || a.high<0;
+        return frac_sign(p)>0 ? a.low>=0 : a.low>0;
+    }
+    if (n->kind!=N_CALL) return 0;
+    if (n->op==FN_SIN || n->op==FN_COS || n->op==FN_ARCTAN || n->op==FN_ABS) return 1;
+    Range a=node_range(n->a,x,interval,&absent);
+    if (absent || !range_known(a)) return 0;
+    if (n->op==FN_LN) return a.low>0;
+    if (n->op==FN_ROOT) {
+        Frac p;
+        return qa_lfraction(n->b,&p) && p.den64 && p.den64==1 && p.num64>=2 && (p.num64%2 || a.low>=0);
+    }
+    if (n->op==FN_ARCSIN || n->op==FN_ARCCOS) return a.low>=-1 && a.high<=1;
+    return 0;
+}
+static int qa_lintegral_value(Node *f,int x,Rat *out);
+static QaApprox qa_lriemann(Node *n) {
+    QaApprox r={n,node_num(0),0,0};
+    long long lower;
+    if (!qa_lsum_bounds(n,&lower) || n->b->kind!=N_VAR || n->b->name!=lim_x || !qa_work(1)) return r;
+    int t=lim_x=='t' || n->name=='t'?'u':'t';
+    QaHomogeneous h=qa_lhomogeneous(n->c,lim_x,n->name,t);
+    Range interval={0,1};
+    if (!h.ok || !frac_same(h.degree,frac_int(-1)) || !qa_lcontinuous(h.f,t,interval)) return r;
+    Node *derivative=derive(h.f,t);
+    if (!derivative || failure || !qa_lcontinuous(derivative,t,interval)) { failure=NULL; return r; }
+    int absent=0;
+    Range d=node_range(derivative,t,interval,&absent),f=node_range(h.f,t,interval,&absent);
+    if (absent || !range_known(d) || !range_known(f)) return r;
+    double dl=d.low<0?-d.low:d.low,dh=d.high<0?-d.high:d.high;
+    double fl=f.low<0?-f.low:f.low,fh=f.high<0?-f.high:f.high;
+    double db=dl>dh?dl:dh,fb=fl>fh?fl:fh;
+    if (!(db<=1e15) || !(fb<=1e15)) return r;
+    /* Strict integer upper bounds on interval enclosures. */
+    long long m=(long long)db+1,c=(long long)fb+1;
+    Rat integral;
+    if (!qa_lintegral_value(h.f,t,&integral)) return r;
+    Node *value=qa_lratnode(integral);
+    if (!value) return r;
+    Node *error=node_new(N_ADD,node_num(m),node_new(N_MUL,node_num(lower-1),node_num(c)));
+    r.value=value; r.error=node_new(N_DIV,error,qa_lvar(lim_x)); r.ok=r.used=1;
+    return r;
+}
+static QaApprox qa_lsum_approx(Node *n,int side) {
+    QaApprox r={n,node_num(0),1,0};
+    if (!n || !qa_lhas(n,N_BIGOP,-1)) return r;
+    if (n->kind==N_BIGOP) {
+        r=qa_lpower_sum(n);
+        return r.ok?r:qa_lriemann(n);
+    }
+    if (n->kind==N_NEG) {
+        r=qa_lsum_approx(n->a,side);
+        if (r.ok) r.value=node_new(N_NEG,r.value,NULL);
+        return r;
+    }
+    if (n->kind!=N_ADD && n->kind!=N_SUB && n->kind!=N_MUL && n->kind!=N_DIV) { r.ok=0; return r; }
+    QaApprox a=qa_lsum_approx(n->a,side),b=qa_lsum_approx(n->b,side);
+    if (!a.ok || !b.ok) { r.ok=0; return r; }
+    r.value=node_new(n->kind,a.value,b.value); r.used=a.used||b.used;
+    if (n->kind==N_ADD || n->kind==N_SUB) r.error=qa_lbin(N_ADD,a.error,b.error);
+    else if (n->kind==N_MUL) {
+        Node *left=qa_lzero(b.error)?node_num(0):node_new(N_MUL,qa_labs(a.value),b.error);
+        Node *right=qa_lzero(a.error)?node_num(0):node_new(N_MUL,qa_labs(b.value),a.error);
+        Node *both=qa_lzero(a.error)||qa_lzero(b.error)?node_num(0):node_new(N_MUL,a.error,b.error);
+        r.error=qa_lbin(N_ADD,qa_lbin(N_ADD,left,right),both);
+    } else {
+        if (!qa_lzero(b.error)) { r.ok=0; return r; }
+        r.error=qa_lzero(a.error)?a.error:node_new(N_DIV,a.error,qa_labs(b.value));
+    }
+    return r;
+}
+
+static QaApprox qa_lstirling_expression(Node *n,int side) {
+    QaApprox r={n,node_num(0),1,0};
+    if (!n || !qa_lhas(n,N_CALL,FN_FACT)) return r;
+    if (n->kind==N_CALL && n->op==FN_LN) return qa_llog(n->a,side);
+    if (n->kind==N_NEG) {
+        r=qa_lstirling_expression(n->a,side);
+        if (r.ok) r.value=node_new(N_NEG,r.value,NULL);
+        return r;
+    }
+    if (n->kind!=N_ADD && n->kind!=N_SUB && n->kind!=N_MUL && n->kind!=N_DIV) { r.ok=0; return r; }
+    QaApprox a=qa_lstirling_expression(n->a,side),b=qa_lstirling_expression(n->b,side);
+    if (!a.ok || !b.ok) { r.ok=0; return r; }
+    r.value=node_new(n->kind,a.value,b.value); r.used=a.used||b.used;
+    if (n->kind==N_ADD || n->kind==N_SUB) r.error=qa_lbin(N_ADD,a.error,b.error);
+    else if (n->kind==N_MUL) {
+        Node *left=qa_lzero(b.error)?node_num(0):node_new(N_MUL,qa_labs(a.value),b.error);
+        Node *right=qa_lzero(a.error)?node_num(0):node_new(N_MUL,qa_labs(b.value),a.error);
+        Node *both=qa_lzero(a.error)||qa_lzero(b.error)?node_num(0):node_new(N_MUL,a.error,b.error);
+        r.error=qa_lbin(N_ADD,qa_lbin(N_ADD,left,right),both);
+    } else {
+        /* A perturbed denominator needs a separate lower-bound proof. */
+        if (!qa_lzero(b.error)) { r.ok=0; return r; }
+        r.error=qa_lzero(a.error)?a.error:node_new(N_DIV,a.error,qa_labs(b.value));
+    }
+    return r;
+}
+static int qa_lerror_zero(Node *e,int side) {
+    if (qa_lzero(e)) return 1;
+    QaLimitResult r={0};
+    if (!qa_ldirect(e,side,&r) || r.known!=1 || r.value.infinite) return 0;
+    int s=0,k=constant_sign(r.value.value,&s); failure=NULL; return k==0;
+}
+/* An additive error tending to zero preserves a finite limit; a relative
+ * error tending to zero also preserves a signed infinite limit. */
+static int qa_ltransfer(QaApprox a,LimitStatement *st,int side,QaLimitResult *out) {
+    if (!a.ok || !a.used) return 0;
+    QaLimitResult r={0};
+    if (!qa_levaluate(a.value,st,side,&r) || r.known!=1) return 0;
+    if (!qa_lerror_zero(a.error,side)) {
+        if (!r.value.infinite || !qa_lerror_zero(node_new(N_DIV,a.error,qa_labs(a.value)),side)) return 0;
+    }
+    *out=r; return 1;
+}
+static unsigned long long qa_lneeded_terms(Node *error,int side) {
+    SideResult r; limit_side(error,side,&r);
+    if (r.moved || r.value.kind!=V_SERIES || value_grows(r.value) || r.value.series.low>0 || r.value.series.den<=0) return 0;
+    /* Every admitted factorial argument is an integer polynomial of degree
+     * at least one, so one additional term improves the error by at least n^-2. */
+    long long low=r.value.series.low,den=r.value.series.den;
+    return (unsigned long long)((-low)/(2*den)+1);
+}
+static int qa_lstirling(Node *f,LimitStatement *st,int side,QaLimitResult *out) {
+    if (!st->sequence || st->infinity!=1 || !qa_lhas(f,N_CALL,FN_FACT) || !qa_work(1)) return 0;
+    free(qa_lstirling_coeff); qa_lstirling_coeff=NULL; qa_lstirling_terms=0;
+    QaApprox a=qa_lstirling_expression(f,side);
+    int logarithm=0;
+    if (!a.ok || !a.used) { a=qa_llog(f,side); logarithm=1; }
+    if (!a.ok || !a.used) return 0;
+    QaLimitResult r={0};
+    if (!qa_ltransfer(a,st,side,&r)) {
+        unsigned long long terms=qa_lneeded_terms(a.error,side);
+        if (!terms || !qa_lbernoulli(terms)) return 0;
+        a=logarithm?qa_llog(f,side):qa_lstirling_expression(f,side);
+        if (!qa_ltransfer(a,st,side,&r)) return 0;
+    }
+    if (logarithm) {
+        Value v=value_limit(value_exp(r.value));
+        if (v.kind!=V_LIMIT || failure) { failure=NULL; return 0; }
+        r.value=v;
+    }
+    *out=r; out->changed=1;
+    out->rule="Stirling's logarithmic expansion with a proved absolute or relative remainder bound";
+    return 1;
+}
+
+static int qa_lfinite_sums(Node *f,LimitStatement *st,int side,QaLimitResult *out) {
+    if (!st->sequence || st->infinity!=1 || !qa_lhas(f,N_BIGOP,-1) || !qa_work(1)) return 0;
+    QaApprox a=qa_lsum_approx(f,side);
+    QaLimitResult r={0};
+    if (!qa_ltransfer(a,st,side,&r)) return 0;
+    *out=r; out->changed=1;
+    out->rule="polynomial antidifferences, power-sum comparison or Riemann sums with an explicit error bound";
+    return 1;
+}
+
+static int qa_levaluate(Node *f,LimitStatement *st,int side,QaLimitResult *out) {
+    if (!qa_work(1)) return 0;
+    if (qa_ldirect(f,side,out)) return 1;
+    failure=NULL;
+    if (qa_lhas(f,N_CASES,-1) || qa_lhas(f,N_FLOOR,-1)) {
+        int changed=0,domain=1,ok=1;
+        Node *local=qa_llocal(f,side,&changed,&domain,&ok);
+        if (ok && changed) {
+            if (!domain) { out->known=3; out->changed=1; out->rule="eventual branch domains"; return 1; }
+            if (qa_levaluate(local,st,side,out)) {
+                out->changed=1; out->rule="eventual piecewise branches and one-sided floor values"; return 1;
+            }
+        }
+    }
+    int changed=0;
+    Node *normalized=qa_lnormalize(f,&changed);
+    if (changed && qa_levaluate(normalized,st,side,out)) {
+        out->changed=1; out->rule="exact exponential product and quotient identities"; return 1;
+    }
+    if (qa_lstirling(f,st,side,out)) return 1;
+    if (qa_lfinite_sums(f,st,side,out)) return 1;
+    return qa_ltry_coordinate(f,f,st,side,out);
+}
+
+/* Source grammar is unchanged. Bound indices of finite sums are admitted
+ * by the separate power-sum theorem below, never as free parameters. */
+static int qa_lletters(const Node *n,int x,int bound) {
+    if (!n) return 1;
+    if (n->kind==N_VAR) return n->name==x || n->name==bound || n->name=='e' || n->name==VAR_PI;
+    if (n->kind==N_SEQ || n->kind==N_APPLY || n->kind==N_DERIV) return 0;
+    if (n->kind==N_BIGOP)
+        return qa_lletters(n->a,x,bound) && qa_lletters(n->b,x,bound) && qa_lletters(n->c,x,n->name);
+    return qa_lletters(n->a,x,bound) && qa_lletters(n->b,x,bound) && qa_lletters(n->c,x,bound);
+}
+
+static const char *qa_lstart(const char *formula,LimitStatement *st,Rat *claimed) {
+    qa_lconversion_failed=0;
+    arena_used=arena_keep; big_restart(); atom_count=base_poly_count=atan_count=0;
+    failure=NULL; env_count=0; conditions_on=0;
+    lim_exponential=lim_moved=lim_logs=0;
+    lim_point=lim_second_point=*claimed=rat_int(0);
+    if (!parse_limit_statement(formula,st)) return syntax_error;
+    if (st->integral || st->second || st->variable=='e' || !qa_lletters(st->function,st->variable,0) ||
+        !limit_letters(st->point,0,0) || !limit_letters(st->value,0,0)) return "outside compositional limit families";
+    lim_x=st->variable; lim_infinity=st->infinity; lim_ell=atom_var(VAR_LOG_SCALE); lim_goal=series_goals[0];
+    if ((st->point && !value_constant(limit_eval(st->point),&lim_point)) ||
+        (st->value && !value_constant(limit_eval(st->value),claimed)) || failure) { failure=NULL; return "uncomputed constant"; }
+    return NULL;
+}
+
+static int qa_lpublish(const LimitStatement *st,Rat claimed,QaLimitResult *sides,int count,Verdict *v) {
+    static char answer[MAX_FORMULA];
+    if (qa_lconversion_failed) return 0;
+    char result_number[MAX_FORMULA]="";
+    int domain=0,exists=1,anychanged=0,unsigned_infinite=1;
+    Value l=value_finite(rat_int(0),0);
+    const char *rule=NULL;
+    for (int i=0;i<count;i++) {
+        if (!sides[i].known) return 0;
+        anychanged|=sides[i].changed;
+        if (sides[i].rule) rule=sides[i].rule;
+        if (sides[i].known==3) continue;
+        if (sides[i].known==2) { exists=0; unsigned_infinite=0; domain++; continue; }
+        if (domain && exists) {
+            int same=limits_equal(l,sides[i].value);
+            if (same<0) return 0;
+            exists=same;
+        } else if (!domain) l=sides[i].value;
+        if (!sides[i].value.infinite) unsigned_infinite=0;
+        domain++;
+    }
+    if (!domain || !anychanged) return 0;
+    int holds=0,sign=0;
+    switch (st->claim) {
+        case LIMIT_ASKED: holds=1; break;
+        case LIMIT_NONE: holds=!exists; break;
+        case LIMIT_PLUS: holds=exists && l.infinite>0; break;
+        case LIMIT_MINUS: holds=exists && l.infinite<0; break;
+        case LIMIT_UNSIGNED: holds=unsigned_infinite; break;
+        case LIMIT_VALUE:
+            if (exists && !l.infinite) {
+                int k=constant_sign(rat_add(l.value,claimed,1),&sign);
+                if (k<0) return 0;
+                holds=k==0;
+            }
+            break;
+    }
+    proof_reset();
+    proof_add("\\textbf{Proof.} The applicable family rule is %s. ",rule?rule:"composition of one-sided limits");
+    if (rule && strstr(rule,"Stirling"))
+        proof_add("For each factorial argument $z\\to+\\infty$ in the natural numbers, "
+          "$\\ln(z!)=(z+\\frac12)\\ln z-z+\\frac12\\ln(2\\pi)+r_z$, with $0<r_z<1/(12z)$. "
+          "Higher Bernoulli terms are retained when the computed error order requires them, with the first omitted term bounding the remainder. Absolute error bounds are propagated through the actual expression; the absolute error tends to zero for a finite result, or the relative error tends to zero for an infinite result. ");
+    if (rule && strstr(rule,"periodic"))
+        proof_add("A nonconstant periodic expression has two finite distinct images repeated along whole tails. "
+          "Continuity of the rational coordinate near its pole lifts those tails to sequences approaching the requested side. ");
+    if (rule && strstr(rule,"piecewise"))
+        proof_add("Every interval condition is checked on a punctured one-sided neighbourhood. "
+          "An integer floor uses the proved approach sign; overlapping eventual branches are not selected. ");
+    if (rule && strstr(rule,"sum"))
+        proof_add("Polynomial sums are closed by an exact antidifference. For powers, monotone integral comparison supplies an explicit absolute remainder; for homogeneous Riemann sums, continuity on the whole unit interval and a bounded derivative give a rectangle-rule error bounded by C/n. The propagated absolute error (for a finite result), or relative error (for an infinite result), is proved to tend to zero. ");
+    if (!exists) proof_add("Two incompatible one-sided or subsequential limits exclude an extended real limit. ");
+    else {
+        Span span;
+        proof_add("The limit is $");
+        if (!put_limit(l,&span)) return 0;
+        span_copy(span,result_number,sizeof result_number);
+        proof_add("$. ");
+    }
+    v->outcome=st->claim==LIMIT_ASKED?SOLVED:holds?PROVED:REFUTED;
+    v->method="by compositional limit families";
+    v->certificate=NULL;
+    v->reason="the new composition and remainder rules are not yet represented in the independent checker";
+    v->note=exists?NULL:"incompatible one-sided or periodic subsequential limits";
+    if (st->claim==LIMIT_ASKED) {
+        const char *end=st->to;
+        while (end>st->from && isspace((unsigned char)end[-1])) end--;
+        int n;
+        if (!exists) n=snprintf(answer,sizeof answer,"\\nexists %.*s",(int)(end-st->from),st->from);
+        else {
+            n=snprintf(answer,sizeof answer,"%.*s = %s",(int)(end-st->from),st->from,result_number);
+        }
+        if (n<0 || n>=(int)sizeof answer) return 0;
+        LimitStatement reread;
+        if (!parse_limit_statement(answer,&reread) || !node_equal(st->function,reread.function) ||
+            (!exists && reread.claim!=LIMIT_NONE) || (exists && !limit_reread(result_number,l))) { syntax_error=NULL; return 0; }
+        v->detail=answer;
+    } else if (!holds) v->detail="the family theorem gives a different limit";
+    proof_add("$\\Box$"); v->proof=proof_text;
+    explanation.steps=0;
+    return 1;
+}
+
+static Verdict prove_limit(const char *formula) {
+    Verdict base=prove_limit_core(formula);
+    if (base.outcome==PROVED || base.outcome==REFUTED || base.outcome==SOLVED || !qa_work(1)) return base;
+    /* Preserve borrowed diagnostic text, which other attempts can overwrite. */
+    static char why[1024];
+    if (base.reason) { snprintf(why,sizeof why,"%s",base.reason); base.reason=why; }
+    LimitStatement st; Rat claimed;
+    const char *problem=qa_lstart(formula,&st,&claimed);
+    if (problem || st.second || st.integral || !qa_lletters(st.function,st.variable,0)) return base;
+    if (base.outcome==UNSUPPORTED && qa_lhas(st.function,N_BIGOP,-1)) {
+        base.outcome=NOT_PROVED;
+        base.reason="the finite sum was read, but its eventual domain or a sufficient remainder bound was not established";
+    }
+    QaLimitContext context=qa_limit_context();
+    QaLimitResult r[2]={{0},{0}};
+    int count=st.infinity || st.side?1:2;
+    for (int i=0;i<count;i++) {
+        qa_limit_restore(context);
+        int side=st.infinity?0:st.side?st.side:1-2*i;
+        if (!qa_levaluate(st.function,&st,side,&r[i])) { qa_limit_restore(context); return base; }
+    }
+    qa_limit_restore(context);
+    Verdict v={NOT_PROVED,0,0,0,NULL,NULL,NULL,NULL,NULL,NULL};
+    if (qa_lpublish(&st,claimed,r,count,&v)) return v;
+    return base;
+}
+/* --- Fine integrazione: qa_limits.h --- */
 /* 29m. IL TERMINE PRINCIPALE, PER CHI LO CHIEDE
  *
  * Il confronto degli integrali impropri (30l) vuole sapere come una funzione
@@ -129027,7 +130875,7 @@ static int rational_primitive(QPoly num, QPoly den, int letter, char *text, size
      * mentre è in uso. */
     static RationalSplit split;
     text[0] = 0;
-    if (depth > MAX_PRIMITIVE_DEPTH) return 0;
+    if ((!qa_search_limit && depth > MAX_PRIMITIVE_DEPTH) || !qa_work(1)) return 0;
     int found = rational_split(num, den, 0, &split);
     if (found == RATIONAL_FAILED) return 0;
 
@@ -131147,7 +132995,11 @@ static void root_sum_latex(QPoly top, QPoly rest, int letter, char *text, size_t
     Frac ratio = frac_div(top_content, bottom_content);
     text_add(text, size, text[0] ? " + " : "");
     text_add(text, size, "\\sum_{");
-    qpoly_latex_root(whole, text, size);
+    /* The root-sum reader binds its Greek letter from the first token.
+     * Keep the monic polynomial: clearing its rational denominators can
+     * put a coefficient before that letter and make our own output
+     * unreadable, although the root set is unchanged. */
+    qpoly_latex_root(rest, text, size);
     text_add(text, size, " = 0} \\frac{");
     qpoly_latex_root(qpoly_scale(t, frac_make(frac_num(ratio), 1)), text, size);
     text_add(text, size, "}{");
@@ -132730,10 +134582,129 @@ static int radical_norm_method(const Node *f, int x, int depth, char *text, size
  *
  * Warning: se aggiungi un metodo, aggiungilo anche all'elenco in testa a 30c
  * e al commento di design del capitolo. */
+/* --- Integrato in main.c: qa_integrals.h --- */
+/* Rational functions of x and radicals of a common linear-fractional
+ * expression. The generated primitive is a candidate: the ordinary exact
+ * differentiation, domain and independent-checker pipeline still validates it.
+ */
+
+/* Defined in the domain-of-integrability section following the search. */
+static int constant_value(const Node *c, int x, Range *value);
+
+/* A structural polynomial degree; constant expressions must have a certified
+ * real interval. Reject cancellation across a variable denominator. */
+static int qa_constant_polynomial_degree(const Node *f, int x, int maximum) {
+    if (!node_has_variable(f, x)) {
+        Range value;
+        return constant_value(f, x, &value) ? 0 : -1;
+    }
+    if (f->kind == N_VAR) return f->name == x && maximum >= 1 ? 1 : -1;
+    if (f->kind == N_NEG) return qa_constant_polynomial_degree(f->a, x, maximum);
+    int a, b;
+    if (f->kind == N_ADD || f->kind == N_SUB || f->kind == N_MUL) {
+        a = qa_constant_polynomial_degree(f->a, x, maximum);
+        b = qa_constant_polynomial_degree(f->b, x, maximum);
+        if (a < 0 || b < 0) return -1;
+        int degree = f->kind == N_MUL ? a + b : a > b ? a : b;
+        return degree <= maximum ? degree : -1;
+    }
+    if (f->kind == N_POW && f->b->kind == N_NUM && f->b->value >= 0 && f->b->value <= maximum) {
+        a = qa_constant_polynomial_degree(f->a, x, maximum);
+        return a >= 0 && a * f->b->value <= maximum ? (int)(a * f->b->value) : -1;
+    }
+    if (f->kind == N_DIV && !node_has_variable(f->b, x)) {
+        Range value; int sign;
+        if (constant_value(f->b, x, &value) && range_side(value, &sign) && sign)
+            return qa_constant_polynomial_degree(f->a, x, maximum);
+    }
+    return -1;
+}
+
+/* (p*x+q)/(a*x*x+b*x+c), including algebraic constants of degree >2.
+ * Completing the square needs only a != 0 and 4ac-b^2 > 0; all coefficients
+ * are extracted from a structurally checked polynomial and checked again by
+ * the ordinary antiderivative verifier after the answer is printed/read. */
+static int qa_constant_quadratic_method(const Node *f, int x, int depth, char *text, size_t size) {
+    (void)depth;
+    if (f->kind != N_DIV || qa_constant_polynomial_degree(f->a,x,1) < 0 ||
+        qa_constant_polynomial_degree(f->b,x,2) != 2 || !qa_work(1)) return 0;
+    Node *zero = node_num(0), *two = node_num(2);
+    Node *b = node_tidy(node_replace(derive(f->b,x), x, zero));
+    Node *a = node_tidy(node_new(N_DIV, derive(derive(f->b,x),x), two));
+    Node *c = node_tidy(node_replace(f->b,x,zero));
+    Node *p = node_tidy(derive(f->a,x));
+    Node *q = node_tidy(node_replace(f->a,x,zero));
+    Node *disc = node_tidy(node_new(N_SUB,
+        node_new(N_MUL,node_num(4),node_new(N_MUL,a,c)),node_new(N_POW,b,two)));
+    Range interval; int sign;
+    if (failure || !constant_value(a,x,&interval) || !range_side(interval,&sign) || !sign ||
+        !constant_value(disc,x,&interval) || !range_side(interval,&sign) || sign <= 0) {
+        failure = NULL; return 0;
+    }
+    Node *lambda = node_tidy(node_new(N_DIV,p,node_new(N_MUL,two,a)));
+    Node *mu = node_tidy(node_new(N_SUB,q,node_new(N_MUL,lambda,b)));
+    Node *root = node_call(FN_ROOT,disc,two);
+    Node *argument = node_new(N_DIV,
+        node_new(N_ADD,node_new(N_MUL,node_new(N_MUL,two,a),letter_node(x)),b),root);
+    Node *answer = node_new(N_ADD,
+        node_new(N_MUL,lambda,node_call(FN_LN,node_call(FN_ABS,f->b,NULL),NULL)),
+        node_new(N_MUL,node_new(N_DIV,node_new(N_MUL,two,mu),root),node_call(FN_ARCTAN,argument,NULL)));
+    if (!node_latex(node_tidy(answer),text,size) || failure) { failure = NULL; return 0; }
+    primitive_method = "by completing the square with exact real constant coefficients";
+    return 1;
+}
+
+static int qa_mobius_root_method(const Node *f, int x, int depth, char *text, size_t size) {
+    RootNode roots[MAX_INNER];
+    int count = 0, t = fresh_variable(f);
+    if (!t || !collect_roots(f, x, roots, &count) || !count || !qa_work(1)) return 0;
+    env_count = 0;
+    Rat base = eval(roots[0].node->a);
+    Poly top, bottom;
+    QPoly numerator, denominator;
+    if (failure || !rat_polynomials(base, &top, &bottom) ||
+        !qpoly_from(top, atom_var(x), &numerator) ||
+        !qpoly_from(bottom, atom_var(x), &denominator) ||
+        numerator.degree > 1 || denominator.degree != 1) {
+        failure = NULL; return 0;
+    }
+    Frac a = numerator.degree == 1 ? numerator.c[1] : frac_int(0);
+    Frac b = numerator.degree >= 0 ? numerator.c[0] : frac_int(0);
+    Frac c = denominator.c[1], d = denominator.c[0];
+    Frac determinant = frac_add(frac_mul(a, d), frac_neg(frac_mul(b, c)));
+    if (failure || frac_is_zero(determinant)) { failure = NULL; return 0; }
+    long long n = 1;
+    for (int i = 0; i < count; i++) {
+        if (!qa_work(1)) return 0;
+        Rat other = eval(roots[i].node->a);
+        if (failure || !poly_vanishes(rat_add(other, base, 1).num)) { failure = NULL; return 0; }
+        __int128 next = (__int128)(n / (long long)gcd128(n, roots[i].index)) * roots[i].index;
+        if (next > MAX_UNI) return 0; /* polynomial representation, not search depth */
+        n = (long long)next;
+    }
+    Node *tn = node_new(N_POW, letter_node(t), node_num(n));
+    Node *den = node_new(N_SUB, node_new(N_MUL, frac_node(c), tn), frac_node(a));
+    Node *inverse = node_new(N_DIV,
+        node_new(N_SUB, frac_node(b), node_new(N_MUL, frac_node(d), tn)), den);
+    Node *jacobian = node_new(N_DIV,
+        node_new(N_MUL, frac_node(frac_mul(frac_int(n), determinant)),
+                 node_new(N_POW, letter_node(t), node_num(n - 1))),
+        node_new(N_POW, den, node_num(2)));
+    Node *inside = rationalize(f, x, roots, count, n, letter_node(t), inverse);
+    Node *g = node_new(N_MUL, inside, jacobian);
+    Node *back = node_call(FN_ROOT, (Node *)roots[0].node->a, node_num(n));
+    char inner[ANSWER_BYTES];
+    if (failure || !substituted_primitive(g, t, back, depth + 1, inner, sizeof inner) ||
+        !substitute_back(inner, t, back, text, size)) { failure = NULL; return 0; }
+    trace_substitution(EXPLAIN_SUBSTITUTE_ROOT, t, back, inverse, jacobian);
+    primitive_method = "by rationalizing a common linear-fractional radical";
+    return 1;
+}
+/* --- Fine integrazione: qa_integrals.h --- */
 static int (*const primitive_methods[])(const Node *, int, int, char *, size_t) = {
     constant_method, rational_method, log_derivative_method, exponential_method, factor_method, power_method, quadratic_radical_method, parts_method,
-    sum_method, substitution_method, root_method, exponential_substitution, trig_method, quadratic_convex_method, risch_exponential_method,
-    log_power_method, log_quotient_method, binomial_method, abs_polynomial_method, euler_method, nested_root_method, radical_norm_method, root_sum_method,
+    sum_method, substitution_method, root_method, qa_mobius_root_method, exponential_substitution, trig_method, quadratic_convex_method, risch_exponential_method,
+    log_power_method, log_quotient_method, binomial_method, abs_polynomial_method, euler_method, nested_root_method, radical_norm_method, qa_constant_quadratic_method, root_sum_method,
 };
 
 /* Chiude il nodo slot della traccia (trace_close()) con l'integranda f,
@@ -132753,6 +134724,12 @@ static void trace_close_tree(int slot, int found, const Node *f, int x, const ch
  * crescerebbero come una potenza della profondità: finito il conto, la
  * ricerca si arrende. */
 static int primitive_budget;
+/* Iterative deepening under an explicit work budget. The depth is a
+ * scheduling horizon, grown after a truncated pass, never a final cutoff. */
+static int qa_primitive_horizon = MAX_PRIMITIVE_DEPTH, qa_primitive_cut;
+static int qa_primitive_stack_limited;
+static struct QaPrimitiveFrame { const Node *function; int letter; struct QaPrimitiveFrame *previous; } *qa_primitive_path;
+
 
 /* 30c. Scrive in text, di size byte, una primitiva di f nella variabile x,
  * provando i metodi di primitive_methods[] uno dopo l'altro. Ritorna 1 se
@@ -132762,13 +134739,26 @@ static int primitive_budget;
  * toglie prima del successivo, e anche alla fine: il risultato è un testo,
  * che non dipende da nessuno dei due. Gli atomi sono al più MAX_ATOMS, e i
  * tentativi abbandonati li esaurirebbero. */
-static int primitive_text(const Node *f, int x, int depth, char *text, size_t size) {
+static int qa_primitive_pass(const Node *f, int x, int depth, char *text, size_t size) {
     text[0] = 0;
-    if (depth > MAX_PRIMITIVE_DEPTH || failure || primitive_budget <= 0) return 0;
-    primitive_budget--;
+    if (failure) return 0;
+    int shared = qa_search_limit && qa_depth;
+    if (shared) {
+        if (!qa_work(1)) return 0;
+        if (depth > qa_primitive_horizon) { qa_primitive_cut = 1; return 0; }
+        if (stack_used() > stack_budget / 2) { qa_primitive_stack_limited = 1; return 0; }
+        for (struct QaPrimitiveFrame *p = qa_primitive_path; p; p = p->previous)
+            if (p->letter == x && node_equal(p->function, f)) return 0;
+    } else {
+        if (depth > MAX_PRIMITIVE_DEPTH || primitive_budget <= 0) return 0;
+        primitive_budget--;
+    }
+    struct QaPrimitiveFrame frame = {f, x, qa_primitive_path};
+    qa_primitive_path = &frame;
     Scratch mark = scratch_mark();
     int found = 0, top = !primitive_nesting++;
     for (size_t i = 0; i < sizeof primitive_methods / sizeof *primitive_methods && !found; i++) {
+        if (shared && !qa_work(1)) break;
         if (!depth) primitive_step[0] = 0;
         if (top) trace_reset();
         int slot = trace_open();
@@ -132785,7 +134775,22 @@ static int primitive_text(const Node *f, int x, int depth, char *text, size_t si
         scratch_drop(mark);
     }
     primitive_nesting--;
+    qa_primitive_path = frame.previous;
     return found;
+}
+
+static int primitive_text(const Node *f, int x, int depth, char *text, size_t size) {
+    if (primitive_nesting || !qa_search_limit || !qa_depth)
+        return qa_primitive_pass(f, x, depth, text, size);
+    qa_primitive_horizon = MAX_PRIMITIVE_DEPTH;
+    qa_primitive_stack_limited = 0;
+    for (;;) {
+        qa_primitive_cut = 0;
+        int found = qa_primitive_pass(f, x, depth, text, size);
+        if (found || !qa_primitive_cut || primitive_refusal || qa_primitive_stack_limited || !qa_work(1)) return found;
+        if (qa_primitive_horizon > INT_MAX / 2) return 0;
+        qa_primitive_horizon *= 2;
+    }
 }
 
 /* 30c-11. LA SPIEGAZIONE DI UN INTEGRALE
@@ -133860,6 +135865,10 @@ static Node *found_primitive(const Node *f, int x, char *text, size_t size, Prim
     if (!primitive_text(f, x, 0, text, size)) {
         failure = NULL;
         if (primitive_refusal) check->reason = primitive_refusal;
+        else if (qa_primitive_stack_limited && qa_search_limit)
+            check->reason = "antiderivative search exhausted its working stack allowance (--stack-budget)";
+        else if (qa_stopped && qa_search_limit)
+            check->reason = "antiderivative search exhausted the shared work budget (--search-work)";
         return NULL;
     }
 
@@ -133888,6 +135897,27 @@ static Node *found_primitive(const Node *f, int x, char *text, size_t size, Prim
     return F;
 }
 
+/* --- Integrato in main.c: qa_limits_integral.h --- */
+/* Include after found_primitive(), before prove_definite(). This small bridge
+ * uses the existing symbolic integrator without resetting the source arena. */
+static int qa_lintegral_value(Node *f,int x,Rat *out) {
+    if (!qa_work(1)) return 0;
+    QaLimitContext saved=qa_limit_context();
+    char written[MAX_FORMULA]; PrimitiveCheck check; Frac inside=frac_make(1,2);
+    Node *F=found_primitive(f,x,written,sizeof written,&check,&inside);
+    if (!F || check.outcome!=PROVED || !qa_lcontinuous(F,x,(Range){0,1})) {
+        qa_limit_restore(saved); return 0;
+    }
+    lim_x=x; lim_infinity=0; lim_point=rat_int(0); lim_moved=0;
+    QaLimitResult low={0},high={0};
+    if (!qa_ldirect(F,1,&low) || low.known!=1 || low.value.infinite) { qa_limit_restore(saved); return 0; }
+    lim_point=rat_int(1);
+    if (!qa_ldirect(F,-1,&high) || high.known!=1 || high.value.infinite) { qa_limit_restore(saved); return 0; }
+    *out=rat_add(high.value.value,low.value.value,1);
+    int ok=!failure;
+    qa_limit_restore(saved); return ok;
+}
+/* --- Fine integrazione: qa_limits_integral.h --- */
 /* 30j. Il verdetto su un integrale definito di f da lower a upper: se claim
  * non è NULL, "l'integrale vale claim"; altrimenti la richiesta del suo
  * valore. *improper diventa 1 se gli intervalli non mostrano che f è
@@ -134312,6 +136342,27 @@ static int condition_nonzero(const Node *u, int x, char *text, size_t size) {
     switch (u->kind) {
     case N_NEG:
         return condition_nonzero(u->a, x, text, size);
+    case N_SUB: {
+        /* For a fixed positive base B != 1, injectivity gives
+         * B^g-B^h != 0 iff g-h != 0. Domain guards were collected before
+         * this call; do not throw away those of g or h. The constant 1 is B^0. */
+        const Node *left = u->a, *right = u->b, *base = NULL;
+        Node *g = NULL, *h = NULL;
+        if (left->kind == N_POW && !node_has_variable(left->a, x)) base = left->a, g = left->b;
+        if (right->kind == N_POW && !node_has_variable(right->a, x)) {
+            if (base && !node_equal(base, right->a)) break;
+            base = right->a; h = right->b;
+        }
+        long long one;
+        if (!g && constant_integer(left, x, &one) && one == 1) g = node_num(0);
+        if (!h && constant_integer(right, x, &one) && one == 1) h = node_num(0);
+        Range base_value; int positive, different;
+        if (base && g && h && constant_value(base, x, &base_value) &&
+            range_side(base_value, &positive) && positive > 0 &&
+            range_side(range_sub(base_value, range_ratio(1,1)), &different) && different)
+            return condition_nonzero(node_tidy(node_new(N_SUB, g, h)), x, text, size);
+        break;
+    }
     case N_MUL:
         return condition_nonzero(u->a, x, text, size) && condition_nonzero(u->b, x, text, size);
     case N_DIV:
@@ -177074,12 +179125,613 @@ static Node *series_at_index(const Node *node, int index, long long j) {
 /* 47i. Scrive in out, di size byte, la condizione su x equivalente al
  * fatto st (con il teorema di 47i). Ritorna NULL se ci riesce, altrimenti
  * il perché. Svuota l'arena. */
+/* --- Integrato in main.c: qa_series_families.h --- */
+/* Analisi 1: structural families of numerical series.
+ *
+ * Included after the chapter-47 helpers and before series_condition_text.
+ * The code recognizes a mathematical grammar, never the spelling of an
+ * exercise. Every accepted expression retains its original domain.
+ *
+ * Runtime dependencies: the engine AST/rational/interval operations,
+ * and qa_work(units), the shared resource-budget accounting hook.
+ * These criteria intentionally emit NO checker.c certificate: the legacy
+ * certificate language does not contain these convergence theorems.
+ */
+
+typedef struct {
+    Node **power;
+    size_t count, capacity;
+    int index, parameter, sign, bounded, absolute;
+    long long lower;
+    const Node *trig;
+    Node *factorial_power;
+    long long factorial_shift;
+    int has_factorial;
+} QaSeriesModel;
+
+typedef struct { Frac rational, pi; } QaSeriesAngle;
+typedef struct { QaSeriesAngle slope, phase; } QaSeriesAffine;
+
+static unsigned qa_series_rewrite_flags;
+
+static Node *qa_s_number(Frac q) {
+    if (failure || frac_is_big(q)) return NULL;
+    Node *a = node_num(frac_num(q));
+    return frac_den(q) == 1 ? a : node_new(N_DIV, a, node_num(frac_den(q)));
+}
+
+static Node *qa_s_add(Node *a, Node *b) {
+    if (!a || !b) return NULL;
+    Frac x, y;
+    int ax = literal_fraction(a, &x), by = literal_fraction(b, &y);
+    if (failure) return NULL;
+    if (ax && by) return qa_s_number(frac_add(x, y));
+    if (ax && frac_is_zero(x)) return b;
+    if (by && frac_is_zero(y)) return a;
+    return node_new(N_ADD, a, b);
+}
+
+static Node *qa_s_neg(Node *a) {
+    if (!a) return NULL;
+    Frac q;
+    if (literal_fraction(a, &q)) return qa_s_number(frac_neg(q));
+    return failure ? NULL : node_new(N_NEG, a, NULL);
+}
+
+static Node *qa_s_mul(Node *a, Node *b) {
+    if (!a || !b) return NULL;
+    Frac x, y;
+    int ax = literal_fraction(a, &x), by = literal_fraction(b, &y);
+    if (failure) return NULL;
+    if (ax && by) return qa_s_number(frac_mul(x, y));
+    if ((ax && frac_is_zero(x)) || (by && frac_is_zero(y))) return node_num(0);
+    if (ax && frac_cmp(x, frac_int(1)) == 0) return b;
+    if (by && frac_cmp(y, frac_int(1)) == 0) return a;
+    return node_new(N_MUL, a, b);
+}
+
+static void qa_s_clear(QaSeriesModel *m) {
+    free(m->power);
+    m->power = NULL;
+    m->count = m->capacity = 0;
+}
+
+/* Exponents may be polynomials in real parameters, with rational scalar
+ * denominators. They are total on R; x/x is deliberately NOT accepted. */
+static int qa_s_total(const Node *n, int forbidden, int parameters) {
+    if (!n || !qa_work(1)) return 0;
+    Frac q;
+    if (literal_fraction(n, &q)) return !failure;
+    if (failure) return 0;
+    if (n->kind == N_VAR)
+        return n->name != forbidden && (parameters || n->name == 'e' || n->name == VAR_PI);
+    if (n->kind == N_NEG) return qa_s_total(n->a, forbidden, parameters);
+    if (n->kind == N_ADD || n->kind == N_SUB || n->kind == N_MUL)
+        return qa_s_total(n->a, forbidden, parameters) && qa_s_total(n->b, forbidden, parameters);
+    if (n->kind == N_DIV)
+        return literal_fraction(n->b, &q) && !frac_is_zero(q) && qa_s_total(n->a, forbidden, parameters);
+    if (n->kind == N_POW)
+        return literal_fraction(n->b, &q) && !frac_is_big(q) && frac_den(q) == 1 && frac_num(q) >= 0 &&
+               qa_s_total(n->a, forbidden, parameters);
+    return 0;
+}
+
+static int qa_s_depth(const Node *n, int index, size_t *depth) {
+    size_t d = 0;
+    while (n && n->kind == N_CALL && n->op == FN_LN) {
+        if (!qa_work(1) || d == SIZE_MAX) return 0;
+        ++d;
+        n = n->a;
+    }
+    if (!n || n->kind != N_VAR || n->name != index) return 0;
+    *depth = d;
+    return 1;
+}
+
+/* L_0(x)=x; L_(j+1)(x)=ln L_j(x). Positivity at the lower
+ * integer, plus monotonicity of every logarithm, gives the whole domain.
+ * ln(1)^k is allowed only for a strictly positive integer k in the
+ * original factor. Cancellation never erases a zero denominator. */
+static int qa_s_domain(const QaSeriesModel *m, size_t depth, const Node *exponent, int denominator) {
+    if (m->lower < 1) return 0;
+    if (!depth) return 1;
+    if (depth == 1 && m->lower == 1) {
+        Frac q;
+        return !denominator && literal_fraction(exponent, &q) && !frac_is_big(q) &&
+               frac_den(q) == 1 && frac_num(q) > 0;
+    }
+    Range r = range_ratio(m->lower, 1);
+    for (size_t j = 0; j < depth; ++j) {
+        if (!qa_work(1) || !range_known(r) || r.low <= 0) return 0;
+        r = range_ln(r);
+    }
+    return range_known(r) && r.low > 0;
+}
+
+static int qa_s_power(QaSeriesModel *m, size_t depth, Node *exponent) {
+    if (!exponent || depth == SIZE_MAX || depth + 1 > SIZE_MAX / sizeof(Node *)) return 0;
+    if (depth >= m->capacity) {
+        size_t cap = m->capacity ? m->capacity : 4;
+        while (cap <= depth) {
+            if (cap > SIZE_MAX / 2) { cap = depth + 1; break; }
+            cap *= 2;
+        }
+        if (cap > SIZE_MAX / sizeof(Node *)) return 0;
+        Node **next = realloc(m->power, cap * sizeof *next);
+        if (!next) return 0;
+        m->power = next;
+        for (size_t j = m->capacity; j < cap; ++j) m->power[j] = NULL;
+        m->capacity = cap;
+    }
+    if (depth >= m->count) m->count = depth + 1;
+    m->power[depth] = m->power[depth] ? qa_s_add(m->power[depth], exponent) : exponent;
+    return m->power[depth] != NULL && !failure;
+}
+
+/* A globally bounded factor is useful for two-sided comparison only
+ * when its interval misses zero. Trigonometric arguments are checked
+ * for a total real domain before applying -1 <= sin,cos <= 1. */
+static Range qa_s_range_power(Range base, long long exponent) {
+    if (!range_known(base)) return range_none();
+    unsigned long long e = exponent < 0 ? (unsigned long long)(-(exponent + 1)) + 1 : (unsigned long long)exponent;
+    Range result = range_ratio(1, 1);
+    while (e) {
+        if (!qa_work(1)) return range_none();
+        if (e & 1) result = range_mul(result, base);
+        e >>= 1;
+        if (e) base = range_mul(base, base);
+        if (!range_known(result) || !range_known(base)) return range_none();
+    }
+    return exponent < 0 ? range_inv(result) : result;
+}
+
+static Range qa_s_bounded(const Node *n, int parameter) {
+    if (!n || !qa_work(1)) return range_none();
+    Frac q;
+    if (literal_fraction(n, &q) && !frac_is_big(q)) return range_ratio(frac_num(q), frac_den(q));
+    if (failure) return range_none();
+    if (n->kind == N_VAR && n->name == VAR_PI) return range_pi();
+    if (n->kind == N_VAR && n->name == 'e') return range_exp(range_ratio(1, 1));
+    if (n->kind == N_NEG) return range_neg(qa_s_bounded(n->a, parameter));
+    if (n->kind == N_CALL && (n->op == FN_SIN || n->op == FN_COS) && qa_s_total(n->a, 0, 1))
+        return (Range){-1, 1};
+    if (n->kind == N_CALL && n->op == FN_LN)
+        return range_ln(qa_s_bounded(n->a, parameter));
+    if (n->kind == N_CALL && n->op == FN_ABS) {
+        Range a = qa_s_bounded(n->a, parameter);
+        if (!range_known(a)) return a;
+        if (a.low >= 0) return a;
+        if (a.high <= 0) return range_neg(a);
+        return (Range){0, -a.low > a.high ? -a.low : a.high};
+    }
+    if (n->kind == N_POW && literal_fraction(n->b, &q) && !frac_is_big(q) && frac_den(q) == 1)
+        return qa_s_range_power(qa_s_bounded(n->a, parameter), frac_num(q));
+    if (n->kind != N_ADD && n->kind != N_SUB && n->kind != N_MUL && n->kind != N_DIV)
+        return range_none();
+    Range a = qa_s_bounded(n->a, parameter), b = qa_s_bounded(n->b, parameter);
+    return n->kind == N_ADD ? range_add(a, b) : n->kind == N_SUB ? range_sub(a, b)
+         : n->kind == N_MUL ? range_mul(a, b) : range_div(a, b);
+}
+
+static int qa_s_factorial_index(const Node *n, int index, long long *shift) {
+    if (!n || n->kind != N_CALL || n->op != FN_FACT) return 0;
+    const Node *a = n->a;
+    if (a->kind == N_VAR && a->name == index) { *shift = 0; return 1; }
+    if ((a->kind == N_ADD || a->kind == N_SUB) && a->a->kind == N_VAR && a->a->name == index) {
+        Frac q;
+        if (!literal_fraction(a->b, &q) || frac_is_big(q) || frac_den(q) != 1) return 0;
+        long long s = frac_num(q);
+        if (a->kind == N_SUB) { if (s == LLONG_MIN) return 0; s = -s; }
+        *shift = s;
+        return 1;
+    }
+    return 0;
+}
+
+static int qa_s_logfactorial(const Node *n, int index, long long *shift, Node **coefficient) {
+    if (!n || !qa_work(1)) return 0;
+    if (n->kind == N_CALL && n->op == FN_LN && qa_s_factorial_index(n->a, index, shift)) {
+        *coefficient = node_num(1);
+        return 1;
+    }
+    if (n->kind == N_NEG && qa_s_logfactorial(n->a, index, shift, coefficient)) {
+        *coefficient = qa_s_neg(*coefficient);
+        return *coefficient != NULL;
+    }
+    if (n->kind == N_MUL) {
+        Frac q;
+        if (literal_fraction(n->a, &q) && qa_s_logfactorial(n->b, index, shift, coefficient)) {
+            *coefficient = qa_s_mul((Node *)n->a, *coefficient);
+            return *coefficient != NULL;
+        }
+        if (literal_fraction(n->b, &q) && qa_s_logfactorial(n->a, index, shift, coefficient)) {
+            *coefficient = qa_s_mul((Node *)n->b, *coefficient);
+            return *coefficient != NULL;
+        }
+    }
+    if (n->kind == N_DIV) {
+        Frac q;
+        if (literal_fraction(n->b, &q) && !frac_is_zero(q) && qa_s_logfactorial(n->a, index, shift, coefficient)) {
+            *coefficient = qa_s_mul(*coefficient, qa_s_number(frac_div(frac_int(1), q)));
+            return *coefficient != NULL;
+        }
+    }
+    return 0;
+}
+
+static int qa_s_collect(QaSeriesModel *m, const Node *n, int denominator) {
+    if (!n || !qa_work(1)) return 0;
+    Frac q;
+    if (literal_fraction(n, &q)) {
+        int sign = frac_cmp(q, frac_int(0));
+        if (failure || (denominator && !sign)) return 0;
+        m->sign *= sign;
+        return 1;
+    }
+    if (failure) return 0;
+    if (n->kind == N_NEG) {
+        m->sign = -m->sign;
+        return qa_s_collect(m, n->a, denominator);
+    }
+    if (n->kind == N_MUL || n->kind == N_DIV)
+        return qa_s_collect(m, n->a, denominator) &&
+               qa_s_collect(m, n->b, denominator ^ (n->kind == N_DIV));
+    size_t depth;
+    Node *exponent = n->kind == N_POW ? n->b : node_num(1);
+    const Node *base = n->kind == N_POW ? n->a : n;
+    if (qa_s_depth(base, m->index, &depth)) {
+        if (!qa_s_total(exponent, m->index, m->parameter) || !qa_s_domain(m, depth, exponent, denominator)) return 0;
+        return qa_s_power(m, depth, denominator ? qa_s_neg(exponent) : exponent);
+    }
+    if (n->kind == N_CALL && n->op == FN_ABS) {
+        int previous_sign = m->sign;
+        const Node *previous_trig = m->trig;
+        if (!qa_s_collect(m, n->a, denominator)) return 0;
+        if (m->sign) m->sign = previous_sign;
+        if (m->trig != previous_trig) m->absolute = 1;
+        return 1;
+    }
+    if (n->kind == N_CALL && (n->op == FN_SIN || n->op == FN_COS) && !m->trig && !denominator) {
+        m->trig = n;
+        return qa_s_total(n->a, 0, 1);
+    }
+    long long shift;
+    Node *factorial_exponent = NULL;
+    if (qa_s_factorial_index(base, m->index, &shift) && qa_s_total(exponent, m->index, 0))
+        factorial_exponent = exponent;
+    else if (n->kind == N_POW && !node_has_variable(base, m->index) && only_letters(base, 0)) {
+        Range b = qa_s_bounded(base, 0);
+        Node *c;
+        if (range_known(b) && b.low > 0 && qa_s_logfactorial(exponent, m->index, &shift, &c)) {
+            Node *logarithm = literal_fraction(base, &q) && frac_cmp(q, frac_int(1)) == 0 ?
+                              node_num(0) : node_call(FN_LN, (Node *)base, NULL);
+            factorial_exponent = qa_s_mul(c, logarithm);
+        }
+    }
+    if (factorial_exponent) {
+        __int128 start = (__int128)m->lower + shift;
+        if (m->parameter || start < 0 || start > LLONG_MAX || (m->has_factorial && shift != m->factorial_shift)) return 0;
+        if (denominator) factorial_exponent = qa_s_neg(factorial_exponent);
+        m->factorial_power = m->factorial_power ? qa_s_add(m->factorial_power, factorial_exponent) : factorial_exponent;
+        m->factorial_shift = shift;
+        m->has_factorial = 1;
+        return m->factorial_power != NULL && !failure;
+    }
+    /* A positive constant raised to a total parameter polynomial is a
+     * nonzero constant in n, even if it is not uniformly bounded in p. */
+    if (n->kind == N_POW && !node_has_variable(n, m->index) && qa_s_total(n->b, m->index, m->parameter)) {
+        Range b = qa_s_bounded(n->a, m->parameter);
+        if (range_known(b) && b.low > 0) return 1;
+    }
+    Range bounded = qa_s_bounded(n, m->parameter);
+    if (!range_known(bounded) || (bounded.low <= 0 && bounded.high >= 0)) return 0;
+    if (bounded.high < 0) m->sign = -m->sign;
+    if (node_has_variable(n, m->index)) m->bounded = 1;
+    return 1;
+}
+
+static QaSeriesAngle qa_s_angle_zero(void) {
+    return (QaSeriesAngle){frac_int(0), frac_int(0)};
+}
+static int qa_s_angle_is_zero(QaSeriesAngle a) {
+    return frac_is_zero(a.rational) && frac_is_zero(a.pi);
+}
+static QaSeriesAngle qa_s_angle_add(QaSeriesAngle a, QaSeriesAngle b, int subtract) {
+    return (QaSeriesAngle){frac_add(a.rational, subtract ? frac_neg(b.rational) : b.rational),
+                          frac_add(a.pi, subtract ? frac_neg(b.pi) : b.pi)};
+}
+static int qa_s_angle_mul(QaSeriesAngle a, QaSeriesAngle b, QaSeriesAngle *out) {
+    if (!frac_is_zero(a.pi) && !frac_is_zero(b.pi)) return 0;
+    *out = (QaSeriesAngle){frac_mul(a.rational, b.rational),
+                          frac_add(frac_mul(a.rational, b.pi), frac_mul(a.pi, b.rational))};
+    return !failure;
+}
+
+/* Exact affine phases (a+b*pi)n+(c+d*pi), a,b,c,d rational.
+ * In particular, resonance is tested exactly, not with floating point. */
+static int qa_s_affine(const Node *n, int index, QaSeriesAffine *out) {
+    if (!n || !qa_work(1)) return 0;
+    Frac q;
+    out->slope = out->phase = qa_s_angle_zero();
+    if (literal_fraction(n, &q)) { out->phase.rational = q; return !failure; }
+    if (failure) return 0;
+    if (n->kind == N_VAR && n->name == index) { out->slope.rational = frac_int(1); return 1; }
+    if (n->kind == N_VAR && n->name == VAR_PI) { out->phase.pi = frac_int(1); return 1; }
+    QaSeriesAffine a, b;
+    if (n->kind == N_NEG && qa_s_affine(n->a, index, &a)) {
+        out->slope = qa_s_angle_add(qa_s_angle_zero(), a.slope, 1);
+        out->phase = qa_s_angle_add(qa_s_angle_zero(), a.phase, 1);
+        return !failure;
+    }
+    if (n->kind != N_ADD && n->kind != N_SUB && n->kind != N_MUL && n->kind != N_DIV) return 0;
+    if (!qa_s_affine(n->a, index, &a) || !qa_s_affine(n->b, index, &b)) return 0;
+    if (n->kind == N_ADD || n->kind == N_SUB) {
+        out->slope = qa_s_angle_add(a.slope, b.slope, n->kind == N_SUB);
+        out->phase = qa_s_angle_add(a.phase, b.phase, n->kind == N_SUB);
+        return !failure;
+    }
+    if (n->kind == N_DIV) {
+        if (!qa_s_angle_is_zero(b.slope) || !frac_is_zero(b.phase.pi) || frac_is_zero(b.phase.rational)) return 0;
+        b.phase.rational = frac_div(frac_int(1), b.phase.rational);
+    }
+    if (!qa_s_angle_is_zero(a.slope) && !qa_s_angle_is_zero(b.slope)) return 0;
+    if (!qa_s_angle_is_zero(b.slope)) { QaSeriesAffine swap = a; a = b; b = swap; }
+    return qa_s_angle_mul(a.slope, b.phase, &out->slope) && qa_s_angle_mul(a.phase, b.phase, &out->phase);
+}
+
+/* The first nonzero exponent determines the sign of log(w(n)); hence
+ * whether a logarithmic monomial w tends to zero and is eventually
+ * decreasing. The first exponent different from -1 determines the
+ * integral test, after repeatedly substituting u=ln(x). */
+static int qa_s_lex_numeric(const QaSeriesModel *m, long long boundary, int *less) {
+    size_t count = m->count ? m->count : 1;
+    for (size_t j = 0; j < count; ++j) {
+        if (!qa_work(1)) return 0;
+        Frac q;
+        Node *p = j < m->count ? m->power[j] : NULL;
+        if (!p) q = frac_int(0);
+        else if (!literal_fraction(p, &q) || failure) return 0;
+        int side = frac_cmp(q, frac_int(boundary));
+        if (failure) return 0;
+        if (side) { *less = side < 0; return 1; }
+    }
+    *less = 0;
+    return 1;
+}
+
+/* type: 0 general nonresonant phase; 1 alternating constant amplitude;
+ *       2 constant phase; 3 identically zero trigonometric factor. */
+static int qa_s_trig_type(const QaSeriesModel *m, int *type, int *amplitude_sign) {
+    *type = 0;
+    *amplitude_sign = 0;
+    if (!m->trig) return 1;
+    QaSeriesAffine a;
+    if (!qa_s_affine(m->trig->a, m->index, &a)) return 0;
+    if (!frac_is_zero(a.slope.rational)) return 1;
+    if (frac_is_big(a.slope.pi)) return 0;
+    if (frac_den(a.slope.pi) != 1) return 1;
+    long long k = frac_num(a.slope.pi);
+    *type = k % 2 ? 1 : 2;
+    if (frac_is_zero(a.phase.rational)) {
+        if (frac_is_big(a.phase.pi)) return 0;
+        long long pn = frac_num(a.phase.pi), pd = frac_den(a.phase.pi);
+        int zero = m->trig->op == FN_SIN ? pd == 1 : pd == 2 && pn % 2 != 0;
+        if (zero) { *type = 3; return 1; }
+    }
+    Node *r = qa_s_number(a.phase.rational), *p = qa_s_number(a.phase.pi);
+    if (!r || !p) return 0;
+    Node *phase = qa_s_add(r, qa_s_mul(p, letter_node(VAR_PI)));
+    if (!phase) return 0;
+    Node *value = node_call((Function)m->trig->op, phase, NULL);
+    int undefined = 0;
+    Range v = node_range(value, m->index, range_ratio(0, 1), &undefined);
+    if (!undefined && range_known(v)) *amplitude_sign = v.low > 0 ? 1 : v.high < 0 ? -1 : 0;
+    /* The exact phase test proves a nonzero amplitude even if its sign
+     * cannot be isolated by the numeric enclosure. */
+    return !failure;
+}
+
+static int qa_s_condition_append(char *out, size_t size, size_t *used, const char *text) {
+    size_t n = strlen(text);
+    if (*used >= size || n >= size - *used) return 0;
+    memcpy(out + *used, text, n + 1);
+    *used += n;
+    return 1;
+}
+
+static int qa_s_lex_condition(const QaSeriesModel *m, long long boundary, char *out, size_t size) {
+    size_t used = 0, count = m->count ? m->count : 1;
+    char exponent[ANSWER_BYTES], part[ANSWER_BYTES + 96];
+    out[0] = 0;
+    for (size_t j = 0; j < count; ++j) {
+        if (!qa_work(1) || (j && !qa_s_condition_append(out, size, &used, " \\lor ")) ||
+            !qa_s_condition_append(out, size, &used, "\\left(")) return 0;
+        for (size_t k = 0; k <= j; ++k) {
+            if (!qa_work(1)) return 0;
+            Node *p = k < m->count && m->power[k] ? m->power[k] : node_num(0);
+            if (!node_latex(p, exponent, sizeof exponent)) return 0;
+            int n = snprintf(part, sizeof part, "%s\\left(%s\\right) %s %lld", k ? " \\land " : "", exponent,
+                             k == j ? "<" : "=", boundary);
+            if (n < 0 || (size_t)n >= sizeof part || !qa_s_condition_append(out, size, &used, part)) return 0;
+        }
+        if (!qa_s_condition_append(out, size, &used, "\\right)")) return 0;
+    }
+    return !failure;
+}
+
+/* Return 1 only when a whole series fact has an equivalent, total
+ * parameter condition. Returning 0 leaves the original dispatcher free
+ * to try geometric and other existing methods. */
+static int qa_series_condition(const SeriesStatement *st, long long from, char *out, size_t size) {
+    if (st->claim == SERIES_ASKED || st->claim == SERIES_VALUE || !qa_work(1)) return 0;
+    QaSeriesModel m = {.index = st->index, .lower = from, .parameter = 1, .sign = 1};
+    int accepted = qa_s_collect(&m, st->term, 0);
+    int type = 0, amplitude_sign = 0;
+    if (accepted && m.trig) accepted = qa_s_trig_type(&m, &type, &amplitude_sign);
+    if (!accepted || m.has_factorial || (m.trig && m.bounded && !m.absolute)) { qa_s_clear(&m); return 0; }
+    char converges[4 * ANSWER_BYTES];
+    int zero = !m.sign || (m.trig && type == 3);
+    long long boundary = m.trig && !m.absolute && type != 2 && !zero ? 0 : -1;
+    if (zero) snprintf(converges, sizeof converges, "0 = 0");
+    else if (!qa_s_lex_condition(&m, boundary, converges, sizeof converges)) { qa_s_clear(&m); return 0; }
+    int n = -1;
+    if (st->claim == SERIES_REAL) n = snprintf(out, size, "%s", converges);
+    else if (st->claim == SERIES_NOT_REAL) n = snprintf(out, size, "\\lnot \\left(%s\\right)", converges);
+    else if (!m.trig || m.absolute || type == 2 || zero) {
+        int sign = m.sign;
+        if (m.trig && !m.absolute && type == 2) sign *= amplitude_sign;
+        if (zero || st->claim == SERIES_NONE) n = snprintf(out, size, "0 = 1");
+        else if (sign && (st->claim == SERIES_PLUS || st->claim == SERIES_MINUS))
+            n = snprintf(out, size, st->claim == (sign > 0 ? SERIES_PLUS : SERIES_MINUS) ?
+                         "\\lnot \\left(%s\\right)" : "0 = 1", converges);
+    }
+    if (n >= 0 && (size_t)n < size) qa_series_rewrite_flags |= m.trig ? 2u : 1u;
+    qa_s_clear(&m);
+    return n >= 0 && (size_t)n < size && !failure;
+}
+
+static const char *qa_series_parameter_explanation(void) {
+    return "\\textbf{Structural convergence criteria.} For a logarithmic monomial "
+           "$w_n=\\prod_{j=0}^{k}L_j(n)^{a_j}$, where $L_0(n)=n$ and $L_{j+1}(n)=\\ln L_j(n)$, "
+           "all original factors have a real domain from the stated lower index. Repeated substitution "
+           "$u=\\ln x$ in the integral test says that $\\sum w_n$ converges exactly when the first "
+           "$a_j$ different from $-1$ is smaller than $-1$; if every $a_j=-1$, it diverges. "
+           "Multipliers bounded above and away from zero preserve this criterion. For an accepted affine "
+           "sine or cosine phase, its frequency and resonance are checked exactly: a nonzero oscillation "
+           "has bounded partial sums, and Dirichlet's test applies exactly when the first nonzero $a_j$ "
+           "is negative. Absolute convergence uses the logarithmic-monomial criterion; constant and "
+           "identically zero resonances are handled separately. Any geometric factors use the existing "
+           "geometric-series equivalence. Therefore the original statement is equivalent to\n";
+}
+
+/* Forward declaration: chapter 47 defines this after the rewrite helper. */
+static int series_claim_holds(SeriesClaim, SeriesBehaviour, const char *, const char *);
+
+static Verdict qa_series_fact(const char *text) {
+    static char answer[MAX_FORMULA + ANSWER_BYTES], written[MAX_FORMULA], proof[4 * ANSWER_BYTES],
+                description[2 * ANSWER_BYTES], value[ANSWER_BYTES], note[ANSWER_BYTES];
+    Verdict unavailable = {.outcome = NOT_PROVED, .reason = "the structural series families do not decide this expression"};
+    if (!qa_work(1)) return unavailable;
+    series_restart();
+    SeriesStatement st;
+    if (!parse_series_statement(text, &st, 1) || !only_letters(st.term, st.index) ||
+        (st.value && !only_letters(st.value, 0))) return unavailable;
+    Frac lower;
+    if (!literal_fraction(st.lower, &lower) || frac_is_big(lower) || frac_den(lower) != 1) return unavailable;
+    QaSeriesModel m = {.index = st.index, .lower = frac_num(lower), .sign = 1};
+    if (!qa_s_collect(&m, st.term, 0)) { qa_s_clear(&m); return unavailable; }
+    int summable = 0, decays = 0, type = 0, amplitude_sign = 0;
+    if (!qa_s_lex_numeric(&m, -1, &summable) || !qa_s_lex_numeric(&m, 0, &decays) ||
+        (m.trig && !qa_s_trig_type(&m, &type, &amplitude_sign))) { qa_s_clear(&m); return unavailable; }
+    SeriesBehaviour behaviour = SERIES_UNKNOWN;
+    const char *sum = "";
+    const char *method = "by the general logarithmic-monomial integral criterion";
+    const char *classification = summable ? "absolute convergence" : "divergence";
+    int factorial_sign = 0;
+    if (m.has_factorial) {
+        Range r = qa_s_bounded(m.factorial_power, 0);
+        Frac q;
+        if (range_known(r)) factorial_sign = r.low > 0 ? 1 : r.high < 0 ? -1 : 0;
+        if (!factorial_sign && (!literal_fraction(m.factorial_power, &q) || !frac_is_zero(q))) {
+            qa_s_clear(&m); return unavailable;
+        }
+        if (factorial_sign) {
+            summable = decays = factorial_sign < 0;
+            method = "by the ratio criterion after normalizing factorial logarithms";
+        }
+    }
+    if (!m.sign || (m.trig && type == 3)) {
+        behaviour = SERIES_CONVERGES;
+        sum = "0";
+        classification = "an identically zero series";
+    } else if (!m.trig) {
+        behaviour = summable ? SERIES_CONVERGES : m.sign > 0 ? SERIES_GOES_PLUS : SERIES_GOES_MINUS;
+        classification = summable ? "absolute convergence" : "divergence with constant sign";
+    } else {
+        method = "by exact phase analysis, Dirichlet's test and absolute comparison";
+        if (m.absolute || type == 2) {
+            int sign = m.sign * (m.absolute ? 1 : amplitude_sign);
+            behaviour = summable ? SERIES_CONVERGES : sign > 0 ? SERIES_GOES_PLUS : sign < 0 ? SERIES_GOES_MINUS : SERIES_NOT_CONVERGENT;
+            classification = summable ? "absolute convergence" : "divergence of the absolute-value/comparison family";
+        } else if (summable) {
+            behaviour = SERIES_CONVERGES;
+            classification = "absolute convergence";
+        } else if (decays && !m.bounded) {
+            behaviour = SERIES_CONVERGES;
+            classification = "conditional convergence: the absolute-value series diverges";
+        } else if (!decays) {
+            behaviour = SERIES_NOT_CONVERGENT;
+            classification = "nonconvergence: the summands do not tend to zero";
+        }
+    }
+    if (behaviour == SERIES_UNKNOWN) { qa_s_clear(&m); return unavailable; }
+    const char *end = st.to;
+    while (end > st.from && isspace((unsigned char)end[-1])) --end;
+    int wn = snprintf(written, sizeof written, "%.*s", (int)(end - st.from), st.from);
+    if (wn < 0 || (size_t)wn >= sizeof written || (st.value && !node_latex(st.value, value, sizeof value))) {
+        qa_s_clear(&m); return unavailable;
+    }
+    size_t used = 0;
+    description[0] = 0;
+    for (size_t j = 0; j < m.count; ++j) {
+        char e[ANSWER_BYTES], part[ANSWER_BYTES + 96];
+        if (!qa_work(1) || !node_latex(m.power[j] ? m.power[j] : node_num(0), e, sizeof e)) { qa_s_clear(&m); return unavailable; }
+        int n = snprintf(part, sizeof part, "%s a_{%zu}=%s", j ? "," : "", j, e);
+        if (n < 0 || (size_t)n >= sizeof part || !qa_s_condition_append(description, sizeof description, &used, part)) {
+            qa_s_clear(&m); return unavailable;
+        }
+    }
+    int pn = snprintf(proof, sizeof proof,
+        "\\textbf{Proof.} Normalize the accepted factors to a logarithmic monomial "
+        "$w_n=\\prod_{j=0}^{k} L_j(n)^{a_j}$ with $L_0(n)=n$, $L_{j+1}(n)=\\ln L_j(n)$ and $%s$. "
+        "Every original factor has a real value for all integers from the stated lower index; "
+        "no cancellation of an undefined factor is used. "
+        "The integral test, repeatedly substituting $u=\\ln x$, gives convergence precisely when the "
+        "first exponent different from $-1$ is smaller than $-1$. If all are $-1$, the final logarithmic "
+        "integral diverges. A multiplier bounded above and away from zero preserves this criterion. "
+        "%s%sThus this series has %s.\n",
+        description[0] ? description : "a_0=0",
+        m.has_factorial ? "A factor $b^{c\\ln((n+s)!)}$ is rewritten as $((n+s)!)^{c\\ln b}$, "
+        "using $b>0$. Its consecutive-term ratio is $(n+s+1)^d$; the remaining logarithmic monomial "
+        "has ratio tending to 1. A negative $d$ gives ratio 0, a positive $d$ gives terms growing in magnitude. " : "",
+        m.trig ? "For the trigonometric factor, an exact rational-plus-pi affine-phase calculation distinguishes "
+        "constant, alternating and nonresonant frequencies, and tests identically zero amplitudes first. "
+        "Nonresonant partial sums are bounded by the finite geometric-sum identity. A logarithmic monomial "
+        "tends monotonically to zero eventually exactly when its first nonzero exponent is negative; "
+        "summation by parts then gives Dirichlet convergence. For a nonzero nonconstant phase, squared "
+        "sines/cosines have positive mean over fixed-length blocks (or a nonzero constant amplitude in "
+        "the alternating case). Together with adjacent-block comparability of logarithmic monomials, "
+        "this makes absolute convergence equivalent to convergence of $\\sum w_n$. If the weight "
+        "does not tend to zero, the summands have a subsequence bounded away from zero. " : "",
+        classification);
+    qa_s_clear(&m);
+    if (pn < 0 || (size_t)pn >= sizeof proof || failure) return unavailable;
+    int holds = st.claim == SERIES_ASKED ? 1 : series_claim_holds(st.claim, behaviour, sum, st.value ? value : "");
+    if (holds < 0) return unavailable;
+    if (st.claim == SERIES_ASKED) {
+        int n = snprintf(answer, sizeof answer, "%s%s%s", written,
+                         behaviour == SERIES_CONVERGES ? (sum[0] ? " = " : " \\in \\mathbb{R}") :
+                         behaviour == SERIES_GOES_PLUS ? " = +\\infty" : behaviour == SERIES_GOES_MINUS ? " = -\\infty" :
+                         " \\notin \\mathbb{R}", sum);
+        if (n < 0 || (size_t)n >= sizeof answer) return unavailable;
+        SeriesStatement reread;
+        series_restart();
+        if (!parse_series_statement(answer, &reread, 1) || reread.claim == SERIES_ASKED) return unavailable;
+    }
+    snprintf(note, sizeof note, "%s", classification);
+    return (Verdict){.outcome = st.claim == SERIES_ASKED ? SOLVED : holds ? PROVED : REFUTED,
+                     .method = method, .detail = st.claim == SERIES_ASKED ? answer : NULL,
+                     .proof = proof, .note = holds ? NULL : note, .certificate = NULL,
+                     .reason = "the structural logarithmic, factorial and Dirichlet criteria have no independent checker.c certificate"};
+}
+/* --- Fine integrazione: qa_series_families.h --- */
 static const char *series_condition_text(const SeriesStatement *st, char *out, size_t size) {
     char a1[ANSWER_BYTES], a2[ANSWER_BYTES], first[ANSWER_BYTES], zero[ANSWER_BYTES], value[ANSWER_BYTES];
     long long from;
     Rat lower = eval(st->lower);
     if (failure || !rat_integer(lower, &from) || from < 0) return "the lower limit of a series with a parameter must be an integer >= 0";
     if (st->claim == SERIES_ASKED) return "a request about a series with a parameter is written as a set: \\{x \\in \\mathbb{R} \\mid \\sum ... \\in \\mathbb{R}\\}";
+    if (qa_series_condition(st, from, out, size)) return NULL;
     if (!series_index_in_exponents(st->term, st->index))
         return "only a geometric series can have a parameter or stand inside a formula: its index must appear only in exponents n g(x) "
                "(47i); any other series is written as a fact, alone or with other facts joined by \\land (9m)";
@@ -177126,6 +179778,7 @@ static const char *series_condition_text(const SeriesStatement *st, char *out, s
  * su una serie sostituito dalla sua condizione tra parentesi. Ritorna NULL
  * se ci riesce, altrimenti il perché. Svuota l'arena. */
 static const char *series_rewrite(const char *formula, char *out, size_t size) {
+    qa_series_rewrite_flags = 0;
     char condition[4 * ANSWER_BYTES];
     size_t used = 0;
     out[0] = 0;
@@ -177165,12 +179818,16 @@ static Verdict series_rewritten_verdict(Verdict v, const char *rewritten) {
                           "\\frac{a_{n_0} a_{1}}{a_{1} - a_{2}}$ (plus $a_{0}$ if $n_0 = 0$; to $a_{0}$, or $0$, if $a_{1} = 0$). So the statement is "
                           "equivalent to\n\\[ %s \\]\n\n%s",
                           rewritten, v.proof ? v.proof : "");
+    if (qa_series_rewrite_flags) {
+        length = snprintf(proof, sizeof proof, "%s\\[ %s \\]\n\n%s",
+                          qa_series_parameter_explanation(), rewritten, v.proof ? v.proof : "");
+    }
     v.proof = length > 0 && (size_t)length < sizeof proof ? proof : NULL;
     snprintf(reason, sizeof reason, "the rewriting of the series as a condition on the parameter (47i) is not in the language of checker.c%s",
              v.certificate ? "; the condition has its certificate" : "");
     v.reason = reason;
     v.certificate = NULL;
-    snprintf(method, sizeof method, "as a geometric series in the parameter, then %s", v.method ? v.method : "by the rules of the rewritten statement");
+    snprintf(method, sizeof method, qa_series_rewrite_flags ? "by structural parameter-series criteria, then %s" : "as a geometric series in the parameter, then %s", v.method ? v.method : "by the rules of the rewritten statement");
     v.method = method;
     return v;
 }
@@ -177212,7 +179869,7 @@ static int series_claim_holds(SeriesClaim claim, SeriesBehaviour b, const char *
 
 /* Il verdetto su un fatto solo, scritto in text (vedi 9m). Svuota l'arena;
  * i testi del verdetto valgono fino al prossimo enunciato. */
-static Verdict series_fact(const char *text) {
+static Verdict series_fact_original(const char *text) {
     static char term[ANSWER_BYTES], term_k[ANSWER_BYTES], value[ANSWER_BYTES], written[MAX_FORMULA], sum[ANSWER_BYTES];
     static char reason[ANSWER_BYTES + 256], answer[MAX_FORMULA + ANSWER_BYTES], note[ANSWER_BYTES];
     Verdict verdict = {.outcome = UNSUPPORTED};
@@ -177344,6 +180001,28 @@ static Verdict series_fact(const char *text) {
  * congiunzione è vera se ogni parte lo è, falsa se una parte lo è; il
  * certificato sono quelli delle parti, solo se ognuna ne ha uno). Svuota
  * l'arena. */
+static Verdict series_fact(const char *text) {
+    Verdict original = series_fact_original(text);
+    if (original.outcome != NOT_PROVED && original.outcome != UNSUPPORTED) return original;
+    /* The fallback resets the arena and may reuse proof/reason buffers.
+     * Preserve every field atomically before trying it. */
+    static char *kept[6];
+    const char *fields[6] = {original.reason, original.detail, original.proof,
+                            original.method, original.note, original.certificate};
+    char *owned[6] = {0};
+    for (int j = 0; j < 6; ++j) {
+        if (fields[j] && !limit_keep(&owned[j], fields[j])) {
+            for (int k = 0; k < 6; ++k) free(owned[k]);
+            return original;
+        }
+    }
+    for (int j = 0; j < 6; ++j) { free(kept[j]); kept[j] = owned[j]; }
+    original.reason = kept[0]; original.detail = kept[1]; original.proof = kept[2];
+    original.method = kept[3]; original.note = kept[4]; original.certificate = kept[5];
+    Verdict extended = qa_series_fact(text);
+    return extended.outcome != NOT_PROVED && extended.outcome != UNSUPPORTED ? extended : original;
+}
+
 static Verdict prove_series(const char *formula) {
     static char part[MAX_SERIES_PARTS][MAX_FORMULA], *kept_proof[MAX_SERIES_PARTS], *kept_certificate[MAX_SERIES_PARTS];
     static char reason[ANSWER_BYTES + 64], note[ANSWER_BYTES + 64], *proof, *certificates;
@@ -210583,6 +213262,108 @@ static Verdict known_value_verdict(const char *formula, const char *value, const
 /* 191. Se l'integrale definito scritto in formula è di una famiglia di
  * 191a-191c, mette in *verdict il verdetto e ritorna 1; altrimenti ritorna
  * 0. Svuota l'arena e la tabella degli atomi. */
+/* --- Integrato in main.c: qa_oscillatory_integrals.h --- */
+/* Mellin integrals of sine/cosine with a monomial phase.
+ * Source theorem: NIST DLMF 5.9.6 and 5.9.7, https://dlmf.nist.gov/5.9
+ * This implementation uses the common strip 0<s<1. The sine theorem also
+ * has a larger strip; it is deliberately not assumed here.
+ */
+
+/* c*x^p on x>0, with rational c,p. Every accepted original operation is
+ * defined on that interval: no simplification can hide an interior pole. */
+static int qa_i_monomial(const Node *n, int x, Frac *c, Frac *p) {
+    if (!n || !qa_work(1)) return 0;
+    if (literal_fraction(n,c)) { *p=frac_int(0); return !failure; }
+    if (failure) return 0;
+    if (n->kind==N_VAR && n->name==x) { *c=frac_int(1); *p=frac_int(1); return 1; }
+    if (n->kind==N_POW && n->a->kind==N_VAR && n->a->name==x && literal_fraction(n->b,p)) {
+        *c=frac_int(1); return !failure;
+    }
+    if (n->kind==N_CALL && n->op==FN_ROOT && n->a->kind==N_VAR && n->a->name==x &&
+        n->b && n->b->kind==N_NUM && n->b->value>=2) {
+        *c=frac_int(1); *p=frac_make(1,n->b->value); return !failure;
+    }
+    if (n->kind==N_NEG && qa_i_monomial(n->a,x,c,p)) { *c=frac_neg(*c); return !failure; }
+    if (n->kind!=N_MUL && n->kind!=N_DIV) return 0;
+    Frac ac,ap,bc,bp;
+    if (!qa_i_monomial(n->a,x,&ac,&ap) || !qa_i_monomial(n->b,x,&bc,&bp) ||
+        (n->kind==N_DIV && frac_is_zero(bc))) return 0;
+    *c=n->kind==N_MUL?frac_mul(ac,bc):frac_div(ac,bc);
+    *p=frac_add(ap,n->kind==N_MUL?bp:frac_neg(bp));
+    return !failure;
+}
+
+static int qa_oscillatory_integral(const IntegralStatement *st, Verdict *verdict) {
+    if (!st->definite || st->principal || st->cases || st->lower_infinite || st->upper_infinite!=1) return 0;
+    Frac low;
+    if (!literal_fraction(st->lower,&low) || !frac_is_zero(low)) return 0;
+    const Node *wave=NULL;
+    Node *amplitude=improper_amplitude(st->integrand,st->variable,&wave);
+    Frac c,m,a,p;
+    if (!amplitude || !qa_i_monomial(amplitude,st->variable,&c,&m) ||
+        !qa_i_monomial(wave->a,st->variable,&a,&p) ||
+        frac_is_zero(a) || frac_cmp(p,frac_int(0))<=0 || frac_is_zero(c)) return 0;
+    Frac s=frac_div(frac_add(m,frac_int(1)),p);
+    if (failure || frac_cmp(s,frac_int(0))<=0 || frac_cmp(s,frac_int(1))>=0) { failure=NULL; return 0; }
+    int negative=frac_cmp(a,frac_int(0))<0;
+    if (negative) a=frac_neg(a);
+    if (negative && wave->op==FN_SIN) c=frac_neg(c);
+    Node *gamma=frac_same(s,frac_make(1,2)) ? node_call(FN_ROOT,letter_node(VAR_PI),node_num(2))
+                                         : node_call(FN_GAMMA,frac_node(s),NULL);
+    Node *angle=node_new(N_MUL,letter_node(VAR_PI),frac_node(frac_mul(s,frac_make(1,2))));
+    Node *scale=node_new(N_DIV,frac_node(frac_div(c,p)),node_new(N_POW,frac_node(a),frac_node(s)));
+    Node *result=node_new(N_MUL,scale,node_new(N_MUL,gamma,node_call((Function)wave->op,angle,NULL)));
+    /* A failed Frac-to-AST conversion may leave a placeholder. Never let
+     * a subsequent heuristic clear that failure and publish the placeholder. */
+    if (failure) { failure=NULL; return 0; }
+    result=node_tidy(result);
+    if (failure) { failure=NULL; return 0; }
+    result=exact_angles(result,st->variable,rat_int(0));
+    static char answer[ANSWER_BYTES], actual[ANSWER_BYTES], params[4][128];
+    if (failure || !node_latex(node_tidy(result),answer,sizeof answer)) { failure=NULL; return 0; }
+    env_count=0;
+    Rat exact=eval(result);
+    int exact_available=!failure;
+    if (exact_available && rat_latex(exact,actual,sizeof actual)) snprintf(answer,sizeof answer,"%s",actual);
+    failure=NULL;
+    Outcome outcome=SOLVED;
+    if (st->membership) outcome=st->membership>0?PROVED:REFUTED;
+    else if (st->answer_infinite) outcome=REFUTED;
+    else if (st->answer) {
+        int equal=0;
+        if (exact_available) {
+            Rat claimed=eval(exact_angles(st->answer,st->variable,rat_int(0)));
+            Rat gap=rat_add(exact,claimed,1);
+            equal=!failure && poly_vanishes(gap.num);
+            failure=NULL;
+        }
+        if (equal) outcome=PROVED;
+        else {
+            Range computed,claimed; int sign;
+            if (!constant_value(result,st->variable,&computed) || !constant_value(st->answer,st->variable,&claimed) ||
+                !range_side(range_sub(computed,claimed),&sign) || !sign) { failure=NULL; return 0; }
+            outcome=REFUTED;
+        }
+    }
+    Frac values[4]={c,m,a,p};
+    for (int i=0;i<4;i++) { params[i][0]=0; frac_latex(values[i],params[i],sizeof params[i]); }
+    if (failure) { failure=NULL; return 0; }
+    proof_reset();
+    proof_add("\\textbf{Proof.} The original integrand is a monomial amplitude times a monomial sine/cosine phase, "
+              "with $c=%s$, $m=%s$, $|a|=%s$, $p=%s$. All its original operations are defined for $x>0$. "
+              "After the change of variable $u=|a|x^p$, its integral is $c|a|^{-s}/p$ times "
+              "$\\int_0^\\infty u^{s-1}\\sin u\\,du$ or the corresponding cosine integral, "
+              "where $s=(m+1)/p$ and the exact inequalities $0<s<1$ hold. The sign of a negative sine frequency "
+              "has been included in c. Near zero the integral converges absolutely; at infinity Dirichlet's test applies. "
+              "The Mellin sine/cosine integral is respectively $\\Gamma(s)\\sin(\\pi s/2)$ or "
+              "$\\Gamma(s)\\cos(\\pi s/2)$ (DLMF 5.9.6-7). Thus the ordinary improper integral equals $%s$.",
+              params[0],params[1],params[2],params[3],answer);
+    *verdict=(Verdict){.outcome=outcome,.method="by the Mellin sine/cosine integral with a monomial phase",
+        .detail=outcome==SOLVED?answer:NULL,.proof=proof_text,
+        .reason="the Mellin sine/cosine theorem has no independent checker.c certificate"};
+    return 1;
+}
+/* --- Fine integrazione: qa_oscillatory_integrals.h --- */
 static int known_value_integral(const char *formula, Verdict *verdict) {
     static char value[ANSWER_BYTES], series[MAX_FORMULA], reason[ANSWER_BYTES];
     IntegralStatement s;
@@ -210590,7 +213371,10 @@ static int known_value_integral(const char *formula, Verdict *verdict) {
     proof_reset();
     integral_reset();
     if (!parse_integral_statement(formula, &s)) { syntax_error = NULL; return 0; }
-    if (!s.definite || s.cases || s.membership || s.answer_infinite || !only_letters(s.integrand, s.variable) || s.variable == 'e') return 0;
+    if (!s.definite || s.cases || !only_letters(s.integrand, s.variable) || s.variable == 'e') return 0;
+    if (qa_oscillatory_integral(&s, verdict)) return 1;
+    failure = NULL;
+    if (s.membership || s.answer_infinite) return 0;
     int x = s.variable, from_zero = !s.lower_infinite && rational_value(s.lower, &low) && frac_is_zero(low);
     Frac high;
     int to_one = !s.upper_infinite && rational_value(s.upper, &high) && frac_same(high, frac_int(1));
@@ -211663,7 +214447,7 @@ static size_t mt_added_cap;
  * applica (entry, e other per un prodotto), i termini di un'istanza
  * (first, count in mt_step_term), i pesi di una chiusura di Farkas (first,
  * count in mt_step_weight, coppie formula e peso). */
-typedef enum { MT_STEP_INST, MT_STEP_DEF, MT_STEP_NEQ, MT_STEP_INT, MT_STEP_PROD, MT_STEP_SPLIT, MT_STEP_CUT,
+typedef enum { MT_STEP_INST, MT_STEP_DEF, MT_STEP_NEQ, MT_STEP_INT, MT_STEP_PROD, MT_STEP_CHOICE, MT_STEP_RECUR, MT_STEP_SPLIT, MT_STEP_CUT,
                MT_STEP_CLOSE_CC, MT_STEP_CLOSE_FARKAS, MT_STEP_CLOSE_FALSE } MtStepKind;
 typedef struct {
     MtStepKind kind;
@@ -212676,6 +215460,261 @@ static int mt_theory(long long *work) {
     return added;
 }
 
+/* 167h. Costruzione tipata di testimoni su indici infiniti.
+ * Si lavora nella matematica classica (scelta numerabile). Una famiglia
+ * totale di esistenze su Z, N o N_0 ammette una funzione di scelta; la
+ * guardia N/N_0 e' ricostruita, non viene accettata una guardia arbitraria
+ * che potrebbe rendere vuoto il dominio. Le mappe sono totali sui generi
+ * del 165; la scelta sul tratto non vuoto si estende agli altri interi con
+ * un elemento gia' esistente. Per ricorsione ordinaria su N, un seme a e
+ * una mappa F:S->S (o F:Z x S->S) danno s(1)=a, s(n+1)=F(s(n))
+ * (o F(n,s(n))). Non si assume che tale successione converga.
+ *
+ * Le altre costruzioni (costante, identita', composizione) sono lambda
+ * chiuse, istanziate con la regola gia' controllata dal capitolo 122.
+ * Si conservano i candidati tipati per enunciato, senza duplicare le
+ * formule a ogni giro; solo l'aggiunta al ramo e' revocabile. I candidati
+ * non sono teoremi: devono ancora chiudere il tableau. */
+#define MT_WITNESS_CANDIDATES 64
+
+typedef struct { int kind, sort, a, b, node; } MtWitness;
+static MtWitness *mt_witness;
+static size_t mt_witness_cap;
+static int mt_witness_count;
+
+enum { MT_W_CHOICE, MT_W_RECUR, MT_W_CONST, MT_W_ID, MT_W_COMPOSE, MT_W_SHIFT };
+
+static int mt_witness_cached(int kind, int sort, int a, int b) {
+    for (int i = 0; i < mt_witness_count; i++) {
+        MtWitness w = mt_witness[i];
+        if (w.kind == kind && w.sort == sort && w.a == a && w.b == b) return w.node;
+    }
+    return -1;
+}
+static int mt_witness_keep(int kind, int sort, int a, int b, int node) {
+    if (node < 0 || !mt_grow((void **)&mt_witness, &mt_witness_cap,
+                            (size_t)mt_witness_count + 1, sizeof *mt_witness)) return -1;
+    mt_witness[mt_witness_count++] = (MtWitness){kind, sort, a, b, node};
+    return node;
+}
+
+/* A map-valued universal can consume a newly constructed witness. */
+static int mt_witness_needed(int sort) {
+    for (int i = 0; i < mt_branch_count; i++) {
+        int f = mt_branch[i];
+        if (mt_node[f].kind == MT_ALL && mt_var[mt_node[f].a].sort == sort) return 1;
+    }
+    return 0;
+}
+
+static int mt_choice_formula(int f) {
+    if (mt_node[f].kind != MT_ALL || mt_var[mt_node[f].a].sort != MT_INDEX) return -1;
+    int n = mt_node[f].a, body = mt_k(f, 0), guard = -1, ex = body;
+    if (mt_node[body].kind == MT_OR) {
+        for (int side = 0; side < 2; side++) {
+            int g = mt_k(body, side), q = mt_k(body, 1-side);
+            if (mt_node[q].kind != MT_EX) continue;
+            if (g == mt_canon(mt_lt(mt_varn(n), mt_int(0, MT_INDEX))) ||
+                g == mt_canon(mt_lt(mt_varn(n), mt_int(1, MT_INDEX)))) { guard = g; ex = q; break; }
+        }
+    }
+    if (mt_node[ex].kind != MT_EX) return -1;
+    int x = mt_node[ex].a, codomain = mt_var[x].sort;
+    /* Only first-order values, not a choice of function-valued objects. */
+    if (mt_sort[codomain].kind == MT_S_MAP) return -1;
+    int sort = mt_map_sort(1, (int[]){MT_INDEX}, codomain);
+    if (sort < 0 || !mt_witness_needed(sort)) return -1;
+    int old = mt_witness_cached(MT_W_CHOICE, sort, f, 0);
+    if (old >= 0) return old;
+    int v = mt_new_var(sort, "choice"), index = mt_varn(n);
+    int selected = mt_apply(mt_varn(v), 1, &index);
+    int prop = mt_canon(mt_subst(mt_k(ex, 0), x, selected));
+    if (prop < 0 || failure) return -1;
+    if (guard >= 0) prop = mt_or(guard, prop);
+    return mt_witness_keep(MT_W_CHOICE, sort, f, 0, mt_quant(MT_EX, v, mt_quant(MT_ALL, n, prop)));
+}
+
+static int mt_recur_formula(int map, int seed) {
+    int codomain = mt_node[seed].sort;
+    MtSort f = mt_sort[mt_node[map].sort];
+    if (f.kind != MT_S_MAP || f.result != codomain ||
+        !((f.arity == 1 && f.arg[0] == codomain) ||
+          (f.arity == 2 && f.arg[0] == MT_INDEX && f.arg[1] == codomain))) return -1;
+    int sort = mt_map_sort(1, (int[]){MT_INDEX}, codomain);
+    if (sort < 0 || !mt_witness_needed(sort)) return -1;
+    int old = mt_witness_cached(MT_W_RECUR, sort, map, seed);
+    if (old >= 0) return old;
+    int v = mt_new_var(sort, "recurrence"), n = mt_new_var(MT_INDEX, "n");
+    int S = mt_varn(v), N = mt_varn(n), one = mt_int(1, MT_INDEX);
+    int next = mt_add(N, one), current = mt_apply(S, 1, &N);
+    int rhs = f.arity == 1 ? mt_apply(map, 1, &current) : mt_apply(map, 2, (int[]){N,current});
+    int base = mt_eq(mt_apply(S, 1, &one), seed);
+    int step = mt_eq(mt_apply(S, 1, &next), rhs);
+    int body = mt_and(base, mt_quant(MT_ALL, n, mt_or(mt_canon(mt_lt(N, one)), mt_canon(step))));
+    return mt_witness_keep(MT_W_RECUR, sort, map, seed, mt_quant(MT_EX, v, body));
+}
+
+/* Lambda candidates are created only from closed symbols already on the
+ * branch, so there is no capture or invented point of an empty carrier. */
+static int mt_witness_lambda(int sort, int kind, int a, int b) {
+    int old = mt_witness_cached(kind, sort, a, b);
+    if (old >= 0) return old;
+    MtSort t = mt_sort[sort];
+    if (t.kind != MT_S_MAP || t.arity != 1) return -1;
+    int v = mt_new_var(t.arg[0], "u"), x = mt_varn(v), body = -1;
+    if (kind == MT_W_CONST) body = a;
+    else if (kind == MT_W_ID) body = x;
+    else if (kind == MT_W_COMPOSE) { int inner = mt_apply(b, 1, &x); body = mt_apply(a, 1, &inner); }
+    else if (kind == MT_W_SHIFT) { int index = mt_add(x, a); body = b < 0 ? index : mt_apply(b, 1, &index); }
+    if (body < 0 || mt_node[body].sort != t.result || failure) return -1;
+    return mt_witness_keep(kind, sort, a, b, mt_make(MT_LAM, sort, 1, frac_int(0), 2, (int[]){x,body}));
+}
+
+static int mt_record_witness(MtStepKind kind, int entry, int formula, int map, int seed) {
+    if (formula < 0 || failure || !mt_tables_ensure() || mt_present[formula]) return 0;
+    MtStep *s = mt_new_step(kind, entry);
+    if (!s) return 0;
+    if (kind == MT_STEP_RECUR) {
+        if (!mt_grow((void **)&mt_step_term, &mt_step_term_cap, (size_t)mt_step_term_count + 2, sizeof *mt_step_term)) return 0;
+        s->first = mt_step_term_count; s->count = 2;
+        mt_step_term[mt_step_term_count++] = map;
+        mt_step_term[mt_step_term_count++] = seed;
+    }
+    mt_push(formula);
+    return 1;
+}
+
+/* A selection is cheap and driven by an existing premise and consumer.
+ * Do it before ordinary instantiation, not by enumerating the indices. */
+static int mt_select_witness(long long *work) {
+    if (mt_finite_mode) return 0;
+    int end = mt_branch_count;
+    for (int i = 0; i < end && !failure; i++) {
+        int f = mt_choice_formula(mt_branch[i]);
+        (*work)++;
+        if (mt_record_witness(MT_STEP_CHOICE, i, f, -1, -1)) return 1;
+    }
+    return 0;
+}
+
+/* Match a consumer containing both the transition and the seed. Introduce
+ * its recursively defined sequence before the generic instantiation round,
+ * and instantiate that consumer explicitly with the new witness. */
+static int mt_witness_contains(int node, int wanted) {
+    if (node == wanted) return 1;
+    for (int i = 0; i < mt_node[node].count; i++)
+        if (mt_witness_contains(mt_k(node,i),wanted)) return 1;
+    return 0;
+}
+static int mt_target_recur(long long *work) {
+    if (mt_finite_mode) return 0;
+    int end = mt_pool_count, fuel = MT_WITNESS_CANDIDATES, scan = 4096;
+    for (int i = 0; i < mt_branch_count && fuel > 0 && scan > 0 && !failure; i++) {
+        int f = mt_branch[i];
+        if (mt_node[f].kind != MT_ALL) continue;
+        int v = mt_node[f].a, body = mt_k(f,0), sort = mt_var[v].sort;
+        MtSort t = mt_sort[sort];
+        if (t.kind != MT_S_MAP || t.arity != 1 || t.arg[0] != MT_INDEX) continue;
+        for (int j = 0; j < end && fuel > 0 && scan > 0; j++) {
+            int map = mt_pool[j];
+            scan--; (*work)++;
+            if (mt_node[map].kind != MT_SYM) continue;
+            MtSort o = mt_sort[mt_node[map].sort];
+            if (o.kind != MT_S_MAP || o.result != t.result ||
+                !((o.arity == 1 && o.arg[0] == t.result) || (o.arity == 2 && o.arg[0] == MT_INDEX && o.arg[1] == t.result)) ||
+                !mt_witness_contains(body,map)) continue;
+            for (int k = 0; k < end && fuel > 0 && scan > 0; k++) {
+                int seed = mt_pool[k];
+                scan--; (*work)++;
+                if (mt_node[seed].sort != t.result || (mt_node[seed].kind != MT_SYM && mt_node[seed].kind != MT_ZERO) ||
+                    !mt_witness_contains(body,seed)) continue;
+                fuel--;
+                int pos = mt_branch_count;
+                if (mt_record_witness(MT_STEP_RECUR,-1,mt_recur_formula(map,seed),map,seed)) {
+                    if (failure) return 0;
+                    int witness = mt_symn(mt_fresh(pos,sort));
+                    MtBlock b = {1,{v},body};
+                    int phase = mt_phase;
+                    mt_propagation_build();
+                    mt_phase = 1;
+                    if (!mt_add_instance(i,&b,&witness)) { mt_phase = 2; mt_add_instance(i,&b,&witness); }
+                    mt_phase = phase;
+                    return 1;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+/* A bounded, type-directed fallback for map-valued existential goals and
+ * universal hypotheses (e.g. completeness). Prefer existing symbols,
+ * then composition, constants and index shifts.
+ * It is a search strategy, not an additional mathematical assumption. */
+static int mt_construct_witness(long long *work) {
+    if (mt_finite_mode) return 0;
+    int end = mt_pool_count, attempts = 0, added = 0, scan = 4096;
+    mt_propagation_build();
+    int saved_phase = mt_phase;
+    for (int i = 0; i < mt_branch_count && attempts < MT_WITNESS_CANDIDATES && scan > 0 && !failure; i++) {
+        int f = mt_branch[i];
+        if (mt_node[f].kind != MT_ALL) continue;
+        int var = mt_node[f].a, sort = mt_var[var].sort;
+        MtSort t = mt_sort[sort];
+        if (t.kind != MT_S_MAP || t.arity != 1) continue;
+        MtBlock b = {1, {var}, mt_k(f, 0)};
+        /* Try both phases: a closed typed lambda is a valid instance
+         * whether its substituted formula immediately splits or not. */
+#define MT_TRY_LAMBDA(k,a,c) do { \
+    if (attempts++ < MT_WITNESS_CANDIDATES) { \
+        int term = mt_witness_lambda(sort, (k), (a), (c)); \
+        (*work)++; \
+        if (term >= 0) { mt_phase = 1; int got = mt_add_instance(i, &b, &term); \
+            if (!got) { mt_phase = 2; got = mt_add_instance(i, &b, &term); } \
+            if (got) { added = 1; goto done; } } \
+    } \
+} while (0)
+        /* A typed composition is most useful when neither map alone has
+         * the desired type. It also covers the image of a dense sequence. */
+        for (int j = 0; j < end && attempts < MT_WITNESS_CANDIDATES && scan > 0; j++) {
+            scan--; (*work)++;
+            int outer = mt_pool[j];
+            if (mt_node[outer].kind != MT_SYM) continue;
+            MtSort o = mt_sort[mt_node[outer].sort];
+            if (o.kind != MT_S_MAP || o.arity != 1 || o.result != t.result) continue;
+            for (int k = 0; k < end && attempts < MT_WITNESS_CANDIDATES && scan > 0; k++) {
+                scan--; (*work)++;
+                int inner = mt_pool[k];
+                if (mt_node[inner].kind != MT_SYM) continue;
+                MtSort h = mt_sort[mt_node[inner].sort];
+                if (h.kind == MT_S_MAP && h.arity == 1 && h.arg[0] == t.arg[0] && h.result == o.arg[0])
+                    MT_TRY_LAMBDA(MT_W_COMPOSE, outer, inner);
+            }
+        }
+        if (t.arg[0] == t.result) MT_TRY_LAMBDA(MT_W_ID, -1, -1);
+        for (int j = 0; j < end && attempts < MT_WITNESS_CANDIDATES && scan > 0; j++) {
+            scan--; (*work)++;
+            int a = mt_pool[j];
+            if (mt_node[a].sort == t.result && (mt_node[a].kind == MT_SYM || mt_node[a].kind == MT_ZERO))
+                MT_TRY_LAMBDA(MT_W_CONST, a, -1);
+        }
+        if (t.arg[0] == MT_INDEX) {
+            if (t.result == MT_INDEX) MT_TRY_LAMBDA(MT_W_SHIFT, mt_int(1,MT_INDEX), -1);
+            for (int j = 0; j < end && attempts < MT_WITNESS_CANDIDATES && scan > 0; j++) {
+            scan--; (*work)++;
+                int a = mt_pool[j];
+                if (mt_node[a].kind == MT_SYM && mt_node[a].sort == sort)
+                    MT_TRY_LAMBDA(MT_W_SHIFT, mt_int(1,MT_INDEX), a);
+            }
+
+        }
+#undef MT_TRY_LAMBDA
+    }
+done:
+    mt_phase = saved_phase;
+    return added;
+}
+
 /* -----------------------------------------------------------------------------
  * 167e. La divisione dei rami e la ricerca
  * -------------------------------------------------------------------------- */
@@ -212768,7 +215807,11 @@ static int mt_search(int rounds, long long *work, long long budget) {
         if (mt_try_close(work)) return 1;
         if (mt_theory(work) > 0) continue;
         int first, kind, pick = mt_pick_split(&first, &kind, work);
-        if (kind < 2 && rounds > 0 && mt_round(work) > 0) { rounds--; continue; }
+        if (kind < 2 && rounds > 0) {
+            if (mt_select_witness(work)) continue;
+            if (mt_target_recur(work)) { rounds--; continue; }
+            if (mt_round(work) > 0 || mt_construct_witness(work)) { rounds--; continue; }
+        }
         if (pick < 0) {
             /* Nessuna disgiunzione: un'uguaglianza tra argomenti da decidere. */
             int cut = mt_cuts < MT_MAX_CUTS ? mt_interface_cut() : -1;
@@ -212839,6 +215882,7 @@ static int mt_refute(const int *root, int count, int max_rounds, long long budge
  * dall'enunciato precedente parlerebbe di un altro nodo. */
 static void mt_clear_memos(void) {
     mt_poly_memo_clear();
+    mt_witness_count = 0;
     mt_poly_ops = mt_poly_charged = 0;
     if (mt_canon_of) memset(mt_canon_of, -1, mt_canon_cap * sizeof *mt_canon_of);
     if (mt_ground_of) memset(mt_ground_of, -1, mt_ground_cap);
@@ -212886,6 +215930,10 @@ static void mt_write_steps(int *at, void (*put)(const char *, ...)) {
         case MT_STEP_NEQ: put("neq %d\n", s->entry); break;
         case MT_STEP_INT: put("int %d\n", s->entry); break;
         case MT_STEP_PROD: put("prod %d %d\n", s->entry, s->other); break;
+        case MT_STEP_CHOICE: put("choose-index %d\n", s->entry); break;
+        case MT_STEP_RECUR:
+            put("recur-index "); mt_write_node(mt_step_term[s->first], put);
+            put(" "); mt_write_node(mt_step_term[s->first+1], put); put("\n"); break;
         case MT_STEP_SPLIT:
         case MT_STEP_CUT:
             if (s->kind == MT_STEP_SPLIT) put(s->other ? "split %d right\n" : "split %d\n", s->entry);
@@ -212912,7 +215960,7 @@ static void mt_write_steps(int *at, void (*put)(const char *, ...)) {
 /* Scrive il certificato (167g) della ricerca appena chiusa: exists è il
  * tipo della testa, holds l'affermazione, body la formula letta, model il
  * testo del modello (o NULL; capitolo 168). */
-static void mt_write_certificate(int exists, int holds, int body, const char *model, void (*put)(const char *, ...)) {
+static void mt_write_header(int exists, int holds, int body, void (*put)(const char *, ...)) {
     put("certificate metric\nhead %s\nclaim %s\n", exists ? "exists" : "forall", holds ? "holds" : "fails");
     for (int s = 3; s < mt_sort_count; s++)
         if (mt_sort[s].kind == MT_S_POINT || mt_sort[s].kind == MT_S_VECTOR)
@@ -212920,6 +215968,10 @@ static void mt_write_certificate(int exists, int holds, int body, const char *mo
     put("statement ");
     mt_write_node(body, put);
     put("\n");
+}
+
+static void mt_write_certificate(int exists, int holds, int body, const char *model, void (*put)(const char *, ...)) {
+    mt_write_header(exists, holds, body, put);
     if (model) put("%s", model);
     put("proof\n");
     int at = 0;
@@ -213659,6 +216711,12 @@ static void mt_write_proof_steps(int *at, int *written) {
         case MT_STEP_NEQ: if (show) proof_add("\\item Formula %d, a disequality of numbers, as $<$ or $>$.\n", s->entry); break;
         case MT_STEP_INT: if (show) proof_add("\\item Formula %d between integers: $a < b$ gives $a + 1 \\le b$.\n", s->entry); break;
         case MT_STEP_PROD: if (show) proof_add("\\item The product of formulas %d and %d.\n", s->entry, s->other); break;
+        case MT_STEP_CHOICE: if (show) proof_add("\\item By countable choice applied to formula %d, there exists a sequence selecting a witness at every index of its domain.\n", s->entry); break;
+        case MT_STEP_RECUR: if (show) {
+            proof_add("\\item By recursion on the positive integers, form the sequence starting at $");
+            mt_latex(mt_step_term[s->first+1], mt_proof_put);
+            proof_add("$ with transition $"); mt_latex(mt_step_term[s->first], mt_proof_put); proof_add("$.\n");
+        } break;
         case MT_STEP_SPLIT:
         case MT_STEP_CUT:
             if (show) {
@@ -223861,6 +226919,529 @@ static int prove_exact_algebraic(const char *source,Verdict *verdict) {
  *
  * I risultati di una chiamata precedente, comprese le stringhe del suo
  * verdetto, non sono più validi dopo questa. */
+/* --- Integrato in main.c: recurrence_convergence.h --- */
+/* Compositional convergence of autonomous, first-order real recurrences.
+ * Include after the scalar limit/sign/derivative methods, before prove_core_body.
+ * Scalar obligations are decided by the existing engine. This composition has
+ * deliberately no independent checker certificate: see the returned reason.
+ */
+
+#define QA_RC_TEXT MAX_FORMULA
+
+typedef struct {
+    char function[QA_RC_TEXT], initial[QA_RC_TEXT], value[QA_RC_TEXT];
+    int name, index, state, exists_only;
+    long long first;
+    LimitClaim claim;
+} QaRecurrence;
+
+typedef struct { char **item; size_t count, capacity; } QaRcGuards;
+
+static const char qa_rc_uncertified[] =
+    "scalar obligations were checked, but the convergence composition has no independent checker certificate";
+static char qa_rc_reason[512], qa_rc_answer[4 * QA_RC_TEXT];
+
+static void qa_rc_restart(int index) {
+    arena_used = arena_keep;
+    big_restart();
+    atom_count = base_poly_count = atan_count = 0;
+    failure = syntax_error = NULL;
+    induction_var = index;
+    default_base = domain_floor = 0;
+    map_count = statement_parameter_count = 0;
+}
+
+/* The only free letter allowed is the scalar state. pi and e are constants. */
+static int qa_rc_scalar(const Node *n, int state) {
+    if (!n) return 1;
+    if (n->kind == N_NUM) return 1;
+    if (n->kind == N_VAR) return n->name == state || n->name == 'e' || n->name == VAR_PI;
+    if (n->kind == N_NEG || n->kind == N_ADD || n->kind == N_SUB || n->kind == N_MUL || n->kind == N_DIV)
+        return qa_rc_scalar(n->a,state) && qa_rc_scalar(n->b,state);
+    if (n->kind == N_POW)
+        return qa_rc_scalar(n->a,state) && qa_rc_scalar(n->b,0);
+    if (n->kind != N_CALL) return 0;
+    switch ((Function)n->op) {
+    case FN_SIN: case FN_COS: case FN_TAN: case FN_COT: case FN_ARCTAN: case FN_ARCCOT:
+    case FN_ARCSIN: case FN_ARCCOS: case FN_LN: case FN_LOG: case FN_ROOT: case FN_ABS:
+        return qa_rc_scalar(n->a,state) && qa_rc_scalar(n->b,0);
+    default: return 0;
+    }
+}
+
+static int qa_rc_text(char *dst, size_t cap, const char *src, size_t n) {
+    if (n >= cap) return 0;
+    memcpy(dst,src,n); dst[n]=0; return 1;
+}
+
+/* Claim this route only after finding an actual rule in the antecedent.
+ * A quantified conclusion, an explicit sequence or a family f_n(x) belongs
+ * to the existing dispatch. Recognition restores all temporary parse/algebra
+ * state. Constant successor rules are legitimate affine recurrences too. */
+static int qa_rc_has_rule(const char *from,const char *to) {
+    from=item_content(from,to);
+    if ((size_t)(to-from)>=strlen("\\displaystyle") && !strncmp(from,"\\displaystyle",strlen("\\displaystyle")))
+        from+=strlen("\\displaystyle");
+    for (const char *part=from;part<to;) {
+        const char *next=top_level_command(part,to,"land"),*stop=next?next:to,*body,*body_end;
+        int index;long long first;
+        const char *start=item_content(part,stop);
+        while(stop>start && isspace((unsigned char)stop[-1])) stop--;
+        part=next?next+5:to;
+        if (!integer_quantifier(start,stop,&index,&first,&body,&body_end)) continue;
+        char written[QA_RC_TEXT];
+        if (!qa_rc_text(written,sizeof written,body,(size_t)(body_end-body))) continue;
+        ParserState parser=parser_save();Scratch mark=scratch_mark();
+        const char *saved_failure=failure;
+        int saved_index=induction_var,saved_env=env_count,saved_domain=domain_on;
+        failure=NULL;induction_var=index;env_count=0;domain_on=0;
+        Statement rule;int recognized=0;
+        if (parse_statement(written,&rule) && rule.relation==REL_EQ && rule.lhs->kind==N_SEQ) {
+            long long coefficient,shift,low=0,high=0;int found=0;
+            if (rat_affine(eval(rule.lhs->a),&coefficient,&shift) && coefficient==1 && !failure) {
+                if (contains_sequence(rule.rhs,rule.lhs->name))
+                    recognized=term_span(rule.rhs,rule.lhs->name,&low,&high,&found) && found && high<shift && !failure;
+                else recognized=shift>0 && qa_rc_scalar(rule.rhs,0);
+            }
+        }
+        induction_var=saved_index;env_count=saved_env;domain_on=saved_domain;
+        scratch_drop(mark);parser_restore(parser);failure=saved_failure;
+        if(recognized) return 1;
+    }
+    return 0;
+}
+
+/* read_recurrence normally writes in the reader's global backing store. Save
+ * that store so a speculative route cannot overwrite the user's own Item. */
+static int qa_rc_read(const char *formula, QaRecurrence *out, const char **why) {
+    const char *end = formula + strlen(formula), *arrow = top_level_command(formula,end,"implies");
+    if (!arrow || !strstr(arrow,"\\lim_")) return 0;
+    if (!qa_rc_has_rule(formula,arrow)) return 0;
+    if ((size_t)(end-formula) >= QA_RC_TEXT) { *why="recurrence statement exceeds the scalar parser capacity"; return -1; }
+    char rhs[QA_RC_TEXT], rewritten[2*QA_RC_TEXT];
+    if (!qa_rc_text(rhs,sizeof rhs,arrow+8,(size_t)(end-arrow-8))) return -1;
+    memset(out,0,sizeof *out);
+    char *membership = strstr(rhs,"\\in\\mathbb{R}");
+    if (!membership) membership=strstr(rhs,"\\in \\mathbb{R}");
+    if (membership) {
+        char *tail=membership+(strncmp(membership,"\\in \\mathbb{R}",14)==0?strlen("\\in \\mathbb{R}"):strlen("\\in\\mathbb{R}"));
+        while (isspace((unsigned char)*tail)) tail++;
+        if (*tail) { *why="the recurrence convergence request has trailing conditions"; return -1; }
+        *membership=0; out->exists_only=1;
+    }
+    qa_rc_restart('n');
+    LimitStatement limit;
+    if (!parse_limit_statement(rhs,&limit)) { *why=syntax_error; return -1; }
+    if (limit.infinity!=1 || limit.second || !limit.function || limit.function->kind!=N_SEQ ||
+        !limit.function->a || limit.function->a->kind!=N_VAR || limit.function->a->name!=limit.variable) {
+        *why="a recurrence limit must ask for its declared term at an index tending to positive infinity"; return -1;
+    }
+    out->name=limit.function->name; out->index=limit.variable; out->claim=limit.claim;
+    out->state='x';
+    if (out->state==out->index) out->state='y';
+    if (limit.value && (!qa_rc_scalar(limit.value,0) || !node_latex(limit.value,out->value,sizeof out->value))) {
+        *why="the proposed recurrence limit must be a closed real expression"; return -1;
+    }
+    int n=snprintf(rewritten,sizeof rewritten,"%.*s\\implies \\forall %c\\in\\mathbb{N}_{0} (%c_{%c}=%c_{%c})",
+        (int)(arrow-formula),formula,out->index,out->name,out->index,out->name,out->index);
+    if (n<0 || (size_t)n>=sizeof rewritten) { *why="recurrence normalization exceeds parser capacity"; return -1; }
+    Item normalized={0}; const char *problem=NULL;
+    char *saved_formula=item_formula;
+    size_t saved_capacity=item_formula_capacity;
+    item_formula=NULL; item_formula_capacity=0;
+    int recognized=read_recurrence(rewritten,rewritten+strlen(rewritten),&normalized,&problem);
+    char canonical[2*QA_RC_TEXT];
+    int copied=recognized && !problem && !normalized.conditional && normalized.formula &&
+        qa_rc_text(canonical,sizeof canonical,normalized.formula,strlen(normalized.formula));
+    free(item_formula); item_formula=saved_formula; item_formula_capacity=saved_capacity;
+    if (!recognized) return 0;
+    if (!copied) { *why=problem?problem:"all recurrence hypotheses must be used; free parameters require explicit instantiation"; return -1; }
+    qa_rc_restart(out->index);
+    SequenceStatement st; Declared seq;
+    if (!parse_sequence_statement(canonical,&st)) { *why=syntax_error; return -1; }
+    /* F=c is the affine case with coefficient zero. Preserve the declared
+     * predecessor for the common order/origin validator: c+0*a_(n+r-1)
+     * has exactly the same value wherever this recursively defined term
+     * exists. The initial-value check then establishes that existence. */
+    for (int i=0;i<st.givens;i++) {
+        Statement *given=&st.given[i];long long coefficient,shift;
+        if (given->relation==REL_EQ && given->lhs->kind==N_SEQ && qa_rc_scalar(given->rhs,0) &&
+            rat_affine(eval(given->lhs->a),&coefficient,&shift) && coefficient==1 && !failure) {
+            Node *previous=node_new(N_SEQ,node_new(N_SUB,given->lhs->a,node_num(1)),NULL);
+            previous->name=given->lhs->name;
+            given->rhs=node_new(N_ADD,given->rhs,node_new(N_MUL,node_num(0),previous));
+        }
+    }
+    problem=declared_read(&st,out->index,&seq);
+    if (problem) { *why=problem; return -1; }
+    if (seq.order!=1 || seq.name!=out->name) { *why="this convergence theorem needs one autonomous first-order recurrence"; return -1; }
+    Node *state=node_new(N_VAR,NULL,NULL); state->name=out->state;
+    Node *f=unfold_terms(seq.step,seq.name,seq.shift-1,1,&state);
+    if (failure || !qa_rc_scalar(f,out->state) || !qa_rc_scalar(seq.initial[0],0)) {
+        *why="the recurrence must be autonomous, real, and contain no unbound parameters"; return -1;
+    }
+    if (seq.first<0 || seq.first>LLONG_MAX-2) { *why="the recurrence origin is outside the supported natural index range"; return -1; }
+    out->first=seq.first;
+    if (!node_latex(f,out->function,sizeof out->function) || !node_latex(seq.initial[0],out->initial,sizeof out->initial)) {
+        *why="the recurrence expression exceeds scalar parser capacity"; return -1;
+    }
+    return 1;
+}
+
+static int qa_rc_guard_add(QaRcGuards *g, const char *s) {
+    if (g->count==g->capacity) {
+        size_t next=g->capacity?g->capacity*2:8;
+        if (next<g->capacity || next>SIZE_MAX/sizeof *g->item) return 0;
+        char **p=realloc(g->item,next*sizeof *p); if (!p) return 0;
+        g->item=p; g->capacity=next;
+    }
+    size_t size=strlen(s)+1;
+    g->item[g->count]=malloc(size);
+    if (!g->item[g->count]) return 0;
+    memcpy(g->item[g->count++],s,size); return 1;
+}
+static void qa_rc_guards_free(QaRcGuards *g) {
+    for (size_t i=0;i<g->count;i++) free(g->item[i]);
+    free(g->item); memset(g,0,sizeof *g);
+}
+
+/* Postorder domain obligations matter: it is unsound to prove an image bound
+ * only on the expression's natural domain and silently drop a pole in I. */
+static int qa_rc_domain_guards(const Node *f, int state, QaRcGuards *g) {
+    if (!f) return 1;
+    if (!qa_rc_domain_guards(f->a,state,g) || !qa_rc_domain_guards(f->b,state,g)) return 0;
+    char a[QA_RC_TEXT],b[QA_RC_TEXT],guard[2*QA_RC_TEXT];
+    if (f->kind==N_DIV) {
+        if (!node_latex(f->b,b,sizeof b)) return 0;
+        snprintf(guard,sizeof guard,"(%s)^2>0",b);
+        return qa_rc_guard_add(g,guard);
+    }
+    if (f->kind==N_POW) {
+        int closed=1; Node *power=node_fold((Node*)f->b,&closed);
+        if (!node_latex(f->a,a,sizeof a)) return 0;
+        if (power && power->kind==N_NUM) {
+            if (power->value>0) return 1;
+            snprintf(guard,sizeof guard,"(%s)^2>0",a);
+        } else snprintf(guard,sizeof guard,"(%s)>0",a);
+        return qa_rc_guard_add(g,guard);
+    }
+    if (f->kind!=N_CALL) return 1;
+    if (!node_latex(f->a,a,sizeof a)) return 0;
+    switch ((Function)f->op) {
+    case FN_LN: snprintf(guard,sizeof guard,"(%s)>0",a); break;
+    case FN_LOG:
+        if (!f->b || !node_latex(f->b,b,sizeof b)) return 0;
+        snprintf(guard,sizeof guard,"(%s)>0",b); if (!qa_rc_guard_add(g,guard)) return 0;
+        snprintf(guard,sizeof guard,"((%s)-1)^2>0",b); if (!qa_rc_guard_add(g,guard)) return 0;
+        snprintf(guard,sizeof guard,"(%s)>0",a); break;
+    case FN_ROOT: {
+        int closed=1; Node *degree=node_fold((Node*)f->b,&closed);
+        if (!degree || degree->kind!=N_NUM || degree->value<=0) return 0;
+        if (degree->value%2) return 1;
+        snprintf(guard,sizeof guard,"(%s)\\ge0",a); break;
+    }
+    case FN_TAN: snprintf(guard,sizeof guard,"(\\cos(%s))^2>0",a); break;
+    case FN_COT: snprintf(guard,sizeof guard,"(\\sin(%s))^2>0",a); break;
+    case FN_ARCSIN: case FN_ARCCOS:
+        snprintf(guard,sizeof guard,"(%s)\\ge-1",a); if (!qa_rc_guard_add(g,guard)) return 0;
+        snprintf(guard,sizeof guard,"(%s)\\le1",a); break;
+    default: return 1;
+    }
+    return qa_rc_guard_add(g,guard);
+}
+
+static int qa_rc_question(int state, const char *condition, const char *claim) {
+    if (!qa_work(1)) return 0;
+    char q[4*QA_RC_TEXT];
+    int size=condition && *condition ?
+        snprintf(q,sizeof q,"\\forall %c\\in\\mathbb{R} ((%s)\\implies (%s))",state,condition,claim) :
+        snprintf(q,sizeof q,"\\forall %c\\in\\mathbb{R} (%s)",state,claim);
+    if (size<0 || size>=MAX_FORMULA || (size_t)size>=sizeof q) return 0;
+    proof_reset();
+    Verdict v=ask_sign_table(q);
+    if ((v.outcome==UNSUPPORTED || v.outcome==NOT_PROVED) && qa_work(1)) v=prove(q,'n',0,0);
+#ifdef QA_RC_DEBUG
+    fprintf(stderr,"QUESTION %s => %d (%s)\n",q,v.outcome,v.reason?v.reason:"");
+#endif
+    failure=syntax_error=NULL;
+    return v.outcome==PROVED;
+}
+
+static int qa_rc_constant(const char *text, Range *out) {
+    qa_rc_restart('n');
+    Node *n=parse_expression(text);
+    if (syntax_error || failure || !n || !qa_rc_scalar(n,0)) return 0;
+    int nowhere=0;
+    *out=node_range(n,0,range_ratio(0,1),&nowhere);
+    return !nowhere && range_known(*out);
+}
+
+static int qa_rc_domain(const QaRecurrence *r, const char *condition) {
+    qa_rc_restart(r->index);
+    Node *f=parse_expression(r->function);
+    QaRcGuards g={0};
+    int ok=!syntax_error && f && qa_rc_scalar(f,r->state) && qa_rc_domain_guards(f,r->state,&g);
+    for (size_t i=0;ok && i<g.count;i++) ok=qa_rc_question(r->state,condition,g.item[i]);
+    qa_rc_guards_free(&g);
+    return ok;
+}
+
+static int qa_rc_substitute(const QaRecurrence *r, const char *value, char *out, size_t cap) {
+    qa_rc_restart(r->index);
+    Node *f=parse_expression(r->function);
+    if (!f || syntax_error) return 0;
+    Node *at=parse_expression(value);
+    if (!at || syntax_error) return 0;
+    Node *result=node_replace(f,r->state,at);
+    return !failure && node_latex(result,out,cap);
+}
+
+static int qa_rc_fixed(const QaRecurrence *r, const char *value) {
+    char at[QA_RC_TEXT],claim[2*QA_RC_TEXT]; Range exists;
+    if (!qa_rc_substitute(r,value,at,sizeof at) || !qa_rc_constant(at,&exists)) return 0;
+    snprintf(claim,sizeof claim,"(%s)=(%s)",at,value);
+    return qa_rc_question(r->state,NULL,claim);
+}
+
+static int qa_rc_interval(const QaRecurrence *r, const char *initial, const char *low, const char *high,
+                          char *condition,size_t cap, Range *hull) {
+    Range l,h,a;
+    if (!qa_rc_constant(low,&l) || !qa_rc_constant(high,&h) || !qa_rc_constant(initial,&a)) return 0;
+    char c[3*QA_RC_TEXT];
+    snprintf(c,sizeof c,"(%s)\\le(%s)\\land(%s)\\le(%s)",low,initial,initial,high);
+    if (!(a.low>=l.high && a.high<=h.low) && !qa_rc_question(r->state,NULL,c)) return 0;
+    snprintf(condition,cap,"(%s)\\le %c\\land %c\\le(%s)",low,r->state,r->state,high);
+    if (!qa_rc_domain(r,condition)) return 0;
+    snprintf(c,sizeof c,"(%s)\\le(%s)\\land(%s)\\le(%s)",low,r->function,r->function,high);
+    if (!qa_rc_question(r->state,condition,c)) return 0;
+    *hull=(Range){l.low,h.high};
+    return range_known(*hull);
+}
+
+static void qa_rc_finish(const QaRecurrence *r,Verdict *v,const char *low,const char *high,
+                         int monotone,double contraction,const char *start,int warmup) {
+    proof_reset();
+    proof_add("Put $F(%c)=%s$. The declared initial value is $%c_{%lld}=%s$. ",r->state,r->function,r->name,r->first,r->initial);
+    if (warmup) proof_add("One exact recurrence step gives $%c_{%lld}=%s$. ",r->name,r->first+1,start);
+    proof_add("The scalar domain obligations and inequalities show that $I=[%s,%s]$ is a closed invariant interval containing this term. Every subsequent term is therefore defined and belongs to $I$. ",low,high);
+    if (monotone) {
+        proof_add("Throughout this interval $F(%c)%s %c$, with equality only at $%s$. Thus the sequence is monotone and bounded. Continuity of $F$ on the whole interval gives $F(\\ell)=\\ell$ at its limit; the strict drift away from the endpoint makes that fixed point unique. Hence $\\ell=%s$. ",r->state,monotone>0?"\\ge":"\\le",r->state,r->value,r->value);
+    } else {
+        if (contraction>=0) proof_add("The derivative interval gives $|F'(%c)|\\le %.17g<1$ throughout $I$. ",r->state,contraction);
+        else proof_add("The scalar proof establishes $|F'(%c)|<1$ on $I$, and the derivative is continuous there. Its maximum on this compact interval is therefore some $q<1$. ",r->state);
+        proof_add("The mean value theorem makes $F$ a contraction. Completeness of this closed real interval yields a unique fixed point $\\ell\\in I$, and the iterates converge to it. ");
+        if (*r->value) proof_add("The exact identity $F(%s)=%s$ identifies that fixed point with the proposed value. ",r->value,r->value);
+    }
+    proof_add("$\\Box$");
+    v->method=monotone?"by invariant interval, monotonicity and continuity":"by a contraction on a closed invariant interval";
+    v->certificate=NULL; v->reason=qa_rc_uncertified; v->proof=proof_text;
+    v->variable=0;
+    if (r->exists_only || r->claim==LIMIT_VALUE) v->outcome=PROVED;
+    else if (r->claim==LIMIT_NONE || r->claim==LIMIT_PLUS || r->claim==LIMIT_MINUS || r->claim==LIMIT_UNSIGNED) {
+        v->outcome=REFUTED; v->detail="the recurrence has a finite real limit";
+    } else {
+        v->outcome=SOLVED;
+        snprintf(qa_rc_answer,sizeof qa_rc_answer,"\\ell\\in[%s,%s],\\quad %s=\\ell",low,high,r->function);
+        /* F was written in the state letter, so keep the binding explicit. */
+        snprintf(qa_rc_answer,sizeof qa_rc_answer,"\\ell\\text{ is the unique }%c\\in[%s,%s]\\text{ such that }%s=%c",r->state,low,high,r->function,r->state);
+        v->detail=qa_rc_answer;
+        v->note="implicit exact limit, characterized by a unique fixed point";
+    }
+}
+
+static int qa_rc_monotone(const QaRecurrence *r,Verdict *v) {
+    if (r->claim!=LIMIT_VALUE || !*r->value) return 0;
+    for (int direction=1;direction>=-1;direction-=2) {
+        if (!qa_work(1)) return 0;
+        const char *lo=direction>0?r->initial:r->value,*hi=direction>0?r->value:r->initial;
+        char cond[3*QA_RC_TEXT],claim[2*QA_RC_TEXT],strict[3*QA_RC_TEXT]; Range hull;
+        if (!qa_rc_interval(r,r->initial,lo,hi,cond,sizeof cond,&hull)) continue;
+        snprintf(claim,sizeof claim,"(%s)%s %c",r->function,direction>0?"\\ge":"\\le",r->state);
+        if (!qa_rc_question(r->state,cond,claim)) continue;
+        snprintf(strict,sizeof strict,"(%s)%s %c\\land%c%s(%s)",lo,direction>0?"\\le":"<",r->state,r->state,direction>0?"<":"\\le",hi);
+        snprintf(claim,sizeof claim,"(%s)%s %c",r->function,direction>0?">":"<",r->state);
+        if (!qa_rc_question(r->state,strict,claim)) continue;
+        qa_rc_finish(r,v,lo,hi,direction,0,r->initial,0); return 1;
+    }
+    return 0;
+}
+
+static int qa_rc_contracts(const QaRecurrence *r,const char *low,const char *high,Range hull,double *q) {
+    if (!qa_work(1)) return 0;
+    qa_rc_restart(r->index);
+    Node *f=parse_expression(r->function);
+    if (!f || syntax_error) return 0;
+    Node *d=derive(f,r->state);
+    if (failure || !d) {failure=NULL;return 0;}
+    int nowhere=0; Range bound=node_range(d,r->state,hull,&nowhere);
+    #ifdef QA_RC_DEBUG
+    fprintf(stderr,"DERIV %s I=[%.17g,%.17g] D=[%.17g,%.17g] nowhere=%d\n",r->function,hull.low,hull.high,bound.low,bound.high,nowhere);
+#endif
+    if (!nowhere && range_known(bound) && bound.low>-1 && bound.high<1) {
+        *q=bound.high>-bound.low?bound.high:-bound.low;
+        return *q>=0 && *q<1;
+    }
+    /* Natural interval evaluation may overestimate a trigonometric range.
+     * A continuous derivative with |F'|<1 at every point of compact I has
+     * a uniform maximum q<1. The analytic partition engine can establish
+     * this obligation by adaptive subdivision under the shared budget. */
+    QaRecurrence derivative=*r;
+    if (!node_latex(d,derivative.function,sizeof derivative.function)) return 0;
+    char condition[4*QA_RC_TEXT],claim[2*QA_RC_TEXT];
+    snprintf(condition,sizeof condition,"(%s)\\le %c\\land %c\\le(%s)",low,r->state,r->state,high);
+    if (!qa_rc_domain(&derivative,condition)) return 0;
+    snprintf(claim,sizeof claim,"(%s)^2<1",derivative.function);
+    if (!qa_rc_question(r->state,condition,claim)) return 0;
+    *q=-1;return 1;
+}
+
+
+static int qa_rc_stationary(const QaRecurrence *r,Verdict *v) {
+    if (!qa_rc_fixed(r,r->initial)) return 0;
+    if (r->claim==LIMIT_VALUE) {
+        char claim[3*QA_RC_TEXT];
+        snprintf(claim,sizeof claim,"(%s)=(%s)",r->initial,r->value);
+        if (qa_rc_question(r->state,NULL,claim)) v->outcome=PROVED;
+        else {
+            snprintf(claim,sizeof claim,"((%s)-(%s))^2>0",r->initial,r->value);
+            if (!qa_rc_question(r->state,NULL,claim)) return 0;
+            v->outcome=REFUTED;
+        }
+    } else if (r->exists_only) v->outcome=PROVED;
+    else if (r->claim==LIMIT_ASKED) v->outcome=SOLVED;
+    else v->outcome=REFUTED;
+    snprintf(qa_rc_answer,sizeof qa_rc_answer,"%s",r->initial);
+    v->detail=qa_rc_answer;v->certificate=NULL;v->reason=qa_rc_uncertified;
+    v->method="by an exactly stationary recurrence";
+    proof_reset();proof_add("The defining function is defined at the initial value and satisfies $F(%s)=%s$. Induction therefore gives $%c_n=%s$ for every $n\\ge%lld$, and its limit is $%s$. $\\Box$",r->initial,r->initial,r->name,r->initial,r->first,r->initial);
+    v->proof=proof_text;return 1;
+}
+
+/* An exact period-two orbit is a complete obstruction, not finite numerical
+ * sampling. Both transitions and the unequal states are verified symbolically. */
+static int qa_rc_two_cycle(const QaRecurrence *r,Verdict *v) {
+    char first[QA_RC_TEXT],second[QA_RC_TEXT],claim[3*QA_RC_TEXT]; Range range;
+    if (!qa_rc_substitute(r,r->initial,first,sizeof first) || !qa_rc_constant(first,&range) ||
+        !qa_rc_substitute(r,first,second,sizeof second) || !qa_rc_constant(second,&range)) return 0;
+    snprintf(claim,sizeof claim,"(%s)=(%s)\\land((%s)-(%s))^2>0",second,r->initial,first,r->initial);
+    if (!qa_rc_question(r->state,NULL,claim)) return 0;
+    proof_reset(); proof_add("The defining rule gives $%c_{%lld}=%s$ and $%c_{%lld}=%s$, with two distinct exact values. Induction repeats these two values on the even and odd subsequences, so the sequence has no limit. $\\Box$",r->name,r->first+1,first,r->name,r->first+2,second);
+    v->outcome=r->claim==LIMIT_NONE?PROVED:r->claim==LIMIT_ASKED&&!r->exists_only?SOLVED:REFUTED;
+    v->method="by an exact nonconstant period-two orbit";v->proof=proof_text;v->certificate=NULL;v->reason=qa_rc_uncertified;
+    v->detail="\\text{the limit does not exist}";return 1;
+}
+
+/* Generic affine recognition, no table of exercises: derive F, prove its
+ * affine identity on R, then pass the induced closed form to the limit engine. */
+static int qa_rc_affine(const QaRecurrence *r,Verdict *v) {
+    char slope[QA_RC_TEXT],offset[QA_RC_TEXT],claim[4*QA_RC_TEXT],closed[4*QA_RC_TEXT],question[6*QA_RC_TEXT];
+    qa_rc_restart(r->index);
+    Node *f=parse_expression(r->function);
+    if (!f || syntax_error) return 0;
+    Node *d=derive(f,r->state);
+    if (failure || !d || !qa_rc_scalar(d,0) || !node_latex(d,slope,sizeof slope)) {failure=NULL;return 0;}
+    if (!qa_rc_substitute(r,"0",offset,sizeof offset)) return 0;
+    Range m,b,a;
+    if (!qa_rc_constant(slope,&m) || !qa_rc_constant(offset,&b) || !qa_rc_constant(r->initial,&a)) return 0;
+    if (!qa_rc_domain(r,NULL)) return 0;
+    snprintf(claim,sizeof claim,"(%s)=(%s)%c+(%s)",r->function,slope,r->state,offset);
+    if (!qa_rc_question(r->state,NULL,claim)) return 0;
+    snprintf(claim,sizeof claim,"(%s)=1",slope);
+    int unit=qa_rc_question(r->state,NULL,claim);
+    if (unit) snprintf(closed,sizeof closed,"(%s)+(n-(%lld))(%s)",r->initial,r->first,offset);
+    else {
+        snprintf(claim,sizeof claim,"((%s)-1)^2>0",slope);
+        if (!qa_rc_question(r->state,NULL,claim)) return 0;
+        snprintf(closed,sizeof closed,"\\frac{%s}{1-(%s)}+((%s)-\\frac{%s}{1-(%s)})(%s)^{n-(%lld)}",offset,slope,r->initial,offset,slope,slope,r->first);
+    }
+    char conclusion[QA_RC_TEXT+32]="";
+    if (r->claim==LIMIT_VALUE) snprintf(conclusion,sizeof conclusion,"=%s",r->value);
+    else if (r->claim==LIMIT_PLUS) strcpy(conclusion,"=+\\infty");
+    else if (r->claim==LIMIT_MINUS) strcpy(conclusion,"=-\\infty");
+    else if (r->claim==LIMIT_UNSIGNED) strcpy(conclusion,"=\\infty");
+    snprintf(question,sizeof question,"%s\\lim_{n\\to+\\infty} %s %s",r->claim==LIMIT_NONE?"\\nexists ":"",closed,conclusion);
+    if (strlen(question)>=MAX_FORMULA || !qa_work(1)) return 0;
+    proof_reset(); Verdict result=prove_any_limit(question);
+    if (result.outcome!=PROVED && result.outcome!=SOLVED && result.outcome!=REFUTED) return 0;
+    if (r->exists_only) {
+        /* A convergence-only query needs an actual finite returned expression. */
+        if (result.outcome!=SOLVED || !result.detail) return 0;
+        if (strstr(result.detail,"infty") || strstr(result.detail,"exist")) result.outcome=REFUTED;
+        else result.outcome=PROVED;
+    }
+    if (result.detail) snprintf(qa_rc_answer,sizeof qa_rc_answer,"%s",result.detail);
+    *v=result;v->detail=result.detail?qa_rc_answer:NULL;v->certificate=NULL;v->reason=qa_rc_uncertified;
+    v->method="by the affine recurrence closed form and its limit";
+    proof_reset();proof_add("The exact scalar identity $F(%c)=(%s)%c+(%s)$ holds on all real numbers. Induction on the declared recurrence gives $%c_n=%s$ for every $n\\ge%lld$. The scalar limit method applied to this closed form proves the reported conclusion. $\\Box$",r->state,slope,r->state,offset,r->name,closed,r->first);
+    v->proof=proof_text; return 1;
+}
+
+static int qa_recurrence_convergence(const char *formula,Verdict *v) {
+    QaRecurrence r; const char *why=NULL;
+    int read=qa_rc_read(formula,&r,&why);
+    if (!read) return 0;
+    *v=(Verdict){.outcome=NOT_PROVED,.method="by autonomous recurrence convergence"};
+    if (read<0) {
+        snprintf(qa_rc_reason,sizeof qa_rc_reason,"%s",why?why:"could not read the recurrence limit");
+        v->reason=qa_rc_reason;failure=syntax_error=NULL;return 1;
+    }
+    Range initial;
+    if (!qa_rc_constant(r.initial,&initial)) {v->reason="the initial value is not a verified finite real number";return 1;}
+    if (qa_rc_stationary(&r,v) || qa_rc_two_cycle(&r,v) || qa_rc_affine(&r,v)) return 1;
+    if (r.claim==LIMIT_VALUE && !qa_rc_fixed(&r,r.value)) {
+        v->reason="the proposed limit has not been verified as a defined fixed point; no convergence conclusion is asserted";return 1;
+    }
+    if (qa_rc_monotone(&r,v)) return 1;
+    /* Fair nested shells: each radius is tried at the origin and at the
+     * initial/candidate point, including half intervals. The user's budget,
+     * or integer endpoint representability, ends the search, not an exercise
+     * count or a preselected list of radii. One exact warm-up step is also
+     * available; it is a separate sound theorem, not observed convergence. */
+    char next[QA_RC_TEXT];Range next_range;
+    int warm=qa_rc_substitute(&r,r.initial,next,sizeof next)&&qa_rc_constant(next,&next_range);
+    char zero_expression[QA_RC_TEXT]; Range zero_range;
+    int zero_defined=qa_rc_substitute(&r,"0",zero_expression,sizeof zero_expression)&&qa_rc_constant(zero_expression,&zero_range);
+    for (unsigned long long radius=1;radius<=(unsigned long long)LLONG_MAX/4;radius*=2) {
+        for (int reciprocal=0;reciprocal<2;reciprocal++) for (int centered=0;centered<2;centered++) for (int half=0;half<3;half++) {
+            if (radius==1 && reciprocal) continue;
+            char radius_text[64];
+            if (reciprocal) snprintf(radius_text,sizeof radius_text,"\\frac{1}{%llu}",radius);
+            else snprintf(radius_text,sizeof radius_text,"%llu",radius);
+            if (!qa_work(1)) {v->reason="the configured search budget ended before a convergence theorem was established";return 1;}
+            char lo[2*QA_RC_TEXT],hi[2*QA_RC_TEXT],condition[4*QA_RC_TEXT];
+            const char *center=centered?(*r.value?r.value:r.initial):"0";
+            if (half==1) snprintf(lo,sizeof lo,"%s",center);
+            else snprintf(lo,sizeof lo,"(%s)-(%s)",center,radius_text);
+            if (half==2) snprintf(hi,sizeof hi,"%s",center);
+            else snprintf(hi,sizeof hi,"(%s)+(%s)",center,radius_text);
+            Range hull;double q;
+            /* Derivative bound is cheap and rejects expansive maps before
+             * expensive invariant queries, without changing proof conditions. */
+            Range l,h;
+            if (!qa_rc_constant(lo,&l)||!qa_rc_constant(hi,&h)) continue;
+            /* A candidate containing zero cannot be used when even the
+             * constant evaluation F(0) remains undefined or unverified. */
+            if (!zero_defined && l.high<=0 && h.low>=0) continue;
+            int initial_possible=initial.high>=l.low && initial.low<=h.high;
+            int warm_possible=warm && next_range.high>=l.low && next_range.low<=h.high;
+            if (!initial_possible && !warm_possible) continue;
+            if (!qa_rc_contracts(&r,lo,hi,(Range){l.low,h.high},&q)) continue;
+            for (int w=0;w<=warm;w++) {
+                const char *start=w?next:r.initial;
+                if (!qa_rc_interval(&r,start,lo,hi,condition,sizeof condition,&hull)) continue;
+                if (*r.value) {
+                    char claim[3*QA_RC_TEXT];snprintf(claim,sizeof claim,"(%s)\\le(%s)\\land(%s)\\le(%s)",lo,r.value,r.value,hi);
+                    if (!qa_rc_question(r.state,NULL,claim)) continue;
+                }
+                qa_rc_finish(&r,v,lo,hi,0,q,start,w);return 1;
+            }
+        }
+        if (radius>(unsigned long long)LLONG_MAX/8) break;
+    }
+    v->reason="no invariant monotone or contractive interval was established within the representable search shells";
+    return 1;
+}
+/* --- Fine integrazione: recurrence_convergence.h --- */
 static Verdict prove_core_body(const Item *item) {
     lq_trace_clear();
     lst_trace_clear();
@@ -223958,6 +227539,9 @@ static Verdict prove_core_body(const Item *item) {
     sm_last_proof.count = 0;
     sa_last_proof.count = 0;
     if (!stack_guard) {
+        Verdict recurrence_convergence;
+        if (qa_recurrence_convergence(formula, &recurrence_convergence))
+            return nfd_route("recurrence convergence", "an autonomous recurrence with its initial value and a limit request", recurrence_convergence);
         Verdict algebraic_value;
         if (prove_exact_algebraic(formula,&algebraic_value)) return nfd_route("exact algebraic arithmetic (chapter 198)","closed algebraic values, independent square classes and checked radical branches",algebraic_value);
 
@@ -226148,6 +229732,10 @@ static void *cp_room(void *vector, int count, int *room, size_t size) {
 /* 1 se la ricerca della radice ha speso il suo budget (200a-1); la prima
  * volta lo annota in cp.stopped. */
 static int cp_exhausted(void) {
+    if (!qa_work(1)) { cp.stopped = 1; return 1; }
+    /* An explicit shared budget replaces, rather than nests under, the
+     * historical compositional allowance. */
+    if (qa_search_limit && qa_depth && cp_budget >= qa_search_limit) return 0;
     if (work_units - cp.start + cp.charged < cp_budget) return 0;
     cp.stopped = 1;
     return 1;
@@ -227094,7 +230682,67 @@ static char *cp_derivative_tree(const char *certificate) {
     return out;
 }
 
+/* Closed metric statements enter the common proof language as opaque
+ * propositions. Encode the complete typed header (not a hash): the glue
+ * may combine these propositions logically, but may not rewrite inside
+ * their types, assumptions or quantifiers. The independent checker binds
+ * the exact same bytes to the checked metric child. */
+static char *cp_metric_claim_tree(const char *child) {
+    const char prefix[] = "certificate metric\n";
+    if (strncmp(child,prefix,sizeof prefix-1)) return NULL;
+    const char *head = child+sizeof prefix-1, *claim = strchr(head,'\n');
+    if (!claim) return NULL;
+    claim++;
+    if (strncmp(head,"head forall\n",12) && strncmp(head,"head exists\n",12)) return NULL;
+    int holds = !strncmp(claim,"claim holds\n",12);
+    if (!holds && strncmp(claim,"claim fails\n",12)) return NULL;
+    const char *sorts = claim+12, *q = sorts;
+    while (!strncmp(q,"sort ",5)) { q = strchr(q,'\n'); if (!q) return NULL; q++; }
+    if (strncmp(q,"statement ",10)) return NULL;
+    const char *end = strchr(q,'\n');
+    if (!end) return NULL;
+    end++;
+    size_t a = (size_t)(claim-head), b = (size_t)(end-sorts);
+    if (a+b > 256u*1024u) return NULL;
+    char *hex = malloc(2*(a+b)+1);
+    if (!hex) return NULL;
+    static const char digits[] = "0123456789abcdef";
+    for (size_t i = 0; i < a+b; i++) {
+        unsigned char c = (unsigned char)(i<a ? head[i] : sorts[i-a]);
+        hex[2*i] = digits[c>>4]; hex[2*i+1] = digits[c&15];
+    }
+    hex[2*(a+b)] = 0;
+    char *tree = cp_format(holds ? "(metric %s)" : "(not (metric %s))",hex);
+    free(hex);
+    return tree;
+}
+
+static CpWriter *cp_metric_writer;
+static void cp_metric_put(const char *format, ...) {
+    va_list args;
+    va_start(args,format);
+    cp_vwrite(cp_metric_writer,format,args);
+    va_end(args);
+}
+static char *cp_metric_text_tree(const char *text) {
+    MtStatement st;
+    const char *saved_failure = failure;
+    mt_clear_memos();
+    int ok = mt_read(text,&st);
+    CpWriter w = {0};
+    if (ok) {
+        cp_metric_writer = &w;
+        mt_write_header(st.exists,1,st.body,cp_metric_put);
+        cp_metric_writer = NULL;
+    }
+    char *tree = ok && !w.failed && w.text ? cp_metric_claim_tree(w.text) : NULL;
+    free(w.text);
+    failure = saved_failure;
+    return tree;
+}
+
 static char *cp_lemma_tree(const char *certificate) {
+    if (!strncmp(certificate,"certificate metric\n",19)) return cp_metric_claim_tree(certificate);
     char *v = cp_entry(certificate, "variable"), *out = NULL;
     if (!strncmp(certificate, "certificate signs\n", 18)) {
         char *domain = cp_entry(certificate, "domain"), *condition = cp_entry(certificate, "condition"), *claim = cp_entry(certificate, "claim");
@@ -227686,6 +231334,7 @@ static const struct { const char *name, *head; const char *forbidden[3]; } cp_me
 
 /* Ritorna 1 se text sta in una delle famiglie dichiarate. */
 static int cp_in_method_family(const char *text) {
+    if (uses_metric_spaces(text)) return 1;
     const char *p = text;
     for (;;) {
         while (*p == ' ') p++;
@@ -228786,6 +232435,10 @@ done:
  * numbers. Riempie trees[] (posseduti da chi chiama), senza doppioni;
  * ritorna quanti. */
 static int cp_text_trees(const char *text, char **trees) {
+    if (uses_metric_spaces(text)) {
+        char *metric = cp_metric_text_tree(text);
+        if (metric) { trees[0] = metric; return 1; }
+    }
     int count = 0;
     char x = 0, *point = NULL, *function = NULL, *value = NULL;
     if (cp_read_limit(text, &x, &point, &function, &value)) {
@@ -230733,6 +234386,11 @@ static Verdict cp_entry_dispatch(const char *text) { return prove(text, 'n', 0, 
 #define CP_BIT(a) (1u << (a))
 
 static const CpContract cp_contracts[] = {
+    {"metric", "metric tableaux and typed witnesses (chapters 165-168)",
+     CP_BIT(CP_ASK_PROVE), {"\\mathbf{Met}", "\\mathbf{Vec}", "\\mathbf{Nrm}", NULL}, {NULL},
+     "typed spaces and total maps", "the assumptions of the metric statement; classical countable choice",
+     CP_GIVES_PROPERTY | CP_GIVES_COUNTEREXAMPLE, 2, "metric",
+     {{prove_metric, NULL}}},
     {"signs", "sign tables and polynomial positivity (chapters 12 and 18)",
      CP_BIT(CP_ASK_PROVE) | CP_BIT(CP_ASK_SOLVE) | CP_BIT(CP_ASK_BOUND), {NULL}, {"\\int", "\\lim", "\\operatorname", NULL},
      "letters over the reals or the integers", "a comparison holds where its sides are defined",
@@ -231993,22 +235651,33 @@ static long cp_edge_cost(int g, int e, int depth) {
  * nodo è segnato prima di seguire il suo alias, così un giro di alias vale
  * infinito. */
 static long cp_cost(int g, int depth) {
-    int state = cp_state(g);
-    if (state == CP_SOLVED) return 0;
-    if (state != CP_OPEN || depth > CP_DEPTH) return CP_INFINITE;
-    CpNode *n = &cp_graph.node[g];
-    if (n->stamp == cp_graph.stamp) return n->cost;
-    n->stamp = cp_graph.stamp;
-    n->cost = CP_INFINITE;
+    (void)depth;
+    int first = g, visited = 0;
     long cost = CP_INFINITE;
-    if (n->alias >= 0) cost = cp_cost(n->alias, depth + 1);
-    else {
-        /* 216a. I pezzi che restano, uno almeno; senza pezzi, con i metodi
-         * ancora da chiedere, la loro chiamata. */
+    /* Alias chains are a graph walk, not a C recursion. Their length is
+     * bounded by available graph storage/work, not CP_DEPTH. */
+    for (;;) {
+        if (!qa_work(1)) { cp.stopped = 1; break; }
+        int state = cp_state(g);
+        if (state == CP_SOLVED) { cost = 0; break; }
+        if (state != CP_OPEN) break;
+        CpNode *n = &cp_graph.node[g];
+        if (n->stamp == cp_graph.stamp) { cost = n->cost; break; }
+        n->stamp = cp_graph.stamp;
+        n->cost = CP_INFINITE;
+        visited++;
+        if (n->alias >= 0) { g = n->alias; continue; }
         int pieces = cp_pieces(cp.goal[g].text);
         cost = !pieces && !n->methods_done ? cp_method_cost(g) : (long)CP_UNIT * (pieces > 1 ? pieces : 1);
+        break;
     }
-    cp_graph.node[g].cost = cost;
+    g = first;
+    for (int i = 0; i < visited; i++) {
+        CpNode *n = &cp_graph.node[g];
+        n->cost = cost;
+        if (n->alias < 0) break;
+        g = n->alias;
+    }
     return cost;
 }
 
@@ -232057,6 +235726,7 @@ static void cp_settle(void) {
     for (int changed = 1; changed;) {
         changed = 0;
         for (int g = 0; g < cp.goals; g++) {
+            if (!qa_work(1)) { cp.stopped = 1; return; }
             if (!cp_node_room(g) || cp_state(g) != CP_OPEN) continue;
             if (!cp_graph.node[g].born) {
                 cp_born(g);
@@ -232118,6 +235788,7 @@ static int cp_select(int *leaf, int *edge) {
     int *path = NULL, depth = 0, room = 0;
     *leaf = CP_LEAF_NONE, *edge = -1;
     for (;;) {
+        if (!qa_work(1)) { cp.stopped = 1; found = -2; break; }
         int *grown = cp_room(path, depth, &room, sizeof *path);
         if (!grown) { found = -2; break; }
         path = grown;
@@ -232490,23 +236161,54 @@ static void cp_budget_reason(Verdict *v) {
     v->reason = reason;
 }
 
+/* Keep a conclusive direct result while searching for its certificate.
+ * Solver calls reuse the arena and static text buffers; copies are atomic
+ * and owned until the next composition attempt. */
+static int qa_cp_keep_result(Verdict *v) {
+    static char *kept[6];
+    const char *fields[6] = {v->reason, v->detail, v->proof, v->method, v->note, v->certificate};
+    char *owned[6] = {0};
+    for (int j = 0; j < 6; ++j) {
+        if (fields[j] && !limit_keep(&owned[j], fields[j])) {
+            for (int k = 0; k < 6; ++k) free(owned[k]);
+            return 0;
+        }
+    }
+    for (int j = 0; j < 6; ++j) { free(kept[j]); kept[j] = owned[j]; }
+    v->reason = kept[0]; v->detail = kept[1]; v->proof = kept[2];
+    v->method = kept[3]; v->note = kept[4]; v->certificate = kept[5];
+    return 1;
+}
+
+/* Restoring execution state may use a smaller/legacy search horizon. A
+ * failed certificate attempt cannot discard a completed direct result.
+ * A newly completed, checked result still has precedence. */
+static void qa_cp_preserve_conclusion(Verdict *again, const Verdict *direct) {
+    int had = direct->outcome == PROVED || direct->outcome == REFUTED || direct->outcome == SOLVED;
+    int checked = again->certificate &&
+                  (again->outcome == PROVED || again->outcome == REFUTED || again->outcome == SOLVED);
+    if (had && !checked) *again = *direct;
+}
+
 static int cp_compose_statement(const Item *item, Verdict *verdict) {
     static char *kept[5];
     cp_last_stopped = 0;
-    /* Una richiesta risolta senza certificato è risolta a metà, e così un
-     * esiste deciso senza certificato: la ricerca prova a darle soluzioni
-     * certificate (209a, 209b), a lui un testimone o una smentita (209c). */
+    /* Conclusive direct proofs without a certificate may still acquire
+     * one by composition. This includes newly implemented mathematical
+     * families as well as requests and existential claims. */
     int uncertified = !verdict->certificate && item->formula &&
-                      ((verdict->outcome == SOLVED && cp_begins(item->formula, "\\{")) ||
-                       ((verdict->outcome == PROVED || verdict->outcome == REFUTED) && cp_begins(item->formula, "\\exists")));
+                      (verdict->outcome == PROVED ||
+                       (verdict->outcome == SOLVED && cp_begins(item->formula, "\\{")) ||
+                       (verdict->outcome == REFUTED && cp_begins(item->formula, "\\exists")));
     if (cp_active || cp_configuration == 'A' || item->conditional || item->has_base || !item->formula ||
         (verdict->outcome != NOT_PROVED && verdict->outcome != UNSUPPORTED && !uncertified) || !cp_promising(item->formula))
         return 0;
+    if (uncertified && !qa_cp_keep_result(verdict)) return 0;
     cp_active = 1;
     cp_clear();
     long contract_calls = cp_asked.calls;
     int fact = -1;
-    if (cp_configuration == 'C' || cp_configuration == 'D') fact = cp_and_or_search(item->formula);
+    if (cp_configuration == 'C' || cp_configuration == 'D' || qa_search_limit) fact = cp_and_or_search(item->formula);
     else
         for (int round = 1; round <= CP_ROUNDS && fact < 0 && !cp_exhausted(); round++) {
             fact = cp_prove_goal(item->formula, 0, round, 0);
@@ -232584,7 +236286,23 @@ static void cp_certify(Verdict *again, const Verdict *composed) {
 }
 
 /* Dimostra una formula senza ulteriori condizioni sui parametri. */
+static void qa_budget_verdict(Verdict *v) {
+    if (!qa_stopped || qa_depth != 1 ||
+        (v->outcome != NOT_PROVED && v->outcome != UNSUPPORTED)) return;
+    static char reason[4096];
+    char before[3600];
+    const char *shown = nfd_display_reason(v);
+    snprintf(before, sizeof before, "%s", shown ? shown : "not decided");
+    snprintf(reason, sizeof reason,
+             "%s; shared search budget exhausted (%llu of %llu work units, --search-work); no mathematical conclusion follows from exhaustion",
+             before, qa_budget_used(), qa_search_limit);
+    v->outcome = NOT_PROVED;
+    v->reason = reason;
+    if (shown && shown == v->note) v->note = NULL;
+}
+
 static Verdict prove(const char *formula, int variable, int has_base, long long base) {
+    qa_budget_enter();
     Item item={.formula=formula,.variable=variable,.has_base=has_base,.base=base};
     /* 64a-1: al livello più esterno un UNSUPPORTED finale lascia il posto
      * al risultato parziale certificato delle partizioni trascendenti della
@@ -232599,11 +236317,18 @@ static Verdict prove(const char *formula, int variable, int has_base, long long 
     int composed = !depth && !nf_dispatch_depth ? cp_compose_statement(&item, &v) : 0;
     if (composed < 0 || composed == 2) {
         Verdict found = v;
+        int composition_stopped = cp_last_stopped;
         cp_total.redone++;
+        qa_restoring++;
         cp_active = 1; v = prove(formula, variable, has_base, base); cp_active = 0;
+        qa_restoring--;
+        cp_last_stopped = composition_stopped;
         if (composed == 2) cp_certify(&v, &found);
+        else qa_cp_preserve_conclusion(&v, &found);
     }
-    if (composed <= 0 && cp_last_stopped) cp_budget_reason(&v);
+    if (composed <= 0 && cp_last_stopped && !qa_stopped) cp_budget_reason(&v);
+    qa_budget_verdict(&v);
+    qa_budget_leave();
     return v;
 }
 
@@ -232816,7 +236541,7 @@ static void statement_link(Verdict *v, const char *formula) {
     free(text);
 }
 
-static Verdict prove_item(const char *item, const char *end) {
+static Verdict qa_prove_item_body(const char *item, const char *end) {
     Item statement;
     const char *problem = read_item(item, end, &statement);
     if (problem) {
@@ -232837,11 +236562,16 @@ static Verdict prove_item(const char *item, const char *end) {
     int composed = cp_compose_statement(&statement, &verdict);
     if (composed < 0 || composed == 2) {
         Verdict found = verdict;
+        int composition_stopped = cp_last_stopped;
         cp_total.redone++;
+        qa_restoring++;
         cp_active = 1; verdict = prove_with_context(&statement); cp_active = 0;
+        qa_restoring--;
+        cp_last_stopped = composition_stopped;
         if (composed == 2) cp_certify(&verdict, &found);
+        else qa_cp_preserve_conclusion(&verdict, &found);
     }
-    if (composed <= 0 && cp_last_stopped) cp_budget_reason(&verdict);
+    if (composed <= 0 && cp_last_stopped && !qa_stopped) cp_budget_reason(&verdict);
     domain_answers.ready = 0;
 
     /* Le ipotesi di una ricorrenza che il programma non usa (21b). */
@@ -232849,6 +236579,14 @@ static Verdict prove_item(const char *item, const char *end) {
     /* 207a. Il certificato legato all'enunciato com'è scritto. */
     statement_link(&verdict, statement.formula);
     return hint_verdict(verdict, statement.formula, statement.formula + strlen(statement.formula));
+}
+
+static Verdict prove_item(const char *item, const char *end) {
+    qa_budget_enter();
+    Verdict verdict = qa_prove_item_body(item, end);
+    qa_budget_verdict(&verdict);
+    qa_budget_leave();
+    return verdict;
 }
 
 /* =============================================================================
@@ -240021,6 +243759,7 @@ static void measure_header(const char *input) {
     fprintf(measures_file, "{\"record\":\"header\",\"schema\":\"quaerens-search-measures\",\"version\":1,\"configuration\":\"%c\",\"input\":",
             cp_configuration);
     measure_string(input);
+    if (qa_search_limit) fprintf(measures_file, ",\"search_work_limit\":%llu,\"budget_mode\":\"cooperative\"", qa_search_limit);
     fputs("}\n", measures_file);
 }
 
@@ -240033,7 +243772,7 @@ static void measure_item(const MeasureMark *mark, int item, const Verdict *v) {
     fprintf(measures_file,
             "{\"record\":\"item\",\"item\":%d,\"outcome\":\"%s\",\"certificate\":%d,\"composed\":%d,\"work\":%llu,"
             "\"dispatches\":%ld,\"goals\":%ld,\"expanded\":%ld,\"memo\":%ld,\"methods\":%ld,\"requests\":%ld,"
-            "\"conjectures\":%ld,\"pruned\":%ld,\"dead\":%ld,\"cycles\":%ld,\"budget\":%ld,\"steps\":%ld,\"reused\":%ld}\n",
+            "\"conjectures\":%ld,\"pruned\":%ld,\"dead\":%ld,\"cycles\":%ld,\"budget\":%ld,\"steps\":%ld,\"reused\":%ld",
             item, outcome[v->outcome], v->certificate != NULL, composed, work_units - mark->work, 1 + b->redone - a->redone,
             b->goals - a->goals, b->expanded - a->expanded, b->memo - a->memo,
             b->calls[CP_TOOL_METHODS] - a->calls[CP_TOOL_METHODS], b->calls[CP_TOOL_REQUEST] - a->calls[CP_TOOL_REQUEST],
@@ -240042,6 +243781,10 @@ static void measure_item(const MeasureMark *mark, int item, const Verdict *v) {
                 (a->family + a->point + a->retry + a->dominated + a->duplicate + a->measure + a->stronger),
             b->dead - a->dead, b->cycles - a->cycles,
             b->budget - a->budget, b->steps - a->steps, b->reused - a->reused);
+    if (qa_last_limit) fprintf(measures_file,
+        ",\"search_work_limit\":%llu,\"search_work_used\":%llu,\"search_budget_exhausted\":%s",
+        qa_last_limit, qa_last_used, qa_last_stopped ? "true" : "false");
+    fputs("}\n", measures_file);
 }
 
 /* #############################################################################
@@ -274349,6 +278092,21 @@ int main(int argc, char **argv) {
         return quaerens_cs_main(argc - 1, argv + 1);
     }
     engine_init();
+    if (argc == 2 && !strcmp(argv[1], "--help")) {
+        puts("Quaerens Math - mathematical statements in LaTeX");
+        puts("Usage: quaerens [options] input.tex [more.tex ...]");
+        puts("Without arguments: read one statement from standard input.");
+        puts("  --search-work N       common work budget per statement (positive integer)");
+        puts("  --search-measures F   deterministic JSONL work and exhaustion report");
+        puts("  --stack-budget N      working stack allowance in bytes");
+        puts("  --composition A|B|C|D  direct / legacy / AND-OR / planned AND-OR");
+        puts("  --certificates F      write independently checkable certificates when available");
+        puts("  --proofs F            write the proof document");
+        puts("An explicit --search-work uses budget-driven AND-OR search also with B.");
+        puts("Work counts allocations and charged visits; an in-flight exact operation can overshoot.");
+        puts("Exhaustion means not proved, never mathematical falsity or nonexistence.");
+        return 0;
+    }
 
     /* Senza argomenti: un solo enunciato da stdin, con la sua dimostrazione. */
     if (argc < 2) {
@@ -274423,7 +278181,8 @@ int main(int argc, char **argv) {
         if (strcmp(argv[first], "--model-work") == 0 || strcmp(argv[first], "--model-memory") == 0 ||
             strcmp(argv[first], "--stack-budget") == 0 || strcmp(argv[first], "--model-steps") == 0 || strcmp(argv[first], "--verification-work") == 0 || strcmp(argv[first], "--saturation-work") == 0 ||
             strcmp(argv[first], "--saturation-memory") == 0 || strcmp(argv[first], "--telescoping-work") == 0 ||
-            strcmp(argv[first], "--instance-work") == 0 || strcmp(argv[first], "--composition-work") == 0) {
+            strcmp(argv[first], "--instance-work") == 0 || strcmp(argv[first], "--composition-work") == 0 ||
+            strcmp(argv[first], "--search-work") == 0) {
             unsigned long long budget;
             int stack = strcmp(argv[first], "--stack-budget") == 0;
             int memory = stack || strcmp(argv[first], "--model-memory") == 0 || strcmp(argv[first], "--saturation-memory") == 0;
@@ -274431,7 +278190,15 @@ int main(int argc, char **argv) {
             if (!read_model_budget(argv[first + 1], &budget) || (memory && budget > (size_t)-1) || (steps && budget >= LLONG_MAX)) {
                 printf("ERROR: positive budget not representable: %s\n", argv[first + 1]); return 1;
             }
-            if (stack) stack_budget = (size_t)budget;
+            if (strcmp(argv[first], "--search-work") == 0) {
+                qa_search_limit = budget;
+                /* Existing per-method gates cannot silently stop earlier than
+                 * the requested common allowance. They remain independently
+                 * adjustable by subsequent legacy options. */
+                model_work_limit = saturation_work_limit = instance_work_limit = budget;
+                verification_work_limit = telescoping_work_limit = cp_budget = budget;
+            }
+            else if (stack) stack_budget = (size_t)budget;
             else if (strcmp(argv[first], "--saturation-memory") == 0) saturation_memory_limit = (size_t)budget;
             else if (strcmp(argv[first], "--saturation-work") == 0) saturation_work_limit = budget;
             else if (memory) model_memory_limit = (size_t)budget;

@@ -87,13 +87,14 @@ build/dispatch_bench build/weight_budget build/requant: build/%: tools/%.c | $(G
 # documents (its INSTRUCTION.md, section 1). Not part of `all`, so that q4
 # builds without the parent project; without them the tool is not offered.
 QUAERENS ?= ..
+QUAERENS_SRC := $(if $(wildcard $(QUAERENS)/quaerens/main.c),$(QUAERENS)/quaerens,$(QUAERENS))
 quaerens: build/mathresearcher build/checker build/INSTRUCTION.md
 
-build/mathresearcher: $(wildcard $(QUAERENS)/*.c)
+build/mathresearcher: $(QUAERENS_SRC)/main.c $(QUAERENS_SRC)/checker.c $(wildcard $(QUAERENS_SRC)/*.h)
 	@mkdir -p build
-	$(CC) -std=c11 -O2 -o $@ $(QUAERENS)/main.c
+	$(CC) -std=c11 -O2 -o $@ $<
 
-build/checker: $(QUAERENS)/checker.c
+build/checker: $(QUAERENS_SRC)/checker.c
 	@mkdir -p build
 	$(CC) -std=c11 -O2 -o $@ $<
 

@@ -1016,6 +1016,11 @@
  *       le n-uple di testimoni)
  *   82. Quozienti e resti accanto alle mappe senza regola (82a la spina,
  *       82b le coppie, 82c le definizioni, 82d l'enunciato ridotto)
+ *  223. Quozienti e resti come mappe, anche di lettere legate dentro
+ *       l'enunciato e nella premessa (223a i nomi della riga division, 223b
+ *       la riscrittura e 223b-1 l'assorbimento dei resti, 223c le leggi
+ *       della divisione euclidea, 223d il certificato functions); dopo l'82,
+ *       con il controllo ck_quotients() dei due
  *   59. Geometria in coordinate (59a la traduzione, 59b i segni e le
  *       condizioni di esistenza, 59c le dimostrazioni, 59e le misure degli
  *       angoli, 59d il controesempio, 59f gli intervalli a virgola fissa,
@@ -10699,6 +10704,90 @@ static int ck_ha_family_truth(const CkNode *f, int row) {
     return 0;
 }
 
+/* 214x. LE FINESTRE: LA CONDIZIONE RISTRETTA A UN INTERVALLO
+ *
+ * "Per ogni x con 0 < x < pi, sin x > 0": il confronto 0 < x non è
+ * periodico, e la tabella in t non lo vede, perché t è la stessa in u e in
+ * u + 2 pi. Una finestra è un confronto x rel E o E rel x, con rel <, <=, =
+ * o neq ed E un angolo senza k come gli estremi delle famiglie (214f):
+ * c_a arctan(rho) + c_p pi. Le soluzioni scritte di una condizione con le
+ * finestre, un numero finito di intervalli, sono fatte di finestre.
+ *
+ * IL GIRO. L'angolo u = g x del giro j è u_0 + 2 pi j, con u_0 in (-pi, pi]
+ * (la riga della tabella, o ck_row_count per u_0 = pi). L'estremo g E ha il
+ * suo giro m e la sua posizione nel giro, come in 214f (ck_ha_position()
+ * con k = 0). Allora u - g E ha il segno di j - m se j != m: due angoli di
+ * (-pi, pi] differiscono di meno di 2 pi; e nel giro m quello del confronto
+ * delle posizioni, perché nel giro u e t = tan(u/2) crescono insieme ((b) in
+ * testa al capitolo). g > 0 non cambia il verso.
+ *
+ * I GIRI DA LEGGERE. Siano m_min e m_max il giro più basso e il più alto
+ * degli estremi delle finestre. In un giro j < m_min - 1 ogni finestra ha
+ * il valore che ha in m_min - 1 (il segno di j - m è -1 per tutte), e così
+ * oltre m_max + 1; il resto della condizione e le famiglie hanno il periodo
+ * del giro ((a) in testa, 214f). Quindi la verità della condizione, e delle
+ * soluzioni scritte, in ogni x reale è quella di una riga di uno dei giri da
+ * m_min - 1 a m_max + 1: si leggono tutti, al più CK_HA_WINDOW_TURNS.
+ * Senza finestre il giro letto è solo lo 0, come prima.
+ *
+ * LE VERITÀ DICHIARATE. Le righe della tabella e la voce pi dicono la
+ * verità della condizione nel giro 0, anche con le finestre: si controlla
+ * lì. Ciò che il certificato afferma (forall, exists, solve) si controlla
+ * in tutti i giri letti. */
+#define CK_HA_WINDOWS 32        /* finestre nella condizione e nelle soluzioni */
+#define CK_HA_WINDOW_TURNS 64   /* giri letti con le finestre */
+
+/* Una finestra: il confronto, l'estremo letto come in 214f, e il giro e la
+ * posizione dell'estremo. */
+typedef struct {
+    const CkNode *node;
+    CkHaBound bound;
+    long long turn;
+    int place;
+} CkHaWindow;
+
+static _Thread_local CkHaWindow ck_ha_window[CK_HA_WINDOWS];
+static _Thread_local int ck_ha_windows;
+
+/* Il giro in corso, letto da ck_ha_truth() per le finestre. */
+static _Thread_local long long ck_ha_turn;
+
+/* Ritorna 1 se c è un confronto con la variabile sola da una parte e
+ * dall'altra un angolo senza k e senza la variabile: una finestra. */
+static int ck_ha_is_window(const CkNode *c) {
+    if (c->kind != CK_LESS && c->kind != CK_LESS_EQ && c->kind != CK_EQ && c->kind != CK_NEQ) return 0;
+    int left = c->a->kind == CK_LETTER && c->a->name == ck_ha_x, right = c->b->kind == CK_LETTER && c->b->name == ck_ha_x;
+    CkHaForm form;
+    return left != right && ck_ha_form(left ? c->b : c->a, 0, &form) && ck_num_is_zero(form.one) && ck_num_is_zero(form.kay);
+}
+
+/* 214x. Legge la finestra c: il suo estremo (ck_ha_bound_add(), senza k),
+ * poi il giro e la posizione. */
+static void ck_ha_window_add(const CkNode *c) {
+    if (ck_ha_windows == CK_HA_WINDOWS) { ck_unsupported("too many windows for the half-angle checker"); return; }
+    int before = ck_ha_bounds;
+    ck_ha_bound_add(c, 0);
+    if (ck_status != CK_ACCEPTED) return;
+    CkHaWindow *w = &ck_ha_window[ck_ha_windows++];
+    w->node = c;
+    w->bound = ck_ha_bound[before];
+    ck_ha_bounds = before;
+    CkNum turn;
+    if (!ck_ha_position(&w->bound.end, 0, &turn, &w->place)) return;
+    __int128 whole = ck_num_top(turn);
+    if (!ck_num_is_int(turn) || whole > CK_HA_WINDOW_TURNS * 1024 || whole < -CK_HA_WINDOW_TURNS * 1024) {
+        ck_unsupported("a window with an endpoint too far for the half-angle checker");
+        return;
+    }
+    w->turn = (long long)whole;
+}
+
+/* La verità della finestra w nella riga row del giro ck_ha_turn. */
+static int ck_ha_window_truth(const CkHaWindow *w, int row) {
+    int side = ck_ha_turn != w->turn ? (ck_ha_turn > w->turn) - (ck_ha_turn < w->turn) : (row > w->place) - (row < w->place);
+    return ck_compared(w->bound.kind, w->bound.lower ? -side : side);
+}
+
 /* Ritorna la verità della formula f nella riga row (ck_row_count: u = pi). */
 static int ck_ha_truth(const CkNode *f, int row) {
     switch (f->kind) {
@@ -10710,6 +10799,8 @@ static int ck_ha_truth(const CkNode *f, int row) {
     case CK_EXISTS:  return ck_ha_family_truth(f, row);
     default:         break;
     }
+    for (int w = 0; w < ck_ha_windows; w++)
+        if (ck_ha_window[w].node == f) return ck_ha_window_truth(&ck_ha_window[w], row);
     for (int a = 0; a < ck_ha_atoms; a++)
         if (ck_ha_atom[a].node == f) return ck_ha_atom_truth(&ck_ha_atom[a], row);
     ck_reject("internal error: a comparison was not prepared");
@@ -10717,12 +10808,36 @@ static int ck_ha_truth(const CkNode *f, int row) {
 }
 
 /* Ritorna 1 se nella formula delle soluzioni scritte f ci sono solo
- * connettivi e famiglie: un confronto fuori da una famiglia non avrebbe il
- * periodo della condizione. */
+ * connettivi, famiglie e finestre (214x): un altro confronto fuori da una
+ * famiglia non avrebbe il periodo della condizione. */
 static int ck_ha_families_only(const CkNode *f) {
     if (f->kind == CK_EXISTS) return 1;
     if (f->kind == CK_AND || f->kind == CK_OR || f->kind == CK_NOT) return ck_ha_families_only(f->a) && (!f->b || ck_ha_families_only(f->b));
-    return 0;
+    return ck_ha_is_window(f);
+}
+
+/* 214x. Prepara i confronti della condizione f, fuori dalle famiglie: le
+ * finestre qui, gli altri con ck_ha_prepare_all() (214d). */
+static void ck_ha_condition_add(const CkNode *f) {
+    if (!f || ck_status != CK_ACCEPTED || f->kind == CK_EXISTS) return;
+    if (f->kind == CK_AND || f->kind == CK_OR || f->kind == CK_IMPLIES || f->kind == CK_IFF || f->kind == CK_NOT) {
+        ck_ha_condition_add(f->a);
+        ck_ha_condition_add(f->b);
+        return;
+    }
+    if (ck_ha_is_window(f)) ck_ha_window_add(f);
+    else ck_ha_prepare_all(f);
+}
+
+/* 214x. Legge le finestre delle soluzioni scritte f, fuori dalle famiglie. */
+static void ck_ha_windows_add(const CkNode *f) {
+    if (!f || ck_status != CK_ACCEPTED || f->kind == CK_EXISTS) return;
+    if (f->kind == CK_AND || f->kind == CK_OR || f->kind == CK_NOT) {
+        ck_ha_windows_add(f->a);
+        ck_ha_windows_add(f->b);
+        return;
+    }
+    ck_ha_window_add(f);
 }
 
 /* 214g. LA LETTURA DEL CERTIFICATO E IL VERDETTO */
@@ -10738,7 +10853,8 @@ static const CkNode *ck_half_angle(int *claim, int *claimed) {
     *claim = -1;
     *claimed = 0;
     ck_sign_var = -1;
-    ck_ha_atoms = ck_ha_bounds = ck_ha_pieces = ck_ha_families = 0;
+    ck_ha_atoms = ck_ha_bounds = ck_ha_pieces = ck_ha_families = ck_ha_windows = 0;
+    ck_ha_turn = 0;
 
     /* La variabile, la lettera della tabella, g. */
     ck_next_line();
@@ -10782,16 +10898,26 @@ static const CkNode *ck_half_angle(int *claim, int *claimed) {
     at_pi = ck_read_truth();
     if (ck_status != CK_ACCEPTED) return NULL;
 
-    /* La tabella in t (12e), poi i confronti (214d) e le famiglie (214f). */
+    /* La tabella in t (12e), poi i confronti (214d), le finestre (214x) e
+     * le famiglie (214f). */
     ck_table_rows();
-    ck_ha_prepare_all(condition);
+    ck_ha_condition_add(condition);
+    if (written) ck_ha_windows_add(written);
     ck_ha_families_add(condition);
     if (written) ck_ha_families_add(written);
     ck_ha_cover();
     if (ck_status != CK_ACCEPTED) return NULL;
 
-    /* Le righe, poi u = pi; e il verdetto. */
-    int all = 1, some = 0, same = 1;
+    /* 214x. I giri da leggere: da m_min - 1 a m_max + 1, o solo lo 0. */
+    long long first = 0, last = 0;
+    for (int w = 0; w < ck_ha_windows; w++) {
+        if (!w || ck_ha_window[w].turn - 1 < first) first = ck_ha_window[w].turn - 1;
+        if (!w || ck_ha_window[w].turn + 1 > last) last = ck_ha_window[w].turn + 1;
+    }
+    if (last - first >= CK_HA_WINDOW_TURNS) { ck_unsupported("windows that cover too many turns for the half-angle checker"); return NULL; }
+
+    /* Le righe, poi u = pi, nel giro 0 con le verità dichiarate; e in ogni
+     * giro letto ciò che si afferma. */
     for (int row = 0; row <= ck_row_count && ck_status == CK_ACCEPTED; row++) {
         int truth = ck_ha_truth(condition, row), declared = row < ck_row_count ? ck_rows[row].claimed : at_pi;
         if (ck_status != CK_ACCEPTED) return NULL;
@@ -10799,10 +10925,16 @@ static const CkNode *ck_half_angle(int *claim, int *claimed) {
             ck_reject(row < ck_row_count ? "in a row the condition does not have the declared truth value" : "at u = pi the condition does not have the declared truth value");
             return NULL;
         }
-        all = all && truth;
-        some = some || truth;
-        if (*claim == 2) same = same && truth == (written ? ck_ha_truth(written, row) : everywhere);
     }
+    int all = 1, some = 0, same = 1;
+    for (ck_ha_turn = first; ck_ha_turn <= last && ck_status == CK_ACCEPTED; ck_ha_turn++)
+        for (int row = 0; row <= ck_row_count && ck_status == CK_ACCEPTED; row++) {
+            int truth = ck_ha_truth(condition, row);
+            all = all && truth;
+            some = some || truth;
+            if (*claim == 2) same = same && truth == (written ? ck_ha_truth(written, row) : everywhere);
+        }
+    ck_ha_turn = 0;
     if (ck_status != CK_ACCEPTED) return NULL;
     if (*claim == 0 ? all != *claimed : *claim == 1 ? some != *claimed : !same) ck_reject("the table does not give what the certificate claims");
     return condition;
@@ -47947,7 +48079,7 @@ static int ck_pv_box(const CkPv *v, CkIv *out, long long bits) {
 
 /* Il valore di node nel punto, con bits bit negli intervalli. */
 static CkPv ck_pv_eval(const CkNode *node, long long bits) {
-    CkPv out = {3, ck_num_int(0), {0}}, a, b;
+    CkPv out = {.state=3, .exact=ck_num_int(0)}, a, b;
     CkIv x, y;
     long long k = 0;
     if (ck_status != CK_ACCEPTED) return out;
@@ -58254,6 +58386,12 @@ static int ck_ms_line_is(const char *p, const char *word) {
 typedef struct {
     int numbers;
     const char *copied, *copied_end, *body, *end;
+    /* 223: la fine delle voci map, i nomi che dichiarano, le ipotesi lette,
+     * e i due nomi della riga division (0 se manca, solo con quotients). */
+    const char *maps_end;
+    int map_name[64], map_names;
+    CkMsNode *hypothesis[CK_MS_SPINE];
+    int hypotheses, division[2];
     CkMsNode *statement;
     CkMsNode *witness[CK_WI_NODES][CK_WI_TERMS];
     int terms[CK_WI_NODES], witnesses;
@@ -58300,13 +58438,17 @@ static void ck_ms_header(const char **text, CkMsHeader *h, const char *kind) {
         if (name < 0 || (name > 255 && arity != 2) || ck_ms_maps == 64) { ck_ms_fail(CK_REJECTED, "malformed certificate: a map entry"); break; }
         if (name < 256) ck_ms_used[name] = 1;
         if (arity == 1) ck_ms_map[ck_ms_maps++] = (int)name;
+        h->map_name[h->map_names++] = (int)name;
     }
+    h->maps_end = p;
     for (; !ck_ms_problem && ck_ms_line_is(p, "hypothesis"); p = ck_ms_line_end(p)) {
         const char *q = p + strspn(p, " \t") + 10;
         CkMsNode *hyp = ck_ms_read(&q);
         if (hyp && (ck_ms_contains(hyp, "mset") || ck_ms_contains(hyp, "fun") || ck_ms_contains(hyp, "store")))
             ck_ms_fail(CK_REJECTED, "a hypothesis entry has a multiset");
         if (h->numbers) ck_ms_fail(CK_REJECTED, "a certificate with a numbers proof has no hypothesis entries");
+        if (h->hypotheses == CK_MS_SPINE) ck_ms_fail(CK_UNSUPPORTED, "too many hypotheses for the checker");
+        else h->hypothesis[h->hypotheses++] = hyp;
         ck_ms_mark(hyp);
     }
     if (!h->numbers) h->copied_end = p;
@@ -58327,6 +58469,22 @@ static void ck_ms_header(const char **text, CkMsHeader *h, const char *kind) {
             while (*q == ' ' || *q == '\t') q++;
         }
         if (!h->terms[k]) ck_ms_fail(CK_REJECTED, "a witness entry without terms");
+    }
+
+    /* 223a. La riga division, al più una, solo nei certificati quotients:
+     * due nomi, letti qui e controllati da ck_qm_check(). */
+    if (!strcmp(kind, "quotients") && !ck_ms_problem && ck_ms_line_is(p, "division")) {
+        const char *q = p + strspn(p, " \t") + 8;
+        for (int k = 0; k < 2; k++) {
+            char *after;
+            long name = strtol(q, &after, 10);
+            if (after == q || name <= 255 || name > 1000000) { ck_ms_fail(CK_REJECTED, "malformed quotients certificate: the division entry"); break; }
+            h->division[k] = (int)name;
+            q = after;
+        }
+        while (*q == ' ' || *q == '\t' || *q == '\r') q++;
+        if (!ck_ms_problem && *q && *q != '\n') ck_ms_fail(CK_REJECTED, "malformed quotients certificate: the division entry");
+        p = ck_ms_line_end(p);
     }
 
     /* 155. La riga value, al più una, solo nei certificati multisets: v e
@@ -58694,6 +58852,11 @@ static CkAnswer ck_witnesses(const char **text, const char **why, long long step
  *      nuove con (set), poi (implies H (implies D T)), H le ipotesi
  *      riscritte unite da and, D le definizioni, T la tesi riscritta.
  *
+ * Con la riga division il certificato si controlla invece come nel
+ * capitolo 223, che segue: lì i quozienti possono nominare lettere legate
+ * dentro l'enunciato, e stare nelle voci hypothesis. Il controllo di tutti
+ * e due, ck_quotients(), sta in fondo al 223.
+ *
  * TEOREMA. Se R(S) è vero, S è vero.
  *
  * Perché. Si fissano le lettere della spina in un punto x, e a ogni coppia
@@ -58767,11 +58930,257 @@ static CkMsNode *ck_qu_rewrite(CkMsNode *n, CkMsNode **letter, int letters) {
     return ck_ms_is(n, "idiv") ? pair->term : pair->range;
 }
 
-/* Il controllo di un certificato quotients (vedi in testa al capitolo). */
+/* =============================================================================
+ * 223. QUOZIENTI E RESTI COME MAPPE: LE LETTERE LEGATE DENTRO L'ENUNCIATO
+ * ============================================================================
+ *
+ * A che cosa serve. Il capitolo 82 dà a ogni coppia (A, B) due lettere della
+ * spina, e respinge un quoziente che nomina una lettera legata dentro
+ * l'enunciato: il padre (j - 1) idiv 2 di j in "per ogni j, g((j - 1) idiv
+ * 2) <= g(j)" (uno heap), u((h + j) mod c) per ogni j in un buffer
+ * circolare, le regole delle funzioni che dividono, che stanno nella
+ * premessa ("per ogni x, y, G(y, x mod y) = G(x, y)"). Qui il quoziente e il
+ * resto si leggono come due mappe di due argomenti, di cui si sa solo la
+ * divisione euclidea (la teoria delle funzioni libere con un assioma).
+ *
+ *     certificate quotients
+ *     proof functions
+ *     kind int
+ *     map ...                  (le mappe di S, come in 23)
+ *     hypothesis C             (le ipotesi della premessa, anche con idiv e mod)
+ *     statement S
+ *     division N M
+ *     holds
+ *     ... le voci di un certificato functions di R(S) ...
+ *     end
+ *
+ * 223a. N e M sono due numeri diversi, oltre 255 (i nomi delle mappe di due
+ *       argomenti, 23), che nessuna voce map dichiara.
+ * 223b. La riscrittura. In ogni ipotesi e in S, dal più interno, (idiv A B)
+ *       diventa (app N A B) e (mod A B) diventa (app M A B); xor non c'è.
+ *       Almeno un quoziente o un resto c'è.
+ * 223c. Le leggi, con tre lettere x, y, z diverse, le prime dell'elenco di
+ *       80c che il certificato non usa, q = (app N x y), r = (app M x y),
+ *       ogni lettera con (set), in quest'ordine:
+ *         E_R  per ogni x, y: la definizione D di 82c per A = x, B = y (una
+ *              lettera) senza l'uguaglianza A = B q + r nei due rami del
+ *              segno;
+ *         E_Q  per ogni x, y: (= x (add (mul y q) r));
+ *         U    per ogni x, z, y: (implies (and (= r (app M z y)) (less x z))
+ *              (and (lesseq y (sub z x)) (lesseq (neg y) (sub z x))));
+ *         S_M  per ogni x, y: (implies (and (lesseq 0 x) (or (less x y)
+ *              (less x (neg y)))) (= r x));
+ *         S_D  la stessa condizione, con (= q 0);
+ *         P_M  per ogni x, y: (= r (app M (sub x y) y));
+ *         P_D  per ogni x, y: (implies (or (less y 0) (less 0 y))
+ *              (= q (add (app N (sub x y) y) 1))).
+ * 223d. Il certificato functions: kind int, le voci map, poi
+ *       "map N 2 (set) (set) (set)" e "map M 2 (set) (set) (set)", le
+ *       ipotesi riscritte nel loro ordine, poi le leggi nell'ordine di
+ *       223c (in fondo, così le voci instance contano le ipotesi come in
+ *       S), statement R(S), S riscritto, e le voci da holds a end. La
+ *       risposta è la sua.
+ *
+ * TEOREMA. Se il certificato functions di 223d è accettato, S è vero.
+ *
+ * Perché. Per il teorema di 23, R(S) vale in ogni modello in cui valgono
+ * le sue ipotesi. Sia dato un modello delle mappe di S (23a) in cui valgono
+ * le ipotesi di S; lo si estenda con f_N(a, b) = a idiv b e f_M(a, b) =
+ * a mod b per ogni a, b interi: sono interi, quindi nel codominio (set). Le
+ * leggi valgono, per la divisione euclidea: per b != 0 esistono e sono
+ * unici due interi q, r con a = b q + r e 0 <= r < |b|, e per b = 0 la
+ * convenzione di 20k dà q = 0, r = a.
+ *   E_R ed E_Q: sono la definizione, divisa in due (con b = 0, E_Q è
+ *     a = 0 + a).
+ *   U: se r(x, y) = r(z, y) con x < z: con y = 0 il resto è il numero
+ *     stesso, e x = z, impossibile; con y != 0, x e z differiscono di un
+ *     multiplo di y (x - y q_x = z - y q_z), cioè z - x = |y| m con m
+ *     intero, positivo perché z > x: z - x >= |y|, che è y e -y insieme.
+ *   S_M e S_D: con 0 <= x < |y|, x = y 0 + x è la divisione euclidea, e
+ *     per l'unicità q = 0 e r = x.
+ *   P_M e P_D: con y = 0, i due resti sono x e x - 0; con y != 0,
+ *     x - y = y (q - 1) + r con 0 <= r < |y|, quindi per l'unicità il
+ *     quoziente di x - y è q - 1 e il resto è r.
+ * Ogni ipotesi riscritta vale, perché in questo modello (app N A B) ha in
+ * ogni punto il valore di (idiv A B), anche sotto un quantificatore
+ * interno: una mappa segue i suoi argomenti, ed è ciò che una lettera
+ * della spina di 82 non fa; e un resto assorbito (223b-1) vale quanto
+ * quello scritto. L'ipotesi riscritta e quella di S dicono lo stesso,
+ * punto per punto. Allora vale R(S), che per la stessa ragione dice S. */
+
+/* Il numero scritto nell'atomo n, fino a 1000000 (i nomi delle mappe di
+ * due argomenti), o -1. */
+static int ck_qm_name(const CkMsNode *n) {
+    if (!n || !n->word || n->length < 1 || n->length > 7) return -1;
+    int value = 0;
+    for (int k = 0; k < n->length; k++) {
+        if (!isdigit((unsigned char)n->word[k])) return -1;
+        value = 10 * value + (n->word[k] - '0');
+    }
+    return value;
+}
+
+/* 223b-1. L'assorbimento: la copia della somma x, attraverso add, sub e
+ * neg, con ogni addendo (app M A B'), B' scritto come b e M = remainder,
+ * al posto di A. Vale (A mod B + C) mod B = (A + C) mod B, e così con
+ * l'addendo sottratto o con il segno meno: con B = 0 i due membri sono
+ * A + C (la convenzione di 20k); altrimenti A mod B = A - B (A idiv B),
+ * quindi la somma cambia di un multiplo di B, e due interi che
+ * differiscono di un multiplo di B hanno lo stesso resto, l'unico r con
+ * 0 <= r < |B| che differisce da loro di un multiplo di B. Il resto
+ * riscritto è dunque uguale, in ogni punto, a quello scritto in S. */
+static CkMsNode *ck_qm_absorb(CkMsNode *x, const CkMsNode *b, int remainder) {
+    if (!x || x->word) return x;
+    if (ck_ms_is(x, "app") && x->kids == 4 && ck_qm_name(x->kid[1]) == remainder && ck_ms_same(x->kid[3], b)) return x->kid[2];
+    if (!(ck_ms_is(x, "add") || ck_ms_is(x, "sub") || ck_ms_is(x, "neg"))) return x;
+    CkMsNode *copy = ck_ms_node();
+    if (!copy) return NULL;
+    *copy = *x;
+    for (int k = 1; k < x->kids; k++)
+        if (!(copy->kid[k] = ck_qm_absorb(x->kid[k], b, remainder))) return NULL;
+    return copy;
+}
+
+/* 223b. La copia di n con (idiv A B) e (mod A B) come applicazioni delle
+ * mappe name[0] e name[1], dal più interno, i resti assorbiti (223b-1);
+ * in *count quante. */
+static CkMsNode *ck_qm_rewrite(CkMsNode *n, const int *name, int *count) {
+    if (!n || n->word || ck_ms_problem) return n;
+    CkMsNode *copy = ck_ms_node();
+    if (!copy) return NULL;
+    *copy = *n;
+    for (int k = 1; k < n->kids; k++)
+        if (!(copy->kid[k] = ck_qm_rewrite(n->kid[k], name, count))) return NULL;
+    if (ck_ms_is(n, "xor")) { ck_ms_fail(CK_REJECTED, "an exclusive or in a quotients certificate"); return NULL; }
+    if (!(ck_ms_is(n, "idiv") || ck_ms_is(n, "mod"))) return copy;
+    if (n->kids != 3) { ck_ms_fail(CK_REJECTED, "malformed quotients certificate: a quotient without two terms"); return NULL; }
+    char digits[16];
+    int remainder = ck_ms_is(n, "mod");
+    snprintf(digits, sizeof digits, "%d", name[remainder]);
+    (*count)++;
+    CkMsNode *a = remainder ? ck_qm_absorb(copy->kid[1], copy->kid[2], name[1]) : copy->kid[1];
+    return a ? ck_ms_list("app", ck_ms_atom(digits), a, copy->kid[2]) : NULL;
+}
+
+/* 223c. (forall a (set) (forall b (set) body)), con a e b due lettere. */
+static CkMsNode *ck_qm_close(int a, int b, CkMsNode *body) {
+    return ck_ms_list("forall", ck_ms_var(a), ck_ms_integers(), ck_ms_list("forall", ck_ms_var(b), ck_ms_integers(), body));
+}
+
+/* 223a-223d. Il controllo di un certificato quotients con la riga division,
+ * l'intestazione già letta in *h. */
+static CkAnswer ck_qm_check(const CkMsHeader *h, const char **why, long long steps) {
+    /* 223a. I nomi. */
+    if (h->division[0] == h->division[1]) ck_ms_fail(CK_REJECTED, "the two maps of a division entry have the same name");
+    for (int k = 0; k < h->map_names; k++)
+        if (h->map_name[k] == h->division[0] || h->map_name[k] == h->division[1])
+            ck_ms_fail(CK_REJECTED, "a map of the division entry is already declared");
+
+    /* 223b. Le ipotesi e l'enunciato riscritti. */
+    CkMsNode *hypothesis[CK_MS_SPINE];
+    int count = 0;
+    for (int k = 0; k < h->hypotheses && !ck_ms_problem; k++) hypothesis[k] = ck_qm_rewrite(h->hypothesis[k], h->division, &count);
+    CkMsNode *reduced = ck_ms_problem ? NULL : ck_qm_rewrite(h->statement, h->division, &count);
+    if (!ck_ms_problem && !count) ck_ms_fail(CK_REJECTED, "a quotients certificate without a quotient");
+
+    /* 223c. Le leggi, con le prime tre lettere libere dell'elenco di 80c:
+     * x, y e z in letter[]. */
+    static const char order[] = "abcdfghjklmnpqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    int letter[3], letters = 0;
+    for (const char *c = order; *c && letters < 3; c++)
+        if (!ck_ms_used[(unsigned char)*c]) letter[letters++] = (unsigned char)*c;
+    if (letters < 3) ck_ms_fail(CK_UNSUPPORTED, "no free letters for the definition of the division");
+    CkMsNode *axiom = NULL, *equation = NULL, *unique = NULL, *law[4] = {NULL, NULL, NULL, NULL};
+    if (!ck_ms_problem) {
+        char digits[2][16];
+        snprintf(digits[0], sizeof digits[0], "%d", h->division[0]);
+        snprintf(digits[1], sizeof digits[1], "%d", h->division[1]);
+        CkMsNode *x = ck_ms_var(letter[0]), *y = ck_ms_var(letter[1]), *zero = ck_ms_atom("0");
+        CkMsNode *q = ck_ms_list("app", ck_ms_atom(digits[0]), x, y), *r = ck_ms_list("app", ck_ms_atom(digits[1]), x, y);
+        CkMsNode *e1 = ck_ms_list("=", x, ck_ms_list("add", ck_ms_list("mul", y, q, NULL), r, NULL), NULL), *e2 = ck_ms_list("lesseq", zero, r, NULL);
+        CkMsNode *nothing = ck_ms_list("and", ck_ms_list("and", ck_ms_list("=", y, zero, NULL), ck_ms_list("=", q, zero, NULL), NULL),
+                                       ck_ms_list("=", r, x, NULL), NULL);
+        CkMsNode *above = ck_ms_list("and", ck_ms_list("and", ck_ms_list("less", zero, y, NULL), e2, NULL), ck_ms_list("less", r, y, NULL), NULL);
+        CkMsNode *below = ck_ms_list("and", ck_ms_list("and", ck_ms_list("less", y, zero, NULL), e2, NULL),
+                                     ck_ms_list("less", r, ck_ms_list("neg", y, NULL, NULL), NULL), NULL);
+        CkMsNode *range = ck_ms_list("or", ck_ms_list("or", nothing, above, NULL), below, NULL);
+        axiom = ck_qm_close(letter[0], letter[1], range);
+        equation = ck_qm_close(letter[0], letter[1], e1);
+
+        /* 223c-1. U, con x, la terza lettera z e y in quest'ordine. */
+        CkMsNode *z = ck_ms_var(letter[2]), *gap = ck_ms_list("sub", z, x, NULL);
+        CkMsNode *same = ck_ms_list("=", ck_ms_list("app", ck_ms_atom(digits[1]), x, y), ck_ms_list("app", ck_ms_atom(digits[1]), z, y), NULL);
+        CkMsNode *far = ck_ms_list("and", ck_ms_list("lesseq", y, gap, NULL), ck_ms_list("lesseq", ck_ms_list("neg", y, NULL, NULL), gap, NULL), NULL);
+        unique = ck_ms_list("implies", ck_ms_list("and", same, ck_ms_list("less", x, z, NULL), NULL), far, NULL);
+        unique = ck_ms_list("forall", ck_ms_var(letter[0]), ck_ms_integers(), ck_qm_close(letter[2], letter[1], unique));
+
+        /* 223c-2. S_M e S_D, con x e y. */
+        CkMsNode *small = ck_ms_list("and", ck_ms_list("lesseq", zero, x, NULL),
+                                     ck_ms_list("or", ck_ms_list("less", x, y, NULL), ck_ms_list("less", x, ck_ms_list("neg", y, NULL, NULL), NULL), NULL), NULL);
+        law[0] = ck_qm_close(letter[0], letter[1], ck_ms_list("implies", small, ck_ms_list("=", r, x, NULL), NULL));
+        law[1] = ck_qm_close(letter[0], letter[1], ck_ms_list("implies", small, ck_ms_list("=", q, zero, NULL), NULL));
+
+        /* 223c-3. P_M e P_D, con x e y. */
+        CkMsNode *lower = ck_ms_list("sub", x, y, NULL);
+        CkMsNode *nonzero = ck_ms_list("or", ck_ms_list("less", y, zero, NULL), ck_ms_list("less", zero, y, NULL), NULL);
+        CkMsNode *step[2] = {ck_ms_list("=", r, ck_ms_list("app", ck_ms_atom(digits[1]), lower, y), NULL),
+                             ck_ms_list("implies", nonzero,
+                                        ck_ms_list("=", q, ck_ms_list("add", ck_ms_list("app", ck_ms_atom(digits[0]), lower, y), ck_ms_atom("1"), NULL), NULL), NULL)};
+        for (int j = 0; j < 2; j++) law[2 + j] = ck_qm_close(letter[0], letter[1], step[j]);
+        if (!axiom || !equation || !unique || !law[0] || !law[1] || !law[2] || !law[3]) ck_ms_fail(CK_UNSUPPORTED, "certificate too large for the checker");
+    }
+    if (ck_ms_problem) {
+        *why = ck_ms_problem;
+        return ck_ms_answer;
+    }
+
+    /* 223d. Il certificato functions di R(S). */
+    char *inner = NULL, line[96];
+    size_t length = 0, size = 0;
+    static const char head[] = "certificate functions\n", word[] = "hypothesis ", statement[] = "statement ", newline[] = "\n";
+    ck_ms_append(head, head + sizeof head - 1, &inner, &length, &size);
+    ck_ms_append(h->copied, h->maps_end, &inner, &length, &size);
+    for (int k = 0; k < 2; k++) {
+        snprintf(line, sizeof line, "map %d 2 (set) (set) (set)\n", h->division[k]);
+        ck_ms_append(line, line + strlen(line), &inner, &length, &size);
+    }
+    CkMsNode *added[7] = {axiom, equation, unique, law[0], law[1], law[2], law[3]};
+    for (int k = 0; k < h->hypotheses + 7; k++) {
+        ck_ms_append(word, word + sizeof word - 1, &inner, &length, &size);
+        ck_ms_print(k < h->hypotheses ? hypothesis[k] : added[k - h->hypotheses], &inner, &length, &size);
+        ck_ms_append(newline, newline + 1, &inner, &length, &size);
+    }
+    ck_ms_append(statement, statement + sizeof statement - 1, &inner, &length, &size);
+    ck_ms_print(reduced, &inner, &length, &size);
+    ck_ms_append(newline, newline + 1, &inner, &length, &size);
+    ck_ms_append(h->body, h->end, &inner, &length, &size);
+    CkAnswer answer = ck_ms_answer;
+    if (!ck_ms_problem) {
+        const char *cursor = inner;
+        answer = ck_check(&cursor, why, steps);
+        while (isspace((unsigned char)*cursor)) cursor++;
+        if (answer == CK_ACCEPTED && *cursor) {
+            answer = CK_REJECTED;
+            *why = "the certificate does not end where its proof ends";
+        }
+    } else *why = ck_ms_problem;
+    free(inner);
+    return answer;
+}
+
+/* Il controllo di un certificato quotients: con la riga division come in
+ * 223, altrimenti come in 82. */
 static CkAnswer ck_quotients(const char **text, const char **why, long long steps) {
     CkMsHeader h;
     ck_ms_reset();
     ck_ms_header(text, &h, "quotients");
+    if (!ck_ms_problem && h.division[0]) {
+        if (h.numbers) {
+            *why = "a quotients certificate with a division entry has a functions proof";
+            return CK_REJECTED;
+        }
+        return ck_qm_check(&h, why, steps);
+    }
     CkMsNode *letter[CK_MS_SPINE], *set[CK_MS_SPINE], *hypothesis[CK_MS_SPINE];
     int letters = 0, hypotheses = 0;
     CkMsNode *thesis = ck_ms_spine(h.statement, letter, set, &letters, hypothesis, &hypotheses);
@@ -79780,6 +80189,85 @@ static int ck_mt_read_ground(void) {
     return t;
 }
 
+/* 122c. Witness constructions in classical set theory. The index sort
+ * represents integers; N and N_0 are guards. Countable choice on an
+ * unguarded index sort or on one of these nonempty tails gives a total
+ * choice function (extend below the tail by a value at its first index).
+ * It does not imply dependent choice for an arbitrary relation, nor any
+ * property of the selected points beyond the branch premise.
+ * Ordinary recursion on N defines a sequence from a typed seed and a
+ * total unary or indexed transition; extend below 1 by the seed.
+ * Both rules build their conclusion here, never read it from the proof. */
+static int ck_mt_choice_step(int entry) {
+    int f = ck_mt_branch[entry];
+    if (ck_mt_node[f].kind != CK_MT_ALL || ck_mt_var_sort[ck_mt_node[f].a] != 1) {
+        ck_reject("choice requires a universal integer index"); return 0;
+    }
+    int n = ck_mt_node[f].a, body = ck_mt_k(f, 0), ex = body, guard = -1;
+    int index = ck_mt_make(CK_MT_VAR, 1, n, ck_num_int(0), 0, NULL);
+    if (ck_mt_node[body].kind == CK_MT_OR) {
+        for (int side = 0; side < 2; side++) {
+            int g = ck_mt_k(body, side), q = ck_mt_k(body, 1-side);
+            if (ck_mt_node[q].kind != CK_MT_EX) continue;
+            for (int lower = 0; lower <= 1; lower++) {
+                int expected = ck_mt_canon(ck_mt_two(CK_MT_LT, 2, index, ck_mt_num(ck_num_int(lower),1)));
+                if (g == expected) { guard = g; ex = q; break; }
+            }
+            if (guard >= 0) break;
+        }
+    }
+    if (ck_mt_node[ex].kind != CK_MT_EX) { ck_reject("choice requires an existential at every index of a nonempty tail"); return 0; }
+    int x = ck_mt_node[ex].a, result = ck_mt_var_sort[x];
+    if (ck_mt_sort[result].kind == CK_MT_S_MAP) { ck_reject("choice of map-valued objects is outside this rule"); return 0; }
+    int sort = ck_mt_map_sort(1, (int[]){1}, result);
+    if (sort < 0) return 0;
+    int v = ck_mt_new_var(sort);
+    if (v < 0) return 0;
+    int fn = ck_mt_make(CK_MT_VAR, sort, v, ck_num_int(0), 0, NULL);
+    int selected = ck_mt_apply(fn, 1, &index);
+    if (selected < 0) return 0;
+    int prop = ck_mt_canon(ck_mt_subst_many(ck_mt_k(ex,0), 1, &x, &selected));
+    if (prop < 0) return 0;
+    if (guard >= 0) prop = ck_mt_or(guard, prop);
+    int universal = ck_mt_make(CK_MT_ALL, 2, n, ck_num_int(0), 1, &prop);
+    if (universal < 0) return 0;
+    ck_mt_push(ck_mt_make(CK_MT_EX, 2, v, ck_num_int(0), 1, &universal));
+    return ck_status == CK_ACCEPTED;
+}
+
+static int ck_mt_recur_step(int map, int seed) {
+    if (map < 0 || seed < 0) return 0;
+    int result = ck_mt_node[seed].sort;
+    CkMtSort trans = ck_mt_sort[ck_mt_node[map].sort];
+    if (trans.kind != CK_MT_S_MAP || trans.result != result ||
+        !((trans.arity == 1 && trans.arg[0] == result) ||
+          (trans.arity == 2 && trans.arg[0] == 1 && trans.arg[1] == result))) {
+        ck_reject("recursion requires a total transition on the seed's sort"); return 0;
+    }
+    int sort = ck_mt_map_sort(1, (int[]){1}, result);
+    if (sort < 0) return 0;
+    int v = ck_mt_new_var(sort), n = ck_mt_new_var(1);
+    if (v < 0 || n < 0) return 0;
+    int S = ck_mt_make(CK_MT_VAR, sort, v, ck_num_int(0), 0, NULL);
+    int N = ck_mt_make(CK_MT_VAR, 1, n, ck_num_int(0), 0, NULL);
+    int one = ck_mt_num(ck_num_int(1),1), next = ck_mt_two(CK_MT_ADD,1,N,one);
+    int current = ck_mt_apply(S,1,&N);
+    if (current < 0) return 0;
+    int rhs = trans.arity == 1 ? ck_mt_apply(map,1,&current) : ck_mt_apply(map,2,(int[]){N,current});
+    if (rhs < 0) return 0;
+    int at1 = ck_mt_apply(S,1,&one), atnext = ck_mt_apply(S,1,&next);
+    if (at1 < 0 || atnext < 0) return 0;
+    int base = ck_mt_two(CK_MT_EQ,2,at1,seed);
+    int step = ck_mt_canon(ck_mt_two(CK_MT_EQ,2,atnext,rhs));
+    int guard = ck_mt_canon(ck_mt_two(CK_MT_LT,2,N,one));
+    if (step < 0 || guard < 0) return 0;
+    int implication = ck_mt_or(guard,step);
+    int all = ck_mt_make(CK_MT_ALL,2,n,ck_num_int(0),1,&implication);
+    int body = ck_mt_two(CK_MT_AND,2,base,all);
+    ck_mt_push(ck_mt_make(CK_MT_EX,2,v,ck_num_int(0),1,&body));
+    return ck_status == CK_ACCEPTED;
+}
+
 /* La definizione dell'atomo t (|a|, \min, \max, il condizionale).
  * Warning: deve restare uguale a mt_definition() di main.c. */
 static int ck_mt_definition(int t) {
@@ -79899,6 +80387,20 @@ static int ck_mt_replay(int depth) {
             if (ck_status != CK_ACCEPTED) break;
             if (!k) { ck_reject("an instance without terms"); break; }
             ck_mt_push(ck_mt_canon(ck_mt_subst_many(f, k, var, term)));
+            continue;
+        }
+        if (!strcmp(word, "choose-index")) {
+            if (!ck_read_integer(&i) || i < 0 || i >= ck_mt_branch_count) { ck_reject("choice premise is not on the branch"); break; }
+            ck_skip();
+            if (*ck_cursor != '\n' && *ck_cursor) { ck_reject("extra fields in choice step"); break; }
+            if (!ck_mt_choice_step((int)i)) break;
+            continue;
+        }
+        if (!strcmp(word, "recur-index")) {
+            int map = ck_mt_read_ground(), seed = ck_mt_read_ground();
+            ck_skip();
+            if (*ck_cursor != '\n' && *ck_cursor) { ck_reject("extra fields in recursion step"); break; }
+            if (!ck_mt_recur_step(map,seed)) break;
             continue;
         }
         if (!strcmp(word, "def")) {
@@ -80291,6 +80793,7 @@ typedef enum { CK_CP_REALS, CK_CP_INTEGERS, CK_CP_FROM, CK_CP_EVENTUAL } CkCpSet
 #define CK_CP_ARITY 4
 typedef struct CkCpNode {
     const char *word;
+    const char *opaque;               /* exact typed statement of a metric child */
     long long value;
     char letter;
     CkCpSet set;
@@ -80306,6 +80809,7 @@ typedef struct CkCpNode {
  * congruenza nel commento di 166. */
 typedef struct { const char *word; int count, statement, body; } CkCpWord;
 static const CkCpWord ck_cp_words[] = {
+    {"metric", 0, 1, -1},
     {"forall", 1, 1, 0}, {"exists", 1, 1, 0}, {"and", 2, 1, -1}, {"or", 2, 1, -1}, {"implies", 2, 1, -1},
     {"iff", 2, 1, -1}, {"not", 1, 1, -1}, {"=", 2, 1, -1}, {"neq", 2, 1, -1}, {"<", 2, 1, -1}, {"<=", 2, 1, -1},
     {"+", 2, 0, -1}, {"-", 2, 0, -1}, {"*", 2, 0, -1}, {"/", 2, 0, -1}, {"^", 2, 0, -1}, {"neg", 1, 0, -1},
@@ -80382,6 +80886,20 @@ static const CkCpNode *ck_cp_read(int depth) {
     if (!known) { ck_unsupported("composed certificate: a word that the checker does not know"); return node; }
     node->word = known->word;
     node->count = known->count;
+    if (!strcmp(node->word,"metric")) {
+        ck_skip();
+        const char *start = ck_cursor;
+        while ((*ck_cursor >= '0' && *ck_cursor <= '9') || (*ck_cursor >= 'a' && *ck_cursor <= 'f')) ck_cursor++;
+        size_t n = (size_t)(ck_cursor-start);
+        if (!n || (n&1) || n > 512u*1024u || *ck_cursor != ')') {
+            ck_reject("composed certificate: malformed metric proposition"); return node;
+        }
+        char *payload = ck_alloc(n+1);
+        memcpy(payload,start,n); payload[n]=0;
+        node->opaque = payload;
+        ck_cursor++;
+        return node;
+    }
 
     /* Chi lega ha prima la lettera; forall ed exists anche l'insieme. */
     if (known->body >= 0) {
@@ -80429,6 +80947,8 @@ static int ck_cp_kinds(const CkCpNode *node, int statement) {
  * ck_same() del capitolo 6, e per la stessa ragione). */
 static int ck_cp_same(const CkCpNode *p, const CkCpNode *q) {
     if (!p || !q) return p == q;
+    if (!strcmp(p->word,"metric") || !strcmp(q->word,"metric"))
+        return !strcmp(p->word,q->word) && p->opaque && q->opaque && !strcmp(p->opaque,q->opaque);
     if (strcmp(p->word, q->word) || p->value != q->value || p->letter != q->letter || p->count != q->count) return 0;
     if (!strcmp(p->word, "forall") || !strcmp(p->word, "exists"))
         if (p->set != q->set || (p->set == CK_CP_FROM && p->from != q->from)) return 0;
@@ -80609,6 +81129,39 @@ static CkCpNode *ck_cp_number(long long value) {
 }
 
 /* 165a. signs. */
+/* Bind a closed metric proposition to precisely its typed child header.
+ * Do not interpret its contents as arithmetic in the glue. A child with
+ * claim fails proves the negation, not the proposition itself. */
+static const CkCpNode *ck_cp_bind_metric(const char *child) {
+    const char *head = child+strlen("certificate metric\n");
+    int a = !strncmp(head,"head forall\n",12) || !strncmp(head,"head exists\n",12) ? 12 : 0;
+    if (!a) return NULL;
+    const char *claim = head+a;
+    int holds = !strncmp(claim,"claim holds\n",12);
+    if (!holds && strncmp(claim,"claim fails\n",12)) return NULL;
+    const char *sorts = claim+12, *end = sorts;
+    while (!strncmp(end,"sort ",5)) {
+        end = strchr(end,'\n');
+        if (!end) return NULL;
+        end++;
+    }
+    if (strncmp(end,"statement ",10)) return NULL;
+    end = strchr(end,'\n');
+    if (!end) return NULL;
+    size_t b = (size_t)(end+1-sorts), len = (size_t)a+b;
+    if (len > 256u*1024u) return NULL;
+    char *hex = ck_alloc(2*len+1);
+    static const char digit[] = "0123456789abcdef";
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)(i<(size_t)a ? head[i] : sorts[i-a]);
+        hex[2*i]=digit[c/16]; hex[2*i+1]=digit[c%16];
+    }
+    hex[2*len]=0;
+    CkCpNode *node = ck_cp_node("metric");
+    node->opaque=hex;
+    return holds ? node : ck_cp_pair("not",node,NULL);
+}
+
 static const CkCpNode *ck_cp_bind_signs(const char *child) {
     static const char *const allowed[] = {"variable", "domain", "condition", "claim", "solution", "factor", "interval", "point", "root", "end", NULL};
     if (!ck_cp_only(child, allowed)) { ck_unsupported("composed certificate: a signs child with entries the binding does not know"); return NULL; }
@@ -81439,6 +81992,7 @@ static int ck_cp_letter_range(char z, const CkCpBinder *path, int depth, CkCpSet
  * l'albero p. Un'assegnazione già fatta deve ripetersi. Le lettere legate
  * dentro s devono coincidere per nome con quelle di p (ck_cp_same()). */
 static int ck_cp_match(const CkCpNode *pattern, const CkCpNode *p, const CkCpEquation *e, char *sigma, unsigned long long inner) {
+    if (!strcmp(pattern->word,"metric") || !strcmp(p->word,"metric")) return ck_cp_same(pattern,p);
     if (!strcmp(pattern->word, "@") && !(inner & ck_cp_bit(pattern->letter))) {
         for (int i = 0; i < e->count; i++)
             if (e->letter[i] == pattern->letter) {
@@ -81462,6 +82016,7 @@ static int ck_cp_match(const CkCpNode *pattern, const CkCpNode *p, const CkCpEqu
 
 /* Scrive t con sigma al posto delle y_i e lo confronta con q. */
 static int ck_cp_instance_is(const CkCpNode *t, const CkCpNode *q, const CkCpEquation *e, const char *sigma, unsigned long long inner) {
+    if (!strcmp(t->word,"metric") || !strcmp(q->word,"metric")) return ck_cp_same(t,q);
     if (!strcmp(t->word, "@") && !(inner & ck_cp_bit(t->letter)))
         for (int i = 0; i < e->count; i++)
             if (e->letter[i] == t->letter)
@@ -81480,6 +82035,7 @@ static int ck_cp_instance_is(const CkCpNode *t, const CkCpNode *q, const CkCpEqu
 static int ck_cp_rewritten(const CkCpNode *p, const CkCpNode *q, const CkCpEquation *e, CkCpBinder *path, int depth) {
     if (ck_status != CK_ACCEPTED || depth >= CK_CP_PATH) return 0;
     if (ck_cp_same(p, q)) return 1;
+    if (!strcmp(p->word,"metric") || !strcmp(q->word,"metric")) return 0;
 
     /* Un'occorrenza: p è un'istanza del lato da togliere, q della stessa
      * istanza del lato da mettere. */
@@ -82601,7 +83157,8 @@ static CkAnswer ck_composed(const char **text, const char **why, long long steps
         const char *child = children[lemmas];
         const CkCpNode *bound = NULL;
         const char *saved = ck_cursor;
-        if (!strncmp(child, "certificate signs\n", 18)) bound = ck_cp_bind_signs(child);
+        if (!strncmp(child, "certificate metric\n", 19)) bound = ck_cp_bind_metric(child);
+        else if (!strncmp(child, "certificate signs\n", 18)) bound = ck_cp_bind_signs(child);
         else if (!strncmp(child, "certificate induction\n", 22)) bound = ck_cp_bind_induction(child);
         else if (!strncmp(child, "certificate global-integral\n", 28)) bound = ck_cp_bind_integral(child, lemma[lemmas]);
         else if (!strncmp(child, "certificate integral\n", 21)) bound = ck_cp_bind_closed_integral(child);

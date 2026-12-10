@@ -12,7 +12,7 @@ words, from a book or a photo, is formalized by whoever transcribes it
 (section 6), and then the program reads it without guessing.
 
 The verdict next to each example is the one the program gives today. Several
-thousand more statements, true and false, are in `tests/all.tex`, one
+thousand more statements, true and false, are in `quaerens/tests/all.tex`, one
 section per field. They are the most complete reference.
 
 The program's messages are in English, and this document quotes them as
@@ -25,8 +25,8 @@ printed.
 You need a C compiler (GCC or Clang) and nothing else.
 
 ```sh
-cc -std=c11 -O2 -o mathresearcher main.c   # both engines: Quaerens Math, and Quaerens CS with --cs (main.c includes checker.c)
-cc -std=c11 -O2 -o checker checker.c       # the independent checker, on its own
+cc -std=c11 -O2 -o mathresearcher quaerens/main.c   # both engines: Quaerens Math, and Quaerens CS with --cs (main.c includes checker.c)
+cc -std=c11 -O2 -o checker quaerens/checker.c       # the independent checker, on its own
 ```
 
 Only the PDF document needs a LaTeX compiler (`tectonic` or `pdflatex`).
@@ -305,7 +305,12 @@ The reader accepts:
   may have any number of digits up to 1,152: the computations are exact,
   with integers up to 4,096 bits in the program and 8,192 bits in
   `checker`. Beyond them the verdict is `UNSUPPORTED: numbers too large for
-  exact computation`, never a rounded result. Where a small integer is
+  exact computation`, never a rounded result. An integer beyond 64 bits is
+  read in blocks of 18 digits, `b_0 10^{18} + b_1`; the elimination of
+  Fourier and Motzkin computes with it as with any other number, and the
+  certificates write it with its digits (`x > 10^{20}`, `2x \ge 2^{65}`);
+  the sign table and the rule of the parameter compute with the integers of
+  the machine, and leave such a statement to the elimination. Where a small integer is
   expected (an index, the size of a set, an exponent of a set) at most 18
   digits are read;
 - products, by juxtaposition (`2x`) or with `\cdot` or `\times`. Two
@@ -968,6 +973,15 @@ original rows; the product of three nonpositive numbers is nonpositive,
 \forall a, b \in \mathbb{R}\ (a b \ne 0 \implies \frac{a}{b} + \frac{b}{a} \ge 2)                                                       % FALSE at a = -1, b = 1
 ```
 
+Between integers the same products are taken in the last elimination
+(rule 18p-28d): an integer point is a real point, so a case without real
+points has no integer points either.
+
+```latex
+\forall n, q \in \mathbb{Z}\ (n \ge 2 \land 6 q = n^{3} - n \implies q \ge 1)   % PROVED: (n - 2)(n^{2} + 2n + 3) \ge 0
+\forall n, q \in \mathbb{Z}\ (n \ge 2 \land 6 q = n^{3} - n \implies q \ge 2)   % never proved: false at n = 2, q = 1
+```
+
 **Numbers beyond 64 bits in `numbers` certificates (20i-l).** A written
 number of a statement in a `numbers` certificate, or the divisor of `(div A
 k)`, is read with all its digits (up to the 8,192 bits of the checker), as
@@ -1330,9 +1344,18 @@ also with derivative signs (the steps of a function study), has the
 certificate `half-angle` (chapter 214 of `checker.c`), which carries the
 condition as written and the solutions read back as `\exists k \in
 \mathbb{Z}`; the checker repeats the substitution, the derivatives, the
-reduction of the fractions in `t` and the point `u = \pi` by itself. Not yet
-covered: a condition restricted to an interval, square roots in the
-coefficients or in the angles, an absolute value under a derivative sign.
+reduction of the fractions in `t` and the point `u = \pi` by itself. A
+condition restricted to an interval by windows (18p-14) has the same
+certificate, with the windows in the condition and in the written solutions;
+the checker reads every turn the windows reach:
+
+```latex
+\forall x \in \mathbb{R}\ (0 < x < \pi \implies \sin x > 0)        % PROVED, certificate half-angle
+\forall x \in \mathbb{R}\ (3\pi < x < 4\pi \implies \sin x > 0)   % FALSE, only in the turn of (3 pi, 4 pi)
+```
+
+Not yet covered: square roots in the coefficients or in the angles, an
+absolute value under a derivative sign.
 
 **Monotone preimages and rational windows (18p-31, 18p-32).** The common
 argument `u` of a direct trigonometric comparison may be `x^{d}` (positive
@@ -2351,7 +2374,7 @@ specified above.
 Statements in this field use named operators, such as
 `\operatorname{Mean}` and `\mathbb{E}[X \mid \mathcal{G}]`. The accepted
 forms are those of the `mathematical_statistics` section of
-`tests/all.tex`. The law of `\operatorname{Mean}_{X\sim L}(g)` is
+`quaerens/tests/all.tex`. The law of `\operatorname{Mean}_{X\sim L}(g)` is
 `\operatorname{Bin}(n,p)`, `\operatorname{Poisson}(m)`,
 `\operatorname{Gamma}(a,s)` (shape, scale), `\operatorname{Beta}(a,b)`,
 `\operatorname{N}(m,v)` (mean, variance), `\operatorname{Pareto}(c,k)`
@@ -3612,7 +3635,7 @@ certificate. The document can be asked together with `--certificates` and
 `--graph-json`, which stay the same, but not with `--at`. The same input
 gives the same document, byte for byte.
 
-The section `programs` of `tests/all.tex` has valid triples
+The section `programs` of `quaerens/tests/all.tex` has valid triples
 (`hoare_triples`, `division_triples`), false ones (`false_hoare_triples`,
 `false_division_triples`), wrong annotations (`wrong_annotations`,
 `weak_invariants`), requests with their answers (`requests`, and as
@@ -3927,15 +3950,19 @@ subtraction), Fibonacci (recursive, table, rolling), edit distance
 (recursive, rolling rows), queue (pop and push on a shifted array and a
 ring buffer together), finite set (bits, list), lookup (linear, sorted),
 priority queue (list minimum, heap top) and records (a field set and read
-in an array of records and in the array of the field). Twenty-one are
-proved with every condition certified; seven true ones wait for general
-rules of Quaerens Math (a quotient or a remainder of a bound letter in a
-quantified hypothesis, as in the heap and the ring buffer; the equality of
-a map with itself next to the rules of a function with a remainder, as in
-the greatest common divisor; the unfolding of a recursive function at a
-point that another unfolding names, as in the power by squaring and the
-rolling edit distance), and are never `FALSE`. Expected costs under a
-hashing assumption are not stated here.
+in an array of records and in the array of the field). Twenty-five are
+proved with every condition certified: since 10 December 2026 also the
+power by squaring, Euclid's algorithm and the ring buffer (rules 18p-182a,
+18p-22g and 18p-22h). Three true ones wait for general rules of Quaerens
+Math, and are never `FALSE`: the
+greatest common divisor by subtractions (an unfolding at points that only a
+chain of other unfoldings names), the rolling edit distance (its
+verification conditions are longer than the 4,096 characters a statement of
+Quaerens Math may have, and its inner step, a minimum of three terms with a
+case, is not decided even with longer statements), and the top of a heap
+(the program reads `g[0]` without calling the lemma, whose conclusion it
+needs at every index). Expected costs under a hashing assumption are not
+stated here.
 
 #### Transformations of programs, and their analysis
 
@@ -4553,7 +4580,7 @@ the left does decide before the operand on its right is computed
 (`\mathbf{false} \land A`, `\mathbf{true} \lor A`, `\mathbf{false}
 \implies A`), as in a run. The blocks `hidden_definedness_triples`,
 `hidden_definedness_beyond_window`, `hidden_definedness_skipped` and
-`hidden_definedness_requests` of `tests/all.tex` pin this down.
+`hidden_definedness_requests` of `quaerens/tests/all.tex` pin this down.
 
 **Runs.** The runs of chapter C6 are one execution of this semantics each,
 with two choices fixed: `var x` keeps the value `x` has, which is one of
@@ -5089,7 +5116,7 @@ expression written in the program is already computed by the reader
 (`[x := 10 + 10]^{1}` is read as `[x := 20]^{1}`); the rules for boolean
 expressions of Exercise 1.10 are not available.
 
-The blocks of the section `programs` of `tests/all.tex` whose names contain
+The blocks of the section `programs` of `quaerens/tests/all.tex` whose names contain
 `ppa` hold the examples and exercises of the book's chapters 1, 2 and 3
 and unseen programs; `wrong_analysis_items`, `wrong_procedure_items`,
 `wrong_shape_items`, `wrong_cfa_items`, `wrong_dfa_items` and
@@ -5239,7 +5266,7 @@ give `NOT PROVED`, with the reason.
 
 Every verdict has a certificate, which `checker` computes again by itself.
 The blocks `permutation_groups`, `finite_groups`, `book_permutation_groups`
-and `book_finite_groups` of `tests/all.tex`, with their false companions,
+and `book_finite_groups` of `quaerens/tests/all.tex`, with their false companions,
 use every construct.
 
 **Homomorphisms, automorphisms, images, numbers (rule 45c).** The family
@@ -5300,7 +5327,7 @@ Every verdict has a certificate (words `hom`, `app`, `aut`, `act`,
 `union`, `dihedral`, `num+`, `num-`, `num*`, `num^`), and the checker
 (chapter 69 of `checker.c`) finds the homomorphisms again by itself. The
 blocks `group_homomorphisms` and `book_group_homomorphisms` of
-`tests/all.tex`, with their false companions, use every construct;
+`quaerens/tests/all.tex`, with their false companions, use every construct;
 `tools/fuzz/fuzz_group_homomorphisms.py` generates unseen statements of the
 family and decides them with a brute-force oracle.
 
@@ -5400,7 +5427,7 @@ by its radius and its endpoints (section 5.22); another series in a
 parameter (`\sum n^{-a}`) is `UNSUPPORTED` (section 8). The shared Greek-name adapter (section 5.9) also applies to the bound index and scalar parameters of supported series, without changing their scope.
 
 The blocks `book_series`, `series_engine` and `series_requests` of
-`tests/all.tex`, with their false companions, use every construct.
+`quaerens/tests/all.tex`, with their false companions, use every construct.
 
 ### 5.15 Sequences of functions
 
@@ -5586,7 +5613,7 @@ Every statement is decided by a complete computation: each quantifier
 goes through all the values of its range, within the work budget
 (`--model-steps`); a computation beyond it gives `NOT PROVED`. Every
 verdict has a certificate, which `checker` computes again by itself. The
-blocks `finite_rings` and `book_finite_rings` of `tests/all.tex`, with
+blocks `finite_rings` and `book_finite_rings` of `quaerens/tests/all.tex`, with
 their false companions, use every construct.
 
 **Polynomials over Q** (chapter 73 of `main.c`). The same writing serves
@@ -5747,7 +5774,7 @@ not a triple, so:
 
 The blocks `datatypes`, `false_datatypes`, `refused_datatypes`,
 `book_datatypes`, `book_false_datatypes` and `beyond_datatypes` of
-`tests/all.tex` use every construct.
+`quaerens/tests/all.tex` use every construct.
 
 ### 5.18 Cardinality, counting and constructions of maps and orders
 
@@ -6142,7 +6169,7 @@ Chapter 58 composes local `\varepsilon`-`\delta` proofs with universal
 function definitions on `\mathbb{R}`, derivative definitions on `(a, b)`,
 polynomial identities and exhaustive case splitting over attained extrema on
 `[a, b]`. Every statement below is copied from `arbitrary_function_cases` in
-`tests/all.tex` and is `PROVED` with a checked certificate (`function-germs`
+`quaerens/tests/all.tex` and is `PROVED` with a checked certificate (`function-germs`
 for Fermat, `function-cases` for Rolle and Lagrange):
 
 - **Fermat** (interior local maximum and differentiability at `c`):
@@ -6444,10 +6471,10 @@ the work budget of the partition runs out: these give `NOT PROVED` or
 `UNSUPPORTED`. The script `tools/fuzz/fuzz_transcendental.py` checks the
 solved answers against an independent oracle (random families, the
 sixty inequalities of the block `transcendental_benchmark` of
-`tests/all.tex` with seven windows each, and with the mode `equations`
+`quaerens/tests/all.tex` with seven windows each, and with the mode `equations`
 random equations of the textbook families with their roots computed by the
 oracle, the right and slightly wrong solution sets included). The block
-`transcendental_equations` of `tests/all.tex` is the benchmark of the
+`transcendental_equations` of `quaerens/tests/all.tex` is the benchmark of the
 equations: 46 requests of the families above.
 
 ### 5.22 Series of functions and power series
@@ -6558,7 +6585,7 @@ with a letter, total or uniform convergence with a parameter outside power
 series, and Fourier series.
 
 The blocks `book_function_series`, `function_series` and their requests and
-false companions in `tests/all.tex` use every construct.
+false companions in `quaerens/tests/all.tex` use every construct.
 ### 5.23 Free and constrained extrema: neighbourhoods, unbounded functions, bounds on a set
 
 An exercise "find the local and absolute maximum and minimum points" is
@@ -6632,7 +6659,7 @@ and maximum points defined by a transcendental equation. They give
 `UNSUPPORTED` or `NOT PROVED`.
 
 The blocks `book_free_extrema`, `book_constrained_extrema`, their requests,
-beyond blocks and false companions in `tests/all.tex` (chapters 1 and 2 of
+beyond blocks and false companions in `quaerens/tests/all.tex` (chapters 1 and 2 of
 S. Lancelotti, *Esercizi di Analisi Matematica II*) use every construct.
 
 ### 5.24 Powers of an element in a group given by its axioms
@@ -6750,7 +6777,7 @@ finite group. A statement that is false only in groups outside the list
 above stays `NOT PROVED`.
 
 The blocks `powers`, `false_powers`, `book_powers`, `false_book_powers`
-and `book_powers_beyond` of `tests/all.tex` use every construct.
+and `book_powers_beyond` of `quaerens/tests/all.tex` use every construct.
 
 ### 5.25 Lattices: the positive divisors, and the parts of a set up to finiteness
 
@@ -6804,7 +6831,7 @@ squarefree", which needs `d^{2} \mid n` and a `\forall`-`\exists` that
 the terms do not reach.
 
 The blocks `divisor_lattices` and `false_divisor_lattices` of
-`tests/all.tex` use every construct; `book_lattices` has the claims of
+`quaerens/tests/all.tex` use every construct; `book_lattices` has the claims of
 exercise 8.2.4 of Franciosi--de Giovanni.
 
 **The parts of a set up to finiteness** (chapter 72 of `main.c`).
@@ -6851,7 +6878,7 @@ sizes of the regions of a counterexample; both carry a `finite-parts`
 certificate, which `checker.c` checks by redoing the count (its chapter
 47, 47f).
 
-The blocks `finite_parts` and `false_finite_parts` of `tests/all.tex` use
+The blocks `finite_parts` and `false_finite_parts` of `quaerens/tests/all.tex` use
 every construct; `book_lattices` has the claims of exercises 8.1.11 and
 8.2.9 of Franciosi--de Giovanni.
 
@@ -7046,7 +7073,7 @@ field of several variables.
 
 The blocks `book_multiple_integrals`, `book_curve_surface_integrals`,
 `book_potentials`, their beyond blocks and false companions in
-`tests/all.tex` (chapters 3, 4 and 5 of S. Lancelotti, *Esercizi di
+`quaerens/tests/all.tex` (chapters 3, 4 and 5 of S. Lancelotti, *Esercizi di
 Analisi Matematica II*) use every construct.
 
 ### 5.30 Least and greatest solutions of systems of finite sets
@@ -7213,7 +7240,7 @@ correction:** in case 3 the book asks the new sharing information `is''` to
 map back exactly onto `is'`; since `is` only says which locations *may* be
 shared (and the book keeps a location in it when it cannot tell), that
 loses real states (the block `ppa_ch2_shape_correction` of
-`tests/all.tex` has a two-statement program where the book's rule claims
+`quaerens/tests/all.tex` has a two-statement program where the book's rule claims
 that two different cells are the same). Quaerens asks `is''` to map back
 *into* `is'`; where `is'` is empty, as in every example of the book, the two
 rules give the same graphs. The least solution is computed fact by fact
@@ -7224,7 +7251,7 @@ own shape graphs (chapter 56 of `checker.c`). Past 200000 graphs, 2^18
 candidate graphs in one materialization, or 2^26 units of work, the
 verdict is `NOT PROVED` with the reason.
 
-The section `fixed_points` of `tests/all.tex` has the systems of the book's
+The section `fixed_points` of `quaerens/tests/all.tex` has the systems of the book's
 chapter 1 (the equations and constraints of Reaching Definitions for the
 factorial program, and the constraints of the Control Flow Analysis of
 Example 1.2), with their solutions, right and wrong, and small systems
@@ -7277,7 +7304,7 @@ reductive point (the checker verifies `F(P) \sqsubseteq P`) and the claims
 with the verdict. The integers stay below `2^{60}`; beyond, the verdict
 says that the computation leaves the integers of the machine. The blocks
 `interval_claims`, `false_interval_claims` and `wrong_interval_systems` of
-`tests/all.tex` use every construct; `tools/fuzz/fuzz_intervals.py`
+`quaerens/tests/all.tex` use every construct; `tools/fuzz/fuzz_intervals.py`
 compares the answers with an oracle that iterates and widens in Python.
 
 **Galois connections given by extraction functions (chapter 4).** A
@@ -7355,7 +7382,7 @@ definitions itself, recomputes the witnesses and checks each refutation
 case by case and branch by branch (chapter 58 of `checker.c`, where the
 theorem is written). The blocks `galois_claims`, `false_galois_claims`,
 `book_ppa_ch4_galois_requests`, `ppa_ch4_unseen_galois` and
-`wrong_galois_statements` of `tests/all.tex` have the examples of the book
+`wrong_galois_statements` of `quaerens/tests/all.tex` have the examples of the book
 (4.21, 4.28, 4.32--4.40), Exercise 4.21, functions the book does not use,
 wrong claims and malformed statements; `tools/fuzz/fuzz_galois.py` compares
 the answers with a separate computation over a box of integers.
@@ -7432,7 +7459,7 @@ The blocks `book_ppa_ch4_interval_galois`, `false_interval_galois_claims`,
 `ppa_ch4_unseen_interval_galois`, `book_ppa_ch4_galois_tables`,
 `false_galois_tables`, `ppa_ch4_galois_table_requests`,
 `wrong_galois_table_statements`, `book_ppa_appA_moore_families` and
-`book_ppa_appA_false_moore_families` of `tests/all.tex` use every construct;
+`book_ppa_appA_false_moore_families` of `quaerens/tests/all.tex` use every construct;
 `tools/fuzz/fuzz_galois_intervals.py` compares the answers with an oracle
 over boxes of integers and over every subset of the lattice.
 
@@ -7511,7 +7538,7 @@ between polynomials beyond the signs of their monomials, such as
 `\cos\alpha \le 1` written as `1 - \cos\alpha \ge 0`. The blocks
 `book_trigonometry_vol3`, `book_trigonometry_vol3_results`,
 `book_trigonometry_vol3_beyond` and `false_trigonometry_vol3` of
-`tests/all.tex` hold the textbook (Monaco and Raiola, *Trigonometria Vol. 3*).
+`quaerens/tests/all.tex` hold the textbook (Monaco and Raiola, *Trigonometria Vol. 3*).
 
 ### 5.35 Hypotheses with "for every" inside the statement: the array property fragment
 
@@ -7572,7 +7599,7 @@ the cases of the elimination, and past the limit of the checker the answer
 is `NOT PROVED`, with the reason.
 
 The blocks `first_order_array_properties`, `first_order_beyond_fragment`
-and their false companions in `tests/all.tex` use every construct.
+and their false companions in `quaerens/tests/all.tex` use every construct.
 
 **Many hypotheses about arbitrary sets.** A statement of section 5.8 may
 have hundreds of hypotheses, as the problems of the TPTP library do once
@@ -7609,7 +7636,7 @@ are decided (chapter 28 of `main.c`).
 
 The blocks `first_order_flat_clauses`, `first_order_without_small_models`,
 `first_order_pattern_stack` and `false_first_order_flat_clauses` in
-`tests/all.tex` use these cases.
+`quaerens/tests/all.tex` use these cases.
 
 ### 5.36 Letters over all groups: examples, counterexamples, and the arithmetic of orders
 
@@ -7766,7 +7793,7 @@ products only through a third factor (`|H| \mid |\{h k \mid h \in H, k
 of coprime numbers (exercise 3.2.23), and counting arguments (an involution
 paired with its inverse, the conjugates of a subgroup).
 
-The blocks `group_letters` and `book_group_examples` of `tests/all.tex`,
+The blocks `group_letters` and `book_group_examples` of `quaerens/tests/all.tex`,
 with their false companions, use every construct of the search;
 `group_orders`, `normal_products` and `book_group_orders` hold theorems
 about every group proved by the arithmetic of orders; `book_group_letters_beyond` holds
@@ -7958,7 +7985,7 @@ related (`\operatorname{mset}(a, 0, n + 1)` is not known from
 
 The blocks `multiset_counts`, `false_multiset_counts`,
 `multiset_inequality_counts` and `false_multiset_inequality_counts` of
-`tests/all.tex` use every construct.
+`quaerens/tests/all.tex` use every construct.
 
 **A "there is" in the conclusion.** Next to maps without a rule, a
 `\exists k \in \mathbb{Z}\ (B)` may stand in the conclusion, in a positive
@@ -8042,12 +8069,37 @@ Rule 18p-182 gives every pair of a quotient and a remainder written the
 same way two new letters with the definition of Euclidean division, as
 rule 18p-23 does without maps, and the rule of maps without a rule decides
 the statement with the new letters (a `quotients` certificate, chapter 82
-of `checker.c`). The terms of a quotient must name only the letters of the
-outer `\forall` (and of other quotients): a quotient of a letter bound
-inside the statement is not handled. `\operatorname{xor}` next to maps is
-not handled either. The rule never answers `FALSE`. The blocks
-`quotient_map_statements` and `false_quotient_map_statements` use every
-construct.
+of `checker.c`). `\operatorname{xor}` next to maps is not handled. The
+rule never answers `FALSE`. The blocks `quotient_map_statements` and
+`false_quotient_map_statements` use every construct.
+
+A quotient or a remainder of a letter bound inside the statement (the
+parent `(j - 1) \operatorname{div} 2` of a heap, under `\forall j`), or in
+the rules of a map given in the premise (`G(y, x \bmod y) = G(x, y)`), is
+read by rule 18p-182a as the value of a map of two arguments, about which
+only Euclidean division is assumed: the definition, split into the range of
+the remainder and `a = b q + r`, and four of its consequences of first
+degree, which help where the divisor is a letter (two numbers `x < z` with
+the same remainder differ by at least `|b|`; a dividend between `0` and
+`|b| - 1` is its own remainder, with quotient `0`; subtracting `b` from
+the dividend keeps the remainder and lowers the quotient by one). A
+remainder of a sum with an already reduced index, `((h + 1) \bmod c + j)
+\bmod c`, is read as `(h + 1 + j) \bmod c`. The certificate is a
+`quotients` certificate with a `division` entry (chapter 223 of
+`checker.c`, which writes the laws by itself):
+
+```latex
+(g \colon \mathbb{Z} \to \mathbb{Z}) \implies \forall a, b \in \mathbb{Z}\ (\forall j \in \mathbb{Z}\ (1 \le j < a \implies g((j - 1) \operatorname{div} 2) \le g(j)) \implies (1 \le b \land b < a \implies g((b - 1) \operatorname{div} 2) \le g(b)))   % proved
+(a \colon \mathbb{Z} \to \mathbb{Z}) \implies \forall h, c, d, t \in \mathbb{Z}\ (0 < c \land 0 \le d \land d < t \land t < 2c \land (h + d) \bmod c = (h + t) \bmod c \land a(d) = 0 \implies a(t) = 0)   % not proved: false at c = 1
+```
+
+The blocks `quotient_bound_statements` and `false_quotient_bound_statements`
+use every construct. When the elimination gives no point (products of
+letters and values of maps, as in the steps of the power by squaring), the
+congruences whose arguments the equalities of the statement already make
+equal are taken first (18p-22g; a letter that its integer bounds leave with
+one value counts as an equality), and among the facts that a point refutes
+those without products come first (18p-22h).
 
 ### 5.31 Geometry: points, lengths, angles, areas
 
@@ -8244,7 +8296,7 @@ The blocks `geometry_theorems`, `false_geometry_theorems`,
 (requests whose hypotheses have no figure), `book_geometry_ch01` (with
 its `_false` block) and `book_geometry_ch02` and `book_geometry_ch03` (each with its `_false`,
 `_theorems`, `_theorems_false` and `_beyond` blocks: chapters 1 to 3 of B.
-Rich, P. Schmidt, *Schaum's Outline of Geometry*) of `tests/all.tex` use
+Rich, P. Schmidt, *Schaum's Outline of Geometry*) of `quaerens/tests/all.tex` use
 every construct.
 
 ### 5.47 Ordinary differential equations: solution sets, initial value problems, families
@@ -8467,7 +8519,7 @@ computes the sum again; square roots other than of 2, 3 and 6 are not in
 its notation.
 
 The blocks `book_fourier_sums`, `fourier_sum_engine`, `false_fourier_sums`
-and `fourier_sum_requests` of `tests/all.tex` use every construct.
+and `fourier_sum_requests` of `quaerens/tests/all.tex` use every construct.
 
 **A Fourier series that converges to its function.** "Show that the
 function is equal to its Fourier series" is written as a series of
@@ -8503,11 +8555,11 @@ not those of the function (`NOT PROVED`, with the reason), and two-sided
 sums `\sum_{n=-\infty}^{\infty}` (write the pairs of `n` and `-n` together).
 
 The blocks `book_fourier_series`, `fourier_series_engine` and
-`false_fourier_series` of `tests/all.tex` use every construct.
+`false_fourier_series` of `quaerens/tests/all.tex` use every construct.
 
 The blocks `book_fourier_coefficients`, `fourier_coefficient_engine`,
 `false_fourier_coefficients` and `fourier_coefficient_requests` of
-`tests/all.tex` use every construct; `tools/fuzz/fuzz_fourier.py` measures
+`quaerens/tests/all.tex` use every construct; `tools/fuzz/fuzz_fourier.py` measures
 the family on random functions.
 
 ## 6. Exercises written in words

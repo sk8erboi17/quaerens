@@ -4,10 +4,10 @@
 Uso:
     python3 -I tools/fuzz/fuzz_tampered_certificates.py CHECKER CERTIFICATI CARTELLA [--seed N] [--mutants N]
 
-CHECKER è l'eseguibile del verificatore (cc -std=c11 -O2 -o checker checker.c).
+CHECKER è l'eseguibile del verificatore (cc -std=c11 -O2 -o checker quaerens/checker.c).
 CERTIFICATI è un file di certificati accettati, per esempio quello scritto da
     mathresearcher --cs --certificates FILE blocco.tex
-su un blocco di triple di tests/all.tex, o da mathresearcher --certificates
+su un blocco di triple di quaerens/tests/all.tex, o da mathresearcher --certificates
 FILE su un blocco di enunciati sugli interi (i certificati statement). CARTELLA è la cartella di lavoro,
 fuori dal repository: ci vanno i mutanti e le risposte.
 

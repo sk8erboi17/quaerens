@@ -28,6 +28,12 @@ pi/24, dove cadono gli estremi noti, i poli e gli zeri.
     certificato alterato la cui affermazione l'oracolo smentisce, o uno con
     una riga o il punto u = pi rovesciati, è un BUG.
 
+Le finestre (214x di checker.c): a volte la condizione è ristretta a un
+intervallo con gli estremi multipli di pi/2, da -2 pi a 5 pi, aperti o
+chiusi (l < x \land x < h \land C, o (l < x \land x < h) \implies C per un
+"per ogni"); l'oracolo calcola la finestra con i suoi decimali e prova
+anche i multipli di pi/24 di tutti i giri della finestra.
+
 BUG: un certificato accettato che afferma il falso.
 SUSPECT: l'oracolo non decide (un punto troppo vicino a un polo o a un
 estremo), o un falso che l'oracolo non trova nei suoi punti.
@@ -200,8 +206,8 @@ def holds(relation, left, right):
     return {'<': sign < 0, '<=': sign <= 0, '=': sign == 0, '!=': sign != 0, '>': sign > 0, '>=': sign >= 0}[relation]
 
 
-def condition(case, x):
-    """La verità della condizione del caso in x: falsa dove un membro non è
+def inner(case, x):
+    """La verità del confronto del caso in x: falsa dove un membro non è
     definito."""
     e, relation, c = case['e'], case['relation'], case['c']
     try:
@@ -209,6 +215,31 @@ def condition(case, x):
         return holds(relation, value(e, x), Decimal(c.numerator) / c.denominator)
     except Undefined:
         return False
+
+
+def condition(case, x):
+    """La verità della condizione del caso in x, con la finestra se c'è: in
+    un "per ogni" la finestra implica il confronto, altrimenti lo
+    accompagna."""
+    window = case.get('window')
+    if not window:
+        return inner(case, x)
+    low, high, strict_low, strict_high = window
+    a, b = Decimal(low) * PI / 2, Decimal(high) * PI / 2
+    inside = holds('<' if strict_low else '<=', a, x) and holds('<' if strict_high else '<=', x, b)
+    if case['kind'] == 'forall':
+        return not inside or inner(case, x)
+    return inside and inner(case, x)
+
+
+def half_pi(n):
+    """n pi / 2 in LaTeX."""
+    if n == 0:
+        return '0'
+    sign, n = ('-' if n < 0 else ''), abs(n)
+    if n % 2 == 0:
+        return '%s%s\\pi' % (sign, '' if n == 2 else str(n // 2))
+    return '%s\\frac{%s\\pi}{2}' % (sign, '' if n == 1 else str(n))
 
 
 def latex(e):
@@ -263,9 +294,15 @@ def random_case():
     kind = rnd.choice(['solve', 'solve', 'solve', 'forall', 'exists'])
     words = {'<': '<', '<=': '\\le', '=': '=', '!=': '\\ne', '>': '>', '>=': '\\ge'}
     body = '%s %s %s' % (latex(e), words[relation], latex(('num', c)))
+    window = None
+    if rnd.random() < 0.35:
+        low = rnd.randint(-4, 6)
+        window = (low, low + rnd.randint(1, 4), rnd.random() < 0.5, rnd.random() < 0.5)
+        fence = '%s %s x \\land x %s %s' % (half_pi(window[0]), '<' if window[2] else '\\le', '<' if window[3] else '\\le', half_pi(window[1]))
+        body = '\\left(%s\\right) \\implies %s' % (fence, body) if kind == 'forall' else '%s \\land %s' % (fence, body)
     text = {'solve': '\\{x \\in \\mathbb{R} \\mid %s\\}' % body, 'forall': '\\forall x \\in \\mathbb{R}\\ \\left(%s\\right)' % body,
             'exists': '\\exists x \\in \\mathbb{R}\\ \\left(%s\\right)' % body}[kind]
-    return {'e': e, 'relation': relation, 'c': c, 'kind': kind, 'text': text}
+    return {'e': e, 'relation': relation, 'c': c, 'kind': kind, 'text': text, 'window': window}
 
 
 # Il lettore delle espressioni del certificato.
@@ -368,10 +405,15 @@ def written(w, x, k):
     return holds({'<': '<', '<=': '<=', '=': '='}[head], value[0], value[1])
 
 
-def points():
-    """I punti di prova: razionali a caso e i multipli di pi/24."""
+def points(case=None):
+    """I punti di prova: razionali a caso e i multipli di pi/24, anche in
+    tutti i giri della finestra, se c'è."""
     found = [Decimal(rnd.randint(-3000, 3000)) / Decimal(rnd.choice([101, 103, 107])) for _ in range(40)]
     found += [Decimal(j) * PI / 24 for j in range(-48, 49)]
+    window = case.get('window') if case else None
+    if window:
+        found += [Decimal(j) * PI / 24 for j in range(12 * window[0] - 24, 12 * window[1] + 25)]
+        found += [Decimal(rnd.randint(-1000, 1000)) / 1000 * PI + Decimal(window[0] + window[1]) * PI / 4 for _ in range(40)]
     return found
 
 
@@ -384,7 +426,7 @@ def claim_true(case, certificate):
     found_true = found_false = False
     solution = fields.get('solution', '').strip()
     w = None if solution in ('all', 'none', '') else affine(parse(solution), factors)
-    for x in points():
+    for x in points(case):
         try:
             truth = condition(case, x)
             if claim[0] == 'solve':
@@ -458,8 +500,12 @@ def mutations(block):
     claim = re.search(r"^claim (forall|exists) (true|false)$", block, re.M)
     if claim:
         out.append(('claim', block[:claim.start()] + 'claim %s %s' % (claim.group(1), 'false' if claim.group(2) == 'true' else 'true') + block[claim.end():]))
-    if re.search(r"^solution \(", block, re.M):
-        out.append(('shift', re.sub(r"\(pi\)", "(+ (pi) (/ (pi) 12))", block, count=1)))
+    solution = re.search(r"^solution \(.*$", block, re.M)
+    if solution:
+        # Lo spostamento solo nelle soluzioni: con le finestre anche la
+        # condizione ha dei pi fuori dagli argomenti.
+        moved = re.sub(r"\(pi\)", "(+ (pi) (/ (pi) 12))", solution.group(0), count=1)
+        out.append(('shift', block[:solution.start()] + moved + block[solution.end():]))
         out.append(('step', re.sub(r"\(\* \(\* 2 k\) \(pi\)\)", "(* k (pi))", block, count=1)))
         out.append(('all', re.sub(r"^solution .*$", "solution all", block, count=1, flags=re.M)))
     return out

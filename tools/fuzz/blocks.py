@@ -1,8 +1,8 @@
-"""Scrive i blocchi di dati di tests/all.tex come file separati.
+"""Scrive i blocchi di dati di quaerens/tests/all.tex come file separati.
 
 Uso: python3 -I blocks.py <cartella> [<nome>...]
 
-I dati dei test stanno tutti in tests/all.tex, divisi in blocchi dalle righe
+I dati dei test stanno tutti in quaerens/tests/all.tex, divisi in blocchi dalle righe
 "% FILE: <nome>". Gli script che vogliono dei file .tex di dati (i modi check
 di fuzz_derivatives.py, fuzz_multivariable.py e latex_oracle.py, compare.py,
 fuzz_crash.py) e il programma stesso li leggono da file: questo script scrive
@@ -21,7 +21,7 @@ import sys
 def blocks(text):
     """I blocchi di text, come coppie (nome, contenuto), nell'ordine del file. Il
     contenuto va dalla riga dopo "% FILE: <nome>" alla riga "% FILE: " successiva,
-    esclusa, come lo legge read_domain_file() in tests/all_tests.c."""
+    esclusa, come lo legge read_domain_file() in quaerens/tests/all_tests.c."""
     found = []
     for match in re.finditer(r"\n% FILE: ([^\n]+)\n", text):
         start = match.end()
@@ -36,11 +36,11 @@ def main():
         return 2
     folder, names = sys.argv[1], [os.path.splitext(os.path.basename(n))[0] for n in sys.argv[2:]]
     repository = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    text = open(os.path.join(repository, "tests", "all.tex"), encoding="utf-8").read()
+    text = open(os.path.join(repository, "quaerens", "tests", "all.tex"), encoding="utf-8").read()
     every = dict(blocks(text))
     missing = [n for n in names if n not in every]
     if missing:
-        print("no block of tests/all.tex named " + ", ".join(missing))
+        print("no block of quaerens/tests/all.tex named " + ", ".join(missing))
         return 1
     os.makedirs(folder, exist_ok=True)
     for name in names or every:

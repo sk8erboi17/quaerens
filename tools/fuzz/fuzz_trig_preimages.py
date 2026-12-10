@@ -71,20 +71,21 @@ int main(void) {
 
 
 def main():
+    repository = Path(__file__).resolve().parents[2]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--work', required=True, type=Path)
-    parser.add_argument('--source', type=Path, default=Path(__file__).resolve().parents[2] / 'main.c')
+    parser.add_argument('--source', type=Path, default=repository / 'quaerens' / 'main.c')
     parser.add_argument('--seed', type=int, default=730031)
     parser.add_argument('--cases', type=int, default=144)
     parser.add_argument('--samples', type=int, default=48)
     args = parser.parse_args()
-    root = args.source.resolve().parent
+    source_path = args.source.resolve()
     work = args.work.resolve()
-    if work == root or root in work.parents:
+    if any(work == root or root in work.parents for root in (repository, source_path.parent)):
         parser.error('--work must be outside the source tree')
     work.mkdir(parents=True, exist_ok=True)
     source = work / 'preimage_oracle_harness.c'
-    source.write_text(HARNESS.replace('SOURCE', json.dumps(str(args.source.resolve()))))
+    source.write_text(HARNESS.replace('SOURCE', json.dumps(str(source_path))))
     binary = work / 'preimage_oracle_harness'
     build = subprocess.run(['cc', '-std=c11', '-O0', '-Wall', '-Wextra', '-Werror', '-o', str(binary), str(source)], capture_output=True, text=True)
     (work / 'build.log').write_text(build.stdout + build.stderr)

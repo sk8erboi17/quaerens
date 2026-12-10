@@ -23,7 +23,7 @@ Cinque modi.
     u^2, u^3, e^u, ln u, \\sqrt u) su una finestra dove g è monotona: è il
     campo del metodo delle famiglie infinite (capitolo 63), ma il motore
     intero sceglie il metodo da sé.
-  corpus: legge il blocco transcendental_benchmark di tests/all.tex (60
+  corpus: legge il blocco transcendental_benchmark di quaerens/tests/all.tex (60
     esercizi) e li prova sull'intera retta e nelle finestre del benchmark.
   equations: genera equazioni F(x) = G(x) delle famiglie dei libri
     (esponenziali, logaritmi, funzioni trigonometriche su una finestra o su
@@ -1334,9 +1334,10 @@ def run_equations(args, binary):
 
 
 def main():
+    repository = Path(__file__).resolve().parents[2]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--work', required=True, type=Path)
-    parser.add_argument('--source', type=Path, default=Path(__file__).resolve().parents[2] / 'main.c')
+    parser.add_argument('--source', type=Path, default=repository / 'quaerens' / 'main.c')
     parser.add_argument('--jobs', type=int, default=4)
     parser.add_argument('--timeout', type=int, default=120)
     parser.add_argument('--verdicts', type=Path, help='a results.json of an earlier run: its verdicts are checked again, without running the program')
@@ -1361,7 +1362,7 @@ def main():
 
     source = args.source.resolve()
     work = args.work.resolve()
-    if work == source.parent or source.parent in work.parents:
+    if any(work == root or root in work.parents for root in (repository, source.parent)):
         parser.error('--work must be outside the repository')
     work.mkdir(parents=True, exist_ok=True)
     binary = None if args.verdicts else build(work, source)

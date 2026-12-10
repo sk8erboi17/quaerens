@@ -5,20 +5,20 @@ Instructions for the agents that work on this repository.
 ## Language rule: comments in Italian, everything else in English
 
 - **Every comment in the code is written in Italian**: design comments, function comments, why/teacher/checklist/guide comments, chapter banners. This holds for the comments inside the test file too, and for the comments and docstrings of the scripts in `tools/fuzz/`.
-- **Everything else is in English**: identifiers (variables, functions, types) and file names; tests (test names, descriptions, error messages and assertions); everything the program prints or writes (verdicts, reasons, errors, the summary, the proof document, the text in the plots); the documentation (`README.md`, `INSTRUCTION.md`, `README2.md`, this file); the descriptions of the data blocks in `tests/all.tex`; commit messages.
+- **Everything else is in English**: identifiers (variables, functions, types) and file names; tests (test names, descriptions, error messages and assertions); everything the program prints or writes (verdicts, reasons, errors, the summary, the proof document, the text in the plots); the documentation (`README.md`, `INSTRUCTION.md`, `README2.md`, this file); the descriptions of the data blocks in `quaerens/tests/all.tex`; commit messages.
 - A new message of the program is written in English from the start. A comment is never translated into English, and English text is never written as a comment to dodge the rule.
 
 ## Input rule: the program reads only the formal notation
 
 The program reads statements written in the formal notation specified in `INSTRUCTION.md`: LaTeX formulas with explicit quantifiers, such as `\forall n \in \mathbb{N}\ (n \ge 5 \implies 2^{n} > n^{2})`. It does not read prose, in any language: no "for every integer $n \ge 1$" after a formula, no "Let ... Then ...", no predicates written in words ("is even", "divides"). The section labels of a function study (`\item[Domain]`, `\item[First derivative]`, in English) are the structure of the document, not mathematics, and stay.
 
-- **An exercise from a book is formalized by whoever transcribes it.** When an exercise comes from a book, a photo or any other source and is written in prose, the AI that transcribes it (Claude, ChatGPT or any other agent) writes it in the formal notation, following `INSTRUCTION.md`, before it enters `tests/all.tex` or is given to the program. Every hypothesis and every quantifier of the prose must appear in the formula: the domain of each letter, the base case of an induction, the conditions on parameters.
+- **An exercise from a book is formalized by whoever transcribes it.** When an exercise comes from a book, a photo or any other source and is written in prose, the AI that transcribes it (Claude, ChatGPT or any other agent) writes it in the formal notation, following `INSTRUCTION.md`, before it enters `quaerens/tests/all.tex` or is given to the program. Every hypothesis and every quantifier of the prose must appear in the formula: the domain of each letter, the base case of an induction, the conditions on parameters.
 - **The formalization must be faithful.** It says exactly what the book says, no more and no less; if the book's wording is ambiguous, the formalization chooses the reading the book's answer confirms, and the choice is recorded in the block's introduction. The original wording may be kept in a LaTeX comment (`% ...`) above the item, for reference.
 - **What the notation cannot express does not enter in prose.** If an exercise cannot be written in the formal notation, the notation is extended (in the reading chapters of `main.c` and in `INSTRUCTION.md` together, with tests), or the exercise waits and is listed among those not yet handled. The reader never grows a prose form again.
 
 ## Structure rule: two `.c` files, each organized like a book
 
-The code lives in **two source files**:
+The code lives in **two source files** in `quaerens/`:
 
 - `main.c`: **all of Quaerens, as one program.** Its parts, in this order, each opened by a part banner:
   - the **plots**: a small matplotlib rewritten in C, which draws figures and writes them to PDF by itself (see the plot rule below);
@@ -33,7 +33,7 @@ The parts of `main.c` were separate files until 7 December 2026 (`plot.c`, `core
 
 How the parts fit together:
 
-- **One compiler command.** `cc -std=c11 -O2 -o mathresearcher main.c` builds the whole program. `main.c` includes `checker.c`, and of it uses only its entry function. The checker also compiles on its own: `cc -std=c11 -O2 -o checker checker.c`.
+- **One compiler command.** `cc -std=c11 -O2 -o mathresearcher quaerens/main.c` builds the whole program. `main.c` includes `checker.c`, and of it uses only its entry function. The checker also compiles on its own: `cc -std=c11 -O2 -o checker quaerens/checker.c`.
 - **Order is dependency.** A part uses only what stands above it in the file:
   - the foundations know nothing of statements;
   - the reading uses the foundations;
@@ -84,7 +84,7 @@ When you add code, put it in the right chapter. If no suitable chapter exists, c
 
 When the engine proves a statement it writes, where it can, a **certificate**: a text in a small, fixed language that contains the statement and the few data needed to check the proof again. `checker.c` reads the certificate and accepts or rejects it. Finding a proof is hard, checking it is easy: that is why the checker can be small, and why it can be trusted more than the engine.
 
-- **Independence.** `checker.c` uses only the C standard library. It does not include `main.c` and uses none of its functions, types or variables: it has its own arithmetic, its own reader, its own polynomials. It must compile on its own, with `cc -std=c11 -O2 -Wall -Wextra -o checker checker.c`, and its tests (chapter 25 of `tests/all_tests.c`) compile with it alone, without the rest of the program, precisely to guarantee this.
+- **Independence.** `checker.c` uses only the C standard library. It does not include `main.c` and uses none of its functions, types or variables: it has its own arithmetic, its own reader, its own polynomials. It must compile on its own, with `cc -std=c11 -O2 -Wall -Wextra -o checker quaerens/checker.c`, and its tests (chapter 25 of `quaerens/tests/all_tests.c`) compile with it alone, without the rest of the program, precisely to guarantee this.
 - **The duplication is intended.** That `main.c` and `checker.c` both have a sum of polynomials is the point, not a defect, and the same goes for the reader: `checker.c` has its own and does not use the reading chapters of `main.c`. A review must not "remove the duplication" by moving code from one to the other or into a shared file.
 - **One direction only.** `main.c` may include `checker.c` (so the project stays a single compiler command) and call only its entry function, the one that receives the text of a certificate and a work budget, and answers. The budget is the only thing the caller can set: it says how much the checker is willing to compute when checking a model again, never what it accepts; when the budget runs out the answer is "cannot check it". `checker.c` knows nothing of `main.c`. Its names carry the prefix `ck_`, so as not to clash with the program's.
 - **Small.** Only what is needed to check enters the checker, never what is needed to search. No heuristics, no attempts: if accepting a certificate would require a search, it is the certificate that must carry the result of the search with it. The exception is what is decided by a finite and complete computation, which the checker can do by itself: a statement about sets by trying every region empty or not, a polynomial that does not vanish by trying the integers up to the root bound. Why the computation is complete must be written in a teacher comment.
@@ -96,7 +96,7 @@ When the engine proves a statement it writes, where it can, a **certificate**: a
 
 When the engine solves an exercise in one real variable, the program also draws its **plot**, and does so with its own code: the plot part of `main.c` is a minimal rewrite, in C, of the part of matplotlib needed here. Neither matplotlib, nor Python, nor any other library is used.
 
-- **Without dependencies, and apart from the mathematics.** The plot part uses only the C standard library. It uses nothing that stands after it in `main.c` and does not know what a statement is. Its test (chapter 26 of `tests/all_tests.c`) calls only `pl_` functions.
+- **Without dependencies, and apart from the mathematics.** The plot part uses only the C standard library. It uses nothing that stands after it in `main.c` and does not know what a statement is. Its test (chapter 26 of `quaerens/tests/all_tests.c`) calls only `pl_` functions.
 - **It writes the PDF by itself.** A figure becomes a page of a vector PDF, written byte by byte: objects, drawing streams, cross-reference table. Only the standard PDF fonts, which need not be embedded. No compression, no date: the same calls give the same file, byte for byte, and the tests check it.
 - **The interface follows matplotlib**, with the prefix `pl_`: a figure, its panels, and on each panel lines (`pl_plot`), straight lines (`pl_axhline`, `pl_axvline`), bands (`pl_axvspan`), filled and hollow points (`pl_marker`), legend, ticks and titles; `pl_pdf_savefig` adds the page. Whoever knows matplotlib must recognize it. A function is added only when a plot of the program needs it.
 - **The plot contains no mathematics of the domain.** What to draw is decided by the engine: the plot part receives numbers, colors and labels.
@@ -110,7 +110,7 @@ The program does not merely confirm the result printed in a book: it **solves**.
 
 - **With the general method.** The solutions are read from the sign table, the same method that decides the statements `\forall x \in \mathbb{R}\ (\ldots)`. No solving formula for one type of exercise, no case recognized by its shape.
 - **What is delivered is read back.** The written solutions are read back by the program's reader and compared with the table in every rational row: a `<` instead of a `\le` is an error just like a wrong proof. The solutions of a periodic condition, written with an integer `k` (`x = \frac{\pi}{6} + 2k\pi`), are read back as "there is an integer `k`" and compared with the condition at many values and at the written endpoints. Where reading back is not possible (a root that cannot be written with radicals) the verdict says so.
-- **Wrong solutions in the tests.** For each type of exercise solved, `tests/` contains the statements `\forall x\ (\text{condition} \iff \text{solutions})` with the right solutions, which must be proved, and those with solutions slightly wrong (an endpoint moved, an endpoint included instead of excluded, a piece forgotten), which must be declared false.
+- **Wrong solutions in the tests.** For each type of exercise solved, `quaerens/tests/` contains the statements `\forall x\ (\text{condition} \iff \text{solutions})` with the right solutions, which must be proved, and those with solutions slightly wrong (an endpoint moved, an endpoint included instead of excluded, a piece forgotten), which must be declared false.
 - **The books' results are data.** Exercises with a printed result enter the tests as statements; if the program and the book disagree, who is right is settled with a third computation, and the engine is not changed to make a result come out.
 
 ## Programs rule: Quaerens CS proves through Quaerens Math and runs to refute
@@ -122,7 +122,7 @@ Quaerens CS decides Hoare triples, `\{P\}\ C\ \{Q\}` (partial correctness) and `
 - **Every written condition is read back.** The text given to Quaerens Math is read again by the reader of Quaerens CS and compared with the computed condition: a forgotten bracket would prove another statement.
 - **`FALSE` only with a run.** A triple is false only with an input from which the exact execution (the integers of the foundations, chapter 3) really ends with the postcondition false, an assertion failing or a letter leaving its set. The input is written in the verdict and can be run again. A false condition is not enough: it may say that the invariant is wrong, not the program; and a run that exceeds its step bound proves nothing, since it might end later.
 - **Runs check the proofs.** The programs are also run on a window of small inputs: if every condition is certified but a run breaks the promise, one of the two parts is wrong, the verdict is `NOT PROVED` and the step counts as unjustified.
-- **Tests.** For each construct, `tests/all.tex` contains valid triples that must be proved, false triples that must be refuted by a run, and wrong annotations (an invariant too weak, a measure that does not decrease) that must stay `NOT PROVED`.
+- **Tests.** For each construct, `quaerens/tests/all.tex` contains valid triples that must be proved, false triples that must be refuted by a run, and wrong annotations (an invariant too weak, a measure that does not decrease) that must stay `NOT PROVED`.
 
 ## Dependency rule: no external dependencies
 
@@ -131,7 +131,7 @@ Quaerens CS decides Hoare triples, `\{P\}\ C\ \{Q\}` (partial correctness) and `
 - Use only the C standard library (and, if necessary, the math library `-lm`).
 - If you need a missing feature, write it in the file: a small version suited to the use case is worth more than a generic library.
 - If you think a dependency is really necessary, **stop and ask the user**, explaining why, instead of adding it.
-- The program compiles with a single compiler command: `cc -std=c11 -O2 -o mathresearcher main.c` (`main.c` includes `checker.c`). Both engines are in it: `mathresearcher file.tex` for mathematics, `mathresearcher --cs file.tex` for programs. The checker also compiles on its own, with `cc -std=c11 -O2 -o checker checker.c`.
+- The program compiles with a single compiler command: `cc -std=c11 -O2 -o mathresearcher quaerens/main.c` (`main.c` includes `checker.c`). Both engines are in it: `mathresearcher file.tex` for mathematics, `mathresearcher --cs file.tex` for programs. The checker also compiles on its own, with `cc -std=c11 -O2 -o checker quaerens/checker.c`.
 - The LaTeX compiler, called by the document chapters to obtain the PDF of the final document, remains the only external thing the program relies on: without it, the `.tex` document is written anyway. Do not add others: the plots, in particular, are written by the plot part of `main.c`.
 - **Deterministic.** The same input gives the same verdicts, proofs, documents, certificates and exports, on any machine. Nothing depends on the clock, on memory addresses or on the order in which the system hands things out.
 
@@ -172,7 +172,7 @@ This is the owner's decision of 9 December 2026. It holds for every part of the 
 
 - **They are neither program nor tests.** The project compiles and the tests run without Python. It is a declared exception to the "C only" rule, like the LaTeX compiler for the PDFs: do not add others without asking.
 - **Python 3 standard library only.** No packages to install. They are run with `python3 -I`, and the usage is written at the top of each script.
-- **Fuzzing finds, tests pin down.** An error found by a script becomes a test in `tests/all_tests.c`, with the statement or the certificate as data. A script does not replace a test.
+- **Fuzzing finds, tests pin down.** An error found by a script becomes a test in `quaerens/tests/all_tests.c`, with the statement or the certificate as data. A script does not replace a test.
 - **When to use them.** After a change to the engine or to the checker, with new seeds. A `BUG` line means that the program proved a falsehood, or that the checker accepted a false certificate: it is the most serious case, and must be fixed before anything else. `SUSPECT` means that the oracle could not confirm within its window of numbers: it must be looked at by hand.
 - **The oracle stays independent.** An oracle is not fixed by copying the engine's reasoning into it: if the two disagree, who is right is settled with a third computation.
 - The files the scripts produce (statements, certificates, results) go in a work folder given as an argument, never inside the repository.
@@ -227,25 +227,25 @@ LaTeX is how a problem comes in and how a result goes out. In between, what the 
 
 ## Rule on requested text files: always `.tex`
 
-When the user asks for a text file (for example "make me a `.txt` of X of type Y" to put in `tests/`), the agent **does not produce a `.txt`: it produces LaTeX**. `.txt` files no longer exist in the project. If they are data for the tests, they become a block of `tests/all.tex`.
+When the user asks for a text file (for example "make me a `.txt` of X of type Y" to put in `quaerens/tests/`), the agent **does not produce a `.txt`: it produces LaTeX**. `.txt` files no longer exist in the project. If they are data for the tests, they become a block of `quaerens/tests/all.tex`.
 
-- A block of `tests/all.tex` opens with the line `% FILE: <name>`, stands in the `\section` of its domain and has a `\subsection` with the title, a short introduction (what it is for, what it puts to the test in the engine, what result its test prints) and a `\begin{enumerate}` with one `\item` per element, the formula in `$\displaystyle ...$`, in the formal notation of `INSTRUCTION.md` (see the input rule).
+- A block of `quaerens/tests/all.tex` opens with the line `% FILE: <name>`, stands in the `\section` of its domain and has a `\subsection` with the title, a short introduction (what it is for, what it puts to the test in the engine, what result its test prints) and a `\begin{enumerate}` with one `\item` per element, the formula in `$\displaystyle ...$`, in the formal notation of `INSTRUCTION.md` (see the input rule).
 - Outside the list no `\item` may appear: the program's reader takes as a statement everything that follows an `\item`. A block of the body does not contain `\end{document}` either, which would close the document halfway. Data that are not exercises (a reference document, a long certificate) stay at the bottom, after `\end{document}`, where LaTeX does not read, preserved byte for byte.
 - Before adding a block, read a block already present in the same domain and follow the same structure.
 - Mathematics is always in LaTeX syntax, never in Unicode or ASCII art. No non-standard packages.
 - A file requested outside the tests is a complete `article` document with `amsmath`/`amssymb`, a title, a short introduction and the same list.
 - If the program itself produces output documents (for example the final result), it uses the same `.tex` convention, writing them with the C standard library only: that is the job of the document chapters of `main.c`. Plots are not text: they are pages of a PDF written by the plot part, which the `.tex` document includes.
-- Certificates (option `--certificates`) are not documents: they are data for `checker`, in its notation, and stand in a `.cert` file. In the tests, certificates are written inside the checker tests (chapter 25 of `tests/all_tests.c`); one too long for a string is a block at the bottom of `tests/all.tex`, after `\end{document}`, where LaTeX does not read.
+- Certificates (option `--certificates`) are not documents: they are data for `checker`, in its notation, and stand in a `.cert` file. In the tests, certificates are written inside the checker tests (chapter 25 of `quaerens/tests/all_tests.c`); one too long for a string is a block at the bottom of `quaerens/tests/all.tex`, after `\end{document}`, where LaTeX does not read.
 
-## Test rule: in `tests/`, two files only
+## Test rule: in `quaerens/tests/`, two files only
 
-`tests/` contains two files: `all_tests.c`, with all the tests, and `all.tex`, with all the data the tests read. The agent writes the tests there, never next to the main source and never inside a `.c` file of the program, and adds no other files to `tests/`.
+`quaerens/tests/` contains two files: `all_tests.c`, with all the tests, and `all.tex`, with all the data the tests read. The agent writes the tests there, never next to the main source and never inside a `.c` file of the program, and adds no other files to `quaerens/tests/`.
 
 - The program stays in its two files; the source-file rule applies to the program's code, not to the tests.
 - `all_tests.c` reads like a book, like the program's files: one chapter per domain, and in the chapter one paragraph per test, a function `static int test_<name>(void)` that returns 0 if the test succeeded. A test stands in the chapter of the domain to which the problem it checks belongs, not in a generic container. If a new domain is needed, a chapter and a `\section` of `all.tex` are added.
 - The tests of the engine itself (search, computation, production of the result) stand in the engine's chapter, and check the general behavior without referring to a specific problem.
 - `all.tex` is a LaTeX document: one `\section` per domain and one block for each data set (see the rule on text files). A test reads a block by name with `read_domain_file()`; when it must give the program the name of a file, it writes it with `place_data()` in the temporary folder where it runs.
-- The file compiles in two ways (see the comment at its top): with the engine (all of `main.c`), and with `checker.c` alone (`-DCHECKER_ALONE`). The command to give is one, from the main folder: `cc -std=c11 -O2 -Wall -Wextra -Werror -o /tmp/all_tests tests/all_tests.c && /tmp/all_tests`. The checker's compilation is done by the launcher; with names (`limits/test_limits`) it runs only those tests, with `--list` it lists them.
+- The file compiles in two ways (see the comment at its top): with the engine (all of `main.c`), and with `checker.c` alone (`-DCHECKER_ALONE`). The command to give is one, from the repository root: `cc -std=c11 -O2 -Wall -Wextra -Werror -o /tmp/all_tests quaerens/tests/all_tests.c && /tmp/all_tests`. The checker's compilation is done by the launcher; with names (`limits/test_limits`) it runs only those tests, with `--list` it lists them.
 - The tests of the plot part (chapter 26) check the structure of the PDFs written (every reference points to the right object, the stream lengths are true), that the same calls give the same file, and that each primitive leaves the expected drawing in the file.
 - The checker tests (chapter 25) use only `checker.c`: right certificates that must be accepted and, above all, wrong certificates that must be rejected (an altered step, a changed number, a statement different from the one proved).
 - A new test must also be added to the `tests[]` table (chapter 28), with the part in which it compiles. All the tests are in the same file to compile, so a name defined at file level in one test cannot be defined in another too: functions shared by several tests stand once in chapters 2 and 3, and a name specific to a test that another uses for something else carries the test's prefix (`limit_check_requests`). The macros of a test hold only in its paragraph: at the end come their `#undef`s.
@@ -266,8 +266,8 @@ When the user asks for a text file (for example "make me a `.txt` of X of type Y
   - whether the formalization says what the book says, settled by the input rule.
 
   A verdict never presents one of these as another. A property is not called proved while any condition it needs is unverified.
-- **Tests on false statements:** `tests/` must contain **false** statements (known counterexamples, formulas with a wrong coefficient, inequalities that hold only for some `n`). The engine must reject them or report that it cannot prove them, never "prove" them.
-- **Anti-regression tests:** besides the generic false statements, `tests/` must contain anti-regression tests that prevent the engine from being pushed, by a future change, into proving something false. Every time the engine proves (or risks proving) a falsehood, the statement that caused it becomes a permanent test that must stay rejected. These tests are neither deleted nor weakened to let a change through: if they fail, the engine is fixed.
+- **Tests on false statements:** `quaerens/tests/` must contain **false** statements (known counterexamples, formulas with a wrong coefficient, inequalities that hold only for some `n`). The engine must reject them or report that it cannot prove them, never "prove" them.
+- **Anti-regression tests:** besides the generic false statements, `quaerens/tests/` must contain anti-regression tests that prevent the engine from being pushed, by a future change, into proving something false. Every time the engine proves (or risks proving) a falsehood, the statement that caused it becomes a permanent test that must stay rejected. These tests are neither deleted nor weakened to let a change through: if they fail, the engine is fixed.
 - **Every step must be justified:** the engine applies only valid deduction rules and declares the hypotheses used. No tacit steps, no undeclared assumptions, no divisions by zero or ignored domains.
 - **When in doubt, fail honestly:** if the engine cannot prove a statement, it returns "not proved", not a positive outcome and not an attempt passed off as a proof.
 - **Floating-point numbers never decide on their own.** In the engine they appear only as endpoints of intervals widened outwards at each operation (chapter 24 of `main.c`), which surely contain the true number: a sign or an order is derived from an interval only when it is certain, otherwise the answer is "don't know". They serve to order numbers such as `\ln 3` and `\frac{\pi}{6}` and to check the rows of a table again; they never prove an equality. A comparison between two `double`s to decide something is an error.
@@ -390,7 +390,7 @@ The history of the repository reads as a list of goals reached, not as a work di
 - Is the engine still general-purpose, with nothing hardcoded or specific to a problem?
 - Does new code keep its data in explicit structures, with the premises and the rule of each step identifiable? Does every result say whether it is proved, a candidate, a conjecture or not verified?
 - If traces or exports were added, can they be turned off at no significant cost? Are they deterministic, with identifiers that are not memory addresses?
-- Are the new or updated tests in `tests/all_tests.c`, their data in `tests/all.tex`, and do they all pass? Does `tests/` still contain only these two files?
+- Are the new or updated tests in `quaerens/tests/all_tests.c`, their data in `quaerens/tests/all.tex`, and do they all pass? Does `quaerens/tests/` still contain only these two files?
 - Does the engine prove nothing false? Results checked independently and tests on false statements all rejected?
 - Is every new method one of the two searches (proof or counterexample), interleaved by units of work, with its result checked by `checker.c` against the original statement, and its readable form reconstructed afterwards?
 - Is every new exercise written in the formal notation of `INSTRUCTION.md`, with no prose?

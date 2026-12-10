@@ -17,7 +17,7 @@
  * Compilazione ed esecuzione, dalla cartella principale del repository:
  *
  *     cc -std=c11 -O2 -Wall -Wextra -Werror -o /tmp/all_tests \
- *         tests/all_tests.c && /tmp/all_tests
+ *         quaerens/tests/all_tests.c && /tmp/all_tests
  *
  * Senza argomenti lancia tutti i test, tanti insieme quanti sono i
  * processori (oppure il limite --jobs N). Avvia prima i test lunghi,
@@ -119,6 +119,8 @@
  *       6.6 test_worked_studies
  *       6.7 test_parameterized_derivatives
  *       6.8 test_trig_study_regressions
+ *       6.9s test_half_angle_tables
+ *       6.10g test_half_angle_windows
  *   7. Il motore
  *       7.1 test_allocation_failures
  *       7.2 test_avatar
@@ -206,6 +208,7 @@
  *       8.21m test_written_radical_solutions
  *       8.22m test_bounded_positivstellensatz
  *       8.23m test_large_constant_certificates
+ *       8.24g test_big_constant_statements
  *   9. Spiegazioni
  *       9.1 test_explanation_checks
  *       9.2 test_proofs_with_steps
@@ -338,6 +341,7 @@
  *       32.1 test_metric_spaces
  *       32.2 test_book_metric_spaces
  *       32.3 test_metric_work_budget
+ *       32.4 test_metric_witnesses
  *   33. La ricerca composizionale
  *       33.1 test_composed_statements
  *       33.2 test_composed_false
@@ -352,6 +356,7 @@
  *       33.11 test_composed_witness
  *       33.12 test_search_measures
  *       33.13 test_method_contracts
+ *       33.39 test_metric_composition
  *       33.14 test_planning_examples
  *       33.25 test_composed_integral_bounds
  *       33.26 test_composed_integral_bounds_false
@@ -466,6 +471,7 @@
  *       24a.36 test_program_witnesses
  *       24a.37 test_program_witness_books
  *       24a.38 test_program_quotient_maps
+ *       24a.160g test_program_bound_quotients
  *       24a.39 test_program_case_trees
  *       24a.40 test_program_case_tree_books
  *       24a.41 test_program_array_functions
@@ -665,6 +671,8 @@
  *       25.110 test_multiset_inequality_certificates
  *       25.80 test_witness_certificates
  *       25.81 test_quotient_certificates
+ *       25.260 test_quotient_map_certificates
+ *       25.261 test_half_angle_window_certificates
  *       25.82 test_geometry_witness_certificates
  *       25.83 test_geometry_cosine_certificates
  *       25.84 test_galois_certificates
@@ -887,7 +895,7 @@ static void *controlled_realloc(void *data, size_t bytes) {
 
 /* Il file dei dati. Il lanciatore ci mette il percorso assoluto prima di
  * spostare i test del motore nelle loro cartelle (capitolo 29). */
-static char data_path[4096] = "tests/all.tex";
+static char data_path[4096] = "quaerens/tests/all.tex";
 
 /* Ritorna il contenuto del file path in una stringa malloc'ata, oppure NULL
  * se il file non si legge o la memoria manca. */
@@ -4396,10 +4404,9 @@ static const ExpectedStudy expected_studies[] = {
     {SOLVED, "x > 0", "at the endpoints of the domain the derivative, which needs the function defined on both sides, does not exist"},
     {SOLVED, "x > -1", NULL},
     {SOLVED, "-1 < x < 0 \\lor 0 < x < 1", "at the endpoints of the domain the derivative, which needs the function defined on both sides, does not exist"},
-    /* x|x| è derivabile anche in 0, con derivata 0 (27l-1), ma un insieme di
-     * soluzioni con un punto così non si scrive ancora: la risposta non si
-     * dà. */
-    {NOT_PROVED, NULL, NULL},
+    /* Il completamento certificato della derivata di x|x| include 0;
+     * 2|x| è nonnegativa su tutta la retta. */
+    {SOLVED, "\\forall x \\in \\mathbb{R}", NULL},
     {SOLVED, "x < \\frac{1}{6}", NULL},
     /* Gli spigoli: in 0 per |x|, in -1 e 1 per |x^2 - 1|, i limiti della
      * derivata dalle due parti sono diversi, e la derivata non c'è (27l-1).
@@ -4492,12 +4499,12 @@ static const BookDerivativeExpected book_derivative_expected[] = {
     /* Dove la funzione è definita da tutte e due le parti e le regole non
      * danno la derivata, decidono i limiti della derivata (27l-1): x|x| è
      * derivabile in 0, |x| no. Restano non decise la derivata seconda, per
-     * cui il teorema chiederebbe la derivata prima in 0, e le soluzioni con
-     * un punto derivabile. */
+     * cui il teorema chiederebbe la derivata prima in 0. Le soluzioni con
+     * derivata prima continua sono ora completate mediante certificato. */
     {"\\forall x \\in \\mathbb{R}\\ \\left(\\frac{d}{dx}\\left( x|x| \\right) = 2|x|\\right)", PROVED, NULL},
     {"\\forall x \\in \\mathbb{R}\\ \\left(\\frac{d}{dx}\\left( |x| \\right) > 0 \\iff x > 0\\right)", PROVED, NULL},
     {"\\forall x \\in \\mathbb{R}\\ \\left(\\frac{d^{2}}{dx^{2}}\\left( x^{2}|x| \\right) = 6|x|\\right)", NOT_PROVED, "x = 0"},
-    {"\\{x \\in \\mathbb{R} \\mid \\frac{d}{dx}\\left( x|x| \\right) > 0\\}", NOT_PROVED, "has a derivative at x = 0"},
+    {"\\{x \\in \\mathbb{R} \\mid \\frac{d}{dx}\\left( x|x| \\right) > 0\\}", SOLVED, NULL},
 };
 
 static int book_derivative_check_expected(void) {
@@ -5649,6 +5656,38 @@ static int test_half_angle_tables(void) {
     char summary[160];
     snprintf(summary, sizeof summary, "%d of %d half-angle tables decided as expected, each with an accepted half-angle certificate", right, count);
     return check_result(count == 16 && right == 16 && unjustified_steps == 0, summary) ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 6.10g test_half_angle_windows
+ * -----------------------------------------------------------------------------
+ *
+ * Le finestre (18p-14 di main.c) con il certificato half-angle (214x di
+ * checker.c): una condizione periodica ristretta a un intervallo, in un
+ * giro o in due, dimostrata, smentita o risolta, e l'equivalenza con le sue
+ * soluzioni, giuste e appena sbagliate. Ogni verdetto deve essere quello
+ * atteso, con un certificato half-angle accettato; il quarto enunciato è
+ * falso solo nel giro di (3 pi, 4 pi), che il verificatore deve leggere. */
+static int test_half_angle_windows(void) {
+    static const char expected[] = "PFPFFPPSPFFSSPF";
+    char *data = read_domain_file("tests/derivatives/half_angle_windows.tex");
+    const char *at = data, *item, *end;
+    int count = 0, right = 0;
+    engine_init();
+    while (data && next_item(&at, &item, &end)) {
+        Verdict v = prove_item(item, end);
+        int k = count++;
+        char actual = v.outcome == SOLVED ? 'S' : v.outcome == PROVED ? 'P' : v.outcome == REFUTED ? 'F' : '?';
+        int certified = v.certificate && strstr(v.certificate, "certificate half-angle") && checker_answer(v.certificate) == CK_ACCEPTED;
+        if (k < (int)sizeof expected - 1 && actual == expected[k] && certified) { right++; continue; }
+        printf("  item %d: ", count);
+        verdict_print(stdout, &v);
+        putchar('\n');
+    }
+    free(data);
+    char summary[160];
+    snprintf(summary, sizeof summary, "%d of %d statements with windows decided as expected, each with an accepted half-angle certificate", right, count);
+    return check_result(count == 15 && right == 15 && unjustified_steps == 0, summary) ? 0 : 1;
 }
 
 #endif
@@ -10900,7 +10939,16 @@ static int long_statements_elsewhere(void) {
         char summary[160];
         v = prove(cases[i].text, 'n', 0, 0);
         snprintf(summary, sizeof summary, "%s longer than a statement of its language is refused as too long", cases[i].what);
-        passed = check_result(v.outcome == UNSUPPORTED && v.reason && strcmp(v.reason, "statement too long") == 0 && !v.certificate, summary) && passed;
+        /* A failed composition may append its budget diagnosis after
+         * replaying the same length rejection. Require the explicit
+         * length diagnosis, exact suffix and matching stop flag. */
+        char budget_hint[192];
+        snprintf(budget_hint, sizeof budget_hint,
+                 "the compositional search stopped at its budget of %llu work units (--composition-work)", cp_budget);
+        int too_long = v.reason && (!strcmp(v.reason, "statement too long") ||
+                                    (cp_last_stopped && strstr(v.reason, "Method detail: statement too long.") &&
+                                     hint_at_end(v.reason, budget_hint)));
+        passed = check_result(v.outcome == UNSUPPORTED && too_long && !v.certificate, summary) && passed;
         free(cases[i].text);
     }
     return passed;
@@ -17368,6 +17416,56 @@ static int test_large_constant_certificates(void) {
     return passed ? 0 : 1;
 }
 
+/* -----------------------------------------------------------------------------
+ * 8.24g test_big_constant_statements
+ * -----------------------------------------------------------------------------
+ *
+ * Le costanti oltre i 64 bit nell'enunciato (9a-1 di main.c: la potenza
+ * 10^{18} dei blocchi del lettore scritta con le cifre del suo valore; 18p-20
+ * che arrotonda e cerca i punti nei numeri grandi) e le equazioni intere di
+ * grado alto senza quoziente (18p-28d: i prodotti delle ipotesi anche tra
+ * gli interi). Fino al 10 dicembre 2026 erano UNSUPPORTED.
+ *
+ * Tre controlli:
+ *   1. gli enunciati di big_constant_statements sono dimostrati, con il
+ *      certificato accettato;
+ *   2. quelli di false_big_constant_statements non sono mai dimostrati, e
+ *      quelli segnati R sono falsi con un controesempio e il certificato
+ *      accettato;
+ *   3. nessun passo è stato smentito dai controlli indipendenti. */
+static int test_big_constant_statements(void) {
+    static const char refuted[] = "RRNRR";  /* R falso con il controesempio, N mai dimostrato */
+    int passed = 1;
+    engine_init();
+    for (int wrong = 0; wrong < 2; wrong++) {
+        const char *path = wrong ? "tests/equations_inequalities/false_big_constant_statements.tex" : "tests/equations_inequalities/big_constant_statements.tex";
+        char *data = read_domain_file(path);
+        const char *at = data, *item, *end;
+        int count = 0, right = 0;
+        while (data && next_item(&at, &item, &end)) {
+            Verdict v = prove_item(item, end);
+            int certified = v.certificate && checker_answer(v.certificate) == CK_ACCEPTED;
+            char want = !wrong ? 'P' : count < (int)strlen(refuted) ? refuted[count] : '?';
+            count++;
+            int good = want == 'P'   ? v.outcome == PROVED && certified
+                       : want == 'R' ? v.outcome == REFUTED && certified && v.detail
+                       : want == 'N' ? v.outcome != PROVED
+                                     : 0;
+            if (good) { right++; continue; }
+            printf("  statement %d of %s: ", count, path);
+            verdict_print(stdout, &v);
+            putchar('\n');
+        }
+        free(data);
+        char summary[256];
+        snprintf(summary, sizeof summary, "%d of %d statements of %s are %s", right, count, path,
+                 wrong ? "as expected, none PROVED" : "PROVED with an accepted certificate");
+        passed &= check_result(count == (wrong ? 5 : 8) && right == count, summary);
+    }
+    passed &= check_result(unjustified_steps == 0, "no step was refuted by the independent checks");
+    return passed ? 0 : 1;
+}
+
 #endif
 
 /* =============================================================================
@@ -22747,7 +22845,8 @@ static int test_radical_coefficient_integrals(void) {
 
     /* Controllo 3. */
     Verdict cube = prove("\\int \\frac{1}{x^{2}+\\sqrt[3]{2}x+1}\\, dx", 'n', 0, 0);
-    passed &= check_result(cube.outcome == NOT_PROVED, "with a cube root in a coefficient the norm does not apply");
+    passed &= check_result(cube.outcome == SOLVED && cube.certificate && checker_answer(cube.certificate) == CK_ACCEPTED,
+                           "a quadratic with a cubic-root coefficient is integrated and independently certified");
     passed &= check_result(unjustified_steps == 0, "every step of the written proofs passed its independent check");
     return passed ? 0 : 1;
 }
@@ -23240,15 +23339,15 @@ static const LimitCase limit_special_cases[] = {
     {"an infinite limit is not unsigned-false", "\\lim_{x \\to 0} \\frac{1}{x^{2}} = \\infty", PROVED},
     {"a limit that exists is not said not to exist", "\\nexists \\lim_{x \\to 0} \\frac{1}{x^{2}}", REFUTED},
     {"one-sided limits 1 and -1", "\\nexists \\lim_{x \\to 0} \\frac{\\sin x}{\\left|x\\right|}", PROVED},
-    {"an oscillation is never refuted from its expansion alone", "\\lim_{x \\to 0} \\sin\\frac{1}{x} = 0", NOT_PROVED},
+    {"periodic coordinate proves that sin(1/x) has no zero limit", "\\lim_{x \\to 0} \\sin\\frac{1}{x} = 0", REFUTED},
     {"a bounded factor times an infinitesimal", "\\lim_{x \\to 0} x \\sin\\frac{1}{x} = 0", PROVED},
     {"a bounded term beside an infinite one", "\\lim_{x \\to +\\infty} \\sqrt{x} + \\cos x = +\\infty", PROVED},
     {"faster than any power: x e^{-x}", "\\lim_{x \\to +\\infty} x e^{-x} = 0", PROVED},
     {"an infinite form decided by the scale of growth", "\\lim_{x \\to +\\infty} \\frac{e^{x}}{x} = +\\infty", PROVED},
     {"and the hierarchy read upside down is false", "\\lim_{x \\to +\\infty} \\frac{x}{e^{x}} = +\\infty", REFUTED},
     {"an exponential of an exponential is not compared: only its limit is known", "\\lim_{x \\to +\\infty} \\left(e^{e^{x}} - e^{e^{x} - x}\\right) = +\\infty", NOT_PROVED},
-    {"a term that the scale made a remainder is not recovered", "\\lim_{x \\to +\\infty} \\left(\\left(e^{x} + 1\\right) - e^{x}\\right) = 1", NOT_PROVED},
-    {"and the wrong value is not proved either", "\\lim_{x \\to +\\infty} \\left(\\left(e^{x} + 1\\right) - e^{x}\\right) = 0", NOT_PROVED},
+    {"exact coordinate normalization preserves the constant after cancellation", "\\lim_{x \\to +\\infty} \\left(\\left(e^{x} + 1\\right) - e^{x}\\right) = 1", PROVED},
+    {"exact coordinate normalization refutes the wrong constant limit", "\\lim_{x \\to +\\infty} \\left(\\left(e^{x} + 1\\right) - e^{x}\\right) = 0", REFUTED},
 
     /* La scala dei logaritmi (29d). */
     {"x ln x", "\\lim_{x \\to 0^{+}} x \\ln x = 0", PROVED},
@@ -35132,6 +35231,37 @@ static int test_metric_spaces(void) {
     return passed ? 0 : 1;
 }
 
+/* 32.4. Witnesses on infinite index sets. The certificate must prove the
+ * quantified statement, not merely verify some finite prefix. */
+static int test_metric_witnesses(void) {
+    engine_init();
+    const char *path = "tests/metric_spaces/metric_witnesses.tex";
+    int passed = metric_block(path, PROVED, 1, 6, "proved");
+    char *text = read_domain_file(path);
+    const char *position = text, *item, *end;
+    int count = 0, rejected = 0;
+    while (text && next_item(&position, &item, &end)) {
+        Item it;
+        if (read_item(item,end,&it)) break;
+        count++;
+        if (count != 1 && count != 4) continue;
+        Verdict v = prove(it.formula,'n',0,0);
+        char *bad = v.certificate ? cp_copy(v.certificate) : NULL;
+        char *step = bad ? strstr(bad,count == 1 ? "choose-index " : "recur-index ") : NULL;
+        if (step) {
+            /* An out-of-branch premise or an unknown map is not a witness. */
+            step += count == 1 ? strlen("choose-index ") : strlen("recur-index ");
+            *step = count == 1 ? '-' : 'q';
+            rejected += checker_answer(bad) == CK_REJECTED;
+        }
+        free(bad);
+    }
+    free(text);
+    passed = check_result(count == 6 && rejected == 2,"independent checker rejects forged choice and recursion steps") && passed;
+    passed = check_result(!unjustified_steps,"no unjustified metric witness steps") && passed;
+    return !passed;
+}
+
 /* -----------------------------------------------------------------------------
  * 32.2 test_book_metric_spaces
  * -----------------------------------------------------------------------------
@@ -42807,7 +42937,11 @@ static int test_program_synthesis(void) {
         "loop 1, $x \\le n$\nloop 1, $n - x$", /* voce 1 */
         "loop 1, $z = ai \\land i \\le b$\nloop 1, $b - i$", /* voce 2 */
         "loop 1, $a = bq + r \\land 0 \\le r \\land 0 < b$\nloop 1, $r - b$", /* voce 3 */
-        "loop 1, $s = i^{2} \\land i \\le n \\land 0 \\le i$\nloop 1, $n - i$", /* voce 4 */
+        /* Voce 4: dal 10 dicembre 2026 la minimizzazione toglie anche
+         * 0 \le i, perché Quaerens Math dimostra le condizioni senza (i
+         * prodotti delle ipotesi tra gli interi, 18p-28d di main.c): le sei
+         * condizioni restano tutte certificate. */
+        "loop 1, $s = i^{2} \\land i \\le n$\nloop 1, $n - i$", /* voce 4 */
         "loop 1, $0 \\le x \\land \\operatorname{T}(i) = y + \\operatorname{T}(x)$", /* voce 5 */
         "\\operatorname{F}, $n$", /* voce 6 */
         "\\operatorname{Up}, $m - n$", /* voce 7 */
@@ -42879,7 +43013,11 @@ static int test_program_synthesis_books(void) {
         "hole 1, $x := 0$\nloop 1, $300 - x$\nhole 3, $x := x + 2$", /* Leino 11.5 */
         "hole 1, $x := 0$\nloop 1, $x$\nhole 3, $x := x - 1$", /* Leino 11.5 */
         "hole 1, $x < y$\nhole 2, $z := y$\nhole 3, $z := x$", /* Nipkow-Klein 12.3 */
-        "loop 1, $c = iii \\land i \\le n \\land m = 6 + 6i \\land k = 1 + 3i + 3i^{2} \\land 0 \\le i \\land 1 \\le k$\nloop 1, $n - i$", /* Leino 12.1 */
+        /* Leino 12.1: dal 10 dicembre 2026 la minimizzazione toglie 1 \le k,
+         * che segue da k = 1 + 3i + 3i^{2} e 0 \le i con i prodotti delle
+         * ipotesi tra gli interi (18p-28d di main.c); le dieci condizioni
+         * restano tutte certificate. */
+        "loop 1, $c = iii \\land i \\le n \\land m = 6 + 6i \\land k = 1 + 3i + 3i^{2} \\land 0 \\le i$\nloop 1, $n - i$", /* Leino 12.1 */
         "loop 1, $x \\le 102 \\land x \\bmod 3 = 0$", /* Leino 11.6 */
         "loop 1, $i \\le N$\nloop 1, $N - i$", /* Leino 11.7 */
         "loop 1, $i \\le N$\nloop 1, $N - i$", /* Leino 11.7 */
@@ -43509,6 +43647,46 @@ static int test_program_quotient_maps(void) {
         free(text);
         snprintf(summary, sizeof summary, "%d of %d statements of %s %s", good, total, blocks[b],
                  b ? "neither proved nor refuted" : "proved, with a written proof and a checked certificate");
+        passed = check_result(total > 0 && good == total, summary) && passed;
+    }
+    passed = check_result(unjustified_steps == 0, "every step passed its independent check") && passed;
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 24a.160g test_program_bound_quotients
+ * -----------------------------------------------------------------------------
+ *
+ * I quozienti e i resti di lettere legate dentro l'enunciato, o nelle
+ * regole di una mappa (regola 18p-182a di main.c, capitolo 223 di
+ * checker.c), e i passi della potenza per quadrati (18p-22g): gli enunciati
+ * di quotient_bound_statements dimostrati, con il certificato accettato di
+ * nuovo dal verificatore da solo; quelli di false_quotient_bound_statements,
+ * falsi, mai dimostrati.
+ */
+
+static int test_program_bound_quotients(void) {
+    engine_init();
+    static const char *const blocks[2] = {"tests/programs/quotient_bound_statements.tex", "tests/programs/false_quotient_bound_statements.tex"};
+    int passed = 1;
+    for (int b = 0; b < 2; b++) {
+        char *text = read_domain_file(blocks[b]), summary[512];
+        const char *position = text ? text : "", *item, *end;
+        int total = 0, good = 0;
+        while (text && next_item(&position, &item, &end)) {
+            Verdict verdict = prove_item(item, end);
+            int right = b ? verdict.outcome != PROVED
+                          : verdict.outcome == PROVED && verdict.proof && verdict.certificate && checker_answer(verdict.certificate) == CK_ACCEPTED;
+            total++;
+            good += right;
+            if (right) continue;
+            printf("  statement %d of %s: ", total, blocks[b]);
+            verdict_print(stdout, &verdict);
+            putchar('\n');
+        }
+        free(text);
+        snprintf(summary, sizeof summary, "%d of %d statements of %s %s", good, total, blocks[b],
+                 b ? "not proved" : "proved, with a written proof and a certificate accepted again");
         passed = check_result(total > 0 && good == total, summary) && passed;
     }
     passed = check_result(unjustified_steps == 0, "every step passed its independent check") && passed;
@@ -46392,13 +46570,15 @@ static int test_program_equivalences(void) {
  * dimostrate hanno ogni condizione certificata e i certificati accettati di
  * nuovo; le vere non ancora dimostrate non sono mai FALSE (se un giorno sono
  * dimostrate, i certificati devono essere accettati); le sbagliate sono
- * FALSE con l'ingresso, e l'ultima non è mai dimostrata.
+ * FALSE con l'ingresso, e l'ultima non è mai dimostrata. Dal 10 dicembre
+ * 2026 sono dimostrate anche la potenza per quadrati, Euclide e il buffer
+ * circolare (18p-182a, 18p-22g, 18p-22h di main.c).
  */
 
 static int test_program_kernel_families(void) {
     /* P dimostrata, W vera che aspetta (mai FALSE), F falsa con
      * un'esecuzione, N falsa mai dimostrata. */
-    static const char wanted[] = "PPPWPPPPPPPWWPPPPWWWPPPPPWPPFFFFN";
+    static const char wanted[] = "PPPPPPPPPPPPWPPPPWPPPPPPPWPPFFFFN";
     engine_init();
     char *text = read_domain_file("tests/programs/kernel_families.tex");
     const char *position = text ? text : "", *item, *end;
@@ -46439,14 +46619,16 @@ static int test_program_kernel_families(void) {
  * esponenziale, a pezzi, ammortizzato, atteso, dimostrati con il genere del
  * risultato scritto nel verdetto e ogni certificato accettato di nuovo; i
  * costi sbagliati FALSE con un'esecuzione (o mai dimostrati, per la media);
- * il ciclo che dimezza con la lunghezza in bit, vero, mai FALSE.
+ * il ciclo che dimezza con la lunghezza in bit, dimostrato dal 10 dicembre
+ * 2026 (il quoziente n div 2 della regola di L come mappa, 18p-182a).
  */
 
 static int test_program_claimed_costs(void) {
     /* P dimostrato, F falso con un'esecuzione, N mai dimostrato, W vero che
      * aspetta (mai FALSE). */
-    static const char wanted[] = "PPPPPFFNW";
-    static const char *const kinds[] = {"exact cost", "exact cost", "piecewise", "amortized upper bound", "expected cost 2n + 1"};
+    static const char wanted[] = "PPPPPFFNP";
+    static const char *const kinds[] = {"exact cost", "exact cost", "piecewise", "amortized upper bound", "expected cost 2n + 1",
+                                        NULL, NULL, NULL, "exact cost"};
     engine_init();
     char *text = read_domain_file("tests/programs/program_claimed_costs.tex");
     const char *position = text ? text : "", *item, *end;
@@ -48249,8 +48431,8 @@ static int test_ode_false(void) {
  * I capitoli 200-207 di main.c e 163-168 di checker.c: enunciati inediti
  * che chiedono a due metodi di lavorare insieme (un integrale in una
  * disuguaglianza, una somma in un limite, un integrale in un limite, una
- * somma in un'altra identità), che il dispatch da solo non dimostra e la
- * ricerca composizionale sì, con un certificato composed; i loro compagni
+ * somma in un'altra identità), che la ricerca composizionale certifica;
+ * alcune famiglie di limiti sono ora dimostrate anche dal dispatch. I loro compagni
  * falsi, mai dimostrati; le richieste con un integrale nella condizione,
  * risolte e rilette; le soluzioni sbagliate, rifiutate. Il capitolo 208
  * di main.c: i casi dei resti e le congiunzioni divise (33.6, 33.7), e il
@@ -48272,12 +48454,12 @@ static int test_ode_false(void) {
 
 #ifdef ENGINE_BUILD
 
-/* Il controllo comune di 33.1 e 33.6. Ogni enunciato del blocco path: con
- * la ricerca spenta (cp_active acceso) il dispatch non lo dimostra; con la
- * ricerca accesa è DIMOSTRATO componendo i metodi, con un certificato che
+/* Il controllo comune di 33.1 e 33.6. Con la ricerca spenta (cp_active
+ * acceso) il dispatch dimostra expected_direct enunciati del blocco path;
+ * con la ricerca accesa ogni enunciato è DIMOSTRATO componendo i metodi, con un certificato che
  * il verificatore, rileggendolo qui, accetta, e con la dimostrazione
  * scritta a passi. Il blocco ha expected enunciati. */
-static int composed_block_proved(const char *path, int expected) {
+static int composed_block_proved(const char *path, int expected, int expected_direct) {
     char *text = read_domain_file(path), summary[512];
     if (!text) { snprintf(summary, sizeof summary, "cannot read %s", path); return !check_result(0, summary); }
     const char *position = text, *item, *end;
@@ -48289,7 +48471,7 @@ static int composed_block_proved(const char *path, int expected) {
         cp_active = 0;
         if (before.outcome == PROVED) { alone++; printf("  statement %d: proved by the dispatch alone\n", total); }
         Verdict after = prove_item(item, end);
-        int fine = after.outcome == PROVED && after.method && !strcmp(after.method, "by composing methods") && after.certificate &&
+        int fine = after.outcome == PROVED && after.method && strstr(after.method, "composing methods") && after.certificate &&
                    checker_answer(after.certificate) == CK_ACCEPTED && after.proof && strstr(after.proof, "\\textbf{Step 3.}");
         if (fine) { composed++; continue; }
         printf("  statement %d: ", total);
@@ -48297,15 +48479,15 @@ static int composed_block_proved(const char *path, int expected) {
         putchar('\n');
     }
     free(text);
-    snprintf(summary, sizeof summary, "%d of %d statements proved by composing methods with a checked certificate, and %s by the dispatch alone",
-             composed, total, alone ? "some" : "none");
-    return !check_result(total == expected && composed == total && !alone, summary);
+    snprintf(summary, sizeof summary, "%d of %d statements proved by composing methods with a checked certificate, and %d by the dispatch alone",
+             composed, total, alone);
+    return !check_result(total == expected && composed == total && alone == expected_direct, summary);
 }
 
 /* 33.1 test_composed_statements. Le composizioni con un taglio: un
  * integrale, una somma, un limite (composed_statements). */
 static int test_composed_statements(void) {
-    return composed_block_proved("tests/compositional_search/composed_statements.tex", 17);
+    return composed_block_proved("tests/compositional_search/composed_statements.tex", 17, 3);
 }
 
 /* 33.2 test_composed_false. Nessun compagno falso è dimostrato, e almeno
@@ -48375,7 +48557,7 @@ static int test_composed_requests(void) {
  * risolti componendo i metodi; nessun compagno falso dimostrato, e almeno
  * sei dichiarati falsi con un certificato accettato. */
 static int test_composed_more(void) {
-    int passed = !composed_block_proved("tests/compositional_search/composed_more.tex", 8);
+    int passed = !composed_block_proved("tests/compositional_search/composed_more.tex", 8, 0);
     passed = !composed_requests_solved("tests/compositional_search/composed_more_requests.tex", 3) && passed;
     const char *path = "tests/compositional_search/composed_more_false.tex";
     passed = check_none_proved(path) && passed;
@@ -48653,9 +48835,9 @@ static int test_composition_pruning(void) {
  * main.c), che il banco di prova delle configurazioni legge: con
  * --search-measures il programma scrive una riga di intestazione con la
  * configurazione e una riga per voce. Sugli enunciati di
- * composed_statements, che solo la composizione dimostra: con la
+ * composed_statements, che la composizione certifica tutti: con la
  * configurazione A nessuna voce cerca (zero obiettivi, un solo dispatch) e
- * nessuna è dimostrata; con B ogni voce è composta, con un grafo di almeno
+ * tre limiti sono dimostrati direttamente senza certificato; con B ogni voce è composta, con un grafo di almeno
  * tre fatti (il lemma, l'enunciato riscritto, la composizione), e costa più
  * unità di lavoro che con A. Due esecuzioni con B danno lo stesso file,
  * byte per byte: le misure non dipendono dal tempo né dagli indirizzi. */
@@ -48689,17 +48871,24 @@ static int test_search_measures(void) {
     cp_configuration = 'B';
 
     /* Le intestazioni, una per file, e le voci. */
-    long composed_b = 0, goals_a = 0, dispatches_a = 0, steps_b = 0, work_a = 0, work_b = 0;
+    long composed_b = 0, certified_b = 0, goals_a = 0, dispatches_a = 0, steps_b = 0, work_a = 0, work_b = 0;
     int lines_b, lines_a;
     passed = check_result(measures_count(b1, "composed", &composed_b, &lines_b) == 1 && measures_count(a1, "goals", &goals_a, &lines_a) == 1,
                           "each measures file has one header line") && passed;
     measures_count(b1, "steps", &steps_b, &lines_b);
+    measures_count(b1, "certificate", &certified_b, &lines_b);
     measures_count(a1, "dispatches", &dispatches_a, &lines_a);
     measures_count(b1, "work", &work_b, &lines_b);
     measures_count(a1, "work", &work_a, &lines_a);
     passed = check_result(lines_b == 17 && lines_a == 17, "one line per statement in both configurations") && passed;
     passed = check_result(goals_a == 0 && dispatches_a == 17, "configuration A does not search: no goals, one dispatch per statement") && passed;
-    passed = check_result(composed_b == 17 && steps_b >= 3 * 17, "configuration B composes every statement, each from at least three facts") && passed;
+    char *direct_measures = read_text_file(a1);
+    passed = check_result(direct_measures && count(direct_measures, "\"outcome\":\"PROVED\"") == 3 &&
+                          count(direct_measures, "\"certificate\":1") == 0,
+                          "configuration A retains the three direct limit proofs without claiming a certificate") && passed;
+    free(direct_measures);
+    passed = check_result(composed_b == 17 && certified_b == 17 && steps_b >= 3 * 17,
+                          "configuration B certifies all 17 statements, including the three direct proofs, with at least three facts each") && passed;
     passed = check_result(work_b > work_a, "the composition costs more work units than the dispatch alone") && passed;
 
     /* Il determinismo: lo stesso ingresso, lo stesso file. */
@@ -48819,6 +49008,39 @@ static int test_method_contracts(void) {
     return !passed;
 }
 
+/* 33.39. A closed metric result may be stored and combined with an
+ * arithmetic theorem; its full typed payload must match its own child. */
+static int test_metric_composition(void) {
+    engine_init();
+    char *f[6] = {0};
+    int count = contract_formulas("tests/metric_spaces/metric_witnesses.tex",f,6);
+    cp_clear();
+    const CpPartial *a = count == 6 ? contract_ask("metric",CP_ASK_PROVE,f[0],1) : NULL;
+    const CpPartial *b = contract_ask("signs",CP_ASK_PROVE,"\\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0)",1);
+    int ok = a && b && a->accepted && b->accepted && a->fact >= 0 && b->fact >= 0;
+    int passed = check_result(ok,"metric and signs contracts return checked reusable facts");
+    if (ok) {
+        int facts[2] = {a->fact,b->fact};
+        char *goal = cp_format("(and %s %s)",cp.fact[facts[0]].tree,cp.fact[facts[1]].tree);
+        char *lines = cp_format("line 1 lemma 1\nline 2 lemma 2\nline 3 and-intro 1 2 %s\nqed 3\n",goal);
+        int combined = cp_glue_check("metric and arithmetic",goal,facts,2,lines,CP_RULE_SPLIT,0);
+        free(lines);
+        passed = check_result(combined >= 0 && checker_answer(cp.fact[combined].certificate) == CK_ACCEPTED,
+                              "the common checker accepts a composed metric and arithmetic theorem") && passed;
+        if (combined >= 0) {
+            char *bad = cp_copy(cp.fact[combined].certificate);
+            char *lemma = strstr(bad,"\nlemma 1 (metric ");
+            if (lemma) { lemma += strlen("\nlemma 1 (metric "); *lemma = *lemma == '0' ? '1' : '0'; }
+            passed = check_result(lemma && checker_answer(bad) == CK_REJECTED,"a changed metric payload cannot borrow the child's proof") && passed;
+            free(bad);
+        }
+        passed = check_result(contract_ask("metric",CP_ASK_PROVE,f[0],1) == a,"metric witness fact reused by contract cache") && passed;
+    }
+    cp_clear();
+    for (int i=0;i<count;i++) free(f[i]);
+    return !passed;
+}
+
 /* 33.14 test_planning_examples. I lemmi dei due esempi del documento di
  * architettura (planning_examples), chiesti ciascuno al contratto del
  * metodo che dovrebbe darlo: il test stampa per ognuno se il risultato è
@@ -48870,10 +49092,11 @@ static int test_planning_examples(void) {
 
 /* 33.15 test_composition_budget. Il budget unico della ricerca (200a-1 di
  * main.c), in unità di lavoro e mai in tempo: con un budget di una sola
- * unità nessuna voce di composed_statements è dimostrata, né da B né da C,
- * e ogni verdetto dice nel motivo che la ricerca si è fermata al budget
+ * unità le tre prove dirette di composed_statements restano dimostrate,
+ * senza certificato, sia con B sia con C; le altre quattordici voci dicono
+ * nel motivo che la ricerca si è fermata al budget
  * (non è una dimostrazione parziale, e non è un'impossibilità); con il
- * budget di partenza B le dimostra tutte, come quando aveva il tetto di 24
+ * budget di partenza B le dimostra e certifica tutte, come quando aveva il tetto di 24
  * chiamate. Dalla riga di comando: --composition-work N cambia il budget,
  * le misure contano l'arresto, e un budget che non è un numero positivo si
  * rifiuta. */
@@ -48885,20 +49108,21 @@ static int test_composition_budget(void) {
         cp_configuration = pass == 1 ? 'C' : 'B';
         cp_budget = pass < 2 ? 1 : CP_BUDGET;
         const char *position = text, *item, *end;
-        int total = 0, proved = 0, stopped = 0;
+        int total = 0, proved = 0, certified = 0, stopped = 0;
         while (next_item(&position, &item, &end)) {
             Verdict verdict = prove_item(item, end);
             total++;
             proved += verdict.outcome == PROVED;
+            certified += verdict.outcome == PROVED && verdict.certificate && checker_answer(verdict.certificate) == CK_ACCEPTED;
             stopped += verdict.reason && strstr(verdict.reason, "the compositional search stopped at its budget of 1 work units") != NULL;
         }
         if (pass < 2) {
             snprintf(summary, sizeof summary, "configuration %c with a budget of 1 work unit: %d of %d proved, %d stopped with the reason",
                      cp_configuration, proved, total, stopped);
-            passed = check_result(total == 17 && !proved && stopped == total, summary) && passed;
+            passed = check_result(total == 17 && proved == 3 && !certified && stopped == 14, summary) && passed;
         } else {
-            snprintf(summary, sizeof summary, "configuration B with the default budget: %d of %d proved", proved, total);
-            passed = check_result(proved == total, summary) && passed;
+            snprintf(summary, sizeof summary, "configuration B with the default budget: %d of %d proved, %d with a checked certificate", proved, total, certified);
+            passed = check_result(total == 17 && proved == total && certified == total, summary) && passed;
         }
     }
     free(text);
@@ -48911,15 +49135,19 @@ static int test_composition_budget(void) {
     passed = check_result(place_data(data), "the statements are placed in the working folder") && passed;
     mathresearcher_main(8, run);
     int budget_set = cp_budget == 1;
-    long stops = 0, composed = 0;
+    long stops = 0, composed = 0, certified = 0;
     int lines = 0;
     measures_count(file, "budget", &stops, &lines);
     measures_count(file, "composed", &composed, &lines);
+    measures_count(file, "certificate", &certified, &lines);
+    char *limited_measures = read_text_file(file);
+    int direct_proofs = limited_measures ? count(limited_measures, "\"outcome\":\"PROVED\"") : -1;
+    free(limited_measures);
     int refusal = mathresearcher_main(4, refused);
     cp_budget = CP_BUDGET;
     cp_configuration = 'B';
-    passed = check_result(budget_set && lines == 17 && stops == 17 && !composed,
-                          "--composition-work 1 sets the budget: every statement stopped by it, none composed") && passed;
+    passed = check_result(budget_set && lines == 17 && stops == 17 && !composed && !certified && direct_proofs == 3,
+                          "--composition-work 1 stops every composition attempt and retains the three direct proofs without certificates") && passed;
     passed = check_result(refusal != 0, "a budget of zero work units is refused") && passed;
     return !passed;
 }
@@ -49209,12 +49437,19 @@ static int test_and_or_measures(void) {
     unsigned long long s1 = file_sum(m1, &l1), s2 = file_sum(m2, &l2), t1 = file_sum(c1, &k1), t2 = file_sum(c2, &k2);
     passed = check_result(l1 > 0 && l1 == l2 && s1 == s2 && k1 > 0 && k1 == k2 && t1 == t2,
                           "two runs of configuration C write the same measures and certificates, byte for byte") && passed;
-    long composed1 = 0, composed4 = 0;
+    long composed1 = 0, composed4 = 0, certified1 = 0, certified4 = 0;
     int lines1 = 0, lines4 = 0;
     measures_count(m1, "composed", &composed1, &lines1);
     measures_count(m4, "composed", &composed4, &lines4);
-    passed = check_result(lines1 == 17 && lines4 == 17 && composed1 == 17 && composed4 == 17,
-                          "with four times the budget the same statements are composed") && passed;
+    measures_count(m1, "certificate", &certified1, &lines1);
+    measures_count(m4, "certificate", &certified4, &lines4);
+    passed = check_result(lines1 == 17 && lines4 == 17 && composed1 == 17 && composed4 == 17 && certified1 == 17 && certified4 == 17,
+                          "both budgets compose and certify all 17 statements, including the three direct proofs") && passed;
+    char *certificate_text = read_text_file(c1);
+    CkStream stream = certificate_stream(certificate_text);
+    passed = check_result(certificate_text && stream.answer == CK_ACCEPTED && stream.complete && stream.accepted == 17,
+                          "all 17 exported composition certificates are accepted independently") && passed;
+    free(certificate_text);
     FILE *header = fopen(m1, "r");
     char first[256] = "";
     if (header) { if (!fgets(first, sizeof first, header)) first[0] = 0; fclose(header); }
@@ -49268,7 +49503,7 @@ static int test_and_or_deep_text(void) {
  * Ogni enunciato del blocco è dimostrato componendo, con un certificato
  * accettato da checker.c, e nessuno dal dispatch da solo. */
 static int test_composed_integral_bounds(void) {
-    return composed_block_proved("tests/compositional_search/composed_integral_bounds.tex", 8);
+    return composed_block_proved("tests/compositional_search/composed_integral_bounds.tex", 8, 0);
 }
 
 /* 33.26 test_composed_integral_bounds_false. Antiregressione: nessun
@@ -49382,7 +49617,7 @@ static int test_planning_first_example(void) {
  * ricerca taglia uno alla volta. Ognuno è dimostrato componendo, con un
  * certificato accettato, e nessuno dal dispatch da solo. */
 static int test_composed_limit_sums(void) {
-    return composed_block_proved("tests/compositional_search/composed_limit_sums.tex", 8);
+    return composed_block_proved("tests/compositional_search/composed_limit_sums.tex", 8, 0);
 }
 
 /* 33.30p test_composed_limit_sums_false. I compagni falsi: nessuno è
@@ -63150,6 +63385,188 @@ static int test_quotient_certificates(void) {
         passed = multiset_certificate_check(multiset_forged(quotient_midpoint_certificate, forged[i].from, forged[i].to), CK_REJECTED, forged[i].what) &&
                  passed;
     if (passed) printf("PASS: quotients certificates accepted, and the forged ones not accepted\n");
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.260 test_quotient_map_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Il capitolo 223 di checker.c: con la riga division un certificato
+ * quotients legge ogni quoziente e ogni resto come una mappa di due
+ * argomenti, e scrive da sé le leggi della divisione euclidea. Si
+ * accettano il padre di uno heap, (j - 1) idiv 2 sotto il "per ogni j"
+ * dell'ipotesi, e il buffer circolare con l'indice già ridotto, assorbito
+ * (223b-1); si respingono i falsificati: i due nomi uguali, scambiati, un
+ * nome sotto 256, un nome già dichiarato da una voce map, la riga division
+ * tolta (allora vale 82, che respinge una lettera legata dentro), il
+ * divisore della tesi cambiato, un'istanza in un altro punto, uno xor, una
+ * prova numbers, e l'assorbimento con un divisore diverso.
+ */
+
+static const char quotient_heap_certificate[] =
+        "certificate quotients\n"
+        "proof functions\n"
+        "kind int\n"
+        "map 103 1 (set) (set)\n"
+        "statement (forall (var 97) (set ge 0) (forall (var 98) (set) (implies (forall (var 106) (set) (implies (and (lesseq 1 (var 106)) (less (var 106) (var 97))) (lesseq (app 103 (idiv (sub (var 106) 1) 2)) (app 103 (var 106))))) (implies (and (lesseq 1 (var 98)) (less (var 98) (var 97))) (lesseq (app 103 (idiv (sub (var 98) 1) 2)) (app 103 (var 98)))))))\n"
+        "division 2900 2901\n"
+        "holds\n"
+        "term 107 2900 (sub (var 98) 1) 2\n"
+        "term 109 103 (var 107)\n"
+        "term 110 103 (var 98)\n"
+        "instance 7 (var 98)\n"
+        "case\n"
+        "combine 0 1 round\n"
+        "combine 5 1 1 1\n"
+        "case\n"
+        "combine 2 1 round\n"
+        "combine 5 1 0 1\n"
+        "case\n"
+        "combine 3 1 round\n"
+        "combine 0 1 5 1\n"
+        "end\n";
+
+static const char quotient_ring_certificate[] =
+        "certificate quotients\n"
+        "proof functions\n"
+        "kind int\n"
+        "map 113 1 (set) (set)\n"
+        "map 117 1 (set) (set)\n"
+        "statement (forall (var 115) (set) (forall (var 104) (set) (forall (var 99) (set) (forall (var 102) (set) (implies (forall (var 106) (set) (implies (and (lesseq 0 (var 106)) (less (var 106) (var 115))) (= (app 113 (var 106)) (app 117 (mod (add (var 104) (var 106)) (var 99)))))) (implies (and (and (less 0 (var 99)) (lesseq 0 (var 102))) (less (var 102) (sub (var 115) 1))) (= (app 113 (add (var 102) 1)) (app 117 (mod (add (mod (add (var 104) 1) (var 99)) (var 102)) (var 99))))))))))\n"
+        "division 2900 2901\n"
+        "holds\n"
+        "term 103 113 (add (var 102) 1)\n"
+        "term 107 2901 (add (add (var 104) 1) (var 102)) (var 99)\n"
+        "term 109 117 (var 107)\n"
+        "instance 7 (add 1 (var 102))\n"
+        "case\n"
+        "combine 0 1 round\n"
+        "combine 5 1 2 1\n"
+        "case\n"
+        "combine 0 1 round\n"
+        "combine 5 1 2 1\n"
+        "case\n"
+        "combine 3 1 round\n"
+        "combine 5 1 0 1\n"
+        "case\n"
+        "combine 3 1 round\n"
+        "combine 5 1 0 1\n"
+        "case\n"
+        "combine 5 1 round\n"
+        "combine 6 1 1 1\n"
+        "case\n"
+        "combine 5 1 round\n"
+        "combine 0 1 6 1\n"
+        "end\n";
+
+static int test_quotient_map_certificates(void) {
+    static const struct {
+        const char *text, *from, *to, *what;  /* il certificato, il pezzo cambiato e perché */
+    } forged[] = {
+        {quotient_heap_certificate, "division 2900 2901\n", "division 2900 2900\n", "the two maps with the same name"},
+        {quotient_heap_certificate, "division 2900 2901\n", "division 2901 2900\n", "the two maps swapped"},
+        {quotient_heap_certificate, "division 2900 2901\n", "division 98 2901\n", "a name of a map of one argument"},
+        {quotient_heap_certificate, "map 103 1 (set) (set)\n", "map 103 1 (set) (set)\nmap 2900 2 (set) (set) (set)\n", "a name already declared"},
+        {quotient_heap_certificate, "division 2900 2901\n", "", "the division entry removed"},
+        {quotient_heap_certificate, "(lesseq (app 103 (idiv (sub (var 98) 1) 2)) (app 103 (var 98)))", "(lesseq (app 103 (idiv (sub (var 98) 1) 3)) (app 103 (var 98)))",
+         "another divisor in the thesis"},
+        {quotient_heap_certificate, "instance 7 (var 98)\n", "instance 7 (add (var 98) 1)\n", "the instance at another point"},
+        {quotient_heap_certificate, "(lesseq (app 103 (idiv (sub (var 106) 1) 2)) (app 103 (var 106)))", "(lesseq (app 103 (xor (sub (var 106) 1) 2)) (app 103 (var 106)))",
+         "an exclusive or"},
+        {quotient_heap_certificate, "proof functions\n", "proof numbers\n", "a numbers proof"},
+        {quotient_ring_certificate, "(mod (add (mod (add (var 104) 1) (var 99)) (var 102)) (var 99))", "(mod (add (mod (add (var 104) 1) (var 115)) (var 102)) (var 99))",
+         "an index reduced by another divisor"},
+    };
+    int passed = multiset_certificate_check(quotient_heap_certificate, CK_ACCEPTED, "the parent in a heap");
+    passed = multiset_certificate_check(quotient_ring_certificate, CK_ACCEPTED, "the ring buffer with a reduced index") && passed;
+    for (size_t i = 0; i < sizeof forged / sizeof *forged; i++)
+        passed = multiset_certificate_check(multiset_forged(forged[i].text, forged[i].from, forged[i].to), CK_REJECTED, forged[i].what) && passed;
+    if (passed) printf("PASS: quotients read as maps certificates accepted, and the forged ones not accepted\n");
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.261 test_half_angle_window_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * La sezione 214x di checker.c: le finestre di un certificato half-angle.
+ * Si accettano sin x > 0 su (0, pi), il suo falso su (3 pi, 4 pi), falso
+ * solo in un giro che non è lo 0, e l'equivalenza di sin x > 1/2 su
+ * [0, 2 pi] con le sue soluzioni; si respingono i falsificati: il falso
+ * dichiarato vero (le righe del giro 0 valgono tutte), un estremo compreso
+ * dove sin x = 0, un estremo che non è un punto della tabella, una
+ * soluzione spostata, una verità dichiarata cambiata. Una finestra troppo
+ * lontana non si sa controllare. */
+static const char window_sine_certificate[] =
+        "certificate half-angle\n"
+        "variable x\n"
+        "parameter t\n"
+        "scale 1\n"
+        "condition (implies (and (< 0 x) (< x (pi))) (< 0 (sin x)))\n"
+        "claim forall true\n"
+        "pi true\n"
+        "factor t\n"
+        "factor (+ (^ t 2) 1)\n"
+        "interval -2 true\n"
+        "point 0 true\n"
+        "interval 2 true\n"
+        "end\n";
+static const char window_turn_certificate[] =
+        "certificate half-angle\n"
+        "variable x\n"
+        "parameter t\n"
+        "scale 1\n"
+        "condition (implies (and (< (* 3 (pi)) x) (< x (* 4 (pi)))) (< 0 (sin x)))\n"
+        "claim forall false\n"
+        "pi true\n"
+        "factor t\n"
+        "factor (+ (^ t 2) 1)\n"
+        "interval -2 true\n"
+        "point 0 true\n"
+        "interval 2 true\n"
+        "end\n";
+static const char window_solution_certificate[] =
+        "certificate half-angle\n"
+        "variable x\n"
+        "parameter t\n"
+        "scale 1\n"
+        "condition (iff (and (and (<= 0 x) (<= x (* 2 (pi)))) (< (/ 1 2) (sin x))) (and (< (/ (pi) 6) x) (< x (/ (* 5 (pi)) 6))))\n"
+        "claim forall true\n"
+        "pi true\n"
+        "factor t\n"
+        "factor (+ (* 2 t) -1)\n"
+        "factor (+ (^ t 2) (+ (* -4 t) 1))\n"
+        "factor (+ (^ t 2) 1)\n"
+        "interval -2 true\n"
+        "point 0 true\n"
+        "interval (/ 1 5) true\n"
+        "root 3 (/ 27 128) (/ 9 32) true\n"
+        "interval (/ 1 3) true\n"
+        "point (/ 1 2) true\n"
+        "interval 1 true\n"
+        "root 3 (/ 477 128) (/ 243 64) true\n"
+        "interval 5 true\n"
+        "end\n";
+
+static int test_half_angle_window_certificates(void) {
+    static const struct {
+        const char *text, *from, *to, *what;  /* il certificato, il pezzo cambiato e perché */
+        CkAnswer wanted;
+    } forged[] = {
+        {window_turn_certificate, "claim forall false", "claim forall true", "false only in another turn, declared true", CK_REJECTED},
+        {window_sine_certificate, "(< x (pi))", "(<= x (pi))", "an endpoint included where sin x = 0", CK_REJECTED},
+        {window_sine_certificate, "(< 0 x)", "(< (/ (pi) 3) x)", "an endpoint that is not a point of the table", CK_REJECTED},
+        {window_solution_certificate, "(< x (/ (* 5 (pi)) 6))", "(< x (/ (* 2 (pi)) 3))", "a written solution moved", CK_REJECTED},
+        {window_sine_certificate, "point 0 true", "point 0 false", "a declared truth changed", CK_REJECTED},
+        {window_turn_certificate, "(< x (* 4 (pi)))", "(< x (* 400 (pi)))", "a window too far", CK_UNSUPPORTED},
+    };
+    int passed = multiset_certificate_check(window_sine_certificate, CK_ACCEPTED, "sin x > 0 on (0, pi)");
+    passed = multiset_certificate_check(window_turn_certificate, CK_ACCEPTED, "sin x > 0 on (3 pi, 4 pi), false") && passed;
+    passed = multiset_certificate_check(window_solution_certificate, CK_ACCEPTED, "sin x > 1/2 on [0, 2 pi] and its solutions") && passed;
+    for (size_t i = 0; i < sizeof forged / sizeof *forged; i++)
+        passed = multiset_certificate_check(multiset_forged(forged[i].text, forged[i].from, forged[i].to), forged[i].wanted, forged[i].what) && passed;
+    if (passed) printf("PASS: half-angle certificates with windows accepted, and the forged ones not accepted\n");
     return passed ? 0 : 1;
 }
 
@@ -219547,7 +219964,814 @@ typedef struct {
 #define IN_CHECKER(run) NULL
 #endif
 
+#ifdef ENGINE_BUILD
+/* --- Integrato in all_tests.c: qa_series_tests.h --- */
+/* Include after main.c in a C regression runner. engine_init() must have
+ * been called. No Python, CAS, subprocess or numerical oracle is used. */
+static int qa_test_series_families(void) {
+    static const char *names[] = {"PROVED", "REFUTED", "NOT_PROVED", "UNSUPPORTED", "SOLVED"};
+    static const struct {
+        const char *name, *formula;
+        Outcome expected;
+        int dispatched;
+        const char *proof_contains;
+    } cases[] = {
+        {"nested logarithm converges", "\\sum_{n=3}^{\\infty} \\frac{1}{n\\ln n(\\ln\\ln n)^2} \\in \\mathbb{R}", PROVED, 0, NULL},
+        {"nested logarithm boundary diverges", "\\sum_{n=3}^{\\infty} \\frac{1}{n\\ln n\\ln\\ln n} = +\\infty", PROVED, 0, NULL},
+        {"nested logarithm false convergence", "\\sum_{n=3}^{\\infty} \\frac{1}{n\\ln n\\ln\\ln n} \\in \\mathbb{R}", REFUTED, 0, NULL},
+        {"three logarithms converges", "\\sum_{n=16}^{\\infty} \\frac{1}{n\\ln n\\ln\\ln n(\\ln\\ln\\ln n)^3} \\in \\mathbb{R}", PROVED, 0, NULL},
+        {"three logarithms boundary", "\\sum_{n=16}^{\\infty} \\frac{1}{n\\ln n\\ln\\ln n\\ln\\ln\\ln n} = +\\infty", PROVED, 0, NULL},
+        {"power dominates logs", "\\sum_{n=3}^{\\infty} \\frac{(\\ln n)^{9}(\\ln\\ln n)^{7}}{n^{3/2}} \\in \\mathbb{R}", PROVED, 0, NULL},
+        {"logs cannot repair weak power", "\\sum_{n=3}^{\\infty} \\frac{1}{n^{1/2}(\\ln n)^{9}(\\ln\\ln n)^{7}} = +\\infty", PROVED, 0, NULL},
+        {"different bound variable", "\\sum_{k=3}^{\\infty} \\frac{3}{k\\ln k(\\ln\\ln k)^2} \\in \\mathbb{R}", PROVED, 0, NULL},
+        {"negative multiplier", "\\sum_{n=3}^{\\infty} \\frac{-5}{n\\ln n\\ln\\ln n} = -\\infty", PROVED, 0, NULL},
+        {"finite zero logarithm numerator", "\\sum_{n=1}^{\\infty} \\frac{\\ln n}{n^2} \\in \\mathbb{R}", PROVED, 0, NULL},
+        {"canceled undefined factor retained", "\\sum_{n=1}^{\\infty} \\frac{\\ln n}{n^2\\ln n} \\in \\mathbb{R}", NOT_PROVED, 0, NULL},
+        {"zero does not erase domain", "\\sum_{n=1}^{\\infty} \\frac{0}{n\\ln n} \\in \\mathbb{R}", NOT_PROVED, 0, NULL},
+        {"nested logarithm negative base", "\\sum_{n=2}^{\\infty} \\frac{1}{n\\ln n(\\ln\\ln n)^{1/2}} \\in \\mathbb{R}", NOT_PROVED, 0, NULL},
+        {"singularity at zero", "\\sum_{n=0}^{\\infty} \\frac{1}{n^2} \\in \\mathbb{R}", NOT_PROVED, 0, NULL},
+        {"Dirichlet harmonic sine", "\\sum_{n=1}^{\\infty} \\frac{\\sin n}{n} \\in \\mathbb{R}", PROVED, 0, "conditional convergence"},
+        {"Dirichlet affine rational phase", "\\sum_{n=1}^{\\infty} \\frac{\\cos(3n/7+2/5)}{n^{1/3}} \\in \\mathbb{R}", PROVED, 0, "conditional convergence"},
+        {"Dirichlet logarithmic weight", "\\sum_{n=3}^{\\infty} \\frac{\\sin n}{\\ln\\ln n} \\in \\mathbb{R}", PROVED, 0, "conditional convergence"},
+        {"absolute sine convergence", "\\sum_{n=1}^{\\infty} \\frac{\\sin n}{n^2} \\in \\mathbb{R}", PROVED, 0, "absolute convergence"},
+        {"absolute sine harmonic diverges", "\\sum_{n=1}^{\\infty} \\frac{|\\sin n|}{n} = +\\infty", PROVED, 0, NULL},
+        {"absolute whole term harmonic diverges", "\\sum_{n=1}^{\\infty} \\left|\\frac{\\sin n}{n}\\right| \\in \\mathbb{R}", REFUTED, 0, NULL},
+        {"nondecaying sine fails necessary test", "\\sum_{n=1}^{\\infty} \\sin n \\in \\mathbb{R}", REFUTED, 0, NULL},
+        {"nonresonant pi-rational phase", "\\sum_{n=1}^{\\infty} \\frac{\\sin(\\pi n/3)}{n} \\in \\mathbb{R}", PROVED, 0, "conditional convergence"},
+        {"zero resonant sine", "\\sum_{n=1}^{\\infty} n^3\\sin(2\\pi n) = 0", PROVED, 0, NULL},
+        {"cosine resonance has no cancellation", "\\sum_{n=1}^{\\infty} \\frac{\\cos(2\\pi n)}{n} \\in \\mathbb{R}", REFUTED, 0, NULL},
+        {"alternating pi phase", "\\sum_{n=1}^{\\infty} \\frac{\\cos(\\pi n)}{n} \\in \\mathbb{R}", PROVED, 0, "conditional convergence"},
+        {"constant nonzero sine phase", "\\sum_{n=1}^{\\infty} \\frac{\\sin(2\\pi n+1)}{n} \\in \\mathbb{R}", REFUTED, 0, NULL},
+        {"identically zero cosine", "\\sum_{n=1}^{\\infty} n^2\\cos(\\pi n+\\pi/2) = 0", PROVED, 0, NULL},
+        {"quadratic phase not silently Dirichlet", "\\sum_{n=1}^{\\infty} \\frac{\\sin(n^2)}{n} \\in \\mathbb{R}", NOT_PROVED, 0, NULL},
+        {"positive bounded perturbation", "\\sum_{n=3}^{\\infty} \\frac{2+\\sin(n^2)}{n\\ln n(\\ln\\ln n)^2} \\in \\mathbb{R}", PROVED, 0, NULL},
+        {"positive bounded perturbation divergent", "\\sum_{n=3}^{\\infty} \\frac{2+\\sin n}{n\\ln n} = +\\infty", PROVED, 0, NULL},
+        {"bounded weight cannot invent cancellation", "\\sum_{n=1}^{\\infty} \\frac{(2+\\sin n)\\sin n}{n} \\in \\mathbb{R}", NOT_PROVED, 0, NULL},
+        {"factorial logarithm reciprocal", "\\sum_{n=1}^{\\infty} \\frac{1}{2^{\\ln(n!)}} \\in \\mathbb{R}", PROVED, 0, NULL},
+        {"factorial logarithm with arbitrary power", "\\sum_{n=2}^{\\infty} \\frac{n^{20}(\\ln n)^5}{3^{2\\ln((n+2)!)}} \\in \\mathbb{R}", PROVED, 0, NULL},
+        {"factorial logarithm divergent orientation", "\\sum_{n=1}^{\\infty} 2^{\\ln(n!)} \\in \\mathbb{R}", REFUTED, 0, NULL},
+        {"factorial logarithm base below one", "\\sum_{n=1}^{\\infty} (1/3)^{\\ln(n!)} \\in \\mathbb{R}", PROVED, 0, NULL},
+        {"factorial negative argument", "\\sum_{n=1}^{\\infty} \\frac{1}{2^{\\ln((n-2)!)}} \\in \\mathbb{R}", NOT_PROVED, 0, NULL},
+        {"convergence never invents exact sum", "\\sum_{n=1}^{\\infty} \\frac{\\sin n}{n} = 7", NOT_PROVED, 0, NULL},
+        {"Dirichlet dispatcher integration", "\\sum_{n=1}^{\\infty} \\frac{\\sin n}{n} \\in \\mathbb{R}", PROVED, 1, NULL},
+        {"nested-log dispatcher integration", "\\sum_{n=3}^{\\infty} \\frac{1}{n\\ln n(\\ln\\ln n)^2} \\in \\mathbb{R}", PROVED, 1, NULL},
+        {"parameter p-series iff", "\\forall a \\in \\mathbb{R}\\ (\\sum_{n=1}^{\\infty} 1/n^a \\in \\mathbb{R} \\iff a>1)", PROVED, 1, NULL},
+        {"parameter logarithmic numerator iff", "\\forall a \\in \\mathbb{R}\\ (\\sum_{n=1}^{\\infty} \\ln n/n^a \\in \\mathbb{R} \\iff a>1)", PROVED, 1, NULL},
+        {"parameter Bertrand boundary iff", "\\forall a \\in \\mathbb{R}\\ (\\sum_{n=2}^{\\infty} 1/(n(\\ln n)^a) \\in \\mathbb{R} \\iff a>1)", PROVED, 1, NULL},
+        {"parameter nested-log iff", "\\forall a \\in \\mathbb{R}\\ (\\sum_{n=3}^{\\infty} 1/(n\\ln n(\\ln\\ln n)^a) \\in \\mathbb{R} \\iff a>1)", PROVED, 1, NULL},
+        {"parameter shifted power false threshold", "\\forall a \\in \\mathbb{R}\\ (\\sum_{n=1}^{\\infty} 1/n^{a+2} \\in \\mathbb{R} \\iff a>1)", REFUTED, 1, NULL},
+        {"parameter bounded perturbation iff", "\\forall a \\in \\mathbb{R}\\ (\\sum_{n=1}^{\\infty} (2+\\sin n)/n^a \\in \\mathbb{R} \\iff a>1)", PROVED, 1, NULL},
+        {"parameter Dirichlet iff", "\\forall a \\in \\mathbb{R}\\ (\\sum_{n=1}^{\\infty} \\sin n/n^a \\in \\mathbb{R} \\iff a>0)", PROVED, 1, NULL},
+        {"parameter Dirichlet false absolute threshold", "\\forall a \\in \\mathbb{R}\\ (\\sum_{n=1}^{\\infty} \\sin n/n^a \\in \\mathbb{R} \\iff a>1)", REFUTED, 1, NULL},
+        {"conditional hypothesis is retained", "\\forall a \\in \\mathbb{R}\\ (a>2 \\implies \\sum_{n=1}^{\\infty} 1/n^a \\in \\mathbb{R})", PROVED, 1, NULL},
+        {"false conditional hypothesis is retained", "\\forall a \\in \\mathbb{R}\\ (a>0 \\implies \\sum_{n=1}^{\\infty} 1/n^a \\in \\mathbb{R})", REFUTED, 1, NULL},
+        {"numeric Basel sum preserved", "\\sum_{n=1}^{\\infty} 1/n^2 = \\pi^2/6", PROVED, 1, NULL},
+        {"wrong exact sum is not convergence", "\\sum_{n=1}^{\\infty} 1/n^2 = 9", REFUTED, 1, NULL},
+    };
+    int failed = 0;
+    char configuration = cp_configuration;
+    cp_configuration = 'A';
+    for (size_t j = 0; j < sizeof cases / sizeof *cases; ++j) {
+        Verdict v = cases[j].dispatched ? prove(cases[j].formula, 'n', 0, 0) : qa_series_fact(cases[j].formula);
+        int ok = v.outcome == cases[j].expected;
+        if (cases[j].proof_contains) ok &= v.proof && strstr(v.proof, cases[j].proof_contains);
+        /* A direct criterion must never masquerade as an independently
+         * checked certificate. Existing dispatched exact sums may have one. */
+        if (!cases[j].dispatched && (v.outcome == PROVED || v.outcome == REFUTED || v.outcome == SOLVED))
+            ok &= !v.certificate && v.reason && strstr(v.reason, "no independent");
+        if (!ok) {
+            ++failed;
+            printf("FAIL series %zu %s: expected %s, got %s (%s)\n", j + 1, cases[j].name,
+                   names[cases[j].expected], names[v.outcome], v.reason ? v.reason : "");
+        }
+    }
+    cp_configuration = configuration;
+    printf("Series-family regression: %zu cases, %d failed.\n", sizeof cases / sizeof *cases, failed);
+    return failed;
+}
+/* --- Fine integrazione: qa_series_tests.h --- */
+/* --- Integrato in all_tests.c: qa_limit_tests.h --- */
+#define QA_UNDECIDED (-1)
+struct QaLimitTest { const char *input; int expected; };
+static const struct QaLimitTest qa_limit_cases[] = {
+    {"\\nexists \\lim_{x\\to0}\\sin(1/x)", PROVED},
+    {"\\nexists \\lim_{x\\to2}\\sin(1/(x-2))", PROVED},
+    {"\\lim_{x\\to0^+}\\lfloor x\\rfloor/x=0", PROVED},
+    {"\\lim_{x\\to0^-}\\lfloor x\\rfloor/x=+\\infty", PROVED},
+    {"\\lim_{x\\to0}\\begin{cases}x^2 & x\\ge0\\\\-x & x<0\\end{cases}=0", PROVED},
+    {"\\lim_{x\\to+\\infty}e^{e^x}/e^{e^{x+1}}=0", PROVED},
+    {"\\lim_{x\\to+\\infty}\\ln\\ln\\ln x/\\ln\\ln x=0", PROVED},
+    {"\\lim_{n\\to+\\infty}n!/n^n=0", PROVED},
+    {"\\lim_{n\\to+\\infty}\\ln(n!)/(n\\ln n)=1", PROVED},
+    {"\\lim_{n\\to+\\infty}n!/(\\sqrt{2\\pi n}(n/e)^n)=1", PROVED},
+    {"\\lim_{n\\to+\\infty}(2n)!/((n!)^2 4^n)=0", PROVED},
+    {"\\lim_{n\\to+\\infty}\\frac{\\sum_{k=1}^n k^2}{n^3}=1/3", PROVED},
+    {"\\lim_{n\\to+\\infty}\\frac{\\sum_{k=1}^n\\sqrt{k}}{n^{3/2}}=2/3", PROVED},
+    {"\\lim_{n\\to+\\infty}\\frac{\\sum_{k=1}^n k^{-1/2}}{\\sqrt{n}}=2", PROVED},
+    {"\\lim_{n\\to+\\infty}\\sum_{k=1}^n\\frac{n}{n^2+k^2}=\\pi/4", PROVED},
+    {"\\lim_{n\\to+\\infty}\\sum_{k=1}^n\\frac{1}{n}e^{k/n}=e-1", PROVED},
+    {"\\lim_{n\\to+\\infty}\\sum_{k=1}^n\\frac{1}{n}\\ln(1+k/n)=2\\ln2-1", PROVED},
+    {"\\lim_{n\\to+\\infty}\\frac{\\sum_{k=1}^n k-n^2/2}{n}=1/2", PROVED},
+    {"\\lim_{n\\to+\\infty}\\frac{\\sum_{k=2}^n k^{3/2}}{n^{5/2}}=2/5", PROVED},
+    {"\\lim_{x\\to 0}\\sin(1/x)=0", REFUTED},
+    {"\\lim_{x\\to 0^-}\\lfloor x\\rfloor/x=0", REFUTED},
+    {"\\lim_{x\\to 0}\\begin{cases}1 & x\\ge0\\\\0 & x<0\\end{cases}=0", REFUTED},
+    {"\\lim_{n\\to+\\infty} n!/n^n=1", REFUTED},
+    {"\\lim_{n\\to+\\infty}\\sum_{k=1}^n\\frac{n}{n^2+k^2}=1", REFUTED},
+    {"\\lim_{n\\to+\\infty}\\frac{\\sum_{k=1}^n\\sqrt{k}}{n^{3/2}}=1", REFUTED},
+    {"\\lim_{x\\to0}\\begin{cases}1 & x>0\\\\2 & x>0\\end{cases}=1", QA_UNDECIDED},
+    {"\\lim_{x\\to0}\\begin{cases}1 & x>1\\end{cases}=1", QA_UNDECIDED},
+    {"\\lim_{x\\to0}\\lfloor\\sin(1/x)\\rfloor=0", QA_UNDECIDED},
+    {"\\lim_{n\\to+\\infty}\\frac{(n/2)!}{n^n}=0", QA_UNDECIDED},
+    {"\\lim_{n\\to+\\infty}\\sum_{k=1}^n\\frac{1}{2k-n}=0", QA_UNDECIDED},
+    {"\\lim_{n\\to+\\infty}\\sum_{k=1}^n\\frac{(2k-n)}{n(2k-n)}=1", QA_UNDECIDED},
+    {"\\lim_{n\\to+\\infty}\\frac{\\sum_{k=0}^n k^{-1/2}}{\\sqrt{n}}=2", QA_UNDECIDED},
+    {"\\lim_{x\\to0}\\begin{cases}x & x>0\\end{cases}=0", PROVED},
+    {"\\lim_{x\\to0}\\lfloor 2+x^2\\rfloor=2", PROVED},
+    {"\\lim_{x\\to0}\\lfloor 2-x^2\\rfloor=1", PROVED},
+    {"\\lim_{x\\to0}\\lfloor -1/2+x\\rfloor=-1", PROVED},
+    {"\\lim_{x\\to0}0\\sin(1/x)=0", PROVED},
+    {"\\lim_{n\\to+\\infty} n(\\ln(n!)-(n+1/2)\\ln n+n-\\ln(2\\pi)/2)=1/12", PROVED},
+    {"\\lim_{n\\to+\\infty} n^3(\\ln(n!)-(n+1/2)\\ln n+n-\\ln(2\\pi)/2-1/(12n))=-1/360", PROVED},
+    {"\\lim_{n\\to+\\infty} n(\\ln(n!)-(n+1/2)\\ln n+n-\\ln(2\\pi)/2)=0", REFUTED},
+    {"\\lim_{n\\to+\\infty}\\sum_{k=1}^n\\sqrt{k}=+\\infty", PROVED},
+};
+static int qa_test_limit_families(void) {
+    engine_init();
+    unsigned failed=0;
+    for (unsigned i=0;i<sizeof qa_limit_cases/sizeof *qa_limit_cases;i++) {
+        Verdict got=prove_limit(qa_limit_cases[i].input);
+        int ok=qa_limit_cases[i].expected==QA_UNDECIDED ? (got.outcome==UNSUPPORTED || got.outcome==NOT_PROVED) : (int)got.outcome==qa_limit_cases[i].expected;
+        if (!ok) {
+            failed++;
+            printf("FAIL %u expected %d got %d: %s\n",i+1,qa_limit_cases[i].expected,got.outcome,qa_limit_cases[i].input);
+            verdict_print(stdout,&got); putchar('\n');
+        }
+        if (got.certificate && (got.outcome==PROVED || got.outcome==SOLVED)) {
+            const char *text=got.certificate,*why=NULL;
+            if (ck_check(&text,&why,checker_steps())!=CK_ACCEPTED) { failed++; printf("FAIL certificate %u\n",i+1); }
+        }
+    }
+    printf("limit families: %u/%zu passed\n",(unsigned)(sizeof qa_limit_cases/sizeof *qa_limit_cases)-failed,sizeof qa_limit_cases/sizeof *qa_limit_cases);
+    return failed?1:0;
+}
+
+#undef QA_UNDECIDED
+/* --- Fine integrazione: qa_limit_tests.h --- */
+/* --- Integrato in all_tests.c: qa_limit_sum_domain_tests.h --- */
+#define QA_UNDECIDED (-1)
+struct QaSumDomainTest { const char *input; int expected; };
+static const struct QaSumDomainTest qa_sum_cases[] = {
+    {"\\lim_{n\\to+\\infty}\\frac1n\\sum_{k=1}^n\\frac{\\sqrt{k-1}}{\\sqrt{k-1}}=1", QA_UNDECIDED},
+    {"\\lim_{n\\to+\\infty}\\frac1n\\sum_{k=1}^n\\frac{\\sqrt{(k-1)^2}}{\\sqrt{(k-1)^2}}=1", QA_UNDECIDED},
+    {"\\lim_{n\\to+\\infty}\\frac1n\\sum_{k=1}^n\\frac{\\sqrt{k-2}}{\\sqrt{k-2}}=1", QA_UNDECIDED},
+    {"\\lim_{n\\to+\\infty}\\frac1n\\sum_{k=1}^n\\frac{\\ln k}{\\ln k}=1", QA_UNDECIDED},
+    {"\\lim_{n\\to+\\infty}\\frac1n\\sum_{k=1}^n\\frac{\\ln(k-1)}{\\ln(k-1)}=1", QA_UNDECIDED},
+    {"\\lim_{n\\to+\\infty}\\frac1n\\sum_{k=1}^n(\\ln(k-1)-\\ln(k-1)+1)=1", QA_UNDECIDED},
+    {"\\lim_{n\\to+\\infty}\\frac1n\\sum_{k=1}^n\\frac{(k-1)^2}{(k-1)^2}=1", QA_UNDECIDED},
+    {"\\lim_{n\\to+\\infty}\\frac1n\\sum_{k=1}^n\\frac{1/(k-1)}{1/(k-1)}=1", QA_UNDECIDED},
+    {"\\lim_{n\\to+\\infty}\\frac1n\\sum_{k=1}^n(0\\sqrt{k-2}+1)=1", QA_UNDECIDED},
+    {"\\lim_{n\\to+\\infty}\\frac1n\\sum_{k=1}^n(0/(k-1)+1)=1", QA_UNDECIDED},
+    {"\\lim_{n\\to+\\infty}\\frac1n\\sum_{k=1}^n(1+0/(2-2))=1", QA_UNDECIDED},
+    {"\\lim_{n\\to+\\infty}\\frac{\\sum_{k=1}^n(3k^2+2k-1)/6}{n^3}=1/6", PROVED},
+    {"\\lim_{n\\to+\\infty}\\frac{\\sum_{k=1}^n(1/2+1/3)k^2}{n^3}=5/18", PROVED},
+    {"\\lim_{n\\to+\\infty}\\frac{\\sum_{k=1}^n(k^2+n-n)}{n^3}=1/3", PROVED},
+    {"\\lim_{n\\to+\\infty}\\frac{\\sum_{k=1}^{n^2}k}{n^4}=1/2", PROVED},
+    {"\\lim_{n\\to+\\infty}\\frac{\\sum_{k=1}^n k^2}{n^3}=1", REFUTED},
+    {"\\lim_{n\\to+\\infty}\\frac{\\sum_{k=1}^n\\sqrt{k}}{n^{3/2}}=2/3", PROVED},
+    {"\\lim_{n\\to+\\infty}\\sum_{k=1}^n\\frac{n}{n^2+k^2}=\\pi/4", PROVED},
+    {"\\lim_{n\\to+\\infty}\\sum_{k=1}^n\\frac1n\\ln(1+k/n)=2\\ln2-1", PROVED},
+};
+static int qa_test_limit_sum_domains(void) {
+    engine_init();
+    setvbuf(stdout,NULL,_IOLBF,0);
+    unsigned failed=0;
+    for (unsigned i=0;i<sizeof qa_sum_cases/sizeof *qa_sum_cases;i++) {
+        Verdict got=prove_limit(qa_sum_cases[i].input);
+        int ok=qa_sum_cases[i].expected==QA_UNDECIDED ? (got.outcome==UNSUPPORTED || got.outcome==NOT_PROVED) : (int)got.outcome==qa_sum_cases[i].expected;
+        if (!ok) {
+            failed++;
+            printf("FAIL %u expected %d got %d: %s\n",i+1,qa_sum_cases[i].expected,got.outcome,qa_sum_cases[i].input);
+            verdict_print(stdout,&got); putchar('\n');
+        }
+        if (got.certificate && (got.outcome==PROVED || got.outcome==SOLVED)) {
+            const char *text=got.certificate,*why=NULL;
+            if (ck_check(&text,&why,checker_steps())!=CK_ACCEPTED) { failed++; printf("FAIL certificate %u\n",i+1); }
+        }
+    }
+    unsigned public_checks=0;
+    for (unsigned i=0;i<sizeof qa_sum_cases/sizeof *qa_sum_cases;i++) {
+        if (qa_sum_cases[i].expected!=QA_UNDECIDED) continue;
+        public_checks++;
+        Verdict got=prove(qa_sum_cases[i].input,'n',0,0);
+        if (got.outcome==PROVED || got.outcome==SOLVED) {
+            failed++; printf("FAIL finite-sum public domain %u\n",i+1);
+        }
+    }
+    printf("finite-sum original domains: %zu direct cases plus %u public guards, %u failed\n",sizeof qa_sum_cases/sizeof *qa_sum_cases,public_checks,failed);
+    return failed?1:0;
+}
+
+#undef QA_UNDECIDED
+/* --- Fine integrazione: qa_limit_sum_domain_tests.h --- */
+/* --- Integrato in all_tests.c: recurrence_tests.h --- */
+/* Include after main.c in a C regression runner. Call after engine_init().
+ * The caller supplies/clears its search budget around this family as needed.
+ * Returns number of failed assertions, and prints one compact summary. */
+static int qa_test_recurrences(void) {
+    struct QaRcCase { const char *name,*formula; Outcome expected; int must_not_prove; };
+    static const struct QaRcCase cases[]={
+        {"radical constant 2", "a_0=0 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=\\sqrt{2+a_n}) \\implies \\lim_{n\\to+\\infty}a_n=2",PROVED,0},
+        {"radical constant 6", "a_0=0 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=\\sqrt{6+a_n}) \\implies \\lim_{n\\to+\\infty}a_n=3",PROVED,0},
+        {"Newton constant 2", "a_0=2 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=a_n/2+1/a_n) \\implies \\lim_{n\\to+\\infty}a_n=\\sqrt{2}",PROVED,0},
+        {"Newton constant 6", "a_0=3 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=a_n/2+3/a_n) \\implies \\lim_{n\\to+\\infty}a_n=\\sqrt{6}",PROVED,0},
+        {"cosine implicit fixed point", "a_0=1 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=\\cos(a_n)) \\implies \\lim_{n\\to+\\infty}a_n",SOLVED,0},
+        {"cosine exact warmup", "a_0=10 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=\\cos(a_n)) \\implies \\lim_{n\\to+\\infty}a_n",SOLVED,0},
+        {"radical implicit fixed point", "a_0=0 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=\\sqrt{2+a_n}) \\implies \\lim_{n\\to+\\infty}a_n",SOLVED,0},
+        {"Newton implicit fixed point", "a_0=2 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=a_n/2+1/a_n) \\implies \\lim_{n\\to+\\infty}a_n",SOLVED,0},
+        {"alternating affine contraction", "a_0=0 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=-a_n/2+3) \\implies \\lim_{n\\to+\\infty}a_n=2",PROVED,0},
+        {"affine contraction", "a_0=0 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=a_n/2+3) \\implies \\lim_{n\\to+\\infty}a_n=6",PROVED,0},
+        {"affine translation diverges", "a_0=0 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=a_n+1) \\implies \\lim_{n\\to+\\infty}a_n=+\\infty",PROVED,0},
+        {"affine expansion diverges", "a_0=1 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=2a_n) \\implies \\lim_{n\\to+\\infty}a_n=+\\infty",PROVED,0},
+        {"period two no limit", "a_0=1 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=-a_n) \\implies \\nexists\\lim_{n\\to+\\infty}a_n",PROVED,0},
+        {"stationary nonlinear", "a_0=0 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=a_n^2) \\implies \\lim_{n\\to+\\infty}a_n",SOLVED,0},
+        {"local contraction shrinking shells", "a_0=1/10 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=a_n^2) \\implies \\lim_{n\\to+\\infty}a_n",SOLVED,0},
+        {"convergence only", "a_0=1 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=\\cos(a_n)) \\implies \\lim_{n\\to+\\infty}a_n\\in\\mathbb{R}",PROVED,0},
+        {"one based recurrence", "a_1=2 \\land \\forall n\\in\\mathbb{N} (a_{n+1}=a_n/2+1/a_n) \\implies \\lim_{n\\to+\\infty}a_n=\\sqrt{2}",PROVED,0},
+        {"renamed sequence and index", "u_0=0 \\land \\forall k\\in\\mathbb{N}_{0} (u_{k+1}=\\sqrt{6+u_k}) \\implies \\lim_{k\\to+\\infty}u_k=3",PROVED,0},
+        {"period two false convergence", "a_0=1 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=-a_n) \\implies \\lim_{n\\to+\\infty}a_n=0",REFUTED,0},
+        {"wrong radical fixed point", "a_0=0 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=\\sqrt{2+a_n}) \\implies \\lim_{n\\to+\\infty}a_n=3",NOT_PROVED,1},
+        {"wrong Newton branch", "a_0=2 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=a_n/2+1/a_n) \\implies \\lim_{n\\to+\\infty}a_n=-\\sqrt{2}",NOT_PROVED,1},
+        {"division undefined at initial", "a_0=0 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=1/a_n) \\implies \\lim_{n\\to+\\infty}a_n=1",NOT_PROVED,1},
+        {"radical undefined at initial", "a_0=0 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=\\sqrt{a_n-1}) \\implies \\lim_{n\\to+\\infty}a_n=0",NOT_PROVED,1},
+        {"canceled denominator hole", "a_0=1 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=(a_n^2-1)/(a_n-1)) \\implies \\lim_{n\\to+\\infty}a_n=2",NOT_PROVED,1},
+        {"nonautonomous rule", "a_0=0 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=a_n+n) \\implies \\lim_{n\\to+\\infty}a_n=0",NOT_PROVED,1},
+        {"unbound parameter", "a_0=0 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=q+a_n) \\implies \\lim_{n\\to+\\infty}a_n=0",NOT_PROVED,1},
+        {"unconsumed hypothesis", "a_0=1 \\land q>0 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=-a_n) \\implies \\lim_{n\\to+\\infty}a_n=0",NOT_PROVED,1},
+        {"mismatched rule origin", "a_0=2 \\land \\forall n\\in\\mathbb{N} (a_{n+1}=a_n/2+1/a_n) \\implies \\lim_{n\\to+\\infty}a_n=\\sqrt{2}",NOT_PROVED,1},
+        {"stationary wrong claim", "a_0=0 \\land \\forall n\\in\\mathbb{N}_{0} (a_{n+1}=a_n^2) \\implies \\lim_{n\\to+\\infty}a_n=1",REFUTED,0}
+    };
+    int failures=0;
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        #ifdef QA_RC_TEST_VERBOSE
+        fprintf(stderr,"START %zu %s\n",i+1,cases[i].name);fflush(stderr);
+#endif
+        Verdict got={.outcome=UNSUPPORTED};
+        int read=qa_recurrence_convergence(cases[i].formula,&got);
+        int ok=read && (cases[i].must_not_prove ? got.outcome!=PROVED && got.outcome!=SOLVED : got.outcome==cases[i].expected);
+        if (got.certificate) ok=0; /* The composed theorem is explicitly uncertified. */
+        if (!ok) { failures++;printf("FAIL recurrence %s: outcome=%d, %s\n",cases[i].name,got.outcome,got.reason?got.reason:""); }
+    }
+    /* Exercise the public dispatch as well as the theorem entry point. */
+    const size_t routed[]={0,4,18};
+    for (size_t j=0;j<sizeof routed/sizeof *routed;j++) {
+        size_t i=routed[j];
+        Verdict got=prove(cases[i].formula,'n',0,0);
+        if (got.outcome!=cases[i].expected) {
+            failures++;printf("FAIL recurrence dispatch %s: outcome=%d, %s\n",cases[i].name,got.outcome,got.reason?got.reason:"");
+        }
+    }
+    printf("Recurrence families: %zu cases plus 3 dispatch checks, %d failures\n",sizeof cases/sizeof *cases,failures);
+    return failures;
+}
+/* --- Fine integrazione: recurrence_tests.h --- */
+/* --- Integrato in all_tests.c: recurrence_dispatch_tests.h --- */
+static int qa_test_recurrence_dispatch(void) {
+    struct {const char *name,*formula;int claimed;Outcome outcome;} cases[]={
+        {"Greek explicit function family", "\\phi_{\\nu}(\\theta)=\\frac{\\theta}{\\nu}\\implies\\forall \\theta\\in\\mathbb{R} (\\lim_{\\nu\\to+\\infty}\\phi_{\\nu}(\\theta)=0)",0,PROVED},
+        {"Latin explicit function family", "f_n(x)=x/n\\implies\\forall x\\in\\mathbb{R} (\\lim_{n\\to+\\infty}f_n(x)=0)",0,PROVED},
+        {"Quantified explicit sequence", "\\forall n\\in\\mathbb{N} (a_n=1/n)\\implies\\lim_{n\\to+\\infty}a_n=0",0,UNSUPPORTED},
+        {"Constant successor map", "a_0=0\\land\\forall n\\in\\mathbb{N}_{0} (a_{n+1}=7)\\implies\\lim_{n\\to+\\infty}a_n=7",1,PROVED},
+        {"Constant map wrong limit", "a_0=0\\land\\forall n\\in\\mathbb{N}_{0} (a_{n+1}=7)\\implies\\lim_{n\\to+\\infty}a_n=0",1,NOT_PROVED},
+        {"Constant map stationary initial", "a_0=7\\land\\forall n\\in\\mathbb{N}_{0} (a_{n+1}=7)\\implies\\lim_{n\\to+\\infty}a_n",1,SOLVED}
+    };
+    int failures=0;
+    for(size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        Verdict direct={0};int claimed=qa_recurrence_convergence(cases[i].formula,&direct);
+        if(claimed!=cases[i].claimed) {failures++;printf("FAIL routing recognition %s\n",cases[i].name);}
+        if(i==2) continue; /* Recognition only: existing support may grow. */
+        Verdict v=prove(cases[i].formula,'n',0,0);
+        if(v.outcome!=cases[i].outcome) {failures++;printf("FAIL routing outcome %s: ",cases[i].name);verdict_print(stdout,&v);putchar('\n');}
+    }
+    const char *item="$\\displaystyle \\phi_{\\nu}(\\theta)=\\frac{\\theta}{\\nu}\\implies\\forall \\theta\\in\\mathbb{R} (\\lim_{\\nu\\to+\\infty}\\phi_{\\nu}(\\theta)=0)$";
+    Verdict via_item=prove_item(item,item+strlen(item));
+    if(via_item.outcome!=PROVED) {failures++;printf("FAIL Greek family via prove_item: ");verdict_print(stdout,&via_item);putchar('\n');}
+    printf("Recurrence dispatch: 6 structural cases plus prove_item, %d failures\n",failures);
+    return failures;
+}
+/* --- Fine integrazione: recurrence_dispatch_tests.h --- */
+/* --- Integrato in all_tests.c: qa_calculus_tests.h --- */
+static int qa_test_calculus_families(void) {
+    static const struct { const char *name, *formula; Outcome expected; } cases[] = {
+        {"absolute derivative nonnegative", "\\{x\\in\\mathbb{R}\\mid \\frac{d}{dx}(x|x|)\\ge0\\}",SOLVED},
+        {"translated absolute derivative zero", "\\{x\\in\\mathbb{R}\\mid \\frac{d}{dx}((x-2)|x-2|)=0\\}",SOLVED},
+        {"cusp remains nondifferentiable", "\\{x\\in\\mathbb{R}\\mid \\frac{d}{dx}(|x|)=0\\}",SOLVED},
+        {"logarithm domain preserved", "\\{x\\in\\mathbb{R}\\mid \\frac{d}{dx}(\\ln x)<0\\}",SOLVED},
+        {"Mobius root quotient", "\\int \\sqrt{\\frac{1-x}{1+x}}\\,dx",SOLVED},
+        {"Mobius translated coefficients", "\\int \\sqrt{\\frac{2x+3}{x+2}}\\,dx",SOLVED},
+        {"Mobius cube root reciprocal", "\\int \\frac{1}{\\sqrt[3]{\\frac{x+1}{2x+3}}}\\,dx",SOLVED},
+        {"cubic algebraic coefficient", "\\int \\frac{1}{x^2+\\sqrt[3]{2}}\\,dx",SOLVED},
+        {"quadratic shifted algebraic coefficient", "\\int \\frac{x+2}{(x-1)^2+\\sqrt[3]{3}}\\,dx",SOLVED},
+        {"exponential root endpoint converges", "\\int_0^1 \\frac{1}{e^{\\sqrt{x}}-1}\\,dx\\in\\mathbb{R}",PROVED},
+        {"exponential endpoint boundary diverges", "\\int_0^1 \\frac{1}{e^x-1}\\,dx\\in\\mathbb{R}",REFUTED},
+        {"root exponential denominator", "\\int_0^1 \\frac{1}{\\sqrt{1-e^{-x}}}\\,dx\\in\\mathbb{R}",PROVED},
+        {"Fresnel sine value", "\\int_0^{+\\infty} \\sin(x^2)\\,dx",SOLVED},
+        {"Fresnel cosine value", "\\int_0^{+\\infty} \\cos(x^2)\\,dx",SOLVED},
+        {"Fresnel exact claim", "\\int_0^{+\\infty} \\sin(x^2)\\,dx=\\sqrt{\\pi/8}",PROVED},
+        {"Fresnel false value", "\\int_0^{+\\infty} \\sin(x^2)\\,dx=7",REFUTED},
+        {"Fresnel negative frequency", "\\int_0^{+\\infty} \\sin(-2x^2)\\,dx=-\\sqrt{\\pi}/4",PROVED},
+        {"Mellin higher power", "\\int_0^{+\\infty} \\sin(3x^4)\\,dx",SOLVED},
+        {"Mellin weighted phase", "\\int_0^{+\\infty} x\\cos(2x^4)\\,dx",SOLVED},
+        {"Mellin rational exponent", "\\int_0^{+\\infty} \\sin(x^{3/2})\\,dx",SOLVED},
+        {"known beta value retained", "\\int_0^{+\\infty} \\frac{1}{1+x^5}\\,dx",SOLVED},
+        {"known exponential derivative retained", "\\{x\\in\\mathbb{R}\\mid \\frac{d}{dx}((x+1)e^{2x})\\ge0\\}",SOLVED}
+    };
+    int failed=0;
+    char configuration=cp_configuration;
+    cp_configuration='A';
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        Verdict v=prove(cases[i].formula,'n',0,0);
+        int okay=v.outcome==cases[i].expected;
+        if (i==0) okay &= v.detail && strstr(v.detail,"\\forall");
+        if (i==1) okay &= v.detail && strstr(v.detail,"2");
+        if (i==2 || i==3) okay &= v.detail && strstr(v.detail,"\\nexists");
+        if (v.certificate) { const char *p=v.certificate,*why=NULL; okay &= ck_check(&p,&why,checker_steps())==CK_ACCEPTED; }
+        if (!okay) { failed++;printf("FAIL calculus %s: expected=%d got=%d answer=%s reason=%s\n",cases[i].name,
+            cases[i].expected,v.outcome,v.detail?v.detail:"",v.reason?v.reason:""); }
+    }
+    /* A theorem outside its convergence strip must not publish a value. */
+    static const char *outside[]={
+        "\\int_0^{+\\infty} \\sin x\\,dx",
+        "\\int_0^{+\\infty} x\\sin(x^2)\\,dx",
+        "\\int_0^{+\\infty} \\cos(x^2)/x\\,dx",
+        "\\int_0^{+\\infty} \\sin(x^2)/(x-1)\\,dx",
+        "\\int_0^{+\\infty} 1000000000\\cdot1000000000\\cdot1000000000\\sin(x^2)\\,dx"
+    };
+    for (size_t i=0;i<sizeof outside/sizeof *outside;i++) {
+        integral_reset(); IntegralStatement st; Verdict v={0};
+        int parsed=parse_integral_statement(outside[i],&st);
+        if (!parsed || qa_oscillatory_integral(&st,&v)) { failed++;printf("FAIL Mellin domain guard %zu\n",i+1); }
+        syntax_error=failure=NULL;
+    }
+    cp_configuration=configuration;
+    printf("Calculus-family regression: %zu cases and %zu negative theorem guards, %d failed.\n",
+        sizeof cases/sizeof *cases,sizeof outside/sizeof *outside,failed);
+    return failed;
+}
+
+static int qa_test_search_budget(void) {
+    int failed=0;
+    unsigned long long saved=qa_search_limit;
+    char config=cp_configuration;
+    cp_configuration='D';
+    const char *question="\\sum_{n=16}^{\\infty} 1/(n\\ln n\\ln\\ln n(\\ln\\ln\\ln n)^2)\\in\\mathbb{R}";
+    qa_search_limit=1;
+    Verdict small=prove(question,'n',0,0);
+    if (small.outcome!=NOT_PROVED || !qa_last_stopped || !small.reason || !strstr(small.reason,"--search-work")) {
+        failed++;printf("FAIL shared budget stop: outcome=%d reason=%s\n",small.outcome,small.reason?small.reason:"");
+    }
+    qa_search_limit=100000000;
+    Verdict large=prove(question,'n',0,0);
+    if (large.outcome!=PROVED || qa_last_stopped) { failed++;puts("FAIL shared budget resumes with larger allowance"); }
+    unsigned long long used=qa_last_used;
+    large=prove(question,'n',0,0);
+    if (large.outcome!=PROVED || qa_last_used!=used) { failed++;puts("FAIL deterministic work accounting"); }
+    /* A deep primitive search is scheduled progressively. The old hard
+     * depth-four gate rejected even this valid polynomial subproblem. */
+    integral_reset();
+    Node *polynomial=parse_expression("x^2");
+    char answer[ANSWER_BYTES];
+    qa_budget_enter();
+    int found=primitive_text(polynomial,'x',9,answer,sizeof answer);
+    qa_budget_leave();
+    if (!found || !answer[0]) { failed++;puts("FAIL primitive horizon can grow past four"); }
+    qa_search_limit=saved;cp_configuration=config;
+    printf("Shared search budget regression: 4 checks, %d failed.\n",failed);
+    return failed;
+}
+/* --- Fine integrazione: qa_calculus_tests.h --- */
+/* --- Integrato in all_tests.c: qa_derivative_tests.h --- */
+/* Include after main.c. These test general fallback routing, zero/negative
+ * bases and poles. Existing derivative algorithms keep their precedence. */
+static int qa_test_derivative_routing(void) {
+    static const struct { const char *name, *formula, *exact, *root; int extended; } cases[] = {
+        {"variable base and exponent", "\\{x\\in\\mathbb{R}\\mid \\frac{d}{dx}(x^x)=0\\}", "x = e^{-1}", NULL, 1},
+        {"positive derivative half-line", "\\{x\\in\\mathbb{R}\\mid \\frac{d}{dx}(x^x)>0\\}", NULL, "0.367879", 1},
+        {"negative base excluded", "\\{x\\in\\mathbb{R}\\mid x\\le0\\land \\frac{d}{dx}(x^x)=0\\}", "\\nexists x \\in \\mathbb{R}", NULL, 1},
+        {"translated power family", "\\{x\\in\\mathbb{R}\\mid \\frac{d}{dx}((x+1)^{x+1})=0\\}", NULL, "-0.632120", 1},
+        {"rational exponential derivative sign", "\\{x\\in\\mathbb{R}\\mid \\frac{d}{dx}(e^{1/(x-1)})>0\\}", "\\nexists x \\in \\mathbb{R}", NULL, 0},
+        {"zero base excluded", "\\{x\\in\\mathbb{R}\\mid x=0\\land \\frac{d}{dx}(x^x)=0\\}", "\\nexists x \\in \\mathbb{R}", NULL, 1},
+        {"translated negative base excluded", "\\{x\\in\\mathbb{R}\\mid x<-1\\land \\frac{d}{dx}((x+1)^{x+1})=0\\}", "\\nexists x \\in \\mathbb{R}", NULL, 1},
+        {"globally positive polynomial base", "\\{x\\in\\mathbb{R}\\mid \\frac{d}{dx}((x^2+1)^x)=0\\}", "x = 0", NULL, 1},
+        {"log derivative domain retained", "\\{x\\in\\mathbb{R}\\mid \\frac{d}{dx}(\\ln x)<0\\}", "\\nexists x \\in \\mathbb{R}", NULL, 0},
+        {"pole excluded after positive factor elimination", "\\{x\\in\\mathbb{R}\\mid x=1\\land\\frac{d}{dx}(e^{1/(x-1)})<0\\}", "\\nexists x \\in \\mathbb{R}", NULL, 0}
+    };
+    char configuration = cp_configuration;
+    cp_configuration = 'A';
+    int failed = 0;
+    for (size_t j = 0; j < sizeof cases / sizeof *cases; ++j) {
+        Verdict v = prove(cases[j].formula, 'n', 0, 0);
+        int ok = v.outcome == SOLVED && v.detail;
+        if (cases[j].exact) ok &= v.detail && !strcmp(v.detail, cases[j].exact);
+        if (cases[j].root) ok &= v.note && strstr(v.note, cases[j].root);
+        if (cases[j].extended) ok &= !v.certificate && v.reason && strstr(v.reason, "no independent");
+        if (!ok) {
+            ++failed;
+            printf("FAIL derivative %zu %s: outcome %d, detail %s, reason %s\n", j + 1, cases[j].name,
+                   (int)v.outcome, v.detail ? v.detail : "", v.reason ? v.reason : "");
+        }
+    }
+    cp_configuration = configuration;
+    printf("Derivative-routing regression: %zu cases, %d failed.\n", sizeof cases / sizeof *cases, failed);
+    return failed;
+}
+/* --- Fine integrazione: qa_derivative_tests.h --- */
+/* --- Integrato in all_tests.c: mobius_branch_tests.h --- */
+/* Include after main.c in the shared regression runner. */
+static int qa_test_mobius_branch_checks(void) {
+ struct {const char *name,*q;Outcome wanted;int must_not_prove,certificate;} cases[]={
+ {"Mobius root, bounded real component", "\\int \\sqrt{\\frac{1-x}{1+x}}\\,dx",SOLVED,0,1},
+ {"Mobius root, both denominator signs", "\\int \\sqrt{\\frac{2x+3}{x+2}}\\,dx",SOLVED,0,1},
+ {"Mobius root, changed affine coefficients", "\\int \\sqrt{\\frac{3x-2}{2x-5}}\\,dx",SOLVED,0,1},
+ {"Mobius reciprocal cube root", "\\int 1/\\sqrt[3]{(x+1)/(2x+3)}\\,dx",SOLVED,0,1},
+ {"Mobius cube root", "\\int \\sqrt[3]{(x+1)/(2x+3)}\\,dx",SOLVED,0,1},
+ {"Mobius reciprocal cube root changed coefficients", "\\int 1/\\sqrt[3]{(3x-2)/(2x-5)}\\,dx",SOLVED,0,1},
+ {"Hermite root-sum serialization", "\\int \\frac{3t}{(2t^3-1)^2}\\,dt",SOLVED,0,1},
+ {"wrong primitive sign", "\\int \\sqrt{\\frac{1-x}{1+x}}\\,dx=-\\sqrt{1-x^2}+\\arcsin x+c",REFUTED,0,0},
+ {"wrong only on negative denominator component", "\\int \\sqrt{\\frac{2x+3}{x+2}}\\,dx=\\sqrt{(2x+3)(x+2)}+\\frac{\\sqrt{2}}{4}\\ln\\left|\\frac{\\sqrt{\\frac{2x+3}{x+2}}-\\sqrt{2}}{\\sqrt{\\frac{2x+3}{x+2}}+\\sqrt{2}}\\right|+c",REFUTED,0,0},
+ {"pole remains excluded", "\\sqrt{\\frac{2(-2)+3}{-2+2}}=0",NOT_PROVED,1,0},
+ {"negative radicand remains excluded", "\\sqrt{\\frac{2(-7/4)+3}{(-7/4)+2}}=\\sqrt{2}",NOT_PROVED,1,0},
+ {"both negative numerator and denominator", "\\sqrt{\\frac{-2}{-1}}=\\sqrt{2}",PROVED,0,1},
+ {"unequal signs do not create a real root", "\\sqrt{\\frac{2}{-1}}=\\sqrt{2}",NOT_PROVED,1,0}
+ };
+ int failures=0;
+ for(size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+#ifdef QA_MOBIUS_TEST_VERBOSE
+   fprintf(stderr,"START %s\n",cases[i].name);fflush(stderr);
+#endif
+   Verdict v=prove(cases[i].q,'n',0,0);
+   int ok=cases[i].must_not_prove ? v.outcome!=PROVED && v.outcome!=SOLVED : v.outcome==cases[i].wanted;
+   if(cases[i].certificate && !v.certificate) ok=0;
+   if(v.certificate) { const char *cursor=v.certificate,*why=NULL; if(ck_check(&cursor,&why,checker_steps())!=CK_ACCEPTED) ok=0; }
+   if(!ok) { failures++;printf("FAIL %s: ",cases[i].name);verdict_print(stdout,&v);putchar('\n');fflush(stdout); }
+ }
+ printf("Mobius real branches: %zu cases, %d failures\n",sizeof cases/sizeof *cases,failures);
+ return failures;
+}
+/* --- Fine integrazione: mobius_branch_tests.h --- */
+/* --- Integrato in all_tests.c: qa_budget_composition_tests.h --- */
+/* Include after main.c. Targeted regression for the relationship between
+ * the common allowance and an explicitly smaller composition allowance. */
+static int qa_test_composition_budget_override(void) {
+    unsigned long long search = qa_search_limit, local = cp_budget;
+    int failed = 0;
+    if (qa_depth) { puts("FAIL composition budget test requires a public boundary"); return 1; }
+
+    qa_search_limit = 100;
+    cp_budget = 7;
+    cp_clear();
+    qa_budget_enter();
+    cp.charged = 8;
+    int stopped = cp_exhausted();
+    if (!stopped || !cp.stopped || qa_stopped) {
+        ++failed;
+        puts("FAIL a smaller local composition budget must stop before the shared budget");
+    }
+    qa_budget_leave();
+
+    cp_clear();
+    cp_budget = qa_search_limit;
+    qa_budget_enter();
+    cp.charged = 200; /* legacy bookkeeping alone must not impose a second quota */
+    if (cp_exhausted() || cp.stopped || qa_stopped) {
+        ++failed;
+        puts("FAIL an equal default local quota must leave the shared budget authoritative");
+    }
+    if (!qa_work(99) || !cp_exhausted() || !cp.stopped || !qa_stopped) {
+        ++failed;
+        puts("FAIL shared exhaustion must still stop compositional visits");
+    }
+    qa_budget_leave();
+
+    cp_clear();
+    qa_search_limit = 0;
+    cp_budget = 7;
+    cp.charged = 8;
+    if (!cp_exhausted() || !cp.stopped) {
+        ++failed;
+        puts("FAIL the legacy composition allowance must remain effective");
+    }
+    cp_clear();
+    qa_search_limit = search;
+    cp_budget = local;
+    printf("Composition budget override regression: 4 checks, %d failed.\n", failed);
+    return failed;
+}
+/* --- Fine integrazione: qa_budget_composition_tests.h --- */
+/* --- Integrato in all_tests.c: qa_composition_review_tests.h --- */
+/* Include after main.c. Call after engine_init(). */
+static int qa_test_composition_restore_flag(void) {
+    const char *formula="\\forall a \\in \\mathbb{R}\\ \\left(a>0 \\implies \\int_0^a x^2\\,dx>0\\right)";
+    unsigned long long search=qa_search_limit, local=cp_budget;
+    char configuration=cp_configuration;
+    int failed=0;
+    qa_search_limit=0;
+    for (int item_mode=0;item_mode<2;item_mode++) {
+        cp_configuration=item_mode?'C':'B';
+        int exercised=0;
+        for (unsigned long long quota=32;quota<=1048576 && !exercised;quota*=2) {
+            cp_budget=quota;
+            long before=cp_total.redone;
+            Verdict v;
+            if (!item_mode) v=prove(formula,'n',0,0);
+            else {
+                char text[1024];
+                snprintf(text,sizeof text,"\\begin{enumerate}\n\\item $\\displaystyle %s$\n\\end{enumerate}\n",formula);
+                const char *position=text,*item,*end;
+                if (!next_item(&position,&item,&end)) { failed++;break; }
+                v=prove_item(item,end);
+            }
+            if (cp_total.redone>before && (v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED)) {
+                exercised=1;
+                if (!cp_last_stopped || !v.reason || !strstr(v.reason,"--composition-work") || qa_stopped) {
+                    failed++;
+                    printf("FAIL restore stop flag public=%s quota=%llu stopped=%d reason=%s\n",
+                           item_mode?"prove_item":"prove",quota,cp_last_stopped,v.reason?v.reason:"");
+                }
+            }
+        }
+        if (!exercised) { failed++;printf("FAIL restore test did not reach a stopped replay via %s\n",item_mode?"prove_item":"prove"); }
+    }
+    qa_search_limit=search;cp_budget=local;cp_configuration=configuration;
+    printf("Composition replay regression: 2 public entry points, %d failed.\n",failed);
+    return failed;
+}
+
+static int qa_test_certificate_enrichment(void) {
+    static const char *formula[]={
+        "\\lim_{n\\to\\infty} \\frac{\\sum_{k=1}^n k}{n^2}=\\frac12",
+        "\\lim_{n\\to\\infty} \\frac{\\sum_{k=1}^n k^2}{n^3}=\\frac13",
+        "\\lim_{n\\to\\infty} \\frac{\\sum_{k=1}^n (2k-1)}{n^2+1}=1"
+    };
+    unsigned long long search=qa_search_limit, local=cp_budget;
+    char configuration=cp_configuration;
+    int failed=0, checks=0;
+    qa_search_limit=0;cp_budget=CP_BUDGET;
+    for (int mode='A';mode<='D';mode++) {
+        cp_configuration=(char)mode;
+        for (size_t j=0;j<sizeof formula/sizeof *formula;j++) {
+            Verdict v=prove(formula[j],'n',0,0);
+            int ok=v.outcome==PROVED;
+            if (mode!='A') {
+                const char *at=v.certificate,*why=NULL;
+                ok &= at && ck_check(&at,&why,checker_steps())==CK_ACCEPTED;
+                ok &= v.method && strstr(v.method,"composing methods");
+            }
+            checks++;
+            if (!ok) { failed++;printf("FAIL certificate enrichment mode=%c case=%zu outcome=%d cert=%d reason=%s\n",
+                mode,j+1,(int)v.outcome,v.certificate!=NULL,v.reason?v.reason:""); }
+        }
+    }
+    cp_configuration='B';cp_budget=1;
+    for (size_t j=0;j<sizeof formula/sizeof *formula;j++) {
+        Verdict v=prove(formula[j],'n',0,0);
+        checks++;
+        if (v.outcome!=PROVED || v.certificate || !v.proof) {
+            failed++;printf("FAIL a stopped local certification attempt discarded direct proof %zu\n",j+1);
+        }
+    }
+
+    cp_configuration='A';qa_search_limit=100000000;cp_budget=qa_search_limit;
+    Verdict initial=prove(formula[0],'n',0,0);
+    unsigned long long direct_work=qa_last_used;
+    checks++;
+    if (initial.outcome!=PROVED) { failed++;puts("FAIL direct measurement for certificate enrichment"); }
+    cp_configuration='C';qa_search_limit=direct_work+1;cp_budget=qa_search_limit;
+    Verdict limited=prove(formula[0],'n',0,0);
+    checks++;
+    if (limited.outcome!=PROVED || limited.certificate || !limited.proof || !qa_last_stopped) {
+        failed++;printf("FAIL common-budget certification stop lost direct conclusion: outcome=%d stopped=%d\n",
+                        (int)limited.outcome,qa_last_stopped);
+    }
+    qa_search_limit=search;cp_budget=local;cp_configuration=configuration;
+    printf("Certificate enrichment regression: %d checks, %d failed.\n",checks,failed);
+    return failed;
+}
+
+static int qa_test_mellin_large_scalar_guard(void) {
+    integral_reset();
+    IntegralStatement st;
+    int parsed=parse_integral_statement("\\int_0^{+\\infty} 1000000000\\cdot1000000000\\cdot1000000000\\sin(x^2)\\,dx",&st);
+    int monomial=0,big=0;
+    if (parsed) {
+        const Node *wave=NULL;
+        Node *amplitude=improper_amplitude(st.integrand,st.variable,&wave);
+        Frac coefficient,power;
+        monomial=amplitude && qa_i_monomial(amplitude,st.variable,&coefficient,&power);
+        big=monomial && frac_is_big(coefficient);
+    }
+    Verdict value={.outcome=UNSUPPORTED};
+    int accepted=parsed?qa_oscillatory_integral(&st,&value):0;
+    int failed=!parsed || !monomial || !big || accepted || failure!=NULL;
+    printf("Mellin large-scalar guard: parsed=%d monomial=%d big=%d accepted=%d; %s.\n",
+           parsed,monomial,big,accepted,failed?"FAIL":"PASS");
+    syntax_error=failure=NULL;
+    return failed;
+}
+/* --- Fine integrazione: qa_composition_review_tests.h --- */
+/* --- Integrato in all_tests.c: qa_transcendental_budget_tests.h --- */
+/* --- Integrato in all_tests.c: qa_transcendental_cuts_tests.h --- */
+static int qa_cut_failures,qa_cut_checks;
+static void qa_cut_check(int ok,const char *label) { qa_cut_checks++;if(!ok){qa_cut_failures++;printf("FAIL %s\n",label);} }
+static int qa_cut_between_ok(TrQ a,TrQ b) {
+    TrQ out=tr_q(123,1);qa_search_limit=0;
+    int got=tr_q_between(a,b,&out);
+    qa_cut_check(got && !out.inf && out.den>0 && !(out.den&(out.den-1)) &&
+          tr_q_cmp(a,out)<0 && tr_q_cmp(out,b)<0,"strict dyadic separator");
+    return got;
+}
+static int qa_test_transcendental_cuts(void) {
+    engine_init();
+    if (qa_depth) { puts("FAIL dyadic separator test requires a public boundary");return 1; }
+    unsigned long long saved_limit=qa_search_limit;
+    qa_cut_failures=qa_cut_checks=0;
+    for(int an=-5;an<=5;an++) for(int ad=1;ad<=7;ad++)
+        for(int bn=-5;bn<=5;bn++) for(int bd=1;bd<=7;bd++) {
+            if(an*bd>=bn*ad)continue;
+            TrQ a=tr_q(an,ad),b=tr_q(bn,bd),out;
+            qa_search_limit=0;
+            int got=tr_q_between(a,b,&out);
+            qa_cut_check(got && out.num*ad>(__int128)an*out.den && out.num*bd<(__int128)bn*out.den,"small-fraction exact inclusion");
+            if(got) {
+                qa_cut_check(out.den>0 && !(out.den&(out.den-1)),"dyadic denominator");
+                for(__int128 d=out.den/2;d;d/=2) {
+                    __int128 n=(__int128)an*d/ad;
+                    if(an<0 && ((__int128)an*d)%ad)n--;
+                    n++;
+                    qa_cut_check(n*bd>=(__int128)bn*d,"minimal dyadic denominator");
+                }
+            }
+        }
+    __int128 big=(__int128)1<<99;
+    qa_cut_between_ok(tr_q(big+1,big+2),tr_q(1,1));
+    qa_cut_between_ok(tr_q(-1,1),tr_q(-big-1,big+2));
+    qa_cut_between_ok(tr_q(-1,big),tr_q(1,big));
+    qa_cut_between_ok(tr_q(0,1),tr_q(1,big));
+    qa_cut_between_ok(tr_q(-1,big),tr_q(0,1));
+    qa_cut_between_ok(tr_q(-big,1),tr_q(big,1));
+    qa_cut_between_ok(tr_q(big-2,1),tr_q(big,1));
+    TrQ out;
+    qa_search_limit=0;
+    qa_cut_check(!tr_q_between(tr_q(1,1),tr_q(1,1),&out),"equal endpoints refused");
+    qa_cut_check(!tr_q_between(tr_q(2,1),tr_q(-1,1),&out),"reversed endpoints refused");
+    qa_cut_check(!tr_q_between(tr_inf(-1),tr_q(1,1),&out),"infinite endpoint refused");
+    qa_cut_check(!tr_q_between(tr_q(big-1,big),tr_q(big,big+1),&out),"subrepresentation gap refused");
+    qa_cut_check(!tr_q_between((TrQ){1,0,0},tr_q(1,1),&out),"zero denominator refused");
+    qa_cut_check(!tr_q_between(tr_q(0,1),(TrQ){1,-1,0},&out),"negative denominator refused");
+    qa_search_limit=1;qa_budget_enter();qa_work(1);
+    qa_cut_check(!tr_q_between(tr_q(-1,1),tr_q(1,1),&out),"exhausted budget refuses search");
+    qa_budget_leave();
+    qa_search_limit=1;qa_budget_enter();
+    qa_cut_check(!tr_q_between(tr_q(0,1),tr_q(1,1),&out),"one-unit budget cannot reach half");
+    qa_budget_leave();
+    qa_search_limit=2;qa_budget_enter();
+    qa_cut_check(tr_q_between(tr_q(0,1),tr_q(1,1),&out) && out.num==1 && out.den==2,"two-unit budget reaches half");
+    qa_budget_leave();qa_search_limit=saved_limit;
+    printf("dyadic separator: %d checks, %d failures\n",qa_cut_checks,qa_cut_failures);
+    return qa_cut_failures?1:0;
+}
+/* --- Fine integrazione: qa_transcendental_cuts_tests.h --- */
+static Formula *qa_test_tr_query(const char *text) {
+    arena_used=arena_keep; atom_count=base_poly_count=atan_count=0; big_restart(); failure=syntax_error=NULL;env_count=0;
+    cursor=text;next_token(); return logic_statement();
+}
+static int qa_test_transcendental_budget(void) {
+    engine_init();
+    const char *formula="\\{x\\in\\mathbb{R}\\mid e^x-1\\ge0\\}";
+    int failures=qa_test_transcendental_cuts();
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    /* Cross products exceed __int128, while each coordinate is valid. */
+    __int128 big = (__int128)1 << 99;
+    TrQ qa = tr_q(big - 1, big), qb = tr_q(big, big + 1);
+    failures += tr_q_cmp(qa, qb) != -1 || tr_q_cmp(qb, qa) != 1;
+    qa.num = -qa.num; qb.num = -qb.num;
+    failures += tr_q_cmp(qa, qb) != 1 || tr_q_cmp(qb, qa) != -1;
+    for (int an = -5; an <= 5; an++) for (int ad = 1; ad <= 7; ad++)
+        for (int bn = -5; bn <= 5; bn++) for (int bd = 1; bd <= 7; bd++) {
+            int l = an * bd, r = bn * ad;
+            failures += tr_q_cmp(tr_q(an, ad), tr_q(bn, bd)) != ((l > r) - (l < r));
+        }
+    qa_search_limit=0;Formula *q=qa_test_tr_query(formula);TxDag g;TrProblem p;
+    if (syntax_error || !tr_setup(&p,&g,q)) return 2;
+    failures += !(p.max_bits==2048 && p.max_depth==40 && p.work_limit==1500000 && qa_tr_quota(48)==48);
+    tr_free(&p);tx_free(&g);
+    qa_search_limit=1000000;qa_budget_enter();q=qa_test_tr_query(formula);
+    qa_tr_horizon=4;
+    if (!tr_setup(&p,&g,q)) return 2;
+    failures += !(p.max_bits==MF_BITS_MAX && p.max_depth==INT_MAX && p.work_limit==6000000 && qa_tr_quota(48)==192 && qa_tr_quota(6)==24);
+    failures += qa_tr_next_bits(2048,4000)!=4000 || qa_tr_next_bits(4000,4000)!=4001;
+    tr_free(&p);tx_free(&g);qa_budget_leave();qa_tr_horizon=1;
+    for (int mode=0;mode<3;mode++) {
+        qa_search_limit=mode==0?0:mode==1?1:1000000;
+        q=qa_test_tr_query(formula);Verdict v={.outcome=UNSUPPORTED};
+        qa_budget_enter();int got=transcendental_solutions(q,&v);qa_budget_leave();
+        printf("mode %d result %d outcome %d work %llu stopped %d\n",mode,got,v.outcome,qa_last_used,qa_last_stopped);
+        if (mode==1) failures += !qa_last_stopped || got==1;
+        else failures += got!=1 || v.outcome!=SOLVED;
+        if (got==1 && v.certificate) { const char *c=v.certificate,*why=NULL;failures+=ck_check(&c,&why,checker_steps())!=CK_ACCEPTED; }
+    }
+    /* The stack resource, rather than a fixed depth, bounds explicit subdivision. */
+    qa_search_limit=1000000;q=qa_test_tr_query("\\{x\\in\\mathbb{R}\\mid x^2>1\\}");
+    qa_budget_enter();
+    if (!tr_setup(&p,&g,q) || !tr_prepare(&p)) return 2;
+    p.lo=tr_q(-2,1);p.hi=tr_q(2,1);
+    size_t saved_stack_budget=stack_budget;stack_budget=1;
+    failures += !tr_cell(&p,p.lo,p.hi,0) || p.cells!=1 || p.cell[0].kind!='u' || p.cell[0].reason!='k';
+    stack_budget=saved_stack_budget;tr_free(&p);tx_free(&g);qa_budget_leave();
+    qa_tr_resource_limited=0;
+    /* A hard shape may consume the budget but must retain an unknown region. */
+    qa_search_limit=5000;q=qa_test_tr_query("\\{x\\in\\mathbb{R}\\mid \\sin(x^x)>0\\}");
+    qa_budget_enter();Verdict v={.outcome=UNSUPPORTED};int got=transcendental_solutions(q,&v);qa_budget_leave();
+    printf("difficult result %d outcome %d work %llu stopped %d\n",got,v.outcome,qa_last_used,qa_last_stopped);
+    failures += got==1 || !qa_last_stopped;
+    printf("extra transcendental budget: %d failures\n",failures);
+    return failures?1:0;
+}
+/* --- Fine integrazione: qa_transcendental_budget_tests.h --- */
+static int test_qa_series(void) { engine_init(); return qa_test_series_families() ? 1 : 0; }
+static int test_qa_recurrences(void) { engine_init(); return qa_test_recurrences() ? 1 : 0; }
+static int test_qa_calculus(void) { engine_init(); return qa_test_calculus_families() ? 1 : 0; }
+static int test_qa_derivatives(void) { engine_init(); return qa_test_derivative_routing() ? 1 : 0; }
+static int test_qa_mobius(void) { engine_init(); return qa_test_mobius_branch_checks() ? 1 : 0; }
+static int test_qa_composition_budget(void) { engine_init(); return qa_test_composition_budget_override() ? 1 : 0; }
+static int test_qa_composition_restore(void) { engine_init(); return (qa_test_composition_restore_flag()+qa_test_certificate_enrichment()+qa_test_mellin_large_scalar_guard()) ? 1 : 0; }
+static int test_qa_recurrence_dispatch(void) { engine_init(); return qa_test_recurrence_dispatch() ? 1 : 0; }
+static int test_qa_budget(void) { engine_init(); return qa_test_search_budget() ? 1 : 0; }
+/* Test unitario del budget condiviso (ex test_qa_budget.c): confine esatto,
+ * annidamento, azzeramento, saturazione senza wrap e ripristino. */
+static int test_qa_budget_unit(void) {
+    int passed = 1;
+    unsigned long long saved_limit = qa_search_limit;
+    unsigned long long saved_work = work_units;
+    work_units = 0;
+
+    qa_search_limit = 10;
+    qa_budget_enter();
+    passed = check_result(qa_budget_left() == 10, "initial budget left equals limit") && passed;
+    passed = check_result(qa_work(4), "charge 4 units succeeds") && passed;
+    work_units += 2;
+    passed = check_result(qa_budget_left() == 4, "work_units and explicit charges share budget") && passed;
+    qa_budget_enter();
+    passed = check_result(qa_work(4), "nested charge reaches exact boundary") && passed;
+    passed = check_result(!qa_work(1), "charge past boundary stops") && passed;
+    qa_budget_leave();
+    passed = check_result(qa_depth == 1 && qa_stopped, "nested leave keeps stopped state") && passed;
+    qa_budget_leave();
+    passed = check_result(qa_last_stopped && qa_last_used == 10 && qa_last_limit == 10, "outer leave records stopped state and exact usage") && passed;
+
+    qa_budget_enter();
+    passed = check_result(!qa_stopped && qa_budget_left() == 10, "re-entering budget resets stopped state") && passed;
+    passed = check_result(!qa_work(11), "single charge above limit fails") && passed;
+    passed = check_result(qa_budget_used() == 0, "failed charge causes no partial charge or underflow") && passed;
+    qa_restoring++;
+    passed = check_result(qa_work(ULLONG_MAX), "restoration bypasses budget stop") && passed;
+    qa_restoring--;
+    qa_budget_leave();
+
+    qa_search_limit = ULLONG_MAX;
+    qa_budget_enter();
+    passed = check_result(qa_work(ULLONG_MAX - 2), "near-max charge succeeds") && passed;
+    work_units += 9;
+    passed = check_result(qa_budget_used() == ULLONG_MAX, "usage saturates without wrapping") && passed;
+    passed = check_result(qa_budget_left() == 0 && !qa_work(1), "saturated budget leaves zero and stops") && passed;
+    qa_budget_leave();
+
+    qa_search_limit = 0;
+    qa_budget_enter();
+    passed = check_result(qa_work(ULLONG_MAX) && qa_budget_left() == ULLONG_MAX, "unlimited budget never stops") && passed;
+    qa_budget_leave();
+    passed = check_result(!qa_depth && !qa_last_stopped && !qa_last_limit, "clean leave after unlimited budget") && passed;
+
+    qa_search_limit = saved_limit;
+    work_units = saved_work;
+    return passed ? 0 : 1;
+}
+#endif
+
 static const Test tests[] = {
+    {"analysis1/test_series_families", WITH_ENGINE, IN_ENGINE(test_qa_series)},
+    {"analysis1/test_limit_families", WITH_ENGINE, IN_ENGINE(qa_test_limit_families)},
+    {"analysis1/test_recurrence_families", WITH_ENGINE, IN_ENGINE(test_qa_recurrences)},
+    {"analysis1/test_calculus_families", WITH_ENGINE, IN_ENGINE(test_qa_calculus)},
+    {"analysis1/test_derivative_routing", WITH_ENGINE, IN_ENGINE(test_qa_derivatives)},
+    {"analysis1/test_mobius_branches", WITH_ENGINE, IN_ENGINE(test_qa_mobius)},
+    {"analysis1/test_budget_local_override", WITH_ENGINE, IN_ENGINE(test_qa_composition_budget)},
+    {"analysis1/test_transcendental_budget", WITH_ENGINE, IN_ENGINE(qa_test_transcendental_budget)},
+    {"analysis1/test_certificate_preservation", WITH_ENGINE, IN_ENGINE(test_qa_composition_restore)},
+    {"analysis1/test_recurrence_dispatch", WITH_ENGINE, IN_ENGINE(test_qa_recurrence_dispatch)},
+    {"analysis1/test_limit_sum_domains", WITH_ENGINE, IN_ENGINE(qa_test_limit_sum_domains)},
+    {"analysis1/test_shared_budget", WITH_ENGINE, IN_ENGINE(test_qa_budget)},
+    {"analysis1/test_budget_unit", WITH_ENGINE, IN_ENGINE(test_qa_budget_unit)},
     {"engine/test_exact_algebraic", WITH_ENGINE, IN_ENGINE(test_exact_algebraic)},
     {"checker/test_exact_algebraic_certificates", CHECKER_ONLY, IN_CHECKER(test_exact_algebraic_certificates)},
     {"arithmetic/test_closed_values", WITH_ENGINE, IN_ENGINE(test_arithmetic_closed_values)},
@@ -219774,6 +220998,7 @@ static const Test tests[] = {
     {"compositional_search/test_composed_wrong_solutions", WITH_ENGINE, IN_ENGINE(test_composed_wrong_solutions)},
     {"compositional_search/test_composition_pruning", WITH_ENGINE, IN_ENGINE(test_composition_pruning)},
     {"compositional_search/test_search_measures", WITH_ENGINE, IN_ENGINE(test_search_measures)},
+    {"compositional_search/test_metric_composition", WITH_ENGINE, IN_ENGINE(test_metric_composition)},
     {"compositional_search/test_method_contracts", WITH_ENGINE, IN_ENGINE(test_method_contracts)},
     {"compositional_search/test_planning_examples", WITH_ENGINE, IN_ENGINE(test_planning_examples)},
     {"compositional_search/test_composed_integral_bounds", WITH_ENGINE, IN_ENGINE(test_composed_integral_bounds)},
@@ -219818,6 +221043,7 @@ static const Test tests[] = {
     {"derivatives/test_parameterized_derivatives", WITH_ENGINE, IN_ENGINE(test_parameterized_derivatives)},
     {"derivatives/test_trig_study_regressions", WITH_ENGINE, IN_ENGINE(test_trig_study_regressions)},
     {"derivatives/test_half_angle_tables", WITH_ENGINE, IN_ENGINE(test_half_angle_tables)},
+    {"derivatives/test_half_angle_windows", WITH_ENGINE, IN_ENGINE(test_half_angle_windows)},
     {"differential_equations/test_ode_book_constant_coefficients", WITH_ENGINE, IN_ENGINE(test_ode_book_constant_coefficients)},
     {"differential_equations/test_ode_book_first_order", WITH_ENGINE, IN_ENGINE(test_ode_book_first_order)},
     {"differential_equations/test_ode_book_higher_order", WITH_ENGINE, IN_ENGINE(test_ode_book_higher_order)},
@@ -219898,6 +221124,7 @@ static const Test tests[] = {
     {"equations_inequalities/test_written_radical_solutions", WITH_ENGINE, IN_ENGINE(test_written_radical_solutions)},
     {"equations_inequalities/test_bounded_positivstellensatz", WITH_ENGINE, IN_ENGINE(test_bounded_positivstellensatz)},
     {"equations_inequalities/test_large_constant_certificates", WITH_ENGINE, IN_ENGINE(test_large_constant_certificates)},
+    {"equations_inequalities/test_big_constant_statements", WITH_ENGINE, IN_ENGINE(test_big_constant_statements)},
     {"equations_inequalities/test_interval_domains", WITH_ENGINE, IN_ENGINE(test_interval_domains)},
     {"equations_inequalities/test_real_quantifier_projection", WITH_ENGINE, IN_ENGINE(test_real_quantifier_projection)},
     {"equations_inequalities/test_polynomial_positivity", WITH_ENGINE, IN_ENGINE(test_polynomial_positivity)},
@@ -220079,6 +221306,8 @@ static const Test tests[] = {
     {"checker/test_binary64_certificates", CHECKER_ONLY, IN_CHECKER(test_binary64_certificates)},
     {"checker/test_composed_eval_certificates", CHECKER_ONLY, IN_CHECKER(test_composed_eval_certificates)},
     {"checker/test_sum_mono_certificates", CHECKER_ONLY, IN_CHECKER(test_sum_mono_certificates)},
+    {"checker/test_quotient_map_certificates", CHECKER_ONLY, IN_CHECKER(test_quotient_map_certificates)},
+    {"checker/test_half_angle_window_certificates", CHECKER_ONLY, IN_CHECKER(test_half_angle_window_certificates)},
     {"linear_algebra/test_linear_algebra_numerical_core", WITH_ENGINE, IN_ENGINE(test_linear_algebra_numerical_core)},
     {"linear_algebra/test_scalar_numerical_extensions", WITH_ENGINE, IN_ENGINE(test_scalar_numerical_extensions)},
     {"linear_algebra/test_linear_algebra_numerical_algorithms", WITH_ENGINE, IN_ENGINE(test_linear_algebra_numerical_algorithms)},
@@ -220119,6 +221348,7 @@ static const Test tests[] = {
     {"multivariable_calculus/test_curve_parameters", WITH_ENGINE, IN_ENGINE(test_curve_parameters)},
     {"multivariable_calculus/test_implicit_surfaces", WITH_ENGINE, IN_ENGINE(test_implicit_surfaces)},
     {"multivariable_calculus/test_parameter_regions", WITH_ENGINE, IN_ENGINE(test_parameter_regions)},
+    {"metric_spaces/test_metric_witnesses", WITH_ENGINE, IN_ENGINE(test_metric_witnesses)},
     {"metric_spaces/test_metric_spaces", WITH_ENGINE, IN_ENGINE(test_metric_spaces)},
     {"metric_spaces/test_book_metric_spaces", WITH_ENGINE, IN_ENGINE(test_book_metric_spaces)},
     {"metric_spaces/test_metric_work_budget", WITH_ENGINE, IN_ENGINE(test_metric_work_budget)},
@@ -220200,6 +221430,7 @@ static const Test tests[] = {
     {"programs/test_program_claimed_costs", WITH_ENGINE, IN_ENGINE(test_program_claimed_costs)},
     {"programs/test_program_binary64_evaluation", WITH_ENGINE, IN_ENGINE(test_program_binary64_evaluation)},
     {"programs/test_program_rule_search", WITH_ENGINE, IN_ENGINE(test_program_rule_search)},
+    {"programs/test_program_bound_quotients", WITH_ENGINE, IN_ENGINE(test_program_bound_quotients)},
     {"programs/test_program_exact_division", WITH_ENGINE, IN_ENGINE(test_program_exact_division)},
     {"programs/test_program_core_semantics", WITH_ENGINE, IN_ENGINE(test_program_core_semantics)},
     {"programs/test_program_core_rules", WITH_ENGINE, IN_ENGINE(test_program_core_rules)},
@@ -220332,7 +221563,7 @@ static pid_t start_build(Build part, const char *macro) {
     pid_t pid = fork();
     if (pid == 0) {
         char command[4 * PATH_BYTES];
-        snprintf(command, sizeof command, "cc -std=c11 -O2 -Wall -Wextra -Werror -D%s -o '%s' tests/all_tests.c > '%s.log' 2>&1",
+        snprintf(command, sizeof command, "cc -std=c11 -O2 -Wall -Wextra -Werror -D%s -o '%s' quaerens/tests/all_tests.c > '%s.log' 2>&1",
                  macro, part_binary[part], part_binary[part]);
         _exit(system(command) == 0 ? 0 : 1);
     }
@@ -220413,7 +221644,7 @@ static void run_child(const Job *job) {
     const Test *test = job->test;
     if (test->build != WITH_ENGINE) {
         if (!part_built[test->build]) {
-            printf("not run: its part of tests/all_tests.c does not compile\n");
+            printf("not run: its part of quaerens/tests/all_tests.c does not compile\n");
             exit(1);
         }
         execl(part_binary[test->build], part_binary[test->build], test->name, (char *)NULL);
@@ -220483,11 +221714,11 @@ int main(int argc, char **argv) {
     char here[PATH_BYTES];
     FILE *data = fopen(data_path, "r");
     if (!data || !getcwd(here, sizeof here)) {
-        fprintf(stderr, "cannot read tests/all.tex: run this from the root of the repository\n");
+        fprintf(stderr, "cannot read quaerens/tests/all.tex: run this from the root of the repository\n");
         return 2;
     }
     fclose(data);
-    snprintf(data_path, sizeof data_path, "%s/tests/all.tex", here);
+    snprintf(data_path, sizeof data_path, "%s/quaerens/tests/all.tex", here);
 
     long processors = sysconf(_SC_NPROCESSORS_ONLN);
     int limit = processors > 0 && processors <= (long)TEST_COUNT ? (int)processors :
@@ -220571,7 +221802,7 @@ int main(int argc, char **argv) {
 int main(int argc, char **argv) {
     for (size_t i = 0; argc == 2 && i < TEST_COUNT; i++)
         if (tests[i].run && strcmp(tests[i].name, argv[1]) == 0) return tests[i].run();
-    fprintf(stderr, "usage: %s <name of a test of this part of tests/all_tests.c>\n", argv[0]);
+    fprintf(stderr, "usage: %s <name of a test of this part of quaerens/tests/all_tests.c>\n", argv[0]);
     return 2;
 }
 

@@ -11,7 +11,7 @@ Uso:
         giudica con l'oracolo gli enunciati di un blocco di dati del calcolo
         tensoriale (il terzo conto sui dati presi dai libri) e li confronta con
         il programma. <dati> e un file .tex, oppure il nome di un blocco di
-        tests/all.tex (index_identities, o il percorso che aveva quando era un
+        quaerens/tests/all.tex (index_identities, o il percorso che aveva quando era un
         file);
 
     python3 -I fuzz_tensors.py certificates <checker> <seme> <quanti> <cartella di lavoro>
@@ -1944,16 +1944,16 @@ def main_statements(program, seed, count, work):
 
 
 def data_text(path):
-    """Il testo dei dati path: il file, se esiste, altrimenti il blocco di tests/all.tex che
+    """Il testo dei dati path: il file, se esiste, altrimenti il blocco di quaerens/tests/all.tex che
     ha il nome di path senza cartella ed estensione (la riga "% FILE: <nome>")."""
     if os.path.isfile(path):
         return open(path, encoding="utf-8").read()
     name = os.path.splitext(os.path.basename(path))[0]
     repository = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    text = open(os.path.join(repository, "tests", "all.tex"), encoding="utf-8").read()
+    text = open(os.path.join(repository, "quaerens", "tests", "all.tex"), encoding="utf-8").read()
     marker = "\n% FILE: " + name + "\n"
     if marker not in text:
-        sys.exit("no file and no block of tests/all.tex named " + path)
+        sys.exit("no file and no block of quaerens/tests/all.tex named " + path)
     start = text.index(marker) + len(marker)
     end = text.find("\n% FILE: ", start)
     return text[start:end if end >= 0 else len(text)]

@@ -14,9 +14,9 @@ Uso:
     python3 -I fuzz_linear_algebra.py parameter-data <dati>...
     python3 -I fuzz_linear_algebra.py parameter-answers <dati con le richieste> [<vettore>]
 
-<dati> e un file .tex, oppure il nome di un blocco di tests/all.tex (letter_solutions,
+<dati> e un file .tex, oppure il nome di un blocco di quaerens/tests/all.tex (letter_solutions,
 o il percorso che aveva quando era un file, tests/linear_algebra/letter_solutions.tex).
-<vettore> e il nome del vettore delle risposte attese in tests/all_tests.c; se manca e
+<vettore> e il nome del vettore delle risposte attese in quaerens/tests/all_tests.c; se manca e
 matrix_expected_solutions per answers, system_expected_answers per systems-answers,
 discussion_expected_answers per parameter-answers.
 
@@ -36,11 +36,11 @@ Nel secondo modo fa lo stesso con gli enunciati che hanno una lettera negli
 elementi e la lettera in \mathbb{R}: vedi CON UNA LETTERA, piu sotto.
 
 Nel terzo modo non usa il programma: legge gli enunciati dei blocchi di dati
-dell'algebra lineare in tests/all.tex con il suo lettore e stampa per ognuno che cosa ne dice
+dell'algebra lineare in quaerens/tests/all.tex con il suo lettore e stampa per ognuno che cosa ne dice
 l'oracolo (VERO, FALSO, NON DEFINITO, il valore di una richiesta, RICHIESTA
 per una richiesta di soluzioni). E il terzo conto sui risultati presi dai
 libri: i dati non si controllano con il programma. Nel quarto modo, sempre
-senza il programma, dice se le soluzioni attese scritte in tests/all_tests.c
+senza il programma, dice se le soluzioni attese scritte in quaerens/tests/all_tests.c
 sono quelle delle richieste del blocco di dati.
 
 L'ORACOLO
@@ -3410,7 +3410,7 @@ def systems_data_mode(paths):
 
 def systems_answers_mode(tex_path, array="system_expected_answers"):
     """Le risposte attese delle richieste di un blocco di dati sui sistemi, scritte nel
-    vettore array di tests/all_tests.c: l'oracolo dice se ognuna e l'insieme delle
+    vettore array di quaerens/tests/all_tests.c: l'oracolo dice se ognuna e l'insieme delle
     soluzioni della sua richiesta, con i parametri liberi."""
     block = expected_block(array)
     answers = [m.group(1).replace("\\\\", "\\") for m in re.finditer(r'^\s*"(.*)",\s*$', block.group(1), re.M)] if block else []
@@ -4265,7 +4265,7 @@ def parameter_data_mode(paths):
 
 def parameter_answers_mode(tex_path, array="discussion_expected_answers"):
     """Le risposte attese delle richieste con un parametro, scritte nel vettore array di
-    tests/all_tests.c (anche su due righe): l'oracolo dice se ognuna risponde alla sua
+    quaerens/tests/all_tests.c (anche su due righe): l'oracolo dice se ognuna risponde alla sua
     richiesta."""
     block = expected_block(array)
     answers = []
@@ -4299,26 +4299,26 @@ REPOSITORY = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__f
 
 
 def data_text(path):
-    """Il testo dei dati path: il file, se esiste, altrimenti il blocco di tests/all.tex che
+    """Il testo dei dati path: il file, se esiste, altrimenti il blocco di quaerens/tests/all.tex che
     ha il nome di path senza cartella ed estensione (la riga "% FILE: <nome>")."""
     if os.path.isfile(path):
         return open(path, encoding="utf-8").read()
     name = os.path.splitext(os.path.basename(path))[0]
-    text = open(os.path.join(REPOSITORY, "tests", "all.tex"), encoding="utf-8").read()
+    text = open(os.path.join(REPOSITORY, "quaerens", "tests", "all.tex"), encoding="utf-8").read()
     marker = "\n% FILE: " + name + "\n"
     if marker not in text:
-        sys.exit("no file and no block of tests/all.tex named " + path)
+        sys.exit("no file and no block of quaerens/tests/all.tex named " + path)
     start = text.index(marker) + len(marker)
     end = text.find("\n% FILE: ", start)
     return text[start:end if end >= 0 else len(text)]
 
 
 def expected_block(array):
-    """Le righe del vettore array di tests/all_tests.c, tra la sua graffa aperta e quella chiusa."""
-    source = open(os.path.join(REPOSITORY, "tests", "all_tests.c"), encoding="utf-8").read()
+    """Le righe del vettore array di quaerens/tests/all_tests.c, tra la sua graffa aperta e quella chiusa."""
+    source = open(os.path.join(REPOSITORY, "quaerens", "tests", "all_tests.c"), encoding="utf-8").read()
     block = re.search(r"\b" + re.escape(array) + r"\[\] = \{\n(.*?)\n\};", source, re.S)
     if not block:
-        sys.exit("no array " + array + " in tests/all_tests.c")
+        sys.exit("no array " + array + " in quaerens/tests/all_tests.c")
     return block
 
 
@@ -4339,7 +4339,7 @@ def data_mode(paths):
 
 
 def answers_mode(tex_path, array="matrix_expected_solutions"):
-    """Le soluzioni attese delle richieste di un blocco di dati, scritte in tests/all_tests.c
+    """Le soluzioni attese delle richieste di un blocco di dati, scritte in quaerens/tests/all_tests.c
     tra la riga che apre il vettore array e la sua graffa chiusa: l'oracolo dice se sono
     quelle della richiesta."""
     block = expected_block(array)
