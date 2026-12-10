@@ -65,6 +65,27 @@ e che nessun metodo di Quaerens decide da solo:
                   e l'integrale della soglia (capitolo 202b-3); falsi con la
                   costante oltre il massimo, il verso cambiato o gli estremi
                   scambiati.
+  limit-sum       \lim_{x \to 0} \frac{\sin(a x)}{x} + \lim_{x \to 0} \frac{\sin(b x)}{x} R c,
+                  con due o tre limiti, somme, differenze o un prodotto: i
+                  limiti chiusi tagliati uno alla volta (201c-1) e il conto
+                  chiuso che resta, dimostrato o smentito dalla riga eval
+                  (205b); falsi con il numero spostato o il verso cambiato.
+  deep-and        una congiunzione di 8-12 parti, limiti e integrali di
+                  x^{k}: più di otto livelli di composizione, il certificato
+                  appiattito (205c); falsa con una parte sbagliata.
+  integral-monotone  \int_{L}^{U} G_p \, dx R \int_{L}^{U} G_q \, dx, G_p =
+                  e^{-x^{p}} o \frac{1}{1 + x^{p}} con p pari: il confronto
+                  punto per punto e integral-mono (217a, configurazione D);
+                  falsi con il verso cambiato.
+  sum-monotone    \forall n \in \mathbb{N}\ (\sum_{k=1}^{n} e^{-k^{p}} R
+                  \sum_{k=1}^{n} e^{-k^{q}}): la stima dei termini sui reali da
+                  1 e sum-mono (217a, 226 di checker.c, configurazione D);
+                  falsi con il verso cambiato o la disuguaglianza stretta
+                  (in n = 1 le due somme sono uguali).
+  exists-witness  \exists n \in \mathbb{N}\ (\sum_{k=1}^{n} \frac{1}{k^{p}} > c), o la
+                  somma geometrica da 0, o una somma telescopica: un testimone
+                  tra i primi interi (217b, configurazione D); falsi con c
+                  oltre il limite della somma.
 
 Ogni enunciato vero ha accanto dei compagni falsi (una costante spostata, il
 verso cambiato, il limite sbagliato, l'estremo della soluzione spostato).
@@ -91,7 +112,21 @@ sta tra m = G(lontano) e M = G(vicino), gli estremi di |x| sull'intervallo,
 quindi m (U - L) <= \int_{L}^{U} G <= M (U - L) (con < dove G non è
 costante), e le costanti si scelgono a più di 1/20 da quei due numeri (il
 conto in virgola mobile sbaglia di molto meno); scambiati gli estremi
-l'integrale è negativo; p a^{2}
+l'integrale è negativo; per limit-sum il valore di ogni limite è a, e il
+confronto si fa con le frazioni; per deep-and ogni parte si decide da sé
+(\sin(a x)/x tende ad a, \int_{0}^{1} x^{k} dx = 1/(k + 1)); per
+integral-monotone, su [0, 1] x^{p} decresce con p (e su [1, 2] cresce), le
+due funzioni differiscono su un intervallo, quindi gli integrali sono
+diversi e l'ordine è quello delle funzioni, ricontrollato con la regola di
+Simpson su 2000 intervalli (la differenza dei due integrali supera di molto
+l'errore); per sum-monotone, per ogni intero k >= 1 e p > q, k^{p} >= k^{q}
+con l'uguaglianza solo in k = 1, quindi le somme di e^{-k^{p}} non superano
+quelle di e^{-k^{q}}, sono uguali per n = 1 e minori da n = 2; per
+exists-witness le somme parziali sono frazioni esatte, il testimone è il
+primo n in cui la somma supera c, e i falsi hanno c almeno pari a un
+maggiorante del limite (2 per la somma di 1/k^{2}, che resta sotto
+\pi^{2}/6; 3/2 per 1/k^{3}, sotto 1 + 1/2; 1 per la telescopica e 2 per la
+geometrica, che restano sotto); p a^{2}
 + q a >= m per ogni a dal vertice; (a - p) n/2 + (a/2 + b) >= 0 per ogni
 intero n >= 1 dalla pendenza e dal valore in 1; il limite
 di un quoziente di polinomi dal rapporto dei termini principali; la
@@ -553,10 +588,113 @@ def family_integral_sign(rng):
             ("integral-sign", r"%s > 0" % reversed_integral, False)]
 
 
+def limit_term(a):
+    return r"\lim_{x \to 0} \frac{\sin(%s)}{x}" % ("x" if a == 1 else "%dx" % a)
+
+
+def compare(left, relation, right):
+    return {"=": left == right, "<": left < right, ">": left > right, r"\le": left <= right, r"\ge": left >= right}[relation]
+
+
+def family_limit_sum(rng):
+    count = rng.choice((2, 2, 3))
+    coefficients = [rng.randint(1, 6) for _ in range(count)]
+    product = count == 2 and rng.random() < 0.25
+    signs = [1] + [rng.choice((1, -1)) for _ in range(count - 1)]
+    if product:
+        value, text = F(coefficients[0] * coefficients[1]), r"%s \cdot %s" % (limit_term(coefficients[0]), limit_term(coefficients[1]))
+    else:
+        value = F(sum(s * c for s, c in zip(signs, coefficients)))
+        text = limit_term(coefficients[0]) + "".join(" %s %s" % ("+" if s > 0 else "-", limit_term(c)) for s, c in zip(signs[1:], coefficients[1:]))
+    out = []
+    for relation, c in (("=", value), ("=", value + 1), ("<", value), (">", value - 1), (r"\le", value), (r"\ge", value + F(1, 2))):
+        out.append(("limit-sum", r"%s %s %s" % (text, relation, latex_fraction(c)), compare(value, relation, c)))
+    return out
+
+
+def family_deep_and(rng):
+    parts = []
+    for _ in range(rng.randint(8, 12)):
+        if rng.random() < 0.6:
+            a = rng.randint(1, 9)
+            parts.append([r"\left(%s = %%s\right)" % limit_term(a), F(a)])
+        else:
+            k = rng.randint(1, 6)
+            parts.append([r"\left(\int_{0}^{1} x^{%d} \, dx = %%s\right)" % k, F(1, k + 1)])
+    true = r" \land ".join(p % latex_fraction(v) for p, v in parts)
+    wrong = rng.randrange(len(parts))
+    false = r" \land ".join(p % latex_fraction(v + (F(1) if i == wrong else 0)) for i, (p, v) in enumerate(parts))
+    return [("deep-and", true, True), ("deep-and", false, False)]
+
+
+def simpson(g, lower, upper, steps=2000):
+    h = (upper - lower) / steps
+    total = g(lower) + g(upper)
+    for i in range(1, steps):
+        total += (4 if i % 2 else 2) * g(lower + i * h)
+    return total * h / 3
+
+
+def family_integral_monotone(rng):
+    lower, upper = rng.choice(((0, 1), (1, 2), (-1, 1)))
+    p, q = rng.sample((2, 4, 6), 2)
+    exponential = rng.random() < 0.5
+    def term(e):
+        return r"e^{-x^{%d}}" % e if exponential else r"\frac{1}{1 + x^{%d}}" % e
+    def g(e):
+        return (lambda x: math.exp(-x ** e)) if exponential else (lambda x: 1 / (1 + x ** e))
+    left = simpson(g(p), lower, upper)
+    right = simpson(g(q), lower, upper)
+    # Su [0, 1] (e [-1, 1]) |x|^{p} decresce con p, su [1, 2] cresce: G_p <= G_q punto per punto
+    # quando p < q nel primo caso, p > q nel secondo, e allora l'integrale di G_p è il minore.
+    smaller = (p < q) if upper == 1 else (p > q)
+    if abs(left - right) < 1e-6 or (left < right) != smaller:
+        return []
+    text = lambda relation: r"\int_{%d}^{%d} %s \, dx %s \int_{%d}^{%d} %s \, dx" % (lower, upper, term(p), relation, lower, upper, term(q))
+    return [("integral-monotone", text(r"\le" if smaller else r"\ge"), True),
+            ("integral-monotone", text(r"\ge" if smaller else r"\le"), False),
+            ("integral-monotone", text(">" if smaller else "<"), False)]
+
+
+def family_sum_monotone(rng):
+    p, q = rng.sample((1, 2, 3), 2)
+    text = lambda relation: (r"\forall n \in \mathbb{N}\ \left(\sum_{k=1}^{n} e^{-k^{%d}} %s \sum_{k=1}^{n} e^{-k^{%d}}\right)"
+                             % (p, relation, q))
+    # p > q: e^{-k^{p}} <= e^{-k^{q}} per ogni k >= 1, uguali solo in k = 1.
+    smaller = p > q
+    return [("sum-monotone", text(r"\le" if smaller else r"\ge"), True),
+            ("sum-monotone", text("<" if smaller else ">"), False),
+            ("sum-monotone", text(r"\ge" if smaller else r"\le"), False)]
+
+
+def family_exists_witness(rng):
+    kind = rng.choice(("power", "power", "geometric", "telescoping"))
+    if kind == "power":
+        p = rng.choice((1, 2, 3))
+        term = r"\frac{1}{k}" if p == 1 else r"\frac{1}{k^{%d}}" % p
+        low, value, ceiling = 1, (lambda k: F(1, k ** p)), (None if p == 1 else F(2) if p == 2 else F(3, 2))
+        domain = r"\mathbb{N}"
+    elif kind == "geometric":
+        term, low, value, ceiling, domain = r"\frac{1}{2^{k}}", 0, (lambda k: F(1, 2 ** k)), F(2), r"\mathbb{N}_{0}"
+    else:
+        term, low, value, ceiling, domain = r"\frac{1}{k (k + 1)}", 1, (lambda k: F(1, k * (k + 1))), F(1), r"\mathbb{N}"
+    # Il testimone: il primo n con la somma oltre c, tra i primi 8 interi.
+    witness = rng.randint(1, 8)
+    partial = sum(value(k) for k in range(low, low + witness))
+    previous = partial - value(low + witness - 1)
+    c = (previous + partial) / 2
+    statement = lambda bound: r"\exists n \in %s\ \left(\sum_{k=%d}^{n} %s > %s\right)" % (domain, low, term, latex_fraction(bound))
+    out = [("exists-witness", statement(c), True)]
+    if ceiling is not None:
+        out.append(("exists-witness", statement(ceiling), False))
+    return out
+
+
 FAMILIES = (family_integral_bound, family_integral_slope, family_sum_limit, family_sum_power, family_integral_solve,
             family_integral_pair, family_integral_sum, family_residue_power, family_sum_residue, family_limit_and,
             family_limit_piece, family_nested_sum, family_radical_equation, family_radical_inequality, family_cube_root_equation,
-            family_exists_integral, family_and_refuted, family_integral_sign)
+            family_exists_integral, family_and_refuted, family_integral_sign, family_limit_sum, family_deep_and,
+            family_integral_monotone, family_sum_monotone, family_exists_witness)
 
 
 def main():

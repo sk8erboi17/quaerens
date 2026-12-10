@@ -50975,6 +50975,175 @@ Each statement is false: the constant is beyond the integral, the bounds of inte
 \item $\displaystyle \int_{2}^{0} e^{-x^{2}} \, dx \ge 0$
 \end{enumerate}
 
+% FILE: composed_limit_sums
+\subsection{Sums and products of closed limits (8)}
+Each statement combines two or three limits, each written with its argument as one group (a fraction or a parenthesis), and compares the result with a number: no method reads two limits in one statement.
+
+\paragraph{Purpose.} The reading of the limit form (201c-1 of \texttt{main.c}): when the argument of the first limit is one group followed by another limit, it does not reach the $=$, so the statement is not the limit form of chapter 29 but a combination of closed limits, which the search cuts one after the other (201e). Each statement must be proved by composing methods, with a certificate that \texttt{checker.c} accepts, and none by the dispatch alone.
+
+\paragraph{What it exercises.} The value of each limit asked to the limit methods, the rewriting of each limit by its value, and the closed computation left at the end, proved by the methods or by the exact computation of the glue (205b).
+
+\paragraph{Variety.} Sums, a difference, a product, three limits, a limit at $+\infty$, a limit at $1$, equalities and inequalities.
+
+\paragraph{Expected result.} The line \texttt{PASS: 8 of 8 statements proved by composing methods with a checked certificate, and none by the dispatch alone} of test 33.29p.
+
+\begin{enumerate}
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(2x)}{x} + \lim_{x \to 0} \frac{\sin(3x)}{x} = 5$
+\item $\displaystyle \lim_{x \to 0} \frac{e^{x} - 1}{x} - \lim_{x \to 0} \frac{\sin x}{x} = 0$
+\item $\displaystyle \lim_{x \to 0} \frac{1 - \cos x}{x^{2}} + \lim_{x \to 0} \frac{\sin(4x)}{x} > 4$
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(2x)}{x} \cdot \lim_{x \to 0} \frac{\sin(3x)}{x} = 6$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{\sin x}{x}\right) + \lim_{x \to +\infty} \frac{2x + 1}{x} = 3$
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(5x)}{x} + \lim_{x \to 0} \frac{\sin(2x)}{x} + \lim_{x \to 0} \frac{\sin(3x)}{x} = 10$
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(6x)}{x} - \lim_{x \to 0} \frac{1 - \cos x}{x^{2}} \le \frac{11}{2}$
+\item $\displaystyle \lim_{x \to 1} \frac{x^{2} - 1}{x - 1} + \lim_{x \to 0} \frac{\sin(2x)}{x} = 4$
+\end{enumerate}
+
+% FILE: composed_limit_sums_false
+\subsection{False combinations of closed limits (8)}
+Each statement is a statement of the block above with the number made wrong: all are false.
+
+\paragraph{Purpose.} Antiregression against false proofs, and the refutation through a closed computation (205b of \texttt{main.c}): once each limit is replaced by its value, what is left is a comparison between numbers, which the methods refute without a certificate that composes; the engine certifies it with the line \texttt{eval} of the glue, and the rewriting carries the refutation back to the limits.
+
+\paragraph{What it exercises.} The exact computation of the glue on a negation, the refutation composed through two or three cuts.
+
+\paragraph{Variety.} A value moved by one, a strict inequality where the two sides are equal, a value of the wrong limit.
+
+\paragraph{Expected result.} The lines \texttt{PASS: 8 of 8 false statements rejected} and \texttt{PASS: 8 of 8 false statements declared false with a checked certificate that uses the exact computation} of test 33.30p.
+
+\begin{enumerate}
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(2x)}{x} + \lim_{x \to 0} \frac{\sin(3x)}{x} = 6$
+\item $\displaystyle \lim_{x \to 0} \frac{e^{x} - 1}{x} - \lim_{x \to 0} \frac{\sin x}{x} = 1$
+\item $\displaystyle \lim_{x \to 0} \frac{1 - \cos x}{x^{2}} + \lim_{x \to 0} \frac{\sin(4x)}{x} > 5$
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(2x)}{x} \cdot \lim_{x \to 0} \frac{\sin(3x)}{x} = 5$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{\sin x}{x}\right) + \lim_{x \to +\infty} \frac{2x + 1}{x} = 4$
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(5x)}{x} + \lim_{x \to 0} \frac{\sin(2x)}{x} + \lim_{x \to 0} \frac{\sin(3x)}{x} = 9$
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(6x)}{x} - \lim_{x \to 0} \frac{1 - \cos x}{x^{2}} < \frac{11}{2}$
+\item $\displaystyle \lim_{x \to 1} \frac{x^{2} - 1}{x - 1} + \lim_{x \to 0} \frac{\sin(2x)}{x} = 3$
+\end{enumerate}
+
+% FILE: composed_deep_statements
+\subsection{Compositions deeper than eight levels (3)}
+A conjunction of ten parts, one of twelve parts with limits and integrals, and a sum of six closed limits: each part, or each limit, is a step of the composition.
+
+\paragraph{Purpose.} The flattening of a composed child into its parent (205c of \texttt{main.c}): the search divides a conjunction one part at a time, so each part adds a level of composed certificates, and \texttt{checker.c} checks at most eight levels one inside the other. Where a child would have eight levels, its lines are written in place of the line that cites it, and its lemmas join those of the parent: the proof is the same, and the certificate stays within eight levels.
+
+\paragraph{What it exercises.} The renumbering of the lines and of the lemmas, the citations of the line of the lemma moved to the last line of the child, the lemmas of the child moved into the parent, and a sum of closed limits whose last step is an exact computation.
+
+\paragraph{Variety.} Ten limits, six limits and six integrals, a sum of six limits.
+
+\paragraph{Expected result.} The line \texttt{PASS: 3 of 3 deep statements proved by composing methods, each certificate accepted and within eight composed levels} of test 33.31p.
+
+\begin{enumerate}
+\item $\displaystyle \left(\lim_{x \to 0} \frac{\sin(1x)}{x} = 1\right) \land \left(\lim_{x \to 0} \frac{\sin(2x)}{x} = 2\right) \land \left(\lim_{x \to 0} \frac{\sin(3x)}{x} = 3\right) \land \left(\lim_{x \to 0} \frac{\sin(4x)}{x} = 4\right) \land \left(\lim_{x \to 0} \frac{\sin(5x)}{x} = 5\right) \land \left(\lim_{x \to 0} \frac{\sin(6x)}{x} = 6\right) \land \left(\lim_{x \to 0} \frac{\sin(7x)}{x} = 7\right) \land \left(\lim_{x \to 0} \frac{\sin(8x)}{x} = 8\right) \land \left(\lim_{x \to 0} \frac{\sin(9x)}{x} = 9\right) \land \left(\lim_{x \to 0} \frac{\sin(10x)}{x} = 10\right)$
+\item $\displaystyle \left(\lim_{x \to 0} \frac{\sin(1x)}{x} = 1\right) \land \left(\lim_{x \to 0} \frac{\sin(2x)}{x} = 2\right) \land \left(\lim_{x \to 0} \frac{\sin(3x)}{x} = 3\right) \land \left(\lim_{x \to 0} \frac{\sin(4x)}{x} = 4\right) \land \left(\lim_{x \to 0} \frac{\sin(5x)}{x} = 5\right) \land \left(\lim_{x \to 0} \frac{\sin(6x)}{x} = 6\right) \land \left(\int_{0}^{1} x^{1} \, dx = \frac{1}{2}\right) \land \left(\int_{0}^{1} x^{2} \, dx = \frac{1}{3}\right) \land \left(\int_{0}^{1} x^{3} \, dx = \frac{1}{4}\right) \land \left(\int_{0}^{1} x^{4} \, dx = \frac{1}{5}\right) \land \left(\int_{0}^{1} x^{5} \, dx = \frac{1}{6}\right) \land \left(\int_{0}^{1} x^{6} \, dx = \frac{1}{7}\right)$
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(1x)}{x} + \lim_{x \to 0} \frac{\sin(2x)}{x} + \lim_{x \to 0} \frac{\sin(3x)}{x} + \lim_{x \to 0} \frac{\sin(4x)}{x} + \lim_{x \to 0} \frac{\sin(5x)}{x} + \lim_{x \to 0} \frac{\sin(6x)}{x} = 21$
+\end{enumerate}
+
+% FILE: composed_deep_statements_false
+\subsection{False companions of the deep compositions (3)}
+The statements of the block above with one part, or the number, made wrong: all are false.
+
+\paragraph{Purpose.} Antiregression: no flattened certificate may prove a false statement; the refutation of one part refutes the conjunction, and the refutation of the sum goes through six cuts and an exact computation.
+
+\paragraph{What it exercises.} The rule \texttt{not-and} on a deep conjunction, the refutation through a deep chain of cuts.
+
+\paragraph{Variety.} A wrong limit in the ninth part, a wrong integral in the last part, a wrong sum.
+
+\paragraph{Expected result.} The line \texttt{PASS: 3 of 3 false statements rejected} of test 33.31p.
+
+\begin{enumerate}
+\item $\displaystyle \left(\lim_{x \to 0} \frac{\sin(1x)}{x} = 1\right) \land \left(\lim_{x \to 0} \frac{\sin(2x)}{x} = 2\right) \land \left(\lim_{x \to 0} \frac{\sin(3x)}{x} = 3\right) \land \left(\lim_{x \to 0} \frac{\sin(4x)}{x} = 4\right) \land \left(\lim_{x \to 0} \frac{\sin(5x)}{x} = 5\right) \land \left(\lim_{x \to 0} \frac{\sin(6x)}{x} = 6\right) \land \left(\lim_{x \to 0} \frac{\sin(7x)}{x} = 7\right) \land \left(\lim_{x \to 0} \frac{\sin(8x)}{x} = 8\right) \land \left(\lim_{x \to 0} \frac{\sin(9x)}{x} = 8\right) \land \left(\lim_{x \to 0} \frac{\sin(10x)}{x} = 10\right)$
+\item $\displaystyle \left(\lim_{x \to 0} \frac{\sin(1x)}{x} = 1\right) \land \left(\lim_{x \to 0} \frac{\sin(2x)}{x} = 2\right) \land \left(\lim_{x \to 0} \frac{\sin(3x)}{x} = 3\right) \land \left(\lim_{x \to 0} \frac{\sin(4x)}{x} = 4\right) \land \left(\lim_{x \to 0} \frac{\sin(5x)}{x} = 5\right) \land \left(\lim_{x \to 0} \frac{\sin(6x)}{x} = 6\right) \land \left(\int_{0}^{1} x^{1} \, dx = \frac{1}{2}\right) \land \left(\int_{0}^{1} x^{2} \, dx = \frac{1}{3}\right) \land \left(\int_{0}^{1} x^{3} \, dx = \frac{1}{4}\right) \land \left(\int_{0}^{1} x^{4} \, dx = \frac{1}{5}\right) \land \left(\int_{0}^{1} x^{5} \, dx = \frac{1}{6}\right) \land \left(\int_{0}^{1} x^{6} \, dx = \frac{1}{6}\right)$
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(1x)}{x} + \lim_{x \to 0} \frac{\sin(2x)}{x} + \lim_{x \to 0} \frac{\sin(3x)}{x} + \lim_{x \to 0} \frac{\sin(4x)}{x} + \lim_{x \to 0} \frac{\sin(5x)}{x} + \lim_{x \to 0} \frac{\sin(6x)}{x} = 20$
+\end{enumerate}
+
+% FILE: composed_monotone
+\subsection{Integrals and sums compared through their functions (8)}
+Comparisons between two integrals over the same interval, whose integrands have no elementary primitive, and between two sums up to the same $n$, whose terms have no closed sum: no value of a piece can be computed, and no single method reads the statement.
+
+\paragraph{Purpose.} The comparison by monotonicity, the first strategy of the planner (217a of \texttt{main.c}, configuration \texttt{D}): the integrands, or the terms, are compared at every point, or at every index, by the method that decides the comparison, and the rule \texttt{integral-mono} (167g of \texttt{checker.c}) or \texttt{sum-mono} (226) carries the comparison to the integrals or to the sums. Each statement must be proved with the configuration \texttt{D}, with a composed certificate that \texttt{checker.c} accepts, and none with the configuration \texttt{C}, which has no such strategy.
+
+\paragraph{What it exercises.} The pointwise bound on the closed interval, proved by the transcendental methods; the bound of the terms asked over the reals from the lower limit of the sums, the form the transcendental methods prove; a strict comparison of integrals from a strict bound at every point; a strict comparison of sums, which needs at least one term.
+
+\paragraph{Variety.} Exponentials of even powers on $[0, 1]$ and on $[1, 2]$, rational functions, a shift by a constant, exponentials of powers of the index, half a term.
+
+\paragraph{Expected result.} The line \texttt{PASS: 8 of 8 statements proved by the strategies of D with a checked certificate, and none by C} of test 33.35p.
+
+\begin{enumerate}
+\item $\displaystyle \int_{0}^{1} e^{-x^{2}} \, dx \le \int_{0}^{1} e^{-x^{4}} \, dx$
+\item $\displaystyle \int_{0}^{1} e^{-x^{4}} \, dx \ge \int_{0}^{1} e^{-x^{2}} \, dx$
+\item $\displaystyle \int_{0}^{1} \frac{1}{1 + x^{4}} \, dx \ge \int_{0}^{1} \frac{1}{1 + x^{2}} \, dx$
+\item $\displaystyle \int_{1}^{2} e^{-x^{4}} \, dx \le \int_{1}^{2} e^{-x^{2}} \, dx$
+\item $\displaystyle \int_{0}^{1} e^{-x^{2}} \, dx < \int_{0}^{1} e^{-x^{2}} + 1 \, dx$
+\item $\displaystyle \forall n \in \mathbb{N}\ \left(\sum_{k=1}^{n} e^{-k^{2}} \le \sum_{k=1}^{n} e^{-k}\right)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \left(\sum_{k=1}^{n} e^{-k^{3}} \le \sum_{k=1}^{n} e^{-k^{2}}\right)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \left(\sum_{k=1}^{n} \frac{e^{-k}}{2} < \sum_{k=1}^{n} e^{-k}\right)$
+\end{enumerate}
+
+% FILE: composed_monotone_false
+\subsection{False comparisons of integrals and sums (8)}
+The statements of the block above with the comparison reversed or made strict, and a comparison of two integrals whose integrands cross inside the interval: all are false.
+
+\paragraph{Purpose.} Antiregression against false proofs through the monotonicity: none may be proved by the configuration \texttt{D}. A bound that fails at a point is not proved by any method; two sums with the same first term are equal at $n = 1$ (and at $n = 0$ for sums from $0$), so a strict comparison is false even when the terms are ordered.
+
+\paragraph{What it exercises.} The bound refused where the integrands cross ($e^{-x^{2}}$ and $e^{-x^{4}}$ on $[0, 2]$), the bound of the terms refused where it is an equality (the first term), the reversed comparisons.
+
+\paragraph{Variety.} The integrands and the terms of the true block.
+
+\paragraph{Expected result.} The line \texttt{PASS: 8 of 8 false statements rejected in tests/compositional\_search/composed\_monotone\_false.tex} of test 33.36p, with the configuration \texttt{D}.
+
+\begin{enumerate}
+\item $\displaystyle \int_{0}^{1} e^{-x^{2}} \, dx \ge \int_{0}^{1} e^{-x^{4}} \, dx$
+\item $\displaystyle \int_{0}^{1} e^{-x^{4}} \, dx < \int_{0}^{1} e^{-x^{2}} \, dx$
+\item $\displaystyle \int_{1}^{2} e^{-x^{4}} \, dx \ge \int_{1}^{2} e^{-x^{2}} \, dx$
+\item $\displaystyle \int_{0}^{1} \frac{1}{1 + x^{2}} \, dx > \int_{0}^{1} \frac{1}{1 + x^{4}} \, dx$
+\item $\displaystyle \int_{0}^{2} e^{-x^{2}} \, dx \ge \int_{0}^{2} e^{-x^{4}} \, dx$
+\item $\displaystyle \forall n \in \mathbb{N}\ \left(\sum_{k=1}^{n} e^{-k^{2}} < \sum_{k=1}^{n} e^{-k}\right)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \left(\sum_{k=1}^{n} e^{-k} \le \sum_{k=1}^{n} e^{-k^{2}}\right)$
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ \left(\sum_{k=0}^{n} e^{-k^{2}} < \sum_{k=0}^{n} e^{-k}\right)$
+\end{enumerate}
+
+% FILE: composed_integer_witnesses
+\subsection{Existences over the integers proved by a small witness (6)}
+Statements $\exists n \in D\ B$ with $D$ a set of integers and $B$ a condition on a sum without a closed form, or a computation: no method reads the existence.
+
+\paragraph{Purpose.} The integer witness, the second strategy of the planner (217b of \texttt{main.c}, configuration \texttt{D}): the first integers of $D$ are candidates, each a hyperedge whose only obligation is the closed instance $B(c)$, decided by the method that computes it; the glue brings $B(c)$ back to the existence with the lines \texttt{fix}, \texttt{assume}, \texttt{rewrite}, \texttt{close-assume}, \texttt{close-fix} and \texttt{exists-intro} of \texttt{checker.c}, which computes again that $c$ belongs to $D$. Each statement must be proved with the configuration \texttt{D}, with a certificate that \texttt{checker.c} accepts, and none with a certificate by the configuration \texttt{C}.
+
+\paragraph{What it exercises.} The instance written from the reading of $B$, compared with the tree of the proved instance before the certificate; a number of $B$ equal to the witness, which the rewriting leaves in place; a verdict of the dispatch without a certificate, certified by the witness.
+
+\paragraph{Variety.} The harmonic sum, the sums of $1/k^{2}$ and $1/k^{3}$, a geometric sum from $0$, a telescoping sum, a sum of squares over $\mathbb{Z}$.
+
+\paragraph{Expected result.} The line \texttt{PASS: 6 of 6 existences proved by the strategies of D with a checked certificate, and none by C} of test 33.37p.
+
+\begin{enumerate}
+\item $\displaystyle \exists n \in \mathbb{N}\ \left(\sum_{k=1}^{n} \frac{1}{k} > 2\right)$
+\item $\displaystyle \exists n \in \mathbb{N}\ \left(\sum_{k=1}^{n} \frac{1}{k^{2}} > \frac{3}{2}\right)$
+\item $\displaystyle \exists n \in \mathbb{N}\ \left(\sum_{k=1}^{n} \frac{1}{k^{3}} > \frac{119}{100}\right)$
+\item $\displaystyle \exists n \in \mathbb{N}_{0}\ \left(\sum_{k=0}^{n} \frac{1}{2^{k}} > \frac{15}{8}\right)$
+\item $\displaystyle \exists n \in \mathbb{N}\ \left(\sum_{k=1}^{n} \frac{1}{k (k + 1)} \ge \frac{9}{10}\right)$
+\item $\displaystyle \exists n \in \mathbb{Z}\ \left(\sum_{k=1}^{n} k^{2} = 30\right)$
+\end{enumerate}
+
+% FILE: composed_integer_witnesses_false
+\subsection{False existences over the integers (5)}
+Existences whose condition holds for no integer of the set: the sums stay below their limits, or never take the value.
+
+\paragraph{Purpose.} Antiregression: no witness may prove a false existence. Every candidate instance is false, and is refused by the method that computes it; a false instance is never the obligation of a proof.
+
+\paragraph{What it exercises.} The limits never reached ($\sum 1/k^{2} < \pi^{2}/6 < 2$, the telescoping sum below $1$, the geometric sum below $2$), a value skipped by the sums of squares, a bound reached only beyond the candidates tried, which must stay not proved rather than be refuted.
+
+\paragraph{Variety.} The sums of the true block, with the bound moved.
+
+\paragraph{Expected result.} The line \texttt{PASS: 5 of 5 false statements rejected in tests/compositional\_search/composed\_integer\_witnesses\_false.tex} of test 33.38p, with the configuration \texttt{D}.
+
+\begin{enumerate}
+\item $\displaystyle \exists n \in \mathbb{N}\ \left(\sum_{k=1}^{n} \frac{1}{k^{2}} > 2\right)$
+\item $\displaystyle \exists n \in \mathbb{N}\ \left(\sum_{k=1}^{n} \frac{1}{k (k + 1)} \ge 1\right)$
+\item $\displaystyle \exists n \in \mathbb{N}_{0}\ \left(\sum_{k=0}^{n} \frac{1}{2^{k}} \ge 2\right)$
+\item $\displaystyle \exists n \in \mathbb{N}\ \left(\sum_{k=1}^{n} k^{2} = 31\right)$
+\item $\displaystyle \exists n \in \mathbb{N}\ \left(\sum_{k=1}^{n} \frac{1}{k^{3}} > \frac{6}{5}\right)$
+\end{enumerate}
+
 % FILE: binding_mirror_statements
 \subsection{Statements whose certificates the composition binds (12)}
 Statements decided by the transcendental methods (chapters 60--64), by the exponential bounds of the sign table, and by the differentiation rules, each with its certificate.

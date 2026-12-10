@@ -1088,14 +1088,17 @@
  *       ragionamento (200a il deposito e il budget unico, 201 i pezzi
  *       estranei e i tagli, 202 la lingua della colla, 202b-3 il confronto
  *       di un integrale con una costante, 203 gli strumenti, 204 la ricerca
- *       in profondità, 205 la composizione e il certificato composed, 208
- *       le divisioni logiche, 209 le richieste con una radice risolte per
- *       trasformazione, 210 il contesto semantico degli obiettivi e dei
- *       fatti, 212 il contratto dei metodi e l'opzione --method, 213
- *       l'ipergrafo AND-OR, 214 la colla dell'indebolimento e dei nomi, 215
- *       le potature, 216 la ricerca AND-OR (configurazione C), 206 la
- *       spiegazione, 207 l'aggancio, con 207a il legame dell'enunciato
- *       scritto al certificato); sta prima di prove(), che lo chiama
+ *       in profondità, 205 la composizione e il certificato composed, con
+ *       205b il conto esatto di un enunciato chiuso e 205c l'appiattimento
+ *       dei figli composti, 208 le divisioni logiche, 209 le richieste con
+ *       una radice risolte per trasformazione, 217 le strategie del
+ *       pianificatore (configurazione D), 210 il contesto semantico degli
+ *       obiettivi e dei fatti, 212 il contratto dei metodi e l'opzione
+ *       --method, 213 l'ipergrafo AND-OR, 214 la colla dell'indebolimento e
+ *       dei nomi, 215 le potature, 216 la ricerca AND-OR (configurazione
+ *       C), con 216a la stima dei pezzi che restano, 206 la spiegazione,
+ *       207 l'aggancio, con 207a il legame dell'enunciato scritto al
+ *       certificato); sta prima di prove(), che lo chiama
  *   59. Forma comune: prima della scelta del metodo
  *       59a. Token, delimitatori tipati, domini, campo dei quantificatori,
  *            richieste complete e diagnosi sulla posizione originale
@@ -225686,7 +225689,8 @@ static Verdict prove_with_context(const Item *item) {
  *         valore passa dalla ricerca (204b): può essere a sua volta una
  *         composizione, e un obiettivo chiesto mentre lo si dimostra chiude
  *         un ciclo e fallisce.
- *   205. La composizione: il certificato composed, controllato subito.
+ *   205. La composizione: il certificato composed, controllato subito;
+ *         205c appiattisce un figlio composto troppo profondo nel padre.
  *   208. Le divisioni logiche: una congiunzione divisa nelle sue parti, e
  *         i casi dei resti di una lettera intera; le parti tornano alla
  *         ricerca. Sta tra 205 e 206: usa il controllo comune di 205a.
@@ -225699,6 +225703,12 @@ static Verdict prove_with_context(const Item *item) {
  *         dell'integranda sull'intervallo (la regola integral-mono di
  *         checker.c, 167g): la stima e l'integrale della soglia tornano
  *         alla ricerca. Sta dopo 209, per la stessa ragione.
+ *   217. Le strategie del pianificatore, gli iperarchi della
+ *         configurazione D: il confronto per monotonia di due integrali o di
+ *         due somme (217a), il testimone intero di un esiste (217b). Sta
+ *         dopo 202b-3, prima di 210.
+ *   205b. Il conto esatto di un enunciato chiuso, con la riga eval della
+ *         colla: sta dopo 208c, di cui usa le letture.
  *   210. Il contesto semantico di un obiettivo o di un fatto: le lettere
  *         con i loro insiemi, le ipotesi locali, il corpo, le condizioni di
  *         esistenza, il legame con la radice; la memoria per contesto.
@@ -225714,7 +225724,8 @@ static Verdict prove_with_context(const Item *item) {
  *         quantificatore inutile, con le righe di 167 di checker.c.
  *   215. Le potature della ricerca AND-OR, ognuna con il suo perché.
  *   216. La ricerca AND-OR, best-first sul modello di AO*, con le stime
- *         dai costi dichiarati dei contratti e dalle statistiche.
+ *         dai pezzi estranei che restano (216a), dai costi dichiarati dei
+ *         contratti e dalle statistiche.
  *   206. La spiegazione: il grafo dei fatti scritto come dimostrazione.
  *   207. L'aggancio al punto d'ingresso.
  *
@@ -225805,8 +225816,9 @@ static Verdict prove_with_context(const Item *item) {
  * un'impossibilità, e il motivo del verdetto lo dice. L'opzione
  * --composition A spegne la ricerca, per confrontare il solo dispatch con
  * la composizione; B è la ricerca in profondità a due giri (204), la
- * configurazione di riferimento; C, quella di partenza, la ricerca AND-OR
- * (213-216), che riusa le stesse alternative e la stessa colla.
+ * configurazione di riferimento; C la ricerca AND-OR (213-216), che riusa
+ * le stesse alternative e la stessa colla; D, quella di partenza, è C con
+ * le strategie del pianificatore (217).
  *
  * COSA NON C'È ANCORA, E DOVE ANDREBBE. I casi sul segno di
  * un'espressione reale (la disgiunzione dalla tabella dei segni, la colla
@@ -225826,7 +225838,9 @@ static Verdict prove_with_context(const Item *item) {
  * prende. Le stime di un integrale con una funzione invece della costante
  * (202b-3), e i certificati dell'algebra lineare: la colla non ha termini
  * per le matrici, e gli autovalori, il raggio spettrale e le potenze di una
- * matrice non si scrivono.
+ * matrice non si scrivono. Le strategie del pianificatore che mancano (217):
+ * la transitività, l'induzione e i casi sul segno come iperarchi, la
+ * riduzione a un'altra teoria.
  */
 
 /* 200a. IL DEPOSITO
@@ -225886,11 +225900,15 @@ enum { CP_TOOL_METHODS, CP_TOOL_REQUEST, CP_TOOL_CONJECTURE, CP_TOOLS };
  * (205), una congiunzione divisa o smentita da una parte (208a), i casi dei
  * resti (208b), una richiesta risolta sul suo dominio con un'equivalenza
  * (209a) o filtrando i candidati (209b), un esiste dimostrato da un
- * testimone o smentito da una richiesta vuota (209c), un integrale
+ * testimone o smentito da una richiesta vuota (209c, e 217b per un
+ * testimone intero piccolo, con la stessa regola), un integrale
  * confrontato con una costante da una stima dell'integranda (202b-3), un
- * fatto già noto con le lettere rinominate o sotto meno ipotesi (214).
+ * fatto già noto con le lettere rinominate o sotto meno ipotesi (214), un
+ * enunciato chiuso deciso dal conto esatto della colla (205b), due integrali
+ * o due somme confrontati per monotonia dalle loro funzioni (217a).
  * Warning: se ne aggiungi una, aggiungi il suo passo in cp_render() (206). */
-enum { CP_RULE_METHOD, CP_RULE_CUT, CP_RULE_SPLIT, CP_RULE_CASES, CP_RULE_EQUIV, CP_RULE_FILTER, CP_RULE_WITNESS, CP_RULE_BOUND, CP_RULE_WEAKEN };
+enum { CP_RULE_METHOD, CP_RULE_CUT, CP_RULE_SPLIT, CP_RULE_CASES, CP_RULE_EQUIV, CP_RULE_FILTER, CP_RULE_WITNESS, CP_RULE_BOUND, CP_RULE_WEAKEN, CP_RULE_EVAL,
+       CP_RULE_MONOTONE };
 
 /* Un fatto: un enunciato dimostrato (o una richiesta risolta).
  *   statement    il testo LaTeX;
@@ -225988,12 +226006,16 @@ static int cp_pruning = 1;
 
 /* La configurazione del motore, per i confronti: 'A' il solo dispatch,
  * 'B' il dispatch e poi la ricerca in profondità a due giri (204), 'C' il
- * dispatch e poi la ricerca AND-OR (216), quella di partenza dal 9 dicembre
- * 2026: decide tutto ciò che B decide (sui due corpora del banco, sui
+ * dispatch e poi la ricerca AND-OR (216), quella di partenza dal 9 al 10
+ * dicembre 2026: decide tutto ciò che B decide (sui due corpora del banco, sui
  * blocchi del capitolo 33 e nella suite intera), e in più ciò che chiede
- * più di due passi. La sceglie l'opzione --composition di main();
- * nient'altro la cambia. */
-static int cp_configuration = 'C';
+ * più di due passi; 'D' la ricerca AND-OR con in più le strategie del
+ * pianificatore (217), da confrontare con C come chiede il documento di
+ * architettura (sezione 8), quella di partenza dal 10 dicembre 2026:
+ * decide tutto ciò che C decide (sui corpora del banco, nuovi compresi, e
+ * nella suite intera), e in più ciò che chiede una strategia. La sceglie
+ * l'opzione --composition di main(); nient'altro la cambia. */
+static int cp_configuration = 'D';
 
 /* Una richiesta già fatta allo strumento request (203): il pezzo e il suo
  * valore (NULL: nessuno), posseduti dal deposito. */
@@ -226359,9 +226381,36 @@ static int cp_find_integral(const char *from, CpIntegral *out) {
     return 0;
 }
 
+/* 201e-0. L'argomento di un limite scritto come un solo gruppo: da b0 (dopo
+ * \lim_{x \to P} e gli spazi) un \frac{A}{B}, un ( ... ) o un \left( ...
+ * \right). Ritorna il punto dopo il gruppo, o NULL se b0 non comincia con
+ * uno di loro: allora dove finisce l'argomento non lo dice la scrittura.
+ * Lo usano i limiti chiusi (201e) e la forma del limite (201c). */
+static const char *cp_limit_group(const char *b0) {
+    const char *q = b0, *g0, *g1;
+    if (!strncmp(q, "\\frac", 5) && (q = cp_group(q + 5, &g0, &g1)) && (q = cp_group(q, &g0, &g1))) return q;
+    if (*b0 == '(' || !strncmp(b0, "\\left(", 6)) {
+        const char *open = *b0 == '(' ? b0 : b0 + 5, *close = cp_close_of(open, open + strlen(open));
+        if (close && (*b0 == '(' || (close - open >= 6 && !strncmp(close - 6, "\\right", 6)))) return close + 1;
+    }
+    return NULL;
+}
+
 /* 201c. La forma \lim_{x \to P} F = V, in cima all'enunciato. Mette nei
  * puntatori la variabile, il testo del punto, di F e di V (posseduti da
- * chi chiama). Solo P = +\infty, \infty o un numero scritto. */
+ * chi chiama). Solo P = +\infty, \infty o un numero scritto.
+ *
+ * 201c-1. L'ARGOMENTO ARRIVA ALL'UGUALE. Nella forma del limite l'argomento
+ * F va fino all'ultimo = (è la lettura dei metodi dei limiti, capitolo 29).
+ * Fa eccezione \lim_{x \to P} A + \lim_{x \to P} B = V, con A un solo gruppo
+ * (201e-0) seguito da un altro limite: un limite dentro l'argomento di un
+ * limite non è nella notazione (i metodi dei limiti lo rifiutano), quindi
+ * l'argomento del primo è A, non arriva all'uguale, e il testo non è la
+ * forma del limite ma una combinazione di limiti chiusi, ciascuno con il suo
+ * gruppo, che 201e taglia uno alla volta. L'eccezione è stretta di
+ * proposito: con \lim_{x \to 0} \frac{\sin x}{x} \cdot 0 = 0, senza un
+ * secondo limite, la lettura resta quella del capitolo 29, e il taglio non
+ * dimostra un enunciato diverso da quello che il dispatch legge. */
 static int cp_read_limit(const char *text, char *x, char **point, char **function, char **value) {
     const char *p = text;
     while (*p == ' ') p++;
@@ -226386,6 +226435,14 @@ static int cp_read_limit(const char *text, char *x, char **point, char **functio
         else if (*r == '=' && !depth) equal = r;
     }
     if (!equal) return 0;
+
+    /* 201c-1. Un gruppo seguito da un altro limite: l'argomento non arriva
+     * all'uguale. */
+    const char *argument = p;
+    while (*argument == ' ') argument++;
+    const char *group_end = cp_limit_group(argument), *other = group_end ? strstr(group_end, "\\lim") : NULL;
+    if (group_end && group_end < equal && other && other < equal) return 0;
+
     const char *point_start = arrow + 3;
     while (*point_start == ' ') point_start++;
     *point = cp_format("%.*s", (int)(s1 - point_start), point_start);
@@ -227472,7 +227529,9 @@ static void cp_cuts_free(CpCut *cuts, int count) {
  * un valore (204d), i valori di un taglio da trovare (216), la congiunzione
  * divisa (208a), i casi di un modulo (208b), il dominio con l'equivalenza
  * e il filtro dei candidati (209a, 209b), il testimone (209c), il
- * confronto di un integrale con una costante (202b-3). Warning: se ne
+ * confronto di un integrale con una costante (202b-3), e nella
+ * configurazione D le strategie di 217 (il confronto per monotonia,
+ * 217a, e il testimone intero, 217b). Warning: se ne
  * aggiungi un genere, aggiungi il suo giro in cp_edge_run() (216). Ogni
  * alternativa dice dove comincia con cp_alternative(kind, param, arity)
  * (in B ritorna sempre 1), e chiede i
@@ -227481,7 +227540,8 @@ static void cp_cuts_free(CpCut *cuts, int count) {
  * figlio dell'iperarco (cp_and_or_ask()) e ritorna il fatto se c'è già, -1
  * se è ancora aperto. Le due funzioni stanno con la ricerca, in 213: qui
  * se ne dà la firma, perché le alternative le chiamano prima. */
-enum { CP_EDGE_CUT, CP_EDGE_VALUES, CP_EDGE_SPLIT, CP_EDGE_CASES, CP_EDGE_EQUIV, CP_EDGE_FILTER, CP_EDGE_EXISTS, CP_EDGE_BOUND };
+enum { CP_EDGE_CUT, CP_EDGE_VALUES, CP_EDGE_SPLIT, CP_EDGE_CASES, CP_EDGE_EQUIV, CP_EDGE_FILTER, CP_EDGE_EXISTS, CP_EDGE_BOUND, CP_EDGE_MONOTONE,
+       CP_EDGE_WITNESS };
 static int cp_alternative(int kind, int param, int arity);
 static int cp_and_or_ask(const char *text, int direct);
 
@@ -227508,6 +227568,17 @@ static int cp_try_exists(const char *text, int depth, int limit);
 /* Un integrale confrontato con una costante da una stima dell'integranda
  * (202b-3): ritorna il fatto o -1. */
 static int cp_try_integral_bound(const char *text, int depth, int limit);
+
+/* 217. Le strategie del pianificatore (la configurazione D): due
+ * integrali sullo stesso intervallo, o due somme fino alla stessa n,
+ * confrontati punto per punto (217a); un esiste sugli interi dimostrato da
+ * un testimone piccolo (217b). Ritorna il fatto o -1. */
+static int cp_try_strategies(const char *text, int depth, int limit);
+
+/* L'obiettivo g, se è un conto chiuso che i metodi non hanno deciso con un
+ * fatto che si compone, deciso dal conto esatto della colla (205b): un
+ * fatto o una smentita annotati nell'obiettivo. */
+static void cp_closed_settle(int g);
 
 /* Compone il fatto di G dal taglio cut, dal fatto del lemma e da quello
  * dell'enunciato riscritto (205); ritorna il fatto o -1. */
@@ -227776,6 +227847,10 @@ static int cp_prove_goal_once(const char *text, int depth, int limit, int direct
         }
         cp_result_free(&r);
         if (fact >= 0) return cp.goal[g].fact = fact;
+        /* 205b. Un conto chiuso che i metodi non hanno deciso in modo
+         * componibile. */
+        cp_closed_settle(g);
+        if (cp.goal[g].fact >= 0) return cp.goal[g].fact;
         if (cp.goal[g].refuted) return -1;
     }
     if (direct || depth >= limit || cp.goal[g].point_false) {
@@ -228034,7 +228109,7 @@ typedef struct { const char *start, *end; char x; char *point, *body; } CpLimit;
 
 static int cp_find_limit(const char *from, CpLimit *out) {
     for (const char *p = strstr(from, "\\lim_"); p; p = strstr(p + 1, "\\lim_")) {
-        const char *s0, *s1, *q = cp_group(p + 5, &s0, &s1), *b0, *b1 = NULL, *g0, *g1;
+        const char *s0, *s1, *q = cp_group(p + 5, &s0, &s1), *b0, *b1;
         const char *arrow = q ? strstr(s0, "\\to") : NULL, *v = s0;
         if (!arrow || arrow > s1) continue;
         while (*v == ' ') v++;
@@ -228043,12 +228118,7 @@ static int cp_find_limit(const char *from, CpLimit *out) {
         if (!isalpha((unsigned char)*v) || after != arrow) continue;
         while (*q == ' ') q++;
         b0 = q;
-        if (!strncmp(q, "\\frac", 5) && (q = cp_group(q + 5, &g0, &g1)) && (q = cp_group(q, &g0, &g1))) b1 = q;
-        else if (*b0 == '(' || !strncmp(b0, "\\left(", 6)) {
-            const char *open = *b0 == '(' ? b0 : b0 + 5, *close = cp_close_of(open, open + strlen(open));
-            if (close && (*b0 == '(' || (close - open >= 6 && !strncmp(close - 6, "\\right", 6)))) b1 = close + 1;
-        }
-        if (!b1) continue;
+        if (!(b1 = cp_limit_group(b0))) continue;
         const char *point = arrow + 3;
         while (*point == ' ') point++;
         out->start = p;
@@ -228293,6 +228363,241 @@ static char *cp_child_entry(int index, const char *tree, const char *child) {
     return cp_format("lemma %d %s\nchild-bytes %zu\n%s%s", index, tree, bytes + !newline, child, newline ? "" : "\n");
 }
 
+/* 205c. L'APPIATTIMENTO DEI FIGLI COMPOSTI
+ *
+ * IL PROBLEMA. checker.c controlla al più CP_NESTING certificati composti
+ * uno dentro l'altro (168 di checker.c: il controllo dei figli è
+ * ricorsivo). Una dimostrazione con più passi di composizione in fila (una
+ * congiunzione di dieci parti, divisa una parte alla volta) la ricerca la
+ * troverebbe, ma il suo certificato non si controllerebbe.
+ *
+ * LA REGOLA. Un figlio composto si può scrivere dentro il padre: le sue
+ * righe al posto della riga "lemma I" che lo cita, i suoi lemmi tra quelli
+ * del padre. È la stessa dimostrazione: nella deduzione naturale la prova
+ * di un lemma si può scrivere al posto della sua citazione, e l'ultima riga
+ * del figlio (quella del suo qed) ha proprio l'enunciato del lemma, perché
+ * il legame di un figlio composto è il suo goal (168 di checker.c). Le righe
+ * si rinumerano in ordine e le citazioni le seguono: quelle del figlio con i
+ * numeri nuovi delle sue righe, quelle del padre che citavano la riga del
+ * lemma con il numero dell'ultima riga del figlio. Al suo qed le scatole del
+ * figlio sono tutte chiuse; si appiattisce solo se la riga del lemma sta
+ * fuori da ogni scatola del padre, così le lettere che il figlio fissa non
+ * possono scontrarsi con quelle fissate dal padre. Nessuna regola nuova nel
+ * verificatore: è checker.c a controllare il certificato appiattito, riga
+ * per riga, e a respingerlo se l'appiattimento fosse sbagliato.
+ *
+ * QUANDO. Solo se serve: un figlio con CP_NESTING livelli composti farebbe
+ * del padre un certificato di uno in più. Appiattito lui, i suoi figli (al
+ * più CP_NESTING - 1 livelli) diventano figli del padre, che resta entro il
+ * limite. Gli altri certificati restano come sono, byte per byte. Se i lemmi
+ * supererebbero i CP_GLUE_LEMMAS o le righe le CP_GLUE_LINES che checker.c
+ * legge, o una riga usa una regola che qui non si sa rinumerare
+ * (cp_glue_rules[]), il certificato resta com'è, e checker.c dirà che non lo
+ * può controllare, come prima. */
+#define CP_NESTING 8        /* i livelli composti che checker.c controlla (168) */
+#define CP_GLUE_LEMMAS 32   /* CK_CP_LEMMAS di checker.c */
+#define CP_GLUE_LINES 512   /* CK_CP_LINES di checker.c */
+
+/* Le regole delle righe della colla e quante righe citano in testa ai loro
+ * argomenti: -1 per lemma (cita un lemma, non una riga), -2 per filter (J,
+ * il numero N e poi N righe). Warning: se checker.c impara una regola nuova
+ * (167, 169, 226-229) e il motore la scrive, aggiungila qui. */
+static const struct { const char *rule; int cites; } cp_glue_rules[] = {
+    {"lemma", -1}, {"fix", 0}, {"assume", 0}, {"eval", 0}, {"domain", 0}, {"radical", 0},
+    {"close-fix", 1}, {"close-assume", 1}, {"inst", 1}, {"and-left", 1}, {"and-right", 1}, {"bridge", 1}, {"power", 1},
+    {"exists-intro", 1}, {"exists-none", 1}, {"not-and", 1}, {"integral-mono", 1}, {"sum-mono", 1},
+    {"mp", 2}, {"and-intro", 2}, {"iff-intro", 2}, {"iff-left", 2}, {"iff-right", 2}, {"rewrite", 2}, {"subst", 2},
+    {"or-cases", 3}, {"cond-equiv", 3}, {"cases-union", 3}, {"filter", -2},
+};
+
+/* Un certificato composed letto per l'appiattimento: il goal, i lemmi con
+ * i loro figli e le righe, ciascuna con il suo numero e il resto del testo
+ * (la regola e gli argomenti). I testi puntano dentro il certificato letto,
+ * che chi legge tiene in vita; length dice dove finiscono. */
+typedef struct {
+    const char *goal; size_t goal_length;
+    int lemmas;
+    const char *tree[CP_GLUE_LEMMAS], *child[CP_GLUE_LEMMAS];
+    size_t tree_length[CP_GLUE_LEMMAS], child_length[CP_GLUE_LEMMAS];
+    int lines;
+    long long number[CP_GLUE_LINES];
+    const char *line[CP_GLUE_LINES];
+    size_t line_length[CP_GLUE_LINES];
+    long long qed;
+} CpGlueView;
+
+/* Legge il certificato composed text in *v; 0 se non ha la forma che
+ * cp_glue_check() scrive, o se ha più lemmi o righe di quanti checker.c ne
+ * legge. */
+static int cp_glue_view(const char *text, CpGlueView *v) {
+    memset(v, 0, sizeof *v);
+    if (strncmp(text, "certificate composed\nversion 1\ngoal ", 36)) return 0;
+    const char *p = text + 36, *end = strchr(p, '\n');
+    if (!end) return 0;
+    v->goal = p, v->goal_length = (size_t)(end - p);
+    p = end + 1;
+    while (!strncmp(p, "lemma ", 6)) {
+        char *after;
+        long index = strtol(p + 6, &after, 10);
+        if (index != v->lemmas + 1 || v->lemmas == CP_GLUE_LEMMAS || *after != ' ' || !(end = strchr(after, '\n'))) return 0;
+        v->tree[v->lemmas] = after + 1, v->tree_length[v->lemmas] = (size_t)(end - after - 1);
+        if (strncmp(end + 1, "child-bytes ", 12)) return 0;
+        unsigned long long bytes = strtoull(end + 13, &after, 10);
+        if (*after != '\n' || !bytes || strlen(after + 1) < bytes) return 0;
+        v->child[v->lemmas] = after + 1, v->child_length[v->lemmas] = (size_t)bytes;
+        v->lemmas++;
+        p = after + 1 + bytes;
+    }
+    while (!strncmp(p, "line ", 5)) {
+        char *after;
+        if (v->lines == CP_GLUE_LINES || !(end = strchr(p, '\n'))) return 0;
+        v->number[v->lines] = strtoll(p + 5, &after, 10);
+        if (*after != ' ') return 0;
+        v->line[v->lines] = after + 1, v->line_length[v->lines] = (size_t)(end - after - 1);
+        v->lines++;
+        p = end + 1;
+    }
+    char *after;
+    if (strncmp(p, "qed ", 4)) return 0;
+    v->qed = strtoll(p + 4, &after, 10);
+    return !strcmp(after, "\nend\n");
+}
+
+/* I livelli composti di certificate: 0 per il certificato di un metodo, 1
+ * più il massimo dei figli per un composed. */
+static int cp_nesting(const char *certificate, size_t length, int depth) {
+    if (length < 21 || strncmp(certificate, "certificate composed\n", 21) || depth > CP_DEPTH) return 0;
+    char *copy = cp_format("%.*s", (int)length, certificate);
+    CpGlueView *v = copy ? malloc(sizeof *v) : NULL;
+    int deepest = 0;
+    if (v && cp_glue_view(copy, v))
+        for (int i = 0; i < v->lemmas; i++) {
+            int inner = cp_nesting(v->child[i], v->child_length[i], depth + 1);
+            if (inner > deepest) deepest = inner;
+        }
+    free(v); free(copy);
+    return 1 + deepest;
+}
+
+/* Il numero nuovo della riga old secondo la mappa (old[i], new[i]), i <
+ * count; -1 se non c'è. */
+static long long cp_glue_map(const long long *old, const long long *renumbered, int count, long long number) {
+    for (int i = count - 1; i >= 0; i--) if (old[i] == number) return renumbered[i];
+    return -1;
+}
+
+/* Scrive in w le righe della vista v, rinumerate da *next in su: le
+ * citazioni di righe con la mappa di v, quelle dei lemmi con lemma_map
+ * (indice da 1). Se inline_child non è NULL, i lemmi I con inline_child[I-1]
+ * acceso si sostituiscono con le righe del figlio (vista child[I-1], mappa
+ * dei suoi lemmi child_map[I-1]); così solo per il padre. Mette in *qed il
+ * numero nuovo della riga del qed. Ritorna 0 se una riga non si sa
+ * rinumerare o se un figlio sta dentro una scatola. */
+static int cp_glue_emit(CpWriter *w, const CpGlueView *v, const int *lemma_map, const unsigned char *inline_child, CpGlueView *const *child,
+                        int *const *child_map, long long *next, long long *qed) {
+    long long *old = malloc((size_t)(v->lines + 1) * sizeof *old), *renumbered = malloc((size_t)(v->lines + 1) * sizeof *renumbered);
+    int mapped = 0, boxes = 0, fine = old && renumbered;
+    for (int i = 0; i < v->lines && fine; i++) {
+        const char *text = v->line[i], *stop = text + v->line_length[i];
+        size_t word = strcspn(text, " \n");
+        int cites = INT_MIN;
+        for (size_t r = 0; r < sizeof cp_glue_rules / sizeof *cp_glue_rules && cites == INT_MIN; r++)
+            if (strlen(cp_glue_rules[r].rule) == word && !strncmp(text, cp_glue_rules[r].rule, word)) cites = cp_glue_rules[r].cites;
+        if (cites == INT_MIN) { fine = 0; break; }
+        const char *args = text + word;
+        if (cites == -1) {
+            long lemma = strtol(args, NULL, 10);
+            if (lemma < 1 || lemma > v->lemmas) { fine = 0; break; }
+            if (inline_child && inline_child[lemma - 1]) {
+                long long last = 0;
+                fine = !boxes && cp_glue_emit(w, child[lemma - 1], child_map[lemma - 1], NULL, NULL, NULL, next, &last);
+                old[mapped] = v->number[i], renumbered[mapped++] = last;
+                continue;
+            }
+            old[mapped] = v->number[i], renumbered[mapped++] = ++*next;
+            cp_write(w, "line %lld lemma %d\n", *next, lemma_map[lemma - 1]);
+            continue;
+        }
+        if (!strncmp(text, "fix ", 4) || !strncmp(text, "assume ", 7)) boxes++;
+        if (!strncmp(text, "close-", 6)) boxes--;
+        /* Le citazioni in testa, poi il resto com'è. */
+        CpWriter line = {0};
+        const char *p = args;
+        int count = cites == -2 ? 1 : cites, done = 0, extra = -1;
+        for (; done < count && fine; done++) {
+            char *after;
+            long long cited = strtoll(p, &after, 10), now = cp_glue_map(old, renumbered, mapped, cited);
+            fine = after != p && now > 0;
+            if (fine) cp_write(&line, " %lld", now);
+            p = after;
+            /* filter: dopo J il numero N, e poi N righe. */
+            if (fine && cites == -2 && extra < 0) {
+                long long n = strtoll(p, &after, 10);
+                fine = after != p && n >= 1 && n <= CP_GLUE_LINES;
+                if (fine) cp_write(&line, " %lld", n), count += (int)n, extra = (int)n;
+                p = after;
+            }
+        }
+        long long number = ++*next;
+        if (fine && !line.failed) cp_write(w, "line %lld %.*s%s%.*s\n", number, (int)word, text, line.text ? line.text : "", (int)(stop - p), p);
+        else fine = 0;
+        free(line.text);
+        old[mapped] = v->number[i], renumbered[mapped++] = number;
+    }
+    if (fine) *qed = cp_glue_map(old, renumbered, mapped, v->qed);
+    fine = fine && *qed > 0 && !boxes;
+    free(old); free(renumbered);
+    return fine;
+}
+
+/* 205c. Il certificato text, se un suo figlio composto ha CP_NESTING
+ * livelli, con quel figlio appiattito (vedi sopra): un testo nuovo; NULL
+ * se non serve o non si può. */
+static char *cp_flatten(const char *text) {
+    CpGlueView *v = malloc(sizeof *v), *child[CP_GLUE_LEMMAS] = {0};
+    int *child_map[CP_GLUE_LEMMAS] = {0}, lemma_map[CP_GLUE_LEMMAS], lemmas = 0, fine = v && cp_glue_view(text, v), any = 0;
+    unsigned char flat[CP_GLUE_LEMMAS] = {0};
+    char *copy[CP_GLUE_LEMMAS] = {0}, *out = NULL;
+    CpWriter w = {0};
+    long long next = 0, qed = 0;
+    for (int i = 0; fine && i < v->lemmas; i++) flat[i] = cp_nesting(v->child[i], v->child_length[i], 0) >= CP_NESTING, any |= flat[i];
+    fine = fine && any;
+
+    /* I lemmi: quelli del padre che restano, nell'ordine, poi quelli dei
+     * figli appiattiti. */
+    for (int i = 0; fine && i < v->lemmas; i++) if (!flat[i]) lemma_map[i] = ++lemmas;
+    for (int i = 0; fine && i < v->lemmas; i++) {
+        if (!flat[i]) continue;
+        copy[i] = cp_format("%.*s", (int)v->child_length[i], v->child[i]);
+        child[i] = copy[i] ? malloc(sizeof *child[i]) : NULL;
+        fine = child[i] && cp_glue_view(copy[i], child[i]);
+        child_map[i] = fine ? malloc((size_t)(child[i]->lemmas + 1) * sizeof *child_map[i]) : NULL;
+        fine = fine && child_map[i];
+        for (int j = 0; fine && j < child[i]->lemmas; j++) child_map[i][j] = ++lemmas;
+    }
+    fine = fine && lemmas <= CP_GLUE_LEMMAS;
+
+    /* Il testo: il goal, i lemmi nell'ordine nuovo, le righe rinumerate. */
+    if (fine) {
+        cp_write(&w, "certificate composed\nversion 1\ngoal %.*s\n", (int)v->goal_length, v->goal);
+        int index = 0;
+        for (int i = 0; i < v->lemmas; i++)
+            if (!flat[i]) cp_write(&w, "lemma %d %.*s\nchild-bytes %zu\n%.*s", ++index, (int)v->tree_length[i], v->tree[i], v->child_length[i],
+                                   (int)v->child_length[i], v->child[i]);
+        for (int i = 0; i < v->lemmas; i++)
+            for (int j = 0; flat[i] && j < child[i]->lemmas; j++)
+                cp_write(&w, "lemma %d %.*s\nchild-bytes %zu\n%.*s", ++index, (int)child[i]->tree_length[j], child[i]->tree[j],
+                         child[i]->child_length[j], (int)child[i]->child_length[j], child[i]->child[j]);
+        fine = cp_glue_emit(&w, v, lemma_map, flat, child, child_map, &next, &qed) && next <= CP_GLUE_LINES;
+        cp_write(&w, "qed %lld\nend\n", qed);
+    }
+    if (fine && !w.failed) out = w.text;
+    else free(w.text);
+    for (int i = 0; i < CP_GLUE_LEMMAS; i++) { free(child[i]); free(child_map[i]); free(copy[i]); }
+    free(v);
+    return out;
+}
+
 /* 205a. Il certificato composed di goal: l'albero goal_tree (posseduto, e
  * consumato qui), i fatti lemma[0..lemmas-1] come lemmi con i loro figli,
  * le righe lines (qed compreso). checker.c lo controlla subito: accettato,
@@ -228309,10 +228614,14 @@ static int cp_glue_check(const char *goal, char *goal_tree, const int *lemma, in
         free(entry);
     }
     cp_write(&w, "%send\n", lines);
+    /* 205c. Un figlio troppo profondo si appiattisce nel padre. */
+    char *flat = w.text && !w.failed ? cp_flatten(w.text) : NULL;
+    if (flat) { free(w.text); w.text = flat; }
     const char *cursor = w.text, *why = NULL;
     CkAnswer answer = w.text && !w.failed ? ck_check(&cursor, &why, checker_steps()) : CK_UNSUPPORTED;
+    /* Senza lemmi (il conto esatto di 205b) non c'è un vettore di premesse. */
     int *premise = answer == CK_ACCEPTED && lemmas > 0 ? malloc((size_t)lemmas * sizeof *premise) : NULL;
-    CpFact *f = premise ? cp_fact_slot() : NULL;
+    CpFact *f = answer == CK_ACCEPTED && (premise || !lemmas) ? cp_fact_slot() : NULL;
     if (!f) {
         if (answer == CK_REJECTED) unjustified_steps++;
         cp_note(goal, "compose", answer == CK_REJECTED ? "checker.c rejected the composed certificate" : "the composed certificate could not be checked");
@@ -228506,19 +228815,158 @@ static int cp_text_trees(const char *text, char **trees) {
     return count;
 }
 
+/* 208c-1. Le letture di text nella colla (208c), in trees[] (posseduti da chi
+ * chiama); ritorna quante. Un enunciato con degli integrali 208c non lo
+ * legge (il lettore dei quantificatori non legge gli integrali): allora lo
+ * si legge come lo leggono i tagli (201), con l'integrale al posto di una
+ * lettera nuova, e l'albero dell'integrale rimesso al suo posto, in ciascun
+ * modo di scrittura. Solo per un enunciato (non una richiesta né la forma
+ * del limite) senza somme né prodotti: i loro tagli calcolano una
+ * congettura, che una lettura non deve costare. */
+static int cp_goal_readings(const char *text, char **trees) {
+    int count = cp_text_trees(text, trees);
+    if (count || !strstr(text, "\\int") || strstr(text, "\\sum") || strstr(text, "\\prod") || cp_begins(text, "\\lim") || cp_begins(text, "\\{"))
+        return count;
+    CpCut *cuts = NULL;
+    int cut_count = cp_cuts(text, &cuts);
+    for (int c = 0; c < cut_count && !count; c++) {
+        if (cuts[c].form != CP_FORM_STATEMENT || cuts[c].kind != CP_SPAN_INTEGRAL) continue;
+        for (int m = 0; m < CP_MODES && count < CP_READINGS; m++) {
+            char *tree = cuts[c].tree[m] ? cp_tree_put(cuts[c].tree[m], cuts[c].letter, cuts[c].own_tree) : NULL;
+            for (int i = 0; tree && i < count; i++)
+                if (!strcmp(trees[i], tree)) { free(tree); tree = NULL; }
+            if (tree) trees[count++] = tree;
+        }
+    }
+    cp_cuts_free(cuts, cut_count);
+    return count;
+}
+
 /* Ritorna 1 se il fatto fact vale per il testo text: è una composizione
  * (confrontata con il suo testo quando è nata), oppure il suo albero è una
- * delle letture di text. */
+ * delle letture di text, anche attraverso gli integrali (208c-1: fino al 10
+ * dicembre 2026 solo 208c, e una congiunzione con una parte \int_{0}^{1}
+ * x^{3} \, dx = \frac{1}{4}, dimostrata dal capitolo 30, non si
+ * componeva). */
 static int cp_fact_reads(int fact, const char *text) {
     if (cp.fact[fact].rule != CP_RULE_METHOD) return 1;
     char *trees[CP_READINGS];
-    int count = cp_text_trees(text, trees), same = 0;
+    int count = cp_goal_readings(text, trees), same = 0;
     for (int i = 0; i < count; i++) {
         same |= !strcmp(trees[i], cp.fact[fact].tree);
         free(trees[i]);
     }
     if (!same) cp_note(text, "compose", "the method read another statement");
     return same;
+}
+
+/* -----------------------------------------------------------------------------
+ * 205b. IL CONTO ESATTO DI UN ENUNCIATO CHIUSO
+ *
+ * Sta qui, dopo 208c, e non in 205: usa le letture del testo (208c), come
+ * 202b-3 sta dopo 209 per la stessa ragione.
+ *
+ * IL PROBLEMA. Un taglio porta spesso a un enunciato senza lettere:
+ * \lim_{x \to 0} \frac{\sin(2x)}{x} + \lim_{x \to 0} \frac{\sin(3x)}{x} = 6,
+ * tagliato due volte, dà \left(2\right) + \left(3\right) = 6. I metodi lo
+ * decidono, ma la smentita di un'uguaglianza tra numeri non ha certificato
+ * (20c-2), e quella di un confronto ha il certificato di un'induzione su
+ * una n che non compare, che si lega come (not (forall n (from 1) S)): la
+ * colla non ha una regola che tolga il quantificatore inutile sotto una
+ * negazione. La smentita non si compone, e l'enunciato con i pezzi resta
+ * non deciso.
+ *
+ * LA REGOLA. Il motore certifica il conto da sé: un certificato composed
+ * senza lemmi, con la sola riga "eval S", o "eval (not S)" (169a di
+ * checker.c), che checker.c rifà con i razionali esatti. Nessuna regola
+ * nuova nel verificatore. Il verso lo sceglie il conto esatto del motore
+ * (numeric_holds_at(), lo stesso del controllo della tabella dei segni): si
+ * scrive solo la riga che il conto dice vera, così un rifiuto di checker.c
+ * resta un errore del motore (unjustified_steps). Solo con le parole che il
+ * conto di checker.c decide sempre (cp_eval_words()): i numeri scritti, +,
+ * -, *, /, neg, abs, ^ con un esponente intero scritto da 1 a 64, i
+ * confronti e i connettivi. Una radice, un logaritmo, pi, una funzione, un
+ * costruttore che lega restano ai metodi: il conto di checker.c per loro
+ * dice "non si sa". Si usa dopo i metodi, solo dove non hanno dato un fatto
+ * che si compone: una dimostrazione di un metodo si lega già (214), e resta
+ * com'era. */
+
+/* 1 se l'albero t usa solo le parole che il conto esatto della colla
+ * decide sempre (205b), e nessuna lettera. */
+static int cp_eval_words(const char *t) {
+    static const char *const words[] = {"+", "-", "*", "/", "neg", "abs", "^", "=", "neq", "<", "<=", "not", "and", "or", "implies", "iff"};
+    for (const char *p = t; *p; p++) {
+        if (*p == '(') {
+            size_t length = strcspn(p + 1, " ()");
+            int known = 0;
+            for (size_t i = 0; i < sizeof words / sizeof *words && !known; i++) known = strlen(words[i]) == length && !strncmp(p + 1, words[i], length);
+            if (!known) return 0;
+            if (length == 1 && p[1] == '^') {
+                /* L'esponente: un intero scritto da 1 a 64. */
+                char *exponent = cp_tree_part(p, 2);
+                int fine = exponent && strspn(exponent, "0123456789") == strlen(exponent) && strlen(exponent) <= 2 && atoi(exponent) >= 1 &&
+                           atoi(exponent) <= 64;
+                free(exponent);
+                if (!fine) return 0;
+            }
+            p += length;
+        } else if (isalpha((unsigned char)*p)) return 0;
+    }
+    return 1;
+}
+
+/* 1 se text è un enunciato chiuso senza quantificatori, con la sua verità in
+ * *truth secondo il conto esatto del motore; 0 se non lo è o il conto non
+ * conclude. */
+static int cp_closed_truth(const char *text, int *truth) {
+    unsigned long long parameters = 0;
+    Formula *f = cp_text_shallow(text) ? closed_statement(text, &parameters) : NULL;
+    int fine = f && !parameters && cp_shallow(f, 0) && cp_plain(f);
+    failure = NULL;
+    if (fine) {
+        *truth = numeric_holds_at(f, 0, frac_int(0), 0);
+        fine = !failure;
+    }
+    failure = syntax_error = NULL;
+    return fine;
+}
+
+/* 1 se il fatto fact è la smentita (not X) di una lettura X di text. */
+static int cp_refutation_reads(int fact, const char *text) {
+    char *x = cp_tree_is(cp.fact[fact].tree, "not") ? cp_tree_part(cp.fact[fact].tree, 1) : NULL, *readings[CP_READINGS];
+    int count = x ? cp_text_trees(text, readings) : 0, same = 0;
+    for (int i = 0; i < count; i++) {
+        same |= !strcmp(readings[i], x);
+        free(readings[i]);
+    }
+    free(x);
+    return same;
+}
+
+static void cp_closed_settle(int g) {
+    if (g < 0 || cp.goal[g].fact >= 0) return;
+    const char *text = cp.goal[g].text;
+    int truth = 0, r = cp.goal[g].refutation;
+    if (!cp_closed_truth(text, &truth)) return;
+    /* Una smentita che si compone già resta; una smentita di un metodo
+     * contro il conto che dice vero non si tocca (lo direbbe checker.c). */
+    if (cp.goal[g].refuted && (truth || (r >= 0 && cp_refutation_reads(r, text)))) return;
+    char *readings[CP_READINGS];
+    int count = cp_text_trees(text, readings), fact = -1;
+    for (int i = 0; i < count && fact < 0; i++) {
+        if (!cp_eval_words(readings[i])) continue;
+        char *goal = truth ? cp_copy(readings[i]) : cp_format("(not %s)", readings[i]);
+        char *lines = goal ? cp_format("line 1 eval %s\nqed 1\n", goal) : NULL;
+        if (lines) fact = cp_glue_check(text, goal, NULL, 0, lines, CP_RULE_EVAL, !truth);
+        else free(goal);
+        free(lines);
+    }
+    for (int i = 0; i < count; i++) free(readings[i]);
+    if (fact < 0) return;
+    free(cp.fact[fact].method);
+    cp.fact[fact].method = cp_copy("by exact computation");
+    if (truth) cp.goal[g].fact = fact;
+    else cp.goal[g].refuted = 1, cp.goal[g].refutation = fact;
 }
 
 /* Il punto in cui comincia il corpo di text, dopo \displaystyle e i
@@ -228594,10 +229042,10 @@ static const char *cp_top_land(const char *start, const char *end) {
 static void cp_refute_conjunction(const char *text, const char *part, const char *other, int left, int letters, int refutation) {
     const CpFact *r = &cp.fact[refutation];
     char *x0 = cp_tree_is(r->tree, "not") ? cp_tree_part(r->tree, 1) : NULL, *readings[CP_READINGS];
-    int reads = x0 && r->rule != CP_RULE_METHOD, count = x0 ? cp_text_trees(other, readings) : 0, fact = -1;
+    int reads = x0 && r->rule != CP_RULE_METHOD, count = x0 ? cp_goal_readings(other, readings) : 0, fact = -1;
     if (x0 && !reads) {
         char *own[CP_READINGS];
-        int n = cp_text_trees(part, own);
+        int n = cp_goal_readings(part, own);
         for (int i = 0; i < n; i++) { reads |= !strcmp(own[i], x0); free(own[i]); }
     }
     for (int i = 0; i < count && reads && fact < 0; i++) {
@@ -229521,6 +229969,282 @@ static int cp_try_integral_bound(const char *text, int depth, int limit) {
 }
 
 /* =============================================================================
+ * 217. LE STRATEGIE DEL PIANIFICATORE: LA CONFIGURAZIONE D
+ * =============================================================================
+ *
+ * Sta qui, prima di 210-216, perché ogni strategia è un'alternativa come
+ * quelle di 204-209 (e di 202b-3), con il suo genere di iperarco (204c): la
+ * ricerca AND-OR la genera in 216 solo nella configurazione D.
+ *
+ * IL PROBLEMA. Le alternative di 204-209 tolgono un pezzo estraneo
+ * mettendo al suo posto il suo valore, o dividono l'enunciato secondo la sua
+ * logica. Un pezzo che non ha un valore che si sappia scrivere (un
+ * integrale senza primitiva elementare, una somma senza forma chiusa) le
+ * ferma. Un libro, lì, non calcola: applica uno schema di dimostrazione,
+ * un principio matematico con i suoi obblighi (il documento di
+ * architettura, 3.3: confronto e monotonia, testimoni, induzione, casi,
+ * riscrittura, riduzione a un'altra teoria). Ogni schema è un iperarco: i
+ * suoi sotto-obiettivi sono gli obblighi del principio, e la colla è la
+ * regola di checker.c che ha il principio per teorema.
+ *
+ * LA CONFIGURAZIONE D. È C (216) con in più gli iperarchi di questo
+ * capitolo: per confrontarle a parità di lavoro, come chiede il documento
+ * (sezione 8), D si sceglie con --composition D, e C resta com'era.
+ *
+ * 217a. IL CONFRONTO PER MONOTONIA. Due pezzi dello stesso genere sullo
+ * stesso dominio si confrontano confrontando le loro funzioni punto per
+ * punto:
+ *   - G = \int_{L}^{U} F \, dx R \int_{L}^{U} H \, dx: l'obbligo è
+ *     \forall x \in \mathbb{R}\ (L \le x \land x \le U \implies F R H), e la
+ *     regola è integral-mono (167g di checker.c, con l'integrabilità per la
+ *     continuità delle parole);
+ *   - G = \forall n \in D\ (\sum_{k=L}^{n} F R \sum_{k=L}^{n} H), con D gli
+ *     interi da L in su: l'obbligo è \forall k \in D\ (F R H), e la regola è
+ *     sum-mono (226 di checker.c).
+ * Il confronto punto per punto lo decide il metodo che lo sa decidere (la
+ * tabella dei segni, i metodi trascendenti, l'induzione); nessuna forma di F
+ * o di H è speciale. L'albero di G si scrive dall'albero della stima (le
+ * stesse funzioni, nello stesso verso) e si confronta con le letture del
+ * testo prima del certificato: una differenza di scrittura fa mancare la
+ * dimostrazione, mai la fa accettare.
+ *
+ * 217b. IL TESTIMONE INTERO: un esiste sugli interi, dimostrato da uno dei
+ * primi interi del suo insieme (vedi il paragrafo).
+ *
+ * COSA NON C'È ANCORA. Il confronto attraverso un terzo termine con un
+ * valore noto (la transitività, A < B e B <= C), gli schemi
+ * dell'induzione e dei casi sul segno come iperarchi, e la riduzione a
+ * un'altra teoria del secondo esempio del documento (le potenze di A(k)):
+ * la colla non ha termini per le matrici, e la notazione non legge ancora
+ * \lim_{n \to \infty} A^{n} = 0 per una matrice A.
+ */
+
+/* 217a. Il confronto di due integrali sullo stesso intervallo: ritorna il
+ * fatto o -1. */
+static int cp_monotone_integrals(const char *text, int depth, int limit) {
+    static const char *const relations[] = {"\\geqslant", "\\leqslant", "\\geq", "\\leq", "\\ge", "\\le", ">", "<"};
+    CpIntegral in[3] = {{0}};
+    int found = -1, count = 0;
+    for (const char *from = text; count < 3 && cp_find_integral(from, &in[count]); from = in[count].end, count++) {}
+    const char *p = text, *r = count == 2 ? in[0].end : NULL;
+    while (*p == ' ') p++;
+    if (!strncmp(p, "\\displaystyle", 13)) p += 13;
+    while (*p == ' ') p++;
+    while (r && *r == ' ') r++;
+    const char *relation = NULL;
+    for (size_t i = 0; r && i < sizeof relations / sizeof *relations && !relation; i++)
+        if (!strncmp(r, relations[i], strlen(relations[i]))) relation = relations[i];
+    const char *gap = relation ? r + strlen(relation) : NULL, *tail = count == 2 ? in[1].end : NULL;
+    while (gap && *gap == ' ') gap++;
+    while (tail && *tail == ' ') tail++;
+    int fine = count == 2 && p == in[0].start && relation && gap == in[1].start && tail && !*tail && in[0].x == in[1].x &&
+               !strcmp(in[0].lower, in[1].lower) && !strcmp(in[0].upper, in[1].upper) && cp_alternative(CP_EDGE_MONOTONE, 0, 1);
+    char *bound = fine ? cp_format("\\forall %c \\in \\mathbb{R}\\ \\left(%s \\le %c \\land %c \\le %s \\implies \\left(%s\\right) %s \\left(%s\\right)\\right)",
+                                   in[0].x, in[0].lower, in[0].x, in[0].x, in[0].upper, in[0].body, relation, in[1].body)
+                       : NULL;
+    char x = in[0].x;
+    for (int i = 0; i < count; i++) { free(in[i].lower); free(in[i].upper); free(in[i].body); }
+    int bf = bound ? cp_prove_goal(bound, depth + 1, limit, 0) : -1;
+    if (bound && bf < 0 && !cp_waiting(bound)) cp_note(text, bound, "the comparison of the integrands was not proved");
+    free(bound);
+    if (bf < 0) return -1;
+
+    /* La stima (forall x reals (implies (and (<= L x) (<= x U)) (R A B))) e
+     * G, (R (integral x L U A) (integral x L U B)). */
+    const char *J = cp.fact[bf].tree;
+    char *letter = cp_tree_part(J, 1), *set = cp_tree_part(J, 2), *body = cp_tree_part(J, 3);
+    char *window = body && cp_tree_is(body, "implies") ? cp_tree_part(body, 1) : NULL, *compare = window ? cp_tree_part(body, 2) : NULL;
+    char *w1 = window && cp_tree_is(window, "and") ? cp_tree_part(window, 1) : NULL, *w2 = w1 ? cp_tree_part(window, 2) : NULL;
+    char *lw = NULL, *ll = NULL, *lx = NULL, *uw = NULL, *ux = NULL, *uu = NULL, *rw = NULL, *ra = NULL, *rb = NULL, *goal = NULL;
+    fine = cp_tree_is(J, "forall") && letter && letter[0] == x && !letter[1] && set && !strcmp(set, "reals") && w1 && w2 && compare &&
+           cp_tree_compare(w1, &lw, &ll, &lx) && !strcmp(lw, "<=") && !strcmp(lx, letter) && cp_tree_compare(w2, &uw, &ux, &uu) &&
+           !strcmp(uw, "<=") && !strcmp(ux, letter) && cp_tree_compare(compare, &rw, &ra, &rb);
+    if (fine) goal = cp_format("(%s (integral %c %s %s %s) (integral %c %s %s %s))", rw, x, ll, uu, ra, x, ll, uu, rb);
+    char *readings[CP_READINGS];
+    int reads = goal ? cp_goal_readings(text, readings) : 0, same = 0;
+    for (int i = 0; i < reads; i++) { same |= !strcmp(readings[i], goal); free(readings[i]); }
+    char *lines = same ? cp_format("line 1 lemma 1\nline 2 integral-mono 1 %s\nqed 2\n", goal) : NULL;
+    if (lines) { found = cp_glue_check(text, goal, &bf, 1, lines, CP_RULE_MONOTONE, 0); goal = NULL; }
+    else cp_note(text, "compose", "the comparison of the integrands reads another statement");
+    if (found >= 0) cp.fact[found].value = cp_copy("integral");
+    free(letter); free(set); free(body); free(window); free(compare); free(w1); free(w2); free(lw); free(ll); free(lx); free(uw); free(ux);
+    free(uu); free(rw); free(ra); free(rb); free(goal); free(lines);
+    return found;
+}
+
+/* 217a. Il confronto di due somme fino a ogni n: ritorna il fatto o -1.
+ * La stima dei termini si chiede sugli interi da L (real a 0) o sui reali
+ * da L in su (real a 1): la seconda è quella che i metodi trascendenti
+ * sanno dimostrare (e^{-k^{2}} \le e^{-k}), e sum-mono (226 di checker.c)
+ * accetta tutte e due. Sono due iperarchi, di parametro 1 e 2. */
+static int cp_monotone_sums(const char *text, int depth, int limit, int real) {
+    unsigned long long parameters = 0;
+    Formula *f = closed_statement(text, &parameters);
+    const Formula *c = f && !parameters && cp_shallow(f, 0) && f->kind == F_FORALL ? f->a : NULL;
+    const Node *a = c && (c->kind == F_LESS || c->kind == F_LESS_EQ) ? c->left : NULL, *b = a ? c->right : NULL;
+    long long low = 0, other = 0;
+    int fine = a && b && a->kind == N_BIGOP && b->kind == N_BIGOP && !a->op && !b->op && a->name == b->name && a->name != f->variable &&
+               a->b->kind == N_VAR && b->b->kind == N_VAR && a->b->name == f->variable && b->b->name == f->variable && a->a->kind == N_NUM &&
+               b->a->kind == N_NUM && (low = a->a->value) == (other = b->a->value) && (low == 0 || low == 1) && f->numbers.integers &&
+               f->numbers.bounded && !f->numbers.holes && f->numbers.low + (f->numbers.strict ? 1 : 0) >= low;
+    char left[4096], right[4096];
+    fine = fine && cp_node_shallow(a, 0) && cp_node_shallow(b, 0) && node_latex(a->c, left, sizeof left) && node_latex(b->c, right, sizeof right);
+    char k = fine ? (char)a->name : 0, *set = fine ? cp_tree_set(&f->numbers) : NULL, n = fine ? (char)f->variable : 0;
+    syntax_error = NULL;
+    if (!set || !cp_alternative(CP_EDGE_MONOTONE, 1 + real, 1)) { free(set); return -1; }
+    const char *relation = c->kind == F_LESS ? "<" : "\\le";
+    char *bound = real ? cp_format("\\forall %c \\in \\mathbb{R}\\ \\left(%c \\ge %lld \\implies \\left(%s\\right) %s \\left(%s\\right)\\right)", k, k, low,
+                                   left, relation, right)
+                       : cp_format("\\forall %c \\in %s\\ \\left(\\left(%s\\right) %s \\left(%s\\right)\\right)", k, low ? "\\mathbb{N}" : "\\mathbb{N}_{0}",
+                                   left, relation, right);
+    int bf = bound ? cp_prove_goal(bound, depth + 1, limit, 0) : -1, found = -1;
+    if (bound && bf < 0 && !cp_waiting(bound)) cp_note(text, bound, "the comparison of the terms was not proved");
+    free(bound);
+    if (bf < 0) { free(set); return -1; }
+
+    /* La stima (forall k (from L) (R A B)), o (forall k reals (implies H
+     * (R A B))), e G, (forall n D (R (sum k L n A) (sum k L n B))). */
+    const char *J = cp.fact[bf].tree;
+    char *letter = cp_tree_part(J, 1), *body = cp_tree_part(J, 3), *rw = NULL, *ra = NULL, *rb = NULL, *goal = NULL;
+    if (real && body && cp_tree_is(body, "implies")) {
+        char *thesis = cp_tree_part(body, 2);
+        free(body);
+        body = thesis;
+    }
+    if (cp_tree_is(J, "forall") && letter && letter[0] == k && !letter[1] && body && cp_tree_compare(body, &rw, &ra, &rb))
+        goal = cp_format("(forall %c %s (%s (sum %c %lld %c %s) (sum %c %lld %c %s)))", n, set, rw, k, low, n, ra, k, low, n, rb);
+    char *readings[CP_READINGS];
+    int reads = goal ? cp_goal_readings(text, readings) : 0, same = 0;
+    for (int i = 0; i < reads; i++) { same |= !strcmp(readings[i], goal); free(readings[i]); }
+    char *lines = same ? cp_format("line 1 lemma 1\nline 2 sum-mono 1 %s\nqed 2\n", goal) : NULL;
+    if (lines) { found = cp_glue_check(text, goal, &bf, 1, lines, CP_RULE_MONOTONE, 0); goal = NULL; }
+    else cp_note(text, "compose", "the comparison of the terms reads another statement");
+    if (found >= 0) cp.fact[found].value = cp_copy("sum");
+    free(set); free(letter); free(body); free(rw); free(ra); free(rb); free(goal); free(lines);
+    return found;
+}
+
+/* 217b. Una copia della lettura f con la lettera from[0] sostituita dal nodo
+ * to[0] in ogni membro (node_substitute()), nell'arena della lettura. */
+static Formula *cp_formula_substitute(const Formula *f, const int *from, const Node *const *to) {
+    if (!f) return NULL;
+    Formula *copy = formula_node(f->kind, cp_formula_substitute(f->a, from, to), cp_formula_substitute(f->b, from, to), f->start);
+    Formula *a = copy->a, *b = copy->b;
+    *copy = *f;
+    copy->a = a, copy->b = b;
+    copy->left = f->left ? node_substitute(f->left, from, to, 1) : NULL;
+    copy->right = f->right ? node_substitute(f->right, from, to, 1) : NULL;
+    return copy;
+}
+
+/* 217b. IL TESTIMONE INTERO. G = \exists n \in D\ B, con D un insieme di
+ * interi: un libro mostra un n, e controlla B in quel numero. Lo stesso
+ * qui, per i candidati c = L, L + 1, ..., L + CP_WITNESSES - 1 (L il primo
+ * intero di D, 0 se D non ha un minimo): ognuno è un iperarco con un solo
+ * obbligo, l'istanza B(c), un enunciato chiuso che il metodo che lo sa
+ * decidere decide (un conto con una somma, un prodotto, un integrale con
+ * estremi scritti). La colla porta B(c) a G con le righe di 167 e 169b di
+ * checker.c, senza regole nuove:
+ *
+ *   line 1 lemma 1                              B(c)
+ *   line 2 fix n D
+ *   line 3 assume (= n c)
+ *   line 4 rewrite 3 1 rl B                     c torna n dove era n
+ *   line 5 close-assume 4 (implies (= n c) B)
+ *   line 6 close-fix 5 (forall n D (implies (= n c) B))
+ *   line 7 exists-intro 6 (exists n D B)        c sta in D: lo ricalcola checker.c
+ *
+ * La riscrittura (166 di checker.c) cambia alcune occorrenze di c in n:
+ * quelle che erano n; un c scritto per conto suo in B resta. Prima del
+ * certificato il motore controlla che l'albero di B(c) sia proprio quello di
+ * B con c al posto di n, così la riga 4 non è mai respinta. I candidati
+ * sono finiti e piccoli: un testimone più lontano non si trova (la regola
+ * lo dice, non lo nasconde: l'enunciato resta non dimostrato). Una smentita
+ * non nasce da qui: che B sia falso in dodici numeri non dice nulla degli
+ * altri. Solo candidati non negativi: un intero negativo dentro B (una
+ * potenza, una somma fino a c) andrebbe scritto con le parentesi, e la
+ * lettura dell'istanza non sarebbe quella di B. */
+#define CP_WITNESSES 12
+static int cp_witness_integer(const char *text, int depth, int limit) {
+    unsigned long long parameters = 0;
+    Formula *f = cp_text_shallow(text) ? closed_statement(text, &parameters) : NULL;
+    int fine = f && !parameters && f->kind == F_EXISTS && f->a && cp_shallow(f, 0) && f->numbers.integers && !f->numbers.holes &&
+               !f->numbers.complex && f->variable < 128 && isalpha(f->variable);
+    long long low = fine && f->numbers.bounded ? f->numbers.low + (f->numbers.strict ? 1 : 0) : 0;
+    /* Perché un tetto: un'istanza con una somma fino a c costa c termini, e
+     * un insieme che comincia lontano non ha testimoni piccoli. */
+    fine = fine && low >= 0 && low <= 1000;
+    char n = fine ? (char)f->variable : 0, *set = fine ? cp_tree_set(&f->numbers) : NULL;
+
+    /* Le istanze, scritte prima di ogni domanda alla ricerca: prove()
+     * svuota l'arena in cui vive la lettura. */
+    char *instance[CP_WITNESSES] = {0};
+    for (int i = 0; set && i < CP_WITNESSES; i++) {
+        int from[1] = {n};
+        const Node *to[1] = {node_num(low + i)};
+        Formula *copy = cp_formula_substitute(f->a, from, to);
+        char written[8192];
+        if (copy && cp_shallow(copy, 0) && cp_formula_latex(copy, written, sizeof written)) instance[i] = cp_copy(written);
+    }
+    syntax_error = NULL;
+    failure = NULL;
+
+    /* L'albero di G e il suo corpo B. */
+    char *readings[CP_READINGS], *body = NULL, *goal = NULL;
+    int count = set ? cp_goal_readings(text, readings) : 0, found = -1;
+    for (int i = 0; i < count; i++) {
+        char *letter = cp_tree_is(readings[i], "exists") ? cp_tree_part(readings[i], 1) : NULL;
+        char *domain = letter ? cp_tree_part(readings[i], 2) : NULL;
+        if (!goal && letter && letter[0] == n && !letter[1] && domain && !strcmp(domain, set)) {
+            goal = cp_copy(readings[i]);
+            body = cp_tree_part(readings[i], 3);
+        }
+        free(letter); free(domain); free(readings[i]);
+    }
+    for (int i = 0; i < CP_WITNESSES && found < 0 && body && !cp_exhausted(); i++) {
+        if (!instance[i] || !cp_alternative(CP_EDGE_WITNESS, i, 1)) continue;
+        int fact = cp_prove_goal(instance[i], depth + 1, limit, 0);
+        if (fact < 0) continue;
+
+        /* L'istanza deve essere B con c al posto di n. */
+        char c[32];
+        snprintf(c, sizeof c, "%lld", low + i);
+        char *expected = cp_tree_put(body, n, c);
+        int same = expected && !strcmp(expected, cp.fact[fact].tree);
+        free(expected);
+        if (!same) { cp_note(text, instance[i], "the instance reads another statement"); continue; }
+        CpWriter w = {0};
+        int line = 0;
+        cp_emit(&w, &line, "lemma 1");
+        cp_emit(&w, &line, "fix %c %s", n, set);
+        cp_emit(&w, &line, "assume (= %c %s)", n, c);
+        cp_emit(&w, &line, "rewrite 3 1 rl %s", body);
+        cp_emit(&w, &line, "close-assume 4 (implies (= %c %s) %s)", n, c, body);
+        cp_emit(&w, &line, "close-fix 5 (forall %c %s (implies (= %c %s) %s))", n, set, n, c, body);
+        cp_emit(&w, &line, "exists-intro 6 %s", goal);
+        cp_write(&w, "qed 7\n");
+        char *tree = cp_copy(goal);
+        if (tree && w.text && !w.failed) {
+            found = cp_glue_check(text, tree, &fact, 1, w.text, CP_RULE_WITNESS, 0);
+            if (found >= 0) cp.fact[found].value = cp_copy(c);
+        } else free(tree);
+        free(w.text);
+    }
+    for (int i = 0; i < CP_WITNESSES; i++) free(instance[i]);
+    free(set); free(body); free(goal);
+    return found;
+}
+#undef CP_WITNESSES
+
+static int cp_try_strategies(const char *text, int depth, int limit) {
+    int found = strstr(text, "\\int") ? cp_monotone_integrals(text, depth, limit) : -1, g = cp_goal(text);
+    for (int real = 0; real < 2 && found < 0 && g >= 0 && !cp.goal[g].refuted && strstr(text, "\\sum"); real++)
+        found = cp_monotone_sums(text, depth, limit, real);
+    if (found < 0 && g >= 0 && !cp.goal[g].refuted && cp_begins(text, "\\exists")) found = cp_witness_integer(text, depth, limit);
+    return found;
+}
+
+/* =============================================================================
  * 210. IL CONTESTO SEMANTICO DEGLI OBIETTIVI E DEI FATTI
  * =============================================================================
  *
@@ -229745,33 +230469,6 @@ static int cp_context_read(const char *tree, CpContext *c) {
         return 0;
     }
     return 1;
-}
-
-/* Le letture di text nella colla (208c), in trees[] (posseduti da chi
- * chiama); ritorna quante. Un enunciato con degli integrali 208c non lo
- * legge (il lettore dei quantificatori non legge gli integrali): allora lo
- * si legge come lo leggono i tagli (201), con l'integrale al posto di una
- * lettera nuova, e l'albero dell'integrale rimesso al suo posto, in ciascun
- * modo di scrittura. Solo per un enunciato (non una richiesta né la forma
- * del limite) senza somme né prodotti: i loro tagli calcolano una
- * congettura, che una lettura non deve costare. */
-static int cp_goal_readings(const char *text, char **trees) {
-    int count = cp_text_trees(text, trees);
-    if (count || !strstr(text, "\\int") || strstr(text, "\\sum") || strstr(text, "\\prod") || cp_begins(text, "\\lim") || cp_begins(text, "\\{"))
-        return count;
-    CpCut *cuts = NULL;
-    int cut_count = cp_cuts(text, &cuts);
-    for (int c = 0; c < cut_count && !count; c++) {
-        if (cuts[c].form != CP_FORM_STATEMENT || cuts[c].kind != CP_SPAN_INTEGRAL) continue;
-        for (int m = 0; m < CP_MODES && count < CP_READINGS; m++) {
-            char *tree = cuts[c].tree[m] ? cp_tree_put(cuts[c].tree[m], cuts[c].letter, cuts[c].own_tree) : NULL;
-            for (int i = 0; tree && i < count; i++)
-                if (!strcmp(trees[i], tree)) { free(tree); tree = NULL; }
-            if (tree) trees[count++] = tree;
-        }
-    }
-    cp_cuts_free(cuts, cut_count);
-    return count;
 }
 
 /* Il contesto del testo text: dalla sua prima lettura nella colla
@@ -231193,26 +231890,44 @@ static int cp_value_has_piece(const char *value) {
  * LA STIMA (cp_cost()), in quarti di chiamata (CP_UNIT è una chiamata a un
  * metodo di costo dichiarato 1):
  *   - un nodo dimostrato costa 0, uno smentito o fallito infinito;
- *   - un nodo con i metodi da chiedere: il costo dichiarato del contratto
- *     che lo legge (212: il primo contratto, oltre a "methods", che si
- *     applica) per le statistiche dello strumento methods in questo
- *     enunciato, (tentativi + 1) / (riuscite + 1): quando i metodi falliscono
- *     spesso, conviene di più dividere un obiettivo già noto che chiedere un
- *     obiettivo nuovo;
- *   - un nodo con le alternative da generare: CP_GENERATE;
- *   - un nodo generato: il minimo dei suoi iperarchi vivi;
+ *   - 216a. un nodo aperto costa una chiamata per ogni pezzo estraneo che
+ *     gli resta (la misura di 215c: ogni taglio ne toglie uno), una almeno;
+ *   - un nodo senza pezzi con i metodi da chiedere: il costo dichiarato del
+ *     contratto che lo legge (212: il primo contratto, oltre a "methods",
+ *     che si applica) per le statistiche dello strumento methods in questo
+ *     enunciato, (tentativi + 1) / (riuscite + 1): quando i metodi
+ *     falliscono spesso, conviene di più dividere un obiettivo già noto che
+ *     chiedere un obiettivo nuovo;
  *   - un iperarco: CP_STEP (la composizione) più i costi dei figli chiesti,
  *     più una chiamata stimata per ogni figlio non ancora chiesto (arity);
+ *     un taglio con i valori da cercare (VALUES), la chiamata del lemma del
+ *     valore e i pezzi che restano dopo di lui;
  *   - un ciclo costa infinito.
  * La stima ordina il lavoro, non decide nulla: un errore nella stima perde
  * tempo, mai la correttezza.
  *
+ * 216a. PERCHÉ I PEZZI E NON IL MINIMO DEGLI IPERARCHI. Fino al 10 dicembre
+ * 2026 un nodo generato costava il minimo dei suoi iperarchi. Con pezzi
+ * simmetrici (tre integrali in una somma) la ricerca andava in ampiezza:
+ * dopo il primo taglio, l'enunciato riscritto, generato, costava il suo
+ * taglio più economico, che con le chiamate fallite dei suoi figli e le
+ * statistiche superava la stima piatta dei tagli non ancora provati alla
+ * radice; e la ricerca passava al secondo ordine dei tagli, poi al terzo,
+ * rifacendo gli stessi lemmi in ordini diversi. Con i pezzi che restano,
+ * un taglio già cominciato (il lemma dimostrato, il riscritto con un pezzo
+ * in meno) costa meno di uno da cominciare: la ricerca scende in
+ * profondità su un ordine solo, e gli altri ordini restano come
+ * alternative se quello fallisce. Il conto dei pezzi non guarda i figli,
+ * quindi non sa che un sotto-obiettivo è già fallito: lo sa lo stato del
+ * nodo (fallito costa infinito), che l'assestamento aggiorna prima di ogni
+ * scelta. Le misure sono in 211 e nel registro del lavoro di plan3.
+ *
  * LA PROFONDITÀ non ha limite: la danno il budget e le misure di 215 (i
  * tagli diminuiscono i pezzi, le congiunzioni si dividono, i casi non si
  * ripetono sullo stesso modulo). checker.c controlla al più 8 certificati
- * composti uno dentro l'altro (168 di checker.c): una dimostrazione più
- * profonda si troverebbe ma non si certificherebbe, e la composizione lo
- * annota.
+ * composti uno dentro l'altro (168 di checker.c): un figlio che ne ha già
+ * 8 si appiattisce nel padre (205c), e il certificato resta entro il
+ * limite finché i lemmi e le righe stanno in quelli che checker.c legge.
  *
  * IL DETERMINISMO. Tutto è in ordine fisso: i nodi per indice, gli
  * iperarchi nell'ordine in cui le alternative li generano, a parità di
@@ -231221,7 +231936,6 @@ static int cp_value_has_piece(const char *value) {
 
 #define CP_UNIT 4                  /* una chiamata a un metodo di costo dichiarato 1 */
 #define CP_STEP 2                  /* la composizione di un iperarco */
-#define CP_GENERATE (2 * CP_UNIT)  /* generare le alternative: le letture, e i valori dopo */
 #define CP_INFINITE (LONG_MAX / 4)
 
 /* La somma di due stime, che non supera CP_INFINITE. */
@@ -231243,10 +231957,28 @@ static long cp_method_cost(int g) {
  * dei suoi iperarchi si chiamano a vicenda). */
 static long cp_cost(int g, int depth);
 
+/* 216a. I pezzi estranei del testo: gli integrali, le somme, i prodotti e i
+ * limiti, la misura di 215c. Un comando conta se dopo il nome non c'è
+ * un'altra lettera (\limsup non è \lim). */
+static int cp_pieces(const char *text) {
+    static const char *const names[] = {"\\int", "\\sum", "\\prod", "\\lim"};
+    int count = 0;
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++)
+        for (const char *p = strstr(text, names[i]); p; p = strstr(p + 1, names[i]))
+            count += !isalpha((unsigned char)p[strlen(names[i])]);
+    return count;
+}
+
 /* La stima dell'iperarco e di g. */
 static long cp_edge_cost(int g, int e, int depth) {
     const CpEdge *edge = &cp_graph.node[g].edge[e];
     if (edge->dead) return CP_INFINITE;
+    /* 216a. Un taglio i cui valori sono ancora da cercare: il lemma del
+     * valore (una chiamata) e l'enunciato riscritto, con un pezzo in meno. */
+    if (edge->kind == CP_EDGE_VALUES) {
+        int left = cp_pieces(cp.goal[g].text) - 1;
+        return cp_cost_add(CP_STEP + CP_UNIT, (long)CP_UNIT * (left > 1 ? left : 1));
+    }
     long cost = CP_STEP;
     int children = edge->children, arity = edge->arity;
     for (int i = 0; i < children; i++) {
@@ -231258,7 +231990,8 @@ static long cp_edge_cost(int g, int e, int depth) {
 }
 
 /* La stima del nodo g (vedi LA STIMA), una volta per scelta (stamp): il
- * nodo è segnato prima di guardare i figli, così un ciclo vale infinito. */
+ * nodo è segnato prima di seguire il suo alias, così un giro di alias vale
+ * infinito. */
 static long cp_cost(int g, int depth) {
     int state = cp_state(g);
     if (state == CP_SOLVED) return 0;
@@ -231269,13 +232002,12 @@ static long cp_cost(int g, int depth) {
     n->cost = CP_INFINITE;
     long cost = CP_INFINITE;
     if (n->alias >= 0) cost = cp_cost(n->alias, depth + 1);
-    else if (!n->methods_done) cost = cp_method_cost(g);
-    else if (!n->generated) cost = CP_GENERATE;
-    else
-        for (int e = 0; e < cp_graph.node[g].edges; e++) {
-            long c = cp_edge_cost(g, e, depth);
-            if (c < cost) cost = c;
-        }
+    else {
+        /* 216a. I pezzi che restano, uno almeno; senza pezzi, con i metodi
+         * ancora da chiedere, la loro chiamata. */
+        int pieces = cp_pieces(cp.goal[g].text);
+        cost = !pieces && !n->methods_done ? cp_method_cost(g) : (long)CP_UNIT * (pieces > 1 ? pieces : 1);
+    }
     cp_graph.node[g].cost = cost;
     return cost;
 }
@@ -231299,6 +232031,7 @@ static void cp_edge_run(int g, int e) {
     else if (kind == CP_EDGE_EQUIV || kind == CP_EDGE_FILTER) found = cp_try_radicals(text, 0, 0);
     else if (kind == CP_EDGE_EXISTS) found = cp_try_exists(text, 0, 0);
     else if (kind == CP_EDGE_BOUND) found = cp_try_integral_bound(text, 0, 0);
+    else if (kind == CP_EDGE_MONOTONE || kind == CP_EDGE_WITNESS) found = cp_try_strategies(text, 0, 0);
     cp_graph.running = cp_graph.only = cp_graph.current = -1;
     edge = &cp_graph.node[g].edge[e];
     if (found >= 0 && cp.goal[g].fact < 0) {
@@ -231425,7 +232158,13 @@ static int cp_select(int *leaf, int *edge) {
 /* 4. I metodi su g: lo strumento methods (203), come il passo 2 di 204. */
 static void cp_node_methods(int g) {
     cp_graph.node[g].methods_done = 1;
-    if (cp_failed_stronger(g)) { cp.count.stronger++; return; }
+    if (cp_failed_stronger(g)) {
+        cp.count.stronger++;
+        /* 205b. Il conto chiuso non chiede i metodi. */
+        cp_closed_settle(g);
+        if (cp_state(g) != CP_OPEN) cp_changed(g);
+        return;
+    }
     const char *text = cp.goal[g].text;
     CpResult r = cp_tool_methods(text, CP_TOOL_METHODS);
     if ((r.outcome == PROVED || r.outcome == SOLVED) && r.certificate) {
@@ -231440,6 +232179,9 @@ static void cp_node_methods(int g) {
         cp_note(text, "methods", "refuted with a certificate: the candidate that produced it is dropped");
     }
     cp_result_free(&r);
+    /* 205b. Un conto chiuso che i metodi non hanno deciso in modo
+     * componibile. */
+    cp_closed_settle(g);
     if (cp_state(g) != CP_OPEN) cp_changed(g);
     else cp_graph.node[g].methods_failed = !cp.stopped;
 }
@@ -231466,6 +232208,8 @@ static void cp_node_generate(int g) {
         for (int c = 0; c < count; c++) cp_edge_new(g, CP_EDGE_VALUES, c, 3, NULL);
     }
     if (found < 0 && !cp.goal[g].refuted) found = cp_try_integral_bound(text, 0, 0);
+    /* 217. Le strategie del pianificatore, solo nella configurazione D. */
+    if (found < 0 && !cp.goal[g].refuted && cp_configuration == 'D') found = cp_try_strategies(text, 0, 0);
     if (found < 0 && !cp.goal[g].refuted) found = cp_try_cases(text, 0, 0);
     cp_graph.running = cp_graph.current = -1;
     if (found >= 0 && cp.goal[g].fact < 0) cp.goal[g].fact = found;
@@ -231594,6 +232338,11 @@ static int cp_render(CpWriter *w, int f) {
         else if (fact->refutes)
             cp_write(w, "\\textbf{Step %d.} By Step %d the request $%s$ has no solution: no number satisfies the condition, so $%s$ is "
                         "false. The composition was rechecked by checker.c.\n\n", step, before, sub->statement, fact->statement);
+        else if (!sub->answer)
+            /* 217b: l'istanza in un intero, non le soluzioni di una richiesta. */
+            cp_write(w, "\\textbf{Step %d.} Step %d proves $%s$, the condition at the integer $%s$, which belongs to the set of the "
+                        "letter, as an exact computation checks: it is a witness, so $%s$ holds. The composition was rechecked by "
+                        "checker.c.\n\n", step, before, sub->statement, fact->value, fact->statement);
         else
             cp_write(w, "\\textbf{Step %d.} By Step %d the solutions of $%s$ are $%s$; the number $%s$ is one of them, as an exact "
                         "computation checks, so it is a witness: $%s$ holds. The composition was rechecked by checker.c.\n\n",
@@ -231619,6 +232368,17 @@ static int cp_render(CpWriter *w, int f) {
         }
         return step;
     }
+    if (fact->rule == CP_RULE_MONOTONE) {
+        /* 217a: la stima punto per punto, poi la monotonia. */
+        int bound = cp_render(w, fact->premise[0]), step = cp_rendered[f] = ++w->step;
+        int sums = fact->value && !strcmp(fact->value, "sum");
+        cp_write(w, "\\textbf{Step %d.} By Step %d the %s compared %s, and %s; by the monotonicity of the %s the same comparison holds "
+                    "between the %s, so $%s$ holds. The composition was rechecked by checker.c.\n\n",
+                 step, bound, sums ? "terms of the two sums are" : "two integrands are", sums ? "at every index" : "at every point of the closed interval",
+                 sums ? "each sum has at least one term" : "both are continuous there", sums ? "sum" : "integral", sums ? "sums" : "integrals",
+                 fact->statement);
+        return step;
+    }
     if (fact->rule == CP_RULE_BOUND) {
         /* 202b-3: la stima, poi il valore dell'integrale della soglia. */
         int bound = cp_render(w, fact->premise[0]), value = cp_render(w, fact->premise[1]);
@@ -231637,6 +232397,8 @@ static int cp_render(CpWriter *w, int f) {
                  fact->value ? fact->value : "read again", fact->statement, before);
         return step;
     }
+    /* Il fatto di un metodo, e quello del conto esatto (205b), che non ha
+     * premesse: il suo metodo è "by exact computation". */
     if (!fact->premises) {
         int step = cp_rendered[f] = ++w->step;
         cp_write(w, "\\textbf{Step %d.} $%s$ %s %s (certificate checked).", step, fact->statement,
@@ -231744,7 +232506,7 @@ static int cp_compose_statement(const Item *item, Verdict *verdict) {
     cp_clear();
     long contract_calls = cp_asked.calls;
     int fact = -1;
-    if (cp_configuration == 'C') fact = cp_and_or_search(item->formula);
+    if (cp_configuration == 'C' || cp_configuration == 'D') fact = cp_and_or_search(item->formula);
     else
         for (int round = 1; round <= CP_ROUNDS && fact < 0 && !cp_exhausted(); round++) {
             fact = cp_prove_goal(item->formula, 0, round, 0);
@@ -273683,11 +274445,12 @@ int main(int argc, char **argv) {
         }
         /* --composition A: il solo dispatch; B: il dispatch e la ricerca
          * composizionale in profondità (capitoli 200-209); C: il dispatch e
-         * la ricerca AND-OR (213-216), come senza l'opzione. Serve a
+         * la ricerca AND-OR (213-216); D: la ricerca AND-OR con le
+         * strategie del pianificatore (217), come senza l'opzione. Serve a
          * confrontare le configurazioni con gli stessi enunciati. */
         if (strcmp(argv[first], "--composition") == 0) {
-            if (strcmp(argv[first + 1], "A") && strcmp(argv[first + 1], "B") && strcmp(argv[first + 1], "C")) {
-                printf("ERROR: --composition is A, B or C: %s\n", argv[first + 1]);
+            if (strcmp(argv[first + 1], "A") && strcmp(argv[first + 1], "B") && strcmp(argv[first + 1], "C") && strcmp(argv[first + 1], "D")) {
+                printf("ERROR: --composition is A, B, C or D: %s\n", argv[first + 1]);
                 return 1;
             }
             cp_configuration = argv[first + 1][0];

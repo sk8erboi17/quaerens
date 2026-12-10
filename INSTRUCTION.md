@@ -49,7 +49,7 @@ Without one, the `.tex` file is still written.
 ./mathresearcher --at "x = -3/5, y = 1" exercises.tex            # no proof: each statement at those values
 ./mathresearcher --search-measures m.jsonl exercises.tex         # also the verdict and the work of each statement, as JSON lines
 ./mathresearcher --method signs exercises.tex                    # each statement to one method alone, through its contract
-./mathresearcher --composition B exercises.tex                   # the search in depth after the dispatch (A: none, C: the default)
+./mathresearcher --composition B exercises.tex                   # the search in depth after the dispatch (A: none, D: the default)
 ./mathresearcher --cs --at "x = 1, y = 0" programs.tex           # no proof: each triple run from that input
 ```
 
@@ -82,15 +82,22 @@ Without one, the `.tex` file is still written.
   anything else for a proof or a refutation. The verdict says what the
   method gave and whether it is a fact the composition can use; a
   certificate is reported only if the checker accepts it.
-- **Configurations of the search** (`--composition A|B|C`): what happens
+- **Configurations of the search** (`--composition A|B|C|D`): what happens
   after the dispatch when no single method decides a statement. `A` stops
-  there; `B` runs the compositional search in depth, in two rounds; `C` (the
-  default) runs the AND-OR search, best first, without rounds: it shares
+  there; `B` runs the compositional search in depth, in two rounds; `C`
+  runs the AND-OR search, best first, without rounds: it shares
   the subgoals that are the same up to the names of their letters, closes a
   subgoal with a fact already proved under fewer hypotheses, and goes as deep
-  as its budget allows. Every result of `B` and `C` is a composed certificate
-  that the checker accepts; neither ever turns a stop for the budget into a
-  verdict.
+  as its budget allows. `D` (the default) is `C` with the strategies of
+  the proof planner: the comparison by monotonicity, which proves
+  `\int_{0}^{1} e^{-x^{2}} \, dx \le \int_{0}^{1} e^{-x^{4}} \, dx` from
+  the comparison of the integrands on the interval, and
+  `\forall n \in \mathbb{N}\ (\sum_{k=1}^{n} e^{-k^{2}} \le \sum_{k=1}^{n} e^{-k})`
+  from the comparison of the terms; and the integer witness, which proves
+  `\exists n \in \mathbb{N}\ (\sum_{k=1}^{n} \frac{1}{k} > 2)` from the
+  computation at `n = 4`, one of the first twelve integers of the set. Every result of `B`, `C` and `D` is a
+  composed certificate that the checker accepts; none ever turns a stop for
+  the budget into a verdict.
 - **Measures** (`--search-measures FILE`): one JSON line per input file and
   per statement, with the verdict and its cost in work units, dispatches,
   goals, method calls and proof steps (schema `quaerens-search-measures`,
@@ -8566,7 +8573,16 @@ A closed limit can stand inside a statement or a request, as a number:
 `\{a \in \mathbb{R} \mid a^{2} < \lim_{x \to 0} \frac{e^{x} - 1}{x}\}`.
 Its argument must be one group, a `\frac{...}{...}` or a parenthesis, so
 that where it ends is written, not guessed; the search computes the limit
-and puts its value in its place.
+and puts its value in its place. At the head of a statement,
+`\lim_{x \to 0} \frac{\sin x}{x} = 1` is the limit of everything up to
+the `=`; but when the group is followed by another limit, as in
+`\lim_{x \to 0} \frac{\sin 2x}{x} + \lim_{x \to 0} \frac{\sin 3x}{x} = 5`,
+the argument of the first limit is its group (a limit is never written
+inside the argument of another), and the statement is a sum of closed
+limits. When the pieces are replaced by their values and only numbers are
+left, the search certifies the comparison by an exact computation, so
+`\lim_{x \to 0} \frac{\sin 2x}{x} + \lim_{x \to 0} \frac{\sin 3x}{x} = 6`
+is `FALSE` with a certificate.
 A request with a root as one side of its comparison, `\{x \in \mathbb{R}
 \mid \sqrt{x^{2} + 1} = 2x - 1\}`, `\{x \in \mathbb{R} \mid \sqrt[3]{x^{2}
 - 1} = x - 1\}`, `\{x \in \mathbb{R} \mid \sqrt{x^{2} - 3x} < x - 1\}`, is

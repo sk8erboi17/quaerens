@@ -1045,7 +1045,8 @@
  *       transcendental, 165h gli exp-bound e 165i i derivative, 166 la
  *       riscrittura con un'uguaglianza dimostrata, 167 le righe e le
  *       scatole della deduzione naturale, 169 le regole delle soluzioni,
- *       167g la monotonia dell'integrale, 168 la lettura e i figli)
+ *       167g la monotonia dell'integrale, 226 la monotonia della somma,
+ *       168 la lettura e i figli)
  *  206. Il programma intero: la tripla riletta e le sue condizioni
  *       ricalcolate (206a gli alberi, 206b la lettura, 206c le condizioni,
  *       206d le forme normali e lo scarico, con 206g le espressioni
@@ -80262,6 +80263,8 @@ static CkAnswer ck_metric(const char **text, const char **why, long long steps) 
  *   167g. La monotonia dell'integrale: da una stima dell'integranda su un
  *        intervallo chiuso, la stessa tra gli integrali (dopo 169b, prima
  *        del controllo delle righe)
+ *   226. La monotonia della somma: da una stima dei termini su tutti gli
+ *        indici, la stessa tra le somme fino a ogni n (dopo 167g)
  *   168. La lettura del certificato e il controllo dei figli
  */
 
@@ -81575,6 +81578,7 @@ static int ck_cp_equation(const CkCpNode *eq, int direction, CkCpEquation *e) {
  *                             richiesta vuota, la congiunzione smentita
  *                             (169b)
  *   line K integral-mono J S  la monotonia dell'integrale (167g)
+ *   line K sum-mono J S       la monotonia della somma (226)
  *   qed K                     K fuori da ogni scatola, il suo enunciato è
  *                             il goal
  *
@@ -82332,6 +82336,95 @@ static int ck_cp_integral_rule(const char *rule, CkCpLine *lines, int count, CkC
     return 1;
 }
 
+/* =============================================================================
+ * 226. LA MONOTONIA DELLA SOMMA
+ * =============================================================================
+ *
+ * A che cosa serve. \sum_{k=1}^{n} \frac{1}{k^{2} + 1} non ha una forma
+ * chiusa, e il suo valore non si calcola; il confronto con
+ * \sum_{k=1}^{n} \frac{1}{k^{2}} sì, a mano: ogni termine della prima è
+ * minore del termine della seconda con lo stesso indice, quindi la prima
+ * somma è minore. È la monotonia della somma, la sorella di integral-mono
+ * (167g), e la regola la scrive con il suo teorema:
+ *
+ *   line K sum-mono J S
+ *     J = (forall k D (R A B)), oppure
+ *     J = (forall k reals (implies (<= L' k) (R A B)))
+ *     S = (forall n E (R (sum k L n A) (sum k L n B)))
+ *   con R uno tra < e <=, J senza lettere libere, L un intero scritto, n
+ *   una lettera diversa da k, E = (from M) con M >= L, e nella prima forma
+ *   D che contiene gli interi da L in su (integers, oppure (from L') con
+ *   L' <= L), nella seconda L' un intero scritto con L' <= L: la stima sui
+ *   reali da L' in su, come la danno i metodi trascendenti, vale in
+ *   particolare negli interi da L in su. Le somme hanno l'indice k,
+ *   l'estremo inferiore L, l'estremo superiore la lettera n, e per corpo
+ *   proprio A e B.
+ *
+ * IL TEOREMA. Fissato n in E, n è un intero e n >= M >= L, quindi la somma
+ * ha n - L + 1 >= 1 termini, gli interi k con L <= k <= n. Ognuno sta in D
+ * (nella seconda forma: è un reale con L' <= L <= k, quindi l'ipotesi di J
+ * vale in k), e J dice che in k il confronto (R A B) vale: per 163 un
+ * confronto vale
+ * solo se i suoi membri hanno valore, quindi A(k) e B(k) hanno valore, e
+ * A(k) R B(k). Una somma di un numero finito di valori ha valore (163),
+ * quindi i due membri di S hanno valore in n. Sommando:
+ *   R = <=: A(k) <= B(k) per ogni k, quindi la somma degli A(k) non supera
+ *     quella dei B(k);
+ *   R = <: A(k) < B(k) per ogni k, e i termini sono almeno uno, quindi la
+ *     somma degli A(k) è minore di quella dei B(k).
+ * L'estremo E serve proprio qui: con n = L - 1 le due somme sarebbero vuote,
+ * entrambe 0, e 0 < 0 è falso. Le lettere: J è chiuso, quindi A e B hanno
+ * libera al più k; n non è k, e nei corpi delle somme k è legata dalla
+ * somma, con i valori da L a n (166). La lettera n non compare nei corpi
+ * (non è libera in A né in B), e le somme sono le stesse per ogni n se non
+ * per il numero dei termini.
+ */
+
+/* Ritorna 1 se il nodo è (sum k L n F) con l'indice k, l'estremo inferiore
+ * un intero scritto, che mette in *low, e l'estremo superiore la lettera
+ * n; il corpo in *body. */
+static int ck_pm_sum(const CkCpNode *node, char k, char n, long long *low, const CkCpNode **body) {
+    if (!node || strcmp(node->word, "sum") || node->letter != k || strcmp(node->arg[0]->word, "#") || strcmp(node->arg[1]->word, "@") ||
+        node->arg[1]->letter != n)
+        return 0;
+    *low = node->arg[0]->value, *body = node->arg[2];
+    return 1;
+}
+
+/* Controlla una riga della regola di 226; ritorna 1 se rule è lei (e allora
+ * la riga è controllata, o il certificato respinto), 0 se non lo è. */
+static int ck_pm_sum_rule(const char *rule, CkCpLine *lines, int count, CkCpLine *line) {
+    if (strcmp(rule, "sum-mono")) return 0;
+    long long j = 0;
+    if (!ck_read_integer(&j)) { ck_reject("composed certificate: rule arguments"); return 1; }
+    const CkCpLine *a = ck_cp_cite(lines, count, j);
+    const CkCpNode *s = ck_cp_read(0);
+    if (!a || ck_status != CK_ACCEPTED) return 1;
+    const CkCpNode *J = a->statement, *compare = !strcmp(J->word, "forall") && !ck_cp_free(J) ? J->arg[0] : NULL, *hypothesis = NULL;
+    /* La seconda forma: sui reali, con l'ipotesi (<= L' k). */
+    if (compare && J->set == CK_CP_REALS) {
+        hypothesis = ck_cp_is(compare, "implies", NULL, NULL) ? compare->arg[0] : NULL;
+        compare = hypothesis ? compare->arg[1] : NULL;
+    }
+    int strict = compare && ck_cp_is(compare, "<", NULL, NULL);
+    int fine = compare && (strict || ck_cp_is(compare, "<=", NULL, NULL)) && !strcmp(s->word, "forall") && s->set == CK_CP_FROM &&
+               s->letter != J->letter;
+    const CkCpNode *sums = fine ? s->arg[0] : NULL, *left = NULL, *right = NULL;
+    long long low = 0, other = 0;
+    fine = fine && ck_cp_is(sums, strict ? "<" : "<=", NULL, NULL) && ck_pm_sum(sums->arg[0], J->letter, s->letter, &low, &left) &&
+           ck_pm_sum(sums->arg[1], J->letter, s->letter, &other, &right) && low == other;
+    /* Gli insiemi: n da M >= L, e D con tutti gli interi da L in su, o i
+     * reali con l'ipotesi (<= L' k) e L' <= L. */
+    int reals = hypothesis && ck_cp_is(hypothesis, "<=", NULL, NULL) && !strcmp(hypothesis->arg[0]->word, "#") &&
+                hypothesis->arg[0]->value <= low && !strcmp(hypothesis->arg[1]->word, "@") && hypothesis->arg[1]->letter == J->letter;
+    fine = fine && s->from >= low && (J->set == CK_CP_INTEGERS || (J->set == CK_CP_FROM && J->from <= low) || reals);
+    /* I corpi delle somme sono i due membri della stima. */
+    fine = fine && ck_cp_same(left, compare->arg[0]) && ck_cp_same(right, compare->arg[1]);
+    if (!fine) { ck_reject("composed certificate: the sums do not follow from the bound of their terms"); return 1; }
+    line->statement = s;
+    return 1;
+}
+
 /* Controlla la riga di regola rule (già letta fino agli argomenti). Ritorna
  * l'enunciato atteso, oppure respinge. */
 static int ck_cp_check_rule(const char *rule, CkCpLine *lines, int count, CkCpLine *line) {
@@ -82427,7 +82520,7 @@ static int ck_cp_check_rule(const char *rule, CkCpLine *lines, int count, CkCpLi
         return 1;
     }
     if (ck_cp_solving_rule(rule, lines, count, line) || ck_cp_point_rule(rule, lines, count, line) || ck_cp_witness_rule(rule, lines, count, line) ||
-        ck_cp_integral_rule(rule, lines, count, line))
+        ck_cp_integral_rule(rule, lines, count, line) || ck_pm_sum_rule(rule, lines, count, line))
         return ck_status == CK_ACCEPTED;
     ck_reject("composed certificate: unknown rule");
     return 0;

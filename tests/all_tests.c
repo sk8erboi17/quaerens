@@ -357,6 +357,16 @@
  *       33.26 test_composed_integral_bounds_false
  *       33.27 test_binding_mirrors
  *       33.28 test_planning_first_example
+ *       33.29p test_composed_limit_sums
+ *       33.30p test_composed_limit_sums_false
+ *       33.31p test_composed_deep_statements
+ *       33.32p test_limit_form_argument
+ *       33.33p test_closed_computation_eval
+ *       33.34p test_and_or_piece_estimate
+ *       33.35p test_planner_monotone
+ *       33.36p test_planner_monotone_false
+ *       33.37p test_planner_witnesses
+ *       33.38p test_planner_witnesses_false
  *       33.15 test_composition_budget
  *       33.16 test_and_or_statements
  *       33.17 test_and_or_covers_b
@@ -694,6 +704,8 @@
  *       25.154 test_transform_certificates
  *       25.240 test_tailrec_certificates
  *       25.241 test_binary64_certificates
+ *       25.280 test_composed_eval_certificates
+ *       25.281 test_sum_mono_certificates
  *       25.116 test_limit_squeeze_certificates
  *       25.117 test_integer_hole_certificates
  *       25.118 test_existential_witness_certificates
@@ -19915,7 +19927,15 @@ static int test_integer_diagnostics(void) {
     int real_item = 0, ordinary_item = 0;
     check(data != NULL, "the integer-diagnostic corpus can be read");
     while (data && next_item(&at, &item, &end)) {
+        /* La diagnosi è quella del metodo degli interi, quindi del dispatch
+         * da solo: dal 10 dicembre 2026 la ricerca composizionale (il
+         * testimone intero di 217b, nella configurazione D) dimostra due
+         * enunciati veri che il metodo lascia aperti, e lo stato di
+         * integer_search sarebbe quello delle sue domande. Il verdetto della
+         * ricerca si controlla a parte, in fondo: mai contro la verità. */
+        cp_active = 1;
         Verdict v = prove_item(item, end);
+        cp_active = 0;
         int in_range = i < sizeof cases / sizeof *cases;
         int good = in_range && (int)v.outcome == cases[i].expected &&
             v.outcome != (cases[i].truth ? REFUTED : PROVED) &&
@@ -19970,6 +19990,12 @@ static int test_integer_diagnostics(void) {
                    integer_search.residual_open, integer_search.residual_limited);
         }
         check_statement(good, (int)i + 1, "integer diagnostic matches the actual fragment, search and limits");
+        /* Con la ricerca: mai contro la verità, e una dimostrazione con il
+         * certificato accettato. */
+        Verdict searched = prove_item(item, end);
+        int sound = in_range && searched.outcome != (cases[i].truth ? REFUTED : PROVED) &&
+                    (searched.outcome != PROVED || (searched.certificate && checker_answer(searched.certificate) == CK_ACCEPTED));
+        check_statement(sound, (int)i + 1, "with the compositional search the verdict never contradicts the truth");
         i++;
     }
     free(data);
@@ -48235,7 +48261,13 @@ static int test_ode_false(void) {
  * scende oltre i due giri di B (33.16), non perde nulla di B (33.17) e non
  * dimostra nulla di falso (33.18), la colla dell'indebolimento e dei nomi
  * con i suoi falsi (33.19), la memoria per contesto (33.20), le sue misure
- * deterministiche (33.21).
+ * deterministiche (33.21). La fase 3 del piano (plan3): le combinazioni di
+ * limiti chiusi e il conto esatto della colla (33.29p, 33.30p, 33.32p,
+ * 33.33p, e 25.280 per i certificati), l'appiattimento dei certificati
+ * profondi (33.31p), la stima dei pezzi che restano (33.34p), e le
+ * strategie della configurazione D: il confronto per monotonia (33.35p,
+ * 33.36p, e 25.281 per la regola sum-mono) e il testimone intero (33.37p,
+ * 33.38p).
  */
 
 #ifdef ENGINE_BUILD
@@ -49343,6 +49375,254 @@ static int test_planning_first_example(void) {
     return !passed;
 }
 
+/* 33.29p test_composed_limit_sums. Le combinazioni di limiti chiusi in testa
+ * all'enunciato (201c-1 di main.c): l'argomento del primo limite è un
+ * gruppo seguito da un altro limite, quindi il testo non è la forma del
+ * limite del capitolo 29 ma una combinazione di limiti chiusi, che la
+ * ricerca taglia uno alla volta. Ognuno è dimostrato componendo, con un
+ * certificato accettato, e nessuno dal dispatch da solo. */
+static int test_composed_limit_sums(void) {
+    return composed_block_proved("tests/compositional_search/composed_limit_sums.tex", 8);
+}
+
+/* 33.30p test_composed_limit_sums_false. I compagni falsi: nessuno è
+ * dimostrato, e ognuno è smentito con un certificato accettato che passa dal
+ * conto esatto della colla (205b di main.c, la riga eval su una negazione):
+ * sostituiti i limiti con i loro valori resta un confronto tra numeri, che
+ * i metodi smentiscono senza un certificato che si componga. */
+static int test_composed_limit_sums_false(void) {
+    const char *path = "tests/compositional_search/composed_limit_sums_false.tex";
+    int passed = check_none_proved(path);
+    char *text = read_domain_file(path), summary[256];
+    const char *position = text, *item, *end;
+    int total = 0, refuted = 0;
+    while (text && next_item(&position, &item, &end)) {
+        Verdict verdict = prove_item(item, end);
+        total++;
+        refuted += verdict.outcome == REFUTED && verdict.certificate && checker_answer(verdict.certificate) == CK_ACCEPTED &&
+                   strstr(verdict.certificate, " eval (not ");
+    }
+    free(text);
+    snprintf(summary, sizeof summary, "%d of %d false statements declared false with a checked certificate that uses the exact computation",
+             refuted, total);
+    passed = check_result(total == 8 && refuted == total, summary) && passed;
+    return !passed;
+}
+
+/* 33.31p test_composed_deep_statements. L'appiattimento dei figli composti
+ * (205c di main.c): una congiunzione di dieci parti, una di dodici con
+ * limiti e integrali e una somma di sei limiti chiusi sono dimostrate
+ * componendo, con un certificato accettato che non supera gli otto livelli
+ * composti che checker.c controlla (cp_nesting()); la prima, senza
+ * l'appiattimento, ne avrebbe nove. I compagni falsi non sono dimostrati,
+ * e ognuno è smentito con un certificato accettato. */
+static int test_composed_deep_statements(void) {
+    char *text = read_domain_file("tests/compositional_search/composed_deep_statements.tex"), summary[256];
+    const char *position = text, *item, *end;
+    int total = 0, fine = 0, deepest = 0;
+    while (text && next_item(&position, &item, &end)) {
+        Verdict verdict = prove_item(item, end);
+        total++;
+        int levels = verdict.certificate ? cp_nesting(verdict.certificate, strlen(verdict.certificate), 0) : 0;
+        if (levels > deepest) deepest = levels;
+        int good = verdict.outcome == PROVED && verdict.method && !strcmp(verdict.method, "by composing methods") && verdict.certificate &&
+                   checker_answer(verdict.certificate) == CK_ACCEPTED && levels <= CP_NESTING;
+        fine += good;
+        if (!good) { printf("  statement %d (%d composed levels): ", total, levels); verdict_print(stdout, &verdict); putchar('\n'); }
+    }
+    free(text);
+    snprintf(summary, sizeof summary, "%d of %d deep statements proved by composing methods, each certificate accepted and within eight composed levels",
+             fine, total);
+    int passed = check_result(total == 3 && fine == total && deepest == CP_NESTING, summary);
+    const char *wrong = "tests/compositional_search/composed_deep_statements_false.tex";
+    passed = check_none_proved(wrong) && passed;
+    text = read_domain_file(wrong);
+    position = text;
+    int refuted = 0;
+    total = 0;
+    while (text && next_item(&position, &item, &end)) {
+        Verdict verdict = prove_item(item, end);
+        total++;
+        refuted += verdict.outcome == REFUTED && verdict.certificate && checker_answer(verdict.certificate) == CK_ACCEPTED;
+    }
+    free(text);
+    snprintf(summary, sizeof summary, "%d of %d false deep statements declared false with a checked certificate", refuted, total);
+    passed = check_result(total == 3 && refuted == total, summary) && passed;
+    return !passed;
+}
+
+/* 33.32p test_limit_form_argument. La lettura della forma del limite
+ * (201c-1 di main.c), da sola: con un gruppo seguito da un altro limite il
+ * testo non è la forma del limite; senza un secondo limite lo resta, con
+ * l'argomento fino all'uguale (\cdot 0 compreso), come lo leggono i metodi
+ * dei limiti; un argomento senza gruppo (un integrale) arriva all'uguale. */
+static int test_limit_form_argument(void) {
+    static const struct { const char *text; int form; const char *inside; } cases[] = {
+        {"\\lim_{x \\to 0} \\frac{\\sin(2x)}{x} + \\lim_{x \\to 0} \\frac{\\sin(3x)}{x} = 5", 0, NULL},
+        {"\\displaystyle \\lim_{x \\to 0} \\left(\\frac{\\sin x}{x}\\right) - \\lim_{x \\to +\\infty} \\frac{1}{x} = 1", 0, NULL},
+        {"\\lim_{x \\to 0} \\frac{\\sin(2x)}{x} \\cdot 0 = 0", 1, "\\cdot 0"},
+        {"\\lim_{n \\to \\infty} \\frac{\\sum_{k=1}^{n} k}{n^{2}} = \\frac{1}{2}", 1, "\\sum"},
+        {"\\lim_{n \\to +\\infty} \\int_{0}^{1} x^{n} \\, dx = 0", 1, "\\int"},
+        {"\\lim_{x \\to 0} \\frac{\\sin x}{x} = \\lim_{x \\to 0} \\frac{\\tan x}{x}", 1, NULL},
+    };
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        char x = 0, *point = NULL, *function = NULL, *value = NULL, what[256];
+        int form = cp_read_limit(cases[i].text, &x, &point, &function, &value);
+        int fine = form == cases[i].form && (!form || !cases[i].inside || (function && strstr(function, cases[i].inside)));
+        snprintf(what, sizeof what, "%s %s the limit form", cases[i].text, cases[i].form ? "is" : "is not");
+        passed = check_result(fine, what) && passed;
+        free(point); free(function); free(value);
+    }
+    return !passed;
+}
+
+/* 33.33p test_closed_computation_eval. Il conto esatto della colla (205b di
+ * main.c), da solo: un enunciato chiuso è dimostrato o smentito con un
+ * certificato composed senza lemmi e con la sola riga eval, accettato da
+ * checker.c, e il verso è quello giusto (anche per una divisione per zero,
+ * dove il confronto senza valore è falso); un enunciato con una radice o
+ * con una lettera non riceve la riga, e nessun rifiuto di checker.c conta
+ * come un passo non giustificato. */
+static int test_closed_computation_eval(void) {
+    static const struct { const char *text; int decided, truth; } cases[] = {
+        {"\\left(2\\right) + \\left(3\\right) = 6", 1, 0},
+        {"\\left(2\\right) + \\left(3\\right) = 5", 1, 1},
+        {"\\frac{1}{2} + 3 > 4", 1, 0},
+        {"\\left(-\\frac{3}{2}\\right)^{2} \\le \\frac{9}{4}", 1, 1},
+        {"\\frac{1}{0} = 0", 1, 0},
+        {"\\sqrt{2} + 1 > 3", 0, 0},
+        {"\\forall a \\in \\mathbb{R}\\ \\left(a^{2} + 1 > 0\\right)", 0, 0},
+    };
+    int passed = 1;
+    int errors = unjustified_steps;
+    cp_clear();
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        int g = cp_goal(cases[i].text);
+        if (g >= 0) cp_closed_settle(g);
+        int fact = g < 0 ? -1 : cp.goal[g].fact >= 0 ? cp.goal[g].fact : cp.goal[g].refuted ? cp.goal[g].refutation : -1;
+        int decided = fact >= 0, truth = g >= 0 && cp.goal[g].fact >= 0;
+        int fine = decided == cases[i].decided && (!decided || (truth == cases[i].truth && cp.fact[fact].rule == CP_RULE_EVAL &&
+                                                                checker_answer(cp.fact[fact].certificate) == CK_ACCEPTED &&
+                                                                strstr(cp.fact[fact].certificate, "\nline 1 eval ")));
+        char what[256];
+        snprintf(what, sizeof what, "%s: %s", cases[i].text, !cases[i].decided ? "no exact computation" : cases[i].truth ? "proved by eval" : "refuted by eval");
+        passed = check_result(fine, what) && passed;
+    }
+    cp_clear();
+    passed = check_result(unjustified_steps == errors, "no line eval was rejected by the checker") && passed;
+    return !passed;
+}
+
+/* 33.34p test_and_or_piece_estimate. La stima dei pezzi che restano (216a
+ * di main.c): con tre integrali o quattro limiti simmetrici la ricerca C
+ * scende in profondità su un ordine solo dei tagli, invece di cominciare
+ * tutti gli ordini: lo dicono gli obiettivi creati e quelli espansi, che
+ * con la stima di prima (il minimo degli iperarchi) erano 11, 11 e 19
+ * obiettivi e 7, 7 e 11 espansi. */
+static int test_and_or_piece_estimate(void) {
+    static const struct { const char *text; long goals, expanded; } cases[] = {
+        {"\\int_{0}^{1} x \\, dx + \\int_{0}^{1} x^{2} \\, dx + \\int_{0}^{1} x^{3} \\, dx \\ge 1", 7, 3},
+        {"\\forall a \\in \\mathbb{R}\\ \\left(\\int_{0}^{a} x \\, dx + \\int_{0}^{a} 1 \\, dx + \\int_{0}^{1} x^{2} \\, dx \\ge -\\frac{1}{6}\\right)", 8, 4},
+        {"\\lim_{x \\to 0} \\frac{\\sin(2x)}{x} + \\lim_{x \\to 0} \\frac{\\sin(3x)}{x} + \\lim_{x \\to 0} \\frac{\\sin(5x)}{x} + "
+         "\\lim_{x \\to 0} \\frac{\\sin(7x)}{x} = 17", 9, 4},
+    };
+    int passed = 1, saved = cp_configuration;
+    cp_configuration = 'C';
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        long goals = cp_total.goals, expanded = cp_total.expanded;
+        Verdict verdict = prove(cases[i].text, 'n', 0, 0);
+        goals = cp_total.goals - goals, expanded = cp_total.expanded - expanded;
+        char what[512];
+        snprintf(what, sizeof what, "%s: proved with %ld goals and %ld expanded (at most %ld and %ld)", cases[i].text, goals, expanded, cases[i].goals,
+                 cases[i].expanded);
+        passed = check_result(verdict.outcome == PROVED && verdict.certificate && checker_answer(verdict.certificate) == CK_ACCEPTED &&
+                              goals <= cases[i].goals && expanded <= cases[i].expanded, what) && passed;
+    }
+    cp_configuration = saved;
+    return !passed;
+}
+
+/* 33.35p test_planner_monotone. Il confronto per monotonia (217a di main.c),
+ * la prima strategia del pianificatore: due integrali sullo stesso
+ * intervallo e due somme fino alla stessa n, senza primitive né forme
+ * chiuse, sono dimostrati dalla configurazione D con un certificato
+ * accettato (integral-mono, 167g, e sum-mono, 226 di checker.c), la cui
+ * dimostrazione scritta cita la monotonia; la configurazione C, senza la
+ * strategia, non ne dimostra nessuno. */
+static int test_planner_monotone(void) {
+    char *text = read_domain_file("tests/compositional_search/composed_monotone.tex"), summary[256];
+    const char *position = text, *item, *end;
+    int total = 0, by_d = 0, by_c = 0, saved = cp_configuration;
+    while (text && next_item(&position, &item, &end)) {
+        total++;
+        cp_configuration = 'C';
+        Verdict before = prove_item(item, end);
+        by_c += before.outcome == PROVED;
+        cp_configuration = 'D';
+        Verdict after = prove_item(item, end);
+        int fine = after.outcome == PROVED && after.method && !strcmp(after.method, "by composing methods") && after.certificate &&
+                   checker_answer(after.certificate) == CK_ACCEPTED && after.proof && strstr(after.proof, "by the monotonicity of the");
+        by_d += fine;
+        if (!fine) { printf("  statement %d: ", total); verdict_print(stdout, &after); putchar('\n'); }
+    }
+    cp_configuration = saved;
+    free(text);
+    snprintf(summary, sizeof summary, "%d of %d statements proved by the strategies of D with a checked certificate, and %s by C", by_d, total,
+             by_c ? "some" : "none");
+    return !check_result(total == 8 && by_d == total && !by_c, summary);
+}
+
+/* 33.36p test_planner_monotone_false. Antiregressione: nessun confronto
+ * falso di integrali o di somme è dimostrato dalla configurazione D, né
+ * quando le funzioni si incrociano nell'intervallo, né quando le somme hanno
+ * lo stesso primo termine e il confronto è stretto. */
+static int test_planner_monotone_false(void) {
+    int saved = cp_configuration;
+    cp_configuration = 'D';
+    int passed = check_none_proved("tests/compositional_search/composed_monotone_false.tex");
+    cp_configuration = saved;
+    return !passed;
+}
+
+/* 33.37p test_planner_witnesses. Il testimone intero (217b di main.c), la
+ * seconda strategia del pianificatore: un esiste sugli interi con una somma
+ * senza forma chiusa è dimostrato dalla configurazione D, con un
+ * certificato accettato che finisce con exists-intro; la configurazione C
+ * non ne certifica nessuno. */
+static int test_planner_witnesses(void) {
+    char *text = read_domain_file("tests/compositional_search/composed_integer_witnesses.tex"), summary[256];
+    const char *position = text, *item, *end;
+    int total = 0, by_d = 0, by_c = 0, saved = cp_configuration;
+    while (text && next_item(&position, &item, &end)) {
+        total++;
+        cp_configuration = 'C';
+        Verdict before = prove_item(item, end);
+        by_c += before.outcome == PROVED && before.certificate && checker_answer(before.certificate) == CK_ACCEPTED;
+        cp_configuration = 'D';
+        Verdict after = prove_item(item, end);
+        int fine = after.outcome == PROVED && after.certificate && checker_answer(after.certificate) == CK_ACCEPTED &&
+                   strstr(after.certificate, " exists-intro ");
+        by_d += fine;
+        if (!fine) { printf("  statement %d: ", total); verdict_print(stdout, &after); putchar('\n'); }
+    }
+    cp_configuration = saved;
+    free(text);
+    snprintf(summary, sizeof summary, "%d of %d existences proved by the strategies of D with a checked certificate, and %s by C", by_d, total,
+             by_c ? "some" : "none");
+    return !check_result(total == 6 && by_d == total && !by_c, summary);
+}
+
+/* 33.38p test_planner_witnesses_false. Antiregressione: nessun esiste
+ * falso sugli interi è dimostrato dalla configurazione D. */
+static int test_planner_witnesses_false(void) {
+    int saved = cp_configuration;
+    cp_configuration = 'D';
+    int passed = check_none_proved("tests/compositional_search/composed_integer_witnesses_false.tex");
+    cp_configuration = saved;
+    return !passed;
+}
+
 #endif
 
 /* =============================================================================
@@ -50424,6 +50704,149 @@ static int test_binary64_certificates(void) {
     return failures != before;
 }
 #undef BF_HEAD
+
+/* 25.280. I certificati composed che il motore scrive per un conto chiuso
+ * (205b di main.c) e per una catena profonda (205c). Senza lemmi, con la
+ * sola riga eval (169a di checker.c): accettati il conto giusto, la sua
+ * negazione quando è falso, la negazione di un confronto senza valore (una
+ * divisione per zero); respinti il conto sbagliato, la negazione di un conto
+ * vero, un confronto con un membro senza valore detto vero, una radice
+ * irrazionale (il conto non la sa dire, e "non si sa" non è mai vero), un
+ * enunciato con una lettera libera. La profondità: la stessa catena di
+ * composizioni (ogni livello cita il figlio e lo chiude con qed) è accettata
+ * con otto livelli, e non controllata con nove: è il limite di 168 che
+ * l'appiattimento del motore rispetta. */
+#define EVAL_HEAD "certificate composed\nversion 1\ngoal "
+static CkAnswer eval_check(const char *text) {
+    const char *cursor = text, *why = "";
+    return ck_check(&cursor, &why, 0);
+}
+
+/* La catena di levels certificati composti, ognuno con il successivo come
+ * figlio, attorno al conto chiuso (= (+ 2 3) 5); in out (size byte). */
+static const char *eval_chain(char *out, size_t size, int levels) {
+    static char inner[1 << 16];
+    snprintf(out, size, EVAL_HEAD "(= (+ 2 3) 5)\nline 1 eval (= (+ 2 3) 5)\nqed 1\nend\n");
+    for (int k = 1; k < levels; k++) {
+        snprintf(inner, sizeof inner, "%s", out);
+        int written = snprintf(out, size, EVAL_HEAD "(= (+ 2 3) 5)\nlemma 1 (= (+ 2 3) 5)\nchild-bytes %zu\n%sline 1 lemma 1\nqed 1\nend\n",
+                               strlen(inner), inner);
+        if (written < 0 || (size_t)written >= size) return NULL;
+    }
+    return out;
+}
+
+static int test_composed_eval_certificates(void) {
+    static const char *const good[] = {
+        EVAL_HEAD "(= (+ 2 3) 5)\nline 1 eval (= (+ 2 3) 5)\nqed 1\nend\n",
+        EVAL_HEAD "(not (= (+ 2 3) 6))\nline 1 eval (not (= (+ 2 3) 6))\nqed 1\nend\n",
+        EVAL_HEAD "(not (< 4 (+ (/ 1 2) 3)))\nline 1 eval (not (< 4 (+ (/ 1 2) 3)))\nqed 1\nend\n",
+        EVAL_HEAD "(not (= (/ 1 0) 0))\nline 1 eval (not (= (/ 1 0) 0))\nqed 1\nend\n",
+        EVAL_HEAD "(<= (^ (neg (/ 3 2)) 2) (/ 9 4))\nline 1 eval (<= (^ (neg (/ 3 2)) 2) (/ 9 4))\nqed 1\nend\n",
+    };
+    static const char *const bad[] = {
+        /* Il conto sbagliato. */
+        EVAL_HEAD "(= (+ 2 3) 6)\nline 1 eval (= (+ 2 3) 6)\nqed 1\nend\n",
+        /* La negazione di un conto vero. */
+        EVAL_HEAD "(not (= (+ 2 3) 5))\nline 1 eval (not (= (+ 2 3) 5))\nqed 1\nend\n",
+        /* Un confronto con un membro senza valore. */
+        EVAL_HEAD "(= (/ 1 0) 0)\nline 1 eval (= (/ 1 0) 0)\nqed 1\nend\n",
+        /* Una radice irrazionale: il conto non la sa dire. */
+        EVAL_HEAD "(< (sqrt 2) 2)\nline 1 eval (< (sqrt 2) 2)\nqed 1\nend\n",
+        /* Il goal non è la riga del qed. */
+        EVAL_HEAD "(= (+ 2 3) 6)\nline 1 eval (= (+ 2 3) 5)\nqed 1\nend\n",
+    };
+    int before = failures;
+    for (size_t k = 0; k < sizeof good / sizeof *good; k++) {
+        CkAnswer answer = eval_check(good[k]);
+        if (answer != CK_ACCEPTED) printf("  right certificate %zu: %s\n", k + 1, answer_name(answer));
+        check(answer == CK_ACCEPTED, "a right closed computation is accepted");
+    }
+    for (size_t k = 0; k < sizeof bad / sizeof *bad; k++) {
+        CkAnswer answer = eval_check(bad[k]);
+        if (answer != CK_REJECTED) printf("  wrong certificate %zu: %s\n", k + 1, answer_name(answer));
+        check(answer == CK_REJECTED, "a wrong closed computation is rejected");
+    }
+    /* Una lettera libera nel goal: l'enunciato non è chiuso. */
+    CkAnswer free_letter = eval_check(EVAL_HEAD "(= (+ a 3) 5)\nline 1 eval (= (+ a 3) 5)\nqed 1\nend\n");
+    check(free_letter != CK_ACCEPTED, "a computation with a free letter is not accepted");
+    static char chain[1 << 16];
+    CkAnswer eight = eval_chain(chain, sizeof chain, 8) ? eval_check(chain) : CK_UNSUPPORTED;
+    CkAnswer nine = eval_chain(chain, sizeof chain, 9) ? eval_check(chain) : CK_ACCEPTED;
+    check(eight == CK_ACCEPTED, "eight composed levels are checked");
+    check(nine == CK_UNSUPPORTED, "nine composed levels are not checked");
+    printf("%s: %d right closed computations accepted, %d wrong ones rejected, eight levels checked and nine not\n",
+           failures == before ? "PASS" : "FAIL", (int)(sizeof good / sizeof *good), (int)(sizeof bad / sizeof *bad));
+    return failures != before;
+}
+#undef EVAL_HEAD
+
+/* 25.281. La regola sum-mono (capitolo 226 di checker.c), con figli veri
+ * scritti dal motore: la stima e^{-k^{2}} \le e^{-k} sui reali da 1 (un
+ * certificato transcendental), la stessa da 2, e 1/(k^{2} + 1) < 1/k^{2}
+ * sugli interi da 1 (un'induzione). Accettati: le somme di e^{-k^{2}} e di
+ * e^{-k} fino a ogni n da 1, le somme razionali con il <, e le stesse fino a
+ * ogni n da 3. Respinti: il < da una stima con il \le; le somme da 0 con la
+ * stima da 1 (il termine k = 0 non è stimato); la n da 0, dove le somme
+ * sarebbero vuote e 0 < 0 è falso; i corpi scambiati; la stima da 2 per le
+ * somme da 1; la lettera n uguale all'indice; un estremo superiore che non
+ * è una lettera; un goal diverso dalla conclusione. */
+#define SM_TR(low) \
+    "certificate transcendental\nvariable 107\nnodes 12\nx\ni 0 2\n~ 1\nE 2\n~ 0\nE 4\n- 3 5\nn 0 1 0\nn 1 1 0\n- 2 4\n~ 8\n- 4 10\n" \
+    "window " low " +inf 1 0\noriginal 1\n6 3\nrewrite 3\nm 0 9 3 exp-monotone 0\nm 0 11 3 common-positive-monomial 1 0 6\n" \
+    "d 1 always-defined 0\natoms 1\n11 3 0\ncells 2\ni " low " 9 64 v\ni 9 +inf 64 v\npoints 3\n" low " 1 64\n9 1 64\n+inf 0 64\n" \
+    "complete 1\nanswer k \\ge " low "\nend\n"
+#define SM_TR_LEMMA(low) "(forall k reals (implies (<= " low " k) (<= (exp (neg (^ k 2))) (exp (neg k)))))"
+#define SM_IND \
+    "certificate induction\nvariable k\nbase 1\nstart 1\nstatement (< (/ 1 (+ (^ k 2) 1)) (/ 1 (^ k 2)))\n" \
+    "step (+ 2 (+ (* 6 k) (+ (* 7 (^ k 2)) (+ (* 4 (^ k 3)) (^ k 4))))) 0 1 1\ndefined\nend\n"
+#define SM_IND_LEMMA "(forall k (from 1) (< (/ 1 (+ (^ k 2) 1)) (/ 1 (^ k 2))))"
+#define SM_EXP(rel, low, from) "(forall n (from " from ") (" rel " (sum k " low " n (exp (neg (^ k 2)))) (sum k " low " n (exp (neg k)))))"
+#define SM_RAT(from) "(forall n (from " from ") (< (sum k 1 n (/ 1 (+ (^ k 2) 1))) (sum k 1 n (/ 1 (^ k 2)))))"
+
+/* Il certificato composed con un lemma (il figlio child), la riga sum-mono
+ * con la conclusione s e il goal goal. */
+static const char *sum_mono_build(char *out, size_t size, const char *goal, const char *lemma, const char *child, const char *s) {
+    int written = snprintf(out, size, "certificate composed\nversion 1\ngoal %s\nlemma 1 %s\nchild-bytes %zu\n%sline 1 lemma 1\nline 2 sum-mono 1 %s\nqed 2\nend\n",
+                           goal, lemma, strlen(child), child, s);
+    return written > 0 && (size_t)written < size ? out : NULL;
+}
+
+static int test_sum_mono_certificates(void) {
+    static char text[8192];
+    static const struct { const char *goal, *lemma, *child, *s; CkAnswer wanted; const char *what; } cases[] = {
+        {SM_EXP("<=", "1", "1"), SM_TR_LEMMA("1"), SM_TR("1"), SM_EXP("<=", "1", "1"), CK_ACCEPTED, "exponential terms bounded on the reals from 1"},
+        {SM_RAT("1"), SM_IND_LEMMA, SM_IND, SM_RAT("1"), CK_ACCEPTED, "rational terms bounded on the integers from 1, strict"},
+        {SM_RAT("3"), SM_IND_LEMMA, SM_IND, SM_RAT("3"), CK_ACCEPTED, "the same sums up to every n from 3"},
+        {SM_EXP("<", "1", "1"), SM_TR_LEMMA("1"), SM_TR("1"), SM_EXP("<", "1", "1"), CK_REJECTED, "a strict comparison from a bound with <="},
+        {SM_EXP("<=", "0", "1"), SM_TR_LEMMA("1"), SM_TR("1"), SM_EXP("<=", "0", "1"), CK_REJECTED, "sums from 0 with a bound from 1"},
+        {SM_RAT("0"), SM_IND_LEMMA, SM_IND, SM_RAT("0"), CK_REJECTED, "n from 0, where both sums are empty"},
+        {"(forall n (from 1) (< (sum k 1 n (/ 1 (^ k 2))) (sum k 1 n (/ 1 (+ (^ k 2) 1)))))", SM_IND_LEMMA, SM_IND,
+         "(forall n (from 1) (< (sum k 1 n (/ 1 (^ k 2))) (sum k 1 n (/ 1 (+ (^ k 2) 1)))))", CK_REJECTED, "the bodies of the sums swapped"},
+        {SM_EXP("<=", "1", "1"), SM_TR_LEMMA("2"), SM_TR("2"), SM_EXP("<=", "1", "1"), CK_REJECTED, "a bound from 2 for sums from 1"},
+        {"(forall k (from 1) (< (sum k 1 k (/ 1 (+ (^ k 2) 1))) (sum k 1 k (/ 1 (^ k 2)))))", SM_IND_LEMMA, SM_IND,
+         "(forall k (from 1) (< (sum k 1 k (/ 1 (+ (^ k 2) 1))) (sum k 1 k (/ 1 (^ k 2)))))", CK_REJECTED, "the letter n equal to the index"},
+        {"(forall n (from 1) (< (sum k 1 (+ n 1) (/ 1 (+ (^ k 2) 1))) (sum k 1 (+ n 1) (/ 1 (^ k 2)))))", SM_IND_LEMMA, SM_IND,
+         "(forall n (from 1) (< (sum k 1 (+ n 1) (/ 1 (+ (^ k 2) 1))) (sum k 1 (+ n 1) (/ 1 (^ k 2)))))", CK_REJECTED, "an upper bound that is not a letter"},
+        {SM_RAT("2"), SM_IND_LEMMA, SM_IND, SM_RAT("1"), CK_REJECTED, "a goal different from the conclusion"},
+    };
+    int before = failures;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const char *certificate = sum_mono_build(text, sizeof text, cases[i].goal, cases[i].lemma, cases[i].child, cases[i].s);
+        const char *cursor = certificate, *why = "";
+        CkAnswer answer = certificate ? ck_check(&cursor, &why, 0) : CK_UNSUPPORTED;
+        if (answer != cases[i].wanted) printf("  %s: %s (%s)\n", cases[i].what, answer_name(answer), why ? why : "");
+        check(answer == cases[i].wanted, cases[i].what);
+    }
+    printf("%s: the rule sum-mono accepts the right certificates and rejects the forged ones\n", failures == before ? "PASS" : "FAIL");
+    return failures != before;
+}
+#undef SM_TR
+#undef SM_TR_LEMMA
+#undef SM_IND
+#undef SM_IND_LEMMA
+#undef SM_EXP
+#undef SM_RAT
 
 /* 25.54. Il legame originale/canonico/figlio e' verificato con dati del
  * test, indipendenti dal produttore. Le mutazioni del payload aggiornano
@@ -219366,6 +219789,16 @@ static const Test tests[] = {
     {"compositional_search/test_and_or_measures", WITH_ENGINE, IN_ENGINE(test_and_or_measures)},
     {"compositional_search/test_refuted_conjunction_proof", WITH_ENGINE, IN_ENGINE(test_refuted_conjunction_proof)},
     {"compositional_search/test_and_or_deep_text", WITH_ENGINE, IN_ENGINE(test_and_or_deep_text)},
+    {"compositional_search/test_composed_limit_sums", WITH_ENGINE, IN_ENGINE(test_composed_limit_sums)},
+    {"compositional_search/test_composed_limit_sums_false", WITH_ENGINE, IN_ENGINE(test_composed_limit_sums_false)},
+    {"compositional_search/test_composed_deep_statements", WITH_ENGINE, IN_ENGINE(test_composed_deep_statements)},
+    {"compositional_search/test_limit_form_argument", WITH_ENGINE, IN_ENGINE(test_limit_form_argument)},
+    {"compositional_search/test_closed_computation_eval", WITH_ENGINE, IN_ENGINE(test_closed_computation_eval)},
+    {"compositional_search/test_and_or_piece_estimate", WITH_ENGINE, IN_ENGINE(test_and_or_piece_estimate)},
+    {"compositional_search/test_planner_monotone", WITH_ENGINE, IN_ENGINE(test_planner_monotone)},
+    {"compositional_search/test_planner_monotone_false", WITH_ENGINE, IN_ENGINE(test_planner_monotone_false)},
+    {"compositional_search/test_planner_witnesses", WITH_ENGINE, IN_ENGINE(test_planner_witnesses)},
+    {"compositional_search/test_planner_witnesses_false", WITH_ENGINE, IN_ENGINE(test_planner_witnesses_false)},
     {"checker/test_root_sum_certificates", CHECKER_ONLY, IN_CHECKER(test_root_sum_certificates)},
     {"checker/test_datatype_certificates", CHECKER_ONLY, IN_CHECKER(test_datatype_certificates)},
     {"checker/test_new_calculus_certificates", CHECKER_ONLY, IN_CHECKER(test_new_calculus_certificates)},
@@ -219644,6 +220077,8 @@ static const Test tests[] = {
     {"checker/test_transform_certificates", CHECKER_ONLY, IN_CHECKER(test_transform_certificates)},
     {"checker/test_tailrec_certificates", CHECKER_ONLY, IN_CHECKER(test_tailrec_certificates)},
     {"checker/test_binary64_certificates", CHECKER_ONLY, IN_CHECKER(test_binary64_certificates)},
+    {"checker/test_composed_eval_certificates", CHECKER_ONLY, IN_CHECKER(test_composed_eval_certificates)},
+    {"checker/test_sum_mono_certificates", CHECKER_ONLY, IN_CHECKER(test_sum_mono_certificates)},
     {"linear_algebra/test_linear_algebra_numerical_core", WITH_ENGINE, IN_ENGINE(test_linear_algebra_numerical_core)},
     {"linear_algebra/test_scalar_numerical_extensions", WITH_ENGINE, IN_ENGINE(test_scalar_numerical_extensions)},
     {"linear_algebra/test_linear_algebra_numerical_algorithms", WITH_ENGINE, IN_ENGINE(test_linear_algebra_numerical_algorithms)},
