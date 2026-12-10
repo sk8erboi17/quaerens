@@ -1,0 +1,633 @@
+--- a/src/ggml-metal/ggml-metal-device.cpp	2026-12-05 12:14:41
++++ b/src/ggml-metal/ggml-metal-device.cpp	2026-12-05 22:06:34
+@@ -3378,3 +3378,31 @@
+     return res;
+ }
+ // ---- end of q4 local addition 0008 ------------------------------------------
++
++// ---- q4 local addition 0010: the QSA selection of a query row ------------------
++// (GGML_METAL_FUSION_QSA_SELECT, kernel_qsa_select in argsort.metal)
++
++// GGML_METAL_QSA_SELECT=0 leaves TOP_K, TOP_K_MASK and the index gather of sparse flash
++// attention to their own kernels
++bool ggml_metal_qsa_select_enabled(void) {
++    static int enabled = -1;
++    if (enabled < 0) {
++        const char * e = getenv("GGML_METAL_QSA_SELECT");
++        enabled = e == nullptr || atoi(e) != 0;
++    }
++    return enabled != 0;
++}
++
++ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_qsa_select(ggml_metal_library_t lib, enum ggml_type keep_type) {
++    char base[256];
++
++    snprintf(base, 256, "kernel_qsa_select_%s", ggml_type_name(keep_type));
++
++    ggml_metal_pipeline_with_params res = ggml_metal_library_get_pipeline(lib, base);
++    if (!res.pipeline) {
++        res = ggml_metal_library_compile_pipeline(lib, base, base, nullptr);
++    }
++
++    return res;
++}
++// ---- end of q4 local addition 0010 ------------------------------------------
+--- a/src/ggml-metal/ggml-metal-device.h	2026-12-05 12:14:41
++++ b/src/ggml-metal/ggml-metal-device.h	2026-12-05 22:06:34
+@@ -160,6 +160,9 @@
+ // q4 local addition 0008: top-k of one long row over many threadgroups (stage: hist_f32, count_f32, write_f32_i32)
+ bool                                   ggml_metal_top_k_mt_enabled                   (void);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_top_k_mt      (ggml_metal_library_t lib, const char * stage);
++// q4 local addition 0010: the QSA selection of a query row in one kernel (GGML_METAL_FUSION_QSA_SELECT)
++bool                                   ggml_metal_qsa_select_enabled                 (void);
++struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_qsa_select    (ggml_metal_library_t lib, enum ggml_type keep_type);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm_id_map0    (ggml_metal_library_t lib, int ne02, int ne20);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm_id_zero    (ggml_metal_library_t lib);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm_id         (ggml_metal_library_t lib, const struct ggml_tensor * op);
+--- a/src/ggml-metal/ggml-metal-fusion.cpp	2026-12-05 12:14:41
++++ b/src/ggml-metal/ggml-metal-fusion.cpp	2026-12-05 23:02:13
+@@ -2,6 +2,8 @@
+ 
+ #include "ggml-metal-common.h"
+ #include "ggml-metal-device.h"
++#include "ggml-metal-impl.h"
++#include "ggml-metal-ops.h"
+ 
+ #include "ggml-backend-impl.h"
+ #include "ggml-impl.h"
+@@ -1373,6 +1375,108 @@
+ 
+ // true if t is or views a tensor in a buffer marked as weights, such as a bias; the model loader marks its buffers before
+ // any graph is optimized, and tensors in unmarked or not yet allocated buffers count as non-weights in both phases
++// q4 local addition 0010: the QSA selection of the query rows, as q4 builds it (src/graph.c:
++// build_attention on the QSA path). The three nodes follow each other in the graph:
++//    0 TOP_K(score [n_pool, rows])  1 TOP_K_MASK(keep, 0, score, blocks, extra)
++//    2 FLASH_ATTN_EXT(q, k, v, mask = 1) on its sparse path (the n_kv_max hint)
++// One kernel (kernel_qsa_select) writes the index lists of the sparse attention kernel from
++// the scores; the picks (0) and the mask (1) are not written. Output: the attention (2).
++static bool ggml_metal_fusion_check_qsa_select(
++        const ggml_metal_fusion       * fusion,
++        const ggml_tensor * const     * nodes,
++        const ggml_cgraph             * gf,
++        const int                     * node_idxs,
++              int                       idx,
++              ggml_metal_fusion_mode    mode) {
++    if (!ggml_metal_qsa_select_enabled()) {
++        return false;
++    }
++
++    const ggml_tensor * top = nodes[0];
++    const ggml_tensor * msk = nodes[1];
++    const ggml_tensor * fa  = nodes[2];
++
++    if (top->op != GGML_OP_TOP_K || msk->op != GGML_OP_TOP_K_MASK || fa->op != GGML_OP_FLASH_ATTN_EXT) {
++        return false;
++    }
++
++    const ggml_tensor * score  = top->src[0];
++    const ggml_tensor * keep   = msk->src[0];
++    const ggml_tensor * blocks = msk->src[3];
++    const ggml_tensor * extra  = msk->src[4];
++
++    // the dataflow: the mask of the picks of these scores, read by the attention alone
++    if (score == nullptr || keep == nullptr || blocks == nullptr ||
++        msk->src[1] != top || msk->src[2] != score || fa->src[3] != msk || fa->src[5] != nullptr) {
++        return false;
++    }
++
++    if (score->type != GGML_TYPE_F32 || top->type != GGML_TYPE_I32 || blocks->type != GGML_TYPE_I32 ||
++        (extra && extra->type != GGML_TYPE_I32) ||
++        (msk->type != GGML_TYPE_F16 && msk->type != GGML_TYPE_F32) || keep->type != msk->type) {
++        return false;
++    }
++
++    // the stock top-k must be the radix one (its ties are the ones the kernel reproduces),
++    // and the attention must take its sparse path
++    const int64_t n_pool = score->ne[0];
++    const int64_t top_k  = top->ne[0];
++    const int64_t n_kv   = msk->ne[0];
++    if (!ggml_metal_op_top_k_use_radix(top) || top_k < 1 || top_k > n_pool || n_pool > (1 << 30) ||
++        ggml_metal_op_flash_attn_ext_extra_idx(fa) == 0) {
++        return false;
++    }
++
++    // the lists hold every cell the picks can name, so none is cut short
++    int32_t n_kv_max = 0;
++    memcpy(&n_kv_max, ((const int32_t *) fa->op_params) + 4, sizeof(n_kv_max));
++    if ((int64_t) n_kv_max < blocks->ne[0]*top_k + (extra ? extra->ne[0] : 0)) {
++        return false;
++    }
++
++    // the cell bitmap fits in threadgroup memory
++    if (n_kv < 1 || (n_kv + 31)/32 > OP_QSA_SELECT_MAX_WORDS || keep->ne[0] != n_kv) {
++        return false;
++    }
++
++    // one row of scores and of picks per row of the mask; `keep` has that row or one for all
++    for (int d = 1; d < 4; ++d) {
++        if (score->ne[d] != msk->ne[d] || top->ne[d] != msk->ne[d] ||
++            (keep->ne[d] != 1 && keep->ne[d] != msk->ne[d]) ||
++            (extra && extra->ne[d] != msk->ne[d])) {
++            return false;
++        }
++    }
++
++    // layouts the kernel reads with
++    if (score->nb[0] != sizeof(float) || keep->nb[0] != ggml_type_size(keep->type) ||
++        blocks->ne[0] < 1 || blocks->ne[0] > 64 || blocks->ne[2] != 1 || blocks->ne[3] != 1 ||
++        (extra && extra->ne[0] > (1 << 20))) {
++        return false;
++    }
++
++    // the picks and the mask are read only inside the group
++    const int raw_idxs[3] = { node_idxs[idx], node_idxs[idx + 1], node_idxs[idx + 2] };
++    const int outputs[1]  = { node_idxs[idx + 2] };
++    if (!ggml_can_fuse_subgraph_ext(gf, raw_idxs, 3, fusion->ops.data(), outputs, 1)) {
++        return false;
++    }
++
++    if (mode == GGML_METAL_FUSION_FULL) {
++        const ggml_tensor * mem[] = { score, keep, blocks, fa };
++        for (const ggml_tensor * t : mem) {
++            if (t->data == nullptr) {
++                return false;
++            }
++        }
++        if (extra && extra->data == nullptr) {
++            return false;
++        }
++    }
++
++    return true;
++}
++
+ static bool ggml_metal_tensor_is_weight(const struct ggml_tensor * t) {
+     const ggml_tensor * base = t->view_src != NULL ? t->view_src : t;
+ 
+@@ -1510,6 +1614,10 @@
+ static const std::vector<ggml_op> ops_ssm_conv_step = {
+     GGML_OP_CONCAT, GGML_OP_VIEW, GGML_OP_CPY, GGML_OP_SSM_CONV, GGML_OP_UNARY,
+ };
++// q4 local addition 0010: the nodes of ggml_metal_fusion_check_qsa_select
++static const std::vector<ggml_op> ops_qsa_select = {
++    GGML_OP_TOP_K, GGML_OP_TOP_K_MASK, GGML_OP_FLASH_ATTN_EXT,
++};
+ static const std::vector<ggml_op> ops_silu_mv_hc_pre = {
+     GGML_OP_UNARY, GGML_OP_MUL_MAT, GGML_OP_RESHAPE, GGML_OP_DSV4_HC_PRE,
+ };
+@@ -1580,6 +1688,8 @@
+     { GGML_METAL_FUSION_MOE_TAIL, ops_moe_tail_8, {12}, true, ggml_metal_fusion_check_moe_tail },
+ 
+     { GGML_METAL_FUSION_SSM_CONV_STEP, ops_ssm_conv_step, {1}, true, ggml_metal_fusion_check_ssm_conv_step },
++
++    { GGML_METAL_FUSION_QSA_SELECT, ops_qsa_select, {}, true, ggml_metal_fusion_check_qsa_select },
+ };
+ 
+ // ---- alloc deps -----------------------------------------------------------
+--- a/src/ggml-metal/ggml-metal-fusion.h	2026-12-05 11:54:40
++++ b/src/ggml-metal/ggml-metal-fusion.h	2026-12-05 22:06:34
+@@ -51,6 +51,7 @@
+     GGML_METAL_FUSION_SILU_MV_HC_PRE, // UNARY (silu) + MUL_MAT + DSV4_HC_PRE (gated), one token (q4 local addition 0004)
+     GGML_METAL_FUSION_MOE_TAIL,     // MoE reduce + MUL + ADD + the nodes of HC_POST_NORM, one token (q4 local addition 0006)
+     GGML_METAL_FUSION_SSM_CONV_STEP, // CONCAT + CPY + SSM_CONV + UNARY (silu), one token (q4 local addition 0007)
++    GGML_METAL_FUSION_QSA_SELECT,   // TOP_K + TOP_K_MASK + sparse FLASH_ATTN_EXT: the index lists straight from the scores (q4 local addition 0010)
+ } ggml_metal_fusion_id;
+ 
+ struct ggml_metal_fusion; // defined in ggml-metal-fusion.cpp
+--- a/src/ggml-metal/ggml-metal-impl.h	2026-12-05 12:14:41
++++ b/src/ggml-metal/ggml-metal-impl.h	2026-12-05 22:07:05
+@@ -1358,6 +1358,39 @@
+     int32_t  cs;     // columns per chunk
+ } ggml_metal_kargs_top_k_mt;
+ 
++// q4 local addition 0010: the QSA selection of a query row
++// (GGML_METAL_FUSION_QSA_SELECT, kernel_qsa_select in argsort.metal)
++// the cell bitmap lives in threadgroup memory: 7680 words (30 KiB) serve mask rows of up to 245760 cells
++#define OP_QSA_SELECT_MAX_WORDS 7680
++typedef struct {
++    int32_t  n_pool;          // block scores of a row
++    int32_t  top_k;
++    int32_t  n_pick;          // blocks that have member cells
++    int32_t  n_blk;           // member cells of a block
++    int32_t  n_extra;         // extra cells of a row
++    int32_t  n_kv;            // cells of a mask row
++    int32_t  n_words;         // 32-bit words of the cell bitmap
++    int32_t  n_kv_max;        // entries of an index list
++    int32_t  n_kv_max_padded;
++    int32_t  ne31;            // rows of the mask: the layout of the index lists
++    int32_t  ne32;
++    int32_t  m1;              // rows of `keep`, repeated over the rows of the mask
++    int32_t  m2;
++    int32_t  m3;
++    uint64_t nbs1;            // row strides in bytes: the scores,
++    uint64_t nbs2;
++    uint64_t nbs3;
++    uint64_t nbb0;            // the member cells [n_blk, n_pick],
++    uint64_t nbb1;
++    uint64_t nbe0;            // the extra cells,
++    uint64_t nbe1;
++    uint64_t nbe2;
++    uint64_t nbe3;
++    uint64_t nbm1;            // `keep`
++    uint64_t nbm2;
++    uint64_t nbm3;
++} ggml_metal_kargs_qsa_select;
++
+ // widths at or above this use the threadgroup FWHT kernel, one row per threadgroup
+ // with GGML_METAL_FWHT_TG_NT threads, instead of one row per simdgroup
+ #define GGML_METAL_FWHT_TG_MIN_N 512
+--- a/src/ggml-metal/ggml-metal-ops.cpp	2026-12-05 12:14:41
++++ b/src/ggml-metal/ggml-metal-ops.cpp	2026-12-05 22:07:58
+@@ -4015,7 +4015,11 @@
+     return k_size + v_size;
+ }
+ 
+-int ggml_metal_op_flash_attn_ext(ggml_metal_op_t ctx, int idx) {
++// q4 local addition 0010: sel_top is the TOP_K node of GGML_METAL_FUSION_QSA_SELECT, or nullptr.
++// With it, op->src[3] is the TOP_K_MASK node, which is not computed: kernel_qsa_select writes
++// the index lists of the sparse path from the scores, and the attention kernel reads the
++// mask values of the listed cells from the mask's `keep` source.
++static int ggml_metal_op_flash_attn_ext_impl(ggml_metal_op_t ctx, int idx, const ggml_tensor * sel_top) {
+     ggml_tensor * op = ctx->node(idx);
+ 
+     ggml_metal_library_t lib = ctx->lib;
+@@ -4115,6 +4119,10 @@
+     // sparse path: gather the finite mask entries into index lists and run the vec kernels over them
+     const int n_kv_max_sparse = ggml_metal_op_flash_attn_ext_n_kv_max_sparse(op);
+     const bool use_sparse = n_kv_max_sparse > 0;
++
++    // q4 local addition 0010: the `keep` source of the mask that is not computed
++    GGML_ASSERT(!sel_top || (use_sparse && op->src[3] && op->src[3]->op == GGML_OP_TOP_K_MASK));
++    const ggml_tensor * sel_keep = sel_top ? op->src[3]->src[0] : nullptr;
+     const int n_kv_max_padded = use_sparse ? GGML_PAD(n_kv_max_sparse, OP_FLASH_ATTN_EXT_VEC_NCPSG) : 0;
+ 
+     const bool use_vec = ggml_metal_op_flash_attn_ext_use_vec(op);
+@@ -4593,6 +4601,66 @@
+                 /*.n_kv_max_padded   =*/ n_kv_max_padded,
+             };
+ 
++            if (sel_top) {
++                // q4 local addition 0010: the lists straight from the scores
++                const ggml_tensor * msk    = op->src[3];
++                const ggml_tensor * score  = sel_top->src[0];
++                const ggml_tensor * keep   = msk->src[0];
++                const ggml_tensor * blocks = msk->src[3];
++                const ggml_tensor * extra  = msk->src[4];
++
++                const int32_t n_words = (ne30 + 31)/32;
++
++                ggml_metal_kargs_qsa_select args1 = {
++                    /*.n_pool          =*/ (int32_t) score->ne[0],
++                    /*.top_k           =*/ (int32_t) sel_top->ne[0],
++                    /*.n_pick          =*/ (int32_t) blocks->ne[1],
++                    /*.n_blk           =*/ (int32_t) blocks->ne[0],
++                    /*.n_extra         =*/ extra ? (int32_t) extra->ne[0] : 0,
++                    /*.n_kv            =*/ ne30,
++                    /*.n_words         =*/ n_words,
++                    /*.n_kv_max        =*/ n_kv_max_sparse,
++                    /*.n_kv_max_padded =*/ n_kv_max_padded,
++                    /*.ne31            =*/ ne31,
++                    /*.ne32            =*/ ne32,
++                    /*.m1              =*/ (int32_t) keep->ne[1],
++                    /*.m2              =*/ (int32_t) keep->ne[2],
++                    /*.m3              =*/ (int32_t) keep->ne[3],
++                    /*.nbs1            =*/ score->nb[1],
++                    /*.nbs2            =*/ score->nb[2],
++                    /*.nbs3            =*/ score->nb[3],
++                    /*.nbb0            =*/ blocks->nb[0],
++                    /*.nbb1            =*/ blocks->nb[1],
++                    /*.nbe0            =*/ extra ? extra->nb[0] : 0,
++                    /*.nbe1            =*/ extra ? extra->nb[1] : 0,
++                    /*.nbe2            =*/ extra ? extra->nb[2] : 0,
++                    /*.nbe3            =*/ extra ? extra->nb[3] : 0,
++                    /*.nbm1            =*/ keep->nb[1],
++                    /*.nbm2            =*/ keep->nb[2],
++                    /*.nbm3            =*/ keep->nb[3],
++                };
++
++                auto pipeline1 = ggml_metal_library_get_pipeline_qsa_select(lib, keep->type);
++
++                int nth = std::min(ggml_metal_pipeline_max_theads_per_threadgroup(pipeline1), 1024);
++                nth = std::max(32, (nth/32)*32);
++
++                GGML_ASSERT(n_words <= OP_QSA_SELECT_MAX_WORDS);
++
++                ggml_metal_encoder_set_pipeline(enc, pipeline1);
++                ggml_metal_encoder_set_bytes   (enc, &args1, sizeof(args1), 0);
++                ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(score),  1);
++                ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(blocks), 2);
++                ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(extra ? extra : blocks), 3);
++                ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(keep),   4);
++                ggml_metal_encoder_set_buffer  (enc, bid_idx, 5);
++
++                ggml_metal_encoder_set_threadgroup_memory_size(enc, GGML_PAD(n_words*sizeof(uint32_t), 16), 0);
++                ggml_metal_encoder_set_threadgroup_memory_size(enc, 256*sizeof(uint32_t), 1);
++                ggml_metal_encoder_set_threadgroup_memory_size(enc, GGML_PAD((2 + 2*32)*sizeof(uint32_t), 16), 2);
++
++                ggml_metal_encoder_dispatch_threadgroups(enc, ne31, ne32, ne33, nth, 1, 1);
++            } else {
+             auto pipeline0 = ggml_metal_library_get_pipeline_flash_attn_ext_vec_idx(lib, op);
+ 
+             ggml_metal_encoder_set_pipeline(enc, pipeline0);
+@@ -4604,6 +4672,7 @@
+             nth = std::max(32, (nth/32)*32);
+ 
+             ggml_metal_encoder_dispatch_threadgroups(enc, ne31, ne32, ne33, nth, 1, 1);
++            }
+ 
+             need_sync = true;
+         }
+@@ -4730,9 +4799,9 @@
+             /*.ne31          =*/ ne31,
+             /*.ne32          =*/ ne32,
+             /*.ne33          =*/ ne33,
+-            /*.nb31          =*/ nb31,
+-            /*.nb32          =*/ nb32,
+-            /*.nb33          =*/ nb33,
++            /*.nb31          =*/ sel_keep ? (sel_keep->ne[1] == 1 ? 0 : sel_keep->nb[1]) : nb31, // q4 local addition 0010:
++            /*.nb32          =*/ sel_keep ? (sel_keep->ne[2] == 1 ? 0 : sel_keep->nb[2]) : nb32, // the rows of `keep`
++            /*.nb33          =*/ sel_keep ? (sel_keep->ne[3] == 1 ? 0 : sel_keep->nb[3]) : nb33,
+             /*.ne1           =*/ ne1,
+             /*.ne2           =*/ ne2,
+             /*.ne3           =*/ ne3,
+@@ -4754,7 +4823,7 @@
+         ggml_metal_encoder_set_buffer  (enc, bid_src0, 1);
+         ggml_metal_encoder_set_buffer  (enc, bid_k,    2);
+         ggml_metal_encoder_set_buffer  (enc, bid_v,    3);
+-        ggml_metal_encoder_set_buffer  (enc, bid_src3, 4);
++        ggml_metal_encoder_set_buffer  (enc, sel_keep ? ggml_metal_get_buffer_id(sel_keep) : bid_src3, 4);
+         ggml_metal_encoder_set_buffer  (enc, bid_src4, 5);
+         ggml_metal_encoder_set_buffer  (enc, use_sparse ? bid_idx : (has_rows ? ggml_metal_get_buffer_id(kv_rows) : bid_src0), 8);
+ 
+@@ -4810,6 +4879,10 @@
+     return 1;
+ }
+ 
++int ggml_metal_op_flash_attn_ext(ggml_metal_op_t ctx, int idx) {
++    return ggml_metal_op_flash_attn_ext_impl(ctx, idx, nullptr);
++}
++
+ int ggml_metal_op_bin(ggml_metal_op_t ctx, int idx) {
+     int n_fuse = 1;
+     const ggml_metal_fusion * fusion = nullptr;
+@@ -6946,6 +7019,18 @@
+ 
+ int ggml_metal_op_top_k(ggml_metal_op_t ctx, int idx) {
+     ggml_tensor * op = ctx->node(idx);
++
++    // q4 local addition 0010: a TOP_K that opens the QSA selection of sparse flash attention
++    if (ctx->use_fusion()) {
++        int n = 1;
++        const ggml_metal_fusion * fusion = ctx->can_fuse(idx, GGML_METAL_FUSION_FULL, &n);
++        if (fusion && ggml_metal_fusion_get_id(fusion) == GGML_METAL_FUSION_QSA_SELECT) {
++            GGML_ASSERT(n == 3);
++            ctx->count_fusions(fusion);
++            ggml_metal_op_flash_attn_ext_impl(ctx, idx + 2, op);
++            return 3;
++        }
++    }
+ 
+     if (ggml_metal_op_top_k_use_radix(op)) {
+         // q4 local addition 0008: one long row over many threadgroups
+--- a/src/ggml-metal/kernels/argsort.metal	2026-12-05 12:05:54
++++ b/src/ggml-metal/kernels/argsort.metal	2026-12-05 22:06:17
+@@ -932,3 +932,239 @@
+     }
+     dst[token * args.ne00 + col] = sum;
+ }
++
++// ---- q4 local addition 0010 (third_party/ggml/VENDORED.txt) --------------------
++// The QSA selection of a query row in one kernel (GGML_METAL_FUSION_QSA_SELECT): what
++// TOP_K, TOP_K_MASK and the index gather of sparse flash attention do in four dispatches
++// (radix select; mask fill; mask scatter; a scan of the whole mask row). From the block
++// scores of the row it writes the list that kernel_flash_attn_ext_vec_idx would read off
++// the mask: the cells of the picked blocks and the extra cells whose `keep` value is
++// finite, in ascending order, cut at n_kv_max and padded with -1. The mask is not written;
++// the attention kernel reads `keep` at the listed cells, which is what the mask holds there.
++//
++// One threadgroup per row, integer work only:
++//   1. the threshold key of the top_k-th score: the passes of kernel_top_k_f32_i32;
++//   2. the picks: every key above the threshold, and the tied ones the stock kernel keeps
++//      (all of them, or the lowest columns when there are more than slots left). A thread
++//      owns a contiguous run of columns, so the rank of a tied column is a prefix sum;
++//   3. a bitmap of the cells: a pick with a score above -inf sets the bits of its member
++//      cells (kernel_top_k_mask's tests), and so do the extra cells;
++//   4. the list: a thread owns a contiguous run of bitmap words, the population counts
++//      (Hacker's Delight 5-1) give its first rank by a prefix sum, and it writes its set
++//      bits in order, lowest first (x & (x - 1) turns off the rightmost 1-bit, 2-1).
++//
++// threadgroup memory: bits[n_words], histo[256], sh[2 + 2*32]
++
++template <typename T>
++kernel void kernel_qsa_select(
++        constant ggml_metal_kargs_qsa_select & args,
++        device const char * score,
++        device const char * blocks,
++        device const char * extra,
++        device const char * keep,
++        device       int  * idx,
++        threadgroup atomic_uint * bits  [[threadgroup(0)]],
++        threadgroup atomic_uint * histo [[threadgroup(1)]],
++        threadgroup        uint * sh    [[threadgroup(2)]],
++        uint3   tgpig[[threadgroup_position_in_grid]],
++        ushort3 tpitg[[thread_position_in_threadgroup]],
++        ushort3   ntg[[threads_per_threadgroup]]) {
++    const uint tid  = tpitg.x;
++    const uint nt   = ntg.x;
++    const uint lane = tid & 31u;
++    const uint sg   = tid >> 5u;
++    const uint nsg  = nt >> 5u;
++
++    const int i1 = tgpig.x;
++    const int i2 = tgpig.y;
++    const int i3 = tgpig.z;
++
++    device const float * s  = (device const float *) (score + i1*args.nbs1 + i2*args.nbs2 + i3*args.nbs3);
++    device const T     * kp = (device const T *) (keep + (i1 % args.m1)*args.nbm1 + (i2 % args.m2)*args.nbm2 + (i3 % args.m3)*args.nbm3);
++    device       int   * pidx = idx + (((int64_t) i3*args.ne32 + i2)*args.ne31 + i1)*args.n_kv_max_padded;
++
++    const uint ncols   = args.n_pool;
++    const uint top_k   = args.top_k;
++    const uint n_words = args.n_words;
++
++    for (uint w = tid; w < n_words; w += nt) {
++        atomic_store_explicit(&bits[w], 0u, memory_order_relaxed);
++    }
++
++    // 1. the threshold key, as kernel_top_k_f32_i32 finds it
++    uint prefix  = 0;     // fixed high bits of the threshold key
++    uint desired = top_k; // count still needed from the candidate range
++
++    for (int shift = 24; shift >= 0; shift -= 8) {
++        for (uint i = tid; i < 256; i += nt) {
++            atomic_store_explicit(&histo[i], 0u, memory_order_relaxed);
++        }
++        threadgroup_barrier(mem_flags::mem_threadgroup);
++
++        const uint hi_mask   = (shift + 8 >= 32) ? 0u : (0xFFFFFFFFu << uint(shift + 8));
++        const uint prefix_hi = prefix & hi_mask;
++
++        for (uint i = tid; i < ncols; i += nt) {
++            const uint key = ggml_top_k_f2ui(s[i]);
++            if ((key & hi_mask) == prefix_hi) {
++                atomic_fetch_add_explicit(&histo[(key >> uint(shift)) & 0xFFu], 1u, memory_order_relaxed);
++            }
++        }
++        threadgroup_barrier(mem_flags::mem_threadgroup);
++
++        if (tid < 32) {
++            const uint top = 255 - 8*tid;
++
++            uint c[8];
++            uint sum = 0;
++            for (uint j = 0; j < 8; ++j) {
++                c[j] = atomic_load_explicit(&histo[top - j], memory_order_relaxed);
++                sum += c[j];
++            }
++            uint acc = simd_prefix_exclusive_sum(sum);
++
++            const simd_vote::vote_t hit = simd_vote::vote_t(simd_ballot(acc + sum >= desired));
++            if (tid == (uint) ctz(hit)) {
++                uint b = top;
++                for (uint j = 0; j < 8; ++j) {
++                    if (acc + c[j] >= desired) {
++                        b = top - j;
++                        break;
++                    }
++                    acc += c[j];
++                }
++                sh[0] = b;
++                sh[1] = acc;
++            }
++        }
++        threadgroup_barrier(mem_flags::mem_threadgroup);
++
++        prefix  |= sh[0] << uint(shift);
++        desired -= sh[1];
++
++        // every thread has read sh[0] and sh[1] before the next pass writes them
++        threadgroup_barrier(mem_flags::mem_threadgroup);
++    }
++
++    const uint threshold = prefix;
++
++    // 2. the columns of this thread: a contiguous run
++    const uint per = (ncols + nt - 1)/nt;
++    const uint c0  = min(tid*per, ncols);
++    const uint c1  = min(c0 + per, ncols);
++
++    uint ca = 0; // keys above the threshold in the run
++    uint ct = 0; // keys tied with it
++    for (uint i = c0; i < c1; ++i) {
++        const uint key = ggml_top_k_f2ui(s[i]);
++        ca += (key >  threshold) ? 1u : 0u;
++        ct += (key == threshold) ? 1u : 0u;
++    }
++
++    {
++        const uint sca = simd_sum(ca);
++        const uint sct = simd_sum(ct);
++        if (lane == 0) {
++            sh[2 + sg]      = sca;
++            sh[2 + 32 + sg] = sct;
++        }
++    }
++    const uint ect = simd_prefix_exclusive_sum(ct); // tied keys of the lanes before this one
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++
++    uint above_total = 0;
++    uint tie_total   = 0;
++    uint tie_rank    = ect; // tied keys in the columns before this thread's
++    for (uint g = 0; g < nsg; ++g) {
++        const uint t = sh[2 + 32 + g];
++        above_total += sh[2 + g];
++        tie_total   += t;
++        tie_rank    += (g < sg) ? t : 0u;
++    }
++
++    // the stock kernel keeps every tied key when they fit, the lowest columns otherwise
++    const uint slots    = top_k - above_total;
++    const bool all_ties = tie_total <= slots;
++
++    // 3. the cells of the live picks and the extra cells
++    for (uint i = c0; i < c1; ++i) {
++        const float v   = s[i];
++        const uint  key = ggml_top_k_f2ui(v);
++
++        bool kept = key > threshold;
++        if (key == threshold) {
++            kept = all_ties || tie_rank < slots;
++            ++tie_rank;
++        }
++
++        if (!kept || i >= (uint) args.n_pick || !(v > -INFINITY)) {
++            continue;
++        }
++
++        for (int k = 0; k < args.n_blk; ++k) {
++            const int32_t c = *(device const int32_t *) (blocks + k*args.nbb0 + i*args.nbb1);
++            if (c >= 0 && c < args.n_kv && isfinite((float) kp[c])) {
++                atomic_fetch_or_explicit(&bits[c >> 5], 1u << uint(c & 31), memory_order_relaxed);
++            }
++        }
++    }
++
++    for (int j = tid; j < args.n_extra; j += nt) {
++        const int32_t c = *(device const int32_t *) (extra + j*args.nbe0 + i1*args.nbe1 + i2*args.nbe2 + i3*args.nbe3);
++        if (c >= 0 && c < args.n_kv && isfinite((float) kp[c])) {
++            atomic_fetch_or_explicit(&bits[c >> 5], 1u << uint(c & 31), memory_order_relaxed);
++        }
++    }
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++
++    // 4. the list: the set bits in ascending order
++    const uint perw = (n_words + nt - 1)/nt;
++    const uint w0   = min(tid*perw, n_words);
++    const uint w1   = min(w0 + perw, n_words);
++
++    uint cnt = 0;
++    for (uint w = w0; w < w1; ++w) {
++        cnt += popcount(atomic_load_explicit(&bits[w], memory_order_relaxed));
++    }
++
++    {
++        const uint scnt = simd_sum(cnt);
++        if (lane == 0) {
++            sh[2 + sg] = scnt;
++        }
++    }
++    const uint ecnt = simd_prefix_exclusive_sum(cnt);
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++
++    uint total = 0;
++    uint pos   = ecnt;
++    for (uint g = 0; g < nsg; ++g) {
++        const uint t = sh[2 + g];
++        total += t;
++        pos   += (g < sg) ? t : 0u;
++    }
++
++    // if the hint is violated, keep only the first n_kv_max entries (as the stock kernel)
++    const uint n_max = args.n_kv_max;
++    for (uint w = w0; w < w1 && pos < n_max; ++w) {
++        uint x = atomic_load_explicit(&bits[w], memory_order_relaxed);
++        while (x != 0u && pos < n_max) {
++            pidx[pos] = (int) (w*32u + ctz(x));
++            ++pos;
++            x &= x - 1u;
++        }
++    }
++
++    // pad the tail of the list with -1
++    const uint count = min(total, n_max);
++    for (uint i = count + tid; i < (uint) args.n_kv_max_padded; i += nt) {
++        pidx[i] = -1;
++    }
++}
++
++typedef decltype(kernel_qsa_select<half>)  kernel_qsa_select_h_t;
++typedef decltype(kernel_qsa_select<float>) kernel_qsa_select_f_t;
++
++template [[host_name("kernel_qsa_select_f16")]] kernel kernel_qsa_select_h_t kernel_qsa_select<half>;
++template [[host_name("kernel_qsa_select_f32")]] kernel kernel_qsa_select_f_t kernel_qsa_select<float>;
++// ---- end of q4 local addition 0010 ------------------------------------------

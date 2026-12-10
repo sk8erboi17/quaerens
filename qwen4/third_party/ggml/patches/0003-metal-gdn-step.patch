@@ -1,0 +1,618 @@
+--- a/src/ggml-metal/kernels/gated_delta_net.metal
++++ b/src/ggml-metal/kernels/gated_delta_net.metal
+@@ -324,3 +324,228 @@
+ template [[host_name("kernel_gated_delta_net_f32_2")]] kernel kernel_gated_delta_net_t kernel_gated_delta_net_impl<float2, 2>;
+ template [[host_name("kernel_gated_delta_net_f32_4")]] kernel kernel_gated_delta_net_t kernel_gated_delta_net_impl<float4, 4>;
+ #endif
++
++// q4 local addition 0003: the gated delta-net step of one token, from the q/k
++// norms to the gated output norm, in one kernel (GGML_METAL_FUSION_GDN_STEP).
++// Each part repeats the arithmetic of the kernel that runs it unfused, with
++// the same lanes in every reduction: kernel_rms_norm_fuse_impl<float4> (norm +
++// scale, norm + mul; rows of 128 run on one simdgroup, one float4 per lane),
++// kernel_bin_fuse_*_4 (add, mul), kernel_unary_impl (softplus and sigmoid,
++// float4 where the unfused op has rows of 4n values, float for beta) and
++// kernel_gated_delta_net_impl<4> (a row of the state per simdgroup, 4
++// values per lane). Every op's result goes through threadgroup memory and a
++// barrier, as it goes through device memory between the unfused kernels, so
++// fast math cannot contract or reassociate across ops. Inside one op fast math
++// still may: the stock norm kernels compile to x*(scale*args.scale) (norm +
++// scale) and to (x*scale)*f0 (norm + mul), measured on their outputs, and the
++// code below is written to give exactly those (tools/dispatch_bench check).
++// One threadgroup per value head: 32 simdgroups, each running 4 rows of the
++// recurrence in turn.
++
++// ggml_metal_log1p (unary.metal), copied: kernels in other files cannot call it
++template <typename T>
++inline T gdn_step_log1p(T x) {
++    const T y = x / (T(2.0f) + x);
++    const T y2 = y * y;
++    T p = T(1.0f / 13.0f);
++    p = p * y2 + T(1.0f / 11.0f);
++    p = p * y2 + T(1.0f / 9.0f);
++    p = p * y2 + T(1.0f / 7.0f);
++    p = p * y2 + T(1.0f / 5.0f);
++    p = p * y2 + T(1.0f / 3.0f);
++    p = p * y2 + T(1.0f);
++    const T s = T(2.0f) * y * p;
++    const T l = precise::log(T(1.0f) + x);
++    const auto in_series = (x >= T(-0.5f)) & (x <= T(1.0f));
++    const auto tiny = fabs(x) < T(2.5e-38f);
++    const T r = select(l, s, in_series);
++    return select(r, x, tiny);
++}
++
++template <short NSG>
++kernel void kernel_gdn_step_impl(
++        constant ggml_metal_kargs_gdn_step & args,
++        device const char * q,      // [S_v, Hk]: the q heads of the conv output
++        device const char * k,      // [S_v, Hk]
++        device const char * v,      // [S_v, Hv]
++        device const char * alpha,  // [Hv]
++        device const char * dt,     // [Hv]
++        device const char * a,      // [Hv]
++        device const char * beta,   // [Hv], before its sigmoid
++        device const char * s,      // [S_v, S_v, Hv] state in
++        device       char * s_out,  // [S_v, S_v, Hv] state out (may be s)
++        device const char * w,      // [S_v] output norm weight
++        device const char * z,      // [S_v, Hv] output gate, before its sigmoid
++        device       char * dst,    // [S_v, Hv]
++        threadgroup  char * shmem [[threadgroup(0)]],
++        uint3   tgpig[[threadgroup_position_in_grid]],
++        ushort  sgitg[[simdgroup_index_in_threadgroup]],
++        ushort  tiisg[[thread_index_in_simdgroup]]) {
++#define S_v FC_gated_delta_net_ne20
++    static_assert(NSG == 4, "rows of 128: one float4 per lane in the norms");
++    constexpr short S = 32*NSG;
++
++    const int h  = tgpig.x;          // value head (i21 in kernel_gated_delta_net_impl)
++    const int hk = h % args.hk;      // its q and k head (i01, i11)
++
++    threadgroup float4 * tq  = (threadgroup float4 *) shmem;   // q normed and scaled
++    threadgroup float4 * tk  = tq + S/4;                       // k normed and scaled
++    threadgroup float4 * tz  = tk + S/4;                       // sigmoid(z)
++    threadgroup float4 * tw  = tz + S/4;                       // norm(o)*w
++    threadgroup float4 * tg  = tw + S/4;                       // [0] alpha + dt, [1] softplus, [2] gate (4 heads)
++    threadgroup float  * to  = (threadgroup float *) (tg + 4); // attention output of the head
++    threadgroup float  * tb  = to + S;                         // [0] sigmoid(beta)
++
++    // 1. the ops that read only kernel inputs
++    if (sgitg < 2) {
++        // RMS_NORM + SCALE (kernel_rms_norm_fuse_impl<float4, 2>, FC_norm_use_scale)
++        const bool is_q = sgitg == 0;
++        device const float4 * x = (device const float4 *) (is_q ? q + hk*args.nb_q1 : k + hk*args.nb_k1);
++
++        float sumf = 0.0f;
++        sumf += dot(x[tiisg], x[tiisg]);
++        sumf = simd_sum(sumf);
++        // the kernel's second stage: one simdgroup, so lane 0 holds the only partial
++        sumf = simd_sum(tiisg == 0 ? sumf : 0.0f);
++
++        const float mean  = sumf/args.ne00;
++        const float scale = 1.0f/sqrt(mean + (is_q ? args.eps_q : args.eps_k));
++
++        // the stock kernel's (x*scale)*args.scale compiles to x*(scale*args.scale) (the
++        // product hoisted out of its loop): written so here (dispatch_bench check)
++        (is_q ? tq : tk)[tiisg] = x[tiisg]*(scale*(is_q ? args.scale_q : args.scale_k));
++    } else if (sgitg == 2) {
++        if (tiisg == 0) {
++            // ADD (kernel_bin_fuse _4), on the 4 heads around h
++            tg[0] = ((device const float4 *) alpha)[h/4] + ((device const float4 *) dt)[h/4];
++        }
++    } else if (sgitg == 3) {
++        if (tiisg == 0) {
++            // UNARY sigmoid, float (beta has rows of one value)
++            const float x = ((device const float *) beta)[h];
++            tb[0] = 1 / (1 + exp(-x));
++        }
++    } else if (sgitg == 4) {
++        // UNARY sigmoid, float4
++        const float4 x = ((device const float4 *) (z + h*args.nb_z1))[tiisg];
++        tz[tiisg] = 1 / (1 + exp(-x));
++    }
++
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++
++    if (sgitg == 2 && tiisg == 0) {
++        // UNARY softplus, float4
++        const float4 x = tg[0];
++        tg[1] = select(gdn_step_log1p(precise::exp(x)), x, x > float4(20.0f));
++    }
++
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++
++    if (sgitg == 2 && tiisg == 0) {
++        // MUL (kernel_bin_fuse _4): the gate
++        tg[2] = tg[1] * ((device const float4 *) a)[h/4];
++    }
++
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++
++    // 2. the recurrence: kernel_gated_delta_net_impl<4> for G == 1, one
++    //    token, no replay, one state snapshot; rows sgitg, sgitg + 32, ...
++    {
++        const uint tx = tiisg;
++
++        const float scale = 1.0f / sqrt((float)S_v);
++
++        threadgroup const float * q_ptr = (threadgroup const float *) tq;
++        threadgroup const float * k_ptr = (threadgroup const float *) tk;
++        device const float * v_ptr = (device const float *) (v + h*args.nb_v1);
++        const float g    = ((threadgroup const float *) (tg + 2))[h % 4];
++        const float b_h  = tb[0];
++
++        FOR_UNROLL (short r = 0; r < NSG; r++) {
++            const uint i20 = r*32 + sgitg;
++
++            device const float * s_ptr = (device const float *) (s)     + (h*S_v + i20)*S_v;
++            device       float * o_ptr = (device       float *) (s_out) + (h*S_v + i20)*S_v;
++
++            float ls[NSG];
++
++            FOR_UNROLL (short j = 0; j < NSG; j++) {
++                const short is = tx*NSG + j;
++                ls[j] = s_ptr[is];
++            }
++
++            float s_k = 0.0f;
++
++            const float g_exp = exp(g);
++
++            FOR_UNROLL (short j = 0; j < NSG; j++) {
++                const short is = tx*NSG + j;
++                ls[j] *= g_exp;
++
++                s_k += ls[j]*k_ptr[is];
++            }
++
++            s_k = simd_sum(s_k);
++
++            const float d = (v_ptr[i20] - s_k)*b_h;
++
++            float y = 0.0f;
++
++            FOR_UNROLL (short j = 0; j < NSG; j++) {
++                const short is = tx*NSG + j;
++                ls[j] += k_ptr[is]*d;
++
++                y += ls[j]*q_ptr[is];
++            }
++
++            y = simd_sum(y);
++
++            if (tx == 0) {
++                to[i20] = y*scale;
++            }
++
++            FOR_UNROLL (short j = 0; j < NSG; j++) {
++                const short is = tx*NSG + j;
++                o_ptr[is] = ls[j];
++            }
++        }
++    }
++
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++
++    if (sgitg == 0) {
++        // RMS_NORM + MUL (kernel_rms_norm_fuse_impl<float4, 2>)
++        threadgroup const float4 * x = (threadgroup const float4 *) to;
++
++        float sumf = 0.0f;
++        sumf += dot(x[tiisg], x[tiisg]);
++        sumf = simd_sum(sumf);
++        sumf = simd_sum(tiisg == 0 ? sumf : 0.0f);
++
++        const float mean  = sumf/args.ne00;
++        const float scale = 1.0f/sqrt(mean + args.eps_o);
++
++        // the stock kernel computes (x*scale)*f0; here fast math would compute (x*f0)*scale,
++        // so the product by f0 comes after a barrier (dispatch_bench check)
++        tw[tiisg] = x[tiisg]*scale;
++    }
++
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++
++    if (sgitg == 0) {
++        // ... *f0 of the RMS_NORM + MUL kernel
++        tw[tiisg] = tw[tiisg]*((device const float4 *) w)[tiisg];
++    }
++
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++
++    if (sgitg == 0) {
++        // MUL (kernel_bin_fuse _4): the gated output
++        ((device float4 *) dst)[h*(S/4) + tiisg] = tw[tiisg] * tz[tiisg];
++    }
++#undef S_v
++}
++
++typedef decltype(kernel_gdn_step_impl<4>) kernel_gdn_step_t;
++
++template [[host_name("kernel_gdn_step_f32_4")]] kernel kernel_gdn_step_t kernel_gdn_step_impl<4>;
+--- a/src/ggml-metal/ggml-metal-impl.h
++++ b/src/ggml-metal/ggml-metal-impl.h
+@@ -1065,7 +1065,22 @@
+     uint64_t nb83;
+ } ggml_metal_kargs_gated_delta_net;
+ 
++// q4 local addition 0003: the gated delta-net step of one token (GDN_STEP fusion)
+ typedef struct {
++    int32_t  ne00;     // S_v, the row length of the norms (as ggml_metal_kargs_norm.ne00)
++    int32_t  hk;       // q/k heads
++    float    eps_q;    // the q norm's RMS_NORM eps and SCALE
++    float    scale_q;
++    float    eps_k;    // the k norm's
++    float    scale_k;
++    float    eps_o;    // the output norm's RMS_NORM eps
++    uint64_t nb_q1;    // head strides in bytes
++    uint64_t nb_k1;
++    uint64_t nb_v1;
++    uint64_t nb_z1;
++} ggml_metal_kargs_gdn_step;
++
++typedef struct {
+     int32_t  ne00;
+     int32_t  ne01;
+     int32_t  ne02;
+--- a/src/ggml-metal/ggml-metal-device.h
++++ b/src/ggml-metal/ggml-metal-device.h
+@@ -145,6 +145,8 @@
+ // q4 local addition 0002 (third_party/ggml/VENDORED.txt): UNARY(silu) + MUL_MAT in one mat-vec
+ bool                                   ggml_metal_mv_silu_supported                  (const struct ggml_tensor * mm);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_silu   (ggml_metal_library_t lib, const struct ggml_tensor * op);
++bool                                   ggml_metal_gdn_step_enabled                   (void);
++struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_gdn_step      (ggml_metal_library_t lib, const struct ggml_tensor * gdn);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm_id_map0    (ggml_metal_library_t lib, int ne02, int ne20);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm_id_zero    (ggml_metal_library_t lib);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm_id         (ggml_metal_library_t lib, const struct ggml_tensor * op);
+--- a/src/ggml-metal/ggml-metal-device.cpp
++++ b/src/ggml-metal/ggml-metal-device.cpp
+@@ -3170,3 +3170,46 @@
+     return res;
+ }
+ // ---- end of q4 local addition 0002 ------------------------------------------
++
++// ---- q4 local addition 0003: the gated delta-net step of one token -----------
++// (GGML_METAL_FUSION_GDN_STEP, kernel_gdn_step_f32_4 in gated_delta_net.metal)
++
++bool ggml_metal_gdn_step_enabled(void) {
++    static int enabled = -1;
++    if (enabled < 0) {
++        const char * e = getenv("GGML_METAL_GDN_STEP");
++        enabled = !(e && strcmp(e, "0") == 0);
++    }
++    return enabled != 0;
++}
++
++ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_gdn_step(ggml_metal_library_t lib, const ggml_tensor * gdn) {
++    const int ne20 = gdn->src[2]->ne[0]; // S_v
++
++    GGML_ASSERT(ne20 == 128);
++
++    char base[256];
++    char name[256];
++
++    snprintf(base, 256, "kernel_gdn_step_f32_%d", ne20/32);
++    snprintf(name, 256, "%s_ne20=%d", base, ne20);
++
++    ggml_metal_pipeline_with_params res = ggml_metal_library_get_pipeline(lib, name);
++    if (!res.pipeline) {
++        ggml_metal_cv_t cv = ggml_metal_cv_init();
++
++        // the same function constant as kernel_gated_delta_net (its 1/sqrt(S_v) scale)
++        ggml_metal_cv_set_int16(cv, ne20, FC_GATED_DELTA_NET + 0);
++
++        res = ggml_metal_library_compile_pipeline(lib, base, name, cv);
++
++        ggml_metal_cv_free(cv);
++    }
++
++    // q, k, sigmoid(z), norm(o)*w and 4 gate vectors as float4, the head's output, beta
++    res.smem = 4*ne20*sizeof(float) + 4*4*sizeof(float) + ne20*sizeof(float) + 16;
++    res.nsg  = 32;
++
++    return res;
++}
++// ---- end of q4 local addition 0003 ------------------------------------------
+--- a/src/ggml-metal/ggml-metal-fusion.h
++++ b/src/ggml-metal/ggml-metal-fusion.h
+@@ -20,7 +20,8 @@
+ 
+ // the maximum number of nodes that can be fused in a single kernel
+ // (also the maximum length of a packed fusion group during graph optimization)
+-#define GGML_METAL_FUSION_MAX 16
++// (q4 local addition 0003: 16 -> 24, for the 17 nodes of GGML_METAL_FUSION_GDN_STEP with its views)
++#define GGML_METAL_FUSION_MAX 24
+ 
+ typedef enum ggml_metal_fusion_mode {
+     // structural checks for the graph optimizer, which runs before the graph tensors are allocated (weights
+@@ -44,6 +45,7 @@
+     GGML_METAL_FUSION_SSM_CONV_SILU, // SSM_CONV + UNARY (silu)
+     GGML_METAL_FUSION_MUL_MAT_ADD,  // MUL_MAT + ADD (residual added in the few-row MMA store)
+     GGML_METAL_FUSION_SILU_MUL_MV,  // UNARY (silu) + MUL_MAT, one token (q4 local addition 0002)
++    GGML_METAL_FUSION_GDN_STEP,     // q/k norms .. gated output norm of a gated delta-net, one token (q4 local addition 0003)
+ } ggml_metal_fusion_id;
+ 
+ struct ggml_metal_fusion; // defined in ggml-metal-fusion.cpp
+--- a/src/ggml-metal/ggml-metal-fusion.cpp
++++ b/src/ggml-metal/ggml-metal-fusion.cpp
+@@ -331,7 +331,148 @@
+ 
+     return true;
+ }
++
++// q4 local addition 0003: the gated delta-net step of one token, as q4 builds it
++// (src/graph.c, build_deltanet), in one kernel (kernel_gdn_step_f32_4):
++//    0 RMS_NORM(q)  1 SCALE  2 RMS_NORM(k)  3 SCALE  4 ADD(alpha, dt)  5 UNARY softplus
++//    6 MUL(., a)  [RESHAPE: the gate]  7 UNARY sigmoid(beta)  8 GATED_DELTA_NET
++//    [VIEW: the state]  9 CPY(state -> cache)  [VIEW: the attention output]
++//   10 RMS_NORM  11 MUL(., w)  12 UNARY sigmoid(z)  13 MUL
++// Outputs: the gated output (13) and the cache (9, written through as in GDN_CACHE).
++static bool ggml_metal_fusion_check_gdn_step(
++        const ggml_metal_fusion       * fusion,
++        const ggml_tensor * const     * nodes,
++        const ggml_cgraph             * gf,
++        const int                     * node_idxs,
++              int                       idx,
++              ggml_metal_fusion_mode    mode) {
++    if (!ggml_metal_gdn_step_enabled()) {
++        return false;
++    }
++
++    const ggml_tensor * nq  = nodes[0];
++    const ggml_tensor * sq  = nodes[1];
++    const ggml_tensor * nk  = nodes[2];
++    const ggml_tensor * sk  = nodes[3];
++    const ggml_tensor * add = nodes[4];
++    const ggml_tensor * sp  = nodes[5];
++    const ggml_tensor * gm  = nodes[6];
++    const ggml_tensor * sb  = nodes[7];
++    const ggml_tensor * gdn = nodes[8];
++    const ggml_tensor * no  = nodes[10];
++    const ggml_tensor * mw  = nodes[11];
++    const ggml_tensor * sz  = nodes[12];
++    const ggml_tensor * out = nodes[13];
+ 
++    if (ggml_get_unary_op(sp) != GGML_UNARY_OP_SOFTPLUS ||
++        ggml_get_unary_op(sb) != GGML_UNARY_OP_SIGMOID ||
++        ggml_get_unary_op(sz) != GGML_UNARY_OP_SIGMOID) {
++        return false;
++    }
++
++    // the dataflow
++    const ggml_tensor * gr = gdn->src[3]; // the gate, reshaped
++    const ggml_tensor * ov = no->src[0];  // the attention output
++    if (sq->src[0] != nq || sk->src[0] != nk || sp->src[0] != add || gm->src[0] != sp ||
++        gdn->src[0] != sq || gdn->src[1] != sk || gdn->src[4] != sb ||
++        gr == nullptr || gr->op != GGML_OP_RESHAPE || gr->src[0] != gm ||
++        ov->op != GGML_OP_VIEW || ov->view_src != gdn || ov->view_offs != 0 ||
++        mw->src[0] != no || out->src[0] != mw || out->src[1] != sz) {
++        return false;
++    }
++
++    // no replay, one state snapshot; the scales without a bias (the norm kernel applies the scale only)
++    if (gdn->src[6] != nullptr || ggml_get_op_params_i32(gdn, 0) != 1 ||
++        ggml_get_op_params_f32(sq, 1) != 0.0f || ggml_get_op_params_f32(sk, 1) != 0.0f) {
++        return false;
++    }
++
++    const ggml_tensor * q     = nq->src[0];
++    const ggml_tensor * k     = nk->src[0];
++    const ggml_tensor * v     = gdn->src[2];
++    const ggml_tensor * s0    = gdn->src[5];
++    const ggml_tensor * alpha = add->src[0];
++    const ggml_tensor * dt    = add->src[1];
++    const ggml_tensor * a     = gm->src[1];
++    const ggml_tensor * beta  = sb->src[0];
++    const ggml_tensor * w     = mw->src[1];
++    const ggml_tensor * z     = sz->src[0];
++
++    const ggml_tensor * f32s[] = { q, k, v, s0, alpha, dt, a, beta, w, z, nq, sq, nk, sk, add, sp, gm, sb, gdn, no, mw, sz, out };
++    for (const ggml_tensor * t : f32s) {
++        if (t->type != GGML_TYPE_F32) {
++            return false;
++        }
++    }
++
++    // one token of one sequence, rows of 128, a scalar gate
++    const int64_t S  = v->ne[0];
++    const int64_t Hv = v->ne[1];
++    const int64_t Hk = q->ne[1];
++    const int64_t sh_s  [4] = { S, Hv, 1, 1 };
++    const int64_t sh_k  [4] = { S, Hk, 1, 1 };
++    const int64_t sh_g  [4] = { 1, Hv, 1, 1 };
++    const int64_t sh_h  [4] = { Hv, 1, 1, 1 };
++    const int64_t sh_w  [4] = { S, 1, 1, 1 };
++    auto shape = [](const ggml_tensor * t, const int64_t * ne) {
++        return t->ne[0] == ne[0] && t->ne[1] == ne[1] && t->ne[2] == ne[2] && t->ne[3] == ne[3];
++    };
++    if (S != 128 || Hk <= 0 || Hv % Hk != 0 || Hv % 4 != 0 ||
++        !shape(v, sh_s) || !shape(q, sh_k) || !shape(k, sh_k) || !shape(nq, sh_k) || !shape(nk, sh_k) ||
++        !shape(gr, sh_g) || !shape(beta, sh_g) ||
++        !shape(alpha, sh_h) || !shape(dt, sh_h) || !shape(a, sh_h) || !shape(add, sh_h) ||
++        !shape(ov, sh_s) || !shape(no, sh_s) || !shape(w, sh_w) || !shape(z, sh_s) || !shape(out, sh_s)) {
++        return false;
++    }
++
++    // layouts the kernel reads with: rows contiguous, float4 rows at 16-byte strides
++    const ggml_tensor * rows4[] = { q, k, z };
++    for (const ggml_tensor * t : rows4) {
++        if (t->nb[0] != sizeof(float) || t->nb[1] % 16 != 0) {
++            return false;
++        }
++    }
++    if (v->nb[0] != sizeof(float) || beta->nb[1] != sizeof(float) ||
++        !ggml_is_contiguous(alpha) || !ggml_is_contiguous(dt) || !ggml_is_contiguous(a) ||
++        !ggml_is_contiguous(w) || !ggml_is_contiguous(ov) || !ggml_is_contiguous(out) ||
++        !ggml_is_contiguous(s0) || s0->ne[0] != S || s0->ne[1] != S || s0->ne[2] != Hv) {
++        return false;
++    }
++
++    // the state write-through: the conditions of GDN_CACHE
++    if (!ggml_metal_fusion_check_gdn_cache(fusion, nodes + 8, gf, node_idxs, idx + 8, mode)) {
++        return false;
++    }
++
++    // the views between the nodes are the ones listed in the pattern, and every
++    // intermediate is read only inside it
++    const int raw_start = node_idxs[idx];
++    const int raw_count = node_idxs[idx + 13] - raw_start + 1;
++    if (raw_count != (int) fusion->ops_all.size()) {
++        return false;
++    }
++    int raw_idxs[GGML_METAL_FUSION_MAX];
++    for (int i = 0; i < raw_count; i++) {
++        raw_idxs[i] = raw_start + i;
++    }
++    const int outputs[2] = { node_idxs[idx + 13], node_idxs[idx + 9] };
++    if (!ggml_can_fuse_subgraph_ext(gf, raw_idxs, raw_count, fusion->ops_all.data(), outputs, 2)) {
++        return false;
++    }
++
++    if (mode == GGML_METAL_FUSION_FULL) {
++        // float4 loads and stores need 16-byte aligned bases
++        const ggml_tensor * al[] = { q, k, z, alpha, dt, a, w, out };
++        for (const ggml_tensor * t : al) {
++            if (t->data == nullptr || ((uintptr_t) t->data) % 16 != 0) {
++                return false;
++            }
++        }
++    }
++
++    return true;
++}
++
+ // MUL + SIN + SQR + MUL + ADD (snake activation)
+ static bool ggml_metal_fusion_check_snake(
+         const ggml_metal_fusion       * fusion,
+@@ -912,6 +1053,12 @@
+ 
+ static const std::vector<ggml_op> ops_mul_mat_add = { GGML_OP_MUL_MAT, GGML_OP_ADD };
+ static const std::vector<ggml_op> ops_silu_mul_mv = { GGML_OP_UNARY, GGML_OP_MUL_MAT };
++static const std::vector<ggml_op> ops_gdn_step = {
++    GGML_OP_RMS_NORM, GGML_OP_SCALE, GGML_OP_RMS_NORM, GGML_OP_SCALE,
++    GGML_OP_ADD, GGML_OP_UNARY, GGML_OP_MUL, GGML_OP_RESHAPE, GGML_OP_UNARY,
++    GGML_OP_GATED_DELTA_NET, GGML_OP_VIEW, GGML_OP_CPY, GGML_OP_VIEW,
++    GGML_OP_RMS_NORM, GGML_OP_MUL, GGML_OP_UNARY, GGML_OP_MUL
++};
+ 
+ static const std::vector<ggml_metal_fusion> ggml_metal_fusions = {
+     { GGML_METAL_FUSION_NORM_MUL,     ops_norm_mul,         {}, false, ggml_metal_fusion_check_norm },
+@@ -964,6 +1111,8 @@
+     { GGML_METAL_FUSION_MUL_MAT_ADD, ops_mul_mat_add, {}, false, ggml_metal_fusion_check_mul_mat_add },
+ 
+     { GGML_METAL_FUSION_SILU_MUL_MV, ops_silu_mul_mv, {}, true, ggml_metal_fusion_check_silu_mul_mv },
++
++    { GGML_METAL_FUSION_GDN_STEP, ops_gdn_step, {9}, true, ggml_metal_fusion_check_gdn_step },
+ };
+ 
+ // ---- alloc deps -----------------------------------------------------------
+@@ -1372,6 +1521,12 @@
+         int len = 1;
+         const ggml_metal_fusion * fusion = ggml_metal_fusion_next(gf, idxs, n_idxs, i_f, GGML_METAL_FUSION_STRUCTURAL, &len);
+         if (!fusion || total + len > GGML_METAL_FUSION_MAX) {
++            break;
++        }
++        // q4 local addition 0003: stop before a pattern whose raw span (views included) would
++        // not fit, rather than cutting it below: a cut group lets the reorder put other nodes
++        // between its last nodes, and the encoder then no longer sees the pattern
++        if (idxs[i_f + len - 1] - idx + 1 > GGML_METAL_FUSION_MAX) {
+             break;
+         }
+ 
+--- a/src/ggml-metal/ggml-metal-ops.cpp
++++ b/src/ggml-metal/ggml-metal-ops.cpp
+@@ -4863,6 +4863,75 @@
+     ggml_metal_encoder_dispatch_threadgroups(enc, ngrp, 1, ne03, nth, 1, 1);
+ 
+     return 1;
++}
++
++// q4 local addition 0003: the gated delta-net step of one token in one kernel
++// (GGML_METAL_FUSION_GDN_STEP; the nodes are listed at ggml_metal_fusion_check_gdn_step)
++static int ggml_metal_op_gdn_step(ggml_metal_op_t ctx, int idx) {
++    const ggml_tensor * nq  = ctx->node(idx + 0);
++    const ggml_tensor * sq  = ctx->node(idx + 1);
++    const ggml_tensor * nk  = ctx->node(idx + 2);
++    const ggml_tensor * sk  = ctx->node(idx + 3);
++    const ggml_tensor * add = ctx->node(idx + 4);
++    const ggml_tensor * gm  = ctx->node(idx + 6);
++    const ggml_tensor * sb  = ctx->node(idx + 7);
++    const ggml_tensor * gdn = ctx->node(idx + 8);
++    const ggml_tensor * cpy = ctx->node(idx + 9);
++    const ggml_tensor * no  = ctx->node(idx + 10);
++    const ggml_tensor * mw  = ctx->node(idx + 11);
++    const ggml_tensor * sz  = ctx->node(idx + 12);
++    const ggml_tensor * out = ctx->node(idx + 13);
++
++    GGML_ASSERT(gdn->op == GGML_OP_GATED_DELTA_NET && cpy->op == GGML_OP_CPY && out->op == GGML_OP_MUL);
++
++    ggml_metal_library_t lib = ctx->lib;
++    ggml_metal_encoder_t enc = ctx->enc;
++
++    auto pipeline = ggml_metal_library_get_pipeline_gdn_step(lib, gdn);
++
++    GGML_ASSERT(ggml_metal_pipeline_max_theads_per_threadgroup(pipeline) >= 32*pipeline.nsg);
++
++    const ggml_tensor * q = nq->src[0];
++    const ggml_tensor * k = nk->src[0];
++    const ggml_tensor * v = gdn->src[2];
++    const ggml_tensor * z = sz->src[0];
++
++    ggml_metal_kargs_gdn_step args = {
++        /*.ne00    =*/ (int32_t) q->ne[0],
++        /*.hk      =*/ (int32_t) q->ne[1],
++        /*.eps_q   =*/ ggml_get_op_params_f32(nq, 0),
++        /*.scale_q =*/ ggml_get_op_params_f32(sq, 0),
++        /*.eps_k   =*/ ggml_get_op_params_f32(nk, 0),
++        /*.scale_k =*/ ggml_get_op_params_f32(sk, 0),
++        /*.eps_o   =*/ ggml_get_op_params_f32(no, 0),
++        /*.nb_q1   =*/ q->nb[1],
++        /*.nb_k1   =*/ k->nb[1],
++        /*.nb_v1   =*/ v->nb[1],
++        /*.nb_z1   =*/ z->nb[1],
++    };
++
++    int ida = 0;
++
++    ggml_metal_encoder_set_pipeline(enc, pipeline);
++    ggml_metal_encoder_set_bytes   (enc, &args, sizeof(args),                   ida++);
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(q),           ida++);
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(k),           ida++);
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(v),           ida++);
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(add->src[0]), ida++); // alpha
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(add->src[1]), ida++); // dt
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(gm->src[1]),  ida++); // a
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(sb->src[0]),  ida++); // beta
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(gdn->src[5]), ida++); // state in
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(cpy->src[1]), ida++); // state out: the cache
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(mw->src[1]),  ida++); // w
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(z),           ida++);
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(out),         ida++);
++
++    ggml_metal_encoder_set_threadgroup_memory_size(enc, pipeline.smem, 0);
++
++    ggml_metal_encoder_dispatch_threadgroups(enc, v->ne[1], 1, 1, 32, pipeline.nsg, 1);
++
++    return 14;
+ }
+ 
+ int ggml_metal_op_norm(ggml_metal_op_t ctx, int idx) {
+@@ -4873,6 +4942,17 @@
+ 
+     const bool use_fusion = ctx->use_fusion();
+ 
++    // q4 local addition 0003: a q norm that opens a gated delta-net step of one token
++    if (use_fusion && op->op == GGML_OP_RMS_NORM) {
++        int n = 1;
++        const ggml_metal_fusion * fusion = ctx->can_fuse(idx, GGML_METAL_FUSION_FULL, &n);
++        if (fusion && ggml_metal_fusion_get_id(fusion) == GGML_METAL_FUSION_GDN_STEP) {
++            GGML_ASSERT(n == 14);
++            ctx->count_fusions(fusion);
++            return ggml_metal_op_gdn_step(ctx, idx);
++        }
++    }
++
+     const int debug_fusion = ggml_metal_fusion_info_debug(ctx->finfo);
+ 
+     GGML_TENSOR_LOCALS( int32_t, ne0, op->src[0], ne);

@@ -1,0 +1,55 @@
+--- a/src/ggml-metal/ggml-metal-device.cpp	2026-12-06 07:01:53
++++ b/src/ggml-metal/ggml-metal-device.cpp	2026-12-06 06:55:26
+@@ -1087,11 +1087,12 @@
+ 
+ // Measured on an M2 Max (38-core GPU) as the latency of one mat-vec in a
+ // dependency chain, the way a decode step meets it (q4: tools/dispatch_bench mv,
+-// docs/OPTIMIZATIONS.md). Stock: Q5_K 1 row x 2 simdgroups, Q8_0 2 x 4.
++// docs/OPTIMIZATIONS.md). Stock: Q5_K 1 row x 2 simdgroups, Q8_0 2 x 4, Q6_K 2 x 2.
+ static const ggml_metal_mv_tune_entry ggml_metal_mv_tune_table[] = {
+     { GGML_TYPE_Q5_K,  256, true,  1, 2 }, // 256->8192:         22.6 -> 12.1 us
+     { GGML_TYPE_Q5_K,  512, true,  4, 2 }, // 8 experts 512->2048: 54.3 -> 29.9 us
+     { GGML_TYPE_Q8_0,  256, false, 4, 1 }, // 256->8192:         20.5 -> 11.3 us
++    { GGML_TYPE_Q6_K,  512, false, 8, 2 }, // 8 experts 512->2048: 31.9 -> 28.0 us (addition 0012)
+     { GGML_TYPE_COUNT, 0,   false, 0, 0 }, // end
+ };
+ 
+@@ -1196,6 +1197,18 @@
+         return "_r4";
+     }
+ 
++    // q4 local addition 0012: the stock Q6_K kernel with other rows per simdgroup and
++    // simdgroups per threadgroup
++    if (type == GGML_TYPE_Q6_K && !e->pack) {
++        const char * suffix = e->nr0 == 2 ? "" : e->nr0 == 4 ? "_n4" : e->nr0 == 8 ? "_n8" : nullptr;
++        if (suffix == nullptr || ne00 % 256 != 0 || ne01 % (e->nr0*e->nsg) != 0) {
++            return "";
++        }
++        nsg = e->nsg;
++        nr0 = e->nr0;
++        return suffix;
++    }
++
+     return "";
+ }
+ // ---- end of q4 local addition ------------------------------------------------
+--- a/src/ggml-metal/kernels/mul_mv.metal	2026-12-06 07:01:53
++++ b/src/ggml-metal/kernels/mul_mv.metal	2026-12-06 06:52:04
+@@ -3730,6 +3730,17 @@
+ template [[host_name("kernel_mul_mv_id_q5_K_f32_p4")]] kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_q5_K_f32_pack_impl<4>>>;
+ // ---- end of q4 local addition ------------------------------------------------
+ 
++// ---- q4 local addition 0012 (third_party/ggml/VENDORED.txt) --------------------
++// the stock Q6_K kernel with 4 and 8 rows per simdgroup (stock: 2). A row's sum is the same
++// code on the same values, whichever rows share its simdgroup. With rows of 512 values a
++// lane makes one pass per row, so more rows per simdgroup means fewer simdgroups to start
++Q4_MV_KERNEL(kernel_mul_mv_q6_K_f32_n4, kernel_mul_mv_q6_K_f32_impl, 4)
++Q4_MV_KERNEL(kernel_mul_mv_q6_K_f32_n8, kernel_mul_mv_q6_K_f32_impl, 8)
++
++template [[host_name("kernel_mul_mv_id_q6_K_f32_n4")]] kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_q6_K_f32_impl<4>>>;
++template [[host_name("kernel_mul_mv_id_q6_K_f32_n8")]] kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_q6_K_f32_impl<8>>>;
++// ---- end of q4 local addition 0012 ------------------------------------------
++
+ // ---- q4 local addition 0002, recorded in third_party/ggml/VENDORED.txt ------
+ // UNARY(silu) + MUL_MAT for one token, in the Q8_0 _r4 shape of 0001 (rows of
+ // at most 256 values: the decode mat-vecs of the hyper-connection up

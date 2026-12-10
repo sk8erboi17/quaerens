@@ -1,0 +1,167 @@
+Measurement aid for docs/OPTIMIZATIONS.md ("GPU times in place", "The GPU's idle time between
+steps"). Not part of the build and not one of third_party/ggml/patches: apply it from
+third_party/ggml with `patch -p1` (on top of patches 0001-0010), run `make ggml`, measure with
+tools/cb_times.py, then revert it with `patch -R -p1` and rebuild.
+
+GGML_METAL_CHUNK_DEBUG=N   a line "CB n_nodes i0 i1 start_us end_us" on stderr per command
+                           buffer, and at exit the lines "EV ..." that `cb_times.py ERR timeline`
+                           reads: when the host woke up, entered the graph compute, committed
+                           each command buffer, and when the GPU started and ended it.
+                           N > 0 puts N nodes in every command buffer (N = 1: one kernel each);
+                           N = 0 keeps the sizes of the build (patch 0009, GGML_METAL_CB_RAMP)
+GGML_METAL_CHUNK_NODES=1   with it, a line "NODE i op name src0" per node of every graph (6.6 ms of
+                           host time per decode step: only with N > 0, for the kernels' own times)
+GGML_METAL_CHUNK_ALT=1     with N = 0: every other graph is computed as with GGML_METAL_CB_RAMP=0,
+                           so one run holds both and `timeline` compares adjacent decode steps
+
+--- a/src/ggml-metal/ggml-metal-context.m
++++ b/src/ggml-metal/ggml-metal-context.m
+@@ -257,13 +257,65 @@
+ 
+ const char * ggml_metal_get_name(ggml_metal_t ctx) {
+     return ctx->name;
++}
++
++// measurement only (tools/metal_cb_timing.diff): host and GPU times of a graph's command buffers, kept in memory
++// and written at exit as "EV kind a b c t0 t1 t2 t3" (microseconds on the clock of the GPU timestamps)
++#include <mach/mach_time.h>
++#include <stdatomic.h>
++
++typedef struct { char k; int a, b, c; double t[4]; } ggml_metal_dbg_ev;
++
++#define GGML_METAL_DBG_EV_MAX (1 << 20)
++
++static ggml_metal_dbg_ev * g_dbg_ev   = NULL;
++static atomic_int          g_dbg_ev_n = 0;
++static int                 g_dbg_on   = -1;
++
++static double ggml_metal_dbg_now(void) {
++    static mach_timebase_info_data_t tb;
++    if (tb.denom == 0) {
++        mach_timebase_info(&tb);
++    }
++    return (double) mach_absolute_time()*tb.numer/tb.denom/1e3;
++}
++
++static void ggml_metal_dbg_dump(void) {
++    const int n = MIN(atomic_load(&g_dbg_ev_n), GGML_METAL_DBG_EV_MAX);
++    for (int i = 0; i < n; i++) {
++        const ggml_metal_dbg_ev * e = &g_dbg_ev[i];
++        fprintf(stderr, "EV %c %d %d %d %.2f %.2f %.2f %.2f\n", e->k, e->a, e->b, e->c, e->t[0], e->t[1], e->t[2], e->t[3]);
++    }
++}
++
++static bool ggml_metal_dbg_enabled(void) {
++    if (g_dbg_on < 0) {
++        g_dbg_on = getenv("GGML_METAL_CHUNK_DEBUG") != NULL;
++        if (g_dbg_on) {
++            g_dbg_ev = calloc(GGML_METAL_DBG_EV_MAX, sizeof(ggml_metal_dbg_ev));
++            atexit(ggml_metal_dbg_dump);
++        }
++    }
++    return g_dbg_on > 0;
++}
++
++static void ggml_metal_dbg(char k, int a, int b, int c, double t0, double t1, double t2, double t3) {
++    if (!ggml_metal_dbg_enabled()) {
++        return;
++    }
++    const int i = atomic_fetch_add(&g_dbg_ev_n, 1);
++    if (i < GGML_METAL_DBG_EV_MAX) {
++        g_dbg_ev[i] = (ggml_metal_dbg_ev) { k, a, b, c, { t0, t1, t2, t3 } };
++    }
+ }
+ 
+ void ggml_metal_synchronize(ggml_metal_t ctx) {
+     // wait for any backend operations to finish
+     if (ctx->cmd_buf_last) {
++        const double t_wait = ggml_metal_dbg_now();   // measurement only
+         [ctx->cmd_buf_last waitUntilCompleted];
+         ctx->cmd_buf_last = nil;
++        ggml_metal_dbg('W', 0, 0, 0, t_wait, ggml_metal_dbg_now(), 0, 0);
+     }
+ 
+     // check status of all command buffers
+@@ -495,6 +547,16 @@
+     // number of threads in addition to the main thread
+     const int n_cb = ctx->n_cb;
+ 
++    // measurement only (tools/metal_cb_timing.diff): GGML_METAL_CHUNK_ALT=1 turns use_cb_ramp off in every other graph
++    static int g_dbg_alt = -1;
++    static int g_dbg_graphs = 0;
++    if (g_dbg_alt < 0) {
++        g_dbg_alt = getenv("GGML_METAL_CHUNK_DEBUG") != NULL && getenv("GGML_METAL_CHUNK_ALT") != NULL;
++    }
++    const bool dbg_cb_ramp = g_dbg_alt ? (g_dbg_graphs++ % 2 == 0) : ctx->use_cb_ramp;
++
++    const double t_dbg_enter = ggml_metal_dbg_now();
++
+     // keep the memory wired
+     ggml_metal_device_rsets_keep_alive(ctx->dev);
+ 
+@@ -515,7 +577,7 @@
+         // the chunks of the default path below do not use these boundaries, and finding them takes about 50 us of a
+         // decode step in which the GPU has nothing to run: with use_cb_ramp they are found only for the path that
+         // reads them (capture_compute == 1 is the capture of this graph, as use_capture below)
+-        if (!(ctx->use_cb_ramp && n_cb == 1 && ctx->abort_callback == NULL && ctx->capture_compute != 1)) {
++        if (!(dbg_cb_ramp && n_cb == 1 && ctx->abort_callback == NULL && ctx->capture_compute != 1)) {
+             const int n_rest   = gf->n_nodes - MIN(n_main, gf->n_nodes);
+             const int n_per_cb = n_cb > 0 ? (n_rest + n_cb - 1) / n_cb : 0;
+ 
+@@ -584,9 +646,26 @@
+             // than the host takes to encode it, so the host stays ahead of it
+             const int n_nodes_chunk_max = 256;
+ 
+-            int n_nodes_chunk = ctx->use_cb_ramp ? 32 : n_nodes_chunk_max;
++            int n_nodes_chunk = dbg_cb_ramp ? 32 : n_nodes_chunk_max;
++
++            // measurement only (tools/metal_cb_timing.diff): N > 0 nodes in every chunk, the node list, the times
++            const char * e_chunk = getenv("GGML_METAL_CHUNK_DEBUG");
++            const int n_dbg_chunk = e_chunk ? atoi(e_chunk) : 0;
++            if (n_dbg_chunk > 0) {
++                n_nodes_chunk = n_dbg_chunk;
++            }
++            if (e_chunk && getenv("GGML_METAL_CHUNK_NODES")) {
++                for (int i = 0; i < gf->n_nodes; i++) {
++                    const struct ggml_tensor * t = gf->nodes[i];
++                    fprintf(stderr, "NODE %d %s %s %s\n", i, ggml_op_name(t->op), t->name[0] ? t->name : "-",
++                            t->src[0] && t->src[0]->name[0] ? t->src[0]->name : "-");
++                }
++            }
++            ggml_metal_dbg('E', gf->n_nodes, 0, 0, t_dbg_enter, ggml_metal_dbg_now(), 0, 0);
+ 
+             for (int i0 = 0; i0 < gf->n_nodes; ) {
++                const double t_dbg_c0 = ggml_metal_dbg_now();   // measurement only
++
+                 // a fusion cannot span two command buffers, so a chunk ends at the end of a fusable group
+                 int i1 = i0;
+                 while (i1 < MIN(i0 + n_nodes_chunk, gf->n_nodes)) {
+@@ -611,8 +690,19 @@
+                 }
+ 
+                 ggml_metal_op_free(ctx_op);
++
++                if (e_chunk) {   // measurement only
++                    const int a0 = i0, a1 = i1, nn = gf->n_nodes;
++                    [cmd_buf addCompletedHandler:^(id<MTLCommandBuffer> cb) {
++                        ggml_metal_dbg('G', nn, a0, a1, cb.GPUStartTime*1e6, cb.GPUEndTime*1e6, cb.kernelStartTime*1e6, cb.kernelEndTime*1e6);
++                        fprintf(stderr, "CB %d %d %d %.2f %.2f\n", nn, a0, a1, cb.GPUStartTime*1e6, cb.GPUEndTime*1e6);
++                    }];
++                }
++                const double t_dbg_c1 = ggml_metal_dbg_now();   // measurement only
+ 
+                 [cmd_buf commit];
++
++                ggml_metal_dbg('C', gf->n_nodes, i0, i1, t_dbg_c0, t_dbg_c1, ggml_metal_dbg_now(), 0);
+ 
+                 // checked and released by ggml_metal_synchronize
+                 [ctx->cmd_bufs_ext addObject:cmd_buf];
+@@ -621,7 +711,7 @@
+ 
+                 i0 = i1;
+ 
+-                n_nodes_chunk = MIN(2*n_nodes_chunk, n_nodes_chunk_max);
++                n_nodes_chunk = n_dbg_chunk > 0 ? n_dbg_chunk : MIN(2*n_nodes_chunk, n_nodes_chunk_max);
+             }
+ 
+             return GGML_STATUS_SUCCESS;

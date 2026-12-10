@@ -1,0 +1,17 @@
+The design packs of the agent's design tools (docs/AGENT.md, "Design").
+
+Source: DStudio (Giuseppe Perrotta, BSD 3-Clause), the directories
+extension/design-systems and extension/craft at commit
+55a8859f70640e7b3e1e56c2938fdee9947fd099 (2026-11-26), copied unchanged on
+2026-12-09.
+
+  design-systems/<id>/   25 original visual systems: DESIGN.md (the thesis,
+                         composition, tokens, components, states, what to
+                         avoid, acceptance), tokens.css, components.html,
+                         assets/preview.js, references/recipes.md
+  craft/<id>/            8 guides that apply to every system: CRAFT.md, and
+                         references/design-plan.md for state-coverage
+
+The texts name the tools design_system, pack_file and craft, which q4 offers
+under those names, so they are used as they are. To update them, copy the two
+directories again from DStudio and change the commit above.

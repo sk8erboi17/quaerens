@@ -1,0 +1,18 @@
+Raise the line and paste limit from 1 MiB to 64 MiB.
+
+LINENOISE_MAX_LINE bounds the edited line and one bracketed paste. A paste
+over it is dropped with a beep, so a long document pasted at the prompt of
+q4's agent or chat was lost. The buffer is still allocated on demand; the
+new bound is far above what a model context can hold.
+
+--- a/linenoise.c
++++ b/linenoise.c
+@@ -119,7 +119,7 @@
+ #include "linenoise.h"
+ 
+ #define LINENOISE_DEFAULT_HISTORY_MAX_LEN 100
+-#define LINENOISE_MAX_LINE (1024*1024)      // That will get dynamically allocated
++#define LINENOISE_MAX_LINE (64*1024*1024)   // That will get dynamically allocated
+ #define LINENOISE_INITIAL_BUFLEN 4096
+ #define PASTE_FOLD_THRESHOLD 200            // Min bytes to fold a single-line paste.
+ #define PASTE_FOLD_CONTEXT 8                // Context chars kept around generic folds.

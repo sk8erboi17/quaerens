@@ -1,0 +1,401 @@
+--- a/src/ggml-metal/ggml-metal-device.cpp
++++ b/src/ggml-metal/ggml-metal-device.cpp
+@@ -3306,3 +3306,48 @@
+     return res;
+ }
+ // ---- end of q4 local addition 0006 ------------------------------------------
++
++// ---- q4 local addition 0007: the convolution step of one token ----------------
++// (GGML_METAL_FUSION_SSM_CONV_STEP, kernel_ssm_conv_step_f32_4 and _f32 in ssm.metal)
++
++// GGML_METAL_CONV_STEP=0 leaves CONCAT, CPY and SSM_CONV + silu to their own kernels
++bool ggml_metal_conv_step_enabled(void) {
++    static int enabled = -1;
++    if (enabled < 0) {
++        const char * e = getenv("GGML_METAL_CONV_STEP");
++        enabled = e == nullptr || atoi(e) != 0;
++    }
++    return enabled != 0;
++}
++
++// nc = 4: the float4 kernel; any other nc: the scalar one, as the stock SSM_CONV chooses
++ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_ssm_conv_step(ggml_metal_library_t lib, int32_t nc) {
++    if (nc == 4) {
++        const char * base = "kernel_ssm_conv_step_f32_4";
++
++        ggml_metal_pipeline_with_params res = ggml_metal_library_get_pipeline(lib, base);
++        if (!res.pipeline) {
++            res = ggml_metal_library_compile_pipeline(lib, base, base, nullptr);
++        }
++
++        return res;
++    }
++
++    const char * base = "kernel_ssm_conv_step_f32";
++
++    char name[256];
++    snprintf(name, 256, "%s_nc=%d", base, nc);
++
++    ggml_metal_pipeline_with_params res = ggml_metal_library_get_pipeline(lib, name);
++    if (!res.pipeline) {
++        ggml_metal_cv_t cv = ggml_metal_cv_init();
++        ggml_metal_cv_set_int32(cv, nc, FC_SSM_CONV + 3);
++
++        res = ggml_metal_library_compile_pipeline(lib, base, name, cv);
++
++        ggml_metal_cv_free(cv);
++    }
++
++    return res;
++}
++// ---- end of q4 local addition 0007 ------------------------------------------
+--- a/src/ggml-metal/ggml-metal-device.h
++++ b/src/ggml-metal/ggml-metal-device.h
+@@ -154,6 +154,9 @@
+ // q4 local addition 0006: the tail of one token's MoE block with the hyper-connection combine (GGML_METAL_FUSION_MOE_TAIL)
+ bool                                   ggml_metal_moe_tail_enabled                   (void);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_moe_tail      (ggml_metal_library_t lib, int n_embd);
++// q4 local addition 0007: the causal convolution of one token, nc taps (GGML_METAL_FUSION_SSM_CONV_STEP)
++bool                                   ggml_metal_conv_step_enabled                  (void);
++struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_ssm_conv_step (ggml_metal_library_t lib, int32_t nc);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm_id_map0    (ggml_metal_library_t lib, int ne02, int ne20);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm_id_zero    (ggml_metal_library_t lib);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm_id         (ggml_metal_library_t lib, const struct ggml_tensor * op);
+--- a/src/ggml-metal/ggml-metal-fusion.cpp
++++ b/src/ggml-metal/ggml-metal-fusion.cpp
+@@ -190,9 +190,127 @@
+     }
+ 
+     if (conv->type != GGML_TYPE_F32 || un->type != GGML_TYPE_F32 || !ggml_is_contiguous_rows(un)) {
++        return false;
++    }
++
++    return true;
++}
++
++// q4 local addition 0007: the causal convolution of one token, as q4 builds it (src/graph.c:
++// build_deltanet, 4 taps; the dilated one of the n-gram embedding, 10 taps), in one kernel
++// (kernel_ssm_conv_step_f32_4 for 4 taps, kernel_ssm_conv_step_f32 for a number of taps
++// that the stock scalar kernel serves):
++//    0 CONCAT(cache [nc - 1, n_ch], new column [1, n_ch]; dim 0)  [VIEW: its columns 1..nc - 1]
++//    1 CPY(that view -> cache)  2 SSM_CONV(., weights [nc, n_ch])  3 UNARY silu
++// Outputs: the convolution (3) and the cache (1). The CONCAT output is not written.
++static bool ggml_metal_fusion_check_ssm_conv_step(
++        const ggml_metal_fusion       * fusion,
++        const ggml_tensor * const     * nodes,
++        const ggml_cgraph             * gf,
++        const int                     * node_idxs,
++              int                       idx,
++              ggml_metal_fusion_mode    mode) {
++    if (!ggml_metal_conv_step_enabled()) {
++        return false;
++    }
++
++    const ggml_tensor * cat  = nodes[0];
++    const ggml_tensor * cpy  = nodes[1];
++    const ggml_tensor * conv = nodes[2];
++    const ggml_tensor * un   = nodes[3];
++
++    if (cat->op != GGML_OP_CONCAT || cpy->op != GGML_OP_CPY || conv->op != GGML_OP_SSM_CONV || un->op != GGML_OP_UNARY) {
++        return false;
++    }
++
++    if (ggml_get_op_params_i32(cat, 0) != 0 || ggml_get_unary_op(un) != GGML_UNARY_OP_SILU) {
++        return false;
++    }
++
++    const ggml_tensor * cache = cat->src[0];  // the last nc - 1 columns
++    const ggml_tensor * x     = cat->src[1];  // the new column
++    const ggml_tensor * view  = cpy->src[0];  // columns 1..nc - 1 of the CONCAT output
++    const ggml_tensor * c     = conv->src[1]; // the weights
++
++    // the dataflow
++    if (cache == nullptr || x == nullptr || view == nullptr || c == nullptr ||
++        view->op != GGML_OP_VIEW || view->view_src != cat || view->view_offs != sizeof(float) ||
++        cpy->src[1] != cache || conv->src[0] != cat || un->src[0] != conv || un->src[1] != nullptr) {
++        return false;
++    }
++
++    const ggml_tensor * f32s[] = { cache, x, c, cat, view, cpy, conv, un };
++    for (const ggml_tensor * t : f32s) {
++        if (t->type != GGML_TYPE_F32) {
++            return false;
++        }
++    }
++
++    // one token of one sequence; 4 taps (the float4 kernel) or a number of taps that the
++    // stock SSM_CONV gives to its scalar kernel
++    const int64_t nc   = c->ne[0];
++    const int64_t n_ch = cat->ne[1];
++    if (nc < 2 || nc > 32 || (nc != 4 && nc % 4 == 0)) {
++        return false;
++    }
++    const int64_t sh_s[4] = { nc - 1, n_ch, 1, 1 };
++    const int64_t sh_x[4] = { 1, n_ch, 1, 1 };
++    const int64_t sh_c[4] = { nc, n_ch, 1, 1 };
++    const int64_t sh_y[4] = { n_ch, 1, 1, 1 };
++    auto shape = [](const ggml_tensor * t, const int64_t * ne) {
++        return t->ne[0] == ne[0] && t->ne[1] == ne[1] && t->ne[2] == ne[2] && t->ne[3] == ne[3];
++    };
++    if (n_ch <= 0 || n_ch > (1 << 30) ||
++        !shape(cache, sh_s) || !shape(x, sh_x) || !shape(cat, sh_c) || !shape(view, sh_s) ||
++        !shape(c, sh_c) || !shape(conv, sh_y) || !shape(un, sh_y)) {
+         return false;
+     }
+ 
++    // layouts the kernel reads with: one channel per row
++    if (cache->nb[0] != sizeof(float) || cache->nb[1] != (size_t) (nc - 1)*sizeof(float) ||
++        view->nb[0] != sizeof(float) || view->nb[1] != cat->nb[1] ||
++        c->nb[0] != sizeof(float) || c->nb[1] != (size_t) nc*sizeof(float) ||
++        un->nb[0] != sizeof(float)) {
++        return false;
++    }
++
++    // the view between the nodes is the one listed in the pattern, and the CONCAT and
++    // SSM_CONV outputs are read only inside it
++    const int raw_start = node_idxs[idx];
++    const int raw_count = node_idxs[idx + 3] - raw_start + 1;
++    if (raw_count != (int) fusion->ops_all.size() || gf->nodes[raw_start + 1] != view) {
++        return false;
++    }
++    int raw_idxs[GGML_METAL_FUSION_MAX];
++    for (int i = 0; i < raw_count; i++) {
++        raw_idxs[i] = raw_start + i;
++    }
++    const int outputs[2] = { node_idxs[idx + 3], node_idxs[idx + 1] };
++    if (!ggml_can_fuse_subgraph_ext(gf, raw_idxs, raw_count, fusion->ops_all.data(), outputs, 2)) {
++        return false;
++    }
++
++    if (mode == GGML_METAL_FUSION_FULL) {
++        const ggml_tensor * mem[] = { cache, x, c, un };
++        for (const ggml_tensor * t : mem) {
++            if (t->data == nullptr) {
++                return false;
++            }
++        }
++
++        // float4 loads need a 16-byte aligned base
++        if (nc == 4 && ((uintptr_t) c->data) % 16 != 0) {
++            return false;
++        }
++
++        // every thread reads its channel before it writes it, so the cache may be the
++        // only memory read and written; the output must not touch what other threads read
++        if (ggml_metal_fusion_overlap(un, cache) || ggml_metal_fusion_overlap(un, x) || ggml_metal_fusion_overlap(un, c) ||
++            ggml_metal_fusion_overlap(cache, x) || ggml_metal_fusion_overlap(cache, c)) {
++            return false;
++        }
++    }
++
+     return true;
+ }
+ 
+@@ -1387,6 +1505,10 @@
+     GGML_OP_MUL, GGML_OP_ADD,
+     GGML_OP_VIEW,
+     GGML_OP_UNARY, GGML_OP_SCALE, GGML_OP_DSV4_HC_POST, GGML_OP_RMS_NORM, GGML_OP_RESHAPE, GGML_OP_MUL,
++};
++// q4 local addition 0007: the nodes of ggml_metal_fusion_check_ssm_conv_step
++static const std::vector<ggml_op> ops_ssm_conv_step = {
++    GGML_OP_CONCAT, GGML_OP_VIEW, GGML_OP_CPY, GGML_OP_SSM_CONV, GGML_OP_UNARY,
+ };
+ static const std::vector<ggml_op> ops_silu_mv_hc_pre = {
+     GGML_OP_UNARY, GGML_OP_MUL_MAT, GGML_OP_RESHAPE, GGML_OP_DSV4_HC_PRE,
+@@ -1456,6 +1578,8 @@
+     { GGML_METAL_FUSION_SILU_MV_HC_PRE, ops_silu_mv_hc_pre, {},  true, ggml_metal_fusion_check_silu_mv_hc_pre },
+ 
+     { GGML_METAL_FUSION_MOE_TAIL, ops_moe_tail_8, {12}, true, ggml_metal_fusion_check_moe_tail },
++
++    { GGML_METAL_FUSION_SSM_CONV_STEP, ops_ssm_conv_step, {1}, true, ggml_metal_fusion_check_ssm_conv_step },
+ };
+ 
+ // ---- alloc deps -----------------------------------------------------------
+--- a/src/ggml-metal/ggml-metal-fusion.h
++++ b/src/ggml-metal/ggml-metal-fusion.h
+@@ -50,6 +50,7 @@
+     GGML_METAL_FUSION_HC_POST_NORM, // sigmoid + SCALE + DSV4_HC_POST + RMS_NORM + MUL, one token (q4 local addition 0004)
+     GGML_METAL_FUSION_SILU_MV_HC_PRE, // UNARY (silu) + MUL_MAT + DSV4_HC_PRE (gated), one token (q4 local addition 0004)
+     GGML_METAL_FUSION_MOE_TAIL,     // MoE reduce + MUL + ADD + the nodes of HC_POST_NORM, one token (q4 local addition 0006)
++    GGML_METAL_FUSION_SSM_CONV_STEP, // CONCAT + CPY + SSM_CONV + UNARY (silu), one token (q4 local addition 0007)
+ } ggml_metal_fusion_id;
+ 
+ struct ggml_metal_fusion; // defined in ggml-metal-fusion.cpp
+--- a/src/ggml-metal/ggml-metal-impl.h
++++ b/src/ggml-metal/ggml-metal-impl.h
+@@ -1101,6 +1101,16 @@
+     uint64_t nb_x1;  // stream stride of the normed residual
+     float    scale;
+ } ggml_metal_kargs_mul_mv_hc_pre;
++
++// q4 local addition 0007: the causal convolution of one token
++// (GGML_METAL_FUSION_SSM_CONV_STEP; the taps are the pipeline's FC_SSM_CONV + 3)
++typedef struct {
++    int32_t  n_ch;   // channels: one thread each
++    uint64_t nb_s1;  // channel strides in bytes: the cached columns, the new column,
++    uint64_t nb_x1;  // the convolution weights, the output
++    uint64_t nb_c1;
++    uint64_t nb_d1;
++} ggml_metal_kargs_ssm_conv_step;
+ 
+ typedef struct {
+     int32_t  ne00;
+--- a/src/ggml-metal/ggml-metal-ops.cpp
++++ b/src/ggml-metal/ggml-metal-ops.cpp
+@@ -564,6 +564,49 @@
+     }
+ 
+     return res;
++}
++
++// q4 local addition 0007: the causal convolution of one token
++// (GGML_METAL_FUSION_SSM_CONV_STEP; the nodes are listed at ggml_metal_fusion_check_ssm_conv_step)
++static int ggml_metal_op_ssm_conv_step(ggml_metal_op_t ctx, int idx) {
++    const ggml_tensor * cat  = ctx->node(idx + 0);
++    const ggml_tensor * cpy  = ctx->node(idx + 1);
++    const ggml_tensor * conv = ctx->node(idx + 2);
++    const ggml_tensor * un   = ctx->node(idx + 3);
++
++    GGML_ASSERT(cat->op == GGML_OP_CONCAT && cpy->op == GGML_OP_CPY && conv->op == GGML_OP_SSM_CONV && un->op == GGML_OP_UNARY);
++
++    ggml_metal_library_t lib = ctx->lib;
++    ggml_metal_encoder_t enc = ctx->enc;
++
++    const ggml_tensor * cache = cat->src[0];
++    const ggml_tensor * x     = cat->src[1];
++    const ggml_tensor * c     = conv->src[1];
++
++    auto pipeline = ggml_metal_library_get_pipeline_ssm_conv_step(lib, (int32_t) c->ne[0]);
++
++    const int n_ch = (int) cat->ne[1];
++
++    ggml_metal_kargs_ssm_conv_step args = {
++        /*.n_ch  =*/ n_ch,
++        /*.nb_s1 =*/ cache->nb[1],
++        /*.nb_x1 =*/ x->nb[1],
++        /*.nb_c1 =*/ c->nb[1],
++        /*.nb_d1 =*/ un->nb[0],
++    };
++
++    const int nth = std::min(256, ggml_metal_pipeline_max_theads_per_threadgroup(pipeline));
++
++    ggml_metal_encoder_set_pipeline(enc, pipeline);
++    ggml_metal_encoder_set_bytes   (enc, &args, sizeof(args), 0);
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(cache), 1);
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(x),     2);
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(c),     3);
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(un),    4);
++
++    ggml_metal_encoder_dispatch_threadgroups(enc, (n_ch + nth - 1)/nth, 1, 1, nth, 1, 1);
++
++    return 4;
+ }
+ 
+ int ggml_metal_op_concat(ggml_metal_op_t ctx, int idx) {
+@@ -571,6 +614,17 @@
+ 
+     ggml_metal_library_t lib = ctx->lib;
+     ggml_metal_encoder_t enc = ctx->enc;
++
++    // q4 local addition 0007: a CONCAT that opens the convolution step of one token
++    if (ctx->use_fusion()) {
++        int n = 1;
++        const ggml_metal_fusion * fusion = ctx->can_fuse(idx, GGML_METAL_FUSION_FULL, &n);
++        if (fusion && ggml_metal_fusion_get_id(fusion) == GGML_METAL_FUSION_SSM_CONV_STEP) {
++            GGML_ASSERT(n == 4);
++            ctx->count_fusions(fusion);
++            return ggml_metal_op_ssm_conv_step(ctx, idx);
++        }
++    }
+ 
+     GGML_TENSOR_LOCALS( int32_t, ne0, op->src[0], ne);
+     GGML_TENSOR_LOCALS(uint64_t, nb0, op->src[0], nb);
+--- a/src/ggml-metal/kernels/ssm.metal
++++ b/src/ggml-metal/kernels/ssm.metal
+@@ -474,3 +474,86 @@
+         threadgroup_barrier(mem_flags::mem_device | mem_flags::mem_threadgroup);
+     }
+ }
++
++// q4 local addition 0007 (third_party/ggml/VENDORED.txt): the causal convolution of one token
++// as q4 builds it (src/graph.c: build_deltanet, and the dilated one of the n-gram embedding),
++// in one kernel:
++//   CONCAT(cache [nc - 1, n_ch], new column [1, n_ch]) -> [nc, n_ch]
++//   CPY(columns 1..nc - 1 of that -> cache)
++//   SSM_CONV(., weights [nc, n_ch]) + silu
++// The stock kernels are one thread per channel too, but in threadgroups of 1 (SSM_CONV) and
++// nc - 1 (CPY) threads: 8192 threadgroups each. The arithmetic is the stock kernel's for that
++// nc, on a row built from its values instead of read from the CONCAT output:
++// kernel_ssm_conv_f32_f32_4's for nc = 4, kernel_ssm_conv_f32_f32's where nc is not a
++// multiple of 4.
++kernel void kernel_ssm_conv_step_f32_4(
++        constant ggml_metal_kargs_ssm_conv_step & args,
++        device        char * cache,
++        device const  char * src_x,
++        device const  char * src_c,
++        device        char * dst,
++        uint gid[[thread_position_in_grid]]) {
++    if (gid >= (uint) args.n_ch) {
++        return;
++    }
++
++    const uint64_t ir = gid;
++
++    device       float  * s = (device       float  *) (cache + ir*args.nb_s1);
++    device const float  * x = (device const float  *) (src_x + ir*args.nb_x1);
++    device const float4 * c = (device const float4 *) (src_c + ir*args.nb_c1);
++    device       float  * y = (device       float  *) (dst   + ir*args.nb_d1);
++
++    const float4 row = float4(s[0], s[1], s[2], x[0]);
++
++    float sumf = 0.0f;
++
++    sumf += dot(row, c[0]);
++
++    y[0] = sumf/(1.0f + exp(-sumf));
++
++    // the cache keeps the last 3 columns
++    s[0] = row[1];
++    s[1] = row[2];
++    s[2] = row[3];
++}
++
++constant int FC_ssm_conv_step_nc [[function_constant(FC_SSM_CONV + 3)]];
++
++kernel void kernel_ssm_conv_step_f32(
++        constant ggml_metal_kargs_ssm_conv_step & args,
++        device        char * cache,
++        device const  char * src_x,
++        device const  char * src_c,
++        device        char * dst,
++        uint gid[[thread_position_in_grid]]) {
++    if (gid >= (uint) args.n_ch) {
++        return;
++    }
++
++    const int64_t nc = FC_ssm_conv_step_nc;
++
++    const uint64_t ir = gid;
++
++    device       float * s = (device       float *) (cache + ir*args.nb_s1);
++    device const float * x = (device const float *) (src_x + ir*args.nb_x1);
++    device const float * c = (device const float *) (src_c + ir*args.nb_c1);
++    device       float * y = (device       float *) (dst   + ir*args.nb_d1);
++
++    const float xv = x[0];
++
++    float sumf = 0.0f;
++
++    FOR_UNROLL (int64_t i0 = 0; i0 < nc - 1; ++i0) {
++        sumf += s[i0] * c[i0];
++    }
++    sumf += xv * c[nc - 1];
++
++    y[0] = sumf/(1.0f + exp(-sumf));
++
++    // the cache keeps the last nc - 1 columns
++    FOR_UNROLL (int64_t i0 = 0; i0 < nc - 2; ++i0) {
++        s[i0] = s[i0 + 1];
++    }
++    s[nc - 2] = xv;
++}

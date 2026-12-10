@@ -1,0 +1,172 @@
+linenoiseSetPasteCallback(): the application supplies a paste the terminal
+cannot send, or corrects one.
+
+A terminal pastes text only. When the clipboard holds a picture the paste
+key sends nothing, or an empty bracketed paste; for a copied file it may
+send the name alone. The callback is called on Ctrl-V and on an empty
+bracketed paste, and what it returns is inserted as if it had been pasted,
+through the same fold logic. It is also shown each bracketed paste and may
+return other text to insert in its place. Without a callback, behaviour is
+unchanged.
+
+--- a/linenoise.h
++++ b/linenoise.h
+@@ -111,6 +111,18 @@
+                                       char *display, size_t display_size);
+ void linenoiseSetFoldCallback(linenoiseFoldCallback *);
+ 
++/* Paste callback. A terminal pastes text only: when the clipboard holds
++ * something else (a picture) the paste key sends nothing, or an empty
++ * bracketed paste, and for a copied file it may send the name alone. The
++ * callback is called on Ctrl-V and on an empty bracketed paste with pasted
++ * == NULL, and returns what to insert as if it had been pasted, or NULL for
++ * nothing. It is also called with the text of each bracketed paste (len
++ * bytes, not terminated), and returns the text to insert in its place, or
++ * NULL to keep it. What it returns is allocated with malloc and freed by
++ * linenoise. */
++typedef char *(linenoisePasteCallback)(const char *pasted, size_t len);
++void linenoiseSetPasteCallback(linenoisePasteCallback *);
++
+ /* History API. */
+ int linenoiseHistoryAdd(const char *line);
+ int linenoiseHistorySetMaxLen(int len);
+--- a/linenoise.c
++++ b/linenoise.c
+@@ -129,6 +129,7 @@
+ static linenoiseHintsCallback *hintsCallback = NULL;
+ static linenoiseFreeHintsCallback *freeHintsCallback = NULL;
+ static linenoiseFoldCallback *foldCallback = NULL;
++static linenoisePasteCallback *pasteCallback = NULL;
+ static char *linenoiseReadLine(FILE *fp, int *err);
+ static char *linenoiseNoTTY(void);
+ static void refreshLineWithCompletion(struct linenoiseState *ls, linenoiseCompletions *lc, int flags);
+@@ -817,6 +818,12 @@
+     foldCallback = fn;
+ }
+ 
++/* Register a callback that supplies the text of a paste the terminal could
++ * not send: see linenoisePasteCallback in linenoise.h. */
++void linenoiseSetPasteCallback(linenoisePasteCallback *fn) {
++    pasteCallback = fn;
++}
++
+ /* Register a callback function to be called for tab-completion. */
+ void linenoiseSetCompletionCallback(linenoiseCompletionCallback *fn) {
+     completionCallback = fn;
+@@ -1788,7 +1795,52 @@
+     *len = needed;
+     return 0;
+ }
++
++/* Insert pasted text (buf is modified): CR and CRLF become LF, and if folding
++ * is needed the inserted range is remembered so only rendering is shortened. */
++static void linenoiseEditInsertPasted(struct linenoiseState *l, char *buf, size_t len) {
++    {
++        /* Normalize pasted CR and CRLF to LF, so the edit buffer uses one
++         * internal newline representation. */
++        size_t r = 0, w = 0;
++        while (r < len) {
++            if (buf[r] == '\r') {
++                buf[w++] = '\n';
++                r += (r+1 < len && buf[r+1] == '\n') ? 2 : 1;
++            } else {
++                buf[w++] = buf[r++];
++            }
++        }
++        len = w;
++    }
+ 
++    if (!maskmode && (shouldFoldText(buf,len) ||
++                      (foldCallback && foldCallback(buf,len,0,len,NULL,0)))) {
++        size_t start = l->pos;
++        if (linenoiseEditInsertNoRefresh(l,buf,len) == -1) {
++            linenoiseBeep();
++            return;
++        }
++        linenoiseFoldAdd(l,start,start+len);
++        refreshLine(l);
++    } else {
++        linenoiseEditInsert(l,buf,len);
++    }
++}
++
++/* Ask the paste callback for the text of a paste the terminal did not send
++ * (Ctrl-V, an empty bracketed paste) and insert it. */
++static void linenoiseEditPasteFromCallback(struct linenoiseState *l) {
++    char *text;
++
++    if (pasteCallback == NULL || maskmode) return;
++    text = pasteCallback(NULL,0);
++    if (text == NULL) return;
++    if (l->fold_count < LINENOISE_MAX_FOLDS && text[0] != '\0')
++        linenoiseEditInsertPasted(l,text,strlen(text));
++    free(text);
++}
++
+ /* Read a bracketed paste until ESC[201~ and insert the real bytes. If folding
+  * is needed, remember the inserted range so only rendering is shortened. */
+ static void linenoiseEditPaste(struct linenoiseState *l) {
+@@ -1838,36 +1890,23 @@
+         linenoiseBeep();
+         return;
+     }
+-    if (buf == NULL) return;
+-
+-    {
+-        /* Normalize pasted CR and CRLF to LF, so the edit buffer uses one
+-         * internal newline representation. */
+-        size_t r = 0, w = 0;
+-        while (r < len) {
+-            if (buf[r] == '\r') {
+-                buf[w++] = '\n';
+-                r += (r+1 < len && buf[r+1] == '\n') ? 2 : 1;
+-            } else {
+-                buf[w++] = buf[r++];
+-            }
+-        }
+-        len = w;
++    if (buf == NULL) {
++        /* Nothing was pasted: the clipboard may hold what a terminal cannot
++         * send. */
++        linenoiseEditPasteFromCallback(l);
++        return;
+     }
+ 
+-    if (!maskmode && (shouldFoldText(buf,len) ||
+-                      (foldCallback && foldCallback(buf,len,0,len,NULL,0)))) {
+-        size_t start = l->pos;
+-        if (linenoiseEditInsertNoRefresh(l,buf,len) == -1) {
++    if (pasteCallback != NULL && !maskmode) {
++        /* The application may put other text in the paste's place. */
++        char *other = pasteCallback(buf,len);
++        if (other != NULL) {
+             free(buf);
+-            linenoiseBeep();
+-            return;
+-        }
+-        linenoiseFoldAdd(l,start,start+len);
+-        refreshLine(l);
+-    } else {
+-        linenoiseEditInsert(l,buf,len);
++            buf = other;
++            len = strlen(other);
++        }
+     }
++    linenoiseEditInsertPasted(l,buf,len);
+     free(buf);
+ }
+ 
+@@ -1917,6 +1956,13 @@
+         c = retval;
+     }
+ 
++    /* Ctrl-V asks the application for a paste the terminal cannot send. With
++     * no callback the key is handled as before. */
++    if (c == 22 && pasteCallback != NULL) {
++        linenoiseEditPasteFromCallback(l);
++        return linenoiseEditMore;
++    }
++
+     switch(c) {
+     case ENTER:    /* enter */
+         history_len--;

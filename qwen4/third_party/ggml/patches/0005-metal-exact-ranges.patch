@@ -1,0 +1,47 @@
+--- a/src/ggml-metal/ggml-metal-common.cpp
++++ b/src/ggml-metal/ggml-metal-common.cpp
+@@ -5,6 +5,7 @@
+ #include "ggml-impl.h"
+ #include "ggml-backend-impl.h"
+ 
++#include <cstdlib>
+ #include <vector>
+ 
+ // must stay in sync with the kernel_fwht_<type>_<N> templates in misc.metal. Widths up to
+@@ -275,7 +276,27 @@
+     return ggml_mem_ranges_add_dst(mrs, tensor);
+ }
+ 
++// ---- q4 local addition 0005 ---------------------------------------------------
++// The ranges are half-open: [p0, p1), with p1 the end of what the buffer type
++// allocates for the tensor, fleeting data included. The stock test, p1 >= p0 of
++// the other range, also reports a range that ends exactly where the other begins,
++// and the allocator packs tensors back to back, so two nodes whose tensors are
++// neighbours in memory were kept in separate stages for no reason: a barrier
++// between them, and no concurrency. GGML_METAL_RANGE_EXACT=0 restores the stock
++// test. The results are the same either way: no kernel reads or writes the bytes
++// of the other node.
++static bool ggml_mem_ranges_exact(void) {
++    static const bool exact = [] {
++        const char * e = getenv("GGML_METAL_RANGE_EXACT");
++        return e == nullptr || atoi(e) != 0;
++    }();
++    return exact;
++}
++// ---- end of q4 local addition --------------------------------------------------
++
+ static bool ggml_mem_ranges_check(ggml_mem_ranges_t mrs, ggml_mem_range mr) {
++    const bool exact = ggml_mem_ranges_exact(); // q4 local addition 0005
++
+     for (size_t i = 0; i < mrs->ranges.size(); i++) {
+         const auto & cmp = mrs->ranges[i];
+ 
+@@ -289,7 +310,7 @@
+             continue;
+         }
+ 
+-        if (mr.p0 < cmp.p1 && mr.p1 >= cmp.p0) {
++        if (mr.p0 < cmp.p1 && (exact ? mr.p1 > cmp.p0 : mr.p1 >= cmp.p0)) { // q4 local addition 0005: was mr.p1 >= cmp.p0
+             if (mrs->debug > 2) {
+                 GGML_LOG_DEBUG("%s: the %s range buf=%lld, [%lld, %lld) overlaps with a previous %s range buf=%lld, [%lld, %lld)\n",
+                         __func__,

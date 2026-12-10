@@ -1,0 +1,8 @@
+stb_image.h v2.34, copied from the llama.cpp reference checkout
+(ref/llama.cpp/vendor/stb/stb_image.h, sha256
+dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020), so q4
+decodes images with the same decoder as the oracle (libmtmd).
+Upstream: https://github.com/nothings/stb. License: MIT or public domain, at
+the end of stb_image.h. Unmodified. stb_image.c is ours: the one translation
+unit that defines STB_IMAGE_IMPLEMENTATION, compiled as C11 with default
+options (no STBI_NEON, as in the reference).

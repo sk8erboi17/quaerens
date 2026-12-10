@@ -1,0 +1,506 @@
+--- a/src/ggml-metal/ggml-metal-device.cpp
++++ b/src/ggml-metal/ggml-metal-device.cpp
+@@ -3276,3 +3276,33 @@
+     return res;
+ }
+ // ---- end of q4 local addition 0004 ------------------------------------------
++
++// ---- q4 local addition 0006: the tail of one token's MoE block ---------------
++// (GGML_METAL_FUSION_MOE_TAIL, kernel_moe_tail_hc_post_norm_f32_4 in misc.metal)
++
++// GGML_METAL_MOE_TAIL=0 leaves the MoE reduce, the shared expert's MUL and ADD and
++// the hyper-connection combine to the fusions they had
++bool ggml_metal_moe_tail_enabled(void) {
++    static int enabled = -1;
++    if (enabled < 0) {
++        const char * e = getenv("GGML_METAL_MOE_TAIL");
++        enabled = e == nullptr || atoi(e) != 0;
++    }
++    return enabled != 0;
++}
++
++ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_moe_tail(ggml_metal_library_t lib, int n_embd) {
++    const char * base = "kernel_moe_tail_hc_post_norm_f32_4";
++
++    ggml_metal_pipeline_with_params res = ggml_metal_library_get_pipeline(lib, base);
++    if (!res.pipeline) {
++        res = ggml_metal_library_compile_pipeline(lib, base, base, nullptr);
++    }
++
++    // two rows as float4 (the block output, the shared expert's term: 2*n_embd floats),
++    // the simdgroup sums, sigmoid(inject) and the weights
++    res.smem = 2*n_embd*sizeof(float) + 32*sizeof(float) + 2*4*sizeof(float);
++
++    return res;
++}
++// ---- end of q4 local addition 0006 ------------------------------------------
+--- a/src/ggml-metal/ggml-metal-device.h
++++ b/src/ggml-metal/ggml-metal-device.h
+@@ -151,6 +151,9 @@
+ int                                    ggml_metal_hc_step_mask                       (void);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_hc_post_norm  (ggml_metal_library_t lib, int n_embd);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_silu_hc_pre(ggml_metal_library_t lib, const struct ggml_tensor * mm);
++// q4 local addition 0006: the tail of one token's MoE block with the hyper-connection combine (GGML_METAL_FUSION_MOE_TAIL)
++bool                                   ggml_metal_moe_tail_enabled                   (void);
++struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_moe_tail      (ggml_metal_library_t lib, int n_embd);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm_id_map0    (ggml_metal_library_t lib, int ne02, int ne20);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm_id_zero    (ggml_metal_library_t lib);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm_id         (ggml_metal_library_t lib, const struct ggml_tensor * op);
+--- a/src/ggml-metal/ggml-metal-fusion.cpp
++++ b/src/ggml-metal/ggml-metal-fusion.cpp
+@@ -472,30 +472,16 @@
+ 
+     return true;
+ }
+-
+-// q4 local addition 0004: one token of q4's hyper-connection combine with the norm of the
+-// next mixer (src/graph.c: build_hc_combine, then build_hc_mix), in one kernel
+-// (kernel_dsv4_hc_post_norm_f32_4):
+-//    0 UNARY sigmoid(inject)  1 SCALE  2 DSV4_HC_POST (no comb)  3 RMS_NORM
+-//    [RESHAPE: the norm weights as streams]  4 MUL
+-// Outputs: the residual (2) and the normed residual (4).
+-static bool ggml_metal_fusion_check_hc_post_norm(
+-        const ggml_metal_fusion       * fusion,
+-        const ggml_tensor * const     * nodes,
+-        const ggml_cgraph             * gf,
+-        const int                     * node_idxs,
+-              int                       idx,
+-              ggml_metal_fusion_mode    mode) {
+-    if ((ggml_metal_hc_step_mask() & 1) == 0) {
+-        return false;
+-    }
+-
+-    const ggml_tensor * sg   = nodes[0];
+-    const ggml_tensor * sc   = nodes[1];
+-    const ggml_tensor * post = nodes[2];
+-    const ggml_tensor * nm   = nodes[3];
+-    const ggml_tensor * mul  = nodes[4];
+ 
++// q4 local addition 0004 (a function of its own since 0006, which has the same nodes at
++// its end): the five nodes of the hyper-connection combine with the next norm, their
++// dataflow, types, shapes and layouts
++static bool ggml_metal_fusion_hc_post_norm_nodes(
++        const ggml_tensor * sg,
++        const ggml_tensor * sc,
++        const ggml_tensor * post,
++        const ggml_tensor * nm,
++        const ggml_tensor * mul) {
+     if (ggml_get_unary_op(sg) != GGML_UNARY_OP_SIGMOID) {
+         return false;
+     }
+@@ -545,6 +531,41 @@
+         return false;
+     }
+ 
++    return true;
++}
++
++// q4 local addition 0004: one token of q4's hyper-connection combine with the norm of the
++// next mixer (src/graph.c: build_hc_combine, then build_hc_mix), in one kernel
++// (kernel_dsv4_hc_post_norm_f32_4):
++//    0 UNARY sigmoid(inject)  1 SCALE  2 DSV4_HC_POST (no comb)  3 RMS_NORM
++//    [RESHAPE: the norm weights as streams]  4 MUL
++// Outputs: the residual (2) and the normed residual (4).
++static bool ggml_metal_fusion_check_hc_post_norm(
++        const ggml_metal_fusion       * fusion,
++        const ggml_tensor * const     * nodes,
++        const ggml_cgraph             * gf,
++        const int                     * node_idxs,
++              int                       idx,
++              ggml_metal_fusion_mode    mode) {
++    if ((ggml_metal_hc_step_mask() & 1) == 0) {
++        return false;
++    }
++
++    const ggml_tensor * sg   = nodes[0];
++    const ggml_tensor * sc   = nodes[1];
++    const ggml_tensor * post = nodes[2];
++    const ggml_tensor * nm   = nodes[3];
++    const ggml_tensor * mul  = nodes[4];
++
++    if (!ggml_metal_fusion_hc_post_norm_nodes(sg, sc, post, nm, mul)) {
++        return false;
++    }
++
++    const ggml_tensor * inj = sg->src[0];
++    const ggml_tensor * x   = post->src[0];
++    const ggml_tensor * res = post->src[1];
++    const ggml_tensor * w   = mul->src[1];
++
+     // the only view between the nodes is the reshape of the norm weights (a view of a
+     // tensor outside the pattern, so it stays out of the subgraph check), and every
+     // intermediate is read only inside the pattern
+@@ -1123,7 +1144,115 @@
+ 
+     return true;
+ }
++
++// q4 local addition 0006: the tail of one token's MoE block with q4's hyper-connection
++// combine and the norm of the next mixer (src/graph.c: build_moe, build_hc_combine,
++// build_hc_mix), in one kernel (kernel_moe_tail_hc_post_norm_f32_4):
++//    0 MUL(experts, weights)  [8 VIEW]  1..7 ADD        the MoE reduce
++//    8 MUL(shared, gate)  9 ADD                         the shared expert added
++//    [VIEW: inject]  10 UNARY sigmoid  11 SCALE  12 DSV4_HC_POST  13 RMS_NORM
++//    [RESHAPE: the norm weights as streams]  14 MUL     the nodes of HC_POST_NORM
++// Outputs: the residual (12) and the normed residual (14).
++static bool ggml_metal_fusion_check_moe_tail(
++        const ggml_metal_fusion       * fusion,
++        const ggml_tensor * const     * nodes,
++        const ggml_cgraph             * gf,
++        const int                     * node_idxs,
++              int                       idx,
++              ggml_metal_fusion_mode    mode) {
++    if (!ggml_metal_moe_tail_enabled() || (ggml_metal_hc_step_mask() & 1) == 0) {
++        return false;
++    }
+ 
++    // the reduce: its 16 raw nodes, validated as for GGML_METAL_FUSION_MOE_REDUCE
++    static const std::vector<ggml_op> ops_reduce(fusion->ops_all.begin(), fusion->ops_all.begin() + 16);
++
++    ggml_metal_moe_reduce_match match;
++    if (!ggml_metal_fusion_match_moe_reduce(gf, node_idxs[idx], ops_reduce, &match)) {
++        return false;
++    }
++    if (match.experts->ne[1] != 8 || match.experts->ne[2] != 1 ||
++        node_idxs[idx + 7] != node_idxs[idx] + match.node_count - 1) {
++        return false;
++    }
++
++    const ggml_tensor * moe  = nodes[7];
++    const ggml_tensor * msg  = nodes[8];
++    const ggml_tensor * add  = nodes[9];
++    const ggml_tensor * sg   = nodes[10];
++    const ggml_tensor * sc   = nodes[11];
++    const ggml_tensor * post = nodes[12];
++    const ggml_tensor * nm   = nodes[13];
++    const ggml_tensor * mul  = nodes[14];
++
++    if (moe != match.dst || !ggml_metal_fusion_hc_post_norm_nodes(sg, sc, post, nm, mul)) {
++        return false;
++    }
++
++    const ggml_tensor * shx = msg->src[0];
++    const ggml_tensor * gt  = msg->src[1];
++    const ggml_tensor * inj = sg->src[0];
++    const ggml_tensor * res = post->src[1];
++    const ggml_tensor * w   = mul->src[1];
++
++    // the shared expert's term added to the reduce, and the sum as the block output
++    if (add->src[0] != moe || add->src[1] != msg || post->src[0] != add) {
++        return false;
++    }
++
++    const int64_t n_embd = add->ne[0];
++    const ggml_tensor * vecs[] = { moe, shx, msg, add };
++    for (const ggml_tensor * t : vecs) {
++        if (t->type != GGML_TYPE_F32 || t->ne[0] != n_embd || t->ne[1] != 1 || t->ne[2] != 1 || t->ne[3] != 1 ||
++            !ggml_is_contiguous(t)) {
++            return false;
++        }
++    }
++    if (gt->type != GGML_TYPE_F32 || ggml_nelements(gt) != 1 || match.experts->ne[0] != n_embd) {
++        return false;
++    }
++
++    // the views between the nodes are the inject values and the reshape of the norm
++    // weights, both views of tensors outside the pattern, so the subgraph check runs on
++    // the computed nodes: the reduce was checked above, and from its sum on every
++    // intermediate is read only inside the pattern
++    if (node_idxs[idx + 14] - node_idxs[idx] + 1 != (int) fusion->ops_all.size() ||
++        gf->nodes[node_idxs[idx +  9] + 1] != inj || inj->op != GGML_OP_VIEW ||
++        gf->nodes[node_idxs[idx + 13] + 1] != w   || w->op   != GGML_OP_RESHAPE) {
++        return false;
++    }
++    const int outputs[2] = { node_idxs[idx + 14], node_idxs[idx + 12] };
++    if (!ggml_can_fuse_subgraph_ext(gf, node_idxs + idx + 7, 8, fusion->ops.data() + 7, outputs, 2)) {
++        return false;
++    }
++
++    if (mode == GGML_METAL_FUSION_FULL) {
++        // float4 loads and stores need 16-byte aligned bases
++        const ggml_tensor * al[] = { match.experts, shx, inj, res, w, post, mul };
++        for (const ggml_tensor * t : al) {
++            if (t->data == nullptr || ((uintptr_t) t->data) % 16 != 0) {
++                return false;
++            }
++        }
++        if (match.weights->data == nullptr || gt->data == nullptr) {
++            return false;
++        }
++
++        // the two outputs are written while the inputs are read
++        const ggml_tensor * ins[] = { match.experts, match.weights, shx, gt, inj, res, w };
++        for (const ggml_tensor * t : ins) {
++            if (ggml_metal_fusion_overlap(post, t) || ggml_metal_fusion_overlap(mul, t)) {
++                return false;
++            }
++        }
++        if (ggml_metal_fusion_overlap(post, mul)) {
++            return false;
++        }
++    }
++
++    return true;
++}
++
+ // true if t is or views a tensor in a buffer marked as weights, such as a bias; the model loader marks its buffers before
+ // any graph is optimized, and tensors in unmarked or not yet allocated buffers count as non-weights in both phases
+ static bool ggml_metal_tensor_is_weight(const struct ggml_tensor * t) {
+@@ -1247,6 +1376,16 @@
+ 
+ // q4 local addition 0004 (the nodes are listed at the two checks)
+ static const std::vector<ggml_op> ops_hc_post_norm = {
++    GGML_OP_UNARY, GGML_OP_SCALE, GGML_OP_DSV4_HC_POST, GGML_OP_RMS_NORM, GGML_OP_RESHAPE, GGML_OP_MUL,
++};
++// q4 local addition 0006: ops_moe_reduce_8, the shared expert's MUL and ADD, the view of
++// the inject values, ops_hc_post_norm
++static const std::vector<ggml_op> ops_moe_tail_8 = {
++    GGML_OP_MUL,
++    GGML_OP_VIEW, GGML_OP_VIEW, GGML_OP_VIEW, GGML_OP_VIEW, GGML_OP_VIEW, GGML_OP_VIEW, GGML_OP_VIEW, GGML_OP_VIEW,
++    GGML_OP_ADD, GGML_OP_ADD, GGML_OP_ADD, GGML_OP_ADD, GGML_OP_ADD, GGML_OP_ADD, GGML_OP_ADD,
++    GGML_OP_MUL, GGML_OP_ADD,
++    GGML_OP_VIEW,
+     GGML_OP_UNARY, GGML_OP_SCALE, GGML_OP_DSV4_HC_POST, GGML_OP_RMS_NORM, GGML_OP_RESHAPE, GGML_OP_MUL,
+ };
+ static const std::vector<ggml_op> ops_silu_mv_hc_pre = {
+@@ -1315,6 +1454,8 @@
+ 
+     { GGML_METAL_FUSION_HC_POST_NORM,   ops_hc_post_norm,   {2}, true, ggml_metal_fusion_check_hc_post_norm },
+     { GGML_METAL_FUSION_SILU_MV_HC_PRE, ops_silu_mv_hc_pre, {},  true, ggml_metal_fusion_check_silu_mv_hc_pre },
++
++    { GGML_METAL_FUSION_MOE_TAIL, ops_moe_tail_8, {12}, true, ggml_metal_fusion_check_moe_tail },
+ };
+ 
+ // ---- alloc deps -----------------------------------------------------------
+--- a/src/ggml-metal/ggml-metal-fusion.h
++++ b/src/ggml-metal/ggml-metal-fusion.h
+@@ -20,8 +20,9 @@
+ 
+ // the maximum number of nodes that can be fused in a single kernel
+ // (also the maximum length of a packed fusion group during graph optimization)
+-// (q4 local addition 0003: 16 -> 24, for the 17 nodes of GGML_METAL_FUSION_GDN_STEP with its views)
+-#define GGML_METAL_FUSION_MAX 24
++// (q4 local addition 0003: 16 -> 24, for the 17 nodes of GGML_METAL_FUSION_GDN_STEP with its views;
++//  0006: 24 -> 32, for the 25 nodes of GGML_METAL_FUSION_MOE_TAIL with its views)
++#define GGML_METAL_FUSION_MAX 32
+ 
+ typedef enum ggml_metal_fusion_mode {
+     // structural checks for the graph optimizer, which runs before the graph tensors are allocated (weights
+@@ -48,6 +49,7 @@
+     GGML_METAL_FUSION_GDN_STEP,     // q/k norms .. gated output norm of a gated delta-net, one token (q4 local addition 0003)
+     GGML_METAL_FUSION_HC_POST_NORM, // sigmoid + SCALE + DSV4_HC_POST + RMS_NORM + MUL, one token (q4 local addition 0004)
+     GGML_METAL_FUSION_SILU_MV_HC_PRE, // UNARY (silu) + MUL_MAT + DSV4_HC_PRE (gated), one token (q4 local addition 0004)
++    GGML_METAL_FUSION_MOE_TAIL,     // MoE reduce + MUL + ADD + the nodes of HC_POST_NORM, one token (q4 local addition 0006)
+ } ggml_metal_fusion_id;
+ 
+ struct ggml_metal_fusion; // defined in ggml-metal-fusion.cpp
+--- a/src/ggml-metal/ggml-metal-ops.cpp
++++ b/src/ggml-metal/ggml-metal-ops.cpp
+@@ -942,7 +942,72 @@
+ 
+     return 5;
+ }
++
++// q4 local addition 0006: the tail of one token's MoE block with the hyper-connection combine
++// and the next norm (GGML_METAL_FUSION_MOE_TAIL; the nodes are listed at
++// ggml_metal_fusion_check_moe_tail). Returns 0, with nothing encoded, when a pipeline
++// cannot run a row's float4 lanes in one threadgroup: the nodes then run unfused.
++static int ggml_metal_op_moe_tail(ggml_metal_op_t ctx, int idx) {
++    const ggml_tensor * mex  = ctx->node(idx + 0);
++    const ggml_tensor * msg  = ctx->node(idx + 8);
++    const ggml_tensor * sg   = ctx->node(idx + 10);
++    const ggml_tensor * sc   = ctx->node(idx + 11);
++    const ggml_tensor * post = ctx->node(idx + 12);
++    const ggml_tensor * nm   = ctx->node(idx + 13);
++    const ggml_tensor * mul  = ctx->node(idx + 14);
++
++    GGML_ASSERT(mex->op == GGML_OP_MUL && msg->op == GGML_OP_MUL && post->op == GGML_OP_DSV4_HC_POST &&
++                nm->op == GGML_OP_RMS_NORM && mul->op == GGML_OP_MUL);
++
++    ggml_metal_library_t lib = ctx->lib;
++    ggml_metal_encoder_t enc = ctx->enc;
++
++    const ggml_tensor * res = post->src[1];
++    const ggml_tensor * w   = mul->src[1];
+ 
++    const int n_embd = (int) post->ne[0];
++    const int nth    = n_embd/4;
++
++    auto pipeline = ggml_metal_library_get_pipeline_moe_tail(lib, n_embd);
++
++    auto pipeline_norm = ggml_metal_library_get_pipeline_norm(lib, nm, 2);
++    if (ggml_metal_pipeline_max_theads_per_threadgroup(pipeline)      < nth ||
++        ggml_metal_pipeline_max_theads_per_threadgroup(pipeline_norm) < nth) {
++        return 0;
++    }
++
++    ggml_metal_kargs_hc_post_norm args = {
++        /*.n_embd =*/ n_embd,
++        /*.ne00_t =*/ nth,
++        /*.scale  =*/ ggml_get_op_params_f32(sc, 0),
++        /*.eps    =*/ ggml_get_op_params_f32(nm, 0),
++        /*.nb_r1  =*/ res->nb[1],
++        /*.nb_f1  =*/ w->nb[1],
++        /*.nb_p1  =*/ post->nb[1],
++        /*.nb_d1  =*/ mul->nb[1],
++    };
++
++    int ida = 0;
++
++    ggml_metal_encoder_set_pipeline(enc, pipeline);
++    ggml_metal_encoder_set_bytes   (enc, &args, sizeof(args),                   ida++);
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(mex->src[0]), ida++); // experts
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(mex->src[1]), ida++); // weights
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(msg->src[0]), ida++); // shared expert
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(msg->src[1]), ida++); // its gate
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(res),         ida++);
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(sg->src[0]),  ida++); // inject
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(w),           ida++);
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(post),        ida++);
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(mul),         ida++);
++
++    ggml_metal_encoder_set_threadgroup_memory_size(enc, pipeline.smem, 0);
++
++    ggml_metal_encoder_dispatch_threadgroups(enc, 4, 1, 1, nth, 1, 1);
++
++    return 15;
++}
++
+ // q4 local addition 0004: the up mat-vec of a hyper-connection mixer with its gated pre, one token
+ // (GGML_METAL_FUSION_SILU_MV_HC_PRE; the nodes are listed at ggml_metal_fusion_check_silu_mv_hc_pre)
+ static int ggml_metal_op_mul_mat_silu_hc_pre(ggml_metal_op_t ctx, int idx) {
+@@ -4706,6 +4771,18 @@
+         if (fusion && ggml_metal_fusion_get_id(fusion) == GGML_METAL_FUSION_SNAKE) {
+             ctx->count_fusions(fusion);
+             return ggml_metal_op_snake_fused(ctx, idx);
++        }
++
++        // q4 local addition 0006: the MoE reduce, the shared expert and the hyper-connection combine
++        if (fusion && ggml_metal_fusion_get_id(fusion) == GGML_METAL_FUSION_MOE_TAIL) {
++            GGML_ASSERT(n == 15);
++            const int n_tail = ggml_metal_op_moe_tail(ctx, idx);
++            if (n_tail > 0) {
++                ctx->count_fusions(fusion);
++                return n_tail;
++            }
++            fusion = nullptr;
++            n_fuse = 1;
+         }
+ 
+         // MoE output reduction: experts * weights -> weighted sum
+--- a/src/ggml-metal/kernels/misc.metal
++++ b/src/ggml-metal/kernels/misc.metal
+@@ -995,7 +995,113 @@
+     ((device float4 *) (dst + h*args.nb_d1))[t] = tv[t]*((device const float4 *) (f0 + h*args.nb_f1))[t];
+ }
+ // ---- end of q4 local addition 0004 ------------------------------------------
++
++// ---- q4 local addition 0006, recorded in third_party/ggml/VENDORED.txt ------
++// The tail of one token's MoE block, then the kernel above (src/graph.c:
++// build_moe, build_hc_combine, the first nodes of build_hc_mix):
++//   MUL(experts, weights) + 7 ADD   the weighted sum of the 8 routed experts
++//                                   (kernel_moe_reduce_f32)
++//   MUL(shared, gate) -> ADD        the shared expert added
++//   UNARY sigmoid(inject) -> SCALE -> DSV4_HC_POST -> RMS_NORM -> MUL(., w)
++// Same lanes as kernel_dsv4_hc_post_norm_f32_4. The block output is the same
++// for the four streams, so each threadgroup computes it for itself: 8 products
++// per value, read from 64 KiB. Each op's result goes through threadgroup memory
++// and a barrier, for the reason given above. Outputs are bit-identical to the
++// unfused kernels (tools/dispatch_bench check).
++kernel void kernel_moe_tail_hc_post_norm_f32_4(
++        constant ggml_metal_kargs_hc_post_norm & args,
++        device const char * experts,
++        device const char * weights,
++        device const char * shared,
++        device const char * gate,
++        device const char * residual,
++        device const char * inject,
++        device const char * f0,
++        device       char * dst_post,
++        device       char * dst,
++        threadgroup  char * shmem [[threadgroup(0)]],
++        uint3   tgpig[[threadgroup_position_in_grid]],
++        ushort  sgitg[[simdgroup_index_in_threadgroup]],
++        ushort  tiisg[[thread_index_in_simdgroup]]) {
++    const int h = tgpig.x;
++    const int t = sgitg*N_SIMDWIDTH + tiisg;
++
++    threadgroup float4 * tv = (threadgroup float4 *) shmem;
++    threadgroup float4 * tu = (threadgroup float4 *) (shmem + 16*args.ne00_t);
++    threadgroup float  * ts = (threadgroup float  *) (shmem + 32*args.ne00_t);
++    threadgroup float4 * tp = (threadgroup float4 *) (shmem + 32*args.ne00_t + 4*N_SIMDWIDTH);
++
++    if (sgitg == 0) {
++        ts[tiisg] = 0.0f;
++    }
++
++    // UNARY sigmoid (kernel_unary_f32_f32_4)
++    if (t == 0) {
++        const float4 v = *(device const float4 *) inject;
++        tp[0] = 1 / (1 + exp(-v));
++    }
++
++    // the MoE reduce (kernel_moe_reduce_f32, 8 experts) and MUL(shared, gate)
++    {
++        device const float * w = (device const float *) weights;
++
++        float4 sum = 0.0f;
++        FOR_UNROLL (int e = 0; e < 8; ++e) {
++            sum += ((device const float4 *) (experts + e*4*args.n_embd))[t] * w[e];
++        }
++        tv[t] = sum;
++        tu[t] = ((device const float4 *) shared)[t] * (*(device const float *) gate);
++    }
+ 
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++
++    // SCALE, and the ADD of the shared expert
++    if (t == 0) {
++        tp[1] = args.scale * tp[0];
++    }
++
++    tv[t] = tv[t] + tu[t];
++
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++
++    // DSV4_HC_POST (kernel_dsv4_hc_post_nocomb_f32)
++    const float p = ((threadgroup float *) (tp + 1))[h];
++
++    const float4 xv = tv[t];
++    const float4 rv = ((device const float4 *) (residual + h*args.nb_r1))[t];
++    const float4 r  = fma(xv, float4(p), rv);
++
++    ((device float4 *) (dst_post + h*args.nb_p1))[t] = r;
++    tv[t] = r;
++
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++
++    // RMS_NORM + MUL (kernel_rms_norm_mul_f32_4)
++    float sumf = dot(tv[t], tv[t]);
++    sumf = simd_sum(sumf);
++
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++
++    if (tiisg == 0) {
++        ts[sgitg] = sumf;
++    }
++
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++
++    sumf = ts[tiisg];
++    sumf = simd_sum(sumf);
++
++    const float mean  = sumf/args.n_embd;
++    const float scale = 1.0f/sqrt(mean + args.eps);
++
++    tv[t] = tv[t]*scale;
++
++    threadgroup_barrier(mem_flags::mem_threadgroup);
++
++    ((device float4 *) (dst + h*args.nb_d1))[t] = tv[t]*((device const float4 *) (f0 + h*args.nb_f1))[t];
++}
++// ---- end of q4 local addition 0006 ------------------------------------------
++
+ constant bool FC_top_k_mask_has_score  [[function_constant(FC_TOP_K_MASK + 0)]];
+ constant bool FC_top_k_mask_has_blocks [[function_constant(FC_TOP_K_MASK + 1)]];
+ constant bool FC_top_k_mask_has_extra  [[function_constant(FC_TOP_K_MASK + 2)]];

@@ -1,0 +1,19 @@
+linenoise vendored from https://github.com/antirez/linenoise
+commit a473823d74b93eab2ba83480df16ed37617493f2 (Sat May 2 12:37:38 2026 +0200)
+BSD-2-Clause, see LICENSE. Compiled as C11 together with the engine.
+
+Local changes (patches/, apply with `patch -p1` from this directory):
+  0001-fold-callback.patch  linenoiseSetFoldCallback(): the application can
+      fold short pastes and choose the text shown for a folded range. q4's
+      chat uses it to show a pasted or dropped image path as
+      "[Image #N]" (src/attach.c). Without a callback, behaviour is
+      unchanged.
+  0002-line-limit.patch  LINENOISE_MAX_LINE from 1 MiB to 64 MiB: the bound
+      of the edited line and of one bracketed paste. A paste over it is
+      dropped with a beep. The buffer is still allocated on demand.
+  0003-paste-callback.patch  linenoiseSetPasteCallback(): called on Ctrl-V
+      and on an empty bracketed paste, it returns text to insert as if it
+      had been pasted (q4: the clipboard's image, src/attach.c); it is also
+      shown each bracketed paste and may replace it (q4: the bare name of a
+      copied file becomes its path). Without a callback, behaviour is
+      unchanged.

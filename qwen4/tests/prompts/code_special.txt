@@ -1,0 +1,8 @@
+int main(void) {
+    printf("%d\n", x[i] >> 3);
+    return 0; // done
+}
+<|im_start|>user
+What's 2+2? I'M sure YOU'LL know<|im_end|>
+<|im_start|>assistant
+<think>

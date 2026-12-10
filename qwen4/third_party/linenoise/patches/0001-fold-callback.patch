@@ -1,0 +1,97 @@
+--- a/linenoise.h	2026-12-05 00:51:42
++++ b/linenoise.h	2026-12-05 00:51:42
+@@ -100,6 +100,17 @@
+ void linenoiseSetFreeHintsCallback(linenoiseFreeHintsCallback *);
+ void linenoiseAddCompletion(linenoiseCompletions *, const char *);
+ 
++/* Fold API. A paste that has newlines or is long is shown folded; the fold
++ * callback can fold other pastes and choose the text shown for a fold. It is
++ * called with the buffer (buf, len) and a range [start, end): at paste time
++ * with display == NULL, where buf is the pasted text, to ask whether to fold
++ * it (non-zero: fold); and at each refresh with the edit buffer, to write the
++ * text shown in place of a folded range into display (display_size bytes)
++ * and return its length, or 0 for the default "[... N pasted chars ...]". */
++typedef size_t(linenoiseFoldCallback)(const char *buf, size_t len, size_t start, size_t end,
++                                      char *display, size_t display_size);
++void linenoiseSetFoldCallback(linenoiseFoldCallback *);
++
+ /* History API. */
+ int linenoiseHistoryAdd(const char *line);
+ int linenoiseHistorySetMaxLen(int len);
+--- a/linenoise.c	2026-12-05 00:51:42
++++ b/linenoise.c	2026-12-05 00:51:42
+@@ -128,6 +128,7 @@
+ static linenoiseCompletionCallback *completionCallback = NULL;
+ static linenoiseHintsCallback *hintsCallback = NULL;
+ static linenoiseFreeHintsCallback *freeHintsCallback = NULL;
++static linenoiseFoldCallback *foldCallback = NULL;
+ static char *linenoiseReadLine(FILE *fp, int *err);
+ static char *linenoiseNoTTY(void);
+ static void refreshLineWithCompletion(struct linenoiseState *ls, linenoiseCompletions *lc, int flags);
+@@ -808,6 +809,12 @@
+ 
+     freeCompletions(&lc);
+     return c; /* Return last read character */
++}
++
++/* Register a callback that folds short pastes and names folded ranges: see
++ * linenoiseFoldCallback in linenoise.h. */
++void linenoiseSetFoldCallback(linenoiseFoldCallback *fn) {
++    foldCallback = fn;
+ }
+ 
+ /* Register a callback function to be called for tab-completion. */
+@@ -906,12 +913,23 @@
+     return memchr(buf, '\n', len) != NULL || len >= PASTE_FOLD_THRESHOLD;
+ }
+ 
+-/* Fill f->display with the text shown instead of the folded range. */
+-static void foldSetRenderedText(struct linenoiseFold *f, const char *buf) {
++/* Fill f->display with the text shown instead of the folded range: the fold
++ * callback's text when it gives one, else the pasted line or char count. */
++static void foldSetRenderedText(struct linenoiseFold *f, const char *buf, size_t buflen) {
+     size_t hidden = f->end - f->start;
+     size_t lines = foldCountLines(buf + f->start, hidden);
+     int n;
+ 
++    if (foldCallback) {
++        size_t cb = foldCallback(buf,buflen,f->start,f->end,f->display,sizeof(f->display));
++        if (cb > 0) {
++            if (cb >= sizeof(f->display)) cb = sizeof(f->display)-1;
++            f->display[cb] = '\0';
++            f->displaylen = cb;
++            return;
++        }
++    }
++
+     if (lines > 1)
+         n = snprintf(f->display,sizeof(f->display),"[... %zu pasted lines ...]",lines);
+     else
+@@ -963,7 +981,7 @@
+             f->end = l->len;
+         }
+     }
+-    foldSetRenderedText(f,l->buf);
++    foldSetRenderedText(f,l->buf,l->len);
+     return 1;
+ }
+ 
+@@ -985,7 +1003,7 @@
+         f = fs->fold + fs->count++;
+         f->start = start;
+         f->end = end;
+-        foldSetRenderedText(f,l->buf);
++        foldSetRenderedText(f,l->buf,l->len);
+     }
+     return fs->count != 0;
+ }
+@@ -1837,7 +1855,8 @@
+         len = w;
+     }
+ 
+-    if (!maskmode && shouldFoldText(buf,len)) {
++    if (!maskmode && (shouldFoldText(buf,len) ||
++                      (foldCallback && foldCallback(buf,len,0,len,NULL,0)))) {
+         size_t start = l->pos;
+         if (linenoiseEditInsertNoRefresh(l,buf,len) == -1) {
+             free(buf);

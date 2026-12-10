@@ -1,0 +1,178 @@
+--- a/src/ggml-metal/ggml-metal-device.cpp	2026-12-06 04:23:40
++++ b/src/ggml-metal/ggml-metal-device.cpp	2026-12-06 04:24:28
+@@ -3378,6 +3378,20 @@
+     return res;
+ }
+ // ---- end of q4 local addition 0008 ------------------------------------------
++
++// ---- q4 local addition 0011: that top-k with k = 1 in two dispatches -------------
++// (kernel_top_k_mt_max_f32, _pick_i32 in argsort.metal)
++
++// GGML_METAL_TOPK_ONE=0 leaves k = 1 to the six dispatches of addition 0008
++bool ggml_metal_top_k_one_enabled(void) {
++    static int enabled = -1;
++    if (enabled < 0) {
++        const char * e = getenv("GGML_METAL_TOPK_ONE");
++        enabled = e == nullptr || atoi(e) != 0;
++    }
++    return enabled != 0;
++}
++// ---- end of q4 local addition 0011 ------------------------------------------
+ 
+ // ---- q4 local addition 0010: the QSA selection of a query row ------------------
+ // (GGML_METAL_FUSION_QSA_SELECT, kernel_qsa_select in argsort.metal)
+--- a/src/ggml-metal/ggml-metal-device.h	2026-12-06 04:23:40
++++ b/src/ggml-metal/ggml-metal-device.h	2026-12-06 04:24:28
+@@ -160,6 +160,8 @@
+ // q4 local addition 0008: top-k of one long row over many threadgroups (stage: hist_f32, count_f32, write_f32_i32)
+ bool                                   ggml_metal_top_k_mt_enabled                   (void);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_top_k_mt      (ggml_metal_library_t lib, const char * stage);
++// q4 local addition 0011: that top-k with k = 1 in two dispatches (stage: max_f32, pick_i32)
++bool                                   ggml_metal_top_k_one_enabled                  (void);
+ // q4 local addition 0010: the QSA selection of a query row in one kernel (GGML_METAL_FUSION_QSA_SELECT)
+ bool                                   ggml_metal_qsa_select_enabled                 (void);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_qsa_select    (ggml_metal_library_t lib, enum ggml_type keep_type);
+--- a/src/ggml-metal/ggml-metal-ops.cpp	2026-12-06 04:23:40
++++ b/src/ggml-metal/ggml-metal-ops.cpp	2026-12-06 04:24:28
+@@ -6805,7 +6805,39 @@
+ 
+     const size_t smem_histo = GGML_PAD(256*sizeof(uint32_t), 16);
+     const size_t smem_word  = GGML_PAD(  4*sizeof(uint32_t), 16);
++
++    // q4 local addition 0011: with k = 1 the answer is the lowest column with the largest key
++    if (op->ne[0] == 1 && n_tg <= 32 && ggml_metal_top_k_one_enabled()) {
++        auto pipeline_max  = ggml_metal_library_get_pipeline_top_k_mt(lib, "max_f32");
++        auto pipeline_pick = ggml_metal_library_get_pipeline_top_k_mt(lib, "pick_i32");
++
++        if (ggml_metal_pipeline_max_theads_per_threadgroup(pipeline_max)  >= nth &&
++            ggml_metal_pipeline_max_theads_per_threadgroup(pipeline_pick) >= 32) {
++            const size_t smem_warps = GGML_PAD((nth/32)*sizeof(uint32_t), 16);
++
++            ggml_metal_encoder_set_pipeline(enc, pipeline_max);
++            ggml_metal_encoder_set_bytes   (enc, &args, sizeof(args), 0);
++            ggml_metal_encoder_set_buffer  (enc, bid_src0, 1);
++            ggml_metal_encoder_set_buffer  (enc, bid_scr,  2);
++
++            ggml_metal_encoder_set_threadgroup_memory_size(enc, smem_warps, 0);
++            ggml_metal_encoder_set_threadgroup_memory_size(enc, smem_warps, 1);
+ 
++            ggml_metal_encoder_dispatch_threadgroups(enc, n_tg, 1, 1, nth, 1, 1);
++
++            ggml_metal_op_concurrency_reset(ctx);
++
++            ggml_metal_encoder_set_pipeline(enc, pipeline_pick);
++            ggml_metal_encoder_set_bytes   (enc, &args, sizeof(args), 0);
++            ggml_metal_encoder_set_buffer  (enc, bid_scr, 1);
++            ggml_metal_encoder_set_buffer  (enc, bid_dst, 2);
++
++            ggml_metal_encoder_dispatch_threadgroups(enc, 1, 1, 1, 32, 1, 1);
++
++            return true;
++        }
++    }
++
+     for (int pass = 0; pass < 4; ++pass) {
+         if (pass > 0) {
+             ggml_metal_op_concurrency_reset(ctx);
+--- a/src/ggml-metal/kernels/argsort.metal	2026-12-06 04:23:40
++++ b/src/ggml-metal/kernels/argsort.metal	2026-12-06 04:24:28
+@@ -767,7 +767,99 @@
+     }
+ }
+ // ---- end of q4 local addition 0008 ------------------------------------------
++
++// ---- q4 local addition 0011 (third_party/ggml/VENDORED.txt) --------------------
++// TOP_K with k = 1 on one long row. The radix select of kernel_top_k_f32_i32 then gives
++// the lowest column among those whose key is the largest, and that needs no histogram:
++// two dispatches instead of the six of addition 0008, over the same chunks.
++//   kernel_top_k_mt_max_f32    the largest key of each chunk and the lowest column with it
++//   kernel_top_k_mt_pick_i32   the same over the chunks
++// Integer work only (the keys of ggml_top_k_f2ui): the result is the stock kernel's.
++//
++// scratch (uint): C[n_tg][2], where addition 0008 keeps its counts: a chunk's key and column
++
++kernel void kernel_top_k_mt_max_f32(
++        constant ggml_metal_kargs_top_k_mt & args,
++        device const float * src0,
++        device        uint * scratch,
++        threadgroup uint * wkey [[threadgroup(0)]],
++        threadgroup uint * wcol [[threadgroup(1)]],
++        uint3   tgpig[[threadgroup_position_in_grid]],
++        ushort3 tpitg[[thread_position_in_threadgroup]],
++        ushort3   ntg[[threads_per_threadgroup]]) {
++    const uint ncols = args.ne00;
++    const uint n_tg  = args.n_tg;
++    const uint tg    = tgpig.x;
++    const uint tid   = tpitg.x;
++    const uint ntg_x = ntg.x;
++
++    device uint * C = scratch + 4*n_tg*256 + 2*5;
++
++    const uint lo = tg*args.cs;
++    const uint hi = MIN(lo + args.cs, ncols);
++
++    // 0xFFFFFFFF is no column: any column replaces it, whatever its key. the columns of a
++    // thread ascend, so among equal keys it keeps the lowest
++    uint key = 0u;
++    uint col = 0xFFFFFFFFu;
++    for (uint i = lo + tid; i < hi; i += ntg_x) {
++        const uint k = ggml_top_k_f2ui(src0[i]);
++        if (k > key || col == 0xFFFFFFFFu) {
++            key = k;
++            col = i;
++        }
++    }
++
++    // over the warp, then over the warps of the threadgroup
++    const uint wk = simd_max(key);
++    const uint wc = simd_min(key == wk ? col : 0xFFFFFFFFu);
++    if ((tid & 31u) == 0u) {
++        wkey[tid >> 5u] = wk;
++        wcol[tid >> 5u] = wc;
++    }
++    threadgroup_barrier(mem_flags::mem_threadgroup);
+ 
++    if (tid < 32) {
++        uint k = 0u;
++        uint c = 0xFFFFFFFFu;
++        if (tid < (ntg_x >> 5u)) {
++            k = wkey[tid];
++            c = wcol[tid];
++        }
++        const uint gk = simd_max(k);
++        const uint gc = simd_min(k == gk ? c : 0xFFFFFFFFu);
++        if (tid == 0) {
++            C[2*tg + 0] = gk;
++            C[2*tg + 1] = gc;
++        }
++    }
++}
++
++// one threadgroup of 32 threads, a chunk a thread
++kernel void kernel_top_k_mt_pick_i32(
++        constant ggml_metal_kargs_top_k_mt & args,
++        device const uint * scratch,
++        device     int32_t * dst,
++        ushort3 tpitg[[thread_position_in_threadgroup]]) {
++    const uint n_tg = args.n_tg;
++    const uint tid  = tpitg.x;
++
++    device const uint * C = scratch + 4*n_tg*256 + 2*5;
++
++    uint k = 0u;
++    uint c = 0xFFFFFFFFu;
++    if (tid < n_tg) {
++        k = C[2*tid + 0];
++        c = C[2*tid + 1];
++    }
++    const uint gk = simd_max(k);
++    const uint gc = simd_min(k == gk ? c : 0xFFFFFFFFu);
++    if (tid == 0) {
++        dst[0] = (int32_t) gc;
++    }
++}
++// ---- end of q4 local addition 0011 ------------------------------------------
++
+ // fused SOFT_MAX or sqrt(softplus) + top-k + GET_ROWS (+ optional norm/scale) for MoE routing.
+ // One SIMDgroup handles one token row; n_expert is limited to 1024 by the host.
+ kernel void kernel_topk_moe_f32(

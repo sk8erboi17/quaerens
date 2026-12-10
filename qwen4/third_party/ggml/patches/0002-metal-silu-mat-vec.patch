@@ -1,0 +1,344 @@
+--- a/src/ggml-metal/kernels/mul_mv.metal
++++ b/src/ggml-metal/kernels/mul_mv.metal
+@@ -3729,3 +3729,87 @@
+ template [[host_name("kernel_mul_mv_id_q5_K_f32_p1")]] kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_q5_K_f32_pack_impl<1>>>;
+ template [[host_name("kernel_mul_mv_id_q5_K_f32_p4")]] kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_q5_K_f32_pack_impl<4>>>;
+ // ---- end of q4 local addition ------------------------------------------------
++
++// ---- q4 local addition 0002, recorded in third_party/ggml/VENDORED.txt ------
++// UNARY(silu) + MUL_MAT for one token, in the Q8_0 _r4 shape of 0001 (rows of
++// at most 256 values: the decode mat-vecs of the hyper-connection up
++// projections). The kernel reads the silu input and applies silu as it loads
++// each value, with the expression of kernel_unary_impl (OP_UNARY_NUM_SILU),
++// so it multiplies the same floats the unfused mat-vec reads from the silu
++// output. The rest is kernel_mul_mv_q8_0_f32_impl: same lanes, same
++// arithmetic, same reduction order. Outputs are bit-identical to the unfused
++// pair (tools/dispatch_bench check). The host enables it in
++// ggml_metal_mv_silu_supported (ggml-metal-device.cpp).
++template<short NR0, typename args_t>
++void kernel_mul_mv_q8_0_f32_silu_impl(
++        args_t args,
++        device const char * src0,
++        device const char * src1,
++        device       char * dst,
++        threadgroup  char * shmem,
++        uint3  tgpig,
++        ushort tiisg,
++        ushort sgitg) {
++    const short NSG = FC_mul_mv_nsg;
++
++    constexpr short NW = N_SIMDWIDTH;
++    constexpr short NQ = 8;
++
++    const int nb = args.ne00/QK8_0;
++
++    const int r0 = tgpig.x*NR0;
++    const int r1 = tgpig.y;
++    const int im = tgpig.z;
++
++    const uint i12 = im%FC_mul_mv_ne12;
++    const uint i13 = im/FC_mul_mv_ne12;
++
++    const uint64_t offset1 = r1*args.nb11 + (i12        )*args.nb12 + (i13        )*args.nb13;
++
++    device const float * y = (device const float *) (src1 + offset1);
++
++    device const block_q8_0 * ax[NR0];
++    FOR_UNROLL (short row = 0; row < NR0; ++row) {
++        const uint64_t offset0 = (r0 + row)*args.nb01 + (i12/FC_mul_mv_r2)*args.nb02 + (i13/FC_mul_mv_r3)*args.nb03;
++
++        ax[row] = (device const block_q8_0 *) ((device char *) src0 + offset0);
++    }
++
++    float sumf[NR0] = { 0.f };
++
++    const short ix = tiisg/(NW/NQ);
++    const short il = tiisg%(NW/NQ);
++
++    const int ib0 = sgitg*NQ + ix;
++
++    float yl[NQ];
++
++    device const float * yb = y + ib0*QK8_0 + il*NQ;
++
++    for (int ib = ib0; ib < nb; ib += NSG*NQ) {
++        for (short i = 0; i < NQ; ++i) {
++            const float x = yb[i];
++            yl[i] = x / (1 + exp(-x));
++        }
++
++        for (short row = 0; row < NR0; row++) {
++            device const int8_t * qs = ax[row][ib].qs + il*NQ;
++
++            float sumq = 0.f;
++            FOR_UNROLL (short i = 0; i < NQ; ++i) {
++                sumq += qs[i] * yl[i];
++            }
++
++            sumf[row] += sumq*ax[row][ib].d;
++        }
++
++        yb += NSG*NQ*QK8_0;
++    }
++
++    device float * dst_f32 = (device float *) dst + (uint64_t)im*args.ne0*args.ne1 + (uint64_t)r1*args.ne0;
++
++    helper_mv_reduce_and_write<NR0>(dst_f32, sumf, r0, args.ne01, tiisg, sgitg, shmem);
++}
++
++Q4_MV_KERNEL_SMEM(kernel_mul_mv_q8_0_f32_r4_silu, kernel_mul_mv_q8_0_f32_silu_impl, 4)
++// ---- end of q4 local addition 0002 ------------------------------------------
+--- a/src/ggml-metal/ggml-metal-device.h
++++ b/src/ggml-metal/ggml-metal-device.h
+@@ -141,6 +141,10 @@
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_mma_auto   (ggml_metal_library_t lib, const struct ggml_tensor * op, bool add);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm            (ggml_metal_library_t lib, const struct ggml_tensor * op);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv            (ggml_metal_library_t lib, const struct ggml_tensor * op);
++
++// q4 local addition 0002 (third_party/ggml/VENDORED.txt): UNARY(silu) + MUL_MAT in one mat-vec
++bool                                   ggml_metal_mv_silu_supported                  (const struct ggml_tensor * mm);
++struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_silu   (ggml_metal_library_t lib, const struct ggml_tensor * op);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm_id_map0    (ggml_metal_library_t lib, int ne02, int ne20);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm_id_zero    (ggml_metal_library_t lib);
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm_id         (ggml_metal_library_t lib, const struct ggml_tensor * op);
+--- a/src/ggml-metal/ggml-metal-device.cpp
++++ b/src/ggml-metal/ggml-metal-device.cpp
+@@ -3095,3 +3095,78 @@
+ 
+     return res;
+ }
++
++// ---- q4 local addition 0002, recorded in third_party/ggml/VENDORED.txt ------
++// UNARY(silu) + MUL_MAT for one token, fused into the Q8_0 _r4 mat-vec of 0001
++// (kernel_mul_mv_q8_0_f32_r4_silu: silu applied to src1 as it is loaded, with
++// the unary kernel's expression; bit-identical to the unfused pair). It applies
++// only where the table above gives the _r4 shape, so it is off when
++// GGML_METAL_MV_TUNE is 0 or a custom list. GGML_METAL_SILU_MV=0 turns it off.
++bool ggml_metal_mv_silu_supported(const ggml_tensor * mm) {
++    static const bool on = [] {
++        const char * env = getenv("GGML_METAL_SILU_MV");
++        return env == nullptr || strcmp(env, "0") != 0;
++    }();
++    if (!on || mm->op != GGML_OP_MUL_MAT) {
++        return false;
++    }
++
++    const ggml_metal_mv_tune_config & cfg = ggml_metal_mv_tune_get_config();
++    if (cfg.off || cfg.custom) {
++        return false;
++    }
++
++    const ggml_tensor * src0 = mm->src[0];
++    const ggml_tensor * src1 = mm->src[1];
++    if (src0->type != GGML_TYPE_Q8_0 || src1->type != GGML_TYPE_F32 || mm->type != GGML_TYPE_F32) {
++        return false;
++    }
++    // one token, one matrix: the mat-vec path, with r2 = r3 = 1 and ne12 = 1
++    if (src1->ne[1] != 1 || src1->ne[2] != 1 || src1->ne[3] != 1 || src0->ne[2] != 1 || src0->ne[3] != 1) {
++        return false;
++    }
++    if (src0->ne[0] % 32 != 0 || src0->ne[0] > INT32_MAX || src0->ne[1] > INT32_MAX) {
++        return false;
++    }
++
++    int    nsg  = 0;
++    int    nr0  = 0;
++    size_t smem = 0;
++    return strcmp(ggml_metal_mv_tune(src0->type, (int) src0->ne[0], (int) src0->ne[1], nsg, nr0, smem), "_r4") == 0;
++}
++
++ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_silu(ggml_metal_library_t lib, const ggml_tensor * op) {
++    GGML_ASSERT(ggml_metal_mv_silu_supported(op));
++
++    // the shape of the unfused _r4 mat-vec: same simdgroups, rows and threadgroup memory
++    const ggml_metal_pipeline_with_params ref = ggml_metal_library_get_pipeline_mul_mv(lib, op);
++
++    char base[256];
++    char name[256];
++
++    snprintf(base, 256, "kernel_mul_mv_q8_0_f32_r4_silu");
++    snprintf(name, 256, "%s_nsg=%d_ne12=%d_r2=%d_r3=%d_split=%d", base, ref.nsg, 1, 1, 1, 0);
++
++    ggml_metal_pipeline_with_params res = ggml_metal_library_get_pipeline(lib, name);
++    if (!res.pipeline) {
++        ggml_metal_cv_t cv = ggml_metal_cv_init();
++
++        ggml_metal_cv_set_int16(cv, (int16_t) ref.nsg, FC_MUL_MV + 0);
++        ggml_metal_cv_set_int16(cv, 1,                 FC_MUL_MV + 2);
++        ggml_metal_cv_set_int16(cv, 1,                 FC_MUL_MV + 3);
++        ggml_metal_cv_set_int16(cv, 1,                 FC_MUL_MV + 4);
++        ggml_metal_cv_set_bool (cv, false,             FC_MUL_MV + 5);
++
++        res = ggml_metal_library_compile_pipeline(lib, base, name, cv);
++
++        ggml_metal_cv_free(cv);
++    }
++
++    res.nr0  = ref.nr0;
++    res.nr1  = ref.nr1;
++    res.nsg  = ref.nsg;
++    res.smem = ref.smem;
++
++    return res;
++}
++// ---- end of q4 local addition 0002 ------------------------------------------
+--- a/src/ggml-metal/ggml-metal-fusion.h
++++ b/src/ggml-metal/ggml-metal-fusion.h
+@@ -43,6 +43,7 @@
+     GGML_METAL_FUSION_MOE_REDUCE,   // MUL + expert VIEWs + ADD chain (MoE output reduction)
+     GGML_METAL_FUSION_SSM_CONV_SILU, // SSM_CONV + UNARY (silu)
+     GGML_METAL_FUSION_MUL_MAT_ADD,  // MUL_MAT + ADD (residual added in the few-row MMA store)
++    GGML_METAL_FUSION_SILU_MUL_MV,  // UNARY (silu) + MUL_MAT, one token (q4 local addition 0002)
+ } ggml_metal_fusion_id;
+ 
+ struct ggml_metal_fusion; // defined in ggml-metal-fusion.cpp
+--- a/src/ggml-metal/ggml-metal-fusion.cpp
++++ b/src/ggml-metal/ggml-metal-fusion.cpp
+@@ -196,6 +196,46 @@
+     return true;
+ }
+ 
++// UNARY (silu) + MUL_MAT whose src1 is the silu output (q4 local addition 0002, VENDORED.txt):
++// the Q8_0 _r4 mat-vec of one token applies silu to src1 as it loads it. The shapes differ, so the
++// pattern is unsafe and the subgraph check (the silu output has no other use) is done here.
++static bool ggml_metal_fusion_check_silu_mul_mv(
++        const ggml_metal_fusion       * fusion,
++        const ggml_tensor * const     * nodes,
++        const ggml_cgraph             * gf,
++        const int                     * node_idxs,
++              int                       idx,
++              ggml_metal_fusion_mode    mode) {
++    const ggml_tensor * un = nodes[0];
++    const ggml_tensor * mm = nodes[1];
++
++    if (un->op != GGML_OP_UNARY || ggml_get_unary_op(un) != GGML_UNARY_OP_SILU || mm->op != GGML_OP_MUL_MAT) {
++        return false;
++    }
++    if (mm->src[1] != un || mm->src[0] == un || ggml_get_src_scale(mm, 0) != nullptr) {
++        return false;
++    }
++    if (un->type != GGML_TYPE_F32 || un->src[0] == nullptr || un->src[0]->type != GGML_TYPE_F32 ||
++        !ggml_is_contiguous(un) || !ggml_is_contiguous(un->src[0]) || !ggml_are_same_shape(un, un->src[0])) {
++        return false;
++    }
++
++    const int outputs[1] = { node_idxs[idx + 1] };
++    if (!ggml_can_fuse_subgraph_ext(gf, node_idxs + idx, 2, fusion->ops.data(), outputs, 1)) {
++        return false;
++    }
++
++    // the token count and the mat-vec shape are batch dependent: the full check settles them
++    if (mode == GGML_METAL_FUSION_STRUCTURAL) {
++        return mm->src[0]->type == GGML_TYPE_Q8_0;
++    }
++
++    // the encoder's choice for this node must be the plain mat-vec (no FWHT, no MMA)
++    return ggml_metal_mv_silu_supported(mm) &&
++           ggml_get_op_params_i32(mm, 1) != GGML_HINT_SRC0_IS_HADAMARD &&
++           !ggml_metal_op_mul_mat_use_mma(mm);
++}
++
+ // ADD x N: each ADD reads the previous ADD as src0, and all addends must share layout and buffer
+ static bool ggml_metal_fusion_check_add_chain(
+         const ggml_metal_fusion       * fusion,
+@@ -871,6 +911,7 @@
+ };
+ 
+ static const std::vector<ggml_op> ops_mul_mat_add = { GGML_OP_MUL_MAT, GGML_OP_ADD };
++static const std::vector<ggml_op> ops_silu_mul_mv = { GGML_OP_UNARY, GGML_OP_MUL_MAT };
+ 
+ static const std::vector<ggml_metal_fusion> ggml_metal_fusions = {
+     { GGML_METAL_FUSION_NORM_MUL,     ops_norm_mul,         {}, false, ggml_metal_fusion_check_norm },
+@@ -921,6 +962,8 @@
+     { GGML_METAL_FUSION_SSM_CONV_SILU, ops_ssm_conv_silu, {}, false, ggml_metal_fusion_check_ssm_conv_silu },
+ 
+     { GGML_METAL_FUSION_MUL_MAT_ADD, ops_mul_mat_add, {}, false, ggml_metal_fusion_check_mul_mat_add },
++
++    { GGML_METAL_FUSION_SILU_MUL_MV, ops_silu_mul_mv, {}, true, ggml_metal_fusion_check_silu_mul_mv },
+ };
+ 
+ // ---- alloc deps -----------------------------------------------------------
+--- a/src/ggml-metal/ggml-metal-ops.cpp
++++ b/src/ggml-metal/ggml-metal-ops.cpp
+@@ -822,10 +822,81 @@
+ 
+     return 1;
+ }
++
++// q4 local addition 0002 (third_party/ggml/VENDORED.txt): UNARY(silu) at idx + MUL_MAT at idx + 1,
++// encoded as one Q8_0 _r4 mat-vec that reads the silu input and applies silu as it loads it
++static int ggml_metal_op_mul_mat_silu(ggml_metal_op_t ctx, int idx) {
++    const ggml_tensor * un = ctx->node(idx);
++    const ggml_tensor * op = ctx->node(idx + 1);
++    const ggml_tensor * x  = un->src[0];
+ 
++    GGML_ASSERT(op->src[1] == un && ggml_are_same_shape(x, un));
++
++    ggml_metal_library_t lib = ctx->lib;
++    ggml_metal_encoder_t enc = ctx->enc;
++
++    GGML_TENSOR_LOCALS( int32_t, ne0, op->src[0], ne);
++    GGML_TENSOR_LOCALS(uint64_t, nb0, op->src[0], nb);
++    GGML_TENSOR_LOCALS( int32_t, ne1, x,          ne);
++    GGML_TENSOR_LOCALS(uint64_t, nb1, x,          nb);
++    GGML_TENSOR_LOCALS( int32_t, ne,  op,         ne);
++
++    auto pipeline = ggml_metal_library_get_pipeline_mul_mv_silu(lib, op);
++
++    const int nr0 = pipeline.nr0;
++    const int nr1 = pipeline.nr1;
++    const int nsg = pipeline.nsg;
++
++    ggml_metal_kargs_mul_mv args = {
++        /*.ne00 =*/ ne00,
++        /*.ne01 =*/ ne01,
++        /*.ne02 =*/ ne02,
++        /*.nb00 =*/ nb00,
++        /*.nb01 =*/ nb01,
++        /*.nb02 =*/ nb02,
++        /*.nb03 =*/ nb03,
++        /*.ne10 =*/ ne10,
++        /*.ne11 =*/ ne11,
++        /*.ne12 =*/ ne12,
++        /*.nb10 =*/ nb10,
++        /*.nb11 =*/ nb11,
++        /*.nb12 =*/ nb12,
++        /*.nb13 =*/ nb13,
++        /*.ne0  =*/ ne0,
++        /*.ne1  =*/ ne1,
++        /*.nr0  =*/ nr0,
++        /*.r2   =*/ 1,
++        /*.r3   =*/ 1,
++    };
++
++    ggml_metal_encoder_set_pipeline(enc, pipeline);
++    ggml_metal_encoder_set_bytes   (enc, &args, sizeof(args), 0);
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(op->src[0]), 1);
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(x),          2);
++    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(op),         3);
++
++    ggml_metal_encoder_set_threadgroup_memory_size(enc, pipeline.smem, 0);
++
++    // Q8_0: one threadgroup per nr0 rows, as in ggml_metal_op_mul_mat_mv
++    ggml_metal_encoder_dispatch_threadgroups(enc, ((ne01 + nr0 - 1)/(nr0)), ((ne11 + nr1 - 1)/nr1), ne12*ne13, 32, nsg, 1);
++
++    return 2;
++}
++
+ int ggml_metal_op_unary(ggml_metal_op_t ctx, int idx) {
+     ggml_tensor * op = ctx->node(idx);
+ 
++    // q4 local addition 0002: a silu read only by the next mat-vec is applied inside it
++    if (op->op == GGML_OP_UNARY && ggml_get_unary_op(op) == GGML_UNARY_OP_SILU && ctx->use_fusion()) {
++        int n = 1;
++        const ggml_metal_fusion * fusion = ctx->can_fuse(idx, GGML_METAL_FUSION_FULL, &n);
++        if (fusion && ggml_metal_fusion_get_id(fusion) == GGML_METAL_FUSION_SILU_MUL_MV) {
++            GGML_ASSERT(n == 2);
++            ctx->count_fusions(fusion);
++            return ggml_metal_op_mul_mat_silu(ctx, idx);
++        }
++    }
++
+     // the sigmoid and sqrt(softplus) TOPK_MOE fusions anchor at the gating unary node
+     if (op->op == GGML_OP_UNARY && ctx->use_fusion() &&
+         (ggml_get_unary_op(op) == GGML_UNARY_OP_SOFTPLUS || ggml_get_unary_op(op) == GGML_UNARY_OP_SIGMOID)) {

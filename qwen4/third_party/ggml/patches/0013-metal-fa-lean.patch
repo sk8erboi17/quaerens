@@ -1,0 +1,224 @@
+--- a/src/ggml-metal/ggml-metal-device.cpp	2026-12-06 07:30:05
++++ b/src/ggml-metal/ggml-metal-device.cpp	2026-12-06 07:30:46
+@@ -2267,7 +2267,9 @@
+         int32_t nwg,
+         enum ggml_type kv_type,
+         int32_t ns10,
+-        int32_t ns20) {
++        int32_t ns20,
++        int32_t nb11,   // q4 local addition 0013
++        int32_t nb21) {
+     assert(op->op == GGML_OP_FLASH_ATTN_EXT);
+ 
+     char base[256];
+@@ -2290,7 +2292,7 @@
+             dv,
+             qne_suffix);
+ 
+-    snprintf(name, 256, "%s_mask=%d_sink=%d_bias=%d_scap=%d_kvpad=%d_sparse=%d_rows=%d_ns10=%d_ns20=%d_nsg=%d_nwg=%d",
++    snprintf(name, 256, "%s_mask=%d_sink=%d_bias=%d_scap=%d_kvpad=%d_sparse=%d_rows=%d_ns10=%d_ns20=%d_nsg=%d_nwg=%d_nb11=%d_nb21=%d_lean=%d",
+             base,
+             has_mask,
+             has_sinks,
+@@ -2301,7 +2303,8 @@
+             has_rows,
+             ns10,
+             ns20,
+-            nsg, nwg);
++            nsg, nwg,
++            nb11, nb21, nb11 > 0 && nb21 > 0);
+ 
+     ggml_metal_pipeline_with_params res = ggml_metal_library_get_pipeline(lib, name);
+     if (!res.pipeline) {
+@@ -2319,6 +2322,9 @@
+         ggml_metal_cv_set_int32(cv, ns20, FC_FLASH_ATTN_EXT_VEC + 21);
+         ggml_metal_cv_set_int32(cv, nsg,  FC_FLASH_ATTN_EXT_VEC + 22);
+         ggml_metal_cv_set_int32(cv, nwg,  FC_FLASH_ATTN_EXT_VEC + 23);
++        ggml_metal_cv_set_int32(cv, nb11, FC_FLASH_ATTN_EXT_VEC + 24); // q4 local addition 0013
++        ggml_metal_cv_set_int32(cv, nb21, FC_FLASH_ATTN_EXT_VEC + 25);
++        ggml_metal_cv_set_bool (cv, nb11 > 0 && nb21 > 0, FC_FLASH_ATTN_EXT_VEC + 26);
+ 
+         res = ggml_metal_library_compile_pipeline(lib, base, name, cv);
+ 
+@@ -3411,6 +3417,18 @@
+ 
+ // GGML_METAL_QSA_SELECT=0 leaves TOP_K, TOP_K_MASK and the index gather of sparse flash
+ // attention to their own kernels
++// q4 local addition 0013: the single-row attention kernel over a cell list with the row strides
++// as function constants and the cell indices in the lanes' registers (fa_vec_common.metal).
++// GGML_METAL_FA_LEAN=0 runs it as it was
++bool ggml_metal_fa_lean_enabled(void) {
++    static int enabled = -1;
++    if (enabled < 0) {
++        const char * e = getenv("GGML_METAL_FA_LEAN");
++        enabled = e == nullptr || atoi(e) != 0;
++    }
++    return enabled != 0;
++}
++
+ bool ggml_metal_qsa_select_enabled(void) {
+     static int enabled = -1;
+     if (enabled < 0) {
+--- a/src/ggml-metal/ggml-metal-device.h	2026-12-06 07:30:05
++++ b/src/ggml-metal/ggml-metal-device.h	2026-12-06 07:30:46
+@@ -273,8 +273,13 @@
+         int32_t nwg,
+         enum ggml_type kv_type,
+         int32_t ns10,
+-        int32_t ns20);
++        int32_t ns20,
++        int32_t nb11,  // q4 local addition 0013: the K and V row strides as constants (the lean
++        int32_t nb21); // form of the sparse kernel), 0: from the arguments (the stock form)
+ 
++// q4 local addition 0013: GGML_METAL_FA_LEAN=0 runs the sparse single-row attention kernel as it was
++bool ggml_metal_fa_lean_enabled(void);
++
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_flash_attn_ext_vec_reduce(
+         ggml_metal_library_t lib,
+         const struct ggml_tensor * op,
+--- a/src/ggml-metal/ggml-metal-ops.cpp	2026-12-06 07:30:05
++++ b/src/ggml-metal/ggml-metal-ops.cpp	2026-12-06 07:43:04
+@@ -4814,8 +4814,24 @@
+             /*.n_kv_max_padded =*/ n_kv_max_padded,
+         };
+ 
+-        auto pipeline = ggml_metal_library_get_pipeline_flash_attn_ext_vec(lib, op, has_mask, has_sinks, has_bias, has_scap, has_kvpad, use_sparse, has_rows, nqptg, cfg.NE, nsg, nwg, kv_type, ns10, ns20);
++        // q4 local addition 0013: the sparse kernel's lean form (fa_vec_common.metal), for one
++        // query row when every row offset fits in 32 bits: the strides go in as constants, and
++        // nonzero strides select it. One row: its simdgroups are fewer than the GPU runs at once,
++        // so the kernel lasts as long as one of them and a shorter one ends sooner; a batch of
++        // rows fills the GPU, and there the form was slower (prefill of 4096 tokens -1.8%).
++        // Not with a row list (kv_rows): that path has no check case here
++        int32_t nb11_fc = 0;
++        int32_t nb21_fc = 0;
++        if (use_sparse && !has_rows && ne01 == 1 && ggml_metal_fa_lean_enabled()) {
++            const uint64_t rows = (uint64_t) (ne11 > ne11_attn ? ne11 : ne11_attn);
++            if (nb11_attn > 0 && nb21_attn > 0 && rows*nb11_attn <= UINT32_MAX && rows*nb21_attn <= UINT32_MAX) {
++                nb11_fc = (int32_t) nb11_attn;
++                nb21_fc = (int32_t) nb21_attn;
++            }
++        }
+ 
++        auto pipeline = ggml_metal_library_get_pipeline_flash_attn_ext_vec(lib, op, has_mask, has_sinks, has_bias, has_scap, has_kvpad, use_sparse, has_rows, nqptg, cfg.NE, nsg, nwg, kv_type, ns10, ns20, nb11_fc, nb21_fc);
++
+         GGML_ASSERT(nsg*32 <= ggml_metal_pipeline_max_theads_per_threadgroup(pipeline));
+ 
+         ggml_metal_encoder_set_pipeline(enc, pipeline);
+--- a/src/ggml-metal/kernels/fa_vec_common.metal	2026-12-06 07:30:05
++++ b/src/ggml-metal/kernels/fa_vec_common.metal	2026-12-06 07:30:46
+@@ -14,6 +14,22 @@
+ constant int32_t FC_flash_attn_ext_vec_nwg  [[function_constant(FC_FLASH_ATTN_EXT_VEC + 23)]];
+ constant bool    FC_flash_attn_ext_vec_has_sparse [[function_constant(FC_FLASH_ATTN_EXT_VEC + 5)]];
+ constant bool    FC_flash_attn_ext_vec_has_rows   [[function_constant(FC_FLASH_ATTN_EXT_VEC + 6)]];
++
++// q4 local addition 0013 (third_party/ggml/VENDORED.txt): a lean form of the sparse path (a list
++// of cells, no row list), selected by the host when every row offset fits in 32 bits.
++// - The byte strides of the K and V rows are constants (0: take them from the arguments). The
++//   kernel computes a row's address for every cell, in every lane, twice; with args.nb11 that is
++//   a 64-bit multiplication each time, with the constant a shift.
++// - A lane keeps the block's cell indices in registers: it reads its own entry of the list, the
++//   others get it by a broadcast in the K loop, and the V loop uses the K loop's copies. The
++//   stock kernel stores the entries to threadgroup memory and loads each one there twice per lane.
++// Addresses and indices only: the cells, their order, the values loaded and the arithmetic on
++// them are the same.
++constant int32_t FC_flash_attn_ext_vec_nb11 [[function_constant(FC_FLASH_ATTN_EXT_VEC + 24)]];
++constant int32_t FC_flash_attn_ext_vec_nb21 [[function_constant(FC_FLASH_ATTN_EXT_VEC + 25)]];
++constant bool    FC_flash_attn_ext_vec_lean [[function_constant(FC_FLASH_ATTN_EXT_VEC + 26)]];
++#define FA_VEC_ROW_K(i11) (FC_flash_attn_ext_vec_nb11 > 0 ? k + (uint) (i11)*(uint) FC_flash_attn_ext_vec_nb11 : k + (i11)*args.nb11)
++#define FA_VEC_ROW_V(i11) (FC_flash_attn_ext_vec_nb21 > 0 ? v + (uint) (i11)*(uint) FC_flash_attn_ext_vec_nb21 : v + (i11)*args.nb21)
+ template<
+     typename q_t,   // query types in shared memory
+     typename k_t,   // key types in shared memory
+@@ -241,19 +257,25 @@
+ 
+             // load the KV row indices for the current block into shared memory
+             // note: with kv_rows the pad buffer holds the gathered rows in column order, so no list is needed
++            int my_i11 = 0; // q4 local addition 0013: the lane's own entry of the list
+             if (FC_flash_attn_ext_vec_has_sparse || (FC_flash_attn_ext_vec_has_rows && !use_pad)) {
+-                FOR_UNROLL (short ii = 0; ii < C/NW; ++ii) {
+-                    const short i = ii*NW + tiisg;
++                if (FC_flash_attn_ext_vec_lean && C == NW) {
++                    my_i11 = pidx[ic + tiisg];
++                } else {
++                    FOR_UNROLL (short ii = 0; ii < C/NW; ++ii) {
++                        const short i = ii*NW + tiisg;
+ 
+-                    spidx[i] = FC_flash_attn_ext_vec_has_rows ? rows_list[ic + i] : pidx[ic + i];
++                        spidx[i] = FC_flash_attn_ext_vec_has_rows ? rows_list[ic + i] : pidx[ic + i];
++                    }
++                    simdgroup_barrier(mem_flags::mem_threadgroup);
+                 }
+-                simdgroup_barrier(mem_flags::mem_threadgroup);
+             }
++#define FA_VEC_I11(j) ((FC_flash_attn_ext_vec_lean && C == NW) ? simd_broadcast(my_i11, (ushort) (j)) : spidx[j])
+ 
+             if (FC_flash_attn_ext_vec_has_mask) {
+                 if (FC_flash_attn_ext_vec_has_sparse) {
+                     FOR_UNROLL (short qq = 0; qq < Q; ++qq) {
+-                        const int i11 = spidx[tiisg];
++                        const int i11 = (FC_flash_attn_ext_vec_lean && C == NW) ? my_i11 : spidx[tiisg];
+                         if ((iq1*Q + qq) < args.ne01 && i11 >= 0) {
+                             sm[qq*C + tiisg] = pm[qq][i11];
+                         } else {
+@@ -299,6 +321,9 @@
+                 }
+             }
+ 
++            // q4 local addition 0013: the cells of the block, kept by the lane from the K loop for the V loop
++            int li[C/NE];
++
+             // Q*K^T
+             {
+                 device      const k4_t * pk4 = nullptr;
+@@ -320,10 +345,11 @@
+                 FOR_UNROLL (short cc = 0; cc < C/NE; ++cc) {
+                     if (FC_flash_attn_ext_vec_has_sparse || FC_flash_attn_ext_vec_has_rows) {
+                         // the KV rows are gathered from the index list; -1 entries are padding
+-                        const int i11 = (FC_flash_attn_ext_vec_has_rows && use_pad) ? (ic + NE*cc + ty) : spidx[NE*cc + ty];
++                        const int i11 = (FC_flash_attn_ext_vec_has_rows && use_pad) ? (ic + NE*cc + ty) : FA_VEC_I11(NE*cc + ty);
++                        li[cc] = i11;
+                         if (i11 >= 0) {
+                             if (is_same<kd4_t, k4_t>::value) {
+-                                device const k4_t * pk4s = (device const k4_t *) (k + i11*args.nb11) + tx;
++                                device const k4_t * pk4s = (device const k4_t *) (FA_VEC_ROW_K(i11)) + tx;
+                                 FOR_UNROLL (short ii = 0; ii < DK4/NL; ++ii) {
+                                     const k4_t k_elem = pk4s[ii*NL];
+                                     FOR_UNROLL (short qq = 0; qq < Q; ++qq) {
+@@ -331,7 +357,7 @@
+                                     }
+                                 }
+                             } else {
+-                                device const kd4_t * pk = (device const kd4_t *) (k + i11*args.nb11);
++                                device const kd4_t * pk = (device const kd4_t *) (FA_VEC_ROW_K(i11));
+ 
+                                 k4_t mk;
+ 
+@@ -464,10 +490,11 @@
+                 if (FC_flash_attn_ext_vec_has_sparse || FC_flash_attn_ext_vec_has_rows) {
+                     FOR_UNROLL (short cc = 0; cc < C/NE; ++cc) {
+                         // the KV rows are gathered from the index list; -1 entries are padding
+-                        const int i11 = (FC_flash_attn_ext_vec_has_rows && use_pad) ? (ic + NE*cc + ty) : spidx[NE*cc + ty];
++                        const int i11 = (FC_flash_attn_ext_vec_lean && C == NW) ? li[cc] :
++                            (FC_flash_attn_ext_vec_has_rows && use_pad) ? (ic + NE*cc + ty) : spidx[NE*cc + ty];
+                         if (i11 >= 0) {
+                             if (is_same<vd4_t, v4_t>::value) {
+-                                device const v4_t * pv4 = (device const v4_t *) (v + i11*args.nb21);
++                                device const v4_t * pv4 = (device const v4_t *) (FA_VEC_ROW_V(i11));
+ 
+                                 pv4 += tx;
+ 
+@@ -478,7 +505,7 @@
+                                     }
+                                 }
+                             } else {
+-                                device const vd4_t * pv4 = (device const vd4_t *) (v + i11*args.nb21);
++                                device const vd4_t * pv4 = (device const vd4_t *) (FA_VEC_ROW_V(i11));
+ 
+                                 FOR_UNROLL (short ii = 0; ii < DV4/NL; ++ii) {
+                                     const short i = ii*NL + tx;
+@@ -674,4 +701,5 @@
+ #undef NSG
+ #undef NS10
+ #undef NS20
++#undef FA_VEC_I11
+ }

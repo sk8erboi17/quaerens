@@ -1,0 +1,605 @@
+ggml vendored from ggml-org/llama.cpp commit 8b8de44c287ae2390adbb7a6d7e251f514602c43 (Fri Dec 4 21:15:14 2026 +0100)
+Local addition: ggml.pc.in (only present in the standalone ggml repo, required by GGML_STANDALONE builds).
+
+Local change 0001 (2026-12-04), patches/0001-metal-short-row-mat-vec.patch
+  Files: src/ggml-metal/kernels/mul_mv.metal (kernels appended at the end),
+         src/ggml-metal/ggml-metal-device.cpp (ggml_metal_mv_tune, called by
+         ggml_metal_library_get_pipeline_mul_mv and _mul_mv_id).
+  What:  threadgroup shapes for the decode mat-vecs with short rows (K = 256,
+         512). Q5_K rows of 1 or 2 super-blocks get a packed kernel whose idle
+         lanes take more rows (_p1 for K = 256, _p4 for K = 512, 2 simdgroups);
+         Q8_0 rows of at most 256 values get 4 rows and 1 simdgroup (_r4).
+  Exact: every variant keeps each row's arithmetic and reduction order;
+         outputs are bit-identical to the stock kernels (tools/dispatch_bench
+         check on all model shapes, tools/compare.sh against llama.cpp).
+  Speed: decode +7.4% +/- 0.4% on an M2 Max (8 ABBA blocks), see
+         docs/OPTIMIZATIONS.md. GGML_METAL_MV_TUNE=0 restores the stock shapes
+         at run time.
+  Re-vendoring: copy the new GGML, then `patch -p1 < patches/0001-...` from
+         third_party/ggml, rebuild, and rerun tools/dispatch_bench check (equal
+         under GGML_METAL_MV_TUNE=0 and unset) and tools/compare.sh.
+
+Local change 0002 (2026-12-05), patches/0002-metal-silu-mat-vec.patch
+  Applies on top of 0001.
+  Files: src/ggml-metal/kernels/mul_mv.metal (kernel appended after 0001's),
+         src/ggml-metal/ggml-metal-device.cpp/.h (ggml_metal_mv_silu_supported,
+         ggml_metal_library_get_pipeline_mul_mv_silu, at the end of the file),
+         src/ggml-metal/ggml-metal-fusion.cpp/.h (fusion entry SILU_MUL_MV:
+         UNARY(silu) + MUL_MAT, with its check),
+         src/ggml-metal/ggml-metal-ops.cpp (ggml_metal_op_mul_mat_silu, called
+         from ggml_metal_op_unary when the entry matches).
+  What:  a silu whose only reader is the next mat-vec is applied inside that
+         mat-vec, as it loads src1: one dispatch and one barrier fewer. Used
+         only for one token (ne11 = 1) in 0001's Q8_0 _r4 shape (rows of at
+         most 256 values). In q4 that is the decode up projection of the
+         hyper-connection mixers, 80 per token.
+  Exact: the kernel applies the unary kernel's silu expression to each loaded
+         value; the rest is the stock Q8_0 mat-vec (lanes, arithmetic,
+         reduction order). Outputs are bit-identical to the unfused pair:
+         tools/dispatch_bench check (silu+mv cases, inputs up to |x| < 100)
+         gives the same bytes fused, with GGML_METAL_SILU_MV=0, with
+         GGML_METAL_FUSION_DISABLE=1 and with GGML_METAL_MV_TUNE=0; q4 logits
+         one token at a time and 400 greedy tokens equal the previous build;
+         tools/compare.sh passes.
+  Speed: decode +0.75% +/- 0.30% (standard error) on an M2 Max, 8 ABBA
+         blocks, see docs/OPTIMIZATIONS.md section 6. GGML_METAL_SILU_MV=0
+         turns it off at run time; GGML_METAL_FUSION_DISABLE=1 and
+         GGML_METAL_MV_TUNE=0 (or a custom tune list) also turn it off.
+  Re-vendoring: apply 0001, then `patch -p1 < patches/0002-...` from
+         third_party/ggml, rebuild, rerun tools/dispatch_bench check (equal
+         with GGML_METAL_SILU_MV=0 and unset) and tools/compare.sh.
+
+Local change 0003 (2026-12-05), patches/0003-metal-gdn-step.patch
+  Applies on top of 0002.
+  Files: src/ggml-metal/kernels/gated_delta_net.metal (kernel_gdn_step_f32_4,
+         appended), src/ggml-metal/ggml-metal-impl.h (ggml_metal_kargs_gdn_step),
+         src/ggml-metal/ggml-metal-device.cpp/.h (ggml_metal_gdn_step_enabled,
+         ggml_metal_library_get_pipeline_gdn_step, at the end of the file),
+         src/ggml-metal/ggml-metal-fusion.cpp/.h (fusion entry GDN_STEP with its
+         check; GGML_METAL_FUSION_MAX 16 -> 24; ggml_metal_fusion_max stops
+         before a pattern whose raw span would not fit instead of cutting it),
+         src/ggml-metal/ggml-metal-ops.cpp (ggml_metal_op_gdn_step, called from
+         ggml_metal_op_norm when the entry matches).
+  What:  one token of a gated delta-net layer, as src/qwen4.c builds it
+         (build_deltanet adds these nodes as one run), in one kernel: the q and
+         k RMS_NORM + SCALE, the gate (ADD, softplus, MUL), sigmoid(beta), the
+         GATED_DELTA_NET with its state written to the cache, the output's
+         RMS_NORM + MUL and the sigmoid(z) gate. 14 nodes that ran as 10
+         dispatches become 1: one threadgroup of 1024 threads per value head.
+         Per decode token: dispatches 1905 -> 1635, barriers 1185 -> 1045.
+  Exact: each op keeps the unfused kernel's arithmetic and lanes, and its result
+         goes through threadgroup memory and a barrier. Inside one op fast math
+         still reorders products, so the kernel is written to give what the
+         stock kernels compile to, measured on their outputs: RMS_NORM + SCALE
+         is x*(scale*args.scale), RMS_NORM + MUL is (x*scale)*f0. Bit-identical
+         to the stock fusions: tools/dispatch_bench check ("gdn step" case,
+         equal with GGML_METAL_GDN_STEP=0 and unset), q4 logits one token at a
+         time on the five validation prompts, the batch and 300 greedy tokens
+         equal the previous build (switch on and off), tools/compare.sh passes.
+         Under GGML_METAL_FUSION_DISABLE=1 the "gdn step" case differs from the
+         fused one. That is stock behaviour, not this patch: GGML's own
+         RMS_NORM + SCALE fusion is not bit-identical to a separate SCALE.
+  Packing: without the ggml_metal_fusion_max change the reorder cut the group
+         (SSM_CONV + silu chained before it made the raw span longer than the
+         limit) and moved an unrelated node into it, so the pattern never
+         matched. The change also applies with the switch off.
+  Speed: decode +3.2% +/- 0.8% (standard error) on an M2 Max against the GGML
+         build before this patch, 8 ABBA blocks on a quiet machine; +2.9% +/-
+         0.7% over the 20 blocks of all three runs, see docs/OPTIMIZATIONS.md
+         section 6. GGML_METAL_GDN_STEP=0 turns it off at run time;
+         GGML_METAL_FUSION_DISABLE=1 also does.
+  Re-vendoring: apply 0001 and 0002, then `patch -p1 < patches/0003-...` from
+         third_party/ggml, rebuild, rerun tools/dispatch_bench check (equal
+         with GGML_METAL_GDN_STEP=0 and unset) and tools/compare.sh. If the
+         "gdn step" case differs, a stock norm kernel compiles to another
+         product order: find it with the method of OPTIMIZATIONS.md section 6.
+
+Local change 0004 (2026-12-05), patches/0004-metal-hc-step.patch
+  Applies on top of 0003.
+  Files: src/ggml-metal/kernels/misc.metal (kernel_dsv4_hc_post_norm_f32_4,
+         after kernel_dsv4_hc_post_f32), src/ggml-metal/kernels/mul_mv.metal
+         (kernel_mul_mv_q8_0_f32_silu_hc_pre, after the 0002 block),
+         src/ggml-metal/ggml-metal-impl.h (ggml_metal_kargs_hc_post_norm,
+         ggml_metal_kargs_mul_mv_hc_pre), src/ggml-metal/ggml-metal-device.cpp/.h
+         (ggml_metal_hc_step_mask and two pipeline getters, at the end of the
+         file), src/ggml-metal/ggml-metal-fusion.cpp/.h (fusion entries
+         HC_POST_NORM and SILU_MV_HC_PRE with their checks),
+         src/ggml-metal/ggml-metal-ops.cpp (ggml_metal_op_hc_post_norm and
+         ggml_metal_op_mul_mat_silu_hc_pre, called from ggml_metal_op_unary).
+  What:  q4's hyper-connection step of one token (src/qwen4.c:
+         build_hc_combine, build_hc_mix) in 3 kernels instead of 7.
+         HC_POST_NORM is the combine with the next mixer's norm: sigmoid of
+         the inject values, SCALE, DSV4_HC_POST, RMS_NORM, MUL by the norm
+         weights; one threadgroup per stream, one thread per float4.
+         SILU_MV_HC_PRE is the up mat-vec with the gated sum over the streams:
+         the silu + Q8_0 mat-vec of patch 0002, 4 rows per simdgroup (the four
+         gates of one output value), with DSV4_HC_PRE as its last lines. The
+         down mat-vec stays a kernel of its own.
+         Per decode token: dispatches 1633 -> 1319, stages 1043 -> 894.
+  Exact: as in 0003, each op keeps the unfused kernel's arithmetic and lanes
+         and its result goes through threadgroup memory and a barrier. The
+         stock DSV4_HC_POST (x*post + residual) compiles to an fma and is
+         written as one; the gated sum is the stock kernel's fma and scalar
+         sigmoid. Bit-identical to the unfused kernels: tools/dispatch_bench
+         check ("hc step" case, equal under GGML_METAL_HC_STEP=0, 1, 2 and
+         unset), q4 logits one token at a time on the five validation prompts,
+         the batch and 300 greedy tokens equal the previous build,
+         tools/compare.sh passes.
+  Checks: each pattern is validated by its check alone. The reshape of the
+         norm weights is a view of a tensor outside the pattern, and GGML
+         accepts such a view only over a buffer marked as weights, which q4's
+         derived weights are not: ggml_can_fuse_subgraph_ext therefore runs on
+         the computed nodes and the check looks at the view itself.
+  Speed: decode tg128 after pp64, 8 blocks of A0 A3 A4 A5 A6 A6 A5 A4 A3 A0 in
+         one build (An = the run-time switches of the patches after 000n set to
+         0), on a machine loaded by other jobs: +2.46% +/- 1.48% against 0003
+         alone (median +2.59%, 5 of 8 blocks positive; 53.88 -> 55.19 tok/s),
+         not resolved on its own at that noise. 0003-0006 together: +11.78% +/-
+         1.29% (8 of 8 positive; 51.64 -> 57.66 tok/s). In isolation
+         (dispatch_bench hc, 80 mixers chained) a mixer goes from 34-38 to
+         25-26 us.
+         GGML_METAL_HC_STEP=0 turns both fusions off at run time (1: only the
+         combine + norm, 2: only the up mat-vec + gated sum);
+         GGML_METAL_FUSION_DISABLE=1 also does.
+  Re-vendoring: apply 0001-0003, then `patch -p1 < patches/0004-...` from
+         third_party/ggml, rebuild, rerun tools/dispatch_bench check (equal
+         with GGML_METAL_HC_STEP=0 and unset) and tools/compare.sh.
+
+Local change 0005 (2026-12-05), patches/0005-metal-exact-ranges.patch
+  Applies on top of 0004.
+  Files: src/ggml-metal/ggml-metal-common.cpp (ggml_mem_ranges_exact, and one
+         comparison in ggml_mem_ranges_check).
+  What:  The backend lets nodes run without a barrier between them when their
+         memory ranges do not conflict. The ranges are half-open, but the
+         stock test (p1 >= p0 of the other range) also reports a range that
+         ends exactly where the other begins. The allocator packs tensors back
+         to back, so nodes whose tensors are neighbours in memory got a
+         barrier between them: the shared expert's two mat-vecs, the routed
+         experts' gate and up mat-vecs, among others. With p1 > p0, per decode
+         token: stages 897 -> 817, same dispatches.
+  Scope: this is host code of the Metal backend, not a kernel. It decides
+         which kernels may run together; no kernel changes.
+  Exact: the same kernels run on the same inputs, so no arithmetic changes.
+         p1 is the end of what the buffer type allocates for the tensor
+         (ggml_backend_buft_get_alloc_size, which includes the fleeting data
+         of MUL_MAT_ID and FLASH_ATTN_EXT), so a kernel that stays inside its
+         tensors does not touch the neighbour. Checked: tools/dispatch_bench
+         check equal under GGML_METAL_RANGE_EXACT=0 and unset, q4 logits one
+         token at a time on the five validation prompts, the batch and 300
+         greedy tokens equal the previous build, tools/compare.sh passes.
+  Speed: in the same 8 blocks as 0004: +4.46% +/- 1.07% against 0004 (median
+         +4.06%, 7 of 8 blocks positive; 55.19 -> 57.59 tok/s).
+         GGML_METAL_RANGE_EXACT=0 restores the stock test at run time.
+  Re-vendoring: apply 0001-0004, then `patch -p1 < patches/0005-...`. If
+         upstream changes the comparison to p1 > p0, drop this patch.
+
+Local change 0006 (2026-12-05), patches/0006-metal-moe-tail.patch
+  Applies on top of 0005.
+  Files: src/ggml-metal/kernels/misc.metal (kernel_moe_tail_hc_post_norm_f32_4,
+         after the 0004 block), src/ggml-metal/ggml-metal-device.cpp/.h
+         (ggml_metal_moe_tail_enabled, ggml_metal_library_get_pipeline_moe_tail,
+         at the end of the file), src/ggml-metal/ggml-metal-fusion.cpp/.h
+         (fusion entry MOE_TAIL with its check; the node validation of 0004's
+         HC_POST_NORM check moved to ggml_metal_fusion_hc_post_norm_nodes,
+         which both checks call; GGML_METAL_FUSION_MAX 24 -> 32),
+         src/ggml-metal/ggml-metal-ops.cpp (ggml_metal_op_moe_tail, called
+         from ggml_metal_op_bin before the MOE_REDUCE case).
+  What:  the end of one token's MoE block with the combine that follows it:
+         the weighted sum of the 8 routed experts (the stock MOE_REDUCE
+         fusion), the shared expert's MUL by its gate and its ADD, and the
+         five nodes of HC_POST_NORM. 15 nodes that ran as 4 dispatches in 3
+         stages become 1 dispatch. src/qwen4.c (build_moe) adds the shared
+         expert's other nodes to the graph before the weighted sum, so that
+         these 15 are one run. The block output is the same for the four
+         streams, so each of the four threadgroups computes it for itself
+         (8 products per value).
+         Per decode token: dispatches 1319 -> 1205, stages 817 -> 742. A MoE
+         block is 6 stages: router and shared mat-vecs, top-k, gate and up
+         mat-vecs, GLU, down mat-vec, tail.
+  Exact: as in 0003 and 0004. The reduce is the stock kernel's loop on float4
+         lanes. Bit-identical to the unfused kernels: tools/dispatch_bench
+         check ("moe tail" case, equal under GGML_METAL_MOE_TAIL=0 and unset;
+         `dispatch_bench tail FILE` runs it alone), q4 logits one token at a
+         time on the five validation prompts, the batch and 300 greedy tokens
+         equal the previous build, tools/compare.sh passes.
+  Limits: one token, 8 experts per token, and GGML_METAL_HC_STEP with its
+         combine + norm fusion on; otherwise the nodes run as before.
+         Threadgroup memory: 2*n_embd floats + 160 bytes (16.5 KiB at n_embd
+         2048). The first version asked for four times that, past the 32 KiB
+         a threadgroup may have, and the kernel then read zeros without any
+         error: the "moe tail" case is what showed it. 0004's kernel had the
+         same factor (32.9 KiB asked for 8.2 used) and is corrected in its
+         patch.
+  Packing: GGML_METAL_FUSION_MAX also sizes the groups the reorder packs, so
+         the change applies with the switch off.
+  Speed: in the same 8 blocks as 0004: +0.24% +/- 1.61% against 0005 (median
+         +0.56%, 5 of 8 blocks positive; 57.59 -> 57.66 tok/s): not resolved.
+         The patch removes 114 dispatches and 75 stages per token.
+         GGML_METAL_MOE_TAIL=0 turns it off at run time;
+         GGML_METAL_FUSION_DISABLE=1 also does.
+  Re-vendoring: apply 0001-0005, then `patch -p1 < patches/0006-...`, rebuild,
+         rerun tools/dispatch_bench check (equal with GGML_METAL_MOE_TAIL=0
+         and unset) and tools/compare.sh.
+
+Local change 0007 (2026-12-05), patches/0007-metal-conv-step.patch
+  Applies on top of 0006.
+  Files: src/ggml-metal/kernels/ssm.metal (kernel_ssm_conv_step_f32_4 and
+         kernel_ssm_conv_step_f32, at the end), src/ggml-metal/ggml-metal-impl.h
+         (ggml_metal_kargs_ssm_conv_step), src/ggml-metal/ggml-metal-device.cpp/.h
+         (ggml_metal_conv_step_enabled, ggml_metal_library_get_pipeline_ssm_conv_step,
+         at the end of the file), src/ggml-metal/ggml-metal-fusion.cpp/.h
+         (fusion entry SSM_CONV_STEP with its check),
+         src/ggml-metal/ggml-metal-ops.cpp (ggml_metal_op_ssm_conv_step, called
+         from ggml_metal_op_concat when the entry matches).
+  What:  the causal convolution of one token as src/qwen4.c builds it, in one
+         kernel: CONCAT of the cached columns [nc - 1, n_ch] with the new
+         column, the CPY of columns 1..nc - 1 back to the cache, SSM_CONV +
+         silu. 3 dispatches become 1, for the 30 delta-net layers (4 taps) and
+         for the n-gram embedding's dilated convolution (10 taps). The stock
+         kernels are one thread per channel too, but one threadgroup per
+         channel: SSM_CONV dispatches 8192 threadgroups of 1 thread, the CPY
+         8192 of nc - 1 threads. The fused kernel is 32 threadgroups of 256
+         threads and never writes the CONCAT output.
+         Per decode token: 62 dispatches and 31 stages fewer (1205 -> 1143,
+         742 -> 711). In place (one kernel per command buffer,
+         tools/cb_times.py) CONCAT + CPY + [SSM_CONV + silu + delta-net step]
+         went from 51.9 to 20.6 us per layer, the n-gram convolution from
+         47.6 to about 5 us.
+  Exact: the arithmetic is the stock kernel's for that number of taps, on a
+         row built from its values: one float4 dot for 4 taps
+         (kernel_ssm_conv_f32_f32_4), the scalar loop where the taps are not a
+         multiple of 4 (kernel_ssm_conv_f32_f32). Other tap counts stay with
+         the stock kernels. Bit-identical: tools/dispatch_bench check ("conv
+         step" cases with 4, 10 and 7 taps, equal under GGML_METAL_CONV_STEP=0
+         and unset), q4 logits one token at a time on the five validation
+         prompts, the batch and 300 greedy tokens equal the previous build,
+         tools/compare.sh passes.
+  Limits: one token (a new column of one value per channel), F32, the nodes in
+         the order CONCAT, VIEW, CPY, SSM_CONV, UNARY with the CONCAT and
+         SSM_CONV outputs read nowhere else, 2 to 32 taps (4, or not a
+         multiple of 4); otherwise the nodes run as before.
+  Speed: decode tg128 after pp64, 10 blocks of A0 A6 A7 A8 A8 A7 A6 A0 in one
+         build on a quiet machine (A6 = GGML_METAL_CONV_STEP=0
+         GGML_METAL_TOPK_MT=0, A7 = GGML_METAL_TOPK_MT=0, A8 = nothing set):
+         +6.01% +/- 0.27% against A6 (median +5.83%, 10 of 10 blocks positive;
+         63.34 -> 67.15 tok/s). GPU busy time per token -0.9 ms.
+         GGML_METAL_CONV_STEP=0 turns it off at run time;
+         GGML_METAL_FUSION_DISABLE=1 also does.
+  Re-vendoring: apply 0001-0006, then `patch -p1 < patches/0007-...`, rebuild,
+         rerun tools/dispatch_bench check (equal with GGML_METAL_CONV_STEP=0
+         and unset) and tools/compare.sh.
+
+Local change 0008 (2026-12-05), patches/0008-metal-top-k-mt.patch
+  Applies on top of 0007.
+  Files: src/ggml-metal/kernels/argsort.metal (kernel_top_k_mt_hist_f32,
+         kernel_top_k_mt_count_f32, kernel_top_k_mt_write_f32_i32, after
+         kernel_top_k_f32_i32), src/ggml-metal/ggml-metal-impl.h
+         (ggml_metal_kargs_top_k_mt), src/ggml-metal/ggml-metal-device.cpp/.h
+         (ggml_metal_top_k_mt_enabled, ggml_metal_library_get_pipeline_top_k_mt,
+         at the end of the file), src/ggml-metal/ggml-metal-ops.cpp
+         (ggml_metal_op_top_k_mt and its helpers before ggml_metal_op_topk_moe;
+         ggml_metal_op_top_k_extra adds the scratch; ggml_metal_op_top_k calls
+         it before the stock radix select).
+  What:  TOP_K of one long row (the 248320 logits of a decode step). The stock
+         radix select is one threadgroup of 1024 threads, so its six passes
+         over the row run on one GPU core: 346 us per token, measured in place.
+         Here the row is cut into the 32 chunks the stock kernel gives to the
+         32 warps of its threadgroup, a chunk is a threadgroup of 1024 threads,
+         and a pass is a dispatch: four radix-8 histograms (each first sums the
+         chunk histograms of the pass before it and scans them for the bucket
+         of the k-th value), a count of the elements above the threshold and
+         tied with it in each chunk, and the write. 6 dispatches, 60 us.
+         The scratch (the chunk histograms of the four passes, the key prefix
+         after each scan, the per-chunk counts: 131368 bytes) follows the
+         tensor and the stock kernels' own extra space in the node's
+         allocation (ggml_metal_op_top_k_extra).
+  Exact: integer work only. The indices come out at the positions the stock
+         kernel gives them: above the threshold in lane-major order within a
+         chunk (lane l takes columns l, l + 32, ..), chunks in order, then the
+         ties, in column order when there are more of them than slots left.
+         Checked: tools/dispatch_bench check ("top-k" case: rows of 248320 and
+         100003 values, random, quantized so that many values tie with the
+         k-th, constant, and zeros of both signs around a few large values, k
+         = 1, 8, 40, 64; equal under GGML_METAL_TOPK_MT=0 and unset), 200
+         sampled tokens with a fixed seed equal with the switch on and off, q4
+         logits and 300 greedy tokens equal the previous build,
+         tools/compare.sh passes.
+  Limits: F32 values to I32 indices, one row of 32768 to 2^30 columns, and a
+         device whose threadgroups hold 1024 threads; otherwise the stock
+         kernels run. With the switch off the node's allocation is the stock
+         one.
+  Speed: in the same 10 blocks as 0007: +2.50% +/- 0.34% against 0007 (median
+         +2.47%, 10 of 10 blocks positive; 67.15 -> 68.84 tok/s). The head's
+         command buffer is 0.23 to 0.29 ms shorter. Patches 0003-0008 together
+         (A0 = their six switches set to 0): +19.69% +/- 0.50% (10 of 10;
+         57.51 -> 68.84 tok/s).
+         GGML_METAL_TOPK_MT=0 turns it off at run time.
+  Re-vendoring: apply 0001-0007, then `patch -p1 < patches/0008-...`, rebuild,
+         rerun tools/dispatch_bench check (equal with GGML_METAL_TOPK_MT=0 and
+         unset) and tools/compare.sh. If upstream changes the order in which
+         kernel_top_k_f32_i32 writes the indices, the "top-k" case shows it.
+
+Local change 0009 (2026-12-05), patches/0009-metal-cb-ramp.patch
+  Applies on top of 0008.
+  Files: src/ggml-metal/ggml-metal-context.m (use_cb_ramp in the context, read
+         in ggml_metal_init; ggml_metal_graph_compute).
+  What:  host code of the Metal backend, not a kernel: when a graph's command
+         buffers reach the GPU (the user's request of 2026-12-05, AGENTS.md
+         rule 2). With one command buffer thread (the default) GGML encodes a
+         graph in chunks of 256 nodes and commits each chunk when it is
+         encoded, so between two decode steps the GPU has nothing to run
+         until the first 256 nodes are encoded. Two changes:
+         (1) the first chunk has 32 nodes and the next ones double up to 256
+         (32, 64, 128, 256, 256, ..). The GPU takes several times longer to
+         run a chunk than the host takes to encode the next, so the host stays
+         ahead;
+         (2) the command buffer boundaries of the multi-threaded path, which
+         the chunked path does not read, are no longer computed for it: a
+         fusion match per node over the first tenth of the graph, 51 us per
+         decode step.
+  Exact: the same kernels with the same arguments in the same order. A chunk
+         still ends at the end of a fusable group, so the fusions are the
+         same; only the command buffer boundaries move (19 buffers per decode
+         step instead of 17). Checked: q4 logits one token at a time, in a
+         batch, with --force-qsa, on a 2627-token text, and 300 + 80 greedy
+         tokens equal the previous build bit for bit with the switch unset
+         and with GGML_METAL_CB_RAMP=0; tools/dispatch_bench check equal with
+         both; tools/compare.sh passes.
+  Limits: the chunked path only (one command buffer thread, no abort callback,
+         no capture). The first size is measured on q4's decode graph, whose
+         first 49 nodes (32, moved to the end of a fusable group) hold a
+         77 us mat-vec. A first chunk of 8 nodes ran out before the second
+         one arrived (gaps of 31 to 53 us per step instead of 12 to 15): a
+         command buffer committed to an idle GPU starts 120 to 130 us later,
+         however short the idle time was.
+  Speed: +0.98% +/- 0.34% (median +0.90%, 9 of 10 blocks positive; 64.04 ->
+         64.67 tok/s; 10 ABBA blocks of q4 --bench, A = GGML_METAL_CB_RAMP=0).
+         The machine was not idle: one CPU-bound job of the user's ran beside
+         it and decode read 64 tok/s instead of 70, but no run was disturbed
+         (62.6 to 66.2 tok/s). The 10 blocks before these had runs hit by
+         other jobs (53 to 57 tok/s) and read +3.60% +/- 1.36% (median
+         +2.35%, 8 of 10); the 20 together +2.29% +/- 0.75% (median +1.14%,
+         17 of 20). An earlier run of 12 blocks beside a game (runs between
+         36.9 and 58.2 tok/s) read +0.03% +/- 1.35%: not resolved.
+         Step by step: with the measurement aid tools/metal_cb_timing.diff
+         and GGML_METAL_CHUNK_ALT=1 every other decode step runs as with the
+         switch off; over 1778 adjacent pairs (docs/OPTIMIZATIONS.md, section
+         6) the GPU's idle time before a step is 193.0 +/- 4.9 us shorter
+         (513 -> 330 us, medians) and the step, from GPU end to GPU end,
+         238 +/- 38 us shorter: 1.2% of the 15.6 ms step of the ABBA above.
+         GGML_METAL_CB_RAMP=0 turns it off at run time.
+  Re-vendoring: apply 0001-0008, then `patch -p1 < patches/0009-...`, rebuild,
+         rerun tools/compare.sh. If upstream changes the chunked path of
+         ggml_metal_graph_compute, measure again with tools/cb_times.py ERR
+         timeline before keeping the sizes.
+
+Local change 0010 (2026-12-05), patches/0010-metal-qsa-select.patch
+  Applies on top of 0009.
+  Files: src/ggml-metal/kernels/argsort.metal (kernel_qsa_select, at the end),
+         src/ggml-metal/ggml-metal-impl.h (ggml_metal_kargs_qsa_select,
+         OP_QSA_SELECT_MAX_WORDS), src/ggml-metal/ggml-metal-device.cpp/.h
+         (ggml_metal_qsa_select_enabled, ggml_metal_library_get_pipeline_
+         qsa_select), src/ggml-metal/ggml-metal-fusion.cpp/.h
+         (GGML_METAL_FUSION_QSA_SELECT, its check), src/ggml-metal/
+         ggml-metal-ops.cpp (ggml_metal_op_flash_attn_ext_impl takes the TOP_K
+         node of a fused group; ggml_metal_op_top_k opens the group).
+  What:  the QSA selection of sparse attention (past 2051 tokens of context,
+         10 layers per decode step). Stock, a query row costs four dispatches
+         before its attention: TOP_K (radix select of the 512 best pools),
+         TOP_K_MASK (a fill of the whole mask row, then a scatter of the picked
+         pools' cells and of the tail cells), and, inside FLASH_ATTN_EXT, a
+         scan of the whole mask row that writes the list of the cells to
+         attend to. The fusion {TOP_K, TOP_K_MASK, FLASH_ATTN_EXT} replaces
+         them with one kernel, one threadgroup of 1024 threads per row, that
+         writes that list straight from the pool scores:
+         (1) the threshold key of the top_k-th score, with the passes of
+         kernel_top_k_f32_i32;
+         (2) the picks: every key above the threshold and the tied ones the
+         stock kernel keeps (the lowest columns when there are more of them
+         than slots left; a thread owns a run of columns, so a tied column's
+         rank is a prefix sum);
+         (3) a bitmap of the cells in threadgroup memory: a pick with a score
+         above -inf sets the bits of its member cells (kernel_top_k_mask's
+         tests), and so do the tail cells;
+         (4) the list: a thread owns a run of bitmap words, the population
+         counts give its first rank by a prefix sum, and it writes its set
+         bits lowest first (Hacker's Delight 5-1, 2-1).
+         Neither the picks nor the mask are written. The attention kernel
+         reads the mask value of a listed cell from TOP_K_MASK's `keep` input,
+         which is what the mask holds there.
+  Exact: integer work only up to the list, and the list is the one the stock
+         scan reads off the mask: the same cells in ascending order, cut at
+         the same length, padded with -1. The attention kernel is the stock
+         one with the same arguments but for where a mask value is read.
+         Checked: tools/dispatch_bench check ("qsa select": 1, 3 and 40 rows;
+         1088, 320 and 16384 pools; one keep row and one per query row;
+         scores random, rounded so that many tie with the k-th, 60% -inf, and
+         constant; masked pools, cells past the cache, tail cells, -inf in
+         keep; equal under GGML_METAL_QSA_SELECT=0 and unset), q4 logits on
+         2628 and 9713 tokens, one token at a time and in batches of 512, and
+         the five prompts with --force-qsa equal the previous build bit for
+         bit with the switch unset and with GGML_METAL_QSA_SELECT=0 (5770
+         fused groups in the one-token run), 120 greedy tokens after 2628
+         tokens equal, tools/compare.sh passes (fusions off: bit-identical to
+         llama.cpp, the QSA case included).
+  Limits: the group must be exactly TOP_K -> TOP_K_MASK -> FLASH_ATTN_EXT with
+         the picks and the mask read by nothing else, in consecutive nodes
+         (q4 emits them so, src/qwen4.c); F32 scores, the stock radix TOP_K
+         (1 <= k <= pools), a mask of the attention's type, at most 64 cells
+         per pool, a list as long as every cell the picks can name (n_kv_max
+         >= cells per pool * k + tail cells), and a mask row of at most
+         245760 cells (the bitmap, 30 KiB of threadgroup memory). Otherwise
+         the stock kernels run.
+  Speed: decode after 4096 tokens +4.1% +/- 0.1% (median +4.1%, 8 of 8
+         blocks positive, +3.8% to +4.7%; 58.03 -> 60.43 tok/s), prefill of
+         4096 tokens +6.9% +/- 0.7% (median +7.7%; 759.6 -> 812.2 tok/s):
+         8 ABBA blocks of q4 --bench --bench-pp 4096 --bench-tg 128, A = the
+         build before the patch (GGML at 0009 and the previous graph code,
+         then in src/graph.c), a run started only on a quiet machine; one
+         block had a compiler of the user's beside it (the 7 others: +4.2%
+         +/- 0.1%). The change is
+         the patch and q4's graph together (the cast it no longer emits, the
+         node order). In place (tools/cb_times.py ERR kernels, us per
+         attention layer): cast 12.1 + TOP_K 12.5 + TOP_K_MASK 12.5 +
+         FLASH_ATTN_EXT 101.5 = 138.6 before, the fused group 115.1 after,
+         of which the selection kernel is 27.
+         GGML_METAL_QSA_SELECT=0 turns it off at run time.
+  Re-vendoring: apply 0001-0009, then `patch -p1 < patches/0010-...`, rebuild,
+         rerun tools/dispatch_bench check and tools/compare.sh. The kernel
+         repeats kernel_top_k_f32_i32's passes and tie rule and
+         kernel_top_k_mask's tests: if upstream changes either, change it
+         with them (the check compares the two paths).
+
+Local change 0011 (2026-12-06), patches/0011-metal-top-k-one.patch
+  Applies on top of 0010.
+  Files: src/ggml-metal/kernels/argsort.metal (kernel_top_k_mt_max_f32,
+         kernel_top_k_mt_pick_i32, after addition 0008's kernels),
+         src/ggml-metal/ggml-metal-device.cpp/.h
+         (ggml_metal_top_k_one_enabled), src/ggml-metal/ggml-metal-ops.cpp
+         (ggml_metal_op_top_k_mt: the k = 1 branch before the four passes).
+  What:  addition 0008's TOP_K of one long row, when k = 1 (greedy decoding:
+         the candidate of a decode step). The radix select then returns the
+         lowest column among those with the largest key, and that needs no
+         histogram: each chunk (a threadgroup of 1024 threads, as in 0008)
+         reduces its keys to the largest and the lowest column that has it,
+         over the lanes, the warps and the threadgroup, and a second dispatch
+         of one threadgroup of 32 threads, a chunk a thread, does the same
+         over the chunks. Two dispatches instead of six. The chunk results
+         (a key and a column each) go where 0008 keeps its per-chunk counts.
+  Exact: integer work only, on the keys of ggml_top_k_f2ui, with the stock
+         kernel's tie rule (the lowest column). Checked: tools/dispatch_bench
+         check ("top-k" case, which has k = 1 on rows that are random, full of
+         ties, constant, and zeros of both signs: equal with the switch unset,
+         with GGML_METAL_TOPK_ONE=0 and with GGML_METAL_TOPK_MT=0), q4 logits
+         of the five prompts, 1000 and 3000 tokens one at a time and in
+         batches, --force-qsa, and 300 greedy tokens equal the previous build
+         with the switch on and off, the logits of every decode step
+         (q4 --dump-steps), tools/compare.sh passes, make test.
+  Limits: k = 1 only, at most 32 chunks (a row of up to 32 * 32768 columns
+         here: the vocabulary is 8 chunks), under 0008's own limits. With k
+         > 1 (a sampler with more than one candidate) 0008's six dispatches
+         run as before, so this is for greedy decoding and q4 --bench.
+  Speed: in place (tools/cb_times.py ERR kernels, us per decode step, the
+         requantized file, two runs each): TOP_K 9.2 and 9.4 with the switch
+         unset, 59.7 and 60.6 with GGML_METAL_TOPK_ONE=0. Decode, A = the
+         switch at 0, 8 ABBA blocks of q4 --bench at each context: after 1024
+         tokens 66.17 -> 66.32 tok/s, +0.24% +/- 0.21%; after 4096 tokens
+         62.01 -> 62.19, +0.30% +/- 0.24%; the 16 blocks together +0.27% +/-
+         0.16% (median +0.10%, 9 of 16 positive). The 50 us are 0.33% of a
+         step, which is what the blocks read, at the edge of what they
+         resolve.
+         GGML_METAL_TOPK_ONE=0 turns it off at run time.
+  Re-vendoring: apply 0001-0010, then `patch -p1 < patches/0011-...`, rebuild,
+         rerun tools/dispatch_bench check (the three switch settings above
+         give the same file) and tools/compare.sh. It shares 0008's chunks
+         and scratch: if 0008 changes, change it with it.
+
+Local change 0012 (2026-12-06), patches/0012-metal-q6k-rows.patch
+  Applies on top of 0011.
+  Files: src/ggml-metal/kernels/mul_mv.metal (kernel_mul_mv_q6_K_f32_n4, _n8
+         and kernel_mul_mv_id_q6_K_f32_n4, _n8, after addition 0001's Q5_K
+         kernels), src/ggml-metal/ggml-metal-device.cpp (the Q6_K entry of the
+         table of addition 0001 and its branch in ggml_metal_mv_tune).
+  What:  the stock Q6_K mat-vec with 4 or 8 rows per simdgroup instead of 2
+         (instances of the stock kernel_mul_mv_q6_K_f32_impl through addition
+         0001's Q4_MV_KERNEL; the stock code already takes the row count as a
+         template argument). The table gives Q6_K matrices with rows of at
+         most 512 values 8 rows per simdgroup and 2 simdgroups per
+         threadgroup. With rows of 512 values a lane makes one pass per row,
+         so a simdgroup with 2 rows is short of work and the kernel's time is
+         the launch of its simdgroups: 8 rows per simdgroup start a quarter
+         as many.
+         In the original file no matrix is Q6_K with rows that short; the
+         requantized copy (docs/OPTIMIZATIONS.md, section 9) has the routed
+         down projections of layers 32 to 39 there (8 experts, 512 -> 2048).
+  Exact: a row's sum is the stock code on the same values in the same order,
+         whichever rows share its simdgroup. Checked: tools/dispatch_bench
+         check (the Q6_K cases: routed down experts, attn_qkv_gate, ssm_out,
+         the head) gives the same file with the table as it is, with
+         GGML_METAL_MV_TUNE=0 (stock kernels) and from the build before the
+         change; q4 logits of the five prompts, 1000 and 3000 tokens one at a
+         time and in batches, --force-qsa, and 300 greedy tokens on the
+         requantized copy equal the previous build.
+  Limits: Q6_K, rows a multiple of 256 values, a row count that is a multiple
+         of rows per simdgroup * simdgroups per threadgroup; otherwise the
+         stock kernel with the stock shape. A custom GGML_METAL_MV_TUNE list
+         replaces the whole table (q6_K=8x2@512 is this entry).
+  Speed: chained in tools/dispatch_bench mv, 8 experts 512 -> 2048 in Q6_K,
+         us per call: stock 2x2 31.5 to 32.0; 8x2 28.0 to 28.4; 8x4 29.0 to
+         29.3; 16x1, 16x2, 16x4 31.0 to 31.9; 32x 32.6 to 33.0; 4x8 34.5; 1x
+         40.8 to 41.9. On the large Q6_K matrices (attn_qkv_gate 2048 ->
+         12288, ssm_out 4096 -> 2048, the head) no shape was repeatably better
+         than the stock one, so they keep it. In place (tools/cb_times.py ERR
+         kernels, the 39 routed down projections of a step together, two runs
+         each): 1340.9 and 1347.7 us with the entry, 1354.5 and 1355.8 with
+         the table as it was: 10 us of a 14 ms step, under 0.1%. No ABBA
+         run: it would not resolve that.
+         GGML_METAL_MV_TUNE=0 runs the stock kernels (all of the table).
+  Re-vendoring: apply 0001-0011, then `patch -p1 < patches/0012-...`, rebuild,
+         rerun tools/dispatch_bench check. If upstream changes
+         kernel_mul_mv_q6_K_f32_impl the instances follow it.
+
+Local change 0013 (2026-12-06), patches/0013-metal-fa-lean.patch
+  Applies on top of 0012.
+  Files: src/ggml-metal/kernels/fa_vec_common.metal (function constants
+         FC_FLASH_ATTN_EXT_VEC + 24, 25, 26; FA_VEC_ROW_K, FA_VEC_ROW_V,
+         FA_VEC_I11; the sparse branches of the K and V loops),
+         src/ggml-metal/ggml-metal-device.cpp/.h (ggml_metal_fa_lean_enabled;
+         ggml_metal_library_get_pipeline_flash_attn_ext_vec takes the two row
+         strides, names the pipeline by them and sets the constants),
+         src/ggml-metal/ggml-metal-ops.cpp (the vec path of
+         ggml_metal_op_flash_attn_ext_impl chooses the strides).
+  What:  a lean form of the single-row attention kernel's sparse path (a list
+         of cells per query row: QSA past 2051 tokens, 10 layers per decode
+         step), for one query row. With one row the kernel's simdgroups (16
+         heads x 65 blocks of 32 cells) are about what the GPU runs at once,
+         so the kernel lasts as long as one simdgroup's instruction stream,
+         and three things in that stream were bookkeeping:
+         (1) a cell's K and V row address was k + i*args.nb11, a 64-bit
+         multiplication per cell, per lane, in both loops; the strides are
+         now function constants and the product is 32-bit, when every row
+         offset fits in 32 bits (the host checks);
+         (2) the V loop read the block's cell indices again from threadgroup
+         memory; it now uses the copies the K loop took;
+         (3) the indices went through threadgroup memory (a store and a
+         barrier, then a load per cell); each lane now reads its own entry
+         of the list and the others get it by simd_broadcast.
+         Nonzero strides select the form; with zero the kernel is the stock
+         one (the constants fold the new code away).
+  Exact: addresses and indices only: the cells, their order, the values
+         loaded and every floating-point operation are the stock kernel's.
+         Checked: tools/dispatch_bench check ("qsa select" case, whose
+         one-row shapes take this path, and "attention of one row", the
+         dense kernel) gives the same file with the switch unset, with
+         GGML_METAL_FA_LEAN=0, with GGML_METAL_QSA_SELECT=0 (the stock
+         selection in front of it) and from the build before the change; q4
+         logits of the five prompts, 1000 and 3000 tokens one at a time and
+         in batches, --force-qsa, and 300 greedy tokens equal the build with
+         patch 0010 with the switch on and off; tools/compare.sh passes; make
+         test.
+  Limits: the sparse path without a row list (kv_rows), one query row
+         (ne01 == 1), row offsets below 2^32, blocks of one simdgroup width
+         (C == NW, which the vec kernel always has). Batches keep the stock
+         form: with the lean form on batches too, prefill of 4096 tokens
+         lost 1.83% +/- 0.18% (779.6 -> 765.3 tok/s, 8 ABBA blocks): a batch
+         of rows fills the GPU, where the time is the total work, and a
+         broadcast is no cheaper than a load there.
+  Speed: decode after 4096 tokens +0.78% +/- 0.14% (median +0.89%, 8 of 8
+         blocks positive, +0.13% to +1.24%; 66.29 -> 66.80 tok/s): 8 ABBA
+         blocks of q4 --bench --bench-pp 4096 --bench-tg 128 on the
+         requantized copy, A = GGML_METAL_FA_LEAN=0. In place
+         (tools/cb_times.py ERR kernels, us per attention layer, selection +
+         attention, switch off -> on): (1) alone 114.5, 114.8 -> 112.2,
+         112.5; (1) + (2) 115.0, 115.0, 116.0 -> 108.4, 107.6, 108.2; all
+         three 114.5, 114.3 -> 102.5, 102.4. Nothing below 2052 tokens (the
+         dense kernel is not touched: 36.3, 36.4 against 36.4, 36.8).
+         Tried in the same kernel and left out, both slower: the lane's
+         query elements read once per block (113.2, 113.5 against 112.2,
+         112.4), the soft-max's probabilities by broadcast (103.5 against
+         102.5; dense 38.0 against 37.1).
+         GGML_METAL_FA_LEAN=0 turns it off at run time.
+  Re-vendoring: apply 0001-0012, then `patch -p1 < patches/0013-...`, rebuild,
+         rerun tools/dispatch_bench check (equal with GGML_METAL_FA_LEAN=0 and
+         unset) and tools/compare.sh. If upstream changes how the sparse
+         branches find a cell's row, change FA_VEC_ROW_K/V and FA_VEC_I11 with
+         it.
