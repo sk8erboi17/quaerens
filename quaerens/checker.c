@@ -35,6 +35,9 @@
  * che soddisfano ogni equazione polinomiale totale della sorgente.
  * La versione 8 (237) prova la stessa equivalenza con un grafico
  * razionale, sul dominio reale dichiarato con tutti i poli esclusi.
+ * La versione 9 certifica l'equivalenza con l'unione del ramo
+ * razionale sul dominio non polare e di tutte le fibre del fattore
+ * comune, ciascuna verificata nelle equazioni originali.
  * Questo programma legge il certificato e risponde:
  *
  *   - ACCETTATO: tutti i controlli sono riusciti;
@@ -94825,7 +94828,10 @@ typedef struct {
  * le sue radici razionali e fiber possiede una voce per ciascuna radice.
  * Per Pell, eliminated è l’asse con coefficiente unitario. pell_norm è
  * la norma richiesta, pell_unit_norm quella del generatore (zero nei
- * casi degeneri) e pell_obstruction l’eventuale modulo certificato. */
+ * casi degeneri) e pell_obstruction l’eventuale modulo certificato.
+ * Nei grafici con fattore comune, original_denominator è la guardia
+ * del ramo regolare; exceptional e exceptional_spectrum possiedono il
+ * fattore monico e le sue radici. fiber contiene allora le sue fibre. */
 typedef struct {int names[2],weights[2],radix,eliminated;
     CkZCapture capture;
     CkZExpr **expression;
@@ -94839,8 +94845,8 @@ typedef struct {int names[2],weights[2],radix,eliminated;
     int pell_norm,pell_unit_norm;
     long long pell_obstruction;
     CkNum radicand,floor_root,unit_x,unit_y;
-    CkLasPolynomial numerator,denominator;
-    CkLasSpectrum spectrum;
+    CkLasPolynomial numerator,denominator,original_denominator,exceptional;
+    CkLasSpectrum spectrum,exceptional_spectrum;
     } CkPsQuery;
 
 /* I due domini sono R: si leggono sia il quadrato cartesiano sia il
@@ -94931,18 +94937,33 @@ static int ck_chart_order(CkLaWork *w,const CkPsQuery *q,const CkLasPolynomial *
 }
 
 /* Horner omogeneo calcola D^m P(t,N/D) anche nei poli; essi vengono
- * esclusi durante la rilettura. Il mcd di N e D deve essere costante
- * per escludere una fibra libera che questa parametrizzazione perderebbe. */
-static int ck_chart_project(CkLaWork *w,CkPsQuery *q,size_t row) {
-    if (row>=q->count || ck_chart_order(w,q,&q->equation[row])!=1) return 0;
-    CkLasPolynomial constant={0},coprime={0};
+ * esclusi durante la rilettura. Il ramo non coprimo conserva il
+ * denominatore originale e costruisce il grafico con i quozienti
+ * esatti del mcd. I punti del mcd saranno verificati a parte. */
+static int ck_chart_project(CkLaWork *w,CkPsQuery *q,size_t row,int split) {
+    if(row>=q->count || ck_chart_order(w,q,&q->equation[row])!=1)return 0;
+    CkLasPolynomial constant={0},common_factor={0},num={0},den={0};
     CkLaDomain field={'Q',0};
     int ok=ck_chart_coefficient(w,q,&q->equation[row],0,&constant) &&
-           ck_las_poly_scale(w,&constant,(CkLaScalar){ck_num_int(-1),ck_num_int(0)},&q->numerator) &&
-           ck_chart_coefficient(w,q,&q->equation[row],1,&q->denominator) &&
-           ck_las_poly_gcd(w,&q->numerator,&q->denominator,&coprime) && coprime.degree==0;
-    ck_las_poly_free(&constant);ck_las_poly_free(&coprime);
-    if (!ok || !ck_las_poly_number(w,field,ck_la_zero(),&q->common)) return 0;
+        ck_las_poly_scale(w,&constant,(CkLaScalar){ck_num_int(-1),ck_num_int(0)},&q->numerator) &&
+        ck_chart_coefficient(w,q,&q->equation[row],1,&q->denominator) &&
+        ck_las_poly_gcd(w,&q->numerator,&q->denominator,&common_factor) &&
+        (split?common_factor.degree>0:common_factor.degree==0);
+    if(ok && split) {
+        ok=ck_dpo_quotient(w,&q->numerator,&common_factor,&num) &&
+            ck_dpo_quotient(w,&q->denominator,&common_factor,&den);
+        if(ok) {
+            ck_dpo_move(&q->original_denominator,&q->denominator);
+            ck_dpo_move(&q->denominator,&den);
+            ck_dpo_move(&q->numerator,&num);
+            ck_dpo_move(&q->exceptional,&common_factor);
+        }
+    }
+    ck_las_poly_free(&constant);
+    ck_las_poly_free(&common_factor);
+    ck_las_poly_free(&num);
+    ck_las_poly_free(&den);
+    if(!ok || !ck_las_poly_number(w,field,ck_la_zero(),&q->common))return 0;
     for (size_t j=0;j<q->count;j++) {
         const CkLasPolynomial *p=&q->equation[j];
         int degree=ck_chart_order(w,q,p);
@@ -94966,11 +94987,16 @@ static int ck_chart_project(CkLaWork *w,CkPsQuery *q,size_t row) {
     return ck_status==CK_ACCEPTED;
 }
 
+/* La guardia del ramo regolare è il denominatore prima dei quozienti. */
+static const CkLasPolynomial *ck_chart_guard(const CkPsQuery *q) {
+    return q->exceptional.degree>0?&q->original_denominator:&q->denominator;
+}
+
 /* Il mcd nullo attesta che tutte le restrizioni sono identità.
  * Su D≠0 la moltiplicazione per una potenza di D è reversibile. Su
- * D=0 la coprimalità esclude N=0, perciò l'equazione iniziale non
- * ha punti. La risposta deve legare x in R e riportare esattamente
- * D(x)≠0 quando D non è costante. */
+ * D=0 il ramo regolare non fornisce punti. La risposta deve legare
+ * x in R e riportare esattamente la guardia originale quando non è
+ * costante. Gli zeri comuni sono verificati nel ramo eccezionale. */
 static int ck_whole_chart_answer(CkLaSource *s,const CkPsQuery *q) {
     if(!ck_la_expect(s,"\\{") || !ck_la_expect(s,"("))return 0;
     for(int k=0;k<2;k++) {
@@ -94984,12 +95010,11 @@ static int ck_whole_chart_answer(CkLaSource *s,const CkPsQuery *q) {
     }
     if(!ck_la_expect(s,")") || !ck_la_expect(s,"\\mid") || !ck_la_expect(s,"x") ||
        !ck_la_expect(s,"\\in") || !ck_ps_domain(s,0))return 0;
-    if(q->denominator.degree>0 && (!ck_la_expect(s,"\\land") ||
-       !ck_las_answer_polynomial(s,&q->denominator,-1) || !ck_la_expect(s,"\\ne") ||
+    const CkLasPolynomial *guard=ck_chart_guard(q);
+    if(guard->degree>0 && (!ck_la_expect(s,"\\land") ||
+       !ck_las_answer_polynomial(s,guard,-1) || !ck_la_expect(s,"\\ne") ||
        !ck_las_answer_scalar(s,ck_la_zero())))return 0;
-    if(!ck_la_expect(s,"\\}"))return 0;
-    ck_la_space(s);
-    return !*s->at && ck_status==CK_ACCEPTED;
+    return ck_la_expect(s,"\\}") && ck_status==CK_ACCEPTED;
 }
 
 /* Nel caso finito si rilegge una coppia per ogni radice non polare.
@@ -95001,7 +95026,7 @@ static int ck_chart_answer(CkLaSource *s,const CkPsQuery *q) {
     if (symbolic && !ck_las_answer_roots(s,&q->spectrum)) return 0;
     for (int i=0;i<q->spectrum.count;i++) {
         const CkLasRoot *root=&q->spectrum.root[i];int pole=0;
-        if (!ck_las_root_zero(s->work,root,&q->denominator,&pole)) return 0;
+        if (!ck_las_root_zero(s->work,root,ck_chart_guard(q),&pole)) return 0;
         if (pole) continue;
         CkLasAlgebraic value={0};
         int ok=ck_las_alg_finish(s->work,root,&q->numerator,&q->denominator,&value) &&
@@ -95015,8 +95040,7 @@ static int ck_chart_answer(CkLaSource *s,const CkPsQuery *q) {
         if (!ok || !ck_la_expect(s,")")) return 0;
         any=1;
     }
-    if (!ck_la_expect(s,any?"\\}":"\\varnothing")) return 0;
-    ck_la_space(s); return !*s->at && ck_status==CK_ACCEPTED;
+    return ck_la_expect(s,any?"\\}":"\\varnothing") && ck_status==CK_ACCEPTED;
 }
 
 /* Coefficienti c,a,b dell'equazione c+a*x+b*y=0, ricavati dai monomi. */
@@ -95148,32 +95172,87 @@ done:
     return okay;
 }
 
-/* Verifica le radici della proiezione e le fibre nello stesso ordine.
- * Le radici algebriche non razionali non ammettono la specializzazione
- * nel campo Q richiesta da questo formato. */
-static int ck_ps_fibers(CkLaWork *w,CkPsQuery *q) {
-    CkLasPolynomial projection={0};
+/* A una radice algebrica a, il testimone H(y) è monico o nullo.
+ * Se H è monico di grado m, si controlla c_m(a)≠0 e, per ogni i,
+ * c_i(a)=c_m(a) H_i. Questo basta per l'equivalenza a P(a,y)=0:
+ * P(a,y)=c_m(a)H(y). Per H=0 tutti i coefficienti devono annullarsi.
+ * Il verificatore non cerca i rapporti né assume che siano razionali. */
+static int ck_ps_algebraic_restriction(CkLaWork *w,const CkPsQuery *q,const CkLasPolynomial *p,
+                                       const CkLasRoot *root,CkLasPolynomial *restriction) {
+    CkLaDomain field={'Q',0};
+    CkLasPolynomial leading={0};
+    int degree=ck_chart_order(w,q,p),okay=0,zero;
+    if(ck_status!=CK_ACCEPTED || !ck_las_poly_read(w,field,"restriction",restriction) ||
+       restriction->degree>degree)goto done;
+    if(restriction->degree>=0) {
+        if(!ck_la_same(w,restriction->coefficient[restriction->degree],ck_la_one()) ||
+           !ck_chart_coefficient(w,q,p,restriction->degree,&leading) ||
+           !ck_las_root_zero(w,root,&leading,&zero) || zero)goto done;
+    }
+    for(int k=0;k<=degree;k++) {
+        CkLasPolynomial coefficient={0},scaled={0},difference={0};
+        int step=ck_chart_coefficient(w,q,p,k,&coefficient);
+        const CkLasPolynomial *obligation=&coefficient;
+        if(step && k<=restriction->degree) {
+            step=ck_las_poly_scale(w,&leading,restriction->coefficient[k],&scaled) &&
+                ck_las_poly_add(w,&coefficient,&scaled,1,&difference);
+            obligation=&difference;
+        }
+        step=step && ck_las_root_zero(w,root,obligation,&zero) && zero;
+        ck_las_poly_free(&coefficient);
+        ck_las_poly_free(&scaled);
+        ck_las_poly_free(&difference);
+        if(!step)goto done;
+    }
+    okay=ck_status==CK_ACCEPTED;
+done:
+    ck_las_poly_free(&leading);
+    return okay;
+}
+
+/* Tutte le restrizioni algebriche verificate entrano nel mcd, nello
+ * stesso ordine delle equazioni della richiesta. */
+static int ck_ps_algebraic_fiber_gcd(CkLaWork *w,const CkPsQuery *q,const CkLasRoot *root,CkLasPolynomial *out) {
+    if(!ck_las_poly_number(w,(CkLaDomain){'Q',0},ck_la_zero(),out))return 0;
+    for(size_t row=0;row<q->count;row++) {
+        CkLasPolynomial restriction={0},gcd={0};
+        int okay=ck_ps_algebraic_restriction(w,q,&q->equation[row],root,&restriction) &&
+            ck_las_poly_gcd(w,out,&restriction,&gcd);
+        if(okay)ck_dpo_move(out,&gcd);
+        ck_las_poly_free(&restriction);
+        ck_las_poly_free(&gcd);
+        if(!okay)return 0;
+    }
+    return 1;
+}
+
+/* Verifica le fibre nell'ordine delle radici già controllate. Nei
+ * grafici divisi solo il ramo eccezionale può usare la forma algebrica. */
+static int ck_ps_read_fibers(CkLaWork *w,CkPsQuery *q,const CkLasSpectrum *projection,int fixed,int algebraic) {
     CkLaDomain real={'R',0};
-    int okay=ck_ps_fiber_projection(w,q,&projection) &&
-        ck_las_spectrum_read(w,real,&projection,&q->spectrum);
-    ck_las_poly_free(&projection);
-    if(!okay)return 0;
-    size_t count=(size_t)q->spectrum.count;
+    size_t count=(size_t)projection->count;
     if(count) {
         q->fiber=ck_la_alloc(w,count,sizeof *q->fiber);
         if(!q->fiber)return 0;
         memset(q->fiber,0,count*sizeof *q->fiber);
     }
-    q->scale=ck_num_int(0);
+    /* La vista del sistema presta la lista di equazioni. */
+    CkPsQuery slice=*q;
+    slice.eliminated=fixed;
+    slice.scale=ck_num_int(0);
     for(size_t i=0;i<count;i++) {
-        if(q->spectrum.root[i].kind!=CK_LAS_SCALAR) {
+        const CkLasRoot *root=&projection->root[i];
+        if(root->kind!=CK_LAS_SCALAR && !algebraic) {
             ck_unsupported("the plane fiber format requires rational projection roots");
             return 0;
         }
         CkLasPolynomial common={0};
         long long index;
-        q->offset=q->spectrum.root[i].scalar.re;
-        okay=ck_ps_restricted_gcd(w,q,&common);
+        int okay;
+        if(root->kind==CK_LAS_SCALAR) {
+            slice.offset=root->scalar.re;
+            okay=ck_ps_restricted_gcd(w,&slice,&common);
+        } else okay=ck_ps_algebraic_fiber_gcd(w,q,root,&common);
         if(okay) {
             q->fiber[i].whole=common.degree<0;
             okay=ck_word("fiber") && ck_tr_ll(&index,0,INT_MAX) && (size_t)index==i &&
@@ -95186,45 +95265,53 @@ static int ck_ps_fibers(CkLaWork *w,CkPsQuery *q) {
     return ck_status==CK_ACCEPTED;
 }
 
+/* Verifica la proiezione di una combinazione e solleva le sole radici
+ * razionali previste dal formato a proiezione finita. */
+static int ck_ps_fibers(CkLaWork *w,CkPsQuery *q) {
+    CkLasPolynomial projection={0};
+    int okay=ck_ps_fiber_projection(w,q,&projection) &&
+        ck_las_spectrum_read(w,(CkLaDomain){'R',0},&projection,&q->spectrum);
+    ck_las_poly_free(&projection);
+    return okay && ck_ps_read_fibers(w,q,&q->spectrum,q->eliminated,0);
+}
+
+/* Una coordinata algebrica mantiene il polinomio e l'isolatore esatti. */
+static int ck_ps_fiber_coordinate(CkLaSource *s,const CkLasRoot *root) {
+    return root->kind==CK_LAS_SCALAR?ck_las_answer_scalar(s,root->scalar):ck_las_answer_root_value(s,root);
+}
+
 /* Rilegge le coordinate di ogni punto e il parametro di ogni retta
- * dalle fibre verificate, imponendo anche la fine dell'unione scritta. */
-static int ck_ps_fiber_answer(CkLaSource *s,const CkPsQuery *q) {
+ * dalle fibre verificate, nell'ordine usato dal certificato. */
+static int ck_ps_fiber_answer(CkLaSource *s,const CkLasSpectrum *projection,const CkPsFiber *fibers,int fixed) {
     int points=0,lines=0;
-    for(int i=0;i<q->spectrum.count;i++) {
-        const CkLasSpectrum *fiber=&q->fiber[i].spectrum;
-        CkLaScalar fixed=q->spectrum.root[i].scalar;
+    for(int i=0;i<projection->count;i++) {
+        const CkLasSpectrum *fiber=&fibers[i].spectrum;
         for(int j=0;j<fiber->count;j++) {
             if(!ck_la_expect(s,points?",":"\\{") || !ck_la_expect(s,"("))return 0;
-            const CkLasRoot *root=&fiber->root[j];
             for(int coordinate=0;coordinate<2;coordinate++) {
                 if(coordinate && !ck_la_expect(s,","))return 0;
-                if(coordinate==q->eliminated) {
-                    if(!ck_las_answer_scalar(s,fixed))return 0;
-                } else if(root->kind==CK_LAS_SCALAR) {
-                    if(!ck_las_answer_scalar(s,root->scalar))return 0;
-                } else if(!ck_las_answer_root_value(s,root))return 0;
+                const CkLasRoot *root=coordinate==fixed?&projection->root[i]:&fiber->root[j];
+                if(!ck_ps_fiber_coordinate(s,root))return 0;
             }
             if(!ck_la_expect(s,")"))return 0;
             points=1;
         }
     }
     if(points && !ck_la_expect(s,"\\}"))return 0;
-    for(int i=0;i<q->spectrum.count;i++)if(q->fiber[i].whole) {
+    for(int i=0;i<projection->count;i++)if(fibers[i].whole) {
         if((points || lines) && !ck_la_expect(s,"\\cup"))return 0;
         if(!ck_la_expect(s,"\\{") || !ck_la_expect(s,"("))return 0;
         for(int coordinate=0;coordinate<2;coordinate++) {
             if(coordinate && !ck_la_expect(s,","))return 0;
-            if(coordinate==q->eliminated) {
-                if(!ck_las_answer_scalar(s,q->spectrum.root[i].scalar))return 0;
+            if(coordinate==fixed) {
+                if(!ck_ps_fiber_coordinate(s,&projection->root[i]))return 0;
             } else if(!ck_la_expect(s,"t"))return 0;
         }
         if(!ck_la_expect(s,")") || !ck_la_expect(s,"\\mid") || !ck_la_expect(s,"t") ||
            !ck_la_expect(s,"\\in") || !ck_ps_domain(s,0) || !ck_la_expect(s,"\\}"))return 0;
         lines=1;
     }
-    if(!points && !lines && !ck_la_expect(s,"\\varnothing"))return 0;
-    ck_la_space(s);
-    return !*s->at && ck_status==CK_ACCEPTED;
+    return (points || lines || ck_la_expect(s,"\\varnothing")) && ck_status==CK_ACCEPTED;
 }
 /* Radici multiple non duplicano punti. I dati quadratici provengono dai
  * fattori primitivi razionali verificati, non dalla risposta del motore. */
@@ -95508,8 +95595,12 @@ static int ck_ps_answer(CkLaSource *s,const CkPsQuery *q) {
 /* Rilascia le strutture senza liberare due volte il mcd prestato alla
  * verifica dei fattori: ck_dms_factor_clear possiede solo la lista. */
 static void ck_ps_clear(CkPsQuery *q) {
-    if(q->fiber)for(int i=0;i<q->spectrum.count;i++)ck_las_spectrum_free(&q->fiber[i].spectrum);
+    int fibers=q->exceptional.degree>0?q->exceptional_spectrum.count:q->spectrum.count;
+    if(q->fiber)for(int i=0;i<fibers;i++)ck_las_spectrum_free(&q->fiber[i].spectrum);
     free(q->fiber);
+    ck_las_spectrum_free(&q->exceptional_spectrum);
+    ck_las_poly_free(&q->original_denominator);
+    ck_las_poly_free(&q->exceptional);
     ck_las_spectrum_free(&q->spectrum);
     ck_las_poly_free(&q->numerator);ck_las_poly_free(&q->denominator);
     for(size_t i=0;i<q->count;i++)ck_las_poly_free(&q->equation[i]);
@@ -95532,10 +95623,11 @@ static CkAnswer ck_plane_polynomial_system(const char **text,const char **why,lo
     int verified=0;
     CkPsQuery q={.capture={.work=&work}};
     if(!ck_word("certificate") || !ck_word("polynomial-plane-system") || !ck_tr_line() || !ck_word("version"))goto done;
-    int whole_chart=ck_word("8");
-    q.fibers=!whole_chart && ck_word("7");
-    q.pell=whole_chart || q.fibers?0:ck_word("6")?6:ck_word("5")?5:0;
-    q.chart=whole_chart || (!q.fibers && !q.pell && ck_word("4"));
+    int split_chart=ck_word("9");
+    int whole_chart=!split_chart && ck_word("8");
+    q.fibers=!split_chart && !whole_chart && ck_word("7");
+    q.pell=split_chart || whole_chart || q.fibers?0:ck_word("6")?6:ck_word("5")?5:0;
+    q.chart=split_chart || whole_chart || (!q.fibers && !q.pell && ck_word("4"));
     q.integers=q.pell || (!q.fibers && !q.chart && ck_word("3"));
     q.isolated=!q.fibers && !q.chart && !q.integers && ck_word("2");
     if ((!q.fibers && !q.chart && !q.integers && !q.isolated && !ck_word("1")) || !ck_tr_line()) goto done;
@@ -95565,10 +95657,15 @@ static CkAnswer ck_plane_polynomial_system(const char **text,const char **why,lo
         q.eliminated=(int)eliminated;
         if (!ck_pell_generator(&work,&q)) goto done;
     } else if (q.chart) {
-        if (!ck_word("graph") || !ck_tr_ll(&row,0,INT_MAX) || !ck_tr_ll(&eliminated,0,1) || !ck_tr_line()) goto done;
+        if(!ck_word(split_chart?"split-graph":"graph") || !ck_tr_ll(&row,0,INT_MAX) ||
+           !ck_tr_ll(&eliminated,0,1) || !ck_tr_line())goto done;
         q.eliminated=(int)eliminated;
-        if (!ck_chart_project(&work,&q,(size_t)row) || (q.common.degree<0)!=whole_chart ||
-            (q.common.degree>0 && !ck_las_spectrum_read(&work,(CkLaDomain){'R',0},&q.common,&q.spectrum))) goto done;
+        CkLaDomain real={'R',0};
+        if(!ck_chart_project(&work,&q,(size_t)row,split_chart) ||
+           (!split_chart && (q.common.degree<0)!=whole_chart) ||
+           (q.common.degree>0 && !ck_las_spectrum_read(&work,real,&q.common,&q.spectrum)))goto done;
+        if(split_chart && (!ck_las_spectrum_read(&work,real,&q.exceptional,&q.exceptional_spectrum) ||
+           !ck_ps_read_fibers(&work,&q,&q.exceptional_spectrum,1-q.eliminated,1)))goto done;
     } else if (q.integers) {
         if (!ck_word("lattice") || !ck_tr_ll(&row,0,INT_MAX) || !ck_tr_line()) goto done;
     } else if (q.isolated) {
@@ -95583,9 +95680,14 @@ static CkAnswer ck_plane_polynomial_system(const char **text,const char **why,lo
     answer=ck_ls_answer_text(&work,0);
     if(!answer)goto done;
     CkLaSource written={.at=answer,.domain={'Q',0},.work=&work};
-    int answer_ok=q.fibers?ck_ps_fiber_answer(&written,&q):q.pell?ck_pell_answer(&written,&q):
-        q.chart?ck_chart_answer(&written,&q):q.integers?ck_lattice_answer(&written,&q,(size_t)row):ck_ps_answer(&written,&q);
-    if(!answer_ok || !ck_word("end") || !ck_tr_line())goto done;
+    int answer_ok=q.fibers?ck_ps_fiber_answer(&written,&q.spectrum,q.fiber,q.eliminated):
+        q.pell?ck_pell_answer(&written,&q):q.chart?ck_chart_answer(&written,&q):
+        q.integers?ck_lattice_answer(&written,&q,(size_t)row):ck_ps_answer(&written,&q);
+    if(answer_ok && split_chart)
+        answer_ok=ck_la_expect(&written,"\\cup") &&
+            ck_ps_fiber_answer(&written,&q.exceptional_spectrum,q.fiber,1-q.eliminated);
+    ck_la_space(&written);
+    if(!answer_ok || *written.at || !ck_word("end") || !ck_tr_line())goto done;
     {const char *tail=ck_cursor;
         while(isspace((unsigned char)*tail))tail++;
         if(*tail && (strncmp(tail,"certificate",11) || !isspace((unsigned char)tail[11]))){ck_reject("extra data follows a plane-system certificate");

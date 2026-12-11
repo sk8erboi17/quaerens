@@ -122,6 +122,7 @@
  *       4.37 test_plane_polynomial_systems
  *       4.37a test_plane_polynomial_fibers
  *       4.37b test_whole_plane_charts
+ *       4.37c test_split_plane_charts
  *       4.38 test_parameter_quadratic_equations
  *   5. Certificati scritti dal motore
  *       5.1 test_certificates
@@ -656,6 +657,7 @@
  *       25.146g test_parameter_quadratic_certificates
  *       25.146f-2 test_plane_fiber_certificates
  *       25.146f-3 test_whole_plane_chart_certificates
+ *       25.146f-4 test_split_plane_chart_certificates
  *       25.147 test_exact_algebraic_certificates
  *       25.147f test_boolean_basis_certificates
  *       25.147l test_huffman_certificates
@@ -3903,7 +3905,54 @@ static int test_whole_plane_charts(void) {
         i++;
     }
     free(data);
-    return passed && i==7 && !unjustified_steps?0:1;
+    return passed && i==6 && !unjustified_steps?0:1;
+}
+
+/* 4.37c. Entrambi i rami sono leggibili dalla richiesta pubblica.
+ * I controlli senza una scalatura razionale o con divisori nella
+ * sorgente devono restare senza soluzione certificata. */
+static int test_split_plane_charts(void) {
+    static const char *checks[]={
+        "\\{(x,\\frac{0}{((1))})\\mid x\\in\\mathbb{R}\\land ((0)+(1)x^{1})\\ne0\\}\\cup\\{(0,t)\\mid t\\in\\mathbb{R}\\}",
+        "\\cup\\{(-1,t)\\mid t\\in\\mathbb{R}\\}\\cup\\{(1,t)\\mid t\\in\\mathbb{R}\\}",
+        "\\cup\\{(t,-1)\\mid t\\in\\mathbb{R}\\}\\cup\\{(t,1)\\mid t\\in\\mathbb{R}\\}",
+        "\\frac{((1))}{((-2)+(1)x^{1})}",
+        "\\{(-1,0),(1,0)\\}\\cup\\{(0,-1),(0,1)\\}",
+        "\\{(0,0)\\}\\cup\\{(\\operatorname{Root}",
+        "\\cup\\varnothing",
+        "\\cup\\{(t,1)\\mid t\\in\\mathbb{R}\\}",
+        "\\{(1,1)\\}\\cup\\varnothing",
+        "\\varnothing\\cup\\varnothing",
+        "\\cup\\{(\\operatorname{Root}",
+        "\\{(0,-17),(0,17)\\}\\cup\\{(-15,-8),(15,-8)\\}"
+    };
+    char *data=read_domain_file("split_plane_charts");
+    if(!data)return 1;
+    engine_init();
+    const char *at=data,*item,*end;
+    size_t i=0,accepted=sizeof checks/sizeof *checks;
+    int passed=1;
+    while(next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int right;
+        if(i<accepted) {
+            Item original={0};
+            const char *cert=v.certificate,*why=NULL;
+            int parsed=!read_item(item,end,&original);
+            CkExpected expected={original.formula,v.detail};
+            right=parsed && v.outcome==SOLVED && cert && v.detail &&
+                strstr(cert,"certificate polynomial-plane-system\nversion 9\n") &&
+                strstr(v.detail,checks[i]) && ck_check_request(&cert,&why,0,&expected)==CK_ACCEPTED && !*cert;
+        } else right=(v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED) && !v.certificate;
+        if(!right) {
+            fprintf(stderr,"split plane chart %zu: ",i+1);
+            verdict_print(stderr,&v);
+            passed=0;
+        }
+        i++;
+    }
+    free(data);
+    return passed && i==accepted+2 && !unjustified_steps?0:1;
 }
 
 /* 4.37a. La via pubblica restituisce tutte le coppie della proiezione,
@@ -56462,6 +56511,99 @@ static int test_whole_plane_chart_certificates(void) {
     passed&=source_answer_fixture_version(family,8,source,body,answer,&wrong_source,0)==CK_REJECTED;
     passed&=source_answer_fixture_version(family,8,source,body,answer,&wrong_answer,0)==CK_REJECTED;
     if(!passed)fprintf(stderr,"whole plane chart certificate validation failed\n");
+    return passed?0:1;
+}
+
+/* 25.146f-4. Due certificati costruiti con identità esatte, senza
+ * usare il produttore. Il secondo verifica la restrizione algebrica
+ * con il coefficiente guida non nullo x. */
+static int test_split_plane_chart_certificates(void) {
+    static const char family[]="polynomial-plane-system";
+    static const char axes[]="\\{(x,y)\\in\\mathbb{R}^2\\mid xy=0\\}";
+    static const char regular[]=
+        "\\{(x,\\frac{0}{((1))})\\mid x\\in\\mathbb{R}\\land ((0)+(1)x^{1})\\ne0\\}";
+    static const char answer[]=
+        "\\{(x,\\frac{0}{((1))})\\mid x\\in\\mathbb{R}\\land ((0)+(1)x^{1})\\ne0\\}"
+        "\\cup\\{(0,t)\\mid t\\in\\mathbb{R}\\}";
+    static const char zero_root[]=
+        "polynomial squarefree 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "polynomial gcd 0\nentry 1 1 0 1\npolynomial derivative-quotient 0\nentry 1 1 0 1\n"
+        "polynomial bezout-u -1\npolynomial bezout-v 0\nentry 1 1 0 1\n"
+        "roots 1\nroot 0 scalar 1\nentry 0 1 0 1\n";
+    static const char prefix[]="radix 2\nmode split-graph 0 1\n";
+    char body[4096],changed[4096];
+    int length=snprintf(body,sizeof body,"%s%sfiber 0 line\n",prefix,zero_root);
+    if(length<0 || (size_t)length>=sizeof body)return 1;
+    const CkExpected correct={axes,answer};
+    int passed=source_answer_fixture_version(family,9,axes,body,answer,&correct,0)==CK_ACCEPTED &&
+        source_answer_fixture_version(family,9,axes,body,answer,&correct,1)==CK_UNSUPPORTED;
+
+    /* Trova la frontiera in unità di lavoro, poi ripete i due casi
+     * adiacenti senza dipendere dalla velocità o dal carico del sistema. */
+    long long low=1,high=4096;
+    passed&=source_answer_fixture_version(family,9,axes,body,answer,&correct,high)==CK_ACCEPTED;
+    while(passed && high-low>1) {
+        long long middle=low+(high-low)/2;
+        CkAnswer result=source_answer_fixture_version(family,9,axes,body,answer,&correct,middle);
+        if(result==CK_ACCEPTED)high=middle;
+        else if(result==CK_UNSUPPORTED)low=middle;
+        else passed=0;
+    }
+    for(int repeat=0;repeat<2;repeat++) {
+        passed&=source_answer_fixture_version(family,9,axes,body,answer,&correct,low)==CK_UNSUPPORTED;
+        passed&=source_answer_fixture_version(family,9,axes,body,answer,&correct,high)==CK_ACCEPTED;
+    }
+    const char *wrong_answers[]={
+        regular,
+        "\\{(x,\\frac{0}{((1))})\\mid x\\in\\mathbb{R}\\}\\cup\\{(0,t)\\mid t\\in\\mathbb{R}\\}",
+        "\\{(x,\\frac{0}{((1))})\\mid x\\in\\mathbb{R}\\land ((0)+(1)x^{1})\\ne0\\}"
+            "\\cup\\{(0,t)\\mid t\\in\\mathbb{Z}\\}",
+        "\\{(x,\\frac{0}{((1))})\\mid x\\in\\mathbb{R}\\land ((0)+(1)x^{1})\\ne0\\}"
+            "\\cup\\{(1,t)\\mid t\\in\\mathbb{R}\\}"
+    };
+    for(size_t i=0;i<sizeof wrong_answers/sizeof *wrong_answers;i++)
+        passed&=source_answer_fixture_version(family,9,axes,body,wrong_answers[i],NULL,0)==CK_REJECTED;
+    const CkExpected wrong_source={"\\{(x,y)\\in\\mathbb{R}^2\\mid xy=1\\}",answer};
+    const CkExpected wrong_result={axes,regular};
+    passed&=source_answer_fixture_version(family,9,axes,body,answer,&wrong_source,0)==CK_REJECTED;
+    passed&=source_answer_fixture_version(family,9,axes,body,answer,&wrong_result,0)==CK_REJECTED;
+    passed&=transcendental_replaced(changed,sizeof changed,body,"fiber 0 line\n","") &&
+        source_answer_fixture_version(family,9,axes,changed,answer,NULL,0)==CK_REJECTED;
+    passed&=transcendental_replaced(changed,sizeof changed,body,"radix 2","radix 7") &&
+        source_answer_fixture_version(family,9,"\\{(x,y)\\in\\mathbb{R}^2\\mid xy=0\\land \\frac{x-3}{x-3}=1\\}",
+            changed,answer,NULL,0)==CK_REJECTED;
+
+    /* Le radici algebriche sono rispettivamente in (-2,-1) e (1,2);
+     * la fibra eccezionale ha equazione monica y²-1. */
+    static const char algebraic[]="\\{(x,y)\\in\\mathbb{R}^2\\mid (x^2-2)y=0\\land x(y^2-1)=0\\}";
+    static const char altered[]="\\{(x,y)\\in\\mathbb{R}^2\\mid (x^2-2)y=0\\land x(y^2-2)=0\\}";
+#define SPLIT_NEGATIVE_ROOT "\\operatorname{Root}_{(-2,-1)}((-2)+(0)x^{1}+(1)x^{2})"
+#define SPLIT_POSITIVE_ROOT "\\operatorname{Root}_{(1,2)}((-2)+(0)x^{1}+(1)x^{2})"
+    static const char algebraic_answer[]=
+        "\\{(0,0)\\}\\cup\\{(" SPLIT_NEGATIVE_ROOT ",-1),(" SPLIT_NEGATIVE_ROOT ",1),("
+        SPLIT_POSITIVE_ROOT ",-1),(" SPLIT_POSITIVE_ROOT ",1)\\}";
+#undef SPLIT_POSITIVE_ROOT
+#undef SPLIT_NEGATIVE_ROOT
+    static const char projection[]=
+        "polynomial squarefree 2\nentry -2 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "polynomial gcd 0\nentry 1 1 0 1\npolynomial derivative-quotient 1\nentry 0 1 0 1\nentry 2 1 0 1\n"
+        "polynomial bezout-u 0\nentry -1 2 0 1\npolynomial bezout-v 1\nentry 0 1 0 1\nentry 1 4 0 1\n"
+        "roots 2\nroot 0 real 1\nentry -2 1 0 1\nentry -1 1 0 1\nroot 1 real 1\nentry 1 1 0 1\nentry 2 1 0 1\n";
+    static const char restriction[]=
+        "polynomial restriction -1\npolynomial restriction 2\nentry -1 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\n";
+    static const char fiber[]=
+        "polynomial squarefree 2\nentry -1 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "polynomial gcd 0\nentry 1 1 0 1\npolynomial derivative-quotient 1\nentry 0 1 0 1\nentry 2 1 0 1\n"
+        "polynomial bezout-u 0\nentry -1 1 0 1\npolynomial bezout-v 1\nentry 0 1 0 1\nentry 1 2 0 1\n"
+        "roots 2\nroot 0 scalar 1\nentry -1 1 0 1\nroot 1 scalar 1\nentry 1 1 0 1\n";
+    length=snprintf(body,sizeof body,"radix 7\nmode split-graph 0 1\n%s%s%sfiber 0 roots\n%s%sfiber 1 roots\n%s",
+        zero_root,projection,restriction,fiber,restriction,fiber);
+    if(length<0 || (size_t)length>=sizeof body)return 1;
+    passed&=source_answer_fixture_version(family,9,algebraic,body,algebraic_answer,NULL,0)==CK_ACCEPTED;
+    passed&=source_answer_fixture_version(family,9,altered,body,algebraic_answer,NULL,0)==CK_REJECTED;
+    passed&=transcendental_replaced(changed,sizeof changed,body,"root 1 real 1\nentry 1 1 0 1\n","root 1 real 1\nentry 3 1 0 1\n") &&
+        source_answer_fixture_version(family,9,algebraic,changed,algebraic_answer,NULL,0)==CK_REJECTED;
+    if(!passed)fprintf(stderr,"split plane chart certificate validation failed\n");
     return passed?0:1;
 }
 
@@ -232658,6 +232800,7 @@ static const Test tests[] = {
     {"algebraic_structures/test_plane_polynomial_systems", WITH_ENGINE, IN_ENGINE(test_plane_polynomial_systems)},
     {"algebraic_structures/test_plane_polynomial_fibers", WITH_ENGINE, IN_ENGINE(test_plane_polynomial_fibers)},
     {"algebraic_structures/test_whole_plane_charts", WITH_ENGINE, IN_ENGINE(test_whole_plane_charts)},
+    {"algebraic_structures/test_split_plane_charts", WITH_ENGINE, IN_ENGINE(test_split_plane_charts)},
     {"algebraic_structures/test_rational_polynomials", WITH_ENGINE, IN_ENGINE(test_rational_polynomials)},
     {"algebraic_structures/test_group_homomorphisms", WITH_ENGINE, IN_ENGINE(test_group_homomorphisms)},
     {"algebraic_structures/test_book_group_homomorphisms", WITH_ENGINE, IN_ENGINE(test_book_group_homomorphisms)},
@@ -232680,6 +232823,7 @@ static const Test tests[] = {
     {"checker/test_plane_system_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_system_certificates)},
     {"checker/test_plane_fiber_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_fiber_certificates)},
     {"checker/test_whole_plane_chart_certificates", CHECKER_ONLY, IN_CHECKER(test_whole_plane_chart_certificates)},
+    {"checker/test_split_plane_chart_certificates", CHECKER_ONLY, IN_CHECKER(test_split_plane_chart_certificates)},
     {"checker/test_parameter_quadratic_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_quadratic_certificates)},
     {"checker/test_arithmetic_laws", CHECKER_ONLY, IN_CHECKER(test_arithmetic_laws)},
     {"checker/test_avatar_components", CHECKER_ONLY, IN_CHECKER(test_avatar_components)},

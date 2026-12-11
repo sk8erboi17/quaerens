@@ -6851,15 +6851,35 @@ Coprime polynomial numerators and denominators determine a coordinate. The inter
 
 % FILE: whole_plane_charts
 \subsection{Complete coprime rational graphs}
-The first four requests have a whole rational graph as their real solution set. They cover nonconstant denominators, both coordinate orientations, a redundant nonlinear equation and a nonzero constant denominator. The fifth request retains the finite graph path. The last two controls require a separate treatment of exceptional fibers or original divisor conditions.
+The first four requests have a whole rational graph as their real solution set. They cover nonconstant denominators, both coordinate orientations, a redundant nonlinear equation and a nonzero constant denominator. The fifth request retains the finite graph path. The final control preserves the original divisor conditions.
 \begin{enumerate}
 \item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid xy=1\}$
 \item $\displaystyle \{(u,v)\in\mathbb{R}^2\mid (2u-3)v=4\land (2u-3)^2v^2=16\}$
 \item $\displaystyle \{(u,v)\in\mathbb{R}\times\mathbb{R}\mid u(v^2+1)=v^3+3\land u^2(v^2+1)^2=(v^3+3)^2\}$
 \item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid y=x^3+1\land y^2=(x^3+1)^2\}$
 \item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid xy=1\land x^2=1\}$
-\item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid xy=0\}$
 \item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid xy=1\land \frac{x-2}{x-2}=1\}$
+\end{enumerate}
+
+% FILE: split_plane_charts
+\subsection{Rational plane graphs with exceptional fibers}
+The first twelve requests require a complete union of the regular branch and every exceptional fiber. They cover the two axes, both coordinate orientations, genuine poles, finite and empty intersections, repeated and nonreal common roots, and algebraic exceptional coordinates. In the sixth request the restriction at either algebraic coordinate becomes rational after division by its verified nonzero leading coefficient. The final controls require a nonrational ratio or preserve an original variable divisor.
+
+\begin{enumerate}
+\item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid xy=0\}$
+\item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid (x^2-1)y=x^2-1\}$
+\item $\displaystyle \{(u,v)\in\mathbb{R}\times\mathbb{R}\mid (v^2-1)u=(v^2-1)(v+3)\}$
+\item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid (x^2-1)(x-2)y=x^2-1\}$
+\item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid xy=0\land x^2+y^2=1\}$
+\item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid (x^2-2)y=0\land x(y^2-1)=0\}$
+\item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid (x^2+1)y=x^2+1\}$
+\item $\displaystyle \{(u,v)\in\mathbb{R}^2\mid (v-1)^2u=0\}$
+\item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid x(y-1)=0\land (y-1)^2+(x-1)^2=0\}$
+\item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid xy=0\land x^2+y^2+1=0\}$
+\item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid (x^2-2)y=0\}$
+\item $\displaystyle \{(p,x)\in\mathbb{R}^2\mid (-1039680-233624x-12342x^{2}+397x^{3}+48x^{4}+1x^{5})p=0\land x^2+p^2=289\}$
+\item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid (x^2-2)y=0\land y^2+x^3=0\}$
+\item $\displaystyle \{(x,y)\in\mathbb{R}^2\mid xy=0\land \frac{x-3}{x-3}=1\}$
 \end{enumerate}
 
 % FILE: plane_polynomial_fibers
