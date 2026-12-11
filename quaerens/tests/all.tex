@@ -38865,6 +38865,24 @@ MIT 6.004, \emph{Sequential Logic}, 5(C), worksheet and key page 6. The four tog
 \item $\displaystyle \forall n,i,q,r\in\mathbb{Z}\ [n\ge0]\ i:=0;\ q:=0;\ r:=0;\ \mathbf{while}\ i<n\ \mathbf{invariant}\ 0\le i\land i\le n\land i=8q+r\land0\le r\land r<8\ \mathbf{decreases}\ n-i\ \mathbf{do}\ \mathbf{if}\ r=7\ \mathbf{then}\ r:=0;\ q:=q+2\ \mathbf{else}\ r:=r+1\ \mathbf{fi};\ i:=i+1\ \mathbf{od}\ [8q\le n\land n<8(q+1)]$
 \end{enumerate}
 
+% FILE: hardware_cmos_timing
+\subsection{Propagation and contamination delay of CMOS circuits}
+MIT 6.004, \emph{CMOS Technology}, problems 4(A), 5 and 8(A,B), worksheet and key pages 4 and 7. A circuit's contamination delay is the smallest sum of contamination delays on an input-to-output path. Its propagation delay is the largest sum of propagation delays. In problem 4 the distinct gate sequences are NAND, NOR--NOR--NAND and NAND--NOR--NOR--NAND. In problem 5 the difference output has one- and two-XOR paths. The borrow output has NAND2--NAND3 and INV--NAND2--NAND3 paths. The first six values are in ns.
+In problem 8 the waveform supplies two observed transitions, with a scale of 10 ps per horizontal division. Taking the left edge as division zero, the rising input leaves its low band at division 4 and enters its high band at 5. The falling output leaves the high band at 8 and enters the low band at 14. For the falling input those divisions are 23 and 24, and for the rising output 26 and 29. The two measured bounds apply to these observations. The last three items check the extremal convention and two false, stricter bounds at actual measurements.
+\begin{enumerate}
+\item $\displaystyle \min(0.01,\min(0.01+0.01+0.01,0.01+0.01+0.01+0.01))$
+\item $\displaystyle \max(0.03,\max(0.05+0.05+0.03,0.03+0.05+0.05+0.03))$
+\item $\displaystyle \min(0.6,0.6+0.6)$
+\item $\displaystyle \max(2.5,2.5+2.5)$
+\item $\displaystyle \min(\min(0.6,0.6+0.6),\min(0.2+0.3,0.1+0.2+0.3))$
+\item $\displaystyle \max(\max(2.5,2.5+2.5),\max(1.5+1.8,1+1.5+1.8))$
+\item $\displaystyle \min(10(8-4),10(26-23))$
+\item $\displaystyle \max(10(14-5),10(29-24))$
+\item $\displaystyle \forall t\in\mathbb{R}\ ((t\ge10(14-5)\land t\ge10(29-24))\iff t\ge90)$
+\item $\displaystyle \forall t\in\mathbb{R}\ ((t\le10(8-4)\land t\le10(26-23))\iff t\le40)$
+\item $\displaystyle \forall t\in\mathbb{R}\ ((t\ge10(14-5)\land t\ge10(29-24))\iff t>90)$
+\end{enumerate}
+
 % FILE: hardware_switch_networks
 \subsection{CMOS pull networks, static drive and input transitions}
 MIT 6.004, \emph{CMOS Technology}, problems 1(A,B), 3(G), 4(B), 6 and 7, worksheet and key pages 2--6. Node 0 is ground, node 1 is the supply and node 2 is the gate output. Positive pins start with A, the first and most significant input. The first five requests transcribe every NFET edge in each of the five printed pulldowns and compare ground conduction with the complement of the printed output table. The next requests attach the complementary PFET network, test both successful circuits on all partial inputs, and read their complete voltage tables.

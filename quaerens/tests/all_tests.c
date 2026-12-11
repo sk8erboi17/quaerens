@@ -379,7 +379,7 @@
  *       17.9 test_parameter_regions
  *   32a. Complessi finiti: test_finite_simplicial, test_topological_maps, test_finite_persistence, test_cubical_geometric, test_finite_cohomology, test_finite_morse, test_finite_surfaces, test_finite_regions, test_finite_ball_unions, test_finite_polygon_cw, test_finite_van_kampen
  *   32b. Architettura hardware: test_hardware_cache_access_time, test_hardware_cache_addresses, test_hardware_boolean_covers, test_hardware_lenient_circuits, test_hardware_lru_traces
- *        test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
+ *        test_hardware_cmos_timing, test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
  *        test_hardware_strided_traces, test_hardware_cache_conflicts, test_hardware_cache_way_tables, test_hardware_gate_bases, test_hardware_gate_minima
  *   32. Spazi metrici
  *       32.1 test_metric_spaces
@@ -38155,6 +38155,15 @@ static int test_hardware_cache_index_geometry(void) {
     static const char *const values[]={"3072","3","3","26","1","9","j \\equiv 10 \\pmod{16} \\lor j \\equiv 11 \\pmod{16}","true","true","true","true",NULL};
     return hardware_value_block("tests/hardware_architecture/hardware_cache_index_geometry.tex",values,sizeof values/sizeof *values,
         "all bounded array indices, index field, tag, and fixed-capacity doubling identities certified");
+}
+
+/* I due estremi provengono da cammini o da coppie di attraversamenti
+ * delle soglie, con entrambe le transizioni conservate nel problema. */
+static int test_hardware_cmos_timing(void) {
+    static const char *const values[]={"\\frac{1}{100}","\\frac{4}{25}","\\frac{3}{5}","5","\\frac{1}{2}","5",
+        "30","90","true",NULL,NULL};
+    return hardware_value_block("tests/hardware_architecture/hardware_cmos_timing.tex",values,sizeof values/sizeof *values,
+        "CMOS path and waveform timing, boundary inclusion and two false claims independently checked");
 }
 
 /* I circuiti sono dati come archi fra morsetti. Un circuito aperto
@@ -229610,6 +229619,7 @@ static const Test tests[] = {
     {"hardware_architecture/test_cache_conflicts", WITH_ENGINE, IN_ENGINE(test_hardware_cache_conflicts)},
     {"hardware_architecture/test_strided_traces", WITH_ENGINE, IN_ENGINE(test_hardware_strided_traces)},
     {"hardware_architecture/test_cache_set_observations", WITH_ENGINE, IN_ENGINE(test_hardware_cache_set_observations)},
+    {"hardware_architecture/test_cmos_timing", WITH_ENGINE, IN_ENGINE(test_hardware_cmos_timing)},
     {"hardware_architecture/test_switch_networks", WITH_ENGINE, IN_ENGINE(test_hardware_switch_networks)},
     {"hardware_architecture/test_digital_voltages", WITH_ENGINE, IN_ENGINE(test_hardware_digital_voltages)},
     {"hardware_architecture/test_digital_curves", WITH_ENGINE, IN_ENGINE(test_hardware_digital_curves)},
