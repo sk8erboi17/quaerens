@@ -44,6 +44,7 @@ Without one, the `.tex` file is still written.
 ./mathresearcher                                                 # a single statement, read from stdin
 ./checker certificates.cert                                      # re-checks the certificates without the engine
 ./mathresearcher --cs programs.tex                               # one verdict per Hoare triple (section 5.12)
+./mathresearcher --cs --svg runs.svg --proofs programs.pdf programs.tex  # exact counterexample executions
 ./mathresearcher --cs --certificates programs.cert programs.tex  # also the certificates of the verification conditions
 ./mathresearcher --graph-json graph.jsonl exercises.tex          # also the semantic graph of each statement (section 9)
 ./mathresearcher --cs --graph-json programs.jsonl programs.tex   # also the graph of each triple (section 9)
@@ -94,7 +95,15 @@ mode. The ordinary stream check still verifies their documented theorem.
   a single SVG, stacked in exercise order. Use it alone or together with
   a proof document. Quaerens draws both the SVG and the PDF pages with its
   own C plot library. If no figure is available, the SVG is empty. The
-  plots keep the mathematical verdict and certificates unchanged.
+  plots keep the mathematical verdict and certificates unchanged. See
+  [figure coverage](docs/FIGURE_COVERAGE.md) for the subjects and evidence
+  currently illustrated.
+- **Counterexample figures in Quaerens CS**: the execution table shows the
+  actual input, recorded changes and the event that breaks the Hoare
+  triple's promise. Quaerens draws the table after replaying the concrete
+  counterexample. Labels that exceed a column are abbreviated with
+  an ellipsis. Use `--full-proofs` for all steps of long runs.
+  `--plain-proofs` omits the execution table and worked trace.
 - **Exit code**: 0 only if every statement is `PROVED` or `SOLVED`,
   otherwise 1. A false statement also gives 1. `checker`
   exits with 0 only if it accepts every certificate in the file.
