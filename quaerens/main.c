@@ -249772,9 +249772,6 @@ static Verdict prove_core_body(const Item *item) {
         if(prove_semantic_logarithms(formula,&semantic_logarithms))return nfd_route("semantic logarithmic identities", "positive real monomials and explicit domain hypotheses",semantic_logarithms);
         Verdict semantic_quadratic;
         if(prove_semantic_quadratic(formula,&semantic_quadratic))return nfd_route("semantic quadratic elimination", "real existential polynomial equations and Boolean parameter conditions",semantic_quadratic);
-        Verdict affine_power_cad;
-        if (prove_affine_power_cad(formula,&affine_power_cad))
-            return nfd_route("affine-power cylindrical decomposition", "two real quantifiers and a Boolean combination of affine-power polynomial comparisons",affine_power_cad);
         Verdict parameter_polynomial;
         if(prove_parameter_polynomial(formula,&parameter_polynomial))return nfd_route("parametric polynomial solution cases",
             "explicit real parameters and a polynomial equation of degree at most two in the solution variable",parameter_polynomial);
@@ -250420,6 +250417,29 @@ static Verdict prove_core_body(const Item *item) {
             Verdict rounded;
             if (prove_floor_cells(formula,&rounded))
                 return nfd_route("periodic affine floor cells","rational affine floor arguments or projected integer bounds over one real or integer variable",rounded);
+            study_table_formula=compact_study_item?formula:NULL;
+            verdict=prove_quantified(formula);
+            study_table_formula=NULL;
+        }
+        /* 236a. Le prove già certificate conservano metodo, testimoni e
+         * figure. Se manca un certificato, la decomposizione può decidere
+         * la parte algebrica rimasta. Un tentativo a vuoto richiede di
+         * ricostruire il verdetto precedente, i cui testi sono temporanei. */
+        const char *real=strstr(formula,"\\mathbb{R}");
+        const char *after_domain=real?real+sizeof "\\mathbb{R}"-1:NULL;
+        if (!verdict.certificate && !item->conditional && after_domain &&
+            (strstr(after_domain,"\\forall") || strstr(after_domain,"\\exists")) &&
+            strstr(after_domain,"\\mathbb{R}") && qa_work(0)) {
+            Outcome previous=verdict.outcome;
+            Verdict decomposition;
+            if (prove_affine_power_cad(formula,&decomposition) && decomposition.certificate) {
+                if ((previous==PROVED || previous==REFUTED) && previous!=decomposition.outcome) {
+                    unjustified_steps++;
+                    return (Verdict){.outcome=NOT_PROVED,.reason="the cylindrical decomposition and the earlier search disagree"};
+                }
+                return nfd_route("affine-power cylindrical decomposition",
+                    "two real quantifiers and a Boolean combination of affine-power polynomial comparisons",decomposition);
+            }
             study_table_formula=compact_study_item?formula:NULL;
             verdict=prove_quantified(formula);
             study_table_formula=NULL;

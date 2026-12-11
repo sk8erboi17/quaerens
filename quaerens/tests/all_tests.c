@@ -3628,8 +3628,8 @@ static int test_semantic_quadratic_elimination(void) {
     return failed;
 }
 /* Le formule variano l'ordine dei quantificatori, i bordi aperti e
- * chiusi e la perdita di grado anche in sezioni algebriche. Ogni
- * conclusione viene verificata nuovamente sulla sorgente. */
+ * chiusi e la perdita di grado. Verifica sia la decomposizione sia
+ * l'instradamento pubblico, che conserva le prove già certificate. */
 static int test_affine_power_cad(void) {
     static const Outcome expected[]={
         REFUTED,PROVED,PROVED,REFUTED,PROVED,REFUTED,PROVED,REFUTED,
@@ -3638,7 +3638,7 @@ static int test_affine_power_cad(void) {
     char *data=read_domain_file("affine_power_cad");
     if (!data) return 1;
     const char *at=data,*item,*end;
-    size_t cases=0;
+    size_t cases=0,via_cad=0;
     int passed=1;
     while (next_item(&at,&item,&end)) {
         Item statement;
@@ -3646,16 +3646,23 @@ static int test_affine_power_cad(void) {
         Verdict v=prove_item(item,end);
         const char *cursor=v.certificate,*why=NULL;
         CkExpected theorem={statement.formula,expected[cases]==PROVED?"true":"false"};
+        int routed=cursor && !strncmp(cursor,"certificate affine-power-cad\n",29);
+        if (routed) via_cad++;
         if (v.outcome!=expected[cases] || !v.proof || !cursor ||
-            strncmp(cursor,"certificate affine-power-cad\n",29) ||
-            ck_check_request(&cursor,&why,0,&theorem)!=CK_ACCEPTED) {
+            (routed?ck_check_request(&cursor,&why,0,&theorem):ck_check(&cursor,&why,0))!=CK_ACCEPTED) {
             printf("affine-power CAD request %zu: outcome %d, reason %s\n",cases+1,v.outcome,v.reason?v.reason:why?why:"missing certificate");
+            passed=0;
+        }
+        Verdict direct;
+        if (!routed && (!prove_affine_power_cad(statement.formula,&direct) || direct.outcome!=expected[cases] ||
+                        !(cursor=direct.certificate) || ck_check_request(&cursor,&why,0,&theorem)!=CK_ACCEPTED)) {
+            printf("affine-power CAD direct verification %zu failed\n",cases+1);
             passed=0;
         }
         cases++;
     }
     free(data);
-    return !(passed && cases==sizeof expected/sizeof *expected);
+    return !(passed && via_cad>0 && cases==sizeof expected/sizeof *expected);
 }
 
 /* Ogni identita' logaritmica conserva gli obblighi di positivita'. */
