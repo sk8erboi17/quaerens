@@ -1130,7 +1130,7 @@
  *  239. Fattori reali da fattori razionali lineari e quadratici
  *  254. Aritmetica semantica: operatori condivisi, stime xor, somme finite
  *       polinomiali e testimoni interi composti con eliminazione
- * 254b. Celle periodiche di somme di parti intere affini su una retta.
+ * 254b. Celle periodiche di parti intere e proiezione di un intero.
  *  200. La ricerca composizionale: i metodi come strumenti di un solo
  *       ragionamento (200a il deposito e il budget unico, 201 i pezzi
  *       estranei e i tagli, 202 la lingua della colla, 202b-3 il confronto
@@ -65849,7 +65849,7 @@ static void decide_by_signs(const Formula *thesis, Verdict *verdict) {
         memcpy(trig_pi_turns, pi_truth, sizeof trig_pi_turns);
         sign_atoms = sign_polys = sign_nodes = sign_needs = family_leaves = windows = 0;
     } else if (formula_has_quantifier(body)) {
-        verdict->reason = "an integer k inside the statement is handled only to write the solutions of a periodic condition, as x = a + k T";
+        verdict->reason = "the real sign-table method supports periodic parameters of the form x = a + k T. Affine integer projection requires an existential integer governed by a conjunction of rational affine comparisons";
         return;
     }
 
@@ -152214,34 +152214,38 @@ static int lzn_value(LaWork *w,const LaDomain *d,const Node *a,const LzIndexed *
     if(a->kind==N_DIV&&!la_scalar_inverse(w,d,right,&right))return 0;
     return a->kind==N_ADD||a->kind==N_SUB?la_scalar_add(w,d,left,right,out):la_scalar_mul(w,d,left,right,out);
 }
-/* Un'identita' affine si legge dalla struttura, e il suo divisore costante si
- * controlla prima di ogni cancellazione. I coefficienti qui sono razionali
- * sugli indici interi, mai residui del campo degli scalari della matrice. */
-static int lzn_affine(LaWork *w,const Node *a,const LzIndexed *g,Frac out[3]) {
+/* Legge una forma razionale in una o due lettere. Controlla ogni divisore
+ * prima di cancellare. Le prime due voci sono i coefficienti delle lettere,
+ * la terza è il termine noto, anche per gli indici di una matrice su un campo. */
+static int la_affine_pair(LaWork *w,const Node *a,const int *names,int count,int powers,Frac out[3]) {
     if(!a||!stack_room()||!la_spend(w,1))return 0;
     for(int i=0;i<3;i++)out[i]=frac_int(0);
     if(a->kind==N_NUM){out[2]=frac_int(a->value);
         return 1;
     }
-    if(a->kind==N_VAR){for(int i=0;i<g->count;i++)if(a->name==g->names[i]){out[i]=frac_int(1);
+    if(a->kind==N_VAR){for(int i=0;i<count;i++)if(a->name==names[i]){out[i]=frac_int(1);
             return 1;
         }
         return 0;
     }
     Frac left[3],right[3];
-    if(a->kind==N_NEG){if(!lzn_affine(w,a->a,g,out))return 0;
+    if(a->kind==N_NEG){if(!la_affine_pair(w,a->a,names,count,powers,out))return 0;
         for(int i=0;i<3;i++)out[i]=frac_neg(out[i]);
         return !failure;
     }
-    if(a->kind!=N_ADD&&a->kind!=N_SUB&&a->kind!=N_MUL&&a->kind!=N_DIV)return 0;
-    if(!lzn_affine(w,a->a,g,left)||!lzn_affine(w,a->b,g,right))return 0;
+    if(a->kind!=N_ADD&&a->kind!=N_SUB&&a->kind!=N_MUL&&a->kind!=N_DIV&&!(powers&&a->kind==N_POW))return 0;
+    if(!la_affine_pair(w,a->a,names,count,powers,left)||!la_affine_pair(w,a->b,names,count,powers,right))return 0;
     int lc=frac_is_zero(left[0])&&frac_is_zero(left[1]),rc=frac_is_zero(right[0])&&frac_is_zero(right[1]);
     if(a->kind==N_MUL){if(!lc&&!rc)return 0;
         for(int i=0;i<3;i++)out[i]=frac_mul(lc?right[i]:left[i],lc?left[2]:right[2]);
     }
     else if(a->kind==N_DIV){if(!rc)return 0;
-        if(frac_is_zero(right[2]))return la_error(w,"a delta index has an original zero divisor");
+        if(frac_is_zero(right[2]))return la_error(w,"an affine expression has an original zero divisor");
         for(int i=0;i<3;i++)out[i]=frac_div(left[i],right[2]);
+    }
+    else if(a->kind==N_POW){
+        if(!lc||!rc||!frac_is_int(right[2])||(frac_is_zero(left[2])&&frac_sign(right[2])<=0))return 0;
+        out[2]=frac_integer_power(left[2],right[2]);
     }
     else for(int i=0;i<3;i++)out[i]=a->kind==N_ADD?frac_add(left[i],right[i]):frac_add(left[i],frac_neg(right[i]));
     return !failure;
@@ -152285,13 +152289,13 @@ static int lzn_bands(LaWork *w,const LaDomain *d,const Node *a,const LzIndexed *
     if(lzn_closed(a,g))return la_entry(w,d,a,constant)?1:0;
     if(a->kind==N_CALL&&a->op==FN_INDEX_DELTA){
         Frac left[3],right[3];
-        if(!lzn_affine(w,a->a,g,left)||!lzn_affine(w,a->b,g,right))return 0;
+        if(!la_affine_pair(w,a->a,g->names,g->count,0,left)||!la_affine_pair(w,a->b,g->names,g->count,0,right))return 0;
         for(int i=0;i<3;i++)left[i]=frac_add(left[i],frac_neg(right[i]));
         if(failure||frac_is_zero(left[0])||(g->count==2?!frac_is_zero(frac_add(left[0],left[1])):!frac_is_zero(left[1])))return 0;
         Frac offset=frac_div(frac_neg(left[2]),left[0]);
         if(failure)return 0;
 /* Ogni indice scritto si controlla prima di cancellare il supporto. */
-        if(!lzn_affine(w,a->a,g,left)||!lzn_affine(w,a->b,g,right))return 0;
+        if(!la_affine_pair(w,a->a,g->names,g->count,0,left)||!la_affine_pair(w,a->b,g->names,g->count,0,right))return 0;
         for(int i=0;i<3;i++)if(!frac_is_int(left[i])||!frac_is_int(right[i]))return 0;
         if(!frac_is_int(offset))return 2;
 /* unequal integer indices */
@@ -245710,17 +245714,23 @@ static int floor_affine(FloorCells *q,const Node *n,AaAffine *out) {
     return aa_affine(&q->work,n,q->letter,frac_int(0),0,NULL,NULL,NULL,out);
 }
 
+/* Aggiunge un termine alla differenza e conserva la pendenza per il periodo. */
+static int floor_add_term(FloorCells *q,FloorComparison *c,AaAffine argument,Frac weight) {
+    FloorSummand *term=arena_alloc(sizeof *term);
+    if (!term) return 0;
+    *term=(FloorSummand){argument,weight,c->terms};
+    c->terms=term;
+    q->content=frac_gcd(q->content,argument.slope);
+    return !failure;
+}
+
 /* Una combinazione lineare conserva tutti gli argomenti, anche quelli con
  * peso zero. Un divisore deve essere una costante definita e non nulla. */
 static int floor_collect(FloorCells *q,FloorComparison *c,const Node *n,Frac weight) {
     if (!n || !la_spend(&q->work,1)) return 0;
     AaAffine a;
     if (n->kind==N_FLOOR) {
-        if (!floor_affine(q,n->a,&a)) return 0;
-        FloorSummand *term=arena_alloc(sizeof *term);
-        if (!term) return 0;
-        *term=(FloorSummand){a,weight,c->terms};c->terms=term;
-        q->content=frac_gcd(q->content,a.slope);
+        return floor_affine(q,n->a,&a) && floor_add_term(q,c,a,weight);
     } else if (n->kind==N_ADD || n->kind==N_SUB)
         return floor_collect(q,c,n->a,weight) && floor_collect(q,c,n->b,n->kind==N_SUB?frac_neg(weight):weight);
     else if (n->kind==N_NEG) return floor_collect(q,c,n->a,frac_neg(weight));
@@ -245738,16 +245748,87 @@ static int floor_collect(FloorCells *q,FloorComparison *c,const Node *n,Frac wei
     }
     return !failure;
 }
+
+/* Registra un confronto della forma differenza in relazione con zero. */
+static FloorComparison *floor_add_comparison(FloorCells *q,FormulaKind relation,AaAffine plain) {
+    FloorComparison *comparison=arena_alloc(sizeof *comparison);
+    if (comparison) {
+        *comparison=(FloorComparison){.relation=relation,.plain=plain,.next=q->first};
+        q->first=comparison;
+    }
+    return comparison;
+}
+
 static int floor_conditions(FloorCells *q,const Formula *f,int conjunctions) {
     if (!f || !la_spend(&q->work,1)) return 0;
     if (f->kind==F_AND && conjunctions) return floor_conditions(q,f->a,1) && floor_conditions(q,f->b,1);
     if (f->kind!=F_EQUAL && f->kind!=F_DISTINCT && f->kind!=F_LESS && f->kind!=F_LESS_EQ) return 0;
-    FloorComparison *c=arena_alloc(sizeof *c);
-    if (!c) return 0;
-    *c=(FloorComparison){.relation=f->kind,.plain={frac_int(0),frac_int(0)},.next=q->first};
-    q->first=c;
-    return floor_collect(q,c,f->left,frac_int(1)) && floor_collect(q,c,f->right,frac_int(-1));
+    FloorComparison *c=floor_add_comparison(q,f->kind,(AaAffine){frac_int(0),frac_int(0)});
+    return c && floor_collect(q,c,f->left,frac_int(1)) && floor_collect(q,c,f->right,frac_int(-1));
 }
+
+/* 254b-1. ELIMINAZIONE DI UNA VARIABILE INTERA CON VINCOLI AFFINI
+ *
+ * Per ciascun x, le disequazioni isolano n in un intervallo. Con estremi
+ * inclusi si usano ceil in basso e floor in alto; con estremi esclusi
+ * si usano floor+1 e ceil-1. L'uguaglianza impone entrambi i limiti.
+ * L'intervallo contiene un intero se ciascun limite inferiore intero è
+ * al più ogni limite superiore intero. Se un lato manca, basta il lato
+ * presente; i vincoli indipendenti da n restano comunque necessari. */
+typedef struct FloorBound {
+    AaAffine argument;
+    int weight,adjustment;
+    struct FloorBound *next;
+} FloorBound;
+
+/* Scrive un limite come w floor(a x+b)+d; a n viene isolato solo per a non nullo. */
+static int floor_project_bound(FloorBound *bounds[2],const Frac form[3],int lower,int strict) {
+    FloorBound *bound=arena_alloc(sizeof *bound);
+    if (!bound) return 0;
+    int ceiling=lower!=strict;
+    Frac scale=frac_div(frac_int(ceiling?1:-1),form[1]);
+    *bound=(FloorBound){
+        .argument={frac_mul(scale,form[0]),frac_mul(scale,form[2])},
+        .weight=ceiling?-1:1,.adjustment=strict?(lower?1:-1):0,.next=bounds[lower]
+    };
+    bounds[lower]=bound;
+    return !failure;
+}
+
+/* Conserva le guardie senza n e raccoglie i limiti dai confronti originali. */
+static int floor_project_terms(FloorCells *q,const Formula *f,const int names[2],FloorBound *bounds[2]) {
+    if (!f || !stack_room() || !la_spend(&q->work,1)) return 0;
+    if (f->kind==F_AND) return floor_project_terms(q,f->a,names,bounds) && floor_project_terms(q,f->b,names,bounds);
+    if (f->kind!=F_EQUAL && f->kind!=F_DISTINCT && f->kind!=F_LESS && f->kind!=F_LESS_EQ) return 0;
+    Frac left[3],right[3];
+    if (!la_affine_pair(&q->work,f->left,names,2,1,left) || !la_affine_pair(&q->work,f->right,names,2,1,right)) return 0;
+    for (int i=0;i<3;i++) left[i]=frac_add(left[i],frac_neg(right[i]));
+    if (failure) return 0;
+    int sign=frac_sign(left[1]);
+    if (!sign) return floor_add_comparison(q,f->kind,(AaAffine){left[0],left[2]})!=NULL;
+    if (f->kind==F_EQUAL) return floor_project_bound(bounds,left,0,0) && floor_project_bound(bounds,left,1,0);
+    return f->kind!=F_DISTINCT && floor_project_bound(bounds,left,sign<0,f->kind==F_LESS);
+}
+
+/* Compone i limiti in una congiunzione da decidere con le stesse celle. */
+static int floor_project(FloorCells *q,const Formula *exists) {
+    if (exists->interval || exists->numbers.bounded || exists->numbers.holes ||
+        exists->pair || exists->complex || !exists->numbers.integers || exists->variable==q->letter) return 0;
+    int names[2]={q->letter,exists->variable};
+    FloorBound *bounds[2]={NULL,NULL};
+    if (!floor_project_terms(q,exists->a,names,bounds)) return 0;
+    for (const FloorBound *lo=bounds[1];lo;lo=lo->next) {
+        for (const FloorBound *hi=bounds[0];hi;hi=hi->next) {
+            if (!la_spend(&q->work,1)) return 0;
+            AaAffine plain={frac_int(0),frac_int(lo->adjustment-hi->adjustment)};
+            FloorComparison *c=floor_add_comparison(q,F_LESS_EQ,plain);
+            if (!c || !floor_add_term(q,c,lo->argument,frac_int(lo->weight)) ||
+                !floor_add_term(q,c,hi->argument,frac_int(-hi->weight))) return 0;
+        }
+    }
+    return 1;
+}
+
 static void floor_period(FloorCells *q) {
     Frac one=frac_int(1);
     /* Per x intero anche P dev'essere intero: la pendenza 1 impone questo
@@ -245855,7 +245936,8 @@ static int prove_floor_cells(const char *source,Verdict *answer) {
         f->numbers.holes || f->pair || f->complex || (!f->numbers.integers && !f->numbers.reals)) return 0;
     FloorCells q={.work=la_work(),.letter=f->variable,.integers=f->numbers.integers,.content=frac_int(0)};
     if (q.work.operation_limit>qa_budget_left()) q.work.operation_limit=qa_budget_left();
-    if (!floor_conditions(&q,f->a,f->kind==F_FORALL)) {qa_work(q.work.operations);return 0;}
+    int projected=f->kind==F_FORALL && f->a && f->a->kind==F_EXISTS;
+    if (!(projected?floor_project(&q,f->a):floor_conditions(&q,f->a,f->kind==F_FORALL))) goto unavailable;
     floor_period(&q);
     if (!floor_partition(&q)) goto unavailable;
     int truth=f->kind==F_FORALL,witnessed=0;
@@ -245880,7 +245962,7 @@ static int prove_floor_cells(const char *source,Verdict *answer) {
     }
     if (!qa_work(q.work.operations) || failure) goto released;
     certificate_broken=certificate_length=0;
-    cert_add("certificate floor-cells\nversion %d\nsource %zu ",q.integers?1:2,strlen(source));
+    cert_add("certificate floor-cells\nversion %d\nsource %zu ",projected?3:q.integers?1:2,strlen(source));
     for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",(unsigned)*p);
     cert_add("\nperiod ");cert_frac(q.period);
     if (q.integers) cert_add("\ngrid %lld",q.grid);
@@ -245900,14 +245982,15 @@ static int prove_floor_cells(const char *source,Verdict *answer) {
     if (ck_check_request(&at,&why,checker_steps(),&request)!=CK_ACCEPTED) return 0;
     static char detail[FRAC_LATEX_BYTES+32];
     proof_reset();
-    proof_add("Write $%c=Pk+t$ with integer $k$ and $0\\le t<P$. Every floor changes by an integer over one period. ");
+    if (projected) proof_add("At each value of $%c$, round every bound on $%c$ to its reachable integer endpoint, accounting for strict inequalities. An integer exists exactly when every lower endpoint is at most every upper endpoint and the independent conditions hold. ",q.letter,f->a->variable);
+    proof_add("Decompose the argument into an integer multiple of the period and a remainder in $[0,P)$. Every floor changes by an integer over one period. ");
     if (witnessed) {
         char number[FRAC_LATEX_BYTES]="";frac_latex(witness,number,sizeof number);
         snprintf(detail,sizeof detail,"%c = %s",q.letter,number);
         proof_add("A checked witness is $%s$.",detail);
     } else if (q.integers) proof_add("The checker verifies the affine comparison for every residue and every integer shift.");
     else proof_add("The checker verifies every point and open interval in the rational partition of one period, for every integer shift.");
-    *answer=(Verdict){.outcome=set?SOLVED:truth?PROVED:REFUTED,.method="by periodic affine floor cells",
+    *answer=(Verdict){.outcome=set?SOLVED:truth?PROVED:REFUTED,.method=projected?"by affine integer projection":"by periodic affine floor cells",
         .certificate=certificate_text,.proof=proof_text,.detail=set?set:witnessed?detail:NULL};
     return 1;
 unavailable:
@@ -247199,11 +247282,14 @@ static Verdict prove_core_body(const Item *item) {
             verdict = prove_quantified(formula);
             study_table_formula = NULL;
         }
-        if (!verdict.certificate && (strstr(formula,"\\lfloor") || strstr(formula,"\\lceil") ||
+        /* Il filtro non legge il dominio: gli spazi nella notazione di Z
+         * restano ammessi, e l'albero controlla i due quantificatori. */
+        int projection_candidate=strstr(formula,"\\forall") && strstr(formula,"\\exists") && strchr(formula,'Z');
+        if (!verdict.certificate && (projection_candidate || strstr(formula,"\\lfloor") || strstr(formula,"\\lceil") ||
             strstr(formula,"{floor}") || strstr(formula,"{ceil}") || strstr(formula,"{frac}"))) {
             Verdict rounded;
             if (prove_floor_cells(formula,&rounded))
-                return nfd_route("periodic affine floor cells","one real or integer variable and rational affine floor arguments",rounded);
+                return nfd_route("periodic affine floor cells","rational affine floor arguments or projected integer bounds over one real or integer variable",rounded);
             study_table_formula=compact_study_item?formula:NULL;
             verdict=prove_quantified(formula);
             study_table_formula=NULL;

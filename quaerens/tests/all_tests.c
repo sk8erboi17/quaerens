@@ -656,6 +656,7 @@
  *       25.148 test_arithmetic_foundations_certificates
  *       25.148a test_arithmetic_semantic_certificates
  *       25.148a-1 test_periodic_floor_certificates
+ *       25.148a-2 test_affine_integer_projection_certificates
  *       25.148b test_arithmetic_semantic_composition_certificates
  *       25.148c test_arithmetic_discrete_extension_certificates
  *       25.148d test_arithmetic_budgeted_operation_certificates
@@ -854,6 +855,7 @@
  *       27.3 test_arithmetic_foundations
  *       27.3a test_arithmetic_semantic
  *       27.3a-1 test_periodic_floor_cells
+ *       27.3a-2 test_affine_integer_projection
  *       27.3b test_integer_gcd_semantic
  *       27.3b-3 test_modular_sequences
  *       27.3b-2 test_integer_affine_lattices
@@ -56246,6 +56248,42 @@ static int test_periodic_floor_certificates(void) {
         if (result!=(j?CK_REJECTED:CK_ACCEPTED)) {printf("FAIL: standalone sparse floor partition %zu\n",j+1);passed=0;}
     }
     if (source_answer_fixture_version("floor-cells",2,sparse,sparse_fields[0],NULL,&request,1)!=CK_UNSUPPORTED) passed=0;
+    return passed?0:1;
+}
+
+/* 25.148a-2. Ricostruisce i limiti dalla sorgente indipendentemente dal
+ * produttore, e rifiuta salti omessi, domini e testimoni sostituiti. */
+static int test_affine_integer_projection_certificates(void) {
+    const char *closed="\\forall x\\in\\mathbb{R} (\\exists n\\in\\mathbb{Z} (n\\ge 2x+1/7\\land n<2x+1+1/7))";
+    const char *strict="\\forall x\\in\\mathbb{R} (\\exists n\\in\\mathbb{Z} (n>2x+1/7\\land n<2x+1+1/7))";
+    const char *discrete="\\forall x\\in\\mathbb{Z} \\exists n\\in\\mathbb{Z} (2n=x)";
+    const char *one_side="\\forall x\\in\\mathbb{R} \\exists n\\in\\mathbb{Z} (-3n<2x\\land n\\ge x)";
+    const char *vertices="period (/ 1 2)\nresult true\ncuts 1\ncut (/ 3 7)\n";
+    struct {const char *source,*fields,*truth;CkAnswer answer;} cases[]={
+        {closed,vertices,"true",CK_ACCEPTED},
+        {closed,"period (/ 1 2)\nresult true\ncuts 0\n","true",CK_REJECTED},
+        {closed,"period (/ 1 3)\nresult true\ncuts 0\n","true",CK_REJECTED},
+        {strict,vertices,"true",CK_REJECTED},
+        {strict,"period 1\nresult false\nwitness (/ -1 14)\n","false",CK_ACCEPTED},
+        {strict,"period 1\nresult false\nwitness 0\n","false",CK_REJECTED},
+        {discrete,"period 2\ngrid 2\nresult false\nwitness 1\n","false",CK_ACCEPTED},
+        {discrete,"period 2\ngrid 2\nresult false\nwitness (/ 1 2)\n","false",CK_REJECTED},
+        {one_side,"period 1\nresult true\ncuts 0\n","true",CK_ACCEPTED},
+        {"\\forall x\\in\\mathbb{R} \\exists n\\in\\mathbb{R} (n>3x)",vertices,"true",CK_REJECTED},
+        {"\\forall x\\in\\mathbb{R} \\exists n\\in\\mathbb{Z} (0/(x-x)=0)",vertices,"true",CK_REJECTED},
+        {"\\forall x\\in\\mathbb{R} \\exists n\\in\\mathbb{Z} (n>3x)\\land x=x",vertices,"true",CK_REJECTED},
+        {"\\forall x\\in\\mathbb{R} \\exists n\\in\\mathbb{Z} (n<0\\land n>-1\\land n<1)",vertices,"true",CK_REJECTED}
+    };
+    int passed=1;
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        CkExpected request={cases[i].source,cases[i].truth};
+        CkAnswer result=source_answer_fixture_version("floor-cells",3,cases[i].source,cases[i].fields,NULL,&request,0);
+        if (result!=cases[i].answer) {printf("FAIL: integer projection certificate %zu: %s\n",i+1,answer_name(result));passed=0;}
+    }
+    CkExpected request={closed,"true"};
+    if (source_answer_fixture_version("floor-cells",3,closed,vertices,NULL,&request,1)!=CK_UNSUPPORTED) passed=0;
+    request.source=strict;
+    if (source_answer_fixture_version("floor-cells",3,closed,vertices,NULL,&request,0)!=CK_REJECTED) passed=0;
     return passed?0:1;
 }
 
@@ -227133,6 +227171,43 @@ static int test_periodic_floor_cells(void) {
     return passed && i==strlen(expected)?0:1;
 }
 
+/* 27.3a-2. L'enunciato originale passa dal percorso pubblico e dal
+ * checker con sorgente e verdetto attesi. */
+static int test_affine_integer_projection(void) {
+    const char expected[]="PFPPFPFPFFPPUU";
+    char *data=read_domain_file("tests/affine_integer_projection.tex");
+    const char *at=data,*item,*end;
+    engine_init();
+    size_t i=0,projected=0;
+    int passed=1;
+    while (data && next_item(&at,&item,&end)) {
+        if (i>=strlen(expected)) {passed=0;break;}
+        Item input;
+        if (read_item(item,end,&input)) {passed=0;break;}
+        char *source=notation_copy(input.formula);
+        if (!source) {passed=0;break;}
+        Verdict v=prove_item(item,end);
+        char want=expected[i];
+        const char *cert=v.certificate,*why=NULL;
+        int valid=(want=='U')?((v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED) && !cert):
+            v.outcome==(want=='P'?PROVED:REFUTED) && cert;
+        if (valid && want!='U') {
+            const char *projection="certificate floor-cells\nversion 3\n";
+            if (!strncmp(cert,projection,strlen(projection))) {
+                CkExpected request={source,want=='P'?"true":"false"};
+                valid=ck_check_request(&cert,&why,0,&request)==CK_ACCEPTED &&
+                    v.proof && strstr(v.proof,"a remainder in $[0,P)$");
+                projected++;
+            } else valid=ck_check(&cert,&why,0)==CK_ACCEPTED;
+        }
+        if (!valid) {printf("FAIL: affine integer projection request %zu: ",i+1);verdict_print(stdout,&v);putchar('\n');passed=0;}
+        i++;free(source);
+    }
+    free(data);
+    printf("  %zu integer projection certificates replayed against the original source\n",projected);
+    return passed && i==strlen(expected) && projected>=10?0:1;
+}
+
 /* 27.3b. Riduzioni euclidee con moltiplicatori polinomiali interi:
  * identita' generali, segni, zeri e rifiuto dei domini non interi. */
 static int test_integer_gcd_semantic(void) {
@@ -229195,8 +229270,10 @@ static const Test tests[] = {
     {"arithmetic/test_closed_values", WITH_ENGINE, IN_ENGINE(test_arithmetic_closed_values)},
     {"arithmetic/test_foundations", WITH_ENGINE, IN_ENGINE(test_arithmetic_foundations)},
     {"arithmetic/test_periodic_floor_cells", WITH_ENGINE, IN_ENGINE(test_periodic_floor_cells)},
+    {"arithmetic/test_affine_integer_projection", WITH_ENGINE, IN_ENGINE(test_affine_integer_projection)},
     {"arithmetic/test_semantic", WITH_ENGINE, IN_ENGINE(test_arithmetic_semantic)},
     {"checker/test_periodic_floor_cells", CHECKER_ONLY, IN_CHECKER(test_periodic_floor_certificates)},
+    {"checker/test_affine_integer_projection", CHECKER_ONLY, IN_CHECKER(test_affine_integer_projection_certificates)},
     {"checker/test_arithmetic_semantic", CHECKER_ONLY, IN_CHECKER(test_arithmetic_semantic_certificates)},
     {"checker/test_arithmetic_semantic_composition", CHECKER_ONLY, IN_CHECKER(test_arithmetic_semantic_composition_certificates)},
     {"checker/test_arithmetic_discrete_extensions", CHECKER_ONLY, IN_CHECKER(test_arithmetic_discrete_extension_certificates)},

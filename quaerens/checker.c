@@ -188,7 +188,7 @@
  * alle costanti, generano tutte le funzioni booleane per composizione.
  * boolean-lenient certifica che la somma di prodotti rende un valore
  * stabile per ogni ingresso parziale su cui la tabella completa lo fissa.
- * floor-cells (254b) verifica confronti di somme di floor affini sopra
+ * floor-cells (254b) verifica proiezioni intere e somme di floor affini sopra
  * la retta o gli interi, inclusi i singoli punti di discontinuità.
  * integral-power-test (30z-101) verifica per ogni parametro reale la
  * condizione di integrabilità a entrambi gli estremi della sorgente.
@@ -108281,12 +108281,23 @@ static int ck_pc_series_request(CkPowerComparison *q,const char *source,const ch
  * limiti unilaterali di ogni floor e verifica che la traslazione di un
  * periodo aggiunga un intero. I punti di salto sono verificati da soli.
  * La retta è la riunione delle traslate di [0,P); per Z si richiedono
- * P intero e precisamente P residui consecutivi.
+ * P intero e precisamente P residui consecutivi. La terza versione
+ * ricostruisce anche la proiezione di un intero esistenziale dalla sorgente.
  */
+/* Estremo della variabile eliminata o forma affine di una guardia.
+ * round distingue floor (1), ceil (-1) e guardia senza arrotondamento (0). */
+typedef struct CkFloorBound {
+    CkNum slope,offset;
+    int round,adjustment;
+    const struct CkFloorBound *next;
+} CkFloorBound;
+
+/* Un confronto esplicito, oppure un confronto tra estremi ricostruiti. */
 typedef struct CkFloorAtom {
     const CkNode *left,*right;
     int mask;
     struct CkFloorAtom *next;
+    const CkFloorBound *low,*high;
 } CkFloorAtom;
 typedef struct { CkNum shift,linear,constant; } CkFloorLine;
 typedef struct {
@@ -108296,6 +108307,38 @@ typedef struct {
     CkFloorAtom *atoms;
 } CkFloorCells;
 
+/* Legge e limita i due alberi prima di valutarli. I bit sono i segni ammessi. */
+static int ck_floor_comparison(CkScReader *r,CkFloorAtom *out,int *relation) {
+    const CkNode *left=ck_sc_sum_source(r);
+    if (!left) return 0;
+    *relation=ck_rf_relation(&r->input);
+    if (*relation<1 || *relation>6) return 0;
+    const CkNode *right=ck_sc_sum_source(r);
+    CkLaWork *work=r->input.work;
+    if (!right || !ck_sc_tree_room(work,left,0) || !ck_sc_tree_room(work,right,0)) return 0;
+    static const int masks[]={0,2,5,3,6,1,4};
+    *out=(CkFloorAtom){.left=left,.right=right,.mask=masks[*relation]};
+    return 1;
+}
+
+/* Conserva il confronto nell'arena del certificato. */
+static int ck_floor_push(CkFloorCells *q,CkFloorAtom atom) {
+    CkFloorAtom *copy=ck_alloc(sizeof *copy);
+    if (ck_status!=CK_ACCEPTED) return 0;
+    atom.next=q->atoms;
+    *copy=atom;
+    q->atoms=copy;
+    return 1;
+}
+
+/* Legge il solo dominio intero o reale senza restrizioni. */
+static int ck_floor_domain(CkLaSource *s,int *integers) {
+    if (!ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbb") || !ck_la_take(s,"{")) return 0;
+    *integers=ck_la_take(s,"Z");
+    return (*integers || ck_la_take(s,"R")) && ck_la_take(s,"}");
+}
+
+/* Legge l'intestazione e i confronti delle due versioni originali. */
 static int ck_floor_source(CkFloorCells *q,const char *source) {
     CkScReader r={.input={.at=source,.work=q->work},.rounding=1};
     CkLaSource *s=&r.input;
@@ -108305,57 +108348,71 @@ static int ck_floor_source(CkFloorCells *q,const char *source) {
         if (!ck_la_take(s,"\\{")) return 0;
         q->solve=1;
     }
-    if (!ck_zf_letter(s,&q->variable) || !ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbb") || !ck_la_take(s,"{")) return 0;
-    q->integers=ck_la_take(s,"Z");
-    if ((!q->integers && !ck_la_take(s,"R")) || !ck_la_take(s,"}")) return 0;
+    if (!ck_zf_letter(s,&q->variable) || !ck_floor_domain(s,&q->integers)) return 0;
     if (q->solve?!ck_la_take(s,"\\mid"):!ck_la_take(s,"(")) return 0;
     r.index=(char)q->variable;
     do {
-        const CkNode *left=ck_sc_sum_source(&r);
-        int relation=ck_rf_relation(s);
-        if (!left || relation<1 || relation>6) return 0;
-        const CkNode *right=ck_sc_sum_source(&r);
-        if (!right || !ck_sc_tree_room(q->work,left,0) || !ck_sc_tree_room(q->work,right,0)) return 0;
-        static const int masks[]={0,2,5,3,6,1,4};
-        CkFloorAtom *a=ck_alloc(sizeof *a);
-        if (ck_status!=CK_ACCEPTED) return 0;
-        *a=(CkFloorAtom){left,right,masks[relation],q->atoms};q->atoms=a;
+        CkFloorAtom atom;
+        int relation;
+        if (!ck_floor_comparison(&r,&atom,&relation) || !ck_floor_push(q,atom)) return 0;
     } while (q->universal && ck_la_take(s,"\\land"));
     if (q->solve) (void)ck_la_take(s,"\\right");
     if (!ck_la_take(s,q->solve?"\\}":")")) return 0;
     ck_la_space(s);
     return !*s->at && ck_status==CK_ACCEPTED;
 }
+
+/* Moltiplica i tre coefficienti della forma per un razionale. */
 static CkFloorLine ck_floor_scaled(CkFloorLine a,CkNum factor) {
     return (CkFloorLine){ck_num_mul(a.shift,factor),ck_num_mul(a.linear,factor),ck_num_mul(a.constant,factor)};
 }
+
+/* La parte intera è costante nella cella aperta se i due limiti stanno
+ * entro lo stesso intervallo tra interi. All'estremo escluso si ammette
+ * l'uguaglianza. Una traslazione deve aggiungere un intero. */
+static int ck_floor_round(const CkFloorCells *q,CkFloorLine *line,int round) {
+    if (!ck_num_is_int(line->shift)) return 0;
+    CkNum lo=ck_num_add(line->constant,ck_num_mul(line->linear,q->lo));
+    CkNum hi=ck_num_add(line->constant,ck_num_mul(line->linear,q->hi));
+    if (ck_num_cmp(lo,hi)>0) {CkNum swap=lo;lo=hi;hi=swap;}
+    if (round>0) {
+        line->constant=ck_num_floor(lo);
+        if (!ck_num_same(lo,hi) && ck_num_cmp(hi,ck_num_add(line->constant,ck_num_int(1)))>0) return 0;
+    } else {
+        line->constant=ck_num_neg(ck_num_floor(ck_num_neg(hi)));
+        if (!ck_num_same(lo,hi) && ck_num_cmp(lo,ck_num_add(line->constant,ck_num_int(-1)))<0) return 0;
+    }
+    line->linear=ck_num_int(0);
+    return ck_status==CK_ACCEPTED;
+}
+
 /* Una traslazione x=Pk+t porta una forma in Ak+Bt+C. Un prodotto o un
  * quoziente mantiene tale forma soltanto con un fattore costante, o con
- * un denominatore costante non nullo sul dominio in esame. */
-static int ck_floor_line(CkFloorCells *q,const CkNode *n,CkFloorLine *out) {
+ * un denominatore costante non nullo sul dominio in esame. Durante la
+ * proiezione il primo coefficiente misura l'incognita intera, non k. */
+static int ck_floor_line(CkFloorCells *q,const CkNode *n,int eliminated,CkFloorLine *out) {
     if (!n || !ck_la_spend(q->work,1)) return 0;
     CkNum zero=ck_num_int(0),one=ck_num_int(1);
     CkFloorLine a,b;
     if (n->kind==CK_NUMBER) *out=(CkFloorLine){zero,zero,ck_num_int(n->value)};
-    else if (n->kind==CK_LETTER && n->name==q->variable) *out=(CkFloorLine){q->period,one,zero};
+    else if (n->kind==CK_LETTER && n->name==q->variable) *out=(CkFloorLine){eliminated?zero:q->period,one,zero};
+    else if (n->kind==CK_LETTER && eliminated && n->name==eliminated) *out=(CkFloorLine){one,zero,zero};
     else if (n->kind==CK_NEG || n->kind==CK_FLOOR) {
-        if (!ck_floor_line(q,n->a,&a)) return 0;
-        if (n->kind==CK_NEG) *out=ck_floor_scaled(a,ck_num_int(-1));
-        else {
-            if (!ck_num_is_int(a.shift)) return 0;
-            CkNum l=ck_num_add(a.constant,ck_num_mul(a.linear,q->lo)),h=ck_num_add(a.constant,ck_num_mul(a.linear,q->hi));
-            if (ck_num_cmp(l,h)>0) {CkNum swap=l;l=h;h=swap;}
-            CkNum down=ck_num_floor(l);
-            /* Su un intervallo aperto il supremum intero non è incluso. */
-            if (!ck_num_same(l,h) && ck_num_cmp(h,ck_num_add(down,one))>0) return 0;
-            *out=(CkFloorLine){a.shift,zero,down};
-        }
+        if (!ck_floor_line(q,n->a,eliminated,&a)) return 0;
+        *out=n->kind==CK_NEG?ck_floor_scaled(a,ck_num_int(-1)):a;
+        if (n->kind==CK_FLOOR && (eliminated || !ck_floor_round(q,out,1))) return 0;
     } else {
-        if ((n->kind!=CK_ADD && n->kind!=CK_SUB && n->kind!=CK_MUL && n->kind!=CK_DIV) ||
-            !ck_floor_line(q,n->a,&a) || !ck_floor_line(q,n->b,&b)) return 0;
+        int power=eliminated && n->kind==CK_POW;
+        if ((!power && n->kind!=CK_ADD && n->kind!=CK_SUB && n->kind!=CK_MUL && n->kind!=CK_DIV) ||
+            !ck_floor_line(q,n->a,eliminated,&a) || !ck_floor_line(q,n->b,eliminated,&b)) return 0;
         if (n->kind==CK_ADD || n->kind==CK_SUB) {
             if (n->kind==CK_SUB) b=ck_floor_scaled(b,ck_num_int(-1));
             *out=(CkFloorLine){ck_num_add(a.shift,b.shift),ck_num_add(a.linear,b.linear),ck_num_add(a.constant,b.constant)};
+        } else if (power) {
+            if (!ck_num_is_zero(a.shift) || !ck_num_is_zero(a.linear) || !ck_num_is_zero(b.shift) ||
+                !ck_num_is_zero(b.linear) || !ck_num_is_int(b.constant) ||
+                (ck_num_is_zero(a.constant) && ck_num_sign(b.constant)<=0)) return 0;
+            *out=(CkFloorLine){zero,zero,ck_num_integer_power(a.constant,b.constant)};
         } else if (ck_num_is_zero(b.shift) && ck_num_is_zero(b.linear)) {
             if (n->kind==CK_DIV && ck_num_is_zero(b.constant)) return 0;
             *out=ck_floor_scaled(a,n->kind==CK_DIV?ck_num_inv(b.constant):b.constant);
@@ -108365,12 +108422,101 @@ static int ck_floor_line(CkFloorCells *q,const CkNode *n,CkFloorLine *out) {
     return ck_status==CK_ACCEPTED;
 }
 
+/* Isola l'intero e costruisce l'estremo incluso equivalente. */
+static int ck_floor_bound(CkFloorLine form,int lower,int strict,const CkFloorBound **list) {
+    CkFloorBound *b=ck_alloc(sizeof *b);
+    if (ck_status!=CK_ACCEPTED) return 0;
+    CkNum factor=ck_num_neg(ck_num_inv(form.shift));
+    *b=(CkFloorBound){ck_num_mul(form.linear,factor),ck_num_mul(form.constant,factor),
+        lower==strict?1:-1,strict?(lower?1:-1):0,*list};
+    *list=b;
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Rilegge una congiunzione, senza confondere le parentesi di una somma
+ * con quelle di un predicato. Gli eventuali errori di risorse restano. */
+static int ck_floor_project_terms(CkFloorCells *q,CkScReader *r,const CkFloorBound *bounds[2],int depth) {
+    if (depth>=CK_N_DEPTH) {ck_unsupported("integer projection nesting budget exhausted");return 0;}
+    CkLaSource *s=&r->input;
+    do {
+        if (!ck_la_spend(q->work,1)) return 0;
+        CkScReader start=*r;
+        size_t used=ck_used;
+        CkFloorAtom atom;
+        int relation;
+        if (!ck_floor_comparison(r,&atom,&relation)) {
+            if (ck_status!=CK_ACCEPTED) return 0;
+            *r=start;
+            ck_used=used;
+            if (!ck_la_take(s,"(") || !ck_floor_project_terms(q,r,bounds,depth+1) || !ck_la_take(s,")")) return 0;
+            continue;
+        }
+        CkFloorLine a,b;
+        if (!ck_floor_line(q,atom.left,r->parameter,&a) || !ck_floor_line(q,atom.right,r->parameter,&b)) return 0;
+        CkFloorLine diff={ck_num_add(a.shift,ck_num_neg(b.shift)),ck_num_add(a.linear,ck_num_neg(b.linear)),
+            ck_num_add(a.constant,ck_num_neg(b.constant))};
+        if (ck_status!=CK_ACCEPTED) return 0;
+        if (ck_num_is_zero(diff.shift)) {
+            CkFloorBound *guard=ck_alloc(sizeof *guard);
+            if (ck_status!=CK_ACCEPTED) return 0;
+            *guard=(CkFloorBound){.slope=diff.linear,.offset=diff.constant};
+            if (!ck_floor_push(q,(CkFloorAtom){.mask=atom.mask,.low=guard})) return 0;
+        } else if (relation==1) {
+            if (!ck_floor_bound(diff,0,0,&bounds[0]) || !ck_floor_bound(diff,1,0,&bounds[1])) return 0;
+        } else {
+            if (relation==2) return 0;
+            int greater=relation==4 || relation==6;
+            int lower=(ck_num_sign(diff.shift)<0)!=greater;
+            if (!ck_floor_bound(diff,lower,relation>=5,&bounds[lower])) return 0;
+        }
+    } while (ck_la_take(s,"\\land"));
+    return ck_status==CK_ACCEPTED;
+}
+
+/* La congiunzione ha un intero ammissibile se e solo se ogni minimo
+ * intero richiesto è al più ogni massimo consentito e le guardie senza
+ * l'incognita sono vere. Con un solo lato l'intero esiste sempre per
+ * quel lato. Il certificato non sceglie i limiti né ne omette qualcuno. */
+static int ck_floor_project_source(CkFloorCells *q,const char *source) {
+    CkScReader r={.input={.at=source,.work=q->work}};
+    CkLaSource *s=&r.input;
+    int variable,integers;
+    if (!ck_la_take(s,"\\forall") || !ck_zf_letter(s,&q->variable) || !ck_floor_domain(s,&q->integers)) return 0;
+    int grouped=ck_la_take(s,"(");
+    if (!ck_la_take(s,"\\exists") || !ck_zf_letter(s,&variable) || variable==q->variable ||
+        !ck_floor_domain(s,&integers) || !integers || !ck_la_take(s,"(")) return 0;
+    r.index=(char)q->variable;
+    r.parameter=(char)variable;
+    q->universal=1;
+    const CkFloorBound *bounds[2]={NULL,NULL};
+    if (!ck_floor_project_terms(q,&r,bounds,0) || !ck_la_take(s,")") || (grouped && !ck_la_take(s,")"))) return 0;
+    ck_la_space(s);
+    if (*s->at) return 0;
+    for (const CkFloorBound *lo=bounds[1];lo;lo=lo->next)
+        for (const CkFloorBound *hi=bounds[0];hi;hi=hi->next)
+            if (!ck_la_spend(q->work,1) || !ck_floor_push(q,(CkFloorAtom){.mask=3,.low=lo,.high=hi})) return 0;
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Trasla un limite affine nella cella e controlla che non vi abbia salti. */
+static int ck_floor_bound_line(const CkFloorCells *q,const CkFloorBound *b,CkFloorLine *line) {
+    CkNum zero=ck_num_int(0);
+    *line=b?(CkFloorLine){ck_num_mul(b->slope,q->period),b->slope,b->offset}:(CkFloorLine){zero,zero,zero};
+    if (b && b->round) {
+        if (!ck_floor_round(q,line,b->round)) return 0;
+        line->constant=ck_num_add(line->constant,ck_num_int(b->adjustment));
+    }
+    return ck_status==CK_ACCEPTED;
+}
+
 /* Con A diverso da zero i due segni stretti si ottengono per k di
  * modulo grande. Lo zero equivale alla presenza di un intero nell'immagine
  * di -(Bt+C)/A: un singoletto, o l'intervallo aperto tra i due limiti. */
 static int ck_floor_signs(CkFloorCells *q,const CkFloorAtom *atom,int *mask) {
     CkFloorLine a,b;
-    if (!ck_floor_line(q,atom->left,&a) || !ck_floor_line(q,atom->right,&b)) return 0;
+    if (atom->left) {
+        if (!ck_floor_line(q,atom->left,0,&a) || !ck_floor_line(q,atom->right,0,&b)) return 0;
+    } else if (!ck_floor_bound_line(q,atom->low,&a) || !ck_floor_bound_line(q,atom->high,&b)) return 0;
     CkNum shift=ck_num_add(a.shift,ck_num_neg(b.shift)),slope=ck_num_add(a.linear,ck_num_neg(b.linear));
     CkNum offset=ck_num_add(a.constant,ck_num_neg(b.constant));
     CkNum l=ck_num_add(offset,ck_num_mul(slope,q->lo)),h=ck_num_add(offset,ck_num_mul(slope,q->hi));
@@ -108406,11 +108552,13 @@ static CkAnswer ck_floor_cells(const char **text,const char **why,long long budg
     long long grid=0,version;
     int truth=0,verified=0;
     const char *result=NULL;
-    if (!ck_word("certificate") || !ck_word("floor-cells") || !ck_tr_line() || !ck_word("version") || !ck_tr_ll(&version,1,2) ||
-        !ck_tr_line() || !(source=ck_la_source_text(&work)) || !ck_floor_source(&q,source) || !ck_word("period")) goto done;
+    if (!ck_word("certificate") || !ck_word("floor-cells") || !ck_tr_line() || !ck_word("version") || !ck_tr_ll(&version,1,3) ||
+        !ck_tr_line() || !(source=ck_la_source_text(&work)) ||
+        !(version==3?ck_floor_project_source(&q,source):ck_floor_source(&q,source)) || !ck_word("period")) goto done;
     q.period=ck_read_rational();
     if (ck_num_sign(q.period)<=0 || !ck_tr_line()) goto done;
-    if (version==1) {
+    int equispaced=version==1 || (version==3 && q.integers);
+    if (equispaced) {
         if (!ck_word("grid") || !ck_tr_ll(&grid,1,LLONG_MAX-1) || !ck_tr_line() ||
             (q.integers && !ck_num_same(q.period,ck_num_int(grid)))) goto done;
     } else if (q.integers) goto done;
@@ -108435,7 +108583,7 @@ static CkAnswer ck_floor_cells(const char **text,const char **why,long long budg
             if (!(a->mask&mask)) all=0;
         }
         if (truth!=all) goto done;
-    } else if (version==1) {
+    } else if (equispaced) {
         for (long long j=0;j<grid;j++) {
             CkNum low=ck_num_mul(q.period,ck_num_make(j,grid));
             CkNum high=q.integers?low:ck_num_mul(q.period,ck_num_make(j+1,grid));

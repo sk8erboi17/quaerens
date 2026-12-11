@@ -11806,6 +11806,24 @@ implicit. The checker verifies each floor's change under translation and
 the signs for every integer shift. The integer-residue format remains
 `floor-cells` version 1.
 
+An existential integer can be eliminated from a conjunction of rational
+affine bounds under one universal real or integer parameter. For example,
+`\forall x \in \mathbb{R}\ \exists n \in \mathbb{Z}\ (3n > 2x-1/3 \land 3n \le 2x+8/3)`
+has an integer at every real `x`. The closed lower and upper endpoints
+round to a ceiling and a floor. Strict endpoints use the next or previous
+integer. An equality supplies both bounds, and a comparison independent
+of the integer remains a condition on the parameter. Each resulting lower
+bound must be at most each upper bound. An interval unbounded on one side
+always admits an integer if the independent conditions hold.
+
+`floor-cells` version 3 binds this projection to the two original domains
+and affine comparisons. The checker derives the bounds from the source
+and checks the real partition or integer residues. To refute the claim,
+the certificate instead gives a parameter value for which no integer can
+satisfy the source. Comparisons with variable divisors, nonlinear terms,
+or a disequality depending on the eliminated integer are outside this
+fragment.
+
 Decimal periods contain one or more digits. Leading zeros are significant:
 `0.\overline{09}=1/11`, `12.00\overline{45}=12+1/220`, and
 `0.\overline{9}=1`. Empty periods, symbolic periods and ambiguous adjacent
