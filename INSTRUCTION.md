@@ -6382,6 +6382,10 @@ checker reads the original LaTeX, validates every declaration and checks the
 referenced proof steps. It does not trust a list of predicate names supplied
 by the engine.
 
+For standalone verification of a particular request, pass the exact
+embedded LaTeX as `checker --expect SOURCE true CERTIFICATE`. A certificate
+for a different statement or a different result is rejected.
+
 Declare real scalars with `\forall a,b\in\mathbb{R}`, real sequences with
 `\forall s\in\mathbb{R}^{\mathbb{N}}` (also `\mathbb{N}_0`), real functions
 with `\forall f,g\colon\mathbb{R}\to\mathbb{R}`, families with
@@ -6523,6 +6527,38 @@ at the limit, and permanence of strict sign on a punctured neighborhood (and
 including the center when `f(c) > 0` is also given). The calculus is bounded
 by 16 primitive objects, 16 monomial columns of total degree at most 4, 96
 facts and 16 conclusions.
+
+**Products and eventual bounds (chapters 57 and 59r).** For functions
+declared on `\mathbb{R}`, the same calculus can combine finite limits
+through products, nonnegative integer powers and polynomial combinations.
+It also derives local comparisons when the difference between the two
+sides has a strictly positive limit. For example,
+
+```latex
+\forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c,L,M\in\mathbb{R}\
+((\lim_{x\to c}f(x)=L)\land(\lim_{x\to c}g(x)=M)\implies
+\exists r\in\mathbb{R}^{+}\ \forall x\in\mathbb{R}\
+(0<|x-c|\land |x-c|<r\implies f(x)g(x)<LM+1))
+```
+
+In a product step the two previous errors have the form `A-a` and `B-b`.
+A radius for tolerance `1` on `A-a` bounds `|A|` by `|a|+1`. The product
+step uses the minimum of that radius and the radii for tolerances
+`epsilon/(2(|b|+1))` and `epsilon/(2(|a|+1))` on the two errors. The
+checker verifies the exact polynomial identity for `AB-ab` and both
+premises on each used side. Local order uses half the positive limit of
+the difference as its tolerance. A bound that includes the center also
+requires the point comparison there. Only division by nonzero rational
+constants is covered by this polynomial fragment.
+
+New proofs in this fragment use `certificate normal-form` with family
+`function-germs-latex-v1`. The byte-counted `source-bytes` field holds the
+original LaTeX. The checker independently reads its universal prefix,
+hypotheses and goals and binds each clause to the verified germ proof.
+`checker --expect SOURCE true CERTIFICATE` requests that exact embedded
+source and result. If the certificate came from a display item, its source
+can include the `\displaystyle` command in the item. The older typed
+radius-witness format remains available for its existing fragment.
 
 **Counterexamples with piecewise affine functions (57c).** When a statement
 in this fragment fails, the engine searches for exact rational models where

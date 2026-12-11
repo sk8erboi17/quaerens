@@ -1101,7 +1101,7 @@
  *       56c. Indici composti, limitatezza, esistenza del limite, modelli
  *            periodici (56c-1 lettura, 56c-2 copie delle forme note, 56c-3
  *            tesi nuove, 56c-4 modelli)
- *   57. Funzioni arbitrarie: germi, limiti e ordine locale
+ *   57. Funzioni arbitrarie: germi, limiti, prodotti finiti e ordine locale
  *   80. Più angoli: identità e implicazioni tra funzioni goniometriche
  *       (80a i polinomi, le lettere e i segni dei domini; 80b la traduzione
  *       e la forma normale congiuntiva; 80e la regola dei segni; 80f le
@@ -1167,7 +1167,7 @@
  *       59e. Guardie positive senza spostare i quantificatori
  *       59f. Vista logica intermedia per i metodi preesistenti
  *       59g. Rifiuti strutturati del metodo e della clausola effettivi
- *       59r. Raggio positivo del prefisso come testimone locale
+ *       59r. Sorgente dei germi e raggio positivo come testimone locale
  *  255. Gcd simbolici: sottrazioni con moltiplicatori polinomiali interi.
  *  256. Soluzioni per casi: min, max, abs e confronti di floor.
  *  257. Parti intere di costanti: intervalli certificati.
@@ -236226,8 +236226,9 @@ static int prove_sequence_limits(const char *formula, Verdict *verdict) {
  * Nessuno di questi oggetti viene identificato col suo limite.
  *
  * Il piccolo calcolo di prove usa solo combinazioni esatte di errori che
- * tendono a zero, ordine conservato al limite, permanenza del segno e
- * divisione per h sui due lati. Le combinazioni portano i loro moltiplicatori;
+ * tendono a zero, prodotti di limiti finiti, ordine conservato al limite,
+ * permanenza del segno e divisione per h sui due lati. Le combinazioni
+ * portano i loro moltiplicatori;
  * checker.c controlla i passaggi con la sua aritmetica, senza ricerca.
  * Una riga scalare che tende a zero e' zero soltanto su un lato accumulante.
  * Le funzioni condividono R o l'intervallo dichiarato: margini certificati
@@ -236269,13 +236270,15 @@ typedef struct {
     FgSite site[FG_SITES]; int nsite,atom_site[FG_ATOMS];
     SeqName index; SeqRow base; int local;
     long long work;
+    int extended;            /* abilita le nuove stime e la quota comune */
+    int extended_rule_used;  /* la prova contiene una nuova stima locale */
     const char *reason;
 } FunctionGerms;
 static FunctionGerms fg_trace_last;
 static int fg_trace_enabled;
 
 static int fg_spend(FunctionGerms *g) {
-    if (g->work-- > 0) return 1;
+    if (g->work-- > 0 && (!g->extended||qa_work(1))) return 1;
     g->p.bad = 1; g->reason = "arbitrary-function proof budget exhausted" RESOURCE_LIMIT(RESOURCE_WORK); return 0;
 }
 static int fg_row_same(const FunctionGerms *g, const SeqRow *a, const SeqRow *b) {
@@ -237053,6 +237056,20 @@ static int fg_order(FunctionGerms *g,const SeqRow *row,char kind,int side) {
     }
     return -1;
 }
+/* Se la parte scalare del limite implicito di una riga e' positiva, la
+ * stessa stima da' una maggiorazione locale della riga. I coefficienti
+ * conservano esattamente la differenza tra la riga e la parte scalare. */
+static int fg_residual_order(FunctionGerms *g,const FgFact *goal) {
+    SeqRow limit=goal->row;
+    FgStep step={.rule='P',.side=goal->side,.count=g->count,.scale={1,1}};
+    fg_reduce(g,&limit,goal->side,0,step.weights);
+    if (g->p.bad||!fg_scalar(g,&limit)) return -1;
+    step.a=fg_order(g,&limit,'p',goal->side);
+    if (step.a<0) return -1;
+    int fact=fg_add_fact(g,*goal,step);
+    if (fact>=0) g->extended_rule_used=1;
+    return fact;
+}
 static int fg_known_product(FunctionGerms *g,const SeqRow *a,int column,SeqRow *out) {
     *out=seq_empty();
     for (int j=0;j<=g->p.nv;j++) if (!seq_zero(a->c[j])) {
@@ -237063,6 +237080,45 @@ static int fg_known_product(FunctionGerms *g,const SeqRow *a,int column,SeqRow *
         out->c[target]=seq_plus(&g->p,out->c[target],a->c[j]);
     }
     return !g->p.bad;
+}
+/* Moltiplica i limiti rappresentati dagli errori A-a e B-b. Separa
+ * monomi locali e scalari: AB-ab si calcola usando soltanto i prodotti
+ * locale-locale e scalare-scalare. |AB-ab| <= |A||B-b|+|b||A-a|;
+ * con tolleranza 1 per A-a si ha |A| <= |a|+1. La riga prodotta usa
+ * solo le colonne gia note, per conservare la ricerca sul problema. */
+static int fg_germ_product(FunctionGerms *g,const SeqRow *a,const SeqRow *b,SeqRow *out) {
+    *out=seq_empty();
+    if (fg_scalar(g,a)||fg_scalar(g,b)) return 0;
+    for (int j=0;j<=g->p.nv;j++) if (!seq_zero(a->c[j])) {
+        int scalar=fg_scalar_code(g,g->monomial[j]);
+        for (int k=0;k<=g->p.nv;k++) if (!seq_zero(b->c[k])) {
+            if (!fg_spend(g)) return 0;
+            if (scalar!=fg_scalar_code(g,g->monomial[k])) continue;
+            unsigned long long code=g->monomial[j]+g->monomial[k];
+            int column=0;
+            while (column<=g->p.nv && g->monomial[column]!=code) column++;
+            if (column>g->p.nv) return 0;
+            Frac product=seq_times(&g->p,a->c[j],b->c[k]);
+            out->c[column]=seq_plus(&g->p,out->c[column],scalar?seq_minus(product):product);
+        }
+    }
+    return !g->p.bad&&!fg_row_zero(g,out);
+}
+/* Amplia lo spazio degli errori con prodotti iterati. Ogni coppia nuova
+ * viene visitata in ordine di nascita e soltanto sui lati comuni attivi. */
+static void fg_prepare_products(FunctionGerms *g) {
+    for (int i=0;i<g->count&&!g->p.bad;i++) {
+        if (!fg_zero_kind(g->fact[i].kind,0)) continue;
+        for (int j=0;j<=i&&!g->p.bad;j++) {
+            if (!fg_spend(g)) return;
+            if (!fg_zero_kind(g->fact[j].kind,0)) continue;
+            int active=g->active[i]&g->active[j];
+            SeqRow row;
+            if (!active||!fg_germ_product(g,&g->fact[i].row,&g->fact[j].row,&row)) continue;
+            int side=active==1?-1:active==2?1:0;
+            fg_add_fact(g,(FgFact){row,'v',side},(FgStep){.rule='B',.a=i,.b=j,.side=side});
+        }
+    }
 }
 static void fg_prepare(FunctionGerms *g) {
     /* I monomi h^m A, m>0 e A scalare, tendono a zero. Il raggio puo'
@@ -237138,7 +237194,8 @@ static int fg_prove_goal(FunctionGerms *g,FgFact goal,int depth) {
         return fg_add_fact(g,goal,(FgStep){.rule='J',.a=a,.b=b});
     }
     if (goal.kind=='v' || goal.kind=='c' || goal.kind=='i') return fg_linear(g,&goal.row,goal.kind,goal.side);
-    return fg_order(g,&goal.row,goal.kind,goal.side);
+    int order=fg_order(g,&goal.row,goal.kind,goal.side);
+    return order<0&&g->extended&&(goal.kind=='n'||goal.kind=='s')?fg_residual_order(g,&goal):order;
 }
 /* Ingresso del nucleo locale per composizioni programmatiche: il chiamante
  * dichiara esplicitamente R e non ottiene inclusione del centro gratuita. */
@@ -237156,9 +237213,9 @@ static inline void fg_unrestricted_setup(FunctionGerms *g) {
         else { g->context[i]=ctx; g->used[i]=used; g->include_center[i]=include; }
     }
 }
-static int fg_search(FunctionGerms *g) {
-    if (!fg_domains(g)) return 0;
-    fg_center_facts(g); fg_prepare(g);
+/* Chiude le tesi usando i fatti gia preparati, conservando il passo che
+ * giustifica ciascuna tesi e, se necessario, il valore nel centro. */
+static int fg_search_goals(FunctionGerms *g) {
     for (int i=0;i<g->ng && !g->p.bad;i++) {
         g->goal_center_answer[i]=-1;
         if (!g->goal_active[i]) {
@@ -237178,6 +237235,12 @@ static int fg_search(FunctionGerms *g) {
         }
     }
     return !g->p.bad;
+}
+/* Cerca nel calcolo lineare dei germi dopo aver controllato i domini. */
+static int fg_search(FunctionGerms *g) {
+    if (!fg_domains(g)) return 0;
+    fg_center_facts(g); fg_prepare(g);
+    return fg_search_goals(g);
 }
 
 static void fg_certificate_row(const FunctionGerms *g,const SeqRow *row) {
@@ -237306,6 +237369,10 @@ static void fg_proof(const FunctionGerms *g) {
         if (s->rule=='C') proof_add("The punctured limit and the independently established point equality give the unpunctured epsilon-delta condition. ");
         if (s->rule=='Z') proof_add("For $h^m A$ with fixed scalar $A$ and $m\\ge1$, use $\\delta=\\min(1,\\epsilon/(1+|A|))$. ");
         if (s->rule=='M') proof_add("Multiplication by a fixed scalar preserves a zero limit: divide the requested tolerance by one plus its absolute value. ");
+        if (s->rule=='B') proof_add("Split the errors in steps %d and %d into local expressions minus their scalar limits, $A-a$ and $B-b$. "
+            "The first error at tolerance $1$ gives $|A|\\le |a|+1$. "
+            "Request errors at $\\epsilon/[2(|b|+1)]$ and $\\epsilon/[2(|a|+1)]$ respectively. "
+            "The minimum of the three radii gives $|AB-ab|\\le |A||B-b|+|b||A-a|<\\epsilon$. ",s->a+1,s->b+1);
     }
     proof_add("\\par Every displayed inference and every required conclusion has been checked independently. $\\Box$");
 }
@@ -237620,6 +237687,9 @@ static int prove_function_germs(const char *formula,Verdict *verdict) {
  * Le ipotesi cosi' ottenute sono conseguenze di quelle scritte: una prova
  * si trasferisce all'originale, un controesempio in generale no. Per questo
  * percorso non si chiama fg_countermodel e si accetta solo claim holds.
+ * Il secondo formato collega al nucleo il LaTeX originale dei confronti e
+ * dei limiti algebrici. Il motore conserva l'albero per l'esportazione;
+ * il checker costruisce il proprio albero dalla sorgente.
  */
 #define NFR_NODES 1024
 #define NFR_BINDERS (FG_ATOMS+FG_FUNCTIONS)
@@ -238044,7 +238114,7 @@ static int nfr_read_source(NfrSource *s) {
         for(int i=0;i<s->nh;i++)present|=nfr_positive_clause(s,s->hyp+i,b);
         if(!present) { if(s->extras==FG_ATOMS)return 0;s->extra[s->extras++]=b; }
     }
-    return !p.bad&&s->witnesses&&s->nh+s->extras<=FG_GOALS;
+    return !p.bad&&s->nh+s->extras<=FG_GOALS;
 }
 
 /* 59r-2. Il descriptor riceve solo la proiezione dell'albero posseduto.
@@ -238184,11 +238254,16 @@ static char *nfr_notation(NfrSource *s) {
     for(int i=0;i<s->ng;i++) { nf_text_add(&out,"clause ");nfr_write_clause(&out,s,s->goal+i); }
     char *text=!out.bad&&out.text?nf_owned_text(s->owner,out.text,out.length):NULL;free(out.text);return text;
 }
+/* Collega i fatti del nucleo alla sorgente. Il nuovo frammento ripete
+ * il LaTeX originale; l'adattatore del raggio conserva il vecchio formato. */
 static const char *nfr_wrapper(NfrSource *s,const char *child) {
     NfText out={0};size_t length=strlen(child);int newline=length&&child[length-1]!='\n';
     if(!length||length>=NF_TREE_TEXT)return NULL;
-    nf_text_add(&out,"certificate normal-form\nfamily function-germs-radius-v1\noriginal\n%scanonical\n%sclaim holds\nadapters %d\n",
-        s->notation,s->notation,s->nh+s->extras+s->ng);
+    if(s->witnesses)
+        nf_text_add(&out,"certificate normal-form\nfamily function-germs-radius-v1\noriginal\n%scanonical\n%s",s->notation,s->notation);
+    else
+        nf_text_add(&out,"certificate normal-form\nfamily function-germs-latex-v1\nsource-bytes %zu\n%s\n",strlen(s->owner->source),s->owner->source);
+    nf_text_add(&out,"claim holds\nadapters %d\n",s->nh+s->extras+s->ng);
     for(int i=0;i<s->nh;i++) {
         if(s->hyp[i].kind=='o'&&!s->hyp[i].mode)
             nf_text_add(&out,"radius-witness %d %d %d %d\n",i,i,s->hyp[i].radius,s->positive[i]);
@@ -238216,7 +238291,10 @@ static const char *nfr_written_proof(NfrSource *s,const char *child) {
         "The independent checker binds every source clause, domain, primitive and requested context to the germ certificate.\n\n%s",child);
     char *text=!out.bad&&out.text?nf_owned_text(s->owner,out.text,out.length):NULL;free(out.text);return text;
 }
-static int nfr_prove(const char *text,Verdict *answer) {
+/* Prova una formula letta integralmente. Il percorso algebrico richiede
+ * il LaTeX originale, che il checker rilegge senza l'albero del motore.
+ * Il percorso dei raggi mantiene il suo adattatore per la vista comune. */
+static int nfr_prove(const char *text,int original,Verdict *answer) {
     if(!text||strlen(text)>=MAX_FORMULA||!strstr(text,"\\forall"))return 0;
     NormalShape shape=normal_shape_check(text);if(shape.status!=NF_SHAPE_VALID)return 0;
     NormalForm *owner=calloc(1,sizeof *owner);if(!owner)return 0;
@@ -238224,16 +238302,35 @@ static int nfr_prove(const char *text,Verdict *answer) {
     NfrSource *s=nf_owned(owner,sizeof *s);FunctionGerms *g=nf_owned(owner,sizeof *g);
     if(!s||!g||!owner->source) { nf_release(owner);return 0; }
     s->owner=owner;
-    if(!nfr_read_source(s)||!nfr_project(s,g)||owner->limited) { failure=syntax_error=NULL;nf_release(owner);return 0; }
+    if(!nfr_read_source(s)||(!original&&!s->witnesses)||!nfr_project(s,g)||owner->limited) { failure=syntax_error=NULL;nf_release(owner);return 0; }
+    int proved;
+    if(s->witnesses) proved=fg_search(g);
+    else {
+        /* Si lascia al percorso precedente la presentazione delle prove
+         * lineari gia disponibili. Il tentativo nuovo cerca maggiorazioni
+         * locali o prodotti, conservando il loro legame con il LaTeX. */
+        g->extended=1;
+        proved=0;
+        int supported=!s->extras&&g->domain.low_inf&&g->domain.high_inf;
+        if(supported&&fg_domains(g)) {
+            fg_center_facts(g); fg_prepare(g);
+            int linear=fg_search_goals(g);
+            if(linear) proved=g->extended_rule_used;
+            else if(!g->p.bad) {
+                fg_prepare_products(g);
+                proved=fg_search_goals(g);
+            }
+        }
+    }
     s->notation=nfr_notation(s);
-    if(!s->notation||!fg_search(g)||!fg_certificate(g)) { failure=syntax_error=NULL;nf_release(owner);return 0; }
+    if(!proved||!s->notation||!fg_certificate(g)) { failure=syntax_error=NULL;nf_release(owner);return 0; }
     s->child=nf_owned_text(owner,certificate_text,strlen(certificate_text));
     const char *wrapper=s->child?nfr_wrapper(s,s->child):NULL,*why=NULL,*at=wrapper;
     if(!wrapper||ck_check(&at,&why,checker_steps())!=CK_ACCEPTED) { failure=syntax_error=NULL;nf_release(owner);return 0; }
     while(*at&&isspace((unsigned char)*at))at++;
     if(*at) { unjustified_steps++;nf_release(owner);return 0; }
     fg_proof(g);
-    const char *proof=proof_broken?NULL:nfr_written_proof(s,proof_text);
+    const char *proof=proof_broken?NULL:s->witnesses?nfr_written_proof(s,proof_text):nf_owned_text(owner,proof_text,strlen(proof_text));
     if(!proof||owner->limited) { nf_release(owner);return 0; }
     owner->next=nf_retained;nf_retained=owner;
     fg_trace_last=*g;fg_trace_last.p.r=NULL;fg_trace_enabled=1;
@@ -247943,7 +248040,8 @@ static Verdict prove_with_context(const Item *item) {
         if(identity)common.formula=identity->text;
         if(outer)nf_last_identity=identity;
         Verdict radius;
-        if(!common.conditional&&nfr_prove(common.formula,&radius)) {
+        if(!common.conditional&&((strcmp(item->formula,common.formula)&&nfr_prove(common.formula,0,&radius))||
+            nfr_prove(item->formula,1,&radius))) {
             solution_plots_clear(); circles_clear(); explanation.steps=explanation.turns=0;
             display_root_count=display_endpoint_count=0; display_trig_basis=-1;
             derivative_questions.count=0; sm_last_proof.count=sa_last_proof.count=0;
@@ -260262,8 +260360,9 @@ static int graph_nfr_insert(void) {
     int root=graph_node("normal_form","result");
     graph_attr("source",s->owner->source);graph_attr("text",s->owner->source);
     graph_attr_int("checked",1);graph_attr_int("finite_checks",0);graph_attr_int("used_for_verdict",1);
-    graph_attr_int("normalization_steps",0);graph_attr("family","function-germs-radius-v1");
-    graph_attr("check","identical typed source and canonical formula; radius witnesses are separately checked implications");graph_end();
+    graph_attr_int("normalization_steps",0);graph_attr("family",s->witnesses?"function-germs-radius-v1":"function-germs-latex-v1");
+    graph_attr("check",s->witnesses?"identical typed source and canonical formula; radius witnesses are separately checked implications":
+        "the independent LaTeX reader binds the prefix, hypotheses and goals to the finite germ proof");graph_end();
     graph_edge(graph.root,root,"normalizes_to",NULL,-1);nfr_graph_source=root;
     for(int b=0;b<s->binders;b++) {
         int id=graph_node("germ_prefix_binder","problem");nfr_graph_binder[b]=id;
@@ -260307,6 +260406,7 @@ static const char *graph_fg_rule(char rule) {
     switch (rule) {
     case 'Z': return "positive_power_tends_to_zero";
     case 'M': return "multiply_zero_error_by_scalar";
+    case 'B': return "multiply_finite_limits";
     case 'L': return "combine_zero_errors";
     case 'K': return "rational_order";
     case 'O': return "preserve_nonstrict_order_at_limit";
@@ -260390,6 +260490,7 @@ static int graph_fg_model(const FunctionGerms *g,const char *layer,int with_proo
         if (s->rule=='L'||s->rule=='O'||s->rule=='P'||s->rule=='N')
             graph_attr("radius_recipe","minimum of preceding radii at epsilon/(1+sum(abs(weights)))");
         if (s->rule=='Z') graph_attr("radius_recipe","min(1,epsilon/(1+abs(scalar)))");
+        if (s->rule=='B') graph_attr("radius_recipe","minimum of the boundedness radius and the two product-error radii");
         if (s->rule=='J') graph_attr("radius_recipe","min(left radius,right radius)");
         graph_end(); graph_edge(facts[i],step,"justified_by",NULL,-1);
         for (int j=0;j<s->count;j++) if (!seq_zero(s->weights[j])) {
@@ -260398,8 +260499,8 @@ static int graph_fg_model(const FunctionGerms *g,const char *layer,int with_proo
             graph_edge(use,graph_fg_rational(s->weights[j],layer),"operand","coefficient",-1);
             graph_edge(step,use,"uses","zero_error",j);
         }
-        if (strchr("MDOPNAJVC",s->rule) && s->a>=0 && s->a<i) graph_edge(step,facts[s->a],"uses","first",-1);
-        if ((s->rule=='A'||s->rule=='J'||s->rule=='C') && s->b>=0 && s->b<i) graph_edge(step,facts[s->b],"uses","second",-1);
+        if (strchr("BMDOPNAJVC",s->rule) && s->a>=0 && s->a<i) graph_edge(step,facts[s->a],"uses","first",-1);
+        if (strchr("BAJC",s->rule) && s->b>=0 && s->b<i) graph_edge(step,facts[s->b],"uses","second",-1);
         if (s->rule=='O'||s->rule=='P'||s->rule=='N')
             graph_edge(step,graph_fg_rational(s->scale,layer),"operand","positive_multiplier",-1);
         if (s->rule=='M' && s->b>0 && s->b<=g->p.nv) graph_edge(step,monomials[s->b],"operand","scalar_multiplier",-1);

@@ -19407,6 +19407,33 @@ Each case exercises typed function germs, distinct point values, one-sided scope
 \item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall c,L \in \mathbb{R}\ ((\lim_{x \to c} f(x)=L) \land L>0 \implies \exists r \in \mathbb{R}^{+}\ \forall x \in \mathbb{R}\ (|x-c|<r \implies f(x)>0))$
 \end{enumerate}
 
+% FILE: finite_function_germ_algebra
+\subsection{Polynomial combinations and local bounds of arbitrary function limits}
+The proofs combine finite limits without assuming formulas for the functions.
+The cases vary powers, the number of factors, the side, and the use of a limit as a bound.
+The engine test requires a certificate accepted against the exact LaTeX of each item.
+\begin{enumerate}
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c,L,M\in\mathbb{R}\ ((\lim_{x\to c}f(x)=L)\land(\lim_{x\to c}g(x)=M)\implies\lim_{x\to c}(f(x)g(x))=LM)$
+\item $\displaystyle \forall u,v\colon\mathbb{R}\to\mathbb{R}\ \forall a,P,Q\in\mathbb{R}\ ((\lim_{t\to a^{-}}u(t)=P)\land(\lim_{t\to a^{-}}v(t)=Q)\land P\le Q\implies\lim_{s\to a^{-}}(u(s)\cdot v(s))=PQ)$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c,L,M\in\mathbb{R}\ ((\lim_{x\to c}f(x)=L)\land(\lim_{x\to c}g(x)=M)\implies\lim_{x\to c}(f(x)^{2}+g(x)^{2})=L^{2}+M^{2})$
+\item $\displaystyle \forall f,g,j\colon\mathbb{R}\to\mathbb{R}\ \forall c,L,M,N\in\mathbb{R}\ ((\lim_{x\to c}f(x)=L)\land(\lim_{x\to c}g(x)=M)\land(\lim_{x\to c}j(x)=N)\implies\lim_{x\to c}((f(x)g(x))j(x))=(LM)N)$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall c,L\in\mathbb{R}\ ((\lim_{x\to c}f(x)=L)\implies\exists r\in\mathbb{R}^{+}\ \forall x\in\mathbb{R}\ (0<|x-c|\land |x-c|<r\implies f(x)<L+1))$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c,L,M\in\mathbb{R}\ ((\lim_{x\to c}f(x)=L)\land(\lim_{x\to c}g(x)=M)\implies\exists r\in\mathbb{R}^{+}\ \forall x\in\mathbb{R}\ (0<|x-c|\land |x-c|<r\implies f(x)g(x)<LM+1))$
+\end{enumerate}
+
+% FILE: finite_function_germ_obstructions
+\subsection{Obstructions to local limit algebra}
+The wrong limit, mismatched sides, missing margin, and center value admit counterexamples.
+The last expression has an undefined denominator despite its zero numerator.
+The engine test forbids a positive verdict and checks any refutation independently.
+\begin{enumerate}
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall c,L,M\in\mathbb{R}\ ((\lim_{x\to c}f(x)=L)\land(\lim_{x\to c}g(x)=M)\implies\lim_{x\to c}(f(x)g(x))=LM+1)$
+\item $\displaystyle \forall f,g\colon\mathbb{R}\to\mathbb{R}\ \forall L,M\in\mathbb{R}\ ((\lim_{x\to 0^{-}}f(x)=L)\land(\lim_{x\to 0^{+}}g(x)=M)\implies\lim_{x\to 0^{-}}(f(x)g(x))=LM)$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall c,L\in\mathbb{R}\ ((\lim_{x\to c}f(x)=L)\implies\exists r\in\mathbb{R}^{+}\ \forall x\in\mathbb{R}\ (0<|x-c|\land |x-c|<r\implies f(x)<L))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall c,L\in\mathbb{R}\ ((\lim_{x\to c}f(x)=L)\implies\exists r\in\mathbb{R}^{+}\ \forall x\in\mathbb{R}\ (|x-c|<r\implies f(x)<L+1))$
+\item $\displaystyle \forall f\colon\mathbb{R}\to\mathbb{R}\ \forall c,L\in\mathbb{R}\ ((\lim_{x\to c}f(x)=L)\implies\lim_{x\to c}\frac{0}{f(x)-f(x)}=0)$
+\end{enumerate}
+
 
 % FILE: arbitrary_function_cases
 \subsection{Local proofs, attained extrema and exhaustive witness composition (9)}

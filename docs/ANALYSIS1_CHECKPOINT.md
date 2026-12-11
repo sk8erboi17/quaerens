@@ -1,0 +1,111 @@
+# Analysis 1 checkpoint
+
+The implementation starts from `3197125`. The plan is preserved at
+`local/QUAERENS_ANALISI_1_FAMIGLIE_DI_RAGIONAMENTO.md` in the primary
+workspace. The checkpoint uses the isolated worktree
+`local/work/quaerens-analysis1.Fz1hwd/checkout`. Baseline sources and
+execution receipts are in its sibling `evidence` directory. The working
+branch is `checkpoint/quaerens-analysis1`.
+
+## Verified increment
+
+- **T04.** The germ calculus derives an eventual upper comparison by
+  reducing the difference to a positive scalar limit. Its certificate
+  checks the exact reduction, the scalar margin and the scope of the
+  neighborhood. A comparison that includes the center also requires the
+  corresponding point fact.
+- **T06.** The calculus derives products of finite limits, including a
+  one-sided product, a sum of squares and a product of three factors.
+  The search records two earlier zero errors for each product. The checker
+  recomputes the identity and the available sides. The readable proof
+  gives the tolerance `1` for the local bound and the two tolerances used
+  in the product estimate. A further regression derives a local comparison
+  from the product limit.
+- **Source binding.** `function-germs-latex-v1` embeds the original LaTeX.
+  An independent reader rebuilds the declarations, expressions and claims
+  and ties them to the child proof. `real-analysis` v1 now also checks the
+  requested source and result via `--expect`. The mathematical inference
+  rules in §250 count as theorem applications at this checkpoint.
+
+The official corpus covers six positive cases and five obstructions.
+The latter give four exact piecewise-affine refutations via the inherited
+model format and one unsupported expression with an undefined denominator.
+The new source-binding gate is used for the six positive proofs. The
+inherited refutations lack an equivalent `--expect` adapter. Independent
+tests also alter a premise reference, quantifier, center, result, domain
+and adapter reference, and exercise an exhausted checker budget. The
+engine test exercises an exhausted unified search budget.
+
+## Validation receipts
+
+- The strict native builds use C11, `-Wall -Wextra -Werror` and no runtime
+  dependency. The focused `-O2` run recorded 15 passing groups, including
+  the independently built checker-only part. The full repository suite
+  remains pending for this checkpoint.
+- The standalone checker accepted all ten certificates from the corpus
+  stream. The six new proofs also passed the source-and-result gate. A
+  valid statement exceeding the 16-primitive capacity returned
+  `NOT PROVED`, recorded separately from unsupported syntax.
+- The independent product oracle, seeds 47731 and 95261, generated 52
+  true statements and 52 false variants. All 52 true statements were
+  certified against the source, eight false variants were refuted and 44
+  were left open. The checker rejected each of 52 changed-center
+  certificates. There were no oracle disagreements.
+- Existing fuzz runs found no reported bug on 99 concrete limit and
+  solution-set cases (seed 75263), 12 denominator cases and 185 mutations
+  of their certificates (seed 66469).
+
+The focused runner logs, corpus stream, capacity probe and fuzz outputs
+are saved in the sibling `evidence` directory.
+
+## Baseline
+
+The 27 baseline receipts store the original input, run command,
+elapsed execution time, diagnostic, search measures, certificate family,
+and the standalone checker response where a certificate exists. The
+shared build commands are in `../evidence/baseline-build.md`. The
+baseline has 11 proofs, one refutation, five `NOT PROVED` and ten
+`UNSUPPORTED` results. The tested `main.c` SHA-256 is
+`f7a3240a22ec387e44f7b582998531be10d7bc5835eb73674b164864d9f9a128`.
+The `checker.c` SHA-256 is
+`12c1f53b29b4935653cee41e2eaf8a6737aa5275cf8931b5ec0eac2fa3645167`.
+
+| Targets | Baseline evidence |
+| --- | --- |
+| T01, T02, T03 epsilon-N | Unsupported mixed quantifiers. The separate concrete `1/n` limit was proved by truncated series. |
+| T04, T06, T10 | Read and left `NOT PROVED`. |
+| T05, T12 | Proved by the prior epsilon-delta germ rules. No expected-source adapter in the baseline. |
+| T07–T09 | Unsupported nonzero comparison, nested function application, or eventual exclusion condition. |
+| T13–T16, T28 | The tested abbreviated cases were proved by real-analysis fact rules at application level. The baseline did not exhibit derivations from the definitions. |
+| T17 | The prior function-case rules proved both explicit examples with extrema stated as hypotheses. |
+| T11, T18–T27, T29–T32 | Individual acceptance statements remain to be formalized and run against the baseline. |
+
+The external generated cases and checker mutations are reproducible from
+`../evidence/fuzz_function_germ_products.py`. The oracle evaluates a
+polynomial over exact Python fractions and assigns constant functions as
+explicit counterexamples to perturbed claims. This script runs outside
+Quaerens and the native test suite.
+
+## Open work by family
+
+| Family | First unresolved work |
+| --- | --- |
+| RA01 | Give the checker an elementary derivation of natural cofinality from order completeness. Reuse the main branch's §254b-1 affine integer witness representation after integration. Then derive the integer part and rational density, and combine a natural witness with the epsilon-N estimate. Check the rational completeness counterexample. |
+| RA02 | Preserve explicit quantified errors in the new source-bound format. Reuse the same tolerance and radius or threshold operations in the sequence calculus. Extend the new path to relative domains and left/right explicit guards. Cover the remaining accumulation and center cases. |
+| RA03 | Track nonzero denominators as existence obligations, including the original domain before cancellation. Implement quotients and nested application through finite-limit and continuity dependencies. Replay T07–T09 and their domain counterexamples. |
+| RA04 | Project explicit epsilon-delta derivative definitions to the same germ proof. Reuse the identity between `h` times a difference quotient and the original increment on a punctured side. Derive continuity before building product, chain and inverse derivative rules. |
+| RA05 | Derive the monotone sequence limit, Cauchy completeness, intermediate values and extrema from the elementary contracts. Existing theorem applications in §250 supply baseline cases. |
+| RA06 | Restrict derivative facts to certified subintervals. Construct the secant and two-function auxiliary expressions for Rolle, Lagrange and Cauchy, then derive sign and Lipschitz consequences. |
+| RA07 | Use the affine shift by a derivative value, endpoint exclusion, an attained extremum and Fermat to derive intermediate derivative values. |
+| RA08 | Represent the partial sums of arbitrary sequences and certify finite sum identities and general tail comparisons. |
+| RA09 | Use finite summation by parts and absolute tail bounds for the general criteria and Leibniz remainder. |
+| RA10 | Represent the variable-endpoint integral and prove the oriented increment estimate at a continuity point. Compose it with constant-derivative and integration rules. |
+| RA11 | Add checked Taylor remainder and improper-integral tail facts. Keep separated limits at a singularity. |
+| RA12 | Extend request binding to countermodels and older explicit germs. Join these intermediate facts to the planner contracts and add a proof across three families. Increase the capacities with checked dynamic storage and test the resource boundary. |
+
+The product and comparison search still uses the fixed chapter 57 limits.
+Its source-bound proof route supports functions on all of `\mathbb{R}`,
+the narrow abbreviated limit language described in `INSTRUCTION.md`, and
+division by nonzero rational constants. It tries proof steps before passing
+an unresolved statement to the inherited model search. A unified
+interleaved search and the complete milestone gates remain open.

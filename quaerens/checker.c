@@ -241,6 +241,10 @@
  * positivi e intervalli, sempre ricostruiti indipendentemente. La famiglia
  * function-germs-radius-v1 controlla invece una sorgente tipata e il
  * testimone positivo di un'ipotesi locale, e accetta soltanto holds.
+ * function-germs-latex-v1 certifica la formula LaTeX originale, con
+ * funzioni arbitrarie R -> R, limiti finiti puntati, confronti scalari
+ * e confronti locali con raggio esistenziale. Il lettore indipendente
+ * lega ogni clausola al figlio del 37, comprese le condizioni del centro.
  *
  * Un certificato binomial afferma per quali numerosità positive esiste uno
  * stimatore non distorto della funzione indicata, osservando un conteggio
@@ -41880,7 +41884,8 @@ finished:
  * fornisce testimoni per unicita' o ordine scalare.
  *
  * Le regole sono: combinazioni di errori nulli, moltiplicazione per uno
- * scalare, h^m A -> 0, ordine non stretto conservato al limite, permanenza
+ * scalare, prodotti di limiti finiti, h^m A -> 0, ordine non stretto conservato
+ * al limite, permanenza
  * del segno di un limite strettamente positivo, divisione per h sui due
  * lati, antisimettria e unione dei due lati. I raggi delle combinazioni
  * sono minimi di raggi chiesti a epsilon/(1+somma|coefficienti|). Nessun
@@ -42110,6 +42115,24 @@ static int ck_fg_multiply(CkFunctionGerms *s,const CkNum *row,int column,CkNum *
     }
     return ck_status==CK_ACCEPTED;
 }
+/* Prodotto di due limiti finiti: da A-a e B-b infinitesimi, scomposti
+ * per colonne locali e scalari, si ricostruisce AB-ab. Per |A-a|<1,
+ * |A|<=|a|+1. Le tolleranze epsilon/(2(|b|+1)) e epsilon/(2(|a|+1)),
+ * sul minimo dei raggi, danno |A||B-b|+|b||A-a|<epsilon. */
+static int ck_fg_product_limit(CkFunctionGerms *s,const CkFgFact *a,const CkFgFact *b,CkNum *out) {
+    ck_fg_clear(out);
+    for (int i=0;i<=s->nv && ck_status==CK_ACCEPTED;i++) {
+        if (ck_num_is_zero(a->row[i])) continue;
+        int scalar=ck_fg_scalar_code(s,s->code[i]);
+        for (int j=0;j<=s->nv && ck_status==CK_ACCEPTED;j++) {
+            if (ck_num_is_zero(b->row[j]) || scalar!=ck_fg_scalar_code(s,s->code[j])) continue;
+            if (!ck_seq_spend(&s->remaining)) return 0;
+            CkNum product=ck_num_mul(a->row[i],b->row[j]);
+            if (!ck_fg_accumulate(s,out,s->code[i]+s->code[j],scalar?ck_num_neg(product):product)) return 0;
+        }
+    }
+    return ck_status==CK_ACCEPTED;
+}
 static int ck_fg_times_h(CkFunctionGerms *s,const CkNum *row,CkNum *out) {
     ck_fg_clear(out); if (s->h<0) return 0;
     for (int j=0;j<=s->nv && ck_status==CK_ACCEPTED;j++) if (!ck_num_is_zero(row[j])) {
@@ -42131,7 +42154,7 @@ static int ck_fg_times_h(CkFunctionGerms *s,const CkNum *row,CkNum *out) {
 }
 static int ck_fg_step(CkFunctionGerms *s) {
     char rule=0; int a=0,b=0,side=0; CkNum scale;
-    if (!ck_word("derive") || !ck_fg_char("ZMLKOPNDAJVCE",&rule) || !ck_sm_int(&a,0,CK_FG_FACTS) ||
+    if (!ck_word("derive") || !ck_fg_char("ZMLKOPNDAJVCEB",&rule) || !ck_sm_int(&a,0,CK_FG_FACTS) ||
         !ck_sm_int(&b,0,CK_FG_FACTS) || !ck_sm_int(&side,-1,1) || !ck_seq_rational(&scale) || !ck_seq_line(0)) return 0;
     CkFgFact target;
     if (!ck_fg_fact(s,&target)) return 0;
@@ -42154,6 +42177,12 @@ static int ck_fg_step(CkFunctionGerms *s) {
         if (a<s->count && ck_fg_active(s,a,target.side) && ck_fg_zero_kind(s->fact[a].kind,0) && target.side==s->fact[a].side &&
             target.kind==(s->fact[a].kind=='e'?'e':'v'))
             good=ck_fg_multiply(s,s->fact[a].row,b,sum) && ck_fg_same(s,sum,target.row);
+    } else if (rule=='B') {
+        int required=side<0?1:side>0?2:3;
+        good=a<s->count && b<s->count && target.kind=='v' && target.side==side &&
+            (s->active[a]&s->active[b]&required)==required &&
+            ck_fg_zero_kind(s->fact[a].kind,0) && ck_fg_zero_kind(s->fact[b].kind,0) &&
+            ck_fg_product_limit(s,&s->fact[a],&s->fact[b],sum) && ck_fg_same(s,sum,target.row);
     } else if (rule=='D') {
         if (a<s->count && side && target.side==side && target.kind==s->fact[a].kind &&
             (target.kind=='n' || target.kind=='s') && ck_fg_covers(&s->fact[a],side) && ck_fg_active(s,a,side) && ck_fg_times_h(s,target.row,sum)) {
@@ -43948,18 +43977,338 @@ static int ck_nfg_bind_child(const CkNfgSource *source, CkFunctionGerms *child, 
     for (int i=0;i<child->nsite;i++) if (!p.site_used[i]) { ck_reject("radius child introduced an unrelated center"); return 0; }
     return ck_status==CK_ACCEPTED;
 }
-static CkAnswer ck_check_normal_form_germs(const char **text, const char **why, long long steps) {
+/* Lettore LaTeX indipendente del frammento di limiti: il testo e i suoi
+ * nomi (porzioni di testo di lunghezza length) sono presi in prestito.
+ * local e il nome della sola variabile legata dalla clausola di limite;
+ * work e source designano il budget e l'albero posseduto dal chiamante. */
+typedef struct {
+    const char *at;
+    struct { const char *text; size_t length; } name[CK_NFG_BINDERS],local;
+    CkNfgSource *source;
+    long long *work;
+} CkNfgLatex;
+
+/* I soli comandi saltati appartengono alla presentazione. Il costo di
+ * una rilettura e gia contabilizzato nel numero di byte della sorgente. */
+static void ck_nfg_latex_space(CkNfgLatex *p) {
+    static const char *const layout[]={"\\displaystyle","\\textstyle","\\left","\\right","\\quad","\\qquad"};
+    for (;;) {
+        while (isspace((unsigned char)*p->at)) p->at++;
+        if (*p->at=='%') { while (*p->at&&*p->at!='\n') p->at++; continue; }
+        if (*p->at=='\\'&&p->at[1]&&strchr(" ,;!:>",p->at[1])) { p->at+=2; continue; }
+        int skipped=0;
+        for (size_t i=0;i<sizeof layout/sizeof *layout;i++) {
+            size_t n=strlen(layout[i]);
+            if (!strncmp(p->at,layout[i],n)&&!isalpha((unsigned char)p->at[n])) { p->at+=n; skipped=1; break; }
+        }
+        if (!skipped) return;
+    }
+}
+/* Consuma il token richiesto; i comandi completi non sono prefissi. */
+static int ck_nfg_latex_take(CkNfgLatex *p,const char *word) {
+    ck_nfg_latex_space(p);
+    size_t n=strlen(word);
+    if (strncmp(p->at,word,n)||(word[0]=='\\'&&isalpha((unsigned char)p->at[n]))) return 0;
+    p->at+=n; return 1;
+}
+/* Legge il nome di una lettera, eventualmente un comando greco. Un
+ * comando usato come nome deve appartenere al vocabolario numerico. */
+static size_t ck_nfg_latex_name(CkNfgLatex *p,const char **name) {
+    static const char *const greek[]={"\\alpha","\\beta","\\gamma","\\delta","\\epsilon","\\varepsilon","\\zeta","\\eta","\\theta",
+        "\\vartheta","\\iota","\\kappa","\\lambda","\\mu","\\nu","\\xi","\\rho","\\varrho","\\sigma","\\varsigma","\\tau","\\upsilon","\\phi","\\varphi","\\chi","\\psi","\\omega"};
+    ck_nfg_latex_space(p); *name=p->at;
+    if ((*p->at>='A'&&*p->at<='Z')||(*p->at>='a'&&*p->at<='z')) { p->at++; return 1; }
+    if (*p->at=='\\') for (size_t i=0;i<sizeof greek/sizeof *greek;i++)
+        if (ck_nfg_latex_take(p,greek[i])) return (size_t)(p->at-*name);
+    return 0;
+}
+/* Riferimento esatto ad un binder del prefisso, o -1 per un nome fresco. */
+static int ck_nfg_latex_lookup(const CkNfgLatex *p,const char *name,size_t length) {
+    for (int i=0;i<p->source->binders;i++)
+        if (p->name[i].length==length&&!memcmp(name,p->name[i].text,length)) return i;
+    return -1;
+}
+/* Riconosce il dominio R, il solo dominio del lettore LaTeX di questo
+ * frammento; le altre famiglie mantengono le proprie grammatiche. */
+static int ck_nfg_latex_reals(CkNfgLatex *p) {
+    return ck_nfg_latex_take(p,"\\mathbb")&&ck_nfg_latex_take(p,"{")&&
+        ck_nfg_latex_take(p,"R")&&ck_nfg_latex_take(p,"}");
+}
+/* Nodo dell'albero con figli gia letti; gli indici sono canonici. */
+static CkNfgExpr *ck_nfg_latex_node(CkNfgLatex *p,char kind,const CkNfgExpr *a,const CkNfgExpr *b) {
+    CkNfgExpr *node=ck_nfg_node(p->source,kind);
+    if (node) { node->a=a; node->b=b; }
+    return node;
+}
+static const CkNfgExpr *ck_nfg_latex_expr(CkNfgLatex *p,int depth);
+/* Un fattore risolve il proprio nome nel prefisso oppure nel binder
+ * locale in corso. Le divisioni hanno divisore costante e non nullo. */
+static const CkNfgExpr *ck_nfg_latex_factor(CkNfgLatex *p,int depth) {
+    if (!ck_nfg_spend(p->work,depth)) return NULL;
+    if (ck_nfg_latex_take(p,"(")) {
+        const CkNfgExpr *arg=ck_nfg_latex_expr(p,depth+1);
+        return arg&&ck_nfg_latex_take(p,")")?arg:NULL;
+    }
+    if (ck_nfg_latex_take(p,"\\frac")||ck_nfg_latex_take(p,"\\dfrac")||ck_nfg_latex_take(p,"\\tfrac")) {
+        if (!ck_nfg_latex_take(p,"{")) return NULL;
+        const CkNfgExpr *a=ck_nfg_latex_expr(p,depth+1);
+        if (!a||!ck_nfg_latex_take(p,"}")||!ck_nfg_latex_take(p,"{")) return NULL;
+        const CkNfgExpr *b=ck_nfg_latex_expr(p,depth+1); CkNum divisor;
+        return b&&ck_nfg_latex_take(p,"}")&&ck_nfg_constant(b,&divisor,depth+1,p->work)&&!ck_num_is_zero(divisor)?
+            ck_nfg_latex_node(p,'/',a,b):NULL;
+    }
+    if (isdigit((unsigned char)*p->at)) {
+        CkNum value=ck_num_int(0);
+        do { value=ck_num_add(ck_num_mul(value,ck_num_int(10)),ck_num_int(*p->at++-'0')); }
+        while (isdigit((unsigned char)*p->at)&&ck_status==CK_ACCEPTED);
+        CkNfgExpr *node=ck_nfg_latex_node(p,'q',NULL,NULL);
+        if (node) node->value=value;
+        return node;
+    }
+    const char *name;
+    size_t length=ck_nfg_latex_name(p,&name);
+    if (!length) return NULL;
+    if (p->local.length==length&&!memcmp(name,p->local.text,length)) return ck_nfg_latex_node(p,'x',NULL,NULL);
+    int id=ck_nfg_latex_lookup(p,name,length);
+    if (id<0) return NULL;
+    int function=p->source->binder[id].kind=='f';
+    const CkNfgExpr *argument=NULL;
+    if (function) {
+        if (!ck_nfg_latex_take(p,"(")) return NULL;
+        argument=ck_nfg_latex_expr(p,depth+1);
+        if (!argument||!ck_nfg_latex_take(p,")")) return NULL;
+    }
+    CkNfgExpr *node=ck_nfg_latex_node(p,function?'a':'r',argument,NULL);
+    if (node) node->id=id;
+    return node;
+}
+/* Le potenze hanno esponente intero ammesso dal descriptor. La coppia
+ * ^{+} / ^{-} resta al lettore del centro, dove ha significato laterale. */
+static const CkNfgExpr *ck_nfg_latex_power(CkNfgLatex *p,int depth) {
+    const CkNfgExpr *a=ck_nfg_latex_factor(p,depth);
+    const char *saved=p->at;
+    if (!a||!ck_nfg_latex_take(p,"^")) return a;
+    int grouped=ck_nfg_latex_take(p,"{");
+    ck_nfg_latex_space(p);
+    if (*p->at=='+'||*p->at=='-') { p->at=saved; return a; }
+    if (*p->at<'0'||*p->at>'4') return NULL;
+    int power=*p->at++-'0';
+    if (grouped&&!ck_nfg_latex_take(p,"}")) return NULL;
+    CkNfgExpr *node=ck_nfg_latex_node(p,'^',a,NULL);
+    if (node) node->power=power;
+    return node;
+}
+/* Il segno unario ha precedenza inferiore alla potenza: una base
+ * negativa va raggruppata esplicitamente con le parentesi. */
+static const CkNfgExpr *ck_nfg_latex_unary(CkNfgLatex *p,int depth) {
+    if (!ck_nfg_spend(p->work,depth)) return NULL;
+    if (ck_nfg_latex_take(p,"+")) return ck_nfg_latex_unary(p,depth+1);
+    if (ck_nfg_latex_take(p,"-")) {
+        const CkNfgExpr *arg=ck_nfg_latex_unary(p,depth+1);
+        return arg?ck_nfg_latex_node(p,'n',arg,NULL):NULL;
+    }
+    return ck_nfg_latex_power(p,depth);
+}
+/* I prodotti sono associati a sinistra. Un fattore giustapposto e
+ * ammesso solo se inizia con parentesi, numero, nome o frazione. */
+static const CkNfgExpr *ck_nfg_latex_product(CkNfgLatex *p,int depth) {
+    const CkNfgExpr *a=ck_nfg_latex_unary(p,depth);
+    while (a&&ck_status==CK_ACCEPTED) {
+        char op='*';
+        if (ck_nfg_latex_take(p,"/")) op='/';
+        else if (!(ck_nfg_latex_take(p,"*")||ck_nfg_latex_take(p,"\\cdot")||ck_nfg_latex_take(p,"\\times"))) {
+            const char *saved=p->at,*name;
+            int starts=*p->at=='('||isdigit((unsigned char)*p->at)||ck_nfg_latex_name(p,&name)||
+                ck_nfg_latex_take(p,"\\frac")||ck_nfg_latex_take(p,"\\dfrac")||ck_nfg_latex_take(p,"\\tfrac");
+            p->at=saved;
+            if (!starts) break;
+        }
+        const CkNfgExpr *b=ck_nfg_latex_unary(p,depth); CkNum divisor;
+        if (!b||(op=='/'&&(!ck_nfg_constant(b,&divisor,depth,p->work)||ck_num_is_zero(divisor)))) return NULL;
+        a=ck_nfg_latex_node(p,op,a,b);
+    }
+    return a;
+}
+/* Somme e sottrazioni si leggono dopo i prodotti, da sinistra a destra. */
+static const CkNfgExpr *ck_nfg_latex_expr(CkNfgLatex *p,int depth) {
+    const CkNfgExpr *a=ck_nfg_latex_product(p,depth);
+    while (a&&ck_status==CK_ACCEPTED) {
+        char op=ck_nfg_latex_take(p,"+")?'+':ck_nfg_latex_take(p,"-")?'-':0;
+        if (!op) break;
+        const CkNfgExpr *b=ck_nfg_latex_product(p,depth);
+        a=b?ck_nfg_latex_node(p,op,a,b):NULL;
+    }
+    return a;
+}
+/* Legge una dichiarazione universale ed esclude il riuso dei nomi. */
+static int ck_nfg_latex_binders(CkNfgLatex *p) {
+    CkNfgSource *s=p->source;
+    int first=s->binders;
+    do {
+        const char *name;
+        size_t length=ck_nfg_latex_name(p,&name);
+        if (!length||ck_nfg_latex_lookup(p,name,length)>=0) return 0;
+        if (s->binders==CK_NFG_BINDERS) { ck_unsupported("germ source binder capacity exhausted"); return 0; }
+        p->name[s->binders].text=name; p->name[s->binders++].length=length;
+    } while (ck_nfg_latex_take(p,","));
+    int function=ck_nfg_latex_take(p,"\\colon")||ck_nfg_latex_take(p,":");
+    if ((!function&&!ck_nfg_latex_take(p,"\\in"))||!ck_nfg_latex_reals(p)) return 0;
+    if (function&&(!(ck_nfg_latex_take(p,"\\to")||ck_nfg_latex_take(p,"\\rightarrow"))||!ck_nfg_latex_reals(p))) return 0;
+    for (int i=first;i<s->binders;i++) {
+        s->binder[i].kind=function?'f':'r';
+        if (function) {
+            CkNfgExpr *zero=ck_nfg_latex_node(p,'q',NULL,NULL);
+            if (!zero) return 0;
+            if (++s->nf>6) { ck_unsupported("germ source function capacity exhausted"); return 0; }
+            s->binder[i].domain=(CkNfgDomain){1,1,0,0,zero,zero};
+        } else if (++s->nr>CK_FG_ATOMS) { ck_unsupported("germ source scalar capacity exhausted"); return 0; }
+    }
+    return 1;
+}
+/* Relazioni d'ordine ammesse nella sorgente; 3 segnala sintassi assente. */
+static int ck_nfg_latex_comparison(CkNfgLatex *p) {
+    if (ck_nfg_latex_take(p,"=")) return 0;
+    if (ck_nfg_latex_take(p,"\\le")||ck_nfg_latex_take(p,"\\leq")||ck_nfg_latex_take(p,"<=")) return -1;
+    if (ck_nfg_latex_take(p,"\\ge")||ck_nfg_latex_take(p,"\\geq")||ck_nfg_latex_take(p,">=")) return 1;
+    if (ck_nfg_latex_take(p,"<")) return -2;
+    if (ck_nfg_latex_take(p,">")) return 2;
+    return 3;
+}
+/* Consuma il nome di un binder locale esatto nel suo ruolo sintattico. */
+static int ck_nfg_latex_same_name(CkNfgLatex *p,const char *wanted,size_t length) {
+    const char *name;
+    return ck_nfg_latex_name(p,&name)==length&&!memcmp(name,wanted,length);
+}
+/* Legge la distanza |x-c| o |x| dal centro, che deve stare fuori dal
+ * binder locale e dal binder del raggio. */
+static const CkNfgExpr *ck_nfg_latex_distance(CkNfgLatex *p,const char *name,size_t length) {
+    int named=ck_nfg_latex_take(p,"\\lvert");
+    if ((!named&&!ck_nfg_latex_take(p,"|"))||!ck_nfg_latex_same_name(p,name,length)) return NULL;
+    const CkNfgExpr *center=ck_nfg_latex_take(p,"-")?ck_nfg_latex_expr(p,0):ck_nfg_latex_node(p,'q',NULL,NULL);
+    return center&&ck_nfg_latex_take(p,named?"\\rvert":"|")?center:NULL;
+}
+/* Raggio positivo per la disuguaglianza locale, con la scelta del
+ * raggio prima della variabile locale. Il centro resta conservato anche
+ * quando l'intorno e' puntato. */
+static int ck_nfg_latex_local(CkNfgLatex *p,CkNfgClause *c) {
+    const char *radius,*name;
+    size_t nr=ck_nfg_latex_name(p,&radius);
+    if (!nr||ck_nfg_latex_lookup(p,radius,nr)>=0||!ck_nfg_latex_take(p,"\\in")||!ck_nfg_latex_reals(p)||
+        !ck_nfg_latex_take(p,"^")||!ck_nfg_latex_take(p,"{")||!ck_nfg_latex_take(p,"+")||!ck_nfg_latex_take(p,"}")||
+        !ck_nfg_latex_take(p,"\\forall")) return 0;
+    size_t nx=ck_nfg_latex_name(p,&name);
+    if (!nx||ck_nfg_latex_lookup(p,name,nx)>=0||(nx==nr&&!memcmp(name,radius,nr))||
+        !ck_nfg_latex_take(p,"\\in")||!ck_nfg_latex_reals(p)||!ck_nfg_latex_take(p,"(")) return 0;
+    const CkNfgExpr *excluded=NULL;
+    c->punctured=ck_nfg_latex_take(p,"0");
+    if (c->punctured&&(!ck_nfg_latex_take(p,"<")||!(excluded=ck_nfg_latex_distance(p,name,nx))||
+        !(ck_nfg_latex_take(p,"\\land")||ck_nfg_latex_take(p,"\\wedge")))) return 0;
+    c->center=ck_nfg_latex_distance(p,name,nx);
+    if (!c->center||(excluded&&!ck_nfg_expr_same(c->center,excluded,0,p->work))||!ck_nfg_latex_take(p,"<")||
+        !ck_nfg_latex_same_name(p,radius,nr)||!(ck_nfg_latex_take(p,"\\implies")||ck_nfg_latex_take(p,"\\Rightarrow"))) return 0;
+    p->local.text=name; p->local.length=nx;
+    c->left=ck_nfg_latex_expr(p,0);
+    c->relation=ck_nfg_latex_comparison(p);
+    c->right=ck_nfg_latex_expr(p,0);
+    p->local.length=0;
+    CkNfgExpr *zero=ck_nfg_latex_node(p,'q',NULL,NULL);
+    c->domain=(CkNfgDomain){1,1,0,0,zero,zero};
+    c->kind='o'; c->exists=1; c->radius=-1;
+    return zero&&c->left&&c->right&&c->relation!=3&&ck_nfg_latex_take(p,")");
+}
+/* Un confronto scalare oppure un limite abbreviato. L'indice del limite
+ * e in vista solo nel suo corpo, mai nel centro o nel valore limite. */
+static int ck_nfg_latex_clause(CkNfgLatex *p,CkNfgClause *c) {
+    *c=(CkNfgClause){.kind='c',.radius=-2};
+    if (ck_nfg_latex_take(p,"\\exists")) return ck_nfg_latex_local(p,c);
+    if (ck_nfg_latex_take(p,"\\lim")) {
+        c->kind='l';
+        if (!ck_nfg_latex_take(p,"_")||!ck_nfg_latex_take(p,"{")) return 0;
+        const char *name;
+        size_t length=ck_nfg_latex_name(p,&name);
+        if (!length||ck_nfg_latex_lookup(p,name,length)>=0||
+            !(ck_nfg_latex_take(p,"\\to")||ck_nfg_latex_take(p,"\\rightarrow"))) return 0;
+        c->center=ck_nfg_latex_expr(p,0);
+        if (!c->center) return 0;
+        if (ck_nfg_latex_take(p,"^")) {
+            int grouped=ck_nfg_latex_take(p,"{");
+            c->side=ck_nfg_latex_take(p,"+")?1:ck_nfg_latex_take(p,"-")?-1:0;
+            if (!c->side||(grouped&&!ck_nfg_latex_take(p,"}"))) return 0;
+        }
+        if (!ck_nfg_latex_take(p,"}")) return 0;
+        p->local.text=name; p->local.length=length;
+    }
+    c->left=ck_nfg_latex_expr(p,0); p->local.length=0;
+    if (!c->left) return 0;
+    c->relation=ck_nfg_latex_comparison(p);
+    if (c->relation==3||(c->kind=='l'&&c->relation)) return 0;
+    c->right=ck_nfg_latex_expr(p,0);
+    return c->right!=NULL;
+}
+/* Accumula l'intera congiunzione senza alterare l'ordine delle clausole. */
+static int ck_nfg_latex_conjunction(CkNfgLatex *p,CkNfgClause *clause,int *count,int depth) {
+    if (!ck_nfg_spend(p->work,depth)) return 0;
+    do {
+        if (ck_nfg_latex_take(p,"(")) {
+            if (!ck_nfg_latex_conjunction(p,clause,count,depth+1)||!ck_nfg_latex_take(p,")")) return 0;
+        } else {
+            if (*count==CK_FG_GOALS) { ck_unsupported("germ source clause capacity exhausted"); return 0; }
+            if (!ck_nfg_latex_clause(p,&clause[*count])) return 0;
+            (*count)++;
+        }
+    } while (ck_nfg_latex_take(p,"\\land")||ck_nfg_latex_take(p,"\\wedge"));
+    return 1;
+}
+/* Ricostruisce la sorgente tutta, con un prefisso universale e un'unica
+ * implicazione nel suo corpo. Non si spostano i confini dei binder. */
+static int ck_nfg_latex_source(const char *text,CkNfgSource *source,long long *work) {
+    CkNfgLatex p={.at=text,.source=source,.work=work};
+    while (ck_nfg_latex_take(&p,"\\forall")) if (!ck_nfg_latex_binders(&p)) return 0;
+    if (!source->nf||!ck_nfg_latex_take(&p,"(")||!ck_nfg_latex_conjunction(&p,source->hyp,&source->nh,0)||
+        !(ck_nfg_latex_take(&p,"\\implies")||ck_nfg_latex_take(&p,"\\Rightarrow"))||
+        !ck_nfg_latex_conjunction(&p,source->goal,&source->ng,0)||!ck_nfg_latex_take(&p,")")) return 0;
+    ck_nfg_latex_space(&p);
+    return !*p.at&&ck_status==CK_ACCEPTED;
+}
+
+/* Legge un campo di byte sulla riga seguente. Il testo e posseduto dal
+ * chiamante; LF dopo il campo non fa parte dei dati. */
+static char *ck_nfg_latex_blob(long long *work) {
+    long long count;
+    if (!ck_nf_field("source-bytes")||!ck_read_integer(&count)||count<1||!ck_nf_line(0)) return NULL;
+    if ((unsigned long long)count>CK_NF_BYTES) { ck_unsupported("germ source byte capacity exhausted"); return NULL; }
+    if (count>*work) { ck_unsupported("germ source byte budget exhausted"); return NULL; }
+    for (long long i=0;i<count;i++) if (!ck_cursor[i]) return NULL;
+    if (ck_cursor[count]!='\n') return NULL;
+    char *result=malloc((size_t)count+1);
+    if (!result) { ck_unsupported("germ source allocation failed"); return NULL; }
+    memcpy(result,ck_cursor,(size_t)count); result[count]=0;
+    ck_cursor+=count+1; *work-=count;
+    return result;
+}
+
+/* Verifica una sorgente LaTeX o il vecchio descriptor tipato, il legame
+ * con le ipotesi e le tesi del nucleo e il certificato interno intero. */
+static CkAnswer ck_check_normal_form_germs(const char **text, const char **why, long long steps,const CkExpected *expected) {
     static _Thread_local char reason[768];
     const char *start=*text,*after=NULL; while (isspace((unsigned char)*start)) start++;
     ck_begin(start,steps); ck_g_cases=ck_f_apps=ck_quot_read=ck_nf_abs_read=0;
     long long work=steps>0 && steps<CK_NF_WORK?steps:CK_NF_WORK;
     CkNfgSource original={0},canonical={0}; CkFunctionGerms child={0};
-    char *payload=NULL; size_t bytes=0; int completed=0;
+    char *payload=NULL,*source=NULL; size_t bytes=0; int completed=0;
     if (!ck_nf_field("certificate") || !ck_nf_field("normal-form") || !ck_nf_line(0) ||
-        !ck_nf_field("family") || !ck_nf_field("function-germs-radius-v1") || !ck_nf_line(0) ||
-        !ck_nf_field("original") || !ck_nf_line(0) || !ck_nfg_read_source(&original,start,&work) ||
-        !ck_nf_field("canonical") || !ck_nf_line(0) || !ck_nfg_read_source(&canonical,start,&work)) goto done;
-    if (!ck_nfg_source_same(&original,&canonical,&work)) { ck_reject("radius canonical source changed the written statement or its prefix"); goto done; }
+        !ck_nf_field("family")) goto done;
+    if (ck_word("function-germs-latex-v1")) {
+        if (!ck_nf_line(0)||(source=ck_nfg_latex_blob(&work))==NULL||!ck_nfg_latex_source(source,&canonical,&work)) goto done;
+        ck_expect_theorem(expected,source,"true");
+        if (ck_status!=CK_ACCEPTED) goto done;
+    } else {
+        if (expected) { ck_unsupported("the typed radius certificate has no original LaTeX source"); goto done; }
+        if (!ck_nf_field("function-germs-radius-v1") || !ck_nf_line(0) ||
+            !ck_nf_field("original") || !ck_nf_line(0) || !ck_nfg_read_source(&original,start,&work) ||
+            !ck_nf_field("canonical") || !ck_nf_line(0) || !ck_nfg_read_source(&canonical,start,&work)) goto done;
+        if (!ck_nfg_source_same(&original,&canonical,&work)) { ck_reject("radius canonical source changed the written statement or its prefix"); goto done; }
+    }
     if (!ck_nf_field("claim") || !ck_nf_field("holds") || !ck_nf_line(0) || !ck_nfg_adapters(&canonical) ||
         !ck_nf_field("inner-bytes")) goto done;
     ck_skip();
@@ -43985,7 +44334,8 @@ static CkAnswer ck_check_normal_form_germs(const char **text, const char **why, 
     if (ck_status==CK_ACCEPTED) {
         /* Nessun albero o CkNum esterno viene letto oltre questo punto. */
         const char *at=payload,*child_reason="";
-        CkAnswer answer=ck_check(&at,&child_reason,steps);
+        if (source&&work<1) { ck_unsupported("germ certificate work budget exhausted"); goto done; }
+        CkAnswer answer=ck_check(&at,&child_reason,source?work:steps);
         if (answer==CK_ACCEPTED) {
             while (isspace((unsigned char)*at)) at++;
             if (at!=payload+bytes) ck_reject("radius inner region contains extra text or another certificate");
@@ -43997,10 +44347,10 @@ static CkAnswer ck_check_normal_form_germs(const char **text, const char **why, 
     }
 done:
     if (ck_status==CK_ACCEPTED && !completed) ck_reject("radius source, witness or exact child binding was not established");
-    if (ck_status==CK_ACCEPTED) snprintf(reason,sizeof reason,"typed radius witness and bound function-germs child checked");
+    if (ck_status==CK_ACCEPTED) snprintf(reason,sizeof reason,"%s and bound function-germs child checked",source?"original LaTeX source":"typed radius witness");
     else if (ck_reason!=reason) snprintf(reason,sizeof reason,"%s",ck_reason?ck_reason:"radius certificate not accepted");
     *why=reason; *text=after?after:(payload?start:ck_cursor);
-    ck_g_cases=ck_f_apps=ck_quot_read=ck_nf_abs_read=0; free(payload); ck_finish(); return ck_status;
+    ck_g_cases=ck_f_apps=ck_quot_read=ck_nf_abs_read=0; free(payload); free(source); ck_finish(); return ck_status;
 }
 
 static CkAnswer ck_check_normal_form(const char **text, const char **why, long long steps) {
@@ -101878,9 +102228,11 @@ static int ck_ra_integer(CkRaProblem *p,long long *value) {
     if(p->cursor==start||(!isspace((unsigned char)*p->cursor)&&*p->cursor)) return 0;
     *value=negative?-(long long)n:(long long)n; return 1;
 }
-/* Rilegge il certificato e ogni legame alla sorgente. Un fallimento di
- * risorse e distinto da un passo matematico non valido. */
-static CkAnswer ck_real_analysis(const char **text,const char **why,long long budget) {
+/* Rilegge il certificato e ogni legame alla sorgente. Se il chiamante
+ * indica una richiesta, la confronta con il LaTeX letto e la sola
+ * conclusione ammessa dal formato, la verita dell'enunciato. Un
+ * fallimento di risorse e distinto da un passo matematico non valido. */
+static CkAnswer ck_real_analysis(const char **text,const char **why,long long budget,const CkExpected *expected) {
     CkRaProblem p={.cursor=*text,.work=budget>0?(unsigned long long)budget:100000000ULL};
     CkRaFact *steps=NULL; char *source=NULL; long long version,bytes,count;
     int okay=ck_ra_take(&p,"certificate real-analysis")&&ck_ra_take(&p,"version")&&ck_ra_integer(&p,&version)&&version==1&&
@@ -101917,10 +102269,13 @@ static CkAnswer ck_real_analysis(const char **text,const char **why,long long bu
         okay=ck_ra_integer(&p,&index)&&index>=0&&index<count&&ck_ra_equal(steps[index],p.goal[i]);
     }
     if(okay) okay=ck_ra_take(&p,"end");
+    int mismatch=okay&&expected&&(strcmp(source,expected->source)||strcmp("true",expected->result));
     if(okay) { ck_ra_skip(&p); *text=p.cursor; }
     else *text=after;
-    *why=p.limited?"real-analysis certificate work or memory exhausted":okay?NULL:"invalid source-bound real-analysis derivation";
-    CkAnswer result=p.limited?CK_UNSUPPORTED:okay?CK_ACCEPTED:CK_REJECTED;
+    *why=p.limited?"real-analysis certificate work or memory exhausted":
+        mismatch?"the certified source or result differs from the expected request":
+        okay?NULL:"invalid source-bound real-analysis derivation";
+    CkAnswer result=p.limited?CK_UNSUPPORTED:okay&&!mismatch?CK_ACCEPTED:CK_REJECTED;
     free(source); free(steps); ck_ra_free(&p); return result;
 }
 
@@ -108996,16 +109351,16 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate program", 19) && isspace((unsigned char)start[19])) return ck_program(text, why, steps, expected);
     if (!strncmp(start,"certificate absolute-polynomial-integral",40) && isspace((unsigned char)start[40])) return ck_absolute_polynomial_integral(text,why,steps,expected);
     if (!strncmp(start,"certificate polynomial-extremum",31) && isspace((unsigned char)start[31])) return ck_polynomial_extremum(text,why,steps,expected);
+    if (!strncmp(start, "certificate real-analysis", 25) && isspace((unsigned char)start[25])) return ck_real_analysis(text,why,steps,expected);
+    if (!strncmp(start, "certificate normal-form", 23)) {
+        const char *entry=start+23; while (isspace((unsigned char)*entry)) entry++;
+        if (!strncmp(entry,"family",6) && isspace((unsigned char)entry[6])) return ck_check_normal_form_germs(text,why,steps,expected);
+    }
     if (expected) {
         *why="this certificate family has no expected-source adapter";
         return CK_UNSUPPORTED;
     }
-    if (!strncmp(start, "certificate real-analysis", 25) && isspace((unsigned char)start[25])) return ck_real_analysis(text,why,steps);
-    if (!strncmp(start, "certificate normal-form", 23)) {
-        const char *entry=start+23; while (isspace((unsigned char)*entry)) entry++;
-        if (!strncmp(entry,"family",6) && isspace((unsigned char)entry[6])) return ck_check_normal_form_germs(text,why,steps);
-        return ck_check_normal_form(text,why,steps);
-    }
+    if (!strncmp(start, "certificate normal-form", 23)) return ck_check_normal_form(text,why,steps);
     if (!strncmp(start, "certificate parameter-limit-derivative", 38) && isspace((unsigned char)start[38])) return ck_parameter_limit_derivative(text, why, steps);
     if (!strncmp(start, "certificate reciprocal-integral", 31) && isspace((unsigned char)start[31])) return ck_reciprocal_integral(text, why, steps);
     if (!strncmp(start,"certificate sine-integral",25) && isspace((unsigned char)start[25])) return ck_sine_integral(text,why,steps);

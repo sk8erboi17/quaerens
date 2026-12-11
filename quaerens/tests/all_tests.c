@@ -25750,6 +25750,62 @@ static int function_case_changed(const char *original,const char *from,const cha
     if (n<0 || (size_t)n>=sizeof changed) return 0;
     return certificate_stream(changed).answer!=CK_ACCEPTED;
 }
+
+/* 13.11a. Il motore ricompone prodotti e maggiorazioni, poi consegna
+ * la prova del testo riletto. Si distingue un risultato non deciso
+ * da una refutazione controllata e da un errore del verificatore. */
+static int test_finite_function_germ_algebra(void) {
+    static const char *const paths[]={"finite_function_germ_algebra","finite_function_germ_obstructions"};
+    const int expected[]={6,5};
+    engine_init();
+    int passed=1;
+    for (int group=0;group<2;group++) {
+        char *data=read_domain_file(paths[group]);
+        const char *at=data,*item,*end;
+        int count=0;
+        while (data&&next_item(&at,&item,&end)) {
+            count++;
+            Verdict verdict=prove_item(item,end);
+            int good;
+            if (!group) {
+                Item original;
+                good=verdict.outcome==PROVED&&verdict.proof&&*verdict.proof&&verdict.certificate&&
+                    strstr(verdict.certificate,"family function-germs-latex-v1\n")&&
+                    (count==5||strstr(verdict.certificate,"\nderive B "))&&
+                    (count<=4||strstr(verdict.certificate,"\nderive P "))&&
+                    !read_item(item,end,&original);
+                if (good) {
+                    CkExpected request={original.formula,"true"};
+                    const char *cursor=verdict.certificate,*why=NULL;
+                    good=ck_check_request(&cursor,&why,checker_steps(),&request)==CK_ACCEPTED&&!*cursor;
+                }
+            } else {
+                good=verdict.outcome!=PROVED&&verdict.outcome!=SOLVED;
+                if (verdict.outcome==REFUTED)
+                    good=verdict.certificate&&certificate_stream(verdict.certificate).answer==CK_ACCEPTED;
+                if (count<=2) good=good&&verdict.outcome==REFUTED;
+            }
+            if (!good) { printf("  finite germ case %d, group %d: ",count,group); verdict_print(stdout,&verdict); putchar('\n'); }
+            passed=good&&passed;
+        }
+        if (!group&&data) {
+            at=data;
+            if (next_item(&at,&item,&end)) {
+                unsigned long long saved=qa_search_limit;
+                qa_search_limit=2;
+                Verdict limited=prove_item(item,end);
+                qa_search_limit=saved;
+                passed=check_result(limited.outcome==NOT_PROVED&&qa_last_stopped,
+                    "two units of work do not decide the general product limit")&&passed;
+            }
+        }
+        free(data);
+        passed=check_result(count==expected[group],"all finite germ data were checked")&&passed;
+    }
+    return check_result(!unjustified_steps,"no finite germ step was rejected")&&passed?0:1;
+}
+
+/* 13.12. I certificati del metodo dei casi usano i dati della sezione. */
 static int test_arbitrary_function_cases(void) {
     static const char *const paths[]={"tests/limits/arbitrary_function_cases.tex","tests/limits/false_arbitrary_function_cases.tex"};
     const int expected[]={9,11};
@@ -228856,6 +228912,20 @@ static int test_real_analysis_certificates(void) {
     snprintf(text,size,"certificate real-analysis\nversion 1\nsource-bytes %zu\n%s\n%s",strlen(source),source,steps);
     const char *at=text,*why=NULL; int failed=0;
     if(ck_check(&at,&why,10000000)!=CK_ACCEPTED||*at) { fprintf(stderr,"valid completeness chain rejected: %s\n",why?why:""); failed=1; }
+    CkExpected correct={source,"true"},wrong_result={source,"false"};
+    CkExpected wrong_source={"\\forall s\\in\\mathbb{R}^{\\mathbb{N}}\\ (\\operatorname{Cauchy}(s)\\implies\\operatorname{Convergent}(s))","true"};
+    at=text;
+    if(ck_check_request(&at,&why,10000000,&correct)!=CK_ACCEPTED||*at) {
+        fprintf(stderr,"matching real-analysis source and result rejected: %s\n",why?why:""); failed=1;
+    }
+    at=text;
+    if(ck_check_request(&at,&why,10000000,&wrong_result)!=CK_REJECTED) {
+        fprintf(stderr,"a real-analysis proof was not rejected for the opposite result\n"); failed=1;
+    }
+    at=text;
+    if(ck_check_request(&at,&why,10000000,&wrong_source)!=CK_REJECTED) {
+        fprintf(stderr,"a real-analysis proof was not rejected for a different true statement\n"); failed=1;
+    }
     const char *find[]={"mathbb{R}","step 2 7"," 0 0 -1 -1 -1 -1 -1\nstep 3","goals 1 2"};
     for(int i=0;i<4;i++) {
         strcpy(copy,text); char *where=strstr(copy,find[i]);
@@ -228868,8 +228938,66 @@ static int test_real_analysis_certificates(void) {
         if(ck_check(&at,&why,10000000)==CK_ACCEPTED) { fprintf(stderr,"altered real-analysis certificate %d accepted\n",i); failed=1; }
     }
     at=text;
-    if(ck_check(&at,&why,1)!=CK_UNSUPPORTED) { fprintf(stderr,"checker budget is not reported as unknown\n"); failed=1; }
+    if(ck_check_request(&at,&why,1,&correct)!=CK_UNSUPPORTED) { fprintf(stderr,"checker budget is not reported as unknown\n"); failed=1; }
     free(copy); free(text); return failed;
+}
+
+/* 25.390a. Un prodotto di limiti conserva la sorgente LaTeX, entrambe
+ * le premesse e il lato. Si controlla anche a motore assente. */
+static int test_function_germ_latex_certificate(void) {
+    static const char *source="\\forall f,g\\colon\\mathbb{R}\\to\\mathbb{R}\\ \\forall c,L,M\\in\\mathbb{R}\\ "
+        "((\\lim_{x\\to c}f(x)=L)\\land(\\lim_{x\\to c}g(x)=M)\\implies\\lim_{x\\to c}(f(x)g(x))=LM)";
+    static const char *child=
+        "certificate function-germs\ndomain interval-v1\nfunctions 2\natoms 8\n"
+        "atom r 0 0\natom r 0 0\natom r 0 0\natom h 0 0\natom p 0 0\natom f 0 4\natom p 1 0\natom f 1 6\n"
+        "columns 10\nmonomial 1 0 0 0 0 0 0 0\nmonomial 0 1 0 0 0 0 0 0\nmonomial 0 0 1 0 0 0 0 0\n"
+        "monomial 0 0 0 1 0 0 0 0\nmonomial 0 0 0 0 1 0 0 0\nmonomial 0 0 0 0 0 1 0 0\n"
+        "monomial 0 0 0 0 0 0 1 0\nmonomial 0 0 0 0 0 0 0 1\nmonomial 0 0 0 0 0 1 0 1\nmonomial 0 1 1 0 0 0 0 0\n"
+        "bounds 1 1 0 0\nlower 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1\n"
+        "upper 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1\n"
+        "sites 1\nsite 0 1 1 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1\npoints -1 -1 -1 -1 0 -1 0 -1\n"
+        "hypotheses 2\nfact v 0 0 1 0 1 -1 1 0 1 0 1 0 1 1 1 0 1 0 1 0 1 0 1\ncontext 0 0 0 0 0 v 32 1\n"
+        "fact v 0 0 1 0 1 0 1 -1 1 0 1 0 1 0 1 0 1 1 1 0 1 0 1\ncontext 0 0 0 0 0 v 128 1\n"
+        "goals 1\nfact v 0 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 1 1 -1 1\ncontext 0 0 0 0 0 v 160 1\n"
+        "margins 0\nwitness-radius 1 2 1 2\nderivations 1\n"
+        "derive B 1 0 0 1 1\nfact v 0 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 1 1 -1 1\n"
+        "conclusions 2\ncenters -1\nend\n";
+    static const char *format="certificate normal-form\nfamily function-germs-latex-v1\nsource-bytes %zu\n%s\n"
+        "claim holds\nadapters 3\ncopy-hypothesis 0 0\ncopy-hypothesis 1 1\ncopy-goal 0 0\ninner-bytes %zu\n%send\n";
+    char text[2048],changed[2048];
+    int bytes=snprintf(text,sizeof text,format,strlen(source),source,strlen(child),child);
+    if (bytes<0||(size_t)bytes>=sizeof text) return 1;
+    CkExpected correct={source,"true"},wrong_result={source,"false"};
+    const char *at=text,*why=NULL;
+    if (ck_check_request(&at,&why,10000000,&correct)!=CK_ACCEPTED||*at) {
+        fprintf(stderr,"valid source-bound germ product rejected: %s\n",why?why:""); return 1;
+    }
+    at=text;
+    if (ck_check_request(&at,&why,10000000,&wrong_result)!=CK_REJECTED) return 1;
+    at=text;
+    if (ck_check_request(&at,&why,2,&correct)!=CK_UNSUPPORTED) return 1;
+    const char *find[]={"derive B 1 0 0","\\forall f,g","x\\to c}g(x)","=LM)\nclaim","\\mathbb{R}\\to","copy-hypothesis 1 1"};
+    const size_t offset[]={11,1,5,2,8,18};
+    const char replacement[]={'1','e','L','L','Q','0'};
+    for (size_t i=0;i<sizeof find/sizeof *find;i++) {
+        strcpy(changed,text);
+        char *where=strstr(changed,find[i]);
+        if (!where) return 1;
+        if (i==1) memcpy(where,"\\exists",7);
+        else where[offset[i]]=replacement[i];
+        at=changed;
+        if (ck_check(&at,&why,10000000)!=CK_REJECTED) {
+            fprintf(stderr,"altered source-bound germ certificate %zu was not rejected\n",i+1); return 1;
+        }
+    }
+    char different[256];
+    snprintf(different,sizeof different,"%s",source);
+    char *side=strstr(different,"\\to c}g(x)");
+    if (!side) return 1;
+    side[4]='L';
+    CkExpected wrong_source={different,"true"};
+    at=text;
+    return ck_check_request(&at,&why,10000000,&wrong_source)!=CK_REJECTED;
 }
 #endif
 
@@ -228961,6 +229089,7 @@ static const Test tests[] = {
     {"compositional_search/test_semantic_lemma_composition", WITH_ENGINE, IN_ENGINE(test_semantic_lemma_composition)},
     {"limits/test_real_analysis_composition", WITH_ENGINE, IN_ENGINE(test_real_analysis_composition)},
     {"checker/test_real_analysis_certificates", CHECKER_ONLY, IN_CHECKER(test_real_analysis_certificates)},
+    {"checker/test_function_germ_latex_certificate", CHECKER_ONLY, IN_CHECKER(test_function_germ_latex_certificate)},
     {"analysis1/test_series_combinatorial_domains", WITH_ENGINE, IN_ENGINE(test_series_combinatorial_domains)},
     {"checker/test_series_combinatorial_domains", CHECKER_ONLY, IN_CHECKER(test_series_combinatorial_certificates)},
     {"analysis1/test_parameter_comparison_series", WITH_ENGINE, IN_ENGINE(test_parameter_comparison_series)},
@@ -229543,6 +229672,7 @@ static const Test tests[] = {
     {"limits/test_numerical_series", WITH_ENGINE, IN_ENGINE(test_numerical_series)},
     {"limits/test_function_sequences", WITH_ENGINE, IN_ENGINE(test_function_sequences)},
     {"limits/test_arbitrary_function_germs", WITH_ENGINE, IN_ENGINE(test_arbitrary_function_germs)},
+    {"limits/test_finite_function_germ_algebra", WITH_ENGINE, IN_ENGINE(test_finite_function_germ_algebra)},
     {"limits/test_arbitrary_function_cases", WITH_ENGINE, IN_ENGINE(test_arbitrary_function_cases)},
     {"limits/test_function_interval_domains", WITH_ENGINE, IN_ENGINE(test_function_interval_domains)},
     {"limits/test_arbitrary_function_models", WITH_ENGINE, IN_ENGINE(test_arbitrary_function_models)},
