@@ -33,6 +33,10 @@ tabella. L'insieme dei numeri scritti (11i), sort Num numbers num1 num2, ha nei
 modelli un elemento per numero, tutti diversi; nelle dimostrazioni è un
 insieme qualsiasi con quei nomi, come per il verificatore.
 
+Dai certificati first-order-source si estrae la prova interna: le tabelle
+e le clausole vengono giudicate con la stessa semantica dei formati
+storici. Questo oracolo giudica gli enunciati interni.
+
 L'oracolo non usa nulla del verificatore: legge la notazione da capo e
 calcola con le tabelle, quantificatore per quantificatore. Non trovare un
 controesempio piccolo non prova che una dimostrazione accettata sia giusta;
@@ -74,6 +78,8 @@ def read_certificates(paths):
     out = []
     for path in paths:
         for block in open(path, encoding="utf-8").read().split("certificate ")[1:]:
+            if block.startswith("first-order-source\n"):
+                _, _, block = block.partition("\nproof ")
             if block.split("\n", 1)[0].strip() in KINDS:
                 out.append("certificate " + block.strip() + "\n")
     return out

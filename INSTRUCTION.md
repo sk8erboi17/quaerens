@@ -8198,6 +8198,25 @@ The blocks `first_order_flat_clauses`, `first_order_without_small_models`,
 `first_order_pattern_stack` and `false_first_order_flat_clauses` in
 `quaerens/tests/all.tex` use these cases.
 
+The `first-order-source` certificate binds first-order proofs and
+countermodels to the original LaTeX. Its version 1 reader supports named
+arbitrary sets, quantified elements, explicitly declared constants, unary
+subsets, binary relations, and functions of one or two arguments.
+Declarations belong in the conjunction in the outer premise. Equality
+and disequality of elements, membership in declared predicates, Boolean
+connectives, and the hypothesis `S \ne \emptyset` retain their scope.
+The checker independently reconstructs the signature and the formula
+before validating the proof steps or evaluating the countermodel. Use
+`checker --expect SOURCE true FILE` for proofs and `false` for
+countermodels. Certifying a different formula requires its own source,
+even when the two strings differ only by a bound variable name.
+
+The historical `saturation`, `structure` and `counterexample` formats
+still verify the statements written inside them. Inputs using constructed
+sets, quantifiers over subsets or the search for an example can retain
+those historical formats. They do not authenticate an external LaTeX
+request.
+
 ### 5.36 Letters over all groups: examples, counterexamples, and the arithmetic of orders
 
 A letter can run over all groups, written `\forall G \in \mathbf{Grp}` or

@@ -906,7 +906,8 @@
  *       clausificazione piatta; 28u-21: le guardie su una variabile
  *       aspettano; 28g-1: modelli e dimostrazioni a turno; 28g-2: il
  *       budget della ricerca delle istanze; 28g-3: il secondo giro; 28g-4:
- *       le condizioni affermate senza nomi nella ricerca SAT dei modelli)
+ *       le condizioni affermate senza nomi nella ricerca SAT dei modelli;
+ *       28g-5: certificati con sorgente del primo ordine)
  *   29. Limiti (29q: in due variabili, lungo le curve per il punto;
  *       29q-1: le curve dal poligono di Newton; 29r: lo svolgimento nel
  *       documento, uno sviluppo alla volta; 29t: un'espressione costante su
@@ -119227,6 +119228,49 @@ static void cert_leaf(void) {
     }
 }
 
+/* 28g-5. Collega alla formula originale una dimostrazione o un
+ * controesempio di 28f. Il verificatore rilegge la sorgente con la
+ * propria grammatica e confronta firma e albero prima di riusare i
+ * passi. Se il formato non copre la sorgente, rimane il contratto
+ * storico del certificato interno. Il testo resta valido fino al
+ * prossimo certificato di questa famiglia. */
+static CkAnswer abstract_certify_source(const char *formula,Verdict *verdict,const char **why) {
+    static char *source_certificate;
+    if (!formula || certificate_broken || (verdict->outcome!=PROVED && verdict->outcome!=REFUTED) ||
+        !strncmp(certificate_text,"certificate example\n",20)) return CK_UNSUPPORTED;
+    const char *child=certificate_text+strlen("certificate ");
+    size_t source_length=strlen(formula),proof_length=strlen(child);
+    if (proof_length>SIZE_MAX-96 || source_length>(SIZE_MAX-proof_length-96)/2) return CK_UNSUPPORTED;
+    size_t size=96+2*source_length+proof_length;
+    char *wrapped=malloc(size);
+    if (!wrapped) return CK_UNSUPPORTED;
+    size_t length=(size_t)snprintf(wrapped,size,"certificate first-order-source\nversion 1\nsource %zu ",source_length);
+    static const char digits[]="0123456789abcdef";
+    for (const unsigned char *p=(const unsigned char *)formula;*p;p++) {
+        wrapped[length++]=digits[*p>>4];
+        wrapped[length++]=digits[*p&15];
+    }
+    memcpy(wrapped+length,"\nproof ",7);
+    memcpy(wrapped+length+7,child,proof_length+1);
+    const CkExpected request={formula,verdict->outcome==PROVED?"true":"false"};
+    const char *check=wrapped;
+    CkAnswer answer=ck_check_request(&check,why,checker_steps(),&request);
+    if (answer==CK_ACCEPTED && !*check) {
+        free(source_certificate);
+        source_certificate=wrapped;
+        verdict->certificate=source_certificate;
+        return answer;
+    }
+    free(wrapped);
+    if (answer!=CK_ACCEPTED) return answer;
+    *why="extra text follows the source-bound first-order certificate";
+    return CK_REJECTED;
+}
+
+/* La sorgente è prestata per la sola chiamata pubblica del capitolo
+ * 28; i chiamanti interni che lavorano già su alberi non la impostano. */
+static const char *abstract_certificate_source;
+
 /* Dà al verificatore il certificato appena scritto, e ne riporta la
  * risposta in verdict. Accettato: il verdetto porta il certificato.
  * Respinto: è un errore del programma, unjustified_steps lo conta.
@@ -119235,10 +119279,14 @@ static void cert_leaf(void) {
  * del verificatore non equivale ad averne ottenuto l'accettazione. */
 static Verdict abstract_certified(Verdict verdict) {
     const char *text = certificate_text, *why = "is longer than the program can write";
-    CkAnswer answer = certificate_broken ? CK_UNSUPPORTED : ck_check(&text, &why, checker_steps());
-    if (answer == CK_ACCEPTED) {
-        verdict.certificate = certificate_text;
-        return verdict;
+    CkAnswer answer=abstract_certify_source(abstract_certificate_source,&verdict,&why);
+    if (answer==CK_ACCEPTED) return verdict;
+    if (answer==CK_UNSUPPORTED && !certificate_broken) {
+        answer=ck_check(&text,&why,checker_steps());
+        if (answer==CK_ACCEPTED) {
+            verdict.certificate=certificate_text;
+            return verdict;
+        }
     }
     snprintf(certificate_problem, sizeof certificate_problem, "the independent checker %s the certificate: %s",
              answer == CK_REJECTED ? "rejected" : "cannot check", why);
@@ -124400,7 +124448,7 @@ static int second_round(const Sentence *root, const Sentence *written, long long
  * i casi il verdetto vale solo con il certificato accettato (28f).
  *
  * Svuota l'arena: i risultati di chiamate precedenti non sono più validi. */
-static Verdict prove_abstract(const char *formula) {
+static Verdict prove_abstract_search(const char *formula) {
     Verdict verdict = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, "with instances of the hypotheses and equals in place of equals", NULL, NULL};
     static Model model;
     const Sentence *hypothesis[MAX_KNOWN / 8], *claim[MAX_KNOWN / 8];
@@ -124646,6 +124694,15 @@ static Verdict prove_abstract(const char *formula) {
      * istanze dei rami (28f). */
     cert_add("end\n");
     return abstract_certified(verdict);
+}
+
+/* Mantiene la sorgente fino alla consegna del certificato. */
+static Verdict prove_abstract(const char *formula) {
+    const char *previous=abstract_certificate_source;
+    abstract_certificate_source=formula;
+    Verdict verdict=prove_abstract_search(formula);
+    abstract_certificate_source=previous;
+    return verdict;
 }
 
 /* 28v. IL NUMERO DEGLI ELEMENTI CON UNA LETTERA: LE LEGGI DEL CONTO

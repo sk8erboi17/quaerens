@@ -601,6 +601,7 @@
  *       24c.4 test_number_kinds
  *       24c.5 test_saturation_repeatable
  *       24c.6 test_flat_clauses
+ *       24c.6a test_first_order_sources
  *       24c.7 test_first_order_without_small_models
  *       24c.8 test_instance_budget
  *       24c.9 test_second_round
@@ -720,6 +721,7 @@
  *       25.28 test_quantile_risk
  *       25.29 test_recurrence_certificates
  *       25.30 test_saturation
+ *       25.30a test_first_order_source_certificates
  *       25.31 test_saturation_steps
  *       25.32 test_signs
  *       25.149 test_integer_class_certificates
@@ -1934,7 +1936,12 @@ static inline int alter_structure(const char *certificate, char *out, size_t siz
         if (strncmp(certificate, kinds[i][0], length) != 0) continue;
         return snprintf(out, size, "%s%s", kinds[i][1], certificate + length) < (int)size;
     }
-    if (strncmp(certificate, "certificate saturation\n", 23) == 0) {
+    const char *proof=strstr(certificate,"\nproof ");
+    if (proof && !strncmp(proof,"\nproof counterexample\n",22)) {
+        return snprintf(out,size,"%.*s\nproof example\n%s",(int)(proof-certificate),certificate,proof+22)<(int)size;
+    }
+    if (strncmp(certificate, "certificate saturation\n", 23) == 0 ||
+        (proof && !strncmp(proof,"\nproof saturation\n",18))) {
         /* La riga clausify, con o senza forward e unguarded (11m-g). */
         const char *where = strstr(certificate, "\nclausify");
         if (!where || (where[9] != '\n' && where[9] != ' ')) return 0;
@@ -1942,7 +1949,8 @@ static inline int alter_structure(const char *certificate, char *out, size_t siz
         if (!next) return 0;
         return snprintf(out, size, "%.*s%s", (int)(where - certificate + 1), certificate, next + 1) < (int)size;
     }
-    if (strncmp(certificate, "certificate structure\n", 22) != 0) return 0;
+    if (strncmp(certificate, "certificate structure\n", 22) != 0 &&
+        !(proof && !strncmp(proof,"\nproof structure\n",17))) return 0;
 
     /* Riga per riga, saltando le voci della dimostrazione. */
     size_t used = 0, dropped = 0;
@@ -11466,7 +11474,7 @@ static int many_constants(void) {
     snprintf(text+used,sizeof text-used," \\land c_{160}=d_{160}) \\implies c_{160}=d_{160}");
     v=prove(text,'n',0,0);
     passed=check_result(v.outcome==PROVED && v.certificate && sort_count==160 &&
-                         strstr(v.certificate,"certificate saturation\n"),
+                         (strstr(v.certificate,"certificate saturation\n") || strstr(v.certificate,"\nproof saturation\n")),
                          "a tautology with 160 sorts is certified through saturation beyond the legacy case-mask width") && passed;
     snprintf(text+used,sizeof text-used,") \\implies S_{129} \\sim S_{160}");
     v=prove(text,'n',0,0);
@@ -52147,6 +52155,43 @@ static int test_flat_clauses(void) {
     return passed ? 0 : 1;
 }
 
+/* 24c.6a. La via pubblica lega ogni prova e modello alla formula
+ * originaria. Una diversa sorgente o un valore invertito non passano. */
+static int test_first_order_sources(void) {
+    static const char results[]="PPPPFFF";
+    char *data=read_domain_file("tests/first_order_logic/first_order_sources.tex");
+    const char *position=data,*item,*end;
+    size_t i=0;
+    int passed=data!=NULL;
+    engine_init();
+    while (data && next_item(&position,&item,&end)) {
+        if (i>=strlen(results)) { passed=0; break; }
+        Item input;
+        if (read_item(item,end,&input)) { passed=0; break; }
+        char *source=notation_copy(input.formula);
+        if (!source) { passed=0; break; }
+        Verdict v=prove_item(item,end);
+        int positive=results[i++]=='P';
+        int valid=v.outcome==(positive?PROVED:REFUTED) && v.certificate &&
+            !strncmp(v.certificate,"certificate first-order-source\n",31);
+        if (valid) {
+            const char *at=v.certificate,*why=NULL;
+            CkExpected expectation={source,positive?"true":"false"};
+            valid=ck_check_request(&at,&why,0,&expectation)==CK_ACCEPTED;
+            expectation.result=positive?"false":"true";
+            at=v.certificate;
+            valid=valid && ck_check_request(&at,&why,0,&expectation)==CK_REJECTED;
+            at=v.certificate;
+            valid=valid && ck_check_request(&at,&why,1,&expectation)==CK_UNSUPPORTED;
+        }
+        if (!valid) { printf("First-order request %zu: ",i); verdict_print(stdout,&v); putchar('\n'); }
+        passed&=valid;
+        free(source);
+    }
+    free(data);
+    return passed && i==strlen(results)?0:1;
+}
+
 /* -----------------------------------------------------------------------------
  * 24c.7 test_first_order_without_small_models
  * -----------------------------------------------------------------------------
@@ -67068,6 +67113,36 @@ static int test_saturation(void) {
     int passed = saturation_certificates();
     passed = clausification() && passed;
     return passed ? 0 : 1;
+}
+
+/* 25.30a. Prove costruite nella notazione del verificatore, senza
+ * richiamare il motore. I corpi validi vengono riusati per richieste
+ * diverse, per verificare il controllo del legame alla sorgente. */
+static int test_first_order_source_certificates(void) {
+    const char *family="first-order-source";
+    const char *reflex="proof saturation\nsort S\nstatement (forall z S (= z z))\nclausify\n"
+        "step reflex 1 1 (subst) (clause (neg (f 2)))\nstep resolve 4 0 3 0 (subst) (clause)\n";
+    const char *model="proof counterexample\nsort S 0\nsymbol P S bool\n"
+        "statement (implies (and true (forall x S (P x))) (exists y S (P y)))\ntable P\n";
+    const char *valid="\\forall x\\in S\\ (x=x)";
+    const char *falsehood="(P\\subseteq S\\land \\forall x\\in S\\ (x\\in P))\\implies \\exists y\\in S\\ (y\\in P)";
+    CkExpected proof={valid,"true"},refutation={falsehood,"false"};
+    int passed=source_answer_fixture(family,valid,reflex,NULL,&proof,0)==CK_ACCEPTED &&
+        source_answer_fixture(family,falsehood,model,NULL,&refutation,0)==CK_ACCEPTED &&
+        source_answer_fixture(family,valid,reflex,NULL,&proof,1)==CK_UNSUPPORTED;
+    const char *wrong[]={"\\exists x\\in S\\ (x=x)","\\forall x\\in S\\ (x\\ne x)",
+        "\\forall x\\in T\\ (x=x)","\\forallpart x\\in S\\ (x=x)","\\left \\forall x\\in S\\ (x=x)",
+        "\\forall x\\in S\\ (x=x)\\land \\exists x\\in S\\ (x=x)"};
+    for (size_t i=0;i<sizeof wrong/sizeof *wrong;i++)
+        passed&=source_answer_fixture(family,wrong[i],reflex,NULL,NULL,0)!=CK_ACCEPTED;
+    proof.source=wrong[0];
+    passed&=source_answer_fixture(family,valid,reflex,NULL,&proof,0)==CK_REJECTED;
+    refutation.result="true";
+    passed&=source_answer_fixture(family,falsehood,model,NULL,&refutation,0)==CK_REJECTED;
+    const char *reordered="(P\\subseteq S\\land \\forall x\\in S\\ (x\\in P))\\implies \\forall y\\in S\\ (y\\in P)";
+    passed&=source_answer_fixture(family,reordered,model,NULL,NULL,0)==CK_REJECTED;
+    if (!passed) puts("First-order source, result, scope or budget binding failed");
+    return !passed;
 }
 
 #undef REFLEX_HEAD
@@ -231249,6 +231324,7 @@ static const Test tests[] = {
     {"checker/test_quantile_risk", CHECKER_ONLY, IN_CHECKER(test_quantile_risk)},
     {"checker/test_recurrence_certificates", CHECKER_ONLY, IN_CHECKER(test_recurrence_certificates)},
     {"checker/test_saturation", CHECKER_ONLY, IN_CHECKER(test_saturation)},
+    {"checker/test_first_order_source_certificates", CHECKER_ONLY, IN_CHECKER(test_first_order_source_certificates)},
     {"checker/test_saturation_steps", CHECKER_ONLY, IN_CHECKER(test_saturation_steps)},
     {"checker/test_signs", CHECKER_ONLY, IN_CHECKER(test_signs)},
     {"checker/test_integer_class_certificates", CHECKER_ONLY, IN_CHECKER(test_integer_class_certificates)},
@@ -231594,6 +231670,7 @@ static const Test tests[] = {
     {"first_order_logic/test_number_kinds", WITH_ENGINE, IN_ENGINE(test_number_kinds)},
     {"first_order_logic/test_saturation_repeatable", WITH_ENGINE, IN_ENGINE(test_saturation_repeatable)},
     {"first_order_logic/test_flat_clauses", WITH_ENGINE, IN_ENGINE(test_flat_clauses)},
+    {"first_order_logic/test_first_order_sources", WITH_ENGINE, IN_ENGINE(test_first_order_sources)},
     {"first_order_logic/test_first_order_without_small_models", WITH_ENGINE, IN_ENGINE(test_first_order_without_small_models)},
     {"first_order_logic/test_instance_budget", WITH_ENGINE, IN_ENGINE(test_instance_budget)},
     {"first_order_logic/test_second_round", WITH_ENGINE, IN_ENGINE(test_second_round)},

@@ -1074,6 +1074,7 @@
  *    9. Definito per ogni n
  *   10. Enunciati sugli insiemi
  *   11. Insiemi qualsiasi: modelli finiti e dimostrazioni per assurdo
+ *       11n. Legame con la sorgente del primo ordine
  *   66. La clausificazione piatta (dentro l'11, prima della lettura dei
  *       certificati)
  *   12. Tabelle dei segni (12g-2: gli estremi scritti con i radicali, con il
@@ -7877,10 +7878,324 @@ static void ck_structure_clear(void) {
     ck_bound_count = 0;
 }
 
+/* 11n. LEGAME CON LA SORGENTE DEL PRIMO ORDINE
+ *
+ * Si rileggono gli insiemi semplici e le firme da dichiarazioni esplicite.
+ * Una dichiarazione vera nel contesto fissa soltanto la firma, perciò
+ * nell'albero della condizione diventa vero. La non vacuità è invece una
+ * condizione: esiste un elemento uguale a se stesso. Con indici di De
+ * Bruijn si confrontano domini e legami senza dipendere dai nomi delle
+ * variabili del certificato. Il resto usa le regole del capitolo 11.
+ * Quantificatori su parti, definizioni e notazioni di insiemi composti
+ * sono fuori da questo formato; conservano il contratto storico. */
+
+#define CK_FO_NAME 12
+
+/* Stato del lettore: coda del testo, firme e insiemi confermati nella
+ * sorgente, pila dei legami in vista e limite della profondità. Gli
+ * elenchi appartengono all'arena; i nomi delle celle sono terminati. */
+typedef struct {
+    const char *at;
+    unsigned char *symbols, *sorts;
+    struct { char name[CK_FO_NAME]; int sort; } binding[CK_MAX_DEPTH];
+    int bound, depth;
+} CkFoReader;
+
+/* Scarta soltanto i comandi tipografici neutri della notazione. */
+static void ck_fo_space(CkFoReader *r) {
+    static const char *const style[]={"\\displaystyle","\\textstyle","\\qquad","\\quad","\\limits","\\ ","\\,","\\!","\\;","\\:"};
+    for (;;) {
+        while (isspace((unsigned char)*r->at)) r->at++;
+        size_t length=0;
+        for (size_t i=0;i<sizeof style/sizeof *style;i++) {
+            size_t n=strlen(style[i]);
+            if (!strncmp(r->at,style[i],n) && (!isalpha((unsigned char)style[i][n-1]) || !isalpha((unsigned char)r->at[n]))) {
+                length=n;
+                break;
+            }
+        }
+        if (!length) return;
+        r->at+=length;
+    }
+}
+
+/* Riconosce un segno o un comando intero, senza leggere prefissi.
+ * left e right qualificano soltanto la rispettiva parentesi. */
+static int ck_fo_take(CkFoReader *r,const char *word) {
+    ck_fo_space(r);
+    if (*word=='(' || *word==')') {
+        const char *modifier=*word=='('?"\\left":"\\right";
+        const char *p=r->at;
+        size_t length=strlen(modifier);
+        if (!strncmp(p,modifier,length) && !isalpha((unsigned char)p[length])) {
+            p+=length;
+            while (isspace((unsigned char)*p)) p++;
+            if (*p!=*word) return 0;
+            r->at=p+1;
+            return 1;
+        }
+    }
+    size_t n=strlen(word);
+    if (strncmp(r->at,word,n) || (word[0]=='\\' && isalpha((unsigned char)word[n-1]) && isalpha((unsigned char)r->at[n]))) return 0;
+    r->at+=n;
+    return 1;
+}
+
+/* Legge un nome letterale, con l'eventuale pedice decimale. Restituisce
+ * la stessa etichetta della firma, con il pedice normalizzato. */
+static int ck_fo_name(CkFoReader *r,char name[CK_FO_NAME]) {
+    ck_fo_space(r);
+    if (!isalpha((unsigned char)*r->at)) return 0;
+    name[0]=*r->at++;
+    name[1]=0;
+    if (!ck_fo_take(r,"_")) return 1;
+    int braces=ck_fo_take(r,"{"), value=0;
+    ck_fo_space(r);
+    if (!isdigit((unsigned char)*r->at)) return 0;
+    do {
+        int digit=*r->at++-'0';
+        if (value>(INT_MAX-digit)/10) return 0;
+        value=10*value+digit;
+    } while (braces && isdigit((unsigned char)*r->at));
+    if (braces && !ck_fo_take(r,"}")) return 0;
+    snprintf(name+1,CK_FO_NAME-1,"%d",value);
+    return 1;
+}
+
+/* Ritorna l'indice dell'insieme con nome maiuscolo e pedice positivo
+ * se presente. Un pedice zero è ammesso per elementi, non per insiemi. */
+static int ck_fo_sort_index(const char *name) {
+    return isupper((unsigned char)name[0]) && strcmp(name+1,"0")?ck_sort_of(name):-1;
+}
+
+/* Accetta solo un nome di insieme semplice elencato nella firma. */
+static int ck_fo_sort(CkFoReader *r,int *sort) {
+    char name[CK_FO_NAME];
+    if (!ck_fo_name(r,name)) return 0;
+    *sort=ck_fo_sort_index(name);
+    if (*sort<0) return 0;
+    r->sorts[*sort]=1;
+    return 1;
+}
+
+/* Ritorna il legame più interno, oppure -1 se il nome è libero. */
+static int ck_fo_bound(const CkFoReader *r,const char *name) {
+    for (int i=r->bound;i>0;i--)
+        if (!strcmp(r->binding[i-1].name,name)) return i-1;
+    return -1;
+}
+
+/* Legge un elemento legato o un'applicazione dichiarata con argomenti
+ * di tipo corretto. La profondità è quella del cammino, non dell'input. */
+static const CkNode *ck_fo_term(CkFoReader *r,int *sort,int depth) {
+    char name[CK_FO_NAME];
+    if (depth>=CK_MAX_DEPTH || !ck_fo_name(r,name)) return NULL;
+    int bound=ck_fo_bound(r,name);
+    if (bound>=0) {
+        *sort=r->binding[bound].sort;
+        return ck_make(CK_VAR,r->bound-1-bound,NULL,NULL);
+    }
+    int id=ck_symbol_of(name);
+    if (id<0 || !r->symbols[id] || ck_symbols[id].result==CK_BOOL) return NULL;
+    const CkSymbol *s=&ck_symbols[id];
+    const CkNode *argument[2]={NULL,NULL};
+    if (s->arity) {
+        if (!ck_fo_take(r,"(")) return NULL;
+        for (int i=0;i<s->arity;i++) {
+            int got;
+            if ((i && !ck_fo_take(r,",")) || !(argument[i]=ck_fo_term(r,&got,depth+1)) || got!=s->arg[i]) return NULL;
+        }
+        if (!ck_fo_take(r,")")) return NULL;
+    }
+    *sort=s->result;
+    return ck_make(CK_APP,id,argument[0],argument[1]);
+}
+
+static const CkNode *ck_fo_formula(CkFoReader *r,int precedence);
+
+/* Una foglia: dichiarazione, non vacuità, confronto o appartenenza. I
+ * marcatori CK_TRUE di dichiarazione sono ammessi solo tra i congiunti
+ * della premessa esterna; il controllo dei connettivi avviene a valle. */
+static const CkNode *ck_fo_atom(CkFoReader *r) {
+    const char *start=r->at;
+    char name[CK_FO_NAME];
+    if (ck_fo_name(r,name) && ck_fo_bound(r,name)<0) {
+        int predicate=ck_fo_take(r,"\\subseteq");
+        int function=!predicate && ck_fo_take(r,"\\colon");
+        int member=!predicate && !function && ck_fo_take(r,"\\in");
+        int signature[2],range=CK_BOOL,arity=0,id=ck_symbol_of(name);
+        if ((predicate || function || member) && id>=0 && ck_fo_sort(r,&signature[0])) {
+            arity=1;
+            if (!member && ck_fo_take(r,"\\times")) {
+                if (!ck_fo_sort(r,&signature[1])) return NULL;
+                arity=2;
+            }
+            if (function && (!(ck_fo_take(r,"\\to") || ck_fo_take(r,"\\rightarrow") || ck_fo_take(r,"\\longrightarrow")) ||
+                !ck_fo_sort(r,&range))) return NULL;
+            if (member) { range=signature[0]; arity=0; }
+            const CkSymbol *s=&ck_symbols[id];
+            if (r->symbols[id] || s->arity!=arity || s->result!=range) return NULL;
+            for (int i=0;i<arity;i++) if (s->arg[i]!=signature[i]) return NULL;
+            r->symbols[id]=1;
+            return ck_make(CK_TRUE,0,NULL,NULL);
+        }
+        int sort=ck_fo_sort_index(name);
+        if (sort>=0 && (ck_fo_take(r,"\\neq") || ck_fo_take(r,"\\ne"))) {
+            if (!ck_fo_take(r,"\\emptyset") && !ck_fo_take(r,"\\varnothing")) return NULL;
+            r->sorts[sort]=1;
+            const CkNode *x=ck_make(CK_VAR,0,NULL,NULL);
+            return ck_make(CK_EXISTS,sort,ck_make(CK_EQ,0,x,x),NULL);
+        }
+    }
+
+    r->at=start;
+    int pair=ck_fo_take(r,"("), actual[2];
+    const CkNode *a=ck_fo_term(r,&actual[0],0),*b=NULL;
+    if (!a) { r->at=start; return NULL; }
+    if (pair) {
+        if (!ck_fo_take(r,",") || !(b=ck_fo_term(r,&actual[1],0)) || !ck_fo_take(r,")")) { r->at=start; return NULL; }
+    }
+    int negative=ck_fo_take(r,"\\notin");
+    if (negative || ck_fo_take(r,"\\in")) {
+        if (!ck_fo_name(r,name)) return NULL;
+        int id=ck_symbol_of(name), arity=1+pair;
+        if (id<0 || !r->symbols[id] || ck_symbols[id].result!=CK_BOOL || ck_symbols[id].arity!=arity) return NULL;
+        for (int i=0;i<arity;i++) if (ck_symbols[id].arg[i]!=actual[i]) return NULL;
+        const CkNode *holds=ck_make(CK_EQ,0,ck_make(CK_APP,id,a,b),NULL);
+        return negative?ck_make(CK_NOT,0,holds,NULL):holds;
+    }
+    negative=ck_fo_take(r,"\\neq") || ck_fo_take(r,"\\ne");
+    int right;
+    if (pair || (!negative && !ck_fo_take(r,"=")) || !(b=ck_fo_term(r,&right,0)) || actual[0]!=right) {
+        r->at=start;
+        return NULL;
+    }
+    const CkNode *equal=ck_make(CK_EQ,0,a,b);
+    return negative?ck_make(CK_NOT,0,equal,NULL):equal;
+}
+
+/* Legge un atomo, un gruppo, una negazione o una catena di quantificatori.
+ * Un elenco di lettere col medesimo dominio si espande in ordine. */
+static const CkNode *ck_fo_unary(CkFoReader *r) {
+    if (++r->depth>=CK_MAX_DEPTH) { ck_unsupported("first-order source nesting budget exhausted"); return NULL; }
+    int every=ck_fo_take(r,"\\forall");
+    const CkNode *node=NULL;
+    if (every || ck_fo_take(r,"\\exists")) {
+        int start=r->bound, sort;
+        int okay=1;
+        do {
+            if (r->bound>=CK_MAX_DEPTH || !ck_fo_name(r,r->binding[r->bound].name) ||
+                ck_fo_bound(r,r->binding[r->bound].name)>=0 || ck_symbol_of(r->binding[r->bound].name)>=0) { okay=0; break; }
+            r->bound++;
+        } while (ck_fo_take(r,","));
+        if (okay && ck_fo_take(r,"\\in") && ck_fo_sort(r,&sort)) {
+            for (int i=start;i<r->bound;i++) r->binding[i].sort=sort;
+            node=ck_fo_unary(r);
+            if (node) for (int i=r->bound;i>start;i--) node=ck_make(every?CK_FORALL:CK_EXISTS,sort,node,NULL);
+        }
+        r->bound=start;
+    } else if (ck_fo_take(r,"\\lnot") || ck_fo_take(r,"\\neg")) {
+        const CkNode *inner=ck_fo_unary(r);
+        if (inner) node=ck_make(CK_NOT,0,inner,NULL);
+    } else {
+        const char *start=r->at;
+        node=ck_fo_atom(r);
+        if (!node) {
+            r->at=start;
+            if (ck_fo_take(r,"(")) {
+                node=ck_fo_formula(r,0);
+                if (!node || !ck_fo_take(r,")")) node=NULL;
+            }
+        }
+    }
+    r->depth--;
+    return node;
+}
+
+/* Accoppia una catena lunga a metà, consumando gli operandi da destra.
+ * remaining conta gli operandi della catena esterna ancora da leggere:
+ * una catena fra parentesi resta un solo operando. */
+static const CkNode *ck_fo_balance(const CkNode **chain,size_t *remaining,size_t count,CkKind kind) {
+    if (count==1) {
+        if ((*remaining)--==1) return *chain;
+        const CkNode *right=(*chain)->b;
+        *chain=(*chain)->a;
+        return right;
+    }
+    size_t left_count=(count+1)/2;
+    const CkNode *right=ck_fo_balance(chain,remaining,count-left_count,kind);
+    const CkNode *left=ck_fo_balance(chain,remaining,left_count,kind);
+    return ck_make(kind,0,left,right);
+}
+
+/* Ricostruisce le priorità della notazione. L'implicazione associa a
+ * destra; gli altri connettivi associano a sinistra. */
+static const CkNode *ck_fo_formula(CkFoReader *r,int precedence) {
+    if (++r->depth>=CK_MAX_DEPTH) { ck_unsupported("first-order source nesting budget exhausted"); return NULL; }
+    const CkNode *node=NULL;
+    if (precedence==4) {
+        node=ck_fo_unary(r);
+    } else {
+        static const CkKind kind[]={CK_IFF,CK_IMPLIES,CK_OR,CK_AND};
+        static const char *const word[]={"\\iff","\\implies","\\lor","\\land"};
+        static const char *const alias[]={"\\Leftrightarrow","\\Rightarrow","\\vee","\\wedge"};
+        size_t count=1;
+        node=ck_fo_formula(r,precedence+1);
+        while (node && (ck_fo_take(r,word[precedence]) || ck_fo_take(r,alias[precedence]))) {
+            const CkNode *right=ck_fo_formula(r,precedence+(precedence!=1));
+            node=right?ck_make(kind[precedence],0,node,right):NULL;
+            count++;
+        }
+        /* Il formato dei certificati divide a metà le liste di oltre
+         * 64 congiunti o disgiunti, senza cambiare la precedenza. */
+        if (node && precedence>=2 && count>64) {
+            size_t remaining=count;
+            node=ck_fo_balance(&node,&remaining,count,kind[precedence]);
+        }
+    }
+    r->depth--;
+    return node;
+}
+
+/* Ogni dichiarazione occupa una foglia della sola premessa congiuntiva.
+ * Limita anche la visita dell'albero per catene particolarmente lunghe. */
+static int ck_fo_scope(const CkNode *n,int allowed,int depth) {
+    if (!n) return 1;
+    if (depth>=CK_MAX_DEPTH) { ck_unsupported("first-order source nesting budget exhausted"); return 0; }
+    if (n->kind==CK_TRUE) return allowed;
+    int premise=allowed && n->kind==CK_AND;
+    return ck_fo_scope(n->a,premise,depth+1) && ck_fo_scope(n->b,premise,depth+1);
+}
+
+/* Confronta la condizione riletta e tutta la firma prima di verificare le
+ * clausole o il modello. Se il lettore non copre la sorgente, il formato
+ * non può promuovere la prova interna a prova dell'enunciato originale. */
+static int ck_fo_source(const char *source,const CkNode *statement) {
+    CkFoReader r={.at=source};
+    for (int i=0;i<ck_sort_count;i++)
+        if (ck_sorts[i].kind || ck_symbol_of(ck_sorts[i].name)>=0) return 0;
+    r.symbols=ck_alloc((size_t)ck_declared+1);
+    r.sorts=ck_alloc((size_t)ck_sort_count+1);
+    if (ck_status!=CK_ACCEPTED) return 0;
+    memset(r.symbols,0,(size_t)ck_declared+1);
+    memset(r.sorts,0,(size_t)ck_sort_count+1);
+    const CkNode *node=ck_fo_formula(&r,0);
+    ck_fo_space(&r);
+    if (!node || *r.at || ck_status!=CK_ACCEPTED) return 0;
+    int scoped=node->kind==CK_IMPLIES?ck_fo_scope(node->a,1,0) && ck_fo_scope(node->b,0,0):ck_fo_scope(node,0,0);
+    if (!scoped) return 0;
+    if (!ck_same(node,statement)) { ck_reject("the first-order source binds a different statement"); return 0; }
+    for (int i=0;i<ck_declared;i++) if (!r.symbols[i]) { ck_reject("a certificate symbol lacks a source declaration"); return 0; }
+    for (int i=0;i<ck_sort_count;i++) if (!r.sorts[i]) { ck_reject("a certificate sort is absent from the source"); return 0; }
+    return 1;
+}
+
 /* Legge e controlla un certificato su insiemi qualsiasi, dalla riga dopo
  * l'intestazione fino a "end" compreso. kind è 0 per counterexample (11a),
- * 1 per example (11b), 2 per structure (11c), 3 per saturation (11m). */
-static void ck_check_structure(int kind) {
+ * 1 per example (11b), 2 per structure (11c), 3 per saturation (11m).
+ * Se source è presente, verifica prima la corrispondenza indipendente
+ * con la firma e la condizione lette (11n). */
+static void ck_check_structure(int kind,const char *source) {
     const CkNode *laws[CK_MAX_AXIOMS];
     const CkNode *statement = NULL;
     int cases = 0, axioms = 0;
@@ -7939,6 +8254,10 @@ static void ck_check_structure(int kind) {
         } else if (!statement && ck_word("statement")) {
             statement = ck_read_condition();
             ck_declared = ck_symbol_count;
+            if (source && ck_status==CK_ACCEPTED && !ck_fo_source(source,statement)) {
+                ck_unsupported("the source is outside the first-order certificate grammar");
+                return;
+            }
             /* Solo il vecchio formato structure enumera vuoto/non vuoto
              * con maschere unsigned. Non limita i modelli ne saturation,
              * che verificano anche piu tipi. Un conteggio non rappresentabile
@@ -35032,7 +35351,7 @@ static void ck_read_certificate(CkCertificate *cert) {
     for (int kind = 0; kind < 4; kind++)
         if (ck_word(structures[kind])) {
             cert->checked = 1;
-            ck_check_structure(kind);
+            ck_check_structure(kind,NULL);
             return;
         }
 
@@ -112386,6 +112705,31 @@ done:
     return status;
 }
 
+/* Involucro della sorgente per una dimostrazione o un controesempio
+ * del primo ordine. Il tipo del figlio determina il valore di verità. */
+static CkAnswer ck_first_order_source(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    char *source=NULL;
+    if (!ck_word("certificate") || !ck_word("first-order-source") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&work)) ||
+        !ck_word("proof")) {
+        ck_reject("malformed source-bound first-order certificate");
+    } else {
+        int kind=ck_word("saturation")?3:ck_word("structure")?2:ck_word("counterexample")?0:-1;
+        if (kind<0 || !ck_tr_line()) ck_reject("unsupported proof kind in a first-order source envelope");
+        else {
+            ck_eval_limit=(long long)work.left;
+            ck_check_structure(kind,source);
+            if (ck_status==CK_ACCEPTED && !ck_tr_line()) ck_reject("text after the first-order end marker");
+            ck_expect_theorem(expected,source,kind?"true":"false");
+        }
+    }
+    *text=ck_cursor; *why=ck_reason;
+    CkAnswer result=ck_status;
+    free(source); ck_finish(); return result;
+}
+
 /* Controlla il teorema richiesto se il chiamante lo specifica. Le prove
  * interne dei figli mantengono il proprio contratto: l'aspettativa si
  * applica soltanto alla conclusione esterna. */
@@ -112415,6 +112759,8 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
         return ck_integer_set_widening(text, why, steps, expected);
     if (!strncmp(start,"certificate boolean-cover",25) && isspace((unsigned char)start[25])) return ck_boolean_cover(text,why,steps,expected);
     if (!strncmp(start,"certificate fourier-bilinear",28) && isspace((unsigned char)start[28])) return ck_bf_check(text,why,steps,expected);
+    if (!strncmp(start,"certificate first-order-source",30) && isspace((unsigned char)start[30]))
+        return ck_first_order_source(text,why,steps,expected);
     if (!strncmp(start,"certificate floor-cells",23) && isspace((unsigned char)start[23])) return ck_floor_cells(text,why,steps,expected);
     if (!strncmp(start,"certificate geometry-incidence-angles",37) && isspace((unsigned char)start[37]))
         return ck_geometry_incidence_angles(text,why,steps,expected);

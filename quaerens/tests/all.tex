@@ -13223,6 +13223,19 @@ Every statement below is false: each is a statement of \texttt{first\_order\_fla
 \item $\displaystyle (f \colon S \to S \land a \in S \land b \in S \land \forall x \in S\ (f(x) = a \lor f(x) = b)) \implies f(a) = b$
 \end{enumerate}
 
+% FILE: first_order_sources
+\subsection{Source-bound first-order statements}
+The first four statements have proofs. The last three have countermodels, including the empty-set model. The same checker contract preserves types, both argument positions of a relation, and the original quantifier order.
+\begin{enumerate}
+\item $\displaystyle (P \subseteq S \land Q \subseteq S \land a \in S \land a \in P \land \forall x \in S\ (x \notin P \lor x \in Q)) \implies a \in Q$
+\item $\displaystyle (f_{2} \colon S \times T \to S \land a \in S \land b \in T \land f_{2}(a,b)=a) \implies f_{2}(a,b)=a$
+\item $\displaystyle (S \neq \emptyset \land P \subseteq S \land \forall x\in S\ (x\notin P)) \implies \exists x\in S\ (x\notin P)$
+\item $\displaystyle (R\subseteq S\times T \land a\in S \land b\in T \land \forall x\in S\ \forall y\in T\ ((x,y)\in R)) \implies (a,b)\in R$
+\item $\displaystyle (S \neq \emptyset \land P \subseteq S \land \forall x\in S\ (x\notin P)) \implies \exists x\in S\ (x\in P)$
+\item $\displaystyle (P \subseteq S \land \forall x\in S\ (x\in P)) \implies \exists x\in S\ (x\in P)$
+\item $\displaystyle \forall x,y\in S\ (x=y)$
+\end{enumerate}
+
 % FILE: first_order_without_small_models
 \subsection{Instances of the hypotheses where the small models cannot all be tried: two problems of TPTP (2)}
 Two theorems of the TPTP library (version 10.0.0), translated into the formal notation by the TPTP benchmark of December 2026, which reads the translation back and compares it with the original tree: item 1 is MGT071+1 (an interval conflict implies no joint witness), item 2 is SEU341+1 (a problem of the MPTP bushy set). Their many parts and relations make the models with one element for each set too many to try.
