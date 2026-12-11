@@ -1583,7 +1583,7 @@ struct PlItem {
     PlColor color;  /* il colore del tratto; per una banda, quello di cui è la tinta */
     double width;   /* PL_MARKER: raggio; PL_LINE, PL_HLINE, PL_VLINE: spessore. In punti. */
     int dashed;     /* PL_HLINE, PL_VLINE: 1 tratteggiata, 0 continua */
-    int filled;     /* PL_MARKER: 1 pieno, 0 vuoto (interno bianco) */
+    int filled;     /* PL_MARKER: 1 pieno. PL_TEXT: 1 per riquadro a fondo bianco. */
     double a, b;    /* PL_HLINE: y = a. PL_VLINE: x = a. PL_SPAN: da x = a a x = b. PL_MARKER e PL_TEXT: il punto (a, b) */
     double *x, *y;  /* PL_LINE: le coordinate dei punti; copie possedute */
     int count;      /* PL_LINE: quanti punti */
@@ -1792,14 +1792,26 @@ static PlItem *pl_add_item(PlAxes *axes, PlKind kind, PlColor color) {
     return item;
 }
 
-/* Centra il testo alla coordinata (x,y) del pannello. Il pannello ne
- * possiede una copia e segnala eventuali errori di memoria al salvataggio. */
-void pl_text(PlAxes *axes, double x, double y, const char *text) {
-    PlItem *item = pl_add_item(axes, PL_TEXT, PL_BLACK);
+/* Copia una scritta centrata in (x,y), con eventuale riquadro di colore
+ * color. Come per gli altri elementi un errore invalida la figura. */
+static void pl_add_text(PlAxes *axes, double x, double y, const char *text, int boxed, PlColor color) {
+    PlItem *item = pl_add_item(axes, PL_TEXT, color);
     if (!item) return;
     item->a = x;
     item->b = y;
+    item->filled = boxed;
     item->label = pl_copy_text(axes->figure, text);
+}
+
+/* Centra il testo alla coordinata (x,y) del pannello. */
+void pl_text(PlAxes *axes, double x, double y, const char *text) {
+    pl_add_text(axes, x, y, text, 0, PL_BLACK);
+}
+
+/* Centra la scritta su un fondo bianco contornato in color. Il riquadro
+ * si misura in punti tipografici secondo la larghezza della scritta. */
+void pl_boxed_text(PlAxes *axes, double x, double y, const char *text, PlColor color) {
+    pl_add_text(axes, x, y, text, 1, color);
 }
 
 /* Disegna la spezzata che passa per i count punti (x[i], y[i]), con un
@@ -2602,6 +2614,27 @@ static void pl_draw_legend(PlDrawing *draw, const PlAxes *axes, const PlFrame *f
     }
 }
 
+/* Copre le linee sotto l'etichetta con un fondo bianco dimensionato al
+ * testo, centrato in (x,y) sulla pagina. */
+static void pl_draw_boxed_text(PlDrawing *draw, double x, double y, const PlItem *item) {
+    double width = pl_text_width(item->label, PL_LABEL_SIZE) + 10;
+    double height = PL_LABEL_SIZE + 7;
+    double left = x - width/2, bottom = y - height/2;
+    PlPdf *pdf = draw->pdf;
+    if (pdf) {
+        pl_put(pdf, "q\n");
+        pl_put_color(pdf, item->color, 0, "rg");
+        pl_put_stroke(pdf, item->color, 1, 0);
+        pl_put(pdf, "%.2f %.2f %.2f %.2f re B\nQ\n", left, bottom, width, height);
+    } else {
+        pl_svg_rect(draw, left, bottom, width, height);
+        pl_svg_color(draw->svg, "fill", item->color, 0);
+        pl_svg_stroke(draw->svg, item->color, 1, 0);
+        fputs("/>\n", draw->svg);
+    }
+    pl_put_text(draw, x, y - PL_LABEL_SIZE*PL_CAP_HEIGHT/2, PL_LABEL_SIZE, 0.5, item->label);
+}
+
 /* Disegna il pannello axes nella cornice frame, le cui scale devono avere
  * già i limiti. Gli strati da 7a a 7d sono descritti in testa al capitolo. */
 static void pl_draw_axes(PlDrawing *draw, const PlAxes *axes, const PlFrame *frame) {
@@ -2671,8 +2704,10 @@ static void pl_draw_axes(PlDrawing *draw, const PlAxes *axes, const PlFrame *fra
     /* 7c. Un cerchio riempito e bordato: l'interno del colore del bordo se
      * il marcatore è pieno, bianco se è vuoto. */
     for (const PlItem *item = axes->first; item; item = item->next) {
-        if (item->kind == PL_TEXT && pl_is_finite(item->a) && pl_is_finite(item->b)) {
-            pl_put_text(draw, pl_map(across, item->a), pl_map(up, item->b), PL_LABEL_SIZE, 0.5, item->label);
+        if (item->kind == PL_TEXT && pl_is_finite(item->a) && pl_is_finite(item->b) && item->label) {
+            double x = pl_map(across, item->a), y = pl_map(up, item->b);
+            if (item->filled) pl_draw_boxed_text(draw, x, y, item);
+            else pl_put_text(draw, x, y, PL_LABEL_SIZE, 0.5, item->label);
         }
         if (item->kind != PL_MARKER) continue;
         double x = pl_map(across, item->a), y = pl_map(up, item->b);
@@ -230520,8 +230555,80 @@ static long long integer_missing_divisor(LaWork *work,const IntegerDivisorQuery 
     }
 }
 
+/* Mostra la divisibilità tra i divisori positivi del modulo già fattorizzato
+ * e controllato. Per unicità della scomposizione, un divisore corrisponde
+ * alla sua tupla di esponenti. Un elemento copre un altro esattamente quando
+ * un solo esponente aumenta di uno: un aumento maggiore lascerebbe un
+ * divisore intermedio. I livelli sono le somme degli esponenti. */
+static void integer_divisor_figure(const IntegerFactors *factors, long long magnitude) {
+    enum { max_nodes = 24, max_rank = 10 };
+    if (factors->count > max_rank) return;
+    long long value[max_nodes] = {1};
+    int rank[max_nodes] = {0}, stride[max_rank], radix[max_rank];
+    int count = 1, axes_count = 0;
+    for (size_t first = 0; first < factors->count;) {
+        size_t next = first + 1;
+        long long prime = factors->value[first];
+        while (next < factors->count && factors->value[next] == prime) next++;
+        int base = (int)(next - first) + 1;
+        if (count > max_nodes/base) return;
+        stride[axes_count] = count;
+        radix[axes_count++] = base;
+        for (int i = count; i < count*base; i++) {
+            value[i] = value[i-count]*prime;
+            rank[i] = rank[i-count]+1;
+        }
+        count *= base;
+        first = next;
+    }
+
+    /* Misuriamo ogni riga prima di aprire la pagina. La stima conservativa
+     * riserva lo spazio delle cifre, dei riquadri e del distacco tra essi. */
+    int widths[max_rank+1] = {0}, label_width[max_nodes];
+    char labels[max_nodes][32];
+    for (int i = 0; i < count; i++) {
+        int digits = snprintf(labels[i], sizeof labels[i], "%lld", value[i]);
+        label_width[i] = digits < 6 ? 52 : 6*digits + 20;
+        widths[rank[i]] += label_width[i];
+    }
+    int cursor[max_rank+1] = {0};
+    for (int i = 0; i <= (int)factors->count; i++) {
+        if (widths[i] > 315) return;
+        cursor[i] = 160 - widths[i]/2;
+    }
+    double x[max_nodes];
+    for (int i = 0; i < count; i++) {
+        x[i] = cursor[rank[i]] + label_width[i]/2.0;
+        cursor[rank[i]] += label_width[i];
+    }
+    SolutionPage *page = solution_pdf_page(5.5, 1.65 + 0.35*factors->count);
+    if (!page) return;
+    char title[80];
+    snprintf(title, sizeof title, "Divisibility among the positive divisors of %lld", magnitude);
+    pl_suptitle(page->plot, title);
+    PlAxes *axes = pl_add_axes(page->plot, 1);
+    pl_set_axis_off(axes);
+    pl_set_xlim(axes, 0, 320);
+    pl_set_ylim(axes, -0.75, (double)factors->count + 0.75);
+
+    /* L'indice conta le tuple a basi miste. Aggiungere lo stride senza
+     * riporto incrementa esattamente la cifra del primo corrispondente. */
+    for (int i = 0; i < count; i++) for (int j = 0; j < axes_count; j++) {
+        if (i/stride[j]%radix[j] == radix[j]-1) continue;
+        int to = i + stride[j];
+        double line_x[] = {x[i], x[to]}, line_y[] = {rank[i], rank[to]};
+        pl_plot(axes, line_x, line_y, 2, PL_BLUE, 1.4, NULL);
+    }
+    for (int i = 0; i < count; i++)
+        pl_boxed_text(axes, x[i], rank[i], labels[i], i == 0 || i == count-1 ? PL_BLUE : PL_GRAY);
+    snprintf(page->caption, sizeof page->caption,
+             "The Hasse diagram of the positive divisors. Each upward edge multiplies by one prime. "
+             "Divisibility is read by following upward paths.");
+}
+
 /* Consegna un prodotto completo o un verdetto sul quantificatore solo
- * dopo il controllo autonomo di sorgente, fattori e risposta. */
+ * dopo il controllo autonomo di sorgente, fattori e risposta. I fattori
+ * accettati possono anche alimentare il diagramma delle coperture. */
 static int prove_integer_factors(const char *source,Verdict *verdict) {
     IntegerDivisorQuery q={0};
     if (!integer_divisor_query(source,&q)) return 0;
@@ -230580,6 +230687,8 @@ static int prove_integer_factors(const char *source,Verdict *verdict) {
     }
 done:
     if (!qa_work(work.operations)) *verdict=(Verdict){.outcome=NOT_PROVED,.reason="integer factorization exhausted the search budget"};
+    if (verdict->certificate && figures_wanted && proof_figures_wanted && q.guard && !missing)
+        integer_divisor_figure(&factors, magnitude);
     return 1;
 }
 

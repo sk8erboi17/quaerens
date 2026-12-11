@@ -11,7 +11,7 @@ results or executions. New proof figures are included by `--proofs`.
 | Exponentials, logarithms, powers, roots and trigonometry | Supported univariate comparisons use the same sign plots. Checked periodic solutions can use the unit circle and exact angular bounds. | Explicit domain and transformation figures beyond the existing plots. |
 | Calculus and real analysis | Function studies show the checked curve, critical points and sign intervals. | Illustrations specific to limits, derivatives of general expressions, integration, and convergence for series. |
 | Induction and recurrences | Initial values appear in some worked induction figures. | Recurrence transitions, bounds and long-term behavior. |
-| Number theory and arithmetic | Some verified congruence solutions are drawn on a number line using their residue classes. | Proof figures for divisibility, prime factors, Diophantine equations and integer projections. |
+| Number theory and arithmetic | Residue classes on a number line for supported verified congruence solutions. Small positive divisor lattices use Hasse diagrams computed from the independently certified prime exponents of the input magnitude. | Larger divisor lattices, Diophantine equations and integer projections. |
 | Linear algebra and matrices | — | Exact elimination steps, rank, kernels, maps and decompositions. |
 | Fourier analysis | — | Certified coefficient and frequency relationships. |
 | Differential equations and fixed points | — | Solution branches, initial conditions, equilibria and stability. |

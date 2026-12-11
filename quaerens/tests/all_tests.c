@@ -859,7 +859,7 @@
  *       27.3b test_integer_gcd_semantic
  *       27.3b-3 test_modular_sequences
  *       27.3b-2 test_integer_affine_lattices
- *       27.3b-1 test_integer_prime_factors
+ *       27.3b-1 test_integer_prime_factors, test_integer_divisor_figures
  *       27.3c test_piecewise_semantic_solutions
  *       27.3d test_arithmetic_discrete_extensions
  *       27.3e test_arithmetic_budgeted_operations
@@ -227456,6 +227456,40 @@ static int test_integer_prime_factors(void) {
     return failures!=before;
 }
 
+/* Il primo diagramma deve avere proprio i sei divisori e soltanto gli
+ * archi di copertura. Una refutazione e un caso senza fattori non aprono
+ * una pagina, e il limite di disegno non cambia il risultato aritmetico. */
+static int test_integer_divisor_figures(void) {
+    int before = failures;
+    char program[] = "quaerens", input[] = "tests/integers/integer_divisor_figures.tex";
+    char option[] = "--proofs", tex[] = "divisors.tex", repeated[] = "repeat.tex";
+    if (!place_data(input)) return 1;
+    char *args[] = {program, option, tex, input};
+    char *repeat[] = {program, option, repeated, input};
+    check(mathresearcher_main(4, args) == 1 && mathresearcher_main(4, repeat) == 1,
+          "the rejected cases preserve the CLI status with figure output");
+    char *pdf = read_file("divisors-plots.pdf"), *other = read_file("repeat-plots.pdf"), *doc = read_file(tex);
+    check(pdf && other && !strcmp(pdf, other), "the native divisor diagrams are deterministic");
+    check(pdf && count(pdf, "/Type /Page /Parent") == 2 && doc && count(doc, "\\includegraphics") == 2,
+          "verified complete and drawable divisor sets each get an included page");
+    char *first = pdf ? strstr(pdf, "Divisibility among the positive divisors of 12)") : NULL;
+    char *end = first ? strstr(first, "endstream") : NULL;
+    check(end != NULL, "the first graph uses the magnitude of the signed integer");
+    if (end) {
+        *end = 0;
+        const char *labels[] = {"(1)", "(2)", "(3)", "(4)", "(6)", "(12)"};
+        for (size_t i = 0; i < sizeof labels / sizeof *labels; i++)
+            check(count(first, labels[i]) == 1, "each divisor appears exactly once");
+        check(count(first, "1.40 w") == 7, "the lattice of divisors of twelve has exactly seven covers");
+        *end = 'e';
+    }
+    const char *single = pdf ? strstr(pdf, "Divisibility among the positive divisors of 1)") : NULL;
+    check(single && count(single, "(1)") == 1 && !strstr(single, "1.40 w"),
+          "the unit diagram has one vertex and no edges");
+    free(pdf); free(other); free(doc);
+    return failures != before;
+}
+
 /* 27.3b-3. Si confrontano i verdetti dal normale ingresso. Un riscontro
  * diretto anche della nuova regola copre le formule per cui l'induzione
  * aveva già una dimostrazione indipendente. */
@@ -229487,6 +229521,7 @@ static const Test tests[] = {
     {"arithmetic/test_integer_affine_lattices", WITH_ENGINE, IN_ENGINE(test_integer_affine_lattices)},
     {"arithmetic/test_modular_sequences", WITH_ENGINE, IN_ENGINE(test_modular_sequences)},
     {"arithmetic/test_integer_prime_factors", WITH_ENGINE, IN_ENGINE(test_integer_prime_factors)},
+    {"arithmetic/test_integer_divisor_figures", WITH_ENGINE, IN_ENGINE(test_integer_divisor_figures)},
     {"arithmetic/test_integer_gcd_semantic", WITH_ENGINE, IN_ENGINE(test_integer_gcd_semantic)},
     {"arithmetic/test_discrete_extensions", WITH_ENGINE, IN_ENGINE(test_arithmetic_discrete_extensions)},
     {"arithmetic/test_budgeted_operations", WITH_ENGINE, IN_ENGINE(test_arithmetic_budgeted_operations)},
