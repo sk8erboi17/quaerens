@@ -11758,6 +11758,36 @@ convention remains unchanged: a comparison with an undefined operand is false,
 and its external negation can therefore be true. Missing domains, unbound
 variables and altered coefficients cannot establish a positive log identity.
 
+### Univariate complex polynomial solution sets
+
+```latex
+\{z\in\mathbb{C}\mid z^{2}+1=0\}
+\{w\in\mathbb{C}\mid w^{3}=1\}
+\{w\in\mathbb{C}\mid (1+\mathrm{i})w=2\}
+\{z\in\mathbb{C}\mid (z^{2}+1)^{3}=0\}
+```
+
+The binder names a single complex variable. Both sides must be polynomials
+with Gaussian rational coefficients $a+bi$, where $a,b\in\mathbb{Q}$.
+Write the imaginary unit as `i` or `\mathrm{i}`. The bare letter `i` is
+reserved in these requests. A defined constant denominator is allowed.
+A variable denominator with a zero in the plane stays outside this
+method even when the fraction cancels. Functions of the variable such
+as its modulus or conjugate, and comparisons other than equality, are
+outside this polynomial method.
+
+An identically zero difference gives `\mathbb{C}`. A nonzero constant
+gives `\varnothing`. For positive degree the answer lists each distinct
+root once. An entry `\operatorname{RootDisc}_{(c,r)}P(x)` denotes the
+unique root of the written polynomial in the open complex disc with
+center `c` and radius `r`. A `Root` entry with real bounds denotes the
+unique real root in the indicated open interval. Exact Gaussian rational
+roots can be written directly. The `complex-polynomial-solutions`
+certificate rereads the source and the whole answer, checks the root
+regions and multiplicities, and checks that their total is the degree
+of the polynomial difference. An incomplete isolation yields
+`NOT PROVED`.
+
 ### Plane polynomial systems over the reals and integers
 
 ```latex

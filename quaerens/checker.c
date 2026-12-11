@@ -224,6 +224,10 @@
  * integer-factors (28aa-1) rilegge la sorgente e dimostra una scomposizione
  * completa in primi con il segno, o la verità o falsità di un universale
  * sui divisori positivi secondo il prodotto e le prove di ordine.
+ * complex-polynomial-solutions (230c) verifica che l'insieme scritto
+ * contenga tutte e sole le radici complesse dell'equazione sorgente fra
+ * polinomi definiti su tutto C, con coefficienti razionali gaussiani.
+ * Per un insieme finito verifica anche le molteplicita' delle radici.
  * Un certificato integer-cases (20m) decide un universale sugli interi
  * con guardia polinomiale: ricalcola tutti i casi finiti, verifica la coda
  * con una induzione definita e senza ipotesi, oppure verifica un controesempio,
@@ -1039,7 +1043,8 @@
  *  252. Estremi polinomiali su intervalli chiusi
  *  253. Integrali di |P| mediante tutte le celle di Sturm
  *  230. Polinomi dinamici: identita' complete, guardie e irriducibilita'
- *       con Eisenstein o enumerazione finita di Mignotte
+ *       con Eisenstein o enumerazione finita di Mignotte; copertura delle
+ *       radici di equazioni complesse (230c)
  *  231. Espansione multivariata: legami espliciti e codifica iniettiva
  *       scelta dopo la lettura sia della sorgente sia della risposta
  *  232. Partizione affine con un numero dinamico di valori assoluti
@@ -62406,9 +62411,11 @@ static int ck_la_primary_inner(CkLaSource *s, CkLaTerm *out) {
         if(ck_z_capture)out->syntax=ck_z_expr(1,NULL,NULL,ck_la_zero(),s->bindings->symbolic_names?s->bindings->symbolic_names[k]:s->bindings->name[k],0);
         return ck_status == CK_ACCEPTED;
     }
-    if (*s->at == 'i' && s->domain.kind == 'C') {
+    if (s->domain.kind == 'C' &&
+        (*s->at == 'i' || (s->bindings && s->bindings->symbolic_names && ck_la_take(s,"\\mathrm")))) {
         if (s->bindings && s->bindings->imaginary) *s->bindings->imaginary = 1;
-        s->at++;
+        if (*s->at == 'i') s->at++;
+        else if (!ck_la_expect(s,"{") || !ck_la_expect(s,"i") || !ck_la_expect(s,"}")) return 0;
         *out = (CkLaTerm){.value={ck_num_int(0),ck_num_int(1)}};
         if(ck_z_capture)out->syntax=ck_z_expr(0,NULL,NULL,out->value,0,0);
         return 1;
@@ -62449,6 +62456,8 @@ static int ck_la_starts_factor(CkLaSource *s) {
     if(s->bindings&&ck_la_command_at(s->at,"\\delta"))return 1;
     if(ck_aa_reading && !ck_aa_inside && ck_aa_bar_length(s,1))return 1;
     if(ck_sl_log_reading && ck_la_command_at(s->at,"\\ln"))return 1;
+    if (s->domain.kind == 'C' && s->bindings && s->bindings->symbolic_names &&
+        ck_la_command_at(s->at,"\\mathrm")) return 1;
     return isdigit((unsigned char)*s->at) || isalpha((unsigned char)*s->at) || ck_la_parenthesis_length(s, 1) ||
         ck_la_command_at(s->at, "\\frac") || ck_la_command_at(s->at, "\\dfrac") || ck_la_command_at(s->at, "\\tfrac");
 }
@@ -90950,13 +90959,20 @@ done:
 /* Espansione strutturale indipendente: non usa i testimoni per interpretare
  * la sorgente. Ogni denominatore viene aggiunto alla guardia prima di
  * invertire e prima di osservare un fattore o un esponente nullo. */
-static int ck_dpo_rational(CkLaWork *w,const CkZExpr *e,int letter,int *seen,CkDpoRational *out) {
+static int ck_dpo_rational_in(CkLaWork *w,CkLaDomain domain,const CkZExpr *e,
+                               int letter,int *seen,int depth,CkDpoRational *out) {
     CkDpoRational a={0},b={0}; CkLasPolynomial left={0},right={0},next={0}; int okay=0;
-    CkLaDomain domain={'Q',0};
     if (!e || !ck_la_spend(w,1)) return 0;
+    /* Anche una catena di somme senza parentesi cresce in profondita'. */
+    if (domain.kind=='C' && depth>CK_N_DEPTH) {
+        ck_unsupported("the complex polynomial syntax tree exceeds the checking depth budget");
+        return 0;
+    }
     if (!ck_las_poly_number(w,domain,ck_la_one(),&out->d) || !ck_las_poly_number(w,domain,ck_la_one(),&out->g)) goto done;
     if (e->kind==0) {
-        if (!ck_num_is_zero(e->number.im)) { ck_reject("a dynamic polynomial coefficient is not rational"); goto done; }
+        if (domain.kind!='C' && !ck_num_is_zero(e->number.im)) {
+            ck_reject("a dynamic polynomial coefficient is outside its field"); goto done;
+        }
         okay=ck_las_poly_number(w,domain,e->number,&out->n); goto done;
     }
     if (e->kind==1) {
@@ -90966,7 +90982,7 @@ static int ck_dpo_rational(CkLaWork *w,const CkZExpr *e,int letter,int *seen,CkD
         out->n.coefficient[1]=ck_la_one(); okay=1; goto done;
     }
     if (e->kind<2 || e->kind>6) { ck_reject("an unsupported operation occurs in a dynamic rational expression"); goto done; }
-    if (!ck_dpo_rational(w,e->a,letter,seen,&a)) goto done;
+    if (!ck_dpo_rational_in(w,domain,e->a,letter,seen,depth+1,&a)) goto done;
     ck_dpo_move(&out->g,&a.g);
     if (e->kind==2) {
         if (!ck_las_poly_scale(w,&a.n,(CkLaScalar){ck_num_int(-1),ck_num_int(0)},&out->n)) goto done;
@@ -90982,7 +90998,7 @@ static int ck_dpo_rational(CkLaWork *w,const CkZExpr *e,int letter,int *seen,CkD
         if (!ck_dpo_power(w,&a.n,exponent,&out->n) || !ck_dpo_power(w,&a.d,exponent,&next)) goto done;
         ck_dpo_move(&out->d,&next);
     } else {
-        if (!ck_dpo_rational(w,e->b,letter,seen,&b) || !ck_dpo_accumulate(w,&out->g,&b.g)) goto done;
+        if (!ck_dpo_rational_in(w,domain,e->b,letter,seen,depth+1,&b) || !ck_dpo_accumulate(w,&out->g,&b.g)) goto done;
         if (e->kind==5) {
             if (b.n.degree<0) { ck_reject("a source divisor is identically zero"); goto done; }
             if (!ck_dpo_accumulate(w,&out->g,&b.n)) goto done;
@@ -91000,6 +91016,11 @@ done:
     ck_dpo_clear(&a); ck_dpo_clear(&b); ck_las_poly_free(&left); ck_las_poly_free(&right); ck_las_poly_free(&next); return okay;
 }
 
+/* Mantiene il campo razionale per le operazioni esistenti. */
+static int ck_dpo_rational(CkLaWork *w,const CkZExpr *e,int letter,int *seen,CkDpoRational *out) {
+    return ck_dpo_rational_in(w,(CkLaDomain){'Q',0},e,letter,seen,0,out);
+}
+
 /* Cattura solo la sintassi, con una variabile simbolica legata. Un
  * esponente che usa quella variabile non è un esponente letterale. */
 static int ck_dpo_expression(CkLaSource *s,int letter,int *seen,CkDpoRational *r) {
@@ -91013,14 +91034,14 @@ static int ck_dpo_expression(CkLaSource *s,int letter,int *seen,CkDpoRational *r
     ck_z_capture_free(&capture); return okay;
 }
 
-/* Estrae un polinomio definito su tutto Q; una frazione costante nei
+/* Estrae un polinomio definito su tutto il campo; una frazione costante nei
  * coefficienti viene normalizzata, mai una divisione per una variabile. */
 static int ck_dpo_as_polynomial(CkLaWork *w,CkDpoRational *r) {
     CkLaScalar inverse; CkLasPolynomial value={0}; int okay=0;
     if (r->g.degree!=0 || r->d.degree!=0) { ck_reject("a polynomial has a variable denominator or an excluded point"); return 0; }
     if (!ck_la_inverse(w,r->d.domain,r->d.coefficient[0],&inverse) || !ck_las_poly_scale(w,&r->n,inverse,&value)) goto done;
     ck_dpo_move(&r->n,&value); ck_las_poly_free(&r->d);
-    okay=ck_las_poly_number(w,(CkLaDomain){'Q',0},ck_la_one(),&r->d);
+    okay=ck_las_poly_number(w,r->n.domain,ck_la_one(),&r->d);
 done: ck_las_poly_free(&value); return okay;
 }
 
@@ -91104,6 +91125,113 @@ static int ck_dpo_fraction_unit(CkLaWork *w,CkDpoRational *r) {
         !ck_las_poly_scale(w,&r->n,inverse,&numerator) || !ck_las_poly_scale(w,&r->d,inverse,&denominator)) goto done;
     ck_dpo_move(&r->n,&numerator); ck_dpo_move(&r->d,&denominator); okay=1;
 done: ck_las_poly_free(&numerator); ck_las_poly_free(&denominator); return okay;
+}
+
+/* 230c. Insiemi delle radici in C. I due membri devono essere definiti
+ * ovunque. Si ottiene il polinomio monico P indipendentemente dalla sorgente
+ * prima di leggere le regioni. Il 108a controlla le radici esatte con
+ * la sostituzione, gli intervalli con Sturm e i dischi con Rouche'.
+ * La somma delle molteplicita' di regioni disgiunte uguale al grado
+ * di P esclude qualsiasi radice omessa dal risultato. */
+
+/* Rilegge il legame, il dominio e l'equazione. Il legame simbolico
+ * impedisce al lettore di trattare la lettera come un esponente numerico.
+ * Il numeratore normalizzato appartiene al chiamante, anche se nullo. */
+static int ck_complex_polynomial_source(CkLaSource *s, CkLasPolynomial *p) {
+    if (!ck_la_expect(s,"\\{")) return 0;
+    ck_la_space(s);
+    if (!isalpha((unsigned char)*s->at) || *s->at == 'i') return 0;
+    int letter = (unsigned char)*s->at++;
+    if (!ck_la_expect(s,"\\in") || !ck_la_expect(s,"\\mathbb") ||
+        !ck_la_expect(s,"{") || !ck_la_expect(s,"C") ||
+        !ck_la_expect(s,"}") || !ck_la_expect(s,"\\mid")) return 0;
+
+    CkZCapture capture = {.work=s->work};
+    CkZCapture *saved = ck_z_capture;
+    s->bindings = &(CkLaBindings){.count=1,.symbolic_names=&letter};
+    ck_z_capture = &capture;
+    CkLaTerm a = {0}, b = {0};
+    int okay = ck_la_expression(s,&a) && ck_la_expect(s,"=") &&
+        ck_la_expression(s,&b) && ck_la_expect(s,"\\}");
+    s->bindings = NULL;
+    ck_la_space(s);
+    CkDpoRational diff = {0};
+    int seen = 0;
+    if (okay && !*s->at) {
+        CkZExpr *negative = ck_z_expr(2,b.syntax,NULL,ck_la_zero(),0,0);
+        CkZExpr *sum = ck_z_expr(3,a.syntax,negative,ck_la_zero(),0,0);
+        okay = ck_dpo_rational_in(s->work,s->domain,sum,letter,&seen,0,&diff) &&
+            ck_dpo_as_polynomial(s->work,&diff);
+        if (okay && diff.n.degree > 0) {
+            CkLaScalar inverse;
+            okay = ck_la_inverse(s->work,s->domain,diff.n.coefficient[diff.n.degree],&inverse) &&
+                ck_las_poly_scale(s->work,&diff.n,inverse,p);
+        } else if (okay) {
+            ck_dpo_move(p,&diff.n);
+        }
+    } else okay = 0;
+    ck_z_capture = saved;
+    ck_dpo_clear(&diff);
+    ck_z_capture_free(&capture);
+    return okay;
+}
+
+/* Rilegge l'insieme stampato, incluse tutte le radici verificate.
+ * Un risultato costante non usa regioni e la risposta ne dipende
+ * univocamente: tutto C per 0, l'insieme vuoto altrimenti. */
+static int ck_complex_polynomial_answer(CkLaSource *s, const CkLasPolynomial *p,
+                                        const CkLasSpectrum *roots) {
+    if (p->degree <= 0) {
+        if (p->degree < 0) {
+            if (!ck_la_expect(s,"\\mathbb") || !ck_la_expect(s,"{") ||
+                !ck_la_expect(s,"C") || !ck_la_expect(s,"}")) return 0;
+        } else if (!ck_la_expect(s,"\\varnothing")) return 0;
+    } else {
+        if (!ck_la_expect(s,"\\{")) return 0;
+        for (int i = 0; i < roots->count; i++) {
+            if (i && !ck_la_expect(s,",")) return 0;
+            if (!ck_las_answer_root_value(s,&roots->root[i])) return 0;
+        }
+        if (!ck_la_expect(s,"\\}")) return 0;
+    }
+    ck_la_space(s);
+    return !*s->at && ck_status == CK_ACCEPTED;
+}
+
+/* Verifica il teorema completo con o senza la richiesta esplicita del
+ * chiamante. Il budget esaurito resta distinto da un testimone respinto. */
+static CkAnswer ck_complex_polynomial_solutions(const char **text, const char **why,
+                                                long long budget, const CkExpected *expected) {
+    ck_begin(*text,budget);
+    CkLaWork work = {budget>0?(unsigned long long)budget:100000000ULL,CK_ARENA_BYTES};
+    CkLaDomain domain = {'C',0};
+    CkLasPolynomial p = {.degree=-1};
+    CkLasSpectrum roots = {0};
+    char *source = NULL, *answer = NULL;
+    int okay = 0;
+    if (!ck_word("certificate") || !ck_word("complex-polynomial-solutions") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line()) goto done;
+    source = ck_la_source_text(&work);
+    if (!source) goto done;
+    CkLaSource original = {.at=source,.domain=domain,.work=&work};
+    if (!ck_complex_polynomial_source(&original,&p) ||
+        (p.degree > 0 && !ck_las_spectrum_read(&work,domain,&p,&roots))) goto done;
+    answer = ck_ls_answer_text(&work,0);
+    if (!answer || !ck_word("end") || !ck_tr_line()) goto done;
+    CkLaSource written = {.at=answer,.domain=domain,.work=&work};
+    okay = ck_complex_polynomial_answer(&written,&p,&roots);
+done:
+    if (okay) ck_expect_theorem(expected,source,answer);
+    else if (ck_status == CK_ACCEPTED) ck_reject("the original complex equation does not establish the supplied complete root set");
+    free(source);
+    free(answer);
+    ck_las_poly_free(&p);
+    ck_las_spectrum_free(&roots);
+    *text = ck_cursor;
+    *why = ck_reason;
+    CkAnswer status = ck_status;
+    ck_finish();
+    return status;
 }
 
 /* 230b. Irriducibilita' dei fattori dinamici.
@@ -110390,6 +110518,10 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate radical-field", 25) && isspace((unsigned char)start[25])) return ck_radical_field(text,why,steps,expected);
     if (!strncmp(start, "certificate program", 19) && isspace((unsigned char)start[19])) return ck_program(text, why, steps, expected);
     if (!strncmp(start,"certificate absolute-polynomial-integral",40) && isspace((unsigned char)start[40])) return ck_absolute_polynomial_integral(text,why,steps,expected);
+    static const char complex_solutions[] = "certificate complex-polynomial-solutions";
+    if (!strncmp(start,complex_solutions,sizeof complex_solutions-1) &&
+        isspace((unsigned char)start[sizeof complex_solutions-1]))
+        return ck_complex_polynomial_solutions(text,why,steps,expected);
     if (!strncmp(start,"certificate polynomial-extremum",31) && isspace((unsigned char)start[31])) return ck_polynomial_extremum(text,why,steps,expected);
     if (!strncmp(start, "certificate real-analysis", 25) && isspace((unsigned char)start[25])) return ck_real_analysis(text,why,steps,expected);
     if (!strncmp(start,"certificate parameter-linear",28) && isspace((unsigned char)start[28]))

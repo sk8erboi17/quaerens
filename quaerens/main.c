@@ -1003,7 +1003,8 @@
  *       massimo comun divisore e Bezout; vettori dinamici, fattorizzazione
  *       completa e legami multivariati espliciti; frazioni multivariate,
  *       casi parametrici, logica dei segni, identita' logaritmiche e
- *       sistemi piani per composizione (checker 230-239)
+ *       sistemi piani per composizione e insiemi delle radici complesse
+ *       (lettura 9p, regola 197k, checker 230-239)
  *   76. Integrali su un insieme, su una curva, su una superficie: la
  *       riduzione (76a Fubini su un dominio normale, 76b una curva, 76c una
  *       superficie)
@@ -7603,8 +7604,24 @@ static Node *parse_isolated_root(void) {
     root->c=high;root->name='x';return root;
 }
 
+/* Abilita la costante esplicita solo nel lettore degli insiemi complessi. */
+static int gaussian_polynomial_reading;
+
 static Node *parse_primary(void) {
     Function fn;
+    if (gaussian_polynomial_reading && is_command("mathrm")) {
+        next_token();
+        expect_char('{', "the imaginary unit is written \\mathrm{i}");
+        if (token.kind != T_LETTER || token.ch != 'i') {
+            syntax("the only roman scalar in a complex polynomial is \\mathrm{i}");
+            return node_num(0);
+        }
+        next_token();
+        expect_char('}', "the imaginary unit is written \\mathrm{i}");
+        Node *unit = node_new(N_VAR, NULL, NULL);
+        unit->name = 'i';
+        return unit;
+    }
     if(indexed_scalar_mode && is_command("delta"))return parse_index_delta();
     if(isolated_root_reading&&operator_word_ahead("Root"))return parse_isolated_root();
 
@@ -7800,6 +7817,7 @@ static Node *parse_factor(void) {
  * sbarra aperta (open_bars). */
 static int starts_factor(void) {
     Function fn;
+    if (gaussian_polynomial_reading && is_command("mathrm")) return 1;
     if(indexed_scalar_mode && is_command("delta"))return 1;
     if(isolated_root_reading&&operator_word_ahead("Root"))return 1;
     return token.kind == T_NUM || token.kind == T_BIGNUM || token.kind == T_LETTER || token.kind == T_OPEN ||
@@ -8638,6 +8656,55 @@ static int integral_membership_span(const char *text,const char **begin,const ch
     next_token();if (!is_char('}')) return 0;
     *end=cursor;
     return !syntax_error;
+}
+
+/* 9p. IL LEGAME E L'EQUAZIONE DI UN INSIEME COMPLESSO */
+/* Sintassi di un insieme complesso. I due membri sono prestiti
+ * dell'arena; letter e' l'unica incognita legata dalla richiesta. */
+typedef struct {
+    Node *left, *right;
+    int letter;
+} ComplexPolynomialSyntax;
+
+/* Ritorna 0 per un'altra forma, -1 per un corpo non letto e 1 per
+ * un'equazione completa. Il dominio riguarda la variabile, non i
+ * coefficienti. La validita' polinomiale si controlla nel 197k. */
+static int parse_complex_polynomial_set(const char *source, ComplexPolynomialSyntax *out) {
+    cursor = source;
+    next_token();
+    if (!is_char(ESCAPED+'{')) return 0;
+    next_token();
+    if (token.kind != T_LETTER) return 0;
+    out->letter = token.ch;
+    next_token();
+    if (!is_command("in")) return 0;
+    next_token();
+    if (!is_command("mathbb")) return 0;
+    next_token();
+    if (!is_char('{')) return 0;
+    next_token();
+    if (token.kind != T_LETTER || token.ch != 'C') return 0;
+    next_token();
+    if (!is_char('}')) return 0;
+    next_token();
+    if (!is_command("mid")) return 0;
+    if (out->letter == 'i') {
+        syntax("the letter i stands for the imaginary unit in a complex polynomial");
+        return -1;
+    }
+    next_token();
+    int saved = gaussian_polynomial_reading;
+    gaussian_polynomial_reading = 1;
+    out->left = parse_expr();
+    int equality = is_char('=');
+    if (equality) {
+        next_token();
+        out->right = parse_expr();
+    }
+    gaussian_polynomial_reading = saved;
+    if (!equality || syntax_error || failure || !is_char(ESCAPED+'}')) return -1;
+    next_token();
+    return token.kind == T_END && !syntax_error ? 1 : -1;
 }
 
 /* 9o. I VALORI ALGEBRICI E GLI ESTREMI SU UN INTERVALLO
@@ -195794,6 +195861,11 @@ static int dpo_rational(LaWork *w, DpoQuery *q, const Node *node, DpoRational *o
         !las_poly_constant(w,&q->domain,num_int(1),&out->g)) goto done;
     if (node->kind==N_NUM) { okay=las_poly_constant(w,&q->domain,num_frac(matrix_number(node)),&out->n); goto done; }
     if (node->kind==N_VAR) {
+        if (q->domain.kind==LA_C && node->name=='i') {
+            Num unit={frac_int(0),frac_int(1)};
+            okay=las_poly_constant(w,&q->domain,unit,&out->n);
+            goto done;
+        }
         int weight=1;
         if (q->variables) {
             int i=0; while (i<q->variables && q->names[i]!=node->name) i++;
@@ -196640,6 +196712,125 @@ static int prove_dynamic_polynomials(const char *source, Verdict *verdict) {
     verdict->outcome=SOLVED; verdict->detail=answer; verdict->proof=proof_text; verdict->certificate=certificate_text; return 1;
 }
 
+
+/* 197k. Insiemi delle radici complesse di un polinomio.
+ *
+ * Su C un polinomio non nullo di grado d ha d radici con molteplicita'.
+ * La differenza dei membri conserva la definitezza prima di ogni
+ * cancellazione; una guardia non costante resta fuori da questo metodo.
+ * Si riutilizza l'isolamento algebrico del 143a. Un'approssimazione e' solo
+ * una proposta per un disco: l'isolamento, la separazione e il grado
+ * complessivo sono controllati nel verificatore 230c.
+ */
+
+/* Rende la lista esatta delle radici distinte; RootDisc identifica
+ * una radice unica, non tutto il disco. Per le costanti si scrive
+ * l'intero dominio o l'insieme vuoto. Il testo vive nel deposito di prova. */
+static void complex_polynomial_answer(const LasPolynomial *p, const LasSpectrum *roots) {
+    proof_reset();
+    if (p->degree < 0) proof_add("\\mathbb{C}");
+    else if (!p->degree) proof_add("\\varnothing");
+    else {
+        proof_add("\\{");
+        for (int i = 0; i < roots->count; i++) {
+            if (i) proof_add(",");
+            las_put_root_value(&roots->root[i]);
+        }
+        proof_add("\\}");
+    }
+}
+
+/* Scrive la sorgente originale e l'insieme mostrato. Il formato delle
+ * radici riusa i testimoni del 143a, senza le matrici riservate agli spettri. */
+static int complex_polynomial_certificate(LaWork *work, const char *source,
+                                          const LasPolynomial *p, const LasSpectrum *roots,
+                                          const char *answer) {
+    certificate_length = certificate_broken = 0;
+    cert_add("certificate complex-polynomial-solutions\nversion 1\nsource %zu ",strlen(source));
+    for (const unsigned char *c = (const unsigned char *)source; *c; c++)
+        cert_add("%02x",(unsigned)*c);
+    cert_add("\n");
+    if (p->degree > 0 && !las_cert_roots(work,roots)) return 0;
+    cert_add("answer %zu ",strlen(answer));
+    for (const unsigned char *c = (const unsigned char *)answer; *c; c++)
+        cert_add("%02x",(unsigned)*c);
+    cert_add("\nend\n");
+    return !failure && !certificate_broken;
+}
+
+/* Esegue il metodo solo per richieste in C con un unico legame.
+ * I risultati positivi richiedono l'accettazione dell'insieme riletto
+ * sulla sorgente; l'esaurimento della ricerca o del checker resta aperto. */
+static int prove_complex_polynomial_set(const char *source, Verdict *verdict) {
+    if (!strstr(source,"\\{") || !strstr(source,"\\mathbb")) return 0;
+    size_t syntax_mark = arena_used;
+    ComplexPolynomialSyntax syntax = {0};
+    syntax_error = failure = NULL;
+    int parsed = parse_complex_polynomial_set(source,&syntax);
+    if (parsed <= 0) {
+        arena_used = syntax_mark;
+        if (!parsed) return 0;
+        *verdict = (Verdict){.outcome=UNSUPPORTED,
+            .reason=syntax_error?syntax_error:"a complex polynomial set needs one complete equality"};
+        return 1;
+    }
+    LaWork work = la_work();
+    if (qa_search_limit && qa_depth && !qa_restoring) work.operation_limit = qa_budget_left();
+    DpoQuery query = {.operation=PO_EXPAND,.letter=syntax.letter};
+    LasSpectrum roots = {0};
+    Node *difference = node_new(N_SUB,syntax.left,syntax.right);
+    static char answer[PROOF_BYTES], reason[512];
+    const char *method = "by complete complex polynomial root isolation";
+    *verdict = (Verdict){.outcome=NOT_PROVED,.method=method};
+    int okay = !failure && la_domain(&work,LA_C,0,&query.domain) &&
+        dpo_argument(&work,&query,difference,&query.a);
+    if (okay && query.a.n.degree > 0)
+        okay = las_polynomial_roots(&work,&query.domain,&query.a.n,1,&roots);
+    if (okay) {
+        complex_polynomial_answer(&query.a.n,&roots);
+        okay = !failure && !proof_broken && proof_length < sizeof answer;
+        if (okay) {
+            memcpy(answer,proof_text,proof_length+1);
+            okay = complex_polynomial_certificate(&work,source,&query.a.n,&roots,answer);
+        }
+    }
+    int degree = query.a.n.degree;
+    las_spectrum_clear(&work,&roots);
+    dpo_query_clear(&work,&query);
+    arena_used = syntax_mark;
+    if (!qa_work(work.operations)) {
+        okay = 0;
+        la_error(&work,"the shared search-work budget was exhausted");
+    }
+    if (!okay) {
+        snprintf(reason,sizeof reason,"%s",work.error[0]?work.error:
+                 failure?failure:"the complex polynomial result exceeds its output storage");
+        verdict->reason = reason;
+        return 1;
+    }
+    CkExpected expected = {source,answer};
+    const char *text = certificate_text, *why = NULL;
+    CkAnswer status = ck_check_request(&text,&why,checker_steps(),&expected);
+    while (isspace((unsigned char)*text)) text++;
+    if (status != CK_ACCEPTED || *text) {
+        if (status == CK_REJECTED || (status == CK_ACCEPTED && *text)) unjustified_steps++;
+        snprintf(reason,sizeof reason,"the independent checker could not verify the complex solution set: %s",
+                 why?why:"the certificate was not consumed");
+        verdict->reason = reason;
+        return 1;
+    }
+    proof_reset();
+    if (degree > 0)
+        proof_add("The defined polynomial difference has degree %d. The distinct displayed roots are isolated exactly, "
+                  "and their independently checked multiplicities sum to %d, which proves completeness. ",degree,degree);
+    else
+        proof_add("Both sides are defined throughout the complex plane. Their difference is %s. ",
+                  degree<0?"zero":"a nonzero constant");
+    proof_add("The solution set is \\[%s.\\]",answer);
+    *verdict = (Verdict){.outcome=SOLVED,.method=method,.detail=answer,
+                        .proof=proof_text,.certificate=certificate_text};
+    return 1;
+}
 
 /* 197d. Somme affini di un numero finito arbitrario di valori assoluti.
  * Si usano i punti dove un argomento affine si annulla, non tutte le 2^k
@@ -247350,6 +247541,10 @@ static Verdict prove_core_body(const Item *item) {
         Verdict boolean_cover_result;
         if (prove_boolean_cover(formula,&boolean_cover_result))
             return nfd_route("Boolean covers","a truth table and an optional sum of products",boolean_cover_result);
+        Verdict complex_polynomial;
+        if (prove_complex_polynomial_set(formula,&complex_polynomial))
+            return nfd_route("complex polynomial solutions (chapter 197k)",
+                             "one equation of polynomials in a variable over the complex plane",complex_polynomial);
         Verdict integer_lattice;
         if (prove_integer_lattice(formula,&integer_lattice))
             return nfd_route("integer linear systems","complete affine solution lattices with integral inverse witnesses",integer_lattice);
