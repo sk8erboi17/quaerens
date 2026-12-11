@@ -1186,7 +1186,7 @@
  *  258. Complessi simpliciali finiti: chiusura, bordi orientati e omologia.
  *  259. Mappe di catene: commutazione, omotopia, mappe indotte.
  *  260. Filtrazioni finite e riduzione persistente sparsa.
- *  261. Cocatene, cobordi e prodotto simpliciale ordinato.
+ *  261. Cocatene, cobordi, prodotto simpliciale e coefficienti universali.
  *  262. Collassi, matching di Morse e contrazioni filtrate.
  *  263. Superfici triangolate, orientabilità e accoppiamento fondamentale.
  *  264. Presentazioni del gruppo fondamentale e mosse di Tietze.
@@ -225770,36 +225770,63 @@ static int ct_ring_block(LaWork *w,const LacMatrix *a,int row,int rows,int col,i
     return 1;
 }
 
-/* Se U d V=D, le ultime colonne di V sono una base integrale del nucleo.
- * In tali coordinate W d' X=E per il differenziale successivo ristretto.
+/* Lega le due riduzioni ai bordi consecutivi. Se U d V=D, le ultime
+ * colonne di V sono una base integrale del nucleo. Le prime coordinate
+ * di V^{-1}d' devono essere nulle; sul resto si certifica W d' X=E.
+ * Il chiamante possiede entrambe le riduzioni, anche dopo un errore. */
+static int ct_smith_pair(LaWork *w,const LaMatrix *lower,const LaMatrix *upper,LacSmith *first,LacSmith *second) {
+    LaMatrix vi={0},changed={0},restricted={0};
+    int ok=0;
+    if (!ct_smith(w,lower,first) || !ct_ring_block(w,&first->vi,0,first->vi.rows,0,first->vi.cols,&vi) ||
+        !la_matrix_product(w,&vi,upper,&changed)) goto done;
+    int rank=first->rank;
+    for (int i=0;i<rank;i++) for (int j=0;j<la_columns(&changed);j++)
+        if (!la_spend(w,1) || !num_is_zero(*la_at(&changed,i,j))) goto done;
+    ok=la_matrix_slice(w,&changed,rank,la_rows(&changed)-rank,0,la_columns(&changed),&restricted) &&
+        ct_smith(w,&restricted,second);
+done:
+    la_matrix_clear(w,&vi); la_matrix_clear(w,&changed); la_matrix_clear(w,&restricted);
+    return ok;
+}
+
+/* Rende una somma diretta: prima le copie libere, poi le componenti
+ * cicliche non unitarie della diagonale, dalla voce units a rank. */
+static void ct_write_integral_group(const LacMatrix *diagonal,int rank,int units,int free_rank) {
+    if (!free_rank && rank==units) proof_add("\\{0\\}");
+    if (free_rank) {
+        proof_add("\\mathbb{Z}");
+        if (free_rank>1) proof_add("^{%d}",free_rank);
+    }
+    for (int i=units;i<rank;i++) {
+        if (free_rank || i>units) proof_add("\\oplus");
+        proof_add("\\mathbb{Z}/"); put_frac(ct_ring_entry(diagonal,i,i).re); proof_add("\\mathbb{Z}");
+    }
+}
+
+/* Gli invarianti unitari formano un prefisso della diagonale di Smith.
+ * Il resto non nullo dà i fattori di torsione del conucleo. */
+static int ct_smith_units(const LacSmith *smith) {
+    int units=0;
+    while (units<smith->rank && num_equal(ct_ring_entry(&smith->d,units,units),num_int(1))) units++;
+    return units;
+}
+
+/* Calcola l'omologia intera con le due riduzioni legate.
  * I generatori sono le colonne di V_ker W^{-1} di ordine non unitario
  * oppure libero. Per E_ii>1 il multiplo E_ii del generatore è il bordo
  * della i-esima colonna di X. Una diagonale senza le basi non basta. */
 static int ct_integral(CtComplex *c,const int *count,int width) {
     LaWork *w=&c->work;
-    LaMatrix lower={0},upper={0},vi={0},y={0},restricted={0},vk={0},ui={0},generator={0},result={0};
+    LaMatrix lower={0},upper={0},vk={0},ui={0},generator={0},result={0};
     LacSmith first={0},second={0};
     int ok=0,k=c->degree>width?width+1:c->degree;
-    if (!ct_boundary(c,count,width,k,&lower) || !ct_boundary(c,count,width,k+1,&upper) || !ct_smith(w,&lower,&first) ||
-        !ct_ring_block(w,&first.vi,0,first.vi.rows,0,first.vi.cols,&vi) || !la_matrix_product(w,&vi,&upper,&y)) goto done;
-    int r=first.rank,cycles=la_rows(&y)-r;
-    for (int i=0;i<r;i++) for (int j=0;j<la_columns(&y);j++)
-        if (!la_spend(w,1) || !num_is_zero(*la_at(&y,i,j))) goto done;
-    if (!la_matrix_slice(w,&y,r,cycles,0,la_columns(&y),&restricted) || !ct_smith(w,&restricted,&second)) goto done;
-    int units=0,free_rank=cycles-second.rank;
-    while (units<second.rank && num_equal(ct_ring_entry(&second.d,units,units),num_int(1))) units++;
+    if (!ct_boundary(c,count,width,k,&lower) || !ct_boundary(c,count,width,k+1,&upper) ||
+        !ct_smith_pair(w,&lower,&upper,&first,&second)) goto done;
+    int r=first.rank,cycles=la_columns(&lower)-r;
+    int units=ct_smith_units(&second),free_rank=cycles-second.rank;
     int torsion=second.rank-units;
-    if (c->integral==CT_GROUP) {
-        if (!free_rank && !torsion) proof_add("\\{0\\}");
-        if (free_rank) {
-            proof_add("\\mathbb{Z}");
-            if (free_rank>1) proof_add("^{%d}",free_rank);
-        }
-        for (int i=units;i<second.rank;i++) {
-            if (free_rank || i>units) proof_add("\\oplus");
-            proof_add("\\mathbb{Z}/"); put_frac(ct_ring_entry(&second.d,i,i).re); proof_add("\\mathbb{Z}");
-        }
-    } else if (c->integral==CT_RELATIONS) {
+    if (c->integral==CT_GROUP) ct_write_integral_group(&second.d,second.rank,units,free_rank);
+    else if (c->integral==CT_RELATIONS) {
         if (!ct_ring_block(w,&second.v,0,second.v.rows,units,torsion,&result)) goto done;
         la_put_matrix(&result);
     } else {
@@ -225813,8 +225840,8 @@ static int ct_integral(CtComplex *c,const int *count,int width) {
     ok=!proof_broken && !failure;
 done:
     lac_smith_clear(w,&first); lac_smith_clear(w,&second);
-    la_matrix_clear(w,&lower); la_matrix_clear(w,&upper); la_matrix_clear(w,&vi); la_matrix_clear(w,&y);
-    la_matrix_clear(w,&restricted); la_matrix_clear(w,&vk); la_matrix_clear(w,&ui); la_matrix_clear(w,&generator); la_matrix_clear(w,&result);
+    la_matrix_clear(w,&lower); la_matrix_clear(w,&upper);
+    la_matrix_clear(w,&vk); la_matrix_clear(w,&ui); la_matrix_clear(w,&generator); la_matrix_clear(w,&result);
     return ok;
 }
 
@@ -227381,7 +227408,9 @@ done:
  * Su un simplesso ordinato il prodotto valuta la prima cocatena sulla
  * faccia iniziale e la seconda su quella finale, con un vertice comune.
  */
-typedef enum { CTC_COB, CTC_CYCLES, CTC_BOUNDS, CTC_BASIS, CTC_GROUP, CTC_RAW, CTC_PRODUCT, CTC_TABLE, CTC_PULL, CTC_NATURAL } CtCochainOp;
+/* Ordina le operazioni per numero di gradi e di oggetti letti;
+ * l'elenco di prove_cohomology() usa lo stesso ordine. */
+typedef enum { CTC_COB, CTC_CYCLES, CTC_BOUNDS, CTC_BASIS, CTC_GROUP, CTC_UCT, CTC_RAW, CTC_PRODUCT, CTC_TABLE, CTC_PULL, CTC_NATURAL } CtCochainOp;
 
 /* L'estremo superiore aggiunge uno spazio nullo anche per gradi enormi. */
 static int ctc_grade(const CtMapObject *obj,long long k) {
@@ -227403,6 +227432,42 @@ static int ctc_space(CtComplex *read,const CtMapObject *obj,int k,CtCochainOp op
     int ok=ctc_delta(&dual,obj,k,maps+1) && la_matrix_transpose(&dual.work,ctm_boundary(obj,k),0,maps+2);
     if (ok) ok=op==CTC_GROUP?ct_integral(&dual,dimensions,3):ct_basis(&dual,dimensions,3,out,projection);
     la_matrix_clear(&dual.work,maps+1); la_matrix_clear(&dual.work,maps+2); read->work=dual.work; return ok;
+}
+
+/* 261a. Siano Z_i e B_i cicli e bordi del complesso libero su Z.
+ * Z_i è un addendo diretto di C_i perché C_i/Z_i è il gruppo libero
+ * B_(i-1). La risoluzione B_(k-1) -> Z_(k-1) -> H_(k-1) mostra che
+ * Ext^1 è il conucleo della restrizione delle forme a B_(k-1).
+ * La restrizione da C_(k-1) ha la stessa immagine di quella da Z_(k-1),
+ * poiché quest'ultimo è un addendo diretto. Nelle basi della prima
+ * riduzione gli invarianti di tale conucleo sono quindi quelli non
+ * unitari di d_k, senza contributo libero.
+ *
+ * Compone una forma su B_(k-1) con d_k e ne prende la classe: questa
+ * inclusione del conucleo è iniettiva proprio perché d_k surietta sui
+ * bordi. I cobordi sono nulli sui cicli, e un cociclo ristretto ai
+ * cicli dà una forma su H_k perché annulla i bordi.
+ * Ogni tale forma si estende a C_k; il nucleo della restrizione
+ * consiste esattamente delle forme che fattorizzano per d_k.
+ * La successione è esatta e il termine destro è libero; la scelta
+ * di preimmagini di una base dà una decomposizione di H^k.
+ *
+ * Calcola tutti e tre i gruppi e lascia il loro testo in proof_text.
+ * Le due forme di Smith certificate condividono la base dei cicli. */
+static int ctc_uct(CtComplex *read,const CtMapObject *obj,int k) {
+    LaWork *w=&read->work;
+    const LaMatrix *d=ctm_boundary(obj,k),*next=ctm_boundary(obj,k+1);
+    LacSmith first={0},second={0};
+    int ok=ct_smith_pair(w,d,next,&first,&second);
+    if (ok) {
+        int units=ct_smith_units(&first),free_rank=la_columns(d)-first.rank-second.rank;
+        proof_add("("); ct_write_integral_group(&first.d,first.rank,units,0);
+        proof_add(","); ct_write_integral_group(&first.d,first.rank,units,free_rank);
+        proof_add(","); ct_write_integral_group(&first.d,0,0,free_rank); proof_add(")");
+        ok=!proof_broken && !failure;
+    }
+    lac_smith_clear(w,&first); lac_smith_clear(w,&second);
+    return ok;
 }
 
 /* Le incidenze registrate portano alle due facce senza cercare nomi.
@@ -227497,14 +227562,15 @@ done:
  * e prodotto prima oppure dopo il passaggio al quoziente. */
 static int prove_cohomology(const char *source,Verdict *v) {
     static const char *const operations[]={"\\operatorname{Coboundary}","\\operatorname{CocycleBasis}","\\operatorname{CoboundaryBasis}",
-        "\\operatorname{CohomologyBasis}","\\operatorname{Cohomology}","\\operatorname{CupCochain}","\\operatorname{CupProduct}","\\operatorname{CupTable}","\\operatorname{CohomologyPullback}","\\operatorname{CupNaturalityDefect}"};
+        "\\operatorname{CohomologyBasis}","\\operatorname{Cohomology}","\\operatorname{CohomologyUCT}","\\operatorname{CupCochain}","\\operatorname{CupProduct}","\\operatorname{CupTable}","\\operatorname{CohomologyPullback}","\\operatorname{CupNaturalityDefect}"};
     CtComplex c={.at=skip_layout(source),.work=la_work()}; int selected=0;
     while (selected<=CTC_NATURAL && !ct_take(&c,operations[selected])) selected++;
     if (selected>CTC_NATURAL) return 0;
     CtCochainOp op=(CtCochainOp)selected;
     static char answer[ANSWER_BYTES],reason[512]; CtScratch scratch={0}; CtMapObject obj={0},target={0}; CtMap map={0}; LaMatrix input[2]={{0},{0}},result={0};
     int p=0,q=0,prime=0; size_t bytes=strlen(source);
-    *v=(Verdict){.outcome=UNSUPPORTED,.method="by the dual complex and ordered cochain identities"};
+    *v=(Verdict){.outcome=UNSUPPORTED,.method=op==CTC_UCT?"by the integral universal-coefficient sequence and linked Smith reductions":
+        "by the dual complex and ordered cochain identities"};
     if (qa_budget_left()<c.work.operation_limit) c.work.operation_limit=qa_budget_left();
     arena_used=arena_keep; big_restart(); failure=NULL; proof_reset(); certificate_length=certificate_broken=0;
     if (bytes>=INT_MAX/2) { la_error(&c.work,"the cohomology source exceeds the index budget"); goto done; }
@@ -227512,8 +227578,8 @@ static int prove_cohomology(const char *source,Verdict *v) {
     for (size_t j=0;j<bytes;j++) cert_add("%02x",(unsigned char)source[j]); cert_add("\n");
     if (!ct_take(&c,"_") || !ct_take(&c,"{")) goto done;
     if (ct_take(&c,"\\mathbb{Z}")) {
-        if ((op!=CTC_GROUP && op!=CTC_COB && op!=CTC_RAW) || !la_domain(&c.work,LA_Z,0,&c.domain)) goto done;
-    } else if (op==CTC_GROUP) goto done;
+        if ((op!=CTC_GROUP && op!=CTC_UCT && op!=CTC_COB && op!=CTC_RAW) || !la_domain(&c.work,LA_Z,0,&c.domain)) goto done;
+    } else if (op==CTC_GROUP || op==CTC_UCT) goto done;
     else if (ct_take(&c,"\\mathbb{Q}")) { if (!la_domain(&c.work,LA_Q,0,&c.domain)) goto done; }
     else if (!ct_take(&c,"\\mathbb{F}") || !ct_take(&c,"_") || !ct_take(&c,"{") || !ct_integer(&c,&prime) || !ct_take(&c,"}") || !la_domain(&c.work,LA_FP,prime,&c.domain)) goto done;
     if (!ct_take(&c,"}") || !ct_take(&c,"(") || !ct_integer(&c,&p) || p<0 || !ct_take(&c,",")) goto done;
@@ -227531,19 +227597,27 @@ static int prove_cohomology(const char *source,Verdict *v) {
     if (op<CTC_PULL) { p=ctc_grade(&obj,p); q=ctc_grade(&obj,q); }
     if (op>=CTC_PULL) { if (!ctc_induced(&c,&obj,&target,&map,p,q,op==CTC_NATURAL,&result)) goto done; }
     else if (op==CTC_COB) { if (!ctc_delta(&c,&obj,p,&result)) goto done; }
+    else if (op==CTC_UCT) { if (!ctc_uct(&c,&obj,p)) goto done; }
     else if (op>=CTC_RAW) { if (!ctc_products(&c,&obj,p,q,op,input,&result)) goto done; }
     else if (!ctc_space(&c,&obj,p,op,&result,NULL)) goto done;
-    if (op!=CTC_GROUP) la_put_matrix(&result);
+    if (op!=CTC_GROUP && op!=CTC_UCT) la_put_matrix(&result);
     if (proof_broken || strlen(proof_text)>=sizeof answer) { la_error(&c.work,"the cohomology answer exceeds the output budget"); goto done; }
     memcpy(answer,proof_text,strlen(proof_text)+1); cert_add("answer %s\nclaim value\nend\n",answer);
     if (certificate_broken || failure) goto done;
     CkExpected expectation={source,answer}; const char *cur=certificate_text,*why=NULL;
-    if (ck_check_request(&cur,&why,checker_steps(),&expectation)!=CK_ACCEPTED) {
+    CkAnswer checked=ck_check_request(&cur,&why,checker_steps(),&expectation);
+    if (checked!=CK_ACCEPTED) {
+        if (op==CTC_UCT && checked==CK_REJECTED) unjustified_steps++;
         snprintf(reason,sizeof reason,"%s",why?why:"the cohomology certificate could not be verified"); v->reason=reason; v->outcome=NOT_PROVED; goto done;
     }
     proof_reset();
     if (op>=CTC_PULL) proof_add("The verified degreewise chain map pulls cocycles back to the source quotient basis.");
     else if (op>=CTC_RAW) proof_add("The values on the front and back faces give the ordered cup product. Its coboundary satisfies the graded Leibniz identity.");
+    else if (op==CTC_UCT) {
+        proof_add("The two Smith reductions give the adjacent boundary and the next boundary restricted to integral cycles. ");
+        proof_add("The universal-coefficient sequence is exact: the left map sends $[\\lambda]$ to $[\\lambda\\circ d_k]$, and the right map restricts cocycles to cycles. ");
+        proof_add("The first map is injective by surjectivity onto boundaries. The right map is surjective because cycles split in the chain group. Its kernel is the image of the left map. The free right term gives a splitting after choosing lifts of its basis.");
+    }
     else proof_add("Dualizing the specified finite free chain groups gives the transposed boundary maps in adjacent degrees.");
     v->certificate=certificate_text; v->detail=answer; v->proof=proof_text; v->outcome=SOLVED;
 done:

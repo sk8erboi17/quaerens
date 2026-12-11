@@ -38704,6 +38704,33 @@ plane has a nonzero square in degree two.
 \item $\displaystyle \operatorname{CupNaturalityDefect}_{\mathbb{Q}}(0,0,\operatorname{ChainComplex}(1,0_{1\times 1},\begin{pmatrix}2\end{pmatrix}),\operatorname{ChainComplex}(1,0_{1\times 1},\begin{pmatrix}2\end{pmatrix}),\operatorname{CoordinateIdentity})$
 \end{enumerate}
 
+% FILE: finite_cohomology_uct
+\subsection{Integral universal coefficients of finite free chain complexes}
+The first request reads the cellular differential of the projective plane.
+The next requests use the same differential as an explicit chain presentation.
+Mixed bases retain free and torsion terms in different degrees.
+Unit Smith entries contribute no torsion. Further examples use relative
+and cubical chains, a wide torsion order, and empty or exterior degrees.
+The final requests test an invalid chain product, nonintegral entries,
+the coefficient ring and the degree.
+\begin{enumerate}
+\item $\displaystyle \operatorname{CohomologyUCT}_{\mathbb{Z}}(2,\operatorname{PolygonCW}(1,\begin{pmatrix}1&1\end{pmatrix},\begin{pmatrix}1&1&1\end{pmatrix}))$
+\item $\displaystyle \operatorname{CohomologyUCT}_{\mathbb{Z}}(2,\operatorname{ChainComplex}(1,0_{1\times1},\begin{pmatrix}2\end{pmatrix}))$
+\item $\displaystyle \operatorname{CohomologyUCT}_{\mathbb{Z}}(1,\operatorname{ChainComplex}(1,0_{1\times1},\begin{pmatrix}2\end{pmatrix}))$
+\item $\displaystyle \operatorname{CohomologyUCT}_{\mathbb{Z}}(1,\operatorname{ChainComplex}(1,\begin{pmatrix}2&6&0\end{pmatrix},\begin{pmatrix}-6\\2\\0\end{pmatrix}))$
+\item $\displaystyle \operatorname{CohomologyUCT}_{\mathbb{Z}}(1,\operatorname{ChainComplex}(2,\begin{pmatrix}2&0&0\\0&12&0\end{pmatrix}))$
+\item $\displaystyle \operatorname{CohomologyUCT}_{\mathbb{Z}}(1,\operatorname{ChainComplex}(1,\begin{pmatrix}1&0\end{pmatrix}))$
+\item $\displaystyle \operatorname{CohomologyUCT}_{\mathbb{Z}}(2,\operatorname{RelativeComplex}(\{\{0,1,2\}\},\{\{0,1\},\{0,2\},\{1,2\}\}))$
+\item $\displaystyle \operatorname{CohomologyUCT}_{\mathbb{Z}}(0,\operatorname{CubicalComplex}(\{(0),(2)\}))$
+\item $\displaystyle \operatorname{CohomologyUCT}_{\mathbb{Z}}(1,\operatorname{ChainComplex}(1,\begin{pmatrix}1208925819614629174706176\end{pmatrix}))$
+\item $\displaystyle \operatorname{CohomologyUCT}_{\mathbb{Z}}(0,\{\})$
+\item $\displaystyle \operatorname{CohomologyUCT}_{\mathbb{Z}}(2147483647,\{\{0,1,2\}\})$
+\item $\displaystyle \operatorname{CohomologyUCT}_{\mathbb{Z}}(1,\operatorname{ChainComplex}(1,\begin{pmatrix}2\end{pmatrix},\begin{pmatrix}3\end{pmatrix}))$
+\item $\displaystyle \operatorname{CohomologyUCT}_{\mathbb{Z}}(1,\operatorname{ChainComplex}(1,\begin{pmatrix}\frac{1}{2}\end{pmatrix}))$
+\item $\displaystyle \operatorname{CohomologyUCT}_{\mathbb{F}_{2}}(0,\{\{0\}\})$
+\item $\displaystyle \operatorname{CohomologyUCT}_{\mathbb{Z}}(-1,\{\{0\}\})$
+\end{enumerate}
+
 % FILE: finite_morse
 \subsection{Discrete Morse contractions on regular cells}
 The disk collapses to a point, while an acyclic matching reduces the

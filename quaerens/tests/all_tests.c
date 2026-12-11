@@ -395,7 +395,7 @@
  *       17.7 test_curve_parameters
  *       17.8 test_implicit_surfaces
  *       17.9 test_parameter_regions
- *   32a. Complessi finiti: test_finite_simplicial, test_topological_maps, test_finite_persistence, test_cubical_geometric, test_finite_cohomology, test_finite_morse, test_finite_surfaces, test_finite_regions, test_finite_ball_unions, test_finite_polygon_cw, test_finite_van_kampen
+ *   32a. Complessi finiti: test_finite_simplicial, test_topological_maps, test_finite_persistence, test_cubical_geometric, test_finite_cohomology, test_finite_cohomology_uct, test_finite_morse, test_finite_surfaces, test_finite_regions, test_finite_ball_unions, test_finite_polygon_cw, test_finite_van_kampen
  *   32b. Architettura hardware: test_hardware_cache_access_time, test_hardware_cache_addresses, test_hardware_boolean_covers, test_hardware_lenient_circuits, test_hardware_lru_traces
  *        test_hardware_cmos_timing, test_hardware_cmos_profiles, test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
  *        test_hardware_strided_traces, test_hardware_cache_conflicts, test_hardware_cache_way_tables, test_hardware_gate_bases, test_hardware_gate_minima
@@ -851,7 +851,7 @@
  *       25.101 test_special_function_certificates
  *       25.101a test_gamma_moment_certificates
  *       25.102 test_least_squares_certificates
- *       25.103a test_simplicial_certificates
+ *       25.103a test_simplicial_certificates, test_cohomology_uct_certificates
  *       25.103 test_metric_certificates
  *       25.115 test_weighted_mean_certificates
  *       25.154 test_transform_certificates
@@ -38473,6 +38473,28 @@ static int test_finite_cohomology(void) {
         {"U",""}
     };
     return public_query_results("tests/computational_topology/finite_cohomology.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+/* La torsione viene dal bordo inferiore, mentre il rango libero
+ * proviene dal quoziente dei cicli per il bordo superiore. */
+static int test_finite_cohomology_uct(void) {
+    static const char *const expected[][2]={
+        {"S","(\\mathbb{Z}/2\\mathbb{Z},\\mathbb{Z}/2\\mathbb{Z},\\{0\\})"},
+        {"S","(\\mathbb{Z}/2\\mathbb{Z},\\mathbb{Z}/2\\mathbb{Z},\\{0\\})"},
+        {"S","(\\{0\\},\\{0\\},\\{0\\})"},
+        {"S","(\\mathbb{Z}/2\\mathbb{Z},\\mathbb{Z}\\oplus\\mathbb{Z}/2\\mathbb{Z},\\mathbb{Z})"},
+        {"S","(\\mathbb{Z}/2\\mathbb{Z}\\oplus\\mathbb{Z}/12\\mathbb{Z},"
+             "\\mathbb{Z}\\oplus\\mathbb{Z}/2\\mathbb{Z}\\oplus\\mathbb{Z}/12\\mathbb{Z},\\mathbb{Z})"},
+        {"S","(\\{0\\},\\mathbb{Z},\\mathbb{Z})"},
+        {"S","(\\{0\\},\\mathbb{Z},\\mathbb{Z})"},
+        {"S","(\\{0\\},\\mathbb{Z}^{2},\\mathbb{Z}^{2})"},
+        {"S","(\\mathbb{Z}/1208925819614629174706176\\mathbb{Z},\\mathbb{Z}/1208925819614629174706176\\mathbb{Z},\\{0\\})"},
+        {"S","(\\{0\\},\\{0\\},\\{0\\})"},
+        {"S","(\\{0\\},\\{0\\},\\{0\\})"},
+        {"U",""},{"U",""},{"U",""},{"U",""}
+    };
+    return public_query_results("tests/computational_topology/finite_cohomology_uct.tex",
+                                expected,sizeof expected/sizeof *expected)?0:1;
 }
 
 /* Verifica le mappe di contrazione e l'ordine aciclico, anche sui bordi
@@ -122592,7 +122614,7 @@ static int simplicial_certificate(char *out,size_t room,const char *source,const
     else if (strstr(source,"\\operatorname{SurfaceSignature}")) family="triangulated-surface";
     else if (strstr(source,"\\operatorname{FundamentalGroup}")) family="fundamental-group";
     else if (strstr(source,"\\operatorname{MorseCellCount}")) family="discrete-morse";
-    else if (strstr(source,"\\operatorname{CupCochain}")) family="cohomology";
+    else if (strstr(source,"\\operatorname{CupCochain}") || strstr(source,"\\operatorname{CohomologyUCT}")) family="cohomology";
     else if (strstr(source,"\\operatorname{Persistence}") || strstr(source,"\\operatorname{BallUnionBetti}")) family="persistence";
     else if (strstr(source,"\\operatorname{IsChainMap}") || strstr(source,"\\operatorname{InducedMap}") ||
         strstr(source,"\\operatorname{IsChainHomotopy}")) family="chain-map";
@@ -122604,6 +122626,58 @@ static int simplicial_certificate(char *out,size_t room,const char *source,const
     if (used>=room || strlen(source)>(room-used-1)/2) return 0;
     for (const char *p=source;*p;p++,used+=2) snprintf(out+used,room-used,"%02x",(unsigned char)*p);
     return (size_t)snprintf(out+used,room-used,"\n%s",body)<room-used;
+}
+
+/* 25.103a. Il bordo (2,0) ha una relazione di ordine due e un
+ * ciclo libero. Le due equivalenze sono scritte a mano nelle basi
+ * standard, e la prova deve usare la torsione del primo Smith. */
+static int test_cohomology_uct_certificates(void) {
+    const char *source="\\operatorname{CohomologyUCT}_{\\mathbb{Z}}(1,\\operatorname{ChainComplex}(1,\\begin{pmatrix}2&0\\end{pmatrix}))";
+    const char *answer="(\\mathbb{Z}/2\\mathbb{Z},\\mathbb{Z}\\oplus\\mathbb{Z}/2\\mathbb{Z},\\mathbb{Z})";
+    const char *body="chain 2\nwitness differential 1 2\nentry 2 1 0 1\nentry 0 1 0 1\n"
+        "ring D 1 2\npolynomial entry 0\nentry 2 1 0 1\npolynomial entry -1\n"
+        "ring U 1 1\npolynomial entry 0\nentry 1 1 0 1\n"
+        "ring U-inverse 1 1\npolynomial entry 0\nentry 1 1 0 1\n"
+        "ring V 2 2\npolynomial entry 0\nentry 1 1 0 1\npolynomial entry -1\npolynomial entry -1\npolynomial entry 0\nentry 1 1 0 1\n"
+        "ring V-inverse 2 2\npolynomial entry 0\nentry 1 1 0 1\npolynomial entry -1\npolynomial entry -1\npolynomial entry 0\nentry 1 1 0 1\n"
+        "ring D 1 0\nring U 1 1\npolynomial entry 0\nentry 1 1 0 1\n"
+        "ring U-inverse 1 1\npolynomial entry 0\nentry 1 1 0 1\nring V 0 0\nring V-inverse 0 0\n"
+        "answer (\\mathbb{Z}/2\\mathbb{Z},\\mathbb{Z}\\oplus\\mathbb{Z}/2\\mathbb{Z},\\mathbb{Z})\nclaim value\nend\n";
+    char text[2048],changed[2048];
+    if (!simplicial_certificate(text,sizeof text,source,body)) return 1;
+    const char *at=text,*why=NULL;
+    CkExpected expectation={source,answer};
+    int passed=ck_check_request(&at,&why,0,&expectation)==CK_ACCEPTED;
+    at=text; passed=passed && ck_check(&at,&why,1)==CK_UNSUPPORTED;
+    const char *const edits[][2]={
+        {"ring D 1 2\npolynomial entry 0\nentry 2 1 0 1","ring D 1 2\npolynomial entry 0\nentry 3 1 0 1"},
+        {"ring D 1 0\n","ring D 0 0\n"},
+        {"answer (\\mathbb{Z}/2\\mathbb{Z},","answer (\\{0\\},"},
+        {",\\mathbb{Z}\\oplus\\mathbb{Z}/2\\mathbb{Z},",",\\mathbb{Z},"},
+        {",\\mathbb{Z})\nclaim",",\\{0\\})\nclaim"},
+        {"claim value","claim true"}
+    };
+    for (size_t j=0;j<sizeof edits/sizeof *edits;j++) {
+        at=flat_certificate_replaced(text,edits[j][0],edits[j][1],changed,sizeof changed);
+        passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    }
+    const char *different_degree="\\operatorname{CohomologyUCT}_{\\mathbb{Z}}(0,\\operatorname{ChainComplex}(1,\\begin{pmatrix}2&0\\end{pmatrix}))";
+    at=changed;
+    passed=passed && simplicial_certificate(changed,sizeof changed,different_degree,body) && ck_check(&at,&why,0)==CK_REJECTED;
+    const char *invalid_chain="\\operatorname{CohomologyUCT}_{\\mathbb{Z}}(1,\\operatorname{ChainComplex}(1,\\begin{pmatrix}2&0\\end{pmatrix},\\begin{pmatrix}1\\\\0\\end{pmatrix}))";
+    char invalid_body[2048];
+    at=changed;
+    passed=passed && flat_certificate_replaced(body,
+        "chain 2\nwitness differential 1 2\nentry 2 1 0 1\nentry 0 1 0 1\n",
+        "chain 3\nwitness differential 1 2\nentry 2 1 0 1\nentry 0 1 0 1\n"
+        "witness differential 2 1\nentry 1 1 0 1\nentry 0 1 0 1\n",invalid_body,sizeof invalid_body) &&
+        simplicial_certificate(changed,sizeof changed,invalid_chain,invalid_body) && ck_check(&at,&why,0)==CK_REJECTED;
+    expectation.source=different_degree;
+    at=text; passed=passed && ck_check_request(&at,&why,0,&expectation)==CK_REJECTED;
+    expectation=(CkExpected){source,"(\\{0\\},\\{0\\},\\{0\\})"};
+    at=text; passed=passed && ck_check_request(&at,&why,0,&expectation)==CK_REJECTED;
+    printf("%s: integral universal coefficients, linked Smith witnesses, source, answer and budget checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
 }
 
 static int test_simplicial_certificates(void) {
@@ -232819,11 +232893,13 @@ static const Test tests[] = {
     {"computational_topology/test_finite_surfaces", WITH_ENGINE, IN_ENGINE(test_finite_surfaces)},
     {"computational_topology/test_finite_morse", WITH_ENGINE, IN_ENGINE(test_finite_morse)},
     {"computational_topology/test_finite_cohomology", WITH_ENGINE, IN_ENGINE(test_finite_cohomology)},
+    {"computational_topology/test_finite_cohomology_uct", WITH_ENGINE, IN_ENGINE(test_finite_cohomology_uct)},
     {"computational_topology/test_cubical_geometric", WITH_ENGINE, IN_ENGINE(test_cubical_geometric)},
     {"computational_topology/test_finite_persistence", WITH_ENGINE, IN_ENGINE(test_finite_persistence)},
     {"computational_topology/test_topological_maps", WITH_ENGINE, IN_ENGINE(test_topological_maps)},
     {"computational_topology/test_finite_simplicial", WITH_ENGINE, IN_ENGINE(test_finite_simplicial)},
     {"checker/test_simplicial_certificates", CHECKER_ONLY, IN_CHECKER(test_simplicial_certificates)},
+    {"checker/test_cohomology_uct_certificates", CHECKER_ONLY, IN_CHECKER(test_cohomology_uct_certificates)},
     {"metric_spaces/test_metric_spaces", WITH_ENGINE, IN_ENGINE(test_metric_spaces)},
     {"metric_spaces/test_book_metric_spaces", WITH_ENGINE, IN_ENGINE(test_book_metric_spaces)},
     {"metric_spaces/test_metric_work_budget", WITH_ENGINE, IN_ENGINE(test_metric_work_budget)},

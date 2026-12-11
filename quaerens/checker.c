@@ -158,6 +158,9 @@
  * il Betti del nervo all'unione delle palle chiuse indicate dalla sorgente.
  * Il 261 verifica cocatene e coomologia nelle basi finite libere del
  * testo originale; il prodotto usa la diagonale simpliciale ordinata.
+ * La successione dei coefficienti universali interi certifica i suoi
+ * gruppi e l'esattezza delle frecce di composizione con il bordo e di
+ * restrizione ai cicli, per il complesso libero della sorgente.
  * Il 262 verifica indipendentemente aciclicità e identità di contrazione
  * fra celle critiche e originali e, se richiesto, a ogni sottolivello.
  * Il 263 classifica superfici triangolate compatte connesse dopo prova
@@ -1374,7 +1377,7 @@
  *  258. Complessi simpliciali: copertura delle facce, bordi, gruppi e quozienti.
  *  259. Mappe di catene, omotopia data e mappe indotte sui quozienti.
  *  260. Riduzioni filtrate e persistenza simpliciale su un campo.
- *  261. Complesso duale, coomologia e prodotto cup ordinato.
+ *  261. Complesso duale, prodotto cup e coefficienti universali interi.
  *  262. Contrazioni di Morse graduate e compatibili con le filtrazioni.
  *  263. Link di superficie, orientazione e valutazione del prodotto cup.
  *  264. Alberi massimali, relatori di bordo e trasformazioni di Tietze.
@@ -82956,24 +82959,39 @@ static int ck_ct_group_value(CkLaSource *s,const CkCtGroup *g) {
     return 1;
 }
 
+/* Legge la riga della risposta testuale dopo una sorgente completa.
+ * Il chiamante possiede la copia; le risorse sono a carico di s. */
+static char *ck_ct_answer_text(CkLaSource *s) {
+    ck_la_space(s);
+    if (*s->at || !ck_word("answer")) return NULL;
+    ck_skip();
+    const char *end=strchr(ck_cursor,'\n');
+    if (!end || end==ck_cursor) return NULL;
+    size_t length=(size_t)(end-ck_cursor);
+    char *answer=ck_la_alloc(s->work,length+1,1);
+    if (!answer) return NULL;
+    memcpy(answer,ck_cursor,length); answer[length]=0; ck_cursor=end+1;
+    return answer;
+}
+
+/* La risposta già interpretata deve occupare l'intera riga ed essere
+ * l'unica conclusione del certificato. */
+static int ck_ct_end_value(CkLaSource *written,const CkExpected *expected,const char *source,const char *answer) {
+    ck_la_space(written);
+    if (*written->at) return 0;
+    ck_expect_theorem(expected,source,answer);
+    return ck_status==CK_ACCEPTED && ck_word("claim") && ck_word("value") &&
+        ck_tr_line() && ck_word("end") && ck_tr_line();
+}
+
 /* La risposta per il bordo viene riletta come matrice nel dominio della
  * sorgente e confrontata voce per voce, comprese le dimensioni vuote. */
 static int ck_ct_written_result(CkLaSource *s,const CkLaMatrix *value,const CkCtGroup *group,const CkExpected *expected,const char *source) {
-    ck_la_space(s);
-    if (*s->at || !ck_word("answer")) return 0;
-    ck_skip();
-    const char *end=strchr(ck_cursor,'\n');
-    if (!end || end==ck_cursor) return 0;
-    size_t length=(size_t)(end-ck_cursor);
-    char *answer=ck_la_alloc(s->work,length+1,1);
+    char *answer=ck_ct_answer_text(s);
     if (!answer) return 0;
-    memcpy(answer,ck_cursor,length); answer[length]=0; ck_cursor=end+1;
     CkLaSource written={.at=answer,.work=s->work,.domain=s->domain};
     int ok=group?ck_ct_group_value(&written,group):ck_la_source_matrix(&written,value);
-    ck_la_space(&written);
-    if (ok && !*written.at) ck_expect_theorem(expected,source,answer);
-    ok=ok && !*written.at && ck_status==CK_ACCEPTED && ck_word("claim") && ck_word("value") &&
-        ck_tr_line() && ck_word("end") && ck_tr_line();
+    ok=ok && ck_ct_end_value(&written,expected,source,answer);
     free(answer); return ok;
 }
 
@@ -83081,32 +83099,53 @@ static CkLaScalar ck_ct_ring_entry(const CkLacMatrix *a,int row,int column) {
     return p->degree<0?ck_la_zero():p->coefficient[0];
 }
 
-/* Calcola riga per riga V^{-1}d_(k+1), impone zeri nelle prime r
- * coordinate e verifica un secondo Smith sul blocco rimanente. Per i
- * generatori richiesti verifica direttamente le coordinate originarie
- * delle colonne trasportate; per le relazioni legge le colonne di X. */
+/* Rilegge due forme di Smith legate. Calcola riga per riga
+ * V^{-1}d_(k+1), impone zeri nelle prime r coordinate e verifica
+ * il secondo Smith nelle coordinate dei cicli. Ogni riduzione e il
+ * suo rango sono restituiti al chiamante, che libera le matrici. */
+static int ck_ct_smith_pair(CkLaSource *s,const CkLaMatrix *lower,const CkLaMatrix *upper,
+                           CkLacResult *first,CkLacResult *second,int *r,int *rank) {
+    CkLaWork *w=s->work;
+    CkLaMatrix restricted={0}; int ok=0;
+    if (lower->cols!=upper->rows || !ck_ct_smith(s,lower,first,r) ||
+        !ck_la_new(w,upper->rows-*r,upper->cols,&restricted)) goto done;
+    for (int i=0;i<upper->rows;i++) for (int j=0;j<upper->cols;j++) {
+        CkLaScalar sum=ck_la_zero();
+        for (int h=0;h<upper->rows;h++) {
+            CkLaScalar term;
+            if (!ck_la_mul(w,s->domain,ck_ct_ring_entry(&first->vi,i,h),upper->at[(size_t)h*upper->cols+j],&term) ||
+                !ck_la_add(w,s->domain,sum,term,&sum)) goto done;
+        }
+        if (i>=*r) restricted.at[(size_t)(i-*r)*upper->cols+j]=sum;
+        else if (!ck_la_same(w,sum,ck_la_zero())) goto done;
+    }
+    ok=ck_ct_smith(s,&restricted,second,rank);
+done:
+    free(restricted.at); return ok;
+}
+
+/* La descrizione del gruppo prende in prestito la diagonale, già
+ * controllata. Le voci uno non danno componenti di torsione. */
+static CkCtGroup ck_ct_group(const CkLacMatrix *matrix,int rank,int free_rank) {
+    int units=0;
+    while (units<rank && ck_num_same(ck_ct_ring_entry(matrix,units,units).re,ck_num_int(1))) units++;
+    return (CkCtGroup){matrix,rank,units,free_rank};
+}
+
+/* Dopo il controllo dei due Smith, per i generatori verifica le
+ * coordinate originarie delle colonne trasportate; per le relazioni
+ * legge le colonne di X. */
 static int ck_ct_integer(CkLaSource *s,const CkCtComplex *complex,int degree,CkCtInteger operation,
                          const CkExpected *expected,const char *source) {
     CkLaWork *w=s->work;
-    CkLaMatrix lower={0},upper={0},restricted={0},result={0};
+    CkLaMatrix lower={0},upper={0},result={0};
     CkLacResult first={0},second={0}; int ok=0,r=0,rank=0;
     int k=degree>complex->width?complex->width+1:degree;
     if (!ck_ct_boundary(s,complex,k,&lower) || !ck_ct_boundary(s,complex,k+1,&upper) ||
-        !ck_ct_smith(s,&lower,&first,&r) || !ck_la_new(w,upper.rows-r,upper.cols,&restricted)) goto done;
-    for (int i=0;i<upper.rows;i++) for (int j=0;j<upper.cols;j++) {
-        CkLaScalar sum=ck_la_zero();
-        for (int h=0;h<upper.rows;h++) {
-            CkLaScalar term;
-            if (!ck_la_mul(w,s->domain,ck_ct_ring_entry(&first.vi,i,h),upper.at[(size_t)h*upper.cols+j],&term) ||
-                !ck_la_add(w,s->domain,sum,term,&sum)) goto done;
-        }
-        if (i>=r) restricted.at[(size_t)(i-r)*upper.cols+j]=sum;
-        else if (!ck_la_same(w,sum,ck_la_zero())) goto done;
-    }
-    if (!ck_ct_smith(s,&restricted,&second,&rank)) goto done;
-    int units=0,free_rank=restricted.rows-rank;
-    while (units<rank && ck_num_same(ck_ct_ring_entry(&second.d,units,units).re,ck_num_int(1))) units++;
-    CkCtGroup group={&second.d,rank,units,free_rank};
+        !ck_ct_smith_pair(s,&lower,&upper,&first,&second,&r,&rank)) goto done;
+    int cycles=upper.rows-r,free_rank=cycles-rank;
+    CkCtGroup group=ck_ct_group(&second.d,rank,free_rank);
+    int units=group.units;
     if (operation==CK_CT_GROUP) { ok=ck_ct_written_result(s,NULL,&group,expected,source); goto done; }
     if (operation==CK_CT_RELATIONS) {
         if (!ck_la_new(w,second.v.rows,rank-units,&result)) goto done;
@@ -83119,7 +83158,7 @@ static int ck_ct_integer(CkLaSource *s,const CkCtComplex *complex,int degree,CkC
         for (int i=0;i<result.rows;i++) for (int j=0;j<result.cols;j++) {
             int col=j<free_rank?rank+j:units+j-free_rank;
             CkLaScalar sum=ck_la_zero();
-            for (int z=0;z<restricted.rows;z++) {
+            for (int z=0;z<cycles;z++) {
                 CkLaScalar term;
                 if (!ck_la_mul(w,s->domain,ck_ct_ring_entry(&first.v,i,r+z),ck_ct_ring_entry(&second.ui,z,col),&term) ||
                     !ck_la_add(w,s->domain,sum,term,&sum)) goto done;
@@ -83129,7 +83168,7 @@ static int ck_ct_integer(CkLaSource *s,const CkCtComplex *complex,int degree,CkC
     }
     ok=ck_ct_written_result(s,&result,NULL,expected,source);
 done:
-    free(lower.at); free(upper.at); free(restricted.at); free(result.at);
+    free(lower.at); free(upper.at); free(result.at);
     ck_lac_result_free(&first); ck_lac_result_free(&second); return ok;
 }
 
@@ -84772,7 +84811,9 @@ done:
  * La cancellazione a coppie delle omissioni dà la regola di Leibniz:
  * due cocicli definiscono un prodotto nel quoziente per i cobordi.
  */
-typedef enum { CK_CTC_DELTA, CK_CTC_CYCLES, CK_CTC_BOUNDS, CK_CTC_CLASSES, CK_CTC_Z, CK_CTC_RAW, CK_CTC_PRODUCT, CK_CTC_TABLE, CK_CTC_PULL, CK_CTC_NATURAL } CkCtCochainOp;
+/* L'ordine delle operazioni distingue gli operatori con bigrado o
+ * più complessi. L'elenco dei nomi nel lettore deve seguirlo. */
+typedef enum { CK_CTC_DELTA, CK_CTC_CYCLES, CK_CTC_BOUNDS, CK_CTC_CLASSES, CK_CTC_Z, CK_CTC_UCT, CK_CTC_RAW, CK_CTC_PRODUCT, CK_CTC_TABLE, CK_CTC_PULL, CK_CTC_NATURAL } CkCtCochainOp;
 
 /* Un grado esterno ha una base vuota; la freccia adiacente mantiene
  * anche il rango del gruppo all'altro estremo. */
@@ -84798,6 +84839,44 @@ static int ck_ctc_space(CkLaSource *s,const CkCtMapObject *obj,int k,CkCtCochain
     if (ok && op==CK_CTC_Z) ok=ck_ct_integer(s,&segment,1,CK_CT_GROUP,expected,source);
     else if (ok) ok=ck_ct_basis_witness(s,&segment,1,op==CK_CTC_CYCLES?CK_CT_CYCLES:op==CK_CTC_BOUNDS?CK_CT_BOUNDARIES:CK_CT_HOMOLOGY,answer,projection);
     free(maps[1].at); free(maps[2].at); return ok;
+}
+
+/* 261a. Siano Z_j=ker d_j e B_j=im d_(j+1). I bordi sono liberi,
+ * quindi C_j/Z_j=B_(j-1) è libero e Z_j ammette un complemento.
+ * La risoluzione libera 0 -> B_(k-1) -> Z_(k-1) -> H_(k-1) ->
+ * 0 identifica Ext^1 con le forme sui bordi modulo restrizioni.
+ * Poiché ogni forma sui cicli si estende alle catene, si può
+ * calcolare lo stesso conucleo usando le forme su C_(k-1).
+ *
+ * L'iniezione manda lambda in [lambda d_k]. Due lambda danno la
+ * stessa classe precisamente quando la differenza si estende a
+ * C_(k-1). La seconda freccia restringe ai cicli, dove i cobordi
+ * sono nulli, e scende a H_k perché i cocicli annullano i bordi.
+ * È suriettiva perché una forma su H_k si estende da Z_k a C_k
+ * e resta nulla su B_k. Il suo nucleo è la prima immagine, dal
+ * quoziente C_k/Z_k=B_(k-1). Il termine destro è libero; se ne
+ * possono scegliere sollevamenti senza fissare una scissione naturale.
+ *
+ * Per il primo conucleo la base di B_(k-1) è data dai multipli delle
+ * prime r coordinate nella prima equivalenza di Smith, quindi la
+ * restrizione moltiplica per la rispettiva diagonale. Il secondo
+ * Smith, riletto nelle coordinate dei cicli, dà il rango libero
+ * di H_k e quindi quello del duale. Entrambe le matrici provengono
+ * dagli stessi bordi della sorgente, incluse le basi vuote. */
+static int ck_ctc_uct(CkLaSource *s,const CkCtMapObject *obj,int k,const CkExpected *expected,const char *source) {
+    const CkLaMatrix *d=ck_ctm_boundary(obj,k),*next=ck_ctm_boundary(obj,k+1);
+    CkLacResult first={0},second={0};
+    char *answer=NULL; int r=0,rank=0,ok=0;
+    if (!ck_ct_smith_pair(s,d,next,&first,&second,&r,&rank) || !(answer=ck_ct_answer_text(s))) goto done;
+    CkCtGroup ext=ck_ct_group(&first.d,r,0),hom=ck_ct_group(&first.d,0,d->cols-r-rank);
+    CkCtGroup cohom=ext; cohom.free_rank=hom.free_rank;
+    CkLaSource output={.at=answer,.work=s->work,.domain=s->domain};
+    ok=ck_la_expect(&output,"(") && ck_ct_group_value(&output,&ext) && ck_la_expect(&output,",") &&
+        ck_ct_group_value(&output,&cohom) && ck_la_expect(&output,",") &&
+        ck_ct_group_value(&output,&hom) && ck_la_expect(&output,")") &&
+        ck_ct_end_value(&output,expected,source,answer);
+done:
+    free(answer); ck_lac_result_free(&first); ck_lac_result_free(&second); return ok;
 }
 
 /* Ricerca binaria nelle sole facce del grado richiesto. Le etichette
@@ -84913,7 +84992,7 @@ done:
  * La risposta scritta viene riletta nel medesimo dominio. */
 static CkAnswer ck_cohomology(const char **text,const char **why,long long steps,const CkExpected *expected) {
     static const char *const names[]={"\\operatorname{Coboundary}","\\operatorname{CocycleBasis}","\\operatorname{CoboundaryBasis}",
-        "\\operatorname{CohomologyBasis}","\\operatorname{Cohomology}","\\operatorname{CupCochain}","\\operatorname{CupProduct}","\\operatorname{CupTable}","\\operatorname{CohomologyPullback}","\\operatorname{CupNaturalityDefect}"};
+        "\\operatorname{CohomologyBasis}","\\operatorname{Cohomology}","\\operatorname{CohomologyUCT}","\\operatorname{CupCochain}","\\operatorname{CupProduct}","\\operatorname{CupTable}","\\operatorname{CohomologyPullback}","\\operatorname{CupNaturalityDefect}"};
     ck_begin(*text,steps);
     CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES}; CkCtMapObject obj[2]={{0},{0}}; CkCtMap map={0};
     CkLaMatrix result={0},input[2]={{0},{0}}; long long p=0,q=0; char *source=NULL; int ok=0,op=0;
@@ -84925,9 +85004,9 @@ static CkAnswer ck_cohomology(const char **text,const char **why,long long steps
     while (op<=CK_CTC_NATURAL && !ck_la_take(&s,names[op])) op++;
     if (op>CK_CTC_NATURAL || !ck_la_expect(&s,"_") || !ck_la_expect(&s,"{")) goto done;
     if (ck_la_take(&s,"\\mathbb{Z}")) {
-        if (op!=CK_CTC_Z && op!=CK_CTC_RAW && op!=CK_CTC_DELTA) goto done;
+        if (op!=CK_CTC_Z && op!=CK_CTC_UCT && op!=CK_CTC_RAW && op!=CK_CTC_DELTA) goto done;
         s.domain.kind='Z';
-    } else if (op==CK_CTC_Z) goto done;
+    } else if (op==CK_CTC_Z || op==CK_CTC_UCT) goto done;
     else if (!ck_la_take(&s,"\\mathbb{Q}")) {
         s.domain.kind='F';
         if (!ck_la_expect(&s,"\\mathbb{F}") || !ck_la_expect(&s,"_") || !ck_la_expect(&s,"{") ||
@@ -84946,9 +85025,10 @@ static CkAnswer ck_cohomology(const char **text,const char **why,long long steps
     int a=ck_ctc_degree(obj,p),b=ck_ctc_degree(obj,q);
     if (op>=CK_CTC_PULL) ok=ck_ctc_induced(&s,obj,&map,(int)p,(int)q,op==CK_CTC_NATURAL,&result);
     else if (op==CK_CTC_DELTA) ok=ck_ctc_delta(&s,obj,a,&result);
+    else if (op==CK_CTC_UCT) ok=ck_ctc_uct(&s,obj,a,expected,source);
     else if (op>=CK_CTC_RAW) ok=ck_ctc_products(&s,obj,a,b,(CkCtCochainOp)op,input,&result);
     else ok=ck_ctc_space(&s,obj,a,(CkCtCochainOp)op,&result,NULL,expected,source);
-    if (ok && op!=CK_CTC_Z) ok=ck_ct_written_result(&s,&result,NULL,expected,source);
+    if (ok && op!=CK_CTC_Z && op!=CK_CTC_UCT) ok=ck_ct_written_result(&s,&result,NULL,expected,source);
 done:
     if (!ok && ck_status==CK_ACCEPTED) ck_reject("the cochain complex, its ordered cup product or the quotient coordinates failed verification");
     free(input[0].at); free(input[1].at); free(result.at); ck_ctm_clear_object(obj); ck_ctm_clear_object(obj+1); ck_ctm_clear(&map); free(source);

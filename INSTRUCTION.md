@@ -13733,6 +13733,28 @@ field F, CocycleBasis, CoboundaryBasis and CohomologyBasis return
 column representatives. Over the integers, `\operatorname{Cohomology}_{\mathbb{Z}}(k,K)`
 returns the group, including torsion, by two integral Smith reductions.
 
+`\operatorname{CohomologyUCT}_{\mathbb{Z}}(k,K)` gives the three
+groups between the zero endpoints of the integral universal-coefficient
+sequence for the finite free chain complex of K. The order is
+`(Ext^1(H_{k-1},Z),H^k,Hom(H_k,Z))`, with the trivial group written
+as `\{0\}`. The degree is nonnegative, with ordinary homology
+zero below degree zero.
+
+```latex
+\operatorname{CohomologyUCT}_{\mathbb{Z}}(2,\operatorname{ChainComplex}(1,0_{1\times 1},\begin{pmatrix}2\end{pmatrix}))
+```
+
+In this example the three groups are
+`(\mathbb{Z}/2\mathbb{Z},\mathbb{Z}/2\mathbb{Z},\{0\})`.
+The left map composes a form on boundaries with the degree-k boundary.
+The right map restricts cocycles to cycles and passes to homology. The
+checker verifies the complexes and the two linked integral Smith
+reductions. The torsion factors in the first reduction give the left
+term, and the rank of the free part of homology gives the right term.
+The middle group splits after choosing lifts of a basis of the right
+term. The sequence uses its natural maps, and the displayed direct
+sum is a statement of the middle group's isomorphism type.
+
 For an ordered simplicial complex the following operations use
 Alexander–Whitney's front and back faces. Input columns use the sorted
 simplices of the corresponding degree, as for Boundary.
