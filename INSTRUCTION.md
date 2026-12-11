@@ -12155,9 +12155,26 @@ of numerator and denominator excludes a vertical fiber at a pole. The
 `polynomial-plane-system` version 8 checker reconstructs both polynomials,
 verifies the substituted identities and reads the coordinates and the entire
 parameter domain back from the answer. A nonzero substituted gcd still uses
-the finite graph path in version 4. Equations such as \(xy=0\), whose graph
-would omit an entire fiber where both numerator and denominator vanish,
-fall outside the coprime graph method.
+the finite graph path in version 4.
+
+A nonconstant common factor $G$ of $D$ and $N$ introduces a separate branch.
+On $D(x)\ne0$ the engine uses the reduced quotient $(N/G)/(D/G)$, while keeping
+the original $D(x)\ne0$ guard. Where $D=0$ and $G\ne0$, the graph equation has
+no solution. At every real zero of $G$, the engine specializes the remaining
+original equations and returns the resulting points or whole line. The final
+set is the union of the regular and exceptional branches. For example,
+the solution of $xy=0$ consists of the line $x=0$ and the regular part of
+$y=0$ with $x\ne0$.
+
+The independent checker for version 9 recomputes the original denominator and
+common factor, checks the complete real-root lists and verifies every fiber
+and its displayed coordinates. A rational exceptional coordinate allows
+direct substitution. For an isolated algebraic coordinate, this method
+requires each specialized equation to vanish identically or to become a
+monic rational polynomial after division by its nonzero leading coefficient.
+The checker verifies every coefficient identity at the isolated root. An
+exceptional fiber outside this fragment leaves the request undecided.
+Original variable divisor obligations also remain outside the method.
 
 Without an affine or coprime rational graph equation, a rational linear
 combination of the equations can eliminate one coordinate. The combination
