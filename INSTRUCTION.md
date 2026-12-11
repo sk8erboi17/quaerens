@@ -11777,6 +11777,29 @@ produce one point per distinct root. Every additional conjunct affects the
 gcd. The checker repeats substitution, verifies coverage, and reads back both
 coordinates of every point. A nonlinear equation $D(t)y=N(t)$ with coprime rational polynomials gives a rational parametrization. The other equations produce a univariate gcd after clearing denominators. The engine isolates its real roots, removes poles and evaluates the other coordinate in each root field. Either coordinate may serve as the parameter. This path handles finite intersections.
 
+Without an affine or coprime rational graph equation, a rational linear
+combination of the equations can eliminate one coordinate. The combination
+must give a nonzero polynomial in the other coordinate, with all its real
+roots available as exact rationals. The solver specializes every original
+equation at each of those roots. A fiber contributes a whole line if all its
+specializations are zero, no point if their gcd is a nonzero constant or
+has no real roots, and one point per distinct real root otherwise. The
+reported set can therefore combine exact points, including isolated algebraic
+coordinates, with whole lines. For example:
+
+```latex
+\{(x,y)\in\mathbb{R}^2\mid x^2+y^2=5\land x^2-y^2=3\}
+\{(x,y)\in\mathbb{R}^2\mid y(y-1)=0\land xy^2=0\}
+```
+
+The checker reads the original request, verifies the projection combination
+coefficient by coefficient, checks complete coverage of the projection roots
+and verifies the gcd and root coverage in every fiber. It parses the complete
+union in the displayed answer. The format is `polynomial-plane-system`
+version 7. Equations with original variable divisor obligations do not
+enter this method. If neither candidate projection yields all its real
+roots in rational form, this method leaves the request undecided.
+
 Over $\mathbb Z^2$, any definite quadratic equation bounds the solution set of a polynomial conjunction. The engine completes the square and tests the lattice points inside its bounding rectangle. The checker derives the discriminant of the fibers and verifies the entire list independently.
 
 A single normalized equation $u^2-Dv^2=\pm1$ with nonnegative integral $D$ is

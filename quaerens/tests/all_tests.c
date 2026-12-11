@@ -117,6 +117,7 @@
  *       4.35a test_affine_power_cad
  *       4.36 test_semantic_logarithmic_identities
  *       4.37 test_plane_polynomial_systems
+ *       4.37a test_plane_polynomial_fibers
  *       4.38 test_parameter_quadratic_equations
  *   5. Certificati scritti dal motore
  *       5.1 test_certificates
@@ -631,6 +632,7 @@
  *       25.146f test_plane_system_certificates
  *       25.146f-1 test_plane_expected_request
  *       25.146g test_parameter_quadratic_certificates
+ *       25.146f-2 test_plane_fiber_certificates
  *       25.147 test_exact_algebraic_certificates
  *       25.147f test_boolean_basis_certificates
  *       25.147l test_huffman_certificates
@@ -3638,6 +3640,46 @@ static int test_parameter_quadratic_equations(void) {
         count++;
     }
     free(data);return failed || count!=4 || unjustified_steps!=0;
+}
+
+/* 4.37a. La via pubblica restituisce tutte le coppie della proiezione,
+ * comprese le fibre eccezionali, soltanto dopo la rilettura indipendente. */
+static int test_plane_polynomial_fibers(void) {
+    static const char *answers[]={
+        "\\{(-2,-1),(-2,1),(2,-1),(2,1)\\}",
+        "\\{(-1,-2),(-1,2),(1,-2),(1,2)\\}",
+        "\\{(0,1)\\}\\cup\\{(t,0)\\mid t\\in\\mathbb{R}\\}",
+        "\\operatorname{Root}",
+        "\\{(0,0)\\}",
+        "\\varnothing",
+        "\\{(-\\frac{1}{3},-1),(-\\frac{1}{3},1),(\\frac{1}{3},-1),(\\frac{1}{3},1)\\}",
+        "\\operatorname{Root}"
+    };
+    char *data=read_domain_file("plane_polynomial_fibers");
+    if(!data)return 1;
+    engine_init();
+    const char *at=data,*item,*end;
+    size_t i=0,accepted=sizeof answers/sizeof *answers;
+    int passed=1;
+    while(next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int right;
+        if(i<accepted) {
+            right=v.outcome==SOLVED && v.certificate &&
+                strstr(v.certificate,"\nversion 7\n") &&
+                strstr(v.certificate,"certificate polynomial-plane-system\n") &&
+                checker_answer(v.certificate)==CK_ACCEPTED && v.detail &&
+                (i==3 || i==7?strstr(v.detail,answers[i])!=NULL:!strcmp(v.detail,answers[i]));
+        } else right=(v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED) && !v.certificate;
+        if(!right) {
+            fprintf(stderr,"plane polynomial fiber %zu: ",i+1);
+            verdict_print(stderr,&v);
+            passed=0;
+        }
+        i++;
+    }
+    free(data);
+    return passed && i==accepted+2 && !unjustified_steps?0:1;
 }
 
 /* -----------------------------------------------------------------------------
@@ -54908,6 +54950,60 @@ static int test_parameter_quadratic_certificates(void) {
 #undef PQ_REPEATED
 #undef PQ_DISTINCT
 #undef PQ_DELTA
+}
+
+/* 25.146f-2. La combinazione scritta 1/2,1/2 dà x²-4.
+ * I due polinomi delle fibre sono y²-1; le identità di Bézout e
+ * le radici qui riportate sono costruite senza il motore. */
+static int test_plane_fiber_certificates(void) {
+    static const char family[]="polynomial-plane-system";
+    static const char source[]="\\{(x,y)\\in\\mathbb{R}^2\\mid x^2+y^2=5\\land x^2-y^2=3\\}";
+    static const char answer[]="\\{(-2,-1),(-2,1),(2,-1),(2,1)\\}";
+    static const char projection[]=
+        "polynomial squarefree 2\nentry -4 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "polynomial gcd 0\nentry 1 1 0 1\npolynomial derivative-quotient 1\nentry 0 1 0 1\nentry 2 1 0 1\n"
+        "polynomial bezout-u 0\nentry -1 4 0 1\npolynomial bezout-v 1\nentry 0 1 0 1\nentry 1 8 0 1\n"
+        "roots 2\nroot 0 scalar 1\nentry -2 1 0 1\nroot 1 scalar 1\nentry 2 1 0 1\n";
+    static const char fiber[]=
+        "polynomial squarefree 2\nentry -1 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "polynomial gcd 0\nentry 1 1 0 1\npolynomial derivative-quotient 1\nentry 0 1 0 1\nentry 2 1 0 1\n"
+        "polynomial bezout-u 0\nentry -1 1 0 1\npolynomial bezout-v 1\nentry 0 1 0 1\nentry 1 2 0 1\n"
+        "roots 2\nroot 0 scalar 1\nentry -1 1 0 1\nroot 1 scalar 1\nentry 1 1 0 1\n";
+    static const char prefix[]="radix 5\nmode fibers 0\nentry 1 2 0 1\nentry 1 2 0 1\n";
+    char body[2048];
+    int length=snprintf(body,sizeof body,"%s%sfiber 0 roots\n%sfiber 1 roots\n%s",prefix,projection,fiber,fiber);
+    if(length<0 || (size_t)length>=sizeof body)return 1;
+    int passed=source_answer_fixture_version(family,7,source,body,answer,NULL,0)==CK_ACCEPTED &&
+        source_answer_fixture_version(family,7,source,body,answer,NULL,1)==CK_UNSUPPORTED;
+    const char *wrong_answers[]={
+        "\\{(-2,-1),(-2,1),(2,1)\\}",
+        "\\{(-2,-1),(-2,1),(2,-1),(2,0)\\}",
+        "\\{(-2,-1),(-2,1),(2,-1),(2,1),(0,0)\\}",
+        "\\{(-2,-1),(-2,1),(2,-1),(2,1)\\}\\cup\\{(2,t)\\mid t\\in\\mathbb{R}\\}"
+    };
+    for(size_t i=0;i<sizeof wrong_answers/sizeof *wrong_answers;i++)
+        passed&=source_answer_fixture_version(family,7,source,body,wrong_answers[i],NULL,0)==CK_REJECTED;
+    const char *wrong_sources[]={
+        "\\{(x,y)\\in\\mathbb{R}^2\\mid x^2+y^2=5\\land 2x^2-y^2=3\\}",
+        "\\{(x,y)\\in\\mathbb{Z}^2\\mid x^2+y^2=5\\land x^2-y^2=3\\}",
+        "\\{(x,y)\\in\\mathbb{R}^2\\mid x^2+y^2=5\\land x^2-y^2=3\\land \\frac{y-1}{y-1}=1\\}"
+    };
+    for(size_t i=0;i<sizeof wrong_sources/sizeof *wrong_sources;i++)
+        passed&=source_answer_fixture_version(family,7,wrong_sources[i],body,answer,NULL,0)==CK_REJECTED;
+
+    /* Il verificatore rifiuta la prima proiezione se lascia monomi in
+     * y, una combinazione nulla, e un corpo che omette la seconda fibra. */
+    const char *wrong_combinations[]={
+        "radix 5\nmode fibers 0\nentry 1 2 0 1\nentry -1 2 0 1\n",
+        "radix 5\nmode fibers 0\nentry 0 1 0 1\nentry 0 1 0 1\n"
+    };
+    for(size_t i=0;i<sizeof wrong_combinations/sizeof *wrong_combinations;i++) {
+        snprintf(body,sizeof body,"%s%sfiber 0 roots\n%sfiber 1 roots\n%s",wrong_combinations[i],projection,fiber,fiber);
+        passed&=source_answer_fixture_version(family,7,source,body,answer,NULL,0)==CK_REJECTED;
+    }
+    snprintf(body,sizeof body,"%s%sfiber 0 roots\n%s",prefix,projection,fiber);
+    passed&=source_answer_fixture_version(family,7,source,body,answer,NULL,0)==CK_REJECTED;
+    return passed?0:1;
 }
 
 /* 25.147c. L'OR a due ingressi vale sulle righe 1, 2 e 3. Coprendo
@@ -229784,6 +229880,7 @@ static const Test tests[] = {
     {"algebraic_structures/test_semantic_quadratic_elimination", WITH_ENGINE, IN_ENGINE(test_semantic_quadratic_elimination)},
     {"algebraic_structures/test_semantic_logarithmic_identities", WITH_ENGINE, IN_ENGINE(test_semantic_logarithmic_identities)},
     {"algebraic_structures/test_plane_polynomial_systems", WITH_ENGINE, IN_ENGINE(test_plane_polynomial_systems)},
+    {"algebraic_structures/test_plane_polynomial_fibers", WITH_ENGINE, IN_ENGINE(test_plane_polynomial_fibers)},
     {"algebraic_structures/test_rational_polynomials", WITH_ENGINE, IN_ENGINE(test_rational_polynomials)},
     {"algebraic_structures/test_group_homomorphisms", WITH_ENGINE, IN_ENGINE(test_group_homomorphisms)},
     {"algebraic_structures/test_book_group_homomorphisms", WITH_ENGINE, IN_ENGINE(test_book_group_homomorphisms)},
@@ -229803,6 +229900,7 @@ static const Test tests[] = {
     {"checker/test_affine_power_cad_certificates", CHECKER_ONLY, IN_CHECKER(test_affine_power_cad_certificates)},
     {"checker/test_semantic_formula_certificates", CHECKER_ONLY, IN_CHECKER(test_semantic_formula_certificates)},
     {"checker/test_plane_system_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_system_certificates)},
+    {"checker/test_plane_fiber_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_fiber_certificates)},
     {"checker/test_parameter_quadratic_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_quadratic_certificates)},
     {"checker/test_arithmetic_laws", CHECKER_ONLY, IN_CHECKER(test_arithmetic_laws)},
     {"checker/test_avatar_components", CHECKER_ONLY, IN_CHECKER(test_avatar_components)},

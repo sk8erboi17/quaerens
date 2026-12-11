@@ -1126,7 +1126,7 @@
  *  235. Fibre lineari e quadratiche con tutti i casi dei coefficienti parametrici
  *  236. Eliminazione esistenziale delle equazioni quadratiche reali
  *  236a. Decomposizione cilindrica con fibre affini in una potenza (197h-1)
- *  237. Sistemi polinomiali piani con un'equazione affine
+ *  237. Sistemi polinomiali piani e decomposizione in fibre
  *  238. Logaritmi di monomi sul dominio positivo dimostrato
  *  239. Fattori reali da fattori razionali lineari e quadratici
  *  254. Aritmetica semantica: operatori condivisi, stime xor, somme finite
@@ -198014,7 +198014,7 @@ done:
 }
 
 
-/* 197j. Sistemi polinomiali piani con una equazione affine.
+/* 197j. Sistemi polinomiali piani per sostituzione e fibre.
  * La retta e' parametrizzata esattamente da una delle due coordinate.
  * Tutte le altre equazioni diventano polinomi univariati: il loro mcd
  * descrive precisamente l'intersezione. La fattorizzazione completa
@@ -198025,12 +198025,23 @@ done:
  * ha coefficient=radicand=0; tutti i valori sono posseduti dall'arena esatta. */
 typedef struct {Frac center,coefficient,radicand;
     } PsRoot;
+/* Una fibra sopra una coordinata fissata è una retta se whole vale uno.
+ * Altrimenti spectrum possiede le radici distinte della restrizione
+ * comune nella coordinata libera, eventualmente nessuna. */
+typedef struct {
+    int whole;
+    LasSpectrum spectrum;
+} PsFiber;
+
 /* La richiesta possiede equazioni, forma univariata, fattori e radici.
- * eliminated indica la coordinata ricavata come scale*t+offset, o
- * l'asse con coefficiente unitario per Pell. Per Pell, pell_norm e'
- * la norma richiesta (+1 o -1), pell_unit_norm quella della prima
- * unita' (>1), zero nei casi degeneri. pell_obstruction e' un divisore
- * positivo di radicand su cui -1 non e' un quadrato, o zero. */
+ * eliminated indica la coordinata ricavata come scale*t+offset nelle
+ * sostituzioni. Nel modo a fibre indica la coordinata fissata;
+ * combination possiede un coefficiente razionale per ogni equazione,
+ * spectrum tutte le radici della proiezione e fiber una voce per radice.
+ * Per Pell, eliminated è l’asse con coefficiente unitario. pell_norm è
+ * la norma richiesta (+1 o -1), pell_unit_norm quella della prima unità
+ * oltre uno, o zero nei casi degeneri. pell_obstruction è un divisore
+ * di radicand su cui -1 non è un quadrato, o zero. */
 typedef struct {DpoQuery ring;
     Node **expression;
     LasPolynomial *equation;
@@ -198047,6 +198058,8 @@ typedef struct {DpoQuery ring;
     Frac radicand, floor_root, unit_x, unit_y;
     LasPolynomial numerator, denominator;
     size_t bounding_row;
+    Num *combination;
+    PsFiber *fiber;
     } PsQuery;
 
 /* Legge un insieme di coppie reali e una congiunzione finita di equazioni,
@@ -198222,10 +198235,23 @@ static int ps_rational_chart(LaWork *w,PsQuery *q) {
     }
     return 0;
 }
-/* Elimina la coordinata con coefficiente nonzero e calcola il mcd di
- * tutte le equazioni ristrette alla retta. Zero significa l'intera retta.
- * Senza una retta noncostante il metodo non si applica: sistemi costanti
- * o nonlineari restano disponibili agli altri metodi del dispatcher. */
+/* Calcola il mcd di ogni equazione dopo la sostituzione indicata da q.
+ * Il polinomio nullo significa che ogni restrizione è identicamente nulla. */
+static int ps_restricted_gcd(LaWork *w,const PsQuery *q,LasPolynomial *out) {
+    if(failure || !las_poly_constant(w,&q->ring.domain,num_int(0),out))return 0;
+    for(size_t i=0;i<q->count;i++) {
+        LasPolynomial p={0},gcd={0};
+        int okay=ps_substitute(w,q,&q->equation[i],&p) && las_poly_gcd(w,out,&p,&gcd);
+        if(okay)dpo_move(w,out,&gcd);
+        las_poly_clear(w,&p);
+        las_poly_clear(w,&gcd);
+        if(!okay)return 0;
+    }
+    return !failure;
+}
+
+/* Cerca una retta affine o un grafico razionale fra le equazioni.
+ * Quando lo trova, calcola l'intersezione sul grafico scelto. */
 static int ps_eliminate(LaWork *w,PsQuery *q) {
     Frac line[3];
     int found=0;
@@ -198239,16 +198265,162 @@ static int ps_eliminate(LaWork *w,PsQuery *q) {
     q->scale=frac_neg(frac_div(line[free_coefficient],line[coefficient]));
     q->offset=frac_neg(frac_div(line[0],line[coefficient]));
     }
-    if(failure || !las_poly_constant(w,&q->ring.domain,num_int(0),&q->common))return 0;
-    for(size_t i=0;i<q->count;i++){LasPolynomial p={0},gcd={0};
-        int okay=ps_substitute(w,q,&q->equation[i],&p) && las_poly_gcd(w,&q->common,&p,&gcd);
-        if(okay)dpo_move(w,&q->common,&gcd);
-        las_poly_clear(w,&p);
-        las_poly_clear(w,&gcd);
-        if(!okay)return 0;
-        }
-    return !failure;
+    return ps_restricted_gcd(w,q,&q->common);
 }
+
+/* 197j-fibre. I coefficienti dei monomi che dipendono dalla coordinata
+ * libera formano le righe di una matrice, con una colonna per equazione.
+ * Una combinazione nel nucleo li cancella tutti. Se il polinomio
+ * univariato rimasto non è nullo, ogni soluzione si proietta su una
+ * sua radice. Nelle fibre si sostituiscono le radici razionali in tutte
+ * le equazioni originali, senza dividere per un coefficiente variabile.
+ * Un mcd nullo conserva la fibra intera, uno costante la rende vuota,
+ * altrimenti le sue radici reali danno tutte e sole le soluzioni.
+ * Il certificato porta la combinazione scelta, non la ricerca nel nucleo. */
+
+/* Compila soltanto i vincoli sui monomi effettivamente presenti. La
+ * funzione possiede il vettore temporaneo degli indici e lo libera. */
+static int ps_projection_matrix(LaWork *w,const PsQuery *q,int max_degree,int free_weight,LaMatrix *matrix) {
+    size_t capacity=(size_t)max_degree+1;
+    int *monomial=la_allocate(w,capacity,sizeof *monomial);
+    if(!monomial)return 0;
+    int rows=0,okay=0;
+    for(int k=1;k<=max_degree;k++) {
+        int free_exponent=free_weight==1?k%q->ring.radix:k/q->ring.radix;
+        if(!free_exponent)continue;
+        for(size_t j=0;j<q->count;j++) {
+            if(!la_spend(w,1))goto done;
+            if(k<=q->equation[j].degree && !num_is_zero(q->equation[j].at[k])) {
+                monomial[rows++]=k;
+                break;
+            }
+        }
+    }
+    if(!la_matrix_new(w,&q->ring.domain,rows,(int)q->count,matrix))goto done;
+    for(int i=0;i<rows;i++)for(size_t j=0;j<q->count;j++) {
+        if(!la_spend(w,1))goto done;
+        if(monomial[i]<=q->equation[j].degree)
+            *la_at(matrix,i,(int)j)=q->equation[j].at[monomial[i]];
+    }
+    okay=1;
+done:
+    la_release(w,monomial,capacity*sizeof *monomial);
+    return okay;
+}
+
+/* Considera le combinazioni della base del nucleo. Una combinazione
+ * nulla non limita la proiezione. Una radice riletta soltanto mediante
+ * isolamento non è ancora una specializzazione razionale utilizzabile. */
+static int ps_choose_projection(LaWork *w,PsQuery *q,int free_coordinate) {
+    LaMatrix matrix={0};
+    LsKernel kernel={0};
+    int max_degree=0,found=0;
+    for(size_t i=0;i<q->count;i++)if(q->equation[i].degree>max_degree)max_degree=q->equation[i].degree;
+    int free_weight=q->ring.weights[free_coordinate],fixed_weight=q->ring.weights[1-free_coordinate];
+    int bound=fixed_weight==1 && max_degree>=q->ring.radix?q->ring.radix-1:max_degree/fixed_weight;
+    if(!ps_projection_matrix(w,q,max_degree,free_weight,&matrix) || !ls_kernel(w,&matrix,&kernel))goto done;
+    for(int col=0;col<la_columns(&kernel.v);col++) {
+        LasPolynomial projection={0};
+        int okay=las_poly_new(w,&q->ring.domain,bound,&projection);
+        for(int exponent=0;okay && exponent<=bound;exponent++) {
+            int k=exponent*fixed_weight;
+            for(size_t row=0;okay && row<q->count;row++)if(k<=q->equation[row].degree) {
+                Num term,weight=*la_at(&kernel.v,(int)row,col);
+                okay=la_scalar_mul(w,&q->ring.domain,weight,q->equation[row].at[k],&term) &&
+                    la_scalar_add(w,&q->ring.domain,projection.at[exponent],term,&projection.at[exponent]);
+            }
+        }
+        if(okay) {
+            las_poly_trim(&projection);
+            if(projection.degree>=0)okay=las_polynomial_roots(w,&q->ring.domain,&projection,0,&q->spectrum);
+        }
+        if(okay && projection.degree>=0) {
+            int i=0;
+            while(i<q->spectrum.count && q->spectrum.root[i].kind==LAS_ROOT_SCALAR)i++;
+            if(i==q->spectrum.count) {
+                q->combination=la_allocate(w,q->count,sizeof *q->combination);
+                okay=q->combination!=NULL;
+                if(okay) {
+                    for(size_t row=0;row<q->count;row++)q->combination[row]=*la_at(&kernel.v,(int)row,col);
+                    q->eliminated=1-free_coordinate;
+                    found=1;
+                }
+            }
+        }
+        las_poly_clear(w,&projection);
+        if(found || !okay)break;
+        las_spectrum_clear(w,&q->spectrum);
+    }
+done:
+    ls_kernel_clear(w,&kernel);
+    la_matrix_clear(w,&matrix);
+    return found;
+}
+
+/* Costruisce tutte le fibre sopra la proiezione scelta. La richiesta
+ * possiede lo spettro e una voce per ciascuna radice, anche se vuota. */
+static int ps_decompose_fibers(LaWork *w,PsQuery *q) {
+    if(!ps_choose_projection(w,q,1) && (w->error[0] || failure || !ps_choose_projection(w,q,0)))return 0;
+    size_t count=(size_t)q->spectrum.count;
+    if(count) {
+        q->fiber=la_allocate(w,count,sizeof *q->fiber);
+        if(!q->fiber)return 0;
+        memset(q->fiber,0,count*sizeof *q->fiber);
+    }
+    /* La vecchia sostituzione affine cambia solo il valore fissato.
+     * La coordinata passata a ps_substitute è quella da fissare. */
+    q->scale=frac_int(0);
+    for(size_t i=0;i<count;i++) {
+        LasPolynomial common={0};
+        q->offset=q->spectrum.root[i].scalar.re;
+        int okay=ps_restricted_gcd(w,q,&common);
+        if(okay) {
+            q->fiber[i].whole=common.degree<0;
+            if(common.degree>0)okay=las_polynomial_roots(w,&q->ring.domain,&common,0,&q->fiber[i].spectrum);
+        }
+        las_poly_clear(w,&common);
+        if(!okay)return 0;
+    }
+    return 1;
+}
+
+/* Rende prima i punti isolati, poi le rette intere delle fibre eccezionali.
+ * Il parametro t è legato localmente in ogni componente della unione. */
+static int ps_fiber_answer(const PsQuery *q,char *out,size_t size) {
+    proof_reset();
+    int points=0,lines=0;
+    for(int i=0;i<q->spectrum.count;i++) {
+        const LasSpectrum *fiber=&q->fiber[i].spectrum;
+        for(int j=0;j<fiber->count;j++) {
+            proof_add(points?",(":"\\{(");
+            points=1;
+            for(int coordinate=0;coordinate<2;coordinate++) {
+                if(coordinate)proof_add(",");
+                if(coordinate==q->eliminated)lg_put_num(q->spectrum.root[i].scalar);
+                else if(fiber->root[j].kind==LAS_ROOT_SCALAR)lg_put_num(fiber->root[j].scalar);
+                else las_put_root_value(&fiber->root[j]);
+            }
+            proof_add(")");
+        }
+    }
+    if(points)proof_add("\\}");
+    for(int i=0;i<q->spectrum.count;i++)if(q->fiber[i].whole) {
+        if(points || lines)proof_add("\\cup");
+        proof_add("\\{(");
+        for(int coordinate=0;coordinate<2;coordinate++) {
+            if(coordinate)proof_add(",");
+            if(coordinate==q->eliminated)lg_put_num(q->spectrum.root[i].scalar);
+            else proof_add("t");
+        }
+        proof_add(")\\mid t\\in\\mathbb{R}\\}");
+        lines=1;
+    }
+    if(!points && !lines)proof_add("\\varnothing");
+    if(proof_broken || failure || proof_length>=size)return 0;
+    memcpy(out,proof_text,proof_length+1);
+    return 1;
+}
+
 /* Una conica definita delimita anche le soluzioni intere di tutte le
  * altre equazioni della congiunzione. Completando il quadrato attorno al
  * centro h si ottiene |x-h_x|^2 <= -4 C Q(h)/(4AC-B^2), e analogamente
@@ -198572,7 +198744,7 @@ static int ps_answer(const PsQuery *q,char *out,size_t size) {
 static int ps_certificate(LaWork *w,const char *source,const PsQuery *q,const char *answer) {
     certificate_length=certificate_broken=0;
     int signed_pell=q->pell && (q->pell_norm==-1 || frac_is_zero(q->radicand));
-    cert_add("certificate polynomial-plane-system\nversion %d\nsource %zu ",signed_pell?6:q->pell?5:q->integers?3:q->chart?4:q->isolated?2:1,strlen(source));
+    cert_add("certificate polynomial-plane-system\nversion %d\nsource %zu ",q->combination?7:signed_pell?6:q->pell?5:q->integers?3:q->chart?4:q->isolated?2:1,strlen(source));
     for(const unsigned char *p=(const unsigned char *)source;*p;p++)cert_add("%02x",(unsigned)*p);
     cert_add("\nradix %d\n",q->ring.radix);
     if (q->pell) {
@@ -198583,6 +198755,17 @@ static int ps_certificate(LaWork *w,const char *source,const PsQuery *q,const ch
         }
     }
     else if (q->integers) cert_add("mode lattice %zu\n",q->bounding_row);
+    else if (q->combination) {
+        cert_add("mode fibers %d\n",q->eliminated);
+        for(size_t i=0;i<q->count;i++)la_cert_entry(q->combination[i]);
+        if(!las_cert_roots(w,&q->spectrum))return 0;
+        for(int i=0;i<q->spectrum.count;i++) {
+            const PsFiber *fiber=&q->fiber[i];
+            int polynomial=fiber->spectrum.characteristic.degree>0 && fiber->spectrum.characteristic.at;
+            cert_add("fiber %d %s\n",i,fiber->whole?"line":polynomial?"roots":"empty");
+            if(polynomial && !las_cert_roots(w,&fiber->spectrum))return 0;
+        }
+    }
     else if (q->chart) {
         cert_add("mode graph %zu %d\n",q->bounding_row,q->eliminated);
         if (q->common.degree && !las_cert_roots(w,&q->spectrum)) return 0;
@@ -198603,6 +198786,9 @@ static int ps_certificate(LaWork *w,const char *source,const PsQuery *q,const ch
 }
 /* Tutti i depositi hanno un proprietario unico anche dopo un rifiuto. */
 static void ps_clear(LaWork *w,PsQuery *q) {
+    if(q->fiber)for(int i=0;i<q->spectrum.count;i++)las_spectrum_clear(w,&q->fiber[i].spectrum);
+    la_release(w,q->fiber,(size_t)q->spectrum.count*sizeof *q->fiber);
+    la_release(w,q->combination,q->count*sizeof *q->combination);
     las_spectrum_clear(w,&q->spectrum);
     las_poly_clear(w,&q->numerator);las_poly_clear(w,&q->denominator);
     for(size_t i=0;i<q->count;i++)las_poly_clear(w,&q->equation[i]);
@@ -198622,17 +198808,23 @@ static int prove_plane_polynomial_system(const char *source,Verdict *verdict) {
     if(qa_search_limit && qa_depth && !qa_restoring)work.operation_limit=qa_budget_left();
     PsQuery q={0};
     static char answer[PROOF_BYTES],reason[512];
-    int matched=0,okay=0;
+    int matched=0,okay=0,fibers=0;
     if(!ps_parse(&work,source,&q))goto done;
     matched=1;
     for(size_t row=0;row<q.count;row++)if(!semantic_polynomial_shape(&work,&q.ring,q.expression[row]))goto done;
     if (!ps_normalize(&work,&q)) goto done;
     if (q.integers) {
         if (!ps_pell(&work,&q,answer,sizeof answer) && (q.pell || work.error[0] || failure || !ps_lattice_answer(&work,&q,answer,sizeof answer))) goto done;
-    } else if (!ps_has_nonlinear(&work,&q) || !ps_eliminate(&work,&q)) goto done;
-    else if (q.chart) {
-        if (!ps_chart_answer(&work,&q,answer,sizeof answer)) goto done;
-    } else if (!ps_roots(&work,&q) || !ps_answer(&q,answer,sizeof answer)) goto done;
+    } else {
+        if(!ps_has_nonlinear(&work,&q))goto done;
+        if(ps_eliminate(&work,&q)) {
+            if(q.chart) {
+                if(!ps_chart_answer(&work,&q,answer,sizeof answer))goto done;
+            } else if(!ps_roots(&work,&q) || !ps_answer(&q,answer,sizeof answer))goto done;
+        } else if(work.error[0] || failure || !ps_decompose_fibers(&work,&q) ||
+                  !ps_fiber_answer(&q,answer,sizeof answer))goto done;
+    }
+    fibers=q.combination!=NULL;
     if (!ps_certificate(&work,source,&q,answer)) goto done;
     okay=1;
 done:
@@ -198643,7 +198835,7 @@ done:
         }if(!matched){failure=syntax_error=NULL;
         return 0;
         }
-    *verdict=(Verdict){.outcome=NOT_PROVED,.method=q.pell?"by exact reduction of a quadratic norm equation":q.integers?"by exact enumeration of a bounded quadratic lattice region":q.chart?"by rational substitution and certified polynomial root isolation":"by exact affine elimination and polynomial root composition"};
+    *verdict=(Verdict){.outcome=NOT_PROVED,.method=q.pell?"by exact reduction of a quadratic norm equation":q.integers?"by exact enumeration of a bounded quadratic lattice region":q.chart?"by rational substitution and certified polynomial root isolation":fibers?"by polynomial projection and exact fiber decomposition":"by exact affine elimination and polynomial root composition"};
     if(!okay){snprintf(reason,sizeof reason,"%s",work.error[0]?work.error:failure?failure:"the plane polynomial system exceeded its resource or root-representation contract");
         verdict->reason=reason;
         return 1;
@@ -198682,6 +198874,7 @@ done:
         }
     }
     else if (q.integers) proof_add("Completing the square in the definite quadratic equation bounds both integer coordinates. Every lattice point in that box was tested against every equation. The checker independently projects the conic onto one coordinate and checks all integer fibers and the written answer $%s$.",answer);
+    else if (fibers) proof_add("A verified linear combination of the equations depends on only one coordinate, so every solution lies over one of its real roots. At each rational root the original equations specialize to univariate polynomials. Their monic gcd gives exactly the fiber, including an entire line when all specialized polynomials vanish. The checker verifies the projection, every fiber and the written solution set\\[%s.\\]",answer);
     else if (q.chart) proof_add("An equation linear in one coordinate defines a rational function of the other. Its numerator and denominator are coprime. After substitution the common polynomial gives every candidate, and its real roots are checked against the denominator. The checker verifies the full set of ordered pairs $%s$.",answer);
     else proof_add("A nonconstant affine equation parametrizes its real line bijectively by one coordinate. Substitute into each remaining equation. If all restrictions vanish the whole line is a solution. Otherwise their polynomial gcd gives all common roots, whose real values are isolated exactly. The checker verifies each coordinate and the completeness of the solution set\\[%s.\\]",answer);
     verdict->outcome=SOLVED;
@@ -247161,7 +247354,7 @@ static Verdict prove_core_body(const Item *item) {
         if (prove_integer_lattice(formula,&integer_lattice))
             return nfd_route("integer linear systems","complete affine solution lattices with integral inverse witnesses",integer_lattice);
         Verdict plane_system;
-        if(prove_plane_polynomial_system(formula,&plane_system))return nfd_route("plane polynomial systems", "real polynomial substitution or integer quadratic solution sets",plane_system);
+        if(prove_plane_polynomial_system(formula,&plane_system))return nfd_route("plane polynomial systems", "real polynomial substitution and fibers or integer quadratic solution sets",plane_system);
         Verdict semantic_logarithms;
         if(prove_semantic_logarithms(formula,&semantic_logarithms))return nfd_route("semantic logarithmic identities", "positive real monomials and explicit domain hypotheses",semantic_logarithms);
         Verdict semantic_quadratic;
