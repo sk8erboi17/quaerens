@@ -18,6 +18,17 @@ cc -std=c11 -O2 -Wall -Wextra -Werror -o /tmp/all_tests quaerens/tests/all_tests
 
 Quaerens Math and Quaerens CS use the same mathematical kernel. A proof or a computed enclosure can be replayed with the standalone checker. The formal input and CLI are described in [INSTRUCTION.md](INSTRUCTION.md). See the [architecture](docs/ARCHITECTURE.md) and [work budgets and remaining limits](docs/BUDGET_AND_LIMITS.md) for the scope of each method.
 
+## Generate a proof PDF
+
+```bash
+./quaerens-cli --proofs proof.pdf statements.tex
+./quaerens-cli --cs --proofs program-proof.pdf triples.tex
+```
+
+Quaerens writes the proof source and draws its figures as vector PDF pages in C. Tectonic or pdfLaTeX compiles the final document. Use a `.tex` output name to write the source and its figure pages without running a LaTeX compiler.
+
+Figures are numbered within each input section. The proof uses those numbers to explain, for example, a product in a Cayley graph, a divisibility path in a Hasse diagram, or the basis columns that determine a matrix rank. The current coverage also includes solution plots, phase projections of verified ODE solutions, face identifications on triangulated surfaces, signed boundary matrices, and exact Quaerens CS counterexample executions. [Figure coverage](docs/FIGURE_COVERAGE.md)
+
 ## Run Qwen4
 
 On Apple silicon, you need a C11 compiler, Make, CMake, and Ninja. Obtain the Qwen4-35B-A3B weights in GGUF format separately. If the weights come in multiple shards, keep them in the same directory and pass the first shard to `-m`.
@@ -44,9 +55,9 @@ For text completion, image prompts, and other options, see the [q4 guide](qwen4/
 
 ## Regression coverage
 
-The suite registers **998 test groups**, including groups compiled with the independent checker alone. Run `/tmp/all_tests --list` to see the registered groups. Each group can cover multiple formulas, programs or certificates. The distribution charts below record the earlier 931-group baseline, with 470 groups in mathematics, 144 in computer science and hardware, and 317 in shared infrastructure and independent checking. [Roadmap progress and regression records](docs/RESIDUAL_PLAN.md#results-from-the-resumed-work)
+The suite registers **1,011 test groups**, including groups compiled with the independent checker alone. Run `/tmp/all_tests --list` to see the registered groups. Each group can cover multiple formulas, programs or certificates. The distribution charts below record the earlier 931-group baseline. [Roadmap progress and regression records](docs/RESIDUAL_PLAN.md#results-from-the-resumed-work)
 
-The current engine checks coverage of parallel affine integer bounds by congruence, including periods larger than a machine integer. It also certifies additional real and complex solution sets, exact parameter cases, and program verification conditions. [Formal input and certificate coverage](INSTRUCTION.md)
+The current engine checks coverage of parallel affine integer bounds by congruence, including restricted parameter classes and periods larger than a machine integer. It also certifies exceptional fibers in supported rational plane graphs, further real and complex solution sets, exact parameter cases, and program verification conditions. [Formal input and certificate coverage](INSTRUCTION.md)
 
 ### Quaerens Math
 
