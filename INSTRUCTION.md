@@ -12840,6 +12840,39 @@ derivatives and verifies strict local domain conditions. For instance,
 replacing the denominator `x` by `a x` in the exponential example does not
 allow the method to ignore the undefined case `a=0`.
 
+### Power-logarithm parameter limits at zero
+
+The pointwise limit test in chapter 248b handles one real parameter, with
+domain \(\mathbb R\) or \(\mathbb R^+\) and an optional comparison of
+affine expressions with rational coefficients. The approach is
+\(x\to 0^+\). The expression may multiply or divide rational constants,
+\(x\) to affine real powers, and \(\ln x\) to integer powers. Finite claims
+are rational values. Signed infinities and an unsigned infinity claim are
+also supported.
+
+```latex
+\forall a\in\mathbb{R}^{+}(\lim_{x\to0^+}x^a\ln x=0)
+\forall a\in\mathbb{R}(a\le0\implies\lim_{x\to0^+}x^a\ln x=-\infty)
+\forall a\in\mathbb{R}(a\ge0\implies\lim_{t\to0^+}t^a/(\ln t)^3=0)
+```
+
+Every original factor must be defined on \(0<x<1\) and every divisor
+must be nonzero there. With \(t=-\ln x\), the collected expression is
+\(c(-1)^k e^{-p t}t^k\). The sign of the affine exponent \(p\) controls
+the growth when it is nonzero. When \(p=0\), the integer \(k\) determines
+the limit, including the constant case \(k=0\). The parameter cut points
+and the intervals between them are checked separately. For instance,
+changing the first example to allow \(a=0\) gives a counterexample at
+\(a=0\), where the limit is \(-\infty\).
+
+The `parameter-power-log-limit` version 1 certificate contains the exact
+source and the claim polarity. A refutation also carries a rational
+parameter. The independent checker rereads the source and recomputes
+the sign cells for a proof or checks that the parameter meets the guard and
+gives a different limit for a refutation. It supports
+`checker --expect SOURCE true CERTIFICATE` and the corresponding `false`
+check. The theorem is pointwise in the declared parameter.
+
 ### Oscillation as a composed obstruction
 
 A continuous phase tending to infinity yields sequences of level sets by

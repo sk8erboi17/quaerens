@@ -96,6 +96,12 @@
  * scritto e ciò che si controlla non passa da main.c, e i figli entrano
  * con il teorema tipato del 222a.
  *
+ * parameter-power-log-limit (248b) rilegge una tesi universale con
+ * parametro reale e guardia affine facoltativa. Dimostra il limite
+ * puntuale a destra di zero dei prodotti accettati di potenze e logaritmi,
+ * definiti per 0<x<1, oppure controlla un parametro esatto che la refuta.
+ * Il formato non conclude la convergenza uniforme.
+ *
  * I certificati simplicial, finite-chain e relative-chain (258) provano la risposta per
  * la richiesta originale, applicata al complesso astratto di simplessi,
  * al quoziente della coppia o alla presentazione algebrica dei differenziali. Certificano Eulero,
@@ -1304,6 +1310,7 @@
  *  246. Due successioni di livelli per la non esistenza di un limite
  *  247. Code con arcotangenti delle primitive improprie (nel 86)
  *  248. Quozienti di incrementi per tutti i parametri reali
+ * 248b. Limiti puntuali di prodotti di potenze e logaritmi con parametri
  *  249. Integrali reciproci assolutamente convergenti e binomiali (249b)
  *   16. main
  */
@@ -110075,6 +110082,200 @@ static CkAnswer ck_parameter_limit_derivative(const char **text,const char **why
     CkAnswer answer=ck_status;ck_finish();return answer;
 }
 
+/* 248b. Ordini del limite di prodotti di potenze e logaritmi.
+ * Ogni foglia x, ln(x) o costante razionale è definita per 0<x<1,
+ * e x e ln(x) sono non nulli. Il controllo visita entrambi gli operandi
+ * prima di cancellare. Dopo t=-ln(x), l'ordine è dato dalla coppia
+ * (-p,k) in exp(-p*t)*t^k. Per p>0 la disuguaglianza
+ * exp(p*t)>=(p*t)^n/n!, con n>max(k,0), prova il limite nullo.
+ * Per p<0 si applica al reciproco. Per p=0 decide k, incluso k=0. */
+typedef struct {
+    CkNum coefficient;         /* Fattore razionale prima del segno del logaritmo. */
+    CkIntegralOrder power;     /* Esponente affine della base positiva x. */
+    long long logarithm;       /* Esponente intero del logaritmo naturale. */
+} CkPowerLimitMonomial;
+
+/* Ricostruisce il monomio dal termine originale. Valida separatamente
+ * i fattori con base x o ln(x) e conserva il dominio dei quozienti. */
+static int ck_power_limit_monomial(CkLaWork *work,const CkNode *n,int x,int parameter,CkPowerLimitMonomial *out) {
+    if (!n || !ck_la_spend(work,1)) return 0;
+    CkNum zero=ck_num_int(0),one=ck_num_int(1);
+    CkIntegralOrder order;
+    *out=(CkPowerLimitMonomial){one,{zero,zero},0};
+    if (ck_io_affine(n,0,&order)) {
+        out->coefficient=order.constant;
+        return ck_status==CK_ACCEPTED;
+    }
+    if (n->kind==CK_MUL || n->kind==CK_DIV) {
+        CkPowerLimitMonomial a,b;
+        if (!ck_power_limit_monomial(work,n->a,x,parameter,&a) ||
+            !ck_power_limit_monomial(work,n->b,x,parameter,&b)) return 0;
+        if (n->kind==CK_DIV) {
+            if (ck_num_is_zero(b.coefficient) ||
+                __builtin_sub_overflow(a.logarithm,b.logarithm,&out->logarithm)) return 0;
+            b.coefficient=ck_num_inv(b.coefficient);
+            b.power.slope=ck_num_neg(b.power.slope);
+            b.power.constant=ck_num_neg(b.power.constant);
+        } else if (__builtin_add_overflow(a.logarithm,b.logarithm,&out->logarithm)) return 0;
+        out->coefficient=ck_num_mul(a.coefficient,b.coefficient);
+        out->power=(CkIntegralOrder){ck_num_add(a.power.slope,b.power.slope),ck_num_add(a.power.constant,b.power.constant)};
+        return ck_status==CK_ACCEPTED;
+    }
+    if (n->kind==CK_NEG) {
+        if (!ck_power_limit_monomial(work,n->a,x,parameter,out)) return 0;
+        out->coefficient=ck_num_neg(out->coefficient);
+        return ck_status==CK_ACCEPTED;
+    }
+
+    const CkNode *base=n->kind==CK_POW?n->a:n;
+    if (base->kind==CK_LETTER && base->name==x) {
+        out->power.constant=one;
+        return n->kind!=CK_POW || ck_io_affine(n->b,parameter,&out->power);
+    }
+    if (base->kind!=CK_LN || base->a->kind!=CK_LETTER || base->a->name!=x) return 0;
+    out->logarithm=1;
+    if (n->kind==CK_POW) {
+        __int128 numerator,denominator;
+        if (!ck_io_affine(n->b,0,&order) || !ck_num_small_parts(order.constant,&numerator,&denominator) ||
+            denominator!=1 || numerator<LLONG_MIN || numerator>LLONG_MAX) return 0;
+        out->logarithm=(long long)numerator;
+    }
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Richiesta del limite puntuale. Ogni guardia è un confronto affine con
+ * zero; le due forme sono la positività del dominio e la guardia esplicita.
+ * infinite distingue valore finito, infinito segnato e infinito in modulo. */
+typedef struct {
+    CkPowerLimitMonomial monomial; /* Forma ricostruita del termine. */
+    CkIntegralOrder guard[2];      /* Forme affini delle sole ipotesi. */
+    int count, relation[2];        /* Numero di forme e confronti con zero. */
+    int infinite;                 /* 0 finito, -1 o 1 segnato, 2 in modulo. */
+    CkNum value;                  /* Valore razionale scritto se finito. */
+} CkPowerLimit;
+
+/* Controlla legami, dominio, verso di avvicinamento e conclusione
+ * dell'enunciato originale con il lettore aritmetico del checker. */
+static int ck_power_limit_source(CkLaWork *work,const char *source,CkPowerLimit *q) {
+    CkScReader reader={.input={.at=source,.work=work}};
+    CkLaSource *s=&reader.input;
+    int parameter,x;
+    if (!ck_la_take(s,"\\forall") || !ck_zf_letter(s,&parameter) || parameter=='e' ||
+        !ck_la_take(s,"\\in") || !ck_io_reals(s)) return 0;
+    if (ck_la_take(s,"^")) {
+        int braced=ck_la_take(s,"{");
+        if (!ck_la_take(s,"+") || (braced && !ck_la_take(s,"}"))) return 0;
+        q->guard[0]=(CkIntegralOrder){ck_num_int(1),ck_num_int(0)};
+        q->relation[q->count++]=6;
+    }
+    if (!ck_la_take(s,"(")) return 0;
+    reader.parameter=(char)parameter;
+    if (!ck_la_take(s,"\\lim")) {
+        const CkNode *a=ck_sc_sum_source(&reader);
+        int relation=ck_rf_relation(s);
+        const CkNode *b=ck_sc_sum_source(&reader);
+        CkIntegralOrder left,right;
+        if (!a || !b || relation<1 || relation>6 || !ck_sc_tree_room(work,a,0) || !ck_sc_tree_room(work,b,0) ||
+            !ck_io_affine(a,parameter,&left) || !ck_io_affine(b,parameter,&right) ||
+            !ck_la_take(s,"\\implies") || !ck_la_take(s,"\\lim")) return 0;
+        q->guard[q->count]=(CkIntegralOrder){ck_num_add(left.slope,ck_num_neg(right.slope)),
+                                           ck_num_add(left.constant,ck_num_neg(right.constant))};
+        q->relation[q->count++]=relation;
+    }
+    if (!ck_la_take(s,"_") || !ck_la_take(s,"{") || !ck_zf_letter(s,&x) ||
+        x==parameter || x=='e' || x=='n' || !(ck_la_take(s,"\\to") || ck_la_take(s,"\\rightarrow")) ||
+        !ck_la_take(s,"0") || !ck_la_take(s,"^")) return 0;
+    int braced=ck_la_take(s,"{");
+    if (!ck_la_take(s,"+") || (braced && !ck_la_take(s,"}")) || !ck_la_take(s,"}")) return 0;
+    reader.index=(char)x;
+    const CkNode *term=ck_sc_sum_source(&reader);
+    if (!term || !ck_sc_tree_room(work,term,0) || !ck_power_limit_monomial(work,term,x,parameter,&q->monomial) ||
+        !ck_la_take(s,"=")) return 0;
+    reader.index=reader.parameter=0;
+    ck_la_space(s);
+    const char *before=s->at;
+    int plus=ck_la_take(s,"+"),minus=!plus && ck_la_take(s,"-");
+    if (ck_la_take(s,"\\infty")) q->infinite=plus?1:minus?-1:2;
+    else {
+        CkIntegralOrder number;
+        s->at=before;
+        const CkNode *value=ck_sc_sum_source(&reader);
+        if (!value || !ck_sc_tree_room(work,value,0) || !ck_io_affine(value,0,&number)) return 0;
+        q->value=number.constant;
+    }
+    if (!ck_la_take(s,")")) return 0;
+    ck_la_space(s);
+    return !*s->at && ck_status==CK_ACCEPTED;
+}
+
+/* Calcola il segno affine nel punto o immediatamente al suo lato.
+ * Nei soli zeri non costanti il lato prende il segno dalla pendenza. */
+static int ck_power_limit_sign(CkIntegralOrder order,CkNum point,int side) {
+    int sign=ck_num_sign(ck_io_at(order,point));
+    return sign?sign:side*ck_num_sign(order.slope);
+}
+
+/* Una cella esclusa o concorde soddisfa l'implicazione. Per un
+ * controesempio si chiama con lato zero: il parametro è un punto esatto. */
+static int ck_power_limit_agrees(const CkPowerLimit *q,CkNum point,int side) {
+    for (int j=0;j<q->count;j++) {
+        int sign=ck_power_limit_sign(q->guard[j],point,side),op=q->relation[j];
+        if (!(op==1?!sign:op==2?!!sign:op==3?sign<=0:op==4?sign>=0:op==5?sign<0:sign>0)) return 1;
+    }
+    const CkPowerLimitMonomial *m=&q->monomial;
+    int order=ck_power_limit_sign(m->power,point,side),coefficient=ck_num_sign(m->coefficient);
+    int grows=coefficient && (order<0 || (!order && m->logarithm>0));
+    if (grows) {
+        if (m->logarithm%2) coefficient=-coefficient;
+        return q->infinite==2 || q->infinite==coefficient;
+    }
+    CkNum value=(!order && !m->logarithm)?m->coefficient:ck_num_int(0);
+    return !q->infinite && ck_num_same(q->value,value);
+}
+
+/* Verifica tutti gli zeri e i loro lati oppure il solo parametro che
+ * refuta. I segni di tutte le forme sono costanti su ogni intervallo
+ * complementare: non serve enumerare parametri o ordine dei tagli. */
+static CkAnswer ck_parameter_power_limit(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkPowerLimit q={0};
+    char *source=NULL;
+    int verified=0;
+    if (!ck_word("certificate") || !ck_word("parameter-power-log-limit") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&work)) ||
+        !ck_power_limit_source(&work,source,&q) || !ck_word("result")) goto done;
+    int truth=ck_word("true");
+    if ((!truth && !ck_word("false")) || !ck_tr_line()) goto done;
+    if (truth) {
+        if (!ck_power_limit_agrees(&q,ck_num_int(0),0)) goto done;
+        for (int i=0;i<=q.count;i++) {
+            CkIntegralOrder affine=i?q.guard[i-1]:q.monomial.power;
+            if (ck_num_is_zero(affine.slope)) continue;
+            CkNum root=ck_num_mul(ck_num_neg(affine.constant),ck_num_inv(affine.slope));
+            for (int side=-1;side<=1;side++)
+                if (!ck_la_spend(&work,1) || !ck_power_limit_agrees(&q,root,side)) goto done;
+        }
+    } else {
+        if (!ck_word("witness")) goto done;
+        const CkNode *witness=ck_read();
+        CkIntegralOrder parameter;
+        if (ck_status!=CK_ACCEPTED || !ck_io_affine(witness,0,&parameter) || !ck_tr_line() ||
+            ck_power_limit_agrees(&q,parameter.constant,0)) goto done;
+    }
+    if (ck_status!=CK_ACCEPTED || !ck_word("end") || !ck_tr_line()) goto done;
+    ck_expect_theorem(expected,source,truth?"true":"false");
+    verified=1;
+done:
+    if (!verified && ck_status==CK_ACCEPTED) ck_reject("the source power-logarithm limit, parameter cells or counterexample did not check");
+    free(source);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer result=ck_status;
+    ck_finish();
+    return result;
+}
+
 /* 249. Un'involuzione puo' cancellare un integrale soltanto dopo averne
  * stabilito la convergenza ordinaria. Il confronto assoluto usa il termine
  * c*t^p*log(1/t)^q: e' integrabile a zero se p>-1, oppure p=-1 e q<-1.
@@ -110485,6 +110686,8 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start,"certificate floor-cells",23) && isspace((unsigned char)start[23])) return ck_floor_cells(text,why,steps,expected);
     if (!strncmp(start,"certificate integral-power-test",31) && isspace((unsigned char)start[31])) return ck_integral_power_test(text,why,steps,expected);
     if (!strncmp(start,"certificate power-integral",26) && isspace((unsigned char)start[26])) return ck_power_integral(text,why,steps,expected);
+    if (!strncmp(start,"certificate parameter-power-log-limit",sizeof "certificate parameter-power-log-limit"-1) &&
+        isspace((unsigned char)start[sizeof "certificate parameter-power-log-limit"-1])) return ck_parameter_power_limit(text,why,steps,expected);
     if (!strncmp(start,"certificate limit-rays",22) && isspace((unsigned char)start[22])) return ck_limit_rays(text,why,steps,expected);
     if (!strncmp(start,"certificate positive-recurrence",31) && isspace((unsigned char)start[31])) return ck_positive_recurrence(text,why,steps,expected);
     if (!strncmp(start,"certificate power-series-domain",31) && isspace((unsigned char)start[31])) return ck_power_series_domain(text,why,steps,expected);

@@ -109,3 +109,43 @@ the narrow abbreviated limit language described in `INSTRUCTION.md`, and
 division by nonzero rational constants. It tries proof steps before passing
 an unresolved statement to the inherited model search. A unified
 interleaved search and the complete milestone gates remain open.
+
+## Pointwise power-logarithm parameter limits
+
+This R02 increment starts from the integrated baseline `56e4386`, which
+already includes the finite function germ work. The original CLI left all 18
+inputs in the new power-logarithm and obstruction blocks unsupported at
+`--search-work 100000`. The new path proves nine, refutes four with exact
+parameters, and leaves the five domain and scope obstructions unsupported.
+The standalone checker accepts all 13 emitted certificates.
+
+Chapter 248b proves both regimes of \(x^a\ln x\) at \(0^+\).
+For positive \(a\) it gives zero. For nonpositive \(a\) it gives negative
+infinity, including \(a=0\). The same procedure handles products and quotients
+with affine exponents and integer logarithm powers. It checks the original
+divisors on the punctured neighborhood before cancellation. The producer
+uses rational representatives of affine sign cells. The checker reads the
+original LaTeX and recomputes the signs at each affine zero and immediately
+on both sides. A certificate of falsity must carry a rational parameter at
+which the hypotheses hold and the asserted limit fails.
+
+The focused engine groups cover the new limit statements and the earlier
+germ algebra. The independently built checker group checks weakened guards,
+changed sides, quantifiers and results, unbound letters, undefined factors,
+invalid counterexamples, and a one-unit verification budget. The six baseline
+probes produce only inconclusive results at `--search-work 2` or
+`--checker-work 1`.
+
+The exact-rational external oracle checked 380 generated statements in
+seeds 482617, 620309, and 821749. It verified 137 proofs and 243
+refutations against the original sources and rejected all 380 inverted
+polarity certificates. The last two seeds used the standalone checker under
+AddressSanitizer and UndefinedBehaviorSanitizer. The legacy limits oracle
+(seed 340189) recorded 110 comparisons with no oracle disagreement.
+The work directory `local/work/quaerens-roadmap.7qDSTR/analysis1-evidence`
+contains the inputs, source hashes and logs.
+
+R02 still needs the nonpolynomial recurrence certificates, broader growth
+scales, mixed or multiple parameters, and uniform limit statements. This
+increment does not replace the RA01–RA12 work above. The full regression of
+the new source snapshot is tracked with the integration run.

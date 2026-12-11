@@ -1159,6 +1159,7 @@
  *  246. Controesempi di limite: livelli di una fase continua divergente
  *  247. Code di primitive con arcotangenti e parametri positivi (nel 127)
  *  248. Limiti di quozienti di incrementi con parametri (lettura 18n-7)
+ * 248b. Ordini di potenza e logaritmo nei limiti parametrici (lettura 18n-9)
  *  249. Integrali reciproci e razionali binomiali su [0,1] (249b)
  *   59. Forma comune: prima della scelta del metodo
  *       59h. Fatti tipati di completezza e compattezza reale
@@ -234016,6 +234017,46 @@ static int qa_parameter_limit_read(const char *source,LimitStatement *out,unsign
     return qa_parameter_limit_letters(out->function,out->variable,*parameters)&&qa_parameter_limit_letters(out->point,0,*parameters)&&qa_parameter_limit_letters(out->value,0,*parameters);
 }
 
+/* 18n-9. Sorgente di un limite parametrico di un prodotto asintotico.
+ * Il confronto affine viene deciso in 248b. Qui resta l'albero scritto. */
+typedef struct {
+    LimitStatement limit; /* Alberi nell'arena della lettura. */
+    const Formula *guard; /* Confronto originale, NULL se assente. */
+    int parameter;        /* Singola lettera reale quantificata. */
+    int positive;         /* Se il suo dominio comprende solo valori positivi. */
+} ParameterPowerLimit;
+
+/* Estrae la cornice con 17 e il suo limite con 9i. Conserva la guardia
+ * (quando presente), la lettera legata e il dominio positivo. */
+static int parameter_power_limit_read(const char *source,ParameterPowerLimit *q) {
+    char frame[MAX_FORMULA];
+    const char *from=NULL,*to=NULL;
+    int grouped=induction_frame(source,frame,sizeof frame,&from,&to);
+    if (!grouped || !from || !to || (size_t)(to-from)>=MAX_FORMULA) return 0;
+    Formula *qf=closed_statement(frame,NULL);
+    if (!qf || qf->kind!=F_FORALL || !qf->numbers.reals || qf->numbers.integers || qf->numbers.complex ||
+        qf->interval || qf->numbers.holes || qf->pair || qf->variable=='e' ||
+        (qf->numbers.bounded && (qf->numbers.low || !qf->numbers.strict))) return 0;
+    q->parameter=qf->variable;
+    q->positive=qf->numbers.bounded;
+    const Formula *condition=qf->a;
+    if (grouped==2) {
+        if (condition->kind!=F_EQUAL && condition->kind!=F_DISTINCT &&
+            condition->kind!=F_LESS && condition->kind!=F_LESS_EQ) return 0;
+        q->guard=condition;
+    } else if (condition->kind!=F_EQUAL) return 0;
+
+    static char claim[MAX_FORMULA];
+    memcpy(claim,from,(size_t)(to-from));
+    claim[to-from]=0;
+    LimitStatement *limit=&q->limit;
+    return parse_limit_statement(claim,limit) && !limit->second && !limit->integral && !limit->sequence &&
+        !limit->infinity && limit->side==1 && limit->variable!=q->parameter && limit->variable!='e' &&
+        limit->point->kind==N_NUM && !limit->point->value &&
+        (limit->claim==LIMIT_VALUE || limit->claim==LIMIT_PLUS || limit->claim==LIMIT_MINUS ||
+         limit->claim==LIMIT_UNSIGNED);
+}
+
 /* 18n-8. Dati della dichiarazione ricorsiva e del suo limite trasformato.
  * sequence e limit riferiscono alberi nell'arena; index e' la lettera
  * legata. kind e gli ultimi campi vengono compilati soltanto dal metodo
@@ -246427,6 +246468,159 @@ static int qa_parameter_limit(const char *source,Verdict *out){
     proof_reset();proof_add("Fix arbitrary real values of the declared parameters. Both numerator and denominator are differentiable on a neighborhood of the approach point, where both vanish. The independently checked derivative of the denominator is nonzero at that point. Dividing their first-order expansions therefore gives the stated quotient of derivatives, with a nonzero denominator in a punctured neighborhood. $\\Box$");out->proof=proof_text;return 1;
 }
 
+/* 248b. ORDINI DI POTENZA E LOGARITMO NEI LIMITI PARAMETRICI
+ *
+ * Su 0<x<1, x è positivo e ln(x) è negativo e non nullo.
+ * Fissato il parametro, t=-ln(x) tende a infinito. Un prodotto raccolto
+ * diventa c*(-1)^k * exp(-p*t)*t^k. Se p>0, si usa exp(p*t)>=
+ * (p*t)^n/n! con n>max(k,0). Se p<0, la stessa stima sul reciproco dà
+ * una crescita infinita. A p=0 rimane la potenza di t. I raggi dipendono
+ * dal parametro: il test non conclude una convergenza uniforme. */
+typedef struct {
+    Frac coefficient;          /* Fattore razionale con il segno originale. */
+    SeriesPowerOrder exponent; /* Grado affine di x nel parametro dichiarato. */
+    long long logarithm;       /* Grado intero, anche negativo, di ln(x). */
+} ParameterPowerMonomial;
+
+/* Raccoglie i fattori con aritmetica esatta. Ogni sottoespressione
+ * resta definita nel semintorno: un divisore nullo fa fallire il metodo
+ * anche sotto una moltiplicazione per zero. */
+static int parameter_power_monomial(const Node *n,int x,int parameter,ParameterPowerMonomial *out) {
+    if (!n || !qa_work(1)) return 0;
+    *out=(ParameterPowerMonomial){frac_int(1),{frac_int(0),frac_int(0)},0};
+    if (literal_fraction(n,&out->coefficient)) return !failure;
+    if (n->kind==N_NEG) {
+        if (!parameter_power_monomial(n->a,x,parameter,out)) return 0;
+        out->coefficient=frac_neg(out->coefficient);
+        return !failure;
+    }
+    if (n->kind==N_MUL || n->kind==N_DIV) {
+        ParameterPowerMonomial a,b;
+        if (!parameter_power_monomial(n->a,x,parameter,&a) ||
+            !parameter_power_monomial(n->b,x,parameter,&b) ||
+            (n->kind==N_DIV && frac_is_zero(b.coefficient))) return 0;
+        if (n->kind==N_DIV) {
+            if (__builtin_sub_overflow(a.logarithm,b.logarithm,&out->logarithm)) return 0;
+            out->coefficient=frac_div(a.coefficient,b.coefficient);
+            b.exponent.slope=frac_neg(b.exponent.slope);
+            b.exponent.offset=frac_neg(b.exponent.offset);
+        } else {
+            if (__builtin_add_overflow(a.logarithm,b.logarithm,&out->logarithm)) return 0;
+            out->coefficient=frac_mul(a.coefficient,b.coefficient);
+        }
+        out->exponent=(SeriesPowerOrder){frac_add(a.exponent.slope,b.exponent.slope),
+                                        frac_add(a.exponent.offset,b.exponent.offset)};
+        return !failure;
+    }
+    const Node *base=n->kind==N_POW?n->a:n;
+    if (base->kind==N_VAR && base->name==x) {
+        if (n->kind==N_POW) return integral_affine(n->b,parameter,&out->exponent);
+        out->exponent.offset=frac_int(1);
+        return !failure;
+    }
+    if (base->kind!=N_CALL || base->op!=FN_LN || base->a->kind!=N_VAR || base->a->name!=x) return 0;
+    Frac order=frac_int(1);
+    if (n->kind==N_POW &&
+        (!literal_fraction(n->b,&order) || !frac_is_int(order) || frac_is_big(order))) return 0;
+    out->logarithm=frac_num(order);
+    return !failure;
+}
+
+/* Confronta la conclusione su una cella di segno costante di p. Per
+ * p=0 e k=0 il valore costante è il coefficiente, anche se non nullo. */
+static int parameter_power_agrees(const ParameterPowerLimit *q,ParameterPowerMonomial m,
+                                  SeriesPowerOrder guard,Frac p,Frac value) {
+    if (q->positive && frac_sign(p)<=0) return 1;
+    if (q->guard) {
+        int sign=frac_sign(integral_at(guard,p));
+        FormulaKind relation=q->guard->kind;
+        if (!(relation==F_EQUAL?sign==0:relation==F_DISTINCT?sign!=0:relation==F_LESS?sign<0:sign<=0)) return 1;
+    }
+    int order=frac_sign(integral_at(m.exponent,p));
+    if (frac_is_zero(m.coefficient) || order>0 || (!order && m.logarithm<0))
+        return q->limit.claim==LIMIT_VALUE && frac_is_zero(value);
+    if (!order && !m.logarithm) return q->limit.claim==LIMIT_VALUE && frac_same(value,m.coefficient);
+    int sign=frac_sign(m.coefficient)*(m.logarithm%2?-1:1);
+    return q->limit.claim==LIMIT_UNSIGNED || q->limit.claim==(sign>0?LIMIT_PLUS:LIMIT_MINUS);
+}
+
+/* Gli zeri dell'esponente e delle guardie bastano a dividere R in
+ * celle complete. Usa punti razionali interni e controlla anche gli zeri
+ * stessi. In caso contrario conserva il primo parametro che confuta. */
+static int parameter_power_cells(const ParameterPowerLimit *q,ParameterPowerMonomial m,
+                                 SeriesPowerOrder guard,Frac value,Frac *witness) {
+    Frac cuts[3];
+    int count=0;
+    if (q->positive) cuts[count++]=frac_int(0);
+    SeriesPowerOrder lines[]={m.exponent,guard};
+    for (int j=0;j<1+(q->guard!=NULL);j++) {
+        if (frac_is_zero(lines[j].slope)) continue;
+        Frac cut=frac_div(frac_neg(lines[j].offset),lines[j].slope);
+        int k=count;
+        while (k && frac_cmp(cuts[k-1],cut)>0) {cuts[k]=cuts[k-1];k--;}
+        cuts[k]=cut;
+        count++;
+    }
+    *witness=count?frac_add(cuts[0],frac_int(-1)):frac_int(0);
+    if (!parameter_power_agrees(q,m,guard,*witness,value)) return 0;
+    for (int j=0;j<count;j++) {
+        *witness=cuts[j];
+        if (!parameter_power_agrees(q,m,guard,*witness,value)) return 0;
+        *witness=j+1<count?frac_div(frac_add(cuts[j],cuts[j+1]),frac_int(2)):frac_add(cuts[j],frac_int(1));
+        if (!parameter_power_agrees(q,m,guard,*witness,value)) return 0;
+    }
+    return 1;
+}
+
+/* Decide il limite puntuale di ogni parametro scritto, genera la prova
+ * legata alla sorgente e la presenta solo dopo il controllo indipendente. */
+static int prove_parameter_power_limit(const char *source,Verdict *answer) {
+    if (!strstr(source,"\\lim") || !strstr(source,"\\forall") || !qa_work(1)) return 0;
+    ParameterPowerLimit q={0};
+    ParameterPowerMonomial m;
+    Frac value=frac_int(0);
+    if (!parameter_power_limit_read(source,&q) ||
+        (q.limit.claim==LIMIT_VALUE && !literal_fraction(q.limit.value,&value)) ||
+        !parameter_power_monomial(q.limit.function,q.limit.variable,q.parameter,&m) || !qa_work(1)) return 0;
+    SeriesPowerOrder guard={frac_int(0),frac_int(0)};
+    if (q.guard) {
+        SeriesPowerOrder a,b;
+        if (!integral_affine(q.guard->left,q.parameter,&a) || !integral_affine(q.guard->right,q.parameter,&b)) return 0;
+        guard=(SeriesPowerOrder){frac_add(a.slope,frac_neg(b.slope)),frac_add(a.offset,frac_neg(b.offset))};
+    }
+    Frac witness;
+    int truth=parameter_power_cells(&q,m,guard,value,&witness);
+    if (failure) return 0;
+    certificate_length=certificate_broken=0;
+    cert_add("certificate parameter-power-log-limit\nversion 1\n");
+    series_certificate_text("source",source);
+    cert_add("result %s\n",truth?"true":"false");
+    if (!truth) {cert_add("witness ");cert_frac(witness);cert_add("\n");}
+    cert_add("end\n");
+    CkExpected expected={source,truth?"true":"false"};
+    const char *at=certificate_text,*why=NULL;
+    if (certificate_broken || ck_check_request(&at,&why,checker_steps(),&expected)!=CK_ACCEPTED) return 0;
+    proof_reset();
+    proof_add("On $0<%c<1$ each original factor is defined and every divisor is nonzero. "
+              "Set $\\tau=-\\ln %c$. The function becomes $C_0(-1)^{K_0} e^{-P_0\\tau}\\tau^{K_0}$, with $C_0=",
+              q.limit.variable,q.limit.variable);
+    put_frac(m.coefficient);
+    proof_add("$, $K_0=%lld$ and $P_0=(",m.logarithm);
+    put_frac(m.exponent.slope);proof_add(")%c+(",q.parameter);put_frac(m.exponent.offset);
+    proof_add(")$. When $C_0\\ne0$, $P_0>0$ gives limit zero and $P_0<0$ gives an infinite limit "
+              "with sign $C_0(-1)^{K_0}$. At $P_0=0$ the power $\\tau^{K_0}$ determines the limit. ");
+    static char detail[ANSWER_BYTES];
+    if (truth) proof_add("The stated limit agrees on every cell allowed by the parameter guards, including the boundary points. ");
+    else {
+        proof_add("The stated limit fails at $%c=",q.parameter);put_frac(witness);proof_add("$. ");
+        snprintf(detail,sizeof detail,"%c = ",q.parameter);frac_latex(witness,detail,sizeof detail);
+    }
+    proof_add("$\\Box$");
+    *answer=(Verdict){.outcome=truth?PROVED:REFUTED,.detail=truth?NULL:detail,.proof=proof_text,
+        .certificate=certificate_text,.method="by the pointwise power and logarithm limit orders"};
+    return 1;
+}
+
 /* 249. Cancellazione tramite l'involuzione x -> 1/x sull'asse positivo.
  * Se f(1/x)/x^2=-f(x), l'integrabilita' assoluta vicino a zero implica
  * quella all'infinito. La sostituzione nell'integrale improprio da' I=-I,
@@ -248129,9 +248323,11 @@ static Verdict prove_core_body(const Item *item) {
         Verdict induction = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL};
         Item written;
 
-        /* 18n-3. Un integrale con dei parametri reali. */
+        /* 18n-7 e 18n-9. Limiti con parametri reali. */
         Verdict integral;
         if (qa_parameter_limit(formula, &integral)) return integral;
+        if (prove_parameter_power_limit(formula, &integral)) return integral;
+        /* 18n-3. Un integrale con dei parametri reali. */
         if (parameter_frame(formula, &integral)) return nfd_route("parametric integral methods (chapter 30)","an explicitly bounded integral with declared real parameters",integral);
         /* 30r. Integrali con un parametro intero: i coefficienti di Fourier. */
         if (integer_parameter_frame(formula, &integral)) return integral;

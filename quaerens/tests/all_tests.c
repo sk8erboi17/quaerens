@@ -25965,6 +25965,47 @@ static int test_finite_function_germ_algebra(void) {
     return check_result(!unjustified_steps,"no finite germ step was rejected")&&passed?0:1;
 }
 
+/* 13.11b. I prodotti di potenze e logaritmi visitano le celle aperte
+ * e il bordo. Ogni esito conclusivo viene riletto contro il testo. */
+static int test_parameter_power_log_limits(void) {
+    engine_init();
+    const char *names[]={"parameter_power_log_limits","parameter_power_log_obstructions"};
+    const int totals[]={13,5};
+    int passed=1;
+    for (int group=0;group<2;group++) {
+        char *data=read_domain_file(names[group]);
+        const char *at=data,*item,*end;
+        int count=0;
+        while (data && next_item(&at,&item,&end)) {
+            count++;
+            Verdict verdict=prove_item(item,end);
+            int good;
+            if (group)
+                good=verdict.outcome!=PROVED && verdict.outcome!=SOLVED && !verdict.certificate;
+            else {
+                const Outcome outcome=count<=9?PROVED:REFUTED;
+                Item original;
+                good=verdict.outcome==outcome && verdict.certificate &&
+                    strstr(verdict.certificate,"certificate parameter-power-log-limit\n") &&
+                    verdict.proof && *verdict.proof && !read_item(item,end,&original);
+                if (good) {
+                    CkExpected request={original.formula,outcome==PROVED?"true":"false"};
+                    const char *cursor=verdict.certificate,*why=NULL;
+                    good=ck_check_request(&cursor,&why,checker_steps(),&request)==CK_ACCEPTED && !*cursor;
+                }
+            }
+            if (!good) {
+                printf("  power-logarithm limit case %d, group %d: ",count,group+1);
+                verdict_print(stdout,&verdict);putchar('\n');
+            }
+            passed=good && passed;
+        }
+        free(data);
+        passed=check_result(count==totals[group],"all parameter limit inputs were visited") && passed;
+    }
+    return check_result(!unjustified_steps,"no parameter limit step was rejected") && passed?0:1;
+}
+
 /* 13.12. I certificati del metodo dei casi usano i dati della sezione. */
 static int test_arbitrary_function_cases(void) {
     static const char *const paths[]={"tests/limits/arbitrary_function_cases.tex","tests/limits/false_arbitrary_function_cases.tex"};
@@ -229833,6 +229874,34 @@ static int test_function_germ_latex_certificate(void) {
     at=text;
     return ck_check_request(&at,&why,10000000,&wrong_source)!=CK_REJECTED;
 }
+/* 25.390b. La sorgente determina il lato, i poli e il bordo
+ * parametrico. Un falso testimone non può refutare una guardia. */
+static int test_parameter_power_log_certificate(void) {
+    static const char *const true_source="\\forall a\\in\\mathbb{R}(a>1\\implies\\lim_{x\\to0^+}x^{a-1}\\ln x=0)";
+    static const char *const false_source="\\forall a\\in\\mathbb{R}(a\\ge1\\implies\\lim_{x\\to0^+}x^{a-1}\\ln x=0)";
+    static const char *const invalid[]={
+        "\\forall a\\in\\mathbb{R}(a\\ge1\\implies\\lim_{x\\to0^+}x^{a-1}\\ln x=0)",
+        "\\forall a\\in\\mathbb{R}(a>1\\implies\\lim_{x\\to0^-}x^{a-1}\\ln x=0)",
+        "\\exists a\\in\\mathbb{R}(a>1\\implies\\lim_{x\\to0^+}x^{a-1}\\ln x=0)",
+        "\\forall a\\in\\mathbb{R}(a>1\\implies\\lim_{x\\to0^+}x^{b-1}\\ln x=0)",
+        "\\forall a\\in\\mathbb{R}^{+}(\\lim_{x\\to0^+}\\frac{0}{0x^a\\ln x}=0)",
+        "\\forall a\\in\\mathbb{R}^{+}(\\lim_{x\\to0^+}0x^a\\ln(-x)=0)",
+        "\\forall a\\in\\mathbb{R}^{+}(\\lim_{x\\to0^+}x^a\\ln x=-\\infty)"
+    };
+    const char *family="parameter-power-log-limit",*holds="result true\n";
+    CkExpected expected={true_source,"true"},mismatch={false_source,"true"},wrong_result={true_source,"false"};
+    if (source_answer_fixture(family,true_source,holds,NULL,&expected,1000000)!=CK_ACCEPTED ||
+        source_answer_fixture(family,true_source,holds,NULL,&mismatch,1000000)!=CK_REJECTED ||
+        source_answer_fixture(family,true_source,holds,NULL,&wrong_result,1000000)!=CK_REJECTED ||
+        source_answer_fixture(family,true_source,holds,NULL,&expected,1)!=CK_UNSUPPORTED ||
+        source_answer_fixture(family,false_source,"result false\nwitness 1\n",NULL,NULL,1000000)!=CK_ACCEPTED ||
+        source_answer_fixture(family,false_source,"result false\nwitness 2\n",NULL,NULL,1000000)!=CK_REJECTED ||
+        source_answer_fixture(family,false_source,"result false\nwitness 0\n",NULL,NULL,1000000)!=CK_REJECTED) return 1;
+    for (size_t j=0;j<sizeof invalid/sizeof *invalid;j++)
+        if (source_answer_fixture(family,invalid[j],holds,NULL,NULL,1000000)!=CK_REJECTED) return 1;
+    return 0;
+}
+
 #endif
 
 #ifdef CHECKER_ALONE
@@ -229927,6 +229996,7 @@ static const Test tests[] = {
     {"limits/test_real_analysis_composition", WITH_ENGINE, IN_ENGINE(test_real_analysis_composition)},
     {"checker/test_real_analysis_certificates", CHECKER_ONLY, IN_CHECKER(test_real_analysis_certificates)},
     {"checker/test_function_germ_latex_certificate", CHECKER_ONLY, IN_CHECKER(test_function_germ_latex_certificate)},
+    {"checker/test_parameter_power_log_certificate", CHECKER_ONLY, IN_CHECKER(test_parameter_power_log_certificate)},
     {"analysis1/test_series_combinatorial_domains", WITH_ENGINE, IN_ENGINE(test_series_combinatorial_domains)},
     {"checker/test_series_combinatorial_domains", CHECKER_ONLY, IN_CHECKER(test_series_combinatorial_certificates)},
     {"analysis1/test_parameter_comparison_series", WITH_ENGINE, IN_ENGINE(test_parameter_comparison_series)},
@@ -230522,6 +230592,7 @@ static const Test tests[] = {
     {"limits/test_function_sequences", WITH_ENGINE, IN_ENGINE(test_function_sequences)},
     {"limits/test_arbitrary_function_germs", WITH_ENGINE, IN_ENGINE(test_arbitrary_function_germs)},
     {"limits/test_finite_function_germ_algebra", WITH_ENGINE, IN_ENGINE(test_finite_function_germ_algebra)},
+    {"limits/test_parameter_power_log_limits", WITH_ENGINE, IN_ENGINE(test_parameter_power_log_limits)},
     {"limits/test_arbitrary_function_cases", WITH_ENGINE, IN_ENGINE(test_arbitrary_function_cases)},
     {"limits/test_function_interval_domains", WITH_ENGINE, IN_ENGINE(test_function_interval_domains)},
     {"limits/test_arbitrary_function_models", WITH_ENGINE, IN_ENGINE(test_arbitrary_function_models)},

@@ -19616,6 +19616,42 @@ The engine test forbids a positive verdict and checks any refutation independent
 \end{enumerate}
 
 
+% FILE: parameter_power_log_limits
+\subsection{Pointwise parameter limits of powers and logarithms}
+The statements cover both parameter regimes at the zero of an affine exponent,
+positive and negative logarithm degrees, cancellation of nonzero factors, and
+infinite limits with and without a sign. They also test a guard that isolates
+the exponent zero and a positive domain with an empty guard. The engine
+test requires source-bound proofs and counterexamples.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{R}^{+}(\lim_{x\to0^{+}}x^a\ln x=0)$
+\item $\displaystyle \forall a\in\mathbb{R}(a\le0\implies\lim_{x\to0^+}x^a\ln x=-\infty)$
+\item $\displaystyle \forall b\in\mathbb{R}(2b>3\implies\lim_{s\to0^+}s^{2b-3}(\ln s)^{-2}=0)$
+\item $\displaystyle \forall p\in\mathbb{R}(p\le2\implies\lim_{s\to0^+}-3s^{p-2}(\ln s)^2=-\infty)$
+\item $\displaystyle \forall b\in\mathbb{R}(\lim_{t\to0^+}\frac{2t^b\ln t}{3t^b\ln t}=\frac23)$
+\item $\displaystyle \forall a\in\mathbb{R}(a\ge0\implies\lim_{t\to0^+}\frac{t^a}{(\ln t)^3}=0)$
+\item $\displaystyle \forall p\in\mathbb{R}(3p=1\implies\lim_{x\to0^+}5x^{3p-1}=5)$
+\item $\displaystyle \forall p\in\mathbb{R}(p\le0\implies\lim_{x\to0^+}\frac{3x^{p-1}}{\ln x}=\infty)$
+\item $\displaystyle \forall p\in\mathbb{R}^{+}(p<-2\implies\lim_{x\to0^+}\frac{x^p}{\ln x}=7)$
+\item $\displaystyle \forall a\in\mathbb{R}(a\ge0\implies\lim_{x\to0^+}x^a\ln x=0)$
+\item $\displaystyle \forall b\in\mathbb{R}(b\le0\implies\lim_{y\to0^+}y^{b-1}(\ln y)^3=+\infty)$
+\item $\displaystyle \forall p\in\mathbb{R}(p\ne0\implies\lim_{x\to0^+}x^p=0)$
+\item $\displaystyle \forall b\in\mathbb{R}(\lim_{t\to0^+}\frac{2t^b\ln t}{3t^b\ln t}=0)$
+\end{enumerate}
+
+% FILE: parameter_power_log_obstructions
+\subsection{Original domain and scope in parametric power-logarithm limits}
+These inputs have an undefined factor, an unbound name, or an approach
+side on which the stated real logarithm is undefined. They exercise the
+engine's refusal to infer a limit after discarding a domain obligation.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{R}^{+}(\lim_{x\to0^+}\frac{0}{0x^a\ln x}=0)$
+\item $\displaystyle \forall a\in\mathbb{R}^{+}(\lim_{x\to0^+}x^{a/a}\ln x=0)$
+\item $\displaystyle \forall a\in\mathbb{R}^{+}(\lim_{x\to0^+}x^b\ln x=0)$
+\item $\displaystyle \forall a\in\mathbb{R}^{+}(\lim_{x\to0^-}x^a\ln x=0)$
+\item $\displaystyle \forall a\in\mathbb{R}^{+}(\lim_{x\to0^+}0x^a\ln(-x)=0)$
+\end{enumerate}
+
 % FILE: arbitrary_function_cases
 \subsection{Local proofs, attained extrema and exhaustive witness composition (9)}
 All function assumptions and epsilon-delta derivative definitions are explicit. The engine is given no theorem names and assumes no completeness principle.
