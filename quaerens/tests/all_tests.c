@@ -41869,6 +41869,7 @@ typedef struct {
     const char *assumed;                /* la stessa, con l'altro membro al posto della somma */
     const char *expanded;               /* i conti fatti: la forma a cui arrivano i due membri */
     int side;                           /* quale membro è la somma: 1 il primo, 2 il secondo */
+    const char *rational_end;            /* la forma comune dopo la riscrittura di una frazione, o NULL */
 } WorkedInductionExpected;
 
 /* I conti. 1: 1, 1+2, 1+2+3, ...; il passo: n(n+1)/2 + (n+1) =
@@ -41877,19 +41878,23 @@ typedef struct {
  * (2n^3 + 9n^2 + 13n + 6)/6. 4: 2, 6, 14, 30, 62, 126;
  * 2^(n+1) - 2 + 2^(n+1) = 4 * 2^n - 2. 5: come 2, con i membri scambiati.
  * 6: (1 + 1/1)(1 + 1/2)... = 2, 3, 4, ...: il prodotto fino a n + 1 è
- * (n + 1)(1 + 1/(n + 1)), che il motore tiene come frazione non ridotta e
- * non scrive come n + 2: niente catena. 7: 1/2, 2/3, 3/4, ...: una
- * frazione, niente catena. 8: 2, 6, 12, 20, 30, 42; il primo membro non è
+ * (n + 1)(1 + 1/(n + 1)), che si riduce a n + 2. 7: 1/2, 2/3, 3/4, ...:
+ * n/(n+1) + 1/((n+1)(n+2)) si riduce a (n+1)/(n+2).
+ * 8: 2, 6, 12, 20, 30, 42; il primo membro non è
  * una somma sola: niente catena. */
 static const WorkedInductionExpected worked_induction_expected[] = {
-    {{"1", "3", "6", "10", "15", "21"}, "\\sum_{k=1}^{n} k + (n + 1)", "\\frac{n(n+1)}{2} + (n + 1)", "\\frac{n^{2} + 3n + 2}{2}", 1},
-    {{"1", "4", "9", "16", "25", "36"}, "\\sum_{k=1}^{n} \\left(2k - 1\\right) + (2(n + 1) - 1)", "n^{2} + (2(n + 1) - 1)", "n^{2} + 2n + 1", 1},
-    {{"1", "5", "14", "30", "55", "91"}, "\\sum_{k=1}^{n} k^{2} + (n + 1)^{2}", "\\frac{n(n+1)(2n+1)}{6} + (n + 1)^{2}", "\\frac{2n^{3} + 9n^{2} + 13n + 6}{6}", 1},
-    {{"2", "6", "14", "30", "62", "126"}, "\\sum_{k=1}^{n} 2^{k} + 2^{n + 1}", "2^{n + 1} - 2 + 2^{n + 1}", "4 \\cdot 2^{n} - 2", 1},
-    {{"1", "4", "9", "16", "25", "36"}, "\\sum_{k=1}^{n} \\left(2k - 1\\right) + (2(n + 1) - 1)", "n^{2} + (2(n + 1) - 1)", "n^{2} + 2n + 1", 2},
-    {{"2", "3", "4", "5", "6", "7"}, NULL, NULL, NULL, 0},
-    {{"\\frac{1}{2}", "\\frac{2}{3}", "\\frac{3}{4}", "\\frac{4}{5}", "\\frac{5}{6}", "\\frac{6}{7}"}, NULL, NULL, NULL, 0},
-    {{"2", "6", "12", "20", "30", "42"}, NULL, NULL, NULL, 0},
+    {{"1", "3", "6", "10", "15", "21"}, "\\sum_{k=1}^{n} k + (n + 1)", "\\frac{n(n+1)}{2} + (n + 1)", "\\frac{n^{2} + 3n + 2}{2}", 1, NULL},
+    {{"1", "4", "9", "16", "25", "36"}, "\\sum_{k=1}^{n} \\left(2k - 1\\right) + (2(n + 1) - 1)", "n^{2} + (2(n + 1) - 1)", "n^{2} + 2n + 1", 1, NULL},
+    {{"1", "5", "14", "30", "55", "91"}, "\\sum_{k=1}^{n} k^{2} + (n + 1)^{2}", "\\frac{n(n+1)(2n+1)}{6} + (n + 1)^{2}", "\\frac{2n^{3} + 9n^{2} + 13n + 6}{6}", 1, NULL},
+    {{"2", "6", "14", "30", "62", "126"}, "\\sum_{k=1}^{n} 2^{k} + 2^{n + 1}", "2^{n + 1} - 2 + 2^{n + 1}", "4 \\cdot 2^{n} - 2", 1, NULL},
+    {{"1", "4", "9", "16", "25", "36"}, "\\sum_{k=1}^{n} \\left(2k - 1\\right) + (2(n + 1) - 1)", "n^{2} + (2(n + 1) - 1)", "n^{2} + 2n + 1", 2, NULL},
+    {{"2", "3", "4", "5", "6", "7"},
+        "\\left(\\prod_{k=1}^{n} \\left(1+\\frac{1}{k}\\right)\\right) \\cdot \\left(1+\\frac{1}{n+1}\\right)",
+        "(n+1) \\cdot \\left(1+\\frac{1}{n+1}\\right)", "\\frac{n^2+3n+2}{n+1}", 1, "n+2"},
+    {{"\\frac{1}{2}", "\\frac{2}{3}", "\\frac{3}{4}", "\\frac{4}{5}", "\\frac{5}{6}", "\\frac{6}{7}"},
+        "\\sum_{k=1}^{n} \\frac{1}{k(k+1)}+\\frac{1}{(n+1)(n+2)}",
+        "\\frac{n}{n+1}+\\frac{1}{(n+1)(n+2)}", "\\frac{(n+1)^3}{(n+1)^2(n+2)}", 1, "\\frac{n+1}{n+2}"},
+    {{"2", "6", "12", "20", "30", "42"}, NULL, NULL, NULL, 0, NULL},
 };
 
 /* Ritorna il passo numero nth (da 0) del tipo kind che riguarda il membro
@@ -41941,10 +41946,20 @@ static void worked_induction_check_steps(const char *path) {
         const ExplainStep *split = worked_induction_step_of(EXPLAIN_REWRITE, want->side, 0), *assumed = worked_induction_step_of(EXPLAIN_REWRITE, want->side, 1);
         const ExplainStep *expanded = worked_induction_step_of(EXPLAIN_REWRITE, want->side, 2), *other = worked_induction_step_of(EXPLAIN_REWRITE, 3 - want->side, 0);
         check_statement(answer && answer->count == 1 && worked_induction_step_of(EXPLAIN_TARGET, 1, 0) && worked_induction_step_of(EXPLAIN_TARGET, 2, 0), number, "the step is recorded for both sides");
-        check_statement(split && split->flag == REWRITE_SPLIT_SUM && same_value(split->text[0], want->split), number, "the last term of the sum is split off");
-        check_statement(assumed && assumed->flag == REWRITE_HYPOTHESIS && same_value(assumed->text[0], want->assumed), number, "the hypothesis puts the other side in place of the sum");
+        int rule = strstr(want->split, "\\prod") ? REWRITE_SPLIT_PRODUCT : REWRITE_SPLIT_SUM;
+        check_statement(split && split->flag == rule && same_value(split->text[0], want->split), number, "the last summand or factor is split off");
+        check_statement(assumed && assumed->flag == REWRITE_HYPOTHESIS && same_value(assumed->text[0], want->assumed), number, "the hypothesis replaces the partial sum or product");
         check_statement(expanded && expanded->flag == REWRITE_EXPAND && same_value(expanded->text[0], want->expanded), number, "the operations are carried out");
-        check_statement(other && other->flag == REWRITE_EXPAND && expanded && strcmp(other->text[0], expanded->text[0]) == 0 && !worked_induction_step_of(EXPLAIN_REWRITE, 3 - want->side, 1),
+        const ExplainStep *ending = expanded;
+        if (want->rational_end) {
+            ending = worked_induction_step_of(EXPLAIN_REWRITE, want->side, 3);
+            check_statement(ending && ending->flag == REWRITE_FRACTION && same_value(ending->text[0], want->rational_end),
+                number, "the fraction is rewritten to the exact common value");
+            CkStream replay = certificate_stream(verdict.certificate);
+            check_statement(replay.answer == CK_ACCEPTED && replay.complete && replay.accepted == 1,
+                number, "the unchanged statement certificate still verifies");
+        }
+        check_statement(other && other->flag == REWRITE_EXPAND && ending && strcmp(other->text[0], ending->text[0]) == 0 && !worked_induction_step_of(EXPLAIN_REWRITE, 3 - want->side, 1),
               number, "the other side, with its operations carried out, is written in the same way");
     }
     check_statement(number == (int)(sizeof worked_induction_expected / sizeof *worked_induction_expected), 0, "the file has one statement for each expected explanation");
@@ -41978,6 +41993,35 @@ static void worked_induction_check_liars(void) {
           "a statement with a parameter keeps its proof, without an explanation");
 }
 
+/* Il checker rilegge una riscrittura razionale, respinge sia un valore
+ * alterato sia una cancellazione che nasconde un polo nell'intervallo. */
+static void worked_induction_check_rational(void) {
+    induction_var = 'n';
+    const char *pole = "\\frac{n-7}{n-7}";
+    check_statement(induction_rational_step_checked(pole, "1", 1) == CK_REJECTED, 0,
+        "rewriting a fraction cannot hide a pole at a later integer");
+    check_statement(induction_rational_step_checked(pole, "1", 8) == CK_ACCEPTED, 0,
+        "the same cancellation is valid after the pole");
+    check_statement(induction_rational_step_checked("\\frac{n+1}{n+2}", "\\frac{n}{n+2}", 1) == CK_REJECTED, 0,
+        "the checker rejects a changed numerator in a well-defined fraction");
+    check_statement(induction_rational_step_checked("n+t", "n+t", 1) == CK_UNSUPPORTED, 0,
+        "the display check requires rational expressions in the original induction variable");
+
+    /* La rilettura temporanea non può sostituire il certificato che esce. */
+    const char *source = "\\sum_{k=1}^{n} \\frac{1}{k(k+1)} = \\frac{n}{n+1}";
+    char certificate[1024] = "";
+    explanations_wanted = 0;
+    Verdict plain = prove(source, 'n', 1, 1);
+    int saved = plain.outcome == PROVED && explanation.steps == 0 &&
+        plain.certificate && strlen(plain.certificate) < sizeof certificate;
+    if (saved) memcpy(certificate, plain.certificate, strlen(plain.certificate) + 1);
+    explanations_wanted = 1;
+    Verdict worked = prove(source, 'n', 1, 1);
+    check_statement(saved && worked.outcome == plain.outcome && worked.certificate &&
+        strcmp(certificate, worked.certificate) == 0 && worked_induction_step_of(EXPLAIN_REWRITE, 1, 3) != NULL,
+        0, "enabling the checked rational chain keeps the verdict and the exact certificate");
+}
+
 /* Controllo 5: il documento degli enunciati di path. */
 static void worked_induction_check_document(const char *path) {
     const char *folder = getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp";
@@ -42008,8 +42052,9 @@ static void worked_induction_check_document(const char *path) {
         check_statement(strstr(tex, "\\emph{Step 2. Base case.} For $n = 1$ the left side is $\\sum_{k=1}^{1} k = 1$") != NULL, 0, "the base case is written with the sides for n = 1");
         check_statement(strstr(tex, " ={} & \\sum_{k=1}^{n} k + \\left(n + 1\\right) && \\text{(split off the last term of the sum)} \\\\\n") != NULL &&
               strstr(tex, " && \\text{(inductive hypothesis)} \\\\\n") != NULL, 0, "the inductive step is written as a chain, each line with its reason");
-        check_statement(count(tex, "Both sides become the same expression, so the claim is true for $n + 1$.") == 5, 0, "the five statements with a worked step say that the two sides meet");
-        check_statement(count(tex, "The inductive step is carried out in the proof on record below.") == 3, 0, "the three without it point to the proof on record");
+        check_statement(count(tex, "Both sides become the same expression, so the claim is true for $n + 1$.") == 7, 0, "the seven statements with a worked step say that the two sides meet");
+        check_statement(count(tex, "rewrite the fraction without changing its value") == 2, 0, "the two rational chains name the checked rewrite");
+        check_statement(count(tex, "The inductive step is carried out in the proof on record below.") == 1, 0, "the remaining item points to the proof on record");
         check_statement(count(tex, "{\\small \\textbf{The proof on record.} \\textbf{Proof.} By induction on $n$.") == statements, 0, "the proof of always stays, at the end of each item");
     }
 
@@ -42047,6 +42092,7 @@ static int test_worked_inductions(void) {
     explanations_wanted = 1;
     worked_induction_check_steps("tests/sums_products_inequalities/worked_inductions.tex");
     worked_induction_check_liars();
+    worked_induction_check_rational();
     check_statement(unjustified_steps == 0, 0, "no recorded step failed its independent check, apart from the forged one");
     worked_induction_check_document("tests/sums_products_inequalities/worked_inductions.tex");
     check_statement(unjustified_steps == 0, 0, "no step failed its independent check while the documents were written");

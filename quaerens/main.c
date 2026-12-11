@@ -82214,7 +82214,10 @@ static void explain_written_solutions(const Formula *thesis, Verdict *verdict) {
  *     passaggi (EXPLAIN_TARGET, poi tre EXPLAIN_REWRITE): si stacca
  *     l'ultimo termine, si mette la formula al posto della somma fino a n
  *     (è l'ipotesi), si fanno i conti; e l'altro membro per n + 1, fatti i
- *     conti, è la stessa espressione. È ciò che fa step_holds() (13b):
+ *     conti, è la stessa espressione. Se i conti danno frazioni scritte
+ *     diversamente, si rilegge l'ultimo anello come identità razionale
+ *     e il checker ne verifica anche la definitezza per ogni n ammesso.
+ *     Il certificato del verdetto non viene modificato. È ciò che fa step_holds() (13b):
  *     ricava la somma dall'ipotesi, la sostituisce in D(n + 1), e resta il
  *     polinomio nullo. Con le altre forme (una somma in tutti e due i
  *     membri, o dentro un'espressione) il passo resta nella dimostrazione
@@ -82257,7 +82260,8 @@ typedef enum {
     REWRITE_SPLIT_PRODUCT,  /* il prodotto fino a n + 1: quello fino a n, per l'ultimo fattore */
     REWRITE_HYPOTHESIS,     /* la somma (o il prodotto) fino a n sostituita con
                                l'altro membro: è l'ipotesi induttiva */
-    REWRITE_EXPAND          /* i conti: l'espressione in forma di polinomio */
+    REWRITE_EXPAND,         /* i conti: l'espressione in forma di polinomio */
+    REWRITE_FRACTION        /* uguaglianza fra scritture razionali diverse */
 } ExplainRewrite;
 
 /* Chiude il pezzo di testo cominciato in start, come explain_piece(), e
@@ -82274,6 +82278,66 @@ static const char *explain_span(size_t start, Span *span) {
 static int node_has_bigop(const Node *node) {
     if (!node) return 0;
     return node->kind == N_BIGOP || node_has_bigop(node->a) || node_has_bigop(node->b) || node_has_bigop(node->c);
+}
+
+/* Riconosce un'espressione razionale nella sola variabile name. In una
+ * potenza ammette un esponente intero letterale anche con il meno. */
+static int induction_rational_expression(const Node *node, int name) {
+    if (!node) return 0;
+    switch (node->kind) {
+    case N_NUM: return 1;
+    case N_VAR: return node->name == name;
+    case N_NEG: return induction_rational_expression(node->a, name);
+    case N_ADD: case N_SUB: case N_MUL: case N_DIV:
+        return induction_rational_expression(node->a, name) && induction_rational_expression(node->b, name);
+    case N_POW: {
+        const Node *power = node->b->kind == N_NEG ? node->b->a : node->b;
+        return power->kind == N_NUM && induction_rational_expression(node->a, name);
+    }
+    default: return 0;
+    }
+}
+
+/* Rilegge le due espressioni stampate e chiede al checker l'identità
+ * razionale su tutti gli interi da base. Il fattore nullo richiede che
+ * la differenza sia identicamente zero, e defined fa controllare tutti
+ * i divisori originali. Se manca memoria o la forma non è razionale,
+ * ritorna CK_UNSUPPORTED. Il deposito del certificato del verdetto resta
+ * intatto, anche se il certificato temporaneo cresce. */
+static CkAnswer induction_rational_step_checked(const char *left, const char *right, long long base) {
+    char source[MAX_FORMULA];
+    int size = snprintf(source, sizeof source, "%s = %s", left, right);
+    if (size < 0 || (size_t)size >= sizeof source) return CK_UNSUPPORTED;
+    Statement line;
+    if (!parse_statement(source, &line) || line.relation != REL_EQ || failure ||
+        !induction_rational_expression(line.lhs, induction_var) || !induction_rational_expression(line.rhs, induction_var)) {
+        failure = NULL;
+        return CK_UNSUPPORTED;
+    }
+
+    size_t capacity = (size_t)size + 128;
+    char *temporary = malloc(capacity);
+    if (!temporary) return CK_UNSUPPORTED;
+    char *saved = certificate_text;
+    size_t saved_length = certificate_length, saved_capacity = certificate_capacity;
+    int saved_broken = certificate_broken, saved_real = cert_real, saved_signs = cert_signs;
+    certificate_text = temporary;
+    certificate_length = 0;
+    certificate_capacity = capacity;
+    certificate_broken = cert_real = cert_signs = 0;
+    cert_add("certificate induction\nvariable %c\nbase %lld\nstatement (= ", induction_var, base);
+    cert_sides(line.lhs, line.rhs);
+    cert_add(")\nfactor 0\ndefined\nend\n");
+    const char *cursor = certificate_text, *why = NULL;
+    CkAnswer checked = certificate_broken ? CK_UNSUPPORTED : ck_check(&cursor, &why, checker_steps());
+    free(certificate_text);
+    certificate_text = saved;
+    certificate_length = saved_length;
+    certificate_capacity = saved_capacity;
+    certificate_broken = saved_broken;
+    cert_real = saved_real;
+    cert_signs = saved_signs;
+    return checked;
 }
 
 /* Costruisce in `figure` il grafico dei primi valori di un enunciato per
@@ -82326,9 +82390,10 @@ static void induction_figure(long long base, Frac value[][2], int rows) {
  * portano alla forma finale (EXPLAIN_REWRITE), prima il membro di sinistra.
  * Ogni anello si rilegge e si ricontrolla (reread_equal()); uno che non
  * regge è un errore. Se la forma è un'altra, o le espressioni sono troppo
- * lunghe da scrivere, o i due membri non arrivano alla stessa scrittura,
- * non registra nulla: non è un errore, il passo resta nella dimostrazione. */
-static void explain_induction_step(const Node *const side[2], long long base) {
+ * lunghe da scrivere, non registra nulla. Se le scritture finali differiscono
+ * aggiunge un anello solo per un verdetto con certificato e dopo il controllo
+ * autonomo delle tre identità fra le scritture razionali. */
+static void explain_induction_step(const Node *const side[2], long long base, int certified) {
     int variable = induction_var, sum = -1;
     for (int s = 0; s < 2; s++) {
         const Node *big = side[s];
@@ -82380,7 +82445,14 @@ static void explain_induction_step(const Node *const side[2], long long base) {
     start = proof_length;
     written = written && put_value("", side_value(other, next), &canonical);
     text[5] = explain_span(start, &line[5]);
-    if (failure || !written || explain_broken || strcmp(text[3], text[5]) != 0) { failure = NULL; return; }
+    if (failure || !written || explain_broken) { failure = NULL; return; }
+    int fraction = strcmp(text[3], text[5]) != 0;
+    if (fraction) {
+        if (!certified) return;
+        if (induction_rational_step_checked(text[2], text[3], base) != CK_ACCEPTED ||
+            induction_rational_step_checked(text[4], text[5], base) != CK_ACCEPTED ||
+            induction_rational_step_checked(text[3], text[5], base) != CK_ACCEPTED) return;
+    }
 
     /* Gli anelli, riletti. */
     if (!reread_equal(line[0], line[1], base) || !reread_equal(line[1], line[2], base) || !reread_equal(line[2], line[3], base) ||
@@ -82394,6 +82466,11 @@ static void explain_induction_step(const Node *const side[2], long long base) {
             ExplainStep *step = explain_step(EXPLAIN_REWRITE, s + 1);
             step->text[0] = text[first + i];
             step->flag = s != sum || i == 3 ? REWRITE_EXPAND : i == 2 ? REWRITE_HYPOTHESIS : big->op ? REWRITE_SPLIT_PRODUCT : REWRITE_SPLIT_SUM;
+        }
+        if (s == sum && fraction) {
+            ExplainStep *step = explain_step(EXPLAIN_REWRITE, s + 1);
+            step->text[0] = text[5];
+            step->flag = REWRITE_FRACTION;
         }
     }
 }
@@ -82487,7 +82564,7 @@ static void explain_induction(const char *formula, const Verdict *verdict) {
     if (!explain_wrong && !explain_broken) {
         explain_step(EXPLAIN_HYPOTHESIS, 0)->text[0] = explanation.step[0].text[0];
         int before = explanation.steps;
-        explain_induction_step(side, base);
+        explain_induction_step(side, base, verdict->certificate != NULL);
         int worked = explanation.steps > before;
         explain_step(EXPLAIN_ANSWER, 0)->count = worked;
     }
@@ -260208,6 +260285,7 @@ static const char *const rewrite_reason[] = {
     [REWRITE_SPLIT_PRODUCT] = "split off the last factor of the product",
     [REWRITE_HYPOTHESIS] = "inductive hypothesis",
     [REWRITE_EXPAND] = "carry out the operations",
+    [REWRITE_FRACTION] = "rewrite the fraction without changing its value",
 };
 
 /* Scrive su out text, tra parentesi se serve (needs_parentheses(), nel

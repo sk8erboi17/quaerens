@@ -45423,9 +45423,9 @@ Each item is an equality proved by induction on $n \ge 1$. The engine must also 
 
 \paragraph{What it exercises.} Paragraph 40b of \texttt{main.c} and the sentences of chapter 41 of \texttt{main.c}. Every recorded formula is read back from the text that will be printed and checked with numbers, as the formulas of a proof by induction are; in every row of first values the two sides must give the same number; the graph of those values is drawn from them.
 
-\paragraph{Variety.} Sums whose closed form is a polynomial, with the step worked out as a chain (split off the last term, use the hypothesis, carry out the operations); a sum of powers of $2$; a statement with the sum on the right; and three statements whose step is not worked out, which must say so: a product that gives an unreduced fraction, a sum whose closed form is a fraction, a sum inside a larger expression.
+\paragraph{Variety.} Sums whose closed form is a polynomial, a sum of powers of $2$, and a statement with the sum on the right. A telescoping product and sum require an independently checked rational rewrite so that both sides end in the same expression. The sum inside a larger expression refers to the proof on record for its inductive step.
 
-\paragraph{Expected result.} The line \texttt{PASS: 150 of 150 checks on worked inductions passed}. The expected values were computed by hand; the expected lines of the step are formulas, compared with the recorded ones by value.
+\paragraph{Expected result.} The worked-induction group passes all its checks. The expected values were computed by hand. The expected lines of each step are formulas compared with the recorded ones by value.
 
 \begin{enumerate}
 \item $\displaystyle \sum_{k=1}^{n} k = \frac{n(n+1)}{2}$

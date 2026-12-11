@@ -85,6 +85,11 @@ mode. The ordinary stream check still verifies their documented theorem.
   refuses before writing anything (`--plain-proofs exercises.pdf
   exercises.tex` would overwrite the input). Only the name is compared, up to
   a leading `./`; the same file reached by another path is not recognised.
+  In a worked induction, different rational forms of the two successor
+  expressions can be joined by an extra rewrite. The engine reads back
+  the displayed arithmetic and the checker verifies the resulting equality
+  and the nonzero denominators on the stated integer range. The statement
+  verdict and certificate are the same in worked and plain modes.
 - **Figure export**: `--svg figures.svg` saves the available figures in
   a single SVG, stacked in exercise order. Use it alone or together with
   a proof document. Quaerens draws both the SVG and the PDF pages with its
