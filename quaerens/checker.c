@@ -716,6 +716,11 @@
  *     uniforme a zero o la sua negazione per P(x) B(x)^(kn+j) su un
  *     intervallo limitato non vuoto, con B affine, P polinomiale e
  *     potenze intere positive. Il supremum è quello del dominio scritto.
+ *   - "certificate uniform-exponential" (159c): verifica lo stesso
+ *     limite del sup per C n^p x^r e^(-a n^k x^s) e fattori trigonometrici
+ *     limitati, su intervalli in x >= 0. La confutazione con ordine non
+ *     negativo richiede che i fattori trigonometrici siano assenti e
+ *     che il dominio contenga tutti gli x positivi abbastanza piccoli.
  *   - "certificate limit-squeeze" (159): una frazione di polinomi in due o
  *     più variabili ha nel punto, preso il limite dentro il suo dominio
  *     (dove nessun divisore si annulla), il limite affermato L, numero
@@ -1150,7 +1155,7 @@
  *  159. Il limite in più variabili di una frazione di polinomi: una stima
  *       (certificato limit-squeeze; 159a, sorgente e risposta originali,
  *       dopo il lettore delle espressioni del capitolo 240; 159b,
- *       convergenza uniforme di famiglie geometriche su intervalli)
+ *       convergenza uniforme geometrica; 159c, inviluppo esponenziale)
  *   20. Enunciati sui numeri: testimoni, il conto completo su un intero,
  *       le somme di quadrati (20h), le medie pesate (20h-1, con le righe
  *       di 158), gli "esiste" tolti con un termine o con il discriminante
@@ -112521,23 +112526,23 @@ done:
     return status;
 }
 
-/* 159b. Un polinomio totale nella lettera indicata. Non si può
+/* Un polinomio totale nelle lettere indicate. Non si può
  * cancellare un divisore non costante neppure sotto una potenza zero. */
-static int ck_ug_polynomial(const CkNode *n, char letter, CkLaWork *work) {
+static int ck_uniform_polynomial(const CkNode *n, char letter, char other, CkLaWork *work) {
     if (!n || !ck_la_spend(work, 1)) return 0;
     CkNum number;
     switch (n->kind) {
     case CK_NUMBER: return 1;
-    case CK_LETTER: return n->name == letter;
-    case CK_NEG: return ck_ug_polynomial(n->a, letter, work);
+    case CK_LETTER: return n->name == letter || n->name == other;
+    case CK_NEG: return ck_uniform_polynomial(n->a, letter, other, work);
     case CK_ADD: case CK_SUB: case CK_MUL:
-        return ck_ug_polynomial(n->a, letter, work) && ck_ug_polynomial(n->b, letter, work);
+        return ck_uniform_polynomial(n->a, letter, other, work) && ck_uniform_polynomial(n->b, letter, other, work);
     case CK_DIV:
         return ck_osc_rational(n->b, &number) && !ck_num_is_zero(number) &&
-               ck_ug_polynomial(n->a, letter, work);
+               ck_uniform_polynomial(n->a, letter, other, work);
     case CK_POW:
         return ck_osc_rational(n->b, &number) && ck_num_is_int(number) && ck_num_sign(number) >= 0 &&
-               ck_ug_polynomial(n->a, letter, work);
+               ck_uniform_polynomial(n->a, letter, other, work);
     default: return 0;
     }
 }
@@ -112562,7 +112567,7 @@ static const CkNode *ck_ug_factor(const CkNode *n, const CkNode **power, CkLaWor
 /* Legge a,b di un polinomio affine a x+b controllando tutti i monomi
  * contenuti nel numeratore. Il denominatore deve essere costante. */
 static int ck_ug_affine(const CkNode *n, char letter, CkLaWork *work, CkNum *a, CkNum *b) {
-    if (!ck_ug_polynomial(n, letter, work)) return 0;
+    if (!ck_uniform_polynomial(n, letter, 0, work)) return 0;
     CkRat p = ck_eval(n);
     if (ck_status != CK_ACCEPTED || !p.den.count || !ck_poly_is_constant(p.den)) return 0;
     int index = ck_var_letter(letter);
@@ -112578,6 +112583,61 @@ static int ck_ug_affine(const CkNode *n, char letter, CkLaWork *work, CkNum *a, 
     return ck_status == CK_ACCEPTED;
 }
 
+/* Il problema di convergenza riletto. point[0] è l'estremo inferiore
+ * razionale, point[1] quello superiore se infinite=0. width è il segno
+ * di point[0]-point[1] (o -1 per un intervallo illimitato). La funzione
+ * expression vive nell'arena, con la lettera name e l'indice n legati.
+ * negated indica la negazione della tesi sul supremum. */
+typedef struct {
+    CkNum point[2];
+    int infinite, width, negated;
+    char name;
+    const CkNode *expression;
+} CkUniformSource;
+
+/* Legge la fonte del limite uniforme una sola volta, fino alla fine.
+ * Un infinito superiore non è una coordinata da valutare. */
+static int ck_uniform_source(CkLaWork *work, const char *source, CkUniformSource *out) {
+    CkScReader reader = {.input = {.at = source, .work = work}, .tuple = 1};
+    CkLaSource *s = &reader.input;
+    out->negated = ck_la_take(s, "\\lnot") || ck_la_take(s, "\\neg");
+    int group = out->negated && ck_la_take(s, "(");
+    if (!ck_la_take(s, "\\lim") || !ck_la_take(s, "_") || !ck_la_take(s, "{") || !ck_la_take(s, "n") ||
+        !(ck_la_take(s, "\\to") || ck_la_take(s, "\\rightarrow"))) return 0;
+    (void)ck_la_take(s, "+");
+    int name;
+    if (!ck_la_take(s, "\\infty") || !ck_la_take(s, "}") || !ck_la_take(s, "\\sup") || !ck_la_take(s, "_") ||
+        !ck_la_take(s, "{") || !ck_zf_letter(s, &name) || name == 'n' || name == 'e' ||
+        !ck_la_take(s, "\\in")) return 0;
+    out->name = (char)name;
+    int closed_left = ck_la_take(s, "[");
+    if (!closed_left && !ck_la_take(s, "(")) return 0;
+    const CkNode *lo = ck_sc_sum_source(&reader);
+    if (!lo || !ck_sc_tree_room(work, lo, 0) || !ck_osc_rational(lo, &out->point[0]) || !ck_la_take(s, ",")) return 0;
+    const char *high = s->at;
+    (void)ck_la_take(s, "+");
+    out->infinite = ck_la_take(s, "\\infty");
+    if (!out->infinite) {
+        s->at = high;
+        const CkNode *hi = ck_sc_sum_source(&reader);
+        if (!hi || !ck_sc_tree_room(work, hi, 0) || !ck_osc_rational(hi, &out->point[1])) return 0;
+    }
+    int closed_right = ck_la_take(s, "]");
+    if (out->infinite && closed_right) return 0;
+    if ((!closed_right && !ck_la_take(s, ")")) || !ck_la_take(s, "}") || !ck_aa_bar(s, 1)) return 0;
+    out->width = out->infinite ? -1 : ck_num_cmp(out->point[0], out->point[1]);
+    if (out->width > 0 || (!out->width && !(closed_left && closed_right))) return 0;
+    reader.index = 'n';
+    reader.parameter = out->name;
+    reader.bars = 1;
+    reader.tuple = 0;
+    out->expression = ck_sc_sum_source(&reader);
+    if (!out->expression || !ck_sc_tree_room(work, out->expression, 0) || !ck_aa_bar(s, 0) ||
+        !ck_la_take(s, "=") || !ck_la_take(s, "0") || (group && !ck_la_take(s, ")"))) return 0;
+    ck_la_space(s);
+    return !*s->at && ck_status == CK_ACCEPTED;
+}
+
 /* 159b. La stima uniforme vale sulla chiusura dell'intervallo perché
  * per ogni n le funzioni sono continue, e anche un estremo aperto è di
  * accumulazione. Con base affine non costante e massimo di |B| pari a
@@ -112591,77 +112651,166 @@ static int ck_ug_affine(const CkNode *n, char letter, CkLaWork *work, CkNum *a, 
  * ragione vale per la base costante di modulo uno. Per un intervallo
  * ridotto a un punto si controlla anche se P si annulla proprio lì. */
 static int ck_ug_source(CkLaWork *work, const char *source, int truth) {
-    CkScReader reader = {.input = {.at = source, .work = work}, .tuple = 1};
-    CkLaSource *s = &reader.input;
-    int negated = ck_la_take(s, "\\lnot") || ck_la_take(s, "\\neg");
-    int group = negated && ck_la_take(s, "(");
-    if (!ck_la_take(s, "\\lim") || !ck_la_take(s, "_") || !ck_la_take(s, "{") || !ck_la_take(s, "n") ||
-        !(ck_la_take(s, "\\to") || ck_la_take(s, "\\rightarrow"))) return 0;
-    (void)ck_la_take(s, "+");
-    int name;
-    if (!ck_la_take(s, "\\infty") || !ck_la_take(s, "}") || !ck_la_take(s, "\\sup") || !ck_la_take(s, "_") ||
-        !ck_la_take(s, "{") || !ck_zf_letter(s, &name) || name == 'n' || name == 'e' ||
-        !ck_la_take(s, "\\in")) return 0;
-    int closed_left = ck_la_take(s, "[");
-    if (!closed_left && !ck_la_take(s, "(")) return 0;
-    CkNum point[2];
-    for (int end = 0; end < 2; end++) {
-        if (end && !ck_la_take(s, ",")) return 0;
-        const CkNode *value = ck_sc_sum_source(&reader);
-        if (!value || !ck_sc_tree_room(work, value, 0) || !ck_osc_rational(value, &point[end])) return 0;
-    }
-    int closed_right = ck_la_take(s, "]");
-    if ((!closed_right && !ck_la_take(s, ")")) || !ck_la_take(s, "}") || !ck_aa_bar(s, 1)) return 0;
-    int width = ck_num_cmp(point[0], point[1]);
-    if (width > 0 || (!width && !(closed_left && closed_right))) return 0;
-    reader.index = 'n';
-    reader.parameter = (char)name;
-    reader.bars = 1;
-    reader.tuple = 0;
-    const CkNode *expression = ck_sc_sum_source(&reader), *power = NULL;
-    if (!expression || !ck_sc_tree_room(work, expression, 0) || !ck_aa_bar(s, 0) ||
-        !ck_la_take(s, "=") || !ck_la_take(s, "0") || (group && !ck_la_take(s, ")"))) return 0;
-    ck_la_space(s);
-    if (*s->at) return 0;
+    CkUniformSource q;
+    if (!ck_uniform_source(work, source, &q) || q.infinite) return 0;
+    const CkNode *power = NULL;
 
     /* I numeri e tutti i divisori provengono dall'espressione prima di
      * moltiplicare o cancellare alcun fattore. */
-    const CkNode *factor = ck_ug_factor(expression, &power, work);
+    const CkNode *factor = ck_ug_factor(q.expression, &power, work);
     CkNum slope, offset, order, shift, one = ck_num_int(1);
-    if (!factor || !power || !ck_ug_polynomial(factor, (char)name, work) ||
-        !ck_ug_affine(power->a, (char)name, work, &slope, &offset) ||
+    if (!factor || !power || !ck_uniform_polynomial(factor, q.name, 0, work) ||
+        !ck_ug_affine(power->a, q.name, work, &slope, &offset) ||
         !ck_ug_affine(power->b, 'n', work, &order, &shift) ||
         !ck_num_is_int(order) || !ck_num_is_int(shift) || ck_num_sign(order) <= 0 ||
         ck_num_cmp(ck_num_add(order, shift), one) < 0) return 0;
 
     int converges = 1, any_unit = 0;
     CkRat polynomial = ck_eval(factor);
-    if (!polynomial.num.count) return ck_status == CK_ACCEPTED && truth != negated;
+    if (!polynomial.num.count) return ck_status == CK_ACCEPTED && truth != q.negated;
     for (int end = 0; end < 2; end++) {
-        CkNum base = ck_num_add(ck_num_mul(slope, point[end]), offset), value;
-        if (!ck_rat_number(ck_eval_bound(factor, (char)name, ck_rat_poly(ck_poly_number(point[end]))), &value)) return 0;
-        if (!width && ck_num_is_zero(value)) return ck_status == CK_ACCEPTED && truth != negated;
+        CkNum base = ck_num_add(ck_num_mul(slope, q.point[end]), offset), value;
+        if (!ck_rat_number(ck_eval_bound(factor, q.name, ck_rat_poly(ck_poly_number(q.point[end]))), &value)) return 0;
+        if (!q.width && ck_num_is_zero(value)) return ck_status == CK_ACCEPTED && truth != q.negated;
         if (ck_num_sign(base) < 0) base = ck_num_neg(base);
         int comparison = ck_num_cmp(base, one);
         any_unit |= comparison == 0;
         if (comparison > 0 || (comparison == 0 && !ck_num_is_zero(value))) converges = 0;
     }
     if (any_unit && ck_num_is_zero(slope)) converges = 0;
-    return ck_status == CK_ACCEPTED && truth == (converges != negated);
+    return ck_status == CK_ACCEPTED && truth == (converges != q.negated);
+}
+
+/* C n^p x^r sul semiasse positivo. coefficient è C, index è p,
+ * space è r. Sono razionali esatti e r >= 0; n è almeno uno. */
+typedef struct {
+    CkNum coefficient, index, space;
+} CkAmplitude;
+
+/* Moltiplica i monomi, oppure divide soltanto per un fattore totale
+ * e nonzero anche a x=0. Conserva così il dominio prima di ridurre. */
+static int ck_ue_combine(CkAmplitude *a, CkAmplitude b, int divide) {
+    if (divide && (!ck_num_is_zero(b.space) || ck_num_is_zero(b.coefficient))) return 0;
+    a->coefficient = ck_num_mul(a->coefficient, divide ? ck_num_inv(b.coefficient) : b.coefficient);
+    a->index = ck_num_add(a->index, divide ? ck_num_neg(b.index) : b.index);
+    a->space = ck_num_add(a->space, b.space);
+    return ck_status == CK_ACCEPTED;
+}
+
+/* Legge separatamente coefficiente e ordini del monomio. Nessuna
+ * potenza di una base con segno ignoto entra come termine razionale. */
+static int ck_ue_monomial(const CkNode *n, char x, CkLaWork *work, CkAmplitude *out) {
+    if (!n || !ck_la_spend(work, 1)) return 0;
+    *out = (CkAmplitude){ck_num_int(1), ck_num_int(0), ck_num_int(0)};
+    if (ck_osc_rational(n, &out->coefficient)) return ck_status == CK_ACCEPTED;
+    if (ck_status != CK_ACCEPTED) return 0;
+    out->coefficient = ck_num_int(1);
+    if (n->kind == CK_NEG) {
+        if (!ck_ue_monomial(n->a, x, work, out)) return 0;
+        out->coefficient = ck_num_neg(out->coefficient);
+        return ck_status == CK_ACCEPTED;
+    }
+    if (n->kind == CK_MUL || n->kind == CK_DIV) {
+        CkAmplitude right;
+        return ck_ue_monomial(n->a, x, work, out) && ck_ue_monomial(n->b, x, work, &right) &&
+               ck_ue_combine(out, right, n->kind == CK_DIV);
+    }
+
+    /* Per le radici la sorgente conserva sia l'ordine sia il radicando. */
+    const CkNode *base = n;
+    CkNum exponent = ck_num_int(1);
+    if (n->kind == CK_POW) {
+        base = n->a;
+        if (!ck_osc_rational(n->b, &exponent)) return 0;
+    } else if (n->kind == CK_RADICAL) {
+        base = n->b;
+        CkNum order;
+        if (!ck_osc_rational(n->a, &order) || !ck_num_is_int(order) ||
+            ck_num_cmp(order, ck_num_int(2)) < 0) return 0;
+        exponent = ck_num_inv(order);
+    }
+    if (base->kind != CK_LETTER) return 0;
+    if (base->name == 'n') out->index = exponent;
+    else if (base->name == x && ck_num_sign(exponent) > 0) out->space = exponent;
+    else return 0;
+    return ck_status == CK_ACCEPTED;
+}
+
+/* amp raccoglie i monomi esterni. Decay, quando seen non è zero,
+ * proviene dall'esponente originale. Il campo oscillation registra
+ * l'uso di almeno una maggiorazione trigonometrica. */
+typedef struct {
+    CkAmplitude amp, decay;
+    int seen, oscillation;
+} CkEnvelope;
+
+/* Legge il prodotto esatto e valida ogni fattore prima di usare |sin|,
+ * |cos| <= 1. Il reciproco di uno di questi non è un fattore ammesso. */
+static int ck_ue_factors(const CkNode *n, char x, CkLaWork *work, CkEnvelope *out) {
+    if (!n || !ck_la_spend(work, 1)) return 0;
+    CkAmplitude v;
+    if (n->kind == CK_MUL)
+        return ck_ue_factors(n->a, x, work, out) && ck_ue_factors(n->b, x, work, out);
+    if (n->kind == CK_DIV)
+        return ck_ue_monomial(n->b, x, work, &v) && ck_ue_factors(n->a, x, work, out) &&
+               ck_ue_combine(&out->amp, v, 1);
+    if (n->kind == CK_NEG) {
+        out->amp.coefficient = ck_num_neg(out->amp.coefficient);
+        return ck_ue_factors(n->a, x, work, out);
+    }
+    if (n->kind == CK_EXP) {
+        if (out->seen || !ck_ue_monomial(n->a, x, work, &out->decay)) return 0;
+        out->seen = 1;
+        return 1;
+    }
+    const CkNode *bounded = n->kind == CK_ABS ? n->a : n;
+    if (bounded->kind == CK_SIN || bounded->kind == CK_COS) {
+        if (!ck_uniform_polynomial(bounded->a, x, 'n', work)) return 0;
+        out->oscillation = 1;
+        return 1;
+    }
+    return ck_ue_monomial(n, x, work, &v) && ck_ue_combine(&out->amp, v, 0);
+}
+
+/* 159c. Per t=a n^k x^s >= 0 e gamma=r/s, l'inviluppo è
+ * |C| a^(-gamma) n^(p-k gamma) t^gamma exp(-t). Il caso r=0 usa il
+ * fattore costante uno anche a t=0. Per m intero >= gamma, se t>=1
+ * allora t^gamma <= t^m <= m! exp(t) dalla serie esponenziale.
+ * Su [0,1] basta 1. Perciò il sup tende a zero se p-k gamma<0.
+ * Senza fattori oscillanti, t=1 è raggiunto per ogni n grande se
+ * a,k,s>0 e I contiene tutti gli x positivi abbastanza piccoli.
+ * In quel punto l'inviluppo è esatto e non tende a zero quando
+ * il suo coefficiente è non nullo e p-k gamma>=0. */
+static int ck_ue_source(CkLaWork *work, const char *source, int truth) {
+    CkUniformSource q;
+    if (!ck_uniform_source(work, source, &q) || !q.width || ck_num_sign(q.point[0]) < 0) return 0;
+    CkEnvelope envelope = {.amp = {ck_num_int(1), ck_num_int(0), ck_num_int(0)}};
+    if (!ck_ue_factors(q.expression, q.name, work, &envelope) || !envelope.seen ||
+        ck_num_sign(envelope.decay.coefficient) >= 0 || ck_num_sign(envelope.decay.index) <= 0 ||
+        ck_num_sign(envelope.decay.space) <= 0) return 0;
+
+    /* Si confrontano prodotti razionali invece di formare la divisione
+     * per s, che è positiva. Il segno è quello di k r - p s. */
+    CkNum gain = ck_num_mul(envelope.decay.index, envelope.amp.space);
+    CkNum cost = ck_num_mul(envelope.amp.index, envelope.decay.space);
+    int uniform = ck_num_is_zero(envelope.amp.coefficient) || ck_num_cmp(gain, cost) > 0;
+    if (!uniform && (envelope.oscillation || !ck_num_is_zero(q.point[0]))) return 0;
+    return ck_status == CK_ACCEPTED && truth == (uniform != q.negated);
 }
 
 /* Legge il solo esito da verificare; la classificazione dell'intervallo
  * è un conto completo e non ripete una ricerca di punti del motore. */
-static CkAnswer ck_uniform_geometric(const char **text, const char **why, long long steps,
-                                      const CkExpected *expected) {
+static CkAnswer ck_uniform_bound(const char **text, const char **why, long long steps,
+                                 const CkExpected *expected, const char *family,
+                                 int (*read_source)(CkLaWork *, const char *, int)) {
     ck_begin(*text, steps);
     CkLaWork work = {(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
     char *source = NULL;
     int truth = 0;
-    int ok = ck_word("certificate") && ck_word("uniform-geometric") && ck_tr_line() &&
+    int ok = ck_word("certificate") && ck_word(family) && ck_tr_line() &&
              ck_word("version") && ck_word("1") && ck_tr_line() && (source = ck_la_source_text(&work)) &&
              ck_word("result") && ((truth = ck_word("true")) || ck_word("false")) && ck_tr_line() &&
-             ck_word("end") && ck_tr_line() && ck_ug_source(&work, source, truth);
+             ck_word("end") && ck_tr_line() && read_source(&work, source, truth);
     if (ok) ck_expect_theorem(expected, source, truth ? "true" : "false");
     else if (ck_status == CK_ACCEPTED) ck_reject("the original interval, factors, or uniform convergence claim did not check");
     free(source);
@@ -114250,7 +114399,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
         isspace((unsigned char)start[sizeof "certificate logarithmic-series-order"-1])) return ck_logarithmic_series_order(text,why,steps,expected);
     if (!strncmp(start,"certificate power-series-domain",31) && isspace((unsigned char)start[31])) return ck_power_series_domain(text,why,steps,expected);
     if (!strncmp(start, "certificate uniform-geometric", 29) && isspace((unsigned char)start[29]))
-        return ck_uniform_geometric(text, why, steps, expected);
+        return ck_uniform_bound(text, why, steps, expected, "uniform-geometric", ck_ug_source);
+    if (!strncmp(start, "certificate uniform-exponential", 31) && isspace((unsigned char)start[31]))
+        return ck_uniform_bound(text, why, steps, expected, "uniform-exponential", ck_ue_source);
     if (!strncmp(start,"certificate modular-sequence",28) && isspace((unsigned char)start[28])) return ck_modular_sequence(text,why,steps,expected);
     if (!strncmp(start,"certificate integer-lattice",27) && isspace((unsigned char)start[27])) return ck_integer_lattice(text,why,steps,expected);
     if (!strncmp(start,"certificate semantic-quadratic",30) && isspace((unsigned char)start[30]))

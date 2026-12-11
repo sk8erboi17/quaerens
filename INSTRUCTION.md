@@ -5936,6 +5936,26 @@ endpoint where `|B|=1`. At such an endpoint the mean value theorem gives
 definedness, and both truth values for positive and negated claims.
 Use `checker --expect SOURCE true FILE` or `checker --expect SOURCE false FILE`.
 
+Rule 48h also checks `C n^p x^r e^{-a n^k x^s}` on an interval of
+positive length in `[0,+\infty)`. Here `C` and the exponents are
+rational, `a,k,s>0` and `r\ge0`. Monomials in `n,x` may use positive
+rational powers of `x` and rational powers of the positive index `n`.
+Radicals of individual variables are allowed. A monomial divisor must
+stay nonzero on the full nonnegative half-line. The expression can
+also include products of sine and cosine, optionally in absolute
+value, with rational polynomial arguments in `n,x`.
+
+Set `t=a n^k x^s` and `\gamma=r/s`. The factor `t^\gamma e^{-t}`
+is bounded by `m!` for `m=\lceil\gamma\rceil`. For `t\le1` the bound
+follows from `e^{-t}\le1`. For `t\ge1` it follows from the exponential
+series. Thus the convergence is uniform when `p-k\gamma<0`. For
+example, `n x e^{-n\sqrt{x}}|\sin(nx)|` is bounded by `2/n` on
+`[0,+\infty)`. When the trigonometric factors are absent, `C\ne0`,
+and the interval contains all sufficiently small positive `x`, the
+level `t=1` gives nonuniform convergence for `p-k\gamma\ge0`.
+The `uniform-exponential` certificate ties the result to the original
+interval, all operand domains and the sign of the rescaled order.
+
 The interval bound of rule 48f checks definedness before simplification,
 including a divisor inside a factor with exponent zero. It can leave a
 statement undecided when its intervals cannot verify definedness on the

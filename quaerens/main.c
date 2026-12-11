@@ -991,6 +991,7 @@
  *        della radice; 47i: una serie geometrica in un parametro, riscritta
  *        come condizione sul parametro)
  *   48. Successioni di funzioni: limite puntuale e convergenza uniforme
+ *       (48g: base geometrica; 48h: riscalatura esponenziale uniforme)
  *   66. Serie di funzioni: insiemi di convergenza, convergenza totale e
  *       uniforme, somme (66a-66h: le serie di potenze, il raggio, gli
  *       estremi, Weierstrass e Abel, la somma con l'equazione differenziale)
@@ -186682,6 +186683,15 @@ static Verdict prove_series(const char *formula) {
  * valor medio riduce la stima a (1-t)t^m <= 1/(m+1), per 0 <= t <= 1.
  * Il verificatore rilegge l'intero enunciato (159b di checker.c).
  *
+ * 48h. AMPIEZZA ESPONENZIALE. Su un intervallo non vuoto in x >= 0,
+ * si pone t = a n^k x^s per riscrivere il modulo di C n^p x^r e^{-t}
+ * come |C| a^{-r/s} n^{p-k r/s} t^{r/s} e^{-t}. Se p-k r/s < 0
+ * basta maggiorare l'ultimo fattore indipendentemente da n e x.
+ * Seno e coseno di argomenti polinomiali totali non superano uno.
+ * Senza questi fattori, a t = 1 si legge anche un controesempio quando
+ * la potenza di n non decresce e il dominio include x positivi vicino a 0.
+ * Il verificatore 159c rilegge la sorgente e ripete il conto degli ordini.
+ *
  * Che cosa manca. La convergenza uniforme che chiede un massimo più
  * generale o il teorema del Dini, il valore di \lim \sup quando non è 0,
  * e i limiti che
@@ -188066,24 +188076,24 @@ static int uses_function_sequences(const char *formula) {
     return mine;
 }
 
-/* 48g. Un albero polinomiale definito ovunque nella lettera indicata.
- * Prima di normalizzare si controlla che ogni divisore sia una costante
- * razionale non nulla. Con letter = 0 si richiede un numero. */
-static int fs_geometric_polynomial(const Node *n, int letter) {
+/* Un albero polinomiale definito ovunque nelle lettere indicate, o un
+ * numero se entrambe sono nulle. Prima di normalizzare si controlla
+ * che ogni divisore sia una costante razionale non nulla. */
+static int fs_uniform_polynomial(const Node *n, int letter, int other) {
     if (!n || !stack_room() || !qa_work(1)) return 0;
     Num value;
     switch (n->kind) {
     case N_NUM: return 1;
-    case N_VAR: return n->name == letter;
-    case N_NEG: return fs_geometric_polynomial(n->a, letter);
+    case N_VAR: return n->name == letter || n->name == other;
+    case N_NEG: return fs_uniform_polynomial(n->a, letter, other);
     case N_ADD: case N_SUB: case N_MUL:
-        return fs_geometric_polynomial(n->a, letter) && fs_geometric_polynomial(n->b, letter);
+        return fs_uniform_polynomial(n->a, letter, other) && fs_uniform_polynomial(n->b, letter, other);
     case N_DIV:
-        return fs_geometric_polynomial(n->b, 0) && rat_number(eval(n->b), &value) && !failure &&
-               !frac_is_zero(value.re) && fs_geometric_polynomial(n->a, letter);
+        return fs_uniform_polynomial(n->b, 0, 0) && rat_number(eval(n->b), &value) && !failure &&
+               !frac_is_zero(value.re) && fs_uniform_polynomial(n->a, letter, other);
     case N_POW:
-        return fs_geometric_polynomial(n->b, 0) && rat_number(eval(n->b), &value) && !failure &&
-               frac_is_int(value.re) && frac_sign(value.re) >= 0 && fs_geometric_polynomial(n->a, letter);
+        return fs_uniform_polynomial(n->b, 0, 0) && rat_number(eval(n->b), &value) && !failure &&
+               frac_is_int(value.re) && frac_sign(value.re) >= 0 && fs_uniform_polynomial(n->a, letter, other);
     default: return 0;
     }
 }
@@ -188101,14 +188111,14 @@ static int fs_geometric_factor(const Node *n, int letter, const Node **power, Ra
         if (!fs_geometric_factor(n->a, letter, power, &left)) return 0;
         *factor = rat_add(rat_int(0), left, 1);
     } else if (n->kind == N_DIV) {
-        if (!fs_geometric_polynomial(n->b, 0) || !fs_geometric_factor(n->a, letter, power, &left)) return 0;
+        if (!fs_uniform_polynomial(n->b, 0, 0) || !fs_geometric_factor(n->a, letter, power, &left)) return 0;
         *factor = rat_div(left, eval(n->b));
     } else if (n->kind == N_POW && node_has_variable(n->b, 'n')) {
         if (*power) return 0;
         *power = n;
         *factor = rat_int(1);
     } else {
-        if (!fs_geometric_polynomial(n, letter)) return 0;
+        if (!fs_uniform_polynomial(n, letter, 0)) return 0;
         *factor = eval(n);
     }
     return !failure;
@@ -188116,7 +188126,7 @@ static int fs_geometric_factor(const Node *n, int letter, const Node **power, Ra
 
 /* Legge a,b di un polinomio affine a x+b, anche con a = 0. */
 static int fs_geometric_affine(const Node *n, int letter, Frac *a, Frac *b) {
-    if (!fs_geometric_polynomial(n, letter)) return 0;
+    if (!fs_uniform_polynomial(n, letter, 0)) return 0;
     Rat p = eval(n);
     Num constant;
     if (!failure && rat_number(p, &constant)) {
@@ -188125,6 +188135,25 @@ static int fs_geometric_affine(const Node *n, int letter, Frac *a, Frac *b) {
         return 1;
     }
     return rat_affine_in(p, atom_var(letter), a, b);
+}
+
+/* Lega l'esito alla sorgente e al frammento usato. Il verdetto positivo
+ * o negativo si scrive solo dopo l'accettazione del verificatore. */
+static int fs_uniform_accept(const char *source, const char *family, int truth, Verdict *verdict) {
+    const char *claim = truth ? "true" : "false";
+    certificate_length = certificate_broken = 0;
+    cert_add("certificate %s\nversion 1\nsource %zu ", family, strlen(source));
+    for (const unsigned char *p = (const unsigned char *)source; *p; p++) cert_add("%02x", (unsigned)*p);
+    cert_add("\nresult %s\nend\n", claim);
+    const char *cursor = certificate_text, *why = "the certificate exceeds its length budget";
+    CkExpected expected = {source, claim};
+    CkAnswer result = certificate_broken ? CK_UNSUPPORTED : ck_check_request(&cursor, &why, checker_steps(), &expected);
+    if (result != CK_ACCEPTED) {
+        if (result == CK_REJECTED) unjustified_steps++;
+        *verdict = (Verdict){.outcome = NOT_PROVED, .reason = why};
+        return 0;
+    }
+    return 1;
 }
 
 /* Decide il frammento di 48g con il certificato. Se il lettore riconosce
@@ -188140,7 +188169,7 @@ static int fs_uniform_geometric(const char *source, const FsStatement *st, Verdi
     if (!st->low || !st->high || *st->prefix || st->sequence.cases || x == 'e' || x == 'n') return 0;
     const Node *point[2] = {st->low, st->high};
     for (int j = 0; j < 2; j++) {
-        if (!fs_geometric_polynomial(point[j], 0) || !rat_number(eval(point[j]), &bound) || failure) goto unsupported;
+        if (!fs_uniform_polynomial(point[j], 0, 0) || !rat_number(eval(point[j]), &bound) || failure) goto unsupported;
         end[j] = bound.re;
     }
     int width = frac_cmp(end[0], end[1]);
@@ -188170,19 +188199,8 @@ static int fs_uniform_geometric(const char *source, const FsStatement *st, Verdi
     int edge = base[0] == 0 || base[1] == 0;
     int bad_edge = base[0] == 0 && nonzero[0] ? 0 : base[1] == 0 && nonzero[1] ? 1 : -1;
     int uniform = zero || (!outside && (!edge || (!frac_is_zero(slope) && bad_edge < 0)));
-    const char *truth = uniform == (st->claim == FS_UNIFORM) ? "true" : "false";
-    certificate_length = certificate_broken = 0;
-    cert_add("certificate uniform-geometric\nversion 1\nsource %zu ", strlen(source));
-    for (const unsigned char *p = (const unsigned char *)source; *p; p++) cert_add("%02x", (unsigned)*p);
-    cert_add("\nresult %s\nend\n", truth);
-    const char *cursor = certificate_text, *why = "the certificate exceeds its length budget";
-    CkExpected expected = {source, truth};
-    CkAnswer result = certificate_broken ? CK_UNSUPPORTED : ck_check_request(&cursor, &why, checker_steps(), &expected);
-    if (result != CK_ACCEPTED) {
-        if (result == CK_REJECTED) unjustified_steps++;
-        *verdict = (Verdict){.outcome = NOT_PROVED, .reason = why};
-        return 1;
-    }
+    int truth = uniform == (st->claim == FS_UNIFORM);
+    if (!fs_uniform_accept(source, "uniform-geometric", truth, verdict)) return 1;
 
     proof_reset();
     proof_add("Write the expression as $P(%c)B(%c)^{m}$, with $m = ", x, x);
@@ -188220,7 +188238,157 @@ unsupported:
     return 0;
 }
 
-/* 48e–48g. Il verdetto sulla convergenza uniforme affermata (FS_UNIFORM)
+/* Monomio esatto c n^p x^r, valido per n >= 1, x >= 0.
+ * Il coefficiente c e gli esponenti p,r sono razionali; r >= 0.
+ * Un esponente zero rappresenta il fattore costante uno. */
+typedef struct {
+    Frac coefficient; /* c, completo di segno */
+    Frac index;       /* p, esponente dell'indice naturale n */
+    Frac space;       /* r, esponente della variabile reale */
+} FsAmplitude;
+
+/* Moltiplica per b o, con divide=1, divide per b quando b è non nullo
+ * su tutto il dominio. La restrizione su x impedisce una cancellazione
+ * che farebbe scomparire un polo in zero. */
+static int fs_amplitude_product(FsAmplitude *a, FsAmplitude b, int divide) {
+    if (divide && (!frac_is_zero(b.space) || frac_is_zero(b.coefficient))) return 0;
+    a->coefficient = divide ? frac_div(a->coefficient, b.coefficient) : frac_mul(a->coefficient, b.coefficient);
+    a->index = frac_add(a->index, divide ? frac_neg(b.index) : b.index);
+    a->space = frac_add(a->space, b.space);
+    return !failure;
+}
+
+/* Legge un monomio senza semplificare il dominio dei suoi operandi.
+ * Le potenze non intere usano una sola lettera come base. Le radici
+ * nella variabile spaziale hanno ordine intero >= 2. */
+static int fs_amplitude(const Node *n, int x, FsAmplitude *value) {
+    if (!n || !stack_room() || !qa_work(1)) return 0;
+    *value = (FsAmplitude){frac_int(1), frac_int(0), frac_int(0)};
+    if (fs_uniform_polynomial(n, 0, 0)) {
+        Num constant;
+        if (!rat_number(eval(n), &constant) || failure) return 0;
+        value->coefficient = constant.re;
+        return 1;
+    }
+    if (failure) return 0;
+    if (n->kind == N_NEG) {
+        if (!fs_amplitude(n->a, x, value)) return 0;
+        value->coefficient = frac_neg(value->coefficient);
+        return !failure;
+    }
+    if (n->kind == N_MUL || n->kind == N_DIV) {
+        FsAmplitude right;
+        return fs_amplitude(n->a, x, value) && fs_amplitude(n->b, x, &right) &&
+               fs_amplitude_product(value, right, n->kind == N_DIV);
+    }
+
+    /* I numeri e i radicandi del frammento sono già totali sul dominio. */
+    const Node *base = n;
+    Frac exponent = frac_int(1);
+    if (n->kind == N_POW || (n->kind == N_CALL && n->op == FN_ROOT)) {
+        Num written;
+        base = n->a;
+        if (!fs_uniform_polynomial(n->b, 0, 0) || !rat_number(eval(n->b), &written) || failure) return 0;
+        exponent = written.re;
+        if (n->kind == N_CALL) {
+            if (!frac_is_int(exponent) || frac_cmp(exponent, frac_int(2)) < 0) return 0;
+            exponent = frac_div(frac_int(1), exponent);
+        }
+    }
+    if (base->kind != N_VAR) return 0;
+    if (base->name == 'n') value->index = exponent;
+    else if (base->name == x && frac_sign(exponent) > 0) value->space = exponent;
+    else return 0;
+    return !failure;
+}
+
+/* I dati della riscalatura. amplitude è il prodotto dei monomi esterni,
+ * decay è il monomio con segno nell'esponente di e, e seen indica se è
+ * stato letto. bounded vale uno quando compare un fattore trigonometrico. */
+typedef struct {
+    FsAmplitude amplitude;
+    FsAmplitude decay;
+    int seen, bounded;
+} FsExponential;
+
+/* Raccoglie i fattori ammessi. Un seno o coseno, eventualmente in modulo,
+ * si stima solo dopo aver verificato che il suo argomento sia totale. */
+static int fs_amplitude_factors(const Node *n, int x, FsExponential *work) {
+    if (!n || !stack_room() || !qa_work(1)) return 0;
+    FsAmplitude factor;
+    if (n->kind == N_MUL)
+        return fs_amplitude_factors(n->a, x, work) && fs_amplitude_factors(n->b, x, work);
+    if (n->kind == N_NEG) {
+        work->amplitude.coefficient = frac_neg(work->amplitude.coefficient);
+        return fs_amplitude_factors(n->a, x, work);
+    }
+    if (n->kind == N_DIV)
+        return fs_amplitude(n->b, x, &factor) && fs_amplitude_factors(n->a, x, work) &&
+               fs_amplitude_product(&work->amplitude, factor, 1);
+    if (n->kind == N_POW && n->a->kind == N_VAR && n->a->name == 'e') {
+        if (work->seen || !fs_amplitude(n->b, x, &work->decay)) return 0;
+        work->seen = 1;
+        return 1;
+    }
+    const Node *bounded = n->kind == N_CALL && n->op == FN_ABS ? n->a : n;
+    if (bounded->kind == N_CALL && (bounded->op == FN_SIN || bounded->op == FN_COS)) {
+        if (!fs_uniform_polynomial(bounded->a, x, 'n')) return 0;
+        work->bounded = 1;
+        return 1;
+    }
+    return fs_amplitude(n, x, &factor) && fs_amplitude_product(&work->amplitude, factor, 0);
+}
+
+/* 48h. Una riscalatura positiva dà un inviluppo uniforme. Se il
+ * monomio riscalato non decresce, il livello t=1 confuta soltanto
+ * quando nessun fattore oscillante può annullarlo. */
+static int fs_uniform_exponential(const char *source, const FsStatement *st, Verdict *verdict) {
+    int x = st->variable;
+    if (!st->low || *st->prefix || st->sequence.cases || x == 'e' || x == 'n') return 0;
+    Num low, high;
+    if (!fs_uniform_polynomial(st->low, 0, 0) || !rat_number(eval(st->low), &low) ||
+        frac_sign(low.re) < 0 || failure) goto unsupported;
+    if (st->high && (!fs_uniform_polynomial(st->high, 0, 0) || !rat_number(eval(st->high), &high) ||
+                    frac_cmp(low.re, high.re) >= 0 || failure)) goto unsupported;
+
+    FsExponential expression = {.amplitude = {frac_int(1), frac_int(0), frac_int(0)}};
+    if (!fs_amplitude_factors(st->sequence.value[0], x, &expression) || !expression.seen ||
+        frac_sign(expression.decay.coefficient) >= 0 || frac_sign(expression.decay.index) <= 0 ||
+        frac_sign(expression.decay.space) <= 0) goto unsupported;
+    Frac gamma = frac_div(expression.amplitude.space, expression.decay.space);
+    Frac rate = frac_add(expression.amplitude.index, frac_neg(frac_mul(expression.decay.index, gamma)));
+    if (failure) goto unsupported;
+    int zero = frac_is_zero(expression.amplitude.coefficient);
+    int uniform = zero || frac_sign(rate) < 0;
+    if (!uniform && (expression.bounded || !frac_is_zero(low.re))) goto unsupported;
+
+    int truth = uniform == (st->claim == FS_UNIFORM);
+    if (!fs_uniform_accept(source, "uniform-exponential", truth, verdict)) return 1;
+    proof_reset();
+    proof_add("Write the exponential as $e^{-t}$ with $t=a n^k %c^s$, where $a,k,s>0$. "
+              "The monomial factor is $C n^p %c^r$. After rescaling, its absolute value times $e^{-t}$ is "
+              "$|C|a^{-\\gamma}n^{p-k\\gamma}t^{\\gamma}e^{-t}$, with $\\gamma=r/s=", x, x);
+    put_frac(gamma);
+    proof_add("$. The exponent of $n$ is $"); put_frac(rate); proof_add("$. ");
+    if (expression.bounded) proof_add("Each trigonometric factor is everywhere defined on the domain and has modulus at most one. ");
+    if (zero) proof_add("The monomial factor vanishes identically. ");
+    else if (uniform) proof_add("For $m=\\lceil\\gamma\\rceil$, the exponential series gives $e^t\\ge t^m/m!$. "
+                                "On $0\\le t\\le1$ the factor $t^{\\gamma}e^{-t}$ is at most one. For $t\\ge1$ it is at most $m!$. "
+                                "The uniform bound $|C|a^{-\\gamma}m!n^{p-k\\gamma}$ tends to zero. ");
+    else proof_add("For large $n$, the point $(a n^k)^{-1/s}$ lies in the interval and gives $t=1$. "
+                   "Its absolute value is $|C|a^{-\\gamma}e^{-1}n^{p-k\\gamma}$, which does not tend to zero. ");
+    proof_add(uniform ? "The convergence is uniform. $\\Box$" : "The convergence is not uniform. $\\Box$");
+    *verdict = (Verdict){.outcome = truth ? PROVED : REFUTED,
+                         .method = "by the rescaled exponential amplitude (48h)",
+                         .certificate = certificate_text, .proof = proof_text};
+    return 1;
+
+unsupported:
+    failure = NULL;
+    return 0;
+}
+
+/* 48e–48h. Il verdetto sulla convergenza uniforme affermata (FS_UNIFORM)
  * o negata (FS_NOT_UNIFORM) da formula, nel verdetto *verdict. */
 static void fs_uniform(const char *formula, int claim, Verdict *verdict) {
     static char detail[MAX_FORMULA];
@@ -188229,7 +188397,7 @@ static void fs_uniform(const char *formula, int claim, Verdict *verdict) {
     FsStatement st;
     if (!fs_read(formula, &st)) return;
     int letter = st.variable;
-    if (fs_uniform_geometric(formula, &st, verdict)) return;
+    if (fs_uniform_geometric(formula, &st, verdict) || fs_uniform_exponential(formula, &st, verdict)) return;
 
     /* 48e. Una successione di punti lungo la quale la distanza non tende a 0. */
     if (fs_witness(formula, -1, xn, sizeof xn, limit, sizeof limit, &certified)) {
@@ -188262,7 +188430,7 @@ static void fs_uniform(const char *formula, int claim, Verdict *verdict) {
 }
 
 /* Il punto d'ingresso del capitolo: prova, smentisce o risolve
- * l'enunciato formula sulla successione di funzioni. Il 48g certifica
+ * l'enunciato formula sulla successione di funzioni. Il 48g e il 48h certificano
  * l'intera conclusione; gli altri metodi indicano in reason la copertura
  * effettiva dei certificati nei singoli punti e lungo i testimoni. */
 static Verdict prove_function_sequence(const char *formula) {

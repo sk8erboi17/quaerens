@@ -20270,16 +20270,16 @@ The first three are true; the last two have a free Greek index outside its binde
 \end{enumerate}
 
 % FILE: book_function_sequences
-\subsection{Sequences of functions from a book (25)}
+\subsection{Sequences of functions from a book (26)}
 Every statement below is true. They are the twelve items of the exercise on sequences of functions of S.~Lancelotti, \emph{Esercizi di Analisi Matematica II} (Celid, 2010), chapter 7, each with its pointwise limit and its answer on uniform convergence, as the book prints them. The engine must prove them all.
 
-\paragraph{Purpose.} The file holds 25 true statements on sequences of functions $f_{n}(x)$, written in the notation of section 5.15 of \texttt{INSTRUCTION.md}: the pointwise limit, $\forall x \in \mathbb{R}\ \left(C \implies \lim_{n \to +\infty} f_{n}(x) = f(x)\right)$, and uniform convergence on the interval $I$ of the exercise, $\lim_{n \to +\infty} \sup_{x \in I} \left|f_{n}(x) - f(x)\right| = 0$, or its negation.
+\paragraph{Purpose.} The file holds 26 true statements on sequences of functions $f_{n}(x)$, written in the notation of section 5.15 of \texttt{INSTRUCTION.md}: the pointwise limit, $\forall x \in \mathbb{R}\ \left(C \implies \lim_{n \to +\infty} f_{n}(x) = f(x)\right)$, and uniform convergence on the interval $I$ of the exercise, $\lim_{n \to +\infty} \sup_{x \in I} \left|f_{n}(x) - f(x)\right| = 0$, or its negation.
 
-\paragraph{Where it comes from.} The transcription \texttt{photos/trascrizioni/lancelotti/cap7.tex}, items a) to n) (the book has no j) and k)). Each item asks for the pointwise limit and whether the convergence is uniform; it becomes two statements, except n), whose uniform convergence is in \texttt{book\_function\_sequences\_beyond.tex}. A sequence defined by pieces is a definition before \texttt{\textbackslash implies}, with the conditions of the book. Items l) and m) give no set of $x$: their solutions work on $\mathbb{R}$, and so do the statements. Item e) has a remark, the same sequence with $f_{n}(0) = 1$ on $[0, 1]$, whose two statements follow those of e). The values of $\lim \sup$ that the solutions compute are not stated, since the exercise does not ask for them and the notation writes $\lim \sup$ only as $0$; in item l) the printed supremum is wrong, $\frac{1 + \sqrt{3}}{4} e^{-(\frac{\sqrt{3} - 3}{4})^{2}} \approx 0.6177$ instead of $\frac{1 + \sqrt{3}}{2} e^{-(\frac{\sqrt{3} - 1}{2})^{2}} \approx 1.1947$ (checked by a grid of $10^{6}$ points and by the zero of the derivative, $2u^{2} - 2u - 1 = 0$ with $u = n x$), but the verdict, not uniform, is the same, and it is the one stated here.
+\paragraph{Where it comes from.} The transcription \texttt{photos/trascrizioni/lancelotti/cap7.tex}, items a) to n) (the book has no j) and k)). Each item asks for the pointwise limit and whether the convergence is uniform; it becomes two statements. A sequence defined by pieces is a definition before \texttt{\textbackslash implies}, with the conditions of the book. Items l) and m) give no set of $x$: their solutions work on $\mathbb{R}$, and so do the statements. Item e) has a remark, the same sequence with $f_{n}(0) = 1$ on $[0, 1]$, whose two statements follow those of e). The values of $\lim \sup$ that the solutions compute are not stated, since the exercise does not ask for them and the notation writes $\lim \sup$ only as $0$; in item l) the printed supremum is wrong, $\frac{1 + \sqrt{3}}{4} e^{-(\frac{\sqrt{3} - 3}{4})^{2}} \approx 0.6177$ instead of $\frac{1 + \sqrt{3}}{2} e^{-(\frac{\sqrt{3} - 1}{2})^{2}} \approx 1.1947$ (checked by a grid of $10^{6}$ points and by the zero of the derivative, $2u^{2} - 2u - 1 = 0$ with $u = n x$), but the verdict, not uniform, is the same, and it is the one stated here.
 
 \paragraph{What it exercises.} The limit with $x$ as a letter (rule 29s of \texttt{main.c}) and the cases on $x$ that it asks for (48a), the case of a definition by pieces that holds for $n$ large (48b), the check of each case at its points (48c), the comparison with the stated limit (48d), a sequence of points $x_{n}$ for the convergence that is not uniform (48e), and a bound $M a(n)$ with interval arithmetic on exact endpoints for the uniform one (48f).
 
-\paragraph{Expected result.} The line \texttt{PASS: 25 of 25 statements proved, each with a written proof}. Item f) has a source-bound uniform convergence certificate (48g). The other verdicts state which steps lack a certificate.
+\paragraph{Expected result.} The line \texttt{PASS: 26 of 26 statements proved, each with a written proof}. Items a), f) and n) have source-bound certificates for their uniform convergence claims (48g and 48h). The other verdicts state which steps lack a certificate.
 
 \begin{enumerate}
 % a) f_n(x) = n x e^{-n x}, x \in [0, 1]
@@ -20319,6 +20319,7 @@ Every statement below is true. They are the twelve items of the exercise on sequ
 \item $\displaystyle f_{n}(x) = \frac{\left|n x - 1\right|}{n^{2} x^{2} + 1} + \frac{n - 1}{n} \land f(x) = \begin{cases} 1 & x \ne 0 \\ 2 & x = 0 \end{cases} \implies \lnot \left(\lim_{n \to +\infty} \sup_{x \in \mathbb{R}} \left|f_{n}(x) - f(x)\right| = 0\right)$
 % n)
 \item $\displaystyle \forall x \in \mathbb{R}\ \left(x \ge 0 \implies \lim_{n \to +\infty} n x e^{-n \sqrt{x}} \left|\sin\left(n x\right)\right| = 0\right)$
+\item $\displaystyle \lim_{n \to +\infty} \sup_{x \in [0, +\infty)} \left|n x e^{-n \sqrt{x}} \left|\sin\left(n x\right)\right|\right| = 0$
 \end{enumerate}
 
 % FILE: book_function_sequence_requests
@@ -20347,14 +20348,6 @@ Each item asks for the pointwise limit of a sequence of functions of \texttt{boo
 \item $\displaystyle \forall x \in \mathbb{R}\ \left(x \ge 0 \implies \lim_{n \to +\infty} n x e^{-n \sqrt{x}} \left|\sin\left(n x\right)\right|\right)$
 \end{enumerate}
 
-% FILE: book_function_sequences_beyond
-\subsection{Uniform convergence of the book still open (1)}
-Item n) of chapter 7 of S.~Lancelotti, \emph{Esercizi di Analisi Matematica II}, is uniformly convergent to zero. The book uses the upper bound $\frac{4}{n}e^{-2}$ for $nx e^{-n\sqrt{x}}$. The below statement must never be refuted.
-
-\begin{enumerate}
-\item $\displaystyle \lim_{n \to +\infty} \sup_{x \in [0, +\infty)} \left|n x e^{-n \sqrt{x}} \left|\sin\left(n x\right)\right|\right| = 0$
-\end{enumerate}
-
 % FILE: uniform_geometric_sequences
 \subsection{Uniform convergence with an affine geometric base}
 These statements exercise open and closed endpoints, unit modulus, strict contraction, growth, singleton intervals, and canceled factors. The exact endpoint and polynomial checks decide each in-scope claim. The final cases cover an empty interval, undefined factors under powers of exponent zero, and a valid reciprocal whose denominator stays nonzero.
@@ -20377,6 +20370,28 @@ These statements exercise open and closed endpoints, unit modulus, strict contra
 \item $\displaystyle \lnot\left(\lim_{n\to+\infty}\sup_{x\in[0,\frac12]}\left|\left(\frac1{x-x}\right)^0x^n\right|=0\right)$
 \item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,\frac12]}\left|\left(\frac1{x-\frac14}\right)^0x^n\right|=0$
 \item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,\frac12]}\left|\left(\frac1{x+1}\right)^0x^n\right|=0$
+\end{enumerate}
+
+% FILE: uniform_exponential_sequences
+\subsection{Uniform bounds by exponential rescaling}
+The polynomial powers in the prefactor and in the exponential determine the rate of the uniform estimate. The cases include rational powers, separate bounded trigonometric factors, an interval away from zero, and closed or open access to the moving point with normalized phase one. The final controls expose undefined operands and claims outside the rule.
+
+\begin{enumerate}
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,+\infty)}\left|n x e^{-n\sqrt{x}}\left|\sin(nx)\right|\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{u\in(0,+\infty)}\left|n^{3}u^{2} e^{-2n^{2}\sqrt{u}}\cos(n+u)\left|\sin(nu)\right|\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,2]}\left|n^{-\frac12}x^{\frac34}e^{-\frac32 n^{\frac12} x^{2}}\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{q\in[0,+\infty)}\left|\frac{e^{-n\sqrt[3]{q}}}{n}\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,1]}\left|n x e^{-n x}\right|=0$
+\item $\displaystyle \lnot\left(\lim_{n\to+\infty}\sup_{x\in(0,1]}\left|n^2x e^{-nx}\right|=0\right)$
+\item $\displaystyle \neg\left(\lim_{n\to\infty}\sup_{x\in[0,+\infty)}\left|n x e^{-n\sqrt{x}}\left|\sin(nx)\right|\right|=0\right)$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,+\infty)}\left|0n^{6}x e^{-n\sqrt{x}}\cos(nx)\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[\frac13,+\infty)}\left|(x^2)e^{-n x^3}\sin(nx)\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[-1,+\infty)}\left|n x e^{-n\sqrt{x}}\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,+\infty)}\left|n x e^{-n\sqrt{x}}\sin\left(\frac1{x-x}\right)\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,+\infty)}\left|0 n x e^{-n\sqrt{x}}\cos\left(\frac1{x-x}\right)\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,2]}\left|x e^{-n x}\cos\left(\frac1{x-1}\right)\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,+\infty)}\left|n x e^{-n x}\sin(0)\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[1,2]}\left|n x e^{-n x}\right|=0$
 \end{enumerate}
 
 % FILE: false_book_function_sequences
