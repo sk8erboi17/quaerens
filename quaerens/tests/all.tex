@@ -46536,6 +46536,18 @@ original bounded domain.
 \item $\displaystyle \{x\in[0,7]\mid\ln(2+\sin x)>\cos x\}$
 \end{enumerate}
 
+% FILE: angle_zero_exponents
+\subsection{Integer zero exponents in several angles}
+Sine and cosine have values even where they vanish. A zero exponent keeps the domain of its base, and an exponent of minus one additionally requires a nonzero base. The first four statements are true and the last two have counterexamples.
+\begin{enumerate}
+\item $\displaystyle \forall a,b\in\mathbb{R}\ (((\sin(a+b))^{-0}=1)\lor(\cos(a-b)>\sin(a+b)))$
+\item $\displaystyle \forall u,v\in\mathbb{R}\ (((\cos(2u-v))^{0}=1)\lor \sin(u+v)>2)$
+\item $\displaystyle \forall a,b\in\mathbb{R}\ ((((\tan(a+b))^{-0}=1)\iff \cos(a+b)\ne0)\lor \cos(a-b)>2)$
+\item $\displaystyle \forall a,b\in\mathbb{R}\ ((((\frac{\sin(a+b)}{\sin(a+b)})^{-0}=1)\iff \sin(a+b)\ne0)\lor \cos(a-b)>2)$
+\item $\displaystyle \forall a,b\in\mathbb{R}\ ((\tan(a+b))^{-0}=1)$
+\item $\displaystyle \forall a,b\in\mathbb{R}\ (((\sin(a+b))^{-1}=1)\lor(\cos(a-b)>\sin(a+b)))$
+\end{enumerate}
+
 % FILE: book_trigonometry
 \subsection{Goniometric equations, inequalities and systems with their results (100)}
 Every statement below is true. Each says that a goniometric condition in the real variable $x$ holds exactly for the values printed as its result in a school textbook (corrected where the printed result is wrong, as an independent check found). A comparison counts as false where one of its sides has no value. The engine must prove them all.

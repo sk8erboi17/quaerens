@@ -242841,16 +242841,17 @@ static AgFrac ag_expr(const Node *n) {
         return (AgFrac){ag_mul(a.num, b.den), ag_mul(a.den, b.num), a.bad | b.bad};
     }
     case N_POW: {
-        const Node *x = n->b;
-        int negative = x && x->kind == N_NEG;
-        if (negative) x = x->a;
-        if (!x || x->kind != N_NUM || x->value > AG_POWER) return bad;
+        long long e;
+        if (!numbers_exponent(n->b, &e) || e < -AG_POWER || e > AG_POWER) return bad;
+        /* Il valore dell'esponente stabilisce se la potenza inverte la
+         * base. La visita conserva le guardie anche per l'esponente zero. */
         AgFrac a = ag_expr(n->a);
-        if (negative) {
+        if (e < 0) {
             if (!a.bad) ag_require(a.num);
             AgPoly t = a.num; a.num = a.den; a.den = t;
+            e = -e;
         }
-        return (AgFrac){ag_power(a.num, (int)x->value), ag_power(a.den, (int)x->value), a.bad};
+        return (AgFrac){ag_power(a.num, (int)e), ag_power(a.den, (int)e), a.bad};
     }
     case N_CALL: {
         if (n->op != FN_SIN && n->op != FN_COS && n->op != FN_TAN && n->op != FN_COT) return bad;

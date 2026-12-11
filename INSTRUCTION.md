@@ -508,6 +508,11 @@ What the canonical form does not change:
   \forall x \in \mathbb{R}\ (x=0 \implies 1/x\ge0)   % false: x = 0
   ```
 
+An integer exponent of zero, including `^{-0}`, gives one wherever its base
+has a value. A zero of the base is allowed. For real `a` and `b`,
+`(\sin(a+b))^{-0}` is defined everywhere, and `(\tan(a+b))^{-0}` is defined
+exactly where `\cos(a+b)\ne0`.
+
 ## 5. Forms, by kind of exercise
 
 Each line below is one statement, to be put in an `\item` as in section 3.

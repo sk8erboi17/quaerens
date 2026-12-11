@@ -51343,15 +51343,14 @@ static CkAgFrac ck_ag_expr(const CkNode *n) {
     }
     case CK_POW: {
         long long e;
-        const CkNode *x = n->b;
-        int negative = x && x->kind == CK_NEG;
-        if (negative) x = x->a;
-        if (!x || x->kind != CK_NUMBER || x->value > CK_AG_POWER) return bad;
-        e = x->value;
+        if (!n->b || !ck_exponent(n->b, &e) || e < -CK_AG_POWER || e > CK_AG_POWER) return bad;
+        /* Anche un esponente scritto -0 vale zero. Si visita comunque la
+         * base per conservarne il dominio, ma solo e<0 impone un'inversione. */
         CkAgFrac a = ck_ag_expr(n->a);
-        if (negative) {
+        if (e < 0) {
             if (!a.bad) ck_ag_require(a.num);
             CkPoly t = a.num; a.num = a.den; a.den = t;
+            e = -e;
         }
         return (CkAgFrac){ck_ag_power(a.num, (int)e), ck_ag_power(a.den, (int)e), a.bad};
     }

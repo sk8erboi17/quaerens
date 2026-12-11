@@ -175,6 +175,7 @@
  *       7.33 test_normal_form_text
  *       7.34 test_multiprecision_intervals
  *       7.35 test_several_angles
+ *       7.35a test_angle_zero_exponents
  *       7.36 test_notation_hints
  *       7.37s test_extended_exact_rationals
  *       7.37r test_resource_verdicts
@@ -13888,6 +13889,30 @@ static int test_several_angles(void) {
     int passed = check_result(!failed, summary);
     passed = check_result(unjustified_steps == failed_before, "every step of the written proofs passed its independent check") && passed;
     return !passed;
+}
+
+/* 7.35a. Il primo enunciato era confutato con a=0, b=pi: il seno
+ * vale zero ma ha valore, dunque la sua potenza zero vale uno. Nei
+ * controlli con tangente o quoziente restano invece le guardie originali. */
+static int test_angle_zero_exponents(void) {
+    static const Outcome expected[] = {PROVED, PROVED, PROVED, PROVED, REFUTED, REFUTED};
+    char *data = read_domain_file("angle_zero_exponents");
+    if (!data) return 1;
+    engine_init();
+    int passed = 1, before = unjustified_steps;
+    size_t i = 0;
+    const char *at = data, *item, *end;
+    while (next_item(&at, &item, &end)) {
+        Verdict v = prove_item(item, end);
+        int okay = i < sizeof expected / sizeof *expected && v.outcome == expected[i] &&
+            v.certificate && checker_answer(v.certificate) == CK_ACCEPTED;
+        if (okay && i == 0) okay = !strncmp(v.certificate, "certificate angles\n", 19);
+        if (!okay) fprintf(stderr, "Angle exponent control %zu: outcome %d.\n", i + 1, v.outcome);
+        passed &= okay;
+        i++;
+    }
+    free(data);
+    return !(passed && i == sizeof expected / sizeof *expected && unjustified_steps == before);
 }
 
 
@@ -120768,6 +120793,22 @@ static int test_angles_certificates(void) {
         {ANGLES_COURSE_HEAD "factor { 1 cy cz sx cr }\n" ANGLES_COURSE_TAIL, 1, "a condition of existence of the initial course"},
         {ANGLES_COURSE_HEAD "factor { 1 cy cz cx cr }\n" ANGLES_COURSE_TAIL, 0, "a factor whose sign is not known"},
         {ANGLES_COURSE_HEAD "factor { 1 cy cz sx }\n" ANGLES_COURSE_TAIL, 0, "a lemma whose identity does not hold"},
+        /* Il segno di -0 non crea una guardia. Al contrario la base
+         * della potenza resta stretta anche quando l'esponente vale zero. */
+        {"certificate angles\nletter a - - open open\nstatement (= (^ (sin a) (neg 0)) 1)\nholds\nend\n",
+         1, "a negative spelling of zero is a zero exponent"},
+        {"certificate angles\nletter a - - open open\nstatement (= (^ (sin a) (neg 0)) 1)\nfails\npoint a 0 1\nend\n",
+         0, "a zero of sine does not refute its zeroth power"},
+        {"certificate angles\nletter a - - open open\nletter b - - open open\nstatement (iff (= (^ (sin (+ a b)) (neg 0)) 1) (neq (sin (+ a b)) 0))\nholds\nend\n",
+         0, "a forged equivalence to a nonzero base"},
+        {"certificate angles\nletter a - - open open\nletter b - - open open\nstatement (or (= (^ (sin (+ a b)) (neg 0)) 1) (< (sin (+ a b)) (cos (- a b))))\nfails\npoint a 0 1\npoint b 0 -1\nend\n",
+         0, "the historical false disjunction counterexample"},
+        {"certificate angles\nletter a - - open open\nstatement (= (^ (tan a) (neg 0)) 1)\nfails\npoint a 1 0\nend\n",
+         1, "the tangent pole survives a zero exponent"},
+        {"certificate angles\nletter a - - open open\nstatement (= (^ (tan a) (neg 0)) 1)\nholds\nend\n",
+         0, "a universal proof cannot discard the tangent pole"},
+        {"certificate angles\nletter a - - open open\nstatement (= (^ (sin a) (neg 1)) 1)\nfails\npoint a 0 1\nend\n",
+         1, "a genuinely negative exponent still requires a nonzero base"},
         /* I controesempi. */
         {"certificate angles\nletter a - - open open\nstatement (= (sin a) (cos a))\nfails\npoint a 3/5 4/5\nend\n", 1, "a point where the statement fails"},
         {"certificate angles\nletter a - - open open\nstatement (= (sin a) (cos a))\nfails\npoint a 3/5 3/5\nend\n", 0, "a point off the circle"},
@@ -232353,6 +232394,7 @@ static const Test tests[] = {
     {"engine/test_normal_form_radius", WITH_ENGINE, IN_ENGINE(test_normal_form_radius)},
     {"engine/test_normal_form_diagnostics", WITH_ENGINE, IN_ENGINE(test_normal_form_diagnostics)},
     {"engine/test_several_angles", WITH_ENGINE, IN_ENGINE(test_several_angles)},
+    {"engine/test_angle_zero_exponents", WITH_ENGINE, IN_ENGINE(test_angle_zero_exponents)},
     {"engine/test_notation_hints", WITH_ENGINE, IN_ENGINE(test_notation_hints)},
     {"engine/test_extended_exact_rationals", WITH_ENGINE, IN_ENGINE(test_extended_exact_rationals)},
     {"checker/test_wide_comparison_certificates", CHECKER_ONLY, IN_CHECKER(test_wide_comparison_certificates)},
