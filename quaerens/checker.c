@@ -104,6 +104,8 @@
  * e il calcolo di Mayer-Vietoris per due sottocomplessi finiti. Il 260
  * verifica barrette, diagrammi, Betti a una scala e cicli rappresentativi
  * da una filtrazione esplicita, cubicale o su punti razionali.
+ * group-translations verifica omomorfismi e immersioni tramite parole di gruppo
+ * e confuta le pretese errate con permutazioni finite o un nucleo ciclico.
  * sylow-actions verifica Cauchy e le conclusioni di Sylow in ogni
  * gruppo dell'ordine dichiarato, per tutti i primi e le potenze legati.
  * Per prime-group la rotazione sulle p-uple di prodotto 1 dimostra
@@ -85379,6 +85381,114 @@ done:
     free(source); *text=ck_cursor; *why=ck_reason; CkAnswer status=ck_status; ck_finish(); return status;
 }
 
+/* 267c. L'immersione di Cayley è l'azione regolare T(g)(x)=gx.
+ * Per la famiglia T(g)(x)=g^a x g^b si verificano l'inversa puntuale
+ * e l'uguaglianza di parole T(gh)(x)=T(g)(T(h)(x)). Per l'iniettività
+ * è sufficiente recuperare g da T(g)(1)=g oppure g^(-1).
+ * Una confutazione usa permutazioni di un insieme finito, anche se il
+ * quantificatore del problema comprende pure i gruppi infiniti. */
+
+/* Legge un singolo esponente intero nella sorgente; l'aritmetica esatta
+ * conserva le cifre anche nel controllo del modulo di un controesempio. */
+static int ck_pgr_power(CkLaSource *s,CkNum *value) {
+    ck_la_space(s);
+    int negative=ck_la_take(s,"-"); ck_la_space(s);
+    size_t n=strspn(s->at,"0123456789");
+    if (!n || !ck_la_spend(s->work,n) || !ck_decimal_value(s->at,n,value)) return 0;
+    s->at+=n;
+    if (negative) *value=ck_num_neg(*value);
+    return ck_status==CK_ACCEPTED;
+}
+
+/* La mappa deve appartenere a Hom(G,Sym(G)) oppure a Emb(G,Sym(G)).
+ * Ogni occorrenza della lettera è ricondotta all'unico legame iniziale. */
+static int ck_pgr_source(CkLaSource *s,CkNum power[2],int *embedding) {
+    char g;
+    if (!ck_la_expect(s,"\\forall") || !ck_pgt_letter(s,&g) || !ck_la_expect(s,"\\in") ||
+        !ck_la_expect(s,"\\mathbf{Grp}") || !ck_la_expect(s,"(")) return 0;
+    if (ck_la_take(s,"|") && (!ck_pgt_name(s,g) || !ck_la_expect(s,"|") || !ck_la_expect(s,"<") ||
+        !ck_la_expect(s,"\\infty") || !ck_la_expect(s,"\\implies"))) return 0;
+    if (!ck_la_expect(s,"\\operatorname{Translation}") || !ck_la_expect(s,"_") || !ck_la_expect(s,"{") ||
+        !ck_pgr_power(s,power) || !ck_la_expect(s,",") || !ck_pgr_power(s,power+1) || !ck_la_expect(s,"}") ||
+        !ck_la_expect(s,"(") || !ck_pgt_name(s,g) || !ck_la_expect(s,")") || !ck_la_expect(s,"\\in")) return 0;
+    *embedding=ck_la_take(s,"\\operatorname{Emb}");
+    if ((!*embedding && !ck_la_expect(s,"\\operatorname{Hom}")) || !ck_la_expect(s,"(") || !ck_pgt_name(s,g) ||
+        !ck_la_expect(s,",") || !ck_la_expect(s,"\\mathrm{Sym}") || !ck_la_expect(s,"(") || !ck_pgt_name(s,g)) return 0;
+    for (int j=0;j<3;j++) if (!ck_la_expect(s,")")) return 0;
+    ck_la_space(s); return !*s->at;
+}
+
+/* Con a,b fra -1 e 1 si espandono i prodotti su tre lettere libere.
+ * L'uguaglianza delle parole dà l'identità in ogni gruppo. Il massimo
+ * di cinque lettere segue dalla forma di T(gh)(x). */
+static int ck_pgr_product(const CkNum power[2],int embedding) {
+    int a=ck_num_sign(power[0]),b=ck_num_sign(power[1]);
+    long long inverse_a,inverse_b,token;
+    if (ck_num_cmp(power[0],ck_num_int(a)) || ck_num_cmp(power[1],ck_num_int(b)) ||
+        !ck_tr_ll(&inverse_a,-1,1) || !ck_tr_ll(&inverse_b,-1,1) || inverse_a!=-a || inverse_b!=-b ||
+        !ck_tr_line() || !ck_word("product")) return 0;
+    int first[5],second[5]; CkCtWord lhs={0,first},rhs={0,second};
+    int powers[2]={a,b};
+    for (int j=0;j<2;j++) {
+        int p=powers[j];
+        if (p) {
+            ck_ctg_push(&lhs,p*(p>0?1:2)); ck_ctg_push(&lhs,p*(p>0?2:1));
+            ck_ctg_push(&rhs,p*(j?2:1)); ck_ctg_push(&rhs,p*(j?1:2));
+        }
+        if (!j) { ck_ctg_push(&lhs,3); ck_ctg_push(&rhs,3); }
+    }
+    if (lhs.length!=rhs.length) return 0;
+    for (int j=0;j<lhs.length;j++)
+        if (first[j]!=second[j] || !ck_tr_ll(&token,-3,3) || token!=first[j]) return 0;
+    if (!ck_tr_line()) return 0;
+    return !embedding || (ck_word("at-identity") && ck_tr_ll(&token,-1,1) && token && token==a+b && ck_tr_line());
+}
+
+/* Le riflessioni s:i->-i e t:i->-i-1 fissano il punto aggiunto z.
+ * Con la trasposizione x=(z,0), l'immagine di z nel primo prodotto è
+ * (st)^a(0)=a modulo m, nel secondo s^a t^a(0)=a mod 2. Per l'immagine
+ * inversa la stessa formula ha esponente -b. La disuguaglianza intera
+ * con differenza di modulo strettamente minore di m prova la distinzione
+ * dei residui senza materializzare tutte le permutazioni di m+1 punti. */
+static int ck_pgr_reflections(CkLaSource *s,const CkNum power[2]) {
+    int inverse=ck_word("preimage");
+    long long parity;
+    CkNum modulus,exponent=inverse?ck_num_neg(power[1]):power[0];
+    if ((!inverse && !ck_word("image")) || !ck_tr_ll(&parity,0,1) ||
+        !ck_la_integer(s->work,&modulus) || !ck_num_is_int(modulus) || !ck_tr_line()) return 0;
+    CkNum difference=ck_num_add(exponent,ck_num_int(-parity));
+    CkNum half=ck_num_mul(difference,ck_num_make(1,2));
+    return ck_num_is_int(half) && ck_num_sign(difference) && ck_num_cmp(ck_lnum_absolute(difference),modulus)<0;
+}
+
+/* Una traslazione con esponente totale pari è banale su C2: l'elemento
+ * 1 appartiene davvero al nucleo. Una prova positiva ripercorre invece
+ * le dipendenze nell'ordine fissato nel certificato. */
+static CkAnswer ck_group_translation(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps); CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    char *source=NULL; int ok=0,embedding=0,truth=0;
+    if (!ck_word("certificate") || !ck_word("group-translations") || !ck_tr_line() || !ck_word("version") ||
+        !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    CkLaSource s={.at=source,.work=&w,.domain={'Z',0}}; CkNum power[2];
+    if (!ck_pgr_source(&s,power,&embedding)) goto done;
+    if (ck_word("inverse")) {
+        if (!ck_pgr_product(power,embedding)) goto done;
+        truth=1;
+    } else if (ck_word("reflections")) {
+        if (!ck_pgr_reflections(&s,power)) goto done;
+    } else {
+        CkNum half=ck_num_mul(ck_num_add(power[0],power[1]),ck_num_make(1,2));
+        if (!embedding || !ck_num_is_int(half) || !ck_word("cyclic-kernel") ||
+            !ck_word("2") || !ck_word("1") || !ck_tr_line()) goto done;
+    }
+    const char *claim=truth?"true":"false";
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the translation proof or its finite permutation counterexample fails");
+    free(source); *text=ck_cursor; *why=ck_reason; CkAnswer status=ck_status; ck_finish(); return status;
+}
+
 /* =============================================================================
  * 120. SPAZI METRICI: L'ENUNCIATO, I TERMINI, LE FORME CANONICHE
  * =============================================================================
@@ -108860,6 +108970,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start,"certificate modular-sequence",28) && isspace((unsigned char)start[28])) return ck_modular_sequence(text,why,steps,expected);
     if (!strncmp(start,"certificate integer-lattice",27) && isspace((unsigned char)start[27])) return ck_integer_lattice(text,why,steps,expected);
     if (!strncmp(start,"certificate integer-factors",27) && isspace((unsigned char)start[27])) return ck_integer_factors(text,why,steps,expected);
+    if (!strncmp(start,"certificate group-translations",30) && isspace((unsigned char)start[30])) return ck_group_translation(text,why,steps,expected);
     if (!strncmp(start,"certificate sylow-actions",25) && isspace((unsigned char)start[25])) return ck_symbolic_prime_group(text,why,steps,expected);
     if (!strncmp(start,"certificate prime-group",23) && isspace((unsigned char)start[23])) return ck_prime_group(text,why,steps,expected);
     if (!strncmp(start,"certificate permutation-chain",29) && isspace((unsigned char)start[29])) return ck_permutation_chain(text,why,steps,expected);

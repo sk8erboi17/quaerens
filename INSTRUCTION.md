@@ -5450,6 +5450,24 @@ conjunctions have source-bound certificates. The exponent may be zero.
 |\operatorname{SylowSubgroups}(G,p)|\equiv 1\pmod{p}
 ```
 
+**Regular group actions.** For integer exponents a and b,
+`\operatorname{Translation}_{a,b}(G)` sends g to the permutation
+x ↦ gᵃxgᵇ of the underlying set of G. Here multiplication of functions
+means composition, with the rightmost function applied first. Test
+membership in `\operatorname{Hom}(G,\mathrm{Sym}(G))` or in its subset
+`\operatorname{Emb}(G,\mathrm{Sym}(G))` of injective homomorphisms.
+
+```tex
+\forall G\in\mathbf{Grp}\ (\operatorname{Translation}_{1,0}(G)\in\operatorname{Emb}(G,\mathrm{Sym}(G)))
+\forall H\in\mathbf{Grp}\ (|H|<\infty\implies\operatorname{Translation}_{0,-1}(H)\in\operatorname{Emb}(H,\mathrm{Sym}(H)))
+```
+
+The first constructs Cayley's embedding by left multiplication. The inverse
+permutation and the expanded composition are certified. An embedding also
+recovers its parameter by evaluating at the identity. Wrong product
+orders have finite permutation counterexamples. Trivial and conjugation
+actions can fail faithfulness already on the cyclic group of order two.
+
 **Groups specified by generating permutations.** A matrix G with n columns
 contains one generating permutation per row. Entry i in a row is the image
 of point i, using labels from 1 to n. Zero rows generate the identity group.

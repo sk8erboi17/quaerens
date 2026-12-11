@@ -88,7 +88,7 @@
  *       4.7 test_imaginary_identities
  *       4.8 test_book_matrix_structures
  *       4.9 test_book_permutation_groups
- *       4.10 test_permutation_groups, test_permutation_chains, test_prime_group_actions, test_symbolic_sylow
+ *       4.10 test_permutation_groups, test_permutation_chains, test_prime_group_actions, test_group_translations, test_symbolic_sylow
  *       4.11 test_book_finite_groups
  *       4.12 test_finite_groups
  *       4.13 test_book_finite_rings
@@ -710,7 +710,7 @@
  *       25.38 test_transport_cost
  *       25.39 test_law_mean
  *       25.40 test_exponential_identities
- *       25.41 test_permutation_certificates, test_permutation_chain_certificates, test_prime_group_action_certificates, test_symbolic_sylow_certificates
+ *       25.41 test_permutation_certificates, test_permutation_chain_certificates, test_prime_group_action_certificates, test_group_translation_certificates, test_symbolic_sylow_certificates
  *       25.42 test_function_certificates
  *       25.43 test_group_certificates
  *       25.44 test_tilted_law_mean
@@ -2907,6 +2907,18 @@ static int test_prime_group_actions(void) {
         {"F",""}
     };
     return public_query_results("tests/algebraic_structures/prime_group_actions.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+/* Le traslazioni sinistre e destre inverse danno immersioni. L'azione
+ * per coniugio su un gruppo abeliano può perdere tutti i parametri. */
+static int test_group_translations(void) {
+    static const char *const expected[][2]={
+        {"P",""},{"P",""},{"P",""},{"P",""},{"F",""},{"P",""},{"F",""},{"P",""},
+        {"F",""},{"F",""},{"F",""},{"F",""},{"F",""},{"F",""},{"F",""},{"F",""},
+        {"F",""},{"F",""},{"P",""},{"F",""},{"F",""},{"F",""},{"U",""},{"U",""},
+        {"U",""},{"U",""},{"U",""},{"U",""},{"U",""},
+    };
+    return public_query_results("tests/algebraic_structures/group_translations.tex",expected,sizeof expected/sizeof *expected)?0:1;
 }
 
 /* Gli stessi primi simbolici compaiono nelle quattro conclusioni di Sylow
@@ -120002,6 +120014,57 @@ static int test_prime_group_action_certificates(void) {
     at=cert; return ck_check(&at,&why,1)==CK_UNSUPPORTED?0:1;
 }
 
+/* I certificati alterati cambiano l'inversa, l'ordine del prodotto, il
+ * recupero all'identità o il vero testimone nel gruppo finito. */
+static int test_group_translation_certificates(void) {
+    static const char embedding[]=
+        "certificate group-translations\n"
+        "version 1\n"
+        "source 117 5c646973706c61797374796c65205c666f72616c6c20485c696e5c6d61746862667b4772707d5c20285c6f70657261746f726e616d657b5472616e736c6174696f6e7d5f7b312c307d2848295c696e5c6f70657261746f726e616d657b456d627d28482c5c6d617468726d7b53796d7d2848292929\n"
+        "inverse -1 0\n"
+        "product 1 2 3\n"
+        "at-identity 1\n"
+        "claim true\n"
+        "end\n";
+    static const char cyclic[]=
+        "certificate group-translations\n"
+        "version 1\n"
+        "source 137 5c646973706c61797374796c65205c666f72616c6c20485c696e5c6d61746862667b4772707d5c20287c487c3c5c696e6674795c696d706c696573205c6f70657261746f726e616d657b5472616e736c6174696f6e7d5f7b312c2d317d2848295c696e5c6f70657261746f726e616d657b456d627d28482c5c6d617468726d7b53796d7d2848292929\n"
+        "cyclic-kernel 2 1\n"
+        "claim false\n"
+        "end\n";
+    static const char reflection[]=
+        "certificate group-translations\n"
+        "version 1\n"
+        "source 117 5c646973706c61797374796c65205c666f72616c6c20485c696e5c6d61746862667b4772707d5c20285c6f70657261746f726e616d657b5472616e736c6174696f6e7d5f7b302c317d2848295c696e5c6f70657261746f726e616d657b456d627d28482c5c6d617468726d7b53796d7d2848292929\n"
+        "reflections preimage 1 100\n"
+        "claim false\n"
+        "end\n";
+
+    const char *why=NULL,*at=embedding; char changed[4096];
+    CkExpected expectation={"\\displaystyle \\forall H\\in\\mathbf{Grp}\\ (\\operatorname{Translation}_{1,0}(H)\\in\\operatorname{Emb}(H,\\mathrm{Sym}(H)))","true"};
+    if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED) return 1;
+    at=reflection; if (ck_check(&at,&why,0)!=CK_ACCEPTED) return 1;
+    at=cyclic; if (ck_check(&at,&why,0)!=CK_ACCEPTED) return 1;
+    const char *const bad[][3]={
+        {embedding,"inverse -1 0","inverse 1 0"}, {embedding,"product 1 2 3","product 2 1 3"},
+        {embedding,"at-identity 1","at-identity 0"}, {embedding,"claim true","claim false"},
+        {embedding,"7b312c307d","7b302c307d"}, {embedding,"28482c","28472c"},
+        {cyclic,"cyclic-kernel 2 1","cyclic-kernel 2 0"},
+        {reflection,"preimage","image"}, {reflection,"preimage 1","preimage 0"},
+        {reflection,"100\n","2\n"}, {reflection,"claim false","claim true"}
+    };
+    for (size_t j=0;j<sizeof bad/sizeof *bad;j++) {
+        at=flat_certificate_replaced(bad[j][0],bad[j][1],bad[j][2],changed,sizeof changed);
+        if (!at || ck_check(&at,&why,0)!=CK_REJECTED) return 1;
+    }
+    at=embedding; expectation.result="false";
+    if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+    at=embedding; expectation.result="true"; expectation.source="different source";
+    if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+    at=embedding; return ck_check(&at,&why,1)==CK_UNSUPPORTED?0:1;
+}
+
 /* Le azioni e le ipotesi sono verificate separatamente; alteriamo
  * l'ordine massimo, i sottogruppi coniugati e i conteggi finali. */
 static int test_symbolic_sylow_certificates(void) {
@@ -228995,6 +229058,7 @@ static const Test tests[] = {
     {"algebraic_structures/test_finite_models", WITH_ENGINE, IN_ENGINE(test_finite_models)},
     {"algebraic_structures/test_finite_rings", WITH_ENGINE, IN_ENGINE(test_finite_rings)},
     {"algebraic_structures/test_imaginary_identities", WITH_ENGINE, IN_ENGINE(test_imaginary_identities)},
+    {"algebraic_structures/test_group_translations", WITH_ENGINE, IN_ENGINE(test_group_translations)},
     {"algebraic_structures/test_symbolic_sylow", WITH_ENGINE, IN_ENGINE(test_symbolic_sylow)},
     {"algebraic_structures/test_prime_group_actions", WITH_ENGINE, IN_ENGINE(test_prime_group_actions)},
     {"algebraic_structures/test_permutation_chains", WITH_ENGINE, IN_ENGINE(test_permutation_chains)},
@@ -229133,6 +229197,7 @@ static const Test tests[] = {
     {"checker/test_transport_cost", CHECKER_ONLY, IN_CHECKER(test_transport_cost)},
     {"checker/test_law_mean", CHECKER_ONLY, IN_CHECKER(test_law_mean)},
     {"checker/test_exponential_identities", CHECKER_ONLY, IN_CHECKER(test_exponential_identities)},
+    {"checker/test_group_translation_certificates", CHECKER_ONLY, IN_CHECKER(test_group_translation_certificates)},
     {"checker/test_symbolic_sylow_certificates", CHECKER_ONLY, IN_CHECKER(test_symbolic_sylow_certificates)},
     {"checker/test_prime_group_action_certificates", CHECKER_ONLY, IN_CHECKER(test_prime_group_action_certificates)},
     {"checker/test_permutation_chain_certificates", CHECKER_ONLY, IN_CHECKER(test_permutation_chain_certificates)},

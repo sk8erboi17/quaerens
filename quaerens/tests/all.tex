@@ -6169,6 +6169,41 @@ wrong exponent in the conclusion.
 \item $\displaystyle \forall G\in\mathbf{Grp}\ (|G|=3\implies G\cong (\mathbb{Z}_{5},+))$
 \end{enumerate}
 
+% FILE: group_translations
+\subsection{Cayley's embedding and two-sided translations}
+Each quantified group acts on its underlying set through the proposed maps $T(g)(x)=g^a x g^b$. Embedding requires both a homomorphism in the indicated composition order and injectivity. The finite cases have the same verdicts because the counterexamples are finite. The block includes large signed exponents, renamed variables, ill-typed groups and a malformed cardinality guard.
+\begin{enumerate}
+\item $\displaystyle \forall H\in\mathbf{Grp}\ (\operatorname{Translation}_{1,0}(H)\in\operatorname{Emb}(H,\mathrm{Sym}(H)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (|G|<\infty\implies \operatorname{Translation}_{1,0}(G)\in\operatorname{Hom}(G,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall H\in\mathbf{Grp}\ (\operatorname{Translation}_{0,-1}(H)\in\operatorname{Emb}(H,\mathrm{Sym}(H)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (|G|<\infty\implies \operatorname{Translation}_{0,-1}(G)\in\operatorname{Hom}(G,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall H\in\mathbf{Grp}\ (|H|<\infty\implies \operatorname{Translation}_{1,-1}(H)\in\operatorname{Emb}(H,\mathrm{Sym}(H)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (\operatorname{Translation}_{1,-1}(G)\in\operatorname{Hom}(G,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall H\in\mathbf{Grp}\ (|H|<\infty\implies \operatorname{Translation}_{0,0}(H)\in\operatorname{Emb}(H,\mathrm{Sym}(H)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (\operatorname{Translation}_{0,0}(G)\in\operatorname{Hom}(G,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall H\in\mathbf{Grp}\ (\operatorname{Translation}_{0,1}(H)\in\operatorname{Emb}(H,\mathrm{Sym}(H)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (|G|<\infty\implies \operatorname{Translation}_{0,1}(G)\in\operatorname{Hom}(G,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall H\in\mathbf{Grp}\ (\operatorname{Translation}_{-1,0}(H)\in\operatorname{Emb}(H,\mathrm{Sym}(H)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (|G|<\infty\implies \operatorname{Translation}_{-1,0}(G)\in\operatorname{Hom}(G,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall H\in\mathbf{Grp}\ (|H|<\infty\implies \operatorname{Translation}_{1,1}(H)\in\operatorname{Emb}(H,\mathrm{Sym}(H)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (\operatorname{Translation}_{1,1}(G)\in\operatorname{Hom}(G,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall H\in\mathbf{Grp}\ (|H|<\infty\implies \operatorname{Translation}_{2,0}(H)\in\operatorname{Emb}(H,\mathrm{Sym}(H)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (\operatorname{Translation}_{2,0}(G)\in\operatorname{Hom}(G,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall H\in\mathbf{Grp}\ (|H|<\infty\implies \operatorname{Translation}_{0,-2}(H)\in\operatorname{Emb}(H,\mathrm{Sym}(H)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (\operatorname{Translation}_{0,-2}(G)\in\operatorname{Hom}(G,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall A\in\mathbf{Grp}\ (|A|<\infty\implies \operatorname{Translation}_{-000,-001}(A)\in\operatorname{Emb}(A,\mathrm{Sym}(A)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (\operatorname{Translation}_{-9223372036854775808,0}(G)\in\operatorname{Emb}(G,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (\operatorname{Translation}_{0,123456789012345678901234567890123456789012345678901234567891}(G)\in\operatorname{Hom}(G,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (\operatorname{Translation}_{7777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777,2}(G)\in\operatorname{Emb}(G,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (\operatorname{Translation}_{1,0}(G)\in\operatorname{Emb}(H,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (\operatorname{Translation}_{1,0}(G)\in\operatorname{Emb}(G,\mathrm{Sym}(H)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (\operatorname{Translation}_{1,0}(H)\in\operatorname{Emb}(G,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall G\in\mathbf{Ring}\ (\operatorname{Translation}_{1,0}(G)\in\operatorname{Emb}(G,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (\operatorname{Translation}_{1,1/2}(G)\in\operatorname{Emb}(G,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (\operatorname{TranslationX}_{1,0}(G)\in\operatorname{Emb}(G,\mathrm{Sym}(G)))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (|G\operatorname{Translation}_{1,0}(G)\in\operatorname{Emb}(G,\mathrm{Sym}(G)))$
+\end{enumerate}
+
 % FILE: symbolic_sylow
 \subsection{Prime-order actions and the Sylow theorems}
 Quantified primes and cardinal factorizations give the existence and

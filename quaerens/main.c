@@ -1180,7 +1180,7 @@
  *  264. Presentazioni del gruppo fondamentale e mosse di Tietze.
  *  265. Domini semialgebrici radiali e modelli cellulari certificati.
  *  266. Gruppi di permutazioni mediante catene di stabilizzatori.
- *  267. Azione di rotazione e ordine primo nei gruppi finiti.
+ *  267. Azioni di rotazione e Sylow nei gruppi finiti; traslazioni e immersioni di Cayley (267c).
  *  76a. Sistemi affini su Z mediante forma di Smith.
  *  28ab-1. Minima somma di prodotti di una tabella booleana.
  *  28ab-1b. Circuiti lenienti su ingressi parziali.
@@ -225796,6 +225796,108 @@ static int prove_symbolic_prime_group(const char *source,Verdict *v) {
     return 1;
 }
 
+/* 267c. TRASLAZIONI SUI GRUPPI. T(g)(x)=g^a x g^b è sempre una
+ * permutazione, con inversa x -> g^(-a) x g^(-b). In particolare
+ * T_(1,0) costruisce l'immersione di Cayley senza ipotesi di finitezza.
+ * Si segue l'ordine usuale della composizione di funzioni. L'azione
+ * destra regolare ha pertanto l'esponente -1 sul lato destro.
+ *
+ * Perché i controesempi sono finiti. Sui residui modulo m le riflessioni
+ * s(i)=-i e t(i)=-i-1 hanno prodotto st(i)=i+1. Entrambe fissano un
+ * punto aggiunto z; si scelga per x lo scambio di z con 0. Le immagini
+ * di z sotto T(st)(x) e T(s)(T(t)(x)) sono a e (a mod 2) modulo m.
+ * Le controimmagini sono analogamente -b e (b mod 2). Se differiscono
+ * come interi, un m maggiore del valore assoluto della differenza le
+ * distingue davvero. Il gruppo ambiente è quello di tutte le permutazioni
+ * degli m+1 punti. Questo evita di enumerare un gruppo fattoriale. */
+
+/* Un esponente decimale conserva la lunghezza significativa e la classe
+ * ordinata rispetto a -1, 0 e 1. La sorgente resta proprietaria dei byte. */
+typedef struct { size_t digits; int category,odd; } PgTranslationPower;
+
+/* Le potenze genericamente omomorfe usano esponenti unitari. Per le
+ * altre basta una misura decimale del modulo del controesempio. */
+static int pgtr_power(CtComplex *read,PgTranslationPower *power) {
+    const char *p=fs_skip(read->at);
+    int negative=*p=='-';
+    if (negative) p=fs_skip(p+1);
+    size_t n=strspn(p,"0123456789");
+    if (!n || !la_spend(&read->work,n)) return 0;
+    read->at=p+n;
+    while (n>1 && *p=='0') { p++; n--; }
+    int unit=n==1 && *p<='1'?*p-'0':2;
+    *power=(PgTranslationPower){n,negative?-unit:unit,(p[n-1]-'0')%2};
+    return 1;
+}
+
+/* Legge un solo gruppo quantificato e riusa il suo nome nei due
+ * tipi della mappa. La guardia opzionale restringe ai gruppi finiti. */
+static int pgtr_request(PgSymbolic *q,PgTranslationPower power[2],int *embedding) {
+    CtComplex *r=&q->read; char g;
+    if (!pgs_take(r,"\\forall") || !pgs_letter(q,&g) || !pgs_take(r,"\\in") ||
+        !pgs_take(r,"\\mathbf{Grp}") || !pgs_take(r,"(")) return 0;
+    if (*fs_skip(r->at)=='|' && (!pgs_card(q,g) || !pgs_take(r,"<") || !pgs_take(r,"\\infty") || !pgs_take(r,"\\implies"))) return 0;
+    if (!pgs_take(r,"\\operatorname{Translation}") || !pgs_take(r,"_") || !pgs_take(r,"{") ||
+        !pgtr_power(r,power) || !pgs_take(r,",") || !pgtr_power(r,power+1) || !pgs_take(r,"}") ||
+        !pgs_take(r,"(") || !pgs_named(q,g) || !pgs_take(r,")") || !pgs_take(r,"\\in")) return 0;
+    *embedding=pgs_take(r,"\\operatorname{Emb}");
+    return (*embedding || pgs_take(r,"\\operatorname{Hom}")) && pgs_take(r,"(") && pgs_named(q,g) &&
+        pgs_take(r,",") && pgs_take(r,"\\mathrm{Sym}") && pgs_take(r,"(") && pgs_named(q,g) &&
+        pgs_take(r,")") && pgs_take(r,")") && pgs_take(r,")") && !*fs_skip(r->at);
+}
+
+/* Scrive le dipendenze nell'ordine della prova: inversa puntuale, parola
+ * del prodotto, eventuale recupero del parametro all'identità. */
+static int prove_group_translation(const char *source,Verdict *v) {
+    if (!strstr(source,"\\operatorname{Translation}")) return 0;
+    PgSymbolic q={.read={.at=fs_skip(source),.work=la_work()}};
+    PgTranslationPower power[2]; int embedding=0;
+    if (qa_budget_left()<q.read.work.operation_limit) q.read.work.operation_limit=qa_budget_left();
+    if (!pgtr_request(&q,power,&embedding)) {
+        if (!q.read.work.error[0]) return 0;
+        *v=(Verdict){.outcome=NOT_PROVED,.reason="the translation source exceeded its work allowance" RESOURCE_LIMIT(RESOURCE_WORK)}; return 1;
+    }
+    int a=power[0].category,b=power[1].category,side=a!=0 && a!=1?0:b!=0 && b!=-1?1:-1;
+    int truth=side<0 && (!embedding || a+b!=0);
+    size_t n=strlen(source);
+    certificate_length=certificate_broken=0; proof_reset();
+    cert_add("certificate group-translations\nversion 1\nsource %zu ",n);
+    for (size_t j=0;j<n;j++) cert_add("%02x",(unsigned char)source[j]);
+    cert_add("\n");
+    if (side>=0) {
+        size_t scale=power[side].digits+1;
+        cert_add("reflections %s %d 1",side?"preimage":"image",power[side].odd);
+        for (size_t j=0;j<scale;j++) cert_add("0");
+        cert_add("\n");
+        proof_add("In the symmetric group on the residues modulo 10^{%zu} and one extra point, use the reflections i -> -i and i -> -i-1 fixing the extra point, and exchange that point with zero. Its %s differs under the proposed product and the composition.",scale,side?"inverse image":"image");
+    } else if (!truth) {
+        cert_add("cyclic-kernel 2 1\n");
+        proof_add("On the additive group of residues modulo two, both zero and one induce the identity permutation.");
+    } else {
+        cert_add("inverse %d %d\nproduct", -a,-b);
+        if (a) cert_add(" 1 2");
+        cert_add(" 3");
+        if (b) cert_add(" -2 -1");
+        cert_add("\n");
+        proof_add("Opposite powers on each side give an inverse permutation. Expanding T(gh)(x) and T(g)(T(h)(x)) gives the same reduced group word. ");
+        if (embedding) {
+            cert_add("at-identity %d\n",a+b);
+            proof_add("Evaluating at the group identity gives the parameter to power %d. This recovers the parameter uniquely, so the homomorphism embeds the group in its symmetric group.",a+b);
+        }
+    }
+    const char *claim=truth?"true":"false";
+    cert_add("claim %s\nend\n",claim);
+    CkExpected expectation={source,claim}; const char *cur=certificate_text,*why=NULL;
+    if (!qa_work(q.read.work.operations) || certificate_broken) {
+        *v=(Verdict){.outcome=NOT_PROVED,.reason="the translation proof exceeded its work or certificate allowance" RESOURCE_LIMIT(RESOURCE_WORK)}; return 1;
+    }
+    if (ck_check_request(&cur,&why,checker_steps(),&expectation)!=CK_ACCEPTED) {
+        *v=(Verdict){.outcome=NOT_PROVED,.reason=why}; return 1;
+    }
+    *v=(Verdict){.outcome=truth?PROVED:REFUTED,.method="by two-sided group translations",.proof=proof_text,
+        .detail=truth?NULL:proof_text,.certificate=certificate_text}; return 1;
+}
+
 /* =============================================================================
  * 166. SPAZI METRICI: I TERMINI CHIUSI, LE UGUAGLIANZE E LE DISUGUAGLIANZE
  * ============================================================================
@@ -246106,6 +246208,8 @@ static Verdict prove_core_body(const Item *item) {
     }
 
     Verdict simplicial;
+    if (prove_group_translation(formula,&simplicial))
+        return nfd_route("regular group actions (chapter 267c)", "a typed group translation into its symmetric group", simplicial);
     if (prove_symbolic_prime_group(formula,&simplicial))
         return nfd_route("symbolic finite group actions (chapter 267)", "typed primes, finite group order and Sylow subgroup predicates", simplicial);
     if (prove_prime_group(formula,&simplicial))
