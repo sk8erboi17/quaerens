@@ -58,6 +58,11 @@
  * ck_ (Ck per i tipi, CK_ per le costanti), e il file si compila anche da
  * solo.
  *
+ * Un certificato trig-phase-identity (42g-2) dimostra che, per ogni x
+ * reale, la soluzione indicizzata scritta vale esattamente quando
+ * entrambi i termini dell'equazione sorgente sono definiti e uguali.
+ * Si controllano tutte le fibre e si conservano i poli della tangente.
+ *
  * Un certificato integer-set-widening (58a-1) dimostra che, per gli insiemi
  * e le soglie della sorgente, la concretizzazione scritta equivale esattamente
  * all'allargamento dei loro inviluppi interi. Verifica anche il segno di ogni
@@ -1183,6 +1188,7 @@
  *       41b-2: le cancellazioni dentro le composizioni; 41c-1: la forma di
  *       Horner di un polinomio in una chiave)
  *   42. Partizioni trascendenti: guardie, celle, punti, la risposta
+ *       42g-2: identità a due fasi e fibre trigonometriche indicizzate.
  *       (42g: le famiglie infinite di intervalli; 42h: le radici esatte,
  *       lette dal testo e controllate con un conto esatto)
  *  215. Il valore in un punto razionale, con logaritmi e radici in più
@@ -111206,6 +111212,345 @@ done:
     CkAnswer answer=ck_status;ck_finish();return answer;
 }
 
+/* 42g-2. IDENTITÀ E FIBRE INDICIZZATE
+ *
+ * Il certificato trig-phase-identity afferma l'equivalenza, per ogni x
+ * reale, fra l'uguaglianza LaTeX originale (con tutti i termini definiti)
+ * e l'insieme scritto. Il verificatore legge entrambi i lati dalla sorgente.
+ * Le formule di somma-prodotto e gli zeri di seno e coseno danno la lista
+ * esaustiva delle classi; per tan si moltiplica per i due coseni soltanto
+ * dove entrambi sono non nulli. La ricostruzione delle fibre affini e
+ * quadratiche controlla ogni indice, non un campione di indici o di radici.
+ */
+
+/* Dati del valore di una fase in un punto. algebraic usa l'aritmetica
+ * quadratica del verificatore; pi è il coefficiente del termine in pi;
+ * degree limita il grado prima di sostituire il punto. */
+typedef struct { CkLnumQuadratic algebraic; CkNum pi; int degree; } CkTrigPhaseSample;
+
+/* Coefficienti della fase (costante, lineare e quadratico) più un
+ * multiplo razionale di pi. Non possiede memoria. */
+typedef struct { CkLnumQuadratic polynomial[3]; CkNum pi; } CkTrigPhase;
+
+/* Prima di calcolare operazioni esatte limita il grado e assicura
+ * la definitezza su tutta la retta. I divisori sono costanti reali
+ * non nulle e le radici quadrate hanno radicando razionale non negativo. */
+static int ck_trig_phase_sample(CkLaWork *w, const CkNode *n, int variable, long long point,
+                                CkTrigPhaseSample *result, int depth) {
+    if (!n || depth>=CK_N_DEPTH || !ck_la_spend(w,1)) return 0;
+    CkNum zero=ck_num_int(0), one=ck_num_int(1);
+    CkLnumQuadratic qzero=ck_lnum_quadratic_rational(zero);
+    *result=(CkTrigPhaseSample){qzero,zero,0};
+    switch(n->kind) {
+    case CK_NUMBER:
+        result->algebraic=ck_lnum_quadratic_rational(ck_num_int(n->value));
+        return 1;
+    case CK_PI:
+        result->pi=one;
+        return 1;
+    case CK_LETTER:
+        if(n->name!=variable) return 0;
+        result->degree=1;
+        result->algebraic=ck_lnum_quadratic_rational(ck_num_int(point));
+        return 1;
+    default: break;
+    }
+    CkTrigPhaseSample a,b;
+    if (n->kind==CK_RADICAL) {
+        CkNum order;
+        if(!ck_osc_rational(n->a,&order) || !ck_num_same(order,ck_num_int(2)) ||
+           !ck_trig_phase_sample(w,n->b,variable,point,&b,depth+1) ||
+           b.degree || ck_num_sign(b.pi) || ck_num_sign(b.algebraic.b) || ck_num_sign(b.algebraic.a)<0) return 0;
+        result->algebraic=ck_lnum_quadratic_radical(b.algebraic.a);
+        return 1;
+    }
+    if(!ck_trig_phase_sample(w,n->a,variable,point,&a,depth+1)) return 0;
+    if(n->kind==CK_NEG) {
+        result->degree=a.degree;
+        result->pi=ck_num_neg(a.pi);
+        return ck_lnum_quadratic_combine(w,'-',qzero,a.algebraic,&result->algebraic);
+    }
+    if(!ck_trig_phase_sample(w,n->b,variable,point,&b,depth+1)) return 0;
+    CkKind op=n->kind;
+    if(op==CK_POW) {
+        if(b.degree || ck_num_sign(b.pi) || ck_num_sign(b.algebraic.b)) return 0;
+        if(ck_num_is_zero(b.algebraic.a)) { result->algebraic=ck_lnum_quadratic_rational(one);return 1; }
+        if(ck_num_same(b.algebraic.a,one)) { *result=a;return 1; }
+        if(!ck_num_same(b.algebraic.a,ck_num_int(2))) return 0;
+        op=CK_MUL;
+        b=a;
+    }
+    char operation;
+    switch(op) {
+    case CK_ADD: case CK_SUB:
+        result->degree=a.degree>b.degree?a.degree:b.degree;
+        operation=op==CK_ADD?'+':'-';
+        result->pi=ck_num_add(a.pi,op==CK_ADD?b.pi:ck_num_neg(b.pi));
+        break;
+    case CK_MUL:
+        result->degree=a.degree+b.degree;
+        if(result->degree>2 || (ck_num_sign(a.pi) && ck_num_sign(b.pi))) return 0;
+        if(ck_num_sign(a.pi)) {
+            if(b.degree || ck_num_sign(b.algebraic.b)) return 0;
+            result->pi=ck_num_mul(a.pi,b.algebraic.a);
+        } else if(ck_num_sign(b.pi)) {
+            if(a.degree || ck_num_sign(a.algebraic.b)) return 0;
+            result->pi=ck_num_mul(b.pi,a.algebraic.a);
+        }
+        operation='*';
+        break;
+    case CK_DIV:
+        if(b.degree || ck_num_sign(b.pi)) return 0;
+        result->degree=a.degree;
+        if(ck_num_sign(a.pi)) {
+            if(ck_num_sign(b.algebraic.b) || !ck_num_sign(b.algebraic.a)) return 0;
+            result->pi=ck_num_mul(a.pi,ck_num_inv(b.algebraic.a));
+        }
+        operation='/';
+        break;
+    default: return 0;
+    }
+    return ck_lnum_quadratic_combine(w,operation,a.algebraic,b.algebraic,&result->algebraic) &&
+           result->algebraic.known && ck_status==CK_ACCEPTED;
+}
+
+/* Le differenze successive di p(0),p(1),p(2) danno p'(0)=delta-a
+ * e il coefficiente a è metà della differenza seconda, dato il grado. */
+static int ck_trig_phase_coefficients(CkLaWork *w, const CkNode *n, int x, CkTrigPhase *p) {
+    CkTrigPhaseSample sample[3];
+    for(int i=0;i<3;i++)
+        if(!ck_trig_phase_sample(w,n,x,i,&sample[i],0)) return 0;
+    CkLnumQuadratic ab, bc, second, half=ck_lnum_quadratic_rational(ck_num_make(1,2));
+    p->polynomial[0]=sample[0].algebraic;
+    p->pi=sample[0].pi;
+    return ck_lnum_quadratic_combine(w,'-',sample[1].algebraic,sample[0].algebraic,&ab) &&
+           ck_lnum_quadratic_combine(w,'-',sample[2].algebraic,sample[1].algebraic,&bc) &&
+           ck_lnum_quadratic_combine(w,'-',bc,ab,&second) &&
+           ck_lnum_quadratic_combine(w,'*',second,half,&p->polynomial[2]) &&
+           ck_lnum_quadratic_combine(w,'-',ab,p->polynomial[2],&p->polynomial[1]) &&
+           p->polynomial[1].known && p->polynomial[2].known;
+}
+
+/* La sintassi della famiglia è canonica. Scrive il razionale nel
+ * formato documentato, rispettando segno e barra della frazione. */
+static int ck_trig_phase_number(CkNum number, char *out, size_t size) {
+    __int128 n=ck_num_top(number), d=ck_num_bottom(number);
+    if(ck_status!=CK_ACCEPTED) return 0;
+    if(n<-LLONG_MAX || n>LLONG_MAX || d<1 || d>LLONG_MAX) {
+        ck_unsupported("a trigonometric phase coefficient exceeds the answer representation");
+        return 0;
+    }
+    if(d==1) return ck_ap_append(out,size,"%lld",(long long)n);
+    return ck_ap_append(out,size,"%s\\frac{%lld}{%lld}",n<0?"-":"",(long long)(n<0?-n:n),(long long)d);
+}
+
+/* Aggiunge un monomio col proprio segno, omettendo il fattore unitario
+ * se esiste una parte letterale. Il buffer è della prova corrente. */
+static int ck_trig_phase_term(CkNum coefficient,const char *body,char *out,size_t size) {
+    int sign=ck_num_sign(coefficient);
+    if(!sign) return ck_status==CK_ACCEPTED;
+    CkNum magnitude=sign<0?ck_num_neg(coefficient):coefficient;
+    if(!ck_ap_append(out,size,"%s",out[0]?(sign<0?" - ":" + "):(sign<0?"-":""))) return 0;
+    if((!*body || !ck_num_same(magnitude,ck_num_int(1))) &&
+       !ck_trig_phase_number(magnitude,out,size)) return 0;
+    return ck_ap_append(out,size,"%s",body);
+}
+
+/* Scrive la rappresentazione univoca adottata per il coefficiente della
+ * fase. Conserva entrambi i termini dell'estensione quadratica. */
+static int ck_trig_phase_scalar(CkLnumQuadratic scalar,char *out,size_t size) {
+    if(!scalar.known || !ck_trig_phase_term(scalar.a,"",out,size)) return 0;
+    if(ck_num_sign(scalar.b)) {
+        char d[128]="", body[160]="";
+        if(!ck_trig_phase_number(scalar.d,d,sizeof d) || !ck_ap_append(body,sizeof body,"\\sqrt{%s}",d) ||
+           !ck_trig_phase_term(scalar.b,body,out,size)) return 0;
+    }
+    return out[0] || ck_ap_append(out,size,"0");
+}
+
+/* Forma il multiplo affine di pi che precede la costante algebrica. */
+static int ck_trig_phase_turns(CkNum multiple,CkNum shift,int k,char *out,size_t size) {
+    char body[8];
+    if(!ck_num_sign(shift)) {
+        snprintf(body,sizeof body,"%c\\pi",k);
+        return ck_trig_phase_term(multiple,body,out,size);
+    }
+    snprintf(body,sizeof body,"%c",k);
+    char affine[256]="";
+    return ck_trig_phase_term(multiple,body,affine,sizeof affine) &&
+           ck_trig_phase_term(shift,"",affine,sizeof affine) &&
+           ck_ap_append(out,size,"(%s)\\pi",affine);
+}
+
+/* Il semiperimetro dell'esagono inscritto nella circonferenza unitaria
+ * è 3, quello del quadrato circoscritto è 4; quindi 3<pi<4. Con i due
+ * reciproci il verificatore racchiude la soglia e controlla che la
+ * stessa parte intera valga a entrambi i capi. Se non basta usa D>=0. */
+static int ck_trig_phase_bound(CkNum d0,CkNum d1,CkNum d2,int k,char *out,size_t size) {
+    CkNum inverse=ck_num_inv(d1);
+    CkNum a=ck_num_mul(d0,inverse), b=ck_num_mul(d2,inverse);
+    CkNum x=ck_num_add(b,ck_num_mul(a,ck_num_make(1,3)));
+    CkNum y=ck_num_add(b,ck_num_mul(a,ck_num_make(1,4)));
+    int increasing=ck_num_sign(d1)>0;
+    if(!increasing) { x=ck_num_neg(x); y=ck_num_neg(y); }
+    /* La soglia è -b-a/pi. Nel ramo crescente usiamo ceil(z)=-floor(-z). */
+    x=ck_num_floor(x); y=ck_num_floor(y);
+    if(!ck_num_same(x,y) || ck_status!=CK_ACCEPTED) return 0;
+    if(increasing) x=ck_num_neg(x);
+    char bound[128]="";
+    return ck_trig_phase_number(x,bound,sizeof bound) && ck_ap_append(out,size,"%c %s %s",k,increasing?"\\ge":"\\le",bound);
+}
+
+/* Controlla la controimmagine di ogni classe del reticolo. Il caso
+ * costante è deciso per trascendenza di pi e divisibilità razionale.
+ * Per il secondo grado la disuguaglianza non stretta include D=0. */
+static int ck_trig_phase_fiber(CkLaWork *w, const CkTrigPhase side[2],int sum,int period,int offset,
+                               int x,int k,char *out,size_t size) {
+    CkLnumQuadratic c[3];
+    int s[3];
+    for(int j=0;j<3;j++)
+        if(!ck_lnum_quadratic_combine(w,sum?'+':'-',side[0].polynomial[j],side[1].polynomial[j],&c[j]) ||
+           !ck_lnum_quadratic_sign(w,c[j],&s[j])) return 0;
+    CkNum shift=ck_num_add(ck_num_int(offset),ck_num_neg(side[0].pi));
+    shift=ck_num_add(shift,sum?ck_num_neg(side[1].pi):side[1].pi);
+    if(!s[1] && !s[2])
+        return !s[0] && ck_num_is_int(ck_num_mul(shift,ck_num_make(1,period)))?2:3;
+    char target[1536]="", denominator[384]="";
+    if(!ck_trig_phase_turns(ck_num_int(period),shift,k,target,sizeof target)) return 0;
+    if(!ck_num_sign(c[0].b)) {
+        if(!ck_trig_phase_term(ck_num_neg(c[0].a),"",target,sizeof target)) return 0;
+    } else {
+        char constant[384]="";
+        if(!ck_trig_phase_scalar(c[0],constant,sizeof constant) ||
+           !ck_ap_append(target,sizeof target," - (%s)",constant)) return 0;
+    }
+    if(!s[2]) {
+        if(!ck_trig_phase_scalar(c[1],denominator,sizeof denominator)) return 0;
+        return !strcmp(denominator,"1")?ck_ap_append(out,size,"%c = %s",x,target):
+                                         ck_ap_append(out,size,"%c = \\frac{%s}{%s}",x,target,denominator);
+    }
+
+    CkLnumQuadratic center,twice;
+    char numerator[384]="",d[3584]="",allowed[4096]="";
+    if(!ck_lnum_quadratic_combine(w,'*',c[1],ck_lnum_quadratic_rational(ck_num_int(-1)),&center) ||
+       !ck_lnum_quadratic_combine(w,'+',c[2],c[2],&twice) ||
+       !ck_trig_phase_scalar(center,numerator,sizeof numerator) ||
+       !ck_trig_phase_scalar(twice,denominator,sizeof denominator)) return 0;
+    if(!ck_num_sign(c[0].b) && !ck_num_sign(c[1].b) && !ck_num_sign(c[2].b)) {
+        CkNum a4=ck_num_mul(ck_num_int(4),c[2].a);
+        CkNum d0=ck_num_add(ck_num_mul(c[1].a,c[1].a),ck_num_neg(ck_num_mul(c[0].a,a4)));
+        CkNum d1=ck_num_mul(ck_num_int(period),a4), d2=ck_num_mul(shift,a4);
+        char pi_term[768]="";
+        if(!ck_trig_phase_term(d0,"",d,sizeof d) || !ck_trig_phase_turns(d1,d2,k,pi_term,sizeof pi_term) ||
+           !ck_ap_append(d,sizeof d,"%s%s",d[0]?(pi_term[0]=='-'?" ":" + "):"",pi_term)) return 0;
+        (void)ck_trig_phase_bound(d0,d1,d2,k,allowed,sizeof allowed);
+    } else {
+        char a[384]="",b[384]="";
+        if(!ck_trig_phase_scalar(c[1],b,sizeof b) || !ck_trig_phase_scalar(c[2],a,sizeof a) ||
+           !ck_ap_append(d,sizeof d,"(%s)^2 + 4(%s)\\left(%s\\right)",b,a,target)) return 0;
+    }
+    if(!allowed[0] && !ck_ap_append(allowed,sizeof allowed,"0 \\le %s",d)) return 0;
+    if(ck_status!=CK_ACCEPTED || !ck_ap_append(out,size,"\\left(%s \\land \\left(",allowed)) return 0;
+    for(int branch=0;branch<2;branch++)
+        if(!ck_ap_append(out,size,"%s%c = \\frac{%s %c \\sqrt{%s}}{%s}",
+                        branch?" \\lor ":"",x,numerator,branch?'-':'+',d,denominator)) return 0;
+    return ck_ap_append(out,size,"\\right)\\right)");
+}
+
+/* Legge l'equazione della richiesta su R. La regola somma-prodotto
+ * può cominciare con lo zero su uno qualsiasi dei due lati. */
+static int ck_trig_phase_source(CkLaWork *work, const char *source,int *x,int *sum,CkKind *fn,
+                                const CkNode *phase[2]) {
+    CkScReader reader={.input={.at=source,.work=work},.rounding=1};
+    CkLaSource *s=&reader.input;
+    int integral=0;
+    (void)ck_la_take(s,"\\left");
+    if(!ck_la_take(s,"\\{") || !ck_zf_letter(s,x) || !ck_floor_domain(s,&integral) ||
+       integral || !ck_la_take(s,"\\mid")) return 0;
+    reader.index=(char)*x;
+    const CkNode *a=ck_sc_sum_source(&reader);
+    if(!a || !ck_la_take(s,"=")) return 0;
+    const CkNode *b=ck_sc_sum_source(&reader);
+    (void)ck_la_take(s,"\\right");
+    if(!b || !ck_la_take(s,"\\}") || !ck_sc_tree_room(work,a,0) || !ck_sc_tree_room(work,b,0)) return 0;
+    ck_la_space(s);
+    if(*s->at) return 0;
+    CkNum zero;
+    *sum=0;
+    if(a->kind==CK_ADD && ck_osc_rational(b,&zero) && ck_num_is_zero(zero)) { b=a;*sum=1; }
+    else if(b->kind==CK_ADD && ck_osc_rational(a,&zero) && ck_num_is_zero(zero)) *sum=1;
+    if(*sum) { a=b->a;b=b->b; }
+    *fn=a->kind;
+    if(a->kind!=b->kind || (*fn!=CK_SIN && *fn!=CK_COS && (*fn!=CK_TAN || *sum))) return 0;
+    phase[0]=a->a;phase[1]=b->a;
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Riproduce l'unione senza strategie di ricerca e confronta anche le
+ * guardie dei due operandi della tangente, nell'ordine della sorgente. */
+static int ck_trig_phase_answer(CkLaWork *w, const char *source,const char *written) {
+    CkKind fn;int x,sum;
+    const CkNode *node[2];
+    CkTrigPhase p[2];
+    if(!ck_trig_phase_source(w,source,&x,&sum,&fn,node) ||
+       !ck_trig_phase_coefficients(w,node[0],x,&p[0]) ||
+       !ck_trig_phase_coefficients(w,node[1],x,&p[1])) return 0;
+    int k=x=='k'?'j':'k',state[2]={0,3};
+    char part[2][12288]={{0}},answer[32768]="";
+    if(fn==CK_TAN) state[0]=ck_trig_phase_fiber(w,p,0,1,0,x,k,part[0],sizeof part[0]);
+    else {
+        /* cos(u)-cos(v) annulla due seni; cos(u)+cos(v) due coseni.
+         * Per il seno la parità della classe di somma è opposta. */
+        const int offset[2]={sum,fn==CK_COS?sum:!sum};
+        for(int j=0;j<2;j++) state[j]=ck_trig_phase_fiber(w,p,j,2,offset[j],x,k,part[j],sizeof part[j]);
+    }
+    if(!state[0] || !state[1]) return 0;
+    int rendered;
+    if(state[0]==2 || state[1]==2) rendered=ck_ap_append(answer,sizeof answer,"%c = %c",x,x);
+    else if(state[0]==3 && state[1]==3) rendered=ck_ap_append(answer,sizeof answer,"0 = 1");
+    else rendered=ck_ap_append(answer,sizeof answer,"\\exists %c \\in \\mathbb{Z}\\ \\left(%s%s%s\\right)",k,part[0],
+                               state[0]==1 && state[1]==1?" \\lor ":"",part[1]);
+    if(!rendered) return 0;
+    for(int j=0;fn==CK_TAN && j<2;j++) {
+        char body[1536]="", monomial[3][8]={{0}};
+        snprintf(monomial[1],sizeof monomial[1],"%c",x);
+        snprintf(monomial[2],sizeof monomial[2],"%c^{2}",x);
+        for(int i=2;i>=0;i--) {
+            CkLnumQuadratic c=p[j].polynomial[i];
+            if(!ck_num_sign(c.b)) {
+                if(!ck_trig_phase_term(c.a,monomial[i],body,sizeof body)) return 0;
+            } else {
+                char coefficient[384]="";
+                if(!ck_trig_phase_scalar(c,coefficient,sizeof coefficient) ||
+                   !ck_ap_append(body,sizeof body,"%s(%s)%s",body[0]?" + ":"",coefficient,monomial[i])) return 0;
+            }
+        }
+        if(!ck_trig_phase_term(p[j].pi,"\\pi",body,sizeof body) ||
+           !ck_ap_append(answer,sizeof answer," \\land \\cos\\left(%s\\right) \\ne 0",body[0]?body:"0")) return 0;
+    }
+    return !strcmp(written,answer);
+}
+
+/* Verifica un certificato e, se presente, il legame con la richiesta
+ * del chiamante. Il budget insufficiente rimane un risultato non deciso. */
+static CkAnswer ck_trig_phase_identity(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    char *source=NULL,*answer=NULL;
+    if(!ck_word("certificate") || !ck_word("trig-phase-identity") || !ck_tr_line() ||
+       !ck_word("version") || !ck_word("1") || !ck_tr_line() ||
+       !(source=ck_la_source_text(&work)) || !(answer=ck_ls_answer_text(&work,0)) ||
+       !ck_word("end") || !ck_tr_line() || !ck_trig_phase_answer(&work,source,answer))
+        ck_reject("the original trigonometric equation and the complete indexed result do not agree");
+    if(ck_status==CK_ACCEPTED) ck_expect_theorem(expected,source,answer);
+    free(source); free(answer);
+    *text=ck_cursor;
+    *why=ck_status==CK_ACCEPTED?"trigonometric identity and all indexed fibers checked":ck_reason;
+    CkAnswer result=ck_status;
+    ck_finish();
+    return result;
+}
+
 /* Controlla il teorema richiesto se il chiamante lo specifica. Le prove
  * interne dei figli mantengono il proprio contratto: l'aspettativa si
  * applica soltanto alla conclusione esterna. */
@@ -111285,6 +111630,8 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
         isspace((unsigned char)start[sizeof complex_solutions-1]))
         return ck_complex_polynomial_solutions(text,why,steps,expected);
     if (!strncmp(start,"certificate polynomial-extremum",31) && isspace((unsigned char)start[31])) return ck_polynomial_extremum(text,why,steps,expected);
+    if (!strncmp(start,"certificate trig-phase-identity",31) && isspace((unsigned char)start[31]))
+        return ck_trig_phase_identity(text,why,steps,expected);
     if (!strncmp(start, "certificate real-analysis", 25) && isspace((unsigned char)start[25])) return ck_real_analysis(text,why,steps,expected);
     if (!strncmp(start,"certificate parameter-linear",28) && isspace((unsigned char)start[28]))
         return ck_parameter_polynomial(text,why,steps,expected,0);

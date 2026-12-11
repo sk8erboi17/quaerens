@@ -10140,6 +10140,23 @@ The benchmark of the strategic rewriting, transcendental partition and infinite-
 \item $\displaystyle \{x \in \mathbb{R} \mid x > 0 \land \cos\left(\frac{2 x^{x \cos(x)}}{\ln(1 + x^{2})}\right) \sin\left(\frac{2 x^{x \cos(x)}}{\ln(1 + x^{2})} - \arctan\left(\left(\frac{\ln(1 + x^{\sin(x)})}{\sqrt{1 + \arctan^{2}(x)}}\right)^{\frac{e^{x \sin(x)}}{x^{\arctan(x)} \ln(1 + x)}}\right)\right) > 0\}$
 \end{enumerate}
 
+% FILE: trig_phase_identities
+\subsection{Trigonometric identities with two phases}
+These requests exercise the exact integer-indexed inverses of sums and differences of real trigonometric phases. The cases include both quadratic branches, a quadratic coefficient below zero, incommensurable linear coefficients, a degree drop, an integer binder with a fresh name, a constant equality and both tangent poles. One control puts a hole in a rational phase. The new polynomial method must leave that control to a domain-aware method.
+
+\begin{enumerate}
+\item $\displaystyle \{x \in \mathbb{R} \mid \sin(x^2)=\sin(x)\}$
+\item $\displaystyle \{x \in \mathbb{R} \mid \sin(x)+\sin(\sqrt{2}x)=0\}$
+\item $\displaystyle \{t \in \mathbb{R} \mid \cos(-t^2)=\cos(t+1)\}$
+\item $\displaystyle \{x \in \mathbb{R} \mid 0=\cos(2x^2)+\cos(x)\}$
+\item $\displaystyle \{k \in \mathbb{R} \mid \sin(k^2+k)=\sin(k^2)\}$
+\item $\displaystyle \{x \in \mathbb{R} \mid \tan(x^2)=\tan(x^2+\pi)\}$
+\item $\displaystyle \{x \in \mathbb{R} \mid \tan(x^2+\pi/2)=\tan(\pi/2)\}$
+\item $\displaystyle \{x \in \mathbb{R} \mid \cos(x^2)=\cos(x^2+2\pi)\}$
+\item $\displaystyle \{x \in \mathbb{R} \mid \sin(x^2+100)=\sin(0)\}$
+\item $\displaystyle \{x \in \mathbb{R} \mid \sin(\frac{x^2-1}{x-1})=\sin(x+1)\}$
+\end{enumerate}
+
 % FILE: transcendental_equations
 \subsection{Transcendental equations by families (46)}
 The benchmark of the exact roots of the transcendental partitions (rule 62n of the engine) and of the certificate they give to the sign table (64c). Each item asks for the solution set of an equation $F(x) = G(x)$ of a family of the textbooks: exponential (items 1--12: one power, a polynomial in $b^{x}$, two bases), logarithmic (13--23: a logarithm of a linear or quadratic argument, sums of logarithms, a polynomial in $\ln x$, two bases), trigonometric on a window or on the whole line (24--35), and mixed (36--46: $x^{x} = 4$, $x \cdot 2^{x} = 8$, $x \ln x = e$, $e^{x} = x + 2$, $\cos x = x$, $2^{x} = x^{2}$, with roots that have a closed form or not). The roots were computed by an independent oracle (\texttt{tools/fuzz/fuzz\_transcendental.py equations}, decimals with 600 digits).

@@ -6734,6 +6734,38 @@ These steps are tried only where the two arguments differ by less than
 `2^{-30}` in ratio at a point of the window; the value only chooses the
 step, which `checker.c` checks again as an identity.
 
+**Two-phase trigonometric identities (chapter 64g).** An equation between
+two sines, cosines or tangents on the real line can have different phases.
+A sum of two sines or two cosines set equal to zero is also supported.
+Sum and difference identities reduce the equation to one or two integer
+lattices in the sum or difference of the phases. For example,
+$\sin u=\sin v$ holds exactly when $u-v=2k\pi$ or
+$u+v=(2k+1)\pi$ for some integer $k$.
+
+The inverse step accepts polynomials of degree at most two with rational
+or compatible real quadratic coefficients, plus a constant rational
+multiple of $\pi$. Original phase expressions must be defined everywhere
+on the real line. Divisors that depend on the unknown and roots with
+nonconstant radicands are outside this method. Each nonconstant affine
+fiber gives one value. A quadratic fiber includes both signs of the
+square root and the nonnegative discriminant guard. The guard can become
+an integer lower or upper bound when a rational enclosure proves it.
+Constant fibers are decided by exact equality and integer divisibility.
+For tangent equations both original cosine guards remain in the answer.
+
+```latex
+\{x \in \mathbb{R} \mid \sin(x^2) = \sin(x)\}
+\{x \in \mathbb{R} \mid \sin(x)+\sin(\sqrt{2}x)=0\}
+\{x \in \mathbb{R} \mid \tan(x)=\tan(x+\pi)\}
+```
+
+The answer is an explicit existential formula with a fresh integer
+index. The `trig-phase-identity` certificate contains the exact LaTeX
+request and the whole rendered solution. The standalone checker
+independently reads the source, derives all lattice classes and verifies
+every affine, quadratic or constant fiber and each tangent guard.
+`checker --expect SOURCE RESULT FILE` binds both fields.
+
 **Transcendental partitions (chapter 62).** The window is cut into cells;
 on each the sign of every condition is proved with outward-rounded
 intervals of variable precision (64 to 2048 bits), with a strict derivative

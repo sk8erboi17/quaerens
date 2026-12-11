@@ -873,6 +873,7 @@
  *       certificato o con radici isolate, certificata dalla partizione;
  *       64d: \forall x (C \iff S) contro l'insieme certificato di C; 64e:
  *       \forall x (A \implies B) con gli insiemi di A e di A \land B)
+ *       64g: identità a due fasi e inversione esatta delle fibre.
  *  196. Il controesempio in un punto razionale, con le radici e i
  *       logaritmi: il certificato transcendental parziale
  *   19. Quantificatori: verifica indipendente e verdetto
@@ -103022,6 +103023,10 @@ static int decide_semantic_solutions(const Formula *request,Verdict *answer) {
     free(source);free(inner);free(narrative);return 1;
 }
 
+/* 64g usa l'aritmetica quadratica del 147c. È l'uscita simbolica dopo
+ * la tabella dei segni, prima delle partizioni analitiche senza periodo. */
+static int prove_trig_phase_identity(const char *source, const Formula *f, Verdict *verdict);
+
 static Verdict decide_quantified(const char *formula, int *rational_solution) {
     Verdict verdict = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, "by the quantifier rules", NULL, NULL};
     int failed_at_start = unjustified_steps;   /* per 18p-20, in fondo */
@@ -103434,6 +103439,8 @@ static Verdict decide_quantified(const char *formula, int *rational_solution) {
             if (direct_trig_window_solutions(thesis, &verdict) || direct_trig_solutions(thesis, &verdict)) return verdict;
             decide_by_signs(thesis, &verdict);
             if ((verdict.outcome == UNSUPPORTED || verdict.outcome == NOT_PROVED) &&
+                failed_checks == unjustified_steps && prove_trig_phase_identity(formula, thesis, &verdict)) return verdict;
+            if ((verdict.outcome == UNSUPPORTED || verdict.outcome == NOT_PROVED) &&
                 failed_checks == unjustified_steps && analytic_comparison(thesis,&verdict)) {
                 /* 64c. Una radice isolata senza certificato: la partizione la
                  * certifica, o la scrive esatta. 64d, se il verdetto resta
@@ -103517,6 +103524,8 @@ static Verdict decide_quantified(const char *formula, int *rational_solution) {
                 if (found == 2) tr_partial_remember(formula, &better);
             }
             sign_certify(thesis, &verdict);
+            if (verdict.outcome == SOLVED && !verdict.certificate && failed_checks == unjustified_steps &&
+                prove_trig_phase_identity(formula, thesis, &verdict)) return verdict;
             if (study_read_curve && verdict.outcome == SOLVED) study_remember_function(thesis);
 
             /* 40. La spiegazione, a verdetto dato: non lo cambia. */
@@ -248374,6 +248383,337 @@ static int qa_recurrence_convergence(const char *formula,Verdict *v) {
     return 1;
 }
 /* --- Fine integrazione: recurrence_convergence.h --- */
+/* 64g. LE FASI DELLE IDENTITÀ GONIOMETRICHE
+ *
+ * Le formule di somma e differenza riducono sin(u)=sin(v), cos(u)=cos(v)
+ * e le somme nulle di due seni o coseni a due controimmagini di reticoli
+ * in multipli di pi. Per tan(u)=tan(v) c'è una sola controimmagine:
+ * sin(u-v)=0. Il passaggio è valido esattamente quando entrambi i coseni
+ * originari sono non nulli, quindi questi rimangono condizioni della risposta.
+ *
+ * La regola riconosce le funzioni esterne indipendentemente dalle fasi.
+ * Il risolutore dei rami qui accetta fasi polinomiali di grado al più due
+ * con coefficienti esatti in un campo quadratico e uno spostamento in
+ * multipli razionali di pi. Prima di interpolare esclude i divisori
+ * dipendenti dalla variabile e le radici dipendenti dalla variabile: gli
+ * operandi originali sono definiti su R. Tre valori determinano i tre
+ * coefficienti solo dopo questo controllo strutturale.
+ */
+
+/* Valore esatto di una fase in un punto. degree limita il grado in x
+ * prima di ogni cancellazione. value esclude il termine turn*pi. */
+typedef struct { LnQuadratic value; Frac turn; int degree; } TrigPhaseValue;
+
+/* Forma completa della fase. coef è in ordine crescente, term è il
+ * multiplo razionale di pi indipendente da x. Nessun campo possiede memoria. */
+typedef struct { LnQuadratic coef[3]; Frac turn; } TrigPhase;
+
+/* Visita ogni operando e calcola il valore in point. Restituisce zero se
+ * il termine esce dal frammento o se il conto esatto finisce le risorse. */
+static int trig_phase_value(LaWork *work, const Node *n, int variable, long long point,
+                            TrigPhaseValue *out, int depth) {
+    if (!n || depth > 64 || !la_spend(work, 1)) return 0;
+    *out = (TrigPhaseValue){.value=lns_quadratic_point(frac_int(0)), .turn=frac_int(0)};
+    if (n->kind == N_NUM) {
+        out->value = lns_quadratic_point(frac_int(n->value));
+        return 1;
+    }
+    if (n->kind == N_VAR) {
+        if (n->name == VAR_PI) { out->turn = frac_int(1); return 1; }
+        if (n->name != variable) return 0;
+        out->degree = 1;
+        out->value = lns_quadratic_point(frac_int(point));
+        return 1;
+    }
+    TrigPhaseValue a, b;
+    if (!trig_phase_value(work, n->a, variable, point, &a, depth+1)) return 0;
+    if (n->kind == N_NEG) {
+        *out = a;
+        out->value.a = frac_neg(a.value.a);
+        out->value.b = frac_neg(a.value.b);
+        out->turn = frac_neg(a.turn);
+        return !failure;
+    }
+    if (n->kind == N_CALL && n->op == FN_ROOT && n->b && n->b->kind == N_NUM && n->b->value == 2) {
+        if (a.degree || !frac_is_zero(a.turn) || !frac_is_zero(a.value.b) || frac_sign(a.value.a) < 0) return 0;
+        out->value = lns_quadratic_root(a.value.a);
+        return !failure;
+    }
+    if (!trig_phase_value(work, n->b, variable, point, &b, depth+1)) return 0;
+    if (n->kind == N_POW) {
+        if (b.degree || !frac_is_zero(b.turn) || !frac_is_zero(b.value.b) ||
+            frac_is_big(b.value.a) || !frac_is_int(b.value.a)) return 0;
+        long long exponent = frac_num(b.value.a);
+        if (exponent < 0 || exponent > 2) return 0;
+        if (!exponent) { out->value = lns_quadratic_point(frac_int(1)); return 1; }
+        if (exponent == 1) { *out = a; return 1; }
+        b = a;
+    }
+    char op;
+    switch (n->kind) {
+    case N_ADD: case N_SUB:
+        op = n->kind == N_ADD ? '+' : '-';
+        out->degree = a.degree > b.degree ? a.degree : b.degree;
+        out->turn = frac_add(a.turn, op == '+' ? b.turn : frac_neg(b.turn));
+        break;
+    case N_MUL: case N_POW:
+        op = '*';
+        out->degree = a.degree + b.degree;
+        if (out->degree > 2) return 0;
+        if (!frac_is_zero(b.turn)) { TrigPhaseValue saved = a; a = b; b = saved; }
+        if (!frac_is_zero(a.turn)) {
+            if (b.degree || !frac_is_zero(b.turn) || !frac_is_zero(b.value.b)) return 0;
+            out->turn = frac_mul(a.turn, b.value.a);
+        }
+        break;
+    case N_DIV:
+        op = '/';
+        out->degree = a.degree;
+        if (b.degree || !frac_is_zero(b.turn)) return 0;
+        if (!frac_is_zero(a.turn)) {
+            if (!frac_is_zero(b.value.b) || frac_is_zero(b.value.a)) return 0;
+            out->turn = frac_div(a.turn, b.value.a);
+        }
+        break;
+    default: return 0;
+    }
+    return lns_quadratic_operation(work, op, a.value, b.value, &out->value) && out->value.known && !failure;
+}
+
+/* Interpola f(0), f(1) e f(-1). Le due differenze divise per due danno
+ * pendenza e curvatura; il coefficiente di pi è già costante per costruzione. */
+static int trig_phase(LaWork *work, const Node *n, int variable, TrigPhase *out) {
+    TrigPhaseValue values[3];
+    for (int j=0; j<3; j++)
+        if (!trig_phase_value(work,n,variable,j==2?-1:j,&values[j],0)) return 0;
+    LnQuadratic delta, sum;
+    LnQuadratic half=lns_quadratic_point(frac_make(1,2)), two=lns_quadratic_point(frac_int(2));
+    *out=(TrigPhase){.coef={values[0].value}, .turn=values[0].turn};
+    return lns_quadratic_operation(work,'-',values[1].value,values[2].value,&delta) &&
+           lns_quadratic_operation(work,'*',delta,half,&out->coef[1]) &&
+           lns_quadratic_operation(work,'+',values[1].value,values[2].value,&sum) &&
+           lns_quadratic_operation(work,'*',out->coef[0],two,&delta) &&
+           lns_quadratic_operation(work,'-',sum,delta,&sum) &&
+           lns_quadratic_operation(work,'*',sum,half,&out->coef[2]) &&
+           out->coef[1].known && out->coef[2].known;
+}
+
+/* Scrive a+b*sqrt(d), mantenendo segni e coefficienti nella notazione
+ * delle somme esatte. La radice è sempre quella non negativa. */
+static int trig_phase_scalar(LnQuadratic value, char *out, size_t size) {
+    if (!value.known || frac_is_big(value.a) || frac_is_big(value.b) || frac_is_big(value.d)) return 0;
+    term_latex(value.a,"",out,size);
+    if (!frac_is_zero(value.b)) {
+        char d[128]="", body[160]="";
+        frac_latex(value.d,d,sizeof d);
+        if (!text_add(body,sizeof body,"\\sqrt{%s}",d)) return 0;
+        term_latex(value.b,body,out,size);
+    }
+    return !failure && (out[0] || text_add(out,size,"0"));
+}
+
+/* Il termine (m*k+s)pi. Quando s è nullo non servono parentesi. */
+static int trig_phase_turns(Frac multiple, Frac shift, int index, char *out, size_t size) {
+    if (frac_is_big(multiple) || frac_is_big(shift)) return 0;
+    char symbol[3]={(char)index,0,0}, inside[256]="";
+    if (frac_is_zero(shift)) {
+        char term[8];
+        snprintf(term,sizeof term,"%c\\pi",index);
+        term_latex(multiple,term,out,size);
+        return !failure;
+    }
+    term_latex(multiple,symbol,inside,sizeof inside);
+    term_latex(shift,"",inside,sizeof inside);
+    return !failure && text_add(out,size,"(%s)\\pi",inside);
+}
+
+/* Scrive la fase normalizzata in una guardia di tangente. Usa la stessa
+ * base di monomi dell'interpolazione e omette solo termini nulli. */
+static int trig_phase_guard(const TrigPhase *phase, int variable, char *out, size_t size) {
+    char body[1536]="", c[3][384]={{0}};
+    for (int i=0; i<3; i++)
+        if (!trig_phase_scalar(phase->coef[i],c[i],sizeof c[i])) return 0;
+    char monomial[2][8];
+    snprintf(monomial[0],sizeof monomial[0],"%c",variable);
+    snprintf(monomial[1],sizeof monomial[1],"%c^{2}",variable);
+    for (int i=2;i>=0;i--) {
+        LnQuadratic value=phase->coef[i];
+        if (frac_is_zero(value.b)) term_latex(value.a,i?monomial[i-1]:"",body,sizeof body);
+        else if (!text_add(body,sizeof body,"%s(%s)%s",body[0]?" + ":"",c[i],i?monomial[i-1]:"")) return 0;
+    }
+    term_latex(phase->turn,"\\pi",body,sizeof body);
+    return !failure && text_add(out,size,"\\cos\\left(%s\\right) \\ne 0",body[0]?body:"0");
+}
+
+/* La soglia reale della disequazione D0 + (D1*k+D2)*pi >= 0 è
+ * -D2/D1-D0/(D1*pi). Il classico 3 < pi < 4 basta quando entrambi
+ * gli estremi arrotondano allo stesso intero; altrimenti teniamo D>=0.
+ * I due estremi si arrotondano anche quando sono scritti in ordine inverso. */
+static int trig_phase_index_bound(Frac d0, Frac d1, Frac d2, int index, char *out, size_t size) {
+    Frac q=frac_neg(frac_div(d0,d1)), r=frac_neg(frac_div(d2,d1));
+    Frac first=frac_add(r,frac_div(q,frac_int(3))), last=frac_add(r,frac_div(q,frac_int(4)));
+    int increasing=frac_sign(d1)>0;
+    if (increasing) { first=frac_neg(first); last=frac_neg(last); }
+    first=frac_floor_exact(first); last=frac_floor_exact(last);
+    if (failure || !frac_same(first,last)) return 0;
+    if (increasing) first=frac_neg(first);
+    char bound[128]="";
+    if (frac_is_big(first)) return 0;
+    frac_latex(first,bound,sizeof bound);
+    return !failure && text_add(out,size,"%c %s %s",index,increasing?"\\ge":"\\le",bound);
+}
+
+/* Inverte u+/-v=(period*k+offset)*pi. Ritorna 1 con una fibra indicizzata,
+ * 2 se l'uguaglianza vale sempre, 3 se non vale mai, 0 se il conto non
+ * si chiude. Per un ramo quadratico conserva D>=0 e scrive entrambi i segni. */
+static int trig_phase_inverse(LaWork *work, const TrigPhase p[2], int add, int period, int offset,
+                              int variable, int index, char *out, size_t size) {
+    LnQuadratic c[3];
+    int sign[3];
+    for (int j=0; j<3; j++)
+        if (!lns_quadratic_operation(work,add?'+':'-',p[0].coef[j],p[1].coef[j],&c[j]) ||
+            !lns_quadratic_sign(work,c[j],&sign[j])) return 0;
+    Frac turn=frac_add(p[0].turn,add?p[1].turn:frac_neg(p[1].turn));
+    Frac shift=frac_add(frac_int(offset),frac_neg(turn));
+    if (!sign[2] && !sign[1]) {
+        /* pi è trascendente, quindi il termine algebrico deve essere zero
+         * a prescindere dall'indice. Resta una sola congruenza razionale. */
+        int all=!sign[0] && frac_is_int(frac_div(shift,frac_int(period)));
+        return failure?0:all?2:3;
+    }
+    char target[1536]="", denominator[384]="";
+    if (!trig_phase_turns(frac_int(period),shift,index,target,sizeof target)) return 0;
+    if (frac_is_zero(c[0].b)) term_latex(frac_neg(c[0].a),"",target,sizeof target);
+    else {
+        char constant[384]="";
+        if (!trig_phase_scalar(c[0],constant,sizeof constant) ||
+            !text_add(target,sizeof target," - (%s)",constant)) return 0;
+    }
+    if (!sign[2]) {
+        if (!trig_phase_scalar(c[1],denominator,sizeof denominator)) return 0;
+        return !strcmp(denominator,"1")?text_add(out,size,"%c = %s",variable,target):
+                                         text_add(out,size,"%c = \\frac{%s}{%s}",variable,target,denominator);
+    }
+
+    LnQuadratic minus=c[1], twice;
+    minus.a=frac_neg(minus.a); minus.b=frac_neg(minus.b);
+    char center[384]="", discriminant[3584]="", allowed[4096]="";
+    if (!trig_phase_scalar(minus,center,sizeof center) ||
+        !lns_quadratic_operation(work,'*',c[2],lns_quadratic_point(frac_int(2)),&twice) ||
+        !trig_phase_scalar(twice,denominator,sizeof denominator)) return 0;
+    if (frac_is_zero(c[0].b) && frac_is_zero(c[1].b) && frac_is_zero(c[2].b)) {
+        Frac scale=frac_mul(c[2].a,frac_int(4));
+        Frac d0=frac_add(frac_mul(c[1].a,c[1].a),frac_neg(frac_mul(scale,c[0].a)));
+        Frac d1=frac_mul(scale,frac_int(period)), d2=frac_mul(scale,shift);
+        char pi_term[768]="";
+        term_latex(d0,"",discriminant,sizeof discriminant);
+        if (!trig_phase_turns(d1,d2,index,pi_term,sizeof pi_term)) return 0;
+        if (!text_add(discriminant,sizeof discriminant,"%s%s",discriminant[0]?(pi_term[0]=='-'?" ":" + "):"",pi_term)) return 0;
+        (void)trig_phase_index_bound(d0,d1,d2,index,allowed,sizeof allowed);
+    } else {
+        char b[384]="", a[384]="";
+        if (!trig_phase_scalar(c[1],b,sizeof b) || !trig_phase_scalar(c[2],a,sizeof a) ||
+            !text_add(discriminant,sizeof discriminant,"(%s)^2 + 4(%s)\\left(%s\\right)",b,a,target)) return 0;
+    }
+    if (!allowed[0] && !text_add(allowed,sizeof allowed,"0 \\le %s",discriminant)) return 0;
+    if (failure || !text_add(out,size,"\\left(%s \\land \\left(",allowed)) return 0;
+    for (int j=0;j<2;j++)
+        if (!text_add(out,size,"%s%c = \\frac{%s %c \\sqrt{%s}}{%s}",
+                      j?" \\lor ":"",variable,center,j?'-':'+',discriminant,denominator)) return 0;
+    return text_add(out,size,"\\right)\\right)");
+}
+
+/* Dalla forma dell'uguaglianza sceglie l'identità. Sono ammessi zero
+ * a destra o a sinistra di una somma, e qualunque ordine tra le due fasi. */
+static int trig_phase_relation(const Formula *f, const Node **phase, int *function, int *sum) {
+    if (f->kind != F_EQUAL) return 0;
+    const Node *a=f->left, *b=f->right, *zero=NULL;
+    if (a->kind == N_ADD && a->a->kind == N_CALL && a->b->kind == N_CALL) {
+        zero=b; b=a->b; a=a->a;
+    } else if (b->kind == N_ADD && b->a->kind == N_CALL && b->b->kind == N_CALL) {
+        zero=a; a=b->a; b=b->b;
+    }
+    *sum=zero!=NULL;
+    if (a->kind != N_CALL || b->kind != N_CALL || a->op != b->op ||
+        (a->op != FN_SIN && a->op != FN_COS && (a->op != FN_TAN || *sum))) return 0;
+    Frac value;
+    if (zero && (!literal_fraction(zero,&value) || !frac_is_zero(value))) return 0;
+    *function=a->op; phase[0]=a->a; phase[1]=b->a;
+    return 1;
+}
+
+/* Costruisce l'unione secondo la tabella delle identità: il ramo di
+ * differenza viene prima, poi quello di somma, eccetto per la tangente.
+ * Tutti i rami usano la stessa lettera fresca legata nell'unione. */
+static int trig_phase_verdict(const char *source, const Formula *f, Verdict *verdict) {
+    if (!f || f->kind!=F_SOLVE || f->variable<'a' || f->variable>'z' || !f->numbers.reals ||
+        f->numbers.integers || f->numbers.bounded || f->numbers.holes || f->interval || f->complex || f->pair) return 0;
+    const Node *phase_node[2];
+    int function, sum;
+    if (!trig_phase_relation(f->a,phase_node,&function,&sum)) return 0;
+    LaWork work=la_work();
+    if (qa_budget_left()<work.operation_limit) work.operation_limit=qa_budget_left();
+    TrigPhase phase[2];
+    int index=f->variable=='k'?'j':'k', state[2]={0,3};
+    char part[2][12288]={{0}};
+    int built=trig_phase(&work,phase_node[0],f->variable,&phase[0]) &&
+              trig_phase(&work,phase_node[1],f->variable,&phase[1]);
+    if (built) {
+        int period=function==FN_TAN?1:2;
+        state[0]=trig_phase_inverse(&work,phase,0,period,sum,f->variable,index,part[0],sizeof part[0]);
+        if (function!=FN_TAN)
+            state[1]=trig_phase_inverse(&work,phase,1,period,function==FN_SIN?!sum:sum,
+                                        f->variable,index,part[1],sizeof part[1]);
+    }
+    if (!qa_work(work.operations) || !state[0] || !state[1] || failure) return 0;
+
+    static char answer[32768];
+    answer[0]=0;
+    if (state[0]==2 || state[1]==2) {
+        if (!text_add(answer,sizeof answer,"%c = %c",f->variable,f->variable)) return 0;
+    } else if (state[0]==3 && state[1]==3) {
+        if (!text_add(answer,sizeof answer,"0 = 1")) return 0;
+    } else if (!text_add(answer,sizeof answer,"\\exists %c \\in \\mathbb{Z}\\ \\left(%s%s%s\\right)",index,part[0],
+                         state[0]==1 && state[1]==1?" \\lor ":"",part[1])) return 0;
+    if (function==FN_TAN) {
+        for (int j=0;j<2;j++)
+            if (!text_add(answer,sizeof answer," \\land ") || !trig_phase_guard(&phase[j],f->variable,answer,sizeof answer)) return 0;
+    }
+    if (!condition_reread(answer) || failure) return 0;
+    certificate_broken=certificate_length=0;
+    cert_add("certificate trig-phase-identity\nversion 1\n");
+    series_certificate_text("source",source);
+    series_certificate_text("answer",answer);
+    cert_add("end\n");
+    const char *check=certificate_text,*why=NULL;
+    CkExpected expectation={source,answer};
+    if (certificate_broken || ck_check_request(&check,&why,checker_steps(),&expectation)!=CK_ACCEPTED) return 0;
+    proof_reset();
+    proof_add("Apply the sum and difference identities and use all integer translates of the zeros of sine or cosine. "
+              "Invert each resulting affine or quadratic equation. For a quadratic fiber, the discriminant must be "
+              "nonnegative and both square-root signs are included. Constant fibers are decided by the exact index congruence. ");
+    if (function==FN_TAN) proof_add("Both original cosines must be nonzero, so the two domain guards exclude the poles. ");
+    proof_add("The independent checker reads the original equation and verifies the entire indexed union.");
+    *verdict=(Verdict){.outcome=SOLVED,.detail=answer,.proof=proof_text,.certificate=certificate_text,
+                       .method="by trigonometric identities and exact indexed inverses"};
+    return 1;
+}
+
+/* Prova una rappresentazione nuova senza ereditare l'ostacolo della
+ * tabella. Se riesce, il disegno precedente non rappresenta una tabella
+ * di segni certificata da questa prova. */
+static int prove_trig_phase_identity(const char *source, const Formula *f, Verdict *verdict) {
+    if (f->kind != F_SOLVE) return 0;
+    const char *before=failure;
+    failure=NULL;
+    if (trig_phase_verdict(source,f,verdict)) {
+        solution_plots_clear();
+        return 1;
+    }
+    failure=before;
+    return 0;
+}
+
 static Verdict prove_core_body(const Item *item) {
     lq_trace_clear();
     lst_trace_clear();

@@ -197,6 +197,7 @@
  *       8.3g test_transcendental_asymptotics
  *       8.3k test_transcendental_exact_roots
  *       8.3j test_transcendental_equations
+ *       8.3l test_trig_phase_identities
  *       8.4 test_quadratic_forms
  *       8.5 test_solution_plots
  *       8.6 test_worked_solutions
@@ -750,6 +751,7 @@
  *       25.58a test_dyadic_budget_checker
  *       25.59 test_transcendental_certificates
  *       25.59a test_transcendental_text_limits_checker
+ *       25.59b test_trig_phase_identity_certificates
  *       25.135 test_typed_rank_certificates
  *       25.136 test_typed_space_certificates
  *       25.137 test_abstract_space_proofs
@@ -16500,6 +16502,40 @@ static int test_transcendental_exact_roots(void) {
     ok = ok && good;
     printf("PASS: %d of %d exact root checks passed\n", checks - failures, checks);
     return !ok;
+}
+
+/* 8.3l. Passa tutte le richieste al dispatcher pubblico. Le firme brevi
+ * dei risultati distinguono le parità, i due versi del limite sugli indici,
+ * le degenerazioni di grado e il dominio dei poli. */
+static int test_trig_phase_identities(void) {
+    engine_init();
+    const char *names[]={
+        "k \\ge 0","1 - \\sqrt{2}","k \\le","(16k + 8)\\pi","\\exists j",
+        "\\cos\\left(x^{2} + \\pi\\right) \\ne 0","\\cos\\left(\\frac{1}{2}\\pi\\right) \\ne 0",
+        "x = x","0 \\le",NULL
+    };
+    char *block=read_domain_file("tests/equations_inequalities/trig_phase_identities.tex");
+    size_t i=0;
+    for(const char *p=block; p && (p=strstr(p,"\\item $\\displaystyle ")); i++) {
+        p+=strlen("\\item $\\displaystyle ");
+        const char *end=strchr(p,'$');
+        if(!end || i>=sizeof names/sizeof *names) break;
+        char statement[1024];
+        snprintf(statement,sizeof statement,"%.*s",(int)(end-p),p);
+        Verdict v=prove(statement,'n',0,0);
+        const char *certificate=v.certificate,*why=NULL;
+        int new_method=certificate && !strncmp(certificate,"certificate trig-phase-identity\n",32);
+        CkExpected expectation={statement,v.detail};
+        int okay=names[i] ? new_method && v.outcome==SOLVED && v.detail && strstr(v.detail,names[i]) &&
+                           ck_check_request(&certificate,&why,0,&expectation)==CK_ACCEPTED : !new_method;
+        if(!okay) printf("  %s: %s (%s)\n", statement,v.detail?v.detail:outcome_name(v.outcome),why?why:"no checked output");
+        check(okay,names[i]?"the whole indexed solution is read and accepted against the source":
+                            "a quotient with a hole cannot enter the total polynomial phase method");
+        p=end;
+    }
+    free(block);
+    check(i==sizeof names/sizeof *names,"all trigonometric identity fixtures were read");
+    return failures!=0;
 }
 
 /* 8.3i. Il benchmark delle equazioni trascendenti (blocco
@@ -71900,6 +71936,52 @@ static int test_transcendental_certificates(void) {
     return !ok;
 }
 
+
+/* 25.59b. I certificati sono costruiti dai risultati matematici qui
+ * scritti, senza il motore. I controlli cambiano sorgente, risposta,
+ * inclusione del bordo, dominio di un polo o lettera legata. */
+static int test_trig_phase_identity_certificates(void) {
+    const char *phase="\\{x \\in \\mathbb{R} \\mid \\sin(x^2)=\\sin(x)\\}";
+    const char *quadratic=
+        "\\exists k \\in \\mathbb{Z}\\ \\left(\\left(k \\ge 0 \\land \\left(x = \\frac{1 + \\sqrt{1 + 8k\\pi}}{2}"
+        " \\lor x = \\frac{1 - \\sqrt{1 + 8k\\pi}}{2}\\right)\\right) \\lor \\left(k \\ge 0 \\land "
+        "\\left(x = \\frac{-1 + \\sqrt{1 + (8k + 4)\\pi}}{2} \\lor x = \\frac{-1 - \\sqrt{1 + (8k + 4)\\pi}}{2}\\right)\\right)\\right)";
+    const char *tangent="\\{x \\in \\mathbb{R} \\mid \\tan(x)=\\tan(x+\\pi)\\}";
+    const char *poles="x = x \\land \\cos\\left(x\\right) \\ne 0 \\land \\cos\\left(x + \\pi\\right) \\ne 0";
+    CkExpected expected={phase,quadratic};
+    check(source_answer_fixture("trig-phase-identity",phase,"",quadratic,&expected,0)==CK_ACCEPTED,
+          "both quadratic fibers have their full integer range and both signs");
+    check(source_answer_fixture("trig-phase-identity",phase,"",quadratic,&expected,1)==CK_UNSUPPORTED,
+          "an exhausted checker budget cannot accept an indexed family");
+    check(source_answer_fixture("trig-phase-identity",tangent,"",poles,NULL,0)==CK_ACCEPTED,
+          "both original cosines restrict the periodic tangent identity");
+    check(source_answer_fixture("trig-phase-identity",tangent,"","x = x",NULL,0)==CK_REJECTED,
+          "a tangent identity without domain guards includes poles");
+    check(source_answer_fixture("trig-phase-identity",tangent,"","x = x \\land \\cos\\left(x\\right) \\ne 0",NULL,0)==CK_REJECTED,
+          "a certificate cannot omit an original tangent guard");
+    check(source_answer_fixture("trig-phase-identity",tangent,"",poles,&expected,0)==CK_REJECTED,
+          "a valid proof of another equation does not match the caller source");
+    expected.result="0 = 1";
+    check(source_answer_fixture("trig-phase-identity",phase,"",quadratic,&expected,0)==CK_REJECTED,
+          "a certificate for a different written result does not match the caller result");
+    const char *from[]={"\\left(\\left(k \\ge 0"," \\lor x = \\frac{1 - \\sqrt{1 + 8k\\pi}}{2}",
+                        "\\mathbb{Z}","x = \\frac{-1 + \\sqrt{1 + (8k + 4)","\\exists k"};
+    const char *to[]={"\\left(\\left(k > 0","","\\mathbb{R}","x = \\frac{-1 + \\sqrt{1 + (8k + 5)","\\exists x"};
+    for(size_t i=0;i<sizeof from/sizeof *from;i++) {
+        char altered[1024];
+        int made=transcendental_replaced(altered,sizeof altered,quadratic,from[i],to[i]);
+        check(made && source_answer_fixture("trig-phase-identity",phase,"",altered,NULL,0)==CK_REJECTED,
+              "an altered boundary, branch, index domain, offset or binder is rejected");
+    }
+    const char *constant="\\{x \\in \\mathbb{R} \\mid \\cos(\\pi/2)=\\cos(\\pi)\\}";
+    check(source_answer_fixture("trig-phase-identity",constant,"","0 = 1",NULL,0)==CK_ACCEPTED &&
+          source_answer_fixture("trig-phase-identity",constant,"","x = x",NULL,0)==CK_REJECTED,
+          "constant phases with incompatible lattice residues have an empty solution set");
+    const char *hole="\\{x \\in \\mathbb{R} \\mid \\sin(\\frac{x^2-1}{x-1})=\\sin(x+1)\\}";
+    check(source_answer_fixture("trig-phase-identity",hole,"","x = x",NULL,0)==CK_REJECTED,
+          "a cancelled denominator cannot certify a total phase");
+    return failures!=0;
+}
 
 /* 25.59a. La ricostruzione indipendente rifiuta l'esaurimento del budget
  * di testo in ogni stadio. I prefissi non sono mai risposte accettabili. */
@@ -230629,6 +230711,7 @@ static const Test tests[] = {
     {"checker/test_spine_certificates", CHECKER_ONLY, IN_CHECKER(test_spine_certificates)},
     {"checker/test_transcendental_certificates", CHECKER_ONLY, IN_CHECKER(test_transcendental_certificates)},
     {"checker/test_trig_preimage_partial_domain_certificates", CHECKER_ONLY, IN_CHECKER(test_trig_preimage_partial_domain_certificates)},
+    {"checker/test_trig_phase_identity_certificates", CHECKER_ONLY, IN_CHECKER(test_trig_phase_identity_certificates)},
     {"checker/test_transcendental_text_limits", CHECKER_ONLY, IN_CHECKER(test_transcendental_text_limits_checker)},
     {"checker/test_spectral_certificates", CHECKER_ONLY, IN_CHECKER(test_spectral_certificates)},
     {"checker/test_geometric_certificates", CHECKER_ONLY, IN_CHECKER(test_geometric_certificates)},
@@ -230880,6 +230963,7 @@ static const Test tests[] = {
     {"equations_inequalities/test_transcendental_asymptotics", WITH_ENGINE, IN_ENGINE(test_transcendental_asymptotics)},
     {"equations_inequalities/test_transcendental_exact_roots", WITH_ENGINE, IN_ENGINE(test_transcendental_exact_roots)},
     {"equations_inequalities/test_transcendental_equations", WITH_ENGINE, IN_ENGINE(test_transcendental_equations)},
+    {"equations_inequalities/test_trig_phase_identities", WITH_ENGINE, IN_ENGINE(test_trig_phase_identities)},
     {"equations_inequalities/test_analytic_equivalences", WITH_ENGINE, IN_ENGINE(test_analytic_equivalences)},
     {"equations_inequalities/test_monotone_comparisons", WITH_ENGINE, IN_ENGINE(test_monotone_comparisons)},
     {"equations_inequalities/test_quadratic_forms", WITH_ENGINE, IN_ENGINE(test_quadratic_forms)},
