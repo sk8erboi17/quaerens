@@ -51344,6 +51344,51 @@ Equal outputs cannot be assumed for distinct indices. The other false claims cha
 \item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{\operatorname{len}(a)=2\}\ a := \langle a[2] \rangle\ \{\operatorname{len}(a)=1\}$
 \end{enumerate}
 
+% FILE: affine_old_cell_requests
+\subsection{Strongest postconditions after affine reads of old cells}
+These requests exercise signed and scaled indices, equality that depends on parameters, and equality of indices written in different orders. Length constraints apply to the previous sequence. A guard may suppress a read, and a negative index or an insufficient previous length can make the image empty. All requests must be answered with checked equivalences.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i\in\mathbb{Z}\ \{\mathbf{true}\}\ a:=\langle a[i]\rangle\ \{?\}$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i\in\mathbb{Z}\ \{\operatorname{len}(a)=3\}\ a:=\langle a[2i+1]\rangle\ \{?\}$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i,j\in\mathbb{Z}\ \{\mathbf{true}\}\ a:=\langle a[i], a[j]\rangle\ \{?\}$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i,j\in\mathbb{Z}\ \{\operatorname{len}(a)=4\}\ a:=\langle a[2i+1], a[j-1]+1\rangle\ \{?\}$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i\in\mathbb{Z}\ \{\mathbf{true}\}\ a:=\langle a[i],a[i+0]\rangle\ \{?\}$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i\in\mathbb{Z}\ \{\mathbf{true}\}\ a:=\langle \mathbf{if}\ i<0\ \mathbf{then}\ 4\ \mathbf{else}\ a[i]\ \mathbf{fi}\rangle\ \{?\}$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i\in\mathbb{Z}\ \{\operatorname{len}(a)=0\}\ a:=\langle a[i]\rangle\ \{?\}$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i\in\mathbb{Z}\ \{\mathbf{true}\}\ a:=\langle a[i+1] - a[1+i]\rangle\ \{?\}$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i\in\mathbb{Z}\ \{\mathbf{true}\}\ a:=\langle a[i],a[0]\rangle\ \{?\}$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i\in\mathbb{Z}\ \{\mathbf{true}\}\ a:=\langle a[-i+1],a[3-i]\rangle\ \{?\}$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i,j\in\mathbb{Z}\ \{2\le\operatorname{len}(a)\le j\}\ a:=\langle a[i]\rangle\ \{?\}$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i\in\mathbb{Z}\ \{\operatorname{len}(a)=1\}\ a:=\langle a[1180591620717411303424i]\rangle\ \{?\}$
+\end{enumerate}
+
+% FILE: affine_old_cell_aliases
+\subsection{Images with three potentially equal indices}
+The three output cells are free except that equal input indices must have equal values. The test compares the computed answer with this condition across all equality patterns of three indices, including negative indices and wrong output lengths.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i,j,k\in\mathbb{Z}\ \{\mathbf{true}\}\ a:=\langle a[i],a[j],a[k]\rangle\ \{?\}$
+\end{enumerate}
+
+% FILE: affine_old_cell_triples
+\subsection{Verified previous-cell assignments at affine indices}
+The true triples cover conditional aliasing, three-way aliasing, a guarded access to the empty array and shortening the array after a valid access. The test checks every verification condition.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i,j\in\mathbb{Z}\ [\operatorname{len}(a)=4\land 0\le i\le 1\land 1\le j\le 4]\ a:=\langle a[2i+1],a[j-1]+1\rangle\ [\operatorname{len}(a)=2\land (2i+2=j\implies a[1]=a[0]+1)]$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i,j,k\in\mathbb{Z}\ [0\le i<\operatorname{len}(a)\land 0\le j<\operatorname{len}(a)\land 0\le k<\operatorname{len}(a)]\ a:=\langle a[i],a[j],a[k]\rangle\ [\operatorname{len}(a)=3\land(i=j\implies a[0]=a[1])\land(i=k\implies a[0]=a[2])\land(j=k\implies a[1]=a[2])]$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i\in\mathbb{Z}\ [\operatorname{len}(a)=0\land i<0]\ a:=\langle \mathbf{if}\ i<0\ \mathbf{then}\ 4\ \mathbf{else}\ a[i]\ \mathbf{fi}\rangle\ [\operatorname{len}(a)=1\land a[0]=4]$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i\in\mathbb{Z}\ [\operatorname{len}(a)=3\land i=1]\ a:=\langle a[i+1]\rangle\ [\operatorname{len}(a)=1]$
+\end{enumerate}
+
+% FILE: false_affine_old_cell_triples
+\subsection{False claims about affine previous-cell assignments}
+Distinct indices can return distinct values. Equal indices can still give different output values when the right-hand side adds one to a read. The old array can also be too short, or the evaluated index can be negative. The test requires a repeatable exact execution for every false triple.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i,j\in\mathbb{Z}\ [\operatorname{len}(a)=2\land i=0\land j=1]\ a:=\langle a[i],a[j]\rangle\ [a[0]=a[1]]$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i,j\in\mathbb{Z}\ [\operatorname{len}(a)=4\land i=0\land j=2]\ a:=\langle a[2i+1],a[j-1]+1\rangle\ [a[0]=a[1]]$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i\in\mathbb{Z}\ [\operatorname{len}(a)=0\land i=0]\ a:=\langle a[i]\rangle\ [\operatorname{len}(a)=1]$
+\item $\displaystyle \forall a\in\mathbb{Z}^{*}\ \forall i\in\mathbb{Z}\ [\operatorname{len}(a)=1\land i=0]\ a:=\langle a[i-1]\rangle\ [\operatorname{len}(a)=1]$
+\end{enumerate}
+
 % FILE: new_whole_requests
 \subsection{Strongest postconditions after a new object or a whole array (8)}
 Requests $\{P\}\ C\ \{?\}$ after the assignment of a whole array from a list, a text joined to a list and the empty sequence, after a new object (also next to an object already allocated), after a write to a field, and after two new objects, the second pointing to the first (item 8).

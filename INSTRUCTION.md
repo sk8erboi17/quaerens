@@ -3466,15 +3466,18 @@ assigned whole, `a := T`, with `T` a *sequence term*:
   eliminates it. For example, `t := \langle \operatorname{len}(t) \rangle`
   from `\mathbf{true}` reaches exactly the arrays of length one whose first
   element is nonnegative. A right-hand side of constant output length
-  may also read previous elements at constant integer indices.
-  Occurrences of the same index use one existential integer, while
-  distinct indices can vary independently. The access bounds and other
-  definedness conditions are computed before substitution. They keep the
-  previous length and the guard of each evaluated branch. For example,
-  \(t := \langle t[0], t[0] + 1 \rangle\) from \(\mathbf{true}\)
-  reaches exactly the arrays of length two with \(t[1] = t[0] + 1\).
-  Reading the old whole sequence, using a nonconstant old index, or
-  reading previous cells in the precondition remains outside this rule.
+  may read previous elements at integer indices affine in unchanged
+  scalar variables. Each index expression supplies an existential integer
+  cell value. When two index expressions evaluate to the same integer,
+  their cell values must agree. Distinct indices can vary independently.
+  The access bounds and other definedness conditions are computed before
+  substitution. They keep the previous length and the guard of each
+  evaluated branch. For example, from \(\mathbf{true}\) the assignment
+  \(t := \langle t[i], t[j]\rangle\) reaches exactly the states with
+  \(0 \le i\), \(0 \le j\), length two, and
+  \(i = j \implies t[0] = t[1]\). The old whole sequence, an index that
+  depends on old cells or the previous length, a nonlinear index, and
+  previous cells read in the precondition remain outside this rule.
   Projection also requires the integer simplifier to eliminate all
   introduced values. The reported equivalence conditions have Math
   certificates. The independent program certificate still covers only

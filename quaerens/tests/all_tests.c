@@ -587,6 +587,7 @@
  *       24a.102b test_program_quotient_postconditions
  *       24a.102c test_program_old_array_lengths
  *       24a.102d test_program_old_array_cells
+ *       24a.102e test_program_affine_old_array_cells
  *       24a.103 test_program_array_objects
  *       24a.104 test_book_leino_array_objects
  *       24a.77 test_program_whole_certificates
@@ -48907,7 +48908,7 @@ static int test_program_old_array_cells(void) {
         "\\mathbf{false}",
     };
     static const char *const outside[] = {
-        "\\forall a \\in \\mathbb{Z}^{*}\\ \\forall i \\in \\mathbb{Z}\\ \\{\\mathbf{true}\\}\\ a := \\langle a[i] \\rangle\\ \\{?\\}",
+        "\\forall a \\in \\mathbb{Z}^{*}\\ \\forall i \\in \\mathbb{Z}\\ \\{\\mathbf{true}\\}\\ a := \\langle a[i^2] \\rangle\\ \\{?\\}",
         "\\forall a \\in \\mathbb{Z}^{*}\\ \\{0 < \\operatorname{len}(a) \\land a[0] = 1\\}\\ a := \\langle a[0] \\rangle\\ \\{?\\}",
     };
     engine_init();
@@ -48919,10 +48920,80 @@ static int test_program_old_array_cells(void) {
                                  "%d of %d false old-cell claims refuted by a checked run") && passed;
     for (size_t i = 0; i < sizeof outside / sizeof *outside; i++) {
         CsVerdict verdict = cs_decide(outside[i]);
-        check(verdict.outcome == UNSUPPORTED && verdict.reason && strstr(verdict.reason, i ? "before it reads" : "nonconstant index"),
-              "a symbolic index or an old-cell precondition remains explicitly outside the fixed-index rule");
+        check(verdict.outcome == UNSUPPORTED && verdict.reason && strstr(verdict.reason, i ? "before it reads" : "outside the affine scalar fragment"),
+              "a nonlinear index or an old-cell precondition remains outside the affine-index rule");
     }
     return !(check_result(!failures && !unjustified_steps, "old-cell projections pass the independent checks") && passed);
+}
+
+/* Rilegge la risposta a tre indici come postcondizione di skip. Un
+ * vettore di uscita è raggiungibile se ha lunghezza tre, tutti gli
+ * indici sono non negativi e gli indici coincidenti hanno lo stesso
+ * valore. Si provano tutte le partizioni di uguaglianza degli indici. */
+static int affine_old_cells_three_reads(void) {
+    char *text = read_domain_file("tests/programs/affine_old_cell_aliases.tex");
+    const char *position = text ? text : "", *item, *end;
+    int read = next_item(&position, &item, &end);
+    CsVerdict verdict = read ? cs_decide_item(item, end) : (CsVerdict){.outcome = UNSUPPORTED};
+    free(text);
+    if (verdict.outcome != SOLVED || !verdict.answer || !verdict.conditions || verdict.certified != verdict.conditions
+        || !analysis_certificates_accepted(verdict.certificates)) return 0;
+    char formula[4096];
+    int written = snprintf(formula, sizeof formula,
+                           "\\forall a\\in\\mathbb{Z}^{*}\\ \\forall i,j,k\\in\\mathbb{Z}\\ [\\mathbf{true}]\\ \\mathbf{skip}\\ [%s]",
+                           verdict.answer);
+    if (written < 0 || (size_t)written >= sizeof formula) return 0;
+    for (int i = -1; i < 3; i++)
+        for (int j = -1; j < 3; j++)
+            for (int k = -1; k < 3; k++) {
+                char input[112];
+                snprintf(input, sizeof input, "a = [2], i = %d, j = %d, k = %d", i, j, k);
+                if (cs_replay(formula, input) != 1) return 0;
+                for (int bits = 0; bits < 8; bits++) {
+                    int x = bits & 1 ? -7 : 2, y = bits & 2 ? -7 : 2, z = bits & 4 ? -7 : 2;
+                    int reachable = i >= 0 && j >= 0 && k >= 0 && (i != j || x == y) && (i != k || x == z) && (j != k || y == z);
+                    snprintf(input, sizeof input, "a = [%d, %d, %d], i = %d, j = %d, k = %d", x, y, z, i, j, k);
+                    if (cs_replay(formula, input) != !reachable) return 0;
+                }
+            }
+    return 1;
+}
+
+/* Controlla la proiezione affine e le sue guardie attraverso richieste
+ * di immagini, condizioni di verifica e controesempi eseguibili. */
+static int test_program_affine_old_array_cells(void) {
+    static const char *const answers[] = {
+        "0 \\le i \\land \\operatorname{len}(a) = 1",
+        "i = 0 \\land \\operatorname{len}(a) = 1",
+        "(i \\ne j \\land 0 \\le i \\land 0 \\le j \\land \\operatorname{len}(a) = 2) \\lor (j \\le i \\land 0 \\le i \\land 0 \\le j \\land \\operatorname{len}(a) = 2 \\land a[0] = a[1])",
+        "(0 \\le i \\le 1 \\land 2i + 2 \\ne j \\land 0 < j \\le 4 \\land \\operatorname{len}(a) = 2) \\lor (0 \\le i \\le 1 \\land 0 < j \\le 4 \\land \\operatorname{len}(a) = 2 \\land a[0] + 1 = a[1])",
+        "0 \\le i \\land \\operatorname{len}(a) = 2 \\land a[0] = a[1]",
+        "(0 \\le i \\land \\operatorname{len}(a) = 1) \\lor (\\operatorname{len}(a) = 1 \\land a[0] = 4)",
+        "\\mathbf{false}",
+        "0 \\le i + 1 \\land \\operatorname{len}(a) = 1 \\land a[0] = 0",
+        "(0 \\le i \\land \\operatorname{len}(a) = 2 \\land a[0] = a[1]) \\lor (0 < i \\land \\operatorname{len}(a) = 2)",
+        "i \\le 1 \\land \\operatorname{len}(a) = 2",
+        "(i < j \\land 0 < i \\land 2 \\le j \\land \\operatorname{len}(a) = 1) \\lor (i = 0 \\land 2 \\le j \\land \\operatorname{len}(a) = 1)",
+        "i = 0 \\land \\operatorname{len}(a) = 1",
+    };
+    static const char *const outside[] = {
+        "\\forall a\\in\\mathbb{Z}^{*}\\ \\{\\mathbf{true}\\}\\ a:=\\langle a[a[0]]\\rangle\\ \\{?\\}",
+        "\\forall a\\in\\mathbb{Z}^{*}\\ \\{\\mathbf{true}\\}\\ a:=\\langle a[\\operatorname{len}(a)-1]\\rangle\\ \\{?\\}",
+    };
+    engine_init();
+    int passed = program_check_block("tests/programs/affine_old_cell_requests.tex", SOLVED, answers, (int)(sizeof answers / sizeof *answers),
+                                     "%d of %d affine-index projections solved with checked equivalences");
+    passed = program_check_block("tests/programs/affine_old_cell_triples.tex", PROVED, NULL, 0,
+                                 "%d of %d affine-index triples proved with checked conditions") && passed;
+    passed = program_check_block("tests/programs/false_affine_old_cell_triples.tex", REFUTED, NULL, 0,
+                                 "%d of %d false affine-index claims refuted by a checked run") && passed;
+    passed = check_result(affine_old_cells_three_reads(), "576 final states agree with the three-read image, including all index coincidences") && passed;
+    for (size_t i = 0; i < sizeof outside / sizeof *outside; i++) {
+        CsVerdict verdict = cs_decide(outside[i]);
+        check(verdict.outcome == UNSUPPORTED && verdict.reason && strstr(verdict.reason, "outside the affine scalar fragment"),
+              "an index that depends on the previous sequence remains outside the affine-index rule");
+    }
+    return !(check_result(!failures && !unjustified_steps, "affine old-cell projections pass the independent checks") && passed);
 }
 
 static int test_program_new_postconditions(void) {
@@ -232118,6 +232189,7 @@ static const Test tests[] = {
     {"programs/test_program_quotient_postconditions", WITH_ENGINE, IN_ENGINE(test_program_quotient_postconditions)},
     {"programs/test_program_old_array_lengths", WITH_ENGINE, IN_ENGINE(test_program_old_array_lengths)},
     {"programs/test_program_old_array_cells", WITH_ENGINE, IN_ENGINE(test_program_old_array_cells)},
+    {"programs/test_program_affine_old_array_cells", WITH_ENGINE, IN_ENGINE(test_program_affine_old_array_cells)},
     {"programs/test_program_new_postconditions", WITH_ENGINE, IN_ENGINE(test_program_new_postconditions)},
     {"programs/test_program_multiset_inequalities", WITH_ENGINE, IN_ENGINE(test_program_multiset_inequalities)},
     {"programs/test_program_loop_postconditions", WITH_ENGINE, IN_ENGINE(test_program_loop_postconditions)},

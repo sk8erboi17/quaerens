@@ -3167,29 +3167,28 @@ def sp_holds(c, s):
     return {"eq": a == b, "ne": a != b, "lt": a < b, "le": a <= b, "gt": a > b, "ge": a >= b}[c[1]]
 
 
-def compare_sequence_image(result, label, image, candidates):
-    """Confronta la risposta certificata con l'immagine nota sui candidati."""
+def compare_sequence_image(result, label, rows):
+    """Confronta la risposta certificata con (stato, raggiungibile) dell'oracolo."""
     match = re.match(r"SOLVED: \$(.*)\$ \((\d+) conditions? of equivalence, (\d+) with a checked certificate\)", result)
     if not match:
         return f"SUSPECT: {label} request has no certified answer"
-    if match[2] != match[3] or (int(match[2]) == 0 and match[1] != r"\mathbf{false}"):
+    empty = match[1] == r"\mathbf{false}"
+    if match[2] != match[3] or (int(match[2]) == 0 and not empty):
         return f"BUG: {label} answer has unchecked conditions"
-    if match[1] == r"\mathbf{false}":
-        return f"BUG: {label} image declared empty" if image else None
     try:
         reader = SpReader(match[1])
-        answer = reader.cond()
-        if reader.p != len(reader.t):
+        answer = None if empty else reader.cond()
+        if answer is not None and reader.p != len(reader.t):
             return f"BUG: trailing text after a {label} answer"
     except ValueError:
         return f"SUSPECT: could not read the {label} answer"
-    for cells in candidates:
+    for state, reachable in rows:
         try:
-            holds = sp_holds(answer, {"t": cells})
+            holds = answer is not None and sp_holds(answer, state)
         except NoValue:
             holds = False
-        if holds != (cells in image):
-            return f"BUG: {label} answer disagrees with the finite image at {cells}"
+        if holds != reachable:
+            return f"BUG: {label} answer disagrees with the finite image at {state}"
     return None
 
 
@@ -3208,7 +3207,8 @@ def old_array_length():
     def compare(result):
         candidates = [(), (2,), (1, 2, 3)]
         candidates.extend((a, b) for a in range(lo + shift - 2, hi + shift + 3) for b in range(lo - 2, hi + 3))
-        return compare_sequence_image(result, "preceding-length", image, candidates)
+        return compare_sequence_image(result, "preceding-length",
+                                      (({"t": cells}, cells in image) for cells in candidates))
 
     return {"custom": True, "text": source, "check": compare, "mutation": "finite old lengths"}
 
@@ -3261,9 +3261,74 @@ def old_array_cells():
     def compare(result):
         candidates = [(), (2,), (1, 2, 3)]
         candidates.extend(itertools.product(range(-3, 4), repeat=2))
-        return compare_sequence_image(result, "preceding-cell", image, candidates)
+        return compare_sequence_image(result, "preceding-cell",
+                                      (({"t": cells}, cells in image) for cells in candidates))
 
     return {"custom": True, "text": source, "check": compare, "mutation": "finite old cells"}
+
+
+
+def affine_old_array_cells():
+    """Enumera fibre dell'immagine per indici affini liberi di coincidere."""
+    lo = rnd.randint(0, 3)
+    hi = rnd.randint(lo, 3)
+    length = r"\operatorname{len}(t)"
+    terms = []
+    for k in range(2):
+        variable = "i" if k == 0 else rnd.choice(("i", "j"))
+        coefficient = rnd.choice((-2, -1, 1, 2)) if k == 0 else rnd.choice((-2, -1, 0, 1, 2))
+        shift = rnd.randint(-2, 2)
+        offset = rnd.randint(-3, 3)
+        limit = None if rnd.randrange(2) else (rnd.randrange(4), rnd.randint(-3, 3))
+        terms.append((variable, coefficient, shift, offset, limit))
+
+    def expression(term):
+        variable, coefficient, shift, offset, limit = term
+        index = str(shift)
+        if coefficient:
+            index = f"{coefficient}{variable}"
+            if shift:
+                index += f" + {shift}" if shift > 0 else f" - {-shift}"
+        value = f"t[{index}]"
+        if offset:
+            value += f" + {offset}" if offset > 0 else f" - {-offset}"
+        if limit:
+            required, fallback = limit
+            value = rf"\mathbf{{if}}\ {length} < {required}\ \mathbf{{then}}\ {fallback}\ \mathbf{{else}}\ {value}\ \mathbf{{fi}}"
+        return value
+
+    def execute(term, indices, cells):
+        variable, coefficient, shift, offset, limit = term
+        if limit and len(cells) < limit[0]:
+            return limit[1]
+        index = coefficient * indices[variable] + shift
+        if not 0 <= index < len(cells):
+            raise NoValue()
+        return cells[index] + offset
+
+    source = (rf"\forall t \in \mathbb{{Z}}^{{*}}\ \forall i,j \in \mathbb{{Z}}\ \{{{lo} \le {length} \le {hi}\}}\ "
+              rf"t:=\langle {expression(terms[0])}, {expression(terms[1])} \rangle\ \{{?\}}")
+
+    def rows():
+        # Per uscite in [-3,3] bastano celle vecchie in [-6,6]:
+        # ogni letto entra con coefficiente 1 e un'aggiunta in [-3,3].
+        previous = [cells for size in range(lo, hi + 1) for cells in itertools.product(range(-6, 7), repeat=size)]
+        candidates = [(), (2,), (1, 2, 3), *itertools.product(range(-3, 4), repeat=2)]
+        for i, j in itertools.product(range(-2, 3), repeat=2):
+            indices = {"i": i, "j": j}
+            image = set()
+            for cells in previous:
+                try:
+                    image.add(tuple(execute(term, indices, cells) for term in terms))
+                except NoValue:
+                    continue
+            for cells in candidates:
+                yield {"t": cells, **indices}, cells in image
+
+    def compare(result):
+        return compare_sequence_image(result, "affine preceding-cell", rows())
+
+    return {"custom": True, "text": source, "check": compare, "mutation": "affine old cells"}
 
 
 def multiset_sum():
@@ -4197,6 +4262,10 @@ if os.environ.get("OLD_ARRAY_LENGTH") == "1":
 # Con OLD_ARRAY_CELL=1 solo le immagini esatte degli accessi alle celle vecchie.
 if os.environ.get("OLD_ARRAY_CELL") == "1":
     FAMILIES = [old_array_cells]
+
+# Con AFFINE_OLD_ARRAY_CELL=1 le letture vecchie hanno indici affini.
+if os.environ.get("AFFINE_OLD_ARRAY_CELL") == "1":
+    FAMILIES = [affine_old_array_cells]
 
 
 # ---------------------------------------------------------------------------

@@ -268154,6 +268154,23 @@ static const CsExpr *cs_expr_binary(CsExprKind kind, const CsExpr *a, const CsEx
     return cs_expr_node(kind, a, b);
 }
 
+/* Ritorna 1 se e è lineare: senza prodotti di lettere, potenze, quozienti,
+ * resti, xor e chiamate. */
+static int cs_expr_linear(const CsExpr *e) {
+    Frac v;
+    switch (e->kind) {
+    case CS_NUM: case CS_VAR: return 1;
+    case CS_NEG: return cs_expr_linear(e->a);
+    case CS_ADD: case CS_SUB: return cs_expr_linear(e->a) && cs_expr_linear(e->b);
+    case CS_MUL: {
+        int linear = (cs_expr_constant(e->a, &v) && cs_expr_linear(e->b)) || (cs_expr_constant(e->b, &v) && cs_expr_linear(e->a));
+        failure = NULL;
+        return linear;
+    }
+    default: return 0;
+    }
+}
+
 /* Le espressioni e le condizioni si contengono a vicenda (la condizione di
  * un CS_IF, le espressioni di un confronto): confronto, sostituzione e
  * lettere delle condizioni servono prima di essere presentati. */
@@ -279161,7 +279178,7 @@ CsRun cs_run_text(const char *triple, const char *input, char *final, size_t siz
  * A\langle p : 0 \rangle (dal 10 dicembre 2026, come a := T, con una
  * lunghezza costante scritta elemento per elemento). La stessa regola
  * per a := T può usare la lunghezza precedente e un insieme finito di
- * vecchie celle a indici costanti: prima dell'uguaglianza con l'array
+ * vecchie celle a indici affini: prima dell'uguaglianza con l'array
  * nuovo, si calcola D(T) e si rinominano i vecchi valori esistenziali.
  *
  * x_0 è il valore di x prima dell'assegnamento, una lettera nuova nel suo
@@ -280549,37 +280566,77 @@ static const CsExpr *cs_sp_array_cond_use(const CsCond *c, int array) {
     return use ? use : cs_sp_array_cond_use(c->b, array);
 }
 
+/* Ritorna 1 se index è affine intero nelle lettere scalari immutate
+ * dall'assegnamento intero. Le lunghezze nascoste, le lettere nuove e i
+ * quantificatori non sono parametri scalari dell'ingresso. */
+static int cs_sp_affine_index(const CsTriple *t, const CsExpr *index) {
+    if (!cs_expr_linear(index) || cs_expr_has_float(t, index)) return 0;
+    char used[128] = {0};
+    cs_expr_letters(index, used);
+    for (int letter = 0; letter < 128; letter++) {
+        if (!used[letter]) continue;
+        int slot = t->index[letter];
+        if (slot < 0 || t->owner[letter]) return 0;
+        CsDomain domain = t->domain[slot];
+        if (domain != CS_INT && domain != CS_NAT && domain != CS_NAT0) return 0;
+    }
+    return 1;
+}
+
 /* Elimina le letture della sequenza precedente da value e dalla sua
- * definitezza, con una lettera esistenziale intera per ogni indice
- * costante distinto. La riscrittura di C3b sostituisce tutte le letture
- * a quell'indice anche nella condizione, per esempio quando un divisore
- * è una cella. Ritorna 0 se serve la mappa intera o manca una lettera.
- * I limiti dei singoli accessi restano nella definitezza, nel ramo in
- * cui l'accesso si valuta. Per ogni lunghezza ammessa e valori scelti
- * esiste una sequenza precedente: basta porre i valori negli indici
- * usati e completare le altre celle con zero. */
+ * definitezza. Una lettera intera rappresenta una cella per ogni
+ * espressione d'indice. Aggiunge i = j => v_i = v_j per ogni coppia:
+ * una stessa cella può avere un solo valore anche quando due indici
+ * affini scritti diversamente coincidono per certi parametri.
+ *
+ * Per parametri fissati e lunghezza ammessa, i vincoli di uguaglianza
+ * rendono univoco il valore da mettere in ciascun indice letto. Si
+ * ricostruisce un array scegliendo zero nelle altre celle. Viceversa da
+ * un array precedente si prendono quei valori proprio dalle sue celle,
+ * e si può usare zero per gli indici fuori dall'array. La definitezza
+ * originale esclude ogni accesso fuori dai limiti che si valuta davvero.
+ * Gli indici affini sono totali e si possono confrontare in tutti i
+ * rami, anche quando una delle due letture non si valuta.
+ * Ritorna 0 se serve la mappa intera, un indice fuori dal frammento o
+ * una lettera non disponibile. */
 static int cs_sp_project_cells(CsTriple *t, int array, const CsExpr **value, const CsCond **defined) {
+    const CsExpr *indices[CS_LETTERS], *cells[CS_LETTERS];
+    int count = 0;
     for (;;) {
         const CsExpr *use = cs_sp_array_expr_use(*value, array);
         if (!use) use = cs_sp_array_cond_use(*defined, array);
         if (!use) return 1;
-        Frac index;
-        if (use->kind != CS_READ || !cs_expr_constant(use->b, &index) || !frac_is_int(index)) {
-            cs_sp_why = "the strongest postcondition of an assignment of a whole array a := T is not computed when T reads a as a whole or at a nonconstant index";
+        if (use->kind != CS_READ || !cs_sp_affine_index(t, use->b)) {
+            cs_sp_why = "the strongest postcondition of an assignment of a whole array a := T is not computed when T reads a as a whole or at an index outside the affine scalar fragment";
             return 0;
         }
-        int cell = cs_new_letter(t, CS_INT);
-        if (!cell) {
-            cs_sp_why = "there are more previous sequence values than letters left undeclared";
-            return 0;
+
+        /* Una rilettura con lo stesso albero usa la stessa lettera. */
+        int found = 0;
+        while (found < count && !cs_expr_same(indices[found], use->b)) found++;
+        if (found == count) {
+            int cell = cs_new_letter(t, CS_INT);
+            if (!cell) {
+                cs_sp_why = "there are more previous sequence values than letters left undeclared";
+                return 0;
+            }
+            indices[count] = use->b;
+            cells[count] = cs_expr_letter(cell);
+            if (!cells[count] || cs_out_of_memory) {
+                cs_sp_why = OUT_OF_MEMORY;
+                return 0;
+            }
+            for (int k = 0; k < count; k++) {
+                const CsCond *same_index = cs_cond_compare(CS_EQ, indices[k], indices[count]);
+                if (same_index->kind == CS_FALSE) continue;
+                const CsCond *same_value = cs_cond_compare(CS_EQ, cells[k], cells[count]);
+                *defined = cs_cond_and(*defined, cs_cond_implies(same_index, same_value));
+            }
+            count++;
         }
-        const CsExpr *old = cs_expr_letter(cell);
-        if (!old || cs_out_of_memory) {
-            cs_sp_why = OUT_OF_MEMORY;
-            return 0;
-        }
-        *value = cs_expr_store(*value, array, use->b, old);
-        *defined = cs_cond_store(*defined, array, use->b, old);
+
+        *value = cs_expr_replace(*value, use, cells[found]);
+        *defined = cs_cond_replace(*defined, use, cells[found]);
         if (cs_out_of_memory) {
             cs_sp_why = OUT_OF_MEMORY;
             return 0;
@@ -280665,7 +280722,7 @@ static const CsCond *cs_sp_rule(CsTriple *t, const CsCommand *c, const CsCond *p
      * la lunghezza di a, si sostituisce a quella vecchia un intero h >= 0
      * e lo si elimina esistenzialmente: per ogni h esiste una sequenza
      * intera di quella lunghezza (per esempio con tutte le celle zero).
-     * Il termine T può inoltre leggere celle vecchie a indici costanti.
+     * Il termine T può inoltre leggere celle vecchie a indici affini.
      * Le si rende esistenziali con la definitezza originale prima di
      * scrivere l'uguaglianza con le celle nuove. P resta nel frammento
      * senza accessi alla mappa precedente. */
@@ -282435,23 +282492,6 @@ static void cs_cand_cond(CsCands *k, const CsCond *c) {
     }
     k->source[k->count] = (char)cs_cand_source;
     k->cond[k->count++] = c;
-}
-
-/* Ritorna 1 se e è lineare: senza prodotti di lettere, potenze, quozienti,
- * resti, xor e chiamate. */
-static int cs_expr_linear(const CsExpr *e) {
-    Frac v;
-    switch (e->kind) {
-    case CS_NUM: case CS_VAR: return 1;
-    case CS_NEG: return cs_expr_linear(e->a);
-    case CS_ADD: case CS_SUB: return cs_expr_linear(e->a) && cs_expr_linear(e->b);
-    case CS_MUL: {
-        int linear = (cs_expr_constant(e->a, &v) && cs_expr_linear(e->b)) || (cs_expr_constant(e->b, &v) && cs_expr_linear(e->a));
-        failure = NULL;
-        return linear;
-    }
-    default: return 0;
-    }
 }
 
 /* Come cs_cand_cond(), e un'uguaglianza lineare a = b anche come a \le b
