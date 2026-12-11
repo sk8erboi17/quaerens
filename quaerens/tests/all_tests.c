@@ -300,6 +300,7 @@
  *       13.8e test_parameter_improper_powers
  *       13.8f test_exact_improper_powers
  *       13.8d test_algebraic_root_results
+ *       13.8g test_signed_pell_solutions
  *       13.8a test_real_analysis_composition
  *       13.9 test_sequence_algebra
  *       13.10 test_extended_sequence_limits
@@ -658,6 +659,7 @@
  *       25.392 test_polynomial_real_cells_certificates
  *       25.394 test_sine_integral_witnesses
  *       25.393 test_algebraic_root_witnesses
+ *       25.395 test_signed_pell_certificates
  *       25.148 test_arithmetic_foundations_certificates
  *       25.148a test_arithmetic_semantic_certificates
  *       25.148a-1 test_periodic_floor_certificates
@@ -26215,6 +26217,39 @@ static int test_algebraic_root_results(void) {
         if (!passed || n!=expected[k] || unjustified_steps) return 1;
     }
     return 0;
+}
+
+/* 13.8g. Controlla ogni esito del lettore pubblico e l'ordine degli assi. */
+static int test_signed_pell_solutions(void) {
+    static const char *const result[]={
+        "((1)+(1)\\sqrt{2})^{2k+1}",
+        "\\varnothing",
+        "\\varnothing",
+        "{2\\sqrt{5}},s\\frac",
+        "\\varnothing",
+        "\\{(t,s)\\mid t\\in\\mathbb{Z}\\land s\\in\\{-1,1\\}\\}",
+        "\\varnothing",
+        "\\{(0,-1),(0,1)\\}",
+        "((100000000000000000000)+(1)\\sqrt{"
+    };
+    char *data=read_domain_file("plane_signed_pell");
+    if (!data) return 1;
+    engine_init();
+    const char *at=data,*item,*end;
+    size_t index=0;
+    int failed=0;
+    while (next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        if (index>=sizeof result/sizeof *result || v.outcome!=SOLVED || !v.detail ||
+            !strstr(v.detail,result[index]) || !v.certificate || checker_answer(v.certificate)!=CK_ACCEPTED ||
+            (index==1 && (!v.proof || !strstr(v.proof,"modulo $3$")))) {
+            fprintf(stderr,"Signed Pell request %zu: %s (%s)\n",index+1,v.detail?v.detail:"",v.reason?v.reason:"");
+            failed=1;
+        }
+        index++;
+    }
+    free(data);
+    return failed || unjustified_steps || index!=sizeof result/sizeof *result;
 }
 
 /* 13.8a. Completezza e compattezza: ogni prova resta legata alla
@@ -229372,6 +229407,73 @@ static int test_polynomial_real_cells_certificates(void) {
     free(data);if(count!=39){fprintf(stderr,"polynomial cell certificate fixture count mismatch\n");failed=1;}return failed;
 }
 
+/* 25.395. Costruisce la busta del certificato con lunghezze esatte anche
+ * per i testimoni mendaci, cosi' il checker ne verifica il contenuto. */
+static CkAnswer signed_pell_case(const char *source,const char *entries,const char *answer,long long budget) {
+    char text[1024];
+    if (2*strlen(source)+strlen(entries)+2*strlen(answer)+160>=sizeof text) return CK_UNSUPPORTED;
+    size_t used=(size_t)snprintf(text,sizeof text,"certificate polynomial-plane-system\nversion 6\nsource %zu ",strlen(source));
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++)
+        used+=(size_t)snprintf(text+used,sizeof text-used,"%02x",(unsigned)*p);
+    used+=(size_t)snprintf(text+used,sizeof text-used,"\nradix 3\nmode signed-pell %sanswer %zu ",entries,strlen(answer));
+    for (const unsigned char *p=(const unsigned char *)answer;*p;p++)
+        used+=(size_t)snprintf(text+used,sizeof text-used,"%02x",(unsigned)*p);
+    snprintf(text+used,sizeof text-used,"\nend\n");
+    const char *at=text,*why=NULL;
+    return ck_check(&at,&why,budget);
+}
+
+/* La norma, la minimalita' e la completezza degli esponenti si possono
+ * alterare indipendentemente, anche mantenendo una norma puntuale vera. */
+static int test_signed_pell_certificates(void) {
+    static const char *const sources[]={
+        "\\{(x,y)\\in\\mathbb{Z}^2\\mid x^2-2y^2=-1\\}",
+        "\\{(x,y)\\in\\mathbb{Z}^2\\mid x^2-3y^2=-1\\}",
+        "\\{(x,y)\\in\\mathbb{Z}^2\\mid x^2-34y^2=-1\\}",
+        "\\{(x,y)\\in\\mathbb{Z}^2\\mid y^2-0x^2=1\\}",
+        "\\{(x,y)\\in\\mathbb{R}^2\\mid x^2-2y^2=-1\\}",
+        "\\{(x,y)\\in\\mathbb{Z}^2\\mid x^2-5y^2=-1\\}",
+        "\\{(x,y)\\in\\mathbb{Z}^2\\mid x^2-y^2=-1\\}"
+    };
+    static const char *const witnesses[]={
+        "0 -1 0\nentry 1 1 0 1\nentry 1 1 0 1\nentry 1 1 0 1\n",
+        "0 -1 3\n",
+        "0 -1 0\nentry 5 1 0 1\nentry 35 1 0 1\nentry 6 1 0 1\n",
+        "1 1 0\nentry 0 1 0 1\nentry 1 1 0 1\nentry 0 1 0 1\n",
+        "0 -1 0\nentry 1 1 0 1\nentry 7 1 0 1\nentry 5 1 0 1\n",
+        "0 -1 5\n",
+        "0 -1 0\nentry 1 1 0 1\nentry 1 1 0 1\nentry 0 1 0 1\n"
+    };
+    const char *const empty="\\varnothing";
+    const char *const free_axis="\\{(t,s)\\mid t\\in\\mathbb{Z}\\land s\\in\\{-1,1\\}\\}";
+    const char *const square_axis="\\{(0,-1),(0,1)\\}";
+    const char *const family="\\{(s\\frac{((%d)+(%d)\\sqrt{2})^{%s}-((%d)+(%d)\\sqrt{2})^{-%s}}{2},"
+        "s\\frac{((%d)+(%d)\\sqrt{2})^{%s}+((%d)+(%d)\\sqrt{2})^{-%s}}{2\\sqrt{2}})"
+        "\\mid k\\in\\mathbb{Z}\\land s\\in\\{%s\\}\\}";
+    /* Gli esponenti negativi includono il segno del termine costante. */
+    char full[240],even[240],only_positive[240],later_unit[240];
+    snprintf(full,sizeof full,family,1,1,"2k+1",1,1,"2k-1",1,1,"2k+1",1,1,"2k-1","-1,1");
+    snprintf(even,sizeof even,family,1,1,"2k",1,1,"2k",1,1,"2k",1,1,"2k","-1,1");
+    snprintf(only_positive,sizeof only_positive,family,1,1,"2k+1",1,1,"2k-1",1,1,"2k+1",1,1,"2k-1","1");
+    snprintf(later_unit,sizeof later_unit,family,7,5,"2k+1",7,5,"2k-1",7,5,"2k+1",7,5,"2k-1","-1,1");
+    const struct {int source,witness;const char *answer;CkAnswer status;} cases[]={
+        {0,0,full,CK_ACCEPTED},{1,1,empty,CK_ACCEPTED},{2,2,empty,CK_ACCEPTED},
+        {3,3,free_axis,CK_ACCEPTED},{6,6,square_axis,CK_ACCEPTED},
+        {0,0,empty,CK_REJECTED},{0,0,even,CK_REJECTED},{0,0,only_positive,CK_REJECTED},
+        {0,4,later_unit,CK_REJECTED},{0,1,empty,CK_REJECTED},{5,5,empty,CK_REJECTED},
+        {4,0,full,CK_REJECTED},{3,3,square_axis,CK_REJECTED},{6,6,empty,CK_REJECTED}
+    };
+    int failed=0;
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        CkAnswer answer=signed_pell_case(sources[cases[i].source],witnesses[cases[i].witness],cases[i].answer,10000000);
+        if (answer!=cases[i].status) {
+            fprintf(stderr,"Signed Pell certificate %zu was %s, expected %s\n",i+1,answer_name(answer),answer_name(cases[i].status));
+            failed=1;
+        }
+    }
+    return failed || signed_pell_case(sources[0],witnesses[0],full,1)!=CK_UNSUPPORTED;
+}
+
 /* 25.390. Domini, predecessori e tesi dei teoremi restano verificati. */
 static int test_real_analysis_certificates(void) {
     const char *source="\\forall s\\in\\mathbb{R}^{\\mathbb{N}}\\ (\\operatorname{Cauchy}(s)\\implies\\operatorname{Bounded}(s))";
@@ -229549,11 +229651,13 @@ static int test_radical_field_certificates(void) {
 static const Test tests[] = {
     {"checker/test_radical_field_certificates", CHECKER_ONLY, IN_CHECKER(test_radical_field_certificates)},
     {"analysis1/test_algebraic_root_results", WITH_ENGINE, IN_ENGINE(test_algebraic_root_results)},
+    {"analysis1/test_signed_pell_solutions", WITH_ENGINE, IN_ENGINE(test_signed_pell_solutions)},
     {"checker/test_analytic_family_witnesses", CHECKER_ONLY, IN_CHECKER(test_analytic_family_witnesses)},
     {"checker/test_plane_family_witnesses", CHECKER_ONLY, IN_CHECKER(test_plane_family_witnesses)},
     {"checker/test_plane_expected_request", CHECKER_ONLY, IN_CHECKER(test_plane_expected_request)},
     {"checker/test_algebraic_root_witnesses", CHECKER_ONLY, IN_CHECKER(test_algebraic_root_witnesses)},
     {"checker/test_polynomial_real_cells_certificates", CHECKER_ONLY, IN_CHECKER(test_polynomial_real_cells_certificates)},
+    {"checker/test_signed_pell_certificates", CHECKER_ONLY, IN_CHECKER(test_signed_pell_certificates)},
     {"arithmetic/test_closed_semantic_composition", WITH_ENGINE, IN_ENGINE(test_closed_semantic_composition)},
     {"analysis1/test_polynomial_real_cells", WITH_ENGINE, IN_ENGINE(test_polynomial_real_cells)},
     {"compositional_search/test_certified_lemma_reuse", WITH_ENGINE, IN_ENGINE(test_certified_lemma_reuse)},

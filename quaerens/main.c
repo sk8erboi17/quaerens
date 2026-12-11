@@ -198026,7 +198026,11 @@ done:
 typedef struct {Frac center,coefficient,radicand;
     } PsRoot;
 /* La richiesta possiede equazioni, forma univariata, fattori e radici.
- * eliminated indica la coordinata ricavata come scale*t+offset. */
+ * eliminated indica la coordinata ricavata come scale*t+offset, o
+ * l'asse con coefficiente unitario per Pell. Per Pell, pell_norm e'
+ * la norma richiesta (+1 o -1), pell_unit_norm quella della prima
+ * unita' (>1), zero nei casi degeneri. pell_obstruction e' un divisore
+ * positivo di radicand su cui -1 non e' un quadrato, o zero. */
 typedef struct {DpoQuery ring;
     Node **expression;
     LasPolynomial *equation;
@@ -198039,6 +198043,7 @@ typedef struct {DpoQuery ring;
     size_t roots,root_capacity;
     LasSpectrum spectrum;
     int isolated, integers, chart, pell;
+    int pell_norm, pell_unit_norm, pell_obstruction;
     Frac radicand, floor_root, unit_x, unit_y;
     LasPolynomial numerator, denominator;
     size_t bounding_row;
@@ -198297,58 +198302,102 @@ static int ps_lattice_solution(LaWork *w,const PsQuery *q,Frac x,Frac y) {
     return 1;
 }
 
-/* Le soluzioni intere di X^2-DY^2=1 sono le unità di norma uno in
- * Z[sqrt(D)]. Per D positivo non quadrato la prima convergente di
- * sqrt(D) di norma +1 genera tutte le unità positive, insieme all'inversa.
- * Normalizziamo prima l'equazione: ordine degli assi e fattore comune non
- * cambiano il risultato. */
+/* Cerca un piccolo divisore m di D con -1 non quadrato modulo m.
+ * La mancata ostruzione lascia intatto il problema di esistenza. */
+static int ps_pell_obstruction(LaWork *w,Frac d) {
+    for (int m=2;m<=16;m++) {
+        Frac quotient,remainder;
+        if (!la_spend(w,1) || !frac_euclid(d,frac_int(m),&quotient,&remainder)) return 0;
+        if (!frac_is_zero(remainder)) continue;
+        int x=0;
+        while (x<m && x*x%m!=m-1) x++;
+        if (x==m) return m;
+    }
+    return 0;
+}
+
+/* Riconduce l'equazione a u^2-Dv^2=±1 e scrive l'intero insieme.
+ * Per D positivo non quadrato tutte le unita' positive sono potenze
+ * della minima maggiore di 1: la divisione per una sua potenza intera
+ * porta in [1,epsilon), dove puo' restare solo 1. Per trovare le unita'
+ * di norma -1 si cerca quindi la prima convergente di norma assoluta
+ * uno. Norma +1 esclude le unita' di norma -1; norma -1 ne rende tutte
+ * e sole le potenze dispari. Il percorso storico cerca direttamente
+ * la prima convergente di norma +1 per le richieste di norma +1. */
 static int ps_pell(LaWork *w,PsQuery *q,char *answer,size_t size) {
     if (q->count!=1) return 0;
     const LasPolynomial *p=q->equation;
     if (p->degree<0 || num_is_zero(p->at[0])) return 0;
     Frac coef[2]={frac_int(0),frac_int(0)};
-    for (int k=1;k<=p->degree;k++) if (!num_is_zero(p->at[k])) {
-        int x=k%q->ring.radix,y=k/q->ring.radix;
-        if (!(x==2 && !y) && !(y==2 && !x)) return 0;
-        coef[y==2]=frac_neg(frac_div(p->at[k].re,p->at[0].re));
+    for (int k=1;k<=p->degree;k++) {
+        if (!la_spend(w,1)) return 0;
+        if (!num_is_zero(p->at[k])) {
+            int x=k%q->ring.radix,y=k/q->ring.radix;
+            if (!(x==2 && !y) && !(y==2 && !x)) return 0;
+            coef[y==2]=frac_neg(frac_div(p->at[k].re,p->at[0].re));
+        }
     }
-    int axis=frac_same(coef[0],frac_int(1))?0:1;
-    Frac d=frac_neg(coef[1-axis]);
-    if (!frac_same(coef[axis],frac_int(1)) || !frac_is_int(d) || frac_sign(d)<=0) return 0;
-    q->eliminated=axis;q->radicand=d;
+    int axis=-1,norm=0;
+    Frac d=frac_int(0);
+    /* Per D=1 lo scambio degli assi riconduce anche la norma negativa
+     * a quella positiva. Conserviamo il verso della norma positiva. */
+    for (int candidate=1;candidate>=-1 && axis<0;candidate-=2) {
+        for (int j=0;j<2;j++) {
+            if (!frac_same(coef[j],frac_int(candidate))) continue;
+            Frac parameter=candidate==1?frac_neg(coef[1-j]):coef[1-j];
+            if (!frac_is_int(parameter) || frac_sign(parameter)<0) continue;
+            axis=j;norm=candidate;d=parameter;
+            break;
+        }
+    }
+    if (axis<0 || failure) return 0;
+    q->eliminated=axis;q->radicand=d;q->pell_norm=norm;q->pell=1;
+    answer[0]=0;
+    if (norm==-1) {
+        q->pell_obstruction=ps_pell_obstruction(w,d);
+        if (failure || w->error[0]) return 0;
+        if (q->pell_obstruction) return text_add(answer,size,"\\varnothing");
+    }
     BigInt n,one,r;int square=0;
     big_read_parts(d,&n,&one,1);
     if (failure || !lq_integer_square_root(w,&n,&r,&square)) return 0;
-    q->floor_root=frac_from_big(&r,&one);q->pell=1;
-    answer[0]=0;
+    q->floor_root=frac_from_big(&r,&one);
     if (square) {
         q->unit_x=frac_int(1);q->unit_y=frac_int(0);
-        text_add(answer,size,axis?"\\{(0,-1),(0,1)\\}":"\\{(-1,0),(1,0)\\}");
-        return !failure;
+        if (norm==-1) return text_add(answer,size,"\\varnothing");
+        if (frac_is_zero(d))
+            return text_add(answer,size,axis?"\\{(t,s)\\mid t\\in\\mathbb{Z}\\land s\\in\\{-1,1\\}\\}":
+                                             "\\{(s,t)\\mid t\\in\\mathbb{Z}\\land s\\in\\{-1,1\\}\\}");
+        return text_add(answer,size,axis?"\\{(0,-1),(0,1)\\}":"\\{(-1,0),(1,0)\\}");
     }
     Frac coefficient=q->floor_root,den=frac_int(1),off=frac_int(0);
     Frac p0=frac_int(0),p1=frac_int(1),q0=frac_int(1),q1=frac_int(0);
     for (;;) {
         if (!la_spend(w,1) || failure) return 0;
         Frac u=frac_add(frac_mul(coefficient,p1),p0), v=frac_add(frac_mul(coefficient,q1),q0);
-        Frac norm=frac_add(frac_mul(u,u),frac_neg(frac_mul(d,frac_mul(v,v))));
-        if (frac_same(norm,frac_int(1))) { q->unit_x=u;q->unit_y=v;break; }
+        Frac value=frac_add(frac_mul(u,u),frac_neg(frac_mul(d,frac_mul(v,v))));
+        if (frac_same(value,frac_int(1)) || (norm==-1 && frac_same(value,frac_int(-1)))) {
+            q->unit_x=u;q->unit_y=v;q->pell_unit_norm=frac_sign(value);break;
+        }
         p0=p1;p1=u;q0=q1;q1=v;
         off=frac_add(frac_mul(den,coefficient),frac_neg(off));
         den=frac_div(frac_add(d,frac_neg(frac_mul(off,off))),den);
         coefficient=frac_floor_exact(frac_div(frac_add(q->floor_root,off),den));
     }
-    /* Somma e differenza delle potenze coniugate recuperano le coordinate. */
+    if (q->pell_unit_norm!=norm) return text_add(answer,size,"\\varnothing");
+    /* Per la norma negativa il coniugato di epsilon^m e'
+     * -epsilon^(-m), dato che gli esponenti m sono dispari. */
     text_add(answer,size,"\\{(");
     for (int j=0;j<2;j++) {
         int imaginary=j!=axis;
         if (j) text_add(answer,size,",");
         text_add(answer,size,"s\\frac{");
         for (int side=0;side<2;side++) {
-            if (side) text_add(answer,size,imaginary?"-":"+");
+            if (side) text_add(answer,size,imaginary==(norm==1)?"-":"+");
             text_add(answer,size,"((");frac_latex(q->unit_x,answer,size);text_add(answer,size,")+(");
             frac_latex(q->unit_y,answer,size);text_add(answer,size,")\\sqrt{");frac_latex(d,answer,size);
-            text_add(answer,size,side?"})^{-k}":"})^{k}");
+            text_add(answer,size,norm==1?(side?"})^{-k}":"})^{k}"):
+                                        (side?"})^{-2k-1}":"})^{2k+1}"));
         }
         text_add(answer,size,"}{2");if (imaginary) {text_add(answer,size,"\\sqrt{");frac_latex(d,answer,size);text_add(answer,size,"}");}
         text_add(answer,size,"}");
@@ -198522,12 +198571,16 @@ static int ps_answer(const PsQuery *q,char *out,size_t size) {
  * il mcd vengono ricalcolati dal verificatore indipendente. */
 static int ps_certificate(LaWork *w,const char *source,const PsQuery *q,const char *answer) {
     certificate_length=certificate_broken=0;
-    cert_add("certificate polynomial-plane-system\nversion %d\nsource %zu ",q->pell?5:q->integers?3:q->chart?4:q->isolated?2:1,strlen(source));
+    int signed_pell=q->pell && (q->pell_norm==-1 || frac_is_zero(q->radicand));
+    cert_add("certificate polynomial-plane-system\nversion %d\nsource %zu ",signed_pell?6:q->pell?5:q->integers?3:q->chart?4:q->isolated?2:1,strlen(source));
     for(const unsigned char *p=(const unsigned char *)source;*p;p++)cert_add("%02x",(unsigned)*p);
     cert_add("\nradix %d\n",q->ring.radix);
     if (q->pell) {
-        cert_add("mode pell %d\n",q->eliminated);
-        la_cert_entry(num_frac(q->floor_root));la_cert_entry(num_frac(q->unit_x));la_cert_entry(num_frac(q->unit_y));
+        if (signed_pell) cert_add("mode signed-pell %d %d %d\n",q->eliminated,q->pell_norm,q->pell_obstruction);
+        else cert_add("mode pell %d\n",q->eliminated);
+        if (!q->pell_obstruction) {
+            la_cert_entry(num_frac(q->floor_root));la_cert_entry(num_frac(q->unit_x));la_cert_entry(num_frac(q->unit_y));
+        }
     }
     else if (q->integers) cert_add("mode lattice %zu\n",q->bounding_row);
     else if (q->chart) {
@@ -198590,7 +198643,7 @@ done:
         }if(!matched){failure=syntax_error=NULL;
         return 0;
         }
-    *verdict=(Verdict){.outcome=NOT_PROVED,.method=q.pell?"by the norm-one units of a real quadratic order":q.integers?"by exact enumeration of a bounded quadratic lattice region":q.chart?"by rational substitution and certified polynomial root isolation":"by exact affine elimination and polynomial root composition"};
+    *verdict=(Verdict){.outcome=NOT_PROVED,.method=q.pell?"by exact reduction of a quadratic norm equation":q.integers?"by exact enumeration of a bounded quadratic lattice region":q.chart?"by rational substitution and certified polynomial root isolation":"by exact affine elimination and polynomial root composition"};
     if(!okay){snprintf(reason,sizeof reason,"%s",work.error[0]?work.error:failure?failure:"the plane polynomial system exceeded its resource or root-representation contract");
         verdict->reason=reason;
         return 1;
@@ -198609,14 +198662,23 @@ done:
         }
     proof_reset();
     if (q.pell) {
-        if (frac_is_zero(q.unit_y)) proof_add("The parameter is a square. The two integer conjugate factors have product one, so both equal one or both equal minus one. The solution set is\\[%s.\\]",answer);
+        if (q.pell_obstruction)
+            proof_add("The quadratic coefficient is divisible by $%d$, while $-1$ is absent from the square residues modulo $%d$. The solution set is empty.",q.pell_obstruction,q.pell_obstruction);
+        else if (frac_is_zero(q.radicand))
+            proof_add("The quadratic equation reduces to the square of one coordinate being one. The other coordinate is unrestricted. The solution set is\\[%s.\\]",answer);
+        else if (!q.pell_unit_norm)
+            proof_add("The parameter is a positive square. The integer factors $u-\\sqrt{D}v$ and $u+\\sqrt{D}v$ have product $%d$, so each is one or minus one. Taking their sum and difference gives\\[%s.\\]",q.pell_norm,answer);
         else {
-            proof_add("The continued fraction gives the least unit greater than one with norm one, namely \\[\\epsilon=");
+            proof_add("The continued fraction gives the least unit greater than one %s, namely \\[\\epsilon=",q.pell_norm==1?"of norm one":"of either norm");
             put_frac(q.unit_x);proof_add("+");put_frac(q.unit_y);proof_add("\\sqrt{");put_frac(q.radicand);proof_add("}.\\]");
-            proof_add("Dividing any positive unit by the power that brings it into $[1,\\epsilon)$ must give one by minimality. Take the sum and difference with the conjugate to obtain"
-                      "\\[U_k=\\frac{\\epsilon^k+\\epsilon^{-k}}{2},\\qquad V_k=\\frac{\\epsilon^k-\\epsilon^{-k}}{2\\sqrt{");
-            put_frac(q.radicand);proof_add("}}.\\]");
-            proof_add("The full solution set is $\\{s(%s)\\mid k\\in\\mathbb Z,\\;s\\in\\{-1,1\\}\\}$.",q.eliminated?"V_k,U_k":"U_k,V_k");
+            proof_add("Dividing a positive unit in this group by a suitable power of $\\epsilon$ gives another unit in $[1,\\epsilon)$. This unit is one by minimality. ");
+            if (q.pell_norm==-1 && q.pell_unit_norm==1)
+                proof_add("Every power of this unit has norm one. The solution set is empty.");
+            else {
+                if (q.pell_norm==-1)
+                    proof_add("The generator has norm minus one, so precisely its odd powers have that norm. ");
+                proof_add("The sum and difference with the conjugate recover the coordinates. Allowing both overall signs gives the full solution set\\[%s.\\]",answer);
+            }
         }
     }
     else if (q.integers) proof_add("Completing the square in the definite quadratic equation bounds both integer coordinates. Every lattice point in that box was tested against every equation. The checker independently projects the conic onto one coordinate and checks all integer fibers and the written answer $%s$.",answer);

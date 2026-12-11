@@ -215,6 +215,9 @@
  * del numero di termini e letterali tra le somme di prodotti.
  * integer-lattice (76a) prova che la famiglia affine scritta, sui parametri
  * interi dichiarati, eguaglia tutte le soluzioni del sistema originale su Z.
+ * polynomial-plane-system (237) verifica anche gli insiemi completi per
+ * u^2-Dv^2=±1 su Z^2, D intero non negativo, dalle unita' quadratiche,
+ * dalla fattorizzazione per D quadrato o da un'ostruzione modulare.
  * integer-factors (28aa-1) rilegge la sorgente e dimostra una scomposizione
  * completa in primi con il segno, o la verità o falsità di un universale
  * sui divisori positivi secondo il prodotto e le prove di ordine.
@@ -93443,7 +93446,10 @@ done:
 typedef struct {CkNum center,coefficient,radicand;
     } CkPsRoot;
 /* Richiesta posseduta: due coordinate esplicite, equazioni e cattura,
- * mcd dopo sostituzione, fattori completi e radici distinte. */
+ * mcd dopo sostituzione, fattori completi e radici distinte. Per Pell
+ * eliminated e' l'asse con coefficiente unitario, pell_norm e' la norma
+ * richiesta (+1 o -1), pell_unit_norm quella del generatore (zero nei
+ * casi degeneri) e pell_obstruction l'eventuale modulo certificato. */
 typedef struct {int names[2],weights[2],radix,eliminated;
     CkZCapture capture;
     CkZExpr **expression;
@@ -93453,6 +93459,8 @@ typedef struct {int names[2],weights[2],radix,eliminated;
     CkDpoQuery factors;
     CkPsRoot *root;
     int isolated, integers, chart, pell;
+    int pell_norm,pell_unit_norm;
+    long long pell_obstruction;
     CkNum radicand,floor_root,unit_x,unit_y;
     CkLasPolynomial numerator,denominator;
     CkLasSpectrum spectrum;
@@ -93803,19 +93811,26 @@ static int ck_lattice_answer(CkLaSource *s,const CkPsQuery *q,size_t row) {
     return !*s->at && ck_status==CK_ACCEPTED;
 }
 
-/* Per X,Y positivi con X^2-DY^2=1 si ha
+/* Per X,Y positivi con X^2-DY^2=±1 si ha
  * |sqrt(D)-X/Y|=1/(Y^2(sqrt(D)+X/Y))<1/(2Y^2). Il criterio di
- * Legendre obbliga X/Y a essere una convergente; basta verificare le
- * convergenti fino al denominatore dichiarato, rifiutando ogni unità
- * precedente. Le unità positive di norma uno sono potenze della minima:
- * dividendo per la sua potenza intera appropriata si ricade in [1,epsilon).
- * Segno e coniugio coprono le rimanenti. Se D è un quadrato i fattori
- * interi coniugati hanno prodotto uno e sono entrambi 1 o entrambi -1. */
+ * Legendre obbliga X/Y ridotta a essere una convergente. Per D intero
+ * non quadrato, X/Y>=1 e il valore dell'unita' cresce con Y, a parita'
+ * di norma o considerando entrambe (i possibili quadrati per uno stesso
+ * Y differiscono di 2 e non possono essere entrambi presenti).
+ * Le unita' positive sono potenze della minima >1: il quoziente per la
+ * potenza intera appropriata e' ancora un'unita' in [1,epsilon), dunque 1.
+ * Per provare la norma +1 si lavora nel sottogruppo di norma uno, per la
+ * norma -1 in quello delle due norme. Se il generatore ha norma +1
+ * nessuna potenza ha norma -1, altrimenti valgono esattamente le dispari.
+ * I segni globali coprono gli elementi negativi. Si verifica il prefisso
+ * delle convergenti fino al denominatore certificato, non si cercano
+ * candidati oltre di esso. Il caso D quadrato usa invece i due fattori
+ * interi di prodotto ±1 (oppure un solo quadrato se D=0). */
 static int ck_pell_generator(CkLaWork *w,CkPsQuery *q) {
     if (q->count!=1) return 0;
     const CkLasPolynomial *p=q->equation;
     if (p->degree<0 || ck_las_zero(p->coefficient[0])) return 0;
-    CkNum unit=ck_num_neg(p->coefficient[0].re),d=ck_num_int(0);
+    CkNum unit=q->pell_norm==1?ck_num_neg(p->coefficient[0].re):p->coefficient[0].re,d=ck_num_int(0);
     int seen=0;
     for (int k=1;k<=p->degree;k++) if (!ck_las_zero(p->coefficient[k])) {
         if (!ck_la_spend(w,1)) return 0;
@@ -93825,8 +93840,18 @@ static int ck_pell_generator(CkLaWork *w,CkPsQuery *q) {
         else if (!u && v==2) d=ck_num_neg(ck_num_mul(p->coefficient[k].re,ck_num_inv(unit)));
         else return 0;
     }
-    if (!seen || !ck_num_is_int(d) || ck_num_sign(d)<=0) return 0;
+    if (!seen || !ck_num_is_int(d) || ck_num_sign(d)<0 || (q->pell==5 && ck_num_is_zero(d))) return 0;
     q->radicand=d;
+    /* Una congruenza impossibile prova l'insieme vuoto. Il divisore e
+     * tutti i quadrati modulari vengono verificati, non cercati. */
+    if (q->pell_obstruction) {
+        long long modulus=q->pell_obstruction;
+        if (q->pell_norm!=-1 || !ck_num_is_int(ck_num_mul(d,ck_num_inv(ck_num_int(modulus))))) return 0;
+        for (long long residue=0;residue<modulus;residue++) {
+            if (!ck_la_spend(w,1) || residue*residue%modulus==modulus-1) return 0;
+        }
+        return ck_status==CK_ACCEPTED;
+    }
     CkLaScalar values[3];
     for (int i=0;i<3;i++) if (!ck_las_scalar_read(w,(CkLaDomain){'Q',0},&values[i]) ||
         !ck_num_is_zero(values[i].im) || !ck_num_is_int(values[i].re) || ck_num_sign(values[i].re)<0) return 0;
@@ -93841,8 +93866,11 @@ static int ck_pell_generator(CkLaWork *w,CkPsQuery *q) {
     while (ck_la_spend(w,1)) {
         CkNum x=ck_num_add(previous_x,ck_num_mul(a,last_x)),y=ck_num_add(previous_y,ck_num_mul(a,last_y));
         if (ck_num_cmp(y,q->unit_y)>0) return 0;
-        if (ck_num_same(ck_num_mul(x,x),ck_num_add(one,ck_num_mul(d,ck_num_mul(y,y)))))
+        CkNum signed_norm=ck_num_add(ck_num_mul(x,x),ck_num_neg(ck_num_mul(d,ck_num_mul(y,y))));
+        if (ck_num_same(signed_norm,one) || (q->pell_norm==-1 && ck_num_same(signed_norm,ck_num_int(-1)))) {
+            q->pell_unit_norm=ck_num_sign(signed_norm);
             return ck_num_same(x,q->unit_x) && ck_num_same(y,q->unit_y);
+        }
         previous_x=last_x;last_x=x;previous_y=last_y;last_y=y;
         remainder=ck_num_add(ck_num_mul(a,divisor),ck_num_neg(remainder));
         divisor=ck_num_mul(ck_num_add(d,ck_num_neg(ck_num_mul(remainder,remainder))),ck_num_inv(divisor));
@@ -93852,18 +93880,31 @@ static int ck_pell_generator(CkLaWork *w,CkPsQuery *q) {
     return 0;
 }
 
+/* Rilegge le due coordinate nell'ordine originale, inclusi esponenti,
+ * segno di coniugio, dominio degli indici e casi vuoti o degeneri. */
 static int ck_pell_answer(CkLaSource *s,const CkPsQuery *q) {
-    if (ck_num_is_zero(q->unit_y)) {
-        if (!ck_la_expect(s,q->eliminated?"\\{(0,-1),(0,1)\\}":"\\{(-1,0),(1,0)\\}")) return 0;
+    if (q->pell_obstruction || (q->pell_norm==-1 && q->pell_unit_norm==1)) {
+        if (!ck_la_expect(s,"\\varnothing")) return 0;
+    } else if (!q->pell_unit_norm) {
+        const char *answer;
+        if (q->pell_norm==-1)
+            answer=ck_num_same(q->radicand,ck_num_int(1))?
+                (q->eliminated?"\\{(-1,0),(1,0)\\}":"\\{(0,-1),(0,1)\\}"):"\\varnothing";
+        else if (ck_num_is_zero(q->radicand))
+            answer=q->eliminated?"\\{(t,s)\\mid t\\in\\mathbb{Z}\\land s\\in\\{-1,1\\}\\}":
+                                 "\\{(s,t)\\mid t\\in\\mathbb{Z}\\land s\\in\\{-1,1\\}\\}";
+        else answer=q->eliminated?"\\{(0,-1),(0,1)\\}":"\\{(-1,0),(1,0)\\}";
+        if (!ck_la_expect(s,answer)) return 0;
     } else {
         if (!ck_la_expect(s,"\\{(")) return 0;
         for (int j=0;j<2;j++) {
             int v=j!=q->eliminated;
             if ((j && !ck_la_expect(s,",")) || !ck_la_expect(s,"s\\frac{")) return 0;
             for (int side=0;side<2;side++) {
-                if ((side && !ck_la_expect(s,v?"-":"+")) || !ck_la_expect(s,"((") || !ck_rf_scalar(s,q->unit_x) ||
+                const char *power=q->pell_norm==1?(side?"})^{-k}":"})^{k}"):(side?"})^{-2k-1}":"})^{2k+1}");
+                if ((side && !ck_la_expect(s,v==(q->pell_norm==1)?"-":"+")) || !ck_la_expect(s,"((") || !ck_rf_scalar(s,q->unit_x) ||
                     !ck_la_expect(s,")+(") || !ck_rf_scalar(s,q->unit_y) || !ck_la_expect(s,")\\sqrt{") ||
-                    !ck_rf_scalar(s,q->radicand) || !ck_la_expect(s,side?"})^{-k}":"})^{k}")) return 0;
+                    !ck_rf_scalar(s,q->radicand) || !ck_la_expect(s,power)) return 0;
             }
             if (!ck_la_expect(s,"}{2") || (v && (!ck_la_expect(s,"\\sqrt{") || !ck_rf_scalar(s,q->radicand) || !ck_la_expect(s,"}"))) ||
                 !ck_la_expect(s,"}")) return 0;
@@ -93945,7 +93986,7 @@ static CkAnswer ck_plane_polynomial_system(const char **text,const char **why,lo
     int verified=0;
     CkPsQuery q={.capture={.work=&work}};
     if(!ck_word("certificate") || !ck_word("polynomial-plane-system") || !ck_tr_line() || !ck_word("version"))goto done;
-    q.pell=ck_word("5");
+    q.pell=ck_word("6")?6:ck_word("5")?5:0;
     q.chart=!q.pell && ck_word("4");
     q.integers=q.pell || (!q.chart && ck_word("3"));
     q.isolated=!q.chart && !q.integers && ck_word("2");
@@ -93962,7 +94003,12 @@ static CkAnswer ck_plane_polynomial_system(const char **text,const char **why,lo
     q.radix=(int)radix;
     if(!ck_ps_polynomials(&work,&q) || (!q.chart && !q.integers && !ck_ps_eliminate(&work,&q)) || !ck_word("mode"))goto done;
     if (q.pell) {
-        if (!ck_word("pell") || !ck_tr_ll(&eliminated,0,1) || !ck_tr_line()) goto done;
+        long long norm=1;
+        if (!ck_word(q.pell==6?"signed-pell":"pell") || !ck_tr_ll(&eliminated,0,1)) goto done;
+        if (q.pell==6 && (!ck_tr_ll(&norm,-1,1) || !norm ||
+            !ck_tr_ll(&q.pell_obstruction,0,INT_MAX) || q.pell_obstruction==1)) goto done;
+        if (!ck_tr_line()) goto done;
+        q.pell_norm=(int)norm;
         q.eliminated=(int)eliminated;
         if (!ck_pell_generator(&work,&q)) goto done;
     } else if (q.chart) {

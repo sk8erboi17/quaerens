@@ -11777,7 +11777,27 @@ produce one point per distinct root. Every additional conjunct affects the
 gcd. The checker repeats substitution, verifies coverage, and reads back both
 coordinates of every point. A nonlinear equation $D(t)y=N(t)$ with coprime rational polynomials gives a rational parametrization. The other equations produce a univariate gcd after clearing denominators. The engine isolates its real roots, removes poles and evaluates the other coordinate in each root field. Either coordinate may serve as the parameter. This path handles finite intersections.
 
-Over $\mathbb Z^2$, any definite quadratic equation bounds the solution set of a polynomial conjunction. The engine completes the square and tests the lattice points inside its bounding rectangle. The checker derives the discriminant of the fibers and verifies the entire list independently. A norm-one Pell equation $u^2-Dv^2=1$ with positive integral $D$ instead yields both signs and all integer powers of the least positive unit greater than one. The checker verifies the first norm-one convergent and the written parametrization. A square $D$ gives the two trivial solutions.
+Over $\mathbb Z^2$, any definite quadratic equation bounds the solution set of a polynomial conjunction. The engine completes the square and tests the lattice points inside its bounding rectangle. The checker derives the discriminant of the fibers and verifies the entire list independently.
+
+A single normalized equation $u^2-Dv^2=\pm1$ with nonnegative integral $D$ is
+also supported. Either coordinate can serve as $u$, and global nonzero
+rational scaling preserves the solution set. For positive nonsquare $D$,
+norm one uses all integer powers of the least norm-one unit above one and
+both overall signs. A norm-minus-one request uses the least unit above one
+among both norms. When it has norm minus one, precisely the odd integer
+powers, with both overall signs, describe the full solution set. When its
+norm is one, the set is empty. The certificate identifies the candidate by
+its integral coordinates, and the checker verifies minimality from the
+finite prefix of continued-fraction convergents. An obstruction can instead
+give a divisor of $D$ for which $-1$ is absent from the square residues.
+
+For square $D>0$, the integral factors $u-\sqrt{D}v$ and $u+\sqrt{D}v$ must
+both lie in $\{-1,1\}$. This gives $v=0,\ u=\pm1$ for norm one and
+$u=0,\ \sqrt{D}v=\pm1$ for norm minus one. For $D=0$, norm one leaves $v$
+free with $u=\pm1$, and norm minus one gives the empty set. Versions 5 and 6
+of the `polynomial-plane-system` certificate cover these quadratic norm
+requests. The checker reads the original equality and the entire displayed
+solution set, including the sign and integer index domains.
 
 A `polynomial-plane-system` certificate can be bound to the caller's exact
 LaTeX source and complete displayed set with `checker --expect SOURCE RESULT FILE`.
