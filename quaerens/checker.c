@@ -55,6 +55,11 @@
  * ck_ (Ck per i tipi, CK_ per le costanti), e il file si compila anche da
  * solo.
  *
+ * Un certificato integer-set-widening (58a-1) dimostra che, per gli insiemi
+ * e le soglie della sorgente, la concretizzazione scritta equivale esattamente
+ * all'allargamento dei loro inviluppi interi. Verifica anche il segno di ogni
+ * uguaglianza affermata e la risposta consegnata al chiamante.
+ *
  * Un certificato program (206) porta una tripla di Hoare com'è scritta e i
  * certificati delle sue condizioni di verifica: questo programma rilegge la
  * tripla, ricalcola da sé le condizioni con le regole di INSTRUCTION.md
@@ -1161,6 +1166,7 @@
  *       riduttivo (Tarski)
  *   58. Connessioni di Galois date da funzioni di estrazione: testimoni e
  *       confutazioni (58a gli intervalli di insiemi di interi, con i raggi)
+ *  58a-1. Allargamento indotto su insiemi di interi (dopo il 106)
  *  185. Connessioni di Galois date da tabelle tra reticoli finiti: il conto
  *       del Lemma A.4, e le famiglie di Moore (Appendice A)
  *   85. Probabilità su eventi e variabili a valori finiti: la legge sulle
@@ -55105,12 +55111,12 @@ static int ck_ga_affine(CkGa *s, int n) {
 static void ck_ga_hull(CkGa *s, const char **cursor) {
     long long k, n;
     int j = s->hulls;
-    CkGaHull *H = &s->hull[j];
-    H->bottom = 1, H->lo = H->hi = 0;
     if (j == CK_GA_ASKS || ck_ga_numbered(s, 'h', j + 1) != j) {
         ck_reject("malformed interval");
         return;
     }
+    CkGaHull *H = &s->hull[j];
+    H->bottom = 1, H->lo = H->hi = 0;
     s->hulls++;
     if (ck_ga_word(s, "points")) {
         if (!ck_ga_integer(s, &n) || n < 0 || n > 1 << 20) {
@@ -97235,6 +97241,154 @@ done:
 }
 
 /* =============================================================================
+ * 58a-1. ALLARGAMENTO INDOTTO SU INSIEMI DI INTERI
+ * =============================================================================
+ *
+ * Si usano i lettori della sorgente e della risposta dei capitoli 105 e 106.
+ * Il certificato porta la sorgente intera e la risposta. Si prendono minimo
+ * e massimo delle componenti di ciascun operando: p <= x <= q per ogni
+ * elemento e nessun intervallo più stretto li contiene. Il vuoto ha per
+ * estremi formali (+infinito, -infinito). Se un estremo del secondo operando
+ * oltrepassa il primo, si sceglie fra le soglie dal lato esterno quella più
+ * vicina; altrimenti il primo resta fermo. L'uguaglianza del risultato con
+ * la concretizzazione scritta equivale all'uguaglianza di entrambi gli
+ * estremi (oppure al vuoto su entrambi i lati). */
+typedef struct { long long low, high; } CkWidenSet;
+
+static int ck_widen_integer(CkLaSource *s, long long *out) {
+    if (!ck_la_bound_integer(s, out, 1, 0)) return 0;
+    if (*out <= -(1LL << 60) || *out >= (1LL << 60)) {
+        ck_unsupported("the finite endpoint exceeds the widening integer representation");
+        return 0;
+    }
+    return 1;
+}
+
+static int ck_widen_end(CkLaSource *s, long long *out) {
+    CkLaSource saved = *s;
+    if (ck_la_take(s, "-") && ck_la_take(s, "\\infty")) { *out = LLONG_MIN; return 1; }
+    *s = saved;
+    ck_la_take(s, "+");
+    if (ck_la_take(s, "\\infty")) { *out = LLONG_MAX; return 1; }
+    *s = saved;
+    return ck_widen_integer(s, out);
+}
+
+/* Si consuma il delimitatore scritto, anche con il prefisso tipografico
+ * appropriato. Una quadra della sorgente non diventa una tonda. */
+static int ck_widen_delimiter(CkLaSource *s, char delim) {
+    ck_la_take(s, delim == '(' || delim == '[' ? "\\left" : "\\right");
+    ck_la_space(s);
+    if (*s->at != delim) return 0;
+    s->at++;
+    return ck_la_spend(s->work, 1);
+}
+
+static int ck_widen_interval(CkLaSource *s, CkWidenSet *set) {
+    if (!ck_la_take(s, "\\gamma") || !ck_la_take(s, "_") || !ck_la_take(s, "{") ||
+        !ck_la_take(s, "\\mathit") || !ck_la_take(s, "{") || !ck_la_take(s, "ZI") ||
+        !ck_la_take(s, "}") || !ck_la_take(s, "}") || !ck_widen_delimiter(s, '(')) return 0;
+    if (ck_la_take(s, "\\bot")) *set = (CkWidenSet){LLONG_MAX, LLONG_MIN};
+    else {
+        if (!ck_widen_delimiter(s, '[') || !ck_widen_end(s, &set->low) ||
+            !ck_la_take(s, ",") || !ck_widen_end(s, &set->high) || !ck_widen_delimiter(s, ']')) return 0;
+        if (set->low > set->high || set->low == LLONG_MAX || set->high == LLONG_MIN)
+            *set = (CkWidenSet){LLONG_MAX, LLONG_MIN};
+    }
+    return ck_widen_delimiter(s, ')');
+}
+
+/* Le graffe di insieme ammettono la misura tipografica TeX. */
+static int ck_widen_brace(CkLaSource *s, int opening) {
+    CkLaSource saved = *s;
+    ck_la_take(s, opening ? "\\left" : "\\right");
+    if (ck_la_take(s, opening ? "\\{" : "\\}")) return 1;
+    *s = saved;
+    return 0;
+}
+
+static int ck_widen_operand(CkLaSource *s, CkWidenSet *set) {
+    *set = (CkWidenSet){LLONG_MAX, LLONG_MIN};
+    do {
+        CkWidenSet part;
+        if (ck_la_take(s, "\\emptyset")) continue;
+        if (ck_la_take(s, "\\mathbb")) {
+            if (!ck_la_take(s, "{") || !ck_la_take(s, "Z") || !ck_la_take(s, "}")) return 0;
+            part = (CkWidenSet){LLONG_MIN, LLONG_MAX};
+        } else if (ck_widen_brace(s, 1)) {
+            if (!ck_widen_brace(s, 0)) {
+                do {
+                    long long z;
+                    if (!ck_widen_integer(s, &z)) return 0;
+                    if (z < set->low) set->low = z;
+                    if (z > set->high) set->high = z;
+                } while (ck_la_take(s, ","));
+                if (!ck_widen_brace(s, 0)) return 0;
+            }
+            continue;
+        } else if (!ck_widen_interval(s, &part)) return 0;
+        if (part.low < set->low) set->low = part.low;
+        if (part.high > set->high) set->high = part.high;
+    } while (ck_la_take(s, "\\cup"));
+    return 1;
+}
+
+/* Nel primo passaggio si verifica la lista K. Nel secondo si individuano
+ * i due adiacenti agli estremi ormai noti, senza richiedere soglie ordinate
+ * o spazio proporzionale al numero di soglie. */
+static int ck_widen_thresholds(CkLaSource *s, const CkWidenSet *target, CkWidenSet *adjacent) {
+    if (ck_la_take(s, "\\emptyset")) return 1;
+    if (!ck_widen_brace(s, 1)) return 0;
+    if (!ck_widen_brace(s, 0)) {
+        do {
+            long long k;
+            if (!ck_widen_integer(s, &k)) return 0;
+            if (!target) continue;
+            if (k <= target->low && k > adjacent->low) adjacent->low = k;
+            if (k >= target->high && k < adjacent->high) adjacent->high = k;
+        } while (ck_la_take(s, ","));
+        if (!ck_widen_brace(s, 0)) return 0;
+    }
+    return 1;
+}
+
+static CkAnswer ck_integer_set_widening(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    ck_begin(*text, steps);
+    CkLaWork work = {(unsigned long long)ck_eval_limit - ck_finite_work, CK_ARENA_BYTES};
+    char *source = NULL, *answer = NULL;
+    int checked = 0;
+    if (!ck_word("certificate") || !ck_word("integer-set-widening") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source = ck_la_source_text(&work))) goto done;
+    CkLaSource input = {.work=&work, .at=source};
+    CkWidenSet old, next, nearest = {LLONG_MIN, LLONG_MAX}, submitted, written;
+    if (!ck_la_take(&input, "\\operatorname{galois}") || !ck_la_take(&input, "\\models") ||
+        !ck_widen_operand(&input, &old) || !ck_la_take(&input, "\\nabla") ||
+        !ck_la_take(&input, "_") || !ck_la_take(&input, "{")) goto done;
+    CkLaSource thresholds = input;
+    if (!ck_widen_thresholds(&input, NULL, NULL) || !ck_la_take(&input, "}") || !ck_widen_operand(&input, &next) ||
+        !ck_widen_thresholds(&thresholds, &next, &nearest)) goto done;
+    CkWidenSet result = {next.low < old.low ? nearest.low : old.low, next.high > old.high ? nearest.high : old.high};
+    int claim = ck_la_take(&input, "=");
+    if (claim && !ck_widen_interval(&input, &submitted)) goto done;
+    ck_la_space(&input);
+    const char *polarity = !claim ? "answer" : submitted.low == result.low && submitted.high == result.high ? "true" : "false";
+    if (*input.at || !ck_word("claim") || !ck_word(polarity) || !ck_tr_line() || !(answer = ck_ls_answer_text(&work, 0))) goto done;
+    CkLaSource output = {.work=&work, .at=answer};
+    if (!ck_widen_interval(&output, &written)) goto done;
+    ck_la_space(&output);
+    if (*output.at || written.low != result.low || written.high != result.high) goto done;
+    if (!ck_word("end") || !ck_tr_line()) goto done;
+    ck_expect_theorem(expected, source, claim ? polarity : answer);
+    checked = 1;
+done:
+    if (!checked && ck_status == CK_ACCEPTED) ck_reject("the threshold widening does not match the source, answer and conclusion");
+    free(source); free(answer);
+    CkAnswer status = ck_status;
+    *text = ck_cursor; *why = ck_reason; ck_finish();
+    return status;
+}
+
+/* =============================================================================
  * 206. IL PROGRAMMA INTERO: LA TRIPLA RILETTA E LE SUE CONDIZIONI RICALCOLATE
  * =============================================================================
  *
@@ -109315,6 +109469,8 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start,"certificate sop-capacity",24) && isspace((unsigned char)start[24])) return ck_sop_capacity(text,why,steps,expected);
     if (!strncmp(start,"certificate boolean-basis",25) && isspace((unsigned char)start[25])) return ck_boolean_basis(text,why,steps,expected);
     if (!strncmp(start,"certificate boolean-lenient",27) && isspace((unsigned char)start[27])) return ck_boolean_lenient(text,why,steps,expected);
+    if (!strncmp(start, "certificate integer-set-widening", 32) && isspace((unsigned char)start[32]))
+        return ck_integer_set_widening(text, why, steps, expected);
     if (!strncmp(start,"certificate boolean-cover",25) && isspace((unsigned char)start[25])) return ck_boolean_cover(text,why,steps,expected);
     if (!strncmp(start,"certificate floor-cells",23) && isspace((unsigned char)start[23])) return ck_floor_cells(text,why,steps,expected);
     if (!strncmp(start,"certificate integral-power-test",31) && isspace((unsigned char)start[31])) return ck_integral_power_test(text,why,steps,expected);

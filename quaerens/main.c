@@ -742,7 +742,7 @@
  *   87. Insiemi di grafi di forma (sezione 2.6 di Nielson, Nielson, Hankin): notazione e albero
  *   89. Sistemi di intervalli (capitolo 4 di Nielson, Nielson, Hankin): notazione e albero
  *  116. Connessioni di Galois date da funzioni di estrazione (capitolo 4): notazione e albero
- *        (116a gli intervalli \alpha_{\mathit{ZI}}, \gamma_{\mathit{ZI}}; 116b le tabelle
+ *        (116a-1 la lettura delle soglie di allargamento; 116a gli intervalli \alpha_{\mathit{ZI}}, \gamma_{\mathit{ZI}}; 116b le tabelle
  *        \gamma_{X} tra reticoli finiti)
  *   90. Geometria: notazione e albero
  *  125. Probabilità su eventi e variabili a valori finiti: notazione e albero
@@ -1022,7 +1022,8 @@
  *   115. Intervalli: Kleene, allargamento, restringimento e il certificato
  *   117. Connessioni di Galois: testimoni, confutazioni (aritmetica di Presburger
  *        senza quantificatori, con l'eliminazione di Fourier e Motzkin arrotondata)
- *        e il certificato (117f gli intervalli con i raggi; 117h le tabelle tra
+ *        e il certificato (117f gli intervalli con i raggi, 117f-1 il loro
+ *        allargamento indotto sugli insiemi di interi; 117h le tabelle tra
  *        reticoli finiti, Lemma A.4)
  *   91. Ideali di polinomi a coefficienti razionali: il servizio comune
  *       della geometria e dei più angoli (91a l'ordine grevlex a blocchi,
@@ -31238,11 +31239,12 @@ static int lin_read_integer(long long *v) {
     if (lfp_at >= lfp_tokens || lfp_token[lfp_at].kind != 'd') return 0;
     long long n = 0;
     for (int i = 0; i < lfp_token[lfp_at].length; i++) {
-        n = 10 * n + (lfp_token[lfp_at].at[i] - '0');
-        if (n >= LIN_LIMIT) {
+        int digit = lfp_token[lfp_at].at[i] - '0';
+        if (n > (LIN_LIMIT - 1 - digit) / 10) {
             lfp_fail("an integer is too large: %s" RESOURCE_LIMIT(RESOURCE_WIDTH));
             return 0;
         }
+        n = 10 * n + digit;
     }
     lfp_at++;
     *v = minus ? -n : n;
@@ -33028,6 +33030,88 @@ static const char *gal_read(const char *text) {
     if (claims && claims != gal.items) return "the items after \\models are all requests or all claims";
     gal.asked = claims > 0;
     return NULL;
+}
+
+/* 116a-1. Gli operandi di S \\nabla_K T sono unioni finite di insiemi di
+ * interi, anche illimitati. Conserviamo le componenti, i confini tra gli
+ * operandi e le soglie esplicite: 117f-1 ne calcola l'inviluppo. */
+static struct {
+    LinInterval part[LIN_NODES], asserted;
+    long long threshold[LIN_NODES];
+    int parts, split, thresholds, claim;
+} gal_widening;
+
+static int gal_widen_part(LinInterval value) {
+    if (gal_widening.parts == LIN_NODES) {
+        lfp_fail("too many set components: %s" RESOURCE_LIMIT(RESOURCE_SIZE));
+        return 0;
+    }
+    gal_widening.part[gal_widening.parts++] = value;
+    return 1;
+}
+
+/* Un intervallo concretizzato, con gli estremi estesi. Come in lin_make(),
+ * un estremo invertito oppure una coppia di infiniti uguali indica il vuoto. */
+static int gal_widen_interval(LinInterval *out) {
+    if (!lfp_accept("\\gamma_{\\mathit{ZI}}(")) return 0;
+    if (lfp_accept("\\bot")) *out = lin_make(1, 0);
+    else {
+        long long end[2];
+        if (!lfp_accept("[")) return 0;
+        for (int j = 0; j < 2; j++) {
+            if (j && !lfp_accept(",")) return 0;
+            if (lfp_accept("-\\infty")) end[j] = LIN_MINUS_INFINITY;
+            else if (lfp_accept("+\\infty") || lfp_accept("\\infty")) end[j] = LIN_PLUS_INFINITY;
+            else if (!lin_read_integer(&end[j])) return 0;
+        }
+        if (!lfp_accept("]")) return 0;
+        *out = lin_make(end[0], end[1]);
+    }
+    return lfp_accept(")");
+}
+
+static int gal_widen_set(void) {
+    do {
+        LinInterval interval;
+        if (lfp_accept("\\emptyset")) continue;
+        if (lfp_accept("\\mathbb{Z}")) interval = lin_make(LIN_MINUS_INFINITY, LIN_PLUS_INFINITY);
+        else if (lfp_accept("\\{")) {
+            if (!lfp_accept("\\}")) {
+                do {
+                    long long point;
+                    if (!lin_read_integer(&point) || !gal_widen_part(lin_make(point, point))) return 0;
+                } while (lfp_accept(","));
+                if (!lfp_accept("\\}")) return 0;
+            }
+            continue;
+        } else if (!gal_widen_interval(&interval)) return 0;
+        if (!gal_widen_part(interval)) return 0;
+    } while (lfp_accept("\\cup"));
+    return 1;
+}
+
+static const char *gal_read_widening(const char *text) {
+    gal_widening.parts = gal_widening.thresholds = gal_widening.claim = 0;
+    lfp_problem = NULL;
+    lin_counting = 0;
+    if (!lfp_lex(text, text + strlen(text))) return "the statement is too long" RESOURCE_LIMIT(RESOURCE_LENGTH);
+    const char *grammar = "integer sets, an explicit finite threshold set and an optional concretized interval are required";
+    if (!lfp_accept("\\operatorname{galois}\\models") || !gal_widen_set() || !lfp_accept("\\nabla_{")) return grammar;
+    gal_widening.split = gal_widening.parts;
+    if (!lfp_accept("\\emptyset")) {
+        if (!lfp_accept("\\{")) return grammar;
+        if (!lfp_accept("\\}")) {
+            do {
+                if (gal_widening.thresholds == LIN_NODES) return "too many widening thresholds" RESOURCE_LIMIT(RESOURCE_SIZE);
+                if (!lin_read_integer(&gal_widening.threshold[gal_widening.thresholds])) return lfp_problem ? lfp_problem : grammar;
+                gal_widening.thresholds++;
+            } while (lfp_accept(","));
+            if (!lfp_accept("\\}")) return grammar;
+        }
+    }
+    if (!lfp_accept("}") || !gal_widen_set()) return lfp_problem ? lfp_problem : grammar;
+    if ((gal_widening.claim = lfp_accept("=")) && !gal_widen_interval(&gal_widening.asserted)) return grammar;
+    return lfp_at == lfp_tokens && !lfp_problem ? NULL : grammar;
 }
 
 /* -----------------------------------------------------------------------------
@@ -38312,7 +38396,7 @@ static NormalShape normal_shape_read(const char *text,NfReader *retained) {
         } else if(nf_word(&r,0,"operatorname")&&nf_group_word(&r,1,"galois")) {
             /* 116: le funzioni di estrazione hanno descrizioni di sintassi
              * libera (<-1, \mathit{odd}): le legge il loro lettore. */
-            const char *why=gat_statement(r.text)?gat_read(r.text):gal_read(r.text);
+            const char *why=strstr(r.text,"\\nabla")?gal_read_widening(r.text):gat_statement(r.text)?gat_read(r.text):gal_read(r.text);
             r.shape.family="Galois connection by extraction functions";
             if(why) nf_problem(&r,NF_SHAPE_UNSUPPORTED,0,r.length,(size_t)-1,"definitions of extraction functions between parentheses after \\operatorname{galois}, then \\models and the items",why);
         } else if(nf_word(&r,0,"operatorname")&&(nf_group_word(&r,1,"lfp")||nf_group_word(&r,1,"gfp")||nf_group_word(&r,1,"mop"))) {
@@ -204723,20 +204807,21 @@ static void lin_apply(const LinInterval *value, LinInterval *out) {
 }
 
 /* L'allargamento \nabla_K e il restringimento \Delta_N (vedi in testa). */
-static LinInterval lin_widen(LinInterval a, LinInterval b) {
-    if (a.bottom && b.bottom) return a;
-    long long z1 = a.bottom ? LIN_PLUS_INFINITY : a.lo, z2 = a.bottom ? LIN_MINUS_INFINITY : a.hi;
-    long long z3 = b.bottom ? LIN_PLUS_INFINITY : b.lo, z4 = b.bottom ? LIN_MINUS_INFINITY : b.hi, lo = z1, hi = z2;
-    if (z3 < z1) {
-        lo = LIN_MINUS_INFINITY;
-        for (int i = 0; i < lin.constants && lin.constant[i] <= z3; i++) lo = lin.constant[i];
-    }
-    if (z2 < z4) {
-        hi = LIN_PLUS_INFINITY;
-        for (int i = lin.constants - 1; i >= 0 && lin.constant[i] >= z4; i--) hi = lin.constant[i];
+static LinInterval lin_widen_at(LinInterval a, LinInterval b, const long long *threshold, int count) {
+    if (b.bottom) return a;
+    long long lo = a.bottom ? LIN_PLUS_INFINITY : a.lo, hi = a.bottom ? LIN_MINUS_INFINITY : a.hi;
+    int lower = b.lo < lo, upper = b.hi > hi;
+    if (!lower && !upper) return a;
+    if (lower) lo = LIN_MINUS_INFINITY;
+    if (upper) hi = LIN_PLUS_INFINITY;
+    for (int i = 0; i < count; i++) {
+        long long k = threshold[i];
+        if (lower && lo < k && k <= b.lo) lo = k;
+        if (upper && b.hi <= k && k < hi) hi = k;
     }
     return lin_make(lo, hi);
 }
+static LinInterval lin_widen(LinInterval a, LinInterval b) { return lin_widen_at(a, b, lin.constant, lin.constants); }
 static LinInterval lin_narrow(LinInterval a, LinInterval b, long long n) {
     if (a.bottom || b.bottom) return lin_make(1, 0);
     long long lo = n < b.lo && b.hi == LIN_PLUS_INFINITY ? a.lo : b.lo;
@@ -206747,6 +206832,56 @@ static void gal_put_row(LfpText *t, int i, int r) {
     lfp_put(t, "\\gamma_{%s})(\\{%s\\})", gal.chars + gal.function[it->f].name, gal.chars + gal.value[a->d].text);
 }
 
+/* 117f-1. Per l'inserzione degli intervalli alfa di un'unione è il join
+ * degli inviluppi. Gamma dopo l'allargamento restituisce quindi tutti gli
+ * interi tra i due estremi calcolati. Ad ogni crescita un estremo passa
+ * a una soglia strettamente più esterna o all'infinito. Poiché K è finito,
+ * ogni successione così allargata si stabilizza. */
+static int gal_prove_widening(const char *formula, Verdict *verdict) {
+    static LfpText answer;
+    const char *problem = gal_read_widening(formula);
+    if (problem) {
+        *verdict = (Verdict){.outcome=UNSUPPORTED, .reason=problem};
+        return 1;
+    }
+    LinInterval hull[2] = {lin_make(1, 0), lin_make(1, 0)};
+    for (int i = 0; i < gal_widening.parts; i++) {
+        int side = i >= gal_widening.split;
+        hull[side] = lin_join(hull[side], gal_widening.part[i]);
+    }
+    LinInterval value = lin_widen_at(hull[0], hull[1], gal_widening.threshold, gal_widening.thresholds);
+    int claim = gal_widening.claim, truth = !claim || lin_same(value, gal_widening.asserted);
+    lfp_text_clear(&answer);
+    lfp_put(&answer, "\\gamma_{\\mathit{ZI}}(");
+    lin_put_interval(&answer, value);
+    lfp_put(&answer, ")");
+    if (answer.broken) {
+        *verdict = (Verdict){.outcome=NOT_PROVED, .reason="the widened set could not be written"};
+        return 1;
+    }
+    proof_reset();
+    certificate_broken = certificate_length = 0;
+    cert_add("certificate integer-set-widening\nversion 1\n");
+    series_certificate_text("source", formula);
+    cert_add("claim %s\n", claim ? truth ? "true" : "false" : "answer");
+    series_certificate_text("answer", answer.text);
+    cert_add("end\n");
+    const char *at = certificate_text, *why = "the certificate could not be written";
+    CkExpected expected = {formula, claim ? truth ? "true" : "false" : answer.text};
+    CkAnswer result = certificate_broken ? CK_UNSUPPORTED : ck_check_request(&at, &why, checker_steps(), &expected);
+    if (result != CK_ACCEPTED) {
+        if (result == CK_REJECTED) unjustified_steps++;
+        *verdict = (Verdict){.outcome=NOT_PROVED, .reason=why};
+        return 1;
+    }
+    proof_add("The integer hull of each union is the join of the hulls of its components. "
+              "Each bound that moves is rounded outwards to the nearest available threshold, or to infinity. "
+              "Concretizing the resulting interval gives $%s$.", answer.text);
+    *verdict = (Verdict){.outcome=claim ? truth ? PROVED : REFUTED : SOLVED, .method="by threshold widening of integer hulls",
+                        .detail=answer.text, .proof=proof_text, .certificate=certificate_text};
+    return 1;
+}
+
 /* 117. Decide l'enunciato formula, se è del capitolo 116: le richieste
  * hanno per risposta il loro valore (riletto), le affermazioni sono
  * dimostrate o smentite; sempre con il certificato galois. Ritorna 0 se
@@ -206755,6 +206890,7 @@ static int prove_galois(const char *formula, Verdict *verdict) {
     static char reason[1024], why[512];
     static LfpText answer, refuted, expected;
     if (!gal_statement(formula)) return 0;
+    if (strstr(formula,"\\nabla")) return gal_prove_widening(formula,verdict);
     const char *problem = gal_read(formula);
     if (problem) {
         snprintf(reason, sizeof reason, "Galois connections (chapter 116): %s", problem);

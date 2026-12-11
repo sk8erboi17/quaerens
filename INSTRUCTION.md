@@ -7820,6 +7820,38 @@ a statement that uses only them has no definitions:
   bound. Without either, the verdict is `NOT PROVED` (for example with a
   condition that is not linear, `z^{2} < 50`).
 
+**Induced widening on integer sets (Exercise 4.23).** Write
+`S \nabla_{K} T` after `\operatorname{galois} \models`. Each operand
+may be a finite union of finite integer sets, `\emptyset`, `\mathbb{Z}`,
+and concretized intervals `\gamma_{\mathit{ZI}}(I)`. The finite threshold
+set `K` is explicit. Append `= \gamma_{\mathit{ZI}}(I)` to check a claim.
+
+```latex
+\operatorname{galois} \models \{2\} \nabla_{\{-4,6\}} \{0,4\}
+    % SOLVED: \gamma_{\mathit{ZI}}([-4, 6])
+```
+
+For arbitrary subsets of the integers, take their extended infima and
+suprema, writing `(a,b)` for the endpoints of the first hull and `(c,d)`
+for the second. The empty set has formal endpoints
+`(+\infty,-\infty)`. The following formula gives the full concrete set
+asked for in the exercise.
+
+- The lower bound stays at `a` when `a <= c`. Otherwise it is the greatest
+  threshold at most `c`, with default `-\infty`.
+- The upper bound stays at `b` when `d <= b`. Otherwise it is the least
+  threshold at least `d`, with default `+\infty`.
+- Return all integers between those bounds. Two empty operands give the
+  empty set. Each operand is contained in the result. In an iterated
+  widening, each moving bound passes strictly outward through a finite
+  threshold set or reaches infinity, so both bounds eventually stabilize.
+
+The independent `integer-set-widening` certificate binds the original
+source, the written concrete set and the polarity of an equality.
+Finite input integers have absolute value below `2^60`, as in the
+interval system. The dedicated block and the standalone checker tests
+cover moved endpoints, changed operand order and altered conclusions.
+
 **Galois connections given by tables (Example 4.25, Exercise 4.13).** A
 statement whose definitions declare finite lattices and the rows of a
 table `\gamma_{X}(m) = v` asks whether the table is the upper adjoint of a

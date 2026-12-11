@@ -6,7 +6,11 @@ Program Analysis).
 Uso:
     python3 -I fuzz_galois_intervals.py <mathresearcher> <seme> <quanti> <cartella di lavoro>
 
-Due famiglie, meta' e meta'.
+I casi di allargamento dell'esercizio 4.23 sono confrontati con una
+enumerazione completa degli intervalli ammissibili. Per eseguire solo
+questa famiglia impostare FUZZ_GALOIS_WIDENING_ONLY=1.
+
+Seguono due famiglie, meta' e meta'.
 
 (A) alpha_ZI(S), l'intervallo piu' piccolo che contiene un insieme di
 interi S = {a x + b y + c | x, y in Z, C} (una o due lettere), con C fatta
@@ -240,6 +244,56 @@ def run(program, path, statements):
     return lines
 
 
+def widening_cases(program, rng, count, work, seed):
+    # Fra tutti gli intervalli ammessi da K e dai limiti iniziali scegliamo
+    # per inclusione quello minimo che contiene ogni intero dei due operandi.
+    # La ricerca finita e' un oracolo separato dal calcolo diretto del motore.
+    def finite(values):
+        return r"\{%s\}" % ",".join(map(str, values))
+
+    def endpoint(z):
+        return r"-\infty" if z == -INF else r"+\infty" if z == INF else str(z)
+
+    statements, expected = [], []
+    for case in range(count):
+        old = rng.choices(range(-8, 9), k=rng.randrange(7))
+        new = rng.choices(range(-12, 13), k=rng.randrange(7))
+        cuts = rng.choices(range(-14, 15), k=rng.randrange(8))
+        points = old + new
+        bounds = None
+        if points:
+            lower = set(cuts) | {-INF} | ({min(old)} if old else set())
+            upper = set(cuts) | {INF} | ({max(old)} if old else set())
+            candidates = [(a, b) for a in lower for b in upper if all(a <= z <= b for z in points)]
+            bounds = next((a, b) for a, b in candidates if all(c <= a and b <= d for c, d in candidates))
+        value = r"\bot" if bounds is None else "[%s, %s]" % tuple(map(endpoint, bounds))
+        shown = r"\gamma_{\mathit{ZI}}(%s)" % value
+        def operand(values):
+            mid = rng.randrange(len(values) + 1)
+            return finite(values[:mid]) + r" \cup " + finite(values[mid:])
+        question = r"\operatorname{galois} \models %s \nabla_{%s} %s" % (operand(old), finite(cuts), operand(new))
+        if case % 3 == 0:
+            statements.append(question)
+            expected.append(("SOLVED", shown))
+        else:
+            right = shown if case % 3 == 1 else r"\gamma_{\mathit{ZI}}([97,98])"
+            statements.append(question + " = " + right)
+            expected.append(("PROVED" if right == shown else "FALSE", None))
+    lines = run(program, os.path.join(work, "widening_%d.tex" % seed), statements)
+    bugs = 0
+    for i, (status, answer) in enumerate(expected):
+        line = lines[i] if i < len(lines) else ""
+        words = line.split()
+        if len(words) < 2 or words[1].rstrip(":") != status or (answer and not line.endswith(answer)):
+            bugs += 1
+            print("BUG: expected %s %s, obtained %s for %s" % (status, answer or "", line, statements[i]))
+    if len(lines) > len(expected):
+        bugs += 1
+        print("BUG: extra widening verdicts")
+    print("seed %d: %d induced widenings, %d BUG" % (seed, count, bugs))
+    return bugs
+
+
 def main():
     if len(sys.argv) != 5:
         print(__doc__)
@@ -247,10 +301,15 @@ def main():
     program, seed, count, work = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
     os.makedirs(work, exist_ok=True)
     rng = random.Random(seed)
+    widening_bugs = widening_cases(program, rng, count, work, seed)
+    if os.environ.get("FUZZ_GALOIS_WIDENING_ONLY"):
+        sys.exit(int(bool(widening_bugs)))
+    rng = random.Random(seed)
     hulls, tables = [], []
     for i in range(count):
         (hulls if i % 2 == 0 else tables).append(hull_case(rng) if i % 2 == 0 else table_case(rng))
-    bugs = suspects = undecided = 0
+    bugs = widening_bugs
+    suspects = undecided = 0
 
     lines = run(program, os.path.join(work, "hulls_%d.tex" % seed), [h[0] for h in hulls])
     for (statement, letters, fc, fh), line in zip(hulls, lines):

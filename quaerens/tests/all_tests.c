@@ -554,6 +554,7 @@
  *       24a.125 test_program_rule_search
  *       24a.54a test_program_exact_division
  *       24a.91 test_interval_galois
+ *       24a.91a test_induced_integer_widening
  *       24a.92 test_galois_tables
  *       24a.93 test_interval_analysis
  *       24a.61 test_program_core_semantics
@@ -772,6 +773,7 @@
  *       25.83 test_geometry_cosine_certificates
  *       25.84 test_galois_certificates
  *       25.180 test_interval_hull_certificates
+ *       25.180a test_induced_widening_certificates
  *       25.181 test_galois_table_certificates
  *       25.85 test_improper_integral_certificates
  *       25.86 test_normal_product_certificates
@@ -47733,6 +47735,22 @@ static int test_interval_galois(void) {
              passed;
     passed = check_result(unjustified_steps == 0, "every step passed its independent check") && passed;
     return passed ? 0 : 1;
+}
+
+/* 24a.91a. Si controllano anche la rappresentazione concreta del risultato
+ * e il rifiuto di un intero fuori dal dominio numerico del lettore. */
+static int test_induced_integer_widening(void) {
+    engine_init();
+    int ok = program_statement_block("tests/fixed_points/book_ppa_induced_widening.tex", PROVED, "%d of %d widening claims proved");
+    ok = program_statement_block("tests/fixed_points/false_ppa_induced_widening.tex", REFUTED, "%d of %d wrong widening claims refuted") && ok;
+    ok = program_statement_block("tests/fixed_points/ppa_induced_widening_requests.tex", SOLVED, "%d of %d widening requests solved") && ok;
+    const char *source = "\\operatorname{galois} \\models \\{2\\} \\nabla_{\\emptyset} \\{3\\}";
+    Verdict v = prove(source, 'n', 0, 0);
+    ok = check_result(v.outcome == SOLVED && v.detail && !strcmp(v.detail, "\\gamma_{\\mathit{ZI}}([2, +\\infty])") &&
+                      exercise_certificate_accepted(&v), "the result includes every integer from 2 upwards") && ok;
+    v = prove("\\operatorname{galois} \\models \\{9999999999999999999\\} \\nabla_{\\emptyset} \\{0\\}", 'n', 0, 0);
+    ok = check_result(v.outcome == UNSUPPORTED && !v.certificate, "an oversized finite endpoint is refused") && ok;
+    return ok ? 0 : 1;
 }
 
 /* -----------------------------------------------------------------------------
@@ -119716,6 +119734,33 @@ static int test_interval_hull_certificates(void) {
     HULL_CASE(empty, "claim hull h0 bot", "claim hull h0 2 2", CK_REJECTED);
 #undef HULL_CASE
     return passed ? 0 : 1;
+}
+
+/* 25.180a. Il checker indipendente rilegge l'ordine degli operandi, le
+ * soglie e i limiti dalla sorgente. Un certificato valido per un'altra
+ * domanda, o con la conclusione opposta, deve essere rifiutato. */
+static int test_induced_widening_certificates(void) {
+    const char *family = "integer-set-widening";
+    const char *src = "\\operatorname{galois} \\models \\{2\\} \\nabla_{\\{-4, 6\\}} \\{0, 4\\}";
+    const char *swapped = "\\operatorname{galois} \\models \\{0, 4\\} \\nabla_{\\{-4, 6\\}} \\{2\\}";
+    const char *thresholds = "\\operatorname{galois} \\models \\{2\\} \\nabla_{\\{-4, 9\\}} \\{0, 4\\}";
+    const char *result = "\\gamma_{\\mathit{ZI}}([-4, 6])", *wrong = "\\gamma_{\\mathit{ZI}}([0, 4])";
+    char claim[300]; snprintf(claim, sizeof claim, "%s = %s", src, wrong);
+    CkExpected correct = {src, result}, other = {swapped, result}, altered = {src, wrong}, negative = {claim, "false"};
+    int before = failures;
+    check(source_answer_fixture(family, src, "claim answer\n", result, &correct, 0) == CK_ACCEPTED &&
+                          source_answer_fixture(family, claim, "claim false\n", result, &negative, 0) == CK_ACCEPTED,
+                          "the computed set and a false interval assertion pass independently");
+    check(source_answer_fixture(family, src, "claim answer\n", result, &other, 0) == CK_REJECTED &&
+                      source_answer_fixture(family, src, "claim answer\n", result, &altered, 0) == CK_REJECTED &&
+                      source_answer_fixture(family, swapped, "claim answer\n", result, NULL, 0) == CK_REJECTED &&
+                      source_answer_fixture(family, thresholds, "claim answer\n", result, NULL, 0) == CK_REJECTED &&
+                      source_answer_fixture(family, src, "claim answer\n", wrong, NULL, 0) == CK_REJECTED &&
+                      source_answer_fixture(family, claim, "claim true\n", result, NULL, 0) == CK_REJECTED,
+                      "operand order, thresholds, displayed bounds, proposed theorem and polarity are checked");
+    check(source_answer_fixture(family, src, "claim answer\n", result, &correct, 1) == CK_UNSUPPORTED,
+                      "insufficient work cannot establish an answer");
+    return before != failures;
 }
 
 /* -----------------------------------------------------------------------------
@@ -229364,6 +229409,7 @@ static const Test tests[] = {
     {"checker/test_flat_clause_certificates", CHECKER_ONLY, IN_CHECKER(test_flat_clause_certificates)},
     {"checker/test_galois_certificates", CHECKER_ONLY, IN_CHECKER(test_galois_certificates)},
     {"checker/test_interval_hull_certificates", CHECKER_ONLY, IN_CHECKER(test_interval_hull_certificates)},
+    {"checker/test_induced_widening_certificates", CHECKER_ONLY, IN_CHECKER(test_induced_widening_certificates)},
     {"checker/test_galois_table_certificates", CHECKER_ONLY, IN_CHECKER(test_galois_table_certificates)},
     {"checker/test_improper_integral_certificates", CHECKER_ONLY, IN_CHECKER(test_improper_integral_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
@@ -229896,6 +229942,7 @@ static const Test tests[] = {
     {"programs/test_control_flow_with_contexts", WITH_ENGINE, IN_ENGINE(test_control_flow_with_contexts)},
     {"programs/test_interval_candidates", WITH_ENGINE, IN_ENGINE(test_interval_candidates)},
     {"programs/test_interval_galois", WITH_ENGINE, IN_ENGINE(test_interval_galois)},
+    {"programs/test_induced_integer_widening", WITH_ENGINE, IN_ENGINE(test_induced_integer_widening)},
     {"programs/test_galois_tables", WITH_ENGINE, IN_ENGINE(test_galois_tables)},
     {"programs/test_interval_analysis", WITH_ENGINE, IN_ENGINE(test_interval_analysis)},
     {"programs/test_program_multisets", WITH_ENGINE, IN_ENGINE(test_program_multisets)},

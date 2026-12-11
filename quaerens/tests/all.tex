@@ -12478,6 +12478,42 @@ Cases that overlap with different values or leave an integer without a case (not
 \item $\displaystyle \operatorname{galois}\left(\operatorname{sign}(z) = \begin{cases} - & z < 0 \\ 0 & z = 0 \\ + & z > 0 \end{cases}\right) \models \alpha_{\operatorname{sign}}(\{x \in \mathbb{Z} \mid x < y\})$
 \end{enumerate}
 
+% FILE: book_ppa_induced_widening
+\subsection{Threshold widening on sets of integers}
+Each operand is abstracted by its integer hull. The examples cover threshold equality, motion on either side, emptiness, and missing thresholds.
+
+\begin{enumerate}
+\item $\displaystyle \operatorname{galois} \models \{0,1\} \nabla_{\{3,5\}} \{0,2\} = \gamma_{\mathit{ZI}}([0,3])$
+\item $\displaystyle \operatorname{galois} \models \{-2,3\} \nabla_{\{8,-3,-5,8,6\}} \{-3,6\} = \gamma_{\mathit{ZI}}([-3,6])$
+\item $\displaystyle \operatorname{galois} \models \emptyset \nabla_{\{-5,3\}} \{1\} = \gamma_{\mathit{ZI}}([-5,3])$
+\item $\displaystyle \operatorname{galois} \models \emptyset \nabla_{\emptyset} \emptyset = \gamma_{\mathit{ZI}}(\bot)$
+\item $\displaystyle \operatorname{galois} \models \{2,5\} \nabla_{\emptyset} \emptyset = \gamma_{\mathit{ZI}}([2,5])$
+\item $\displaystyle \operatorname{galois} \models \{0\} \nabla_{\emptyset} \mathbb{Z} = \gamma_{\mathit{ZI}}([-\infty,+\infty])$
+\item $\displaystyle \operatorname{galois} \models \{-5\}\cup\{1,8\} \nabla_{\{0\}} \gamma_{\mathit{ZI}}([-3,2]) = \gamma_{\mathit{ZI}}([-5,8])$
+\item $\displaystyle \operatorname{galois} \models \left\{1152921504606846975\right\} \nabla_{\left\{-3,8\right\}} \gamma_{\mathit{ZI}}\left([-\infty,0]\right) = \gamma_{\mathit{ZI}}([-\infty,1152921504606846975])$
+\end{enumerate}
+
+% FILE: false_ppa_induced_widening
+\subsection{Incorrect results for induced widening}
+Each assertion moves an endpoint incorrectly, rounds inward, treats the operands as symmetric, or omits integers between the new endpoints.
+
+\begin{enumerate}
+\item $\displaystyle \operatorname{galois} \models \{0,1\} \nabla_{\{3,5\}} \{0,2\} = \gamma_{\mathit{ZI}}([0,2])$
+\item $\displaystyle \operatorname{galois} \models \{1\} \nabla_{\{-4,4\}} \{0\} = \gamma_{\mathit{ZI}}([0,4])$
+\item $\displaystyle \operatorname{galois} \models \emptyset \nabla_{\emptyset} \{-3\} = \gamma_{\mathit{ZI}}([-3,-3])$
+\item $\displaystyle \operatorname{galois} \models \gamma_{\mathit{ZI}}([-\infty,-1]) \nabla_{\{-1,6\}} \{-5,3\} = \gamma_{\mathit{ZI}}([-\infty,3])$
+\end{enumerate}
+
+% FILE: ppa_induced_widening_requests
+\subsection{Computing the widened concrete set}
+Each request returns the full concretization, including every integer between its endpoints.
+
+\begin{enumerate}
+\item $\displaystyle \operatorname{galois} \models \{-7,2\} \nabla_{\{4,8,-9\}} \{-8,4\}$
+\item $\displaystyle \operatorname{galois} \models \{\} \nabla_{\emptyset} \gamma_{\mathit{ZI}}(\bot)$
+\item $\displaystyle \operatorname{galois} \models \{1\} \nabla_{\{\}} \{2\}$
+\end{enumerate}
+
 % FILE: book_ppa_ch4_interval_galois
 \subsection{The Galois insertion between sets of integers and intervals (Nielson, Nielson, Hankin, Examples 4.19 and 4.26, Exercise 4.22) (8)}
 The connection $(\mathcal{P}(\mathbb{Z}), \alpha_{\mathit{ZI}}, \gamma_{\mathit{ZI}}, \mathit{Interval})$ of Example 4.19: the two values $\alpha_{\mathit{ZI}}(\{0, 1, 3\}) = [0, 3]$ and $\alpha_{\mathit{ZI}}(\{2z \mid z > 0\}) = [2, \infty]$ printed in the book; the insertion of Example 4.26, $\alpha_{\mathit{ZI}}(\gamma_{\mathit{ZI}}(\mathit{int})) = \mathit{int}$, on intervals of every kind (the book states it for all intervals: here it is checked on instances); and Exercise 4.22, where the induced addition of intervals is $\alpha(\mathit{plus})(\mathit{int}_1, \mathit{int}_2) = \alpha_{\mathit{ZI}}(\{z_1 + z_2 \mid z_1 \in \gamma_{\mathit{ZI}}(\mathit{int}_1), z_2 \in \gamma_{\mathit{ZI}}(\mathit{int}_2)\})$, computed on instances with the concretisations written as conditions. A finite end of an interval needs an element of the set and a refutation of the elements beyond it; an infinite end needs a ray inside the set.
