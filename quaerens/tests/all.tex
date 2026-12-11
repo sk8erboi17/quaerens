@@ -6415,10 +6415,10 @@ zero products, zero powers, reciprocal nesting and repeated divisors.
 \end{enumerate}
 
 % FILE: dynamic_polynomial_operations
-\subsection{Dynamic polynomial arithmetic and explicit multivariate expansion (28)}
+\subsection{Dynamic polynomial arithmetic and explicit multivariate expansion (30)}
 The first twenty-two requests require complete independently checked results.
 Degree, exponent and factor counts exceed the former fixed bounds. Rational
-coefficients and every original excluded point are retained. The final six
+coefficients and every original excluded point are retained. The final eight
 requests reject repeated or unbound variables, symbolic exponents, partial
 polynomial domains, unsupported coefficient fields and identically zero divisors.
 \begin{enumerate}
@@ -6447,6 +6447,8 @@ polynomial domains, unsupported coefficient fields and identically zero divisors
 \item $\displaystyle \operatorname{Expand}((x,x)\mapsto x^2)$
 \item $\displaystyle \operatorname{Expand}((x,y)\mapsto x+z)$
 \item $\displaystyle \operatorname{Expand}((x,y)\mapsto x^y)$
+\item $\displaystyle \operatorname{Expand}(x^{x})$
+\item $\displaystyle \operatorname{Expand}(t\mapsto t^{t})$
 \item $\displaystyle \operatorname{Expand}((x,y)\mapsto x/x)$
 \item $\displaystyle \operatorname{Expand}_{\mathbb{R}}((x,y)\mapsto x+y)$
 \item $\displaystyle \operatorname{Simplify}(0/(x-x))$

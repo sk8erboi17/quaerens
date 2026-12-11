@@ -3438,7 +3438,7 @@ static int test_dynamic_polynomial_operations(void) {
         if (!okay) printf("dynamic polynomial operation %zu failed: outcome %d, answer %s, reason %s\n",index+1,v.outcome,v.detail?v.detail:"(none)",v.reason?v.reason:"(none)");
         passed&=okay; index++;
     }
-    free(data); passed&=index==28;
+    free(data); passed&=index==30;
     unsigned long long saved=qa_search_limit;
     qa_search_limit=25;
     Verdict low=prove("\\operatorname{Expand}(x^{80})",'n',0,0);
@@ -54534,6 +54534,9 @@ static int test_polynomial_operation_certificates(void) {
     static const char *const half_zero = "witnesses 2\npolynomial 0 1 2\npolynomial -1\n";
     static const struct { const char *source, *answer; int witness, accepted; } cases[] = {
         {"\\operatorname{Expand}((x+1)^3)", "x^3+3x^2+3x+1", 0, 1},
+        {"\\operatorname{Expand}(x^0)", "1", 0, 1},
+        {"\\operatorname{Expand}(x^{x})", "1", 0, 0},
+        {"\\operatorname{Expand}(x+1)", "x+x^{x}", 0, 0},
         {"\\operatorname{Expand}((x+1)^3)", "x^3+3x^2+2x+1", 0, 0},
         {"\\operatorname{Expand}((x+1)^4)", "x^3+3x^2+3x+1", 0, 0},
         {"\\operatorname{Expand}(x/x)", "1", 0, 0},
@@ -54542,6 +54545,7 @@ static int test_polynomial_operation_certificates(void) {
         {"\\operatorname{Expand}_{\\mathbb{Q}}(t\\mapsto(t+1)^2)", "t^2+2t+1", 0, 1},
         {"\\operatorname{Expand}_{\\mathbb{Q}}(t\\mapsto(t+1)^2)", "x^2+2x+1", 0, 0},
         {"\\operatorname{Factor}(x^2-1)", "(x-1)(x+1)", 0, 1},
+        {"\\operatorname{Factor}(x^2-1)", "x^{x}(x-1)(x+1)", 0, 0},
         {"\\operatorname{Factor}(x^2-1)", "x^2-1", 0, 0},
         {"\\operatorname{Factor}((x^2-1)^2)", "(x^2-1)^2", 0, 0},
         {"\\operatorname{Factor}(x^2+1)", "x^2+1", 0, 1},
@@ -54561,6 +54565,7 @@ static int test_polynomial_operation_certificates(void) {
         {"\\operatorname{PolynomialBezout}(x^2-1,x-1)", "(x-1,0,1)", 1, 1},
         {"\\operatorname{PolynomialBezout}(x^2-1,x-1)", "(x-1,1,0)", 1, 0},
         {"\\operatorname{Simplify}((x^2-1)/(x-1))", "\\operatorname{OnDomain}(x+1,x-1\\ne0)", 1, 1},
+        {"\\operatorname{Simplify}((x^2-1)/(x-1))", "\\operatorname{OnDomain}(x+x^{x},x-1\\ne0)", 1, 0},
         {"\\operatorname{Simplify}((x^2-1)/(x-1))", "\\operatorname{OnDomain}(x+1,1\\ne0)", 1, 0},
         {"\\operatorname{Simplify}((x^2-1)/(x-1))", "\\operatorname{OnDomain}(x+1,x+1\\ne0)", 1, 0},
         {"\\operatorname{Simplify}((x^2-1)/(x-1))", "\\operatorname{OnDomain}((x+1)(x-2)/(x-2),x-1\\ne0)", 1, 0},
@@ -54601,6 +54606,10 @@ static int test_dynamic_polynomial_certificates(void) {
     static const struct { int multi; const char *source,*answer,*body; int accepted; } cases[]={
         {0,"\\operatorname{Expand}(x^{80})","x^{80}",DP_NONE,1},
         {0,"\\operatorname{Expand}(x^{80})","x^{79}",DP_NONE,0},
+        {0,"\\operatorname{Expand}(t\\mapsto t^{0})","1",DP_NONE,1},
+        {0,"\\operatorname{Expand}(x^{x})","1",DP_NONE,0},
+        {0,"\\operatorname{Expand}(t\\mapsto t^{t})","1",DP_NONE,0},
+        {0,"\\operatorname{Expand}(x+1)","x+x^{x}",DP_NONE,0},
         {0,"\\operatorname{PolynomialGCD}(0,0)","0",DP_ZERO_ZERO,1},
         {0,"\\operatorname{PolynomialGCD}((x+1)^2-x^2-2x-1,0)","0",DP_ZERO_ZERO,1},
         {0,"\\operatorname{PolynomialGCD}(0,0)","0",DP_ZERO_ONE,0},
@@ -54617,6 +54626,7 @@ static int test_dynamic_polynomial_certificates(void) {
         {0,"\\operatorname{Simplify}((x/2+1)/(x+1))","\\operatorname{OnDomain}((\\frac{1}{2}x+1)/(x+1),x+1\\ne0)",DP_TWO_MINUS_ONE,1},
         {0,"\\operatorname{Simplify}((x/2+1)/(x+1))","\\operatorname{OnDomain}((\\frac{1}{2}x+2)/(x+1),x+1\\ne0)",DP_TWO_MINUS_ONE,0},
         {0,"\\operatorname{Factor}(x^3-2)","x^3-2",DP_EIS_TWO,1},
+        {0,"\\operatorname{Factor}(x^3-2)","x^{x}(x^3-2)",DP_EIS_TWO,0},
         {0,"\\operatorname{Factor}(x^3-8)","x^3-8",DP_FALSE_EIS,0},
         {0,"\\operatorname{Factor}(x^3-3)","x^3-2",DP_EIS_TWO,0},
         {0,"\\operatorname{Factor}(x^3-2)","x^3-3",DP_EIS_TWO,0},
@@ -56875,6 +56885,14 @@ static int test_numerical_calculus_certificates(void) {
     }
     free(data);
     check(count == 41, "all independently authored numerical certificates were read");
+    const char *quadrature="complete 1\nweights 0\n";
+    const char *integral="\\operatorname{Approximation}(1,0)";
+    check(source_answer_fixture("numerical-calculus",
+        "\\operatorname{CompositeTrapezoid}_{\\mathbb{Q}}(x\\mapsto x^{0},0,1,2)",
+        quadrature,integral,NULL,0)==CK_ACCEPTED,"a literal zero exponent defines the constant quadrature integrand");
+    check(source_answer_fixture("numerical-calculus",
+        "\\operatorname{CompositeTrapezoid}_{\\mathbb{Q}}(x\\mapsto x^{x},0,1,2)",
+        quadrature,integral,NULL,0)==CK_REJECTED,"a symbolic exponent cannot certify the constant quadrature integrand");
     ck_begin("", 0); memset(&ck_wit, 0, sizeof ck_wit);
     char long_key[80]; memset(long_key, 'r', sizeof long_key - 1); long_key[sizeof long_key - 1] = 0;
     ck_wit_equation('p', long_key);

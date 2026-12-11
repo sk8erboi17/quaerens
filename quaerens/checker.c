@@ -90221,10 +90221,12 @@ static int ck_nc_expand(CkLaWork *work, const CkZExpr *e, int letter, int depth,
 }
 
 /* Cattura solo durante la lettura del polinomio, poi restituisce tutti i
- * nodi e ripristina lo stato del lettore comune anche in caso d'errore. */
+ * nodi e ripristina lo stato del lettore comune anche in caso d'errore.
+ * La lettera è simbolica: solo i veri indici numerici delle somme o
+ * delle matrici possono sostituire un intero durante la lettura. */
 static int ck_nc_polynomial(CkLaSource *s, int letter, CkUni *out) {
     CkZCapture capture = {.work = s->work}; CkZCapture *previous = ck_z_capture;
-    CkLaBindings binding = {.count = 1, .name = {letter}, .value = {0}};
+    CkLaBindings binding = {.count = 1, .symbolic_names = &letter};
     const CkLaBindings *old_binding = s->bindings; CkLaTerm term = {0};
     ck_z_capture = &capture; s->bindings = &binding;
     int okay = ck_la_expression(s, &term);
@@ -90639,7 +90641,7 @@ static int ck_po_rational(CkLaWork *work, const CkZExpr *e, int letter, int dept
 /* La cattura sintattica non valuta le variabili in un punto campione. */
 static int ck_po_expression(CkLaSource *s, int letter, CkPoRational *out, int *variable_seen) {
     CkZCapture capture = {.work = s->work}; CkZCapture *previous = ck_z_capture;
-    CkLaBindings binding = {.count = 1, .name = {letter}, .value = {0}};
+    CkLaBindings binding = {.count = 1, .symbolic_names = &letter};
     const CkLaBindings *old = s->bindings; CkLaTerm term = {0};
     s->bindings = &binding; ck_z_capture = &capture;
     int okay = ck_la_expression(s, &term);
@@ -90733,7 +90735,7 @@ static int ck_po_factor_tree(CkLaWork *work, const CkZExpr *e, int letter, int d
  * polinomi separatamente, oppure l'intera espressione se e' un polinomio. */
 static int ck_po_written_value(CkLaSource *s, int letter, CkPoRational *out) {
     CkZCapture capture = {.work = s->work}; CkZCapture *previous = ck_z_capture;
-    CkLaBindings binding = {.count = 1, .name = {letter}, .value = {0}};
+    CkLaBindings binding = {.count = 1, .symbolic_names = &letter};
     CkLaTerm term = {0}; const CkLaBindings *old = s->bindings;
     s->bindings = &binding; ck_z_capture = &capture;
     int okay = ck_la_expression(s, &term); ck_z_capture = previous; s->bindings = old;
@@ -90754,7 +90756,7 @@ static int ck_po_written_value(CkLaSource *s, int letter, CkPoRational *out) {
  * l'irriducibilita', oltre all'identita' di tutti i coefficienti. */
 static int ck_po_factor_answer(CkLaSource *s, const CkPoQuery *q) {
     CkZCapture capture = {.work = s->work}; CkZCapture *previous = ck_z_capture;
-    CkLaBindings binding = {.count = 1, .name = {q->letter}, .value = {0}};
+    CkLaBindings binding = {.count = 1, .symbolic_names = &q->letter};
     CkLaTerm term = {0}; s->bindings = &binding; ck_z_capture = &capture;
     int okay = ck_la_expression(s, &term); ck_z_capture = previous; s->bindings = NULL;
     CkUni result;
@@ -90998,10 +91000,11 @@ done:
     ck_dpo_clear(&a); ck_dpo_clear(&b); ck_las_poly_free(&left); ck_las_poly_free(&right); ck_las_poly_free(&next); return okay;
 }
 
-/* Cattura solo la sintassi, con una variabile esplicitamente legata. */
+/* Cattura solo la sintassi, con una variabile simbolica legata. Un
+ * esponente che usa quella variabile non è un esponente letterale. */
 static int ck_dpo_expression(CkLaSource *s,int letter,int *seen,CkDpoRational *r) {
     CkZCapture capture={.work=s->work}; CkZCapture *previous=ck_z_capture;
-    CkLaBindings binding={.count=1,.name={letter},.value={0}};
+    CkLaBindings binding={.count=1,.symbolic_names=&letter};
     const CkLaBindings *old=s->bindings; CkLaTerm term={0};
     s->bindings=&binding; ck_z_capture=&capture;
     int okay=ck_la_expression(s,&term);
@@ -91272,7 +91275,7 @@ static int ck_dpo_factor_tree(CkLaWork *w,const CkZExpr *e,const CkDpoQuery *q,i
 /* Rilegge il prodotto scritto usando la cattura sintattica indipendente. */
 static int ck_dpo_factor_answer(CkLaSource *s,const CkDpoQuery *q) {
     CkZCapture capture={.work=s->work}; CkZCapture *previous=ck_z_capture;
-    CkLaBindings binding={.count=1,.name={q->letter},.value={0}};
+    CkLaBindings binding={.count=1,.symbolic_names=&q->letter};
     CkLaTerm term={0}; const CkLaBindings *old=s->bindings; int index=0;
     CkLaScalar unit=ck_la_one(); s->bindings=&binding; ck_z_capture=&capture;
     int okay=ck_la_expression(s,&term); ck_z_capture=previous; s->bindings=old;
