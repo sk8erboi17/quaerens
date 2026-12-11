@@ -65076,11 +65076,11 @@ static int study_counts[2], study_order;
 static const Node *study_derivative;
 static Node *study_expansion;
 
-/* Una pagina aggiuntiva del disegno. La didascalia in LaTeX specifica
- * il valore del parametro o il periodo nei grafici che mostrano una sezione. */
+/* Una pagina aggiuntiva del disegno. Il richiamo nel testo spiega la
+ * figura, per esempio indicando il valore del parametro illustrato. */
 typedef struct SolutionPage {
     PlFigure *plot;             /* figura posseduta da questa pagina */
-    char caption[400];          /* vuota per i normali pannelli dei confronti */
+    char caption[400];          /* frase LaTeX che segue il soggetto «Figure n»; può essere vuota */
     int pdf_only;               /* 1 se la pagina appartiene al solo documento */
     struct SolutionPage *next;  /* pagina successiva posseduta, oppure NULL */
 } SolutionPage;
@@ -66446,7 +66446,7 @@ static PlAxes *analytic_axes(const Formula *f, int x, double lo, double hi, PlAx
         if (!page)
             return NULL;
         snprintf(page->caption, sizeof page->caption,
-                 "In green, the values of $%c$ that satisfy the comparison in the window shown. Filled endpoints are included.", x);
+                 "shows in green the values of $%c$ that satisfy the comparison in this window. Filled endpoints are included.", x);
         plot = page->plot;
     }
     PlAxes *axes = pl_add_axes(plot, 1);
@@ -71970,7 +71970,7 @@ static void parameter_slice(int c, int name, int variable, const Formula *closed
     char value[96] = "";
     if (c % 2) snprintf(value, sizeof value, "%s", param_point[c / 2].text);
     else wide_latex(param_cell[c].sample, value, sizeof value);
-    snprintf(page->caption, sizeof page->caption, "Solutions on the line of $%c$ for $%c=%s$.", variable, name, value);
+    snprintf(page->caption, sizeof page->caption, "shows the solutions on the line of $%c$ for $%c=%s$.", variable, name, value);
     if (closed) figure_solutions(pl_add_axes(page->plot, 1), closed, low, high);
     else {
         PlAxes *axes = solution_axis(page, low, high);
@@ -71988,7 +71988,7 @@ static void parameter_axis(int name, const double *points) {
     high += margin;
     SolutionPage *page = solution_page(6.4, 1.6);
     if (!page) return;
-    snprintf(page->caption, sizeof page->caption, "Values of the parameter $%c$ that satisfy the condition.", name);
+    snprintf(page->caption, sizeof page->caption, "shows the values of the parameter $%c$ that satisfy the condition.", name);
     PlAxes *axes = solution_axis(page, low, high);
     for (int c = 0; c < param_cells; c += 2)
         if (param_cell[c].truth) solution_segment(axes, c ? points[c / 2 - 1] : low, c / 2 < param_points ? points[c / 2] : high);
@@ -89501,7 +89501,7 @@ static void solve_by_residues(const Formula *solve, Verdict *verdict) {
     if (figures_wanted) {
         SolutionPage *page = solution_page(6.4, 1.6);
         if (page) {
-            snprintf(page->caption, sizeof page->caption, "Remainders modulo $%lld$. Filled points are allowed. Every other remainder is excluded.", shortest);
+            snprintf(page->caption, sizeof page->caption, "shows the allowed remainders modulo $%lld$ as filled points.", shortest);
             PlAxes *axes = solution_axis(page, -0.5, shortest - 0.5);
             for (long long r = 0; r < shortest; r++)
                 if (good[r] || shortest <= 24) pl_marker(axes, (double)r, 0, PL_GREEN, good[r]);
@@ -91714,7 +91714,7 @@ static int arith_crt_solutions(const Formula *solve, Verdict *verdict) {
     if (figures_wanted && !solution.empty && solution.modulus > 1 && !solution.lower && !solution.upper && !solution.holes) {
         SolutionPage *page = solution_page(6.4, 1.6);
         if (page) {
-            snprintf(page->caption, sizeof page->caption, "Remainders modulo $%lld$. Filled points are allowed. Every other remainder is excluded.", solution.modulus);
+            snprintf(page->caption, sizeof page->caption, "shows the allowed remainders modulo $%lld$ as filled points.", solution.modulus);
             PlAxes *axes = solution_axis(page, -0.5, (double)solution.modulus - 0.5);
             if (solution.modulus <= 24) for (long long r = 0; r < solution.modulus; r++) pl_marker(axes, (double)r, 0, PL_GREEN, arith_crt_in_class(&solution, r));
             else if (!solution.complement) pl_marker(axes, (double)solution.residue, 0, PL_GREEN, 1);
@@ -225922,7 +225922,7 @@ static void pgc_orbit_figures(const LaMatrix *orbit, const LaMatrix *generators,
                 pl_text(axes, 0.5, shown_rows - k - 0.65, label);
             }
             snprintf(page->caption, sizeof page->caption,
-                     "Each entry is the image of its column point under the generator in its row. "
+                     "shows how the generators act on the orbit. Each entry is the image of its column point under the generator in its row. "
                      "The shaded point is the start of the orbit.");
             first_column += shown_columns;
         }
@@ -226143,10 +226143,30 @@ static void pgc_cayley_figure(const LaMatrix *table, Frac order) {
         pl_scatter_marker(axes, x[i], y[i], i ? PL_GRAY : PL_BLACK, 0, 9.5);
         pl_text(axes, x[i], y[i] - 0.025, label);
     }
-    snprintf(page->caption, sizeof page->caption,
-             "The vertex $e$ is the identity. Vertices are numbered in discovery order. "
-             "A color denotes a row of the input matrix. An arrow takes $x$ to $xg$ for that generator. "
-             "An unarrowed edge works in both directions. A loop fixes its vertex.");
+    /* Leggiamo dal grafo un prodotto concreto usando gli stessi indici
+     * delle etichette. Anche le righe identiche restano nell'ordine dato. */
+    if (graph.generators) {
+        int first = graph.target[0][0];
+        char start[16] = "e";
+        if (first) snprintf(start, sizeof start, "%d", first);
+        char continuation[120] = "";
+        if (graph.generators > 1) {
+            int second = graph.target[first][1];
+            char finish[16] = "e";
+            if (second) snprintf(finish, sizeof finish, "%d", second);
+            snprintf(continuation, sizeof continuation,
+                     " Following $g_2$ from there gives vertex $%s$, which represents $g_1g_2$.", finish);
+        }
+        snprintf(page->caption, sizeof page->caption,
+                 "shows how generator products build this group. Start at the identity $e$. "
+                 "The edge for $g_1$ reaches vertex $%s$.%s Each color is a row of the input matrix. "
+                 "An edge without an arrow can be followed both ways. A loop returns to the same vertex.",
+                 start, continuation);
+    } else {
+        snprintf(page->caption, sizeof page->caption,
+                 "shows why the group generated by the empty list has order one. With no generator edges, "
+                 "the identity $e$ is the only vertex reached by a product.");
+    }
 }
 
 /* Risolve la richiesta con la catena di stabilizzatori e verifica risposta
@@ -226212,6 +226232,7 @@ static int prove_permutation_chain(const char *source,Verdict *v) {
         snprintf(why_text,sizeof why_text,"%s",why?why:"the stabilizer chain did not verify"); v->reason=why_text; v->outcome=NOT_PROVED; goto done;
     }
     proof_reset(); proof_add("Schreier generators describe the complete successive point stabilizers. The orbit indices multiply to the group order. Sifting uses the same verified transversals.");
+    if (op == ORDER) proof_add(" For this group the product of those indices is $%s$.", answer);
     v->certificate=certificate_text; v->detail=answer; v->proof=proof_text; v->outcome=SOLVED;
 done:
     if (!qa_work(c.work.operations)) *v=(Verdict){.outcome=NOT_PROVED,.reason="the permutation group exhausted the shared work budget" RESOURCE_LIMIT(RESOURCE_WORK)};
@@ -230621,9 +230642,26 @@ static void integer_divisor_figure(const IntegerFactors *factors, long long magn
     }
     for (int i = 0; i < count; i++)
         pl_boxed_text(axes, x[i], rank[i], labels[i], i == 0 || i == count-1 ? PL_BLUE : PL_GRAY);
-    snprintf(page->caption, sizeof page->caption,
-             "The Hasse diagram of the positive divisors. Each upward edge multiplies by one prime. "
-             "Divisibility is read by following upward paths.");
+    /* La salita di esempio si legge dagli stessi fattori che hanno
+     * prodotto le coperture. Per l'unità c'è solo il cammino vuoto. */
+    if (factors->count >= 2) {
+        int start = factors->count >= 3;
+        long long a = start ? factors->value[0] : 1;
+        long long b = a*factors->value[start], c = b*factors->value[start+1];
+        snprintf(page->caption, sizeof page->caption,
+                 "uses the prime exponents to explain which divisors divide one another. Each upward edge adds one "
+                 "prime factor. For example, the path $%lld\\to%lld\\to%lld$ multiplies by $%lld$ and then by $%lld$, "
+                 "so $%lld\\mid%lld$.",
+                 a,b,c,factors->value[start],factors->value[start+1],a,c);
+    } else if (factors->count) {
+        snprintf(page->caption, sizeof page->caption,
+                 "shows the two exponent choices for the prime $%lld$. The single edge multiplies $1$ by $%lld$, "
+                 "giving the only cover in this divisibility order.", magnitude, magnitude);
+    } else {
+        snprintf(page->caption, sizeof page->caption,
+                 "shows the divisor order for the unit. The empty product gives $1$. There is no prime factor "
+                 "to add, so there is only one divisor and no edge.");
+    }
 }
 
 /* Consegna un prodotto completo o un verdetto sul quantificatore solo
@@ -259158,8 +259196,9 @@ static void put_explanation_steps(FILE *out, const Explanation *explanation, int
  * testo di chi lo usa, come il documento di Quaerens CS (capitolo C11a) fa
  * con ogni condizione di verifica.
  *
- * Il documento LaTeX può comprendere un PDF dei grafici e, se lo si
- * chiede, può essere compilato. La stessa visita può scrivere le figure in
+ * Il documento LaTeX può comprendere un PDF dei grafici. LaTeX numera le
+ * figure per sezione; il riferimento nel testo spiega la figura prima
+ * di mostrarla. La stessa visita può scrivere le figure in
  * un SVG anche senza il documento LaTeX. main() confronta i nomi di
  * ingresso e uscita prima di aprire la rispettiva destinazione.
  */
@@ -259305,7 +259344,9 @@ static int compile_pdf(const char *tex_path) {
 
     for (size_t i = 0; i < sizeof compilers / sizeof *compilers; i++) {
         snprintf(command, sizeof command, compilers[i], directory, name);
-        if (system(command) == 0) return 1;
+        /* Tectonic ripete la compilazione quando cambiano i riferimenti.
+         * Con pdflatex la prima passata li scrive, la seconda li legge. */
+        if (system(command) == 0 && (i == 0 || system(command) == 0)) return 1;
     }
     return 0;
 }
@@ -259395,6 +259436,8 @@ static const char *document_open(Document *document, const char *path) {
                            "\\usepackage{amsmath,amssymb}\n\\usepackage{graphicx}\n\\usepackage[margin=2cm]{geometry}\n"
                            "\\setlength{\\parindent}{0pt}\n\\setlength{\\emergencystretch}{3em}\n"
                            "\\allowdisplaybreaks\n\n"
+                           "\\newcounter{prooffigure}[section]\n"
+                           "\\renewcommand{\\theprooffigure}{\\thesection.\\arabic{prooffigure}}\n"
                            /* \arccot non è un comando di LaTeX né di amsmath, ma gli
                             * enunciati e le derivate lo scrivono (capitolo 27): senza
                             * questa riga un documento che lo contiene non si compila. */
@@ -259414,7 +259457,7 @@ static const char *document_open(Document *document, const char *path) {
  * che sta per essere letto. */
 static void document_section(Document *document, const char *title) {
     if (!document->tex) return;
-    fprintf(document->tex, "\n\\section*{");
+    fprintf(document->tex, "\n\\section{");
 
     /* Il titolo è un percorso, una parola sola per LaTeX: dopo ogni / e ogni
      * _ gli si permette di andare a capo, o uscirebbe dal margine. */
@@ -259442,37 +259485,51 @@ static void document_study_list(Document *document, int number, const char *titl
     if (completed) fprintf(document->tex, "\\setcounter{enumi}{%d}\n", completed);
 }
 
-/* Salva la figura nel PDF vettoriale e la include nel testo alla frazione
- * width della sua larghezza. Senza testo non apre il file delle figure. */
-static void document_pdf_plot_page(Document *document, const PlFigure *plot, const char *width) {
+/* Salva e include la figura vettoriale. Se in_proof è vero il richiamo
+ * con description continua l'argomento in corso. Altrimenti accompagna
+ * la figura. width è la frazione di larghezza del testo. La pagina rende
+ * l'etichetta unica, mentre il numero visibile riparte in ogni sezione. */
+static void document_pdf_plot_page(Document *document, const PlFigure *plot, const char *width,
+                                   const char *description, int in_proof) {
     if (!document->tex) return;
     /* La pagina del grafico, e la sua inclusione. Il nome è senza cartella:
      * i due file stanno insieme (vedi compile_pdf()). */
     if (!document->plots) document->plots = pl_pdf_open(document->plots_path);
     if (!document->plots || !pl_pdf_savefig(document->plots, plot)) { document->plots_failed = 1; return; }
     const char *slash = strrchr(document->plots_path, '/');
-    fprintf(document->tex, "\\begin{center}\n\\includegraphics[page=%d,width=%s\\textwidth]{%s}\n\\end{center}\n",
-            ++document->plots_pages, width, slash ? slash + 1 : document->plots_path);
+    int number = ++document->plots_pages;
+    const char *block = "\\par\\noindent\\begin{minipage}{\\linewidth}\n";
+    if (!in_proof) fputs(block, document->tex);
+    fprintf(document->tex, "Figure~\\ref{proof-figure-%d} %s\\par\n", number, description);
+    if (in_proof) fputs(block, document->tex);
+    fprintf(document->tex,
+            "\\begin{center}\n"
+            "\\refstepcounter{prooffigure}\\label{proof-figure-%d}\n"
+            "\\includegraphics[page=%d,width=%s\\textwidth]{%s}\\par\n"
+            "{\\small\\textbf{Figure~\\theprooffigure}}\n"
+            "\\end{center}\n\\end{minipage}\\par\n",
+            number, number, width, slash ? slash + 1 : document->plots_path);
 }
 
 /* Aggiunge la stessa figura ai formati richiesti. document_close()
  * riferisce eventuali errori di scrittura. */
-static void document_plot_page(Document *document, const PlFigure *plot, const char *width) {
+static void document_plot_page(Document *document, const PlFigure *plot, const char *width, const char *description) {
     if (document->svg && !pl_svg_savefig(document->svg, plot)) document->svg_failed = 1;
-    document_pdf_plot_page(document, plot, width);
+    document_pdf_plot_page(document, plot, width, description, 0);
 }
 
 /* Chiude lo studio con la curva della funzione effettivamente controllata;
  * se il motore non l'ha ottenuta, ne dà conto nello stesso posto. */
 static void document_study_graph(Document *document, int variable, const char *expression, const PlFigure *curve) {
+    const char *description = "plots the function analyzed above. Colored points mark the critical points classified in the study.";
     if (!document->tex) {
-        if (curve) document_plot_page(document, curve, "0.9");
+        if (curve) document_plot_page(document, curve, "0.9", description);
         return;
     }
     fprintf(document->tex, curve ? "\n\\clearpage\n\\subsection*{9. Final graph}\n" : "\n\\subsection*{9. Final graph}\n");
     if (curve) {
         fprintf(document->tex, "\\[\\fitmath{f(%c)=%s}\\]\n", variable, expression);
-        document_plot_page(document, curve, "0.9");
+        document_plot_page(document, curve, "0.9", description);
         for (int d = 0; d < 2; d++) for (int i = 0; i < study_counts[d]; i++) {
             const StudyPoint *p = &study_points[d][i];
             const char *label = p->color == PL_GREEN ? "Local minimum (green)" :
@@ -259487,15 +259544,11 @@ static void document_study_graph(Document *document, int variable, const char *e
 /* Aggiunge il grafico cartesiano della condizione o i valori di un'induzione
  * e ne descrive i segni grafici al lettore. */
 static void document_figure(Document *document, const PlFigure *plot, int values) {
-    document_plot_page(document, plot, "0.8");
-    if (!document->tex) return;
-    if (values)
-        fprintf(document->tex, "{\\small \\textbf{Graph.} The rows of the table: a dot for each value of the left side, and a line that joins the values "
-                               "of the right side. Every dot lies on the line, because the two sides are the same number.}\n\n");
-    else
-        fprintf(document->tex, "{\\small \\textbf{Graph.} Each panel shows the two sides of one comparison, or one side and the axis when the other is $0$. "
-                               "Green bands: where that comparison holds. Gray bands and dashed lines: where a side has no value. "
-                               "Bottom line: where the whole condition holds.}\n\n");
+    const char *description = values
+        ? "compares the initial values in the induction. Every dot gives a value of the left side and lies on the line joining the right-side values."
+        : "shows the two sides of each comparison. Green bands mark where that comparison holds. "
+          "Gray bands and dashed lines mark where a side has no value. The bottom line shows where the whole condition holds.";
+    document_plot_page(document, plot, "0.8", description);
 }
 
 /* Stampa i cerchi prima della tabella di verifica. L'angolo percorre la
@@ -259504,7 +259557,7 @@ static void document_figure(Document *document, const PlFigure *plot, int values
 static void document_circles(Document *document, const CircleStudy *study, const char *solution) {
     FILE *out = document->tex;
     if (!out) {
-        for (int i = 0; i < study->count; i++) document_plot_page(document, study->turns[i].plot, "0.52");
+        for (int i = 0; i < study->count; i++) document_plot_page(document, study->turns[i].plot, "0.52", NULL);
         return;
     }
     char coefficient[64];
@@ -259519,9 +259572,12 @@ static void document_circles(Document *document, const CircleStudy *study, const
                  "multiples of $\\pi$.\n\n");
     for (int i = 0; i < study->count; i++) {
         const CircleTurn *turn = &study->turns[i];
+        char description[128];
         if (study->count > 1 || turn->turn)
-            fprintf(out, "\\noindent The turn from $%lld\\pi$ to $%lld\\pi$. ", 2 * turn->turn, 2 * turn->turn + 2);
-        document_plot_page(document, turn->plot, "0.52");
+            snprintf(description, sizeof description, "shows the turn from $%lld\\pi$ to $%lld\\pi$.",
+                     2 * turn->turn, 2 * turn->turn + 2);
+        else strcpy(description, "shows the solution arcs in one turn of the unit circle.");
+        document_plot_page(document, turn->plot, "0.52", description);
         if (turn->start != turn->end)
             fprintf(out, "On the right half-axis the direction of the two endpoints coincides. The dot represents "
                          "the start of the turn (%s) and the end is %s.\\par\n", turn->start ? "included" : "excluded", turn->end ? "included" : "excluded");
@@ -259605,13 +259661,9 @@ static void document_solution_figures(Document *document, const Verdict *verdict
     if (verdict->proof) for (const SolutionPage *page = solution_pages; page; page = page->next) {
         if (!page->plot || (page->pdf_only && !document->tex)) continue;
         if (page->pdf_only || page->caption[0]) {
-            /* Didascalia e figura formano un blocco: al cambio di pagina
-             * chi legge deve trovare anche la chiave per capire il disegno. */
-            if (document->tex)
-                fprintf(document->tex, "\\par\\noindent\\begin{minipage}{\\linewidth}\n%s\\par\n", page->caption);
-            if (page->pdf_only) document_pdf_plot_page(document, page->plot, "0.8");
-            else document_plot_page(document, page->plot, "0.8");
-            if (document->tex) fputs("\\end{minipage}\\par\n", document->tex);
+            const char *description = page->caption[0] ? page->caption : "shows the checked result.";
+            if (page->pdf_only) document_pdf_plot_page(document, page->plot, "0.8", description, 1);
+            else document_plot_page(document, page->plot, "0.8", description);
         } else document_figure(document, page->plot, 0);
     }
 }
@@ -259662,7 +259714,9 @@ static void document_statement(Document *document, const char *formula, const Ve
         put_explanation_opening(tex, explanation);
     } else if (verdict->proof) {
         put_proof(tex, verdict->proof);
-        fprintf(tex, "\n\n");
+        /* Il richiamo a una figura matematica del PDF continua la
+         * spiegazione nel medesimo capoverso, prima della figura. */
+        fputs(!plot && solution_pages && solution_pages->pdf_only ? "\n" : "\n\n", tex);
     } else {
         fprintf(tex, "\\textbf{No proof.} ");
         put_plain_text(tex, verdict);
@@ -289771,6 +289825,7 @@ static void cs_doc_timeline(Document *document, const CsTriple *t, int item) {
     CsText detail = {0};
     while (remaining > 0) {
         const int rows = remaining < 11 ? remaining : 11;
+        const int first_step = number;
         PlFigure *plot = pl_figure(7.5, (120.0 + 20 * rows) / PL_POINTS_PER_INCH);
         char title[128];
         snprintf(title, sizeof title, "Counterexample execution, item %d", item);
@@ -289809,7 +289864,9 @@ static void cs_doc_timeline(Document *document, const CsTriple *t, int item) {
                 pl_marker(axes, 6.7, y + 0.17, PL_RED, 1);
             event = event->next;
         }
-        document_plot_page(document, plot, "0.96");
+        snprintf(title, sizeof title, "shows steps %d to %d of the recorded counterexample execution.",
+                 first_step, number - 1);
+        document_plot_page(document, plot, "0.96", title);
         pl_close(plot);
         remaining -= rows;
     }

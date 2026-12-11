@@ -3,6 +3,9 @@
 Quaerens writes vector pages for proof PDFs with its native C plot library.
 The coverage below tracks the figures Quaerens draws from mathematical
 results or executions. New proof figures are included by `--proofs`.
+The proof text refers to each figure and explains what it shows. Figure
+numbers use the input section and the figure's position in that section,
+for example Figure 1.2.
 
 | Subject | Figures available and evidence used | Coverage still open |
 | --- | --- | --- |

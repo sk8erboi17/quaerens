@@ -2972,7 +2972,9 @@ static int test_permutation_cayley_figures(void) {
           strstr(first, "(Cayley graph of the generated group \\(1 element\\))"),
           "the verified small groups have complete graphs and the large group is omitted");
     check(document && count(document, "\\includegraphics") == 4 &&
-          strstr(document, "An arrow takes $x$ to $xg$"), "the proof includes the four pages and an edge key");
+          strstr(document, "the product of those indices is $6$.\nFigure~\\ref{proof-figure-1}") &&
+          strstr(document, "Following $g_2$ from there gives vertex $3$, which represents $g_1g_2$."),
+          "the proof refers to the Cayley graph and reads a concrete product from it");
     check(xml && !strstr(xml, "Cayley graph"), "new figures belong to the PDF document only");
     check(checked && plain_text && !strcmp(checked, plain_text) &&
           count(checked, "certificate permutation-chain") == 5, "writing figures preserves certificates byte for byte");
@@ -39274,6 +39276,18 @@ static int test_output(void) {
               "a graph is included by page number, from the file next to the document");
         check(strstr(tex, "[page=2,") && strstr(tex, "[page=3,") && !strstr(tex, "[page=4,"), "the pages are numbered in the order of the statements");
         check(strstr(tex, "[page=1,") < strstr(tex, "[page=2,") && strstr(tex, "[page=2,") < strstr(tex, "[page=3,"), "and appear in that order");
+        check(strstr(tex, "\\newcounter{prooffigure}[section]") && strstr(tex, "\\thesection.\\arabic{prooffigure}"),
+              "figure numbering follows the section and restarts in each section");
+        for (int i = 1; i <= 3; i++) {
+            char reference[80], label[80], inclusion[80];
+            snprintf(reference, sizeof reference, "Figure~\\ref{proof-figure-%d} shows", i);
+            snprintf(label, sizeof label, "\\label{proof-figure-%d}", i);
+            snprintf(inclusion, sizeof inclusion, "\\includegraphics[page=%d,", i);
+            const char *mention = strstr(tex, reference), *target = strstr(tex, label), *graphic = strstr(tex, inclusion);
+            check(mention && target && graphic && mention < target && target < graphic &&
+                  count(tex, reference) == 1 && count(tex, label) == 1,
+                  "each graph has one contextual reference and one matching label before inclusion");
+        }
         check(strncmp(plots, "%PDF-", 5) == 0, "the file of the graphs is a PDF");
         check(count(plots, "/Type /Page /Parent") == 3 && strstr(plots, "/Count 3 ") != NULL, "it has one page for each included graph");
         check(strstr(tex, "\\end{enumerate}\n\\end{document}\n") != NULL, "the document is closed");
@@ -39357,17 +39371,11 @@ static int test_output(void) {
  * --full-proofs, con gli svolgimenti (capitolo 40 di main.c), e
  * --plain-proofs, senza.
  *
- * Il documento asciutto deve essere quello che il programma scriveva prima
- * che esistessero gli svolgimenti. Non basta che "non contenga lo
- * svolgimento": deve essere lo stesso file. Per questo il confronto è con un
- * documento di riferimento, il blocco plain_document_expected in fondo a
- * tests/all.tex, scritto dal programma di prima (il commit ffd029d di main)
- * sugli stessi dati, il blocco document_statements, e tenuto com'è uscito.
+ * Il documento asciutto conserva le dimostrazioni senza svolgimenti. Il
+ * blocco plain_document_expected in fondo a tests/all.tex conserva la
+ * resa attesa con le figure numerate, sugli stessi dati di document_statements.
  *
- *   1. Con --plain-proofs il documento è il riferimento, byte per byte, con
- *      una sola differenza dichiarata: la riga del preambolo che definisce
- *      \arccot, aggiunta dopo perché senza di lei un documento che lo usa
- *      non si compila. Il test la toglie, una volta, e pretende che ci sia.
+ *   1. Con --plain-proofs il documento è il riferimento, byte per byte.
  *   2. Il PDF dei grafici è quello di prima: stessa lunghezza e stessa
  *      somma di controllo (un PDF non sta nel repository: di quello di prima
  *      qui ci sono i due numeri).
@@ -39393,7 +39401,7 @@ static int test_output(void) {
  *     mathresearcher --plain-proofs riferimento.tex \
  *         tests/output/document_statements.tex
  *
- * e il file scritto, senza la riga di \arccot, prende il posto del blocco
+ * e il file scritto prende il posto del blocco
  * plain_document_expected. Lunghezza e somma di controllo del PDF dei
  * grafici le stampa questo test quando non tornano.
  *
@@ -39474,11 +39482,10 @@ static int test_plain_document(void) {
     if (written && expected) {
         char *line = strstr(written, arccot);
         check(line != NULL, "the plain document has the preamble line that defines \\arccot");
-        if (line) memmove(line, line + strlen(arccot), strlen(line + strlen(arccot)) + 1);
         size_t same = 0;
         while (written[same] && written[same] == expected[same]) same++;
         if (written[same] || expected[same]) printf("  the plain document differs from the reference at byte %zu\n", same);
-        check(!written[same] && !expected[same], "but for that line, the plain document is the document of before, byte for byte");
+        check(!written[same] && !expected[same], "the plain document is the expected numbered document, byte for byte");
         check(count(written, "Worked solution") == 0 && count(written, "The proof on record") == 0, "the plain document has no worked solution");
     }
 
@@ -41642,7 +41649,7 @@ static void worked_induction_check_document(const char *path) {
         check_statement(count(tex, "\\includegraphics") == statements && count(plots, "/Type /Page /Parent") == statements, 0, "every item has the graph of its first values, one page each");
         check_statement(strstr(tex, "\\end{array} \\]") < strstr(tex, "\\includegraphics") && strstr(tex, "\\includegraphics") < strstr(tex, "\\emph{Step 1. The idea: induction.}"),
               0, "the graph comes after the table and before the proof is explained");
-        check_statement(count(tex, "{\\small \\textbf{Graph.} The rows of the table: a dot for each value of the left side") == statements, 0, "each graph says how to read it");
+        check_statement(count(tex, "compares the initial values in the induction. Every dot") == statements, 0, "each graph says how to read it");
         check_statement(strstr(tex, "\\emph{Step 2. Base case.} For $n = 1$ the left side is $\\sum_{k=1}^{1} k = 1$") != NULL, 0, "the base case is written with the sides for n = 1");
         check_statement(strstr(tex, " ={} & \\sum_{k=1}^{n} k + \\left(n + 1\\right) && \\text{(split off the last term of the sum)} \\\\\n") != NULL &&
               strstr(tex, " && \\text{(inductive hypothesis)} \\\\\n") != NULL, 0, "the inductive step is written as a chain, each line with its reason");
@@ -227472,6 +227479,9 @@ static int test_integer_divisor_figures(void) {
     check(pdf && other && !strcmp(pdf, other), "the native divisor diagrams are deterministic");
     check(pdf && count(pdf, "/Type /Page /Parent") == 2 && doc && count(doc, "\\includegraphics") == 2,
           "verified complete and drawable divisor sets each get an included page");
+    check(doc && strstr(doc, "exponent between zero and its multiplicity.\nFigure~\\ref{proof-figure-1}") &&
+          strstr(doc, "the path $2\\to4\\to12$ multiplies by $2$ and then by $3$, so $2\\mid12$."),
+          "the prime-factor proof explains a specific divisibility path in the numbered figure");
     char *first = pdf ? strstr(pdf, "Divisibility among the positive divisors of 12)") : NULL;
     char *end = first ? strstr(first, "endstream") : NULL;
     check(end != NULL, "the first graph uses the magnitude of the signed integer");
