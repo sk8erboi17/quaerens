@@ -872,6 +872,10 @@
  *     intervalli razionali, mostra una soluzione). Questo programma traduce
  *     l'enunciato in polinomi con regole sue e moltiplica. Il teorema
  *     esatto è in testa al capitolo 59.
+ *   - "certificate geometry-incidence-angles" (59h): le uguaglianze
+ *     angolari della sorgente valgono per ogni figura del piano che
+ *     soddisfa l'antecedente. Il checker verifica tutti i lati degli
+ *     angoli e ricostruisce le righe prima di controllarne le combinazioni.
  *   - "certificate probability" (capitolo 85): per ogni spazio di
  *     probabilità (o per almeno uno, con exists), con eventi e variabili
  *     aleatorie a valori negli insiemi finiti dichiarati, dove ogni divisore
@@ -1250,7 +1254,8 @@
  *   59. Geometria in coordinate (59a la traduzione, 59b i segni e le
  *       condizioni di esistenza, 59c le dimostrazioni, 59e le misure degli
  *       angoli, 59d il controesempio, 59f gli intervalli a virgola fissa,
- *       59g il testimone di una figura e il teorema di Krawczyk)
+ *       59g il testimone di una figura e il teorema di Krawczyk);
+ *       59h le combinazioni di incidenze, presso l'ingresso del checker
  *   86. Integrali impropri con parametri: il limite della primitiva (86b la
  *       regola del limite)
  *   83. I casi della negazione per rami: la voce tree (83a i confronti,
@@ -111905,6 +111910,282 @@ static CkAnswer ck_trig_phase_identity(const char **text,const char **why,long l
     return result;
 }
 
+/* =============================================================================
+ * 59h. COMBINAZIONI DI INCIDENZE ANGOLARI DELLA SORGENTE
+ * =============================================================================
+ *
+ * Il certificato dimostra l'implicazione universale tra congiunzioni:
+ * ogni tesi deve essere definita dalle ipotesi e la sua equazione deve
+ * coincidere con la combinazione indicata. Le righe di uguaglianza si
+ * rileggono, le altre si ricavano dai loro significati nel piano euclideo.
+ * La ricerca dei coefficienti si fa nel motore.
+ */
+
+/* Righe nelle misure degli angoli e nel termine noto. Le incidenze
+ * geometriche hanno quattro posti per P,A,O,B o i due segmenti; solo i
+ * primi tre sono usati da un triangolo. Il tag 0 indica la riga letta
+ * direttamente, o la riga nulla se il confronto impone solo esistenza. */
+typedef struct {
+    CkNum coef[CK_GEO_ANGLES + 1];
+    enum {CK_GA_LINEAR, CK_GA_CONE, CK_GA_TRIANGLE, CK_GA_PERP} kind;
+    int p[4];
+} CkGaRow;
+
+/* Contesto locale al certificato. named indica i punti quantificati,
+ * distinct le coppie già distinte per ipotesi, angle la tabella delle
+ * terne (estremo minore, vertice, estremo maggiore) per le colonne. */
+typedef struct {
+    unsigned char named[26], distinct[26][26];
+    int angle[CK_GEO_ANGLES][3], angles;
+    CkGaRow hypothesis[CK_GEO_ATOMS], claim[CK_GEO_ATOMS];
+    int hypotheses, claims;
+} CkGaProblem;
+
+/* Legge una lettera maiuscola; in una dichiarazione la registra una
+ * volta sola, nel corpo richiede che sia già dichiarata. */
+static int ck_ga_point(CkLaSource *s, CkGaProblem *q, int declaration) {
+    ck_la_space(s);
+    int p = (unsigned char)*s->at - 'A';
+    if (p < 0 || p >= 26 || !ck_la_spend(s->work, 1)) return -1;
+    if (declaration ? q->named[p] : !q->named[p]) return -1;
+    s->at++;
+    if (declaration) q->named[p] = 1;
+    return p;
+}
+
+/* Impone la distinzione come condizione di un'ipotesi; per una tesi
+ * controlla che la condizione sia stata già stabilita. */
+static int ck_ga_distinct(CkGaProblem *q, int a, int b, int hypothesis) {
+    if (a == b) return 0;
+    if (hypothesis) q->distinct[a][b] = q->distinct[b][a] = 1;
+    return q->distinct[a][b];
+}
+
+/* Registra un coefficiente su una misura in gradi: invertire gli
+ * estremi esterni lascia la stessa misura non orientata. */
+static int ck_ga_angle(CkGaProblem *q, CkGaRow *r, int a, int o, int b, int sign, int hypothesis) {
+    if (!ck_ga_distinct(q, a, o, hypothesis) || !ck_ga_distinct(q, b, o, hypothesis)) return 0;
+    if (a > b) { int copy = a; a = b; b = copy; }
+    int i = 0;
+    while (i < q->angles && (q->angle[i][0] != a || q->angle[i][1] != o || q->angle[i][2] != b)) i++;
+    if (i == q->angles) {
+        if (i == CK_GEO_ANGLES) { ck_unsupported("too many angles in the incidence certificate"); return 0; }
+        q->angle[i][0] = a; q->angle[i][1] = o; q->angle[i][2] = b;
+        q->angles++;
+    }
+    r->coef[i] = ck_num_add(r->coef[i], ck_num_int(sign));
+    return ck_status == CK_ACCEPTED;
+}
+
+/* Legge un membro come somma di angoli e interi in gradi. I segni
+ * appartengono alla riga; un intero privo di unità può solo essere zero. */
+static int ck_ga_sum(CkLaSource *s, CkGaProblem *q, CkGaRow *r, int side, int hypothesis) {
+    int sign = side;
+    for (;;) {
+        if (ck_la_take(s, "-")) sign = -sign;
+        else (void)ck_la_take(s, "+");
+        if (ck_la_take(s, "\\angle")) {
+            int p[3];
+            for (int j = 0; j < 3; j++) if ((p[j] = ck_ga_point(s, q, 0)) < 0) return 0;
+            if (!ck_ga_angle(q, r, p[0], p[1], p[2], sign, hypothesis)) return 0;
+        } else {
+            long long value;
+            if (!ck_la_bound_integer(s, &value, 0, 0)) return 0;
+            if (ck_la_take(s, "^")) {
+                if (!ck_la_take(s, "{") || !ck_la_take(s, "\\circ") || !ck_la_take(s, "}")) return 0;
+            } else if (value) return 0;
+            r->coef[CK_GEO_ANGLES] = ck_num_add(r->coef[CK_GEO_ANGLES], ck_num_int(sign * value));
+        }
+        if (ck_la_take(s, "+")) sign = side;
+        else if (ck_la_take(s, "-")) sign = -side;
+        else return ck_status == CK_ACCEPTED;
+    }
+}
+
+/* Rilegge un atomo e registra le esistenze imposte. Le incidenze si
+ * traducono solo dopo tutte le ipotesi, così P diverso da O può seguire
+ * da un'altra ipotesi che nomina un angolo di vertice O. */
+static int ck_ga_atom(CkLaSource *s, CkGaProblem *q, CkGaRow *r, int hypothesis) {
+    for (int i = 0; i <= CK_GEO_ANGLES; i++) r->coef[i] = ck_num_int(0);
+    int *p = r->p;
+    if (hypothesis && ck_la_take(s, "\\triangle")) {
+        r->kind = CK_GA_TRIANGLE;
+        for (int i = 0; i < 3; i++) if ((p[i] = ck_ga_point(s, q, 0)) < 0) return 0;
+        for (int i = 0; i < 3; i++) if (!ck_ga_distinct(q, p[i], p[(i+1)%3], 1)) return 0;
+        return 1;
+    }
+    ck_la_space(s);
+    if (hypothesis && *s->at >= 'A' && *s->at <= 'Z') {
+        if ((p[0] = ck_ga_point(s, q, 0)) < 0) return 0;
+        if (ck_la_take(s, "\\ne") || ck_la_take(s, "\\neq"))
+            return (p[1] = ck_ga_point(s, q, 0)) >= 0 && ck_ga_distinct(q, p[0], p[1], 1);
+        if (ck_la_take(s, "\\in")) {
+            r->kind = CK_GA_CONE;
+            if (!ck_la_take(s, "\\operatorname") || !ck_la_take(s, "{") || !ck_la_take(s, "int") ||
+                !ck_la_take(s, "}") || !ck_la_take(s, "\\angle")) return 0;
+            for (int i = 1; i < 4; i++) if ((p[i] = ck_ga_point(s, q, 0)) < 0) return 0;
+            return ck_ga_distinct(q, p[1], p[2], 1) && ck_ga_distinct(q, p[3], p[2], 1);
+        }
+        r->kind = CK_GA_PERP;
+        if ((p[1] = ck_ga_point(s, q, 0)) < 0 || !ck_la_take(s, "\\perp") ||
+            (p[2] = ck_ga_point(s, q, 0)) < 0 || (p[3] = ck_ga_point(s, q, 0)) < 0) return 0;
+        return ck_ga_distinct(q, p[0], p[1], 1) && ck_ga_distinct(q, p[2], p[3], 1);
+    }
+    return ck_ga_sum(s, q, r, 1, hypothesis) &&
+           (ck_la_take(s, "=") || ck_la_take(s, "\\cong")) &&
+           ck_ga_sum(s, q, r, -1, hypothesis);
+}
+
+/* Appiattisce solo le congiunzioni raggruppate; non interpreta come
+ * antecedente un gruppo che non precede il segno d'implicazione. */
+static int ck_ga_conjunction(CkLaSource *s, CkGaProblem *q, int hypothesis, int depth) {
+    if (depth >= CK_N_DEPTH) { ck_unsupported("angle incidence nesting budget exhausted"); return 0; }
+    do {
+        if (!ck_la_spend(s->work, 1)) return 0;
+        if (ck_la_take(s, "(")) {
+            if (!ck_ga_conjunction(s, q, hypothesis, depth+1) || !ck_la_take(s, ")")) return 0;
+        } else {
+            int *count = hypothesis ? &q->hypotheses : &q->claims;
+            CkGaRow *row = hypothesis ? q->hypothesis : q->claim;
+            if (*count == CK_GEO_ATOMS) { ck_unsupported("too many angle incidence atoms"); return 0; }
+            if (!ck_ga_atom(s, q, &row[(*count)++], hypothesis)) return 0;
+        }
+    } while (ck_la_take(s, "\\land") || ck_la_take(s, "\\wedge"));
+    return ck_status == CK_ACCEPTED;
+}
+
+/* Somma le misure delle due parti e sottrae la misura dell'angolo intero. */
+static int ck_ga_split(CkGaProblem *q, CkGaRow *r, int a, int o, int b, int p) {
+    return ck_ga_angle(q, r, a, o, p, 1, 0) &&
+           ck_ga_angle(q, r, p, o, b, 1, 0) &&
+           ck_ga_angle(q, r, a, o, b, -1, 0);
+}
+
+/* Ricostruisce le righe d'incidenza. Una combinazione positiva di due
+ * vettori non paralleli è nel loro angolo convesso, quindi l'angolo
+ * minore è la somma delle due parti. Se le direzioni coincidono la
+ * somma è 0; se sono opposte la somma è 180, purché il vettore interno
+ * sia diverso da zero. Le altre due regole sono la somma nel
+ * triangolo non degenere e il coseno nullo per raggi ortogonali. */
+static int ck_ga_incidence(CkGaProblem *q, CkGaRow *r) {
+    const int *p = r->p;
+    switch (r->kind) {
+    case CK_GA_CONE:
+        if (!q->distinct[p[0]][p[2]]) return 1;
+        return ck_ga_split(q, r, p[1], p[2], p[3], p[0]);
+    case CK_GA_TRIANGLE:
+        for (int i = 0; i < 3; i++)
+            if (!ck_ga_angle(q, r, p[(i+1)%3], p[i], p[(i+2)%3], 1, 0)) return 0;
+        r->coef[CK_GEO_ANGLES] = ck_num_int(-180);
+        return 1;
+    case CK_GA_PERP:
+        for (int i = 0; i < 2; i++)
+            for (int j = 2; j < 4; j++)
+                if (p[i] == p[j]) {
+                    if (!ck_ga_angle(q, r, p[1-i], p[i], p[5-j], 1, 0)) return 0;
+                    r->coef[CK_GEO_ANGLES] = ck_num_int(-90);
+                }
+        return 1;
+    case CK_GA_LINEAR:
+        return 1;
+    }
+    return 0;
+}
+
+/* Legge tutto l'enunciato, inclusi quantificatori, domini, parentesi e tesi.
+ * Le funzioni di lettura non ricevono alcuna riga dal produttore. */
+static int ck_ga_source(CkLaWork *work, const char *source, CkGaProblem *q) {
+    CkLaSource s = {.at=source,.work=work};
+    if (!ck_la_take(&s, "\\forall")) return 0;
+    do {
+        do {
+            if (ck_ga_point(&s, q, 1) < 0) return 0;
+        } while (ck_la_take(&s, ","));
+        if (!ck_la_take(&s, "\\in") || !ck_la_take(&s, "\\mathbb") || !ck_la_take(&s, "{") ||
+            !ck_la_take(&s, "E") || !ck_la_take(&s, "}") || !ck_la_take(&s, "^")) return 0;
+        int group = ck_la_take(&s, "{");
+        if (!ck_la_take(&s, "2") || (group && !ck_la_take(&s, "}"))) return 0;
+    } while (ck_la_take(&s, "\\forall"));
+    if (!ck_la_take(&s, "(") || !ck_ga_conjunction(&s, q, 1, 0) || !ck_la_take(&s, "\\implies")) return 0;
+    for (int h = 0; h < q->hypotheses; h++)
+        if (!ck_ga_incidence(q, &q->hypothesis[h])) return 0;
+    if (!ck_ga_conjunction(&s, q, 0, 0) || !ck_la_take(&s, ")")) return 0;
+    ck_la_space(&s);
+    return !*s.at && q->hypotheses > 0 && q->claims > 0;
+}
+
+/* Date due righe di appartenenza, verifica l'ordine A,P,Q,B (o quello
+ * speculare) nel medesimo angolo minore: P appartiene al cono di A,B,
+ * Q a quello di P e B. Sul settore non piatto i determinanti delle
+ * coppie consecutive hanno lo stesso segno; dunque P divide A,Q.
+ * Per raggi collineari P è nella direzione di A o B e Q in quella di
+ * P o B: l'additività risultante resta valida. */
+static int ck_ga_nested(CkGaProblem *q, int outer, int inner, CkGaRow *r) {
+    const CkGaRow *a = &q->hypothesis[outer], *b = &q->hypothesis[inner];
+    if (a->kind != CK_GA_CONE || b->kind != CK_GA_CONE || a->p[2] != b->p[2]) return 0;
+    for (int i = 1; i <= 3; i += 2) {
+        int shared = a->p[i];
+        if ((b->p[1] != shared || b->p[3] != a->p[0]) &&
+            (b->p[3] != shared || b->p[1] != a->p[0])) continue;
+        for (int j = 0; j <= CK_GEO_ANGLES; j++) r->coef[j] = ck_num_int(0);
+        return ck_ga_split(q, r, a->p[4-i], a->p[2], b->p[0], a->p[0]);
+    }
+    return 0;
+}
+
+/* Verifica tante combinazioni quante sono le tesi. Un certificato
+ * terminato o di budget esaurito non completa la dimostrazione. */
+static CkAnswer ck_geometry_incidence_angles(const char **text, const char **why, long long steps,
+                                            const CkExpected *expected) {
+    ck_begin(*text, steps);
+    CkLaWork work = {(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkGaProblem q = {0};
+    char *source = NULL;
+    CkGaRow derived[CK_GEO_ATOMS];
+    long long count;
+    int verified = 0;
+    if (!ck_word("certificate") || !ck_word("geometry-incidence-angles") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() ||
+        !(source = ck_la_source_text(&work)) || !ck_ga_source(&work, source, &q) ||
+        !ck_word("result") || !ck_word("true") || !ck_tr_line() ||
+        !ck_word("derived") || !ck_tr_ll(&count, 0, CK_GEO_ATOMS) || !ck_tr_line()) goto done;
+    for (int i = 0; i < count; i++) {
+        long long outer, inner;
+        if (!ck_la_spend(&work, 1) || !ck_word("nested") ||
+            !ck_tr_ll(&outer, 0, q.hypotheses-1) || !ck_tr_ll(&inner, 0, q.hypotheses-1) ||
+            outer == inner || !ck_tr_line() || !ck_ga_nested(&q, (int)outer, (int)inner, &derived[i])) goto done;
+    }
+    for (int c = 0; c < q.claims; c++) {
+        CkNum sum[CK_GEO_ANGLES + 1];
+        for (int i = 0; i <= CK_GEO_ANGLES; i++) sum[i] = ck_num_int(0);
+        if (!ck_word("combine")) goto done;
+        for (int h = 0; h < q.hypotheses + count; h++) {
+            if (!ck_la_spend(&work, 1)) goto done;
+            CkNum weight = ck_read_rational();
+            if (ck_status != CK_ACCEPTED) goto done;
+            if (ck_num_is_zero(weight)) continue;
+            const CkGaRow *row = h < q.hypotheses ? &q.hypothesis[h] : &derived[h - q.hypotheses];
+            for (int i = 0; i <= CK_GEO_ANGLES; i++) {
+                if (!ck_la_spend(&work, 1)) goto done;
+                sum[i] = ck_num_add(sum[i], ck_num_mul(weight, row->coef[i]));
+            }
+        }
+        if (!ck_tr_line()) goto done;
+        for (int i = 0; i <= CK_GEO_ANGLES; i++)
+            if (!ck_num_same(sum[i], q.claim[c].coef[i])) goto done;
+    }
+    verified = ck_status == CK_ACCEPTED && ck_word("end") && ck_tr_line();
+    if (verified) ck_expect_theorem(expected, source, "true");
+done:
+    if (!verified && ck_status == CK_ACCEPTED) ck_reject("the angle incidence combination does not prove the original claim");
+    free(source);
+    *text = ck_cursor;
+    *why = ck_reason;
+    CkAnswer status = ck_status;
+    ck_finish();
+    return status;
+}
+
 /* Controlla il teorema richiesto se il chiamante lo specifica. Le prove
  * interne dei figli mantengono il proprio contratto: l'aspettativa si
  * applica soltanto alla conclusione esterna. */
@@ -111935,6 +112216,8 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start,"certificate boolean-cover",25) && isspace((unsigned char)start[25])) return ck_boolean_cover(text,why,steps,expected);
     if (!strncmp(start,"certificate fourier-bilinear",28) && isspace((unsigned char)start[28])) return ck_bf_check(text,why,steps,expected);
     if (!strncmp(start,"certificate floor-cells",23) && isspace((unsigned char)start[23])) return ck_floor_cells(text,why,steps,expected);
+    if (!strncmp(start,"certificate geometry-incidence-angles",37) && isspace((unsigned char)start[37]))
+        return ck_geometry_incidence_angles(text,why,steps,expected);
     if (!strncmp(start,"certificate integral-power-test",31) && isspace((unsigned char)start[31])) return ck_integral_power_test(text,why,steps,expected);
     if (!strncmp(start,"certificate power-integral",26) && isspace((unsigned char)start[26])) return ck_power_integral(text,why,steps,expected);
     if (!strncmp(start,"certificate parameter-power-log-limit",sizeof "certificate parameter-power-log-limit"-1) &&

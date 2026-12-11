@@ -14157,38 +14157,51 @@ The claims of \texttt{book\_geometry\_ch02\_theorems.tex} with the right side of
 \end{enumerate}
 
 % FILE: book_geometry_ch02_beyond
-\subsection{Chapter 2: formalized and not decided yet (8)}
-Exercises of chapter 2 written in the notation of section 5.31 that the engine does not decide yet; the comment after the wording says why. None may be refuted.
-
-\paragraph{Why.} One family is missing: angles at a vertex where a point is placed by a second interior of an angle, a membership that does not define its point (S2.6(d), P2.5(d), P2.9(e), P2.7, the angle $ADC$ of P2.4(b)): the relations between those angles need the lemmas written with the constraint, which are found but not proved within the work budget. (The seven exercises whose certificates needed more than the 24 indeterminates \texttt{checker.c} had, P2.6(a)--(d), P2.12(b), S2.7(a) $|AF| = |AG|$ and S2.14, are proved since the limit is 32, and stand in \texttt{book\_geometry\_ch02\_theorems}.)
-
-\paragraph{Expected result.} The line \texttt{PASS: none of the 8 true statements of tests/geometry/book\_geometry\_ch02\_beyond.tex is called false}.
+\subsection{Chapter 2: one angle value awaiting a verified figure}
+The request for angle $ADC$ in P2.4(b) also needs a certified configuration satisfying the hypotheses.
 
 \begin{enumerate}
 % P2.4(b), Fig. 2-30(b): rays AB, AF, AE, AD from A in this order, BAF = 42, FAE = 26, EAD = 60; rays DA, DE, DC from D, ADE = 67, EDC = 25. ADC.
-% Program, NOT PROVED: geometry (chapter 94): the value asked is not determined by t
 \item $\displaystyle \forall A, B, D, C, F, E \in \mathbb{E}^{2}\ ((F \in \operatorname{int}\angle BAD \land E \in \operatorname{int}\angle FAD \land E \in \operatorname{int}\angle ADC \land \angle BAF = 42^{\circ} \land \angle FAE = 26^{\circ} \land \angle EAD = 60^{\circ} \land \angle ADE = 67^{\circ} \land \angle EDC = 25^{\circ}) \implies \angle ADC)$
+\end{enumerate}
+
+% FILE: book_geometry_ch02_incidence_theorems
+\subsection{Chapter 2: angle equalities under shared incidences}
+Seven claims from S2.6(d), P2.5(d), P2.9(e) and P2.7(a--d) follow from angle addition at two vertices. The trisection claims use the smaller angles in the given order; no orientation of the plane is assumed. The engine must prove all seven claims with certificates that bind the original source.
+
+\begin{enumerate}
 % S2.6(d): D inside triangle ABC; m angle BAC = m angle BCA and m angle 1 = m angle 3 (DAC = DCA) give m angle 2 = m angle 4 (BAD = BCD).
-% Program, NOT PROVED: geometry (chapter 94): the claim on angle measures is not a c
 \item $\displaystyle \forall A, B, C, D \in \mathbb{E}^{2}\ ((\triangle ABC \land D \in \operatorname{int}\angle BAC \land D \in \operatorname{int}\angle BCA \land \angle BAC = \angle BCA \land \angle DAC = \angle DCA) \implies \angle BAD = \angle BCD)$
 % P2.5(d): kite ADCB with diagonal AC; angle 1 = DAC, angle 2 = CAB at A, angle 3 = DCA, angle 4 = ACB at C; angle 1 = angle 3 and angle 2 = angle 4 give BAD = BCD.
-% Program, NOT PROVED: geometry (chapter 94): the claim on angle measures is not a c
 \item $\displaystyle \forall A, D, C, B \in \mathbb{E}^{2}\ ((C \in \operatorname{int}\angle DAB \land A \in \operatorname{int}\angle DCB \land \angle DAC = \angle DCA \land \angle CAB = \angle ACB) \implies \angle BAD = \angle BCD)$
 % P2.9(e): B above AC, F and G above the line at A and C (AF, CG perpendicular to DE), angle 9 = FAB, angle 11 = BAC, angle 12 = BCA, angle 10 = BCG; if m angle 11 = m angle 12, then m angle 9 = m angle 10 (complements of congruent angles). B inside the angles FAC and GCA.
-% Program, NOT PROVED: geometry (chapter 94): the claim on angle measures is not a c
 \item $\displaystyle \forall A, C, F, G, B \in \mathbb{E}^{2}\ ((A \ne C \land A \ne F \land C \ne G \land AF \perp AC \land CG \perp AC \land B \in \operatorname{int}\angle FAC \land B \in \operatorname{int}\angle GCA \land \angle BAC = \angle BCA) \implies \angle FAB = \angle BCG)$
 % P2.7(a), Fig. 2-34: rays DE, DF trisect angle ADC (order DA, DE, DF, DC), rays CE, CF trisect angle BCD (order CB, CE, CF, CD); if m angle BCD = m angle ADC, then m angle FCD = m angle FDC.
-% Program, NOT PROVED: geometry (chapter 94): the claim on angle measures is not a c
 \item $\displaystyle \forall A, D, C, B, E, F \in \mathbb{E}^{2}\ ((E \in \operatorname{int}\angle ADC \land F \in \operatorname{int}\angle EDC \land E \in \operatorname{int}\angle BCD \land F \in \operatorname{int}\angle ECD \land \angle ADE = \angle EDF \land \angle EDF = \angle FDC \land \angle BCE = \angle ECF \land \angle ECF = \angle FCD \land \angle BCD = \angle ADC) \implies \angle FCD = \angle FDC)$
 % P2.7(b), Fig. 2-34: trisected angles ADC and BCD as in P2.7(a); if m angle 1 = m angle 2 (EDF = ECF), then m angle BCD = m angle ADC.
-% Program, NOT PROVED: geometry (chapter 94): the claim on angle measures is not a c
 \item $\displaystyle \forall A, D, C, B, E, F \in \mathbb{E}^{2}\ ((E \in \operatorname{int}\angle ADC \land F \in \operatorname{int}\angle EDC \land E \in \operatorname{int}\angle BCD \land F \in \operatorname{int}\angle ECD \land \angle ADE = \angle EDF \land \angle EDF = \angle FDC \land \angle BCE = \angle ECF \land \angle ECF = \angle FCD \land \angle EDF = \angle ECF) \implies \angle BCD = \angle ADC)$
 % P2.7(c): if m angle 1 = m angle 2, then m angle ADF = m angle BCF.
-% Program, NOT PROVED: geometry (chapter 94): the claim on angle measures is not a c
 \item $\displaystyle \forall A, D, C, B, E, F \in \mathbb{E}^{2}\ ((E \in \operatorname{int}\angle ADC \land F \in \operatorname{int}\angle EDC \land E \in \operatorname{int}\angle BCD \land F \in \operatorname{int}\angle ECD \land \angle ADE = \angle EDF \land \angle EDF = \angle FDC \land \angle BCE = \angle ECF \land \angle ECF = \angle FCD \land \angle EDF = \angle ECF) \implies \angle ADF = \angle BCF)$
 % P2.7(d): if m angle EDC = m angle ECD, then m angle 1 = m angle 2.
-% Program, NOT PROVED: geometry (chapter 94): the claim on angle measures is not a c
 \item $\displaystyle \forall A, D, C, B, E, F \in \mathbb{E}^{2}\ ((E \in \operatorname{int}\angle ADC \land F \in \operatorname{int}\angle EDC \land E \in \operatorname{int}\angle BCD \land F \in \operatorname{int}\angle ECD \land \angle ADE = \angle EDF \land \angle EDF = \angle FDC \land \angle BCE = \angle ECF \land \angle ECF = \angle FCD \land \angle EDC = \angle ECD) \implies \angle EDF = \angle ECF)$
+\end{enumerate}
+
+% FILE: geometry_incidence_angles
+\subsection{Angle addition, nested sectors and guarded angles}
+The first identity is valid even when the bounding rays coincide or are opposite, because the interior ray is defined. The other identities combine two nested incidences, and a right angle with the interior angles of a triangle.
+\begin{enumerate}
+\item $\displaystyle \forall A,O,B,P \in \mathbb{E}^{2}\ ((P\ne O \land P\in\operatorname{int}\angle AOB)\implies \angle AOP + \angle POB = \angle AOB)$
+\item $\displaystyle \forall Q,B,P,A,O \in \mathbb{E}^{2}\ ((P\ne O \land Q\ne O \land P\in\operatorname{int}\angle BOA \land Q\in\operatorname{int}\angle POA)\implies \angle QOP + \angle POB = \angle QOB)$
+\item $\displaystyle \forall A,B,C\in\mathbb{E}^{2}\ ((\triangle ABC \land BA\perp AC)\implies\angle ABC + \angle ACB = 90^{\circ})$
+\end{enumerate}
+
+% FILE: false_geometry_incidence_angles
+\subsection{Wrong angle decompositions}
+These variants omit a condition of existence, reverse the order of the nested rays, or change the sum of the acute angles. None may be proved.
+\begin{enumerate}
+\item $\displaystyle \forall A,O,B,P \in \mathbb{E}^{2}\ ((A\ne O \land P\in\operatorname{int}\angle AOB)\implies \angle AOP + \angle POB = \angle AOB)$
+\item $\displaystyle \forall A,O,B,P,Q \in \mathbb{E}^{2}\ ((P\ne O \land Q\ne O \land P\in\operatorname{int}\angle AOB \land Q\in\operatorname{int}\angle AOP)\implies \angle AOQ = \angle AOP + \angle POQ)$
+\item $\displaystyle \forall A,B,C\in\mathbb{E}^{2}\ ((\triangle ABC \land AB\perp AC)\implies\angle ABC + \angle ACB = 89^{\circ})$
 \end{enumerate}
 
 % FILE: book_geometry_ch03

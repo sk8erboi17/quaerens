@@ -1044,7 +1044,8 @@
  *   94. Geometria: le misure degli angoli (94a le forme lineari, 94b gli
  *       angoli della figura e la ricerca delle relazioni, anche nei campioni
  *       numerici, 94c la loro dimostrazione, 94d la combinazione e la mira,
- *       94e le richieste, 94f gli angoli uguali o supplementari dai coseni)
+ *       94e le richieste, 94f gli angoli uguali o supplementari dai coseni,
+ *       94g le combinazioni esatte delle incidenze della sorgente)
  *   96. Geometria: il testimone di una figura (96a le condizioni delle
  *       ipotesi, 96b il campione esatto, 96c la ricerca numerica, 96d la
  *       scatola e il blocco del certificato); sta prima di 95, che lo usa
@@ -212748,6 +212749,11 @@ static void gm_put_proof(const GmModel *m, const GmProof *p, const char *what) {
  *      loro), che i campioni numerici di 93g, in cui le uguaglianze tra le
  *      lunghezze valgono, fanno trovare a 94b.
  *
+ * 94g. LE INCIDENZE ESATTE. Nel frammento di somme di misure, una
+ *      combinazione può usare direttamente addizione nel cono, angoli
+ *      retti e somma nel triangolo, anche con più vincoli sullo stesso
+ *      punto. Il checker rilegge l'enunciato e rimoltiplica le righe.
+ *
  * Solo nel piano: nello spazio il seno di un angolo è la norma di un
  * prodotto vettoriale, e il verso dei \kappa_i non si confronta.
  */
@@ -213328,6 +213334,197 @@ static int gm_combination(Frac (*row)[GM_COLUMNS], int rows, const Frac *target,
     for (int k = 0; k < GM_COLUMNS; k++) if (!frac_is_zero(rest[k])) return 0;
     for (int k = 0; k < rows; k++) lambda[k] = used[k];
     return !failure;
+}
+
+/* Somma alla riga una misura definita secondo le ipotesi. La tabella
+ * condivisa con 94a conserva gli indici tra tutte le righe. */
+static int gm_incidence_angle(GmLinear *row, const unsigned char *distinct, int a, int o, int b, int weight) {
+    if (!distinct[a * GEO_POINTS + o] || !distinct[b * GEO_POINTS + o]) return 0;
+    int i = gm_angle_index(a, o, b);
+    if (i < 0) return 0;
+    row->angle[i] = frac_add(row->angle[i], frac_int(weight));
+    return !failure;
+}
+
+/* Somma le due parti e sottrae l'angolo intero in una riga di addizione. */
+static int gm_incidence_split(GmLinear *row, const unsigned char *distinct, int a, int o, int b, int p) {
+    return gm_incidence_angle(row, distinct, a, o, p, 1) &&
+           gm_incidence_angle(row, distinct, p, o, b, 1) &&
+           gm_incidence_angle(row, distinct, a, o, b, -1);
+}
+
+/* Ritorna 1 per una somma di angoli definiti e interi in gradi, anche
+ * con segno. Lo zero semplice è ammesso perché vale zero anche in radianti. */
+static int gm_incidence_sum(const GeoNode *n, const unsigned char *distinct, GmLinear *row, int sign) {
+    if (!n || !qa_work(1)) return 0;
+    switch (n->kind) {
+    case GN_ADD: case GN_SUB:
+        return gm_incidence_sum(n->a, distinct, row, sign) &&
+               gm_incidence_sum(n->b, distinct, row, n->kind == GN_ADD ? sign : -sign);
+    case GN_NEG:
+        return gm_incidence_sum(n->a, distinct, row, -sign);
+    case GN_NUMBER:
+        return frac_is_zero(n->value);
+    case GN_DEGREES:
+        if (n->a->kind != GN_NUMBER || !frac_is_int(n->a->value)) return 0;
+        row->constant = frac_add(row->constant, frac_mul(frac_int(sign), n->a->value));
+        return !failure;
+    case GN_ANGLE:
+        return gm_incidence_angle(row, distinct, n->p[0], n->p[1], n->p[2], sign);
+    default:
+        return 0;
+    }
+}
+
+/* Costruisce la riga dell'ipotesi o della tesi n. Le appartenenze usano
+ * P-O = s(A-O)+t(B-O), s,t>0: se i tre vettori sono non nulli, la
+ * semiretta OP divide l'angolo non orientato tra OA e OB. Nel caso
+ * collineare gli angoli delle due parti sono entrambi nulli o uno è
+ * piatto. Non si presume P distinto da O dal solo vincolo di appartenenza. */
+static int gm_incidence_row(const GeoNode *n, const unsigned char *distinct, int hypothesis, Frac *row) {
+    GmLinear form = {0};
+    for (int i = 0; i < GM_ANGLES; i++) form.angle[i] = frac_int(0);
+    for (int i = 0; i < GEO_LETTERS; i++) form.letter[i] = frac_int(0);
+    form.constant = frac_int(0);
+    const int *p = n->p;
+    if (n->kind == GN_EQ && !n->a->vector) {
+        if (!gm_incidence_sum(n->a, distinct, &form, 1) || !gm_incidence_sum(n->b, distinct, &form, -1)) return 0;
+    } else if (!hypothesis) return 0;
+    else if (n->kind == GN_IN_ANGLE && n->a->kind == GN_POINT) {
+        int q = n->a->p[0];
+        if (distinct[q * GEO_POINTS + p[1]] &&
+            !gm_incidence_split(&form, distinct, p[0], p[1], p[2], q)) return 0;
+    } else if (n->kind == GN_TRIANGLE) {
+        for (int i = 0; i < 3; i++)
+            if (!gm_incidence_angle(&form, distinct, p[(i+1)%3], p[i], p[(i+2)%3], 1)) return 0;
+        form.constant = frac_int(-180);
+    } else if (n->kind == GN_PERP) {
+        for (int i = 0; i < 2; i++)
+            for (int j = 2; j < 4; j++)
+                if (p[i] == p[j]) {
+                    if (!gm_incidence_angle(&form, distinct, p[1-i], p[i], p[5-j], 1)) return 0;
+                    form.constant = frac_int(-90);
+                }
+    } else if (n->kind != GN_NE || n->a->kind != GN_POINT || n->b->kind != GN_POINT) return 0;
+    gm_linear_vector(&form, row);
+    return !failure;
+}
+
+/* Combina due incidenze annidate allo stesso vertice. Se P è tra A e B
+ * e Q è tra P e B, P è tra A e Q. Basta sostituire la combinazione
+ * positiva di P e B nella stessa porzione angolare, che è ordinata
+ * tra le due semirette estreme. Nei casi collineari restano solo i
+ * due versi e vale la stessa addizione, con angoli nulli o piatti. */
+static int gm_incidence_nested(const GeoNode *outer, const GeoNode *inner, const unsigned char *distinct, Frac *row) {
+    if (outer->kind != GN_IN_ANGLE || inner->kind != GN_IN_ANGLE ||
+        outer->p[1] != inner->p[1] || outer->a->kind != GN_POINT || inner->a->kind != GN_POINT) return 0;
+    int vertex = outer->p[1], p = outer->a->p[0], q = inner->a->p[0], edge;
+    if (inner->p[0] == p) edge = inner->p[2];
+    else if (inner->p[2] == p) edge = inner->p[0];
+    else return 0;
+    int far;
+    if (outer->p[0] == edge) far = outer->p[2];
+    else if (outer->p[2] == edge) far = outer->p[0];
+    else return 0;
+    GmLinear form = {0};
+    for (int i = 0; i < GM_ANGLES; i++) form.angle[i] = frac_int(0);
+    for (int i = 0; i < GEO_LETTERS; i++) form.letter[i] = frac_int(0);
+    form.constant = frac_int(0);
+    if (!gm_incidence_split(&form, distinct, far, vertex, q, p)) return 0;
+    gm_linear_vector(&form, row);
+    return !failure;
+}
+
+/* 94g. Cerca combinazioni sulle ipotesi originali, prima dei modelli
+ * polinomiali. Una tesi deve avere tutti i lati distinti per ipotesi.
+ * La via non conclude sulle richieste, che richiedono anche un testimone. */
+static int gm_incidence_prove(const char *source, const GeoStatement *s, Verdict *verdict) {
+    if (s->dimension != 2 || s->letter_count || !s->hypothesis_count || !s->claim_count) return 0;
+    for (int i = 0; i < s->point_count; i++)
+        if (s->point_name[i][1]) return 0;
+    unsigned char distinct[GEO_POINTS * GEO_POINTS] = {0};
+    for (int i = 0; i < s->hypothesis_count; i++) {
+        const GeoNode *n = s->hypothesis[i];
+        if (!qa_work(1)) return 0;
+        int pair[32][2], count = gm_needs(n, pair, 0, 32);
+        if (n->kind == GN_TRIANGLE)
+            for (int j = 0; j < 3; j++) { pair[count][0] = n->p[j]; pair[count++][1] = n->p[(j+1)%3]; }
+        if (n->kind == GN_NE && n->a->kind == GN_POINT && n->b->kind == GN_POINT) {
+            pair[count][0] = n->a->p[0]; pair[count++][1] = n->b->p[0];
+        }
+        for (int j = 0; j < count; j++) {
+            if (pair[j][0] == pair[j][1]) return 0;
+            distinct[pair[j][0] * GEO_POINTS + pair[j][1]] = 1;
+            distinct[pair[j][1] * GEO_POINTS + pair[j][0]] = 1;
+        }
+    }
+    /* La combinazione usa l'ordine delle ipotesi rilette dal checker;
+     * una riga di sola esistenza è zero e non ha bisogno di un peso. */
+    gm_angle_count = 0;
+    Frac row[GM_ATOMS_ROWS][GM_COLUMNS], weights[GEO_ATOMS][GM_ATOMS_ROWS];
+    int nested[GM_RELATIONS][2], nested_count = 0, rows = s->hypothesis_count;
+    for (int h = 0; h < s->hypothesis_count; h++)
+        if (!gm_incidence_row(s->hypothesis[h], distinct, 1, row[h])) return 0;
+    for (int h = 0; h < s->hypothesis_count && nested_count < GM_RELATIONS; h++) {
+        if (s->hypothesis[h]->kind != GN_IN_ANGLE) continue;
+        for (int j = 0; j < s->hypothesis_count && nested_count < GM_RELATIONS; j++) {
+            if (h == j || s->hypothesis[j]->kind != GN_IN_ANGLE) continue;
+            if (!qa_work(1)) return 0;
+            int saved_angles = gm_angle_count;
+            if (!gm_incidence_nested(s->hypothesis[h], s->hypothesis[j], distinct, row[rows])) {
+                if (failure) return 0;
+                gm_angle_count = saved_angles;
+                continue;
+            }
+            nested[nested_count][0] = h;
+            nested[nested_count++][1] = j;
+            rows++;
+        }
+    }
+    for (int c = 0; c < s->claim_count; c++) {
+        Frac target[GM_COLUMNS];
+        if (!gm_incidence_row(s->claim[c], distinct, 0, target) ||
+            !qa_work((unsigned long long)rows * (gm_angle_count + 1) * (gm_angle_count + rows + 2)) ||
+            !gm_combination(row, rows, target, weights[c])) return 0;
+    }
+    certificate_length = certificate_broken = 0;
+    cert_add("certificate geometry-incidence-angles\nversion 1\nsource %zu ", strlen(source));
+    for (const unsigned char *p = (const unsigned char *)source; *p; p++) cert_add("%02x", (unsigned)*p);
+    cert_add("\nresult true\nderived %d\n", nested_count);
+    for (int i = 0; i < nested_count; i++) cert_add("nested %d %d\n", nested[i][0], nested[i][1]);
+    for (int c = 0; c < s->claim_count; c++) {
+        cert_add("combine");
+        for (int h = 0; h < rows; h++) {
+            cert_add(" ");
+            cert_frac(weights[c][h]);
+        }
+        cert_add("\n");
+    }
+    cert_add("end\n");
+    if (certificate_broken || failure) return 0;
+    const char *at = certificate_text, *why = NULL;
+    CkExpected expected = {source, "true"};
+    if (ck_check_request(&at, &why, checker_steps(), &expected) != CK_ACCEPTED) return 0;
+    proof_reset();
+    proof_add("Express each angle equality as a row in the angle measures. The interior rays split their angles into adjacent parts. Perpendicular rays form right angles and the interior angles of a triangle sum to $180^{\\circ}$.\n\n");
+    for (int i = 0; i < nested_count; i++)
+        proof_add("Row %d comes from the nested interior rays of hypotheses %d and %d.\n\n",
+                  s->hypothesis_count + i + 1, nested[i][0] + 1, nested[i][1] + 1);
+    for (int c = 0; c < s->claim_count; c++) {
+        proof_add("Claim %d is the sum of rows ", c + 1);
+        int first = 1;
+        for (int h = 0; h < rows; h++) {
+            if (frac_is_zero(weights[c][h])) continue;
+            proof_add("%s%d with weight $", first ? "" : ", ", h + 1);
+            put_frac(weights[c][h]);
+            proof_add("$");
+            first = 0;
+        }
+        proof_add("%s.\n\n", first ? "with zero weights" : "");
+    }
+    *verdict = (Verdict){.outcome=PROVED, .method="by exact combinations of angular incidences",
+                         .proof=proof_text, .certificate=certificate_text};
+    return 1;
 }
 
 /* 94d. LA MIRA. Le relazioni candidate di 94b sono spesso una dozzina, e
@@ -214878,7 +215075,7 @@ static int prove_geometry(const char *formula, Verdict *verdict) {
         return 1;
     }
     if (statement.request) *verdict = gm_request(formula, &statement);
-    else {
+    else if (!gm_incidence_prove(formula, &statement, verdict)) {
         GmClaims claims;
         claims.count = statement.claim_count;
         for (int c = 0; c < claims.count; c++) claims.claim[c] = statement.claim[c];

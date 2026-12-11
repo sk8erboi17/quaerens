@@ -623,6 +623,7 @@
  *       24e.8 test_book_geometry_ch02
  *       24e.9 test_geometry_vacuous_requests
  *       24e.10 test_book_geometry_ch03
+ *       24e.11 test_geometry_incidence_angles
  *   24f. L'analisi di Fourier
  *       24f.1 test_fourier_coefficients
  *       24f.1a test_fourier_bilinear
@@ -792,6 +793,7 @@
  *       25.261 test_half_angle_window_certificates
  *       25.82 test_geometry_witness_certificates
  *       25.83 test_geometry_cosine_certificates
+ *       25.83a test_geometry_incidence_certificates
  *       25.84 test_galois_certificates
  *       25.180 test_interval_hull_certificates
  *       25.180a test_induced_widening_certificates
@@ -52864,6 +52866,39 @@ static int test_book_geometry_ch03(void) {
     passed = check_none_proved("tests/geometry/book_geometry_ch03_theorems_false.tex") && passed;
     passed = check_none_refuted("tests/geometry/book_geometry_ch03_beyond.tex") && passed;
     return passed ? 0 : 1;
+}
+
+/* 24e.11. Le tesi del libro e quelle sintetiche devono arrivare al
+ * certificato legato alla sorgente. Il caso piatto rende indispensabile
+ * il controllo di esistenza della semiretta interna. */
+static int test_geometry_incidence_angles(void) {
+    const char *blocks[] = {"tests/geometry/book_geometry_ch02_incidence_theorems.tex",
+                            "tests/geometry/geometry_incidence_angles.tex"};
+    int passed = 1, total = 0;
+    engine_init();
+    for (size_t block = 0; block < sizeof blocks / sizeof *blocks; block++) {
+        char *data = read_domain_file(blocks[block]);
+        const char *at = data, *item, *end;
+        while (data && next_item(&at, &item, &end)) {
+            Item input;
+            if (read_item(item, end, &input)) { passed = 0; continue; }
+            char *source = notation_copy(input.formula);
+            if (!source) { passed = 0; continue; }
+            Verdict verdict = prove_item(item, end);
+            const char *certificate = verdict.certificate, *why = NULL;
+            CkExpected expected = {source, "true"};
+            const char *family = "certificate geometry-incidence-angles\n";
+            int ok = verdict.outcome == PROVED && verdict.proof && certificate &&
+                     !strncmp(certificate, family, strlen(family)) &&
+                     ck_check_request(&certificate, &why, 0, &expected) == CK_ACCEPTED;
+            if (!ok) printf("FAIL: geometry incidence statement %d: %s\n", total+1, why ? why : "missing source-bound proof");
+            free(source);
+            passed &= ok;
+            total++;
+        }
+        free(data);
+    }
+    return passed && total == 10 && check_none_proved("tests/geometry/false_geometry_incidence_angles.tex") ? 0 : 1;
 }
 
 /* =============================================================================
@@ -119663,6 +119698,46 @@ static int test_geometry_witness_certificates(void) {
         free(changed);
         free(text);
     }
+    return passed ? 0 : 1;
+}
+
+/* 25.83a. Regole geometriche ricostruite dalla sorgente: nessun peso, dominio,
+ * vertice, raggio o antecedente può essere cambiato nel certificato. */
+static int test_geometry_incidence_certificates(void) {
+    const char *family = "geometry-incidence-angles";
+    const char *split = "\\forall A,O,B,P\\in\\mathbb{E}^{2} ((P\\ne O\\land P\\in\\operatorname{int}\\angle AOB)\\implies\\angle AOP+\\angle POB=\\angle AOB)";
+    const char *unguarded = "\\forall A,O,B,P\\in\\mathbb{E}^{2} ((A\\ne O\\land P\\in\\operatorname{int}\\angle AOB)\\implies\\angle AOP+\\angle POB=\\angle AOB)";
+    const char *nested = "\\forall A,O,B,P,Q\\in\\mathbb{E}^{2} ((P\\ne O\\land Q\\ne O\\land P\\in\\operatorname{int}\\angle AOB\\land Q\\in\\operatorname{int}\\angle POB)\\implies\\angle AOQ=\\angle AOP+\\angle POQ)";
+    const char *wrong = "\\forall A,O,B,P,Q\\in\\mathbb{E}^{2} ((P\\ne O\\land Q\\ne O\\land P\\in\\operatorname{int}\\angle AOB\\land Q\\in\\operatorname{int}\\angle AOP)\\implies\\angle AOQ=\\angle AOP+\\angle POQ)";
+    const char *body = "result true\nderived 0\ncombine 0 1\n";
+    const char *nested_body = "result true\nderived 1\nnested 2 3\ncombine 0 0 0 0 -1\n";
+    const struct { const char *source, *fields; CkAnswer expected; } cases[] = {
+        {split, body, CK_ACCEPTED},
+        {unguarded, body, CK_REJECTED},
+        {split,"result true\nderived 0\ncombine 0 -1\n", CK_REJECTED},
+        {split,"result true\nderived 0\n", CK_REJECTED},
+        {split,"result false\nderived 0\ncombine 0 1\n", CK_REJECTED},
+        {nested, nested_body, CK_ACCEPTED},
+        {wrong, nested_body, CK_REJECTED},
+        {nested,"result true\nderived 1\nnested 3 2\ncombine 0 0 0 0 -1\n", CK_REJECTED},
+        {nested,"result true\nderived 1\nnested 2 2\ncombine 0 0 0 0 -1\n", CK_REJECTED},
+        {nested,"result true\nderived 0\ncombine 0 0 0 0\n", CK_REJECTED}
+    };
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        CkExpected request = {cases[i].source, "true"};
+        CkAnswer got = source_answer_fixture(family, cases[i].source, cases[i].fields, NULL, &request, 0);
+        if (got != cases[i].expected) {
+            printf("FAIL: geometry incidence certificate %zu was %s\n", i+1, answer_name(got));
+            passed = 0;
+        }
+    }
+    CkExpected request = {split, "true"};
+    passed &= source_answer_fixture(family, split, body, NULL, &request, 1) == CK_UNSUPPORTED;
+    request.source = unguarded;
+    passed &= source_answer_fixture(family, split, body, NULL, &request, 0) == CK_REJECTED;
+    request = (CkExpected){split, "false"};
+    passed &= source_answer_fixture(family, split, body, NULL, &request, 0) == CK_REJECTED;
     return passed ? 0 : 1;
 }
 
@@ -230995,6 +231070,7 @@ static const Test tests[] = {
     {"checker/test_witness_certificates", CHECKER_ONLY, IN_CHECKER(test_witness_certificates)},
     {"checker/test_quotient_certificates", CHECKER_ONLY, IN_CHECKER(test_quotient_certificates)},
     {"checker/test_geometry_witness_certificates", CHECKER_ONLY, IN_CHECKER(test_geometry_witness_certificates)},
+    {"checker/test_geometry_incidence_certificates", CHECKER_ONLY, IN_CHECKER(test_geometry_incidence_certificates)},
     {"checker/test_geometry_cosine_certificates", CHECKER_ONLY, IN_CHECKER(test_geometry_cosine_certificates)},
     {"checker/test_normal_product_certificates", CHECKER_ONLY, IN_CHECKER(test_normal_product_certificates)},
     {"checker/test_witness_chain_certificates", CHECKER_ONLY, IN_CHECKER(test_witness_chain_certificates)},
@@ -231245,6 +231321,7 @@ static const Test tests[] = {
     {"geometry/test_geometry_measure_families", WITH_ENGINE, IN_ENGINE(test_geometry_measure_families)},
     {"geometry/test_book_geometry_ch02", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch02)},
     {"geometry/test_geometry_vacuous_requests", WITH_ENGINE, IN_ENGINE(test_geometry_vacuous_requests)},
+    {"geometry/test_geometry_incidence_angles", WITH_ENGINE, IN_ENGINE(test_geometry_incidence_angles)},
     {"geometry/test_book_geometry_ch03", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch03)},
     {"fourier/test_fourier_coefficients", WITH_ENGINE, IN_ENGINE(test_fourier_coefficients)},
     {"fourier/test_fourier_bilinear", WITH_ENGINE, IN_ENGINE(test_fourier_bilinear)},

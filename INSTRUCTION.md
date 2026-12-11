@@ -8779,6 +8779,21 @@ its own parameters, with their signs: the point is `s A + t B` with
   the relations that the claim or the request needs are proved. The claims
   and the requests on angle measures are linear combinations of the
   hypotheses and of these relations.
+- A planar implication about sums of angle measures also has a direct
+  incidence proof (94g). Its antecedent may contain angle equalities,
+  distinct points, triangles, perpendicular lines and interior-angle
+  memberships. The direct fragment uses a parenthesized implication,
+  plain capital-letter point names and sums or differences with integer
+  degree constants. The `geometry-incidence-angles` checker rereads the
+  original LaTeX.
+  An interior ray splits the smaller angle into two angles. If `P`
+  is inside `AOB` and `Q` is inside `POB`, the ray `OP` also splits
+  `AOQ`. The two incidence premises are identified in the certificate.
+  The checker verifies that each angle used is defined, also when the
+  boundary rays coincide or are opposite. Perpendicular lines with a
+  shared vertex supply a right angle, and a triangle supplies its
+  interior angle sum. The checker recomputes these rows and verifies
+  a rational linear combination for every conclusion.
 - A false statement is refuted by an exact counterexample: rational
   coordinates where every hypothesis holds and the claim fails, the roots
   computed in `\mathbb{Q}(\sqrt{p_{1}}, \ldots, \sqrt{p_{k}})`.
@@ -8824,7 +8839,7 @@ A hypothesis `|AB| = c` with `c` a positive number also says `A \ne B`; a
 pair of points that a claim needs distinct (`|BC|` in a denominator) is
 proved distinct first, and then used as such.
 
-Every verdict `PROVED`, `FALSE` and `SOLVED` has a `geometry` certificate,
+Every other geometry verdict `PROVED`, `FALSE` and `SOLVED` has a `geometry` certificate,
 which `checker.c` (its chapter 59) checks by translating the statement into
 polynomials by itself and multiplying out each identity, or by recomputing
 the counterexample; the certificate of a `SOLVED` also carries the witness
@@ -8847,7 +8862,9 @@ The blocks `geometry_theorems`, `false_geometry_theorems`,
 its `_false` block) and `book_geometry_ch02` and `book_geometry_ch03` (each with its `_false`,
 `_theorems`, `_theorems_false` and `_beyond` blocks: chapters 1 to 3 of B.
 Rich, P. Schmidt, *Schaum's Outline of Geometry*) of `quaerens/tests/all.tex` use
-every construct.
+every construct. The direct angular incidence cases are in
+`book_geometry_ch02_incidence_theorems`, `geometry_incidence_angles`
+and `false_geometry_incidence_angles`.
 
 ### 5.47 Ordinary differential equations: solution sets, initial value problems, families
 
