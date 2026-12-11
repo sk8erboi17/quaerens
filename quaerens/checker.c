@@ -135,8 +135,12 @@
  * e confuta le pretese errate con permutazioni finite o un nucleo ciclico.
  * sylow-actions verifica Cauchy e le conclusioni di Sylow in ogni
  * gruppo dell'ordine dichiarato, per tutti i primi e le potenze legati.
+ * Per due primi distinti verifica anche la ciclicità se il minore non
+ * divide il maggiore meno uno.
  * Per prime-group la rotazione sulle p-uple di prodotto 1 dimostra
  * l'esistenza di un elemento di ordine p nel gruppo finito arbitrario.
+ * Per un ordine numerico prodotto di due primi distinti la versione 2
+ * verifica la ciclicità o un semidiretto non abeliano dello stesso ordine.
  * PermutationGroupOrder e PermutationMembership certificano l'ordine
  * e l'appartenenza al gruppo generato dalle permutazioni dichiarate.
  * La voce low-rank-unique di decompositions-v1 accerta o confuta
@@ -86082,7 +86086,12 @@ done:
  * Se N=p, l'omomorfismo [j] -> x^j è ben definito, iniettivo per l'ordine
  * di x, suriettivo per la finitezza con N=p.
  */
-typedef struct { CkLaSource *s; char group,element; int prime,finite,divides,exact; } CkPgPrime;
+/* Richiesta di ordine numerico. s è il lettore preso in prestito; group
+ * ed element sono i legamenti attivi, prime è il primo da controllare.
+ * finite, divides ed exact raccolgono la finitezza, una divisibilità
+ * per prime e l'ordine esatto, se dato. witness_order è diverso da zero
+ * solo per il controesempio, per cui ogni ipotesi va verificata. */
+typedef struct { CkLaSource *s; char group,element; int prime,finite,divides,exact,witness_order; } CkPgPrime;
 
 static int ck_pgt_letter(CkLaSource *s,char *v) {
     ck_la_space(s); if (!isalpha((unsigned char)*s->at)) return 0; *v=*s->at++; return 1;
@@ -86118,6 +86127,7 @@ static int ck_pgt_guard(CkPgPrime *q,int depth) {
                 if (!ck_pgt_card(q)) return 0;
             }
             if (value<1 || value>INT_MAX) return 0;
+            if (q->witness_order && (exact?q->witness_order!=value:q->witness_order%value!=0)) return 0;
             if (exact) {
                 if (q->exact && q->exact!=(int)value) return 0;
                 q->exact=(int)value; q->finite=1;
@@ -86182,27 +86192,72 @@ static int ck_pgt_disjunction(CkPgPrime *q,int depth,int *truth) {
     *truth=any; return 1;
 }
 
-static int ck_pgt_cyclic(CkPgPrime *q) {
+/* Legge il gruppo con modulo numerico e l'isomorfismo in qualunque
+ * verso, con ordine coerente con quello già provato o confutato. */
+static int ck_pgt_cyclic(CkPgPrime *q,int order) {
     CkLaSource *s=q->s; long long size;
-    return q->exact==q->prime && ck_pgt_name(s,q->group) && ck_la_expect(s,"\\cong") && ck_la_expect(s,"(") &&
+    int group_first=ck_pgt_name(s,q->group);
+    return q->exact==order && (!group_first || ck_la_expect(s,"\\cong")) && ck_la_expect(s,"(") &&
         ck_la_expect(s,"\\mathbb{Z}") && ck_la_expect(s,"_") &&
         (ck_la_take(s,"{")?(ck_la_bound_integer(s,&size,0,0) && ck_la_expect(s,"}")):ck_la_bound_integer(s,&size,0,1)) &&
-        size==q->prime && ck_la_expect(s,",") && ck_la_expect(s,"+") && ck_la_expect(s,")");
+        size==order && ck_la_expect(s,",") && ck_la_expect(s,"+") && ck_la_expect(s,")") &&
+        (group_first || (ck_la_expect(s,"\\cong") && ck_pgt_name(s,q->group)));
+}
+
+/* La versione 2 consegna p<q e il testimone se p divide q-1.
+ * Dai due conteggi di Sylow, n_q divide p ed è uno modulo q, e n_p
+ * divide q ed è uno modulo p. Se q non è uno modulo p sono entrambi
+ * uno. La normalità dei Sylow fa cadere il loro commutatore nella
+ * loro intersezione banale. Se (xy)^k=1 per generatori x e y,
+ * x^k=y^(-k) appartiene alla stessa intersezione: p e q dividono k.
+ *
+ * L'altro certificato dà r != 1 con r^p=1 modulo q. Sulle pq coppie
+ * dei due gruppi additivi l'azione i -> r^i è ben definita, inverte
+ * con r^(-i) e rispetta la somma. Il prodotto
+ * (a,i)(b,j)=(a+r^i b,i+j) è associativo per la legge d'azione,
+ * ha identità (0,0) e inverso (-r^(-i)a,-i). (0,1) e (1,0) non
+ * commutano, quindi questa interpretazione refuta la tesi ciclica.
+ * La sorgente deve ancora descrivere una tesi di ordine pq e, nel
+ * caso negativo, soddisfare tutte le ipotesi su quell'ordine. */
+static int ck_pgt_prime_pair(CkLaWork *w,int *p,int *order,int *counterexample) {
+    int q;
+    if (!ck_word("factors") || !ck_tr_int(p,2,INT_MAX) || !ck_tr_int(&q,2,INT_MAX) ||
+        !ck_tr_line() || *p>=q || q>INT_MAX/(*p) || !ck_la_prime(w,*p) || !ck_la_prime(w,q)) return 0;
+    *order=*p*q;
+    if (ck_word("paired-sylow")) return (q-1)%*p && ck_tr_line();
+    /* L'esponente positivo ha al più 31 bit e ogni bit richiede al
+     * più un prodotto e un quadrato modulare. */
+    int r;
+    if (!ck_word("semidirect") || !ck_tr_int(&r,2,q-1) || !ck_tr_line() ||
+        (q-1)%*p || !ck_la_spend(w,64)) return 0;
+    CkNum power=ck_modular_power(ck_num_int(r),ck_num_int(*p),ck_num_int(q));
+    if (ck_status!=CK_ACCEPTED || !ck_num_same(power,ck_num_int(1))) return 0;
+    *counterexample=1;
+    return 1;
 }
 
 static CkAnswer ck_prime_group(const char **text,const char **why,long long steps,const CkExpected *expected) {
     ck_begin(*text,steps); CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES}; char *source=NULL;
-    int p,ok=0;
-    if (!ck_word("certificate") || !ck_word("prime-group") || !ck_tr_line() || !ck_word("version") || !ck_word("1") ||
-        !ck_tr_line() || !(source=ck_la_source_text(&w)) || !ck_word("rotation-prime") || !ck_tr_int(&p,2,INT_MAX) ||
-        !ck_tr_line() || !ck_la_prime(&w,p) || !ck_word("conclusion")) goto done;
-    int cyclic=ck_word("power-bijection");
-    if ((!cyclic && !ck_word("element")) || !ck_tr_line()) goto done;
-    CkLaSource s={.at=source,.work=&w,.domain={'Z',0}}; CkPgPrime q={.s=&s,.prime=p};
+    int p,order=0,cyclic,version,counterexample=0,ok=0;
+    if (!ck_word("certificate") || !ck_word("prime-group") || !ck_tr_line() ||
+        !ck_word("version") || !ck_tr_int(&version,1,2) || !ck_tr_line() ||
+        !(source=ck_la_source_text(&w))) goto done;
+    if (version==2) {
+        if (!ck_pgt_prime_pair(&w,&p,&order,&counterexample)) goto done;
+        cyclic=1;
+    } else {
+        if (!ck_word("rotation-prime") || !ck_tr_int(&p,2,INT_MAX) || !ck_tr_line() ||
+            !ck_la_prime(&w,p) || !ck_word("conclusion")) goto done;
+        cyclic=ck_word("power-bijection");
+        order=p;
+        if ((!cyclic && !ck_word("element")) || !ck_tr_line()) goto done;
+    }
+    CkLaSource s={.at=source,.work=&w,.domain={'Z',0}};
+    CkPgPrime q={.s=&s,.prime=p,.witness_order=counterexample?order:0};
     if (!ck_la_expect(&s,"\\forall") || !ck_pgt_letter(&s,&q.group) || !ck_la_expect(&s,"\\in") ||
         !ck_la_expect(&s,"\\mathbf{Grp}") || !ck_la_expect(&s,"(") || !ck_pgt_guard(&q,0) || !q.finite || !q.divides ||
         !ck_la_expect(&s,"\\implies")) goto done;
-    if (cyclic) { if (!ck_pgt_cyclic(&q)) goto done; }
+    if (cyclic) { if (!ck_pgt_cyclic(&q,order)) goto done; }
     else {
         int value;
         if (!ck_la_expect(&s,"\\exists") || !ck_pgt_letter(&s,&q.element) || q.element==q.group || !ck_la_expect(&s,"\\in") ||
@@ -86210,9 +86265,11 @@ static CkAnswer ck_prime_group(const char **text,const char **why,long long step
     }
     if (!ck_la_expect(&s,")")) goto done;
     ck_la_space(&s); if (*s.at) goto done;
-    ck_expect_theorem(expected,source,"true"); ok=ck_word("claim") && ck_word("true") && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+    const char *truth=counterexample?"false":"true";
+    ck_expect_theorem(expected,source,truth);
+    ok=ck_word("claim") && ck_word(truth) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
 done:
-    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the cyclic action theorem does not establish this quantified group claim");
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the group action or the submitted prime product does not establish this quantified claim");
     free(source); *text=ck_cursor; *why=ck_reason; CkAnswer status=ck_status; ck_finish(); return status;
 }
 
@@ -86230,10 +86287,17 @@ done:
  * Q, il prodotto QP è un p-sottogruppo e quindi QP=Q=P. Le altre
  * orbite hanno cardinalità multipla di p. Queste deduzioni riguardano
  * ogni gruppo finito che soddisfa le ipotesi lette, non un catalogo. */
+/* s è preso in prestito. sorts registra i tipi dei legamenti e
+ * coprime le ipotesi p che non divide il cofattore. group, prime,
+ * power, rest indicano le lettere degli oggetti impiegati nei lemmi.
+ * finite, multiple, order_prime riassumono le ipotesi a un primo.
+ * Con other_prime, paired registra il prodotto esatto; smaller e
+ * excludes registrano per ciascun primo l'ordine stretto e la
+ * non divisibilità dell'altro primo meno uno. */
 typedef struct {
     CkLaSource *s;
-    char sorts[256],coprime[256],group,prime,power,rest;
-    int finite,multiple,order_prime;
+    char sorts[256],coprime[256],smaller[256],excludes[256],group,prime,other_prime,power,rest;
+    int finite,multiple,order_prime,paired;
 } CkSylowFamily;
 
 static int ck_pgf_variables(CkSylowFamily *q) {
@@ -86251,7 +86315,11 @@ static int ck_pgf_variables(CkSylowFamily *q) {
             type='N'; if (ck_la_take(s,"_")) { if (!ck_la_take(s,"{0}") && !ck_la_take(s,"0")) return 0; type='0'; }
         } else return 0;
         for (int c=1;c<256;c++) if (pending[c]) {
-            if (type=='P') { if (q->prime) return 0; q->prime=(char)c; }
+            if (type=='P') {
+                if (!q->prime) q->prime=(char)c;
+                else if (!q->other_prime) q->other_prime=(char)c;
+                else return 0;
+            }
             if (type=='G') { if (q->group) return 0; q->group=(char)c; }
             q->sorts[c]=type;
         }
@@ -86295,6 +86363,64 @@ static int ck_pgf_premise(CkSylowFamily *q,int depth) {
         }
     } while (ck_la_take(s,"\\land") || ck_la_take(s,"\\wedge"));
     return 1;
+}
+
+/* Il prodotto deve usare entrambe le lettere prime già legate.
+ * L'ordine tipografico non cambia l'ordine del gruppo ciclico. */
+static int ck_pgf_pair_product(CkSylowFamily *q) {
+    char a,b;
+    if (!ck_pgt_letter(q->s,&a) || q->sorts[(unsigned char)a]!='P') return 0;
+    ck_la_take(q->s,"\\cdot");
+    return ck_pgt_letter(q->s,&b) && q->sorts[(unsigned char)b]=='P' && a!=b;
+}
+
+/* Ricava l'ordine esatto e le due relazioni necessarie dalla sorgente.
+ * Una non divisibilità al contrario non garantisce il conteggio del
+ * Sylow più piccolo. Registra ogni relazione sulla sua lettera. */
+static int ck_pgf_pair_premise(CkSylowFamily *q,int depth) {
+    CkLaSource *s=q->s;
+    if (depth>=CK_MAX_DEPTH || !ck_la_spend(s->work,1)) return 0;
+    do {
+        if (ck_la_take(s,"(")) {
+            if (!ck_pgf_pair_premise(q,depth+1) || !ck_la_expect(s,")")) return 0;
+            continue;
+        }
+        ck_la_space(s);
+        if (*s->at=='|') {
+            if (!ck_pgf_card(s,q->group)) return 0;
+            if (ck_la_take(s,"<")) { if (!ck_la_expect(s,"\\infty")) return 0; }
+            else {
+                if (!ck_la_expect(s,"=") || !ck_pgf_pair_product(q)) return 0;
+                q->paired=1;
+            }
+        } else {
+            char a,b;
+            if (!ck_pgt_letter(s,&a) || q->sorts[(unsigned char)a]!='P') return 0;
+            int relation=ck_la_take(s,"<")?1:ck_la_take(s,">")?2:0;
+            if (!relation && !ck_la_expect(s,"\\nmid")) return 0;
+            int parentheses=!relation && ck_la_take(s,"(");
+            if (!ck_pgt_letter(s,&b) || q->sorts[(unsigned char)b]!='P' || a==b) return 0;
+            if (relation) q->smaller[(unsigned char)(relation==1?a:b)]=1;
+            else {
+                if (!ck_la_expect(s,"-") || !ck_la_expect(s,"1") || (parentheses && !ck_la_expect(s,")"))) return 0;
+                q->excludes[(unsigned char)a]=1;
+            }
+        }
+    } while (ck_la_take(s,"\\land") || ck_la_take(s,"\\wedge"));
+    return 1;
+}
+
+/* Applica il ragionamento sui due conteggi descritto in 267a.
+ * Entrambe le ipotesi di confronto devono valere sullo stesso primo. */
+static int ck_pgf_pair_goal(CkSylowFamily *q) {
+    CkLaSource *s=q->s;
+    unsigned char a=(unsigned char)q->prime,b=(unsigned char)q->other_prime;
+    if (!q->paired || (!(q->smaller[a] && q->excludes[a]) && !(q->smaller[b] && q->excludes[b]))) return 0;
+    return ck_word("lemma") && ck_word("paired-sylow") && ck_tr_line() &&
+        ck_pgt_name(s,q->group) && ck_la_expect(s,"\\cong") && ck_la_expect(s,"(") &&
+        ck_la_expect(s,"\\mathbb{Z}") && ck_la_expect(s,"_") && ck_la_expect(s,"{") &&
+        ck_pgf_pair_product(q) && ck_la_expect(s,"}") && ck_la_expect(s,",") &&
+        ck_la_expect(s,"+") && ck_la_expect(s,")");
 }
 static int ck_pgf_sylow(CkSylowFamily *q) {
     CkLaSource *s=q->s;
@@ -86346,8 +86472,9 @@ static CkAnswer ck_symbolic_prime_group(const char **text,const char **why,long 
     if (!ck_word("certificate") || !ck_word("sylow-actions") || !ck_tr_line() || !ck_word("version") || !ck_word("1") ||
         !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
     CkLaSource s={.at=source,.work=&w,.domain={'Z',0}}; CkSylowFamily q={.s=&s};
-    if (!ck_pgf_variables(&q) || !ck_la_expect(&s,"(") || !ck_pgf_premise(&q,0) || !ck_la_expect(&s,"\\implies") ||
-        !ck_pgf_goal(&q,0) || !ck_la_expect(&s,")")) goto done;
+    if (!ck_pgf_variables(&q) || !ck_la_expect(&s,"(") ||
+        !(q.other_prime?ck_pgf_pair_premise(&q,0):ck_pgf_premise(&q,0)) || !ck_la_expect(&s,"\\implies") ||
+        !(q.other_prime?ck_pgf_pair_goal(&q):ck_pgf_goal(&q,0)) || !ck_la_expect(&s,")")) goto done;
     ck_la_space(&s); if (*s.at) goto done;
     ck_expect_theorem(expected,source,"true"); ok=ck_word("claim") && ck_word("true") && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
 done:

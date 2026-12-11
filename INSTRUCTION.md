@@ -5532,6 +5532,18 @@ conjunctions have source-bound certificates. The exponent may be zero.
 |\operatorname{SylowSubgroups}(G,p)|\equiv 1\pmod{p}
 ```
 
+**Groups of prime-product order.** Two letters bound over `\mathbb{P}`, separately or together, can express the cyclicity theorem for an ordered prime pair.
+
+```tex
+\forall p,q\in\mathbb{P}\forall G\in\mathbf{Grp}\ ((|G|=p\cdot q\land p<q\land p\nmid(q-1))\implies G\cong(\mathbb{Z}_{p\cdot q},+))
+\forall G\in\mathbf{Grp}\ (|G|=15\implies G\cong(\mathbb{Z}_{15},+))
+\forall G\in\mathbf{Grp}\ (|G|=21\implies G\cong(\mathbb{Z}_{21},+))
+```
+
+In the first two requests the two Sylow counts must equal one. The Sylow subgroups are therefore normal and have trivial intersection. Their generators commute, and their product has the entire group order. An additive residue maps isomorphically to the corresponding power.
+
+For an exact numerical order in the existing signed 32-bit group-order fragment, the checker reads the two distinct prime factors from a `prime-group` version 2 certificate and verifies their product. When the smaller prime \(p\) divides \(q-1\), the method can refute the claim using a nonabelian group of the same order, as in the third request. Its group law on residues modulo \(q\) and \(p\) is \((a,i)(b,j)=(a+r^i b,i+j)\). The checker verifies \(1<r<q\), \(r^p\equiv1\pmod q\) and that the exact order \(pq\) satisfies every source premise. Numerical isomorphisms may be written in either direction.
+
 **Regular group actions.** For integer exponents a and b,
 `\operatorname{Translation}_{a,b}(G)` sends g to the permutation
 x ↦ gᵃxgᵇ of the underlying set of G. Here multiplication of functions

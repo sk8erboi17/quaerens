@@ -6255,6 +6255,21 @@ a zero valuation, missing premises and invalid scopes.
 \item $\displaystyle \forall p\in\mathbb{P}\forall a\in\mathbb{N}_{0}\forall m\in\mathbb{N}\forall G\in\mathbf{Grp}\ ((|G|=p^{a}\cdot m\land p\nmid m)\implies \exists G\le G\ (|G|=p^{a}))$
 \end{enumerate}
 
+% FILE: prime_product_groups
+\subsection{Groups of order the product of two distinct primes}
+Sylow counts give cyclicity for every group of order $pq$ with primes $p<q$ and $p\nmid(q-1)$. The first two statements keep the primes symbolic and vary binder order, premise order and multiplication notation. The numerical queries include orders 15 and 21 and test a different prime pair, a reversed isomorphism, and extra divisibility premises. When $p\mid(q-1)$ a nonabelian semidirect product refutes the universal claim.
+\begin{enumerate}
+\item $\displaystyle \forall p,q\in\mathbb{P}\forall G\in\mathbf{Grp}\ ((|G|=p\cdot q\land p<q\land p\nmid(q-1))\implies G\cong(\mathbb{Z}_{p\cdot q},+))$
+\item $\displaystyle \forall H\in\mathbf{Grp}\forall t\in\mathbb{P}\forall s\in\mathbb{P}\ (((s>t\wedge t\nmid (s-1))\land |H|=st)\implies H\cong(\mathbb{Z}_{t\cdot s},+))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (|G|=15\implies G\cong(\mathbb{Z}_{15},+))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ ((|G|=35\land 5\mid |G|)\implies G\cong(\mathbb{Z}_{35},+))$
+\item $\displaystyle \forall K\in\mathbf{Grp}\ (77=|K|\implies (\mathbb{Z}_{77},+)\cong K)$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ (|G|=21\implies G\cong(\mathbb{Z}_{21},+))$
+\item $\displaystyle \forall K\in\mathbf{Grp}\ (|K|=6\implies (\mathbb{Z}_{6},+)\cong K)$
+\item $\displaystyle \forall M\in\mathbf{Grp}\ (|M|=55\implies M\cong(\mathbb{Z}_{55},+))$
+\item $\displaystyle \forall G\in\mathbf{Grp}\ ((3\mid |G|\land 7\mid |G|\land |G|=21)\implies G\cong(\mathbb{Z}_{21},+))$
+\end{enumerate}
+
 % FILE: rare_witnesses
 \subsection{Hypotheses that few small numbers satisfy (16)}
 $\mathbb{N} = \{1, 2, 3, \ldots\}$. Each hypothesis ``there is $k$'' holds for few of the smallest numbers, or for none of them: $x = k^{2}$, $x = 2k + 1$, $2x = k^{2} + 14$, $x = k + 100$ with $k \in \mathbb{N}$. Some statements use the same letter $k$ in several places, for different numbers.

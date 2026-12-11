@@ -88,7 +88,8 @@
  *       4.7 test_imaginary_identities
  *       4.8 test_book_matrix_structures
  *       4.9 test_book_permutation_groups
- *       4.10 test_permutation_groups, test_permutation_chains, test_permutation_orbit_figures, test_prime_group_actions, test_group_translations, test_symbolic_sylow
+ *       4.10 test_permutation_groups, test_permutation_chains, test_permutation_orbit_figures,
+ *            test_prime_group_actions, test_group_translations, test_symbolic_sylow, test_prime_product_groups
  *       4.11 test_book_finite_groups
  *       4.12 test_finite_groups
  *       4.13 test_book_finite_rings
@@ -740,7 +741,7 @@
  *       25.38 test_transport_cost
  *       25.39 test_law_mean
  *       25.40 test_exponential_identities
- *       25.41 test_permutation_certificates, test_permutation_chain_certificates, test_prime_group_action_certificates, test_group_translation_certificates, test_symbolic_sylow_certificates
+ *       25.41 test_permutation_certificates, test_permutation_chain_certificates, test_prime_group_action_certificates, test_group_translation_certificates, test_symbolic_sylow_certificates, test_prime_product_certificates
  *       25.42 test_function_certificates
  *       25.43 test_group_certificates
  *       25.44 test_tilted_law_mean
@@ -3050,6 +3051,20 @@ static int test_symbolic_sylow(void) {
         {"U",""}
     };
     return public_query_results("tests/algebraic_structures/symbolic_sylow.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+/* La mancata unicità di un Sylow consente un controesempio costruito.
+ * Un'ulteriore ipotesi falsa sul suo ordine impedisce la confutazione. */
+static int test_prime_product_groups(void) {
+    static const char *const expected[][2]={
+        {"P",""},{"P",""},{"P",""},{"P",""},{"P",""},{"F",""},{"F",""},{"F",""},{"F",""}
+    };
+    if (!public_query_results("tests/algebraic_structures/prime_product_groups.tex",
+                              expected,sizeof expected/sizeof *expected)) return 1;
+    const char *vacuous="\\forall G\\in\\mathbf{Grp}\\ ((8\\mid |G|\\land |G|=21)\\implies G\\cong(\\mathbb{Z}_{21},+))";
+    Verdict verdict={0};
+    int passed=!prove_prime_group(vacuous,&verdict) || verdict.outcome!=REFUTED;
+    return check_result(passed,"a nonabelian witness must satisfy every cardinality premise")?0:1;
 }
 
 
@@ -122067,6 +122082,62 @@ static int test_symbolic_sylow_certificates(void) {
     at=cert; return ck_check(&at,&why,1)==CK_UNSUPPORTED?0:1;
 }
 
+/* Scrive un certificato autonomo senza usare la serializzazione del
+ * motore. body contiene gli obblighi dei due primi e il risultato
+ * atteso. In caso di successo il verificatore consuma anche end. */
+static CkAnswer prime_product_certificate(const char *family,int version,const char *source,const char *body,
+                                          const CkExpected *expected,long long steps) {
+    char text[1024];
+    size_t used=(size_t)snprintf(text,sizeof text,"certificate %s\nversion %d\nsource %zu ",
+                                family,version,strlen(source));
+    if (used>=sizeof text || strlen(source)>(sizeof text-used-1)/2) return CK_REJECTED;
+    for (const unsigned char *ch=(const unsigned char *)source;*ch;ch++,used+=2)
+        snprintf(text+used,sizeof text-used,"%02x",(unsigned)*ch);
+    if ((size_t)snprintf(text+used,sizeof text-used,"\n%s\nend\n",body)>=sizeof text-used) return CK_REJECTED;
+    const char *at=text,*why=NULL;
+    return ck_check_request(&at,&why,steps,expected);
+}
+
+/* La prova usa il primo minore. Nel controesempio l'automorfismo
+ * deve avere l'ordine dichiarato e il gruppo risultante deve
+ * soddisfare tutte le ipotesi della formula originale. */
+static int test_prime_product_certificates(void) {
+    const char *positive="\\forall G\\in\\mathbf{Grp}\\ (|G|=77\\implies G\\cong(\\mathbb{Z}_{77},+))";
+    const char *negative="\\forall G\\in\\mathbf{Grp}\\ (|G|=21\\implies G\\cong(\\mathbb{Z}_{21},+))";
+    const char *vacuous="\\forall G\\in\\mathbf{Grp}\\ ((8\\mid |G|\\land |G|=21)\\implies G\\cong(\\mathbb{Z}_{21},+))";
+    const char *changed="\\forall G\\in\\mathbf{Grp}\\ (|G|=21\\implies G\\cong(\\mathbb{Z}_{15},+))";
+    const char *symbolic="\\forall p,q\\in\\mathbb{P}\\forall G\\in\\mathbf{Grp}\\ ((|G|=pq\\land p<q\\land p\\nmid(q-1))\\implies G\\cong(\\mathbb{Z}_{pq},+))";
+    const char *reversed="\\forall p,q\\in\\mathbb{P}\\forall G\\in\\mathbf{Grp}\\ ((|G|=pq\\land p<q\\land q\\nmid(p-1))\\implies G\\cong(\\mathbb{Z}_{pq},+))";
+    const char *missing="\\forall p,q\\in\\mathbb{P}\\forall G\\in\\mathbf{Grp}\\ ((|G|=pq\\land p\\nmid(q-1))\\implies G\\cong(\\mathbb{Z}_{pq},+))";
+    const char *composite="\\forall p\\in\\mathbb{P}\\forall q\\in\\mathbb{N}\\forall G\\in\\mathbf{Grp}\\ ((|G|=pq\\land p<q\\land p\\nmid(q-1))\\implies G\\cong(\\mathbb{Z}_{pq},+))";
+    const char *wrong_product="\\forall p,q\\in\\mathbb{P}\\forall G\\in\\mathbf{Grp}\\ ((|G|=pq\\land p<q\\land p\\nmid(q-1))\\implies G\\cong(\\mathbb{Z}_{pp},+))";
+    const char *proof="factors 7 11\npaired-sylow\nclaim true";
+    const char *witness="factors 3 7\nsemidirect 2\nclaim false";
+    const char *lemma="lemma paired-sylow\nclaim true";
+    CkExpected expectation={positive,"true"};
+    int passed=prime_product_certificate("prime-group",2,positive,proof,&expectation,0)==CK_ACCEPTED &&
+        prime_product_certificate("prime-group",2,positive,proof,&expectation,1)==CK_UNSUPPORTED &&
+        prime_product_certificate("prime-group",2,negative,witness,NULL,0)==CK_ACCEPTED &&
+        prime_product_certificate("prime-group",2,negative,witness,&expectation,0)==CK_REJECTED &&
+        prime_product_certificate("prime-group",2,vacuous,witness,NULL,0)==CK_REJECTED &&
+        prime_product_certificate("prime-group",2,changed,witness,NULL,0)==CK_REJECTED &&
+        prime_product_certificate("prime-group",2,negative,"factors 3 7\npaired-sylow\nclaim true",NULL,0)==CK_REJECTED &&
+        prime_product_certificate("prime-group",2,negative,"factors 3 7\nsemidirect 3\nclaim false",NULL,0)==CK_REJECTED &&
+        prime_product_certificate("prime-group",2,negative,"factors 3 7\nsemidirect 1\nclaim false",NULL,0)==CK_REJECTED &&
+        prime_product_certificate("prime-group",2,negative,"factors 3 7\nsemidirect 4\nclaim false",NULL,0)==CK_ACCEPTED &&
+        prime_product_certificate("prime-group",2,negative,"factors 3 7\nsemidirect 2\nclaim true",NULL,0)==CK_REJECTED &&
+        prime_product_certificate("prime-group",2,positive,"factors 7 21\npaired-sylow\nclaim true",NULL,0)==CK_REJECTED &&
+        prime_product_certificate("prime-group",2,positive,"factors 11 7\npaired-sylow\nclaim true",NULL,0)==CK_REJECTED;
+    expectation=(CkExpected){symbolic,"true"};
+    passed=passed && prime_product_certificate("sylow-actions",1,symbolic,lemma,&expectation,0)==CK_ACCEPTED &&
+        prime_product_certificate("sylow-actions",1,reversed,lemma,NULL,0)==CK_REJECTED &&
+        prime_product_certificate("sylow-actions",1,missing,lemma,NULL,0)==CK_REJECTED &&
+        prime_product_certificate("sylow-actions",1,composite,lemma,NULL,0)==CK_REJECTED &&
+        prime_product_certificate("sylow-actions",1,wrong_product,lemma,NULL,0)==CK_REJECTED;
+    printf("%s: Sylow counts, semidirect witnesses, cardinal guards, source binding and budget checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
 /* 25.103a. Il bordo di un segmento su F3 è la colonna (-1,1).
  * I fattori scelti a mano dimostrano il rango 1; cambiarne il segno,
  * alterare la sorgente o togliere una faccia deve invalidare la prova. */
@@ -231425,6 +231496,7 @@ static const Test tests[] = {
     {"algebraic_structures/test_imaginary_identities", WITH_ENGINE, IN_ENGINE(test_imaginary_identities)},
     {"algebraic_structures/test_group_translations", WITH_ENGINE, IN_ENGINE(test_group_translations)},
     {"algebraic_structures/test_symbolic_sylow", WITH_ENGINE, IN_ENGINE(test_symbolic_sylow)},
+    {"algebraic_structures/test_prime_product_groups", WITH_ENGINE, IN_ENGINE(test_prime_product_groups)},
     {"algebraic_structures/test_prime_group_actions", WITH_ENGINE, IN_ENGINE(test_prime_group_actions)},
     {"algebraic_structures/test_permutation_chains", WITH_ENGINE, IN_ENGINE(test_permutation_chains)},
     {"algebraic_structures/test_permutation_orbit_figures", WITH_ENGINE, IN_ENGINE(test_permutation_orbit_figures)},
@@ -231577,6 +231649,7 @@ static const Test tests[] = {
     {"checker/test_exponential_identities", CHECKER_ONLY, IN_CHECKER(test_exponential_identities)},
     {"checker/test_group_translation_certificates", CHECKER_ONLY, IN_CHECKER(test_group_translation_certificates)},
     {"checker/test_symbolic_sylow_certificates", CHECKER_ONLY, IN_CHECKER(test_symbolic_sylow_certificates)},
+    {"checker/test_prime_product_certificates", CHECKER_ONLY, IN_CHECKER(test_prime_product_certificates)},
     {"checker/test_prime_group_action_certificates", CHECKER_ONLY, IN_CHECKER(test_prime_group_action_certificates)},
     {"checker/test_permutation_chain_certificates", CHECKER_ONLY, IN_CHECKER(test_permutation_chain_certificates)},
     {"checker/test_permutation_certificates", CHECKER_ONLY, IN_CHECKER(test_permutation_certificates)},

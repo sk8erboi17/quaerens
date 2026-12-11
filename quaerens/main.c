@@ -1190,7 +1190,7 @@
  *  264. Presentazioni del gruppo fondamentale e mosse di Tietze.
  *  265. Domini semialgebrici radiali e modelli cellulari certificati.
  *  266. Gruppi di permutazioni mediante catene di stabilizzatori.
- *  267. Azioni di rotazione e Sylow nei gruppi finiti; traslazioni e immersioni di Cayley (267c).
+ *  267. Azioni di rotazione e Sylow nei gruppi finiti; prodotti di due primi e immersioni di Cayley (267c).
  *  76a. Sistemi affini su Z mediante forma di Smith.
  *  28ab-1. Minima somma di prodotti di una tabella booleana.
  *  28ab-1b. Circuiti lenienti su ingressi parziali.
@@ -23389,6 +23389,7 @@ struct PermNode {
 typedef struct {
     PermNode *root;
     int degree;                         /* il punto più grande nominato, da 1 a PERM_POINTS */
+    int residue_limit;                  /* massimo modulo additivo letto, anche solo simbolico */
     int slots;                          /* lettere legate */
     PermSort sort[PERM_SLOTS];          /* il tipo di ciascuna */
     int ambient[PERM_SLOTS];            /* l'ambiente dei suoi valori (45b), per una permutazione o un insieme */
@@ -24154,7 +24155,12 @@ static PermNode *pg_read_named(void) {
     /* Un modulo non positivo è una forma; uno oltre i punti delle tavole è
      * un limite di risorse (2a). */
     if (node->value < 1) { syntax("the residues are taken modulo a positive number"); return node; }
-    if (node->value > PERM_POINTS) { syntax("the residues are taken modulo a number up to 32" RESOURCE_LIMIT(RESOURCE_SIZE)); return node; }
+    if (node->value > (units?PERM_POINTS:pg_out->residue_limit)) {
+        syntax(units || pg_out->residue_limit==PERM_POINTS
+               ? "the residues are taken modulo a number up to 32" RESOURCE_LIMIT(RESOURCE_SIZE)
+               : "the residue modulus exceeds signed group-order width" RESOURCE_LIMIT(RESOURCE_WIDTH));
+        return node;
+    }
     if (units) {
         if (token.kind != T_CLOSE) { syntax("the parenthesis after \\mathbb{Z}_{n} is missing"); return node; }
         next_token();
@@ -24165,7 +24171,9 @@ static PermNode *pg_read_named(void) {
     next_token();
     if (token.kind != T_CLOSE) { syntax("the parenthesis that closes the group is missing"); return node; }
     next_token();
-    pg_named_ambient(node);
+    /* Un grande gruppo additivo viene letto solo per le dimostrazioni
+     * sull'ordine; il lettore non gli assegna un ambiente di permutazioni. */
+    if (node->value <= PERM_POINTS) pg_named_ambient(node);
     return node;
 }
 
@@ -24871,10 +24879,12 @@ static PermNode *pg_read_statement(void) {
 }
 
 /* Analizza text come enunciato sulle permutazioni (la grammatica è in testa
- * al capitolo) e lo mette in *out. Ritorna 1 se riesce; altrimenti ritorna
- * 0 e syntax_error dice perché. */
-static int parse_permutation_statement(const char *text, PermStatement *out) {
+ * al capitolo) e lo mette in *out. residue_limit > PERM_POINTS permette
+ * soltanto la lettura simbolica dei moduli additivi. Ritorna 1 se riesce;
+ * altrimenti ritorna 0 e syntax_error dice perché. */
+static int parse_permutation_statement(const char *text, PermStatement *out, int residue_limit) {
     memset(out, 0, sizeof *out);
+    out->residue_limit = residue_limit;
     pg_out = out;
     pg_depth = 0;
     syntax_error = NULL;
@@ -183384,7 +183394,7 @@ static Verdict prove_permutations(const char *formula) {
     arena_used = arena_keep;
     big_restart();
     failure = NULL;
-    if (!parse_permutation_statement(formula, &st)) { verdict.reason = syntax_error; return verdict; }
+    if (!parse_permutation_statement(formula, &st, PERM_POINTS)) { verdict.reason = syntax_error; return verdict; }
     if (st.groups && !pg_read_library(&st)) return (Verdict){NOT_PROVED, 0, 0, 0, "internal error: a group of the library does not read", NULL, NULL, NULL, NULL, NULL};
 
     /* Il conto (46b: il periodo serve solo ai quantificatori sugli interi,
@@ -228261,14 +228271,98 @@ static int pgt_holds(const PermNode *n,int slot,int p,int *value) {
     return 0;
 }
 
+/* Riconosce l'isomorfismo col gruppo additivo dei residui di ordine
+ * esatto, in entrambi i versi. L'ordine viene dalle ipotesi lette. */
+static int pgt_cyclic_goal(const PermNode *goal,const PgPrimeConditions *h,int order) {
+    if (goal->kind!=PG_ISO || !order || h->exact!=order) return 0;
+    const PermNode *a=goal->a,*b=goal->b;
+    if (pgt_var(b,h->group)) { a=goal->b; b=goal->a; }
+    return pgt_var(a,h->group) && b->kind==PG_RESIDUES && b->value==order;
+}
+
 static int pgt_conclusion(const PermNode *goal,const PgPrimeConditions *h,int p,int *cyclic) {
-    if (goal->kind==PG_ISO && h->exact==p) {
-        const PermNode *a=goal->a,*b=goal->b;
-        if (pgt_var(b,h->group)) { a=goal->b; b=goal->a; }
-        if (pgt_var(a,h->group) && b->kind==PG_RESIDUES && b->value==p) { *cyclic=1; return 1; }
-    }
+    if (pgt_cyclic_goal(goal,h,p)) { *cyclic=1; return 1; }
     int value=0;
     return goal->kind==PG_EXISTS && pgt_var(goal->a,h->group) && pgt_holds(goal->b,goal->slot,p,&value) && value;
+}
+
+/* 267a. Per |G|=pq, p<q primi, Sylow dà n_q=1 perché n_q divide p
+ * ed è uno modulo q. Ugualmente n_p divide q ed è uno modulo p; se
+ * p non divide q-1, n_p=1. I due sottogruppi normali si intersecano
+ * solo nell'identità e commutano, perché il commutatore appartiene
+ * a entrambi. Per generatori x,y, da (xy)^k=1 segue x^k=y^(-k)
+ * nell'intersezione banale; k è quindi multiplo di p e di q.
+ *
+ * Se p divide q-1, scegliamo r di ordine p fra le unità dei residui
+ * modulo q. Un tale r è u^((q-1)/p) per qualche u: il polinomio
+ * X^((q-1)/p)-1 ha meno di q-1 radici, e Fermat dà r^p=1.
+ * Il semidiretto su coppie in Z_q x Z_p ha prodotto
+ * (a,i)(b,j)=(a+r^i b,i+j). La relazione r^p=1 rende l'esponente
+ * ben definito; la moltiplicatività di i -> r^i dà associatività,
+ * l'identità è (0,0) e l'inverso è (-r^(-i)a,-i).
+ * (0,1)(1,0)=(r,1) differisce da (1,1) se r non è uno. */
+
+/* Cerca la coppia di primi distinti e, se serve, il coefficiente del
+ * semidiretto. Al successo action vale zero per la prova universale
+ * o il coefficiente della confutazione. Se p resta zero e work è
+ * integro, la divisione di prova non ha trovato alcun divisore. */
+static int pgt_prime_pair(LaWork *work,const PgPrimeConditions *h,int *p,int *q,int *action) {
+    int order=h->exact;
+    for (int divisor=2;divisor<=order/divisor;divisor+=divisor==2?1:2) {
+        if (!la_spend(work,1)) return 0;
+        if (order%divisor) continue;
+        *p=divisor;
+        *q=order/divisor;
+        break;
+    }
+    /* Il minimo divisore trovato è primo. Verifica anche il quoziente. */
+    if (!*p || *p==*q || !la_prime(work,*q)) return 0;
+    *action=0;
+    if ((*q-1)%*p) return 1;
+
+    /* Per confutare l'implicazione si devono soddisfare tutte le
+     * ipotesi del suo antecedente, comprese le divisibilità. */
+    for (int i=0;i<h->count;i++) if (order%h->multiple[i]) return 0;
+    unsigned long long exponent=(unsigned)(*q-1)/(*p),cost=1;
+    for (unsigned long long e=exponent;e;e>>=1) cost+=1+(e&1);
+    for (int base=2;base<*q;base++) {
+        if (!la_spend(work,cost)) return 0;
+        unsigned long long image=tele_powmod((unsigned)base,exponent,(unsigned)*q);
+        if (image!=1) { *action=(int)image; return 1; }
+    }
+    return 0;
+}
+
+/* Scrive la prova o il testimone numerico di 267a. Dopo il controllo
+ * indipendente produce il verdetto. Un rifiuto lascia esito aperto. */
+static int pgt_pair_verdict(const char *source,Verdict *answer,int p,int q,int action) {
+    certificate_length=certificate_broken=0;
+    cert_add("certificate prime-group\nversion 2\nsource %zu ",strlen(source));
+    for (const unsigned char *ch=(const unsigned char *)source;*ch;ch++) cert_add("%02x",(unsigned)*ch);
+    cert_add("\nfactors %d %d\n",p,q);
+    if (action) cert_add("semidirect %d\nclaim false\nend\n",action);
+    else cert_add("paired-sylow\nclaim true\nend\n");
+    const char *scan=certificate_text,*why=NULL;
+    CkExpected expectation={source,action?"false":"true"};
+    if (certificate_broken) return 0;
+    CkAnswer checked=ck_check_request(&scan,&why,checker_steps(),&expectation);
+    if (checked!=CK_ACCEPTED) {
+        if (checked==CK_REJECTED) unjustified_steps++;
+        return 0;
+    }
+
+    proof_reset();
+    static char counterexample[140];
+    if (action) {
+        snprintf(counterexample,sizeof counterexample,"the semidirect product of residues modulo %d and %d with action %d",q,p,action);
+        proof_add("On pairs of residues modulo %d and %d, use $(a,i)(b,j)=(a+%d^i b,i+j)$. The certified action has order %d. The products of $(1,0)$ and $(0,1)$ depend on their order, so the group is not cyclic.",q,p,action,p);
+    } else {
+        proof_add("Sylow's divisibility and congruence force a single subgroup of each of the prime orders %d and %d. Their normality forces them to commute, since their intersection is trivial. The product of generators has full order and gives the additive-residue isomorphism.",p,q);
+    }
+    *answer=(Verdict){.outcome=action?REFUTED:PROVED,.proof=proof_text,.certificate=certificate_text,
+        .method=action?"by a nonabelian semidirect product":"by the Sylow counts at two distinct primes",
+        .note=action?counterexample:NULL};
+    return 1;
 }
 
 static int prove_prime_group(const char *source,Verdict *v) {
@@ -228278,9 +228372,21 @@ static int prove_prime_group(const char *source,Verdict *v) {
     LaWork work=la_work(); int result=0,prime=0,cyclic=0; static char detail[256]; PermStatement st;
     PgPrimeConditions h={0}; arena_used=arena_keep; big_restart(); failure=NULL; proof_reset();
     if (qa_budget_left()<work.operation_limit) work.operation_limit=qa_budget_left();
-    if (!parse_permutation_statement(source,&st) || st.root->kind!=PG_FORALL || st.root->a->kind!=PG_GROUPS || st.root->b->kind!=PG_IMPLIES) goto done;
+    if (!parse_permutation_statement(source,&st,INT_MAX) || st.root->kind!=PG_FORALL || st.root->a->kind!=PG_GROUPS || st.root->b->kind!=PG_IMPLIES) goto done;
     h.group=st.root->slot; h.multiple=la_allocate(&work,size+1,sizeof *h.multiple);
     if (!h.multiple || !pgt_assumptions(st.root->b->a,&h) || !h.finite) goto done;
+    if (pgt_cyclic_goal(st.root->b->b,&h,h.exact)) {
+        int p=0,q=0,action=0;
+        if (pgt_prime_pair(&work,&h,&p,&q,&action)) {
+            result=pgt_pair_verdict(source,v,p,q,action);
+            goto done;
+        }
+        /* La ricerca dei divisori è già completa; nel caso primo
+         * riutilizziamo la prova di rotazione senza rifarla. */
+        if (p || work.error[0] || h.exact<2) goto done;
+        prime=h.exact;
+        cyclic=1;
+    }
     for (int j=0;j<h.count && !prime;j++) {
         int n=h.multiple[j];
         for (int d=2;(long long)d*d<=n;d++) {
@@ -228315,11 +228421,18 @@ done:
 /* 267b. P, a, m e G restano legati e tipati. Una decomposizione
  * |G|=p^a m con p che non divide m è l'ipotesi comune dei tre teoremi
  * di Sylow. Le conseguenze vengono composte per congiunzione e ogni
- * applicazione scrive il lemma impiegato, da rileggere sulla formula. */
+ * applicazione scrive il lemma impiegato, da rileggere sulla formula.
+ * La seconda lettera prima abilita il prodotto di 267a. In quel caso
+ * pair_order registra l'ordine esatto, e bit i di lesser e nondividing
+ * registra che il primo i è minore, rispettivamente che non divide
+ * l'altro primo meno uno. Il riferimento read conserva cursore e
+ * budget; sort registra le appartenenze, unit le non divisibilità
+ * del caso con un solo primo. */
 typedef struct {
     CtComplex read;
-    char sort[256],prime,group,exponent,cofactor;
-    int finite,divides,prime_order;
+    char sort[256],prime,other_prime,group,exponent,cofactor;
+    int finite,divides,prime_order,pair_order;
+    unsigned lesser,nondividing;
     char unit[256];
 } PgSymbolic;
 /* I separatori tipografici possono trovarsi anche fra un quantificatore
@@ -228358,7 +228471,11 @@ static int pgs_domain(PgSymbolic *q) {
         for (int j=0;j<n;j++) {
             v=names[j]; q->sort[(unsigned char)v]=type;
             if (type=='g') { if (q->group) return 0; q->group=v; }
-            if (type=='p') { if (q->prime) return 0; q->prime=v; }
+            if (type=='p') {
+                if (!q->prime) q->prime=v;
+                else if (!q->other_prime) q->other_prime=v;
+                else return 0;
+            }
         }
     } while (pgs_take(c,"\\forall"));
     return q->prime && q->group;
@@ -228399,6 +228516,75 @@ static int pgs_guard(PgSymbolic *q) {
         } else return 0;
     } while (pgs_take(c,"\\land") || pgs_take(c,"\\wedge"));
     return 1;
+}
+
+/* Legge una delle due lettere di tipo primo; l'indice viene dai
+ * legamenti, indipendentemente da come sono ordinate le ipotesi. */
+static int pgs_pair_letter(PgSymbolic *q,int *index) {
+    char letter;
+    if (!pgs_letter(q,&letter) || q->sort[(unsigned char)letter]!='p') return 0;
+    *index=letter==q->other_prime;
+    return 1;
+}
+
+/* Riconosce il prodotto delle due lettere distinte, con il punto
+ * facoltativo come nella fattorizzazione di Sylow. */
+static int pgs_pair_product(PgSymbolic *q) {
+    int first,second;
+    if (!pgs_pair_letter(q,&first)) return 0;
+    pgs_take(&q->read,"\\cdot");
+    return pgs_pair_letter(q,&second) && first!=second;
+}
+
+/* Registra un'ipotesi del caso a due primi. Le parentesi delimitano
+ * congiunzioni ricorsive; un ordine o una non divisibilità su lettere
+ * uguali non soddisfa nessun obbligo. */
+static int pgs_pair_guard(PgSymbolic *q) {
+    CtComplex *c=&q->read;
+    if (!stack_room()) return 0;
+    do {
+        int first,second;
+        if (pgs_take(c,"(")) {
+            if (!pgs_pair_guard(q) || !pgs_take(c,")")) return 0;
+        } else if (pgs_card(q,q->group)) {
+            if (pgs_take(c,"<")) { if (!pgs_take(c,"\\infty")) return 0; }
+            else {
+                if (!pgs_take(c,"=") || !pgs_pair_product(q)) return 0;
+                q->pair_order=1;
+            }
+        } else {
+            if (!pgs_pair_letter(q,&first)) return 0;
+            if (pgs_take(c,"<")) {
+                if (!pgs_pair_letter(q,&second) || first==second) return 0;
+                q->lesser|=1u<<first;
+            } else if (pgs_take(c,">")) {
+                if (!pgs_pair_letter(q,&second) || first==second) return 0;
+                q->lesser|=1u<<second;
+            } else {
+                if (!pgs_take(c,"\\nmid")) return 0;
+                int parenthesized=pgs_take(c,"(");
+                if (!pgs_pair_letter(q,&second) || first==second || !pgs_take(c,"-") ||
+                    !pgs_take(c,"1") || (parenthesized && !pgs_take(c,")"))) return 0;
+                q->nondividing|=1u<<first;
+            }
+        }
+    } while (pgs_take(c,"\\land") || pgs_take(c,"\\wedge"));
+    return 1;
+}
+
+/* Applica 267a solo quando l'ordine esatto e la non divisibilità
+ * riguardano il primo minore. L'ordine della tesi va riletto a sua
+ * volta, poiché l'esistenza del generatore vale per quel prodotto. */
+static int pgs_pair_goal(PgSymbolic *q) {
+    CtComplex *c=&q->read;
+    if (!q->pair_order || !(q->lesser&q->nondividing)) return 0;
+    if (!pgs_named(q,q->group) || !pgs_take(c,"\\cong") || !pgs_take(c,"(") ||
+        !pgs_take(c,"\\mathbb{Z}") || !pgs_take(c,"_") || !pgs_take(c,"{") ||
+        !pgs_pair_product(q) || !pgs_take(c,"}") || !pgs_take(c,",") ||
+        !pgs_take(c,"+") || !pgs_take(c,")")) return 0;
+    cert_add("lemma paired-sylow\n");
+    proof_add("For the larger prime the Sylow count divides the smaller prime and is one modulo the larger. For the smaller prime the only other possible count is the larger prime, ruled out by the nondivisibility premise. Both subgroups are therefore normal. Their intersection is trivial, so they commute and the product of their generators has the full group order.");
+    return !certificate_broken;
 }
 
 static int pgs_sylows(PgSymbolic *q) {
@@ -228456,11 +228642,12 @@ static int prove_symbolic_prime_group(const char *source,Verdict *v) {
     if (!strstr(source,"\\mathbb{P}") || !strstr(source,"\\mathbf{Grp}")) return 0;
     PgSymbolic q={.read={.at=fs_skip(source),.work=la_work()}}; CtComplex *c=&q.read;
     if (qa_budget_left()<c->work.operation_limit) c->work.operation_limit=qa_budget_left();
-    if (!pgs_take(c,"\\forall") || !pgs_domain(&q) || !pgs_take(c,"(") || !pgs_guard(&q) || !pgs_take(c,"\\implies")) return 0;
+    if (!pgs_take(c,"\\forall") || !pgs_domain(&q) || !pgs_take(c,"(") ||
+        !(q.other_prime?pgs_pair_guard(&q):pgs_guard(&q)) || !pgs_take(c,"\\implies")) return 0;
     size_t size=strlen(source); certificate_length=certificate_broken=0; cert_add("certificate sylow-actions\nversion 1\nsource %zu ",size);
     for (size_t j=0;j<size;j++) cert_add("%02x",(unsigned char)source[j]); cert_add("\n");
     proof_reset();
-    if (!pgs_goal(&q) || !pgs_take(c,")") || *fs_skip(c->at)) return 0;
+    if (!(q.other_prime?pgs_pair_goal(&q):pgs_goal(&q)) || !pgs_take(c,")") || *fs_skip(c->at)) return 0;
     cert_add("claim true\nend\n");
     CkExpected expectation={source,"true"}; const char *cur=certificate_text,*why=NULL;
     if (certificate_broken || ck_check_request(&cur,&why,checker_steps(),&expectation)!=CK_ACCEPTED) return 0;
