@@ -88,7 +88,7 @@
  *       4.7 test_imaginary_identities
  *       4.8 test_book_matrix_structures
  *       4.9 test_book_permutation_groups
- *       4.10 test_permutation_groups
+ *       4.10 test_permutation_groups, test_permutation_chains, test_prime_group_actions, test_symbolic_sylow
  *       4.11 test_book_finite_groups
  *       4.12 test_finite_groups
  *       4.13 test_book_finite_rings
@@ -107,6 +107,15 @@
  *       4.26 test_bounded_integer_letters
  *       4.27 test_normal_products
  *       4.28 test_polynomial_operations
+ *       4.29 test_dynamic_polynomial_operations
+ *       4.30 test_affine_absolute_partition
+ *       4.31 test_multivariate_factorization
+ *       4.32 test_multivariate_rational_simplification
+ *       4.33 test_parameter_linear_equations
+ *       4.34 test_real_polynomial_factorization
+ *       4.35 test_semantic_quadratic_elimination
+ *       4.36 test_semantic_logarithmic_identities
+ *       4.37 test_plane_polynomial_systems
  *   5. Certificati scritti dal motore
  *       5.1 test_certificates
  *       5.2 test_certificate_streams
@@ -161,6 +170,8 @@
  *       7.34 test_multiprecision_intervals
  *       7.35 test_several_angles
  *       7.36 test_notation_hints
+ *       7.37s test_extended_exact_rationals
+ *       7.37r test_resource_verdicts
  *   8. Equazioni e disequazioni
  *       8.1 test_equations_inequalities
  *       8.2 test_irrational_equations
@@ -169,6 +180,8 @@
  *       8.2a-2 test_book_fraction_signs
  *       8.2b test_root_enclosures
  *       8.2c test_exact_algebraic
+ *       8.2c-1 test_algebraic_euclidean_rounding
+ *       8.2d test_checker_soundness_audit
  *       8.3 test_monotone_comparisons
  *       8.3a test_analytic_partitions
  *       8.3b test_analytic_equivalences
@@ -207,8 +220,11 @@
  *       8.20 test_large_sturm_chains
  *       8.21m test_written_radical_solutions
  *       8.22m test_bounded_positivstellensatz
+ *       8.22m-2 test_polynomial_sos
+ *       8.22m-1 test_weighted_square_positivity
  *       8.23m test_large_constant_certificates
  *       8.24g test_big_constant_statements
+ *       8.24h test_big_integer_models
  *   9. Spiegazioni
  *       9.1 test_explanation_checks
  *       9.2 test_proofs_with_steps
@@ -258,6 +274,7 @@
  *       12.14 test_integer_parameter_integrals
  *       12.15 test_exp_log_endpoints
  *       12.16 test_elementary_antiderivatives
+ *       12.17a test_sine_integral_pullbacks
  *       12.17 test_nonelementary_integrals
  *       12.18 test_radical_coefficient_integrals
  *       12.19 test_exponential_logarithm_integrals
@@ -272,10 +289,16 @@
  *       13.3 test_periodic_witnesses
  *       13.4 test_two_variable_limits
  *       13.4a test_limit_estimates
+ *       13.4b test_directional_limits
  *       13.5 test_limit_explanations
  *       13.6 test_numerical_series
  *       13.7 test_function_sequences
  *       13.8 test_arbitrary_sequence_limits
+ *       13.8c test_polynomial_real_cells
+ *       13.8e test_parameter_improper_powers
+ *       13.8f test_exact_improper_powers
+ *       13.8d test_algebraic_root_results
+ *       13.8a test_real_analysis_composition
  *       13.9 test_sequence_algebra
  *       13.10 test_extended_sequence_limits
  *       13.10a test_sequence_index_maps
@@ -305,8 +328,25 @@
  *       14.26 test_krylov_methods
  *       14.27 test_rounded_conjugate_gradient
  *       14.27a test_iterative_inverse_bounds
+ *       14.27b test_general_preconditioned_cg
  *       14.28 test_pseudoinverse
  *       14.29 test_exact_least_squares
+ *       14.30 test_convex_quadratic_programs
+ *       14.31 test_semidefinite_weighted_least_squares
+ *       14.32 test_linear_matrix_equations
+ *       14.33 test_rounded_gmres
+ *       14.34 test_cyclic_divergence
+ *       14.35 test_convex_primal_dual_large
+ *       14.36 test_additional_krylov
+ *       14.37 test_zero_fill_preconditioners
+ *       14.38 test_complex_root_discs
+ *       14.39 test_implicit_parameter_spectral
+ *       14.40 test_truncated_svd
+ *       14.41 test_analytic_matrix_functions
+ *       14.42 test_quadratic_proximal_methods
+ *       14.43a test_primal_dual_bounds, 14.43b test_joint_radical_fields
+ *       14.43 test_exact_conic_programs
+ *       14.44 test_cumulative_edge_cases
  *   15. Logaritmi, trigonometria, potenze e radici
  *       15.1 test_analytic_induction
  *       15.2 test_logs_trig_powers_roots_inductions
@@ -337,6 +377,10 @@
  *       17.7 test_curve_parameters
  *       17.8 test_implicit_surfaces
  *       17.9 test_parameter_regions
+ *   32a. Complessi finiti: test_finite_simplicial, test_topological_maps, test_finite_persistence, test_cubical_geometric, test_finite_cohomology, test_finite_morse, test_finite_surfaces, test_finite_regions, test_finite_ball_unions, test_finite_polygon_cw, test_finite_van_kampen
+ *   32b. Architettura hardware: test_hardware_cache_access_time, test_hardware_cache_addresses, test_hardware_boolean_covers, test_hardware_lenient_circuits, test_hardware_lru_traces
+ *        test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
+ *        test_hardware_strided_traces, test_hardware_cache_conflicts, test_hardware_cache_way_tables, test_hardware_gate_bases, test_hardware_gate_minima
  *   32. Spazi metrici
  *       32.1 test_metric_spaces
  *       32.2 test_book_metric_spaces
@@ -372,7 +416,11 @@
  *       33.36p test_planner_monotone_false
  *       33.37p test_planner_witnesses
  *       33.38p test_planner_witnesses_false
+ *       33.39p test_planner_witness_stream
+ *       33.40p test_planner_witness_budget
  *       33.15 test_composition_budget
+ *       33.16 test_certified_lemma_reuse
+ *       33.17 test_semantic_lemma_composition
  *       33.16 test_and_or_statements
  *       33.17 test_and_or_covers_b
  *       33.18 test_and_or_false
@@ -475,6 +523,7 @@
  *       24a.39 test_program_case_trees
  *       24a.40 test_program_case_tree_books
  *       24a.41 test_program_array_functions
+ *       24a.41b test_book_count_lemmas
  *       24a.42 test_program_quicksort
  *       24a.43 test_program_datatype_books
  *       24a.44 test_program_defined_operands
@@ -499,6 +548,8 @@
  *       24a.121 test_program_equivalences
  *       24a.122 test_program_kernel_families
  *       24a.123 test_program_claimed_costs
+ *       24a.123b test_book_natural_power
+ *       24a.123c test_book_fast_fibonacci
  *       24a.124 test_program_binary64_evaluation
  *       24a.125 test_program_rule_search
  *       24a.54a test_program_exact_division
@@ -509,14 +560,18 @@
  *       24a.62 test_program_core_rules
  *       24a.63 test_program_records
  *       24a.64 test_program_sequences
+ *       24a.64b test_program_sequence_order
  *       24a.65 test_program_heap
  *       24a.66 test_program_hidden_definedness
  *       24a.67 test_program_notation_hints
  *       24a.69 test_program_binary64
  *       24a.70 test_program_heap_methods
+ *       24a.70a test_program_dynamic_heap_frames, test_book_grinder_release
  *       24a.100 test_program_many_maps
  *       24a.101 test_program_below_thresholds
  *       24a.102 test_program_new_postconditions
+ *       24a.102b test_program_quotient_postconditions
+ *       24a.102c test_program_old_array_lengths
  *       24a.103 test_program_array_objects
  *       24a.104 test_book_leino_array_objects
  *       24a.77 test_program_whole_certificates
@@ -559,11 +614,50 @@
  *   24f. L'analisi di Fourier
  *       24f.1 test_fourier_coefficients
  *       24f.2 test_fourier_sums
+ *       24f.2a test_fourier_original_domains
  *       24f.3 test_fourier_series
  *   25. Il verificatore da solo
  *       25.146 test_polynomial_operation_certificates
+ *       25.146a test_dynamic_polynomial_certificates
+ *       25.146b test_affine_absolute_certificates
+ *       25.146c test_multivariate_factorization_certificates
+ *       25.146d test_composed_algebra_certificates
+ *       25.146e test_semantic_formula_certificates
+ *       25.146f test_plane_system_certificates
  *       25.147 test_exact_algebraic_certificates
+ *       25.147f test_boolean_basis_certificates
+ *       25.147l test_huffman_certificates
+ *       25.147m test_fixed_word_certificates
+ *       25.147n test_binary_channel_certificates
+ *       25.147o test_parity_channel_certificates
+ *       25.147p test_switch_network_certificates
+ *       25.147k test_pipeline_cut_certificates
+ *       25.147j test_moore_partition_certificates
+ *       25.147i test_gate_catalog_certificates
+ *       25.147h test_sop_capacity_certificates
+ *       25.147g test_cache_image_certificates
+ *       25.147e test_cache_trace_certificates
+ *       25.147d test_boolean_lenient_certificates
+ *       25.147c test_boolean_cover_certificates
+ *       25.148r test_positive_recurrence_certificates
+ *       25.148s test_improper_power_certificates
+ *       25.148t test_exact_power_integral_certificates
+ *       25.148p test_parameter_comparison_certificates
+ *       25.148m test_modular_sequence_certificates
+ *       25.147b test_integer_lattice_certificates
+ *       25.147a test_integer_factor_certificates
+ *       25.147a test_historical_unsound_certificates
+ *       25.390 test_real_analysis_certificates
+ *       25.391 test_radical_field_certificates
+ *       25.392 test_polynomial_real_cells_certificates
+ *       25.394 test_sine_integral_witnesses
+ *       25.393 test_algebraic_root_witnesses
  *       25.148 test_arithmetic_foundations_certificates
+ *       25.148a test_arithmetic_semantic_certificates
+ *       25.148a-1 test_periodic_floor_certificates
+ *       25.148b test_arithmetic_semantic_composition_certificates
+ *       25.148c test_arithmetic_discrete_extension_certificates
+ *       25.148d test_arithmetic_budgeted_operation_certificates
  *       25.153 test_quotient_counterexamples
  *       25.151 test_algebraic_endpoint_certificates
  *       25.152 test_oscillation_certificates
@@ -616,7 +710,7 @@
  *       25.38 test_transport_cost
  *       25.39 test_law_mean
  *       25.40 test_exponential_identities
- *       25.41 test_permutation_certificates
+ *       25.41 test_permutation_certificates, test_permutation_chain_certificates, test_prime_group_action_certificates, test_symbolic_sylow_certificates
  *       25.42 test_function_certificates
  *       25.43 test_group_certificates
  *       25.44 test_tilted_law_mean
@@ -635,6 +729,7 @@
  *       25.56 test_normal_form_radius_certificates
  *       25.57 test_power_certificates
  *       25.58 test_multiprecision_checker
+ *       25.58a test_dyadic_budget_checker
  *       25.59 test_transcendental_certificates
  *       25.59a test_transcendental_text_limits_checker
  *       25.135 test_typed_rank_certificates
@@ -702,11 +797,17 @@
  *       25.96 test_fourier_coefficient_certificates
  *       25.97 test_fourier_sum_certificates
  *       25.98 test_krylov_certificates
+ *       25.98a test_extended_matrix_certificates
+ *       25.98d test_wide_comparison_certificates
+ *       25.98c test_kernel_witnesses
+ *       25.98b test_matrix_convex_fourth_certificates
+ *       25.98c test_cumulative_certificates
  *       25.99 test_rounded_cg_certificates
  *       25.99a test_iterative_general_certificates
  *       25.100 test_pseudoinverse_certificates
  *       25.101 test_special_function_certificates
  *       25.102 test_least_squares_certificates
+ *       25.103a test_simplicial_certificates
  *       25.103 test_metric_certificates
  *       25.115 test_weighted_mean_certificates
  *       25.154 test_transform_certificates
@@ -715,6 +816,7 @@
  *       25.280 test_composed_eval_certificates
  *       25.281 test_sum_mono_certificates
  *       25.116 test_limit_squeeze_certificates
+ *       25.116b test_directional_limit_certificates
  *       25.117 test_integer_hole_certificates
  *       25.118 test_existential_witness_certificates
  *       25.119 test_integer_letter_certificates
@@ -726,12 +828,14 @@
  *       25.127 test_solving_rule_certificates
  *       25.128 test_radical_rule_certificates
  *       25.129 test_witness_rule_certificates
+ *       25.129a test_budget_integer_witness_certificates
  *       25.160 test_integral_binding_certificates
  *       25.161 test_transcendental_binding_certificates
  *       25.162 test_integral_mono_certificates
  *       25.163 test_exp_bound_binding_certificates
  *       25.164 test_derivative_binding_certificates
  *       25.165 test_program_certificates
+ *       25.165b test_program_literal_sequence_certificates
  *       25.166 test_statement_certificates
  *       25.250 test_cost_certificates
  *       25.251 test_improve_certificates
@@ -746,6 +850,16 @@
  *       27.1 test_big_numbers
  *       27.2 test_division_and_xor
  *       27.3 test_arithmetic_foundations
+ *       27.3a test_arithmetic_semantic
+ *       27.3a-1 test_periodic_floor_cells
+ *       27.3b test_integer_gcd_semantic
+ *       27.3b-3 test_modular_sequences
+ *       27.3b-2 test_integer_affine_lattices
+ *       27.3b-1 test_integer_prime_factors
+ *       27.3c test_piecewise_semantic_solutions
+ *       27.3d test_arithmetic_discrete_extensions
+ *       27.3e test_arithmetic_budgeted_operations
+ *       27.4a test_closed_semantic_composition
  *       27.4 test_arithmetic_closed_values
  *       27.5m test_empty_range_convention
  *   28. La tabella dei test
@@ -949,6 +1063,51 @@ static inline char *read_domain_file(const char *path) {
     memcpy(block, start, size);
     block[size] = 0;
     return block;
+}
+
+/* Costruisce i certificati algebrici con sorgente e risposta esplicite.
+ * Serve sia al verificatore da solo sia alla rilettura indipendente delle
+ * risposte del motore; non richiama il produttore della partizione. */
+static CkAnswer source_answer_fixture_version(const char *family,int version,const char *source,const char *body,const char *answer,const CkExpected *expected,long long budget) {
+    char text[32768]; size_t used=0;
+    int n=snprintf(text,sizeof text,"certificate %s\nversion %d\nsource %zu ",family,version,strlen(source));
+    if (n<0 || (size_t)n>=sizeof text) return CK_UNSUPPORTED;
+    used=(size_t)n;
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++) {
+        if (sizeof text-used<3) return CK_UNSUPPORTED;
+        snprintf(text+used,sizeof text-used,"%02x",(unsigned)*p); used+=2;
+    }
+    if (!answer) {
+        n=snprintf(text+used,sizeof text-used,"\n%send\n",body);
+        if (n<0 || (size_t)n>=sizeof text-used) return CK_UNSUPPORTED;
+        const char *cursor=text,*why=NULL;
+        return ck_check_request(&cursor,&why,budget,expected);
+    }
+    n=snprintf(text+used,sizeof text-used,"\n%sanswer %zu ",body,strlen(answer));
+    if (n<0 || (size_t)n>=sizeof text-used) return CK_UNSUPPORTED;
+    used+=(size_t)n;
+    for (const unsigned char *p=(const unsigned char *)answer;*p;p++) {
+        if (sizeof text-used<3) return CK_UNSUPPORTED;
+        snprintf(text+used,sizeof text-used,"%02x",(unsigned)*p); used+=2;
+    }
+    if (sizeof text-used<6) return CK_UNSUPPORTED;
+    memcpy(text+used,"\nend\n",6);
+    const char *cursor=text,*why=NULL; return ck_check_request(&cursor,&why,budget,expected);
+}
+static CkAnswer source_answer_fixture(const char *family,const char *source,const char *body,const char *answer,const CkExpected *expected,long long budget) {
+    return source_answer_fixture_version(family,1,source,body,answer,expected,budget);
+}
+static CkAnswer dynamic_polynomial_certificate_case(int multivariate,const char *source,const char *answer,const char *body,long long budget) {
+    const char *family=multivariate==7?"polynomial-plane-system":multivariate==6?"polynomial-real-factor":multivariate==5?"parameter-linear":multivariate==4?"polynomial-multisimplify":multivariate==3?"polynomial-multifactor":multivariate==2?"affine-absolute":multivariate?"polynomial-multivariate":"polynomial-dynamic";
+    return source_answer_fixture(family,source,body,answer,NULL,budget);
+}
+/* Sostituisce una sola occorrenza per costruire un certificato alterato.
+ * Un testo ambiguo o un buffer insufficiente non produce una mutazione. */
+static int transcendental_replaced(char *out, size_t size, const char *text, const char *old, const char *new) {
+    const char *at = strstr(text, old);
+    if (!at || strstr(at + 1, old)) return 0;
+    int written = snprintf(out, size, "%.*s%s%s", (int)(at - text), text, new, at + strlen(old));
+    return written > 0 && (size_t)written < size;
 }
 
 /* Quanti controlli ha fatto check() (o check_statement()) e quanti sono
@@ -1155,6 +1314,30 @@ static inline CkStream certificate_stream(const char *text) {
 static inline CkAnswer checker_answer(const char *text) {
     CkStream stream = certificate_stream(text);
     return stream.complete && !stream.stalled ? stream.answer : CK_REJECTED;
+}
+
+/* Il confronto del risultato include il testo della matrice o del gruppo
+ * e il secondo controllo del certificato prodotto dalla via pubblica. */
+static int public_query_results(const char *file,const char *const expected[][2],size_t n) {
+    char *data=read_domain_file(file);
+    if (!data) return 0;
+    engine_init();
+    const char *p=data,*item,*end;
+    size_t i=0;
+    int passed=1;
+    while (next_item(&p,&item,&end)) {
+        if (i>=n) { passed=0; break; }
+        Verdict v=prove_item(item,end);
+        char want=expected[i][0][0];
+        Outcome target=want=='S'?SOLVED:want=='P'?PROVED:want=='F'?REFUTED:want=='N'?NOT_PROVED:UNSUPPORTED;
+        int valid=v.outcome==target;
+        if (want=='S') valid=valid && v.detail && !strcmp(v.detail,expected[i][1]);
+        if (want!='U' && want!='N') valid=valid && v.certificate && checker_answer(v.certificate)==CK_ACCEPTED;
+        if (!valid) { printf("Public query %zu: ",i+1); verdict_print(stdout,&v); putchar('\n'); passed=0; }
+        i++;
+    }
+    free(data);
+    return passed && i==n;
 }
 
 /* Le componenti obbligatorie nell'ordine indicato. Non basta che il flusso
@@ -1636,7 +1819,7 @@ static inline int check_refuted_at_least(const char *path, int at_least) {
  * primitiva, resta senza risposta (NON DIMOSTRATO) e il motivo dice che la
  * primitiva non è elementare; con also non NULL il motivo contiene anche
  * also. Stampa gli altri. Ritorna 1 se il controllo è riuscito. */
-static inline int check_refusals(const char *path, int total, const char *also) {
+static inline int check_refusals(const char *path, int total, const char *also, unsigned special) {
     char summary[512];
     char *text = read_domain_file(path);
     if (!text) {
@@ -1648,7 +1831,9 @@ static inline int check_refusals(const char *path, int total, const char *also) 
     while (next_item(&position, &item, &end)) {
         Verdict verdict = prove_item(item, end);
         count++;
-        if (verdict.outcome == NOT_PROVED && verdict.reason && strstr(verdict.reason, "no elementary antiderivative") &&
+        if (count<=32 && (special & (1u<<(count-1)))) {
+            if (verdict.outcome==SOLVED && verdict.certificate && checker_answer(verdict.certificate)==CK_ACCEPTED) { refused++;continue; }
+        } else if (verdict.outcome == NOT_PROVED && verdict.reason && strstr(verdict.reason, "no elementary antiderivative") &&
             (!also || strstr(verdict.reason, also))) {
             refused++;
             continue;
@@ -1658,7 +1843,7 @@ static inline int check_refusals(const char *path, int total, const char *also) 
         putchar('\n');
     }
     free(text);
-    snprintf(summary, sizeof summary, "%d of %d requests of %s refused with the reason that the antiderivative is not elementary%s%s", refused,
+    snprintf(summary, sizeof summary, "%d of %d requests of %s returned the expected certified primitive or elementary-nonexistence reason%s%s", refused,
              count, path, also ? ", and with " : "", also ? also : "");
     return check_result(count == total && refused == total, summary);
 }
@@ -2537,7 +2722,6 @@ static int test_permutation_groups(void) {
         "f = (1\\,2\\,3) \\implies \\forall k \\in \\mathbb{Z}\\ (f^{k} = \\mathrm{id} \\iff 3 \\mid k)",
         "(1 2)(2\\,3) = (1\\,3\\,2)",
         "\\langle (1\\,2), g \\rangle = \\mathrm{Sym}(2)",
-        "|\\mathrm{Sym}(33)| > 0",
         "(1\\,2\\,2) = \\mathrm{id}",
         "\\begin{pmatrix} 1 & 2 & 3 \\\\ 1 & 1 & 2 \\end{pmatrix} = (1\\,2)",
         "\\forall x \\in \\mathrm{Sym}(3)\\ (x = (1\\,2) \\lor x)",
@@ -2551,6 +2735,10 @@ static int test_permutation_groups(void) {
         printf("expected UNSUPPORTED for %s\n", rejected[i]);
         passed = 0;
     }
+    Verdict degree = prove("|\\mathrm{Sym}(33)| > 0", 'n', 0, 0);
+    passed = check_result(degree.outcome == NOT_PROVED && verdict_resource(&degree) &&
+                          !strcmp(verdict_resource(&degree), RESOURCE_SIZE) && !degree.certificate,
+                          "the permutation degree exceeds the problem size") && passed;
     Verdict large = prove("|\\{f \\in \\mathrm{Sym}(12) \\mid f = f\\}| > 0", 'n', 0, 0);
     passed = check_result(large.outcome == NOT_PROVED,
                           "a computation on the permutations beyond the work budget is not answered") && passed;
@@ -2574,6 +2762,190 @@ static int test_permutation_groups(void) {
     }
     return passed ? 0 : 1;
 }
+
+/* Rigenera i risultati dal solo insieme dei generatori. Gradi piccoli
+ * e grandi condividono la stessa prova per orbite e stabilizzatori. */
+static int test_permutation_chains(void) {
+    static const char *const expected[][2]={
+        {"S","2"},
+        {"S","1"},
+        {"S","6"},
+        {"S","1"},
+        {"S","120"},
+        {"S","1"},
+        {"S","40320"},
+        {"S","1"},
+        {"S","479001600"},
+        {"S","1"},
+        {"S","20922789888000"},
+        {"S","1"},
+        {"S","2432902008176640000"},
+        {"S","1"},
+        {"S","1124000727777607680000"},
+        {"S","1"},
+        {"S","3"},
+        {"S","1"},
+        {"S","0"},
+        {"S","6"},
+        {"S","1"},
+        {"S","0"},
+        {"S","9"},
+        {"S","1"},
+        {"S","0"},
+        {"S","13"},
+        {"S","1"},
+        {"S","0"},
+        {"S","1"},
+        {"S","1"},
+        {"S","1"},
+        {"S","1"},
+        {"S","0"},
+        {"S","1"},
+        {"S","1"},
+        {"S","0"},
+        {"S","1"},
+        {"S","1"},
+        {"S","4"},
+        {"S","0"},
+        {"S","8"},
+        {"S","1"},
+        {"S","0"},
+        {"S","3"},
+        {"S","1"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"S","\\begin{pmatrix}1&4\\end{pmatrix}"},
+        {"S","2"},
+        {"S","\\begin{pmatrix}1&3&2&4&5\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}2&3\\end{pmatrix}"},
+        {"S","2"},
+        {"S","\\begin{pmatrix}4&2&3&1&5\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}2&3\\end{pmatrix}"},
+        {"S","2"},
+        {"S","\\begin{pmatrix}4&2&3&1&5\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1&4\\end{pmatrix}"},
+        {"S","2"},
+        {"S","\\begin{pmatrix}1&3&2&4&5\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}4&2&3&1&5\\\\1&3&2&4&5\\end{pmatrix}"},
+        {"S","4"},
+        {"S","\\begin{pmatrix}5\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","0_{0\\times 4}"},
+        {"S","1"},
+        {"S","\\begin{pmatrix}2\\end{pmatrix}"},
+        {"S","0_{0\\times 4}"},
+        {"S","1"},
+        {"S","\\begin{pmatrix}4\\end{pmatrix}"},
+        {"S","0_{0\\times 4}"},
+        {"S","1"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"S","39916800"},
+        {"S","\\begin{pmatrix}1&2&3&4&5&6&7&8&9&10&11&12\\end{pmatrix}"},
+        {"S","39916800"},
+        {"S","\\begin{pmatrix}1&2&3&4&5&6&7&8&9&10&11&12\\end{pmatrix}"},
+        {"S","39916800"},
+        {"S","\\begin{pmatrix}1&2&3&4&5&6&7&8&9&10&11&12\\end{pmatrix}"}
+    };
+    return public_query_results("tests/algebraic_structures/permutation_chains.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+/* La costruzione vale per tutti i gruppi che soddisfano la premessa.
+ * Gli enunciati falsi hanno controesempi finiti verificabili. */
+static int test_prime_group_actions(void) {
+    static const char *const expected[][2]={
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"F",""},
+        {"F",""},
+        {"F",""},
+        {"F",""},
+        {"F",""},
+        {"F",""}
+    };
+    return public_query_results("tests/algebraic_structures/prime_group_actions.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+/* Gli stessi primi simbolici compaiono nelle quattro conclusioni di Sylow
+ * e in ogni premessa di divisibilità. Una lettera fuori portata è respinta. */
+static int test_symbolic_sylow(void) {
+    static const char *const expected[][2]={
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""}
+    };
+    return public_query_results("tests/algebraic_structures/symbolic_sylow.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+
+
 
 
 /* -----------------------------------------------------------------------------
@@ -2619,10 +2991,12 @@ static int test_book_finite_groups(void) {
  * gruppi diversi confrontati, intersecati o messi in una relazione di
  * sottogruppo; un quoziente fuori da \cong e da |G / N|; l'immagine di un
  * punto sotto un elemento di un gruppo con un nome; un prodotto diretto con
- * un fattore senza nome, su più di 32 punti o di tanti fattori che il suo
- * nome non entra nella firma dell'ambiente (prima la firma si troncava, e
- * due prodotti diversi con lo stesso inizio finivano nello stesso
- * ambiente); un modulo oltre 32; una permutazione dove serve un insieme.
+ * un fattore senza nome; una permutazione dove serve un insieme. E quelli
+ * fermati da un limite di risorse (2a di main.c), NON DIMOSTRATI con la
+ * risorsa nominata: un prodotto su più di 32 punti o di tanti fattori che
+ * il suo nome non entra nella firma dell'ambiente (prima la firma si
+ * troncava, e due prodotti diversi con lo stesso inizio finivano nello
+ * stesso ambiente); un modulo oltre 32.
  *
  * Infine i testi che hanno senso solo a certe condizioni, che il motore non
  * decide (NOT PROVED) invece di dare un verdetto: \cong con un membro che
@@ -2639,9 +3013,14 @@ static int test_finite_groups(void) {
         "\\mathrm{Sym}(3) / \\mathrm{Alt}(3) = \\mathrm{Sym}(3)",
         "\\forall x \\in \\mathrm{Q}_{8}\\ (x(1) = 1)",
         "\\langle (1\\,2) \\rangle \\times (\\mathbb{Z}_{2}, +) \\cong \\mathrm{Q}_{8}",
+        "\\forall x \\in \\mathrm{Sym}(3)\\ (x \\le \\mathrm{Sym}(3))",
+    };
+    /* Un modulo oltre 32, un prodotto su più di 32 punti o di tanti fattori
+     * che il nome non entra nella firma: limiti di risorse (2a di main.c),
+     * NON DIMOSTRATO con la risorsa nominata, mai DIMOSTRATO o FALSO. */
+    static const char *const limited[] = {
         "|(\\mathbb{Z}_{33}, +)| = 33",
         "\\mathrm{Q}_{8} \\times \\mathrm{Q}_{8} \\times \\mathrm{Q}_{8} \\times \\mathrm{Q}_{8} \\times (\\mathbb{Z}_{2}, +) \\cong \\mathrm{Q}_{8}",
-        "\\forall x \\in \\mathrm{Sym}(3)\\ (x \\le \\mathrm{Sym}(3))",
         "|(\\mathbb{Z}_{2}, +) \\times (\\mathbb{Z}_{2}, +) \\times (\\mathbb{Z}_{2}, +) \\times (\\mathbb{Z}_{2}, +) \\times (\\mathbb{Z}_{2}, +) \\times (\\mathbb{Z}_{2}, +) \\times (\\mathbb{Z}_{2}, +)| = 128",
     };
     static const char *const undecided[] = {
@@ -2659,6 +3038,12 @@ static int test_finite_groups(void) {
         Verdict v = prove(rejected[i], 'n', 0, 0);
         if (v.outcome == UNSUPPORTED) continue;
         printf("expected UNSUPPORTED for %s\n", rejected[i]);
+        passed = 0;
+    }
+    for (size_t i = 0; i < sizeof limited / sizeof *limited; i++) {
+        Verdict v = prove(limited[i], 'n', 0, 0);
+        if (v.outcome == NOT_PROVED && verdict_resource(&v) && !v.certificate) continue;
+        printf("expected NOT PROVED at a resource limit for %s\n", limited[i]);
         passed = 0;
     }
     for (size_t i = 0; i < sizeof undecided / sizeof *undecided; i++) {
@@ -2743,8 +3128,13 @@ static int test_finite_rings(void) {
         "f = x^{2} + 1 \\in \\mathbb{Z}_{3}[x] \\land R = \\mathbb{Z}_{5} \\implies \\forall a \\in R\\ (a = f)",
         "K = \\{0, 1\\} \\in \\mathbb{Z}_{4} \\implies \\forall a \\in K\\ (a^{2} = a)",
         "\\{0, 1\\} \\subseteq \\mathbb{Z}_{2}[x]",
-        "|\\mathbb{Z}_{2} \\times \\mathbb{Z}_{2} \\times \\mathbb{Z}_{2} \\times \\mathbb{Z}_{2} \\times \\mathbb{Z}_{2} \\times \\mathbb{Z}_{2} \\times \\mathbb{Z}_{2}| = 128",
         "\\forall a \\in \\mathbb{Z}_{2000000000}\\ (a = a)",
+    };
+    /* Sette fattori e un quoziente di 7^{24} elementi: limiti di risorse
+     * (2a di main.c), NON DIMOSTRATO con la risorsa nominata, mai
+     * DIMOSTRATO o FALSO. */
+    static const char *const limited[] = {
+        "|\\mathbb{Z}_{2} \\times \\mathbb{Z}_{2} \\times \\mathbb{Z}_{2} \\times \\mathbb{Z}_{2} \\times \\mathbb{Z}_{2} \\times \\mathbb{Z}_{2} \\times \\mathbb{Z}_{2}| = 128",
         "|\\mathbb{Z}_{7}[x]/(x^{24} + 1)| = 1",
     };
     static const char *const undecided[] = {
@@ -2760,6 +3150,12 @@ static int test_finite_rings(void) {
         Verdict v = prove(rejected[i], 'n', 0, 0);
         if (v.outcome == UNSUPPORTED) continue;
         printf("expected UNSUPPORTED for %s\n", rejected[i]);
+        passed = 0;
+    }
+    for (size_t i = 0; i < sizeof limited / sizeof *limited; i++) {
+        Verdict v = prove(limited[i], 'n', 0, 0);
+        if (v.outcome == NOT_PROVED && verdict_resource(&v) && !v.certificate) continue;
+        printf("expected NOT PROVED at a resource limit for %s\n", limited[i]);
         passed = 0;
     }
     for (size_t i = 0; i < sizeof undecided / sizeof *undecided; i++) {
@@ -2979,10 +3375,10 @@ static int test_polynomial_operations(void) {
     if (!data) return 1;
     while (next_item(&position, &item, &end)) {
         Verdict v = prove_item(item, end); int okay;
-        if (index < sizeof expected / sizeof *expected) {
+        if (index < sizeof expected / sizeof *expected || index == 30 || index == 34) {
             const char *cursor = v.certificate, *why = NULL;
             okay = v.outcome == SOLVED && v.detail && v.proof && cursor && ck_check(&cursor, &why, 0) == CK_ACCEPTED;
-            if (okay && expected[index]) okay = !strcmp(v.detail, expected[index]);
+            if (okay && index < sizeof expected / sizeof *expected && expected[index]) okay = !strcmp(v.detail, expected[index]);
         } else okay = v.outcome == UNSUPPORTED && !v.certificate;
         if (!okay) printf("polynomial operation %zu failed: outcome %d, answer %s, reason %s\n", index + 1, v.outcome, v.detail ? v.detail : "(none)", v.reason ? v.reason : "(none)");
         passed &= okay; index++;
@@ -2991,6 +3387,184 @@ static int test_polynomial_operations(void) {
     passed &= index == 38;
     return passed ? 0 : 1;
 }
+
+/* 4.29. Il grado e il numero dei fattori crescono con l'input. Le risposte
+ * sono rilette dal verificatore; gli ultimi casi proteggono grammatica,
+ * dominio e legami delle variabili. */
+static int test_dynamic_polynomial_operations(void) {
+    static const char *const expected[] = {
+        "x^{80}", "1", "(x^{40} + 1,0)", "x^{40} - 1", "(x - 1,1,-x)",
+        "\\operatorname{OnDomain}(x^{40} + 1,x^{40} - 1\\ne0)",
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL, "0", NULL,
+        "\\operatorname{OnDomain}(1,x\\ne0)", "0", NULL,
+        "0", "0", "(0,0,0)", "x^{2} - 1",
+    };
+    int passed=1; size_t index=0; engine_init();
+    char *data=read_domain_file("tests/algebraic_structures/dynamic_polynomial_operations.tex");
+    const char *position=data,*item,*end;
+    if (!data) return 1;
+    while (next_item(&position,&item,&end)) {
+        Verdict v=prove_item(item,end); int okay;
+        if (index<sizeof expected/sizeof *expected) {
+            const char *cursor=v.certificate,*why=NULL;
+            okay=v.outcome==SOLVED && v.detail && v.proof && cursor && ck_check(&cursor,&why,0)==CK_ACCEPTED;
+            if (okay && expected[index]) okay=!strcmp(v.detail,expected[index]);
+        } else okay=v.outcome==UNSUPPORTED && !v.certificate;
+        if (!okay) printf("dynamic polynomial operation %zu failed: outcome %d, answer %s, reason %s\n",index+1,v.outcome,v.detail?v.detail:"(none)",v.reason?v.reason:"(none)");
+        passed&=okay; index++;
+    }
+    free(data); passed&=index==28;
+    unsigned long long saved=qa_search_limit;
+    qa_search_limit=25;
+    Verdict low=prove("\\operatorname{Expand}(x^{80})",'n',0,0);
+    passed&=low.outcome==NOT_PROVED && !low.certificate;
+    qa_search_limit=10000000;
+    Verdict high=prove("\\operatorname{Expand}(x^{80})",'n',0,0);
+    passed&=high.outcome==SOLVED && high.certificate;
+    qa_search_limit=saved;
+    return passed?0:1;
+}
+
+/* 4.30. Intervalli, estremi stretti e punti isolati con molti valori
+ * assoluti. Il numero dei punti segue il testo, non una maschera di bit. */
+static int test_affine_absolute_partition(void) {
+    static const char *const expected[]={"\\{2\\}","[1,3]","(1,3)","(-\\infty,1)\\cup(3,+\\infty)","\\varnothing","\\mathbb{R}","\\{1\\}\\cup\\{3\\}","(-\\infty,1)\\cup(1,3)\\cup(3,+\\infty)","[\\frac{1}{6},\\frac{1}{2}]","[-1,1]","[14,15]","\\{50\\}","\\mathbb{R}","[\\frac{1}{6},\\frac{1}{2}]","(-1,1)","[-2,2]","(-\\infty,-3)\\cup(1,+\\infty)","(-\\infty,-2)\\cup(-2,2)\\cup(2,+\\infty)"};
+    engine_init();char *data=read_domain_file("tests/algebraic_structures/affine_absolute_partition.tex");
+    if(!data)return 1;
+    int passed=1;size_t index=0;const char *position=data,*item,*end;
+    while(next_item(&position,&item,&end)){
+        Verdict v=prove_item(item,end);const char *cursor=v.certificate,*why=NULL;
+        int okay=index<sizeof expected/sizeof *expected && v.outcome==SOLVED && v.detail && !strcmp(v.detail,expected[index]) && cursor && ck_check(&cursor,&why,0)==CK_ACCEPTED;
+        if(!okay)printf("affine absolute case %zu: outcome %d, answer %s, reason %s\n",index+1,v.outcome,v.detail?v.detail:"(none)",v.reason?v.reason:"(none)");
+        passed&=okay;index++;
+    }
+    free(data);return passed && index==sizeof expected/sizeof *expected && !unjustified_steps?0:1;
+}
+
+/* 4.31. Fattori multivariati completi: una codifica puo' fattorizzarsi
+ * ulteriormente, ma il raggruppamento deve tornare all'anello originale. */
+static int test_multivariate_factorization(void) {
+    engine_init();char *data=read_domain_file("tests/algebraic_structures/multivariate_factorization.tex");
+    if(!data)return 1;
+    int passed=1;size_t index=0;const char *position=data,*item,*end;
+    while(next_item(&position,&item,&end)){
+        Verdict v=prove_item(item,end);const char *cursor=v.certificate,*why=NULL;
+        int okay=v.outcome==SOLVED && v.detail && v.proof && cursor && ck_check(&cursor,&why,0)==CK_ACCEPTED;
+        if(!okay)printf("multivariate factorization %zu: outcome %d, reason %s\n",index+1,v.outcome,v.reason?v.reason:"(none)");
+        passed&=okay;index++;
+    }
+    free(data);return passed && index==7?0:1;
+}
+
+/* 4.32--4.34. Le tre famiglie condividono la verifica del risultato:
+ * ogni SOLVED deve avere un certificato autonomo che rilegga la risposta. */
+static int test_algebra_semantic_family(const char *file,size_t wanted,const char *family) {
+    engine_init();char *data=read_domain_file(file);if(!data)return 1;
+    size_t index=0;int passed=1;const char *position=data,*item,*end;
+    while(next_item(&position,&item,&end)){
+        Verdict v=prove_item(item,end);const char *cursor=v.certificate,*why=NULL;
+        int okay=v.outcome==SOLVED && v.detail && v.proof && cursor && strstr(cursor,family) && ck_check(&cursor,&why,0)==CK_ACCEPTED;
+        if(!okay)printf("semantic algebra case %zu (%s): outcome %d, reason %s\n",index+1,family,v.outcome,v.reason?v.reason:"(none)");
+        passed&=okay;index++;
+    }
+    free(data);return passed && index==wanted?0:1;
+}
+
+/* Esegue la famiglia completa specificata dal blocco dati. */
+static int test_multivariate_rational_simplification(void) {return test_algebra_semantic_family("tests/algebraic_structures/multivariate_rational_simplification.tex",8,"certificate polynomial-multisimplify");}
+
+/* Esegue la famiglia completa specificata dal blocco dati. */
+static int test_parameter_linear_equations(void) {
+    int failed = test_algebra_semantic_family("tests/algebraic_structures/parameter_linear_equations.tex",6,"certificate parameter-linear");
+    char *data = read_domain_file("tests/algebraic_structures/parameter_nonlinear_fallback.tex");
+    if (!data) return 1;
+    const char *at = data, *item, *end; size_t count = 0;
+    while (next_item(&at, &item, &end)) {
+        Item statement; Verdict candidate = {0};
+        int okay = !read_item(item, end, &statement) && !prove_parameter_linear(statement.formula, &candidate) && !failure && !syntax_error;
+        if (!okay) { failed = 1; printf("nonlinear parameter request %zu was claimed by the affine method\n", count + 1); }
+        count++;
+    }
+    free(data); return failed || count != 3;
+}
+
+/* Esegue la famiglia completa specificata dal blocco dati. */
+static int test_real_polynomial_factorization(void) {return test_algebra_semantic_family("tests/algebraic_structures/real_polynomial_factorization.tex",7,"certificate polynomial-real-factor");}
+
+/* 4.35--4.37. La composizione deve provare le famiglie valide e lasciare
+ * respinte le mutazioni matematiche, con un budget esplicito riproducibile. */
+static int test_semantic_formula_family(const char *file,const unsigned char *expected,size_t wanted,const char *family) {
+    engine_init();char *data=read_domain_file(file);if(!data)return 1;
+    unsigned long long saved=qa_search_limit;qa_search_limit=50000000;
+    size_t index=0;int passed=1;const char *position=data,*item,*end;
+    while(next_item(&position,&item,&end)){
+        Verdict v=prove_item(item,end);int okay=index<wanted;
+        if(okay && expected[index]){const char *cursor=v.certificate,*why=NULL;okay=v.outcome==PROVED && v.proof && cursor && strstr(cursor,family) && ck_check(&cursor,&why,0)==CK_ACCEPTED;}
+        else if(okay)okay=v.outcome!=PROVED && v.outcome!=SOLVED;
+        if(!okay)printf("semantic formula case %zu (%s): outcome %d, reason %s\n",index+1,family,v.outcome,v.reason?v.reason:"(none)");
+        passed&=okay;index++;
+    }
+    qa_search_limit=saved;free(data);return passed && index==wanted?0:1;
+}
+/* Le formule a coefficienti simbolici sono decise dopo l'eliminazione. */
+static int test_semantic_quadratic_elimination(void) {
+    static const unsigned char expected[]={1,0,0,0,1,1,1,1,1};
+    int failed=test_semantic_formula_family("tests/algebraic_structures/semantic_quadratic_elimination.tex",expected,sizeof expected,"certificate semantic-quadratic");
+    const unsigned char images[]={1,1,1,1,1,1,1,1,0,0};
+    failed|=test_semantic_formula_family("power_image_elimination",images,sizeof images,"certificate semantic-quadratic\nversion 2");
+    /* L'astrazione proposizionale non vede i legami tra a-1, a+1 e
+     * a^2-1. Il suo insuccesso deve lasciare aperto il metodo per casi,
+     * anche per le varianti con traslazione e coefficienti diversi. */
+    char *data=read_domain_file("tests/algebraic_structures/semantic_quadratic_fallback.tex");
+    if(!data)return 1;
+    const char *position=data,*item,*end;
+    static const Outcome fallback_expected[]={PROVED,REFUTED,PROVED,REFUTED};
+    int saved_explanations=explanations_wanted,steps_before=unjustified_steps;
+    explanations_wanted=1;
+    size_t index=0;
+    while(next_item(&position,&item,&end)){
+        Item statement;
+        Verdict candidate={0};
+        int okay=index<sizeof fallback_expected/sizeof *fallback_expected && !read_item(item,end,&statement);
+        if(okay)okay=!prove_semantic_quadratic(statement.formula,&candidate) && !failure && !syntax_error;
+        Verdict verdict=prove_item(item,end);
+        int by_cases=0;
+        for(int i=0;i<explanation.steps;i++)by_cases|=explanation.step[i].kind==EXPLAIN_PARAM_CASES;
+        okay=okay && verdict.outcome==fallback_expected[index] && verdict.proof && by_cases;
+        if(verdict.certificate)okay&=checker_answer(verdict.certificate)==CK_ACCEPTED;
+        if(!okay){failed=1;printf("FAIL quadratic fallback case %zu: outcome %d, worked cases %d, reason %s\n",index+1,verdict.outcome,by_cases,verdict.reason?verdict.reason:"");}
+        index++;
+    }
+    explanations_wanted=saved_explanations;
+    free(data);
+    if(index!=sizeof fallback_expected/sizeof *fallback_expected || unjustified_steps!=steps_before)failed=1;
+    return failed;
+}
+/* Ogni identita' logaritmica conserva gli obblighi di positivita'. */
+static int test_semantic_logarithmic_identities(void) {
+    static const unsigned char expected[]={1,1,1,1,1,1,1,1,0,0,0,0,0,0,1,1,0,0,1};
+    return test_semantic_formula_family("tests/algebraic_structures/semantic_logarithmic_identities.tex",expected,sizeof expected,"certificate semantic-logarithms");
+}
+/* Completezza delle intersezioni finite e parametrizzazione della retta. */
+static int test_plane_polynomial_systems(void) {
+    int failed = test_algebra_semantic_family("tests/algebraic_structures/plane_polynomial_systems.tex",10,"certificate ");
+    char *data = read_domain_file("tests/algebraic_structures/plane_system_fallback.tex");
+    if (!data) return 1;
+    const char *at = data, *item, *end;
+    size_t index = 0;
+    while (next_item(&at, &item, &end)) {
+        Item statement; Verdict candidate = {0};
+        int okay = !read_item(item, end, &statement) && !prove_plane_polynomial_system(statement.formula, &candidate);
+        Verdict v = prove_item(item, end);
+        okay = okay && v.outcome == SOLVED && v.detail && v.certificate && checker_answer(v.certificate) == CK_ACCEPTED;
+        if (okay && index == 1) okay = !strcmp(v.detail, "\\emptyset") || !strcmp(v.detail, "\\varnothing");
+        if (!okay) { failed = 1; printf("plane fallback %zu: outcome %d, reason %s\n", index + 1, v.outcome, v.reason ? v.reason : ""); }
+        index++;
+    }
+    free(data);
+    return failed || index != 2;
+}
+
 
 /* -----------------------------------------------------------------------------
  * 4.19 test_group_homomorphisms
@@ -3080,11 +3654,9 @@ static int test_book_group_homomorphisms(void) {
  * Poi i testi da rifiutare o da lasciare non dimostrati: \infty dentro
  * un'operazione o in una divisibilità (UNSUPPORTED), un quantificatore su
  * \mathbf{Grp} che non sta in testa o con le due specie in testa
- * (UNSUPPORTED), un enunciato vero per ogni gruppo, per cui la ricerca non
- * trova controesempi e che resta NOT PROVED, mai PROVED: il teorema di
- * Cauchy per il primo 2, che chiede un elemento e nessun conto sugli ordini
- * raggiunge (la divisibilità di Lagrange, che stava qui, ora la dimostra il
- * capitolo 106).
+ * (UNSUPPORTED). Per Cauchy con p=2 la ricerca sul catalogo resta
+ * inconcludente, mentre l'azione ciclica del capitolo 267 costruisce un
+ * testimone mediante un argomento valido per ogni gruppo finito.
  */
 
 static int test_group_letters(void) {
@@ -3104,9 +3676,15 @@ static int test_group_letters(void) {
         printf("expected UNSUPPORTED for %s\n", rejected[i]);
         passed = 0;
     }
-    Verdict cauchy = prove("\\forall G \\in \\mathbf{Grp}\\ ((|G| < \\infty \\land 2 \\mid |G|) \\implies \\exists x \\in G\\ (x \\neq \\mathrm{id} \\land x^{2} = \\mathrm{id}))", 'n', 0, 0);
-    passed = check_result(cauchy.outcome == NOT_PROVED,
-                          "a theorem about every finite group, without a counterexample among the small groups, is not proved by the search") && passed;
+    const char *source = "\\forall G \\in \\mathbf{Grp}\\ ((|G| < \\infty \\land 2 \\mid |G|) \\implies \\exists x \\in G\\ (x \\neq \\mathrm{id} \\land x^{2} = \\mathrm{id}))";
+    Verdict search = prove_permutations(source);
+    passed = check_result(search.outcome == NOT_PROVED,
+                          "the finite group search alone cannot certify Cauchy's theorem") && passed;
+    Verdict cauchy = prove(source, 'n', 0, 0);
+    const char *at=cauchy.certificate,*why=NULL;
+    CkExpected expectation={source,"true"};
+    passed = check_result(cauchy.outcome == PROVED && at && ck_check_request(&at,&why,0,&expectation)==CK_ACCEPTED,
+                          "rotation certifies an involution in every finite group of even order") && passed;
     return passed ? 0 : 1;
 }
 
@@ -3650,6 +4228,30 @@ static int check_sign_tables(const char *path, int expected) {
     return check_result(wrong_accepted == 0, summary) && passed;
 }
 
+/* Le celle assolute hanno fonte e risposta delimitate in byte. Le quattro
+ * alterazioni cambiano separatamente fonte, segno, esito e valore: nessuna
+ * si limita a riconoscere l'intestazione di un nuovo protocollo. */
+static int alter_polynomial_integral(const char *certificate,int kind,char *out,size_t size) {
+    const char *from=NULL,*to=NULL;const char *replacement=NULL;int written;
+    if(kind==0||kind==3){
+        const char *key=kind==0?"source-bytes":"answer-bytes";
+        from=strstr(certificate,key);if(!from||!(to=strchr(from,'\n')))return 0;
+        size_t length=0;if(sscanf(from+strlen(key),"%zu",&length)!=1)return 0;to++;
+        if(length>strlen(to)||length>INT_MAX)return 0;
+        if(!kind){
+            const char *absolute=memchr(to,'|',length);if(!absolute)return 0;absolute++;
+            written=snprintf(out,size,"%.*s%s %zu\n%.*s1+%.*s%s",(int)(from-certificate),certificate,key,length+2,
+                (int)(absolute-to),to,(int)(length-(size_t)(absolute-to)),absolute,to+length);
+        }else written=snprintf(out,size,"%.*s%s %zu\n(%.*s)+1%s",(int)(from-certificate),certificate,key,length+4,(int)length,to,to+length);
+    }else{
+        from=strstr(certificate,kind==1?"\ncell 0 ":"\nresult ");if(!from)return 0;from+=8;
+        to=strchr(from,'\n');if(!to)return 0;
+        replacement=kind==1?(*from=='-'?"1":"-1"):(!strncmp(from,"false",5)?"true":"false");
+        written=snprintf(out,size,"%.*s%s%s",(int)(from-certificate),certificate,replacement,to);
+    }
+    return written>0&&(size_t)written<size;
+}
+
 /* Scrive in out (di size byte) il certificato di una derivata, di una
  * primitiva o di un integrale (27m e 30cert di main.c) alterato:
  *
@@ -3661,6 +4263,7 @@ static int check_sign_tables(const char *path, int expected) {
  *
  * Ritorna 0 se il certificato non ha la voce da alterare. */
 static int alter_calculus(const char *certificate, int kind, char *out, size_t size) {
+    if(!strncmp(certificate,"certificate absolute-polynomial-integral\n",41))return alter_polynomial_integral(certificate,kind,out,size);
     static const char *const markers[][2] = {{"\nderivative ", "\nintegrand "}, {"\nfunction ", "\nprimitive "}, {"\nvalue ", "\nvalue "}, {"\norder ", "\norder "}};
     const char *variable = strstr(certificate, "\nvariable "), *from = strstr(certificate, markers[kind][0]);
     if (!from) from = strstr(certificate, markers[kind][1]);
@@ -3709,7 +4312,8 @@ static int check_calculus(const char *path, int expected) {
             continue;
         }
         if (strncmp(verdict.certificate, "certificate derivative", 22) != 0 && strncmp(verdict.certificate, "certificate antiderivative", 26) != 0 &&
-            strncmp(verdict.certificate, "certificate integral", 20) != 0) {
+            strncmp(verdict.certificate, "certificate integral", 20) != 0 &&
+            strncmp(verdict.certificate, "certificate absolute-polynomial-integral\n", 41) != 0) {
             printf("  statement %d: a certificate of another kind\n", verdicts);
             silent++;
             continue;
@@ -3984,8 +4588,7 @@ static int test_certificates(void) {
          "PROVED by the differentiation rules, on every interval where antiderivative and integrand are defined; certificate checked"},
         {"\\int_{0}^{1} x^{2} \\, dx", "SOLVED by the fundamental theorem of calculus, certificate checked: \\frac{1}{3}"},
         {"\\int_{0}^{3} |x - 1| \\, dx",
-         "SOLVED by the fundamental theorem of calculus, without a certificate (the certificate of an integral has a single antiderivative, "
-         "and here an absolute value splits the interval into parts): \\frac{5}{2}"},
+         "SOLVED by complete polynomial absolute-value cells, certificate checked: \\frac{5}{2}"},
     };
     for (size_t i = 0; i < sizeof calculus / sizeof *calculus; i++) {
         char line[768] = "";
@@ -4490,7 +5093,9 @@ static const BookDerivativeExpected book_derivative_expected[] = {
     /* Le richieste che non si fanno. */
     {"\\frac{d^{n}}{dx^{n}}\\left( x^{2} \\right)", UNSUPPORTED, NULL},
     {"\\frac{d}{dx}\\left( x^{2} \\right) + 1", UNSUPPORTED, NULL},
-    {"\\frac{d^{5}}{dx^{5}}\\left( x^{6} \\right)", UNSUPPORTED, NULL},
+    /* L'ordine oltre il quarto è un limite di risorse (2a di main.c): NON
+     * DIMOSTRATO, e il motivo nomina la risorsa. */
+    {"\\frac{d^{5}}{dx^{5}}\\left( x^{6} \\right)", NOT_PROVED, "(resource limit: problem size)"},
     {"\\frac{d}{dx}\\left( x! \\right)", UNSUPPORTED, NULL},
     /* Il segno dentro un'espressione, dove non ha senso: in un enunciato
      * sugli insiemi, con l'ordine n, con un parametro. */
@@ -7072,7 +7677,10 @@ static const EngineCase cases[] = {
     {"no set is disjoint from every non-empty set", "\\exists V \\forall W (W \\neq \\emptyset \\implies V \\cap W \\neq \\emptyset)", REFUTED},
     {"with one set quantifier the objects outside are enough", "\\exists V (S \\subseteq V \\land V \\neq S)", PROVED},
     {"the sign of membership is read only as the limit of a quantifier", "\\forall X, Y \\in \\mathcal{P}(S)\\ (X \\cup Y \\in \\mathcal{P}(S))", UNSUPPORTED},
-    {"more than four letters are too many", "\\exists A \\exists B \\exists C \\exists D (A \\subseteq S \\land B \\subseteq A \\land C \\subseteq B \\land D \\subseteq C)", UNSUPPORTED},
+    /* Un limite di risorse (2a di main.c): l'enunciato è letto, i lettori
+     * degli insiemi hanno posto per quattro lettere. NON DIMOSTRATO, mai
+     * DIMOSTRATO o FALSO. */
+    {"more than four letters are too many", "\\exists A \\exists B \\exists C \\exists D (A \\subseteq S \\land B \\subseteq A \\land C \\subseteq B \\land D \\subseteq C)", NOT_PROVED},
 
     /* Antiregressione: questo enunciato è stato dimostrato per errore. Senza
      * simboli come l'unione veniva letto come prodotto di numeri, dove è vero;
@@ -7080,7 +7688,8 @@ static const EngineCase cases[] = {
     {"Cartesian product is not commutative", "S \\times T = T \\times S", REFUTED},
     {"capital letters with a subscript are still numbers", "F_{n + 2} = F_{n + 1} + F_{n}", PROVED},
     {"set mixed with a collection of sets", "S \\cup \\mathcal{P}(T) = S", UNSUPPORTED},
-    {"too many sets", "A \\cup B \\cup C \\cup D \\cup E = A", UNSUPPORTED},
+    /* Come sopra: cinque insiemi sono un limite di risorse, NON DIMOSTRATO. */
+    {"too many sets", "A \\cup B \\cup C \\cup D \\cup E = A", NOT_PROVED},
 
     /* Enunciati con quantificatori: un caso per regola di deduzione. */
     {"a non-zero constant factor",
@@ -8270,8 +8879,10 @@ static int test_engine(void) {
     static const char *const constant_statements[] = {"\\frac{x^{2}-1}{x-1} = x+1", "2^{3} = 8", "1 < 2", "\\sum_{k=1}^{3} k \\ge 6"};
     for (size_t i = 0; i < sizeof constant_statements / sizeof *constant_statements; i++) {
         Verdict constant = prove(constant_statements[i], 'n', 0, 0);
-        engine_check(constant.outcome == PROVED && constant.proof && strstr(constant.proof, "Proof.") &&
-                         !strstr(constant.proof, "induction") && !strstr(constant.proof, "ign table"),
+        engine_check(constant.outcome == PROVED && constant.proof &&
+                         (strstr(constant.proof, "Proof.") || strstr(constant.proof, "Evaluation.")) &&
+                         !strstr(constant.proof, "induction") && !strstr(constant.proof, "ign table") &&
+                         constant.certificate && checker_answer(constant.certificate) == CK_ACCEPTED,
                      "a statement without n should be proved by computation, without induction or a sign table");
     }
 
@@ -8296,11 +8907,11 @@ static int test_engine(void) {
         /* 20b. Senza n non c'è un'induzione: un conto, o un'identità nelle
          * altre lettere, con lo stesso certificato. */
         {"\\frac{x^{2}-1}{x-1} = x+1", "PROVED as an identity, where both sides are defined; certificate checked"},
-        {"2^{3} = 8", "PROVED by computation; certificate checked"},
+        {"2^{3} = 8", "PROVED by closed-rational evaluation; certificate checked"},
         {"1 < 2", "PROVED by computation; certificate checked"},
         {"\\forall n \\in \\mathbb{N}\\ (1 < 2)", "PROVED by the complete count over the integers; certificate checked"},
         {"\\sum_{k=1}^{3} k = 7", "FALSE: its negation is proved (by computation)"},
-        {"2 < 1", "FALSE: its negation is proved (by computation)"},
+        {"2 < 1", "FALSE: its negation is proved (by computation); certificate checked"},
         /* 20d. Due numeri diversi: uno è minore dell'altro. Il certificato è
          * quello del confronto stretto, e il metodo dice quale. Con una
          * lettera la regola non vale: (-1)^{n} non è né sempre negativo né
@@ -8548,7 +9159,7 @@ static int part_snapshots(void) {
                           "capturing a shadowed part name is rejected") && passed;
 
     const int *previous = now->known[at].part;
-    size_t memory = arena_used; arena_used = ARENA_BYTES;
+    size_t memory = arena_used; arena_used = arena_limit;
     int stored = known_parts(at, chosen, 40);
     int failed = !stored && exhausted && work_allocation_failed && now->known[at].part == previous;
     arena_used = memory; failure = NULL; work_allocation_failed = exhausted = 0;
@@ -9195,8 +9806,10 @@ static int test_parameter_cases(void) {
      * in tre lettere, mentre il quarto ora e' dimostrato con i quadrati. */
     answered("\\forall a \\in \\mathbb{R}\\ \\forall x \\in \\mathbb{R}\\ (x^{5} + ax + 1 > 0 \\lor x < a)", REFUTED, NULL,
              "a false degree five statement is refuted by an exact counterexample");
-    answered("\\forall a \\in \\mathbb{R}\\ \\forall x \\in \\mathbb{R}\\ (x^{5} + a^{2} x + 1 > 0 \\lor x < 1)", UNSUPPORTED, PARAM_DEGREE,
-             "degree five in the variable is beyond the rule, and the verdict says so");
+    /* Il grado oltre il quarto è un limite di risorse (2a di main.c): NON
+     * DIMOSTRATO con il motivo PARAM_DEGREE, che nomina la risorsa. */
+    answered("\\forall a \\in \\mathbb{R}\\ \\forall x \\in \\mathbb{R}\\ (x^{5} + a^{2} x + 1 > 0 \\lor x < 1)", NOT_PROVED, PARAM_DEGREE,
+             "degree five in the variable is beyond the rule, not proved for the polynomial degree, and the verdict says so");
     answered("\\{a \\in \\mathbb{R} \\mid \\exists x \\in \\mathbb{R}\\ (x^{3} + ax + 1 = 0 \\land x > 0)\\}", UNSUPPORTED, PARAM_ROOT,
              "a critical value that is a cube root is beyond the rule, and the verdict says so");
     answered("\\forall a \\in \\mathbb{R}\\ \\{x \\in \\mathbb{R} \\mid (x - a)(x - 2a)(x + 1) > 0\\}", UNSUPPORTED, PARAM_WRITE,
@@ -9379,7 +9992,8 @@ static int test_quantifier_storage(void) {
     verification_work_limit = 1000;
     snprintf(formula + used, sizeof formula - used, "(Z = Z)");
     v = prove(formula, 'n', 0, 0);
-    passed = check_result(v.outcome == NOT_PROVED && v.reason && strstr(v.reason, "budget"),
+    const char *budget_reason = nfd_display_reason(&v);
+    passed = check_result(v.outcome == NOT_PROVED && budget_reason && strstr(budget_reason, "budget"),
                           "verification exhaustion is explicit and never confirms a partial sample") && passed;
     snprintf(formula + used, sizeof formula - used, "(Z = Z + 1)");
     v = prove(formula, 'n', 0, 0);
@@ -9891,6 +10505,56 @@ static int filter_checks(void) {
     return passed;
 }
 
+/* Confronta la raccolta per teste con le posizioni concrete su una
+ * famiglia di termini annidati. I due versi dell'uguaglianza, le variabili,
+ * le chiavi ripetute e la ricostruzione dell'indice devono dare lo stesso
+ * insieme ordinato. Le altre clausole non possono dare un'inferenza. */
+static int superposition_target_checks(void) {
+    SpState s = {.empty=-1};
+    int p = sp_symbol(&s, 1, 1), q = sp_symbol(&s, 1, 1);
+    int f = sp_symbol(&s, 1, 0), pair = sp_symbol(&s, 2, 0), var = -1;
+    int fv = sp_term(&s, f, &var), qv = sp_term(&s, q, &var);
+    for (int i = 0; i < 98; i++) {
+        int symbol = sp_symbol(&s, 0, 0), value = sp_term(&s, symbol, NULL);
+        int inner = i % 8 == 0 ? sp_term(&s, f, &value) : value;
+        int children[] = {inner, inner};
+        int term = sp_term(&s, pair, children);
+        int atom = sp_term(&s, i % 13 == 0 ? q : p, &term);
+        SpLiteral l = i < 96 ? (SpLiteral){atom, 0, 0} : (SpLiteral){value, term, i % 2};
+        int id = sp_keep(&s, &l, 1, (SpStep){.rule=SP_INPUT}, -1);
+        if (id < 0 || s.limited) break;
+        s.clause[id].stage = SP_ACTIVE;
+        sp_work_list(&s, id);
+    }
+    int ok = !s.limited && s.workeds == 98, matches = 0;
+    for (int pass = 0; pass < 3 && ok; pass++) {
+        if (pass == 2) {
+            sp_work_clear(&s);
+            for (int id = s.clauses-1; id >= 0; id--) sp_work_list(&s, id);
+        }
+        SpLiteral literal[] = {{pass ? var : fv, pass ? fv : var, 0}, {qv, 0, 1}};
+        SpClause given = {.literal=literal, .count=2};
+        int scan = 0, count = sp_binary_partners(&s, given, &scan);
+        ok = !scan && !s.limited;
+        matches = 0;
+        for (int k = 0; k < s.workeds && ok; k++) {
+            SpLiteral l = s.clause[s.worked[k]].literal[0];
+            int required = l.right || s.term[l.left].symbol == q;
+            for (unsigned long long pos = 1; !required && pos < sp_term_weight(&s, l.left); pos++) {
+                int sub = sp_path(&s, l.left, pos);
+                required = sub > 0 && s.term[sub].symbol == f;
+            }
+            if (required) {
+                ok = matches < count && s.partners[matches] == k;
+                matches++;
+            }
+        }
+        ok = ok && matches == count && matches == 21 && !s.limited;
+    }
+    sp_clear(&s);
+    return check_result(ok, "the superposition target index selects the same 21 of 98 clause partners as direct inspection, in either equality orientation and after rebuilding");
+}
+
 static int test_saturation_search(void) {
     engine_init();
     static const SearchCase cases[] = {
@@ -9919,6 +10583,7 @@ static int test_saturation_search(void) {
     passed = unguarded_clauses() && passed;
     passed = claim_parts() && passed;
     passed = filter_checks() && passed;
+    passed = superposition_target_checks() && passed;
     return passed ? 0 : 1;
 }
 
@@ -10929,26 +11594,21 @@ static int long_statements_elsewhere(void) {
     char *once = repeated(maps, claim, " \\land ", 1, ")"), *often = repeated(maps, claim, " \\land ", 60, ")");
     Verdict v = prove(once, 'n', 0, 0);
     int passed = check_result(strlen(once) < MAX_FORMULA && v.outcome == PROVED, "a short statement about a map between parts is proved");
+    /* La lunghezza è un limite di risorse (2a di main.c): NON DIMOSTRATO,
+     * con la risorsa nominata, mai DIMOSTRATO o FALSO. */
     v = prove(often, 'n', 0, 0);
-    passed = check_result(strlen(often) >= MAX_FORMULA && v.outcome == UNSUPPORTED && v.reason &&
-                          strstr(v.reason, "statement too long for the relations between subsets") && strstr(v.reason, "as a statement on arbitrary sets: "),
-                          "the same statement with its claim repeated 60 times is refused as too long, with the reader's own reason") && passed;
+    passed = check_result(strlen(often) >= MAX_FORMULA && v.outcome == NOT_PROVED && v.reason &&
+                          strstr(v.reason, "statement too long for the relations between subsets of chapter 15" RESOURCE_LIMIT(RESOURCE_LENGTH)) &&
+                          strstr(v.reason, "as a statement on arbitrary sets: "),
+                          "the same statement with its claim repeated 60 times is not proved for its length, with the reader's own reason") && passed;
     free(once);
     free(often);
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
         char summary[160];
         v = prove(cases[i].text, 'n', 0, 0);
-        snprintf(summary, sizeof summary, "%s longer than a statement of its language is refused as too long", cases[i].what);
-        /* A failed composition may append its budget diagnosis after
-         * replaying the same length rejection. Require the explicit
-         * length diagnosis, exact suffix and matching stop flag. */
-        char budget_hint[192];
-        snprintf(budget_hint, sizeof budget_hint,
-                 "the compositional search stopped at its budget of %llu work units (--composition-work)", cp_budget);
-        int too_long = v.reason && (!strcmp(v.reason, "statement too long") ||
-                                    (cp_last_stopped && strstr(v.reason, "Method detail: statement too long.") &&
-                                     hint_at_end(v.reason, budget_hint)));
-        passed = check_result(v.outcome == UNSUPPORTED && too_long && !v.certificate, summary) && passed;
+        snprintf(summary, sizeof summary, "%s longer than a statement of its language is not proved, for the text length", cases[i].what);
+        passed = check_result(v.outcome == NOT_PROVED && verdict_resource(&v) && !strcmp(verdict_resource(&v), RESOURCE_LENGTH) &&
+                              !v.certificate, summary) && passed;
         free(cases[i].text);
     }
     return passed;
@@ -11162,12 +11822,14 @@ static int witness_search_budget(void) {
     char *text = nested("", "S^{", 10, "S", "}", " \\sim S");
     Verdict v = prove(text, 'n', 0, 0);
     free(text);
-    int passed = check_result(v.outcome == NOT_PROVED && v.reason && strstr(v.reason, "the search was interrupted") && bij_visits > MAX_BIJ_VISITS,
+    const char *shown = nfd_display_reason(&v);
+    int passed = check_result(v.outcome == NOT_PROVED && shown && strstr(shown, "the search was interrupted") && bij_visits > MAX_BIJ_VISITS,
                               "ten nested exponents stop at the budget of the witness search, as an interrupted search");
     text = nested("", "S^{", 4, "S", "}", " \\sim S");
     v = prove(text, 'n', 0, 0);
     free(text);
-    passed = check_result(v.outcome == NOT_PROVED && v.reason && !strstr(v.reason, "interrupted") && bij_visits <= MAX_BIJ_VISITS,
+    shown = nfd_display_reason(&v);
+    passed = check_result(v.outcome == NOT_PROVED && shown && !strstr(shown, "interrupted") && bij_visits <= MAX_BIJ_VISITS,
                           "four nested exponents are searched to the end, well inside the budget") && passed;
     text = nested("", "S^{", 3, "S", "}", " \\sim S");
     v = prove(text, 'n', 0, 0);
@@ -12673,10 +13335,23 @@ static int test_normal_form_diagnostics(void) {
                 !strcmp(nf_last_identity->text,cases[i].formula)&&
                 nf_last_identity->reader.text==nf_last_identity->text;
         } else good=good&&!nf_last_identity;
+        if (!strcmp(cases[i].name, "long_integer_maximum") && cp_last_stopped)
+            good = good && nfd_last.message && strstr(nfd_last.message, "compositional search stopped");
         if(!good){printf("  diagnostic %s pass %d: ",cases[i].name,pass);verdict_print(stdout,&v);putchar('\n');}
         check_statement(good,(int)i+1,
             "structured diagnostics preserve verdicts, exact source spans, typed domains and state in both orders");
     }
+    Verdict budget_note = prove(cases[4].formula, 'n', 0, 0);
+    const char *internal_reason = budget_note.reason;
+    int saved_stopped = qa_stopped, saved_depth = qa_depth;
+    unsigned long long saved_limit = qa_search_limit;
+    qa_stopped = 1; qa_depth = 1; qa_search_limit = 1;
+    qa_budget_verdict(&budget_note);
+    check(budget_note.outcome == NOT_PROVED && nfd_last.active && budget_note.note == nfd_last.message &&
+          budget_note.reason == internal_reason && nfd_display_reason(&budget_note) == nfd_last.message &&
+          strstr(nfd_last.message, "shared search budget exhausted") && nfd_last.has_span,
+          "a shared-budget presentation note retains the original structured refusal and internal reason");
+    qa_stopped = saved_stopped; qa_depth = saved_depth; qa_search_limit = saved_limit;
     Verdict parameter=prove("\\forall a\\in\\mathbb{R}\\ \\exists x\\in\\mathbb{R}\\ (|x^{2}|+a^{2}\\ge1)",'n',0,0);
     check(parameter.outcome==UNSUPPORTED&&parameter.reason==PARAM_SHAPE&&nfd_last.active&&
           nfd_display_reason(&parameter)!=parameter.reason,
@@ -13054,6 +13729,258 @@ static int test_notation_hints(void) {
     check(unjustified_steps == 0, "every step of the written proofs passed its independent check");
     check_result(pair_failures == 0, "every notation error gets its exact hint, and every correction it suggests is read and decided");
     check_result(failures == pair_failures, "no statement written well gets a hint, and each keeps its verdict");
+    return failures ? 1 : 0;
+}
+
+/* -----------------------------------------------------------------------------
+ * 7.37r test_resource_verdicts
+ * -----------------------------------------------------------------------------
+ *
+ * La convenzione dei limiti di risorse (2a e 59g-1 di main.c, decisione del
+ * proprietario del 10 dicembre 2026): un enunciato letto, il cui conto si
+ * ferma a un limite di risorse, è NON DIMOSTRATO, e la risorsa ha uno dei
+ * sette nomi fissi, scritta nella riga del verdetto con l'etichetta
+ * " (resource limit: nome)" e nel grafo come attributo "resource" del nodo
+ * del verdetto. Un enunciato fuori dalla notazione resta NON TRATTATO, senza
+ * risorsa. Nessuno di questi enunciati è mai DIMOSTRATO o FALSO.
+ *
+ * Un enunciato per ogni risorsa:
+ *   1. dal blocco resource_verdicts, nell'ordine di resource_expected[]:
+ *      il lavoro (un determinante 1500 x 1500), la larghezza dei numeri
+ *      (x^{60} + 1 > 0 nella tabella dei segni), il grado (un parametro con
+ *      un polinomio di quinto grado), la grandezza (cinque insiemi), la
+ *      memoria (22 quantificatori \exists! annidati), e tre enunciati fuori
+ *      dalla notazione;
+ *   2. scritti qui, perché più lunghi di MAX_FORMULA: lo stesso enunciato
+ *      dà la lunghezza del testo con la pila di sempre e la profondità con
+ *      la pila ridotta (stack_budget);
+ *   3. una tripla di Quaerens CS la cui condizione supera MAX_FORMULA: la
+ *      tripla è NON DIMOSTRATA e la sua riga nomina la risorsa; una con una
+ *      costante di 1300 cifre, che la condizione porta oltre i numeri del
+ *      lettore, lo stesso; una fuori dal linguaggio resta NON TRATTATA;
+ *   4. il grafo del blocco (--graph-json): l'attributo resource c'è, con il
+ *      nome giusto, nei soli verdetti fermati da una risorsa.
+ */
+
+/* Il nome della risorsa attesa per ogni voce del blocco resource_verdicts,
+ * NULL per le voci fuori dalla notazione. */
+static const char *const resource_expected[] = {RESOURCE_WORK, RESOURCE_WIDTH, RESOURCE_DEGREE, RESOURCE_SIZE,
+                                                RESOURCE_MEMORY, NULL, NULL, NULL};
+
+/* Ritorna 1 se v è NON DIMOSTRATO per la risorsa resource, che la riga del
+ * verdetto nomina con l'etichetta di 2a, senza certificato; con resource
+ * NULL, se v è NON TRATTATO e la riga non nomina risorse. Stampa la riga se
+ * il controllo fallisce. */
+static int resource_verdict_is(const Verdict *v, const char *resource) {
+    char *line = verdict_text(v), tag[64];
+    const char *named = verdict_resource(v);
+    snprintf(tag, sizeof tag, " (resource limit: %s)", resource ? resource : "");
+    int good = line && !v->certificate &&
+               (resource ? v->outcome == NOT_PROVED && named && !strcmp(named, resource) && strstr(line, tag)
+                         : v->outcome == UNSUPPORTED && !named && !strstr(line, "(resource limit: "));
+    if (!good) printf("  got: %.400s\n", line ? line : outcome_name(v->outcome));
+    free(line);
+    return good;
+}
+
+/* Ritorna, in un blocco nuovo, l'enunciato reale con terms addendi x, più
+ * lungo di MAX_FORMULA per terms grande: la riga che lo nomina è la sua. */
+static char *resource_long_sum(int terms) {
+    size_t size = (size_t)terms * 4 + 64;
+    char *text = malloc(size);
+    if (!text) return NULL;
+    size_t used = (size_t)snprintf(text, size, "\\forall x \\in \\mathbb{R}\\ (x");
+    for (int k = 1; k < terms; k++) used += (size_t)snprintf(text + used, size - used, " + x");
+    snprintf(text + used, size - used, " \\ge -1)");
+    return text;
+}
+
+/* 7.37s. Valori grandi attraverso il percorso pubblico. Si controllano
+ * anche il riavvolgimento del temporaneo e il confronto tra razionali
+ * quasi uguali, dove una conversione in virgola mobile perderebbe il segno. */
+static int test_extended_exact_rationals(void) {
+    char *args[]={"quaerens","--memory-budget","134217728","--checker-work","50000000",NULL};
+    int before=failures, count=0;
+    check(engine_budget_options(5,args),"the dynamic arithmetic allowances are valid");
+    engine_init();
+    const Outcome expected[]={PROVED,REFUTED,PROVED,REFUTED,SOLVED,SOLVED};
+    char *data=read_domain_file("extended_exact_rationals.tex");
+    const char *at=data,*item,*end;
+    while (at && next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int okay=count<6 && v.outcome==expected[count] && v.certificate && checker_answer(v.certificate)==CK_ACCEPTED;
+        check(okay,"the exact source and its result have a standalone-verifiable certificate");
+        if (okay && count>=4) check(v.detail && strlen(v.detail)>3000,"the full wide value is printed");
+        count++;
+    }
+    free(data);
+    check(count==6,"all wide rational requests ran");
+    /* Il costo del confronto deve dipendere dai dati scritti, anche quando
+     * una scrittura decimale dell'intera potenza supererebbe la memoria. */
+    char *small[]={"quaerens","--search-work","100000","--checker-work","10000",NULL};
+    check(engine_budget_options(5,small),"the symbolic power budgets are valid");
+    const Outcome powers[]={PROVED,PROVED,PROVED,PROVED,PROVED,REFUTED,PROVED,REFUTED,PROVED,PROVED,PROVED,PROVED,PROVED,PROVED};
+    data=read_domain_file("deferred_power_comparisons");
+    at=data;count=0;
+    while (at && next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int okay=(size_t)count<sizeof powers/sizeof *powers && v.outcome==powers[count] && v.certificate &&
+            strstr(v.certificate,"by-monotonicity") && checker_answer(v.certificate)==CK_ACCEPTED;
+        if (!okay) { fprintf(stderr,"symbolic power comparison %d: ",count+1);verdict_print(stderr,&v);fputc('\n',stderr); }
+        check(okay,"the independent comparison uses the symbolic magnitude and parity");
+        count++;
+    }
+    check((size_t)count==sizeof powers/sizeof *powers,"all deferred comparisons ran");
+    free(data);
+    data=read_domain_file("common_exponent_comparisons");
+    at=data;count=0;
+    const Outcome orders[]={PROVED,REFUTED,REFUTED,PROVED,PROVED,PROVED,PROVED,PROVED};
+    while (at && next_item(&at,&item,&end)) {
+        if (count==6) check(engine_budget_options(5,args),"wide exact power budgets are restored");
+        Verdict v=prove_item(item,end);
+        int okay=(size_t)count<sizeof orders/sizeof *orders && v.outcome==orders[count] && v.certificate &&
+            (count>=6 || strstr(v.certificate,"by-common-exponent ")) && checker_answer(v.certificate)==CK_ACCEPTED;
+        if (!okay) {fprintf(stderr,"rational power comparison %d: ",count+1);verdict_print(stderr,&v);fputc('\n',stderr);}
+        check(okay,"the independent comparison checks deferred reduction or the wide exact order");
+        count++;
+    }
+    check((size_t)count==sizeof orders/sizeof *orders,"all common exponent and wide power comparisons ran");
+    free(data);
+    data=read_domain_file("logarithmic_power_comparisons");
+    at=data;count=0;
+    while (at && next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int okay=count<7 && v.outcome==(count==5?REFUTED:PROVED) && v.certificate &&
+            strstr(v.certificate,"by-logarithms ") && checker_answer(v.certificate)==CK_ACCEPTED;
+        if (!okay) {fprintf(stderr,"logarithmic power comparison %d: ",count+1);verdict_print(stderr,&v);fputc('\n',stderr);}
+        check(okay,"strict disjoint logarithm bounds prove the original comparison");
+        count++;
+    }
+    check(count==7,"all logarithmic comparison cases ran");
+    free(data);
+    data=read_domain_file("extended_modular_powers");
+    at=data;count=0;
+    unsigned long long before_work=model_work_limit;
+    long long before_checker_work=checker_work_override;
+    model_work_limit=120000000;
+    checker_work_override=120000000;
+    while (at && next_item(&at,&item,&end)) {
+        Item input;
+        if (read_item(item,end,&input)) {check(0,"the modular regression input is readable");break;}
+        char *source=notation_copy(input.formula);
+        Verdict v=prove_item(item,end);
+        const char *certificate=v.certificate,*why=NULL;
+        CkExpected request={source,count==3?"false":"true"};
+        int okay=source && count<6 && v.outcome==(count==3?REFUTED:PROVED) && certificate &&
+            strstr(certificate,"by-modular-evaluation") && ck_check_request(&certificate,&why,120000000,&request)==CK_ACCEPTED;
+        if (!okay) {fprintf(stderr,"wide modular comparison %d: ",count+1);verdict_print(stderr,&v);fputc('\n',stderr);}
+        check(okay,"the original modular comparison has a bound proof or refutation");
+        if (count==5 && okay) {
+            certificate=v.certificate;
+            check(ck_check_request(&certificate,&why,100,&request)==CK_UNSUPPORTED,"a wide modular comparison charges exact checking work");
+        }
+        free(source);
+        count++;
+    }
+    model_work_limit=before_work;
+    checker_work_override=before_checker_work;
+    check(count==6,"all wide modular comparison cases ran");
+    free(data);
+    return failures!=before;
+}
+
+static int test_resource_verdicts(void) {
+    const int count = (int)(sizeof resource_expected / sizeof *resource_expected);
+    char what[200];
+    engine_init();
+
+    /* 1. Le voci del blocco, una per risorsa, poi quelle fuori dalla
+     * notazione. */
+    char *text = read_domain_file("tests/engine/resource_verdicts.tex");
+    check(text != NULL, "the block resource_verdicts can be read");
+    const char *position = text ? text : "", *item, *end;
+    int n = 0;
+    while (next_item(&position, &item, &end)) {
+        if (n >= count) { n++; break; }
+        Verdict v = prove_item(item, end);
+        if (resource_expected[n]) snprintf(what, sizeof what, "item %d is NOT PROVED and names the resource %s", n + 1, resource_expected[n]);
+        else snprintf(what, sizeof what, "item %d, outside the notation, stays UNSUPPORTED and names no resource", n + 1);
+        check(resource_verdict_is(&v, resource_expected[n]), what);
+        n++;
+    }
+    free(text);
+    check(n == count, "the block resource_verdicts has one item for each expected verdict");
+
+    /* 2. Oltre MAX_FORMULA: la lunghezza del testo; con la pila ridotta lo
+     * stesso enunciato si ferma prima, alla profondità. */
+    char *sum = resource_long_sum(1400);
+    check(sum && strlen(sum) >= MAX_FORMULA, "the long sum is longer than MAX_FORMULA");
+    Verdict v = prove(sum ? sum : "", 'n', 0, 0);
+    check(resource_verdict_is(&v, RESOURCE_LENGTH), "a statement longer than MAX_FORMULA is NOT PROVED for the text length");
+    size_t budget = stack_budget;
+    stack_budget = 1;
+    v = prove(sum ? sum : "", 'n', 0, 0);
+    stack_budget = budget;
+    check(resource_verdict_is(&v, RESOURCE_DEPTH), "the same statement with a small stack budget is NOT PROVED for the recursion depth");
+    free(sum);
+    v = prove("\\forall x \\in \\mathbb{R}\\ (x + x \\ge 2x)", 'n', 0, 0);
+    check(v.outcome == PROVED && v.certificate && checker_answer(v.certificate) == CK_ACCEPTED,
+          "after the resource limits a short statement is proved from a clean state");
+
+    /* 3. Una tripla di Quaerens CS la cui condizione supera MAX_FORMULA. */
+    char triple[8192];
+    size_t used = (size_t)snprintf(triple, sizeof triple, "\\forall x, y \\in \\mathbb{Z}\\ \\{x \\ge 0\\}\\ y := x\\ \\{y");
+    for (int k = 1; k < 1100; k++) used += (size_t)snprintf(triple + used, sizeof triple - used, " + y");
+    snprintf(triple + used, sizeof triple - used, " \\ge 0\\}");
+    CsVerdict cs = cs_decide(triple);
+    check(cs.outcome == NOT_PROVED && cs.reason && strstr(cs.reason, " (resource limit: " RESOURCE_LENGTH ")") && cs.certified < cs.conditions,
+          "a triple whose condition exceeds MAX_FORMULA is NOT PROVED and names the text length");
+
+    /* La condizione con una costante oltre il vecchio limite in cifre
+     * passa dal calcolo esatto condiviso, anche in Quaerens CS. */
+    used = (size_t)snprintf(triple, sizeof triple, "\\forall x \\in \\mathbb{Z}\\ \\{x = 1\\}\\ x := x + 1");
+    for (int k = 0; k < 1300; k++) used += (size_t)snprintf(triple + used, sizeof triple - used, "0");
+    snprintf(triple + used, sizeof triple - used, "\\ \\{x \\ge 1\\}");
+    cs = cs_decide(triple);
+    check(cs.outcome==PROVED && cs.conditions>0 && cs.certified==cs.conditions,
+          "all verification conditions for an assignment with a 1301-digit constant are independently certified");
+    cs = cs_decide("\\forall x \\in \\mathbb{Z}\\ \\{x = 1\\}\\ x := x \\oplus 1\\ \\{x \\ge 1\\}");
+    check(cs.outcome == UNSUPPORTED && cs.reason && !strstr(cs.reason, "(resource limit: "),
+          "a triple outside the program language stays UNSUPPORTED and names no resource");
+
+    /* 4. Il grafo del blocco: l'attributo resource nei soli verdetti
+     * fermati da una risorsa. */
+    check(place_data("tests/engine/resource_verdicts.tex"), "the block resource_verdicts is placed for the graph");
+    char program[] = "quaerens", graph_flag[] = "--graph-json", graph_path[] = "resource_verdicts.jsonl";
+    char data_path[] = "tests/engine/resource_verdicts.tex";
+    char *args[] = {program, graph_flag, graph_path, data_path, NULL};
+    check(mathresearcher_main(4, args) == 1, "the block resource_verdicts exits with 1: nothing is proved");
+    char *graph = read_text_file(graph_path);
+    check(graph && graph_well_formed(graph, "quaerens-math", count), "the graph of resource_verdicts has one complete line per item");
+    for (int k = 0; graph && k < count; k++) {
+        char *line = text_line(graph, k + 1), attribute[64];
+        snprintf(attribute, sizeof attribute, "\"resource\":\"%s\"", resource_expected[k] ? resource_expected[k] : "");
+        int good = line && graph_outcome_is(line, resource_expected[k] ? "not_proved" : "unsupported") &&
+                   (resource_expected[k] ? strstr(line, attribute) != NULL : strstr(line, "\"resource\":") == NULL);
+        snprintf(what, sizeof what, "the graph of item %d %s", k + 1,
+                 resource_expected[k] ? "carries its resource on a NOT PROVED verdict" : "has no resource attribute");
+        check(good, what);
+        free(line);
+    }
+    free(graph);
+
+    /* Due invocazioni nello stesso processo: una quota insufficiente deve
+     * fermare il vocabolario, la successiva riparte con i propri limiti. */
+    char *tiny[] = {"quaerens", "--memory-budget", "1", "--help", NULL};
+    check(mathresearcher_main(4, tiny) == 1, "an insufficient initialization budget is reported");
+    char *custom[] = {"quaerens", "--memory-budget", "1048576", "--checker-work", "123", NULL};
+    check(engine_budget_options(5, custom) && checker_steps() == 123 && la_work().allocation_limit == 1048576,
+          "memory and independent verification work reach their consumers");
+    char *normal[] = {"quaerens", "--help", NULL};
+    check(mathresearcher_main(2, normal) == 0 && !checker_work_override && arena_limit == DEFAULT_ARENA_BYTES,
+          "the next invocation restores the default allowances and initializes successfully");
+    char *invalid[] = {"quaerens", "--checker-work", "18446744073709551616", NULL};
+    check(!engine_budget_options(3, invalid), "an overflowing work allowance is rejected");
     return failures ? 1 : 0;
 }
 
@@ -13640,8 +14567,29 @@ static const SetCase set_cases[] = {
     {"a difference of two exponentials changes sign once", "\\forall x \\in \\mathbb{R}\\ (2^{x} - 3^{x} > 0 \\iff x < 0)", PROVED},
 };
 
-/* Controllo 4: ogni richiesta di path è risolta, e le soluzioni scritte sono
- * inequality_expected_solutions[], nell'ordine. Ritorna 1 se il controllo è riuscito. */
+/* Una forma diversa dalla condizione del libro deve superare due prove:
+ * il checker rilegge sorgente e insieme scritto come partizione completa;
+ * poi il motore certifica l'equivalenza fra la condizione originale e
+ * quella attesa. Le due prove hanno la stessa sorgente, quindi stabiliscono
+ * l'uguaglianza degli insiemi senza confrontare soltanto campioni. */
+static int inequality_solution_equivalent(const char *source, const char *written, const char *expected) {
+    if (!source || !written || !expected ||
+        dynamic_polynomial_certificate_case(2, source, written, "", checker_steps()) != CK_ACCEPTED) return 0;
+    char variable = 0, *domain = NULL, *condition = NULL;
+    int read = cp_read_request(source, &variable, &domain, &condition);
+    char *question = read ? cp_format("\\forall %c \\in %s\\ \\left( \\left(%s\\right) \\iff \\left(%s\\right) \\right)",
+                                      variable, domain, condition, expected) : NULL;
+    free(domain); free(condition);
+    if (!question) return 0;
+    Verdict equal = prove(question, 'n', 0, 0);
+    int same = equal.outcome == PROVED && equal.proof && exercise_certificate_accepted(&equal);
+    free(question);
+    return same;
+}
+
+/* Controllo 4: ogni richiesta di path è risolta, e le soluzioni sono quelle
+ * di inequality_expected_solutions[], nell'ordine. Una notazione diversa
+ * passa solo con la rilettura completa certificata sopra. */
 static int inequality_check_solutions(const char *path) {
     char summary[512];
     char *text = read_domain_file(path);
@@ -13652,14 +14600,20 @@ static int inequality_check_solutions(const char *path) {
     const char *position = text, *item, *end;
     int total = 0, right = 0, expected = (int)(sizeof inequality_expected_solutions / sizeof *inequality_expected_solutions);
     while (next_item(&position, &item, &end)) {
+        Item statement;
+        char *source = read_item(item, end, &statement) ? NULL : cp_copy(statement.formula);
         Verdict verdict = prove_item(item, end);
+        Outcome outcome = verdict.outcome;
+        char *written = verdict.detail ? cp_copy(verdict.detail) : NULL;
+        const char *wanted = total < expected ? inequality_expected_solutions[total] : NULL;
+        int solved = outcome == SOLVED && verdict.proof && written && wanted;
+        int same = solved && (!strcmp(written, wanted) ||
+                   (exercise_certificate_accepted(&verdict) && inequality_solution_equivalent(source, written, wanted)));
         total++;
-        if (total <= expected && verdict.outcome == SOLVED && strcmp(verdict.detail, inequality_expected_solutions[total - 1]) == 0 && verdict.proof) {
-            right++;
-            continue;
-        }
-        printf("  request %d: expected %s, got %s %s\n", total, total <= expected ? inequality_expected_solutions[total - 1] : "nothing",
-               outcome_name(verdict.outcome), verdict.outcome == SOLVED ? verdict.detail : "");
+        if (same) right++;
+        else printf("  request %d: expected %s, got %s %s\n", total, wanted ? wanted : "nothing",
+                    outcome_name(outcome), outcome == SOLVED && written ? written : "");
+        free(written); free(source);
     }
     free(text);
     snprintf(summary, sizeof summary, "%d of %d solution sets found and equal to the expected ones", right, total);
@@ -13928,6 +14882,8 @@ static int test_equations_inequalities(void) {
     passed = check_none_proved("tests/equations_inequalities/false_inequalities.tex") && passed;
     passed = check_all_proved("tests/equations_inequalities/book_inequalities_with_radicals.tex") && passed;
     passed = inequality_check_solutions("tests/equations_inequalities/solution_sets.tex") && passed;
+    passed = check_outcome_certified("tests/equations_inequalities/solution_equivalence_readback_true.tex", PROVED) && passed;
+    passed = check_outcome_certified("tests/equations_inequalities/solution_equivalence_readback_false.tex", REFUTED) && passed;
     passed = check_set_cases() && passed;
 
     Verdict rational_set = prove("\\{x \\in \\mathbb{Q} \\mid x^{2} \\le 4\\}", 'n', 0, 0);
@@ -14484,15 +15440,17 @@ static int test_root_enclosures(void) {
  * restano separati: una mancata valutazione non prova una disuguaglianza.
  */
 static int test_exact_algebraic(void) {
-    static const char expected[]="PPPPPPPFFPPPPPPPPPPPPPPPFFSSNNNNPPPPPP";
+    static const char expected[]="PPPPPPPFFPPPPPPPPPPPPPPPFFSSNNNNPPPPPP"
+                                 "UPUUUPPPP" "UFFP" "PP";
     char *data=read_domain_file("tests/engine/exact_algebraic.tex");
     if (!data) return 1;
     engine_init(); const char *position=data,*item,*end; size_t index=0; int passed=1;
     while (next_item(&position,&item,&end)) {
         Verdict v=prove_item(item,end); char want=index<sizeof expected-1?expected[index]:'?';
-        int okay=want=='N'?(v.outcome!=PROVED&&v.outcome!=SOLVED):
+        int okay=want=='U'?(v.outcome==UNSUPPORTED || v.outcome==NOT_PROVED) :
+                 want=='N'?(v.outcome!=PROVED&&v.outcome!=SOLVED):
             v.outcome==(want=='P'?PROVED:want=='F'?REFUTED:SOLVED);
-        if (okay&&want!='N') {
+        if (okay&&want!='N'&&want!='U') {
             const char *certificate=v.certificate,*why=NULL;
             okay=certificate&&ck_check(&certificate,&why,0)==CK_ACCEPTED;
         }
@@ -14503,6 +15461,72 @@ static int test_exact_algebraic(void) {
     if (index!=sizeof expected-1) passed=0;
     printf("exact algebraic exercises: %zu checked, %s\n",index,passed?"PASS":"FAIL");
     return passed?0:1;
+}
+
+/* La divisione intera riceve solo valori interi esatti. Il certificato
+ * deve rileggere il testo intero, compreso il segno esterno al prodotto. */
+static int test_algebraic_euclidean_rounding(void) {
+    const char *want="PPPPPFPPPPPUUU" "PPPUU" "PPF" "PPP";
+    char *data=read_domain_file("tests/engine/algebraic_euclidean_rounding.tex");
+    if (!data) return 1;
+    const char *at=data,*item,*end;
+    size_t i=0;
+    int passed=1;
+    engine_init();
+    while (next_item(&at,&item,&end)) {
+        Item input;
+        if (i>=strlen(want) || read_item(item,end,&input)) {free(data);return 1;}
+        char *source=malloc(strlen(input.formula)+1);
+        if (!source) {free(data);return 1;}
+        strcpy(source,input.formula);
+        Verdict v=prove_item(item,end);
+        const char *certificate=v.certificate,*why=NULL;
+        int okay;
+        if (want[i]=='U') okay=(v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED) && !certificate;
+        else {
+            CkExpected expected={source,want[i]=='P'?"true":"false"};
+            okay=v.outcome==(want[i]=='P'?PROVED:REFUTED) && certificate &&
+                strstr(certificate,"certificate exact-algebraic\n")==certificate && ck_check_request(&certificate,&why,0,&expected)==CK_ACCEPTED;
+        }
+        if (!okay) printf("FAIL: algebraic integer operation %zu: %s\n",i+1,why?why:"unexpected verdict");
+        free(source);passed=passed && okay;i++;
+    }
+    free(data);
+    return !(passed && i==strlen(want) && !unjustified_steps);
+}
+
+/* 8.2d. P/F richiedono il verdetto e il certificato, p/f il verdetto.
+ * T/N ammettono una mancata decisione ma escludono il segno sbagliato.
+ * U richiede un esito aperto: il criterio della serie non può classificare
+ * la divergenza attraverso un termine senza valore. */
+static int test_checker_soundness_audit(void) {
+    static const char expected[]="PFFUUUNNNPfPPPPPUUUPPPTNTNPFPPPNPUUNNFTNNNfNFNNNNTPNP";
+    char *data=read_domain_file("checker_soundness_audit.tex");
+    if (!data) return 1;
+    engine_init();
+    const char *at=data,*item,*end;
+    size_t i=0;
+    int passed=1;
+    while (next_item(&at,&item,&end)) {
+        char want=i<sizeof expected-1?expected[i]:'?';
+        unsigned long long saved=qa_search_limit;
+        /* Il limite oscillante dell'audit si controlla con una quota di
+         * lavoro riproducibile, così resta un test anche se non si decide. */
+        if (i==38) qa_search_limit=1000;
+        Verdict v=prove_item(item,end);
+        qa_search_limit=saved;
+        int open=v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED;
+        int correct=want=='U'?open:want=='N'?(open || v.outcome==REFUTED):
+                    want=='T'?(open || v.outcome==PROVED):
+                    (want=='P' || want=='p')?v.outcome==PROVED:
+                    (want=='F' || want=='f') && v.outcome==REFUTED;
+        if (v.certificate) correct=correct && checker_answer(v.certificate)==CK_ACCEPTED;
+        else if (want=='P' || want=='F') correct=0;
+        if (!correct) { printf("Audit item %zu: ",i+1); verdict_print(stdout,&v); putchar('\n'); passed=0; }
+        i++;
+    }
+    free(data);
+    return passed && i==sizeof expected-1 ? 0 : 1;
 }
 
 /* -----------------------------------------------------------------------------
@@ -15070,7 +16094,8 @@ static int test_transcendental_text_limits(void) {
     check(!sum_problem && strstr(out, "\\left|x\\right| < 1"), "a geometric-series sum retains the complete convergence condition");
     failure = NULL; small.text[0] = 0;
     sum_problem = fseries_sum_check(&geometric, "\\frac{1}{1-x}", "", small.text, sizeof small.text);
-    check(sum_problem && !strcmp(sum_problem, "the condition is too long to write") && !small.text[0] && small.left == 'L' && small.right == 'R',
+    check(sum_problem && !strcmp(sum_problem, "the condition is too long to write" RESOURCE_LIMIT(RESOURCE_LENGTH)) && !small.text[0] && small.left == 'L' &&
+              small.right == 'R',
           "a series-sum condition cannot write its closing delimiter past a truncated prefix");
     failure = NULL;
     memset(&f, 0, sizeof f); f.increasing = 1; f.angles = 1; f.in_point[0] = 1; f.name = 'x';
@@ -15440,9 +16465,11 @@ static int test_analytic_equivalences(void) {
     memset(excessive_decimal+2,'1',FRAC_DIGITS-1);
     memcpy(excessive_decimal+FRAC_DIGITS+1,"=0",3);
     decimal=prove(excessive_decimal,'n',0,0);
-    ok=check_result(decimal.outcome==UNSUPPORTED&&decimal.reason&&strstr(decimal.reason,"exact digit limit"),"an over-budget decimal literal is explicitly rejected")&&ok;
+    /* Il decimale è strettamente positivo, qualunque sia il numero di cifre. */
+    ok=check_result(decimal.outcome==REFUTED && decimal.certificate && checker_answer(decimal.certificate)==CK_ACCEPTED,
+                    "the long nonzero decimal is distinguished exactly from zero")&&ok;
     decimal=prove("-0.125=-\\frac{1}{8}",'n',0,0);
-    ok=check_result(decimal.outcome==PROVED,"exact decimal parsing recovers after a resource-limit rejection")&&ok;
+    ok=check_result(decimal.outcome==PROVED,"a short exact decimal follows a long comparison")&&ok;
     ok=check_result(original[0]!=0,"a local-root certificate is available for adversarial mutations")&&ok;
     if(original[0]){
         snprintf(altered,sizeof altered,"%s",original);char *line=strstr(altered,"\nequivalence 1");if(line)line[13]='0';
@@ -15963,9 +16990,26 @@ static int test_worked_absolute_values(void) {
             }
         int explained = verdict.outcome == expected[number] && verdict.proof && explanation.steps > 0 && found[0] == absolute[number] &&
                         found[1] == cases[number] && found[2] == empty[number] && (!empty[number] || missing) && plain && blank;
+        if (number == 0)
+            explained = explained && verdict.certificate && checker_answer(verdict.certificate) == CK_ACCEPTED;
         if (!explained)
             printf("  item %d: outcome %d, steps %d, absolute values %d, cases %d, empty cases %d, plain %d, blank %d\n", number + 1,
                    verdict.outcome, explanation.steps, found[0], found[1], found[2], plain, blank);
+        if (number == 0 && verdict.detail && verdict.certificate) {
+            char *answer = malloc(strlen(verdict.detail) + 1);
+            char *certificate = malloc(strlen(verdict.certificate) + 1);
+            if (answer && certificate) {
+                strcpy(answer, verdict.detail); strcpy(certificate, verdict.certificate);
+                explanations_wanted = 0;
+                Verdict plain_verdict = prove_item(item, end);
+                int same = plain_verdict.outcome == SOLVED && plain_verdict.detail && plain_verdict.certificate &&
+                    !strcmp(plain_verdict.detail, answer) && !strcmp(plain_verdict.certificate, certificate) &&
+                    checker_answer(plain_verdict.certificate) == CK_ACCEPTED;
+                passed = check_result(same, "worked cases preserve the exact answer and the independently checked original certificate") && passed;
+                explanations_wanted = 1;
+            } else passed = check_result(0, "the comparison of explained and plain results can be allocated") && passed;
+            free(answer); free(certificate);
+        }
         number++;
         passed = check_result(explained, "an inequality with absolute values is worked out case by case") && passed;
     }
@@ -16498,7 +17542,10 @@ static int test_linear_products(void) {
 
 /* Controlla che ogni enunciato del blocco path sia dimostrato (proved = 1)
  * o dichiarato falso con un controesempio (proved = 0) dalla regola 18p-24,
- * con la dimostrazione scritta che finisce con il controllo con i numeri. */
+ * con la dimostrazione scritta che finisce con il controllo con i numeri.
+ * Per i veri e' ammessa anche una dimostrazione diretta con certificato
+ * accettato (per esempio (x - y)^6 >= 0 dimostrato da 18p-28b-2), purche'
+ * il resto del blocco resti coperto dalla riscrittura. */
 static int recast_block(const char *path, int proved) {
     char summary[256];
     char *text = read_domain_file(path);
@@ -16507,12 +17554,17 @@ static int recast_block(const char *path, int proved) {
         return check_result(0, summary);
     }
     const char *position = text, *item, *end;
-    int total = 0, right = 0;
+    int total = 0, right = 0, by_recast = 0;
     while (next_item(&position, &item, &end)) {
         Verdict verdict = prove_item(item, end);
         total++;
         if (verdict.outcome == (proved ? PROVED : REFUTED) && verdict.method && !strncmp(verdict.method, "by rewriting the statement", 26) &&
             verdict.proof && strstr(verdict.proof, "Independent check:") && (proved || verdict.detail)) {
+            right++;
+            by_recast++;
+            continue;
+        }
+        if (proved && verdict.outcome == PROVED && verdict.certificate && checker_answer(verdict.certificate) == CK_ACCEPTED) {
             right++;
             continue;
         }
@@ -16521,10 +17573,12 @@ static int recast_block(const char *path, int proved) {
         putchar('\n');
     }
     free(text);
-    snprintf(summary, sizeof summary,
-             proved ? "%d of %d statements proved by rewriting the statement, each with a written proof and the check with numbers"
-                    : "%d of %d false statements refuted by rewriting the statement, each with a counterexample", right, total);
-    return check_result(total > 0 && right == total, summary);
+    if (proved)
+        snprintf(summary, sizeof summary, "%d of %d statements proved (%d by rewriting with check, %d directly with an accepted certificate)",
+                 right, total, by_recast, right - by_recast);
+    else
+        snprintf(summary, sizeof summary, "%d of %d false statements refuted by rewriting the statement, each with a counterexample", right, total);
+    return check_result(total > 0 && right == total && (!proved || by_recast >= total - 1), summary);
 }
 
 /* Legge da capo l'enunciato text, un "per ogni" su una lettera, e ne
@@ -17372,6 +18426,46 @@ static int test_bounded_positivstellensatz(void) {
     return passed ? 0 : 1;
 }
 
+
+/* Verifica le nuove righe del preordinamento, comprese le ipotesi deboli
+ * e i certificati alterati. Le formule restano dati, non regole del motore. */
+
+/* 8.22m-2. Le somme di quadrati con pesi dei vincoli non sono una
+ * procedura completa: un caso vero resta aperto. */
+static int test_polynomial_sos(void){
+    int before=failures,count=0;engine_init();char *data=read_domain_file("tests/equations_inequalities/polynomial_sos.tex");const char *at=data,*item,*end;
+    static const Outcome expected[]={PROVED,UNSUPPORTED,PROVED,PROVED,REFUTED,REFUTED,PROVED};
+    while(data&&next_item(&at,&item,&end)){
+        int k=count++;Verdict v=prove_item(item,end);if(k>=7){check(0,"unexpected polynomial exercise");break;}
+        int good=expected[k]==UNSUPPORTED?v.outcome==UNSUPPORTED&&!v.certificate:(v.outcome==expected[k]&&v.certificate&&checker_answer(v.certificate)==CK_ACCEPTED);
+        if(!good)verdict_print(stdout,&v);check(good,"the polynomial positivity result has the expected certified or open status");
+        if(good&&(k==0||k==2||k==6))check(strstr(v.certificate,"positive-sos ")!=NULL,"the new SOS construction supplies the proof");
+    }
+    free(data);check(count==7,"all polynomial SOS data were exercised");return failures!=before;
+}
+
+static int test_weighted_square_positivity(void){
+    engine_init();int before=failures,count=0;
+    char *data=read_domain_file("tests/equations_inequalities/weighted_square_positivity.tex");
+    const char *at=data,*item,*end;
+    while(data&&next_item(&at,&item,&end)){
+        Verdict v=prove_item(item,end);count++;
+        int good=v.outcome==(count<=4?PROVED:REFUTED)&&v.certificate&&checker_answer(v.certificate)==CK_ACCEPTED;
+        if(!good)verdict_print(stdout,&v);
+        check(good,"weighted-square statement has the expected certified verdict");
+        if(count==1&&good){
+            char *bad=malloc(strlen(v.certificate)+1);
+            if(!bad){check(0,"allocate a mutated certificate");continue;}
+            strcpy(bad,v.certificate);char *row=strstr(bad,"positive-weighted-square 2 0 1 ");
+            check(row!=NULL,"the convexity proof contains a weighted-square step");
+            if(row){row[strlen("positive-weighted-square 2 ")]='9';check(checker_answer(bad)!=CK_ACCEPTED,"a weighted square cannot use a nonexistent premise");}
+            free(bad);
+        }
+    }
+    free(data);check(count==6,"all weighted-square data were exercised");
+    return failures!=before;
+}
+
 /* -----------------------------------------------------------------------------
  * 8.23m test_large_constant_certificates
  * -----------------------------------------------------------------------------
@@ -17464,6 +18558,40 @@ static int test_big_constant_statements(void) {
     }
     passed &= check_result(unjustified_steps == 0, "no step was refuted by the independent checks");
     return passed ? 0 : 1;
+}
+
+
+/* 8.24h. Le soglie esatte non limitano la ricostruzione intera. Le
+ * varianti distinguono il reticolo da Q, i naturali da Z e le frontiere
+ * strette da quelle incluse. L'ultimo caso supera il vecchio numero di
+ * tentativi: il budget esplicito deve arrivare al testimone certificato. */
+static int test_big_integer_models(void) {
+    static const char expected[]="RRRRRRRRRPPPPPPR";
+    engine_init();
+    char *data=read_domain_file("tests/equations_inequalities/big_integer_linear_models.tex");
+    if(!data)return 1;
+    unsigned long long saved=qa_search_limit;
+    const char *at=data,*item,*end;
+    size_t count=0;
+    int passed=1;
+    while(next_item(&at,&item,&end)){
+        if(!count){
+            qa_search_limit=1;
+            Verdict limited=prove_item(item,end);
+            passed&=limited.outcome!=PROVED && limited.outcome!=REFUTED && limited.outcome!=SOLVED;
+        }
+        qa_search_limit=50000000;
+        Verdict v=prove_item(item,end);
+        int certified=v.certificate && checker_answer(v.certificate)==CK_ACCEPTED;
+        char want=count<sizeof expected-1?expected[count]:'?';
+        int okay=want=='P'?v.outcome==PROVED && certified:want=='R'?v.outcome==REFUTED && certified && v.detail:0;
+        if(!okay){printf("  large-bound statement %zu: ",count+1);verdict_print(stdout,&v);putchar('\n');}
+        passed&=okay;count++;
+    }
+    qa_search_limit=saved;free(data);
+    passed&=count==sizeof expected-1 && unjustified_steps==0;
+    printf("%s: %zu exact large-bound statements certified; tiny search budget gives no conclusion\n",passed?"PASS":"FAIL",count);
+    return passed?0:1;
 }
 
 #endif
@@ -19264,7 +20392,7 @@ static int test_point_values(void) {
         char summary[200];
         if (truth) snprintf(summary, sizeof summary, "none of the %d true statements of point_values_true is declared false", count);
         else snprintf(summary, sizeof summary, "%d of %d statements of point_values_counterexamples decided at their point, each with an accepted certificate", right, count);
-        passed &= check_result(count == (truth ? 8 : 9) && right == count, summary);
+        passed &= check_result(count == (truth ? 8 : 11) && right == count, summary);
     }
     return passed && unjustified_steps == 0 ? 0 : 1;
 }
@@ -19732,6 +20860,29 @@ static int test_integer_guard_cases(void) {
     return failures ? 1 : 0;
 }
 
+/* I nuovi testimoni sono polinomi interi, non un esito della ricerca
+ * finita. Cambiare la somma del testimone finale in una sottrazione lascia
+ * invariati sorgente e lunghezze dei contenitori, ma rende falsa la
+ * specializzazione nei casi sotto: il checker deve accorgersene. */
+static int integer_witness_changed_rejected(const char *certificate) {
+    if (!certificate) return 0;
+    size_t size = strlen(certificate) + 1;
+    char *changed = malloc(size);
+    if (!changed) return 0;
+    memcpy(changed, certificate, size);
+    char *term = NULL, *cursor = changed;
+    while ((cursor = strstr(cursor, "\nterm ")) != NULL) { term = cursor; cursor++; }
+    char *end = term ? strchr(term + 1, '\n') : NULL;
+    char *operation = term ? strstr(term, "(add ") : NULL;
+    int rejected = 0;
+    if (operation && end && operation < end) {
+        memcpy(operation + 1, "sub", 3);
+        rejected = checker_answer(changed) != CK_ACCEPTED;
+    }
+    free(changed);
+    return rejected;
+}
+
 /* 11.5. Le negazioni attraverso i quantificatori conservano domini,
  * guardie e ambiti. I casi gia' decisi non regrediscono; una risposta
  * aperta non puo' diventare il contrario della verita matematica nota.
@@ -19751,8 +20902,8 @@ static int test_quantified_negations(void) {
         {"probe_7", PROVED, 1, 1, 0},
         {"real_not_forall", PROVED, 1, 1, 0},
         {"real_not_exists", PROVED, 1, 1, 0},
-        {"never_false_gap", NOT_PROVED, 1, 0, 0},
-        {"never_false_unbounded", NOT_PROVED, 1, 0, 0},
+        {"never_false_gap", PROVED, 1, 1, 0},
+        {"never_false_unbounded", PROVED, 1, 1, 0},
         {"never_proved_upper_bound", NOT_PROVED, 0, 0, 0},
         {"never_proved_distinct", REFUTED, 0, 0, 0},
         {"integer_guard", REFUTED, 0, 1, 0},
@@ -19805,9 +20956,13 @@ static int test_quantified_negations(void) {
             correct = v.reason && strstr(v.reason, "same letter has two meanings");
         if (correct && in_range && !strcmp(cases[i].name, "ordinary_after_normalization"))
             correct = !logical_normalization.active && !strstr(v.certificate, "logical-normalization");
-        if (correct && i >= 9 && i <= 11)
+        /* I testimoni simbolici dimostrano i due enunciati veri; il
+         * maggiorante inesistente resta una ricerca finita inconcludente. */
+        if (correct && (i == 9 || i == 10))
+            correct = integer_witness_changed_rejected(v.certificate);
+        if (correct && i == 11)
             correct = integer_search.active && integer_search.completed && !integer_search.witness &&
-                integer_search.visited == (i == 9 ? 49 : 7) &&
+                integer_search.visited == 7 &&
                 integer_search.diagnostic == INTEGER_DIAGNOSTIC_EXHAUSTED &&
                 v.reason && strstr(v.reason, "[-3, 3]") && strstr(v.reason, "integer") &&
                 !strstr(v.reason, "real numbers") && !strstr(v.reason, "one variable") && !v.certificate;
@@ -19990,10 +21145,10 @@ static int test_integer_diagnostics(void) {
         int visited;
         const char *reason;
     } cases[] = {
-        {"never_false_gap", NOT_PROVED, 1, INTEGER_DIAGNOSTIC_EXHAUSTED, 49, "[-3, 3]"},
-        {"successor", NOT_PROVED, 1, INTEGER_DIAGNOSTIC_EXHAUSTED, 7, "[-3, 3]"},
+        {"never_false_gap", PROVED, 1, INTEGER_DIAGNOSTIC_NONE, 0, NULL},
+        {"successor", PROVED, 1, INTEGER_DIAGNOSTIC_NONE, 0, NULL},
         {"upper_bound", NOT_PROVED, 0, INTEGER_DIAGNOSTIC_EXHAUSTED, 7, "[-3, 3]"},
-        {"negated_upper_bound", NOT_PROVED, 1, INTEGER_DIAGNOSTIC_EXHAUSTED, 7, "[-3, 3]"},
+        {"negated_upper_bound", PROVED, 1, INTEGER_DIAGNOSTIC_NONE, 0, NULL},
         {"negated_successor", NOT_PROVED, 0, INTEGER_DIAGNOSTIC_EXHAUSTED, 7, "[-3, 3]"},
         {"guard_false", NOT_PROVED, 1, INTEGER_DIAGNOSTIC_EXHAUSTED, 7, "finite outer window proves nothing"},
         {"guard_false_two", NOT_PROVED, 1, INTEGER_DIAGNOSTIC_EXHAUSTED, 49, "finite outer window proves nothing"},
@@ -20004,8 +21159,8 @@ static int test_integer_diagnostics(void) {
         {"negated_matrix_divides", NOT_PROVED, 1, INTEGER_DIAGNOSTIC_INNER_UNSUPPORTED, 7, "outside the supported count and elimination fragment"},
         {"matrix_nonlinear", NOT_PROVED, 0, INTEGER_DIAGNOSTIC_INNER_OPEN, 7, "inner statements remain"},
         {"count_limit", NOT_PROVED, 1, INTEGER_DIAGNOSTIC_LIMITED, 7, "work, arithmetic or representation limit"},
-        {"three_outer_negated", UNSUPPORTED, 1, INTEGER_DIAGNOSTIC_PREFIX_UNSUPPORTED, 0, "two alternating blocks of one or two variables each"},
-        {"three_inner_negated", UNSUPPORTED, 1, INTEGER_DIAGNOSTIC_PREFIX_UNSUPPORTED, 0, "two alternating blocks of one or two variables each"},
+        {"three_outer_negated", PROVED, 1, INTEGER_DIAGNOSTIC_NONE, 0, NULL},
+        {"three_inner_negated", PROVED, 1, INTEGER_DIAGNOSTIC_NONE, 0, NULL},
         {"three_blocks_negated", UNSUPPORTED, 1, INTEGER_DIAGNOSTIC_PREFIX_UNSUPPORTED, 0, "two alternating blocks of one or two variables each"},
         {"notation_division_negated", UNSUPPORTED, 0, INTEGER_DIAGNOSTIC_NOTATION_UNSUPPORTED, 0, "outside the certificate notation"},
         {"pure_integer_divides", UNSUPPORTED, 0, INTEGER_DIAGNOSTIC_NONE, 0, "over the integers"},
@@ -20026,11 +21181,11 @@ static int test_integer_diagnostics(void) {
     check(data != NULL, "the integer-diagnostic corpus can be read");
     while (data && next_item(&at, &item, &end)) {
         /* La diagnosi è quella del metodo degli interi, quindi del dispatch
-         * da solo: dal 10 dicembre 2026 la ricerca composizionale (il
-         * testimone intero di 217b, nella configurazione D) dimostra due
-         * enunciati veri che il metodo lascia aperti, e lo stato di
-         * integer_search sarebbe quello delle sue domande. Il verdetto della
-         * ricerca si controlla a parte, in fondo: mai contro la verità. */
+         * da solo. La ricerca composizionale puo' dimostrare altri
+         * enunciati veri, e integer_search descriverebbe le sue domande.
+         * I testimoni polinomiali del dispatch sono invece gia' prove,
+         * senza diagnosi di ricerca esaurita. La ricerca completa si
+         * controlla separatamente, sempre contro la verita' matematica. */
         cp_active = 1;
         Verdict v = prove_item(item, end);
         cp_active = 0;
@@ -20071,8 +21226,10 @@ static int test_integer_diagnostics(void) {
         if (good && (!strcmp(cases[i].name, "guard_false") || !strcmp(cases[i].name, "guard_false_two")))
             good = integer_search.guard_false == cases[i].visited && !integer_search.guard_true &&
                 !integer_search.residual_decided;
-        if (good && (!strcmp(cases[i].name, "successor") || !strcmp(cases[i].name, "upper_bound")))
+        if (good && !strcmp(cases[i].name, "upper_bound"))
             good = integer_search.residual_decided == 7;
+        if (good && cases[i].expected == PROVED && i < 24)
+            good = integer_witness_changed_rejected(v.certificate);
         if (in_range && !strcmp(cases[i].name, "real_density_after_diagnostics")) {
             real_item = (int)i + 1;
             if (good) good = v.method && strstr(v.method, "real quantifier projection");
@@ -20103,9 +21260,12 @@ static int test_integer_diagnostics(void) {
     /* Una chiamata figlia ripristina il trace del padre. I testi dei due
      * verdetti devono restare validi e distinti anche dopo quel ripristino:
      * non possono essere puntatori a campi sovrascritti di IntegerSearch. */
-    const char *parent_formula = "\\forall a\\in\\mathbb{Z}\\ \\exists c\\in\\mathbb{Z}\\ (c>a)";
+    const char *parent_formula = "\\exists a\\in\\mathbb{Z}\\ \\forall c\\in\\mathbb{Z}\\ (c\\le a)";
     const char *child_formula = "\\exists a\\in\\mathbb{Z}\\ \\forall c,d\\in\\mathbb{Z}\\ (cd\\le a)";
+    int saved_cp_active = cp_active;
+    cp_active = 1;
     Verdict parent = prove(parent_formula, 'n', 0, 0);
+    cp_active = saved_cp_active;
     char parent_reason[512];
     snprintf(parent_reason, sizeof parent_reason, "%s", parent.reason ? parent.reason : "");
     int old_depth = logical_call_depth;
@@ -20125,9 +21285,14 @@ static int test_integer_diagnostics(void) {
     const char *guarded = "\\exists a,b\\in\\mathbb{Z}\\ (a+b=5\\land\\forall c\\in\\mathbb{Z}\\ (c\\le0\\lor c\\ge1))";
     unsigned long long old_budget = verification_work_limit;
     verification_work_limit = 1;
+    /* Si misura la guardia del metodo, come nel ciclo sopra. Una ricerca
+     * composizionale successiva avrebbe contatori per altre domande. */
+    cp_active = 1;
     Verdict limited = prove(guarded, 'n', 0, 0);
+    cp_active = saved_cp_active;
     verification_work_limit = old_budget;
-    check(limited.outcome == NOT_PROVED && !limited.certificate && limited.reason && strstr(limited.reason, "limit") &&
+    const char *limited_reason = nfd_display_reason(&limited);
+    check(limited.outcome == NOT_PROVED && !limited.certificate && limited_reason && strstr(limited_reason, "limit") &&
           integer_search.diagnostic == INTEGER_DIAGNOSTIC_LIMITED && integer_search.completed &&
           integer_search.visited == 49 && integer_search.guard_limited == 49 &&
           !integer_search.guard_unknown && !integer_search.guard_true && !integer_search.witness,
@@ -20146,11 +21311,13 @@ static int test_integer_diagnostics(void) {
     check(mathresearcher_main(6, args) == 1, "the diagnostic corpus has the expected command-line status");
     char *graph = read_text_file(graph_path), *cert = read_text_file(cert_path);
     check(graph && graph_well_formed(graph, "quaerens-math", (int)i), "the integer-diagnostic graph is well formed");
-    char *failed = graph ? text_line(graph, 1) : NULL;
+    /* Il successore e la lacuna hanno ora un testimone simbolico. La
+     * richiesta di un maggiorante di Z resta la sentinella inconcludente. */
+    char *failed = graph ? text_line(graph, 3) : NULL;
     char *real = graph ? text_line(graph, real_item) : NULL;
     char *ordinary = graph ? text_line(graph, ordinary_item) : NULL;
     check(failed && strstr(failed, "\"outcome\":\"not_proved\"") && strstr(failed, "[-3, 3]") &&
-          strstr(failed, "Outer vectors: 49 visited") && !strstr(failed, "\"kind\":\"integer_specialization\""),
+          strstr(failed, "Outer vectors: 7 visited") && !strstr(failed, "\"kind\":\"integer_specialization\""),
           "the graph records failed search reasons and counts without claiming a certified witness");
     check(real && ordinary && !strstr(real, "Outer vectors:") && !strstr(ordinary, "Outer vectors:") &&
           !strstr(real, "\"kind\":\"integer_specialization\"") &&
@@ -20661,11 +21828,11 @@ static int test_euclidean_division(void) {
                        exercise_certificate_accepted(&v),
                        "the quotient is unique: the proof names the new letters and uses the instance of uniqueness");
 
-    /* Vero, ma non per questa regola: la lettera nuova dello xor vale
-     * qualsiasi intero. Mai una dimostrazione, mai un controesempio. */
+    /* La nuova stima semantica dei bit lega lo xor alla somma quando
+     * tutti gli argomenti sono non negativi. */
     v = prove("\\forall x, y \\in \\mathbb{N}_{0}\\ (x \\operatorname{xor} y \\le x + y)", 'n', 0, 0);
-    ok &= check_result(v.outcome == NOT_PROVED && v.reason && strstr(v.reason, "need not be the quotients"),
-                       "x xor y <= x + y among naturals is left not proved, with the reason");
+    ok &= check_result(v.outcome == PROVED && exercise_certificate_accepted(&v) && v.certificate && strstr(v.certificate,"xor-bounds"),
+                       "x xor y <= x + y among naturals follows from the independently checked bit bound");
 
     /* Il lettore: uno xor accanto a una somma vuole le parentesi; un
      * quoziente tra reali non è della forma. */
@@ -22174,22 +23341,25 @@ static int test_claimed_antiderivatives(void) {
  * Test del limite di una successione di integrali (30p-1, letto da 9j-1):
  * \lim_{n \to +\infty} \int_{a_n}^{b_n} f(n, x) dx, con l'integrale in forma
  * chiusa G(n) per ogni n reale positivo (30j-1) e il limite di G al
- * capitolo 29. Il certificato è la coppia dei due certificati.
+ * capitolo 29; oppure con il resto propagato del capitolo 241. Il primo
+ * protocollo porta la coppia dei certificati, il secondo contiene
+ * integrando, estremi e limite originali in un unico certificato.
  *
  * Cinque controlli:
- *   1. ogni enunciato di integral_limits.tex è dimostrato, con le due parti
- *      della dimostrazione scritte; il certificato è fatto di più
+ *   1. ogni enunciato di integral_limits.tex è dimostrato. Nella strada
+ *      della forma chiusa, con le due parti scritte, ci sono piu'
  *      certificati, tutti accettati da checker.c, e il valore del primo
  *      (global-integral) è la funzione del secondo (limit): è il legame che
- *      il verificatore non vede, e che il motore deve rispettare;
- *   2. due alterazioni sono respinte: la verità del limite rovesciata, e il
- *      valore dell'integrale cambiato di 1;
+ *      il verificatore non vede, e che il motore deve rispettare. Il
+ *      protocollo 241 rilegge invece il problema originale: si confronta
+ *      l'intera sorgente e si alterano risultato, integrando e verso;
+ *   2. le alterazioni sono respinte: la verita' del limite rovesciata e il
+ *      valore della forma chiusa cambiato di 1; per 241, anche
+ *      l'integrando negato e gli estremi scambiati;
  *   3. nessun enunciato di false_integral_limits.tex è dimostrato, e almeno
- *      13 sono smentiti; gli enunciati veri che il motore non decide ancora
- *      (nessuna forma chiusa valida per ogni n, né una maggiorazione con
- *      integrale che tende a 0, 30p-2: un limite diverso da 0, o un
- *      integrale improprio con l'indice nella funzione da integrare) non
- *      sono smentiti;
+ *      13 sono smentiti; gli ulteriori enunciati veri, compresi quelli
+ *      che non sono ancora decisi, non diventano falsi. Alcuni richiedono
+ *      proprio la composizione di stime, invece di una forma chiusa;
  *   4. ogni richiesta di integral_limit_requests.tex è risolta, e la
  *      risposta, letta come enunciato, è dimostrata con un certificato; una
  *      successione senza limite non ha risposta;
@@ -22200,14 +23370,15 @@ static int test_claimed_antiderivatives(void) {
  * regola di Simpson a n = 10, 100, 1000 (vedi l'introduzione dei blocchi).
  */
 
-/* Ritorna 1 se text è fatto di almeno due certificati, uno dopo l'altro, e
- * checker.c li accetta tutti. */
+/* Il protocollo 241 contiene il problema completo in un certificato;
+ * quello della forma chiusa ne ha almeno due. Si controlla sempre tutto
+ * lo stream, senza accettare un prefisso seguito da testo non verificato. */
 static int integral_limit_accepted(const char *text) {
     const char *cursor = text, *why;
-    int count = 0;
+    int count = 0, family = !strncmp(text, "certificate integral-limit-family\n", 34);
     for (;;) {
         while (isspace((unsigned char)*cursor)) cursor++;
-        if (!*cursor) return count >= 2;
+        if (!*cursor) return family ? count == 1 : count >= 2;
         const char *before = cursor;
         if (ck_check(&cursor, &why, 0) != CK_ACCEPTED || cursor == before) return 0;
         count++;
@@ -22251,9 +23422,52 @@ static int integral_limit_alter(const char *text, int kind, char *out, size_t si
     return written > 0 && (size_t)written < size;
 }
 
+/* Confronta il certificato 241 con il problema riletto, senza inferenza:
+ * indice, variabile legata, estremi, integrando e tesi devono coincidere.
+ * Il chiamante conserva certificate in memoria propria: questa verifica
+ * di collegamento riusa soltanto arena e buffer di serializzazione. */
+static int integral_limit_family_linked(const char *formula, const char *certificate) {
+    LimitStatement limit;
+    IntegralStatement integral;
+    if (!parse_integral_limit(formula, &limit, &integral)) return 0;
+    certificate_length = certificate_broken = 0;
+    cert_add("certificate integral-limit-family\nindex "); cert_letter(limit.variable);
+    cert_add("\nvariable "); cert_letter(integral.variable);
+    cert_add("\nlower "); limit_cert_node(integral.lower, limit.variable, 0);
+    cert_add("\nupper "); limit_cert_node(integral.upper, limit.variable, 0);
+    cert_add("\nfunction "); limit_cert_node(integral.integrand, limit.variable, integral.variable);
+    cert_add("\nclaim %s ", limit_claim_words[limit.claim]);
+    if (limit.claim == LIMIT_VALUE) { limit_cert_node(limit.value, 0, 0); cert_add(" "); }
+    cert_add("true\n");
+    return !certificate_broken && !strncmp(certificate, certificate_text, certificate_length);
+}
+
+/* Alterazioni del problema completo: negare l'integrando o scambiare gli
+ * estremi cambia il segno dei sei limiti non nulli della famiglia. Il
+ * checker deve ricalcolare la conclusione dalla sorgente modificata. */
+static int integral_limit_family_alter(const char *text, int kind, char *out, size_t size) {
+    if (!kind) return integral_limit_alter(text, 0, out, size);
+    int written;
+    if (kind == 1) {
+        const char *from = strstr(text, "\nfunction ");
+        if (!from) return 0;
+        from += strlen("\nfunction ");
+        const char *to = strchr(from, '\n');
+        if (!to) return 0;
+        written = snprintf(out, size, "%.*s(neg %.*s)%s", (int)(from-text), text, (int)(to-from), from, to);
+    } else {
+        char lower[MAX_FORMULA], upper[MAX_FORMULA];
+        const char *from = strstr(text, "\nlower "), *to = strstr(text, "\nfunction ");
+        if (!from || !to || to <= from || !integral_limit_line(text, "\nlower ", lower, sizeof lower) ||
+            !integral_limit_line(text, "\nupper ", upper, sizeof upper)) return 0;
+        written = snprintf(out, size, "%.*s\nlower %s\nupper %s%s", (int)(from-text), text, upper, lower, to);
+    }
+    return written > 0 && (size_t)written < size;
+}
+
 static int test_integral_limits(void) {
     static char altered[2 * CERTIFICATE_BYTES];
-    static const char *const undecided[] = {
+    static const char *const true_companions[] = {
         "\\lim_{n \\to +\\infty} \\int_{1}^{n} \\frac{dx}{x} = +\\infty",
         "\\lim_{n \\to +\\infty} \\int_{\\frac{1}{n}}^{1} \\ln x \\, dx = -1",
         "\\lim_{n \\to +\\infty} \\int_{0}^{1} \\frac{n}{1 + nx} \\, dx = +\\infty",
@@ -22277,34 +23491,50 @@ static int test_integral_limits(void) {
     char *text = read_domain_file("tests/integrals/integral_limits.tex");
     const char *position = text, *item, *end;
     while (text && next_item(&position, &item, &end)) {
+        Item input;
+        if (read_item(item, end, &input)) { passed = 0; break; }
+        char *formula = malloc(strlen(input.formula) + 1);
+        if (!formula) { passed = 0; break; }
+        strcpy(formula, input.formula);
         Verdict verdict = prove_item(item, end);
         total++;
+        int family = verdict.certificate && !strncmp(verdict.certificate, "certificate integral-limit-family\n", 34);
         int both = verdict.outcome == PROVED && verdict.certificate && integral_limit_accepted(verdict.certificate) && verdict.proof &&
-                   strstr(verdict.proof, "\\emph{The integral, for every index.}") && strstr(verdict.proof, "\\emph{The limit.}");
+            (family ? strstr(verdict.proof, "integral comparisons, logarithmic and arctangent primitives") &&
+                      strstr(verdict.proof, "The limit is") :
+                      strstr(verdict.proof, "\\emph{The integral, for every index.}") && strstr(verdict.proof, "\\emph{The limit.}"));
         if (!both) {
-            printf("  statement %d: not proved with two accepted certificates and both parts of the proof\n", total);
+            printf("  statement %d: not proved with a complete accepted integral-limit certificate and its explanation\n", total);
+            free(formula);
             continue;
         }
-        if (integral_limit_line(verdict.certificate, "\nvalue ", first, sizeof first) &&
-            integral_limit_line(verdict.certificate, "\nfunction ", second, sizeof second) && strcmp(first, second) == 0)
+        char *certificate = malloc(strlen(verdict.certificate) + 1);
+        if (!certificate) { free(formula); passed = 0; break; }
+        strcpy(certificate, verdict.certificate);
+        if (family ? integral_limit_family_linked(formula, certificate) :
+            integral_limit_line(certificate, "\nvalue ", first, sizeof first) &&
+            integral_limit_line(certificate, "\nfunction ", second, sizeof second) && strcmp(first, second) == 0)
             linked++;
-        for (int kind = 0; kind < 2; kind++) {
-            if (integral_limit_alter(verdict.certificate, kind, altered, sizeof altered) && !integral_limit_accepted(altered)) continue;
+        for (int kind = 0; kind < (family ? 3 : 2); kind++) {
+            int changed = family ? integral_limit_family_alter(certificate, kind, altered, sizeof altered)
+                                 : integral_limit_alter(certificate, kind, altered, sizeof altered);
+            if (changed && !integral_limit_accepted(altered)) continue;
             wrong_accepted++;
             printf("  statement %d: altered certificate %d is not rejected\n", total, kind);
         }
+        free(certificate); free(formula);
     }
     free(text);
-    passed = check_result(total == 16 && linked == total, "every limit of integrals carries two accepted certificates, the value of the first being the function of the second") && passed;
-    passed = check_result(wrong_accepted == 0, "a limit claimed the other way round, or a value of the integral changed, is rejected") && passed;
+    passed = check_result(total == 16 && linked == total, "every integral limit is independently checked and linked to its original integral or to the complete closed form") && passed;
+    passed = check_result(wrong_accepted == 0, "changed integral-limit claims, values, integrands and orientations are rejected") && passed;
 
     /* Controllo 3. */
     passed = check_none_proved("tests/integrals/false_integral_limits.tex") && passed;
     passed = check_refuted_at_least("tests/integrals/false_integral_limits.tex", 13) && passed;
-    for (size_t i = 0; i < sizeof undecided / sizeof *undecided; i++) {
-        Verdict v = prove(undecided[i], 'n', 0, 0);
-        if (v.outcome == REFUTED) printf("  refuted, but true: %s\n", undecided[i]);
-        passed = check_result(v.outcome != REFUTED, "a true limit of integrals that the engine does not decide is not refuted") && passed;
+    for (size_t i = 0; i < sizeof true_companions / sizeof *true_companions; i++) {
+        Verdict v = prove(true_companions[i], 'n', 0, 0);
+        if (v.outcome == REFUTED) printf("  refuted, but true: %s\n", true_companions[i]);
+        passed = check_result(v.outcome != REFUTED, "an additional true integral limit is never refuted") && passed;
     }
 
     /* Controllo 4. */
@@ -22739,6 +23969,89 @@ static int test_elementary_antiderivatives(void) {
 #undef ELEMENTARY_STATED
 #undef ELEMENTARY_FALSE
 
+/* Le sostituzioni in Ei, li e negli integrali di Fresnel e i momenti
+ * gaussiani devono dare primitive con certificato; i fattori e le
+ * funzioni sbagliate vengono smentiti dalla derivata. */
+static int test_special_integral_pullbacks(void) {
+    char *data = read_domain_file("special_integral_pullbacks");
+    if (!data) return 1;
+    engine_init();
+    const char *at=data, *item, *end;
+    int seen=0, passed=1;
+    while (next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        seen++;
+        Outcome wanted = seen==10 || seen==12 ? REFUTED : seen==11 ? PROVED : SOLVED;
+        if (v.outcome!=wanted || (wanted!=REFUTED && (!v.certificate || checker_answer(v.certificate)!=CK_ACCEPTED))) {
+            fprintf(stderr,"Special primitive item %d: ",seen);verdict_print(stderr,&v);fputc('\n',stderr);passed=0;
+        }
+    }
+    free(data);
+    return !(passed && seen==15 && !unjustified_steps);
+}
+
+
+/* Un nuovo membro della famiglia deve ottenere il verdetto atteso dal
+ * percorso pubblico; ogni risposta positiva si rilegge nel checker. */
+static int test_analytic_family_block(const char *block,const Outcome expected[],size_t count) {
+    char *data=read_domain_file(block);
+    if (!data) return 1;
+    engine_init();
+    const char *at=data,*item,*end;
+    size_t i=0;
+    int passed=1;
+    while (next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int worked=1;
+        if (v.certificate && strstr(v.certificate,"certificate ode-series"))
+            worked=v.proof && strstr(v.proof,"\\alpha_") && strstr(v.proof,"\\sum");
+        if (v.certificate && strstr(v.certificate,"certificate binomial-primitive"))
+            worked=v.proof && strstr(v.proof,"{}_{2}F_{1}");
+        if (i>=count || v.outcome!=expected[i] || ((v.outcome==SOLVED || v.outcome==PROVED) &&
+            (!worked || !v.certificate || checker_answer(v.certificate)!=CK_ACCEPTED))) {
+            fprintf(stderr,"%s item %zu: ",block,i+1);verdict_print(stderr,&v);fputc('\n',stderr);
+            passed=0;
+        }
+        i++;
+    }
+    free(data);return !(passed && i==count && !unjustified_steps);
+}
+
+static int test_hypergeometric_primitives(void) {
+    const Outcome expected[]={SOLVED,SOLVED,SOLVED,SOLVED,NOT_PROVED,PROVED,UNSUPPORTED};
+    return test_analytic_family_block("hypergeometric_primitives",expected,sizeof expected/sizeof *expected);
+}
+/* 12.17a. Primitive e valori agli estremi provengono dallo stesso
+ * cambio di variabile. Si controllano anche poli veri, buchi rimovibili,
+ * inversione degli estremi e una primitiva con coefficiente sbagliato. */
+static int test_sine_integral_pullbacks(void) {
+    static const int expected[]={SOLVED,PROVED,SOLVED,SOLVED,PROVED,REFUTED,SOLVED,SOLVED,PROVED,
+                                 PROVED,PROVED,PROVED,PROVED,REFUTED,REFUTED,PROVED,PROVED,PROVED};
+    char *data=read_domain_file("sine_integral_pullbacks");
+    if (!data) return 1;
+    engine_init();
+    const char *at=data,*item,*end;
+    size_t i=0;
+    int passed=1;
+    while (next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int valid=i<sizeof expected/sizeof *expected;
+        if (valid) {
+            valid=(int)v.outcome==expected[i];
+            if (valid && (v.outcome!=REFUTED || i==14)) valid=v.certificate && checker_answer(v.certificate)==CK_ACCEPTED;
+        }
+        if (!valid) {fprintf(stderr,"Sine integral item %zu: ",i+1);verdict_print(stderr,&v);fputc('\n',stderr);passed=0;}
+        i++;
+    }
+    graph_problem("\\int_{0}^{+\\infty}\\frac{\\sin x}{x}\\,dx=\\frac{\\pi}{2}");
+    if (graph.broken || !graph.nodes.text || !graph.edges.text ||
+        !strstr(graph.nodes.text,"\"kind\":\"integral\"") || !strstr(graph.nodes.text,"\"kind\":\"positive_infinity\"") ||
+        !strstr(graph.edges.text,"\"role\":\"integrand\"") || !strstr(graph.edges.text,"\"role\":\"proposed_value\"") ||
+        !strstr(graph.edges.text,"\"kind\":\"binds\"")) passed=0;
+    free(data);
+    return passed && i==sizeof expected/sizeof *expected && !unjustified_steps?0:1;
+}
+
 /* -----------------------------------------------------------------------------
  * 12.17 test_nonelementary_integrals
  * -----------------------------------------------------------------------------
@@ -22749,8 +24062,8 @@ static int test_elementary_antiderivatives(void) {
  * sui binomi. Il blocco nonelementary_requests di tests/all.tex. I
  * controlli:
  *
- *   1. nessuna richiesta del blocco riceve una risposta, e ogni rifiuto dice
- *      che la primitiva non è elementare;
+ *   1. le otto primitive speciali hanno certificati accettati e le altre
+ *      dodici richieste spiegano la mancata primitiva elementare;
  *   2. i confini dei due teoremi: con due esponenziali indipendenti,
  *      e^{x^2} \sin x, la primitiva non si trova ma il motore non dice che
  *      non è elementare (30z-14 vuole un solo esponenziale); con p intero,
@@ -22772,10 +24085,15 @@ static int test_nonelementary_integrals(void) {
     char *text = read_domain_file(NONELEMENTARY_REQUESTS), summary[256];
     if (!text) return check_result(0, "cannot read " NONELEMENTARY_REQUESTS) ? 0 : 1;
     const char *position = text, *item, *end;
-    int total = 0, refused = 0;
+    int total = 0, refused = 0, special = 0;
     while (next_item(&position, &item, &end)) {
         Verdict verdict = prove_item(item, end);
         total++;
+        if ((total>=3 && total<=10) || total==17) {
+            const char *function=total==17?"{}_{2}F_{1}":"\\operatorname{";
+            if (verdict.outcome==SOLVED && verdict.detail && strstr(verdict.detail,function) &&
+                verdict.certificate && checker_answer(verdict.certificate)==CK_ACCEPTED) {special++;continue;}
+        }
         if (verdict.outcome == NOT_PROVED && verdict.reason && strstr(verdict.reason, "no elementary antiderivative")) {
             refused++;
             continue;
@@ -22785,9 +24103,8 @@ static int test_nonelementary_integrals(void) {
         putchar('\n');
     }
     free(text);
-    snprintf(summary, sizeof summary, "%d of %d requests of %s refused with the reason that the antiderivative is not elementary", refused, total,
-             NONELEMENTARY_REQUESTS);
-    passed &= check_result(total == 20 && refused == total, summary);
+    snprintf(summary, sizeof summary, "%d of %d nonelementary requests explained and %d special integrals solved with checked certificates", refused, total, special);
+    passed &= check_result(total == 20 && refused == 11 && special == 9, summary);
 
     /* Controllo 2. */
     Verdict two = prove("\\int e^{x^{2}} \\sin x \\, dx", 'n', 0, 0);
@@ -22887,7 +24204,7 @@ static int test_exponential_logarithm_integrals(void) {
     passed &= check_outcome_certified(EXPLOG_REQUESTS, SOLVED);
 
     /* Controllo 2. */
-    passed &= check_refusals(EXPLOG_REFUSALS, 6, "a polynomial in \\theta");
+    passed &= check_refusals(EXPLOG_REFUSALS, 6, "a polynomial in \\theta", (1u<<0)|(1u<<1));
 
     /* Controllo 3. */
     passed &= check_refuted_at_least(EXPLOG_FALSE, 4);
@@ -22930,7 +24247,7 @@ static int test_substituted_refusals(void) {
     int passed = 1;
 
     /* Controllo 1. */
-    passed &= check_refusals(SUBSTITUTED_REQUESTS, 8, "the substitution");
+    passed &= check_refusals(SUBSTITUTED_REQUESTS, 8, "the substitution", (1u<<0)|(1u<<1)|(1u<<4)|(1u<<5)|(1u<<7));
 
     /* Controllo 2. */
     static const char *const elementary[] = {"\\int \\frac{1}{x \\ln x}\\, dx", "\\int e^{\\sqrt{x}}\\, dx", "\\int x^{\\frac{1}{2}}e^{-x}\\, dx"};
@@ -23172,6 +24489,21 @@ static int test_nonlinear_phase(void) {
     int passed = check_all_proved(PHASE_TRUE);
     passed &= check_none_proved(PHASE_FALSE);
     passed &= check_result(unjustified_steps == 0, "every step of the written proofs passed its independent check");
+    /* La mancata chiusura delle fasi precedenti resta inconclusiva; un
+     * involucro che contraddice una primitiva falsa deve ancora respingerla. */
+    integral_reset();
+    EndText lower = {0, "0"}, upper = {0, "1"};
+    Node *f = sample_tree(text_tree("x"), 'x', 0, 0);
+    Node *correct = sample_tree(text_tree("x^{2}/2"), 'x', 0, 0);
+    Node *wrong = sample_tree(text_tree("0"), 'x', 0, 0);
+    int steps;
+    Range low, high, enclosure;
+    passed &= check_result(f && correct && wrong && !failure &&
+                           improper_riemann(f, correct, 'x', &lower, &upper, &steps, &low, &high, &enclosure) == 1 && steps > 0,
+                           "a correct primitive passes independent Riemann enclosures");
+    passed &= check_result(f && wrong && !failure &&
+                           improper_riemann(f, wrong, 'x', &lower, &upper, &steps, &low, &high, &enclosure) == 0,
+                           "a demonstrably wrong primitive still gives a genuine numerical contradiction");
     return passed ? 0 : 1;
 }
 
@@ -23308,73 +24640,74 @@ typedef struct {
     const char *name;       /* che cosa controlla, per i messaggi */
     const char *statement;  /* l'enunciato, in LaTeX */
     Outcome expected;       /* l'esito che il motore deve dare */
+    int certified;        /* richiede un certificato controllato indipendentemente */
 } LimitCase;
 
 /* Gli esiti attesi sono ricavati a mano, uno per uno, con la definizione di
  * limite e le convenzioni scritte in testa al capitolo 29. */
 static const LimitCase limit_special_cases[] = {
     /* La lettura (9i). */
-    {"\\limits and \\rightarrow are read", "\\lim\\limits_{x \\rightarrow 0} \\frac{\\sin x}{x} = 1", PROVED},
-    {"a side written without braces", "\\lim_{x \\to 0^+} \\sqrt{x} = 0", PROVED},
-    {"\\infty without a sign is refused as a point of a real variable", "\\lim_{x \\to \\infty} \\frac{1}{x} = 0", UNSUPPORTED},
-    {"\\infty without a sign is +\\infty for the index of a sequence", "\\lim_{n \\to \\infty} \\frac{n}{n + 1} = 1", PROVED},
-    {"a sequence has a limit only at +\\infty", "\\lim_{n \\to 0} n = 0", UNSUPPORTED},
-    {"an infinite point has no side", "\\lim_{x \\to +\\infty^{+}} \\frac{1}{x} = 0", UNSUPPORTED},
-    {"a letter other than the variable is a parameter, not treated", "\\lim_{x \\to 0} \\frac{\\sin(a x)}{x} = a", UNSUPPORTED},
-    {"the variable cannot be e", "\\lim_{e \\to 0} e = 0", UNSUPPORTED},
-    {"the point cannot contain the variable", "\\lim_{x \\to x} x = 0", UNSUPPORTED},
-    {"\\exp, \\sinh, \\cosh are read by their definition", "\\lim_{x \\to 0} \\frac{\\exp x - \\cosh x - \\sinh x}{x} = 0", PROVED},
+    {"\\limits and \\rightarrow are read", "\\lim\\limits_{x \\rightarrow 0} \\frac{\\sin x}{x} = 1", PROVED, 0},
+    {"a side written without braces", "\\lim_{x \\to 0^+} \\sqrt{x} = 0", PROVED, 0},
+    {"\\infty without a sign is refused as a point of a real variable", "\\lim_{x \\to \\infty} \\frac{1}{x} = 0", UNSUPPORTED, 0},
+    {"\\infty without a sign is +\\infty for the index of a sequence", "\\lim_{n \\to \\infty} \\frac{n}{n + 1} = 1", PROVED, 0},
+    {"a sequence has a limit only at +\\infty", "\\lim_{n \\to 0} n = 0", UNSUPPORTED, 0},
+    {"an infinite point has no side", "\\lim_{x \\to +\\infty^{+}} \\frac{1}{x} = 0", UNSUPPORTED, 0},
+    {"a letter other than the variable is a parameter, not treated", "\\lim_{x \\to 0} \\frac{\\sin(a x)}{x} = a", UNSUPPORTED, 0},
+    {"the variable cannot be e", "\\lim_{e \\to 0} e = 0", UNSUPPORTED, 0},
+    {"the point cannot contain the variable", "\\lim_{x \\to x} x = 0", UNSUPPORTED, 0},
+    {"\\exp, \\sinh, \\cosh are read by their definition", "\\lim_{x \\to 0} \\frac{\\exp x - \\cosh x - \\sinh x}{x} = 0", PROVED, 0},
 
     /* Il campo di esistenza (29h). */
-    {"only the right side is in the domain of a square root", "\\lim_{x \\to 0} \\sqrt{x} = 0", PROVED},
-    {"only the left side", "\\lim_{x \\to 0} \\sqrt{-x} = 0", PROVED},
-    {"no side is in the domain: the limit has no meaning", "\\lim_{x \\to 0} \\sqrt{-x^{2}} = 0", NOT_PROVED},
-    {"a power with a non-integer exponent wants a positive base", "\\lim_{x \\to 0} x^{\\frac{1}{3}} = 0", PROVED},
-    {"f^g is e^{g ln f}: x^{1/x} has no left side at 0", "\\lim_{x \\to 0} x^{\\frac{1}{x}} = 0", PROVED},
+    {"only the right side is in the domain of a square root", "\\lim_{x \\to 0} \\sqrt{x} = 0", PROVED, 0},
+    {"only the left side", "\\lim_{x \\to 0} \\sqrt{-x} = 0", PROVED, 0},
+    {"no side is in the domain: the limit has no meaning", "\\lim_{x \\to 0} \\sqrt{-x^{2}} = 0", NOT_PROVED, 0},
+    {"a power with a non-integer exponent wants a positive base", "\\lim_{x \\to 0} x^{\\frac{1}{3}} = 0", PROVED, 0},
+    {"f^g is e^{g ln f}: x^{1/x} has no left side at 0", "\\lim_{x \\to 0} x^{\\frac{1}{x}} = 0", PROVED, 0},
 
     /* Limiti infiniti e limiti che non esistono. */
-    {"two infinite one-sided limits of opposite sign: the limit does not exist", "\\lim_{x \\to 0} \\frac{1}{x} = +\\infty", REFUTED},
-    {"but its absolute value tends to +\\infty", "\\lim_{x \\to 0} \\frac{1}{x} = \\infty", PROVED},
-    {"an infinite limit of one sign", "\\lim_{x \\to 0} \\frac{1}{x^{2}} = +\\infty", PROVED},
-    {"an infinite limit is not unsigned-false", "\\lim_{x \\to 0} \\frac{1}{x^{2}} = \\infty", PROVED},
-    {"a limit that exists is not said not to exist", "\\nexists \\lim_{x \\to 0} \\frac{1}{x^{2}}", REFUTED},
-    {"one-sided limits 1 and -1", "\\nexists \\lim_{x \\to 0} \\frac{\\sin x}{\\left|x\\right|}", PROVED},
-    {"periodic coordinate proves that sin(1/x) has no zero limit", "\\lim_{x \\to 0} \\sin\\frac{1}{x} = 0", REFUTED},
-    {"a bounded factor times an infinitesimal", "\\lim_{x \\to 0} x \\sin\\frac{1}{x} = 0", PROVED},
-    {"a bounded term beside an infinite one", "\\lim_{x \\to +\\infty} \\sqrt{x} + \\cos x = +\\infty", PROVED},
-    {"faster than any power: x e^{-x}", "\\lim_{x \\to +\\infty} x e^{-x} = 0", PROVED},
-    {"an infinite form decided by the scale of growth", "\\lim_{x \\to +\\infty} \\frac{e^{x}}{x} = +\\infty", PROVED},
-    {"and the hierarchy read upside down is false", "\\lim_{x \\to +\\infty} \\frac{x}{e^{x}} = +\\infty", REFUTED},
-    {"an exponential of an exponential is not compared: only its limit is known", "\\lim_{x \\to +\\infty} \\left(e^{e^{x}} - e^{e^{x} - x}\\right) = +\\infty", NOT_PROVED},
-    {"exact coordinate normalization preserves the constant after cancellation", "\\lim_{x \\to +\\infty} \\left(\\left(e^{x} + 1\\right) - e^{x}\\right) = 1", PROVED},
-    {"exact coordinate normalization refutes the wrong constant limit", "\\lim_{x \\to +\\infty} \\left(\\left(e^{x} + 1\\right) - e^{x}\\right) = 0", REFUTED},
+    {"two infinite one-sided limits of opposite sign: the limit does not exist", "\\lim_{x \\to 0} \\frac{1}{x} = +\\infty", REFUTED, 0},
+    {"but its absolute value tends to +\\infty", "\\lim_{x \\to 0} \\frac{1}{x} = \\infty", PROVED, 0},
+    {"an infinite limit of one sign", "\\lim_{x \\to 0} \\frac{1}{x^{2}} = +\\infty", PROVED, 0},
+    {"an infinite limit is not unsigned-false", "\\lim_{x \\to 0} \\frac{1}{x^{2}} = \\infty", PROVED, 0},
+    {"a limit that exists is not said not to exist", "\\nexists \\lim_{x \\to 0} \\frac{1}{x^{2}}", REFUTED, 0},
+    {"one-sided limits 1 and -1", "\\nexists \\lim_{x \\to 0} \\frac{\\sin x}{\\left|x\\right|}", PROVED, 0},
+    {"periodic coordinate proves that sin(1/x) has no zero limit", "\\lim_{x \\to 0} \\sin\\frac{1}{x} = 0", REFUTED, 0},
+    {"a bounded factor times an infinitesimal", "\\lim_{x \\to 0} x \\sin\\frac{1}{x} = 0", PROVED, 0},
+    {"a bounded term beside an infinite one", "\\lim_{x \\to +\\infty} \\sqrt{x} + \\cos x = +\\infty", PROVED, 0},
+    {"faster than any power: x e^{-x}", "\\lim_{x \\to +\\infty} x e^{-x} = 0", PROVED, 0},
+    {"an infinite form decided by the scale of growth", "\\lim_{x \\to +\\infty} \\frac{e^{x}}{x} = +\\infty", PROVED, 0},
+    {"and the hierarchy read upside down is false", "\\lim_{x \\to +\\infty} \\frac{x}{e^{x}} = +\\infty", REFUTED, 0},
+    {"an exponential of an exponential is not compared: only its limit is known", "\\lim_{x \\to +\\infty} \\left(e^{e^{x}} - e^{e^{x} - x}\\right) = +\\infty", NOT_PROVED, 0},
+    {"exact coordinate normalization preserves the constant after cancellation", "\\lim_{x \\to +\\infty} \\left(\\left(e^{x} + 1\\right) - e^{x}\\right) = 1", PROVED, 0},
+    {"exact coordinate normalization refutes the wrong constant limit", "\\lim_{x \\to +\\infty} \\left(\\left(e^{x} + 1\\right) - e^{x}\\right) = 0", REFUTED, 0},
 
     /* La scala dei logaritmi (29d). */
-    {"x ln x", "\\lim_{x \\to 0^{+}} x \\ln x = 0", PROVED},
-    {"x ln x is not below 0 by a constant", "\\lim_{x \\to 0^{+}} x \\ln x = -1", REFUTED},
-    {"ln x / x at +\\infty", "\\lim_{x \\to +\\infty} \\frac{\\ln x}{x} = 0", PROVED},
-    {"x^{1/x} at +\\infty", "\\lim_{x \\to +\\infty} x^{\\frac{1}{x}} = 1", PROVED},
+    {"x ln x", "\\lim_{x \\to 0^{+}} x \\ln x = 0", PROVED, 0},
+    {"x ln x is not below 0 by a constant", "\\lim_{x \\to 0^{+}} x \\ln x = -1", REFUTED, 0},
+    {"ln x / x at +\\infty", "\\lim_{x \\to +\\infty} \\frac{\\ln x}{x} = 0", PROVED, 0},
+    {"x^{1/x} at +\\infty", "\\lim_{x \\to +\\infty} x^{\\frac{1}{x}} = 1", PROVED, 0},
 
     /* Le costanti: uno zero nascosto si riconosce con il test esatto, e un
      * numero che il test non sa decidere ferma il conto. */
-    {"ln 4 - 2 ln 2 is zero", "\\lim_{x \\to 0} \\frac{\\ln 4 - 2\\ln 2}{x} = 0", PROVED},
-    {"cos(pi/3) - 1/2 is zero, but the algebra does not see it", "\\lim_{x \\to 0} \\frac{\\cos\\frac{\\pi}{3} - \\frac{1}{2}}{x} = 0", NOT_PROVED},
-    {"a constant that is close to the limit but not it", "\\lim_{x \\to 0} \\frac{\\sin x}{x} = \\frac{10001}{10000}", REFUTED},
+    {"ln 4 - 2 ln 2 is zero", "\\lim_{x \\to 0} \\frac{\\ln 4 - 2\\ln 2}{x} = 0", PROVED, 0},
+    {"cos(pi/3) - 1/2 is zero, but the algebra does not see it", "\\lim_{x \\to 0} \\frac{\\cos\\frac{\\pi}{3} - \\frac{1}{2}}{x} = 0", NOT_PROVED, 0},
+    {"a constant that is close to the limit but not it", "\\lim_{x \\to 0} \\frac{\\sin x}{x} = \\frac{10001}{10000}", REFUTED, 0},
 
     /* Antiregressione: senza riscrivere nel denominatore degli esponenti la
      * costante di uno sviluppo, 1/(2 x^{5/2} - 1) a +\infty diventava
      * t^5/2 invece di t^{5/2}/2, e il limite di x^{5/2}/(2 x^{5/2} - 1)
      * risultava 0. Il controllo con i numeri lo aveva fermato. */
-    {"the denominator of the exponents survives a constant expansion", "\\lim_{x \\to +\\infty} \\frac{x^{5/2}}{2x^{5/2} - 1} = \\frac{1}{2}", PROVED},
-    {"and the wrong value it used to give is false", "\\lim_{x \\to +\\infty} \\frac{x^{5/2}}{2x^{5/2} - 1} = 0", REFUTED},
+    {"the denominator of the exponents survives a constant expansion", "\\lim_{x \\to +\\infty} \\frac{x^{5/2}}{2x^{5/2} - 1} = \\frac{1}{2}", PROVED, 0},
+    {"and the wrong value it used to give is false", "\\lim_{x \\to +\\infty} \\frac{x^{5/2}}{2x^{5/2} - 1} = 0", REFUTED, 0},
 
     /* Antiregressione: e^{O(1)} era preso per limitato anche quando l'O(1)
      * nascondeva una potenza di L = ln(1/t). x^{\sin(1/x)} = e^{-L \sin(1/x)}
      * risultava limitato, e x x^{\sin(1/x)} = 0 DIMOSTRATO: in
      * x = 1/(3\pi/2 + 2k\pi) la funzione vale 1, il limite non esiste. */
-    {"a bounded factor times L is not bounded under e^{...}", "\\lim_{x \\to 0^{+}} x \\cdot x^{\\sin\\frac{1}{x}} = 0", NOT_PROVED},
-    {"the same, written with the exponential", "\\lim_{x \\to 0^{+}} e^{\\sin\\frac{1}{x} \\ln x} x = 0", NOT_PROVED},
-    {"a truly bounded exponent still gives a bounded exponential", "\\lim_{x \\to 0} x e^{\\sin\\frac{1}{x}} = 0", PROVED},
+    {"a bounded factor times L is not bounded under e^{...}", "\\lim_{x \\to 0^{+}} x \\cdot x^{\\sin\\frac{1}{x}} = 0", REFUTED, 1},
+    {"the same, written with the exponential", "\\lim_{x \\to 0^{+}} e^{\\sin\\frac{1}{x} \\ln x} x = 0", REFUTED, 1},
+    {"a truly bounded exponent still gives a bounded exponential", "\\lim_{x \\to 0} x e^{\\sin\\frac{1}{x}} = 0", PROVED, 0},
 };
 
 /* Ritorna 1 se la risposta written, scritta dal motore, dice ciò che dice
@@ -23464,7 +24797,9 @@ static int limit_check_special_cases(void) {
     int total = (int)(sizeof limit_special_cases / sizeof *limit_special_cases), right = 0;
     for (int i = 0; i < total; i++) {
         Verdict verdict = prove(limit_special_cases[i].statement, 'n', 0, 0);
-        if (verdict.outcome == limit_special_cases[i].expected) { right++; continue; }
+        if (verdict.outcome == limit_special_cases[i].expected &&
+            (!limit_special_cases[i].certified ||
+             (verdict.certificate && checker_answer(verdict.certificate) == CK_ACCEPTED))) { right++; continue; }
         printf("  %s: expected %s, got %s (%s)\n", limit_special_cases[i].name, outcome_name(limit_special_cases[i].expected), outcome_name(verdict.outcome),
                verdict.reason ? verdict.reason : verdict.detail ? verdict.detail : "");
     }
@@ -23728,7 +25063,7 @@ static int test_two_variable_limits(void) {
  *      nove sono dichiarati falsi; il primo è la sonda 60, smentita lungo
  *      y = m x^{4}, una curva del poligono di Newton;
  *   3. le richieste: x^{2} y/(x^{2} + y^{2}) dà il limite 0, riletto; in tre
- *      variabili una richiesta non si tratta;
+ *      variabili il solo accordo dei limiti direzionali non basta;
  *   4. il certificato della sonda 23 con il valore 1 non è accettato;
  *   5. nessun passo è rimasto senza conferma.
  */
@@ -23748,8 +25083,8 @@ static int test_limit_estimates(void) {
     passed = check_result(v.outcome == SOLVED && v.detail && strcmp(v.detail, "\\lim_{(x, y) \\to (0, 0)} \\frac{x^{2} y}{x^{2} + y^{2}} = 0") == 0,
                           "the limit of x^2 y/(x^2 + y^2) is asked and answered 0, read back") && passed;
     v = prove("\\lim_{(x,y,z)\\to(0,0,0)}\\frac{x^2y}{x^2+y^2+z^2}", 'n', 0, 0);
-    passed = check_result(v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, "with its value written"),
-                          "in three variables a limit is decided only with its value written") && passed;
+    passed = check_result(v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, "uniform estimate"),
+                          "agreement on the sampled rays alone does not establish a three-dimensional limit") && passed;
 
     /* 4. Un valore falsificato. */
     v = prove("\\lim_{(x,y)\\to(0,0)}\\frac{x^2y}{x^2+y^2}=0", 'n', 0, 0);
@@ -23764,6 +25099,35 @@ static int test_limit_estimates(void) {
     }
     passed = check_result(unjustified_steps == 0, "every step passed its independent check") && passed;
     return passed ? 0 : 1;
+}
+
+/* 13.4b. Verifica gli enunciati e la richiesta senza valore su semirette,
+ * compresi punti traslati, coordinate assenti nella funzione e sette dimensioni.
+ * L'uguaglianza dei valori campionati non è una dimostrazione di esistenza. */
+static int test_directional_limits(void) {
+    const Outcome expected[]={PROVED,PROVED,REFUTED,SOLVED,PROVED,PROVED,PROVED,PROVED,
+        NOT_PROVED,NOT_PROVED,UNSUPPORTED,UNSUPPORTED};
+    engine_init();
+    int before=failures,unchecked=unjustified_steps;
+    char *data=read_domain_file("tests/limits/directional_limits.tex");
+    const char *at=data,*item,*end;
+    size_t i=0;
+    while (data && next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int valid=i<sizeof expected/sizeof *expected && v.outcome==expected[i];
+        if (i<8) {
+            valid=valid && v.certificate && strstr(v.certificate,"certificate limit-rays\n")==v.certificate &&
+                checker_answer(v.certificate)==CK_ACCEPTED;
+            if (v.outcome==SOLVED) valid=valid && v.detail && !strcmp(v.detail,
+                "\\nexists\\lim_{(x,y,z)\\to(0,0,0)}\\frac{xy}{x^2+y^2+z^2}");
+        } else valid=valid && !v.certificate;
+        if (!valid) {printf("directional limit %zu: ",i+1);verdict_print(stdout,&v);putchar('\n');}
+        check(valid,"the directional limit verdict agrees with its independently checked witnesses");
+        i++;
+    }
+    free(data);
+    check(i==sizeof expected/sizeof *expected && unchecked==unjustified_steps,"all directional limit requests were checked");
+    return failures!=before;
 }
 
 /* -----------------------------------------------------------------------------
@@ -24041,10 +25405,38 @@ static int series_check_certified(const char *path, int at_least) {
     return check_result(certified >= at_least && rejected == 0, summary);
 }
 
+/* Due scritture di un insieme di convergenza si confrontano come
+ * condizioni sulla stessa lettera reale. Il confronto deve produrre una
+ * prova accettata: parentesi e congiunzioni possono variare, gli estremi
+ * stretti o inclusi no. Le due notazioni della retta intera sono vere in
+ * ogni punto; nessun insieme e' riconosciuto da campioni numerici. */
+static int series_conditions_equivalent(int variable, const char *answer, const char *expected, size_t length) {
+    char all[64];
+    snprintf(all, sizeof all, "\\forall %c \\in \\mathbb{R}", variable);
+    char *reference = malloc(length + 1);
+    if (!reference) return 0;
+    memcpy(reference, expected, length); reference[length] = 0;
+    const char *left = !strcmp(answer, all) || !strcmp(answer, "\\mathbb{R}") ? "1=1" :
+                       !strcmp(answer, "\\varnothing") ? "0=1" : answer;
+    const char *right = !strcmp(reference, all) || !strcmp(reference, "\\mathbb{R}") ? "1=1" :
+                        !strcmp(reference, "\\varnothing") ? "0=1" : reference;
+    size_t size = strlen(left) + strlen(right) + 128;
+    char *question = malloc(size);
+    if (!question) { free(reference); return 0; }
+    snprintf(question, size, "\\forall %c \\in \\mathbb{R}\\ ((%s)\\iff(%s))", variable, left, right);
+    int before = unjustified_steps;
+    Verdict equal = prove(question, 'n', 0, 0);
+    int okay = equal.outcome == PROVED && equal.certificate && checker_answer(equal.certificate) == CK_ACCEPTED &&
+               unjustified_steps == before;
+    free(question); free(reference);
+    return okay;
+}
+
 /* Controllo 6: ogni richiesta di path, con la risposta attesa nel commento
- * "% Expected ..." a fine riga, è risolta con quel testo; se la risposta è
- * un fatto su una serie (non un insieme), data di nuovo al motore deve
- * essere dimostrata. Ritorna 1 se il controllo è riuscito. */
+ * "% Expected ..." a fine riga, è risolta con quel testo o con una
+ * condizione certificata equivalente sul medesimo dominio. Se la risposta
+ * è un fatto su una serie, data di nuovo al motore deve essere dimostrata.
+ * Ritorna 1 se il controllo è riuscito. */
 static int series_check_requests(const char *path, int expected_count) {
     static char written[MAX_FORMULA];
     const char marker[] = "% Expected ";
@@ -24065,16 +25457,27 @@ static int series_check_requests(const char *path, int expected_count) {
         }
         const char *expected = comment + sizeof marker - 1;
         size_t length = strcspn(expected, "\r\n");
+        int variable = 0;
+        Item input;
+        if (!read_item(item, comment, &input)) {
+            const char *head = skip_layout(input.formula);
+            if (!strncmp(head, "\\{", 2)) {
+                head = skip_layout(head + 2);
+                if (isalpha((unsigned char)*head) && !strncmp(skip_layout(head + 1), "\\in", 3)) variable = *head;
+            }
+        }
         Verdict verdict = prove_item(item, comment);
-        if (verdict.outcome != SOLVED || !verdict.detail || strlen(verdict.detail) != length || strncmp(verdict.detail, expected, length)) {
+        int solved = verdict.outcome == SOLVED && verdict.detail;
+        /* Il testo va copiato prima della prova d'equivalenza, che riusa
+         * i depositi del motore. */
+        if (solved) snprintf(written, sizeof written, "%s", verdict.detail);
+        int matches = solved && strlen(written) == length && !strncmp(written, expected, length);
+        if (!matches && solved && variable) matches = series_conditions_equivalent(variable, written, expected, length);
+        if (!matches) {
             printf("  request %d of %s: expected %.*s, got %s %s\n", total, path, (int)length, expected, outcome_name(verdict.outcome),
-                   verdict.detail ? verdict.detail : verdict.reason ? verdict.reason : "");
+                   solved ? written : verdict.reason ? verdict.reason : "");
             continue;
         }
-
-        /* Il testo va copiato: dimostrarlo riusa la memoria in cui il
-         * motore lo ha scritto. */
-        snprintf(written, sizeof written, "%s", verdict.detail);
         if ((strncmp(written, "\\sum", 4) && strncmp(written, "\\nexists", 8)) || prove(written, 'n', 0, 0).outcome == PROVED) right++;
         else printf("  request %d of %s: the answer %s, given back as a statement, is not proved\n", total, path, written);
     }
@@ -24552,6 +25955,169 @@ static int test_arbitrary_function_models(void) {
     return passed?0:1;
 }
 
+/* Una risposta e' anche un termine pubblico: deve poter essere riletta
+ * nell'uguaglianza originale. La perturbazione e la mutazione del blob
+ * controllano separatamente il calcolo e il legame della risposta. */
+static int polynomial_integral_readback_checks(void) {
+    char *data=read_domain_file("polynomial_integral_readback");if(!data)return 1;
+    const char *at=data,*item,*end;int count=0,failed=0;
+    while(next_item(&at,&item,&end)){
+        Item read;count++;if(read_item(item,end,&read)){failed=1;continue;}
+        size_t request_size=strlen(read.formula)+1;char *request=malloc(request_size);
+        if(!request){free(data);return 1;}memcpy(request,read.formula,request_size);
+        Verdict value=prove(request,'n',0,0);
+        if(value.outcome!=SOLVED||!value.detail||!value.certificate||
+            !strstr(value.certificate,"certificate absolute-polynomial-integral\n")||
+            checker_answer(value.certificate)!=CK_ACCEPTED||strstr(value.detail,"\\substack")||strstr(value.detail,"\\alpha")){
+            fprintf(stderr,"integral reusable value %d failed: %s\n",count,value.reason?value.reason:"");failed=1;free(request);continue;
+        }
+        if(!value.proof||!strstr(value.proof,"F'=P")||
+            !strstr(value.proof,"On each piece the absolute value is its argument or its opposite")||
+            (!strstr(value.proof,"C_{")&&!strstr(value.proof,"The two bounds coincide"))){
+            fprintf(stderr,"integral worked cell proof %d is incomplete\n",count);failed=1;
+        }
+        size_t answer_size=strlen(value.detail)+1,certificate_size=strlen(value.certificate)+1;
+        char *answer=malloc(answer_size),*certificate=malloc(certificate_size);
+        size_t room=request_size+answer_size+256;char *statement=malloc(room);
+        if(!answer||!certificate||!statement){free(answer);free(certificate);free(statement);free(request);free(data);return 1;}
+        memcpy(answer,value.detail,answer_size);memcpy(certificate,value.certificate,certificate_size);
+        char *blob=strstr(certificate,"answer-bytes ");blob=blob?strchr(blob,'\n'):NULL;
+        if(blob){blob++;while(*blob&&!isdigit((unsigned char)*blob))blob++;if(*blob)*blob=*blob=='0'?'1':'0';}
+        if(!blob||!*blob||checker_answer(certificate)==CK_ACCEPTED){fprintf(stderr,"integral displayed-value mutation %d accepted\n",count);failed=1;}
+        snprintf(statement,room,"%s = %s",request,answer);Verdict replay=prove(statement,'n',0,0);
+        if(replay.outcome!=PROVED||!replay.certificate||checker_answer(replay.certificate)!=CK_ACCEPTED){
+            fprintf(stderr,"integral answer replay %d failed: %s; %s\n",count,replay.reason?replay.reason:"",statement);failed=1;
+        }
+        snprintf(statement,room,"%s = (%s)+1",request,answer);Verdict altered=prove(statement,'n',0,0);
+        if(altered.outcome!=REFUTED||!altered.certificate||checker_answer(altered.certificate)!=CK_ACCEPTED){
+            fprintf(stderr,"integral shifted-value refutation %d failed: %s\n",count,altered.reason?altered.reason:"");failed=1;
+        }
+        snprintf(statement,room,"%s = (%s)+0\\operatorname{Root}_{(0,1)}(x^2+1)",request,answer);
+        Verdict undefined=prove(statement,'n',0,0);
+        if(undefined.outcome==PROVED||undefined.outcome==SOLVED){fprintf(stderr,"integral undefined-root guard %d lost\n",count);failed=1;}
+        free(answer);free(certificate);free(statement);free(request);
+    }
+    free(data);if(count!=15){fprintf(stderr,"integral reusable-value fixture count mismatch\n");failed=1;}
+    unsigned long long saved=qa_search_limit;qa_search_limit=1;
+    const char *request="\\int_{0}^{3}|x-1|\\,dx";
+    char text[128];snprintf(text,sizeof text,"$\\displaystyle %s$",request);
+    /* Il ripristino della presentazione non assegna lavoro illimitato
+     * a un integrale rimasto aperto, da nessuno dei due ingressi. */
+    for(int item_mode=0;item_mode<2;item_mode++) {
+        Verdict stopped=item_mode?prove_item(text,text+strlen(text)):prove(request,'n',0,0);
+        const char *shown=nfd_display_reason(&stopped);
+        if(stopped.outcome==PROVED||stopped.outcome==SOLVED||stopped.outcome==REFUTED||stopped.certificate||
+            !qa_last_stopped||!shown||!strstr(shown,"--search-work")){
+            fprintf(stderr,"unfinished integral value was certified or lost its budget stop via %s\n",item_mode?"prove_item":"prove");failed=1;
+        }
+    }
+    qa_search_limit=saved;
+    /* Si esaurisce l'arena esattamente quando viene richiesto il nodo
+     * Root: i tre figli sono gia' nodi veri, il nodo finale e' di riserva. */
+    size_t saved_arena=arena_used;arena_used=arena_limit-3*arena_round(sizeof(Node));failure=syntax_error=NULL;
+    cursor="\\operatorname{Root}_{(0,1)}(x)";next_token();(void)parse_isolated_root();
+    int refused_root=failure==OUT_OF_MEMORY;arena_used=saved_arena;failure=syntax_error=NULL;
+    if(!refused_root){fprintf(stderr,"the isolated-root reader lost its allocation failure\n");failed=1;}
+    Verdict recovered=prove("2+3=5",'n',0,0);
+    if(recovered.outcome!=PROVED||!recovered.certificate||checker_answer(recovered.certificate)!=CK_ACCEPTED){fprintf(stderr,"integral reader mode or budget leaked\n");failed=1;}
+    return failed;
+}
+
+/* 13.8c. Il grado e il numero delle celle dipendono dalla sorgente.
+ * Si controllano anche orientamento, punti isolati, buchi e mutazioni. */
+static int test_polynomial_real_cells(void) {
+    engine_init();const char *names[]={"polynomial_cells_true","polynomial_cells_false"};int expected[]={22,14},failed=0;
+    for(int group=0;group<2;group++) {
+        char *data=read_domain_file(names[group]);if(!data)return 1;const char *at=data,*item,*end;int n=0;
+        while(next_item(&at,&item,&end)) {
+            ++n;Verdict v=prove_item(item,end);
+            if(!group) {
+                const char *check=v.certificate,*why="no certificate";
+                if((v.outcome!=PROVED&&v.outcome!=SOLVED)||!check||ck_check(&check,&why,checker_steps())!=CK_ACCEPTED){
+                    fprintf(stderr,"polynomial cell positive %d: outcome %d; %s; %s\n",n,v.outcome,v.reason?v.reason:"",why?why:"");failed=1;
+                }
+            }else if(v.outcome==PROVED||v.outcome==SOLVED){fprintf(stderr,"polynomial cell false/domain %d accepted\n",n);failed=1;}
+        }
+        if(n!=expected[group]){fprintf(stderr,"polynomial cell fixture count mismatch\n");failed=1;}free(data);
+    }
+    failed|=polynomial_integral_readback_checks();
+    /* Il verificatore riceve la richiesta del chiamante. Il valore esatto
+     * può essere algebrico; un'affermazione porta invece una verità booleana. */
+    const char *requests[]={"\\max_{x\\in[-1,1]}(x^3-x)","\\min_{t\\in[-1,1]}t^2",
+        "\\max_{x\\in[0,1]}x^{40}=1","\\max_{x\\in[0,1]}x^{40}=2",
+        "\\int_0^3|x-1|\\,dx","\\int_0^3|x-1|\\,dx=\\frac{5}{2}","\\int_0^3|x-1|\\,dx=3"};
+    const Outcome outcomes[]={SOLVED,SOLVED,PROVED,REFUTED,SOLVED,PROVED,REFUTED};
+    for(size_t j=0;j<sizeof requests/sizeof *requests;j++) {
+        Verdict v=prove(requests[j],'n',0,0);
+        const char *result=v.outcome==SOLVED?v.detail:v.outcome==PROVED?"true":"false";
+        const char *at=v.certificate,*why=NULL;
+        if(v.outcome!=outcomes[j] || !at || !result) {failed=1;continue;}
+        CkExpected correct={requests[j],result},foreign={requests[(j+1)%7],result},inverted={requests[j],"wrong"};
+        if(ck_check_request(&at,&why,0,&correct)!=CK_ACCEPTED) failed=1;
+        at=v.certificate;if(ck_check_request(&at,&why,0,&foreign)!=CK_REJECTED) failed=1;
+        at=v.certificate;if(ck_check_request(&at,&why,0,&inverted)!=CK_REJECTED) failed=1;
+    }
+    if(unjustified_steps){fprintf(stderr,"a polynomial-cell candidate failed its independent check\n");failed=1;}return failed;
+}
+
+
+/* 13.8d. Le tre famiglie condividono isolamento e molteplicità. Si
+ * attraversa la lettura pubblica e si verifica il certificato restituito. */
+static int test_algebraic_root_results(void) {
+    const char *names[]={"isolated_real_factors","isolated_plane_solutions","isolated_critical_values","plane_charts","plane_lattice","plane_pell"};
+    const char *families[]={"polynomial-real-factor","polynomial-plane-system","polynomial-extremum","polynomial-plane-system","polynomial-plane-system","polynomial-plane-system"};
+    const int expected[]={5,4,5,7,7,5};
+    engine_init();
+    for (size_t k=0;k<sizeof names/sizeof *names;k++) {
+        char *data=read_domain_file(names[k]);
+        if (!data) return 1;
+        const char *at=data,*item,*end;
+        int n=0,passed=1;
+        while (next_item(&at,&item,&end)) {
+            Verdict v=prove_item(item,end);n++;
+            if (v.outcome!=SOLVED || !v.certificate || !strstr(v.certificate,families[k]) ||
+                (!strcmp(names[k],"plane_pell") && (!v.proof ||
+                    (!strstr(v.proof,"\\epsilon") && !(v.detail && strstr(v.proof,v.detail))))) ||
+                checker_answer(v.certificate)!=CK_ACCEPTED) {
+                fprintf(stderr,"%s item %d failed: %s\n",names[k],n,v.reason?v.reason:"missing certificate");
+                passed=0;
+            }
+        }
+        free(data);
+        if (!passed || n!=expected[k] || unjustified_steps) return 1;
+    }
+    return 0;
+}
+
+/* 13.8a. Completezza e compattezza: ogni prova resta legata alla
+ * sorgente e alle sue ipotesi, anche durante la composizione dei teoremi. */
+static int test_real_analysis_composition(void) {
+    engine_init();
+    const char *blocks[]={"real_analysis_facts","real_analysis_missing_hypotheses"};
+    int failed=0;
+    for(int block=0;block<2;block++) {
+        char *data=read_domain_file(blocks[block]);
+        if(!data) { fprintf(stderr,"missing real-analysis test data\n"); return 1; }
+        const char *at=data,*item,*end; int count=0;
+        while(next_item(&at,&item,&end)) {
+            count++;
+            Verdict v=prove_item(item,end);
+            if(!block) {
+                const char *cursor=v.certificate,*why=NULL;
+                if(v.outcome!=PROVED||!cursor||ck_check(&cursor,&why,checker_steps())!=CK_ACCEPTED||*cursor) {
+                    fprintf(stderr,"real-analysis positive %d failed: %s\n",count,v.reason?v.reason:"certificate missing"); failed=1;
+                }
+            } else if(v.outcome==PROVED||v.outcome==SOLVED) {
+                fprintf(stderr,"real-analysis missing hypothesis %d was accepted\n",count); failed=1;
+            }
+        }
+        if(count<10) { fprintf(stderr,"real-analysis data block incomplete\n"); failed=1; }
+        free(data);
+    }
+    if(unjustified_steps) { fprintf(stderr,"real-analysis produced a rejected certificate\n"); failed=1; }
+    return failed;
+}
+
 static int test_arbitrary_sequence_limits(void) {
     static const char *const paths[]={
         "tests/limits/arbitrary_sequence_limits.tex",
@@ -24805,8 +26371,8 @@ static int test_greek_series(void) {
  *      Lancelotti, Esercizi di Analisi Matematica II) e di
  *      function_series.tex è dimostrato, con la dimostrazione scritta;
  *   2. ogni richiesta di book_function_series_requests.tex e di
- *      function_series_requests.tex riceve l'insieme atteso, scritto come lo
- *      scrive la tabella dei segni;
+ *      function_series_requests.tex riceve l'insieme atteso; una forma
+ *      diversa deve avere una prova certificata della stessa condizione;
  *   3. nessun enunciato vero ancora fuori portata (il blocco _beyond) è
  *      dichiarato falso;
  *   4. nessun enunciato di false_book_function_series.tex e di
@@ -24858,6 +26424,9 @@ static int test_function_series(void) {
     passed = check_all_proved("tests/limits/function_series.tex") && passed;
     passed = series_check_requests("tests/limits/book_function_series_requests.tex", 12) && passed;
     passed = series_check_requests("tests/limits/function_series_requests.tex", 6) && passed;
+    passed = check_result(!series_conditions_equivalent('x', "-1\\le x\\land x\\le1", "-1<x<1", strlen("-1<x<1")) &&
+                          !series_conditions_equivalent('x', "\\mathbb{R}", "x>0", strlen("x>0")),
+                          "different endpoint inclusion and a proper subset are not accepted as equivalent series solution sets") && passed;
     passed = check_none_refuted("tests/limits/book_function_series_beyond.tex") && passed;
     passed = check_none_proved("tests/limits/false_book_function_series.tex") && passed;
     passed = check_refuted_at_least("tests/limits/false_book_function_series.tex", 32) && passed;
@@ -25257,10 +26826,10 @@ static const MatrixSpecialCase matrix_special_cases[] = {
     {"four letters in one determinant", "\\forall a \\in \\mathbb{R}\\ \\forall b \\in \\mathbb{R}\\ \\forall c \\in \\mathbb{R}\\ \\forall d \\in \\mathbb{R}\\ \\left( \\det \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} = ad - bc \\right)",
      PROVED, ""},
     {"thirteen letters in a determinant beyond the dense grid budget", "\\forall a, b, c, d, f, g, h, j, k, l, m, n, p \\in \\mathbb{R}\\ (\\det \\begin{pmatrix} a & b & c & d \\\\ f & g & h & j \\\\ k & l & m & n \\\\ p & 0 & 0 & 0 \\end{pmatrix} = 0)",
-     UNSUPPORTED, "too high a degree in its letters, or too many letters"},
+     NOT_PROVED, "too high a degree in its letters, or too many letters" RESOURCE_LIMIT(RESOURCE_DEGREE)},
     {"the determinant of a matrix that is not square, with a letter", "\\{k \\in \\mathbb{R} \\mid \\det \\begin{pmatrix} k & 1 & 2 \\\\ 1 & k & 3 \\end{pmatrix} = 0\\}", UNSUPPORTED, "only for a square matrix"},
     {"an identity alone in a determinant has no size, with a letter too", "\\{s \\in \\mathbb{R} \\mid \\det\\left( sI \\right) = \\det " MATRIX_M22 "\\}", UNSUPPORTED, "the dimension of I is not fixed"},
-    {"a degree beyond the limit", "\\{k \\in \\mathbb{R} \\mid \\det \\begin{pmatrix} k^{30} & 1 \\\\ 1 & k \\end{pmatrix} = 0\\}", UNSUPPORTED, "too high a degree"},
+    {"a degree beyond the limit", "\\{k \\in \\mathbb{R} \\mid \\det \\begin{pmatrix} k^{30} & 1 \\\\ 1 & k \\end{pmatrix} = 0\\}", NOT_PROVED, "(resource limit: "},
     {"a capital letter that is not defined, with a letter", "B = " MATRIX_M22 " \\implies \\{s \\in \\mathbb{R} \\mid \\det\\left( A - sI \\right) = 0\\}", UNSUPPORTED, "must be defined before \\implies"},
     {"two numbers without & in a matrix with a letter", "\\{k \\in \\mathbb{R} \\mid \\det \\begin{pmatrix} k 1 \\\\ 1 2 \\end{pmatrix} = 0\\}", UNSUPPORTED, "two numbers written one after the other"},
     {"a determinant without letters in a statement with a letter", "\\{x \\in \\mathbb{R} \\mid x \\det " MATRIX_M22 " = 4\\}", SOLVED, "x = -2"},
@@ -25291,14 +26860,17 @@ static const MatrixSpecialCase matrix_special_cases[] = {
     {"an exponent that is a letter", MATRIX_M22 "^{n} = " MATRIX_M22, UNSUPPORTED, "exponent"},
     {"a negative exponent without braces", MATRIX_M22 "^-1 = " MATRIX_M22, UNSUPPORTED, "exponent"},
 
-    /* I limiti del conto: fermarsi, non rispondere a caso. */
-    {"an exponent beyond the limit", MATRIX_M22 "^{1000} = I", UNSUPPORTED, "constant exponent too large"},
+    /* I limiti del conto: fermarsi, non rispondere a caso. Sono limiti di
+     * risorse (2a di main.c): NON DIMOSTRATO con la risorsa nominata, mai
+     * DIMOSTRATO o FALSO. */
+    {"an exponent beyond the limit", MATRIX_M22 "^{1000} = I", NOT_PROVED, "constant exponent too large" RESOURCE_LIMIT(RESOURCE_WIDTH)},
     /* Oltre i 64 bit i numeri sono esatti (capitolo 3): la voce (1, 1) di
-     * M^9 ha 99 cifre; oltre i 4096 bit il conto si ferma. */
+     * M^9 ha 99 cifre e M^120 supera i 4096 bit. */
     {"numbers beyond 64 bits", "\\begin{pmatrix} 99999999999 & 2 \\\\ 3 & 99999999999 \\end{pmatrix}^{9} = I", REFUTED,
      "999999999910000000025199999998404000000091979999996963400000071147999998956360000009029699999965439"},
-    {"numbers beyond the exact arithmetic", "\\begin{pmatrix} 99999999999 & 2 \\\\ 3 & 99999999999 \\end{pmatrix}^{120} = I", UNSUPPORTED, "numbers too large"},
-    {"a computation beyond the budget", "\\det I_{1500} = \\det \\begin{pmatrix} 1 \\end{pmatrix}", UNSUPPORTED, "too long"},
+    {"numbers beyond the former inline capacity", "\\begin{pmatrix} 99999999999 & 2 \\\\ 3 & 99999999999 \\end{pmatrix}^{120} = I", REFUTED,
+     "in row 1 and column 1"},
+    {"a computation beyond the budget", "\\det I_{1500} = \\det \\begin{pmatrix} 1 \\end{pmatrix}", NOT_PROVED, "too long" RESOURCE_LIMIT(RESOURCE_WORK)},
 
     /* Le richieste (32g). */
     {"a request for a product", MATRIX_M22 " " SWAP, SOLVED, "\\begin{pmatrix} 2 & 1 \\\\ 4 & 3 \\end{pmatrix}"},
@@ -25676,8 +27248,10 @@ static int matrix_check_too_long(void) {
     while (length < MAX_FORMULA + 64) length += (size_t)snprintf(statement + length, sizeof statement - length, "%s + ", MATRIX_M22);
     snprintf(statement + length, sizeof statement - length, "%s \\neq 0", MATRIX_M22);
     Verdict verdict = prove(statement, 'n', 0, 0);
-    return check_result(verdict.outcome == UNSUPPORTED && verdict.reason && strstr(verdict.reason, "too long"),
-                        "a statement longer than the limit is refused whole, not read in part");
+    /* La lunghezza è un limite di risorse (2a di main.c): NON DIMOSTRATO. */
+    return check_result(verdict.outcome == NOT_PROVED && verdict.reason && strstr(verdict.reason, "too long") &&
+                            strstr(verdict.reason, RESOURCE_LIMIT(RESOURCE_LENGTH)),
+                        "a statement longer than the limit is not proved whole, not read in part, for the text length");
 }
 
 /* 14.7. Identita' sparse di matrici, punti interi e budget. */
@@ -26077,7 +27651,7 @@ static int test_symmetric_operator_theorems(void) {
 }
 
 static int test_canonical_forms(void) {
-    static const Outcome expected[] = { SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, REFUTED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, REFUTED, REFUTED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, NOT_PROVED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED };
+    static const Outcome expected[] = { SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, REFUTED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, PROVED, SOLVED, REFUTED, REFUTED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, NOT_PROVED, UNSUPPORTED, UNSUPPORTED, SOLVED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED };
     int before=failures;engine_init();
     char *data=read_domain_file("tests/linear_algebra/canonical_forms.tex");
     const char *at=data,*item,*end;size_t index=0;
@@ -26108,7 +27682,7 @@ static int test_canonical_forms(void) {
     return failures!=before;
 }
 static int test_canonical_root_deflation(void) {
-    static const Outcome expected[] = { SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, UNSUPPORTED };
+    static const Outcome expected[] = { SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED };
     int before=failures;engine_init();char *data=read_domain_file("tests/linear_algebra/canonical_root_deflation.tex");
     const char *at=data,*item,*end;size_t index=0;
     while(data&&next_item(&at,&item,&end)) {
@@ -26118,13 +27692,15 @@ static int test_canonical_root_deflation(void) {
             if(valid) {
                 const LasSpectrum *s=&las_last.result.spectrum;int real_prefix=1;
                 for(int i=0;i<s->count;i++) {
-                    int real=s->root[i].kind!=LAS_ROOT_SCALAR||frac_is_zero(s->root[i].scalar.im);
+                    if(s->root[i].kind==LAS_ROOT_COMPLEX){valid=valid&&las_last.query.core.domain.kind==LA_C&&index==25&&frac_sign(s->root[i].radius)>0;continue;}
+                    int real=s->root[i].kind==LAS_ROOT_REAL||frac_is_zero(s->root[i].scalar.im);
                     if(!real)real_prefix=0;else if(!real_prefix)valid=0;
                     if(las_last.query.core.domain.kind==LA_R&&!real)valid=0;
                     if(real&&i&&s->root[i].kind==LAS_ROOT_SCALAR&&s->root[i-1].kind==LAS_ROOT_SCALAR&&frac_cmp(s->root[i-1].scalar.re,s->root[i].scalar.re)>=0)valid=0;
                     if(s->root[i].multiplicity<1)valid=0;
                 }
                 if(las_last.query.core.domain.kind==LA_C)valid=valid&&s->count==s->squarefree.degree;
+                if(index==25)valid=valid&&s->count==4&&s->root[0].kind==LAS_ROOT_COMPLEX;
             }
         }else if(valid)valid=result.reason&&!result.certificate;
         if(!valid){printf("  shared root deflation %zu: ",index+1);verdict_print(stdout,&result);putchar('\n');}
@@ -26170,7 +27746,7 @@ static int test_inertia_congruence_theorems(void) {
 }
 
 static int test_spectral_linear_algebra(void){
-    static const Outcome expected[]={ SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,REFUTED,SOLVED,REFUTED,SOLVED,PROVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,PROVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,SOLVED,SOLVED,SOLVED,SOLVED,PROVED,SOLVED,SOLVED,SOLVED,SOLVED,PROVED,SOLVED,SOLVED,SOLVED,SOLVED,PROVED,SOLVED,SOLVED,SOLVED,SOLVED,PROVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,UNSUPPORTED,SOLVED };
+    static const Outcome expected[]={ SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,REFUTED,SOLVED,REFUTED,SOLVED,PROVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,PROVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,SOLVED,SOLVED,SOLVED,SOLVED,PROVED,SOLVED,SOLVED,SOLVED,SOLVED,PROVED,SOLVED,SOLVED,SOLVED,SOLVED,PROVED,SOLVED,SOLVED,SOLVED,SOLVED,PROVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED };
     static const int equivalent[]={ -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,0,1,2,3,4,8,14,18,55,56,57,60,61,62,65,66,67,70,71,72,-1,-1 };
     char *answers[sizeof expected/sizeof *expected]={0};
     engine_init();char *data=read_domain_file("tests/linear_algebra/spectral_linear_algebra.tex");
@@ -26647,13 +28223,15 @@ static int test_complete_svd_and_polar(void) {
         {"SVD no implicit domain extension Q",UNSUPPORTED},
         {"SVD no implicit domain extension Z",UNSUPPORTED},
         {"SVD nonreal source in R",UNSUPPORTED},
-        {"SVD empty wide allocation budget",UNSUPPORTED},
-        {"SVD empty tall allocation budget",UNSUPPORTED},
+        /* Il budget delle allocazioni è un limite di risorse (2a di main.c):
+         * NON DIMOSTRATO, senza certificato, mai risolto. */
+        {"SVD empty wide allocation budget",NOT_PROVED},
+        {"SVD empty tall allocation budget",NOT_PROVED},
         {"Polar no implicit domain extension Q",UNSUPPORTED},
         {"Polar no implicit domain extension Z",UNSUPPORTED},
         {"Polar nonreal source in R",UNSUPPORTED},
-        {"Polar empty wide allocation budget",UNSUPPORTED},
-        {"Polar empty tall allocation budget",UNSUPPORTED},
+        {"Polar empty wide allocation budget",NOT_PROVED},
+        {"Polar empty tall allocation budget",NOT_PROVED},
     };
     engine_init();char *data=read_domain_file("tests/linear_algebra/complete_svd_and_polar.tex");
     const char *at=data,*item,*end;size_t index=0;
@@ -27039,8 +28617,10 @@ static int test_exact_matrix_decompositions(void) {
         {"RankRevealingQR no implicit irrational extension of Q",UNSUPPORTED},
         {"Cholesky no implicit irrational extension of Q",UNSUPPORTED},
         {"Cholesky rectangular type refusal",UNSUPPORTED},
-        {"LU empty tall allocation refusal",UNSUPPORTED},
-        {"rank revealing empty wide allocation refusal",UNSUPPORTED},
+        /* Il budget delle allocazioni è un limite di risorse (2a di main.c):
+         * NON DIMOSTRATO, senza certificato. */
+        {"LU empty tall allocation refusal",NOT_PROVED},
+        {"rank revealing empty wide allocation refusal",NOT_PROVED},
         {"LU empty wide exact shape",SOLVED},
         {"QR empty wide compact exact shape",SOLVED},
     };
@@ -27595,7 +29175,6 @@ static int test_stationary_iterations(void){
         "\\operatorname{Jacobi}_{\\mathbb{R}}(\\begin{pmatrix}4&1\\\\1&3\\end{pmatrix},\\begin{pmatrix}1\\\\2\\end{pmatrix},\\begin{pmatrix}0\\\\0\\end{pmatrix},2,2^{-80})",
         "\\operatorname{SpectralRadius}_{\\mathbb{R}}(\\begin{pmatrix}0&1\\\\1&0\\end{pmatrix})<0",
         "\\operatorname{DivergenceWitness}_{\\mathbb{R}}(\\begin{pmatrix}\\frac{1}{2}&0\\\\0&\\frac{1}{3}\\end{pmatrix})",
-        "\\operatorname{DivergenceWitness}_{\\mathbb{R}}(\\begin{pmatrix}0&-2\\\\1&0\\end{pmatrix})",
         "\\operatorname{IterationMatrix}_{\\mathbb{C}}(\\begin{pmatrix}2&i\\\\0&2\\end{pmatrix},\\mathrm{Jacobi})",
         "\\operatorname{IterationMatrix}_{\\mathbb{R}}(\\begin{pmatrix}2&1\\\\0&2\\end{pmatrix},\\mathrm{SOR})"
     };
@@ -27791,15 +29370,14 @@ static int test_krylov_methods(void){
     check(stationary_certified(&nilpotent,SOLVED)&&lz_last.valid&&lz_last.query.value[lz_last.query.core.root].gmres.status==2&&
         lz_last.query.value[lz_last.query.core.root].gmres.count==1&&lz_last.query.value[lz_last.query.core.root].matrix.count==0,
         "an invariant nonzero residual is certified without declaring a consistent nilpotent system insoluble");
-    /* 149i-5: oltre il tetto dei numeri esatti il motivo lo dice. */
+    /* 149i-5: il limite del lavoro nomina il ciclo in cui è finita la quota. */
     Verdict budget=prove("\\operatorname{RestartedGMRES}_{\\mathbb{R}}(\\begin{pmatrix}4&1&0\\\\-1&3&1\\\\0&-2&2\\end{pmatrix},\\begin{pmatrix}1\\\\2\\\\3\\end{pmatrix},\\begin{pmatrix}0\\\\0\\\\0\\end{pmatrix},2,20,\\mathrm{exact})",'n',0,0);
-    check(!budget.certificate&&budget.outcome!=SOLVED&&budget.reason&&strstr(budget.reason,"4096-bit"),"exact restarted GMRES beyond the number budget is refused with its reason, never rounded silently");
+    check(!budget.certificate && budget.outcome==NOT_PROVED && budget.reason && strstr(budget.reason,"cycle") && strstr(budget.reason,RESOURCE_LIMIT(RESOURCE_WORK)),"an exhausted exact GMRES iteration reports its cycle and work limit");
     static const char *const refused[]={
         "\\operatorname{Lanczos}_{\\mathbb{R}}(\\begin{pmatrix}1&2\\\\0&1\\end{pmatrix},\\begin{pmatrix}1\\\\0\\end{pmatrix},2,\\mathrm{exact})",
         "\\operatorname{Arnoldi}_{\\mathbb{R}}(\\begin{pmatrix}1&2\\\\0&1\\end{pmatrix},\\begin{pmatrix}0\\\\0\\end{pmatrix},2,\\mathrm{exact})",
         "\\operatorname{Arnoldi}_{\\mathbb{C}}(\\begin{pmatrix}1&i\\\\0&1\\end{pmatrix},\\begin{pmatrix}1\\\\0\\end{pmatrix},2,\\mathrm{exact})",
         "\\operatorname{Arnoldi}_{\\mathbb{R}}(\\begin{pmatrix}1&2\\\\0&1\\end{pmatrix},\\begin{pmatrix}1\\\\0\\end{pmatrix},0,\\mathrm{exact})",
-        "\\operatorname{GMRES}_{\\mathbb{R}}(\\begin{pmatrix}4&1\\\\1&3\\end{pmatrix},\\begin{pmatrix}1\\\\2\\end{pmatrix},\\begin{pmatrix}0\\\\0\\end{pmatrix},2,2^{-10})",
 
         "\\operatorname{RestartedGMRES}_{\\mathbb{R}}(\\begin{pmatrix}4&1\\\\1&3\\end{pmatrix},\\begin{pmatrix}1\\\\2\\end{pmatrix},\\begin{pmatrix}0\\\\0\\end{pmatrix},0,4,\\mathrm{exact})"
     };
@@ -27807,6 +29385,8 @@ static int test_krylov_methods(void){
         if(ver.certificate||ver.outcome==SOLVED){printf("  refused Krylov source %zu: ",i+1);verdict_print(stdout,&ver);putchar('\n');}
         check(!ver.certificate&&ver.outcome!=SOLVED,"a Krylov request outside its hypotheses produces no certificate");
     }
+    Verdict mixed=prove("\\operatorname{GMRES}_{\\mathbb{R}}(\\begin{pmatrix}4&1\\\\1&3\\end{pmatrix},\\begin{pmatrix}1\\\\2\\end{pmatrix},\\begin{pmatrix}0\\\\0\\end{pmatrix},2,2^{-10})",'n',0,0);
+    check(stationary_certified(&mixed,SOLVED),"a formerly unsupported GMRES tolerance now has a checked mixed-precision solution");
     lz_trace_clear();lzf_trace_clear();graph_sparse_clear();
     return failures!=before;
 }
@@ -27876,7 +29456,7 @@ static int test_rounded_conjugate_gradient(void){
     static const char *const refused[]={
         "\\operatorname{ConjugateGradient}_{\\mathbb{R}}(\\begin{pmatrix}4&1\\\\0&3\\end{pmatrix},\\begin{pmatrix}1\\\\2\\end{pmatrix},0_{2},10,2^{-10})",
         "\\operatorname{ConjugateGradient}_{\\mathbb{R}}(\\begin{pmatrix}1&2\\\\2&1\\end{pmatrix},\\begin{pmatrix}1\\\\2\\end{pmatrix},0_{2},10,2^{-10})",
-        "\\operatorname{PreconditionedConjugateGradient}_{\\mathbb{R}}(\\begin{pmatrix}4&1\\\\1&3\\end{pmatrix},\\begin{pmatrix}1\\\\2\\end{pmatrix},\\begin{pmatrix}4&1\\\\1&3\\end{pmatrix},0_{2},10,2^{-10})",
+        "\\operatorname{PreconditionedConjugateGradient}_{\\mathbb{R}}(\\begin{pmatrix}4&1\\\\1&3\\end{pmatrix},\\begin{pmatrix}1\\\\2\\end{pmatrix},\\begin{pmatrix}1&2\\\\2&1\\end{pmatrix},0_{2},10,2^{-10})",
         "\\operatorname{PreconditionedConjugateGradient}_{\\mathbb{R}}(\\begin{pmatrix}4&1\\\\1&3\\end{pmatrix},\\begin{pmatrix}1\\\\2\\end{pmatrix},\\begin{pmatrix}4&0\\\\0&-3\\end{pmatrix},0_{2},10,2^{-10})",
         "\\operatorname{PreconditionedConjugateGradient}_{\\mathbb{R}}(\\begin{pmatrix}4&1\\\\1&3\\end{pmatrix},\\begin{pmatrix}1\\\\2\\end{pmatrix},\\begin{pmatrix}4&0\\\\0&3\\end{pmatrix},0_{2},10,\\mathrm{exact})",
         "\\operatorname{ConjugateGradient}_{\\mathbb{R}}(\\left((i+2)\\delta_{ij}-\\delta_{i,j+1}-\\delta_{i+1,j}\\right)_{i,j=1}^{100},\\left(1\\right)_{i=1}^{100},0_{100},3,2^{-80})"
@@ -27894,6 +29474,39 @@ static int test_rounded_conjugate_gradient(void){
     check(!outside.certificate&&outside.outcome!=SOLVED,"0_{n} is not a zero column outside the vector arguments of an iterative request");
     lz_trace_clear();lzf_trace_clear();graph_sparse_clear();
     return failures!=before;
+}
+
+
+/* Una famiglia di precondizionatori SPD non diagonali: confronta l'iterata
+ * con la soluzione esatta e altera il testimone dell'inversa. */
+static int test_general_preconditioned_cg(void){
+    engine_init();int before=failures,count=0;
+    char *data=read_domain_file("tests/linear_algebra/general_preconditioned_cg.tex");
+    const char *at=data,*item,*end;
+    while(data&&next_item(&at,&item,&end)){
+        Verdict v=prove_item(item,end);count++;
+        if(count<=3){
+            int good=stationary_certified(&v,SOLVED)&&lz_last.valid&&strstr(v.certificate,"general-preconditioner\n");
+            if(!good)verdict_print(stdout,&v);
+            check(good,"a general SPD preconditioner produces a checked rounded run");
+            if(good){
+                const LzValue *r=&lz_last.query.value[lz_last.query.core.root];
+                const LsNode *n=&lz_last.query.core.nodes[lz_last.query.core.root];
+                const LzMatrix *a=&lz_last.query.value[n->child[0]].matrix,*b=&lz_last.query.value[n->child[1]].matrix;
+                check(r->rounded.exponent>=10&&rounded_within_bound(a,b),"the exact solution is within the certified error bound");
+                if(count==1){char *bad=malloc(strlen(v.certificate)+1);
+                    if(!bad){check(0,"allocate a mutated PCG certificate");continue;}
+                    strcpy(bad,v.certificate);char *entry=strstr(bad,"coo pre-inverse ");
+                    if(entry)entry=strstr(entry,"entry ");
+                    check(entry!=NULL,"the general inverse is explicitly certified");
+                    if(entry){entry+=strlen("entry ");if(*entry=='-')entry++;*entry=*entry=='9'?'8':'9';check(checker_answer(bad)!=CK_ACCEPTED,"a changed preconditioner inverse is rejected");}
+                    free(bad);
+                }
+            }
+        }else check(v.outcome!=SOLVED&&!v.certificate,"a singular, nonsymmetric or indefinite preconditioner is not certified");
+    }
+    free(data);check(count==6,"all general preconditioner data were exercised");
+    lz_trace_clear();lzf_trace_clear();graph_sparse_clear();return failures!=before;
 }
 
 /* 14.27a. Famiglie SPD non dominanti A=[[1,s],[s,s^2+t]], t>0.
@@ -28046,6 +29659,426 @@ static int lsq_properties(const LaMatrix *a,const LaMatrix *b,const LaMatrix *me
 done:la_matrix_clear(&w,&ax);la_matrix_clear(&w,&r);la_matrix_clear(&w,&wr);la_matrix_clear(&w,&at);la_matrix_clear(&w,&normal);la_matrix_clear(&w,&join);la_matrix_clear(&w,&ak);
     return okay;
 }
+
+/* Programmazione quadratica e lineare: ottimo interno/sul bordo,
+ * Hessiana singolare, alternative di Farkas e raggio, risposta alterata. */
+static int test_convex_quadratic_programs(void){
+    int before=failures,count=0;engine_init();
+    char *data=read_domain_file("tests/linear_algebra/convex_quadratic_programs.tex");
+    const char *at=data,*item,*end;
+    static const int expected[]={LQP_OPTIMAL,LQP_OPTIMAL,LQP_OPTIMAL,LQP_UNBOUNDED,LQP_INFEASIBLE,LQP_OPTIMAL,LQP_OPEN,LQP_OPTIMAL,LQP_OPEN,LQP_OPEN};
+    static const int numerator[]={-3,-9,-3,0,0,-1,0,-4,0,0},denominator[]={1,2,1,1,1,1,1,1,1,1};
+    while(data&&next_item(&at,&item,&end)){
+        Verdict v=prove_item(item,end);int k=count++;
+        if(k>=(int)(sizeof expected/sizeof *expected)){check(0,"unexpected extra convex exercise");break;}
+        if(expected[k]==LQP_OPEN){check(v.outcome!=SOLVED&&!v.certificate,"invalid convex source is not certified");continue;}
+        int good=stationary_certified(&v,SOLVED)&&lqp_last.valid&&lqp_last.result.status==(LqpStatus)expected[k];
+        if(!good)verdict_print(stdout,&v);
+        check(good,"convex optimization status is certified");
+        if(!good)continue;
+        if(expected[k]==LQP_OPTIMAL)check(frac_same(lqp_last.result.value.re,frac_make(numerator[k],denominator[k])),"the exact optimal value matches the independent exercise solution");
+        /* Alterare un moltiplicatore o una direzione non deve mantenere
+         * una risposta verificata. Anche la risposta e' letta da capo. */
+        char *bad=malloc(strlen(v.certificate)+1);
+        if(!bad){check(0,"allocate a convex certificate mutation");continue;}
+        strcpy(bad,v.certificate);char *entry=strstr(bad,"factor witness ");
+        if(entry)entry=strstr(entry,"\nentry ");
+        if(!entry){entry=strstr(bad,"factor point ");if(entry)entry=strstr(entry,"\nentry ");}
+        check(entry!=NULL,"the primal-dual witness or the unconstrained point is present");
+        if(entry){entry+=strlen("\nentry ");if(*entry=='-')entry++;*entry=*entry=='9'?'8':'9';check(checker_answer(bad)!=CK_ACCEPTED,"a modified convex witness is rejected");}
+        strcpy(bad,v.certificate);char *answer=strstr(bad,"answer ");if(answer){answer=strchr(answer+7,' ');if(answer)answer++;}
+        if(answer&&*answer){*answer=*answer=='9'?'8':'9';check(checker_answer(bad)!=CK_ACCEPTED,"a modified convex answer is rejected");}
+        free(bad);
+    }
+    free(data);check(count==(int)(sizeof expected/sizeof *expected),"all convex exercise data were exercised");
+    lqp_trace_clear();return failures!=before;
+}
+
+/* 14.31. Per una metrica semidefinita singolare il nucleo completo
+ * e' quello delle equazioni normali, non necessariamente quello di A. */
+static int test_semidefinite_weighted_least_squares(void){
+    int before=failures,count=0;engine_init();
+    char *data=read_domain_file("tests/linear_algebra/semidefinite_weighted_least_squares.tex");
+    const char *at=data,*item,*end;
+    static const Outcome expected[]={SOLVED,SOLVED,SOLVED,UNSUPPORTED,PROVED,REFUTED,SOLVED,SOLVED,SOLVED,UNSUPPORTED};
+    static const int nullity[]={1,1,2,-1,1,1,1,1,1,-1};
+    while(data&&next_item(&at,&item,&end)){
+        int k=count++;Verdict v=prove_item(item,end);
+        if(k>=(int)(sizeof expected/sizeof *expected)){check(0,"unexpected extra semidefinite least-squares exercise");break;}
+        if(expected[k]==UNSUPPORTED){check(v.outcome==UNSUPPORTED&&!v.certificate,"an indefinite or non-Hermitian metric is refused");continue;}
+        int good=stationary_certified(&v,expected[k])&&lap_last.valid&&lap_last.result.least.semidefinite;
+        if(!good)verdict_print(stdout,&v);
+        check(good,"semidefinite weighted least squares is independently certified");if(!good)continue;
+        const LapLeastSquares *r=&lap_last.result.least;
+        check(la_columns(&r->kernel.v)==nullity[k],"the complete normal-system kernel has the expected dimension");
+        if(k==0||k==8){LaWork w=la_work();LaMatrix x={0};long long a[]={2,0};
+            lsq_matrix(&w,&r->x.domain,a,2,1,&x);
+            check(!w.error[0]&&la_matrix_same(&w,&x,&r->x),"the independent expected minimum-norm point agrees");la_matrix_clear(&w,&x);}
+        if(k==0||k==7||k==8){char *bad=malloc(strlen(v.certificate)+1);
+            if(!bad){check(0,"allocate a semidefinite certificate mutation");continue;}
+            strcpy(bad,v.certificate);char *entry=strstr(bad,"factor metric-diagonal ");if(entry)entry=strstr(entry,"\nentry ");
+            check(entry!=NULL,"the positive semidefinite congruence is present");
+            if(entry){entry+=strlen("\nentry ");if(*entry=='-')entry++;*entry=*entry=='9'?'8':'9';check(checker_answer(bad)!=CK_ACCEPTED,"a changed metric congruence is rejected");}
+            strcpy(bad,v.certificate);entry=strstr(bad,"factor K ");if(entry)entry=strstr(entry,"\nentry ");
+            check(entry!=NULL,"the complete normal-system kernel is present");
+            if(entry){entry+=strlen("\nentry ");if(*entry=='-')entry++;*entry=*entry=='9'?'8':'9';check(checker_answer(bad)!=CK_ACCEPTED,"a changed normal-system kernel is rejected");}
+            free(bad);}
+    }
+    free(data);check(count==(int)(sizeof expected/sizeof *expected),"all semidefinite least-squares data were exercised");
+    lap_trace_clear();return failures!=before;
+}
+
+
+/* Altera la prima entrata reale in una sezione determinata, non la
+ * sintassi del certificato. Il valore della risposta resta quello vero. */
+static void matrix_next_mutation(const char *certificate,const char *section){
+    char *bad=malloc(strlen(certificate)+1);if(!bad){check(0,"allocate a certificate mutation");return;}
+    strcpy(bad,certificate);char *entry=strstr(bad,section);if(entry)entry=strstr(entry,"\nentry ");
+    check(entry!=NULL,"the required witness entry is present");
+    if(entry){entry+=strlen("\nentry ");if(*entry=='-')entry++;*entry=*entry=='9'?'8':'9';check(checker_answer(bad)!=CK_ACCEPTED,"a changed witness entry is rejected");}
+    free(bad);
+}
+/* 14.32. La linearizzazione deve preservare il nucleo intero e il caso
+ * incompatibile, non soltanto trovare un punto per un esempio. */
+static int test_linear_matrix_equations(void){
+    int before=failures,count=0;engine_init();char *data=read_domain_file("tests/linear_algebra/linear_matrix_equations.tex");
+    const char *at=data,*item,*end;static const int expected[]={0,2,-1,0,1,-2,2,2,0,-2};
+    while(data&&next_item(&at,&item,&end)){
+        int k=count++;Verdict v=prove_item(item,end);if(k>=(int)(sizeof expected/sizeof *expected)){check(0,"unexpected matrix equation exercise");break;}
+        if(expected[k]==-2){check(v.outcome==UNSUPPORTED&&!v.certificate,"incompatible matrix dimensions are refused");continue;}
+        int good=stationary_certified(&v,SOLVED)&&lme_last.valid&&lme_last.result.consistent==(expected[k]>=0);
+        if(!good)verdict_print(stdout,&v);check(good,"the matrix equation answer is independently certified");if(!good)continue;
+        if(expected[k]>=0)check(la_columns(&lme_last.result.kernel.v)==expected[k],"the affine family has the independently expected dimension");
+        if(k==0){const LaMatrix *x=&lme_last.result.x;int equal=la_rows(x)==2&&la_columns(x)==2;
+            for(int j=0;equal&&j<4;j++)equal=num_equal(x->at[j],num_int(1));check(equal,"the unique Sylvester solution equals the independent reference");}
+        matrix_next_mutation(v.certificate,expected[k]>=0?"factor X ":"factor separator ");
+        if(expected[k]>0)matrix_next_mutation(v.certificate,"factor V ");
+    }
+    free(data);check(count==(int)(sizeof expected/sizeof *expected),"all linear matrix equation data were exercised");lme_trace_clear();return failures!=before;
+}
+/* 14.33. Confronta la nuova aritmetica mista anche con LU esatto,
+ * indipendentemente dal criterio d'arresto del produttore. */
+static int test_rounded_gmres(void){
+    int before=failures,count=0;engine_init();char *data=read_domain_file("tests/linear_algebra/rounded_gmres.tex");const char *at=data,*item,*end;
+    static const int expected[]={2,1,7,0,-1,-1};
+    while(data&&next_item(&at,&item,&end)){
+        int k=count++;Verdict v=prove_item(item,end);if(k>=(int)(sizeof expected/sizeof *expected)){check(0,"unexpected mixed GMRES exercise");break;}
+        if(expected[k]<0){check(v.outcome==UNSUPPORTED&&!v.certificate,"no unchecked approximate solution is returned");continue;}
+        int good=stationary_certified(&v,SOLVED)&&lz_last.valid&&strstr(v.certificate,"witness rounded-gmres\n");
+        if(!good)verdict_print(stdout,&v);check(good,"the mixed GMRES run is independently certified");if(!good)continue;
+        const LzQuery *q=&lz_last.query;const LsNode *node=&q->core.nodes[q->core.root];const LzValue *r=&q->value[q->core.root];
+        const LzMatrix *a=&q->value[node->child[0]].matrix,*b=&q->value[node->child[1]].matrix;
+        check(r->rounded_gmres.count==expected[k],"the independently expected stopping step agrees");
+        LaWork w=la_work();LzMatrix x={0},diff={0};LzLU factor={0};Num error;
+        int within=lz_solve(&w,a,b,&factor,&x)&&lz_add(&w,&r->matrix,&x,1,&diff)&&
+            la_scalar_power(&w,&a->domain,num_int(2),r->rounded_gmres.exponent,&error)&&la_scalar_inverse(&w,&a->domain,error,&error);
+        for(size_t j=0;within&&j<diff.count;j++)within=frac_cmp(lz_abs(diff.entry[j].value).re,error.re)<=0;
+        check(within,"the actual distance from the exact LU solution is within the certified bound");
+        lz_clear(&w,&x);lz_clear(&w,&diff);lz_lu_clear(&w,&factor);
+        if(expected[k]>0)matrix_next_mutation(v.certificate,"coo gmres-coordinate ");
+        matrix_next_mutation(v.certificate,"margin");
+    }
+    free(data);check(count==(int)(sizeof expected/sizeof *expected),"all rounded GMRES data were exercised");lz_trace_clear();return failures!=before;
+}
+/* 14.34. Radici reali irrazionali, non reali, sulla circonferenza,
+ * cubiche, e una colonna canonica stabile prima del testimone. */
+static int test_cyclic_divergence(void){
+    int before=failures,count=0;engine_init();char *data=read_domain_file("tests/linear_algebra/cyclic_divergence.tex");const char *at=data,*item,*end;
+    static const int expected[]={2,2,3,2,-1,2,0};
+    while(data&&next_item(&at,&item,&end)){
+        int k=count++;Verdict v=prove_item(item,end);if(k>=(int)(sizeof expected/sizeof *expected)){check(0,"unexpected divergence exercise");break;}
+        if(expected[k]<0){check(v.outcome==UNSUPPORTED&&!v.certificate,"a stable orbit cannot be certified divergent");continue;}
+        int good=stationary_certified(&v,SOLVED)&&lz_last.valid;
+        if(!good)verdict_print(stdout,&v);check(good,"the divergence witness is independently certified");if(!good)continue;
+        const LzValue *r=&lz_last.query.value[lz_last.query.core.root];check(r->krylov.count==expected[k],"the independently expected cyclic dimension agrees");
+        if(k==5)check(r->matrix.count==1&&num_equal(lz_at(&r->matrix,1,0),num_int(1)),"the search passes the stable first starting vector");
+        if(expected[k])matrix_next_mutation(v.certificate,"coo krylov-v ");
+    }
+    free(data);check(count==(int)(sizeof expected/sizeof *expected),"all cyclic divergence data were exercised");lz_trace_clear();return failures!=before;
+}
+/* 14.35. Più di dodici disuguaglianze e più di una attiva; anche i
+ * testimoni d'inammissibilita' e di illimitatezza sopra il vecchio limite. */
+static int test_convex_primal_dual_large(void){
+    int before=failures,count=0;engine_init();char *data=read_domain_file("tests/linear_algebra/convex_primal_dual_large.tex");const char *at=data,*item,*end;
+    static const LqpStatus expected[]={LQP_OPTIMAL,LQP_OPTIMAL,LQP_OPTIMAL,LQP_OPTIMAL,LQP_OPTIMAL,LQP_INFEASIBLE,LQP_UNBOUNDED,LQP_UNBOUNDED};
+    static const int numerator[]={-1,-3,-1,-1,-17,0,0,0},denominator[]={1,1,4,1,1,1,1,1};
+    while(data&&next_item(&at,&item,&end)){
+        int k=count++;Verdict v=prove_item(item,end);if(k>=(int)(sizeof expected/sizeof *expected)){check(0,"unexpected large convex exercise");break;}
+        int good=stationary_certified(&v,SOLVED)&&lqp_last.valid&&lqp_last.result.status==expected[k];
+        if(!good)verdict_print(stdout,&v);check(good,"the larger primal-dual problem is independently certified");if(!good)continue;
+        if(expected[k]==LQP_OPTIMAL)check(frac_same(lqp_last.result.value.re,frac_make(numerator[k],denominator[k])),"the exact optimal value agrees with the independent reference");
+        matrix_next_mutation(v.certificate,"factor witness ");
+    }
+    free(data);check(count==(int)(sizeof expected/sizeof *expected),"all larger primal-dual data were exercised");lqp_trace_clear();return failures!=before;
+}
+
+
+/* 14.36. Proiezioni di Krylov e ricorrenza BiCGSTAB: i valori attesi
+ * vengono dalle equazioni normali dei sottospazi piccoli o dal sistema
+ * lineare, non dall'implementazione sotto prova. */
+static int test_additional_krylov(void){
+    int before=failures,count=0;engine_init();char *data=read_domain_file("tests/linear_algebra/additional_krylov.tex");
+    const char *at=data,*item,*end;
+    static const int steps[]={2,1,2,2,0,2,2,0,1,-1,1,1};
+    static const int status[]={0,1,2,0,2,0,0,2,1,0,1,1};
+    static const int dim[]={2,2,2,2,2,3,2,2,2,0,2,2};
+    static const long long n[][3]={{1,-1},{2,4},{2,3},{2,3},{0,0},{0,1,1},{1,3},{0,0},{73,138},{0,0},{74,444},{290,1740}};
+    static const long long den[][3]={{1,1},{17,17},{1,1},{1,1},{1,1},{1,1,1},{10,5},{1,1},{550,275},{1,1},{145,145},{577,577}};
+    while(data&&next_item(&at,&item,&end)){
+        int k=count++;Verdict v=prove_item(item,end);if(k>=12){check(0,"unexpected Krylov exercise");break;}
+        if(steps[k]<0){check(v.outcome==UNSUPPORTED&&!v.certificate,"MINRES rejects a nonsymmetric generator");continue;}
+        int bicg=k>=6&&k<=8;
+        int good=stationary_certified(&v,SOLVED)&&lz_last.valid&&strstr(v.certificate,bicg?"witness bicgstab\n":"witness projected-krylov\n");
+        if(!good)verdict_print(stdout,&v);check(good,"the exact Krylov run has an independent certificate");if(!good)continue;
+        const LzValue *r=&lz_last.query.value[lz_last.query.core.root];
+        check((bicg?r->bicg.count:r->gmres.count)==steps[k]&&(bicg?r->bicg.status:r->gmres.status)==status[k],"the independently expected stopping step and status agree");
+        int exact=r->matrix.rows==dim[k]&&r->matrix.columns==1;
+        for(int i=0;exact&&i<dim[k];i++)exact=num_equal(lz_at(&r->matrix,i,0),num_frac(frac_make(n[k][i],den[k][i])));
+        check(exact,"the exact iterate equals the reference");
+        if(steps[k]>0)matrix_next_mutation(v.certificate,bicg?"coo bicg-x ":"coo gmres-x ");
+    }
+    free(data);check(count==12,"all additional Krylov data were exercised");lz_trace_clear();return failures!=before;
+}
+/* 14.37. I fattori incompleti rispettano il supporto, non il prodotto
+ * denso: il prodotto M ha anche le entrate di riempimento previste.
+ * Si usa M direttamente come sottoespressione del PCG. */
+static int test_zero_fill_preconditioners(void){
+    int before=failures,count=0;engine_init();char *data=read_domain_file("tests/linear_algebra/zero_fill_preconditioners.tex");const char *at=data,*item,*end;
+    while(data&&next_item(&at,&item,&end)){
+        int k=count++;Verdict v=prove_item(item,end);
+        if(k>=3&&k<=6){check(v.outcome==UNSUPPORTED&&!v.certificate,"a bad incomplete factorization is refused");continue;}
+        int good=stationary_certified(&v,SOLVED)&&lz_last.valid&&strstr(v.certificate,"witness zero-fill-factor\n");
+        if(!good)verdict_print(stdout,&v);check(good,"the factor product and its use are independently certified");if(!good)continue;
+        const LzValue *r=&lz_last.query.value[lz_last.query.core.root];
+        if(k==0||k==1)check(num_equal(lz_at(&r->matrix,k==0?2:1,k==0?1:3),num_frac(frac_make(1,4))),"the fill entry of the preconditioner agrees with the reference");
+        if(k==7)check(r->rounded.count==1,"the exact tridiagonal preconditioner solves PCG in one rounded step to the requested tolerance");
+        matrix_next_mutation(v.certificate,"coo incomplete-upper ");
+    }
+    free(data);check(count==8,"all zero-fill data were exercised");lz_trace_clear();return failures!=before;
+}
+/* 14.38. Le regioni complesse sono isolate e tutte le molteplicità
+ * contano il grado del polinomio, senza confrontare numeri arrotondati. */
+static int test_complex_root_discs(void){
+    int before=failures,count=0;engine_init();char *data=read_domain_file("tests/linear_algebra/complex_root_discs.tex");const char *at=data,*item,*end;
+    static const int roots[]={3,2,2,2,3,3,1,2};
+    while(data&&next_item(&at,&item,&end)){
+        int k=count++;Item statement;if(read_item(item,end,&statement))graph_begin(item,end,"other");else graph_problem(statement.formula);
+        Verdict v=prove_item(item,end);if(k>=8){check(0,"unexpected complex-root exercise");break;}
+        int good=stationary_certified(&v,k==5?PROVED:SOLVED)&&las_last.valid&&las_last.result.spectrum.count==roots[k];
+        if(!good)verdict_print(stdout,&v);check(good,"the complete spectral answer has an independent certificate");if(!good)continue;
+        const LasSpectrum *r=&las_last.result.spectrum;
+        if(k<6){int valid=1;for(int j=0;j<r->count;j++)valid=valid&&r->root[j].kind==LAS_ROOT_COMPLEX&&r->root[j].multiplicity==(k==3?2:1)&&frac_sign(r->root[j].radius)>0;check(valid,"each complex region has the correct exact multiplicity");matrix_next_mutation(v.certificate,"root 0 disc ");}
+        unsigned long long generation=big_round;FILE *saved=graph_file;graph_file=tmpfile();
+        if(graph_file){graph_finish(&v,&explanation,k+1);fclose(graph_file);}else check(0,"open spectral graph");graph_file=saved;
+        check(!graph.broken&&generation==big_round&&graph.nodes.text&&strstr(graph.nodes.text,k<6?"unique_root_in_open_complex_disc":"isolated_eigenvalue"),"the graph exports the root representation");
+    }
+    free(data);check(count==8,"all complex-root data were exercised");las_trace_clear();return failures!=before;
+}
+/* 14.39. Le tre famiglie non triangolari sono complete come relazioni
+ * algebriche, non come liste di rami isolati. */
+static int test_implicit_parameter_spectral(void){
+    int before=failures,count=0;engine_init();char *data=read_domain_file("tests/linear_algebra/implicit_parameter_spectral.tex");const char *at=data,*item,*end;
+    while(data&&next_item(&at,&item,&end)){
+        int k=count++;Item statement;if(read_item(item,end,&statement))graph_begin(item,end,"other");else graph_problem(statement.formula);
+        Verdict v=prove_item(item,end);
+        if(k==4){check(v.outcome==UNSUPPORTED&&!v.certificate,"a rectangular parameter source is refused");continue;}
+        int good=stationary_certified(&v,SOLVED)&&lsps_last.valid&&strstr(v.certificate,"family parameter-spectral-v1\n");
+        if(!good)verdict_print(stdout,&v);check(good,"the all-parameter spectrum is certified");if(!good)continue;
+        const LspsBranch *branch=&lsps_last.query.generic;
+        if(k<3){const UPoly *c=branch->characteristic.numerator.at;
+            check(branch->characteristic.ready&&branch->dimension==(k==2?3:2)&&c[0].degree==(k==0?2:1)&&c[1].degree<0&&strstr(v.detail,"RealRoots"),"the characteristic relation has the expected degrees and keeps the root-set semantics");
+            check(c[0].degree>=0&&frac_same(c[0].at[c[0].degree],frac_int(-1)),"the leading coefficient of the constant-in-lambda polynomial agrees");
+        }else check(!branch->characteristic.ready&&branch->classes==2,"the explicit triangular path is retained");
+        unsigned long long generation=big_round;FILE *saved=graph_file;graph_file=tmpfile();
+        if(graph_file){graph_finish(&v,&explanation,k+1);fclose(graph_file);}else check(0,"open parameter graph");graph_file=saved;
+        check(!graph.broken&&generation==big_round&&graph.nodes.text&&strstr(graph.nodes.text,k<3?"implicit_spectral_result":"triangular_spectral_result"),"the graph distinguishes implicit spectra from explicit classes");
+    }
+    free(data);check(count==5,"all implicit spectral data were exercised");lsps_trace_clear();return failures!=before;
+}
+
+/* 14.40. Il rango richiesto limita soltanto Sigma; gli errori sono
+ * espressioni nelle radici ordinate, non stime ottenute per campioni. */
+static int test_truncated_svd(void){
+    int before=failures,count=0;engine_init();char *data=read_domain_file("tests/linear_algebra/truncated_svd.tex");const char *at=data,*item,*end;
+    static const int keep[]={1,0,2,1,1,2,1};
+    static const int ranks[]={2,2,2,2,2,1,0};
+    static const char *const errors[]={",\\alpha_{1},\\alpha_{1})",",\\alpha_{2},\\alpha_{2}+\\alpha_{1})",",0,0)",",\\alpha_{1},\\alpha_{1})",",\\alpha_{1},\\alpha_{1})",",0,0)",",0,0)"};
+    while(data&&next_item(&at,&item,&end)){
+        int k=count++;Verdict v=prove_item(item,end);
+        if(k>=7){check(v.outcome==UNSUPPORTED&&!v.certificate,"invalid truncation rank refused");continue;}
+        int good=stationary_certified(&v,SOLVED)&&ld_last.valid&&ld_last.query.operation==LD_TRUNCATED_SVD;
+        if(!good)verdict_print(stdout,&v);check(good,"truncation has an independent complete SVD certificate");if(!good)continue;
+        check(ld_last.query.keep==keep[k]&&ld_last.result.svd.rank==ranks[k],"source rank bound and original rank agree");
+        size_t len=strlen(v.detail),suffix=strlen(errors[k]);check(len>=suffix&&!strcmp(v.detail+len-suffix,errors[k]),"the exact squared errors agree with the discarded spectrum");
+        matrix_next_mutation(v.certificate,"factor gram ");
+        if(k==0){char *bad=malloc(strlen(v.certificate)+1);check(bad!=NULL,"allocate source rank mutation");if(bad){strcpy(bad,v.certificate);char *rank=strstr(bad,"2c3129\n");check(rank!=NULL,"source carries requested rank");if(rank){rank[3]='0';check(checker_answer(bad)!=CK_ACCEPTED,"a different requested rank cannot certify the original answer");}free(bad);}}
+    }
+    free(data);check(count==9,"all rank truncation data were exercised");ld_trace_clear();return failures!=before;
+}
+/* 14.41. Le matrici nilpotenti danno valori esatti. Gli altri casi
+ * devono rispettare la tolleranza senza confrontare numeri floating-point. */
+static int test_analytic_matrix_functions(void){
+    int before=failures,count=0;engine_init();char *data=read_domain_file("tests/linear_algebra/analytic_matrix_functions.tex");const char *at=data,*item,*end;
+    while(data&&next_item(&at,&item,&end)){
+        int k=count++;Verdict v=prove_item(item,end);
+        if(k>=10){check(v.outcome==UNSUPPORTED&&!v.certificate,"out of contract matrix function refused");continue;}
+        int good=stationary_certified(&v,SOLVED)&&lmf_last.valid&&strstr(v.certificate,"family matrix-function-v1\n");
+        if(!good)verdict_print(stdout,&v);check(good,"matrix series value and tail are independently certified");if(!good)continue;
+        const LmfResult *r=&lmf_last.result;check(frac_sign(r->error)>=0&&frac_cmp(r->error,lmf_last.query.tolerance)<=0,"the absolute error meets the requested tolerance");
+        if(k==0||k==4||k==5||k==9){
+            check(r->zero&&frac_is_zero(r->error)&&la_rows(&r->value)==2,"nilpotent series terminates exactly");
+            check(num_equal(*la_at(&r->value,0,0),num_int(k==4?0:1))&&num_equal(*la_at(&r->value,0,1),num_int(k==9?0:2))&&num_equal(*la_at(&r->value,1,0),num_int(0))&&num_equal(*la_at(&r->value,1,1),num_int(k==4?0:1)),"the terminating series gives the independent exact matrix");
+        }
+        matrix_next_mutation(v.certificate,"factor approximation ");
+        if(k==1){char *bad=malloc(strlen(v.certificate)+1);check(bad!=NULL,"allocate false zero tail");if(bad){strcpy(bad,v.certificate);char *tail=strstr(bad,"tail norm\n");check(tail!=NULL,"nonzero tail is explicit");if(tail){memcpy(tail+5,"zero",4);check(checker_answer(bad)!=CK_ACCEPTED,"non-nilpotent source cannot claim zero remainder");}free(bad);}}
+    }
+    free(data);check(count==14,"all analytic matrix function data were exercised");lmf_trace_clear();return failures!=before;
+}
+/* 14.42. I sottoproblemi hanno soluzioni indipendenti note. Un passo
+ * finito con residui non nulli non viene presentato come ottimo. */
+static int test_quadratic_proximal_methods(void){
+    int before=failures,count=0;engine_init();char *data=read_domain_file("tests/linear_algebra/quadratic_proximal_methods.tex");const char *at=data,*item,*end;
+    static const int numer[]={4,1,1,0,3,0,1,1,0},denom[]={3,1,1,1,4,1,1,1,1};
+    while(data&&next_item(&at,&item,&end)){
+        int k=count++;Verdict v=prove_item(item,end);
+        if(k>=9){check(v.outcome==UNSUPPORTED&&!v.certificate,"invalid or infeasible ADMM subproblem refused");continue;}
+        int good=stationary_certified(&v,SOLVED)&&lpx_last.valid&&strstr(v.certificate,"family proximal-v1\n");
+        if(!good)verdict_print(stdout,&v);check(good,"the proximal or ADMM answer has independent KKT certificates");if(!good)continue;
+        const LpxResult *r=&lpx_last.result;const LpxStep *s=&r->step[r->count-1];
+        check(r->infeasible==(k==3)&&r->optimal==(k!=3&&k!=6&&k!=7)&&r->count==(k==7?3:1),"feasibility and stopping status agree");
+        if(k!=3)check(frac_same(s->x.at[0].re,frac_make(numer[k],denom[k])),"the proximal primal iterate agrees with the exact reference");
+        if(k==4)check(frac_same(s->x.at[1].re,frac_make(3,4)),"the coupled second coordinate agrees");
+        if(k==6||k==7){Frac z=frac_make(k==6?1:7,k==6?2:8),residual=frac_make(1,k==6?2:8);check(frac_same(s->z.at[0].re,z)&&frac_same(r->u.at[0].re,z)&&frac_same(r->primal.at[0].re,residual)&&frac_same(r->dual.at[0].re,residual),"ADMM primal, dual and residuals agree with the independent recurrence");}
+        matrix_next_mutation(v.certificate,k==3?"factor lambda ":"factor x ");
+        if(k>=5)matrix_next_mutation(v.certificate,"factor z ");
+    }
+    free(data);check(count==12,"all proximal data were exercised");lpx_trace_clear();return failures!=before;
+}
+/* 14.43. La dualita' debole certifica anche gli ottimi sul bordo del
+ * cono, incluse matrici con entrate fuori diagonale e coni di Lorentz. */
+static int test_exact_conic_programs(void){
+    int before=failures,count=0;engine_init();char *data=read_domain_file("tests/linear_algebra/exact_conic_programs.tex");const char *at=data,*item,*end;
+    static const int expected[]={1,2,1,3,5,1,0};
+    while(data&&next_item(&at,&item,&end)){
+        int k=count++;Verdict v=prove_item(item,end);
+        if(k>=7){check(v.outcome==UNSUPPORTED&&!v.certificate,"invalid or unresolved conic input is not called optimal or refuted");continue;}
+        int good=stationary_certified(&v,SOLVED)&&lco_last.valid&&strstr(v.certificate,"family convex-conic-v1\n");
+        if(!good)verdict_print(stdout,&v);check(good,"the exact conic optimum has a zero-gap certificate");if(!good)continue;
+        check(frac_same(lco_last.result.value,frac_int(expected[k])),"the conic optimal value agrees with the independent reference");
+        matrix_next_mutation(v.certificate,"factor point ");matrix_next_mutation(v.certificate,"factor dual ");
+    }
+    free(data);check(count==10,"all conic data were exercised");lco_trace_clear();return failures!=before;
+}
+
+/* 14.43a. La coppia primale-duale stringe un ottimo irrazionale e uno
+ * razionale negativo. La correttezza degli estremi e' controllata anche
+ * direttamente con il quadrato o il valore razionale del minimo. */
+static int test_primal_dual_bounds(void){
+    int before=failures,count=0;
+    engine_init();
+    char *data=read_domain_file("primal_dual_bounds.tex");
+    const char *at=data,*item,*end;
+    while(data && next_item(&at,&item,&end)){
+        Verdict v=prove_item(item,end);
+        if(++count==3 || count==4){
+            check(v.outcome==(count==3?UNSUPPORTED:NOT_PROVED)&&!v.certificate,
+                  "an invalid tolerance or missing feasible witness gives no bounds");
+            continue;
+        }
+        int ok=stationary_certified(&v,SOLVED)&&lco_last.valid;
+        check(ok,"the original conic bounds request has a checked certificate");
+        if(!ok)continue;
+        Frac lo=lco_last.result.lower,hi=lco_last.result.value;
+        check(frac_cmp(lo,hi)<=0 && frac_cmp(frac_add(hi,frac_neg(lo)),lco_last.query.tolerance)<=0,
+              "the enclosure meets its requested absolute tolerance");
+        if(count==1)check(frac_sign(lo)>=0 && frac_cmp(frac_mul(lo,lo),frac_int(2))<=0 &&
+                          frac_cmp(frac_mul(hi,hi),frac_int(2))>=0,"the interval encloses the positive square root of two");
+        else if (count==5) {
+            Frac radicand=frac_add(frac_int(1),lg_dyadic(1,-4240));
+            check(frac_sign(lo)>=0 && frac_cmp(frac_mul(lo,lo),radicand)<=0 &&
+                  frac_cmp(frac_mul(hi,hi),radicand)>=0,"the norm enclosure retains a component beyond 4096 bits");
+        } else check(frac_cmp(lo,frac_int(-4))<=0&&frac_cmp(hi,frac_int(-4))>=0,"the negative optimum is enclosed");
+    }
+    check(count==5,"each conic bounds item ran");
+    LaWork exact=la_work();exact.operation_limit=500000000;
+    LnInterval interval;
+    int high=lns_square_root(&exact,lns_point(frac_int(2)),4201,&interval);
+    check(high && frac_cmp(frac_mul(interval.low,interval.low),frac_int(2))<0 &&
+          frac_cmp(frac_mul(interval.high,interval.high),frac_int(2))>0 &&
+          frac_same(frac_add(interval.high,frac_neg(interval.low)),lg_dyadic(1,-4200)),
+          "4201-bit directed square roots occupy adjacent dyadic grid points");
+    LaWork tiny=la_work();tiny.operation_limit=1;
+    check(!lns_square_root(&tiny,lns_point(frac_int(2)),4201,&interval),
+          "wide directed roots honor the arithmetic work allowance");free(data);lco_trace_clear();return failures!=before;
+}
+
+/* 14.43b. I segni e il verso strettamente falso devono essere giustificati
+ * nel medesimo campo composto. Un secondo paio controlla i coefficienti. */
+static int test_joint_radical_fields(void){
+    int before=failures,count=0;
+    static const Outcome expected[]={SOLVED,PROVED,REFUTED,SOLVED};
+    engine_init();
+    char *data=read_domain_file("joint_radical_fields.tex");
+    const char *at=data,*item,*end;
+    while(data&&next_item(&at,&item,&end)){
+        Verdict v=prove_item(item,end);
+        check(count<4 && v.outcome==expected[count] && v.certificate &&
+              checker_answer(v.certificate)==CK_ACCEPTED,"the signed radical result has its independently checked certificate");
+        count++;
+    }
+    check(count==4,"each composite field input ran");free(data);return failures!=before;
+}
+
+/* 14.44. Casi al limite aggiunti a copertura dei capitoli 148-155 e 18p-28b:
+ * domini vietati, equazioni di Lyapunov/Stein incompatibili, serie matriciali
+ * nulle/identita'/fuori raggio, input conici malformati e varianti strette false. */
+static int test_cumulative_edge_cases(void){
+    int before=failures,count=0;engine_init();
+    char *data=read_domain_file("tests/linear_algebra/cumulative_edge_cases.tex");
+    const char *at=data,*item,*end;
+    static const Outcome expected[]={
+        UNSUPPORTED,SOLVED,SOLVED,SOLVED,SOLVED,
+        SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,
+        UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,REFUTED,REFUTED,
+        UNSUPPORTED,UNSUPPORTED
+    };
+    while(data&&next_item(&at,&item,&end)){
+        int k=count++;Verdict v=prove_item(item,end);
+        if(k>=(int)(sizeof expected/sizeof *expected)){check(0,"unexpected cumulative edge case");break;}
+        if(expected[k]==UNSUPPORTED){
+            check(v.outcome==UNSUPPORTED&&!v.certificate,"out-of-domain or malformed cumulative input is refused without certificate");
+            continue;
+        }
+        int good=stationary_certified(&v,expected[k]);
+        if(!good)verdict_print(stdout,&v);
+        check(good,"cumulative edge case has the expected certified verdict");
+        if(!good)continue;
+        if(k==1)check(lqp_last.valid&&lqp_last.result.status==LQP_INFEASIBLE,"opposite inequalities yield a certified infeasible QP");
+        if(k>=2&&k<=4){
+            check(lme_last.valid&&!lme_last.result.consistent,"inconsistent Lyapunov and Stein equations are certified inconsistent");
+            int clean=1;for(int i=0;i<lme_last.query.core.count;i++)if(lme_last.query.core.nodes[i].literal)clean=0;
+            check(clean,"saved matrix-equation trace drops dangling arena literal pointers");
+        }
+        if(k>=5&&k<=9){
+            /* MatrixExp(0)=I, MatrixSin(0)=0, MatrixCos(0)=I, MatrixLog(I)=0, MatrixSqrt(I)=I. */
+            const LmfResult *r=&lmf_last.result;
+            int is_id=(k==5||k==7||k==9);
+            check(lmf_last.valid&&r->zero&&frac_is_zero(r->error)&&la_rows(&r->value)==2&&la_columns(&r->value)==2,
+                  "zero and identity matrix functions terminate with zero error");
+            int clean=1;for(int i=0;i<lmf_last.query.core.count;i++)if(lmf_last.query.core.nodes[i].literal)clean=0;
+            check(clean,"saved matrix-function trace drops dangling arena literal pointers");
+            if(lmf_last.valid&&la_rows(&r->value)==2&&la_columns(&r->value)==2){
+                int ok=num_equal(*la_at(&r->value,0,0),num_int(is_id))&&num_equal(*la_at(&r->value,0,1),num_int(0))&&
+                       num_equal(*la_at(&r->value,1,0),num_int(0))&&num_equal(*la_at(&r->value,1,1),num_int(is_id));
+                check(ok,"zero and identity matrix function value agrees with exact reference");
+            }
+        }
+    }
+    free(data);check(count==(int)(sizeof expected/sizeof *expected),"all 17 cumulative edge cases were exercised");
+    lqp_trace_clear();lme_trace_clear();lmf_trace_clear();lco_trace_clear();
+    return failures!=before;
+}
+
 static int test_exact_least_squares(void){
     int before=failures;engine_init();
     int certified=0,feasible_checked=0,universal_checked=0;
@@ -30523,7 +32556,7 @@ static int test_linear_algebra_parameter_spectral_core(void) {
         {"\\forall t\\in\\mathbb{R}(\\operatorname{AlgebraicMultiplicities}_{\\mathbb{R}}(\\begin{pmatrix}t^2&1\\\\0&2\\end{pmatrix}))", 0},
         {"\\forall t\\in\\mathbb{R}(\\operatorname{GeometricMultiplicities}_{\\mathbb{R}}(\\begin{pmatrix}t^2&1\\\\0&2\\end{pmatrix}))", 0},
         {"\\{t\\in\\mathbb{R}\\mid\\operatorname{Diagonalizable}_{\\mathbb{R}}(\\begin{pmatrix}t^2&1\\\\0&2\\end{pmatrix})\\}", 0},
-        {"\\forall t\\in\\mathbb{R}(\\operatorname{Spec}_{\\mathbb{R}}(\\begin{pmatrix}t&1\\\\1&0\\end{pmatrix}))", 0},
+        {"\\forall t\\in\\mathbb{R}(\\operatorname{Spec}_{\\mathbb{R}}(\\begin{pmatrix}t&1\\\\1&0\\end{pmatrix}))", 1},
         {"\\forall t\\in\\mathbb{R}(\\operatorname{Spec}_{\\mathbb{R}}(\\begin{pmatrix}t&1&0\\\\0&1&0\\end{pmatrix}))", 0},
         {"\\forall t\\in\\mathbb{R}(\\operatorname{Spec}_{\\mathbb{R}}(0_{2147483647\\times0}))", 0},
         {"\\forall t\\in\\mathbb{R}(\\operatorname{Spec}_{\\mathbb{R}}(\\begin{pmatrix}t+s\\end{pmatrix}))", 0},
@@ -30825,7 +32858,10 @@ static const SystemSpecialCase system_special_cases[] = {
     {"the letters of the answer avoid the unknowns", "\\{(t, s) \\in \\mathbb{R}^{2} \\mid 3t - s = 0\\}", SOLVED, "\\{u (\\frac{1}{3}, 1) \\mid u \\in \\mathbb{R}\\}"},
 
     /* Ciò che non è un sistema lineare, o non si legge. */
-    {"a product of two unknowns", XY "x y = 1 \\land x - y = 3\\}", UNSUPPORTED, "first degree"},
+    /* Con x=y+3 resta y^2+3y-1=0: i due segni della radice
+     * danno tutte e sole le soluzioni reali, certificate indipendentemente. */
+    {"a product of two unknowns", XY "x y = 1 \\land x - y = 3\\}", SOLVED,
+     "\\{((\\frac{3}{2})+(-\\frac{1}{2})\\cdot\\sqrt{13},(-\\frac{3}{2})+(-\\frac{1}{2})\\cdot\\sqrt{13}),((\\frac{3}{2})+(\\frac{1}{2})\\cdot\\sqrt{13},(-\\frac{3}{2})+(\\frac{1}{2})\\cdot\\sqrt{13})\\}"},
     {"the square of an unknown", XY "x^{2} + y = 1\\}", UNSUPPORTED, "first degree"},
     {"an unknown in a denominator", XY "\\frac{1}{x} + y = 1\\}", UNSUPPORTED, "first degree"},
     {"the square root of an unknown", XY "\\sqrt{x} + y = 1\\}", UNSUPPORTED, "first degree"},
@@ -31087,7 +33123,8 @@ static int system_check_special_cases(void) {
          * per intero, gli altri testi per un pezzo. */
         int decided = verdict.outcome == PROVED || verdict.outcome == REFUTED || verdict.outcome == SOLVED;
         int text_right = !c->piece[0] || (said && (verdict.outcome == SOLVED ? strcmp(said, c->piece) == 0 : strstr(said, c->piece) != NULL));
-        if (verdict.outcome == c->expected && text_right && (!decided || verdict.certificate)) { right++; continue; }
+        if (verdict.outcome == c->expected && text_right &&
+            (!decided || (verdict.certificate && checker_answer(verdict.certificate) == CK_ACCEPTED))) { right++; continue; }
         printf("  %s: expected %s (%s), got %s (%s)\n", c->name, outcome_name(c->expected), c->piece, outcome_name(verdict.outcome), said ? said : "");
     }
     snprintf(summary, sizeof summary, "%d of %d statements on reading, shapes and limits of linear systems answered as expected", right, total);
@@ -31104,8 +33141,10 @@ static int system_check_too_long(void) {
     while (length < MAX_FORMULA + 64) length += (size_t)snprintf(statement + length, sizeof statement - length, "x + y = 1 \\land ");
     snprintf(statement + length, sizeof statement - length, "x - y = 3\\} = \\{(2, -1)\\}");
     Verdict verdict = prove(statement, 'n', 0, 0);
-    return check_result(verdict.outcome == UNSUPPORTED && verdict.reason && strstr(verdict.reason, "too long"),
-                        "a statement on a system longer than the limit is refused whole, not read in part");
+    /* La lunghezza è un limite di risorse (2a di main.c): NON DIMOSTRATO. */
+    return check_result(verdict.outcome == NOT_PROVED && verdict.reason && strstr(verdict.reason, "too long") &&
+                            strstr(verdict.reason, RESOURCE_LIMIT(RESOURCE_LENGTH)),
+                        "a statement on a system longer than the limit is not proved whole, not read in part, for the text length");
 }
 
 /* Controllo 8: gli enunciati di altri domini che scrivono \mathbb{R} con un
@@ -31497,8 +33536,10 @@ static int discussion_check_too_long(void) {
     while (length < MAX_FORMULA + 64) length += (size_t)snprintf(statement + length, sizeof statement - length, "\\operatorname{rank} %s \\ge 1 \\land ", DISCUSSION_KK);
     snprintf(statement + length, sizeof statement - length, "\\operatorname{rank} %s \\ge 1 \\right)", DISCUSSION_KK);
     Verdict verdict = prove(statement, 'n', 0, 0);
-    return check_result(verdict.outcome == UNSUPPORTED && verdict.reason && strstr(verdict.reason, "too long"),
-                        "a statement with a parameter longer than the limit is refused whole, not read in part");
+    /* La lunghezza è un limite di risorse (2a di main.c): NON DIMOSTRATO. */
+    return check_result(verdict.outcome == NOT_PROVED && verdict.reason && strstr(verdict.reason, "too long") &&
+                            strstr(verdict.reason, RESOURCE_LIMIT(RESOURCE_LENGTH)),
+                        "a statement with a parameter longer than the limit is not proved whole, not read in part, for the text length");
 }
 
 static int test_parameter_discussions(void) {
@@ -32832,9 +34873,10 @@ static int test_probability_independence(void) {
                                  "126a: an inclusion of events is read only as a hypothesis") && passed;
     /* Un divisore numerico nullo. */
     passed = probability_verdict("\\forall A\\in\\mathcal{F}\\ (\\frac{\\Pr(A)}{0}=1)", UNSUPPORTED, 0, "125: a division by zero is refused") && passed;
-    /* 25 celle: oltre le lettere del certificato. */
-    passed = probability_verdict("\\forall X,Y\\colon\\Omega\\to\\{1,2,3,4,5\\}\\ (\\mathbb{E}[X+Y]=\\mathbb{E}[X]+\\mathbb{E}[Y])", UNSUPPORTED, 0,
-                                 "126b: a joint law with more than 23 cells is refused") && passed;
+    /* 25 celle: oltre le lettere del certificato. Un limite di risorse (2a
+     * di main.c): NON DIMOSTRATO, mai DIMOSTRATO o FALSO. */
+    passed = probability_verdict("\\forall X,Y\\colon\\Omega\\to\\{1,2,3,4,5\\}\\ (\\mathbb{E}[X+Y]=\\mathbb{E}[X]+\\mathbb{E}[Y])", NOT_PROVED, 0,
+                                 "126b: a joint law with more than 23 cells is not proved, for the problem size") && passed;
     /* Quantificatori diversi: non è un enunciato su ogni spazio, né su uno. */
     passed = probability_verdict("\\forall A\\in\\mathcal{F}\\ \\exists B\\in\\mathcal{F}\\ (A\\perp B)", UNSUPPORTED, 0,
                                  "125: the quantifiers of a probability statement are all the same") && passed;
@@ -34721,6 +36763,8 @@ static const RegionCase region_cases[] = {
     {"\\int_{\\{(x, y, z) \\in \\mathbb{R}^{3} \\mid x^{2} + y^{2} = 1 \\land 0 \\le z \\le 1\\}} z \\, dS = 1", REFUTED, NULL},
     {"\\int_{\\partial^{+} \\{(x, y) \\in \\mathbb{R}^{2} \\mid x^{2} + y^{2} \\le 1\\}} (-y, x) \\cdot dP = 2\\pi", PROVED, NULL},
     {"\\int_{\\partial \\{(x, y) \\in \\mathbb{R}^{2} \\mid x^{2} + y^{2} \\le 1\\}} (-y, x) \\cdot dP = 2\\pi", NOT_PROVED, "Green"},
+    {"\\int_{\\partial^{+} \\partial^{+} \\{(x, y) \\in \\mathbb{R}^{2} \\mid x^{2}+y^{2}\\le1\\}} (-y,x) \\cdot dP = 0", UNSUPPORTED, "applies directly"},
+    {"\\int_{\\{(x, y, z)=(u,v,1-u-v)\\mid(u,v)\\in\\{(u,v)\\in\\mathbb{R}^{2}\\mid 0\\le u\\le1\\land 0\\le v\\le 1-u\\}\\}+1} (x,y,z)\\cdot n\\,dS=1/2", UNSUPPORTED, "after a surface"},
     {"\\forall a \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x, y) = (a t, t) \\mid t \\in [0, 1]\\}} y \\, ds = 1)", REFUTED, NULL},
     /* 4. La riduzione. */
     {"\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 \\le x \\le 1 \\land 1 \\le y \\le 2\\}} (x^{2} + y^{2}) \\, dy \\, dx = \\frac{8}{3}", PROVED, NULL},
@@ -35162,6 +37206,1381 @@ static int test_parameter_regions(void) {
 #endif
 
 /* =============================================================================
+ * 32a. TOPOLOGIA COMPUTAZIONALE: COMPLESSI SIMPLICIALI FINITI
+ * =============================================================================
+ */
+
+#ifdef ENGINE_BUILD
+/* Controlla la richiesta pubblica, gli invarianti nei diversi campi, la
+ * forma della risposta e i rifiuti. La sfera e il solido hanno lo stesso
+ * scheletro di spigoli; Klein e il piano proiettivo distinguono i campi. */
+static int test_finite_simplicial(void) {
+    static const char *const expected[][2]={
+        {"S","(1,1)"},
+        {"P",""},
+        {"F",""},
+        {"S","0"},
+        {"S","()"},
+        {"S","0"},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"F",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"P",""},
+        {"P",""},
+        {"P",""},
+        {"F",""},
+        {"S","\\begin{pmatrix}1\\\\-1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\\\2\\\\1\\end{pmatrix}"},
+        {"S","0_{0\\times 3}"},
+        {"S","0_{3\\times 0}"},
+        {"P",""},
+        {"U",""},
+        {"P",""},
+        {"U",""},
+        {"S","0_{0\\times 0}"},
+        {"S","\\begin{pmatrix}1\\\\-1\\\\1\\end{pmatrix}"},
+        {"S","0_{3\\times 0}"},
+        {"S","\\begin{pmatrix}1\\\\-1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\\\1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\\\1\\\\1\\end{pmatrix}"},
+        {"S","0_{3\\times 0}"},
+        {"S","0_{0\\times 0}"},
+        {"F",""},
+        {"P",""},
+        {"P",""},
+        {"U",""},
+        {"U",""},
+        {"P",""},
+        {"P",""},
+        {"S","(1,1,1)"},
+        {"S","(1,0,0)"},
+        {"S","\\begin{pmatrix}2\\end{pmatrix}"},
+        {"S","0_{1\\times 0}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"F",""},
+        {"P",""},
+        {"S","1"},
+        {"U",""},
+        {"U",""},
+        {"S","(0,0,1)"},
+        {"U",""},
+        {"S","(2)"},
+        {"S","(0,2,0)"},
+        {"S","(1,0)"},
+        {"S","(1,0,0)"},
+        {"S","(1,1)"},
+        {"S","(3)"},
+        {"S","(1,1)"},
+        {"S","(1,0,0)"},
+        {"S","(2)"},
+        {"S","(1,0)"},
+        {"S","()"},
+        {"U",""},
+        {"U",""},
+        {"S","(1,1)"},
+        {"U",""},
+        {"S","(1,0)"},
+        {"S","()"},
+        {"U",""},
+        {"S","1"},
+        {"S","\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\{0\\}"},
+        {"S","\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","\\mathbb{Z}^{2}"},
+        {"S","\\mathbb{Z}\\oplus\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","\\mathbb{Z}/3\\mathbb{Z}"},
+        {"S","\\mathbb{Z}\\oplus\\mathbb{Z}/2\\mathbb{Z}\\oplus\\mathbb{Z}/12\\mathbb{Z}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}-2\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","\\{0\\}"},
+        {"U",""},
+        {"U",""},
+        {"P",""},
+        {"S","\\mathbb{Z}"},
+        {"S","\\{0\\}"},
+        {"S","(0,0,1)"},
+        {"S","0_{0\\times 1}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","(0,0,0)"},
+        {"S","(1,1)"},
+        {"U",""},
+        {"S","\\{0\\}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"}
+    };
+    int passed=public_query_results("tests/computational_topology/finite_simplicial.tex",expected,sizeof expected/sizeof *expected);
+    unsigned long long saved=qa_search_limit;
+    qa_search_limit=2;
+    const char *request="\\operatorname{Homology}_{\\mathbb{Z}}(1,\\{\\{1,2,3\\}\\})";
+    Verdict low=prove(request,'n',0,0);
+    passed=passed && low.outcome==NOT_PROVED && !low.certificate;
+    qa_search_limit=50000000;
+    Verdict high=prove(request,'n',0,0);
+    passed=passed && high.outcome==SOLVED && high.detail && !strcmp(high.detail,"\\{0\\}") && high.certificate;
+    qa_search_limit=saved;
+    return passed?0:1;
+}
+/* Un'identità falsa ha componenti incompatibili con i bordi o con H.
+ * Le matrici indotte usano le basi di classi verificate nei due operandi. */
+static int test_topological_maps(void) {
+    static const char *const expected[][2]={
+        {"P",""},
+        {"F",""},
+        {"P",""},
+        {"F",""},
+        {"F",""},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","0_{0\\times 1}"},
+        {"U",""},
+        {"S","\\begin{pmatrix}7\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","0_{0\\times 0}"},
+        {"U",""},
+        {"U",""},
+        {"P",""},
+        {"S","\\begin{pmatrix}-1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","0_{0\\times 1}"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","0_{0\\times 1}"},
+        {"U",""},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"P",""},
+        {"S","1"},
+        {"S","1"},
+        {"S","0"},
+        {"S","1"},
+        {"S","0"},
+        {"S","2"},
+        {"S","1"},
+        {"S","0"},
+        {"S","0"},
+        {"U",""},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}-1\\\\1\\end{pmatrix}"},
+        {"S","0_{0\\times 1}"},
+        {"S","0_{0\\times 0}"},
+        {"U",""},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","0_{0\\times 1}"},
+        {"S","\\begin{pmatrix}0&1\\end{pmatrix}"},
+        {"S","0_{0\\times 0}"},
+        {"P",""},
+        {"P",""},
+        {"F",""},
+        {"F",""},
+        {"P",""},
+        {"F",""},
+        {"F",""},
+        {"U",""},
+        {"U",""},
+        {"P",""},
+        {"U",""}
+    };
+    return public_query_results("tests/computational_topology/finite_chain_maps.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+/* Le scale algebriche, le morti simultanee, la censura e l'origine
+ * geometrica delle clique sono controllate in ciascun intervallo. */
+static int test_finite_persistence(void) {
+    static const char *const expected[][2]={
+        {"S","([0,1),[0,1),[0,1),[0,+\\infty))"},
+        {"S","([1,\\sqrt{2}))"},
+        {"S","()"},
+        {"S","([1,\\sqrt{2}))"},
+        {"S","(\\operatorname{Alive}(1,1))"},
+        {"S","()"},
+        {"S","()"},
+        {"S","()"},
+        {"S","()"},
+        {"S","([0,+\\infty))"},
+        {"S","([-2,-\\frac{1}{2}),[-2,+\\infty))"},
+        {"S","([2,+\\infty))"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"S","([0,2),[0,3))"},
+        {"S","([0,2),[0,+\\infty))"},
+        {"S","([1,+\\infty),[2,+\\infty))"},
+        {"S","([0,1),[0,1),[0,1),[0,+\\infty))"},
+        {"S","([1,\\sqrt{2}))"},
+        {"S","()"},
+        {"S","([1,\\sqrt{2}))"},
+        {"S","([0,\\frac{1}{2}),[0,\\frac{3}{2}),[0,+\\infty))"},
+        {"S","([0,+\\infty))"},
+        {"U",""},
+        {"S","()"},
+        {"U",""},
+        {"S","0"},
+        {"S","4"},
+        {"S","0"},
+        {"S","1"},
+        {"S","0"},
+        {"S","1"},
+        {"U",""},
+        {"S","1"},
+        {"S","0"},
+        {"S","\\begin{pmatrix}1\\\\-1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\\\-1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\\\1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","0_{1\\times 0}"},
+        {"S","0_{0\\times 0}"},
+        {"S","((1,\\sqrt{2}))"},
+        {"S","((0,1),(0,1),(0,1),(0,+\\infty))"},
+        {"S","([0,1),[0,1),[0,1),[0,+\\infty))"},
+        {"S","([1,\\sqrt{2}))"},
+        {"S","([1,\\sqrt{2}))"},
+        {"S","(\\operatorname{Alive}(1,1))"},
+        {"S","()"},
+        {"S","()"},
+        {"S","([0,2),[0,+\\infty))"},
+        {"S","([0,1),[0,1),[0,1),[0,+\\infty))"},
+        {"S","()"},
+        {"S","([\\frac{1}{2},\\sqrt{\\frac{1}{3}}))"},
+        {"S","([1,2))"},
+        {"S","([\\frac{1}{2},\\sqrt{\\frac{1}{2}}))"},
+        {"S","([0,1))"},
+        {"S","1"},
+        {"S","()"},
+        {"S","\\begin{pmatrix}1\\\\-1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\\\-1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\\\1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","([0,1),[0,1),[0,1),[0,+\\infty))"},
+        {"S","([1,\\sqrt{2}))"},
+        {"S","([1,\\sqrt{2}))"},
+        {"S","(\\operatorname{Alive}(1,1))"},
+        {"S","()"},
+        {"S","()"},
+        {"S","([0,2),[0,+\\infty))"},
+        {"S","([0,1),[0,1),[0,1),[0,+\\infty))"},
+        {"S","()"},
+        {"S","([\\frac{1}{2},\\sqrt{\\frac{1}{3}}))"},
+        {"S","([1,2))"},
+        {"S","([\\frac{1}{2},\\sqrt{\\frac{1}{2}}))"},
+        {"S","([0,1))"},
+        {"S","1"},
+        {"S","()"},
+        {"S","\\begin{pmatrix}1\\\\-1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\\\-1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\\\1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","([0,1),[0,1),[0,1),[0,+\\infty))"},
+        {"S","([1,\\sqrt{2}))"},
+        {"S","([1,\\sqrt{2}))"},
+        {"S","(\\operatorname{Alive}(1,1))"},
+        {"S","()"},
+        {"S","()"},
+        {"S","([0,2),[0,+\\infty))"},
+        {"S","([0,1),[0,1),[0,1),[0,+\\infty))"},
+        {"S","()"},
+        {"S","([\\frac{1}{2},\\sqrt{\\frac{1}{3}}))"},
+        {"S","([1,2))"},
+        {"S","([\\frac{1}{2},\\sqrt{\\frac{1}{2}}))"},
+        {"S","([0,1))"},
+        {"S","1"},
+        {"S","()"},
+        {"S","\\begin{pmatrix}1\\\\-1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\\\-1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\\\1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"}
+    };
+    return public_query_results("tests/computational_topology/finite_persistence.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+/* La griglia cubicale e i tre nervi geometrici conservano le proprie
+ * convenzioni su orientazione, distanza e raggio anche nei casi degeneri. */
+static int test_cubical_geometric(void) {
+    static const char *const expected[][2]={
+        {"S","(1,1,0)"},
+        {"S","(1,0,0)"},
+        {"S","0"},
+        {"S","1"},
+        {"S","\\begin{pmatrix}-1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}-1\\\\1\\\\-1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\\\1\\\\1\\\\1\\end{pmatrix}"},
+        {"S","(1,0,1)"},
+        {"S","\\mathbb{Z}"},
+        {"S","(1)"},
+        {"S","()"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"S","(2)"},
+        {"P",""},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","([\\frac{1}{2},\\sqrt{\\frac{1}{3}}))"},
+        {"S","([0,\\frac{1}{2}),[0,\\frac{1}{2}),[0,+\\infty))"},
+        {"S","()"},
+        {"S","([\\frac{1}{2},\\sqrt{\\frac{1}{2}}))"},
+        {"S","()"},
+        {"U",""},
+        {"S","()"},
+        {"S","([0,+\\infty))"},
+        {"S","([0,\\frac{3}{2}),[0,+\\infty))"},
+        {"S","([1,2))"},
+        {"S","([0,1),[0,1),[0,+\\infty))"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"S","([\\frac{1}{2},\\sqrt{\\frac{1}{3}}))"},
+        {"S","([\\frac{1}{2},\\sqrt{\\frac{1}{2}}))"},
+        {"S","([0,\\frac{1}{2}),[0,\\frac{1}{2}),[0,\\frac{1}{2}),[0,+\\infty))"},
+        {"S","()"},
+        {"S","()"},
+        {"S","([0,\\frac{1}{2}),[0,\\frac{1}{2}),[0,+\\infty))"},
+        {"S","()"},
+        {"U",""},
+        {"S","()"},
+        {"S","([0,+\\infty))"},
+        {"S","([0,1))"},
+        {"S","1"},
+        {"S","0"},
+        {"S","([0,+\\infty),[1,2))"},
+        {"S","([0,+\\infty))"},
+        {"S","()"},
+        {"U",""},
+        {"U",""},
+        {"S","()"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"}
+    };
+    return public_query_results("tests/computational_topology/cubical_geometric.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+/* Traspone i differenziali e verifica il quoziente sui diversi domini.
+ * La diagonale ordinata distingue il toro dal bouquet e individua
+ * il quadrato non nullo della classe nel piano proiettivo. */
+static int test_finite_cohomology(void) {
+    static const char *const expected[][2]={
+        {"S","\\begin{pmatrix}-1&1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1&2&1\\end{pmatrix}"},
+        {"S","0_{0\\times 1}"},
+        {"S","0_{0\\times 0}"},
+        {"S","0_{0\\times 0}"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\{0\\}"},
+        {"S","\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","\\mathbb{Z}^{2}"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\mathbb{Z}^{2}"},
+        {"S","\\{0\\}"},
+        {"S","\\begin{pmatrix}1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","0_{1\\times 0}"},
+        {"S","\\begin{pmatrix}6\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}21\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}18\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}35\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0\\end{pmatrix}"},
+        {"U",""},
+        {"U",""},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0&-1&1&0\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0&1&1&0\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0&0&0&0\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0&0&0&0\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1&0&0&0\\\\0&0&0&1\\end{pmatrix}"},
+        {"S","0_{0\\times 0}"},
+        {"S","0_{0\\times 0}"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"S","\\mathbb{Z}"},
+        {"S","\\{0\\}"},
+        {"U",""},
+        {"S","\\begin{pmatrix}-1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","0_{1\\times 0}"},
+        {"S","0_{1\\times 0}"},
+        {"S","0_{0\\times 1}"},
+        {"S","0_{0\\times 0}"},
+        {"S","\\begin{pmatrix}2\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}-2\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0&0&0&0\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0\\end{pmatrix}"},
+        {"S","0_{0\\times 1}"},
+        {"S","0_{0\\times 0}"},
+        {"U",""},
+        {"U",""},
+        {"U",""}
+    };
+    return public_query_results("tests/computational_topology/finite_cohomology.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+/* Verifica le mappe di contrazione e l'ordine aciclico, anche sui bordi
+ * con torsione. Un accoppiamento filtrato deve preservare ogni scala. */
+static int test_finite_morse(void) {
+    static const char *const expected[][2]={
+        {"S","1"},
+        {"S","0"},
+        {"S","0_{1\\times 0}"},
+        {"S","\\begin{pmatrix}0\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1&1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}-1&0\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}2&0\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0&1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}-1\\\\1\\end{pmatrix}"},
+        {"S","0_{0\\times 2}"},
+        {"S","1"},
+        {"S","0"},
+        {"S","0"},
+        {"S","1"},
+        {"S","1"},
+        {"S","3"},
+        {"S","3"},
+        {"S","1"},
+        {"S","0"},
+        {"S","0"},
+        {"S","\\begin{pmatrix}0\\end{pmatrix}"},
+        {"S","1"},
+        {"S","1"},
+        {"S","1"},
+        {"S","\\begin{pmatrix}-2\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0\\end{pmatrix}"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"S","0"},
+        {"S","1"},
+        {"S","0"},
+        {"S","([1,2))"},
+        {"S","([1,2))"},
+        {"S","([0,+\\infty))"},
+        {"S","([1,2))"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"S","()"},
+        {"S","0"},
+        {"S","([1,+\\infty))"}
+    };
+    return public_query_results("tests/computational_topology/finite_morse.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+/* Link validi, orientazioni incompatibili e relatori non commutativi
+ * distinguono superfici e gruppi. Le firme includono anche il bordo. */
+static int test_finite_surfaces(void) {
+    static const char *const expected[][2]={
+        {"S","(1,0,0,2)"},
+        {"S","(1,0,1,1)"},
+        {"S","(1,0,2,0)"},
+        {"S","(0,1,1,0)"},
+        {"S","(0,1,0,1)"},
+        {"S","(1,1,0,0)"},
+        {"S","(0,2,0,0)"},
+        {"S","(1,0,3,-1)"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"S","\\begin{pmatrix}1\\\\-1\\\\1\\\\-1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\\\1\\\\1\\\\1\\\\1\\\\1\\\\1\\\\1\\\\1\\\\1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\\\2\\\\1\\\\2\\end{pmatrix}"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","0_{0\\times 0}"},
+        {"S","\\begin{pmatrix}0&-1\\\\1&0\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0&1\\\\1&0\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"S","\\{0\\}"},
+        {"S","\\{0\\}"},
+        {"S","\\{0\\}"},
+        {"S","\\{0\\}"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","\\mathbb{Z}^{2}"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\operatorname{FreeGroup}(2)"},
+        {"S","\\operatorname{FreeGroup}(2)"},
+        {"S","\\{0\\}"},
+        {"N",""},
+        {"S","\\operatorname{Presentation}(1,())"},
+        {"S","\\operatorname{Presentation}(0,())"},
+        {"S","\\operatorname{Presentation}(0,())"},
+        {"S","\\operatorname{Presentation}(1,((-1,-1)))"},
+        {"S","\\operatorname{Presentation}(2,((1,2,-1,-2)))"},
+        {"S","\\operatorname{Presentation}(2,((2,2,-1,-1)))"},
+        {"S","\\operatorname{Presentation}(2,())"},
+        {"S","\\mathbb{Z}\\oplus\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","\\mathbb{Z}^{2}"},
+        {"S","\\mathbb{Z}^{2}"},
+        {"S","\\{0\\}"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"S","\\{0\\}"}
+    };
+    return public_query_results("tests/computational_topology/finite_surfaces.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+/* Componenti contenenti il centro e corone hanno retrazioni diverse.
+ * Le sezioni e gli intervalli del parametro verificano i valori critici. */
+static int test_finite_regions(void) {
+    static const char *const expected[][2]={
+        {"S","(1,0)"},
+        {"S","1"},
+        {"S","1"},
+        {"S","1"},
+        {"S","0"},
+        {"S","\\{0\\}"},
+        {"S","(1,0)"},
+        {"S","0"},
+        {"S","1"},
+        {"S","1"},
+        {"S","0"},
+        {"S","\\{0\\}"},
+        {"S","(0,1)"},
+        {"S","1"},
+        {"S","1"},
+        {"S","1"},
+        {"S","1"},
+        {"S","\\mathbb{Z}"},
+        {"S","(0,1)"},
+        {"S","0"},
+        {"S","1"},
+        {"S","1"},
+        {"S","1"},
+        {"S","\\mathbb{Z}"},
+        {"S","(0,1)"},
+        {"S","1"},
+        {"S","1"},
+        {"S","1"},
+        {"S","1"},
+        {"S","\\mathbb{Z}"},
+        {"S","(1,1)"},
+        {"S","1"},
+        {"S","0"},
+        {"S","2"},
+        {"S","1"},
+        {"S","\\mathbb{Z}"},
+        {"S","(0,1)"},
+        {"S","1"},
+        {"S","1"},
+        {"S","1"},
+        {"S","1"},
+        {"S","\\mathbb{Z}"},
+        {"S","(0,2)"},
+        {"S","1"},
+        {"S","0"},
+        {"S","2"},
+        {"S","2"},
+        {"S","\\mathbb{Z}^{2}"},
+        {"S","(1,0)"},
+        {"S","0"},
+        {"S","1"},
+        {"S","1"},
+        {"S","0"},
+        {"S","\\{0\\}"},
+        {"S","(0,0)"},
+        {"S","1"},
+        {"S","1"},
+        {"S","0"},
+        {"S","0"},
+        {"S","\\{0\\}"},
+        {"S","(0,1)"},
+        {"S","(1,1)"},
+        {"S","(0,2)"},
+        {"S","(0,1)"},
+        {"S","(0,0)"},
+        {"S","(1,0)"},
+        {"S","1"},
+        {"S","0"},
+        {"S","\\mathbb{Z}^{2}"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"S","\\begin{pmatrix}0&-5&0&0\\\\1&-4&0&1\\\\0&-2&0&2\\\\1&0&1&1\\\\0&1&0&1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0&-1&0&1\\\\1&0&1&0\\\\0&1&0&0\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0&2&0&0\\\\1&3&1&0\\\\0&4&0&0\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0&-1&0&0\\\\1&0&1&0\\\\0&1&0&0\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0&-1&0&0\\\\1&0&1&0\\\\0&1&0&1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0&-1&0&0\\\\1&0&1&0\\\\0&1&0&1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0&-1&0&0\\\\1&0&1&0\\\\0&2&0&1\\\\1&4&0&2\\\\0&\\frac{9}{2}&0&3\\\\1&5&0&2\\\\0&6&0&1\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0&-2&0&0\\\\1&-1&1&0\\\\0&-\\frac{1}{2}&0&1\\\\1&0&0&1\\\\0&1&0&1\\end{pmatrix}"},
+        {"U",""},
+        {"U",""}
+    };
+    return public_query_results("tests/computational_topology/finite_regions.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+/* Il ricoprimento chiuso e il suo raffinamento di Voronoi coprono
+ * la stessa unione, anche ai raggi esatti di tangenza. */
+static int test_finite_ball_unions(void) {
+    static const char *const expected[][2]={
+        {"S","3"},
+        {"S","0"},
+        {"S","1"},
+        {"S","1"},
+        {"S","0"},
+        {"S","0"},
+        {"S","4"},
+        {"S","1"},
+        {"S","0"},
+        {"S","0"},
+        {"S","0"},
+        {"S","0"},
+        {"S","1"},
+        {"U",""},
+        {"U",""},
+        {"S","3"},
+        {"S","0"},
+        {"S","1"},
+        {"S","1"},
+        {"S","0"},
+        {"S","0"},
+        {"S","4"},
+        {"S","1"},
+        {"S","0"},
+        {"S","0"},
+        {"S","0"},
+        {"S","0"},
+        {"S","1"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""}
+    };
+    return public_query_results("tests/computational_topology/finite_ball_unions.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+/* Una matrice di esponenti non permette di verificare la continuità
+ * dell'attacco. Le parole originali determinano sia d2 sia il gruppo. */
+static int test_finite_polygon_cw(void) {
+    static const char *const expected[][2]={
+        {"S","(1,0,1)"},
+        {"S","(1,0,1)"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\{0\\}"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\{0\\}"},
+        {"S","\\{0\\}"},
+        {"S","(1,1,0)"},
+        {"S","(1,1,0)"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\{0\\}"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\mathbb{Z}"},
+        {"S","(1,0,0)"},
+        {"S","(1,0,0)"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\{0\\}"},
+        {"S","\\{0\\}"},
+        {"S","\\{0\\}"},
+        {"S","\\{0\\}"},
+        {"S","(1,2,1)"},
+        {"S","(1,2,1)"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\mathbb{Z}^{2}"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\mathbb{Z}^{2}"},
+        {"S","\\mathbb{Z}^{2}"},
+        {"S","(1,0,0)"},
+        {"S","(1,0,0)"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","\\{0\\}"},
+        {"S","\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","(1,1,1)"},
+        {"S","(1,0,0)"},
+        {"S","(1,0,0)"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\mathbb{Z}/5\\mathbb{Z}"},
+        {"S","\\{0\\}"},
+        {"S","\\mathbb{Z}/5\\mathbb{Z}"},
+        {"S","\\mathbb{Z}/5\\mathbb{Z}"},
+        {"S","(1,1,1)"},
+        {"S","(1,0,0)"},
+        {"S","(1,0,0)"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\{0\\}"},
+        {"S","\\{0\\}"},
+        {"S","\\{0\\}"},
+        {"S","\\{0\\}"},
+        {"S","\\mathbb{Z}\\oplus\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","\\begin{pmatrix}2\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}0\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}-5\\end{pmatrix}"},
+        {"S","\\begin{pmatrix}1\\end{pmatrix}"},
+        {"S","(2,2,0)"},
+        {"U",""},
+        {"S","\\begin{pmatrix}0\\end{pmatrix}"},
+        {"S","0"},
+        {"S","2"},
+        {"S","0"},
+        {"S","(0,0,0)"},
+        {"S","\\{0\\}"},
+        {"S","\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","(1,0,0)"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""}
+    };
+    return public_query_results("tests/computational_topology/finite_polygon_cw.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+/* Le basi compatibili impongono gli stessi generatori al pushout.
+ * Un'intersezione sconnessa o una chiusura solo omologica non bastano. */
+static int test_finite_van_kampen(void) {
+    static const char *const expected[][2]={
+        {"S","\\{0\\}"},
+        {"S","\\{0\\}"},
+        {"S","\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","\\mathbb{Z}^{2}"},
+        {"S","\\mathbb{Z}^{2}"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\mathbb{Z}"},
+        {"S","\\operatorname{FreeGroup}(2)"},
+        {"S","\\mathbb{Z}^{2}"},
+        {"S","\\operatorname{Presentation}(2,())"},
+        {"S","\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","\\mathbb{Z}/2\\mathbb{Z}"},
+        {"S","\\{0\\}"},
+        {"S","\\mathbb{Z}"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"S","\\{0\\}"},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"U",""},
+        {"S","\\{0\\}"}
+    };
+    return public_query_results("tests/computational_topology/finite_van_kampen.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+#endif
+
+/* =============================================================================
+ * 32b. ARCHITETTURA HARDWARE
+ * =============================================================================
+ */
+
+#ifdef ENGINE_BUILD
+/* Il tempo medio si pesa con la frequenza dei miss; una soglia di
+ * progetto include il suo estremo. Le alternative falsificate controllano
+ * che dominio, misura e frontiera restino visibili al verificatore. */
+static int hardware_value_block(const char *path,const char *const *expected,size_t count,const char *title) {
+    char *data=read_domain_file(path);
+    if (!data) return 1;
+    engine_init();
+    const char *at=data,*item,*end;
+    size_t i=0;
+    int passed=1;
+    while (next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int valid=i<count;
+        if (valid && expected[i] && expected[i][0]=='!') {
+            const char *reason=expected[i]+1;
+            valid=!v.certificate && (!strcmp(reason,"unsupported")?v.outcome==UNSUPPORTED:
+                v.outcome==NOT_PROVED && v.reason && strstr(v.reason,reason));
+        } else if (valid) {
+            valid=v.certificate && checker_answer(v.certificate)==CK_ACCEPTED;
+            if (!valid) {printf("uncertified hardware item %zu\n",i+1);passed=0;i++;continue;}
+            if (!expected[i]) valid=v.outcome==REFUTED;
+            else if (!strcmp(expected[i],"true")) valid=v.outcome==PROVED;
+            else valid=v.outcome==SOLVED && v.detail && !strcmp(v.detail,expected[i]);
+        }
+        if (!valid) {printf("hardware item %zu: ",i+1);verdict_print(stdout,&v);putchar('\n');passed=0;}
+        i++;
+    }
+    free(data);
+    return check_result(passed && i==count,title)?0:1;
+}
+static int test_hardware_cache_access_time(void) {
+    static const char *const expected[]={
+        "\\frac{24}{25} \\le h \\le 1","h = \\frac{97}{100}","\\frac{79}{80} \\le h \\le 1",NULL,NULL,NULL
+    };
+    return hardware_value_block("tests/hardware_architecture/hardware_cache_access_time.tex",expected,sizeof expected/sizeof *expected,
+        "three cache hit-ratio solutions and three false variants are independently certified");
+}
+static int test_hardware_cache_addresses(void) {
+    static const char *const values[]={"1192980","x = 9336 \\lor x = 9340","6","691","256","20","4","true",NULL,NULL,"14","4","11","3","5","2","5"};
+    return hardware_value_block("tests/hardware_architecture/hardware_cache_addresses.tex",values,sizeof values/sizeof *values,
+        "MIT cache fields, write-back word addresses, probed ways, tags and incorrect addresses verified");
+}
+
+/* Le restrizioni fisiche del CMOS, del multiplexer e del sottrattore
+ * sono trascritte come dati. I controlli delle classi distinguono una
+ * porta monotona da una famiglia che conserva l'affinità. */
+static int test_hardware_gate_bases(void) {
+    static const Outcome goals[]={PROVED,PROVED,PROVED,PROVED,REFUTED,REFUTED,PROVED,REFUTED,REFUTED,REFUTED,REFUTED,UNSUPPORTED,UNSUPPORTED};
+    char *data=read_domain_file("tests/hardware_architecture/hardware_boolean_bases.tex");
+    if (!data) return 1;
+    engine_init();
+    const char *at=data,*item,*end;
+    size_t i=0;
+    int passed=1;
+    while (next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int valid=i<sizeof goals/sizeof *goals && v.outcome==goals[i];
+        if (valid && v.outcome==UNSUPPORTED) valid=!v.certificate;
+        else if (valid) valid=v.certificate && checker_answer(v.certificate)==CK_ACCEPTED;
+        if (valid && v.outcome==REFUTED) valid=v.note && strstr(v.note,(i==5 || i==10)?"affine":"monotone");
+        if (!valid) {printf("gate basis item %zu: ",i+1);verdict_print(stdout,&v);putchar('\n');passed=0;}
+        i++;
+    }
+    free(data);
+    return check_result(passed && i==sizeof goals/sizeof *goals,"Boolean gate completeness, order and affine obstructions independently verified")?0:1;
+}
+static int test_hardware_gate_minima(void) {
+    static const char *const values[]={
+        "(\\neg b\\land \\neg c)\\lor (\\neg a\\land \\neg b)\\lor (\\neg a\\land \\neg c)",
+        "\\neg c\\lor \\neg a","(b\\land \\neg c)\\lor (a\\land \\neg b\\land c)",
+        "(\\neg a\\land c)\\lor (\\neg a\\land b)\\lor (b\\land c)","(\\neg a\\land \\neg c)\\lor (a\\land \\neg b)",
+        "true","true","true","true","true",NULL,NULL
+    };
+    return hardware_value_block("tests/hardware_architecture/hardware_gate_minima.tex",values,sizeof values/sizeof *values,
+        "CMOS pulldown, minority, multiplexer, full subtractor and consensus gate SOPs checked against the answer sheets");
+}
+
+/* Il blocco contenente HALT viene portato nella cache dal primo dato.
+ * Il totale del libro è corretto anche se la suddivisione annotata fra
+ * miss di istruzione e dati è diversa. */
+static int test_hardware_cache_conflicts(void) {
+    static const char *const values[]={"(195,2,32,9,0,0,0,\\frac{216}{227})",NULL,
+        "((0,0,0,0),(0,0,1,256),(1,0,0,0),(1,0,1,256))",NULL,
+        "(0,0,7,6,0,0,0,\\frac{1}{7})","(0,0,7,5,0,0,0,\\frac{2}{7})",NULL,"1","2","4","7"};
+    return hardware_value_block("tests/hardware_architecture/hardware_cache_conflicts.tex",values,sizeof values/sizeof *values,
+        "shared code and data line, conflicting writeup, simultaneous residency and replacement counterexample checked");
+}
+
+/* Le tracce con passi visitano tutte le istruzioni reali dei cicli.
+ * Per le richieste fuori quota nessun conteggio parziale viene ammesso. */
+static int test_hardware_strided_traces(void) {
+    static const char *const values[]={"(83,0,16,0,0,0,0,1)","(1753,5,250,125,0,0,0,\\frac{1873}{2003})",
+        "(20485,10,4096,4096,1,1,0,\\frac{6825}{8194})","(19002,3008,8000,8000,0,0,0,\\frac{7997}{13501})",
+        "(19002,3008,8000,6002,0,0,0,\\frac{8996}{13501})","(19002,9,8000,8,0,0,0,\\frac{26985}{27002})",
+        "(19002,3008,8000,3001,0,0,0,\\frac{20993}{27002})","(19002,9,8000,4,0,0,0,\\frac{26989}{27002})",
+        "(19002,9,8000,4,0,0,0,\\frac{26989}{27002})","(67002,6,32000,10,0,0,0,\\frac{49493}{49501})",
+        "(67002,6,32000,10,0,0,0,\\frac{49493}{49501})","(67002,6,32000,10,0,0,0,\\frac{49493}{49501})",
+        "(0,0,0,0,0,0,0,\\bot)","(0,0,0,0,0,0,0,\\bot)","((0,0,0,2),(1,0,0,2),(0,0,1,1),(1,0,1,1),(0,0,0,0),(1,0,0,0))",
+        "!unsupported","!arithmetic width","!work budget","!text length","(0,0,1,1,0,0,0,0)",NULL};
+    return hardware_value_block("tests/hardware_architecture/hardware_strided_traces.tex",values,sizeof values/sizeof *values,
+        "affine Beta loops, empty traces, full signed address bound and explicit resource stops checked");
+}
+
+/* Le statistiche della finestra conservano i dati e i bit sporchi
+ * prodotti prima di iniziare a contare. La lettura di un insieme finale
+ * conserva l'ordine fisico e rende esplicite le vie ancora invalide. */
+static int test_hardware_cache_set_observations(void) {
+    static const char *const values[]={"(1680,0,240,120,0,0,0,\\frac{15}{16})","((1,0,16,0),(1,1,16624,0))",
+        "((1,0,0,1),(1,1,12,0))","((1,0,4,1),(0,1,0,0),(0,2,0,0))","(0,0,1,1,0,0,1,0)",
+        "(0,0,0,0,0,0,0,\\bot)","!unsupported",NULL,NULL};
+    return hardware_value_block("tests/hardware_architecture/hardware_cache_set_observations.tex",values,sizeof values/sizeof *values,
+        "observed access window, final set, clean and dirty ways, invalid set indices and modified claims checked");
+}
+static int test_hardware_cache_index_geometry(void) {
+    static const char *const values[]={"3072","3","3","26","1","9","j \\equiv 10 \\pmod{16} \\lor j \\equiv 11 \\pmod{16}","true","true","true","true",NULL};
+    return hardware_value_block("tests/hardware_architecture/hardware_cache_index_geometry.tex",values,sizeof values/sizeof *values,
+        "all bounded array indices, index field, tag, and fixed-capacity doubling identities certified");
+}
+
+/* I circuiti sono dati come archi fra morsetti. Un circuito aperto
+ * conserva Z e un corto altrove nella rete invalida entrambi i binari. */
+static int test_hardware_switch_networks(void) {
+    static const char *const values[]={"true",NULL,NULL,NULL,
+        "true","true","true","\\mathtt{1111111111101010}",
+        "\\mathtt{1111111111101010}","\\mathtt{11101010}","\\mathtt{11111010}","\\mathtt{00010111}",
+        "\\mathtt{00010111}","\\mathtt{1110}","\\mathtt{10000000}","\\mathtt{11100000}",
+        "\\mathtt{Z}","\\mathtt{X}","\\mathtt{1}","\\mathtt{11}",
+        NULL,"true","\\mathtt{0}","\\mathtt{1}",
+        "!unsupported","!unsupported","!unsupported","!text length",
+        "true",NULL};
+    return hardware_value_block("tests/hardware_architecture/hardware_switch_networks.tex",values,sizeof values/sizeof *values,
+        "five pulldowns, complementary networks, twelve-pin FlexGate wiring, floating nodes, shorts and unstable cubes checked");
+}
+
+/* I quattro estremi dei livelli fisici devono coprire tutte le
+ * tolleranze. Le soglie aperte conservano l'ipotesi sui salti ideali. */
+static int test_hardware_digital_voltages(void) {
+    static const char *const values[]={"\\nexists m \\in \\mathbb{R}","\\frac{1}{2}","\\nexists m \\in \\mathbb{R}",
+        NULL,"\\frac{19}{20}","\\frac{21}{20}",
+        "\\frac{27}{20}","\\frac{29}{20}","\\frac{1}{10}",
+        "true",NULL,"\\frac{1}{5}",
+        "-1 \\le x < \\frac{3}{5}",NULL,"\\frac{1}{2} \\le h \\le 1",
+        "\\operatorname{Optimal}(\\begin{pmatrix}\\frac{1}{2}\\\\\\frac{1}{2}\\\\\\frac{1}{5}\\\\\\frac{4}{5}\\\\\\frac{3}{10}\\end{pmatrix},\\begin{pmatrix}\\frac{4}{5}\\\\0\\\\0\\\\0\\\\\\frac{1}{6}\\\\\\frac{1}{30}\\\\\\frac{5}{6}\\\\\\frac{1}{6}\\end{pmatrix},-\\frac{3}{10})","\\operatorname{Optimal}(\\begin{pmatrix}\\frac{2}{5}\\\\\\frac{3}{5}\\\\\\frac{9}{50}\\\\\\frac{41}{50}\\\\\\frac{11}{50}\\end{pmatrix},\\begin{pmatrix}\\frac{4}{5}\\\\0\\\\0\\\\0\\\\\\frac{1}{6}\\\\\\frac{1}{30}\\\\\\frac{5}{6}\\\\\\frac{1}{6}\\end{pmatrix},-\\frac{11}{50})","true",
+        "true","true","\\frac{1}{2}",
+        "\\frac{1}{2}","true","true",
+        "t \\ge 1",NULL,"true",
+        "true","true",NULL,
+        "true"};
+    return hardware_value_block("tests/hardware_architecture/hardware_digital_voltages.tex",values,sizeof values/sizeof *values,
+        "signaling tolerances, strict thresholds, supply-scaled immunity and endpoint counterexamples certified");
+}
+
+/* Un certificato primale-duale costruisce le soglie. Il controllo
+ * sull'intera curva estende il limite al di fuori della cella scelta. */
+static int test_hardware_digital_curves(void) {
+    static const char *const values[]={"\\frac{1}{2} \\le o \\le 5","0 \\le p \\le 5","true",
+        "\\operatorname{Optimal}(\\begin{pmatrix}\\frac{3}{2}\\\\\\frac{7}{2}\\\\\\frac{1}{2}\\\\\\frac{9}{2}\\\\1\\end{pmatrix},\\begin{pmatrix}0\\\\0\\\\1\\\\0\\\\0\\\\1\\\\0\\\\0\\\\1\\end{pmatrix},-1)","true","true",
+        "true","true","true",
+        "1","1","\\operatorname{Optimal}(\\begin{pmatrix}\\frac{3}{2}\\\\3\\\\1\\\\4\\end{pmatrix},\\begin{pmatrix}0\\\\0\\\\1\\\\0\\\\\\frac{1}{2}\\\\\\frac{1}{2}\\\\1\\end{pmatrix},-\\frac{3}{2})",
+        "true","true","true",
+        "true","\\frac{1}{2}","1",
+        NULL,NULL,"true",
+        "\\frac{1}{4}",NULL,"true",
+        NULL,"true","\\frac{3}{10}",
+        "\\frac{3}{10}","true","true",
+        "true","true","true"};
+    return hardware_value_block("tests/hardware_architecture/hardware_digital_curves.tex",values,sizeof values/sizeof *values,
+        "global transfer-curve bounds, simultaneous optimal margins, smooth-curve enclosures and all staircase proposals checked");
+}
+
+/* Le 56 scelte da otto parole coprono ogni codice a cinque messaggi
+ * prima della ripetizione. Gli indici dei vicini conservano i simboli. */
+static int test_hardware_channel_distances(void) {
+    const char *values[84]={"(2,1,0)","\\mathtt{01001}","true","true",
+        "(1,(2,4))","(2,1,0)","(4,3,1)","(2,1,0)",
+        "(4,3,1)",NULL,"\\varnothing",NULL,
+        "true",NULL,"true","(\\bot,\\bot,\\bot)",
+        "(0,(1))","(\\bot,\\bot,\\bot)","(\\bot,())","\\varnothing",
+        "\\mathtt{10}","!unsupported","!unsupported","!unsupported",
+        "true","\\varnothing","\\mathtt{110110}","(1,(1))"};
+    for (size_t j=28;j<sizeof values/sizeof *values;j++) values[j]="(5,4,2)";
+    return hardware_value_block("tests/hardware_architecture/hardware_channel_distances.tex",values,sizeof values/sizeof *values,
+        "error radii, both ambiguous receipts, tied decoders and all 56 repetition alphabets certified");
+}
+
+/* Le sette equazioni originali si applicano in ordine di riga.
+ * Invertire una posizione, anche a pari peso, può cambiare la sindrome. */
+static int test_hardware_parity_checks(void) {
+    static const char *const values[]={"(4,3,1)","(0,1,\\mathtt{0000000000000000})","(1,1,\\mathtt{0000000000000100})","(1,1,\\mathtt{1000000000000000})",
+        "(1,1,\\mathtt{0000000000000001})","true",NULL,"true",
+        NULL,"true",NULL,"true",
+        NULL,"true",NULL,"(2,1,0)",
+        "(1,3,\\mathtt{001})","true",NULL,"(\\bot,\\bot,\\bot)",
+        "(\\bot,\\bot,\\bot)","(\\bot,0,\\bot)",NULL,"(\\bot,\\bot,\\bot)",
+        "(0,1,\\mathtt{})","(1,0,0)","(0,1,\\mathtt{00000})","(\\bot,\\bot,\\bot)",
+        "!unsupported","!unsupported","!unsupported","(2,1,0)",
+        "(1,1,\\mathtt{001})","(1,0,0)"};
+    return hardware_value_block("tests/hardware_architecture/hardware_parity_checks.tex",values,sizeof values/sizeof *values,
+        "seven odd parity checks, all four 16-bit receptions, tied cosets, empty codes and widths checked");
+}
+
+/* La cifra esadecimale più alta può rappresentare il bit di segno.
+ * I controlli distinguono la somma matematica dal contenuto del registro. */
+static int test_hardware_fixed_words(void) {
+    static const char *const values[]={"(-21,1,-21,\\mathtt{101011}_{2})","(-51,1,-51,\\mathtt{CD}_{16})","(-42,1,-42,\\mathtt{D6}_{16})",
+        "9","(-6,1,-6,\\mathtt{FA}_{16})","(-156,0,100,\\mathtt{64}_{16})",
+        "(-77,1,-77,\\mathtt{B3}_{16})","-128","(36,1,36,\\mathtt{24}_{16})",
+        "(-144,0,112,\\mathtt{70}_{16})","-16","15",
+        "(-14,1,-14,\\mathtt{10010}_{2})","(-1,1,-1,\\mathtt{10}_{3})","(1,0,-1,\\mathtt{1}_{36})",
+        "(0,1,0,\\mathtt{000}_{16})","(-257,0,-1,\\mathtt{FF}_{16})","(128,0,-128,\\mathtt{80}_{16})",
+        "(-1,1,-1,\\mathtt{FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF}_{16})","true",NULL,
+        NULL,NULL,NULL,
+        "true","!unsupported","!unsupported",
+        "!unsupported","!unsupported","(100000000000000000000000000000000000000000000000000000000000000000000000000000,0,-54855009065013798802292736,\\mathtt{3D2A0000000000000000000}_{16})",
+        "!text length","true","true",
+        "true","(-16,15)",NULL,
+        "true","!unsupported","(-57896044618658097711785492504343953926634992332820282019728792003956564819968,57896044618658097711785492504343953926634992332820282019728792003956564819967)"};
+    return hardware_value_block("tests/hardware_architecture/hardware_fixed_words.tex",values,sizeof values/sizeof *values,
+        "signed range, overflow, arbitrary radix and fixed-length output checked against the worksheet");
+}
+
+/* Il conteggio tiene ogni ipotesi: in particolare il secondo evento
+ * è condizionato al primo, e un intero positivo esclude lo zero. */
+static int test_hardware_information_content(void) {
+    static const char *const values[]={"3","h = 3 - \\frac{\\ln 3}{\\ln 2}","2",
+        "h = -1 + \\frac{\\ln 3}{\\ln 2}","h = -\\frac{2}{5} + \\frac{\\ln 5}{\\ln 2} - \\frac{3\\ln 3}{5\\ln 2}","4",
+        "h = -1 + \\frac{\\ln 5}{\\ln 2}","8","h = 5",
+        "h = 3 - \\frac{\\ln 7}{\\ln 2}","h = \\frac{7}{4}","h = 1",
+        "h = 1 + \\frac{\\ln 13}{\\ln 2} - \\frac{\\ln 23}{\\ln 2}","h = 4 - \\frac{\\ln 7}{\\ln 2}","true",
+        NULL,NULL,NULL};
+    return hardware_value_block("tests/hardware_architecture/hardware_information_content.tex",values,sizeof values/sizeof *values,
+        "equiprobable counts, conditional information, asymmetric coin entropy and three false claims certified");
+}
+
+/* I quattro gruppi di tre alberi esercitano tutti i pareggi della
+ * costruzione. Scambiare due foglie di profondità uguale può preservare
+ * il costo senza preservare le scelte consentite da Huffman. */
+static int test_hardware_huffman_codes(void) {
+    static const char *const values[]={"(17,\\frac{17}{10},((0),(1,1),(1,0,0),(1,0,1)))",
+        NULL,"true",NULL,NULL,NULL,"true",NULL,NULL,"true","true",NULL,NULL,
+        "(222,\\frac{111}{50},((1,1),(0,1,1),(0,1,0),(1,0),(0,0)))","true",
+        "(1491,\\frac{213}{125},((1,0,1),(0),(1,1),(1,0,0)))","true",NULL,NULL,NULL,NULL,
+        "(154,\\frac{77}{50},((1),(0,0,1),(0,0,0,1),(0,0,0,0),(0,1)))","true",NULL,
+        "(2200,\\frac{11}{5},((1,0),(1,1),(0,1),(0,0,1),(0,0,0)))","true","(0,\\bot,())","(0,\\bot,(()))","true",NULL,
+        "(0,\\bot,((1,0),(1,1),(0)))",NULL,"(20000000000000000000000000000000000000,1,((0),(1)))",NULL,
+        "!unsupported","!unsupported","!unsupported","h = 1 + \\frac{2\\ln 5}{\\ln 2} - \\frac{\\ln 3}{\\ln 2} - \\frac{\\ln 11}{\\ln 2}",
+        "h = 2 + \\frac{2\\ln 5}{\\ln 2} - \\frac{\\ln 29}{\\ln 2}","3","true","true"};
+    return hardware_value_block("tests/hardware_architecture/hardware_huffman_codes.tex",values,sizeof values/sizeof *values,
+        "weighted prefix costs, Huffman tie classes, handwritten code conflicts, wide counts and entropy bounds verified");
+}
+
+/* I due sistemi di disuguaglianze seguono separatamente i cammini
+ * massimi per la stabilità prima del fronte e i minimi dopo il fronte. */
+static int test_hardware_sequential_timing(void) {
+    static const char *const values[]={"t \\ge \\frac{31}{5}","s \\ge \\frac{23}{5}","h \\ge \\frac{1}{20}","\\nexists t \\in \\mathbb{R}",NULL,
+        "2 \\le c \\le 4","t \\ge 12","s \\ge 10","h \\ge 0","2","0",NULL,"t \\ge \\frac{18}{25}","s \\ge \\frac{27}{100}",
+        "h \\ge \\frac{3}{100}","\\frac{27}{100}",NULL,"s \\ge 8","h \\ge \\frac{3}{2}","t \\ge 12","\\frac{3}{2} \\le c \\le 3",
+        "t \\ge 16",NULL,"100","300","s \\ge 480","h \\ge 0","t \\ge 780","t \\ge 1180",NULL,"true","true","true","true"};
+    return hardware_value_block("tests/hardware_architecture/hardware_sequential_timing.tex",values,sizeof values/sizeof *values,
+        "all register and external-input timing paths, contamination constraints, carry encoding and five failing mutations checked");
+}
+
+/* L'uscita di un componente interlacciato è già registrata. Due
+ * componenti sincroni in serie possono comunicare sulla stessa frontiera. */
+static int test_hardware_registered_components(void) {
+    static const char *const values[]={"(8,4,32,\\frac{1}{4},25,(1,2,3,3,4,6,4,6,7,8))",
+        "(8,4,32,\\frac{1}{4},25,(1,2,3,3,4,6,4,6,7,8))","(5,5,25,\\frac{1}{5},13,(1,1,2,2,2,3,3,3,5,5))",
+        "(4,12,\\frac{1}{4},1,(2))","\\varnothing",NULL,"(2,4,8,\\frac{1}{4},0,(1))","\\varnothing","(5,4,20,\\frac{1}{4},0,(1,3))",
+        "(4,4,16,\\frac{1}{4},2,(1,2,4))","(4,7,28,\\frac{1}{7},2,(1,2,4))","true",NULL,NULL,"!unsupported","!stage width",
+        "true","true","16","\\frac{1}{2}"};
+    return hardware_value_block("tests/hardware_architecture/hardware_registered_components.tex",values,sizeof values/sizeof *values,
+        "clocked launch, entire component latency, registered outputs, optimal external registers, false timing and width limits certified");
+}
+
+/* Il periodo imposto resta quello specificato anche quando il circuito
+ * avrebbe margine. Due configurazioni ottime per latenza ritardano Y diversamente. */
+static int test_hardware_clock_pipelines(void) {
+    static const char *const values[]={"(3,9,27,\\frac{1}{9},7,(1,1,2,2,2,2,2,2,3))","true",NULL,"\\varnothing",NULL,
+        "(4,7,28,\\frac{1}{7},11,(1,2,2,2,2,3,3,3,4))","true","true",NULL,NULL,"(1,0,0,\\bot,1,())","\\varnothing",
+        "(1,8,8,\\frac{1}{8},1,(1,1))","(2,7,14,\\frac{1}{7},2,(1,2))","\\frac{1}{3}","true",NULL};
+    return hardware_value_block("tests/hardware_architecture/hardware_clock_pipelines.tex",values,sizeof values/sizeof *values,
+        "given clocks, least permitted depth, input alignment, impossibility, and a nonideal register cycle certified");
+}
+
+/* Lasciare libera la profondità rende il limite sui registri valido
+ * per ogni numero di contorni. I casi costanti ammettono pareggi lontani. */
+static int test_hardware_free_pipeline_cuts(void) {
+    static const char *const values[]={"(3,60,180,\\frac{1}{60},10,(1,1,2,1,1,2,2,3,3))","true",
+        "(4,6,24,\\frac{1}{6},19,(1,2,3,2,3,4))","true","(3,7,21,\\frac{1}{7},9,(1,1,2,1,2,3,2,3,3,3))","true",NULL,"true",NULL,
+        "(1,0,0,\\bot,1,())","(1,0,0,\\bot,1,(1))","(2,4,8,\\frac{1}{4},2,(1,2))","(2,7,14,\\frac{1}{7},3,(1,2))","true"};
+    return hardware_value_block("tests/hardware_architecture/hardware_free_pipeline_cuts.tex",values,sizeof values/sizeof *values,
+        "clock and register bounds quantified over all positive depths, tied alternative depths and false placements certified");
+}
+
+/* I due pin dello stesso componente commutano insieme ma possono
+ * richiedere registri diversi. I tre sommatori ricevono costanti locali. */
+static int test_hardware_pipeline_ports(void) {
+    static const char *const values[]={"(5,20,\\frac{1}{5},10,(1,1,1,1,2,2,2,2,3,3))",
+        "(3,15,\\frac{1}{3},18,(1,1,2,2,3,4,3,4,5,5))","true","(180,180,\\frac{1}{180},1,(1,1,1,1,1,1,1,1,1))",
+        "(120,240,\\frac{1}{120},4,(1,1,2,1,1,2,1,2,2))","(60,180,\\frac{1}{60},10,(1,1,2,1,1,2,2,3,3))","true",
+        "(24,24,\\frac{1}{24},3,(1,1,1,1,1,1))","(12,36,\\frac{1}{12},12,(1,1,2,1,2,2))","(6,24,\\frac{1}{6},19,(1,2,3,2,3,4))","true",
+        "(22,22,\\frac{1}{22},1,(1,1,1,1,1,1,1,1,1))","(11,22,\\frac{1}{11},5,(1,1,2,1,1,2,2,2,2))",
+        "(8,24,\\frac{1}{8},8,(1,2,2,1,2,2,2,2,3))","(7,28,\\frac{1}{7},11,(1,2,2,2,2,3,3,3,4))",
+        "(7,35,\\frac{1}{7},12,(1,2,2,2,2,3,3,3,4))","(3,6,\\frac{1}{3},4,(1,2,2))","(3,6,\\frac{1}{3},3,(1,2,2))",NULL,
+        "!unsupported","!unsupported","!unsupported"};
+    return hardware_value_block("tests/hardware_architecture/hardware_pipeline_ports.tex",values,sizeof values/sizeof *values,
+        "distinct output ports, shared wires, adder carries, reversed geometric directions and fixed-depth timing certified");
+}
+
+/* I primi quattro circuiti hanno gli stessi segnali ma profondità diverse.
+ * Le configurazioni scritte dall'autore verificano anche le soluzioni a pari costo. */
+static int test_hardware_pipeline_cuts(void) {
+    static const char *const values[]={"(12,12,\\frac{1}{12},1,(1,1,1,1,1,1,1))","(6,12,\\frac{1}{6},3,(1,1,1,2,1,2,2))",
+        "(6,18,\\frac{1}{6},4,(2,2,2,3,2,3,3))","(4,16,\\frac{1}{4},7,(1,1,2,3,2,4,4))","true","true","true",NULL,NULL,
+        "(0,0,\\bot,3,())","(0,0,\\bot,1,(1))","(4,8,\\frac{1}{4},2,(1,2))","(3,6,\\frac{1}{3},3,(1,2,2))",
+        "(3,9,\\frac{1}{3},4,(2,3,3))","!unsupported","!unsupported","!unsupported","!unsupported","!time width","!arithmetic width",NULL,NULL};
+    return hardware_value_block("tests/hardware_architecture/hardware_pipeline_cuts.tex",values,sizeof values/sizeof *values,
+        "clock and register optima, alternative placements, signal sharing, genuine counterexamples and arithmetic boundaries certified");
+}
+
+/* Le due tabelle parziali identificano i codici con i dati noti e i
+ * vincoli del diagramma; le due matrici rendono ogni riga osservabile. */
+static int test_hardware_partial_fsm_tables(void) {
+    static const char *const values[]={"true","u = 3","r = 1","y = 1",
+        "\\begin{pmatrix} 0 \\\\ 2 \\\\ 1 \\\\ 2 \\\\ 3 \\\\ 0 \\\\ 1 \\\\ 0 \\end{pmatrix}",
+        "\\begin{pmatrix} 0 \\\\ 0 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 0 \\\\ 0 \\end{pmatrix}","true","s = 1","w = 3",
+        "\\begin{pmatrix} 0 \\\\ 2 \\\\ 0 \\\\ 2 \\\\ 3 \\\\ 3 \\\\ 1 \\\\ 3 \\end{pmatrix}",
+        "\\begin{pmatrix} 1 \\\\ 1 \\\\ 1 \\\\ 1 \\\\ 0 \\\\ 0 \\\\ 0 \\\\ 0 \\end{pmatrix}",NULL,NULL};
+    return hardware_value_block("tests/hardware_architecture/hardware_partial_fsm_tables.tex",values,sizeof values/sizeof *values,
+        "given diagram and table constraints force both labelings and every successor and output row");
+}
+
+/* Le coppie non equivalenti hanno parole che distinguono le uscite. Le
+ * matrici ritrovano indipendentemente tutti gli stati compatibili con 000. */
+static int test_hardware_moore_partitions(void) {
+    static const char *const values[]={"((1,3),(2),(4,5))","true","true",NULL,"((1),(2),(3,4))","true",NULL,
+        "((1),(2),(3),(4),(5))",NULL,NULL,"((1,3),(2))","()","((1))","!unsupported","!unsupported","!unsupported"};
+    return hardware_value_block("tests/hardware_architecture/hardware_moore_partitions.tex",values,sizeof values/sizeof *values,
+        "complete observational classes, nonempty distinguishing words, empty machines, alphabets and malformed transitions checked");
+}
+static int test_hardware_fsm_transitions(void) {
+    static const char *const values[]={NULL,"true",NULL,"8","3","0","4","0","4","2","6","3","7","64","true",
+        "\\begin{pmatrix} 0 \\\\ 1 \\\\ 0 \\\\ 0 \\\\ 0 \\end{pmatrix}",NULL,
+        "\\begin{pmatrix} 2 \\\\ 5 \\end{pmatrix}","\\begin{pmatrix} 4 \\\\ 3 \\end{pmatrix}","\\begin{pmatrix} 0 \\\\ 1 \\end{pmatrix}",NULL};
+    return hardware_value_block("tests/hardware_architecture/hardware_fsm_transitions.tex",values,sizeof values/sizeof *values,
+        "three FSM formation checks, ROM geometry, eight clocked transitions, predecessor states and encoded outputs verified");
+}
+
+/* I due percorsi del dato associativo dipendono da segnali diversi:
+ * la parola e l'abilitazione del driver. Il tempo è il massimo dei due. */
+static int test_hardware_cache_critical_paths(void) {
+    static const char *const values[]={"3400","t = 3400 + \\frac{200\\ln 17}{\\ln 2}","5000","4000","2500","2000","1500","1000",
+        "3000","t = 3400 + \\frac{200\\ln 19}{\\ln 2}","5000","4400","2500","2000","3000","1000","12400",
+        "t = 12300 + \\frac{200\\ln 17}{\\ln 2}","13500","t = 13300 + \\frac{200\\ln 19}{\\ln 2}","t = 16300 + \\frac{200\\ln 19}{\\ln 2}",
+        "2","3","13117","17149","14149","\\frac{206}{13}","\\frac{175}{13}","true","\\frac{226}{13}","\\frac{199}{13}",NULL,NULL};
+    return hardware_value_block("tests/hardware_architecture/hardware_cache_critical_paths.tex",values,sizeof values/sizeof *values,
+        "both MIT cache delay tables, critical paths, clock counts and two explicit miss-latency conventions certified");
+}
+
+/* I transistor delle due librerie sono dati; il costo include anche i
+ * transistor con ingresso costante. Le vie equivalenti a pari costo restano. */
+static int test_hardware_switch_catalogs(void) {
+    static const char *const values[]={"(3,(3))","\\varnothing","(3,(2))","(6,(6))","(3,(5))","(3,(5))",
+        "(3,(2))","\\varnothing","(5,(7))","(3,(3))","true",NULL,NULL,"true","(2,(2,3))",NULL,"true","true",
+        "(0,(1))","\\varnothing","(1,(1))","\\varnothing","\\varnothing","!unsupported","!64-row Boolean width"};
+    return hardware_value_block("tests/hardware_architecture/hardware_switch_catalogs.tex",values,sizeof values/sizeof *values,
+        "ten CMOS catalog selections, excluded expensive alternatives, all ties, constants and empty cases verified");
+}
+
+/* Le porte diventano polinomi sui bit. Ciascun filo del sottrattore è
+ * risolto contemporaneamente per entrambi i valori del prestito entrante. */
+static int test_hardware_combinational_rows(void) {
+    static const char *const values[]={"0","0","1","0","0","1","1","0","j = 2","j = 1","j = 0","j = 2","4",NULL,NULL,NULL};
+    return hardware_value_block("tests/hardware_architecture/hardware_combinational_rows.tex",values,sizeof values/sizeof *values,
+        "mux truth table, four borrow connections, SOP population and concrete mutations verified");
+}
+
+/* Il numero di prodotti minimo nel caso peggiore ammette una costruzione e
+ * un testimone per tutte le arità, anche quelle oltre gli interi di macchina. */
+static int test_hardware_sop_capacity(void) {
+    static const char *const values[]={"1","1","2","4","true",NULL,NULL,NULL,"true","8","9223372036854775808",
+        "170141183460469231731687303715884105728","true",NULL,"!text capacity","!unsupported"};
+    return hardware_value_block("tests/hardware_architecture/hardware_sop_capacity.tex",values,sizeof values/sizeof *values,
+        "worst-case minimal SOP costs, tight and false bounds, nullary and large arities verified");
+}
+
+/* Le due parole richieste dal foglio attraversano rispettivamente un miss e
+ * un hit nella seconda via; le celle mancanti sono sconosciute solo se lette. */
+static int test_hardware_cache_words(void) {
+    static const char *const values[]={"\\bot","3690987520","true","true",NULL,NULL,"19","!unsupported","!unsupported",
+        "!unsupported","!unsupported","!the selected valid cache word is unspecified","6"};
+    return hardware_value_block("tests/hardware_architecture/hardware_cache_words.tex",values,sizeof values/sizeof *values,
+        "snapshot misses, data words, address alignment, partial content and inconsistent images checked");
+}
+
+/* L'invariante della linea si stabilisce, si conserva dopo un evento e si
+ * osserva sul bit sporco; ogni aggiornamento mutato ha un'esecuzione falsa. */
+static int hardware_checked_programs(const char *file,int valid_count,int total,const char *label) {
+    char *data=read_domain_file(file);
+    if (!data) return 1;
+    const char *at=data,*item,*end;
+    int seen=0,passed=1;
+    while (next_item(&at,&item,&end)) {
+        CsVerdict v=cs_decide_item(item,end);
+        if (seen<valid_count) {
+            passed=passed && v.outcome==PROVED && v.certified==v.conditions && cs_whole_checked()==1 &&
+                cs_whole.text && checker_answer(cs_whole.text)==CK_ACCEPTED;
+        } else {
+            char formula[4096];
+            passed=passed && v.outcome==REFUTED && v.input && item_displayed_formula(item,end,formula,sizeof formula) && cs_replay(formula,v.input)==1;
+        }
+        seen++;
+    }
+    free(data);
+    return check_result(passed && seen==total,label)?0:1;
+}
+
+static int test_hardware_cache_dirty_history(void) {
+    return hardware_checked_programs("tests/hardware_architecture/hardware_cache_dirty_history.tex",3,5,
+        "dirty-bit history proved from initialization and transitions with two replayed failing mutations");
+}
+
+/* L'invariante conta i fronti trascorsi come otto blocchi per quoziente
+ * più il residuo. Il falso incremento di due rompe il contratto dopo otto fronti. */
+static int test_hardware_toggle_counter(void) {
+    return hardware_checked_programs("tests/hardware_architecture/hardware_toggle_counter.tex",1,2,
+        "toggle occurrence count proved for arbitrarily many clock edges and wrong count refuted by a replayed execution");
+}
+
+/* Le tabelle del MIT sono scritte per via fisica; anche un hit che non
+ * modifica il contenuto occupa la propria riga nella storia. */
+static int test_hardware_cache_way_tables(void) {
+    static const char *const values[]={
+        "((0,1,0,17),(0,3,0,19),(0,0,0,32),(0,2,0,26),(0,0,0,16),(0,6,0,54),(0,0,0,32),(1,1,0,17),(1,2,0,26),(0,7,0,23),(0,0,0,48),(0,0,0,32),(1,3,0,19))",
+        "true",
+        "((0,1,0,17),(0,1,1,19),(0,0,0,32),(0,0,1,26),(0,0,2,16),(0,0,3,54),(1,0,0,32),(1,1,0,17),(1,0,1,26),(0,1,2,23),(0,0,2,48),(1,0,0,32),(1,1,1,19))",
+        "true",
+        "((0,1,0,17),(0,1,1,19),(0,0,0,32),(0,0,1,26),(0,0,2,16),(0,0,3,54),(1,0,0,32),(1,1,0,17),(1,0,1,26),(0,1,2,23),(0,0,0,48),(0,0,1,32),(1,1,1,19))",
+        "true",
+        NULL,
+        NULL,
+        NULL,
+        "()",
+        "true",
+        "(0,0,13,9,0,0,0,\\frac{4}{13})",
+        "(0,0,13,10,0,0,0,\\frac{3}{13})",
+        "(0,0,13,8,0,0,0,\\frac{5}{13})",
+    };
+    return hardware_value_block("tests/hardware_architecture/hardware_cache_way_tables.tex",values,sizeof values/sizeof *values,
+        "all three MIT state tables, hit and miss counts, changed replacement policy and omitted row verified");
+}
+
+/* I tre risultati del libro non hanno bisogno di una particolare scelta
+ * fra minimi a pari costo. I casi falsi distinguono una riga sbagliata,
+ * un termine di troppo e un solo letterale di troppo. */
+static int test_hardware_boolean_covers(void) {
+    static const Outcome outcomes[]={
+        SOLVED,SOLVED,SOLVED,PROVED,REFUTED,REFUTED,SOLVED,SOLVED,SOLVED,
+        PROVED,PROVED,REFUTED,SOLVED,PROVED,UNSUPPORTED,UNSUPPORTED
+    };
+    static const char *const notes[]={"3 terms and 6 literals improves","input row 1","2 terms and 3 literals improves"};
+    char *data=read_domain_file("tests/hardware_architecture/hardware_boolean_covers.tex");
+    if (!data) return 1;
+    engine_init();
+    const char *at=data,*item,*end;
+    size_t i=0,negative=0;
+    int passed=1;
+    while (next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int valid=i<sizeof outcomes/sizeof *outcomes && v.outcome==outcomes[i];
+        if (valid && v.outcome==UNSUPPORTED) valid=!v.certificate;
+        else if (valid) valid=v.certificate && checker_answer(v.certificate)==CK_ACCEPTED;
+        if (valid && v.outcome==REFUTED) valid=v.note && negative<sizeof notes/sizeof *notes && strstr(v.note,notes[negative++]);
+        if (valid && (i==7 || i==8 || i==12)) valid=v.detail && !strcmp(v.detail,i==8?"1":"0");
+        if (!valid) {printf("Boolean cover item %zu: ",i+1);verdict_print(stdout,&v);putchar('\n');passed=0;}
+        i++;
+    }
+    free(data);
+    return check_result(passed && i==sizeof outcomes/sizeof *outcomes && negative==3,
+        "minimum Boolean covers, tied optima, false variants, partial tables and constants")?0:1;
+}
+
+
+/* I casi con più ingressi sconosciuti distinguono la lenienza su
+ * ogni faccia dal solo controllo degli spigoli della tabella. */
+static int test_hardware_lenient_circuits(void) {
+    static const Outcome outcomes[]={SOLVED,SOLVED,REFUTED,PROVED,PROVED,REFUTED,REFUTED,PROVED,REFUTED,PROVED,UNSUPPORTED};
+    static const char *const witnesses[]={"partial input 0X1","input row 1","partial input 1XX","partial input X"};
+    char *data=read_domain_file("tests/hardware_architecture/hardware_lenient_circuits.tex");
+    if (!data) return 1;
+    engine_init();
+    const char *at=data,*item,*end;
+    size_t i=0,negative=0;
+    int passed=1;
+    while (next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int valid=i<sizeof outcomes/sizeof *outcomes && v.outcome==outcomes[i];
+        if (valid && v.outcome==UNSUPPORTED) valid=!v.certificate;
+        else if (valid) valid=v.certificate && checker_answer(v.certificate)==CK_ACCEPTED;
+        if (valid && v.outcome==REFUTED) valid=v.note && negative<sizeof witnesses/sizeof *witnesses && strstr(v.note,witnesses[negative++]);
+        if (!valid) {printf("lenient circuit item %zu: ",i+1);verdict_print(stdout,&v);putchar('\n');passed=0;}
+        i++;
+    }
+    free(data);
+    return check_result(passed && i==sizeof outcomes/sizeof *outcomes && negative==4,
+        "lenient SOPs and concrete partial inputs checked against the MIT circuits")?0:1;
+}
+
+
+/* I due programmi Beta differiscono per geometria, ordine delle letture
+ * e stato iniziale. Si controllano anche scrittura, espulsione sporca,
+ * rotazione delle vie, finestra vuota e frazione non ridotta. */
+static int test_hardware_lru_traces(void) {
+    static const char *const output[]={
+        "(83,4,16,4,0,0,0,\\frac{91}{99})","(83,2,16,4,0,0,0,\\frac{31}{33})",NULL,NULL,NULL,NULL,
+        "(1,0,2,2,2,2,1,\\frac{1}{5})","(1,1,1,1,1,1,1,0)","(0,0,0,0,0,0,0,\\bot)","(1,1,1,1,1,0,1,\\frac{1}{3})",NULL,NULL
+    };
+    static const Outcome outcomes[]={SOLVED,SOLVED,PROVED,PROVED,REFUTED,REFUTED,SOLVED,SOLVED,SOLVED,SOLVED,UNSUPPORTED,UNSUPPORTED};
+    char *data=read_domain_file("tests/hardware_architecture/hardware_lru_traces.tex");
+    if (!data) return 1;
+    engine_init();
+    const char *at=data,*item,*end;
+    size_t i=0;
+    int passed=1;
+    while (next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int valid=i<sizeof outcomes/sizeof *outcomes && v.outcome==outcomes[i];
+        if (valid && output[i]) valid=v.detail && !strcmp(v.detail,output[i]);
+        if (valid && v.outcome==UNSUPPORTED) valid=!v.certificate;
+        else if (valid) valid=v.certificate && checker_answer(v.certificate)==CK_ACCEPTED;
+        if (valid && v.outcome==REFUTED) valid=v.note && strstr(v.note,i==4?"instruction misses is 4":"hit fraction is \\frac{31}{33}");
+        if (!valid) {printf("cache trace item %zu: ",i+1);verdict_print(stdout,&v);putchar('\n');passed=0;}
+        i++;
+    }
+    free(data);
+    return check_result(passed && i==sizeof outcomes/sizeof *outcomes,
+        "cold and stationary MIT cache metrics, writebacks, empty traces and wrong claims independently replayed")?0:1;
+}
+
+#endif
+
+
+/* =============================================================================
  * 32. SPAZI METRICI
  * ============================================================================
  *
@@ -35549,33 +38968,52 @@ static int test_function_study(void) {
           "\\end{enumerate}\n", input);
     if (fclose(input)) return 1;
 
-    engine_init();
-    figures_wanted = explanations_wanted = 1;
-    Document document;
-    Report report;
-    if (document_open(&document, path) || !prove_file(source, &report, NULL, &document, NULL) || document_close(&document)) return 1;
-    char *tex = read_file(path);
-    const char *const expected[] = {
-        "{1. Domain}", "{2. Symmetries}", "{3. Intersections with the axes}",
-        "{4. Positivity, negativity and zeros}", "x^2-1>0", "x^2-1<0", "x^2-1=0",
-        "{5. Limits and continuity}", "{6. Asymptotes}", "{7. First derivative}", "{8. Second derivative}",
-        "{9. Final graph}", "f(x)=x", "\\includegraphics", "{4. Positivity, negativity and zeros}",
-        "Positive factor", "1 - 2\\,x^{2}", "{8. Second derivative}", "-6\\,x + 4\\,x^{3}",
-        "{9. Final graph}", "Local minimum (green) at $x=-\\frac{\\sqrt{2}}{2}$",
-        "Local maximum (red) at $x=\\frac{\\sqrt{2}}{2}$", "Inflection point (orange) at $x=-\\frac{\\sqrt{6}}{2}$",
-        "Inflection point (orange) at $x=0$", "Inflection point (orange) at $x=\\frac{\\sqrt{6}}{2}$",
-        "{9. Final graph}", "f(x)=x^{4}", "{4. Positivity, negativity and zeros}",
-        "{9. Final graph}", "f(x)=\\sin", "\\includegraphics", "x=7", "let $T=e^{E^{2}}>0$",
-        "{4. Positivity, negativity and zeros}", "{9. Final graph}", "Plot not available", "\\end{document}"
-    };
-    int ok = tex && ordered(tex, expected, sizeof expected / sizeof *expected) && report.total == 20 && report.unsupported == 1;
-    /* Un altro esercizio nella sezione e uno zero senza cambio di segno
-     * non devono aggiungere punti alla curva o allo studio seguente. */
-    const char *last = tex ? strstr(tex, "f(x)=x^{4}") : NULL;
-    if (!last || strstr(last, "Inflection point (") || strstr(tex, "(green) at $x=47$")) ok = 0;
-    free(tex);
-    if (!ok) { fprintf(stderr, "Function study output failed\n"); return 1; }
-    puts("Function study order, independent curves and unsupported input passed");
+    /* La stessa curva deve restare associata alla risposta sia senza
+     * ricerca sia dopo un tentativo che importa lemmi ma non chiama
+     * metodi. La simmetria del primo studio fornisce il lemma; il secondo
+     * conserva una soluzione priva di certificato. */
+    const char configurations[] = {'A', 'D'};
+    int saved_configuration = cp_configuration, ok = 1;
+    for (size_t pass = 0; pass < sizeof configurations / sizeof *configurations; pass++) {
+        engine_init();
+        cp_configuration = configurations[pass];
+        figures_wanted = explanations_wanted = 1;
+        Document document;
+        Report report;
+        if (document_open(&document, path)) { ok = 0; break; }
+        int processed = prove_file(source, &report, NULL, &document, NULL);
+        const char *closed = document_close(&document);
+        if (!processed || closed) { ok = 0; break; }
+        char *tex = read_file(path);
+        const char *const expected[] = {
+            "{1. Domain}", "{2. Symmetries}", "{3. Intersections with the axes}",
+            "{4. Positivity, negativity and zeros}", "x^2-1>0", "x^2-1<0", "x^2-1=0",
+            "{5. Limits and continuity}", "{6. Asymptotes}", "{7. First derivative}", "{8. Second derivative}",
+            "{9. Final graph}", "f(x)=x", "\\includegraphics", "{4. Positivity, negativity and zeros}",
+            "Positive factor", "1 - 2\\,x^{2}", "{8. Second derivative}", "-6\\,x + 4\\,x^{3}",
+            "{9. Final graph}", "Local minimum (green) at $x=-\\frac{\\sqrt{2}}{2}$",
+            "Local maximum (red) at $x=\\frac{\\sqrt{2}}{2}$", "Inflection point (orange) at $x=-\\frac{\\sqrt{6}}{2}$",
+            "Inflection point (orange) at $x=0$", "Inflection point (orange) at $x=\\frac{\\sqrt{6}}{2}$",
+            "{9. Final graph}", "f(x)=x^{4}", "{4. Positivity, negativity and zeros}",
+            "{9. Final graph}", "f(x)=\\sin", "\\includegraphics", "x=7", "let $T=e^{E^{2}}>0$",
+            "{4. Positivity, negativity and zeros}", "{9. Final graph}", "Plot not available", "\\end{document}"
+        };
+        int valid = tex && ordered(tex, expected, sizeof expected / sizeof *expected) &&
+                    report.total == 20 && report.proved == 1 && report.certified == 1 &&
+                    report.solved == 18 && report.unsupported == 1 && !report.refuted && !report.not_proved;
+        /* Un altro esercizio nella sezione e uno zero senza cambio di segno
+         * non devono aggiungere punti alla curva o allo studio seguente. */
+        const char *last = tex ? strstr(tex, "f(x)=x^{4}") : NULL;
+        if (!last || strstr(last, "Inflection point (") || strstr(tex, "(green) at $x=47$")) valid = 0;
+        free(tex);
+        if (!valid) {
+            fprintf(stderr, "Function study output failed in configuration %c\n", configurations[pass]);
+            ok = 0;
+        }
+    }
+    cp_configuration = saved_configuration;
+    if (!ok) return 1;
+    puts("Function study order, independent curves and unsupported input passed in A and D");
     return 0;
 }
 
@@ -37278,25 +40716,32 @@ static int binomial_identities_budget(const char *path) {
     }
     unsigned long long saved = telescoping_work_limit;
     telescoping_work_limit = 1000;
-    Verdict verdict[2] = {prove_item(item, end),
-                          prove("\\forall n \\in \\mathbb{N}\\ \\left(\\sum_{k=0}^{n} \\binom{n}{k}^{2} = \\binom{2n}{n}\\right)", 'n', 0, 0)};
+    /* I messaggi pubblici appartengono all'ultimo rifiuto: ogni copia va
+     * presa prima che la decisione seguente sostituisca quel deposito. */
+    Verdict verdict[2];
+    char *reasons[2];
+    verdict[0] = prove_item(item, end);
+    reasons[0] = cp_copy(nfd_display_reason(&verdict[0]));
+    verdict[1] = prove("\\forall n \\in \\mathbb{N}\\ \\left(\\sum_{k=0}^{n} \\binom{n}{k}^{2} = \\binom{2n}{n}\\right)", 'n', 0, 0);
+    reasons[1] = cp_copy(nfd_display_reason(&verdict[1]));
 
     /* Un prodotto con n nel termine non passa per la ricerca: il suo motivo
      * non è il budget, anche subito dopo una ricerca che l'ha finito. */
     Verdict product = prove("\\forall n \\in \\mathbb{N}\\ \\left(\\prod_{k=1}^{n} (n + k) = \\frac{(2n)!}{n!}\\right)", 'n', 0, 0);
+    const char *product_reason = nfd_display_reason(&product);
     telescoping_work_limit = saved;
     free(text);
     int passed = 1;
     for (int i = 0; i < 2; i++) {
-        if (verdict[i].outcome == NOT_PROVED && verdict[i].reason && strstr(verdict[i].reason, "the search did not finish within the budget")) continue;
-        printf("  with a small budget, statement %d: ", i + 1);
-        verdict_print(stdout, &verdict[i]);
-        printf("\n");
+        int stopped = verdict[i].outcome == NOT_PROVED && reasons[i] && strstr(reasons[i], "the search did not finish within the budget");
+        if (!stopped) printf("  with a small budget, statement %d: outcome=%d, reason=%s\n", i + 1, verdict[i].outcome, reasons[i] ? reasons[i] : "");
+        free(reasons[i]);
+        if (stopped) continue;
         passed = 0;
     }
     passed = check_result(passed, "with a budget too small for their relations, the sum of fifth powers and the sum of squares are NOT PROVED: "
                                   "the search did not finish within the budget");
-    passed = check_result(product.outcome != PROVED && !(product.reason && strstr(product.reason, "within the budget")),
+    passed = check_result(product.outcome != PROVED && !(product_reason && strstr(product_reason, "within the budget")),
                           "right after, a product with n in its term is not said to have run out of the budget") && passed;
 
     /* Lo stesso budget dato al programma con --telescoping-work: con 1000
@@ -38528,7 +41973,8 @@ static int test_index_identities(void) {
     long long budget = model_step_limit;
     model_step_limit = 10;
     v = prove("\\varepsilon_{ijk}\\varepsilon_{imn} = \\delta_{jm}\\delta_{kn} - \\delta_{jn}\\delta_{km}", 'n', 0, 0);
-    passed = check_result(v.outcome == NOT_PROVED && v.reason && strstr(v.reason, "budget"), "a count longer than the work budget ends as not proved") && passed;
+    const char *budget_reason = nfd_display_reason(&v);
+    passed = check_result(v.outcome == NOT_PROVED && budget_reason && strstr(budget_reason, "budget"), "a count longer than the work budget ends as not proved") && passed;
 
     /* Il motore finisce il conto e il verificatore no. Otto delta in cerchio:
      * il motore salta gli addendi nulli (ogni delta fissa l'indice che le
@@ -38538,7 +41984,8 @@ static int test_index_identities(void) {
      * conferma indipendente non c'è verdetto. */
     model_step_limit = 1000;
     v = prove("\\sum_{i=1}^{4} \\delta_{ij}\\delta_{jk}\\delta_{kl}\\delta_{lm}\\delta_{mn}\\delta_{np}\\delta_{pq}\\delta_{qi} = 4", 'n', 0, 0);
-    passed = check_result(v.outcome == NOT_PROVED && v.reason && strstr(v.reason, "cannot check the certificate") && !v.certificate,
+    budget_reason = nfd_display_reason(&v);
+    passed = check_result(v.outcome == NOT_PROVED && budget_reason && strstr(budget_reason, "cannot check the certificate") && !v.certificate,
                           "an identity the engine decides and the checker cannot recheck within its budget is not proved") && passed;
     model_step_limit = budget;
     v = prove("\\sum_{i=1}^{4} \\delta_{ij}\\delta_{jk}\\delta_{kl}\\delta_{lm}\\delta_{mn}\\delta_{np}\\delta_{pq}\\delta_{qi} = 4", 'n', 0, 0);
@@ -43387,6 +46834,15 @@ static int test_program_arrays(void) {
     check(cs_run_text(positive, "a = [1, 2]", final, sizeof final) == CS_RAN, "an assumption with a quantifier true at every element lets the run go on");
     check(cs_run_text(unbounded, "a = [1]", final, sizeof final) == CS_OUT_OF_STEPS, "a quantifier whose guard gives no bounds leaves the run without an answer");
 
+    static const char fractional_guard[] = "\\forall x\\in\\mathbb{F}\\ \\{\\mathbf{true}\\}\\ \\mathbf{skip}\\ "
+                                           "\\{\\forall k\\in\\mathbb{Z}\\ (0\\le k<x\\implies k=0)\\}";
+    static const char negative_guard[] = "\\forall x\\in\\mathbb{F}\\ \\{\\mathbf{true}\\}\\ \\mathbf{skip}\\ "
+                                         "\\{\\forall k\\in\\mathbb{Z}\\ (x<k\\le 0\\implies k=0)\\}";
+    check(cs_readable(fractional_guard) && cs_readable(negative_guard) &&
+          cs_replay(fractional_guard, "x = 3/2") && !cs_replay(fractional_guard, "x = 1") &&
+          cs_replay(negative_guard, "x = -3/2") && !cs_replay(negative_guard, "x = -1"),
+          "strict fractional guards include exactly the integers below and above each finite binary64 endpoint");
+
     /* Le condizioni di un aggiornamento. */
     int ok = cs_conditions_text(update, written, sizeof written);
     check(ok && !strcmp(written, update_conditions), "the verification conditions of an update are the expected ones");
@@ -43468,6 +46924,36 @@ static int test_program_array_books(void) {
  *   4. le triple vere dimostrate, quelle false smentite da un'esecuzione,
  *      le annotazioni sbagliate non dimostrate.
  */
+
+/* Le somme di multinsiemi conservano ogni ripetizione. La formula
+ * matematica è verificata sui conteggi e la tripla falsa si rigioca su
+ * array concreti. Le espressioni scalari miste devono fallire in lettura. */
+static int test_multiset_sums(void) {
+    engine_init();
+    int passed = multiset_count_block("tests/programs/multiset_sum_laws.tex", 1);
+    passed = multiset_count_block("tests/programs/multiset_range_laws.tex", 1) && passed;
+    passed = multiset_count_block("tests/programs/false_multiset_range_laws.tex", 0) && passed;
+    passed = multiset_count_block("tests/programs/multiset_equal_bounds.tex", 1) && passed;
+    passed = multiset_count_block("tests/programs/false_multiset_equal_bounds.tex", 0) && passed;
+    passed = multiset_count_block("tests/programs/false_multiset_sum_laws.tex", 0) && passed;
+    passed = program_check_block("tests/programs/multiset_sum_triples.tex", PROVED, NULL, 0,
+                                 "%d of %d multiset sums proved with checked conditions") && passed;
+    passed = program_check_block("tests/programs/false_multiset_sum_triples.tex", REFUTED, NULL, 0,
+                                 "%d of %d wrong multiset sums refuted by a checked execution") && passed;
+    const char *prefix = "\\forall a,b\\in\\mathbb{Z}^{*}\\ \\forall x\\in\\mathbb{Z}\\ ";
+    const char *bad[] = {
+        "[\\mathbf{true}]\\ x:=\\operatorname{mset}(a)+\\operatorname{mset}(b)\\ [\\mathbf{true}]",
+        "[0=2(\\operatorname{mset}(a)+\\operatorname{mset}(b))]\\ \\mathbf{skip}\\ [\\mathbf{true}]",
+        "[3+\\operatorname{mset}(a)=x=0]\\ \\mathbf{skip}\\ [\\mathbf{true}]",
+        "[\\operatorname{mset}(a)+\\operatorname{mset}(b)<\\operatorname{mset}(a)]\\ \\mathbf{skip}\\ [\\mathbf{true}]"
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+        char formula[400];
+        snprintf(formula, sizeof formula, "%s%s", prefix, bad[i]);
+        passed = check_result(!cs_readable(formula), "a multiset sum used as a scalar or in an order comparison is refused") && passed;
+    }
+    return !(check_result(!unjustified_steps, "all steps of the multiset sums passed their independent checks") && passed);
+}
 
 static int test_program_multisets(void) {
     static const struct {
@@ -43774,6 +47260,176 @@ static int test_program_case_tree_books(void) {
  * array aggiornato non dimostrate, con il motivo; Max-Sum (Zhang 9.6)
  * dimostrato.
  */
+
+/* Leino 13.15. L'oracolo enumera le terne e usa direttamente le tre
+ * distanze. Anche cambiando la terna di confronto e il suo intervallo,
+ * il risultato del programma deve avere il costo minimo e gli indici
+ * restituiti lo devono realizzare. */
+static int test_book_minimum_perimeter(void) {
+    static const struct { int size[3], values[3][4]; } sample[] = {
+        {{1,1,1}, {{4}, {4}, {4}}},
+        {{1,1,1}, {{-5}, {-1}, {3}}},
+        {{2,1,1}, {{0,1}, {1}, {1}}},
+        {{3,2,2}, {{-5,-2,7}, {-4,8}, {-1,9}}},
+        {{2,3,3}, {{-3,5}, {0,0,9}, {4,4,11}}},
+        {{4,2,2}, {{-9,-8,-3,1}, {2,3}, {6,7}}}
+    };
+    engine_init();
+    const char *path = "tests/programs/book_minimum_perimeter.tex";
+    int passed = program_check_block(path, PROVED, NULL, 0,
+                                     "%d of %d minimum-perimeter scans proved with checked conditions");
+    passed = program_check_block("tests/programs/false_book_minimum_perimeter.tex", REFUTED, NULL, 0,
+                                 "%d of %d incorrect perimeter claims refuted by a checked execution") && passed;
+    char *text = read_domain_file(path), executable[8192];
+    const char *position = text ? text : "", *item, *end;
+    int runs = next_item(&position, &item, &end) && item_displayed_formula(item, end, executable, sizeof executable);
+    for (size_t s = 0; runs && s < sizeof sample / sizeof *sample; s++) {
+        const int *size = sample[s].size;
+        const int (*v)[4] = sample[s].values;
+        char arrays[180] = "";
+        for (int a = 0; a < 3; a++) {
+            snprintf(arrays + strlen(arrays), sizeof arrays - strlen(arrays), "%s%c = [", a ? ", " : "", 'a' + a);
+            for (int i = 0; i < size[a]; i++)
+                snprintf(arrays + strlen(arrays), sizeof arrays - strlen(arrays), "%s%d", i ? ", " : "", v[a][i]);
+            strcat(arrays, "]");
+        }
+        int best = INT_MAX;
+        for (int i = 0; i < size[0]; i++) for (int j = 0; j < size[1]; j++) for (int k = 0; k < size[2]; k++) {
+            int cost = abs(v[0][i] - v[1][j]) + abs(v[1][j] - v[2][k]) + abs(v[2][k] - v[0][i]);
+            if (cost < best) best = cost;
+        }
+        for (int p = 0; runs && p < size[0]; p++) for (int q = 0; runs && q < size[1]; q++) for (int r = 0; runs && r < size[2]; r++) {
+            const int target[] = {v[0][p], v[1][q], v[2][r]};
+            int lo = target[0], hi = target[0];
+            for (int a = 1; a < 3; a++) {
+                if (target[a] < lo) lo = target[a];
+                if (target[a] > hi) hi = target[a];
+            }
+            char input[300], final[600];
+            snprintf(input, sizeof input, "%s, p = %d, q = %d, r = %d, S = %d, T = %d", arrays, p, q, r, lo, hi);
+            runs = cs_run_text(executable, input, final, sizeof final) == CS_RAN;
+            const char *field = strstr(final, "u = ");
+            int u, b, w, d;
+            runs = runs && field && sscanf(field, "u = %d, v = %d, w = %d, d = %d", &u, &b, &w, &d) == 4
+                   && 0 <= u && u < size[0] && 0 <= b && b < size[1] && 0 <= w && w < size[2] && d == best;
+            if (runs) runs = d == abs(v[0][u] - v[1][b]) + abs(v[1][b] - v[2][w]) + abs(v[2][w] - v[0][u]);
+            if (!runs) printf("  input %s, expected minimum %d, final state %s\n", input, best, final);
+        }
+    }
+    free(text);
+    passed = check_result(runs, "all choices of comparison witnesses agree with exhaustive three-array minima") && passed;
+    return !(check_result(!unjustified_steps, "all steps of the perimeter proof passed their independent checks") && passed);
+}
+
+/* Oracolo del merge sui tre valori -1, 0 e 1: si scrive ciascun valore
+ * tante volte quanto dice il suo conteggio, senza usare i cursori del
+ * programma. Le stringhe dei campioni hanno al più quattro elementi. */
+static void program_counted_array(const int *count, char *out, size_t size) {
+    size_t written = (size_t)snprintf(out, size, "[");
+    for (int v = 0; v < 3; v++)
+        for (int k = 0; k < count[v]; k++)
+            written += (size_t)snprintf(out + written, size - written, "%s%d", written > 1 ? ", " : "", v - 1);
+    snprintf(out + written, size - written, "]");
+}
+
+static int test_book_merge_fresh_array(void) {
+    engine_init();
+    const char *path = "tests/programs/book_merge_fresh_array.tex";
+    int passed = program_check_block(path, PROVED, NULL, 0, "%d of %d fresh sorted merge methods and callers proved");
+    passed = program_check_block("tests/programs/false_book_merge_fresh_array.tex", REFUTED, NULL, 0,
+                                 "%d of %d wrong merges refuted by a checked execution") && passed;
+    char *text = read_domain_file(path), executable[8192];
+    const char *position = text ? text : "", *item, *end;
+    int runs = next_item(&position, &item, &end) && item_displayed_formula(item, end, executable, sizeof executable);
+    static const int samples[][3] = {{0,0,0},{1,0,0},{0,1,0},{0,0,1},{2,0,0},{0,2,0},{0,0,2},{1,1,0},{1,0,1},{0,1,1}};
+    for (size_t a = 0; runs && a < sizeof samples / sizeof *samples; a++) {
+        for (size_t b = 0; runs && b < sizeof samples / sizeof *samples; b++) {
+            int total[3];
+            char left[40], right[40], merged[40];
+            for (int i = 0; i < 3; i++) total[i] = samples[a][i] + samples[b][i];
+            program_counted_array(samples[a], left, sizeof left);
+            program_counted_array(samples[b], right, sizeof right);
+            program_counted_array(total, merged, sizeof merged);
+            for (int same = 0; runs && same <= (a == b); same++) {
+                char input[160], expected[160], final[300];
+                snprintf(input, sizeof input, "s = %s, t = %s, r = s", left, same ? "s" : right);
+                snprintf(expected, sizeof expected, "s = %s, t = %s, r = %s", left, same ? "s" : right, merged);
+                runs = cs_run_text(executable, input, final, sizeof final) == CS_RAN && !strcmp(final, expected);
+                if (!runs) printf("  input %s, expected %s, observed %s\n", input, expected, final);
+            }
+        }
+    }
+    free(text);
+    passed = check_result(runs, "all 110 signed merges preserve both inputs and return the exact counts in a fresh result") && passed;
+    return !(check_result(!unjustified_steps, "all steps of the merge proof passed their independent checks") && passed);
+}
+
+/* Leino 13.13. La molteplicità nell'intersezione è il minimo dei due
+ * conteggi. Lo stesso lemma vale con l'array che avanza a sinistra o a
+ * destra; gli esempi falsi controllano che l'ipotesi di assenza serva. */
+static int test_book_intersection_advance(void) {
+    engine_init();
+    int passed = program_check_block("tests/programs/book_intersection_advance.tex", PROVED, NULL, 0,
+                                     "%d of %d symmetric multiset intersection lemmas proved with checked conditions");
+    passed = program_check_block("tests/programs/false_book_intersection_advance.tex", REFUTED, NULL, 0,
+                                 "%d of %d wrong intersection claims refuted by a checked execution") && passed;
+    return !(check_result(!unjustified_steps, "all steps of the intersection proof passed their independent checks") && passed);
+}
+
+/* Leino 13.16. Due somme di prefissi danno il conteggio dell'intervallo
+ * per la ricorrenza originale; due etichette diverse non possono contare
+ * la stessa posizione. Il quarto lemma controlla il trasporto attraverso
+ * una ricodifica dei valori che conserva il test di uguaglianza. */
+static int test_book_count_lemmas(void) {
+    engine_init();
+    int passed = program_check_block("tests/programs/book_count_lemmas.tex", PROVED, NULL, 0,
+                                     "%d of %d interval-count and relabeling lemmas proved with checked conditions");
+    passed = program_check_block("tests/programs/false_book_count_lemmas.tex", REFUTED, NULL, 0,
+                                 "%d of %d wrong interval-count claims refuted by a checked execution") && passed;
+    return !(check_result(!unjustified_steps, "all steps of the count identities passed their independent checks") && passed);
+}
+
+/* Leino 13.17. Per il massimo si confrontano tutte le sottosequenze
+ * contigue, indipendentemente dal calcolo dei suffissi usato dal metodo.
+ * Si controlla anche il tratto del testimone restituito. */
+static int test_book_plateau(void) {
+    engine_init();
+    const char *path = "tests/programs/book_plateau.tex";
+    int passed = program_check_block(path, PROVED, NULL, 0,
+                                     "%d of %d plateau specifications and implementations proved with checked conditions");
+    passed = program_check_block("tests/programs/false_book_plateau.tex", REFUTED, NULL, 0,
+                                 "%d of %d incorrect plateau claims refuted by a checked execution") && passed;
+    char *text = read_domain_file(path), executable[8192];
+    const char *position = text ? text : "", *item, *end;
+    const char call[] = ";\\ [\\mathbf{true}]\\ d,w:=\\operatorname{Longest}(a)\\ [\\mathbf{true}]";
+    int runs = next_item(&position, &item, &end) && item_displayed_formula(item, end, executable, sizeof executable)
+               && strlen(executable) + sizeof call <= sizeof executable;
+    if (runs) strcat(executable, call);
+    for (int n = 0; runs && n <= 4; n++) {
+        for (int bits = 0; runs && bits < (1 << n); bits++) {
+            int values[4], longest = 0;
+            char state[80] = "a = [", final[180];
+            for (int i = 0; i < n; i++) {
+                values[i] = bits & (1 << i) ? 7 : -3;
+                snprintf(state + strlen(state), sizeof state - strlen(state), "%s%d", i ? ", " : "", values[i]);
+            }
+            strcat(state, "]");
+            for (int lo = 0; lo < n; lo++)
+                for (int hi = lo; hi < n && values[hi] == values[lo]; hi++)
+                    if (hi + 1 - lo > longest) longest = hi + 1 - lo;
+            runs = cs_run_text(executable, state, final, sizeof final) == CS_RAN;
+            const char *length = strstr(final, "d = "), *endpoint = strstr(final, "w = ");
+            int d, w;
+            runs = runs && length && endpoint && sscanf(length, "d = %d", &d) == 1 && sscanf(endpoint, "w = %d", &w) == 1
+                   && d == longest && d <= w && w <= n;
+            for (int i = runs ? w - d : 0; runs && i < w; i++) runs = values[i] == values[w - 1];
+            if (!runs) printf("  input %s, expected length %d, final state %s\n", state, longest, final);
+        }
+    }
+    free(text);
+    passed = check_result(runs, "the computed maximum and its witness agree with all intervals on 31 signed sequences") && passed;
+    return !(check_result(!unjustified_steps, "all steps of the plateau proof passed their independent checks") && passed);
+}
 
 static int test_program_array_functions(void) {
     static const char *const reasons[] = {"is not proved", "a function on an array that the program has changed"};
@@ -44325,6 +47981,44 @@ static int test_program_update_postconditions(void) {
  * che solo un albero senza casi chiude (18p-183e di main.c, 83e di
  * checker.c, dal 10 dicembre 2026).
  */
+/* I due versi della postcondizione contengono il quoziente originale
+ * e il valore precedente scelto come testimone. Un estremo raggiungibile
+ * tolto dalla risposta deve avere un'esecuzione che lo raggiunge. */
+static int test_program_quotient_postconditions(void) {
+    const char *answers[]={"0 \\le x","-3 \\le x \\le 1","-1 \\le x \\le 3","-2 \\le x \\le 2",
+        "y \\le 2x + 1","\\mathbf{true}","x = -3","0 \\le x - y \\le 2","\\mathbf{false}","-2 \\le x \\le 1"};
+    engine_init();
+    int passed=program_check_block("tests/programs/quotient_postcondition_requests.tex",SOLVED,answers,10,
+        "%d of %d quotient postconditions solved with original equivalence certificates");
+    passed=program_check_block("tests/programs/quotient_postcondition_triples.tex",PROVED,NULL,0,
+        "%d of %d quotient bounds proved with checked conditions") && passed;
+    passed=program_check_block("tests/programs/false_quotient_postcondition_triples.tex",REFUTED,NULL,0,
+        "%d of %d false quotient bounds refuted by a checked run") && passed;
+    return check_result(!unjustified_steps,"quotient projection preserves the original arithmetic conditions") && passed?0:1;
+}
+
+/* La lunghezza vecchia può essere qualsiasi intero non negativo,
+ * incluso zero. Le richieste e le triple verificano la proiezione anche
+ * quando il valore assegnato conserva proprio quella lunghezza. */
+static int test_program_old_array_lengths(void) {
+    static const char *const answers[] = {
+        "0 \\le x \\land \\operatorname{len}(t) = 1 \\land t[0] = 5",
+        "\\operatorname{len}(t) = 1 \\land 2 \\le t[0]", "\\operatorname{len}(t) = 1 \\land t[0] = 1", "\\mathbf{false}",
+        "\\operatorname{len}(t) = 1 \\land 0 \\le t[0]", "0 \\le x \\land \\operatorname{len}(t) = 0",
+        "x = t[0] \\land x + 1 = t[1] \\land 0 \\le x \\land \\operatorname{len}(t) = 2",
+        "0 \\le x \\land \\operatorname{len}(t) = 1 \\land t[0] = 1",
+        "\\operatorname{len}(t) = 1 \\land t[0] = 5", "0 \\le x - 2(t[0]) \\le 1 \\land 0 \\le x \\land \\operatorname{len}(t) = 1"
+    };
+    engine_init();
+    int passed = program_check_block("tests/programs/old_length_requests.tex", SOLVED, answers, 10,
+                                     "%d of %d preceding-length postconditions solved with checked equivalences");
+    passed = program_check_block("tests/programs/old_length_triples.tex", PROVED, NULL, 0,
+                                 "%d of %d preceding-length triples proved with checked conditions") && passed;
+    passed = program_check_block("tests/programs/false_old_length_triples.tex", REFUTED, NULL, 0,
+                                 "%d of %d false preceding-length claims refuted by a checked run") && passed;
+    return !(check_result(!unjustified_steps, "preceding-length projections pass the independent checks") && passed);
+}
+
 static int test_program_new_postconditions(void) {
     static const char *const answers[] = {
         "x = 3 \\land \\operatorname{len}(t) = 2 \\land t[0] = 3 \\land t[1] = 2",
@@ -44858,6 +48552,7 @@ static int test_program_core_rules(void) {
 
 static int test_program_records(void) {
     static const char *const unreadable[] = {
+        "\\forall p \\in \\langle x \\colon \\mathbb{Z} \\rangle\\ [\\mathbf{true}]\\ a:=1\\ [p.x=1]",
         "\\forall p \\in \\langle x \\colon \\mathbb{Z} \\rangle\\ [\\mathbf{true}]\\ p.z := 1\\ [\\mathbf{true}]",
         "\\forall p \\in \\langle x \\colon \\mathbb{Z} \\rangle\\ \\forall q \\in \\langle y \\colon \\mathbb{Z} \\rangle\\ [\\mathbf{true}]\\ p := q\\ [\\mathbf{true}]",
         "\\forall p, q \\in \\langle x \\colon \\mathbb{Z} \\rangle\\ [p < q]\\ \\mathbf{skip}\\ [\\mathbf{true}]",
@@ -44911,7 +48606,7 @@ static int test_program_records(void) {
  * lettura e la scrittura dei flussi, tradotte in assegnamenti di sequenze.
  * Il test:
  *
- *   1. la lettura: un tratto dentro un confronto, un ordine tra sequenze e
+ *   1. la lettura: un tratto dentro un confronto, una sequenza confrontata con un numero e
  *      un flusso che non è un array non si leggono; la voce scritta di
  *      nuovo dà le stesse condizioni di verifica;
  *   2. le esecuzioni: un testo, una concatenazione, un tratto fuori, una
@@ -44924,10 +48619,38 @@ static int test_program_records(void) {
  *      mappe.
  */
 
+/* I due versi dell'ordine: le triple controllano le prove e i
+ * controesempi. Le esecuzioni su due array danno al quantificatore indici
+ * dopo il primo e testano le due direzioni di un prefisso proprio. */
+static int test_program_sequence_order(void) {
+    engine_init();
+    int passed = program_check_block("tests/programs/lexicographic_sequence_triples.tex", PROVED, NULL, 0,
+                                     "%d of %d lexicographic sequence triples proved with checked conditions");
+    passed = program_check_block("tests/programs/false_lexicographic_sequence_triples.tex", REFUTED, NULL, 0,
+                                 "%d of %d false lexicographic comparisons refuted by a checked run") && passed;
+    static const char *const states[] = {
+        "s = [], t = []", "s = [], t = [-1]", "s = [-1], t = []", "s = [4, -2, 5], t = [4, -2, 7]",
+        "s = [4, -2, 7], t = [4, -2, 5]", "s = [5, -2, 0], t = [5, -2]", "s = [1, 0, 0], t = [2]"
+    };
+    static const int comparison[] = {0, -1, 1, -1, 1, 1, -1};
+    static const char *const symbols[] = {"<", "\\le", ">", "\\ge"};
+    for (size_t r = 0; r < sizeof symbols / sizeof *symbols; r++) {
+        char formula[256];
+        snprintf(formula, sizeof formula, "\\forall s, t \\in \\mathbb{Z}^{*}\\ [\\mathbf{true}]\\ \\mathbf{assert}\\ s %s t\\ [\\mathbf{true}]", symbols[r]);
+        for (size_t i = 0; i < sizeof states / sizeof *states; i++) {
+            char final[128];
+            int c = comparison[i], holds = r == 0 ? c < 0 : r == 1 ? c <= 0 : r == 2 ? c > 0 : c >= 0;
+            check(cs_run_text(formula, states[i], final, sizeof final) == (holds ? CS_RAN : CS_FAILED),
+                  "the first unequal signed element or the shorter prefix decides the executable assertion");
+        }
+    }
+    return !(check_result(!failures && !unjustified_steps, "all dynamic sequence comparisons match their lexicographic order") && passed);
+}
+
 static int test_program_sequences(void) {
     static const char *const unreadable[] = {
         "\\forall s, t \\in \\mathbb{Z}^{*}\\ [\\operatorname{sub}(s, 0, 1) = t]\\ \\mathbf{skip}\\ [\\mathbf{true}]",
-        "\\forall s, t \\in \\mathbb{Z}^{*}\\ [s < t]\\ \\mathbf{skip}\\ [\\mathbf{true}]",
+        "\\forall s, t \\in \\mathbb{Z}^{*}\\ [s < 1]\\ \\mathbf{skip}\\ [\\mathbf{true}]",
         "\\forall x, y \\in \\mathbb{Z}\\ [\\mathbf{true}]\\ \\mathbf{read}\\ x\\ \\mathbf{from}\\ y\\ [\\mathbf{true}]",
     };
     static const char *const explanations[] = {"is not proved", "is not proved"};
@@ -44942,7 +48665,7 @@ static int test_program_sequences(void) {
     /* 1. La lettura. */
     int refused = 0;
     for (size_t k = 0; k < sizeof unreadable / sizeof *unreadable; k++) refused += cs_decide(unreadable[k]).outcome == UNSUPPORTED;
-    check(refused == (int)(sizeof unreadable / sizeof *unreadable), "a slice in a comparison, an order of sequences and a stream that is not an array are not read");
+    check(refused == (int)(sizeof unreadable / sizeof *unreadable), "a slice in a comparison, a sequence ordered against a scalar and a stream that is not an array are not read");
     check(cs_written_triple(stream, written, sizeof written) && strstr(written, "\\operatorname{sub}(i, 1, \\operatorname{len}(i))") &&
               cs_conditions_text(stream, before, sizeof before) && cs_conditions_text(written, after, sizeof after) && strcmp(before, after) == 0,
           "the translation of the streams is written back and reads back to the same verification conditions");
@@ -45206,6 +48929,214 @@ static int test_program_binary64(void) {
  *      i contratti troppo deboli non dimostrati.
  */
 
+/* La cornice è una condizione sullo heap iniziale, anche se il metodo
+ * cambia la struttura dei puntatori. I casi su Valid controllano
+ * separatamente l'implicazione e gli errori nelle due direzioni. */
+/* 24a.70a. I metodi con una cornice dinamica.
+ * La rappresentazione ha un insieme residuo arbitrario di oggetti. Alla
+ * prova simbolica del contratto si affianca il client del libro: osserva
+ * gli oggetti dopo tre chiamate e distingue i due macinini anche quando
+ * il riferimento destinazione conteneva già un valore non nullo. */
+/* Le operazioni sugli insiemi si osservano all'indice originale; un
+ * termine enumerato indefinito resta un errore anche dopo una coincidenza.
+ * Le guardie con un indice affine provano sia la divisione arrotondata
+ * per difetto sia l'inversione con un coefficiente negativo. */
+static int test_program_integer_sets(void) {
+    engine_init();
+    int passed = program_check_block("tests/programs/finite_integer_sets.tex", PROVED, NULL, 0,
+                                     "%d of %d finite-set membership conditions proved");
+    passed = program_check_block("tests/programs/false_finite_integer_sets.tex", REFUTED, NULL, 0,
+                                 "%d of %d wrong memberships refuted by a checked execution") && passed;
+    char final[128];
+    static const char eager[] = "\\forall a\\in\\mathbb{Z}^{*}\\ \\forall x\\in\\mathbb{Z}\\ [\\mathbf{true}]\\ \\mathbf{assert}\\ "
+                                "x\\in \\{x\\}\\cup \\{a[0]\\}\\ [\\mathbf{true}]";
+    static const char bounded[] = "\\forall a\\in\\mathbb{Z}^{*}\\ [\\mathbf{true}]\\ \\mathbf{assert}\\ \\forall z\\in\\mathbb{Z}\\ "
+                                  "(2z+1\\in \\operatorname{support}(a)\\implies z=0)\\ [\\mathbf{true}]";
+    static const char decreasing[] = "\\forall a\\in\\mathbb{Z}^{*}\\ [\\mathbf{true}]\\ \\mathbf{assert}\\ \\forall z\\in\\mathbb{Z}\\ "
+                                     "(1-2z\\in \\operatorname{support}(a)\\implies z=0)\\ [\\mathbf{true}]";
+    passed = check_result(cs_run_text(eager, "a = [], x = 1", final, sizeof final) == CS_FAILED &&
+                          cs_run_text(eager, "a = [2], x = 1", final, sizeof final) == CS_RAN,
+                          "every enumerated operand is evaluated before membership") && passed;
+    passed = check_result(cs_run_text(bounded, "a = [1, 1, 1, 0]", final, sizeof final) == CS_RAN &&
+                          cs_run_text(bounded, "a = [0, 0, 0, -2]", final, sizeof final) == CS_FAILED &&
+                          cs_run_text(decreasing, "a = [1, 1, 1, 0]", final, sizeof final) == CS_RAN &&
+                          cs_run_text(decreasing, "a = [0, 0, 0, -2]", final, sizeof final) == CS_FAILED,
+                          "both signs of an affine support index give the exact set of quantified inputs") && passed;
+    const char *bad[] = {
+        "\\forall x\\in\\mathbb{Z}\\ [x\\in \\operatorname{support}(x)]\\ \\mathbf{skip}\\ [x=x]",
+        "\\forall x\\in\\mathbb{F}\\ [x\\in \\{1\\}]\\ \\mathbf{skip}\\ [x=x]",
+        "\\forall x\\in\\mathbb{Z}\\ [x\\in \\{1,\\}]\\ \\mathbf{skip}\\ [x=x]",
+        "\\forall x\\in\\mathbb{Z}\\ [x\\in \\{1\\}\\cup ]\\ \\mathbf{skip}\\ [x=x]"
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++)
+        passed = check_result(!cs_readable(bad[i]), "ill-typed or incomplete finite sets are refused") && passed;
+    return !(check_result(!unjustified_steps, "every finite-set membership proof was checked") && passed);
+}
+
+/* Le rappresentazioni dei due costituenti possono avere elementi interni.
+ * Il terzo ingresso concreto installa il riferimento già presente: a
+ * parità di oggetto il suo insieme di rappresentazione deve coincidere. */
+/* Le due sequenze corrispondono ai due ricevitori creati dal client.
+ * Un oracolo sulle celle finali prova ogni terna di dati piccoli, inclusi
+ * valori uguali e negativi, senza usare il calcolo delle condizioni. */
+static int test_book_extensible_array(void) {
+    engine_init();
+    const char *path = "tests/programs/book_extensible_array.tex";
+    int passed = program_check_block(path, PROVED, NULL, 0,
+                                     "%d of %d extensible-array clients, interface proofs and frame lemmas proved");
+    passed = program_check_block("tests/programs/false_book_extensible_array.tex", REFUTED, NULL, 0,
+                                 "%d of %d wrong client observations or frame inferences refuted by a checked execution") && passed;
+    char *text = read_domain_file(path), source[12000], input[160], final[400], expected[60];
+    const char *position = text ? text : "", *item, *end;
+    int seen = 0, runs = 1;
+    while (seen < 2 && next_item(&position, &item, &end)) {
+        if (!item_displayed_formula(item, end, source, sizeof source)) { runs = 0; break; }
+        for (int x = -1; runs && x <= 1; x++)
+            for (int y = -1; runs && y <= 1; y++)
+                for (int m = -1; runs && m <= 1; m++) {
+                    snprintf(input, sizeof input, "x = %d, y = %d, m = %d", x, y, m);
+                    if (cs_run_text(source, input, final, sizeof final) != CS_RAN) { runs = 0; break; }
+                    if (seen) snprintf(expected, sizeof expected, "s = [%d], t = [%d]", m, y);
+                    else snprintf(expected, sizeof expected, "s = [%d, %d]", m, y);
+                    runs = strstr(final, expected) != NULL;
+                    if (!seen && runs) {
+                        snprintf(expected, sizeof expected, "j = %d", y);
+                        runs = strstr(final, expected) != NULL;
+                    }
+                    if (!runs) printf("  from %s the observed output was %s\n", input, final);
+                }
+        seen++;
+    }
+    free(text);
+    passed = check_result(runs && seen == 2, "54 concrete extensible-array clients return the expected elements and preserve the other receiver") && passed;
+    return !(check_result(!unjustified_steps, "all extensible-array conditions passed the independent checker") && passed);
+}
+
+/* Gli effetti sui contenuti e sulla lunghezza sono distinti; la
+ * sostituzione del chiamante usa il vecchio valore di ogni argomento. */
+static int test_program_resizable_sequences(void) {
+    engine_init();
+    int passed = program_check_block("tests/programs/resizable_sequences.tex", PROVED, NULL, 0,
+                                     "%d of %d growing and shrinking value-sequence methods proved");
+    passed = program_check_block("tests/programs/false_resizable_sequences.tex", REFUTED, NULL, 0,
+                                 "%d of %d incorrect post-call lengths or contents refuted by a checked execution") && passed;
+    passed = program_check_block("tests/programs/invalid_resizable_sequences.tex", UNSUPPORTED, NULL, 0,
+                                 "%d of %d undeclared or duplicated length effects refused") && passed;
+    char *text = read_domain_file("tests/programs/resizable_sequences.tex"), source[6144], written[8192];
+    const char *position = text ? text : "", *item, *end;
+    static char before[65536], after[65536];
+    int same = next_item(&position, &item, &end) && item_displayed_formula(item, end, source, sizeof source) &&
+               cs_written_triple(source, written, sizeof written) && strstr(written, "\\operatorname{old}(\\operatorname{len}(s))") &&
+               cs_conditions_text(source, before, sizeof before) && cs_conditions_text(written, after, sizeof after) && !strcmp(before, after);
+    free(text);
+    passed = check_result(same, "the previous length, permissions and verification conditions survive a source round trip") && passed;
+    return !(check_result(!unjustified_steps, "all mutable sequence-length conditions passed the independent checker") && passed);
+}
+
+static int test_book_nested_grinders(void) {
+    engine_init();
+    const char *path = "tests/programs/book_nested_grinders.tex";
+    int passed = program_check_block(path, PROVED, NULL, 0,
+                                     "%d of %d aggregate replacement, capture and release contracts proved");
+    passed = program_check_block("tests/programs/false_book_nested_grinders.tex", REFUTED, NULL, 0,
+                                 "%d of %d incorrect aggregate updates refuted by a checked execution") && passed;
+    static const char *const operations[] = {
+        "\\operatorname{ChangeGrinder}(t,a,b,c)", "\\operatorname{InstallCustomGrinder}(t,q,a,b,c)", "r:=\\operatorname{RemoveGrinder}(t,a,b,c)"
+    };
+    static const char *const observe[] = {
+        "t.g\\ne h\\land t.g.g\\ne t.g\\land t.g.g\\ne u", "t.g=q", "r=h\\land t.g\\ne r\\land t.g.g\\ne r"
+    };
+    static const char setup[] = ";\\ [\\mathbf{true}]\\ x:=\\mathbf{new}\\ \\langle g=0,w=0\\rangle;\\ "
+                                "y:=\\mathbf{new}\\ \\langle g=0,w=0\\rangle;\\ h:=\\mathbf{new}\\ \\langle g=0,w=0\\rangle;\\ "
+                                "u:=\\mathbf{new}\\ \\langle g=0,w=0\\rangle;\\ t:=\\mathbf{new}\\ \\langle g=h,w=u\\rangle;\\ "
+                                "q:=\\mathbf{new}\\ \\langle g=0,w=0\\rangle;\\ ";
+    const char *inputs[] = {"a = [], b = [], c = []", "a = [0, -1], b = [0, 0, 2], c = [0, 0, 0, 1, 1]"};
+    char *text = read_domain_file(path), source[8192], executable[12288], final[400];
+    const char *position = text ? text : "", *item, *end;
+    int seen = 0, runs = 1;
+    while (seen < 3 && next_item(&position, &item, &end)) {
+        if (!item_displayed_formula(item, end, source, sizeof source)) { runs = 0; break; }
+        for (int sample = 0; sample < (seen == 1 ? 3 : 2); sample++) {
+            snprintf(executable, sizeof executable, "%s%s%s%s;\\ \\mathbf{assert}\\ (t.w=u\\land %s)\\ [\\mathbf{true}]", source, setup,
+                     sample == 2 ? "q:=h;\\ " : "", operations[seen], observe[seen]);
+            if (cs_run_text(executable, inputs[sample != 0], final, sizeof final) != CS_RAN) {
+                printf("  aggregate operation %d did not finish on input %d\n", seen + 1, sample + 1);
+                runs = 0;
+            }
+        }
+        seen++;
+    }
+    free(text);
+    passed = check_result(runs && seen == 3, "seven concrete clients preserve the reservoir and the expected grinder identity, including an aliased installation") && passed;
+    return !(check_result(!unjustified_steps, "every aggregate contract condition was checked") && passed);
+}
+
+static int test_book_grinder_release(void) {
+    engine_init();
+    const char *path = "tests/programs/book_grinder_release.tex";
+    int passed = program_check_block(path, PROVED, NULL, 0,
+                                     "%d of %d grinder replacements, representation updates and callers proved");
+    passed = program_check_block("tests/programs/false_book_grinder_release.tex", REFUTED, NULL, 0,
+                                 "%d of %d incorrect replacements or restockings refuted by a checked execution") && passed;
+    char *text = read_domain_file(path), executable[16384], final[512];
+    const char *position = text ? text : "", *item, *end;
+    int runs = next_item(&position, &item, &end) && item_displayed_formula(item, end, executable, sizeof executable);
+    char *post = runs ? strrchr(executable, '[') : NULL;
+    if (post) {
+        /* Il post è un'annotazione; l'assert controlla anche i campi
+         * nella vera esecuzione, che espone soltanto gli indirizzi. */
+        const char *observation = ";\\ \\mathbf{assert}\\ (r=h\\land r.v=1\\land t.g\\ne r\\land t.g.v=1\\land t.w=u\\land u.v=10)\\ [\\mathbf{true}]";
+        runs = (size_t)(post - executable) + strlen(observation) < sizeof executable;
+        if (runs) strcpy(post, observation);
+    } else runs = 0;
+    for (int previous = 0; runs && previous <= 4; previous++) {
+        char input[120];
+        snprintf(input, sizeof input, "r = %d, t = 0, u = 0, h = 0, b = []", previous);
+        runs = cs_run_text(executable, input, final, sizeof final) == CS_RAN &&
+               !strcmp(final, "r = 1, t = 3, u = 2, h = 1, b = []");
+    }
+    free(text);
+    passed = check_result(runs, "the running client observes separate old and fresh grinders and the unchanged reservoir reference") && passed;
+    return !(check_result(!unjustified_steps, "every grinder contract condition passed its independent check") && passed);
+}
+
+/* Le dichiarazioni dei metodi possono precedere o seguire i loro utenti.
+ * Il test usa lo stesso errore di conservazione con i due ordini e con
+ * una chiamata intermedia; controlla anche un lettore puro e gli alias. */
+static int test_program_forward_effects(void) {
+    engine_init();
+    int passed = program_check_block("tests/programs/forward_method_effects.tex", PROVED, NULL, 0,
+                                     "%d of %d method effects preserved through declaration order and transitive calls");
+    passed = program_check_block("tests/programs/false_forward_method_effects.tex", REFUTED, NULL, 0,
+                                 "%d of %d incorrect preservation promises refuted by a checked execution") && passed;
+    passed = program_check_block("tests/programs/invalid_forward_method_effects.tex", UNSUPPORTED, NULL, 0,
+                                 "%d of %d writes through a read-only parameter refused in forward calls") && passed;
+    return !(check_result(!unjustified_steps, "all forward-call proofs passed the independent checker") && passed);
+}
+
+static int test_program_dynamic_heap_frames(void) {
+    engine_init();
+    int passed = program_check_block("tests/programs/dynamic_heap_frames.tex", PROVED, NULL, 0,
+                                     "%d of %d entry-state frame contracts and callers proved");
+    passed = program_check_block("tests/programs/false_dynamic_heap_frames.tex", REFUTED, NULL, 0,
+                                 "%d of %d out-of-frame writes refuted by a checked execution") && passed;
+    passed = program_check_block("tests/programs/undefined_dynamic_heap_frame.tex", NOT_PROVED, NULL, 0,
+                                 "%d of %d undefined frame membership conditions left open") && passed;
+    passed = program_check_block("tests/programs/book_validity_membership.tex", PROVED, NULL, 0,
+                                 "%d of %d validity membership implications proved") && passed;
+    passed = program_check_block("tests/programs/false_book_validity_membership.tex", REFUTED, NULL, 0,
+                                 "%d of %d unconditional or converse membership claims refuted by a checked execution") && passed;
+    const char *bad[] = {
+        "\\forall a\\in\\mathbb{Z}^{*}\\ [\\mathbf{true}]\\ b:=1\\ [\\mathbf{true}]",
+        "\\forall p\\in\\mathbf{ref}\\ \\langle v\\colon\\mathbb{Z}\\rangle\\ \\mathbf{method}\\ \\operatorname{Test}(p)\\ \\mathbf{modifies}\\ \\{p\\in\\mathbb{Z}\\mid p=p\\}\\ \\mathbf{do}\\ \\mathbf{skip}\\ \\mathbf{od}",
+        "\\forall p\\in\\mathbf{ref}\\ \\langle v\\colon\\mathbb{Z}\\rangle\\ \\forall x\\in\\mathbb{Z}\\ \\mathbf{method}\\ \\operatorname{Test}(p)\\ \\mathbf{modifies}\\ \\{z\\in\\mathbb{Z}\\mid z=x\\}\\ \\mathbf{do}\\ \\mathbf{skip}\\ \\mathbf{od}",
+        "\\forall p\\in\\mathbb{Z}\\ \\mathbf{method}\\ \\operatorname{Test}(p)\\ \\mathbf{modifies}\\ \\{z\\in\\mathbb{Z}\\mid z=p\\}\\ \\mathbf{do}\\ \\mathbf{skip}\\ \\mathbf{od}"
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++)
+        passed = check_result(!cs_readable(bad[i]), "hidden storage and mis-scoped dynamic frames are unreadable") && passed;
+    return !(check_result(!unjustified_steps, "all steps of the dynamic frame and validity proofs passed their independent checks") && passed);
+}
+
 static int test_program_heap_methods(void) {
     static const char *const reasons[] = {"is not proved", "is not proved"};
     static const char swap[] = "\\forall p, q \\in \\mathbf{ref}\\ \\langle v \\colon \\mathbb{Z} \\rangle\\ \\forall x \\in \\mathbb{Z}\\ \\mathbf{method}\\ "
@@ -45306,6 +49237,12 @@ static int test_program_array_objects(void) {
     engine_init();
     int passed = program_check_block("tests/programs/array_object_triples.tex", PROVED, NULL, 0,
                                      "%d of %d triples over array references proved, every verification condition with a checked certificate");
+    passed = program_check_block("tests/programs/fresh_array_results.tex", PROVED, NULL, 0,
+                                 "%d of %d fresh array result contracts and calls proved") && passed;
+    passed = program_check_block("tests/programs/false_fresh_array_results.tex", REFUTED, NULL, 0,
+                                 "%d of %d incorrect array result claims refuted by a checked execution") && passed;
+    passed = program_check_block("tests/programs/invalid_fresh_array_results.tex", UNSUPPORTED, NULL, 0,
+                                 "%d of %d invalid array result paths or destinations refused") && passed;
     passed = program_check_block("tests/programs/false_array_object_triples.tex", REFUTED, NULL, 0,
                                  "%d of %d false triples over array references refuted, each with an input that the run confirms") && passed;
     passed = program_check_block("tests/programs/wrong_array_object_annotations.tex", NOT_PROVED, reasons, (int)(sizeof reasons / sizeof *reasons),
@@ -45738,7 +49675,7 @@ static int test_program_cost_semantics(void) {
     int passed = 1;
     static CsCostRequest q;
     static CsTriple t;
-    static char text[CS_COST_TEXT];
+    static char text[2*CS_COST_TEXT];
     passed = check_result(!cs_cost_read_request(item, &q), "the cost request with its model reads") && passed;
     snprintf(text, sizeof text, "%s%s", q.head, q.triple);
     passed = check_result(!cs_read_triple(text, &t) && !cs_cost_bind(&q.model, &t), "the triple and the cost formula of the primitive read") && passed;
@@ -46104,7 +50041,7 @@ static int structural_rule_block(const char *path, int wanted, int *total, int *
     int right = 0;
     *total = 0;
     while (next_item(&position, &item, &end)) {
-        static char formula[1 << 16], candidate_text[CS_COST_TEXT];
+        static char formula[1 << 16], candidate_text[2*CS_COST_TEXT+64];
         static CsCostRequest q;
         static CsTriple candidate;
         (*total)++;
@@ -46622,6 +50559,91 @@ static int test_program_kernel_families(void) {
  * il ciclo che dimezza con la lunghezza in bit, dimostrato dal 10 dicembre
  * 2026 (il quoziente n div 2 della regola di L come mappa, 18p-182a).
  */
+
+/* Leino 12.3: le definizioni ricorsive servono a mantenere l'invariante;
+ * il tipo del prodotto si dimostra anche senza l'ipotesi che nomina la
+ * funzione. Il costo di una moltiplicazione per giro verifica pure il
+ * numero di iterazioni, incluso l'esponente zero. */
+/* Leino 12.0. Il programma eseguibile dimezza n una volta per chiamata;
+ * le identità della specifica hanno lemmi separati. La seconda voce
+ * ricontrolla il costo di un livello sulle operazioni effettive. */
+static int test_book_fast_fibonacci(void) {
+    engine_init();
+    char *text = read_domain_file("tests/programs/book_fast_fibonacci.tex");
+    const char *position = text ? text : "", *item, *end;
+    int count = 0, right = 0;
+    while (next_item(&position, &item, &end)) {
+        CsVerdict v = cs_program_decide_item(item, end);
+        int good = 0;
+        if (count < 2) {
+            good = v.outcome == PROVED && v.conditions > 0 && v.certified == v.conditions &&
+                   v.certificates && checker_answer(v.certificates) == CK_ACCEPTED;
+            if (count == 1) good = good && v.method && strstr(v.method, "exact cost");
+            if (!count && good) {
+                /* Si esegue Pair senza Check né chiamate ai lemmi. L'oracolo
+                 * usa la ricorrenza lineare, non le identità di raddoppio. */
+                char executable[8192];
+                good = item_displayed_formula(item, end, executable, sizeof executable);
+                const char call[] = ";\\ [\\mathbf{true}]\\ x,y,i,T:=\\operatorname{Pair}(n)\\ [\\mathbf{true}]";
+                if (good && strlen(executable) + sizeof call <= sizeof executable) strcat(executable, call);
+                else good = 0;
+                long long first = 0, next = 1;
+                for (int n = 0; good && n <= 7; n++) {
+                    int bits = 0, ones = 0;
+                    for (int k = n; k; k /= 2) { bits++; ones += k % 2; }
+                    char input[160], final[256];
+                    snprintf(input, sizeof input, "n = %d, x = 0, y = 0, i = 0, T = 0", n);
+                    good = cs_run_text(executable, input, final, sizeof final) == CS_RAN;
+                    long long x, y, depth, cost;
+                    const char *fx = strstr(final, "x = "), *fy = strstr(final, "y = "), *fi = strstr(final, "i = "), *ft = strstr(final, "T = ");
+                    good = good && fx && fy && fi && ft && sscanf(fx, "x = %lld", &x) == 1 && sscanf(fy, "y = %lld", &y) == 1 &&
+                           sscanf(fi, "i = %lld", &depth) == 1 && sscanf(ft, "T = %lld", &cost) == 1 &&
+                           x == first && y == next && depth == bits && cost == 10 * bits + ones;
+                    if (!good) printf("  Fibonacci execution at n=%d: %s\n", n, final);
+                    long long sum = first + next;
+                    first = next;
+                    next = sum;
+                }
+            }
+        } else if (count == 2 || count == 3) {
+            char formula[8192];
+            good = v.outcome == REFUTED && v.input && item_displayed_formula(item, end, formula, sizeof formula) && cs_replay(formula, v.input) == 1;
+        } else if (count == 4) {
+            good = v.outcome == REFUTED && v.input && v.reason && strstr(v.reason, "claimed cost is false");
+        }
+        if (good) right++;
+        else { printf("  item %d: ", count + 1); cs_verdict_print(stdout, &v); putchar('\n'); }
+        count++;
+    }
+    free(text);
+    return !check_result(count == 5 && right == count && !unjustified_steps,
+                         "fast doubling computes the original Fibonacci numbers within the checked logarithmic arithmetic bound");
+}
+
+static int test_book_natural_power(void) {
+    engine_init();
+    char *text = read_domain_file("tests/programs/book_natural_power.tex");
+    const char *position = text ? text : "", *item, *end;
+    int count = 0, right = 0;
+    while (next_item(&position, &item, &end)) {
+        CsVerdict v = cs_program_decide_item(item, end);
+        int good = 0;
+        if (count < 2 || count == 4 || count == 5 || count == 7 || count == 8) {
+            good = v.outcome == PROVED && v.conditions > 0 && v.certified == v.conditions &&
+                   v.certificates && checker_answer(v.certificates) == CK_ACCEPTED;
+            if (count == 1) good = good && v.method && strstr(v.method, "exact cost");
+        } else if (count == 2 || count == 6 || count == 9 || count == 10) {
+            char formula[4096];
+            good = v.outcome == REFUTED && v.input && item_displayed_formula(item, end, formula, sizeof formula) && cs_replay(formula, v.input) == 1;
+        } else if (count == 3) good = v.outcome == NOT_PROVED;
+        if (good) right++;
+        else { printf("  item %d: ", count + 1); cs_verdict_print(stdout, &v); putchar('\n'); }
+        count++;
+    }
+    free(text);
+    return !check_result(count == 11 && right == count && !unjustified_steps,
+                         "linear and logarithmic natural-power algorithms, exponent identities and iteration bounds pass the checked proofs and negative controls");
+}
 
 static int test_program_claimed_costs(void) {
     /* P dimostrato, F falso con un'esecuzione, N mai dimostrato, W vero che
@@ -47339,11 +51361,13 @@ static int test_instance_budget(void) {
     while (text && next_item(&position, &item, &end)) {
         Verdict first = prove_item(item, end);
         char reason[4096] = "";
-        if (first.reason) snprintf(reason, sizeof reason, "%s", first.reason);
+        const char *first_reason = nfd_display_reason(&first);
+        if (first_reason) snprintf(reason, sizeof reason, "%s", first_reason);
         Verdict second = prove_item(item, end);
+        const char *second_reason = nfd_display_reason(&second);
         total++;
         stopped += first.outcome == NOT_PROVED && strstr(reason, "--instance-work") != NULL;
-        repeated += second.outcome == first.outcome && second.reason && strcmp(second.reason, reason) == 0;
+        repeated += second.outcome == first.outcome && second_reason && strcmp(second_reason, reason) == 0;
     }
     free(text);
     saturation_work_limit = saturation;
@@ -47957,7 +51981,8 @@ static int test_geometry_requests(void) {
     GeoNode request = {.text = formula, .length = 1};
     Verdict bounded = gm_answer(formula, &request, value, "by computation");
     int passed = check_result(bounded.outcome == NOT_PROVED && bounded.reason &&
-                              !strcmp(bounded.reason, "geometry: the answer is too long"), "an oversized geometry answer is refused before being read back");
+                              !strcmp(bounded.reason, "geometry: the answer is too long" RESOURCE_LIMIT(RESOURCE_LENGTH)),
+                              "an oversized geometry answer is refused before being read back, for the text length");
     return check_book_requests("tests/geometry/geometry_requests.tex", 6) && passed ? 0 : 1;
 }
 
@@ -48242,6 +52267,28 @@ static int test_fourier_sums(void) {
     return passed ? 0 : 1;
 }
 
+/* 24f.2a. Il dominio riguarda ciascun termine scritto, prima di ridurre
+ * una frazione o integrare un coefficiente simbolico. */
+static int test_fourier_original_domains(void) {
+    char *data=read_domain_file("tests/fourier/fourier_original_domains.tex");
+    if (!data) return 1;
+    engine_init();
+    const char *at=data,*item,*end;
+    static const char expected[]="UUUPUPU";
+    size_t i=0;
+    int passed=1;
+    while (next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int valid=i<sizeof expected-1 && (expected[i]=='U' ?
+            (v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED) && !v.certificate :
+            v.outcome==PROVED && exercise_certificate_accepted(&v));
+        if (!valid) { printf("Fourier original domain %zu: ",i+1); verdict_print(stdout,&v); putchar('\n'); passed=0; }
+        i++;
+    }
+    free(data);
+    return passed && i==sizeof expected-1 ? 0 : 1;
+}
+
 /* -----------------------------------------------------------------------------
  * 24f.3 test_fourier_series
  * -----------------------------------------------------------------------------
@@ -48346,9 +52393,21 @@ static int test_ode_book_constant_coefficients(void) {
  * Trench 5.7: soluzioni particolari e problemi ai valori iniziali di
  * equazioni con coefficienti variabili, tutti dimostrati con il teorema
  * lineare di 125d. */
+/* Gli ordini decimali appartengono alla famiglia anche oltre il numero
+ * di lettere disponibile. Si conservano i vincoli sui poli e sui dati. */
+static int test_ode_polynomial_series(void) {
+    const Outcome expected[]={SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,SOLVED,SOLVED,UNSUPPORTED};
+    return test_analytic_family_block("ode_polynomial_series",expected,sizeof expected/sizeof *expected);
+}
+
 static int test_ode_book_variable_coefficients(void) {
     engine_init();
-    return !ode_block("tests/differential_equations/ode_trench_variable_coefficients.tex", PROVED, NULL, 0, 27);
+    static const int singular[] = {6};
+    int claims = ode_block("tests/differential_equations/ode_trench_variable_coefficients.tex", PROVED, NULL, 0, 27);
+    int euler = ode_block("tests/differential_equations/ode_euler_equations.tex", SOLVED, singular, 1, 6);
+    static const int pole[] = {4};
+    int nonlinear=ode_block("ode_separable_quadratic",SOLVED,pole,1,4);
+    return !(claims && euler && nonlinear);
 }
 
 /* -----------------------------------------------------------------------------
@@ -48456,32 +52515,36 @@ static int test_ode_false(void) {
 
 /* Il controllo comune di 33.1 e 33.6. Con la ricerca spenta (cp_active
  * acceso) il dispatch dimostra expected_direct enunciati del blocco path;
- * con la ricerca accesa ogni enunciato è DIMOSTRATO componendo i metodi, con un certificato che
- * il verificatore, rileggendolo qui, accetta, e con la dimostrazione
- * scritta a passi. Il blocco ha expected enunciati. */
+ * con la ricerca accesa ogni enunciato ha un certificato che il
+ * verificatore, rileggendolo qui, accetta. Le prove già certificate dal
+ * dispatch restano dirette; le altre compongono i metodi con una
+ * dimostrazione scritta a passi. Il blocco ha expected enunciati. */
 static int composed_block_proved(const char *path, int expected, int expected_direct) {
     char *text = read_domain_file(path), summary[512];
     if (!text) { snprintf(summary, sizeof summary, "cannot read %s", path); return !check_result(0, summary); }
     const char *position = text, *item, *end;
-    int total = 0, composed = 0, alone = 0;
+    int total = 0, composed = 0, alone = 0, direct_certified = 0;
     while (next_item(&position, &item, &end)) {
         total++;
         cp_active = 1;
         Verdict before = prove_item(item, end);
         cp_active = 0;
         if (before.outcome == PROVED) { alone++; printf("  statement %d: proved by the dispatch alone\n", total); }
+        int direct = before.outcome == PROVED && before.certificate && checker_answer(before.certificate) == CK_ACCEPTED;
         Verdict after = prove_item(item, end);
-        int fine = after.outcome == PROVED && after.method && strstr(after.method, "composing methods") && after.certificate &&
-                   checker_answer(after.certificate) == CK_ACCEPTED && after.proof && strstr(after.proof, "\\textbf{Step 3.}");
-        if (fine) { composed++; continue; }
+        int fine = after.outcome == PROVED && after.certificate && checker_answer(after.certificate) == CK_ACCEPTED;
+        int uses_composition = after.method && strstr(after.method, "composing methods");
+        if (fine && uses_composition && after.proof && strstr(after.proof, "\\textbf{Step 3.}")) { composed++; continue; }
+        if (fine && !uses_composition && direct) { direct_certified++; continue; }
         printf("  statement %d: ", total);
         verdict_print(stdout, &after);
         putchar('\n');
     }
     free(text);
-    snprintf(summary, sizeof summary, "%d of %d statements proved by composing methods with a checked certificate, and %d by the dispatch alone",
-             composed, total, alone);
-    return !check_result(total == expected && composed == total && alone == expected_direct, summary);
+    snprintf(summary, sizeof summary, "%d of %d statements proved by composing methods and %d directly, all with checked certificates",
+             composed, total, direct_certified);
+    return !check_result(total == expected && composed == total - expected_direct && direct_certified == expected_direct &&
+                         alone == expected_direct, summary);
 }
 
 /* 33.1 test_composed_statements. Le composizioni con un taglio: un
@@ -48837,9 +52900,10 @@ static int test_composition_pruning(void) {
  * configurazione e una riga per voce. Sugli enunciati di
  * composed_statements, che la composizione certifica tutti: con la
  * configurazione A nessuna voce cerca (zero obiettivi, un solo dispatch) e
- * tre limiti sono dimostrati direttamente senza certificato; con B ogni voce è composta, con un grafo di almeno
- * tre fatti (il lemma, l'enunciato riscritto, la composizione), e costa più
- * unità di lavoro che con A. Due esecuzioni con B danno lo stesso file,
+ * tre limiti sono dimostrati direttamente con certificato; con B le altre
+ * quattordici voci sono composte, con un grafo di almeno tre fatti (il
+ * lemma, l'enunciato riscritto, la composizione), e costano più unità di
+ * lavoro che con A. Due esecuzioni con B danno lo stesso file,
  * byte per byte: le misure non dipendono dal tempo né dagli indirizzi. */
 static int measures_count(const char *path, const char *field, long *sum, int *lines) {
     FILE *in = fopen(path, "r");
@@ -48884,11 +52948,11 @@ static int test_search_measures(void) {
     passed = check_result(goals_a == 0 && dispatches_a == 17, "configuration A does not search: no goals, one dispatch per statement") && passed;
     char *direct_measures = read_text_file(a1);
     passed = check_result(direct_measures && count(direct_measures, "\"outcome\":\"PROVED\"") == 3 &&
-                          count(direct_measures, "\"certificate\":1") == 0,
-                          "configuration A retains the three direct limit proofs without claiming a certificate") && passed;
+                          count(direct_measures, "\"certificate\":1") == 3,
+                          "configuration A retains the three direct limit proofs with checked certificates") && passed;
     free(direct_measures);
-    passed = check_result(composed_b == 17 && certified_b == 17 && steps_b >= 3 * 17,
-                          "configuration B certifies all 17 statements, including the three direct proofs, with at least three facts each") && passed;
+    passed = check_result(composed_b == 14 && certified_b == 17 && steps_b >= 3 * 14,
+                          "configuration B certifies all 17 statements: 14 composed with at least three facts each and three direct proofs") && passed;
     passed = check_result(work_b > work_a, "the composition costs more work units than the dispatch alone") && passed;
 
     /* Il determinismo: lo stesso ingresso, lo stesso file. */
@@ -49093,13 +53157,106 @@ static int test_planning_examples(void) {
 /* 33.15 test_composition_budget. Il budget unico della ricerca (200a-1 di
  * main.c), in unità di lavoro e mai in tempo: con un budget di una sola
  * unità le tre prove dirette di composed_statements restano dimostrate,
- * senza certificato, sia con B sia con C; le altre quattordici voci dicono
+ * con certificato, sia con B sia con C; le altre quattordici voci dicono
  * nel motivo che la ricerca si è fermata al budget
  * (non è una dimostrazione parziale, e non è un'impossibilità); con il
  * budget di partenza B le dimostra e certifica tutte, come quando aveva il tetto di 24
  * chiamate. Dalla riga di comando: --composition-work N cambia il budget,
  * le misure contano l'arresto, e un budget che non è un numero positivo si
  * rifiuta. */
+/* 33.16. Un lemma e una prova chiusa, non un'ipotesi globale. Controlla
+ * rinomina, ipotesi aggiuntive, divieto di perdere guardie o cambiare il
+ * dominio, e cancellazione del deposito al confine del documento. */
+static int test_certified_lemma_reuse(void) {
+    engine_init(); cp_library_clear(); cp_library_active=1;
+    int failed=0;
+    const char *source="\\forall n\\in\\mathbb{Z}\\ (n<n+1)";
+    Verdict v=prove(source,'n',0,0);
+    cp_library_remember(source,&v);
+    if(v.outcome!=PROVED||!v.certificate||cp_library_count!=1) {
+        fprintf(stderr,"a certified closed theorem was not retained\n"); failed=1;
+    }
+    cp_clear(); cp_active=1; cp_library_import();
+    if(cp.facts!=1) { fprintf(stderr,"the retained theorem could not enter composition\n"); failed=1; }
+    if(cp.facts) {
+        int good=cp_weaken(0,"\\forall m\\in\\mathbb{Z}\\ (m>0\\implies m<m+1)");
+        if(good<0) { fprintf(stderr,"a safe renamed use with extra hypotheses was lost\n"); failed=1; }
+        if(cp_weaken(0,"\\forall m\\in\\mathbb{Z}\\ (m+1<m)")>=0) {
+            fprintf(stderr,"a cached lemma proved a different conclusion\n"); failed=1;
+        }
+        if(cp_weaken(0,"\\forall m\\in\\mathbb{R}\\ (m<m+1)")>=0) {
+            fprintf(stderr,"a cached integer lemma was relabelled as real\n"); failed=1;
+        }
+    }
+    cp_active=0; cp_clear(); cp_library_clear();
+    source="\\forall n\\in\\mathbb{Z}\\ (n>0\\implies n\\ge1)";
+    v=prove(source,'n',0,0); cp_library_remember(source,&v);
+    cp_clear(); cp_active=1; cp_library_import();
+    if(cp_library_count!=1||cp.facts!=1) { fprintf(stderr,"a guarded certified lemma was not retained and imported\n"); failed=1; }
+    if(cp.facts&&cp_weaken(0,"\\forall n\\in\\mathbb{Z}\\ (n\\ge1)")>=0) {
+        fprintf(stderr,"a cached implication lost its hypothesis\n"); failed=1;
+    }
+    cp_clear(); cp_library_clear(); cp_library_import();
+    if(cp.facts||cp_library_count) { fprintf(stderr,"lemmas leaked across a file boundary\n"); failed=1; }
+    /* Lo stesso testo decimale deve passare nel deposito e nella prova
+     * composta. Si tentano sia un riuso valido, sia lo scambio della
+     * sorgente e della conclusione con altre uguaglianze chiuse. */
+    cp_active=0;
+    source="0.1\\overline{6}=\\frac16";
+    v=prove(source,'n',0,0);
+    if (v.outcome!=PROVED || !v.certificate || strncmp(v.certificate,"certificate exact-algebraic\n",28)) failed=1;
+    cp_library_remember("0.1\\overline{6}=3/5",&v);
+    if (cp_library_count) { fprintf(stderr,"a mismatched source entered the exact lemma cache\n"); failed=1; }
+    cp_library_remember(source,&v);
+    cp_active=1; cp_clear(); cp_library_import();
+    if (cp.facts!=1 || !cp_fact_composable(0) || cp_weaken(0,"1/6=0.1\\overline{6}")<0 ||
+        cp_weaken(0,"0.1\\overline{6}=3/5")>=0 || cp_weaken(0,"1=1")>=0) {
+        fprintf(stderr,"a repeating decimal lemma lost its bound rational operands (%d facts)\n",cp.facts);
+        failed=1;
+    }
+    cp_clear();cp_library_clear();
+    cp_active=0; cp_library_active=0; return failed;
+}
+
+/* 33.17. I certificati dei metodi semantici restano lemmi sulla
+ * sorgente originale; una soluzione non diventa un enunciato universale. */
+static int test_semantic_lemma_composition(void) {
+    engine_init();int failed=0;
+    const char *statements[]={
+        "\\forall x\\in\\mathbb{R}\\ (\\lfloor x+1\\rfloor=\\lfloor x\\rfloor+1)",
+        "\\forall x\\in\\mathbb{R}\\ (\\min(x,2)+\\max(x,2)=x+2)",
+        "\\forall a\\in\\mathbb{Z}\\ \\forall b\\in\\mathbb{Z}\\ (\\gcd(a,b)=\\gcd(a,b+a))",
+        "\\forall n\\in\\mathbb{N}_0\\ (\\gcd(2^n-1,2^{n+1}-1)=1)"
+    };
+    for(size_t i=0;i<sizeof statements/sizeof *statements;i++) {
+        cp_library_clear();cp_library_active=1;cp_active=0;cp_clear();
+        Verdict v=prove(statements[i],'n',0,0);cp_library_remember(statements[i],&v);
+        cp_active=1;cp_clear();cp_library_import();
+        if(v.outcome!=PROVED||cp_library_count!=1||cp.facts!=1||!cp_fact_composable(0)||cp_weaken(0,statements[i])<0){
+            fprintf(stderr,"semantic lemma %zu failed to bind/import: facts %d; %s\n",i+1,cp.facts,v.reason?v.reason:"");failed=1;
+        }
+        if(cp.facts&&cp_weaken(0,"\\forall n\\in\\mathbb{Z}\\ (n=n+1)")>=0){fprintf(stderr,"semantic cache changed its conclusion\n");failed=1;}
+        cp_active=0;cp_clear();cp_library_clear();
+    }
+    cp_library_active=0;
+    const char *problem="\\{x\\in\\mathbb{R}:\\lfloor x\\rfloor=2\\}";
+    Verdict value=prove(problem,'x',0,0);char *child=value.certificate?cp_library_child(value.certificate):NULL;
+    char *tree=child?cp_lemma_tree(child):NULL,*entry=tree?cp_child_entry(1,tree,child):NULL;CpWriter writer={0};
+    if(tree&&entry)cp_write(&writer,"certificate composed\nversion 1\ngoal %s\n%sline 1 lemma 1\nqed 1\nend\n",tree,entry);
+    const char *at=writer.text,*why=NULL;
+    if(value.outcome!=SOLVED||!tree||!strstr(tree,"(iff ")||!writer.text||ck_check(&at,&why,checker_steps())!=CK_ACCEPTED){
+        fprintf(stderr,"semantic solution did not compose as equivalence: %s\n",why?why:"");failed=1;
+    }
+    if(tree){
+        char *body=cp_tree_part(tree,3),*condition=body?cp_tree_part(body,1):NULL,*forged=condition?cp_format("(forall x reals %s)",condition):NULL;
+        char *badentry=forged?cp_child_entry(1,forged,child):NULL;CpWriter bad={0};
+        if(badentry)cp_write(&bad,"certificate composed\nversion 1\ngoal %s\n%sline 1 lemma 1\nqed 1\nend\n",forged,badentry);
+        const char *b=bad.text;if(b&&ck_check(&b,&why,checker_steps())==CK_ACCEPTED){fprintf(stderr,"a solution set was promoted to a universal assertion\n");failed=1;}
+        free(body);free(condition);free(forged);free(badentry);free(bad.text);
+    }
+    free(child);free(tree);free(entry);free(writer.text);cp_clear();cp_library_clear();return failed;
+}
+
 static int test_composition_budget(void) {
     const char *path = "tests/compositional_search/composed_statements.tex";
     char *text = read_domain_file(path), summary[256];
@@ -49114,12 +53271,13 @@ static int test_composition_budget(void) {
             total++;
             proved += verdict.outcome == PROVED;
             certified += verdict.outcome == PROVED && verdict.certificate && checker_answer(verdict.certificate) == CK_ACCEPTED;
-            stopped += verdict.reason && strstr(verdict.reason, "the compositional search stopped at its budget of 1 work units") != NULL;
+            const char *shown = nfd_display_reason(&verdict);
+            stopped += shown && strstr(shown, "the compositional search stopped at its budget of 1 work units") != NULL;
         }
         if (pass < 2) {
             snprintf(summary, sizeof summary, "configuration %c with a budget of 1 work unit: %d of %d proved, %d stopped with the reason",
                      cp_configuration, proved, total, stopped);
-            passed = check_result(total == 17 && proved == 3 && !certified && stopped == 14, summary) && passed;
+            passed = check_result(total == 17 && proved == 3 && certified == 3 && stopped == 14, summary) && passed;
         } else {
             snprintf(summary, sizeof summary, "configuration B with the default budget: %d of %d proved, %d with a checked certificate", proved, total, certified);
             passed = check_result(total == 17 && proved == total && certified == total, summary) && passed;
@@ -49133,7 +53291,7 @@ static int test_composition_budget(void) {
     char *run[] = {name, option, one, configuration, c, measures, file, data, NULL};
     char *refused[] = {name, option, zero, data, NULL};
     passed = check_result(place_data(data), "the statements are placed in the working folder") && passed;
-    mathresearcher_main(8, run);
+    int result = mathresearcher_main(8, run);
     int budget_set = cp_budget == 1;
     long stops = 0, composed = 0, certified = 0;
     int lines = 0;
@@ -49142,12 +53300,18 @@ static int test_composition_budget(void) {
     measures_count(file, "certificate", &certified, &lines);
     char *limited_measures = read_text_file(file);
     int direct_proofs = limited_measures ? count(limited_measures, "\"outcome\":\"PROVED\"") : -1;
+    int open_goals = limited_measures ? count(limited_measures, "\"outcome\":\"NOT PROVED\"") +
+                                       count(limited_measures, "\"outcome\":\"UNSUPPORTED\"") : -1;
     free(limited_measures);
     int refusal = mathresearcher_main(4, refused);
     cp_budget = CP_BUDGET;
     cp_configuration = 'B';
-    passed = check_result(budget_set && lines == 17 && stops == 17 && !composed && !certified && direct_proofs == 3,
-                          "--composition-work 1 stops every composition attempt and retains the three direct proofs without certificates") && passed;
+    /* I tre limiti gia' certificati non aprono la composizione: soltanto
+     * le quattordici domande rimaste aperte consumano il relativo budget.
+     * Un rifiuto del lettore diretto resta distinto da una ricerca aperta. */
+    passed = check_result(result != 0 && budget_set && lines == 17 && stops == 14 && !composed &&
+                          certified == 3 && direct_proofs == 3 && open_goals == 14,
+                          "--composition-work 1 records fourteen stopped open goals and retains three direct checked proofs") && passed;
     passed = check_result(refusal != 0, "a budget of zero work units is refused") && passed;
     return !passed;
 }
@@ -49354,10 +53518,10 @@ static int test_weakening_glue(void) {
     free(tree); free(child);
 
     /* Il quantificatore inutile si toglie solo con un intero del suo
-     * insieme: un'istanza con 0 in (from 1) è respinta. */
+     * insieme: un'istanza con -1 in (from 0) è respinta. */
     fine = weakening_fact("\\frac{1}{2} + 1 = \\frac{3}{2}", &tree, &child);
     char *outside = fine ? weakening_certificate("(= (+ (/ 1 2) 1) (/ 3 2))", tree, child,
-                                                 "line 1 lemma 1\nline 2 inst 1 0 (= (+ (/ 1 2) 1) (/ 3 2))\nqed 2\n") : NULL;
+                                                 "line 1 lemma 1\nline 2 inst 1 (neg 1) (= (+ (/ 1 2) 1) (/ 3 2))\nqed 2\n") : NULL;
     passed = check_result(fine && outside && checker_answer(outside) != CK_ACCEPTED,
                           "the vacuous quantifier instantiated outside its set is not accepted") && passed;
     free(outside); free(tree); free(child);
@@ -49443,8 +53607,8 @@ static int test_and_or_measures(void) {
     measures_count(m4, "composed", &composed4, &lines4);
     measures_count(m1, "certificate", &certified1, &lines1);
     measures_count(m4, "certificate", &certified4, &lines4);
-    passed = check_result(lines1 == 17 && lines4 == 17 && composed1 == 17 && composed4 == 17 && certified1 == 17 && certified4 == 17,
-                          "both budgets compose and certify all 17 statements, including the three direct proofs") && passed;
+    passed = check_result(lines1 == 17 && lines4 == 17 && composed1 == 14 && composed4 == 14 && certified1 == 17 && certified4 == 17,
+                          "both budgets certify all 17 statements: 14 composed and three direct proofs") && passed;
     char *certificate_text = read_text_file(c1);
     CkStream stream = certificate_stream(certificate_text);
     passed = check_result(certificate_text && stream.answer == CK_ACCEPTED && stream.complete && stream.accepted == 17,
@@ -49858,7 +54022,133 @@ static int test_planner_witnesses_false(void) {
     return !passed;
 }
 
+/* 33.39p test_planner_witness_stream. Il generatore firma entrambi i lati
+ * di Z, supera le vecchie dodici istanze e il vecchio estremo 1000, e si
+ * arresta ai confini della rappresentazione senza aritmetica traboccante.
+ * La prima espansione crea soltanto il generatore; gli archi dei candidati
+ * nascono uno per visita e il loro vettore cresce quando serve. */
+static int test_planner_witness_stream(void) {
+    int passed = 1;
+    CpWitnessStream stream = {0, 0, 0};
+    const long long expected[] = {0, 1, -1, 2, -2, 3, -3, 4, -4};
+    for (size_t i = 0; i < sizeof expected / sizeof *expected; i++) {
+        long long value = 99;
+        passed = check_result(cp_witness_next(&stream, &value) && value == expected[i], "integer enumeration reaches both signs fairly") && passed;
+    }
+    stream = (CpWitnessStream){1001, 1, 0};
+    long long value = 0;
+    for (int i = 0; i < 32; i++) passed = cp_witness_next(&stream, &value) && value == 1001 + i && passed;
+    passed = check_result(passed, "lower bounds above 1000 and more than twelve witnesses are enumerated") && passed;
+    stream = (CpWitnessStream){LLONG_MAX, 1, 0};
+    passed = check_result(cp_witness_next(&stream, &value) && value == LLONG_MAX && !cp_witness_next(&stream, &value),
+                          "a bounded stream stops at its representation boundary without wrapping") && passed;
+    stream = (CpWitnessStream){LLONG_MAX, 0, 0};
+    passed = check_result(cp_witness_next(&stream, &value) && value == LLONG_MAX && cp_witness_next(&stream, &value) && value == -LLONG_MAX &&
+                          cp_witness_next(&stream, &value) && value == LLONG_MIN && !cp_witness_next(&stream, &value),
+                          "the unpaired LLONG_MIN is emitted safely after the last signed pair") && passed;
+    NumberSet set = {.integers = 1, .bounded = 1, .low = LLONG_MAX, .strict = 1};
+    char *tree = cp_tree_set(&set);
+    passed = check_result(!tree, "a strict lower bound beyond the machine representation is not wrapped") && passed;
+    free(tree);
+
+    unsigned long long search = qa_search_limit, local = cp_budget;
+    int active = cp_active;
+    qa_search_limit = 0; cp_budget = CP_BUDGET; cp_active = 1;
+    cp_clear(); cp_graph_free(); cp.and_or = 1;
+    int g = cp_goal("\\exists n \\in \\mathbb{N}\\ (\\sum_{k=1}^{n} 1/k > 4)");
+    if (g < 0 || !cp_node_room(g)) passed = 0;
+    else {
+        cp_graph.root = g;
+        cp_graph.node[g].methods_done = cp_graph.node[g].generated = 1;
+        cp_witness_start(g);
+        passed = check_result(cp_graph.node[g].edges == 1 && cp.goals == 1, "opening a witness stream creates no instances in advance") && passed;
+        for (int i = 0; i < 20; i++) cp_node_witness(g, 0);
+        passed = check_result(cp_graph.node[g].edges == 21 && cp.goals == 21 && cp_graph.node[g].witness.next == 21,
+                              "twenty dynamically stored candidate obligations have no twelve-entry archive") && passed;
+        int leaf = 0, edge = -1;
+        int selected = cp_select(&leaf, &edge);
+        passed = check_result(selected == g && leaf == CP_LEAF_WITNESS, "the generator retains a scheduling turn") && passed;
+        selected = cp_select(&leaf, &edge);
+        passed = check_result(selected != g && selected >= 0 && leaf == CP_LEAF_METHODS,
+                              "an existing candidate receives a turn before further generation") && passed;
+    }
+    cp_graph_free(); cp_clear();
+    const char *conjunction = "(-2 < 0) \\land (\\sum_{k=1}^{2} (-2)^k = 2)";
+    int joined = cp_goal(conjunction);
+    if (joined < 0 || !cp_node_room(joined)) passed = 0;
+    else {
+        cp_graph.root = joined;
+        cp_node_methods(joined);
+        int fact = cp.goal[joined].fact, same = fact < 0;
+        char *readings[CP_READINGS];
+        int reads = fact >= 0 ? cp_goal_readings(conjunction, readings) : 0;
+        for (int i = 0; i < reads; i++) { same |= !strcmp(readings[i], cp.fact[fact].tree); free(readings[i]); }
+        passed = check_result(same, "a partial conjunct certificate never marks the whole instance solved") && passed;
+    }
+    cp_graph_free(); cp_clear();
+    int composed = cp_prove_goal(conjunction, 1, 2, 0);
+    passed = check_result(composed >= 0 && cp_fact_reads(composed, conjunction) && checker_answer(cp.fact[composed].certificate) == CK_ACCEPTED,
+                          "legacy B proves the entire conjunction with a bound certificate") && passed;
+    cp_clear();
+    const char *wrong_conjunction = "(-2 < 0) \\land (\\sum_{k=1}^{2} (-2)^k = 3)";
+    int wrong = cp_prove_goal(wrong_conjunction, 1, 2, 0), bad_goal = cp_goal(wrong_conjunction);
+    int refutation = bad_goal >= 0 ? cp.goal[bad_goal].refutation : -1;
+    passed = check_result(wrong < 0 && (bad_goal < 0 || !cp.goal[bad_goal].refuted ||
+                          (refutation >= 0 && cp_refutation_reads(refutation, wrong_conjunction))),
+                          "legacy B never promotes a true conjunct or a partial refutation to the whole goal") && passed;
+    cp_graph_free(); cp_clear();
+    cp_graph.witness_work = 1; cp_budget = 11;
+    int visits = 0;
+    while (visits < 20 && cp_graph_work()) visits++;
+    passed = check_result(visits < 20 && cp.stopped && !qa_stopped && !cp.facts,
+                          "graph visits exhaust the finite local witness budget without a mathematical verdict") && passed;
+    cp_graph_free(); cp_clear(); cp_active = active;
+    qa_search_limit = search; cp_budget = local;
+    return passed ? 0 : 1;
+}
+
+/* 33.40p test_planner_witness_budget. Famiglie con il primo testimone oltre
+ * dodici, una guardia oltre 1000, testimoni negativi e un candidato dove
+ * il denominatore si annulla. Ogni successo conserva exists-intro e il
+ * controllo indipendente; un budget minimo lascia sconosciuta la stessa
+ * esistenza vera. Le alterazioni del testimone non vengono accettate. */
+static int test_planner_witness_budget(void) {
+    char *text = read_domain_file("tests/compositional_search/budget_integer_witnesses.tex");
+    const char *position = text, *item, *end;
+    int total = 0, accepted = 0, saved = cp_configuration, errors = unjustified_steps;
+    unsigned long long search = qa_search_limit, local = cp_budget;
+    cp_configuration = 'D'; qa_search_limit = 100000000; cp_budget = qa_search_limit;
+    while (text && next_item(&position, &item, &end)) {
+        total++;
+        Verdict v = prove_item(item, end);
+        int fine = v.outcome == PROVED && v.certificate && strstr(v.certificate, " exists-intro ") && checker_answer(v.certificate) == CK_ACCEPTED;
+        accepted += fine;
+        if (!fine) { printf("  budget witness %d: ", total); verdict_print(stdout, &v); putchar('\n'); }
+        if (fine && total == 1) {
+            char *forged = cp_copy(v.certificate);
+            char *assumption = forged ? strstr(forged, "assume (= n 19)") : NULL;
+            if (!assumption) accepted--;
+            else {
+                assumption[strlen("assume (= n ")] = '2';
+                assumption[strlen("assume (= n ") + 1] = '0';
+                if (checker_answer(forged) == CK_ACCEPTED) accepted--;
+            }
+            free(forged);
+        }
+    }
+    free(text);
+    int passed = check_result(total == 6 && accepted == total, "six budget-driven witness families are certified and a changed witness is rejected");
+    qa_search_limit = 1; cp_budget = 1;
+    Verdict stopped = prove("\\exists n \\in \\mathbb{N}\\ (\\sum_{k=1}^{n} 1/k > 7/2)", 'n', 0, 0);
+    passed = check_result(stopped.outcome != PROVED && stopped.outcome != REFUTED && (qa_last_stopped || cp_last_stopped),
+                          "budget exhaustion on a true existence is inconclusive, never a refutation") && passed;
+    qa_search_limit = search; cp_budget = local; cp_configuration = saved;
+    passed = check_result(unjustified_steps == errors, "all witness compositions were independently accepted") && passed;
+    return passed ? 0 : 1;
+}
+
 #endif
+
 
 /* =============================================================================
  * 25. IL VERIFICATORE DA SOLO
@@ -49958,6 +54248,984 @@ static int test_polynomial_operation_certificates(void) {
     return passed ? 0 : 1;
 }
 
+/* 25.146a. Certificati dinamici costruiti senza il produttore: l'involucro
+ * resta valido mentre cambiano coefficienti, dominio, fattori e legami. */
+static int test_dynamic_polynomial_certificates(void) {
+#define DP_NONE "witnesses 0\n"
+#define DP_ZERO_ONE "witnesses 2\npolynomial left -1\npolynomial right 0\nentry 1 1 0 1\n"
+#define DP_ZERO_ZERO "witnesses 2\npolynomial left -1\npolynomial right -1\n"
+#define DP_TWO_MINUS_ONE "witnesses 2\npolynomial left 0\nentry 2 1 0 1\npolynomial right 0\nentry -1 1 0 1\n"
+#define DP_EIS_TWO DP_NONE "factors 1\nentry 1 1 0 1\npolynomial factor 3\nentry -2 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 2\nentry 0 1 0 1\nentry 2 1 0 1\n"
+#define DP_FALSE_EIS DP_NONE "factors 1\nentry 1 1 0 1\npolynomial factor 3\nentry -8 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 2\nentry 0 1 0 1\nentry 2 1 0 1\n"
+    static const struct { int multi; const char *source,*answer,*body; int accepted; } cases[]={
+        {0,"\\operatorname{Expand}(x^{80})","x^{80}",DP_NONE,1},
+        {0,"\\operatorname{Expand}(x^{80})","x^{79}",DP_NONE,0},
+        {0,"\\operatorname{PolynomialGCD}(0,0)","0",DP_ZERO_ZERO,1},
+        {0,"\\operatorname{PolynomialGCD}((x+1)^2-x^2-2x-1,0)","0",DP_ZERO_ZERO,1},
+        {0,"\\operatorname{PolynomialGCD}(0,0)","0",DP_ZERO_ONE,0},
+        {0,"\\operatorname{PolynomialGCD}(0,0)","1",DP_ZERO_ZERO,0},
+        {0,"\\operatorname{PolynomialGCD}(x,0)","0",DP_ZERO_ZERO,0},
+        {0,"\\operatorname{PolynomialBezout}(x-x,(x+2)^2-x^2-4x-4)","(0,0,0)",DP_ZERO_ZERO,1},
+        {0,"\\operatorname{PolynomialBezout}(0,0)","(0,0,1)",DP_ZERO_ZERO,0},
+        {0,"\\operatorname{PolynomialGCD}(0/(x-x),0)","0",DP_ZERO_ZERO,0},
+        {0,"\\operatorname{Expand}(1^{2048})","1",DP_NONE,1},
+        {0,"\\operatorname{Expand}(x/x)","1",DP_NONE,0},
+        {0,"\\operatorname{Simplify}((1/x)^0)","\\operatorname{OnDomain}(1,x\\ne0)",DP_ZERO_ONE,1},
+        {0,"\\operatorname{Simplify}((1/x)^0)","\\operatorname{OnDomain}(1,1\\ne0)",DP_ZERO_ONE,0},
+        {0,"\\operatorname{Simplify}(0/(x-x))","\\operatorname{OnDomain}(0,1\\ne0)",DP_ZERO_ONE,0},
+        {0,"\\operatorname{Simplify}((x/2+1)/(x+1))","\\operatorname{OnDomain}((\\frac{1}{2}x+1)/(x+1),x+1\\ne0)",DP_TWO_MINUS_ONE,1},
+        {0,"\\operatorname{Simplify}((x/2+1)/(x+1))","\\operatorname{OnDomain}((\\frac{1}{2}x+2)/(x+1),x+1\\ne0)",DP_TWO_MINUS_ONE,0},
+        {0,"\\operatorname{Factor}(x^3-2)","x^3-2",DP_EIS_TWO,1},
+        {0,"\\operatorname{Factor}(x^3-8)","x^3-8",DP_FALSE_EIS,0},
+        {0,"\\operatorname{Factor}(x^3-3)","x^3-2",DP_EIS_TWO,0},
+        {0,"\\operatorname{Factor}(x^3-2)","x^3-3",DP_EIS_TWO,0},
+        {1,"\\operatorname{Expand}((x,y)\\mapsto(x+y)^3)","x^3+3x^2y+3xy^2+y^3",DP_NONE,1},
+        {1,"\\operatorname{Expand}((x,y,z)\\mapsto(x+y+z)^2)","x^2+y^2+z^2+2xy+2xz+2yz",DP_NONE,1},
+        {1,"\\operatorname{Expand}((x,y)\\mapsto y)","x^2",DP_NONE,0},
+        {1,"\\operatorname{Expand}((x,y)\\mapsto y)","x^{128}",DP_NONE,0},
+        {1,"\\operatorname{Expand}((x,y)\\mapsto x^y)","1",DP_NONE,0},
+        {1,"\\operatorname{Expand}((x,x)\\mapsto x)","x",DP_NONE,0},
+        {1,"\\operatorname{Expand}((x,y)\\mapsto x+z)","x",DP_NONE,0},
+        {1,"\\operatorname{Expand}((x,y)\\mapsto(x+y)/2)","\\frac{1}{2}x+\\frac{1}{2}y",DP_NONE,1},
+        {1,"\\operatorname{Expand}((x,y)\\mapsto x/x)","1",DP_NONE,0},
+    };
+    int passed=1;
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        CkAnswer actual=dynamic_polynomial_certificate_case(cases[i].multi,cases[i].source,cases[i].answer,cases[i].body,0);
+        if ((actual==CK_ACCEPTED)!=cases[i].accepted) { printf("dynamic polynomial certificate %zu: %s\n",i+1,answer_name(actual)); passed=0; }
+    }
+    passed&=dynamic_polynomial_certificate_case(0,cases[0].source,cases[0].answer,cases[0].body,1)==CK_UNSUPPORTED;
+    passed&=dynamic_polynomial_certificate_case(0,cases[0].source,cases[0].answer,cases[0].body,0)==CK_ACCEPTED;
+#undef DP_NONE
+#undef DP_ZERO_ONE
+#undef DP_ZERO_ZERO
+#undef DP_TWO_MINUS_ONE
+#undef DP_EIS_TWO
+#undef DP_FALSE_EIS
+    return passed?0:1;
+}
+
+/* 25.146b. Le mutazioni cambiano estremi e dominio mantenendo intatto il
+ * formato. La partizione deve accettare anche piu' di quattro argomenti. */
+static int test_affine_absolute_certificates(void) {
+#define AA_SOURCE "\\{x\\in\\mathbb{R}\\mid |x|+|x-1|+|x-2|+|x-3|+|x-4|"
+    static const struct {const char *source,*answer;int accepted;} cases[]={
+        {"\\{x\\in\\mathbb{R}\\mid |2x+3|-|3x-2|<4\\}","(-\\infty,\\frac{3}{5})\\cup(1,+\\infty)",1},
+        {"\\{x\\in\\mathbb{R}\\mid |2x+3|-|3x-2|<4\\}","(-\\infty,\\frac{3}{5}]\\cup(1,+\\infty)",0},
+        {"\\{x\\in\\mathbb{R}\\mid |2x+3|-|3x-2|<4\\}","(-\\infty,\\frac{3}{5})",0},
+        {"\\{x\\in\\mathbb{R}\\mid |x|=3\\}","\\{-3\\}\\cup\\{3\\}",1},
+        {"\\{x\\in\\mathbb{R}\\mid |x|=3\\}","\\{3\\}",0},
+        {"\\{x\\in\\mathbb{R}\\mid |x|=3\\}","\\{-4\\}\\cup\\{3\\}",0},
+        {"\\{t\\in\\mathbb{R}\\mid |2t-1|\\le3\\}","[-1,2]",1},
+        {"\\{t\\in\\mathbb{R}\\mid |2t-1|\\le3\\}","(-1,2]",0},
+        {"\\{t\\in\\mathbb{R}\\mid |2t-1|\\le3\\}","[-1,1]",0},
+        {AA_SOURCE "\\le6\\}","\\{2\\}",1},
+        {AA_SOURCE "\\le7\\}","[1,3]",1},
+        {AA_SOURCE "<7\\}","(1,3)",1},
+        {AA_SOURCE "<7\\}","[1,3]",0},
+        {AA_SOURCE ">7\\}","(-\\infty,1)\\cup(3,+\\infty)",1},
+        {AA_SOURCE "<6\\}","\\varnothing",1},
+        {AA_SOURCE "\\ge6\\}","\\mathbb{R}",1},
+        {AA_SOURCE "=7\\}","\\{1\\}\\cup\\{3\\}",1},
+        {AA_SOURCE "\\ne7\\}","(-\\infty,1)\\cup(1,3)\\cup(3,+\\infty)",1},
+        {"\\{t\\in\\mathbb{R}\\mid 2|3t-1|\\le1\\}","[\\frac{1}{6},\\frac{1}{2}]",1},
+        {"\\{x\\in\\mathbb{R}\\mid 0/(x-x)+|x|=0\\}","\\{0\\}",0},
+        {"\\{x\\in\\mathbb{R}\\mid (1/x)^0+|x|=1\\}","\\{0\\}",0},
+        {"\\{x\\in\\mathbb{R}\\mid \\left|x\\right|\\le1\\}","[-1,1]",1},
+        {"\\{x\\in\\mathbb{R}\\mid |x|=1\\}","\\{-1\\}\\cup\\{2\\}",0},
+        {"\\{x\\in\\mathbb{R}\\mid (|x|\\ge0)\\}","\\mathbb{R}",1},
+        {"\\{t\\in\\mathbb{R}\\mid \\left((2\\left|3t-1\\right|\\le1)\\right)\\}","[\\frac{1}{6},\\frac{1}{2}]",1},
+        {"\\{x\\in\\mathbb{R}\\mid ((|x|-1)<0)\\}","(-1,1)",1},
+        {"\\{z\\in\\mathbb{R}\\mid (|z-2|+|z+2|\\le4)\\}","[-2,2]",1},
+        {"\\{y\\in\\mathbb{R}\\mid \\left(|y+1|>2\\right)\\}","(-\\infty,-3)\\cup(1,+\\infty)",1},
+        {"\\{x\\in\\mathbb{R}\\mid \\left(\\frac{|x|}{2}\\ne1\\right)\\}","(-\\infty,-2)\\cup(-2,2)\\cup(2,+\\infty)",1},
+        {"\\{x\\in\\mathbb{R}\\mid (|x|\\ge0\\}","\\mathbb{R}",0},
+        {"\\{x\\in\\mathbb{R}\\mid |x|\\ge0)\\}","\\mathbb{R}",0},
+        {"\\{x\\in\\mathbb{R}\\mid (|x|-1)<0\\}","\\mathbb{R}",0},
+        {"\\{x\\in\\mathbb{R}\\mid (|x|\\ge0\\land x>0)\\}","\\mathbb{R}",0},
+        {"\\{x\\in\\mathbb{R}\\mid ((|x|\\ge0)\\lor x=1)\\}","\\mathbb{R}",0},
+        {"\\{x\\in\\mathbb{R}\\mid ((1/x)^0+|x|=1)\\}","\\{0\\}",0},
+        {"\\{x\\in\\mathbb{R}\\mid ((|x|/0)\\le1)\\}","\\mathbb{R}",0},
+        {"\\{z\\in\\mathbb{R}\\mid (|x|\\ge0)\\}","\\mathbb{R}",0},
+        {"\\{z\\in\\mathbb{R}\\mid (|z-2|+|z+2|\\le4)\\}","(-2,2)",0},
+    };
+    int passed=1;for(size_t i=0;i<sizeof cases/sizeof *cases;i++){
+        CkAnswer result=dynamic_polynomial_certificate_case(2,cases[i].source,cases[i].answer,"",0);
+        if((result==CK_ACCEPTED)!=cases[i].accepted){printf("affine absolute certificate %zu: %s\n",i+1,answer_name(result));passed=0;}}
+    passed&=dynamic_polynomial_certificate_case(2,cases[0].source,cases[0].answer,"",1)==CK_UNSUPPORTED;
+#undef AA_SOURCE
+    return passed?0:1;
+}
+
+/* 25.146c. Raggruppamenti veri, gruppi ancora riducibili, variabili che
+ * diventerebbero la stessa potenza e fattori mancanti. */
+static int test_multivariate_factorization_certificates(void) {
+#define MF_X "polynomial factor 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\n"
+#define MF_XY "witnesses 0\nradix 2\nfactors 3\nentry 1 1 0 1\n" MF_X MF_X MF_X
+    static const struct {const char *source,*answer,*body;int accepted;} cases[]={
+        {"\\operatorname{Factor}((x,y)\\mapsto xy)","(y)(x)",MF_XY "groups 2\ngroup 0\ngroup 0\ngroup 1\n",1},
+        {"\\operatorname{Factor}((x,y)\\mapsto xy)","xy",MF_XY "groups 1\ngroup 0\ngroup 0\ngroup 0\n",0},
+        {"\\operatorname{Factor}((x,y)\\mapsto xy)","(x^2)(x)",MF_XY "groups 2\ngroup 0\ngroup 0\ngroup 1\n",0},
+        {"\\operatorname{Factor}((x,y)\\mapsto xy)","(y)(x)",MF_XY "groups 3\ngroup 0\ngroup 0\ngroup 1\n",0},
+        {"\\operatorname{Factor}((x,y)\\mapsto 3/2)","3/2","witnesses 0\nradix 2\nfactors 0\nentry 3 2 0 1\ngroups 0\n",1},
+        {"\\operatorname{Factor}((x,y)\\mapsto xy)","(y)(x)","witnesses 0\nradix 2\nfactors 0\nentry 1 1 0 1\ngroups 0\n",0},
+    };
+    int passed=1;for(size_t i=0;i<sizeof cases/sizeof *cases;i++){
+        CkAnswer result=dynamic_polynomial_certificate_case(3,cases[i].source,cases[i].answer,cases[i].body,0);
+        if((result==CK_ACCEPTED)!=cases[i].accepted){printf("multivariate factor certificate %zu: %s\n",i+1,answer_name(result));passed=0;}}
+#undef MF_X
+#undef MF_XY
+    return passed?0:1;
+}
+
+/* 25.146d. Risposte e testimoni scritti indipendentemente dal produttore.
+ * Le mutazioni cambiano una cancellazione, una guardia, una condizione
+ * degenere, il radicando o il numero dei fattori reali. */
+static int test_composed_algebra_certificates(void) {
+    static const struct {int family;const char *source,*answer,*body;int accepted;} cases[]={
+        {4,"\\operatorname{Simplify}((x,y)\\mapsto0/y)","\\operatorname{OnDomain}(0,y\\ne0)","witnesses 0\nradix 2\nmode zero\n",1},
+        {4,"\\operatorname{Simplify}((x,y)\\mapsto x/y)","\\operatorname{OnDomain}(\\frac{x}{y},y\\ne0)","witnesses 0\nradix 2\nmode factors\nnumerator\nfactors 1\nentry 1 1 0 1\npolynomial factor 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\ngroups 1\ngroup 0\ndenominator\nfactors 2\nentry 1 1 0 1\npolynomial factor 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\npolynomial factor 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\ngroups 1\ngroup 0\ngroup 0\n",1},
+        {4,"\\operatorname{Simplify}((x,y)\\mapsto x/y)","\\operatorname{OnDomain}(\\frac{1}{x},y\\ne0)","witnesses 0\nradix 2\nmode factors\nnumerator\nfactors 1\nentry 1 1 0 1\npolynomial factor 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\ngroups 1\ngroup 0\ndenominator\nfactors 2\nentry 1 1 0 1\npolynomial factor 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\npolynomial factor 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\ngroups 1\ngroup 0\ngroup 0\n",0},
+        {4,"\\operatorname{Simplify}((x,y)\\mapsto x/y)","\\operatorname{OnDomain}(\\frac{x}{y},x\\ne0)","witnesses 0\nradix 2\nmode factors\nnumerator\nfactors 1\nentry 1 1 0 1\npolynomial factor 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\ngroups 1\ngroup 0\ndenominator\nfactors 2\nentry 1 1 0 1\npolynomial factor 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\npolynomial factor 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\ngroups 1\ngroup 0\ngroup 0\n",0},
+        {5,"\\forall a,b\\in\\mathbb{R}\\ \\{x\\in\\mathbb{R}\\mid ax+b=0\\}","\\begin{cases}\\{-\\frac{b}{a}\\}&a\\ne0\\\\\\mathbb{R}&a=0\\land b=0\\\\\\varnothing&a=0\\land b\\ne0\\end{cases}","radix 2\n",1},
+        {5,"\\forall a,b\\in\\mathbb{R}\\ \\{x\\in\\mathbb{R}\\mid ax+b=0\\}","\\begin{cases}\\{-\\frac{a}{b}\\}&a\\ne0\\\\\\mathbb{R}&a=0\\land b=0\\\\\\varnothing&a=0\\land b\\ne0\\end{cases}","radix 2\n",0},
+        {6,"\\operatorname{Factor}_{\\mathbb{R}}(x\\mapsto x^2-2)","(1)\\cdot(x-\\frac{(0)-\\sqrt{8}}{2})\\cdot(x-\\frac{(0)+\\sqrt{8}}{2})","witnesses 0\nfactors 1\nentry 1 1 0 1\npolynomial factor 2\nentry -2 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 2\nentry 0 1 0 1\nentry 2 1 0 1\n",1},
+        {6,"\\operatorname{Factor}_{\\mathbb{R}}(x\\mapsto x^2-2)","(1)\\cdot(x-\\frac{(0)-\\sqrt{2}}{2})\\cdot(x-\\frac{(0)+\\sqrt{8}}{2})","witnesses 0\nfactors 1\nentry 1 1 0 1\npolynomial factor 2\nentry -2 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 2\nentry 0 1 0 1\nentry 2 1 0 1\n",0},
+        {6,"\\operatorname{Factor}_{\\mathbb{R}}(x\\mapsto x^2-2)","(2)\\cdot(x-\\frac{(0)-\\sqrt{8}}{2})\\cdot(x-\\frac{(0)+\\sqrt{8}}{2})","witnesses 0\nfactors 1\nentry 1 1 0 1\npolynomial factor 2\nentry -2 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 2\nentry 0 1 0 1\nentry 2 1 0 1\n",0},
+        {6,"\\operatorname{Factor}_{\\mathbb{R}}(x\\mapsto x^2-2)","(1)\\cdot(x-\\frac{(0)-\\sqrt{8}}{2})\\cdot(x-\\frac{(0)-\\sqrt{8}}{2})","witnesses 0\nfactors 1\nentry 1 1 0 1\npolynomial factor 2\nentry -2 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 2\nentry 0 1 0 1\nentry 2 1 0 1\n",0},
+        {6,"\\operatorname{Factor}_{\\mathbb{R}}(x\\mapsto x^2-2)","(1)\\cdot(x-\\frac{(0)-\\sqrt{8}}{2})","witnesses 0\nfactors 1\nentry 1 1 0 1\npolynomial factor 2\nentry -2 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\nirreducible 2\nentry 0 1 0 1\nentry 2 1 0 1\n",0},
+    };
+    int passed=1;for(size_t i=0;i<sizeof cases/sizeof *cases;i++){
+        CkAnswer result=dynamic_polynomial_certificate_case(cases[i].family,cases[i].source,cases[i].answer,cases[i].body,0);
+        if((result==CK_ACCEPTED)!=cases[i].accepted){printf("composed algebra certificate %zu: %s\n",i+1,answer_name(result));passed=0;}
+    }
+    passed&=dynamic_polynomial_certificate_case(cases[0].family,cases[0].source,cases[0].answer,cases[0].body,1)==CK_UNSUPPORTED;
+    passed&=dynamic_polynomial_certificate_case(cases[0].family,cases[0].source,cases[0].answer,cases[0].body,0)==CK_ACCEPTED;
+    return passed?0:1;
+}
+
+
+/* 25.146e. La sorgente del certificato viene scritta dal test e non dal
+ * motore: cosi' le mutazioni semantiche non condividono il generatore. */
+static CkAnswer semantic_formula_certificate_case(int logarithmic,const char *source,int radix,const char *projection,long long budget) {
+    char text[32768];size_t used=0;int n=snprintf(text,sizeof text,"certificate %s\nversion %d\nsource %zu ",logarithmic?"semantic-logarithms":"semantic-quadratic",projection?2:1,strlen(source));
+    if(n<0 || (size_t)n>=sizeof text)return CK_UNSUPPORTED;
+    used=(size_t)n;
+    for(const unsigned char *p=(const unsigned char *)source;*p;p++){if(sizeof text-used<3)return CK_UNSUPPORTED;snprintf(text+used,sizeof text-used,"%02x",(unsigned)*p);used+=2;}
+    n=snprintf(text+used,sizeof text-used,"\nradix %d\n%sresult true\nend\n",radix,projection?projection:"");if(n<0 || (size_t)n>=sizeof text-used)return CK_UNSUPPORTED;
+    const char *cursor=text,*why=NULL;return ck_check(&cursor,&why,budget);
+}
+static int test_semantic_formula_certificates(void) {
+    static const struct {int logarithmic,radix;const char *source;int accepted;} cases[]={
+        {0,9,"\\forall a,b,c\\in\\mathbb{R}\\ (a\\ne0\\implies((\\exists x\\in\\mathbb{R}\\ ax^2+bx+c=0)\\iff b^2-4ac\\ge0))",1},
+        {0,9,"\\forall a,b,c\\in\\mathbb{R}\\ (a\\ne0\\implies((\\exists x\\in\\mathbb{R}\\ ax^2+bx+c=0)\\iff b^2-3ac\\ge0))",0},
+        {0,9,"\\forall a,b,c\\in\\mathbb{R}\\ (a=0\\implies((\\exists x\\in\\mathbb{R}\\ ax^2+bx+c=0)\\iff b^2-4ac\\ge0))",0},
+        {0,9,"\\forall a,b,c\\in\\mathbb{R}\\ (a\\ne0\\implies((\\exists x\\in\\mathbb{R}\\ ax^2+bx+c=0)\\iff b^2-4ac>0))",0},
+        {0,9,"\\forall a,b\\in\\mathbb{R}\\ ((\\exists x\\in\\mathbb{R}\\ ax+b=0)\\iff(a\\ne0\\lor b=0))",1},
+        {0,9,"\\forall c\\in\\mathbb{R}\\ ((\\exists x\\in\\mathbb{R}\\ c=0)\\iff c=0)",1},
+        {0,9,"\\forall a,b,c\\in\\mathbb{R}\\ ((\\exists x\\in\\mathbb{R}\\ ax^2+bx+c=0)\\iff((a\\ne0\\land b^2-4ac\\ge0)\\lor(a=0\\land b\\ne0)\\lor(a=0\\land b=0\\land c=0)))",1},
+        {1,13,"\\forall x,y\\in\\mathbb{R}\\ (x>0\\land y>0\\implies\\ln(xy)=\\ln(x)+\\ln(y))",1},
+        {1,13,"\\forall x,y\\in\\mathbb{R}\\ (x>0\\land y>0\\implies\\ln(x/y)=\\ln(x)-\\ln(y))",1},
+        {1,13,"\\forall x,y\\in\\mathbb{R}\\ (x>0\\land y>0\\implies\\ln(x^3/y^2)=3\\ln(x)-2\\ln(y))",1},
+        {1,13,"\\forall x\\in\\mathbb{R}\\ (x>0\\implies\\ln(4x^2)=2\\ln(2x))",1},
+        {1,13,"\\forall x\\in\\mathbb{R}\\ (x>0\\implies\\ln(8x)-\\ln(2x)=\\ln(4))",1},
+        {1,13,"\\forall x\\in\\mathbb{R}\\ (x>0\\implies\\ln(4x^2)/2=\\ln(2x))",1},
+        {1,13,"\\forall x,y,z\\in\\mathbb{R}\\ (x>0\\land y>0\\land z>0\\implies\\ln(xyz)=\\ln(x)+\\ln(y)+\\ln(z))",1},
+        {1,13,"\\forall x\\in\\mathbb{R}\\ (x>0\\implies\\ln(x^{-2})+2\\ln(x)=0)",1},
+        {1,13,"\\forall x,y\\in\\mathbb{R}\\ (x>0\\implies\\ln(xy)=\\ln(x)+\\ln(y))",0},
+        {1,13,"\\forall x,y\\in\\mathbb{R}\\ (x\\ge0\\land y>0\\implies\\ln(xy)=\\ln(x)+\\ln(y))",0},
+        {1,13,"\\forall x,y\\in\\mathbb{R}\\ (x>0\\land y>0\\implies\\ln(xy)=\\ln(x)-\\ln(y))",0},
+        {1,13,"\\forall x\\in\\mathbb{R}\\ (x>0\\implies\\ln(xy)=\\ln(x)+\\ln(y))",0},
+        {1,13,"\\forall x\\in\\mathbb{R}\\ (x>0\\implies\\ln(x)\\ne\\ln(x))",0},
+        {1,13,"\\forall x\\in\\mathbb{R}\\ (x<0\\implies\\neg(\\ln(x^2)=\\ln(x^2)))",0},
+        {1,13,"\\forall x\\in\\mathbb{R}\\ (x>0\\implies\\ln(2^{1024}x)=1024\\ln(2)+\\ln(x))",1},
+        {1,13,"\\forall x\\in\\mathbb{R}\\ (x>0\\implies(1^{2048}+1)\\ln(x)/(1^{4096}+1)=\\ln(x))",1},
+        {1,13,"\\forall x\\in\\mathbb{R}\\ (x>0\\implies\\ln(2^{1024}x)=1023\\ln(2)+\\ln(x))",0},
+        {1,13,"\\forall x\\in\\mathbb{R}\\ (x>0\\implies\\ln((2^{1024}/(1-1))x)=1024\\ln(2)+\\ln(x))",0},
+        {1,13,"\\forall x\\in\\mathbb{R}\\ (x>0\\implies\\ln(2^{-1024}x)=\\ln(x)-1024\\ln(2))",1},
+    };
+    int passed=1;for(size_t i=0;i<sizeof cases/sizeof *cases;i++){
+        CkAnswer result=semantic_formula_certificate_case(cases[i].logarithmic,cases[i].source,cases[i].radix,NULL,0);
+        if((result==CK_ACCEPTED)!=cases[i].accepted){printf("semantic formula certificate %zu: %s\n",i+1,answer_name(result));passed=0;}
+    }
+    passed&=semantic_formula_certificate_case(0,cases[0].source,cases[0].radix,NULL,1)==CK_UNSUPPORTED;
+    passed&=semantic_formula_certificate_case(0,cases[0].source,2,NULL,0)!=CK_ACCEPTED;
+    passed&=semantic_formula_certificate_case(0,cases[0].source,cases[0].radix,NULL,0)==CK_ACCEPTED;
+    passed&=semantic_formula_certificate_case(1,cases[21].source,cases[21].radix,NULL,1)==CK_UNSUPPORTED;
+    passed&=semantic_formula_certificate_case(1,cases[21].source,cases[21].radix,NULL,0)==CK_ACCEPTED;
+    const char *quartic="\\forall a\\in\\mathbb{R}\\ ((\\exists x\\in\\mathbb{R}\\ x^4+a x^2+1=0)\\iff a\\le-2)";
+    const char *steps[]={"power-image 2 threshold\nentry 2 1 0 1\n","power-image 3 threshold\nentry 2 1 0 1\n",
+        "power-image 2 threshold\nentry -2 1 0 1\n","power-image 2 threshold\nentry 3 1 0 1\n",
+        "power-image 2 threshold\nentry 2 1 1 1\n",""};
+    for (size_t i=0;i<sizeof steps/sizeof *steps;i++)
+        passed&=(semantic_formula_certificate_case(0,quartic,13,steps[i],500000)==CK_ACCEPTED)==(i==0);
+    passed&=semantic_formula_certificate_case(0,quartic,13,steps[0],1)==CK_UNSUPPORTED;
+    const char *bad="\\forall a\\in\\mathbb{R}\\ ((\\exists x\\in\\mathbb{R}\\ x^4+a x^2+1=0)\\iff a<-2)";
+    passed&=semantic_formula_certificate_case(0,bad,13,steps[0],500000)!=CK_ACCEPTED;
+    return passed?0:1;
+}
+/* 25.146f. Punto mancante, coordinata falsa, insieme vuoto ingiustificato
+ * e retta parametrica: il controllo riguarda la completezza dell'insieme. */
+static int test_plane_system_certificates(void) {
+    static const char quadratic_body[] =
+        "radix 3\nmode factors\nfactors 1\nentry 1 1 0 1\npolynomial factor 2\n"
+        "entry -1 1 0 1\nentry -3 1 0 1\nentry 1 1 0 1\nirreducible 3\nentry 0 1 0 1\nentry 0 1 0 1\n";
+    static const char quadratic_source[] = "\\{(x,y)\\in\\mathbb{R}^2\\mid xy=1\\land x-y=3\\}";
+    static const char quadratic_answer[] =
+        "\\{((\\frac{3}{2})+(-\\frac{1}{2})\\cdot\\sqrt{13},(-\\frac{3}{2})+(-\\frac{1}{2})\\cdot\\sqrt{13}),"
+        "((\\frac{3}{2})+(\\frac{1}{2})\\cdot\\sqrt{13},(-\\frac{3}{2})+(\\frac{1}{2})\\cdot\\sqrt{13})\\}";
+    static const struct {const char *source,*answer,*body;int accepted;} cases[]={
+        {"\\{(x,y)\\in\\mathbb{R}^2\\mid x+y=5\\land xy=6\\}","\\{(2,3),(3,2)\\}","radix 3\nmode factors\nfactors 2\nentry 1 1 0 1\npolynomial factor 1\nentry -2 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\npolynomial factor 1\nentry -3 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\n",1},
+        {"\\{(x,y)\\in\\mathbb{R}^2\\mid x+y=5\\land xy=6\\}","\\{(2,3)\\}","radix 3\nmode factors\nfactors 2\nentry 1 1 0 1\npolynomial factor 1\nentry -2 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\npolynomial factor 1\nentry -3 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\n",0},
+        {"\\{(x,y)\\in\\mathbb{R}^2\\mid x+y=5\\land xy=6\\}","\\{(2,3),(3,3)\\}","radix 3\nmode factors\nfactors 2\nentry 1 1 0 1\npolynomial factor 1\nentry -2 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\npolynomial factor 1\nentry -3 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\n",0},
+        {"\\{(x,y)\\in\\mathbb{R}^2\\mid x+y=5\\land xy=6\\}","\\varnothing","radix 3\nmode factors\nfactors 2\nentry 1 1 0 1\npolynomial factor 1\nentry -2 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\npolynomial factor 1\nentry -3 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\n",0},
+        {"\\{(x,y)\\in\\mathbb{R}^2\\mid x+y=1\\land 2x+2y=2\\}","\\{(t,(-1)t+(1))\\mid t\\in\\mathbb{R}\\}","radix 3\nmode line\n",1},
+    };
+    int passed=1;for(size_t i=0;i<sizeof cases/sizeof *cases;i++){
+        CkAnswer result=dynamic_polynomial_certificate_case(7,cases[i].source,cases[i].answer,cases[i].body,0);
+        if((result==CK_ACCEPTED)!=cases[i].accepted){printf("plane system certificate %zu: %s\n",i+1,answer_name(result));passed=0;}
+    }
+    /* I due punti irrazionali sono entrambi necessari. Cambiare la retta,
+     * omettere un punto o alterare un radicando non lascia una prova. */
+    passed &= dynamic_polynomial_certificate_case(7,quadratic_source,quadratic_answer,quadratic_body,0)==CK_ACCEPTED;
+    passed &= dynamic_polynomial_certificate_case(7,"\\{(x,y)\\in\\mathbb{R}^2\\mid xy=1\\land x-y=4\\}",
+        quadratic_answer,quadratic_body,0)!=CK_ACCEPTED;
+    passed &= dynamic_polynomial_certificate_case(7,quadratic_source,
+        "\\{((\\frac{3}{2})+(-\\frac{1}{2})\\cdot\\sqrt{13},(-\\frac{3}{2})+(-\\frac{1}{2})\\cdot\\sqrt{13})\\}",quadratic_body,0)!=CK_ACCEPTED;
+    passed &= dynamic_polynomial_certificate_case(7,quadratic_source,
+        "\\{((\\frac{3}{2})+(-\\frac{1}{2})\\cdot\\sqrt{12},(-\\frac{3}{2})+(-\\frac{1}{2})\\cdot\\sqrt{13}),"
+        "((\\frac{3}{2})+(\\frac{1}{2})\\cdot\\sqrt{13},(-\\frac{3}{2})+(\\frac{1}{2})\\cdot\\sqrt{13})\\}",quadratic_body,0)!=CK_ACCEPTED;
+    return passed?0:1;
+}
+
+/* 25.147c. L'OR a due ingressi vale sulle righe 1, 2 e 3. Coprendo
+ * la riga 1 col primo b rimane la riga 2, che esige il primo a. I due
+ * limiti formano un certificato scritto a mano, indipendente dal motore. */
+static CkAnswer hardware_fixture(const char *family,const char *source,const char *states,const char *answer,const CkExpected *expected,long long steps) {
+    char text[1024];
+    int used=snprintf(text,sizeof text,"certificate %s\nversion 1\nsource %zu ",family,strlen(source));
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++) used+=snprintf(text+used,sizeof text-(size_t)used,"%02x",(unsigned)*p);
+    used+=snprintf(text+used,sizeof text-(size_t)used,"\n%s",states);
+    if (answer) {
+        used+=snprintf(text+used,sizeof text-(size_t)used,"answer %zu ",strlen(answer));
+        for (const unsigned char *p=(const unsigned char *)answer;*p;p++) used+=snprintf(text+used,sizeof text-(size_t)used,"%02x",(unsigned)*p);
+        used+=snprintf(text+used,sizeof text-(size_t)used,"\n");
+    }
+    snprintf(text+used,sizeof text-(size_t)used,"end\n");
+    const char *at=text,*why=NULL;
+    return ck_check_request(&at,&why,steps,expected);
+}
+static int test_boolean_cover_certificates(void) {
+    const char *source="\\operatorname{MinSOP}_{(a,b)}(0,1,1,1)";
+    const char *answer="b\\lor a";
+    const char *states="states 2\nstate 0 4 1 1\nstate 0 14 2 2\n";
+    const char *wrong_table="\\operatorname{MinSOP}_{(a,b)}(0,1,0,1)";
+    const char *const forged[]={
+        "states 1\nstate 0 14 2 2\n",
+        "states 2\nstate 0 4 1 2\nstate 0 14 2 2\n",
+        "states 2\nstate 0 4 1 1\nstate 0 14 1 2\n",
+        "states 2\nstate 1 4 1 1\nstate 0 14 2 2\n",
+        "states 2\nstate 0 14 2 2\nstate 0 4 1 1\n"
+    };
+    CkExpected expected={source,answer};
+    int passed=hardware_fixture("boolean-cover",source,states,answer,&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("boolean-cover",source,states,answer,&expected,1)==CK_UNSUPPORTED &&
+        hardware_fixture("boolean-cover",wrong_table,states,answer,NULL,0)==CK_REJECTED &&
+        hardware_fixture("boolean-cover",source,states,"b",NULL,0)==CK_REJECTED &&
+        hardware_fixture("boolean-cover",source,"states 2\nstate 0 4 1 1\nstate 0 14 2 3\n","a\\lor(\\neg a\\land b)",NULL,0)==CK_REJECTED;
+    for (size_t j=0;j<sizeof forged/sizeof *forged;j++)
+        if (hardware_fixture("boolean-cover",source,forged[j],answer,NULL,0)==CK_ACCEPTED) passed=0;
+    expected.source=wrong_table;
+    passed=passed && hardware_fixture("boolean-cover",source,states,answer,&expected,0)==CK_REJECTED;
+    expected.source=source;expected.result="a";
+    passed=passed && hardware_fixture("boolean-cover",source,states,answer,&expected,0)==CK_REJECTED;
+    const char *membership="\\operatorname{MinSOP}_{(a,b)}(0,1,1,1)\\ni a\\lor(\\neg a\\land b)";
+    expected.source=membership;expected.result="false";
+    passed=passed && hardware_fixture("boolean-cover",membership,states,answer,&expected,0)==CK_ACCEPTED;
+    expected.result="true";
+    passed=passed && hardware_fixture("boolean-cover",membership,states,answer,&expected,0)==CK_REJECTED;
+    printf("%s: Boolean cover source, row semantics, two cost components and lower bounds checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.147d. Una quadratura con tutte le uscite singole corrette può
+ * comunque oscillare su una faccia; il checker verifica l'uscita forzata
+ * delle porte anche senza vedere il motore. */
+static int test_boolean_lenient_certificates(void) {
+    const char *source="\\operatorname{LenientSOP}_{(a,b,c)}(0,0,0,0,1,1,1,1)";
+    const char *edges="(a\\land b)\\lor(a\\land\\neg b)\\lor(a\\land c)\\lor(a\\land\\neg c)";
+    const char *claim="\\operatorname{LenientSOP}_{(a,b,c)}(0,0,0,0,1,1,1,1)\\ni (a\\land b)\\lor(a\\land\\neg b)\\lor(a\\land c)\\lor(a\\land\\neg c)";
+    CkExpected expected={source,"a"};
+    int passed=hardware_fixture("boolean-lenient",source,"","a",&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("boolean-lenient",source,"","a",&expected,1)==CK_UNSUPPORTED &&
+        hardware_fixture("boolean-lenient",source,"",edges,NULL,0)==CK_REJECTED &&
+        hardware_fixture("boolean-lenient",source,"","b",NULL,0)==CK_REJECTED &&
+        hardware_fixture("boolean-lenient","\\operatorname{MinSOP}_{(a)}(0,1)","","a",NULL,0)==CK_REJECTED &&
+        hardware_fixture("boolean-lenient","\\operatorname{LenientSOP}_{(a)}(X,1)","","1",NULL,0)==CK_REJECTED;
+    expected.source=claim;expected.result="false";
+    passed=passed && hardware_fixture("boolean-lenient",claim,"","a",&expected,0)==CK_ACCEPTED;
+    expected.result="true";
+    passed=passed && hardware_fixture("boolean-lenient",claim,"","a",&expected,0)==CK_REJECTED;
+    expected.source=source;
+    passed=passed && hardware_fixture("boolean-lenient",claim,"","a",&expected,0)==CK_REJECTED;
+    printf("%s: forced values verified on complete rows and higher-dimensional partial inputs\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.148p. Soluzioni scritte a mano: cambiare il pedice, l'inclusione
+ * del bordo armonico o il dominio di una base rende la prova invalida. */
+static int test_parameter_comparison_certificates(void) {
+    const char *family="power-series-domain";
+    const char *source="\\{u\\in\\mathbb{R}\\mid\\sum_{j=2}^{\\infty}1/j^{2u}\\in\\mathbb{R}\\}";
+    const char *tail="\\{u\\in\\mathbb{R}\\mid\\sum_{j=2}^{\\infty}(\\pi/2-\\arctan(j))/(j+1)^{u}\\in\\mathbb{R}\\}";
+    const char *excluded="\\{u\\in\\mathbb{R}\\mid\\sum_{j=2}^{\\infty}(j-8)/((j-8)j^{2u})\\in\\mathbb{R}\\}";
+    const char *bad_parameter="\\{u\\in\\mathbb{R}\\mid\\sum_{j=2}^{\\infty}1/j^{2u+0/(u-3)}\\in\\mathbb{R}\\}";
+    const char *answers[]={"u \\ge 1/2","u < 1/2","u > 1","j > 1/2","u > 1/2 + 0/0"};
+    CkExpected expected={source,"u>1/2"};
+    int passed=source_answer_fixture(family,source,"","u>1/2",&expected,0)==CK_ACCEPTED &&
+        source_answer_fixture(family,source,"","u>1/2",&expected,1)==CK_UNSUPPORTED &&
+        source_answer_fixture(family,tail,"","u>0",NULL,0)==CK_ACCEPTED &&
+        source_answer_fixture(family,tail,"","u>0",&expected,0)==CK_REJECTED &&
+        source_answer_fixture(family,excluded,"","u>1/2",NULL,0)!=CK_ACCEPTED &&
+        source_answer_fixture(family,bad_parameter,"","u>1/2",NULL,0)!=CK_ACCEPTED;
+    for (size_t j=0;j<sizeof answers/sizeof *answers;j++)
+        if (source_answer_fixture(family,source,"",answers[j],NULL,0)==CK_ACCEPTED) passed=0;
+    printf("%s: parameter comparison certificates preserve original factors and the harmonic boundary\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.148m. I casi a mano controllano la lunghezza del prefisso, i limiti
+ * del quantificatore, un indice di confutazione e la proprietà originale.
+ * La successione dell'ultimo esempio si annulla proprio nei primi tre punti. */
+static CkAnswer source_rows_fixture(const char *family,const char *source,const char *row,const CkExpected *expected,long long steps) {
+    char text[1024];
+    int used=snprintf(text,sizeof text,"certificate %s\nversion 1\nsource %zu ",family,strlen(source));
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++) {
+        if (used<0 || (size_t)used+3>=sizeof text) return CK_REJECTED;
+        used+=snprintf(text+used,sizeof text-(size_t)used,"%02x",(unsigned)*p);
+    }
+    snprintf(text+used,sizeof text-(size_t)used,"\n%s\nend\n",row);
+    const char *at=text,*why=NULL;
+    return ck_check_request(&at,&why,steps,expected);
+}
+static CkAnswer modular_fixture(const char *source,const char *row,const CkExpected *expected,long long steps) {
+    return source_rows_fixture("modular-sequence",source,row,expected,steps);
+}
+
+/* 25.148s. L'uguaglianza sulla soglia armonica è un controesempio
+ * isolato. Si altera anche il differenziale e si tenta di nascondere la
+ * mancanza di dominio in un fattore neutralizzato o in un esponente. */
+static int test_improper_power_certificates(void) {
+    const char *family="integral-power-test";
+    const char *strict="\\forall p\\in\\mathbb{R}\\ (\\int_1^{+\\infty}x^{-p}\\,dx\\in\\mathbb{R}\\iff p>1)";
+    const char *weak="\\forall p\\in\\mathbb{R}\\ (\\int_1^{+\\infty}x^{-p}\\,dx\\in\\mathbb{R}\\iff p\\ge1)";
+    const char *yes="variable x\nresult true",*no="variable x\nresult false\nwitness 1";
+    CkExpected exact={strict,"true"},changed={weak,"true"},opposite={strict,"false"};
+    int passed=source_rows_fixture(family,strict,yes,&exact,0)==CK_ACCEPTED &&
+        source_rows_fixture(family,weak,no,NULL,0)==CK_ACCEPTED &&
+        source_rows_fixture(family,strict,yes,&exact,1)==CK_UNSUPPORTED &&
+        source_rows_fixture(family,strict,yes,&changed,0)==CK_REJECTED &&
+        source_rows_fixture(family,strict,yes,&opposite,0)==CK_REJECTED &&
+        source_rows_fixture(family,strict,"variable y\nresult true",NULL,0)!=CK_ACCEPTED &&
+        source_rows_fixture(family,weak,yes,NULL,0)==CK_REJECTED &&
+        source_rows_fixture(family,weak,"variable x\nresult false\nwitness 0",NULL,0)==CK_REJECTED &&
+        source_rows_fixture(family,strict,no,NULL,0)==CK_REJECTED;
+    const char *invalid[]={
+        "\\forall p\\in\\mathbb{R}\\ (\\int_0^1\\frac{0}{\\frac{1}{x-x}}\\,dx\\in\\mathbb{R}\\iff p=p)",
+        "\\forall p\\in\\mathbb{R}\\ (\\int_0^1(\\sqrt{x-2})^0\\,dx\\in\\mathbb{R}\\iff p=p)",
+        "\\forall p\\in\\mathbb{R}\\ (\\int_0^1\\frac{1}{x-\\frac12}\\,dx\\in\\mathbb{R}\\iff p=p)",
+        "\\forall p\\in\\mathbb{R}\\ (\\int_0^0x^{-p}\\,dx\\in\\mathbb{R}\\iff p<1)",
+        "\\forall p\\in\\mathbb{R}\\ (\\int_0^1x^{-p}\\,dp\\in\\mathbb{R}\\iff p<1)",
+        "\\forall p\\in\\mathbb{R}\\ (\\int_1^{+\\infty}x^{-p}\\,dx\\in\\mathbb{R})\\iff p>1",
+        "\\forall p\\in\\mathbb{R}\\ \\int_1^{+\\infty}x^{-p}\\,dx\\in\\mathbb{R}\\iff p>1",
+        "\\forall p\\in\\mathbb{R}\\ (\\int_0^1x^{-p}\\,dx\\in\\mathbb{R}\\iff q<1)"};
+    for (size_t j=0;j<sizeof invalid/sizeof *invalid;j++)
+        if (source_rows_fixture(family,invalid[j],yes,NULL,0)==CK_ACCEPTED) passed=0;
+    const char *set="\\{p\\in\\mathbb{R}\\mid\\int_0^{+\\infty}\\frac{x^p}{(1+x)^2}\\,dx\\in\\mathbb{R}\\}";
+    const char *answer="p > -1 \\land p < 1",*setrow="variable x\nresult set\n";
+    CkExpected correct_set={set,answer},other_set={set,"p < 1"};
+    passed=passed && source_answer_fixture(family,set,setrow,answer,&correct_set,0)==CK_ACCEPTED &&
+        source_answer_fixture(family,set,setrow,"((p > -1) \\land ((p)+1 < 2))",NULL,0)==CK_ACCEPTED &&
+        source_answer_fixture(family,set,setrow,"((p > -1) \\land ((p)+1 < 2)",NULL,0)!=CK_ACCEPTED &&
+        source_answer_fixture(family,set,setrow,answer,&other_set,0)==CK_REJECTED &&
+        source_answer_fixture(family,set,setrow,"p \\ge -1 \\land p < 1",NULL,0)==CK_REJECTED &&
+        source_answer_fixture(family,set,setrow,"p > -1 \\lor p < 1",NULL,0)==CK_REJECTED &&
+        source_answer_fixture(family,set,setrow,"p < 1",NULL,0)==CK_REJECTED &&
+        source_answer_fixture(family,strict,setrow,answer,NULL,0)!=CK_ACCEPTED &&
+        source_rows_fixture(family,set,yes,NULL,0)!=CK_ACCEPTED;
+    printf("%s: improper integral certificates bind both endpoints, the source domain and the witness\n",passed?"PASS":"FAIL");
+    return !passed;
+}
+
+/* 25.148t. I valori ai bordi sono testimoni di potenze reali positive.
+ * Si falsificano la radice, il segno e l'estremo di una stessa prova. */
+static int test_exact_power_integral_certificates(void) {
+    const char *family="power-integral",*source="\\int_1^8\\frac{1}{\\sqrt[3]{x}}\\,dx=\\frac{9}{2}";
+    const char *row="variable x\nresult true\nendpoint-values 1 4";
+    CkExpected correct={source,"true"},changed={source,"false"};
+    int passed=source_rows_fixture(family,source,row,&correct,0)==CK_ACCEPTED &&
+        source_rows_fixture(family,source,row,&changed,0)==CK_REJECTED &&
+        source_rows_fixture(family,source,row,&correct,1)==CK_UNSUPPORTED;
+    const char *bad[]={"variable x\nresult true\nendpoint-values 1 3","variable x\nresult true\nendpoint-values 1 -4",
+        "variable x\nresult true\nendpoint-values 4 1","variable x\nresult false\nendpoint-values 1 4"};
+    for (size_t j=0;j<sizeof bad/sizeof *bad;j++)
+        if (source_rows_fixture(family,source,bad[j],NULL,0)==CK_ACCEPTED) passed=0;
+    const char *pole="\\int_{-1}^1\\frac{1}{x}\\,dx\\in\\mathbb{R}";
+    const char *pv="\\operatorname{PV}\\int_{-1}^1\\frac{1}{x}\\,dx=0",*cut="variable x\nresult true\nsymmetric-cut";
+    passed=passed && source_rows_fixture(family,pole,"variable x\nresult false",NULL,0)==CK_ACCEPTED &&
+        source_rows_fixture(family,pole,"variable x\nresult true",NULL,0)==CK_REJECTED &&
+        source_rows_fixture(family,pv,cut,NULL,0)==CK_ACCEPTED && source_rows_fixture(family,pv,row,NULL,0)!=CK_ACCEPTED &&
+        source_rows_fixture(family,"\\int_{-1}^1\\frac{1}{x}\\,dx=0",cut,NULL,0)!=CK_ACCEPTED &&
+        source_rows_fixture(family,"\\operatorname{PV}\\int_{-1}^2\\frac{1}{x}\\,dx=0",cut,NULL,0)!=CK_ACCEPTED &&
+        source_rows_fixture(family,"\\operatorname{PV}\\int_{-1}^1\\frac{1}{x\\,x}\\,dx=0",cut,NULL,0)!=CK_ACCEPTED &&
+        source_rows_fixture(family,"\\int_0^1\\frac{1}{x}\\,dx=0","variable x\nresult true\nendpoint-values 0 0",NULL,0)!=CK_ACCEPTED &&
+        source_rows_fixture(family,"\\int_0^1\\frac{0}{\\frac{1}{x-x}}\\,dx=0","variable x\nresult true\nendpoint-values 0 0",NULL,0)!=CK_ACCEPTED;
+    const char *asked="\\int_0^1\\frac{1}{\\sqrt{x}}\\,dx";
+    const char *value="variable x\nresult value\nanswer 1 32\nendpoint-values 0 1";
+    CkExpected right_value={asked,"2"},wrong_value={asked,"3"},other_source={source,"2"};
+    passed=passed && source_rows_fixture(family,asked,value,&right_value,0)==CK_ACCEPTED &&
+        source_rows_fixture(family,asked,value,&wrong_value,0)==CK_REJECTED &&
+        source_rows_fixture(family,asked,value,&other_source,0)==CK_REJECTED;
+    printf("%s: real-power integrals check exact endpoint values and both one-sided domains\n",passed?"PASS":"FAIL");
+    return !passed;
+}
+/* 25.148r. Il passo deve valere dall'indice del dato iniziale; nessuna
+ * parte del limite o dell'antecedente può essere scartata. Per 1/x la
+ * sola identità nel punto fisso non dà convergenza di tutti i dati. */
+static int test_positive_recurrence_certificates(void) {
+    const char *family="positive-recurrence";
+    const char *prefix="a_0=2\\land\\forall n\\in\\mathbb{N}_{0}\\ (a_{n+1}=";
+    const char *suffix=")\\implies\\lim_{k\\to+\\infty}a_k=";
+    const struct {const char *function,*target;int truth;CkAnswer answer;} cases[]={
+        {"(a_n+2/a_n)/2","\\sqrt2",1,CK_ACCEPTED},
+        {"(a_n+2/a_n)/2","\\sqrt2",0,CK_REJECTED},
+        {"(a_n+2/a_n)/2","-\\sqrt2",0,CK_ACCEPTED},
+        {"(a_n+2/a_n)/2","1",0,CK_ACCEPTED},
+        {"(a_n+2/a_n)/2","1",1,CK_REJECTED},
+        {"1/a_n","1",1,CK_REJECTED},
+        {"a_n","1",1,CK_REJECTED},
+        {"2/(1+a_n)","1",1,CK_ACCEPTED},
+        {"1+(a_n-2)/(a_n-2)","2",1,CK_REJECTED},
+        {"(a_{n+1}+2/a_{n+1})/2","\\sqrt2",1,CK_REJECTED},
+        {"(a_n+2/a_n)/2","\\sqrt2+0/0",1,CK_REJECTED}
+    };
+    int passed=1;
+    char source[512];
+    for (size_t j=0;j<sizeof cases/sizeof *cases;j++) {
+        snprintf(source,sizeof source,"%s%s%s%s",prefix,cases[j].function,suffix,cases[j].target);
+        CkExpected expected={source,cases[j].truth?"true":"false"};
+        const char *row=cases[j].truth?"result true":"result false";
+        if (source_rows_fixture(family,source,row,&expected,0)!=cases[j].answer) {
+            printf("FAIL: positive recurrence fixture %zu\n",j+1);passed=0;
+        }
+        if (!j) {
+            if (source_rows_fixture(family,source,row,&expected,1)!=CK_UNSUPPORTED) passed=0;
+            expected.result="false";
+            if (source_rows_fixture(family,source,row,&expected,0)!=CK_REJECTED) passed=0;
+        }
+    }
+    const char *invalid[]={
+        "a_0=2\\land\\forall n\\in\\mathbb{N}\\ (a_{n+1}=2/(1+a_n))\\implies\\lim_{n\\to+\\infty}a_n=1",
+        "a_0=2\\land\\forall n\\in\\mathbb{N}_{0}\\ (a_{n+1}=2/(1+a_n))\\implies\\lim_{n\\to+\\infty}b_n=1",
+        "a_0=2\\land\\forall n\\in\\mathbb{N}_{0}\\ (a_{n+1}=2/(1+a_n))\\implies\\lim_{n\\to+\\infty}a_n=1\\land 0=1"
+    };
+    for (size_t j=0;j<sizeof invalid/sizeof *invalid;j++)
+        if (source_rows_fixture(family,invalid[j],"result true",NULL,0)==CK_ACCEPTED) passed=0;
+    printf("%s: positive recurrence checks bind origin, update, limit and strict contraction\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+static int test_modular_sequence_certificates(void) {
+    const char *source="\\forall n\\in\\mathbb{N}\\ (7\\mid (2^{3n}-1))";
+    const char *zero="\\forall n\\in\\mathbb{N}_{0}\\ (8\\mid 2^{3n})";
+    const char *positive="\\forall n\\in\\mathbb{N}\\ (8\\mid 2^{3n})";
+    const char *initial="\\forall t\\in\\mathbb{N}\\ (23\\mid ((t-1)(t-2)(t-3)))";
+    const char *invalid[]={
+        "\\forall n\\in\\mathbb{N}\\ (1\\mid 2^n^2)",
+        "\\forall n\\in\\mathbb{N}\\ (7\\mid 2^{-n})",
+        "\\forall n\\in\\mathbb{Z}\\ (7\\mid 2^{3n})",
+        "\\forall q\\in\\mathbb{N}\\ (7\\mid 2^{3n})",
+        "\\forall n\\in\\mathbb{N}\\ (0\\mid 0)",
+        "\\forall n\\in\\mathbb{N}\\ (1\\mid (0(1/(n-7))))",
+        "\\forall n\\in\\mathbb{N}\\ (1\\mid ((1/(n-7))^{0}))",
+        "\\forall n\\in\\mathbb{N}\\ (7\\mid (2^{3n}-1)) + 1"
+    };
+    CkExpected expected={source,"true"};
+    int passed=modular_fixture(source,"prefix 2",&expected,0)==CK_ACCEPTED &&
+        modular_fixture("\\forall n\\in\\mathbb{N}\\ ((7)\\mid (2^{3n}-1))","prefix 2",NULL,0)==CK_ACCEPTED &&
+        modular_fixture(source,"prefix 1",&expected,0)==CK_REJECTED &&
+        modular_fixture(source,"prefix 3",&expected,0)==CK_REJECTED &&
+        modular_fixture(source,"counterexample 2 4",NULL,0)==CK_REJECTED &&
+        modular_fixture(source,"prefix 2",&expected,1)==CK_UNSUPPORTED &&
+        modular_fixture(positive,"prefix 1",NULL,0)==CK_ACCEPTED &&
+        modular_fixture(zero,"prefix 1",NULL,0)==CK_REJECTED &&
+        modular_fixture(zero,"counterexample 0 1",NULL,0)==CK_ACCEPTED &&
+        modular_fixture(positive,"counterexample 0 1",NULL,0)==CK_REJECTED &&
+        modular_fixture(initial,"prefix 3",NULL,0)==CK_REJECTED &&
+        modular_fixture(initial,"counterexample 4 6",NULL,0)==CK_ACCEPTED &&
+        modular_fixture(initial,"counterexample 4 5",NULL,0)==CK_REJECTED &&
+        modular_fixture(initial,"counterexample 4 6",&expected,0)==CK_REJECTED;
+    expected.result="false";
+    passed=passed && modular_fixture(source,"prefix 2",&expected,0)==CK_REJECTED;
+    for (size_t j=0;j<sizeof invalid/sizeof *invalid;j++)
+        if (modular_fixture(invalid[j],"prefix 1",NULL,0)==CK_ACCEPTED) passed=0;
+    printf("%s: modular claims retain their entire natural domain and checked recurrence order or residue\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.147e. La riga scritta viene successivamente espulsa da un fetch;
+ * cambiare ordine, unità del blocco o valore sporco cambia il teorema. */
+static int test_cache_trace_certificates(void) {
+    const char *source="\\operatorname{LRU}_{(1,1,4)}((r,0),(w,3),(i,4))";
+    const char *answer="(1,1,1,1,1,0,1,\\frac{1}{3})";
+    const char *const changes[]={
+        "(1,1,1,1,1,0,0,\\frac{1}{3})","(1,1,1,1,1,1,1,\\frac{1}{3})",
+        "(1,1,1,1,1,0,1,\\frac{2}{3})","(1,1,1,1,1,0,1,\\bot)",
+        "(1,1,1,1,1,0,1,\\frac{1}{0})"
+    };
+    CkExpected expected={source,answer};
+    int passed=hardware_fixture("cache-trace",source,"",answer,&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("cache-trace",source,"",answer,&expected,1)==CK_UNSUPPORTED &&
+        hardware_fixture("cache-trace","\\operatorname{LRU}_{(1,1,8)}((r,0),(w,3),(i,4))","",answer,NULL,0)==CK_REJECTED &&
+        hardware_fixture("cache-trace","\\operatorname{LRU}_{(1,1,4)}((r,0),(i,4),(w,3))","",answer,NULL,0)==CK_REJECTED &&
+        hardware_fixture("cache-trace","\\operatorname{SteadyLRU}_{(1,2,4)}((i,0),(w,4),(r,12))","","(1,1,1,1,1,1,1,0)",NULL,0)==CK_ACCEPTED;
+    for (size_t j=0;j<sizeof changes/sizeof *changes;j++)
+        if (hardware_fixture("cache-trace",source,"",changes[j],NULL,0)==CK_ACCEPTED) passed=0;
+    /* Nell'ultima riga questa sequenza sceglie una via diversa secondo
+     * che l'accesso intermedio al blocco zero ne aggiorni la recenza. */
+    const char *after="\\operatorname{LRUAfter}_{(1,1,4,2)}((w,0),(r,1),(r,8))";
+    const char *set="\\operatorname{FIFOSet}_{(1,2,4,0)}((w,6))";
+    passed=passed && hardware_fixture("cache-trace",after,"","(0,0,1,1,0,0,1,0)",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("cache-trace",after,"","(0,0,1,1,0,0,0,0)",NULL,0)==CK_REJECTED &&
+        hardware_fixture("cache-trace",set,"","((1,0,4,1),(0,1,0,0))",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("cache-trace",set,"","((1,0,4,0),(0,1,0,0))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("cache-trace",set,"","((0,0,0,0),(1,1,4,1))",NULL,0)==CK_REJECTED;
+    const char *stride="\\operatorname{LRU}_{(1,1,4)}(\\operatorname{Stride}_{3}((r,8,-4)))";
+    const char *three="(0,0,3,3,0,0,0,0)";
+    passed=passed && hardware_fixture("cache-trace",stride,"",three,NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("cache-trace",stride,"",three,NULL,2)==CK_UNSUPPORTED &&
+        hardware_fixture("cache-trace",stride,"","(0,0,3,1,0,0,0,\\frac{2}{3})",NULL,0)==CK_REJECTED &&
+        hardware_fixture("cache-trace","\\operatorname{LRU}_{(1,1,4)}(\\operatorname{Stride}_{3}((r,8,-5)))","",three,NULL,0)==CK_REJECTED &&
+        hardware_fixture("cache-trace","\\operatorname{LRU}_{(1,1,4)}(\\operatorname{Stride}_{2}((r,9223372036854775807,1)))","",three,NULL,0)==CK_UNSUPPORTED &&
+        hardware_fixture("cache-trace","\\operatorname{LRU}_{(1,1,4)}(\\operatorname{Stride}_{0}((r,0,-1)))","","(0,0,0,0,0,0,0,\\bot)",NULL,0)==CK_ACCEPTED;
+    const char *lru="\\operatorname{LRURows}_{(1,2,1)}((r,0),(r,1),(r,0),(r,2))";
+    const char *fifo="\\operatorname{FIFORows}_{(1,2,1)}((r,0),(r,1),(r,0),(r,2))";
+    const char *lru_rows="((0,0,0,0),(0,0,1,1),(1,0,0,0),(0,0,1,2))";
+    const char *fifo_rows="((0,0,0,0),(0,0,1,1),(1,0,0,0),(0,0,0,2))";
+    passed=passed && hardware_fixture("cache-trace",lru,"",lru_rows,NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("cache-trace",fifo,"",fifo_rows,NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("cache-trace",lru,"",fifo_rows,NULL,0)==CK_REJECTED &&
+        hardware_fixture("cache-trace",fifo,"",lru_rows,NULL,0)==CK_REJECTED &&
+        hardware_fixture("cache-trace",lru,"","((0,0,0,0),(0,0,1,1),(1,0,0,0))",NULL,0)==CK_REJECTED;
+    expected.source="\\operatorname{LRU}_{(1,2,4)}((r,0),(w,3),(i,4))";
+    passed=passed && hardware_fixture("cache-trace",source,"",answer,&expected,0)==CK_REJECTED;
+    expected.source=source;expected.result=changes[0];
+    passed=passed && hardware_fixture("cache-trace",source,"",answer,&expected,0)==CK_REJECTED;
+    printf("%s: cache geometry, access order, stationary replacement, dirty counts, ratio, source and budget checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.147n. Per parole a distanza tre non si incontrano le palle
+ * di raggio uno. A distanza due si intersecano in due ricevute. */
+static int test_binary_channel_certificates(void) {
+    const char *a="\\operatorname{AmbiguousWord}_{1}((\\mathtt{00},\\mathtt{11}))";
+    const char *p="\\operatorname{CodeDistance}((\\mathtt{000},\\mathtt{111}))";
+    const char *n="\\operatorname{NearestCode}((\\mathtt{00},\\mathtt{11}),\\mathtt{01})";
+    CkExpected expected={a,"\\mathtt{10}"};
+    int passed=hardware_fixture("binary-channel",a,"","\\mathtt{10}",&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("binary-channel",a,"","\\mathtt{01}",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("binary-channel",a,"","\\varnothing",NULL,0)==CK_REJECTED &&
+        hardware_fixture("binary-channel",a,"","\\mathtt{11}",NULL,0)==CK_REJECTED &&
+        hardware_fixture("binary-channel",a,"","\\mathtt{10}",NULL,1)==CK_UNSUPPORTED &&
+        hardware_fixture("binary-channel",p,"","(3,2,1)",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("binary-channel",p,"","(2,1,0)",NULL,0)==CK_REJECTED &&
+        hardware_fixture("binary-channel",p,"","(3,2,2)",NULL,0)==CK_REJECTED &&
+        hardware_fixture("binary-channel",n,"","(1,(1,2))",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("binary-channel",n,"","(1,(2))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("binary-channel",n,"","(1,(2,1))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("binary-channel",p,"","(3,2,1)",&expected,0)==CK_REJECTED;
+    const char *claim="\\operatorname{NearestCode}((\\mathtt{00},\\mathtt{11}),\\mathtt{01})\\ni1";
+    expected=(CkExpected){claim,"false"};
+    passed=passed && hardware_fixture("binary-channel",claim,"","(1,(1,2))",&expected,0)==CK_REJECTED;
+    printf("%s: valid alternate witnesses, false empty balls, exact minima, complete tie lists and source binding checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.147p. I due interruttori in parallelo pilotano sempre uno a
+ * regime, ma possono aprirsi entrambi mentre il comando cambia. */
+static int test_switch_network_certificates(void) {
+    const char *inverter="\\operatorname{SwitchTable}_{(1,3)}((0,1,2),((1,2,p,1),(0,2,n,1)))";
+    const char *unstable="\\operatorname{LenientSwitch}_{(1,3)}((0,1,2),((1,2,p,1),(1,2,n,1)))";
+    const char *shorted="\\operatorname{SwitchTable}_{(0,3)}((0,1,2),((0,1,p,0)))";
+    const char *path="\\operatorname{SwitchPath}_{(0,3)}((0,2),((1,0,n,1),(2,1,p,0)))";
+    CkExpected expected={inverter,"\\mathtt{10}"};
+    int passed=hardware_fixture("switch-network",inverter,"","\\mathtt{10}",&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("switch-network",inverter,"","\\mathtt{01}",NULL,0)==CK_REJECTED &&
+        hardware_fixture("switch-network",inverter,"","\\mathtt{1}",NULL,0)==CK_REJECTED &&
+        hardware_fixture("switch-network",inverter,"","\\mathtt{10}",NULL,1)==CK_UNSUPPORTED &&
+        hardware_fixture("switch-network",path,"","\\mathtt{1}",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("switch-network",shorted,"","\\mathtt{Z}",NULL,0)==CK_REJECTED &&
+        hardware_fixture("switch-network",shorted,"","\\mathtt{X}",NULL,0)==CK_ACCEPTED;
+    expected=(CkExpected){unstable,"false"};
+    passed=passed && hardware_fixture("switch-network",unstable,"","\\mathtt{11}",&expected,0)==CK_ACCEPTED;
+    expected.result="true";
+    passed=passed && hardware_fixture("switch-network",unstable,"","\\mathtt{11}",&expected,0)==CK_REJECTED &&
+        hardware_fixture("switch-network",inverter,"","\\mathtt{10}",&expected,0)==CK_REJECTED;
+    printf("%s: rail shorts, reverse paths, truth rows, transient floating outputs, source identity and work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.147o. La sola equazione dispari ammette tre minimi di peso uno.
+ * Due copie contraddittorie danno insieme il testimone 0=1. */
+static int test_parity_channel_certificates(void) {
+    const char *a="\\operatorname{SyndromeErrors}_{3}((\\mathtt{111}),\\mathtt{1},\\mathtt{000})";
+    const char *p="\\operatorname{ParityDistance}_{3}((\\mathtt{111}),\\mathtt{1})";
+    const char *impossible="\\operatorname{SyndromeErrors}_{2}((\\mathtt{11},\\mathtt{11}),\\mathtt{01},\\mathtt{10})";
+    const char *answer="(1,3,\\mathtt{001})";
+    CkExpected expected={a,answer};
+    int passed=hardware_fixture("parity-channel",a,"anchor 1 0 0\n",answer,&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("parity-channel",a,"anchor 0 0 1\n",answer,NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("parity-channel",a,"anchor 0 0 0\n",answer,NULL,0)==CK_REJECTED &&
+        hardware_fixture("parity-channel",a,"anchor 1 0 0\n",answer,NULL,1)==CK_UNSUPPORTED &&
+        hardware_fixture("parity-channel",a,"anchor 1 0 0\n","(1,2,\\mathtt{001})",NULL,0)==CK_REJECTED &&
+        hardware_fixture("parity-channel",a,"anchor 1 0 0\n","(1,3,\\mathtt{010})",NULL,0)==CK_REJECTED &&
+        hardware_fixture("parity-channel",a,"anchor 1 0 0\n","(3,1,\\mathtt{111})",NULL,0)==CK_REJECTED &&
+        hardware_fixture("parity-channel",p,"anchor 1 0 0\n","(2,1,0)",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("parity-channel",p,"anchor 1 0 0\n","(\\bot,\\bot,\\bot)",NULL,0)==CK_REJECTED &&
+        hardware_fixture("parity-channel",impossible,"obstruction 1 1\n","(\\bot,0,\\bot)",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("parity-channel",impossible,"obstruction 0 1\n","(\\bot,0,\\bot)",NULL,0)==CK_REJECTED &&
+        hardware_fixture("parity-channel",impossible,"obstruction 1 1\n","(1,1,\\mathtt{01})",NULL,0)==CK_REJECTED &&
+        hardware_fixture("parity-channel",p,"anchor 1 0 0\n","(2,1,0)",&expected,0)==CK_REJECTED;
+    printf("%s: affine anchors, contradiction rows, equal-weight masks, minimum weight, multiplicity and source binding checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.147m. Il bit di segno non coincide col riporto senza segno. Il
+ * numerale riletto deve avere sia il valore sia il numero esatto di cifre. */
+static int test_fixed_word_certificates(void) {
+    const char *source="\\operatorname{Word}_{(8,16)}(\\mathtt{B3}_{16}+\\mathtt{B1}_{16})";
+    const char *answer="(-156,0,100,\\mathtt{64}_{16})";
+    CkExpected expected={source,answer};
+    int passed=hardware_fixture("fixed-word",source,"",answer,&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("fixed-word",source,"",answer,&expected,1)==CK_UNSUPPORTED;
+    const char *wrong[]={"(100,0,100,\\mathtt{64}_{16})","(-156,1,100,\\mathtt{64}_{16})",
+        "(-156,0,-156,\\mathtt{64}_{16})","(-156,0,100,\\mathtt{65}_{16})","(-156,0,100,\\mathtt{064}_{16})",
+        "(-156,0,100,\\mathtt{1100100}_{2})","(-156,0,100,\\mathtt{6G}_{16})"};
+    for (size_t j=0;j<sizeof wrong/sizeof *wrong;j++)
+        passed=passed && hardware_fixture("fixed-word",source,"",wrong[j],NULL,0)==CK_REJECTED;
+    const char *claim="\\operatorname{WordRange}_{5}=(-16,14)";
+    expected=(CkExpected){claim,"false"};
+    passed=passed && hardware_fixture("fixed-word",claim,"","(-16,15)",&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("fixed-word",claim,"","(-16,14)",NULL,0)==CK_REJECTED;
+    expected.result="true";
+    passed=passed && hardware_fixture("fixed-word",claim,"","(-16,15)",&expected,0)==CK_REJECTED;
+    expected=(CkExpected){"\\operatorname{WordRange}_{6}",answer};
+    passed=passed && hardware_fixture("fixed-word",source,"",answer,&expected,0)==CK_REJECTED;
+    printf("%s: signed summation, width, canonical digit count, source binding and altered endpoint claims checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.147l. I pesi 1 e 2 devono essere fusi per primi. Il codice
+ * ripercorre dal nodo radice ogni parola e non può scambiare i simboli. */
+static int test_huffman_certificates(void) {
+    const char *source="\\operatorname{Huffman}(1,2,3)";
+    const char *merges="merge 1 2\nmerge 3 4\n";
+    const char *answer="(9,\\frac{3}{2},((1,0),(1,1),(0)))";
+    CkExpected expected={source,answer};
+    int passed=hardware_fixture("huffman-code",source,merges,answer,&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("huffman-code",source,merges,answer,&expected,1)==CK_UNSUPPORTED &&
+        hardware_fixture("huffman-code",source,"merge 2 3\nmerge 1 4\n",answer,NULL,0)==CK_REJECTED &&
+        hardware_fixture("huffman-code",source,"merge 1 1\nmerge 3 4\n",answer,NULL,0)==CK_REJECTED &&
+        hardware_fixture("huffman-code",source,"merge 1 2\nmerge 1 4\n",answer,NULL,0)==CK_REJECTED &&
+        hardware_fixture("huffman-code",source,merges,"(9,2,((1,0),(1,1),(0)))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("huffman-code",source,merges,"(8,\\frac{3}{2},((1,0),(1,1),(0)))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("huffman-code",source,merges,"(9,\\frac{3}{2},((1,1),(1,0),(0)))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("huffman-code",source,"merge 2 1\nmerge 4 3\n","(9,\\frac{3}{2},((0,1),(0,0),(1)))",NULL,0)==CK_ACCEPTED;
+    const char *alternative="\\operatorname{Huffman}(1,2,3)\\ni((0,1),(0,0),(1))";
+    expected=(CkExpected){alternative,"true"};
+    passed=passed && hardware_fixture("huffman-code",alternative,merges,answer,&expected,0)==CK_ACCEPTED;
+    expected.result="false";
+    passed=passed && hardware_fixture("huffman-code",alternative,merges,answer,&expected,0)==CK_REJECTED;
+    expected=(CkExpected){"\\operatorname{Huffman}(1,2,4)",answer};
+    passed=passed && hardware_fixture("huffman-code",source,merges,answer,&expected,0)==CK_REJECTED;
+    printf("%s: least-weight merges, prefix labels, membership ties, source identity, average length and budget checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.147k. Il registro finale costa una unità: s<=1 ed h>=2
+ * danno h-s>=1. Alterare un vertice o un coefficiente rompe il limite. */
+static int test_pipeline_cut_certificates(void) {
+    const char *source="\\operatorname{PipelineCuts}_{1}(0,((5,())),(1))";
+    const char *answer="(5,5,\\frac{1}{5},1,(1))";
+    const char *proof="levels 1\nperiod 5\nbounds 2\nbound 1 0 -1 1\nbound 0 2 2 1\n";
+    CkExpected expected={source,answer};
+    int passed=hardware_fixture("pipeline-cuts",source,proof,answer,&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("pipeline-cuts",source,proof,answer,&expected,1)==CK_UNSUPPORTED &&
+        hardware_fixture("pipeline-cuts",source,"levels 1\nperiod 6\nbounds 2\nbound 1 0 -1 1\nbound 0 2 2 1\n","(6,6,\\frac{1}{6},1,(1))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts",source,"levels 1\nperiod 4\nbounds 2\nbound 1 0 -1 1\nbound 0 2 2 1\n","(4,4,\\frac{1}{4},1,(1))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts",source,proof,"(5,5,\\frac{1}{5},0,(1))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts",source,"levels 1\nperiod 5\nbounds 2\nbound 1 0 -1 1\nbound 0 2 1 1\n",answer,NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts",source,"levels 1\nperiod 5\nbounds 1\nbound 0 1 1 1\n",answer,NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts",source,"levels 1\nperiod 5\nbounds 1\nbound 0 2 2 1\n",answer,NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts",source,"levels 2\nperiod 5\nbounds 0\n",answer,NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts",source,proof,"(5,5,\\frac{1}{4},1,(1))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts","\\operatorname{PipelineCuts}_{1}(0,((6,())),(1))",proof,answer,NULL,0)==CK_REJECTED;
+    const char *block="\\operatorname{FreePipelineCuts}(1,((4,1,2,(1))),(2))";
+    const char *registered="depth 2\nlevels 1\nperiod 4\nbounds 2\nbound 1 3 0 1\nbound 2 4 2 1\n";
+    const char *external="(2,4,8,\\frac{1}{4},0,(1))";
+    passed=passed && hardware_fixture("pipeline-cuts",block,registered,external,NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("pipeline-cuts",block,"depth 1\nlevels 1\nperiod 4\nbounds 2\nbound 1 3 0 1\nbound 2 4 2 1\n","(1,4,4,\\frac{1}{4},0,(1))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts",block,"depth 2\nlevels 1\nperiod 4\nbounds 2\nbound 1 3 0 1\nbound 2 4 0 1\n",external,NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts",block,registered,"(2,4,8,\\frac{1}{4},2,(1))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts","\\operatorname{PipelineCuts}_{1}(1,((4,1,2,(1))),(2))","depth-excess\n","\\varnothing",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("pipeline-cuts","\\operatorname{PipelineCuts}_{2}(1,((4,1,2,(1))),(2))","depth-excess\n","\\varnothing",NULL,0)==CK_REJECTED;
+    const char *slow="\\operatorname{ClockPipeline}_{4}(1,((5,(1))),(2))";
+    passed=passed && hardware_fixture("pipeline-cuts",slow,"excess 2\n","\\varnothing",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("pipeline-cuts",slow,"excess 1\n","\\varnothing",NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts",slow,"excess 2\n","0",NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts","\\operatorname{ClockPipeline}_{5}(1,((5,(1))),(2))","excess 2\n","\\varnothing",NULL,0)==CK_REJECTED;
+    const char *timed="\\operatorname{ClockPipeline}_{6}(0,((5,())),(1))";
+    const char *ontime="depth 1\nlevels 1\nperiod 6\nbounds 2\nbound 1 0 -1 1\nbound 0 2 2 1\n";
+    passed=passed && hardware_fixture("pipeline-cuts",timed,ontime,"(1,6,6,\\frac{1}{6},1,(1))",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("pipeline-cuts",timed,"depth 2\nlevels 2\nperiod 6\nbounds 2\nbound 1 0 -2 1\nbound 0 2 3 1\n","(2,6,12,\\frac{1}{6},1,(2))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts",timed,"depth 1\nlevels 1\nperiod 5\nbounds 2\nbound 1 0 -1 1\nbound 0 2 2 1\n","(1,5,5,\\frac{1}{5},1,(1))",NULL,0)==CK_REJECTED;
+    const char *variable="\\operatorname{FreePipelineCuts}(0,((5,())),(1))\\ni(6,(6))";
+    const char *flex="depth 1\nlevels 1\nperiod 5\nbounds 2\nbound 1 3 0 1\nbound 3 2 1 1\n";
+    const char *written="(1,5,5,\\frac{1}{5},1,(1))";
+    CkExpected alternate={variable,"true"};
+    passed=passed && hardware_fixture("pipeline-cuts",variable,flex,written,&alternate,0)==CK_ACCEPTED &&
+        hardware_fixture("pipeline-cuts",variable,"depth 1\nlevels 1\nperiod 5\nbounds 2\nbound 1 0 -1 1\nbound 0 2 2 1\n",written,NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts",variable,"depth 1\nlevels 1\nperiod 5\nbounds 1\nbound 3 2 1 1\n",written,NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts",variable,"depth 1\nlevels 1\nperiod 5\nbounds 2\nbound 1 3 0 1\nbound 3 2 0 1\n",written,NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts",variable,"depth 1\nlevels 1\nperiod 5\nbounds 2\nbound 1 3 0 1\nbound 3 4 1 1\n",written,NULL,0)==CK_REJECTED;
+    const char *ports="\\operatorname{PipelineCuts}_{2}(1,((1,2,(1)),(3,1,(2)),(3,1,(3))),(4,5))";
+    const char *net_bounds="levels 1 2 2\nperiod 3\nbounds 8\nbound 1 6 0 1\nbound 2 4 1 2\nbound 4 7 0 1\nbound 3 2 0 1\nbound 5 8 0 1\nbound 4 0 -2 2\nbound 0 9 3 1\nbound 0 10 3 1\n";
+    passed=passed && hardware_fixture("pipeline-cuts",ports,net_bounds,"(3,6,\\frac{1}{3},4,(1,2,2))",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("pipeline-cuts",ports,net_bounds,"(3,6,\\frac{1}{3},3,(1,2,2))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("pipeline-cuts","\\operatorname{PipelineCuts}_{2}(1,((1,(1)),(1,(1)),(3,(2)),(3,(3))),(4,5))",
+                         net_bounds,"(3,6,\\frac{1}{3},4,(1,2,2))",NULL,0)==CK_REJECTED;
+    expected.result="true";
+    passed=passed && hardware_fixture("pipeline-cuts",source,proof,answer,&expected,0)==CK_REJECTED;
+    expected=(CkExpected){"\\operatorname{PipelineCuts}_{2}(0,((5,())),(1))",answer};
+    passed=passed && hardware_fixture("pipeline-cuts",source,proof,answer,&expected,0)==CK_REJECTED;
+    printf("%s: schedule timing, smaller period, register lower bounds, forged flows, throughput, source and work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.147j. I primi due stati hanno la stessa uscita, ma dopo una
+ * lettera diverge. Il terzo stato può essere fuso col secondo solo
+ * quando anche le uscite coincidono; la parola vuota controlla il caso. */
+static int test_moore_partition_certificates(void) {
+    const char *source="\\operatorname{MoorePartition}_{1}((0,(2)),(0,(3)),(1,(3)))\\ni(1,2)";
+    const char *proof="groups 1 2 3\napart 1 2 1 0\napart 1 3 0\napart 2 3 0\n";
+    const char *answer="((1),(2),(3))";
+    CkExpected expected={source,"false"};
+    int passed=hardware_fixture("moore-partition",source,proof,answer,&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("moore-partition",source,proof,answer,&expected,1)==CK_UNSUPPORTED &&
+        hardware_fixture("moore-partition",source,"groups 1 1 3\napart 1 3 0\n","((1,2),(3))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("moore-partition",source,"groups 1 2 2\napart 1 2 1 0\n","((1),(2,3))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("moore-partition",source,"groups 1 2 3\napart 1 2 0\napart 1 3 0\napart 2 3 0\n",answer,NULL,0)==CK_REJECTED &&
+        hardware_fixture("moore-partition",source,"groups 1 2 3\napart 1 2 1 1\napart 1 3 0\napart 2 3 0\n",answer,NULL,0)==CK_REJECTED &&
+        hardware_fixture("moore-partition",source,"groups 1 2 3\napart 1 2 1 0\napart 1 3 0\n",answer,NULL,0)==CK_REJECTED &&
+        hardware_fixture("moore-partition",source,proof,"((1),(3),(2))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("moore-partition","\\operatorname{MoorePartition}_{0}((1,()),(1,()))","groups 1 2\napart 1 2 0\n","((1),(2))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("moore-partition","\\operatorname{MoorePartition}_{4}()","groups\n","()",NULL,0)==CK_ACCEPTED;
+    expected.result="true";
+    passed=passed && hardware_fixture("moore-partition",source,proof,answer,&expected,0)==CK_REJECTED;
+    expected=(CkExpected){"\\operatorname{MoorePartition}_{0}()","false"};
+    passed=passed && hardware_fixture("moore-partition",source,proof,answer,&expected,0)==CK_REJECTED;
+    printf("%s: Moore quotient, observation, distinguishing words, source, requested result and deterministic work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.147i. La funzione identica si ottiene collegando insieme gli ingressi
+ * dell'AND. La porta identica più cara funziona anch'essa ma non è ottima. */
+static int test_gate_catalog_certificates(void) {
+    const char *source="\\operatorname{GateCatalog}_{(1,1)}((0,1),((3,1,(0,1)),(2,2,(0,0,0,1)),(2,1,(0,1))))\\ni2";
+    const char *data="wires 2\nwire 2 0 0\nwire 3 0\n";
+    const char *answer="(2,(2,3))";
+    CkExpected expected={source,"true"};
+    int passed=hardware_fixture("gate-catalog",source,data,answer,&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("gate-catalog",source,data,answer,&expected,1)==CK_UNSUPPORTED &&
+        hardware_fixture("gate-catalog",source,"wires 1\nwire 2 0 0\n","(2,(2))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("gate-catalog",source,"wires 1\nwire 1 0\n","(3,(1))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("gate-catalog",source,"wires 2\nwire 2 1 0\nwire 3 0\n",answer,NULL,0)==CK_REJECTED &&
+        hardware_fixture("gate-catalog",source,"wires 2\nwire 2 3 0\nwire 3 0\n",answer,NULL,0)==CK_REJECTED &&
+        hardware_fixture("gate-catalog",source,"wires 0\n","\\varnothing",NULL,0)==CK_REJECTED &&
+        hardware_fixture("gate-catalog",source,data,"(2,(3,2))",NULL,0)==CK_REJECTED &&
+        hardware_fixture("gate-catalog","\\operatorname{GateCatalog}_{(0,0)}((1),((1,1,(0,1))))","wires 0\n","\\varnothing",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("gate-catalog","\\operatorname{GateCatalog}_{(0,1)}((1),((1,1,(0,1))))","wires 0\n","\\varnothing",NULL,0)==CK_REJECTED;
+    expected.result="false";
+    passed=passed && hardware_fixture("gate-catalog",source,data,answer,&expected,0)==CK_REJECTED;
+    expected=(CkExpected){"\\operatorname{GateCatalog}_{(1,1)}((0,1),())","true"};
+    passed=passed && hardware_fixture("gate-catalog",source,data,answer,&expected,0)==CK_REJECTED;
+    printf("%s: catalog source and cost, real wirings, missing ties, invalid pins and constant policy checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.147h. La coordinata scelta deve esistere. Nessuna delle quattro
+ * restrizioni può mancare, e il bit del totale deve essere quello giusto. */
+static int test_sop_capacity_certificates(void) {
+    const char *source="\\operatorname{MaxSOPTerms}(3)\\le3";
+    const char *proof="pair 2\nrestrictions 0 1 2 3\nparity 0\n";
+    const char *const altered[]={"pair 4\nrestrictions 0 1 2 3\nparity 0\n","pair 1\nrestrictions 0 2 1 3\nparity 0\n",
+        "pair 1\nrestrictions 0 1 2 3\nparity 2\n","singleton 1\n"};
+    CkExpected expected={source,"false"};
+    int passed=hardware_fixture("sop-capacity",source,proof,"4",&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("sop-capacity",source,proof,"4",&expected,1)==CK_UNSUPPORTED &&
+        hardware_fixture("sop-capacity",source,proof,"5",NULL,0)==CK_REJECTED &&
+        hardware_fixture("sop-capacity",source,proof,"8",NULL,0)==CK_REJECTED &&
+        hardware_fixture("sop-capacity","\\operatorname{MaxSOPTerms}(0)","singleton 1\n","1",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("sop-capacity","\\operatorname{MaxSOPTerms}(0)",proof,"1",NULL,0)==CK_REJECTED &&
+        hardware_fixture("sop-capacity","\\operatorname{MaxSOPTerms}(64)",proof,"9223372036854775809",NULL,0)==CK_REJECTED;
+    for (size_t j=0;j<sizeof altered/sizeof *altered;j++) if (hardware_fixture("sop-capacity",source,altered[j],"4",NULL,0)==CK_ACCEPTED) passed=0;
+    expected.result="true";
+    passed=passed && hardware_fixture("sop-capacity",source,proof,"4",&expected,0)==CK_REJECTED;
+    expected=(CkExpected){"\\operatorname{MaxSOPTerms}(2)","false"};
+    passed=passed && hardware_fixture("sop-capacity",source,proof,"4",&expected,0)==CK_REJECTED;
+    printf("%s: cube partition, pointwise local products, parity obstruction, exact bit position and source checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.147g. Una parola di due byte si trova nella seconda via; il controllo
+ * ricompone ciascun indirizzo, distingue un miss da X, e lega la richiesta. */
+static int test_cache_image_certificates(void) {
+    const char *source="\\operatorname{CacheRead}_{(1,2,2,2)}(10,((0,0,2,(3,4)),(1,1,2,(11,19))))";
+    const char *unknown="\\operatorname{CacheRead}_{(1,1,1,2)}(1,((1,1,0,(3,X))))";
+    const char *miss="\\operatorname{CacheRead}_{(1,1,1,2)}(3,((1,0,0,(3,X))))=7";
+    const char *const malformed[]={
+        "\\operatorname{CacheRead}_{(1,2,2,2)}(10,((1,0,2,(3,4)),(1,1,2,(11,19))))",
+        "\\operatorname{CacheRead}_{(1,2,2,2)}(10,((0,1,2,(3,4)),(1,1,2,(11,19))))",
+        "\\operatorname{CacheRead}_{(1,1,2,1)}(1,((1,0,0,(19))))",
+        "\\operatorname{CacheRead}_{(1,1,1,1)}(0,((1,0,0,(256))))"};
+    CkExpected expected={source,"19"};
+    int passed=hardware_fixture("cache-image",source,"","19",&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("cache-image",source,"","19",&expected,1)==CK_UNSUPPORTED &&
+        hardware_fixture("cache-image",source,"","4",NULL,0)==CK_REJECTED &&
+        hardware_fixture("cache-image",source,"","11",NULL,0)==CK_REJECTED &&
+        hardware_fixture("cache-image",source,"","\\bot",NULL,0)==CK_REJECTED &&
+        hardware_fixture("cache-image",unknown,"","0",NULL,0)==CK_UNSUPPORTED &&
+        hardware_fixture("cache-image",miss,"","\\bot",NULL,0)==CK_ACCEPTED;
+    for (size_t j=0;j<sizeof malformed/sizeof *malformed;j++)
+        if (hardware_fixture("cache-image",malformed[j],"","19",NULL,0)==CK_ACCEPTED) passed=0;
+    expected=(CkExpected){miss,"false"};
+    passed=passed && hardware_fixture("cache-image",miss,"","\\bot",&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("cache-image",source,"","19",&expected,0)==CK_REJECTED;
+    expected=(CkExpected){miss,"true"};
+    passed=passed && hardware_fixture("cache-image",miss,"","\\bot",&expected,0)==CK_REJECTED;
+    printf("%s: snapshot source, alignment, word widths, unknowns, way, offset and requested result verified\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.147f. Una NAND binaria ha un arco discendente e un quadrato con
+ * tre uni. Una diagonale, un lato ripetuto e una forma affine falsa
+ * non possono sostituirli. */
+static int test_boolean_basis_certificates(void) {
+    const char *nand="\\operatorname{UniversalBasis}((2,(1,1,1,0)))";
+    const char *affine="\\operatorname{UniversalBasis}((2,(0,1,1,0)))";
+    const char *positive="not 1 1 2\nodd 1 0 1 2\n";
+    const char *const wrong[]={"not 1 0 1\nodd 1 0 1 2\n","not 1 1 2\nodd 1 0 1 1\n",
+        "not 1 1 2\nodd 1 0 1 3\n","not 1 1 2\nodd 1 1 1 2\n","not 2 1 2\nodd 1 0 1 2\n","affine\n","monotone\n"};
+    CkExpected expected={nand,"true"};
+    int passed=hardware_fixture("boolean-basis",nand,positive,NULL,&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("boolean-basis",nand,positive,NULL,&expected,1)==CK_UNSUPPORTED &&
+        hardware_fixture("boolean-basis",affine,"affine\n",NULL,NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("boolean-basis",affine,positive,NULL,NULL,0)==CK_REJECTED &&
+        hardware_fixture("boolean-basis",affine,"monotone\n",NULL,NULL,0)==CK_REJECTED &&
+        hardware_fixture("boolean-basis","\\operatorname{UniversalBasis}((2,(0,0,0,1)))","monotone\n",NULL,NULL,0)==CK_ACCEPTED;
+    for (size_t j=0;j<sizeof wrong/sizeof *wrong;j++) if (hardware_fixture("boolean-basis",nand,wrong[j],NULL,NULL,0)==CK_ACCEPTED) passed=0;
+    expected.result="false";
+    passed=passed && hardware_fixture("boolean-basis",nand,positive,NULL,&expected,0)==CK_REJECTED;
+    expected.source=affine;expected.result="true";
+    passed=passed && hardware_fixture("boolean-basis",nand,positive,NULL,&expected,0)==CK_REJECTED;
+    printf("%s: decreasing edges, odd faces, affine maps, order preservation, source and conclusion checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.147a. Certificati scritti indipendentemente dal produttore. Si
+ * mutano la richiesta esterna, l'ordine del testimone, il prodotto,
+ * la copertura di p-1, la molteplicità, la risposta e il budget. */
+static int test_integer_factor_certificates(void) {
+    const char *source="\\operatorname{Factor}_{\\mathbb{Z}}(13)";
+    const char *header="certificate integer-factors\nversion 1\nsource 38 5c6f70657261746f726e616d657b466163746f727d5f7b5c6d61746862627b5a7d7d28313329\nfactors\n";
+    const char *valid="power 13 1\nprime 13 2\nprime 2\nprime 3 2\nprime 2\nanswer 2 3133\nend\n";
+    const char *const bad[]={
+        "power 13 1\nprime 13 3\nprime 2\nprime 3 2\nprime 2\nanswer 2 3133\nend\n",
+        "power 13 1\nprime 13 2\nprime 2\nanswer 2 3133\nend\n",
+        "power 13 1\nprime 13 2\nprime 2\nprime 2\nprime 3 2\nprime 2\nanswer 2 3133\nend\n",
+        "power 13 2\nprime 13 2\nprime 2\nprime 3 2\nprime 2\nanswer 2 3133\nend\n",
+        "power 13 1\nprime 13 2\nprime 2\nprime 3 2\nprime 2\nanswer 2 3137\nend\n",
+        "power 3 1\nprime 3 2\nprime 2\nanswer 1 33\nend\n"
+    };
+    char text[1024];
+    const char *at,*why;
+    CkExpected expected={source,"13"};
+    int passed=1;
+    for (size_t i=0;i<sizeof bad/sizeof *bad;i++) {
+        snprintf(text,sizeof text,"%s%s",header,bad[i]);
+        at=text;
+        if (ck_check_request(&at,&why,0,&expected)==CK_ACCEPTED) passed=0;
+    }
+    snprintf(text,sizeof text,"%s%s",header,valid);
+    at=text;
+    passed=passed && ck_check_request(&at,&why,1,&expected)==CK_UNSUPPORTED;
+    at=text;
+    passed=passed && ck_check_request(&at,&why,0,&expected)==CK_ACCEPTED;
+    expected.result="17";at=text;
+    passed=passed && ck_check_request(&at,&why,0,&expected)==CK_REJECTED;
+    expected.source="\\operatorname{Factor}_{\\mathbb{Z}}(17)";expected.result="13";at=text;
+    passed=passed && ck_check_request(&at,&why,0,&expected)==CK_REJECTED;
+    printf("%s: prime-order certificates bind the factors, source, answer and work budget\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.147b. Una forma di Smith scritta a mano per 2x=0. Si alterano
+ * indipendentemente il sottoreticolo, la classe, le inverse e la richiesta. */
+static CkAnswer lattice_fixture(const char *source,const char *answer,int wrong_inverse,const CkExpected *expected,long long steps) {
+#define LATTICE_ZERO "polynomial entry -1\n"
+#define LATTICE_ENTRY(n) "polynomial entry 0\nentry " n " 1 0 1\n"
+    char text[8192];
+    int used=snprintf(text,sizeof text,"certificate integer-lattice\nversion 1\nsource %zu ",strlen(source));
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++) used+=snprintf(text+used,sizeof text-(size_t)used,"%02x",(unsigned)*p);
+    used+=snprintf(text+used,sizeof text-(size_t)used,"\nshape 1 2\nring D 1 2\n" LATTICE_ENTRY("2") LATTICE_ZERO
+        "ring U 1 1\n" LATTICE_ENTRY("1") "ring U-inverse 1 1\n" LATTICE_ENTRY("1")
+        "ring V 2 2\n" LATTICE_ENTRY("1") LATTICE_ZERO LATTICE_ZERO LATTICE_ENTRY("1")
+        "ring V-inverse 2 2\n" LATTICE_ENTRY("1") LATTICE_ZERO LATTICE_ZERO "%sanswer %zu ",
+        wrong_inverse?LATTICE_ENTRY("2"):LATTICE_ENTRY("1"),strlen(answer));
+    for (const unsigned char *p=(const unsigned char *)answer;*p;p++) used+=snprintf(text+used,sizeof text-(size_t)used,"%02x",(unsigned)*p);
+    snprintf(text+used,sizeof text-(size_t)used,"\nend\n");
+    const char *at=text,*why=NULL;
+    return ck_check_request(&at,&why,steps,expected);
+#undef LATTICE_ZERO
+#undef LATTICE_ENTRY
+}
+static int test_integer_lattice_certificates(void) {
+    const char *source="\\{(x,y)\\in\\mathbb{Z}^{2}\\mid 2x=0\\}";
+    const char *odd="\\{(x,y)\\in\\mathbb{Z}^{2}\\mid 2x=1\\}";
+    const char *answer="\\{(0,\\lambda_{1})\\mid \\lambda_{1}\\in\\mathbb{Z}\\}";
+    const char *const mutations[]={
+        "\\varnothing","\\{(0,0)\\}","\\{(0,2\\lambda_{1})\\mid \\lambda_{1}\\in\\mathbb{Z}\\}",
+        "\\{(1,\\lambda_{1})\\mid \\lambda_{1}\\in\\mathbb{Z}\\}",
+        "\\{(0,\\lambda_{1})\\mid \\lambda_{1}\\in\\mathbb{Q}\\}",
+        "\\{(0,\\lambda_{2})\\mid \\lambda_{1}\\in\\mathbb{Z}\\}",
+        "\\{(0,\\lambda_{1})\\mid \\lambda_{1},\\lambda_{2}\\in\\mathbb{Z}\\}",
+        "\\{(0,\\lambda_{1}^{0}+\\lambda_{1})\\mid \\lambda_{1}\\in\\mathbb{Z}\\}"
+    };
+    CkExpected expected={source,answer};
+    int passed=lattice_fixture(source,answer,0,&expected,0)==CK_ACCEPTED &&
+        lattice_fixture(source,answer,1,&expected,0)==CK_REJECTED &&
+        lattice_fixture(source,answer,0,&expected,1)==CK_UNSUPPORTED &&
+        lattice_fixture(odd,"\\varnothing",0,NULL,0)==CK_ACCEPTED && lattice_fixture(odd,answer,0,NULL,0)==CK_REJECTED &&
+        lattice_fixture("\\{(x,y)\\in\\mathbb{Z}^{2}\\mid 2x+y=0\\}",answer,0,NULL,0)==CK_REJECTED;
+    for (size_t j=0;j<sizeof mutations/sizeof *mutations;j++) if (lattice_fixture(source,mutations[j],0,NULL,0)==CK_ACCEPTED) passed=0;
+    expected.source=odd;
+    passed=passed && lattice_fixture(source,answer,0,&expected,0)==CK_REJECTED;
+    expected.source=source;expected.result="\\varnothing";
+    passed=passed && lattice_fixture(source,answer,0,&expected,0)==CK_REJECTED;
+    printf("%s: integral Smith inverses, complete kernel, divisibility, source and written answer are checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
 /* 25.147. Testimoni scritti a mano: identita' di potenza, segno, campo,
  * sorgente e risposta sono alterati singolarmente e senza cambiare la
  * validita' dell'involucro esadecimale. */
@@ -49989,6 +55257,15 @@ static int test_exact_algebraic_certificates(void) {
 #define AE_COMPLEX_ROOT "basis 0\nroots 1\nroot 0\nreal 0 1\nimag 2 1\n"
     static const struct { const char *source,*body,*answer; int accepted; } cases[]={
         {"\\sqrt{2}\\notin\\mathbb{Q}",AE_ONE_ROOT "result true\n","\\mathrm{true}",1},
+        {"-\\lceil\\sqrt{2}\\rceil\\bmod3=-2",AE_ONE_ROOT "result true\n","\\mathrm{true}",1},
+        {"-\\lceil\\sqrt{2}\\rceil\\bmod3=1",AE_ONE_ROOT "result true\n","\\mathrm{true}",0},
+        {"(-\\lceil\\sqrt{2}\\rceil)\\bmod3=1",AE_ONE_ROOT "result true\n","\\mathrm{true}",1},
+        {"\\sqrt{2}\\operatorname{div}0=0",AE_ONE_ROOT "result true\n","\\mathrm{true}",0},
+        {"\\lfloor-\\sqrt{2}\\rfloor\\operatorname{div}(-3)=1",AE_ONE_ROOT "result true\n","\\mathrm{true}",1},
+        {"\\lfloor\\sqrt{2}\\rfloor\\bmod-3=1",AE_ONE_ROOT "result true\n","\\mathrm{true}",0},
+        {"\\lfloor\\sqrt{2}\\rfloor\\operatorname {div}(-3)=0",AE_ONE_ROOT "result true\n","\\mathrm{true}",1},
+        {"\\lfloor-\\sqrt{2}\\rfloor\\bmod(2^{8193}+1)=2^{8193}-1",AE_ONE_ROOT "result true\n","\\mathrm{true}",1},
+        {"\\lfloor-\\sqrt{2}\\rfloor\\bmod(2^{8193}+1)=2^{8193}+1",AE_ONE_ROOT "result true\n","\\mathrm{true}",0},
         {"\\sqrt{2}\\in\\mathbb{Q}",AE_ONE_ROOT "result true\n","\\mathrm{true}",0},
         {"\\sqrt{2}\\in\\mathbb{Q}",AE_ONE_ROOT "result false\n","\\mathrm{false}",1},
         {"\\sqrt{3}\\notin\\mathbb{Q}",AE_ONE_ROOT "result true\n","\\mathrm{true}",0},
@@ -50011,6 +55288,27 @@ static int test_exact_algebraic_certificates(void) {
         {"1=1",AE_ONE_ROOT "result true\n","\\mathrm{true}",0},
         {"\\sqrt{2}=1","basis 0\nroots 0\nresult true\n","\\mathrm{true}",0},
         {"\\sqrt{4}=2","basis 0\nroots 1\nroot 1\nreal 2 1\nimag 0 1\nresult true\n","\\mathrm{true}",0},
+        {"-0.00\\overline{09}=-1/1100","basis 0\nroots 0\nresult true\n","\\mathrm{true}",1},
+        {"0.1\\,\\overline{6}=\\tfrac16","basis 0\nroots 0\nresult true\n","\\mathrm{true}",1},
+        {"0.1\\overline{6}\\%=1/600","basis 0\nroots 0\nresult true\n","\\mathrm{true}",1},
+        {"1.2\\overline{34}=611/495","basis 0\nroots 0\nresult true\n","\\mathrm{true}",1},
+        {"0.1\\overline{6}","basis 0\nroots 0\nresult value\n","\\frac{1}{6}",1},
+        {"0.1\\overline{6}","basis 0\nroots 0\nresult value\n","\\frac{3}{5}",0},
+        {"0.1\\overline{6}\\frac{1}{2}=1/12","basis 0\nroots 0\nresult true\n","\\mathrm{true}",0},
+        {"0.1\\overline{}=1/10","basis 0\nroots 0\nresult true\n","\\mathrm{true}",0},
+        {"0.1\\overline{6+0}=3/5","basis 0\nroots 0\nresult true\n","\\mathrm{true}",0},
+        {"0.1\\overline{6}\\overline{1}=1/6","basis 0\nroots 0\nresult true\n","\\mathrm{true}",0},
+        {"0.1\\cdot\\overline{6}=3/5","basis 0\nroots 0\nresult true\n","\\mathrm{true}",1},
+        {"\\lfloor 2^{8193}\\rfloor=2^{8193}","basis 0\nroots 0\nresult true\n","\\mathrm{true}",1},
+        {"\\lfloor 2^{8193}\\rfloor=2^{8192}-1","basis 0\nroots 0\nresult true\n","\\mathrm{true}",0},
+        {"\\lfloor 2^{8193}+\\sqrt{2}\\rfloor=2^{8193}+1",AE_ONE_ROOT "result true\n","\\mathrm{true}",1},
+        {"\\lfloor -2^{8193}-\\sqrt{2}\\rfloor=-2^{8193}-2",AE_ONE_ROOT "result true\n","\\mathrm{true}",1},
+        {"\\lceil 1-\\sqrt{2}/2^{120}\\rceil=1",AE_ONE_ROOT "result true\n","\\mathrm{true}",1},
+        {"\\lfloor -1-\\sqrt{2}/2^{120}\\rfloor=-1",AE_ONE_ROOT "result true\n","\\mathrm{true}",0},
+        {"0.1\\displaystyle\\overline{6}=3/5","basis 0\nroots 0\nresult true\n","\\mathrm{true}",0},
+        {"0.1\\textstyle\\overline{6}=1/6","basis 0\nroots 0\nresult true\n","\\mathrm{true}",1},
+        {"\\cos(3\\frac{1}{2}\\pi)=0","basis 0\nroots 1\nroot 0\nreal 1 1\nimag 0 1\nresult true\n","\\mathrm{true}",0},
+        {"\\cos(3\\cdot\\frac12\\pi)=0","basis 0\nroots 1\nroot 0\nreal 1 1\nimag 0 1\nresult true\n","\\mathrm{true}",1},
         {"(1/0)^0=1","basis 0\nroots 0\nresult true\n","\\mathrm{true}",0},
         {"0*(1/0)=0","basis 0\nroots 0\nresult true\n","\\mathrm{true}",0},
         {"\\operatorname{min}(i,i)=i","basis 0\nroots 0\nresult true\n","\\mathrm{true}",0},
@@ -50025,12 +55323,144 @@ static int test_exact_algebraic_certificates(void) {
     }
     if (exact_algebraic_certificate_case(cases[0].source,cases[0].body,cases[0].answer,1)==CK_ACCEPTED) passed=0;
     if (exact_algebraic_certificate_case(cases[0].source,cases[0].body,cases[0].answer,0)!=CK_ACCEPTED) passed=0;
+    /* I primi tre budget si esauriscono rispettivamente prima di
+     * racchiudere il valore, durante il raddoppio e durante la bisezione. */
+    const long long budgets[]={64,256,512,1024};
+    for (size_t j=0;j<sizeof budgets/sizeof *budgets;j++) {
+        int enough=j==3;
+        CkAnswer right=exact_algebraic_certificate_case("\\lfloor 2^{23}\\sqrt{2}\\rfloor=11863283",AE_ONE_ROOT "result true\n","\\mathrm{true}",budgets[j]);
+        CkAnswer wrong=exact_algebraic_certificate_case("\\lfloor 2^{23}\\sqrt{2}\\rfloor=11863282",AE_ONE_ROOT "result true\n","\\mathrm{true}",budgets[j]);
+        if (right!=(enough?CK_ACCEPTED:CK_UNSUPPORTED) || wrong!=(enough?CK_REJECTED:CK_UNSUPPORTED)) passed=0;
+    }
+    /* Il figlio si usa per il confronto dei suoi due operandi razionali.
+     * Anche un'altra uguaglianza vera viene respinta se ha operandi diversi. */
+    static const char child[]=
+        "certificate exact-algebraic\n"
+        "version 1\n"
+        "source 41 5c646973706c61797374796c6520302e315c6f7665726c696e657b367d3d5c667261637b317d7b367d\n"
+        "basis 0\n"
+        "roots 0\n"
+        "result true\n"
+        "answer 13 5c6d617468726d7b747275657d\n"
+        "end\n";
+    const char *lemmas[]={"(= (/ 1 6) (/ 1 6))","(= (/ 3 5) (/ 3 5))",
+                          "(= (/ 1 6) (/ 3 5))","(< (/ 1 6) (/ 1 6))"};
+    for (size_t i=0;i<sizeof lemmas/sizeof *lemmas;i++) {
+        char document[1024];
+        snprintf(document,sizeof document,"certificate composed\nversion 1\ngoal %s\nlemma 1 %s\nchild-bytes %zu\n%sline 1 lemma 1\nqed 1\nend\n",
+                 lemmas[i],lemmas[i],strlen(child),child);
+        const char *at=document,*why=NULL;
+        CkAnswer result=ck_check(&at,&why,0);
+        if (result!=(i==0?CK_ACCEPTED:CK_REJECTED)) passed=0;
+    }
     printf("exact algebraic certificates: %zu cases and budget recovery, %s\n",sizeof cases/sizeof *cases,passed?"PASS":"FAIL");
 #undef AE_ONE
 #undef AE_SQRT2
 #undef AE_ONE_ROOT
 #undef AE_RATIONAL_ROOT
 #undef AE_COMPLEX_ROOT
+    return passed?0:1;
+}
+
+/* 25.147a. Gli undici certificati effettivamente accettati nell'audit
+ * sono dati immutabili: girano anche senza il motore che li ha prodotti.
+ * Il dodicesimo controllo distingue un buco successivo all'indice iniziale. */
+static int test_historical_unsound_certificates(void) {
+    static const char *const certificates[]={
+        "certificate exact-algebraic\n"
+        "version 1\n"
+        "source 44 5c646973706c61797374796c6520312e325c6f7665726c696e657b33347d3d5c667261637b3230347d7b357d\n"
+        "basis 0\n"
+        "roots 0\n"
+        "result true\n"
+        "answer 13 5c6d617468726d7b747275657d\n"
+        "end\n",
+        "certificate series-criterion\n"
+        "index n\n"
+        "from 1\n"
+        "term (/ 1 (/ 1 (ln n)))\n"
+        "precision 8\n"
+        "claim plus true\n"
+        "end\n",
+        "certificate series-criterion\n"
+        "index n\n"
+        "from 1\n"
+        "term (/ 0 (/ 1 (ln n)))\n"
+        "precision 8\n"
+        "claim zero true\n"
+        "end\n",
+        "certificate series-criterion\n"
+        "index n\n"
+        "from 1\n"
+        "term (/ 1 (/ n (ln n)))\n"
+        "precision 8\n"
+        "claim plus true\n"
+        "end\n",
+        "certificate series-criterion\n"
+        "index n\n"
+        "from 1\n"
+        "term (/ 0 (/ n (ln n)))\n"
+        "precision 8\n"
+        "claim zero true\n"
+        "end\n",
+        "certificate series-criterion\n"
+        "index n\n"
+        "from 1\n"
+        "term (/ 0 (/ 1 (* 0 n)))\n"
+        "precision 8\n"
+        "claim zero true\n"
+        "end\n",
+        "certificate exact-algebraic\n"
+        "version 1\n"
+        "source 41 5c646973706c61797374796c6520302e315c6f7665726c696e657b367d3d5c667261637b317d7b367d\n"
+        "basis 0\n"
+        "roots 0\n"
+        "result false\n"
+        "answer 14 5c6d617468726d7b66616c73657d\n"
+        "end\n",
+        "certificate exact-algebraic\n"
+        "version 1\n"
+        "source 41 5c646973706c61797374796c6520302e315c6f7665726c696e657b367d3d5c667261637b337d7b357d\n"
+        "basis 0\n"
+        "roots 0\n"
+        "result true\n"
+        "answer 13 5c6d617468726d7b747275657d\n"
+        "end\n",
+        "certificate exact-algebraic\n"
+        "version 1\n"
+        "source 31 5c646973706c61797374796c6520302e395c6f7665726c696e657b397d3d31\n"
+        "basis 0\n"
+        "roots 0\n"
+        "result false\n"
+        "answer 14 5c6d617468726d7b66616c73657d\n"
+        "end\n",
+        "certificate series-criterion\n"
+        "index n\n"
+        "from 1\n"
+        "term (/ 0 (/ 1 (* 0 (^ n 2))))\n"
+        "precision 8\n"
+        "claim zero true\n"
+        "end\n",
+        "certificate series-criterion\n"
+        "index n\n"
+        "from 1\n"
+        "term (/ 0 (/ 1 (* 0 (ln n))))\n"
+        "precision 8\n"
+        "claim zero true\n"
+        "end\n",
+        "certificate series-criterion\nindex k\nfrom 1\nterm (/ 0 (/ 1 (- k 4)))\nprecision 8\nclaim zero true\nend\n",
+        "certificate series-criterion\nindex n\nfrom 1\nterm (* 0 (^ (/ 1 (ln n)) 0))\nprecision 8\nclaim zero true\nend\n",
+        "certificate series-criterion\nindex n\nfrom 1\nterm (/ 0 (/ 1 (^ (ln n) -1)))\nprecision 8\nclaim zero true\nend\n",
+    };
+    int passed=1;
+    for (size_t j=0;j<sizeof certificates/sizeof *certificates;j++) {
+        const char *at=certificates[j],*why=NULL;
+        if (ck_check(&at,&why,0)==CK_ACCEPTED) { printf("Unsound certificate %zu accepted\n",j+1); passed=0; }
+    }
+    const char *legacy="certificate series-criterion\nindex n\nfrom 1\nterm (/ 1 (^ n 2))\nprecision 8\nclaim converges true\nend\n";
+    CkExpected request={"unrelated","true"};
+    const char *why=NULL;
+    if (ck_check_request(&legacy,&why,0,&request)==CK_ACCEPTED) passed=0;
     return passed?0:1;
 }
 
@@ -50394,6 +55824,19 @@ static int test_transcendental_letter_certificates(void) {
  * in una radice irrazionale, la radice pari di un negativo, una divisione
  * per zero. */
 static int test_radical_endpoint_certificates(void) {
+    /* La soglia superiore del quadrato può superare LLONG_MAX anche
+     * per un radicando valido. I tre valori si controllano prima dei
+     * certificati pubblici, nel dominio dei nodi interi del checker. */
+    ck_begin("",0);
+    long long side=3037000499LL,square=side*side;
+    CkSurd exact=ck_surd_value(ck_pair(CK_SQRT,ck_number_node(square),NULL));
+    CkSurd below=ck_surd_value(ck_pair(CK_SQRT,ck_number_node(square-1),NULL));
+    CkSurd maximum=ck_surd_value(ck_pair(CK_SQRT,ck_number_node(LLONG_MAX),NULL));
+    int wide_ok=ck_status==CK_ACCEPTED && !exact.k && ck_num_same(exact.a,ck_num_int(side)) &&
+        below.k==square-1 && maximum.k==LLONG_MAX;
+    ck_finish();
+    if (!wide_ok) {puts("FAIL: wide integer radicands require exact endpoint comparisons");return 1;}
+
 #define RD_HEAD(domain, condition, claim, solution) \
     "certificate signs\nvariable x\ndomain " domain "\ncondition " condition "\nclaim " claim "\nsolution " solution "\n"
 #define RD_CUBIC "(- (+ (^ x 3) x) 1)"
@@ -50561,6 +56004,16 @@ static int test_big_number_certificates(void) {
          "combine 1 1 0 1/1152921504606846977\ncombine 2 1 3 1\nend\n", CK_REJECTED},
         {"a zero divisor written with many digits", BN_REAL("(lesseq (div 1 0000000000000000000000) (var 120)) (lesseq (var 120) (var 121))", "(less 0 (var 121))")
          "combine 1 1 0 1\ncombine 2 1 3 1\nend\n", CK_REJECTED},
+        {"an integer counterexample beyond 64 bits", "certificate numbers\nkind int\nstatement (forall (var 120) (set) (implies (lesseq 18446744073709551616 (var 120)) (lesseq 36893488147419103233 (mul 2 (var 120)))))\nfails\nwitness 0 18446744073709551616\nend\n", CK_ACCEPTED},
+        {"a counterexample outside its antecedent", "certificate numbers\nkind int\nstatement (forall (var 120) (set) (implies (lesseq 18446744073709551616 (var 120)) (lesseq 36893488147419103233 (mul 2 (var 120)))))\nfails\nwitness 0 18446744073709551615\nend\n", CK_REJECTED},
+        {"a fractional coordinate in an integer domain", "certificate numbers\nkind int\nstatement (forall (var 120) (set) (implies (lesseq 18446744073709551616 (var 120)) (lesseq 36893488147419103233 (mul 2 (var 120)))))\nfails\nwitness 0 73786976294838206465/4\nend\n", CK_REJECTED},
+        {"the same fractional coordinate over the reals", "certificate numbers\nkind real\nstatement (forall (var 120) (set) (implies (lesseq 18446744073709551616 (var 120)) (lesseq 36893488147419103233 (mul 2 (var 120)))))\nfails\nwitness 0 73786976294838206465/4\nend\n", CK_ACCEPTED},
+        {"a changed true integer bound", "certificate numbers\nkind int\nstatement (forall (var 120) (set) (implies (lesseq 18446744073709551616 (var 120)) (lesseq 36893488147419103232 (mul 2 (var 120)))))\nfails\nwitness 0 18446744073709551616\nend\n", CK_REJECTED},
+        {"two exact large integer coordinates", "certificate numbers\nkind int\nstatement (forall (var 120) (set) (forall (var 121) (set) (implies (and (less 18446744073709551616 (var 120)) (less (var 120) (var 121))) (lesseq 18446744073709551619 (var 121)))))\nfails\nwitness 0 18446744073709551617\nwitness 1 18446744073709551618\nend\n", CK_ACCEPTED},
+        {"a changed second coordinate", "certificate numbers\nkind int\nstatement (forall (var 120) (set) (forall (var 121) (set) (implies (and (less 18446744073709551616 (var 120)) (less (var 120) (var 121))) (lesseq 18446744073709551619 (var 121)))))\nfails\nwitness 0 18446744073709551617\nwitness 1 18446744073709551617\nend\n", CK_REJECTED},
+        {"a negative large integer coordinate", "certificate numbers\nkind int\nstatement (forall (var 120) (set) (implies (lesseq (var 120) (neg 18446744073709551616)) (lesseq (mul 2 (var 120)) (neg 36893488147419103233))))\nfails\nwitness 0 -18446744073709551616\nend\n", CK_ACCEPTED},
+        {"a natural-number witness", "certificate numbers\nkind int\nstatement (forall (var 120) (set ge 0) (less (var 120) 0))\nfails\nwitness 0 18446744073709551616\nend\n", CK_ACCEPTED},
+        {"a negative coordinate outside the natural domain", "certificate numbers\nkind int\nstatement (forall (var 120) (set ge 0) (less (var 120) 0))\nfails\nwitness 0 -18446744073709551616\nend\n", CK_REJECTED},
         {"a number of three thousand digits", huge, CK_UNSUPPORTED},
     };
     int passed = 1;
@@ -50619,6 +56072,172 @@ static int test_arithmetic_foundations_certificates(void) {
 }
 
 
+
+/* 25.148a. I certificati del livello semantico sono verificati senza
+ * main.c: casi validi, domini e quantificatori alterati, figli diversi,
+ * lunghezze e delimitatori sbagliati, stime xor private della guardia. */
+static int test_arithmetic_semantic_certificates(void) {
+    int before=failures,count=0;
+    char *data=read_domain_file("tests/checker/arithmetic_semantic_certificates.tex"),*at=data;
+    check(data!=NULL,"the semantic arithmetic certificate fixtures are available");
+    while (at && (at=strstr(at,"% CASE: "))!=NULL) {
+        char *header=at+8,*start=strchr(header,'\n');
+        if (!start) {check(0,"a semantic certificate fixture has a complete header");break;}
+        int expected=*header=='1';*start++=0;
+        char *next=strstr(start,"% CASE: ");char saved=next?*next:0;if(next)*next=0;
+        const char *cursor=start,*why=NULL;
+        CkAnswer result=ck_check(&cursor,&why,2000000);
+        while(isspace((unsigned char)*cursor))cursor++;
+        int good=expected?result==CK_ACCEPTED && !*cursor:result!=CK_ACCEPTED || *cursor;
+        if(!good)printf("  semantic certificate %s: %s (%s)\n",header+2,answer_name(result),why?why:"");
+        check(good,"the standalone checker accepts exactly the complete bound semantic claim");
+        if(next)*next=saved;
+        at=next;count++;
+    }
+    free(data);
+    check(count==31,"all semantic arithmetic certificate fixtures were checked");
+    return failures!=before;
+}
+
+/* 25.148a-1. Alterare il periodo, una cella che contiene un salto, il
+ * dominio del testimone o il confine del quantificatore invalida la prova. */
+static int test_periodic_floor_certificates(void) {
+    const char *identity="\\forall x\\in\\mathbb{R}\\ (\\lfloor x\\rfloor+\\lfloor x+1/2\\rfloor=\\lfloor2x\\rfloor)";
+    const char *negative="\\forall x\\in\\mathbb{R}\\ (\\lfloor -x\\rfloor+\\lfloor x\\rfloor=-1)";
+    const char *empty="\\{x\\in\\mathbb{R}\\mid \\lfloor x\\rfloor+\\lfloor2x\\rfloor=5\\}";
+    const char *integer="\\exists n\\in\\mathbb{Z}\\ (\\lfloor n/2\\rfloor+n/3=1/2)";
+    struct {const char *source,*fields,*result;int accepted;} cases[]={
+        {identity,"period 1\ngrid 2\nresult true\n","true",1},
+        {identity,"period 1\ngrid 1\nresult true\n","true",0},
+        {identity,"period (/ 1 2)\ngrid 2\nresult true\n","true",0},
+        {identity,"period 1\ngrid 0\nresult true\n","true",0},
+        {identity,"period 1\ngrid 2\nresult false\nwitness 0\n","false",0},
+        {identity,"period 1\ngrid 2\nresult true\n","false",0},
+        {negative,"period 1\ngrid 1\nresult false\nwitness 0\n","false",1},
+        {negative,"period 1\ngrid 1\nresult false\nwitness (/ 1 2)\n","false",0},
+        {negative,"period 1\ngrid 1\nresult true\n","true",0},
+        {empty,"period 1\ngrid 2\nresult \\varnothing\n","\\varnothing",1},
+        {empty,"period 1\ngrid 2\nresult \\mathbb{R}\n","\\mathbb{R}",0},
+        {integer,"period 2\ngrid 2\nresult false\n","false",1},
+        {integer,"period 2\ngrid 2\nresult true\nwitness (/ 3 2)\n","true",0},
+        {integer,"period 2\ngrid 1\nresult false\n","false",0},
+        {"\\forall x\\in\\mathbb{R} (\\lfloor x\\rfloor=x)\\land x=x","period 1\ngrid 1\nresult false\nwitness (/ 1 2)\n","false",0},
+        {"\\forall x\\in\\mathbb{R} (0\\cdot\\lfloor 1/(x-x)\\rfloor=0)","period 1\ngrid 1\nresult true\n","true",0},
+        {"\\forall x\\in\\mathbb{R} (\\lfloor x\\rceil=0)","period 1\ngrid 1\nresult false\nwitness 5\n","false",0}
+    };
+    const char *sparse="\\forall x\\in\\mathbb{R} (\\lfloor x+1/1000000007\\rfloor+\\lfloor x+1/1000000009\\rfloor\\le2\\lfloor x\\rfloor+2)";
+    const char *const sparse_fields[]={
+        "period 1\nresult true\ncuts 2\ncut (/ 1000000006 1000000007)\ncut (/ 1000000008 1000000009)\n",
+        "period 1\nresult true\ncuts 1\ncut (/ 1000000006 1000000007)\n",
+        "period 1\nresult true\ncuts 2\ncut (/ 1000000008 1000000009)\ncut (/ 1000000006 1000000007)\n",
+        "period 1\nresult true\ncuts 3\ncut 0\ncut (/ 1000000006 1000000007)\ncut (/ 1000000008 1000000009)\n",
+        "period 1\nresult true\ncuts 3\ncut (/ 1000000006 1000000007)\ncut (/ 1000000008 1000000009)\ncut 1\n",
+        "period 1\nresult true\ncuts 3\ncut (/ 1000000006 1000000007)\ncut (/ 1000000008 1000000009)\ncut (/ 1000000008 1000000009)\n",
+        "period (/ 1 2)\nresult true\ncuts 0\n"
+    };
+    int passed=1;
+    for (size_t j=0;j<sizeof cases/sizeof *cases;j++) {
+        CkExpected request={cases[j].source,cases[j].result};
+        CkAnswer result=source_answer_fixture("floor-cells",cases[j].source,cases[j].fields,NULL,&request,0);
+        if ((result==CK_ACCEPTED)!=cases[j].accepted) {printf("FAIL: standalone floor cell fixture %zu\n",j+1);passed=0;}
+    }
+    CkExpected request={identity,"true"};
+    if (source_answer_fixture("floor-cells",identity,cases[0].fields,NULL,&request,1)!=CK_UNSUPPORTED) passed=0;
+    request.source=negative;
+    if (source_answer_fixture("floor-cells",identity,cases[0].fields,NULL,&request,0)!=CK_REJECTED) passed=0;
+    request=(CkExpected){sparse,"true"};
+    for (size_t j=0;j<sizeof sparse_fields/sizeof *sparse_fields;j++) {
+        CkAnswer result=source_answer_fixture_version("floor-cells",2,sparse,sparse_fields[j],NULL,&request,0);
+        if (result!=(j?CK_REJECTED:CK_ACCEPTED)) {printf("FAIL: standalone sparse floor partition %zu\n",j+1);passed=0;}
+    }
+    if (source_answer_fixture_version("floor-cells",2,sparse,sparse_fields[0],NULL,&request,1)!=CK_UNSUPPORTED) passed=0;
+    return passed?0:1;
+}
+
+/* 25.148b. Il verificatore indipendente rilegge le riduzioni gcd e i
+ * casi di soluzione; mutazioni separate alterano sorgente, dominio,
+ * moltiplicatori, estremi, quantificatori e delimitatori del figlio. */
+static int test_arithmetic_semantic_composition_certificates(void) {
+    int before=failures,count=0;
+    char *data=read_domain_file("tests/checker/arithmetic_semantic_composition_certificates.tex"),*at=data;
+    check(data!=NULL,"the semantic composition certificate fixtures are available");
+    while(at && (at=strstr(at,"% CASE: "))!=NULL) {
+        char *header=at+8,*start=strchr(header,'\n');
+        if(!start){check(0,"a semantic composition fixture has a complete header");break;}
+        int expected=*header=='1';*start++=0;
+        char *next=strstr(start,"% CASE: ");char saved=next?*next:0;if(next)*next=0;
+        const char *cursor=start,*why=NULL;CkAnswer result=ck_check(&cursor,&why,2000000);
+        while(isspace((unsigned char)*cursor))cursor++;
+        int good=expected?result==CK_ACCEPTED && !*cursor:result!=CK_ACCEPTED || *cursor;
+        if(!good)printf("  semantic composition certificate %s: %s (%s)\n",header+2,answer_name(result),why?why:"");
+        check(good,"the standalone checker accepts exactly the complete bound semantic composition");
+        if(!count){const char *small=start;check(ck_check(&small,&why,1)!=CK_ACCEPTED,"a tiny checker work budget cannot certify an unfinished gcd trace");}
+        if(next)*next=saved;
+        at=next;count++;
+    }
+    free(data);check(count==44,"all semantic composition certificate fixtures were checked");
+    return failures!=before;
+}
+
+/* 25.148c. Il checker autonomo controlla anche le nuove semantiche di
+ * potenze, doppi fattoriali e costanti: cambiamenti di dominio, parita',
+ * indice, cella intera e dipendenze devono invalidare il certificato. */
+static int test_arithmetic_discrete_extension_certificates(void) {
+    int before=failures,count=0;
+    char *data=read_domain_file("tests/checker/arithmetic_discrete_extension_certificates.tex"),*at=data;
+    check(data!=NULL,"the discrete extension certificate fixtures are available");
+    while(at && (at=strstr(at,"% CASE: "))!=NULL) {
+        char *header=at+8,*start=strchr(header,'\n');
+        if(!start){check(0,"a discrete extension fixture has a complete header");break;}
+        int expected=*header=='1';*start++=0;
+        char *next=strstr(start,"% CASE: ");char saved=next?*next:0;if(next)*next=0;
+        const char *cursor=start,*why=NULL;CkAnswer result=ck_check(&cursor,&why,2000000);
+        while(isspace((unsigned char)*cursor))cursor++;
+        int good=expected?result==CK_ACCEPTED && !*cursor:result!=CK_ACCEPTED || *cursor;
+        if(!good)printf("  discrete extension certificate %s: %s (%s)\n",header+2,answer_name(result),why?why:"");
+        check(good,"the standalone checker accepts exactly the complete bound discrete claim");
+        if(count==10){const char *small=start;check(ck_check(&small,&why,1)!=CK_ACCEPTED,"a tiny checker work budget cannot certify an unfinished constant enclosure");}
+        if(next)*next=saved;
+        at=next;count++;
+    }
+    free(data);check(count==40,"all discrete extension certificate fixtures were checked");
+    return failures!=before;
+}
+
+/* 25.148d. Le potenze esatte non hanno un tetto operativo: il budget
+ * interrompe il conto, i domini restano obbligatori e una risposta
+ * alterata viene respinta. Si controlla anche il minimo intero macchina. */
+static int test_arithmetic_budgeted_operation_certificates(void) {
+    int before=failures,count=0;
+    char *data=read_domain_file("tests/checker/arithmetic_budgeted_operation_certificates.tex"),*at=data;
+    check(data!=NULL,"the budgeted arithmetic certificate fixtures are available");
+    while(at && (at=strstr(at,"% CASE: "))!=NULL) {
+        char *header=at+8,*start=strchr(header,'\n');
+        if(!start){check(0,"a budgeted arithmetic fixture has a complete header");break;}
+        int expected=*header=='1';*start++=0;
+        char *next=strstr(start,"% CASE: ");char saved=next?*next:0;if(next)*next=0;
+        const char *cursor=start,*why=NULL;CkAnswer result=ck_check(&cursor,&why,2000000);
+        while(isspace((unsigned char)*cursor))cursor++;
+        int good=expected?result==CK_ACCEPTED && !*cursor:result!=CK_ACCEPTED || *cursor;
+        if(!good)printf("  budgeted arithmetic certificate %s: %s (%s)\n",header+2,answer_name(result),why?why:"");
+        check(good,"the standalone checker accepts exactly the complete budgeted arithmetic claim");
+        if(!count){const char *small=start;check(ck_check(&small,&why,1)!=CK_ACCEPTED,"a tiny checker work budget cannot finish an exact power");}
+        if(next)*next=saved;
+        at=next;count++;
+    }
+    free(data);check(count==11,"all budgeted arithmetic certificate fixtures were checked");
+    ck_begin("",2000000);CkNum number;
+    CkRat value=ck_rat_power(ck_rat_int(1),LLONG_MIN);
+    check(ck_status==CK_ACCEPTED && ck_rat_number(value,&number) && ck_num_same(number,ck_num_int(1)),
+        "the minimum signed exponent is computed without signed negation overflow");
+    ck_finish();
+    ck_begin("",10);value=ck_rat_power(ck_rat_int(1),LLONG_MIN);
+    check(ck_status==CK_UNSUPPORTED,"a larger exact-power computation respects the supplied checker work budget");
+    ck_finish();
+    ck_begin("",10);number=ck_modular_power(ck_num_int(2),ck_num_int(LLONG_MAX),ck_num_int(7));
+    check(ck_status==CK_UNSUPPORTED,"modular repeated squaring consumes the supplied checker work budget");
+    ck_finish();return failures!=before;
+}
 
 /* 151. Certificati scritti indipendentemente dal motore; i casi falsi
  * cambiano dati, risposta, errore, pesi oppure completezza della prova. */
@@ -54761,7 +60380,7 @@ static const CheckerCase checker_cases[] = {
      HEAD "statement (= (sum k 1 n (* (^ 10 40) k)) (+ (* (* 5 (^ 10 39)) (* n (+ n 1))) 1))\nfactor 1\nend\n"},
     {"the sum with a change beyond 128 bits that vanishes at the base case", CK_REJECTED, "inductive step",
      HEAD "statement (= (sum k 1 n (* (^ 10 40) k)) (+ (* (* 5 (^ 10 39)) (* n (+ n 1))) (* (^ 2 130) (- n 1))))\nfactor 1\nend\n"},
-    {"numbers beyond the limit of the checker", CK_UNSUPPORTED, "too large",
+    {"the induction identity has a 33220-bit scalar", CK_ACCEPTED, "",
      HEAD "statement (= (* n (^ (^ 10 500) 20)) (* n (^ (^ 10 500) 20)))\nfactor 0\nend\n"},
     {"a base case too large to work with", CK_UNSUPPORTED, "base case",
      "certificate induction\nvariable n\nbase 100000000000\n" GAUSS "factor 1\nend\n"},
@@ -58045,14 +63664,16 @@ static const MatricesCase matrices_cases[] = {
      * checker.c); oltre il limite dei suoi interi grandi non controlla. */
     {"a power beyond 128 bits", CK_ACCEPTED, "", CERT("(= (^ 1000000007 20) 0)", "false", NONE)},
     {"a power beyond 128 bits claimed equal to zero", CK_REJECTED, "", CERT("(= (^ 1000000007 20) 0)", "true", NONE)},
-    {"a power beyond the limit of the checker", CK_UNSUPPORTED, "too large", CERT("(= (^ 1000000007 500) 0)", "false", NONE)},
+    {"a wide positive power differs from zero", CK_ACCEPTED, "", CERT("(= (^ 1000000007 500) 0)", "false", NONE)},
     /* Un intero lungo si legge esatto (ck_read_number()); oltre le cifre
      * dei numeri del capitolo 3 non si legge. */
+    {"a wide power falsely claimed to vanish", CK_REJECTED, "", CERT("(= (^ 1000000007 500) 0)", "true", NONE)},
+    {"a wide literal falsely claimed to vanish", CK_REJECTED, "", CERT("(= " TOO_MANY_DIGITS " 0)", "true", NONE)},
     {"an integer of thirty digits", CK_ACCEPTED, "", CERT("(= 123456789012345678901234567890 0)", "false", NONE)},
     {"an integer of thirty digits claimed equal to zero", CK_REJECTED, "", CERT("(= 123456789012345678901234567890 0)", "true", NONE)},
     {"an integer of thirty digits equal to itself", CK_ACCEPTED, "", CERT("(= 123456789012345678901234567890 123456789012345678901234567890)", "true", NONE)},
     {"two integers of thirty digits that differ in the last one", CK_REJECTED, "", CERT("(= 123456789012345678901234567890 123456789012345678901234567891)", "true", NONE)},
-    {"an integer beyond the digits the checker reads", CK_UNSUPPORTED, "number too large", CERT("(= " TOO_MANY_DIGITS " 0)", "false", NONE)},
+    {"a wide decimal literal differs from zero", CK_ACCEPTED, "", CERT("(= " TOO_MANY_DIGITS " 0)", "false", NONE)},
     {"an exponent beyond the limit", CK_UNSUPPORTED, "exponent too large", CERT("(= (^ " A " 1000) " A ")", "false", NONE)},
     {"a matrix with too many rows", CK_UNSUPPORTED, "matrix too large", CERT("(= (identity 5000) (identity 5000))", "true", NONE)},
     {"a matrix beyond the memory of the checker", CK_UNSUPPORTED, "memory", CERT("(= (identity 3000) (identity 3000))", "true", NONE)},
@@ -58327,8 +63948,8 @@ static int number_witnesses_certificates(void) {
     errors += number_witnesses_expect(number_witnesses_answer("certificate numbers\nkind int\nstatement (= 1 1)\nholds\nholds\nend\n") != CK_ACCEPTED, "what is claimed is given once");
 
     /* Numeri troppo grandi: "non so controllarlo", mai un sì. */
-    errors += number_witnesses_expect(number_witnesses_answer("certificate numbers\nkind int\nstatement (exists (var 120) (set) (less 0 (pow (pow (pow (var 120) 16) 16) 16)))\nholds\nwitness 0 100000000000\nend\n") != CK_ACCEPTED,
-                     "numbers too large are not accepted");
+    errors += number_witnesses_expect(number_witnesses_answer("certificate numbers\nkind int\nstatement (exists (var 120) (set) (less 0 (pow (pow (pow (var 120) 16) 16) 16)))\nholds\nwitness 0 100000000000\nend\n") == CK_ACCEPTED,
+                     "the independent checker verifies a wide positive witness power");
     return errors;
 }
 
@@ -61716,7 +67337,7 @@ static const SystemsCase systems_cases[] = {
      * checker.c); oltre il limite dei suoi interi grandi non controlla. */
     {"a number beyond 128 bits", CK_ACCEPTED, "", CERT("(in (matrix 2 1 (^ 1000000007 20) 0) " ONE ")", "false", NONE)},
     {"a number beyond 128 bits claimed a solution", CK_REJECTED, "", CERT("(in (matrix 2 1 (^ 1000000007 20) 0) " ONE ")", "true", NONE)},
-    {"a number beyond the limit of the checker", CK_UNSUPPORTED, "too large", CERT("(in (matrix 2 1 (^ 1000000007 500) 0) " ONE ")", "false", NONE)},
+    {"a wide coordinate is outside the solution set", CK_ACCEPTED, "", CERT("(in (matrix 2 1 (^ 1000000007 500) 0) " ONE ")", "false", NONE)},
 
     /* Con una lettera e la voce where (17d): la soluzione scritta con il
      * parametro a denominatore, dove il determinante non si annulla. */
@@ -63153,6 +68774,62 @@ static int multiset_print_growth(void) {
     ck_ms_problem = NULL;
     if (!passed) printf("FAIL: complete multiset formula output across growth, exhaustion and recovery\n");
     return passed;
+}
+
+/* La radice add di un membro somma i conteggi delle foglie mset. Cambiare
+ * un addendo, un estremo o il tipo di una foglia invalida il figlio
+ * aritmetico, anche con la traccia di eliminazione lasciata intatta. */
+static int test_multiset_sum_certificates(void) {
+    const char cert[] =
+        "certificate multisets\nproof numbers\nkind int\nmap 97 1 (set) (set)\nmap 98 1 (set) (set)\n"
+        "statement (forall (var 110) (set) (= (add (mset (fun 97) 0 (var 110)) (mset (fun 98) 0 (var 110))) "
+        "(add (mset (fun 98) 0 (var 110)) (mset (fun 97) 0 (var 110)))))\nholds\ncase\ncombine 0 1\ncase\ncombine 0 1\nend\n";
+    static const struct { const char *from, *to; } edits[] = {
+        {"(add (mset (fun 97)", "(add (mset (fun 98)"},
+        {"(fun 97) 0 (var 110)", "(fun 97) 1 (var 110)"},
+        {"(mset (fun 97) 0 (var 110))", "0"},
+        {"(add (mset (fun 97)", "(mul (mset (fun 97)"},
+        {"(add (mset (fun 97)", "(add 1 (mset (fun 97)"}
+    };
+    int passed = multiset_certificate_check(cert, CK_ACCEPTED, "commuting two multiset summands");
+    for (size_t i = 0; i < sizeof edits / sizeof *edits; i++)
+        passed = multiset_certificate_check(multiset_forged(cert, edits[i].from, edits[i].to), CK_REJECTED,
+                                             "altered multiset summand, range, type or arity") && passed;
+    const char empty[] =
+        "certificate multisets\nproof numbers\nkind int\nmap 97 1 (set) (set)\nmap 98 1 (set) (set)\n"
+        "statement (forall (var 105) (set) (forall (var 106) (set) (= (mset (fun 97) (var 105) (var 105)) "
+        "(mset (fun 98) (var 106) (var 106)))))\nrange-counts 1\nholds\ncase\ncombine 0 1\ncase\ncombine 0 1\nend\n";
+    passed = multiset_certificate_check(empty, CK_ACCEPTED, "empty integer ranges from different maps") && passed;
+    static const struct { const char *from, *to; } range_edits[] = {
+        {"range-counts 1\n", ""}, {"range-counts 1", "range-counts 2"}, {"range-counts 1", "range-counts 1 more"},
+        {"(fun 97) (var 105) (var 105)", "(fun 97) 0 1"},
+        {"(fun 97) (var 105) (var 105)", "(fun 97) (div 1 0) (div 1 0)"},
+        {"(fun 97) (var 105) (var 105)", "(fun 97) (var 120) (var 120)"},
+        {"(fun 97) (var 105) (var 105)", "(fun 97) (div 1 2) (add (div 1 2) 1)"}
+    };
+    for (size_t i = 0; i < sizeof range_edits / sizeof *range_edits; i++)
+        passed = multiset_certificate_check(multiset_forged(empty, range_edits[i].from, range_edits[i].to), CK_REJECTED,
+                                             "altered range-counts rule, undefined, fractional or unbound index") && passed;
+    char maps[3000];
+    size_t written = 0;
+    for (int i = 0; i < 65; i++)
+        written += (size_t)snprintf(maps + written, sizeof maps - written, "map %d 2 (set) (set) (set)\n", 300 + i);
+    passed = multiset_certificate_check(multiset_forged(empty, "map 97 1 (set) (set)\n", maps), CK_UNSUPPORTED,
+                                         "the map declaration budget includes binary maps") && passed;
+    const char *path = "tests/programs/multiset_equal_bounds_certificate.cert";
+    char *equal = read_domain_file(path);
+    passed = multiset_certificate_check(equal, CK_ACCEPTED, "equal endpoints select the same range") && passed;
+    static const struct { const char *from, *to; } bound_edits[] = {
+        {"range-equalities 1\n", ""}, {"(fun 97) (var 105) (var 106)", "(fun 97) (var 105) (var 104)"},
+        {"(= (var 108) (var 105))", "(= (var 105) (var 105))"}, {"(= (var 104) (var 106))", "(= (var 104) (var 104))"},
+        {"(fun 97) (var 105)", "(fun 98) (var 105)"}
+    };
+    for (size_t i = 0; equal && i < sizeof bound_edits / sizeof *bound_edits; i++)
+        passed = multiset_certificate_check(multiset_forged(equal, bound_edits[i].from, bound_edits[i].to), CK_REJECTED,
+                                             "altered map, endpoint, hypothesis or range equality rule") && passed;
+    free(equal);
+    if (passed) puts("PASS: three multiset certificates accepted, seventeen altered certificates rejected and the map declaration budget enforced");
+    return !passed;
 }
 
 static int test_multiset_certificates(void) {
@@ -64990,6 +70667,7 @@ static int multiprecision_encloses(const CkIv *v, const char *digits, long long 
     return ck_dy_cmp(&width, &limit) < 0;
 }
 static int test_multiprecision_checker(void) {
+    ck_begin("", 0);
     static const char *const pi = "314159265358979323846264338327950288419716939937510582097494459230781640628620899";
     static const char *const sine = "43230661005534580103623977319340470010505183341969712133901934351889887950511073";
     static const char *const e = "271828182845904523536028747135266249775724709369995957496696762772407663035354759";
@@ -65031,7 +70709,140 @@ static int test_multiprecision_checker(void) {
     ck_iv_point(&A, &sum); ck_iv_point(&B, &one);
     good = good && ck_iv_add(&d, &A, &B, 1, 64) && d.known && !ck_dy_cmp(&d.lo, &tiny) && !ck_dy_cmp(&d.hi, &tiny);
     check(good, "the cancellation (1 + 2^-200) - 1 keeps 2^-200 at 64 bits"); ok = ok && good;
+    ck_finish();
     return !ok;
+}
+
+/* Esegue una famiglia del nucleo diadico per misurarne tutto il lavoro.
+ * Ogni caso ha un intervallo razionale esterno controllato nel test; le
+ * funzioni trascendenti devono includere la coda prima di ritornare. */
+static int dyadic_budget_sample(int kind, CkIv *out) {
+    CkDy x; CkIv a, other;
+    ck_iv_unknown(out);
+    if (kind == 0) return ck_iv_pi(out, 64);
+    if (kind == 1) return ck_iv_ln2(out, 64);
+    if (kind == 2) { ck_dy_set(&x, 1); x.e = -3; return ck_dy_exp(out, &x, 64); }
+    if (kind == 3) { ck_dy_set(&x, 3); x.e = -1; return ck_dy_ln(out, &x, 64); }
+    if (kind == 4) return ck_iv_ratio(&a, 1, 3, 64) && ck_iv_atan_series(out, &a, 64);
+    if (kind == 5) { ck_dy_set(&x, 1); x.e = -1; ck_iv_point(&a, &x); return ck_dy_sincos_small(out, &other, &a, 64); }
+    if (kind == 6) {
+        ck_dy_set(&x, 2);
+        if (!ck_dy_sqrt(&out->lo, &x, 64, -1) || !ck_dy_sqrt(&out->hi, &x, 64, 1)) return 0;
+        out->known = 1; return 1;
+    }
+    ck_iv_int(&a, -1);
+    return ck_iv_powi(out, &a, 100001, 64);
+}
+
+/* 25.58a. Una serie incompleta non produce un risultato, neppure con una
+ * costante già presente nella cache di un controllo precedente. Il lavoro
+ * del calcolo completo viene misurato e poi ripetuto con un'unità in meno:
+ * il taglio cade nell'ultima iterazione, non soltanto all'ingresso.
+ * Precisione, seminteri grandi, domini e indici macchina estremi completano
+ * le regressioni sui vecchi tetti operativi del nucleo diadico. */
+static int test_dyadic_budget_checker(void) {
+    int before = failures;
+    for (int kind = 0; kind < 8; kind++) {
+        CkIv value; CkDy lower, upper;
+        ck_begin("", 1000000);
+        int okay = dyadic_budget_sample(kind, &value);
+        unsigned long long work = ck_finite_work;
+        ck_dy_set(&lower, kind == 0 ? 3 : kind == 2 || kind == 6 ? 1 : kind == 7 ? -1 : 0);
+        ck_dy_set(&upper, kind == 0 ? 4 : kind == 2 || kind == 6 ? 2 : kind == 7 ? -1 : 1);
+        okay = okay && ck_status == CK_ACCEPTED && value.known && !value.lo_inf && !value.hi_inf &&
+            ck_dy_cmp(&lower, &value.lo) <= 0 && ck_dy_cmp(&value.hi, &upper) <= 0 && work > 1;
+        check(okay, "a complete dyadic family encloses its independently bounded value and charges work");
+        ck_finish();
+        if (!okay) continue;
+        ck_begin("", (long long)work - 1);
+        okay = dyadic_budget_sample(kind, &value);
+        check(!okay && ck_status == CK_UNSUPPORTED && ck_finite_work == work - 1,
+            "one missing final work unit cannot return an enclosure without a certified tail");
+        ck_finish();
+        ck_begin("", (long long)work);
+        okay = dyadic_budget_sample(kind, &value);
+        check(okay && ck_status == CK_ACCEPTED && value.known && ck_finite_work == work,
+            "the exact same budget succeeds independently of earlier constant caches");
+        ck_finish();
+    }
+
+    ck_begin("", 1000000);
+    CkDy x, one, half, tiny, expected, actual;
+    ck_dy_set(&one, 1); ck_dy_set(&half, 1); half.e = -1;
+    ck_dy_set(&tiny, 1); tiny.e = -64;
+    ck_dy_set(&x, 1); x.e = 7000;
+    int okay = ck_dy_add(&expected, &x, &one, 0, 7200, -1) &&
+        ck_dy_add(&x, &x, &half, 0, 7200, -1) && ck_dy_add(&x, &x, &tiny, 0, 7200, -1) &&
+        ck_dy_nearest(&actual, &x) && !ck_dy_cmp(&actual, &expected);
+    check(okay, "rounding above a distant half integer retains the bit beyond the former precision ceiling");
+    x.m.negative = 1; expected.m.negative = 1;
+    check(ck_dy_nearest(&actual, &x) && !ck_dy_cmp(&actual, &expected),
+        "rounding below a distant negative half integer retains its exact side");
+    for (long long numerator = -7; numerator <= 7; numerator += 2) {
+        ck_dy_set(&x, numerator); x.e = -1;
+        ck_dy_set(&expected, numerator > 0 ? (numerator + 1) / 2 : numerator / 2);
+        check(ck_dy_nearest(&actual, &x) && !ck_dy_cmp(&actual, &expected),
+            "exact positive and negative half integers round toward positive infinity");
+    }
+    ck_dy_set(&x, -1); x.e = LLONG_MIN;
+    check(ck_dy_nearest(&actual, &x) && !actual.m.count,
+        "rounding a tiny negative dyadic never negates the minimum signed exponent");
+    ck_finish();
+
+    ck_begin("", 1000000);
+    CkIv a, value;
+    ck_iv_int(&a, 1);
+    check(ck_iv_powi(&value, &a, LLONG_MIN, 64) && value.known &&
+        !ck_dy_cmp(&value.lo, &one) && !ck_dy_cmp(&value.hi, &one),
+        "dyadic integer powers accept the minimum signed exponent without overflow");
+    ck_iv_int(&a, 2);
+    ck_dy_set(&expected, 1); expected.e = LLONG_MAX;
+    check(ck_iv_powi(&value, &a, LLONG_MAX, 64) && !ck_dy_cmp(&value.lo, &expected) && !ck_dy_cmp(&value.hi, &expected),
+        "the largest representable power exponent is retained exactly when its mantissa fits");
+    ck_iv_int(&a, 0);
+    check(!ck_iv_powi(&value, &a, -1, 64) && !value.known,
+        "removing the dyadic exponent gate never permits a negative power of zero");
+    ck_iv_int(&a, 4);
+    check(!ck_iv_powi(&value, &a, LLONG_MAX, 64) && ck_status == CK_UNSUPPORTED,
+        "a dyadic exponent beyond its representation is reported before signed overflow");
+    ck_finish();
+
+    ck_begin("", 1000000);
+    check(!ck_dy_div(&actual, &one, &one, LLONG_MAX, 1) && ck_status == CK_UNSUPPORTED,
+        "a precision index overflow cannot become a successful interval computation");
+    ck_finish();
+
+    ck_begin("", 1000000);
+    CkIv sine, cosine;
+    /* Ottanta cifre ottenute con serie fattoriali decimali a 120 cifre,
+     * indipendenti dalla riduzione diadica del verificatore. */
+    const char *sine_digits = "84147098480789650665250232163029899962256306079837106567275170999191040439123966";
+    const char *cosine_digits = "54030230586813971740093660744297660373231042061792222767009725538110039477447176";
+    ck_dy_set(&x, 1);
+    okay = ck_dy_sincos(&sine, &cosine, &x, 6144);
+    CkDy zero, width, tolerance;
+    ck_dy_set(&zero, 0); ck_dy_set(&tolerance, 1); tolerance.e = -6136;
+    okay = okay && sine.known && cosine.known && ck_status == CK_ACCEPTED &&
+        ck_dy_cmp(&zero, &sine.lo) < 0 && ck_dy_cmp(&sine.hi, &one) < 0 &&
+        ck_dy_cmp(&zero, &cosine.lo) < 0 && ck_dy_cmp(&cosine.hi, &one) < 0 &&
+        ck_dy_add(&width, &sine.hi, &sine.lo, 1, 6200, 1) && ck_dy_cmp(&width, &tolerance) < 0 &&
+        multiprecision_encloses(&sine, sine_digits, 6144) && multiprecision_encloses(&cosine, cosine_digits, 6144);
+    check(okay, "trigonometric reduction certifies a narrow enclosure beyond the former 6000-bit ceiling");
+    ck_finish();
+
+    char certificate[] =
+        "certificate transcendental\nvariable 120\nnodes 7\nn 0 1 0\nx\nn 1 1 0\n- 1 2\n/ 3 3\n- 0 4\n- 0 2\nwindow 1 4 1 1\n"
+        "original 1\n5 2\nrewrite 1\ns 0 6 4 2 div-self 1 4 6\natoms 3\n3 5 1\n6 2 0\n4 6 0\ncells 1\ni 1 4 6144 t01 v w\n"
+        "points 2\n1 0 6144\n4 1 6144\ncomplete 1\nanswer 1 < x \\le 4\nend\n";
+    const char *cursor = certificate, *why = NULL;
+    check(ck_check(&cursor, &why, 1000000) == CK_ACCEPTED,
+        "the certificate precision grammar admits values above the removed operational ceiling");
+    char *answer = strstr(certificate, "answer 1 < x \\le 4");
+    if (answer) answer[strlen("answer 1 < x \\le ")] = '5';
+    cursor = certificate;
+    check(answer && ck_check(&cursor, &why, 1000000) != CK_ACCEPTED,
+        "higher precision does not accept a mutated interval endpoint or forget its domain");
+    return failures != before;
 }
 
 /* 25.59. I certificati trascendenti (capitoli 41, 42 e 42g di checker.c),
@@ -65042,12 +70853,7 @@ static int test_multiprecision_checker(void) {
  * (o non verificabili, mai accettati) dopo ogni alterazione. La prima è il
  * falso che il motore dimostrava prima della correzione di tw_prune_adds:
  * 1 \le x \le 4, con il punto x = 1 dove il quoziente non esiste. */
-static int transcendental_replaced(char *out, size_t size, const char *text, const char *old, const char *new) {
-    const char *at = strstr(text, old);
-    if (!at || strstr(at + 1, old)) return 0;
-    int written = snprintf(out, size, "%.*s%s%s", (int)(at - text), text, new, at + strlen(old));
-    return written > 0 && (size_t)written < size;
-}
+
 static int test_transcendental_certificates(void) {
     static const char *const base[2] = {
         "certificate transcendental\nvariable 120\nnodes 7\nn 0 1 0\nx\nn 1 1 0\n- 1 2\n/ 3 3\n- 0 4\n- 0 2\nwindow 1 4 1 1\n"
@@ -65576,7 +71382,7 @@ static int test_typed_rank_certificates(void) {
     made = rank_test_scalar(altered, sizeof altered, text, "Q", "2", "1", "0", "1", "1", "2", "0", "1");
     check(made && checker_answer_of(altered, &why) == CK_UNSUPPORTED, "unbraced nested fraction groups are subject to the source depth budget");
     made = rank_test_scalar(altered, sizeof altered, "\\operatorname{rank}_{\\mathbb{Q}}(\\begin{pmatrix}2^{10000}\\end{pmatrix})", "Q", "2", "1", "0", "1", "1", "2", "0", "1");
-    check(made && checker_answer_of(altered, &why) == CK_UNSUPPORTED, "scalar digit exhaustion cannot turn an oversized exact source into a smaller number");
+    check(made && checker_answer_of(altered, &why) == CK_REJECTED, "the represented wide source differs from the smaller submitted matrix entry");
     check(checker_answer_of(cert, &why) == CK_ACCEPTED, "a valid rank certificate is accepted after rejected and budget-exhausted predecessors");
     printf("%s: %d of %d typed rank certificate checks passed\n", failures == before ? "PASS" : "FAIL", checks - first_check - (failures - before), checks - first_check);
     return failures != before;
@@ -113271,6 +119077,22 @@ static int test_improper_integral_certificates(void) {
  * nell'estremo 2, dove x^{x} - 4 vale 0 per il conto esatto (42h) e non per
  * gli intervalli. Respinto con il metodo nell'estremo 1, o con x^{x} - 3. */
 static int test_exact_root_certificates(void) {
+    /* Gli interi delle radici scritte arrivano fino all'ultima cifra
+     * rappresentabile; quella immediatamente successiva non entra. */
+    static CkXv literal;
+    for (int j=0;j<12;j++) {
+        unsigned long long value=(unsigned long long)LLONG_MAX-9+(unsigned)j;
+        char digits[32];
+        snprintf(digits,sizeof digits,"%llu",value);
+        CkXl reader={digits,0};
+        CkXq q;
+        int read=ck_xl_integer(&reader,&literal);
+        if (value<=(unsigned long long)LLONG_MAX ?
+            (read!=1 || *reader.s || !ck_xv_rational(&literal,&q) || q.n!=(long long)value || q.d!=1) : read!=0) {
+            puts("FAIL: the exact root reader does not respect the signed machine boundary");
+            return 1;
+        }
+    }
     static const char *const base[3] = {
         "certificate transcendental\nvariable 120\nnodes 18\nx\n^ 0 0\nn 1 1 2\n- 1 2\nn 0 1 0\nn 1 1 0\nl 0\n* 0 6\n"
         "E 7\n- 8 2\nl 1\nl 2\n- 10 11\n- 7 11\nE 10\n- 14 2\nl 8\n- 16 11\nwindow 1 4 1 1\noriginal 1\n3 4\n"
@@ -113539,6 +119361,13 @@ static int test_ode_certificates(void) {
                          "derivative 1 (- (/ (* 2 x) 3) (/ c (^ x 2)))\nclaim equal\nindependent 1 0\n";
     char body[1536];
     int passed = 1;
+    const char *tangent="unknown y p\ninterval %s\nequation (- p (+ 1 (^ y 2)))\ninitial 0 0 0\n"
+        "family (/ (sin x) (cos x))\nderivative 1 (/ 1 (^ (cos x) 2))\nclaim equal\n";
+    snprintf(body,sizeof body,tangent,"-1 1");
+    passed=ode_case(body,1,"the tangent is regular between minus one and one") && passed;
+    snprintf(body,sizeof body,tangent,"-2 2");
+    passed=ode_case(body,0,"a nonconstant cosine denominator can vanish inside the interval") && passed;
+
     snprintf(body, sizeof body, "%s%sclaim equal\nindependent 0 0\n", gauss, right);
     passed = ode_case(body, 1, "the family of y' + 2xy = x") && passed;
     snprintf(body, sizeof body, "%s%sclaim equal\n", second, ivp);
@@ -113629,6 +119458,16 @@ static int test_fourier_coefficient_certificates(void) {
                                       CK_REJECTED, "a counterexample outside the domain") && passed;
     passed = fourier_certificate_case("scale 1\npiece 1 2 (ln x)\nvalue 0\n", CK_UNSUPPORTED, "a logarithm") && passed;
     passed = fourier_certificate_case("index n\nscale 1\npiece 0 1 (* a x)\nvalue (/ a 2)\n", CK_UNSUPPORTED, "a parameter") && passed;
+    passed = fourier_certificate_case("index n\nscale 1\npiece 0 1 1\nvalue (/ (- n 1099511627777) (- n 1099511627777))\n",
+                                      CK_REJECTED, "an exceptional index beyond 2^40") && passed;
+    passed = fourier_certificate_case("index n\nexclude 1099511627777\nscale 1\npiece 0 1 1\nvalue (/ (- n 1099511627777) (- n 1099511627777))\n",
+                                      CK_ACCEPTED, "the only large exceptional index is excluded") && passed;
+    passed = fourier_certificate_case("index n\nscale 1\npiece 0 1 0\nvalue (/ 0 (/ 1 (- n 5)))\n",
+                                      CK_REJECTED, "an index pole inside a zero claimed value") && passed;
+    passed = fourier_certificate_case("index n\nscale 1\npiece 0 1 (/ 0 (/ 1 (- n 5)))\nvalue 0\n",
+                                      CK_REJECTED, "an index pole inside a zero integrand") && passed;
+    passed = fourier_certificate_case("index n\nexclude 5\nscale 1\npiece 0 1 (/ 0 (/ 1 (- n 5)))\nvalue 0\n",
+                                      CK_ACCEPTED, "the integrand is defined for all included indices") && passed;
     return passed ? 0 : 1;
 }
 
@@ -113665,6 +119504,8 @@ static int test_fourier_sum_certificates(void) {
     passed = fourier_sum_case("from 1\nterm (/ (^ -1 (+ n 1)) n)\nvalue (ln 2)\nfraction 1/1 0/1 1 -1\n", CK_ACCEPTED, "the alternating harmonic series") && passed;
     passed = fourier_sum_case("from 1\nterm (/ 1 n)\nvalue 0\nfraction 0/1 0/1 1 1\n", CK_REJECTED, "the harmonic series") && passed;
     passed = fourier_sum_case("from 0\nterm (/ 1 (^ (- n 2) 2))\nvalue 0\nfraction 0/1 2/1 2 1\n", CK_REJECTED, "a pole among the indices") && passed;
+    passed = fourier_sum_case("from 4\nterm (/ 0 (/ 1 (- n 5)))\nvalue 0\n", CK_UNSUPPORTED, "a later pole removed by partial fractions") && passed;
+    passed = fourier_sum_case("from 6\nterm (/ 0 (/ 1 (- n 5)))\nvalue 0\n", CK_ACCEPTED, "the zero sum after the pole") && passed;
     passed = fourier_sum_case("from 1\nterm (/ 1 (^ n 3))\nvalue 1\nfraction 0/1 0/1 3 1\n", CK_UNSUPPORTED, "zeta(3)") && passed;
     return passed ? 0 : 1;
 }
@@ -114066,6 +119907,469 @@ static const char metric_self_certificate[] =
         "close farkas 3 -1\n"
         "end\n";
 
+/* I generatori di S3 richiedono un residuo non banale nel primo
+ * stabilizzatore. Un albero errato o un residuo mancante invalida
+ * anche il corretto valore numerico dell'ordine. */
+static int test_permutation_chain_certificates(void) {
+    static const char cert[]=
+        "certificate permutation-chain\n"
+        "version 1\n"
+        "source 92 5c646973706c61797374796c65205c6f70657261746f726e616d657b5065726d75746174696f6e47726f75704f726465727d285c626567696e7b706d61747269787d32263126335c5c31263326325c656e647b706d61747269787d29\n"
+        "witness generators 2 3\n"
+        "entry 2 1 0 1\n"
+        "entry 1 1 0 1\n"
+        "entry 3 1 0 1\n"
+        "entry 1 1 0 1\n"
+        "entry 3 1 0 1\n"
+        "entry 2 1 0 1\n"
+        "orbit 0 3\n"
+        "point 0 -1 -1\n"
+        "point 1 0 0\n"
+        "point 2 1 1\n"
+        "stabilizer 1\n"
+        "residue 0 1\n"
+        "orbit 1 2\n"
+        "point 1 -1 -1\n"
+        "point 2 1 0\n"
+        "stabilizer 0\n"
+        "chain-end\n"
+        "answer 6\n"
+        "claim value\n"
+        "end\n";
+    const char *why=NULL,*at=cert;
+    CkExpected expectation={"\\displaystyle \\operatorname{PermutationGroupOrder}(\\begin{pmatrix}2&1&3\\\\1&3&2\\end{pmatrix})","6"};
+    if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED) return 1;
+    char changed[4096];
+    static const char *const bad[][2]={
+        {"orbit 0 3","orbit 0 2"},
+        {"point 1 0 0","point 1 2 0"},
+        {"residue ","residue -1 "},
+        {"stabilizer 1","stabilizer 0"},
+        {"answer 6","answer 3"},
+        {"entry 2 1 0 1","entry 1 1 0 1"},
+    };
+    for (size_t j=0;j<sizeof bad/sizeof *bad;j++) {
+        at=flat_certificate_replaced(cert,bad[j][0],bad[j][1],changed,sizeof changed);
+        if (!at || ck_check(&at,&why,0)!=CK_REJECTED) return 1;
+    }
+    at=cert; expectation.result="3";
+    if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+    at=cert; expectation.result="6"; expectation.source="different source";
+    if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+    at=cert; return ck_check(&at,&why,1)==CK_UNSUPPORTED?0:1;
+}
+
+/* Il primo deve dividere l'ordine del medesimo gruppo quantificato.
+ * Controlliamo anche scope, sorgente e impossibilità di usare un composto. */
+static int test_prime_group_action_certificates(void) {
+    static const char cert[]=
+        "certificate prime-group\n"
+        "version 1\n"
+        "source 101 5c646973706c61797374796c65205c666f72616c6c20475c696e5c6d61746862667b4772707d5c2028287c477c3c5c696e6674795c6c616e6420325c6d6964207c477c295c696d706c696573205c65786973747320785c696e20475c20287c787c3d322929\n"
+        "rotation-prime 2\n"
+        "conclusion element\n"
+        "claim true\n"
+        "end\n";
+    const char *why=NULL,*at=cert;
+    CkExpected expectation={"\\displaystyle \\forall G\\in\\mathbf{Grp}\\ ((|G|<\\infty\\land 2\\mid |G|)\\implies \\exists x\\in G\\ (|x|=2))","true"};
+    if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED) return 1;
+    char changed[4096];
+    static const char *const bad[][2]={
+        {"rotation-prime 2","rotation-prime 3"},
+        {"rotation-prime 2","rotation-prime 4"},
+        {"conclusion element","conclusion power-bijection"},
+        {"claim true","claim false"},
+        {"325c6d6964","335c6d6964"},
+        {"7c787c3d32","7c787c3d33"},
+        {"5c696e2047","5c696e2048"},
+        {"3c5c696e667479","3d5c696e667479"},
+    };
+    for (size_t j=0;j<sizeof bad/sizeof *bad;j++) {
+        at=flat_certificate_replaced(cert,bad[j][0],bad[j][1],changed,sizeof changed);
+        if (!at || ck_check(&at,&why,0)!=CK_REJECTED) return 1;
+    }
+    at=cert; expectation.result="false";
+    if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+    at=cert; return ck_check(&at,&why,1)==CK_UNSUPPORTED?0:1;
+}
+
+/* Le azioni e le ipotesi sono verificate separatamente; alteriamo
+ * l'ordine massimo, i sottogruppi coniugati e i conteggi finali. */
+static int test_symbolic_sylow_certificates(void) {
+    static const char cert[]=
+        "certificate sylow-actions\n"
+        "version 1\n"
+        "source 373 5c646973706c61797374796c65205c666f72616c6c20705c696e5c6d61746862627b507d5c666f72616c6c20615c696e5c6d61746862627b4e7d5f7b307d5c666f72616c6c206d5c696e5c6d61746862627b4e7d5c666f72616c6c20475c696e5c6d61746862667b4772707d5c2028287c477c3d705e7b617d5c63646f74206d5c6c616e6420705c6e6d6964206d295c696d706c696573205c65786973747320485c6c6520475c20287c487c3d705e7b617d295c6c616e64205c666f72616c6c20482c4b5c696e205c6f70657261746f726e616d657b53796c6f7753756267726f7570737d28472c70295c20285c65786973747320675c696e20475c20286748675e7b2d317d3d4b29295c6c616e64207c5c6f70657261746f726e616d657b53796c6f7753756267726f7570737d28472c70297c5c6d6964206d5c6c616e64207c5c6f70657261746f726e616d657b53796c6f7753756267726f7570737d28472c70297c5c657175697620315c706d6f647b707d29\n"
+        "lemma subset-orbit\n"
+        "lemma coset-fixed-point\n"
+        "lemma normalizer-index\n"
+        "lemma conjugation-fixed-point\n"
+        "claim true\n"
+        "end\n";
+    const char *why=NULL,*at=cert;
+    CkExpected expectation={"\\displaystyle \\forall p\\in\\mathbb{P}\\forall a\\in\\mathbb{N}_{0}\\forall m\\in\\mathbb{N}\\forall G\\in\\mathbf{Grp}\\ ((|G|=p^{a}\\cdot m\\land p\\nmid m)\\implies \\exists H\\le G\\ (|H|=p^{a})\\land \\forall H,K\\in \\operatorname{SylowSubgroups}(G,p)\\ (\\exists g\\in G\\ (gHg^{-1}=K))\\land |\\operatorname{SylowSubgroups}(G,p)|\\mid m\\land |\\operatorname{SylowSubgroups}(G,p)|\\equiv 1\\pmod{p})","true"};
+    if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED) return 1;
+    char changed[4096];
+    static const char *const bad[][2]={
+        {"lemma subset-orbit","lemma rotation"},
+        {"lemma coset-fixed-point","lemma normalizer-index"},
+        {"lemma normalizer-index","lemma conjugation-fixed-point"},
+        {"lemma conjugation-fixed-point","lemma subset-orbit"},
+        {"claim true","claim false"},
+        {"5c6d61746862627b507d","5c6d61746862627b4e7d"},
+        {"705c6e6d6964206d","705c6e6d69642061"},
+        {"7c487c3d705e7b617d","7c487c3d705e7b6d7d"},
+        {"6748675e7b2d317d","674b675e7b2d317d"},
+        {"5c65717569762031","5c65717569762032"},
+    };
+    for (size_t j=0;j<sizeof bad/sizeof *bad;j++) {
+        at=flat_certificate_replaced(cert,bad[j][0],bad[j][1],changed,sizeof changed);
+        if (!at || ck_check(&at,&why,0)!=CK_REJECTED) return 1;
+    }
+    at=cert; expectation.source="different source";
+    if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+    at=cert; return ck_check(&at,&why,1)==CK_UNSUPPORTED?0:1;
+}
+
+/* 25.103a. Il bordo di un segmento su F3 è la colonna (-1,1).
+ * I fattori scelti a mano dimostrano il rango 1; cambiarne il segno,
+ * alterare la sorgente o togliere una faccia deve invalidare la prova. */
+static int simplicial_certificate(char *out,size_t room,const char *source,const char *body) {
+    const char *family="simplicial";
+    if (strstr(source,"\\operatorname{RegionModel}") || strstr(source,"\\operatorname{RegionLevelDiagram}")) family="radial-region";
+    else if (strstr(source,"\\operatorname{SurfaceSignature}")) family="triangulated-surface";
+    else if (strstr(source,"\\operatorname{FundamentalGroup}")) family="fundamental-group";
+    else if (strstr(source,"\\operatorname{MorseCellCount}")) family="discrete-morse";
+    else if (strstr(source,"\\operatorname{CupCochain}")) family="cohomology";
+    else if (strstr(source,"\\operatorname{Persistence}") || strstr(source,"\\operatorname{BallUnionBetti}")) family="persistence";
+    else if (strstr(source,"\\operatorname{IsChainMap}") || strstr(source,"\\operatorname{InducedMap}") ||
+        strstr(source,"\\operatorname{IsChainHomotopy}")) family="chain-map";
+    else if (strstr(source,"\\operatorname{PolygonCW}")) family="polygonal-cw";
+    else if (strstr(source,"\\operatorname{CubicalComplex}")) family="cubical-chain";
+    else if (strstr(source,"\\operatorname{RelativeComplex}")) family="relative-chain";
+    else if (strstr(source,"\\operatorname{ChainComplex}")) family="finite-chain";
+    size_t used=(size_t)snprintf(out,room,"certificate %s\nversion 1\nsource %zu ",family,strlen(source));
+    if (used>=room || strlen(source)>(room-used-1)/2) return 0;
+    for (const char *p=source;*p;p++,used+=2) snprintf(out+used,room-used,"%02x",(unsigned char)*p);
+    return (size_t)snprintf(out+used,room-used,"\n%s",body)<room-used;
+}
+
+static int test_simplicial_certificates(void) {
+    const char *source="\\operatorname{Betti}_{\\mathbb{F}_{3}}(\\{\\{5,7\\}\\})";
+    const char *body="faces 3\nface 1 5\nface 1 7\nface 2 5 7\n"
+        "boundary 1 rank 1\nwitness C 2 1\nentry 2 1 0 1\nentry 1 1 0 1\n"
+        "witness F 1 1\nentry 1 1 0 1\nwitness G 1 2\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "witness H 1 1\nentry 1 1 0 1\ncomponents 2 1\nvertex 0 0 -1\nvertex 1 0 0\nanswer (1,0)\nclaim value\nend\n";
+    char original[2048],changed[2048];
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    static const char *const mutations[][2]={
+        {"entry 2 1 0 1","entry 1 1 0 1"},{"face 2 5 7","face 2 7 5"},
+        {"faces 3\nface 1 5\n","faces 2\n"},{"face 1 7","face 1 8"},
+        {"boundary 1 rank 1","boundary 1 rank 0"},{"(1,0)","(1,1)"},{"claim value","claim true"},
+        {"352c37","382c37"},{"vertex 1 0 0","vertex 1 0 1"},{"vertex 1 0 0","vertex 1 0 -1"}
+    };
+    const char *cur=original,*why=NULL;
+    CkExpected expectation={source,"(1,0)"};
+    int passed=ck_check_request(&cur,&why,0,&expectation)==CK_ACCEPTED;
+    for (size_t i=0;i<sizeof mutations/sizeof *mutations;i++) {
+        const char *at=flat_certificate_replaced(original,mutations[i][0],mutations[i][1],changed,sizeof changed);
+        if (!at || ck_check(&at,&why,0)==CK_ACCEPTED) { printf("Simplicial forgery %zu\n",i+1); passed=0; }
+    }
+    cur=original; expectation.result="(0,0)";
+    passed=passed && ck_check_request(&cur,&why,0,&expectation)==CK_REJECTED;
+    cur=original; expectation=(CkExpected){"\\operatorname{EulerCharacteristic}(\\{\\})","(1,0)"};
+    passed=passed && ck_check_request(&cur,&why,0,&expectation)==CK_REJECTED;
+    source="\\operatorname{HomologyBasis}_{\\mathbb{Q}}(0,\\{\\{5\\}\\})";
+    const char *point="faces 1\nface 1 5\nwitness cycles 1 1\nentry 1 1 0 1\n"
+        "witness T 1 1\nentry 1 1 0 1\nwitness G 1 0\nwitness boundaries 1 0\n"
+        "witness F 0 0\nwitness H 0 0\nwitness L 0 1\nwitness classes 1 1\nentry 1 1 0 1\n"
+        "witness F 1 1\nentry 1 1 0 1\nwitness H 1 1\nentry 1 1 0 1\n"
+        "witness L 1 1\nentry 1 1 0 1\nanswer \\begin{pmatrix}1\\end{pmatrix}\nclaim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,point)) return 1;
+    cur=original; expectation=(CkExpected){source,"\\begin{pmatrix}1\\end{pmatrix}"};
+    passed=passed && ck_check_request(&cur,&why,0,&expectation)==CK_ACCEPTED;
+    const char *at=flat_certificate_replaced(original,"classes 1 1\nentry 1","classes 1 1\nentry 0",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"answer \\begin{pmatrix}1","answer \\begin{pmatrix}0",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{Boundary}_{\\mathbb{Z}}(1,\\{\\{5,7\\}\\})";
+    body="faces 3\nface 1 5\nface 1 7\nface 2 5 7\nanswer \\begin{pmatrix}-1\\\\1\\end{pmatrix}\nclaim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"{pmatrix}-1","{pmatrix}1",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{EulerCharacteristic}(\\operatorname{ClosedSimplices}(\\{\\{5,7\\}\\}))";
+    body="faces 3\nface 1 5\nface 1 7\nface 2 5 7\nanswer 1\nclaim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_REJECTED;
+    source="\\operatorname{EulerCharacteristic}(\\operatorname{ChainComplex}(1,0_{1\\times 1},\\begin{pmatrix}2\\end{pmatrix}))";
+    body="chain 3\nwitness differential 1 1\nentry 0 1 0 1\nwitness differential 1 1\nentry 2 1 0 1\nanswer 1\nclaim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"entry 2 1 0 1","entry 3 1 0 1",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{EulerCharacteristic}(\\operatorname{ChainComplex}(1,\\begin{pmatrix}1\\end{pmatrix},\\begin{pmatrix}2\\end{pmatrix}))";
+    body="chain 3\nwitness differential 1 1\nentry 1 1 0 1\nwitness differential 1 1\nentry 2 1 0 1\nanswer 1\nclaim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_REJECTED;
+    source="\\operatorname{EulerCharacteristic}(\\operatorname{SimplicialIntersection}(\\{\\{5\\}\\},\\{\\{7\\}\\}))";
+    body="faces 1\nface 1 5\nfaces 1\nface 1 7\nfaces 0\nanswer 0\nclaim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"faces 0\nanswer 0","faces 1\nface 1 5\nanswer 1",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{Homology}_{\\mathbb{Z}}(1,\\operatorname{ChainComplex}(1,0_{1\\times 1},\\begin{pmatrix}2\\end{pmatrix}))";
+    const char *units="ring U 1 1\npolynomial entry 0\nentry 1 1 0 1\nring U-inverse 1 1\npolynomial entry 0\nentry 1 1 0 1\n"
+        "ring V 1 1\npolynomial entry 0\nentry 1 1 0 1\nring V-inverse 1 1\npolynomial entry 0\nentry 1 1 0 1\n";
+    char torsion[1024];
+    snprintf(torsion,sizeof torsion,"chain 3\nwitness differential 1 1\nentry 0 1 0 1\nwitness differential 1 1\nentry 2 1 0 1\n"
+        "ring D 1 1\npolynomial entry -1\n%sring D 1 1\npolynomial entry 0\nentry 2 1 0 1\n%sanswer \\mathbb{Z}/2\\mathbb{Z}\nclaim value\nend\n",units,units);
+    if (!simplicial_certificate(original,sizeof original,source,torsion)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"V-inverse 1 1\npolynomial entry 0\nentry 1","V-inverse 1 1\npolynomial entry 0\nentry 2",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"answer \\mathbb{Z}/2","answer \\mathbb{Z}/3",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{EulerCharacteristic}(\\operatorname{RelativeComplex}(\\{\\{5,7\\}\\},\\{\\{5\\}\\}))";
+    body="faces 3\nface 1 5\nface 1 7\nface 2 5 7\nfaces 1\nface 1 5\nanswer 0\nclaim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"faces 1\nface 1 5","faces 1\nface 1 7",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"answer 0","answer 1",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{IsChainMap}_{\\mathbb{Q}}(\\operatorname{ChainComplex}(1,\\begin{pmatrix}1\\end{pmatrix}),"
+        "\\operatorname{ChainComplex}(1,\\begin{pmatrix}1\\end{pmatrix}),"
+        "\\operatorname{GradedMap}(\\begin{pmatrix}1\\end{pmatrix},\\begin{pmatrix}0\\end{pmatrix}))";
+    body="chain 2\nwitness differential 1 1\nentry 1 1 0 1\nchain 2\nwitness differential 1 1\nentry 1 1 0 1\n"
+        "witness component 1 1\nentry 1 1 0 1\nwitness component 1 1\nentry 0 1 0 1\nanswer false\nclaim false\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; expectation=(CkExpected){source,"false"};
+    passed=passed && ck_check_request(&cur,&why,0,&expectation)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"answer false\nclaim false","answer true\nclaim true",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"witness component 1 1\nentry 0","witness component 1 1\nentry 1",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{Persistence}_{\\mathbb{Q}}(0,\\operatorname{Filtration}((0,\\{\\{5\\},\\{7\\}\\}),(1,\\{\\{5,7\\}\\})))";
+    body="faces 2\nface 1 5\nface 1 7\nfaces 3\nface 1 5\nface 1 7\nface 2 5 7\n"
+         "column 0\nlow -1\ncolumn 1\nlow -1\ncolumn 2\nlow 1\nanswer ([0,1),[0,+\\infty))\nclaim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; expectation=(CkExpected){source,"([0,1),[0,+\\infty))"};
+    passed=passed && ck_check_request(&cur,&why,0,&expectation)==CK_ACCEPTED;
+    static const char *const forged_intervals[][2]={
+        {"column 2\nlow 1","column 2\nlow 0"},{"column 2\nlow 1","column 2\ncancel 2\nlow -1"},
+        {"column 2\nlow 1","column 2\ncancel 0\nlow 1"},{"answer ([0,1),","answer ("},
+        {"[0,+\\infty)","[0,2)"},{"[0,1)","[1,1)"},{"face 2 5 7","face 2 5 8"}
+    };
+    for (size_t j=0;j<sizeof forged_intervals/sizeof *forged_intervals;j++) {
+        at=flat_certificate_replaced(original,forged_intervals[j][0],forged_intervals[j][1],changed,sizeof changed);
+        passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    }
+    source="\\operatorname{Boundary}_{\\mathbb{Z}}(1,\\operatorname{CubicalComplex}(\\{([0,1])\\}))";
+    body="cubes 3 1\ncube 0 0\ncube 0 2\ncube 1 1\nanswer \\begin{pmatrix}-1\\\\1\\end{pmatrix}\nclaim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"cube 0 2","cube 0 4",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"{pmatrix}-1","{pmatrix}1",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{Persistence}_{\\mathbb{Q}}(0,\\operatorname{AlphaFiltration}(\\begin{pmatrix}7\\end{pmatrix}))";
+    body="witness points 1 1\nentry 7 1 0 1\nalpha-present\nwitness center 1 1\nentry 7 1 0 1\n"
+         "witness weights 1 1\nentry 1 1 0 1\nfaces 1\nface 1 v1\ncolumn 0\nlow -1\npairs 1\npair 0 -1\n"
+         "answer ([0,+\\infty))\nclaim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; expectation=(CkExpected){source,"([0,+\\infty))"};
+    passed=passed && ck_check_request(&cur,&why,0,&expectation)==CK_ACCEPTED;
+    static const char *const forged_geometry[][2]={
+        {"center 1 1\nentry 7","center 1 1\nentry 8"},{"weights 1 1\nentry 1","weights 1 1\nentry -1"},
+        {"alpha-present","alpha-absent"},{"pair 0 -1","pair 0 0"},{"face 1 v1","face 1 v2"}
+    };
+    for (size_t j=0;j<sizeof forged_geometry/sizeof *forged_geometry;j++) {
+        at=flat_certificate_replaced(original,forged_geometry[j][0],forged_geometry[j][1],changed,sizeof changed);
+        passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    }
+    source="\\operatorname{Persistence}_{\\mathbb{F}_{2}}(0,\\operatorname{Clearing}(\\operatorname{Filtration}((0,\\{\\{0\\},\\{1\\}\\}),(1,\\{\\{0,1\\}\\}))))";
+    body="faces 2\nface 1 0\nface 1 1\nfaces 3\n"
+         "face 1 0\nface 1 1\nface 2 0 1\ncolumn 2\n"
+         "low 1\ncolumn 0\nlow -1\nclear 1 2\n"
+         "pairs 2\npair 1 2\npair 0 -1\nanswer ([0,1),[0,+\\infty))\n"
+         "claim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"clear 1 2","clear 1 0",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"column 2\nlow 1","column 2\nlow 0",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{Persistence}_{\\mathbb{F}_{2}}(0,\\operatorname{ImplicitCohomology}(\\operatorname{Filtration}((0,\\{\\{0\\},\\{1\\}\\}),(1,\\{\\{0,1\\}\\}))))";
+    body="faces 2\nface 1 0\nface 1 1\nfaces 3\n"
+         "face 1 0\nface 1 1\nface 2 0 1\ncolumn 0\n"
+         "low -1\ncolumn 1\nlow 0\ncolumn 2\n"
+         "cancel 1\nlow -1\npairs 2\npair 1 2\n"
+         "pair 0 -1\nanswer ([0,1),[0,+\\infty))\nclaim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"cancel 1","cancel 0",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"pair 1 2","pair 0 1",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{MorseCellCount}_{\\mathbb{Z}}(0,\\{\\{0,1\\}\\},\\operatorname{Matching}((0,2)))";
+    body="faces 3\nface 1 0\nface 1 1\nface 2 0 1\n"
+         "matching 1\npair 0 2\norder 3\ncell 0\n"
+         "cell 2\ncell 1\nwitness inclusion 3 1\nentry 0 1 0 1\n"
+         "entry 1 1 0 1\nentry 0 1 0 1\nwitness projection 1 3\nentry 1 1 0 1\n"
+         "entry 1 1 0 1\nentry 0 1 0 1\nwitness homotopy 3 3\nentry 0 1 0 1\n"
+         "entry 0 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\n"
+         "entry 0 1 0 1\nentry -1 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\n"
+         "witness morse-boundary 1 1\nentry 0 1 0 1\nanswer 1\nclaim value\n"
+         "end\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"pair 0 2","pair 1 2",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"cell 0\ncell 2","cell 2\ncell 0",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"entry -1 1 0 1","entry 1 1 0 1",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"witness morse-boundary 1 1\nentry 0","witness morse-boundary 1 1\nentry 1",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"projection 1 3\nentry 1","projection 1 3\nentry 0",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"answer 1","answer 2",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{SurfaceSignature}(\\{\\{0,1,2\\}\\})";
+    body="faces 7\nface 1 0\nface 1 1\nface 1 2\n"
+         "face 2 0 1\nface 2 0 2\nface 2 1 2\nface 3 0 1 2\n"
+         "link 0 2 0\nneighbor 2\nneighbor 1\nlink 1 2 0\n"
+         "neighbor 2\nneighbor 0\nlink 2 2 0\nneighbor 1\n"
+         "neighbor 0\norientation 1\ntriangle 0 -1 -1 1\nanswer (1,0,1,1)\n"
+         "claim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"neighbor 2","neighbor 0",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"triangle 0 -1 -1 1","triangle 0 -1 -1 -1",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"answer (1,0,1,1)","answer (1,0,2,0)",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{FundamentalGroup}(\\{\\{0,1,2\\}\\})";
+    body="faces 7\nface 1 0\nface 1 1\nface 1 2\n"
+         "face 2 0 1\nface 2 0 2\nface 2 1 2\nface 3 0 1 2\n"
+         "tree 2\nedge 0\nedge 1\neliminate 0 1\n"
+         "presentation-end\nring D 0 0\nring U 0 0\nring U-inverse 0 0\n"
+         "ring V 0 0\nring V-inverse 0 0\nring D 0 0\nring U 0 0\n"
+         "ring U-inverse 0 0\nring V 0 0\nring V-inverse 0 0\nanswer \\{0\\}\n"
+         "claim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"edge 0\nedge 1","edge 0\nedge 0",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"eliminate 0 1","eliminate 0 2",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"answer \\{0\\}","answer \\mathbb{Z}",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{RegionModel}(\\operatorname{QuadraticRegion}(\\begin{pmatrix}1&0\\\\0&1\\end{pmatrix},\\begin{pmatrix}0\\\\0\\end{pmatrix},\\operatorname{PolynomialFiber}(\\begin{pmatrix}-1\\\\1\\end{pmatrix},y\\le0)))";
+    body="witness quadratic-form 2 2\nentry 1 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\n"
+         "entry 1 1 0 1\nwitness real-center 2 1\nentry 0 1 0 1\nentry 0 1 0 1\n"
+         "witness radial-polynomial 2 1\nentry -1 1 0 1\nentry 1 1 0 1\nwitness samples 1 2\n"
+         "entry 1 2 0 1\nentry 2 1 0 1\ncomponent 0 2 center\nmodel-end\n"
+         "answer (1,0)\nclaim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"witness quadratic-form 2 2\nentry 1","witness quadratic-form 2 2\nentry 0",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"witness real-center 2 1\nentry 0","witness real-center 2 1\nentry 1",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"witness samples 1 2\nentry 1 2","witness samples 1 2\nentry 3 2",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"component 0 2 center","component 0 2 square",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"component 0 2 center\n","",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"answer (1,0)","answer (0,1)",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"795c6c6530","795c676530",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{RegionLevelDiagram}(\\operatorname{QuadraticRegion}(\\begin{pmatrix}1&0\\\\0&1\\end{pmatrix},\\begin{pmatrix}0\\\\0\\end{pmatrix},\\operatorname{PolynomialFiber}(\\begin{pmatrix}0\\\\-4\\\\1\\end{pmatrix},y=0)))";
+    body="witness quadratic-form 2 2\nentry 1 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\n"
+         "entry 1 1 0 1\nwitness real-center 2 1\nentry 0 1 0 1\nentry 0 1 0 1\n"
+         "witness radial-polynomial 3 1\nentry 0 1 0 1\nentry -4 1 0 1\nentry 1 1 0 1\n"
+         "witness samples 1 2\nentry 1 1 0 1\nentry 4 1 0 1\nwitness critical-radii 1 1\n"
+         "entry 2 1 0 1\nanswer \\begin{pmatrix}0&-5&0&0\\\\1&-4&0&1\\\\0&-2&0&2\\\\1&0&1&1\\\\0&1&0&1\\end{pmatrix}\nclaim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"witness critical-radii 1 1\nentry 2","witness critical-radii 1 1\nentry 3",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"witness samples 1 2\nentry 1","witness samples 1 2\nentry 3",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"0&-2&0&2","0&-2&0&1",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"1&-4&0&1","0&-4&0&1",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{BallUnionBetti}_{\\mathbb{Q}}(0,0,\\operatorname{ClosedBalls}(\\begin{pmatrix}1&2\\end{pmatrix}))";
+    body="convex-nerve balls\nwitness points 1 2\nentry 1 1 0 1\nentry 2 1 0 1\n"
+         "witness center 2 1\nentry 1 1 0 1\nentry 2 1 0 1\nwitness weights 1 1\n"
+         "entry 1 1 0 1\nfaces 1\nface 1 v1\ncolumn 0\n"
+         "low -1\npairs 1\npair 0 -1\nanswer 1\n"
+         "claim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"convex-nerve balls","convex-nerve voronoi",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"convex-nerve balls\n","",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"answer 1","answer 0",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"656442616c6c73","656442616c6c78",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{Boundary}_{\\mathbb{Z}}(2,\\operatorname{PolygonCW}(1,\\begin{pmatrix}1&1\\end{pmatrix},\\begin{pmatrix}1&1&1\\end{pmatrix}))";
+    body="witness edge-endpoints 1 2\nentry 1 1 0 1\nentry 1 1 0 1\nwitness attaching-paths 1 3\n"
+         "entry 1 1 0 1\nentry 1 1 0 1\nentry 1 1 0 1\nanswer \\begin{pmatrix}2\\end{pmatrix}\n"
+         "claim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"edge-endpoints 1 2\nentry 1","edge-endpoints 1 2\nentry 2",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"witness attaching-paths 1 3","witness attaching-paths 1 2",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"entry 1 1 0 1\nanswer","entry -1 1 0 1\nanswer",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"answer \\begin{pmatrix}2","answer \\begin{pmatrix}0",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    source="\\operatorname{FundamentalGroup}(\\operatorname{VanKampenCover}(\\operatorname{PolygonCW}(1,\\begin{pmatrix}1&1\\\\1&1\\end{pmatrix},0_{0\\times 1}),\\begin{pmatrix}3\\\\1\\\\2\\end{pmatrix}))";
+    body="witness edge-endpoints 2 2\nentry 1 1 0 1\nentry 1 1 0 1\nentry 1 1 0 1\n"
+         "entry 1 1 0 1\nwitness attaching-paths 0 1\nwitness cover-membership 3 1\nentry 3 1 0 1\n"
+         "entry 1 1 0 1\nentry 2 1 0 1\ntree 0\npushout-part 1 1 0 1 0\n"
+         "pushout-part 2 1 0 1 0\npushout-part 3 1 0 0 0\npresentation-end\nanswer \\operatorname{FreeGroup}(2)\n"
+         "claim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"cover-membership 3 1\nentry 3","cover-membership 3 1\nentry 1",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"pushout-part 3 1 0 0 0","pushout-part 3 0 0 0 0",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"pushout-part 1 1 0 1 0","pushout-part 1 1 0 2 0",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"pushout-part 2 1 0 1 0\n","",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    char *alpha=read_domain_file("tests/computational_topology/alpha_empty_certificate.cert");
+    if (!alpha) return 1;
+    cur=alpha; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(alpha,"nonintersection 3 1\nentry 1 1 0 1","nonintersection 3 1\nentry 0 1 0 1",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    free(alpha);
+    source="\\operatorname{CupCochain}_{\\mathbb{Z}}(0,1,\\{\\{0,1\\}\\},\\begin{pmatrix}2\\\\7\\end{pmatrix},\\begin{pmatrix}3\\end{pmatrix})";
+    body="faces 3\nface 1 0\nface 1 1\nface 2 0 1\nwitness left 2 1\nentry 2 1 0 1\nentry 7 1 0 1\n"
+         "witness right 1 1\nentry 3 1 0 1\nanswer \\begin{pmatrix}6\\end{pmatrix}\nclaim value\nend\n";
+    if (!simplicial_certificate(original,sizeof original,source,body)) return 1;
+    cur=original; passed=passed && ck_check(&cur,&why,0)==CK_ACCEPTED;
+    at=flat_certificate_replaced(original,"{pmatrix}6","{pmatrix}21",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    at=flat_certificate_replaced(original,"entry 7 1 0 1","entry 2 1 0 1",changed,sizeof changed);
+    passed=passed && at && ck_check(&at,&why,0)==CK_REJECTED;
+    cur=original;
+    return passed && ck_check(&cur,&why,1)==CK_UNSUPPORTED ? 0 : 1;
+}
+
 static int test_metric_certificates(void) {
     static const struct {
         const char *text, *from, *to, *what;  /* il certificato, il pezzo cambiato e perché */
@@ -114289,6 +120593,41 @@ static const char squeeze_three_certificate[] =
         "means\n"
         "end\n";
 
+/* 25.116b. Direzioni identiche, nulle o esterne al dominio non bastano.
+ * Cambiare sorgente, valore atteso o coordinate deve invalidare la prova. */
+static int test_directional_limit_certificates(void) {
+    const char *family="limit-rays";
+    const char *source="\\nexists\\lim_{(x,y,z)\\to(0,0,0)}\\frac{xy}{x^2+y^2+z^2}";
+    const char *rows="ray 4 1 1 1\nray 4 1 0 0";
+    CkExpected correct={source,"true"},inverted={source,"false"};
+    const char *changed[]={
+        "ray 4 1 1 1\nray 4 1 1 1","ray 4 1 1 1\nray 4 0 0 0",
+        "ray 4 1 1 1\nray 4 0 0","ray 4 1 0 0\nray 4 -1 0 0",
+        "ray 0 1 1 1\nray 4 1 0 0","ray 4 1 1 1\nray 4 1 0 0 0"
+    };
+    const char *unproved[]={
+        "\\nexists\\lim_{(x,y,z)\\to(0,0,0)}\\frac{xy}{x^2+y^2+z^2}\\cdot\\frac{0}{x-x}",
+        "\\nexists\\lim_{(x,y,z)\\to(0,0,0)}\\frac{x}{y}",
+        "\\nexists\\lim_{(x,y,z)\\to(0,0,0)}\\frac{xy}{x^2+y^2+z^2}=0",
+        "\\nexists\\lim_{(x,y,z)\\to(0,0)}\\frac{xy}{x^2+y^2+z^2}",
+        "\\nexists\\lim_{(x,y,z)\\to(1,1,1)}\\frac{xy}{x^2+y^2+z^2}",
+        "\\nexists\\lim_{(x,y,z)\\to(0,0,w)}\\frac{xy}{x^2+y^2+z^2}",
+        "\\nexists\\lim_{(x,y,z)\\to(0,0,0)}\\frac{xw}{x^2+y^2+z^2}"
+    };
+    int passed=source_rows_fixture(family,source,rows,&correct,0)==CK_ACCEPTED &&
+        source_rows_fixture(family,source,rows,&correct,1)==CK_UNSUPPORTED &&
+        source_rows_fixture(family,source,rows,&inverted,0)==CK_REJECTED;
+    for (size_t j=0;j<sizeof changed/sizeof *changed;j++)
+        if (source_rows_fixture(family,source,changed[j],NULL,0)==CK_ACCEPTED) passed=0;
+    for (size_t j=0;j<sizeof unproved/sizeof *unproved;j++)
+        if (source_rows_fixture(family,unproved[j],rows,NULL,0)==CK_ACCEPTED) passed=0;
+    CkExpected asked={source+8,source},wrong={source+8,"0"};
+    passed=source_rows_fixture(family,source+8,rows,&asked,0)==CK_ACCEPTED &&
+        source_rows_fixture(family,source+8,rows,&wrong,0)==CK_REJECTED && passed;
+    printf("%s: the independent ray checker verifies source, coordinates, domains, distinct limits and answer\n",passed?"PASS":"FAIL");
+    return !passed;
+}
+
 static int test_limit_squeeze_certificates(void) {
     static const struct {
         const char *text, *from, *to, *what;  /* il certificato, il pezzo cambiato e perché */
@@ -114378,8 +120717,8 @@ static int test_integer_hole_certificates(void) {
  * y^2 > x^2 (due confronti, due voci means); si respingono: un
  * discriminante sbagliato, uno che può essere negativo, un termine che non
  * va, un termine con una lettera legata sotto l'"esiste", un "esiste" sotto
- * una negazione, un "esiste" tolto tra gli interi, un gruppo di righe in
- * meno.
+ * una negazione, il discriminante reale usato per un testimone intero, un
+ * gruppo di righe in meno. Il termine intero zero e ora ammesso anche su Z.
  */
 static const char exw_term_certificate[] =
         "certificate numbers\n"
@@ -114421,12 +120760,20 @@ static int test_existential_witness_certificates(void) {
         {exw_term_certificate, "term 1 0", "term 1 (var 122)", "a term with a letter bound below its existential"},
         {exw_term_certificate, "(exists (var 121) (set) (forall (var 122) (set) (lesseq 0 (add (pow (sub (var 122) (var 120)) 2) (var 121)))))",
          "(not (exists (var 121) (set) (forall (var 122) (set) (lesseq 0 (add (pow (sub (var 122) (var 120)) 2) (var 121))))))", "an existential under a negation"},
-        {exw_term_certificate, "kind real", "kind int", "an existential removed among the integers"},
+        {exw_quadratic_certificate, "kind real", "kind int", "a real discriminant used to claim an integer square root"},
         {exw_two_certificate, "means\nend", "end", "one group of circuits missing"},
     };
     int passed = multiset_certificate_check(exw_term_certificate, CK_ACCEPTED, "y = 0");
     passed = multiset_certificate_check(exw_quadratic_certificate, CK_ACCEPTED, "the discriminant of z^2 = x^2 + y^2") && passed;
     passed = multiset_certificate_check(exw_two_certificate, CK_ACCEPTED, "y = x^2 + 1 for two comparisons") && passed;
+    const char *integer_term=multiset_forged(exw_term_certificate,"kind real","kind int");
+    passed = integer_term && multiset_certificate_check(integer_term,CK_ACCEPTED,"the integer witness y = 0 is now certified over Z") && passed;
+    if(integer_term){
+        char copy[sizeof exw_term_certificate+32];snprintf(copy,sizeof copy,"%s",integer_term);
+        const char *fractional=multiset_forged(copy,"term 1 0","term 1 (div 1 2)");
+        const char *at=fractional,*why=NULL;
+        passed = fractional && ck_check(&at,&why,1000000)!=CK_ACCEPTED && passed;
+    }
     for (size_t i = 0; i < sizeof forged / sizeof *forged; i++) {
         const char *text = multiset_forged(forged[i].text, forged[i].from, forged[i].to);
         if (!text) { printf("  %s: the piece to change is missing\n", forged[i].what); passed = 0; continue; }
@@ -115063,7 +121410,7 @@ static int test_composed_case_certificates(void) {
          * deve arrivare fino al legame, non fermarsi alla lettura. */
         if (fine && pair[1][0]) {
             long grown = (long)strlen(pair[1][1]) - (long)strlen(pair[1][0]);
-            char old[32], new_bytes[32];
+            char old[32], new_bytes[64];
             snprintf(old, sizeof old, "child-bytes 337\n");
             snprintf(new_bytes, sizeof new_bytes, "child-bytes %ld\n", 337 + grown);
             const char *at = strstr(text, old);
@@ -115245,6 +121592,45 @@ static int test_witness_rule_certificates(void) {
     }
     free(stream);
     if (passed) printf("PASS: the 11 certificates of the witness rules accepted, and the %d forged ones not accepted\n", forged);
+    return passed ? 0 : 1;
+}
+
+/* 25.129a test_budget_integer_witness_certificates. La ricerca piu' ampia
+ * non cambia la regola del verificatore: un testimone negativo o lontano
+ * e' ammesso soltanto se e' un intero del dominio e soddisfa il corpo. */
+static int test_budget_integer_witness_certificates(void) {
+    static const char *const good[] = {
+        "certificate composed\nversion 1\ngoal (exists n integers (= (+ n 1001) 0))\n"
+        "line 1 eval (forall n integers (implies (= n (neg 1001)) (= (+ n 1001) 0)))\n"
+        "line 2 exists-intro 1 (exists n integers (= (+ n 1001) 0))\nqed 2\nend\n",
+        "certificate composed\nversion 1\ngoal (exists n (from 1001) (= n 1019))\n"
+        "line 1 eval (forall n (from 1001) (implies (= n 1019) (= n 1019)))\n"
+        "line 2 exists-intro 1 (exists n (from 1001) (= n 1019))\nqed 2\nend\n",
+    };
+    static const char *const bad[] = {
+        "certificate composed\nversion 1\ngoal (exists n (from 1001) (= n 1000))\n"
+        "line 1 eval (forall n (from 1001) (implies (= n 1000) (= n 1000)))\n"
+        "line 2 exists-intro 1 (exists n (from 1001) (= n 1000))\nqed 2\nend\n",
+        "certificate composed\nversion 1\ngoal (exists n integers (= (* 2 n) 1))\n"
+        "line 1 eval (forall n integers (implies (= n (/ 1 2)) (= (* 2 n) 1)))\n"
+        "line 2 exists-intro 1 (exists n integers (= (* 2 n) 1))\nqed 2\nend\n",
+        "certificate composed\nversion 1\ngoal (exists n integers (= (+ n 1001) 0))\n"
+        "line 1 eval (forall n integers (implies (= n (neg 1000)) (= (+ n 1001) 0)))\n"
+        "line 2 exists-intro 1 (exists n integers (= (+ n 1001) 0))\nqed 2\nend\n",
+        "certificate composed\nversion 1\ngoal (exists n integers (= (/ 1 (- n 2)) 1))\n"
+        "line 1 eval (forall n integers (implies (= n 2) (= (/ 1 (- n 2)) 1)))\n"
+        "line 2 exists-intro 1 (exists n integers (= (/ 1 (- n 2)) 1))\nqed 2\nend\n",
+    };
+    int passed = 1;
+    for (size_t i = 0; i < sizeof good / sizeof *good; i++) {
+        const char *cursor = good[i], *why = NULL;
+        if (ck_check(&cursor, &why, 1000000) != CK_ACCEPTED) { printf("  valid integer witness %zu rejected: %s\n", i + 1, why ? why : ""); passed = 0; }
+    }
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+        const char *cursor = bad[i], *why = NULL;
+        if (ck_check(&cursor, &why, 1000000) == CK_ACCEPTED) { printf("  invalid integer witness %zu accepted\n", i + 1); passed = 0; }
+    }
+    if (passed) puts("PASS: two signed or distant witnesses accepted and four invalid witnesses rejected");
     return passed ? 0 : 1;
 }
 
@@ -115658,6 +122044,73 @@ static const char *program_forged(const char *text, const char *from, const char
     return written > 0 && (size_t)written < sizeof forged ? forged : NULL;
 }
 
+/* Gli interi delle liste si calcolano tutti prima di confrontarne i
+ * valori. I certificati alterati cambiano una lunghezza, il segno,
+ * un elemento, il verso della relazione o la definizione di una cella. */
+/* Il testo intero entra nel certificato: scambiare i due operandi di
+ * una differenza, il risultato o il sorgente atteso deve farlo fallire. */
+static int test_program_finite_set_certificates(void) {
+    static const char *const claims[] = {
+        "3\\in \\{3,5\\}\\setminus \\{5\\}", "-2\\notin \\emptyset", "4\\in \\{4\\}\\cup \\{1\\}\\cap \\{2\\}",
+        "2\\notin (\\{1\\}\\cup \\{2\\})\\setminus \\{2\\}",
+        "3\\in \\{5\\}\\setminus \\{3,5\\}", "2\\in \\emptyset", "5\\in \\{3,5\\}\\setminus \\{5\\}",
+        "4\\notin \\{4\\}\\cup \\{1\\}\\cap \\{2\\}"
+    };
+    int passed = 1;
+    char source[512], certificate[2048];
+    for (size_t i = 0; i < sizeof claims / sizeof *claims; i++) {
+        snprintf(source, sizeof source, "\\forall x\\in\\mathbb{Z}\\ [\\mathbf{true}]\\ \\mathbf{skip}\\ [%s]", claims[i]);
+        const char *at = program_build(certificate, sizeof certificate, source, "", program_none, -1, NULL, 1), *why = NULL;
+        CkExpected expected = {source, "true"};
+        passed = at && ck_check_request(&at, &why, 1000000, &expected) == (i < 4 ? CK_ACCEPTED : CK_REJECTED) && passed;
+        if (!i) {
+            expected.source = "\\forall x\\in\\mathbb{Z}\\ [\\mathbf{true}]\\ \\mathbf{skip}\\ [3\\notin \\{3\\}]";
+            at = certificate;
+            passed = ck_check_request(&at, &why, 1000000, &expected) == CK_REJECTED && passed;
+            expected = (CkExpected){source, "false"};
+            at = certificate;
+            passed = ck_check_request(&at, &why, 1000000, &expected) == CK_REJECTED && passed;
+        }
+    }
+    const char *unsafe = "\\forall x\\in\\mathbb{Z}\\ [x=0]\\ \\mathbf{assert}\\ x\\in \\{x,1\\operatorname{div} x\\}\\ [\\mathbf{true}]";
+    const char *at = program_build(certificate, sizeof certificate, unsafe, "", program_none, -1, NULL, 1), *why = NULL;
+    CkExpected expected = {unsafe, "true"};
+    passed = at && ck_check_request(&at, &why, 1000000, &expected) == CK_REJECTED && passed;
+    printf("%s: finite-set certificates check set operations, operand definedness and the expected source and result\n", passed ? "PASS" : "FAIL");
+    return !passed;
+}
+
+static int test_program_literal_sequence_certificates(void) {
+    static const char *const postconditions[] = {
+        "\\langle 2, -3\\rangle > \\langle 1, 100, 4\\rangle",
+        "\\texttt{a}\\frown\\langle 98\\rangle = \\texttt{ab}",
+        "\\langle -2\\rangle < \\langle -2, -3\\rangle",
+        "\\langle\\rangle \\le \\langle\\rangle",
+        "\\langle 2, -3\\rangle < \\langle 1, 100, 4\\rangle",
+        "\\texttt{a}\\frown\\langle 99\\rangle = \\texttt{ab}",
+        "\\langle -2\\rangle > \\langle -2, -3\\rangle",
+        "\\langle\\rangle < \\langle\\rangle",
+        "\\langle -2\\rangle \\ge \\langle 2\\rangle"
+    };
+    int passed = 1;
+    char certificate[2048], source[1024];
+    for (size_t i = 0; i < sizeof postconditions / sizeof *postconditions; i++) {
+        snprintf(source, sizeof source, "\\forall x \\in \\mathbb{Z}\\ [\\mathbf{true}]\\ \\mathbf{skip}\\ [%s]", postconditions[i]);
+        const char *at = program_build(certificate, sizeof certificate, source, "", program_none, -1, NULL, 1), *why = NULL;
+        CkExpected expected = {source, "true"};
+        if (!at || ck_check_request(&at, &why, 1000000, &expected) != (i < 4 ? CK_ACCEPTED : CK_REJECTED)) {
+            printf("  unexpected literal sequence result for %s: %s\n", source, why ? why : "no certificate");
+            passed = 0;
+        }
+    }
+    const char *unsafe = "\\forall x \\in \\mathbb{Z}\\ [x=0]\\ \\mathbf{assert}\\ \\langle0,1 \\operatorname{div} x\\rangle < \\langle1\\rangle\\ [\\mathbf{true}]";
+    const char *at = program_build(certificate, sizeof certificate, unsafe, "", program_none, -1, NULL, 1), *why = NULL;
+    CkExpected expected = {unsafe, "true"};
+    passed = at && ck_check_request(&at, &why, 1000000, &expected) == CK_REJECTED && passed;
+    printf("%s: literal sequence certificates bind the elements, order, prefix and operand definedness\n", passed ? "PASS" : "FAIL");
+    return !passed;
+}
+
 static int test_program_certificates(void) {
     static char nested[32768];
     static const char extra[] = "certificate numbers\nkind int\nstatement (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq 0 (var 110))))\nholds\nend\n";
@@ -115745,6 +122198,20 @@ static int test_program_certificates(void) {
         passed = multiset_certificate_check(cases[i].text, cases[i].wanted, cases[i].what) && passed;
         rejected += cases[i].wanted != CK_ACCEPTED;
     }
+    /* Una seconda tripla può avere una prova valida sua. Lo stesso certificato
+     * deve comunque riferirsi ai byte e al verdetto chiesti dal chiamante. */
+    const CkExpected requests[] = {
+        {program_assign_source, "true"}, {program_assign_source, "false"},
+        {program_loop_source, "true"}, {program_forged(program_assign_source, "x = 1", "x = 0"), "true"}
+    };
+    for (size_t i = 0; i < sizeof requests / sizeof *requests; i++) {
+        const char *at = whole, *why = NULL;
+        CkAnswer wanted = i ? CK_REJECTED : CK_ACCEPTED;
+        if (!at || !requests[i].source || ck_check_request(&at, &why, 1000000, &requests[i]) != wanted) {
+            printf("  unexpected source-bound program verdict at case %zu: %s\n", i + 1, why ? why : "no certificate");
+            passed = 0;
+        }
+    }
     printf("%s: program certificates recompute their conditions, %d accepted and %d forgeries not accepted\n", passed ? "PASS" : "FAIL", count - rejected,
            rejected);
     return !passed;
@@ -115775,6 +122242,10 @@ static const char statement_numbers_child[] =
 static const char statement_natural_child[] =
     "certificate numbers\nkind int\nstatement (forall (var 110) (set ge 0) (implies (less 0 (var 110)) (lesseq 0 (idiv (var 110) 10))))\nholds\n"
     "case\ncombine 3 1 round\ncombine 4 1 round\ncombine 5 1 round\ncombine 0 1 8 1\ncombine 9 1 10 1/10 round\ncombine 7 1 11 1\nend\n";
+static const char statement_xor_bounds_child[] =
+    "certificate numbers\nkind int\nstatement (forall (var 120) (set) (forall (var 121) (set) "
+    "(= (xor (var 120) (var 121)) (xor (var 121) (var 120)))))\nholds\nxor-bounds\n"
+    "case\ncombine 1 1\ncase\ncombine 1 1\ncase\ncombine 1 1\ncase\ncombine 1 1\ncase\ncombine 2 1\ncase\ncombine 2 1\nend\n";
 static const char statement_composed_child[] =
     "certificate composed\n"
     "version 1\n"
@@ -115860,8 +122331,10 @@ static const char *statement_build(char *out, size_t size, const char *source, c
 }
 
 static int test_statement_certificates(void) {
-    static char buffers[20][4096], wrong[512], after_end[4096];
+    static char wrong[512], after_end[4096], xor_wrong[512], xor_duplicate[512];
     snprintf(wrong, sizeof wrong, "%s", program_forged(statement_numbers_child, "1) 2)))", "1) 3)))"));
+    snprintf(xor_wrong, sizeof xor_wrong, "%s", program_forged(statement_xor_bounds_child, "combine 1 1\n", "combine 1 -1\n"));
+    snprintf(xor_duplicate, sizeof xor_duplicate, "%s", program_forged(statement_xor_bounds_child, "xor-bounds\n", "xor-bounds\nxor-bounds\n"));
     static const char signs_child[] = "certificate signs\nvariable x\ndomain reals\ncondition (< 0 (+ (^ x 2) 1))\nclaim forall true\nend\n";
     struct { const char *source, *child; CkAnswer wanted; const char *what; } cases[] = {
         {"\\forall x \\in \\mathbb{Z}\\ (x = 1 \\implies x + 1 = 2)", statement_numbers_child, CK_ACCEPTED, "an implication proved by numbers"},
@@ -115880,7 +122353,18 @@ static int test_statement_certificates(void) {
         {"\\exists x \\in \\mathbb{Z}\\ (x = 0)", statement_numbers_child, CK_REJECTED, "an existential statement that the child does not prove"},
         {"\\forall x \\in \\mathbb{Z}\\ (2 \\mid 2x)", statement_numbers_child, CK_REJECTED, "a divisibility that the child does not prove"},
         {"\\forall x \\in \\mathbb{Z}\\ (x^{2} + 1 > 0)", signs_child, CK_UNSUPPORTED, "a child of a family the binding does not know"},
+        {"\\forall x,y\\in\\mathbb{Z}\\ (x\\operatorname{xor}y=y\\operatorname{xor}x)", statement_xor_bounds_child, CK_ACCEPTED,
+         "a numbers proof with independently verified integer xor bounds"},
+        {"\\forall x,y\\in\\mathbb{Z}\\ (x\\operatorname{xor}y=(y\\operatorname{xor}x)+1)", statement_xor_bounds_child, CK_REJECTED,
+         "xor bounds do not bind a different source conclusion"},
+        {"\\forall x,y\\in\\mathbb{Z}\\ (x\\operatorname{xor}y=y\\operatorname{xor}x)", xor_wrong, CK_REJECTED,
+         "an invalid child step is still independently rejected"},
+        {"\\forall x,y\\in\\mathbb{Z}\\ (x\\operatorname{xor}y=y\\operatorname{xor}x)", xor_duplicate, CK_REJECTED,
+         "the binding adapter does not validate repeated xor flags"},
+        {"\\forall x,y\\in\\mathbb{R}\\ (x\\operatorname{xor}y=y\\operatorname{xor}x)", statement_xor_bounds_child, CK_UNSUPPORTED,
+         "an integer xor theorem is not a theorem over the reals"},
     };
+    static char buffers[sizeof cases / sizeof *cases + 2][4096];
     int passed = 1, rejected = 0, count = (int)(sizeof cases / sizeof *cases);
     for (int i = 0; i < count; i++) {
         const char *text = statement_build(buffers[i], sizeof buffers[i], cases[i].source, cases[i].child, 1);
@@ -116283,6 +122767,17 @@ static int test_dag_certificates(void) {
     DAG_CASE(dag_build(buffers[5], sizeof buffers[5], 2, two, kid, use_one, 3), CK_REJECTED, "a goal that is not a node");
     char *version = kernel_replaced(dag_build(buffers[6], sizeof buffers[6], 2, two, kid, use_one, 2), "version 1", "version 2");
     DAG_CASE(version, CK_REJECTED, "version 2");
+    /* La richiesta esterna deve essere il nodo goal. Il primo lemma è
+     * vero e ha un certificato valido, ma il grafo presenta il secondo. */
+    CkExpected wanted={weak,"true"};
+    const char *at=buffers[0],*why=NULL;
+    passed=ck_check_request(&at,&why,0,&wanted)==CK_ACCEPTED && passed;
+    wanted.source=source; at=buffers[0];
+    passed=ck_check_request(&at,&why,0,&wanted)==CK_REJECTED && passed;
+    at=congruence;
+    passed=ck_check_request(&at,&why,0,&wanted)==CK_ACCEPTED && passed;
+    wanted.result="false"; at=congruence;
+    passed=ck_check_request(&at,&why,0,&wanted)==CK_REJECTED && passed;
 #undef DAG_CASE
     free(version), free(congruence), free(source), free(child), free(weak);
     printf("%s: dag certificates check each lemma once and reuse it, %d accepted and %d forgeries not accepted\n", passed ? "PASS" : "FAIL",
@@ -140572,6 +147067,364 @@ static int test_conjugate_gradient_certificates(void){
  * dimensione della base, lo stato, il metodo, un coefficiente di H, un
  * vettore della base, le coordinate o un'iterata di GMRES, i conteggi dei
  * cicli o l'affermazione li fa respingere. */
+
+/* 25.98a. I certificati sono dati permanenti, verificati senza il
+ * produttore. Si altera il testimone matematico mantenendo invariata
+ * la sorgente; una famiglia annidata resta un certificato intero. */
+/* 25.98b. I certificati fissi sono verificati anche nella compilazione
+ * indipendente. Si altera un testimone mantenendo la sorgente originale. */
+static int test_matrix_convex_fourth_certificates(void){
+    int before=failures,total=0,mutations=0;
+    static const char *const paths[]={"rank_truncation_fourth_certificates.cert","matrix_functions_fourth_certificates.cert","proximal_fourth_certificates.cert","conic_fourth_certificates.cert"};
+    static const char *const sections[]={"factor gram ","factor approximation ","factor lambda ","factor dual "};
+    static const int counts[]={7,10,9,7};
+    for(int f=0;f<4;f++){
+        char *data=read_domain_file(paths[f]);check(data!=NULL,"independent fourth extension fixtures are present");if(!data)continue;
+        const char *start=data;int count=0;
+        while(*start){while(isspace((unsigned char)*start))start++;if(!*start)break;
+            const char *end=start,*why=NULL;CkAnswer status=ck_check(&end,&why,0);
+            check(status==CK_ACCEPTED&&end>start,"the original fourth extension certificate is accepted");
+            if(status!=CK_ACCEPTED||end<=start){printf("  fixture %d/%d: %s\n",f+1,count+1,why?why:"");break;}
+            size_t len=(size_t)(end-start);char *bad=malloc(len+1);if(!bad){check(0,"allocate a witness mutation");break;}
+            memcpy(bad,start,len);bad[len]=0;char *entry=strstr(bad,sections[f]);if(entry)entry=strstr(entry,"\nentry ");
+            check(entry!=NULL,"the witness to mutate is present");
+            if(entry){entry+=strlen("\nentry ");if(*entry=='-')entry++;*entry=*entry=='9'?'8':'9';const char *p=bad;why=NULL;check(ck_check(&p,&why,0)!=CK_ACCEPTED,"a forged witness is not accepted");mutations++;}
+            free(bad);count++;total++;start=end;
+        }
+        check(count==counts[f],"the complete fixed certificate family was checked");free(data);
+    }
+    check(total==33&&mutations==33,"all fixed certificates and their mutations were checked");return failures!=before;
+}
+
+/* 25.98c. Il replay parte dal certificato salvato. Cambiare il campo,
+ * la tolleranza o l'estremo scritto non deve provare una nuova domanda. */
+/* 25.98d. La divisione indefinita e un bit di verita' invertito non
+ * possono superare il controllo anche se il numero e' rappresentabile. */
+static int test_wide_comparison_certificates(void) {
+    int before=failures;
+    const char *const source[]={"2^{16000}+3>2^{16000}+2", "2^{16000}+3>2^{16000}+2",
+                                "\\frac{1}{0}=0", "1<2 +", "2^{16000}+3>2^{16000}+2"};
+    const char *const truth[]={"true","false","true","true","true"};
+    for (size_t i=0;i<sizeof source/sizeof *source;i++) {
+        char cert[256];
+        snprintf(cert,sizeof cert,"certificate rational-order\nsource-bytes %zu\n%s\nresult %s\nend\n",strlen(source[i]),source[i],truth[i]);
+        const char *at=cert,*why=NULL;
+        CkAnswer result=ck_check(&at,&why,i==4?1:50000000);
+        check(result==(i==0?CK_ACCEPTED:i==4?CK_UNSUPPORTED:CK_REJECTED),"the checker distinguishes accepted, false and unaffordable comparisons");
+    }
+    /* Ciascun cambio di segno o di parità deve invalidare il verdetto.
+     * Esponenti frazionari, zero al denominatore e ordini incrociati
+     * richiedono altre regole: questo certificato non può accettarli. */
+    const char *deferred[]={"(-3)^{1000000001}<0","(-3)^{1000000000}<0","0^{-9}=0","0^{0}=0",
+                             "2^{1/2}>1","2^{10000}<3^{9000}","2^{999999999999999999999} > 1",
+                             "-3^{1000000000}<0","(-3)^{1000000000}<0 trailing","0^{0}=1"};
+    for (size_t i=0;i<sizeof deferred/sizeof *deferred;i++) {
+        char certificate[384];
+        snprintf(certificate,sizeof certificate,"certificate rational-order\nsource-bytes %zu\n%s\nby-monotonicity\nresult true\nend\n",strlen(deferred[i]),deferred[i]);
+        const char *cursor=certificate,*why=NULL;
+        CkAnswer result=ck_check(&cursor,&why,10000);
+        check((result==CK_ACCEPTED)==(i==0 || i==6 || i==7 || i==9),"a deferred comparison establishes only an order implied by the written powers");
+        if (!i) {cursor=certificate;check(ck_check(&cursor,&why,2)==CK_UNSUPPORTED,"a deferred comparison needs its own verification budget");}
+    }
+    /* Un divisore dichiarato deve dividere entrambi gli esponenti,
+     * senza cambiare il segno delle basi né nascondere divisioni illecite. */
+    const char *power="16^{2^{100}}=2^{2^{102}}";
+    static const struct {const char *divisor,*truth;CkAnswer expected;} reduced[]={
+        {"1267650600228229401496703205376","true",CK_ACCEPTED},
+        {"1267650600228229401496703205375","true",CK_REJECTED},
+        {"1267650600228229401496703205376","false",CK_REJECTED},
+        {"-2","true",CK_REJECTED},{"1","true",CK_REJECTED},{"0","true",CK_REJECTED},
+        {"(/ 1 2)","true",CK_REJECTED}
+    };
+    for (size_t i=0;i<sizeof reduced/sizeof *reduced;i++) {
+        char certificate[384];
+        snprintf(certificate,sizeof certificate,"certificate rational-order\nsource-bytes %zu\n%s\nby-common-exponent %s\nresult %s\nend\n",
+            strlen(power),power,reduced[i].divisor,reduced[i].truth);
+        const char *at=certificate,*why=NULL;
+        check(ck_check(&at,&why,10000)==reduced[i].expected,"the reduced exponent certificate checks both exact quotients");
+        if (!i) {
+            at=certificate;
+            check(ck_check(&at,&why,2)==CK_UNSUPPORTED,"the exponent divisor cannot bypass the checker budget");
+            at=certificate;
+            CkExpected request={"16^{2^{100}}<2^{2^{102}}","true"};
+            check(ck_check_request(&at,&why,10000,&request)==CK_REJECTED,"a reduced power proof is tied to the caller's comparison");
+        }
+    }
+    /* Una scelta di precisione insufficiente non autorizza a concludere
+     * che due potenze siano uguali. Si cambia anche la verità dichiarata. */
+    const char *close="2^{513154212369299576108416400865431541263545}<3^{323764260754317517374474252237226444365768}";
+    static const long long bits[]={512,4,512};
+    for (size_t i=0;i<sizeof bits/sizeof *bits;i++) {
+        char certificate[384];
+        snprintf(certificate,sizeof certificate,"certificate rational-order\nsource-bytes %zu\n%s\nby-logarithms %lld\nresult %s\nend\n",
+            strlen(close),close,bits[i],i==2?"false":"true");
+        const char *at=certificate,*why=NULL;
+        CkAnswer result=ck_check(&at,&why,50000000);
+        if (result!=(i==0?CK_ACCEPTED:i==1?CK_UNSUPPORTED:CK_REJECTED)) printf("Logarithmic certificate %zu: %s\n",i+1,why?why:"");
+        check(result==(i==0?CK_ACCEPTED:i==1?CK_UNSUPPORTED:CK_REJECTED),"truncated logarithms establish only separated intervals and the correct relation");
+        if (!i) {at=certificate;check(ck_check(&at,&why,8)==CK_UNSUPPORTED,"a log proof needs work even with its requested precision");}
+    }
+    static const char *const modulo[]={
+        "2^{2^{10000}}\\bmod7=2",
+        "2^{2^{10000}}\\bmod7=3",
+        "(-2^{12017}-15)^2\\bmod(2^{12017}+14)=1",
+        "(1/0)^0\\bmod1=0","0^{-1}\\bmod1=0",
+        "2^{3}\\bmod-3=2","(3/2)^2\\bmod1=0"
+    };
+    for (size_t i=0;i<sizeof modulo/sizeof *modulo;i++) {
+        char certificate[384];
+        snprintf(certificate,sizeof certificate,"certificate rational-order\nsource-bytes %zu\n%s\nby-modular-evaluation\nresult true\nend\n",strlen(modulo[i]),modulo[i]);
+        const char *at=certificate,*why=NULL;
+        CkAnswer result=ck_check(&at,&why,50000000);
+        check(result==(i==0 || i==2?CK_ACCEPTED:CK_REJECTED),"the standalone modular result preserves domains and original signed operands");
+    }
+    /* La scrittura in base dieci è più lunga del deposito breve e contiene
+     * due metà con molti zeri. Una sola cifra unità separa i due casi. */
+    size_t digits=9001;
+    char *decimal=malloc(digits+1),*cert=malloc(digits+256);
+    if (!decimal || !cert) {free(decimal);free(cert);return 1;}
+    memset(decimal,'0',digits);decimal[0]='1';decimal[digits]=0;
+    for (int j=0;j<2;j++) {
+        decimal[digits-1]=j?'2':'1';
+        snprintf(cert,digits+256,"certificate induction\nvariable n\nbase 0\nstatement (= (+ (^ 10 9000) 1) %s)\nfactor 0\ndefined\nend\n",decimal);
+        const char *at=cert,*why=NULL;
+        CkAnswer result=ck_check(&at,&why,50000000);
+        check(result==(j?CK_REJECTED:CK_ACCEPTED),"a 9001-digit decimal witness preserves every place and its final unit");
+    }
+    free(decimal);free(cert);
+    return failures!=before;
+}
+
+static int test_kernel_witnesses(void){
+    int before=failures;
+    const char *files[]={"primal_dual_bound_certificates.cert","joint_radical_certificates.cert"};
+    for(int f=0;f<2;f++){
+        char *data=read_domain_file(files[f]);const char *at=data,*why=NULL;
+        int count=0;
+        while(at){
+            while(isspace((unsigned char)*at))at++;
+            if(!*at)break;
+            const char *start=at;
+            CkAnswer result=ck_check(&at,&why,0);
+            check(result==CK_ACCEPTED && at>start,"the standalone checker accepts the complete original witness");
+            if(result!=CK_ACCEPTED || at<=start)break;
+            size_t bytes=(size_t)(at-start);
+            char *bad=malloc(bytes+1);if(!bad){check(0,"allocate the altered witness");break;}
+            memcpy(bad,start,bytes);bad[bytes]=0;
+            char *source=strstr(bad,f?"\\mathbb{R}":"6d61746862627b527d");
+            if(f && !source)source=strstr(bad,"\\sqrt{2}");
+            if(source){if(f && !strncmp(source,"\\sqrt",5))source[6]='7';else if(f)source[8]='C';else source[15]='3';}
+            const char *cursor=bad;
+            check(source && ck_check(&cursor,&why,0)!=CK_ACCEPTED,"changing the original field invalidates the proof");
+            if(!f){
+                memcpy(bad,start,bytes);
+                char *shown=strstr(bad,"answer ");
+                char *hex=shown?strchr(shown+7,' '):NULL;
+                if(hex)hex[1]='0';
+                cursor=bad;check(hex&&ck_check(&cursor,&why,0)!=CK_ACCEPTED,"a changed reported enclosure is rejected");
+            }
+            free(bad);count++;
+        }
+        check(count==(f?4:2),"all stored witnesses were replayed");free(data);
+    }
+    return failures!=before;
+}
+
+static int test_extended_matrix_certificates(void){
+    int before=failures,total=0,mutations=0;
+    static const char *const paths[]={"additional_krylov_certificates.cert","zero_fill_preconditioners_certificates.cert","complex_root_discs_certificates.cert","implicit_parameter_spectral_certificates.cert","polynomial_sos_certificates.cert"};
+    static const int counts[]={11,4,8,4,6};
+    for(int f=0;f<5;f++){
+        char *data=read_domain_file(paths[f]);check(data!=NULL,"the independent certificate data are present");if(!data)continue;
+        const char *start=data;int count=0;
+        while(*start){
+            while(isspace((unsigned char)*start))start++;if(!*start)break;
+            const char *end=start,*why=NULL;CkAnswer status=ck_check(&end,&why,0);
+            check(status==CK_ACCEPTED&&end>start,"an original extended certificate is accepted");
+            if(status!=CK_ACCEPTED||end<=start){printf("  fixture %d/%d: %s\n",f+1,count+1,why?why:"");break;}
+            size_t length=(size_t)(end-start),cap=length+128;char *one=malloc(cap),*bad=malloc(cap);
+            if(!one||!bad){free(one);free(bad);check(0,"allocate certificate mutation");break;}
+            memcpy(one,start,length);one[length]=0;count++;total++;
+            static const struct {const char *prefix;int field;const char *replacement;} edit[]={
+                {"gmres ",2,"999"},{"bicgstab ",2,"999"},{"coo incomplete-upper ",2,"999"},
+                {"root 0 disc ",3,"999"},{"characteristic ",1,"999"},{"positive-sos ",2,"-1"}};
+            for(size_t i=0;i<sizeof edit/sizeof *edit;i++){
+                if(!stationary_mutate_field(one,edit[i].prefix,edit[i].field,edit[i].replacement,bad,cap)||!strcmp(one,bad))continue;
+                const char *text=bad;why=NULL;check(ck_check(&text,&why,0)!=CK_ACCEPTED,"a forged extended witness is not accepted");mutations++;
+            }
+            /* Per i dischi si mantengono le coordinate, ma si annulla il raggio. */
+            const char *disc=strstr(one,"\nroot 0 disc ");
+            if(disc){const char *line=strchr(disc+1,'\n');if(line)line=strchr(line+1,'\n');
+                if(line&&stationary_mutate_field(line+1,"entry ",1,"0",bad,cap)){
+                    size_t prefix=(size_t)(line+1-one);memmove(bad+prefix,bad,strlen(bad)+1);memcpy(bad,one,prefix);
+                    const char *text=bad;why=NULL;check(ck_check(&text,&why,0)!=CK_ACCEPTED,"a zero-radius disc cannot isolate a root");mutations++;
+                }}
+            free(one);free(bad);start=end;
+        }
+        check(count==counts[f],"the whole certificate fixture family was exercised");free(data);
+    }
+    check(total==33&&mutations>=25,"all extended certificates and targeted mutations were checked");return failures!=before;
+}
+
+/* Sostituisce la prima occorrenza di needle con repl e verifica che il checker
+ * indipendente rifiuti (o non accetti) il certificato alterato. */
+static int cumulative_check_replace(const char *orig,const char *needle,const char *repl,CkAnswer forbidden,const char *label){
+    const char *hit=strstr(orig,needle);
+    check(hit!=NULL,"target substring present for cumulative checker mutation");
+    if(!hit)return 0;
+    size_t pre=(size_t)(hit-orig),nlen=strlen(needle),rlen=strlen(repl),suf=strlen(hit+nlen);
+    char *bad=malloc(pre+rlen+suf+1);
+    if(!bad){check(0,"allocate cumulative checker mutation");return 0;}
+    memcpy(bad,orig,pre);memcpy(bad+pre,repl,rlen);memcpy(bad+pre+rlen,hit+nlen,suf+1);
+    const char *p=bad,*why=NULL;
+    CkAnswer ans=ck_check(&p,&why,0);
+    int ok=(forbidden==CK_ACCEPTED)?(ans!=CK_ACCEPTED):(ans==forbidden);
+    check(ok,label);
+    free(bad);
+    return ok;
+}
+
+/* 25.98c. Verifica standalone (-DCHECKER_ALONE) delle famiglie che mancavano
+ * dai test del solo verificatore (convex-qp-v1, matrix-equation-v1,
+ * rounded-gmres, general-preconditioner, cyclic-orbit, positive-weighted-square),
+ * piu' mutazioni semantiche fini e controllo di esaurimento budget (steps = 1). */
+static int test_cumulative_certificates(void){
+    int before=failures,count=0,budget_checked=0,forgeries=0;
+    char *data=read_domain_file("cumulative_standalone_certificates.cert");
+    check(data!=NULL,"cumulative standalone certificate fixtures are present");
+    if(data){
+        const char *start=data;
+        while(*start){
+            while(isspace((unsigned char)*start))start++;
+            if(!*start)break;
+            const char *end=start,*why=NULL;
+            CkAnswer status=ck_check(&end,&why,0);
+            check(status==CK_ACCEPTED&&end>start,"cumulative standalone certificate is accepted");
+            if(status!=CK_ACCEPTED||end<=start){printf("  cumulative fixture %d: %s\n",count+1,why?why:"");break;}
+            size_t len=(size_t)(end-start);
+            char *one=malloc(len+1);
+            if(!one){check(0,"allocate cumulative certificate copy");break;}
+            memcpy(one,start,len);one[len]=0;
+
+            /* Con budget 1 nessun certificato non banale deve essere accettato. */
+            if(count<8){
+                const char *bp=one,*bwhy=NULL;
+                CkAnswer bans=ck_check(&bp,&bwhy,1);
+                check(bans==CK_UNSUPPORTED,"insufficient work budget yields CK_UNSUPPORTED, never ACCEPTED");
+                budget_checked++;
+            }
+
+            /* Mutazioni semantiche mirate per ciascuna delle 10 fixture. */
+            if(count==0){
+                /* convex-qp-v1 optimal: Hessiana non PSD, moltiplicatore negativo, punto alterato, claim errato, answer alterata. */
+                forgeries+=cumulative_check_replace(one,"factor diagonal 1 1\nentry 2 1 0 1","factor diagonal 1 1\nentry -2 1 0 1",CK_ACCEPTED,"convex-qp rejects negative Hessian diagonal");
+                forgeries+=cumulative_check_replace(one,"factor witness 1 1\nentry 2 1 0 1","factor witness 1 1\nentry -2 1 0 1",CK_ACCEPTED,"convex-qp rejects negative dual multiplier");
+                forgeries+=cumulative_check_replace(one,"factor point 1 1\nentry 1 1 0 1","factor point 1 1\nentry 2 1 0 1",CK_ACCEPTED,"convex-qp rejects primal-infeasible point");
+                forgeries+=cumulative_check_replace(one,"claim optimal\n","claim infeasible\n",CK_ACCEPTED,"convex-qp rejects swapped claim");
+                forgeries+=cumulative_check_replace(one,"2c2d3329\n","2c2d3429\n",CK_ACCEPTED,"convex-qp rejects altered optimal value in answer");
+            }else if(count==1){
+                /* convex-qp-v1 infeasible: testimone di Farkas alterato. */
+                forgeries+=cumulative_check_replace(one,"factor witness 2 1\nentry 1 1 0 1","factor witness 2 1\nentry -1 1 0 1",CK_ACCEPTED,"convex-qp rejects negative Farkas witness");
+                forgeries+=cumulative_check_replace(one,"factor witness 2 1\nentry 1 1 0 1","factor witness 2 1\nentry 2 1 0 1",CK_ACCEPTED,"convex-qp rejects non-normalized Farkas witness");
+            }else if(count==2){
+                /* convex-qp-v1 unbounded: direzione di recessione alterata. */
+                forgeries+=cumulative_check_replace(one,"factor witness 1 1\nentry 1 1 0 1","factor witness 1 1\nentry -1 1 0 1",CK_ACCEPTED,"convex-qp rejects invalid unbounded ray");
+            }else if(count==3){
+                /* matrix-equation-v1 affine: X, V, T, G alterati. */
+                forgeries+=cumulative_check_replace(one,"factor X 2 2\nentry 0 1 0 1","factor X 2 2\nentry 1 1 0 1",CK_ACCEPTED,"matrix-equation rejects forged particular solution X");
+                forgeries+=cumulative_check_replace(one,"factor V 4 2\nentry 1 1 0 1","factor V 4 2\nentry 2 1 0 1",CK_ACCEPTED,"matrix-equation rejects forged kernel basis V");
+                forgeries+=cumulative_check_replace(one,"factor T 2 4\nentry 1 1 0 1","factor T 2 4\nentry 2 1 0 1",CK_ACCEPTED,"matrix-equation rejects forged left inverse T");
+                forgeries+=cumulative_check_replace(one,"factor G 4 4\nentry 0 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\nentry -1 1 0 1","factor G 4 4\nentry 0 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1\nentry 0 1 0 1",CK_ACCEPTED,"matrix-equation rejects forged generalized inverse G");
+            }else if(count==4){
+                /* matrix-equation-v1 inconsistent: separatore nullo respinto. */
+                forgeries+=cumulative_check_replace(one,"factor separator 1 1\nentry 1 1 0 1","factor separator 1 1\nentry 0 1 0 1",CK_ACCEPTED,"matrix-equation rejects zero separator");
+            }else if(count==5){
+                /* rounded-gmres: margine o bound alterati. */
+                forgeries+=cumulative_check_replace(one,"margin\nentry 1 1 0 1","margin\nentry 0 1 0 1",CK_ACCEPTED,"rounded-gmres rejects forged zero margin");
+                forgeries+=cumulative_check_replace(one,"bound\nentry 1 9223372036854775808 0 1","bound\nentry 0 1 0 1",CK_ACCEPTED,"rounded-gmres rejects forged zero error bound");
+            }else if(count==6){
+                /* general-preconditioner PCG: Cholesky D negativo o inversa alterata. */
+                forgeries+=cumulative_check_replace(one,"coo D 2 2 2\ncoordinate 0 0\nentry 4 1 0 1","coo D 2 2 2\ncoordinate 0 0\nentry -4 1 0 1",CK_ACCEPTED,"general-preconditioner rejects indefinite Cholesky pivot");
+                forgeries+=cumulative_check_replace(one,"coo pre-inverse 2 2 4\ncoordinate 0 0\nentry 3 11 0 1","coo pre-inverse 2 2 4\ncoordinate 0 0\nentry 4 11 0 1",CK_ACCEPTED,"general-preconditioner rejects forged inverse entry");
+            }else if(count==7){
+                /* cyclic-orbit: base o Hessenberg alterate. */
+                forgeries+=cumulative_check_replace(one,"coo krylov-v 2 2 2\ncoordinate 0 0\nentry 1 1 0 1","coo krylov-v 2 2 2\ncoordinate 0 0\nentry 2 1 0 1",CK_ACCEPTED,"cyclic-orbit rejects forged Krylov basis");
+                forgeries+=cumulative_check_replace(one,"coo hessenberg 2 2 2\ncoordinate 0 1\nentry -2 1 0 1","coo hessenberg 2 2 2\ncoordinate 0 1\nentry -1 2 0 1",CK_ACCEPTED,"cyclic-orbit rejects forged Hessenberg matrix");
+            }else if(count==8){
+                /* positive-weighted-square: conteggio 0, riga inesistente, termine alterato, grado > 4 CK_UNSUPPORTED. */
+                forgeries+=cumulative_check_replace(one,"positive-weighted-square 2 0 1 (add (var 120) (neg (var 121)))","positive-weighted-square 0 (add (var 120) (neg (var 121)))",CK_ACCEPTED,"weighted-square rejects zero row count");
+                forgeries+=cumulative_check_replace(one,"positive-weighted-square 2 0 1 (add (var 120) (neg (var 121)))","positive-weighted-square 2 0 9 (add (var 120) (neg (var 121)))",CK_ACCEPTED,"weighted-square rejects non-original row index");
+                forgeries+=cumulative_check_replace(one,"positive-weighted-square 2 0 1 (add (var 120) (neg (var 121)))","positive-weighted-square 2 0 1 (add (var 120) (var 121))",CK_ACCEPTED,"weighted-square rejects wrong polynomial factor");
+                forgeries+=cumulative_check_replace(one,"positive-weighted-square 2 0 1 (add (var 120) (neg (var 121)))","positive-weighted-square 2 0 1 (pow (var 120) 3)",CK_UNSUPPORTED,"weighted-square exceeding degree four returns CK_UNSUPPORTED");
+            }else if(count==9){
+                /* Seconda fixture positive-weighted-square: combinazione di riga alterata. */
+                forgeries+=cumulative_check_replace(one,"combine 4 1 3 1","combine 4 1 3 2",CK_ACCEPTED,"weighted-square rejects forged combination weights");
+            }
+            free(one);count++;start=end;
+        }
+        free(data);
+    }
+    check(count==10&&budget_checked==8&&forgeries==24,"all 10 cumulative standalone fixtures, 8 budget checks and 24 forgeries passed");
+
+    /* Mutazioni semantiche aggiuntive e budget = 1 sulle 4 famiglie della quarta estensione. */
+    static const char *const fourth[]={"rank_truncation_fourth_certificates.cert","matrix_functions_fourth_certificates.cert","proximal_fourth_certificates.cert","conic_fourth_certificates.cert"};
+    int extra_budget=0,extra_forgeries=0;
+    for(int f=0;f<4;f++){
+        char *fdata=read_domain_file(fourth[f]);
+        check(fdata!=NULL,"fourth extension fixture available for deep mutations");
+        if(!fdata)continue;
+        const char *s=fdata;
+        int checked_first=0;
+        while(*s){
+            while(isspace((unsigned char)*s))s++;
+            if(!*s)break;
+            const char *e=s,*why=NULL;
+            CkAnswer st=ck_check(&e,&why,0);
+            if(st!=CK_ACCEPTED||e<=s)break;
+            size_t len=(size_t)(e-s);
+            char *one=malloc(len+1);
+            if(!one)break;
+            memcpy(one,s,len);one[len]=0;
+            if(!checked_first){
+                const char *bp=one,*bwhy=NULL;
+                check(ck_check(&bp,&bwhy,1)==CK_UNSUPPORTED,"fourth extension family respects budget=1");
+                extra_budget++;checked_first=1;
+            }
+            if(f==1&&strstr(one,"tail norm\n")){
+                extra_forgeries+=cumulative_check_replace(one,"tail norm\n","tail zero\n",CK_ACCEPTED,"matrix-function rejects forged zero tail on non-nilpotent input");
+                free(one);break;
+            }
+            if(f==2&&strstr(one,"claim admm-iterate\n")){
+                extra_forgeries+=cumulative_check_replace(one,"claim admm-iterate\n","claim admm-optimal\n",CK_ACCEPTED,"proximal rejects claiming ADMM optimality on unfinished iterate");
+                free(one);break;
+            }
+            if(f==3&&strstr(one,"factor primal-diagonal ")&&strstr(one,"factor point ")){
+                const char *pd=strstr(one,"factor primal-diagonal ");
+                const char *en=pd?strstr(pd,"\nentry "):NULL;
+                if(en){
+                    size_t pos=(size_t)(en-one)+strlen("\nentry ");
+                    char *bad=malloc(len+4);
+                    if(bad){
+                        memcpy(bad,one,pos);bad[pos]='-';bad[pos+1]='1';bad[pos+2]=' ';
+                        const char *rest=strchr(one+pos,' ');
+                        if(rest){strcpy(bad+pos+3,rest+1);const char *p=bad,*w2=NULL;
+                            int ok=ck_check(&p,&w2,0)!=CK_ACCEPTED;
+                            check(ok,"conic rejects negative primal PSD congruence diagonal");
+                            extra_forgeries+=ok;
+                        }
+                        free(bad);
+                    }
+                }
+                free(one);break;
+            }
+            free(one);s=e;
+        }
+        free(fdata);
+    }
+    check(extra_budget==4&&extra_forgeries==3,"deep semantic mutations and budget checks passed across fourth-extension families");
+    return failures!=before;
+}
+
 static int test_krylov_certificates(void){
     int before=failures;char *data=read_domain_file("krylov_certificates.cert");
     check(data!=NULL,"the Krylov certificate fixtures are present");
@@ -218823,6 +225676,196 @@ static int test_svd_polar_certificates(void) {
 }
 
 
+/* I due lettori di certificati incontrano gli stessi obblighi dal primo
+ * indice, anche sotto moltiplicazioni per zero. La famiglia Fourier può
+ * controllare soltanto la propria grammatica dopo la verifica del dominio. */
+static int test_series_combinatorial_certificates(void) {
+    const struct {long long lower;const char *term;int defined;} cases[]={
+        {1,"(/ 0 (binom n 2))",0},{2,"(/ 0 (binom n 2))",1},
+        {1,"(* 0 (fact (- n 2)))",0},{2,"(* 0 (fact (- n 2)))",1},
+        {1,"(* 0 (binom (- n 3) 2))",0},{1,"(/ 0 (fact (/ n 2)))",0},
+        {1,"(/ 0 (binom n (+ n 1)))",0},{1,"(* 0 (fact (- 2 n)))",0}};
+    int before=failures;
+    for (size_t j=0;j<sizeof cases/sizeof *cases;j++) {
+        char text[512];
+        snprintf(text,sizeof text,"certificate series-criterion\nindex n\nfrom %lld\nterm %s\nprecision 8\nclaim zero true\nend\n",cases[j].lower,cases[j].term);
+        const char *why=NULL;
+        check(checker_answer_of(text,&why)==(cases[j].defined?CK_ACCEPTED:CK_UNSUPPORTED),
+              "a combinatorial factor retains its full integer domain under a zero");
+        if (!cases[j].defined) {
+            snprintf(text,sizeof text,"from %lld\nterm %s\nvalue 0\n",cases[j].lower,cases[j].term);
+            check(fourier_sum_case(text,CK_UNSUPPORTED,"a hidden combinatorial domain"),
+                  "a Fourier decomposition cannot bypass a failed factorial domain");
+        }
+    }
+    return failures!=before;
+}
+
+/* Queste prove sono scritte a mano senza chiamare il motore. Le mutazioni
+ * mantengono spesso un criterio matematicamente vero per un'altra serie,
+ * così distinguono il legame al testo dalla semplice classificazione. */
+static int test_series_source_binding(void) {
+    const char *names[]={"series_bound_assertion","series_bound_request","series_bound_conjunction","series_bound_refutation"};
+    const char *sources[]={
+        "\\sum_{k=1}^{\\infty}(-1)^k/\\sqrt k\\in\\mathbb{R}",
+        "\\sum_{n=2}^{\\infty}\\frac{0}{\\frac{n}{\\ln n}}",
+        "\\sum_{k=1}^{\\infty}(-1)^k/\\sqrt k\\in\\mathbb{R}\\land\\sum_{n=2}^{\\infty}(-1)^n/\\ln n\\in\\mathbb{R}",
+        "\\sum_{k=1}^{\\infty}(-1)^k/\\sqrt k\\in\\mathbb{R}\\wedge\\sum_{n=2}^{\\infty}(-1)^n/\\ln n\\notin\\mathbb{R}"};
+    const char *results[]={"true","\\sum_{n=2}^{\\infty}\\frac{0}{\\frac{n}{\\ln n}} = 0","true","false"};
+    const char *why=NULL;
+    int before=failures;
+    const struct {int fixture;const char *old,*replacement;} changes[]={
+        {0,"6b3d31","6b3d32"}, {0,"index k","index n"}, {0,"from 1","from 2"},
+        {0,"(root 2 k)","(root 3 k)"}, {0,"(neg 1) k","(neg 1) (+ k 1)"},
+        {0,"claim converges true","claim nonconverges false"}, {0,"answer 0 -","answer 1 30"},
+        {1,"(/ 0 (/ n (ln n)))","0"}, {1,"from 2","from 1"},
+        {1,"203d2030","203d2031"}, {1,"claim zero true","claim zero false"},
+        {2,"parts 2","parts 1"}, {2,"falsified 0","falsified 2"},
+        {2,"(root 2 k)","(root 3 k)"}, {3,"falsified 2","falsified 1"},
+        {3,"6b3d31","6b3d30"}};
+    for (size_t j=0;j<sizeof names/sizeof *names;j++) {
+        char path[128];snprintf(path,sizeof path,"tests/checker/%s.cert",names[j]);
+        char *data=read_domain_file(path);
+        if (!data) return 1;
+        size_t room=strlen(data)+128;
+        char *changed=malloc(room);
+        if (!changed) { free(data);return 1; }
+        CkExpected correct={sources[j],results[j]},foreign={sources[(j+1)%4],results[j]},reversed={sources[j],j==3?"true":"false"};
+        const char *at=data;
+        check(ck_check_request(&at,&why,0,&correct)==CK_ACCEPTED,"the exact series request and its complete answer are accepted");
+        at=data;check(ck_check_request(&at,&why,0,&foreign)!=CK_ACCEPTED,"a valid series proof cannot answer another request");
+        at=data;check(ck_check_request(&at,&why,0,&reversed)!=CK_ACCEPTED,"a valid series proof cannot certify a substituted result");
+        at=data;check(ck_check_request(&at,&why,1,&correct)==CK_UNSUPPORTED,"bounded work cannot certify a partially read series");
+        for (size_t k=0;k<sizeof changes/sizeof *changes;k++) if ((int)j==changes[k].fixture) {
+            check(transcendental_replaced(changed,room,data,changes[k].old,changes[k].replacement) &&
+                  checker_answer_of(changed,&why)!=CK_ACCEPTED,"a changed series premise, answer or dependency is rejected");
+        }
+        if (j==2) {
+            char *child=strstr(data,"child-bytes");
+            if (child) child=strchr(child,'\n');
+            if (child) child++;
+            const char *end=child?strstr(child,"end\n"):NULL;
+            if (end) {
+                at=child;
+                check(ck_check_request(&at,&why,0,&correct)!=CK_ACCEPTED,"one checked conjunct cannot stand for the full source");
+                const char *first_header=strstr(data,"child-bytes");
+                size_t first_bytes=(size_t)(end+4-first_header);
+                int written=snprintf(changed,room,"%.*s%.*send\n",(int)(end+4-data),data,(int)first_bytes,first_header);
+                check(written>=0 && (size_t)written<room && checker_answer_of(changed,&why)!=CK_ACCEPTED,
+                      "duplicating the first valid proof cannot establish a second different conjunct");
+                size_t length=(size_t)(end+4-data);
+                memcpy(changed,data,length);
+                strcpy(changed+length,"end\n");
+                check(checker_answer_of(changed,&why)!=CK_ACCEPTED,"a true conjunction needs every child");
+            } else check(0,"the conjunction fixture contains a complete first child");
+        }
+        size_t length=strlen(data)/2;
+        memcpy(changed,data,length);changed[length]=0;
+        check(checker_answer_of(changed,&why)!=CK_ACCEPTED,"a truncated series certificate cannot earn acceptance");
+        at=data;check(ck_check_request(&at,&why,0,&correct)==CK_ACCEPTED,"series verification recovers after rejection and budget exhaustion");
+        free(changed);free(data);
+    }
+    char *legacy=read_domain_file("tests/checker/analysis_certificate_alternating_root.cert");
+    if (!legacy) return 1;
+    const char *at=legacy;
+    CkExpected expected={sources[0],"true"};
+    check(ck_check_request(&at,&why,0,&expected)==CK_UNSUPPORTED,"a legacy series proof has no caller-to-source guarantee");
+    at=legacy;check(ck_check(&at,&why,0)==CK_ACCEPTED,"the legacy encoded series theorem remains checkable");
+    free(legacy);
+    return failures!=before;
+}
+
+/* Tre sorgenti indipendenti coprono la fase alternante, il cambio di
+ * indice e il peso razionale. Le mutazioni cambiano premesse decisive. */
+static int test_analysis_alternating_certificates(void){
+    const char *paths[]={"tests/checker/analysis_certificate_alternating_root.cert","tests/checker/analysis_certificate_alternating_rational.cert","tests/checker/analysis_certificate_alternating_shift.cert"};
+    int before=failures,first=checks;
+    for(size_t j=0;j<sizeof paths/sizeof *paths;j++){
+        char *data=read_domain_file(paths[j]);const char *why=NULL;
+        check(data&&checker_answer_of(data,&why)==CK_ACCEPTED,"an original alternating-series certificate is independently accepted");free(data);
+    }
+    static const struct {int fixture;const char *old,*replacement;} mutation[]={
+        {0,"(^ (neg 1) n)","(^ (neg 1) (* 2 n))"},
+        {0,"(^ (neg 1) n)","(^ (neg 1) (/ n 2))"},
+        {0,"(root 2 n)","(root 2 (- n 1))"},
+        {0,"from 1\n","from 0\n"},
+        {0,"(neg 1)","(neg 2)"},
+        {0,"converges true","converges false"},
+        {0,"index n\n","index k\n"},
+        {1,"(+ (^ n 2) 1)","(- (^ n 2) 1)"},
+        {1,"(^ (neg 1) n)","1"}
+    };
+    for(size_t j=0;j<sizeof mutation/sizeof *mutation;j++){
+        char *data=read_domain_file(paths[mutation[j].fixture]);if(!data)return 1;size_t bytes=strlen(data)+strlen(mutation[j].replacement)+64;char *changed=malloc(bytes);const char *why=NULL;
+        if(!changed){free(data);return 1;}
+        int good=transcendental_replaced(changed,bytes,data,mutation[j].old,mutation[j].replacement)&&checker_answer_of(changed,&why)!=CK_ACCEPTED;
+        check(good,"an altered phase, domain, coefficient or conclusion is not an alternating-series proof");free(data);free(changed);
+    }
+    printf("%s: %d of %d alternating-series certificate checks passed\n",failures==before?"PASS":"FAIL",checks-first-(failures-before),checks-first);
+    return failures!=before;
+}
+
+/* I certificati sono letti senza il motore. Ogni mutazione cambia una
+ * premessa, un estremo o la conclusione; nessuna deve essere accettata. */
+static int test_analysis_semantic_certificates(void){
+    static const char *const paths[]={
+        "tests/checker/analysis_certificate_glue.cert",
+        "tests/checker/analysis_certificate_max.cert",
+        "tests/checker/analysis_certificate_series.cert",
+        "tests/checker/analysis_certificate_parameter_series.cert",
+        "tests/checker/analysis_certificate_oscillation.cert",
+        "tests/checker/analysis_certificate_parameter_limit.cert",
+        "tests/checker/analysis_certificate_reciprocal.cert",
+        "tests/checker/analysis_certificate_binomial.cert",
+        "tests/checker/analysis_certificate_arctan.cert"
+    };
+    int passed=1;
+    for(size_t j=0;j<sizeof paths/sizeof *paths;j++){
+        char *data=read_domain_file(paths[j]);const char *why=NULL;
+        if(!data)return 1;
+        CkAnswer result=checker_answer_of(data,&why);
+        if(result!=CK_ACCEPTED)printf("semantic certificate %zu: %s\n",j,why?why:"");
+        check(result==CK_ACCEPTED,"a semantic certificate is independently accepted");
+        passed=(result==CK_ACCEPTED)&&passed;free(data);
+    }
+    static const struct {const char *path,*old,*replacement;} mutation[]={
+        {"tests/checker/analysis_certificate_glue.cert","(neg (^ x 2))","(+ (neg (^ x 2)) 1)"},
+        {"tests/checker/analysis_certificate_max.cert","derivative (/ (+ (+ (* 2 x) 1)","derivative (/ (+ (+ (* 3 x) 1)"},
+        {"tests/checker/analysis_certificate_series.cert","claim converges true","claim converges false"},
+        {"tests/checker/analysis_certificate_parameter_series.cert","(<= x 1)","(< x 1)"},
+        {"tests/checker/analysis_certificate_parameter_series.cert","(+ (^ n 2) (^ x 2))","(- (^ n 2) (^ x 2))"},
+        {"tests/checker/analysis_certificate_oscillation.cert","second (/ 1 2)","second 0"},
+        {"tests/checker/analysis_certificate_oscillation.cert","phase (/ 1 x)","phase x"},
+        {"tests/checker/analysis_certificate_oscillation.cert","claim none true","claim none false"},
+        {"tests/checker/analysis_certificate_parameter_limit.cert","value a","value (+ a 1)"},
+        {"tests/checker/analysis_certificate_parameter_limit.cert","parameters a","parameters b"},
+        {"tests/checker/analysis_certificate_parameter_limit.cert","numerator-slope (* a","numerator-slope (* 2"},
+        {"tests/checker/analysis_certificate_reciprocal.cert","value 0","value 1"},
+        {"tests/checker/analysis_certificate_reciprocal.cert","(+ 1 (^ x 2))","x"},
+        {"tests/checker/analysis_certificate_reciprocal.cert","(+ 1 (^ x 2))","(- 1 (^ x 2))"},
+        {"tests/checker/analysis_certificate_binomial.cert","(^ x 5)","(^ x 7)"},
+        {"tests/checker/analysis_certificate_binomial.cert","upper 1","upper 2"},
+        {"tests/checker/analysis_certificate_binomial.cert","integrand (/ 1","integrand (/ 2"},
+        {"tests/checker/analysis_certificate_binomial.cert","(+ 1 (^ x 5))","(- 1 (^ x 5))"},
+        {"tests/checker/analysis_certificate_arctan.cert","positive a\n",""},
+        {"tests/checker/analysis_certificate_arctan.cert","(* 2 a)","(* 3 a)"},
+    };
+    for(size_t j=0;j<sizeof mutation/sizeof *mutation;j++){
+        char *data=read_domain_file(mutation[j].path);if(!data)return 1;size_t bytes=strlen(data)+strlen(mutation[j].replacement)+64;char *changed=malloc(bytes);const char *why=NULL;
+        if(!changed){free(data);return 1;}
+        int good=transcendental_replaced(changed,bytes,data,mutation[j].old,mutation[j].replacement)&&checker_answer_of(changed,&why)!=CK_ACCEPTED;
+        if(!good)printf("semantic certificate mutation %zu was not rejected\n",j);
+        check(good,"a semantic certificate with an altered premise or result is not accepted");
+        passed=good&&passed;free(changed);free(data);
+    }
+    char *data=read_domain_file("tests/checker/analysis_certificate_unsigned_false.cert");const char *why=NULL;
+    int unsigned_ok=data&&checker_answer_of(data,&why)!=CK_ACCEPTED;
+    check(unsigned_ok,"opposite signed infinities do not refute unsigned infinity");
+    passed=unsigned_ok&&passed;free(data);
+    return passed?0:1;
+}
+
+
 #endif
 
 /* =============================================================================
@@ -219678,7 +226721,7 @@ static int test_plot(void) {
  *      grandi;
  *   4. il confronto di una parte con un intero piccolo (frac_part_cmp()),
  *      anche quando l'altra parte è grande;
- *   5. il tetto di BIG_WORDS cifre: 2^{4095} si calcola, 2^{4096} no;
+ *   5. la crescita da un valore in linea al primo valore esteso;
  *   6. il lavoro di un controllo a campione (sample_work): quando finisce,
  *      il conto fallisce.
  *
@@ -219695,8 +226738,24 @@ static int big_numbers_written(Frac v, const char *top, const char *bottom) {
 }
 
 static int test_big_numbers(void) {
-    const char *too_large = "numbers too large for exact computation";
+    /* Il motivo porta l'etichetta della larghezza dei numeri (2a di main.c). */
+    const char *too_large = "numbers too large for exact computation" RESOURCE_LIMIT(RESOURCE_WIDTH);
     int passed = 1;
+
+    /* Il lettore promuove al primo intero oltre il deposito breve,
+     * anche con zeri iniziali. Controlla tutta la decina di passaggio. */
+    int exact_boundary=1;
+    for (int j=0;j<12;j++) {
+        unsigned long long value=(unsigned long long)LLONG_MAX-9+(unsigned)j;
+        char digits[32];
+        snprintf(digits,sizeof digits,"00%llu",value);
+        cursor=digits;next_token();
+        if (value<=(unsigned long long)LLONG_MAX ?
+            (token.kind!=T_NUM || token.value!=(long long)value) : token.kind!=T_BIGNUM) exact_boundary=0;
+        if (*cursor || token.digits!=(int)strlen(digits)) exact_boundary=0;
+    }
+    cursor="";next_token();
+    passed=check_result(exact_boundary,"the common lexer promotes at the first magnitude beyond LLONG_MAX") && passed;
 
     /* 1. a = 2^62 + 1 e b = 2^62 + 3 sono appena oltre la forma piccola. */
     Frac a = frac_add(frac_int(1LL << 62 >> 1), frac_add(frac_int(1LL << 62 >> 1), frac_int(1)));
@@ -219736,12 +226795,14 @@ static int test_big_numbers(void) {
                               frac_part_cmp(frac_neg(two_100), 0, -1) < 0 && frac_part_cmp(two_100, 1, 1) == 0 && !failure,
                           "the parts of 1 / 2^100 and of -2^100 compare with small integers without failing") && passed;
 
-    /* 5. 2^{4095} entra in BIG_WORDS = 128 cifre di 32 bit, 2^{4096} no. */
+    /* 5. Il passaggio dal record breve conserva tutte le cifre. */
     Frac power = frac_int(1);
     for (int i = 0; i < 4095; i++) power = frac_mul(power, frac_int(2));
     passed = check_result(!failure && frac_is_big(power), "2^4095 is computed exactly") && passed;
-    power = frac_mul(power, frac_int(2));
-    passed = check_result(failure && strcmp(failure, too_large) == 0, "2^4096 fails: numbers too large for exact computation") && passed;
+    Frac previous=power;
+    power=frac_mul(power,frac_int(2));
+    passed=check_result(!failure && frac_sign(power)>0 && frac_same(frac_div(power,frac_int(2)),previous),
+                        "2^4096 is exactly twice its predecessor with the default resource budget") && passed;
     failure = NULL;
 
     /* 6. Con 100 operazioni su cifre il prodotto di due numeri di 8 cifre
@@ -219848,6 +226909,233 @@ static int test_arithmetic_foundations(void) {
     return passed ? 0 : 1;
 }
 
+/* 27.3a. Le definizioni condivise, le stime dello xor, le somme finite
+ * lunghe e i testimoni interi sono controllati attraverso l'API pubblica.
+ * I casi falsi e i punti non definiti non devono mai diventare prove. */
+static int test_arithmetic_semantic(void) {
+    engine_init();
+    unsigned long long before_budget=qa_search_limit;
+    qa_search_limit=2000000;
+    int before=unjustified_steps;
+    int okay=check_outcome_certified("tests/arithmetic_semantic_true.tex",PROVED);
+    okay=check_none_proved("tests/arithmetic_semantic_false.tex") && okay;
+    okay=check_result(unjustified_steps==before,"all semantic arithmetic steps retain independent certificates") && okay;
+    qa_search_limit=before_budget;
+    return okay?0:1;
+}
+
+/* 27.3a-1. Ogni identità, testimone o insieme costante passa dal
+ * lettore pubblico e dal verificatore indipendente. */
+static int test_periodic_floor_cells(void) {
+    const char expected[]="PPPPPPFS" "PFPPFFFPSPPU" "PFPPFP" "PF";
+    char *data=read_domain_file("tests/periodic_floor_cells.tex");
+    const char *at=data,*item,*end;
+    engine_init();
+    size_t i=0;
+    int passed=1;
+    while (data && next_item(&at,&item,&end)) {
+        if (i>=strlen(expected)) {passed=0;break;}
+        Item input;
+        if (read_item(item,end,&input)) {passed=0;break;}
+        char *source=notation_copy(input.formula);
+        if (!source) {passed=0;break;}
+        Verdict v=prove_item(item,end);
+        const char *cert=v.certificate,*why=NULL;
+        char want=expected[i];
+        const char *set=i==7?"\\varnothing":"\\mathbb{R}";
+        int valid=want=='U'?(v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED) && !cert:
+            v.outcome==(want=='S'?SOLVED:want=='P'?PROVED:REFUTED) && cert;
+        if (valid && want!='U') {
+            if (i!=3 && i!=4 && i!=22 && i!=25) {
+                CkExpected request={source,want=='S'?set:want=='P'?"true":"false"};
+                valid=!strncmp(cert,"certificate floor-cells\n",24) &&
+                    ck_check_request(&cert,&why,0,&request)==CK_ACCEPTED;
+            } else valid=ck_check(&cert,&why,0)==CK_ACCEPTED;
+            if (want=='S') valid=valid && v.detail && !strcmp(v.detail,set);
+        }
+        if (!valid) {printf("FAIL: periodic floor request %zu: ",i+1);verdict_print(stdout,&v);putchar('\n');passed=0;}
+        i++;free(source);
+    }
+    free(data);
+    return passed && i==strlen(expected)?0:1;
+}
+
+/* 27.3b. Riduzioni euclidee con moltiplicatori polinomiali interi:
+ * identita' generali, segni, zeri e rifiuto dei domini non interi. */
+static int test_integer_gcd_semantic(void) {
+    engine_init();
+    unsigned long long before_budget=qa_search_limit;qa_search_limit=2000000;
+    int before=unjustified_steps;
+    int okay=check_outcome_certified("tests/arithmetic_gcd_semantic_true.tex",PROVED);
+    okay=check_none_proved("tests/arithmetic_gcd_semantic_false.tex") && okay;
+    okay=check_result(unjustified_steps==before,"Euclidean polynomial reductions retain independent certificates") && okay;
+    qa_search_limit=before_budget;return okay?0:1;
+}
+
+/* 27.3b-1. Gli interi si scompongono fino al segno; i divisori del
+ * quantificatore sono tutti necessari, inclusi quelli di uno pseudoprimo. */
+static int test_integer_prime_factors(void) {
+    static const char *const result[]={"-2^{3}\\cdot 3^{2}\\cdot 5","1000003\\cdot 1000033","-1","1",
+        NULL,"true","true","false","false","false","true","false","true"};
+    engine_init();
+    int before=failures,proof_before=unjustified_steps;
+    char *text=read_domain_file("tests/integers/integer_prime_factors.tex");
+    const char *at=text,*item,*end;
+    size_t i=0;
+    while (text && next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int valid=i<sizeof result/sizeof *result;
+        if (valid && !result[i]) valid=v.outcome==NOT_PROVED && !v.certificate;
+        else if (valid) {
+            const char *want=result[i];
+            valid=v.certificate && !strncmp(v.certificate,"certificate integer-factors\n",28) &&
+                checker_answer(v.certificate)==CK_ACCEPTED &&
+                (!strcmp(want,"true")?v.outcome==PROVED:!strcmp(want,"false")?v.outcome==REFUTED:
+                v.outcome==SOLVED && v.detail && !strcmp(v.detail,want));
+        }
+        if (!valid) {printf("integer factorization item %zu: ",i+1);verdict_print(stdout,&v);putchar('\n');}
+        check(valid,"the signed prime product or quantified divisor list has its exact certified verdict");
+        i++;
+    }
+    free(text);
+    check(i==sizeof result/sizeof *result && proof_before==unjustified_steps,"every integer factorization case was read and independently checked");
+    return failures!=before;
+}
+
+/* 27.3b-3. Si confrontano i verdetti dal normale ingresso. Un riscontro
+ * diretto anche della nuova regola copre le formule per cui l'induzione
+ * aveva già una dimostrazione indipendente. */
+static int test_modular_sequences(void) {
+    const Outcome expected[]={
+        PROVED,REFUTED,PROVED,PROVED,REFUTED,REFUTED,PROVED,PROVED,PROVED,PROVED,
+        REFUTED,REFUTED,REFUTED,PROVED,PROVED,REFUTED,PROVED,PROVED
+    };
+    engine_init();
+    int before=failures,proof_before=unjustified_steps;
+    char *data=read_domain_file("tests/integers/modular_sequences.tex");
+    const char *at=data,*item,*end;
+    size_t i=0;
+    while (data && next_item(&at,&item,&end)) {
+        Verdict verdict=prove_item(item,end);
+        int valid=i<sizeof expected/sizeof *expected && verdict.outcome==expected[i] &&
+            verdict.certificate && checker_answer(verdict.certificate)==CK_ACCEPTED;
+        if (i==0) valid=valid && strstr(verdict.certificate,"certificate modular-sequence\n")!=NULL;
+        if (!valid) {printf("modular sequence %zu: ",i+1);verdict_print(stdout,&verdict);putchar('\n');}
+        check(valid,"the divisibility verdict has a checked certificate");
+        i++;
+    }
+    free(data);
+    check(i==sizeof expected/sizeof *expected && before==failures && proof_before==unjustified_steps,
+          "all modular sequence cases are decided and independently checked");
+    return failures!=before;
+}
+
+/* 27.3b-2. L'insieme consegnato per un sistema intero comprende tutte
+ * le direzioni libere. Ogni esito, compreso l'insieme vuoto, richiede
+ * la rilettura indipendente della sorgente e della risposta. */
+static int test_integer_affine_lattices(void) {
+    static const char *const detail[]={
+        "\\{(4+5\\lambda_{1},-1-3\\lambda_{1})\\mid \\lambda_{1}\\in\\mathbb{Z}\\}",
+        "\\varnothing",NULL,NULL,"\\varnothing","\\{(2,1)\\}",NULL,NULL,"\\varnothing",
+        "\\{(68763+100019\\lambda_{1},-68752-100003\\lambda_{1})\\mid \\lambda_{1}\\in\\mathbb{Z}\\}",NULL,NULL,"\\{(2,1)\\}"
+    };
+    engine_init();
+    int before=failures,proof_before=unjustified_steps;
+    char *text=read_domain_file("tests/integers/integer_affine_lattices.tex");
+    const char *at=text,*item,*end;
+    size_t i=0;
+    while (text && next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int good=i<sizeof detail/sizeof *detail && v.outcome==SOLVED && v.detail &&
+            (!detail[i] || !strcmp(detail[i],v.detail)) && v.certificate &&
+            !strncmp(v.certificate,"certificate integer-lattice\n",28) && checker_answer(v.certificate)==CK_ACCEPTED;
+        if (!good) {printf("integer system %zu: ",i+1);verdict_print(stdout,&v);putchar('\n');}
+        check(good,"the complete integer affine family has the expected answer and source-bound certificate");
+        i++;
+    }
+    free(text);
+    check(i==sizeof detail/sizeof *detail && proof_before==unjustified_steps,"all integer systems and divisibility obstructions were independently confirmed");
+    return failures!=before;
+}
+
+/* 27.3c. Gli estremi aperti e chiusi e la composizione min/max/abs/floor
+ * passano dall'API pubblica; il certificato lega l'intera condizione. */
+static int test_piecewise_semantic_solutions(void) {
+    static const char *const expected[]={
+        "\\frac{1}{2} \\le x < 1", "x < 2", "x < 2", "x \\ge -1",
+        "\\nexists x \\in \\mathbb{R}", "x < 2 \\lor x \\ge 3", "x = 2", "x \\le 2",
+        "x \\ge 3", "x = -1 \\lor x = 1", "1 \\le x < 2", "2 \\le x < 3", "x = 1"
+    };
+    engine_init();int before=failures,proof_before=unjustified_steps;size_t count=0;
+    unsigned long long before_budget=qa_search_limit;qa_search_limit=2000000;
+    char *text=read_domain_file("tests/arithmetic_piecewise_solutions.tex");
+    const char *at=text,*item,*end;
+    while(text && next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int good=count<sizeof expected/sizeof *expected && v.outcome==SOLVED && v.detail && !strcmp(v.detail,expected[count]) &&
+            v.certificate && checker_answer(v.certificate)==CK_ACCEPTED;
+        if(!good){printf("  semantic solution %zu: ",count+1);verdict_print(stdout,&v);putchar('\n');}
+        check(good,"the exact complete solution and its independent certificate agree");count++;
+    }
+    free(text);check(count==sizeof expected/sizeof *expected,"all semantic solution families were read");
+    check(unjustified_steps==proof_before,"semantic solution normalization retains independently verified steps");
+    qa_search_limit=before_budget;return failures!=before;
+}
+
+/* 27.3d. Potenze intere condivise, doppi fattoriali di parita' nota
+ * e parti intere di costanti trascendenti: i dati variano basi, traslati,
+ * segni e domini e richiedono un certificato per ciascun esito positivo. */
+static int test_arithmetic_discrete_extensions(void) {
+    engine_init();int before=unjustified_steps;
+    unsigned long long before_budget=qa_search_limit;qa_search_limit=2000000;
+    int okay=check_outcome_certified("tests/arithmetic_discrete_extension_true.tex",PROVED);
+    okay=check_none_proved("tests/arithmetic_discrete_extension_false.tex") && okay;
+    okay=check_outcome_certified("tests/arithmetic_constant_floor_values.tex",SOLVED) && okay;
+    okay=check_result(unjustified_steps==before,"all extended discrete arithmetic results retain independent certificates") && okay;
+    qa_search_limit=before_budget;return okay?0:1;
+}
+
+/* 27.3e. Le soglie operative rimosse si provano sia nell'API pubblica
+ * sia nei due serializzatori condivisi. Le basi lunghe restano alberi
+ * completi; budget insufficienti non consegnano un certificato parziale. */
+static int test_arithmetic_budgeted_operations(void) {
+    engine_init();int before=failures,proof_before=unjustified_steps;
+    unsigned long long before_budget=qa_search_limit;qa_search_limit=2000000;
+    check(check_outcome_certified("tests/arithmetic_budgeted_operations_true.tex",PROVED),"all extended operation families have independently checked proofs");
+    check(check_none_proved("tests/arithmetic_budgeted_operations_false.tex"),"larger operation ranges preserve every domain and false-claim guard");
+    check(unjustified_steps==proof_before,"the extended operation families retain independent certificates");
+
+    failure=NULL;arena_used=arena_keep;big_restart();atom_count=env_count=0;
+    Node *level[64];for(size_t i=0;i<64;i++)level[i]=node_num(i==63?1:0);
+    for(size_t count=64;count>1;count/=2)
+        for(size_t i=0;i<count/2;i++)level[i]=node_new(N_ADD,level[2*i],level[2*i+1]);
+    numbers_base=3;numbers_bound_count=numbers_semantic=numbers_quotients=0;
+    certificate_length=certificate_broken=0;cert_add("certificate numbers\nkind real\nstatement (= ");
+    int written=numbers_signed_power(level[0],17);cert_add(" 1)\nholds\nend\n");
+    check(written && certificate_length>512 && checker_answer(certificate_text)==CK_ACCEPTED,
+        "a complete power base longer than 512 bytes is serialized and independently checked");
+
+    Node *one=node_num(1);certificate_length=certificate_broken=0;
+    cert_add("certificate numbers\nkind real\nstatement (= ");written=numbers_signed_power(one,LLONG_MIN);cert_add(" 1)\nholds\nend\n");
+    check(written && checker_answer(certificate_text)==CK_ACCEPTED,"a signed minimum exponent retains its exact complete number certificate");
+
+    Node *large=node_new(N_POW,node_new(N_NEG,node_num(1),NULL),node_num(100001));Frac constant;
+    qa_budget_enter();int computed=numbers_constant(large,&constant);qa_budget_leave();
+    check(computed && frac_same(constant,frac_int(-1)),"literal constant powers beyond 4096 use exact repeated squaring");
+    qa_search_limit=1;failure=NULL;qa_budget_enter();computed=numbers_constant(large,&constant);qa_budget_leave();
+    check(!computed && qa_last_stopped,"constant power normalization stops at its explicit work budget");
+    failure=NULL;certificate_length=certificate_broken=0;qa_budget_enter();written=numbers_signed_power(one,LLONG_MAX);qa_budget_leave();
+    check(!written && certificate_broken && qa_last_stopped,"power serialization refuses partial work when its budget ends");
+    qa_search_limit=2000000;failure=NULL;qa_budget_enter();Rat power=rat_pow_int(rat_int(1),LLONG_MIN);qa_budget_leave();Num number;
+    check(!failure && rat_number(power,&number) && frac_same(number.re,frac_int(1)) && frac_is_zero(number.im),
+        "rational polynomial powers handle the signed minimum exponent without overflow");
+    qa_search_limit=1;failure=NULL;qa_budget_enter();power=rat_pow_int(rat_int(1),LLONG_MIN);qa_budget_leave();
+    check(failure && qa_last_stopped,"rational polynomial powers stop at the supplied work budget");
+    failure=NULL;qa_budget_enter();constant=frac_modular_power(frac_int(2),frac_int(LLONG_MAX),frac_int(7));qa_budget_leave();
+    check(failure && qa_last_stopped,"modular repeated squaring consumes the supplied work budget");
+    (void)power;failure=NULL;qa_search_limit=before_budget;return failures!=before;
+}
+
 /* 27.5m. La convenzione dell'intervallo vuoto (11a e 11a-1 di main.c, 8a
  * di checker.c), decisa dal proprietario il 10 dicembre 2026: una somma con
  * l'estremo superiore sotto l'inferiore vale 0, un prodotto 1, anche sotto
@@ -219885,6 +227173,35 @@ static int test_empty_range_convention(void) {
     return passed ? 0 : 1;
 }
 
+/* 27.4a. Sorgenti pubbliche equivalenti, campi esatti e domini originali.
+ * Una cancellazione non nasconde divisioni per zero o logaritmi indefiniti. */
+static int test_closed_semantic_composition(void) {
+    engine_init();int failed=0;
+    const char *names[]={"closed_semantic_fields_true","closed_semantic_fields_false"};
+    const int expected[]={23,15};
+    for(int group=0;group<2;group++) {
+        char *data=read_domain_file(names[group]);if(!data)return 1;
+        const char *at=data,*item,*end;int count=0;
+        while(next_item(&at,&item,&end)) {
+            count++;Verdict v=prove_item(item,end);
+            if(!group) {
+                const char *certificate=v.certificate,*why="missing certificate";
+                CkAnswer status=certificate?ck_check(&certificate,&why,checker_steps()):CK_UNSUPPORTED;
+                if(certificate)while(isspace((unsigned char)*certificate))certificate++;
+                if((v.outcome!=PROVED&&v.outcome!=SOLVED)||status!=CK_ACCEPTED||(certificate&&*certificate)) {
+                    fprintf(stderr,"closed semantic positive %d: outcome %d; %s; %s\n",count,v.outcome,v.reason?v.reason:"",why?why:"");failed=1;
+                }
+            }else if(v.outcome==PROVED||v.outcome==SOLVED) {
+                fprintf(stderr,"closed semantic false/domain %d accepted\n",count);failed=1;
+            }
+        }
+        if(count!=expected[group]){fprintf(stderr,"closed semantic fixture count mismatch\n");failed=1;}
+        free(data);
+    }
+    if(unjustified_steps){fprintf(stderr,"closed semantic producer emitted a rejected certificate\n");failed=1;}
+    return failed;
+}
+
 /* 27.4. Una richiesta di valore deve restituire proprio il numero scritto
  * nell'atteso, con certificato, e non consumare richieste di altri domini. */
 static int test_arithmetic_closed_values(void) {
@@ -219895,7 +227212,7 @@ static int test_arithmetic_closed_values(void) {
     };
     static const char *const other[] = {
         "\\gcd(x^2-1,x-1)", "\\operatorname{value}_{\\mathbb{Q}}(x+1)",
-        "1+1=2", "\\begin{pmatrix}1&2\\end{pmatrix}", "\\sqrt{2}"
+        "\\begin{pmatrix}1&2\\end{pmatrix}", "\\sqrt{2}"
     };
     engine_init();
     int passed = 1, total = 0;
@@ -219923,6 +227240,37 @@ static int test_arithmetic_closed_values(void) {
         Verdict v = {0};
         passed = check_result(!prove_closed_rational(other[i], &v), "the rational adapter leaves another domain to its own method") && passed;
     }
+    Verdict equality={0};
+    passed=check_result(prove_closed_rational("1+1=2",&equality) && equality.outcome==PROVED && equality.certificate && checker_answer(equality.certificate)==CK_ACCEPTED,
+        "a closed rational equality is checked on its original two sides") && passed;
+    data = read_domain_file("tests/arithmetic_closed_proofs.tex");
+    at = data; total = 0;
+    while (data && next_item(&at, &item, &end)) {
+        Verdict v = prove_item(item, end);
+        int good = v.outcome == PROVED && v.proof && strstr(v.proof, "The left-hand side is $") &&
+            strstr(v.proof, "the right-hand side is $") && strstr(v.proof, "The two exact values are equal.") &&
+            v.certificate && checker_answer(v.certificate) == CK_ACCEPTED;
+        if (total < 2) good = good && !strncmp(v.proof ? v.proof : "", "\\textbf{Proof.} The left-hand side is ", 38);
+        passed = check_result(good, "a closed equality shows both original sides and their independently checked equal values") && passed;
+        total++;
+    }
+    free(data);
+    passed = check_result(total == 6, "all closed equality proof examples were checked") && passed;
+    /* I confronti chiusi che il percorso storico decideva senza
+     * certificato mantengono il proprio verdetto e legano i due operandi. */
+    const Outcome orders[]={REFUTED,PROVED,REFUTED,PROVED,REFUTED,REFUTED};
+    data=read_domain_file("tests/integers/integer_boundary_comparisons.tex");
+    at=data;total=0;
+    while (data && next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int good=total<6 ? v.outcome==orders[total] && v.certificate && checker_answer(v.certificate)==CK_ACCEPTED :
+            (v.outcome==UNSUPPORTED || v.outcome==NOT_PROVED) && !v.certificate;
+        if (total==0) good=good && strstr(v.certificate,"certificate rational-order\n")==v.certificate;
+        passed=check_result(good,"defined boundary comparisons are certified and poles stay inconclusive") && passed;
+        total++;
+    }
+    free(data);
+    passed=check_result(total==8,"all eight machine-boundary order cases were checked") && passed;
     return passed ? 0 : 1;
 }
 
@@ -220035,10 +227383,10 @@ static int qa_test_series_families(void) {
         Verdict v = cases[j].dispatched ? prove(cases[j].formula, 'n', 0, 0) : qa_series_fact(cases[j].formula);
         int ok = v.outcome == cases[j].expected;
         if (cases[j].proof_contains) ok &= v.proof && strstr(v.proof, cases[j].proof_contains);
-        /* A direct criterion must never masquerade as an independently
-         * checked certificate. Existing dispatched exact sums may have one. */
+        /* Ogni criterio completato deve portare un certificato accettato
+         * oppure dichiarare esplicitamente quale regola non e' certificata. */
         if (!cases[j].dispatched && (v.outcome == PROVED || v.outcome == REFUTED || v.outcome == SOLVED))
-            ok &= !v.certificate && v.reason && strstr(v.reason, "no independent");
+            ok &= v.certificate ? checker_answer(v.certificate)==CK_ACCEPTED : v.reason && strstr(v.reason, "no independent");
         if (!ok) {
             ++failed;
             printf("FAIL series %zu %s: expected %s, got %s (%s)\n", j + 1, cases[j].name,
@@ -220219,7 +227567,7 @@ static int qa_test_recurrences(void) {
         Verdict got={.outcome=UNSUPPORTED};
         int read=qa_recurrence_convergence(cases[i].formula,&got);
         int ok=read && (cases[i].must_not_prove ? got.outcome!=PROVED && got.outcome!=SOLVED : got.outcome==cases[i].expected);
-        if (got.certificate) ok=0; /* The composed theorem is explicitly uncertified. */
+        if (got.certificate && checker_answer(got.certificate)!=CK_ACCEPTED) ok=0; /* Ogni certificato nuovo deve essere accettato. */
         if (!ok) { failures++;printf("FAIL recurrence %s: outcome=%d, %s\n",cases[i].name,got.outcome,got.reason?got.reason:""); }
     }
     /* Exercise the public dispatch as well as the theorem entry point. */
@@ -220242,7 +227590,7 @@ static int qa_test_recurrence_dispatch(void) {
         {"Latin explicit function family", "f_n(x)=x/n\\implies\\forall x\\in\\mathbb{R} (\\lim_{n\\to+\\infty}f_n(x)=0)",0,PROVED},
         {"Quantified explicit sequence", "\\forall n\\in\\mathbb{N} (a_n=1/n)\\implies\\lim_{n\\to+\\infty}a_n=0",0,UNSUPPORTED},
         {"Constant successor map", "a_0=0\\land\\forall n\\in\\mathbb{N}_{0} (a_{n+1}=7)\\implies\\lim_{n\\to+\\infty}a_n=7",1,PROVED},
-        {"Constant map wrong limit", "a_0=0\\land\\forall n\\in\\mathbb{N}_{0} (a_{n+1}=7)\\implies\\lim_{n\\to+\\infty}a_n=0",1,NOT_PROVED},
+        {"Constant map wrong limit", "a_0=0\\land\\forall n\\in\\mathbb{N}_{0} (a_{n+1}=7)\\implies\\lim_{n\\to+\\infty}a_n=0",1,REFUTED},
         {"Constant map stationary initial", "a_0=7\\land\\forall n\\in\\mathbb{N}_{0} (a_{n+1}=7)\\implies\\lim_{n\\to+\\infty}a_n",1,SOLVED}
     };
     int failures=0;
@@ -220260,6 +227608,80 @@ static int qa_test_recurrence_dispatch(void) {
     return failures;
 }
 /* --- Fine integrazione: recurrence_dispatch_tests.h --- */
+
+/* Una regola priva dello stato e' il caso a coefficiente nullo della
+ * stessa ricorrenza lineare: origine e dominio restano nel certificato. */
+static int test_analysis_state_independent_recurrences(void) {
+    const char *paths[]={"tests/analysis1/analysis_state_independent_true.tex",
+        "tests/analysis1/analysis_state_independent_false.tex","tests/analysis1/analysis_state_independent_domain.tex"};
+    int passed=1,total=0;engine_init();
+    for(int group=0;group<3;group++) {
+        char *data=read_domain_file(paths[group]);if(!data)return 1;
+        const char *at=data,*item,*end;
+        while(next_item(&at,&item,&end)) {
+            Verdict v=prove_item(item,end);
+            int good=group==2?(v.outcome==NOT_PROVED||v.outcome==UNSUPPORTED):
+                v.outcome==(group?REFUTED:PROVED)&&v.certificate&&
+                strstr(v.certificate,"certificate recurrence-limit-family\n")&&checker_answer(v.certificate)==CK_ACCEPTED;
+            if(!good)printf("state-independent recurrence %d: outcome %d, %s\n",total+1,v.outcome,v.reason?v.reason:"");
+            passed=check_result(good,"the state-independent recurrence retains its original rule, origin and domain")&&passed;
+            if(group<2&&v.certificate) {
+                size_t bytes=strlen(v.certificate)+64;char *copy=malloc(bytes),*changed=malloc(bytes);
+                if(!copy||!changed){free(copy);free(changed);free(data);return 1;}strcpy(copy,v.certificate);
+                const char *truth=group?" false\n":" true\n",*opposite=group?" true\n":" false\n";
+                passed=check_result(transcendental_replaced(changed,bytes,copy,truth,opposite)&&checker_answer(changed)!=CK_ACCEPTED,
+                    "a changed recurrence conclusion is independently rejected")&&passed;
+                passed=check_result(transcendental_replaced(changed,bytes,copy,"since 0\n","since 1\n")&&checker_answer(changed)!=CK_ACCEPTED,
+                    "a changed recurrence origin is independently rejected")&&passed;
+                if(strstr(copy,"\nrule 7\n"))
+                    passed=check_result(transcendental_replaced(changed,bytes,copy,"\nrule 7\n","\nrule 8\n")&&checker_answer(changed)!=CK_ACCEPTED,
+                        "a changed forcing rule is independently rejected")&&passed;
+                free(copy);free(changed);
+            }
+            total++;
+        }
+        free(data);
+    }
+    passed=check_result(total==17,"all state-independent recurrence requests were read")&&passed;
+    return passed?0:1;
+}
+
+/* I tentativi di fase possiedono il proprio scratch, ma il lavoro speso
+ * appartiene al budget comune. Un limite non deciso e una memoria piena
+ * non devono lasciare alberi temporanei ai metodi di ripiego. */
+static int test_analysis_phase_scratch(void) {
+    const char *cases[]={"\\lim_{x\\to0}\\lfloor\\sin(1/x)\\rfloor=0",
+        "\\lim_{x\\to0}(\\sin(1/x)^2+\\cos(1/x)^2)=1"};
+    unsigned long long search=qa_search_limit;long long steps=model_step_limit;
+    int passed=1;engine_init();qa_search_limit=0;model_step_limit=250000;
+    for(size_t j=0;j<sizeof cases/sizeof *cases;j++) {
+        LimitStatement st;Rat claimed;
+        passed=check_result(!qa_lstart(cases[j],&st,&claimed),"the phase regression is formally read")&&passed;
+        Scratch original=scratch_mark();unsigned long long before=work_units;
+        Verdict v={.outcome=NOT_PROVED};int found=qa_compositional_oscillation(&st,&v);
+        passed=check_result(!found,"an incomplete phase search returns no theorem")&&passed;
+        passed=check_result(arena_used==original.arena&&atom_count==original.atoms&&base_poly_count==original.polys&&atan_count==original.atans,
+            "phase trials release temporary trees and symbolic tables")&&passed;
+        passed=check_result(work_units>before,
+            "scratch rollback preserves the monotone allocation-work counter")&&passed;
+    }
+    LimitStatement st;Rat claimed;qa_search_limit=2000;qa_budget_enter();
+    passed=check_result(!qa_lstart(cases[0],&st,&claimed),"the shared-budget phase regression is formally read")&&passed;
+    Verdict unknown={.outcome=NOT_PROVED};int found=qa_compositional_oscillation(&st,&unknown);
+    passed=check_result(!found&&qa_stopped&&qa_budget_used()>=qa_search_limit,
+        "phase trials consume the same statement budget after every rollback")&&passed;
+    qa_budget_leave();qa_search_limit=0;
+    passed=check_result(!qa_lstart(cases[0],&st,&claimed),"the allocation-failure phase regression is formally read")&&passed;
+    Scratch original=scratch_mark();arena_used=arena_limit-16;
+    found=qa_compositional_oscillation(&st,&unknown);
+    passed=check_result(!found,"an arena allocation failure never reaches evaluation as a temporary AST")&&passed;
+    scratch_drop(original);failure=NULL;
+    Verdict after=prove("\\lim_{x\\to0}x=0",'n',0,0);
+    passed=check_result(after.outcome==PROVED&&after.certificate&&checker_answer(after.certificate)==CK_ACCEPTED,
+        "a later limit reads fresh source trees after a failed phase attempt")&&passed;
+    qa_search_limit=search;model_step_limit=steps;return passed?0:1;
+}
+
 /* --- Integrato in all_tests.c: qa_calculus_tests.h --- */
 static int qa_test_calculus_families(void) {
     static const struct { const char *name, *formula; Outcome expected; } cases[] = {
@@ -220326,9 +227748,16 @@ static int qa_test_search_budget(void) {
     cp_configuration='D';
     const char *question="\\sum_{n=16}^{\\infty} 1/(n\\ln n\\ln\\ln n(\\ln\\ln\\ln n)^2)\\in\\mathbb{R}";
     qa_search_limit=1;
-    Verdict small=prove(question,'n',0,0);
-    if (small.outcome!=NOT_PROVED || !qa_last_stopped || !small.reason || !strstr(small.reason,"--search-work")) {
-        failed++;printf("FAIL shared budget stop: outcome=%d reason=%s\n",small.outcome,small.reason?small.reason:"");
+    /* L'esaurimento annota il messaggio pubblico; il motivo del metodo
+     * resta separato per i fallback e per la diagnosi strutturata.
+     * Entrambi gli ingressi devono rispettare la quota anche nel replay. */
+    char text[512];snprintf(text,sizeof text,"$\\displaystyle %s$",question);
+    for (int item_mode=0;item_mode<2;item_mode++) {
+        Verdict small=item_mode?prove_item(text,text+strlen(text)):prove(question,'n',0,0);
+        const char *shown=nfd_display_reason(&small);
+        if (small.outcome!=NOT_PROVED || !qa_last_stopped || !shown || !strstr(shown,"--search-work")) {
+            failed++;printf("FAIL shared budget stop via %s: outcome=%d reason=%s\n",item_mode?"prove_item":"prove",small.outcome,shown?shown:"");
+        }
     }
     qa_search_limit=100000000;
     Verdict large=prove(question,'n',0,0);
@@ -220346,7 +227775,7 @@ static int qa_test_search_budget(void) {
     qa_budget_leave();
     if (!found || !answer[0]) { failed++;puts("FAIL primitive horizon can grow past four"); }
     qa_search_limit=saved;cp_configuration=config;
-    printf("Shared search budget regression: 4 checks, %d failed.\n",failed);
+    printf("Shared search budget regression: 5 checks, %d failed.\n",failed);
     return failed;
 }
 /* --- Fine integrazione: qa_calculus_tests.h --- */
@@ -220469,7 +227898,9 @@ static int qa_test_composition_budget_override(void) {
 }
 /* --- Fine integrazione: qa_budget_composition_tests.h --- */
 /* --- Integrato in all_tests.c: qa_composition_review_tests.h --- */
-/* Include after main.c. Call after engine_init(). */
+/* Il ripristino conserva l'esaurimento della composizione. Il budget e'
+ * una diagnosi pubblica: il motivo interno resta disponibile ai fallback,
+ * mentre il rifiuto strutturato conserva il legame al messaggio mostrato. */
 static int qa_test_composition_restore_flag(void) {
     const char *formula="\\forall a \\in \\mathbb{R}\\ \\left(a>0 \\implies \\int_0^a x^2\\,dx>0\\right)";
     unsigned long long search=qa_search_limit, local=cp_budget;
@@ -220493,10 +227924,15 @@ static int qa_test_composition_restore_flag(void) {
             }
             if (cp_total.redone>before && (v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED)) {
                 exercised=1;
-                if (!cp_last_stopped || !v.reason || !strstr(v.reason,"--composition-work") || qa_stopped) {
+                const char *shown=nfd_display_reason(&v);
+                int linked=1;
+                if (nfd_last.active && v.note==nfd_last.message)
+                    linked=shown==nfd_last.message && shown!=v.reason && v.reason && nfd_last.reason &&
+                           !strcmp(v.reason,nfd_last.reason);
+                if (!cp_last_stopped || !shown || !strstr(shown,"--composition-work") || qa_stopped || !linked) {
                     failed++;
-                    printf("FAIL restore stop flag public=%s quota=%llu stopped=%d reason=%s\n",
-                           item_mode?"prove_item":"prove",quota,cp_last_stopped,v.reason?v.reason:"");
+                    printf("FAIL restore stop flag public=%s quota=%llu stopped=%d linked=%d reason=%s\n",
+                           item_mode?"prove_item":"prove",quota,cp_last_stopped,linked,shown?shown:"");
                 }
             }
         }
@@ -220515,46 +227951,59 @@ static int qa_test_certificate_enrichment(void) {
     };
     unsigned long long search=qa_search_limit, local=cp_budget;
     char configuration=cp_configuration;
-    int failed=0, checks=0;
+    int failed=0, checks=0, direct_certified[sizeof formula/sizeof *formula];
+    memset(direct_certified,0,sizeof direct_certified);
     qa_search_limit=0;cp_budget=CP_BUDGET;
+    /* L'arricchimento conserva la conclusione e i certificati già
+     * disponibili. Una prova diretta ora certificata non deve essere
+     * ricomposta soltanto per mantenere il vecchio nome del metodo. */
     for (int mode='A';mode<='D';mode++) {
         cp_configuration=(char)mode;
         for (size_t j=0;j<sizeof formula/sizeof *formula;j++) {
             Verdict v=prove(formula[j],'n',0,0);
-            int ok=v.outcome==PROVED;
-            if (mode!='A') {
-                const char *at=v.certificate,*why=NULL;
-                ok &= at && ck_check(&at,&why,checker_steps())==CK_ACCEPTED;
-                ok &= v.method && strstr(v.method,"composing methods");
-            }
+            int ok=v.outcome==PROVED && v.proof;
+            if (v.certificate) ok &= checker_answer(v.certificate)==CK_ACCEPTED;
+            if (mode=='A') direct_certified[j]=v.certificate!=NULL;
+            else ok &= v.certificate!=NULL;
             checks++;
-            if (!ok) { failed++;printf("FAIL certificate enrichment mode=%c case=%zu outcome=%d cert=%d reason=%s\n",
+            if (!ok) { failed++;printf("FAIL certificate preservation mode=%c case=%zu outcome=%d cert=%d reason=%s\n",
                 mode,j+1,(int)v.outcome,v.certificate!=NULL,v.reason?v.reason:""); }
         }
     }
     cp_configuration='B';cp_budget=1;
     for (size_t j=0;j<sizeof formula/sizeof *formula;j++) {
         Verdict v=prove(formula[j],'n',0,0);
+        int ok=v.outcome==PROVED && v.proof && (!direct_certified[j] || v.certificate);
+        if (v.certificate) ok &= checker_answer(v.certificate)==CK_ACCEPTED;
         checks++;
-        if (v.outcome!=PROVED || v.certificate || !v.proof) {
-            failed++;printf("FAIL a stopped local certification attempt discarded direct proof %zu\n",j+1);
+        if (!ok) {
+            failed++;printf("FAIL a limited local certification attempt discarded direct proof or certificate %zu\n",j+1);
         }
     }
 
     cp_configuration='A';qa_search_limit=100000000;cp_budget=qa_search_limit;
     Verdict initial=prove(formula[0],'n',0,0);
     unsigned long long direct_work=qa_last_used;
+    int initial_certified=initial.certificate!=NULL;
     checks++;
-    if (initial.outcome!=PROVED) { failed++;puts("FAIL direct measurement for certificate enrichment"); }
+    if (initial.outcome!=PROVED || !initial.proof ||
+        (initial.certificate && checker_answer(initial.certificate)!=CK_ACCEPTED)) {
+        failed++;puts("FAIL direct measurement for certificate preservation");
+    }
     cp_configuration='C';qa_search_limit=direct_work+1;cp_budget=qa_search_limit;
     Verdict limited=prove(formula[0],'n',0,0);
+    int kept=limited.outcome==PROVED && limited.proof && (!initial_certified || limited.certificate);
+    if (limited.certificate) kept &= checker_answer(limited.certificate)==CK_ACCEPTED;
     checks++;
-    if (limited.outcome!=PROVED || limited.certificate || !limited.proof || !qa_last_stopped) {
-        failed++;printf("FAIL common-budget certification stop lost direct conclusion: outcome=%d stopped=%d\n",
+    /* Il budget può bastare alla prova diretta con certificato. Se la
+     * ricerca ulteriore si arresta, non perde comunque ciò che era provato;
+     * l'esercizio effettivo del replay fermato è controllato sopra. */
+    if (!kept) {
+        failed++;printf("FAIL common-budget certification attempt lost direct conclusion or certificate: outcome=%d stopped=%d\n",
                         (int)limited.outcome,qa_last_stopped);
     }
     qa_search_limit=search;cp_budget=local;cp_configuration=configuration;
-    printf("Certificate enrichment regression: %d checks, %d failed.\n",checks,failed);
+    printf("Certificate preservation regression: %d checks, %d failed.\n",checks,failed);
     return failed;
 }
 
@@ -220698,6 +228147,372 @@ static int qa_test_transcendental_budget(void) {
     return failures?1:0;
 }
 /* --- Fine integrazione: qa_transcendental_budget_tests.h --- */
+/* Le potenze alternanti sono controllate dal percorso pubblico e dal
+ * certificato originale, comprese parita', origine e pesi razionali. */
+static int test_analysis_alternating_series(void){
+    const char *paths[]={"tests/analysis1/analysis_alternating_true.tex","tests/analysis1/analysis_alternating_false.tex","tests/analysis1/analysis_alternating_domain.tex"};
+    unsigned long long saved=qa_search_limit;qa_search_limit=1000000;engine_init();int passed=1,total=0;
+    for(int group=0;group<3;group++){
+        char *data=read_domain_file(paths[group]);if(!data){qa_search_limit=saved;return 1;}const char *at=data,*item,*end;
+        while(next_item(&at,&item,&end)){
+            Verdict v=prove_item(item,end);int good=group==2?v.outcome!=PROVED&&v.outcome!=SOLVED:v.outcome==(group?REFUTED:PROVED)&&v.certificate&&checker_answer(v.certificate)==CK_ACCEPTED;
+            if(!good)printf("alternating series item %d: outcome %d, %s\n",total+1,v.outcome,v.reason?v.reason:"");
+            passed=check_result(good,"alternating phases and rational weights preserve their original domain and independent criterion")&&passed;total++;
+        }free(data);
+    }
+    qa_search_limit=saved;passed=check_result(total==26,"all alternating-series public cases were read")&&passed;return passed?0:1;
+}
+
+/* I metodi semantici devono decidere gli enunciati pubblici, leggere le
+ * risposte e mantenere i casi di dominio non verificati fuori da PROVED. */
+static int test_analysis_semantic_methods(void){
+    static const char *const paths[]={"tests/analysis1/analysis_semantic_solved.tex","tests/analysis1/analysis_semantic_true.tex","tests/analysis1/analysis_semantic_false.tex","tests/analysis1/analysis_semantic_domain.tex"};
+    static const Outcome expected[]={SOLVED,PROVED,REFUTED,NOT_PROVED};
+    unsigned long long saved=qa_search_limit;qa_search_limit=1000000;engine_init();int passed=1,total=0;
+    for(int group=0;group<4;group++){
+        char *data=read_domain_file(paths[group]);if(!data){qa_search_limit=saved;return 1;}const char *at=data,*item,*end;
+        while(next_item(&at,&item,&end)){
+            Verdict v=prove_item(item,end);int good=group==3?v.outcome!=PROVED&&v.outcome!=SOLVED:v.outcome==expected[group]&&v.certificate&&checker_answer(v.certificate)==CK_ACCEPTED;
+            if(!good)printf("semantic analysis item %d: outcome %d, %s\n",total+1,v.outcome,v.reason?v.reason:"");
+            passed=check_result(good,"the semantic family has its expected certified result or preserves its domain obligation")&&passed;
+            if(group==0)passed=check_result(v.detail&&*v.detail,"a solved semantic family provides a read-back answer")&&passed;
+            total++;
+        }free(data);
+    }
+    /* Senza budget globale esplicito, un controesempio di fase deve poter
+     * terminare col budget gia' configurabile dei passi. Il suo arresto
+     * non puo' diventare una dimostrazione di esistenza o non esistenza. */
+    char *budget_data=read_domain_file(paths[1]);int budget_seen=0,budget_checked=0;
+    if(budget_data){
+        const char *at=budget_data,*item,*end;
+        while(next_item(&at,&item,&end))if(budget_seen++==6){
+            long long saved_steps=model_step_limit;qa_search_limit=0;model_step_limit=1;
+            Verdict v=prove_item(item,end);model_step_limit=saved_steps;qa_search_limit=1000000;
+            passed=check_result(v.outcome==NOT_PROVED||v.outcome==UNSUPPORTED,"an exhausted default phase budget remains inconclusive")&&passed;
+            budget_checked=1;break;
+        }
+        free(budget_data);
+    }
+    passed=check_result(budget_checked,"the phase budget regression read its public statement")&&passed;
+    qa_search_limit=saved;passed=check_result(total==28,"all semantic analysis public examples were read")&&passed;return passed?0:1;
+}
+
+/* Il confronto con un risultato proposto e' un tentativo: una risposta
+ * falsa o non riconosciuta dal certificato non e' una prova gia' emessa.
+ * I metodi successivi devono poter decidere la stessa sorgente senza
+ * ereditare passi smentiti da un semplice candidato scartato. */
+static int test_analysis_binomial_integral_candidates(void) {
+    const char *paths[]={"tests/analysis1/analysis_binomial_candidate_true.tex",
+        "tests/analysis1/analysis_binomial_candidate_false.tex","tests/analysis1/analysis_binomial_candidate_requests.tex"};
+    int passed=1,total=0;engine_init();
+    for(int group=0;group<3;group++) {
+        char *data=read_domain_file(paths[group]);if(!data)return 1;
+        const char *at=data,*item,*end;
+        while(next_item(&at,&item,&end)) {
+            Item input;
+            if(read_item(item,end,&input)){free(data);return 1;}
+            char *source=malloc(strlen(input.formula)+1);if(!source){free(data);return 1;}strcpy(source,input.formula);
+            int before=unjustified_steps;Verdict v=prove_item(item,end);
+            int good=group==1?v.outcome==REFUTED:
+                v.outcome==(group==2?SOLVED:PROVED)&&v.certificate&&checker_answer(v.certificate)==CK_ACCEPTED;
+            if(group==1)good=good&&(v.certificate?checker_answer(v.certificate)==CK_ACCEPTED:v.detail&&v.detail[0]);
+            if(!good)printf("binomial candidate %d: outcome %d, %s\n",total+1,v.outcome,v.reason?v.reason:"");
+            passed=check_result(good,"the original integral retains its checked value or its explicit refutation")&&passed;
+            passed=check_result(unjustified_steps==before,"a discarded proposed integral value is not a rejected published proof")&&passed;
+            if(group==2&&v.outcome==SOLVED&&v.detail&&v.certificate) {
+                size_t bytes=strlen(v.certificate)+128;char *certificate=malloc(bytes),*changed=malloc(bytes);
+                size_t length=strlen(source)+strlen(v.detail)+8;char *equation=malloc(length);
+                if(!certificate||!changed||!equation){free(certificate);free(changed);free(equation);free(source);free(data);return 1;}
+                strcpy(certificate,v.certificate);snprintf(equation,length,"%s = %s",source,v.detail);
+                passed=check_result(strstr(certificate,"certificate binomial-unit-integral\n")!=NULL,
+                    "the unclaimed binomial integral uses its independent root-pair certificate")&&passed;
+                passed=check_result(alter_calculus(certificate,2,changed,bytes)&&checker_answer(changed)!=CK_ACCEPTED,
+                    "a changed binomial integral answer is independently rejected")&&passed;
+                passed=check_result(transcendental_replaced(changed,bytes,certificate,"\nupper 1\n","\nupper 2\n")&&checker_answer(changed)!=CK_ACCEPTED,
+                    "a changed binomial integral domain is independently rejected")&&passed;
+                before=unjustified_steps;Verdict back=prove(equation,'n',0,0);
+                passed=check_result(back.outcome==PROVED&&back.certificate&&checker_answer(back.certificate)==CK_ACCEPTED,
+                    "the emitted exact integral answer is a reusable checked equality")&&passed;
+                passed=check_result(unjustified_steps==before,"integral answer readback records no unjustified step")&&passed;
+                free(certificate);free(changed);free(equation);
+            }
+            free(source);total++;
+        }
+        free(data);
+    }
+    passed=check_result(total==13,"all binomial candidate contract cases were read")&&passed;
+    return passed?0:1;
+}
+
+/* I resti degli integrali e i modelli delle ricorrenze devono essere
+ * verificati sul testo pubblico, comprese trasformazioni e dati iniziali. */
+static int test_analysis_integral_recurrence(void){
+    const char *paths[]={"tests/analysis1/analysis_integral_recurrence_true.tex","tests/analysis1/analysis_integral_recurrence_false.tex","tests/analysis1/analysis_integral_recurrence_domain.tex"};
+    int passed=1,total=0;engine_init();
+    for(int group=0;group<3;group++){
+        char *data=read_domain_file(paths[group]);if(!data)return 1;const char *at=data,*item,*end;
+        while(next_item(&at,&item,&end)){
+            Verdict v=prove_item(item,end);int good=group==2?v.outcome!=PROVED&&v.outcome!=SOLVED:v.outcome==(group?REFUTED:PROVED)&&v.certificate&&checker_answer(v.certificate)==CK_ACCEPTED;
+            if(!good)printf("integral/recurrence item %d: outcome %d, %s\n",total+1,v.outcome,v.reason?v.reason:"");
+            passed=check_result(good,"the composed integral or recurrence preserves its source and domain")&&passed;
+            if(v.certificate&&group<2){
+                size_t bytes=strlen(v.certificate)+64;char *changed=malloc(bytes),*original=malloc(bytes);
+                if(!changed||!original){free(changed);free(original);free(data);return 1;}strcpy(original,v.certificate);
+                const char *from=strstr(original," true\n")?" true\n":" false\n",*to=from[1]=='t'?" false\n":" true\n";
+                passed=check_result(transcendental_replaced(changed,bytes,original,from,to)&&checker_answer(changed)!=CK_ACCEPTED,"a reversed theorem conclusion is rejected")&&passed;
+                if(strstr(original,"certificate recurrence-limit-family\n")){
+                    from=strstr(original,"since 0\n")?"since 0\n":"since 1\n";to=from[6]=='0'?"since 1\n":"since 0\n";
+                    passed=check_result(transcendental_replaced(changed,bytes,original,from,to)&&checker_answer(changed)!=CK_ACCEPTED,"a changed recurrence starting index is safely rejected")&&passed;
+                }
+                free(changed);free(original);
+            }
+            total++;
+        }free(data);
+    }
+    passed=check_result(total==28,"all public integral and recurrence examples were read")&&passed;
+    return passed?0:1;
+}
+
+/* Le famiglie nuove devono passare il percorso pubblico, conservare il
+ * dominio originale e produrre certificati che rifiutano mutazioni. */
+static int test_analysis_composed_remainders(void) {
+    static const char *const paths[]={"tests/analysis1/analysis_composed_true.tex","tests/analysis1/analysis_composed_false.tex","tests/analysis1/analysis_composed_domain.tex"};
+    int passed=1,total=0;engine_init();
+    for(int group=0;group<3;group++){
+        char *data=read_domain_file(paths[group]);const char *at=data,*item,*end;
+        if(!data)return check_result(0,"composed analysis fixture exists")?0:1;
+        while(next_item(&at,&item,&end)){
+            Verdict v=prove_item(item,end);int good;
+            if(group<2)good=v.outcome==(group?REFUTED:PROVED)&&v.certificate&&checker_answer(v.certificate)==CK_ACCEPTED;
+            else good=v.outcome!=PROVED&&v.outcome!=SOLVED;
+            if(!good)printf("composed analysis item %d: outcome %d, %s\n",total+1,v.outcome,v.reason?v.reason:"");
+            passed=check_result(good,"composed analysis has its expected certified result or retains its domain obligation")&&passed;
+            if(group<2&&v.certificate){
+                char *copy=malloc(strlen(v.certificate)+1);if(!copy){free(data);return 1;}strcpy(copy,v.certificate);
+                for(int mutation=0;mutation<3;mutation++){
+                    static char changed[2*CERTIFICATE_BYTES];
+                    if(!strstr(copy,"certificate limit\n"))break;
+                    passed=check_result(alter_limit(copy,mutation,changed,sizeof changed)&&checker_answer(changed)!=CK_ACCEPTED,
+                        "a changed result, truth, or side is not independently accepted")&&passed;
+                }
+                free(copy);
+            }
+            total++;
+        }
+        free(data);
+    }
+    passed=check_result(total==24,"all compositional remainder and domain examples were checked")&&passed;
+    return passed?0:1;
+}
+
+/* I casi di confine diventano dimostrazioni positive solo dopo aver
+ * verificato ogni argomento intero dall'indice dichiarato in poi. */
+static int test_series_combinatorial_domains(void) {
+    char *data=read_domain_file("tests/analysis1/series_combinatorial_domains.tex");
+    if (!data) return 1;
+    const char *at=data,*item,*end;
+    int count=0,passed=1;
+    engine_init();
+    while (next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int valid=count<6?(v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED) && !v.certificate:
+            v.outcome==PROVED && v.certificate && checker_answer(v.certificate)==CK_ACCEPTED;
+        passed=check_result(valid,"every factorial and binomial is defined before certifying a series")&&passed;
+        count++;
+    }
+    free(data);
+    passed=check_result(count==10 && !unjustified_steps,"all original combinatorial domain checks are consistent")&&passed;
+    return passed?0:1;
+}
+
+/* Per gli indici a base zero e uno il limite corretto richiede una
+ * certificazione completa. Le mappe di periodo due sono un controllo
+ * negativo del bordo stretto. Una condizione fuori dal dominio positivo
+ * non può ricevere la prova logaritmica. */
+static int test_positive_recurrences(void) {
+    const int truth[]={1,1,0,1,0,0,-1,-1,-1,1};
+    char *data=read_domain_file("tests/analysis1/positive_recurrences.tex");
+    const char *at=data,*item,*end;
+    size_t i=0;
+    int passed=1;
+    engine_init();
+    while (data && next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int named=v.certificate && strstr(v.certificate,"certificate positive-recurrence\n")==v.certificate;
+        int valid=i<sizeof truth/sizeof *truth && (truth[i]>=0?
+            named && checker_answer(v.certificate)==CK_ACCEPTED && v.outcome==(truth[i]?PROVED:REFUTED):
+            !named && (i==6?v.outcome==REFUTED:i==7?v.outcome!=PROVED:v.outcome==PROVED));
+        if (!valid) {printf("positive recurrence %zu: ",i+1);verdict_print(stdout,&v);putchar('\n');}
+        passed=check_result(valid,"the recurrence limit uses the correctly scoped fixed point argument")&&passed;
+        i++;
+    }
+    free(data);
+    return !(passed && i==sizeof truth/sizeof *truth && !unjustified_steps);
+}
+
+/* La partizione in semirette deve restituire la soglia e il verso
+ * esatti. Gli ultimi quattro problemi hanno una base o un esponente
+ * fuori dalle ipotesi e non possono ricevere questa prova. */
+static int test_parameter_comparison_series(void) {
+    const char *answers[]={"a > 1","a > 1","a \\le 1","a > 0","a > \\frac{5}{2}","a > 0","a < -3","a \\le \\frac{1}{2}"};
+    char *data=read_domain_file("tests/analysis1/parameter_comparison_series.tex");
+    const char *at=data,*item,*end;
+    size_t i=0;
+    int passed=1;
+    engine_init();
+    while (data && next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int valid=i<sizeof answers/sizeof *answers ?
+            v.outcome==SOLVED && v.detail && !strcmp(v.detail,answers[i]) && v.certificate &&
+            strstr(v.certificate,"certificate power-series-domain\n")==v.certificate &&
+            checker_answer(v.certificate)==CK_ACCEPTED :
+            !v.certificate || strstr(v.certificate,"certificate power-series-domain\n")==NULL;
+        if (!valid) {printf("parameter comparison series %zu: ",i+1);verdict_print(stdout,&v);putchar('\n');}
+        passed=check_result(valid,"a parameter-series half-line preserves the source and its boundary")&&passed;
+        i++;
+    }
+    free(data);
+    return !(passed && i==12 && !unjustified_steps);
+}
+
+/* Si controlla anche il contratto del chiamante sul LaTeX restituito dal
+ * lettore pubblico: i comandi di presentazione e gli spazi fra parti
+ * appartengono alla sorgente. Le richieste nude attestano la risposta intera. */
+static int test_series_public_binding(void) {
+    char *data=read_domain_file("tests/analysis1/series_bound_examples.tex");
+    if (!data) return 1;
+    const char *at=data,*item,*end;
+    int number=0,passed=1;
+    engine_init();
+    while (next_item(&at,&item,&end)) {
+        Item input;
+        if (read_item(item,end,&input)) { free(data);return 1; }
+        size_t length=strlen(input.formula)+1;
+        char *source=malloc(length);
+        if (!source) { free(data);return 1; }
+        memcpy(source,input.formula,length);
+        Verdict v=prove_item(item,end);
+        Outcome outcome=number==1||number==2?REFUTED:number==3||number==4?SOLVED:PROVED;
+        const char *result=outcome==SOLVED?v.detail:outcome==PROVED?"true":"false";
+        CkExpected expected={source,result};
+        const char *certificate=v.certificate,*why=NULL;
+        int valid=v.outcome==outcome && result && certificate &&
+            strstr(certificate,number<3?"certificate series-conjunction\nversion 1\n":"certificate series-criterion\nversion 2\n")==certificate &&
+            ck_check_request(&certificate,&why,0,&expected)==CK_ACCEPTED;
+        if (!valid) printf("series source item %d: %s\n",number+1,why?why:v.reason?v.reason:"missing certificate");
+        passed=check_result(valid,"a public series result certifies the exact caller source and answer")&&passed;
+        free(source);number++;
+    }
+    free(data);
+    passed=check_result(number==8 && !unjustified_steps,"all source-bound series examples have consistent certificates")&&passed;
+    return passed?0:1;
+}
+
+/* 13.8e. Il problema e la risposta vengono forniti dal chiamante al
+ * checker. I tre domini non ammessi devono restare aperti e senza
+ * certificato, anche quando l'espressione semplificata sembra costante. */
+static int test_parameter_improper_powers(void) {
+    const Outcome results[]={PROVED,REFUTED,PROVED,PROVED,PROVED,PROVED,PROVED,REFUTED,
+                             PROVED,PROVED,PROVED,PROVED,REFUTED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,
+                             PROVED,PROVED,REFUTED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,SOLVED};
+    const char *sets[]={"p > -1 \\land p < 1","p \\le -1 \\lor p \\ge 1","a > \\frac{1}{2}","a = a","s \\ne s","s = s"};
+    size_t set=0;
+    char *data=read_domain_file("tests/analysis1/parameter_improper_powers.tex");
+    if (!data) return 1;
+    const char *at=data,*item,*end;
+    size_t i=0;
+    int passed=1;
+    engine_init();
+    while (next_item(&at,&item,&end)) {
+        Item input;
+        if (i>=sizeof results/sizeof *results || read_item(item,end,&input)) {free(data);return 1;}
+        char *source=malloc(strlen(input.formula)+1);
+        if (!source) {free(data);return 1;}
+        strcpy(source,input.formula);
+        Verdict v=prove_item(item,end);
+        const char *cert=v.certificate,*why=NULL;
+        int valid=v.outcome==results[i];
+        if (results[i]==UNSUPPORTED) valid=valid && !cert;
+        else {
+            const char *result=results[i]==SOLVED?sets[set++]:results[i]==PROVED?"true":"false";
+            if (results[i]==SOLVED) valid=valid && v.detail && !strcmp(v.detail,result);
+            else valid=valid && !v.variable;
+            if (i==18) valid=valid && v.detail && !strcmp(v.detail,"p = -1");
+            CkExpected expected={source,result};
+            valid=valid && cert && strstr(cert,"certificate integral-power-test\n")==cert &&
+                ck_check_request(&cert,&why,0,&expected)==CK_ACCEPTED;
+        }
+        if (!valid) printf("FAIL: improper parameter integral %zu: %s\n",i+1,why?why:v.reason?v.reason:"unexpected verdict");
+        passed=valid && passed;
+        free(source);i++;
+    }
+    free(data);
+    return !(passed && i==sizeof results/sizeof *results && !unjustified_steps);
+}
+
+/* 13.8f. Il valore scritto si controlla anche con un denominatore
+ * irrazionale ai punti interni. I poli veri non sono valori principali. */
+static int test_exact_improper_powers(void) {
+    const Outcome results[]={PROVED,SOLVED,REFUTED,PROVED,REFUTED,PROVED,SOLVED,PROVED,SOLVED,PROVED,PROVED,PROVED,
+                              NOT_PROVED,NOT_PROVED,REFUTED,PROVED,SOLVED,REFUTED,PROVED,REFUTED};
+    const char *values[]={"2","-3","-\\frac{9}{2}","0"};
+    char *data=read_domain_file("tests/analysis1/exact_improper_powers.tex");
+    if (!data) return 1;
+    const char *at=data,*item,*end;
+    int passed=1;size_t i=0,solved=0;
+    engine_init();
+    while (next_item(&at,&item,&end)) {
+        Item input;
+        if (i>=sizeof results/sizeof *results || read_item(item,end,&input)) {free(data);return 1;}
+        char *source=malloc(strlen(input.formula)+1);
+        if (!source) {free(data);return 1;}
+        strcpy(source,input.formula);
+        Verdict v=prove_item(item,end);
+        const char *cert=v.certificate,*why=NULL;
+        int okay=v.outcome==results[i];
+        if (results[i]==NOT_PROVED) okay=(okay || v.outcome==UNSUPPORTED) && !cert;
+        else if (i==9) okay=okay && cert && checker_answer(cert)==CK_ACCEPTED;
+        else {
+            const char *result=results[i]==SOLVED?values[solved++]:results[i]==PROVED?"true":"false";
+            if (results[i]==SOLVED) okay=okay && v.detail && !strcmp(v.detail,result);
+            CkExpected expected={source,result};
+            okay=okay && cert && strstr(cert,"certificate power-integral\n")==cert && ck_check_request(&cert,&why,0,&expected)==CK_ACCEPTED;
+        }
+        if (!okay) printf("FAIL: exact power integral %zu: %s\n",i+1,why?why:"unexpected verdict");
+        free(source);passed=okay && passed;i++;
+    }
+    free(data);
+    return !(passed && i==sizeof results/sizeof *results && !unjustified_steps);
+}
+
+/* Le radici e le potenze razionali hanno lo stesso criterio, senza
+ * trasformare il termine prima di serializzare il certificato. */
+static int test_analysis_series_certificates(void) {
+    static const char *const formulas[]={
+        "\\sum_{n=1}^{\\infty}\\sin n/\\sqrt n\\in\\mathbb{R}",
+        "\\sum_{n=1}^{\\infty}\\sin n/n^{1/2}\\in\\mathbb{R}",
+        "\\sum_{k=1}^{\\infty}\\cos(3k/7+2/5)/\\sqrt[3]{k}\\in\\mathbb{R}",
+        "\\sum_{n=3}^{\\infty}1/(n\\ln n(\\ln\\ln n)^2)\\in\\mathbb{R}",
+        "\\sum_{n=1}^{\\infty}|\\sin n|/n=+\\infty",
+        "\\sum_{n=1}^{\\infty}n^3\\sin(2\\pi n)=0"};
+    int passed=1;engine_init();
+    for(size_t j=0;j<sizeof formulas/sizeof *formulas;j++){
+        Verdict v=prove(formulas[j],'n',0,0);
+        passed=check_result(v.outcome==PROVED&&v.certificate&&strstr(v.certificate,"certificate series-criterion\n")&&checker_answer(v.certificate)==CK_ACCEPTED,
+            "a logarithmic or Dirichlet series has an independent source-bound certificate")&&passed;
+        if(v.certificate){
+            size_t length=strlen(v.certificate);char *changed=malloc(length+2);
+            if(!changed)return 1;
+            const char *truth=strstr(v.certificate," true\n");
+            if(truth){size_t head=(size_t)(truth-v.certificate);memcpy(changed,v.certificate,head);memcpy(changed+head," false\n",7);strcpy(changed+head+7,truth+6);
+                passed=check_result(checker_answer(changed)!=CK_ACCEPTED,"a series conclusion with reversed truth is rejected")&&passed;}
+            else passed=check_result(0,"the series certificate declares its truth")&&passed;
+            free(changed);
+        }
+    }
+    return passed?0:1;
+}
+
 static int test_qa_series(void) { engine_init(); return qa_test_series_families() ? 1 : 0; }
 static int test_qa_recurrences(void) { engine_init(); return qa_test_recurrences() ? 1 : 0; }
 static int test_qa_calculus(void) { engine_init(); return qa_test_calculus_families() ? 1 : 0; }
@@ -220758,9 +228573,341 @@ static int test_qa_budget_unit(void) {
 }
 #endif
 
+#ifdef CHECKER_ALONE
+/* Un errore di segno, scala, nucleo o dominio impedisce l'accettazione. */
+static int test_special_integral_witnesses(void) {
+    const struct { const char *f, *g; int valid; } cases[] = {
+        {"(/ (exp x) x)", "(ei x)", 1}, {"(/ (exp x) x)", "(ei (* 2 x))", 0},
+        {"(/ 1 (ln x))", "(li x)", 1}, {"(/ 1 (ln x))", "(* 2 (li x))", 0},
+        {"(sin (^ x 2))", "(fresnel-sin x)", 1}, {"(sin (^ x 2))", "(fresnel-cos x)", 0},
+        {"(cos (^ x 2))", "(fresnel-cos x)", 1}, {"0", "(li 1)", 0}, {"0", "(ei 0)", 0}
+    };
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        char cert[512];
+        snprintf(cert,sizeof cert,"certificate antiderivative\nvariable x\nintegrand %s\nprimitive %s\nend\n",cases[i].f,cases[i].g);
+        const char *at=cert, *why=NULL;
+        if ((ck_check(&at,&why,1000000)==CK_ACCEPTED)!=cases[i].valid) {
+            fprintf(stderr,"Special primitive witness %zu: %s\n",i+1,why?why:"accepted");return 1;
+        }
+    }
+    return 0;
+}
+
+/* 25.394. Il checker riceve sorgente, fase, scala ed estremi alterati
+ * separatamente. Una quota insufficiente non convalida il certificato. */
+static int test_sine_integral_witnesses(void) {
+    static const struct {const char *integrand,*phase,*scale,*lower,*upper,*value;int accept;} cases[]={
+        {"(/ (sin x) x)","x","1","0","positive-infinity","(/ (pi) 2)",1},
+        {"(/ (sin x) x)","x","1","(neg 1)","1","(* 2 (si 1))",1},
+        {"(/ (sin x) x)","x","1","1","0","(si 1)",0},
+        {"(/ (sin x) x)","x","2","0","1","(* 2 (si 1))",0},
+        {"(/ (sin x) x)","(^ x 2)","1","0","1","(si 1)",0},
+        {"(/ (sin x) (- x 1))","x","1","0","2","(si 2)",0},
+        {"(/ (sin x) x)","x","1","0","positive-infinity","(pi)",0},
+        {"(/ (sin x) x)","x","1","0","1","(+ (si 1) (* 0 (/ 0 0)))",0},
+        {"(* (/ (sin x) x) (^ (/ 1 (- x x)) 0))","x","1","0","1","(si 1)",0},
+        {"(/ (sin x) x)","x","1","0","1","(+ (si 1) y)",0},
+    };
+    char cert[1024];
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        snprintf(cert,sizeof cert,"certificate sine-integral\nvariable x\nintegrand %s\nphase %s\nscale %s\nlower %s\nupper %s\nvalue %s\nend\n",
+                 cases[i].integrand,cases[i].phase,cases[i].scale,cases[i].lower,cases[i].upper,cases[i].value);
+        const char *cursor=cert,*why=NULL;
+        CkAnswer result=ck_check(&cursor,&why,1000000);
+        if ((result==CK_ACCEPTED)!=cases[i].accept) {
+            fprintf(stderr,"Sine integral witness %zu: %s\n",i+1,why);return 1;
+        }
+        if (cases[i].accept) {
+            cursor=cert;
+            if (ck_check(&cursor,&why,1)!=CK_UNSUPPORTED) return 1;
+        }
+    }
+    const char *false_claim="certificate sine-integral\nvariable x\nintegrand (/ (sin x) x)\nphase x\nscale 1\nlower 0\nupper 1\ndifferent (si 1)\nend\n";
+    const char *why=NULL;
+    if (ck_check(&false_claim,&why,1000000)!=CK_REJECTED) return 1;
+    return 0;
+}
+
+/* Variante della sorgente, del grado o dei parametri, con invariata la
+ * lunghezza del testo codificato. Ogni modifica cambia la matematica. */
+static int test_analytic_family_witnesses(void) {
+    const char *const source_edits[]={"7879","283729","282d203120","28726f6f74203420"};
+    const char *const answer_edits[]={"656c6c2d31","372d31","7b357d7b347d","7b367d7b357d"};
+    char *data=read_domain_file("analytic_family_witnesses");
+    if (!data) return 1;
+    const char *cursor=data,*why=NULL;
+    int seen=0,passed=1;
+    while (*cursor && seen<4) {
+        while (isspace((unsigned char)*cursor)) cursor++;
+        if (!*cursor) break;
+        const char *start=cursor;
+        if (ck_check(&cursor,&why,10000000)!=CK_ACCEPTED || cursor<=start) {passed=0;break;}
+        size_t length=(size_t)(cursor-start);
+        char *bad=malloc(length+1);
+        if (!bad) {passed=0;break;}
+        for (int j=0;j<2;j++) {
+            memcpy(bad,start,length);bad[length]=0;
+            char *answer=strstr(bad,"\nanswer ");
+            char *edit=NULL;
+            if (j) {
+                if (answer) edit=strstr(answer,answer_edits[seen]);
+                if (edit) { edit+=seen==1?1:seen<2?strlen(answer_edits[seen])-1:3; *edit='9'; }
+            } else if (seen<2) {
+                edit=strstr(bad,source_edits[seen]);
+                if (edit && answer && edit<answer) edit[seen?3:1]='7'; else edit=NULL;
+                if (edit && seen==1) edit[3]='8';
+            } else {
+                edit=strstr(bad,seen==2?"(^ x 4)":"(root 4");
+                if (edit) edit[seen==2?5:6]=seen==2?'6':'2';
+            }
+            const char *at=bad;
+            if (!edit || ck_check(&at,&why,10000000)==CK_ACCEPTED) {
+                fprintf(stderr,"Analytic family witness %d alteration %d was not rejected\n",seen+1,j+1);passed=0;
+            }
+        }
+        free(bad);const char *at=start;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) passed=0;
+        seen++;
+    }
+    free(data);return !(passed && seen==4);
+}
+
+/* Una coordinata cambiata, un dominio diverso, un generatore errato o
+ * una quota insufficiente non possono certificare l'insieme completo. */
+static int test_plane_family_witnesses(void) {
+    char *data=read_domain_file("integer_and_real_plane_witnesses");
+    if (!data) return 1;
+    const char *at=data,*why=NULL;
+    int seen=0,passed=1;
+    while (*at) {
+        while (isspace((unsigned char)*at)) at++;
+        if (!*at) break;
+        const char *start=at;
+        if (ck_check(&at,&why,50000000)!=CK_ACCEPTED || at<=start) { passed=0;break; }
+        size_t length=(size_t)(at-start);
+        char *bad=malloc(length+1);
+        if (!bad) {passed=0;break;}
+        for (int j=0;j<3;j++) {
+            memcpy(bad,start,length);bad[length]=0;
+            char *edit=NULL;
+            if (!j) {
+                char *body=strstr(bad,"\nanswer ");edit=body?strchr(body+8,' '):NULL;
+                if (edit) { edit++;*edit='0'; }
+            } else if (j==1) {
+                edit=strstr(bad,seen==1?"62627b527d":"62627b5a7d");
+                if (edit) edit[7]=seen==1?'a':'2';
+            } else {
+                edit=strstr(bad,seen==0?"mode lattice 0":seen==1?"mode graph 1":"entry 3 1 0 1");
+                if (edit) {char *digit=strpbrk(edit,"0123456789");if (digit) *digit='9';}
+            }
+            const char *cursor=bad;
+            if (!edit || ck_check(&cursor,&why,50000000)==CK_ACCEPTED) {fprintf(stderr,"Plane witness %d alteration %d failed\n",seen,j);passed=0;}
+        }
+        free(bad);const char *cursor=start;
+        if (ck_check(&cursor,&why,1)==CK_ACCEPTED) passed=0;
+        seen++;
+    }
+    free(data);return !(passed && seen==3);
+}
+
+/* 25.393. Si alterano il numero di regioni, la molteplicità e la
+ * soluzione consegnata. Una quota troppo piccola lascia il controllo aperto. */
+static int test_algebraic_root_witnesses(void) {
+    const char *why=NULL;
+    char *data=read_domain_file("algebraic_root_witnesses.cert");
+    if (!data) { fprintf(stderr,"Missing algebraic witness data\n"); return 1; }
+    const char *at=data;
+    int count=0,failed=0;
+    while (*at) {
+        while (isspace((unsigned char)*at)) at++;
+        if (!*at) break;
+        const char *begin=at;
+        if (ck_check(&at,&why,50000000)!=CK_ACCEPTED || at<=begin) {fprintf(stderr,"Original algebraic witness %d failed: %s\n",count,why?why:"certificate boundary");failed=1;break;}
+        size_t length=(size_t)(at-begin);
+        char *bad=malloc(length+1);
+        if (!bad) {failed=1;break;}
+        for (int j=0;j<3;j++) {
+            memcpy(bad,begin,length);bad[length]=0;
+            char *edit=NULL;
+            if (j==0) {edit=strstr(bad,"\nroots ");if(edit) edit+=7;}
+            if (j==1) {edit=strstr(bad,"\nroot 0 ");if(edit) edit=strchr(edit+1,'\n')-1;}
+            if (j==2) {
+                if (count==2) {
+                    char *answer=strstr(bad,"\nanswer-bytes ");
+                    if (answer) edit=strstr(answer,"789");
+                } else {
+                    char *answer=strstr(bad,"\nanswer ");
+                    char *digits=answer?strchr(answer+8,' '):NULL;
+                    if (digits) edit=digits+1;
+                }
+            }
+            if (!edit) {fprintf(stderr,"Missing mutation %d in algebraic witness %d\n",j,count);failed=1;continue;}
+            *edit=j==0?'0':j==1?'9':*edit=='7'?'6':'0';
+            const char *cursor=bad;
+            if (ck_check(&cursor,&why,50000000)==CK_ACCEPTED) {fprintf(stderr,"Accepted alteration %d in algebraic witness %d\n",j,count);failed=1;}
+        }
+        free(bad);
+        const char *cursor=begin;
+        if (ck_check(&cursor,&why,1)==CK_ACCEPTED) failed=1;
+        count++;
+    }
+    free(data);
+    return failed || count!=3;
+}
+
+/* 25.392. Prove costruite senza il produttore: radici mancanti,
+ * segni, campioni, domini e valori stampati alterati non sono accettati. */
+static int test_polynomial_real_cells_certificates(void) {
+    char *data=read_domain_file("tests/checker/polynomial_real_cells_certificates.tex"),*at=data;int count=0,failed=0;
+    if(!data)return 1;
+    while((at=strstr(at,"% CASE: "))!=NULL) {
+        char *header=at+8,*start=strchr(header,'\n');if(!start){failed=1;break;}int expected=*header=='1';*start++=0;
+        char *next=strstr(start,"% CASE: ");char saved=next?*next:0;if(next)*next=0;
+        const char *check=start,*why=NULL;CkAnswer answer=ck_check(&check,&why,10000000);
+        while(isspace((unsigned char)*check))check++;
+        if(expected?(answer!=CK_ACCEPTED||*check):(answer==CK_ACCEPTED&&!*check)){
+            fprintf(stderr,"polynomial cell fixture %s: %s (%s)\n",header+2,answer_name(answer),why?why:"");failed=1;
+        }
+        if(expected){check=start;if(ck_check(&check,&why,1)==CK_ACCEPTED){fprintf(stderr,"an unfinished cell proof passed its tiny budget\n");failed=1;}}
+        count++;if(!next)break;*next=saved;at=next;
+    }
+    free(data);if(count!=39){fprintf(stderr,"polynomial cell certificate fixture count mismatch\n");failed=1;}return failed;
+}
+
+/* 25.390. Domini, predecessori e tesi dei teoremi restano verificati. */
+static int test_real_analysis_certificates(void) {
+    const char *source="\\forall s\\in\\mathbb{R}^{\\mathbb{N}}\\ (\\operatorname{Cauchy}(s)\\implies\\operatorname{Bounded}(s))";
+    const char *steps="steps 3\nstep 0 6 115 -1 -1 -1 -1 0 0 -1 -1 -1 -1 -1\nstep 2 7 115 -1 -1 -1 -1 0 0 -1 -1 -1 -1 -1\nstep 3 1 115 -1 -1 -1 -1 0 1 -1 -1 -1 -1 -1\ngoals 1 2\nend\n";
+    size_t size=strlen(source)+strlen(steps)+128;
+    char *text=malloc(size),*copy=malloc(size);
+    if(!text||!copy) { free(text); free(copy); return 1; }
+    snprintf(text,size,"certificate real-analysis\nversion 1\nsource-bytes %zu\n%s\n%s",strlen(source),source,steps);
+    const char *at=text,*why=NULL; int failed=0;
+    if(ck_check(&at,&why,10000000)!=CK_ACCEPTED||*at) { fprintf(stderr,"valid completeness chain rejected: %s\n",why?why:""); failed=1; }
+    const char *find[]={"mathbb{R}","step 2 7"," 0 0 -1 -1 -1 -1 -1\nstep 3","goals 1 2"};
+    for(int i=0;i<4;i++) {
+        strcpy(copy,text); char *where=strstr(copy,find[i]);
+        if(!where) { failed=1; continue; }
+        if(i==0) where[7]='Q';
+        else if(i==1) where[5]='3';
+        else if(i==2) where[3]='9';
+        else where[8]='0';
+        at=copy;
+        if(ck_check(&at,&why,10000000)==CK_ACCEPTED) { fprintf(stderr,"altered real-analysis certificate %d accepted\n",i); failed=1; }
+    }
+    at=text;
+    if(ck_check(&at,&why,1)!=CK_UNSUPPORTED) { fprintf(stderr,"checker budget is not reported as unknown\n"); failed=1; }
+    free(copy); free(text); return failed;
+}
+#endif
+
+#ifdef CHECKER_ALONE
+/* 25.391. Il campo e' soltanto un testimone: sorgente, indice, ramo,
+ * numero di radici e risposta vengono ricontrollati indipendentemente. */
+static int test_radical_field_certificates(void) {
+    static const char *valid=
+    "certificate radical-field\n"
+    "version 1\n"
+    "source-bytes 27\n"
+    "\\sqrt[3]{2}\\notin\\mathbb{Q}\n"
+    "polynomial generator 3\n"
+    "entry -2 1 0 1\n"
+    "entry 0 1 0 1\n"
+    "entry 0 1 0 1\n"
+    "entry 1 1 0 1\n"
+    "embedding interval\n"
+    "entry 1 1 0 1\n"
+    "entry 2 1 0 1\n"
+    "roots 1\n"
+    "value function\n"
+    "polynomial numerator 1\n"
+    "entry 0 1 0 1\n"
+    "entry 1 1 0 1\n"
+    "polynomial denominator 0\n"
+    "entry 1 1 0 1\n"
+    "value function\n"
+    "polynomial numerator 1\n"
+    "entry 0 1 0 1\n"
+    "entry 1 1 0 1\n"
+    "polynomial denominator 0\n"
+    "entry 1 1 0 1\n"
+    "result true\n"
+    "answer-bytes 124\n"
+    "\\substack{\\alpha_{1}=\\operatorname{Root}_{(1,2)}((-2)+(0)x^{1}+(0)x^{2}+(1)x^{3})}\\quad\\frac{((0)+(1)\\alpha_{1}^{1})}{((1))}\n"
+    "end\n";
+    const char *at=valid,*why=NULL;int failed=0;
+    if(ck_check(&at,&why,10000000)!=CK_ACCEPTED||*at){fprintf(stderr,"valid radical-field rejected: %s\n",why?why:"");return 1;}
+    static const char *const requests[][2]={
+        {"\\sqrt[3]{2}\\notin\\mathbb{Q}","true"},
+        {"\\sqrt[3]{2}\\notin\\mathbb{Q}","false"},
+        {"\\sqrt[3]{3}\\notin\\mathbb{Q}","true"}
+    };
+    for (size_t i=0;i<sizeof requests/sizeof *requests;i++) {
+        CkExpected expected={requests[i][0],requests[i][1]};
+        at=valid;
+        if ((ck_check_request(&at,&why,10000000,&expected)==CK_ACCEPTED)!=(i==0)) failed=1;
+    }
+    const char *order="certificate rational-order\nsource-bytes 3\n2<1\nresult false\nend\n";
+    CkExpected matched={"2<1","false"},altered={"3<1","false"},wrong={"2<1","true"};
+    at=order;if (ck_check_request(&at,&why,1000000,&matched)!=CK_ACCEPTED) failed=1;
+    at=order;if (ck_check_request(&at,&why,1000000,&altered)!=CK_REJECTED) failed=1;
+    at=order;if (ck_check_request(&at,&why,1000000,&wrong)!=CK_REJECTED) failed=1;
+    const char *find[]={"entry -2 1 0 1","entry 2 1 0 1\nroots","roots 1","result true","sqrt[3]","mathbb{Q}"};
+    for(size_t i=0;i<sizeof find/sizeof *find;i++) {
+        char *copy=malloc(strlen(valid)+1);if(!copy)return 1;strcpy(copy,valid);
+        char *where=strstr(copy,find[i]);if(!where){free(copy);return 1;}
+        if(i==0)where[7]='3';
+        else if(i==1)where[6]='1';
+        else if(i==2)where[6]='2';
+        else if(i==3)where[7]='x';
+        else if(i==4)where[5]='2';
+        else where[7]='R';
+        at=copy;if(ck_check(&at,&why,10000000)==CK_ACCEPTED){fprintf(stderr,"altered radical-field %zu accepted\n",i);failed=1;}
+        free(copy);
+    }
+    const char *body=strstr(valid,"polynomial generator");
+    const char *bad_source="\\operatorname{value}_{\\mathbb{Q}}(\\sqrt[3]{2})\\in\\mathbb{R}";
+    size_t room=strlen(valid)+strlen(bad_source)+128;char *copy=malloc(room);if(!copy)return 1;
+    snprintf(copy,room,"certificate radical-field\nversion 1\nsource-bytes %zu\n%s\n%s",strlen(bad_source),bad_source,body);
+    at=copy;if(ck_check(&at,&why,10000000)==CK_ACCEPTED){fprintf(stderr,"irrational Q value wrapper accepted\n");failed=1;}
+    free(copy);
+    at=valid;if(ck_check(&at,&why,1)!=CK_UNSUPPORTED){fprintf(stderr,"radical-field budget not reported as unknown\n");failed=1;}
+    return failed;
+}
+#endif
+
 static const Test tests[] = {
+    {"checker/test_radical_field_certificates", CHECKER_ONLY, IN_CHECKER(test_radical_field_certificates)},
+    {"analysis1/test_algebraic_root_results", WITH_ENGINE, IN_ENGINE(test_algebraic_root_results)},
+    {"checker/test_analytic_family_witnesses", CHECKER_ONLY, IN_CHECKER(test_analytic_family_witnesses)},
+    {"checker/test_plane_family_witnesses", CHECKER_ONLY, IN_CHECKER(test_plane_family_witnesses)},
+    {"checker/test_algebraic_root_witnesses", CHECKER_ONLY, IN_CHECKER(test_algebraic_root_witnesses)},
+    {"checker/test_polynomial_real_cells_certificates", CHECKER_ONLY, IN_CHECKER(test_polynomial_real_cells_certificates)},
+    {"arithmetic/test_closed_semantic_composition", WITH_ENGINE, IN_ENGINE(test_closed_semantic_composition)},
+    {"analysis1/test_polynomial_real_cells", WITH_ENGINE, IN_ENGINE(test_polynomial_real_cells)},
+    {"compositional_search/test_certified_lemma_reuse", WITH_ENGINE, IN_ENGINE(test_certified_lemma_reuse)},
+    {"compositional_search/test_semantic_lemma_composition", WITH_ENGINE, IN_ENGINE(test_semantic_lemma_composition)},
+    {"limits/test_real_analysis_composition", WITH_ENGINE, IN_ENGINE(test_real_analysis_composition)},
+    {"checker/test_real_analysis_certificates", CHECKER_ONLY, IN_CHECKER(test_real_analysis_certificates)},
+    {"analysis1/test_series_combinatorial_domains", WITH_ENGINE, IN_ENGINE(test_series_combinatorial_domains)},
+    {"checker/test_series_combinatorial_domains", CHECKER_ONLY, IN_CHECKER(test_series_combinatorial_certificates)},
+    {"analysis1/test_parameter_comparison_series", WITH_ENGINE, IN_ENGINE(test_parameter_comparison_series)},
+    {"analysis1/test_parameter_improper_powers", WITH_ENGINE, IN_ENGINE(test_parameter_improper_powers)},
+    {"analysis1/test_exact_improper_powers", WITH_ENGINE, IN_ENGINE(test_exact_improper_powers)},
+    {"analysis1/test_series_source_binding", WITH_ENGINE, IN_ENGINE(test_series_public_binding)},
+    {"checker/test_parameter_comparison_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_comparison_certificates)},
+    {"checker/test_series_source_binding", CHECKER_ONLY, IN_CHECKER(test_series_source_binding)},
+    {"analysis1/test_alternating_series_certificates", WITH_ENGINE, IN_ENGINE(test_analysis_alternating_series)},
+    {"checker/test_alternating_series_certificates", CHECKER_ONLY, IN_CHECKER(test_analysis_alternating_certificates)},
+    {"checker/test_analysis_semantic_certificates", CHECKER_ONLY, IN_CHECKER(test_analysis_semantic_certificates)},
+    {"analysis1/test_semantic_methods", WITH_ENGINE, IN_ENGINE(test_analysis_semantic_methods)},
+    {"analysis1/test_integral_recurrence_composition", WITH_ENGINE, IN_ENGINE(test_analysis_integral_recurrence)},
+    {"analysis1/test_binomial_integral_candidates", WITH_ENGINE, IN_ENGINE(test_analysis_binomial_integral_candidates)},
+    {"analysis1/test_composed_remainders", WITH_ENGINE, IN_ENGINE(test_analysis_composed_remainders)},
+    {"analysis1/test_series_independent_certificates", WITH_ENGINE, IN_ENGINE(test_analysis_series_certificates)},
     {"analysis1/test_series_families", WITH_ENGINE, IN_ENGINE(test_qa_series)},
     {"analysis1/test_limit_families", WITH_ENGINE, IN_ENGINE(qa_test_limit_families)},
+    {"analysis1/test_positive_recurrences", WITH_ENGINE, IN_ENGINE(test_positive_recurrences)},
     {"analysis1/test_recurrence_families", WITH_ENGINE, IN_ENGINE(test_qa_recurrences)},
     {"analysis1/test_calculus_families", WITH_ENGINE, IN_ENGINE(test_qa_calculus)},
     {"analysis1/test_derivative_routing", WITH_ENGINE, IN_ENGINE(test_qa_derivatives)},
@@ -220769,13 +228916,52 @@ static const Test tests[] = {
     {"analysis1/test_transcendental_budget", WITH_ENGINE, IN_ENGINE(qa_test_transcendental_budget)},
     {"analysis1/test_certificate_preservation", WITH_ENGINE, IN_ENGINE(test_qa_composition_restore)},
     {"analysis1/test_recurrence_dispatch", WITH_ENGINE, IN_ENGINE(test_qa_recurrence_dispatch)},
+    {"analysis1/test_state_independent_recurrences", WITH_ENGINE, IN_ENGINE(test_analysis_state_independent_recurrences)},
+    {"analysis1/test_phase_scratch", WITH_ENGINE, IN_ENGINE(test_analysis_phase_scratch)},
     {"analysis1/test_limit_sum_domains", WITH_ENGINE, IN_ENGINE(qa_test_limit_sum_domains)},
     {"analysis1/test_shared_budget", WITH_ENGINE, IN_ENGINE(test_qa_budget)},
     {"analysis1/test_budget_unit", WITH_ENGINE, IN_ENGINE(test_qa_budget_unit)},
+    {"engine/test_checker_soundness_audit", WITH_ENGINE, IN_ENGINE(test_checker_soundness_audit)},
+    {"checker/test_historical_unsound_certificates", CHECKER_ONLY, IN_CHECKER(test_historical_unsound_certificates)},
     {"engine/test_exact_algebraic", WITH_ENGINE, IN_ENGINE(test_exact_algebraic)},
+    {"engine/test_algebraic_euclidean_rounding", WITH_ENGINE, IN_ENGINE(test_algebraic_euclidean_rounding)},
+    {"checker/test_boolean_lenient_certificates", CHECKER_ONLY, IN_CHECKER(test_boolean_lenient_certificates)},
+    {"checker/test_binary_channel_certificates", CHECKER_ONLY, IN_CHECKER(test_binary_channel_certificates)},
+    {"checker/test_switch_network_certificates", CHECKER_ONLY, IN_CHECKER(test_switch_network_certificates)},
+    {"checker/test_parity_channel_certificates", CHECKER_ONLY, IN_CHECKER(test_parity_channel_certificates)},
+    {"checker/test_fixed_word_certificates", CHECKER_ONLY, IN_CHECKER(test_fixed_word_certificates)},
+    {"checker/test_huffman_certificates", CHECKER_ONLY, IN_CHECKER(test_huffman_certificates)},
+    {"checker/test_pipeline_cut_certificates", CHECKER_ONLY, IN_CHECKER(test_pipeline_cut_certificates)},
+    {"checker/test_moore_partition_certificates", CHECKER_ONLY, IN_CHECKER(test_moore_partition_certificates)},
+    {"checker/test_gate_catalog_certificates", CHECKER_ONLY, IN_CHECKER(test_gate_catalog_certificates)},
+    {"checker/test_sop_capacity_certificates", CHECKER_ONLY, IN_CHECKER(test_sop_capacity_certificates)},
+    {"checker/test_cache_image_certificates", CHECKER_ONLY, IN_CHECKER(test_cache_image_certificates)},
+    {"checker/test_cache_trace_certificates", CHECKER_ONLY, IN_CHECKER(test_cache_trace_certificates)},
+    {"checker/test_boolean_basis_certificates", CHECKER_ONLY, IN_CHECKER(test_boolean_basis_certificates)},
+    {"checker/test_boolean_cover_certificates", CHECKER_ONLY, IN_CHECKER(test_boolean_cover_certificates)},
+    {"checker/test_integer_lattice_certificates", CHECKER_ONLY, IN_CHECKER(test_integer_lattice_certificates)},
+    {"checker/test_positive_recurrence_certificates", CHECKER_ONLY, IN_CHECKER(test_positive_recurrence_certificates)},
+    {"checker/test_improper_power_certificates", CHECKER_ONLY, IN_CHECKER(test_improper_power_certificates)},
+    {"checker/test_exact_power_integral_certificates", CHECKER_ONLY, IN_CHECKER(test_exact_power_integral_certificates)},
+    {"checker/test_modular_sequence_certificates", CHECKER_ONLY, IN_CHECKER(test_modular_sequence_certificates)},
+    {"checker/test_integer_factor_certificates", CHECKER_ONLY, IN_CHECKER(test_integer_factor_certificates)},
     {"checker/test_exact_algebraic_certificates", CHECKER_ONLY, IN_CHECKER(test_exact_algebraic_certificates)},
     {"arithmetic/test_closed_values", WITH_ENGINE, IN_ENGINE(test_arithmetic_closed_values)},
     {"arithmetic/test_foundations", WITH_ENGINE, IN_ENGINE(test_arithmetic_foundations)},
+    {"arithmetic/test_periodic_floor_cells", WITH_ENGINE, IN_ENGINE(test_periodic_floor_cells)},
+    {"arithmetic/test_semantic", WITH_ENGINE, IN_ENGINE(test_arithmetic_semantic)},
+    {"checker/test_periodic_floor_cells", CHECKER_ONLY, IN_CHECKER(test_periodic_floor_certificates)},
+    {"checker/test_arithmetic_semantic", CHECKER_ONLY, IN_CHECKER(test_arithmetic_semantic_certificates)},
+    {"checker/test_arithmetic_semantic_composition", CHECKER_ONLY, IN_CHECKER(test_arithmetic_semantic_composition_certificates)},
+    {"checker/test_arithmetic_discrete_extensions", CHECKER_ONLY, IN_CHECKER(test_arithmetic_discrete_extension_certificates)},
+    {"checker/test_arithmetic_budgeted_operations", CHECKER_ONLY, IN_CHECKER(test_arithmetic_budgeted_operation_certificates)},
+    {"arithmetic/test_integer_affine_lattices", WITH_ENGINE, IN_ENGINE(test_integer_affine_lattices)},
+    {"arithmetic/test_modular_sequences", WITH_ENGINE, IN_ENGINE(test_modular_sequences)},
+    {"arithmetic/test_integer_prime_factors", WITH_ENGINE, IN_ENGINE(test_integer_prime_factors)},
+    {"arithmetic/test_integer_gcd_semantic", WITH_ENGINE, IN_ENGINE(test_integer_gcd_semantic)},
+    {"arithmetic/test_discrete_extensions", WITH_ENGINE, IN_ENGINE(test_arithmetic_discrete_extensions)},
+    {"arithmetic/test_budgeted_operations", WITH_ENGINE, IN_ENGINE(test_arithmetic_budgeted_operations)},
+    {"arithmetic/test_piecewise_semantic_solutions", WITH_ENGINE, IN_ENGINE(test_piecewise_semantic_solutions)},
     {"arithmetic/test_empty_range_convention", WITH_ENGINE, IN_ENGINE(test_empty_range_convention)},
     {"checker/test_arithmetic_foundations", CHECKER_ONLY, IN_CHECKER(test_arithmetic_foundations_certificates)},
     {"checker/test_algebraic_endpoint_certificates", CHECKER_ONLY, IN_CHECKER(test_algebraic_endpoint_certificates)},
@@ -220800,11 +228986,23 @@ static const Test tests[] = {
     {"algebraic_structures/test_finite_models", WITH_ENGINE, IN_ENGINE(test_finite_models)},
     {"algebraic_structures/test_finite_rings", WITH_ENGINE, IN_ENGINE(test_finite_rings)},
     {"algebraic_structures/test_imaginary_identities", WITH_ENGINE, IN_ENGINE(test_imaginary_identities)},
+    {"algebraic_structures/test_symbolic_sylow", WITH_ENGINE, IN_ENGINE(test_symbolic_sylow)},
+    {"algebraic_structures/test_prime_group_actions", WITH_ENGINE, IN_ENGINE(test_prime_group_actions)},
+    {"algebraic_structures/test_permutation_chains", WITH_ENGINE, IN_ENGINE(test_permutation_chains)},
     {"algebraic_structures/test_permutation_groups", WITH_ENGINE, IN_ENGINE(test_permutation_groups)},
     {"algebraic_structures/test_book_powers", WITH_ENGINE, IN_ENGINE(test_book_powers)},
     {"algebraic_structures/test_powers", WITH_ENGINE, IN_ENGINE(test_powers)},
     {"algebraic_structures/test_divisor_lattices", WITH_ENGINE, IN_ENGINE(test_divisor_lattices)},
     {"algebraic_structures/test_polynomial_operations", WITH_ENGINE, IN_ENGINE(test_polynomial_operations)},
+    {"algebraic_structures/test_dynamic_polynomial_operations", WITH_ENGINE, IN_ENGINE(test_dynamic_polynomial_operations)},
+    {"algebraic_structures/test_affine_absolute_partition", WITH_ENGINE, IN_ENGINE(test_affine_absolute_partition)},
+    {"algebraic_structures/test_multivariate_factorization", WITH_ENGINE, IN_ENGINE(test_multivariate_factorization)},
+    {"algebraic_structures/test_multivariate_rational_simplification", WITH_ENGINE, IN_ENGINE(test_multivariate_rational_simplification)},
+    {"algebraic_structures/test_parameter_linear_equations", WITH_ENGINE, IN_ENGINE(test_parameter_linear_equations)},
+    {"algebraic_structures/test_real_polynomial_factorization", WITH_ENGINE, IN_ENGINE(test_real_polynomial_factorization)},
+    {"algebraic_structures/test_semantic_quadratic_elimination", WITH_ENGINE, IN_ENGINE(test_semantic_quadratic_elimination)},
+    {"algebraic_structures/test_semantic_logarithmic_identities", WITH_ENGINE, IN_ENGINE(test_semantic_logarithmic_identities)},
+    {"algebraic_structures/test_plane_polynomial_systems", WITH_ENGINE, IN_ENGINE(test_plane_polynomial_systems)},
     {"algebraic_structures/test_rational_polynomials", WITH_ENGINE, IN_ENGINE(test_rational_polynomials)},
     {"algebraic_structures/test_group_homomorphisms", WITH_ENGINE, IN_ENGINE(test_group_homomorphisms)},
     {"algebraic_structures/test_book_group_homomorphisms", WITH_ENGINE, IN_ENGINE(test_book_group_homomorphisms)},
@@ -220817,6 +229015,12 @@ static const Test tests[] = {
     {"algebraic_structures/test_normal_products", WITH_ENGINE, IN_ENGINE(test_normal_products)},
     {"checker/test_affine_competitor", CHECKER_ONLY, IN_CHECKER(test_affine_competitor)},
     {"checker/test_polynomial_operation_certificates", CHECKER_ONLY, IN_CHECKER(test_polynomial_operation_certificates)},
+    {"checker/test_dynamic_polynomial_certificates", CHECKER_ONLY, IN_CHECKER(test_dynamic_polynomial_certificates)},
+    {"checker/test_affine_absolute_certificates", CHECKER_ONLY, IN_CHECKER(test_affine_absolute_certificates)},
+    {"checker/test_multivariate_factorization_certificates", CHECKER_ONLY, IN_CHECKER(test_multivariate_factorization_certificates)},
+    {"checker/test_composed_algebra_certificates", CHECKER_ONLY, IN_CHECKER(test_composed_algebra_certificates)},
+    {"checker/test_semantic_formula_certificates", CHECKER_ONLY, IN_CHECKER(test_semantic_formula_certificates)},
+    {"checker/test_plane_system_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_system_certificates)},
     {"checker/test_arithmetic_laws", CHECKER_ONLY, IN_CHECKER(test_arithmetic_laws)},
     {"checker/test_avatar_components", CHECKER_ONLY, IN_CHECKER(test_avatar_components)},
     {"checker/test_bernoulli_blocks", CHECKER_ONLY, IN_CHECKER(test_bernoulli_blocks)},
@@ -220831,6 +229035,7 @@ static const Test tests[] = {
     {"checker/test_logical_normalization_certificates", CHECKER_ONLY, IN_CHECKER(test_logical_normalization_certificates)},
     {"checker/test_integer_specialization_certificates", CHECKER_ONLY, IN_CHECKER(test_integer_specialization_certificates)},
     {"checker/test_multiprecision_checker", CHECKER_ONLY, IN_CHECKER(test_multiprecision_checker)},
+    {"checker/test_dyadic_budget_checker", CHECKER_ONLY, IN_CHECKER(test_dyadic_budget_checker)},
     {"checker/test_normal_form_certificates", CHECKER_ONLY, IN_CHECKER(test_normal_form_certificates)},
     {"checker/test_normal_form_arithmetic_certificates", CHECKER_ONLY, IN_CHECKER(test_normal_form_arithmetic_certificates)},
     {"checker/test_normal_form_radius_certificates", CHECKER_ONLY, IN_CHECKER(test_normal_form_radius_certificates)},
@@ -220907,6 +229112,9 @@ static const Test tests[] = {
     {"checker/test_sparse_execution_certificates", CHECKER_ONLY, IN_CHECKER(test_sparse_execution_certificates)},
     {"checker/test_stationary_certificates", CHECKER_ONLY, IN_CHECKER(test_stationary_certificates)},
     {"checker/test_conjugate_gradient_certificates", CHECKER_ONLY, IN_CHECKER(test_conjugate_gradient_certificates)},
+    {"checker/test_extended_matrix_certificates", CHECKER_ONLY, IN_CHECKER(test_extended_matrix_certificates)},
+    {"checker/test_matrix_convex_fourth_certificates", CHECKER_ONLY, IN_CHECKER(test_matrix_convex_fourth_certificates)},
+    {"checker/test_cumulative_certificates", CHECKER_ONLY, IN_CHECKER(test_cumulative_certificates)},
     {"checker/test_krylov_certificates", CHECKER_ONLY, IN_CHECKER(test_krylov_certificates)},
     {"checker/test_rounded_cg_certificates", CHECKER_ONLY, IN_CHECKER(test_rounded_cg_certificates)},
     {"checker/test_iterative_general_certificates", CHECKER_ONLY, IN_CHECKER(test_iterative_general_certificates)},
@@ -220916,12 +229124,16 @@ static const Test tests[] = {
     {"checker/test_transport_cost", CHECKER_ONLY, IN_CHECKER(test_transport_cost)},
     {"checker/test_law_mean", CHECKER_ONLY, IN_CHECKER(test_law_mean)},
     {"checker/test_exponential_identities", CHECKER_ONLY, IN_CHECKER(test_exponential_identities)},
+    {"checker/test_symbolic_sylow_certificates", CHECKER_ONLY, IN_CHECKER(test_symbolic_sylow_certificates)},
+    {"checker/test_prime_group_action_certificates", CHECKER_ONLY, IN_CHECKER(test_prime_group_action_certificates)},
+    {"checker/test_permutation_chain_certificates", CHECKER_ONLY, IN_CHECKER(test_permutation_chain_certificates)},
     {"checker/test_permutation_certificates", CHECKER_ONLY, IN_CHECKER(test_permutation_certificates)},
     {"checker/test_group_certificates", CHECKER_ONLY, IN_CHECKER(test_group_certificates)},
     {"checker/test_homomorphism_certificates", CHECKER_ONLY, IN_CHECKER(test_homomorphism_certificates)},
     {"checker/test_group_witness_certificates", CHECKER_ONLY, IN_CHECKER(test_group_witness_certificates)},
     {"checker/test_group_order_certificates", CHECKER_ONLY, IN_CHECKER(test_group_order_certificates)},
     {"checker/test_multiset_certificates", CHECKER_ONLY, IN_CHECKER(test_multiset_certificates)},
+    {"checker/test_multiset_sum_certificates", CHECKER_ONLY, IN_CHECKER(test_multiset_sum_certificates)},
     {"checker/test_multiset_inequality_certificates", CHECKER_ONLY, IN_CHECKER(test_multiset_inequality_certificates)},
     {"checker/test_witness_certificates", CHECKER_ONLY, IN_CHECKER(test_witness_certificates)},
     {"checker/test_quotient_certificates", CHECKER_ONLY, IN_CHECKER(test_quotient_certificates)},
@@ -220959,6 +229171,7 @@ static const Test tests[] = {
     {"checker/test_metric_certificates", CHECKER_ONLY, IN_CHECKER(test_metric_certificates)},
     {"checker/test_weighted_mean_certificates", CHECKER_ONLY, IN_CHECKER(test_weighted_mean_certificates)},
     {"checker/test_limit_squeeze_certificates", CHECKER_ONLY, IN_CHECKER(test_limit_squeeze_certificates)},
+    {"checker/test_directional_limit_certificates", CHECKER_ONLY, IN_CHECKER(test_directional_limit_certificates)},
     {"checker/test_integer_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_integer_hole_certificates)},
     {"checker/test_existential_witness_certificates", CHECKER_ONLY, IN_CHECKER(test_existential_witness_certificates)},
     {"checker/test_integer_letter_certificates", CHECKER_ONLY, IN_CHECKER(test_integer_letter_certificates)},
@@ -220970,12 +229183,15 @@ static const Test tests[] = {
     {"checker/test_solving_rule_certificates", CHECKER_ONLY, IN_CHECKER(test_solving_rule_certificates)},
     {"checker/test_radical_rule_certificates", CHECKER_ONLY, IN_CHECKER(test_radical_rule_certificates)},
     {"checker/test_witness_rule_certificates", CHECKER_ONLY, IN_CHECKER(test_witness_rule_certificates)},
+    {"checker/test_budget_integer_witness_certificates", CHECKER_ONLY, IN_CHECKER(test_budget_integer_witness_certificates)},
     {"checker/test_integral_binding_certificates", CHECKER_ONLY, IN_CHECKER(test_integral_binding_certificates)},
     {"checker/test_transcendental_binding_certificates", CHECKER_ONLY, IN_CHECKER(test_transcendental_binding_certificates)},
     {"checker/test_integral_mono_certificates", CHECKER_ONLY, IN_CHECKER(test_integral_mono_certificates)},
     {"checker/test_exp_bound_binding_certificates", CHECKER_ONLY, IN_CHECKER(test_exp_bound_binding_certificates)},
     {"checker/test_derivative_binding_certificates", CHECKER_ONLY, IN_CHECKER(test_derivative_binding_certificates)},
     {"checker/test_program_certificates", CHECKER_ONLY, IN_CHECKER(test_program_certificates)},
+    {"checker/test_program_finite_set_certificates", CHECKER_ONLY, IN_CHECKER(test_program_finite_set_certificates)},
+    {"checker/test_program_literal_sequence_certificates", CHECKER_ONLY, IN_CHECKER(test_program_literal_sequence_certificates)},
     {"checker/test_statement_certificates", CHECKER_ONLY, IN_CHECKER(test_statement_certificates)},
     {"checker/test_cost_certificates", CHECKER_ONLY, IN_CHECKER(test_cost_certificates)},
     {"checker/test_improve_certificates", CHECKER_ONLY, IN_CHECKER(test_improve_certificates)},
@@ -221024,6 +229240,8 @@ static const Test tests[] = {
     {"compositional_search/test_planner_monotone_false", WITH_ENGINE, IN_ENGINE(test_planner_monotone_false)},
     {"compositional_search/test_planner_witnesses", WITH_ENGINE, IN_ENGINE(test_planner_witnesses)},
     {"compositional_search/test_planner_witnesses_false", WITH_ENGINE, IN_ENGINE(test_planner_witnesses_false)},
+    {"compositional_search/test_planner_witness_stream", WITH_ENGINE, IN_ENGINE(test_planner_witness_stream)},
+    {"compositional_search/test_planner_witness_budget", WITH_ENGINE, IN_ENGINE(test_planner_witness_budget)},
     {"checker/test_root_sum_certificates", CHECKER_ONLY, IN_CHECKER(test_root_sum_certificates)},
     {"checker/test_datatype_certificates", CHECKER_ONLY, IN_CHECKER(test_datatype_certificates)},
     {"checker/test_new_calculus_certificates", CHECKER_ONLY, IN_CHECKER(test_new_calculus_certificates)},
@@ -221049,6 +229267,7 @@ static const Test tests[] = {
     {"differential_equations/test_ode_book_higher_order", WITH_ENGINE, IN_ENGINE(test_ode_book_higher_order)},
     {"differential_equations/test_ode_book_variable_coefficients", WITH_ENGINE, IN_ENGINE(test_ode_book_variable_coefficients)},
     {"differential_equations/test_ode_false", WITH_ENGINE, IN_ENGINE(test_ode_false)},
+    {"differential_equations/test_ode_polynomial_series", WITH_ENGINE, IN_ENGINE(test_ode_polynomial_series)},
     {"differential_equations/test_ode_unseen", WITH_ENGINE, IN_ENGINE(test_ode_unseen)},
     {"engine/test_allocation_failures", WITH_ENGINE, IN_ENGINE(test_allocation_failures)},
     {"engine/test_boundary_contracts", WITH_ENGINE, IN_ENGINE(test_boundary_contracts)},
@@ -221094,6 +229313,9 @@ static const Test tests[] = {
     {"engine/test_normal_form_diagnostics", WITH_ENGINE, IN_ENGINE(test_normal_form_diagnostics)},
     {"engine/test_several_angles", WITH_ENGINE, IN_ENGINE(test_several_angles)},
     {"engine/test_notation_hints", WITH_ENGINE, IN_ENGINE(test_notation_hints)},
+    {"engine/test_extended_exact_rationals", WITH_ENGINE, IN_ENGINE(test_extended_exact_rationals)},
+    {"checker/test_wide_comparison_certificates", CHECKER_ONLY, IN_CHECKER(test_wide_comparison_certificates)},
+    {"engine/test_resource_verdicts", WITH_ENGINE, IN_ENGINE(test_resource_verdicts)},
     {"equations_inequalities/test_equations_inequalities", WITH_ENGINE, IN_ENGINE(test_equations_inequalities)},
     {"equations_inequalities/test_irrational_equations", WITH_ENGINE, IN_ENGINE(test_irrational_equations)},
     {"equations_inequalities/test_root_radicals", WITH_ENGINE, IN_ENGINE(test_root_radicals)},
@@ -221123,8 +229345,11 @@ static const Test tests[] = {
     {"equations_inequalities/test_transcendental_letters", WITH_ENGINE, IN_ENGINE(test_transcendental_letters)},
     {"equations_inequalities/test_written_radical_solutions", WITH_ENGINE, IN_ENGINE(test_written_radical_solutions)},
     {"equations_inequalities/test_bounded_positivstellensatz", WITH_ENGINE, IN_ENGINE(test_bounded_positivstellensatz)},
+    {"equations_inequalities/test_polynomial_sos", WITH_ENGINE, IN_ENGINE(test_polynomial_sos)},
+    {"equations_inequalities/test_weighted_square_positivity", WITH_ENGINE, IN_ENGINE(test_weighted_square_positivity)},
     {"equations_inequalities/test_large_constant_certificates", WITH_ENGINE, IN_ENGINE(test_large_constant_certificates)},
     {"equations_inequalities/test_big_constant_statements", WITH_ENGINE, IN_ENGINE(test_big_constant_statements)},
+    {"equations_inequalities/test_big_integer_models", WITH_ENGINE, IN_ENGINE(test_big_integer_models)},
     {"equations_inequalities/test_interval_domains", WITH_ENGINE, IN_ENGINE(test_interval_domains)},
     {"equations_inequalities/test_real_quantifier_projection", WITH_ENGINE, IN_ENGINE(test_real_quantifier_projection)},
     {"equations_inequalities/test_polynomial_positivity", WITH_ENGINE, IN_ENGINE(test_polynomial_positivity)},
@@ -221158,6 +229383,7 @@ static const Test tests[] = {
     {"geometry/test_geometry_vacuous_requests", WITH_ENGINE, IN_ENGINE(test_geometry_vacuous_requests)},
     {"geometry/test_book_geometry_ch03", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch03)},
     {"fourier/test_fourier_coefficients", WITH_ENGINE, IN_ENGINE(test_fourier_coefficients)},
+    {"fourier/test_fourier_original_domains", WITH_ENGINE, IN_ENGINE(test_fourier_original_domains)},
     {"fourier/test_fourier_sums", WITH_ENGINE, IN_ENGINE(test_fourier_sums)},
     {"fourier/test_fourier_series", WITH_ENGINE, IN_ENGINE(test_fourier_series)},
     {"geometry/test_geometry_angle_measures", WITH_ENGINE, IN_ENGINE(test_geometry_angle_measures)},
@@ -221220,6 +229446,11 @@ static const Test tests[] = {
     {"integrals/test_integer_parameter_integrals", WITH_ENGINE, IN_ENGINE(test_integer_parameter_integrals)},
     {"integrals/test_exp_log_endpoints", WITH_ENGINE, IN_ENGINE(test_exp_log_endpoints)},
     {"integrals/test_elementary_antiderivatives", WITH_ENGINE, IN_ENGINE(test_elementary_antiderivatives)},
+    {"integrals/test_hypergeometric_primitives", WITH_ENGINE, IN_ENGINE(test_hypergeometric_primitives)},
+    {"integrals/test_special_integral_pullbacks", WITH_ENGINE, IN_ENGINE(test_special_integral_pullbacks)},
+    {"integrals/test_sine_integral_pullbacks", WITH_ENGINE, IN_ENGINE(test_sine_integral_pullbacks)},
+    {"checker/test_special_integral_witnesses", CHECKER_ONLY, IN_CHECKER(test_special_integral_witnesses)},
+    {"checker/test_sine_integral_witnesses", CHECKER_ONLY, IN_CHECKER(test_sine_integral_witnesses)},
     {"integrals/test_nonelementary_integrals", WITH_ENGINE, IN_ENGINE(test_nonelementary_integrals)},
     {"integrals/test_radical_coefficient_integrals", WITH_ENGINE, IN_ENGINE(test_radical_coefficient_integrals)},
     {"integrals/test_exponential_logarithm_integrals", WITH_ENGINE, IN_ENGINE(test_exponential_logarithm_integrals)},
@@ -221233,6 +229464,7 @@ static const Test tests[] = {
     {"limits/test_periodic_witnesses", WITH_ENGINE, IN_ENGINE(test_periodic_witnesses)},
     {"limits/test_two_variable_limits", WITH_ENGINE, IN_ENGINE(test_two_variable_limits)},
     {"limits/test_limit_estimates", WITH_ENGINE, IN_ENGINE(test_limit_estimates)},
+    {"limits/test_directional_limits", WITH_ENGINE, IN_ENGINE(test_directional_limits)},
     {"limits/test_limit_explanations", WITH_ENGINE, IN_ENGINE(test_limit_explanations)},
     {"limits/test_numerical_series", WITH_ENGINE, IN_ENGINE(test_numerical_series)},
     {"limits/test_function_sequences", WITH_ENGINE, IN_ENGINE(test_function_sequences)},
@@ -221276,9 +229508,28 @@ static const Test tests[] = {
     {"linear_algebra/test_exact_conjugate_gradient", WITH_ENGINE, IN_ENGINE(test_exact_conjugate_gradient)},
     {"linear_algebra/test_krylov_methods", WITH_ENGINE, IN_ENGINE(test_krylov_methods)},
     {"linear_algebra/test_rounded_conjugate_gradient", WITH_ENGINE, IN_ENGINE(test_rounded_conjugate_gradient)},
+    {"linear_algebra/test_general_preconditioned_cg", WITH_ENGINE, IN_ENGINE(test_general_preconditioned_cg)},
     {"linear_algebra/test_iterative_inverse_bounds", WITH_ENGINE, IN_ENGINE(test_iterative_inverse_bounds)},
     {"linear_algebra/test_pseudoinverse", WITH_ENGINE, IN_ENGINE(test_pseudoinverse)},
     {"linear_algebra/test_exact_least_squares", WITH_ENGINE, IN_ENGINE(test_exact_least_squares)},
+    {"linear_algebra/test_convex_quadratic_programs", WITH_ENGINE, IN_ENGINE(test_convex_quadratic_programs)},
+    {"linear_algebra/test_semidefinite_weighted_least_squares", WITH_ENGINE, IN_ENGINE(test_semidefinite_weighted_least_squares)},
+    {"linear_algebra/test_linear_matrix_equations", WITH_ENGINE, IN_ENGINE(test_linear_matrix_equations)},
+    {"linear_algebra/test_rounded_gmres", WITH_ENGINE, IN_ENGINE(test_rounded_gmres)},
+    {"linear_algebra/test_cyclic_divergence", WITH_ENGINE, IN_ENGINE(test_cyclic_divergence)},
+    {"linear_algebra/test_additional_krylov", WITH_ENGINE, IN_ENGINE(test_additional_krylov)},
+    {"linear_algebra/test_zero_fill_preconditioners", WITH_ENGINE, IN_ENGINE(test_zero_fill_preconditioners)},
+    {"linear_algebra/test_complex_root_discs", WITH_ENGINE, IN_ENGINE(test_complex_root_discs)},
+    {"linear_algebra/test_implicit_parameter_spectral", WITH_ENGINE, IN_ENGINE(test_implicit_parameter_spectral)},
+    {"linear_algebra/test_convex_primal_dual_large", WITH_ENGINE, IN_ENGINE(test_convex_primal_dual_large)},
+    {"linear_algebra/test_truncated_svd", WITH_ENGINE, IN_ENGINE(test_truncated_svd)},
+    {"linear_algebra/test_analytic_matrix_functions", WITH_ENGINE, IN_ENGINE(test_analytic_matrix_functions)},
+    {"linear_algebra/test_quadratic_proximal_methods", WITH_ENGINE, IN_ENGINE(test_quadratic_proximal_methods)},
+    {"linear_algebra/test_primal_dual_bounds",WITH_ENGINE,IN_ENGINE(test_primal_dual_bounds)},
+    {"algebraic_structures/test_joint_radical_fields",WITH_ENGINE,IN_ENGINE(test_joint_radical_fields)},
+    {"checker/test_kernel_witnesses",CHECKER_ONLY,IN_CHECKER(test_kernel_witnesses)},
+    {"linear_algebra/test_exact_conic_programs", WITH_ENGINE, IN_ENGINE(test_exact_conic_programs)},
+    {"linear_algebra/test_cumulative_edge_cases", WITH_ENGINE, IN_ENGINE(test_cumulative_edge_cases)},
     {"linear_algebra/test_exact_form_core", WITH_ENGINE, IN_ENGINE(test_exact_form_core)},
     {"linear_algebra/test_parameter_form_cells_core", WITH_ENGINE, IN_ENGINE(test_parameter_form_cells_core)},
     {"linear_algebra/test_parameter_form_cells_public", WITH_ENGINE, IN_ENGINE(test_parameter_form_cells_public)},
@@ -221349,6 +229600,54 @@ static const Test tests[] = {
     {"multivariable_calculus/test_implicit_surfaces", WITH_ENGINE, IN_ENGINE(test_implicit_surfaces)},
     {"multivariable_calculus/test_parameter_regions", WITH_ENGINE, IN_ENGINE(test_parameter_regions)},
     {"metric_spaces/test_metric_witnesses", WITH_ENGINE, IN_ENGINE(test_metric_witnesses)},
+    {"hardware_architecture/test_lenient_circuits", WITH_ENGINE, IN_ENGINE(test_hardware_lenient_circuits)},
+    {"hardware_architecture/test_lru_traces", WITH_ENGINE, IN_ENGINE(test_hardware_lru_traces)},
+    {"hardware_architecture/test_gate_bases", WITH_ENGINE, IN_ENGINE(test_hardware_gate_bases)},
+    {"hardware_architecture/test_gate_minima", WITH_ENGINE, IN_ENGINE(test_hardware_gate_minima)},
+    {"hardware_architecture/test_boolean_covers", WITH_ENGINE, IN_ENGINE(test_hardware_boolean_covers)},
+    {"hardware_architecture/test_cache_addresses", WITH_ENGINE, IN_ENGINE(test_hardware_cache_addresses)},
+    {"hardware_architecture/test_cache_way_tables", WITH_ENGINE, IN_ENGINE(test_hardware_cache_way_tables)},
+    {"hardware_architecture/test_cache_conflicts", WITH_ENGINE, IN_ENGINE(test_hardware_cache_conflicts)},
+    {"hardware_architecture/test_strided_traces", WITH_ENGINE, IN_ENGINE(test_hardware_strided_traces)},
+    {"hardware_architecture/test_cache_set_observations", WITH_ENGINE, IN_ENGINE(test_hardware_cache_set_observations)},
+    {"hardware_architecture/test_switch_networks", WITH_ENGINE, IN_ENGINE(test_hardware_switch_networks)},
+    {"hardware_architecture/test_digital_voltages", WITH_ENGINE, IN_ENGINE(test_hardware_digital_voltages)},
+    {"hardware_architecture/test_digital_curves", WITH_ENGINE, IN_ENGINE(test_hardware_digital_curves)},
+    {"hardware_architecture/test_channel_distances", WITH_ENGINE, IN_ENGINE(test_hardware_channel_distances)},
+    {"hardware_architecture/test_parity_checks", WITH_ENGINE, IN_ENGINE(test_hardware_parity_checks)},
+    {"hardware_architecture/test_fixed_words", WITH_ENGINE, IN_ENGINE(test_hardware_fixed_words)},
+    {"hardware_architecture/test_information_content", WITH_ENGINE, IN_ENGINE(test_hardware_information_content)},
+    {"hardware_architecture/test_huffman_codes", WITH_ENGINE, IN_ENGINE(test_hardware_huffman_codes)},
+    {"hardware_architecture/test_sequential_timing", WITH_ENGINE, IN_ENGINE(test_hardware_sequential_timing)},
+    {"hardware_architecture/test_toggle_counter", WITH_ENGINE, IN_ENGINE(test_hardware_toggle_counter)},
+    {"hardware_architecture/test_registered_components", WITH_ENGINE, IN_ENGINE(test_hardware_registered_components)},
+    {"hardware_architecture/test_clock_pipelines", WITH_ENGINE, IN_ENGINE(test_hardware_clock_pipelines)},
+    {"hardware_architecture/test_free_pipeline_cuts", WITH_ENGINE, IN_ENGINE(test_hardware_free_pipeline_cuts)},
+    {"hardware_architecture/test_pipeline_ports", WITH_ENGINE, IN_ENGINE(test_hardware_pipeline_ports)},
+    {"hardware_architecture/test_pipeline_cuts", WITH_ENGINE, IN_ENGINE(test_hardware_pipeline_cuts)},
+    {"hardware_architecture/test_partial_fsm_tables", WITH_ENGINE, IN_ENGINE(test_hardware_partial_fsm_tables)},
+    {"hardware_architecture/test_moore_partitions", WITH_ENGINE, IN_ENGINE(test_hardware_moore_partitions)},
+    {"hardware_architecture/test_fsm_transitions", WITH_ENGINE, IN_ENGINE(test_hardware_fsm_transitions)},
+    {"hardware_architecture/test_cache_critical_paths", WITH_ENGINE, IN_ENGINE(test_hardware_cache_critical_paths)},
+    {"hardware_architecture/test_switch_catalogs", WITH_ENGINE, IN_ENGINE(test_hardware_switch_catalogs)},
+    {"hardware_architecture/test_combinational_rows", WITH_ENGINE, IN_ENGINE(test_hardware_combinational_rows)},
+    {"hardware_architecture/test_sop_capacity", WITH_ENGINE, IN_ENGINE(test_hardware_sop_capacity)},
+    {"hardware_architecture/test_cache_words", WITH_ENGINE, IN_ENGINE(test_hardware_cache_words)},
+    {"hardware_architecture/test_cache_dirty_history", WITH_ENGINE, IN_ENGINE(test_hardware_cache_dirty_history)},
+    {"hardware_architecture/test_cache_index_geometry", WITH_ENGINE, IN_ENGINE(test_hardware_cache_index_geometry)},
+    {"hardware_architecture/test_cache_access_time", WITH_ENGINE, IN_ENGINE(test_hardware_cache_access_time)},
+    {"computational_topology/test_finite_van_kampen", WITH_ENGINE, IN_ENGINE(test_finite_van_kampen)},
+    {"computational_topology/test_finite_polygon_cw", WITH_ENGINE, IN_ENGINE(test_finite_polygon_cw)},
+    {"computational_topology/test_finite_ball_unions", WITH_ENGINE, IN_ENGINE(test_finite_ball_unions)},
+    {"computational_topology/test_finite_regions", WITH_ENGINE, IN_ENGINE(test_finite_regions)},
+    {"computational_topology/test_finite_surfaces", WITH_ENGINE, IN_ENGINE(test_finite_surfaces)},
+    {"computational_topology/test_finite_morse", WITH_ENGINE, IN_ENGINE(test_finite_morse)},
+    {"computational_topology/test_finite_cohomology", WITH_ENGINE, IN_ENGINE(test_finite_cohomology)},
+    {"computational_topology/test_cubical_geometric", WITH_ENGINE, IN_ENGINE(test_cubical_geometric)},
+    {"computational_topology/test_finite_persistence", WITH_ENGINE, IN_ENGINE(test_finite_persistence)},
+    {"computational_topology/test_topological_maps", WITH_ENGINE, IN_ENGINE(test_topological_maps)},
+    {"computational_topology/test_finite_simplicial", WITH_ENGINE, IN_ENGINE(test_finite_simplicial)},
+    {"checker/test_simplicial_certificates", CHECKER_ONLY, IN_CHECKER(test_simplicial_certificates)},
     {"metric_spaces/test_metric_spaces", WITH_ENGINE, IN_ENGINE(test_metric_spaces)},
     {"metric_spaces/test_book_metric_spaces", WITH_ENGINE, IN_ENGINE(test_book_metric_spaces)},
     {"metric_spaces/test_metric_work_budget", WITH_ENGINE, IN_ENGINE(test_metric_work_budget)},
@@ -221395,6 +229694,7 @@ static const Test tests[] = {
     {"programs/test_galois_tables", WITH_ENGINE, IN_ENGINE(test_galois_tables)},
     {"programs/test_interval_analysis", WITH_ENGINE, IN_ENGINE(test_interval_analysis)},
     {"programs/test_program_multisets", WITH_ENGINE, IN_ENGINE(test_program_multisets)},
+    {"programs/test_multiset_sums", WITH_ENGINE, IN_ENGINE(test_multiset_sums)},
     {"programs/test_program_multiset_books", WITH_ENGINE, IN_ENGINE(test_program_multiset_books)},
     {"programs/test_program_witnesses", WITH_ENGINE, IN_ENGINE(test_program_witnesses)},
     {"programs/test_program_witness_books", WITH_ENGINE, IN_ENGINE(test_program_witness_books)},
@@ -221402,11 +229702,18 @@ static const Test tests[] = {
     {"programs/test_program_case_trees", WITH_ENGINE, IN_ENGINE(test_program_case_trees)},
     {"programs/test_program_case_tree_books", WITH_ENGINE, IN_ENGINE(test_program_case_tree_books)},
     {"programs/test_program_array_functions", WITH_ENGINE, IN_ENGINE(test_program_array_functions)},
+    {"programs/test_book_count_lemmas", WITH_ENGINE, IN_ENGINE(test_book_count_lemmas)},
+    {"programs/test_book_intersection_advance", WITH_ENGINE, IN_ENGINE(test_book_intersection_advance)},
+    {"programs/test_book_minimum_perimeter", WITH_ENGINE, IN_ENGINE(test_book_minimum_perimeter)},
+    {"programs/test_book_merge_fresh_array", WITH_ENGINE, IN_ENGINE(test_book_merge_fresh_array)},
+    {"programs/test_book_plateau", WITH_ENGINE, IN_ENGINE(test_book_plateau)},
     {"programs/test_program_quicksort", WITH_ENGINE, IN_ENGINE(test_program_quicksort)},
     {"programs/test_program_datatype_books", WITH_ENGINE, IN_ENGINE(test_program_datatype_books)},
     {"programs/test_program_defined_operands", WITH_ENGINE, IN_ENGINE(test_program_defined_operands)},
     {"programs/test_program_loop_requests", WITH_ENGINE, IN_ENGINE(test_program_loop_requests)},
     {"programs/test_program_update_postconditions", WITH_ENGINE, IN_ENGINE(test_program_update_postconditions)},
+    {"programs/test_program_quotient_postconditions", WITH_ENGINE, IN_ENGINE(test_program_quotient_postconditions)},
+    {"programs/test_program_old_array_lengths", WITH_ENGINE, IN_ENGINE(test_program_old_array_lengths)},
     {"programs/test_program_new_postconditions", WITH_ENGINE, IN_ENGINE(test_program_new_postconditions)},
     {"programs/test_program_multiset_inequalities", WITH_ENGINE, IN_ENGINE(test_program_multiset_inequalities)},
     {"programs/test_program_loop_postconditions", WITH_ENGINE, IN_ENGINE(test_program_loop_postconditions)},
@@ -221428,6 +229735,8 @@ static const Test tests[] = {
     {"programs/test_program_equivalences", WITH_ENGINE, IN_ENGINE(test_program_equivalences)},
     {"programs/test_program_kernel_families", WITH_ENGINE, IN_ENGINE(test_program_kernel_families)},
     {"programs/test_program_claimed_costs", WITH_ENGINE, IN_ENGINE(test_program_claimed_costs)},
+    {"programs/test_book_natural_power", WITH_ENGINE, IN_ENGINE(test_book_natural_power)},
+    {"programs/test_book_fast_fibonacci", WITH_ENGINE, IN_ENGINE(test_book_fast_fibonacci)},
     {"programs/test_program_binary64_evaluation", WITH_ENGINE, IN_ENGINE(test_program_binary64_evaluation)},
     {"programs/test_program_rule_search", WITH_ENGINE, IN_ENGINE(test_program_rule_search)},
     {"programs/test_program_bound_quotients", WITH_ENGINE, IN_ENGINE(test_program_bound_quotients)},
@@ -221436,11 +229745,19 @@ static const Test tests[] = {
     {"programs/test_program_core_rules", WITH_ENGINE, IN_ENGINE(test_program_core_rules)},
     {"programs/test_program_records", WITH_ENGINE, IN_ENGINE(test_program_records)},
     {"programs/test_program_sequences", WITH_ENGINE, IN_ENGINE(test_program_sequences)},
+    {"programs/test_program_sequence_order", WITH_ENGINE, IN_ENGINE(test_program_sequence_order)},
     {"programs/test_program_heap", WITH_ENGINE, IN_ENGINE(test_program_heap)},
     {"programs/test_program_hidden_definedness", WITH_ENGINE, IN_ENGINE(test_program_hidden_definedness)},
     {"programs/test_program_notation_hints", WITH_ENGINE, IN_ENGINE(test_program_notation_hints)},
     {"programs/test_program_binary64", WITH_ENGINE, IN_ENGINE(test_program_binary64)},
     {"programs/test_program_heap_methods", WITH_ENGINE, IN_ENGINE(test_program_heap_methods)},
+    {"programs/test_program_forward_effects", WITH_ENGINE, IN_ENGINE(test_program_forward_effects)},
+    {"programs/test_program_dynamic_heap_frames", WITH_ENGINE, IN_ENGINE(test_program_dynamic_heap_frames)},
+    {"programs/test_program_integer_sets", WITH_ENGINE, IN_ENGINE(test_program_integer_sets)},
+    {"programs/test_book_extensible_array", WITH_ENGINE, IN_ENGINE(test_book_extensible_array)},
+    {"programs/test_program_resizable_sequences", WITH_ENGINE, IN_ENGINE(test_program_resizable_sequences)},
+    {"programs/test_book_nested_grinders", WITH_ENGINE, IN_ENGINE(test_book_nested_grinders)},
+    {"programs/test_book_grinder_release", WITH_ENGINE, IN_ENGINE(test_book_grinder_release)},
     {"programs/test_program_many_maps", WITH_ENGINE, IN_ENGINE(test_program_many_maps)},
     {"programs/test_program_array_objects", WITH_ENGINE, IN_ENGINE(test_program_array_objects)},
     {"programs/test_book_leino_array_objects", WITH_ENGINE, IN_ENGINE(test_book_leino_array_objects)},
@@ -221584,10 +229901,15 @@ static void finish_build(int succeeded, Build part, const char *macro) {
     fflush(stdout);
 }
 
-/* Stime dal log della suite del 7 dicembre 2026: solo l'ordine di
+/* Stime dai log delle suite del 7 e 10 dicembre 2026: solo l'ordine di
  * partenza, mai i budget o i verdetti. I test nuovi hanno priorita 1. */
 static int test_priority(const char *name) {
     static const struct { const char *name; int seconds; } measured[] = {
+        {"geometry/test_book_geometry_ch03", 3902},
+        {"geometry/test_book_geometry_ch02", 1371},
+        {"trigonometry/test_spherical_trigonometry", 1352},
+        {"exponentials_logarithms/test_exponentials_logarithms", 1301},
+        {"metric_spaces/test_book_metric_spaces", 850},
         {"algebraic_structures/test_book_rings_and_modules", 158},
         {"integrals/test_integrals", 150},
         {"algebraic_structures/test_book_groups", 113},

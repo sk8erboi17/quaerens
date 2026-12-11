@@ -16,6 +16,8 @@ cc -std=c11 -O2 -Wall -Wextra -Werror -o /tmp/all_tests quaerens/tests/all_tests
 /tmp/all_tests
 ```
 
+Quaerens Math and Quaerens CS use the same mathematical kernel. A proof or a computed enclosure can be replayed with the standalone checker. The formal input and CLI are described in [INSTRUCTION.md](INSTRUCTION.md). See the [architecture](docs/ARCHITECTURE.md) and [work budgets and remaining limits](docs/BUDGET_AND_LIMITS.md) for the scope of each method.
+
 ## Run Qwen4
 
 On Apple silicon, you need a C11 compiler, Make, CMake, and Ninja. Obtain the Qwen4-35B-A3B weights in GGUF format separately. If the weights come in multiple shards, keep them in the same directory and pass the first shard to `-m`.
@@ -40,66 +42,41 @@ I tested two Qwen4-35B-A3B GGUF builds. [Unsloth's UD-Q4_K_M](https://huggingfac
 
 For text completion, image prompts, and other options, see the [q4 guide](qwen4/README.md#use).
 
-## Domains
+## Regression coverage
 
-| Quaerens Math | Quaerens CS |
-|---|---|
-| ![Quaerens Math domains](assets/quaerens_math.png) | ![Quaerens CS domains](assets/quaerens_cs.png) |
+The suite registers **931 test groups**. The charts use the groups reported by `/tmp/all_tests --list`. This includes 470 groups in mathematics, 144 in computer science and hardware, and 317 in shared infrastructure and independent checking. Each group can cover multiple formulas, programs or certificates.
 
 ### Quaerens Math
 
-| Field | Share |
-|---|---:|
-| Calculus & Real Analysis (1D: limits, integrals, derivatives, Analysis 1, ODEs, Fourier, recurrences) | 20.1% |
-| Linear Algebra & Matrices | 16.5% |
-| Abstract Algebra, Logic, Sets & Datatypes | 15.2% |
-| Real Equations, Inequalities, Exponentials & Logarithms | 14.4% |
-| Compositional Search & Proof Planning | 9.8% |
-| Trigonometry & Geometry | 8.2% |
-| Number Theory, Induction & Arithmetic | 7.5% |
-| Multivariable Calculus, Tensors & Metric Spaces | 4.4% |
-| Probability, Statistics & Vector Quantization | 4.1% |
+![Quaerens Math test distribution](assets/quaerens_math.png)
 
-### Quaerens CS
+| Field | Test groups | Share |
+| --- | ---: | ---: |
+| Calculus and real analysis | 101 | 21.5% |
+| Linear algebra and matrices | 81 | 17.2% |
+| Algebra, logic and sets | 72 | 15.3% |
+| Real equations and inequalities | 59 | 12.6% |
+| Compositional proof search | 42 | 8.9% |
+| Number theory and arithmetic | 39 | 8.3% |
+| Trigonometry and geometry | 32 | 6.8% |
+| Multivariable calculus and tensors | 17 | 3.6% |
+| Statistics and quantization | 16 | 3.4% |
+| Computational topology | 11 | 2.3% |
 
-| Field | Share |
-|---|---:|
-| Hoare Logic & Core Semantics | 23.3% |
-| Cost Semantics & Certified Optimization | 21.1% |
-| Arrays, Heap, Records & Data Structures | 16.7% |
-| Static Analysis & Abstract Interpretation | 15.6% |
-| WP / WLP / SP, Invariants & Synthesis | 12.2% |
-| Routines, Contracts & Case Trees | 7.8% |
-| End-to-End Whole-Program Certification | 3.3% |
+### Quaerens CS and hardware
 
-### Per-field progress
+![Quaerens CS and hardware test distribution](assets/quaerens_cs.png)
 
-For every field $d$ in `quaerens/tests/all.tex`, the solved share is defined directly from the ratio of decided exercises ($N_{\text{decided}}$) to the total formalized exercises in that field, including the explicit open backlog ($N_{\text{open}}$):
-
-$$S(d) = \frac{N_{\text{decided}}(d)}{N_{\text{decided}}(d) + N_{\text{open}}(d)} \times 100\%$$
-
-Weighting by the fraction $\rho_{\text{cert}}(d) \in [0, 1]$ of results backed by an independently accepted `checker.c` certificate gives the certified share:
-
-$$S_{\text{cert}}(d) = S(d) \cdot \rho_{\text{cert}}(d)$$
-
-| Field | Decided | Open | $S(d)$ | Independent `checker.c` verification |
-|---|---:|---:|---:|---|
-| Real equations & inequalities | 98 | 0 | **100.0%** | High (Sturm sign tables, projections, analytic partitions) |
-| Quaerens CS (program verification & analysis) | 416 | 0 | **100.0%** | Full (end-to-end VC, cost & optimizer certificates) |
-| Trigonometry (standard & spherical) | 175 | 2 | **98.9%** | High (`trig-preimage`, `trig-window`, angles; half-angle partial) |
-| Ordinary differential equations (linear) | 229 | 9 | **96.2%** | High (solution sets & IVPs verified by substitution) |
-| Derivatives & function studies | 46 | 2 | **95.8%** | Full (`derivative`, `global-derivative`; combined transcendental gaps) |
-| Integrals (1D & real analysis) | 244 | 22 | **91.7%** | High (primitives & definite integrals; improper/Mellin uncertified) |
-| Exponentials & logarithms | 64 | 6 | **91.4%** | Partial (analytic partitions certified; legacy sign tables uncertified) |
-| Set theory (operations, maps, relations, cardinality) | 64 | 9 | **87.7%** | High (Venn, finite models, saturation, ZFC constructions) |
-| Linear algebra & matrices | 104 | 15 | **87.4%** | Full (rational, parametric, spectral, SVD, canonical, sparse) |
-| Multivariable calculus (partials, extrema, surface integrals) | 301 | 53 | **85.0%** | High (partials, Hessians, certified integrals) |
-| Limits, numerical series & function series | 348 | 65 | **84.3%** | Partial (core limits & $\varepsilon$-$N$/$\varepsilon$-$\delta$ certified; new Analysis 1 families uncertified) |
-| Abstract algebra (groups, rings, polynomials, fields, modules) | 956 | 287 | **76.9%** | High (finite structures, saturation, polynomials; infinite rings/modules lower) |
-| Tensor calculus (index identities & metrics) | 251 | 83 | **75.2%** | High (index contraction & metric certificates) |
-| Geometry | 104 | 40 | **72.2%** | High (elementary & metric theorems certified) |
-| Fourier analysis | 17 | 8 | **68.0%** | Partial (coefficients & sums; general convergence open) |
-| Metric, normed & vector spaces | 8 | 29 | **21.6%** | Full on proved items (metric tableaux + typed witnesses) |
+| Field | Test groups | Share |
+| --- | ---: | ---: |
+| Hardware architecture | 36 | 25.0% |
+| Arrays, data structures and heap | 30 | 20.8% |
+| Hoare logic and execution | 27 | 18.8% |
+| Cost and optimization | 16 | 11.1% |
+| Static analysis | 14 | 9.7% |
+| Invariants and postconditions | 10 | 6.9% |
+| Routines and proof witnesses | 8 | 5.6% |
+| Whole-program certification | 3 | 2.1% |
 
 ## History
 
@@ -132,3 +109,10 @@ $$S_{\text{cert}}(d) = S(d) \cdot \rho_{\text{cert}}(d)$$
 - Quaerens Math and Quaerens CS now build together from `quaerens/main.c`. Run `./quaerens-cli --cs programs.tex` to verify Hoare triples. The independent checker reconstructs verification conditions from the program, and the native optimizer can certify equivalence and cost improvements.
 - Quaerens Math gained certified methods for rational inequalities, radical endpoints, and oscillating limits. Compositional search now defaults to configuration D, which combines proofs using monotonicity and integer witnesses. The suite reached 712 passing tests.
 - Added `q4`, a local C11 inference engine for Qwen4-35B-A3B that uses GGML and Metal on Apple silicon. It supports text completion, chat, image prompts, and agent mode.
+
+**11 December 2026** · Extended independently checked mathematics, program verification and hardware models.
+
+- Quaerens Math checks exact decimal periods and original domains, periodic floor comparisons, wide rational and modular arithmetic, and endpoint convergence tests. Its computational topology methods certify finite complexes, homology, persistence, surface invariants and group presentations. The algebra methods include Cauchy and Sylow proofs and Schreier chains. [Implementation and validation](docs/RESIDUAL_PLAN.md)
+- Quaerens CS verifies fresh array results, dynamic heap frames and constituent ownership. The regression suite checks that the declaration order of a called method preserves its mutations in program verification and exact execution.
+- The hardware exercise corpus includes gates, caches, timing, pipeline cuts, fixed-width arithmetic and codes from MIT 6.004 and 6.823.
+- All 931 registered regression groups passed, including the independent checker configuration. [Release validation](docs/VALIDATION.md#11-december-2026-release)

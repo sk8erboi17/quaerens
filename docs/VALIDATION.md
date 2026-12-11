@@ -1,0 +1,183 @@
+# Validation evidence
+
+## 11 December 2026 release
+
+The full Quaerens regression passed **931 of 931 registered test groups** in 12 minutes and 1 second. The engine, standalone checker and test runner compiled with `-std=c11 -O2 -Wall -Wextra -Werror`. The runner also built and exercised the checker tests with `-DCHECKER_ALONE`. All four source and fixture hashes matched the tested snapshot before publication.
+
+The source audit in section 13.3 of the residual plan was replayed on the optimized engine and standalone checker. The 93 inputs returned 40 `PROVED`, one `SOLVED`, 34 `NOT PROVED` and 18 `UNSUPPORTED`. The checker accepted 30 certificates. Cauchy's theorem at three, prime-order cyclicity and the existence of an involution in an even-order group now have checked proofs. The oriented-boundary input that exposed overlapping input buffers passed its sanitizer replay.
+
+The [residual plan](RESIDUAL_PLAN.md) records nine interventions that passed individual acceptance out of 61. The README charts count registered groups per domain.
+
+## Earlier integration
+
+The full repository suite on the final source passed **816 of 816 registered test groups** in 14 minutes 12 seconds. The optimized engine, standalone checker and test runner compiled with `-std=c11 -O2 -Wall -Wextra -Werror`. The runner also built and exercised the checker tests independently.
+
+The earlier Claude session counted 118 of 123 tracked tasks. Its last reported planning commit was `05a039b`, which made configuration D available with monotonicity and integer witnesses. That count preceded the broader dynamic-kernel roadmap. The merged code also recovered the interrupted work on resource outcomes. The current scope and outstanding algorithmic work are recorded together in [the architecture](ARCHITECTURE.md#10-scope-of-the-combined-roadmap).
+
+All twelve mathematical requests that lacked an independently checked solution in the comparison were submitted through the public LaTeX interface. The engine solved all twelve and the standalone checker accepted all twelve exported certificates. The four differential-equation requests include the Airy equation, with its complete Taylor family, and a seventh derivative equal to zero. The five primitive requests include an elliptic binomial differential. The three systems include finite real intersections, bounded integer conics and Pell units.
+
+- A single 17-item document also exercises the sine integral and its pullbacks, an improper endpoint, a billionth power and real quantifier elimination. It produced 15 solved requests and two proved statements, with 17 certificates accepted by the standalone checker.
+- The standalone checker replayed 431 certificates under AddressSanitizer and UndefinedBehaviorSanitizer. All passed. In separate negative runs it rejected all 154 monotonicity certificates with inverted truth values and all 52 plane-system certificates with incorrect solution sets.
+- An engine build with the same sanitizers reproduced the release certificates byte for byte for the 17-item document and the 52 generated systems. It also produced an independently accepted first-order proof for TPTP problem `SWW400-1` using the subterm-head index.
+- Independent enumeration recovered the same point sets for 42 generated integer conics. Direct integer search recovered the same least unit for 23 nonsquare Pell parameters. All 65 exported certificates passed standalone replay.
+- For 52 rational graphs, prescribed real roots, denominator poles, repeated factors and factors without real zeros provided independent expected sets. Reading the displayed coordinates, including isolating intervals and rational functions of named roots, recovered all 117 expected points across the systems. The checker accepted the 52 certificates.
+- Forty-eight generated sine-integral substitutions agreed with independent numerical quadrature checks. The checker accepted the 48 exact certificates. In a separate run, all 32 binomial requests produced accepted certificates, with numerical differentiation of the hypergeometric answers at three real points apiece.
+- Twenty-four generated polynomial differential equations agreed with an independently computed exact Picard iteration through degree 39. The standalone checker accepted all 24 full solution certificates. The recurrence tests also cover an interval excluding zero, a denominator with a removable algebraic cancellation, mismatched regularity orders and a tangent with a pole in the declared interval.
+- The predicate index preserved all twelve selected TPTP proof outcomes in three alternating baseline and candidate runs. Adding the subterm-head index preserved all 26 TPTP outcomes in an extended comparison. Twenty-four had independently accepted proofs in both versions and two remained open. For the 170 large-set positive-equality selections where the index was used, 5,565 candidate pairs reached the inference loop out of 20,436 possible active pairs. This measures pair selection on the sample. Three monadic oracle runs covered 396 generated statements including 225 saturation proofs, with zero discrepancies.
+- Three alternating runs timed the two optimized binaries without instrumentation on those 26 TPTP inputs, including certificate production. Median aggregate CPU time was 23.77 seconds before the subterm-head index and 23.93 seconds after it. The comparison showed fewer candidate pairs and essentially unchanged end-to-end time.
+- For a norm epigraph with optimum $\sqrt{2}$, a run with search work 8,000,000,000 and checker work 4,000,000,000 produced a rational enclosure of width at most $2^{-4200}$. Independent fraction arithmetic verified the gap and both squared bounds. The lower endpoint has a 16,383-bit numerator and denominator.
+- An exact fraction oracle computed the actual powers in 160 generated comparisons. All 156 conclusive answers agreed, including 74 false comparisons. The checker accepted their certificates, 154 of which used sign and monotonicity. Four comparisons remained open at the supplied budget.
+- For 64 generated power substitutions, an independent oracle minimized a quadratic on the image of the power using its vertex and its domain endpoint. All 64 truth values had accepted certificates. The permanent cases exercise symbolic coefficients, even and odd exponents, the discriminant boundary, altered thresholds and a missing projection record.
+
+## Downloaded semantic extension snapshot
+
+The original semantic extension archive passed **779/779 registered groups** and all **30/30 focused integration groups**. The three release binaries and the automatic standalone-checker test configuration compiled with strict optimized C11 flags. Earlier branch observations below remain labelled by snapshot; the figures in this section refer to that archived snapshot.
+
+## Baseline and environment
+
+The comparison baseline is the exact supplied `main(10).c`, `checker(8).c`, `all_tests(5).c` and `all(5).tex`, restored to their project paths, together with the supplied instructions. The manifest contains the input and final hashes.
+
+The local compiler is GCC 14.2.0 on Linux. Builds use C11. The permanent runner uses its existing POSIX process launcher. No external algebra system, Python interpreter or network service is required by the delivered runtime or permanent tests.
+
+The baseline full run completed all 732 registered groups. It reported 535 passes and 197 failures in 102 minutes 21 seconds. These were not 197 separate mathematical regressions: 196 standalone checker groups could not run because their automatic strict build failed on two supplied warnings. The remaining failure was `equations_inequalities/test_big_constant_statements`: two false integer-linear statements with large constants remained unsupported instead of receiving the expected certified counterexamples. No baseline false statement was reported as proved by that failed group.
+
+The integration fixes the supplied uninitialized-bound warning and the undersized composed-certificate test buffer. It also corrects the other strict formatting warnings exposed by the new build. Warning suppression flags are not part of the final integrated build commands.
+
+Optimized compilation additionally exposed an unchecked relation read and an uninitialized zero-argument array in the existing CS code, plus insufficient derived text capacities in recurrence conditions. The relation read now fails explicitly, the array is initialized, and recurrence buffers include their punctuation and reject truncation. These are build/correctness repairs; they do not add a C-program-semantics focus to the mathematical extension.
+
+## Strict builds already observed
+
+The first integrated standalone checker built successfully with:
+
+```sh
+cc -std=c11 -O2 -Wall -Wextra -Werror -o semantic_checker_o2 semantic_builds/integrated1/quaerens/checker.c
+```
+
+The first integrated standalone test runner built successfully with:
+
+```sh
+cc -std=c11 -O0 -Wall -Wextra -Werror -DCHECKER_ALONE -o semantic_checker_tests_integrated1 semantic_builds/integrated1/quaerens/tests/all_tests.c
+```
+
+The earlier complete engine test runner also compiled at `-O0 -Wall -Wextra -Werror`. The completed optimized release builds are recorded in the final run section below.
+
+## Independent checker regression
+
+All **211 of 211** registered standalone checker groups in the first integrated snapshot passed. The run took 34.4 seconds. It included the new source-binding, real-field, complete-cell, arithmetic-semantic, parameter-algebra, Analysis I and dyadic-budget groups, as well as every inherited standalone checker group.
+
+The evidence file is `validation/integrated1_checker_full.log`. The snapshot's source hashes are retained so later follow-ups can be distinguished from this observed result.
+
+The dyadic budget group contains 43 focused checks. It measures the complete work for eight operation families, reruns each with one unit less and with the exact complete allowance, checks cold/warm generation behavior, tests signed-exponent boundaries, exact rounding near distant half integers, 6144-bit trigonometric enclosures against independent digits, and a mutated extended-precision certificate.
+
+An intermediate checker snapshot, SHA-256 `08f0e767d6c436ab13bc320759b1e3be30abe3fdd8f0ce0cdf86937b31a0ff2c`, and its complete standalone test runner also compiled with `-std=c11 -O2 -Wall -Wextra -Werror`. All **213 of 213** registered standalone groups then passed in **22.1 seconds**, including the alternating-series and signed/distant-witness additions. The historical filename is `validation/final_checker_full.log`; later grammar, statement-binding and root-answer changes are validated again by the delivered-source complete run.
+
+## Public integration checks and corrections
+
+The public test route is important because an internal parser or checker fixture can work while the general input gate still rejects the same formula. Integration testing found and corrected:
+
+1. The common shape gate did not route the new interval-extremum syntax to its reading chapter.
+2. The extremum reader treated raw square brackets as the token kind reserved for `left`/`right` brackets. Both lexical forms now share the interval production.
+3. Semantic GCD lemma serialization lacked the term-symbol environment after the original method returned. The serializer now reconstructs the symbols and restores the previous environment; the checker still validates the complete quantified scope and domains.
+4. The shared certificate-mutation string helper originally lived only in the checker compilation branch. It now belongs to the common helper chapter.
+5. An old negative existential-witness fixture became correctly decidable: zero is an integer witness for a nonnegative-square theorem. It is now an explicit positive case. A noninteger witness and an invalid real-discriminant method for integer witnesses remain negative cases.
+6. Newly inserted analysis data had landed inside the introductory verbatim citation of the document end. The blocks were moved to the real document body, and all new public data were checked for unique names, subsections, introductions, enumeration and the prescribed display format.
+7. The planner could promote a certificate for one conjunct to a fact about the whole conjunction when semantic binding failed. All four method-result admission sites now use the same whole-goal adapter, including configuration B. A partial fact retains the context of its certified tree and does not close the larger goal.
+8. Four inherited composition tests required three limit proofs to remain uncertified in the direct dispatcher and to become composed proofs later. Those limits now have direct certificates. The corrected assertions still require all 17 accepted certificates: 14 composed proofs with at least three facts each, plus three direct proofs. A separate vacuous-quantifier mutation now instantiates -1 outside the actual domain beginning at zero; zero is a valid instance of that domain.
+9. The old negative integer-witness block included the true statement that some finite sum of 1/k^3 exceeds 6/5. Its first witness is 16, beyond the removed twelve-candidate limit. That statement is retained as a positive regression. The negative block now uses the genuinely false threshold 5/4.
+10. The certificate-preservation regression used the same three limits but required their old method name and absence of certificates under a small composition allowance. It now verifies the preserved conclusion, written proof and independently accepted certificate whenever one is available. The neighboring replay tests still exercise an actual exhausted search through both public entry points.
+
+The integrated semantic GCD lemma, plane-system and semantic-analysis groups passed after their fixes. The absolute-polynomial integral cases passed both the public engine route and independently written complete-cell fixtures. The corrected extremum/absolute-polynomial group passed all 22 positive and 14 false/domain cases. The same integrated run passed the semantic lemma, logarithmic-identity and budgeted-operation groups (4/4 groups). Subsequent full-suite observations are recorded below after completion.
+
+The wider inherited-engine regression run exposed further integration problems. Phase enumeration accumulated temporary trees until arena exhaustion and could evaluate an invalid allocator spare node; candidate-scoped storage and source rereading corrected this. A constant successor rule was rejected by the common declared-sequence reader even though the certified linear-recurrence kernel already supports a zero characteristic root; the reader now admits that general forcing family with its original index obligations. An inconclusive quadratic sign abstraction also blocked the later real case-analysis method; inconclusive abstraction now permits that fallback while retaining resource stops.
+
+The phase/recurrence correction branch compiled under strict C11/O0 and passed all 41 inherited limit cases without a crash, the original six recurrence-dispatch cases plus their public-item route, and 17 new recurrence cases. Eleven new recurrence certificates and 24 mutations were checked. Its first focused log reports 3/4 groups because two newly written assertions compared allocation work alone with an allowance that also counts visits. The corrected assertions keep the already passing exact shared-budget exhaustion check and separately verify that allocation work remains charged. The final integrated run validates that corrected test and the follow-up ownership of serialized phase witnesses.
+
+Two inherited oscillating-power examples now receive certified refutations instead of remaining undecided. Along phase levels zero and 3pi/2, their values approach zero and one, respectively. Both exported certificates were accepted independently. Their permanent expectations now require refutation and an accepted certificate.
+
+The recovered parameter-CAD fallback is an inherited method with worked case explanations; it does not currently emit a complete standalone certificate for those quantified formulas. The new closed-rational results, in contrast, are independently certified. Validation does not equate every inherited conclusive answer with a standalone certificate.
+
+Later integration also corrected candidate accounting in the binomial-integral method and the distinction between an inconclusive interval enclosure and a genuine primitive contradiction. Existing nonlinear-phase cases still require that false convergence claims are never proved. Their regression additionally checks a correct primitive against independent Riemann enclosures and verifies that a deliberately wrong primitive still produces a guaranteed contradiction. Optional absolute-value explanations preserve the original accepted certificate, and budget-stop diagnostics preserve their structured source information.
+
+Five historical integer-existence expectations now have independently checked constructive witnesses, so their assertions require PROVED and an accepted certificate instead of preserving the old undecided outcome. Five witness mutations are rejected. Six integral-limit examples now use one complete `integral-limit-family` certificate; their tests check the original variable, index, integrand, endpoints and claim and reject three mutations each. The ten remaining examples retain the older two-certificate chain and its linking checks.
+
+The absolute-polynomial integral follow-up passed all 22 positive and 14 negative/domain cell cases and 14 returned-answer variants. For each returned value it checked the original equality, refuted a value increased by one, rejected a displayed-answer mutation and retained an undefined-root guard even under multiplication by zero. A further variant with coefficient 100000000000000000003 passed through the existing multiprecision literal reader and is the fifteenth permanent fixture. All 39 standalone cell certificates had their expected outcomes; seven valid fixtures also returned CANNOT CHECK under the deliberately insufficient standalone budget, for 46 successful checks. The corrected budget replay uses the actual `--model-steps` option and checks the result category explicitly.
+
+Parentheses around a complete affine comparison now pass through the independent reader. Six valid grouped sources and nine malformed, altered or domain-invalid cases had their expected standalone results. Historical series solution sets with a different spelling are compared through a universally quantified, independently certified equivalence; altered endpoints and replacing a proper subset by all reals remain negative cases.
+
+The wider diagnostic run on the older v5 snapshot completed 503 selected groups: 477 passed and 26 failed. One failure was the phase-arena crash; replaying the complete composed-remainder group with the memory correction passed in 11 seconds. The other failures led to the routing, source-binding, result-format and explanation corrections described above. That older diagnostic run is not counted as a pass of the final release.
+
+The first optimized release candidate, `final_rc4`, built the main program, checker and complete runner successfully with all strict flags and empty compiler logs. Its focused integration run passed 25 of 27 groups. One remaining assertion inspected the internal refusal reason instead of the public diagnostic accessor; replaying the same budget cases confirmed that the public messages and stop flags were already correct. The corrected test keeps the original quotas and stop assertions and additionally checks the link between the structured refusal and its public message. The other failure exposed a compositional attempt that copied a conclusive result, performed no method calls, then returned without restoring the live state needed by the function-study plot. The final acceptance run below includes the corrections to these two contracts.
+
+A separate diagnostic run on that same RC4 source completed 749 selected groups in 15 minutes 46 seconds: 746 passed, including all 213 independent-checker groups, and three failed. Two failures were additional presentation assertions reading an internal method reason instead of the public budget message. A scan aligned nine affected test functions with the public accessor while preserving their outcomes, allowances, visits and certificate requirements. The third failure compared two equivalent solution sets by spelling alone. The corrected test independently checks the exact source and displayed complete set, then certifies equivalence with the expected textbook condition. Three positive and six false endpoint/missing-piece variants were added, together with nine independent answer fixtures. All nine public certificates and all nine standalone fixture outcomes were verified before integration. This diagnostic run excluded the earlier critical groups and three historically slow groups; the final acceptance run below excludes none.
+
+The subsequent RC7 source passed all three strict optimized builds and 27 of 30 focused groups, including the graph and complete-set readback regressions. Its budget tests exposed an overly broad restoration exception: replay of an originally inconclusive result could bypass the common allowance and finish a new calculation. The correction records whether the direct result was already conclusive before composition. Only reconstruction of such a result may use the restoration exception; open results retain the active allowance and exhaustion state. Both public entry points now have one-unit series and integral regressions. The remaining CLI assertion was corrected to require the actual contract of three already certified direct proofs and fourteen stopped open goals, instead of incorrectly attributing a composition stop to all seventeen items. The final run below validates these corrections together.
+
+The corrected RC8 executable also passed the exact public CLI replay: the integral of |x-1| from 0 to 3 stayed NOT PROVED with no exported certificate under a one-unit allowance in configurations A, B and D. With an allowance of one million in B, it returned 5/2 and the standalone checker accepted its certificate. The recorded cooperative work was 149 in A and 298 in B/D for the exhausted calls, and 245 for the successful call. Those values include preparation and replay work; they are not a hard instruction-count interpretation of the allowance. Commands, input/source/binary hashes and all four outcomes are in `validation/final_budget_replay.json`; the accepted proof is `validation/final_budget_example.cert`.
+
+## Independently verified branch evidence
+
+These are useful supporting checks, not replacements for the final integrated suite:
+
+- Arithmetic checkpoint 5: 22 standalone checker groups and 21 engine groups passed, including all 43 new dyadic checks and the affected transcendental families.
+- Algebra checkpoint 4: 68 public cases, 59 positive certified results, 9 false/domain cases and all 60 exported certificates independently accepted. The exported count includes a certified counterexample.
+- Algebra checkpoint 5 with final data: all 19 logarithmic cases had their expected verdicts; 12 exported certificates were accepted. New cases exceed the old exponent-512 gate, preserve positivity requirements and reject a zero divisor. A one-unit search allowance remains inconclusive.
+- Analysis checkpoint: all 80 public cases had the expected outcome, with 63 certificates accepted independently and 17 domain cases outside proved/solved. This includes positive-parameter improper integrals and odd logarithmic reciprocal integrals.
+- The Analysis I checker also passed 30 dedicated certificate/mutation fixtures and the inherited calculus, global derivative and improper-integral groups.
+
+The final alternating-series follow-up passed 26 new public cases and all 20 new produced certificates, then reran the previous 80 public analysis cases and their 63 certificates. The combined observation is 106 expected public outcomes and 83 accepted certificates. Initial poles, noninteger phases and cancelled holes are retained as negative/domain cases.
+
+The exact linear-counterexample follow-up restored the original failing baseline group: eight true statements and all four required false statements received accepted certificates; the one separate nonlinear case remains unsupported as the original test permits. Sixteen new variants (six proved, ten refuted) and ten standalone witness fixtures passed. One variant requires 10946 candidate trials and therefore exercises the old 4096 boundary. The checker accepted all 28 exported certificates from the original and new blocks.
+
+The final planner branch passed all four targeted groups: 21 stream/scheduling/binding checks, six new public witnesses, six inherited positive witnesses and five genuinely false existences under the default local budget. The six new witnesses are 19, 16, 1001, -2, -3 and 3. Their group completed in two seconds with the unchanged common allowance of 100 million work units, including a rejected witness mutation and an inconclusive tiny-budget run. The two independent witness-certificate groups also passed: 13 valid certificates and 11 negative mutations in total.
+
+The broader planner pipeline initially reported 33 of 38 passes. The five remaining failures were the obsolete direct-proof and vacuous-quantifier expectations described above. Their corrected assertions are validated by the final integrated run, not retroactively counted as passes in that earlier log.
+
+Some isolated branch builds used temporary exceptions for supplied formatting warnings. Those branch commands are preserved in their logs. They do not define the final build acceptance criterion, which requires the integrated strict build without such exceptions.
+
+## Data-document check
+
+The final structural check found 53 new public data blocks inside the document body, with no duplicate new block names, no public block after the actual document end, and the required subsection, introduction, enumeration and display format. No duplicate test registrations were found. The checked data hash is retained in `validation/data_structure.json`.
+
+The final registry contains 779 groups: 566 engine groups and 213 standalone checker groups. This adds 47 registered groups to the supplied baseline: 30 engine groups and 17 independent-checker groups, with further cases and certificate mutations added to existing groups. The final data document contains 53 new public blocks. These are registry counts; the observed pass count is reported separately in the final run section.
+
+A PDF compilation was attempted but could not start because this environment has the `pdflatex` executable without its `pdflatex.fmt` format file. No successful PDF compilation is claimed. The mathematical test runner reads the same LaTeX data directly and does not depend on a TeX installation.
+
+## Final run
+
+The final immutable snapshot is `final_rc8`. The strict release builds all completed successfully:
+
+| Target | Flags | Result | Observed build duration |
+| --- | --- | --- | --- |
+| Main program | C11, O2, Wall, Wextra, Werror | PASS | 696.6 s |
+| Independent checker | C11, O2, Wall, Wextra, Werror | PASS | 135.9 s |
+| Complete runner | C11, O2, Wall, Wextra, Werror | PASS | 743.4 s |
+
+The focused integration run passed **30/30 groups** in **1 minutes 8 seconds**. It covers the late routing, Root-answer readback, scratch-memory, candidate-accounting, source-binding, explanation and graph-state corrections. See `validation/critical_integration.log`.
+
+The complete native run then passed **779/779 registered groups**, comprising **566 engine groups** and **213 independent-checker groups**, in **24 minutes 17 seconds**, with eight workers. It includes every inherited group and every new group; none was excluded from this release run. The launcher built its `CHECKER_ALONE` executable independently using strict C11/O2 flags. See `validation/final_suite.log` and `validation/build_and_run_receipts.json`.
+
+These are group counts, not counts of individual assertions. Many groups contain multiple public inputs, false companions, domain checks, certificate mutations or budget checks. The baseline and release were not a controlled performance benchmark: build flags and scheduling differed.
+
+The equivalent commands from the extracted project root are:
+
+```sh
+cc -std=c11 -O2 -Wall -Wextra -Werror -o mathresearcher quaerens/main.c -lm
+cc -std=c11 -O2 -Wall -Wextra -Werror -o checker quaerens/checker.c
+cc -std=c11 -O2 -Wall -Wextra -Werror -o all_tests quaerens/tests/all_tests.c -lm
+./all_tests --jobs 8
+```
+
+The source hashes tested by this final run are:
+
+| Source | SHA-256 |
+| --- | --- |
+| `quaerens/main.c` | `0ed847060fe023b5550bdb43bf9af1577ffd294e2335255a1605ec33c0500c44` |
+| `quaerens/checker.c` | `b15b9fcd3cb9dc6ce00ad8661d54c0a2144a30f3f066563281522e91e34eba55` |
+| `quaerens/tests/all_tests.c` | `44f895aba333824fd06ecdcc66986037451654ad627b34af09dfea81f42da551` |
+| `quaerens/tests/all.tex` | `8be7314e4a36e1c2d607b05276e4cd89f16f1e2479f417c5eae4aebba2c261b4` |
+
+The final patch is checked against the exact attachment baseline, applied to a fresh temporary copy, and byte-compared with all delivered project files. The archive manifest records that result and the hashes of its contents.
+
+## Meaning of a passing run
+
+A pass establishes the observed behavior for the registered tests and certificate mutations. It is not a completeness theorem for arbitrary mathematics and does not remove the method or representation boundaries described in the coverage matrix. A budget-exhausted or unrepresentable computation must remain inconclusive even when neighboring examples are decidable.

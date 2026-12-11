@@ -53,6 +53,23 @@ Without one, the `.tex` file is still written.
 ./mathresearcher --cs --at "x = 1, y = 0" programs.tex           # no proof: each triple run from that input
 ```
 
+For a single certificate, an external caller can also specify the theorem
+it expects. For example, the following verifies the original item and its
+Boolean answer together.
+
+```sh
+./checker --expect '\displaystyle 0.1\overline{6}=\frac{1}{6}' true item.cert
+```
+
+Pass the exact source bytes recorded for the item, including any
+`\displaystyle`. For a proposition the result is `true` or `false`.
+For a value request supply the exact written answer. The checker verifies
+the proof and compares the source and result of its outer conclusion.
+For a `dag` it compares the selected goal. A different valid certificate,
+a reversed verdict or an additional certificate fails this check.
+Formats that certify only an internal term return `CANNOT CHECK` in this
+mode. The ordinary stream check still verifies their documented theorem.
+
 - **Options** go **before** the files, each followed by its value. Give
   only one kind of document (`--proofs`, `--full-proofs` or
   `--plain-proofs`). Several files can follow, and each one gets its own
@@ -84,7 +101,9 @@ Without one, the `.tex` file is still written.
   certificate is reported only if the checker accepts it.
 - **Configurations of the search** (`--composition A|B|C|D`): what happens
   after the dispatch when no single method decides a statement. `A` stops
-  there; `B` runs the compositional search in depth, in two rounds; `C`
+  there; without `--search-work`, `B` runs the compositional search in depth,
+  in two rounds. With an explicit `--search-work` allowance, `B` uses the
+  AND-OR scheduler instead, regardless of the order of those two options. `C`
   runs the AND-OR search, best first, without rounds: it shares
   the subgoals that are the same up to the names of their letters, closes a
   subgoal with a fact already proved under fewer hypotheses, and goes as deep
@@ -95,7 +114,13 @@ Without one, the `.tex` file is still written.
   `\forall n \in \mathbb{N}\ (\sum_{k=1}^{n} e^{-k^{2}} \le \sum_{k=1}^{n} e^{-k})`
   from the comparison of the terms; and the integer witness, which proves
   `\exists n \in \mathbb{N}\ (\sum_{k=1}^{n} \frac{1}{k} > 2)` from the
-  computation at `n = 4`, one of the first twelve integers of the set. Every result of `B`, `C` and `D` is a
+  computation at `n = 4`. Integer candidates are generated one at a time
+  within the work budget, with no fixed attempt count or cutoff at 1000.
+  A domain with a minimum is visited from that minimum upwards; all integers
+  are visited in the fair order `0, 1, -1, 2, -2, ...`. The planner alternates
+  generation with work on existing candidate obligations. Each candidate is
+  a signed machine integer; exhausting that representation or the budget
+  leaves the existence undecided. Every result of `B`, `C` and `D` is a
   composed certificate that the checker accepts; none ever turns a stop for
   the budget into a verdict.
 - **Measures** (`--search-measures FILE`): one JSON line per input file and
@@ -106,6 +131,9 @@ Without one, the `.tex` file is still written.
 
   | Option | What it controls | Default |
   |---|---|---|
+  | `--memory-budget BYTES` | byte allowance for the term arena and for each algebra workspace (Math and CS) | 256 MiB arena and 128 MiB algebra workspace |
+  | `--checker-work N` | independent verification work passed to the certificate checker (Math and CS) | derived from the model-step allowance |
+  | `--search-work N` | shared cooperative work allowance for each statement, including nested method search | legacy per-method defaults unless supplied |
   | `--model-work N` | work of the finite-model search (SAT) | 20,000,000 operations |
   | `--model-memory BYTES` | memory of that search | 128 MiB |
   | `--model-steps N` | re-evaluating a statement on a model that was found | 40,000,000 elements |
@@ -113,14 +141,17 @@ Without one, the `.tex` file is still written.
   | `--saturation-work N`, `--saturation-memory BYTES` | proofs by saturation | |
   | `--instance-work N` | proofs by instances on arbitrary sets | 5,000,000,000 steps |
   | `--telescoping-work N` | search for a creative telescoping relation (sums whose term depends on `n`) | 4,000,000,000 operations |
-  | `--composition-work N` | the compositional search of one statement (configurations `B` and `C`), in work units of the engine, method calls included | 16,000,000 units |
+  | `--composition-work N` | the compositional search of one statement (configurations `B`, `C` and `D`), in work units of the engine, method calls included | 16,000,000 units |
   | `--stack-budget BYTES` | reading depth (nested parentheses) | 4 MiB |
 
-  When a budget runs out the verdict is `NOT PROVED`, never a wrong one; when the compositional search stops at its budget, the
-  reason says so. A larger budget only lets the computation finish. It never
-  makes anything else accepted. On a statement about arbitrary sets (5.8) that no search decides, the search by saturation and
-  the search for finite models run a second time, with ten times their budgets: a statement that is still undecided costs about a
-  second more.
+  Exhaustion alone never proves falsity or nonexistence. An unfinished goal
+  is reported as `NOT PROVED` with the exhausted resource named, while a previously established conclusion is preserved.
+  When the compositional search stops at its budget, the reason says so.
+  Independently certified partial results do not become complete proofs or
+  solutions of unfinished goals. A larger budget permits additional search and computation;
+  every result still has to satisfy the same independent verification rules. On a statement about arbitrary sets (5.8) that no search decides, the search by saturation and
+  the search for finite models run a second time, with ten times their budgets.
+  The elapsed time depends on the statement, configured budgets and hardware.
 
 ### 2.1 Deciding a statement at given values: `--at`
 
@@ -304,8 +335,9 @@ The reader accepts:
 - integers and fractions (`\frac{a}{b}`), letters, `+` and `-`. An integer
   may have any number of digits up to 1,152: the computations are exact,
   with integers up to 4,096 bits in the program and 8,192 bits in
-  `checker`. Beyond them the verdict is `UNSUPPORTED: numbers too large for
-  exact computation`, never a rounded result. An integer beyond 64 bits is
+  `checker`. Beyond them the verdict is `NOT PROVED`, with the reason
+  `numbers too large for exact computation (resource limit: arithmetic
+  width)` (section 7), never a rounded result. An integer beyond 64 bits is
   read in blocks of 18 digits, `b_0 10^{18} + b_1`; the elimination of
   Fourier and Motzkin computes with it as with any other number, and the
   certificates write it with its digits (`x > 10^{20}`, `2x \ge 2^{65}`);
@@ -602,6 +634,17 @@ so also that `X` is an integer: "`X` is an even integer" is `2 \mid X`, and
 \forall n \in \mathbb{N}_{0}\ \left(2 \mid (1 + \sqrt{3})^{n} + (1 - \sqrt{3})^{n}\right)
 ```
 
+Universal divisibility by a fixed positive integer also admits a modular
+recurrence certificate. Over a natural half-line, sums and products of
+integer literals, the index, nonnegative fixed powers and geometric terms
+with integral affine exponents have finite-dimensional linear representations
+modulo the divisor. A geometric exponent must be nonnegative throughout the
+domain. For example, `\forall n\in\mathbb{N}\ (7\mid (2^{3n}-1))`
+has a proof with two initial residues. The checker rereads the written
+lower endpoint and either checks the complete initial segment required by
+the recurrence or checks the nonzero remainder at a reported index.
+
+
 **The imaginary unit.** A free `i`, or `\mathrm{i}`, is the imaginary unit,
 unless a hypothesis speaks of it: the statement then goes to the rules on
 complex powers, and is never read as if `i` were a real number.
@@ -879,10 +922,23 @@ with large or negative exponents, `2^{70}`, `2^{-53}`, `2^{-1075}`,
 The checker reads integers up to about `10^{17}` and powers up to the 16th,
 and computes with big numbers: the certificate writes a larger integer in
 base `10^9`, a power beyond the 16th as a power of powers, and `m^{-e}`
-as a power of `1/m`. A counterexample is found among the rationals when a
-bound passes `2^{61}`; among the integers such a bound does not give a
-point yet, and the statement stays undecided.
-Other existing methods may still decide some of these statements.
+as a power of `1/m`. Counterexample reconstruction keeps both rational and
+integer coordinates in the exact multiprecision representation. Integer
+bounds use exact floor and ceiling, including negative values and strict
+endpoints; a threshold beyond `2^{61}` or the machine integer range does
+not prevent finding a point. Every coordinate must belong to its original
+quantified domain, and the independent checker reevaluates the complete
+original statement at the written point before accepting a refutation.
+
+Integer backtracking uses the shared residual allowance when `--search-work`
+is supplied, charging each visited reconstruction step and candidate. The
+historical default of 4096 candidate assignments is used only without an
+explicit shared budget; the search does not silently take the smaller of
+that default and the supplied allowance. Candidate distances are exact
+integers as well. Exhaustion yields no mathematical conclusion. The existing
+row, column, storage and exact-number representation limits of the
+Fourier--Motzkin backend still apply; this reconstruction is not a complete
+decision procedure for arbitrary integer linear systems.
 
 **Polynomial positivity and symbolic division (18p-28, 18p-29).**
 
@@ -1447,18 +1503,15 @@ antiderivative. The certificate is `rootsum-antiderivative` (chapter 150
 of `checker.c`). A definite integral whose antiderivative needs a sum over
 roots is not computed.
 
-When the search proves that an antiderivative **is not elementary**, the
-answer is `NOT PROVED` and the reason says why (rules 30z-14 and 30z-40):
-for a sum of rational functions times powers of one exponential `e^{g}`
-(sines and cosines of `g` included) by the theorem of Liouville and Risch,
-when a Risch equation `y' + k g' y = a` has no rational solution; for a
-binomial differential `x^{m} (a + b x^{n})^{p}` by Chebyshev's theorem.
-`\int e^{-a x^{2} + b x} P(x) \, dx`, with `a > 0`, is instead solved
-with the normal distribution function `\Phi`:
+When an elementary-antiderivative search establishes nonexistence and no supported special-function primitive is available, the answer is `NOT PROVED` with the mathematical reason. Rules 30z-14 and 30z-40 cover the Liouville–Risch obstruction for rational coefficients in one exponential and Chebyshev's criterion for binomial differentials. Gaussian polynomial integrands can use the normal distribution function `\Phi`.
+
+Write the real sine integral as `\operatorname{Si}(u)`. Its derivative is the continuous extension of `sin(u)/u`, with value 1 at zero. Quaerens looks for a phase `u` and an exact rational constant `c` such that the amplitude multiplying `sin(u)` satisfies `A u = c u'`. Differentiation checks the resulting primitive on the original domain. For a nonconstant rational-coefficient polynomial phase and rational amplitude the definite-integral rule also checks finite rational or signed infinite endpoints, including removable interior holes. It evaluates each infinite tail separately.
 
 ```latex
 \int e^{x^{2}} \, dx                     % not proved: no elementary antiderivative (Liouville, Risch)
-\int \frac{\sin x}{x} \, dx              % not proved: no elementary antiderivative
+\int \frac{\sin x}{x} \, dx              % solved: Si(x) + c
+\int \frac{\sin(x^{2})}{x} \, dx         % solved: Si(x^2)/2 + c
+\int_{-1}^{1} \frac{\sin x}{x} \, dx = 2\operatorname{Si}(1)
 \int \sqrt{1 + x^{4}} \, dx              % not proved: no elementary antiderivative (Chebyshev)
 \int e^{-x^{2}} \, dx                    % solved: \sqrt{\pi} \cdot \Phi\left(\sqrt{2} \cdot x\right) + c
 \int (2x^{3} + 2x) e^{x^{2}} \, dx       % solved: x^{2} e^{x^{2}} + c
@@ -1537,7 +1590,7 @@ of the series of Fourier (chapter 182), for `\int_{0}^{+\infty}
 A value that needs `\zeta(3)` is not given:
 
 ```latex
-\int_{0}^{+\infty} \frac{\sin x}{x}\, dx = \frac{\pi}{2}                  % proved, without a certificate
+\int_{0}^{+\infty} \frac{\sin x}{x}\, dx = \frac{\pi}{2}                  % proved, sine-integral certificate
 \int_{0}^{+\infty} \frac{e^{-x}-e^{-2x}}{x}\, dx                         % solved: \ln 2
 \int_{-\infty}^{+\infty} e^{-x^{2}}\cos x\, dx                           % solved: \sqrt{\pi} e^{-1/4}
 \int_{0}^{+\infty} \frac{x^{3}}{e^x-1}\, dx                              % solved: \frac{\pi^{4}}{15}
@@ -1717,9 +1770,13 @@ inequality proved by the weighted means of its terms, and the squeeze
 theorem gives the limit; the certificate is a `limit-squeeze` entry. The
 same estimate answers the request, with the value that all the curves
 agree on, and shows that `\nexists \lim` is false. In three or more
-variables, `\lim_{(x, y, z) \to (a, b, c)} f = L` with a fraction of
-polynomials, only the estimate decides: there are no curves, and a limit
-written without its value, or one that does not exist, stays undecided.
+variables, the same polynomial estimate can prove a specified finite value.
+To prove nonexistence the engine can supply two nonzero integer directions.
+The `limit-rays` checker substitutes the two rays into the original expression
+and computes their right-hand limits independently. Distinct limits, including
+at least one finite value, settle an explicit nonexistence claim, a proposed
+finite value, or a request for the limit. Equal directional limits leave
+existence open until an estimate or another proof applies.
 
 ### 5.7 Sets
 
@@ -2507,6 +2564,49 @@ densities over half lines, 5.40.
 
 ### 5.40 Improper integrals with parameters: densities, tails and moments
 
+To ask whether a proposed parameter condition describes convergence, put
+the integral under a real quantifier and use an equivalence.
+
+~~~latex
+\forall p\in\mathbb{R}\ (\int_1^{+\infty}x^{-p}\,dx\in\mathbb{R}\iff p>1)
+\forall p\in\mathbb{R}\ (\int_0^1\frac{1}{\sqrt{x}(1-x)^p}\,dx\notin\mathbb{R}\iff p\ge1)
+\{p\in\mathbb{R}\mid\int_0^{+\infty}\frac{x^p}{(1+x)^2}\,dx\in\mathbb{R}\}
+~~~
+
+For products and quotients of powers of affine factors of constant sign
+on the open interval, chapter 30z-101 computes the order at each end.
+It accepts rational endpoints and signed infinities. Each real power must
+have a positive base throughout the open interval, and its exponent can
+depend affinely on the parameter. At a finite endpoint the order must
+exceed \(-1\). At infinity the order must be less than \(-1\). Equality
+gives logarithmic divergence. A false proposed condition yields a rational
+parameter at which it fails. The standalone checker re-reads both the
+original integral and the proposed condition. These tests concern ordinary
+improper integrals, with each endpoint evaluated separately.
+
+The set request in the third example returns
+\(p>-1\land p<1\). Asking for nonconvergence returns
+\(p\le-1\lor p\ge1\). A set request with every parameter as a solution
+returns \(p=p\), and an empty set of parameters returns \(p\ne p\).
+The checker verifies the written condition at each boundary and on each
+open interval of the parameter line.
+
+For an ordinary integral of a real monomial, chapter 30z-102 also checks
+exact rational endpoint values. The last two examples distinguish a
+one-sided logarithmic divergence from cancellation under a symmetric cut.
+
+~~~latex
+\int_0^1\frac{1}{\sqrt{x}}\,dx=2
+\int_{-1}^1\frac{1}{x}\,dx\notin\mathbb{R}
+\operatorname{PV}\int_{-1}^1\frac{1}{x}\,dx=0
+~~~
+
+For the principal value on a symmetric finite interval, each half must
+be a monomial defined away from zero, and reflection must give the
+opposite function. The checker verifies both domains and the reflection
+identity before accepting cancellation. For an ordinary integral, both
+one-sided integrals must converge.
+
 An integral over a half line, or over the whole line, with real parameters
 is written like the bounded ones of 5.5, under `\forall` with the
 hypotheses `p>0` or `p\neq0` on the parameters, and with `+\infty` or
@@ -2587,6 +2687,31 @@ variable. Other relations between values of `\Gamma` (the reflection
 used: an identity that needs them is `NOT PROVED`. Identities with `\pi`,
 roots or `\Gamma` at half-integers have a `real-identity` certificate
 (87e).
+
+The real exponential integral is written `\operatorname{Ei}(u)` for nonzero
+$u$. The real logarithmic integral `\operatorname{li}(u)` denotes
+$\mathrm{Ei}(\ln u)$ for $u>0$, $u\ne1$. The engine recovers rational
+multiples of their differential kernels under substitution. For the Fresnel
+integrals it uses the unscaled convention
+$\operatorname{FresnelCos}(u)=\int_0^u\cos(t^2)\,dt$ and
+$\operatorname{FresnelSin}(u)=\int_0^u\sin(t^2)\,dt$. A real scale in
+a quadratic phase acts on both the argument and the differential.
+The checker differentiates the complete proposed primitive independently.
+The graph export represents an integral with a bound variable, its
+integrand, its bounds when present and any proposed result.
+
+A polynomial numerator $P(x)$ over an even root $\sqrt[r]{a+b x^n}$
+has a real hypergeometric primitive for rational $a>0$, $b\ne0$ and
+positive integer $n$. The fallback expands $P$ and integrates each monomial
+$c_k x^k$ on the entire natural domain $a+b x^n>0$. With $h=(k+1)/n$, its
+contribution is
+\[
+\frac{c_k x^{k+1}}{(k+1)\sqrt[r]{a}}\,
+{}_2F_1\left(1/r,h;h+1;-b x^n/a\right).
+\]
+The checker uses Euler's real integral on $-b x^n/a<1$ and verifies every
+printed parameter against the original integrand. A computed answer in
+its printed notation can also be supplied as an equality.
 
 ### 5.42 Gamma and Beta integrals with symbolic exponents
 
@@ -2812,6 +2937,13 @@ answer is the verdict `SOLVED`:
   its own array, and a call of a method that changes an array, have no
   strongest postcondition here, and the verdict says so. A program with
   loops has the strongest postcondition of its annotated loops (below).
+  With a nonzero constant divisor, the old dividend can also be eliminated
+  from an integral interval. For example, `x := x \operatorname{div} 2`
+  from `x > 0` reaches exactly `x \ge 0`. From `-7 \le x \le 5`,
+  division by `3` reaches `-3 \le x \le 1`, while division by `-3`
+  reaches `-1 \le x \le 3`. The reachability proof supplies an integer
+  input for each attainable result and checks the original quotient in
+  the resulting equivalence conditions.
 - `\operatorname{Def}(E)` asks where the expression or condition `E` is
   defined, with the left-to-right evaluation above:
   `\operatorname{Def}(a \operatorname{div} b < 10 \lor d \ne 0)` is
@@ -3094,8 +3226,15 @@ aliasing.
   their present one (parameters are never assigned). So
   `\operatorname{old}(a[i])` is the element before the method, and Dafny's
   `old(a)[i]`, where `old(a)` is the same reference, is written `a[i]`.
-  A method's results are integers. A function takes at most one array
-  (below).
+  To let a method replace a value sequence, list its contents and length
+  together, for example `\mathbf{modifies}\ a,\operatorname{len}(a)`.
+  Then `a := a \frown \langle v\rangle` grows the caller's sequence.
+  In the body and postcondition, `\operatorname{old}(\operatorname{len}(a))`
+  recovers the length before the call. A method that forwards this effect
+  must allow its own parameter's length to change. Quaerens resolves
+  these permissions through forward calls after all declarations are read.
+  A method can return integer results or one fresh array reference. A
+  function takes at most one array (below).
 
 - **Functions over arrays.** A function may take one array among its
   parameters, and read its elements and its length; a call passes an array
@@ -3139,12 +3278,28 @@ aliasing.
   condition that names a whole array is not written for Quaerens Math. The
   explanation of a false condition writes the state with the names of the
   program: `\operatorname{len}(a) = 1`, `a[0] = -1`.
+- **Finite integer sets.** Write `x \in S` or `x \notin S` in a
+  contract, frame or executable condition. A set can be an enumeration
+  such as `\{p,q\}`, `\emptyset`, or the support of an integer array.
+  The support `\operatorname{support}(a)` contains an integer `i` when
+  `0 \le i < \operatorname{len}(a)` and `a[i] \ne 0`. Use `\cup`,
+  `\cap`, and `\setminus` for union, intersection and difference.
+  Intersection binds first. Union and difference associate to the left.
+  For example, `z \in (\{p\} \cup \operatorname{support}(a)) \setminus \{q\}`
+  includes a named object and the additional addresses in the array,
+  then excludes `q`. In commands, each enumerated value must be
+  defined. The scalar `program` checker reads the enumerations and
+  operations directly. Arrays use independently checked verification
+  conditions. A quantified guard with an affine index such as
+  `2z+1 \in \operatorname{support}(a)` enumerates the integer bounds
+  with exact floor and ceiling division.
 - **Multisets: permutations.** `\operatorname{mset}(a)` is the multiset of
   the elements of `a`, every value as many times as it occurs, and
   `\operatorname{mset}(a, l, h)` that of the elements `a[k]` with
   `l \le k < h`. The array may be `\operatorname{old}(a)` in a method, or
   an updated array `a[i \leftarrow v]`, equal to `a` except at `i`, where it
-  holds `v` (Dafny's `a[..][i := v]`). A multiset stands only as a side of
+  holds `v` (Dafny's `a[..][i := v]`). Sums such as `\operatorname{mset}(a) + \operatorname{mset}(b)`
+  add the multiplicities of each element and can be nested. A multiset stands only as a side of
   a comparison `=` or `\ne` with another multiset: `\operatorname{mset}(a) =
   \operatorname{mset}(b)` says that `a` is a permutation of `b`, the
   specification of a sorting program (Leino, *Program Proofs*, chapter 15),
@@ -3178,9 +3333,7 @@ aliasing.
   `Q \implies (H \implies G)`, the hypotheses with a quantifier `Q` first
   and the others `H` in the condition to prove: it is the same statement,
   and rule 18p-140 chooses its instances among fewer hypotheses.
-- **Not yet.** Two-dimensional arrays, arrays of other types, multisets of
-  two arrays joined (`\operatorname{mset}(a) + \operatorname{mset}(b)`,
-  the merge of Leino's exercise 15.7), and requests (`?`) about a loop that
+- **Not yet.** Two-dimensional arrays, arrays of other types, and requests (`?`) about a loop that
   changes an array whose elements its conditions read, or about a call that
   changes an array. Arrays shared by two names, and new arrays, are the
   array references below (**Arrays as objects**).
@@ -3217,7 +3370,11 @@ assigned whole, `a := T`, with `T` a *sequence term*:
   \le k < \operatorname{len}(T_1) \implies T_1[k] = T_2[k])`, the length
   first, so in a command the elements are read only where they are. A
   slice is compared after it is assigned (inside a comparison its bounds
-  would have no definedness of their own). Sequences are not ordered.
+  would have no definedness of their own). The relations `<`, `\le`, `>` and
+  `\ge` use lexicographic order on integer elements. The first different
+  element determines the order. A proper prefix precedes the longer sequence,
+  including when the prefix is empty. Operand evaluation in a command follows
+  the same rule as for equality.
 - **Definedness.** `\operatorname{sub}(T, l, h)` is defined where `0 \le l
   \le h \le \operatorname{len}(T)`, and every element where it is defined;
   a run that computes a slice outside its sequence fails.
@@ -3237,8 +3394,12 @@ assigned whole, `a := T`, with `T` a *sequence term*:
   (`\{x = 3\}\ t := \langle x, 2 \rangle\ \{?\}` answers `x = 3 \land
   \operatorname{len}(t) = 2 \land t[0] = 3 \land t[1] = 2`); with a length
   that is not a constant the answer would keep a quantifier, and is not
-  given; when `P` or `T` reads `a`, the array before would have to be
-  named, and the request says so.
+  given. When `P` or `T` reads only the length of the previous array,
+  the engine introduces a nonnegative integer for that length and
+  eliminates it. For example, `t := \langle \operatorname{len}(t) \rangle`
+  from `\mathbf{true}` reaches exactly the arrays of length one whose first
+  element is nonnegative. Reading the previous elements can require an
+  existentially quantified array and falls outside this projection.
   Every whole assignment adds a map to the verification conditions, and a
   condition with more maps than Quaerens Math takes in one statement
   (sixteen, since 10 December 2026; four before) is not proved (the
@@ -3341,6 +3502,14 @@ reference fields.
   the frame and the postcondition. Two references in a call may be the
   same object (aliasing): `\operatorname{Inc}(p)` with `q = p` changes
   `q.v` too, and the frame says nothing about `q` then.
+- **Dynamic frame predicates.** A method over the heap can specify
+  `\mathbf{modifies}\ \{z \in \mathbb{Z} \mid z=p \lor z=p.n\}`.
+  The bound letter ranges over addresses. The condition may read the
+  parameters and fields of the entry heap. Every previously allocated
+  address outside the selected set must keep all its fields. Reassigning
+  `p.n` inside the method leaves its entry permission fixed. The verifier
+  checks that the condition is defined on the previously allocated
+  addresses under the method's precondition.
 - **Runs of methods.** A call copies the heap in and out like the arrays a
   method changes, and checks the postcondition and the frame at the
   return: a body that writes a field of an object outside `\mathbf{modifies}`,
@@ -3352,6 +3521,10 @@ reference fields.
 - **Implementation.** The heap maps are parameters of every method that
   the text does not write (written back without them); the frame is
   added to the postcondition and not written back.
+  Each invocation keeps its own entry heap. A nested call can read and
+  write the same objects as its caller. After it returns,
+  `\operatorname{old}(p.v)` in the enclosing postcondition still refers
+  to the value before the enclosing call.
 - **Requests.** The strongest postcondition of `p := \mathbf{new}` (since
   10 December 2026) reads `P`, with the value of `p` before it, in the map
   of allocation where the new address is not yet allocated, and adds `0 <
@@ -3365,8 +3538,8 @@ reference fields.
   given.
 - **Not yet.** Functions over the heap (a function does not read fields),
   inductive predicates (lists, trees) and the separation logic fragment
-  (`emp`, `x \mapsto v`, `\ast`, list segments, the frame rule), frames
-  as sets of objects (Leino's dynamic frames, `Repr`). Arrays as objects
+  (`emp`, `x \mapsto v`, `\ast`, list segments, the frame rule), and
+  class-level ghost fields storing representation sets. Arrays as objects
   are the array references below, not yet in an item with the heap.
 - **Many maps.** Each call of a heap method inside a method body adds a
   new map of allocation and a new map per field, so the conditions of a
@@ -3453,15 +3626,22 @@ through the other (aliasing). The prefix declares array references with
   takes the address after the largest one in use and the elements `0`. The
   small inputs try every way the first four array references can share
   objects, written `a = [1, 0], b = a`.
-- **Limits.** The body of a method names only its own array reference
-  parameters, and changes only the one in `\mathbf{modifies}` (at most one
-  array reference per method); the triple names array references that are
-  not parameters of a declaration. Not yet: array references in an item
+- **Fresh array results.** A method with read-only inputs can declare a
+  single result of type `\mathbf{ref}\ \mathbb{Z}^{*}`, as in
+  `\mathbf{method}\ \operatorname{Make}(n)\ \mathbf{returns}\ (c)`.
+  Every return path must allocate the result or obtain it from another
+  fresh-array method before use. A conditional can allocate on both
+  branches. The caller can bind the result to an existing reference, even
+  one passed as an argument. Other names for the old object continue to
+  denote its previous length and elements. A call transfers the new
+  array's length and contents and gives it an address distinct from every
+  live reference of its caller.
+- **Limits.** A method body can name its array reference parameters and
+  its result. A method with a `\mathbf{modifies}` clause changes at most one
+  array reference. The triple names its own references. Not yet: array references in an item
   with the heap, requests (`?`), holes, functions over arrays, costs and
-  improvements; array references in fields or results; `fresh`; frames as
-  sets of objects (Leino's dynamic frames, `Repr`, chapter 16), and the
-  merge into a new array (15.7), which needs `\operatorname{mset}(a) +
-  \operatorname{mset}(b)`.
+  improvements; array references in fields; the general `fresh` predicate;
+  class-level ghost representation fields (Leino's `Repr`, chapter 16).
 
 **Records.** A record is a value with named integer fields. The prefix
 declares record letters with their type, the fields between `\langle` and
@@ -4269,7 +4449,7 @@ e ::= n | x | k | -e | e + e | e - e | e · e | e^{n} | e div e | e mod e | e xo
 t ::= a | old(a) | t[e ← e]                                    (array terms)
 T ::= a | ⟨e⟩ | ⟨⟩ | T ⌢ T | sub(T, e, e)                       (sequence terms)
 m ::= mset(t) | mset(t, e, e)                                   (multisets)
-b ::= true | false | e ρ e | m = m | m ≠ m | ¬b | b ∧ b | b ∨ b | b ⟹ b
+b ::= true | false | e ρ e | T ρ T | m = m | m ≠ m | ¬b | b ∧ b | b ∨ b | b ⟹ b
     | ∀k, ..., k ∈ Z (b) | ∃k, ..., k ∈ Z (b)                  (ρ ∈ {=, ≠, <, ≤, >, ≥})
 c ::= skip | x, ..., x := e, ..., e | a[e] := e | a := T | p := new | var x | c; c
     | if b then c else c fi | while b invariant b decreases e do c od
@@ -4394,6 +4574,26 @@ execution stopped at `⊘` counts as ended, and promises nothing. A
 declaration with a body promises, from every input where its precondition
 holds, that its body ends, without `↯`, with its postcondition true.
 
+For a conclusion involving functions, the program follows calls in their
+definitions and equalities in the premises that connect different functions.
+It can use just the hypotheses connected to the conclusion. For example, an
+identity between two recursive definitions can transport a computed value
+while a separate function counting the recursion depth is irrelevant to that
+identity. The reduced condition must pass the same independent verification.
+
+A numerical obligation may share an invariant with a recursive function.
+When the conclusion contains no calls, Quaerens CS can submit it to Quaerens
+Math using just the hypotheses without calls. If the declared domains suffice,
+it can prove the unconditional numerical comparison directly. A checked proof
+under these assumptions establishes the obligation at every original program state.
+
+An array obligation can also follow directly from a matching premise.
+For a comparison about one array, the verifier can retry with the premises
+that read only that array and the scalar premises. A further retry uses
+the quantifier-free premises, for example when earlier assertions have
+already established bounds at the current indices. Each retry submits
+its stronger statement to Quaerens Math for independent checking.
+
 **The verification conditions.** `pre(c, Q)` is computed backwards, one
 rule per command (chapter C7 of `main.c`):
 
@@ -4468,7 +4668,9 @@ For a triple in the core (letters of `Z`, `N_0`, `N`; assignments, `var`,
 sequences, `if`, `while` with invariant and measure, `assert`, `assume`;
 `+`, `-`, `·`, powers, `div`, `mod`, `xor`, conditional expressions; calls of
 methods and lemmas declared in the item, not recursive, without `modifies`,
-called from the triple; an invariant or a measure written `?`), the engine
+called from the triple; comparisons of finite lists of integer expressions,
+text literals and their concatenations up to 64 elements per side; an invariant
+or a measure written `?`), the engine
 also writes a certificate `program` (chapter 206 of `checker.c`): the item
 as written, the new letters it chose for `var`, for the results of the calls
 and for the ghost letters of the loops, the invariants and measures it found
@@ -4481,7 +4683,9 @@ contract; a method without a body is a hypothesis of the item, and the
 triple holds for every implementation that keeps its contract. `PROVED`
 then requires it: the verdict line ends with `end-to-end certificate
 checked`, and `--certificates` writes that one certificate, which contains
-the others. A rejected one makes the triple `NOT PROVED`, as an error of
+the others. With a single such certificate, `checker --expect SOURCE true FILE`
+also checks that the original item matches the caller’s triple byte for byte.
+A rejected one makes the triple `NOT PROVED`, as an error of
 the engine. Outside the core (arrays, functions, recursive declarations,
 requests, holes in commands or in part of an invariant, records, the heap,
 binary64) the checker does not
@@ -5222,6 +5426,51 @@ V = \{\mathrm{id}, (1\,2)(3\,4), (1\,3)(2\,4), (1\,4)(2\,3)\} \implies \mathrm{S
 \exists H \le \mathrm{Alt}(4)\ \exists K \le \mathrm{Alt}(4)\ \exists L \le \mathrm{Alt}(4)\ (H \subseteq L \land \langle H, K \cap L \rangle \neq \langle H, K \rangle \cap L)
 ```
 
+**Prime-order elements in arbitrary finite groups.** In a universally
+quantified group, the hypotheses `|G|<\infty` and `d\mid |G|`, or a
+specified positive order `|G|=d`, supply prime divisors. For each such
+prime p the cyclic rotation action on product-one tuples provides an
+element of order p. An existential conclusion can compare words in this
+element and its integer powers, or compare the order of such a word.
+The checker verifies the group and variable scopes, primality, divisibility
+and the entire conclusion. When the exact group order equals p, the powers
+give the isomorphism with the additive residues modulo p.
+
+The symbolic form binds a prime with `\forall p\in\mathbb{P}`. Under
+`|G|<\infty\land p\mid |G|` it proves `\exists x\in G\ (|x|=p)`.
+Under `|G|=p` it also proves `G\cong (\mathbb{Z}_{p},+)`. Bind
+`a\in\mathbb{N}_{0}` and `m\in\mathbb{N}` separately. Under
+`|G|=p^{a}\cdot m\land p\nmid m`, the following conclusions or their
+conjunctions have source-bound certificates. The exponent may be zero.
+
+```tex
+\exists H\le G\ (|H|=p^{a})
+\forall H,K\in\operatorname{SylowSubgroups}(G,p)\ (\exists g\in G\ (gHg^{-1}=K))
+|\operatorname{SylowSubgroups}(G,p)|\mid m
+|\operatorname{SylowSubgroups}(G,p)|\equiv 1\pmod{p}
+```
+
+**Groups specified by generating permutations.** A matrix G with n columns
+contains one generating permutation per row. Entry i in a row is the image
+of point i, using labels from 1 to n. Zero rows generate the identity group.
+Products act from left to right. The following requests use the full
+Schreier stabilizer chain under deterministic work and storage budgets.
+
+| Request | Result |
+| --- | --- |
+| `\operatorname{PermutationGroupOrder}(G)` | Exact order |
+| `\operatorname{PermutationMembership}(G,P)` | 1 if the single permutation row P belongs to the group, 0 otherwise |
+| `\operatorname{PermutationOrbit}(i,G)` | Increasing row of the points in the orbit of i |
+| `\operatorname{PermutationStabilizerOrder}(i,G)` | Order of the subgroup fixing i |
+| `\operatorname{PermutationStabilizer}(i,G)` | Generating rows for the subgroup fixing i in the original labeling |
+
+Each orbit certificate supplies a rooted transversal and its generating
+edges. The checker verifies reachability, closure under every generator,
+and both inclusions for the generating list of the next stabilizer. Sifting
+a candidate through these transversals gives its membership decision. The
+group order is the product of the orbit sizes. The cost depends on the
+size of the successive generating sets.
+
 **Groups with a name.** `\mathrm{Q}_{8}` is the quaternion group,
 `(\mathbb{Z}_{n}, +)` the residues modulo `n` under addition,
 `(\mathcal{U}(\mathbb{Z}_{n}), \cdot)` the invertible residues under
@@ -5428,6 +5677,14 @@ parameter (`\sum n^{-a}`) is `UNSUPPORTED` (section 8). The shared Greek-name ad
 
 The blocks `book_series`, `series_engine` and `series_requests` of
 `quaerens/tests/all.tex`, with their false companions, use every construct.
+
+A parameter set such as `\{a\in\mathbb{R}\mid\sum_{n=2}^{\infty}1/n^a\in\mathbb{R}\}`
+has the solution `a > 1`. Its certificate checks the original factors from the
+written first index, computes the affine exponent of the comparison p-series
+and checks the resulting half-line. The input may use products, quotients,
+positive affine bases and inverse tangent tails such as `\pi/2-\arctan(2n-7)`.
+At the harmonic boundary the series diverges. A nonconvergence request
+with `\notin` includes the boundary in the complementary half-line.
 
 ### 5.15 Sequences of functions
 
@@ -6094,8 +6351,105 @@ reading; the conclusion fails along a path `m = \alpha t + \beta`,
 the model (`model`, `piece`, `scalars`, `refutes`); checker 33b recomputes
 the copies of the known forms, the bound lemma and the model. The converse
 of the Cauchy condition and the convergence of a bounded monotone sequence
-need the completeness of the real numbers, which the checker does not have
-as a rule: they stay outside (`UNSUPPORTED`).
+are available through the explicitly typed fact language of section 5.19a.
+The older epsilon parser does not automatically translate all such hypotheses.
+
+### 5.19a Certified real-analysis facts and their composition
+
+The formal predicates below are abbreviations for mathematical definitions,
+not unproved assertions. They can occur as hypotheses or conclusions of a
+universally quantified implication. Chapter 250 composes the applicable
+inference rules and emits a `real-analysis` certificate. The independent
+checker reads the original LaTeX, validates every declaration and checks the
+referenced proof steps. It does not trust a list of predicate names supplied
+by the engine.
+
+Declare real scalars with `\forall a,b\in\mathbb{R}`, real sequences with
+`\forall s\in\mathbb{R}^{\mathbb{N}}` (also `\mathbb{N}_0`), real functions
+with `\forall f,g\colon\mathbb{R}\to\mathbb{R}`, families with
+`\forall F\colon\mathbb{N}\times\mathbb{R}\to\mathbb{R}`, and subsets with
+`\forall S\subseteq\mathbb{R}`. Names are single Latin letters. Every
+object must be declared once. The body is a conjunction, or an implication
+between conjunctions, with optional parentheses. There are no implicit
+function or sequence declarations.
+
+| Predicate | Exact meaning |
+|---|---|
+| `Bounded(s)` | There is a real `M` with `|s_n| <= M` at every index in the sequence's declared domain. |
+| `BoundedAbove(s)`, `BoundedBelow(s)` | A finite real upper or lower bound exists. For a real set `S`, all its elements have that bound. |
+| `Nondecreasing(s)`, `Nonincreasing(s)` | `s_n <= s_{n+1}`, or the reverse, at every index. |
+| `Cauchy(s)` | For every positive real epsilon a natural threshold exists after which every two terms differ by less than epsilon. |
+| `Convergent(s)` | There exists a finite real limit of the sequence. |
+| `ConvergentSubsequence(s)` | A strictly increasing sequence of indices selects a subsequence with a finite real limit. It does not assert convergence of the original sequence. |
+| `Nonempty(S)` | The real set has an element. |
+| `SupremumExists(S)`, `InfimumExists(S)` | A finite real least upper bound or greatest lower bound exists. |
+| `Continuous(f,I)` | `f` is continuous at every point of `I` relative to `I`, including any endpoints in `I`. |
+| `Bounded(f,I)` | The absolute values of `f` on `I` have a finite common real bound. |
+| `AttainsMinimum(f,I)`, `AttainsMaximum(f,I)` | A point of `I` attains the stated extremum over all of `I`. |
+| `UniformlyContinuous(f,I)` | The epsilon-delta condition holds with one delta for every pair of points in `I`. |
+| `RiemannIntegrable(f,I)` | `I` is a nonempty finite closed interval and the proper Riemann integral of `f` on it exists and is finite. |
+| `Nondecreasing(f,I)`, `Nonincreasing(f,I)` | The usual order comparison holds for every ordered pair of points of `I`. |
+| `Differentiable(f,(a,b))` | An ordinary finite real derivative exists at every point of the open interval. |
+| `IntermediateValues(f,[a,b])` | Every value between `f(a)` and `f(b)` is attained on `[a,b]`. |
+| `BracketsZero(f,[a,b])` | `f(a) f(b) <= 0`. |
+| `HasZero(f,I)` | Some point of `I` has function value zero. |
+| `MeanValueProperty(f,[a,b])` | There is `c` strictly between `a` and `b` at which the derivative exists and `f'(c)(b-a)=f(b)-f(a)`. |
+| `EqualEndpoints(f,[a,b])` | `f(a)=f(b)`. |
+| `StationaryPoint(f,[a,b])` | There is `c` strictly between `a` and `b` at which `f'(c)=0`. |
+| `PointwiseLimit(F,f,I)` | For every `x` in `I`, the finite limit of `F(n,x)` as `n` tends to infinity equals `f(x)`. |
+| `Dominated(F,g,I)` | `|F(n,x)| <= g(x)` for every declared natural index and every `x` in `I`. |
+| `TermwiseRiemannIntegrable(F,I)` | Every function `x -> F(n,x)` is properly Riemann-integrable on the nonempty finite closed interval `I`. |
+| `Nonnegative(F,I)` | `F(n,x) >= 0` for every index and every point of `I`. |
+| `Nondecreasing(F,I)` | `F(n,x) <= F(n+1,x)` for every index and every point of `I`. This is monotonicity in the sequence index. |
+| `IntegralLimit(F,f,[a,b])` | The finite limit of the proper integrals of `F(n,x)` over `[a,b]` equals the proper integral of `f(x)` over the same interval. |
+
+Write each predicate as `\operatorname{Predicate}(...)`. Finite interval
+endpoints are declared real scalar letters or signed integers of arbitrary
+written length. Opening and closing brackets are preserved. For symbolic
+endpoints, the needed `a\le b` or `a<b` must be a hypothesis; known literal
+integer endpoints are compared exactly. There is no finite sampling argument
+for any of these results.
+
+Examples:
+
+```latex
+\forall s\in\mathbb{R}^{\mathbb{N}}\
+(\operatorname{BoundedAbove}(s)\land\operatorname{Nondecreasing}(s)
+\implies\operatorname{Convergent}(s)\land\operatorname{Cauchy}(s))
+
+\forall f\colon\mathbb{R}\to\mathbb{R}\ \forall a,b\in\mathbb{R}\
+(a<b\land\operatorname{Continuous}(f,[a,b])
+\land\operatorname{Differentiable}(f,(a,b))
+\land\operatorname{EqualEndpoints}(f,[a,b])
+\implies\operatorname{StationaryPoint}(f,[a,b]))
+```
+
+The inference rules cover the supremum property and its dual, Cauchy
+completeness, bounded monotone convergence, Bolzano-Weierstrass,
+Weierstrass extrema, Heine-Cantor, intermediate values and zeros, mean value
+and Rolle, integrability of continuous and monotone functions, and two
+sufficient criteria for passing a limit through a proper integral. A
+bounded sequence alone is never inferred to converge. Differentiability
+inside an interval never supplies endpoint continuity. An open interval
+never silently becomes compact.
+
+For dominated convergence, the family must be termwise Riemann-integrable,
+its limit and its dominating function must also be Riemann-integrable, and
+the pointwise and domination facts must concern the same interval. The
+monotone alternative additionally requires nonnegative terms increasing in
+`n` and a Riemann-integrable finite limit. These assumptions allow the
+Lebesgue convergence theorems to conclude an identity between the existing
+Riemann integrals. Pointwise convergence alone supplies no interchange.
+
+This fragment is a theorem-composition interface. It does not automatically
+recognize every equivalent epsilon formula, infer `Continuous` from an
+arbitrary expression, compute the numerical value of an unknown limit, or
+claim a decision procedure for all of real analysis. The earlier explicit
+sequence and function languages retain their existing methods. Unsupported
+facts and missing hypotheses produce `NOT PROVED` or `UNSUPPORTED`.
+Proof storage and saturation grow with the input and are charged to the
+shared search work budget; a stopped derivation yields no conclusion.
+
 
 ### 5.20 Arbitrary real functions, limits and derivatives (epsilon-delta)
 
@@ -6193,8 +6547,10 @@ for Fermat, `function-cases` for Rolle and Lagrange):
 
 The existence of attained extrema (Weierstrass's theorem / completeness of
 `\mathbb{R}`) is **always a hypothesis written in the premise**: the engine
-never supplies it implicitly, and a theorem proved in one item never becomes
-a lemma for a later item. Without the attained-extrema hypothesis, Rolle is
+never supplies it implicitly in this older function-cases fragment. Section
+5.19a supplies the compactness theorems with explicit continuity hypotheses.
+Certified lemmas from an earlier item can now be reused by the compositional
+search in the same input file, with all their original hypotheses retained. Without the attained-extrema hypothesis, Rolle is
 not even true on `\mathbb{R}` without continuity at the endpoints: on
 `[0, 1]`, the function `g(x) = x` on `(0, 1)` with `g(0) = g(1) = 0` has
 equal endpoint values and interior derivative `e(x) = 1` everywhere on
@@ -7930,6 +8286,17 @@ a \colon \mathbb{Z} \to \mathbb{Z} \implies \forall n, i, j \in \mathbb{Z}\ (0 \
   one argument declared in the premise, without a rule (section 5.8), or a
   map updated at a point, `F[i \leftarrow e]`: equal to `F` except at `i`,
   where it holds `e`; updates are applied from the left.
+- A sum of multiset expressions adds the occurrence counts in every
+  summand, including repeated summands. The independent checker rebuilds
+  the additions and the range obligations for each updated summand.
+- For integer polynomial indices, an empty range has count zero. Extending
+  `[l,p)` to `[l,p+1)` adds one occurrence of the value at `p` when
+  `l <= p`. When `p < l`, the extended range is empty. A singleton counts
+  just its element. The optional certificate line `range-counts 1` lets the
+  checker reconstruct these counts from the original maps and limits.
+  When two ranges of the same map have equal lower and upper endpoints,
+  `range-equalities 1` lets the checker reconstruct the conditional equality
+  of their counts. Both endpoints and the value being counted are checked.
 - A multiset stands only as a side of an equality `=` or a difference
   `\ne` with another multiset: the same values, each the same number of
   times, or not. The statement is among the integers, its letters under a
@@ -7941,7 +8308,7 @@ a \colon \mathbb{Z} \to \mathbb{Z} \implies \forall n, i, j \in \mathbb{Z}\ (0 \
 The method (rule 18p-180 of `main.c`). Two multisets are equal when every
 integer `v` occurs as many times in both. A new letter `v` stands for any
 integer, and the number of times it occurs in each multiset becomes a new
-letter, the count: of a map, a letter about which nothing is known; of an
+letter, the count: of a map with unexpanded bounds, a letter about which nothing is known; of an
 updated map, the count before the update, minus 1 if the old value at the
 point was `v`, plus 1 if the new one is. The old value is read over the
 write: `F[j \leftarrow d]` at `i` is `d` where `i = j` and `F(i)` elsewhere,
@@ -8301,6 +8668,19 @@ every construct.
 
 ### 5.47 Ordinary differential equations: solution sets, initial value problems, families
 
+On a declared nonempty open real interval, a bare request for $y^{(n)}=P(x)y+Q(x)$ with rational
+polynomials and positive integer order also admits an exact Taylor family.
+The first $n$ coefficients of the entire extension at zero vary freely, including when zero lies outside the interval. Multiplication by $P$
+convolves the coefficients of $y$, and each monomial in $Q$ contributes
+a Kronecker delta. The factor $j!/(j+n)!$ recovers the next coefficient.
+The recurrence represents the complete convergent series, including
+the two-dimensional solution space of the Airy equation $y''=xy$.
+For $y^{(n)}=0$ the displayed finite sum has degree at most $n-1$.
+This representation accepts decimal orders directly. Other methods in
+this section continue to provide elementary forms and handle initial
+conditions on their stated intervals.
+
+
 An equation in an unknown function `y` of one real variable is written as
 the **set of its solutions** on an open interval `I`:
 
@@ -8381,6 +8761,8 @@ main.c), each for a stated family of equations:
   rationals; `f` a sum of
   polynomials times `e^{ax}`, `\cos(bx)`, `\sin(bx)` with rational `a`, `b`
   (undetermined coefficients, with resonance);
+- **homogeneous Euler equations** on an open interval entirely on either side of zero. For coefficients proportional to the Euler powers, the engine expands the indicial polynomial in the falling-factorial basis. For rational real roots it constructs powers of the absolute value of the independent variable, with logarithmic factors for repeated roots. Initial values use the same fitting and independent completeness check as other linear equations;
+- **separable quadratic initial value problems**, $y'=A(x)(y-h)^2+B(x)$ with $y(t)=h$. When $B/A=s^2$ is a positive rational square, the phase is an antiderivative of $B/s$ normalized to vanish at $t$. The candidate $h+s\tan(\mathrm{phase})$ requires a check of the equation, the initial value and regularity throughout the interval. The checker uses directed dyadic enclosures for trigonometric divisors;
 - **linear first order**, `a_1(x) y' + a_0(x) y = f(x)`, with an integrating
   factor and antiderivatives that chapter 30 finds.
 
@@ -8593,7 +8975,7 @@ The program prints one line per statement, then a summary.
 | `PROVED` | the proof was built and re-checked |
 | `SOLVED` | the answer was found and read back: solutions, derivative, antiderivative or limit |
 | `FALSE` | the statement is false, with a counterexample when there is one to show |
-| `NOT PROVED` | the method applies but does not close, or a check did not pass |
+| `NOT PROVED` | the method applies but does not close, a check did not pass, or a computation stopped at a resource limit |
 | `UNSUPPORTED` | the statement uses notation or reasoning out of reach; the reason follows |
 
 The verdict also says **which method** was used and **whether there is a
@@ -8677,6 +9059,34 @@ quantifier: `\forall x \in \mathbb{R}\ (x^{2} + 1 \neq 0)`.
 - **`UNSUPPORTED`** says nothing about whether the statement is true. It
   says what the reader or the engine cannot handle. Rewriting the statement
   in one of the forms of section 5 is often enough.
+- **Resource limits.** A statement that is read, and whose computation
+  stops at a limit fixed by the program, is `NOT PROVED`, never
+  `UNSUPPORTED`: it is open, and the same method could finish with a larger
+  resource. The reason then contains `(resource limit: NAME)`, and the graph
+  export (section 9) carries the same name in the `resource` attribute of
+  the verdict node. `NAME` is one of seven, and only these:
+
+  | Name | What ran out |
+  |---|---|
+  | `work budget` | the work units, steps, rounds or attempts of a computation or a search, such as `--composition-work` |
+  | `arithmetic width` | numbers wider than the arithmetic: 64 or 128 bits, the digits of the exact numbers, the limits of the checker |
+  | `polynomial degree` | the degree of a polynomial above the bound of a method |
+  | `problem size` | the number of cases, rows, letters, sets, maps, equations or nodes a method has room for |
+  | `memory` | the working memory |
+  | `text length` | the length of a statement (4096 characters) or of a text the engine writes: a proof, an answer, a condition |
+  | `recursion depth` | the nesting of a statement, the stack budget (`--stack-budget`), the depth of a recursion |
+
+  A limit is a resource when the same method, on the same input, would
+  finish with that constant larger; it is a form when the method has no
+  algorithm for the input, whatever the constants. Where one refusal could
+  come from either, the engine gives two reasons, one for each case; the
+  few refusals whose cause a method cannot tell apart (such as "numbers too
+  large, or a root inside another") are not counted as resources. A value
+  outside its type, such as a constant beyond the largest binary64, is a
+  form: the type has no such value, whatever the program's constants. In
+  Quaerens CS the same holds for a triple: a reader limit, or a
+  verification condition that Quaerens Math leaves open at a resource
+  limit, gives `NOT PROVED` with the resource named.
 - **Correction hints.** When an `UNSUPPORTED` statement contains a known
   notation error, the reason ends with `; ` and what to write instead. The
   verdict stays `UNSUPPORTED`, and the statement is never rewritten for you:
@@ -8812,7 +9222,10 @@ verdict.
   functions are declared only on an interval rather than on `\mathbb{R}`.
   Statements exceeding the local germ limits (16 primitive objects, degree
   at most 4, 96 facts, 16 conclusions) or the piecewise-affine countermodel
-  budget stay `NOT PROVED` or `UNSUPPORTED`.
+  budget stay `NOT PROVED` or `UNSUPPORTED`: the work budgets, the facts, the
+  primitive objects and the declared functions name their resource
+  (`NOT PROVED`, section 7), while a statement with more conclusions than the
+  germs have room for is not read by this method, and other methods answer.
 - **Limits of sequences of integrals without a closed form** (section
   5.5) whose limit is not `0`, such as
   `\lim_{n \to +\infty} \int_{0}^{1} \frac{x}{1 + x^{2n}} \, dx = \frac{1}{2}`:
@@ -9200,10 +9613,10 @@ decided on the canonical form. For a well-formed statement that stays open, a
 of the method and the exact byte span of the refused part: the three texts
 can differ when a method renames letters. When the method stopped at a
 resource limit rather than at an unsupported form, its `resource` attribute
-names the resource (`arithmetic width`, `work budget`, `polynomial degree`),
-and the verdict is NOT PROVED, not UNSUPPORTED. Only the sign-table limits
-declare themselves resources this way; the limits of other methods keep
-their own convention. A `radius_witness` node records a
+names the resource, with one of the seven names of section 7, and the
+verdict is NOT PROVED, not UNSUPPORTED. The `verdict` node carries the same
+`resource` attribute whenever its reason names a resource limit, in both
+engines; it is absent otherwise. A `radius_witness` node records a
 positive radius of the prefix used as the radius of a hypothesis; it is not
 an equivalence, and a counterexample is never carried back through it.
 
@@ -9642,6 +10055,196 @@ between external problems; arbitrary-precision entries keep their number
 lifetime until the matching result graph has been written.
 
 
+## Minimum sums of products (chapter 28ab-1)
+
+Write a truth table in binary input order, from all zeroes to all ones. The first of the distinct lowercase input letters is the most significant bit. An uppercase `X` marks an unspecified output. Supply one output per row for one to six inputs.
+
+```tex
+\operatorname{MinSOP}_{(a,b)}(0,1,1,1)
+\operatorname{MinSOP}_{(a,b)}(0,1,1,1)\ni a\lor b
+\operatorname{MinSOP}_{(a,b)}(X,1,0,X)\ni \neg a
+```
+
+The query returns a sum of products with the fewest product terms and, among those, the fewest literal occurrences. Products may be parenthesized. Write `\neg`, `\land`, and `\lor` for negation, conjunction and disjunction. A product uses each input at most once. The empty sum is `0`; the empty product is `1`. Membership accepts any minimizing expression, including tied minima. A false claim reports a disagreeing input row or the cost of a strictly cheaper cover.
+
+The independent `boolean-cover` certificate binds the complete input and answer. Its lower bounds cover every choice of a prime implicant for the next required row. The checker reads the written expression, evaluates every specified row, counts its terms and literals, and verifies that the attainable cost equals the lower bound. Work or storage exhaustion leaves the request unproved.
+
+### Lenient sum-of-products circuits (chapter 28ab-1b)
+
+`\operatorname{LenientSOP}_{(a,b,c)}(1,1,0,1,1,0,0,1)` asks for a lenient sum-of-products implementation of a fully specified truth table. A partial input assigns each letter either 0, 1 or an unknown value. Whenever every completion agrees on the output, the AND/OR/NOT circuit must already force that output from the known inputs. A true product needs every one of its literals known true. A false product needs one known false literal.
+
+The solver returns the sum of all prime implicants that cover true rows. Membership with `\ni` asks whether a submitted expression is lenient and computes the required function. Redundant terms are allowed. The independent `boolean-lenient` certificate replays all partial input assignments. A false claim identifies a complete row with the wrong output or a particular partial assignment on which the proposed circuit leaves the output unknown. In a reported partial assignment, `X` denotes an unknown input bit.
+
+### Functional completeness of Boolean gates with constants (chapter 28ab-1c)
+
+```tex
+\operatorname{UniversalBasis}((2,(0,0,0,1)),(1,(1,0)))
+\operatorname{UniversalBasis}((2,(0,1,1,0)))
+```
+
+The predicate asks whether arbitrary finite acyclic compositions of the supplied gates, input projections and both Boolean constants can realize every Boolean function. Each entry gives the arity (zero to six) and its complete binary truth table in increasing binary input order. Multiple outputs of a component may be listed as separate gates with the same input order. The empty family supplies only constants and projections.
+
+A positive `boolean-basis` certificate gives a decreasing edge on one gate and an odd-parity square on the same or another gate. With fixed inputs the edge realizes NOT. Complementing inputs and output as necessary converts the square to AND. For an incomplete family, the certificate establishes that every gate preserves the product order, or that each gate is affine over the two-element field. The independent checker tests all comparable pairs for the order claim or reconstructs each affine map from the origin and the unit vectors. For the two examples above the results are respectively `PROVED` and `FALSE`.
+
+The worst-case term count across all fully specified Boolean functions on a given number of inputs is written as `\operatorname{MaxSOPTerms}(n)`. Here `n` is a nonnegative integer literal. The cost counts products of literals and allows the constant functions. The empty sum costs zero and the empty product costs one term. An equality compares an exact count; `\le` checks a proposed upper bound.
+
+```tex
+\operatorname{MaxSOPTerms}(3)
+\operatorname{MaxSOPTerms}(3)\le4
+```
+
+The `sop-capacity` certificate checks a partition along one input, a product for each possible restriction on an edge, and a parity function that requires one product per edge. A nullary function uses the singleton input space. The reported count uses exact integers.
+
+## Minimum-cost single-gate wiring (chapter 28ab-3)
+
+`\operatorname{GateCatalog}_{(m,c)}((target bits),((cost,arity,(gate bits)),...))` selects an entry that realizes a Boolean target by wiring its ports. Both target and candidate tables use increasing binary input order, first input most significant. Each candidate port may be wired to any of the `m` target inputs, with repetition. The flag `c=1` also permits both constant bits; `c=0` permits only input signals. Every candidate has an explicit nonnegative cost. A nullary candidate can be used without available signals. The current representation holds up to six inputs per table.
+
+```tex
+\operatorname{GateCatalog}_{(1,0)}((0,1),((3,1,(0,1)),(2,2,(0,0,0,1))))
+\operatorname{GateCatalog}_{(1,0)}((0,1),((3,1,(0,1)),(2,2,(0,0,0,1))))\ni2
+```
+
+The written result is `(cost,(indices))`, listing every attaining entry in catalog order, with indices starting at one. If every entry fails, the result is `\varnothing`. Membership asks whether an index is optimal. The `gate-catalog` certificate supplies concrete wirings for all optimal entries. The checker verifies each on the complete target table and rules out any omitted candidate of equal or smaller cost by finite enumeration of admissible wiring prefixes.
+
+## Observable equivalence of a Moore machine (chapter 28ab-4)
+
+`\operatorname{MoorePartition}_{m}((o_1,(destinations)),...)` takes a complete deterministic Moore machine on symbols zero through `m-1`. States are numbered from one in source order. Each row gives its nonnegative integer output and exactly one successor state per symbol, in increasing order of the input symbol. All destinations must be declared states. The empty alphabet and empty machine are permitted.
+
+```tex
+\operatorname{MoorePartition}_{1}((0,(2)),(1,(2)),(0,(2)))
+\operatorname{MoorePartition}_{1}((0,(2)),(1,(2)),(0,(2)))\ni(1,3)
+```
+
+The written partition groups states with identical output sequences on every finite input word, including the empty word. Classes and their members are ordered by smallest state number. Pair membership asks whether the states are equivalent; a false verdict includes a separating input word. The `moore-partition` certificate verifies all quotient transitions, all class outputs, and one concrete distinguishing word for every pair of distinct class representatives.
+
+## Minimum-period synchronous pipelines (chapter 28ab-5)
+
+`\operatorname{PipelineCuts}_{K}(P,((delay,(predecessor IDs)),...), (output IDs))` models a finite acyclic circuit with a specified positive number of synchronous stages. The first `P` nodes are independent primary signals available in stage one. The remaining nodes are single-output combinational gates in topological order, with nonnegative integer propagation delays in a common unit. Node IDs start at one. A predecessor must be an earlier node. The same signal may feed several gates. The output list is nonempty. Every designated output passes through a final register. All registers have zero propagation delay and zero setup time.
+
+```tex
+\operatorname{PipelineCuts}_{2}(1,((1,(1)),(3,(2)),(3,(2))),(3,4))
+\operatorname{PipelineCuts}_{2}(1,((1,(1)),(3,(2)),(3,(2))),(3,4))\ni(1,2,2)
+```
+
+A row can also use `(delay,pins,(predecessor IDs))`, where `pins` is a positive number of distinct physical output signals. The components consume consecutive signal IDs following the primary inputs, starting with their first output pin. All pins of the same component have the specified delay from every listed input and share its stage. The returned stage vector still has one entry per component. Register chains can be shared only by consumers of the same signal ID. Constant inputs that are available in every stage do not need a signal ID.
+
+The optimization first minimizes the clock period, then the total number of registers among placements attaining that period. A physical signal may share a chain of registers across fanout, with taps at the stages in which consumers need it. A primary input and an output may themselves require registers to align with the fixed stage count. The written result gives the period, latency, throughput, register count and one attaining gate-stage vector. In the example the result is `(3,6,\frac{1}{3},3,(1,2,2))`. The stage vector determines the full register placement. For each signal, insert one register at every boundary from its production stage up to its latest consuming stage, with an external output consumed in stage `K+1`. A zero period has undefined reciprocal throughput `\bot`. Membership `\ni` tests whether a proposed gate-stage vector attains both optima. Several stage vectors may qualify. Time and printed totals currently fit signed 64-bit integers.
+
+The `pipeline-cuts` certificate gives a feasible stage assignment and a nonnegative weighted sum of timing and signal-lifetime inequalities proving the register lower bound. The checker recomputes same-stage delays and rejects a proposed positive period whenever the preceding integer period is feasible. Gate delays are integral, so a placement's critical delay is integral. The calculations assume ideal external registers and use the explicit propagation delays in the source.
+
+With `\operatorname{FreePipelineCuts}(P,((delay,pins,(predecessor IDs)),...), (output IDs))`, both optima range over every positive pipeline depth. The returned tuple begins with the chosen depth, followed by the same five fields. For example, `\operatorname{FreePipelineCuts}(1,((3,(1)),(4,(2))),(3))` returns `(2,4,8,\frac{1}{4},2,(1,2))`. The placement claim is `\ni(K,(gate stages))`. Any optimal depth and placement are accepted. The longest single-gate delay bounds the best possible period. A feasible witness attains it. The checker verifies a register lower bound in which the symbolic depth has coefficient zero, establishing the bound simultaneously at every depth.
+
+At a specified integral clock period, `\operatorname{ClockPipeline}_{T}(P,((delay,pins,(predecessor IDs)),...), (output IDs))` minimizes the required depth. It returns `\varnothing` if an indivisible component exceeds the clock, or the tuple `(K,T,K*T,throughput,registers,(gate stages))`. The chosen placement minimizes register count at the least depth. Membership `\ni(K,(gate stages))` asks whether the proposed placement respects the given clock and reaches the least depth. This permits alternate minimum-latency placements with different register counts. The written proof gives the input alignment of a submitted valid placement. The checker verifies the exact requested clock, a schedule and infeasibility with one fewer stage. At zero clock the reciprocal rate is `\bot`.
+
+For a synchronous component, write `(minimum period,pins,cycles,(predecessor IDs))`, with positive transaction latency in cycles. Inputs must be available at the beginning of the assigned stage. A primary input and an already registered predecessor can be used on their availability edge. A combinational predecessor needs an external register at the interface. A transaction starting in stage `s` produces registered output available at the beginning of stage `s+cycles`. The stage vector lists component start stages. The register count covers added external registers. Built-in registers are part of the component. A synchronous output already available at the external observation edge requires zero further registers. With fixed depth the result can be `\varnothing` when required component latencies alone exceed the depth. For a common fractional time unit, scale all delays to integers and convert both latency and reciprocal rate back to the original units.
+
+```tex
+\operatorname{FreePipelineCuts}(1,((4,1,2,(1)),(2,1,3,(2))),(3))
+```
+
+These two sequential components start in stages 1 and 3. Their five-cycle composition attains period 4 with zero external registers. The answer is `(5,4,20,\frac{1}{4},0,(1,3))`.
+
+## Ideal CMOS switch networks (chapter 28ab-9)
+
+The subscript contains the number of input signals and the number of nodes. Nodes are numbered from zero. Each edge `(u,v,n,g)` is an undirected NFET switch controlled by pin `g`; use `p` for a PFET. Pin zero is constant low, pins 1 through the input count are data signals in most-significant-first order, and the next pin is constant high. NFETs conduct on high and PFETs on low.
+
+```tex
+\operatorname{SwitchTable}_{(1,3)}((0,1,2),((1,2,p,1),(2,0,n,1)))
+\operatorname{SwitchPath}_{(1,3)}((2,0),((2,0,n,1)))=\mathtt{01}
+\operatorname{LenientSwitch}_{(1,3)}((0,1,2),((1,2,p,1),(2,0,n,1)))
+```
+
+The voltage terminals in the first and third queries are ground, supply and output. For each binary assignment, the output reports `0` or `1` for a single driving rail, `Z` for a floating output, and `X` if a conducting path shorts the rails anywhere in the network. The first query gives `\mathtt{10}`. A path query reports connectivity between two chosen nodes. Either table can be compared with a proposed string using equality.
+
+Leniency requires a valid binary output on every total input. Whenever every completion of a partial input gives the same bit, the output must retain a conducting path to that rail through switches held closed by known controls. Closing all switches whose gate is changing must still keep the two rails separate. This models arbitrary relative switching delays on changing inputs. The checker independently visits conducting edges and checks the partial-input condition.
+
+## Binary error detection and correction (chapter 28ab-8)
+
+A binary codebook is an ordered list of distinct equal-width words. Write a word as `\mathtt{0101}`, retaining every leading zero. The empty string has width zero.
+
+```tex
+\operatorname{CodeDistance}((\mathtt{000},\mathtt{011},\mathtt{101},\mathtt{110}))
+\operatorname{NearestCode}((\mathtt{00},\mathtt{11}),\mathtt{01})
+\operatorname{AmbiguousWord}_{1}((\mathtt{00},\mathtt{11}))\ni\mathtt{10}
+```
+
+The first finds the minimum distance, number of detectable errors and number of correctable errors. These worst-case guarantees are `(2,1,0)` for that code. A code with fewer than two words has profile `(\bot,\bot,\bot)`. A profile can be compared with a proposed triple using equality. The second query returns the distance to the closest codewords and every one-based label that attains it, in source order. The example gives `(1,(1,2))`. An empty codebook yields `(\bot,())`. Membership after this query tests a proposed label. The third operator returns one received word consistent with two distinct messages within the stated radius, or `\varnothing` if their balls are disjoint. Membership checks any proposed ambiguous word.
+
+A binary affine code is specified by its width, the masks of its parity equations and one target bit per equation. A mask selects positions to XOR. The XOR equals its target bit. Zero rows, repeated checks, zero width and an empty collection of checks are permitted.
+
+```tex
+\operatorname{ParityDistance}_{3}((\mathtt{111}),\mathtt{1})
+\operatorname{SyndromeErrors}_{3}((\mathtt{111}),\mathtt{1},\mathtt{000})
+```
+
+The first query computes the same distance profile for all words satisfying the checks. The second returns the minimum weight of an error mask compatible with the reception, the number of such minimum masks and the lexicographically least one. Here all three single-bit masks are possible and the result is `(1,3,\mathtt{001})`. Membership accepts each of those three masks. An inconsistent system gives `(\bot,0,\bot)` for a reception and an undefined distance profile. The public certificates `binary-channel` and `parity-channel` check the source. For an affine code, the checker verifies a feasible anchor or a contradictory combination of equations and enumerates error supports to establish the weight bound and ties.
+
+## Signed fixed-width words (chapter 28ab-7)
+
+For a positive bit width `w`, `\operatorname{WordRange}_{w}` gives the inclusive least and greatest representable integers. The word operator takes the width and output radix in its subscript, followed by a sum or difference of decimal integers and numerals. A decimal integer denotes its mathematical value. A numeral `\mathtt{digits}_{b}` denotes a word at the given width. Its unsigned value must be below the modulus. Bases 2 through 36 use digits 0 through 9 and uppercase A through Z.
+
+```tex
+\operatorname{WordRange}_{5}
+\operatorname{Word}_{(8,16)}(\mathtt{B3}_{16}+\mathtt{B1}_{16})
+\operatorname{Word}_{(6,2)}(-21)=(-21,1,-21,\mathtt{101011}_{2})
+```
+
+The range in the first query is `(-16,15)`. The second gives `(-156,0,100,\mathtt{64}_{16})`. Its four fields are the exact sum of the signed operands, a bit indicating signed representability, the wrapped signed value and the unsigned word printed in the requested radix. The numeral has the shortest fixed length sufficient for every word of that width, including leading zero digits. Equality checks the complete result, including that padding and radix. The `fixed-word` checker reads the submitted digits with positional weights, checks their width and proves their value congruent to the mathematical sum modulo the word modulus.
+
+## Binary prefix codes (chapter 28ab-6)
+
+`\operatorname{Huffman}(w_1,...,w_n)` accepts nonnegative integer symbol frequencies. Rational probabilities may be scaled to common integer frequencies. The result gives the minimum weighted number of bits, its average per symbol and one tuple of binary words in the original symbol order. A singleton uses the empty word. An empty alphabet has no words and zero total cost. A zero total frequency gives an undefined average `\bot`.
+
+```tex
+\operatorname{Huffman}(1,2,3)
+\operatorname{Huffman}(1,2,3)\ni((0,1),(0,0),(1))
+```
+
+The first query gives `(9,\frac{3}{2},((1,0),(1,1),(0)))`. Membership asks whether any tie choices and branch orientations in Huffman's algorithm can produce the submitted words. Its check includes completeness, distinctness, absence of prefixes and the sibling weights of every branch. Some equal-cost binary prefix codes have a different sibling structure. The `huffman-code` certificate gives the two current nodes merged at each step. The checker verifies their minimal weights, resulting weighted length and paths to the symbols, and independently tests a submitted codebook by ordering its sibling-weight intervals.
+
+## Byte-addressed LRU cache traces (chapter 28ab-2)
+
+```tex
+\operatorname{LRU}_{(2,2,4)}((i,0),(r,9),(w,2),(r,16))
+\operatorname{SteadyLRU}_{(1,2,4)}((w,0),(r,4),(i,8))
+\operatorname{LRU}_{(1,1,4)}((r,0),(w,3),(i,4))=(1,1,1,1,1,0,1,\frac{1}{3})
+```
+
+The geometry gives the number of sets, ways per set and bytes per line. Each must be positive. An event is an instruction fetch `i`, data read `r` or data write `w` at a nonnegative byte address. The three access kinds share one cache. The block number is the integer quotient of the address by the line size. Its remainder modulo the number of sets selects the set. Every miss allocates a line. Each write dirties the line. An evicted dirty line produces one writeback. The final state is retained without an implicit flush.
+
+The eight results are instruction references, instruction misses, data reads, data read misses, data writes, data write misses, dirty evictions and the overall hit fraction. The empty event list has zero counts and an undefined hit fraction `\bot`. An equality tests a supplied tuple, allowing an equivalent fraction. The ordinary operator starts cold. The steady operator warms the cache for one complete pass and measures the next pass. It certifies the steady result only after verifying identical blocks, relative recency and dirty bits across the measured pass. The standalone `cache-trace` checker independently replays the source using last-use timestamps and rechecks the written tuple.
+
+The cold-start `FIFO` operator returns the same eight metrics with first-in-first-out replacement. A hit preserves insertion order. For the complete history, `LRURows` and `FIFORows` each return a sequence of `(hit,set,way,block)` entries in memory-reference order. Hit bits are 0 or 1. Sets and ways are numbered from zero. Empty ways fill from the lowest number. On a miss the new block replaces the previous occupant of its reported way. Starting with an invalid cache, these rows reconstruct its entire tag table. Equality can check a complete proposed sequence, including its length. An empty trace returns `()`.
+
+```tex
+\operatorname{LRURows}_{(1,2,4)}((r,0),(r,4),(r,2),(r,8))
+\operatorname{FIFORows}_{(1,2,4)}((r,0),(r,4),(r,2),(r,8))
+```
+
+A cache reference list may contain a finite affine segment (chapter 28ab-2a).
+
+```tex
+\operatorname{LRU}_{(4,2,8)}((i,0),\operatorname{Stride}_{16}((i,8,0),(r,316,-4)),(i,12))
+```
+
+For iteration `k` from zero through count minus one, each triple gives the event kind and byte address `base + k * step`. Triples execute in the written order. Different segments may appear in one list. The count and base addresses are nonnegative; steps may be signed. Every visited address must lie between zero and the largest signed 64-bit integer. An empty body and a zero count produce no references. Counts, expanded events, result length and independent replay consume the corresponding deterministic budgets.
+
+For a measured suffix use `LRUAfter` or `FIFOAfter`. The fourth geometry parameter is the count of initial references to execute before starting the counters. The entire cache state carries across that boundary, including dirty bits and replacement order. For the final state of one set use `LRUSet` or `FIFOSet`, with its zero-based index as the fourth parameter. Each output row is `(valid,way,first byte address,dirty)` in physical way order. An invalid way has zero address and dirty fields. A proposed state can be checked with equality.
+
+```tex
+\operatorname{LRUAfter}_{(1,1,4,2)}((w,0),(r,1),(r,8))
+\operatorname{FIFOSet}_{(1,2,4,0)}((w,6))=((1,0,4,1),(0,1,0,0))
+```
+
+A cache snapshot can be queried directly with CacheRead (chapter 28ab-2b). Its parameters are the numbers of sets and ways, bytes per word and words per line. Its arguments are a word-aligned byte address and the full sequence of lines, ordered first by set, then by physical way. Each line contains its valid bit, dirty bit, tag and words in ascending address order.
+
+```tex
+\operatorname{CacheRead}_{(1,2,1,2)}(5,((1,1,2,(81,92)),(0,0,0,(X,X))))=92
+\operatorname{CacheRead}_{(1,2,1,2)}(2,((1,1,2,(81,92)),(0,0,0,(X,X))))=\bot
+```
+
+All four geometry parameters must be positive. An invalid line must have its dirty bit cleared. Valid tags must be distinct within each set. An unsigned decimal payload fits its specified word width and the current signed 64-bit literal range. An unspecified cell is written as `X`. An unknown cell selected by a hit leaves the value unproved. A miss returns `\bot`. A solved request returns the selected decimal word or miss, and equality checks a proposed result. The standalone `cache-image` certificate reassembles the address and retrieves its value directly from the supplied image.
+
 ## Typed finite Boolean linear algebra (chapter 141)
 
 Closed finite linear algebra expressions can form Boolean formulas with
@@ -9704,8 +10307,10 @@ The operator field is explicit. The parameter letter comes from its binder;
 the notation is not restricted to t. The finite argument uses the shared
 typed parameter AST, original rational-polynomial scalar leaves and exact
 rational-function operations of chapter 141p. Its verified result must be
-an ordinary coordinate-vector endomorphism that is upper or lower
-triangular in every branch. A numeric sample never establishes this shape.
+an ordinary coordinate-vector endomorphism. The explicit diagonal-class
+methods require upper or lower triangularity in every branch. For
+nontriangular `Spec` requests see the characteristic-root relation below.
+A numeric sample never establishes a shape.
 
 Every diagonal position is assigned to one exact eigenvalue class, and
 the number of positions in that class is its algebraic multiplicity. The
@@ -9740,7 +10345,8 @@ multiplicities, pairwise separation products, and complete eigenspace
 witnesses. All such results have exact semantics and field R.
 
 This first partition variant refuses a remaining irrational real guard
-root, a nontriangular argument, another free parameter, a changed field,
+root, a nontriangular argument for explicit classes or multiplicities,
+another free parameter, a changed field,
 or an undefined exceptional expression. It does not silently omit a real
 case. Algebraic point replay requires an additional partition contract.
 Existing scalar degree, operation, table, text and separate BigInt budgets
@@ -9807,15 +10413,16 @@ multiplicity claims, complete kernel identities, normalizations, and the
 entire displayed answer. No approximate equality replaces an exact test.
 For example, the eigenvalues of `[[1,2^{-180}],[2^{-180},1]]` remain distinct.
 
-This finite tranche does not silently accept a partial complex spectrum when
-nonreal algebraic roots need an unavailable representation. General
-nonreal algebraic root isolation, parameter-dependent spectral partitions,
-and dimension-independent spectral proofs remain distinct capabilities;
-unsupported requests retain their explicit unresolved obligations.
+This finite tranche also supports exact complex isolating discs for
+nonreal algebraic roots, as specified below. Incomplete root searches do
+not produce a partial complex spectrum. Parameter-dependent explicit
+spectral partitions and dimension-independent spectral proofs remain
+distinct capabilities; unsupported requests retain their explicit unresolved
+obligations.
 
 ### Certified spectra of triangular real parameter families
 
-`parameter-spectral-v1` certifies complete real spectral constructions for one bound real parameter. Accepted roots are `Spec`, `AlgebraicMultiplicities`, and `GeometricMultiplicities` under a universal family binder, or `Diagonalizable` in a real parameter solution set. The root field annotation is explicit. The finite argument may be composed, but its source-bound result must be a square coordinate-vector endomorphism and upper or lower triangular on every branch.
+`parameter-spectral-v1` certifies complete real spectral constructions for one bound real parameter. Accepted roots are `Spec`, `AlgebraicMultiplicities`, and `GeometricMultiplicities` under a universal family binder, or `Diagonalizable` in a real parameter solution set. The root field annotation is explicit. The finite argument may be composed, but its source-bound result must be a square coordinate-vector endomorphism. Explicit eigenvalue classes require upper or lower triangularity on every branch; nontriangular `Spec` uses the exact characteristic-root relation below.
 
 The checker reuses the complete rational-exception parameter partition and its exact polynomial, denominator and Sturm identities. Every diagonal position belongs to exactly one nonempty eigenvalue class, whose occurrence count gives algebraic multiplicity; generic class differences must be nonzero on the complete guard and point collisions are reclassified. Geometric multiplicities and both Boolean outcomes require all three complete-kernel identities for each class. Answers preserve every branch value, multiplicity, parameter condition and scalar domain. A remaining irrational real exception is outside this first partition variant and cannot be omitted.
 
@@ -10085,6 +10692,17 @@ generation as the accepted result. Node subtypes use distinct attributes
 reserved JSON `kind` of each node.
 
 
+### Integer affine solution sets
+
+```latex
+\{(x,y)\in\mathbb{Z}^{2}\mid 6x+10y=14\}
+\{(x,y,z)\in\mathbb{Z}^{3}\mid 2x+4y+6z=2\land x+y=1\}
+```
+
+The first set is `\{(4+5\lambda_{1},-1-3\lambda_{1})\mid \lambda_{1}\in\mathbb{Z}\}`. The exponent gives the number of distinct bound lowercase letters. Write affine equations using integer literals, addition, subtraction and scalar products, joined by `\land` or written in `cases`. The current tuple reader supports 2–12 coordinates and up to 16 equations.
+
+For `Ax=b`, the certificate contains integer matrices `U,V` and their integer inverses, with `UAV=D` in Smith normal form. In the new coordinates each nonzero diagonal entry must divide its entry of `Ub` and every zero row requires a zero right side. An obstruction gives `\varnothing`. Otherwise the result gives a particular point and one independently bound integer parameter per free column. The standalone `integer-lattice` checker reads the source and displayed family, verifies the inverse and product identities, checks the point against all original equations and checks every free direction.
+
 ### Exact canonical forms and complete transformations (76, checker51)
 
 The explicitly typed operators `Smith`, `ColumnHermite`, `RationalCanonical`,
@@ -10145,8 +10763,9 @@ The shared root routine can now deflate its already certified rational real
 roots and complete a remaining real quadratic with exact Gaussian roots,
 after checking both by substitution in the original squarefree polynomial.
 It preserves the real-only path, Sturm completeness, real-root order,
-multiplicities and root ownership. General nonreal algebraic regions remain
-an explicit unsupported dependency. The current Schur producer constructs
+multiplicities and root ownership. Complex isolating discs now extend
+this path when the older exact-scalar and real-interval routines cannot
+cover the complex spectrum. The current Schur producer constructs
 exact rational/Gaussian invariant flags; a general algebraic flag requiring
 arithmetic across embeddings is explicitly refused. All methods retain the
 shared work, memory and exact-arithmetic budgets, with no numerical fallback.
@@ -10403,8 +11022,18 @@ Both outcomes are certified, so a false claim is refuted.
 
 `DivergenceWitness(B)` returns `(\lambda,v)` with `v\ne0`, `Bv=\lambda v` and
 `|\lambda|\ge1`: the error `B^kv=\lambda^kv` never tends to zero. The
-implemented fragment uses rational eigenvalues; an irrational or complex
-dominant eigenvalue leaves the request unresolved.
+rational eigenpair path remains unchanged. When it cannot find one, a
+second path searches canonical starting columns for an invariant cyclic
+Krylov space `V` of `B` with `BV=VH` and `rho(H)>=1`. It answers
+`CyclicWitness(v)`: if `B^k v` tended to zero, all columns of `B^k V`
+would tend to zero and independence of `V` would imply `H^k -> 0`, a
+contradiction. The checker verifies the exact Arnoldi recurrence, the
+characteristic polynomial of `H` and Schur--Cohn at threshold 1. This
+works even for irrational or nonreal eigenvalues without isolating them.
+The canonical-column search is mathematically sufficient for every finite
+real matrix of spectral radius at least one, within supported exact
+arithmetic and resource budgets. It does not construct an algebraic
+eigenpair or a complete algebraic spectrum.
 
 `IterationErrorBound` runs both methods for exactly `k` steps and returns
 the two certified bounds `(2^{-e_1},2^{-e_2})` of
@@ -10440,8 +11069,9 @@ Schur-Cohn recursion and the conjugate-gradient recurrence.
 
 The domain is `\mathbb{Q}` or `\mathbb{R}` (real dot products); `A` is square,
 `v`, `b`, `x_0` are columns of its dimension, `k` is a step limit (at most
-100000) and `m\ge1` a restart length. Only the exact mode `\mathrm{exact}` is
-implemented: a tolerance in its place is refused.
+100000) and `m\ge1` a restart length. `Arnoldi` and `Lanczos` use the exact
+mode `\mathrm{exact}`; `GMRES` and `RestartedGMRES` also accept a positive
+tolerance instead of `\mathrm{exact}` (the mixed-precision mode below).
 
 `Arnoldi` builds the Krylov space `K_j(A,v)=\operatorname{span}\{v,Av,\dots,A^{j-1}v\}`
 by Gram-Schmidt with an **unnormalized** orthogonal basis, so that every
@@ -10475,10 +11105,34 @@ certifies `invariant` with a nonzero residual, and
 answers `\operatorname{RestartedGMRES}(c,s,x,\mathrm{s})` with `c` cycles
 and `s` steps. Each cycle is minimal only over its own space
 `x_c+K_m(A,r_c)`; residual norms are nonincreasing, and the global
-optimality of unrestarted GMRES is not claimed. In exact arithmetic the
-digits of the restarted iterate about double at each cycle: when they exceed
-the 4096-bit budget of exact numbers the request is refused with that
-reason, and no rounded arithmetic is substituted.
+optimality of unrestarted GMRES is not claimed. Exact restarted iterates can grow rapidly. When their computation exhausts its resource allowance, the verdict identifies the cycle and the resource.
+
+### Mixed-precision GMRES (chapter 149k; checker 136c)
+
+```latex
+\operatorname{GMRES}_{\mathbb{R}}(A,b,x_0,k,\varepsilon)
+\operatorname{RestartedGMRES}_{\mathbb{Q}}(A,b,x_0,m,k,\varepsilon)
+```
+
+The square system must be invertible and have exact rational coordinates
+in the declared real field. A positive row-dominance margin, or an exact
+inverse with two verified inverse products, establishes
+`||A^{-1}||_infty <= 1/delta`. Let `P=max(64,e+48)`, where `2^{-e}` is the
+smallest dyadic power not below the positive tolerance. At each cycle the
+rounded true residual starts a search basis. Two modified Gram--Schmidt
+passes generate each next vector, with downward rounding to `P` significant
+bits after each vector operation and projection quotient. The basis need
+not be exactly orthogonal. The small projected residual problem is solved
+in exact rational arithmetic; for its supplied coordinates `y` the checker
+verifies `(AV)^T(AVy-r)=0`. The new iterate `x_c+Vy` is then rounded.
+The exact true residual establishes `||x-x*||_infty <= ||b-Ax||_infty/delta`.
+The answer `Iterate(j,x,2^{-e'})` certifies the first iterate whose true
+residual bound is at most the requested tolerance. The inverse, coordinates,
+residual, margin, and bound are independently checked and exported in the
+result graph. Resource exhaustion, a lost direction, a singular matrix or
+an unmet tolerance produces no checked solution. This is a mixed exact /
+dyadic algorithm, not a fully floating-point Givens or Householder GMRES
+implementation; no backward-stability or performance claim is made.
 
 ### Rounded and preconditioned conjugate gradients (chapter 149; checker 136)
 
@@ -10491,13 +11145,13 @@ The domain is `\mathbb{Q}` or `\mathbb{R}`. `A` must be symmetric positive
 definite. Positive row dominance proves this directly when available;
 otherwise the certificate carries an exact positive `LDL^T` factorization
 and a verified inverse `AR=RA=I`, with `\delta=1/\|R\|_\infty`.
-`M` must be diagonal with positive entries. In the vector arguments of an iterative request, `0_{n}` is the zero
+The preconditioner `M` must be symmetric positive definite. The diagonal fast path needs positive diagonal entries; a general SPD preconditioner carries a positive exact `LDL^T` factorization and an inverse witness `MR=RM=I`. This path stores the inverse explicitly and is therefore limited by the exact arithmetic, memory and work budgets; it is not an incomplete-factorization or matrix-free solver. In the vector arguments of an iterative request, `0_{n}` is the zero
 column of length `n` (elsewhere a zero matrix is written `0_{m\times n}`).
 
 The run uses a declared arithmetic: `P=\max(64,e+48)` bits, where `2^{-e}`
 is the smallest power of two not below `\varepsilon`, and every result of a
 vector kernel (a component of `Ap`, `x+\alpha p`, `r-\alpha q`, `r/m_{ii}`,
-`z+\beta p`; a dot product; a quotient) is its exact value rounded downward
+`z+\beta p`, or a component of the exact `M^{-1}r` for general SPD `M`; a dot product; a quotient) is its exact value rounded downward
 to `P` significant bits. The stopping rule does not trust the recursive
 residual: each iterate `x_k` is a dyadic rational, its exact residual
 `b-Ax_k` gives `\|x_k-x^*\|_\infty\le\|b-Ax_k\|_\infty/\delta`, and the answer
@@ -10505,7 +11159,7 @@ residual: each iterate `x_k` is a dyadic rational, its exact residual
 most `\varepsilon`. The certificate also carries spectral bounds `0<L\le U`.
 Gershgorin gives the upper bound and, for the dominant fast path, the lower
 bound. With an inverse witness the lower bound is strengthened by
-`L\ge\delta/\max_i m_{ii}` (`M=I` when absent). These bounds imply
+`L\ge\delta/\|M\|_\infty` (`M=I` when absent). For a diagonal `M` this is the original maximum diagonal entry bound. The general upper bound comes from Gershgorin applied to the exact `M^{-1}A`. The lower bound follows from `rho(A^{-1}M) <= ||A^{-1}||_infty ||M||_infty` and positive eigenvalues. These bounds imply
 `\kappa_2(A)\le U/L` without preconditioning, or
 `\kappa_2(M^{-1/2}AM^{-1/2})\le U/L` with it. Similarity preserves the
 eigenvalues, but does not generally preserve the singular-value condition
@@ -10549,14 +11203,17 @@ body may stand in parentheses; `A`, `b`, `W`, `P` and `c` are read from the
 written affine expressions in the bound letter, so any product, sum or
 transpose of explicit matrices is accepted. The weighted form needs the same
 residual on both sides and a constant metric `W`, which must be Hermitian
-positive definite: a witness `W=L\operatorname{diag}(d)L^*` with every
-`d_j>0` is checked, and an indefinite or singular metric is refused.
+positive semidefinite. For positive definite `W` the original `LDL^*`
+witness is used. A singular positive semidefinite metric carries a verified
+invertible congruence `S^*WS=D>=0`; the checker forms `H=A^*WA` and checks
+the complete kernel of `H` instead of `A`. Indefinite or non-Hermitian
+weights are refused.
 
 The answer is the complete set of minimizers, `\{x_0+Kz\mid z\in\mathbb{R}^{k}\}`,
-or `\{x_0\}` when `A` has a zero kernel; `x_0` is the unique minimizer of
+or `\{x_0\}` when the relevant kernel is zero; `x_0` is the unique minimizer of
 least Euclidean norm, and the nested request returns it as a singleton. The
 certificate holds `AK=0`, `TK=I`, `GA+KT=I`, `r=Ax_0-b`, `A^*Wr=0` and
-`K^*x_0=0`: then `\|A(x_0+h)-b\|_W^2=\|r\|_W^2+\|Ah\|_W^2` for every `h`, so
+`K^*x_0=0` (for a singular weight use `HK=0`, `GH+KT=I`): then `\|A(x_0+h)-b\|_W^2=\|r\|_W^2+\|Ah\|_W^2` for every `h`, so
 the minimizers are exactly `x_0+Kz`, and `\|x_0+Kz\|^2=\|x_0\|^2+\|Kz\|^2`
 makes `x_0` the unique one of least norm. The feasible-set request returns the
 unique feasible vector of least norm, or `\varnothing` when `Ax=b` has no
@@ -10677,7 +11334,7 @@ noncoprime incompatibility, signed coefficients, strict bounds, domain
 holes, malformed certificates, missing Bezout witnesses, and deliberately
 incorrect solution sets.
 
-## Public exact polynomial operations (chapter 197; checker 200)
+## Public exact polynomial operations (chapter 197; checker 230–239)
 
 The following requests compute over the rational coefficient field. The default
 indeterminate is `x`; the explicit field and binder are recommended when another
@@ -10701,7 +11358,7 @@ integers it stays the integer quotient of section 4.4. A standalone `\gcd(A,B)` 
 `Q[x]` when the indeterminate `x` occurs in an operand. Purely numerical gcd
 requests keep integer gcd semantics. Quantified identities are unaffected.
 No extra free parameters are inferred. An explicitly
-written field other than `\mathbb{Q}` is refused by this interface.
+written field other than `\mathbb{Q}` is refused, except for the real factorization request below.
 
 | Request | Complete result and convention |
 | --- | --- |
@@ -10739,15 +11396,259 @@ require polynomial arguments with no excluded points. Use `Simplify` for
 rational expressions and partial domains. Identically zero divisors, unbound
 variables and trailing input produce an explicit refusal.
 
-The fixed polynomial storage supports degree at most 39, including intermediate
-numerators, denominators and guard polynomials. Powers are bounded by absolute
-exponent 512 and by the degree/work budget. Complete rational factorization uses
-the existing degree-16 factorizer, primitive coefficient bounds of `10^12` and
-its finite Mignotte search budget. Other operations retain multiprecision
-rational coefficients. Reaching a bound cannot produce a partial result marked
-`SOLVED`.
+The public operations use dynamic exact coefficient vectors. There is no fixed
+maximum polynomial degree, exponent magnitude, factor count or primitive
+coefficient magnitude. Literal integer exponents fit the reader's integer type;
+coefficient indices fit the dynamic vector's index type. Allocations, exact-number
+storage, parser stack and output storage remain physical resources. With an
+explicit `--search-work`, the method receives the remaining shared work budget
+rather than the smaller legacy matrix budget. Every charged operation is debited
+before a positive result; an in-flight exact operation can overshoot atomically.
 
-Every positive answer carries a `polynomial-operations`, version 1 certificate.
+Complete rational factorization uses primitive normalization, Eisenstein's
+criterion (also after translations), and complete finite Mignotte enumeration.
+The coefficient bound for a candidate factor of degree k is
+`binomial(k,j) * sum(abs(input_coefficients))`; exact divisibility checks every
+candidate. The enumeration is allowed to spend the supplied budget rather than
+rejecting a large search in advance. The checker verifies each irreducibility
+witness independently. Exhaustion cannot produce a partial factorization marked
+`SOLVED`. This public interface does not change the separate quantified divisor
+language of chapter 73.
+
+An explicit tuple binder also supports multivariate expansion:
+
+```latex
+\operatorname{Expand}_{\mathbb{Q}}((x,y)\mapsto(x+y)^3)
+\operatorname{Expand}_{\mathbb{Q}}((a,b,c)\mapsto(a+b+c)^2)
+```
+
+All names in the tuple are distinct and bound in the argument. Coefficients
+remain rational; free parameters are refused. The semantic encoding chooses a
+radix larger than every relevant partial degree and performs exact coefficient
+arithmetic. The independent checker chooses its radix after reading both the
+source and the displayed answer, preventing a false substitution of one variable
+by a high power of another. Dense encoding can require substantial memory when
+many variables occur. The tuple notation supports `Expand`, `Factor` and `Simplify`. Multivariate factorization
+fully factors the injective univariate encoding, then groups its irreducible
+factors. A grouping is valid exactly when the componentwise degree sums produce
+no radix carry. Every genuine multivariate factor maps to an encoded divisor;
+exhausting all proper subsets therefore proves irreducibility. Neither the number
+of factors nor the number of subsets has a fixed machine-word mask limit.
+The `polynomial-multifactor` certificate includes the complete encoded
+factorization and its groups; the checker independently verifies both.
+
+### Multivariate rational simplification
+
+```latex
+\operatorname{Simplify}_{\mathbb{Q}}((x,y)\mapsto\frac{x^2-y^2}{x-y})
+\operatorname{Simplify}_{\mathbb{Q}}((x,y)\mapsto x/y)
+```
+
+The first result is `OnDomain(x+y,x-y\ne0)`; the second remains `x/y`
+with the guard `y\ne0`. Cancellation is performed only after the full
+multivariate factorization of the original numerator and denominator. An
+ordinary gcd of their univariate encodings is insufficient: the encoding of
+`x/y` has a spurious common factor which is not a common multivariate factor.
+The certificate carries both complete factorizations and their grouping proofs;
+the checker cancels equal primitive factors and verifies coprimality independently.
+It does not demand a Bezout identity equal to one, since multivariate coprime
+polynomials need not generate the unit ideal.
+
+The domain is the monic product of the original divisor polynomials before
+cancellation. Repeated factors may remain in a multivariate guard, without
+changing its nonzero set. A zero numerator or an outer zero exponent never
+erases an inner divisor. Bounds track numerator, denominator, accumulated guard
+and intermediate degrees separately, including nested reciprocals. The written
+`OnDomain` value is read back as a total polynomial numerator divided by a total
+polynomial denominator, excluding hidden extra holes in a supposedly equivalent
+answer.
+
+### Prime factors of closed integers
+
+```latex
+\operatorname{Factor}_{\mathbb{Z}}(-360)
+100003\ne1\land\forall d\in\mathbb{N}\ (d\mid100003\implies(d=1\lor d=100003))
+\forall q\in\mathbb{N}\ (q\mid6\implies(q=1\lor q=2\lor q=3\lor q=6))
+```
+
+The first query returns `-2^{3}\cdot 3^{2}\cdot 5`. Units return their own sign and value. Zero has no finite prime factorization. The other queries ask whether a stated list contains every positive divisor of a positive integer. The optional closed inequality distinguishes one from a prime. Repeated entries and additional nondivisors in a list preserve its meaning.
+
+The method accepts signed integer literals whose magnitude fits the native signed integer reader. Small trial factors, Miller–Rabin filtering and deterministic Pollard rho search produce candidates within the work budget. The independent `integer-factors` checker verifies each factor with a recursive multiplicative-order certificate, checks the complete product and compares the written result with the original request. A divisor omitted from a list certifies a false claim by exact division. An exhausted budget leaves the query unresolved.
+
+### Factorization over the reals
+
+```latex
+\operatorname{Factor}_{\mathbb{R}}(x\mapsto x^2-2)
+\operatorname{Factor}_{\mathbb{R}}(t\mapsto 2t^2-3)
+```
+
+The explicit real field requests factors irreducible over `R`. The current
+certified method completely factors the rational polynomial first, retains real
+linear factors and quadratics with negative discriminant, and splits every
+quadratic with positive discriminant into its two exact radical linear factors.
+The scalar unit includes every leading coefficient removed by this refinement.
+The independent checker reads every displayed radicand, numerator, denominator
+and scalar unit, and verifies that both branches occur.
+
+When a compact rational or quadratic decomposition is unavailable, the engine
+isolates the real roots and the required complex roots. A real root gives a
+linear factor. A root `z` isolated in the upper half-plane represents its
+conjugate pair by `(x-Re(z))^2+Im(z)^2`. A `RootDisc` supplies the exact
+defining polynomial, centre and radius. Verification checks the original
+leading coefficient, each multiplicity and complete coverage of the degree.
+This interface takes a univariate polynomial with rational coefficients.
+
+### Linear solution sets with real parameters
+
+```latex
+\forall a,b\in\mathbb{R}\ \{x\in\mathbb{R}\mid ax+b=0\}
+\forall a,b\in\mathbb{R}\ \{t\in\mathbb{R}\mid (a^2-b^2)t+2ab=0\}
+```
+
+All parameters and the solution variable have explicit distinct binders. Exact
+normalization extracts polynomial parameter coefficients `A` and `B` from the
+whole equation `A*x+B=0`; no specific spelling or coefficient pattern is
+required. The complete result displays three disjoint cases: `{-B/A}` when
+`A\ne0`, all of `R` when `A=B=0`, and the empty set when `A=0` and `B\ne0`.
+The division is scoped to the first case. Cases that become impossible after
+normalization may remain written; they cannot contribute a spurious solution.
+The independent checker rereads the source and every occurrence of `A`, `B`
+and each branch condition. Polynomial degrees and the parameter count use
+dynamic storage and the shared work budget.
+
+### Quadratic existential elimination and sign composition
+
+```latex
+\forall a,b,c\in\mathbb{R}\
+(a\ne0\implies((\exists x\in\mathbb{R}\ ax^2+bx+c=0)
+               \iff b^2-4ac\ge0))
+```
+
+The method normalizes each existential real polynomial equation in its bound
+variable. If its degree in that variable is at most two, with polynomial
+parameter coefficients `A,B,C`, existence is replaced by the exact condition
+
+```latex
+(A\ne0\land B^2-4AC\ge0)\lor
+(A=0\land(B\ne0\lor(B=0\land C=0)))
+```
+
+This also covers linear and constant equations, with their degenerate cases.
+An equation of the form $A x^{2n}+B x^n+C=0$ can use the same elimination
+after setting $t=x^n$. Odd positive $n$ gives every real $t$. Even positive
+$n$ requires $t\geq0$. For a genuine quadratic the latter condition adds
+$AC\leq0$ or $AB\leq0$ to the discriminant test. A nonconstant linear
+equation in $t$ requires $BC\leq0$. For example, the following equivalence
+includes the double-root endpoint and has a standalone certificate.
+
+```latex
+\forall a\in\mathbb{R}\ ((\exists x\in\mathbb{R}\ x^4+a x^2+1=0)\iff a\le-2)
+```
+
+The normalized condition composes with conjunction, disjunction, negation,
+implication and equivalence in the original statement. Exact parameter
+polynomials differing by a nonzero rational scalar share one sign atom, with
+the relation reversed when necessary. Complete ternary sign enumeration proves
+a formula only if it holds for every negative, zero and positive assignment to
+these atoms. There is no fixed atom-count or enumeration ceiling; the supplied
+work budget controls the search.
+
+This is a sound proof procedure, not full quantifier elimination for arbitrary
+real polynomial formulas. Dependencies between different parameter polynomials
+are not inferred by treating their signs as independent. A failed sign test is
+therefore inconclusive and cannot become a real counterexample. Quantifiers in
+this interface use explicit full real domains and distinct binder names; the
+existential body is a single polynomial equality. The independent checker
+reconstructs the original Boolean syntax, parameter coefficients, discriminant
+and all degenerate cases. No proof relies on a producer-supplied normalized
+formula being correct.
+
+### Logarithmic identities with proved domains
+
+```latex
+\forall x,y\in\mathbb{R}\
+(x>0\land y>0\implies\ln(xy)=\ln(x)+\ln(y))
+\forall x,y\in\mathbb{R}\
+(x>0\land y>0\implies\ln(x^3/y^2)=3\ln(x)-2\ln(y))
+\forall x\in\mathbb{R}\ (x>0\implies\ln(4x^2)/2=\ln(2x))
+```
+
+Rational linear combinations of logarithms of multiplicative monomials are
+normalized symbolically. Arguments use a positive rational scalar, explicitly
+bound real variables, multiplication, division and literal integer powers.
+Every used variable contributes a positivity obligation, retained even if its
+formal logarithmic coefficient cancels or is multiplied by zero. The original
+hypotheses must prove these obligations through the same sign-composition
+service. Merely assuming nonnegativity does not justify a logarithm at zero.
+
+Constant logarithmic terms are checked exactly: after multiplying their
+rational weights by a positive common denominator, the resulting product of
+positive rational powers must equal one. This handles rearranged rational
+constants without numerical equality tests or a table of special logarithms.
+Closed rational subexpressions, including coefficients and integer powers in
+logarithmic arguments, compose the dynamic rational normalization service.
+Their multiplication and power work uses the same explicit search budget;
+the legacy matrix-reader exponent ceiling is not applied. For example,
+`ln(2^{1024}x)=1024 ln(2)+ln(x)` is handled under `x>0`, while an undefined
+constant divisor remains undefined before any cancellation.
+The method uses the logarithm laws only as sufficient conditions in positive
+monotone positions. The positivity obligations need not describe the entire
+actual domain: `ln(x^2)` is also defined for negative nonzero `x`. Consequently
+these sufficient conditions are not substituted under negation, in an
+implication's antecedent, or inside an equivalence. The language's existing
+convention remains unchanged: a comparison with an undefined operand is false,
+and its external negation can therefore be true. Missing domains, unbound
+variables and altered coefficients cannot establish a positive log identity.
+
+### Plane polynomial systems over the reals and integers
+
+```latex
+\{(x,y)\in\mathbb{R}^2\mid x+y=5\land xy=6\}
+\{(x,y)\in\mathbb{R}^2\mid x+y=5\land xy=6\land x=2\}
+\{(u,v)\in\mathbb{R}\times\mathbb{R}\mid u-v=0\land(u^2-2)^3=0\}
+```
+
+A finite conjunction of total rational-coefficient polynomial equations in two
+explicitly bound real coordinates is normalized first. A nonconstant affine
+equation parametrizes its line bijectively by one coordinate. Substituting into
+every equation produces univariate polynomials; their exact monic gcd describes
+the intersection completely. A constant nonzero gcd gives the empty set; zero
+gives the whole line, displayed with a bound real parameter. Otherwise the engine computes every real root of the gcd, using compact
+quadratic expressions or certified isolating intervals. Repeated factors
+produce one point per distinct root. Every additional conjunct affects the
+gcd. The checker repeats substitution, verifies coverage, and reads back both
+coordinates of every point. A nonlinear equation $D(t)y=N(t)$ with coprime rational polynomials gives a rational parametrization. The other equations produce a univariate gcd after clearing denominators. The engine isolates its real roots, removes poles and evaluates the other coordinate in each root field. Either coordinate may serve as the parameter. This path handles finite intersections.
+
+Over $\mathbb Z^2$, any definite quadratic equation bounds the solution set of a polynomial conjunction. The engine completes the square and tests the lattice points inside its bounding rectangle. The checker derives the discriminant of the fibers and verifies the entire list independently. A norm-one Pell equation $u^2-Dv^2=1$ with positive integral $D$ instead yields both signs and all integer powers of the least positive unit greater than one. The checker verifies the first norm-one convergent and the written parametrization. A square $D$ gives the two trivial solutions.
+
+### Affine absolute-value solution sets
+
+A real solution request containing a rational affine combination of any finite
+number of absolute values with affine rational arguments uses an exact dynamic
+breakpoint partition. For example:
+
+```latex
+\{x\in\mathbb{R}\mid |x|+|x-1|+|x-2|+|x-3|+|x-4|\le7\}
+```
+
+returns `[1,3]`. The argument zeros divide the real line into cells on which the
+comparison is affine. Its possible local zero refines each cell. The method
+checks every open cell and every boundary point, then writes a canonical union
+of rational intervals and points. Strict inequalities keep their open endpoints.
+No fixed absolute-value count or `2^k` sign table is used. Work, allocation and
+physical exact-number resources remain explicit limits. The `affine-absolute`
+certificate binds the original request and the displayed union; its checker
+rebuilds the whole partition and parses every endpoint. Parentheses may wrap
+the entire comparison, including nested `\left(...\right)` groups, or only
+an arithmetic member. The independent reader distinguishes those scopes and
+requires every delimiter and the complete original request; extra conditions
+cannot be discarded as grouping. Non-affine arguments,
+nonconstant divisors and nested absolute-value arguments fall back to other
+methods; they never receive an approximate complete solution set.
+
+Every positive answer carries a `polynomial-dynamic` or
+`polynomial-multivariate`, version 1 certificate. Existing
+`polynomial-operations` certificates remain accepted for compatibility.
 It contains the complete original request, the displayed answer and, for gcd,
 Bezout and simplification, two exact coefficient witnesses. The independent
 checker rereads both texts, checks the original divisors, verifies all coefficient
@@ -10796,34 +11697,66 @@ For exact rational arguments, the following operators are available:
 | `\lfloor x\rfloor`, `\operatorname{floor}(x)` | Greatest integer at most `x` |
 | `\lceil x\rceil`, `\operatorname{ceil}(x)` | Least integer at least `x` |
 | `\operatorname{frac}(x)` | `x-floor(x)`, always in `[0,1)` |
-| `\min(a,b,...)`, `\operatorname{min}(a,b,...)` | Minimum of 1–32 arguments |
-| `\max(a,b,...)`, `\operatorname{max}(a,b,...)` | Maximum of 1–32 arguments |
+| `\min(a,b,...)`, `\operatorname{min}(a,b,...)` | Minimum of one or more arguments |
+| `\max(a,b,...)`, `\operatorname{max}(a,b,...)` | Maximum of one or more arguments |
 | `\operatorname{sgn}(x)` | `-1`, `0`, or `1` according to the sign |
 | `\operatorname{round}(x,p)` | Round to `p` decimal places, ties away from zero |
 
-`round(x)` uses `p=0`; `p` must be a written integer between `-512` and
-`512`. Negative `p` rounds to tens, hundreds, and so forth. For example,
+`round(x)` uses `p=0`; `p` must be a written integer that fits the
+reader's integer index. There is no separate bound on the number of
+decimal places or on minimum/maximum arity: supplied work and available
+representation determine which computations complete. Negative `p` rounds
+to tens, hundreds, and so forth. For example,
 `round(-1.25,1)=-1.3` and `round(150,-2)=200`. These are exact operations.
 The notation does not infer a tie rule from the host C library or binary
 floating point. Every supplied argument must be defined, even when it
 cannot change the selected minimum or maximum.
 
+For comparisons of rational affine floor expressions over one real
+variable, `floor-cells` version 2 records a period and its interior
+rational cuts. At each cut the checker evaluates the point separately
+from its adjacent open intervals. The endpoints zero and the period are
+implicit. The checker verifies each floor's change under translation and
+the signs for every integer shift. The integer-residue format remains
+`floor-cells` version 1.
+
 Decimal periods contain one or more digits. Leading zeros are significant:
 `0.\overline{09}=1/11`, `12.00\overline{45}=12+1/220`, and
 `0.\overline{9}=1`. Empty periods, symbolic periods and ambiguous adjacent
-numeric literals are rejected. The parser permits at most 1281 digits in
-the combined fractional and repeating parts; the 4096-bit numeric capacity
-can impose a smaller limit before reduction.
+numeric literals are rejected. For `I.A\overline{B}`, let `m` and `n` be the
+numbers of digits in `A` and `B`. Its exact value is
+`I + A/10^m + B/(10^m (10^n-1))`. The minus sign applies to the whole literal.
+Spacing before the period preserves its meaning. Use an explicit product
+to multiply a decimal by a conjugate, as in `0.5\cdot\overline{1+2i}`.
+The exact algebraic reader uses these literals in arithmetic and rational
+multiples of pi. Each calculation is subject to the input, working memory
+and computation budgets.
 
-Numeric rational powers use repeated squaring and are bounded by exact
-number capacity, separately from the degree limit of symbolic powers.
-Thus `2^{1000}` and `1^{10^{100}}` are valid computations. The existing
+Exact power values use budgeted repeated squaring. A closed comparison of
+integer powers can also use their signs, the parity of the exponents and
+monotonicity in the positive bases and exponents. For example,
+`2^{1000000000}>0` and `(\frac{2}{3})^{1000000001}=(\frac{3}{2})^{-1000000001}`
+have short certificates. The checker reads both powers and their relation
+from the original statement. If base and exponent comparisons give
+opposite directions, a `by-common-exponent` certificate gives an integer
+divisor greater than one. The checker verifies both exponent divisions,
+compares the reduced powers exactly and accounts for signs and
+reciprocals. For example, `4^{1000000000}=2^{2000000000}` reduces to
+`4=2^2`. When that reduction leaves large powers to compare, `by-logarithms`
+certifies a strict order by separating interval enclosures of the scaled
+logarithms. Overlapping bounds give no order. An equality can be refuted
+by a strict order, and it can be proved by an exact power comparison.
+Requests for the full digits require enough work and memory to construct
+the result. The existing
 empty-product convention `a^0=1`, including `0^0=1`, is retained; negative
 powers of zero are undefined. A modular power with an integer base,
 nonnegative integer exponent and nonzero integer modulus reduces after
 every multiplication. For example, `2^{1000000}\bmod7=2` does not construct
 the million-bit power. Negative moduli use a nonnegative remainder below
-the modulus's absolute value. Existing total integer-operation conventions
+the modulus's absolute value. Closed `\bmod` comparisons can carry a
+`by-modular-evaluation` proof. The checker rereads the full comparison and
+checks the integer operands, the reduced power or remainder and its
+order. Existing total integer-operation conventions
 `a div 0=0` and `a mod 0=a` are unchanged; ordinary fractional division by
 zero remains undefined.
 
@@ -10855,14 +11788,18 @@ and binary `(min a b)` and `(max a b)`. The other new surface operators
 expand to existing arithmetic, floor and absolute-value nodes.
 
 
-### Four absolute values in a sign comparison
+### General and affine absolute-value comparisons
 
-The engine and standalone sign-table checker accept up to four distinct
+The older general sign-table path accepts up to four distinct
 absolute values per comparison, including nested absolute values. All
 sixteen sign choices are checked; original denominator exclusions remain
 in force. For example, `|x-1|+|x-2|+|x-3|+|x-4|=6` has exactly the real
 solutions `1` and `4`. A fifth distinct absolute value exceeds this
 method's explicit capacity; it is not truncated or silently discarded.
+The newer affine-partition method (chapter 232) separately handles an
+arbitrary finite sum of rational multiples of affine absolute terms. It
+constructs every source-derived breakpoint and interval under the supplied
+work budget, so a fifth affine term is not a boundary of that family.
 
 The partition includes all formal sign branches even for a constant absolute
 value. For example, the artificial branch `|1|=-1` can introduce a partition
@@ -10916,6 +11853,12 @@ the real odd root is intended.
 
 Floor, ceiling, fractional part, binary `min` and `max`, and `sgn` accept
 representable real algebraic arguments. Their order tests are exact.
+When both operands evaluate to integers, the product-level operators
+`\operatorname{div}` and `\bmod` use the Euclidean quotient and
+nonnegative remainder. At divisor zero they give zero and the dividend,
+respectively. Parenthesize a negative divisor. A leading minus applies
+to the whole product, so `-\lfloor\sqrt{101}\rfloor\bmod3` gives
+`-1` and `(-\lfloor\sqrt{101}\rfloor)\bmod3` gives `2`.
 Every operand is evaluated before cancellation or a zero power; divisions
 by zero remain undefined. As in the existing integer-power convention,
 the zeroth power of a defined base is one, including `0^0`.
@@ -10937,6 +11880,73 @@ written answer. The standalone checker proves independence of the basis,
 checks every defining power identity and branch, evaluates the source
 with its own arithmetic, and reads the answer back. It does not repeat
 the engine's denesting search.
+
+
+### Isolated real algebraic fields (chapter 251)
+
+When a real radical is outside the earlier multiquadratic representation,
+Quaerens can construct an isolated generator `alpha` satisfying an exact
+polynomial `P(alpha)=0`. A rational isolating interval selects the real
+embedding. The defining polynomial need not be irreducible: zero tests use
+polynomial GCDs and Sturm isolation in that embedding, and denominators are
+checked there before simplification.
+
+The general generator constructions currently cover a rational radical
+and affine towers of such radicals. If `t^m=a+b*u` and `Q(u)=0`, the new
+relation is `Q((t^m-a)/b)=0`. Other rational radicals that are scaled powers
+of that generator can join the same calculation. Arithmetic, integer
+powers, comparisons and closed exact-value requests then compose in
+`Q(alpha)`. Examples include
+
+```latex
+\sqrt[3]{2}\notin\mathbb{Q}
+\frac{1}{1+\sqrt[3]{2}}=\frac{1-\sqrt[3]{2}+\sqrt[3]{4}}{3}
+\operatorname{value}_{\mathbb{R}}(\sqrt{2+\sqrt{2}})
+```
+
+The answer can use an exact `Root` definition and a rational function of
+that root. It is not a decimal approximation. Pure rational-radical
+membership in `Q` is decided by the exact perfect-power criterion for the
+reduced numerator and denominator. Failure to find a representation for
+a general mixed radical is never used to conclude irrationality.
+
+There is no new fixed maximum mathematical degree, root index, root count
+or bisection count in this method. Storage grows from the input; machine
+index representability, available memory, the native stack and the common
+work budget remain resources. A larger budget permits more exact search.
+This does not make the generator constructor a complete algorithm for
+arbitrary algebraic composita: independent radical extensions not reached
+by these constructions can remain unknown.
+
+The `radical-field` certificate binds the complete source, defining
+polynomial, real embedding, every radical witness and the complete printed
+answer. Its independent checker parses the source separately and verifies
+`r^m=a`, the nonnegative branch of even roots, all original divisions,
+field annotations and the claimed comparison. It only checks the submitted
+isolating interval; it does not search for a suitable one.
+
+### Exact trigonometric values and rational logarithm compositions
+
+Closed `sin`, `cos`, `tan` and `cot` requests accept an explicitly grouped
+argument, for example `\sin(\pi/12)`. Rational arithmetic in an angle is
+normalized as `a+b*pi` without approximating `pi`. Multiples of `pi/2` or
+`pi/3`, their repeated half-angles and integer multiples are evaluated by
+positive half-angle roots and De Moivre's formula whenever the resulting
+radicals are representable in the available algebraic field. The checked
+root witnesses include these intermediate half-angle calculations. This
+supports a family of angle identities and value requests, rather than a
+lookup for individual exercises. A tangent or cotangent at a pole remains
+undefined. General cyclotomic-field construction is not claimed.
+
+Closed `ln` and `log` expressions can compose into rational values. The
+checker first verifies positive logarithm arguments and nonzero divisors.
+A nonzero rational linear combination of logarithms of distinct primes
+cannot vanish, by unique prime factorization after clearing denominators
+and exponentiating. This rule certifies denominators such as `ln(4)` or
+`ln(2/3)` without presuming algebraic independence of logarithms. It applies
+only to the justified linear combination, not arbitrary polynomials in
+logarithms. Examples include `log_4(8)=3/2` and
+`ln(4/9)/ln(2/3)=2`; a base of one or a nonpositive argument is rejected.
 
 ## Exact numerical calculus (chapter 196; checker 151)
 
@@ -11050,3 +12060,1159 @@ Regression groups are `numerical_calculus/test_numerical_calculus` and
 `checker/test_numerical_calculus_certificates`. They include exact errors,
 nonuniform stencils, higher derivatives, incomplete bisection, invalid data,
 zero divisors, altered source functions, altered answers and forged weights.
+
+### Weighted-square positivity (18p-28b-1)
+
+The bounded polynomial positivity search now tries `p T^2 <= 0` and `-p q T^2 <= 0` for original nonpositive rows `p,q` and real linear squares `T^2`, up to total degree four. These derived rows are never strict. The independent checker reconstructs each product from its original premises and verifies the nonnegative combination. This includes some convexity inequalities, not a decision procedure for arbitrary convex functions.
+
+### Exact convex quadratic programming (chapter 151g; checker 138d)
+
+`\operatorname{ConvexQP}_{\mathbb{R}}(H,c,G,h)` minimizes
+`x^T H x/2 + c^T x` subject to `Gx <= h`, with finite exact rational
+coordinate matrices, `H` symmetric positive semidefinite, `c` and `h`
+columns. `H=0` is a linear program. Encode equality constraints as two
+opposite inequalities; unconstrained problems use `G=0_{0\times n}` and
+`h=0_{0\times 1}`.
+
+- `Optimal(x,lambda,v)` certifies one global minimizer, a nonnegative KKT
+  multiplier and the exact minimum value. It does not claim the entire
+  argmin set or uniqueness.
+- `Infeasible(lambda)` certifies `lambda>=0`, `G^T lambda=0`,
+  `h^T lambda=-1`.
+- `Unbounded(x,d)` certifies a feasible point and a ray with `Hd=0`,
+  `Gd<=0`, `c^T d=-1`.
+
+The producer uses the existing exact phase-I simplex on free/slack
+variables. For LP it searches directly for a feasible primal-dual pair
+with zero duality gap: `Gx+s=h`, `G^T lambda=-c`,
+`c^T x+h^T lambda=0`, with `s,lambda>=0`. No active-set enumeration
+is needed. For a nonzero Hessian, the active-set search enumerates the
+supports of KKT multipliers of size at most `min(n,m)`. This suffices
+because a conic combination of active row normals in `R^n` can be
+represented using at most `n` of them. The old 12-inequality bitmask
+and 128-variable restriction are removed. Dense simplex table capacity,
+work (including every pivot), memory, arithmetic and text budgets still
+apply. The quadratic search can still be combinatorial; this is not a
+large-scale interior-point implementation. The independent certificate
+contains a verified Hessian congruence, original typed matrix expressions,
+and the primal/dual or alternative witness. The checker verifies the
+identities and rereads the full answer, without repeating the search.
+The graph exports the objective, constraints, congruence and witnesses.
+A failed search is unresolved, not infeasible. This is not a general
+nonlinear, conic or semidefinite program solver.
+
+
+### Exact linear matrix equations (chapter 152; checker 139)
+
+```latex
+\operatorname{MatrixEquation}_{\mathbb{R}}(C,A_1,B_1,\ldots,A_k,B_k)
+\operatorname{Sylvester}_{\mathbb{Q}}(A,B,C)
+\operatorname{Lyapunov}_{\mathbb{C}}(A,C)
+\operatorname{Stein}_{\mathbb{R}}(A,C)
+```
+
+The first spelling denotes `sum_i A_i X B_i=C` with the products written
+as consecutive actual matrix arguments, not symbolic ellipses. Their
+shapes must agree on the same positive dimensions for the unknown `X`.
+The other operators denote `AX+XB=C`, `AX+XA*=C`, and `AXA*-X=C`,
+respectively. The field is `Q`, `R`, or `C`, with supported exact rational
+or Gaussian-rational coordinates and typed matrix expressions.
+
+`AffineMatrix(X,V)` certifies the entire solution set
+`X+reshape(Vz)` for arbitrary column `z` in the declared field, using
+row-major reshaping. The checker rebuilds the vectorized coefficient
+matrix `L` from the source, checks the particular solution and kernel
+identities `LV=0`, `TV=I`, `GL+VT=I`. This proves completeness and column
+independence, including zero nullity. `Inconsistent(y)` certifies `yL=0`
+and `y vec(C) != 0`. Both are valid solved requests, not claims about a
+preselected answer. Incompatible dimensions and exhausted budgets remain
+unresolved. The graph exports the original typed arguments, the complete
+linearized operator and the witnesses. The producer uses dense
+vectorization, not a large-scale Schur-based Sylvester solver.
+
+
+### Additional exact Krylov solvers (chapter 149i-7/8)
+
+```latex
+\operatorname{MINRES}_{\mathbb{R}}(A,b,x_0,k,\mathrm{exact})
+\operatorname{BiCGSTAB}_{\mathbb{Q}}(A,b,x_0,k,\mathrm{exact})
+\operatorname{LSQR}_{\mathbb{R}}(A,b,x_0,k,\mathrm{exact})
+\operatorname{LSMR}_{\mathbb{R}}(A,b,x_0,k,\mathrm{exact})
+```
+
+The supported fields are Q and R with finite exact rational entries and
+compatible typed coordinate columns. MINRES requires a symmetric square
+matrix, not positive definiteness; BiCGSTAB needs a square matrix. LSQR
+and LSMR accept rectangular and rank-deficient matrices. With `r0=b-Ax0`,
+MINRES minimizes the data residual on `x0+K_j(A,r0)`. LSQR minimizes the
+data residual on `x0+K_j(A^T A,A^T r0)`, and LSMR minimizes the normal
+residual on that same affine subspace. The producer uses exact Lanczos
+bases and exact projected normal equations. The checker verifies the
+basis, the affine iterate and projected residual orthogonality using its
+own matrix arithmetic. These are exact projection characterizations, not
+floating-point short-recurrence implementations; there is no numerical
+stability, scalability, memory-complexity or tolerance claim.
+
+BiCGSTAB uses its own exact recurrence with fixed shadow residual `r0`.
+The checker independently replays each completed step, including early
+half-step convergence and zero-denominator breakdown. The result
+`Method(j,x_j,status)` reports an exact iterate. For the projection methods,
+`converged` means zero objective residual, `invariant` means the Krylov
+space is exhausted with nonzero objective residual (including least-squares
+optima), and `limit` means the supplied step limit. For LSMR the objective
+residual is `A^T(b-Ax_j)`, not the original data residual. BiCGSTAB reports
+`breakdown` at the last completed iterate, never as proof of inconsistency.
+The existing exact GMRES contracts remain unchanged.
+
+### Exact zero-fill incomplete factorizations (chapter 148)
+
+```latex
+\operatorname{ILUZero}_{\mathbb{R}}(A)
+\operatorname{IncompleteCholesky}_{\mathbb{Q}}(A)
+```
+
+Both return the matrix preconditioner `M=LU` as a typed sparse matrix. The
+certificate also exposes the complete lower and upper factors. The exact
+zero-fill pattern is the original nonzero pattern augmented by the diagonal;
+`L` has unit diagonal, `U` has nonzero diagonal, and `LU` agrees with `A`
+on that pattern. Entries of `LU` outside the pattern can be nonzero. IC(0)
+additionally requires symmetric input and positive pivots and verifies
+`U=D L^T` with positive diagonal `D`; hence `M` is SPD. The certificate
+checks the support, product, triangularity and pivots, not the factor search.
+These operators can be nested directly in existing typed operations, for
+example as the SPD preconditioner of PCG. No pivoting, diagonal shifting,
+threshold drop rule, ILU(k>0) or floating-point stability guarantee is
+included; a breakdown is unresolved. The source and graph retain both
+factors.
+
+### Polynomial positivity with rational weighted squares (chapter 18p-28b-2)
+
+For a strict violated row `P<0` and original premises `R_i<=0`, a new
+certificate line `positive-sos` derives `-P<=0` using the exact identity
+`P=sum_j c_j T_j^2 prod_i(-R_i)` with positive rational `c_j`. The checker
+multiplies the polynomials and verifies the identity and the sign of each
+referenced original premise. The search uses even monomials, exact square
+completion, repeated linear factors, and Bernstein coefficients on an
+interval specified by affine premises. No sign is inferred from sampled
+points. The current construction searches degree at most 16, at most 64
+weighted terms and at most 512 proposals, with at most two premise factors
+per term and existing Fourier-Motzkin and arithmetic limits. It proves
+additional polynomial convexity statements, including the defining Jensen
+inequality for `x^4`, but is not a complete decision procedure for polynomial
+positivity, convexity or general multivariate sums of squares. In particular
+some valid degree-six inequalities remain unresolved.
+
+### Complex algebraic eigenvalues by exact isolating discs (chapter 143)
+
+A finite `Spec`, multiplicity, eigenspace or Jordan request over C may now
+return a root written `RootDisc_(c,r)(p)`, the unique complex zero of the
+square-free polynomial `p` in `|z-c|<r`. Center `c` has exact Gaussian-
+rational coordinates and radius `r` is positive rational. The producer
+proposes centers by deterministic dyadic Durand-Kerner iterations and
+checks each disc by a strict rational Rouche inequality on Taylor
+coefficients. The independent checker expands Taylor coefficients by
+successive derivatives, verifies the same strict dominance, one root of
+the square-free polynomial, characteristic multiplicity, pairwise disjoint
+open discs, and complete degree coverage. Algebraic values at the selected
+root can use polynomial rational functions; equality and nonzero tests use
+polynomial gcd and certified root-region separation. The old rational,
+Gaussian-rational and real Sturm paths are retained. The candidate search
+uses bounded precision attempts (32, 64, 96 bits) and a bounded iteration
+budget; if complete certified isolation fails, the request remains
+unresolved. This is not a complete arbitrary-precision root isolation
+algorithm, and algebraic conjugation across embeddings is still outside the
+supported arithmetic. An isolated disc can contain a real root when a
+complex spectrum is requested. Real-only requests continue to use Sturm
+regions and exact real ordering. No approximation is reported as an exact
+eigenvalue.
+
+### Implicit exact real spectra of nontriangular parameter families (143p)
+
+```latex
+\forall t\in\mathbb{R}(\operatorname{Spec}_{\mathbb{R}}(\begin{pmatrix}t&1\\1&-t\end{pmatrix}))
+```
+
+For a square real coordinate endomorphism with one bound real parameter,
+`Spec` no longer requires triangularity. It may return a family of
+`RealRoots(c0(t),...,cn(t))`, defined as the complete real zero set of
+`sum_j c_j(t) x^j` with `cn=1`. For the example the coefficients are
+`(-t^2-1,0,1)`. It is an implicit algebraic representation of the set,
+not an explicit list of separated eigenvalue branches. Newton trace
+identities construct the coefficients; the checker independently verifies
+them by the Faddeev-LeVerrier recurrence and the existing exhaustive rational
+exception partition. The original matrix source and all denominator guards
+are retained. The graph exports a separate `implicit_spectral_result` node
+with the full coefficient relation. The old triangular explicit class method
+is preserved, including collisions, multiplicities and eigenspaces. General
+parameter-dependent root isolation, nontriangular explicit multiplicity
+and eigenspace partitions, multiple parameters, irrational exceptional
+point replay and complex parameter spectral families are not supplied.
+
+### Optimal low-rank truncation (146d)
+
+```latex
+\operatorname{TruncatedSVD}_{\mathbb{R}}(A,k)
+\operatorname{TruncatedSVD}_{\mathbb{C}}(A,k)
+```
+
+For an exact coordinate matrix of size m by n and integer
+`0 <= k <= min(m,n)`, the result is `(U,Sigma_k,V,e2_squared,eF_squared)`
+with the exact root definitions used by `SVD`. The approximation is
+`U Sigma_k V*`, of rank at most k. Singular values are in nonincreasing
+order; all after k are replaced by zero. The squared spectral-norm error
+is the first discarded squared singular value (zero if none), and the
+squared Frobenius-norm error is their sum, with multiplicity. The independent
+`decompositions-v1` checker verifies the complete original SVD, the ordered
+truncation, both error expressions and the requested rank. The
+Eckart--Young--Mirsky theorem establishes optimality for rank at most k.
+This is not a floating-point or randomized truncated SVD algorithm; the
+existing exact SVD representation and resource limits apply.
+
+### Analytic matrix functions (chapter 153)
+
+`MatrixExp`, `MatrixSin`, `MatrixCos`, `MatrixLog`, `MatrixSqrt` use
+`\operatorname{Name}_{\mathbb{R}}(A,epsilon)` or the corresponding complex
+field. A is a nonempty square exact coordinate matrix and epsilon is a
+positive rational absolute tolerance. The result `Approximation(P,e)`
+certifies `||f(A)-P||_infinity <= e <= epsilon`, not an exact equality unless
+e is zero. Exp, sin and cos are evaluated by entire power series in A.
+Log and sqrt denote principal branches and use series in B=A-I, with
+`max_i sum_j (abs(Re B_ij)+abs(Im B_ij)) < 1` or an exactly nilpotent B.
+The producer selects the degree; the independent `matrix-function-v1`
+checker evaluates the polynomial with Horner and proves the tail bound
+using exact rational arithmetic (or verifies a vanishing power). The
+series norm test is sufficient, not necessary. There is no scaling and
+squaring, general Schur-Parlett evaluation, or branch-cut treatment here.
+Budget exhaustion and unsupported domains do not establish nonexistence.
+
+### Quadratic proximal maps and consensus ADMM (chapter 154)
+
+```latex
+\operatorname{ProximalQP}_{\mathbb{R}}(H,c,G,h,v,\tau)
+\operatorname{QuadraticADMM}_{\mathbb{R}}(H_f,c_f,G_f,h_f,H_g,c_g,G_g,h_g,z_0,u_0,\rho,k)
+```
+
+Each block denotes `1/2 x^T H x+c^T x` on `Gx<=h`, and positive infinity
+elsewhere, with a symmetric positive semidefinite H and rational coordinate
+data. ProximalQP computes the unique minimizer of the block objective plus
+`||x-v||_2^2/(2 tau)` for positive rational tau. It returns
+`ProximalPoint(x,lambda)` with KKT multipliers or `Infeasible(lambda)` with
+an exact Farkas witness. The two-block ADMM request uses the scaled consensus
+updates for f(x)+g(z), x=z, with positive rational rho and a positive integer
+iteration limit k. Each update is the exact unique proximal subproblem
+solution. It returns `ADMMOptimal(j,x,z,u,r,s)` only when both
+`r=x-z` and `s=rho(z-z_previous)` vanish; otherwise `ADMMIterate` denotes
+a finite exact computation, not a proof of convergence or of near-optimality.
+The independent `proximal-v1` checker verifies original PSD congruences,
+all KKT witnesses and updates, both residuals, the stopping rule and the
+written answer. Unsupported or infeasible ADMM subproblems do not produce
+a global infeasibility claim. These are quadratic polyhedral objectives,
+not general nonsmooth or nonquadratic proximal operators. Work and memory
+budgets of the exact quadratic search still apply.
+
+### Rational primal-dual conic certificates (chapter 155)
+
+```latex
+\operatorname{ConvexSDP}_{\mathbb{R}}(c,F_0,F_1,...,F_n)
+\operatorname{ConvexSOCP}_{\mathbb{R}}(c,b,A)
+```
+
+The ellipsis above is notation for the argument list, not literal input.
+The SDP is `min c^T x` with `F_0+sum_i x_i F_i >= 0` in the positive
+semidefinite order. All matrices F_i are real symmetric with the same
+size, and c is an n-dimensional column. SOCP is `min c^T x` with
+`b+Ax=(t,u)` in the Lorentz cone `t>=||u||_2`, with the scalar coordinate
+first. The equivalent symmetric arrow pencil has diagonal t and
+first row/column off-diagonal u. Both return `Optimal(x,Z,value)` with
+Z the dual matrix of the pencil. The checker independently reconstructs
+the pencil, verifies primal and dual PSD by invertible congruences,
+`trace(F_i Z)=c_i`, and exact zero gap `c^T x+trace(F_0 Z)=0`.
+The producer searches rational witnesses with exact LP relaxations and
+valid rank-one cuts, using rational Lorentz directions and kernel-based
+dual recovery when applicable. It is not a complete conic solver and
+requires finding an attained rational zero-gap pair within resource
+budgets. Infeasibility, unboundedness, irrational optima, multiple cones
+as public input, interior-point iterations and general convergence
+certificates are not supplied. Failure of the search remains unresolved.
+
+For a certified enclosure of the optimal value, use a positive rational absolute tolerance as the first argument.
+
+```latex
+\operatorname{ConvexSOCPBounds}_{\mathbb{R}}(\epsilon,c,b,A)
+\operatorname{ConvexSDPBounds}_{\mathbb{R}}(\epsilon,c,F_0,F_1,...,F_n)
+```
+
+Replace `\epsilon` with its exact rational value. The answer `Bounds(L,U)` means that the infimum of the source objective lies in the closed interval, with `U-L <= epsilon`. The point and dual matrix in the certificate establish both ends by weak duality. A positive gap answers only the enclosure request. Constant spatial coordinates in a Lorentz cone permit dyadic refinement even when the norm is irrational. General pencils use the rational feasibility and cut search.
+
+Wide rational arithmetic grows components automatically within the default memory and work allowances. The `--memory-budget` and `--search-work` options configure these allowances. For example,
+`2^{16000}+3>2^{16000}+2` and
+`\operatorname{value}_{\mathbb{Q}}((2^{10000}+1)/(2^{10000}-1))` are checked
+exactly. A wide component passed to a legacy method that requires a short
+integer leaves that method inconclusive. The standalone checker consumes its
+own work with `--checker-work`.
+
+A closed real algebraic value or comparison may contain several distinct pure real radicals, for example `\operatorname{value}_{\mathbb{R}}(\sqrt{2}+\sqrt[3]{3})`. If the existing single-generator attempts fail, the engine can search for a separating primitive element. Its real embedding, the root powers and branch signs, and the final expression are checked against the original request.
+
+## Certified lemma reuse within an input file (chapter 218)
+
+The compositional search can import a theorem independently certified by an
+earlier ordinary item in the same input file. A cached entry is a closed
+statement, with its quantified domains, local hypotheses and certificate.
+Only certificate families that the existing composition kernel can bind are
+imported. Failed searches, refutations and uncertified results never become
+assumptions. Renaming and weakening use the existing checked composition
+rules; an implication never loses its premise and an integer theorem never
+becomes a real theorem by changing a label.
+
+A closed algebraic certificate proving a comparison of rational expressions
+can also serve as a lemma. The cache checks the certificate against the
+original source before storing it. The standalone composition checker
+rereads both operands, checks their domains, and reduces each operand to
+an exact rational in the composition language. For example, a certified
+`0.1\overline{6}=\frac16` supplies the equality between two copies of
+`1/6`. Changing an operand or the comparison invalidates the binding.
+
+Every delivered certificate includes the needed child certificates, so the
+standalone checker needs no session cache or earlier input file. The cache
+is cleared at each file boundary. Storage grows with certified lemmas and
+importing them consumes the current item's shared search budget. This is
+proof reuse, not an external theorem database or an assertion mechanism.
+
+
+## Exact polynomial extrema and absolute integrals (chapters 252–253)
+
+Finite rational interval endpoints and a rational polynomial can use these
+public forms. The bound variable is explicit, and the complete source is
+reparsed by the independent checker.
+
+```latex
+\sup_{x\in[0,2]}(x^3-3x)=2
+\inf_{x\in[0,2]}(x^3-3x)=-2
+\sup_{x\in[-2,2]}(1-(x^2-2)^2)=1
+\int_{0}^{1}|x^2-1/2|\,dx=(2\sqrt{2}-1)/6
+\int_{0}^{1}|x^3-1/2|\,dx=(3\sqrt[3]{4}-2)/8
+\int_{0}^{2}|(x^2-2)(x^2-3)|\,dx
+```
+
+For extrema, `sup`/`max` and `inf`/`min` agree on the nonempty closed
+interval. The engine isolates the complete real zero set of the derivative,
+checks both endpoints and every interior critical point, and verifies
+attainment. Equal endpoints are permitted. Empty intervals, free coefficients,
+and original variable divisors are outside this frontend. A cancellation
+such as `(x^3/x)` cannot turn a partial expression into a globally defined
+polynomial. A claim can compare with an exact rational value. A bare value request can
+return a rational or an isolated algebraic value, including when several
+critical points share the same extremum. For example,
+`\min_{x\in[0,1]}(x^3-x)` returns the negative real root of
+`t^3-4t/27` in a certified interval. The checker establishes attainment
+and compares every eligible critical value and endpoint against that root.
+
+For absolute integrals, the frontend normalizes a single `|P(x)|`, with
+`P` any rational polynomial admitted by the dynamic polynomial kernel. It
+isolates **all** real roots and chooses an exact rational point in every
+nonempty interval between consecutive roots and the integration bounds.
+A complete Sturm count proves that the polynomial's sign cannot change
+within that cell. The checker reconstructs the rational polynomial
+antiderivative and its signed endpoint sum. Reversed integration bounds
+change the sign; equal bounds give zero for the admitted total integrand.
+
+A value request returns a reusable scalar term. Its rational contributions
+are reduced to one exact rational number. Other contributions use
+`\operatorname{Root}_{(a,b)}(P(x))`, where `x` is bound in the polynomial and
+the rational open interval contains exactly one real root. Every occurrence
+carries its full defining polynomial and interval; root aliases and their
+narrative definitions appear only in the proof. The returned term can be
+inserted into the original integral equality and verified independently.
+The scoped integral reader accepts sums of these field values, rational
+scaling, and arithmetic within one root field, checking all original
+divisors and root domains before cancellation. It does not infer a false
+claim from a nonzero formal difference across unrelated fields.
+The sum is an exact algebraic expression, not a decimal estimate.
+An equality claim can additionally use
+rational arithmetic and real radicals when its roots and the necessary cut
+values can be embedded and verified in a common isolated real field.
+Identity and reflected root embeddings are proposed by the engine and
+validated by exact polynomial vanishing and branch membership. When such a
+common representation is not obtained, the equality remains undecided;
+the exact root-sum value request remains available.
+
+The `polynomial-extremum` and `absolute-polynomial-integral` certificates
+bind the full original source, the normalized polynomial, a complete real
+root cover, and the displayed result. They reject omitted roots, incorrect
+multiplicities, altered signs, samples outside their cells, wrong embedded
+root branches, and mismatched answers. There is no method-specific degree,
+root-count, or subdivision-count cutoff in these kernels. Work, allocation,
+exact-number capacity, index representation and native stack storage still
+bound a finite computation; exhaustion never establishes a mathematical
+claim.
+
+### Semantic arithmetic results in method composition
+
+The shared composition language now binds `semantic-arithmetic` to its
+original real theorem and `integer-gcd` to its original integer theorem,
+including symbolic integer powers with their original quantified domains.
+The auxiliary polynomial variables used inside these proofs are not exposed
+as assumptions. A `semantic-solutions` child contributes the equivalence
+between its original condition and its independently checked solution set;
+it never contributes the condition as an unconditional theorem. These
+bindings are independently implemented in the checker and can be embedded
+in standalone `composed` certificates. Only proved theorems are retained in
+the per-document lemma cache.
+## Composed elementary analysis (chapters 240–249)
+
+These methods use the original expression and its domain throughout. A
+normalization supplies a candidate computation; a result is reported as
+certified only after the independent checker reconstructs the relevant
+identity or theorem. The public examples and their negative variants are in
+the `analysis_composed_*`, `analysis_integral_recurrence_*` and
+`analysis_semantic_*` blocks of `quaerens/tests/all.tex`.
+
+### Bounded remainders, sums, products and Stirling
+
+The limit calculus propagates bounded remainders through arithmetic, so a
+floor term can be written as its argument plus a bounded error. Finite power
+and logarithmic sums, small factors in products, factorials and binomial
+coefficients feed the same asymptotic calculus. These rules retain the
+integer domain of a factorial or a summation index before simplifying a
+quotient. A factor whose denominator vanishes at an original index is not
+made valid by cancellation.
+
+A factorial or binomial term may also supply the comparison for a numerical
+series. For example,
+
+```latex
+\sum_{n=1}^{\infty}\frac{\binom{2n}{n}}{4^n n}\in\mathbb{R}
+\sum_{n=1}^{\infty}\frac{\sin n}{\sqrt n}\in\mathbb{R}
+```
+
+The first uses Stirling with a remainder and the power criterion. The second
+uses Dirichlet with a decreasing weight tending to zero. A square root and
+the corresponding rational power have the same weight normalization. The
+checker independently verifies the term's domain and convergence criterion;
+it does not accept a guessed convergence label.
+
+### Recurrences and transformations of their terms
+
+For a positive autonomous update, the checker can certify a proposed limit
+by bounding the logarithmic derivative. For example, the recurrence
+`a_0=2\land\forall n\in\mathbb{N}_0\ (a_{n+1}=(a_n+2/a_n)/2)\implies\lim_{n\to+\infty}a_n=\sqrt2`
+has a source-bound proof. The checker verifies the initial index, positivity,
+the update at the proposed fixed point and strict derivative bounds in
+logarithmic coordinates. A positive nonfixed claim or a negative proposed
+limit can also be refuted. A bound equal to one, as for the update
+`a_{n+1}=1/a_n`, requires another argument.
+
+
+A declared recurrence can be followed by a limit of an expression containing
+its terms. The methods include first- and second-order linear recurrences
+with constant coefficients and a polynomial forcing term, including resonant
+forcing. The degree of the polynomial particular solution follows the input,
+and the characteristic roots and initial values are checked independently.
+A rule independent of previous states, such as `a_{n+1}=P(n)`, is the
+same linear model with zero state coefficient when exactly one initial value
+is declared. The source rule, initial index and first rule index are retained;
+the declared rule must begin immediately after that initial value. Constant
+and polynomial forcing therefore support the same certified transformed
+limits and refutations, including renamed indices and shifted initial data.
+No logarithm of the zero characteristic root is introduced.
+
+The current real-root model does not assert a result for a recurrence that
+needs a nonreal characteristic-root analysis.
+
+For a positive initial value, the family
+`a_(n+1)=a_n+c a_n^q`, with `c>0` and `q<1`, supplies the quantitative model
+`a_n^(1-q)=(1-q)c n+O(1+ln n)`. It can therefore be used inside further limit
+arithmetic, including ratios and cancellations justified by that remainder.
+A positive monomial recurrence `a_(n+1)=c a_n^q`, `q>1`, has a certified
+increasing divergent branch when its initial ratio is greater than one.
+The starting index and all required initial values remain part of the
+certificate.
+
+### Parameter sets of convergence
+
+The series solver accepts geometric factors with a total polynomial base
+and rational weights of a provably fixed degree in the index. Positivity and
+nonvanishing of the original weight are checked for every real parameter,
+from the declared first index. Examples:
+
+```latex
+\{x\in\mathbb{R}\mid\sum_{n=1}^{\infty}x^n/(n^2+x^2)\in\mathbb{R}\}
+\{x\in\mathbb{R}\mid\sum_{n=1}^{\infty}x^n/(n+x^2)\in\mathbb{R}\}
+\{x\in\mathbb{R}\mid\sum_{n=1}^{\infty}(2x-1)^n/(n^2+x^2)\in\mathbb{R}\}
+```
+
+The answers are respectively `[-1,1]`, `[-1,1)` and `[0,1]`, written as
+conditions. The root criterion handles the open geometric region. The two
+boundary series are checked separately: the positive boundary uses the
+power criterion, and the negative boundary uses eventual monotonicity of a
+rational weight and Leibniz. Changing a boundary from `<` to `<=` invalidates
+the certificate when that endpoint diverges.
+
+### Piecewise derivatives and local parameter limits
+
+Minimum and maximum normalize to sums and absolute values. Two polynomial
+branches on complementary half-lines can also normalize when they agree at
+the joining point. Exact polynomial division removes the factor `x-c` before
+constructing the absolute-value formula, so it does not introduce a hole at
+a continuous joining point.
+
+```latex
+\frac{d}{dx}\begin{cases}x^2&x\ge0\\-x^2&x<0\end{cases}
+\frac{d}{dx}\max(x^2,x)
+\forall a\in\mathbb{R}(\lim_{x\to0}(e^{a x}-1)/x=a)
+\forall a\in\mathbb{R}(\lim_{x\to0}\ln(1+a x)/x=a)
+```
+
+The first derivative is `2|x|` on all of the real line. The second can be
+returned as one formula containing division by `|x^2-x|`; its domain excludes
+`0` and `1`, where that maximum has unequal one-sided derivatives.
+
+A universal local limit of `U(x)/V(x)` is proved by differentiable increments
+when both functions vanish at the approach point and the denominator's
+slope is nonzero for every declared parameter. The checker recomputes both
+derivatives and verifies strict local domain conditions. For instance,
+replacing the denominator `x` by `a x` in the exponential example does not
+allow the method to ignore the undefined case `a=0`.
+
+### Oscillation as a composed obstruction
+
+A continuous phase tending to infinity yields sequences of level sets by
+the intermediate value theorem. The engine enumerates rational phases,
+substitutes their sine and cosine values in the complete expression, and
+looks for two distinct resulting limits. This proves, for example,
+
+```latex
+\nexists\lim_{x\to0^+}\ln(1+x\sin(1/x))/x
+```
+
+There is no fixed list of allowed phases or maximum number of attempts.
+With an explicit `--search-work N`, phase enumeration uses that global work
+budget. In the legacy configuration without that option, it uses the
+existing configurable `--model-steps N` allowance, counting phase visits and
+allocations. Thus an unsuccessful phase search remains finite by default.
+Each discarded phase trial releases its temporary syntax and symbolic data.
+This rollback does not refund work units. The first usable limit remains
+owned until a comparison is complete, and an allocation failure ends the
+attempt before evaluating an invalid temporary tree. A later method rereads
+the original statement and retains the statement's remaining work budget.
+Exhaustion is inconclusive. Opposite signed infinities alone do not refute an
+unsigned infinite limit.
+
+### Integral limits, reciprocal symmetry and binomial denominators
+
+Integral limits combine exact logarithmic or arctangent primitives with
+bounds for the remaining tail. The supported positive-denominator family
+includes coefficients depending on the outer variable and nonnegative
+powers of the integration variable. Examples include
+
+```latex
+\lim_{n\to+\infty}\int_0^1 x/(1+x^{2n})\,dx=1/2
+\lim_{n\to+\infty}\int_0^1 n/(1+n^2x^2)\,dx=\pi/2
+\lim_{n\to+\infty}\int_0^1 1/(1+nx)\,dx=0
+\forall a\in\mathbb{R}^{+}(\int_0^{+\infty}1/(x^2+a^2)\,dx=\pi/(2a))
+\int_0^{+\infty}\ln(x)/(1+x^2)\,dx=0
+\int_0^1 1/(1+x^5)\,dx
+```
+
+For diagonal quadratic denominators, the primitive uses a shared square
+root of the product of the two coefficients. Positive-parameter assumptions
+justify its branch, and the checker still verifies the derivative of the
+primitive against the original integrand. A tail is removed only when every
+occurrence of its moving endpoint is inside an arctangent whose argument
+has the required infinite limit. Products that magnify an omitted remainder
+require a further estimate and are not simplified by this rule.
+
+Reciprocal antisymmetry `f(1/x)/x^2=-f(x)` gives integral zero only after
+continuity on the whole positive axis and ordinary absolute convergence
+have been established. A divergent integral or an interior pole is not
+interpreted as a principal value.
+
+For `P(x)/(C(1+x^m))` on `[0,1]`, with rational polynomial `P`, nonzero
+rational `C` and integer `m>=2`, polynomial division and conjugate roots of
+`1+x^m` give a finite real expression in logarithms, sines and cosines. Its
+size follows the input degree and the available work budget; there is no
+catalogue limited to denominators of degree five. A proposed equality is a
+candidate until the independent checker accepts it. Its expression comparison
+can be conservative: a mathematically equivalent simplified value may be left
+to the other integral methods. Rejecting that candidate does not publish a
+false conclusion or count as a rejected proof that the engine had established.
+The answer is read back,
+and a separate polynomial implementation in the checker reconstructs it.
+
+The regression groups are `analysis1/test_composed_remainders`,
+`analysis1/test_series_independent_certificates`, `analysis1/test_integral_recurrence_composition`,
+`analysis1/test_semantic_methods` and
+`checker/test_analysis_semantic_certificates`. They cover public requests,
+false conclusions, original-domain failures, and mutations of source
+functions, endpoints, recurrence origins, signs and parameter assumptions.
+
+
+### Ordinary homology of an explicit finite simplicial complex
+
+Chapter 258 reads an abstract complex from a set of generating simplices.
+Each generator contains distinct vertex labels. A label is an alphanumeric
+ASCII identifier beginning with a letter, or a nonnegative decimal integer
+in canonical notation. Labels are
+compared as text, so a long numeric label consumes space proportional to
+its digits. The complex contains every subset of every generator. Generators
+may be repeated, contained in one another or written in any vertex order.
+The empty simplex contributes no generator to the ordinary chain groups. A simplicial edge has one basis element per unordered
+vertex pair. Parallel one-cells can instead be supplied with distinct
+columns in a ChainComplex. Weighted graph Laplacians keep their separate
+operator semantics.
+
+```latex
+\operatorname{Betti}_{\mathbb{F}_{2}}(\{\{1,2\},\{2,3\},\{1,3\}\})=(1,1)
+\operatorname{Betti}_{\mathbb{Q}}(1,\{\{1,2,3\}\})=0
+\operatorname{EulerCharacteristic}(\{\{1,2,3\}\})=1
+```
+
+With a complex as its only argument, Betti returns the tuple from degree zero
+through the largest simplex dimension, including trailing zeros. With arguments
+`k,K` it returns the single Betti number in nonnegative degree k. A degree
+outside the complex has value zero. The empty complex has Betti tuple `()`
+and Euler characteristic zero. The available fields are the rationals and
+prime fields supported by exact matrix arithmetic. Euler characteristic is
+the alternating sum of the numbers of nonempty simplices in each dimension.
+An optional equality after either operator compares the complete result.
+
+The wrapper `\operatorname{ClosedSimplices}(K)` declares that `K`
+explicitly lists all nonempty simplices. A missing face makes the request
+invalid, even when it lies above the requested degree.
+
+```latex
+\operatorname{BoundaryRank}_{\mathbb{F}_{2}}(1,\{\{0,1,2\}\})=2
+\operatorname{Boundary}_{\mathbb{Z}}(2,\{\{0,1,2\}\})
+\operatorname{EulerCharacteristic}(\operatorname{ClosedSimplices}(\{\{a\},\{b\},\{a,b\}\}))
+```
+
+The following expressions construct abstract complexes and can be nested.
+Union and intersection identify exactly equal vertex labels. The
+subcomplex operator returns its first operand after checking that every
+one of its simplices belongs to the second. Skeleton takes a nonnegative
+dimension. Star denotes the closed star of a specified face: a simplex
+belongs when its union with that face belongs to the input. Link also
+requires disjoint vertex sets. A nonempty center must belong to the
+input. An empty center gives the original complex for either operation.
+
+```latex
+\operatorname{SimplicialUnion}(K,L)
+\operatorname{SimplicialIntersection}(K,L)
+\operatorname{Subcomplex}(L,K)
+\operatorname{Skeleton}(k,K)
+\operatorname{Star}(\{a,b\},K)
+\operatorname{Link}(\{a,b\},K)
+```
+
+Here K and L stand for complex expressions. Operand bases and operation
+results are checked against the source in postorder. For a degree-limited
+query, star and link request additional operand degrees for their centers.
+A subcomplex declaration checks inclusion in every dimension.
+
+BoundaryRank returns the rank of the requested differential over a field.
+Boundary returns its matrix over the integers, rationals or a prime field.
+Rows correspond to degree k−1, columns to degree k. A zero-sized matrix
+is rendered with explicit dimensions. For a generating list, both queries
+require only simplices through dimension k.
+
+CycleBasis, BoundaryBasis and HomologyBasis use the same subscript field and
+arguments `(k,K)`. They return matrices whose columns, in the oriented
+simplex basis of degree k, are a basis of cycles, a basis of boundaries,
+or representatives of a basis of homology classes. The checker verifies
+that the columns of the boundary basis followed by the representatives
+form a complete basis of the cycles. For example, on the three-edge
+triangle over the rationals the column `(1,-1,1)` represents a generator
+of H1. Adding its two-dimensional face makes that cycle a boundary and
+leaves a three-row matrix with zero representative columns.
+
+The predicate `\operatorname{Homologous}_{F}(k,K,X,Y)` takes two column
+matrices in the degree-k simplex basis. Both must be cycles. Equality of
+their classes has a certificate carrying a chain whose boundary is X−Y.
+For distinct classes the certificate carries a linear functional which
+vanishes on the next boundary matrix and takes a nonzero value on X−Y.
+
+The same operators accept an explicitly presented finite free chain
+complex. In `\operatorname{ChainComplex}(n,D_1,\ldots,D_m)`, n gives the
+dimension in degree zero and each successive differential is a matrix
+literal. Its columns give the dimension in its degree. Consecutive maps
+must have matching dimensions and zero product in the query's coefficient
+domain. EulerCharacteristic reads a direct presentation over the integers.
+For this presentation the full Betti tuple includes all declared degrees,
+even if the top group has dimension zero. No geometric space is implicit.
+
+```latex
+\operatorname{Betti}_{\mathbb{F}_{2}}(\operatorname{ChainComplex}(1,0_{1\times 1},\begin{pmatrix}2\end{pmatrix}))=(1,1,1)
+\operatorname{Betti}_{\mathbb{F}_{3}}(\operatorname{ChainComplex}(1,0_{1\times 1},\begin{pmatrix}2\end{pmatrix}))=(1,0,0)
+```
+
+The relative presentation `\operatorname{RelativeComplex}(K,L)` accepts
+two simplicial complex expressions. It verifies the inclusion of L in K
+in all degrees. The degree-k basis consists of the ordered simplices of K
+outside L. Boundary columns use the signed faces remaining in this quotient.
+The full Betti tuple extends through the largest dimension of K. For a
+filled triangle relative to its three boundary edges, integral homology
+is infinite cyclic in degree two and zero in degree zero.
+
+Integral homology is requested in a nonnegative degree with the following
+operators.
+
+```latex
+\operatorname{Homology}_{\mathbb{Z}}(1,\operatorname{ChainComplex}(1,0_{1\times 1},\begin{pmatrix}2\end{pmatrix}))
+\operatorname{HomologyGenerators}_{\mathbb{Z}}(k,K)
+\operatorname{HomologyRelations}_{\mathbb{Z}}(k,K)
+```
+
+Homology returns the free summand followed by the cyclic torsion summands
+in divisibility order. The first example gives `\mathbb{Z}/2\mathbb{Z}`.
+A group of rank zero without torsion is written `\{0\}`.
+HomologyGenerators returns one column in the degree-k basis for each
+free generator, followed by one for each torsion factor. HomologyRelations
+returns one column in the degree-(k+1) basis for each torsion factor.
+Its boundary is that factor times the corresponding generator.
+Betti with integer coefficients returns the rank of the free summand.
+
+The certificate carries both unimodular Smith transformations and their
+inverses for the differential in degree k. They put the next differential
+in coordinates where the last columns span the integral cycle lattice.
+The checker verifies that the preceding coordinates vanish and checks a
+second Smith transformation on the remaining rows. The reported group,
+representatives and relations are read from these linked transformations.
+
+Chapter 259 reads typed graded maps. Write the matrix for each degree,
+starting at zero and extending through the highest degree of either
+operand. A degree-zero matrix maps source chain coordinates to target chain
+coordinates. A homotopy matrix sends degree k to degree k+1. Use
+dimensioned zero matrices for empty spaces. K and L can be simplicial,
+relative or direct algebraic presentations.
+
+```latex
+\operatorname{IsChainMap}_{F}(K,L,\operatorname{GradedMap}(F_0,\ldots,F_m))
+\operatorname{InducedMap}_{F}(k,K,L,\operatorname{Inclusion})
+\operatorname{IsChainHomotopy}_{F}(K,L,Fmap,Gmap,\operatorname{GradedMap}(H_0,\ldots,H_m))
+```
+
+CoordinateIdentity supplies the identity matrices when the graded dimensions
+match. Inclusion requires inclusion of each source simplex in the target.
+For a simplicial map on vertices, supply every source vertex exactly once.
+The image set of every simplex must belong to the target, including images
+of lower dimension. A repeated target vertex gives a zero column in the
+original degree. In equal dimension the column carries the sign of the
+vertex permutation. The composition below maps K to M by f and M to L by
+g. Both component maps must commute with the differentials.
+
+```latex
+\operatorname{VertexMap}(\{(a,u),(b,v),(c,u)\})
+\operatorname{ComposeMaps}(M,f,g)
+```
+
+IsChainMap compares the two compositions with the differentials in every
+degree. IsChainHomotopy tests the two supplied maps and the specified
+identity `F−G=d'H+Hd` in all degrees. These predicates accept integer,
+rational and prime-field coefficients. InducedMap is available over the
+rationals and prime fields. Its columns give the quotient coordinates of
+the images of the source homology representatives.
+
+For a simplicial pair with L contained in K, the following field-valued
+maps use certified absolute and relative homology bases.
+
+```latex
+\operatorname{PairProjection}_{F}(k,K,L)
+\operatorname{ConnectingMap}_{F}(k,K,L)
+\operatorname{MayerVietorisBetti}_{F}(k,A,B)
+```
+
+PairProjection maps from degree k of K to degree k of (K,L). ConnectingMap
+maps a relative cycle to the boundary of its lift, in degree k−1 of L.
+Ordinary homology in degree −1 is zero. MayerVietorisBetti gives the Betti
+number of the simplicial union of A and B. It constructs their
+intersection, verifies its two inclusions, and uses the ranks of the joint
+maps on homology in degrees k and k−1. For example, two triangulated disks
+sharing their boundary give a one-dimensional second homology group.
+
+For a sequence of vector spaces with consecutive matrices written from
+left to right, use `\operatorname{ExactSequence}_{F}(A,B,\ldots)`.
+Each interior space is checked by computing the consecutive product and
+certifying both ranks. Include the arrow from the zero space to check
+injectivity at the first displayed space and the arrow to zero to check
+surjectivity at the last. A dimension mismatch is an invalid presentation.
+
+The basis in each degree is the lexicographic list of the sorted vertex tuples.
+For each oriented tuple, deleting vertex i contributes the opposite face with
+sign `(-1)^i`, counting from zero. The checker verifies the coverage of the
+listed faces against the generators and checks the oriented incidences. For a
+degree-specific Betti number it needs only faces through degree k+1. Over the
+chosen field, consecutive boundaries compose to zero and the dimensions of
+cycles modulo boundaries follow from the two adjacent ranks. For a full
+tuple the checker also compares the alternating sum of the Betti
+numbers with the alternating simplex count. A spanning forest of the
+one-skeleton certifies the number of connected components for degree zero.
+In dimension one this gives the additional check `β₁ = E − V + c`.
+
+Each field rank carries explicit matrices satisfying `A=CF` and `GAH=I`. An unsupported prime, an
+exhausted work or storage allowance, or an incomplete certificate cannot
+establish an invariant. The result refers to the abstract complex given in
+the request. Chapter 258 gives no geometric identification of that complex.
+
+### Fundamental groups from a cover
+
+Pass `\operatorname{VanKampenCover}(K,M)` to `FundamentalGroup`,
+`FundamentalAbelianization` or `FundamentalPresentation` to apply
+Seifert–van Kampen to a simplicial, cubical or polygonal CW complex K.
+M is a single integer column with one entry per cell in the graded
+basis. Entry 1 assigns the cell to the first piece, 2 to the second,
+and 3 to both. The pieces must contain all the attaching images of
+their cells. For polygonal CW inputs this includes traversals cancelled
+by abelianization. Both pieces and their intersection must be nonempty
+and path connected. The certificate gives a spanning tree whose restriction
+to each of the three graphs is a spanning tree. The common non-tree edges
+then name the same generators in the two presentations. Taking all relators
+and identifying these generators constructs their group pushout, including
+covers whose induced maps have a kernel.
+
+### Polygonal CW complexes
+
+`\operatorname{PolygonCW}(n,E,W)` constructs a two-dimensional CW complex
+with n numbered vertices. Each row of the integer matrix E lists the initial
+and terminal vertices of one oriented edge, using labels from 1 to n. A loop
+has equal endpoints. Each row of W lists a base vertex followed by the signed,
+one-based edge numbers along the attaching path of a disk. A negative value
+traverses the edge backwards. Zero pads the end of a word. A row containing
+only the base vertex attaches a disk along a constant map. The empty edge
+and face tables can be written as `0_{0\times 2}` and `0_{0\times 1}`.
+
+Every path must start and finish at the given base vertex and successive
+edges must meet. The cellular differential counts the signed traversals of
+each edge before reducing the coefficients to the requested ring. This
+constructor supplies the spatial realization for the homology, chain-map,
+additive cohomology and fundamental-group requests. Its graded chain basis
+has three entries, in degrees 0, 1 and 2, including dimensions equal to zero.
+For example, one vertex, one loop and the attaching row (1,1,1) give
+integral first homology of order two. The fundamental group uses the full
+attaching words, including commutators with zero exponent sum.
+
+### Planar domains in quadratic radial coordinates
+
+`\operatorname{QuadraticRegion}(Q,c,\operatorname{PolynomialFiber}(P,y\le0))`
+describes the points x in the real plane satisfying the displayed comparison
+with y = P((x−c)ᵀQ(x−c)). Q is a rational symmetric positive definite 2 by 2
+matrix and c is a rational column of length two. P is a rational column of
+coefficients in ascending degree. The six comparisons are `=`, `\ne`, `<`,
+`\le`, `>` and `\ge`. The complex form
+`\operatorname{ComplexRadialRegion}(B,\operatorname{PolynomialFiber}(P,y=0))`
+uses a one-entry Gaussian rational matrix B as the center. Its radial coordinate
+is the squared modulus of z−B, with real center (Re B, Im B).
+
+For either domain D, `\operatorname{RegionModel}(D)` returns a pair giving the
+number of point components and square-boundary components in a deformation
+retract. A component containing the center contracts to it. Every other
+component retracts radially to one of its ellipses, which is homeomorphic
+to the boundary of a square. The checker verifies the exact radial coordinate,
+all positive roots, signs and endpoint inclusions, and the complete list of
+components before transferring the invariants. Strict inequalities, isolated
+levels, repeated roots, and the unbounded final interval retain their own
+membership. On an empty domain compactness and connectedness both return 1.
+
+`\operatorname{RegionCompactness}(D)` and
+`\operatorname{RegionConnectedness}(D)` return 1 or 0.
+`\operatorname{RegionHomology}_{\mathbb{Z}}(k,D)` gives the ordinary integral
+homology of the point and square model in degree k.
+`\operatorname{RegionBetti}_{F}(k,D)` gives its dimension over the rationals
+or a prime field. The model's chain calculation has its own checked witnesses.
+
+`\operatorname{RegionLevelDiagram}(D)` takes an equality fiber and describes
+the whole family P(t) = λ in the same coordinates. Its matrix columns are
+(event flag, representative λ, point components, square-boundary components).
+A flag of 1 denotes the single displayed parameter. A flag of 0 denotes the
+open interval between successive events, including the two unbounded
+intervals. Each event is a distinct value among P(0) and P(r) at positive
+critical radii r. The checker verifies all positive roots of the derivative
+and counts intersections on the intervening monotone arcs. The current
+level-table notation requires the positive critical radii to be recognized
+as rationals. A single fixed domain can have irrational radii.
+
+### Triangulated surfaces and edge presentations
+
+`\operatorname{SurfaceSignature}(K)` returns (orientable, genus, boundary
+components, Euler characteristic) for a compact connected triangulated
+surface, with orientable coded as 1 or 0. For a nonorientable surface
+the genus is the number of crosscaps. Every vertex link must be a single
+cycle or path. The orientation certificate connects the triangles through
+shared edges and checks the signs on every interior edge.
+
+`\operatorname{FundamentalCycle}_{R}(K)` returns the top-dimensional
+cycle of a closed surface orientable over R. The first triangle has
+coefficient 1. In characteristic two every triangle has coefficient 1.
+For a rational or prime field, `\operatorname{PoincarePairing}_{F}(p,K)`
+returns the matrix obtained by evaluating H^p cup H^(2−p) on that cycle.
+The checker verifies its full rank and the closed-surface hypotheses.
+
+On any nonempty connected simplicial or unit-grid cubical complex,
+`\operatorname{FundamentalPresentation}(K)` returns
+`\operatorname{Presentation}(r,((a_1,\ldots),\ldots))`. The r generators
+are numbered from 1. A negative letter is the inverse of that generator,
+and each listed word is equated to the identity.
+`\operatorname{FundamentalAbelianization}(K)` returns the integral group
+of signed exponent-sum relations. `\operatorname{FundamentalGroup}(K)`
+also recognizes free groups and presentations with explicit relations
+showing all generators commute after Tietze elimination. Abelian answers
+use additive notation, including `\{0\}` for the trivial group. Unresolved
+group forms still have a separately verifiable presentation.
+
+### Discrete Morse matching and elementary collapses
+
+Chapter 262 accepts finite simplicial or unit-grid cubical complexes over
+the integers, rationals or a prime field. Cells are numbered from zero in
+the order of the graded basis (increasing dimension, then the documented
+basis order). A pair lists its lower cell first. For example, on a single
+edge the endpoints have indices 0 and 1, and the edge has index 2.
+
+```latex
+\operatorname{MorseCellCount}_{R}(k,K,\operatorname{Matching}((a,b),(c,d)))
+\operatorname{MorseBoundary}_{R}(k,K,\operatorname{FindMatching})
+\operatorname{MorseProjection}_{R}(k,K,\operatorname{FindCollapses})
+\operatorname{MorseInclusion}_{R}(k,K,\operatorname{FreeFaces}((a,b),(c,d)))
+\operatorname{MorseHomotopy}_{R}(k,K,\operatorname{Matching}())
+\operatorname{MorseBarcode}_{F}(k,K,\operatorname{FilteredMatching}(\operatorname{CellValues}(t_0,\ldots,t_{n-1}),M))
+```
+
+Matching checks directed acyclicity after reversing its incidences.
+FreeFaces additionally requires each pair to be an elementary collapse
+at the time of its removal. FindMatching constructs an acyclic matching,
+allowing critical cells. FindCollapses carries out elementary collapses
+until no permissible free pair remains. The certificate identifies every
+pair. The number of critical cells is a property of that reduction.
+Inclusion maps critical cells to original chains, projection goes the
+other way, and homotopy maps the original degree k to degree k+1.
+The checker verifies PI=1, IP+dH+Hd=1, both chain-map equations,
+grading and critical coordinates. These maps reconstruct representatives.
+
+FilteredMatching specifies one exact scale per original cell in basis
+order. It checks every incidence, pairs only equal scales and checks
+filtration preservation of all three maps. MorseBarcode reduces the
+resulting critical boundary over the indicated field. For a triangle
+with scales (0,0,0,0,0,1,2), pairing vertices 1,2 with edges 3,4
+preserves the interval [1,2) in degree one.
+
+### Cohomology and cup products
+
+Chapter 261 accepts the same finite chain objects as homology.
+`\operatorname{Coboundary}_{R}(k,K)` returns the transpose of the
+boundary in degree k+1, in the original bases. Over a rational or prime
+field F, CocycleBasis, CoboundaryBasis and CohomologyBasis return
+column representatives. Over the integers, `\operatorname{Cohomology}_{\mathbb{Z}}(k,K)`
+returns the group, including torsion, by two integral Smith reductions.
+
+For an ordered simplicial complex the following operations use
+Alexander–Whitney's front and back faces. Input columns use the sorted
+simplices of the corresponding degree, as for Boundary.
+
+```latex
+\operatorname{CupCochain}_{R}(p,q,K,a,b)
+\operatorname{CupProduct}_{F}(p,q,K,a,b)
+\operatorname{CupTable}_{F}(p,q,K)
+```
+
+CupCochain works over the integers and the supported fields and verifies
+the signed cochain Leibniz identity. CupProduct requires two cocycles and
+returns their coordinates in a certified quotient basis in degree p+q.
+CupTable takes the certified bases of both factor groups, uses the same
+basis when p=q, and places the product of columns i,j in column
+`i * dim(H^q) + j` (zero-based). The certificate includes the actual bases
+and the checker also verifies graded commutativity in the quotient.
+For the triangulations in the test corpus, the rational torus table in
+bidegree (1,1) is (0,−1,1,0), the wedge table vanishes, and the table for
+the real projective plane over the field of two elements is (1).
+
+For a graded chain map f from K to L,
+`\operatorname{CohomologyPullback}_{F}(k,K,L,f)` gives the matrix from
+the cohomology of L to that of K. The map uses the same notation as
+IsChainMap. On ordered simplicial complexes,
+`\operatorname{CupNaturalityDefect}_{F}(p,q,K,L,f)` computes the
+coordinates of f*(a cup b) − f*(a) cup f*(b) on all pairs of factor
+basis classes. Zero verifies naturality in that bidegree. For example
+the chain map multiplying a point by 2 has defect −2 on its rational
+degree-zero unit.
+
+### Cubical homology on an integer grid
+
+`\operatorname{CubicalComplex}(\{([0,1],[0,1]),([1,2],0)\})` generates
+a square and an attached unit edge, together with all faces. A factor is
+an integer point or a closed interval with consecutive integer endpoints.
+All generators have the same number of factors. A list can use angle
+brackets for the product tuple, including `\langle\rangle` for the
+unique zero-factor product. The empty generator list gives the empty
+complex. Repeated cells have one basis element.
+
+Betti, EulerCharacteristic, Boundary, the homology and basis queries,
+and typed graded maps all accept cubical presentations. Each cell has the
+product orientation in axis order. The boundary of an interval is its
+upper endpoint minus its lower endpoint. An interval's contribution is
+multiplied by −1 for each preceding interval factor. Bases are ordered by
+degree, then lexicographically by factors, with point a preceding [a,a+1],
+which precedes point a+1. A version-1 cubical-chain certificate binds the
+grid cells and the complete generated closure to these differentials.
+
+For a scalar field on grid vertices, use
+`\operatorname{CubicalLowerStar}(C,\operatorname{VertexValues}(t_0,\ldots,t_{n-1}))`
+in any persistence query. Here C is a CubicalComplex and the values list
+has exactly one scale per vertex, in lexicographic grid-coordinate order.
+Each cell enters at the maximum of its vertex values. The persistence
+calculation uses the oriented cubical boundary. For a two-by-two patch
+of squares with central vertex 1 and all boundary vertices 0, the
+degree-one barcode is `([0,1))`.
+
+### Persistent homology of finite filtrations
+
+Chapter 260 accepts an ordinary homology degree and a rational or prime
+coefficient field. A filtration lists pairs of entry scale and simplicial
+complex. Each stage contains the previous stage. Scales may repeat. They
+are integers, rational fractions or signed square roots of nonnegative
+rational fractions. Their reduced numerator and denominator must fit the
+scale index. Every comparison uses integer arithmetic.
+
+```latex
+\operatorname{Persistence}_{F}(k,\operatorname{Filtration}((r_0,K_0),(r_1,K_1)))
+\operatorname{PersistenceDiagram}_{F}(k,\operatorname{TruncatedFiltration}((r_0,K_0),(r_1,K_1)))
+\operatorname{PersistentBetti}_{F}(k,t,\operatorname{RipsFiltration}(P))
+\operatorname{PersistenceCycles}_{F}(k,\operatorname{RipsFiltration}(P))
+```
+
+For RipsFiltration, P is a matrix whose rows are distinct points in rational
+Euclidean coordinates. At radius r, a simplex enters as soon as every
+pairwise distance is at most r. All cliques through dimension k+1 are
+included. For degree 1, the square with rows (0,0), (1,0), (1,1), (0,1)
+has barcode `([1,\sqrt{2}))`. Its degree-zero barcode has three copies
+of `[0,1)` and one copy of `[0,+\infty)`.
+
+MetricRipsFiltration(D) accepts a rational square distance matrix. The
+checker verifies separation, symmetry and all triangle inequalities before
+constructing its cliques. CechFiltration(P) uses the radius of closed
+Euclidean balls. The threshold of a simplex is the radius of a smallest
+enclosing ball of its points. Its certificate gives the center and
+nonnegative barycentric weights on boundary points. Pairwise intersection
+alone is insufficient to certify a simplex.
+
+AlphaFiltration(P) uses the nerve of balls restricted to their **closed**
+Voronoi cells. Each reported event carries the nearest common Voronoi
+center and its affine optimality witness. An empty intersection carries
+a nonnegative linear combination of its inequalities yielding a
+contradiction. Ties retain all simplices sharing a center. The resulting
+nerve can have higher-dimensional simplices at cospherical events. For
+unit equilateral points, the Čech H1 interval is
+`[\frac{1}{2},\sqrt{\frac{1}{3}})`. The Rips edges and triangle enter
+together at 1. The calculated objects refer to the supplied point set,
+metric and radius convention.
+
+For homology of the union of closed Euclidean balls, use
+`\operatorname{BallUnionBetti}_{F}(k,r,\operatorname{ClosedBalls}(P))`
+or replace `ClosedBalls` with `VoronoiBalls`. P lists pairwise distinct
+rational centers in a common Euclidean space and r is a nonnegative rational
+radius or square root of a rational. F is the rational field or a prime field.
+The finite convex nerve theorem applies because every ball is compact convex
+and every nonempty intersection is convex. In the second cover each ball is
+intersected with its closed Voronoi cell. Every covered point lies in the
+restricted ball of a nearest center, so this cover has the same union.
+The checker reconstructs all nonempty intersections through k+2 members,
+which determine the kernel and image for degree k. The reported Betti number
+belongs to that union at exactly the displayed closed radius.
+
+Persistence returns the complete tuple of half-open intervals in
+birth/death order, omitting intervals of duration zero. PersistenceDiagram
+gives the corresponding pairs of endpoints. An untruncated filtration
+continues constantly after its final stage. Its surviving classes have
+infinite death time. In a TruncatedFiltration, a surviving class appears
+as `\operatorname{Alive}(b,t)` with last observed scale t. PersistentBetti
+counts the active intervals at the requested scale, including births and
+excluding deaths. It accepts a truncated observation through its last scale.
+
+PersistenceCycles gives one representative per reported interval. The
+matrix rows are the degree-k simplices in their filtration order. The
+columns follow barcode order, with equal intervals ordered by birth-column
+index. A finite bar uses the reduced boundary which kills its class.
+A surviving class uses the transformed cycle column at its birth.
+
+Every version-1 persistence certificate binds the source, complete simplex
+lists, filtered column indices and lowest pivots. A column operation
+`cancel h` eliminates the current pivot using the indicated earlier column
+of the same degree. Replaying these operations verifies an invertible,
+upper-triangular change of basis and the reduced boundary. The `pairs`
+list links the output intervals to their birth and death columns. A death
+index of −1 means the class remains alive at the last stage. The
+standalone checker verifies completeness of the barcode, representatives
+and the Rips clique complexes from the original point coordinates.
+
+The default uses sparse boundary reduction. To choose another strategy,
+wrap the filtration operand in `\operatorname{Clearing}(F)`,
+`\operatorname{Compression}(F)` or `\operatorname{ImplicitCohomology}(F)`.
+Clearing visits degrees in descending order and uses an already verified
+death pivot to skip its birth column. Compression works on positive
+coordinates and the checker replays its cancellations on the full
+boundary. ImplicitCohomology generates a simplicial coboundary column
+from the cofaces when required, reduces the reverse-ordered transpose
+and translates its pairs back to the original filtration. If cycle
+representatives are requested, an additional primal change of basis is
+checked against the chosen strategy's pairs.
+
+### Independent alternating powers and rational weights
+
+Integer affine phases have a shared semantic form:
+`(-1)^(a n+b)=cos(pi(a n+b))` for integer `a,b`, including negative exponents.
+The original power remains in the certificate. Even slopes produce a constant
+sign, odd slopes alternate, and noninteger phases are not silently extended.
+
+The numerical criteria also compose positive rational weights with logarithmic
+monomials. A rational factor of degree `d` is `C n^d(1+O(1/n))`, with
+logarithmic derivative `d/n+O(1/n^2)`. This establishes eventual monotonicity
+when the combined weight tends to zero, so Leibniz and Dirichlet apply without
+assuming monotonicity of an arbitrary bounded perturbation. Every original
+polynomial denominator is checked from the first declared index. Before
+collecting powers or passing to an asymptotic or partial-fraction criterion,
+the original term retains a nonzero obligation for each division. The inner
+divisor of `0/(1/(n-h))` excludes the integer `h`, including when that
+index occurs after the first term. An open divisor obligation leaves the
+criterion inconclusive.
+
+```latex
+\sum_{n=1}^{\infty}(-1)^n/\sqrt n\in\mathbb{R}
+\sum_{k=2}^{\infty}(-1)^{5k-1}/\ln k\in\mathbb{R}
+\sum_{n=1}^{\infty}(-1)^n n/(n^2+1)\in\mathbb{R}
+```
+
+All three now receive independent `series-criterion` certificates, as do
+corresponding false conclusions and even-phase divergences. The regression
+groups are `analysis1/test_alternating_series_certificates` and
+`checker/test_alternating_series_certificates`: 26 public positive/false/domain
+cases, three independent fixtures and nine mutations.
+
+Version 2 of `series-criterion` stores the complete LaTeX request in
+`source` as a byte count and hexadecimal data. The checker independently
+parses the bound variable, the first integer, the full original summand
+and the asserted relation. It checks the integer domains of factorials
+and binomials at every index, including factors multiplied by zero.
+For an assertion, `answer 0 -` accompanies the verified truth value.
+For a bare series, `answer` contains the complete printed formula,
+which the checker reads as a true assertion about the same series.
+The unversioned format certifies its encoded term, index and claim only.
+The expected-request interface also covers `rational-order` and
+`radical-field`. For an algebraic evaluation, the expected result is the
+exact displayed answer. For a comparison, it is the independently verified
+Boolean result.
+
+A caller can bind one certificate to its own request and result with
+`checker --expect SOURCE RESULT FILE`. Boolean results use `true` or
+`false`. A solved request uses the full printed answer.
+
+A `series-conjunction` version 1 certificate contains the complete
+source, the number of parts and the one-based `falsified` position.
+A position of zero requires a source-bound child proving every fact in
+order. A positive position requires a source-bound refutation of that
+fact and independently established domains for the other series.
+A child answers the exact portion of the source assigned to it.
+The regression groups `analysis1/test_series_source_binding`,
+`checker/test_series_source_binding`, `analysis1/test_series_combinatorial_domains`
+and `checker/test_series_combinatorial_domains` exercise these contracts.
+
+The regression groups `analysis1/test_state_independent_recurrences` and
+`analysis1/test_phase_scratch` cover zero-coefficient recurrence forcing,
+certified false conclusions, source mutations, invalid initial domains,
+phase-trial memory rollback and work that remains charged after rollback.

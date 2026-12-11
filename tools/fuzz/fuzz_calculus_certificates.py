@@ -56,6 +56,7 @@ import subprocess
 import sys
 from decimal import Decimal, localcontext
 from fractions import Fraction
+from functools import lru_cache
 
 CHECKER, SEED, COUNT, WORK = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
 rnd = random.Random(SEED)
@@ -224,6 +225,79 @@ def mentions(node, letter):
     return any(mentions(child, letter) for child in node[1:])
 
 
+@lru_cache(maxsize=32)
+def euler_gamma(precision):
+    """Media dei numeri armonici con i pesi di Bessel in 2a. Il resto K0(2a)/I0(2a) decresce come exp(-4a)."""
+    with localcontext() as c:
+        c.prec = precision + 12
+        a = Decimal(precision + 8)
+        weight = total = Decimal(1)
+        harmonic = weighted = Decimal(0)
+        k = 0
+        while True:
+            k += 1
+            weight *= (a / k) ** 2
+            harmonic += Decimal(1) / k
+            total += weight
+            previous = weighted
+            weighted += weight * harmonic
+            if k > a and weighted == previous:
+                return weighted / total - a.ln()
+
+
+def special_integral(op, x):
+    """Valuta la funzione stessa per serie, prima di applicare le differenze finite dell'oracolo."""
+    if op == "li":
+        if x <= 0 or x == 1:
+            raise Undefined()
+        return special_integral("ei", x.ln())
+    if abs(x) > 24:
+        raise Unknown("the series argument exceeds the independent sampling range")
+    with localcontext() as c:
+        c.prec += int(abs(x) ** 2) + 18
+        if op == "ei":
+            if not x:
+                raise Undefined()
+            total = euler_gamma(c.prec) + abs(x).ln()
+            term = Decimal(1)
+            for k in range(1, 4*c.prec + 160):
+                term *= x / k
+                new = total + term / k
+                if k > abs(x) and new == total:
+                    break
+                total = new
+            else:
+                raise Unknown("exponential integral series did not settle")
+        else:
+            if op == "ncdf":
+                factor, power, stride = -x*x/2, 1, 2
+            elif op == "si":
+                factor, power, stride = -x*x, 1, 2
+            elif op == "fresnel-cos":
+                factor, power, stride = -(x**4), 1, 4
+            else:
+                factor, power, stride = -(x**4), 3, 4
+            term = x**power
+            total = Decimal(0)
+            for k in range(4*c.prec + 160):
+                new = total + term / (power + stride*k)
+                if new == total and k > abs(x)**2 + 1:
+                    break
+                total = new
+                if op == "ncdf":
+                    divisor = k+1
+                elif op == "fresnel-cos":
+                    divisor = (2*k+1)*(2*k+2)
+                else:
+                    divisor = (2*k+2)*(2*k+3)
+                term *= factor / divisor
+            else:
+                raise Unknown("integral power series did not settle")
+            if op == "ncdf":
+                total = Decimal("0.5") + total / (2*pi_value()).sqrt()
+    return +total
+
+
 def evaluate(node, env, x, regular):
     """Il valore di node con le lettere di env; regular chiede anche radicandi e argomenti dei valori assoluti diversi da zero."""
     if isinstance(node, str):
@@ -289,6 +363,8 @@ def evaluate(node, env, x, regular):
     if op in ("sin", "cos"):
         s, c = sin_cos(vals[0])
         return s if op == "sin" else c
+    if op in ("si", "ei", "li", "fresnel-cos", "fresnel-sin", "ncdf"):
+        return special_integral(op, vals[0])
     if op == "atan":
         return arctan(vals[0])
     if op == "root":

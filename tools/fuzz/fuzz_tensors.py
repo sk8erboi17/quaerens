@@ -181,7 +181,7 @@ def is_index(token):
 # I limiti dichiarati del programma: un NON DIMOSTRATO con uno di questi motivi
 # e onesto, con un altro va guardato.
 LIMITS = ("the checker cannot check", "work budget", "monomial with too many factors",
-          "too many distinct quantities", "working memory exhausted")
+          "too many distinct quantities", "working memory exhausted", "(resource limit: ")
 
 # Il motivo con cui l'oracolo dice che un enunciato non e di questo linguaggio
 # perche non ha ne una delta ne un simbolo di Levi-Civita con i suoi indici.
@@ -1904,10 +1904,11 @@ def compare(texts, verdicts, expected_class=None):
             problem = "a false statement was proved"
         elif truth == "OUTSIDE" and said in ("PROVED", "FALSE"):
             print("SUSPECT %d: the oracle cannot read it (%s), the program decided it: %s\n    %s" % (number, state, verdict[:90], text))
-        elif truth != "OUTSIDE" and said == "UNSUPPORTED" and "statement too long" in verdict:
+        elif truth != "OUTSIDE" and said in ("UNSUPPORTED", "NOT PROVED") and "statement too long" in verdict:
             # Un limite del programma su ogni enunciato, non di questo
             # linguaggio: un membro scritto componente per componente lo
-            # supera. E contato, non segnalato.
+            # supera. E contato, non segnalato. Dal 10 dicembre 2026 e NON
+            # DIMOSTRATO con la risorsa nominata (2a di main.c).
             counts["too long for the program"] = counts.get("too long for the program", 0) + 1
             counts[key] -= 1
         elif truth != "OUTSIDE" and said == "UNSUPPORTED":

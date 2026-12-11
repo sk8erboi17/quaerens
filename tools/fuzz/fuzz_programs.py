@@ -3167,6 +3167,388 @@ def sp_holds(c, s):
     return {"eq": a == b, "ne": a != b, "lt": a < b, "le": a <= b, "gt": a > b, "ge": a >= b}[c[1]]
 
 
+def old_array_length():
+    """Immagine finita di tutte le lunghezze intere ammesse prima della scrittura."""
+    lo = rnd.randint(0, 5)
+    hi = rnd.randint(lo, lo + 6)
+    shift = rnd.randint(-4, 4)
+    adjust = f" + {shift}" if shift >= 0 else f" - {-shift}"
+    length = r"\operatorname{len}(t)"
+    cell = length + adjust
+    source = (rf"\forall t \in \mathbb{{Z}}^{{*}}\ \{{{lo} \le {length} \land {length} \le {hi}\}}\ "
+              rf"t := \langle {cell}, {length} \rangle\ \{{?\}}")
+    image = {(h + shift, h) for h in range(lo, hi + 1)}
+
+    def compare(result):
+        match = re.match(r"SOLVED: \$(.*)\$ \((\d+) conditions? of equivalence, (\d+) with a checked certificate\)", result)
+        if not match:
+            return "SUSPECT: preceding-length request has no certified answer"
+        if match[2] != match[3] or int(match[2]) == 0:
+            return "BUG: preceding-length answer has unchecked conditions"
+        try:
+            reader = SpReader(match[1])
+            answer = reader.cond()
+            if reader.p != len(reader.t):
+                return "BUG: trailing text after a preceding-length answer"
+        except ValueError:
+            return "SUSPECT: could not read the preceding-length answer"
+        candidates = [(), (2,), (1, 2, 3)]
+        candidates.extend((a, b) for a in range(lo + shift - 2, hi + shift + 3) for b in range(lo - 2, hi + 3))
+        for cells in candidates:
+            try:
+                holds = sp_holds(answer, {"t": cells})
+            except NoValue:
+                holds = False
+            if holds != (cells in image):
+                return f"BUG: preceding-length answer disagrees with the finite image at {cells}"
+        return None
+
+    return {"custom": True, "text": source, "check": compare, "mutation": "finite old lengths"}
+
+
+def multiset_sum():
+    """Confronta somme annidate assegnando a ciascun array una sola etichetta distinta."""
+    left = [rnd.choice("abc") for _ in range(rnd.randint(2, 6))]
+    right = list(left)
+    rnd.shuffle(right)
+    if rnd.randrange(2):
+        i = rnd.randrange(len(right))
+        right[i] = rnd.choice("abc".replace(right[i], ""))
+
+    def expression(terms):
+        if len(terms) == 1:
+            return rf"\operatorname{{mset}}({terms[0]})"
+        cut = rnd.randrange(1, len(terms))
+        return "(" + expression(terms[:cut]) + "+" + expression(terms[cut:]) + ")"
+
+    # L'uguaglianza universale vale se le liste delle etichette sono
+    # permutazioni; altrimenti gli array con le tre etichette la smentiscono.
+    holds = sorted(left) == sorted(right)
+    source = rf"\forall a,b,c\in\mathbb{{Z}}^{{*}}\ [\mathbf{{true}}]\ \mathbf{{skip}}\ [{expression(left)}={expression(right)}]"
+
+    def compare(result):
+        if holds and not result.startswith("PROVED"):
+            return ("BUG" if result.startswith("FALSE") else "SUSPECT") + ": a true multiset sum was not proved"
+        if not holds and not result.startswith("FALSE"):
+            return ("BUG" if result.startswith("PROVED") else "SUSPECT") + ": a changed multiset sum was not refuted"
+        return None
+
+    return {"custom": True, "text": source, "check": compare, "mutation": "multiset sum"}
+
+
+def multiset_ranges():
+    """Confronta intervalli con un oracolo che enumera le posizioni etichettate."""
+    array = rnd.choice("ab")
+    other = "ab".replace(array, "")
+    opposite = rnd.randrange(2)
+    start = rnd.choice(["0", "l"])
+    last = rnd.choice(["p+1", "1+p"])
+    end = last if rnd.randrange(2) else "p"
+    extra = rnd.choice([(array, "p", last), (array, "p", "p"), (other, "p", last)])
+
+    def values(name, low, high, l, p):
+        bounds = {"0": 0, "l": l, "p": p, "p+1": p + 1, "1+p": p + 1}
+        return [(name, k) for k in range(bounds[low], bounds[high])]
+
+    # Un'etichetta diversa per ogni coppia (array, posizione) distingue
+    # tutte le molteplicità. Bastano un prefisso vuoto e uno non vuoto:
+    # i tratti comuni si cancellano e resta al più la posizione p.
+    holds = all(sorted(values(array, start, end, l, p)) ==
+                sorted(values(array, start, "p", l, p) + values(*extra, l, p))
+                for l, p in ((0, 0), (0, 1), (1, 1)))
+
+    def bag(name, low, high):
+        return rf"\operatorname{{mset}}({name},{low},{high})"
+
+    left = bag(array, start, end)
+    right = bag(array, start, "p") + "+" + bag(*extra)
+    if opposite:
+        left, right = right, left
+    pre = r"0\le l\le p\land p<\operatorname{len}(a)\land p<\operatorname{len}(b)"
+    source = rf"\forall a,b\in\mathbb{{Z}}^{{*}}\ \forall l,p\in\mathbb{{Z}}\ [{pre}]\ \mathbf{{skip}}\ [{left}={right}]"
+
+    def compare(result):
+        if holds and not result.startswith("PROVED"):
+            return ("BUG" if result.startswith("FALSE") else "SUSPECT") + ": a true range identity was not proved"
+        if not holds and not result.startswith("FALSE"):
+            return ("BUG" if result.startswith("PROVED") else "SUSPECT") + ": a changed range was not refuted"
+        return None
+
+    return {"custom": True, "text": source, "check": compare, "mutation": "array range"}
+
+
+def fresh_array_result():
+    """Confronta lunghezze, scritture e identità con due oggetti Python distinti."""
+    n = rnd.randrange(1, 4)
+    old, new = rnd.sample(range(-6, 7), 2)
+    before = [old]
+    after = [None] * n
+    after[0] = new
+    target = rnd.choice(["r", "s"])
+    claims = [(rf"\operatorname{{len}}({target})={n}", len(after) == n),
+              (rf"\operatorname{{len}}({target})={n + 1}", len(after) == n + 1),
+              (rf"{target}[0]={old}", after[0] == old), (rf"{target}[0]={new}", after[0] == new),
+              (rf"{target}=b", after is before), (rf"{target}\ne b", after is not before),
+              (rf"b[0]={new}", before[0] == new), (rf"b[0]={old}", before[0] == old)]
+    claim, holds = rnd.choice(claims)
+    source = (r"\forall a,b,c,r,s\in\mathbf{ref}\ \mathbb{Z}^{*}\ \forall x\in\mathbb{Z}\ "
+              r"\mathbf{method}\ \operatorname{Make}(a,x)\ \mathbf{returns}\ (c)\ "
+              r"\mathbf{requires}\ 0\le x\ \mathbf{ensures}\ \operatorname{len}(c)=x\ "
+              r"\mathbf{do}\ c:=\mathbf{new}\ \mathbb{Z}[x]\ \mathbf{od};\ "
+              rf"[\operatorname{{len}}(s)>0\land b=s\land s[0]={old}]\ "
+              rf"{target}:=\operatorname{{Make}}(s,{n});\ {target}[0]:={new}\ [{claim}]")
+
+    def compare(result):
+        if holds and not result.startswith("PROVED"):
+            return ("BUG" if result.startswith("FALSE") else "SUSPECT") + ": a true array result did not close"
+        if not holds and result.startswith("PROVED"):
+            return "BUG: an array result disagrees with the separate caller object"
+        return None
+
+    return {"custom": True, "text": source, "check": compare, "mutation": "fresh array result"}
+
+
+def dynamic_heap_frame():
+    """Valuta i permessi sullo heap iniziale e confronta i campi al ritorno."""
+    permission = rnd.choice(["z=p", "z=p.n", "z=q", r"z=p\lor z=p.n", r"z=p\lor z=q", r"z=p.n\lor z=q"])
+    switch = bool(rnd.randrange(2))
+    target = rnd.choice(["p", "q", "p.n"])
+    delta = rnd.choice([-2, -1, 1, 2])
+    entry = {"p": [0, "s"], "q": [5, "s"], "s": [-1, "s"]}
+    after = {key: value.copy() for key, value in entry.items()}
+    if switch:
+        after["p"][1] = "q"
+    address = after["p"][1] if target == "p.n" else target
+    after[address][0] += delta
+    names = [name.split("=")[1] for name in permission.split(r"\lor ")]
+    allowed = {entry["p"][1] if name == "p.n" else name for name in names}
+    holds = all(entry[key] == after[key] for key in entry if key not in allowed)
+    refs = r"\forall p,q,s\in\mathbf{ref}\ \langle v\colon\mathbb{Z},n\colon\mathbf{ref}\rangle\ "
+    requires = (r"\operatorname{alloc}(p)=1\land \operatorname{alloc}(q)=1\land \operatorname{alloc}(p.n)=1"
+                r"\land p\ne q\land p\ne p.n\land q\ne p.n")
+    frame = r"\mathbf{modifies}\ \{z\in\mathbb{Z}\mid " + permission + r"\}\ "
+    body = (r"p.n:=q;\ " if switch else "") + rf"{target}.v:={target}.v+({delta})"
+    source = (refs + r"\mathbf{method}\ \operatorname{Touch}(p,q)\ \mathbf{requires}\ " + requires + r"\ " + frame +
+              r"\mathbf{do}\ " + body + r"\ \mathbf{od};\ [\mathbf{true}]\ s:=\mathbf{new}\ \langle v=-1,n=\mathbf{null}\rangle;\ "
+              r"q:=\mathbf{new}\ \langle v=5,n=s\rangle;\ p:=\mathbf{new}\ \langle v=0,n=s\rangle;\ "
+              r"\operatorname{Touch}(p,q)\ [\mathbf{true}]")
+
+    def compare(result):
+        if holds and not result.startswith("PROVED"):
+            return ("BUG" if result.startswith("FALSE") else "SUSPECT") + ": a write within the entry frame did not close"
+        if not holds and not result.startswith("FALSE"):
+            return ("BUG" if result.startswith("PROVED") else "SUSPECT") + ": a changed object outside the entry frame was missed"
+        return None
+
+    return {"custom": True, "text": source, "check": compare, "mutation": "entry frame"}
+
+
+def finite_integer_sets():
+    """Genera e valuta gli insiemi come insiemi di Python, compresi elementi negativi."""
+    a = [rnd.randint(-2, 2) for _ in range(rnd.randint(0, 5))]
+    b = [rnd.randint(-2, 2) for _ in range(rnd.randint(0, 5))]
+    x = rnd.randint(-4, 6)
+    def atom():
+        members = [rnd.randint(-3, 5) for _ in range(rnd.randrange(5))]
+        choices = [(r"\{" + ",".join(map(str, members)) + r"\}", set(members)), (r"\emptyset", set())]
+        for name, array in [("a", a), ("b", b)]:
+            choices.append((r"\operatorname{support}(" + name + ")", {i for i, v in enumerate(array) if v}))
+        return rnd.choice(choices)
+    def expression(depth):
+        if not depth or not rnd.randrange(3):
+            return atom()
+        left, ls = expression(depth - 1)
+        right, rs = expression(depth - 1)
+        op, result = rnd.choice([(r"\cup ", ls | rs), (r"\cap ", ls & rs), (r"\setminus ", ls - rs)])
+        return "(" + left + op + right + ")", result
+    text, values = expression(3)
+    positive = rnd.choice([True, False])
+    holds = (x in values) == positive
+    def literal(xs):
+        return r"\langle " + ",".join(map(str, xs)) + r"\rangle"
+    source = (r"\forall a,b\in\mathbb{Z}^{*}\ \forall x\in\mathbb{Z}\ [\mathbf{true}]\ a:=" + literal(a) +
+              r";\ b:=" + literal(b) + r";\ x:=" + str(x) + r"\ [x" + (r"\in " if positive else r"\notin ") + text + "]")
+    def compare(result):
+        if holds and not result.startswith("PROVED"):
+            return ("BUG" if result.startswith("FALSE") else "SUSPECT") + ": a finite-set membership differs from the native set oracle"
+        if not holds and not result.startswith("FALSE"):
+            return ("BUG" if result.startswith("PROVED") else "SUSPECT") + ": a false finite-set membership escaped execution"
+        return None
+    return {"custom": True, "text": source, "check": compare, "mutation": "finite integer sets"}
+
+
+def resizable_sequences():
+    """Confronta lunghezze e dati dopo il ritorno con l'aggiornamento di una lista indipendente."""
+    items = [rnd.randint(-3, 3) for _ in range(rnd.randrange(5))]
+    extra = rnd.randint(-4, 4)
+    error = rnd.choice([0, 0, 1, -1])
+    old = r"\operatorname{old}(\operatorname{len}(a))"
+    size = r"\operatorname{len}(a)"
+    mode = rnd.choice(["append", "clear", "remember"])
+    if mode == "append":
+        result = items + [extra]
+        body = r"a:=a\frown \langle v\rangle"
+        post = size + "=" + old + "+1" + r"\land a[" + old + "]=v"
+    elif mode == "clear":
+        result = []
+        body = r"a:=\langle\rangle"
+        post = size + "=0"
+    else:
+        result = [len(items)]
+        body = r"a:=\langle\rangle;\ a:=\langle " + old + r"\rangle"
+        post = size + "=1" + r"\land a[0]=" + old
+    pre = r"\forall a,b\in\mathbb{Z}^{*}\ \forall v\in\mathbb{Z}\ "
+    m = (r"\mathbf{method}\ \operatorname{Resize}(a,v)\ \mathbf{modifies}\ a," + size + r"\ \mathbf{ensures}\ " + post +
+         r"\ \mathbf{do}\ " + body + r"\ \mathbf{od}")
+    observation = r"\operatorname{len}(b)=" + str(len(result) + error)
+    if result:
+        observation += r"\land b[" + str(len(result) - 1) + "]=" + str(result[-1])
+    source = (pre + m + r";\ [\mathbf{true}]\ b:=\langle " + ",".join(map(str, items)) + r"\rangle;\ " +
+              r"\operatorname{Resize}(b," + str(extra) + r")\ [" + observation + "]")
+    def compare(result):
+        holds = not error
+        if holds and not result.startswith("PROVED"):
+            return ("BUG" if result.startswith("FALSE") else "SUSPECT") + ": a resizing method lost a value on return"
+        if not holds and not result.startswith("FALSE"):
+            return ("BUG" if result.startswith("PROVED") else "SUSPECT") + ": an incorrect updated length escaped execution"
+        return None
+    return {"custom": True, "text": source, "check": compare, "mutation": "resizable sequences"}
+
+
+def forward_method_effects():
+    """Confronta l'effetto sul chiamante con un'esecuzione di una catena disposta in ordine arbitrario."""
+    depth = rnd.randint(1, 3)
+    names = ["First", "Second", "Third", "Last"][:depth + 1]
+    delta = rnd.randint(-3, 3)
+    bad = rnd.choice([0, 0, -1, 1])
+    start = rnd.randint(-6, 6)
+    middle = [rnd.randint(-2, 2) for _ in range(depth)]
+    value = start + delta
+    for extra in reversed(middle):
+        value += extra
+    methods = []
+    for k, name in enumerate(names):
+        if k == depth:
+            body, effect = "a[0]:=a[0]+(" + str(delta) + ")", delta
+        else:
+            body = r"\operatorname{" + names[k + 1] + r"}(a);\ a[0]:=a[0]+(" + str(middle[k]) + ")"
+            effect = delta + sum(middle[k:])
+        claimed = effect + (bad if k == 0 else 0)
+        methods.append(r"\mathbf{method}\ \operatorname{" + name + r"}(a)\ \mathbf{requires}\ \operatorname{len}(a)>0\ "
+                       r"\mathbf{modifies}\ a\ \mathbf{ensures}\ a[0]=\operatorname{old}(a[0])+(" + str(claimed) +
+                       r")\ \mathbf{do}\ " + body + r"\ \mathbf{od}")
+    rnd.shuffle(methods)
+    source = (r"\forall a\in\mathbb{Z}^{*}\ " + r";\ ".join(methods) + r";\ [\mathbf{true}]\ a:=\langle " +
+              str(start) + r"\rangle;\ \operatorname{" + names[0] + r"}(a)\ [a[0]=" + str(value) + "]")
+    def compare(result):
+        holds = not bad
+        if holds and not result.startswith("PROVED"):
+            return ("BUG" if result.startswith("FALSE") else "SUSPECT") + ": a call lost a write when declarations were shuffled"
+        if not holds and not result.startswith("FALSE"):
+            return ("BUG" if result.startswith("PROVED") else "SUSPECT") + ": an incorrect transmitted effect was not refuted"
+        return None
+    return {"custom": True, "text": source, "check": compare, "mutation": "forward method effects"}
+
+
+def nested_heap_snapshots():
+    """Confronta ogni old di una chiamata annidata con uno stato conservato a parte."""
+    delta = rnd.choice([-3, -2, -1, 1, 2, 3])
+    calls, after = rnd.randint(1, 3), rnd.choice([-2, 0, 3])
+    outer_change = rnd.choice([0, 0, 1, -1])
+    start = rnd.randint(-8, 8)
+    value = start
+    for _ in range(calls):
+        entry = value
+        value = entry + delta
+    value += after
+    promised = calls * delta + after + outer_change
+    holds = value == start + promised
+    def method(name, body, offset):
+        return (r"\mathbf{method}\ \operatorname{" + name + r"}(p)\ \mathbf{requires}\ \operatorname{alloc}(p)=1\ "
+                r"\mathbf{modifies}\ p\ \mathbf{ensures}\ p.v=\operatorname{old}(p.v)+(" + str(offset) + r")\ "
+                r"\mathbf{do}\ " + body + r"\ \mathbf{od}")
+
+    inner = method("Update", "p.v:=p.v+(" + str(delta) + ")", delta)
+    body = r";\ ".join([r"\operatorname{Update}(p)"] * calls + ["p.v:=p.v+(" + str(after) + ")"])
+    outer = method("Repeat", body, promised)
+    source = (r"\forall p\in\mathbf{ref}\ \langle v\colon\mathbb{Z}\rangle\ " + inner + r";\ " + outer +
+              r";\ [\mathbf{true}]\ p:=\mathbf{new}\ \langle v=" + str(start) + r"\rangle;\ "
+              r"\operatorname{Repeat}(p)\ [p.v=" + str(value) + "]")
+
+    def compare(result):
+        if holds and not result.startswith("PROVED"):
+            return ("BUG" if result.startswith("FALSE") else "SUSPECT") + ": a nested old-value contract did not close"
+        if not holds and not result.startswith("FALSE"):
+            return ("BUG" if result.startswith("PROVED") else "SUSPECT") + ": a changed entry snapshot did not produce the failing call"
+        return None
+
+    return {"custom": True, "text": source, "check": compare, "mutation": "nested heap snapshots"}
+
+
+def sequence_order():
+    """Confronta l'ordine del programma con quello delle liste di interi di Python."""
+    prefix = [rnd.randint(-5, 5) for _ in range(rnd.randint(0, 7))]
+    left = prefix + [rnd.randint(-7, 7) for _ in range(rnd.randint(0, 3))]
+    right = prefix + [rnd.randint(-7, 7) for _ in range(rnd.randint(0, 3))]
+    relation, holds = rnd.choice([("<", left < right), (r"\le", left <= right),
+                                  (">", left > right), (r"\ge", left >= right)])
+
+    def literal(values):
+        return r"\langle " + ", ".join(str(x) for x in values) + r" \rangle"
+
+    def operand(values):
+        if not values or rnd.randrange(2):
+            return literal(values)
+        cut = rnd.randrange(len(values) + 1)
+        return literal(values[:cut]) + r" \frown " + literal(values[cut:])
+
+    source = rf"\forall x \in \mathbb{{Z}}\ [\mathbf{{true}}]\ \mathbf{{skip}}\ [{operand(left)} {relation} {operand(right)}]"
+
+    def compare(result):
+        if holds:
+            if result.startswith("FALSE"):
+                return "BUG: a true order of finite integer sequences was refuted"
+            if not result.startswith("PROVED") or "end-to-end certificate checked" not in result:
+                return "SUSPECT: a true order of literals has no checked end-to-end certificate"
+        elif not result.startswith("FALSE"):
+            return ("BUG" if result.startswith("PROVED") else "SUSPECT") + ": a false order of literals was not refuted"
+        return None
+
+    return {"custom": True, "text": source, "check": compare, "mutation": "signed prefix"}
+
+
+def sp_quotient():
+    """Immagine completa di un intervallo intero finito, anche con divisore negativo."""
+    low = rnd.randint(-12, 4)
+    high = rnd.randint(low, low + 16)
+    divisor = rnd.choice([-7, -4, -3, -2, 2, 3, 5, 6])
+    shift = rnd.randint(-5, 5)
+    offset = rnd.randint(-4, 4)
+    before = rf"{low} \le x \land x \le {high}"
+    dividend = f"(x + {shift})" if shift >= 0 else f"(x - {-shift})"
+    expression = rf"({dividend} \operatorname{{div}} ({divisor}))"
+    expression += f" + {offset}" if offset >= 0 else f" - {-offset}"
+    source = rf"\forall x \in \mathbb{{Z}}\ \{{{before}\}}\ x := {expression}\ \{{?\}}"
+    image = {euclid(v + shift, divisor, True)[0] + offset for v in range(low, high + 1)}
+
+    def compare(result):
+        match = re.match(r"SOLVED: \$(.*)\$ \((\d+) conditions? of equivalence, (\d+) with a checked certificate\)", result)
+        if not match:
+            return "SUSPECT: quotient postcondition has no certified answer"
+        if match[2] != match[3] or int(match[2]) == 0:
+            return "BUG: quotient postcondition has unchecked equivalence conditions"
+        try:
+            answer = read_answer(match[1])
+        except Unreadable:
+            return "BUG: quotient postcondition cannot be read"
+        for x in range(min(image) - 6, max(image) + 7):
+            if holds(answer, {"x": x}) != (x in image):
+                return f"BUG: quotient postcondition disagrees with the finite image at {x}"
+        return None
+
+    return {"custom": True, "text": source, "check": compare, "mutation": "signed interval"}
+
+
 def sp_whole():
     """Una richiesta \\{P\\}\\ C\\ \\{?\\}: C assegna t intero (un elenco, un testo
     e un elenco uniti, la sequenza vuota) e a volte poi x, oppure alloca p
@@ -3707,6 +4089,50 @@ if os.environ.get("MANY_MAPS") == "1":
 # intero e dopo \mathbf{new}.
 if os.environ.get("SP_WHOLE") == "1":
     FAMILIES = [sp_whole]
+
+# Con SP_QUOTIENT=1 solo le immagini intere di divisioni euclidee.
+if os.environ.get("SP_QUOTIENT") == "1":
+    FAMILIES = [sp_quotient]
+
+# Con SEQUENCE_ORDER=1 solo i confronti lessicografici delle sequenze.
+if os.environ.get("SEQUENCE_ORDER") == "1":
+    FAMILIES = [sequence_order]
+
+# Con MULTISET_SUM=1 solo le somme di multinsiemi con ripetizioni.
+if os.environ.get("MULTISET_SUM") == "1":
+    FAMILIES = [multiset_sum]
+
+# Con MULTISET_RANGES=1 solo i tratti vuoti e le estensioni di un indice.
+if os.environ.get("MULTISET_RANGES") == "1":
+    FAMILIES = [multiset_ranges]
+
+# Con FRESH_ARRAY_RESULT=1 solo le chiamate che restituiscono un array nuovo.
+if os.environ.get("FRESH_ARRAY_RESULT") == "1":
+    FAMILIES = [fresh_array_result]
+
+# Con DYNAMIC_HEAP_FRAME=1 solo i permessi determinati dallo heap iniziale.
+if os.environ.get("DYNAMIC_HEAP_FRAME") == "1":
+    FAMILIES = [dynamic_heap_frame]
+
+# Con FINITE_INTEGER_SETS=1 solo appartenenza e algebra degli insiemi finiti.
+if os.environ.get("FINITE_INTEGER_SETS") == "1":
+    FAMILIES = [finite_integer_sets]
+
+# Con RESIZABLE_SEQUENCES=1 solo crescite e riduzioni di sequenze passate ai metodi.
+if os.environ.get("RESIZABLE_SEQUENCES") == "1":
+    FAMILIES = [resizable_sequences]
+
+# Con FORWARD_METHOD_EFFECTS=1 solo catene di scritture con dichiarazioni permutate.
+if os.environ.get("FORWARD_METHOD_EFFECTS") == "1":
+    FAMILIES = [forward_method_effects]
+
+# Con NESTED_HEAP_SNAPSHOTS=1 solo gli stati di entrata di metodi annidati.
+if os.environ.get("NESTED_HEAP_SNAPSHOTS") == "1":
+    FAMILIES = [nested_heap_snapshots]
+
+# Con OLD_ARRAY_LENGTH=1 solo le immagini esatte delle lunghezze prima di una scrittura.
+if os.environ.get("OLD_ARRAY_LENGTH") == "1":
+    FAMILIES = [old_array_length]
 
 
 # ---------------------------------------------------------------------------
