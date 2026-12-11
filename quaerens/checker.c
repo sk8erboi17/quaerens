@@ -1036,6 +1036,7 @@
  *  234. Frazioni multivariate coprime con dominio originale
  *  235. Casi esaustivi delle equazioni lineari con parametri
  *  236. Eliminazione quadratica e composizione della logica dei segni
+ *  236a. Decomposizione cilindrica con fibre affini in una potenza
  *  237. Intersezioni polinomiali piane con una retta
  *  238. Identita' logaritmiche con dominio positivo verificato
  *  239. Fattori reali ottenuti dal discriminante
@@ -92187,10 +92188,57 @@ static int ck_sl_boolean_group(CkLaSource *s) {
         else if(*p==')')depth--;
         if(!depth)break;
         if(*p=='=' || *p=='<' || *p=='>')return 1;
-        if(*p=='\\' && (ck_la_command_at(p,"\\forall") || ck_la_command_at(p,"\\exists") || ck_la_command_at(p,"\\ne") || ck_la_command_at(p,"\\neq") || ck_la_command_at(p,"\\le") || ck_la_command_at(p,"\\leq") || ck_la_command_at(p,"\\ge") || ck_la_command_at(p,"\\geq") || ck_la_command_at(p,"\\land") || ck_la_command_at(p,"\\lor") || ck_la_command_at(p,"\\implies") || ck_la_command_at(p,"\\iff") || ck_la_command_at(p,"\\neg")))return 1;
+        if (*p=='\\') {
+            static const char *const command[]={
+                "\\forall","\\exists","\\ne","\\neq","\\le","\\leq","\\ge","\\geq",
+                "\\land","\\wedge","\\lor","\\vee","\\implies","\\Rightarrow","\\Longrightarrow",
+                "\\iff","\\Leftrightarrow","\\Longleftrightarrow","\\neg","\\lnot"
+            };
+            for (size_t i=0;i<sizeof command/sizeof *command;i++)
+                if (ck_la_command_at(p,command[i])) return 1;
+        }
     }
     return 0;
 }
+/* Legge il prossimo confronto, con bit dal segno negativo al positivo. */
+static int ck_sl_relation(CkLaSource *s) {
+    if (ck_la_take(s,"=")) return 2;
+    if (ck_la_take(s,"\\ne") || ck_la_take(s,"\\neq")) return 5;
+    if (ck_la_take(s,"\\le") || ck_la_take(s,"\\leq") || ck_la_take(s,"<=")) return 3;
+    if (ck_la_take(s,"\\ge") || ck_la_take(s,"\\geq") || ck_la_take(s,">=")) return 6;
+    if (ck_la_take(s,"<")) return 1;
+    if (ck_la_take(s,">")) return 4;
+    return 0;
+}
+
+/* Una catena condivide il termine centrale fra due confronti
+ * consecutivi. I congiunti mantengono l'ordine originale. */
+static CkSlRaw *ck_sl_comparison(CkSlReader *r) {
+    CkLaSource *s=&r->source;
+    CkLaBindings bindings={.count=r->visible,.symbolic_names=r->active};
+    CkZCapture *old=ck_z_capture;
+    CkSlRaw *chain=NULL;
+    CkLaTerm a,b;
+    s->bindings=&bindings;
+    ck_z_capture=&r->capture;
+    if (!ck_la_expression(s,&a)) goto done;
+    for (int mask=ck_sl_relation(s);mask;mask=ck_sl_relation(s)) {
+        if (!ck_la_expression(s,&b)) {chain=NULL;break;}
+        CkSlRaw *new=ck_sl_raw(r,0,NULL,NULL);
+        if (!new) {chain=NULL;break;}
+        new->mask=mask;
+        new->left=a.syntax;
+        new->right=b.syntax;
+        chain=chain?ck_sl_raw(r,2,chain,new):new;
+        if (!chain) break;
+        a=b;
+    }
+done:
+    ck_z_capture=old;
+    s->bindings=NULL;
+    return chain;
+}
+
 static CkSlRaw *ck_sl_read_formula(CkSlReader *r,int precedence);
 /* Quantificatori, negazione, gruppi e confronti sono letti senza alcuna
  * riscrittura semantica; i termini restano nella propria forma catturata. */
@@ -92223,30 +92271,7 @@ static CkSlRaw *ck_sl_unary(CkSlReader *r) {
         if(!ck_la_expect(s,"("))goto done;
         answer=ck_sl_read_formula(r,0);
         if(!ck_la_expect(s,")"))answer=NULL;
-    }else{
-        CkLaBindings bindings={.count=r->visible,.symbolic_names=r->active};
-        CkZCapture *old=ck_z_capture;
-        CkLaTerm a={0},b={0};
-        s->bindings=&bindings;
-        ck_z_capture=&r->capture;
-        int okay=ck_la_expression(s,&a),mask=0;
-        if(okay){if(ck_la_take(s,"="))mask=2;
-            else if(ck_la_take(s,"\\ne") || ck_la_take(s,"\\neq"))mask=5;
-            else if(ck_la_take(s,"\\le") || ck_la_take(s,"\\leq") || ck_la_take(s,"<="))mask=3;
-            else if(ck_la_take(s,"\\ge") || ck_la_take(s,"\\geq") || ck_la_take(s,">="))mask=6;
-            else if(ck_la_take(s,"<"))mask=1;
-            else if(ck_la_take(s,">"))mask=4;
-            else okay=0;
-            }
-        if(okay)okay=ck_la_expression(s,&b);
-        ck_z_capture=old;
-        s->bindings=NULL;
-        if(okay){answer=ck_sl_raw(r,0,NULL,NULL);
-            if(answer){answer->mask=mask;
-                answer->left=a.syntax;
-                answer->right=b.syntax;
-                }}
-    }
+    }else answer=ck_sl_comparison(r);
 done:
     s->depth--;
     return answer;
@@ -92257,7 +92282,12 @@ static CkSlRaw *ck_sl_read_formula(CkSlReader *r,int precedence) {
     if(precedence==4)return ck_sl_unary(r);
     CkSlRaw *left=ck_sl_read_formula(r,precedence+1);
     if(!left)return NULL;
-    for(;;){int take=precedence==0?ck_la_take(&r->source,"\\iff"):precedence==1?ck_la_take(&r->source,"\\implies"):precedence==2?ck_la_take(&r->source,"\\lor"):ck_la_take(&r->source,"\\land");
+    for (;;) {
+        CkLaSource *s=&r->source;
+        int take=precedence==0?(ck_la_take(s,"\\iff") || ck_la_take(s,"\\Leftrightarrow") || ck_la_take(s,"\\Longleftrightarrow")):
+                 precedence==1?(ck_la_take(s,"\\implies") || ck_la_take(s,"\\Rightarrow") || ck_la_take(s,"\\Longrightarrow")):
+                 precedence==2?(ck_la_take(s,"\\lor") || ck_la_take(s,"\\vee")):
+                               (ck_la_take(s,"\\land") || ck_la_take(s,"\\wedge"));
         if(!take)break;
         CkSlRaw *right=ck_sl_read_formula(r,precedence==1?precedence:precedence+1);
         if(!right)return NULL;
@@ -92774,6 +92804,339 @@ done:
     CkAnswer result=ck_status;
     ck_finish();
     return result;
+}
+
+/* 236a. Il certificato affine-power-cad decide l'enunciato chiuso con
+ * due quantificatori su R così come scritto. In ciascun confronto si
+ * controlla la forma A(x)t+B(x) con un'unica sostituzione t=y^k.
+ * La proiezione deve coprire ogni zero reale di ciascun A, B e dei
+ * determinanti A_i B_j-A_j B_i: Sturm confronta il numero di zeri del
+ * polinomio con quello del suo MCD con la proiezione. Sono ammessi tagli
+ * aggiuntivi, perché raffinano soltanto la partizione. Ogni isolatore
+ * contiene una sola radice; gli isolatori ordinati e disgiunti coprono
+ * tutte le radici. Nei settori non vi sono zeri, quindi basta valutare
+ * il segno in un punto razionale. In una sezione si usa il MCD per
+ * stabilire quali polinomi si annullano; gli altri non cambiano segno
+ * nell'isolatore. Questi segni determinano tutte le fibre senza ricerca:
+ * i confronti con coefficiente nullo sono costanti sulla fibra e gli
+ * altri hanno ciascuno il taglio -B/A. Il determinante fornisce l'ordine
+ * dei tagli; il taglio zero delimita l'immagine delle potenze pari. */
+
+/* Polinomio della proiezione ricostruito dalla sorgente e catena di
+ * Sturm del suo MCD con il polinomio che definisce tutte le sezioni.
+ * Per costanti e polinomi nulli common è vuota. */
+typedef struct {
+    CkLasPolynomial value;
+    CkLasSturm common;
+} CkCadPolynomial;
+
+/* Sezione di R: un razionale se low==high, altrimenti l'unica radice
+ * nell'intervallo aperto (low, high). I numeri sono del deposito esatto. */
+typedef struct { CkNum low,high; } CkCadSection;
+
+/* Dati posseduti della verifica. formula contiene lettura e nodi
+ * booleani, fiber è il corpo interno e slot ne riceve la verità.
+ * polynomials contiene le coppie A,B (incluso t=0) seguite dai
+ * determinanti triangolari. n è il numero di tagli potenziali, used
+ * quelli ricavati. rank conta i tagli strettamente minori per ogni
+ * coefficiente attivo. sign e value sono vettori di segni. */
+typedef struct {
+    CkSlContext formula;
+    CkSlFormula *fiber,*slot;
+    CkCadPolynomial *polynomials;
+    int *rank;
+    signed char *sign;
+    unsigned char *value;
+    size_t projected;
+    int n,used,power,universal;
+} CkCadAffine;
+
+/* Separa i coefficienti nell'indeterminata esterna; un grado positivo
+ * diverso dalla potenza comune rende inapplicabile questa regola. */
+static CkSlFormula *ck_cad_atom(CkCadAffine *c,const CkSlRaw *raw) {
+    CkLasPolynomial p={.degree=-1};
+    CkLaWork *w=c->formula.work;
+    int base=c->formula.radix,index=c->used++;
+    CkLasPolynomial *a=&c->polynomials[2*(size_t)index].value,*b=&c->polynomials[2*(size_t)index+1].value;
+    CkSlFormula *atom=NULL;
+    if (!ck_sl_difference(&c->formula,raw,&p) ||
+        !ck_las_poly_new(w,(CkLaDomain){'Q',0},base-1,a) ||
+        !ck_las_poly_new(w,(CkLaDomain){'Q',0},base-1,b)) goto done;
+    for (int i=0;i<=p.degree;i++) {
+        if (!ck_la_spend(w,1)) goto done;
+        if (ck_num_is_zero(p.coefficient[i].re)) continue;
+        int power=i/base;
+        if (power) {
+            if (c->power && power!=c->power) goto done;
+            c->power=power;
+            a->coefficient[i%base]=p.coefficient[i];
+        } else b->coefficient[i%base]=p.coefficient[i];
+    }
+    ck_las_poly_trim(a);
+    ck_las_poly_trim(b);
+    atom=ck_sl_node(&c->formula,1,NULL,NULL,index,raw->mask);
+done:
+    ck_las_poly_free(&p);
+    return atom;
+}
+
+/* Ricostruisce i connettivi nello stesso ordine sintattico. Il lettore
+ * indipendente ha già controllato l'insieme dei nomi visibili. */
+static CkSlFormula *ck_cad_formula(CkCadAffine *c,const CkSlRaw *raw) {
+    if (!ck_la_spend(c->formula.work,1)) return NULL;
+    if (!raw->kind) return ck_cad_atom(c,raw);
+    if (raw->kind>=6) {
+        c->fiber=ck_cad_formula(c,raw->a);
+        c->universal=raw->kind==7;
+        return c->slot=c->fiber?ck_sl_node(&c->formula,0,NULL,NULL,0,0):NULL;
+    }
+    CkSlFormula *a=ck_cad_formula(c,raw->a),*b=raw->b?ck_cad_formula(c,raw->b):NULL;
+    return a && (!raw->b || b)?ck_sl_node(&c->formula,raw->kind+1,a,b,0,0):NULL;
+}
+
+/* Indice del determinante relativo alla coppia ordinata i<j. */
+static size_t ck_cad_pair(const CkCadAffine *c,int i,int j) {
+    return 2*(size_t)c->n+(size_t)j*(size_t)(j-1)/2+(size_t)i;
+}
+
+/* Calcola il numero di zeri reali distinti di una catena di Sturm
+ * agli estremi infiniti, dove non abbiano luogo annullamenti. */
+static int ck_cad_root_total(CkLaWork *w,const CkLasSturm *s,int *out) {
+    int left,right;
+    if (!ck_las_variations(w,s,ck_num_int(0),-1,&left) ||
+        !ck_las_variations(w,s,ck_num_int(0),1,&right)) return 0;
+    *out=left-right;
+    return *out>=0;
+}
+
+/* Controlla che ogni zero reale di p compaia nella proiezione. Il MCD
+ * contiene soltanto zeri comuni, quindi l'uguaglianza dei conteggi è
+ * sufficiente. Mantiene la sua catena per i test sulle sezioni. */
+static int ck_cad_cover(CkLaWork *w,CkCadPolynomial *p,const CkLasPolynomial *projection) {
+    CkLasPolynomial common={.degree=-1};
+    CkLasSturm original={0};
+    int before,after,okay=0;
+    if (p->value.degree<=0) return ck_la_spend(w,1);
+    if (!ck_las_sturm(w,&p->value,&original) || !ck_cad_root_total(w,&original,&before) ||
+        !ck_las_poly_gcd(w,&p->value,projection,&common) ||
+        !ck_las_sturm(w,&common,&p->common) || !ck_cad_root_total(w,&p->common,&after)) goto done;
+    if (before!=after) ck_reject("the projection polynomial omits a real cut");
+    else okay=1;
+done:
+    ck_las_sturm_free(&original);
+    ck_las_poly_free(&common);
+    return okay;
+}
+
+/* Verifica tutti i polinomi di proiezione a partire dalla matrice
+ * originale, inclusi i determinanti che possono essere nulli. */
+static int ck_cad_projection(CkCadAffine *c,const CkLasPolynomial *projection) {
+    CkLaWork *w=c->formula.work;
+    CkLasPolynomial left={.degree=-1},right={.degree=-1};
+    int okay=0;
+    for (int j=1;j<c->n;j++) for (int i=0;i<j;i++) {
+        size_t a=2*(size_t)i,b=2*(size_t)j;
+        if (!ck_las_poly_product(w,&c->polynomials[a].value,&c->polynomials[b+1].value,&left) ||
+            !ck_las_poly_product(w,&c->polynomials[b].value,&c->polynomials[a+1].value,&right) ||
+            !ck_las_poly_add(w,&left,&right,1,&c->polynomials[ck_cad_pair(c,i,j)].value)) goto done;
+        ck_las_poly_free(&left);
+        ck_las_poly_free(&right);
+    }
+    for (size_t i=0;i<c->projected;i++) if (!ck_cad_cover(w,&c->polynomials[i],projection)) goto done;
+    okay=1;
+done:
+    ck_las_poly_free(&left);
+    ck_las_poly_free(&right);
+    return okay;
+}
+
+/* Un isolatore certifica un punto solo se polinomio e conteggio lo
+ * confermano. L'ordine stretto dei separatori assicura anche un
+ * campione razionale in ogni settore tra due sezioni. */
+static int ck_cad_read_section(CkLaWork *w,const CkLasSturm *s,CkCadSection *out) {
+    CkLaDomain q={'Q',0};
+    CkLaScalar low,high,value;
+    if (!ck_word("section") || !ck_tr_line() || !ck_las_scalar_read(w,q,&low) ||
+        !ck_las_scalar_read(w,q,&high)) return 0;
+    int order=ck_num_cmp(low.re,high.re),count;
+    if (order>0) return 0;
+    if (order==0) {
+        if (!ck_las_poly_value(w,&s->p[0],low,&value) || !ck_las_zero(value)) return 0;
+    } else if (!ck_las_open_roots(w,s,low.re,high.re,&count) || count!=1) return 0;
+    *out=(CkCadSection){low.re,high.re};
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Determina i segni su una sezione o settore, usando il MCD soltanto
+ * per un isolatore aperto. Il campione interno è il suo punto medio. */
+static int ck_cad_signs(CkCadAffine *c,CkNum sample,const CkCadSection *section) {
+    CkLaWork *w=c->formula.work;
+    for (size_t i=0;i<c->projected;i++) {
+        const CkCadPolynomial *p=&c->polynomials[i];
+        CkLaScalar value;
+        int zeros=0;
+        if (!ck_la_spend(w,1)) return 0;
+        if (section && p->common.count &&
+            !ck_las_open_roots(w,&p->common,section->low,section->high,&zeros)) return 0;
+        if (!zeros && !ck_las_poly_value(w,&p->value,(CkLaScalar){sample,ck_num_int(0)},&value)) return 0;
+        c->sign[i]=zeros?0:ck_num_sign(value.re);
+    }
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Calcola i ranghi contando i tagli strettamente inferiori, senza
+ * ordinare valori approssimati. Ogni gruppo di coincidenti ha lo
+ * stesso rango e non crea un settore interno aggiuntivo. */
+static int ck_cad_ranks(CkCadAffine *c) {
+    memset(c->rank,0,(size_t)c->n*sizeof *c->rank);
+    for (int j=1;j<c->n;j++) for (int i=0;i<j;i++) {
+        if (!ck_la_spend(c->formula.work,1)) return 0;
+        int order=c->sign[ck_cad_pair(c,i,j)]*c->sign[2*(size_t)i]*c->sign[2*(size_t)j];
+        if (order>0) c->rank[i]++;
+        if (order<0) c->rank[j]++;
+    }
+    return 1;
+}
+
+/* Valuta un punto o il settore che lo segue; rank<0 indica la coda
+ * inferiore. Un coefficiente nullo usa l'intercetta su tutta la fibra. */
+static int ck_cad_row(CkCadAffine *c,int rank,int after) {
+    for (int i=0;i<c->n;i++) {
+        if (!ck_la_spend(c->formula.work,1)) return 0;
+        int a=c->sign[2*(size_t)i],b=c->sign[2*(size_t)i+1];
+        if (a) {
+            int side=rank>c->rank[i] || (after && rank==c->rank[i])?1:rank==c->rank[i]?0:-1;
+            b=a*side;
+        }
+        c->value[i]=(unsigned char)(b+1);
+    }
+    return ck_sl_truth(&c->formula,c->fiber,c->value);
+}
+
+/* Quantifica sopra tutti i punti e settori ammissibili. La formula
+ * esterna riceve il risultato di quest'unico quantificatore. */
+static int ck_cad_cell(CkCadAffine *c,CkSlFormula *outer,int *truth) {
+    if (!ck_cad_ranks(c)) return 0;
+    int first=c->power && c->power%2==0?c->rank[0]:-1;
+    int result=first<0?ck_cad_row(c,-1,0):c->universal;
+    for (int i=0;i<c->n && result==c->universal;i++) {
+        if (!c->sign[2*(size_t)i] || c->rank[i]<first) continue;
+        result=ck_cad_row(c,c->rank[i],0);
+        if (result==c->universal) result=ck_cad_row(c,c->rank[i],1);
+    }
+    c->slot->mask=result;
+    for (int i=0;i<c->n;i++) c->value[i]=(unsigned char)(c->sign[2*(size_t)i+1]+1);
+    *truth=ck_sl_truth(&c->formula,outer,c->value);
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Rilegge e verifica l'intero enunciato, il risultato e i separatori.
+ * Se il budget si esaurisce, mantiene CK_UNSUPPORTED. */
+static CkAnswer ck_affine_power_cad(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit,128u*1024u*1024u};
+    CkSlReader reader={.capture={.work=&work}};
+    CkCadAffine c={.formula={.work=&work,.reader=&reader}};
+    CkLasPolynomial projection={.degree=-1};
+    CkLasSturm partition={0};
+    char *source=NULL;
+    CkCadSection *sections=NULL;
+    int verified=0,total;
+    long long radix,count;
+    const char *result=NULL;
+    if (!ck_word("certificate") || !ck_word("affine-power-cad") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line()) goto done;
+    source=ck_la_source_text(&work);
+    if (!source) goto done;
+    size_t bytes=strlen(source)+1;
+    reader.names=ck_la_alloc(&work,bytes,sizeof *reader.names);
+    reader.active=ck_la_alloc(&work,bytes,sizeof *reader.active);
+    c.formula.weights=ck_la_alloc(&work,2,sizeof *c.formula.weights);
+    if (!reader.names || !reader.active || !c.formula.weights) goto done;
+    reader.source=(CkLaSource){.at=source,.domain={'Q',0},.work=&work};
+    CkSlRaw *statement=ck_sl_read_formula(&reader,0);
+    ck_la_space(&reader.source);
+    if (!statement || statement->kind<6 || *reader.source.at || reader.count!=2 ||
+        !ck_word("radix") || !ck_tr_ll(&radix,2,INT_MAX) || !ck_tr_line()) goto done;
+    unsigned long long bound[2]={0};
+    if (!ck_sl_bounds(&c.formula,bound) || bound[0]>=(unsigned long long)radix ||
+        bound[1]>=(unsigned long long)radix || bound[1]*(unsigned long long)radix+bound[0]>=INT_MAX) goto done;
+    c.formula.radix=(int)radix;
+    c.formula.weights[0]=1;
+    c.formula.weights[1]=(int)radix;
+    size_t n=1;
+    for (CkSlRaw *f=reader.nodes;f;f=f->next) if (!f->kind) n++;
+    if (n>INT_MAX || n>SIZE_MAX/(n+3)) goto done;
+    c.n=(int)n;
+    c.projected=2*n+n*(n-1)/2;
+    c.polynomials=ck_la_alloc(&work,c.projected,sizeof *c.polynomials);
+    if (!c.polynomials) goto done;
+    for (size_t i=0;i<c.projected;i++) c.polynomials[i]=(CkCadPolynomial){.value={.degree=-1,.domain={'Q',0}}};
+    c.sign=ck_la_alloc(&work,c.projected,sizeof *c.sign);
+    c.rank=ck_la_alloc(&work,n,sizeof *c.rank);
+    c.value=ck_la_alloc(&work,n,sizeof *c.value);
+    if (!c.sign || !c.rank || !c.value ||
+        !ck_las_poly_number(&work,(CkLaDomain){'Q',0},ck_la_one(),&c.polynomials[0].value)) goto done;
+    c.used=1;
+    CkSlFormula *outer=ck_cad_formula(&c,statement->a);
+    if (!outer || !c.slot || c.used!=c.n ||
+        !ck_las_poly_read(&work,(CkLaDomain){'Q',0},"projection",&projection) ||
+        !ck_las_sturm(&work,&projection,&partition) || partition.p[partition.count-1].degree!=0 ||
+        !ck_cad_root_total(&work,&partition,&total) || !ck_word("roots") ||
+        !ck_tr_ll(&count,0,INT_MAX) || count!=total || !ck_tr_line()) goto done;
+    sections=ck_la_alloc(&work,(size_t)total+1,sizeof *sections);
+    if (!sections) goto done;
+    for (int i=0;i<total;i++) {
+        if (!ck_cad_read_section(&work,&partition,&sections[i]) ||
+            (i && ck_num_cmp(sections[i-1].high,sections[i].low)>=0)) goto done;
+    }
+    if (!ck_word("result")) goto done;
+    if (ck_word("true")) result="true";
+    else if (ck_word("false")) result="false";
+    else goto done;
+    if (!ck_tr_line() || !ck_word("end") || !ck_tr_line()) goto done;
+    {
+        const char *tail=ck_cursor;
+        while (isspace((unsigned char)*tail)) tail++;
+        if (*tail && (strncmp(tail,"certificate",11) || !isspace((unsigned char)tail[11]))) goto done;
+    }
+    ck_expect_theorem(expected,source,result);
+    if (ck_status!=CK_ACCEPTED || !ck_cad_projection(&c,&projection)) goto done;
+    int universal=statement->kind==7,truth=universal;
+    for (int i=0;i<=total && truth==universal;i++) {
+        CkNum sample=ck_num_int(0);
+        if (i && i<total) sample=ck_num_mul(ck_num_add(sections[i-1].high,sections[i].low),ck_num_inv(ck_num_int(2)));
+        else if (i) sample=ck_num_add(sections[i-1].high,ck_num_int(1));
+        else if (total) sample=ck_num_add(sections[0].low,ck_num_int(-1));
+        if (!ck_cad_signs(&c,sample,NULL) || !ck_cad_cell(&c,outer,&truth)) goto done;
+        if (i<total && truth==universal) {
+            CkCadSection *section=&sections[i];
+            int rational=ck_num_same(section->low,section->high);
+            sample=rational?section->low:ck_num_mul(ck_num_add(section->low,section->high),ck_num_inv(ck_num_int(2)));
+            if (!ck_cad_signs(&c,sample,rational?NULL:section) || !ck_cad_cell(&c,outer,&truth)) goto done;
+        }
+    }
+    verified=truth==!strcmp(result,"true") && ck_status==CK_ACCEPTED;
+done:
+    if (!verified && ck_status==CK_ACCEPTED) ck_reject("the cylindrical partition or quantified result is inconsistent");
+    if (c.polynomials) for (size_t i=0;i<c.projected;i++) {
+        ck_las_poly_free(&c.polynomials[i].value);
+        ck_las_sturm_free(&c.polynomials[i].common);
+    }
+    free(c.polynomials);
+    free(c.sign);
+    free(c.rank);
+    free(c.value);
+    free(sections);
+    free(source);
+    ck_las_poly_free(&projection);
+    ck_las_sturm_free(&partition);
+    ck_sl_clear(&c.formula);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
 }
 
 /* 238. Il controllo dei logaritmi usa lo stesso lettore e la stessa
@@ -109678,6 +110041,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
      * ck_check() per l'aritmetica delle foglie: va prima di ck_begin(). */
     const char *start = *text;
     while (isspace((unsigned char)*start)) start++;
+    if (!strncmp(start,"certificate affine-power-cad",28) && isspace((unsigned char)start[28])) return ck_affine_power_cad(text,why,steps,expected);
     if (!strncmp(start,"certificate cache-image",23) && isspace((unsigned char)start[23])) return ck_cache_image(text,why,steps,expected);
     if (!strncmp(start,"certificate cache-trace",23) && isspace((unsigned char)start[23])) return ck_cache_trace(text,why,steps,expected);
     if (!strncmp(start,"certificate switch-network",26) && isspace((unsigned char)start[26])) return ck_switch_network(text,why,steps,expected);

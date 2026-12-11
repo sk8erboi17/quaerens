@@ -11655,6 +11655,39 @@ reconstructs the original Boolean syntax, parameter coefficients, discriminant
 and all degenerate cases. No proof relies on a producer-supplied normalized
 formula being correct.
 
+### Two real quantifiers with affine-power fibers
+
+```latex
+\forall x\in\mathbb{R}\ (\exists y\in\mathbb{R}\ y>x)
+\exists x\in\mathbb{R}\ (\forall y\in\mathbb{R}\ (x^2-2)y=0)
+\forall x\in\mathbb{R}\
+  (x\ge0\implies(\exists y\in\mathbb{R}\ (y^2=x\land y^2<x+1)))
+```
+
+This cylindrical decomposition decides a closed statement with two distinct
+real binders. The outer body can combine the inner quantified formula with
+Boolean conditions on the outer variable. All arithmetic comparisons must
+normalize to polynomials with rational coefficients. In each inner comparison
+the difference of the two sides has the form $A(x)y^k+B(x)$ for a common
+positive integer $k$. The common power is determined from the normalized
+polynomials. It ranges over all reals for odd $k$ and over $[0,\infty)$ for
+even $k$. Constant-in-$y$ comparisons are also permitted.
+
+The projection contains the real zeros of the coefficient polynomials and of
+the pairwise determinants which control the order of the boundaries
+$-B(x)/A(x)$. The method separates every boundary point from its neighboring
+open intervals. On each cell it evaluates the inner quantifier over the whole
+fiber, including coincident cuts, zero coefficients and the endpoint zero of
+the even-power image. Arithmetic simplification preserves the original
+domain. A division by a polynomial that may vanish remains outside this rule.
+
+The standalone `affine-power-cad` version 1 checker independently reads the
+original statement and verifies the projection's real-root coverage by Sturm
+counts. It verifies the ordered rational points and open isolators for all
+projection sections, then derives the fiber truth from the exact signs. The
+result token is `true` for a proof and `false` for a refutation. Other
+semialgebraic forms continue through the existing methods.
+
 ### Logarithmic identities with proved domains
 
 ```latex

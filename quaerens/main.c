@@ -1125,6 +1125,7 @@
  *  234. Semplificazione multivariata con denominatori originali
  *  235. Equazioni lineari con tutti i casi dei coefficienti parametrici
  *  236. Eliminazione esistenziale delle equazioni quadratiche reali
+ *  236a. Decomposizione cilindrica con fibre affini in una potenza (197h-1)
  *  237. Sistemi polinomiali piani con un'equazione affine
  *  238. Logaritmi di monomi sul dominio positivo dimostrato
  *  239. Fattori reali da fattori razionali lineari e quadratici
@@ -197570,6 +197571,316 @@ done:
     return 1;
 }
 
+/* 197h-1. Decomposizione cilindrica con fibre affini in una potenza.
+ *
+ * Per A_i(x)t+B_i(x), t=y^k, gli unici tagli della fibra sono
+ * t_i=-B_i/A_i, quando A_i!=0. Il segno di t_i-t_j è il segno di
+ * (A_i B_j-A_j B_i)/(A_i A_j). I polinomi A_i, B_i e i determinanti
+ * sono dunque una proiezione sufficiente: due tagli non si scambiano
+ * all'interno di una cella di segni. Se A_i=0 il confronto ha il segno
+ * di B_i, anche quando si annulla identicamente sulla fibra. Il taglio
+ * aggiunto t=0 rende esplicito il bordo dell'immagine per k pari.
+ * Ogni settore aperto e ogni sezione puntuale contano separatamente. */
+
+/* Stato della decomposizione. normal possiede formule e codifica; fiber
+ * è il corpo del secondo quantificatore. slot è una costante mutabile
+ * nell'albero esterno, riempita con la verità della fibra. polynomials
+ * possiede prima le coppie A_i,B_i, poi i determinanti per i<j, per
+ * colonne j. L'indice 0 dei confronti è riservato al taglio t=0. signs
+ * contiene i segni della proiezione; values usa il codice ternario del
+ * 197h. atoms è il numero di coppie già ricavate, capacity il totale. */
+typedef struct {
+    SlContext normal;
+    SlFormula *fiber,*slot;
+    LasPolynomial *polynomials;
+    signed char *signs;
+    unsigned char *values;
+    size_t projected;
+    int atoms,capacity,power,fiber_forall;
+} CadAffine;
+
+/* Conta i confronti dell'albero già validato da sl_collect(). */
+static size_t cad_affine_atoms(const Formula *f) {
+    if (!f) return 0;
+    if (f->kind<=F_LESS_EQ) return 1;
+    return cad_affine_atoms(f->a)+cad_affine_atoms(f->b);
+}
+
+/* Registra coppie di coefficienti senza assegnare un valore a x.
+ * Il radix già verificato è il peso della seconda variabile. Tutte le
+ * potenze positive di y che sopravvivono devono avere lo stesso grado. */
+static SlFormula *cad_affine_atom(CadAffine *c,const Formula *f) {
+    LaWork *w=c->normal.work;
+    LasPolynomial p={0};
+    SlFormula *atom=NULL;
+    int radix=c->normal.q.radix,index=c->atoms++;
+    LasPolynomial *a=&c->polynomials[2*(size_t)index],*b=a+1;
+    if (!sl_difference(&c->normal,f,&p) ||
+        !las_poly_new(w,&c->normal.q.domain,radix-1,a) ||
+        !las_poly_new(w,&c->normal.q.domain,radix-1,b)) goto done;
+    for (int i=0;i<=p.degree;i++) {
+        if (!la_spend(w,1)) goto done;
+        if (num_is_zero(p.at[i])) continue;
+        int power=i/radix;
+        if (power && c->power && power!=c->power) goto done;
+        if (power) c->power=power;
+        (power?a:b)->at[i%radix]=p.at[i];
+    }
+    las_poly_trim(a);
+    las_poly_trim(b);
+    int mask=f->kind==F_EQUAL?2:f->kind==F_DISTINCT?5:f->kind==F_LESS?1:3;
+    atom=sl_node(&c->normal,1,NULL,NULL,index,mask);
+done:
+    las_poly_clear(w,&p);
+    return atom;
+}
+
+/* Conserva il secondo quantificatore anche sotto connettivi del primo.
+ * Fuori dal suo corpo i confronti possono usare soltanto x. */
+static SlFormula *cad_affine_formula(CadAffine *c,const Formula *f) {
+    SlContext *s=&c->normal;
+    if (!la_spend(s->work,1)) return NULL;
+    if (f->kind<=F_LESS_EQ) return cad_affine_atom(c,f);
+    if (f->kind==F_FORALL || f->kind==F_EXISTS) {
+        s->visible[1]=1;
+        c->fiber=cad_affine_formula(c,f->a);
+        s->visible[1]=0;
+        c->fiber_forall=f->kind==F_FORALL;
+        return c->slot=c->fiber?sl_node(s,0,NULL,NULL,0,0):NULL;
+    }
+    SlFormula *a=cad_affine_formula(c,f->a),*b=f->b?cad_affine_formula(c,f->b):NULL;
+    if (!a || (f->b && !b)) return NULL;
+    return sl_node(s,f->kind==F_NOT?2:3+f->kind-F_AND,a,b,0,0);
+}
+
+/* Indice di A_i B_j-A_j B_i, con 0<=i<j<capacity. */
+static size_t cad_affine_pair(int count,int i,int j) {
+    return 2*(size_t)count+(size_t)j*(size_t)(j-1)/2+(size_t)i;
+}
+
+/* Costruisce i determinanti e accumula l'unione degli zeri con un mcm
+ * monico. Le costanti e i polinomi identicamente nulli non fanno tagli. */
+static int cad_affine_project(CadAffine *c,LasPolynomial *p) {
+    LaWork *w=c->normal.work;
+    LasPolynomial left={0},right={0},common={0},fresh={0},next={0};
+    int okay=0;
+    for (int j=1;j<c->capacity;j++) for (int i=0;i<j;i++) {
+        size_t a=2*(size_t)i,b=2*(size_t)j;
+        if (!las_poly_mul(w,&c->polynomials[a],&c->polynomials[b+1],&left) ||
+            !las_poly_mul(w,&c->polynomials[b],&c->polynomials[a+1],&right) ||
+            !las_poly_add(w,&left,&right,1,&c->polynomials[cad_affine_pair(c->capacity,i,j)])) goto done;
+        las_poly_clear(w,&left);
+        las_poly_clear(w,&right);
+    }
+    if (!las_poly_constant(w,&c->normal.q.domain,num_int(1),p)) goto done;
+    for (size_t i=0;i<c->projected;i++) {
+        if (!la_spend(w,1)) goto done;
+        LasPolynomial *mark=&c->polynomials[i];
+        if (mark->degree<=0) continue;
+        if (!las_poly_gcd(w,p,mark,&common) ||
+            !las_poly_quotient(w,mark,&common,&fresh) ||
+            !las_poly_mul(w,p,&fresh,&next)) goto done;
+        las_poly_clear(w,p);
+        *p=next;
+        next=(LasPolynomial){0};
+        las_poly_clear(w,&common);
+        las_poly_clear(w,&fresh);
+    }
+    okay=1;
+done:
+    las_poly_clear(w,&left);
+    las_poly_clear(w,&right);
+    las_poly_clear(w,&common);
+    las_poly_clear(w,&fresh);
+    las_poly_clear(w,&next);
+    return okay;
+}
+
+/* Una sezione algebrica usa il test esatto di annullamento. Se il
+ * polinomio non si annulla, non ha radici nell'isolatore e ha lo stesso
+ * segno in ogni punto interno. Negli altri casi sample è il punto esatto. */
+static int cad_affine_signs(CadAffine *c,LasRoot *root,Frac sample) {
+    LaWork *w=c->normal.work;
+    for (size_t i=0;i<c->projected;i++) {
+        LasPolynomial *p=&c->polynomials[i];
+        Num value;
+        int zero=0;
+        if (!la_spend(w,1)) return 0;
+        if (root && p->degree>0 && !las_root_zero(w,root,p,&zero)) return 0;
+        if (!zero && !las_poly_at(w,p,num_frac(sample),&value)) return 0;
+        c->signs[i]=zero?0:frac_sign(value.re);
+    }
+    return !failure;
+}
+
+/* Confronta due tagli attivi attraverso il loro determinante, senza
+ * dividere o valutare un campione di y. */
+static int cad_affine_order(const CadAffine *c,int i,int j) {
+    if (i==j) return 0;
+    size_t at=i<j?cad_affine_pair(c->capacity,i,j):cad_affine_pair(c->capacity,j,i);
+    return (i<j?1:-1)*c->signs[at]*c->signs[2*(size_t)i]*c->signs[2*(size_t)j];
+}
+
+/* Valuta un punto del taglio o il settore immediatamente successivo.
+ * Un indice negativo denota il settore sotto tutti i tagli. */
+static int cad_affine_row(CadAffine *c,int cut,int after) {
+    for (int i=0;i<c->capacity;i++) {
+        if (!la_spend(c->normal.work,1)) return 0;
+        int a=c->signs[2*(size_t)i],b=c->signs[2*(size_t)i+1];
+        if (a) {
+            int side=cut<0?-1:cad_affine_order(c,cut,i);
+            b=a*(side==0 && after?1:side);
+        }
+        c->values[i]=(unsigned char)(b+1);
+    }
+    return sl_truth(&c->normal,c->fiber,c->values);
+}
+
+/* I settori sono non vuoti anche in presenza di tagli coincidenti:
+ * after attraversa il gruppo intero, non una coppia al suo interno.
+ * Per k pari si visitano zero e tutti i tagli sopra zero. */
+static int cad_affine_cell(CadAffine *c,SlFormula *outer) {
+    int half=c->power && c->power%2==0,truth=c->fiber_forall;
+    if (!half) truth=cad_affine_row(c,-1,0);
+    for (int i=0;i<c->capacity && truth==c->fiber_forall;i++) {
+        if (!c->signs[2*(size_t)i] || (half && cad_affine_order(c,i,0)<0)) continue;
+        truth=cad_affine_row(c,i,0);
+        if (truth==c->fiber_forall) truth=cad_affine_row(c,i,1);
+    }
+    c->slot->mask=truth;
+    for (int i=0;i<c->capacity;i++) c->values[i]=(unsigned char)(c->signs[2*(size_t)i+1]+1);
+    return sl_truth(&c->normal,outer,c->values);
+}
+
+/* Isola tutte le sezioni, poi separa strettamente gli isolatori
+ * adiacenti per lasciare un punto razionale in ogni settore. */
+static int cad_affine_separate(LaWork *w,LasSpectrum *s) {
+    for (int i=0;i<s->count;i++) {
+        LasRoot *root=&s->root[i];
+        if (root->kind==LAS_ROOT_SCALAR) root->low=root->high=root->scalar.re;
+    }
+    for (int i=1;i<s->count;i++) {
+        LasRoot *left=&s->root[i-1],*right=&s->root[i];
+        while (frac_cmp(left->high,right->low)>=0) {
+            if (left->kind==LAS_ROOT_REAL && !las_root_refine(w,left)) return 0;
+            if (right->kind==LAS_ROOT_REAL && !las_root_refine(w,right)) return 0;
+            if (left->kind!=LAS_ROOT_REAL && right->kind!=LAS_ROOT_REAL)
+                return la_error(w,"distinct real root sections did not separate");
+        }
+    }
+    return !failure;
+}
+
+/* Rilegge due quantificatori reali e decide la matrice booleana sulle
+ * celle complete. Il certificato conserva il polinomio di taglio e gli
+ * isolatori; il checker verifica la copertura e ricalcola il lifting. */
+static int prove_affine_power_cad(const char *source,Verdict *verdict) {
+    if (!strstr(source,"\\mathbb{R}") || (!strstr(source,"\\forall") && !strstr(source,"\\exists"))) return 0;
+    series_restart();
+    cursor=source;
+    next_token();
+    Formula *statement=logic_statement();
+    if (syntax_error || failure || token.kind!=T_END || !statement ||
+        (statement->kind!=F_FORALL && statement->kind!=F_EXISTS)) {
+        failure=syntax_error=NULL;
+        return 0;
+    }
+    LaWork work=la_work();
+    if (qa_search_limit && qa_depth && !qa_restoring) work.operation_limit=qa_budget_left();
+    CadAffine c={.normal={.work=&work}};
+    c.normal.q.operation=PO_EXPAND;
+    LasPolynomial product={0};
+    LasSpectrum spectrum={0};
+    int bound=0,okay=0,truth=statement->kind==F_FORALL;
+    if (!la_domain(&work,LA_Q,0,&c.normal.q.domain) || !sl_collect(&c.normal,statement) ||
+        c.normal.q.variables!=2 || !sl_encoding(&c.normal,statement)) goto done;
+    size_t n=cad_affine_atoms(statement)+1;
+    if (n>INT_MAX || n>SIZE_MAX/(n+3)) goto done;
+    c.capacity=(int)n;
+    c.projected=2*n+n*(n-1)/2;
+    c.polynomials=la_allocate(&work,c.projected,sizeof *c.polynomials);
+    if (!c.polynomials) goto done;
+    for (size_t i=0;i<c.projected;i++) c.polynomials[i]=(LasPolynomial){.degree=-1,.domain=c.normal.q.domain};
+    c.signs=la_allocate(&work,c.projected,sizeof *c.signs);
+    c.values=la_allocate(&work,n,sizeof *c.values);
+    if (!c.signs || !c.values ||
+        !las_poly_constant(&work,&c.normal.q.domain,num_int(1),&c.polynomials[0])) goto done;
+    c.atoms=1;
+    c.normal.visible[0]=1;
+    SlFormula *outer=cad_affine_formula(&c,statement->a);
+    if (!outer || !c.fiber || c.atoms!=c.capacity) goto done;
+    bound=1;
+    if (!cad_affine_project(&c,&product) ||
+        !las_polynomial_roots(&work,&c.normal.q.domain,&product,0,&spectrum) ||
+        !cad_affine_separate(&work,&spectrum)) goto done;
+    for (int i=0;i<=spectrum.count && truth==(statement->kind==F_FORALL);i++) {
+        LasRoot *right=i<spectrum.count?&spectrum.root[i]:NULL;
+        Frac sample=frac_int(0);
+        if (i && right) sample=frac_div(frac_add(spectrum.root[i-1].high,right->low),frac_int(2));
+        else if (i) sample=frac_add(spectrum.root[i-1].high,frac_int(1));
+        else if (right) sample=frac_add(right->low,frac_int(-1));
+        if (!cad_affine_signs(&c,NULL,sample)) goto done;
+        truth=cad_affine_cell(&c,outer);
+        if (right && truth==(statement->kind==F_FORALL)) {
+            sample=frac_div(frac_add(right->low,right->high),frac_int(2));
+            if (!cad_affine_signs(&c,right->kind==LAS_ROOT_REAL?right:NULL,sample)) goto done;
+            truth=cad_affine_cell(&c,outer);
+        }
+        if (failure || work.error[0]) goto done;
+    }
+    certificate_length=certificate_broken=0;
+    cert_add("certificate affine-power-cad\nversion 1\nsource %zu ",strlen(source));
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",(unsigned)*p);
+    cert_add("\nradix %d\n",c.normal.q.radix);
+    las_cert_polynomial("projection",&spectrum.squarefree);
+    cert_add("roots %d\n",spectrum.count);
+    for (int i=0;i<spectrum.count;i++) {
+        LasRoot *root=&spectrum.root[i];
+        cert_add("section\n");
+        la_cert_entry(num_frac(root->low));
+        la_cert_entry(num_frac(root->high));
+    }
+    cert_add("result %s\nend\n",truth?"true":"false");
+    okay=!failure && !certificate_broken;
+done:
+    if (c.polynomials) for (size_t i=0;i<c.projected;i++) las_poly_clear(&work,&c.polynomials[i]);
+    la_release(&work,c.polynomials,c.projected*sizeof *c.polynomials);
+    la_release(&work,c.signs,c.projected*sizeof *c.signs);
+    la_release(&work,c.values,(size_t)c.capacity*sizeof *c.values);
+    int sections=spectrum.count;
+    las_spectrum_clear(&work,&spectrum);
+    las_poly_clear(&work,&product);
+    sl_clear(&c.normal);
+    if (!qa_work(work.operations)) {bound=1;okay=0;}
+    if (!bound) {failure=syntax_error=NULL;return 0;}
+    *verdict=(Verdict){.outcome=NOT_PROVED,.method="by cylindrical decomposition with affine-power fibers"};
+    static char reason[512];
+    if (!okay) {
+        snprintf(reason,sizeof reason,"%s",work.error[0]?work.error:failure?failure:"the cylindrical partition did not finish within its resources");
+        verdict->reason=reason;
+        return 1;
+    }
+    const char *check=certificate_text,*why=NULL;
+    CkExpected expected={source,truth?"true":"false"};
+    CkAnswer result=ck_check_request(&check,&why,checker_steps(),&expected);
+    if (result!=CK_ACCEPTED) {
+        if (result==CK_REJECTED) unjustified_steps++;
+        snprintf(reason,sizeof reason,"the cylindrical partition was not accepted: %s",why?why:"verification did not finish");
+        verdict->reason=reason;
+        return 1;
+    }
+    proof_reset();
+    proof_add("The outer real line is partitioned at %d isolated root%s of the projection polynomial. "
+              "On each cell the coefficient signs and the ordering of all fiber cuts are fixed, including coincident cuts and vanishing coefficients. "
+              "The inner quantifier ranges over the resulting points and open intervals in the image of the common power. "
+              "Evaluating the outer quantifier over the complete partition gives %s. The independent checker verified the partition and the original quantifier order.",
+              sections,sections==1?"":"s",truth?"true":"false");
+    verdict->outcome=truth?PROVED:REFUTED;
+    verdict->proof=proof_text;
+    verdict->certificate=certificate_text;
+    return 1;
+}
+
 /* 197i-1. Il dominio dei logaritmi viene scaricato dalle ipotesi
  * originali attraverso lo stesso servizio proposizionale del 197h. */
 static int prove_semantic_logarithms(const char *source,Verdict *verdict) {
@@ -246725,6 +247036,9 @@ static Verdict prove_core_body(const Item *item) {
         if(prove_semantic_logarithms(formula,&semantic_logarithms))return nfd_route("semantic logarithmic identities", "positive real monomials and explicit domain hypotheses",semantic_logarithms);
         Verdict semantic_quadratic;
         if(prove_semantic_quadratic(formula,&semantic_quadratic))return nfd_route("semantic quadratic elimination", "real existential polynomial equations and Boolean parameter conditions",semantic_quadratic);
+        Verdict affine_power_cad;
+        if (prove_affine_power_cad(formula,&affine_power_cad))
+            return nfd_route("affine-power cylindrical decomposition", "two real quantifiers and a Boolean combination of affine-power polynomial comparisons",affine_power_cad);
         Verdict parameter_linear;
         if(prove_parameter_linear(formula,&parameter_linear))return nfd_route("parameter-linear solution cases", "explicit real parameters and a polynomial equation linear in the solution variable",parameter_linear);
         Verdict affine_absolute;

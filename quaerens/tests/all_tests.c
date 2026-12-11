@@ -114,6 +114,7 @@
  *       4.33 test_parameter_linear_equations
  *       4.34 test_real_polynomial_factorization
  *       4.35 test_semantic_quadratic_elimination
+ *       4.35a test_affine_power_cad
  *       4.36 test_semantic_logarithmic_identities
  *       4.37 test_plane_polynomial_systems
  *   5. Certificati scritti dal motore
@@ -3558,6 +3559,37 @@ static int test_semantic_quadratic_elimination(void) {
     if(index!=sizeof fallback_expected/sizeof *fallback_expected || unjustified_steps!=steps_before)failed=1;
     return failed;
 }
+/* Le formule variano l'ordine dei quantificatori, i bordi aperti e
+ * chiusi e la perdita di grado anche in sezioni algebriche. Ogni
+ * conclusione viene verificata nuovamente sulla sorgente. */
+static int test_affine_power_cad(void) {
+    static const Outcome expected[]={
+        REFUTED,PROVED,PROVED,REFUTED,PROVED,REFUTED,PROVED,REFUTED,
+        PROVED,PROVED,PROVED,PROVED,REFUTED,REFUTED,PROVED,PROVED,PROVED,PROVED
+    };
+    char *data=read_domain_file("affine_power_cad");
+    if (!data) return 1;
+    const char *at=data,*item,*end;
+    size_t cases=0;
+    int passed=1;
+    while (next_item(&at,&item,&end)) {
+        Item statement;
+        if (cases>=sizeof expected/sizeof *expected || read_item(item,end,&statement)) {passed=0;break;}
+        Verdict v=prove_item(item,end);
+        const char *cursor=v.certificate,*why=NULL;
+        CkExpected theorem={statement.formula,expected[cases]==PROVED?"true":"false"};
+        if (v.outcome!=expected[cases] || !v.proof || !cursor ||
+            strncmp(cursor,"certificate affine-power-cad\n",29) ||
+            ck_check_request(&cursor,&why,0,&theorem)!=CK_ACCEPTED) {
+            printf("affine-power CAD request %zu: outcome %d, reason %s\n",cases+1,v.outcome,v.reason?v.reason:why?why:"missing certificate");
+            passed=0;
+        }
+        cases++;
+    }
+    free(data);
+    return !(passed && cases==sizeof expected/sizeof *expected);
+}
+
 /* Ogni identita' logaritmica conserva gli obblighi di positivita'. */
 static int test_semantic_logarithmic_identities(void) {
     static const unsigned char expected[]={1,1,1,1,1,1,1,1,0,0,0,0,0,0,1,1,0,0,1};
@@ -54674,6 +54706,41 @@ static int test_semantic_formula_certificates(void) {
     passed&=semantic_formula_certificate_case(0,bad,13,steps[0],500000)!=CK_ACCEPTED;
     return passed?0:1;
 }
+/* I testimoni scritti qui coprono sezioni irrazionali, perdita di
+ * grado, quantificatori scambiati e omissioni nella proiezione. */
+static int test_affine_power_cad_certificates(void) {
+    static const char *source="\\exists x\\in\\mathbb{R} (\\forall y\\in\\mathbb{R} (x^2-2)y=0)";
+    static const char *swapped="\\forall x\\in\\mathbb{R} (\\exists y\\in\\mathbb{R} (x^2-2)y=0)";
+    static const char *false_formula="\\forall x\\in\\mathbb{R} (\\exists y\\in\\mathbb{R} (x^2-2)y=1)";
+    static const char *undefined="\\exists x\\in\\mathbb{R} (\\forall y\\in\\mathbb{R} 0/(y-y)=0)";
+    static const char partition[]=
+        "radix 5\npolynomial projection 2\nentry -2 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\n";
+    static const char sections[]="roots 2\nsection\nentry -2 1 0 1\nentry -1 1 0 1\nsection\nentry 1 1 0 1\nentry 2 1 0 1\n";
+    static const char omitted[]="roots 1\nsection\nentry -2 1 0 1\nentry -1 1 0 1\n";
+    static const char false_isolator[]="roots 2\nsection\nentry -2 1 0 1\nentry -1 1 0 1\nsection\nentry 2 1 0 1\nentry 3 1 0 1\n";
+    static const char omitted_projection[]="radix 5\npolynomial projection 0\nentry 1 1 0 1\nroots 0\nresult true\n";
+    char body[512];
+    snprintf(body,sizeof body,"%s%sresult true\n",partition,sections);
+    const char *family="affine-power-cad";
+    CkExpected theorem={source,"true"},mismatch={swapped,"true"},wrong_result={source,"false"};
+    int okay=source_answer_fixture_version(family,1,source,body,NULL,&theorem,0)==CK_ACCEPTED;
+    okay&=source_answer_fixture_version(family,1,source,body,NULL,&mismatch,0)==CK_REJECTED;
+    okay&=source_answer_fixture_version(family,1,source,body,NULL,&wrong_result,0)==CK_REJECTED;
+    okay&=source_answer_fixture_version(family,1,source,body,NULL,&theorem,1)==CK_UNSUPPORTED;
+    okay&=source_answer_fixture_version(family,1,false_formula,body,NULL,NULL,0)==CK_REJECTED;
+    okay&=source_answer_fixture_version(family,1,undefined,body,NULL,NULL,0)!=CK_ACCEPTED;
+    okay&=source_answer_fixture_version(family,1,source,omitted_projection,NULL,NULL,0)==CK_REJECTED;
+    snprintf(body,sizeof body,"%s%sresult true\n",partition,omitted);
+    okay&=source_answer_fixture_version(family,1,source,body,NULL,NULL,0)==CK_REJECTED;
+    snprintf(body,sizeof body,"%s%sresult true\n",partition,false_isolator);
+    okay&=source_answer_fixture_version(family,1,source,body,NULL,NULL,0)==CK_REJECTED;
+    snprintf(body,sizeof body,"%s%sresult false\n",partition,sections);
+    okay&=source_answer_fixture_version(family,1,false_formula,body,NULL,NULL,0)==CK_ACCEPTED;
+    okay&=source_answer_fixture_version(family,1,source,body,NULL,NULL,0)==CK_REJECTED;
+    if (!okay) puts("affine-power CAD certificate or mutation had an unexpected result");
+    return !okay;
+}
+
 /* 25.146f. Punto mancante, coordinata falsa, insieme vuoto ingiustificato
  * e retta parametrica: il controllo riguarda la completezza dell'insieme. */
 static int test_plane_system_certificates(void) {
@@ -229532,6 +229599,7 @@ static const Test tests[] = {
     {"algebraic_structures/test_multivariate_rational_simplification", WITH_ENGINE, IN_ENGINE(test_multivariate_rational_simplification)},
     {"algebraic_structures/test_parameter_linear_equations", WITH_ENGINE, IN_ENGINE(test_parameter_linear_equations)},
     {"algebraic_structures/test_real_polynomial_factorization", WITH_ENGINE, IN_ENGINE(test_real_polynomial_factorization)},
+    {"algebraic_structures/test_affine_power_cad", WITH_ENGINE, IN_ENGINE(test_affine_power_cad)},
     {"algebraic_structures/test_semantic_quadratic_elimination", WITH_ENGINE, IN_ENGINE(test_semantic_quadratic_elimination)},
     {"algebraic_structures/test_semantic_logarithmic_identities", WITH_ENGINE, IN_ENGINE(test_semantic_logarithmic_identities)},
     {"algebraic_structures/test_plane_polynomial_systems", WITH_ENGINE, IN_ENGINE(test_plane_polynomial_systems)},
@@ -229551,6 +229619,7 @@ static const Test tests[] = {
     {"checker/test_affine_absolute_certificates", CHECKER_ONLY, IN_CHECKER(test_affine_absolute_certificates)},
     {"checker/test_multivariate_factorization_certificates", CHECKER_ONLY, IN_CHECKER(test_multivariate_factorization_certificates)},
     {"checker/test_composed_algebra_certificates", CHECKER_ONLY, IN_CHECKER(test_composed_algebra_certificates)},
+    {"checker/test_affine_power_cad_certificates", CHECKER_ONLY, IN_CHECKER(test_affine_power_cad_certificates)},
     {"checker/test_semantic_formula_certificates", CHECKER_ONLY, IN_CHECKER(test_semantic_formula_certificates)},
     {"checker/test_plane_system_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_system_certificates)},
     {"checker/test_arithmetic_laws", CHECKER_ONLY, IN_CHECKER(test_arithmetic_laws)},
