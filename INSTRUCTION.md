@@ -11909,37 +11909,39 @@ also checks that the proof is for the caller's exact LaTeX source. This
 applies to direct quadratic elimination and to elimination after a power
 substitution.
 
-### Two real quantifiers with affine-power fibers
+### Two real quantifiers with affine or quadratic power fibers
 
 ```latex
 \forall x\in\mathbb{R}\ (\exists y\in\mathbb{R}\ y>x)
 \exists x\in\mathbb{R}\ (\forall y\in\mathbb{R}\ (x^2-2)y=0)
 \forall x\in\mathbb{R}\
-  (x\ge0\implies(\exists y\in\mathbb{R}\ (y^2=x\land y^2<x+1)))
+  ((\exists y\in\mathbb{R}\ ((y-x)^2\le2\land (y+x)^2\le3))
+   \iff(4x^2\le5\lor(4x^2-5)^2\le24))
 ```
 
 This cylindrical decomposition decides a closed statement with two distinct
 real binders. The outer body can combine the inner quantified formula with
 Boolean conditions on the outer variable. All arithmetic comparisons must
-normalize to polynomials with rational coefficients. In each inner comparison
-the difference of the two sides has the form $A(x)y^k+B(x)$ for a common
-positive integer $k$. The common power is determined from the normalized
-polynomials. It ranges over all reals for odd $k$ and over $[0,\infty)$ for
-even $k$. Constant-in-$y$ comparisons are also permitted.
+normalize to polynomials with rational coefficients. For a common positive
+integer $k$, each inner comparison has the form $A(x)t^2+B(x)t+C(x)$ after
+setting $t=y^k$. The image of the power is $\mathbb{R}$ for odd $k$ and
+$[0,\infty)$ for even $k$. When the quadratic coefficient vanishes, the
+linear or constant fiber applies. The original domain remains part of the
+contract. A division by a polynomial that may vanish remains outside this rule.
 
-The projection contains the real zeros of the coefficient polynomials and of
-the pairwise determinants which control the order of the boundaries
-$-B(x)/A(x)$. The method separates every boundary point from its neighboring
-open intervals. On each cell it evaluates the inner quantifier over the whole
-fiber, including coincident cuts, zero coefficients and the endpoint zero of
-the even-power image. Arithmetic simplification preserves the original
-domain. A division by a polynomial that may vanish remains outside this rule.
+The projection contains the real zeros of the coefficient polynomials and
+discriminants and of the polynomials used to order the fiber cuts. For two
+quadratic cuts the comparison reduces to the sign of a sum of two radicals.
+Signs and squared magnitudes are compared exactly under the verified branch
+conditions. On each cell the inner quantifier ranges over the full fiber,
+including coincident cuts, double roots, degree drops and the endpoint zero of
+the even-power image.
 
-The standalone `affine-power-cad` version 1 checker independently reads the
-original statement and verifies the projection's real-root coverage by Sturm
-counts. It verifies the ordered rational points and open isolators for all
-projection sections, then derives the fiber truth from the exact signs. The
-result token is `true` for a proof and `false` for a refutation. Other
+The standalone `affine-power-cad` checker independently reads the original
+statement. It verifies the complete projection by Sturm counts, checks the
+ordered rational points and open isolators, and reconstructs the fiber truth.
+Version 1 accepts affine fibers. Version 2 also accepts quadratic fibers.
+The result token is `true` for a proof and `false` for a refutation. Other
 semialgebraic forms continue through the existing methods.
 
 ### Logarithmic identities with proved domains

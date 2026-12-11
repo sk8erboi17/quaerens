@@ -6652,6 +6652,31 @@ sections at the zeros of the leading coefficient.
 \item $\displaystyle \forall x\in\mathbb{R}\ (x\ge0\Longrightarrow(\exists y\in\mathbb{R}\ (y^2=x\land y^2<x+1)))$
 \end{enumerate}
 
+% FILE: quadratic_power_cad
+\subsection{Cylindrical decomposition with quadratic-power fibers}
+The first three formulas compare moving intervals with irrational radii. Closed
+intervals meet when the distance between their centers is at most the sum of
+their radii. The strict boundary mutation loses the contact sections. Other
+cases exercise common roots, algebraic degree drops, strict affine bounds, the
+image of an even power, and double roots.
+\begin{enumerate}
+\item $\displaystyle \forall x\in\mathbb{R}\ ((\exists y\in\mathbb{R}\ ((y-x)^2\le 2\land(y+x)^2\le 3))\iff(4x^2\le5\lor(4x^2-5)^2\le24))$
+\item $\displaystyle \forall x\in\mathbb{R}\ ((\exists y\in\mathbb{R}\ ((y-x)^2\le 2\land(y+x)^2\le 3))\iff(4x^2\le5\lor(4x^2-5)^2<24))$
+\item $\displaystyle \forall x\in\mathbb{R}\ ((\exists y\in\mathbb{R}\ ((y-x)^2<2\land(y+x)^2<3))\iff(4x^2\le5\lor(4x^2-5)^2<24))$
+\item $\displaystyle \forall x\in\mathbb{R}\ ((\exists y\in\mathbb{R}\ (y^2+xy+x=0\land y^2+(x-1)y+x-3=0))\iff 2x=9)$
+\item $\displaystyle \forall x\in\mathbb{R}\ ((\exists y\in\mathbb{R}\ (y^2+xy+x=0\land y^2+(x-1)y+x-3=0))\iff 2x=8)$
+\item $\displaystyle \exists x\in\mathbb{R}\ (\forall y\in\mathbb{R}\ ((x^2-2)y^2+(x^2-2)y=0))$
+\item $\displaystyle \forall x\in\mathbb{R}\ (\exists y\in\mathbb{R}\ ((x^2-2)y^2+(x^2-2)y=1\lor(x^2-2=0\land y=0)))$
+\item $\displaystyle \forall x\in\mathbb{R}\ ((\exists y\in\mathbb{R}\ ((y-x)^2\le 2\land y\ge0))\iff(x\ge0\lor x^2\le2))$
+\item $\displaystyle \forall x\in\mathbb{R}\ ((\exists y\in\mathbb{R}\ ((y-x)^2\le 2\land y>0))\iff(x\ge0\lor x^2<2))$
+\item $\displaystyle \forall x\in\mathbb{R}\ ((\exists y\in\mathbb{R}\ ((y^2+x)^2\le2\land y^2\ge0))\iff(x\le0\lor x^2\le2))$
+\item $\displaystyle \forall x\in\mathbb{R}\ ((\exists y\in\mathbb{R}\ ((y^2+x)^2\le2\land y^2\ge0))\iff(x\le0\lor x^2<2))$
+\item $\displaystyle \forall x\in\mathbb{R}\ ((\exists y\in\mathbb{R}\ (x y^2+y=1\land y=1))\iff x=0)$
+\item $\displaystyle \forall x\in\mathbb{R}\ (\forall y\in\mathbb{R}\ ((y-x)^2=0\lor(y-x)^2>0))$
+\item $\displaystyle \forall x\in\mathbb{R}\ (\exists y\in\mathbb{R}\ ((y-x)^2-3>0\land -y^2+1>0))$
+\item $\displaystyle \forall x\in\mathbb{R}\ (\exists y\in\mathbb{R}\ ((y-x)^2-1>0\land -y^2+3>0))$
+\end{enumerate}
+
 % FILE: semantic_logarithmic_identities
 \subsection{Logarithmic normalization with explicit positive domains}
 The first eight identities compose product, quotient, integer-power and rational scalar laws. Six negative cases retain missing positivity, zero arguments, wrong coefficients, free variables and unsafe negated domains. Five further cases exercise constant exponents above 512 in logarithmic arguments and rational coefficients, including negative exponents, a missing strict domain and an undefined divisor. The standalone checker additionally rejects an altered large logarithmic coefficient. Only identities whose domain follows from the original hypotheses may be proved.

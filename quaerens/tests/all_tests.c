@@ -116,6 +116,7 @@
  *       4.34 test_real_polynomial_factorization
  *       4.35 test_semantic_quadratic_elimination
  *       4.35a test_affine_power_cad
+ *       4.35b test_quadratic_power_cad
  *       4.36 test_semantic_logarithmic_identities
  *       4.37 test_plane_polynomial_systems
  *       4.37a test_plane_polynomial_fibers
@@ -3689,6 +3690,49 @@ static int test_affine_power_cad(void) {
     }
     free(data);
     return !(passed && via_cad>0 && cases==sizeof expected/sizeof *expected);
+}
+
+/* Controlla direttamente il frammento quadratico anche dove un
+ * certificato più economico può concludere prima. Poi prova alcuni
+ * casi tramite il punto d'ingresso pubblico e rilegge l'esito. */
+static int test_quadratic_power_cad(void) {
+    static const Outcome expected[]={
+        PROVED,REFUTED,PROVED,PROVED,REFUTED,PROVED,REFUTED,
+        PROVED,PROVED,PROVED,REFUTED,PROVED,PROVED,REFUTED,PROVED
+    };
+    static const char family[]="certificate affine-power-cad\nversion 2\n";
+    engine_init();
+    char *data=read_domain_file("quadratic_power_cad");
+    if (!data) return 1;
+    const char *at=data,*item,*end;
+    size_t cases=0;
+    int passed=1,selected=0;
+    while (next_item(&at,&item,&end)) {
+        Item statement;
+        if (cases>=sizeof expected/sizeof *expected || read_item(item,end,&statement)) {passed=0;break;}
+        Verdict v={0};
+        int found=prove_affine_power_cad(statement.formula,&v);
+        const char *cursor=v.certificate,*why=NULL;
+        CkExpected theorem={statement.formula,expected[cases]==PROVED?"true":"false"};
+        int okay=found && v.outcome==expected[cases] && v.proof && cursor &&
+            !strncmp(cursor,family,sizeof family-1) && ck_check_request(&cursor,&why,0,&theorem)==CK_ACCEPTED;
+        if (okay && (cases==1 || cases==5 || cases==11)) {
+            v=prove_item(item,end);
+            cursor=v.certificate;
+            okay=v.outcome==expected[cases] && cursor;
+            if (okay && !strncmp(cursor,family,sizeof family-1)) {
+                okay=ck_check_request(&cursor,&why,0,&theorem)==CK_ACCEPTED;
+                selected+=okay;
+            }
+        }
+        if (!okay) {
+            printf("quadratic-power CAD request %zu: outcome %d, reason %s\n",cases+1,v.outcome,v.reason?v.reason:why?why:"missing certificate");
+            passed=0;
+        }
+        cases++;
+    }
+    free(data);
+    return !(passed && selected && cases==sizeof expected/sizeof *expected);
 }
 
 /* Ogni identita' logaritmica conserva gli obblighi di positivita'. */
@@ -55635,6 +55679,80 @@ static int test_affine_power_cad_certificates(void) {
     okay&=source_answer_fixture_version(family,1,false_formula,body,NULL,NULL,0)==CK_ACCEPTED;
     okay&=source_answer_fixture_version(family,1,source,body,NULL,NULL,0)==CK_REJECTED;
     if (!okay) puts("affine-power CAD certificate or mutation had an unexpected result");
+    return !okay;
+}
+
+/* La proiezione della differenza fra un taglio quadratico e uno
+ * lineare deve contenere anche i due zeri del divario dei quadrati.
+ * Gli zeri dei soli coefficienti e del numeratore razionale non
+ * bastano. Il certificato qui è scritto senza usare il motore. */
+static int test_quadratic_power_cad_certificates(void) {
+    static const char *source="\\forall x\\in\\mathbb{R} (\\exists y\\in\\mathbb{R} (y^2+y-2=0\\land y=x))";
+    static const char *different="\\forall x\\in\\mathbb{R} (\\exists y\\in\\mathbb{R} (y^2+y-2=0\\land y=-x))";
+    static const char *exponent="\\forall x\\in\\mathbb{R} (\\exists y\\in\\mathbb{R} (y^x+y-2=0\\land y=x))";
+    static const char projection[]=
+        "radix 5\npolynomial projection 4\nentry 0 1 0 1\nentry -2 1 0 1\nentry -3 1 0 1\nentry 3 1 0 1\nentry 2 1 0 1\n"
+        "roots 4\nsection\nentry -2 1 0 1\nentry -2 1 0 1\nsection\nentry -1 2 0 1\nentry -1 2 0 1\n"
+        "section\nentry 0 1 0 1\nentry 0 1 0 1\nsection\nentry 1 1 0 1\nentry 1 1 0 1\n";
+    static const char omitted[]=
+        "radix 5\npolynomial projection 2\nentry 0 1 0 1\nentry 1 1 0 1\nentry 2 1 0 1\n"
+        "roots 2\nsection\nentry -1 2 0 1\nentry -1 2 0 1\nsection\nentry 0 1 0 1\nentry 0 1 0 1\nresult false\n";
+    static const char missing_discriminant[]=
+        "radix 5\npolynomial projection 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "roots 1\nsection\nentry 0 1 0 1\nentry 0 1 0 1\nresult true\n";
+    const char *family="affine-power-cad";
+    CkExpected theorem={source,"false"},mismatch={different,"false"};
+    char body[640];
+    snprintf(body,sizeof body,"%sresult false\n",projection);
+    int okay=source_answer_fixture_version(family,2,source,body,NULL,&theorem,0)==CK_ACCEPTED;
+    okay&=source_answer_fixture_version(family,1,source,body,NULL,NULL,0)==CK_REJECTED;
+    okay&=source_answer_fixture_version(family,2,source,body,NULL,&theorem,1)==CK_UNSUPPORTED;
+    okay&=source_answer_fixture_version(family,2,source,body,NULL,&mismatch,0)==CK_REJECTED;
+    okay&=source_answer_fixture_version(family,2,exponent,body,NULL,NULL,0)!=CK_ACCEPTED;
+    okay&=source_answer_fixture_version(family,2,source,omitted,NULL,NULL,0)==CK_REJECTED;
+    const char *double_root="\\exists x\\in\\mathbb{R} (\\exists y\\in\\mathbb{R} y^2+y+x^2=0)";
+    okay&=source_answer_fixture_version(family,2,double_root,missing_discriminant,NULL,NULL,0)==CK_REJECTED;
+    snprintf(body,sizeof body,"%sresult true\n",projection);
+    okay&=source_answer_fixture_version(family,2,source,body,NULL,NULL,0)==CK_REJECTED;
+
+    /* Il secondo divario sposta i contatti a sqrt(3) ± sqrt(2).
+     * Togliamo soltanto i quattro zeri di quel polinomio, lasciando
+     * gli zeri dei coefficienti, del primo divario e di m. */
+    const char *overlap="\\forall x\\in\\mathbb{R} (\\exists y\\in\\mathbb{R} (y^2\\le2\\land(y-x)^2\\le3))";
+    static const char overlap_complete[]=
+        "radix 5\npolynomial projection 11\n"
+        "entry 0 1 0 1\nentry -6 1 0 1\nentry 0 1 0 1\nentry 71 1 0 1\n"
+        "entry 0 1 0 1\nentry -122 1 0 1\nentry 0 1 0 1\nentry 72 1 0 1\n"
+        "entry 0 1 0 1\nentry -16 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "roots 11\n"
+        "section\nentry -13 4 0 1\nentry -3 1 0 1\n"
+        "section\nentry -9 5 0 1\nentry -17 10 0 1\n"
+        "section\nentry -3 2 0 1\nentry -7 5 0 1\n"
+        "section\nentry -1 1 0 1\nentry -1 1 0 1\n"
+        "section\nentry -1 3 0 1\nentry -3 10 0 1\n"
+        "section\nentry 0 1 0 1\nentry 0 1 0 1\n"
+        "section\nentry 3 10 0 1\nentry 1 3 0 1\n"
+        "section\nentry 1 1 0 1\nentry 1 1 0 1\n"
+        "section\nentry 7 5 0 1\nentry 3 2 0 1\n"
+        "section\nentry 17 10 0 1\nentry 9 5 0 1\n"
+        "section\nentry 3 1 0 1\nentry 13 4 0 1\n"
+        "result false\n";
+    static const char overlap_omitted[]=
+        "radix 5\npolynomial projection 7\n"
+        "entry 0 1 0 1\nentry -6 1 0 1\nentry 0 1 0 1\nentry 11 1 0 1\n"
+        "entry 0 1 0 1\nentry -6 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "roots 7\n"
+        "section\nentry -9 5 0 1\nentry -17 10 0 1\n"
+        "section\nentry -3 2 0 1\nentry -7 5 0 1\n"
+        "section\nentry -1 1 0 1\nentry -1 1 0 1\n"
+        "section\nentry 0 1 0 1\nentry 0 1 0 1\n"
+        "section\nentry 1 1 0 1\nentry 1 1 0 1\n"
+        "section\nentry 7 5 0 1\nentry 3 2 0 1\n"
+        "section\nentry 17 10 0 1\nentry 9 5 0 1\n"
+        "result false\n";
+    okay&=source_answer_fixture_version(family,2,overlap,overlap_complete,NULL,NULL,0)==CK_ACCEPTED;
+    okay&=source_answer_fixture_version(family,2,overlap,overlap_omitted,NULL,NULL,0)==CK_REJECTED;
+    if (!okay) puts("quadratic-power CAD accepted an invalid partition or rejected a complete one");
     return !okay;
 }
 
@@ -231513,6 +231631,7 @@ static const Test tests[] = {
     {"algebraic_structures/test_parameter_quadratic_equations", WITH_ENGINE, IN_ENGINE(test_parameter_quadratic_equations)},
     {"algebraic_structures/test_real_polynomial_factorization", WITH_ENGINE, IN_ENGINE(test_real_polynomial_factorization)},
     {"algebraic_structures/test_affine_power_cad", WITH_ENGINE, IN_ENGINE(test_affine_power_cad)},
+    {"algebraic_structures/test_quadratic_power_cad", WITH_ENGINE, IN_ENGINE(test_quadratic_power_cad)},
     {"algebraic_structures/test_semantic_quadratic_elimination", WITH_ENGINE, IN_ENGINE(test_semantic_quadratic_elimination)},
     {"algebraic_structures/test_semantic_logarithmic_identities", WITH_ENGINE, IN_ENGINE(test_semantic_logarithmic_identities)},
     {"algebraic_structures/test_plane_polynomial_systems", WITH_ENGINE, IN_ENGINE(test_plane_polynomial_systems)},
@@ -231535,6 +231654,7 @@ static const Test tests[] = {
     {"checker/test_multivariate_factorization_certificates", CHECKER_ONLY, IN_CHECKER(test_multivariate_factorization_certificates)},
     {"checker/test_composed_algebra_certificates", CHECKER_ONLY, IN_CHECKER(test_composed_algebra_certificates)},
     {"checker/test_affine_power_cad_certificates", CHECKER_ONLY, IN_CHECKER(test_affine_power_cad_certificates)},
+    {"checker/test_quadratic_power_cad_certificates", CHECKER_ONLY, IN_CHECKER(test_quadratic_power_cad_certificates)},
     {"checker/test_semantic_formula_certificates", CHECKER_ONLY, IN_CHECKER(test_semantic_formula_certificates)},
     {"checker/test_plane_system_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_system_certificates)},
     {"checker/test_plane_fiber_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_fiber_certificates)},

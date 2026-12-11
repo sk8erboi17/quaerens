@@ -1132,7 +1132,7 @@
  *  234. Semplificazione multivariata con denominatori originali
  *  235. Fibre lineari e quadratiche con tutti i casi dei coefficienti parametrici
  *  236. Eliminazione esistenziale delle equazioni quadratiche reali
- *  236a. Decomposizione cilindrica con fibre affini in una potenza (197h-1)
+ *  236a. Decomposizione cilindrica con fibre di grado al più due (197h-1)
  *  237. Fibre polinomiali piane, coniche intere e norme quadratiche
  *  238. Logaritmi di monomi sul dominio positivo dimostrato
  *  239. Fattori reali da fattori razionali lineari e quadratici
@@ -198916,32 +198916,57 @@ done:
     return 1;
 }
 
-/* 197h-1. Decomposizione cilindrica con fibre affini in una potenza.
+/* 197h-1. Decomposizione cilindrica con fibre di grado al più due.
  *
- * Per A_i(x)t+B_i(x), t=y^k, gli unici tagli della fibra sono
- * t_i=-B_i/A_i, quando A_i!=0. Il segno di t_i-t_j è il segno di
- * (A_i B_j-A_j B_i)/(A_i A_j). I polinomi A_i, B_i e i determinanti
- * sono dunque una proiezione sufficiente: due tagli non si scambiano
- * all'interno di una cella di segni. Se A_i=0 il confronto ha il segno
- * di B_i, anche quando si annulla identicamente sulla fibra. Il taglio
- * aggiunto t=0 rende esplicito il bordo dell'immagine per k pari.
- * Ogni settore aperto e ogni sezione puntuale contano separatamente. */
+ * Ogni confronto ha la forma A(x)t^2+B(x)t+C(x), t=y^k. I segni di
+ * A, B, C e del discriminante decidono il grado, il segno delle code
+ * e il numero di tagli. Se cade A, la retta rimasta ha il suo taglio
+ * -C/B; se cade anche B il segno è quello di C in tutta la fibra.
+ *
+ * Le radici quadratiche sono (-B ± sqrt(D))/(2A). Per ordinare due
+ * tagli si portano i denominatori a prodotto, conservandone il segno.
+ * Il numeratore diventa u+v sqrt(d)+w sqrt(e). Per u e v sqrt(d) di
+ * segni opposti decide il segno di u²-v²d, altrimenti basta il segno
+ * degli addendi. Se il risultato e w sqrt(e) hanno segni opposti si
+ * confrontano i loro quadrati: m+2uv sqrt(d), con m=u²+v²d-w²e.
+ * Anche questo segno si ottiene da m e m²-4u²v²d, senza approssimare.
+ * I coefficienti e questi polinomi sono quindi tutta la proiezione
+ * necessaria per l'ordine dei tagli. Il taglio t=0 delimita l'immagine
+ * delle potenze pari. Ogni settore aperto e ogni sezione contano a parte. */
 
-/* Stato della decomposizione. normal possiede formule e codifica; fiber
- * è il corpo del secondo quantificatore. slot è una costante mutabile
- * nell'albero esterno, riempita con la verità della fibra. polynomials
- * possiede prima le coppie A_i,B_i, poi i determinanti per i<j, per
- * colonne j. L'indice 0 dei confronti è riservato al taglio t=0. signs
- * contiene i segni della proiezione; values usa il codice ternario del
- * 197h. atoms è il numero di coppie già ricavate, capacity il totale. */
+/* Coefficienti per esponente 0,1,2 e discriminante, ordinati così
+ * per usare direttamente la cifra di y della codifica di Kronecker. */
+enum { CAD_C=0,CAD_B,CAD_A,CAD_D,CAD_COEFFS };
+/* Una coppia i<j ha il determinante lineare, due possibili confronti
+ * misti (prima il quadratico), e i quattro segni del confronto quadratico. */
+enum { CAD_LL=0,CAD_QL,CAD_LQ=3,CAD_QQ=5,CAD_PAIR_SIZE=9 };
+
+/* Taglio attivo nella fibra corrente. atom è il confronto proprietario;
+ * quadratic distingue la formula quadratica da quella lineare. branch è
+ * il segno davanti al radicale, o 0 se questo manca o si annulla. */
+typedef struct { int atom,quadratic,branch; } CadCut;
+
+/* normal possiede formule e codifica; fiber è il corpo interno e slot
+ * la costante che lo sostituisce nella formula esterna. normalized
+ * possiede i confronti prima dell'estrazione dei coefficienti, mentre
+ * polynomials conserva CAD_COEFFS per atomo e la proiezione triangolare
+ * delle coppie. chains conserva le catene di Sturm costruite su
+ * richiesta. signs contiene i segni della proiezione; values usa il
+ * codice ternario del 197h. cuts appartiene alla fibra corrente; first
+ * e last indicano i tagli estremi di ciascun atomo o -1 se mancano.
+ * power e high_power sono minimo e massimo esponente positivo di y.
+ * L'atomo 0 è riservato al taglio t=0. */
 typedef struct {
     SlContext normal;
     SlFormula *fiber,*slot;
-    LasPolynomial *polynomials;
+    LasPolynomial *normalized,*polynomials;
+    LasSturm *chains;
     signed char *signs;
     unsigned char *values;
+    CadCut *cuts;
+    int *first,*last;
     size_t projected;
-    int atoms,capacity,power,fiber_forall;
+    int atoms,capacity,power,high_power,fiber_forall,pair_width,cut_count;
 } CadAffine;
 
 /* Conta i confronti dell'albero già validato da sl_collect(). */
@@ -198951,33 +198976,22 @@ static size_t cad_affine_atoms(const Formula *f) {
     return cad_affine_atoms(f->a)+cad_affine_atoms(f->b);
 }
 
-/* Registra coppie di coefficienti senza assegnare un valore a x.
- * Il radix già verificato è il peso della seconda variabile. Tutte le
- * potenze positive di y che sopravvivono devono avere lo stesso grado. */
+/* Registra il confronto totale e i suoi esponenti per scegliere la
+ * potenza comune prima di estrarre qualsiasi coefficiente. */
 static SlFormula *cad_affine_atom(CadAffine *c,const Formula *f) {
     LaWork *w=c->normal.work;
-    LasPolynomial p={0};
-    SlFormula *atom=NULL;
-    int radix=c->normal.q.radix,index=c->atoms++;
-    LasPolynomial *a=&c->polynomials[2*(size_t)index],*b=a+1;
-    if (!sl_difference(&c->normal,f,&p) ||
-        !las_poly_new(w,&c->normal.q.domain,radix-1,a) ||
-        !las_poly_new(w,&c->normal.q.domain,radix-1,b)) goto done;
-    for (int i=0;i<=p.degree;i++) {
-        if (!la_spend(w,1)) goto done;
-        if (num_is_zero(p.at[i])) continue;
+    int index=c->atoms++,radix=c->normal.q.radix;
+    LasPolynomial *p=&c->normalized[index];
+    if (!sl_difference(&c->normal,f,p)) return NULL;
+    for (int i=radix;i<=p->degree;i++) {
+        if (!la_spend(w,1)) return NULL;
+        if (num_is_zero(p->at[i])) continue;
         int power=i/radix;
-        if (power && c->power && power!=c->power) goto done;
-        if (power) c->power=power;
-        (power?a:b)->at[i%radix]=p.at[i];
+        if (!c->power || power<c->power) c->power=power;
+        if (power>c->high_power) c->high_power=power;
     }
-    las_poly_trim(a);
-    las_poly_trim(b);
     int mask=f->kind==F_EQUAL?2:f->kind==F_DISTINCT?5:f->kind==F_LESS?1:3;
-    atom=sl_node(&c->normal,1,NULL,NULL,index,mask);
-done:
-    las_poly_clear(w,&p);
-    return atom;
+    return sl_node(&c->normal,1,NULL,NULL,index,mask);
 }
 
 /* Conserva il secondo quantificatore anche sotto connettivi del primo.
@@ -198998,52 +199012,138 @@ static SlFormula *cad_affine_formula(CadAffine *c,const Formula *f) {
     return sl_node(s,f->kind==F_NOT?2:3+f->kind-F_AND,a,b,0,0);
 }
 
-/* Indice di A_i B_j-A_j B_i, con 0<=i<j<capacity. */
-static size_t cad_affine_pair(int count,int i,int j) {
-    return 2*(size_t)count+(size_t)j*(size_t)(j-1)/2+(size_t)i;
+/* Posizione iniziale dei polinomi della coppia, 0<=i<j<capacity. */
+static size_t cad_affine_pair(const CadAffine *c,int i,int j) {
+    return CAD_COEFFS*(size_t)c->capacity+(size_t)c->pair_width*((size_t)j*(size_t)(j-1)/2+(size_t)i);
 }
 
-/* Costruisce i determinanti e accumula l'unione degli zeri con un mcm
- * monico. Le costanti e i polinomi identicamente nulli non fanno tagli. */
+/* Differenza s ab - t de in Q[x]. I temporanei appartengono al workspace. */
+static int cad_cross(LaWork *w,const LasPolynomial *a,const LasPolynomial *b,int s,
+                     const LasPolynomial *d,const LasPolynomial *e,int t,LasPolynomial *out) {
+    LasPolynomial first={0},second={0},scaled_first={0},scaled_second={0};
+    int okay=las_poly_mul(w,a,b,&first) && las_poly_mul(w,d,e,&second) &&
+        (s==1 || las_poly_scale(w,&first,num_int(s),&scaled_first)) &&
+        (t==1 || las_poly_scale(w,&second,num_int(t),&scaled_second)) &&
+        las_poly_add(w,s==1?&first:&scaled_first,t==1?&second:&scaled_second,1,out);
+    las_poly_clear(w,&first);
+    las_poly_clear(w,&second);
+    las_poly_clear(w,&scaled_first);
+    las_poly_clear(w,&scaled_second);
+    return okay;
+}
+
+/* Memorizza i coefficienti veri e D. Una potenza intermedia diversa
+ * da k o 2k declina il frammento, anche quando il grado massimo è 2k. */
+static int cad_affine_coefficients(CadAffine *c) {
+    LaWork *w=c->normal.work;
+    const LaDomain *domain=&c->normal.q.domain;
+    int radix=c->normal.q.radix,step=c->power?c->power:1;
+    if (!las_poly_constant(w,domain,num_int(1),&c->polynomials[CAD_B])) return 0;
+    for (int i=1;i<c->capacity;i++) {
+        LasPolynomial *f=&c->normalized[i],*p=&c->polynomials[CAD_COEFFS*(size_t)i];
+        int degree[3]={-1,-1,-1};
+        for (int j=0;j<=f->degree;j++) {
+            if (!la_spend(w,1)) return 0;
+            if (num_is_zero(f->at[j])) continue;
+            int exponent=j/radix,index=exponent/step,outer=j%radix;
+            if (exponent%step || index>CAD_A) return 0;
+            if (outer>degree[index]) degree[index]=outer;
+        }
+        for (int j=0;j<=CAD_A;j++)
+            if (!las_poly_new(w,domain,degree[j],&p[j])) return 0;
+        for (int j=0;j<=f->degree;j++) {
+            if (!la_spend(w,1)) return 0;
+            if (!num_is_zero(f->at[j])) p[j/radix/step].at[j%radix]=f->at[j];
+        }
+        if (p[CAD_A].degree>=0 && !cad_cross(w,&p[CAD_B],&p[CAD_B],1,&p[CAD_A],&p[CAD_C],4,&p[CAD_D]))
+            return 0;
+    }
+    return 1;
+}
+
+/* Costruisce i polinomi u²-v²d, ed eventualmente m e m²-4u²v²d.
+ * I denominatori dei tagli forniscono v e w a meno del segno del
+ * ramo; i quadrati non dipendono da quel segno. */
+static int cad_radical_projection(LaWork *w,LasPolynomial *out,
+                                  const LasPolynomial *v,const LasPolynomial *d,
+                                  const LasPolynomial *other,const LasPolynomial *e) {
+    LasPolynomial uu={0},vv={0},vd={0},ww={0},we={0},sum={0};
+    int okay=las_poly_mul(w,&out[0],&out[0],&uu) && las_poly_mul(w,v,v,&vv) &&
+        las_poly_mul(w,&vv,d,&vd) && las_poly_add(w,&uu,&vd,1,&out[1]);
+    if (okay && other) {
+        okay=las_poly_mul(w,other,other,&ww) && las_poly_mul(w,&ww,e,&we) &&
+            las_poly_add(w,&uu,&vd,0,&sum) && las_poly_add(w,&sum,&we,1,&out[2]) &&
+            cad_cross(w,&out[2],&out[2],1,&uu,&vd,4,&out[3]);
+    }
+    las_poly_clear(w,&uu);las_poly_clear(w,&vv);las_poly_clear(w,&vd);
+    las_poly_clear(w,&ww);las_poly_clear(w,&we);las_poly_clear(w,&sum);
+    return okay;
+}
+
+/* Proiezione mista orientata: la radice quadratica viene prima della
+ * lineare, perché il suo radicale è il primo addendo non razionale. */
+static int cad_mixed_projection(LaWork *w,const LasPolynomial *quadratic,const LasPolynomial *linear,LasPolynomial *out) {
+    return cad_cross(w,&quadratic[CAD_A],&linear[CAD_C],2,&quadratic[CAD_B],&linear[CAD_B],1,&out[0]) &&
+        cad_radical_projection(w,out,&linear[CAD_B],&quadratic[CAD_D],NULL,NULL);
+}
+
+/* Costruisce tutti i confronti fra tagli possibili e accumula l'unione
+ * dei loro zeri con un mcm monico. Le costanti non tagliano la retta. */
 static int cad_affine_project(CadAffine *c,LasPolynomial *p) {
     LaWork *w=c->normal.work;
-    LasPolynomial left={0},right={0},common={0},fresh={0},next={0};
+    LasPolynomial derivative={0},repeated={0},squarefree={0},common={0},fresh={0},monic={0},next={0};
     int okay=0;
     for (int j=1;j<c->capacity;j++) for (int i=0;i<j;i++) {
-        size_t a=2*(size_t)i,b=2*(size_t)j;
-        if (!las_poly_mul(w,&c->polynomials[a],&c->polynomials[b+1],&left) ||
-            !las_poly_mul(w,&c->polynomials[b],&c->polynomials[a+1],&right) ||
-            !las_poly_add(w,&left,&right,1,&c->polynomials[cad_affine_pair(c->capacity,i,j)])) goto done;
-        las_poly_clear(w,&left);
-        las_poly_clear(w,&right);
+        LasPolynomial *a=&c->polynomials[CAD_COEFFS*(size_t)i],*b=&c->polynomials[CAD_COEFFS*(size_t)j];
+        LasPolynomial *out=&c->polynomials[cad_affine_pair(c,i,j)];
+        /* Un coefficiente quadratico costante nonzero non può
+         * cadere: non proiettare il suo ramo lineare impossibile. */
+        int lin_a=a[CAD_A].degree!=0 && a[CAD_B].degree>=0;
+        int lin_b=b[CAD_A].degree!=0 && b[CAD_B].degree>=0;
+        if ((c->pair_width==1 || (lin_a && lin_b)) &&
+            !cad_cross(w,&a[CAD_B],&b[CAD_C],1,&b[CAD_B],&a[CAD_C],1,&out[CAD_LL])) goto done;
+        if (c->pair_width==1) continue;
+        if (a[CAD_A].degree>=0 && lin_b && !cad_mixed_projection(w,a,b,&out[CAD_QL])) goto done;
+        if (b[CAD_A].degree>=0 && lin_a && !cad_mixed_projection(w,b,a,&out[CAD_LQ])) goto done;
+        if (a[CAD_A].degree>=0 && b[CAD_A].degree>=0 &&
+            (!cad_cross(w,&a[CAD_A],&b[CAD_B],1,&b[CAD_A],&a[CAD_B],1,&out[CAD_QQ]) ||
+             !cad_radical_projection(w,&out[CAD_QQ],&b[CAD_A],&a[CAD_D],&a[CAD_A],&b[CAD_D]))) goto done;
     }
     if (!las_poly_constant(w,&c->normal.q.domain,num_int(1),p)) goto done;
     for (size_t i=0;i<c->projected;i++) {
         if (!la_spend(w,1)) goto done;
         LasPolynomial *mark=&c->polynomials[i];
         if (mark->degree<=0) continue;
-        if (!las_poly_gcd(w,p,mark,&common) ||
-            !las_poly_quotient(w,mark,&common,&fresh) ||
-            !las_poly_mul(w,p,&fresh,&next)) goto done;
+        /* I tagli non chiedono molteplicità. Togliere i fattori
+         * ripetuti prima dell'unione limita il grado e il costo. */
+        if (!las_poly_derivative(w,mark,&derivative) ||
+            !las_poly_gcd(w,mark,&derivative,&repeated) ||
+            !las_poly_quotient(w,mark,&repeated,&squarefree) ||
+            !las_poly_gcd(w,p,&squarefree,&common) ||
+            !las_poly_quotient(w,&squarefree,&common,&fresh) ||
+            !las_poly_monic(w,&fresh,&monic) || !las_poly_mul(w,p,&monic,&next)) goto done;
         las_poly_clear(w,p);
         *p=next;
         next=(LasPolynomial){0};
+        las_poly_clear(w,&derivative);
+        las_poly_clear(w,&repeated);
+        las_poly_clear(w,&squarefree);
         las_poly_clear(w,&common);
         las_poly_clear(w,&fresh);
+        las_poly_clear(w,&monic);
     }
     okay=1;
 done:
-    las_poly_clear(w,&left);
-    las_poly_clear(w,&right);
-    las_poly_clear(w,&common);
-    las_poly_clear(w,&fresh);
-    las_poly_clear(w,&next);
+    las_poly_clear(w,&derivative);las_poly_clear(w,&repeated);las_poly_clear(w,&squarefree);
+    las_poly_clear(w,&common);las_poly_clear(w,&fresh);las_poly_clear(w,&monic);las_poly_clear(w,&next);
     return okay;
 }
 
-/* Una sezione algebrica usa il test esatto di annullamento. Se il
- * polinomio non si annulla, non ha radici nell'isolatore e ha lo stesso
- * segno in ogni punto interno. Negli altri casi sample è il punto esatto. */
+/* Una sezione algebrica usa il conteggio esatto di Sturm. Gli estremi
+ * sono separati dalle altre sezioni e non sono zeri della proiezione,
+ * quindi neppure di p: la catena conta gli zeri distinti anche con
+ * molteplicità. Se non ce ne sono, il segno è quello di ogni punto
+ * interno. Negli altri casi sample è il punto esatto. */
 static int cad_affine_signs(CadAffine *c,LasRoot *root,Frac sample) {
     LaWork *w=c->normal.work;
     for (size_t i=0;i<c->projected;i++) {
@@ -199051,49 +199151,107 @@ static int cad_affine_signs(CadAffine *c,LasRoot *root,Frac sample) {
         Num value;
         int zero=0;
         if (!la_spend(w,1)) return 0;
-        if (root && p->degree>0 && !las_root_zero(w,root,p,&zero)) return 0;
+        if (root && p->degree>0) {
+            LasSturm *chain=&c->chains[i];
+            if ((!chain->count && !las_sturm_build(w,p,chain)) ||
+                !las_sturm_open_count(w,chain,root->low,root->high,&zero) || zero>1) return 0;
+        }
         if (!zero && !las_poly_at(w,p,num_frac(sample),&value)) return 0;
         c->signs[i]=zero?0:frac_sign(value.re);
     }
     return !failure;
 }
 
-/* Confronta due tagli attivi attraverso il loro determinante, senza
- * dividere o valutare un campione di y. */
-static int cad_affine_order(const CadAffine *c,int i,int j) {
-    if (i==j) return 0;
-    size_t at=i<j?cad_affine_pair(c->capacity,i,j):cad_affine_pair(c->capacity,j,i);
-    return (i<j?1:-1)*c->signs[at]*c->signs[2*(size_t)i]*c->signs[2*(size_t)j];
+/* Il segno di u+v sqrt(d) segue i segni u,v (con d>0 se
+ * v è nonzero). In caso opposto u conserva il suo segno esattamente
+ * quando il divario dei quadrati è positivo. */
+static int cad_radical_sign(int u,int v,int gap) {
+    if (!u || u==v) return v;
+    if (!v) return u;
+    return u*gap;
 }
 
-/* Valuta un punto del taglio o il settore immediatamente successivo.
- * Un indice negativo denota il settore sotto tutti i tagli. */
+/* Confronta tagli di atomi distinti. I rami pesano solo sui segni dei
+ * radicali; il confronto fra quadrati è nella proiezione già costruita. */
+static int cad_affine_order(const CadAffine *c,int i,int j) {
+    const CadCut *a=&c->cuts[i],*b=&c->cuts[j];
+    if (a->atom==b->atom) return (i>j)-(i<j);
+    if (a->atom>b->atom) return -cad_affine_order(c,j,i);
+    const signed char *p=&c->signs[CAD_COEFFS*(size_t)a->atom],*q=&c->signs[CAD_COEFFS*(size_t)b->atom];
+    const signed char *pair=&c->signs[cad_affine_pair(c,a->atom,b->atom)];
+    if (!a->quadratic && !b->quadratic) return pair[CAD_LL]*p[CAD_B]*q[CAD_B];
+    if (!b->quadratic) {
+        int numerator=cad_radical_sign(pair[CAD_QL],a->branch*q[CAD_B],pair[CAD_QL+1]);
+        return numerator*p[CAD_A]*q[CAD_B];
+    }
+    if (!a->quadratic) {
+        int numerator=cad_radical_sign(pair[CAD_LQ],b->branch*p[CAD_B],pair[CAD_LQ+1]);
+        return -numerator*q[CAD_A]*p[CAD_B];
+    }
+    int u=pair[CAD_QQ],v=a->branch*q[CAD_A],w=-b->branch*p[CAD_A];
+    int first=cad_radical_sign(u,v,pair[CAD_QQ+1]);
+    int gap=cad_radical_sign(pair[CAD_QQ+2],u*v,pair[CAD_QQ+3]);
+    return cad_radical_sign(first,w,gap)*p[CAD_A]*q[CAD_A];
+}
+
+/* Enumera tutte le radici vere della fibra. Per un denominatore negativo
+ * il ramo col segno più dà la radice minore; D=0 dà un solo punto. */
+static int cad_affine_cuts(CadAffine *c) {
+    c->cut_count=0;
+    for (int i=0;i<c->capacity;i++) {
+        if (!la_spend(c->normal.work,1)) return 0;
+        const signed char *p=&c->signs[CAD_COEFFS*(size_t)i];
+        c->first[i]=c->last[i]=-1;
+        if (p[CAD_A] && p[CAD_D]<0) continue;
+        if (!p[CAD_A] && !p[CAD_B]) continue;
+        c->first[i]=c->cut_count;
+        int local=p[CAD_A] && p[CAD_D]>0?p[CAD_A]:0;
+        c->cuts[c->cut_count++]=(CadCut){i,p[CAD_A]!=0,-local};
+        if (local) c->cuts[c->cut_count++]=(CadCut){i,1,local};
+        c->last[i]=c->cut_count-1;
+    }
+    return 1;
+}
+
+/* Posizione rispetto a una radice: il settore di destra attraversa
+ * tutto il gruppo dei tagli coincidenti, senza settore fra uguali. */
+static int cad_affine_side(const CadAffine *c,int cut,int root,int after) {
+    int side=cut<0?-1:cad_affine_order(c,cut,root);
+    return after && !side?1:side;
+}
+
+/* Usa il segno dei fattori reali della fibra. Una radice doppia non
+ * inverte segno e una quadratica senza radici ha segno di A ovunque. */
 static int cad_affine_row(CadAffine *c,int cut,int after) {
     for (int i=0;i<c->capacity;i++) {
         if (!la_spend(c->normal.work,1)) return 0;
-        int a=c->signs[2*(size_t)i],b=c->signs[2*(size_t)i+1];
-        if (a) {
-            int side=cut<0?-1:cad_affine_order(c,cut,i);
-            b=a*(side==0 && after?1:side);
+        const signed char *p=&c->signs[CAD_COEFFS*(size_t)i];
+        int first=c->first[i],last=c->last[i];
+        int sign=p[CAD_A]?p[CAD_A]:p[CAD_C];
+        if (first>=0) {
+            int side=cad_affine_side(c,cut,first,after);
+            if (!p[CAD_A]) sign=p[CAD_B]*side;
+            else if (first==last) sign=side?p[CAD_A]:0;
+            else sign=p[CAD_A]*side*cad_affine_side(c,cut,last,after);
         }
-        c->values[i]=(unsigned char)(b+1);
+        c->values[i]=(unsigned char)(sign+1);
     }
     return sl_truth(&c->normal,c->fiber,c->values);
 }
 
-/* I settori sono non vuoti anche in presenza di tagli coincidenti:
- * after attraversa il gruppo intero, non una coppia al suo interno.
- * Per k pari si visitano zero e tutti i tagli sopra zero. */
+/* Per k pari si visitano zero e tutti i tagli sopra zero. Il primo
+ * taglio sintetico è t=0 e rimane attivo in ogni sezione o settore. */
 static int cad_affine_cell(CadAffine *c,SlFormula *outer) {
     int half=c->power && c->power%2==0,truth=c->fiber_forall;
+    if (!cad_affine_cuts(c)) return 0;
     if (!half) truth=cad_affine_row(c,-1,0);
-    for (int i=0;i<c->capacity && truth==c->fiber_forall;i++) {
-        if (!c->signs[2*(size_t)i] || (half && cad_affine_order(c,i,0)<0)) continue;
+    for (int i=0;i<c->cut_count && truth==c->fiber_forall;i++) {
+        if (half && cad_affine_order(c,i,0)<0) continue;
         truth=cad_affine_row(c,i,0);
         if (truth==c->fiber_forall) truth=cad_affine_row(c,i,1);
     }
     c->slot->mask=truth;
-    for (int i=0;i<c->capacity;i++) c->values[i]=(unsigned char)(c->signs[2*(size_t)i+1]+1);
+    for (int i=0;i<c->capacity;i++) c->values[i]=(unsigned char)(c->signs[CAD_COEFFS*(size_t)i+CAD_C]+1);
     return sl_truth(&c->normal,outer,c->values);
 }
 
@@ -199140,24 +199298,37 @@ static int prove_affine_power_cad(const char *source,Verdict *verdict) {
     if (!la_domain(&work,LA_Q,0,&c.normal.q.domain) || !sl_collect(&c.normal,statement) ||
         c.normal.q.variables!=2 || !sl_encoding(&c.normal,statement)) goto done;
     size_t n=cad_affine_atoms(statement)+1;
-    if (n>INT_MAX || n>SIZE_MAX/(n+3)) goto done;
+    if (n>(INT_MAX-1)/2 || n>(SIZE_MAX/CAD_PAIR_SIZE)/(n+CAD_COEFFS)) goto done;
     c.capacity=(int)n;
-    c.projected=2*n+n*(n-1)/2;
+    c.normalized=la_allocate(&work,n,sizeof *c.normalized);
+    if (!c.normalized) goto done;
+    for (size_t i=0;i<n;i++) c.normalized[i]=(LasPolynomial){.degree=-1,.domain=c.normal.q.domain};
+    c.atoms=1;
+    c.normal.visible[0]=1;
+    SlFormula *outer=cad_affine_formula(&c,statement->a);
+    if (!outer || !c.fiber || c.atoms!=c.capacity ||
+        (c.power && (c.high_power%c.power || c.high_power/c.power>2))) goto done;
+    c.pair_width=c.high_power==c.power?1:CAD_PAIR_SIZE;
+    c.projected=CAD_COEFFS*n+(size_t)c.pair_width*n*(n-1)/2;
     c.polynomials=la_allocate(&work,c.projected,sizeof *c.polynomials);
     if (!c.polynomials) goto done;
     for (size_t i=0;i<c.projected;i++) c.polynomials[i]=(LasPolynomial){.degree=-1,.domain=c.normal.q.domain};
     c.signs=la_allocate(&work,c.projected,sizeof *c.signs);
     c.values=la_allocate(&work,n,sizeof *c.values);
-    if (!c.signs || !c.values ||
-        !las_poly_constant(&work,&c.normal.q.domain,num_int(1),&c.polynomials[0])) goto done;
-    c.atoms=1;
-    c.normal.visible[0]=1;
-    SlFormula *outer=cad_affine_formula(&c,statement->a);
-    if (!outer || !c.fiber || c.atoms!=c.capacity) goto done;
+    c.cuts=la_allocate(&work,2*n,sizeof *c.cuts);
+    c.first=la_allocate(&work,n,sizeof *c.first);
+    c.last=la_allocate(&work,n,sizeof *c.last);
+    if (!c.signs || !c.values || !c.cuts || !c.first || !c.last || !cad_affine_coefficients(&c)) goto done;
     bound=1;
     if (!cad_affine_project(&c,&product) ||
         !las_polynomial_roots(&work,&c.normal.q.domain,&product,0,&spectrum) ||
         !cad_affine_separate(&work,&spectrum)) goto done;
+    for (int i=0;i<spectrum.count;i++) if (spectrum.root[i].kind==LAS_ROOT_REAL) {
+        c.chains=la_allocate(&work,c.projected,sizeof *c.chains);
+        if (!c.chains) goto done;
+        memset(c.chains,0,c.projected*sizeof *c.chains);
+        break;
+    }
     for (int i=0;i<=spectrum.count && truth==(statement->kind==F_FORALL);i++) {
         LasRoot *right=i<spectrum.count?&spectrum.root[i]:NULL;
         Frac sample=frac_int(0);
@@ -199174,7 +199345,7 @@ static int prove_affine_power_cad(const char *source,Verdict *verdict) {
         if (failure || work.error[0]) goto done;
     }
     certificate_length=certificate_broken=0;
-    cert_add("certificate affine-power-cad\nversion 1\nsource %zu ",strlen(source));
+    cert_add("certificate affine-power-cad\nversion %d\nsource %zu ",c.pair_width==1?1:2,strlen(source));
     for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",(unsigned)*p);
     cert_add("\nradix %d\n",c.normal.q.radix);
     las_cert_polynomial("projection",&spectrum.squarefree);
@@ -199188,6 +199359,13 @@ static int prove_affine_power_cad(const char *source,Verdict *verdict) {
     cert_add("result %s\nend\n",truth?"true":"false");
     okay=!failure && !certificate_broken;
 done:
+    if (c.normalized) for (int i=0;i<c.capacity;i++) las_poly_clear(&work,&c.normalized[i]);
+    la_release(&work,c.normalized,(size_t)c.capacity*sizeof *c.normalized);
+    la_release(&work,c.cuts,2*(size_t)c.capacity*sizeof *c.cuts);
+    la_release(&work,c.first,(size_t)c.capacity*sizeof *c.first);
+    la_release(&work,c.last,(size_t)c.capacity*sizeof *c.last);
+    if (c.chains) for (size_t i=0;i<c.projected;i++) las_sturm_clear(&work,&c.chains[i]);
+    la_release(&work,c.chains,c.projected*sizeof *c.chains);
     if (c.polynomials) for (size_t i=0;i<c.projected;i++) las_poly_clear(&work,&c.polynomials[i]);
     la_release(&work,c.polynomials,c.projected*sizeof *c.polynomials);
     la_release(&work,c.signs,c.projected*sizeof *c.signs);
@@ -199198,7 +199376,8 @@ done:
     sl_clear(&c.normal);
     if (!qa_work(work.operations)) {bound=1;okay=0;}
     if (!bound) {failure=syntax_error=NULL;return 0;}
-    *verdict=(Verdict){.outcome=NOT_PROVED,.method="by cylindrical decomposition with affine-power fibers"};
+    *verdict=(Verdict){.outcome=NOT_PROVED,.method=c.pair_width==1?
+        "by cylindrical decomposition with affine-power fibers":"by cylindrical decomposition with quadratic-power fibers"};
     static char reason[512];
     if (!okay) {
         snprintf(reason,sizeof reason,"%s",work.error[0]?work.error:failure?failure:"the cylindrical partition did not finish within its resources");
@@ -251038,8 +251217,8 @@ static Verdict prove_core_body(const Item *item) {
                     unjustified_steps++;
                     return (Verdict){.outcome=NOT_PROVED,.reason="the cylindrical decomposition and the earlier search disagree"};
                 }
-                return nfd_route("affine-power cylindrical decomposition",
-                    "two real quantifiers and a Boolean combination of affine-power polynomial comparisons",decomposition);
+                return nfd_route("cylindrical decomposition for polynomial fibers",
+                    "two real quantifiers and a Boolean combination of affine or quadratic power comparisons",decomposition);
             }
             study_table_formula=compact_study_item?formula:NULL;
             verdict=prove_quantified(formula);

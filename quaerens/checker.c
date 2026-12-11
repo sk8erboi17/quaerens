@@ -1112,7 +1112,7 @@
  *  234. Frazioni multivariate coprime con dominio originale
  *  235. Fibre complete di equazioni lineari e quadratiche
  *  236. Eliminazione quadratica e composizione della logica dei segni
- *  236a. Decomposizione cilindrica con fibre affini in una potenza
+ *  236a. Decomposizione cilindrica con fibre di grado al più due
  *  237. Fibre polinomiali piane, coniche intere e norme quadratiche
  *  238. Identita' logaritmiche con dominio positivo verificato
  *  239. Fattori reali ottenuti dal discriminante
@@ -93989,19 +93989,30 @@ done:
 
 /* 236a. Il certificato affine-power-cad decide l'enunciato chiuso con
  * due quantificatori su R così come scritto. In ciascun confronto si
- * controlla la forma A(x)t+B(x) con un'unica sostituzione t=y^k.
- * La proiezione deve coprire ogni zero reale di ciascun A, B e dei
- * determinanti A_i B_j-A_j B_i: Sturm confronta il numero di zeri del
- * polinomio con quello del suo MCD con la proiezione. Sono ammessi tagli
- * aggiuntivi, perché raffinano soltanto la partizione. Ogni isolatore
- * contiene una sola radice; gli isolatori ordinati e disgiunti coprono
- * tutte le radici. Nei settori non vi sono zeri, quindi basta valutare
- * il segno in un punto razionale. In una sezione si usa il MCD per
- * stabilire quali polinomi si annullano; gli altri non cambiano segno
- * nell'isolatore. Questi segni determinano tutte le fibre senza ricerca:
- * i confronti con coefficiente nullo sono costanti sulla fibra e gli
- * altri hanno ciascuno il taglio -B/A. Il determinante fornisce l'ordine
- * dei tagli; il taglio zero delimita l'immagine delle potenze pari. */
+ * controlla A(x)t²+B(x)t+C(x), con la sostituzione comune t=y^k.
+ * La versione 1 richiede grado al più uno in t, la 2 ammette il due.
+ *
+ * Sturm controlla la copertura degli zeri di tutti i polinomi di
+ * proiezione: il conteggio di ciascuno deve uguagliare quello del suo
+ * MCD con il polinomio di taglio. Sono ammessi tagli aggiuntivi, che
+ * raffinano la partizione. Ogni isolatore ha una sola radice e, con i
+ * punti razionali, gli isolatori disgiunti coprono tutte le radici.
+ * I settori sono aperti e senza zeri. Per una sezione si usa il MCD
+ * per decidere quali polinomi si annullano; gli altri non cambiano
+ * segno nell'isolatore.
+ *
+ * I coefficienti e il discriminante danno le radici di ogni fibra,
+ * incluse le cadute di grado. Per confrontare due radici si porta
+ * la differenza al numeratore u+v sqrt(d)+w sqrt(e), con d,e>=0.
+ * Il segno di u+v sqrt(d) si decide dal divario dei quadrati
+ * u²-v²d soltanto quando gli addendi sono di segni opposti.
+ * Per sommare l'ultimo addendo si usa la stessa regola. Il divario
+ * è m+2uv sqrt(d), con m=u²+v²d-w²e, il cui segno si controlla
+ * con m²-4u²v²d. Proiettare tutti questi polinomi rende costante
+ * l'ordine di ogni coppia di tagli su ciascuna cella esterna. Il
+ * segno dei denominatori si conserva. Il taglio zero delimita
+ * l'immagine delle potenze pari. Nessun campionamento determina
+ * da solo la validità dei segni. */
 
 /* Polinomio della proiezione ricostruito dalla sorgente e catena di
  * Sturm del suo MCD con il polinomio che definisce tutte le sezioni.
@@ -94015,50 +94026,53 @@ typedef struct {
  * nell'intervallo aperto (low, high). I numeri sono del deposito esatto. */
 typedef struct { CkNum low,high; } CkCadSection;
 
-/* Dati posseduti della verifica. formula contiene lettura e nodi
- * booleani, fiber è il corpo interno e slot ne riceve la verità.
- * polynomials contiene le coppie A,B (incluso t=0) seguite dai
- * determinanti triangolari. n è il numero di tagli potenziali, used
- * quelli ricavati. rank conta i tagli strettamente minori per ogni
- * coefficiente attivo. sign e value sono vettori di segni. */
+/* Gradi dei coefficienti, più il discriminante di ciascun quadratico. */
+enum { CK_CAD_C=0,CK_CAD_B,CK_CAD_A,CK_CAD_D,CK_CAD_COEFFS };
+/* Blocchi di polinomi in una coppia: lineare, due orientamenti misti
+ * e quadratico. Il caso lineare occupa un solo polinomio. */
+enum { CK_CAD_LL=0,CK_CAD_QL,CK_CAD_LQ=3,CK_CAD_QQ=5,CK_CAD_PAIR_SIZE=9 };
+
+/* Radice nella fibra: atom è il confronto proprietario di questo
+ * taglio, quadratic distingue le due formule, branch moltiplica il
+ * radicale ed è 0 in assenza di radicale. rank conta i tagli minori. */
+typedef struct { int atom,quadratic,branch,rank; } CkCadCut;
+
+/* formula possiede lettura e nodi booleani. fiber è il corpo interno,
+ * slot ne riceve la verità. normalized conserva i confronti codificati;
+ * polynomials contiene i coefficienti, incluso il taglio t=0, e i
+ * blocchi triangolari. n è il numero di atomi, used quelli raccolti.
+ * cuts contiene le radici reali della fibra, first e last i limiti
+ * per ogni atomo, -1 in assenza di radici. sign e value sono vettori
+ * di segni. power è il MCD dei gradi nonnulli, high è il loro massimo. */
 typedef struct {
     CkSlContext formula;
     CkSlFormula *fiber,*slot;
+    CkLasPolynomial *normalized;
     CkCadPolynomial *polynomials;
-    int *rank;
+    CkCadCut *cuts;
+    int *first,*last;
     signed char *sign;
     unsigned char *value;
     size_t projected;
-    int n,used,power,universal;
+    int n,used,power,high,universal,pair_width,cut_count;
 } CkCadAffine;
 
-/* Separa i coefficienti nell'indeterminata esterna; un grado positivo
- * diverso dalla potenza comune rende inapplicabile questa regola. */
+/* Conserva il polinomio sorgente e calcola il MCD degli esponenti
+ * positivi in y, che dà la potenza candidata senza un dato del
+ * certificato. */
 static CkSlFormula *ck_cad_atom(CkCadAffine *c,const CkSlRaw *raw) {
-    CkLasPolynomial p={.degree=-1};
     CkLaWork *w=c->formula.work;
     int base=c->formula.radix,index=c->used++;
-    CkLasPolynomial *a=&c->polynomials[2*(size_t)index].value,*b=&c->polynomials[2*(size_t)index+1].value;
-    CkSlFormula *atom=NULL;
-    if (!ck_sl_difference(&c->formula,raw,&p) ||
-        !ck_las_poly_new(w,(CkLaDomain){'Q',0},base-1,a) ||
-        !ck_las_poly_new(w,(CkLaDomain){'Q',0},base-1,b)) goto done;
-    for (int i=0;i<=p.degree;i++) {
-        if (!ck_la_spend(w,1)) goto done;
-        if (ck_num_is_zero(p.coefficient[i].re)) continue;
-        int power=i/base;
-        if (power) {
-            if (c->power && power!=c->power) goto done;
-            c->power=power;
-            a->coefficient[i%base]=p.coefficient[i];
-        } else b->coefficient[i%base]=p.coefficient[i];
+    CkLasPolynomial *p=&c->normalized[index];
+    if (!ck_sl_difference(&c->formula,raw,p)) return NULL;
+    for (int i=base;i<=p->degree;i++) {
+        if (!ck_la_spend(w,1)) return NULL;
+        if (ck_num_is_zero(p->coefficient[i].re)) continue;
+        int exponent=i/base;
+        c->power=(int)ck_gcd(c->power,exponent);
+        if (exponent>c->high) c->high=exponent;
     }
-    ck_las_poly_trim(a);
-    ck_las_poly_trim(b);
-    atom=ck_sl_node(&c->formula,1,NULL,NULL,index,raw->mask);
-done:
-    ck_las_poly_free(&p);
-    return atom;
+    return ck_sl_node(&c->formula,1,NULL,NULL,index,raw->mask);
 }
 
 /* Ricostruisce i connettivi nello stesso ordine sintattico. Il lettore
@@ -94075,9 +94089,53 @@ static CkSlFormula *ck_cad_formula(CkCadAffine *c,const CkSlRaw *raw) {
     return a && (!raw->b || b)?ck_sl_node(&c->formula,raw->kind+1,a,b,0,0):NULL;
 }
 
-/* Indice del determinante relativo alla coppia ordinata i<j. */
+/* Indice iniziale del blocco relativo alla coppia i<j. */
 static size_t ck_cad_pair(const CkCadAffine *c,int i,int j) {
-    return 2*(size_t)c->n+(size_t)j*(size_t)(j-1)/2+(size_t)i;
+    return CK_CAD_COEFFS*(size_t)c->n+(size_t)c->pair_width*((size_t)j*(size_t)(j-1)/2+(size_t)i);
+}
+
+/* Ricava s ab - t de in Q[x]. I coefficienti degli scalari sono
+ * interi, e il segno viene scelto prima dell'eventuale sottrazione. */
+static int ck_cad_cross(CkLaWork *w,const CkLasPolynomial *a,const CkLasPolynomial *b,int s,
+                        const CkLasPolynomial *d,const CkLasPolynomial *e,int t,CkLasPolynomial *out) {
+    CkLasPolynomial ab={.degree=-1},de={.degree=-1},first={.degree=-1},second={.degree=-1};
+    int okay=ck_las_poly_product(w,a,b,&ab) && ck_las_poly_product(w,d,e,&de);
+    if (okay && s!=1) okay=ck_las_poly_scale(w,&ab,(CkLaScalar){ck_num_int(s),ck_num_int(0)},&first);
+    if (okay && t!=1) okay=ck_las_poly_scale(w,&de,(CkLaScalar){ck_num_int(t),ck_num_int(0)},&second);
+    if (okay) okay=ck_las_poly_add(w,s==1?&ab:&first,t==1?&de:&second,1,out);
+    ck_las_poly_free(&ab);ck_las_poly_free(&de);ck_las_poly_free(&first);ck_las_poly_free(&second);
+    return okay;
+}
+
+/* Estrae A,B,C dagli esponenti di y, verificando che nessuna cifra
+ * sopravvissuta sfugga al grado dichiarato dalla versione. */
+static int ck_cad_coefficients(CkCadAffine *c) {
+    CkLaWork *w=c->formula.work;
+    CkLaDomain domain={'Q',0};
+    int base=c->formula.radix,step=c->power?c->power:1;
+    if (!ck_las_poly_number(w,domain,ck_la_one(),&c->polynomials[CK_CAD_B].value)) return 0;
+    for (int i=1;i<c->n;i++) {
+        CkLasPolynomial *f=&c->normalized[i];
+        CkCadPolynomial *p=&c->polynomials[CK_CAD_COEFFS*(size_t)i];
+        int degree[3]={-1,-1,-1};
+        for (int j=0;j<=f->degree;j++) {
+            if (!ck_la_spend(w,1)) return 0;
+            if (ck_num_is_zero(f->coefficient[j].re)) continue;
+            int exponent=j/base,power=exponent/step,outer=j%base;
+            if (exponent%step || power>CK_CAD_A) return 0;
+            if (degree[power]<outer) degree[power]=outer;
+        }
+        for (int j=0;j<=CK_CAD_A;j++)
+            if (!ck_las_poly_new(w,domain,degree[j],&p[j].value)) return 0;
+        for (int j=f->degree;j>=0;j--) {
+            if (!ck_la_spend(w,1)) return 0;
+            if (!ck_num_is_zero(f->coefficient[j].re))
+                p[j/base/step].value.coefficient[j%base]=f->coefficient[j];
+        }
+        if (degree[CK_CAD_A]>=0 && !ck_cad_cross(w,&p[CK_CAD_B].value,&p[CK_CAD_B].value,1,
+            &p[CK_CAD_A].value,&p[CK_CAD_C].value,4,&p[CK_CAD_D].value)) return 0;
+    }
+    return 1;
 }
 
 /* Calcola il numero di zeri reali distinti di una catena di Sturm
@@ -94109,26 +94167,59 @@ done:
     return okay;
 }
 
+/* Ricostruisce i divari di quadrati necessari al confronto. Se manca
+ * il secondo radicale, la proiezione finisce al primo divario. */
+static int ck_cad_radical_projection(CkLaWork *w,CkCadPolynomial *out,
+    const CkLasPolynomial *d,const CkLasPolynomial *scale,
+    const CkLasPolynomial *e,const CkLasPolynomial *other_scale) {
+    CkLasPolynomial squares[6];
+    for (size_t i=0;i<sizeof squares/sizeof *squares;i++) squares[i]=(CkLasPolynomial){.degree=-1};
+    int okay=ck_las_poly_product(w,&out[0].value,&out[0].value,&squares[0]) &&
+        ck_las_poly_product(w,scale,scale,&squares[1]) &&
+        ck_las_poly_product(w,d,&squares[1],&squares[2]) &&
+        ck_las_poly_add(w,&squares[0],&squares[2],1,&out[1].value);
+    if (okay && e) {
+        okay=ck_las_poly_product(w,other_scale,other_scale,&squares[3]) &&
+            ck_las_poly_product(w,e,&squares[3],&squares[4]) &&
+            ck_las_poly_add(w,&squares[0],&squares[2],0,&squares[5]) &&
+            ck_las_poly_add(w,&squares[5],&squares[4],1,&out[2].value) &&
+            ck_cad_cross(w,&out[2].value,&out[2].value,1,&squares[0],&squares[2],4,&out[3].value);
+    }
+    for (size_t i=0;i<sizeof squares/sizeof *squares;i++) ck_las_poly_free(&squares[i]);
+    return okay;
+}
+
+/* Nel confronto misto il denominatore comune è 2 A B'. Il numeratore
+ * senza radicale è 2 A C'-B B', quello col radicale è ±B' sqrt(D). */
+static int ck_cad_mixed(CkLaWork *w,const CkCadPolynomial *q,const CkCadPolynomial *l,CkCadPolynomial *out) {
+    return ck_cad_cross(w,&q[CK_CAD_A].value,&l[CK_CAD_C].value,2,&q[CK_CAD_B].value,&l[CK_CAD_B].value,1,&out[0].value) &&
+        ck_cad_radical_projection(w,out,&q[CK_CAD_D].value,&l[CK_CAD_B].value,NULL,NULL);
+}
+
 /* Verifica tutti i polinomi di proiezione a partire dalla matrice
- * originale, inclusi i determinanti che possono essere nulli. */
+ * originale, inclusi i determinanti che possono essere nulli. I rami
+ * lineari restano disponibili quando si annulla un coefficiente A. */
 static int ck_cad_projection(CkCadAffine *c,const CkLasPolynomial *projection) {
     CkLaWork *w=c->formula.work;
-    CkLasPolynomial left={.degree=-1},right={.degree=-1};
-    int okay=0;
     for (int j=1;j<c->n;j++) for (int i=0;i<j;i++) {
-        size_t a=2*(size_t)i,b=2*(size_t)j;
-        if (!ck_las_poly_product(w,&c->polynomials[a].value,&c->polynomials[b+1].value,&left) ||
-            !ck_las_poly_product(w,&c->polynomials[b].value,&c->polynomials[a+1].value,&right) ||
-            !ck_las_poly_add(w,&left,&right,1,&c->polynomials[ck_cad_pair(c,i,j)].value)) goto done;
-        ck_las_poly_free(&left);
-        ck_las_poly_free(&right);
+        CkCadPolynomial *a=&c->polynomials[CK_CAD_COEFFS*(size_t)i],*b=&c->polynomials[CK_CAD_COEFFS*(size_t)j];
+        CkCadPolynomial *out=&c->polynomials[ck_cad_pair(c,i,j)];
+        int degree_a=a[CK_CAD_A].value.degree,degree_b=b[CK_CAD_A].value.degree;
+        int affine_a=degree_a!=0 && a[CK_CAD_B].value.degree>=0;
+        int affine_b=degree_b!=0 && b[CK_CAD_B].value.degree>=0;
+        if ((c->pair_width==1 || (affine_a && affine_b)) &&
+            !ck_cad_cross(w,&a[CK_CAD_B].value,&b[CK_CAD_C].value,1,&b[CK_CAD_B].value,&a[CK_CAD_C].value,1,&out[CK_CAD_LL].value)) return 0;
+        if (c->pair_width==1) continue;
+        if (degree_a>=0 && affine_b && !ck_cad_mixed(w,a,b,&out[CK_CAD_QL])) return 0;
+        if (degree_b>=0 && affine_a && !ck_cad_mixed(w,b,a,&out[CK_CAD_LQ])) return 0;
+        if (degree_a>=0 && degree_b>=0) {
+            CkCadPolynomial *qq=&out[CK_CAD_QQ];
+            if (!ck_cad_cross(w,&a[CK_CAD_A].value,&b[CK_CAD_B].value,1,&b[CK_CAD_A].value,&a[CK_CAD_B].value,1,&qq[0].value) ||
+                !ck_cad_radical_projection(w,qq,&a[CK_CAD_D].value,&b[CK_CAD_A].value,&b[CK_CAD_D].value,&a[CK_CAD_A].value)) return 0;
+        }
     }
-    for (size_t i=0;i<c->projected;i++) if (!ck_cad_cover(w,&c->polynomials[i],projection)) goto done;
-    okay=1;
-done:
-    ck_las_poly_free(&left);
-    ck_las_poly_free(&right);
-    return okay;
+    for (size_t i=0;i<c->projected;i++) if (!ck_cad_cover(w,&c->polynomials[i],projection)) return 0;
+    return 1;
 }
 
 /* Un isolatore certifica un punto solo se polinomio e conteggio lo
@@ -94165,31 +94256,82 @@ static int ck_cad_signs(CkCadAffine *c,CkNum sample,const CkCadSection *section)
     return ck_status==CK_ACCEPTED;
 }
 
-/* Calcola i ranghi contando i tagli strettamente inferiori, senza
- * ordinare valori approssimati. Ogni gruppo di coincidenti ha lo
- * stesso rango e non crea un settore interno aggiuntivo. */
+/* Somma due addendi di segno noto. Uguaglianza dei quadrati e segni
+ * opposti certificano la cancellazione esatta. */
+static int ck_cad_sum_sign(int a,int b,int squares) {
+    if (!a) return b;
+    if (!b || a==b) return a;
+    return squares>0?a:squares<0?b:0;
+}
+
+/* Ordine della coppia orientata i<j. Le radici del medesimo atomo
+ * sono già elencate in ordine crescente, anche per A negativo. */
+static int ck_cad_order(const CkCadAffine *c,int i,int j) {
+    const CkCadCut *a=&c->cuts[i],*b=&c->cuts[j];
+    if (a->atom==b->atom) return -1;
+    const signed char *s=&c->sign[CK_CAD_COEFFS*(size_t)a->atom],*t=&c->sign[CK_CAD_COEFFS*(size_t)b->atom];
+    const signed char *p=&c->sign[ck_cad_pair(c,a->atom,b->atom)];
+    if (a->quadratic && b->quadratic) {
+        int u=p[CK_CAD_QQ],v=a->branch*t[CK_CAD_A],w=-b->branch*s[CK_CAD_A];
+        int sum=ck_cad_sum_sign(u,v,p[CK_CAD_QQ+1]);
+        int gap=ck_cad_sum_sign(p[CK_CAD_QQ+2],u*v,p[CK_CAD_QQ+3]);
+        return ck_cad_sum_sign(sum,w,gap)*s[CK_CAD_A]*t[CK_CAD_A];
+    }
+    if (b->quadratic)
+        return -ck_cad_sum_sign(p[CK_CAD_LQ],b->branch*s[CK_CAD_B],p[CK_CAD_LQ+1])*t[CK_CAD_A]*s[CK_CAD_B];
+    if (a->quadratic)
+        return ck_cad_sum_sign(p[CK_CAD_QL],a->branch*t[CK_CAD_B],p[CK_CAD_QL+1])*s[CK_CAD_A]*t[CK_CAD_B];
+    return p[CK_CAD_LL]*s[CK_CAD_B]*t[CK_CAD_B];
+}
+
+/* Costruisce i tagli realmente presenti da grado e discriminante.
+ * Poi assegna i ranghi contando i tagli strettamente inferiori. Non
+ * ci sono settori intermedi fra radici con lo stesso rango. */
 static int ck_cad_ranks(CkCadAffine *c) {
-    memset(c->rank,0,(size_t)c->n*sizeof *c->rank);
-    for (int j=1;j<c->n;j++) for (int i=0;i<j;i++) {
+    c->cut_count=0;
+    for (int i=0;i<c->n;i++) {
         if (!ck_la_spend(c->formula.work,1)) return 0;
-        int order=c->sign[ck_cad_pair(c,i,j)]*c->sign[2*(size_t)i]*c->sign[2*(size_t)j];
-        if (order>0) c->rank[i]++;
-        if (order<0) c->rank[j]++;
+        const signed char *s=&c->sign[CK_CAD_COEFFS*(size_t)i];
+        int q=s[CK_CAD_A],d=s[CK_CAD_D];
+        c->first[i]=c->last[i]=-1;
+        if ((q && d<0) || (!q && !s[CK_CAD_B])) continue;
+        c->first[i]=c->cut_count;
+        if (q && d>0) {
+            c->cuts[c->cut_count++]=(CkCadCut){i,1,-q,0};
+            c->cuts[c->cut_count++]=(CkCadCut){i,1,q,0};
+        } else c->cuts[c->cut_count++]=(CkCadCut){i,q!=0,0,0};
+        c->last[i]=c->cut_count-1;
+    }
+    for (int j=1;j<c->cut_count;j++) for (int i=0;i<j;i++) {
+        if (!ck_la_spend(c->formula.work,1)) return 0;
+        int order=ck_cad_order(c,i,j);
+        if (order>0) c->cuts[i].rank++;
+        if (order<0) c->cuts[j].rank++;
     }
     return 1;
 }
 
+/* Posizione di un settore o sezione rispetto al rango della radice. */
+static int ck_cad_side(const CkCadAffine *c,int root,int rank,int after) {
+    int bound=c->cuts[root].rank;
+    if (rank<bound) return -1;
+    return rank>bound || after?1:0;
+}
+
 /* Valuta un punto o il settore che lo segue; rank<0 indica la coda
- * inferiore. Un coefficiente nullo usa l'intercetta su tutta la fibra. */
+ * inferiore. Le quadratiche con discriminante negativo hanno segno
+ * di A; a radice doppia quel segno vale su ambo i lati. */
 static int ck_cad_row(CkCadAffine *c,int rank,int after) {
     for (int i=0;i<c->n;i++) {
         if (!ck_la_spend(c->formula.work,1)) return 0;
-        int a=c->sign[2*(size_t)i],b=c->sign[2*(size_t)i+1];
+        const signed char *s=&c->sign[CK_CAD_COEFFS*(size_t)i];
+        int low=c->first[i],high=c->last[i],a=s[CK_CAD_A],value=s[CK_CAD_C];
         if (a) {
-            int side=rank>c->rank[i] || (after && rank==c->rank[i])?1:rank==c->rank[i]?0:-1;
-            b=a*side;
-        }
-        c->value[i]=(unsigned char)(b+1);
+            if (low<0) value=a;
+            else if (low==high) value=ck_cad_side(c,low,rank,after)?a:0;
+            else value=a*ck_cad_side(c,low,rank,after)*ck_cad_side(c,high,rank,after);
+        } else if (low>=0) value=s[CK_CAD_B]*ck_cad_side(c,low,rank,after);
+        c->value[i]=(unsigned char)(value+1);
     }
     return ck_sl_truth(&c->formula,c->fiber,c->value);
 }
@@ -94198,15 +94340,16 @@ static int ck_cad_row(CkCadAffine *c,int rank,int after) {
  * esterna riceve il risultato di quest'unico quantificatore. */
 static int ck_cad_cell(CkCadAffine *c,CkSlFormula *outer,int *truth) {
     if (!ck_cad_ranks(c)) return 0;
-    int first=c->power && c->power%2==0?c->rank[0]:-1;
+    int first=c->power && c->power%2==0?c->cuts[0].rank:-1;
     int result=first<0?ck_cad_row(c,-1,0):c->universal;
-    for (int i=0;i<c->n && result==c->universal;i++) {
-        if (!c->sign[2*(size_t)i] || c->rank[i]<first) continue;
-        result=ck_cad_row(c,c->rank[i],0);
-        if (result==c->universal) result=ck_cad_row(c,c->rank[i],1);
+    for (int i=0;i<c->cut_count && result==c->universal;i++) {
+        int rank=c->cuts[i].rank;
+        if (rank<first) continue;
+        result=ck_cad_row(c,rank,0);
+        if (result==c->universal) result=ck_cad_row(c,rank,1);
     }
     c->slot->mask=result;
-    for (int i=0;i<c->n;i++) c->value[i]=(unsigned char)(c->sign[2*(size_t)i+1]+1);
+    for (int i=0;i<c->n;i++) c->value[i]=(unsigned char)(c->sign[CK_CAD_COEFFS*(size_t)i+CK_CAD_C]+1);
     *truth=ck_sl_truth(&c->formula,outer,c->value);
     return ck_status==CK_ACCEPTED;
 }
@@ -94223,10 +94366,10 @@ static CkAnswer ck_affine_power_cad(const char **text,const char **why,long long
     char *source=NULL;
     CkCadSection *sections=NULL;
     int verified=0,total;
-    long long radix,count;
+    long long radix,count,version;
     const char *result=NULL;
     if (!ck_word("certificate") || !ck_word("affine-power-cad") || !ck_tr_line() ||
-        !ck_word("version") || !ck_word("1") || !ck_tr_line()) goto done;
+        !ck_word("version") || !ck_tr_ll(&version,1,2) || !ck_tr_line()) goto done;
     source=ck_la_source_text(&work);
     if (!source) goto done;
     size_t bytes=strlen(source)+1;
@@ -94247,20 +94390,25 @@ static CkAnswer ck_affine_power_cad(const char **text,const char **why,long long
     c.formula.weights[1]=(int)radix;
     size_t n=1;
     for (CkSlRaw *f=reader.nodes;f;f=f->next) if (!f->kind) n++;
-    if (n>INT_MAX || n>SIZE_MAX/(n+3)) goto done;
+    if (n>(INT_MAX-1)/2 || n>(SIZE_MAX/CK_CAD_PAIR_SIZE)/(n+CK_CAD_COEFFS)) goto done;
     c.n=(int)n;
-    c.projected=2*n+n*(n-1)/2;
+    c.normalized=ck_la_alloc(&work,n,sizeof *c.normalized);
+    if (!c.normalized) goto done;
+    for (size_t i=0;i<n;i++) c.normalized[i]=(CkLasPolynomial){.degree=-1,.domain={'Q',0}};
+    c.used=1;
+    CkSlFormula *outer=ck_cad_formula(&c,statement->a);
+    if (!outer || !c.slot || c.used!=c.n || (c.power && c.high/c.power>version)) goto done;
+    c.pair_width=version==1?1:CK_CAD_PAIR_SIZE;
+    c.projected=CK_CAD_COEFFS*n+(size_t)c.pair_width*n*(n-1)/2;
     c.polynomials=ck_la_alloc(&work,c.projected,sizeof *c.polynomials);
     if (!c.polynomials) goto done;
     for (size_t i=0;i<c.projected;i++) c.polynomials[i]=(CkCadPolynomial){.value={.degree=-1,.domain={'Q',0}}};
     c.sign=ck_la_alloc(&work,c.projected,sizeof *c.sign);
-    c.rank=ck_la_alloc(&work,n,sizeof *c.rank);
     c.value=ck_la_alloc(&work,n,sizeof *c.value);
-    if (!c.sign || !c.rank || !c.value ||
-        !ck_las_poly_number(&work,(CkLaDomain){'Q',0},ck_la_one(),&c.polynomials[0].value)) goto done;
-    c.used=1;
-    CkSlFormula *outer=ck_cad_formula(&c,statement->a);
-    if (!outer || !c.slot || c.used!=c.n ||
+    c.cuts=ck_la_alloc(&work,2*n,sizeof *c.cuts);
+    c.first=ck_la_alloc(&work,n,sizeof *c.first);
+    c.last=ck_la_alloc(&work,n,sizeof *c.last);
+    if (!c.sign || !c.value || !c.cuts || !c.first || !c.last || !ck_cad_coefficients(&c) ||
         !ck_las_poly_read(&work,(CkLaDomain){'Q',0},"projection",&projection) ||
         !ck_las_sturm(&work,&projection,&partition) || partition.p[partition.count-1].degree!=0 ||
         !ck_cad_root_total(&work,&partition,&total) || !ck_word("roots") ||
@@ -94306,7 +94454,11 @@ done:
     }
     free(c.polynomials);
     free(c.sign);
-    free(c.rank);
+    if (c.normalized) for (int i=0;i<c.n;i++) ck_las_poly_free(&c.normalized[i]);
+    free(c.normalized);
+    free(c.cuts);
+    free(c.first);
+    free(c.last);
     free(c.value);
     free(sections);
     free(source);
