@@ -1307,7 +1307,15 @@ through both monotone inverse branches (`\arcsin` or `\arccos`). When both
 bases apply, the lower polynomial degree is preferred, with sine breaking
 ties; tangent conditions use `\arctan` with period `\pi` and exclude all
 poles. These results carry an independently checked `trig-preimage`
-certificate (section 12k of `checker.c`). Thus:
+certificate (section 12k of `checker.c`). For a single comparison over all
+reals using a tangent of phase `ax+b\pi`, rational `a\ne0,b`, and rational
+finite endpoints in the tangent sign table, the engine can emit
+`trig-preimage-source` version 1. Its checker rereads the full source,
+verifies the table and reconstructs the complete displayed intervals or
+points. The displayed `k` (or `j` when the unknown is `k`) ranges over Z.
+`checker --expect SOURCE RESULT FILE` binds the exact source and displayed
+answer for this format. The original `trig-preimage` format remains readable
+with its theorem over the recorded expression and table.
 
 - `\{x \in \mathbb{R} \mid \cos^{2} x > \sin^{3} x\}` is solved as
   `-\arcsin\left(r_{2}\right) + \pi + 2k\pi < x < \arcsin\left(r_{2}\right) + 2\pi + 2k\pi`
@@ -1476,9 +1484,9 @@ pole retains its original open or closed ends as a conjunction with the
 whole family. The independent `trig-preimage` certificate checks the
 original comparison in the certificate's expression notation and the
 entire angular table. It charges work for the substitution, the pieces
-and each table row. As with other versions of this certificate, the
-original LaTeX source and the rendered answer are outside its
-`--expect` interface.
+and each table row. `checker --expect` currently covers the affine
+`trig-preimage-source` format described above. Reciprocal and bounded-window
+certificates retain their theorem over the recorded expression and table.
 
 **Several angles.** With more than one letter inside the trigonometric
 functions (`\sin(a + b)`, the laws of spherical trigonometry, the courses of a

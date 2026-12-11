@@ -43622,6 +43622,40 @@ static int test_trigonometric_preimage_domain(void) {
     return passed && check_result(total == 6, "all six preimage domain requests were exercised") ? 0 : 1;
 }
 
+/* Il teorema esposto deriva dalla richiesta intera. Il controllo finale
+ * distingue una negazione che contiene i poli da un confronto atomico. */
+static int test_affine_tangent_preimage_binding(void) {
+    char *data=read_domain_file("affine_tangent_preimage_binding");
+    if (!data) return 1;
+    engine_init();
+    const char *position=data,*item,*end;
+    int total=0,passed=1;
+    while (next_item(&position,&item,&end)) {
+        Item input;
+        char source[1024];
+        if (read_item(item,end,&input) || strlen(input.formula)>=sizeof source) {passed=0;break;}
+        memcpy(source,input.formula,strlen(input.formula)+1);
+        Verdict v=prove_item(item,end);
+        const char *at=v.certificate,*why=NULL;
+        int okay=v.outcome==SOLVED && v.detail && at && checker_answer(at)==CK_ACCEPTED;
+        if (okay && total<5) {
+            CkExpected expectation={source,v.detail};
+            okay=!strncmp(at,"certificate trig-preimage-source\n",33) &&
+                ck_check_request(&at,&why,0,&expectation)==CK_ACCEPTED && !*at;
+            at=v.certificate;expectation.result="0 = 1";
+            okay=okay && ck_check_request(&at,&why,0,&expectation)==CK_REJECTED;
+        } else if (okay && total==5) {
+            /* Il polo x=pi/2 appartiene all'intervallo che parte da
+             * atan(2)-pi con indice 1. La tangente atomica lo esclude. */
+            okay=strstr(v.detail,"\\arctan 2 - \\pi")!=NULL;
+        }
+        if (!okay) fprintf(stderr,"Affine tangent preimage %d did not verify: %s\n",total+1,why?why:"");
+        passed &= okay;
+        total++;
+    }
+    free(data);return !(passed && total==6 && !unjustified_steps);
+}
+
 /* 18p-32: finestre razionali esplicite delle tre inverse, con estremi
  * chiusi e aperti e con un logaritmo il cui dominio esclude zero. */
 static int test_trigonometric_rational_windows(void) {
@@ -57432,6 +57466,51 @@ static int test_trig_preimage_partial_domain_certificates(void) {
     #undef PREIMAGE_HEAD
     #undef UNIT_TABLE
     return passed ? 0 : 1;
+}
+
+/* Certificati scritti a mano per la stessa soglia. Il quoziente
+ * cancellabile aggiunge il foro tan(x)=3 pur avendo lo stesso segno
+ * di tan(x)-2 altrove; né il foro né il polo possono essere inclusi. */
+static int test_affine_tangent_preimage_certificates(void) {
+#define TP_HEAD "certificate trig-preimage\nvariable x\nparameter v\nbasis tan\nargument x\nstatement "
+#define TP_VALUE "(/ (sin x) (cos x))"
+#define TP_TABLE "inverse 0 0\nperiod 1\npieces 1\npiece 2 2 1 0\nfactor (+ v -2)\ninterval 0 false\npoint 2 false\ninterval 4 true\nend\n"
+    const char *family="trig-preimage-source";
+    const char *source="\\{x\\in\\mathbb{R}\\mid \\tan(x)>2\\}";
+    const char *answer="\\arctan\\left(2\\right) + k\\pi < x < \\frac{\\pi}{2} + k\\pi";
+    const char *pole="\\arctan\\left(2\\right) + k\\pi < x \\le \\frac{\\pi}{2} + k\\pi";
+    const char *negated="\\{x\\in\\mathbb{R}\\mid \\neg(\\tan(x)\\le2)\\}";
+    const char *rationals="\\{x\\in\\mathbb{Q}\\mid \\tan(x)>2\\}";
+    const char *cancelled="\\{x\\in\\mathbb{R}\\mid \\frac{(\\tan(x)-2)(\\tan(x)-3)}{\\tan(x)-3}>0\\}";
+    const char *holed="\\arctan\\left(2\\right) + k\\pi < x < \\arctan\\left(3\\right) + k\\pi \\lor "
+        "\\arctan\\left(3\\right) + k\\pi < x < \\frac{\\pi}{2} + k\\pi";
+    const char *body="preimage\n" TP_HEAD "(< 2 " TP_VALUE ")\n" TP_TABLE;
+    const char *cancelled_body="preimage\n" TP_HEAD "(< 0 (/ (* (- " TP_VALUE " 2) (- " TP_VALUE " 3)) (- " TP_VALUE " 3)))\n"
+        "inverse 0 0\nperiod 1\npieces 2\npiece 2 2 1 0\npiece 4 4 1 0\nfactor (+ v -2)\nfactor (+ v -3)\n"
+        "interval 0 false\npoint 2 false\ninterval (/ 5 2) true\npoint 3 false\ninterval 4 true\nend\n";
+    const char *legacy=body+strlen("preimage\n"),*why=NULL;
+    const char *at=legacy;
+    CkExpected expected={source,answer},other={negated,answer},wrong={source,pole},hidden={cancelled,holed};
+    int passed=ck_check(&at,&why,0)==CK_ACCEPTED;
+    at=legacy;passed &= ck_check_request(&at,&why,0,&expected)==CK_UNSUPPORTED;
+    passed &= source_answer_fixture(family,source,body,answer,&expected,0)==CK_ACCEPTED;
+    passed &= source_answer_fixture(family,source,body,answer,&expected,1)==CK_UNSUPPORTED;
+    passed &= source_answer_fixture(family,source,body,answer,&other,0)==CK_REJECTED;
+    passed &= source_answer_fixture(family,source,body,answer,&wrong,0)==CK_REJECTED;
+    passed &= source_answer_fixture(family,source,body,pole,&wrong,0)==CK_REJECTED;
+    passed &= source_answer_fixture(family,negated,body,answer,&other,0)==CK_REJECTED;
+    passed &= source_answer_fixture(family,rationals,body,answer,NULL,0)==CK_REJECTED;
+    passed &= source_answer_fixture(family,cancelled,cancelled_body,holed,&hidden,0)==CK_ACCEPTED;
+    passed &= source_answer_fixture(family,cancelled,cancelled_body,answer,NULL,0)==CK_REJECTED;
+    passed &= source_answer_fixture(family,cancelled,body,answer,NULL,0)==CK_REJECTED;
+    char altered[1024];
+    passed &= transcendental_replaced(altered,sizeof altered,body,"period 1","period 2") &&
+        source_answer_fixture(family,source,altered,answer,&expected,0)==CK_REJECTED;
+    if (!passed) fprintf(stderr,"Affine tangent preimage certificate accepted a changed source, pole, hole or period, or failed a control\n");
+#undef TP_HEAD
+#undef TP_VALUE
+#undef TP_TABLE
+    return !passed;
 }
 
 /* Il certificato della fase reciproca è completo solo quando conserva
@@ -232415,6 +232494,7 @@ static const Test tests[] = {
     {"checker/test_spine_certificates", CHECKER_ONLY, IN_CHECKER(test_spine_certificates)},
     {"checker/test_transcendental_certificates", CHECKER_ONLY, IN_CHECKER(test_transcendental_certificates)},
     {"checker/test_trig_preimage_partial_domain_certificates", CHECKER_ONLY, IN_CHECKER(test_trig_preimage_partial_domain_certificates)},
+    {"checker/test_affine_tangent_preimage_certificates", CHECKER_ONLY, IN_CHECKER(test_affine_tangent_preimage_certificates)},
     {"checker/test_trig_phase_identity_certificates", CHECKER_ONLY, IN_CHECKER(test_trig_phase_identity_certificates)},
     {"checker/test_reciprocal_preimage_certificates", CHECKER_ONLY, IN_CHECKER(test_reciprocal_preimage_certificates)},
     {"checker/test_periodic_partition_certificates", CHECKER_ONLY, IN_CHECKER(test_periodic_partition_certificates)},
@@ -233155,6 +233235,7 @@ static const Test tests[] = {
     {"tensor_calculus/test_tensor_source_binding", WITH_ENGINE, IN_ENGINE(test_tensor_source_binding)},
     {"trigonometry/test_power_preimages", WITH_ENGINE, IN_ENGINE(test_power_preimages)},
     {"trigonometry/test_direct_trigonometric_preimages", WITH_ENGINE, IN_ENGINE(test_direct_trigonometric_preimages)},
+    {"trigonometry/test_affine_tangent_preimage_binding", WITH_ENGINE, IN_ENGINE(test_affine_tangent_preimage_binding)},
     {"trigonometry/test_trigonometric_preimage_domain", WITH_ENGINE, IN_ENGINE(test_trigonometric_preimage_domain)},
     {"trigonometry/test_reciprocal_trigonometric_preimages", WITH_ENGINE, IN_ENGINE(test_reciprocal_trigonometric_preimages)},
     {"trigonometry/test_periodic_analytic_windows", WITH_ENGINE, IN_ENGINE(test_periodic_analytic_windows)},

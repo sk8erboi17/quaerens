@@ -69282,6 +69282,29 @@ static void direct_trig_certificate(const Formula *source, const Formula *reduce
     cert_real = cert_signs = 0;
 }
 
+/* 18p-30a. L'involucro lega il confronto LaTeX e la risposta già scritta. Se il
+ * verificatore non copre la sintassi o gli estremi, resta il certificato
+ * della tabella con il suo teorema interno, già verificato dal chiamante. */
+static void direct_trig_bind_source(const char *source, const char *answer) {
+    size_t old_length=certificate_length;
+    char *inner=malloc(old_length+1);
+    if (!inner) return;
+    memcpy(inner,certificate_text,old_length+1);
+    certificate_length=certificate_broken=0;
+    cert_add("certificate trig-preimage-source\nversion 1\nsource %zu ",strlen(source));
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",(unsigned)*p);
+    cert_add("\npreimage\n%sanswer %zu ",inner,strlen(answer));
+    for (const unsigned char *p=(const unsigned char *)answer;*p;p++) cert_add("%02x",(unsigned)*p);
+    cert_add("\nend\n");
+    CkExpected expectation={source,answer};
+    const char *at=certificate_text,*why=NULL;
+    if (certificate_broken || ck_check_request(&at,&why,checker_steps(),&expectation)!=CK_ACCEPTED || *at) {
+        memcpy(certificate_text,inner,old_length+1);
+        certificate_length=old_length;certificate_broken=0;
+    }
+    free(inner);
+}
+
 /* 18p-31. Riconosce una fase con inverse esplicite, e ne registra le
  * costanti esatte. Il reciproco c/(ax+b), con a,c non nulli, dà due
  * biiezioni: sulle due semirette separate dal polo l'immagine di u è
@@ -69561,7 +69584,7 @@ static void direct_power_plot(const Formula *condition,const DirectTrig *d,const
  * controimmagine; il reciproco è lasciato ai tratti finiti quando la
  * finestra non incontra neppure in chiusura il polo. Ritorna 1 soltanto
  * con una soluzione ricontrollata dal certificato. */
-static int direct_trig_solutions(const Formula *q, const Formula *window, Verdict *verdict) {
+static int direct_trig_solutions(const Formula *q, const Formula *window, const char *source, Verdict *verdict) {
     if (q->kind != F_SOLVE || !q->numbers.reals || q->numbers.integers || q->numbers.bounded || q->numbers.holes) return 0;
     int parameter = q->variable == 'v' ? 'w' : 'v';
     DirectTrig form[3] = {{.variable = q->variable, .parameter = parameter}, {.variable = q->variable, .parameter = parameter, .cosine = 1},
@@ -69641,6 +69664,8 @@ static int direct_trig_solutions(const Formula *q, const Formula *window, Verdic
         if ((used && !written) ||
             (d->inner == DIRECT_RECIPROCAL && !direct_reciprocal_reread(q->a, written, d))) { proof_reset(); return 0; }
     }
+    if (source && !d->inner && d->cosine==2 && q->a->kind<=F_LESS_EQ && !solution_note[0])
+        direct_trig_bind_source(source,solution_text);
     for (int i = 0; !d->inner && i < used; i++) for (int side = 0; side < 2; side++) {
         DirectAngle a = side ? arcs[i].high : arcs[i].low;
         if (!a.coefficient) continue;
@@ -69745,7 +69770,7 @@ static int direct_trig_window_solutions(const Formula *q,Verdict *verdict) {
     if (!direct_window_text(guard,window,sizeof window)) return 0;
     Formula unbounded=*q; unbounded.a=core; unbounded.interval=NULL;
     Verdict inner={.outcome=UNSUPPORTED}; int wanted=figures_wanted; figures_wanted=0;
-    int solved=direct_trig_solutions(&unbounded,guard,&inner); figures_wanted=wanted;
+    int solved=direct_trig_solutions(&unbounded,guard,NULL,&inner); figures_wanted=wanted;
     if (!solved || inner.outcome!=SOLVED || !inner.certificate || !inner.detail) return 0;
     size_t bytes=strlen(inner.certificate)+1;
     char *source=malloc(bytes);
@@ -103982,7 +104007,7 @@ static Verdict decide_quantified(const char *formula, int *rational_solution) {
                 logical_elimination(thesis, normal_thesis, &verdict, failed_checks, 0);
                 return verdict;
             }
-            if (direct_trig_window_solutions(thesis, &verdict) || direct_trig_solutions(thesis, NULL, &verdict)) return verdict;
+            if (direct_trig_window_solutions(thesis, &verdict) || direct_trig_solutions(thesis, NULL, formula, &verdict)) return verdict;
             decide_by_signs(thesis, &verdict);
             if ((verdict.outcome == UNSUPPORTED || verdict.outcome == NOT_PROVED) &&
                 failed_checks == unjustified_steps && prove_trig_phase_identity(formula, thesis, &verdict)) return verdict;

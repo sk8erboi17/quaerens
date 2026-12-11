@@ -70,6 +70,9 @@
  * dell'albero nel certificato. Per la fase reciproca conserva i due rami
  * e il punto di non esistenza. trig-window interseca questo insieme
  * con la finestra razionale dell'albero originale.
+ * trig-preimage-source (12k-1) dimostra la stessa equivalenza per la
+ * richiesta LaTeX su R e la risposta scritta, con una tangente di fase
+ * affine e bordi razionali nella tabella. L'indice implicito varia in Z.
  * periodic-partition (205d) rilegge l'originale LaTeX su R e verifica
  * che la risposta scritta sia l'unione di tutte le traslazioni intere
  * di una partizione compatta completa, con un periodo comune provato.
@@ -9817,7 +9820,16 @@ static int ck_tp_argument(const CkNode *argument, int variable, int *kind, int *
            (!transformed || ck_num_is_zero(pi));
 }
 
-static void ck_check_trig_preimage(const CkNode *expected,int expected_variable) {
+/* Risultato del controllo interno. Gli alberi sono prestati dall'arena
+ * del certificato. Le righe verificate restano nella tabella del 12e. */
+typedef struct {
+    const CkNode *statement, *argument; /* Confronto originale e fase comune. */
+    int variable, basis, inverse;       /* Lettera reale e codici del 12k. */
+} CkTpChecked;
+
+/* Ricontrolla tutta la controimmagine. Una finestra può esigere il suo
+ * corpo esatto. Il chiamante usa checked soltanto dopo CK_ACCEPTED. */
+static void ck_check_trig_preimage(const CkNode *expected, int expected_variable, CkTpChecked *checked) {
     ck_next_line();
     if (!ck_word("variable")) { ck_reject("missing trigonometric variable"); return; }
     int variable = ck_tp_letter();
@@ -9883,6 +9895,7 @@ static void ck_check_trig_preimage(const CkNode *expected,int expected_variable)
         int covered = current < count && first[current] <= row;
         if (covered != ck_rows[row].claimed) ck_reject("the inverse pieces do not cover exactly the true rows");
     }
+    if (ck_status == CK_ACCEPTED && checked) *checked = (CkTpChecked){statement, argument, variable, cosine, inverse};
 }
 
 /* Una restrizione non crea nuovi estremi approssimati: il risultato e'
@@ -9929,7 +9942,7 @@ static void ck_check_trig_window(void) {
     }
     ck_next_line(); if (!ck_word("preimage")) { ck_reject("missing preimage proof"); return; }
     ck_next_line(); if (!ck_word("certificate") || !ck_word("trig-preimage")) { ck_reject("a window must contain a complete trig-preimage certificate"); return; }
-    ck_check_trig_preimage(core,variable);
+    ck_check_trig_preimage(core,variable,NULL);
     ck_next_line(); if (!ck_word("end")) ck_reject("missing trigonometric window certificate end");
 }
 
@@ -35467,7 +35480,7 @@ static void ck_read_certificate(CkCertificate *cert) {
     }
     if (ck_word("trig-preimage")) {
         cert->checked = 1;
-        ck_check_trig_preimage(NULL,0);
+        ck_check_trig_preimage(NULL,0,NULL);
         return;
     }
     if (ck_word("half-angle")) {
@@ -114625,6 +114638,165 @@ done:
     CkAnswer result=ck_status;ck_finish();return result;
 }
 
+/* 12k-1. CONTROIMMAGINI CON SORGENTE E RISPOSTA
+ *
+ * Per tan(a*x+b*pi), a non nullo, gli intervalli di monotonia aperti
+ * danno tutte e sole le soluzioni x=(atan(t)-b*pi+k*pi)/a, con t
+ * nelle righe vere e k intero. I limiti t=±infinito corrispondono
+ * ai poli e restano aperti. Se a<0 si scambiano gli estremi; il
+ * segno del periodo si assorbe nel cambio k -> -k. Una riga di punto
+ * produce un estremo chiuso o una famiglia di punti isolati. */
+
+/* Uniforma soltanto la tangente: il quoziente ha il suo stesso valore
+ * e il suo stesso dominio. Gli altri nodi mantengono gli operandi. */
+static const CkNode *ck_tp_tangent_tree(CkLaWork *work, const CkNode *n) {
+    if (!n || !ck_la_spend(work,1)) return n;
+    const CkNode *a=ck_tp_tangent_tree(work,n->a);
+    if (n->kind==CK_TAN) return ck_pair(CK_DIV,ck_pair(CK_SIN,a,NULL),ck_pair(CK_COS,a,NULL));
+    const CkNode *b=ck_tp_tangent_tree(work,n->b), *c=ck_tp_tangent_tree(work,n->c);
+    if (a==n->a && b==n->b && c==n->c) return n;
+    CkNode *copy=ck_node(n->kind);
+    *copy=*n;copy->a=a;copy->b=b;copy->c=c;
+    return copy;
+}
+
+/* Legge l'intera richiesta su R. La relazione, gli operandi e la lettera
+ * libera devono coincidere col confronto della controimmagine verificata. */
+static int ck_tp_expected_source(CkLaWork *work, const char *source, const CkTpChecked *checked) {
+    const CkNode *side[2];int variable,relation;
+    static const CkKind kind[] = {CK_EQ,CK_NEQ,CK_LESS,CK_LESS_EQ};
+    if (!ck_pp_source(work,source,&variable,side,&relation) || variable!=checked->variable ||
+        kind[relation]!=checked->statement->kind) return 0;
+    const CkNode *left=ck_tp_tangent_tree(work,side[0]), *right=ck_tp_tangent_tree(work,side[1]);
+    const CkNode *a=ck_tp_tangent_tree(work,checked->statement->a), *b=ck_tp_tangent_tree(work,checked->statement->b);
+    return ck_sc_same_source(left,a,work) && ck_sc_same_source(right,b,work);
+}
+
+/* Estrae un razionale ridotto che entra nel formato degli estremi scritti. */
+static int ck_tp_display_rat(CkNum number, CkApRat *out) {
+    __int128 n,d;
+    if (!ck_num_small_parts(number,&n,&d) || n < -LLONG_MAX || n > LLONG_MAX || d < 1 || d > LLONG_MAX) {
+        ck_unsupported("a trigonometric preimage coefficient exceeds the written format");return 0;
+    }
+    *out=(CkApRat){(long long)n,(long long)d};return 1;
+}
+
+/* Scrive un multiplo positivo di pi o di k*pi con numeratore
+ * e denominatore ridotti. Il chiamante ha già scritto il segno. */
+static int ck_tp_pi_text(char *out, size_t size, CkApRat q, int index) {
+    char unit[8];
+    if (index) snprintf(unit,sizeof unit,"%c\\pi",index);
+    else memcpy(unit,"\\pi",4);
+    if (q.d==1) return q.n==1?ck_ap_append(out,size,"%s",unit):ck_ap_append(out,size,"%lld%s",q.n,unit);
+    if (q.n==1) return ck_ap_append(out,size,"\\frac{%s}{%lld}",unit,q.d);
+    return index?ck_ap_append(out,size,"\\frac{%lld%s}{%lld}",q.n,unit,q.d):
+        ck_ap_append(out,size,"\\frac{%lld}{%lld}%s",q.n,q.d,unit);
+}
+
+/* Un estremo finito è atan di un punto razionale della tabella.
+ * I tre valori esatti 0, ±1 sono multipli razionali di pi; anche
+ * i due limiti ±infinito hanno angolo esatto ±pi/2. */
+static int ck_tp_expected_endpoint(int row, CkNum reciprocal, CkNum shift, int index, char *out, size_t size) {
+    CkNum turns=ck_num_int(0);
+    int atan_term=0;
+    if (row<0 || row==ck_row_count) turns=ck_num_make(row<0?-1:1,2);
+    else {
+        const CkRow *point=&ck_rows[row];
+        if (point->kind!=CK_POINT) { ck_unsupported("the written preimage endpoint is not rational"); return 0; }
+        CkApRat q;
+        if (!ck_tp_display_rat(point->value,&q)) return 0;
+        if (!q.n || q.n==q.d || q.n==-q.d) turns=ck_num_make((q.n>0)-(q.n<0),4);
+        else {
+            CkApRat coefficient;
+            char rational[96];
+            if (!ck_tp_display_rat(reciprocal,&coefficient)) return 0;
+            if (coefficient.n<0 && !ck_ap_append(out,size,"-")) return 0;
+            if (coefficient.n<0) coefficient.n=-coefficient.n;
+            if (coefficient.n!=coefficient.d) {
+                ck_ap_label(coefficient,rational,sizeof rational);
+                if (!ck_ap_append(out,size,"%s",rational)) return 0;
+            }
+            ck_ap_label(q,rational,sizeof rational);
+            if (!ck_ap_append(out,size,"\\arctan\\left(%s\\right)",rational)) return 0;
+            atan_term=1;
+        }
+    }
+    CkNum offset=ck_num_mul(ck_num_add(turns,ck_num_neg(shift)),reciprocal);
+    CkApRat q,period;
+    if (!ck_tp_display_rat(offset,&q) || !ck_tp_display_rat(reciprocal,&period)) return 0;
+    if (q.n) {
+        if (!ck_ap_append(out,size,"%s",atan_term?(q.n<0?" - ":" + "):(q.n<0?"-":""))) return 0;
+        if (q.n<0) q.n=-q.n;
+        if (!ck_tp_pi_text(out,size,q,0)) return 0;
+    }
+    if (period.n<0) period.n=-period.n;
+    return ((!q.n && !atan_term) || ck_ap_append(out,size," + ")) && ck_tp_pi_text(out,size,period,index);
+}
+
+/* Ricostruisce le componenti massimali delle righe vere, senza fidarsi
+ * della loro suddivisione in pezzi. L'indice implicito varia in Z. */
+static int ck_tp_expected_answer(CkLaWork *work, const char *answer, const CkTpChecked *checked) {
+    CkNum slope,constant,shift;
+    if (checked->basis!=2 || checked->inverse ||
+        !ck_tp_affine(checked->argument,checked->variable,&slope,&constant,&shift) || !ck_num_is_zero(constant)) {
+        ck_unsupported("source-bound preimages require a tangent of an affine phase in x and pi"); return 0;
+    }
+    CkNum reciprocal=ck_num_inv(slope);
+    int reverse=ck_num_sign(slope)<0, index=checked->variable=='k'?'j':'k';
+    size_t size=strlen(answer)+1;
+    char *written=ck_la_alloc(work,size,1);
+    if (!written) return 0;
+    written[0]=0;
+    int okay=1;
+    for (int first=0; first<ck_row_count && okay;) {
+        if (!ck_la_spend(work,1)) {okay=0;break;}
+        if (!ck_rows[first].claimed) {first++;continue;}
+        int last=first;
+        while (last+1<ck_row_count && ck_rows[last+1].claimed) last++;
+        int lo=first==0?-1:first-(first%2==0), hi=last==ck_row_count-1?ck_row_count:last+(last%2==0);
+        int left=reverse?hi:lo,right=reverse?lo:hi;
+        int lc=reverse?last%2:first%2,hc=reverse?first%2:last%2;
+        int point=first==last && first%2;
+        okay=(!*written || ck_ap_append(written,size," \\lor ")) &&
+            (!point || ck_ap_append(written,size,"%c = ",checked->variable)) &&
+            ck_tp_expected_endpoint(left,reciprocal,shift,index,written,size) &&
+            (point || (ck_ap_append(written,size," %s %c %s ",lc?"\\le":"<",checked->variable,hc?"\\le":"<") &&
+                       ck_tp_expected_endpoint(right,reciprocal,shift,index,written,size)));
+        first=last+1;
+    }
+    if (okay && !*written) okay=ck_ap_append(written,size,"\\nexists %c \\in \\mathbb{R}",checked->variable);
+    okay=okay && !strcmp(written,answer);
+    free(written);return okay;
+}
+
+/* Controlla prima il risultato interno e poi lega sorgente e risposta.
+ * Il formato storico resta accettato secondo il suo teorema interno. */
+static CkAnswer ck_trig_preimage_source(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={.left=(unsigned long long)ck_eval_limit,.memory=CK_ARENA_BYTES};
+    CkTpChecked checked={0};
+    char *source=NULL,*answer=NULL;
+    if (!ck_word("certificate") || !ck_word("trig-preimage-source") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&work)) ||
+        !ck_word("preimage") || !ck_tr_line() ||
+        !ck_word("certificate") || !ck_word("trig-preimage")) {
+        ck_reject("malformed source-bound trigonometric preimage certificate");goto done;
+    }
+    ck_finite_work=(unsigned long long)ck_eval_limit-work.left;
+    ck_check_trig_preimage(NULL,0,&checked);
+    if (ck_status!=CK_ACCEPTED) goto done;
+    work.left=(unsigned long long)ck_eval_limit-ck_finite_work;
+    if (!ck_tr_line() || !(answer=ck_ls_answer_text(&work,0)) || !ck_word("end") || !ck_tr_line() ||
+        !ck_tp_expected_source(&work,source,&checked) || !ck_tp_expected_answer(&work,answer,&checked)) {
+        ck_reject("the original set and its complete written preimage must agree with the verified table");goto done;
+    }
+    ck_expect_theorem(expected,source,answer);
+done:
+    free(source);free(answer);
+    *text=ck_cursor;*why=ck_reason;
+    CkAnswer result=ck_status;ck_finish();return result;
+}
+
 /* Controlla il teorema richiesto se il chiamante lo specifica. Le prove
  * interne dei figli mantengono il proprio contratto: l'aspettativa si
  * applica soltanto alla conclusione esterna. */
@@ -114639,6 +114811,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     static const char periodic_partition[]="certificate periodic-partition";
     if (!strncmp(start,periodic_partition,sizeof periodic_partition-1) && isspace((unsigned char)start[sizeof periodic_partition-1]))
         return ck_periodic_partition(text,why,steps,expected);
+    static const char preimage_source[]="certificate trig-preimage-source";
+    if (!strncmp(start,preimage_source,sizeof preimage_source-1) && isspace((unsigned char)start[sizeof preimage_source-1]))
+        return ck_trig_preimage_source(text,why,steps,expected);
     if (!strncmp(start,"certificate cache-image",23) && isspace((unsigned char)start[23])) return ck_cache_image(text,why,steps,expected);
     if (!strncmp(start,"certificate cache-trace",23) && isspace((unsigned char)start[23])) return ck_cache_trace(text,why,steps,expected);
     if (!strncmp(start,"certificate switch-network",26) && isspace((unsigned char)start[26])) return ck_switch_network(text,why,steps,expected);
