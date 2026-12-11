@@ -969,7 +969,7 @@
  *  196. Calcolo numerico polinomiale esatto: interpolazione ed Hermite,
  *       bisezione, iterati di Newton/secanti, quadrature e stencil (checker 151)
  *  195. Il limite in più variabili: la stima con le medie pesate (il
- *       teorema del confronto, certificato limit-squeeze)
+ *       teorema del confronto, certificato limit-squeeze con sorgente)
  *   35. Funzioni di più variabili: derivate parziali, gradiente, hessiana
  *   36. Punti critici, e l'ingresso delle funzioni di più variabili
  *       (36e: più di due variabili; 36f: il limite in due variabili;
@@ -171322,57 +171322,37 @@ failed:
  * deg(R - L Q) - deg(Q) se è più grande; i coefficienti g = 2^{j}, j da 0
  * a 10. È una ricerca: propone, e il verificatore controlla.
  *
- * Il valore. Per un enunciato è quello scritto. Per una richiesta in due
- * variabili è il limite comune delle curve di 29q, quando le curve non
- * decidono: se la stima riesce con quel valore, la risposta è RISOLTO, e si
- * rilegge con il lettore. In più di due variabili si dimostra solo un
- * valore scritto.
+ * Il valore è quello scritto oppure un candidato ricavato da un limite
+ * lungo le curve di 29q o le semirette di 36f-2. Il candidato non prova
+ * nulla finché la stima uniforme non è verificata. Se la stima riesce,
+ * decide anche una richiesta o confuta un enunciato di non esistenza.
+ * La risposta scritta è riletta e il certificato si lega alla sorgente.
  *
  * Il verdetto c'è solo con il certificato limit-squeeze accettato.
- * Una stima che non si trova lascia l'enunciato NON DIMOSTRATO, mai falso:
- * smentire un limite è delle curve. */
+ * Una stima che non si trova non decide l'enunciato. Le curve possono
+ * comunque confutare l'esistenza del limite. */
 #define SQUEEZE_TRIES 48   /* stime provate, al più */
 
-/* Scrive n, una frazione di polinomi nelle lettere di *ls, nella notazione
- * del certificato limit-squeeze (159 di checker.c). Ciò che la notazione non
- * ha rende certificate_broken uguale a 1. */
-static void squeeze_cert_node(const Node *n, const LimitSeveral *ls) {
-    static const char *const binary[] = {[N_ADD] = "+", [N_SUB] = "-", [N_MUL] = "*", [N_DIV] = "/"};
+/* Riconosce l'albero razionale nelle lettere del limite. Evita di
+ * proporre una stima per funzioni la cui definitezza richiede altre regole. */
+static int squeeze_tree(const Node *n, const LimitSeveral *ls) {
+    if (!n || !stack_room() || !qa_work(1)) return 0;
     switch (n->kind) {
     case N_NUM:
-        cert_add("%lld", n->value);
-        return;
+        return 1;
     case N_VAR:
         for (int i = 0; i < ls->count; i++)
-            if (ls->letter[i] == n->name) { cert_letter(n->name); return; }
-        certificate_broken = 1;
-        return;
+            if (ls->letter[i] == n->name) return n->name != 'e';
+        return 0;
     case N_NEG:
-        cert_add("(neg ");
-        squeeze_cert_node(n->a, ls);
-        cert_add(")");
-        return;
+        return squeeze_tree(n->a, ls);
     case N_ADD: case N_SUB: case N_MUL: case N_DIV:
-        cert_add("(%s ", binary[n->kind]);
-        squeeze_cert_node(n->a, ls);
-        cert_add(" ");
-        squeeze_cert_node(n->b, ls);
-        cert_add(")");
-        return;
+        return squeeze_tree(n->a, ls) && squeeze_tree(n->b, ls);
     case N_POW:
-        /* Un esponente intero scritto; negativo, una divisione. */
-        if (n->b->kind == N_NUM && n->b->value >= 0) {
-            cert_add("(^ ");
-            squeeze_cert_node(n->a, ls);
-            cert_add(" %lld)", n->b->value);
-        } else if (n->b->kind == N_NEG && n->b->a->kind == N_NUM) {
-            cert_add("(/ 1 (^ ");
-            squeeze_cert_node(n->a, ls);
-            cert_add(" %lld))", n->b->a->value);
-        } else certificate_broken = 1;
-        return;
+        return (n->b->kind == N_NUM || (n->b->kind == N_NEG && n->b->a->kind == N_NUM)) &&
+               squeeze_tree(n->a, ls);
     default:
-        certificate_broken = 1;
+        return 0;
     }
 }
 
@@ -171388,11 +171368,12 @@ static int squeeze_degree(const MeanPoly *p, int lowest) {
     return best;
 }
 
-/* 195. Prova la stima per il limite *ls con il valore value. Ritorna 1 e
- * riempie *verdict (DIMOSTRATO, o NON DIMOSTRATO se il verificatore non
- * accetta) se ha trovato una stima; 0 se no, senza toccare *verdict.
- * L'arena e gli atomi tornano come erano, salvo il testo del verdetto. */
-static int limit_squeeze(const LimitSeveral *ls, Frac value, Verdict *verdict) {
+/* 195. Cerca la stima per il limite ls con il valore value. Ritorna 1
+ * con verdict riempito se ha trovato una stima, e 0 se non l'ha trovata.
+ * Lega la prova alla sorgente e all'esito, con la risposta riletta per
+ * SOLVED. L'arena e gli atomi tornano allo stato d'ingresso. */
+static int limit_squeeze(const LimitSeveral *ls, Frac value, const char *source, Outcome outcome,
+                         const char *reply, Verdict *verdict) {
     static MeanPoly p;
     static MeanCircuit circuit[MEAN_TERMS];
     Scratch mark = scratch_mark();
@@ -171457,15 +171438,12 @@ static int limit_squeeze(const LimitSeveral *ls, Frac value, Verdict *verdict) {
     if (found < 0) goto fail;
     e1++;
 
-    /* Il certificato: le lettere, il punto, f, L, R, Q, G e le righe. */
+    /* La sorgente conserva tutte le condizioni di definitezza. R e Q
+     * spiegano la riduzione, G e le righe provano la stima. */
     certificate_length = 0;
     certificate_broken = 0;
-    cert_add("certificate limit-squeeze\nvariables");
-    for (int i = 0; i < k; i++) { cert_add(" "); cert_letter(ls->letter[i]); }
-    cert_add("\npoint");
-    for (int i = 0; i < k; i++) { cert_add(" "); cert_frac(at[i]); }
-    cert_add("\nfunction ");
-    squeeze_cert_node(ls->function, ls);
+    cert_add("certificate limit-squeeze\nversion 2\nsource %zu ", strlen(source));
+    for (const unsigned char *p = (const unsigned char *)source; *p; p++) cert_add("%02x", (unsigned)*p);
     cert_add("\nvalue ");
     cert_frac(value);
     cert_add("\nnumerator ");
@@ -171476,10 +171454,17 @@ static int limit_squeeze(const LimitSeveral *ls, Frac value, Verdict *verdict) {
     else cert_add("\ngauge %lld %d %lld %d\n", g, e1, g, e2);
     char *voices = NULL;
     if (!mean_voices(&p, circuit, found, &voices)) goto fail;
-    cert_add("%send\n", voices);
+    cert_add("%s", voices);
     free(voices);
-    const char *why = "the function uses something that the certificate notation does not have", *text = certificate_text;
-    CkAnswer answer = certificate_broken ? CK_UNSUPPORTED : ck_check(&text, &why, checker_steps());
+    if (reply) {
+        cert_add("answer %zu ", strlen(reply));
+        for (const unsigned char *p = (const unsigned char *)reply; *p; p++) cert_add("%02x", (unsigned)*p);
+        cert_add("\n");
+    } else cert_add("answer 0 -\n");
+    cert_add("end\n");
+    const char *why = "the estimate exceeded the certificate budget", *text = certificate_text;
+    CkExpected expected = {source, reply ? reply : outcome == PROVED ? "true" : "false"};
+    CkAnswer answer = certificate_broken ? CK_UNSUPPORTED : ck_check_request(&text, &why, checker_steps(), &expected);
     if (answer != CK_ACCEPTED) {
         static char problem[512];
         if (answer == CK_REJECTED) unjustified_steps++;
@@ -171515,10 +171500,12 @@ static int limit_squeeze(const LimitSeveral *ls, Frac value, Verdict *verdict) {
     put_frac(value);
     proof_add("\\right)^{2} \\le G$, and $G \\to 0$ because $N \\to 0$; so the function tends to $");
     put_frac(value);
-    proof_add("$ (squeeze theorem). The point is a limit point of the domain, because $Q$ is not the zero polynomial and cannot vanish "
-              "on a whole ball. $\\Box$");
-    *verdict = (Verdict){.outcome = PROVED, .method = "by an estimate with the weighted means (squeeze theorem)", .proof = proof_text,
-                         .certificate = certificate_text};
+    proof_add("$ (squeeze theorem). The original domain excludes only zeros of nonzero polynomials, "
+              "so every neighborhood contains points of the domain. ");
+    if (outcome == REFUTED) proof_add("By uniqueness of the limit, the statement is false. ");
+    proof_add("$\\Box$");
+    *verdict = (Verdict){.outcome = outcome, .method = "by an estimate with the weighted means (squeeze theorem)",
+                         .proof = proof_text, .certificate = certificate_text, .detail = reply};
     scratch_drop(mark);
     return 1;
 
@@ -171528,35 +171515,49 @@ fail:
     return 0;
 }
 
-/* 195. Il limite in più variabili formula, dove la stima si prova: il
- * valore scritto, o, per una richiesta in due variabili, candidate (se
- * known). Ritorna 1 con *verdict riempito se la stima ha deciso; per una
- * richiesta la risposta si rilegge. */
+/* 195. Prepara la richiesta o l'enunciato originale e il suo esito
+ * candidato. Ritorna 1 solo quando la ricerca ha un verdetto. Le risposte
+ * devono conservare lettere, coordinate e funzione nella rilettura. */
 static int limit_squeeze_statement(const char *formula, int known, Frac candidate, Verdict *verdict) {
     static char answer[MAX_FORMULA];
     LimitSeveral ls;
     int read = parse_limit_several(formula, &ls);
     syntax_error = NULL;
-    if (!read || ls.count > LIMIT_SEVERAL || ls.claim == LIMIT_NONE) return 0;
-    Frac value = candidate;
-    if (ls.claim == LIMIT_VALUE) {
-        Num v;
-        if (!rat_number(eval(ls.value), &v) || !frac_is_zero(v.im) || failure) { failure = NULL; return 0; }
-        value = v.re;
-    } else if (!known) return 0;
-    if (!limit_squeeze(&ls, value, verdict)) return 0;
-    if (ls.claim == LIMIT_VALUE || verdict->outcome != PROVED) return 1;
+    if (!read || ls.count > LIMIT_SEVERAL || !squeeze_tree(ls.function, &ls)) return 0;
+    for (int i = 0; i < ls.count; i++) if (ls.letter[i] == 'e') return 0;
 
-    /* Una richiesta: la risposta "\lim ... f = L", riletta. */
+    Frac value = candidate;
+    Outcome outcome;
+    if (ls.claim == LIMIT_VALUE) {
+        Num stated;
+        if (!rat_number(eval(ls.value), &stated) || !frac_is_zero(stated.im) || failure) {
+            failure = NULL;
+            return 0;
+        }
+        /* Se le semirette hanno dato proprio il valore già tentato, la
+         * seconda chiamata non ripete la stessa ricerca. */
+        if (known && frac_same(value, stated.re)) return 0;
+        if (!known) value = stated.re;
+        outcome = known ? REFUTED : PROVED;
+    } else {
+        if (!known) return 0;
+        outcome = ls.claim == LIMIT_NONE ? REFUTED : SOLVED;
+    }
+    if (outcome != SOLVED) return limit_squeeze(&ls, value, formula, outcome, NULL, verdict);
+
     const char *to = ls.to;
     while (to > ls.from && isspace((unsigned char)to[-1])) to--;
     char number[FRAC_LATEX_BYTES] = "";
-    frac_latex(value, number, sizeof number);   /* aggiunge al testo, che parte vuoto */
-    snprintf(answer, sizeof answer, "%.*s = %s", (int)(to - ls.from), ls.from, number);
+    frac_latex(value, number, sizeof number);
+    int length = snprintf(answer, sizeof answer, "%.*s = %s", (int)(to - ls.from), ls.from, number);
     LimitSeveral reread;
     Num v;
-    int same = parse_limit_several(answer, &reread) && reread.claim == LIMIT_VALUE && rat_number(eval(reread.value), &v) &&
-               frac_same(v.re, value) && frac_is_zero(v.im) && !failure;
+    int same = length >= 0 && (size_t)length < sizeof answer &&
+               parse_limit_several(answer, &reread) && reread.claim == LIMIT_VALUE &&
+               reread.count == ls.count && node_equal(reread.function, ls.function) &&
+               rat_number(eval(reread.value), &v) && frac_same(v.re, value) && frac_is_zero(v.im) && !failure;
+    if (same) for (int i = 0; i < reread.count; i++)
+        if (reread.letter[i] != ls.letter[i] || !node_equal(reread.point[i], ls.point[i])) same = 0;
     syntax_error = NULL;
     failure = NULL;
     if (!same) {
@@ -171564,9 +171565,7 @@ static int limit_squeeze_statement(const char *formula, int known, Frac candidat
         *verdict = (Verdict){.outcome = NOT_PROVED, .reason = "the written answer cannot be read back with the program's reader"};
         return 1;
     }
-    verdict->outcome = SOLVED;
-    verdict->detail = answer;
-    return 1;
+    return limit_squeeze(&ls, value, formula, outcome, answer, verdict);
 }
 
 /* =============================================================================
@@ -173826,7 +173825,11 @@ static int limit_ray_direction(int attempt,int j,int dimension) {
     return j==axis?-1:1;
 }
 
-static int limit_ray_witnesses(const char *source,const LimitSeveral *q,Verdict *out) {
+/* Ritorna un verdetto solo con due testimoni verificati. Se trova
+ * un singolo valore razionale lo conserva come candidato alla stima
+ * uniforme, senza farne un verdetto. */
+static int limit_ray_witnesses(const char *source, const LimitSeveral *q, Verdict *out,
+                               Frac *candidate, int *known) {
     static char solution[MAX_FORMULA+16],reason[512];
     int direction[2][UCHAR_MAX+1],orders[2]={0},found=0;
     Value values[2]={0};
@@ -173877,6 +173880,13 @@ static int limit_ray_witnesses(const char *source,const LimitSeveral *q,Verdict 
         if (found) proof_add("These distinct limits on the domain rule out a common limit. $\\Box$");
     }
 finish:
+    if (found == 1 && q->count <= LIMIT_SEVERAL && !values[0].infinite) {
+        Num number;
+        if (rat_number(values[0].value, &number) && frac_is_zero(number.im)) {
+            *candidate = number.re;
+            *known = 1;
+        }
+    }
     scratch_drop(scope);qa_limit_restore(saved);
     lim_param=saved_parameter;lim_ell=saved_scale;
     if (found!=2) return 0;
@@ -173924,8 +173934,11 @@ static Verdict prove_any_limit(const char *formula) {
     /* 195 e 36f-2. Una stima prova il valore; due cammini possono confutarlo. */
     LimitSeveral several;
     if (parse_limit_several(formula, &several) && several.count > 2) {
-        if (limit_squeeze_statement(formula, 0, frac_int(0), &verdict)) return verdict;
-        if (limit_ray_witnesses(formula,&several,&verdict)) return verdict;
+        if (several.claim == LIMIT_VALUE && limit_squeeze_statement(formula, 0, frac_int(0), &verdict)) return verdict;
+        Frac candidate = frac_int(0);
+        int known = 0;
+        if (limit_ray_witnesses(formula, &several, &verdict, &candidate, &known)) return verdict;
+        if (known && limit_squeeze_statement(formula, known, candidate, &verdict)) return verdict;
         if (several.claim==LIMIT_NONE) return (Verdict){.outcome=NOT_PROVED,.reason="the tested directions did not establish two distinct limits on the original domain"};
         verdict.outcome = several.claim == LIMIT_VALUE ? NOT_PROVED : UNSUPPORTED;
         verdict.reason = several.claim == LIMIT_VALUE
@@ -173981,14 +173994,8 @@ static Verdict prove_any_limit(const char *formula) {
         int known = curves.defined && curves.seen.kind == V_LIMIT && !curves.seen.infinite && rat_number(curves.seen.value, &common) &&
                     frac_is_zero(common.im);
         Verdict squeezed;
-        if (st.claim != LIMIT_NONE && limit_squeeze_statement(formula, known, known ? common.re : frac_int(0), &squeezed)) return squeezed;
-        if (st.claim == LIMIT_NONE && known && limit_squeeze_statement(st.from, 1, common.re, &squeezed)) {
-            if (squeezed.outcome != SOLVED) return squeezed;
-            squeezed.outcome = REFUTED;
-            squeezed.detail = NULL;
-            squeezed.note = "the limit exists, and an estimate shows its value";
-            return squeezed;
-        }
+        if (st.claim == LIMIT_VALUE && limit_squeeze_statement(formula, 0, frac_int(0), &squeezed)) return squeezed;
+        if (st.claim != LIMIT_VALUE && known && limit_squeeze_statement(formula, 1, common.re, &squeezed)) return squeezed;
     }
     verdict.outcome = NOT_PROVED;
     if (!curves.defined)

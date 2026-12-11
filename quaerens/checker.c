@@ -661,6 +661,8 @@
  *     (dove nessun divisore si annulla), il limite affermato L, numero
  *     razionale: (f - L)^2 <= G con G un polinomio nella distanza dal punto
  *     senza termine costante, e il punto è di accumulazione del dominio.
+ *     La versione 2 rilegge l'intera richiesta LaTeX e verifica anche
+ *     la conclusione: il valore scritto, la confutazione o la risposta.
  *   - "certificate numbers" con la voce means (20h-1 e 158): per ogni valore
  *     reale delle lettere, con quelle che le ipotesi o l'estremo del loro
  *     insieme dicono non negative non negative, il confronto vale; quindi
@@ -1079,7 +1081,8 @@
  *  158. Un polinomio mai negativo, mostrato dalle medie pesate (le righe
  *       circuit)
  *  159. Il limite in più variabili di una frazione di polinomi: una stima
- *       (certificato limit-squeeze)
+ *       (certificato limit-squeeze; 159a, sorgente e risposta originali,
+ *       dopo il lettore delle espressioni del capitolo 240)
  *   20. Enunciati sui numeri: testimoni, il conto completo su un intero,
  *       le somme di quadrati (20h), le medie pesate (20h-1, con le righe
  *       di 158), gli "esiste" tolti con un termine o con il discriminante
@@ -19125,10 +19128,16 @@ static void ck_am_check(CkPoly p, int vars, const int *nonneg, int strict, int f
  *     means                           poi le righe circuit di 158
  *     end
  *
- * con N = sum_i (x_i - a_i)^2. Il verificatore scrive ogni espressione
- * nelle lettere spostate u_i = x_i - a_i (calcola x_i come u_i + a_i), e
- * con le sue regole di 5 calcola f = num/den: den è il prodotto dei
- * divisori incontrati, e nessun divisore può essere il polinomio nullo.
+ * La versione 2 (159a) sostituisce le voci variables, point e function
+ * con version 2 e source (lunghezza e sorgente LaTeX in esadecimale).
+ * Dopo la stima e prima di end si legge answer: testo della risposta
+ * per una richiesta, oppure "0 -" per un enunciato.
+ *
+ * Con N = sum_i (x_i - a_i)^2, il verificatore calcola f = num/den nelle
+ * lettere spostate u_i = x_i - a_i con le regole del capitolo 5. Ogni
+ * divisore è controllato prima di semplificare e deve avere numeratore
+ * non nullo come polinomio. Il denominatore finale può omettere fattori
+ * delle restrizioni originali, ma non si annulla in alcun punto di D.
  * Controlla che Q divida den, den = Q S, e che num = R S; poi che le righe
  * circuit mostrino P = Q^2 G - (R - L Q)^2 >= 0 per ogni u reale (158,
  * senza lettere non negative).
@@ -19143,8 +19152,11 @@ static void ck_am_check(CkPoly p, int vars, const int *nonneg, int strict, int f
  * dividendo per Q^2 > 0, (f - L)^2 <= G(x). G è un polinomio in N senza
  * termine costante, con coefficienti non negativi: tende a 0 quando
  * x -> a, perché N -> 0; scelto r con G < e^2 dove N < r^2, |f - L| < e.
- * Che a sia di accumulazione per D: il prodotto dei divisori è un
- * polinomio non nullo, e un polinomio non nullo non si annulla su tutta
+ * Che a sia di accumulazione per D: per induzione sui nodi, fuori
+ * dall'unione degli zeri dei numeratori non nulli dei divisori ogni
+ * sottoespressione si calcola. Le potenze intere negative aggiungono
+ * la stessa condizione sulla base. Il prodotto di questi polinomi è
+ * non nullo, e un polinomio non nullo non si annulla su tutta
  * una palla (lo sarebbe ogni sua derivata nel centro, quindi ogni
  * coefficiente di Taylor); ogni palla intorno ad a ha quindi punti di D
  * diversi da a. Un limite preso dentro D è quello di INSTRUCTION.md (5.6)
@@ -19181,9 +19193,12 @@ static CkRat ck_sq_value(const CkNode *n, int letters) {
     case CK_DIV:
         a = ck_sq_value(n->a, letters); b = ck_sq_value(n->b, letters);
         return ck_rat_div(a, b);
-    case CK_POW:
-        if (!n->b || n->b->kind != CK_NUMBER) { ck_reject("an exponent of the limit is not an integer"); return zero; }
-        return ck_rat_power(ck_sq_value(n->a, letters), n->b->value);
+    case CK_POW: {
+        long long exponent;
+        if (!n->b || (n->b->kind == CK_NEG && n->b->a->kind == CK_NUMBER && n->b->a->value == LLONG_MIN) ||
+            !ck_exponent(n->b, &exponent)) { ck_reject("an exponent of the limit is not a representable integer"); return zero; }
+        return ck_rat_power(ck_sq_value(n->a, letters), exponent);
+    }
     default:
         ck_reject("the function of the limit is not a fraction of polynomials");
         return zero;
@@ -19207,35 +19222,15 @@ static CkPoly ck_sq_polynomial(void) {
     return ck_poly_mul(r.num, ck_poly_number(ck_num_inv(r.den.term[0].coef)));
 }
 
-/* 159. Legge e controlla un certificato limit-squeeze, dalla riga dopo
- * l'intestazione fino a "end" compreso. */
-static void ck_check_limit_squeeze(void) {
+/* Azzera lo stato per valutare la frazione nelle nuove coordinate. */
+static void ck_sq_reset(void) {
     ck_sign_var = ck_index_sign = -1;
-    ck_real = 0;
-    ck_recording = 0;
-    ck_sq_vars = 0;
+    ck_real = ck_numeric = ck_recording = ck_sq_vars = 0;
+}
 
-    /* Le lettere e il punto. */
-    ck_next_line();
-    if (!ck_word("variables")) { ck_reject("malformed certificate: the variables are missing"); return; }
-    for (ck_skip(); isalpha((unsigned char)*ck_cursor); ck_skip()) {
-        if (ck_sq_vars == CK_SQ_VARS || isalnum((unsigned char)ck_cursor[1])) { ck_reject("malformed certificate: the variables are at most six letters"); return; }
-        for (int i = 0; i < ck_sq_vars; i++)
-            if (ck_sq_letter[i] == *ck_cursor) { ck_reject("malformed certificate: two variables are the same letter"); return; }
-        ck_sq_letter[ck_sq_vars++] = *ck_cursor++;
-    }
-    if (ck_sq_vars < 2) { ck_reject("malformed certificate: a limit in several variables has at least two"); return; }
-    ck_next_line();
-    if (!ck_word("point")) { ck_reject("malformed certificate: the point is missing"); return; }
-    for (int i = 0; i < ck_sq_vars && ck_status == CK_ACCEPTED; i++) ck_sq_point[i] = ck_sq_number();
-
-    /* La funzione, il valore, R e Q, la stima. */
-    ck_next_line();
-    if (!ck_word("function")) { ck_reject("malformed certificate: the function is missing"); return; }
-    CkRat f = ck_sq_value(ck_read(), 1);
-    ck_next_line();
-    if (!ck_word("value")) { ck_reject("malformed certificate: the value is missing"); return; }
-    CkNum value = ck_sq_number();
+/* 159. Controlla la stima comune ai due formati dal numeratore fino
+ * alla prima voce dopo le medie, con f già valutata e L fissato. */
+static void ck_sq_estimate(CkRat f, CkNum value) {
     ck_next_line();
     if (!ck_word("numerator")) { ck_reject("malformed certificate: the numerator is missing"); return; }
     CkPoly r = ck_sq_polynomial();
@@ -19277,9 +19272,38 @@ static void ck_check_limit_squeeze(void) {
     ck_am_count = 0;
     for (ck_next_line(); ck_status == CK_ACCEPTED && ck_word("circuit"); ck_next_line()) ck_am_read(ck_sq_vars);
     if (ck_status != CK_ACCEPTED) return;
-    if (!ck_word("end")) { ck_reject("malformed certificate: unknown entry or \"end\" missing"); return; }
     int nonneg[CK_MAX_VARS] = {0};
     ck_am_check(p, ck_sq_vars, nonneg, 0, 0, ck_am_count);
+}
+
+/* Legge il formato storico, il cui teorema riguarda la sola funzione
+ * interna. La verifica della stima è la stessa della versione 2. */
+static void ck_check_limit_squeeze(void) {
+    ck_sq_reset();
+
+    /* Le lettere e il punto. */
+    ck_next_line();
+    if (!ck_word("variables")) { ck_reject("malformed certificate: the variables are missing"); return; }
+    for (ck_skip(); isalpha((unsigned char)*ck_cursor); ck_skip()) {
+        if (ck_sq_vars == CK_SQ_VARS || isalnum((unsigned char)ck_cursor[1])) { ck_reject("malformed certificate: the variables are at most six letters"); return; }
+        for (int i = 0; i < ck_sq_vars; i++)
+            if (ck_sq_letter[i] == *ck_cursor) { ck_reject("malformed certificate: two variables are the same letter"); return; }
+        ck_sq_letter[ck_sq_vars++] = *ck_cursor++;
+    }
+    if (ck_sq_vars < 2) { ck_reject("malformed certificate: a limit in several variables has at least two"); return; }
+    ck_next_line();
+    if (!ck_word("point")) { ck_reject("malformed certificate: the point is missing"); return; }
+    for (int i = 0; i < ck_sq_vars && ck_status == CK_ACCEPTED; i++) ck_sq_point[i] = ck_sq_number();
+
+    /* La funzione, il valore, R e Q, la stima. */
+    ck_next_line();
+    if (!ck_word("function")) { ck_reject("malformed certificate: the function is missing"); return; }
+    CkRat f = ck_sq_value(ck_read(), 1);
+    ck_next_line();
+    if (!ck_word("value")) { ck_reject("malformed certificate: the value is missing"); return; }
+    CkNum value = ck_sq_number();
+    ck_sq_estimate(f, value);
+    if (ck_status == CK_ACCEPTED && !ck_word("end")) ck_reject("the historical limit estimate has no end");
 }
 
 /* =============================================================================
@@ -109917,6 +109941,100 @@ done:
     return answer;
 }
 
+/* 159a. Legge un numero reale razionale nella sorgente del limite. I
+ * numeri del punto e dell'enunciato non vedono le lettere della funzione. */
+static int ck_sq_source_number(CkScReader *reader, CkNum *number) {
+    const CkNode *node = ck_sc_sum_source(reader);
+    CkRat value;
+    return node && ck_sc_tree_room(reader->input.work, node, 0) &&
+           ck_lim_number(node, &value) && ck_rat_number(value, number);
+}
+
+/* 159a. Lega la stima del capitolo 159 alla richiesta originale. La
+ * risposta di valore ripete esattamente il limite e aggiunge il numero
+ * verificato. L'unicità del limite in un punto di accumulazione rende
+ * falso un valore diverso o un enunciato di non esistenza. */
+static CkAnswer ck_limit_squeeze_bound(const char **text, const char **why, long long steps,
+                                       const CkExpected *expected) {
+    ck_begin(*text, steps);
+    ck_sq_reset();
+    CkLaWork work = {(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
+    char *source = NULL, *answer = NULL;
+    int verified = 0;
+    if (!ck_word("certificate") || !ck_word("limit-squeeze") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("2") || !ck_tr_line() || !(source = ck_la_source_text(&work))) goto done;
+
+    CkScReader reader = {.input = {.at = source, .work = &work}, .tuple = 1};
+    CkLaSource *s = &reader.input;
+    int none = ck_la_take(s, "\\nexists");
+    ck_la_space(s);
+    const char *limit = s->at;
+    const CkNode *variables[UCHAR_MAX + 1] = {0};
+    if (!ck_la_take(s, "\\lim") || !ck_la_take(s, "_") || !ck_la_take(s, "{") || !ck_la_take(s, "(")) goto done;
+    do {
+        int name;
+        if (ck_sq_vars == CK_SQ_VARS || !ck_zf_letter(s, &name) || name == 'e' || variables[name]) goto done;
+        ck_sq_letter[ck_sq_vars++] = (char)name;
+        variables[name] = ck_tp_variable(name);
+    } while (ck_la_take(s, ","));
+    if (ck_sq_vars < 2 || !ck_la_take(s, ")") ||
+        !(ck_la_take(s, "\\to") || ck_la_take(s, "\\rightarrow")) || !ck_la_take(s, "(")) goto done;
+    ck_lim_x = ck_lim_y = ck_lim_discrete = ck_numbers = 0;
+    ck_variable = ck_env_count = ck_var_count = 0;
+    ck_one = ck_poly_number(ck_num_int(1));
+    for (int i = 0; i < ck_sq_vars; i++) {
+        if ((i && !ck_la_take(s, ",")) || !ck_sq_source_number(&reader, &ck_sq_point[i])) goto done;
+    }
+    if (!ck_la_take(s, ")") || !ck_la_take(s, "}")) goto done;
+
+    reader.coordinates = variables;
+    const CkNode *function = ck_sc_sum_source(&reader);
+    if (!function || !ck_sc_tree_room(&work, function, 0)) goto done;
+    reader.coordinates = NULL;
+    const char *body_end = s->at;
+    while (body_end > limit && isspace((unsigned char)body_end[-1])) body_end--;
+    int stated = !none && ck_la_take(s, "=");
+    CkNum claimed;
+    if (stated && !ck_sq_source_number(&reader, &claimed)) goto done;
+    ck_la_space(s);
+    if (*s->at || !ck_word("value")) goto done;
+    CkNum value = ck_sq_number();
+    if (!ck_tr_line() || ck_status != CK_ACCEPTED) goto done;
+
+    /* Divisori e potenze della sorgente si valutano prima di usare R/Q. */
+    CkRat f = ck_sq_value(function, 1);
+    if (ck_status != CK_ACCEPTED) goto done;
+    ck_sq_estimate(f, value);
+    if (ck_status != CK_ACCEPTED || !(answer = ck_ls_answer_text(&work, none || stated)) ||
+        !ck_word("end") || !ck_tr_line()) goto done;
+
+    const char *result = "false";
+    if (stated) result = ck_num_same(claimed, value) ? "true" : "false";
+    if (!stated && !none) {
+        size_t length = (size_t)(body_end - limit);
+        if (strlen(answer) <= length || strncmp(answer, limit, length)) goto done;
+        CkScReader reply = {.input = {.at = answer + length, .work = &work}};
+        CkNum written;
+        if (!ck_la_take(&reply.input, "=") || !ck_sq_source_number(&reply, &written) ||
+            !ck_num_same(written, value)) goto done;
+        ck_la_space(&reply.input);
+        if (*reply.input.at) goto done;
+        result = answer;
+    }
+
+    verified = ck_status == CK_ACCEPTED;
+    if (verified) ck_expect_theorem(expected, source, result);
+done:
+    if (!verified && ck_status == CK_ACCEPTED) ck_reject("the original multivariable limit or its answer does not match the estimate");
+    free(source);
+    free(answer);
+    *text = ck_cursor;
+    *why = ck_reason;
+    CkAnswer status = ck_status;
+    ck_finish();
+    return status;
+}
+
 static CkAnswer ck_parameter_series(const char **text,const char **why,long long steps){
     ck_begin(*text,steps);CkRcState s={0};s.left=ck_eval_limit;long long lower=0,degree=0;
     if(!ck_word("certificate")||!ck_word("parameter-series-condition"))ck_reject("the parameter-series certificate header is missing");
@@ -110689,6 +110807,12 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start,"certificate parameter-power-log-limit",sizeof "certificate parameter-power-log-limit"-1) &&
         isspace((unsigned char)start[sizeof "certificate parameter-power-log-limit"-1])) return ck_parameter_power_limit(text,why,steps,expected);
     if (!strncmp(start,"certificate limit-rays",22) && isspace((unsigned char)start[22])) return ck_limit_rays(text,why,steps,expected);
+    if (!strncmp(start, "certificate limit-squeeze", 25) && isspace((unsigned char)start[25])) {
+        const char *entry = start + 25;
+        while (isspace((unsigned char)*entry)) entry++;
+        if (!strncmp(entry, "version", 7) && isspace((unsigned char)entry[7]))
+            return ck_limit_squeeze_bound(text, why, steps, expected);
+    }
     if (!strncmp(start,"certificate positive-recurrence",31) && isspace((unsigned char)start[31])) return ck_positive_recurrence(text,why,steps,expected);
     if (!strncmp(start,"certificate power-series-domain",31) && isspace((unsigned char)start[31])) return ck_power_series_domain(text,why,steps,expected);
     if (!strncmp(start,"certificate modular-sequence",28) && isspace((unsigned char)start[28])) return ck_modular_sequence(text,why,steps,expected);

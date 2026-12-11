@@ -72,13 +72,20 @@ def main():
     if len(rows) != len(batch):
         raise SystemExit(f"Incomplete run: {len(rows)} of {len(batch)} statements")
     gaps = 0
+    squeezed = 0
     for i, ((_, truth), (number, outcome, detail)) in enumerate(zip(batch, rows), 1):
         if int(number) != i or (outcome == "PROVED" and not truth) or (outcome == "FALSE" and truth):
             raise SystemExit(f"BUG {i}: expected nonexistence {truth}, got {outcome}")
         if truth and (outcome != "PROVED" or "certificate checked" not in detail):
             print(f"GAP {i}: no checked nonexistence proof")
             gaps += 1
-    frames = re.findall(r"^certificate limit-rays\n.*?^end\n", proofs.read_text(), re.M | re.S)
+        if not truth and outcome == "FALSE" and "certificate checked" in detail:
+            squeezed += 1
+    entries = proofs.read_text()
+    frames = re.findall(r"^certificate limit-rays\n.*?^end\n", entries, re.M | re.S)
+    estimates = re.findall(r"^certificate limit-squeeze\nversion 2\n.*?^end\n", entries, re.M | re.S)
+    if len(estimates) != squeezed:
+        raise SystemExit(f"Expected {squeezed} source-bound estimates, got {len(estimates)}")
     expected = sum(truth for _, truth in batch)
     if len(frames) != expected:
         raise SystemExit(f"Expected {expected} directional certificates, got {len(frames)}")
@@ -90,13 +97,14 @@ def main():
         forged.append(frame.replace(rays[1] + "\nend", rays[0] + "\nend"))
     bad = work / "same-rays.cert"
     bad.write_text("\n".join(forged))
-    for file, verdict in ((proofs, "ACCEPTED"), (bad, "REJECTED")):
+    for file, verdict, total in ((proofs, "ACCEPTED", expected + squeezed), (bad, "REJECTED", expected)):
         result = subprocess.run([args.checker.resolve(), file], cwd=work, text=True, capture_output=True)
         (work / (file.stem + "-replay.log")).write_text(result.stdout + result.stderr)
         checked = len(re.findall(rf"^\s*\d+\. {verdict}\b", result.stdout, re.M))
-        if checked != expected:
-            raise SystemExit(f"BUG: expected {expected} {verdict}, got {checked}")
-    print(f"Seed {args.seed}: {len(batch)} limit requests, {expected} checked witnesses, {len(forged)} rejected mutations, {gaps} gaps")
+        if checked != total:
+            raise SystemExit(f"BUG: expected {total} {verdict}, got {checked}")
+    print(f"Seed {args.seed}: {len(batch)} limit requests, {expected} checked witnesses, "
+          f"{squeezed} checked estimates, {len(forged)} rejected mutations, {gaps} gaps")
     return int(bool(gaps))
 
 

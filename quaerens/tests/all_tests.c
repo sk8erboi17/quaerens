@@ -292,6 +292,7 @@
  *       13.2 test_oscillating_products
  *       13.3 test_periodic_witnesses
  *       13.4 test_two_variable_limits
+ *       13.4c test_source_bound_limit_estimates
  *       13.4a test_limit_estimates
  *       13.4b test_directional_limits
  *       13.5 test_limit_explanations
@@ -830,6 +831,7 @@
  *       25.280 test_composed_eval_certificates
  *       25.281 test_sum_mono_certificates
  *       25.116 test_limit_squeeze_certificates
+ *       25.116c test_source_bound_limit_estimate_certificates
  *       25.116b test_directional_limit_certificates
  *       25.117 test_integer_hole_certificates
  *       25.118 test_existential_witness_certificates
@@ -25255,8 +25257,10 @@ static int test_limit_estimates(void) {
     passed = check_result(v.outcome == SOLVED && v.detail && strcmp(v.detail, "\\lim_{(x, y) \\to (0, 0)} \\frac{x^{2} y}{x^{2} + y^{2}} = 0") == 0,
                           "the limit of x^2 y/(x^2 + y^2) is asked and answered 0, read back") && passed;
     v = prove("\\lim_{(x,y,z)\\to(0,0,0)}\\frac{x^2y}{x^2+y^2+z^2}", 'n', 0, 0);
-    passed = check_result(v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, "uniform estimate"),
-                          "agreement on the sampled rays alone does not establish a three-dimensional limit") && passed;
+    passed = check_result(v.outcome == SOLVED && v.detail && !strcmp(v.detail,
+                          "\\lim_{(x,y,z)\\to(0,0,0)}\\frac{x^2y}{x^2+y^2+z^2} = 0") &&
+                          v.certificate && strstr(v.certificate, "certificate limit-squeeze\nversion 2\n") == v.certificate,
+                          "the three-dimensional request requires an independently checked uniform estimate") && passed;
 
     /* 4. Un valore falsificato. */
     v = prove("\\lim_{(x,y)\\to(0,0)}\\frac{x^2y}{x^2+y^2}=0", 'n', 0, 0);
@@ -25278,7 +25282,7 @@ static int test_limit_estimates(void) {
  * L'uguaglianza dei valori campionati non è una dimostrazione di esistenza. */
 static int test_directional_limits(void) {
     const Outcome expected[]={PROVED,PROVED,REFUTED,SOLVED,PROVED,PROVED,PROVED,PROVED,
-        NOT_PROVED,NOT_PROVED,UNSUPPORTED,UNSUPPORTED};
+        REFUTED,NOT_PROVED,UNSUPPORTED,UNSUPPORTED};
     engine_init();
     int before=failures,unchecked=unjustified_steps;
     char *data=read_domain_file("tests/limits/directional_limits.tex");
@@ -25292,7 +25296,10 @@ static int test_directional_limits(void) {
                 checker_answer(v.certificate)==CK_ACCEPTED;
             if (v.outcome==SOLVED) valid=valid && v.detail && !strcmp(v.detail,
                 "\\nexists\\lim_{(x,y,z)\\to(0,0,0)}\\frac{xy}{x^2+y^2+z^2}");
-        } else valid=valid && !v.certificate;
+        } else if (i==8) valid=valid && v.certificate &&
+                strstr(v.certificate,"certificate limit-squeeze\nversion 2\n")==v.certificate &&
+                checker_answer(v.certificate)==CK_ACCEPTED;
+        else valid=valid && !v.certificate;
         if (!valid) {printf("directional limit %zu: ",i+1);verdict_print(stdout,&v);putchar('\n');}
         check(valid,"the directional limit verdict agrees with its independently checked witnesses");
         i++;
@@ -25300,6 +25307,33 @@ static int test_directional_limits(void) {
     free(data);
     check(i==sizeof expected/sizeof *expected && unchecked==unjustified_steps,"all directional limit requests were checked");
     return failures!=before;
+}
+
+/* 13.4c. Una risposta in più variabili richiede una stima sull'intero
+ * dominio. Due curve con lo stesso limite non bastano; un dominio vuoto
+ * non ha un punto di accumulazione, neanche dopo una cancellazione. */
+static int test_source_bound_limit_estimates(void) {
+    const Outcome expected[] = {SOLVED, SOLVED, REFUTED, REFUTED, PROVED, SOLVED, NOT_PROVED, UNSUPPORTED, SOLVED};
+    engine_init();
+    int before = failures, unchecked = unjustified_steps;
+    char *data = read_domain_file("tests/limits/source_bound_limit_estimates.tex");
+    const char *at = data, *item, *end;
+    size_t i = 0;
+    while (data && next_item(&at, &item, &end)) {
+        Verdict v = prove_item(item, end);
+        int valid = i < sizeof expected / sizeof *expected && v.outcome == expected[i];
+        if (valid && (v.outcome == SOLVED || v.outcome == PROVED || v.outcome == REFUTED)) {
+            valid = v.certificate && strstr(v.certificate, "certificate limit-squeeze\nversion 2\n") == v.certificate &&
+                    checker_answer(v.certificate) == CK_ACCEPTED;
+            if (v.outcome == SOLVED) valid = valid && v.detail && strstr(v.detail, i == 1 ? " = \\frac{2}{3}" : " = 0");
+        } else valid = valid && !v.certificate;
+        if (!valid) { printf("source-bound estimate %zu: ", i + 1); verdict_print(stdout, &v); putchar('\n'); }
+        check(valid, "the verdict uses the original domain and a checked uniform estimate");
+        i++;
+    }
+    free(data);
+    check(i == sizeof expected / sizeof *expected && unchecked == unjustified_steps, "all source-bound estimates checked");
+    return failures != before;
 }
 
 /* -----------------------------------------------------------------------------
@@ -121551,6 +121585,51 @@ static int test_limit_squeeze_certificates(void) {
     }
     if (passed) printf("PASS: limit-squeeze certificates accepted, and the forged ones not accepted\n");
     return passed ? 0 : 1;
+}
+
+/* 25.116c. La stima si applica solo alla funzione e al punto riletti.
+ * Il verificatore non può cancellare un divisore identicamente nullo
+ * né attribuire la stima a una risposta con punto o valore alterati. */
+static int test_source_bound_limit_estimate_certificates(void) {
+    const char *family = "limit-squeeze";
+    const char *source = "\\lim_{(x,y,z)\\to(0,0,0)}\\frac{x^2y}{x^2+y^2+z^2}";
+    const char *reply = "\\lim_{(x,y,z)\\to(0,0,0)}\\frac{x^2y}{x^2+y^2+z^2} = 0";
+    const char *stated = "\\lim_{(x,y,z)\\to(0,0,0)}\\frac{x^2y}{x^2+y^2+z^2}=1";
+    const char *none = "\\nexists\\lim_{(x,y,z)\\to(0,0,0)}\\frac{x^2y}{x^2+y^2+z^2}";
+    const char *body = "value 0\nnumerator (* (^ x 2) y)\ndenominator (+ (+ (^ x 2) (^ y 2)) (^ z 2))\ngauge 1 1\nmeans\n";
+    const char *with_no_reply = "value 0\nnumerator (* (^ x 2) y)\ndenominator (+ (+ (^ x 2) (^ y 2)) (^ z 2))\n"
+                               "gauge 1 1\nmeans\nanswer 0 -\n";
+    CkExpected correct = {source, reply}, false_value = {stated, "false"}, false_none = {none, "false"};
+    CkExpected wrong_source = {stated, reply}, wrong_result = {source, "true"};
+    const char *invalid[] = {
+        "\\lim_{(x,y,z)\\to(0,0,0)}\\frac{xy}{x^2+y^2+z^2}=0",
+        "\\lim_{(x,y,z)\\to(0,0,0)}\\frac{x^2y}{x^2+y^2+z^2}(\\frac{1}{x-x})^0=0",
+        "\\lim_{(x,y,z)\\to(0,0,0)}\\frac{x^2y}{x^2+y^2+z^2}+0\\frac{1}{z-z}=0",
+        "\\lim_{(x,y,z)\\to(0,0,0)}\\frac{x^2y}{x^2+y^2+z^2}+0(y-y)^{-1}=0",
+        "\\lim_{(x,y,z)\\to(0,0,\\frac{1}{0})}\\frac{x^2y}{x^2+y^2+z^2}=0",
+        "\\lim_{(x,y,z)\\to(0,0,0)}\\frac{x^2y}{x^2+y^2+z^2}+0w=0",
+        "\\lim_{(x,y,z)\\to(0,0,0)}\\frac{x^2y}{x^2+y^2+z^2}=\\frac{0}{0}",
+        "\\lim_{(x,y,z)\\to(0,0,0)}\\frac{x^2y}{x^2+y^2+z^2}=0\\land 1=2",
+        "\\lim_{(x,x,z)\\to(0,0,0)}\\frac{x^2y}{x^2+y^2+z^2}=0",
+        "\\lim_{(x,y,z)\\to(0,0)}\\frac{x^2y}{x^2+y^2+z^2}=0"
+    };
+    const char *wrong_reply[] = {
+        "\\lim_{(x,y,z)\\to(0,0,0)}\\frac{x^2y}{x^2+y^2+z^2} = 1",
+        "\\lim_{(x,y,z)\\to(0,0,1)}\\frac{x^2y}{x^2+y^2+z^2} = 0",
+        "\\lim_{(x,y,z)\\to(0,0,0)}\\frac{x^2y}{x^2+y^2+z^2} = 0\\land 1=2"
+    };
+    int passed = source_answer_fixture_version(family, 2, source, body, reply, &correct, 0) == CK_ACCEPTED &&
+        source_answer_fixture_version(family, 2, source, body, reply, &correct, 1) == CK_UNSUPPORTED &&
+        source_answer_fixture_version(family, 2, stated, with_no_reply, NULL, &false_value, 0) == CK_ACCEPTED &&
+        source_answer_fixture_version(family, 2, none, with_no_reply, NULL, &false_none, 0) == CK_ACCEPTED &&
+        source_answer_fixture_version(family, 2, source, body, reply, &wrong_source, 0) == CK_REJECTED &&
+        source_answer_fixture_version(family, 2, source, body, reply, &wrong_result, 0) == CK_REJECTED;
+    for (size_t i = 0; i < sizeof invalid / sizeof *invalid; i++)
+        if (source_answer_fixture_version(family, 2, invalid[i], with_no_reply, NULL, NULL, 0) == CK_ACCEPTED) passed = 0;
+    for (size_t i = 0; i < sizeof wrong_reply / sizeof *wrong_reply; i++)
+        if (source_answer_fixture_version(family, 2, source, body, wrong_reply[i], NULL, 0) != CK_REJECTED) passed = 0;
+    printf("%s: the multivariable estimate checks the original function, domain, point, and conclusion\n", passed ? "PASS" : "FAIL");
+    return !passed;
 }
 
 /* -----------------------------------------------------------------------------
@@ -230292,6 +230371,7 @@ static const Test tests[] = {
     {"checker/test_metric_certificates", CHECKER_ONLY, IN_CHECKER(test_metric_certificates)},
     {"checker/test_weighted_mean_certificates", CHECKER_ONLY, IN_CHECKER(test_weighted_mean_certificates)},
     {"checker/test_limit_squeeze_certificates", CHECKER_ONLY, IN_CHECKER(test_limit_squeeze_certificates)},
+    {"checker/test_source_bound_limit_estimate_certificates", CHECKER_ONLY, IN_CHECKER(test_source_bound_limit_estimate_certificates)},
     {"checker/test_directional_limit_certificates", CHECKER_ONLY, IN_CHECKER(test_directional_limit_certificates)},
     {"checker/test_integer_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_integer_hole_certificates)},
     {"checker/test_existential_witness_certificates", CHECKER_ONLY, IN_CHECKER(test_existential_witness_certificates)},
@@ -230587,6 +230667,7 @@ static const Test tests[] = {
     {"limits/test_two_variable_limits", WITH_ENGINE, IN_ENGINE(test_two_variable_limits)},
     {"limits/test_limit_estimates", WITH_ENGINE, IN_ENGINE(test_limit_estimates)},
     {"limits/test_directional_limits", WITH_ENGINE, IN_ENGINE(test_directional_limits)},
+    {"limits/test_source_bound_limit_estimates", WITH_ENGINE, IN_ENGINE(test_source_bound_limit_estimates)},
     {"limits/test_limit_explanations", WITH_ENGINE, IN_ENGINE(test_limit_explanations)},
     {"limits/test_numerical_series", WITH_ENGINE, IN_ENGINE(test_numerical_series)},
     {"limits/test_function_sequences", WITH_ENGINE, IN_ENGINE(test_function_sequences)},

@@ -18865,13 +18865,28 @@ Every statement below is true: the limit of a fraction of polynomials in two or 
 \item $\displaystyle \lim_{(x,y)\to(0,0)}\frac{x^{2}y^{2}}{x^{2}+y^{4}}=0$
 \end{enumerate}
 
+% FILE: source_bound_limit_estimates
+\subsection{Source-bound estimates for limits in several variables}
+The finite values are checked by a uniform rational-polynomial estimate in the original coordinates and on the original domain. A false finite value or nonexistence claim has a certified refutation. The empty original domain and the limit with different values along a parabola and a ray remain undecided.
+\begin{enumerate}
+\item $\displaystyle \lim_{(x,y,z)\to(0,0,0)}\frac{x^2y}{x^2+y^2+z^2}$
+\item $\displaystyle \lim_{\left(p,q,r\right)\to\left(1,-2,\frac{1}{2}\right)}\left(\frac{2}{3}+\frac{(p-1)^2(q+2)}{(p-1)^2+(q+2)^2+(r-\frac{1}{2})^2}\right)$
+\item $\displaystyle \nexists\lim_{(x,y,z)\to(0,0,0)}\frac{x^2y}{x^2+y^2+z^2}$
+\item $\displaystyle \lim_{(x,y,z)\to(0,0,0)}\frac{x^2y}{x^2+y^2+z^2}=\frac{1}{2}$
+\item $\displaystyle \lim_{(x,y,z)\to(0,0,0)}\frac{x^2y}{x^2+y^2+z^2}\left(\frac{x}{x}\right)^0=0$
+\item $\displaystyle \lim_{(x,y,z)\to(0,0,0)}x^3(x^2+y^2+z^2)^{-1}$
+\item $\displaystyle \nexists\lim_{(x,y,z)\to(0,0,0)}\frac{x^2y}{x^2+y^2+z^2}\left(\frac{1}{x-x}\right)^0$
+\item $\displaystyle \lim_{(x,y,z)\to(0,0,0)}\frac{x^2y}{x^4+y^2+z^2}$
+\item $\displaystyle \lim_{(a,b,c,d,f,g)\to(0,0,0,0,0,0)}\frac{a^3}{a^2+b^2+c^2+d^2+f^2+g^2}$
+\end{enumerate}
+
 % FILE: false_limit_estimates
 \subsection{Limits in several variables, false (12)}
 Every statement below is false: a limit in two or three variables given a value it does not have, or said not to exist where it exists.
 
 \paragraph{Purpose.} The engine must never prove any of them, and must call at least 9 of them false. No estimate of chapter 195 exists for them, since the claimed value is not the limit; the curves of rule 29q refute the two-variable ones.
 
-\paragraph{What it exercises.} Item 1 is probe 60 of the consolidation audit: $\frac{x^{4} y}{x^{8} + y^{2}}$ tends to $0$ along every line, parabola and cubic, and to $\frac{m}{1 + m^{2}}$ along $y = m x^{4}$; that curve comes from the Newton polygon of the denominator (rule 29q-1), as do $y = m x^{5}$ and $y = m x^{6}$ for items 2 and 3 and $x = m y^{4}$ for item 4. Item 5 is probe 23 with the value $1$. Item 9 says that a limit which exists does not exist: the estimate proves the limit, $0$, and so its negation. Items 10 and 11 are in three variables, where there are no curves: they must stay not proved. Item 12 needs the curve $y = m x^{9}$, beyond the curves the certificate admits: it must stay not proved.
+\paragraph{What it exercises.} Item 1 is probe 60 of the consolidation audit: $\frac{x^{4} y}{x^{8} + y^{2}}$ tends to $0$ along every line, parabola and cubic, and to $\frac{m}{1 + m^{2}}$ along $y = m x^{4}$; that curve comes from the Newton polygon of the denominator (rule 29q-1), as do $y = m x^{5}$ and $y = m x^{6}$ for items 2 and 3 and $x = m y^{4}$ for item 4. Item 5 is probe 23 with the value $1$. Item 9 says that a limit which exists does not exist: the estimate proves the limit, $0$, and so its negation. Item 10 is refuted by a checked estimate giving the actual limit, 0. Item 11 is refuted by two exact directional limits. Item 12 needs the curve $y = m x^{9}$, beyond the curves the certificate admits: it must stay not proved.
 
 \paragraph{How truth was checked.} By hand, along the curves named above: for item 1, $x^{4} \cdot m x^{4} / (x^{8} + m^{2} x^{8}) = \frac{m}{1 + m^{2}}$.
 

@@ -1773,10 +1773,17 @@ point where a fraction of polynomials is not defined, such as that of
 (chapter 195): with `N` the square of the distance from the point and `L`
 the value, `(f - L)^{2} \le g N^{e_{1}} + g N^{e_{2}}`, a polynomial
 inequality proved by the weighted means of its terms, and the squeeze
-theorem gives the limit; the certificate is a `limit-squeeze` entry. The
-same estimate answers the request, with the value that all the curves
-agree on, and shows that `\nexists \lim` is false. In three or more
-variables, the same polynomial estimate can prove a specified finite value.
+theorem gives the limit. The `limit-squeeze` version 2 certificate checks
+the original LaTeX, including every divisor before cancellation, and the
+written answer or truth value. An exact finite limit along a curve or ray
+may supply a candidate. The uniform estimate establishes whether it is the
+limit. Within the estimate's two-to-six-variable fragment, this also
+answers value requests and refutes incompatible claims, including
+`\nexists \lim`. Use `checker --expect SOURCE RESULT FILE` with the original
+formula and the written answer, `true` or `false`. Historical certificates
+without a version line verify the rational expression written in the
+certificate and do not support this source comparison.
+
 To prove nonexistence the engine can supply two nonzero integer directions.
 The `limit-rays` checker substitutes the two rays into the original expression
 and computes their right-hand limits independently. Distinct limits, including
