@@ -3167,6 +3167,32 @@ def sp_holds(c, s):
     return {"eq": a == b, "ne": a != b, "lt": a < b, "le": a <= b, "gt": a > b, "ge": a >= b}[c[1]]
 
 
+def compare_sequence_image(result, label, image, candidates):
+    """Confronta la risposta certificata con l'immagine nota sui candidati."""
+    match = re.match(r"SOLVED: \$(.*)\$ \((\d+) conditions? of equivalence, (\d+) with a checked certificate\)", result)
+    if not match:
+        return f"SUSPECT: {label} request has no certified answer"
+    if match[2] != match[3] or (int(match[2]) == 0 and match[1] != r"\mathbf{false}"):
+        return f"BUG: {label} answer has unchecked conditions"
+    if match[1] == r"\mathbf{false}":
+        return f"BUG: {label} image declared empty" if image else None
+    try:
+        reader = SpReader(match[1])
+        answer = reader.cond()
+        if reader.p != len(reader.t):
+            return f"BUG: trailing text after a {label} answer"
+    except ValueError:
+        return f"SUSPECT: could not read the {label} answer"
+    for cells in candidates:
+        try:
+            holds = sp_holds(answer, {"t": cells})
+        except NoValue:
+            holds = False
+        if holds != (cells in image):
+            return f"BUG: {label} answer disagrees with the finite image at {cells}"
+    return None
+
+
 def old_array_length():
     """Immagine finita di tutte le lunghezze intere ammesse prima della scrittura."""
     lo = rnd.randint(0, 5)
@@ -3180,30 +3206,64 @@ def old_array_length():
     image = {(h + shift, h) for h in range(lo, hi + 1)}
 
     def compare(result):
-        match = re.match(r"SOLVED: \$(.*)\$ \((\d+) conditions? of equivalence, (\d+) with a checked certificate\)", result)
-        if not match:
-            return "SUSPECT: preceding-length request has no certified answer"
-        if match[2] != match[3] or int(match[2]) == 0:
-            return "BUG: preceding-length answer has unchecked conditions"
-        try:
-            reader = SpReader(match[1])
-            answer = reader.cond()
-            if reader.p != len(reader.t):
-                return "BUG: trailing text after a preceding-length answer"
-        except ValueError:
-            return "SUSPECT: could not read the preceding-length answer"
         candidates = [(), (2,), (1, 2, 3)]
         candidates.extend((a, b) for a in range(lo + shift - 2, hi + shift + 3) for b in range(lo - 2, hi + 3))
-        for cells in candidates:
-            try:
-                holds = sp_holds(answer, {"t": cells})
-            except NoValue:
-                holds = False
-            if holds != (cells in image):
-                return f"BUG: preceding-length answer disagrees with the finite image at {cells}"
-        return None
+        return compare_sequence_image(result, "preceding-length", image, candidates)
 
     return {"custom": True, "text": source, "check": compare, "mutation": "finite old lengths"}
+
+
+def old_array_cells():
+    """Confronta l'immagine di assegnamenti interi che leggono celle vecchie."""
+    low = rnd.randint(0, 3)
+    high = rnd.randint(low, 3)
+    length = r"\operatorname{len}(t)"
+    terms = []
+    for _ in range(2):
+        index = rnd.randrange(3)
+        sign = rnd.choice((-1, 1))
+        offset = rnd.randint(-3, 3)
+        guard = None if rnd.randrange(2) else (rnd.randrange(4), rnd.randint(-3, 3))
+        terms.append((index, sign, offset, guard))
+
+    def expression(term):
+        index, sign, offset, guard = term
+        value = ("-" if sign < 0 else "") + f"t[{index}]"
+        if offset:
+            value += f" + {offset}" if offset > 0 else f" - {-offset}"
+        if guard:
+            bound, fallback = guard
+            value = rf"\mathbf{{if}}\ {length} < {bound}\ \mathbf{{then}}\ {fallback}\ \mathbf{{else}}\ {value}\ \mathbf{{fi}}"
+        return value
+
+    def execute(term, cells):
+        index, sign, offset, guard = term
+        if guard and len(cells) < guard[0]:
+            return guard[1]
+        if index >= len(cells):
+            raise NoValue()
+        return sign * cells[index] + offset
+
+    source = (rf"\forall t \in \mathbb{{Z}}^{{*}}\ \{{{low} \le {length} \le {high}\}}\ "
+              rf"t := \langle {expression(terms[0])}, {expression(terms[1])} \rangle\ \{{?\}}")
+
+    # Per uscite in [-3,3], una cella letta ha valore al più 6 in
+    # modulo. Ogni cella non letta può valere zero: questo rettangolo
+    # dell'immagine si calcola per enumerazione completa degli ingressi.
+    image = set()
+    for size in range(low, high + 1):
+        for cells in itertools.product(range(-6, 7), repeat=size):
+            try:
+                image.add(tuple(execute(term, cells) for term in terms))
+            except NoValue:
+                continue
+
+    def compare(result):
+        candidates = [(), (2,), (1, 2, 3)]
+        candidates.extend(itertools.product(range(-3, 4), repeat=2))
+        return compare_sequence_image(result, "preceding-cell", image, candidates)
+
+    return {"custom": True, "text": source, "check": compare, "mutation": "finite old cells"}
 
 
 def multiset_sum():
@@ -4133,6 +4193,10 @@ if os.environ.get("NESTED_HEAP_SNAPSHOTS") == "1":
 # Con OLD_ARRAY_LENGTH=1 solo le immagini esatte delle lunghezze prima di una scrittura.
 if os.environ.get("OLD_ARRAY_LENGTH") == "1":
     FAMILIES = [old_array_length]
+
+# Con OLD_ARRAY_CELL=1 solo le immagini esatte degli accessi alle celle vecchie.
+if os.environ.get("OLD_ARRAY_CELL") == "1":
+    FAMILIES = [old_array_cells]
 
 
 # ---------------------------------------------------------------------------

@@ -3411,8 +3411,20 @@ assigned whole, `a := T`, with `T` a *sequence term*:
   the engine introduces a nonnegative integer for that length and
   eliminates it. For example, `t := \langle \operatorname{len}(t) \rangle`
   from `\mathbf{true}` reaches exactly the arrays of length one whose first
-  element is nonnegative. Reading the previous elements can require an
-  existentially quantified array and falls outside this projection.
+  element is nonnegative. A right-hand side of constant output length
+  may also read previous elements at constant integer indices.
+  Occurrences of the same index use one existential integer, while
+  distinct indices can vary independently. The access bounds and other
+  definedness conditions are computed before substitution. They keep the
+  previous length and the guard of each evaluated branch. For example,
+  \(t := \langle t[0], t[0] + 1 \rangle\) from \(\mathbf{true}\)
+  reaches exactly the arrays of length two with \(t[1] = t[0] + 1\).
+  Reading the old whole sequence, using a nonconstant old index, or
+  reading previous cells in the precondition remains outside this rule.
+  Projection also requires the integer simplifier to eliminate all
+  introduced values. The reported equivalence conditions have Math
+  certificates. The independent program certificate still covers only
+  the core specified under **The end-to-end certificate**.
   Every whole assignment adds a map to the verification conditions, and a
   condition with more maps than Quaerens Math takes in one statement
   (sixteen, since 10 December 2026; four before) is not proved (the

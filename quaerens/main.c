@@ -276904,7 +276904,10 @@ CsRun cs_run_text(const char *triple, const char *input, char *final, size_t siz
  * l'elemento che l'aggiornamento cancella (cs_sp_rule(): vale se i non
  * legge a), e X'' è X letta nella mappa dell'allocazione di prima,
  * A\langle p : 0 \rangle (dal 10 dicembre 2026, come a := T, con una
- * lunghezza costante scritta elemento per elemento).
+ * lunghezza costante scritta elemento per elemento). La stessa regola
+ * per a := T può usare la lunghezza precedente e un insieme finito di
+ * vecchie celle a indici costanti: prima dell'uguaglianza con l'array
+ * nuovo, si calcola D(T) e si rinominano i vecchi valori esistenziali.
  *
  * x_0 è il valore di x prima dell'assegnamento, una lettera nuova nel suo
  * insieme (con più lettere, una per ciascuna). Le lettere nuove sono tutte
@@ -278261,6 +278264,74 @@ static struct {
  * ha al più un testo \texttt{...} (capitolo C4). */
 #define CS_SP_ELEMENTS 64
 
+/* Cercano il primo uso di array in e o c. Un accesso restituisce il
+ * nodo CS_READ intero, per distinguere una cella dalla mappa nuda. */
+static const CsExpr *cs_sp_array_cond_use(const CsCond *c, int array);
+static const CsExpr *cs_sp_array_expr_use(const CsExpr *e, int array) {
+    if (!e || e->kind == CS_NUM) return NULL;
+    if (e->kind == CS_VAR) return e->letter == array ? e : NULL;
+    if (e->kind == CS_READ && e->a->letter == array) return e;
+    if (e->kind == CS_CALL) {
+        for (int k = 0; k < e->count; k++) {
+            const CsExpr *use = cs_sp_array_expr_use(e->args[k], array);
+            if (use) return use;
+        }
+        return NULL;
+    }
+    const CsExpr *use = cs_sp_array_cond_use(e->test, array);
+    if (!use) use = cs_sp_array_expr_use(e->a, array);
+    return use ? use : cs_sp_array_expr_use(e->b, array);
+}
+
+/* Ritorna il primo uso di array nella condizione c, o NULL. */
+static const CsExpr *cs_sp_array_cond_use(const CsCond *c, int array) {
+    if (!c || c->kind == CS_TRUE || c->kind == CS_FALSE) return NULL;
+    if (c->kind == CS_CMP) {
+        const CsExpr *use = cs_sp_array_expr_use(c->left, array);
+        return use ? use : cs_sp_array_expr_use(c->right, array);
+    }
+    const CsExpr *use = cs_sp_array_cond_use(c->a, array);
+    return use ? use : cs_sp_array_cond_use(c->b, array);
+}
+
+/* Elimina le letture della sequenza precedente da value e dalla sua
+ * definitezza, con una lettera esistenziale intera per ogni indice
+ * costante distinto. La riscrittura di C3b sostituisce tutte le letture
+ * a quell'indice anche nella condizione, per esempio quando un divisore
+ * è una cella. Ritorna 0 se serve la mappa intera o manca una lettera.
+ * I limiti dei singoli accessi restano nella definitezza, nel ramo in
+ * cui l'accesso si valuta. Per ogni lunghezza ammessa e valori scelti
+ * esiste una sequenza precedente: basta porre i valori negli indici
+ * usati e completare le altre celle con zero. */
+static int cs_sp_project_cells(CsTriple *t, int array, const CsExpr **value, const CsCond **defined) {
+    for (;;) {
+        const CsExpr *use = cs_sp_array_expr_use(*value, array);
+        if (!use) use = cs_sp_array_cond_use(*defined, array);
+        if (!use) return 1;
+        Frac index;
+        if (use->kind != CS_READ || !cs_expr_constant(use->b, &index) || !frac_is_int(index)) {
+            cs_sp_why = "the strongest postcondition of an assignment of a whole array a := T is not computed when T reads a as a whole or at a nonconstant index";
+            return 0;
+        }
+        int cell = cs_new_letter(t, CS_INT);
+        if (!cell) {
+            cs_sp_why = "there are more previous sequence values than letters left undeclared";
+            return 0;
+        }
+        const CsExpr *old = cs_expr_letter(cell);
+        if (!old || cs_out_of_memory) {
+            cs_sp_why = OUT_OF_MEMORY;
+            return 0;
+        }
+        *value = cs_expr_store(*value, array, use->b, old);
+        *defined = cs_cond_store(*defined, array, use->b, old);
+        if (cs_out_of_memory) {
+            cs_sp_why = OUT_OF_MEMORY;
+            return 0;
+        }
+    }
+}
+
 /* sp(c, p): vedi in testa al capitolo. Le lettere nuove si prendono nella
  * tripla t. Ritorna NULL, con il motivo in cs_sp_why, se le lettere libere
  * finiscono, se un ciclo cambia un array, o se il valore di prima di un
@@ -278339,18 +278410,25 @@ static const CsCond *cs_sp_rule(CsTriple *t, const CsCommand *c, const CsCond *p
      * la lunghezza di a, si sostituisce a quella vecchia un intero h >= 0
      * e lo si elimina esistenzialmente: per ogni h esiste una sequenza
      * intera di quella lunghezza (per esempio con tutte le celle zero).
-     * Le letture degli elementi di a richiedono invece la mappa di prima. */
+     * Il termine T può inoltre leggere celle vecchie a indici costanti.
+     * Le si rende esistenziali con la definitezza originale prima di
+     * scrivere l'uguaglianza con le celle nuove. P resta nel frammento
+     * senza accessi alla mappa precedente. */
     if (c->kind == CS_ASSIGN && !c->index && cs_is_array(t, c->letters[0])) {
         char read[128] = {0};
         int a = c->letters[0], length = (unsigned char)c->fresh[2];
         const CsExpr *value = c->values[0];
         cs_cond_letters(p, read);
-        cs_expr_letters(value, read);
         if (read[a]) {
-            cs_sp_why = "the strongest postcondition of an assignment of a whole array a := T in which the condition before it or T reads a is not "
-                        "computed: the array before it has no name in a condition";
+            cs_sp_why = "the strongest postcondition of an assignment of a whole array a := T is not computed when the condition before it reads a";
             return NULL;
         }
+
+        /* D(T) appartiene all'ingresso: si calcola sulla sequenza
+         * originale e si rinominano poi i valori cancellati. */
+        const CsCond *defined = cs_def_expr(t, value);
+        cs_expr_letters(value, read);
+        cs_cond_letters(defined, read);
         if (length && read[length]) {
             int old = cs_new_letter(t, CS_NAT0);
             if (!old) {
@@ -278360,7 +278438,9 @@ static const CsCond *cs_sp_rule(CsTriple *t, const CsCommand *c, const CsCond *p
             const CsExpr *previous = cs_expr_letter(old);
             p = cs_cond_and(cs_domain_condition(t, length, previous), cs_cond_subst1(p, length, previous));
             value = cs_expr_subst(value, 1, &length, &previous);
+            defined = cs_cond_subst1(defined, length, previous);
         }
+        if (read[a] && !cs_sp_project_cells(t, a, &value, &defined)) return NULL;
         /* Con una lunghezza costante n (un elenco, un testo, le loro
          * concatenazioni) il confronto si scrive senza quantificatore:
          * \forall k\ (0 \le k < n \implies a[k] = T[k]) tra gli interi è la
@@ -278383,7 +278463,7 @@ static const CsCond *cs_sp_rule(CsTriple *t, const CsCommand *c, const CsCond *p
         }
         failure = NULL;
         if (!same) same = cs_seq_compare(t, CS_EQ, cs_expr_letter(a), value, (unsigned char)t->sequence_bound);
-        return cs_cond_and(cs_cond_and(p, cs_def_expr(t, value)), same);
+        return cs_cond_and(cs_cond_and(p, defined), same);
     }
     if (c->index) {
         int array = c->letters[0], v = cs_new_letter(t, CS_INT);

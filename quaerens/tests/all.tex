@@ -51072,6 +51072,44 @@ Each postcondition excludes a reachable state. The test replays the reported inp
 \item $\displaystyle \forall t \in \mathbb{Z}^{*}\ \forall x \in \mathbb{Z}\ \{x = \operatorname{len}(t)\}\ t := \langle \operatorname{len}(t) \operatorname{div} 2 \rangle\ \{2t[0]=x\}$
 \end{enumerate}
 
+% FILE: old_cell_requests
+\subsection{Strongest postconditions after reading previous array cells}
+A whole-sequence assignment can read fixed indices of the old array. The cases distinguish old and new length, repeated and distinct indices, empty images, a conditional read suppressed on an empty input, and the same index written as a constant expression. The test checks the exact answers and the certificates for both directions of the equivalence.
+\begin{enumerate}
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{\mathbf{true}\}\ a := \langle a[0] \rangle\ \{?\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{\operatorname{len}(a)\le 1\}\ a := \langle a[1] \rangle\ \{?\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{\operatorname{len}(a)=2\}\ a := \langle a[0], a[0]+1, a[1] \rangle\ \{?\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{\operatorname{len}(a)<2\}\ a := \langle \mathbf{if}\ \operatorname{len}(a)=0\ \mathbf{then}\ 4\ \mathbf{else}\ a[0]\ \mathbf{fi}\rangle\ \{?\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall x \in \mathbb{Z}\ \{\operatorname{len}(a)=0\}\ a := \langle \mathbf{if}\ \operatorname{len}(a)=0\ \mathbf{then}\ x\ \mathbf{else}\ a[0]\ \mathbf{fi}\rangle\ \{?\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{\operatorname{len}(a)=3\}\ a := \langle \operatorname{len}(a), a[1]-a[1] \rangle\ \{?\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{\mathbf{true}\}\ a := \langle a[-1]\rangle\ \{?\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{\mathbf{true}\}\ a := \langle a[0],a[1-1]\rangle\ \{?\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{\mathbf{true}\}\ a := \langle a[1],a[0]\rangle\ \{?\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{\operatorname{len}(a)=3\}\ a := \langle a[2] \rangle\ \{?\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{\operatorname{len}(a)=0\}\ a := \langle a[0] \rangle\ \{?\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{\mathbf{true}\}\ a := \langle 1\operatorname{div}(a[0] - a[0]) \rangle\ \{?\}$
+\end{enumerate}
+
+% FILE: old_cell_triples
+\subsection{Checked postconditions after reading previous array cells}
+The same sequence assignments are exercised as Hoare triples. Preconditions make all evaluated accesses defined. Repeated reads must refer to the same previous cell.
+\begin{enumerate}
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{0 < \operatorname{len}(a)\}\ a := \langle a[0] \rangle\ \{\operatorname{len}(a) = 1\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{\operatorname{len}(a)=2\}\ a := \langle a[0], a[0]+1, a[1] \rangle\ \{\operatorname{len}(a) = 3 \land a[0]+1 = a[1]\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \forall x \in \mathbb{Z}\ \{\operatorname{len}(a)=0\}\ a := \langle \mathbf{if}\ \operatorname{len}(a)=0\ \mathbf{then}\ x\ \mathbf{else}\ a[0]\ \mathbf{fi}\rangle\ \{\operatorname{len}(a) = 1 \land a[0] = x\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{0 < \operatorname{len}(a)\}\ a := \langle a[0],a[1-1]\rangle\ \{\operatorname{len}(a) = 2 \land a[0] = a[1]\}$
+\end{enumerate}
+
+% FILE: false_old_cell_triples
+\subsection{False claims about previous array cells}
+Equal outputs cannot be assumed for distinct indices. The other false claims change a relation between repeated inputs, ask for a cell outside the prior length, or retain the wrong output length. Each verdict is replayed with exact integers.
+\begin{enumerate}
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{\operatorname{len}(a)=2\}\ a := \langle a[0], a[0]+1, a[1] \rangle\ \{\operatorname{len}(a) = 3 \land a[0] = a[1]\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{2 \le \operatorname{len}(a)\}\ a := \langle a[1],a[0]\rangle\ \{a[0] = a[1]\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{0 < \operatorname{len}(a)\}\ a := \langle a[0] \rangle\ \{\operatorname{len}(a) = 2\}$
+\item $\displaystyle \forall a \in \mathbb{Z}^{*}\ \{\operatorname{len}(a)=2\}\ a := \langle a[2] \rangle\ \{\operatorname{len}(a)=1\}$
+\end{enumerate}
+
 % FILE: new_whole_requests
 \subsection{Strongest postconditions after a new object or a whole array (8)}
 Requests $\{P\}\ C\ \{?\}$ after the assignment of a whole array from a list, a text joined to a list and the empty sequence, after a new object (also next to an object already allocated), after a write to a field, and after two new objects, the second pointing to the first (item 8).

@@ -580,6 +580,7 @@
  *       24a.102 test_program_new_postconditions
  *       24a.102b test_program_quotient_postconditions
  *       24a.102c test_program_old_array_lengths
+ *       24a.102d test_program_old_array_cells
  *       24a.103 test_program_array_objects
  *       24a.104 test_book_leino_array_objects
  *       24a.77 test_program_whole_certificates
@@ -48502,6 +48503,43 @@ static int test_program_old_array_lengths(void) {
     passed = program_check_block("tests/programs/false_old_length_triples.tex", REFUTED, NULL, 0,
                                  "%d of %d false preceding-length claims refuted by a checked run") && passed;
     return !(check_result(!unjustified_steps, "preceding-length projections pass the independent checks") && passed);
+}
+
+/* Le celle lette dall'assegnamento intero danno uno stesso valore di
+ * prima a indici uguali e valori indipendenti a indici distinti. I limiti
+ * di lettura usano la lunghezza di prima, anche dopo la sostituzione. */
+static int test_program_old_array_cells(void) {
+    static const char *const answers[] = {
+        "\\operatorname{len}(a) = 1",
+        "\\mathbf{false}",
+        "\\operatorname{len}(a) = 3 \\land a[0] + 1 = a[1]",
+        "\\operatorname{len}(a) = 1",
+        "x = a[0] \\land \\operatorname{len}(a) = 1",
+        "\\operatorname{len}(a) = 2 \\land a[0] = 3 \\land a[1] = 0",
+        "\\mathbf{false}",
+        "\\operatorname{len}(a) = 2 \\land a[0] = a[1]",
+        "\\operatorname{len}(a) = 2",
+        "\\operatorname{len}(a) = 1",
+        "\\mathbf{false}",
+        "\\mathbf{false}",
+    };
+    static const char *const outside[] = {
+        "\\forall a \\in \\mathbb{Z}^{*}\\ \\forall i \\in \\mathbb{Z}\\ \\{\\mathbf{true}\\}\\ a := \\langle a[i] \\rangle\\ \\{?\\}",
+        "\\forall a \\in \\mathbb{Z}^{*}\\ \\{0 < \\operatorname{len}(a) \\land a[0] = 1\\}\\ a := \\langle a[0] \\rangle\\ \\{?\\}",
+    };
+    engine_init();
+    int passed = program_check_block("tests/programs/old_cell_requests.tex", SOLVED, answers, (int)(sizeof answers / sizeof *answers),
+                                     "%d of %d old-cell projections solved with checked equivalences");
+    passed = program_check_block("tests/programs/old_cell_triples.tex", PROVED, NULL, 0,
+                                 "%d of %d old-cell triples proved with checked conditions") && passed;
+    passed = program_check_block("tests/programs/false_old_cell_triples.tex", REFUTED, NULL, 0,
+                                 "%d of %d false old-cell claims refuted by a checked run") && passed;
+    for (size_t i = 0; i < sizeof outside / sizeof *outside; i++) {
+        CsVerdict verdict = cs_decide(outside[i]);
+        check(verdict.outcome == UNSUPPORTED && verdict.reason && strstr(verdict.reason, i ? "before it reads" : "nonconstant index"),
+              "a symbolic index or an old-cell precondition remains explicitly outside the fixed-index rule");
+    }
+    return !(check_result(!failures && !unjustified_steps, "old-cell projections pass the independent checks") && passed);
 }
 
 static int test_program_new_postconditions(void) {
@@ -230968,6 +231006,7 @@ static const Test tests[] = {
     {"programs/test_program_update_postconditions", WITH_ENGINE, IN_ENGINE(test_program_update_postconditions)},
     {"programs/test_program_quotient_postconditions", WITH_ENGINE, IN_ENGINE(test_program_quotient_postconditions)},
     {"programs/test_program_old_array_lengths", WITH_ENGINE, IN_ENGINE(test_program_old_array_lengths)},
+    {"programs/test_program_old_array_cells", WITH_ENGINE, IN_ENGINE(test_program_old_array_cells)},
     {"programs/test_program_new_postconditions", WITH_ENGINE, IN_ENGINE(test_program_new_postconditions)},
     {"programs/test_program_multiset_inequalities", WITH_ENGINE, IN_ENGINE(test_program_multiset_inequalities)},
     {"programs/test_program_loop_postconditions", WITH_ENGINE, IN_ENGINE(test_program_loop_postconditions)},

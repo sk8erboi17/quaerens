@@ -43,7 +43,7 @@ Four historically waiting rows have these specific open or partial requirements.
 
 Nipkow–Klein has eleven historical in-scope rows, including the split 12.17 and 12.20. The remaining thirteen rows concern substitution, rules for logics, soundness, completeness and metatheory. They need a representation of IMP syntax, states and derivations before a proof about arbitrary programs can be checked. The notation for individual Hoare triples already covers individual programs. Other historically excluded rows include items outside the original verification scope, such as a request for a Prolog implementation, and independently testable datatype lemmas. Local transcripts preserve the original reason for each row.
 
-Current capability gaps outside the seven rows include symbolic sequence-order implications, strongest postconditions that depend on the old elements of a replaced array, general ghost representation sets stored per receiver and sharper binary64 verification conditions. Existing tests already cover sequence order on literal data, old lengths, entry-state dynamic frames and the finite characteristic-vector representation used in the published heap exercises.
+Current capability gaps include symbolic sequence-order implications, strongest postconditions that need nonconstant previous indices or read previous cells in the precondition, general ghost representation sets stored per receiver and sharper binary64 verification conditions. Existing tests cover sequence order on literal data, old lengths, fixed-index previous-cell reads in the right-hand side of a whole replacement, entry-state dynamic frames and the finite characteristic-vector representation used in the heap exercises.
 
 ### Row index at the historical mapping revision
 
@@ -75,6 +75,12 @@ The row IDs preserve the original split parts. The evidence and remaining work a
 | Chapter 5 | Annotated function types, subeffecting, inference, and the remaining type and effect systems. The existing FUN tree and concrete evaluation provide inputs and regression oracles. |
 | Chapter 6 | Compare the worklist, reverse-postorder and strong-component algorithms on the analyses in Examples 6.1–6.15. Some existing analyses already execute a worklist. |
 | Appendices | The finite Moore-family criterion has tests. Other appendix results need individual statements and checked evidence. |
+
+## Whole-sequence assignment images
+
+Chapter C10 handles the strongest postcondition of a whole replacement with constant output length when the right-hand side reads previous cells at fixed integer indices. It preserves the original definedness and previous length, substitutes one existential value per distinct read index, and uses the existing checked equivalence procedure. The old sequence can realize any choices of those cell values within the required length. Repeated reads must share one value. A symbolic index, a whole read of the previous sequence or a precondition depending on its cells needs further projection machinery.
+
+The permanent group checks twelve solved requests, four proved triples and four exact refutations. It covers distinct and repeated indices, shortening an array after a valid access, guards suppressing an access, and an empty image caused by an out-of-bounds read or a zero divisor. The standalone checker accepted all 84 exported arithmetic certificates and rejected an altered conclusion. The certificate scope is the generated Math verification conditions.
 
 ## Validation and resume
 
