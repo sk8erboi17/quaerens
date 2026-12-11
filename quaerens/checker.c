@@ -189,7 +189,9 @@
  * boolean-lenient certifica che la somma di prodotti rende un valore
  * stabile per ogni ingresso parziale su cui la tabella completa lo fissa.
  * floor-cells (254b) verifica proiezioni intere e somme di floor affini sopra
- * la retta o gli interi, inclusi i singoli punti di discontinuità.
+ * la retta o gli interi, inclusi i singoli punti di discontinuità. Per
+ * estremi paralleli e parametro intero controlla tutte le classi del
+ * denominatore ridotto; un esito negativo richiede un parametro verificato.
  * integral-power-test (30z-101) verifica per ogni parametro reale la
  * condizione di integrabilità a entrambi gli estremi della sorgente.
  * power-integral (30z-102) verifica la convergenza sulle semirette
@@ -108283,6 +108285,8 @@ static int ck_pc_series_request(CkPowerComparison *q,const char *source,const ch
  * La retta è la riunione delle traslate di [0,P); per Z si richiedono
  * P intero e precisamente P residui consecutivi. La terza versione
  * ricostruisce anche la proiezione di un intero esistenziale dalla sorgente.
+ * La quarta verifica le classi di congruenza dei limiti paralleli
+ * senza ricevere un periodo o una partizione.
  */
 /* Estremo della variabile eliminata o forma affine di una guardia.
  * round distingue floor (1), ceil (-1) e guardia senza arrotondamento (0). */
@@ -108544,6 +108548,43 @@ static int ck_floor_coverage(CkFloorCells *q,CkNum low,CkNum high,int truth) {
     return 1;
 }
 
+/* Arrotonda l'estremo moltiplicato per d con la stessa inclusione che
+ * la sorgente impone all'intero. Il risultato è sempre intero. */
+static CkNum ck_floor_scaled_endpoint(const CkFloorBound *b,CkNum d) {
+    CkNum scaled=ck_num_mul(d,b->offset);
+    CkNum rounded=b->round>0?ck_num_floor(scaled):ck_num_neg(ck_num_floor(ck_num_neg(scaled)));
+    return ck_num_add(rounded,ck_num_int(b->adjustment));
+}
+
+/* La pendenza ridotta p/d fa assumere a p*x ogni classe modulo d.
+ * L'esistenza di n equivale alla presenza di un intero d*n-p*x fra
+ * gli estremi scalati. L'intervallo intero rappresenta tutte le classi
+ * se e solo se ha ampiezza almeno d-1. Le guardie affini si controllano
+ * con x=k, cioè una sola cella t=0 e tutte le sue traslate intere. */
+static int ck_floor_residue_coverage(CkFloorCells *q) {
+    q->lo=q->hi=ck_num_int(0);
+    for (const CkFloorAtom *a=q->atoms;a;a=a->next) {
+        if (!ck_la_spend(q->work,1)) return 0;
+        if (!a->high) {
+            int signs;
+            if (!ck_floor_signs(q,a,&signs) || (signs&~a->mask)) return 0;
+            continue;
+        }
+        if (!ck_num_same(a->low->slope,a->high->slope)) return 0;
+        CkInt numerator,denominator,one;
+        ck_num_read_parts(a->low->slope,&numerator,&denominator,1);
+        ck_int_set(&one,1);
+        CkNum d=ck_num_from(&denominator,&one);
+        CkNum first=ck_floor_scaled_endpoint(a->low,d);
+        CkNum last=ck_floor_scaled_endpoint(a->high,d);
+        CkNum width=ck_num_add(last,ck_num_neg(first));
+        if (ck_status!=CK_ACCEPTED || ck_num_cmp(width,ck_num_add(d,ck_num_int(-1)))<0) return 0;
+    }
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Rilegge la sorgente, controlla la copertura o il controesempio e
+ * collega il verdetto alla richiesta esterna quando presente. */
 static CkAnswer ck_floor_cells(const char **text,const char **why,long long budget,const CkExpected *expected) {
     ck_begin(*text,budget);
     CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
@@ -108552,16 +108593,22 @@ static CkAnswer ck_floor_cells(const char **text,const char **why,long long budg
     long long grid=0,version;
     int truth=0,verified=0;
     const char *result=NULL;
-    if (!ck_word("certificate") || !ck_word("floor-cells") || !ck_tr_line() || !ck_word("version") || !ck_tr_ll(&version,1,3) ||
+    if (!ck_word("certificate") || !ck_word("floor-cells") || !ck_tr_line() || !ck_word("version") || !ck_tr_ll(&version,1,4) ||
         !ck_tr_line() || !(source=ck_la_source_text(&work)) ||
-        !(version==3?ck_floor_project_source(&q,source):ck_floor_source(&q,source)) || !ck_word("period")) goto done;
-    q.period=ck_read_rational();
-    if (ck_num_sign(q.period)<=0 || !ck_tr_line()) goto done;
+        !(version>=3?ck_floor_project_source(&q,source):ck_floor_source(&q,source))) goto done;
+    if (version==4) {
+        if (!q.integers) goto done;
+        q.period=ck_num_int(1);
+    } else {
+        if (!ck_word("period")) goto done;
+        q.period=ck_read_rational();
+        if (ck_num_sign(q.period)<=0 || !ck_tr_line()) goto done;
+    }
     int equispaced=version==1 || (version==3 && q.integers);
     if (equispaced) {
         if (!ck_word("grid") || !ck_tr_ll(&grid,1,LLONG_MAX-1) || !ck_tr_line() ||
             (q.integers && !ck_num_same(q.period,ck_num_int(grid)))) goto done;
-    } else if (q.integers) goto done;
+    } else if (q.integers && version!=4) goto done;
     if (!ck_word("result")) goto done;
     if (q.solve) {
         const char *all=q.integers?"\\mathbb{Z}":"\\mathbb{R}";
@@ -108583,6 +108630,8 @@ static CkAnswer ck_floor_cells(const char **text,const char **why,long long budg
             if (!(a->mask&mask)) all=0;
         }
         if (truth!=all) goto done;
+    } else if (version==4) {
+        if (!ck_floor_residue_coverage(&q)) goto done;
     } else if (equispaced) {
         for (long long j=0;j<grid;j++) {
             CkNum low=ck_num_mul(q.period,ck_num_make(j,grid));

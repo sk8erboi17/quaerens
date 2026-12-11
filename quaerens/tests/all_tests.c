@@ -56252,7 +56252,7 @@ static int test_periodic_floor_certificates(void) {
 }
 
 /* 25.148a-2. Ricostruisce i limiti dalla sorgente indipendentemente dal
- * produttore, e rifiuta salti omessi, domini e testimoni sostituiti. */
+ * produttore. Controlla copertura con celle o congruenze, domini e testimoni. */
 static int test_affine_integer_projection_certificates(void) {
     const char *closed="\\forall x\\in\\mathbb{R} (\\exists n\\in\\mathbb{Z} (n\\ge 2x+1/7\\land n<2x+1+1/7))";
     const char *strict="\\forall x\\in\\mathbb{R} (\\exists n\\in\\mathbb{Z} (n>2x+1/7\\land n<2x+1+1/7))";
@@ -56284,6 +56284,32 @@ static int test_affine_integer_projection_certificates(void) {
     if (source_answer_fixture_version("floor-cells",3,closed,vertices,NULL,&request,1)!=CK_UNSUPPORTED) passed=0;
     request.source=strict;
     if (source_answer_fixture_version("floor-cells",3,closed,vertices,NULL,&request,0)!=CK_REJECTED) passed=0;
+    const char *grid_closed="\\forall x\\in\\mathbb{Z} \\exists n\\in\\mathbb{Z} (n\\ge 3x/2^{521}\\land n<3x/2^{521}+1)";
+    const char *grid_open="\\forall x\\in\\mathbb{Z} \\exists n\\in\\mathbb{Z} (n>3x/2^{521}\\land n<3x/2^{521}+1)";
+    struct {const char *source,*fields,*truth;CkAnswer answer;} residues[]={
+        {grid_closed,"result true\n","true",CK_ACCEPTED},
+        {grid_open,"result true\n","true",CK_REJECTED},
+        {grid_open,"result false\nwitness 0\n","false",CK_ACCEPTED},
+        {grid_open,"result false\nwitness 1\n","false",CK_REJECTED},
+        {grid_open,"result false\nwitness (/ 1 2)\n","false",CK_REJECTED},
+        {grid_closed,"result false\nwitness 0\n","false",CK_REJECTED},
+        {grid_closed,"period 1\ngrid 1\nresult true\n","true",CK_REJECTED},
+        {closed,"result true\n","true",CK_REJECTED},
+        {"\\forall x\\in\\mathbb{Z} \\exists n\\in\\mathbb{Z} (n>3x/2^{521}\\land n<3x/2^{521}+1\\land x\\ne0)","result true\n","true",CK_REJECTED},
+        {"\\forall x\\in\\mathbb{Z} \\exists n\\in\\mathbb{Z} (n\\ge 3x/2^{521}\\land n<4x/2^{521}+1)","result true\n","true",CK_REJECTED},
+        {"\\forall x\\in\\mathbb{Z} \\exists n\\in\\mathbb{Z} (n\\ge 3x/2^{521}\\land n<3x/2^{521}+1\\land 0/(x-x)=0)","result true\n","true",CK_REJECTED}
+    };
+    for (size_t i=0;i<sizeof residues/sizeof *residues;i++) {
+        request=(CkExpected){residues[i].source,residues[i].truth};
+        CkAnswer result=source_answer_fixture_version("floor-cells",4,residues[i].source,residues[i].fields,NULL,&request,0);
+        if (result!=residues[i].answer) {printf("FAIL: congruence projection certificate %zu: %s\n",i+1,answer_name(result));passed=0;}
+    }
+    request=(CkExpected){grid_closed,"true"};
+    if (source_answer_fixture_version("floor-cells",4,grid_closed,"result true\n",NULL,&request,1)!=CK_UNSUPPORTED) passed=0;
+    request.source=grid_open;
+    if (source_answer_fixture_version("floor-cells",4,grid_closed,"result true\n",NULL,&request,0)!=CK_REJECTED) passed=0;
+    request=(CkExpected){grid_closed,"false"};
+    if (source_answer_fixture_version("floor-cells",4,grid_closed,"result true\n",NULL,&request,0)!=CK_REJECTED) passed=0;
     return passed?0:1;
 }
 
@@ -227174,11 +227200,11 @@ static int test_periodic_floor_cells(void) {
 /* 27.3a-2. L'enunciato originale passa dal percorso pubblico e dal
  * checker con sorgente e verdetto attesi. */
 static int test_affine_integer_projection(void) {
-    const char expected[]="PFPPFPFPFFPPUU";
+    const char expected[]="PFPPFPFPFFPPUUPFPFPFFP";
     char *data=read_domain_file("tests/affine_integer_projection.tex");
     const char *at=data,*item,*end;
     engine_init();
-    size_t i=0,projected=0;
+    size_t i=0,projected=0,congruences=0;
     int passed=1;
     while (data && next_item(&at,&item,&end)) {
         if (i>=strlen(expected)) {passed=0;break;}
@@ -227192,11 +227218,14 @@ static int test_affine_integer_projection(void) {
         int valid=(want=='U')?((v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED) && !cert):
             v.outcome==(want=='P'?PROVED:REFUTED) && cert;
         if (valid && want!='U') {
-            const char *projection="certificate floor-cells\nversion 3\n";
-            if (!strncmp(cert,projection,strlen(projection))) {
+            const char *cells="certificate floor-cells\nversion 3\n";
+            const char *residues="certificate floor-cells\nversion 4\n";
+            int congruence=!strncmp(cert,residues,strlen(residues));
+            if (congruence || !strncmp(cert,cells,strlen(cells))) {
                 CkExpected request={source,want=='P'?"true":"false"};
                 valid=ck_check_request(&cert,&why,0,&request)==CK_ACCEPTED &&
-                    v.proof && strstr(v.proof,"a remainder in $[0,P)$");
+                    v.proof && strstr(v.proof,congruence?"residue class":"a remainder in $[0,P)$");
+                if (congruence) congruences++;
                 projected++;
             } else valid=ck_check(&cert,&why,0)==CK_ACCEPTED;
         }
@@ -227204,8 +227233,8 @@ static int test_affine_integer_projection(void) {
         i++;free(source);
     }
     free(data);
-    printf("  %zu integer projection certificates replayed against the original source\n",projected);
-    return passed && i==strlen(expected) && projected>=10?0:1;
+    printf("  %zu integer projection certificates replayed against the original source, including %zu congruence certificates\n",projected,congruences);
+    return passed && i==strlen(expected) && projected>=18 && congruences>=8?0:1;
 }
 
 /* 27.3b. Riduzioni euclidee con moltiplicatori polinomiali interi:

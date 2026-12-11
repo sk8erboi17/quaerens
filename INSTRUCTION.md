@@ -11820,9 +11820,21 @@ always admits an integer if the independent conditions hold.
 and affine comparisons. The checker derives the bounds from the source
 and checks the real partition or integer residues. To refute the claim,
 the certificate instead gives a parameter value for which no integer can
-satisfy the source. Comparisons with variable divisors, nonlinear terms,
-or a disequality depending on the eliminated integer are outside this
-fragment.
+satisfy the source.
+
+For an unrestricted integer parameter and parallel lower and upper
+bounds, `floor-cells` version 4 checks coverage by congruence. If the
+common slope is the reduced fraction `p/d`, the interval for
+`d*n-p*x` must contain at least `d` consecutive integers, after
+applying the original endpoint inclusions. This covers every residue
+of `-p*x` modulo `d` without enumerating the period, even when it
+exceeds a machine integer. The checker derives the endpoints and
+verifies the guards directly from the source. A refutation supplies
+an integer parameter and checks the rounded bounds or guards there.
+Version 4 has no `period`, `grid`, or `cuts` fields.
+
+Comparisons with variable divisors, nonlinear terms, or a disequality
+depending on the eliminated integer are outside this fragment.
 
 Decimal periods contain one or more digits. Leading zeros are significant:
 `0.\overline{09}=1/11`, `12.00\overline{45}=12+1/220`, and

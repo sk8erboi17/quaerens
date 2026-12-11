@@ -97,7 +97,7 @@ def exercise(engine, checker, seed, count, work):
     for case, (verdict, detail) in zip(cases, verdicts):
         if verdict != ("PROVED" if case[2] else "FALSE") or "certificate checked" not in detail:
             raise SystemExit(f"GAP or BUG: {verdict} for {case[0]}; expected {case[2]}")
-    frames = re.findall(r"(?ms)^certificate floor-cells\nversion 3\n.*?^end$", certificate.read_text())
+    frames = re.findall(r"(?ms)^certificate floor-cells\nversion [34]\n.*?^end$", certificate.read_text())
     queries = {case[0]: case for case in cases}
     mutants = []
     for frame in frames:
@@ -108,7 +108,12 @@ def exercise(engine, checker, seed, count, work):
             raise SystemExit(f"BUG: certificate source is not an original query: {source}")
         _, rows, truth, cuts, period, integers = queries[source]
         header = frame[:encoded.end()]+"\n"
-        partition = f"grid {period}\n" if integers else ""
+        congruence = frame.startswith("certificate floor-cells\nversion 4\n")
+        if congruence and not integers:
+            raise SystemExit(f"BUG: integer congruence used on a real domain: {source}")
+        partition = "" if congruence else f"period {period}\n"
+        if integers and not congruence:
+            partition += f"grid {period}\n"
         if truth:
             if "\nresult true\n" not in frame:
                 raise SystemExit(f"BUG: positive result missing for {source}")
@@ -121,7 +126,7 @@ def exercise(engine, checker, seed, count, work):
             fields = "result true\n"
             if not integers:
                 fields += f"cuts {len(cuts)}\n"+"".join(f"cut {certificate_value(x)}\n" for x in cuts)
-        mutants.append(header+f"period {period}\n"+partition+fields+"end")
+        mutants.append(header+partition+fields+"end")
     if len(mutants) < count*3/4:
         raise SystemExit(f"GAP: only {len(mutants)} of {count} queries used affine projection")
     bad = work/"inverted.cert"

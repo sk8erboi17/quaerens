@@ -8506,7 +8506,7 @@ These requests distinguish integer residues, rational witnesses, jump points and
 
 % FILE: affine_integer_projection
 \subsection{Existential integer bounds under a universal parameter}
-The original bounds include both kinds of strict endpoints, equalities, redundant bounds and guards independent of the integer. The real and integer parameters distinguish a missing jump from a nonintegral witness. Undefined and nonlinear expressions exercise the boundary of the affine method.
+The original bounds include both kinds of strict endpoints, equalities, redundant bounds and guards independent of the integer. The real and integer parameters distinguish a missing jump from a nonintegral witness. The last eight requests check congruence coverage with billion-scale and wide periods, attained and unattained endpoints, a negative slope and separate guards. Undefined and nonlinear expressions exercise the boundary of the affine method.
 \begin{enumerate}
 \item $\displaystyle \forall x\in\mathbb{R}\ \exists n\in\mathbb{Z}\ (3n>2x-\tfrac{1}{3}\land 3n\le 2x+\tfrac{8}{3})$
 \item $\displaystyle \forall x\in\mathbb{R}\ \exists n\in\mathbb{Z}\ (3n>2x-\tfrac{1}{3}\land 3n<2x+\tfrac{8}{3})$
@@ -8522,6 +8522,14 @@ The original bounds include both kinds of strict endpoints, equalities, redundan
 \item $\displaystyle \forall x\in\mathbb{ R }\ \exists n\in\mathbb { Z }\ (3n>2x-\tfrac{1}{3}\land 3n\le 2x+\tfrac{8}{3})$
 \item $\displaystyle \forall x\in\mathbb{R}\ \exists n\in\mathbb{Z}\ (n\ge x\land n<x+1\land 0\cdot(1/(x-x))=0)$
 \item $\displaystyle \forall x\in\mathbb{R}\ \exists n\in\mathbb{Z}\ (xn\le 1\land n\ge 1)$
+\item $\displaystyle \forall x\in\mathbb{Z}\ \exists n\in\mathbb{Z}\ (n\ge\frac{3x}{1000000007}\land n\le\frac{3x+1000000006}{1000000007})$
+\item $\displaystyle \forall x\in\mathbb{Z}\ \exists n\in\mathbb{Z}\ (n>\frac{3x}{1000000007}\land n\le\frac{3x+1000000006}{1000000007})$
+\item $\displaystyle \forall t\in\mathbb{Z}\ \exists m\in\mathbb{Z}\ (m>\frac{1-6t}{2000000014}\land m<\frac{2000000015-6t}{2000000014})$
+\item $\displaystyle \forall t\in\mathbb{Z}\ \exists m\in\mathbb{Z}\ (m>\frac{2-6t}{2000000014}\land m<\frac{2000000016-6t}{2000000014})$
+\item $\displaystyle \forall s\in\mathbb{Z}\ \exists k\in\mathbb{Z}\ (k>\frac{3s}{2^{521}}\land k\le\frac{3s}{2^{521}}+1\land s\ne\frac{1}{2})$
+\item $\displaystyle \forall s\in\mathbb{Z}\ \exists k\in\mathbb{Z}\ (k>\frac{3s+1}{2^{521}}\land k<\frac{3s+1}{2^{521}}+1)$
+\item $\displaystyle \forall s\in\mathbb{Z}\ \exists k\in\mathbb{Z}\ (k>\frac{3s}{2^{521}}\land k\le\frac{3s}{2^{521}}+1\land s\ne0)$
+\item $\displaystyle \forall s\in\mathbb{Z}\ \exists k\in\mathbb{Z}\ (k\ge\frac{3s}{2^{521}}\land k>\frac{3s-2}{2^{521}}\land k<\frac{3s}{2^{521}}+1\land k\le\frac{3s}{2^{521}}+2)$
 \end{enumerate}
 
 % FILE: arithmetic_semantic_true
