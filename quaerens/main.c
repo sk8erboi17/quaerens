@@ -1127,7 +1127,7 @@
  *  235. Fibre lineari e quadratiche con tutti i casi dei coefficienti parametrici
  *  236. Eliminazione esistenziale delle equazioni quadratiche reali
  *  236a. Decomposizione cilindrica con fibre affini in una potenza (197h-1)
- *  237. Sistemi polinomiali piani e decomposizione in fibre
+ *  237. Fibre polinomiali piane, coniche intere e norme quadratiche
  *  238. Logaritmi di monomi sul dominio positivo dimostrato
  *  239. Fattori reali da fattori razionali lineari e quadratici
  *  254. Aritmetica semantica: operatori condivisi, stime xor, somme finite
@@ -1207,6 +1207,7 @@
  *  28ab-9. Reti di interruttori, pilotaggio e stabilità sui cubi.
  *  28ab-9a. Completamenti antitoni di una singola porta CMOS.
  *  28aa-1. Fattori primi certificati e quantificatori sui divisori interi.
+ *  28aa-1b. Insiemi soluzione di prodotti bilineari sugli interi.
  *  28aa-2. Divisibilità di successioni polinomiali ed esponenziali.
  *
  *   PARTE: IL DOCUMENTO FINALE E IL GRAFO
@@ -230963,6 +230964,171 @@ done:
     return 1;
 }
 
+/* 28aa-1b. Un'equazione bilineare su Z^2 divisa per il coefficiente
+ * misto diventa (x+a)(y+b)=N. Per a,b interi la traslazione e' una
+ * biiezione. N non intero da' il vuoto, N=0 l'unione degli assi
+ * traslati; altrimenti i divisori con entrambi i segni danno tutte le
+ * coppie. La lettura e l'algebra polinomiale sono quelle del 197j. */
+static int integer_product_coordinates(LaWork *w,const PsQuery *q,Frac shift[2],Frac *target) {
+    const LasPolynomial *p=q->equation;
+    Frac coefficient[4]={frac_int(0),frac_int(0),frac_int(0),frac_int(0)};
+    for (int k=0;k<=p->degree;k++) {
+        if (!la_spend(w,1)) return 0;
+        if (num_is_zero(p->at[k])) continue;
+        int x=k%q->ring.radix,y=k/q->ring.radix;
+        if (x>1 || y>1) return 0;
+        coefficient[x+2*y]=p->at[k].re;
+    }
+    if (frac_is_zero(coefficient[3])) return 0;
+    shift[0]=frac_div(coefficient[2],coefficient[3]);
+    shift[1]=frac_div(coefficient[1],coefficient[3]);
+    if (!frac_is_int(shift[0]) || !frac_is_int(shift[1]) || failure) return 0;
+    *target=frac_add(frac_mul(shift[0],shift[1]),frac_neg(frac_div(coefficient[0],coefficient[3])));
+    return !failure;
+}
+
+/* La scomposizione del 28aa-1 lavora su interi con valore assoluto
+ * rappresentabile in long long. Gli spostamenti non hanno quel limite. */
+static int integer_product_input(LaWork *w,Frac target,long long *value) {
+    if (!frac_is_big(target)) { *value=frac_num(target);return !failure; }
+    BigInt top,bottom;
+    big_read_parts(target,&top,&bottom,1);
+    if (failure || top.count>2) return la_error(w,"the product target exceeds the factorization width" RESOURCE_LIMIT(RESOURCE_WIDTH));
+    const uint32_t *digits=BIG_DATA(&top);
+    uint64_t magnitude=digits[0];
+    if (top.count==2) magnitude|=(uint64_t)digits[1]<<32;
+    if (magnitude>(uint64_t)LLONG_MAX) return la_error(w,"the product target exceeds the factorization width" RESOURCE_LIMIT(RESOURCE_WIDTH));
+    *value=top.negative?-(long long)magnitude:(long long)magnitude;
+    return 1;
+}
+
+/* Ordina i divisori positivi per rileggere i punti in ordine stretto. */
+static int integer_product_order(const void *left,const void *right) {
+    long long a=*(const long long *)left,b=*(const long long *)right;
+    return (a>b)-(a<b);
+}
+
+/* Per ogni p^e estende tutti i divisori costruiti finora con i fattori
+ * p,...,p^e. Ogni prodotto intermedio divide |N|, quindi sta nel tipo.
+ * La risposta percorre i divisori negativi e positivi ordinati per x. */
+static int integer_product_points(LaWork *w,const IntegerFactors *f,long long target,const Frac shift[2],char *answer,size_t size) {
+    size_t count=1;
+    for (size_t i=0;i<f->count;) {
+        size_t first=i++;
+        while (i<f->count && f->value[i]==f->value[first]) i++;
+        size_t choices=i-first+1;
+        if (count>SIZE_MAX/choices) return la_error(w,"too many signed divisors" RESOURCE_LIMIT(RESOURCE_SIZE));
+        count*=choices;
+    }
+    long long *divisors=la_allocate(w,count,sizeof *divisors);
+    if (!divisors) return 0;
+    size_t used=1;
+    divisors[0]=1;
+    for (size_t i=0;i<f->count;) {
+        long long prime=f->value[i],power=1;
+        size_t previous=used;
+        do {
+            power*=prime;
+            if (!la_spend(w,previous)) goto done;
+            for (size_t j=0;j<previous;j++) divisors[used++]=power*divisors[j];
+        } while (++i<f->count && f->value[i]==prime);
+    }
+    /* Addebita il lavoro d'ordinamento prima di produrre il testo. */
+    for (size_t n=count;n>1;n=n/2+n%2) if (!la_spend(w,count)) goto done;
+    qsort(divisors,count,sizeof *divisors,integer_product_order);
+    for (int sign=-1;sign<=1;sign+=2) for (size_t i=0;i<count;i++) {
+        if (!la_spend(w,1)) goto done;
+        long long d=sign*divisors[sign<0?count-1-i:i];
+        text_add(answer,size,sign<0 && !i?"\\{(":",(");
+        frac_latex(frac_add(frac_int(d),frac_neg(shift[0])),answer,size);
+        text_add(answer,size,",");
+        frac_latex(frac_add(frac_int(target/d),frac_neg(shift[1])),answer,size);
+        text_add(answer,size,")");
+        if (failure) goto done;
+    }
+    text_add(answer,size,"\\}");
+done:
+    la_release(w,divisors,count*sizeof *divisors);
+    return !w->error[0] && !failure;
+}
+
+/* Risolve un prodotto bilineare traslato nel dominio intero e fa
+ * rileggere al checker sorgente, fattori primi e insieme completo. */
+static int prove_integer_product_set(const char *source,Verdict *verdict) {
+    if (!strstr(source,"\\{") || !strstr(source,",") || !strstr(source,"\\mathbb") ||
+        (!strstr(source,"\\mid") && !strchr(source,':'))) return 0;
+    series_restart();
+    LaWork work=la_work();
+    if (qa_budget_left()<work.operation_limit) work.operation_limit=qa_budget_left();
+    PsQuery q={0};
+    Frac shift[2],target;
+    long long value=0;
+    int matched=0,okay=0,fractional=0;
+    static char answer[PROOF_BYTES],reason[512];
+    if (!ps_parse(&work,source,&q) || !q.integers || q.count!=1 ||
+        !semantic_polynomial_shape(&work,&q.ring,q.expression[0]) || !ps_normalize(&work,&q) ||
+        !integer_product_coordinates(&work,&q,shift,&target)) goto done;
+    matched=1;
+    fractional=!frac_is_int(target);
+    if (!fractional && !integer_product_input(&work,target,&value)) goto done;
+    answer[0]=0;
+    certificate_length=certificate_broken=0;
+    cert_add("certificate integer-product-set\nversion 1\nsource %zu ",strlen(source));
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",(unsigned)*p);
+    cert_add("\nradix %d\n",q.ring.radix);
+    if (fractional) text_add(answer,sizeof answer,"\\varnothing");
+    else if (!value) {
+        text_add(answer,sizeof answer,"\\{(");
+        frac_latex(frac_neg(shift[0]),answer,sizeof answer);
+        text_add(answer,sizeof answer,",t)\\mid t\\in\\mathbb{Z}\\}\\cup\\{(t,");
+        frac_latex(frac_neg(shift[1]),answer,sizeof answer);
+        text_add(answer,sizeof answer,")\\mid t\\in\\mathbb{Z}\\}");
+    } else {
+        IntegerFactors factors={0};
+        if (!integer_factors(&work,value<0?-value:value,&factors)) goto done;
+        for (size_t i=0;i<factors.count;) {
+            size_t first=i++;
+            long long prime=factors.value[first];
+            while (i<factors.count && factors.value[i]==prime) i++;
+            cert_add("power %lld %zu\n",prime,i-first);
+            if (!integer_prime_proof(&work,prime)) goto done;
+        }
+        if (!integer_product_points(&work,&factors,value,shift,answer,sizeof answer)) goto done;
+    }
+    cert_add("answer %zu ",strlen(answer));
+    for (const unsigned char *p=(const unsigned char *)answer;*p;p++) cert_add("%02x",(unsigned)*p);
+    cert_add("\nend\n");
+    okay=!failure && !certificate_broken;
+done:
+    ps_clear(&work,&q);
+    if (!qa_work(work.operations)) { matched=1;okay=0; }
+    if (!matched) { failure=syntax_error=NULL;return 0; }
+    *verdict=(Verdict){.outcome=NOT_PROVED,.method="by signed divisors of an integer product"};
+    if (!okay) {
+        snprintf(reason,sizeof reason,"%s",work.error[0]?work.error:failure?failure:"the integer product exceeded its work or result budget");
+        verdict->reason=reason;
+        return 1;
+    }
+    const char *check=certificate_text,*why=NULL;
+    CkExpected expected={source,answer};
+    CkAnswer result=ck_check_request(&check,&why,checker_steps(),&expected);
+    if (result!=CK_ACCEPTED) {
+        if (result==CK_REJECTED) unjustified_steps++;
+        verdict->reason=why;
+        return 1;
+    }
+    proof_reset();
+    proof_add("Completing the product translates both integer coordinates by fixed integers. ");
+    if (fractional) proof_add("Their product would have to be a noninteger, so the set is empty.");
+    else if (!value) proof_add("A product is zero exactly when at least one factor is zero, giving the union of the two translated axes.");
+    else proof_add("The first translated coordinate runs over the positive and negative divisors of $%lld$. The second is the quotient by that divisor. The complete prime factorization and the cardinality of the displayed set verify that every divisor occurs.",value);
+    verdict->outcome=SOLVED;
+    verdict->detail=answer;
+    verdict->proof=proof_text;
+    verdict->certificate=certificate_text;
+    return 1;
+}
+
 /* 28aa-2. DIVISIBILITÀ DI SUCCESSIONI POLINOMIALI ED ESPONENZIALI
  *
  * Su Z/m, una costante e una progressione geometrica sono osservazioni
@@ -248064,6 +248230,9 @@ static Verdict prove_core_body(const Item *item) {
             return nfd_route("integer linear systems","complete affine solution lattices with integral inverse witnesses",integer_lattice);
         Verdict plane_system;
         if(prove_plane_polynomial_system(formula,&plane_system))return nfd_route("plane polynomial systems", "real polynomial substitution and fibers or integer quadratic solution sets",plane_system);
+        Verdict integer_product;
+        if (prove_integer_product_set(formula,&integer_product))
+            return nfd_route("integer product sets","complete signed divisors or translated axes",integer_product);
         Verdict semantic_logarithms;
         if(prove_semantic_logarithms(formula,&semantic_logarithms))return nfd_route("semantic logarithmic identities", "positive real monomials and explicit domain hypotheses",semantic_logarithms);
         Verdict semantic_quadratic;

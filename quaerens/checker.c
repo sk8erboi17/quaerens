@@ -242,6 +242,9 @@
  * contenga tutte e sole le radici complesse dell'equazione sorgente fra
  * polinomi definiti su tutto C, con coefficienti razionali gaussiani.
  * Per un insieme finito verifica anche le molteplicita' delle radici.
+ * integer-product-set (28aa-1b) dimostra che l'insieme scritto contiene
+ * esattamente le coppie intere di una singola equazione bilineare con
+ * traslazioni intere, verificando il prodotto e la cardinalita' o gli assi.
  * Un certificato integer-cases (20m) decide un universale sugli interi
  * con guardia polinomiale: ricalcola tutti i casi finiti, verifica la coda
  * con una induzione definita e senza ipotesi, oppure verifica un controesempio,
@@ -1069,7 +1072,7 @@
  *  235. Fibre complete di equazioni lineari e quadratiche
  *  236. Eliminazione quadratica e composizione della logica dei segni
  *  236a. Decomposizione cilindrica con fibre affini in una potenza
- *  237. Sistemi polinomiali piani per sostituzione o fibre
+ *  237. Fibre polinomiali piane, coniche intere e norme quadratiche
  *  238. Identita' logaritmiche con dominio positivo verificato
  *  239. Fattori reali ottenuti dal discriminante
  *  201. Aritmetica algebraica chiusa: indipendenza della base, testimoni e
@@ -1300,6 +1303,7 @@
  *  28ab-9. Raggiungibilità dei binari e stabilità nelle reti passive.
  *  28ab-9a. Profili antitoni e chiusura delle implicazioni booleane.
  *  28aa-1. Fattori primi certificati e quantificatori sui divisori interi.
+ *  28aa-1b. Insiemi soluzione di prodotti bilineari sugli interi.
  *  28aa-2. Divisibilità su una semiretta naturale.
  *  258. Complessi simpliciali: copertura delle facce, bordi, gruppi e quozienti.
  *  259. Mappe di catene, omotopia data e mappe indotte sui quozienti.
@@ -105006,6 +105010,20 @@ static int ck_id_prime(CkLaWork *work,long long p) {
     return ck_status==CK_ACCEPTED;
 }
 
+/* Legge la prossima potenza prima, la toglie interamente dal residuo
+ * e restituisce primo e molteplicita'. Il primo segue quelli gia' letti. */
+static int ck_id_factor_power(CkLaWork *work,long long previous,long long *remaining,long long *prime,long long *exponent) {
+    long long witness;
+    if (!ck_word("power") || !ck_tr_ll(prime,previous+1,*remaining) ||
+        !ck_tr_ll(exponent,1,sizeof(long long)*CHAR_BIT) || !ck_tr_line() ||
+        !ck_word("prime") || !ck_tr_ll(&witness,*prime,*prime) || !ck_id_prime(work,*prime)) return 0;
+    for (long long j=0;j<*exponent;j++) {
+        if (*remaining%*prime || !ck_la_spend(work,1)) return 0;
+        *remaining/=*prime;
+    }
+    return *remaining%*prime!=0;
+}
+
 /* Controlla l'esponente, il prodotto esatto e ogni fattore del valore
  * stampato. Per il quantificatore usa tau(N)=prodotto(e+1), conseguenza
  * dell'unicità della fattorizzazione, e la cardinalità dei divisori
@@ -105020,14 +105038,8 @@ static int ck_id_complete(CkLaWork *work,const CkIntegerDivisors *q,char **writt
     if (rem==1) expected[used++]='1';
     expected[used]=0;
     while (rem>1) {
-        long long p,e,proof;
-        if (!ck_word("power") || !ck_tr_ll(&p,previous+1,rem) || !ck_tr_ll(&e,1,sizeof(long long)*CHAR_BIT) || !ck_tr_line() ||
-            !ck_word("prime") || !ck_tr_ll(&proof,p,p) || !ck_id_prime(work,p)) return 0;
-        for (long long j=0;j<e;j++) {
-            if (rem%p || !ck_la_spend(work,1)) return 0;
-            rem/=p;
-        }
-        if (rem%p==0) return 0;
+        long long p,e;
+        if (!ck_id_factor_power(work,previous,&rem,&p,&e)) return 0;
         int n=snprintf(expected+used,sizeof expected-used,"%s%lld",previous>1?"\\cdot ":"",p);
         if (n<0 || (size_t)n>=sizeof expected-used) return 0;
         used+=(size_t)n;
@@ -105071,6 +105083,105 @@ done:
     if (!verified && ck_status==CK_ACCEPTED) ck_reject("the integer source, divisors, prime-order witnesses or answer do not agree");
     if (verified) ck_expect_theorem(expected,source,conclusion);
     free(source);free(written);free(query.allowed);
+    CkAnswer result=ck_status;
+    *text=ck_cursor;*why=ck_reason;ck_finish();return result;
+}
+
+/* 28aa-1b. Le traslazioni intere mantengono il reticolo. Il numero di
+ * coppie per N non nullo e' due volte tau(|N|), giacche' il primo fattore
+ * e' un divisore con segno e determina univocamente il secondo. Basta
+ * verificare che tutte le coppie scritte siano ammissibili, in ordine
+ * stretto lungo il primo asse, e abbiano questa cardinalita'. */
+static int ck_product_coordinates(CkLaWork *work,const CkPsQuery *q,CkNum shift[2],CkNum *target) {
+    const CkLasPolynomial *p=q->equation;
+    CkNum zero=ck_num_int(0),coefficient[4]={zero,zero,zero,zero};
+    for (int k=0;k<=p->degree;k++) {
+        if (!ck_la_spend(work,1)) return 0;
+        if (ck_las_zero(p->coefficient[k])) continue;
+        int x=k%q->radix,y=k/q->radix;
+        if (x>1 || y>1) return 0;
+        coefficient[x+2*y]=p->coefficient[k].re;
+    }
+    if (ck_num_is_zero(coefficient[3])) return 0;
+    CkNum inverse=ck_num_inv(coefficient[3]);
+    shift[0]=ck_num_mul(coefficient[2],inverse);
+    shift[1]=ck_num_mul(coefficient[1],inverse);
+    if (!ck_num_is_int(shift[0]) || !ck_num_is_int(shift[1])) return 0;
+    *target=ck_num_add(ck_num_mul(shift[0],shift[1]),ck_num_neg(ck_num_mul(coefficient[0],inverse)));
+    return ck_status==CK_ACCEPTED;
+}
+
+/* L'ordine stretto esclude i duplicati anche quando le coppie vengono
+ * scritte con rappresentazioni diverse dello stesso intero. */
+static int ck_product_points(CkLaSource *s,CkNum target,const CkNum shift[2],unsigned long long count) {
+    CkNum previous=ck_num_int(0);
+    if (!ck_la_expect(s,"\\{")) return 0;
+    for (unsigned long long i=0;i<count;i++) {
+        CkLaTerm x={0},y={0};
+        if (!ck_la_spend(s->work,1) || (i && !ck_la_expect(s,",")) || !ck_la_expect(s,"(") ||
+            !ck_la_expression(s,&x) || !ck_la_expect(s,",") || !ck_la_expression(s,&y) || !ck_la_expect(s,")") ||
+            !ck_num_is_zero(x.value.im) || !ck_num_is_zero(y.value.im) ||
+            !ck_num_is_int(x.value.re) || !ck_num_is_int(y.value.re) ||
+            (i && ck_num_cmp(x.value.re,previous)<=0)) return 0;
+        CkNum product=ck_num_mul(ck_num_add(x.value.re,shift[0]),ck_num_add(y.value.re,shift[1]));
+        if (!ck_num_same(product,target) || ck_status!=CK_ACCEPTED) return 0;
+        previous=x.value.re;
+    }
+    return ck_la_expect(s,"\\}");
+}
+
+/* Rilegge la domanda originale e il risultato completo. I testimoni
+ * di primalita' provano la cardinalita', senza cercare nuovi fattori. */
+static CkAnswer ck_integer_product_set(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkPsQuery q={.integers=1,.capture={.work=&work}};
+    char *source=NULL,*answer=NULL;
+    long long radix;
+    int verified=0;
+    if (!ck_word("certificate") || !ck_word("integer-product-set") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&work))) goto done;
+    q.capacity=strlen(source)+1;
+    q.expression=ck_la_alloc(&work,q.capacity,sizeof *q.expression);
+    q.equation=ck_la_alloc(&work,q.capacity,sizeof *q.equation);
+    if (!q.expression || !q.equation) goto done;
+    memset(q.equation,0,q.capacity*sizeof *q.equation);
+    CkLaSource original={.at=source,.domain={'Q',0},.work=&work};
+    if (!ck_ps_source(&original,&q) || q.count!=1 || !ck_word("radix") ||
+        !ck_tr_ll(&radix,2,INT_MAX) || !ck_tr_line()) goto done;
+    q.radix=(int)radix;
+    CkNum shift[2],target;
+    if (!ck_ps_polynomials(&work,&q) || !ck_product_coordinates(&work,&q,shift,&target)) goto done;
+    int integral=ck_num_is_int(target),sign=ck_num_sign(target);
+    unsigned long long count=2;
+    if (integral && sign) {
+        __int128 numerator,denominator;
+        if (!ck_num_small_parts(target,&numerator,&denominator) ||
+            numerator<-(__int128)LLONG_MAX || numerator>LLONG_MAX) {
+            ck_unsupported("the product target exceeds the factorization width");goto done;
+        }
+        long long rem=(long long)(sign<0?-numerator:numerator),previous=1;
+        while (rem>1) {
+            long long prime,exponent;
+            if (!ck_id_factor_power(&work,previous,&rem,&prime,&exponent)) goto done;
+            count*=(unsigned long long)exponent+1; /* Al piu' 2*|N|. */
+            previous=prime;
+        }
+    }
+    if (!(answer=ck_ls_answer_text(&work,0))) goto done;
+    CkLaSource written={.at=answer,.domain={'Q',0},.work=&work};
+    int complete;
+    if (!integral) complete=ck_la_expect(&written,"\\varnothing");
+    else if (!sign) complete=ck_la_expect(&written,"\\{(") && ck_rf_scalar(&written,ck_num_neg(shift[0])) &&
+        ck_la_expect(&written,",t)\\mid t\\in\\mathbb{Z}\\}\\cup\\{(t,") &&
+        ck_rf_scalar(&written,ck_num_neg(shift[1])) && ck_la_expect(&written,")\\mid t\\in\\mathbb{Z}\\}");
+    else complete=ck_product_points(&written,target,shift,count);
+    ck_la_space(&written);
+    verified=complete && !*written.at && ck_word("end") && ck_tr_line();
+    if (verified) ck_expect_theorem(expected,source,answer);
+done:
+    if (!verified && ck_status==CK_ACCEPTED) ck_reject("the integer product source, factors or complete solution set do not agree");
+    ck_ps_clear(&q);free(source);free(answer);
     CkAnswer result=ck_status;
     *text=ck_cursor;*why=ck_reason;ck_finish();return result;
 }
@@ -111076,6 +111187,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start,"certificate polynomial-plane-system",35) && isspace((unsigned char)start[35]))
         return ck_plane_polynomial_system(text,why,steps,expected);
     if (!strncmp(start,"certificate integer-factors",27) && isspace((unsigned char)start[27])) return ck_integer_factors(text,why,steps,expected);
+    if (!strncmp(start,"certificate integer-product-set",31) && isspace((unsigned char)start[31])) return ck_integer_product_set(text,why,steps,expected);
     if (!strncmp(start,"certificate group-translations",30) && isspace((unsigned char)start[30])) return ck_group_translation(text,why,steps,expected);
     if (!strncmp(start,"certificate sylow-actions",25) && isspace((unsigned char)start[25])) return ck_symbolic_prime_group(text,why,steps,expected);
     if (!strncmp(start,"certificate prime-group",23) && isspace((unsigned char)start[23])) return ck_prime_group(text,why,steps,expected);

@@ -11901,6 +11901,18 @@ LaTeX source and complete displayed set with `checker --expect SOURCE RESULT FIL
 The checker verifies every point or the entire parametrization against the
 original equations and declared domains before comparing the source and result.
 
+For a single bilinear equation over $\mathbb Z^2$, the engine can complete the
+product whenever division by the nonzero mixed coefficient gives integral
+translations. The resulting equation is $(x+a)(y+b)=N$. A noninteger $N$ gives
+the empty set and $N=0$ gives the union of the two translated integer axes. For
+a nonzero integer $N$ with $|N|\le 2^{63}-1$, certified prime factorization
+generates all positive and negative divisors. The first translated coordinate
+is the divisor and the second is $N$ divided by it. The standalone
+`integer-product-set` certificate verifies the original equation and the
+complete answer. For a finite set it checks every point, strict ordering by
+first coordinate and the count $2\prod (e+1)$ for the verified prime
+exponents $e$.
+
 ### Affine absolute-value solution sets
 
 A real solution request containing a rational affine combination of any finite
