@@ -43236,6 +43236,39 @@ static int test_trigonometric_rational_windows(void) {
     return passed?0:1;
 }
 
+/* Le due semirette in fase devono dare, all'indietro, entrambi i lati
+ * del polo. Controlla la scrittura esatta degli estremi nel caso base,
+ * le guardie delle finestre e la rilettura indipendente dei certificati. */
+static int test_reciprocal_trigonometric_preimages(void) {
+    static const char sine_intervals[] =
+        "x > \\frac{1}{\\pi} \\lor \\frac{1}{\\pi + 2k\\pi} < x < \\frac{1}{2k\\pi} \\lor "
+        "-\\frac{1}{\\pi} < x < -\\frac{1}{2\\pi} \\lor "
+        "-\\frac{1}{\\pi + 2k\\pi} < x < -\\frac{1}{2\\pi + 2k\\pi}";
+    static const char *const expected[] = {
+        sine_intervals, "-1 \\le x", "-1 < y", "\\le x <", "2j\\pi", "s < -\\frac{1}{2\\pi}",
+        "\\nexists x", "0 \\le x", "0 < x", "x \\le -\\frac{2}{\\frac{\\pi}{2}}", "x \\le 2",
+    };
+    char *data = read_domain_file("tests/trigonometry/reciprocal_trig_preimages.tex");
+    if (!data) return 1;
+    const char *position = data, *item, *end;
+    size_t count = 0, solved = sizeof expected / sizeof *expected;
+    int passed = 1;
+    engine_init();
+    while (next_item(&position, &item, &end)) {
+        Verdict v = prove_item(item, end);
+        int good = count < solved ?
+            v.outcome == SOLVED && v.detail && strstr(v.detail, expected[count]) && v.certificate &&
+            strstr(v.certificate, "\ninverse 5 0\n") && checker_answer(v.certificate) == CK_ACCEPTED :
+            v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED;
+        if (good && count == 0) good = !strcmp(v.detail, sine_intervals);
+        if (!good) { printf("  reciprocal preimage %zu: ", count + 1); verdict_print(stdout, &v); putchar('\n'); }
+        passed = check_result(good, "the reciprocal preimage has both branches and the expected boundary behavior") && passed;
+        count++;
+    }
+    free(data);
+    return passed && check_result(count == solved + 1, "all reciprocal preimage requests were exercised") ? 0 : 1;
+}
+
 /* L'indice delle famiglie e l'incognita devono avere nomi distinti. */
 static int test_trigonometric_parameter_names(void) {
     static const struct {const char *question,*source;} cases[]={
@@ -56496,6 +56529,47 @@ static int test_trig_preimage_partial_domain_certificates(void) {
     #undef PREIMAGE_HEAD
     #undef UNIT_TABLE
     return passed ? 0 : 1;
+}
+
+/* Il certificato della fase reciproca è completo solo quando conserva
+ * argomento, periodo, cella in cui il seno si annulla e rami inversi. */
+static int test_reciprocal_preimage_certificates(void) {
+    static const char base[] =
+        "certificate trig-preimage\nvariable x\nparameter v\nbasis sin\nargument (/ 1 x)\n"
+        "statement (< 0 (sin (/ 1 x)))\ninverse 5 0\nperiod 2\npieces 1\npiece 4 5 3 0\n"
+        "factor (+ v 1)\nfactor v\nfactor (+ v -1)\ninterval -3 false\npoint -1 false\ninterval (/ -1 2) false\n"
+        "point 0 false\ninterval (/ 1 2) true\npoint 1 true\ninterval 3 false\nend\n";
+    static const struct { const char *old, *replacement; } altered[] = {
+        {"inverse 5 0", "inverse 0 0"},
+        {"argument (/ 1 x)", "argument (/ 1 (+ x 1))"},
+        {"period 2", "period 1"},
+        {"piece 4 5 3 0", "piece 4 5 1 0"},
+        {"piece 4 5 3 0", "piece 4 4 3 0"},
+        {"point 0 false", "point 0 true"},
+    };
+    const char *cursor = base, *why = NULL;
+    if (ck_check(&cursor, &why, 0) != CK_ACCEPTED || cursor[strspn(cursor, " \n\t\r")]) return 1;
+    cursor = base;
+    if (ck_check(&cursor, &why, 1) != CK_UNSUPPORTED) return 1;
+    for (size_t i = 0; i < sizeof altered / sizeof *altered; i++) {
+        char text[1024];
+        if (!transcendental_replaced(text, sizeof text, base, altered[i].old, altered[i].replacement)) return 1;
+        cursor = text;
+        if (ck_check(&cursor, &why, 0) != CK_REJECTED) {
+            printf("  the reciprocal certificate mutation %zu was not rejected\n", i + 1);
+            return 1;
+        }
+    }
+    /* Prima della verifica dei bordi un pezzo oltre tutte le righe non
+     * veniva visitato, anche per la tangente senza limite di valori. */
+    static const char nonexistent_row[] =
+        "certificate trig-preimage\nvariable x\nparameter v\nbasis tan\nargument (/ 1 x)\n"
+        "statement (neq (tan (/ 1 x)) 0)\ninverse 5 0\nperiod 1\npieces 3\npiece 0 0 1 0\npiece 2 2 1 0\n"
+        "piece 15 15 1 1\nfactor v\ninterval -2 true\npoint 0 false\ninterval 2 true\nend\n";
+    cursor = nonexistent_row;
+    if (ck_check(&cursor, &why, 0) != CK_REJECTED) return 1;
+    puts("PASS: exact reciprocal preimage accepted, seven alterations rejected and low budget left unresolved");
+    return 0;
 }
 
 /* 25.221. Il certificato half-angle (capitolo 214 di checker.c): le
@@ -230792,6 +230866,7 @@ static const Test tests[] = {
     {"checker/test_transcendental_certificates", CHECKER_ONLY, IN_CHECKER(test_transcendental_certificates)},
     {"checker/test_trig_preimage_partial_domain_certificates", CHECKER_ONLY, IN_CHECKER(test_trig_preimage_partial_domain_certificates)},
     {"checker/test_trig_phase_identity_certificates", CHECKER_ONLY, IN_CHECKER(test_trig_phase_identity_certificates)},
+    {"checker/test_reciprocal_preimage_certificates", CHECKER_ONLY, IN_CHECKER(test_reciprocal_preimage_certificates)},
     {"checker/test_transcendental_text_limits", CHECKER_ONLY, IN_CHECKER(test_transcendental_text_limits_checker)},
     {"checker/test_spectral_certificates", CHECKER_ONLY, IN_CHECKER(test_spectral_certificates)},
     {"checker/test_geometric_certificates", CHECKER_ONLY, IN_CHECKER(test_geometric_certificates)},
@@ -231512,6 +231587,7 @@ static const Test tests[] = {
     {"trigonometry/test_power_preimages", WITH_ENGINE, IN_ENGINE(test_power_preimages)},
     {"trigonometry/test_direct_trigonometric_preimages", WITH_ENGINE, IN_ENGINE(test_direct_trigonometric_preimages)},
     {"trigonometry/test_trigonometric_preimage_domain", WITH_ENGINE, IN_ENGINE(test_trigonometric_preimage_domain)},
+    {"trigonometry/test_reciprocal_trigonometric_preimages", WITH_ENGINE, IN_ENGINE(test_reciprocal_trigonometric_preimages)},
     {"trigonometry/test_trigonometric_rational_windows", WITH_ENGINE, IN_ENGINE(test_trigonometric_rational_windows)},
     {"trigonometry/test_trigonometric_parameter_names", WITH_ENGINE, IN_ENGINE(test_trigonometric_parameter_names)},
     {"trigonometry/test_trigonometry", WITH_ENGINE, IN_ENGINE(test_trigonometry)},

@@ -63,6 +63,12 @@
  * entrambi i termini dell'equazione sorgente sono definiti e uguali.
  * Si controllano tutte le fibre e si conservano i poli della tangente.
  *
+ * trig-preimage (12k) dimostra che la controimmagine dei pezzi della
+ * tabella è l'insieme esatto dei reali che soddisfano la condizione
+ * dell'albero nel certificato. Per la fase reciproca conserva i due rami
+ * e il punto di non esistenza. trig-window interseca questo insieme
+ * con la finestra razionale dell'albero originale.
+ *
  * Un certificato integer-set-widening (58a-1) dimostra che, per gli insiemi
  * e le soglie della sorgente, la concretizzazione scritta equivale esattamente
  * all'allargamento dei loro inviluppi interi. Verifica anche il segno di ogni
@@ -9165,13 +9171,15 @@ static void ck_next_line(void) {
  * una radice del suo fattore, i campioni sono in ordine, nessuna radice di
  * un fattore manca. Le righe restano in ck_rows[], i fattori in
  * ck_factor[], nella variabile ck_x. La usano ck_check_table() e il
- * capitolo 214. */
-static void ck_table_rows(void) {
+ * capitolo 214. Se counted è vero, ogni voce delle controimmagini
+ * consuma il budget finito prima della verifica aritmetica. */
+static void ck_table_rows(int counted) {
     ck_factor_count = ck_row_count = 0;
     ck_rd_epoch++;
 
     /* I fattori: polinomi non costanti. */
     for (ck_next_line(); ck_status == CK_ACCEPTED && ck_word("factor"); ck_next_line()) {
+        if (counted && !ck_finite_step()) return;
         const CkNode *node = ck_read();
         size_t mark = ck_used;
         if (ck_status != CK_ACCEPTED) return;
@@ -9189,6 +9197,7 @@ static void ck_table_rows(void) {
 
     /* Le righe, fino a "end". */
     while (ck_status == CK_ACCEPTED && !ck_word("end")) {
+        if (counted && !ck_finite_step()) return;
         CkRow *r = &ck_rows[ck_row_count];
         long long k = 0;
         if (ck_row_count == 2 * CK_MAX_POINTS + 1) { ck_unsupported("table too long for the checker"); return; }
@@ -9219,7 +9228,7 @@ static void ck_table_rows(void) {
  * la verità affermata, oppure le soluzioni scritte written (everywhere se
  * sono all). La usano ck_check_signs() e la voce exp-bound (12i). */
 static void ck_check_table(const CkNode *condition, int rationals, int claim, int claimed, const CkNode *written, int everywhere) {
-    ck_table_rows();
+    ck_table_rows(claim == 3);
     if (ck_status != CK_ACCEPTED) return;
 
     /* 12d, 12g: i polinomi della condizione, gli estremi delle soluzioni
@@ -9228,6 +9237,7 @@ static void ck_check_table(const CkNode *condition, int rationals, int claim, in
     if (written && claim != 4 && ck_status == CK_ACCEPTED) ck_check_endpoints(written);
     int all = 1, some = 0, same = 1, differs = 0;
     for (int row = 0; row < ck_row_count && ck_status == CK_ACCEPTED; row++) {
+        if (claim == 3 && !ck_finite_step()) return;
         int truth = ck_row_truth(condition, row);
         if (ck_status != CK_ACCEPTED) return;
         if (truth != ck_rows[row].claimed) { ck_reject("in a row the condition does not have the declared truth value"); return; }
@@ -9352,7 +9362,7 @@ static CkNode *ck_tp_variable(int name) {
     CkNode *n = ck_node(CK_LETTER); n->name = (char)name; return n;
 }
 static const CkNode *ck_tp_rewrite(const CkNode *n, const CkNode *argument, int cosine, int parameter, int *seen) {
-    if (!n || ck_status != CK_ACCEPTED) return NULL;
+    if (!n || !ck_finite_step()) return NULL;
     if (n->kind == CK_NUMBER) return n;
     if (cosine == 2 && n->kind == CK_DIV && n->a->kind == CK_SIN && n->b->kind == CK_COS &&
         ck_same(n->a->a, argument) && ck_same(n->b->a, argument)) { (*seen)++; return ck_tp_variable(parameter); }
@@ -9408,14 +9418,26 @@ static int ck_tp_requires_value(const CkNode *body, char parameter) {
 /* Le inverse ammesse conservano il dominio originale. exp: immagine
  * positiva; ln: argomento positivo e immagine R; sqrt: argomento non
  * negativo e immagine non negativa. Una potenza dispari e' crescente su R,
- * una pari ha due rami; nessuna di queste regole usa un campionamento. */
+ * una pari ha due rami. Per il reciproco c/(ax+b), con a e c non nulli,
+ * il dominio è R senza -b/a e l'immagine è R senza zero. L'inversa
+ * (c/u-b)/a è biiettiva su ciascuna semiretta. La partizione verificata
+ * in fase si riporta esattamente all'indietro, compresi i punti isolati
+ * e le aperture ai poli della tangente. Non occorre campionare un giro. */
 static int ck_tp_argument(const CkNode *argument, int variable, int *kind, int *degree) {
     *kind = *degree = 0;
     const CkNode *affine = argument;
     int transformed = 0;
     if (argument->kind == CK_POW && argument->a->kind == CK_LETTER && argument->a->name == variable &&
         argument->b->kind == CK_NUMBER && argument->b->value >= 2 && argument->b->value <= CK_MAX_DEGREE) { *kind = 4; *degree = (int)argument->b->value; return 1; }
-    if (argument->kind == CK_EXP || argument->kind == CK_LN) { affine = argument->a; transformed = 1; *kind = argument->kind == CK_EXP ? 1 : 2; }
+    if (argument->kind == CK_DIV) {
+        CkNum slope, constant, pi;
+        if (ck_tp_affine(argument->a, variable, &slope, &constant, &pi) &&
+            ck_num_is_zero(slope) && ck_num_is_zero(pi) && !ck_num_is_zero(constant)) {
+            affine = argument->b;
+            transformed = 1;
+            *kind = 5;
+        }
+    } else if (argument->kind == CK_EXP || argument->kind == CK_LN) { affine = argument->a; transformed = 1; *kind = argument->kind == CK_EXP ? 1 : 2; }
     else if (argument->kind == CK_RADICAL && argument->a->kind == CK_NUMBER && argument->a->value == 2) {
         affine = argument->b; transformed = 1; *kind = 3;
     } else if (argument->kind == CK_SQRT) { affine = argument->a; transformed = 1; *kind = 3; }
@@ -9451,7 +9473,7 @@ static void ck_check_trig_preimage(const CkNode *expected,int expected_variable)
     if (expected && !ck_same(statement,expected)) { ck_reject("the window proof replaced its trigonometric condition"); return; }
     const CkNode *body = ck_tp_rewrite(statement, argument, cosine, parameter, &seen);
     if (!body || !seen || !ck_condition_ok(body, 0)) { ck_reject("the original condition does not have the declared substitution"); return; }
-    if ((cosine == 2 || inverse == 2 || inverse == 3) && !ck_tp_requires_value(body, (char)parameter)) {
+    if ((cosine == 2 || inverse == 2 || inverse == 3 || inverse == 5) && !ck_tp_requires_value(body, (char)parameter)) {
         ck_reject("the original condition may hold where the substitution is undefined"); return;
     }
     const CkNode *domain = ck_pair(CK_AND, ck_pair(CK_LESS_EQ, ck_number_node(-1), ck_tp_variable(parameter)),
@@ -9466,6 +9488,7 @@ static void ck_check_trig_preimage(const CkNode *expected,int expected_variable)
     if (!ck_word("pieces") || !ck_read_integer(&count) || count < 0 || count > CK_MAX_POINTS) { ck_reject("invalid number of preimage pieces"); return; }
     int first[CK_MAX_POINTS], last[CK_MAX_POINTS];
     for (int i = 0; i < count; i++) {
+        if (!ck_finite_step()) return;
         long long a, b, branches, single; ck_next_line();
         if (!ck_word("piece") || !ck_read_integer(&a) || !ck_read_integer(&b) || !ck_read_integer(&branches) || !ck_read_integer(&single) ||
             single != (a == b && (a % 2)) || a < 0 || b < a || b >= 2 * CK_MAX_POINTS + 1 || branches != (cosine == 2 ? 1 : 3) || (i && a <= last[i - 1])) {
@@ -9476,13 +9499,19 @@ static void ck_check_trig_preimage(const CkNode *expected,int expected_variable)
     /* claim 3 controlla ogni riga senza imporre un quantificatore globale:
      * la soluzione è specificata dai pezzi, controllati immediatamente dopo. */
     ck_check_table(condition, 0, 3, 0, NULL, 0);
+    for (int i = 0; i < count && ck_status == CK_ACCEPTED; i++) {
+        if (last[i] >= ck_row_count || (cosine != 2 && (first[i] == 0 || last[i] == ck_row_count - 1)))
+            ck_reject("a preimage piece escaped the checked trigonometric rows");
+    }
+    /* Pezzi disgiunti e ordinati: il primo che non è finito è l'unico
+     * candidato a coprire la riga corrente. */
+    int current = 0;
     for (int row = 0; row < ck_row_count && ck_status == CK_ACCEPTED; row++) {
-        int covered = 0;
-        for (int i = 0; i < count; i++) covered += first[i] <= row && row <= last[i];
+        if (!ck_finite_step()) return;
+        if (current < count && last[current] < row) current++;
+        int covered = current < count && first[current] <= row;
         if (covered != ck_rows[row].claimed) ck_reject("the inverse pieces do not cover exactly the true rows");
     }
-    for (int i = 0; i < count && ck_status == CK_ACCEPTED; i++)
-        if (cosine != 2 && (first[i] == 0 || last[i] >= ck_row_count - 1)) ck_reject("a trigonometric value escaped [-1,1]");
 }
 
 /* Una restrizione non crea nuovi estremi approssimati: il risultato e'
@@ -11515,7 +11544,7 @@ static const CkNode *ck_half_angle(int *claim, int *claimed) {
 
     /* La tabella in t (12e), poi i confronti (214d), le finestre (214x) e
      * le famiglie (214f). */
-    ck_table_rows();
+    ck_table_rows(0);
     ck_ha_condition_add(condition);
     if (written) ck_ha_windows_add(written);
     ck_ha_families_add(condition);

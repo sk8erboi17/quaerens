@@ -68672,11 +68672,20 @@ static int decide_written_solutions(const Formula *thesis, Verdict *verdict) {
  * La voce trig-preimage del checker rifà la riscrittura dell'enunciato,
  * controlla l'intera tabella con Sturm e verifica la copertura dei pezzi
  * e dei due rami. I decimali non sono usati da questo certificato. */
+/* La voce inverse 5 descrive la fase reciproca con due rami. */
+enum { DIRECT_RECIPROCAL = 5 };
+
+/* La sostituzione diretta registra la fase originale, le due lettere
+ * distinte, la base trigonometrica e il grado del polinomio in quella base.
+ * scale e shift sono i coefficienti della fase affine (in turni per la
+ * fase diretta), oppure dell'argomento della fase interna. Nel reciproco
+ * si conserva l'inversa x = shift + numerator/u e scale vale 1. power
+ * è il grado del ramo di potenza. */
 typedef struct {
     const Node *argument;
     int variable, parameter, cosine, degree, seen;
-    int inner, power; /* 0 affine, 1 exp, 2 ln, 3 sqrt, 4 integer power */
-    Frac scale, shift;
+    int inner, power; /* 0 affine, 1 exp, 2 ln, 3 radice, 4 potenza, 5 reciproco */
+    Frac scale, shift, numerator;
 } DirectTrig;
 
 typedef struct {
@@ -68910,9 +68919,11 @@ static void direct_trig_certificate(const Formula *source, const Formula *reduce
     cert_real = cert_signs = 0;
 }
 
-/* 18p-31. L'argomento possiede rami strettamente monotoni con inverse
- * esplicite: exp(ax+b), ln(ax+b), sqrt(ax+b), oppure x^d. La loro immagine
- * è rispettivamente (0,+infty), R, [0,+infty), R o [0,+infty). */
+/* 18p-31. Riconosce una fase con inverse esplicite, e ne registra le
+ * costanti esatte. Il reciproco c/(ax+b), con a,c non nulli, dà due
+ * biiezioni: sulle due semirette separate dal polo l'immagine di u è
+ * rispettivamente una delle due semirette aperte separate da zero.
+ * Warning: aggiornare ck_tp_argument() per ogni fase aggiunta qui. */
 static int direct_argument(DirectTrig *d) {
     const Node *n = d->argument, *affine = n;
     d->inner = d->power = 0;
@@ -68921,6 +68932,9 @@ static int direct_argument(DirectTrig *d) {
     } else if (n->kind == N_CALL && n->op == FN_LN) { d->inner = 2; affine = n->a; }
     else if (n->kind == N_CALL && n->op == FN_ROOT && n->b->kind == N_NUM && n->b->value == 2) {
         d->inner = 3; affine = n->a;
+    } else if (n->kind == N_DIV && literal_fraction(n->a, &d->numerator) && !frac_is_zero(d->numerator) &&
+               !frac_is_big(d->numerator)) {
+        d->inner = DIRECT_RECIPROCAL; affine = n->b;
     } else if (n->kind == N_POW && n->a->kind == N_VAR && n->a->name == d->variable &&
                n->b->kind == N_NUM && n->b->value >= 2 && n->b->value <= MAX_UNI) {
         d->inner = 4; d->power = (int)n->b->value; d->scale = frac_int(1); d->shift = frac_int(0); return 1;
@@ -68928,8 +68942,15 @@ static int direct_argument(DirectTrig *d) {
     if (d->inner) {
         Node *zero = node_num(0); const Node *replacement[1] = {zero}; int letter[1] = {d->variable};
         Node *constant = node_substitute(affine, letter, replacement, 1);
-        return global_slope(affine, d->variable, &d->scale) && !frac_is_zero(d->scale) &&
-               literal_fraction(constant, &d->shift) && !failure;
+        if (!global_slope(affine, d->variable, &d->scale) || frac_is_zero(d->scale) ||
+            !literal_fraction(constant, &d->shift) || failure) return 0;
+        if (d->inner == DIRECT_RECIPROCAL) {
+            d->numerator = frac_div(d->numerator, d->scale);
+            d->shift = frac_div(frac_neg(d->shift), d->scale);
+            d->scale = frac_int(1);
+            return !failure && !frac_is_big(d->numerator) && !frac_is_big(d->shift);
+        }
+        return 1;
     }
     int saved_x = trig_x, saved_live = trig_live;
     trig_x = atom_var(d->variable); trig_live = 0;
@@ -68937,6 +68958,19 @@ static int direct_argument(DirectTrig *d) {
     int ok = !failure && trig_affine(value, &d->scale, &d->shift) && !frac_is_zero(d->scale);
     trig_x = saved_x; trig_live = saved_live;
     return ok && !failure;
+}
+
+/* Il metodo periodico generale può ancora scegliere gli estremi esatti
+ * su una finestra lontana dal polo. Qui serve la scrittura indicizzata a
+ * due rami quando la chiusura della finestra raggiunge il polo. I
+ * confronti stretti contano come larghi solo in questo controllo. */
+static int direct_window_reaches(const Formula *window, int variable, Frac pole) {
+    if (window->kind == F_AND)
+        return direct_window_reaches(window->a, variable, pole) && direct_window_reaches(window->b, variable, pole);
+    Frac endpoint;
+    if (window->left->kind == N_VAR && window->left->name == variable)
+        return literal_fraction(window->right, &endpoint) && frac_cmp(pole, endpoint) <= 0;
+    return literal_fraction(window->left, &endpoint) && frac_cmp(endpoint, pole) <= 0;
 }
 
 /* Confronta un estremo con un multiplo razionale di pi. Un intervallo che
@@ -69000,6 +69034,17 @@ static void direct_inverse_latex(DirectAngle angle, const DirectTrig *d, int neg
     if (d->inner == 1) snprintf(value, sizeof value, "\\ln\\left(%s\\right)", theta);
     else if (d->inner == 2) snprintf(value, sizeof value, "e^{%s}", theta);
     else if (d->inner == 3) snprintf(value, sizeof value, "\\left(%s\\right)^{2}", theta);
+    else if (d->inner == DIRECT_RECIPROCAL) {
+        Frac c = negative ? frac_neg(d->numerator) : d->numerator;
+        long long magnitude = frac_sign(c) < 0 ? -frac_num(c) : frac_num(c);
+        if (!frac_is_zero(d->shift)) {
+            wide_latex((Wide){frac_num(d->shift), frac_den(d->shift)}, offset, sizeof offset);
+            text_add(out, size, "%s %s ", offset, frac_sign(c) < 0 ? "-" : "+");
+        } else if (frac_sign(c) < 0) text_add(out, size, "-");
+        if (frac_den(c) == 1) text_add(out, size, "\\frac{%lld}{%s}", magnitude, theta);
+        else text_add(out, size, "\\frac{%lld}{%lld\\left(%s\\right)}", magnitude, frac_den(c), theta);
+        return;
+    }
     else if (d->power == 2) snprintf(value, sizeof value, "%s\\sqrt{%s}", negative ? "-" : "", theta);
     else snprintf(value, sizeof value, "%s\\sqrt[%d]{%s}", negative ? "-" : "", d->power, theta);
     if (frac_is_zero(d->shift) && !frac_cmp(d->scale, frac_int(1))) { text_add(out, size, "%s", value); return; }
@@ -69011,10 +69056,15 @@ static void direct_inverse_latex(DirectAngle angle, const DirectTrig *d, int neg
 
 static int direct_inverse_piece(const DirectArc *arc, const DirectTrig *d, int negative, int with_period) {
     int reversed = negative || frac_sign(d->scale) < 0;
+    /* Con u = (-1)^negative t, t > 0, l'inversa ha derivata
+     * -(-1)^negative numerator/t^2. L'estremo t=0 dà un limite infinito. */
+    if (d->inner == DIRECT_RECIPROCAL)
+        reversed = (frac_sign(d->numerator) > 0) != negative;
     DirectAngle low = reversed ? arc->high : arc->low, high = reversed ? arc->low : arc->high;
     int lc = reversed ? arc->high_closed : arc->low_closed, hc = reversed ? arc->low_closed : arc->high_closed;
-    int low_infinite = d->inner == 1 && !with_period && !low.coefficient && frac_is_zero(low.turns);
-    int high_infinite = d->inner == 1 && !with_period && !high.coefficient && frac_is_zero(high.turns);
+    int open_zero = (d->inner == 1 || d->inner == DIRECT_RECIPROCAL) && !with_period;
+    int low_infinite = open_zero && !low.coefficient && frac_is_zero(low.turns);
+    int high_infinite = open_zero && !high.coefficient && frac_is_zero(high.turns);
     if (arc->single && (low_infinite || high_infinite)) return 1;
     if (solution_text[0]) text_add(solution_text, sizeof solution_text, " \\lor ");
     if (arc->single) text_add(solution_text, sizeof solution_text, "%c = ", d->variable);
@@ -69036,17 +69086,57 @@ static int direct_monotone_write(const DirectArc *arcs, int count, const DirectT
         for (int i = 0; i < count; i++) if (!direct_inverse_piece(&arcs[i], d, 0, 1)) return 0;
         return 1;
     }
-    for (int branch = 0; branch < (d->inner == 4 ? 2 : 1); branch++) {
+    int reciprocal = d->inner == DIRECT_RECIPROCAL;
+    int branches = d->inner == 4 || reciprocal ? 2 : 1;
+    for (int branch = 0; branch < branches; branch++) {
         DirectArc first[4 * MAX_ARCS]; int used = 0;
-        if (!direct_first_turn(arcs, count, d, branch && d->power % 2, first, &used)) return 0;
+        if (!direct_first_turn(arcs, count, d, branch && (reciprocal || d->power % 2), first, &used)) return 0;
         for (int i = 0; i < used; i++) {
-            /* exp ha immagine strettamente positiva: il giro zero si
-             * scrive separatamente e le famiglie restanti hanno k>=1. */
-            if (d->inner == 1 && !direct_inverse_piece(&first[i], d, branch, 0)) return 0;
+            /* Per exp e per |u| reciproco, il giro zero ha un estremo
+             * non invertibile. Lo si scrive a parte e k parte da 1. */
+            if ((d->inner == 1 || reciprocal) && !direct_inverse_piece(&first[i], d, branch, 0)) return 0;
             if (!direct_inverse_piece(&first[i], d, branch, 1)) return 0;
         }
     }
     return 1;
+}
+
+/* Rilegge le famiglie del reciproco con il normale valutatore delle
+ * formule. I punti sono razionali, scelti invertendo fasi razionali da
+ * entrambi i lati dello zero. Si prova anche il polo, che la condizione
+ * esclude perché richiede un valore. In questa griglia |u| <= 24, dunque
+ * otto indici bastano anche per la tangente, il cui periodo è pi. Questa
+ * verifica della scrittura è distinta dalla prova su tutti gli indici. */
+static int direct_reciprocal_reread(const Formula *source, const Formula *written, const DirectTrig *d) {
+    int index = d->variable == 'k' ? 'j' : 'k';
+    int compared = 0;
+    for (int n = -12; n <= 12; n++) {
+        Frac x = d->shift;
+        if (n) {
+            Frac u = frac_make(n * (n < 0 ? -n : n), 6);
+            x = frac_add(x, frac_div(d->numerator, u));
+        }
+        if (failure || frac_is_big(x)) { failure = NULL; continue; }
+        Range point = range_ratio(frac_num(x), frac_den(x));
+        int expected = n ? range_truth(source, d->variable, point, 0) : 0;
+        int found = 0, uncertain = 0;
+        failure = NULL;
+        if (expected < 0) continue;
+        Scratch mark = scratch_mark();
+        for (int k = 1; written && k <= 8 && !found; k++) {
+            const Node *value = node_num(k);
+            const Formula *instance = formula_substitute(written, &index, &value, 1);
+            int member = failure ? -1 : range_truth(instance, d->variable, point, 0);
+            found |= member == 1;
+            uncertain |= member < 0;
+            failure = NULL;
+        }
+        scratch_drop(mark);
+        if (!found && uncertain) continue;
+        if (found != expected) return 0;
+        compared++;
+    }
+    return compared >= 8;
 }
 
 /* I grafici usano gli archi gia' certificati. Le coordinate approssimate
@@ -69103,7 +69193,12 @@ static void direct_power_plot(const Formula *condition,const DirectTrig *d,const
     pl_text(circle,-1.14,0.08,"pi"); pl_text(circle,0,-1.21,"3pi/2");
 }
 
-static int direct_trig_solutions(const Formula *q, Verdict *verdict) {
+/* Risolve la condizione trigonometrica comune. Se window è presente,
+ * contiene la restrizione razionale che il chiamante applica alla
+ * controimmagine; il reciproco è lasciato ai tratti finiti quando la
+ * finestra non incontra neppure in chiusura il polo. Ritorna 1 soltanto
+ * con una soluzione ricontrollata dal certificato. */
+static int direct_trig_solutions(const Formula *q, const Formula *window, Verdict *verdict) {
     if (q->kind != F_SOLVE || !q->numbers.reals || q->numbers.integers || q->numbers.bounded || q->numbers.holes) return 0;
     int parameter = q->variable == 'v' ? 'w' : 'v';
     DirectTrig form[3] = {{.variable = q->variable, .parameter = parameter}, {.variable = q->variable, .parameter = parameter, .cosine = 1},
@@ -69114,7 +69209,9 @@ static int direct_trig_solutions(const Formula *q, Verdict *verdict) {
     if (rewritten[1] && form[1].seen && form[1].degree < form[selected].degree) selected = 1;
     DirectTrig *d = &form[selected];
     if (!direct_argument(d) || failure) { failure = NULL; return 0; }
-    if ((d->cosine == 2 || d->inner == 2 || d->inner == 3) &&
+    if (d->inner == DIRECT_RECIPROCAL && window &&
+        !direct_window_reaches(window, d->variable, d->shift)) { failure = NULL; return 0; }
+    if ((d->cosine == 2 || d->inner == 2 || d->inner == 3 || d->inner == DIRECT_RECIPROCAL) &&
         !direct_requires_value(rewritten[selected], parameter)) return 0;
     Frac scale = d->scale, shift = d->shift;
     Formula *lower = formula_node(F_LESS_EQ, NULL, NULL, NULL), *upper = formula_node(F_LESS_EQ, NULL, NULL, NULL);
@@ -69176,7 +69273,11 @@ static int direct_trig_solutions(const Formula *q, Verdict *verdict) {
             direct_angle_latex(high, d, scale, shift, solution_text, sizeof solution_text);
         }
     }
-    if (used && !solution_note[0] && !condition_reread(solution_text)) { proof_reset(); return 0; }
+    if (!solution_note[0]) {
+        const Formula *written = used ? condition_reread(solution_text) : NULL;
+        if ((used && !written) ||
+            (d->inner == DIRECT_RECIPROCAL && !direct_reciprocal_reread(q->a, written, d))) { proof_reset(); return 0; }
+    }
     for (int i = 0; !d->inner && i < used; i++) for (int side = 0; side < 2; side++) {
         DirectAngle a = side ? arcs[i].high : arcs[i].low;
         if (!a.coefficient) continue;
@@ -69193,7 +69294,12 @@ static int direct_trig_solutions(const Formula *q, Verdict *verdict) {
     }
     int periodic=d->variable=='k'?'j':'k';
     char argument_text[256] = ""; node_latex(d->argument, argument_text, sizeof argument_text);
-    if (d->inner) {
+    if (d->inner == DIRECT_RECIPROCAL) {
+        proof_add("\n\nPut $u=%s$. The checked angular arcs give admissible positive and negative phases. The reciprocal is a bijection on each "
+                  "side of its pole, with the two open phase half-lines as images. Invert the positive arcs and the reflected negative arcs "
+                  "separately. A zero phase gives an infinite limit, and neither the reciprocal pole nor any tangent pole is in the answer. "
+                  "The resulting indexed intervals are $%s$. $\\Box$", argument_text, solution_text);
+    } else if (d->inner) {
         const char *image = d->inner == 1 ? "(0,+\\infty)" : d->inner == 2 || (d->inner == 4 && d->power % 2) ? "\\mathbb{R}" : "[0,+\\infty)";
         proof_add("\n\nPut $u=%s$ and solve the periodic condition using the complete sign table. The image of this inner function is $%s$. "
                   "Intersect each angular family with that image, then invert each monotone branch. The negative branch of an even power reverses the order; "
@@ -69210,7 +69316,7 @@ static int direct_trig_solutions(const Formula *q, Verdict *verdict) {
               "equation for $%c$ gives $%s$, with $%c$ any integer. The independent certificate checks the reduction, every row, "
               "and both inverse branches. $\\Box$", argument_text, parameter, d->cosine == 2 ? "tan" : d->cosine ? "cos" : "sin", parameter, q->variable, solution_text, periodic);
     static char note[sizeof solution_note + 128];
-    snprintf(note, sizeof note, "%c %s%s%s", periodic, d->inner == 1 ? "positive integer" : d->inner == 3 || d->inner == 4 ? "nonnegative integer" : "integer", solution_note[0] ? "; exact implicit roots; the displayed formula is not read back" : "", solution_note);
+    snprintf(note, sizeof note, "%c %s%s%s", periodic, d->inner == 1 || d->inner == DIRECT_RECIPROCAL ? "positive integer" : d->inner == 3 || d->inner == 4 ? "nonnegative integer" : "integer", solution_note[0] ? "; exact implicit roots; the displayed formula is not read back" : "", solution_note);
     *verdict = (Verdict){.outcome = SOLVED, .method = "by direct trigonometric substitution", .detail = solution_text,
                          .proof = proof_text, .note = note, .certificate = certificate_text};
     display_trig_basis = d->cosine; display_trig_inner = d->inner; display_trig_power = d->power;
@@ -69276,7 +69382,7 @@ static int direct_trig_window_solutions(const Formula *q,Verdict *verdict) {
     if (!direct_window_text(guard,window,sizeof window)) return 0;
     Formula unbounded=*q; unbounded.a=core; unbounded.interval=NULL;
     Verdict inner={.outcome=UNSUPPORTED}; int wanted=figures_wanted; figures_wanted=0;
-    int solved=direct_trig_solutions(&unbounded,&inner); figures_wanted=wanted;
+    int solved=direct_trig_solutions(&unbounded,guard,&inner); figures_wanted=wanted;
     if (!solved || inner.outcome!=SOLVED || !inner.certificate || !inner.detail) return 0;
     size_t bytes=strlen(inner.certificate)+1;
     char *source=malloc(bytes);
@@ -103436,7 +103542,7 @@ static Verdict decide_quantified(const char *formula, int *rational_solution) {
                 logical_elimination(thesis, normal_thesis, &verdict, failed_checks, 0);
                 return verdict;
             }
-            if (direct_trig_window_solutions(thesis, &verdict) || direct_trig_solutions(thesis, &verdict)) return verdict;
+            if (direct_trig_window_solutions(thesis, &verdict) || direct_trig_solutions(thesis, NULL, &verdict)) return verdict;
             decide_by_signs(thesis, &verdict);
             if ((verdict.outcome == UNSUPPORTED || verdict.outcome == NOT_PROVED) &&
                 failed_checks == unjustified_steps && prove_trig_phase_identity(formula, thesis, &verdict)) return verdict;
@@ -265754,12 +265860,13 @@ static int graph_verdict(int from, const Verdict *v) {
     if (v->outcome == SOLVED) graph_text_node(id, "solution", "result", v->detail, "answer");
     if (v->outcome == SOLVED) {
         if (display_trig_basis >= 0) {
-            static const char *const inverse[] = {"affine", "exponential", "logarithm", "square_root", "integer_power"};
+            static const char *const inverse[] = {"affine", "exponential", "logarithm", "square_root", "integer_power",
+                                                  [DIRECT_RECIPROCAL] = "reciprocal"};
             int preimage = graph_node("trig_preimage", "result");
             graph_attr("basis", display_trig_basis == 2 ? "tan" : display_trig_basis ? "cos" : "sin");
             graph_attr("inverse", inverse[display_trig_inner]);
             graph_attr_int("power", display_trig_power);
-            graph_attr("index_domain", display_trig_inner == 1 ? "positive_integers_with_separate_zero_turn" :
+            graph_attr("index_domain", display_trig_inner == 1 || display_trig_inner == DIRECT_RECIPROCAL ? "positive_integers_with_separate_zero_turn" :
                        display_trig_inner == 3 || display_trig_inner == 4 ? "nonnegative_integers" : "integers");
             graph_end(); graph_edge(id, preimage, "preimage", NULL, -1);
         }

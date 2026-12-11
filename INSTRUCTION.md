@@ -1446,6 +1446,22 @@ substituted value is undefined. For example, `\tan(x^3)\ne 0` excludes every
 pole, while `\neg(\tan(x^3)=0)` includes them. The latter requires a method
 that can check those additional points.
 
+The same method covers a reciprocal phase `u=\frac{c}{ax+b}` for rational
+`a,b,c` with `ac\ne0`, when the Boolean condition requires a defined
+trigonometric value. For example, `\{x\in\mathbb{R}\mid
+\sin(\frac{1}{x})>0\}` gives indexed intervals on both sides of zero.
+The phase has one inverse branch for `u>0` and another for `u<0`.
+The turn at zero is handled separately because phase zero gives an
+infinite limit. Both families can accumulate at `x=-b/a`, which is
+undefined and excluded. An explicit rational window that reaches the
+pole retains its original open or closed ends as a conjunction with the
+whole family. The independent `trig-preimage` certificate checks the
+original comparison in the certificate's expression notation and the
+entire angular table. It charges work for the substitution, the pieces
+and each table row. As with other versions of this certificate, the
+original LaTeX source and the rendered answer are outside its
+`--expect` interface.
+
 **Several angles.** With more than one letter inside the trigonometric
 functions (`\sin(a + b)`, the laws of spherical trigonometry, the courses of a
 great circle) the statement is decided by the trigonometric algebra in several
@@ -9386,7 +9402,8 @@ verdict.
   persist across statements and do not support arbitrary arithmetic on
   implicit roots.
 - **Direct trigonometric preimages and windows** (section 5.4): inner maps
-  beyond `x^{d}`, `e^{ax + b}`, `\ln(ax + b)` and `\sqrt{ax + b}`, or a
+  beyond `x^{d}`, `e^{ax + b}`, `\ln(ax + b)`, `\sqrt{ax + b}` and
+  `c/(ax+b)`, or a
   parameter next to the variable, are outside rules 18p-30–18p-32. Rational
   windows are kept as exact conjunctions with the periodic family without
   numerically sorting transcendental endpoints.
@@ -9760,7 +9777,9 @@ proof inherits no state from an earlier special method:
   `preimage`, `root`, `endpoint`). Root enclosures record exact rational
   bounds, outward decimal bounds, the defining polynomial and whether the
   refinement target was reached; endpoint enclosures refer to the reference
-  turn (`periodic_index` `0`).
+  turn (`periodic_index` `0`). The reciprocal inverse records
+  `inverse` as `reciprocal` and uses the same positive integer index
+  convention with a separate zero turn as the exponential inverse.
 - **Arbitrary real functions (section 5.20, chapter 57):**
   `arbitrary_function_calculus`, `function_variable`, `real_interval`,
   `function_center_site`, `function_fact`, `function_point_value`,

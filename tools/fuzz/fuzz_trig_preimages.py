@@ -2,6 +2,7 @@
 """Oracolo numerico indipendente di regressione per preimmagini trigonometriche esatte.
 
 Uso: python3 -I tools/fuzz/fuzz_trig_preimages.py --work /percorso/assoluto/fuzz-trig
+Con --reciprocal genera fasi reciproche e include un campione sul polo.
 Usa soltanto la libreria standard di Python. Il campionamento puo' scoprire un
 difetto, ma non dimostra un teorema e non sostituisce checker.c.
 Tutti i file C generati, gli eseguibili e i risultati vanno fuori dal repository.
@@ -18,8 +19,13 @@ HARNESS = r'''
 #define main quaerens_application_main
 #include SOURCE
 #undef main
-int main(void) {
+int main(int argc, char **argv) {
     engine_init();
+    int reciprocal = argc == 2 && !strcmp(argv[1], "reciprocal");
+    /* I tentativi non risolti vicino al polo non hanno bisogno di una
+     * partizione numerica estesa per questo confronto di preimmagini. */
+    if (reciprocal) qa_search_limit = 30000;
+    int last = reciprocal ? 8 : 40;
     char line[12000];
     while (fgets(line, sizeof line, stdin)) {
         char *tab = strchr(line, '\t');
@@ -48,7 +54,7 @@ int main(void) {
             int found = all, unknown = 0;
             if (!all && !none) {
                 Scratch mark = scratch_mark();
-                for (int k = first; k <= 40 && !found; k++) {
+                for (int k = first; k <= last && !found; k++) {
                     Node *number = node_rational((Wide){k, 1});
                     const Formula *instance = formula_with(written, 'k', number);
                     int member = range_truth(instance, 'x', range_ratio(num, den), 0);
@@ -78,6 +84,8 @@ def main():
     parser.add_argument('--seed', type=int, default=730031)
     parser.add_argument('--cases', type=int, default=144)
     parser.add_argument('--samples', type=int, default=48)
+    parser.add_argument('--reciprocal', action='store_true',
+                        help='generate translated reciprocal phases and include their poles')
     args = parser.parse_args()
     source_path = args.source.resolve()
     work = args.work.resolve()
@@ -101,6 +109,14 @@ def main():
     cases = []
     for i in range(args.cases):
         arg, inner = inners[i % len(inners)]
+        pole = 0
+        if args.reciprocal:
+            pole = rng.choice([0, 32, 64])
+            slope = rng.choice([-4, -2, 2, 4])
+            intercept = -slope * pole // 64
+            numerator = rng.choice([-3, -2, -1, 1, 2, 3])
+            arg = f'\\frac{{{numerator}}}{{{slope}x+({intercept})}}'
+            inner = lambda x, a=slope, b=intercept, c=numerator: c / (a*x + b)
         outer = ('sin', 'cos', 'tan')[i % 3]
         fun = {'sin': math.sin, 'cos': math.cos, 'tan': math.tan}[outer]
         a, b, c = rng.choice([0, 1, 2]), rng.choice([-3, -1, 1, 3]), rng.choice([-2, -1, 0, 1, 2])
@@ -111,7 +127,7 @@ def main():
         if window:
             guard = r'0\le x\land x\le1' if window == 1 else r'0<x\land x<2'
             condition = f'({guard})\\land({condition})'
-        points = [0] + [rng.randrange(-256, 257) for _ in range(max(0, args.samples - 1))]
+        points = [pole] + [rng.randrange(-256, 257) for _ in range(max(0, args.samples - 1))]
         expected = []
         for num in points:
             x = num / 64
@@ -119,6 +135,10 @@ def main():
                 if (window == 1 and not 0 <= x <= 1) or (window == 2 and not 0 < x < 2):
                     expected.append(False); continue
                 u = inner(x)
+                # Oltre questo limite l'interprete non prova tutti gli
+                # indici della famiglia. L'oracolo evita quei campioni.
+                if args.reciprocal and abs(u) >= 8*math.pi:
+                    expected.append(None); continue
                 if outer == 'tan' and abs(math.cos(u)) < 1e-8:
                     expected.append(None); continue
                 t = fun(u)
@@ -131,7 +151,8 @@ def main():
                 expected.append(False)
         cases.append((condition, points, expected))
     request = ''.join(c + '\t' + ' '.join(f'{x}/64' for x in points) + '\n' for c, points, _ in cases)
-    run = subprocess.run([str(binary)], input=request, capture_output=True, text=True, timeout=600)
+    command = [str(binary)] + (['reciprocal'] if args.reciprocal else [])
+    run = subprocess.run(command, input=request, capture_output=True, text=True, timeout=600)
     (work / 'observations.log').write_text(run.stdout + run.stderr)
     (work / 'cases.json').write_text(json.dumps({'seed': args.seed, 'cases': cases}, indent=2))
     if run.returncode:
