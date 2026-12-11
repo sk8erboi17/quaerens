@@ -57928,6 +57928,8 @@ static int test_affine_integer_projection_certificates(void) {
         {closed,"result true\n","true",CK_REJECTED},
         {"\\forall x\\in\\mathbb{Z} \\exists n\\in\\mathbb{Z} (n>3x/2^{521}\\land n<3x/2^{521}+1\\land x\\ne0)","result true\n","true",CK_REJECTED},
         {"\\forall x\\in\\mathbb{Z} \\exists n\\in\\mathbb{Z} (n\\ge 3x/2^{521}\\land n<4x/2^{521}+1)","result true\n","true",CK_REJECTED},
+        {"\\forall x\\in\\mathbb{Z} \\exists n\\in\\mathbb{Z} (n\\ge 3x/5\\land n\\le x/5+2)","result false\nwitness 6\n","false",CK_ACCEPTED},
+        {"\\forall x\\in\\mathbb{Z} \\exists n\\in\\mathbb{Z} (n\\ge 3x/5\\land n\\le x/5+2)","result false\nwitness 5\n","false",CK_REJECTED},
         {"\\forall x\\in\\mathbb{Z} \\exists n\\in\\mathbb{Z} (n\\ge 3x/2^{521}\\land n<3x/2^{521}+1\\land 0/(x-x)=0)","result true\n","true",CK_REJECTED}
     };
     for (size_t i=0;i<sizeof residues/sizeof *residues;i++) {
@@ -229485,7 +229487,7 @@ static int test_periodic_floor_cells(void) {
 /* 27.3a-2. L'enunciato originale passa dal percorso pubblico e dal
  * checker con sorgente e verdetto attesi. */
 static int test_affine_integer_projection(void) {
-    const char expected[]="PFPPFPFPFFPPUUPFPFPFFP";
+    const char expected[]="PFPPFPFPFFPPUUPFPFPFFPFF";
     char *data=read_domain_file("tests/affine_integer_projection.tex");
     const char *at=data,*item,*end;
     engine_init();
@@ -229519,7 +229521,7 @@ static int test_affine_integer_projection(void) {
     }
     free(data);
     printf("  %zu integer projection certificates replayed against the original source, including %zu congruence certificates\n",projected,congruences);
-    return passed && i==strlen(expected) && projected>=18 && congruences>=8?0:1;
+    return passed && i==strlen(expected) && projected>=20 && congruences>=10?0:1;
 }
 
 /* 27.3b. Riduzioni euclidee con moltiplicatori polinomiali interi:

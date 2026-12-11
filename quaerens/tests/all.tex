@@ -8701,7 +8701,7 @@ These requests distinguish integer residues, rational witnesses, jump points and
 
 % FILE: affine_integer_projection
 \subsection{Existential integer bounds under a universal parameter}
-The original bounds include both kinds of strict endpoints, equalities, redundant bounds and guards independent of the integer. The real and integer parameters distinguish a missing jump from a nonintegral witness. The last eight requests check congruence coverage with billion-scale and wide periods, attained and unattained endpoints, a negative slope and separate guards. Undefined and nonlinear expressions exercise the boundary of the affine method.
+The original bounds include both kinds of strict endpoints, equalities, redundant bounds and guards independent of the integer. The real and integer parameters distinguish a missing jump from a nonintegral witness. The last ten requests check congruence coverage with wide periods, attained and unattained endpoints, separate guards, and crossings in both directions. Undefined and nonlinear expressions exercise the boundary of the affine method.
 \begin{enumerate}
 \item $\displaystyle \forall x\in\mathbb{R}\ \exists n\in\mathbb{Z}\ (3n>2x-\tfrac{1}{3}\land 3n\le 2x+\tfrac{8}{3})$
 \item $\displaystyle \forall x\in\mathbb{R}\ \exists n\in\mathbb{Z}\ (3n>2x-\tfrac{1}{3}\land 3n<2x+\tfrac{8}{3})$
@@ -8725,6 +8725,8 @@ The original bounds include both kinds of strict endpoints, equalities, redundan
 \item $\displaystyle \forall s\in\mathbb{Z}\ \exists k\in\mathbb{Z}\ (k>\frac{3s+1}{2^{521}}\land k<\frac{3s+1}{2^{521}}+1)$
 \item $\displaystyle \forall s\in\mathbb{Z}\ \exists k\in\mathbb{Z}\ (k>\frac{3s}{2^{521}}\land k\le\frac{3s}{2^{521}}+1\land s\ne0)$
 \item $\displaystyle \forall s\in\mathbb{Z}\ \exists k\in\mathbb{Z}\ (k\ge\frac{3s}{2^{521}}\land k>\frac{3s-2}{2^{521}}\land k<\frac{3s}{2^{521}}+1\land k\le\frac{3s}{2^{521}}+2)$
+\item $\displaystyle \forall s\in\mathbb{Z}\ \exists k\in\mathbb{Z}\ (k\ge\frac{3s}{2^{521}}\land k\le\frac{s}{2^{521}}+1)$
+\item $\displaystyle \forall s\in\mathbb{Z}\ \exists k\in\mathbb{Z}\ (k\ge1-\frac{3s}{2^{521}}\land k\le 2-\frac{s}{2^{521}})$
 \end{enumerate}
 
 % FILE: quantified_search_budget

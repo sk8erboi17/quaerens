@@ -249643,8 +249643,9 @@ static int floor_conditions(FloorCells *q,const Formula *f,int conjunctions) {
  * L'intervallo contiene un intero se ciascun limite inferiore intero è
  * al più ogni limite superiore intero. Se un lato manca, basta il lato
  * presente; i vincoli indipendenti da n restano comunque necessari.
- * Per un parametro intero e limiti paralleli, la copertura si riduce
- * alle classi di una congruenza senza visitarne una per una. */
+ * Per un parametro intero, due estremi con pendenze diverse si
+ * incrociano. Per estremi paralleli la copertura si riduce alle classi
+ * di una congruenza senza visitarne una per una. */
 /* Estremo affine originario, prima dell'arrotondamento. strict vale 1
  * se l'estremo è escluso; next collega gli estremi dello stesso lato
  * nell'arena della ricerca. */
@@ -249713,9 +249714,19 @@ static int floor_project_residue(const FloorBound *lo,const FloorBound *hi,int *
     return !failure;
 }
 
-/* Usa le congruenze quando tutte le coppie sono parallele e il parametro
- * è intero. In questo caso alle celle restano solo le guardie affini.
- * Negli altri casi aggiunge ogni confronto arrotondato alla partizione. */
+/* Due pendenze diverse fanno cambiare segno alla differenza inferiore
+ * meno superiore. L'intero strettamente oltre l'incrocio dalla parte
+ * positiva rende incompatibili i limiti anche prima di arrotondarli.
+ * slope è la differenza non nulla; failure segnala un errore aritmetico. */
+static Frac floor_project_crossing(const FloorBound *lo,const FloorBound *hi,Frac slope) {
+    Frac crossing=frac_div(frac_add(hi->argument.offset,frac_neg(lo->argument.offset)),slope);
+    if (frac_sign(slope)>0) return frac_add(frac_floor_exact(crossing),frac_int(1));
+    return frac_neg(frac_add(frac_floor_exact(frac_neg(crossing)),frac_int(1)));
+}
+
+/* Sul parametro intero controlla ogni coppia con una congruenza oppure
+ * esibisce un punto dopo l'incrocio. Alle celle restano le guardie affini.
+ * Sul parametro reale aggiunge i confronti arrotondati alla partizione. */
 static int floor_project(FloorCells *q,const Formula *exists,int *congruence,int *witnessed,Frac *witness) {
     if (exists->interval || exists->numbers.bounded || exists->numbers.holes ||
         exists->pair || exists->complex || !exists->numbers.integers || exists->variable==q->letter) return 0;
@@ -249723,16 +249734,17 @@ static int floor_project(FloorCells *q,const Formula *exists,int *congruence,int
     FloorBound *bounds[2]={NULL,NULL};
     if (!floor_project_terms(q,exists->a,names,bounds)) return 0;
     *congruence=q->integers;
-    if (*congruence && bounds[0] && bounds[1]) {
-        Frac slope=bounds[0]->argument.slope;
-        for (int side=0;side<2;side++)
-            for (const FloorBound *b=bounds[side];b;b=b->next)
-                if (!frac_same(slope,b->argument.slope)) *congruence=0;
-    }
     for (const FloorBound *lo=bounds[1];lo;lo=lo->next) {
         for (const FloorBound *hi=bounds[0];hi;hi=hi->next) {
             if (!la_spend(&q->work,1)) return 0;
             if (*congruence) {
+                Frac slope=frac_add(lo->argument.slope,frac_neg(hi->argument.slope));
+                if (failure) return 0;
+                if (!frac_is_zero(slope)) {
+                    *witness=floor_project_crossing(lo,hi,slope);
+                    *witnessed=1;
+                    return !failure;
+                }
                 if (!floor_project_residue(lo,hi,witnessed,witness)) return 0;
                 if (*witnessed) return 1;
             } else {
@@ -249904,7 +249916,10 @@ static int prove_floor_cells(const char *source,Verdict *answer) {
     static char detail[FRAC_LATEX_BYTES+32];
     proof_reset();
     if (projected) proof_add("At each value of $%c$, round every bound on $%c$ to its reachable integer endpoint, accounting for strict inequalities. An integer exists exactly when every lower endpoint is at most every upper endpoint and the independent conditions hold. ",q.letter,f->a->variable);
-    if (congruence) proof_add("For parallel bounds of reduced slope $p/d$, scale and subtract the parameter term. The resulting integer must cover the residue class $-p%c$ modulo $d$. Every class occurs, so the exact count of consecutive integers between the scaled bounds decides coverage. ",q.letter);
+    if (congruence) {
+        if (witnessed) proof_add("An integer parameter can violate the bounds beyond their crossing or at a missing residue class. The verifier checks the original rounded endpoints and guards at the witness. ");
+        else proof_add("For parallel bounds of reduced slope $p/d$, scale and subtract the parameter term. The resulting integer must cover the residue class $-p%c$ modulo $d$. Every class occurs, so the exact count of consecutive integers between the scaled bounds decides coverage. ",q.letter);
+    }
     else proof_add("Decompose the argument into an integer multiple of the period and a remainder in $[0,P)$. Every floor changes by an integer over one period. ");
     if (witnessed) {
         char number[FRAC_LATEX_BYTES]="";frac_latex(witness,number,sizeof number);

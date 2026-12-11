@@ -12329,8 +12329,10 @@ common slope is the reduced fraction `p/d`, the interval for
 applying the original endpoint inclusions. This covers every residue
 of `-p*x` modulo `d` without enumerating the period, even when it
 exceeds a machine integer. The checker derives the endpoints and
-verifies the guards directly from the source. A refutation supplies
-an integer parameter and checks the rounded bounds or guards there.
+verifies the guards directly from the source. Bounds of different slopes
+cross, so a parameter beyond their crossing on the infeasible side refutes
+the universal statement. A refutation supplies an integer parameter and
+checks the rounded bounds or guards there.
 Version 4 has no `period`, `grid`, or `cuts` fields.
 
 Comparisons with variable divisors, nonlinear terms, or a disequality
