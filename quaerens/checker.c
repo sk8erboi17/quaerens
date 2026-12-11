@@ -277,8 +277,10 @@
  * polinomi definiti su tutto C, con coefficienti razionali gaussiani.
  * Per un insieme finito verifica anche le molteplicita' delle radici.
  * integer-product-set (28aa-1b) dimostra che l'insieme scritto contiene
- * esattamente le coppie intere di una singola equazione bilineare con
- * traslazioni intere, verificando il prodotto e la cardinalita' o gli assi.
+ * esattamente le coppie intere di un'equazione polinomiale separabile:
+ * verifica l'identita' con la sorgente, i divisori con segno e tutti gli
+ * interi in ogni fibra. Il caso bilineare con traslazioni intere usa la
+ * cardinalita'; il prodotto zero usa le rette delle singole radici.
  * real-cube-root-sum (230d) prova che l'unione scritta contiene tutti e
  * soli i reali dove P,Q,K sono definiti e cbrt(P)+cbrt(Q)=K. P,Q,K sono
  * frazioni razionali lette nella sorgente; le radici cubiche sono reali.
@@ -1362,7 +1364,7 @@
  *  28ab-9. Raggiungibilità dei binari e stabilità nelle reti passive.
  *  28ab-9a. Profili antitoni e chiusura delle implicazioni booleane.
  *  28aa-1. Fattori primi certificati e quantificatori sui divisori interi.
- *  28aa-1b. Insiemi soluzione di prodotti bilineari sugli interi.
+ *  28aa-1b. Insiemi soluzione di prodotti separabili sugli interi.
  *  28aa-2. Divisibilità su una semiretta naturale.
  *  258. Complessi simpliciali: copertura delle facce, bordi, gruppi e quozienti.
  *  259. Mappe di catene, omotopia data e mappe indotte sui quozienti.
@@ -106253,17 +106255,176 @@ static int ck_product_points(CkLaSource *s,CkNum target,const CkNum shift[2],uns
     return ck_la_expect(s,"\\}");
 }
 
+/* Rilegge due polinomi univariati interi non costanti e controlla
+ * ogni coefficiente di P=c(FG-N), compreso il termine costante.
+ * Non serve che F e G siano primitivi, solo che l'identita' valga. */
+static int ck_product_separation(CkLaWork *w,const CkPsQuery *q,CkLasPolynomial f[2],CkNum *target) {
+    CkLaDomain rational={'Q',0};
+    CkLaScalar scale,constant;
+    const CkLasPolynomial *p=q->equation;
+    if (!ck_las_poly_read(w,rational,"factor-x",&f[0]) || !ck_las_poly_read(w,rational,"factor-y",&f[1]) ||
+        !ck_las_scalar_read(w,rational,&scale) || !ck_las_scalar_read(w,rational,&constant) ||
+        ck_num_is_zero(scale.re) || f[0].degree<1 || f[1].degree<1 ||
+        f[0].degree!=p->degree%q->radix || f[1].degree!=p->degree/q->radix) return 0;
+    for (int j=0;j<2;j++) for (int i=0;i<=f[j].degree;i++) {
+        if (!ck_la_spend(w,1) || !ck_num_is_int(f[j].coefficient[i].re)) return 0;
+    }
+    for (int k=0;k<=p->degree;k++) {
+        if (!ck_la_spend(w,1)) return 0;
+        int x=k%q->radix,y=k/q->radix;
+        CkNum value=x>f[0].degree?ck_num_int(0):ck_num_mul(f[0].coefficient[x].re,f[1].coefficient[y].re);
+        if (!k) value=ck_num_add(value,ck_num_neg(constant.re));
+        if (!ck_num_same(p->coefficient[k].re,ck_num_mul(scale.re,value)) || ck_status!=CK_ACCEPTED) return 0;
+    }
+    *target=constant.re;
+    return 1;
+}
+
+/* La scomposizione prima verifica il numero esatto 2*tau(|N|) dei
+ * divisori con segno. Il valore in uscita entra nel formato dei primi. */
+static int ck_product_factorization(CkLaWork *w,CkNum target,long long *value,unsigned long long *count) {
+    __int128 numerator,denominator;
+    if (!ck_num_small_parts(target,&numerator,&denominator) ||
+        numerator<-(__int128)LLONG_MAX || numerator>LLONG_MAX) {
+        ck_unsupported("the product target exceeds the factorization width");
+        return 0;
+    }
+    *value=(long long)numerator;
+    long long rem=*value<0?-*value:*value,previous=1;
+    *count=2;
+    while (rem>1) {
+        long long prime,exponent;
+        if (!ck_id_factor_power(w,previous,&rem,&prime,&exponent)) return 0;
+        *count*=(unsigned long long)exponent+1; /* Al piu' 2*|N|. */
+        previous=prime;
+    }
+    return 1;
+}
+
+/* Il primo livello non nullo separa le coppie in fibre disgiunte.
+ * Lo spettro verificato contiene tutte le radici reali del livello.
+ * In un intervallo aperto largo al piu' uno il solo intero possibile
+ * e' floor(low)+1, da valutare esattamente. Le radici puntuali e
+ * intervallari sono gia' distinte per il contratto dello spettro. */
+static int ck_product_lift(CkLaWork *w,const CkLasPolynomial *f,long long level,CkNum *roots,int *count) {
+    CkLasPolynomial p={0};
+    CkLasSpectrum spectrum={0};
+    CkLaScalar inverse;
+    int okay=0;
+    *count=0;
+    if (!ck_la_inverse(w,f->domain,f->coefficient[f->degree],&inverse) ||
+        !ck_las_poly_scale(w,f,inverse,&p)) goto done;
+    p.coefficient[0].re=ck_num_add(p.coefficient[0].re,ck_num_neg(ck_num_mul(inverse.re,ck_num_int(level))));
+    if (ck_status!=CK_ACCEPTED || !ck_las_spectrum_read(w,(CkLaDomain){'R',0},&p,&spectrum)) goto done;
+    CkNum one=ck_num_int(1);
+    for (int i=0;i<spectrum.count;i++) {
+        const CkLasRoot *root=&spectrum.root[i];
+        if (!ck_la_spend(w,1)) goto done;
+        if (root->kind==CK_LAS_SCALAR) {
+            if (ck_num_is_int(root->scalar.re)) roots[(*count)++]=root->scalar.re;
+            continue;
+        }
+        if (ck_num_cmp(root->high,ck_num_add(root->low,one))>0) goto done;
+        CkNum candidate=ck_num_add(ck_num_floor(root->low),one);
+        if (ck_num_cmp(candidate,root->high)<0) {
+            CkLaScalar value;
+            if (!ck_las_poly_value(w,&p,(CkLaScalar){candidate,ck_num_int(0)},&value)) goto done;
+            if (ck_las_zero(value)) roots[(*count)++]=candidate;
+        }
+    }
+    okay=ck_status==CK_ACCEPTED;
+done:
+    ck_las_spectrum_free(&spectrum);
+    ck_las_poly_free(&p);
+    return okay;
+}
+
+/* Una coppia contiene due coordinate o, per il prodotto nullo, la
+ * coordinata fissa di una retta e uno zero inutilizzato. */
+typedef struct { CkNum x,y; } CkProductPair;
+/* La lista possiede at (capacity posti, count occupati). Nel caso
+ * nullo le prime vertical voci fissano x e le successive fissano y. */
+typedef struct { CkProductPair *at;size_t count,capacity,vertical; } CkProductLifts;
+
+/* Conserva i punti derivati dal checker per rileggere il testo finale. */
+static int ck_product_point_add(CkLaWork *w,CkProductLifts *lifts,CkNum x,CkNum y) {
+    if (!ck_la_spend(w,1)) return 0;
+    if (lifts->count==lifts->capacity) {
+        if (lifts->capacity>SIZE_MAX/2) { ck_unsupported("too many integer product points");return 0; }
+        size_t next=lifts->capacity?2*lifts->capacity:8;
+        CkProductPair *data=ck_la_alloc(w,next,sizeof *data);
+        if (!data) return 0;
+        if (lifts->count) memcpy(data,lifts->at,lifts->count*sizeof *data);
+        free(lifts->at);lifts->at=data;lifts->capacity=next;
+    }
+    lifts->at[lifts->count++]=(CkProductPair){x,y};
+    return 1;
+}
+
+/* Controlla l'elenco completo dei divisori con ordine e cardinalita'.
+ * Per N=0 c'e' la sola riga zero; in essa le radici descrivono rette. */
+static int ck_product_fibers(CkLaWork *w,const CkLasPolynomial f[2],long long target,unsigned long long count,CkProductLifts *lifts) {
+    CkNum *x=ck_la_alloc(w,(size_t)f[0].degree,sizeof *x),*y=ck_la_alloc(w,(size_t)f[1].degree,sizeof *y);
+    CkNum zero=ck_num_int(0);
+    long long previous=0;
+    int okay=0;
+    if (!x || !y) goto done;
+    for (unsigned long long k=0;k<count;k++) {
+        long long d;
+        int nx,ny;
+        if (!ck_la_spend(w,1) || !ck_word("fiber") || !ck_tr_ll(&d,target?-LLONG_MAX:0,target?LLONG_MAX:0) ||
+            !ck_tr_line() || (target && (!d || target%d || (k && d<=previous))) ||
+            !ck_product_lift(w,&f[0],d,x,&nx) || !ck_product_lift(w,&f[1],target?target/d:0,y,&ny)) goto done;
+        previous=d;
+        for (int i=0;i<nx;i++) {
+            if (!target && !ck_product_point_add(w,lifts,x[i],zero)) goto done;
+            for (int j=0;target && j<ny;j++) if (!ck_product_point_add(w,lifts,x[i],y[j])) goto done;
+        }
+        if (!target) {
+            lifts->vertical=lifts->count;
+            for (int j=0;j<ny;j++) if (!ck_product_point_add(w,lifts,zero,y[j])) goto done;
+        }
+    }
+    okay=1;
+done:
+    free(x);free(y);
+    return okay;
+}
+
+/* Rilegge le coppie o le rette con i parametri interi. Nessun punto
+ * puo' sostituire una retta, e nessuna coordinata inattesa e' ammessa. */
+static int ck_product_lift_answer(CkLaSource *s,const CkProductLifts *lifts,int nonzero) {
+    if (!lifts->count) return ck_la_expect(s,"\\varnothing");
+    for (size_t i=0;i<lifts->count;i++) {
+        CkProductPair v=lifts->at[i];
+        if (!ck_la_spend(s->work,1)) return 0;
+        if (nonzero) {
+            if (!ck_la_expect(s,i?",(":"\\{(") || !ck_rf_scalar(s,v.x) ||
+                !ck_la_expect(s,",") || !ck_rf_scalar(s,v.y) || !ck_la_expect(s,")")) return 0;
+        } else if (i<lifts->vertical) {
+            if (!ck_la_expect(s,i?"\\cup\\{(":"\\{(") || !ck_rf_scalar(s,v.x) ||
+                !ck_la_expect(s,",t)\\mid t\\in\\mathbb{Z}\\}")) return 0;
+        } else if (!ck_la_expect(s,i?"\\cup\\{(t,":"\\{(t,") || !ck_rf_scalar(s,v.y) ||
+                   !ck_la_expect(s,")\\mid t\\in\\mathbb{Z}\\}")) return 0;
+    }
+    return !nonzero || ck_la_expect(s,"\\}");
+}
+
 /* Rilegge la domanda originale e il risultato completo. I testimoni
  * di primalita' provano la cardinalita', senza cercare nuovi fattori. */
 static CkAnswer ck_integer_product_set(const char **text,const char **why,long long steps,const CkExpected *expected) {
     ck_begin(*text,steps);
     CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
     CkPsQuery q={.integers=1,.capture={.work=&work}};
+    CkLasPolynomial factor[2]={{0},{0}};
+    CkProductLifts lifts={0};
     char *source=NULL,*answer=NULL;
-    long long radix;
-    int verified=0;
+    long long radix,value=0;
+    int verified=0,separable;
     if (!ck_word("certificate") || !ck_word("integer-product-set") || !ck_tr_line() ||
-        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&work))) goto done;
+        !ck_word("version")) goto done;
+    separable=ck_word("2");
+    if ((!separable && !ck_word("1")) || !ck_tr_line() || !(source=ck_la_source_text(&work))) goto done;
     q.capacity=strlen(source)+1;
     q.expression=ck_la_alloc(&work,q.capacity,sizeof *q.expression);
     q.equation=ck_la_alloc(&work,q.capacity,sizeof *q.equation);
@@ -106274,27 +106435,17 @@ static CkAnswer ck_integer_product_set(const char **text,const char **why,long l
         !ck_tr_ll(&radix,2,INT_MAX) || !ck_tr_line()) goto done;
     q.radix=(int)radix;
     CkNum shift[2],target;
-    if (!ck_ps_polynomials(&work,&q) || !ck_product_coordinates(&work,&q,shift,&target)) goto done;
+    if (!ck_ps_polynomials(&work,&q) ||
+        !(separable?ck_product_separation(&work,&q,factor,&target):ck_product_coordinates(&work,&q,shift,&target))) goto done;
     int integral=ck_num_is_int(target),sign=ck_num_sign(target);
-    unsigned long long count=2;
-    if (integral && sign) {
-        __int128 numerator,denominator;
-        if (!ck_num_small_parts(target,&numerator,&denominator) ||
-            numerator<-(__int128)LLONG_MAX || numerator>LLONG_MAX) {
-            ck_unsupported("the product target exceeds the factorization width");goto done;
-        }
-        long long rem=(long long)(sign<0?-numerator:numerator),previous=1;
-        while (rem>1) {
-            long long prime,exponent;
-            if (!ck_id_factor_power(&work,previous,&rem,&prime,&exponent)) goto done;
-            count*=(unsigned long long)exponent+1; /* Al piu' 2*|N|. */
-            previous=prime;
-        }
-    }
+    unsigned long long count=1;
+    if (integral && sign && !ck_product_factorization(&work,target,&value,&count)) goto done;
+    if (integral && separable && !ck_product_fibers(&work,factor,value,count,&lifts)) goto done;
     if (!(answer=ck_ls_answer_text(&work,0))) goto done;
     CkLaSource written={.at=answer,.domain={'Q',0},.work=&work};
     int complete;
     if (!integral) complete=ck_la_expect(&written,"\\varnothing");
+    else if (separable) complete=ck_product_lift_answer(&written,&lifts,sign!=0);
     else if (!sign) complete=ck_la_expect(&written,"\\{(") && ck_rf_scalar(&written,ck_num_neg(shift[0])) &&
         ck_la_expect(&written,",t)\\mid t\\in\\mathbb{Z}\\}\\cup\\{(t,") &&
         ck_rf_scalar(&written,ck_num_neg(shift[1])) && ck_la_expect(&written,")\\mid t\\in\\mathbb{Z}\\}");
@@ -106304,6 +106455,7 @@ static CkAnswer ck_integer_product_set(const char **text,const char **why,long l
     if (verified) ck_expect_theorem(expected,source,answer);
 done:
     if (!verified && ck_status==CK_ACCEPTED) ck_reject("the integer product source, factors or complete solution set do not agree");
+    ck_las_poly_free(&factor[0]);ck_las_poly_free(&factor[1]);free(lifts.at);
     ck_ps_clear(&q);free(source);free(answer);
     CkAnswer result=ck_status;
     *text=ck_cursor;*why=ck_reason;ck_finish();return result;

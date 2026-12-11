@@ -311,6 +311,7 @@
  *       13.8d test_algebraic_root_results
  *       13.8g test_signed_pell_solutions
  *       13.8h test_integer_product_sets
+ *       13.8i test_integer_polynomial_products
  *       13.8a test_real_analysis_composition
  *       13.9 test_sequence_algebra
  *       13.10 test_extended_sequence_limits
@@ -681,6 +682,7 @@
  *       25.393 test_algebraic_root_witnesses
  *       25.395 test_signed_pell_certificates
  *       25.395a test_integer_product_certificates
+ *       25.395b test_integer_product_fiber_certificates
  *       25.148 test_arithmetic_foundations_certificates
  *       25.148a test_arithmetic_semantic_certificates
  *       25.148a-1 test_periodic_floor_certificates
@@ -26751,6 +26753,42 @@ static int test_integer_product_sets(void) {
     }
     free(data);
     return failed || unjustified_steps || index!=sizeof result/sizeof *result;
+}
+
+/* 13.8i. Attraversa il lettore pubblico e controlla ogni fibra, incluse
+ * le rette dei fattori nulli e le radici reali non intere. */
+static int test_integer_polynomial_products(void) {
+    static const char *const result[]={
+        "\\{(-2,-3),(-2,3),(2,-3),(2,3)\\}",
+        ("\\{(-1,t)\\mid t\\in\\mathbb{Z}\\}\\cup\\{(1,t)\\mid t\\in\\mathbb{Z}\\}"
+         "\\cup\\{(t,-1)\\mid t\\in\\mathbb{Z}\\}\\cup\\{(t,0)\\mid t\\in\\mathbb{Z}\\}\\cup\\{(t,1)\\mid t\\in\\mathbb{Z}\\}"),
+        "\\{(-2,-1),(-1,-2),(0,1),(1,0)\\}",
+        "\\{(0,1),(-2,-3),(2,-3)\\}",
+        "\\varnothing",
+        "\\{(0,2),(2,2)\\}",
+        "\\varnothing",
+        "\\{(10000000000000000000000000000000000000000,t)\\mid t\\in\\mathbb{Z}\\}\\cup\\{(t,1)\\mid t\\in\\mathbb{Z}\\}"
+    };
+    char *data=read_domain_file("integer_polynomial_products");
+    if (!data) return 1;
+    engine_init();
+    const char *at=data,*item,*end;
+    size_t index=0,positive=sizeof result/sizeof *result;
+    int failed=0;
+    while (next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int okay=index<positive?
+            v.outcome==SOLVED && v.detail && !strcmp(v.detail,result[index]) && v.certificate &&
+            strstr(v.certificate,"certificate integer-product-set\nversion 2\n") && checker_answer(v.certificate)==CK_ACCEPTED:
+            (v.outcome==UNSUPPORTED || v.outcome==NOT_PROVED) && !v.certificate;
+        if (!okay) {
+            fprintf(stderr,"Integer polynomial product %zu: %s (%s)\n",index+1,v.detail?v.detail:"",v.reason?v.reason:"");
+            failed=1;
+        }
+        index++;
+    }
+    free(data);
+    return failed || unjustified_steps || index!=positive+2;
 }
 
 /* 13.8a. Completezza e compattezza: ogni prova resta legata alla
@@ -231410,7 +231448,7 @@ static int test_polynomial_real_cells_certificates(void) {
 /* 25.395. Costruisce la busta del certificato con lunghezze esatte anche
  * per i testimoni mendaci, cosi' il checker ne verifica il contenuto. */
 static CkAnswer integer_plane_case(const char *header,const char *source,const char *entries,const char *answer,long long budget,const CkExpected *expected) {
-    char text[1024];
+    char text[4096];
     if (strlen(header)+2*strlen(source)+strlen(entries)+2*strlen(answer)+64>=sizeof text) return CK_UNSUPPORTED;
     size_t used=(size_t)snprintf(text,sizeof text,"%ssource %zu ",header,strlen(source));
     for (const unsigned char *p=(const unsigned char *)source;*p;p++)
@@ -231508,6 +231546,66 @@ static int test_integer_product_certificates(void) {
         integer_plane_case(header,source,factors,points,10000000,&wrong_source)!=CK_REJECTED ||
         integer_plane_case(header,source,factors,points,10000000,&wrong_result)!=CK_REJECTED ||
         integer_plane_case(header,source,factors,points,1,&correct)!=CK_UNSUPPORTED;
+}
+
+/* 25.395b. Gli spettri della famiglia lineare sono scritti a mano.
+ * La fibra di -1 e quella di +1 sono entrambe necessarie per N=1. */
+static int test_integer_product_fiber_certificates(void) {
+    const char *const header="certificate integer-product-set\nversion 2\n";
+    const char *const source="\\{(x,y)\\in\\mathbb{Z}^2\\mid (2x+1)(2y+1)=1\\}";
+    const char *const wrong="\\{(x,y)\\in\\mathbb{Z}^2\\mid (2x+1)(2y+1)=2\\}";
+    const char *const divides="\\{(x,y)\\in\\mathbb{Z}^2\\mid \\frac{x}{x}(2x+1)(2y+1)=1\\}";
+    const char *const answer="\\{(-1,-1),(0,0)\\}";
+    const char *const factor="radix 2\npolynomial factor-x 1\nentry 1 1 0 1\nentry 2 1 0 1\n"
+        "polynomial factor-y 1\nentry 1 1 0 1\nentry 2 1 0 1\nentry 1 1 0 1\nentry 1 1 0 1\n";
+    const char *const spectrum="polynomial squarefree 1\nentry %d 1 0 1\nentry 1 1 0 1\n"
+        "polynomial gcd 0\nentry 1 1 0 1\npolynomial derivative-quotient 0\nentry 1 1 0 1\n"
+        "polynomial bezout-u -1\npolynomial bezout-v 0\nentry 1 1 0 1\n"
+        "roots 1\nroot 0 scalar 1\nentry %d 1 0 1\n";
+    char negative[384],positive[384],all[2048],missing[2048],repeat[2048],swapped[2048];
+    snprintf(negative,sizeof negative,spectrum,1,-1);
+    snprintf(positive,sizeof positive,spectrum,0,0);
+    snprintf(all,sizeof all,"%sfiber -1\n%s%sfiber 1\n%s%s",factor,negative,negative,positive,positive);
+    snprintf(missing,sizeof missing,"%sfiber 1\n%s%s",factor,positive,positive);
+    snprintf(repeat,sizeof repeat,"%sfiber -1\n%s%sfiber -1\n%s%s",factor,negative,negative,negative,negative);
+    snprintf(swapped,sizeof swapped,"%sfiber -1\n%s%sfiber 1\n%s%s",factor,positive,negative,positive,positive);
+    const struct {const char *source,*witness,*answer;CkAnswer status;} cases[]={
+        {source,all,answer,CK_ACCEPTED},{wrong,all,answer,CK_REJECTED},
+        {divides,all,answer,CK_REJECTED},{source,missing,"\\{(0,0)\\}",CK_REJECTED},
+        {source,repeat,"\\{(-1,-1),(-1,-1)\\}",CK_REJECTED},{source,swapped,answer,CK_REJECTED},
+        {source,all,"\\{(0,0)\\}",CK_REJECTED},{source,all,"\\{(-1,-1),(0,1)\\}",CK_REJECTED}
+    };
+    int failed=0;
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        CkAnswer status=integer_plane_case(header,cases[i].source,cases[i].witness,cases[i].answer,10000000,NULL);
+        if (status!=cases[i].status) {
+            fprintf(stderr,"Integer product fiber certificate %zu was %s, expected %s\n",i+1,answer_name(status),answer_name(cases[i].status));
+            failed=1;
+        }
+    }
+    /* L'intervallo largo include 1 e 2: provare solo il primo intero
+     * farebbe omettere la radice positiva 2, pur isolandola su R. */
+    const char *const zero="\\{(x,y)\\in\\mathbb{Z}^2\\mid (x^2-4)y=0\\}";
+    const char *const axes="\\{(-2,t)\\mid t\\in\\mathbb{Z}\\}\\cup\\{(2,t)\\mid t\\in\\mathbb{Z}\\}\\cup\\{(t,0)\\mid t\\in\\mathbb{Z}\\}";
+    const char *const lost="\\{(-2,t)\\mid t\\in\\mathbb{Z}\\}\\cup\\{(t,0)\\mid t\\in\\mathbb{Z}\\}";
+    const char *const interval_prefix="radix 3\npolynomial factor-x 2\nentry -4 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "polynomial factor-y 1\nentry 0 1 0 1\nentry 1 1 0 1\nentry 1 1 0 1\nentry 0 1 0 1\nfiber 0\n"
+        "polynomial squarefree 2\nentry -4 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "polynomial gcd 0\nentry 1 1 0 1\npolynomial derivative-quotient 1\nentry 0 1 0 1\nentry 2 1 0 1\n"
+        "polynomial bezout-u 0\nentry -1 4 0 1\npolynomial bezout-v 1\nentry 0 1 0 1\nentry 1 8 0 1\n"
+        "roots 2\nroot 0 real 1\nentry -5 2 0 1\nentry -3 2 0 1\nroot 1 real 1\n";
+    snprintf(swapped,sizeof swapped,"%sentry 3 2 0 1\nentry 5 2 0 1\n%s",interval_prefix,positive);
+    snprintf(repeat,sizeof repeat,"%sentry 0 1 0 1\nentry 3 1 0 1\n%s",interval_prefix,positive);
+    if (integer_plane_case(header,zero,swapped,axes,10000000,NULL)!=CK_ACCEPTED ||
+        integer_plane_case(header,zero,repeat,lost,10000000,NULL)!=CK_REJECTED) {
+        fprintf(stderr,"Integer product fiber interval did not respect its open integer cells\n");
+        failed=1;
+    }
+    CkExpected correct={source,answer},foreign={wrong,answer},altered={source,"\\varnothing"};
+    return failed || integer_plane_case(header,source,all,answer,10000000,&correct)!=CK_ACCEPTED ||
+        integer_plane_case(header,source,all,answer,10000000,&foreign)!=CK_REJECTED ||
+        integer_plane_case(header,source,all,answer,10000000,&altered)!=CK_REJECTED ||
+        integer_plane_case(header,source,all,answer,1,&correct)!=CK_UNSUPPORTED;
 }
 
 /* 25.390. Domini, predecessori e tesi dei teoremi restano verificati. */
@@ -231717,6 +231815,7 @@ static const Test tests[] = {
     {"analysis1/test_algebraic_root_results", WITH_ENGINE, IN_ENGINE(test_algebraic_root_results)},
     {"analysis1/test_signed_pell_solutions", WITH_ENGINE, IN_ENGINE(test_signed_pell_solutions)},
     {"analysis1/test_integer_product_sets", WITH_ENGINE, IN_ENGINE(test_integer_product_sets)},
+    {"analysis1/test_integer_polynomial_products", WITH_ENGINE, IN_ENGINE(test_integer_polynomial_products)},
     {"checker/test_analytic_family_witnesses", CHECKER_ONLY, IN_CHECKER(test_analytic_family_witnesses)},
     {"checker/test_plane_family_witnesses", CHECKER_ONLY, IN_CHECKER(test_plane_family_witnesses)},
     {"checker/test_plane_expected_request", CHECKER_ONLY, IN_CHECKER(test_plane_expected_request)},
@@ -231724,6 +231823,7 @@ static const Test tests[] = {
     {"checker/test_polynomial_real_cells_certificates", CHECKER_ONLY, IN_CHECKER(test_polynomial_real_cells_certificates)},
     {"checker/test_signed_pell_certificates", CHECKER_ONLY, IN_CHECKER(test_signed_pell_certificates)},
     {"checker/test_integer_product_certificates", CHECKER_ONLY, IN_CHECKER(test_integer_product_certificates)},
+    {"checker/test_integer_product_fiber_certificates", CHECKER_ONLY, IN_CHECKER(test_integer_product_fiber_certificates)},
     {"arithmetic/test_closed_semantic_composition", WITH_ENGINE, IN_ENGINE(test_closed_semantic_composition)},
     {"analysis1/test_polynomial_real_cells", WITH_ENGINE, IN_ENGINE(test_polynomial_real_cells)},
     {"compositional_search/test_certified_lemma_reuse", WITH_ENGINE, IN_ENGINE(test_certified_lemma_reuse)},

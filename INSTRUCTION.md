@@ -12207,6 +12207,26 @@ complete answer. For a finite set it checks every point, strict ordering by
 first coordinate and the count $2\prod (e+1)$ for the verified prime
 exponents $e$.
 
+The same request can use any single polynomial equality whose exact
+difference of sides has the form $c(F(x)G(y)-N)$ for $c\ne0$ and two
+nonconstant integer-coefficient polynomials. Factored and expanded forms
+are accepted. For example:
+
+```latex
+\{(x,y)\in\mathbb{Z}^2\mid (x^2-1)(y^2-4)=15\}
+\{(x,y)\in\mathbb{Z}^2\mid (x^2-1)(y^3-y)=0\}
+```
+
+Version 2 of `integer-product-set` verifies the polynomial identity
+against the original source. For each signed divisor $d$ of a nonzero
+integer $N$ in the same factorization range, it verifies the complete real
+Sturm spectra of $F-d$ and $G-N/d$. Open isolating intervals of width at
+most one leave at most one integer to test exactly. The Cartesian products
+of the integer roots are the complete finite set. For $N=0$, each integer
+root of one factor gives a line with the other coordinate free over
+$\mathbb Z$. Division by a variable and nonseparable polynomials stay
+outside this rule. A noninteger $N$ gives no solutions.
+
 ### Affine absolute-value solution sets
 
 A real solution request containing a rational affine combination of any finite

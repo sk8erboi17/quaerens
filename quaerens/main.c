@@ -1214,7 +1214,7 @@
  *  28ab-9. Reti di interruttori, pilotaggio e stabilità sui cubi.
  *  28ab-9a. Completamenti antitoni di una singola porta CMOS.
  *  28aa-1. Fattori primi certificati e quantificatori sui divisori interi.
- *  28aa-1b. Insiemi soluzione di prodotti bilineari sugli interi.
+ *  28aa-1b. Insiemi soluzione di prodotti separabili sugli interi.
  *  28aa-2. Divisibilità di successioni polinomiali ed esponenziali.
  *
  *   PARTE: IL DOCUMENTO FINALE E IL GRAFO
@@ -233316,20 +233316,23 @@ static int integer_product_order(const void *left,const void *right) {
     return (a>b)-(a<b);
 }
 
-/* Per ogni p^e estende tutti i divisori costruiti finora con i fattori
- * p,...,p^e. Ogni prodotto intermedio divide |N|, quindi sta nel tipo.
- * La risposta percorre i divisori negativi e positivi ordinati per x. */
-static int integer_product_points(LaWork *w,const IntegerFactors *f,long long target,const Frac shift[2],char *answer,size_t size) {
+/* Restituisce i divisori positivi in ordine, posseduti dal chiamante.
+ * Per p^e estende i divisori precedenti per p,...,p^e. Ogni prodotto
+ * intermedio divide |N|, dunque e' rappresentabile. */
+static long long *integer_product_divisors(LaWork *w,const IntegerFactors *f,size_t *total) {
     size_t count=1;
     for (size_t i=0;i<f->count;) {
         size_t first=i++;
         while (i<f->count && f->value[i]==f->value[first]) i++;
         size_t choices=i-first+1;
-        if (count>SIZE_MAX/choices) return la_error(w,"too many signed divisors" RESOURCE_LIMIT(RESOURCE_SIZE));
+        if (count>SIZE_MAX/choices) {
+            la_error(w,"too many signed divisors" RESOURCE_LIMIT(RESOURCE_SIZE));
+            return NULL;
+        }
         count*=choices;
     }
     long long *divisors=la_allocate(w,count,sizeof *divisors);
-    if (!divisors) return 0;
+    if (!divisors) return NULL;
     size_t used=1;
     divisors[0]=1;
     for (size_t i=0;i<f->count;) {
@@ -233344,6 +233347,19 @@ static int integer_product_points(LaWork *w,const IntegerFactors *f,long long ta
     /* Addebita il lavoro d'ordinamento prima di produrre il testo. */
     for (size_t n=count;n>1;n=n/2+n%2) if (!la_spend(w,count)) goto done;
     qsort(divisors,count,sizeof *divisors,integer_product_order);
+    *total=count;
+    return divisors;
+done:
+    la_release(w,divisors,count*sizeof *divisors);
+    return NULL;
+}
+
+/* La prima coordinata e' il divisore traslato, quindi gli stessi
+ * divisori ordinano le coppie della forma bilineare. */
+static int integer_product_points(LaWork *w,const IntegerFactors *f,long long target,const Frac shift[2],char *answer,size_t size) {
+    size_t count;
+    long long *divisors=integer_product_divisors(w,f,&count);
+    if (!divisors) return 0;
     for (int sign=-1;sign<=1;sign+=2) for (size_t i=0;i<count;i++) {
         if (!la_spend(w,1)) goto done;
         long long d=sign*divisors[sign<0?count-1-i:i];
@@ -233360,8 +233376,124 @@ done:
     return !w->error[0] && !failure;
 }
 
-/* Risolve un prodotto bilineare traslato nel dominio intero e fa
- * rileggere al checker sorgente, fattori primi e insieme completo. */
+/* Cerca P=c(F(x)G(y)-N), con F,G interi non costanti. Un prodotto
+ * separabile ha il monomio di grado massimo in entrambe le lettere.
+ * La sua colonna di grado massimo in y e' F per una costante e la sua
+ * riga di grado massimo in x e' G per una costante. Le parti primitive
+ * determinano F e G e il coefficiente misto determina c. Il termine
+ * costante determina N; tutti gli altri coefficienti si confrontano
+ * per escludere forme non separabili. */
+static int integer_product_separate(LaWork *w,const PsQuery *q,LasPolynomial factor[2],Frac *scale,Frac *target) {
+    const LasPolynomial *p=q->equation;
+    int degree[2]={0,0},radix=q->ring.radix;
+    for (int k=0;k<=p->degree;k++) {
+        if (!la_spend(w,1)) return 0;
+        if (num_is_zero(p->at[k])) continue;
+        int x=k%radix,y=k/radix;
+        if (x>degree[0]) degree[0]=x;
+        if (y>degree[1]) degree[1]=y;
+    }
+    if (!degree[0] || !degree[1] || degree[0]!=p->degree%radix || degree[1]!=p->degree/radix) return 0;
+    for (int axis=0;axis<2;axis++) {
+        LasPolynomial slice={0};
+        Frac unit;
+        if (!las_poly_new(w,&p->domain,degree[axis],&slice)) return 0;
+        for (int i=0;i<=degree[axis];i++) slice.at[i]=p->at[axis?degree[0]+radix*i:i+radix*degree[1]];
+        int okay=dpo_primitive(w,&slice,&factor[axis],&unit);
+        las_poly_clear(w,&slice);
+        if (!okay) return 0;
+    }
+    *scale=frac_div(p->at[p->degree].re,frac_mul(factor[0].at[degree[0]].re,factor[1].at[degree[1]].re));
+    *target=frac_add(frac_mul(factor[0].at[0].re,factor[1].at[0].re),frac_neg(frac_div(p->at[0].re,*scale)));
+    for (int k=1;k<=p->degree;k++) {
+        if (!la_spend(w,1)) return 0;
+        int x=k%radix,y=k/radix;
+        Frac coefficient=x>degree[0]?frac_int(0):frac_mul(*scale,frac_mul(factor[0].at[x].re,factor[1].at[y].re));
+        if (!frac_same(p->at[k].re,coefficient) || failure) return 0;
+    }
+    return !failure;
+}
+
+/* Isola tutte le radici reali del livello f(t)=value con Sturm.
+ * Una radice puntuale e' intera se lo e' il suo valore. Un intervallo
+ * aperto largo al piu' uno contiene al massimo un intero, provato
+ * esattamente sul polinomio. roots ha spazio per il grado di f. */
+static int integer_product_lift(LaWork *w,const LasPolynomial *f,long long value,Frac *roots,int *count) {
+    LasPolynomial p={0};
+    LasSpectrum spectrum={0};
+    int okay=0;
+    *count=0;
+    if (!las_poly_copy(w,f,&p)) goto done;
+    p.at[0].re=frac_add(p.at[0].re,frac_neg(frac_int(value)));
+    if (failure || !las_polynomial_roots(w,&p.domain,&p,0,&spectrum)) goto done;
+    Frac one=frac_int(1);
+    for (int i=0;i<spectrum.count;i++) {
+        LasRoot *root=&spectrum.root[i];
+        if (root->kind==LAS_ROOT_SCALAR) {
+            if (frac_is_int(root->scalar.re)) roots[(*count)++]=root->scalar.re;
+            continue;
+        }
+        while (!failure && frac_cmp(root->high,frac_add(root->low,one))>0)
+            if (!las_root_refine(w,root)) goto done;
+        Frac candidate=frac_add(frac_floor_exact(root->low),one);
+        if (frac_cmp(candidate,root->high)<0) {
+            Num y;
+            if (!las_poly_at(w,&p,num_frac(candidate),&y)) goto done;
+            if (num_is_zero(y)) roots[(*count)++]=candidate;
+        }
+    }
+    okay=!failure && las_cert_roots(w,&spectrum);
+done:
+    las_spectrum_clear(w,&spectrum);
+    las_poly_clear(w,&p);
+    return okay;
+}
+
+/* A livello non nullo ciascuna fibra e' il prodotto cartesiano delle
+ * due liste di interi. A livello zero ciascuna radice di un fattore
+ * lascia libera l'altra coordinata, senza cercare divisori di zero. */
+static int integer_product_fibers(LaWork *w,const LasPolynomial f[2],const IntegerFactors *primes,long long target,char *answer,size_t size) {
+    size_t count=1,used=0;
+    long long *divisors=target?integer_product_divisors(w,primes,&count):NULL;
+    Frac *x=la_allocate(w,(size_t)f[0].degree,sizeof *x),*y=la_allocate(w,(size_t)f[1].degree,sizeof *y);
+    int okay=0;
+    if (!x || !y || (target && !divisors)) goto done;
+    for (int sign=target?-1:0;sign<=1;sign+=2) for (size_t k=0;k<count;k++) {
+        long long d=target?sign*divisors[sign<0?count-1-k:k]:0;
+        int nx,ny;
+        cert_add("fiber %lld\n",d);
+        if (!integer_product_lift(w,&f[0],d,x,&nx) ||
+            !integer_product_lift(w,&f[1],target?target/d:0,y,&ny)) goto done;
+        if (target) {
+            for (int i=0;i<nx;i++) for (int j=0;j<ny;j++) {
+                if (!la_spend(w,1)) goto done;
+                text_add(answer,size,used++?",(":"\\{(");
+                frac_latex(x[i],answer,size);text_add(answer,size,",");
+                frac_latex(y[j],answer,size);text_add(answer,size,")");
+                if (failure) goto done;
+            }
+        } else {
+            for (int i=0;i<nx;i++) {
+                text_add(answer,size,used++?"\\cup\\{(":"\\{(");
+                frac_latex(x[i],answer,size);text_add(answer,size,",t)\\mid t\\in\\mathbb{Z}\\}");
+            }
+            for (int j=0;j<ny;j++) {
+                text_add(answer,size,used++?"\\cup\\{(t,":"\\{(t,");
+                frac_latex(y[j],answer,size);text_add(answer,size,")\\mid t\\in\\mathbb{Z}\\}");
+            }
+        }
+    }
+    okay=used?(!target || text_add(answer,size,"\\}")):text_add(answer,size,"\\varnothing");
+done:
+    la_release(w,x,(size_t)f[0].degree*sizeof *x);
+    la_release(w,y,(size_t)f[1].degree*sizeof *y);
+    la_release(w,divisors,count*sizeof *divisors);
+    return okay && !failure;
+}
+
+/* Risolve il prodotto separabile nel dominio intero. La forma
+ * bilineare usa il certificato compatto del caso in cui ogni fibra
+ * contiene un solo punto per asse. */
 static int prove_integer_product_set(const char *source,Verdict *verdict) {
     if (!strstr(source,"\\{") || !strstr(source,",") || !strstr(source,"\\mathbb") ||
         (!strstr(source,"\\mid") && !strchr(source,':'))) return 0;
@@ -233369,30 +233501,29 @@ static int prove_integer_product_set(const char *source,Verdict *verdict) {
     LaWork work=la_work();
     if (qa_budget_left()<work.operation_limit) work.operation_limit=qa_budget_left();
     PsQuery q={0};
-    Frac shift[2],target;
+    Frac shift[2],target,scale;
+    LasPolynomial factor[2]={{0},{0}};
     long long value=0;
-    int matched=0,okay=0,fractional=0;
+    int matched=0,okay=0,fractional=0,bilinear=0;
     static char answer[PROOF_BYTES],reason[512];
     if (!ps_parse(&work,source,&q) || !q.integers || q.count!=1 ||
-        !semantic_polynomial_shape(&work,&q.ring,q.expression[0]) || !ps_normalize(&work,&q) ||
-        !integer_product_coordinates(&work,&q,shift,&target)) goto done;
+        !semantic_polynomial_shape(&work,&q.ring,q.expression[0]) || !ps_normalize(&work,&q)) goto done;
+    bilinear=integer_product_coordinates(&work,&q,shift,&target);
+    if (!bilinear && (work.error[0] || failure || !integer_product_separate(&work,&q,factor,&scale,&target))) goto done;
     matched=1;
     fractional=!frac_is_int(target);
     if (!fractional && !integer_product_input(&work,target,&value)) goto done;
     answer[0]=0;
     certificate_length=certificate_broken=0;
-    cert_add("certificate integer-product-set\nversion 1\nsource %zu ",strlen(source));
+    cert_add("certificate integer-product-set\nversion %d\nsource %zu ",bilinear?1:2,strlen(source));
     for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",(unsigned)*p);
     cert_add("\nradix %d\n",q.ring.radix);
-    if (fractional) text_add(answer,sizeof answer,"\\varnothing");
-    else if (!value) {
-        text_add(answer,sizeof answer,"\\{(");
-        frac_latex(frac_neg(shift[0]),answer,sizeof answer);
-        text_add(answer,sizeof answer,",t)\\mid t\\in\\mathbb{Z}\\}\\cup\\{(t,");
-        frac_latex(frac_neg(shift[1]),answer,sizeof answer);
-        text_add(answer,sizeof answer,")\\mid t\\in\\mathbb{Z}\\}");
-    } else {
-        IntegerFactors factors={0};
+    if (!bilinear) {
+        las_cert_polynomial("factor-x",&factor[0]);las_cert_polynomial("factor-y",&factor[1]);
+        la_cert_entry(num_frac(scale));la_cert_entry(num_frac(target));
+    }
+    IntegerFactors factors={0};
+    if (value) {
         if (!integer_factors(&work,value<0?-value:value,&factors)) goto done;
         for (size_t i=0;i<factors.count;) {
             size_t first=i++;
@@ -233401,13 +233532,24 @@ static int prove_integer_product_set(const char *source,Verdict *verdict) {
             cert_add("power %lld %zu\n",prime,i-first);
             if (!integer_prime_proof(&work,prime)) goto done;
         }
-        if (!integer_product_points(&work,&factors,value,shift,answer,sizeof answer)) goto done;
     }
+    if (fractional) text_add(answer,sizeof answer,"\\varnothing");
+    else if (!bilinear) {
+        if (!integer_product_fibers(&work,factor,&factors,value,answer,sizeof answer)) goto done;
+    }
+    else if (!value) {
+        text_add(answer,sizeof answer,"\\{(");
+        frac_latex(frac_neg(shift[0]),answer,sizeof answer);
+        text_add(answer,sizeof answer,",t)\\mid t\\in\\mathbb{Z}\\}\\cup\\{(t,");
+        frac_latex(frac_neg(shift[1]),answer,sizeof answer);
+        text_add(answer,sizeof answer,")\\mid t\\in\\mathbb{Z}\\}");
+    } else if (!integer_product_points(&work,&factors,value,shift,answer,sizeof answer)) goto done;
     cert_add("answer %zu ",strlen(answer));
     for (const unsigned char *p=(const unsigned char *)answer;*p;p++) cert_add("%02x",(unsigned)*p);
     cert_add("\nend\n");
     okay=!failure && !certificate_broken;
 done:
+    las_poly_clear(&work,&factor[0]);las_poly_clear(&work,&factor[1]);
     ps_clear(&work,&q);
     if (!qa_work(work.operations)) { matched=1;okay=0; }
     if (!matched) { failure=syntax_error=NULL;return 0; }
@@ -233426,8 +233568,11 @@ done:
         return 1;
     }
     proof_reset();
-    proof_add("Completing the product translates both integer coordinates by fixed integers. ");
+    proof_add(bilinear?"Completing the product translates both integer coordinates by fixed integers. ":
+                      "The original equation is a nonzero constant times the difference of a product of two integer polynomials and a constant. ");
     if (fractional) proof_add("Their product would have to be a noninteger, so the set is empty.");
+    else if (!bilinear && !value) proof_add("Each integer zero of one polynomial leaves the other coordinate free. The checked Sturm spectra cover every real zero of each factor, and exact tests select the integer zeros.");
+    else if (!bilinear) proof_add("The certified factorization gives every signed divisor $d$ of $%lld$. The two polynomial levels $d$ and $%lld/d$ have complete checked Sturm spectra. The answer combines all their integer roots in each divisor fiber.",value,value);
     else if (!value) proof_add("A product is zero exactly when at least one factor is zero, giving the union of the two translated axes.");
     else proof_add("The first translated coordinate runs over the positive and negative divisors of $%lld$. The second is the quotient by that divisor. The complete prime factorization and the cardinality of the displayed set verify that every divisor occurs.",value);
     verdict->outcome=SOLVED;
@@ -250935,7 +251080,7 @@ static Verdict prove_core_body(const Item *item) {
         if(prove_plane_polynomial_system(formula,&plane_system))return nfd_route("plane polynomial systems", "real polynomial substitution and fibers or integer quadratic solution sets",plane_system);
         Verdict integer_product;
         if (prove_integer_product_set(formula,&integer_product))
-            return nfd_route("integer product sets","complete signed divisors or translated axes",integer_product);
+            return nfd_route("integer product sets","complete signed divisor fibers or integer zero sets",integer_product);
         Verdict semantic_logarithms;
         if(prove_semantic_logarithms(formula,&semantic_logarithms))return nfd_route("semantic logarithmic identities", "positive real monomials and explicit domain hypotheses",semantic_logarithms);
         Verdict semantic_quadratic;
