@@ -7499,6 +7499,18 @@ Statements and requests whose condition is periodic but restricted to an interva
 
 \section{differential\_equations}
 
+% FILE: ode_solution_figures
+\subsection{Certified trajectories and phase projections}
+An oscillating solution and a constant solution have a certified
+initial state. A family with a free constant has no prescribed branch.
+The last claim is false at its initial condition.
+\begin{enumerate}
+\item $\displaystyle \{y\in C^{2}(\mathbb{R})\mid\forall x\in\mathbb{R}\ (y''+y=0)\land y(0)=1\land y'(0)=0\}$
+\item $\displaystyle \{y\in C^{1}(\mathbb{R})\mid\forall x\in\mathbb{R}\ (y'=0)\land y(0)=1\}$
+\item $\displaystyle \{y\in C^{1}(\mathbb{R})\mid\forall x\in\mathbb{R}\ (y'=y)\}$
+\item $\displaystyle \{y\in C^{2}(\mathbb{R})\mid\forall x\in\mathbb{R}\ (y''+y=0)\land y(0)=0\land y'(0)=0\}=\{x\mapsto\cos x\}$
+\end{enumerate}
+
 % FILE: ode_trench_first_order
 \subsection{Trench, section 2.1: linear first order equations}
 Exercises 2.1.2--2.1.36 of Trench, \emph{Elementary Differential Equations}, with the answers of the book as claims: the set of the solutions on an open interval is the family of the answer (\texttt{=}), or the one solution of an initial value problem. The book asks for the general solution without naming the interval; the formalization takes the interval on which the coefficients are continuous and that contains the initial point, as the answer confirms ($(0,+\infty)$ when $x$ divides the coefficients and no initial point is given). Exercises with a parameter ($a$, $k$), with $\tan$, $\cot$ or $\sec$ in the coefficients, with an irrational initial point or interval endpoint, or with an integral left in the answer are not yet in the notation of the engine and are not transcribed. The two answers that the book prints wrong (2.1.24 and 2.1.27) stand corrected at the end, and as printed in false\_ode\_trench\_printed\_answers. Each claim is proved by chapters 170--173 of \texttt{main.c} with a certificate ode accepted by chapter 125 of \texttt{checker.c}.
@@ -38311,6 +38323,18 @@ The invalid cases exercise cycles, nonfree faces and pairs across scales.
 \item $\displaystyle \operatorname{MorseBarcode}_{\mathbb{Q}}(1,\{\},\operatorname{FilteredMatching}(\operatorname{CellValues}(),\operatorname{FindMatching}))$
 \item $\displaystyle \operatorname{MorseCellCount}_{\mathbb{Q}}(2147483647,\{\{0,1\}\},\operatorname{FindMatching})$
 \item $\displaystyle \operatorname{MorseBarcode}_{\mathbb{Q}}(1,\{\{0,1\},\{0,2\},\{1,2\}\},\operatorname{FilteredMatching}(\operatorname{CellValues}(0,0,0,1,1,1),\operatorname{FindCollapses}))$
+\end{enumerate}
+
+% FILE: surface_mesh_figures
+\subsection{Face identifications in certified triangulated surfaces}
+The closed sphere has only shared sides. The disk has three boundary
+sides. The band has both boundary sides and an orientation conflict.
+The disconnected vertex link in the last input prevents classification.
+\begin{enumerate}
+\item $\displaystyle \operatorname{SurfaceSignature}(\{\{0,1,2\},\{0,1,3\},\{0,2,3\},\{1,2,3\}\})$
+\item $\displaystyle \operatorname{SurfaceSignature}(\{\{a,b,c\}\})$
+\item $\displaystyle \operatorname{SurfaceSignature}(\{\{0,1,2\},\{1,3,2\},\{2,3,4\},\{3,5,4\},\{4,5,6\},\{5,7,6\},\{6,7,1\},\{7,0,1\}\})$
+\item $\displaystyle \operatorname{SurfaceSignature}(\{\{0,1,2\},\{0,3,4\}\})$
 \end{enumerate}
 
 % FILE: finite_surfaces

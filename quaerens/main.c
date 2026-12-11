@@ -1058,8 +1058,8 @@
  *       la linearità, 172b-172c i coefficienti costanti, 172d-172e i
  *       coefficienti indeterminati, 172f il primo ordine, 172g le
  *       condizioni iniziali)
- *  173. Equazioni differenziali: il verdetto, la risposta e la
- *       dimostrazione
+ *  173. Equazioni differenziali: verdetto, risposta, dimostrazione
+ *       e figura di un ramo con la sua proiezione di fase
  *  181. Analisi di Fourier: i coefficienti per ogni indice intero (181a la
  *       primitiva di x^m e^{zx}, 181b le classi di resto, 181c gli indici
  *       eccezionali, 181d lo zero, anche per punti, 181e il controesempio,
@@ -1177,7 +1177,7 @@
  *  260. Filtrazioni finite e riduzione persistente sparsa.
  *  261. Cocatene, cobordi e prodotto simpliciale ordinato.
  *  262. Collassi, matching di Morse e contrazioni filtrate.
- *  263. Superfici triangolate, orientabilità e accoppiamento fondamentale.
+ *  263. Superfici triangolate, orientabilità, identificazioni e accoppiamento fondamentale.
  *  264. Presentazioni del gruppo fondamentale e mosse di Tietze.
  *  265. Domini semialgebrici radiali e modelli cellulari certificati.
  *  266. Gruppi di permutazioni mediante catene di stabilizzatori e grafi di Cayley.
@@ -1830,6 +1830,19 @@ void pl_plot(PlAxes *axes, const double *x, const double *y, int count, PlColor 
     /* count resta 0 se una delle due copie manca: nessuno leggerà un array
      * che non c'è. */
     if (item->x && item->y) item->count = count;
+}
+
+/* Aggiunge la punta di una freccia in (x,y) lungo (dx,dy). size è in
+ * coordinate dei dati: le due scale devono avere lo stesso rapporto. */
+void pl_arrow_tip(PlAxes *axes, double x, double y, double dx, double dy, double size, PlColor color) {
+    double ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+    double scale = ax > ay ? ax : ay;
+    if (!(scale > 0) || !pl_is_finite(scale)) return;
+    dx = (dx/scale)*size;
+    dy = (dy/scale)*size;
+    double line_x[] = {x - dx - 0.43*dy, x, x - dx + 0.43*dy};
+    double line_y[] = {y - dy + 0.43*dx, y, y - dy - 0.43*dx};
+    pl_plot(axes, line_x, line_y, 3, color, 1.65, NULL);
 }
 
 /* Disegna la retta orizzontale di altezza y, da un bordo all'altro del
@@ -217542,6 +217555,8 @@ static const char *de_fit_initial(const DeSet *set, const DeSolution *solution, 
  * famiglia, le derivate, la sostituzione, le condizioni, e il teorema che
  * il certificato usa (125d o 125e di checker.c). Ogni fatto che dice è
  * stato controllato dal verificatore; il testo non aggiunge nulla.
+ * La figura campiona la soluzione e la derivata già verificate quando
+ * la risposta individua un ramo, anziché scegliere dati iniziali.
  */
 
 /* Scrive in out (size byte) l'albero tree in LaTeX, con il nome scritto
@@ -217612,7 +217627,123 @@ static void de_proof_text(const DeStatement *st, Node *const d[], const DeDecisi
 #undef DE_ADD
 }
 
-/* Il verdetto dell'affermazione di st: 173a. */
+/* Limita la visita grafica alle forme che node_range() valuta senza
+ * normalizzare il problema o spendere le unità della ricerca. */
+static int de_plot_tree(const Node *node, unsigned *remaining) {
+    if (!node) return 1;
+    if (!*remaining || node->kind == N_CASES || node->kind == N_FLOOR ||
+        (node->kind == N_CALL && (node->op == FN_MIN || node->op == FN_MAX))) return 0;
+    --*remaining;
+    return de_plot_tree(node->a, remaining) && de_plot_tree(node->b, remaining) &&
+           de_plot_tree(node->c, remaining);
+}
+
+/* Approssima una coordinata solo se il relativo intervallo è stretto
+ * abbastanza per il disegno. Un valore incerto non diventa un punto. */
+static double de_plot_value(const Node *node, int variable, double time, int *ok) {
+    int undefined = 0;
+    Range value = node_range(node, variable, (Range){time,time}, &undefined);
+    if (undefined || !range_known(value)) { *ok = 0; return 0; }
+    double center = value.low/2 + value.high/2, scale = center < 0 ? -center : center;
+    if (scale > 1e90 || value.high - value.low > 1e-6*(1 + scale)) *ok = 0;
+    return center;
+}
+
+/* Ritorna una finestra interna al dominio aperto di set. Comprende il
+ * primo dato iniziale quando presente. La conversione riguarda solo
+ * l'inquadratura; l'appartenenza dei dati è già stata verificata. */
+static int de_plot_window(const DeSet *set, double *center, double *low, double *high) {
+    const DeInterval *interval = &set->interval;
+    Range a = interval->low_infinite ? (Range){-DBL_MAX, -DBL_MAX} : frac_range(interval->low);
+    Range b = interval->high_infinite ? (Range){DBL_MAX, DBL_MAX} : frac_range(interval->high);
+    if (!range_known(a) || !range_known(b) || !(a.high < b.low)) return 0;
+    double left = a.high, right = b.low;
+    if (set->initials) {
+        Range time = frac_range(set->initial_point[0]);
+        if (!range_known(time)) return 0;
+        *center = time.low/2 + time.high/2;
+    } else if (left < 0 && right > 0) *center = 0;
+    else if (!interval->low_infinite && !interval->high_infinite) *center = left/2 + right/2;
+    else *center = interval->low_infinite ? right - 4 : left + 4;
+
+    *low = *center - 4;
+    *high = *center + 4;
+    if (*low <= left) *low = left + (*center-left)/5;
+    if (*high >= right) *high = right - (right-*center)/5;
+    return left < *low && *low < *center && *center < *high && *high < right;
+}
+
+/* Traccia un ramo concreto accettato dal verificatore. Lo stesso punto
+ * x fornisce y e y' nel piano di fase, così non si integra un secondo
+ * problema né si deduce la stabilità dalle coordinate approssimate. */
+static void de_solution_figure(const DeStatement *st, Node *const derivatives[]) {
+    const DeSet *set = &st->set;
+    if (st->family.constants || set->order < 1) return;
+    unsigned remaining = 1200;
+    if (!de_plot_tree(derivatives[0], &remaining) || !de_plot_tree(derivatives[1], &remaining)) return;
+    double center, low, high;
+    if (!de_plot_window(set, &center, &low, &high)) return;
+
+    enum { samples = 161 };
+    double t[samples], y[samples], velocity[samples], ymin = DBL_MAX, ymax = -DBL_MAX;
+    double vmin = DBL_MAX, vmax = -DBL_MAX;
+    int ok = 1;
+    for (int i = 0; i < samples; i++) {
+        t[i] = low + (high-low)*i/(samples-1);
+        y[i] = de_plot_value(derivatives[0], set->x, t[i], &ok);
+        velocity[i] = de_plot_value(derivatives[1], set->x, t[i], &ok);
+        if (!ok) return;
+        if (y[i] < ymin) ymin = y[i];
+        if (y[i] > ymax) ymax = y[i];
+        if (velocity[i] < vmin) vmin = velocity[i];
+        if (velocity[i] > vmax) vmax = velocity[i];
+    }
+
+    SolutionPage *page = solution_pdf_page(5.8, 7.0);
+    if (!page) return;
+    char title[80];
+    PlAxes *trajectory = pl_add_axes(page->plot, 1), *phase = pl_add_axes(page->plot, 1.7);
+    snprintf(title, sizeof title, "Solution: %c versus %c", set->unknown, set->x);
+    pl_set_title(trajectory, title);
+    snprintf(title, sizeof title, "Phase plane: %c' versus %c", set->unknown, set->unknown);
+    pl_set_title(phase, title);
+    pl_set_xlim(trajectory, low, high);
+    pl_set_box_square(phase);
+    double radius = ((ymax-ymin) > (vmax-vmin) ? (ymax-ymin) : (vmax-vmin))*0.62;
+    if (radius < 1e-8*(1 + tr_dsqrt(ymin*ymin + vmin*vmin)))
+        radius = 0.2*(1 + tr_dsqrt(ymin*ymin + vmin*vmin));
+    double mid_y = (ymin+ymax)/2, mid_v = (vmin+vmax)/2;
+    pl_set_xlim(phase, mid_y-radius, mid_y+radius);
+    pl_set_ylim(phase, mid_v-radius, mid_v+radius);
+    pl_plot(trajectory, t, y, samples, PL_BLUE, 1.7, NULL);
+    pl_plot(phase, y, velocity, samples, PL_BLUE, 1.7, NULL);
+    int arrows = 0;
+    for (int i = 32; i <= 128; i += 32) {
+        double dy = y[i+1]-y[i-1], dv = velocity[i+1]-velocity[i-1];
+        if (tr_dsqrt(dy*dy + dv*dv) > 0.0001*radius) {
+            pl_arrow_tip(phase, y[i], velocity[i], dy, dv, 0.07*radius, PL_BLUE);
+            arrows++;
+        }
+    }
+    if (ymin == ymax && vmin == vmax) pl_marker(phase, mid_y, mid_v, PL_BLUE, 1);
+    if (set->initials) {
+        double start = de_plot_value(derivatives[0], set->x, center, &ok);
+        double speed = de_plot_value(derivatives[1], set->x, center, &ok);
+        if (ok) {
+            pl_scatter_marker(trajectory, center, start, PL_ORANGE, 1, 4);
+            pl_scatter_marker(phase, start, speed, PL_ORANGE, 1, 4);
+        }
+    }
+    snprintf(page->caption, sizeof page->caption,
+             "plots the verified solution. The upper panel reads $%c$ at each $%c$. "
+             "The lower panel pairs that value with its derivative to give the phase state $(%c,%c')$.%s%s",
+             set->unknown, set->x, set->unknown, set->unknown,
+             arrows ? " The arrows follow increasing time along that solution." : "",
+             set->initials && ok ? " The orange marks identify the prescribed initial time in both panels." : "");
+}
+
+/* Il verdetto dell'affermazione di st: 173a. Una figura usa solo il ramo
+ * e le derivate già sottoposti al certificato. */
 static Verdict de_claim_verdict(const DeStatement *st) {
     static char proof[3 * ANSWER_BYTES], detail[600], reason[400];
     Node *d[DE_MAX_ORDER + 1];
@@ -217638,6 +217769,8 @@ static Verdict de_claim_verdict(const DeStatement *st) {
         snprintf(detail, sizeof detail, "%s", decision.detail);
         verdict.detail = detail;
     }
+    if (verdict.outcome == PROVED && verdict.certificate && figures_wanted && proof_figures_wanted)
+        de_solution_figure(st,d);
     return verdict;
 }
 
@@ -225107,6 +225240,88 @@ done:
     la_matrix_clear(w,basis); la_matrix_clear(w,basis+1); la_matrix_clear(w,&cup); return ok;
 }
 
+/* Disegna i triangoli separati. La superficie astratta non fornisce
+ * coordinate geometriche: a identificare due lati è la loro etichetta
+ * comune, presa dall'incidenza verificata, non la posizione nel disegno. */
+static void cts_figure(const CtMapObject *obj, const CtSurface *surface) {
+    enum { max_faces = 24 };
+    if (surface->t < 1 || surface->t > max_faces || surface->v > 3*max_faces) return;
+    char names[3*max_faces][8];
+    for (const CtFace *f = obj->data.first; f && f->n == 1; f = f->next) {
+        int size = f->vertex[0].bytes;
+        if (size >= (int)sizeof names[0]) return;
+        snprintf(names[f->row], sizeof names[0], "%.*s", size, f->vertex[0].at);
+    }
+
+    int cols = surface->t > 12 ? 4 : 3;
+    int rows = (surface->t+cols-1)/cols;
+    SolutionPage *page = solution_pdf_page((90 + 98*cols)/72.0, (58 + 76*rows)/72.0);
+    if (!page) return;
+    pl_suptitle(page->plot, "Triangulated surface: verified face identifications");
+    PlAxes *axes = pl_add_axes(page->plot, 1);
+    pl_set_axis_off(axes);
+    pl_set_xlim(axes, 0, cols);
+    pl_set_ylim(axes, 0, rows);
+    int shared = -1, boundary = -1;
+    const double vx[] = {-0.33, 0.33, 0}, vy[] = {-0.15, -0.15, 0.31};
+    const double label_x[] = {-0.09, 0.09, 0}, label_y[] = {-0.12, -0.12, 0.08};
+
+    /* Gli spigoli opposti mantengono le stesse etichette da una faccia
+     * all'altra. Se due orientazioni danno allo spigolo lo stesso segno,
+     * il relativo termine del bordo non si cancella. */
+    for (int i = 0; i < surface->t; i++) {
+        const CtSurfaceTriangle *triangle = surface->triangle + i;
+        int row = i/cols, in_row = surface->t - row*cols;
+        if (in_row > cols) in_row = cols;
+        double x = i%cols + 0.5 + (cols-in_row)/2.0, y = rows-row-0.49;
+        for (int j = 0; j < 3; j++) {
+            int edge_id = triangle->e[j];
+            const CtSurfaceEdge *edge = surface->edge + edge_id;
+            PlColor color = PL_BLUE;
+            if (edge->n == 1) {
+                color = PL_ORANGE;
+                if (boundary < 0) boundary = edge_id;
+            } else {
+                if (shared < 0) shared = edge_id;
+                if (surface->sign[edge->t[0]]*edge->sign[0] == surface->sign[edge->t[1]]*edge->sign[1])
+                    color = PL_RED;
+            }
+            int a = (j+1)%3, b = (j+2)%3;
+            double line_x[] = {x + vx[a], x + vx[b]}, line_y[] = {y + vy[a], y + vy[b]};
+            pl_plot(axes, line_x, line_y, 2, color, 1.65, NULL);
+            char label[32];
+            snprintf(label, sizeof label, "e%d", edge_id + 1);
+            pl_boxed_text(axes, (line_x[0]+line_x[1])/2, (line_y[0]+line_y[1])/2, label, color);
+        }
+        for (int j = 0; j < 3; j++) {
+            pl_marker(axes, x + vx[j], y + vy[j], PL_GRAY, 1);
+            pl_text(axes, x + vx[j] + label_x[j], y + vy[j] + label_y[j], names[triangle->v[j]]);
+        }
+        char label[32];
+        snprintf(label, sizeof label, "T%d", i + 1);
+        pl_text(axes, x, y - 0.44, label);
+    }
+
+    /* Il richiamo usa gli stessi indici delle etichette per spiegare
+     * un'identificazione concreta e il conteggio topologico. */
+    char example[156];
+    if (shared >= 0) {
+        const CtSurfaceEdge *edge = surface->edge + shared;
+        snprintf(example, sizeof example,
+                 "For example, $e_{%d}$ identifies a side of $T_{%d}$ with a side of $T_{%d}$.",
+                 shared+1, edge->t[0]+1, edge->t[1]+1);
+    } else {
+        snprintf(example, sizeof example, "$e_{%d}$ belongs to just one triangle, so it lies on the boundary.", boundary+1);
+    }
+    snprintf(page->caption, sizeof page->caption,
+             "shows the face incidences counted in $V-E+F=%d-%d+%d=%d$. %s%s%s",
+             surface->v, surface->e, surface->t, surface->chi, example,
+             boundary >= 0 ? " Orange sides belong to just one face." : "",
+             !surface->orientable ? " Red sides mark conflicts in the propagated orientation." : "");
+}
+
+/* Calcola e controlla la richiesta sulla superficie. Il disegno è
+ * facoltativo e usa la stessa struttura d'incidenza dopo il verdetto. */
 static int prove_surface(const char *source,Verdict *v) {
     CtComplex c={.at=skip_layout(source),.work=la_work()}; int signature=ct_take(&c,"\\operatorname{SurfaceSignature}");
     int cycle=!signature && ct_take(&c,"\\operatorname{FundamentalCycle}");
@@ -225152,6 +225367,7 @@ static int prove_surface(const char *source,Verdict *v) {
     v->certificate=certificate_text; v->detail=answer; v->proof=proof_text; v->outcome=SOLVED;
 done:
     if (!qa_work(c.work.operations)) *v=(Verdict){.outcome=NOT_PROVED,.reason="surface verification exhausted the shared work budget" RESOURCE_LIMIT(RESOURCE_WORK)};
+    if (v->certificate && figures_wanted && proof_figures_wanted) cts_figure(&obj, &surface);
     if (!v->certificate && !v->reason) {
         snprintf(reason,sizeof reason,"%s",c.work.error[0]?c.work.error:failure?failure:certificate_broken?"the surface certificate exceeds the output budget":"invalid triangulated surface request");
         v->reason=reason; if (resource_named(reason) || strstr(reason,"budget") || failure || certificate_broken) v->outcome=NOT_PROVED;
@@ -226043,18 +226259,6 @@ static void pgc_cayley_layout(const PgcCayley *graph, double *x, double *y) {
     }
 }
 
-/* Disegna la punta di una freccia in (x,y) lungo la direzione (dx,dy).
- * Le coordinate appartengono al pannello, con assi della stessa scala. */
-static void pgc_cayley_arrow(PlAxes *axes, double x, double y, double dx, double dy, PlColor color) {
-    double length = tr_dsqrt(dx*dx + dy*dy);
-    if (!(length > 0)) return;
-    dx *= 0.057/length;
-    dy *= 0.057/length;
-    double line_x[] = {x - dx - 0.43*dy, x, x - dx + 0.43*dy};
-    double line_y[] = {y - dy + 0.43*dx, y, y - dy - 0.43*dx};
-    pl_plot(axes, line_x, line_y, 3, color, 1.65, NULL);
-}
-
 /* Disegna un arco di g, comprese le azioni identiche (cappi). Una sola
  * linea senza freccia rappresenta le due direzioni di un'involuzione.
  * Tra gli stessi estremi le corsie sono ordinate per generatore. */
@@ -226100,8 +226304,8 @@ static void pgc_cayley_edge(PlAxes *axes, const PgcCayley *graph, const double *
         line_y[i] = (1-t)*y[from] + t*y[to] + bend*dx;
     }
     pl_plot(axes, line_x, line_y, 17, color, 1.65, NULL);
-    if (!both) pgc_cayley_arrow(axes, line_x[10], line_y[10],
-                               line_x[11]-line_x[9], line_y[11]-line_y[9], color);
+    if (!both) pl_arrow_tip(axes, line_x[10], line_y[10],
+                           line_x[11]-line_x[9], line_y[11]-line_y[9], 0.05, color);
 }
 
 /* Registra un grafo intero, o nessuna pagina se il gruppo supera la

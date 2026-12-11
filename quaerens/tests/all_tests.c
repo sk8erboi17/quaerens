@@ -377,7 +377,7 @@
  *       17.7 test_curve_parameters
  *       17.8 test_implicit_surfaces
  *       17.9 test_parameter_regions
- *   32a. Complessi finiti: test_finite_simplicial, test_topological_maps, test_finite_persistence, test_cubical_geometric, test_finite_cohomology, test_finite_morse, test_finite_surfaces, test_finite_regions, test_finite_ball_unions, test_finite_polygon_cw, test_finite_van_kampen
+ *   32a. Complessi finiti: test_finite_simplicial, test_topological_maps, test_finite_persistence, test_cubical_geometric, test_finite_cohomology, test_finite_morse, test_finite_surfaces, test_surface_mesh_figures, test_finite_regions, test_finite_ball_unions, test_finite_polygon_cw, test_finite_van_kampen
  *   32b. Architettura hardware: test_hardware_cache_access_time, test_hardware_cache_addresses, test_hardware_boolean_covers, test_hardware_lenient_circuits, test_hardware_lru_traces
  *        test_hardware_cmos_timing, test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
  *        test_hardware_strided_traces, test_hardware_cache_conflicts, test_hardware_cache_way_tables, test_hardware_gate_bases, test_hardware_gate_minima
@@ -796,6 +796,7 @@
  *       31.4 test_ode_book_higher_order
  *       31.5 test_ode_unseen
  *       31.6 test_ode_false
+ *       31.7 test_ode_solution_figures
  *       25.95 test_exact_root_certificates
  *       25.96 test_fourier_coefficient_certificates
  *       25.97 test_fourier_sum_certificates
@@ -37881,6 +37882,40 @@ static int test_finite_morse(void) {
     return public_query_results("tests/computational_topology/finite_morse.tex",expected,sizeof expected/sizeof *expected)?0:1;
 }
 
+/* Legge dai disegni una coppia di lati identificati, un bordo e un
+ * conflitto d'orientazione. Un link rifiutato non genera un disegno. */
+static int test_surface_mesh_figures(void) {
+    int before = failures;
+    char program[] = "quaerens", input[] = "tests/computational_topology/surface_mesh_figures.tex";
+    char option[] = "--proofs", tex[] = "mesh.tex", second[] = "repeat.tex";
+    if (!place_data(input)) return 1;
+    char *args[] = {program, option, tex, input};
+    char *repeat[] = {program, option, second, input};
+    check(mathresearcher_main(4, args) == 1 && mathresearcher_main(4, repeat) == 1,
+          "the rejected link preserves the CLI status with figure output");
+    char *pdf = read_file("mesh-plots.pdf"), *other = read_file("repeat-plots.pdf"), *doc = read_file(tex);
+    check(pdf && other && !strcmp(pdf, other), "triangle identifications render deterministically");
+    check(pdf && count(pdf, "/Type /Page /Parent") == 3 && doc && count(doc, "\\includegraphics") == 3,
+          "the three verified surfaces each get one figure");
+    char *first = pdf ? strstr(pdf, "Triangulated surface: verified face identifications") : NULL;
+    char *end = first ? strstr(first, "endstream") : NULL;
+    check(end != NULL, "the first vector page describes the triangulation");
+    if (end) {
+        *end = 0;
+        check(count(first, "(e1)") == 2 && count(first, "(T1)") == 1 && count(first, "(T4)") == 1,
+              "the sphere pairs edge e1 and includes all four faces");
+        check(!strstr(first, "1.000 0.498 0.055 RG") && !strstr(first, "0.839 0.153 0.157 RG"),
+              "the orientable closed surface has no boundary or conflicting sides");
+        *end = 'e';
+    }
+    check(pdf && strstr(pdf, "(a)") && strstr(pdf, "1.000 0.498 0.055 RG") && strstr(pdf, "0.839 0.153 0.157 RG"),
+          "the later drawings keep vertex names and show the boundary and orientation conflict");
+    check(doc && strstr(doc, "$V-E+F=4-6+4=2$") && strstr(doc, "identifies a side of") &&
+          strstr(doc, "Red sides mark conflicts"), "the proof explains Euler counting and a concrete face identification");
+    free(pdf); free(other); free(doc);
+    return failures != before;
+}
+
 /* Link validi, orientazioni incompatibili e relatori non commutativi
  * distinguono superfici e gruppi. Le firme includono anche il bordo. */
 static int test_finite_surfaces(void) {
@@ -52752,6 +52787,43 @@ static int test_ode_false(void) {
     int a = check_wrong_steps("tests/differential_equations/false_ode_trench_printed_answers.tex", printed, 6);
     int b = check_wrong_steps("tests/differential_equations/false_ode_companions.tex", companions, 15);
     return !(a && b && !unjustified_steps);
+}
+
+/* Il ramo oscillatorio e il punto di equilibrio usano le derivate
+ * verificate. Una famiglia libera e una funzione smentita non producono
+ * una traiettoria scelta per conto del lettore. */
+static int test_ode_solution_figures(void) {
+    int before = failures;
+    char program[] = "quaerens", input[] = "tests/differential_equations/ode_solution_figures.tex";
+    char wrong[] = "tests/differential_equations/false_ode_trench_printed_answers.tex";
+    char option[] = "--proofs", tex[] = "ode.tex", second[] = "repeat.tex", refused[] = "refused.tex";
+    char cert_option[] = "--certificates", cert[] = "ode.cert", plain[] = "plain.cert";
+    if (!place_data(input) || !place_data(wrong)) return 1;
+    char *args[] = {program, option, tex, cert_option, cert, input};
+    char *repeat[] = {program, option, second, input};
+    char *rejected[] = {program, option, refused, wrong};
+    char *without_figures[] = {program, cert_option, plain, input};
+    check(mathresearcher_main(6, args) == 1 && mathresearcher_main(4, repeat) == 1,
+          "the rejected ODE claim preserves the CLI status with figure output");
+    check(mathresearcher_main(4, rejected) == 1 && mathresearcher_main(4, without_figures) == 1,
+          "refutations without verified solutions and disabled figures preserve the CLI status");
+    char *pdf = read_file("ode-plots.pdf"), *other = read_file("repeat-plots.pdf"), *doc = read_file(tex);
+    char *checked = read_file(cert), *plain_text = read_file(plain);
+    check(pdf && other && !strcmp(pdf, other), "trajectory and phase pages are deterministic");
+    check(pdf && count(pdf, "/Type /Page /Parent") == 2 &&
+          count(pdf, "Solution: y versus x") == 2 && count(pdf, "Phase plane: y' versus y") == 2,
+          "only the two verified concrete solutions have trajectory and phase panels");
+    check(pdf && count(pdf, "1.65 w") == 4, "only the nonconstant phase curve has direction arrows");
+    check(doc && count(doc, "\\includegraphics") == 2 &&
+          strstr(doc, "Figure~\\ref{proof-figure-1} plots the verified solution.") &&
+          strstr(doc, "pairs that value with its derivative") && strstr(doc, "orange marks"),
+          "the proof explains how to pass from the solution to the initial state and its phase curve");
+    check(checked && plain_text && !strcmp(checked, plain_text), "plotting leaves the ODE certificates unchanged");
+    FILE *invalid = fopen("refused-plots.pdf", "rb");
+    check(!invalid, "refutations without verified solutions produce no plot");
+    if (invalid) fclose(invalid);
+    free(pdf); free(other); free(doc); free(checked); free(plain_text);
+    return failures != before;
 }
 
 #endif
@@ -229847,6 +229919,7 @@ static const Test tests[] = {
     {"differential_equations/test_ode_book_variable_coefficients", WITH_ENGINE, IN_ENGINE(test_ode_book_variable_coefficients)},
     {"differential_equations/test_ode_false", WITH_ENGINE, IN_ENGINE(test_ode_false)},
     {"differential_equations/test_ode_polynomial_series", WITH_ENGINE, IN_ENGINE(test_ode_polynomial_series)},
+    {"differential_equations/test_ode_solution_figures", WITH_ENGINE, IN_ENGINE(test_ode_solution_figures)},
     {"differential_equations/test_ode_unseen", WITH_ENGINE, IN_ENGINE(test_ode_unseen)},
     {"engine/test_allocation_failures", WITH_ENGINE, IN_ENGINE(test_allocation_failures)},
     {"engine/test_boundary_contracts", WITH_ENGINE, IN_ENGINE(test_boundary_contracts)},
@@ -230222,6 +230295,7 @@ static const Test tests[] = {
     {"computational_topology/test_finite_ball_unions", WITH_ENGINE, IN_ENGINE(test_finite_ball_unions)},
     {"computational_topology/test_finite_regions", WITH_ENGINE, IN_ENGINE(test_finite_regions)},
     {"computational_topology/test_finite_surfaces", WITH_ENGINE, IN_ENGINE(test_finite_surfaces)},
+    {"computational_topology/test_surface_mesh_figures", WITH_ENGINE, IN_ENGINE(test_surface_mesh_figures)},
     {"computational_topology/test_finite_morse", WITH_ENGINE, IN_ENGINE(test_finite_morse)},
     {"computational_topology/test_finite_cohomology", WITH_ENGINE, IN_ENGINE(test_finite_cohomology)},
     {"computational_topology/test_cubical_geometric", WITH_ENGINE, IN_ENGINE(test_cubical_geometric)},
