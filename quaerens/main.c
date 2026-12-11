@@ -1308,14 +1308,14 @@
  */
 
 /* =============================================================================
- * I grafici: figure nel piano scritte in un PDF vettoriale, con la sola
+ * I grafici: figure nel piano scritte in PDF e SVG vettoriali, con la sola
  * libreria C
  * =============================================================================
  *
  * COSA FA
  *
  * Disegna grafici nel piano (curve, rette di riferimento, bande, marcatori,
- * legenda ed etichette) e li scrive in un file PDF, una figura per pagina.
+ * legenda ed etichette) e li scrive in PDF a pagine o in SVG in sequenza.
  * È un matplotlib in miniatura, riscritto in C: stessi nomi, stesso aspetto predefinito, e
  * soltanto ciò che serve a illustrare un enunciato, per esempio il grafico
  * dei due membri di una disequazione con sotto la retta dei numeri su cui è
@@ -1340,8 +1340,9 @@
  *      pl_set_xlim...) non disegnano nulla: copiano i dati e le scritte in
  *      una struttura in memoria (capitolo 2). Chi chiama può riusare o
  *      liberare i suoi array subito dopo.
- *   2. Disegnare. pl_pdf_savefig() percorre la struttura e scrive la pagina
- *      (capitoli da 3 a 8).
+ *   2. Disegnare. pl_pdf_savefig() e pl_svg_savefig() visitano la stessa
+ *      struttura, con le stesse scale, l'impaginazione e gli strati.
+ *      Scrivono gli operatori PDF o gli elementi SVG (capitoli 3–9).
  *
  * Disegnare subito, a ogni chiamata, non si potrebbe: i limiti degli assi
  * dipendono da tutti i dati del pannello, l'altezza di un pannello dipende
@@ -1352,13 +1353,14 @@
  * formato chiede in fondo al file un indice con la posizione di ogni oggetto
  * (capitolo 3). Le pagine sono testo non compresso, e il carattere è
  * Helvetica, uno dei quattordici che ogni lettore di PDF possiede: nel file
- * non c'è nessun carattere incorporato e nessun dato binario.
+ * non c'è nessun carattere incorporato e nessun dato binario. Lo SVG è
+ * XML con le stesse misure in punti, e conserva il testo come testo.
  *
  * Il file è deterministico: nessuna data, nessun identificatore casuale, i
  * numeri scritti con un formato fisso. Le stesse chiamate danno lo stesso
  * file, byte per byte. I numeri hanno il punto come separatore decimale
  * perché il programma non cambia mai il locale del C: chi lo cambiasse con
- * setlocale() otterrebbe virgole, e un PDF che non si apre.
+ * setlocale() otterrebbe virgole, che i due formati non ammettono.
  *
  * L'ASPETTO
  *
@@ -1440,7 +1442,8 @@
  *    5. Dai dati alla pagina
  *    6. Tacche
  *    7. Disegno di un pannello
- *    8. Il file: apertura, pagine, chiusura
+ *    8. Il file PDF: apertura, pagine, chiusura
+ *    9. Il file SVG: apertura, figure, chiusura
  */
 
 /* =============================================================================
@@ -2113,12 +2116,84 @@ static double pl_text_width(const char *text, double size) {
     return thousandths * size / 1000;
 }
 
+/* Una superficie per il disegno condiviso. pdf e svg sono alternativi e
+ * presi in prestito. height è l'altezza della figura in punti per invertire
+ * l'asse verticale di SVG. clip è il numero dell'ultimo ritaglio nel file. */
+typedef struct {
+    PlPdf *pdf;
+    FILE *svg;
+    double height;
+    size_t clip;
+} PlDrawing;
+
+/* Scrive un colore SVG come percentuali sRGB, usando la stessa tinta su
+ * bianco del PDF. name è il nome costante dell'attributo. */
+static void pl_svg_color(FILE *out, const char *name, PlColor color, double alpha) {
+    const double *rgb = pl_rgb[(unsigned)color < PL_COLORS ? color : PL_BLACK];
+    fprintf(out, " %s=\"rgb(%.2f%%,%.2f%%,%.2f%%)\"", name,
+            100 * (1 - alpha * (1 - rgb[0])), 100 * (1 - alpha * (1 - rgb[1])),
+            100 * (1 - alpha * (1 - rgb[2])));
+}
+
+/* Scrive la parte testuale XML. Il segno meno ha lo stesso glifo del PDF.
+ * I caratteri che non si possono stampare seguono la stessa sostituzione. */
+static void pl_svg_text_content(FILE *out, const char *text) {
+    for (; *text; text++) {
+        int c = pl_printable(*text);
+        if (c == '&') fputs("&amp;", out);
+        else if (c == '<') fputs("&lt;", out);
+        else if (c == '>') fputs("&gt;", out);
+        else if (c == '-') fputs("&#8722;", out);
+        else fputc(c, out);
+    }
+}
+
+/* Scrive gli attributi di un segmento o di un cammino SVG. Uno spessore
+ * nullo diventa un tratto sottile visibile, come lo zero del PDF. */
+static void pl_svg_stroke(FILE *out, PlColor color, double width, int dashed) {
+    if (!(width > 0)) width = 0.25;
+    if (width > PL_FAR) width = PL_FAR;
+    pl_svg_color(out, "stroke", color, 1);
+    fprintf(out, " stroke-width=\"%.2f\"", width);
+    if (dashed) fprintf(out, " stroke-dasharray=\"%.2f %.2f\"", PL_DASH_ON * width, PL_DASH_OFF * width);
+}
+
+/* Disegna un segmento. Nel PDF lo stile è già nello stato grafico. In
+ * SVG è un attributo del segmento e va specificato ad ogni chiamata. */
+static void pl_segment(PlDrawing *draw, double x, double y, double u, double v,
+                       PlColor color, double width, int dashed) {
+    if (draw->pdf) {
+        pl_put(draw->pdf, "%.2f %.2f m %.2f %.2f l S\n", x, y, u, v);
+    } else {
+        fprintf(draw->svg, "<line x1=\"%.2f\" y1=\"%.2f\" x2=\"%.2f\" y2=\"%.2f\"",
+                x, draw->height - y, u, draw->height - v);
+        pl_svg_stroke(draw->svg, color, width, dashed);
+        fputs("/>\n", draw->svg);
+    }
+}
+
+/* Apre un elemento rect SVG alle coordinate della pagina condivisa. La
+ * larghezza può essere negativa se le estremità della banda sono invertite. */
+static void pl_svg_rect(PlDrawing *draw, double x, double y, double width, double height) {
+    if (width < 0) { x += width; width = -width; }
+    fprintf(draw->svg, "<rect x=\"%.2f\" y=\"%.2f\" width=\"%.2f\" height=\"%.2f\"",
+            x, draw->height - y - height, width, height);
+}
+
 /* Scrive text in nero, in corpo size, con la linea di base all'altezza y.
  * anchor dice quale punto della scritta sta in x: 0 l'inizio, 0.5 il centro,
  * 1 la fine. Non fa nulla se text è NULL. Va chiamata fuori da q e Q, dove
  * il riempimento è nero. */
-static void pl_put_text(PlPdf *pdf, double x, double y, double size, double anchor, const char *text) {
+static void pl_put_text(PlDrawing *draw, double x, double y, double size, double anchor, const char *text) {
     if (!text) return;
+    if (draw->svg) {
+        fprintf(draw->svg, "<text x=\"%.2f\" y=\"%.2f\" font-size=\"%.0f\" text-anchor=\"%s\">",
+                x, draw->height - y, size, anchor == 0 ? "start" : anchor == 1 ? "end" : "middle");
+        pl_svg_text_content(draw->svg, text);
+        fputs("</text>\n", draw->svg);
+        return;
+    }
+    PlPdf *pdf = draw->pdf;
     pl_put(pdf, "BT /F1 %.0f Tf %.2f %.2f Td (", size, x - anchor * pl_text_width(text, size), y);
 
     /* In un PDF una stringa sta tra parentesi tonde: quelle del testo, e la
@@ -2283,7 +2358,7 @@ static int pl_limits(const PlAxes *axes, PlDirection direction, PlScale *scale) 
  * cornice e la scritta le sta sotto, centrata; per l'asse y la tacca esce
  * dal bordo sinistro e la scritta le sta a sinistra, allineata a destra e
  * centrata in altezza. Una tacca fuori dalla cornice non viene disegnata. */
-static void pl_draw_tick(PlPdf *pdf, const PlFrame *frame, PlDirection direction, double value, const char *label) {
+static void pl_draw_tick(PlDrawing *draw, const PlFrame *frame, PlDirection direction, double value, const char *label) {
     const PlScale *scale = &frame->scale[direction];
     double at = pl_map(scale, value);
 
@@ -2298,11 +2373,11 @@ static void pl_draw_tick(PlPdf *pdf, const PlFrame *frame, PlDirection direction
     if (!(at >= scale->start - PL_SLACK && at <= scale->start + scale->length + PL_SLACK)) return;
 
     if (direction == PL_X) {
-        pl_put(pdf, "%.2f %.2f m %.2f %.2f l S\n", at, edge, at, tip);
-        pl_put_text(pdf, at, beyond - PL_LABEL_SIZE * PL_CAP_HEIGHT, PL_LABEL_SIZE, 0.5, label);
+        pl_segment(draw, at, edge, at, tip, PL_BLACK, PL_FRAME_WIDTH, 0);
+        pl_put_text(draw, at, beyond - PL_LABEL_SIZE * PL_CAP_HEIGHT, PL_LABEL_SIZE, 0.5, label);
     } else {
-        pl_put(pdf, "%.2f %.2f m %.2f %.2f l S\n", edge, at, tip, at);
-        pl_put_text(pdf, beyond, at - PL_LABEL_SIZE * PL_CAP_HEIGHT / 2, PL_LABEL_SIZE, 1, label);
+        pl_segment(draw, edge, at, tip, at, PL_BLACK, PL_FRAME_WIDTH, 0);
+        pl_put_text(draw, beyond, at - PL_LABEL_SIZE * PL_CAP_HEIGHT / 2, PL_LABEL_SIZE, 1, label);
     }
 }
 
@@ -2333,14 +2408,14 @@ static long long pl_floor(double value) {
 /* Disegna le tacche dell'asse direction con le loro etichette: quelle scelte
  * da chi chiama, se ci sono, altrimenti quelle automatiche. I casi da 6a a
  * 6d sono descritti in testa al capitolo. */
-static void pl_draw_ticks(PlPdf *pdf, const PlAxes *axes, const PlFrame *frame, PlDirection direction) {
+static void pl_draw_ticks(PlDrawing *draw, const PlAxes *axes, const PlFrame *frame, PlDirection direction) {
     static const int nice[] = {1, 2, 5, 10};
     const PlTicks *ticks = &axes->ticks[direction];
     const PlScale *scale = &frame->scale[direction];
 
     /* Tacche scelte: si disegnano quelle, e non altre. */
     if (ticks->set) {
-        for (int i = 0; i < ticks->count; i++) pl_draw_tick(pdf, frame, direction, ticks->at[i], ticks->label[i]);
+        for (int i = 0; i < ticks->count; i++) pl_draw_tick(draw, frame, direction, ticks->at[i], ticks->label[i]);
         return;
     }
 
@@ -2394,7 +2469,7 @@ static void pl_draw_ticks(PlPdf *pdf, const PlAxes *axes, const PlFrame *frame, 
             if (label[length - 1] == '.') length--;
             label[length] = 0;
         }
-        pl_draw_tick(pdf, frame, direction, value, fits ? label : NULL);
+        pl_draw_tick(draw, frame, direction, value, fits ? label : NULL);
     }
 }
 
@@ -2413,7 +2488,7 @@ static void pl_draw_ticks(PlPdf *pdf, const PlAxes *axes, const PlFrame *frame, 
 /* Aggiunge al cammino la spezzata di line e la traccia. Un punto con una
  * coordinata non finita non viene scritto, e il punto dopo comincia un
  * tratto nuovo. Il tratto (colore, spessore) deve essere già stato scelto. */
-static void pl_put_polyline(PlPdf *pdf, const PlItem *line, const PlFrame *frame) {
+static void pl_put_polyline(PlDrawing *draw, const PlItem *line, const PlFrame *frame) {
     int joined = 0;  /* 1 se il punto precedente è stato scritto: il prossimo si unisce a lui */
     int any = 0;     /* 1 se è stato scritto almeno un punto */
     for (int i = 0; i < line->count; i++) {
@@ -2421,19 +2496,30 @@ static void pl_put_polyline(PlPdf *pdf, const PlItem *line, const PlFrame *frame
             joined = 0;
             continue;
         }
-        pl_put(pdf, "%.2f %.2f %s\n", pl_map(&frame->scale[PL_X], line->x[i]), pl_map(&frame->scale[PL_Y], line->y[i]), joined ? "l" : "m");
+        double x = pl_map(&frame->scale[PL_X], line->x[i]), y = pl_map(&frame->scale[PL_Y], line->y[i]);
+        if (draw->pdf) pl_put(draw->pdf, "%.2f %.2f %s\n", x, y, joined ? "l" : "m");
+        else {
+            if (!any) fputs("<path d=\"", draw->svg);
+            fprintf(draw->svg, "%c%.2f %.2f ", joined ? 'L' : 'M', x, draw->height - y);
+        }
         joined = any = 1;
     }
 
     /* Tracciare un cammino vuoto in un PDF è un errore. */
-    if (any) pl_put(pdf, "S\n");
+    if (!any) return;
+    if (draw->pdf) pl_put(draw->pdf, "S\n");
+    else {
+        fputs("\" fill=\"none\"", draw->svg);
+        pl_svg_stroke(draw->svg, line->color, line->width, 0);
+        fputs("/>\n", draw->svg);
+    }
 }
 
 /* Disegna la legenda del pannello: un riquadro bianco nell'angolo in alto a
  * destra della cornice, con una riga per ogni linea che ha un nome: un
  * campione del tratto e il nome. Non disegna nulla se nessuna linea ha un
  * nome. */
-static void pl_draw_legend(PlPdf *pdf, const PlAxes *axes, const PlFrame *frame) {
+static void pl_draw_legend(PlDrawing *draw, const PlAxes *axes, const PlFrame *frame) {
     /* Quante righe, e quanto è lunga la scritta più lunga. */
     int rows = 0;
     double widest = 0;
@@ -2451,7 +2537,14 @@ static void pl_draw_legend(PlPdf *pdf, const PlAxes *axes, const PlFrame *frame)
     double height = 2 * PL_LEGEND_PAD + PL_LABEL_SIZE + (rows - 1) * PL_LEGEND_ROW;
     double left = frame->scale[PL_X].start + frame->scale[PL_X].length - PL_LEGEND_INSET - width;
     double top = frame->scale[PL_Y].start + frame->scale[PL_Y].length - PL_LEGEND_INSET;
-    pl_put(pdf, "q\n1 g\n%.2f G\n%.2f w\n%.2f %.2f %.2f %.2f re B\nQ\n", PL_LEGEND_EDGE, PL_FRAME_WIDTH, left, top - height, width, height);
+    PlPdf *pdf = draw->pdf;
+    if (pdf) pl_put(pdf, "q\n1 g\n%.2f G\n%.2f w\n%.2f %.2f %.2f %.2f re B\nQ\n", PL_LEGEND_EDGE, PL_FRAME_WIDTH, left, top - height, width, height);
+    else {
+        pl_svg_rect(draw, left, top - height, width, height);
+        fputs(" fill=\"white\"", draw->svg);
+        pl_svg_color(draw->svg, "stroke", PL_BLACK, 1 - PL_LEGEND_EDGE);
+        fprintf(draw->svg, " stroke-width=\"%.2f\"/>\n", PL_FRAME_WIDTH);
+    }
 
     /* Le righe. middle è l'altezza a metà della riga: lì passa il campione,
      * e la scritta ha la linea di base mezza altezza di maiuscola più sotto. */
@@ -2459,17 +2552,20 @@ static void pl_draw_legend(PlPdf *pdf, const PlAxes *axes, const PlFrame *frame)
     double sample = left + PL_LEGEND_PAD;
     for (const PlItem *item = axes->first; item; item = item->next) {
         if (item->kind != PL_LINE || !item->label) continue;
-        pl_put(pdf, "q\n");
-        pl_put_stroke(pdf, item->color, item->width, 0);
-        pl_put(pdf, "%.2f %.2f m %.2f %.2f l S\nQ\n", sample, middle, sample + PL_LEGEND_SAMPLE, middle);
-        pl_put_text(pdf, sample + PL_LEGEND_SAMPLE + PL_LEGEND_SAMPLE_GAP, middle - PL_LABEL_SIZE * PL_CAP_HEIGHT / 2, PL_LABEL_SIZE, 0, item->label);
+        if (pdf) {
+            pl_put(pdf, "q\n");
+            pl_put_stroke(pdf, item->color, item->width, 0);
+        }
+        pl_segment(draw, sample, middle, sample + PL_LEGEND_SAMPLE, middle, item->color, item->width, 0);
+        if (pdf) pl_put(pdf, "Q\n");
+        pl_put_text(draw, sample + PL_LEGEND_SAMPLE + PL_LEGEND_SAMPLE_GAP, middle - PL_LABEL_SIZE * PL_CAP_HEIGHT / 2, PL_LABEL_SIZE, 0, item->label);
         middle -= PL_LEGEND_ROW;
     }
 }
 
 /* Disegna il pannello axes nella cornice frame, le cui scale devono avere
  * già i limiti. Gli strati da 7a a 7d sono descritti in testa al capitolo. */
-static void pl_draw_axes(PlPdf *pdf, const PlAxes *axes, const PlFrame *frame) {
+static void pl_draw_axes(PlDrawing *draw, const PlAxes *axes, const PlFrame *frame) {
     const PlScale *across = &frame->scale[PL_X], *up = &frame->scale[PL_Y];
     double left = across->start, right = left + across->length;
     double bottom = up->start, top = bottom + up->length;
@@ -2477,57 +2573,84 @@ static void pl_draw_axes(PlPdf *pdf, const PlAxes *axes, const PlFrame *frame) {
     /* 7a. Il rettangolo della cornice diventa il ritaglio: fino a "Q" ciò
      * che ne esce non viene disegnato, e una curva che sale verso un
      * asintoto è tagliata netta al bordo. */
-    pl_put(pdf, "q\n%.2f %.2f %.2f %.2f re W n\n", left, bottom, across->length, up->length);
+    PlPdf *pdf = draw->pdf;
+    if (pdf) pl_put(pdf, "q\n%.2f %.2f %.2f %.2f re W n\n", left, bottom, across->length, up->length);
+    else {
+        size_t clip = ++draw->clip;
+        fprintf(draw->svg, "<defs><clipPath id=\"clip%zu\">", clip);
+        pl_svg_rect(draw, left, bottom, across->length, up->length);
+        fprintf(draw->svg, "/></clipPath></defs>\n<g clip-path=\"url(#clip%zu)\">\n", clip);
+    }
 
     /* Le bande per prime, così stanno sotto a tutto qualunque sia l'ordine
      * delle chiamate. Un estremo NaN, diverso da se stesso, toglie la banda. */
     for (const PlItem *item = axes->first; item; item = item->next) {
         if (item->kind != PL_SPAN || item->a != item->a || item->b != item->b) continue;
         double from = pl_map(across, item->a);
-        pl_put_color(pdf, item->color, PL_SPAN_ALPHA, "rg");
-        pl_put(pdf, "%.2f %.2f %.2f %.2f re f\n", from, bottom, pl_map(across, item->b) - from, up->length);
+        double width = pl_map(across, item->b) - from;
+        if (pdf) {
+            pl_put_color(pdf, item->color, PL_SPAN_ALPHA, "rg");
+            pl_put(pdf, "%.2f %.2f %.2f %.2f re f\n", from, bottom, width, up->length);
+        } else {
+            pl_svg_rect(draw, from, bottom, width, up->length);
+            pl_svg_color(draw->svg, "fill", item->color, PL_SPAN_ALPHA);
+            fputs("/>\n", draw->svg);
+        }
     }
 
     /* Poi le linee, nell'ordine delle chiamate: l'ultima copre le altre. */
     for (const PlItem *item = axes->first; item; item = item->next) {
         if (item->kind == PL_LINE) {
-            pl_put_stroke(pdf, item->color, item->width, 0);
-            pl_put_polyline(pdf, item, frame);
+            if (pdf) pl_put_stroke(pdf, item->color, item->width, 0);
+            pl_put_polyline(draw, item, frame);
         } else if (item->kind == PL_HLINE) {
             double y = pl_map(up, item->a);
-            pl_put_stroke(pdf, item->color, item->width, item->dashed);
-            pl_put(pdf, "%.2f %.2f m %.2f %.2f l S\n", left, y, right, y);
+            if (pdf) pl_put_stroke(pdf, item->color, item->width, item->dashed);
+            pl_segment(draw, left, y, right, y, item->color, item->width, item->dashed);
         } else if (item->kind == PL_VLINE) {
             double x = pl_map(across, item->a);
-            pl_put_stroke(pdf, item->color, item->width, item->dashed);
-            pl_put(pdf, "%.2f %.2f m %.2f %.2f l S\n", x, bottom, x, top);
+            if (pdf) pl_put_stroke(pdf, item->color, item->width, item->dashed);
+            pl_segment(draw, x, bottom, x, top, item->color, item->width, item->dashed);
         }
     }
-    pl_put(pdf, "Q\n");
+    if (pdf) pl_put(pdf, "Q\n");
+    else fputs("</g>\n", draw->svg);
 
     /* 7b. In nero, col colore iniziale della pagina. Lo spessore dichiarato
      * per la cornice vale anche per le tacche. */
-    pl_put(pdf, "%.2f w\n%.2f %.2f %.2f %.2f re S\n", PL_FRAME_WIDTH, left, bottom, across->length, up->length);
-    pl_draw_ticks(pdf, axes, frame, PL_X);
-    pl_draw_ticks(pdf, axes, frame, PL_Y);
-    pl_put_text(pdf, (left + right) / 2, top + PL_TITLE_PAD, PL_TITLE_SIZE, 0.5, axes->title);
+    if (pdf) pl_put(pdf, "%.2f w\n%.2f %.2f %.2f %.2f re S\n", PL_FRAME_WIDTH, left, bottom, across->length, up->length);
+    else {
+        pl_svg_rect(draw, left, bottom, across->length, up->length);
+        fprintf(draw->svg, " fill=\"none\" stroke=\"black\" stroke-width=\"%.2f\"/>\n", PL_FRAME_WIDTH);
+    }
+    pl_draw_ticks(draw, axes, frame, PL_X);
+    pl_draw_ticks(draw, axes, frame, PL_Y);
+    pl_put_text(draw, (left + right) / 2, top + PL_TITLE_PAD, PL_TITLE_SIZE, 0.5, axes->title);
 
     /* 7c. Un cerchio riempito e bordato: l'interno del colore del bordo se
      * il marcatore è pieno, bianco se è vuoto. */
     for (const PlItem *item = axes->first; item; item = item->next) {
         if (item->kind == PL_TEXT && pl_is_finite(item->a) && pl_is_finite(item->b)) {
-            pl_put_text(pdf, pl_map(across, item->a), pl_map(up, item->b), PL_LABEL_SIZE, 0.5, item->label);
+            pl_put_text(draw, pl_map(across, item->a), pl_map(up, item->b), PL_LABEL_SIZE, 0.5, item->label);
         }
         if (item->kind != PL_MARKER) continue;
-        pl_put(pdf, "q\n%.2f w\n", PL_MARKER_EDGE);
-        pl_put_color(pdf, item->color, 1, "RG");
-        pl_put_color(pdf, item->color, item->filled ? 1 : 0, "rg");
-        pl_put_circle(pdf, pl_map(across, item->a), pl_map(up, item->b), PL_MARKER_RADIUS);
-        pl_put(pdf, "B\nQ\n");
+        double x = pl_map(across, item->a), y = pl_map(up, item->b);
+        if (pdf) {
+            pl_put(pdf, "q\n%.2f w\n", PL_MARKER_EDGE);
+            pl_put_color(pdf, item->color, 1, "RG");
+            pl_put_color(pdf, item->color, item->filled ? 1 : 0, "rg");
+            pl_put_circle(pdf, x, y, PL_MARKER_RADIUS);
+            pl_put(pdf, "B\nQ\n");
+        } else {
+            fprintf(draw->svg, "<circle cx=\"%.2f\" cy=\"%.2f\" r=\"%.2f\"", x, draw->height - y, PL_MARKER_RADIUS);
+            pl_svg_color(draw->svg, "fill", item->color, item->filled ? 1 : 0);
+            pl_svg_stroke(draw->svg, item->color, PL_MARKER_EDGE, 0);
+            fputs("/>\n", draw->svg);
+        }
     }
 
     /* 7d. */
-    if (axes->legend) pl_draw_legend(pdf, axes, frame);
+    if (axes->legend) pl_draw_legend(draw, axes, frame);
 }
 
 /* =============================================================================
@@ -2564,7 +2687,7 @@ static int pl_measure(const PlFigure *figure, double *room, double *weights) {
 /* Scrive il contenuto della pagina di figure: il fondo, il titolo, e i
  * pannelli dall'alto in basso. room e weights sono quelli di pl_measure(),
  * che deve aver ritornato 1. */
-static void pl_draw_figure(PlPdf *pdf, const PlFigure *figure, double room, double weights) {
+static void pl_draw_figure(PlDrawing *draw, const PlFigure *figure, double room, double weights) {
     double left = PL_MARGIN_LEFT, width = figure->width - PL_MARGIN_LEFT - PL_MARGIN_RIGHT;
     double top = figure->height - PL_MARGIN_TOP;
 
@@ -2573,11 +2696,15 @@ static void pl_draw_figure(PlPdf *pdf, const PlFigure *figure, double room, doub
      * linee restano quelle iniziali, tronche: un tratto spesso finisce sul
      * suo ultimo punto, com'è giusto per un intervallo sulla retta dei
      * numeri. */
-    pl_put(pdf, "q\n1 g\n0 0 %.2f %.2f re f\nQ\n1 j\n", figure->width, figure->height);
+    if (draw->pdf) pl_put(draw->pdf, "q\n1 g\n0 0 %.2f %.2f re f\nQ\n1 j\n", figure->width, figure->height);
+    else {
+        pl_svg_rect(draw, 0, 0, figure->width, figure->height);
+        fputs(" fill=\"white\"/>\n", draw->svg);
+    }
 
     /* Il titolo della figura, centrato sui pannelli come i loro titoli. */
     if (figure->title) {
-        pl_put_text(pdf, left + width / 2, top - PL_TITLE_SIZE * PL_CAP_HEIGHT, PL_TITLE_SIZE, 0.5, figure->title);
+        pl_put_text(draw, left + width / 2, top - PL_TITLE_SIZE * PL_CAP_HEIGHT, PL_TITLE_SIZE, 0.5, figure->title);
         top -= PL_SUPTITLE_ROOM;
     }
 
@@ -2602,7 +2729,7 @@ static void pl_draw_figure(PlPdf *pdf, const PlFigure *figure, double room, doub
                 frame.scale[d].length = side;
             }
         }
-        pl_draw_axes(pdf, axes, &frame);
+        pl_draw_axes(draw, axes, &frame);
     }
 }
 
@@ -2656,7 +2783,7 @@ int pl_pdf_savefig(PlPdf *pdf, const PlFigure *figure) {
     pl_begin_object(pdf, content);
     pl_put(pdf, "<< /Length %d 0 R >>\nstream\n", length);
     long begin = pdf->offset;
-    pl_draw_figure(pdf, figure, room, weights);
+    pl_draw_figure(&(PlDrawing){.pdf = pdf}, figure, room, weights);
     long bytes = pdf->offset - begin;
     pl_put(pdf, "\nendstream\nendobj\n");
 
@@ -2711,6 +2838,81 @@ int pl_pdf_close(PlPdf *pdf) {
     free(pdf->start);
     free(pdf);
     return complete;
+}
+
+/* =============================================================================
+ * 9. IL FILE SVG: APERTURA, FIGURE, CHIUSURA
+ * ============================================================================
+ *
+ * Le figure si dispongono dall'alto in basso. Si conserva il contenuto in
+ * uno stream temporaneo fino a conoscere le dimensioni della radice XML.
+ * Come nel PDF, lo stream cresce su disco e il disegnatore non costruisce
+ * una seconda rappresentazione della figura.
+ */
+
+/* Il documento SVG in corso. file è la destinazione binaria posseduta;
+ * draw.svg è lo stream temporaneo posseduto, draw.clip l'ultimo ritaglio.
+ * width e height sono l'ingombro dei disegni accodati, in punti tipografici. */
+typedef struct {
+    FILE *file;
+    PlDrawing draw;
+    double width, height;
+} PlSvg;
+
+/* Crea la destinazione path e lo stream di lavoro. Ritorna NULL in caso
+ * di errore. Altrimenti chi chiama deve chiudere con pl_svg_close(). */
+PlSvg *pl_svg_open(const char *path) {
+    if (!path) return NULL;
+    PlSvg *svg = calloc(1, sizeof *svg);
+    if (!svg) return NULL;
+    svg->draw.svg = tmpfile();
+    if (svg->draw.svg) svg->file = fopen(path, "wb");
+    if (svg->file) return svg;
+    if (svg->draw.svg) fclose(svg->draw.svg);
+    free(svg);
+    return NULL;
+}
+
+/* Accoda una figura senza modificarla. Una figura incompleta o con limiti
+ * non validi è rifiutata prima di emettere elementi XML. Ritorna 0 anche
+ * dopo un errore dello stream, altrimenti 1. */
+int pl_svg_savefig(PlSvg *svg, const PlFigure *figure) {
+    double room, weights;
+    if (!svg || ferror(svg->draw.svg) || !figure || figure->failed ||
+        !pl_measure(figure, &room, &weights)) return 0;
+    FILE *out = svg->draw.svg;
+    fprintf(out, "<g transform=\"translate(0 %.2f)\">\n", svg->height);
+    svg->draw.height = figure->height;
+    pl_draw_figure(&svg->draw, figure, room, weights);
+    fputs("</g>\n", out);
+    if (svg->width < figure->width) svg->width = figure->width;
+    svg->height += figure->height;
+    return !ferror(out);
+}
+
+/* Completa il documento XML e libera svg e i due stream. Senza figure
+ * scrive una radice vuota valida. Restituisce 0 in caso di errore. */
+int pl_svg_close(PlSvg *svg) {
+    if (!svg) return 0;
+    FILE *out = svg->file, *body = svg->draw.svg;
+    double width = svg->width ? svg->width : 1, height = svg->height ? svg->height : 1;
+    fprintf(out, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                 "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%.2fpt\" height=\"%.2fpt\" "
+                 "viewBox=\"0 0 %.2f %.2f\" font-family=\"Helvetica, Arial, sans-serif\" stroke-linejoin=\"round\">\n",
+            width, height, width, height);
+    int ok = !ferror(body) && fseek(body, 0, SEEK_SET) == 0;
+    char chunk[8192];
+    while (ok) {
+        size_t bytes = fread(chunk, 1, sizeof chunk, body);
+        if (!bytes) break;
+        ok = fwrite(chunk, 1, bytes, out) == bytes;
+    }
+    ok = ok && !ferror(body);
+    if (fputs("</svg>\n", out) == EOF) ok = 0;
+    if (fclose(body) != 0) ok = 0;
+    if (fclose(out) != 0) ok = 0;
+    free(svg);
+    return ok;
 }
 
 /* Qui finisce la parte dei grafici e riprende il capitolo 1 di Quaerens
@@ -225573,6 +225775,79 @@ done:
     la_release(w,trans,(size_t)n*n*sizeof *trans); la_release(w,inv,(size_t)n*n*sizeof *inv); return ok;
 }
 
+/* Rende leggibile l'azione dei generatori sull'orbita già verificata. La
+ * colonna indica il punto di partenza, la riga il generatore nell'ordine
+ * della matrice originale; la cella è la sua immagine. Le voci vengono da
+ * orbit e generators senza rileggere il testo della risposta. Una griglia
+ * per intervalli di righe e colonne mantiene leggibili le tabelle grandi.
+ * Una riga di identità resta visibile anche se Schreier l'ha scartata. */
+static void pgc_orbit_figures(const LaMatrix *orbit, const LaMatrix *generators, int start) {
+    const int columns_per_page = 10, rows_per_page = 12;
+    int rows = la_rows(generators), columns = la_columns(orbit);
+    for (int first_row = 0; first_row < rows || !first_row; ) {
+        int shown_rows = rows - first_row;
+        if (shown_rows > rows_per_page) shown_rows = rows_per_page;
+        for (int first_column = 0; first_column < columns; ) {
+            int shown_columns = columns - first_column;
+            if (shown_columns > columns_per_page) shown_columns = columns_per_page;
+            double width = 216 + 26 * shown_columns, height = 114 + 23 * shown_rows;
+            SolutionPage *page = solution_page(width / 72, height / 72);
+            if (!page) return;
+
+            char title[100];
+            snprintf(title, sizeof title, "Orbit of point %d: generator actions", start);
+            pl_suptitle(page->plot, title);
+            PlAxes *axes = pl_add_axes(page->plot, 1);
+            pl_set_title(axes, rows ? "Columns: orbit points   Rows: input generators" : "No input generators");
+            pl_set_xlim(axes, 0, shown_columns + 1);
+            pl_set_ylim(axes, 0, shown_rows + 1);
+            pl_set_xticks(axes, NULL, NULL, 0);
+            pl_set_yticks(axes, NULL, NULL, 0);
+
+            /* La prima riga accoglie le etichette dei punti. Le immagini
+             * sono tutte intere perché la matrice è già una permutazione. */
+            pl_axvspan(axes, 0, 1, PL_BLUE);
+            for (int j = 0; j < shown_columns; j++) {
+                int degree = la_columns(generators), point;
+                if (!ct_cw_index(*la_at(orbit, 0, first_column + j), 1, degree, &point)) {
+                    pl_close(page->plot);
+                    page->plot = NULL;
+                    return;
+                }
+                char label[32];
+                snprintf(label, sizeof label, "%d", point);
+                if (point == start) pl_axvspan(axes, j + 1, j + 2, PL_ORANGE);
+                pl_text(axes, j + 1.5, shown_rows + 0.35, label);
+                for (int k = 0; k < shown_rows; k++) {
+                    int image;
+                    if (!ct_cw_index(*la_at(generators, first_row + k, point - 1), 1, degree, &image)) {
+                        pl_close(page->plot);
+                        page->plot = NULL;
+                        return;
+                    }
+                    snprintf(label, sizeof label, "%d", image);
+                    pl_text(axes, j + 1.5, shown_rows - k - 0.65, label);
+                }
+            }
+            for (int j = 1; j <= shown_columns; j++) pl_axvline(axes, j, PL_GRAY, 0.5, 0);
+            for (int k = 0; k < shown_rows; k++) {
+                char label[32];
+                snprintf(label, sizeof label, "g%d", first_row + k + 1);
+                pl_axhline(axes, shown_rows - k, PL_GRAY, 0.5, 0);
+                pl_text(axes, 0.5, shown_rows - k - 0.65, label);
+            }
+            snprintf(page->caption, sizeof page->caption,
+                     "Each entry is the image of its column point under the generator in its row. "
+                     "The shaded point is the start of the orbit.");
+            first_column += shown_columns;
+        }
+        if (!rows) break;
+        first_row += shown_rows;
+    }
+}
+
+/* Risolve la richiesta con la catena di stabilizzatori e verifica risposta
+ * e sorgente. Per un'orbita accettata può registrare anche le sue figure. */
 static int prove_permutation_chain(const char *source,Verdict *v) {
     CtComplex c={.at=skip_layout(source),.work=la_work()};
     static const char *names[]={"\\operatorname{PermutationGroupOrder}","\\operatorname{PermutationMembership}",
@@ -225637,6 +225912,7 @@ static int prove_permutation_chain(const char *source,Verdict *v) {
     v->certificate=certificate_text; v->detail=answer; v->proof=proof_text; v->outcome=SOLVED;
 done:
     if (!qa_work(c.work.operations)) *v=(Verdict){.outcome=NOT_PROVED,.reason="the permutation group exhausted the shared work budget" RESOURCE_LIMIT(RESOURCE_WORK)};
+    if (v->certificate && figures_wanted && op==ORBIT) pgc_orbit_figures(&output,&table,point+1);
     if (!v->certificate && !v->reason) {
         snprintf(why_text,sizeof why_text,"%s",c.work.error[0]?c.work.error:failure?failure:certificate_broken?"the Schreier certificate exceeds the output budget":"invalid permutation group query");
         v->reason=why_text; if (resource_named(why_text) || strstr(why_text,"budget") || failure || certificate_broken) v->outcome=NOT_PROVED;
@@ -258502,22 +258778,24 @@ static void put_explanation_steps(FILE *out, const Explanation *explanation, int
  * testo di chi lo usa, come il documento di Quaerens CS (capitolo C11a) fa
  * con ogni condizione di verifica.
  *
- * Il documento scrive tre file: il suo .tex, il PDF dei grafici e, se lo si
- * chiede, il PDF compilato (document_names()). Nessuno dei tre deve essere
- * un file da leggere: main() lo controlla con document_overwrites() prima
- * di aprire qualcosa, perché fopen() tronca il file subito.
+ * Il documento LaTeX può comprendere un PDF dei grafici e, se lo si
+ * chiede, può essere compilato. La stessa visita può scrivere le figure in
+ * un SVG anche senza il documento LaTeX. main() confronta i nomi di
+ * ingresso e uscita prima di aprire la rispettiva destinazione.
  */
 
 /* Il documento finale in corso di scrittura, con il PDF dei suoi grafici. */
 typedef struct {
-    FILE *tex;              /* il documento LaTeX, aperto in scrittura */
+    FILE *tex;              /* il documento LaTeX, o NULL per il solo SVG */
     char tex_path[1024];    /* il suo percorso */
     int want_pdf;           /* 1 se alla fine va compilato in PDF */
     PlPdf *plots;           /* il PDF dei grafici; NULL finché non ce n'è uno */
     char plots_path[1040];  /* il suo percorso: quello del documento, con
                                "-plots.pdf" al posto dell'estensione */
     int plots_pages;        /* pagine scritte finora nel PDF dei grafici */
-    int plots_failed;       /* 1 se un grafico non si è potuto scrivere */
+    int plots_failed;      /* 1 se una pagina PDF non si è potuta scrivere */
+    PlSvg *svg;            /* il documento vettoriale SVG facoltativo, posseduto */
+    int svg_failed;        /* 1 se una figura SVG non si è potuta scrivere */
 } Document;
 
 /* Scrive su out il testo, sostituendo i caratteri che in LaTeX hanno un
@@ -258728,6 +259006,7 @@ static const char *document_open(Document *document, const char *path) {
 /* Scrive il titolo di una parte del documento: il nome del file di enunciati
  * che sta per essere letto. */
 static void document_section(Document *document, const char *title) {
+    if (!document->tex) return;
     fprintf(document->tex, "\n\\section*{");
 
     /* Il titolo è un percorso, una parola sola per LaTeX: dopo ogni / e ogni
@@ -258743,20 +259022,25 @@ static void document_section(Document *document, const char *title) {
 /* Apre (opening = 1) o chiude (opening = 0) l'elenco degli enunciati di un
  * file. */
 static void document_list(Document *document, int opening) {
+    if (!document->tex) return;
     fprintf(document->tex, opening ? "\\begin{enumerate}\n" : "\\end{enumerate}\n");
 }
 
 /* Apre una sezione dello studio con la numerazione che prosegue dal
  * resoconto: completed enunciati sono già stati stampati nello stesso file. */
 static void document_study_list(Document *document, int number, const char *title, int completed) {
+    if (!document->tex) return;
     fprintf(document->tex, "\n\\subsection*{%d. %s}\n", number, title);
     document_list(document, 1);
     if (completed) fprintf(document->tex, "\\setcounter{enumi}{%d}\n", completed);
 }
 
-/* Aggiunge plot al PDF vettoriale e include la pagina alla frazione width
- * della larghezza del testo. Un errore viene segnalato da document_close(). */
+/* Aggiunge la stessa figura a tutti i formati richiesti. Il testo include
+ * la pagina PDF alla frazione width della sua larghezza. Un errore di uno
+ * dei formati viene riferito da document_close(). */
 static void document_plot_page(Document *document, const PlFigure *plot, const char *width) {
+    if (document->svg && !pl_svg_savefig(document->svg, plot)) document->svg_failed = 1;
+    if (!document->tex) return;
     /* La pagina del grafico, e la sua inclusione. Il nome è senza cartella:
      * i due file stanno insieme (vedi compile_pdf()). */
     if (!document->plots) document->plots = pl_pdf_open(document->plots_path);
@@ -258769,6 +259053,10 @@ static void document_plot_page(Document *document, const PlFigure *plot, const c
 /* Chiude lo studio con la curva della funzione effettivamente controllata;
  * se il motore non l'ha ottenuta, ne dà conto nello stesso posto. */
 static void document_study_graph(Document *document, int variable, const char *expression, const PlFigure *curve) {
+    if (!document->tex) {
+        if (curve) document_plot_page(document, curve, "0.9");
+        return;
+    }
     fprintf(document->tex, curve ? "\n\\clearpage\n\\subsection*{9. Final graph}\n" : "\n\\subsection*{9. Final graph}\n");
     if (curve) {
         fprintf(document->tex, "\\[\\fitmath{f(%c)=%s}\\]\n", variable, expression);
@@ -258788,6 +259076,7 @@ static void document_study_graph(Document *document, int variable, const char *e
  * e ne descrive i segni grafici al lettore. */
 static void document_figure(Document *document, const PlFigure *plot, int values) {
     document_plot_page(document, plot, "0.8");
+    if (!document->tex) return;
     if (values)
         fprintf(document->tex, "{\\small \\textbf{Graph.} The rows of the table: a dot for each value of the left side, and a line that joins the values "
                                "of the right side. Every dot lies on the line, because the two sides are the same number.}\n\n");
@@ -258802,6 +259091,10 @@ static void document_figure(Document *document, const PlFigure *plot, int values
  * le due letture della stessa soluzione, prima in u e poi nell'incognita. */
 static void document_circles(Document *document, const CircleStudy *study, const char *solution) {
     FILE *out = document->tex;
+    if (!out) {
+        for (int i = 0; i < study->count; i++) document_plot_page(document, study->turns[i].plot, "0.52");
+        return;
+    }
     char coefficient[64];
     if (frac_is_int(study->scale)) snprintf(coefficient, sizeof coefficient, "%lld", frac_num(study->scale));
     else snprintf(coefficient, sizeof coefficient, "\\frac{%lld}{%lld}", frac_num(study->scale), frac_den(study->scale));
@@ -258893,6 +259186,23 @@ static void document_formula(FILE *out, const char *formula) {
     else fprintf(out, strncmp(formula, "\\displaystyle", 13) == 0 ? "$%s$\n\n" : "$\\displaystyle %s$\n\n", formula);
 }
 
+/* Scrive le figure dell'enunciato dopo la verifica. values distingue
+ * il grafico dei valori iniziali di un'induzione dalla tabella dei segni. */
+static void document_solution_figures(Document *document, const Verdict *verdict, const PlFigure *plot, int values) {
+    if (plot && verdict->proof) document_figure(document, plot, values);
+    if (verdict->proof) for (const SolutionPage *page = solution_pages; page; page = page->next) {
+        if (!page->plot) continue;
+        if (page->caption[0]) {
+            /* Didascalia e figura formano un blocco: al cambio di pagina
+             * chi legge deve trovare anche la chiave per capire il disegno. */
+            if (document->tex)
+                fprintf(document->tex, "\\par\\noindent\\begin{minipage}{\\linewidth}\n%s\\par\n", page->caption);
+            document_plot_page(document, page->plot, "0.8");
+            if (document->tex) fputs("\\end{minipage}\\par\n", document->tex);
+        } else document_figure(document, page->plot, 0);
+    }
+}
+
 /* Scrive un enunciato e la sua dimostrazione, senza aprire una voce
  * dell'elenco: l'enunciato com'è scritto (formula, o NULL se non ce n'è una
  * leggibile), poi la dimostrazione del verdetto, o in sua mancanza il
@@ -258912,6 +259222,12 @@ static void document_formula(FILE *out, const char *formula) {
 static void document_statement(Document *document, const char *formula, const Verdict *verdict, const PlFigure *plot, const Explanation *explanation) {
     FILE *tex = document->tex;
     int explained = explanation && explanation->steps > 0 && verdict->proof;
+    if (!tex) {
+        if (verdict->outcome == SOLVED && circles.count && verdict->detail == solution_text)
+            document_circles(document, &circles, verdict->detail);
+        document_solution_figures(document, verdict, plot, 0);
+        return;
+    }
     if (formula) document_formula(tex, formula);
     if (verdict->outcome == SOLVED && circles.count && verdict->detail == solution_text)
         document_circles(document, &circles, verdict->detail);
@@ -258939,13 +259255,7 @@ static void document_statement(Document *document, const char *formula, const Ve
         put_plain_text(tex, verdict);
         fprintf(tex, "\n\n");
     }
-    if (plot && verdict->proof) document_figure(document, plot, explained && explanation->request == EXPLAIN_INDUCTION);
-    if (verdict->proof) for (const SolutionPage *page = solution_pages; page; page = page->next) {
-        if (page->caption[0]) {
-            fprintf(tex, "\\par\\noindent %s\\par\\nobreak\n", page->caption);
-            document_plot_page(document, page->plot, "0.8");
-        } else document_figure(document, page->plot, 0);
-    }
+    document_solution_figures(document, verdict, plot, explained && explanation->request == EXPLAIN_INDUCTION);
     if (verdict->outcome == SOLVED && verdict->detail == solution_text && excluded_text[0])
         fprintf(tex, "\\textbf{Reading the line.} In the required set the condition holds "
                      "for\\[\\fitmath{%s}\\] and is excluded for\\[\\fitmath{%s}.\\]\n", verdict->detail, excluded_text);
@@ -258963,7 +259273,7 @@ static void document_statement(Document *document, const char *formula, const Ve
 /* Scrive una voce dell'elenco: \item, poi l'enunciato e la sua
  * dimostrazione (document_statement()). */
 static void document_item(Document *document, const char *formula, const Verdict *verdict, const PlFigure *plot, const Explanation *explanation) {
-    fprintf(document->tex, "\\item ");
+    if (document->tex) fprintf(document->tex, "\\item ");
     document_statement(document, formula, verdict, plot, explanation);
 }
 
@@ -258974,12 +259284,15 @@ static void document_item(Document *document, const char *formula, const Verdict
 static const char *document_close(Document *document) {
     static char problem[1200];
     problem[0] = '\0';
+    if (document->svg && !pl_svg_close(document->svg)) document->svg_failed = 1;
+    if (!document->tex) return document->svg_failed ? "the SVG figures were not written in full" : NULL;
     fprintf(document->tex, "\\end{document}\n");
     if (fclose(document->tex) != 0) snprintf(problem, sizeof problem, "the document %s was not written in full", document->tex_path);
     if ((document->plots && !pl_pdf_close(document->plots)) || document->plots_failed)
         snprintf(problem, sizeof problem, "the PDF of the plots %s was not written in full", document->plots_path);
     else if (!problem[0] && document->want_pdf && !compile_pdf(document->tex_path))
         snprintf(problem, sizeof problem, "no LaTeX compiler produced the PDF; the document %s remains", document->tex_path);
+    if (document->svg_failed && !problem[0]) return "the SVG figures were not written in full";
     return problem[0] ? problem : NULL;
 }
 
@@ -298518,8 +298831,8 @@ static void report_item(const char *item, const char *end, Report *report, FILE 
      * dal testo, perché prove_item() ne ritorna solo il verdetto. */
     if (document) {
         Item statement;
-        const char *unreadable = read_item(item, end, &statement);
-        document_item(document, unreadable ? NULL : statement.formula, &verdict, figure, &explanation);
+        const char *formula = document->tex && !read_item(item, end, &statement) ? statement.formula : NULL;
+        document_item(document, formula, &verdict, figure, &explanation);
     }
 }
 
@@ -298664,6 +298977,7 @@ int main(int argc, char **argv) {
         puts("  --composition A|B|C|D  direct / legacy / AND-OR / planned AND-OR");
         puts("  --certificates F      write independently checkable certificates when available");
         puts("  --proofs F            write the proof document");
+        puts("  --svg F               write the figures as a vector SVG document");
         puts("An explicit --search-work uses budget-driven AND-OR search also with B.");
         puts("Work counts allocations and charged visits; an in-flight exact operation can overshoot.");
         puts("Exhaustion means not proved, never mathematical falsity or nonexistence.");
@@ -298706,7 +299020,9 @@ int main(int argc, char **argv) {
      * methods) che decide da solo ogni voce, attraverso il suo contratto
      * (capitolo 212).
      *
-     * --at: un assegnamento delle lettere (capitolo 55). Il programma non
+     * --svg: il file vettoriale in cui accodare le figure, anche da solo.
+ *
+ * --at: un assegnamento delle lettere (capitolo 55). Il programma non
      * dimostra: calcola ogni enunciato in quel punto. Non scrive né
      * documento, né certificati, né grafo, perché non c'è un verdetto da
      * riportare: chiederli insieme è un errore, trovato prima di aprire
@@ -298724,22 +299040,44 @@ int main(int argc, char **argv) {
      * persi. I file da leggere vengono dopo le opzioni, che vanno a coppie:
      * si trovano prima di aprire qualcosa. */
     FILE *certificates = NULL;
-    Document document;
+    Document document = {0};
     AtPoint point;
+    char *svg_path = NULL;
+    int previous_figures = figures_wanted, previous_explanations = explanations_wanted, previous_compact = compact_proofs;
     int first = 1, documented = 0, inputs = 1, at = 0, writes = 0;
     while (inputs + 1 < argc && strncmp(argv[inputs], "--", 2) == 0) {
         at |= strcmp(argv[inputs], "--at") == 0;
+        if (strcmp(argv[inputs], "--svg") == 0) {
+            if (svg_path) { puts("ERROR: repeated --svg option"); return 1; }
+            svg_path = argv[inputs + 1];
+        }
         writes |= strcmp(argv[inputs], "--certificates") == 0 || strcmp(argv[inputs], "--graph-json") == 0 ||
                   strcmp(argv[inputs], "--search-measures") == 0 ||
                   strcmp(argv[inputs], "--proofs") == 0 || strcmp(argv[inputs], "--full-proofs") == 0 || strcmp(argv[inputs], "--plain-proofs") == 0;
         inputs += 2;
     }
-    if (at && writes) {
+    if (at && (writes || svg_path)) {
         printf("ERROR: --at decides each statement at a point, and writes no document, certificates or graph\n");
         return 1;
     }
+    /* Il file SVG non deve coincidere con gli ingressi, il documento
+     * o i registri: si controllano i nomi prima di aprirli. */
+    if (svg_path) {
+        char *destination[] = {svg_path};
+        int overwrites = path_among(svg_path, argv + inputs, argc - inputs);
+        for (int i = 1; i < inputs && !overwrites; i += 2) {
+            const char *option = argv[i];
+            if (strcmp(option, "--proofs") == 0 || strcmp(option, "--full-proofs") == 0 || strcmp(option, "--plain-proofs") == 0)
+                overwrites = document_overwrites(argv[i + 1], destination, 1);
+            else if (strcmp(option, "--certificates") == 0 || strcmp(option, "--graph-json") == 0 ||
+                     strcmp(option, "--search-measures") == 0)
+                overwrites = path_among(svg_path, argv + i + 1, 1);
+        }
+        if (overwrites) { printf("ERROR: the SVG would overwrite another file in this run: %s\n", svg_path); return 1; }
+    }
     at = 0;
     for (; first + 1 < argc && strncmp(argv[first], "--", 2) == 0; first += 2) {
+        if (strcmp(argv[first], "--svg") == 0) continue;
         if (!strcmp(argv[first],"--memory-budget") || !strcmp(argv[first],"--checker-work"))continue;
         if (strcmp(argv[first], "--model-work") == 0 || strcmp(argv[first], "--model-memory") == 0 ||
             strcmp(argv[first], "--stack-budget") == 0 || strcmp(argv[first], "--model-steps") == 0 || strcmp(argv[first], "--verification-work") == 0 || strcmp(argv[first], "--saturation-work") == 0 ||
@@ -298844,7 +299182,21 @@ int main(int argc, char **argv) {
         explanations_wanted = worked;
         compact_proofs = compact;
     }
-    if (graph_file && !documented) figures_wanted = explanations_wanted = 1;
+    if ((graph_file || svg_path) && !documented) figures_wanted = explanations_wanted = 1;
+    if (svg_path) {
+        document.svg = pl_svg_open(svg_path);
+        if (!document.svg) {
+            printf("ERROR: cannot write %s\n", svg_path);
+            if (certificates) fclose(certificates);
+            if (graph_file) { fclose(graph_file); graph_file = NULL; }
+            if (measures_file) { fclose(measures_file); measures_file = NULL; }
+            if (documented) document_close(&document);
+            figures_wanted = previous_figures;
+            explanations_wanted = previous_explanations;
+            compact_proofs = previous_compact;
+            return 1;
+        }
+    }
 
     /* Con --at, un punto per ogni enunciato di ogni file: esce con 0 se
      * tutti sono decisi, veri o falsi. */
@@ -298868,7 +299220,7 @@ int main(int argc, char **argv) {
         if (documented) document_section(&document, argv[i]);
         if (graph_file) graph_header("quaerens-math", argv[i]);
         if (measures_file) measure_header(argv[i]);
-        if (!prove_file(argv[i], &report, stdout, documented ? &document : NULL, certificates)) {
+        if (!prove_file(argv[i], &report, stdout, documented || document.svg ? &document : NULL, certificates)) {
             printf("ERROR: cannot read the file\n");
             all_proved = 0;
             continue;
@@ -298893,11 +299245,15 @@ int main(int argc, char **argv) {
      * fanno), e l'opzione va riconosciuta anche la volta dopo. */
     if (graph_file && fclose(graph_file) != 0) printf("ERROR: the graph file was not written in full\n");
     graph_file = NULL;
-    if (documented) {
+    if (documented || document.svg) {
         const char *problem = document_close(&document);
         if (problem) printf("ERROR: %s\n", problem);
+        if (document.svg_failed) all_proved = 0;
     }
     solution_plots_clear();
     circles_clear();
+    figures_wanted = previous_figures;
+    explanations_wanted = previous_explanations;
+    compact_proofs = previous_compact;
     return all_proved ? 0 : 1;
 }

@@ -37,6 +37,7 @@ Without one, the `.tex` file is still written.
 ```sh
 ./mathresearcher exercises.tex                                   # one verdict per statement
 ./mathresearcher --proofs results.pdf exercises.tex              # also the document with proofs and plots
+./mathresearcher --svg figures.svg --proofs results.pdf exercises.tex  # the same figures in SVG and PDF
 ./mathresearcher --full-proofs results.pdf exercises.tex         # the document with the full record of steps
 ./mathresearcher --plain-proofs results.pdf exercises.tex        # the document with the proofs only, no explanations
 ./mathresearcher --certificates certificates.cert exercises.tex  # also writes the accepted certificates
@@ -84,6 +85,11 @@ mode. The ordinary stream check still verifies their documented theorem.
   refuses before writing anything (`--plain-proofs exercises.pdf
   exercises.tex` would overwrite the input). Only the name is compared, up to
   a leading `./`; the same file reached by another path is not recognised.
+- **Figure export**: `--svg figures.svg` saves the available figures in
+  a single SVG, stacked in exercise order. Use it alone or together with
+  a proof document. Quaerens draws both the SVG and the PDF pages with its
+  own C plot library. If no figure is available, the SVG is empty. The
+  plots keep the mathematical verdict and certificates unchanged.
 - **Exit code**: 0 only if every statement is `PROVED` or `SOLVED`,
   otherwise 1. A false statement also gives 1. `checker`
   exits with 0 only if it accepts every certificate in the file.
@@ -5481,6 +5487,13 @@ Schreier stabilizer chain under deterministic work and storage budgets.
 | `\operatorname{PermutationOrbit}(i,G)` | Increasing row of the points in the orbit of i |
 | `\operatorname{PermutationStabilizerOrder}(i,G)` | Order of the subgroup fixing i |
 | `\operatorname{PermutationStabilizer}(i,G)` | Generating rows for the subgroup fixing i in the original labeling |
+
+For a certified `PermutationOrbit` request, the proof document includes
+the action of the input generators on the orbit. Each column names a point,
+each row names an input generator, and each cell gives the image of its
+column point under that generator. The highlighted column is the starting
+point. Large tables span several figures while retaining the original
+point and generator labels. Use `--svg` for the same figures in SVG.
 
 Each orbit certificate supplies a rooted transversal and its generating
 edges. The checker verifies reachability, closure under every generator,

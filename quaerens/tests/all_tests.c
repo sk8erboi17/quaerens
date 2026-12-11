@@ -88,7 +88,7 @@
  *       4.7 test_imaginary_identities
  *       4.8 test_book_matrix_structures
  *       4.9 test_book_permutation_groups
- *       4.10 test_permutation_groups, test_permutation_chains, test_prime_group_actions, test_group_translations, test_symbolic_sylow
+ *       4.10 test_permutation_groups, test_permutation_chains, test_permutation_orbit_figures, test_prime_group_actions, test_group_translations, test_symbolic_sylow
  *       4.11 test_book_finite_groups
  *       4.12 test_finite_groups
  *       4.13 test_book_finite_rings
@@ -2869,6 +2869,57 @@ static int test_permutation_chains(void) {
         {"S","\\begin{pmatrix}1&2&3&4&5&6&7&8&9&10&11&12\\end{pmatrix}"}
     };
     return public_query_results("tests/algebraic_structures/permutation_chains.tex",expected,sizeof expected/sizeof *expected)?0:1;
+}
+
+/* Esercita l'export dalla riga di comando, due ripetizioni e il filtro del
+ * certificato. Le azioni della prima matrice forniscono un controllo
+ * indipendente delle celle: g1(1)=2, g2(1)=2 e g2(3)=3. */
+static int test_permutation_orbit_figures(void) {
+    int before = failures;
+    char program[] = "quaerens", input[] = "tests/algebraic_structures/permutation_orbit_figures.tex";
+    char svg_option[] = "--svg", svg[] = "orbits.svg", second[] = "second.svg", refused[] = "refused.svg";
+    char doc_option[] = "--proofs", tex[] = "proofs.tex", cert_option[] = "--certificates", cert[] = "orbits.cert";
+    char budget_option[] = "--checker-work", one[] = "1";
+    if (!place_data(input)) return 1;
+    char *args[] = {program, svg_option, svg, doc_option, tex, cert_option, cert, input};
+    char *again[] = {program, svg_option, second, input};
+    char *limited[] = {program, budget_option, one, svg_option, refused, input};
+    check(mathresearcher_main(8, args) == 1, "the malformed permutation retains its negative exit status");
+    check(mathresearcher_main(4, again) == 1, "SVG also works without a proof document");
+    check(mathresearcher_main(6, limited) == 1, "insufficient checker work still leaves the requests undecided");
+    char *xml = read_file(svg), *repeat = read_file(second), *empty = read_file(refused);
+    char *pdf = read_file("proofs-plots.pdf"), *doc = read_file(tex), *certificate = read_file(cert);
+    check(xml && repeat && !strcmp(xml, repeat), "SVG is deterministic and independent of PDF export");
+    check(xml && count(xml, "generator actions") == 6 && count(xml, "Orbit of point 11") == 4 &&
+          !strstr(xml, "Orbit of point 1:"), "only verified orbits are shown, with pagination in both directions");
+    check(xml && strstr(xml, "text-anchor=\"middle\">g13</text>") && strstr(xml, "text-anchor=\"middle\">11</text>"),
+          "pagination keeps the original generator and point labels");
+    if (xml) {
+        const char *cell = strstr(xml, "Rows: input generators");
+        const char *const labels[] = {"1", "2", "2", "2", "3", "1", "3", "1", "3", "g1", "g2"};
+        for (size_t j = 0; j < sizeof labels / sizeof *labels; j++) {
+            const char *anchor = "text-anchor=\"middle\">";
+            cell = cell ? strstr(cell, anchor) : NULL;
+            if (cell) cell += strlen(anchor);
+            size_t length = strlen(labels[j]);
+            check(cell && !strncmp(cell, labels[j], length) && !strncmp(cell + length, "</text>", 7),
+                  "the first orbit displays the point and the images under the input rows");
+        }
+    }
+    check(empty && !strstr(empty, "generator actions") && strstr(empty, "</svg>"), "unchecked results leave an empty SVG");
+    check(pdf && count(pdf, "/Type /Page /Parent") == 6 && count(pdf, "generator actions") == 6 &&
+          doc && count(doc, "\\includegraphics") == 6, "each SVG figure is included as one vector page of the proof");
+    check(certificate && count(certificate, "certificate permutation-chain") == 3,
+          "the proof certificates still carry all the valid requests");
+
+    /* Un nome riusato come destinazione non deve modificare il sorgente. */
+    char *collision[] = {program, svg_option, input, input};
+    char *original = read_file(input);
+    check(mathresearcher_main(4, collision) == 1, "the SVG must not overwrite an input file");
+    char *after = read_file(input);
+    check(original && after && !strcmp(original, after), "a rejected destination preserves the input");
+    free(xml); free(repeat); free(empty); free(pdf); free(doc); free(certificate); free(original); free(after);
+    return failures != before;
 }
 
 /* La costruzione vale per tutti i gruppi che soddisfano la premessa.
@@ -226880,6 +226931,40 @@ static void plot_out_of_memory(void) {
     free(content.bytes);
 }
 
+/* Esporta due figure della libreria con testo XML, ritagli e tratteggio.
+ * Il documento contiene le stesse primitive del PDF, con un asse y secondo
+ * la convenzione SVG. Una figura assente non occupa spazio. */
+static void plot_svg(void) {
+    char path[1024], second[1024];
+    temporary_path(path, sizeof path, "svg");
+    temporary_path(second, sizeof second, "svg_again");
+    PlAxes *axes;
+    PlFigure *figure = bare_figure(&axes, 0, 1, 0, 1);
+    pl_set_title(axes, "x < y & y > -1");
+    pl_axvline(axes, 0.5, PL_RED, 1, 1);
+    pl_axvspan(axes, 0.75, 0.25, PL_BLUE);
+    pl_marker(axes, 0.25, 0.75, PL_GREEN, 0);
+    for (int i = 0; i < 2; i++) {
+        PlSvg *svg = pl_svg_open(i ? second : path);
+        check(svg && !pl_svg_savefig(svg, NULL), "the SVG refuses a missing figure");
+        check(pl_svg_savefig(svg, figure) && pl_svg_savefig(svg, figure), "the SVG accepts both figures");
+        check(pl_svg_close(svg), "the SVG closes successfully");
+    }
+    char *first = read_file(path), *repeat = read_file(second);
+    check(first && repeat && !strcmp(first, repeat),
+          "SVG exports are byte-for-byte deterministic");
+    check(first && strstr(first, "x &lt; y &amp; y &gt; &#8722;1"),
+          "SVG escapes XML and renders minus");
+    check(first && strstr(first, "stroke-dasharray=\"3.70 1.60\"") && strstr(first, "<circle "),
+          "SVG renders reference lines and markers");
+    check(first && strstr(first, "id=\"clip1\"") && strstr(first, "id=\"clip2\"") &&
+          count(first, "<g transform=") == 2, "SVG clips are unique across figures");
+    check(!pl_svg_open(NULL) && !pl_svg_close(NULL), "SVG handles missing paths and streams");
+    free(first); free(repeat);
+    remove(path); remove(second);
+    pl_close(figure);
+}
+
 static int test_plot(void) {
     /* Tutti i gruppi vengono eseguiti anche se uno fallisce, così il
      * resoconto è completo. */
@@ -226892,6 +226977,7 @@ static int test_plot(void) {
     plot_layers();
     plot_failures();
     plot_out_of_memory();
+    plot_svg();
 
     printf("%s: %d of %d plot checks passed\n", failures ? "FAIL" : "PASS", checks - failures, checks);
     return failures ? 1 : 0;
@@ -229313,6 +229399,7 @@ static const Test tests[] = {
     {"algebraic_structures/test_symbolic_sylow", WITH_ENGINE, IN_ENGINE(test_symbolic_sylow)},
     {"algebraic_structures/test_prime_group_actions", WITH_ENGINE, IN_ENGINE(test_prime_group_actions)},
     {"algebraic_structures/test_permutation_chains", WITH_ENGINE, IN_ENGINE(test_permutation_chains)},
+    {"algebraic_structures/test_permutation_orbit_figures", WITH_ENGINE, IN_ENGINE(test_permutation_orbit_figures)},
     {"algebraic_structures/test_permutation_groups", WITH_ENGINE, IN_ENGINE(test_permutation_groups)},
     {"algebraic_structures/test_book_powers", WITH_ENGINE, IN_ENGINE(test_book_powers)},
     {"algebraic_structures/test_powers", WITH_ENGINE, IN_ENGINE(test_powers)},
