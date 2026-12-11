@@ -118,6 +118,7 @@
  *       4.36 test_semantic_logarithmic_identities
  *       4.37 test_plane_polynomial_systems
  *       4.37a test_plane_polynomial_fibers
+ *       4.37b test_whole_plane_charts
  *       4.38 test_parameter_quadratic_equations
  *   5. Certificati scritti dal motore
  *       5.1 test_certificates
@@ -642,6 +643,7 @@
  *       25.146f-1 test_plane_expected_request
  *       25.146g test_parameter_quadratic_certificates
  *       25.146f-2 test_plane_fiber_certificates
+ *       25.146f-3 test_whole_plane_chart_certificates
  *       25.147 test_exact_algebraic_certificates
  *       25.147f test_boolean_basis_certificates
  *       25.147l test_huffman_certificates
@@ -3710,6 +3712,42 @@ static int test_parameter_quadratic_equations(void) {
         count++;
     }
     free(data);return failed || count!=4 || unjustified_steps!=0;
+}
+
+/* 4.37b. Il grafico intero conserva dominio, ordine delle coordinate
+ * e legame con la richiesta. L'intersezione finita conserva il formato 4. */
+static int test_whole_plane_charts(void) {
+    char *data=read_domain_file("whole_plane_charts");
+    if(!data)return 1;
+    engine_init();
+    const char *at=data,*item,*end;
+    size_t i=0;
+    int passed=1;
+    while(next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        int right;
+        if(i<5) {
+            const char *cert=v.certificate,*why=NULL;
+            Item input={0};
+            int parsed=!read_item(item,end,&input);
+            CkExpected expected={input.formula,v.detail};
+            right=parsed && v.outcome==SOLVED && cert && v.detail &&
+                strstr(cert,"certificate polynomial-plane-system\n") &&
+                strstr(cert,i<4?"\nversion 8\n":"\nversion 4\n") &&
+                ck_check_request(&cert,&why,0,&expected)==CK_ACCEPTED && !*cert;
+            if(right && i<4)right=!!strstr(v.detail,"\\ne0")== (i<3) && v.proof && *v.proof;
+            if(right && i==0)right=!strcmp(v.detail,"\\{(x,\\frac{((1))}{((0)+(1)x^{1})})\\mid x\\in\\mathbb{R}\\land ((0)+(1)x^{1})\\ne0\\}");
+            if(right && i==4)right=!strcmp(v.detail,"\\{(-1,-1),(1,1)\\}");
+        } else right=(v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED) && !v.certificate;
+        if(!right) {
+            fprintf(stderr,"whole plane chart %zu: ",i+1);
+            verdict_print(stderr,&v);
+            passed=0;
+        }
+        i++;
+    }
+    free(data);
+    return passed && i==7 && !unjustified_steps?0:1;
 }
 
 /* 4.37a. La via pubblica restituisce tutte le coppie della proiezione,
@@ -55490,6 +55528,52 @@ static int test_parameter_quadratic_certificates(void) {
 #undef PQ_REPEATED
 #undef PQ_DISTINCT
 #undef PQ_DELTA
+}
+
+/* 25.146f-3. La sorgente xy=1 ha numeratore 1 e denominatore x.
+ * Il certificato scritto a mano esercita la rilettura del grafico
+ * intero, della lettera legata e della guardia originale. */
+static int test_whole_plane_chart_certificates(void) {
+    static const char family[]="polynomial-plane-system";
+    static const char source[]="\\{(x,y)\\in\\mathbb{R}^2\\mid xy=1\\}";
+    static const char body[]="radix 2\nmode graph 0 1\n";
+    static const char answer[]=
+        "\\{(x,\\frac{((1))}{((0)+(1)x^{1})})\\mid x\\in\\mathbb{R}\\land ((0)+(1)x^{1})\\ne0\\}";
+    const CkExpected expected={source,answer};
+    int passed=source_answer_fixture_version(family,8,source,body,answer,&expected,0)==CK_ACCEPTED &&
+        source_answer_fixture_version(family,8,source,body,answer,&expected,1)==CK_UNSUPPORTED &&
+        source_answer_fixture_version(family,4,source,body,answer,NULL,0)==CK_REJECTED;
+    const char *wrong_answers[]={
+        "\\{(x,\\frac{((1))}{((0)+(1)x^{1})})\\mid x\\in\\mathbb{R}\\}",
+        "\\{(x,\\frac{((1))}{((0)+(1)x^{1})})\\mid x\\in\\mathbb{Z}\\land ((0)+(1)x^{1})\\ne0\\}",
+        "\\{(x,\\frac{((1))}{((0)+(1)x^{1})})\\mid ((0)+(1)x^{1})\\ne0\\}",
+        "\\{(x,\\frac{((1))}{((0)+(1)x^{1})})\\mid y\\in\\mathbb{R}\\land ((0)+(1)x^{1})\\ne0\\}",
+        "\\{(x,\\frac{((1))}{((0)+(1)x^{1})})\\mid x\\in\\mathbb{R}\\land ((0)+(1)x^{1})>0\\}",
+        "\\{(x,\\frac{((1))}{((0)+(1)x^{1})})\\mid x\\in\\mathbb{R}\\land ((1)+(1)x^{1})\\ne0\\}",
+        "\\{(x,\\frac{((1))}{((1)+(1)x^{1})})\\mid x\\in\\mathbb{R}\\land ((0)+(1)x^{1})\\ne0\\}",
+        "\\{(x,\\frac{((1))}{((0)+(1)x^{1})})\\mid x\\in\\mathbb{R}\\land ((0)+(1)x^{1})\\ne0\\}\\cup\\{(0,0)\\}"
+    };
+    for(size_t i=0;i<sizeof wrong_answers/sizeof *wrong_answers;i++)
+        passed&=source_answer_fixture_version(family,8,source,body,wrong_answers[i],NULL,0)==CK_REJECTED;
+
+    /* Sia la condizione finita sia il divisore soggetto alla sorgente
+     * devono restare visibili. Una fibra eccezionale esclude il grafico
+     * coprima e un dominio intero non può diventare reale. */
+    const char *wrong_sources[]={
+        "\\{(x,y)\\in\\mathbb{R}^2\\mid xy=1\\land x^2=1\\}",
+        "\\{(x,y)\\in\\mathbb{R}^2\\mid xy=1\\land \\frac{x-2}{x-2}=1\\}",
+        "\\{(x,y)\\in\\mathbb{R}^2\\mid xy=0\\}",
+        "\\{(x,y)\\in\\mathbb{Z}^2\\mid xy=1\\}"
+    };
+    const char *wide_body="radix 7\nmode graph 0 1\n";
+    for(size_t i=0;i<sizeof wrong_sources/sizeof *wrong_sources;i++)
+        passed&=source_answer_fixture_version(family,8,wrong_sources[i],wide_body,answer,NULL,0)==CK_REJECTED;
+    const CkExpected wrong_source={"\\{(y,x)\\in\\mathbb{R}^2\\mid yx=1\\}",answer};
+    const CkExpected wrong_answer={source,"\\varnothing"};
+    passed&=source_answer_fixture_version(family,8,source,body,answer,&wrong_source,0)==CK_REJECTED;
+    passed&=source_answer_fixture_version(family,8,source,body,answer,&wrong_answer,0)==CK_REJECTED;
+    if(!passed)fprintf(stderr,"whole plane chart certificate validation failed\n");
+    return passed?0:1;
 }
 
 /* 25.146f-2. La combinazione scritta 1/2,1/2 dà x²-4.
@@ -231037,6 +231121,7 @@ static const Test tests[] = {
     {"algebraic_structures/test_semantic_logarithmic_identities", WITH_ENGINE, IN_ENGINE(test_semantic_logarithmic_identities)},
     {"algebraic_structures/test_plane_polynomial_systems", WITH_ENGINE, IN_ENGINE(test_plane_polynomial_systems)},
     {"algebraic_structures/test_plane_polynomial_fibers", WITH_ENGINE, IN_ENGINE(test_plane_polynomial_fibers)},
+    {"algebraic_structures/test_whole_plane_charts", WITH_ENGINE, IN_ENGINE(test_whole_plane_charts)},
     {"algebraic_structures/test_rational_polynomials", WITH_ENGINE, IN_ENGINE(test_rational_polynomials)},
     {"algebraic_structures/test_group_homomorphisms", WITH_ENGINE, IN_ENGINE(test_group_homomorphisms)},
     {"algebraic_structures/test_book_group_homomorphisms", WITH_ENGINE, IN_ENGINE(test_book_group_homomorphisms)},
@@ -231057,6 +231142,7 @@ static const Test tests[] = {
     {"checker/test_semantic_formula_certificates", CHECKER_ONLY, IN_CHECKER(test_semantic_formula_certificates)},
     {"checker/test_plane_system_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_system_certificates)},
     {"checker/test_plane_fiber_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_fiber_certificates)},
+    {"checker/test_whole_plane_chart_certificates", CHECKER_ONLY, IN_CHECKER(test_whole_plane_chart_certificates)},
     {"checker/test_parameter_quadratic_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_quadratic_certificates)},
     {"checker/test_arithmetic_laws", CHECKER_ONLY, IN_CHECKER(test_arithmetic_laws)},
     {"checker/test_avatar_components", CHECKER_ONLY, IN_CHECKER(test_avatar_components)},

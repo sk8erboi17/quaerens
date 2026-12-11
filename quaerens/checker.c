@@ -33,6 +33,8 @@
  * sotto. Un polynomial-plane-system versione 7 (237) prova che l'unione
  * di punti e rette scritta contiene esattamente tutte le coppie reali
  * che soddisfano ogni equazione polinomiale totale della sorgente.
+ * La versione 8 (237) prova la stessa equivalenza con un grafico
+ * razionale, sul dominio reale dichiarato con tutti i poli esclusi.
  * Questo programma legge il certificato e risponde:
  *
  *   - ACCETTATO: tutti i controlli sono riusciti;
@@ -93954,10 +93956,39 @@ static int ck_chart_project(CkLaWork *w,CkPsQuery *q,size_t row) {
         ck_las_poly_free(&value);ck_las_poly_free(&power);ck_las_poly_free(&gcd);
         if (!ok) return 0;
     }
-    return q->common.degree>=0 && ck_status==CK_ACCEPTED;
+    return ck_status==CK_ACCEPTED;
 }
 
+/* Il mcd nullo attesta che tutte le restrizioni sono identità.
+ * Su D≠0 la moltiplicazione per una potenza di D è reversibile. Su
+ * D=0 la coprimalità esclude N=0, perciò l'equazione iniziale non
+ * ha punti. La risposta deve legare x in R e riportare esattamente
+ * D(x)≠0 quando D non è costante. */
+static int ck_whole_chart_answer(CkLaSource *s,const CkPsQuery *q) {
+    if(!ck_la_expect(s,"\\{") || !ck_la_expect(s,"("))return 0;
+    for(int k=0;k<2;k++) {
+        if(k && !ck_la_expect(s,","))return 0;
+        if(k==q->eliminated) {
+            if(!ck_la_expect(s,"\\frac") || !ck_la_expect(s,"{") ||
+               !ck_las_answer_polynomial(s,&q->numerator,-1) || !ck_la_expect(s,"}") ||
+               !ck_la_expect(s,"{") || !ck_las_answer_polynomial(s,&q->denominator,-1) ||
+               !ck_la_expect(s,"}"))return 0;
+        } else if(!ck_la_expect(s,"x"))return 0;
+    }
+    if(!ck_la_expect(s,")") || !ck_la_expect(s,"\\mid") || !ck_la_expect(s,"x") ||
+       !ck_la_expect(s,"\\in") || !ck_ps_domain(s,0))return 0;
+    if(q->denominator.degree>0 && (!ck_la_expect(s,"\\land") ||
+       !ck_las_answer_polynomial(s,&q->denominator,-1) || !ck_la_expect(s,"\\ne") ||
+       !ck_las_answer_scalar(s,ck_la_zero())))return 0;
+    if(!ck_la_expect(s,"\\}"))return 0;
+    ck_la_space(s);
+    return !*s->at && ck_status==CK_ACCEPTED;
+}
+
+/* Nel caso finito si rilegge una coppia per ogni radice non polare.
+ * La versione del certificato determina quale dei due casi verificare. */
 static int ck_chart_answer(CkLaSource *s,const CkPsQuery *q) {
+    if(q->common.degree<0)return ck_whole_chart_answer(s,q);
     int symbolic=0,any=0;
     for (int i=0;i<q->spectrum.count;i++) symbolic |= q->spectrum.root[i].kind!=CK_LAS_SCALAR;
     if (symbolic && !ck_las_answer_roots(s,&q->spectrum)) return 0;
@@ -94494,9 +94525,10 @@ static CkAnswer ck_plane_polynomial_system(const char **text,const char **why,lo
     int verified=0;
     CkPsQuery q={.capture={.work=&work}};
     if(!ck_word("certificate") || !ck_word("polynomial-plane-system") || !ck_tr_line() || !ck_word("version"))goto done;
-    q.fibers=ck_word("7");
-    q.pell=q.fibers?0:ck_word("6")?6:ck_word("5")?5:0;
-    q.chart=!q.fibers && !q.pell && ck_word("4");
+    int whole_chart=ck_word("8");
+    q.fibers=!whole_chart && ck_word("7");
+    q.pell=whole_chart || q.fibers?0:ck_word("6")?6:ck_word("5")?5:0;
+    q.chart=whole_chart || (!q.fibers && !q.pell && ck_word("4"));
     q.integers=q.pell || (!q.fibers && !q.chart && ck_word("3"));
     q.isolated=!q.fibers && !q.chart && !q.integers && ck_word("2");
     if ((!q.fibers && !q.chart && !q.integers && !q.isolated && !ck_word("1")) || !ck_tr_line()) goto done;
@@ -94528,8 +94560,8 @@ static CkAnswer ck_plane_polynomial_system(const char **text,const char **why,lo
     } else if (q.chart) {
         if (!ck_word("graph") || !ck_tr_ll(&row,0,INT_MAX) || !ck_tr_ll(&eliminated,0,1) || !ck_tr_line()) goto done;
         q.eliminated=(int)eliminated;
-        if (!ck_chart_project(&work,&q,(size_t)row) || (q.common.degree &&
-            !ck_las_spectrum_read(&work,(CkLaDomain){'R',0},&q.common,&q.spectrum))) goto done;
+        if (!ck_chart_project(&work,&q,(size_t)row) || (q.common.degree<0)!=whole_chart ||
+            (q.common.degree>0 && !ck_las_spectrum_read(&work,(CkLaDomain){'R',0},&q.common,&q.spectrum))) goto done;
     } else if (q.integers) {
         if (!ck_word("lattice") || !ck_tr_ll(&row,0,INT_MAX) || !ck_tr_line()) goto done;
     } else if (q.isolated) {

@@ -199453,10 +199453,39 @@ static int ps_lattice_answer(LaWork *w,PsQuery *q,char *answer,size_t size) {
     return !failure;
 }
 
-/* Le coordinate algebriche sono valori nel campo della radice isolata.
- * Le definizioni vengono scritte soltanto se occorre un nome algebrico. */
+/* Se ogni restrizione sul grafico è nulla, resta tutto il dominio
+ * della funzione razionale. La coordinata libera usa il nome locale x.
+ * Il denominatore costante è già non nullo; altrimenti si scrive
+ * esplicitamente la sua non-nullità come condizione sul parametro. */
+static int ps_whole_chart_answer(const PsQuery *q,char *answer,size_t size) {
+    proof_reset();
+    proof_add("\\{(");
+    for(int k=0;k<2;k++) {
+        if(k)proof_add(",");
+        if(k==q->eliminated) {
+            proof_add("\\frac{");
+            las_put_polynomial(&q->numerator,-1);
+            proof_add("}{");
+            las_put_polynomial(&q->denominator,-1);
+            proof_add("}");
+        } else proof_add("x");
+    }
+    proof_add(")\\mid x\\in\\mathbb{R}");
+    if(q->denominator.degree>0) {
+        proof_add("\\land ");
+        las_put_polynomial(&q->denominator,-1);
+        proof_add("\\ne0");
+    }
+    proof_add("\\}");
+    if(proof_broken || failure || proof_length>=size)return 0;
+    memcpy(answer,proof_text,proof_length+1);
+    return 1;
+}
+
+/* Nel caso finito le coordinate algebriche appartengono al campo della
+ * radice isolata. Si scrivono definizioni solo per i nomi algebrici. */
 static int ps_chart_answer(LaWork *w,PsQuery *q,char *answer,size_t size) {
-    if (q->common.degree<0) return 0;
+    if (q->common.degree<0) return ps_whole_chart_answer(q,answer,size);
     if (q->common.degree && !las_polynomial_roots(w,&q->ring.domain,&q->common,0,&q->spectrum)) return 0;
     int symbolic=0, any=0;
     for (int i=0;i<q->spectrum.count;i++) symbolic |= q->spectrum.root[i].kind!=LAS_ROOT_SCALAR;
@@ -199595,7 +199624,7 @@ static int ps_answer(const PsQuery *q,char *out,size_t size) {
 static int ps_certificate(LaWork *w,const char *source,const PsQuery *q,const char *answer) {
     certificate_length=certificate_broken=0;
     int signed_pell=q->pell && (q->pell_norm==-1 || frac_is_zero(q->radicand));
-    cert_add("certificate polynomial-plane-system\nversion %d\nsource %zu ",q->combination?7:signed_pell?6:q->pell?5:q->integers?3:q->chart?4:q->isolated?2:1,strlen(source));
+    cert_add("certificate polynomial-plane-system\nversion %d\nsource %zu ",q->combination?7:signed_pell?6:q->pell?5:q->integers?3:q->chart?(q->common.degree<0?8:4):q->isolated?2:1,strlen(source));
     for(const unsigned char *p=(const unsigned char *)source;*p;p++)cert_add("%02x",(unsigned)*p);
     cert_add("\nradix %d\n",q->ring.radix);
     if (q->pell) {
@@ -199619,7 +199648,7 @@ static int ps_certificate(LaWork *w,const char *source,const PsQuery *q,const ch
     }
     else if (q->chart) {
         cert_add("mode graph %zu %d\n",q->bounding_row,q->eliminated);
-        if (q->common.degree && !las_cert_roots(w,&q->spectrum)) return 0;
+        if (q->common.degree>0 && !las_cert_roots(w,&q->spectrum)) return 0;
     }
     else if (q->isolated) { cert_add("mode isolated\n"); if(!las_cert_roots(w,&q->spectrum))return 0; }
     else if(q->common.degree<0)cert_add("mode line\n");
@@ -199659,7 +199688,7 @@ static int prove_plane_polynomial_system(const char *source,Verdict *verdict) {
     if(qa_search_limit && qa_depth && !qa_restoring)work.operation_limit=qa_budget_left();
     PsQuery q={0};
     static char answer[PROOF_BYTES],reason[512];
-    int matched=0,okay=0,fibers=0;
+    int matched=0,okay=0,fibers=0,whole_chart=0;
     if(!ps_parse(&work,source,&q))goto done;
     matched=1;
     for(size_t row=0;row<q.count;row++)if(!semantic_polynomial_shape(&work,&q.ring,q.expression[row]))goto done;
@@ -199670,6 +199699,7 @@ static int prove_plane_polynomial_system(const char *source,Verdict *verdict) {
         if(!ps_has_nonlinear(&work,&q))goto done;
         if(ps_eliminate(&work,&q)) {
             if(q.chart) {
+                whole_chart=q.common.degree<0;
                 if(!ps_chart_answer(&work,&q,answer,sizeof answer))goto done;
             } else if(!ps_roots(&work,&q) || !ps_answer(&q,answer,sizeof answer))goto done;
         } else if(work.error[0] || failure || !ps_decompose_fibers(&work,&q) ||
@@ -199686,7 +199716,7 @@ done:
         }if(!matched){failure=syntax_error=NULL;
         return 0;
         }
-    *verdict=(Verdict){.outcome=NOT_PROVED,.method=q.pell?"by exact reduction of a quadratic norm equation":q.integers?"by exact enumeration of a bounded quadratic lattice region":q.chart?"by rational substitution and certified polynomial root isolation":fibers?"by polynomial projection and exact fiber decomposition":"by exact affine elimination and polynomial root composition"};
+    *verdict=(Verdict){.outcome=NOT_PROVED,.method=q.pell?"by exact reduction of a quadratic norm equation":q.integers?"by exact enumeration of a bounded quadratic lattice region":q.chart?(whole_chart?"by exact rational parametrization":"by rational substitution and certified polynomial root isolation"):fibers?"by polynomial projection and exact fiber decomposition":"by exact affine elimination and polynomial root composition"};
     if(!okay){snprintf(reason,sizeof reason,"%s",work.error[0]?work.error:failure?failure:"the plane polynomial system exceeded its resource or root-representation contract");
         verdict->reason=reason;
         return 1;
@@ -199726,6 +199756,7 @@ done:
     }
     else if (q.integers) proof_add("Completing the square in the definite quadratic equation bounds both integer coordinates. Every lattice point in that box was tested against every equation. The checker independently projects the conic onto one coordinate and checks all integer fibers and the written answer $%s$.",answer);
     else if (fibers) proof_add("A verified linear combination of the equations depends on only one coordinate, so every solution lies over one of its real roots. At each rational root the original equations specialize to univariate polynomials. Their monic gcd gives exactly the fiber, including an entire line when all specialized polynomials vanish. The checker verifies the projection, every fiber and the written solution set\\[%s.\\]",answer);
+    else if (whole_chart) proof_add("One equation fixes one coordinate as a quotient of coprime polynomials in the other. The numerator and denominator cannot vanish together, so no solution lies at a denominator zero. Every remaining equation becomes an identity after substitution and clearing the denominator. The checker verifies the exact parameter domain and the full graph\\[%s.\\]",answer);
     else if (q.chart) proof_add("An equation linear in one coordinate defines a rational function of the other. Its numerator and denominator are coprime. After substitution the common polynomial gives every candidate, and its real roots are checked against the denominator. The checker verifies the full set of ordered pairs $%s$.",answer);
     else proof_add("A nonconstant affine equation parametrizes its real line bijectively by one coordinate. Substitute into each remaining equation. If all restrictions vanish the whole line is a solution. Otherwise their polynomial gcd gives all common roots, whose real values are isolated exactly. The checker verifies each coordinate and the completeness of the solution set\\[%s.\\]",answer);
     verdict->outcome=SOLVED;

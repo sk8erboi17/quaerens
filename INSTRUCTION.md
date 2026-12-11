@@ -11987,7 +11987,19 @@ gives the whole line, displayed with a bound real parameter. Otherwise the engin
 quadratic expressions or certified isolating intervals. Repeated factors
 produce one point per distinct root. Every additional conjunct affects the
 gcd. The checker repeats substitution, verifies coverage, and reads back both
-coordinates of every point. A nonlinear equation $D(t)y=N(t)$ with coprime rational polynomials gives a rational parametrization. The other equations produce a univariate gcd after clearing denominators. The engine isolates its real roots, removes poles and evaluates the other coordinate in each root field. Either coordinate may serve as the parameter. This path handles finite intersections.
+coordinates of every point. A nonlinear equation $D(t)y=N(t)$ with coprime rational polynomials gives a rational parametrization. The other equations produce a univariate gcd after clearing denominators. The engine isolates its real roots, removes poles and evaluates the other coordinate in each root field. Either coordinate may serve as the parameter.
+
+If all substituted equations vanish identically, the solution is the whole
+rational graph. For example, \(\{(x,y)\in\mathbb{R}^2\mid xy=1\}\) returns the
+graph of \(1/x\) with \(x\ne0\). The answer binds the parameter over the reals
+and gives the nonzero condition for any nonconstant denominator. Coprimality
+of numerator and denominator excludes a vertical fiber at a pole. The
+`polynomial-plane-system` version 8 checker reconstructs both polynomials,
+verifies the substituted identities and reads the coordinates and the entire
+parameter domain back from the answer. A nonzero substituted gcd still uses
+the finite graph path in version 4. Equations such as \(xy=0\), whose graph
+would omit an entire fiber where both numerator and denominator vanish,
+fall outside the coprime graph method.
 
 Without an affine or coprime rational graph equation, a rational linear
 combination of the equations can eliminate one coordinate. The combination
