@@ -625,6 +625,7 @@
  *       25.146d test_composed_algebra_certificates
  *       25.146e test_semantic_formula_certificates
  *       25.146f test_plane_system_certificates
+ *       25.146f-1 test_plane_expected_request
  *       25.147 test_exact_algebraic_certificates
  *       25.147f test_boolean_basis_certificates
  *       25.147l test_huffman_certificates
@@ -54614,6 +54615,30 @@ static int test_plane_system_certificates(void) {
         "\\{((\\frac{3}{2})+(-\\frac{1}{2})\\cdot\\sqrt{12},(-\\frac{3}{2})+(-\\frac{1}{2})\\cdot\\sqrt{13}),"
         "((\\frac{3}{2})+(\\frac{1}{2})\\cdot\\sqrt{13},(-\\frac{3}{2})+(\\frac{1}{2})\\cdot\\sqrt{13})\\}",quadratic_body,0)!=CK_ACCEPTED;
     return passed?0:1;
+}
+
+/* 25.146f-1. Su un cerchio intero di raggio uno, un quadrato vale uno e
+ * l'altro zero. Questi quattro punti controllano la completezza del
+ * risultato e il legame con la richiesta esterna. */
+static int test_plane_expected_request(void) {
+    const char *family="polynomial-plane-system";
+    const char *source="\\{(x,y)\\in\\mathbb{Z}^{2}\\mid x^2+y^2=1\\}";
+    const char *real_source="\\{(x,y)\\in\\mathbb{R}^{2}\\mid x^2+y^2=1\\}";
+    const char *body="radix 3\nmode lattice 0\n";
+    const char *answer="\\{(-1,0),(0,-1),(0,1),(1,0)\\}";
+    CkExpected correct={source,answer};
+    CkExpected wrong_domain={real_source,answer};
+    CkExpected wrong_result={source,"\\{(-1,0),(0,-1),(0,1)\\}"};
+    int passed=source_answer_fixture_version(family,3,source,body,answer,&correct,0)==CK_ACCEPTED &&
+        source_answer_fixture_version(family,3,source,body,answer,&correct,1)==CK_UNSUPPORTED &&
+        source_answer_fixture_version(family,3,source,body,answer,&wrong_domain,0)==CK_REJECTED &&
+        source_answer_fixture_version(family,3,source,body,answer,&wrong_result,0)==CK_REJECTED &&
+        source_answer_fixture_version(family,3,source,body,wrong_result.result,&wrong_result,0)==CK_REJECTED &&
+        source_answer_fixture_version(family,3,real_source,body,answer,&wrong_domain,0)==CK_REJECTED &&
+        source_answer_fixture_version(family,3,source,body,"\\{(-1,0),(0,-1),(0,1),(1,0),(\\frac{1}{2},0)\\}",NULL,0)==CK_REJECTED &&
+        source_answer_fixture_version(family,3,source,body,answer,&correct,0)==CK_ACCEPTED;
+    if (!passed) fprintf(stderr,"Plane solution certificate accepted a false or mismatched request, or failed a control\n");
+    return !passed;
 }
 
 /* 25.147c. L'OR a due ingressi vale sulle righe 1, 2 e 3. Coprendo
@@ -229292,6 +229317,7 @@ static const Test tests[] = {
     {"analysis1/test_algebraic_root_results", WITH_ENGINE, IN_ENGINE(test_algebraic_root_results)},
     {"checker/test_analytic_family_witnesses", CHECKER_ONLY, IN_CHECKER(test_analytic_family_witnesses)},
     {"checker/test_plane_family_witnesses", CHECKER_ONLY, IN_CHECKER(test_plane_family_witnesses)},
+    {"checker/test_plane_expected_request", CHECKER_ONLY, IN_CHECKER(test_plane_expected_request)},
     {"checker/test_algebraic_root_witnesses", CHECKER_ONLY, IN_CHECKER(test_algebraic_root_witnesses)},
     {"checker/test_polynomial_real_cells_certificates", CHECKER_ONLY, IN_CHECKER(test_polynomial_real_cells_certificates)},
     {"arithmetic/test_closed_semantic_composition", WITH_ENGINE, IN_ENGINE(test_closed_semantic_composition)},

@@ -198217,7 +198217,12 @@ done:
         return 1;
         }
     const char *text=certificate_text,*why=NULL;
-    CkAnswer status=ck_check(&text,&why,checker_steps());
+    CkExpected expected={source,answer};
+    CkAnswer status=ck_check_request(&text,&why,checker_steps(),&expected);
+    if (status==CK_ACCEPTED && *text) {
+        status=CK_REJECTED;
+        why="expected exactly one plane polynomial certificate";
+    }
     if(status!=CK_ACCEPTED){if(status==CK_REJECTED)unjustified_steps++;
         snprintf(reason,sizeof reason,"the plane polynomial solution set was not accepted: %s",why?why:"verification did not finish");
         verdict->reason=reason;

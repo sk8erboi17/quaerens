@@ -93484,10 +93484,11 @@ static void ck_ps_clear(CkPsQuery *q) {
     ck_dms_factor_clear(&q->factors);
     ck_z_capture_free(&q->capture);
 }
-/* Certificato compatto: la completezza deriva dal mcd ricostruito e
- * dai fattori verificati, quindi non e' necessario fidarsi di una lista
- * di candidati generata dalla ricerca. */
-static CkAnswer ck_plane_polynomial_system(const char **text,const char **why,long long steps) {
+/* Verifica che la risposta scritta sia l'intero insieme soluzione della
+ * sorgente letta, mediante sostituzione, fibre intere o unità di norma uno.
+ * Se il chiamante fornisce la richiesta e il risultato, li confronta col
+ * teorema appena verificato prima di restituire l'esito. */
+static CkAnswer ck_plane_polynomial_system(const char **text,const char **why,long long steps,const CkExpected *expected) {
     ck_begin(*text,steps);
     CkLaWork work={(unsigned long long)ck_eval_limit,128u*1024u*1024u};
     char *source=NULL,*answer=NULL;
@@ -93540,6 +93541,7 @@ static CkAnswer ck_plane_polynomial_system(const char **text,const char **why,lo
         if(*tail && (strncmp(tail,"certificate",11) || !isspace((unsigned char)tail[11]))){ck_reject("extra data follows a plane-system certificate");
             goto done;
             }}
+    ck_expect_theorem(expected,source,answer);
     verified=ck_status==CK_ACCEPTED;
 done:
     if(!verified && ck_status==CK_ACCEPTED)ck_reject("the plane-system solution set is incomplete or inconsistent");
@@ -109700,6 +109702,8 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start,"certificate power-series-domain",31) && isspace((unsigned char)start[31])) return ck_power_series_domain(text,why,steps,expected);
     if (!strncmp(start,"certificate modular-sequence",28) && isspace((unsigned char)start[28])) return ck_modular_sequence(text,why,steps,expected);
     if (!strncmp(start,"certificate integer-lattice",27) && isspace((unsigned char)start[27])) return ck_integer_lattice(text,why,steps,expected);
+    if (!strncmp(start,"certificate polynomial-plane-system",35) && isspace((unsigned char)start[35]))
+        return ck_plane_polynomial_system(text,why,steps,expected);
     if (!strncmp(start,"certificate integer-factors",27) && isspace((unsigned char)start[27])) return ck_integer_factors(text,why,steps,expected);
     if (!strncmp(start,"certificate group-translations",30) && isspace((unsigned char)start[30])) return ck_group_translation(text,why,steps,expected);
     if (!strncmp(start,"certificate sylow-actions",25) && isspace((unsigned char)start[25])) return ck_symbolic_prime_group(text,why,steps,expected);
@@ -109765,7 +109769,6 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate semantic-quadratic", 30)) return ck_semantic_quadratic(text, why, steps);
     if (!strncmp(start, "certificate semantic-logarithms", 31)) return ck_semantic_logarithms(text, why, steps);
     if (!strncmp(start,"certificate ode-series",22)) return ck_ode_series(text,why,steps);
-    if (!strncmp(start, "certificate polynomial-plane-system", 35)) return ck_plane_polynomial_system(text, why, steps);
     if (!strncmp(start, "certificate polynomial-real-factor", 34)) return ck_real_factorization(text, why, steps);
     if (!strncmp(start, "certificate polynomial-dynamic", 30)) return ck_dynamic_polynomials(text, why, steps);
     if (!strncmp(start, "certificate polynomial-operations", 33)) return ck_polynomial_operations(text, why, steps);

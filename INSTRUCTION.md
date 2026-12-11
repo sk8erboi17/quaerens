@@ -11713,6 +11713,11 @@ coordinates of every point. A nonlinear equation $D(t)y=N(t)$ with coprime ratio
 
 Over $\mathbb Z^2$, any definite quadratic equation bounds the solution set of a polynomial conjunction. The engine completes the square and tests the lattice points inside its bounding rectangle. The checker derives the discriminant of the fibers and verifies the entire list independently. A norm-one Pell equation $u^2-Dv^2=1$ with positive integral $D$ instead yields both signs and all integer powers of the least positive unit greater than one. The checker verifies the first norm-one convergent and the written parametrization. A square $D$ gives the two trivial solutions.
 
+A `polynomial-plane-system` certificate can be bound to the caller's exact
+LaTeX source and complete displayed set with `checker --expect SOURCE RESULT FILE`.
+The checker verifies every point or the entire parametrization against the
+original equations and declared domains before comparing the source and result.
+
 ### Affine absolute-value solution sets
 
 A real solution request containing a rational affine combination of any finite
