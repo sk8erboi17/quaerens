@@ -1,12 +1,12 @@
 # Figure coverage
 
-Quaerens uses one native C plot library for standalone SVG and for the vector
-pages included in proof PDFs. The coverage below tracks the figures
-Quaerens draws from mathematical results or executions.
+Quaerens writes vector pages for proof PDFs with its native C plot library.
+The coverage below tracks the figures Quaerens draws from mathematical
+results or executions. New proof figures are included by `--proofs`.
 
 | Subject | Figures available and evidence used | Coverage still open |
 | --- | --- | --- |
-| Abstract algebra | Generator action on a finite permutation orbit accepted by the standalone checker. The table uses the original points and generators. | Other group constructions, lattices, rings and fields. |
+| Abstract algebra | Generator action tables for certified finite permutation orbits. A certified `PermutationGroupOrder` request can also show the Cayley graph, built by right multiplication with each original generator. The graph shows complete groups with up to 24 elements, six input generators and degree 32. | Larger group figures, other group constructions, lattices, rings and fields. |
 | Real equations and inequalities | Comparison curves, exact solution bands and number lines from checked sign tables. Some parameter cases have separate slices. | Coupled systems and general parameter families. |
 | Exponentials, logarithms, powers, roots and trigonometry | Supported univariate comparisons use the same sign plots. Checked periodic solutions can use the unit circle and exact angular bounds. | Explicit domain and transformation figures beyond the existing plots. |
 | Calculus and real analysis | Function studies show the checked curve, critical points and sign intervals. | Illustrations specific to limits, derivatives of general expressions, integration, and convergence for series. |

@@ -88,7 +88,7 @@
  *       4.7 test_imaginary_identities
  *       4.8 test_book_matrix_structures
  *       4.9 test_book_permutation_groups
- *       4.10 test_permutation_groups, test_permutation_chains, test_permutation_orbit_figures, test_prime_group_actions, test_group_translations, test_symbolic_sylow
+ *       4.10 test_permutation_groups, test_permutation_chains, test_permutation_orbit_figures, test_permutation_cayley_figures, test_prime_group_actions, test_group_translations, test_symbolic_sylow
  *       4.11 test_book_finite_groups
  *       4.12 test_finite_groups
  *       4.13 test_book_finite_rings
@@ -2919,6 +2919,67 @@ static int test_permutation_orbit_figures(void) {
     char *after = read_file(input);
     check(original && after && !strcmp(original, after), "a rejected destination preserves the input");
     free(xml); free(repeat); free(empty); free(pdf); free(doc); free(certificate); free(original); free(after);
+    return failures != before;
+}
+
+/* Controlla ogni prodotto del primo grafo con una tabella indipendente.
+ * La numerazione deriva dalla visita per righe, a partire dall'identità. */
+static void check_permutation_cayley_products(void) {
+    LaWork work = la_work();
+    LaDomain domain;
+    LaMatrix table = {0};
+    int made = la_domain(&work, LA_Z, 0, &domain) && la_matrix_new(&work, &domain, 2, 3, &table);
+    check(made, "the test generators fit in a matrix");
+    if (!made) return;
+    const int images[] = {2,1,3,1,3,2};
+    const int targets[][2] = {{1,2},{0,3},{4,0},{5,1},{2,5},{3,4}};
+    for (int i = 0; i < 6; i++) table.at[i] = num_int(images[i]);
+    PgcCayley graph;
+    int built = pgc_cayley_build(&table, frac_int(6), &graph);
+    check(built && graph.count == 6 && graph.generators == 2, "the complete Cayley graph has six vertices");
+    if (built) for (int i = 0; i < 6; i++) for (int j = 0; j < 2; j++)
+        check(graph.target[i][j] == targets[i][j], "each Cayley edge is the expected right product");
+    check(!pgc_cayley_build(&table, frac_int(5), &graph), "an inconsistent order yields no drawing");
+    la_matrix_clear(&work, &table);
+}
+
+/* La richiesta pubblica include pagine native ripetibili. Controlliamo
+ * anche la separazione dall'export SVG e l'assenza di pagine non verificate. */
+static int test_permutation_cayley_figures(void) {
+    int before = failures;
+    check_permutation_cayley_products();
+    char program[] = "quaerens", input[] = "tests/algebraic_structures/permutation_cayley_figures.tex";
+    char pdf_option[] = "--proofs", tex[] = "cayley.tex", repeat[] = "repeat.tex", refused[] = "refused.tex";
+    char svg_option[] = "--svg", svg[] = "legacy.svg", limit[] = "--checker-work", one[] = "1";
+    char cert_option[] = "--certificates", cert[] = "cayley.cert", plain[] = "plain.cert";
+    if (!place_data(input)) return 1;
+    char *args[] = {program, pdf_option, tex, cert_option, cert, input};
+    char *again[] = {program, pdf_option, repeat, svg_option, svg, input};
+    char *limited[] = {program, limit, one, pdf_option, refused, input};
+    char *without_figures[] = {program, cert_option, plain, input};
+    check(mathresearcher_main(6, args) == 1, "an invalid row preserves the negative exit status");
+    check(mathresearcher_main(6, again) == 1, "exporting several formats preserves the same verdicts");
+    check(mathresearcher_main(6, limited) == 1, "a checker budget of one leaves the requests undecided");
+    check(mathresearcher_main(4, without_figures) == 1, "verdicts are unchanged with figures disabled");
+    char *first = read_file("cayley-plots.pdf"), *second = read_file("repeat-plots.pdf");
+    char *document = read_file(tex), *xml = read_file(svg);
+    char *checked = read_file(cert), *plain_text = read_file(plain);
+    check(first && second && !strcmp(first, second), "independent runs write identical native PDF pages");
+    check(first && count(first, "/Type /Page /Parent") == 4 &&
+          strstr(first, "(Cayley graph of the generated group \\(6 elements\\))") &&
+          strstr(first, "(Cayley graph of the generated group \\(8 elements\\))") &&
+          strstr(first, "(Cayley graph of the generated group \\(3 elements\\))") &&
+          strstr(first, "(Cayley graph of the generated group \\(1 element\\))"),
+          "the verified small groups have complete graphs and the large group is omitted");
+    check(document && count(document, "\\includegraphics") == 4 &&
+          strstr(document, "An arrow takes $x$ to $xg$"), "the proof includes the four pages and an edge key");
+    check(xml && !strstr(xml, "Cayley graph"), "new figures belong to the PDF document only");
+    check(checked && plain_text && !strcmp(checked, plain_text) &&
+          count(checked, "certificate permutation-chain") == 5, "writing figures preserves certificates byte for byte");
+    FILE *invalid = fopen("refused-plots.pdf", "rb");
+    check(!invalid, "unchecked groups do not create a plots PDF");
+    if (invalid) fclose(invalid);
+    free(first); free(second); free(document); free(xml); free(checked); free(plain_text);
     return failures != before;
 }
 
@@ -229459,6 +229520,7 @@ static const Test tests[] = {
     {"algebraic_structures/test_prime_group_actions", WITH_ENGINE, IN_ENGINE(test_prime_group_actions)},
     {"algebraic_structures/test_permutation_chains", WITH_ENGINE, IN_ENGINE(test_permutation_chains)},
     {"algebraic_structures/test_permutation_orbit_figures", WITH_ENGINE, IN_ENGINE(test_permutation_orbit_figures)},
+    {"algebraic_structures/test_permutation_cayley_figures", WITH_ENGINE, IN_ENGINE(test_permutation_cayley_figures)},
     {"algebraic_structures/test_permutation_groups", WITH_ENGINE, IN_ENGINE(test_permutation_groups)},
     {"algebraic_structures/test_book_powers", WITH_ENGINE, IN_ENGINE(test_book_powers)},
     {"algebraic_structures/test_powers", WITH_ENGINE, IN_ENGINE(test_powers)},
