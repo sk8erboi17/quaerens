@@ -19980,6 +19980,37 @@ All function assumptions and epsilon-delta derivative definitions are explicit. 
 \item $\displaystyle \forall f \colon [0,1] \to \mathbb{R}\ \forall D \in \mathbb{R}\ ((\forall \varepsilon \in \mathbb{R}^{+}\ \exists \delta \in \mathbb{R}^{+}\ \forall h \in \mathbb{R}\ (0<|h| \land |h|<\delta \implies |\frac{f(h)-f(0)}{h}-D|<\varepsilon)) \implies D=0)$
 \end{enumerate}
 
+% FILE: abstract_series_cauchy
+\subsection{Absolute convergence and finite tails of arbitrary real series}
+The hypotheses and conclusions use the original index domains and finite
+tail formulas. The proofs transfer explicit Cauchy bounds through
+comparison and recover convergence from real completeness.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}(\sum_{j=2}^{\infty}|a_j|\in\mathbb{R}\implies\sum_{k=1}^{\infty}a_k\in\mathbb{R})$
+\item $\displaystyle \forall a,b\colon\mathbb{N}\to\mathbb{R}((\forall j\in\mathbb{N}(j\ge3\implies |a_j|\le b_j))\land(\sum_{k=1}^{\infty} b_k\in\mathbb{R})\implies\sum_{j=2}^{\infty}|a_j|\in\mathbb{R})$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}_0}((\forall t\in\mathbb{R}^{+}\ \exists N\in\mathbb{N}\ \forall m,n\in\mathbb{N}_0(N\le m\land m\le n\implies\left|\sum_{k=m}^{n}a_k\right|<t))\implies\sum_{j=0}^{\infty}a_j\in\mathbb{R})$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}(\sum_{h=7}^{+\infty}a_h\in\mathbb{R}\implies\forall\varepsilon\in\mathbb{R}^{+}\ \exists d\in\mathbb{N}_{0}\ \forall u,v\in\mathbb{N}(v\ge u\land u\ge d\implies\left|\sum_{k=u}^{v}a_{k}\right|<\varepsilon))$
+\item $\displaystyle \forall a,b,c\in\mathbb{R}^{\mathbb{N}}((\forall j\in\mathbb{N}(j\ge1000000000000000000000001\implies |a_j|\le|b_j|))\land(\forall n\in\mathbb{N}(|b_n|\le c_n))\land(\sum_{k=9}^{\infty} c_k\in\mathbb{R})\implies(\sum_{j=1}^{\infty}|b_j|\in\mathbb{R})\land(\sum_{k=2}^{\infty}a_k\in\mathbb{R}))$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}_{0}}((\forall\epsilon\in\mathbb{R}^{+}\ \exists M\in\mathbb{N}_{0}\ \forall u,v\in\mathbb{N}_{0}(M\le u\land u\le v\implies\left|\sum_{k=u}^{v}|a_k|\right|<\epsilon))\implies(\forall t\in\mathbb{R}^{+}\ \exists N\in\mathbb{N}\ \forall m,n\in\mathbb{N}_0(N\le m\land m\le n\implies\left|\sum_{j=m}^{n}a_j\right|<t)))$
+\item $\displaystyle \forall a\colon\mathbb{N}\to\mathbb{R}\ \forall b\colon\mathbb{N}_{0}\to\mathbb{R}((\forall i\in\mathbb{N}_{0}(i\ge1\implies \lvert a_i\rvert\le \lvert b_i\rvert))\land(\sum_{k=0}^{\infty}\lvert b_k\rvert\in\mathbb{R})\implies\sum_{j=10}^{\infty}\lvert a_j\rvert\in\mathbb{R})$
+\end{enumerate}
+
+% FILE: abstract_series_cauchy_obstructions
+\subsection{Invalid absolute comparison, scope and first indices}
+The first three false implications admit alternating-harmonic,
+constant, and harmonic counterexamples. A summand of a convergent
+sequence may yield a divergent series. The remaining cases exercise
+missing domain conditions or a threshold independent of the tolerance.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}(\sum_{j=1}^{\infty}a_j\in\mathbb{R}\implies\sum_{j=1}^{\infty}|a_j|\in\mathbb{R})$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}((\forall j\in\mathbb{N}(a_j\le b_j))\land(\sum_{k=1}^{\infty}b_k\in\mathbb{R})\implies\sum_{j=1}^{\infty}a_j\in\mathbb{R})$
+\item $\displaystyle \forall a,b\in\mathbb{R}^{\mathbb{N}}((\forall j\in\mathbb{N}(|a_j|\le |b_j|))\land(\sum_{k=1}^{\infty}b_k\in\mathbb{R})\implies\sum_{j=1}^{\infty}|a_j|\in\mathbb{R})$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}(\operatorname{Cauchy}(a)\implies\sum_{j=1}^{\infty}a_j\in\mathbb{R})$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}(\sum_{j=1}^{\infty}|a_j|\in\mathbb{R}\implies\sum_{k=0}^{\infty}a_k\in\mathbb{R})$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}(\sum_{j=1}^{\infty}\left|\frac{a_j}{j-j}\right|\in\mathbb{R}\implies\sum_{k=1}^{\infty}a_k\in\mathbb{R})$
+\item $\displaystyle \forall a\in\mathbb{R}^{\mathbb{N}}(\sum_{k=1}^{\infty}a_k\in\mathbb{R}\implies\exists N\in\mathbb{N}\ \forall\varepsilon\in\mathbb{R}^{+}\ \forall m,n\in\mathbb{N}(N\le m\land m\le n\implies\left|\sum_{k=m}^{n}a_k\right|<\varepsilon))$
+\end{enumerate}
+
 % FILE: real_analysis_facts
 \subsection{Certified composition of real completeness and compactness}
 These formal predicates denote the definitions in section 5.19a of the

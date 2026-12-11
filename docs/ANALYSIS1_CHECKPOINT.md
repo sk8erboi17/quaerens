@@ -194,3 +194,43 @@ for concrete terms. It leaves open equivalences that need sign
 compatibility of nonproportional forms, the general Cauchy and absolute
 convergence derivations for arbitrary series, and source-bound tail and
 rearrangement proofs. The full joined regression is tracked by integration.
+
+## Explicit Cauchy tails and absolute comparison for arbitrary sequences
+
+This RA08 increment starts from `e5252a3`. Chapter 59h reads
+convergence of a declared real sequence's series and the quantified
+epsilon condition on finite tails. It checks every local binder
+and both tail endpoints. The starting index of an infinite series must
+belong to the sequence's declared natural domain. Eventual comparisons
+retain their written thresholds.
+
+Chapter 250b transfers convergence of partial sums to Cauchy tails and
+back using the finite difference identity and completeness of the reals.
+The finite triangle inequality passes from absolute to ordinary tails.
+An eventual pointwise bound transfers absolute tails using the maximum
+of the comparison threshold and the majorant threshold. The proof
+can chain these steps through multiple majorants, with distinct lower
+limits and explicit Cauchy-tail premises. The existing `real-analysis`
+certificate independently reads the original source and checks each
+dependency.
+
+All 14 public inputs were unsupported at baseline. The new path gives
+seven proofs, three undecided false implications, and four unsupported
+syntax or domain controls. All seven certificates passed standalone
+source-and-result replay. Six focused engine groups and four independent
+checker groups pass in strict native builds. The adversarial checker
+test changes the lower index, predecessor, subject, goal, and the order
+of the two tail endpoints. Two search units and one checker unit leave
+the tested cases inconclusive.
+
+Seeds 914521, 350827 and 876203 verified 144 generated proofs against
+the source, left 144 independent harmonic or alternating-harmonic
+countermodels open, and rejected all 288 mutation certificates.
+The external oracle and standalone ASan and UBSan receipts are in
+`local/work/quaerens-roadmap.7qDSTR/analysis1-evidence/abstract`.
+
+Remaining RA08 work includes the term test for arbitrary series,
+general finite-sum algebra and asymptotic comparison against arbitrary
+majorants. RA09 still needs abstract summation by parts, Dirichlet and
+Abel, and certified remainder bounds. The joined regression belongs to
+the integration snapshot.

@@ -26884,6 +26884,56 @@ static int test_real_analysis_composition(void) {
     return failed;
 }
 
+/* Le code di Cauchy rispettano il legame della tolleranza, i due
+ * estremi inclusi e il dominio originale di ogni successione. */
+static int test_abstract_series_cauchy(void) {
+    engine_init();
+    const char *blocks[]={"abstract_series_cauchy","abstract_series_cauchy_obstructions"};
+    const int totals[]={7,7};
+    int passed=1;
+    for(int group=0;group<2;group++) {
+        char *data=read_domain_file(blocks[group]);
+        const char *at=data,*item,*end;
+        int count=0;
+        while(data && next_item(&at,&item,&end)) {
+            count++;
+            Verdict verdict=prove_item(item,end);
+            int good;
+            if(group)
+                good=(verdict.outcome==UNSUPPORTED || verdict.outcome==NOT_PROVED) && !verdict.certificate;
+            else {
+                Item original;
+                good=verdict.outcome==PROVED && verdict.certificate && verdict.proof && *verdict.proof &&
+                    strstr(verdict.certificate,"certificate real-analysis\n") && !read_item(item,end,&original);
+                if(good) {
+                    CkExpected expected={original.formula,"true"};
+                    const char *cursor=verdict.certificate,*why=NULL;
+                    good=ck_check_request(&cursor,&why,checker_steps(),&expected)==CK_ACCEPTED && !*cursor;
+                }
+            }
+            if(!good) {
+                printf("  abstract series case %d, group %d: ",count,group+1);
+                verdict_print(stdout,&verdict);putchar('\n');
+            }
+            passed=good && passed;
+        }
+        if(!group && data) {
+            at=data;
+            if(next_item(&at,&item,&end)) {
+                unsigned long long budget=qa_search_limit;
+                qa_search_limit=2;
+                Verdict limited=prove_item(item,end);
+                qa_search_limit=budget;
+                passed=check_result(limited.outcome==NOT_PROVED && !limited.certificate && qa_last_stopped,
+                    "an exhausted search does not certify an abstract series") && passed;
+            }
+        }
+        free(data);
+        passed=check_result(count==totals[group],"all abstract series data were visited") && passed;
+    }
+    return check_result(!unjustified_steps,"no abstract series step was rejected") && passed?0:1;
+}
+
 static int test_arbitrary_sequence_limits(void) {
     static const char *const paths[]={
         "tests/limits/arbitrary_sequence_limits.tex",
@@ -231903,6 +231953,65 @@ static int test_real_analysis_certificates(void) {
     free(copy); free(text); return failed;
 }
 
+/* 25.390c. Una maggiorazione assoluta usa la stessa successione del
+ * certificato di Cauchy, con i riferimenti e gli indici originali. */
+static int test_abstract_series_cauchy_certificate(void) {
+    const char *source="\\forall a,b\\colon\\mathbb{N}\\to\\mathbb{R}"
+        "((\\forall j\\in\\mathbb{N}(j\\ge3\\implies |a_j|\\le b_j))\\land"
+        "(\\sum_{k=1}^{\\infty} b_k\\in\\mathbb{R})\\implies\\sum_{j=2}^{\\infty}|a_j|\\in\\mathbb{R})";
+    const char *chain="steps 5\n"
+        "step 0 33 97 98 -1 0 -1 0 0 -1 -1 -1 -1 -1\n"
+        "step 0 31 98 -1 -1 1 -1 0 1 -1 -1 -1 -1 -1\n"
+        "step 25 32 98 -1 -1 -1 -1 0 1 -1 -1 -1 -1 -1\n"
+        "step 28 32 97 -1 -1 -1 -1 1 2 0 -1 -1 -1 -1\n"
+        "step 26 31 97 -1 -1 2 -1 1 3 -1 -1 -1 -1 -1\n"
+        "goals 1 4\nend\n";
+    char text[1024],edited[1024];
+    int written=snprintf(text,sizeof text,"certificate real-analysis\nversion 1\nsource-bytes %zu\n%s\n%s",
+                         strlen(source),source,chain);
+    if(written<0 || (size_t)written>=sizeof text) return 1;
+    const char *at=text,*why=NULL;
+    CkExpected expected={source,"true"},changed={source,"false"};
+    if(ck_check_request(&at,&why,10000000,&expected)!=CK_ACCEPTED || *at) return 1;
+    at=text;
+    if(ck_check_request(&at,&why,10000000,&changed)!=CK_REJECTED) return 1;
+    at=text;
+    if(ck_check_request(&at,&why,1,&expected)!=CK_UNSUPPORTED) return 1;
+
+    static const char *const markers[]={"k=1","|a_j|","step 28 32 97","1 2 0 -1 -1 -1 -1\nstep 26","goals 1 4"};
+    const size_t offsets[]={2,1,11,4,8};
+    const char replacements[]={'0','b','8','1','2'};
+    for(size_t j=0;j<sizeof markers/sizeof *markers;j++) {
+        strcpy(edited,text);
+        char *where=strstr(edited,markers[j]);
+        if(!where) return 1;
+        where[offsets[j]]=replacements[j];
+        at=edited;
+        if(ck_check(&at,&why,10000000)!=CK_REJECTED) return 1;
+    }
+    /* Invertire m<=n lascia solo un controllo sul termine quando
+     * m=n. La serie armonica mostra perché quel controllo non basta. */
+    source="\\forall a\\in\\mathbb{R}^{\\mathbb{N}_0}("
+        "(\\forall t\\in\\mathbb{R}^{+}\\ \\exists N\\in\\mathbb{N}\\ \\forall m,n\\in\\mathbb{N}_0"
+        "(N\\le m\\land m\\le n\\implies\\left|\\sum_{k=m}^{n}a_k\\right|<t))"
+        "\\implies\\sum_{j=0}^{\\infty}a_j\\in\\mathbb{R})";
+    chain="steps 2\nstep 0 32 97 -1 -1 -1 -1 0 0 -1 -1 -1 -1 -1\n"
+        "step 26 31 97 -1 -1 0 -1 0 0 -1 -1 -1 -1 -1\ngoals 1 1\nend\n";
+    written=snprintf(text,sizeof text,"certificate real-analysis\nversion 1\nsource-bytes %zu\n%s\n%s",
+                     strlen(source),source,chain);
+    if(written<0 || (size_t)written>=sizeof text) return 1;
+    at=text;
+    expected.source=source;
+    if(ck_check_request(&at,&why,10000000,&expected)!=CK_ACCEPTED || *at) return 1;
+    char *edge=strstr(text,"m\\le n");
+    if(!edge) return 1;
+    edge[0]='n';
+    edge[5]='m';
+    at=text;
+    if(ck_check(&at,&why,10000000)!=CK_REJECTED) return 1;
+    return 0;
+}
+
 /* 25.390a. Un prodotto di limiti conserva la sorgente LaTeX, entrambe
  * le premesse e il lato. Si controlla anche a motore assente. */
 static int test_function_germ_latex_certificate(void) {
@@ -232084,7 +232193,9 @@ static const Test tests[] = {
     {"compositional_search/test_certified_lemma_reuse", WITH_ENGINE, IN_ENGINE(test_certified_lemma_reuse)},
     {"compositional_search/test_semantic_lemma_composition", WITH_ENGINE, IN_ENGINE(test_semantic_lemma_composition)},
     {"limits/test_real_analysis_composition", WITH_ENGINE, IN_ENGINE(test_real_analysis_composition)},
+    {"limits/test_abstract_series_cauchy", WITH_ENGINE, IN_ENGINE(test_abstract_series_cauchy)},
     {"checker/test_real_analysis_certificates", CHECKER_ONLY, IN_CHECKER(test_real_analysis_certificates)},
+    {"checker/test_abstract_series_cauchy_certificate", CHECKER_ONLY, IN_CHECKER(test_abstract_series_cauchy_certificate)},
     {"checker/test_function_germ_latex_certificate", CHECKER_ONLY, IN_CHECKER(test_function_germ_latex_certificate)},
     {"checker/test_parameter_power_log_certificate", CHECKER_ONLY, IN_CHECKER(test_parameter_power_log_certificate)},
     {"analysis1/test_series_combinatorial_domains", WITH_ENGINE, IN_ENGINE(test_series_combinatorial_domains)},

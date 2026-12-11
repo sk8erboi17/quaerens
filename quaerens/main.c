@@ -1171,6 +1171,7 @@
  *  249. Integrali reciproci e razionali binomiali su [0,1] (249b)
  *   59. Forma comune: prima della scelta del metodo
  *       59h. Fatti tipati di completezza e compattezza reale
+ *       250b. Code di Cauchy per serie di successioni totali (59h).
  *       59a. Token, delimitatori tipati, domini, campo dei quantificatori,
  *            richieste complete e diagnosi sulla posizione originale
  *       59b. Alberi logici posseduti, passi, rilettura e confronti esatti
@@ -39950,20 +39951,22 @@ enum { RA_BOUNDED=1, RA_UPPER, RA_LOWER, RA_INCREASING, RA_DECREASING,
        RA_RIEMANN, RA_DIFFERENTIABLE, RA_INTERMEDIATE, RA_BRACKET,
        RA_ZERO, RA_MEAN_VALUE, RA_EQUAL_ENDS, RA_STATIONARY, RA_POINTWISE,
        RA_DOMINATED, RA_TERMWISE, RA_NONNEGATIVE, RA_INTEGRAL_LIMIT,
-       RA_LESS, RA_LESS_EQUAL };
+       RA_LESS, RA_LESS_EQUAL, RA_SERIES, RA_SERIES_CAUCHY, RA_SERIES_BOUND };
 /* Un fatto riguarda subject; other/third identificano eventuali funzioni
  * limite o maggioranti. low/high sono indici di estremi posseduti dal
  * problema; ends ha il bit 1 per l'estremo sinistro incluso e 2 per il
- * destro. -1 indica un campo assente, mai una variabile implicita. */
+ * destro. Nelle serie low è il primo indice o la soglia eventuale,
+ * e ends indica un termine assoluto (il maggiorante, nel confronto).
+ * -1 indica un campo assente, mai una variabile implicita. */
 typedef struct { int kind,subject,other,third,low,high,ends; } RaFact;
 /* Problema letto: type indicizza il codice della lettera; endpoint e le
  * due liste sono posseduti. L'ordine delle ipotesi e delle conclusioni
  * viene conservato per collegare i certificati alla sorgente. */
 typedef struct {
-    unsigned char type[128];
+    unsigned char type[128],sequence_first[128]; /* Primo indice delle successioni totali: zero o uno. */
     char **endpoint; size_t endpoints,endpoint_room;
     RaFact *hypothesis,*goal; size_t hypotheses,goals,hyp_room,goal_room;
-    NfReader reader; size_t position; int resource;
+    NfReader reader; size_t position; int resource,series;
 } RaProblem;
 /* Vocabolario pubblico, con significato fissato in INSTRUCTION.md 5.19a. */
 static const char *const ra_names[] = { "", "Bounded", "BoundedAbove", "BoundedBelow",
@@ -40005,6 +40008,13 @@ static int ra_space(RaProblem *p,int name) {
     size_t saved=p->position;
     if(ra_word(p,"mathbb")&&ra_char(p,'{')&&ra_char(p,name)&&ra_char(p,'}')) return 1;
     p->position=saved; return 0;
+}
+/* Conserva il primo indice di N o N_0, oppure ritorna -1. */
+static int ra_naturals(RaProblem *p) {
+    if(!ra_space(p,'N')) return -1;
+    if(!ra_char(p,'_')) return 1;
+    int group=ra_char(p,'{');
+    return ra_char(p,'0') && (!group || ra_char(p,'}'))?0:-1;
 }
 /* Riconosce l'uso del vocabolario, senza attribuirgli alcuna verita. */
 static int ra_uses(const char *text) {
@@ -40055,7 +40065,7 @@ static int ra_interval(RaProblem *p,RaFact *f) {
  * nello stesso prefisso; il tipo non viene dedotto dal predicato. */
 static int ra_declaration(RaProblem *p) {
     if(!ra_word(p,"forall")) return 0;
-    int names[128],count=0,type=0,name;
+    int names[128],count=0,type=0,name,first=0;
     do {
         if((name=ra_letter(p))<0||p->type[name]) return -1;
         for(int i=0;i<count;i++) if(names[i]==name) return -1;
@@ -40066,21 +40076,22 @@ static int ra_declaration(RaProblem *p) {
         if(!ra_space(p,'R')) return -1;
         type=RA_REAL;
         if(ra_char(p,'^')) {
-            if(!ra_char(p,'{')||!ra_space(p,'N')) return -1;
-            if(ra_char(p,'_')) { int grouped=ra_char(p,'{'); if(!ra_char(p,'0')|| (grouped&&!ra_char(p,'}'))) return -1; }
-            if(!ra_char(p,'}')) return -1;
+            if(!ra_char(p,'{')||(first=ra_naturals(p))<0||!ra_char(p,'}')) return -1;
             type=RA_SEQUENCE;
         }
     } else if(ra_word(p,"colon")||ra_char(p,':')) {
         if(ra_space(p,'R')) type=RA_FUNCTION;
-        else if(ra_space(p,'N')) {
+        else {
+            if((first=ra_naturals(p))<0) return -1;
             type=RA_SEQUENCE;
-            if(ra_char(p,'_')) { int grouped=ra_char(p,'{'); if(!ra_char(p,'0')||(grouped&&!ra_char(p,'}'))) return -1; }
             if(ra_word(p,"times")) { if(!ra_space(p,'R')) return -1; type=RA_FAMILY; }
-        } else return -1;
+        }
         if(!(ra_word(p,"to")||ra_word(p,"rightarrow"))||!ra_space(p,'R')) return -1;
     } else return -1;
-    for(int i=0;i<count;i++) p->type[names[i]]=(unsigned char)type;
+    for(int i=0;i<count;i++) {
+        p->type[names[i]]=(unsigned char)type;
+        p->sequence_first[names[i]]=(unsigned char)first;
+    }
     return 1;
 }
 /* Controlla l'arita e il tipo del predicato gia letto. */
@@ -40100,10 +40111,161 @@ static int ra_typed(const RaProblem *p,const RaFact *f) {
         return t==RA_FAMILY&&f->other>=0&&f->other<128&&p->type[f->other]==RA_FUNCTION&&f->low>=0;
     return f->kind>=RA_CONTINUOUS&&f->kind<=RA_STATIONARY&&t==RA_FUNCTION&&f->low>=0;
 }
+/* Legge un indice di partenza o una soglia numerica naturale. */
+static int ra_series_start_index(RaProblem *p) {
+    int index=ra_endpoint(p);
+    return index>=0 && p->endpoint[index][0]=='i' && p->endpoint[index][1]=='+'?index:-1;
+}
+
+/* Convalida il dominio del primo termine. La stringa distintiva
+ * di zero è canonica anche quando in sorgente era preceduta da zeri. */
+static int ra_series_domain(const RaProblem *p,int subject,int first) {
+    return subject>=0 && subject<128 && p->type[subject]==RA_SEQUENCE &&
+        first>=0 && (size_t)first<p->endpoints && p->endpoint[first][0]=='i' &&
+        p->endpoint[first][1]=='+' && (!p->sequence_first[subject] || strcmp(p->endpoint[first]+2,"0"));
+}
+
+/* Un indice locale non cattura un nome del prefisso. I due epsilon
+ * LaTeX ammessi hanno codici oltre le lettere latine. */
+static int ra_local_name(RaProblem *p,int tolerance) {
+    if(tolerance && ra_word(p,"epsilon")) return 128;
+    if(tolerance && ra_word(p,"varepsilon")) return 129;
+    int name=ra_letter(p);
+    return name>=0 && !p->type[name]?name:-1;
+}
+
+/* Legge barre semplici oppure delimitatori di apertura espliciti. */
+static int ra_bar_open(RaProblem *p) {
+    if(ra_char(p,'|')) return 1;
+    return p->position<p->reader.count && p->reader.token[p->position].kind==NF_OPEN &&
+        ra_char(p,512+'|')?2:0;
+}
+
+/* Chiude lo stesso tipo di barra che ha aperto il valore assoluto. */
+static int ra_bar_close(RaProblem *p,int style) {
+    return style==1?ra_char(p,'|'):p->position<p->reader.count &&
+        p->reader.token[p->position].kind==NF_CLOSE && ra_char(p,512+'|');
+}
+
+/* Rilegge un termine della successione originale, con il suo indice
+ * legato, eventualmente sotto valore assoluto. */
+static int ra_series_value(RaProblem *p,int index,int *subject,int *absolute) {
+    int style=ra_bar_open(p);
+    int name=ra_letter(p);
+    if(name<0 || p->type[name]!=RA_SEQUENCE || !ra_char(p,'_')) return 0;
+    int group=ra_char(p,'{');
+    if(ra_letter(p)!=index || (group && !ra_char(p,'}')) || (style && !ra_bar_close(p,style))) return 0;
+    *subject=name;
+    *absolute=style!=0;
+    return 1;
+}
+
+/* Legge il legame inferiore della somma dopo aver letto il comando. */
+static int ra_series_index(RaProblem *p) {
+    if(!ra_char(p,'_') || !ra_char(p,'{')) return -1;
+    int index=ra_local_name(p,0);
+    return index>=0 && ra_char(p,'=')?index:-1;
+}
+
+/* Estremo superiore finito legato oppure infinito positivo. */
+static int ra_series_upper(RaProblem *p,int last) {
+    if(!ra_char(p,'}') || !ra_char(p,'^')) return 0;
+    int group=ra_char(p,'{');
+    if(last<0) {
+        (void)ra_char(p,'+');
+        if(!ra_word(p,"infty")) return 0;
+    } else if(ra_letter(p)!=last) return 0;
+    return !group || ra_char(p,'}');
+}
+
+/* L'appartenenza a R afferma la convergenza di una serie ordinaria
+ * dal suo estremo scritto, non di una coda che salta termini. */
+static int ra_series_sum(RaProblem *p,RaFact *f) {
+    int index=ra_series_index(p);
+    f->kind=RA_SERIES;
+    return index>=0 && (f->low=ra_series_start_index(p))>=0 && ra_series_upper(p,-1) &&
+        ra_series_value(p,index,&f->subject,&f->ends) && ra_series_domain(p,f->subject,f->low) &&
+        ra_word(p,"in") && ra_space(p,'R');
+}
+
+/* Conserva l'ordine del confronto: uno significa N<=m, due m<=n.
+ * La congiunzione deve contenere entrambi, anche se sono scambiati. */
+static int ra_tail_edge(RaProblem *p,int threshold,int low,int high) {
+    int a=ra_letter(p),reverse=0;
+    if(!(ra_word(p,"le")||ra_word(p,"leq"))) {
+        if(!(ra_word(p,"ge")||ra_word(p,"geq"))) return 0;
+        reverse=1;
+    }
+    int b=ra_letter(p);
+    if(reverse) {int old=a;a=b;b=old;}
+    if(a==threshold && b==low) return 1;
+    return a==low && b==high?2:0;
+}
+
+/* Proietta la definizione esplicita di Cauchy per le code. I legami
+ * hanno scope distinto e la somma va esattamente da m a n, inclusi. */
+static int ra_series_tail(RaProblem *p,RaFact *f,int epsilon) {
+    if(!ra_char(p,'^')) return 0;
+    int group=ra_char(p,'{');
+    if(!ra_char(p,'+') || (group && !ra_char(p,'}')) || !ra_word(p,"exists")) return 0;
+    int threshold=ra_local_name(p,0);
+    if(threshold<0 || threshold==epsilon || !ra_word(p,"in") || ra_naturals(p)<0 || !ra_word(p,"forall")) return 0;
+    int low=ra_local_name(p,0);
+    if(low<0 || low==threshold || low==epsilon || !ra_char(p,',')) return 0;
+    int high=ra_local_name(p,0);
+    if(high<0 || high==threshold || high==epsilon || high==low || !ra_word(p,"in")) return 0;
+    int domain=ra_naturals(p);
+    if(domain<0 || !ra_char(p,'(')) return 0;
+    int first=ra_tail_edge(p,threshold,low,high);
+    if(!first || !(ra_word(p,"land")||ra_word(p,"wedge")) ||
+        first+ra_tail_edge(p,threshold,low,high)!=3 || !(ra_word(p,"implies")||ra_word(p,"Rightarrow"))) return 0;
+    int outer=ra_bar_open(p);
+    if(!outer || !ra_word(p,"sum")) return 0;
+    int index=ra_series_index(p);
+    if(index<0 || index==epsilon || index==threshold || index==low || index==high || ra_letter(p)!=low ||
+        !ra_series_upper(p,high) || !ra_series_value(p,index,&f->subject,&f->ends) ||
+        domain<p->sequence_first[f->subject] || !ra_bar_close(p,outer) || !ra_char(p,'<') ||
+        ra_local_name(p,1)!=epsilon || !ra_char(p,')')) return 0;
+    f->kind=RA_SERIES_CAUCHY;
+    return 1;
+}
+
+/* Legge un confronto assoluto eventualmente valido. Non si presume
+ * una maggiorazione quando manca il valore assoluto del primo membro. */
+static int ra_series_domination(RaProblem *p,RaFact *f,int index,int domain) {
+    if(!ra_char(p,'(')) return 0;
+    size_t body=p->position;
+    if(ra_letter(p)==index && (ra_word(p,"ge")||ra_word(p,"geq"))) {
+        f->low=ra_series_start_index(p);
+        if(f->low<0 || !(ra_word(p,"implies")||ra_word(p,"Rightarrow"))) return 0;
+    } else p->position=body;
+    int absolute;
+    if(!ra_series_value(p,index,&f->subject,&absolute) || !absolute || !(ra_word(p,"le")||ra_word(p,"leq")) ||
+        !ra_series_value(p,index,&f->other,&f->ends) || !ra_char(p,')')) return 0;
+    /* Un n=0 eventualmente escluso dalla soglia non valuta a_0. */
+    if(f->low>=0 && strcmp(p->endpoint[f->low]+2,"0")) domain=1;
+    if(domain<p->sequence_first[f->subject] || domain<p->sequence_first[f->other]) return 0;
+    f->kind=RA_SERIES_BOUND;
+    return 1;
+}
+
+/* Distingue la tolleranza reale dei tre quantificatori dagli indici
+ * naturali del confronto puntuale. */
+static int ra_quantified_series(RaProblem *p,RaFact *f) {
+    int bound=ra_local_name(p,1);
+    if(bound<0 || !ra_word(p,"in")) return 0;
+    if(ra_space(p,'R')) return ra_series_tail(p,f,bound);
+    if(bound>=128) return 0;
+    int domain=ra_naturals(p);
+    return domain>=0 && ra_series_domination(p,f,bound,domain);
+}
+
 /* Legge un atomo formale; la congiunzione e l'implicazione sono gestite
  * dal livello superiore, quindi nessuna ipotesi puo essere saltata. */
 static int ra_atom(RaProblem *p,RaFact *f) {
     *f=(RaFact){.subject=-1,.other=-1,.third=-1,.low=-1,.high=-1};
+    if(ra_word(p,"sum")) {p->series=1;return ra_series_sum(p,f);}
+    if(ra_word(p,"forall")) {p->series=1;return ra_quantified_series(p,f);}
     if(ra_word(p,"operatorname")) {
         if(!ra_char(p,'{')) return 0;
         char name[64]; size_t used=0; int c;
@@ -40142,13 +40304,13 @@ static int ra_conjunction(RaProblem *p,RaFact **list,size_t *count,size_t *room)
 }
 /* Legge un prefisso universale e H=>G, oppure G. Ritorna 1 soltanto
  * dopo aver consumato l'intera sorgente. Il chiamante possiede p. */
-static int ra_read(const char *source,RaProblem *p) {
+static int ra_read(const char *source,RaProblem *p,int require_sequence) {
     memset(p,0,sizeof *p);
     p->reader.text=source; p->reader.length=strlen(source);
     if(!nf_lex(&p->reader)) { p->resource=work_allocation_failed; return 0; }
     int declared=0,n;
     while((n=ra_declaration(p))>0) declared++;
-    if(n<0||!declared) return 0;
+    if(n<0 || !declared || (require_sequence && !memchr(p->type,RA_SEQUENCE,sizeof p->type))) return 0;
     int grouped=ra_char(p,'(');
     if(!ra_conjunction(p,&p->hypothesis,&p->hypotheses,&p->hyp_room)) return 0;
     if(ra_word(p,"implies")||ra_word(p,"Rightarrow")) {
@@ -40157,7 +40319,7 @@ static int ra_read(const char *source,RaProblem *p) {
         p->goal=p->hypothesis; p->goals=p->hypotheses; p->goal_room=p->hyp_room;
         p->hypothesis=NULL; p->hypotheses=p->hyp_room=0;
     }
-    return (!grouped||ra_char(p,')'))&&p->position==p->reader.count&&p->goals;
+    return (!p->series || grouped) && (!grouped||ra_char(p,')')) && p->position==p->reader.count && p->goals;
 }
 
 /* =============================================================================
@@ -238103,6 +238265,67 @@ static int ra_interval_order(const RaProblem *p,RaSearch *s,RaFact f,int strict)
     if(index<0&&!strict) { order.kind=RA_LESS_EQUAL; index=ra_find(s,order); }
     return index<0?-2:index;
 }
+/* 250b. CODE DI SERIE DI SUCCESSIONI TOTALI
+ *
+ * Per S(n)=sum_{j=b}^n a_j e n>=m>=b, S(n)-S(m) è la somma da
+ * m+1 a n (vuota se m=n). Un limite finito dà una soglia comune
+ * per due errori minori di epsilon/2; la stessa soglia, aumentata
+ * fino al prefisso e di un indice, controlla tutte le code.
+ * Nel verso inverso le code rendono S di Cauchy, quindi R fornisce
+ * il limite. Un prefisso finito e definito non cambia l'esistenza
+ * del limite. Il risultato vale anche per il termine |a_j|.
+ *
+ * La disuguaglianza triangolare finita trasferisce le code di
+ * |a_j| alle code di a_j. Se |a_j|<=b_j (o <=|b_j|) da T in poi,
+ * ogni sua somma di termini non negativi sta sotto la somma del
+ * maggiorante, usando la stessa soglia aumentata fino a T. */
+static void ra_close_series(const RaProblem *p,RaSearch *s,int at,RaFact f) {
+    if(f.kind==RA_SERIES) {
+        RaFact tail=f;
+        tail.kind=RA_SERIES_CAUCHY;
+        tail.low=-1;
+        ra_add(s,tail,25,at,-1,-1,-1,-1,-1);
+        return;
+    }
+    if(f.kind!=RA_SERIES_CAUCHY) return;
+    if(f.ends) {
+        RaFact tail=f;
+        tail.ends=0;
+        ra_add(s,tail,27,at,-1,-1,-1,-1,-1);
+    }
+    /* Si ricostruiscono solo le serie richieste: la soglia è trasferibile
+     * a ogni prefisso definito, e non si enumerano gli indici iniziali. */
+    for(size_t j=0;j<p->goals && !s->stopped;j++) {
+        if(!qa_work(1)) {s->stopped=1;break;}
+        RaFact goal=p->goal[j];
+        if(goal.kind==RA_SERIES && goal.subject==f.subject && goal.ends==f.ends)
+            ra_add(s,goal,26,at,-1,-1,-1,-1,-1);
+    }
+    for(size_t j=0;j<s->count && !s->stopped;j++) {
+        if(!qa_work(1)) {s->stopped=1;break;}
+        RaFact bound=s->step[j].fact;
+        if(bound.kind==RA_SERIES_BOUND && bound.other==f.subject && bound.ends==f.ends) {
+            RaFact tail=f;
+            tail.subject=bound.subject;
+            tail.ends=1;
+            ra_add(s,tail,28,at,(int)j,-1,-1,-1,-1);
+        }
+    }
+}
+
+/* Stampa il significato del passo locale, con la soglia e il maggiorante
+ * dedotti dai riferimenti, senza nuovo ragionamento dopo la verifica. */
+static void ra_explain_series_step(const RaStep *step) {
+    if(step->rule==25)
+        proof_add("A convergent sequence of partial sums has tails smaller than $\\varepsilon$. Use the convergence threshold for $\\varepsilon/2$ on both partial sums and increase it so the preceding index is included. ");
+    else if(step->rule==26)
+        proof_add("Each difference of two partial sums is a finite tail. The tail bound makes the sequence of partial sums Cauchy, so real completeness gives a finite limit from the written starting index. ");
+    else if(step->rule==27)
+        proof_add("The finite triangle inequality bounds the absolute value of each ordinary tail by the sum of the absolute terms on the same interval. ");
+    else if(step->rule==28)
+        proof_add("Increase the threshold to include the pointwise comparison. The sum of the absolute terms on each finite tail is at most the matching sum of the majorant. ");
+}
+
 /* Saturazione in ordine di nascita. Ogni regola enumera solo i fatti gia
  * presenti; i nuovi vengono visitati nel medesimo ciclo. La finitezza
  * deriva dal vocabolario e dagli argomenti dell'ingresso, non da un cap. */
@@ -238116,6 +238339,7 @@ static void ra_close(const RaProblem *p,RaSearch *s) {
             if(!qa_work(1)) { s->stopped=1; break; }
             RaFact f=s->step[i].fact; int t=f.subject>=0?p->type[f.subject]:0,j,k,m,n,order;
             if(t==RA_SEQUENCE) {
+                if(f.kind>=RA_SERIES) ra_close_series(p,s,(int)i,f);
                 if(f.kind==RA_CONVERGENT) {
                     ra_add(s,ra_with_kind(f,RA_CAUCHY),1,(int)i,-1,-1,-1,-1,-1);
                     ra_add(s,ra_with_kind(f,RA_BOUNDED),3,(int)i,-1,-1,-1,-1,-1);
@@ -238176,9 +238400,11 @@ static void ra_close(const RaProblem *p,RaSearch *s) {
 /* Produce un certificato legato alla sorgente. Il testo contiene soltanto
  * passi gia costruiti; la verifica indipendente decide se consegnarlo. */
 static int prove_real_analysis(const char *source,Verdict *v) {
-    if(!ra_uses(source)) return 0;
+    int named=ra_uses(source);
+    if(!named && (!strstr(source,"\\sum") || !strstr(source,"\\forall"))) return 0;
     RaProblem p; RaSearch s={0};
-    if(!ra_read(source,&p)) {
+    if(!ra_read(source,&p,!named)) {
+        if(!named) {ra_problem_free(&p);return 0;}
         *v=(Verdict){.outcome=p.resource?NOT_PROVED:UNSUPPORTED,.reason=p.resource?"real-analysis reading exhausted its work or memory":"outside the typed real-analysis fact grammar (section 5.19a)"};
         ra_problem_free(&p); return 1;
     }
@@ -238204,14 +238430,20 @@ static int prove_real_analysis(const char *source,Verdict *v) {
         CkAnswer result=certificate_broken?CK_UNSUPPORTED:ck_check(&at,&why,checker_steps());
         if(result==CK_ACCEPTED&&!*at) {
             proof_reset(); proof_growable=1;
-            proof_add("The explicitly declared objects range over the real numbers. Each step retains its hypotheses and interval. The independently checked proof uses %zu facts.\\begin{enumerate}\n",s.count);
+            proof_add("Each object has the written domain. The independently checked proof uses %zu facts.\\begin{enumerate}\n",s.count);
             for(size_t i=0;i<s.count;i++) if(s.step[i].rule) {
-                proof_add("\\item Rule %d derives \\texttt{%s} from facts",s.step[i].rule,ra_names[s.step[i].fact.kind]);
+                int kind=s.step[i].fact.kind;
+                const char *name=kind==RA_SERIES?"Series convergence":kind==RA_SERIES_CAUCHY?"Cauchy tails":ra_names[kind];
+                proof_add("\\item Rule %d derives \\texttt{%s} from facts",s.step[i].rule,name);
                 for(int j=0;j<6;j++) if(s.step[i].premise[j]>=0) proof_add(" %d",s.step[i].premise[j]+1);
-                proof_add(".\n");
+                proof_add(". ");
+                if(s.step[i].rule>=25) ra_explain_series_step(&s.step[i]);
+                proof_add("\n");
             }
             proof_add("\\end{enumerate} The certificate re-reads the original statement, including all declared domains.\n");
-            *v=(Verdict){.outcome=PROVED,.method="by certified real completeness and compactness composition",.proof=proof_text,.certificate=certificate_text};
+            *v=(Verdict){.outcome=PROVED,
+                .method=p.series?"by certified Cauchy tail bounds":"by certified real completeness and compactness composition",
+                .proof=proof_text,.certificate=certificate_text};
         } else {
             if(result==CK_REJECTED) unjustified_steps++;
             v->reason=result==CK_REJECTED?"the independent checker rejected the real-analysis derivation":"the real-analysis derivation could not be independently checked";

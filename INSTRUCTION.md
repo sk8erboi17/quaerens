@@ -6662,6 +6662,55 @@ Proof storage and saturation grow with the input and are charged to the
 shared search work budget; a stopped derivation yields no conclusion.
 
 
+**Convergence and finite tails of arbitrary real series (chapter 250b).**
+Declare the real sequences on \(\mathbb N\) or \(\mathbb N_0\) using the
+same prefix. Enclose the entire body of the theorem in parentheses.
+Write convergence as \(\sum_{j=b}^{\infty}a_j\in\mathbb R\) and absolute
+convergence as \(\sum_{j=b}^{\infty}|a_j|\in\mathbb R\). The signed or
+absolute term is read with the same bound index \(j\). The literal
+natural number \(b\) must belong to the sequence's declared domain.
+
+The Cauchy condition can also be written explicitly. This example
+transfers it to the partial sums from index zero.
+
+```latex
+\forall a\in\mathbb{R}^{\mathbb{N}_0}(
+(\forall\varepsilon\in\mathbb{R}^{+}\ \exists N\in\mathbb{N}\
+ \forall m,n\in\mathbb{N}_0(N\le m\land m\le n\implies
+ \left|\sum_{k=m}^{n}a_k\right|<\varepsilon))
+ \implies\sum_{j=0}^{\infty}a_j\in\mathbb{R})
+```
+
+The two comparison guards may be written in either order. The
+universal indices \(m,n\) range over a declared natural set in the
+sequence's domain. The finite sum uses inclusive endpoints \(m,n\).
+The tolerance precedes the threshold, which precedes both endpoints.
+The reader also accepts an absolute summand, with the corresponding
+inner bars in the finite sum.
+
+A pointwise hypothesis is \(\forall j\in\mathbb N\
+(|a_j|\le b_j)\) or \(\forall j\in\mathbb N\ (|a_j|\le |b_j|)\).
+An explicit guard \(j\ge B\implies\) may introduce a literal natural
+starting threshold. The proof takes the maximum of this threshold and
+the Cauchy threshold of the majorant. The comparison supplies the
+nonnegativity needed for the finite majorant sum. The following
+theorem also derives ordinary convergence through the finite
+triangle inequality.
+
+```latex
+\forall a,b\in\mathbb{R}^{\mathbb{N}}(
+(\forall j\in\mathbb{N}(j\ge3\implies |a_j|\le|b_j|))
+\land(\sum_{k=1}^{\infty}|b_k|\in\mathbb{R})
+\implies\sum_{j=2}^{\infty}a_j\in\mathbb{R})
+```
+
+The `real-analysis` certificate checks separate steps for passage
+between convergence and Cauchy tails, absolute and ordinary tails,
+and bounded comparison. For partial sums \(S_n\), \(S_n-S_m\) is
+the tail from \(m+1\) through \(n\). This identity and completeness
+of \(\mathbb R\) justify the Cauchy criterion. The checker reads the
+original LaTeX with the sequence domains, prefix and tail scopes.
+
 ### 5.20 Arbitrary real functions, limits and derivatives (epsilon-delta)
 
 Declare an arbitrary real function by `\forall f \colon \mathbb{R} \to \mathbb{R}`,

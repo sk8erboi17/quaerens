@@ -104178,6 +104178,10 @@ done:
  * uguali. 22 usa i due estremi raggiunti. 23--24 usano convergenza dominata
  * o monotona di Lebesgue su [a,b]; tutte le funzioni coinvolte e il limite
  * sono Riemann-integrabili, quindi gli integrali coincidono e sono finiti.
+ * 25--28 verificano le code esplicite delle serie da successioni totali:
+ * completezza delle somme parziali, disuguaglianza triangolare finita
+ * e confronto finito con una soglia comune. Gli indici originari di
+ * ogni serie appartengono al dominio naturale dichiarato.
  * Queste sono regole di inferenza su famiglie arbitrarie, non risultati
  * di singoli esercizi. Q non puo sostituire R nelle dichiarazioni.
  *
@@ -104190,10 +104194,10 @@ typedef struct { int v[7]; } CkRaFact;
 /* Stato del lettore indipendente: il cursore visita i caratteri LaTeX,
  * senza il lessico del motore. Stringhe e vettori sono posseduti. */
 typedef struct {
-    const char *cursor; unsigned char symbol[128];
+    const char *cursor; unsigned char symbol[128],sequence_first[128];
     char **end; size_t ends,end_room;
     CkRaFact *hyp,*goal; size_t nh,ng,hroom,groom;
-    unsigned long long work; int limited;
+    unsigned long long work; int limited,series;
 } CkRaProblem;
 /* Vocabolario della versione 1; nessun nome sconosciuto viene assunto. */
 static const char *const ck_ra_names[]={"","Bounded","BoundedAbove","BoundedBelow",
@@ -104261,6 +104265,13 @@ static int ck_ra_domain(CkRaProblem *p,char c) {
     if(ck_ra_take(p,"\\mathbb")&&ck_ra_take(p,"{")&&ck_ra_take(p,name)&&ck_ra_take(p,"}")) return 1;
     p->cursor=saved; return 0;
 }
+/* Distingue N da N_0, conservando il primo indice. */
+static int ck_ra_naturals(CkRaProblem *p) {
+    if(!ck_ra_domain(p,'N')) return -1;
+    if(!ck_ra_take(p,"_")) return 1;
+    int group=ck_ra_take(p,"{");
+    return ck_ra_take(p,"0") && (!group || ck_ra_take(p,"}"))?0:-1;
+}
 /* Estremo simbolico o intero arbitrariamente lungo, normalizzato solo
  * togliendo zeri iniziali e il segno di zero. */
 static int ck_ra_end(CkRaProblem *p) {
@@ -104300,7 +104311,7 @@ static int ck_ra_interval(CkRaProblem *p,CkRaFact *f) {
  * 4 famiglia di funzioni, 5 insieme reale. N e N_0 sono ammessi. */
 static int ck_ra_declare(CkRaProblem *p) {
     if(!ck_ra_take(p,"\\forall")) return 0;
-    int list[128],n=0,c,type=0;
+    int list[128],n=0,c,type=0,first=0;
     do {
         if((c=ck_ra_name(p))<0||p->symbol[c]) return -1;
         for(int i=0;i<n;i++) if(list[i]==c) return -1;
@@ -104311,28 +104322,192 @@ static int ck_ra_declare(CkRaProblem *p) {
         if(!ck_ra_domain(p,'R')) return -1;
         type=1;
         if(ck_ra_take(p,"^")) {
-            if(!ck_ra_take(p,"{")||!ck_ra_domain(p,'N')) return -1;
-            if(ck_ra_take(p,"_")) { int group=ck_ra_take(p,"{"); if(!ck_ra_take(p,"0")||(group&&!ck_ra_take(p,"}"))) return -1; }
-            if(!ck_ra_take(p,"}")) return -1;
+            if(!ck_ra_take(p,"{")||(first=ck_ra_naturals(p))<0||!ck_ra_take(p,"}")) return -1;
             type=2;
         }
     } else if(ck_ra_take(p,"\\colon")||ck_ra_take(p,":")) {
         if(ck_ra_domain(p,'R')) type=3;
-        else if(ck_ra_domain(p,'N')) {
+        else {
+            if((first=ck_ra_naturals(p))<0) return -1;
             type=2;
-            if(ck_ra_take(p,"_")) { int group=ck_ra_take(p,"{"); if(!ck_ra_take(p,"0")||(group&&!ck_ra_take(p,"}"))) return -1; }
             if(ck_ra_take(p,"\\times")) { if(!ck_ra_domain(p,'R')) return -1; type=4; }
-        } else return -1;
+        }
         if(!(ck_ra_take(p,"\\to")||ck_ra_take(p,"\\rightarrow"))||!ck_ra_domain(p,'R')) return -1;
     } else return -1;
-    for(int i=0;i<n;i++) p->symbol[list[i]]=(unsigned char)type;
+    for(int i=0;i<n;i++) {
+        p->symbol[list[i]]=(unsigned char)type;
+        p->sequence_first[list[i]]=(unsigned char)first;
+    }
     return 1;
 }
+/* La chiave del primo indice deve essere un intero naturale. */
+static int ck_ra_natural_end(CkRaProblem *p) {
+    int index=ck_ra_end(p);
+    if(index<0 || p->end[index][0]!='i' || p->end[index][1]!='+') return -1;
+    return index;
+}
+
+/* Verifica che il primo termine appartenga al dominio della successione
+ * e che l'indice scritto resti un intero del protocollo della sorgente. */
+static int ck_ra_series_first(const CkRaProblem *p,int seq,int first) {
+    if(seq<0 || seq>=128 || p->symbol[seq]!=2 || first<0 || (size_t)first>=p->ends) return 0;
+    const char *key=p->end[first];
+    return key[0]=='i' && key[1]=='+' && (!p->sequence_first[seq] || strcmp(key+2,"0"));
+}
+
+/* Una lettera locale non introduce nuovamente un legame del prefisso. */
+static int ck_ra_local(CkRaProblem *p) {
+    int c=ck_ra_name(p);
+    return c>=0 && !p->symbol[c]?c:-1;
+}
+
+/* I nomi delle tolleranze greche sono distinti da quelli latini. */
+static int ck_ra_epsilon(CkRaProblem *p) {
+    if(ck_ra_take(p,"\\varepsilon")) return 129;
+    if(ck_ra_take(p,"\\epsilon")) return 128;
+    return ck_ra_local(p);
+}
+
+/* Legge l'apertura del valore assoluto. */
+static int ck_ra_bar(CkRaProblem *p) {
+    if(ck_ra_take(p,"\\lvert")) return 2;
+    return ck_ra_take(p,"|");
+}
+
+/* Abbina al delimitatore letto la sua chiusura. */
+static int ck_ra_end_bar(CkRaProblem *p,int style) {
+    return ck_ra_take(p,style==2?"\\rvert":"|");
+}
+
+/* Valida un termine a_j, con o senza modulo, contro il legame j.
+ * Il dominio della successione sarà verificato sul primo indice utile. */
+static int ck_ra_series_term(CkRaProblem *p,int j,int *name,int *absolute) {
+    int bar=ck_ra_bar(p);
+    int seq=ck_ra_name(p);
+    if(seq<0 || p->symbol[seq]!=2 || !ck_ra_take(p,"_")) return 0;
+    int braces=ck_ra_take(p,"{");
+    if(ck_ra_name(p)!=j || (braces && !ck_ra_take(p,"}")) || (bar && !ck_ra_end_bar(p,bar))) return 0;
+    *name=seq;
+    *absolute=bar!=0;
+    return 1;
+}
+
+/* Estrae la lettera sommata e il suo primo estremo. */
+static int ck_ra_series_index(CkRaProblem *p) {
+    if(!ck_ra_take(p,"_") || !ck_ra_take(p,"{")) return -1;
+    int j=ck_ra_local(p);
+    return j>=0 && ck_ra_take(p,"=")?j:-1;
+}
+
+/* Rilegge l'estremo superiore e il suo legame, se è finito. */
+static int ck_ra_series_upper(CkRaProblem *p,int n) {
+    if(!ck_ra_take(p,"}") || !ck_ra_take(p,"^")) return 0;
+    int braces=ck_ra_take(p,"{");
+    if(n>=0) {
+        if(ck_ra_name(p)!=n) return 0;
+    } else {
+        (void)ck_ra_take(p,"+");
+        if(!ck_ra_take(p,"\\infty")) return 0;
+    }
+    return !braces || ck_ra_take(p,"}");
+}
+
+/* Legge una serie con primo indice esplicito, non una serie dopo
+ * cancellazione o un'enumerazione di campioni della coda. */
+static int ck_ra_series_sum(CkRaProblem *p,CkRaFact *f) {
+    int j=ck_ra_series_index(p);
+    f->v[0]=31;
+    if(j<0 || (f->v[4]=ck_ra_natural_end(p))<0 || !ck_ra_series_upper(p,-1) ||
+        !ck_ra_series_term(p,j,&f->v[1],&f->v[6]) || !ck_ra_series_first(p,f->v[1],f->v[4])) return 0;
+    return ck_ra_take(p,"\\in") && ck_ra_domain(p,'R');
+}
+
+/* Riconosce un arco ordinato dell'ipotesi sui due estremi della
+ * coda. Il risultato 1 indica soglia<=m e 2 indica m<=n. */
+static int ck_ra_tail_edge(CkRaProblem *p,int threshold,int m,int n) {
+    int a=ck_ra_name(p),b,direction;
+    if(ck_ra_take(p,"\\le") || ck_ra_take(p,"\\leq")) direction=1;
+    else if(ck_ra_take(p,"\\ge") || ck_ra_take(p,"\\geq")) direction=-1;
+    else return 0;
+    b=ck_ra_name(p);
+    int start=direction>0?a:b,end=direction>0?b:a;
+    if(start==threshold && end==m) return 1;
+    if(start==m && end==n) return 2;
+    return 0;
+}
+
+/* Controlla tutti i quantificatori della condizione di Cauchy: la
+ * soglia segue epsilon e precede i due estremi universali. */
+static int ck_ra_series_tail(CkRaProblem *p,CkRaFact *f,int epsilon) {
+    if(!ck_ra_take(p,"^")) return 0;
+    int braces=ck_ra_take(p,"{");
+    if(!ck_ra_take(p,"+") || (braces && !ck_ra_take(p,"}")) || !ck_ra_take(p,"\\exists")) return 0;
+    int threshold=ck_ra_local(p);
+    if(threshold<0 || threshold==epsilon || !ck_ra_take(p,"\\in") || ck_ra_naturals(p)<0 ||
+        !ck_ra_take(p,"\\forall")) return 0;
+    int m=ck_ra_local(p);
+    if(m<0 || m==threshold || m==epsilon || !ck_ra_take(p,",")) return 0;
+    int n=ck_ra_local(p);
+    if(n<0 || n==m || n==threshold || n==epsilon || !ck_ra_take(p,"\\in")) return 0;
+    int domain=ck_ra_naturals(p);
+    if(domain<0 || !ck_ra_take(p,"(")) return 0;
+
+    int first=ck_ra_tail_edge(p,threshold,m,n);
+    if(!first || !(ck_ra_take(p,"\\land")||ck_ra_take(p,"\\wedge")) ||
+        ck_ra_tail_edge(p,threshold,m,n)!=(3^first) ||
+        !(ck_ra_take(p,"\\implies")||ck_ra_take(p,"\\Rightarrow"))) return 0;
+    int outer=ck_ra_bar(p);
+    if(!outer || !ck_ra_take(p,"\\sum")) return 0;
+    int j=ck_ra_series_index(p);
+    if(j<0 || j==m || j==n || j==threshold || j==epsilon || ck_ra_name(p)!=m || !ck_ra_series_upper(p,n) ||
+        !ck_ra_series_term(p,j,&f->v[1],&f->v[6]) || domain<p->sequence_first[f->v[1]] ||
+        !ck_ra_end_bar(p,outer) || !ck_ra_take(p,"<") || ck_ra_epsilon(p)!=epsilon || !ck_ra_take(p,")")) return 0;
+    f->v[0]=32;
+    return 1;
+}
+
+/* Verifica la direzione e l'estremo della maggiorazione, e che
+ * nessun valore letto esca dal dominio della successione. */
+static int ck_ra_series_bound(CkRaProblem *p,CkRaFact *f,int j,int lower) {
+    if(!ck_ra_take(p,"(")) return 0;
+    const char *body=p->cursor;
+    if(ck_ra_name(p)==j && (ck_ra_take(p,"\\ge")||ck_ra_take(p,"\\geq"))) {
+        int first=ck_ra_natural_end(p);
+        if(first<0 || !(ck_ra_take(p,"\\implies")||ck_ra_take(p,"\\Rightarrow"))) return 0;
+        f->v[4]=first;
+        if(strcmp(p->end[first]+2,"0")) lower=1;
+    } else p->cursor=body;
+    int absolute;
+    if(!ck_ra_series_term(p,j,&f->v[1],&absolute) || !absolute || !(ck_ra_take(p,"\\le")||ck_ra_take(p,"\\leq")) ||
+        !ck_ra_series_term(p,j,&f->v[2],&f->v[6]) || !ck_ra_take(p,")")) return 0;
+    f->v[0]=33;
+    return lower>=p->sequence_first[f->v[1]] && lower>=p->sequence_first[f->v[2]];
+}
+
+/* Il dominio reale introduce epsilon, quello naturale introduce
+ * la lettera del confronto puntuale. */
+static int ck_ra_quantified_series(CkRaProblem *p,CkRaFact *f) {
+    int name=ck_ra_epsilon(p);
+    if(name<0 || !ck_ra_take(p,"\\in")) return 0;
+    if(ck_ra_domain(p,'R')) return ck_ra_series_tail(p,f,name);
+    if(name>=128) return 0;
+    int lower=ck_ra_naturals(p);
+    return lower>=0 && ck_ra_series_bound(p,f,name,lower);
+}
+
 /* Contratti del vocabolario: l'arita non dipende da cio che una prova
  * vorrebbe derivare. I campi non usati devono restare assenti. */
 static int ck_ra_type(const CkRaProblem *p,const CkRaFact *f) {
     int k=f->v[0],x=f->v[1],t=x>=0&&x<128?p->symbol[x]:0,interval=f->v[4]>=0;
     if(f->v[3]!=-1||f->v[6]<0||f->v[6]>3) return 0;
+    if(k>=31 && k<=33) {
+        if(t!=2 || f->v[5]!=-1 || f->v[6]>1) return 0;
+        if(k==31) return f->v[2]==-1 && ck_ra_series_first(p,x,f->v[4]);
+        if(k==32) return f->v[2]==-1 && f->v[4]==-1;
+        if(f->v[2]<0 || f->v[2]>=128 || p->symbol[f->v[2]]!=2) return 0;
+        return f->v[4]==-1 || (interval && (size_t)f->v[4]<p->ends &&
+               p->end[f->v[4]][0]=='i' && p->end[f->v[4]][1]=='+');
+    }
     if((k==16||k==18||k==19||k==21||k==22||k==23||k==26||k==28)&&f->v[6]!=3) return 0;
     if(k==17&&f->v[6]!=0) return 0;
     if(interval&&((size_t)f->v[4]>=p->ends||f->v[5]<0||(size_t)f->v[5]>=p->ends)) return 0;
@@ -104351,6 +104526,8 @@ static int ck_ra_type(const CkRaProblem *p,const CkRaFact *f) {
 /* Legge un predicato o un confronto fra estremi, senza teoremi. */
 static int ck_ra_atom(CkRaProblem *p,CkRaFact *f) {
     *f=(CkRaFact){{0,-1,-1,-1,-1,-1,0}};
+    if(ck_ra_take(p,"\\sum")) {p->series=1;return ck_ra_series_sum(p,f);}
+    if(ck_ra_take(p,"\\forall")) {p->series=1;return ck_ra_quantified_series(p,f);}
     if(ck_ra_take(p,"\\operatorname")) {
         if(!ck_ra_take(p,"{")) return 0;
         char word[64]; size_t n=0; int c;
@@ -104400,7 +104577,7 @@ static int ck_ra_read(CkRaProblem *p,const char *source) {
     if(ck_ra_take(p,"\\implies")||ck_ra_take(p,"\\Rightarrow")) {
         if(!ck_ra_conjunction(p,&p->goal,&p->ng,&p->groom)) return 0;
     } else { p->goal=p->hyp; p->ng=p->nh; p->groom=p->hroom; p->hyp=NULL; p->nh=p->hroom=0; }
-    if(grouped&&!ck_ra_take(p,")")) return 0;
+    if((p->series && !grouped) || (grouped && !ck_ra_take(p,")"))) return 0;
     ck_ra_skip(p); return !*p->cursor&&p->ng&&!p->limited;
 }
 /* Uguaglianza strutturale indipendente dalla disposizione della struct. */
@@ -104434,6 +104611,29 @@ static int ck_ra_interval_proved(const CkRaProblem *p,const CkRaFact *steps,CkRa
     if(ck_ra_equal(steps[order],v)) return 1;
     v.v[0]=30; return !strict&&ck_ra_equal(steps[order],v);
 }
+/* 250b. Controllo delle regole delle code. S_n-S_m è la somma
+ * da m+1 a n: convergenza implica Cauchy usando due errori
+ * epsilon/2; il verso inverso usa la completezza di R. Un
+ * prefisso finito e definito non cambia l'esistenza del limite.
+ * La disuguaglianza triangolare trasferisce una coda assoluta.
+ * Se |a_j|<=b_j o <=|b_j| da T, si usa il massimo tra T e la
+ * soglia di Cauchy del maggiorante. Ogni somma finita conserva
+ * la disuguaglianza e dà il limite per il termine assoluto. */
+static int ck_ra_series_step(const CkRaFact *steps,int rule,CkRaFact f,const int a[6]) {
+    const CkRaFact previous=steps[a[0]];
+    int required=rule==28?2:1;
+    for(int j=required;j<6;j++) if(a[j]!=-1) return 0;
+    if(rule==25 || rule==26) {
+        if(f.v[1]!=previous.v[1] || f.v[6]!=previous.v[6]) return 0;
+        return rule==25 ? f.v[0]==32 && previous.v[0]==31 : f.v[0]==31 && previous.v[0]==32;
+    }
+    if(f.v[0]!=32 || previous.v[0]!=32) return 0;
+    if(rule==27) return f.v[1]==previous.v[1] && !f.v[6] && previous.v[6]==1;
+    if(a[1]<0 || f.v[6]!=1) return 0;
+    CkRaFact bound=steps[a[1]];
+    return bound.v[0]==33 && bound.v[1]==f.v[1] && bound.v[2]==previous.v[1] && bound.v[6]==previous.v[6];
+}
+
 /* Controlla una riga di prova. I riferimenti sono gia stati verificati
  * come predecessori; non si cerca una premessa che il produttore omette. */
 static int ck_ra_step(const CkRaProblem *p,const CkRaFact *steps,size_t count,int rule,CkRaFact f,const int a[6]) {
@@ -104445,6 +104645,7 @@ static int ck_ra_step(const CkRaProblem *p,const CkRaFact *steps,size_t count,in
     }
     for(int i=0;i<6;i++) if(a[i]<-1||(a[i]>=0&&(size_t)a[i]>=count)) return 0;
     if(a[0]<0) return 0;
+    if(rule>=25 && rule<=28) return ck_ra_series_step(steps,rule,f,a);
     int k=f.v[0],t=f.v[1]>=0?p->symbol[f.v[1]]:0;
     int premise=0,required=1,interval=0,strict=0;
     switch(rule) {
