@@ -42521,9 +42521,9 @@ static int test_tensor_symmetries_and_scopes(void) {
  * dal fatto che il conto polinomiale del certificato riesca ugualmente. */
 static int test_tensor_source_binding(void) {
     engine_init();
-    int passed = index_check_certified("tests/tensor_calculus/tensor_source_identities.tex", 1, 7);
-    passed = index_check_certified("tests/tensor_calculus/false_tensor_source_identities.tex", 0, 3) && passed;
-    passed = check_all_unsupported("tests/tensor_calculus/invalid_tensor_source_identities.tex", 9) && passed;
+    int passed = index_check_certified("tests/tensor_calculus/tensor_source_identities.tex", 1, 15);
+    passed = index_check_certified("tests/tensor_calculus/false_tensor_source_identities.tex", 0, 7) && passed;
+    passed = check_all_unsupported("tests/tensor_calculus/invalid_tensor_source_identities.tex", 15) && passed;
     static const struct { const char *source, *statement, *extra; int dimension; CkAnswer expected; } cases[] = {
         {"\\operatorname{TensorIdentity}_{2}(\\delta_{ii}=2)", "(= (delta i i) 2)", "", 2, CK_ACCEPTED},
         {"\\operatorname{TensorIdentity}_{2}(\\delta_{ii}=3)", "(= (delta i i) 2)", "", 2, CK_REJECTED},
@@ -63021,6 +63021,60 @@ static void index_certificates_check(int passed, const char *message) {
     printf("  FAILED: %s\n", message);
 }
 
+/* Rilegge potenze scritte indipendentemente dal produttore. Le mutazioni
+ * preservano la sintassi dell'involucro per esercitare il legame con la
+ * sorgente e il conto su indici e polinomi. */
+static void index_certificates_source_powers(void) {
+    const char *truth = "\\operatorname{TensorIdentity}_{3}((\\delta_{ii})^2 A_i=9 A_i)";
+    const char *falsehood = "\\operatorname{TensorIdentity}_{3}((\\delta_{ii})^3 A_i=9 A_i)";
+    const char *square = "(= (* (pow 2 (delta i i)) (t A i)) (* 9 (t A i)))";
+    const char *cube = "(= (* (pow 3 (delta i i)) (t A i)) (* 9 (t A i)))";
+    const char *why = NULL, *cursor;
+    char certificate[1536];
+    /* Ogni riga lega la sorgente, l'albero, la riga del verdetto, il suo
+     * nome per l'API e l'esito atteso del verificatore. Le stringhe sono
+     * prese in prestito per la durata del test. */
+    struct {
+        const char *source, *statement, *claim, *result;
+        CkAnswer expected;
+    } cases[] = {
+        {truth, square, "holds", "true", CK_ACCEPTED},
+        {truth, square, "fails i 1", "false", CK_REJECTED},
+        {truth, cube, "holds", "true", CK_REJECTED},
+        {falsehood, cube, "fails i 2", "false", CK_ACCEPTED},
+        {falsehood, cube, "holds", "true", CK_REJECTED},
+        {falsehood, square, "holds", "true", CK_REJECTED},
+        {falsehood, cube, "fails i 4", "false", CK_REJECTED},
+        {"\\operatorname{TensorIdentity}_{3}(A_i^2=A_i)", "(= (pow 2 (t A i)) (t A i))", "holds", "true", CK_REJECTED},
+        {"\\operatorname{TensorIdentity}_{3}((\\delta_{ii})^0=1)", "(= (pow 0 (delta i i)) 1)", "holds", "true", CK_REJECTED},
+        {"\\operatorname{TensorIdentity}_{3}(\\delta_{11}^2=1)", "(= (pow 2 (delta 1 1)) 1)", "holds", "true", CK_ACCEPTED},
+        {"\\operatorname{TensorIdentity}_{3}(a_1^{17}=a_1^{17})", "(= (pow 17 (t a 1)) (pow 17 (t a 1)))", "holds", "true", CK_UNSUPPORTED}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        snprintf(certificate, sizeof certificate, "certificate indices-source\ndimension 3\nsource %zu\n%s\nstatement %s\n%s\nend\n",
+                 strlen(cases[i].source), cases[i].source, cases[i].statement, cases[i].claim);
+        CkExpected expected = {cases[i].source, cases[i].result};
+        cursor = certificate;
+        index_certificates_check(ck_check_request(&cursor, &why, 0, &expected) == cases[i].expected,
+                                 cases[i].source);
+    }
+
+    snprintf(certificate, sizeof certificate, "certificate indices-source\ndimension 3\nsource %zu\n%s\nstatement %s\nholds\nend\n",
+             strlen(truth), truth, square);
+    CkExpected expected = {truth, "true"};
+    cursor = certificate;
+    index_certificates_check(ck_check_request(&cursor, &why, 1, &expected) == CK_UNSUPPORTED,
+                             "the source-bound power is inconclusive under a tiny checker budget");
+    expected.source = falsehood;
+    cursor = certificate;
+    index_certificates_check(ck_check_request(&cursor, &why, 0, &expected) == CK_REJECTED,
+                             "an otherwise valid tensor power cannot prove another request");
+    expected = (CkExpected){truth, "false"};
+    cursor = certificate;
+    index_certificates_check(ck_check_request(&cursor, &why, 0, &expected) == CK_REJECTED,
+                             "the caller's requested verdict must match the tensor certificate");
+}
+
 
 /* Ritorna la risposta del verificatore sul certificato text con il budget
  * steps, e mette in *why il motivo. */
@@ -63041,6 +63095,7 @@ static int test_index_certificates(void) {
         snprintf(message, sizeof message, "\"%s\" should mention \"%s\" as its reason, not \"%s\"", index_certificates_cases[i].name, index_certificates_cases[i].why, why);
         index_certificates_check(answer != index_certificates_cases[i].expected || strstr(why, index_certificates_cases[i].why) != NULL, message);
     }
+    index_certificates_source_powers();
 
     /* Il budget di lavoro dice solo quanto si è disposti a calcolare: lo
      * stesso certificato, giusto, è "non so controllarlo" con un budget

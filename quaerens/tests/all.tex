@@ -45958,6 +45958,8 @@ The count, declaration order and dimension must all agree.
 \subsection{Tensor identities bound to their original source}
 The typed wrapper supplies dimension without artificial delta factors. Its
 restricted Cartesian polynomial source is independently parsed by the checker.
+Powers are evaluated after the scalar contraction, also when the same index
+name is used freely outside the power.
 \begin{enumerate}
 \item $\displaystyle\operatorname{TensorIdentity}_{3}(A_i B_i=B_i A_i)$
 \item $\displaystyle\operatorname{TensorIdentity}_{2}(A_{ij}B_{jk}=A_{ij}B_{jk})$
@@ -45966,6 +45968,14 @@ restricted Cartesian polynomial source is independently parsed by the checker.
 \item $\displaystyle\operatorname{TensorIdentity}_{2}(\frac{1}{2}(A_i+B_i)=\frac{1}{2}A_i+\frac{1}{2}B_i)$
 \item $\displaystyle\operatorname{TensorIdentity}_{2}(A^{i}{ }_{j}=A^{i}{}_{j})$
 \item $\displaystyle\operatorname{TensorIdentity}_{2}(-\frac{1}{2}A_i=\frac{1}{2}\left(-A_i\right))$
+\item $\displaystyle\operatorname{TensorIdentity}_{2}((A_i B_i)^2=A_i B_i A_j B_j)$
+\item $\displaystyle\operatorname{TensorIdentity}_{2}((A_i B_i)^2 A_i=A_j B_j A_k B_k A_i)$
+\item $\displaystyle\operatorname{TensorIdentity}_{2}(a_1^3=a_1 a_1 a_1)$
+\item $\displaystyle\operatorname{TensorIdentity}_{3}((\delta_{ii})^2=9)$
+\item $\displaystyle\operatorname{TensorIdentity}_{3}(((\delta_{ii})^2+1)^3=1000)$
+\item $\displaystyle\operatorname{TensorIdentity}_{2}((-\frac{1}{2})^3=-\frac{1}{8})$
+\item $\displaystyle\operatorname{TensorIdentity}_{2}((\delta_{ii}-2)^4=0)$
+\item $\displaystyle\operatorname{TensorIdentity}_{1}(1^{2147483647}=1)$
 \end{enumerate}
 
 % FILE: false_tensor_source_identities
@@ -45975,6 +45985,10 @@ Every changed coefficient or order remains part of the parsed source.
 \item $\displaystyle\operatorname{TensorIdentity}_{3}(\delta_{ii}=2)$
 \item $\displaystyle\operatorname{TensorIdentity}_{2}(A_{ij}=A_{ji})$
 \item $\displaystyle\operatorname{TensorIdentity}_{3}(\varepsilon_{ijk}a_j b_k=0)$
+\item $\displaystyle\operatorname{TensorIdentity}_{2}((A_i B_i)^2=A_i B_i)$
+\item $\displaystyle\operatorname{TensorIdentity}_{3}((\delta_{ii})^2=3)$
+\item $\displaystyle\operatorname{TensorIdentity}_{2}((A_i B_i)^2 A_i=A_j B_j A_i)$
+\item $\displaystyle\operatorname{TensorIdentity}_{2}(a_1^3=a_1^2)$
 \end{enumerate}
 
 % FILE: invalid_tensor_source_identities
@@ -45990,6 +46004,12 @@ A stronger certificate contract cannot silently adopt unsupported premises.
 \item $\displaystyle\operatorname{TensorIdentity}_{2}(\delta_{ii})=2$
 \item $\displaystyle\operatorname{TensorIdentity}_{2}(\delta_{ii}=2)+0$
 \item $\displaystyle\operatorname{TensorIdentity}_{2}(\frac{-1}{2}A_i=-\frac{1}{2}A_i)$
+\item $\displaystyle\operatorname{TensorIdentity}_{2}(a_i^2=a_i)$
+\item $\displaystyle\operatorname{TensorIdentity}_{2}((\delta_{ii})^{-1}=\frac{1}{2})$
+\item $\displaystyle\operatorname{TensorIdentity}_{2}((\delta_{ii})^0=1)$
+\item $\displaystyle\operatorname{TensorIdentity}_{2}((\delta_{ii})^12=4096)$
+\item $\displaystyle\operatorname{TensorIdentity}_{2}((\delta_{ii})^{1+1}=4)$
+\item $\displaystyle\operatorname{TensorIdentity}_{2}((\delta_{33})^2=1)$
 \end{enumerate}
 
 % FILE: index_notation_beyond

@@ -722,8 +722,9 @@
  *     indici. Un tensore può essere dato per componenti, con una voce
  *     given: allora "ogni scelta" riguarda gli altri. Con una metrica i cui
  *     elementi sono funzioni, l'identità vale dove quegli elementi sono
- *     definiti e diversi da zero. Il teorema esatto è in testa al capitolo
- *     19.
+ *     definiti e diversi da zero. "certificate indices-source" controlla
+ *     anche la sorgente cartesiana scritta, incluse le potenze di scalari
+ *     ottenuti per contrazione. Il teorema esatto è in testa al capitolo 19.
  *   - "certificate numbers" (capitolo 20): un enunciato con quantificatori
  *     sui numeri (tutti interi, o tutti razionali, o tutti reali) è vero, o
  *     è falso, e lo mostrano dei numeri scritti nel certificato: per un
@@ -17549,7 +17550,7 @@ static void ck_check_partial(void) {
  *
  * LA NOTAZIONE
  *
- *     espr := intero | (frac p q) | (neg e) | (+ e e) | (- e e) | (* e e)
+ *     espr := intero | (frac p q) | (neg e) | (+ e e) | (- e e) | (* e e) | (pow n e)
  *           | (delta x y) | (eps x ... x) | (t A x ... x)
  *           | (metric x y) | (inverse x y)
  *     x    := una lettera, cioè un indice | un intero positivo, cioè un valore
@@ -17575,6 +17576,10 @@ static void ck_check_partial(void) {
  *     esatte sono in ck_ix_scan()). I due membri hanno gli stessi indici
  *     liberi; il numero 0 scritto da solo, come membro o come addendo, sta
  *     per il tensore nullo, e ha gli indici liberi dell'altro.
+ *   - (pow n e) con n intero positivo eleva il valore scalare di e a n.
+ *     Prima si verifica che e non abbia indici liberi; le sue somme si
+ *     calcolano una sola volta e sono locali. Quindi si fanno prodotti
+ *     di polinomi, senza confondere le somme della base con quelle esterne.
  *
  * Con la voce "holds": per ogni scelta dei tensori nominati, e per ogni
  * valore da 1 a d di ciascun indice libero, i due membri sono uguali.
@@ -17711,8 +17716,8 @@ static void ck_check_partial(void) {
  * "certificate indices-source" richiede anche "source N", un a capo,
  * esattamente N byte della sorgente e un altro a capo. La sorgente e'
  * TensorIdentity_{d}(L=R), senza ipotesi, somme esplicite o quantificatori;
- * usa indici latini, razionali, delta, epsilon, somme e prodotti. Il
- * parser di questo checker verifica da solo dimensione, nomi, rango,
+ * usa indici latini, razionali, delta, epsilon, somme, prodotti e potenze
+ * di scalari. Il checker verifica da solo dimensione, nomi, rango,
  * varianza e parentesi; i due alberi devono coincidere strutturalmente
  * con statement. Non si possono aggiungere metric, given o symmetry.
  * Solo dopo questi controlli si applica il conto finito gia' giustificato.
@@ -17790,7 +17795,7 @@ static void ck_check_partial(void) {
  */
 
 /* Tipi di nodo di un'espressione con gli indici. */
-typedef enum { CK_IX_NUMBER, CK_IX_DELTA, CK_IX_EPS, CK_IX_TENSOR, CK_IX_METRIC, CK_IX_INVERSE, CK_IX_NEG, CK_IX_ADD, CK_IX_SUB, CK_IX_MUL } CkIxKind;
+typedef enum { CK_IX_NUMBER, CK_IX_DELTA, CK_IX_EPS, CK_IX_TENSOR, CK_IX_METRIC, CK_IX_INVERSE, CK_IX_NEG, CK_IX_ADD, CK_IX_SUB, CK_IX_MUL, CK_IX_POW } CkIxKind;
 
 /* Un insieme di lettere usate come indici: il bit di posto ck_ix_slot(c)
  * dice se c'è la lettera c. Le lettere sono 52. */
@@ -17803,12 +17808,14 @@ typedef unsigned long long CkIxSet;
  *     che è una lettera vale il suo posto, da 0 a 51, uno che è un numero v
  *     vale -v. TENSOR ha anche name, la lettera del tensore.
  *   NEG: a.   ADD, SUB, MUL: a e b.
+ *   POW: base a, esponente intero positivo nel campo exponent.
  * free, bound e here li calcola ck_ix_scan(): le lettere libere nel nodo,
  * quelle sommate nel nodo o più in basso, quelle sommate proprio qui. */
 typedef struct CkIx CkIx;
 struct CkIx {
     CkIxKind kind;
     CkNum number;
+    int exponent;
     char name;
     int rank;
     long long *index;
@@ -18190,6 +18197,15 @@ static CkIx *ck_ix_read(void) {
         CkNum top, below;
         if (!ck_read_number(&top) || !ck_read_number(&below) || ck_num_sign(below) <= 0) ck_reject("malformed certificate: a fraction has two integers, with positive denominator");
         else node->number = ck_num_mul(top, ck_num_inv(below));
+    } else if (ck_word("pow")) {
+        long long exponent;
+        if (!ck_read_integer(&exponent) || exponent < 1 || exponent > INT_MAX)
+            ck_reject("a tensor power requires a positive integer exponent");
+        else {
+            node->kind = CK_IX_POW;
+            node->exponent = (int)exponent;
+            node->a = ck_ix_read();
+        }
     } else {
         int found = -1;
         for (int i = 0; i < (int)(sizeof table / sizeof *table) && found < 0; i++)
@@ -18231,7 +18247,8 @@ static int ck_ix_is_zero(const CkIx *node) { return node->kind == CK_IX_NUMBER &
  * fattori è sommata lì, una libera in uno solo resta libera, e una lettera
  * già sommata dentro un fattore non può comparire nell'altro. In una somma
  * i due addendi hanno gli stessi indici liberi, tranne lo 0 scritto da solo
- * (ck_ix_is_zero()).
+ * (ck_ix_is_zero()). Una potenza racchiude una base scalare: i suoi
+ * indici legati restano nella base e non partecipano al prodotto esterno.
  *
  * Perché così ogni espressione ha un solo valore. Svolgendo le parentesi si
  * ottiene una somma di prodotti di simboli e di numeri, e le regole dicono
@@ -18281,6 +18298,9 @@ static void ck_ix_scan(CkIx *node) {
     if (node->kind == CK_IX_NEG) {
         node->free = a->free;
         node->bound = a->bound;
+    } else if (node->kind == CK_IX_POW) {
+        if (ck_ix_in_given) ck_reject("tensor power nodes are outside metric and given entries");
+        else if (a->free) ck_reject("the base of a tensor power must have no free indices");
     } else if (node->kind == CK_IX_MUL) {
         if ((a->bound & (b->free | b->bound)) | (b->bound & a->free)) { ck_reject("an index appears more than twice in a product"); return; }
         node->here = a->free & b->free;
@@ -18422,6 +18442,20 @@ static CkIxValue ck_ix_sum(const CkIx *node, CkIxSet open) {
 static CkIxValue ck_ix_eval(const CkIx *node) {
     if (node->kind == CK_IX_NUMBER) return ck_ix_plain(ck_ix_poly_number(node->number));
     if (ck_ix_is_symbol(node) || node->kind == CK_IX_MUL) return ck_ix_sum(node, node->here);
+    if (node->kind == CK_IX_POW) {
+        /* Il valore di una lettera esterna con lo stesso nome di un indice
+         * sommato nella base resta quello scelto dal suo legante. */
+        long long saved[CK_IX_LETTERS];
+        memcpy(saved, ck_ix_value, sizeof saved);
+        CkIxValue base = ck_ix_eval(node->a), result = ck_ix_plain(ck_ix_poly_number(ck_num_int(1)));
+        memcpy(ck_ix_value, saved, sizeof saved);
+        for (int exponent = node->exponent; exponent > 0 && ck_status == CK_ACCEPTED; exponent >>= 1) {
+            if (++ck_ix_steps > ck_eval_limit) { ck_unsupported("checking work on tensor powers exhausted"); break; }
+            if (exponent & 1) result = ck_ix_value_mul(result, base);
+            if (exponent > 1) base = ck_ix_value_mul(base, base);
+        }
+        return result;
+    }
     CkIxValue left = node->kind == CK_IX_NEG ? ck_ix_plain(ck_ix_poly_number(ck_num_int(0))) : ck_ix_eval(node->a);
     return ck_ix_value_add(left, ck_ix_eval(node->kind == CK_IX_NEG ? node->a : node->b), node->kind != CK_IX_ADD);
 }
@@ -18509,10 +18543,10 @@ static CkIx *ck_ix_source_node(CkIxSource *p, CkIxKind kind, CkIx *a, CkIx *b) {
 
 static CkIx *ck_ix_source_sum(CkIxSource *p);
 
-/* Legge un fattore: numero, frazione di naturali, parentesi, o simbolo
+/* Legge la base del fattore: numero, frazione di naturali, parentesi, o simbolo
  * indicizzato. La varianza e' controllata qui prima di essere eliminata
  * dall'albero cartesiano che il certificato usa per il conto. */
-static CkIx *ck_ix_source_factor(CkIxSource *p) {
+static CkIx *ck_ix_source_base(CkIxSource *p) {
     CkIx *node = ck_ix_source_node(p, CK_IX_NUMBER, NULL, NULL);
     if (ck_status != CK_ACCEPTED) return node;
     ck_ix_source_skip(p);
@@ -18549,10 +18583,16 @@ static CkIx *ck_ix_source_factor(CkIxSource *p) {
             if (*empty == '}') { p->at = empty + 1; continue; }
         }
         if (*p->at != '_' && *p->at != '^') break;
+        const char *group = p->at;
         int upper = *p->at++ == '^';
         ck_ix_source_skip(p);
         int braces = *p->at == '{';
         if (braces) p->at++;
+        ck_ix_source_skip(p);
+        if (upper && isdigit((unsigned char)*p->at)) {
+            p->at = group;
+            break;
+        }
         int start = node->rank;
         do {
             ck_ix_source_skip(p);
@@ -18589,6 +18629,30 @@ static CkIx *ck_ix_source_factor(CkIxSource *p) {
         p->epsilon_variance = position;
     } else if (node->rank != 2) ck_reject("TensorIdentity source delta has two indices");
     return node;
+}
+
+/* Legge l'apice numerico dopo la base. Senza graffe un esponente è una
+ * sola cifra; un apice di lettere fa ancora parte degli indici. */
+static CkIx *ck_ix_source_factor(CkIxSource *p) {
+    CkIx *base = ck_ix_source_base(p);
+    ck_ix_source_skip(p);
+    if (ck_status != CK_ACCEPTED || *p->at != '^') return base;
+    p->at++;
+    ck_ix_source_skip(p);
+    int braces = *p->at == '{';
+    if (braces) p->at++;
+    ck_ix_source_skip(p);
+    const char *digits = p->at;
+    CkNum exponent = ck_ix_source_number(p);
+    if (ck_num_sign(exponent) <= 0 || ck_num_cmp(exponent, ck_num_int(INT_MAX)) > 0 ||
+        (!braces && p->at - digits != 1) || (braces && !ck_ix_source_char(p, '}'))) {
+        ck_reject("a TensorIdentity exponent is a positive integer literal");
+        return base;
+    }
+    if (ck_status != CK_ACCEPTED) return base;
+    CkIx *power = ck_ix_source_node(p, CK_IX_POW, base, NULL);
+    power->exponent = (int)exponent.num128;
+    return power;
 }
 
 /* Un prodotto e' associativo a sinistra nella sintassi, come nel
@@ -18628,6 +18692,7 @@ static CkIx *ck_ix_source_sum(CkIxSource *p) {
 static int ck_ix_source_same(const CkIx *a, const CkIx *b) {
     if (!a || !b) return a == b;
     if (a->kind != b->kind || a->name != b->name || a->rank != b->rank) return 0;
+    if (a->kind == CK_IX_POW && a->exponent != b->exponent) return 0;
     if (a->kind == CK_IX_NUMBER && !ck_num_same(a->number, b->number)) return 0;
     for (int i = 0; i < a->rank; i++) if (a->index[i] != b->index[i]) return 0;
     return ck_ix_source_same(a->a, b->a) && ck_ix_source_same(a->b, b->b);
@@ -18665,7 +18730,7 @@ static void ck_ix_source_check(const char *source, long long dimension, CkIx *co
 /* Controlla il certificato di un'identità con gli indici che comincia dopo
  * "certificate indices": legge le voci fino a "end", poi rifà il conto (vedi
  * la testa del capitolo). */
-static void ck_check_indices(int source_required) {
+static void ck_check_indices(int source_required,const CkExpected *expected) {
     static const char *const twice = "malformed certificate: an entry appears twice";
     long long dimension = 0, value, diagonal = 0;
     CkIx *side[2] = {NULL, NULL}, *written[2] = {NULL, NULL}, **metric_top = NULL, **metric_bottom = NULL;
@@ -18831,6 +18896,8 @@ static void ck_check_indices(int source_required) {
         ck_ix_source_check(source, dimension, side);
         if (ck_status != CK_ACCEPTED) return;
     }
+    ck_expect_theorem(expected, source, claim ? "true" : "false");
+    if (ck_status != CK_ACCEPTED) return;
     if (ck_ix_dense) {
         if (dimension > diagonal / dimension || dimension * dimension != diagonal) { ck_reject("a full metric has dimension squared entries in row order"); return; }
     } else if (ck_ix_metric && diagonal != dimension) { ck_reject("malformed certificate: the metric entry has as many numbers as there are dimensions"); return; }
@@ -35092,12 +35159,12 @@ static void ck_read_certificate(CkCertificate *cert) {
     /* Un'identità con gli indici (capitolo 19). */
     if (ck_word("indices-source")) {
         cert->checked = 1;
-        ck_check_indices(1);
+        ck_check_indices(1,NULL);
         return;
     }
     if (ck_word("indices")) {
         cert->checked = 1;
-        ck_check_indices(0);
+        ck_check_indices(0,NULL);
         return;
     }
 
@@ -111223,6 +111290,16 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
         return ck_parameter_polynomial(text,why,steps,expected,0);
     if (!strncmp(start,"certificate parameter-quadratic",31) && isspace((unsigned char)start[31]))
         return ck_parameter_polynomial(text,why,steps,expected,1);
+    if (expected && !strncmp(start,"certificate indices-source",26) && isspace((unsigned char)start[26])) {
+        ck_begin(start,steps);
+        (void)ck_word("certificate");
+        (void)ck_word("indices-source");
+        ck_check_indices(1,expected);
+        *text=ck_cursor;
+        *why=ck_reason;
+        ck_finish();
+        return ck_status;
+    }
     if (!strncmp(start, "certificate normal-form", 23)) {
         const char *entry=start+23; while (isspace((unsigned char)*entry)) entry++;
         if (!strncmp(entry,"family",6) && isspace((unsigned char)entry[6])) return ck_check_normal_form_germs(text,why,steps,expected);

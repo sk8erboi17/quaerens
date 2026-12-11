@@ -2414,10 +2414,12 @@ dimension and enables an independently parsed source certificate:
 ```latex
 \operatorname{TensorIdentity}_{3}(A_i B_i=B_i A_i)
 \operatorname{TensorIdentity}_{3}(\delta_{ij}a_j=a_i)
+\operatorname{TensorIdentity}_{2}((A_i B_i)^2=A_i B_i A_j B_j)
 ```
 
 This wrapper supports Latin tensor and index names, integer and rational
-coefficients, parentheses, sums, products, delta and epsilon. Write a negative
+coefficients, parentheses, sums, products, positive integer powers of
+scalars, delta and epsilon. Write a negative
 fraction as `-\frac{1}{2}`: the two fraction arguments are nonnegative integer
 literals and the denominator is nonzero. Its indices run
 from `1` to `d`; free indices are implicitly universal. Each tensor must keep
@@ -2425,6 +2427,12 @@ its rank and upper/lower positions. Explicit sums, quantifiers, Greek names,
 metric/component/symmetry hypotheses and other operators are rejected inside
 this wrapper. The legacy tensor syntax remains available with its own
 certificate contract.
+
+In the wrapper, a numeric superscript is an exponent. Use braces for
+multiple digits. Its base must have no free tensor indices, so
+`a_1^2` and `(A_i B_i)^2` are both scalar powers. Evaluate the contraction
+inside the base first. Its summed names are local and may also appear
+outside the power, as in `(A_i B_i)^2 A_i` with a free outer `i`.
 
 An `indices-source` certificate includes the source with its byte length.
 The independent checker parses that source, verifies its dimension, rank,
@@ -2434,6 +2442,9 @@ the parsed mathematical content of the source, the normalized statement, or
 the dimension is rejected; permitted spacing and presentation commands remain
 equivalent. Removing the source leaves this certificate type incomplete. No metric, given
 tensor or symmetry assumption can be injected into this certificate type.
+The `(pow n base)` node binds the written exponent and the complete base.
+With `checker --expect SOURCE RESULT FILE`, both the original source
+string and the result `true` or `false` must match.
 
 All indices currently use the same finite domain. Tensor derivatives,
 connections, coordinate changes and general linear identities such as the

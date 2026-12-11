@@ -646,7 +646,9 @@
  * che lo accetti. Con una metrica dichiarata (capitolo 39) il certificato è
  * dell'identità svolta, e che sia la stessa di quella scritta lo ricontrolla
  * il motore (38d), non il verificatore. Le componenti di un tensore dato da
- * una tabella vanno nel certificato come dati (38g).
+ * una tabella vanno nel certificato come dati (38g). Nel wrapper
+ * TensorIdentity il verificatore rilegge anche la sorgente, comprese
+ * le potenze con una contrazione scalare come base (37g).
  *
  * Il certificato dimostra una cosa precisa, enunciata in testa a checker.c,
  * e non di più. La sua parte principale dice che per ogni n dal caso base in
@@ -974,7 +976,7 @@
  *   36. Punti critici, e l'ingresso delle funzioni di più variabili
  *       (36e: più di due variabili; 36f: il limite in due variabili;
  *       36f-2: non esistenza per due semirette in dimensione superiore)
- *   38. Identità con gli indici: il conto su tutti i valori
+ *   38. Identità con gli indici: il conto su tutti i valori, potenze scalari
  *   42. Induzioni con parametri analitici e controlli indipendenti
  *   44. Stima non distorta, attese condizionate, rischio e confidenza
  *   46. Gruppi di permutazioni: il conto su tutti gli elementi (46j-46l:
@@ -20316,7 +20318,8 @@ static int parse_partial_statement(const char *text, PartialStatement *out) {
  *     identità  := somma '=' somma
  *     somma     := ['-' | '+'] prodotto { ('+' | '-') prodotto }
  *     prodotto  := { \sum '_' '{' lettera '=' (0 | 1) '}' '^' numero } fattore { [\cdot] fattore }
- *     fattore   := numero | \frac '{' numero '}' '{' numero '}' | '(' somma ')' | simbolo
+ *     fattore   := ( numero | \frac '{' numero '}' '{' numero '}' | '(' somma ')' | simbolo )
+ *                  [ '^' esponente ]  (37g)
  *     simbolo   := (\delta | \varepsilon | \epsilon | lettera latina) { gruppo | '{' '}' }
  *     gruppo    := ('_' | '^') ( indice | '{' indice { indice } '}' )
  *     indice    := lettera | cifra, solo in basso
@@ -20398,8 +20401,8 @@ static int parse_partial_statement(const char *text, PartialStatement *out) {
  *        stessa identità.
  *
  *   37e. I numeri al posto degli indici, \varepsilon_{123} = 1, sono valori
- *        fissi, una cifra per indice. Solo in basso: a^{2} è più spesso un
- *        quadrato che la seconda componente, e le potenze qui non ci sono.
+ *        fissi, una cifra per indice. Solo in basso: a^{2} è una potenza
+ *        nel wrapper TensorIdentity (37g), non la seconda componente.
  *        Con una metrica dichiarata (capitolo 39) \varepsilon^{123} si può
  *        scrivere: accanto a \varepsilon, a \delta e alla metrica un numero
  *        in alto non può essere una potenza. Accanto a un tensore resta
@@ -20424,7 +20427,7 @@ static int parse_partial_statement(const char *text, PartialStatement *out) {
  *
  * Ciò che resta fuori ha il suo motivo nel verdetto: le derivate (\partial,
  * \nabla, la virgola tra gli indici), i simboli di Christoffel, la notazione
- * con i vettori (\times, \mathbf), le potenze, le lettere greche come nomi
+ * con i vettori (\times, \mathbf), le lettere greche come nomi
  * di tensori.
  */
 
@@ -20468,7 +20471,8 @@ typedef enum {
     IX_NEG,      /* -a */
     IX_ADD,      /* a + b */
     IX_SUB,      /* a - b */
-    IX_MUL       /* a b */
+    IX_MUL,      /* a b */
+    IX_POW       /* a elevato a un esponente intero positivo */
 } IndexKind;
 
 /* Un nodo dell'albero di un'espressione con gli indici: una sotto-espressione
@@ -20486,8 +20490,9 @@ typedef enum {
 typedef struct IndexNode IndexNode;
 struct IndexNode {
     IndexKind kind;
-    IndexNode *a, *b;      /* i figli: IX_NEG ha solo a, le foglie nessuno */
+    IndexNode *a, *b;      /* i figli: IX_NEG e IX_POW hanno solo a, le foglie nessuno */
     Frac number;           /* IX_NUM: il valore */
+    int exponent;          /* IX_POW: l'intero positivo scritto nell'apice */
     int name;              /* IX_TENSOR: la lettera che lo nomina */
     int rank;              /* simboli: quanti indici */
     int *index;            /* simboli: gli indici */
@@ -20588,6 +20593,7 @@ static int index_engine_text;                  /* 1 mentre si rilegge un testo s
 static int index_in_metric;                    /* 39f: 1 mentre si legge un elemento della diagonale della
                                                   metrica: lì una lettera è uno scalare senza indici, e un
                                                   numero in alto è un esponente */
+static int index_source_powers;                /* 37g: 1 solo nel wrapper con sorgente verificata */
 
 /* 37f. Le lettere greche lette come indici. index_taken sono le lettere
  * latine che non possono rappresentarne una: quelle scritte nell'enunciato
@@ -20641,7 +20647,7 @@ static void index_unexpected(void) {
         if (is_command(relation[i])) { syntax("an identity with indices is an equality: other relations are not handled"); return; }
     if (is_command("Gamma")) { syntax("Christoffel symbols need a metric: they are not yet handled"); return; }
     if (is_command("sum")) { syntax("a summation sign over an index must be written in front of its whole product"); return; }
-    if (is_char('^')) { syntax("a power is not handled in identities with indices: write the product, with a different summed index in each factor"); return; }
+    if (is_char('^')) { syntax("write a positive integer power of a scalar inside TensorIdentity"); return; }
     if (is_char('<') || is_char('>')) { syntax("an identity with indices is an equality: other relations are not handled"); return; }
 
     syntax(token.kind == T_COMMAND ? "LaTeX command not supported in an identity with indices" : "unexpected symbol in an identity with indices");
@@ -20742,9 +20748,17 @@ static void index_groups(IndexNode *leaf) {
         }
         if (!is_char('_') && !is_char('^')) break;
         int upper = is_char('^');
+        ParserState group;
+        if (upper && index_source_powers) group = parser_save();
         next_token();
         int braces = is_char('{');
         if (braces) next_token();
+        /* Nel wrapper una cifra in alto apre un esponente, che il lettore
+         * del fattore consumerà dopo gli indici. */
+        if (upper && index_source_powers && token.kind == T_NUM) {
+            parser_restore(group);
+            break;
+        }
 
         /* Un indice solo, oppure tutti quelli tra le graffe. */
         do {
@@ -20874,7 +20888,27 @@ static IndexNode *index_power(IndexNode *base) {
     return power;
 }
 
-/* fattore := numero | \frac{numero}{numero} | '(' somma ')' | simbolo */
+/* 37g. Consuma l'apice del fattore nel wrapper. Il controllo degli indici
+ * accerterà che la base sia uno scalare prima del calcolo. */
+static IndexNode *index_source_power(IndexNode *base) {
+    if (!index_source_powers || !is_char('^') || syntax_error) return base;
+    static const char *const form = "a TensorIdentity exponent is a positive integer literal";
+    next_token();
+    int braces = is_char('{');
+    if (braces) next_token();
+    if (token.kind != T_NUM || token.value < 1 || token.value > INT_MAX || (!braces && token.digits != 1)) {
+        syntax(form);
+        return base;
+    }
+    int exponent = (int)token.value;
+    next_token();
+    if (braces) expect_char('}', form);
+    IndexNode *power = index_new(IX_POW, base, NULL);
+    power->exponent = exponent;
+    return power;
+}
+
+/* Legge la base del fattore seguita dall'eventuale esponente. */
 static IndexNode *index_factor(void) {
     IndexNode *node = index_new(IX_NUM, NULL, NULL);
     node->number = frac_int(0);
@@ -20882,11 +20916,10 @@ static IndexNode *index_factor(void) {
     /* Un numero intero, o una frazione di due interi. */
     if (index_starts_number()) {
         index_number(&node->number);
-        return node;
+        return index_source_power(node);
     }
 
-    /* Una somma tra parentesi. Una potenza dopo la parentesi non c'è: il
-     * quadrato di a_{i} b_{i} avrebbe la i quattro volte (37c). */
+    /* Una somma tra parentesi, eventualmente elevata a potenza. */
     if (token.kind == T_OPEN) {
         next_token();
         node = index_sum();
@@ -20897,6 +20930,7 @@ static IndexNode *index_factor(void) {
             return node;
         }
         next_token();
+        if (index_source_powers) return index_source_power(node);
         if (is_char('^') && index_in_metric) node = index_power(node);
         else if (is_char('^')) index_unexpected();
         return node;
@@ -20942,7 +20976,7 @@ static IndexNode *index_factor(void) {
         if (!index_first_epsilon) index_first_epsilon = node;
     }
     if (node->kind == IX_TENSOR) index_declare(node);
-    return node;
+    return index_source_power(node);
 }
 
 /* 37d. Legge un segno di somma, \sum_{i=1}^{3}, e ne ritorna l'elemento, con
@@ -21000,7 +21034,7 @@ static int index_explicit_inside(const IndexNode *node, IndexSet bit) {
  * compare esattamente due volte. L'unione node->bound non basta. */
 static void index_occurrences(const IndexNode *node, int letter, int *low, int *high) {
     *low = *high = 0;
-    if (node->kind == IX_NUM) return;
+    if (node->kind == IX_NUM || node->kind == IX_POW) return;
     if (index_is_leaf(node)) {
         for (int i = 0; i < node->rank; i++) *low += node->index[i] == letter;
         *high = *low;
@@ -21176,6 +21210,10 @@ static void index_scan(IndexNode *node) {
     if (node->kind == IX_NEG) {
         node->free = a->free;
         node->bound = a->bound;
+    } else if (node->kind == IX_POW) {
+        /* L'intera contrazione dà uno scalare prima della potenza. Le
+         * lettere contratte nel risultato non sono visibili all'esterno. */
+        if (a->free) syntax("the base of a TensorIdentity power must have no free indices");
     } else if (node->kind == IX_MUL) {
         IndexSet clash = (a->bound & (b->free | b->bound)) | (b->bound & a->free);
         if (clash) {
@@ -21223,7 +21261,7 @@ static void index_begin(const char *formula) {
     index_low = -1;
     index_sums = NULL;
     index_metric_slot = -1;
-    index_engine_text = index_in_metric = 0;
+    index_engine_text = index_in_metric = index_source_powers = 0;
 
     /* 37f. Le lettere latine scritte nell'enunciato, che non possono
      * rappresentare una lettera greca: tutte quelle del testo, tranne i nomi
@@ -21261,6 +21299,7 @@ static void index_begin(const char *formula) {
  * escono portati ai valori da 1 a d (37d). */
 static int index_statement_body(int dimension, IndexStatement *out, int source_wrapper) {
     memset(out, 0, sizeof *out);
+    index_source_powers = source_wrapper;
 
     /* I quantificatori, poi l'identità. Dopo i quantificatori può stare
      * tutta tra parentesi: si prova quella lettura, e se non torna (la
@@ -21397,7 +21436,7 @@ static int index_statement_body(int dimension, IndexStatement *out, int source_w
 
 /* 37g. Il wrapper sorgente ha una grammatica deliberatamente chiusa:
  * identita' polinomiali cartesiane, indici latini, razionali, delta ed
- * epsilon, parentesi e prodotto. Ipotesi, somme esplicite e quantificatori
+ * epsilon, parentesi, prodotti e potenze intere di scalari. Ipotesi, somme esplicite e quantificatori
  * continuano ad avere il contratto precedente e non vengono rinominati
  * come verifiche della sorgente. Questo filtro impedisce che una forma
  * fuori da tale sottoinsieme arrivi al certificato con una pretesa diversa. */
@@ -174620,7 +174659,7 @@ static void index_collect(IndexNode *node, IndexNode **list, int *count, IndexSe
  * prodotto di un fattore. Se l'arena è piena lo dice `failure`. */
 static void index_prepare(IndexNode *node) {
     if (node->kind == IX_NUM) return;
-    if (node->kind == IX_NEG || node->kind == IX_ADD || node->kind == IX_SUB) {
+    if (node->kind == IX_NEG || node->kind == IX_ADD || node->kind == IX_SUB || node->kind == IX_POW) {
         index_prepare(node->a);
         if (node->b) index_prepare(node->b);
         return;
@@ -174716,6 +174755,17 @@ static Rat index_value(IndexNode *node, int *value) {
     if (node->kind == IX_ADD || node->kind == IX_SUB) {
         Rat left = index_value(node->a, value);
         return rat_add(left, index_value(node->b, value), node->kind == IX_SUB);
+    }
+    if (node->kind == IX_POW) {
+        /* Le somme della base non riscrivono un indice libero esterno
+         * che per coincidenza ha lo stesso nome. */
+        int local[INDEX_LETTERS] = {0};
+        Rat power = index_value(node->a, local), result = index_whole(1);
+        for (int exponent = node->exponent; exponent > 0 && index_orbit_step(); exponent /= 2) {
+            if (exponent % 2) result = index_times(result, power);
+            if (exponent > 1) power = index_times(power, power);
+        }
+        return result;
     }
     return index_contract(node, node->sum, value);
 }
@@ -175002,6 +175052,10 @@ static void index_cert(const IndexNode *node) {
         index_cert_number(node->number);
     } else if (node->kind == IX_NEG) {
         cert_add("(neg ");
+        index_cert(node->a);
+        cert_add(")");
+    } else if (node->kind == IX_POW) {
+        cert_add("(pow %d ", node->exponent);
         index_cert(node->a);
         cert_add(")");
     } else if (index_is_leaf(node)) {
@@ -175299,8 +175353,9 @@ static Verdict prove_indices(const char *formula) {
         cert_add("fails");
         for (int slot = 0; slot < INDEX_LETTERS; slot++)
             if (statement.free >> slot & 1) cert_add(" %c %d", index_letter(slot), value[slot]);
-        /* I valori dei due membri, quando sono polinomi (38h). */
-        if (plain) {
+        /* I valori sono facoltativi. Nel wrapper si omettono quelli che
+         * non entrano nella spiegazione, per non distendere potenze grandi. */
+        if (plain && (!statement.source || written)) {
             cert_add("\nleft ");
             index_cert_poly(left.num);
             cert_add("\nright ");
@@ -175310,7 +175365,9 @@ static Verdict prove_indices(const char *formula) {
     }
     cert_add("end\n");
     const char *text = certificate_text, *why = "the certificate could not be written";
-    CkAnswer answer = certificate_broken ? CK_UNSUPPORTED : ck_check(&text, &why, checker_steps());
+    CkExpected expected = {statement.source, outcome ? "true" : "false"};
+    CkAnswer answer = certificate_broken ? CK_UNSUPPORTED :
+        ck_check_request(&text, &why, checker_steps(), statement.source ? &expected : NULL);
     if (answer != CK_ACCEPTED) {
         /* Respinto: i due conti non sono d'accordo, e uno dei due sbaglia.
          * Non controllabile: manca la verifica indipendente. In nessuno dei
