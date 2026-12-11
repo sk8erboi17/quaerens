@@ -6646,16 +6646,48 @@ The first eight identities compose product, quotient, integer-power and rational
 \item $\displaystyle \forall x\in\mathbb{R}\ (x>0\implies\ln(2^{-1024}x)=\ln(x)-1024\ln(2))$
 \end{enumerate}
 
-% FILE: parameter_nonlinear_fallback
-\subsection{Nonlinear requests remain outside the affine parameter method}
-These three requests are recognized as equations but have degree two in the
-solution variable after exact normalization. The affine method must decline
-them so that other methods can attempt their cases; no solution is assumed
-by this routing test.
+% FILE: parameter_quadratic_equations
+\subsection{Quadratic solution sets for every real parameter}
+These nine requests exercise all six branches of a quadratic fibre. They vary
+the solution variable, parameter binders, equation sides, repeated factors, and
+exact rational and polynomial coefficients. The test requires nine complete
+solution sets with independently accepted certificates.
 \begin{enumerate}
+\item $\displaystyle \forall a,b,c\in\mathbb{R}\ \{x\in\mathbb{R}\mid ax^2+bx+c=0\}$
 \item $\displaystyle \forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid x^2=a\}$
 \item $\displaystyle \forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid ax^2=1\}$
 \item $\displaystyle \forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid x^2-2ax+a^2=0\}$
+\item $\displaystyle \forall p\in\mathbb{R}\ \forall q\in\mathbb{R}\ \{t\in\mathbb{R}\mid (p-q)(t+1)^2=qt-p\}$
+\item $\displaystyle \forall b,a\in\mathbb{R}\ \{y\in\mathbb{R}\mid (b^2-a)y^2/3=by+2a\}$
+\item $\displaystyle \forall p,q\in\mathbb{R}\ \{u\in\mathbb{R}\mid 2u^2+pu+pq=(q+u)u\}$
+\item $\displaystyle \forall a,b\in\mathbb{R}\ \{t\in\mathbb{R}\mid (a^2-b)t^2-((b-1)t+a)=0\}$
+\item $\displaystyle \forall a,b\in\mathbb{R}\ \{x\in\mathbb{R}\mid a^2(x-1)^2+(b-1)^2=0\}$
+\end{enumerate}
+
+% FILE: parameter_quadratic_solution_replay
+\subsection{Replaying quadratic fibres as equivalences}
+The valid formulas give the repeated root and the two signed roots after an
+exact specialization of the coefficient polynomials. The two false variants
+move the repeated root or omit one signed root. Every verdict must have an
+independently accepted certificate.
+\begin{enumerate}
+\item $\displaystyle \forall a,x\in\mathbb{R}\ ((x^2-2ax+a^2=0)\iff x=a)$
+\item $\displaystyle \forall a,x\in\mathbb{R}\ ((x^2-2ax+a^2=0)\iff x=a+1)$
+\item $\displaystyle \forall a,x\in\mathbb{R}\ ((x^2-a^2=0)\iff (x=a\lor x=-a))$
+\item $\displaystyle \forall a,x\in\mathbb{R}\ ((x^2-a^2=0)\iff x=a)$
+\end{enumerate}
+
+% FILE: parameter_polynomial_fallback
+\subsection{Requests outside total quadratic parameter fibres}
+Higher degrees and possible original poles are outside the contract of the
+quadratic parameter method. The method must decline these five requests
+so that other approaches can examine them.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid x^3+ax=0\}$
+\item $\displaystyle \forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid x^4+ax^2+1=0\}$
+\item $\displaystyle \forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid x^2+\ln(x)=a\}$
+\item $\displaystyle \forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid (ax^2+1)/(a+1)=0\}$
+\item $\displaystyle \forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid x^2+0/(x-1)=a\}$
 \end{enumerate}
 
 % FILE: plane_system_fallback

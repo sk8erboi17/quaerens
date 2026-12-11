@@ -1123,7 +1123,7 @@
  *  232. Valori assoluti affini: partizione completa degli intervalli
  *  233. Fattorizzazione multivariata per raggruppamenti completi
  *  234. Semplificazione multivariata con denominatori originali
- *  235. Equazioni lineari con tutti i casi dei coefficienti parametrici
+ *  235. Fibre lineari e quadratiche con tutti i casi dei coefficienti parametrici
  *  236. Eliminazione esistenziale delle equazioni quadratiche reali
  *  236a. Decomposizione cilindrica con fibre affini in una potenza (197h-1)
  *  237. Sistemi polinomiali piani con un'equazione affine
@@ -196831,10 +196831,12 @@ done:
     return 1;
 }
 
-/* 197g. Richieste lineari con parametri reali espliciti. La forma
- * A(p)*x+B(p)=0 viene ricavata dai coefficienti della normalizzazione,
- * anche quando la sorgente e' distribuita diversamente. I tre casi sono
- * esaustivi e il primo usa la divisione solo sotto A(p)!=0. */
+/* 197g (235). Fibre di equazioni polinomiali con parametri reali.
+ * La forma A(p)*x^2+B(p)*x+C(p)=0 viene ricavata per coefficienti,
+ * senza specializzare i parametri. Se A!=0, completare il quadrato
+ * equivale a (2*A*x+B)^2=B^2-4*A*C. I tre segni del discriminante
+ * danno due radici, una radice doppia o nessuna. Quando A=0 si applicano
+ * i tre casi esaustivi della retta; ogni quoziente resta nel suo ramo. */
 
 /* Riconosce il linguaggio razionale prima della normalizzazione: un nodo
  * estraneo o una lettera libera declina il metodo senza trasformarsi in
@@ -196895,53 +196897,119 @@ static int plc_parse(LaWork *w,const char *source,DpoQuery *q,Node **expression)
     return q->weights && *expression && !failure;
 }
 
-/* L'incognita e' la prima cifra della codifica. Ogni altro nome e' un
- * parametro: estrarre i coefficienti non specializza nessun suo valore.
- * Un grado maggiore di uno declina il frammento, senza errore di calcolo. */
-static int plc_coefficients(LaWork *w,const DpoQuery *q,const LasPolynomial *p,LasPolynomial *a,LasPolynomial *b) {
-    if(!las_poly_new(w,&q->domain,p->degree,a) || !las_poly_new(w,&q->domain,p->degree,b))return 0;
-    for(int i=0;i<=p->degree;i++)if(!num_is_zero(p->at[i])){
+/* Estrae C, B, A separando la prima cifra di ogni esponente. Ogni
+ * polinomio appartiene al chiamante. Un grado maggiore di due declina il
+ * frammento senza errore di calcolo. */
+static int plc_coefficients(LaWork *w,const DpoQuery *q,const LasPolynomial *p,LasPolynomial coefficient[3]) {
+    int degree[3]={-1,-1,-1};
+    for(int i=p->degree;i>=0;i--) {
         if(!la_spend(w,1))return 0;
+        if(num_is_zero(p->at[i]))continue;
         int exponent=i%q->radix;
-        if(exponent>1)return 0;
-        if(exponent)a->at[i-1]=p->at[i];else b->at[i]=p->at[i];
+        if(exponent>2)return 0;
+        if(degree[exponent]<0)degree[exponent]=i-exponent;
     }
-    las_poly_trim(a);las_poly_trim(b);return !failure;
+    for(int j=0;j<3;j++)
+        if(!las_poly_new(w,&q->domain,degree[j],&coefficient[j]))return 0;
+    for(int i=0;i<=p->degree;i++) {
+        if(!la_spend(w,1))return 0;
+        if(!num_is_zero(p->at[i])) {
+            int exponent=i%q->radix;
+            coefficient[exponent].at[i-exponent]=p->at[i];
+        }
+    }
+    return !failure;
 }
 
-/* Il testo contiene tutte le condizioni dei rami; nessuna divisione e'
- * interpretata al di fuori della propria condizione di definizione. */
-static int plc_answer(const DpoQuery *q,const LasPolynomial *a,const LasPolynomial *b,char *out,size_t size) {
-    out[0]=0;text_add(out,size,"\\begin{cases}\\{-\\frac{");dmp_latex(q,b,out,size);text_add(out,size,"}{");dmp_latex(q,a,out,size);
-    text_add(out,size,"}\\}&");dmp_latex(q,a,out,size);text_add(out,size,"\\ne0\\\\\\mathbb{R}&");dmp_latex(q,a,out,size);
-    text_add(out,size,"=0\\land ");dmp_latex(q,b,out,size);text_add(out,size,"=0\\\\\\varnothing&");dmp_latex(q,a,out,size);
-    text_add(out,size,"=0\\land ");dmp_latex(q,b,out,size);text_add(out,size,"\\ne0\\end{cases}");return !failure;
+/* Scrive il discriminante mantenendo i coefficienti separati: espanderlo
+ * potrebbe superare i gradi usati per codificare i polinomi sorgente. */
+static void plc_delta(const DpoQuery *q,const LasPolynomial coefficient[3],char *out,size_t size) {
+    text_add(out,size,"(");dmp_latex(q,&coefficient[1],out,size);
+    text_add(out,size,")^{2}-4(");dmp_latex(q,&coefficient[2],out,size);
+    text_add(out,size,")(");dmp_latex(q,&coefficient[0],out,size);
+    text_add(out,size,")");
 }
 
-static int prove_parameter_linear(const char *source,Verdict *verdict) {
+/* Scrive i tre casi A!=0; il segno positivo del discriminante autorizza
+ * entrambe le scelte di segno, quello nullo elimina il radicale. */
+static void plc_quadratic_cases(const DpoQuery *q,const LasPolynomial coefficient[3],char *out,size_t size) {
+    const char relations[]={'>','=','<'};
+    for(size_t row=0;row<sizeof relations;row++) {
+        if(relations[row]=='<')text_add(out,size,"\\varnothing");
+        else {
+            text_add(out,size,"\\{\\frac{-(");dmp_latex(q,&coefficient[1],out,size);text_add(out,size,")");
+            if(relations[row]=='>') {
+                text_add(out,size,"\\pm\\sqrt{");plc_delta(q,coefficient,out,size);text_add(out,size,"}");
+            }
+            text_add(out,size,"}{2(");dmp_latex(q,&coefficient[2],out,size);text_add(out,size,")}\\}");
+        }
+        text_add(out,size,"&");dmp_latex(q,&coefficient[2],out,size);
+        text_add(out,size,"\\ne0\\land ");plc_delta(q,coefficient,out,size);
+        text_add(out,size,"%c0\\\\",relations[row]);
+    }
+}
+
+/* A=0 e' premessa comune dei tre casi residui. Se il polinomio e' gia'
+ * affine, il certificato storico omette questa premessa tautologica. */
+static void plc_degenerate_guard(const DpoQuery *q,const LasPolynomial *a,char *out,size_t size) {
+    text_add(out,size,"&");
+    if(a->degree>=0) { dmp_latex(q,a,out,size);text_add(out,size,"=0\\land "); }
+}
+
+/* Scrive tutte le fibre come insiemi, con condizioni disgiunte. Il
+ * polinomio nullo, di grado -1, usa gli stessi casi costanti. */
+static int plc_answer(const DpoQuery *q,const LasPolynomial coefficient[3],char *out,size_t size) {
+    const LasPolynomial *a=&coefficient[2],*b=&coefficient[1],*c=&coefficient[0];
+    out[0]=0;text_add(out,size,"\\begin{cases}");
+    if(a->degree>=0)plc_quadratic_cases(q,coefficient,out,size);
+    text_add(out,size,"\\{-\\frac{");dmp_latex(q,c,out,size);text_add(out,size,"}{");
+    dmp_latex(q,b,out,size);text_add(out,size,"}\\}");
+    plc_degenerate_guard(q,a,out,size);dmp_latex(q,b,out,size);text_add(out,size,"\\ne0\\\\\\mathbb{R}");
+    plc_degenerate_guard(q,a,out,size);dmp_latex(q,b,out,size);
+    text_add(out,size,"=0\\land ");dmp_latex(q,c,out,size);text_add(out,size,"=0\\\\\\varnothing");
+    plc_degenerate_guard(q,a,out,size);dmp_latex(q,b,out,size);
+    text_add(out,size,"=0\\land ");dmp_latex(q,c,out,size);text_add(out,size,"\\ne0\\end{cases}");
+    return !failure;
+}
+
+/* Accetta solo richieste reali esplicite a una incognita, di grado al
+ * piu' due e senza punti esclusi. Restituisce 0 per lasciare gli altri
+ * frammenti al dispatcher; 1 consegna un verdetto con l'esito del checker. */
+static int prove_parameter_polynomial(const char *source,Verdict *verdict) {
     if(!strstr(source,"\\forall") || !strstr(source,"\\{"))return 0;
     static char answer[PROOF_BYTES],reason[512];series_restart();
     LaWork work=la_work();if(qa_search_limit && qa_depth && !qa_restoring)work.operation_limit=qa_budget_left();
-    DpoQuery q={0};Node *expression=NULL;LasPolynomial a={0},b={0};int okay=0,matched=0;
+    DpoQuery q={0};Node *expression=NULL;LasPolynomial coefficient[3]={0};
+    int okay=0,matched=0,quadratic=0;
     if(!plc_parse(&work,source,&q,&expression))goto done;
     matched=1;
     if(!semantic_polynomial_shape(&work,&q,expression) || !dpo_encoding(&work,&q,expression) ||
         !dpo_rational(&work,&q,expression,&q.a) || q.a.g.degree!=0 || q.a.d.degree!=0 ||
-        !plc_coefficients(&work,&q,&q.a.n,&a,&b) || !plc_answer(&q,&a,&b,answer,sizeof answer))goto done;
-    certificate_length=certificate_broken=0;cert_add("certificate parameter-linear\nversion 1\nsource %zu ",strlen(source));
+        !plc_coefficients(&work,&q,&q.a.n,coefficient))goto done;
+    quadratic=coefficient[2].degree>=0;
+    if(!plc_answer(&q,coefficient,answer,sizeof answer))goto done;
+    certificate_length=certificate_broken=0;cert_add("certificate parameter-%s\nversion 1\nsource %zu ",
+                                                     quadratic?"quadratic":"linear",strlen(source));
     for(const unsigned char *p=(const unsigned char *)source;*p;p++)cert_add("%02x",(unsigned)*p);
     cert_add("\nradix %d\nanswer %zu ",q.radix,strlen(answer));for(const unsigned char *p=(const unsigned char *)answer;*p;p++)cert_add("%02x",(unsigned)*p);
     cert_add("\nend\n");okay=!failure && !certificate_broken;
 done:
     if(!okay && !work.error[0] && !failure && qa_work(0))matched=0;
-    las_poly_clear(&work,&a);las_poly_clear(&work,&b);dpo_query_clear(&work,&q);
+    for(int j=0;j<3;j++)las_poly_clear(&work,&coefficient[j]);
+    dpo_query_clear(&work,&q);
     if(!qa_work(work.operations)){matched=1;okay=0;}
     if(!matched){failure=syntax_error=NULL;return 0;}
-    *verdict=(Verdict){.outcome=NOT_PROVED,.method="by exact parameter-linear cases"};
+    *verdict=(Verdict){.outcome=NOT_PROVED,.method=quadratic?"by exact parameter-quadratic cases":"by exact parameter-linear cases"};
     if(!okay){snprintf(reason,sizeof reason,"%s",work.error[0]?work.error:failure?failure:"the parameter equation exceeds the polynomial or resource contract");verdict->reason=reason;return 1;}
     const char *text=certificate_text,*why=NULL;CkAnswer status=ck_check(&text,&why,checker_steps());
-    if(status!=CK_ACCEPTED){if(status==CK_REJECTED)unjustified_steps++;snprintf(reason,sizeof reason,"the parameter-linear cases were not accepted: %s",why?why:"verification did not finish");verdict->reason=reason;return 1;}
-    proof_reset();proof_add("Exact polynomial normalization writes the equation as $A x+B=0$ without assigning values to the declared real parameters. If $A\\ne0$, its unique root is $-B/A$. If $A=B=0$, every real number is a root. If $A=0$ and $B\\ne0$, there is no root. These disjoint cases cover every parameter assignment. The independent checker rereads the source coefficients and every condition in the displayed cases.\\[%s\\]",answer);
+    if(status!=CK_ACCEPTED){if(status==CK_REJECTED)unjustified_steps++;snprintf(reason,sizeof reason,"the parameter equation cases were not accepted: %s",why?why:"verification did not finish");verdict->reason=reason;return 1;}
+    proof_reset();
+    if(quadratic) {
+        proof_add("Exact normalization gives $A x^2+B x+C=0$ in the declared real parameters. If $A\\ne0$, multiplication by $4A$ and completion of the square give $(2Ax+B)^2=B^2-4AC$. The three discriminant signs give two distinct roots, one double root or no root. If $A=0$, the equation is $Bx+C=0$. ");
+    } else {
+        proof_add("Exact polynomial normalization writes the equation as $Bx+C=0$ without assigning values to the declared real parameters. ");
+    }
+    proof_add("The affine equation has the unique root $-C/B$ if $B\\ne0$. If $B=C=0$, every real number is a root. If $B=0$ and $C\\ne0$, there is no root. The independent checker rereads the source coefficients and all disjoint cases of the displayed solution.\\[%s\\]",answer);
     verdict->outcome=SOLVED;verdict->detail=answer;verdict->proof=proof_text;verdict->certificate=certificate_text;return 1;
 }
 
@@ -247039,8 +247107,9 @@ static Verdict prove_core_body(const Item *item) {
         Verdict affine_power_cad;
         if (prove_affine_power_cad(formula,&affine_power_cad))
             return nfd_route("affine-power cylindrical decomposition", "two real quantifiers and a Boolean combination of affine-power polynomial comparisons",affine_power_cad);
-        Verdict parameter_linear;
-        if(prove_parameter_linear(formula,&parameter_linear))return nfd_route("parameter-linear solution cases", "explicit real parameters and a polynomial equation linear in the solution variable",parameter_linear);
+        Verdict parameter_polynomial;
+        if(prove_parameter_polynomial(formula,&parameter_polynomial))return nfd_route("parametric polynomial solution cases",
+            "explicit real parameters and a polynomial equation of degree at most two in the solution variable",parameter_polynomial);
         Verdict affine_absolute;
         if (prove_affine_absolute(formula,&affine_absolute)) return nfd_route("affine absolute-value partition", "a real solution request with affine absolute-value arguments and rational coefficients",affine_absolute);
         Verdict closed_rational;

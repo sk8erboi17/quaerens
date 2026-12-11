@@ -616,6 +616,11 @@
  *     e nonzero, e certifica F^(k) = G in ogni punto di quello spazio,
  *     per un ordine intero fisso. Anche la variabile di derivazione puo'
  *     essere soggetta a queste condizioni; nessun punto e' escluso tacitamente.
+ *   - "certificate parameter-linear" / "parameter-quadratic" (235):
+ *     per ogni assegnazione reale dei parametri dichiarati, l'insieme
+ *     scritto nel suo ramo contiene tutti e soli i valori reali che
+ *     soddisfano l'equazione sorgente. I due membri sono definiti ovunque
+ *     e la risposta e' definita nel dominio della condizione del ramo.
  *   - "certificate antiderivative": su ogni intervallo aperto in cui la
  *     primitiva F è regolare e f è definita, le primitive di f sono le F + c.
  *   - "certificate integral": f è continua su [a, b] e il suo integrale da
@@ -1034,7 +1039,7 @@
  *  232. Partizione affine con un numero dinamico di valori assoluti
  *  233. Irriducibilita' dei fattori multivariati tramite gruppi senza riporti
  *  234. Frazioni multivariate coprime con dominio originale
- *  235. Casi esaustivi delle equazioni lineari con parametri
+ *  235. Fibre complete di equazioni lineari e quadratiche
  *  236. Eliminazione quadratica e composizione della logica dei segni
  *  236a. Decomposizione cilindrica con fibre affini in una potenza
  *  237. Intersezioni polinomiali piane con una retta
@@ -92019,12 +92024,17 @@ done:
 }
 
 /* =============================================================================
- * 235. CASI ESAUSTIVI DELLE EQUAZIONI LINEARI CON PARAMETRI
+ * 235. FIBRE COMPLETE DI EQUAZIONI LINEARI E QUADRATICHE
  * =============================================================================
- * Il verificatore rilegge i parametri reali e normalizza l'equazione
- * originale in A*x+B. I tre rami sono una conseguenza dell'aritmetica di
- * un campo e coprono tutte le assegnazioni: A!=0, A=B=0, A=0 e B!=0.
- * La divisione mostrata e' letta solo come valore del primo ramo. */
+ * Il verificatore rilegge l'originale e ricava i coefficienti A, B, C di
+ * A*x^2+B*x+C. I polinomi devono essere definiti per tutti i parametri.
+ * Per A!=0, (2*A*x+B)^2=B^2-4*A*C e' equivalente all'equazione
+ * originale e x -> 2*A*x+B e' una biiezione. Quindi i rami col
+ * discriminante positivo, nullo e negativo danno esattamente due, una
+ * e zero radici, rispettivamente. Per A=0 si applicano i tre casi di
+ * B*x+C=0. I sei rami sono disgiunti ed esaustivi anche quando alcuni
+ * sono vuoti. Si rileggono tutte le espressioni nelle condizioni e
+ * nelle risposte, interpretando ogni quoziente solo nel proprio ramo. */
 
 /* Il primo nome e' riservato all'incognita; i parametri sono tutti
  * dichiarati, distinti e validi per l'intera richiesta. */
@@ -92051,65 +92061,141 @@ static int ck_plc_source(CkLaSource *s,int *names,int *count,CkZCapture *capture
     ck_la_space(s);return !*s->at;
 }
 
-/* Estrae A e B senza specializzare i parametri. Un monomio di grado
- * maggiore di uno nell'incognita esce dal contratto della regola. */
-static int ck_plc_coefficients(CkLaWork *w,const CkLasPolynomial *p,int radix,CkLasPolynomial *a,CkLasPolynomial *b) {
-    if(!ck_las_poly_new(w,p->domain,p->degree,a) || !ck_las_poly_new(w,p->domain,p->degree,b))return 0;
+/* Raggruppa i monomi per potenza dell'incognita, che e' la cifra meno
+ * significativa. I polinomi risultanti sono posseduti dal chiamante.
+ * La famiglia lineare rifiuta ancora ogni grado maggiore di uno. */
+static int ck_plc_coefficients(CkLaWork *w,const CkLasPolynomial *p,int radix,int degree,CkLasPolynomial coefficient[3]) {
+    for(int j=0;j<=degree;j++)
+        if(!ck_las_poly_new(w,p->domain,p->degree,&coefficient[j]))return 0;
     for(int i=0;i<=p->degree;i++)if(!ck_num_is_zero(p->coefficient[i].re)){
         if(!ck_la_spend(w,1))return 0;
         int exponent=i%radix;
-        if(exponent>1){ck_reject("the source equation is nonlinear in its solution variable");return 0;}
-        if(exponent)a->coefficient[i-1]=p->coefficient[i];else b->coefficient[i]=p->coefficient[i];
+        if(exponent>degree){ck_reject("the source equation exceeds the advertised degree in its solution variable");return 0;}
+        coefficient[exponent].coefficient[i-exponent]=p->coefficient[i];
     }
-    ck_las_poly_trim(a);ck_las_poly_trim(b);return ck_status==CK_ACCEPTED;
+    for(int j=0;j<=degree;j++)ck_las_poly_trim(&coefficient[j]);
+    return ck_status==CK_ACCEPTED;
 }
 
-/* Una occorrenza scritta dei coefficienti viene normalizzata e confrontata
- * con quelli della sorgente, compresi tutti i parametri e i segni. */
-static int ck_plc_written(CkLaSource *s,const int *names,const int *weights,int count,int radix,const CkLasPolynomial *expected) {
-    CkLasPolynomial p={0};int okay=ck_dms_polynomial(s,names,weights,count,radix,&p) && ck_las_poly_equal(s->work,&p,expected);ck_las_poly_free(&p);return okay;
+/* Disposizione della codifica multivariata. I vettori presi in prestito
+ * contengono count nomi distinti e i rispettivi pesi come potenze di radix. */
+typedef struct {
+    const int *names,*weights;
+    int count,radix;
+} CkPlcLayout;
+
+/* Un coefficiente scritto deve denotare lo stesso polinomio della
+ * sorgente e deve essere definito su ogni assegnazione reale. */
+static int ck_plc_written(CkLaSource *s,const CkPlcLayout *layout,const CkLasPolynomial *expected) {
+    CkLasPolynomial p={0};
+    int okay=ck_dms_polynomial(s,layout->names,layout->weights,layout->count,layout->radix,&p) &&
+        ck_las_poly_equal(s->work,&p,expected);
+    ck_las_poly_free(&p);
+    return okay;
 }
-static int ck_plc_answer(CkLaSource *s,const int *names,const int *weights,int count,int radix,const CkLasPolynomial *a,const CkLasPolynomial *b) {
-    if(!ck_la_expect(s,"\\begin") || !ck_la_expect(s,"{") || !ck_la_expect(s,"cases") || !ck_la_expect(s,"}") ||
-        !ck_la_expect(s,"\\{") || !ck_la_expect(s,"-") || !ck_la_expect(s,"\\frac") || !ck_la_expect(s,"{") ||
-        !ck_plc_written(s,names,weights,count,radix,b) || !ck_la_expect(s,"}") || !ck_la_expect(s,"{") || !ck_plc_written(s,names,weights,count,radix,a) ||
-        !ck_la_expect(s,"}") || !ck_la_expect(s,"\\}") || !ck_la_expect(s,"&") || !ck_plc_written(s,names,weights,count,radix,a) ||
-        !ck_la_expect(s,"\\ne") || !ck_la_expect(s,"0") || !ck_la_expect(s,"\\\\") || !ck_la_expect(s,"\\mathbb") || !ck_la_expect(s,"{") ||
-        !ck_la_expect(s,"R") || !ck_la_expect(s,"}") || !ck_la_expect(s,"&") || !ck_plc_written(s,names,weights,count,radix,a) ||
-        !ck_la_expect(s,"=") || !ck_la_expect(s,"0") || !ck_la_expect(s,"\\land") || !ck_plc_written(s,names,weights,count,radix,b) ||
-        !ck_la_expect(s,"=") || !ck_la_expect(s,"0") || !ck_la_expect(s,"\\\\") || !ck_la_expect(s,"\\varnothing") || !ck_la_expect(s,"&") ||
-        !ck_plc_written(s,names,weights,count,radix,a) || !ck_la_expect(s,"=") || !ck_la_expect(s,"0") || !ck_la_expect(s,"\\land") ||
-        !ck_plc_written(s,names,weights,count,radix,b) || !ck_la_expect(s,"\\ne") || !ck_la_expect(s,"0") || !ck_la_expect(s,"\\end") ||
-        !ck_la_expect(s,"{") || !ck_la_expect(s,"cases") || !ck_la_expect(s,"}"))return 0;
+
+/* I coefficienti dell'espressione B^2-4AC sono verificati uno alla volta
+ * cosi' il grado del discriminante non altera la codifica della sorgente. */
+static int ck_plc_delta(CkLaSource *s,const CkPlcLayout *layout,const CkLasPolynomial coefficient[3]) {
+    return ck_la_expect(s,"(") && ck_plc_written(s,layout,&coefficient[1]) &&
+        ck_la_expect(s,")") && ck_la_expect(s,"^") && ck_la_expect(s,"{") &&
+        ck_la_expect(s,"2") && ck_la_expect(s,"}") && ck_la_expect(s,"-") && ck_la_expect(s,"4") &&
+        ck_la_expect(s,"(") && ck_plc_written(s,layout,&coefficient[2]) && ck_la_expect(s,")") &&
+        ck_la_expect(s,"(") && ck_plc_written(s,layout,&coefficient[0]) && ck_la_expect(s,")");
+}
+
+/* Verifica o le due radici col segno doppio o quella ripetuta, compresi
+ * il centro e il denominatore. Il radicando viene controllato di nuovo
+ * indipendentemente da quello scritto nella condizione del ramo. */
+static int ck_plc_roots(CkLaSource *s,const CkPlcLayout *layout,const CkLasPolynomial coefficient[3],int distinct) {
+    if(!ck_la_expect(s,"\\{") || !ck_la_expect(s,"\\frac") || !ck_la_expect(s,"{") ||
+        !ck_la_expect(s,"-") || !ck_la_expect(s,"(") || !ck_plc_written(s,layout,&coefficient[1]) ||
+        !ck_la_expect(s,")"))return 0;
+    if(distinct && (!ck_la_expect(s,"\\pm") || !ck_la_expect(s,"\\sqrt") || !ck_la_expect(s,"{") ||
+        !ck_plc_delta(s,layout,coefficient) || !ck_la_expect(s,"}")))return 0;
+    return ck_la_expect(s,"}") && ck_la_expect(s,"{") && ck_la_expect(s,"2") && ck_la_expect(s,"(") &&
+        ck_plc_written(s,layout,&coefficient[2]) && ck_la_expect(s,")") && ck_la_expect(s,"}") && ck_la_expect(s,"\\}");
+}
+
+/* Legge un test del coefficiente rispetto a zero; la relazione e' parte
+ * del teorema del ramo, non un parametro scelto dal certificato. */
+static int ck_plc_guard(CkLaSource *s,const CkPlcLayout *layout,const CkLasPolynomial *coefficient,const char *relation) {
+    return ck_plc_written(s,layout,coefficient) && ck_la_expect(s,relation) && ck_la_expect(s,"0");
+}
+
+/* Impone ogni segno del discriminante una sola volta e verifica che
+ * nessuna radice venga annunciata fuori dal ramo A!=0. */
+static int ck_plc_quadratic_cases(CkLaSource *s,const CkPlcLayout *layout,const CkLasPolynomial coefficient[3]) {
+    const char *relations[]={">","=","<"};
+    for(size_t row=0;row<sizeof relations/sizeof *relations;row++) {
+        int roots=row<2 ? ck_plc_roots(s,layout,coefficient,row==0) : ck_la_expect(s,"\\varnothing");
+        if(!roots || !ck_la_expect(s,"&") || !ck_plc_guard(s,layout,&coefficient[2],"\\ne") ||
+            !ck_la_expect(s,"\\land") || !ck_plc_delta(s,layout,coefficient) ||
+            !ck_la_expect(s,relations[row]) || !ck_la_expect(s,"0") || !ck_la_expect(s,"\\\\"))return 0;
+    }
+    return 1;
+}
+
+/* La condizione A=0 si legge soltanto quando il certificato controlla
+ * anche il complemento A!=0. Nel formato lineare non e' scritta. */
+static int ck_plc_degenerate_guard(CkLaSource *s,const CkPlcLayout *layout,const CkLasPolynomial *a,int quadratic) {
+    return ck_la_expect(s,"&") && (!quadratic || (ck_plc_guard(s,layout,a,"=") && ck_la_expect(s,"\\land")));
+}
+
+/* Esige nell'ordine l'eventuale parte quadratica e tutti e tre i casi
+ * affini. Consuma l'intera risposta, senza accettare righe aggiuntive. */
+static int ck_plc_answer(CkLaSource *s,const CkPlcLayout *layout,const CkLasPolynomial coefficient[3],int quadratic) {
+    const CkLasPolynomial *a=&coefficient[2],*b=&coefficient[1],*c=&coefficient[0];
+    if(!ck_la_expect(s,"\\begin") || !ck_la_expect(s,"{") || !ck_la_expect(s,"cases") || !ck_la_expect(s,"}"))return 0;
+    if(quadratic && !ck_plc_quadratic_cases(s,layout,coefficient))return 0;
+    if(!ck_la_expect(s,"\\{") || !ck_la_expect(s,"-") || !ck_la_expect(s,"\\frac") ||
+        !ck_la_expect(s,"{") || !ck_plc_written(s,layout,c) || !ck_la_expect(s,"}") ||
+        !ck_la_expect(s,"{") || !ck_plc_written(s,layout,b) || !ck_la_expect(s,"}") || !ck_la_expect(s,"\\}") ||
+        !ck_plc_degenerate_guard(s,layout,a,quadratic) || !ck_plc_guard(s,layout,b,"\\ne") || !ck_la_expect(s,"\\\\"))return 0;
+    if(!ck_la_expect(s,"\\mathbb") || !ck_la_expect(s,"{") || !ck_la_expect(s,"R") || !ck_la_expect(s,"}") ||
+        !ck_plc_degenerate_guard(s,layout,a,quadratic) || !ck_plc_guard(s,layout,b,"=") ||
+        !ck_la_expect(s,"\\land") || !ck_plc_guard(s,layout,c,"=") || !ck_la_expect(s,"\\\\"))return 0;
+    if(!ck_la_expect(s,"\\varnothing") || !ck_plc_degenerate_guard(s,layout,a,quadratic) ||
+        !ck_plc_guard(s,layout,b,"=") || !ck_la_expect(s,"\\land") || !ck_plc_guard(s,layout,c,"\\ne") ||
+        !ck_la_expect(s,"\\end") || !ck_la_expect(s,"{") || !ck_la_expect(s,"cases") || !ck_la_expect(s,"}"))return 0;
     ck_la_space(s);return !*s->at;
 }
 
-static CkAnswer ck_parameter_linear(const char **text,const char **why,long long steps) {
+/* Verifica una fibra polinomiale di grado uno o due, eventualmente
+ * confrontandola con la richiesta e la risposta attese dal chiamante. */
+static CkAnswer ck_parameter_polynomial(const char **text,const char **why,long long steps,const CkExpected *expected,int quadratic) {
     ck_begin(*text,steps);CkLaWork work={(unsigned long long)ck_eval_limit,128u*1024u*1024u};
     char *source=NULL,*answer=NULL;int *names=NULL,*weights=NULL,count=0,seen=0,verified=0;unsigned long long *bound=NULL;long long radix;
-    CkZCapture capture={.work=&work};CkZExpr *expression=NULL;CkDpoRational polynomial={0};CkLasPolynomial a={0},b={0};
-    if(!ck_word("certificate") || !ck_word("parameter-linear") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line())goto done;
+    CkZCapture capture={.work=&work};CkZExpr *expression=NULL;CkDpoRational polynomial={0};CkLasPolynomial coefficient[3]={0};
+    if(!ck_word("certificate") || !ck_word(quadratic?"parameter-quadratic":"parameter-linear") ||
+        !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line())goto done;
     source=ck_la_source_text(&work);if(!source)goto done;names=ck_la_alloc(&work,strlen(source)+1,sizeof *names);if(!names)goto done;
     CkLaSource original={.at=source,.domain={'Q',0},.work=&work};
     if(!ck_plc_source(&original,names,&count,&capture,&expression) || !ck_word("radix") || !ck_tr_ll(&radix,2,INT_MAX) || !ck_tr_line())goto done;
     bound=ck_la_alloc(&work,(size_t)count,sizeof *bound);weights=ck_la_alloc(&work,(size_t)count,sizeof *weights);if(!bound || !weights)goto done;
-    memset(bound,0,(size_t)count*sizeof *bound);if(!ck_dmp_bounds(&work,expression,names,count,bound))goto done;unsigned long long weight=1;
+    memset(bound,0,(size_t)count*sizeof *bound);if(!ck_dmp_bounds(&work,expression,names,count,bound))goto done;
+    unsigned long long weight=1;
     for(int i=0;i<count;i++){
         if(bound[i]>=(unsigned long long)radix){ck_reject("the parameter radix does not cover the source degrees");goto done;}weights[i]=(int)weight;
         if(i+1<count){if(weight>(unsigned long long)(INT_MAX-1)/(unsigned long long)radix){ck_unsupported("parameter indices exceed their representation");goto done;}weight*=radix;}
     }
     if(!ck_dmp_encode(&capture,names,weights,count) || !ck_dpo_rational(&work,expression,names[0],&seen,&polynomial) || !ck_dpo_as_polynomial(&work,&polynomial) ||
-        !ck_plc_coefficients(&work,&polynomial.n,(int)radix,&a,&b))goto done;
-    answer=ck_ls_answer_text(&work,0);if(!answer)goto done;CkLaSource written={.at=answer,.domain={'Q',0},.work=&work};
-    if(!ck_plc_answer(&written,names,weights,count,(int)radix,&a,&b) || !ck_word("end") || !ck_tr_line())goto done;
+        !ck_plc_coefficients(&work,&polynomial.n,(int)radix,quadratic?2:1,coefficient) || (quadratic && coefficient[2].degree<0))goto done;
+    answer=ck_ls_answer_text(&work,0);if(!answer)goto done;
+    CkLaSource written={.at=answer,.domain={'Q',0},.work=&work};
+    CkPlcLayout layout={names,weights,count,(int)radix};
+    if(!ck_plc_answer(&written,&layout,coefficient,quadratic) || !ck_word("end") || !ck_tr_line())goto done;
     {
         const char *tail=ck_cursor;while(isspace((unsigned char)*tail))tail++;
-        if(*tail && (strncmp(tail,"certificate",11) || !isspace((unsigned char)tail[11]))){ck_reject("extra data follows a parameter-linear certificate");goto done;}
+        if(*tail && (strncmp(tail,"certificate",11) || !isspace((unsigned char)tail[11]))){ck_reject("extra data follows a parametric polynomial certificate");goto done;}
     }
+    ck_expect_theorem(expected,source,answer);
     verified=ck_status==CK_ACCEPTED;
 done:
-    if(!verified && ck_status==CK_ACCEPTED)ck_reject("the parameter-linear solution cases are incomplete or inconsistent");
-    ck_dpo_clear(&polynomial);ck_las_poly_free(&a);ck_las_poly_free(&b);ck_z_capture_free(&capture);free(source);free(answer);free(names);free(weights);free(bound);
+    if(!verified && ck_status==CK_ACCEPTED)ck_reject("the parametric polynomial solution cases are incomplete or inconsistent");
+    ck_dpo_clear(&polynomial);
+    for(int j=0;j<3;j++)ck_las_poly_free(&coefficient[j]);
+    ck_z_capture_free(&capture);free(source);free(answer);free(names);free(weights);free(bound);
     *text=ck_cursor;*why=ck_reason;CkAnswer result=ck_status;ck_finish();return result;
 }
 
@@ -110096,6 +110182,10 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start,"certificate absolute-polynomial-integral",40) && isspace((unsigned char)start[40])) return ck_absolute_polynomial_integral(text,why,steps,expected);
     if (!strncmp(start,"certificate polynomial-extremum",31) && isspace((unsigned char)start[31])) return ck_polynomial_extremum(text,why,steps,expected);
     if (!strncmp(start, "certificate real-analysis", 25) && isspace((unsigned char)start[25])) return ck_real_analysis(text,why,steps,expected);
+    if (!strncmp(start,"certificate parameter-linear",28) && isspace((unsigned char)start[28]))
+        return ck_parameter_polynomial(text,why,steps,expected,0);
+    if (!strncmp(start,"certificate parameter-quadratic",31) && isspace((unsigned char)start[31]))
+        return ck_parameter_polynomial(text,why,steps,expected,1);
     if (!strncmp(start, "certificate normal-form", 23)) {
         const char *entry=start+23; while (isspace((unsigned char)*entry)) entry++;
         if (!strncmp(entry,"family",6) && isspace((unsigned char)entry[6])) return ck_check_normal_form_germs(text,why,steps,expected);
@@ -110129,7 +110219,6 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate affine-absolute", 27)) return ck_affine_absolute(text, why, steps);
     if (!strncmp(start, "certificate polynomial-multifactor", 34)) return ck_multivariate_factorization(text, why, steps);
     if (!strncmp(start, "certificate polynomial-multisimplify", 36)) return ck_multivariate_simplification(text, why, steps);
-    if (!strncmp(start, "certificate parameter-linear", 28)) return ck_parameter_linear(text, why, steps);
     if (!strncmp(start, "certificate semantic-quadratic", 30)) return ck_semantic_quadratic(text, why, steps);
     if (!strncmp(start, "certificate semantic-logarithms", 31)) return ck_semantic_logarithms(text, why, steps);
     if (!strncmp(start,"certificate ode-series",22)) return ck_ode_series(text,why,steps);

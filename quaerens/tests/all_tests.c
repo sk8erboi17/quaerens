@@ -117,6 +117,7 @@
  *       4.35a test_affine_power_cad
  *       4.36 test_semantic_logarithmic_identities
  *       4.37 test_plane_polynomial_systems
+ *       4.38 test_parameter_quadratic_equations
  *   5. Certificati scritti dal motore
  *       5.1 test_certificates
  *       5.2 test_certificate_streams
@@ -628,6 +629,7 @@
  *       25.146e test_semantic_formula_certificates
  *       25.146f test_plane_system_certificates
  *       25.146f-1 test_plane_expected_request
+ *       25.146g test_parameter_quadratic_certificates
  *       25.147 test_exact_algebraic_certificates
  *       25.147f test_boolean_basis_certificates
  *       25.147l test_huffman_certificates
@@ -3494,17 +3496,7 @@ static int test_multivariate_rational_simplification(void) {return test_algebra_
 
 /* Esegue la famiglia completa specificata dal blocco dati. */
 static int test_parameter_linear_equations(void) {
-    int failed = test_algebra_semantic_family("tests/algebraic_structures/parameter_linear_equations.tex",6,"certificate parameter-linear");
-    char *data = read_domain_file("tests/algebraic_structures/parameter_nonlinear_fallback.tex");
-    if (!data) return 1;
-    const char *at = data, *item, *end; size_t count = 0;
-    while (next_item(&at, &item, &end)) {
-        Item statement; Verdict candidate = {0};
-        int okay = !read_item(item, end, &statement) && !prove_parameter_linear(statement.formula, &candidate) && !failure && !syntax_error;
-        if (!okay) { failed = 1; printf("nonlinear parameter request %zu was claimed by the affine method\n", count + 1); }
-        count++;
-    }
-    free(data); return failed || count != 3;
+    return test_algebra_semantic_family("tests/algebraic_structures/parameter_linear_equations.tex",6,"certificate parameter-linear");
 }
 
 /* Esegue la famiglia completa specificata dal blocco dati. */
@@ -3615,6 +3607,36 @@ static int test_plane_polynomial_systems(void) {
     return failed || index != 2;
 }
 
+/* Le fibre quadratiche includono punti doppi e tutti i rami degeneri.
+ * Al di fuori dei polinomi totali di grado due il metodo deve declinare. */
+static int test_parameter_quadratic_equations(void) {
+    int failed=test_algebra_semantic_family("tests/algebraic_structures/parameter_quadratic_equations.tex",9,"certificate parameter-quadratic");
+    char *data=read_domain_file("tests/algebraic_structures/parameter_polynomial_fallback.tex");
+    if(!data)return 1;
+    const char *at=data,*item,*end;size_t count=0;
+    while(next_item(&at,&item,&end)) {
+        Item statement;Verdict candidate={0};
+        int okay=!read_item(item,end,&statement) && !prove_parameter_polynomial(statement.formula,&candidate) && !failure && !syntax_error;
+        if(!okay){failed=1;printf("parameter request %zu outside the quadratic fragment was claimed\n",count+1);}
+        count++;
+    }
+    free(data);
+    failed|=count!=5;
+
+    /* La rilettura come equivalenza permette anche di confutare la
+     * perdita di una radice o lo spostamento della radice doppia. */
+    data=read_domain_file("tests/algebraic_structures/parameter_quadratic_solution_replay.tex");
+    if(!data)return 1;
+    at=data;count=0;
+    while(next_item(&at,&item,&end)) {
+        Verdict v=prove_item(item,end);
+        const char *certificate=v.certificate,*why=NULL;
+        int okay=v.outcome==(count%2?REFUTED:PROVED) && certificate && ck_check(&certificate,&why,0)==CK_ACCEPTED;
+        if(!okay){failed=1;printf("quadratic parameter solution replay %zu has outcome %d\n",count+1,v.outcome);}
+        count++;
+    }
+    free(data);return failed || count!=4 || unjustified_steps!=0;
+}
 
 /* -----------------------------------------------------------------------------
  * 4.19 test_group_homomorphisms
@@ -54797,6 +54819,60 @@ static int test_plane_expected_request(void) {
         source_answer_fixture_version(family,3,source,body,answer,&correct,0)==CK_ACCEPTED;
     if (!passed) fprintf(stderr,"Plane solution certificate accepted a false or mismatched request, or failed a control\n");
     return !passed;
+}
+
+/* 25.146g. Controlla copertura, segni, dominio originario e legame con la
+ * richiesta esterna usando una risposta scritta senza il produttore. */
+static int test_parameter_quadratic_certificates(void) {
+#define PQ_DELTA "(b)^{2}-4(a)(c)"
+#define PQ_DISTINCT "\\{\\frac{-(b)\\pm\\sqrt{" PQ_DELTA "}}{2(a)}\\}&a\\ne0\\land " PQ_DELTA ">0\\\\"
+#define PQ_REPEATED "\\{\\frac{-(b)}{2(a)}\\}&a\\ne0\\land " PQ_DELTA "=0\\\\"
+#define PQ_NONREAL "\\varnothing&a\\ne0\\land " PQ_DELTA "<0\\\\"
+#define PQ_AFFINE "\\{-\\frac{c}{b}\\}&a=0\\land b\\ne0\\\\"
+#define PQ_ALL "\\mathbb{R}&a=0\\land b=0\\land c=0\\\\"
+#define PQ_NONE "\\varnothing&a=0\\land b=0\\land c\\ne0"
+    const char *family="parameter-quadratic",*body="radix 4\n";
+    const char *source="\\forall a,b,c\\in\\mathbb{R}\\ \\{x\\in\\mathbb{R}\\mid ax^2+bx+c=0\\}";
+    const char *answer="\\begin{cases}" PQ_DISTINCT PQ_REPEATED PQ_NONREAL PQ_AFFINE PQ_ALL PQ_NONE "\\end{cases}";
+    const CkExpected correct={source,answer};
+    int passed=source_answer_fixture(family,source,body,answer,&correct,0)==CK_ACCEPTED;
+    passed&=source_answer_fixture(family,source,body,answer,&correct,1)==CK_UNSUPPORTED;
+    passed&=source_answer_fixture(family,source,"radix 2\n",answer,NULL,0)==CK_REJECTED;
+
+    /* Ogni mutazione deve fallire anche senza risposta attesa esterna. */
+    const char *old[]={"\\pm", "\\frac{-(b)}{2(a)}", PQ_DELTA ">0", PQ_AFFINE, PQ_ALL, PQ_NONE};
+    const char *new[]={"+", "\\frac{-(b)}{a}", PQ_DELTA "\\ge0", "", "", ""};
+    char changed[1024];
+    for(size_t i=0;i<sizeof old/sizeof *old;i++) {
+        int okay=transcendental_replaced(changed,sizeof changed,answer,old[i],new[i]) &&
+            source_answer_fixture(family,source,body,changed,NULL,0)==CK_REJECTED;
+        if(!okay)printf("quadratic parameter answer mutation %zu was not rejected\n",i+1);
+        passed&=okay;
+    }
+    const char *other[]={
+        "\\forall a,b,c\\in\\mathbb{R}\\ \\{x\\in\\mathbb{R}\\mid ax^2-bx+c=0\\}",
+        "\\forall a,b,c\\in\\mathbb{R}\\ \\{x\\in\\mathbb{Z}\\mid ax^2+bx+c=0\\}",
+        "\\forall a,b,c\\in\\mathbb{R}\\ \\{x\\in\\mathbb{R}\\mid ax^2+bx+c+0/(x-1)=0\\}",
+        "\\forall a,b,c\\in\\mathbb{R}\\ \\{x\\in\\mathbb{R}\\mid (ax^2+bx+c)/(a+1)=0\\}"
+    };
+    for(size_t i=0;i<sizeof other/sizeof *other;i++) {
+        int okay=source_answer_fixture(family,other[i],"radix 6\n",answer,NULL,0)==CK_REJECTED;
+        if(!okay)printf("quadratic parameter source mutation %zu was not rejected\n",i+1);
+        passed&=okay;
+    }
+    const CkExpected wrong_source={"\\forall a,b,c\\in\\mathbb{R}\\ \\{y\\in\\mathbb{R}\\mid ay^2+by+c=0\\}",answer};
+    const CkExpected wrong_answer={source,"\\varnothing"};
+    passed&=source_answer_fixture(family,source,body,answer,&wrong_source,0)==CK_REJECTED;
+    passed&=source_answer_fixture(family,source,body,answer,&wrong_answer,0)==CK_REJECTED;
+    if(!passed)printf("quadratic parameter certificate coverage, budget or request binding failed\n");
+    return passed?0:1;
+#undef PQ_NONE
+#undef PQ_ALL
+#undef PQ_AFFINE
+#undef PQ_NONREAL
+#undef PQ_REPEATED
+#undef PQ_DISTINCT
+#undef PQ_DELTA
 }
 
 /* 25.147c. L'OR a due ingressi vale sulle righe 1, 2 e 3. Coprendo
@@ -229598,6 +229674,7 @@ static const Test tests[] = {
     {"algebraic_structures/test_multivariate_factorization", WITH_ENGINE, IN_ENGINE(test_multivariate_factorization)},
     {"algebraic_structures/test_multivariate_rational_simplification", WITH_ENGINE, IN_ENGINE(test_multivariate_rational_simplification)},
     {"algebraic_structures/test_parameter_linear_equations", WITH_ENGINE, IN_ENGINE(test_parameter_linear_equations)},
+    {"algebraic_structures/test_parameter_quadratic_equations", WITH_ENGINE, IN_ENGINE(test_parameter_quadratic_equations)},
     {"algebraic_structures/test_real_polynomial_factorization", WITH_ENGINE, IN_ENGINE(test_real_polynomial_factorization)},
     {"algebraic_structures/test_affine_power_cad", WITH_ENGINE, IN_ENGINE(test_affine_power_cad)},
     {"algebraic_structures/test_semantic_quadratic_elimination", WITH_ENGINE, IN_ENGINE(test_semantic_quadratic_elimination)},
@@ -229622,6 +229699,7 @@ static const Test tests[] = {
     {"checker/test_affine_power_cad_certificates", CHECKER_ONLY, IN_CHECKER(test_affine_power_cad_certificates)},
     {"checker/test_semantic_formula_certificates", CHECKER_ONLY, IN_CHECKER(test_semantic_formula_certificates)},
     {"checker/test_plane_system_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_system_certificates)},
+    {"checker/test_parameter_quadratic_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_quadratic_certificates)},
     {"checker/test_arithmetic_laws", CHECKER_ONLY, IN_CHECKER(test_arithmetic_laws)},
     {"checker/test_avatar_components", CHECKER_ONLY, IN_CHECKER(test_avatar_components)},
     {"checker/test_bernoulli_blocks", CHECKER_ONLY, IN_CHECKER(test_bernoulli_blocks)},

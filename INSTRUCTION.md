@@ -11608,6 +11608,39 @@ The independent checker rereads the source and every occurrence of `A`, `B`
 and each branch condition. Polynomial degrees and the parameter count use
 dynamic storage and the shared work budget.
 
+### Quadratic solution sets with real parameters
+
+```latex
+\forall a,b,c\in\mathbb{R}\ \{x\in\mathbb{R}\mid ax^2+bx+c=0\}
+\forall p\in\mathbb{R}\ \forall q\in\mathbb{R}\ \{t\in\mathbb{R}\mid(p-q)(t+1)^2=qt-p\}
+```
+
+The same real binders apply to equations of degree two in the solution
+variable. Exact normalization extracts $A,B,C$ from $Ax^2+Bx+C=0$.
+The coefficient polynomials may be nonlinear in the parameters. Both
+original sides must be defined on every real assignment.
+
+Write $D=B^2-4AC$. The solution consists of six disjoint cases.
+
+| Condition | Solution set |
+|---|---|
+| $A\ne0$ and $D>0$ | $\left\{\frac{-B\pm\sqrt D}{2A}\right\}$, with both signs |
+| $A\ne0$ and $D=0$ | $\left\{-\frac{B}{2A}\right\}$ |
+| $A\ne0$ and $D<0$ | $\varnothing$ |
+| $A=0$ and $B\ne0$ | $\left\{-\frac{C}{B}\right\}$ |
+| $A=B=C=0$ | $\mathbb R$ |
+| $A=B=0$ and $C\ne0$ | $\varnothing$ |
+
+The output may include unreachable branches. Each quotient or radical is
+evaluated only in its own branch. The standalone `parameter-quadratic`
+certificate reads the original equality and the entire displayed solution,
+checks every occurrence of each coefficient, and checks the completeness of
+the branch conditions. Both `parameter-quadratic` and `parameter-linear`
+support comparing the embedded source and answer with the standalone
+checker's expected request. An equation that normalizes to degree one or
+zero uses the existing linear form. Parameter-dependent poles and degrees
+above two are outside this method.
+
 ### Quadratic existential elimination and sign composition
 
 ```latex
