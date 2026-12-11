@@ -15971,8 +15971,12 @@ static int test_analytic_partitions(void) {
     for(const char *at=graph.nodes.text;at&&(at=strstr(at,"\"kind\":\"analytic_root\""));at++)root_nodes++;
     for(const char *at=graph.edges.text;at&&(at=strstr(at,"\"kind\":\"isolates\""));at++)isolations++;
     ok=check_result(v.outcome==SOLVED&&!graph.broken&&root_nodes==3&&isolations>root_nodes,"the graph reuses one exact root node at a shared zero boundary")&&ok;
-    v=prove("\\{x\\in[\\frac{1}{2},\\frac{3}{2}]\\mid \\tan(\\frac{1}{x-1})>0\\}",'n',0,0);
-    ok=check_result(v.outcome==NOT_PROVED&&v.certificate&&strstr(v.certificate,"complete 0")&&checker_answer(v.certificate)==CK_ACCEPTED,"accumulating poles retain a checked partial partition and never receive a complete finite solution")&&ok;
+    static const char accumulating_poles[]="\\{x\\in[\\frac{1}{2},\\frac{3}{2}]\\mid \\tan(\\frac{1}{x-1})>0\\}";
+    v=prove(accumulating_poles,'n',0,0);
+    ok=check_result(v.outcome==SOLVED&&v.certificate&&strstr(v.certificate,"certificate trig-window")&&
+                   checker_answer(v.certificate)==CK_ACCEPTED,"accumulating poles have a checked complete indexed preimage within the requested window")&&ok;
+    v=analytic_partitions_alone(accumulating_poles);
+    ok=check_result(v.outcome==NOT_PROVED&&v.certificate&&strstr(v.certificate,"complete 0")&&checker_answer(v.certificate)==CK_ACCEPTED,"the finite analytic partition for accumulating poles stays partial and independently checked")&&ok;
     graph_begin("accumulating tangent poles",NULL,"quantified");graph_verdict(graph.root,&v);
     const char *part=graph.nodes.text?strstr(graph.nodes.text,"\"kind\":\"analytic_partition\""):NULL;
     const char *end=part?strchr(part,'}'):NULL,*incomplete=part?strstr(part,"\"complete\":0"):NULL;
