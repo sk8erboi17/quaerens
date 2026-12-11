@@ -251767,13 +251767,13 @@ static Verdict prove_core_body(const Item *item) {
             verdict=prove_quantified(formula);
             study_table_formula=NULL;
         }
-        /* 236a. Le prove già certificate conservano metodo, testimoni e
-         * figure. Se manca un certificato, la decomposizione può decidere
-         * la parte algebrica rimasta. Un tentativo a vuoto richiede di
+        /* 236a. Le prove già certificate e le richieste risolte conservano
+         * metodo, testimoni e figure. La decomposizione esamina enunciati
+         * quantificati rimasti aperti. Un tentativo a vuoto richiede di
          * ricostruire il verdetto precedente, i cui testi sono temporanei. */
         const char *real=strstr(formula,"\\mathbb{R}");
         const char *after_domain=real?real+sizeof "\\mathbb{R}"-1:NULL;
-        if (!verdict.certificate && !item->conditional && after_domain &&
+        if (verdict.outcome!=SOLVED && !verdict.certificate && !item->conditional && after_domain &&
             (strstr(after_domain,"\\forall") || strstr(after_domain,"\\exists")) &&
             strstr(after_domain,"\\mathbb{R}") && qa_work(0)) {
             Outcome previous=verdict.outcome;

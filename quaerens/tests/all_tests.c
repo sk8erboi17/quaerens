@@ -2423,11 +2423,16 @@ static int test_algebraic_structures(void) {
                         "case (not (= u v))\ninstance (forall x S (= (perp u x) x)) v\ninstance (forall x S (= (perp x v) x)) u\nend\n";
     passed = check_result(neutral.certificate && strcmp(neutral.certificate, proof) == 0,
                           "the certificate that a left and a right neutral element coincide has the expected text") && passed;
-    Verdict member = prove("(u \\in S \\land X \\subseteq S) \\implies u \\in X", 'n', 0, 0);
-    const char *model = "certificate counterexample\nsort S 1\nsymbol u S\nsymbol X S bool\n"
+    const char *membership="(u \\in S \\land X \\subseteq S) \\implies u \\in X";
+    Verdict member = prove(membership, 'n', 0, 0);
+    const char *model = "\nproof counterexample\nsort S 1\nsymbol u S\nsymbol X S bool\n"
                         "statement (implies (and true true) (X u))\ntable u 0\ntable X 0\nend\n";
-    passed = check_result(member.outcome == REFUTED && member.certificate && strcmp(member.certificate, model) == 0,
-                          "the certificate of the counterexample to u in X has the expected text") && passed;
+    const char *cursor=member.certificate,*why=NULL;
+    const char *child=cursor?strstr(cursor,"\nproof "):NULL;
+    CkExpected request={membership,"false"};
+    passed = check_result(member.outcome==REFUTED && child && !strcmp(child,model) &&
+                          ck_check_request(&cursor,&why,0,&request)==CK_ACCEPTED && !*cursor,
+                          "the counterexample to u in X has the expected model and original source") && passed;
 
     /* La riga del verdetto dice che il controesempio è certificato. */
     char line[512];
