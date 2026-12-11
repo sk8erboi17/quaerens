@@ -39177,6 +39177,31 @@ In problem 8 the waveform supplies two observed transitions, with a scale of 10 
 \item $\displaystyle \forall t\in\mathbb{R}\ ((t\ge10(14-5)\land t\ge10(29-24))\iff t>90)$
 \end{enumerate}
 
+% FILE: hardware_cmos_profiles
+\subsection{Single CMOS gates and all compatible output tables}
+MIT 6.004, \emph{CMOS Technology}, problems 2(A--C) and 3, worksheet and key pages 2--3. The first input is the most significant bit. In 2(A), the observation is at row $(1010)_2$, and the queried rows $(0010)_2$, $(1110)_2$, $(1111)_2$ yield $1$, either output, and $0$. In 2(B), rows $(110)_2$ and $(011)_2$ are observed, and rows $(100)_2$, $(101)_2$, $(111)_2$ also yield $1$, either output, and $0$. In 2(C), the bar over $F(A,1)$ is a complement. The two opposite-output relations express it for each possible $A$ and force $F(1,0)=1$. Full tables test the impossibility of F in problem 3 and the feasibility of G. Further cases check coupled unknowns, parity cycles, impossible endpoints, incorrect full-profile claims and malformed inputs.
+\begin{enumerate}
+\item $\displaystyle \operatorname{CMOSProfile}_{4}(\mathtt{XXXXXXXXXX1XXXXX})$
+\item $\displaystyle \operatorname{CMOSProfile}_{3}(\mathtt{XXX0XX1X})$
+\item $\displaystyle \operatorname{CMOSProfile}_{2}(\mathtt{XXXX},((0,1,1),(2,3,1)))=\mathtt{1010}$
+\item $\displaystyle \operatorname{CMOSProfile}_{3}(\mathtt{11011001})=\varnothing$
+\item $\displaystyle \operatorname{CMOSProfile}_{3}(\mathtt{11101010})$
+\item $\displaystyle \operatorname{CMOSProfile}_{1}(\mathtt{XX},())$
+\item $\displaystyle \operatorname{CMOSProfile}_{2}(\mathtt{XXXX},((1,2,1)))$
+\item $\displaystyle \operatorname{CMOSProfile}_{2}(\mathtt{X1XX},((1,2,0)))$
+\item $\displaystyle \operatorname{CMOSProfile}_{3}(\mathtt{XXXXXXXX},((1,2,1),(2,4,1),(4,1,1)))$
+\item $\displaystyle \operatorname{CMOSProfile}_{2}(\mathtt{XXXX},((1,1,1)))$
+\item $\displaystyle \operatorname{CMOSProfile}_{2}(\mathtt{0XXX})=\varnothing$
+\item $\displaystyle \operatorname{CMOSProfile}_{2}(\mathtt{XXXX},((1,2,1)))=\mathtt{1000}$
+\item $\displaystyle \operatorname{CMOSProfile}_{2}(\mathtt{XXXX})=\varnothing$
+\item $\displaystyle \operatorname{CMOSProfile}_{2}(\mathtt{XXXX},((0,4,1)))$
+\item $\displaystyle \operatorname{CMOSProfile}_{2}(\mathtt{XXXX},((1,2,2)))$
+\item $\displaystyle \operatorname{CMOSProfile}_{1}(\mathtt{XZ})$
+\item $\displaystyle \operatorname{CMOSProfile}_{0}(\mathtt{X})$
+\item $\displaystyle \operatorname{CMOSProfile}_{2}(\mathtt{XXXX})=\mathtt{10}$
+\item $\displaystyle \operatorname{CMOSProfile}_{100}(\mathtt{X})$
+\end{enumerate}
+
 % FILE: hardware_switch_networks
 \subsection{CMOS pull networks, static drive and input transitions}
 MIT 6.004, \emph{CMOS Technology}, problems 1(A,B), 3(G), 4(B), 6 and 7, worksheet and key pages 2--6. Node 0 is ground, node 1 is the supply and node 2 is the gate output. Positive pins start with A, the first and most significant input. The first five requests transcribe every NFET edge in each of the five printed pulldowns and compare ground conduction with the complement of the printed output table. The next requests attach the complementary PFET network, test both successful circuits on all partial inputs, and read their complete voltage tables.

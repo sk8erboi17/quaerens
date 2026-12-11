@@ -180,6 +180,10 @@
  * i pesi e la molteplicità dei minimi errori compatibili con la sindrome.
  * switch-network verifica ogni connessione statica e, se richiesto, il
  * pilotaggio certo senza corti possibili su ogni configurazione parziale.
+ * cmos-profile certifica, fra le tavole antitone realizzabili da una
+ * sola porta con comandi diretti e senza costanti, quali valori sono
+ * possibili su ogni riga con le osservazioni e le parità date, oppure
+ * che non esiste alcuna tavola compatibile.
  * pipeline-cuts certifica un circuito aciclico con ritardi interi,
  * pin fisici distinti e blocchi sincroni a latenza esplicita. A profondità
  * fissata o libera certifica il periodo e il costo minimo in registri
@@ -1290,6 +1294,7 @@
  *  28ab-8. Distanza di Hamming, vicini minimi e intersezioni delle palle.
  *  28ab-8a. Equazioni di parità e cardinalità dei supporti minimi.
  *  28ab-9. Raggiungibilità dei binari e stabilità nelle reti passive.
+ *  28ab-9a. Profili antitoni e chiusura delle implicazioni booleane.
  *  28aa-1. Fattori primi certificati e quantificatori sui divisori interi.
  *  28aa-2. Divisibilità su una semiretta naturale.
  *  258. Complessi simpliciali: copertura delle facce, bordi, gruppi e quozienti.
@@ -106988,6 +106993,189 @@ done:
     CkAnswer status=ck_status;*text=ck_cursor;*why=ck_reason;ck_finish();return status;
 }
 
+/* 28ab-9a. Un profilo riguarda una singola porta statica con reti PFET
+ * e NFET, controllate solo dagli ingressi diretti. La raggiungibilità
+ * del binario basso cresce con i bit, quella del binario alto
+ * decresce. La porta conduce al binario alto a tutti zeri e al basso
+ * a tutti uni. Questi vincoli sono anche sufficienti: i minimi
+ * dell'insieme degli zeri danno rami NFET in serie, i massimi degli
+ * uni rami PFET in serie, separati fra loro salvo ai binari e
+ * all'uscita. Nessun ramo è vuoto e per ogni ingresso conduce uno
+ * soltanto dei due binari.
+ *
+ * Le clausole 2-CNF sono piccole: una per dato noto, una per confronto
+ * fra righe comparabili e due per ogni accordo o disaccordo imposto.
+ * La chiusura transitiva di Warshall calcola tutti i cammini: dopo
+ * il passo k i soli vertici interni ammessi sono quelli fino a k.
+ * Un ciclo attraverso i due valori di una riga prova impossibilità.
+ * Altrimenti si possono assegnare le componenti forti dai pozzi
+ * della condensazione, scegliendo vero il nuovo valore e falso il
+ * suo opposto. Gli archi complementari e invertiti garantiscono che
+ * nessuna implicazione esca da un vero verso un falso.
+ *
+ * Fissare L aggiunge soltanto l'arco dal suo opposto a L. Se il
+ * grafo era soddisfacibile, l'arco cambia le componenti forti solo
+ * quando c'era già un cammino inverso. Allora i due valori
+ * della riga si implicano a vicenda. Quindi una riga X ammette
+ * sia zero sia uno, ciascuno in un completamento (anche diverso).
+ */
+
+/* La matrice contiene un bit per coppia ordinata di letterali:
+ * 2*r indica il valore zero della riga r, 2*r+1 quello uno. Ogni
+ * riga usa words parole da 64 bit. La matrice è posseduta dal
+ * controllo, il budget work è preso in prestito. */
+typedef struct { CkLaWork *work;size_t rows,words;uint64_t *reach; } CkCmosProfile;
+
+/* Imposta il bit della relazione d'implicazione da from a to. */
+static void ck_cmos_arc(CkCmosProfile *q,size_t from,size_t to) {
+    q->reach[from*q->words+to/64]|=UINT64_C(1)<<(to%64);
+}
+
+/* Legge il bit di raggiungibilità della coppia ordinata. */
+static int ck_cmos_link(const CkCmosProfile *q,size_t from,size_t to) {
+    return (q->reach[from*q->words+to/64]>>(to%64))&1;
+}
+
+/* Legge un profilo non vuoto lungo rows, o assegna NULL alla tavola
+ * per un profilo impossibile. Restituisce zero per testo non valido. */
+static int ck_cmos_profile_value(CkLaSource *s,size_t rows,const char **table) {
+    *table=NULL;
+    if (ck_la_take(s,"\\varnothing")) return 1;
+    size_t n;
+    return ck_switch_raw(s,table,&n) && n==rows && !memchr(*table,'Z',n);
+}
+
+/* Registra ciascun dato noto e tutti i confronti stretti fra vettori
+ * del cubo. Gli indici dei vettori superiori si ottengono aggiungendo
+ * un sottoinsieme non vuoto dei bit zero. Registra anche entrambi gli
+ * estremi, affinché un dato opposto produca una contraddizione. */
+static int ck_cmos_order(CkCmosProfile *q,const char *observed) {
+    ck_cmos_arc(q,0,1);
+    ck_cmos_arc(q,2*q->rows-1,2*q->rows-2);
+    for (size_t low=0;low<q->rows;low++) {
+        if (!ck_la_spend(q->work,1)) return 0;
+        if (observed[low]=='0') ck_cmos_arc(q,2*low+1,2*low);
+        if (observed[low]=='1') ck_cmos_arc(q,2*low,2*low+1);
+        size_t free_bits=(q->rows-1)^low;
+        for (size_t extra=free_bits;extra;extra=(extra-1)&free_bits) {
+            if (!ck_la_spend(q->work,1)) return 0;
+            size_t high=low|extra;
+            ck_cmos_arc(q,2*high+1,2*low+1);
+            ck_cmos_arc(q,2*low,2*high);
+        }
+    }
+    return 1;
+}
+
+/* Legge arità, osservazioni, relazioni di parità ed eventuale
+ * uguaglianza. Costruisce la matrice dal testo e passa la proposta al
+ * chiamante. Il budget protegge l'intera allocazione e la lettura. */
+static int ck_cmos_source(CkLaSource *s,CkCmosProfile *q,const char **proposed,int *claim) {
+    long long arity;
+    if (!ck_la_take(s,"\\operatorname") || !ck_la_take(s,"{CMOSProfile}") ||
+        !ck_la_take(s,"_") || !ck_la_take(s,"{") || !ck_la_bound_integer(s,&arity,0,0) || !arity ||
+        !ck_la_take(s,"}") || !ck_la_take(s,"(")) return 0;
+    if ((unsigned long long)arity>=sizeof(size_t)*CHAR_BIT-1) {
+        ck_unsupported("CMOS literal indices exceed addressable width");
+        return 0;
+    }
+    q->rows=(size_t)1<<arity;
+    const char *table;
+    size_t length;
+    if (!ck_switch_raw(s,&table,&length) || length!=q->rows || memchr(table,'Z',length)) return 0;
+    size_t literals=2*q->rows;
+    q->words=(literals-1)/64+1;
+    if (literals>SIZE_MAX/q->words) {
+        ck_unsupported("CMOS implication matrix size exceeds addressable width");
+        return 0;
+    }
+    size_t cells=literals*q->words;
+    if (!ck_la_spend(q->work,cells)) return 0;
+    q->reach=ck_la_alloc(q->work,cells,sizeof *q->reach);
+    if (!q->reach) return 0;
+    memset(q->reach,0,cells*sizeof *q->reach);
+    if (!ck_cmos_order(q,table)) return 0;
+
+    if (ck_la_take(s,",")) {
+        if (!ck_la_take(s,"(")) return 0;
+        if (!ck_la_take(s,")")) for (;;) {
+            size_t a,b,parity;
+            if (!ck_la_take(s,"(") || !ck_switch_index(s,q->rows,&a) || !ck_la_take(s,",") ||
+                !ck_switch_index(s,q->rows,&b) || !ck_la_take(s,",") || !ck_switch_index(s,2,&parity) ||
+                !ck_la_take(s,")") || !ck_la_spend(q->work,4)) return 0;
+            ck_cmos_arc(q,2*a,2*b+parity);
+            ck_cmos_arc(q,2*a+1,2*b+(1-parity));
+            ck_cmos_arc(q,2*b+parity,2*a);
+            ck_cmos_arc(q,2*b+(1-parity),2*a+1);
+            if (ck_la_take(s,")")) break;
+            if (!ck_la_take(s,",")) return 0;
+        }
+    }
+    if (!ck_la_take(s,")")) return 0;
+    *claim=ck_la_take(s,"=");
+    if (*claim && !ck_cmos_profile_value(s,q->rows,proposed)) return 0;
+    ck_la_space(s);
+    return !*s->at && ck_status==CK_ACCEPTED;
+}
+
+/* Chiude la matrice e controlla ogni valore offerto, o l'esistenza
+ * di almeno una componente contraddittoria per l'insieme vuoto. Il
+ * chiamante distingue fallimento matematico ed esaurimento di lavoro. */
+static int ck_cmos_profile_verify(CkCmosProfile *q,const char *table) {
+    size_t literals=2*q->rows;
+    for (size_t via=0;via<literals;via++) {
+        if (!ck_la_spend(q->work,literals)) return 0;
+        const uint64_t *suffix=q->reach+via*q->words;
+        for (size_t i=0;i<literals;i++) if (ck_cmos_link(q,i,via) && i!=via) {
+            if (!ck_la_spend(q->work,q->words)) return 0;
+            uint64_t *row=q->reach+i*q->words;
+            for (size_t word=0;word<q->words;word++) row[word]|=suffix[word];
+        }
+    }
+    int matches=table!=NULL;
+    for (size_t row=0;row<q->rows;row++) {
+        if (!ck_la_spend(q->work,1)) return 0;
+        size_t low=2*row,high=low+1;
+        int forbid_zero=ck_cmos_link(q,low,high),forbid_one=ck_cmos_link(q,high,low);
+        if (forbid_zero && forbid_one) return table==NULL;
+        if (table && table[row]!=(forbid_zero?'1':forbid_one?'0':'X')) matches=0;
+    }
+    return matches;
+}
+
+/* Rilegge la sorgente esadecimale e la risposta. Un'uguaglianza
+ * interna produce un valore di verità; una richiesta senza uguaglianza
+ * certifica il profilo completo o l'impossibilità. */
+static CkAnswer ck_cmos_profile(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit-ck_finite_work,CK_ARENA_BYTES};
+    CkCmosProfile q={.work=&work};
+    char *source=NULL,*answer=NULL;
+    const char *proposed=NULL,*table=NULL;
+    int claim=0,verified=0;
+    if (!ck_word("certificate") || !ck_word("cmos-profile") || !ck_tr_line() || !ck_word("version") || !ck_word("1") ||
+        !ck_tr_line() || !(source=ck_la_source_text(&work))) goto done;
+    CkLaSource input={.work=&work,.at=source};
+    if (!ck_cmos_source(&input,&q,&proposed,&claim) || !(answer=ck_ls_answer_text(&work,0))) goto done;
+    CkLaSource output={.at=answer,.work=&work};
+    if (!ck_cmos_profile_value(&output,q.rows,&table)) goto done;
+    ck_la_space(&output);
+    if (*output.at || !ck_word("end") || !ck_tr_line() || !ck_cmos_profile_verify(&q,table)) goto done;
+    int holds=table?proposed && !memcmp(proposed,table,q.rows):!proposed;
+    ck_expect_theorem(expected,source,claim?(holds?"true":"false"):answer);
+    verified=1;
+done:
+    if (!verified && ck_status==CK_ACCEPTED) ck_reject("the direct-input CMOS observations, row relations or completion profile failed");
+    free(q.reach);
+    free(source);
+    free(answer);
+    CkAnswer status=ck_status;
+    *text=ck_cursor;
+    *why=ck_reason;
+    ck_finish();
+    return status;
+}
+
 /* 28ab-2. Il verificatore rilegge direttamente le coppie della sorgente.
  * Per ogni via conserva l'istante dell'ultimo accesso (oppure del
  * riempimento, per FIFO). Il minimo fra
@@ -110788,6 +110976,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start,"certificate cache-image",23) && isspace((unsigned char)start[23])) return ck_cache_image(text,why,steps,expected);
     if (!strncmp(start,"certificate cache-trace",23) && isspace((unsigned char)start[23])) return ck_cache_trace(text,why,steps,expected);
     if (!strncmp(start,"certificate switch-network",26) && isspace((unsigned char)start[26])) return ck_switch_network(text,why,steps,expected);
+    if (!strncmp(start,"certificate cmos-profile",24) && isspace((unsigned char)start[24])) return ck_cmos_profile(text,why,steps,expected);
     if (!strncmp(start,"certificate parity-channel",26) && isspace((unsigned char)start[26])) return ck_parity_channel(text,why,steps,expected);
     if (!strncmp(start,"certificate binary-channel",26) && isspace((unsigned char)start[26])) return ck_binary_channel(text,why,steps,expected);
     if (!strncmp(start,"certificate fixed-word",22) && isspace((unsigned char)start[22])) return ck_fixed_word(text,why,steps,expected);

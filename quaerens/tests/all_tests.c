@@ -385,7 +385,7 @@
  *       17.9 test_parameter_regions
  *   32a. Complessi finiti: test_finite_simplicial, test_topological_maps, test_finite_persistence, test_cubical_geometric, test_finite_cohomology, test_finite_morse, test_finite_surfaces, test_finite_regions, test_finite_ball_unions, test_finite_polygon_cw, test_finite_van_kampen
  *   32b. Architettura hardware: test_hardware_cache_access_time, test_hardware_cache_addresses, test_hardware_boolean_covers, test_hardware_lenient_circuits, test_hardware_lru_traces
- *        test_hardware_cmos_timing, test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
+ *        test_hardware_cmos_timing, test_hardware_cmos_profiles, test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
  *        test_hardware_strided_traces, test_hardware_cache_conflicts, test_hardware_cache_way_tables, test_hardware_gate_bases, test_hardware_gate_minima
  *   32. Spazi metrici
  *       32.1 test_metric_spaces
@@ -642,6 +642,7 @@
  *       25.147n test_binary_channel_certificates
  *       25.147o test_parity_channel_certificates
  *       25.147p test_switch_network_certificates
+ *       25.147p-1 test_cmos_profile_certificates
  *       25.147k test_pipeline_cut_certificates
  *       25.147j test_moore_partition_certificates
  *       25.147i test_gate_catalog_certificates
@@ -38502,6 +38503,18 @@ static int test_hardware_cmos_timing(void) {
         "CMOS path and waveform timing, boundary inclusion and two false claims independently checked");
 }
 
+/* Una riga ambigua ammette entrambi i bit in tavole compatibili.
+ * Tre disuguaglianze fra righe incomparabili possono invece
+ * contraddirsi senza che alcuna, presa da sola, sia impossibile. */
+static int test_hardware_cmos_profiles(void) {
+    static const char *const values[]={"\\mathtt{1X1XXXXX1X1XXXX0}","\\mathtt{1X101X10}","true","true",
+        "\\mathtt{11101010}","\\mathtt{10}","\\mathtt{1XX0}","\\mathtt{1110}",
+        "\\varnothing","\\varnothing","true",NULL,NULL,"!unsupported","!unsupported","!unsupported",
+        "!unsupported","!unsupported","!text length"};
+    return hardware_value_block("tests/hardware_architecture/hardware_cmos_profiles.tex",values,sizeof values/sizeof *values,
+        "single-gate inference, incompatibility, both possible bits, row relations and profile claims checked");
+}
+
 /* I circuiti sono dati come archi fra morsetti. Un circuito aperto
  * conserva Z e un corto altrove nella rete invalida entrambi i binari. */
 static int test_hardware_switch_networks(void) {
@@ -55521,6 +55534,37 @@ static int test_switch_network_certificates(void) {
     passed=passed && hardware_fixture("switch-network",unstable,"","\\mathtt{11}",&expected,0)==CK_REJECTED &&
         hardware_fixture("switch-network",inverter,"","\\mathtt{10}",&expected,0)==CK_REJECTED;
     printf("%s: rail shorts, reverse paths, truth rows, transient floating outputs, source identity and work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+}
+
+/* 25.147p-1. Le parità collegano righe incomparabili. Un profilo
+ * deve tenere distinti un bit forzato, due scelte e nessuna tavola. */
+static int test_cmos_profile_certificates(void) {
+    const char *partial="\\operatorname{CMOSProfile}_{2}(\\mathtt{XXXX},((1,2,1)))";
+    const char *fixed="\\operatorname{CMOSProfile}_{2}(\\mathtt{XXXX},((0,1,1),(2,3,1)))";
+    const char *cycle="\\operatorname{CMOSProfile}_{3}(\\mathtt{XXXXXXXX},((1,2,1),(2,4,1),(4,1,1)))";
+    const char *changed="\\operatorname{CMOSProfile}_{3}(\\mathtt{XXXXXXXX},((1,2,1),(2,4,1),(4,1,0)))";
+    const char *claim="\\operatorname{CMOSProfile}_{2}(\\mathtt{XXXX})=\\varnothing";
+    const char *malformed="\\operatorname{CMOSProfile}_{2}(\\mathtt{XXXX},((1,2,2)))";
+    CkExpected expected={partial,"\\mathtt{1XX0}"};
+    int passed=hardware_fixture("cmos-profile",partial,"",expected.result,&expected,0)==CK_ACCEPTED &&
+        hardware_fixture("cmos-profile",partial,"",expected.result,&expected,1)==CK_UNSUPPORTED &&
+        hardware_fixture("cmos-profile",partial,"","\\mathtt{1000}",NULL,0)==CK_REJECTED &&
+        hardware_fixture("cmos-profile",partial,"","\\mathtt{1ZX0}",NULL,0)==CK_REJECTED &&
+        hardware_fixture("cmos-profile",partial,"","\\varnothing",NULL,0)==CK_REJECTED &&
+        hardware_fixture("cmos-profile",fixed,"","\\mathtt{1010}",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("cmos-profile",fixed,"","\\mathtt{1XX0}",NULL,0)==CK_REJECTED &&
+        hardware_fixture("cmos-profile",cycle,"","\\varnothing",NULL,0)==CK_ACCEPTED &&
+        hardware_fixture("cmos-profile",cycle,"","\\mathtt{1XXXXXX0}",NULL,0)==CK_REJECTED &&
+        hardware_fixture("cmos-profile",changed,"","\\varnothing",NULL,0)==CK_REJECTED &&
+        hardware_fixture("cmos-profile",malformed,"","\\mathtt{1XX0}",NULL,0)==CK_REJECTED;
+    expected.source=fixed;
+    passed=passed && hardware_fixture("cmos-profile",partial,"","\\mathtt{1XX0}",&expected,0)==CK_REJECTED;
+    expected=(CkExpected){claim,"false"};
+    passed=passed && hardware_fixture("cmos-profile",claim,"","\\mathtt{1XX0}",&expected,0)==CK_ACCEPTED;
+    expected.result="true";
+    passed=passed && hardware_fixture("cmos-profile",claim,"","\\mathtt{1XX0}",&expected,0)==CK_REJECTED;
+    printf("%s: unique bits, ambiguity, contradictory parity cycles, source binding and budget checked\n",passed?"PASS":"FAIL");
     return passed?0:1;
 }
 
@@ -230115,6 +230159,7 @@ static const Test tests[] = {
     {"checker/test_boolean_lenient_certificates", CHECKER_ONLY, IN_CHECKER(test_boolean_lenient_certificates)},
     {"checker/test_binary_channel_certificates", CHECKER_ONLY, IN_CHECKER(test_binary_channel_certificates)},
     {"checker/test_switch_network_certificates", CHECKER_ONLY, IN_CHECKER(test_switch_network_certificates)},
+    {"checker/test_cmos_profile_certificates", CHECKER_ONLY, IN_CHECKER(test_cmos_profile_certificates)},
     {"checker/test_parity_channel_certificates", CHECKER_ONLY, IN_CHECKER(test_parity_channel_certificates)},
     {"checker/test_fixed_word_certificates", CHECKER_ONLY, IN_CHECKER(test_fixed_word_certificates)},
     {"checker/test_huffman_certificates", CHECKER_ONLY, IN_CHECKER(test_huffman_certificates)},
@@ -230816,6 +230861,7 @@ static const Test tests[] = {
     {"hardware_architecture/test_strided_traces", WITH_ENGINE, IN_ENGINE(test_hardware_strided_traces)},
     {"hardware_architecture/test_cache_set_observations", WITH_ENGINE, IN_ENGINE(test_hardware_cache_set_observations)},
     {"hardware_architecture/test_cmos_timing", WITH_ENGINE, IN_ENGINE(test_hardware_cmos_timing)},
+    {"hardware_architecture/test_cmos_profiles", WITH_ENGINE, IN_ENGINE(test_hardware_cmos_profiles)},
     {"hardware_architecture/test_switch_networks", WITH_ENGINE, IN_ENGINE(test_hardware_switch_networks)},
     {"hardware_architecture/test_digital_voltages", WITH_ENGINE, IN_ENGINE(test_hardware_digital_voltages)},
     {"hardware_architecture/test_digital_curves", WITH_ENGINE, IN_ENGINE(test_hardware_digital_curves)},

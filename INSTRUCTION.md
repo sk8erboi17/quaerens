@@ -10257,6 +10257,22 @@ The voltage terminals in the first and third queries are ground, supply and outp
 
 Leniency requires a valid binary output on every total input. Whenever every completion of a partial input gives the same bit, the output must retain a conducting path to that rail through switches held closed by known controls. Closing all switches whose gate is changing must still keep the two rails separate. This models arbitrary relative switching delays on changing inputs. The checker independently visits conducting edges and checks the partial-input condition.
 
+### Completion profiles for single direct-input CMOS gates (chapter 28ab-9a)
+
+`\operatorname{CMOSProfile}_{n}` takes one character for each of the `2^n` input rows in increasing binary order, for positive `n`. A `0` or `1` states an observed output. An `X` leaves the output unspecified. The optional second argument is a tuple of triples `(i,j,b)`, where `i` and `j` are zero-based row indices. A parity `b=0` requires equal outputs, and `b=1` requires opposite outputs.
+
+```tex
+\operatorname{CMOSProfile}_{2}(\mathtt{XXXX})
+\operatorname{CMOSProfile}_{2}(\mathtt{XXXX},((0,1,1),(2,3,1)))=\mathtt{1010}
+\operatorname{CMOSProfile}_{2}(\mathtt{X01X},((1,2,0)))=\varnothing
+```
+
+The profile of the first query is `\mathtt{1XX0}`. Each position gives the bit shared by all compatible tables or `X` when both bits occur across the compatible tables. Two positions marked `X` may depend on one another. A conflicting specification has profile `\varnothing`. An equality tests the entire profile.
+
+The model uses separate PFET pullup and NFET pulldown circuits sharing only the output, with raw input signals as their only switch controls and no hardwired path to either rail. Exactly one rail drives every total input. The realizable functions are precisely the antitone tables with output one at the all-zero input and zero at the all-one input. An increasing input can only add conducting NFET paths and remove PFET paths. For each minimal zero row, a series NFET branch controlled by its one bits realizes all rows above it. For each maximal one row, a series PFET branch controlled by its zero bits realizes all rows below it. Parallel branches realize the two complementary sets of rows.
+
+The standalone `cmos-profile` certificate rereads the source and recomputes which values can appear using the implication relation of the constraints. With `checker --expect SOURCE RESULT FILE`, use the exact certified source text, including any leading `\displaystyle`. Use the written profile as the result for a query and `true` or `false` for an equality. Deterministic work, memory and answer-length limits can leave a request unproved.
+
 ## Binary error detection and correction (chapter 28ab-8)
 
 A binary codebook is an ordered list of distinct equal-width words. Write a word as `\mathtt{0101}`, retaining every leading zero. The empty string has width zero.

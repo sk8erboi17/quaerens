@@ -1205,6 +1205,7 @@
  *  28ab-8. Distanza di Hamming, decodifica e parole ambigue.
  *  28ab-8a. Codici descritti da equazioni di parità affini.
  *  28ab-9. Reti di interruttori, pilotaggio e stabilità sui cubi.
+ *  28ab-9a. Completamenti antitoni di una singola porta CMOS.
  *  28aa-1. Fattori primi certificati e quantificatori sui divisori interi.
  *  28aa-2. Divisibilità di successioni polinomiali ed esponenziali.
  *
@@ -233077,6 +233078,244 @@ done:
 }
 
 /* =============================================================================
+ * 28ab-9a. PROFILO DEI COMPLETAMENTI DI UNA PORTA CMOS
+ * =============================================================================
+ *
+ * Con ingressi diretti, i cammini NFET possono solo aggiungersi quando
+ * crescono i bit. Quelli PFET possono solo sparire. Una rete con binari
+ * distinti, senza controlli costanti e con pilotaggio binario su ogni
+ * ingresso, calcola quindi una funzione antitona con estremi 1 e 0.
+ *
+ * Viceversa, per ogni funzione siffatta, il luogo degli zeri è un
+ * insieme superiore e quello degli uni è un insieme inferiore. Ogni
+ * zero minimale dà un ramo NFET in serie controllato dai suoi bit uno.
+ * Ogni uno massimale dà un ramo PFET in serie controllato dai suoi bit
+ * zero. I rami di ciascun binario sono in parallelo e le due reti si
+ * toccano solo in uscita. Gli estremi escludono rami vuoti e assicurano
+ * che entrambe le reti abbiano almeno un transistor. Su ogni riga
+ * conduce esattamente il binario richiesto.
+ */
+
+/* La parità (zero o uno) lega i valori delle due righe a,b del cubo.
+ * Gli indici appartengono alla tavola originale in ordine binario. */
+typedef struct { size_t a,b,parity; } CmosRelation;
+
+/* Richiesta: arità e numero di righe; osservazioni e risposta proposta
+ * puntano nella sorgente. La richiesta può confrontare il profilo con
+ * una tavola o con l'insieme vuoto. Le relazioni occupano un vettore
+ * posseduto dalla richiesta e contabilizzato in work. */
+typedef struct {
+    LaWork work;
+    size_t variables,rows,count;
+    SwitchText observed,proposed;
+    CmosRelation *relation;
+    int claim,claims_empty;
+} CmosProfile;
+
+/* Arco fra letterali: il bersaglio è 2*riga+valore. Il successore nella
+ * lista adiacente è un indice di arco oppure SIZE_MAX. */
+typedef struct { size_t target,next; } CmosArc;
+
+/* Grafo temporaneo: head indicizza la prima implicazione per
+ * letterale, arc contiene count archi, pending e seen sono lo spazio
+ * di una visita. Tutti i vettori sono posseduti dal grafo; seen registra
+ * il letterale di partenza dell'ultima visita che ha raggiunto il nodo. */
+typedef struct {
+    size_t count,*head,*pending,*seen;
+    CmosArc *arc;
+} CmosGraph;
+
+/* Legge l'arità, la tavola e le parità fra righe. Le parentesi dei
+ * vincoli non cambiano l'ordine dei bit. Ritorna zero per sintassi
+ * errata o per esaurimento delle risorse registrato in work. */
+static int cmos_profile_read(const char *source,CmosProfile *q) {
+    matrix_start(source);
+    const char *after=operator_word_ahead("CMOSProfile");
+    if (!after) return 0;
+    cursor=after;
+    next_token();
+    long long arity;
+    if (!hardware_delimiter('_') || !hardware_delimiter('{') || !hardware_natural(&arity) ||
+        !hardware_delimiter('}') || !hardware_delimiter('(') || !arity) return 0;
+    q->rows=1;
+    for (long long bit=0;bit<arity;bit++) {
+        if (q->rows>(ANSWER_BYTES-sizeof "\\mathtt{}")/2)
+            return la_error(&q->work,"CMOS profile exceeds answer text length" RESOURCE_LIMIT(RESOURCE_LENGTH));
+        q->rows*=2;
+    }
+    q->variables=(size_t)arity;
+    if (!switch_text(&q->observed) || q->observed.n!=q->rows || memchr(q->observed.at,'Z',q->rows)) return 0;
+    if (hardware_delimiter(',')) {
+        if (!hardware_delimiter('(')) return 0;
+        if (!hardware_delimiter(')')) {
+            q->relation=la_allocate(&q->work,strlen(source)/7+1,sizeof *q->relation);
+            if (!q->relation) return 0;
+            for (;;) {
+                CmosRelation *edge=q->relation+q->count;
+                if (!hardware_delimiter('(') || !switch_index(q->rows,&edge->a) || !hardware_delimiter(',') ||
+                    !switch_index(q->rows,&edge->b) || !hardware_delimiter(',') ||
+                    !switch_index(2,&edge->parity) || !hardware_delimiter(')')) return 0;
+                q->count++;
+                if (hardware_delimiter(')')) break;
+                if (!hardware_delimiter(',')) return 0;
+            }
+        }
+    }
+    if (!hardware_delimiter(')')) return 0;
+    q->claim=hardware_delimiter('=');
+    if (q->claim) {
+        q->claims_empty=is_command("varnothing");
+        if (q->claims_empty) next_token();
+        else if (!switch_text(&q->proposed) || q->proposed.n!=q->rows ||
+                 memchr(q->proposed.at,'Z',q->rows)) return 0;
+    }
+    return token.kind==T_END && !syntax_error;
+}
+
+/* Preleva un arco dal deposito dimensionato da cmos_profile_graph().
+ * La nuova implicazione diventa la testa della lista di from. */
+static void cmos_arc(CmosGraph *g,size_t from,size_t to) {
+    g->arc[g->count]=(CmosArc){to,g->head[from]};
+    g->head[from]=g->count++;
+}
+
+/* Costruisce il grafo 2-CNF con due nodi per riga. Le coperture del
+ * cubo bastano: ogni confronto fra righe segue una catena di coperture.
+ * Un arco unitario impone il valore osservato o l'estremo fisico. */
+static int cmos_profile_graph(CmosProfile *q,CmosGraph *g) {
+    size_t literals=2*q->rows,arc_limit=q->rows*(q->variables+1)+4*q->count+2;
+    if (!la_spend(&q->work,literals+arc_limit)) return 0;
+    g->arc=la_allocate(&q->work,arc_limit,sizeof *g->arc);
+    g->head=la_allocate(&q->work,literals,sizeof *g->head);
+    g->pending=la_allocate(&q->work,literals,sizeof *g->pending);
+    g->seen=la_allocate(&q->work,literals,sizeof *g->seen);
+    if (!g->arc || !g->head || !g->pending || !g->seen) return 0;
+    for (size_t j=0;j<literals;j++) g->seen[j]=g->head[j]=SIZE_MAX;
+    cmos_arc(g,0,1);
+    cmos_arc(g,literals-1,literals-2);
+    for (size_t row=0;row<q->rows;row++) {
+        char given=q->observed.at[row];
+        if (given!='X') {
+            size_t literal=2*row+(size_t)(given-'0');
+            cmos_arc(g,literal^1,literal);
+        }
+        for (size_t bit=1;bit<q->rows;bit*=2) if (!(row&bit)) {
+            size_t lower=2*row,upper=2*(row|bit);
+            cmos_arc(g,lower,upper);
+            cmos_arc(g,upper+1,lower+1);
+        }
+    }
+    for (size_t j=0;j<q->count;j++) {
+        CmosRelation r=q->relation[j];
+        for (size_t bit=0;bit<2;bit++) {
+            size_t left=2*r.a+bit,right=2*r.b+(bit^r.parity);
+            cmos_arc(g,left,right);
+            cmos_arc(g,right,left);
+        }
+    }
+    return 1;
+}
+
+/* Visita da start cercando il suo complemento. Ogni partenza viene
+ * usata una sola volta, quindi start vale da marca per questa visita.
+ * Restituisce uno per un conflitto, zero se il complemento non è
+ * raggiunto, con l'esaurimento riportato separatamente in work. */
+static int cmos_forbids(LaWork *work,CmosGraph *g,size_t start) {
+    size_t count=0;
+    g->seen[start]=start;
+    g->pending[count++]=start;
+    while (count) {
+        size_t from=g->pending[--count];
+        if (!la_spend(work,1)) return 0;
+        for (size_t j=g->head[from];j!=SIZE_MAX;j=g->arc[j].next) {
+            if (!la_spend(work,1)) return 0;
+            size_t to=g->arc[j].target;
+            if (to==(start^1)) return 1;
+            if (g->seen[to]!=start) {
+                g->seen[to]=start;
+                g->pending[count++]=to;
+            }
+        }
+    }
+    return 0;
+}
+
+/* Scrive il profilo riga per riga in detail, oppure \\varnothing.
+ * Un 2-CNF è impossibile se un letterale e il suo opposto si
+ * raggiungono a vicenda. Infatti, senza una simile componente, si
+ * rendono veri i letterali delle componenti in ordine topologico
+ * inverso, segnando come falsi gli opposti ancora indecisi. Aggiungere
+ * un valore L inserisce il solo arco non L -> L. Su una formula
+ * compatibile questo crea un cammino di ritorno proprio quando L
+ * raggiungeva già non L. Dunque X rappresenta due scelte realizzabili
+ * separatamente. La capacità di detail è controllata dal lettore. */
+static int cmos_profile_answer(CmosProfile *q,CmosGraph *g,char *detail) {
+    strcpy(detail,"\\mathtt{");
+    size_t start=strlen(detail);
+    for (size_t row=0;row<q->rows;row++) {
+        int no_zero=cmos_forbids(&q->work,g,2*row);
+        int no_one=cmos_forbids(&q->work,g,2*row+1);
+        if (q->work.error[0]) return 0;
+        if (no_zero && no_one) {
+            strcpy(detail,"\\varnothing");
+            return 1;
+        }
+        detail[start+row]=no_zero?'1':no_one?'0':'X';
+    }
+    detail[start+q->rows]='}';
+    detail[start+q->rows+1]=0;
+    return 1;
+}
+
+/* Consegna un profilo o il verdetto di un confronto dopo la rilettura
+ * indipendente della sorgente e della risposta. Gli errori lasciano
+ * un esito inconclusivo. Libera tutti i depositi locali al ritorno. */
+static int prove_cmos_profile(const char *source,Verdict *answer) {
+    if (!strstr(source,"{CMOSProfile}")) return 0;
+    CmosProfile q={.work=la_work()};
+    CmosGraph graph={0};
+    if (qa_budget_left()<q.work.operation_limit) q.work.operation_limit=qa_budget_left();
+    *answer=(Verdict){.outcome=UNSUPPORTED,.reason="CMOS profiles require a positive arity, a binary partial table and valid row relations"};
+    static char detail[ANSWER_BYTES];
+    if (!cmos_profile_read(source,&q) || !cmos_profile_graph(&q,&graph) || !cmos_profile_answer(&q,&graph,detail)) goto done;
+    int empty=!strcmp(detail,"\\varnothing");
+    int holds=empty?q.claims_empty:q.proposed.at && !memcmp(q.proposed.at,detail+sizeof "\\mathtt{"-1,q.rows);
+    if (!hardware_answer_certificate("cmos-profile",source,"",detail)) {
+        la_error(&q.work,"CMOS profile certificate exceeds text length" RESOURCE_LIMIT(RESOURCE_LENGTH));
+        goto done;
+    }
+    const char *at=certificate_text,*why=NULL;
+    CkExpected expectation={source,q.claim?(holds?"true":"false"):detail};
+    CkAnswer status=ck_check_request(&at,&why,checker_steps(),&expectation);
+    if (status!=CK_ACCEPTED) {
+        if (status==CK_REJECTED) unjustified_steps++;
+        *answer=(Verdict){.outcome=NOT_PROVED,.reason=why};
+        goto done;
+    }
+    *answer=(Verdict){.outcome=q.claim?(holds?PROVED:REFUTED):SOLVED,.detail=q.claim?NULL:detail,
+        .certificate=certificate_text,.method="by antitone Boolean completion and implications"};
+    proof_reset();
+    proof_add("A direct-input CMOS gate has an antitone table with output one at the all-zero input and zero at the all-one input. Every such table has a pull network built from the minimal zero rows and maximal one rows. Implication reachability decides feasibility and each output bit under the given observations and row relations.");
+    answer->proof=proof_text;
+    if (q.claim && !holds) answer->note=detail;
+done:
+    if (failure || q.work.error[0]) {
+        static char reason[300];
+        snprintf(reason,sizeof reason,"CMOS profile resource limit: %s",q.work.error[0]?q.work.error:failure);
+        *answer=(Verdict){.outcome=NOT_PROVED,.reason=reason};
+    }
+    failure=syntax_error=NULL;
+    if (!qa_work(q.work.operations))
+        *answer=(Verdict){.outcome=NOT_PROVED,.reason="CMOS profile exhausted its work budget" RESOURCE_LIMIT(RESOURCE_WORK)};
+    free(q.relation);
+    free(graph.arc);
+    free(graph.head);
+    free(graph.pending);
+    free(graph.seen);
+    return 1;
+}
+
+/* =============================================================================
  * 28ab-2. TRACCE DI CACHE ASSOCIATIVE CON RIMPIAZZO LRU
  * =============================================================================
  *
@@ -247707,6 +247946,9 @@ static Verdict prove_core_body(const Item *item) {
         Verdict switch_result;
         if (prove_switch_network(formula,&switch_result))
             return nfd_route("ideal switch networks","undirected controlled switches, rail connections and stable partial assignments",switch_result);
+        Verdict cmos_profile_result;
+        if (prove_cmos_profile(formula,&cmos_profile_result))
+            return nfd_route("direct-input CMOS profiles","partial Boolean tables and equality or disequality between rows",cmos_profile_result);
         Verdict channel_result;
         if (prove_parity_channel(formula,&channel_result))
             return nfd_route("affine parity codes","binary parity-check rows and a received syndrome",channel_result);
