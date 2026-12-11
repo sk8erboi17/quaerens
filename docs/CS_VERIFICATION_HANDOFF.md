@@ -13,13 +13,14 @@ The source maps count exercise parts. They split some questions across multiple 
 | Zhang and Zhang, *Logic in Computer Science*, chapter 9 | 10 | 4 | 1 | 4 | 1 |
 | Total | 258 | 96 | 40 | 24 | 98 |
 
-Of the 24 historically waiting rows, 17 have dedicated data in the integration base. These data include independently checked proof obligations, exact refutations or signed execution oracles, depending on the exercise. Several use invariants or program bodies supplied by the transcriber. The following list identifies their current evidence without reclassifying those constructions as automatic synthesis.
+Of the 24 historically waiting rows, 17 had dedicated data in the integration base. This continuation adds checked evidence for Leino 13.2, 13.9 and 13.11. The data include independently checked proof obligations, exact refutations or signed execution oracles, depending on the exercise. Several use invariants or program bodies supplied by the transcriber. The following list identifies their current evidence without reclassifying those constructions as automatic synthesis.
 
 | Leino | Evidence in `quaerens/tests/all.tex` |
 |---|---|
 | 5.8 | `book_routine_false_triples` |
 | 12.0 | `book_fast_fibonacci` |
 | 12.3, 12.4, 12.5 | `book_natural_power` |
+| 13.2, 13.9, 13.11 | `book_negative_sentinel_and_minimum`, with false claims and invalid annotations in companion blocks |
 | 13.13 | `book_intersection_advance` |
 | 13.15 | `book_minimum_perimeter` |
 | 13.16 | `book_count_lemmas` |
@@ -31,13 +32,10 @@ Of the 24 historically waiting rows, 17 have dedicated data in the integration b
 | 16.11 | `book_nested_grinders` |
 | 17.2 | `book_extensible_array` |
 
-The other seven historically waiting rows have these specific open or partial requirements.
+Four historically waiting rows have these specific open or partial requirements.
 
 | Book and row | Remaining verification |
 |---|---|
-| Leino 13.2 | Specify predicate-generic linear search with a negative sentinel. The test corpus needs an explicit contract and evidence for the sentinel, index and absence clauses. |
-| Leino 13.9 | Transcribe Min in section 13.3.0. Verify independence of the arbitrary incoming out-parameter and reproduce the specified three-element trace. |
-| Leino 13.11 | Transcribe the three index bounds from Min in section 13.3.1. Check each proposed strengthening with the loop initialized at one, including an attained minimum at index zero. |
 | Zhang 9.1(d,e) | Part (d) is in book_routine_requests. Part (e), including the exact middle conditions for both branches and the signed domains of its division, lacks a matching book fixture. |
 | Zhang 9.4 | The first power program is in book_synthesis_triples. book_synthesis_not_proved retains the second program with holes. Recheck the requested invariant and measure synthesis on the original program. |
 | Zhang 9.5(ex.4) | The preceding two power programs need their generated verification conditions matched to the exercise. Existing fixtures named 9.5(ex.3) concern the two different counting programs. |
@@ -86,6 +84,12 @@ The focused run covered eight true claims, four false claims and three bare requ
 
 The book audit reran 14 groups successfully. They cover routine and synthesis exercises, fast Fibonacci and natural powers, minimum perimeter, intersection, counting, plateau, fresh merge, array aliasing, extensible arrays, nested and detached grinders, and dynamic frames. The merge group checked 110 concrete pairs. The PPA run passed all six integrated groups and all five standalone groups.
 
-For the next verification-book increment, the original Min program in Leino 13.3.0 and its invariant in 13.3.1 supply the common input to 13.9 and 13.11. The source exercise gives a concrete trace and three individual bound changes, which can be tested independently. On the PPA side, the open rows in the table identify where new abstract-domain or type-system machinery is needed.
+The search of 13.2 uses a sequence of the predicate's values, with zero and nonzero representing false and true. It returns an index below the length, a matching element when the index is nonnegative, and a negative sentinel on absence. The proof covers all predicate profiles. An independent direct search confirmed all 31 profiles up to length four.
+
+In 13.9 the original loop guarantees a lower bound for every incoming out-parameter. The instrumented version proves the result is the minimum of the incoming value and the array elements. The original trace on [2, 10, 1] takes three false branches and ends with the original -62081. In 13.11, starting at one allows the scalar bound to become one. Raising only the lower limit of the universal range loses the fact about index zero on exit. Raising the existential range's lower limit fails its entry obligation on a singleton or when the minimum occurs only at index zero. A separate invariant for index zero makes the split universal range sufficient.
+
+The three exercises have five proved triples with 99 certified obligations, three exact refutations and two invalid annotations left unproved at the expected obligations. The standalone checker accepted all 179 arithmetic certificates exported by that batch, including successful conditions from items with a different final verdict. The array triples are outside the whole-program certificate core.
+
+The Zhang rows in the table are the remaining historically waiting verification-book tasks. The PPA table lists the open abstract-domain and type-system work.
 
 The local transcription maps are in `local/work/sandbox/csbooks4_work/maps/` of the main repository. The isolated worktree also has the full row matrix in `local/work/quaerens_cs_resume.md`. It includes the historical status of every row, evidence present in the current data and the next check for each outstanding row.

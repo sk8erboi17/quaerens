@@ -523,6 +523,7 @@
  *       24a.39 test_program_case_trees
  *       24a.40 test_program_case_tree_books
  *       24a.41 test_program_array_functions
+ *         test_book_negative_sentinel_and_minimum
  *       24a.41b test_book_count_lemmas
  *       24a.42 test_program_quicksort
  *       24a.43 test_program_datatype_books
@@ -47363,6 +47364,96 @@ static int test_program_case_tree_books(void) {
  * array aggiornato non dimostrate, con il motivo; Max-Sum (Zhang 9.6)
  * dimostrato.
  */
+
+/* Ripete il percorso del Min originale per l'ingresso di Leino 13.9.
+ * Controlla ogni giro e ogni ramo, e che nessun comando cambi m. */
+static int book_minimum_trace(const char *formula) {
+    CsRunTrace trace = {0};
+    char final[128];
+    cs_run_trace = &trace;
+    CsRun result = cs_run_text(formula, "a = [2, 10, 1], m = -62081, n = 19", final, sizeof final);
+    cs_run_trace = NULL;
+    int turns = 0, branches = 0, assignments = 0, skips = 0;
+    for (const CsEvent *event = trace.first; event; event = event->next) {
+        if (event->kind == CS_EVENT_TURN) {
+            if (++turns != event->turn || event->holds != (turns <= 3)) return 0;
+        } else if (event->kind == CS_EVENT_BRANCH) {
+            if (event->holds || ++branches != turns) return 0;
+        } else if (event->kind == CS_EVENT_DONE) {
+            if (event->command->kind == CS_SKIP) {
+                if (++skips != branches) return 0;
+                continue;
+            }
+            Frac value;
+            if (event->count != 1 || event->letter[0] != 'n' || !cs_expr_constant(event->value[0], &value)
+                || frac_cmp(value, frac_int(assignments)) != 0) return 0;
+            assignments++;
+        } else return 0;
+    }
+    return result == CS_RAN && !trace.stopped && turns == 4 && branches == 3 && assignments == 4 && skips == 3
+        && !strcmp(final, "a = [2, 10, 1], m = -62081, n = 3");
+}
+
+/* Esegue la ricerca su tutti i profili tra zero e quattro elementi,
+ * usando due rappresentanti non nulli di segno opposto. L'oracolo
+ * trova il primo indice non nullo mentre costruisce l'ingresso. */
+static int book_predicate_search_runs(const char *formula) {
+    int runs = 0;
+    for (int length = 0; length <= 4; length++) {
+        for (int bits = 0; bits < (1 << length); bits++) {
+            char input[80] = "b = [", final[80], expected[80];
+            int match = -1;
+            for (int i = 0; i < length; i++) {
+                int value = bits & (1 << i) ? (i % 2 ? 7 : -3) : 0;
+                snprintf(input + strlen(input), sizeof input - strlen(input), "%s%d", i ? ", " : "", value);
+                if (match < 0 && value) match = i;
+            }
+            strcat(input, "]");
+            snprintf(expected, sizeof expected, "%s, n = %d", input, match);
+            strcat(input, ", n = 9");
+            if (cs_run_text(formula, input, final, sizeof final) != CS_RAN || strcmp(final, expected)) return 0;
+            runs++;
+        }
+    }
+    return runs == 31;
+}
+
+/* Leino 13.2, 13.9 e 13.11. Le due annotazioni sbagliate riguardano il
+ * calcolo della prova, non l'esecuzione del programma corretto. */
+static int test_book_negative_sentinel_and_minimum(void) {
+    const char *path = "tests/programs/book_negative_sentinel_and_minimum.tex";
+    const char *wrong = "tests/programs/wrong_book_minimum_annotations.tex";
+    static const char *const reasons[] = {"the invariant and the exit", "the precondition gives"};
+    engine_init();
+    int passed = program_check_block(path, PROVED, NULL, 0,
+                                     "%d of %d predicate-search and minimum triples proved with checked conditions");
+    passed = program_check_block(wrong, NOT_PROVED, reasons, 2,
+                                 "%d of %d changes to the minimum annotations left unproved at the expected obligation") && passed;
+    passed = program_check_block("tests/programs/false_book_negative_sentinel_and_minimum.tex", REFUTED, NULL, 0,
+                                 "%d of %d incorrect minimum and search claims refuted by a checked execution") && passed;
+
+    /* Il percorso originale e la ricerca sono le voci prima e ultima. */
+    char *text = read_domain_file(path), formula[4096];
+    const char *position = text ? text : "", *item, *end;
+    int read = next_item(&position, &item, &end) && item_displayed_formula(item, end, formula, sizeof formula);
+    passed = check_result(read && book_minimum_trace(formula), "the three-element minimum trace leaves the arbitrary lower bound untouched") && passed;
+    for (int k = 1; read && k < 5; k++) read = next_item(&position, &item, &end);
+    passed = check_result(read && item_displayed_formula(item, end, formula, sizeof formula) && book_predicate_search_runs(formula),
+                          "31 predicate profiles agree with direct first-match search, including the empty and all-false profiles") && passed;
+    free(text);
+
+    /* L'elemento di indice zero è il solo minimo; con una sola cella non
+     * c'è mai un elemento che soddisfi il nuovo \exists. */
+    text = read_domain_file(wrong);
+    position = text ? text : "";
+    static const char *const input[] = {"a = [-4, 2], m = 7, n = 0", "a = [-4], m = 7, n = 0"};
+    int correct = 1;
+    for (size_t k = 0; k < sizeof input / sizeof *input && correct; k++)
+        correct = next_item(&position, &item, &end) && item_displayed_formula(item, end, formula, sizeof formula) && cs_replay(formula, input[k]) == 0;
+    free(text);
+    passed = check_result(correct, "the loop still returns the minimum with either invalid annotation") && passed;
+    return !(check_result(!unjustified_steps, "every step passed its independent check") && passed);
+}
 
 /* Leino 13.15. L'oracolo enumera le terne e usa direttamente le tre
  * distanze. Anche cambiando la terna di confronto e il suo intervallo,
@@ -230151,6 +230242,7 @@ static const Test tests[] = {
     {"programs/test_program_array_functions", WITH_ENGINE, IN_ENGINE(test_program_array_functions)},
     {"programs/test_book_count_lemmas", WITH_ENGINE, IN_ENGINE(test_book_count_lemmas)},
     {"programs/test_book_intersection_advance", WITH_ENGINE, IN_ENGINE(test_book_intersection_advance)},
+    {"programs/test_book_negative_sentinel_and_minimum", WITH_ENGINE, IN_ENGINE(test_book_negative_sentinel_and_minimum)},
     {"programs/test_book_minimum_perimeter", WITH_ENGINE, IN_ENGINE(test_book_minimum_perimeter)},
     {"programs/test_book_merge_fresh_array", WITH_ENGINE, IN_ENGINE(test_book_merge_fresh_array)},
     {"programs/test_book_plateau", WITH_ENGINE, IN_ENGINE(test_book_plateau)},
