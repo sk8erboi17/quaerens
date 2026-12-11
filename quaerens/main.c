@@ -53550,6 +53550,7 @@ static int mb_rem(Mb *d, int order, int fn, int m, const Mb *Z, long long bits) 
  *   18.18  Un parametro: le celle decise e scritte         18t-c, 18t-d, 18t-e
  *   18.19  Un parametro: i controlli e il verdetto         18t-f, 18t-g, 18t-h
  *   18.20  Partizioni analitiche, code, risultati parziali e radici locali 18p-33/36
+ *          Traslazioni di una finestra periodica coprente 18p-33a
  *
  * Il verdetto di un enunciato con quantificatori, e la verifica indipendente
  * di ciò che queste regole hanno dimostrato, sono nel capitolo 19.
@@ -67369,7 +67370,7 @@ static int mp_refine(MixedPartition *p,MpCell *cell) {
     cell->rlo=lo;cell->rhi=hi;return !failure;
 }
 static int mp_cell(MixedPartition *p,Frac lo,Frac hi,int depth) {
-    if(p->count>=MP_CELLS||++p->work>4096)return 0;
+    if(p->count>=MP_CELLS||++p->work>4096||!qa_work(1))return 0;
     MpCell c={.lo=lo,.hi=hi,.rlo=lo,.rhi=hi};MpDual r=mp_eval(p,mp_interval(lo,hi));
     int ls,rs,sign;
     if(r.excluded){c.kind='d';p->excluded++;}
@@ -67586,6 +67587,84 @@ static int mixed_interval_solutions(const Formula *q,Verdict *verdict) {
         *verdict=(Verdict){.outcome=NOT_PROVED,.method="by certified analytic partitions",.reason=p->reason,.proof=proof_text,.certificate=certificate_text};
     }
     return 1;
+}
+
+/* 18p-33a. TRASLAZIONI DI UNA FINESTRA COPRENTE
+ *
+ * L'MCD razionale delle pendenze delle fasi prova un periodo T=q pi
+ * comune ai due operandi, compresi i domini. La finestra [0,4q]
+ * contiene un giro perché pi < 4. La partizione compatta (18p-33)
+ * costruisce S, e si scrive x=u+kT per u in S e k intero. I duplicati
+ * ai bordi o nella zona sovrapposta di due giri sono innocui. Si
+ * conserva il certificato compatto, senza trasformarne un parziale
+ * in una soluzione. Il 205d del checker rilegge l'originale e la
+ * risposta e controlla indipendentemente periodo, copertura e figlio.
+ */
+
+/* Ritorna 1 soltanto per una soluzione globale con certificato
+ * accettato. La risposta locale conserva i propri nomi delle radici,
+ * che valgono solo nell'enunciato corrente. */
+static int periodic_partition_solutions(const char *source, const Formula *q, Verdict *verdict) {
+    if (q->kind!=F_SOLVE || !q->numbers.reals || q->numbers.integers || q->numbers.holes ||
+        q->numbers.bounded || q->interval || q->pair || q->complex || q->variable=='e' ||
+        !q->a || q->a->kind>F_LESS_EQ) return 0;
+    Frac frequency=frac_int(0);
+    if (!periodic_frequency(q->a->left,q->variable,&frequency) ||
+        !periodic_frequency(q->a->right,q->variable,&frequency) || frac_is_zero(frequency) || failure) {
+        failure=NULL;return 0;
+    }
+    Frac period=frac_div(frac_int(2),frequency), high=frac_mul(frac_int(4),period);
+    if (failure || frac_is_big(period) || frac_is_big(high) || !qa_work(1)) { failure=NULL;return 0; }
+    int local=q->variable=='u'?'v':'u', index=q->variable=='k'?'j':'k';
+    const Node *letter=node_affine(1,local,0);
+    Formula *comparison=formula_substitute(q->a,&q->variable,&letter,1);
+    Formula lower={.kind=F_LESS_EQ,.left=node_num(0),.right=(Node *)letter};
+    Node *bound=node_num(frac_num(high));
+    if (frac_den(high)!=1) bound=node_new(N_DIV,bound,node_num(frac_den(high)));
+    Formula upper={.kind=F_LESS_EQ,.left=(Node *)letter,.right=bound};
+    Formula window={.kind=F_AND,.a=&lower,.b=&upper};
+    Formula body={.kind=F_AND,.a=&window,.b=comparison};
+    Formula compact=*q;compact.variable=local;compact.a=&body;
+    Verdict child={.outcome=UNSUPPORTED};
+    if (failure || !mixed_interval_solutions(&compact,&child) || child.outcome!=SOLVED || !child.certificate) goto unavailable;
+
+    static char answer[sizeof mixed_partition.answer+256];
+    char shift[96];
+    long long n=frac_num(period),d=frac_den(period);
+    if (d!=1) snprintf(shift,sizeof shift,"\\frac{%lld%c\\pi}{%lld}",n,index,d);
+    else if (n!=1) snprintf(shift,sizeof shift,"%lld%c\\pi",n,index);
+    else snprintf(shift,sizeof shift,"%c\\pi",index);
+    int empty=!strncmp(child.detail,"\\nexists ",9);
+    int length=empty?snprintf(answer,sizeof answer,"\\nexists %c \\in \\mathbb{R}",q->variable):
+        snprintf(answer,sizeof answer,"\\exists %c \\in \\mathbb{Z}\\ \\exists %c \\in \\mathbb{R}\\ \\left(%c = %c + %s \\land \\left(%s\\right)\\right)",
+                 index,local,q->variable,local,shift,child.detail);
+    if (length<0 || (size_t)length>=sizeof answer ||
+        (!empty && !strstr(child.detail,"r_{") && !condition_reread(answer))) goto unavailable;
+
+    size_t bytes=strlen(child.certificate)+1;
+    char *partition=malloc(bytes);
+    if (!partition) goto unavailable;
+    memcpy(partition,child.certificate,bytes);
+    certificate_length=certificate_broken=0;
+    cert_add("certificate periodic-partition\nversion 1\nsource %zu ",strlen(source));
+    for (const unsigned char *s=(const unsigned char *)source;*s;s++) cert_add("%02x",(unsigned)*s);
+    cert_add("\nperiod %lld %lld\npartition\n%sanswer %d ",n,d,partition,length);
+    free(partition);
+    for (const unsigned char *s=(const unsigned char *)answer;*s;s++) cert_add("%02x",(unsigned)*s);
+    cert_add("\nend\n");
+    const char *check=certificate_text,*why=NULL;
+    CkExpected expected={source,answer};
+    if (certificate_broken || ck_check_request(&check,&why,checker_steps(),&expected)!=CK_ACCEPTED || *check) goto unavailable;
+    char multiplier[96]="";
+    wide_latex((Wide){n,d},multiplier,sizeof multiplier);
+    proof_add("\n\nBoth original operands and their domains repeat with $T=%s\\pi$. The checked closed window has width at least $T$. "
+              "Every real $%c$ has a representative in $[0,T)$ after subtracting an integer multiple of $T$. "
+              "Translating the exact local solution by all integer multiples of $T$ gives $%s$. $\\Box$",multiplier,q->variable,answer);
+    *verdict=(Verdict){.outcome=SOLVED,.method="by lifting a certified periodic window",.detail=answer,
+                       .note=child.note,.proof=proof_text,.certificate=certificate_text};
+    return 1;
+unavailable:
+    failure=NULL;proof_reset();return 0;
 }
 
 /* 18p-36. Una lettera locale puo' designare la radice della funzione
@@ -103772,6 +103851,8 @@ static Verdict decide_quantified(const char *formula, int *rational_solution) {
                 if (failed_checks == unjustified_steps) transcendental_certify(thesis, &verdict);
                 return verdict;
             }
+            if ((verdict.outcome == UNSUPPORTED || verdict.outcome == NOT_PROVED) && failed_checks == unjustified_steps &&
+                periodic_partition_solutions(formula, thesis, &verdict)) return verdict;
             if ((verdict.outcome == UNSUPPORTED || verdict.outcome == NOT_PROVED) && failed_checks == unjustified_steps &&
                 mixed_interval_solutions(thesis, &verdict)) {
                 /* 62. Le partizioni trascendenti provano dove quelle di

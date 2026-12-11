@@ -43516,6 +43516,47 @@ static int test_reciprocal_trigonometric_preimages(void) {
     return passed && check_result(count == solved + 1, "all reciprocal preimage requests were exercised") ? 0 : 1;
 }
 
+/* Controlla la via pubblica fino alla rilettura indipendente della
+ * sorgente e della risposta. Gli ultimi casi distinguono la mancata
+ * periodicità dalla scelta volontaria di un dominio limitato. */
+static int test_periodic_analytic_windows(void) {
+    static const char *const pieces[] = {
+        "x = u + 2k\\pi", "u = v + k\\pi", "k = u + 2j\\pi", "x = u + 4k\\pi",
+        "x = u + 2k\\pi", "\\nexists x", "\\frac{2k\\pi}{3}",
+    };
+    char *data=read_domain_file("tests/trigonometry/periodic_analytic_windows.tex");
+    if (!data) return 1;
+    const char *position=data,*item,*end;
+    size_t count=0, solved=sizeof pieces/sizeof *pieces;
+    int passed=1;
+    unsigned long long budget=qa_search_limit;
+    qa_search_limit=30000;
+    engine_init();
+    while (next_item(&position,&item,&end)) {
+        Item input;
+        if (read_item(item,end,&input)) { passed=0; break; }
+        char source[1024];
+        int length=snprintf(source,sizeof source,"%s",input.formula);
+        if (length<0 || (size_t)length>=sizeof source) { passed=0; break; }
+        Verdict v=prove_item(item,end);
+        int periodic=v.certificate && !strncmp(v.certificate,"certificate periodic-partition\n",31);
+        int good;
+        if (count<solved) {
+            const char *at=v.certificate,*why=NULL;
+            CkExpected expectation={source,v.detail};
+            good=v.outcome==SOLVED && periodic && v.detail && strstr(v.detail,pieces[count]) &&
+                ck_check_request(&at,&why,0,&expectation)==CK_ACCEPTED && !*at;
+        } else if (count==solved) good=!periodic && (v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED);
+        else good=!periodic && v.outcome==SOLVED && v.certificate && checker_answer(v.certificate)==CK_ACCEPTED;
+        if (!good) { printf("  periodic case %zu: ",count+1);verdict_print(stdout,&v);putchar('\n'); }
+        passed=check_result(good,"a periodic solution binds the requested source and complete translated result")&&passed;
+        count++;
+    }
+    qa_search_limit=budget;
+    free(data);
+    return passed && check_result(count==solved+2,"all periodic and reference-window requests were exercised") ? 0 : 1;
+}
+
 /* L'indice delle famiglie e l'incognita devono avere nomi distinti. */
 static int test_trigonometric_parameter_names(void) {
     static const struct {const char *question,*source;} cases[]={
@@ -57169,6 +57210,51 @@ static int test_reciprocal_preimage_certificates(void) {
     if (ck_check(&cursor, &why, 0) != CK_REJECTED) return 1;
     puts("PASS: exact reciprocal preimage accepted, seven alterations rejected and low budget left unresolved");
     return 0;
+}
+
+/* Anche dopo aver letto una partizione valida, il verificatore controlla
+ * che appartenga all'enunciato, sia completa e copra almeno un periodo.
+ * Tramite la risposta alterata si controllano anche i bordi scritti. */
+static int test_periodic_partition_certificates(void) {
+    #define PP_SOURCE "\\{x\\in\\mathbb{R}\\mid\\ln(2+\\sin x)>-1\\}"
+    #define PP_PREFIX "partition\ncertificate analytic-partition\nvariable 117\nrelation 2\n" \
+                      "window 0 1 8 1 1 1\nscope 0\nnodes 6\nn -1\nn 2\nx\ns 2\n+ 1 3\nl 4\nsides 0 5\n"
+    #define PP_COMPLETE "complete 1\ncells 1\ns 0 1 8 1 -1 -1 -1 0 1 8 1\nanswer 0 \\le u \\le 8\nend\n"
+    #define PP_PARTIAL "complete 0\ncells 1\nu 0 1 8 1 0 0 0 0 1 8 1\nanswer partial\nend\n"
+    #define PP_ANSWER(shift,bound) "\\exists k \\in \\mathbb{Z}\\ \\exists u \\in \\mathbb{R}\\ \\left(x = u + " shift \
+                                  " \\land \\left(0 " bound " u \\le 8\\right)\\right)"
+    static const char valid[]="period 2 1\n" PP_PREFIX PP_COMPLETE;
+    static const char answer[]=PP_ANSWER("2k\\pi","\\le");
+    CkExpected expected={PP_SOURCE,answer};
+    int good=source_answer_fixture("periodic-partition",PP_SOURCE,valid,answer,&expected,0)==CK_ACCEPTED &&
+             source_answer_fixture("periodic-partition",PP_SOURCE,valid,answer,&expected,1)==CK_UNSUPPORTED;
+    static const struct { const char *source,*body,*answer; } rejected[]={
+        {PP_SOURCE,"period 1 1\n" PP_PREFIX PP_COMPLETE,PP_ANSWER("k\\pi","\\le")},
+        {PP_SOURCE,"period 4 1\n" PP_PREFIX PP_COMPLETE,PP_ANSWER("4k\\pi","\\le")},
+        {PP_SOURCE,"period 2 1\n" PP_PREFIX PP_PARTIAL,answer},
+        {"\\{x\\in\\mathbb{R}\\mid\\ln(3+\\sin x)>-1\\}",valid,answer},
+        {"\\{x\\in[0,8]\\mid\\ln(2+\\sin x)>-1\\}",valid,answer},
+        {"\\{x\\in\\mathbb{R}\\mid\\ln(2+\\sin(\\sqrt{2}x))>-1\\}",valid,answer},
+        {PP_SOURCE,valid,PP_ANSWER("2k\\pi","<")},
+    };
+    for (size_t i=0;i<sizeof rejected/sizeof *rejected;i++) {
+        CkAnswer result=source_answer_fixture("periodic-partition",rejected[i].source,rejected[i].body,rejected[i].answer,NULL,0);
+        if (result != CK_REJECTED) {
+            printf("  periodic certificate alteration %zu returned %s\n",i+1,answer_name(result));
+            good=0;
+        }
+    }
+    expected.source=rejected[3].source;
+    good=source_answer_fixture("periodic-partition",PP_SOURCE,valid,answer,&expected,0)==CK_REJECTED && good;
+    expected=(CkExpected){PP_SOURCE,rejected[6].answer};
+    good=source_answer_fixture("periodic-partition",PP_SOURCE,valid,answer,&expected,0)==CK_REJECTED && good;
+    if (good) puts("PASS: the translated partition is bound to the exact source, period, window and answer; all nine forgeries rejected");
+    #undef PP_SOURCE
+    #undef PP_PREFIX
+    #undef PP_COMPLETE
+    #undef PP_PARTIAL
+    #undef PP_ANSWER
+    return good?0:1;
 }
 
 /* 25.221. Il certificato half-angle (capitolo 214 di checker.c): le
@@ -231806,6 +231892,7 @@ static const Test tests[] = {
     {"checker/test_trig_preimage_partial_domain_certificates", CHECKER_ONLY, IN_CHECKER(test_trig_preimage_partial_domain_certificates)},
     {"checker/test_trig_phase_identity_certificates", CHECKER_ONLY, IN_CHECKER(test_trig_phase_identity_certificates)},
     {"checker/test_reciprocal_preimage_certificates", CHECKER_ONLY, IN_CHECKER(test_reciprocal_preimage_certificates)},
+    {"checker/test_periodic_partition_certificates", CHECKER_ONLY, IN_CHECKER(test_periodic_partition_certificates)},
     {"checker/test_transcendental_text_limits", CHECKER_ONLY, IN_CHECKER(test_transcendental_text_limits_checker)},
     {"checker/test_spectral_certificates", CHECKER_ONLY, IN_CHECKER(test_spectral_certificates)},
     {"checker/test_geometric_certificates", CHECKER_ONLY, IN_CHECKER(test_geometric_certificates)},
@@ -232537,6 +232624,7 @@ static const Test tests[] = {
     {"trigonometry/test_direct_trigonometric_preimages", WITH_ENGINE, IN_ENGINE(test_direct_trigonometric_preimages)},
     {"trigonometry/test_trigonometric_preimage_domain", WITH_ENGINE, IN_ENGINE(test_trigonometric_preimage_domain)},
     {"trigonometry/test_reciprocal_trigonometric_preimages", WITH_ENGINE, IN_ENGINE(test_reciprocal_trigonometric_preimages)},
+    {"trigonometry/test_periodic_analytic_windows", WITH_ENGINE, IN_ENGINE(test_periodic_analytic_windows)},
     {"trigonometry/test_trigonometric_rational_windows", WITH_ENGINE, IN_ENGINE(test_trigonometric_rational_windows)},
     {"trigonometry/test_trigonometric_parameter_names", WITH_ENGINE, IN_ENGINE(test_trigonometric_parameter_names)},
     {"trigonometry/test_trigonometry", WITH_ENGINE, IN_ENGINE(test_trigonometry)},

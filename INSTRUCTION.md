@@ -1226,8 +1226,7 @@ Each literal has one decimal point: `0.5.2` is malformed. Two adjacent
 numeric literals also require an explicit multiplication sign, so write
 `.5\cdot .2` rather than `.5 .2`.
 
-On the whole line, a complete answer requires separately proved tails; no
-finite window is extrapolated to infinity:
+The method for unbounded nonperiodic domains proves the signs on both tails.
 
 ```latex
 \{x \in \mathbb{R} \mid e^{x} > 4x\}                                    % solved: -\infty < x < r_{1} \lor r_{2} < x < +\infty
@@ -6780,6 +6779,29 @@ becomes `a > b`, `\ln u < 0` becomes `u < 1` with `u > 0`. So
 
 never lose the point where a cancelled term does not exist. Every step is
 written in the certificate and checked again by `checker.c` (chapter 41).
+
+**Lifting a complete periodic window (18p-33a).** A single comparison on
+the whole real line can have an exact common period even when it combines
+different trigonometric phases and outer elementary functions.
+
+```latex
+\{x\in\mathbb{R}\mid \ln(2+\sin x)>\cos x\}
+\{x\in\mathbb{R}\mid \ln(3+\sin(\frac{3}{2}x))>\frac{1}{2}+\cos(\frac{1}{2}x)\}
+```
+
+The method computes a rational multiple `T=q\pi` from the exact affine
+phase slopes. It checks that both operand values and their domains
+repeat, then solves a closed rational window of width at least `T`.
+The result has the form `\exists k\in\mathbb{Z}\ \exists
+u\in\mathbb{R}\ (x=u+kT\land S(u))`, where `S` is the complete union
+of intervals and points computed on that window. Implicit endpoints in
+`S` retain their certified isolating brackets. The
+`periodic-partition` verifier rereads the LaTeX source, independently
+checks the period and window coverage, binds the compact partition to
+the original comparison, and reconstructs the stated union of translates.
+It supports `--expect` with that exact source and written answer. A
+partial window, a window too short to cover a period or incommensurable
+phases cannot supply a complete result by this method.
 
 **Certified asymptotics: Taylor remainders and dominant terms (60c-1,
 60c-2, 61i).** When a condition subtracts from a function its own Taylor

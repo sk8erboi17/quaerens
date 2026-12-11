@@ -70,6 +70,9 @@
  * dell'albero nel certificato. Per la fase reciproca conserva i due rami
  * e il punto di non esistenza. trig-window interseca questo insieme
  * con la finestra razionale dell'albero originale.
+ * periodic-partition (205d) rilegge l'originale LaTeX su R e verifica
+ * che la risposta scritta sia l'unione di tutte le traslazioni intere
+ * di una partizione compatta completa, con un periodo comune provato.
  *
  * Un certificato integer-set-widening (58a-1) dimostra che, per gli insiemi
  * e le soglie della sorgente, la concretizzazione scritta equivale esattamente
@@ -1125,7 +1128,8 @@
  *       rami dei radicali (dopo il 200, prima dell'ingresso)
  *  205. La non esistenza di un limite all'infinito con due successioni: la
  *       periodicità come espressione, i testimoni esatti (certificato
- *       oscillation; dopo il 201, subito prima dell'ingresso)
+ *       oscillation; dopo il 201, subito prima dell'ingresso); 205d: la
+ *       soluzione periodica da una partizione compatta coprente
  *  204. Le trasformazioni di programmi: il certificato program-transform,
  *       con le regole rifatte una per una (dopo il 201, prima dell'ingresso);
  *       204b le funzioni con le loro equazioni, 204c la regola tailrec
@@ -42350,21 +42354,21 @@ static int ck_ap_equivalence(CkAp *p) {
     return claim?(first<0&&witness==-1):(first>=0&&witness==first);
 }
 
-static CkAnswer ck_analytic_partition(const char **text,const char **why,long long steps) {
-    CkAp *p=calloc(1,sizeof *p);ck_begin(*text,steps);
+/* Rilegge e controlla la partizione in p, inizializzato dal chiamante
+ * con la quota di lavoro. Conserva anche l'albero, la finestra e il
+ * risultato per chi compone una prova con questo certificato. */
+static void ck_check_analytic_partition(CkAp *p) {
     while(isspace((unsigned char)*ck_cursor))ck_cursor++;
-    if(!p){ck_unsupported("not enough memory for analytic partition");goto finished;}
-    p->limit=steps>0&&steps<2000000?steps:2000000;
     if(!ck_word("certificate")||!ck_word("analytic-partition")||!ck_ap_line()||!ck_word("variable")||!ck_sm_int(&p->variable,'a','z')||!ck_ap_line()||
        !ck_word("relation")||!ck_sm_int(&p->relation,0,3)||!ck_ap_line()||!ck_word("window")||!ck_ap_rat(&p->lo)||!ck_ap_rat(&p->hi)||
        !ck_sm_int(&p->closed_lo,0,1)||!ck_sm_int(&p->closed_hi,0,1)||!ck_ap_line()||ck_ap_cmp(p->lo,p->hi)>=0||
        !ck_word("scope")||!ck_sm_int(&p->global,0,2)||!ck_ap_line()||!ck_word("nodes")||!ck_sm_int(&p->nn,1,CK_AP_NODES)||!ck_ap_line()){
-        ck_reject("malformed analytic partition header");goto finished;
+        ck_reject("malformed analytic partition header");return;
     }
-    for(int i=0;i<p->nn;i++)if(!ck_ap_node(p,i)){ck_reject("invalid analytic expression");goto finished;}
+    for(int i=0;i<p->nn;i++)if(!ck_ap_node(p,i)){ck_reject("invalid analytic expression");return;}
     if(!ck_word("sides")||!ck_sm_int(&p->left,0,p->nn-1)||!ck_sm_int(&p->right,0,p->nn-1)||!ck_ap_line()||
        !ck_word("complete")||!ck_sm_int(&p->complete,0,1)||!ck_ap_line()||!ck_word("cells")||!ck_sm_int(&p->count,1,CK_AP_CELLS)||!ck_ap_line()){
-        ck_reject("malformed analytic partition statement");goto finished;
+        ck_reject("malformed analytic partition statement");return;
     }
     CkApRat prior=p->lo;int unresolved=0,excluded=0,previous_sign=2;
     for(int i=0;i<p->count&&ck_status==CK_ACCEPTED;i++){
@@ -42398,11 +42402,11 @@ static CkAnswer ck_analytic_partition(const char **text,const char **why,long lo
            !ck_ap_at(p,p->lo,&ls)||!ck_ap_at(p,p->hi,&rs)||left!=ls||right!=rs))ck_reject("global analytic tails are not proved");
     }
     if(ck_status==CK_ACCEPTED){
-        if(!ck_word("answer")){ck_reject("analytic answer is missing");goto finished;}
+        if(!ck_word("answer")){ck_reject("analytic answer is missing");return;}
         ck_skip();const char *start=ck_cursor;while(*ck_cursor&&*ck_cursor!='\n'&&*ck_cursor!='\r')ck_cursor++;
-        size_t n=(size_t)(ck_cursor-start);if(n>=sizeof p->answer){ck_reject("analytic answer too long");goto finished;}
+        size_t n=(size_t)(ck_cursor-start);if(n>=sizeof p->answer){ck_reject("analytic answer too long");return;}
         memcpy(p->answer,start,n);p->answer[n]=0;
-        if(!ck_ap_line()){ck_reject("analytic answer line is malformed");goto finished;}
+        if(!ck_ap_line()){ck_reject("analytic answer line is malformed");return;}
         if(p->complete){char expected[sizeof p->answer];if(!ck_ap_render(p,expected,sizeof expected)||strcmp(expected,p->answer))ck_reject("written analytic solution does not match the certified partition");}
         else if(strcmp(p->answer,"partial"))ck_reject("partial analytic partition must be labelled partial");
         ck_skip();
@@ -42410,7 +42414,16 @@ static CkAnswer ck_analytic_partition(const char **text,const char **why,long lo
             ck_reject("the proposed analytic equivalence or its local root definitions are not justified");
         if(ck_status==CK_ACCEPTED&&(!ck_word("end")||!ck_seq_line(1)))ck_reject("analytic certificate end is missing");
     }
-finished:
+}
+
+/* La partizione autonoma usa la stessa verifica di un figlio composto. */
+static CkAnswer ck_analytic_partition(const char **text,const char **why,long long steps) {
+    CkAp *p=calloc(1,sizeof *p);ck_begin(*text,steps);
+    if(!p) ck_unsupported("not enough memory for analytic partition");
+    else {
+        p->limit=steps>0&&steps<2000000?steps:2000000;
+        ck_check_analytic_partition(p);
+    }
     *text=ck_cursor;*why=ck_reason;free(p);ck_finish();return ck_status;
 }
 
@@ -96501,7 +96514,7 @@ done:
  * u(x + T) = u(x) + c q pi, e un multiplo pari di pi (intero, per la
  * tangente) non cambia né il valore né il fatto che ci sia; oppure se è una
  * somma, differenza, prodotto, quoziente, opposto, potenza o funzione
- * goniometrica di espressioni T-periodiche: il valore in x + T si calcola
+ * elementare di espressioni T-periodiche: il valore in x + T si calcola
  * dagli stessi valori, e un divisore è zero in x + T esattamente quando lo
  * è in x. Per induzione sull'albero, F(x + T) esiste esattamente quando
  * esiste F(x), e allora è uguale: il dominio è periodico anche lui. Una x
@@ -96583,9 +96596,9 @@ static int ck_osc_periodic(const CkNode *node, char x, CkNum q) {
         }
         return ck_osc_periodic(node->a, x, q);
     }
-    case CK_ADD: case CK_SUB: case CK_MUL: case CK_DIV: case CK_POW:
+    case CK_ADD: case CK_SUB: case CK_MUL: case CK_DIV: case CK_POW: case CK_RADICAL:
         return ck_osc_periodic(node->a, x, q) && ck_osc_periodic(node->b, x, q);
-    case CK_NEG:
+    case CK_NEG: case CK_EXP: case CK_LN: case CK_SQRT: case CK_ATAN:
         return ck_osc_periodic(node->a, x, q);
     default:
         return 0;
@@ -113731,6 +113744,150 @@ static CkAnswer ck_first_order_source(const char **text,const char **why,long lo
     free(source); ck_finish(); return result;
 }
 
+/* 205d. TRASLAZIONI DI UNA PARTIZIONE COMPATTA
+ *
+ * Sia C(x + T) equivalente a C(x), con T > 0, su tutta la
+ * retta, e S l'insieme esatto di C nella finestra chiusa [0,w]. Se
+ * w >= T, per ogni x si può scegliere k = floor(x/T) e scrivere
+ * x = u + kT con 0 <= u < T. Quindi C(x) vale se e solo se x è una
+ * traslazione intera di un punto di S. Una finestra più larga può dare
+ * doppioni, ma non aggiunge punti estranei. Si controllano gli alberi
+ * originali, il periodo con i domini (205a) e l'intera partizione
+ * locale (18p-33); una partizione parziale non prova la copertura. */
+
+/* Rilegge un confronto eventualmente racchiuso tra parentesi. Restituisce
+ * gli operandi nell'ordine >= e > invertito, come nella partizione. */
+static int ck_pp_comparison(CkScReader *reader, const CkNode *sides[2], int *relation, int depth) {
+    if (depth >= CK_N_DEPTH || !ck_la_spend(reader->input.work,1)) return 0;
+    CkScReader probe = *reader;
+    const CkNode *left = ck_sc_sum_source(&probe);
+    int rel = left ? ck_rf_relation(&probe.input) : 0;
+    if (rel >= 1 && rel <= 6) {
+        const CkNode *right = ck_sc_sum_source(&probe);
+        if (!right) return 0;
+        static const int kind[] = {-1,0,1,3,3,2,2};
+        int swap = rel == 4 || rel == 6;
+        sides[swap] = left; sides[!swap] = right;
+        *relation = kind[rel];
+        *reader = probe;
+        return 1;
+    }
+    return ck_la_take(&reader->input,"(") && ck_pp_comparison(reader,sides,relation,depth+1) &&
+           ck_la_take(&reader->input,")");
+}
+
+/* Rilegge la richiesta su tutta R. Una finestra nel dominio, una
+ * seconda lettera non legata o altro testo non entra nel teorema. */
+static int ck_pp_source(CkLaWork *work, const char *text, int *variable, const CkNode *sides[2], int *relation) {
+    CkScReader r = {.input={.at=text,.work=work},.rounding=1};
+    CkLaSource *s = &r.input;
+    int integers;
+    (void)ck_la_take(s,"\\left");
+    if (!ck_la_take(s,"\\{") || !ck_zf_letter(s,variable) || *variable=='e' ||
+        !ck_floor_domain(s,&integers) || integers || !ck_la_take(s,"\\mid")) return 0;
+    r.index=(char)*variable;
+    if (!ck_pp_comparison(&r,sides,relation,0)) return 0;
+    (void)ck_la_take(s,"\\right");
+    if (!ck_la_take(s,"\\}")) return 0;
+    ck_la_space(s);
+    return !*s->at && ck_sc_tree_room(work,sides[0],0) && ck_sc_tree_room(work,sides[1],0);
+}
+
+/* Ricostruisce con nodi condivisi i due operandi del certificato locale.
+ * La lettera locale è rinominata con la lettera della richiesta; ogni
+ * operatore conserva il proprio significato, compreso il dominio. */
+static int ck_pp_child_terms(CkAp *p, CkLaWork *work, int variable, const CkNode *sides[2]) {
+    const CkNode *tree[CK_AP_NODES];
+    for (int i=0;i<p->nn;i++) {
+        if (!ck_la_spend(work,1)) return 0;
+        const CkApNode *n=&p->node[i];
+        const CkNode *a=n->a<0?NULL:tree[n->a], *b=n->b<0?NULL:tree[n->b];
+        switch (n->op) {
+        case 'n': tree[i]=ck_number_node(n->value); break;
+        case 'x': tree[i]=ck_tp_variable(variable); break;
+        case 'p': tree[i]=ck_node(CK_PI); break;
+        case 'e': tree[i]=ck_pair(CK_EXP,ck_number_node(1),NULL); break;
+        case '~': tree[i]=ck_pair(CK_NEG,a,NULL); break;
+        case '+': tree[i]=ck_pair(CK_ADD,a,b); break;
+        case '-': tree[i]=ck_pair(CK_SUB,a,b); break;
+        case '*': tree[i]=ck_pair(CK_MUL,a,b); break;
+        case '/': tree[i]=ck_pair(CK_DIV,a,b); break;
+        case 'i': case '^':
+            if (n->op=='i') b=ck_number_node(n->value);
+            tree[i]=p->node[n->a].op=='e'?ck_pair(CK_EXP,b,NULL):ck_pair(CK_POW,a,b);
+            break;
+        case 'l': tree[i]=ck_pair(CK_LN,a,NULL); break;
+        case 's': tree[i]=ck_pair(CK_SIN,a,NULL); break;
+        case 'c': tree[i]=ck_pair(CK_COS,a,NULL); break;
+        case 't': tree[i]=ck_pair(CK_TAN,a,NULL); break;
+        case 'a': tree[i]=ck_pair(CK_ATAN,a,NULL); break;
+        case 'q': tree[i]=ck_pair(CK_RADICAL,ck_number_node(2),a); break;
+        default: return 0;
+        }
+        if (ck_status!=CK_ACCEPTED) return 0;
+    }
+    return ck_sc_tree_room(work,tree[p->left],0) && ck_sc_tree_room(work,tree[p->right],0) &&
+           ck_sc_same_source(sides[0],tree[p->left],work) && ck_sc_same_source(sides[1],tree[p->right],work);
+}
+
+/* Scrive l'unione indicizzata a partire dalla risposta locale già
+ * ricostruita. I nomi locali sono distinti dalla lettera libera. */
+static int ck_pp_render(const CkAp *p, int variable, CkApRat period, const char *answer) {
+    char text[sizeof p->answer+256], shift[96];
+    int index=variable=='k'?'j':'k', length;
+    if (!strncmp(p->answer,"\\nexists ",9)) length=snprintf(text,sizeof text,"\\nexists %c \\in \\mathbb{R}",variable);
+    else {
+        if (period.d!=1) snprintf(shift,sizeof shift,"\\frac{%lld%c\\pi}{%lld}",period.n,index,period.d);
+        else if (period.n!=1) snprintf(shift,sizeof shift,"%lld%c\\pi",period.n,index);
+        else snprintf(shift,sizeof shift,"%c\\pi",index);
+        length=snprintf(text,sizeof text,"\\exists %c \\in \\mathbb{Z}\\ \\exists %c \\in \\mathbb{R}\\ \\left(%c = %c + %s \\land \\left(%s\\right)\\right)",
+                        index,p->variable,variable,p->variable,shift,p->answer);
+    }
+    return length>=0 && (size_t)length<sizeof text && !strcmp(text,answer);
+}
+
+/* Controlla sorgente, periodo, figlio compatto e risposta con un unico
+ * budget. Non effettua alcuna ricerca di un periodo o di una radice. */
+static CkAnswer ck_periodic_partition(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={.left=(unsigned long long)ck_eval_limit,.memory=CK_ARENA_BYTES};
+    CkAp *p=NULL;
+    char *source=NULL,*answer=NULL;
+    const CkNode *sides[2];
+    int variable,relation;
+    CkApRat period;
+    if (!ck_word("certificate") || !ck_word("periodic-partition") || !ck_ap_line() || !ck_word("version") ||
+        !ck_word("1") || !ck_ap_line() || !(source=ck_la_source_text(&work)) ||
+        !ck_pp_source(&work,source,&variable,sides,&relation) || !ck_word("period") || !ck_ap_rat(&period) ||
+        period.n<=0 || !ck_ap_line() || !ck_word("partition") || !ck_ap_line()) {
+        ck_reject("malformed source, period or child for a periodic partition"); goto done;
+    }
+    CkNum multiplier=ck_num_make(period.n,period.d);
+    if (!ck_osc_periodic(sides[0],(char)variable,multiplier) || !ck_osc_periodic(sides[1],(char)variable,multiplier)) {
+        ck_reject("the declared period does not preserve the original comparison and its domain"); goto done;
+    }
+    if (ck_status!=CK_ACCEPTED) goto done;
+    p=calloc(1,sizeof *p);
+    if (!p) { ck_unsupported("not enough memory for a periodic partition"); goto done; }
+    p->limit=work.left<2000000?(long long)work.left:2000000;
+    ck_check_analytic_partition(p);
+    if (ck_status!=CK_ACCEPTED || !ck_la_spend(&work,(unsigned long long)p->work)) goto done;
+    CkApRange length=ck_ap_mul(ck_ap_ratio(period.n,period.d),ck_ap_pi());
+    CkApRange upper=ck_ap_ratio(p->hi.n,p->hi.d);
+    if (!p->complete || p->global || !p->closed_lo || !p->closed_hi || p->lo.n ||
+        !ck_ap_known(length) || !ck_ap_known(upper) || length.hi>upper.lo ||
+        p->variable!=(variable=='u'?'v':'u') || p->relation!=relation ||
+        !ck_pp_child_terms(p,&work,variable,sides) || !(answer=ck_ls_answer_text(&work,0)) ||
+        !ck_pp_render(p,variable,period,answer) || !ck_word("end") || !ck_seq_line(1))
+        ck_reject("the child must give the complete written solution on a covering window for the original comparison");
+    ck_expect_theorem(expected,source,answer);
+done:
+    *text=ck_cursor;
+    *why=ck_status==CK_ACCEPTED?"the original comparison, common period, complete covering window and translated solution checked":ck_reason;
+    free(p);free(source);free(answer);
+    CkAnswer result=ck_status;ck_finish();return result;
+}
+
 /* Controlla il teorema richiesto se il chiamante lo specifica. Le prove
  * interne dei figli mantengono il proprio contratto: l'aspettativa si
  * applica soltanto alla conclusione esterna. */
@@ -113742,6 +113899,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     const char *start = *text;
     while (isspace((unsigned char)*start)) start++;
     if (!strncmp(start,"certificate affine-power-cad",28) && isspace((unsigned char)start[28])) return ck_affine_power_cad(text,why,steps,expected);
+    static const char periodic_partition[]="certificate periodic-partition";
+    if (!strncmp(start,periodic_partition,sizeof periodic_partition-1) && isspace((unsigned char)start[sizeof periodic_partition-1]))
+        return ck_periodic_partition(text,why,steps,expected);
     if (!strncmp(start,"certificate cache-image",23) && isspace((unsigned char)start[23])) return ck_cache_image(text,why,steps,expected);
     if (!strncmp(start,"certificate cache-trace",23) && isspace((unsigned char)start[23])) return ck_cache_trace(text,why,steps,expected);
     if (!strncmp(start,"certificate switch-network",26) && isspace((unsigned char)start[26])) return ck_switch_network(text,why,steps,expected);
