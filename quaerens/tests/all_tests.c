@@ -332,7 +332,7 @@
  *       14.7 test_sparse_matrix_identities
  *       14.8 test_symbolic_matrix_rules
  *       14.9 test_linear_algebra_domains
- *       14.10 test_typed_rank
+ *       14.10 test_typed_rank, test_typed_rank_figures
  *       14.11 test_symbolic_vector_spaces
  *       14.18 test_sparse_storage_core
  *       14.19 test_sparse_direct_core
@@ -28489,6 +28489,40 @@ static int test_typed_rank(void) {
     return failures ? 1 : 0;
 }
 
+/* Controlla che le colonne indicate da H e i coefficienti F compaiano
+ * nelle figure PDF, senza alterare verdetti o certificati.
+ * I casi includono forme nulle, numeri grandi e un confronto falso. */
+static int test_typed_rank_figures(void) {
+    char name[] = "quaerens", input[] = "tests/linear_algebra/typed_rank_figures.tex", svg[] = "--svg", proof[] = "--proofs";
+    char cert[] = "--certificates", baseline[] = "base.cert", rendered[] = "rank.cert", checker[] = "--checker-work", one[] = "1";
+    char plots[] = "rank.svg", again[] = "repeat.tex", restricted[] = "restricted.tex", tex[] = "rank.tex";
+    char *before[] = {name, cert, baseline, input, NULL};
+    char *paired[] = {name, svg, plots, proof, tex, cert, rendered, input, NULL};
+    char *single[] = {name, proof, again, input, NULL};
+    char *little[] = {name, checker, one, proof, restricted, input, NULL};
+    if (!place_data(input)) return 1;
+    int failed = failures;
+    check(mathresearcher_main(4, before) == 1 && mathresearcher_main(8, paired) == 1 && mathresearcher_main(4, single) == 1,
+          "rank figures preserve the false or unsupported exit status");
+    check(mathresearcher_main(6, little) == 1, "limited independent verification leaves the rank request undecided");
+    char *xml = read_file(plots), *repeat = read_file("repeat-plots.pdf"), *small = read_file("restricted-plots.pdf");
+    char *pdf = read_file("rank-plots.pdf"), *a = read_file(baseline), *b = read_file(rendered);
+    check(pdf && repeat && !strcmp(pdf, repeat) && xml && !strstr(xml, "Rank "),
+          "rank figures are deterministic native PDF pages");
+    check(pdf && count(pdf, "Rank ") == 13 && strstr(pdf, "Rank 1 over F_2: matrix A") &&
+          !strstr(pdf, "over F_4") && strstr(pdf, "Rank 0 over Q: matrix A \\(0 by 3\\)"),
+          "certified actual ranks are drawn in their own fields, including empty matrices");
+    check(pdf && strstr(pdf, "(1 \\(C1\\))") && strstr(pdf, "(3 \\(C2\\))") && !strstr(pdf, "(2 \\(C2\\))") &&
+          strstr(pdf, "(\\(1/2\\)i)") && strstr(pdf, "(...)") && strstr(pdf, "(7)"),
+          "the verified columns, complex coordinates and multi-page indices retain their meaning");
+    check(!small, "a rank result declined by the checker does not leave a figure");
+    check(pdf && count(pdf, "/Type /Page /Parent") == 13 && count(pdf, "coefficients F") == 6,
+          "every verified matrix view is written as a vector PDF figure");
+    check(a && b && count(a, "family rank-v1") == 6 && !strcmp(a, b), "both exports leave the six rank certificates intact");
+    free(xml); free(repeat); free(small); free(pdf); free(a); free(b);
+    return failures != failed;
+}
+
 /* 14.11. AST composizionale, testimoni completi e domini delle query chiuse. */
 static int spaces_test_evaluate(const char *source, LaWork *work, LsQuery *query) {
     failure = NULL; syntax_error = NULL; arena_used = arena_keep; big_restart(); matrix_work = 0;
@@ -38167,6 +38201,42 @@ static int test_parameter_regions(void) {
 /* Controlla la richiesta pubblica, gli invarianti nei diversi campi, la
  * forma della risposta e i rifiuti. La sfera e il solido hanno lo stesso
  * scheletro di spigoli; Klein e il piano proiettivo distinguono i campi. */
+/* Le figure del bordo conservano il segno e le coordinate di base della
+ * matrice verificata. Per un complesso mal formato non si disegna nulla. */
+static int test_boundary_matrix_figures(void) {
+    char name[] = "quaerens", input[] = "tests/computational_topology/boundary_matrix_figures.tex";
+    char svg[] = "--svg", proof[] = "--proofs", cert[] = "--certificates", budget[] = "--checker-work", one[] = "1";
+    char out[] = "boundary.svg", repeat[] = "repeat.tex", tex[] = "boundary.tex", checked[] = "boundary.cert", refused[] = "refused.tex";
+    char *paired[] = {name, svg, out, proof, tex, cert, checked, input, NULL};
+    char *single[] = {name, proof, repeat, input, NULL};
+    char *limited[] = {name, budget, one, proof, refused, input, NULL};
+    if (!place_data(input)) return 1;
+    int failed = failures;
+    check(mathresearcher_main(8, paired) == 1 && mathresearcher_main(4, single) == 1 &&
+          mathresearcher_main(6, limited) == 1, "the invalid chain and the checker limit give negative exit status");
+    char *xml = read_file(out), *again = read_file("repeat-plots.pdf"), *small = read_file("refused-plots.pdf");
+    char *pdf = read_file("boundary-plots.pdf"), *certificate = read_file(checked);
+    check(pdf && again && !strcmp(pdf, again) && xml && !strstr(xml, "Boundary d"),
+          "boundary figures are deterministic native PDF pages");
+    check(pdf && count(pdf, "Boundary d") == 9 && count(pdf, "Boundary d1 over Z \\(14 by 7\\)") == 4 &&
+          strstr(pdf, "Boundary d2 over Z \\(4 by 1\\)") && strstr(pdf, "Boundary d2 over Z \\(0 by 1\\)") &&
+          strstr(pdf, "Boundary d0 over Q \\(0 by 3\\)"), "the figure retains the checked shape and keeps the original pagination indices");
+    check(pdf && strstr(pdf, "(1: \\(1,2,3\\))") && strstr(pdf, "(2: \\(1,3\\))") &&
+          strstr(pdf, "(-1)") && strstr(pdf, "Boundary d2 over F_3") &&
+          strstr(pdf, "(6: \\(14\\))") && strstr(pdf, "(14: \\(9\\))") && count(pdf, "B\nQ\n") == 24,
+          "oriented bases, nonzero entries and field residues appear in the export");
+    const char *finite = pdf ? strstr(pdf, "Boundary d2 over F_3") : NULL;
+    const char *second_group = finite ? strstr(finite, "endstream") : NULL;
+    const char *residue = finite ? strstr(finite, "(2)") : NULL;
+    check(residue && second_group && residue < second_group, "the negative incidence is rendered as 2 over the field of order 3");
+    check(!small, "the figure requires independent verification of the signed boundary");
+    check(pdf && count(pdf, "/Type /Page /Parent") == 9 && count(pdf, "Boundary d") == 9,
+          "each checked boundary view has a vector PDF page");
+    check(certificate && count(certificate, "certificate ") == 6, "only the six valid boundaries have certificates");
+    free(xml); free(again); free(small); free(pdf); free(certificate);
+    return failures != failed;
+}
+
 static int test_finite_simplicial(void) {
     static const char *const expected[][2]={
         {"S","(1,1)"},
@@ -233103,6 +233173,7 @@ static const Test tests[] = {
     {"linear_algebra/test_linear_algebra", WITH_ENGINE, IN_ENGINE(test_linear_algebra)},
     {"linear_algebra/test_linear_algebra_domains", WITH_ENGINE, IN_ENGINE(test_linear_algebra_domains)},
     {"linear_algebra/test_typed_rank", WITH_ENGINE, IN_ENGINE(test_typed_rank)},
+    {"linear_algebra/test_typed_rank_figures", WITH_ENGINE, IN_ENGINE(test_typed_rank_figures)},
     {"linear_algebra/test_spectral_linear_algebra", WITH_ENGINE, IN_ENGINE(test_spectral_linear_algebra)},
     {"linear_algebra/test_canonical_forms", WITH_ENGINE, IN_ENGINE(test_canonical_forms)},
     {"linear_algebra/test_canonical_root_deflation", WITH_ENGINE, IN_ENGINE(test_canonical_root_deflation)},
@@ -233273,6 +233344,7 @@ static const Test tests[] = {
     {"computational_topology/test_finite_persistence", WITH_ENGINE, IN_ENGINE(test_finite_persistence)},
     {"computational_topology/test_topological_maps", WITH_ENGINE, IN_ENGINE(test_topological_maps)},
     {"computational_topology/test_finite_simplicial", WITH_ENGINE, IN_ENGINE(test_finite_simplicial)},
+    {"computational_topology/test_boundary_matrix_figures", WITH_ENGINE, IN_ENGINE(test_boundary_matrix_figures)},
     {"checker/test_simplicial_certificates", CHECKER_ONLY, IN_CHECKER(test_simplicial_certificates)},
     {"checker/test_cohomology_uct_certificates", CHECKER_ONLY, IN_CHECKER(test_cohomology_uct_certificates)},
     {"metric_spaces/test_metric_spaces", WITH_ENGINE, IN_ENGINE(test_metric_spaces)},

@@ -2238,6 +2238,13 @@ engine's elimination, and a certificate for a different source or field
 cannot justify the request. If independent verification does not finish
 or does not accept, no `PROVED`, `FALSE` or `SOLVED` verdict is published.
 
+The proof PDF figures show the exact rank and scalar domain in the
+title. The input matrix highlights the basis columns when the verified
+factors select them directly. The table for F shows how to reconstruct
+column j of A from the ordered columns of C. Large matrices are paginated
+with their original row and column indices. Ellipses indicate abbreviated
+entries whose exact values remain in the proof and certificate.
+
 The backend reuses the existing rational elimination for Q and rational
 entries over R. It adds field arithmetic for Q(i) and F_p. Its shared
 representations distinguish exact, symbolic, algebraic, approximate,
@@ -13500,8 +13507,10 @@ A subcomplex declaration checks inclusion in every dimension.
 BoundaryRank returns the rank of the requested differential over a field.
 Boundary returns its matrix over the integers, rationals or a prime field.
 Rows correspond to degree k−1, columns to degree k. A zero-sized matrix
-is rendered with explicit dimensions. For a generating list, both queries
-require only simplices through dimension k.
+is rendered with explicit dimensions. The figure marks nonzero boundary
+coefficients and labels simplicial coordinates with their oriented vertex
+lists. For a generating list, both queries require only simplices through
+dimension k.
 
 CycleBasis, BoundaryBasis and HomologyBasis use the same subscript field and
 arguments `(k,K)`. They return matrices whose columns, in the oriented

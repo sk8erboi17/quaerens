@@ -152373,6 +152373,197 @@ static void la_put_matrix(const LaMatrix *a) {
     proof_add("\\end{pmatrix}");
 }
 
+/* Un'etichetta di asse della matrice da mettere in text (size byte).
+ * L'indice parte da zero; l'asse x identifica le colonne, y le righe.
+ * Il contesto è preso in prestito durante la costruzione della figura. */
+typedef void (*LaFigureLabel)(const void *context, PlDirection axis, int index, char *text, size_t size);
+
+/* Aspetto della figura di una matrice esatta. title contiene il risultato,
+ * subtitle indica il significato della griglia, caption la lettura nel
+ * documento. columns marca le colonne selezionate con l'indice della
+ * base (da 1), o NULL. label e context aggiungono nomi alle righe e
+ * colonne; NULL per indici progressivi. dots marca le entrate non nulle.
+ * Tutti i campi puntati sono presi in prestito per la sola costruzione. */
+typedef struct {
+    const char *title, *subtitle, *caption;
+    const int *columns;
+    LaFigureLabel label;
+    const void *context;
+    int dots;
+} LaMatrixFigure;
+
+/* Scrive la frazione canonica nella cella. Numeratori o denominatori che
+ * richiederebbero più cifre della figura sono abbreviati senza convertire
+ * i grandi interi: per i numeri scritti basta la conversione interna a
+ * memoria fissa, senza lavoro del motore. absolute vale 1 dopo un segno. */
+static void la_figure_fraction(Frac value, int absolute, char *text, size_t size) {
+    char top[FRAC_DIGITS], bottom[FRAC_DIGITS];
+    const size_t component_room = 53;  /* cinque parole, così due parti stanno in 112 byte */
+    if (frac_digit_room(value, FRAC_TOP) > component_room || frac_digit_room(value, FRAC_BOTTOM) > component_room)
+        snprintf(text, size, "...");
+    else if (frac_is_int(value))
+        snprintf(text, size, "%s", frac_digits(value, absolute ? FRAC_SIZE : FRAC_TOP, top));
+    else
+        snprintf(text, size, "%s/%s", frac_digits(value, absolute ? FRAC_SIZE : FRAC_TOP, top),
+                 frac_digits(value, FRAC_BOTTOM, bottom));
+}
+
+/* Scrive il valore esatto di una cella in ASCII. Il prodotto per i si
+ * rende esplicito quando il suo coefficiente contiene una frazione. */
+static void la_figure_number(Num value, char *text, size_t size) {
+    if (frac_is_zero(value.im)) {
+        la_figure_fraction(value.re, 0, text, size);
+        return;
+    }
+    char real[112], imaginary[112];
+    la_figure_fraction(value.im, 1, imaginary, sizeof imaginary);
+    const char *sign = frac_sign(value.im) < 0 ? "-" : "+";
+    const char *open = frac_is_int(value.im) ? "" : "(", *close = frac_is_int(value.im) ? "" : ")";
+    if (frac_is_zero(value.re))
+        snprintf(text, size, "%s%s%s%si", sign[0] == '-' ? sign : "", open, imaginary, close);
+    else {
+        la_figure_fraction(value.re, 0, real, sizeof real);
+        snprintf(text, size, "%s %s %s%s%si", real, sign, open, imaginary, close);
+    }
+}
+
+/* Scrive un nome breve e leggibile del dominio scalare. Il modulo
+ * appartiene al campo dichiarato e non viene dedotto dalle entrate. */
+static void la_figure_domain(const LaDomain *domain, char *text, size_t size) {
+    switch (domain->kind) {
+    case LA_Q: snprintf(text, size, "Q"); break;
+    case LA_R: snprintf(text, size, "R"); break;
+    case LA_C: snprintf(text, size, "C"); break;
+    case LA_Z: snprintf(text, size, "Z"); break;
+    case LA_FP: snprintf(text, size, "F_%lld", domain->characteristic); break;
+    default: snprintf(text, size, "the declared domain"); break;
+    }
+}
+
+/* Registra le pagine di una matrice già verificata. Un'eventuale colonna
+ * evidenziata mantiene il suo numero nell'intera matrice; la divisione
+ * in pagine non cambia gli indici né l'ordine. Anche le matrici senza
+ * entrate conservano le dimensioni. La funzione copia solo etichette e
+ * coordinate del disegno, e non modifica i dati né il verdetto. */
+static void la_matrix_figures(const LaMatrix *matrix, const LaMatrixFigure *view) {
+    const int rows_per_page = 10, columns_per_page = 6;
+    int rows = la_rows(matrix), columns = la_columns(matrix);
+    for (int first_row = 0, first_column = 0;;) {
+        int nrow = rows - first_row, ncol = columns - first_column;
+        if (nrow > rows_per_page) nrow = rows_per_page;
+        if (ncol > columns_per_page) ncol = columns_per_page;
+        double width = rows && columns ? 231 + 47 * ncol : 330;
+        double height = rows && columns ? 118 + 25 * nrow : 122;
+        SolutionPage *page = solution_pdf_page(width / PL_POINTS_PER_INCH, height / PL_POINTS_PER_INCH);
+        if (!page) return;
+
+        char title[160];
+        snprintf(title, sizeof title, "%s (%d by %d)", view->title, rows, columns);
+        pl_suptitle(page->plot, title);
+        PlAxes *axes = pl_add_axes(page->plot, 1);
+        pl_set_xlim(axes, 0, ncol + 1);
+        pl_set_ylim(axes, 0, nrow + 1);
+        pl_set_xticks(axes, NULL, NULL, 0);
+        pl_set_yticks(axes, NULL, NULL, 0);
+        if (view->caption) snprintf(page->caption, sizeof page->caption, "%s", view->caption);
+        if (!rows || !columns) {
+            pl_set_title(axes, "No entries in this shape");
+            return;
+        }
+        pl_set_title(axes, view->subtitle);
+
+        /* Le fasce indicano le colonne scelte prima della paginazione.
+         * I punti sono un aiuto per trovare le entrate non nulle. */
+        double cell_width = (width - PL_MARGIN_LEFT - PL_MARGIN_RIGHT) / (ncol + 1), text_width = cell_width - 8;
+        pl_axvspan(axes, 0, 1, PL_GRAY);
+        for (int j = 0; j < ncol; j++) {
+            int index = first_column + j;
+            int basis = view->columns ? view->columns[index] : 0;
+            char label[256];
+            if (basis) {
+                pl_axvspan(axes, j + 1, j + 2, PL_BLUE);
+                snprintf(label, sizeof label, "%d (C%d)", index + 1, basis);
+            } else if (view->label) view->label(view->context, PL_X, index, label, sizeof label);
+            else snprintf(label, sizeof label, "%d", index + 1);
+            pl_axvline(axes, j + 1, PL_GRAY, 0.6, 0);
+            pl_text_fit(axes, j + 1.5, nrow + 0.34, label, text_width);
+        }
+        for (int i = 0; i < nrow; i++) {
+            double top = nrow - i, y = top - 0.67;
+            char label[256];
+            if (view->label) view->label(view->context, PL_Y, first_row + i, label, sizeof label);
+            else snprintf(label, sizeof label, "%d", first_row + i + 1);
+            pl_axhline(axes, top, PL_GRAY, 0.6, 0);
+            pl_text_fit(axes, 0.5, y, label, text_width);
+            for (int j = 0; j < ncol; j++) {
+                Num value = *la_at(matrix, first_row + i, first_column + j);
+                la_figure_number(value, label, sizeof label);
+                if (view->dots && !num_is_zero(value))
+                    pl_marker(axes, j + 1.14, y + 0.16, PL_BLUE, 1);
+                pl_text_fit(axes, j + (view->dots ? 1.58 : 1.5), y, label,
+                            text_width - (view->dots ? 12 : 0));
+            }
+        }
+
+        first_column += ncol;
+        if (first_column >= columns) {
+            first_column = 0;
+            first_row += nrow;
+            if (first_row >= rows) return;
+        }
+    }
+}
+
+/* Le colonne standard di H selezionano una famiglia indipendente, perché
+ * GAH = I. Per chiamarle le colonne C1, ... anche nella figura verifichiamo
+ * che le colonne scelte coincidano con C. Non si presume questa proprietà
+ * dalla sola forma del certificato: A = CF e GAH = I ammettono altri
+ * fattori. Ritorna 1 se le etichette selezionate sono giustificate. */
+static int la_rank_figure_columns(const LaMatrix *matrix, const LaRankWitness *witness, int *cols) {
+    int rows = la_rows(matrix), columns = la_columns(matrix);
+    Num one = num_int(1);
+    for (int k = 0; k < witness->rank; k++) {
+        int found = -1;
+        for (int j = 0; j < columns; j++) {
+            Num h = *la_at(&witness->h, j, k);
+            if (num_is_zero(h)) continue;
+            if (found >= 0 || !num_equal(h, one)) return 0;
+            found = j;
+        }
+        if (found < 0 || cols[found]) return 0;
+        for (int i = 0; i < rows; i++)
+            if (!num_equal(*la_at(matrix, i, found), *la_at(&witness->c, i, k))) return 0;
+        cols[found] = k + 1;
+    }
+    return 1;
+}
+
+/* Mostra la matrice di ingresso e i coefficienti F del certificato
+ * accettato. La colonna j di F dà i coefficienti per la colonna j di A,
+ * perciò mantiene le sue etichette anche quando la griglia si divide. */
+static void la_rank_figures(const LaMatrix *matrix, const LaRankWitness *witness) {
+    int *cols = witness->rank ? calloc((size_t)la_columns(matrix), sizeof *cols) : NULL;
+    int marked = cols && la_rank_figure_columns(matrix, witness, cols);
+    char domain[32], title[112];
+    la_figure_domain(&matrix->domain, domain, sizeof domain);
+    snprintf(title, sizeof title, "Rank %d over %s: matrix A", witness->rank, domain);
+    la_matrix_figures(matrix, &(LaMatrixFigure){
+        .title = title, .columns = marked ? cols : NULL,
+        .subtitle = marked ? "Blue columns give the basis C" : "Rows and columns of the original matrix",
+        .caption = marked ? "shows which columns give the basis $C$. The checked identity $GAH=I$ proves that the blue columns are independent."
+                          : "shows the entries of $A$ used in the rank bounds. The checked identity $A=CF$ gives the upper bound and $GAH=I$ gives the lower bound."
+    });
+    if (witness->rank) {
+        snprintf(title, sizeof title, "Rank %d over %s: coefficients F", witness->rank, domain);
+        la_matrix_figures(&witness->f, &(LaMatrixFigure){
+            .title = title, .columns = marked ? cols : NULL,
+            .subtitle = "Column j expresses column j of A",
+            .caption = "shows the coefficients in $A=CF$. Read down column $j$ to obtain the coefficients of the basis columns that produce column $j$ of $A$."
+        });
+    }
+    free(cols);
+}
+
 static void la_rank_proof(const LaQuery *query, const LaRankWitness *witness, int truth) {
     proof_add("Work over $");
     if (query->matrix.domain.kind == LA_FP) proof_add("\\mathbb{F}_{%lld}", query->matrix.domain.characteristic);
@@ -152417,6 +152608,7 @@ static int prove_linear_algebra(const char *source, Verdict *verdict) {
     verdict->outcome = query.request == LA_REQUEST_ASK ? SOLVED : truth ? PROVED : REFUTED;
     verdict->detail = query.request == LA_REQUEST_ASK || !truth ? detail : NULL;
     verdict->proof = proof_text; verdict->certificate = certificate_text;
+    if (figures_wanted && proof_figures_wanted) la_rank_figures(&query.matrix, &witness);
     if (strlen(source) < sizeof la_last_rank.source) {
         la_rank_trace_clear();
         strcpy(la_last_rank.source, source);
@@ -226252,6 +226444,52 @@ static int ct_answer(CtComplex *c,const int *result,int count,char *answer,size_
 
 /* Porta il complesso finito dal testo alle catene e al verificatore. Le
  * risorse di ogni tentativo sono rilasciate anche se manca un testimone. */
+/* Le basi simpliciali della riga e della colonna, nell'indice della
+ * matrice del bordo. I puntatori sono presi in prestito dal complesso. */
+typedef struct {
+    const CtFace **rows, **columns;
+} CtFigureBasis;
+
+/* Scrive l'etichetta con numero di base e vertici della faccia orientata.
+ * Il numero resta distinguibile se la lista dei vertici viene abbreviata. */
+static void ct_figure_basis_label(const void *context, PlDirection axis, int index, char *text, size_t size) {
+    const CtFigureBasis *basis = context;
+    const CtFace *face = (axis == PL_X ? basis->columns : basis->rows)[index];
+    if (!face) { snprintf(text, size, "%d", index + 1); return; }
+    size_t used = (size_t)snprintf(text, size, "%d: (", index + 1);
+    for (int i = 0; i < face->n && used < size; i++) {
+        const CtLabel *vertex = &face->vertex[i];
+        used += (size_t)snprintf(text + used, size - used, "%s%.*s", i ? "," : "", vertex->bytes, vertex->at);
+    }
+    if (used < size) snprintf(text + used, size - used, ")");
+}
+
+/* Il disegno del bordo riusa insieme la matrice verificata e le basi del
+ * complesso. Nelle basi presentate direttamente si mostrano gli indici
+ * originali; per i simplessi si leggono anche i vertici in ordine. */
+static void ct_boundary_figures(const CtComplex *complex, const LaMatrix *boundary) {
+    CtFigureBasis basis = {0};
+    int rows = la_rows(boundary), columns = la_columns(boundary);
+    if (!complex->differential && rows && columns) {
+        basis.rows = calloc((size_t)rows, sizeof *basis.rows);
+        basis.columns = calloc((size_t)columns, sizeof *basis.columns);
+        if (basis.rows && basis.columns) for (const CtFace *face = complex->first; face; face = face->next) {
+            if (face->n == complex->degree) basis.rows[face->row] = face;
+            else if (face->n - 1 == complex->degree) basis.columns[face->row] = face;
+        }
+    }
+    char domain[32], title[112];
+    la_figure_domain(&boundary->domain, domain, sizeof domain);
+    snprintf(title, sizeof title, "Boundary d%d over %s", complex->degree, domain);
+    la_matrix_figures(boundary, &(LaMatrixFigure){
+        .title = title, .subtitle = "Source columns and boundary rows",
+        .label = basis.rows && basis.columns ? ct_figure_basis_label : NULL, .context = &basis, .dots = 1,
+        .caption = "shows how the boundary is read on a basis cell. Select its column and sum its marked coefficients times the corresponding row cells."
+    });
+    free(basis.columns);
+    free(basis.rows);
+}
+
 static int prove_simplicial(const char *source,Verdict *v) {
     const char *start=skip_layout(source);
     static const CtRequest requests[]={
@@ -226283,6 +226521,7 @@ static int prove_simplicial(const char *source,Verdict *v) {
     CtLabel *facet=la_allocate(&c.work,length,sizeof *facet),*subset=la_allocate(&c.work,length,sizeof *subset);
     int *scratch=la_allocate(&c.work,length+1,sizeof *scratch);
     int *count=NULL,*rank=NULL;
+    LaMatrix shown_boundary={0};
     if (!facet || !subset || !scratch || !ct_parse(&c,facet,subset,scratch)) goto done;
     int width=c.width<c.upper?c.width:c.upper;
     count=la_allocate(&c.work,(size_t)width+1,sizeof *count);
@@ -226334,6 +226573,9 @@ static int prove_simplicial(const char *source,Verdict *v) {
             if (proof_broken || bytes>=sizeof answer) ok=la_error(&c.work,"boundary output exceeds the text budget" RESOURCE_LIMIT(RESOURCE_LENGTH));
             else memcpy(answer,proof_text,bytes+1);
             proof_reset();
+        }
+        if (ok && c.kind==CT_BOUNDARY_VALUE && figures_wanted && proof_figures_wanted) {
+            shown_boundary=boundary; boundary=(LaMatrix){0};
         }
         la_matrix_clear(&c.work,&boundary);
         if (!ok) goto done;
@@ -226392,6 +226634,8 @@ done:
         v->reason=reason;
         if (resource_named(reason) || strstr(reason,"budget") || failure || certificate_broken) v->outcome=NOT_PROVED;
     }
+    if (v->certificate && c.kind==CT_BOUNDARY_VALUE && figures_wanted && proof_figures_wanted) ct_boundary_figures(&c,&shown_boundary);
+    la_matrix_clear(&c.work,&shown_boundary);
     ct_clear_faces(&c);
     if (c.differential) for (int k=0;k<c.width;k++) la_matrix_clear(&c.work,c.differential+k);
     la_release(&c.work,c.differential,(size_t)c.capacity*sizeof *c.differential);

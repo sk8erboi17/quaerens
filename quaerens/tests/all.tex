@@ -22807,6 +22807,22 @@ malformed notation. The ordinary rank syntax retains its old route.
 \item $\displaystyle \operatorname{rank}_{\mathbb{C}}(\begin{pmatrix}36893488147419103323&36893488147419103323i\\0&0\end{pmatrix})=1$
 \end{enumerate}
 
+% FILE: typed_rank_figures
+\subsection{Rank witnesses as matrix figures}
+The cases show independent columns, the coefficients relative to them,
+changes of scalar domain, zero dimensions, long exact entries, and pagination.
+A composite characteristic is outside the prime-field rank notation.
+\begin{enumerate}
+\item $\displaystyle \operatorname{rank}_{\mathbb{Q}}(\begin{pmatrix}1&2&3\\0&0&1\end{pmatrix})$
+\item $\displaystyle \operatorname{rank}_{\mathbb{F}_{2}}(\begin{pmatrix}1&1\\1&-1\end{pmatrix})=2$
+\item $\displaystyle \operatorname{rank}_{\mathbb{C}}(\begin{pmatrix}1&\frac{i}{2}\end{pmatrix})=1$
+\item $\displaystyle \operatorname{rank}_{\mathbb{Q}}(0_{0\times 3})$
+\item $\displaystyle \operatorname{rank}_{\mathbb{R}}(\begin{pmatrix}2^{200}\end{pmatrix})$
+\item $\displaystyle \operatorname{rank}_{\mathbb{Q}}(\begin{pmatrix}1&0&1&2&3&4&5\end{pmatrix})$
+\item $\displaystyle \operatorname{rank}_{\mathbb{F}_{4}}(\begin{pmatrix}1&1\\1&1\end{pmatrix})$
+\end{enumerate}
+
+
 % FILE: symbolic_matrix_rules
 \subsection{Quantified Greek parameters and symbolic matrix dimensions (27)}
 The first statements exercise capture-free scalar renaming. The symbolic statements test the adjugate identity, polynomial degree bounds and right evaluation separately and together. Cayley--Hamilton is rechecked by exact generic expansions for orders one through four, not proved by these finite checks. Wrong signs, omitted terms, a different evaluation target, a left rather than a right factor, unbound letters and invalid dimensions test the limits of the rules. A determinant of a zero matrix after a substitution is not accepted as a proof of the characteristic polynomial identity.
@@ -38199,6 +38215,24 @@ The inputs distinguish generators from their faces and test the incidence signs 
 \item $\displaystyle \operatorname{Homology}_{\mathbb{Z}}(1,\operatorname{RelativeComplex}(\{\},\{\}))$
 \item $\displaystyle \operatorname{Boundary}_{\mathbb{Z}}(1,\operatorname{RelativeComplex}(\{\{a,b\}\},\{\{a\}\}))$
 \end{enumerate}
+
+% FILE: boundary_matrix_figures
+\subsection{Boundary matrices as figures}
+A simplex is given in noncanonical vertex order. Over the integers the
+boundary shows signed incidences, and over the prime field it uses the
+canonical residues. The cases also include cubical and relative boundaries,
+an empty row basis, and a disconnected complex with a paginated matrix.
+The malformed chain has nonzero consecutive composition.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Boundary}_{\mathbb{Z}}(2,\{\{3,1,2\}\})$
+\item $\displaystyle \operatorname{Boundary}_{\mathbb{F}_{3}}(2,\{\{3,1,2\}\})$
+\item $\displaystyle \operatorname{Boundary}_{\mathbb{Z}}(2,\operatorname{CubicalComplex}(\{([0,1],[0,1])\}))$
+\item $\displaystyle \operatorname{Boundary}_{\mathbb{Q}}(0,\{\{1,2,3\}\})$
+\item $\displaystyle \operatorname{Boundary}_{\mathbb{Z}}(2,\operatorname{RelativeComplex}(\{\{1,2,3\}\},\{\{1,2\},\{1,3\},\{2,3\}\}))$
+\item $\displaystyle \operatorname{Boundary}_{\mathbb{Z}}(1,\{\{1,2\},\{3,4\},\{5,6\},\{7,8\},\{9,10\},\{11,12\},\{13,14\}\})$
+\item $\displaystyle \operatorname{Boundary}_{\mathbb{Z}}(2,\operatorname{ChainComplex}(1,\begin{pmatrix}1\end{pmatrix},\begin{pmatrix}2\end{pmatrix}))$
+\end{enumerate}
+
 
 \section{hardware\_architecture}
 
