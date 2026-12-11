@@ -6138,6 +6138,21 @@ that fails the bijection test.
 \end{enumerate}
 
 
+% FILE: permutation_cayley_figures
+\subsection{Cayley graphs of certified permutation groups}
+The first two groups exercise the layouts for a cycle and a cube.
+The third uses a non-involutive generator and an identity row. The
+remaining groups exercise the singleton, the drawing limit and the
+rejection of a row that fails the bijection test.
+\begin{enumerate}
+\item $\displaystyle \operatorname{PermutationGroupOrder}(\begin{pmatrix}2&1&3\\1&3&2\end{pmatrix})$
+\item $\displaystyle \operatorname{PermutationGroupOrder}(\begin{pmatrix}2&1&3&4&5&6\\1&2&4&3&5&6\\1&2&3&4&6&5\end{pmatrix})$
+\item $\displaystyle \operatorname{PermutationGroupOrder}(\begin{pmatrix}2&3&1\\1&2&3\end{pmatrix})$
+\item $\displaystyle \operatorname{PermutationGroupOrder}(\begin{pmatrix}1\end{pmatrix})$
+\item $\displaystyle \operatorname{PermutationGroupOrder}(\begin{pmatrix}2&3&4&5&1\\2&1&3&4&5\end{pmatrix})$
+\item $\displaystyle \operatorname{PermutationGroupOrder}(\begin{pmatrix}1&1&3\end{pmatrix})$
+\end{enumerate}
+
 % FILE: prime_group_actions
 \subsection{Cyclic actions and prime-order witnesses}
 Rotation of product-one tuples proves the existence of an element
@@ -7668,6 +7683,18 @@ Statements and requests whose condition is periodic but restricted to an interva
 \end{enumerate}
 
 \section{differential\_equations}
+
+% FILE: ode_solution_figures
+\subsection{Certified trajectories and phase projections}
+An oscillating solution and a constant solution have a certified
+initial state. A family with a free constant has no prescribed branch.
+The last claim is false at its initial condition.
+\begin{enumerate}
+\item $\displaystyle \{y\in C^{2}(\mathbb{R})\mid\forall x\in\mathbb{R}\ (y''+y=0)\land y(0)=1\land y'(0)=0\}$
+\item $\displaystyle \{y\in C^{1}(\mathbb{R})\mid\forall x\in\mathbb{R}\ (y'=0)\land y(0)=1\}$
+\item $\displaystyle \{y\in C^{1}(\mathbb{R})\mid\forall x\in\mathbb{R}\ (y'=y)\}$
+\item $\displaystyle \{y\in C^{2}(\mathbb{R})\mid\forall x\in\mathbb{R}\ (y''+y=0)\land y(0)=0\land y'(0)=0\}=\{x\mapsto\cos x\}$
+\end{enumerate}
 
 % FILE: ode_trench_first_order
 \subsection{Trench, section 2.1: linear first order equations}
@@ -16124,6 +16151,20 @@ The signed factorizations, primality claims and complete divisor lists exercise 
 \item $\displaystyle \forall q\in\mathbb{N}\ (q\mid 12 \implies (q=4\lor q=6\lor q=2\lor q=3\lor q=0\lor q=12\lor q=1\lor q=6))$
 \item $\displaystyle \forall q\in\mathbb{N}\ (q\mid 12 \implies (q=6\lor q=2\lor q=3\lor q=7\lor q=12\lor q=1\lor q=6))$
 \item $\displaystyle \forall c\in\mathbb{N}\ (c\mid 1 \implies c=1)$
+\end{enumerate}
+
+% FILE: integer_divisor_figures
+\subsection{Hasse diagrams of certified positive divisors}
+The first request has six divisors and seven covers. The second uses a
+singleton with no edges. The large prime power has too many levels to
+draw, and neither a missing divisor nor zero supplies a complete
+factorization for the diagram.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Factor}_{\mathbb{Z}}(-12)$
+\item $\displaystyle \operatorname{Factor}_{\mathbb{Z}}(1)$
+\item $\displaystyle \operatorname{Factor}_{\mathbb{Z}}(1048576)$
+\item $\displaystyle \forall d\in\mathbb{N}\ (d\mid 12\implies(d=1\lor d=2\lor d=3\lor d=6\lor d=12))$
+\item $\displaystyle \operatorname{Factor}_{\mathbb{Z}}(0)$
 \end{enumerate}
 
 % FILE: integer_affine_lattices
@@ -38820,6 +38861,18 @@ The invalid cases exercise cycles, nonfree faces and pairs across scales.
 \item $\displaystyle \operatorname{MorseBarcode}_{\mathbb{Q}}(1,\{\{0,1\},\{0,2\},\{1,2\}\},\operatorname{FilteredMatching}(\operatorname{CellValues}(0,0,0,1,1,1),\operatorname{FindCollapses}))$
 \end{enumerate}
 
+% FILE: surface_mesh_figures
+\subsection{Face identifications in certified triangulated surfaces}
+The closed sphere has only shared sides. The disk has three boundary
+sides. The band has both boundary sides and an orientation conflict.
+The disconnected vertex link in the last input prevents classification.
+\begin{enumerate}
+\item $\displaystyle \operatorname{SurfaceSignature}(\{\{0,1,2\},\{0,1,3\},\{0,2,3\},\{1,2,3\}\})$
+\item $\displaystyle \operatorname{SurfaceSignature}(\{\{a,b,c\}\})$
+\item $\displaystyle \operatorname{SurfaceSignature}(\{\{0,1,2\},\{1,3,2\},\{2,3,4\},\{3,5,4\},\{4,5,6\},\{5,7,6\},\{6,7,1\},\{7,0,1\}\})$
+\item $\displaystyle \operatorname{SurfaceSignature}(\{\{0,1,2\},\{0,3,4\}\})$
+\end{enumerate}
+
 % FILE: finite_surfaces
 \subsection{Triangulated surfaces and fundamental groups}
 Vertex links and orientation constraints classify compact connected
@@ -42529,13 +42582,11 @@ One statement of each kind the final document has to report: a proof without a g
 
 \paragraph{Variety.} A proof by induction, which has no graph; a solution set and a statement decided by a sign table, which have one each; a false statement, whose graph still shows where the condition holds; a statement that cannot be read, which has neither proof nor graph.
 
-\paragraph{Expected result.} The line \texttt{PASS: 25 of 25 output checks passed}.
+\paragraph{Expected result.} The line \texttt{PASS: 38 of 38 output checks passed}.
 
 \paragraph{The reference document.} The block \texttt{plain\_document\_expected}, at the end of this file, after the end of the document, is not input for the engine: it is a document the program wrote from the statements above, kept as a reference for \texttt{test\_plain\_document}.
 
-\paragraph{Purpose.} The option \texttt{--plain-proofs} asks for the final document without the worked solutions: the document the program wrote before it learned to explain. The reference is that document, for the statements of \texttt{document\_statements.tex}, exactly as the program of before (commit \texttt{ffd029d}) wrote it. The test compares the plain document with it byte for byte.
-
-\paragraph{The one declared difference.} The program now writes one more line in the preamble, the definition of \texttt{\textbackslash arccot}, without which a document that uses it does not compile. The reference does not have it; the test removes it from the plain document before comparing, and fails if it is not there.
+\paragraph{Purpose.} The option \texttt{--plain-proofs} asks for the final document with the bare proofs and numbered cross-references to any figures. The test compares it with the reference for \texttt{document\_statements.tex}, byte for byte.
 
 \paragraph{Why it is data and not a text in the test.} So that a difference can be seen with \texttt{diff}, and so that it can be made again with one command when a proof is reworded on purpose (how, is in the comment of the test). It names the PDF of its graphs, \texttt{mathresearcher\_test\_plain-plots.pdf}, which is not in the repository: of that file the test keeps the length and a checksum.
 
@@ -56672,6 +56723,9 @@ These three requests require the computed root-pair expression and its independe
 \setlength{\emergencystretch}{3em}
 \allowdisplaybreaks
 
+\newcounter{prooffigure}[section]
+\renewcommand{\theprooffigure}{\thesection.\arabic{prooffigure}}
+\DeclareMathOperator{\arccot}{arccot}
 \newsavebox{\fitbox}
 \newcommand{\fitmath}[1]{\sbox{\fitbox}{$\displaystyle #1$}%
   \ifdim\wd\fitbox>\linewidth\resizebox{\linewidth}{!}{\usebox{\fitbox}}\else\usebox{\fitbox}\fi}
@@ -56682,7 +56736,7 @@ These three requests require the computed root-pair expression and its independe
 \begin{document}
 \maketitle
 
-\section*{tests/\allowbreak{}output/\allowbreak{}document\_\allowbreak{}statements.tex}
+\section{tests/\allowbreak{}output/\allowbreak{}document\_\allowbreak{}statements.tex}
 \begin{enumerate}
 \item $\displaystyle \sum_{k=1}^{n} k = \frac{n(n+1)}{2}$
 
@@ -56711,11 +56765,14 @@ $\Box$
 \end{itemize}
 Hence the condition holds exactly for $x < -3 \lor x \ge 2$. $\Box$
 
+\par\noindent\begin{minipage}{\linewidth}
+Figure~\ref{proof-figure-1} shows the two sides of each comparison. Green bands mark where that comparison holds. Gray bands and dashed lines mark where a side has no value. The bottom line shows where the whole condition holds.\par
 \begin{center}
-\includegraphics[page=1,width=0.8\textwidth]{mathresearcher_test_plain-plots.pdf}
+\refstepcounter{prooffigure}\label{proof-figure-1}
+\includegraphics[page=1,width=0.8\textwidth]{mathresearcher_test_plain-plots.pdf}\par
+{\small\textbf{Figure~\theprooffigure}}
 \end{center}
-{\small \textbf{Graph.} Each panel shows the two sides of one comparison, or one side and the axis when the other is $0$. Green bands: where that comparison holds. Gray bands and dashed lines: where a side has no value. Bottom line: where the whole condition holds.}
-
+\end{minipage}\par
 \item $\displaystyle \forall x \in \mathbb{R}\ \left(\left|x - 1\right| < 2 \iff -1 < x < 3\right)$
 
 \textbf{Sign table.} Each comparison counts as false where one of its sides has no value. Its truth can change only where one of these expressions in $x$ is zero: $x - 3$, $x - 1$, $-x - 1$. At each of these points and on every interval between two consecutive ones the signs are constant, so one value of $x$ decides each.
@@ -56730,11 +56787,14 @@ Hence the condition holds exactly for $x < -3 \lor x \ge 2$. $\Box$
 \end{itemize}
 The condition holds on every row, hence for every value of $x$ in the set. $\Box$
 
+\par\noindent\begin{minipage}{\linewidth}
+Figure~\ref{proof-figure-2} shows the two sides of each comparison. Green bands mark where that comparison holds. Gray bands and dashed lines mark where a side has no value. The bottom line shows where the whole condition holds.\par
 \begin{center}
-\includegraphics[page=2,width=0.8\textwidth]{mathresearcher_test_plain-plots.pdf}
+\refstepcounter{prooffigure}\label{proof-figure-2}
+\includegraphics[page=2,width=0.8\textwidth]{mathresearcher_test_plain-plots.pdf}\par
+{\small\textbf{Figure~\theprooffigure}}
 \end{center}
-{\small \textbf{Graph.} Each panel shows the two sides of one comparison, or one side and the axis when the other is $0$. Green bands: where that comparison holds. Gray bands and dashed lines: where a side has no value. Bottom line: where the whole condition holds.}
-
+\end{minipage}\par
 \item $\displaystyle \forall x \in \mathbb{R}\ \left(\frac{1}{x} > 0 \iff x \ge 0\right)$
 
 \textbf{Sign table.} Each comparison counts as false where one of its sides has no value. Its truth can change only where one of these expressions in $x$ is zero: $x$, $-x$. At each of these points and on every interval between two consecutive ones the signs are constant, so one value of $x$ decides each.
@@ -56744,11 +56804,14 @@ The condition holds on every row, hence for every value of $x$ in the set. $\Box
 \end{itemize}
 At this value the condition fails. So the statement is false.
 
+\par\noindent\begin{minipage}{\linewidth}
+Figure~\ref{proof-figure-3} shows the two sides of each comparison. Green bands mark where that comparison holds. Gray bands and dashed lines mark where a side has no value. The bottom line shows where the whole condition holds.\par
 \begin{center}
-\includegraphics[page=3,width=0.8\textwidth]{mathresearcher_test_plain-plots.pdf}
+\refstepcounter{prooffigure}\label{proof-figure-3}
+\includegraphics[page=3,width=0.8\textwidth]{mathresearcher_test_plain-plots.pdf}\par
+{\small\textbf{Figure~\theprooffigure}}
 \end{center}
-{\small \textbf{Graph.} Each panel shows the two sides of one comparison, or one side and the axis when the other is $0$. Green bands: where that comparison holds. Gray bands and dashed lines: where a side has no value. Bottom line: where the whole condition holds.}
-
+\end{minipage}\par
 \item $\displaystyle \forall x \in \mathbb{R}\ (x + = 3)$
 
 \textbf{No proof.} UNSUPPORTED: an operator has no left operand (character 46, near '= 3)')

@@ -1065,8 +1065,8 @@
  *       la linearità, 172b-172c i coefficienti costanti, 172d-172e i
  *       coefficienti indeterminati, 172f il primo ordine, 172g le
  *       condizioni iniziali)
- *  173. Equazioni differenziali: il verdetto, la risposta e la
- *       dimostrazione, comprese le famiglie di Taylor (173c)
+ *  173. Equazioni differenziali: verdetto, dimostrazione, proiezioni di
+ *       fase di un ramo e famiglie di Taylor (173c)
  *  181. Analisi di Fourier: i coefficienti per ogni indice intero (181a la
  *       primitiva di x^m e^{zx}, 181b le classi di resto, 181c gli indici
  *       eccezionali, 181d lo zero, anche per punti, 181e il controesempio,
@@ -1189,11 +1189,11 @@
  *  260. Filtrazioni finite e riduzione persistente sparsa.
  *  261. Cocatene, cobordi, prodotto simpliciale e coefficienti universali.
  *  262. Collassi, matching di Morse e contrazioni filtrate.
- *  263. Superfici triangolate, orientabilità e accoppiamento fondamentale.
+ *  263. Superfici triangolate, orientabilità, identificazioni e accoppiamento fondamentale.
  *  264. Presentazioni del gruppo fondamentale e mosse di Tietze.
  *  265. Domini semialgebrici radiali e modelli cellulari certificati.
- *  266. Gruppi di permutazioni mediante catene di stabilizzatori.
- *  267. Azioni di rotazione e Sylow nei gruppi finiti; prodotti di due primi e immersioni di Cayley (267c).
+ *  266. Gruppi di permutazioni mediante catene di stabilizzatori e grafi di Cayley.
+ *  267. Azioni di rotazione e Sylow nei gruppi finiti; prodotti di due primi, traslazioni e immersioni di Cayley (267c).
  *  76a. Sistemi affini su Z mediante forma di Smith.
  *  28ab-1. Minima somma di prodotti di una tabella booleana.
  *  28ab-1b. Circuiti lenienti su ingressi parziali.
@@ -1525,9 +1525,9 @@
 #define PL_FAR 15000.0  /* nessuna coordinata supera questo valore, che è oltre PL_MAX_PAGE */
 #define PL_SLACK 0.01   /* la precisione con cui si scrivono le coordinate */
 
-/* I colori di una figura: nero, grigio al 50% e i primi quattro della
+/* I colori di una figura: nero, grigio al 50% e i primi sei della
  * tavolozza predefinita di matplotlib. */
-typedef enum { PL_BLACK, PL_GRAY, PL_BLUE, PL_ORANGE, PL_GREEN, PL_RED } PlColor;
+typedef enum { PL_BLACK, PL_GRAY, PL_BLUE, PL_ORANGE, PL_GREEN, PL_RED, PL_PURPLE, PL_BROWN } PlColor;
 
 /* Rosso, verde e blu di ogni PlColor, tra 0 e 1.
  * Warning: se aggiungi un colore a PlColor, aggiungi qui la sua riga, nella
@@ -1539,6 +1539,8 @@ static const double pl_rgb[][3] = {
     {255 / 255.0, 127 / 255.0, 14 / 255.0},  /* #ff7f0e */
     {44 / 255.0, 160 / 255.0, 44 / 255.0},   /* #2ca02c */
     {214 / 255.0, 39 / 255.0, 40 / 255.0},   /* #d62728 */
+    {148 / 255.0, 103 / 255.0, 189 / 255.0},
+    {140 / 255.0, 86 / 255.0, 75 / 255.0},
 };
 
 #define PL_COLORS (sizeof pl_rgb / sizeof *pl_rgb)  /* quante righe ha la tabella */
@@ -1593,9 +1595,9 @@ struct PlItem {
     PlItem *next;   /* l'elemento registrato dopo, o NULL; posseduto */
     PlKind kind;    /* che cosa disegna, e quindi quali dei campi qui sotto contano */
     PlColor color;  /* il colore del tratto; per una banda, quello di cui è la tinta */
-    double width;   /* PL_LINE, PL_HLINE, PL_VLINE: spessore del tratto, in punti */
+    double width;   /* PL_MARKER: raggio; PL_LINE, PL_HLINE, PL_VLINE: spessore. In punti. */
     int dashed;     /* PL_HLINE, PL_VLINE: 1 tratteggiata, 0 continua */
-    int filled;     /* PL_MARKER: 1 pieno, 0 vuoto (interno bianco) */
+    int filled;     /* PL_MARKER: 1 pieno. PL_TEXT: 1 per riquadro a fondo bianco. */
     double a, b;    /* PL_HLINE: y = a. PL_VLINE: x = a. PL_SPAN: da x = a a x = b. PL_MARKER e PL_TEXT: il punto (a, b) */
     double *x, *y;  /* PL_LINE: le coordinate dei punti; copie possedute */
     int count;      /* PL_LINE: quanti punti */
@@ -1632,6 +1634,7 @@ struct PlAxes {
     PlTicks ticks[2];      /* le tacche scelte per l'asse x e per l'asse y */
     PlItem *first, *last;  /* gli elementi, nell'ordine delle chiamate; posseduti */
     int square;        /* 1 per una cornice quadrata, indipendentemente dal formato della pagina */
+    int axis_off;      /* 1 per nascondere cornice e tacche, conservando scale e ritaglio */
     int legend;        /* 1 se è stata chiesta la legenda */
 };
 
@@ -1721,6 +1724,11 @@ void pl_set_box_square(PlAxes *axes) {
     if (axes) axes->square = 1;
 }
 
+/* Nasconde cornice e tacche, lasciando titolo, scala e ritaglio del pannello. */
+void pl_set_axis_off(PlAxes *axes) {
+    if (axes) axes->axis_off = 1;
+}
+
 /* Fissa i limiti dell'asse x: al bordo sinistro della cornice sta x = low,
  * al destro x = high. Con low maggiore di high l'asse è rovesciato. Se la
  * funzione non viene chiamata i limiti seguono i dati (capitolo 5). */
@@ -1798,14 +1806,26 @@ static PlItem *pl_add_item(PlAxes *axes, PlKind kind, PlColor color) {
     return item;
 }
 
-/* Centra il testo alla coordinata (x,y) del pannello. Il pannello ne
- * possiede una copia e segnala eventuali errori di memoria al salvataggio. */
-void pl_text(PlAxes *axes, double x, double y, const char *text) {
-    PlItem *item = pl_add_item(axes, PL_TEXT, PL_BLACK);
+/* Copia una scritta centrata in (x,y), con eventuale riquadro di colore
+ * color. Come per gli altri elementi un errore invalida la figura. */
+static void pl_add_text(PlAxes *axes, double x, double y, const char *text, int boxed, PlColor color) {
+    PlItem *item = pl_add_item(axes, PL_TEXT, color);
     if (!item) return;
     item->a = x;
     item->b = y;
+    item->filled = boxed;
     item->label = pl_copy_text(axes->figure, text);
+}
+
+/* Centra il testo alla coordinata (x,y) del pannello. */
+void pl_text(PlAxes *axes, double x, double y, const char *text) {
+    pl_add_text(axes, x, y, text, 0, PL_BLACK);
+}
+
+/* Centra la scritta su un fondo bianco contornato in color. Il riquadro
+ * si misura in punti tipografici secondo la larghezza della scritta. */
+void pl_boxed_text(PlAxes *axes, double x, double y, const char *text, PlColor color) {
+    pl_add_text(axes, x, y, text, 1, color);
 }
 
 /* Disegna la spezzata che passa per i count punti (x[i], y[i]), con un
@@ -1824,6 +1844,19 @@ void pl_plot(PlAxes *axes, const double *x, const double *y, int count, PlColor 
     /* count resta 0 se una delle due copie manca: nessuno leggerà un array
      * che non c'è. */
     if (item->x && item->y) item->count = count;
+}
+
+/* Aggiunge la punta di una freccia in (x,y) lungo (dx,dy). size è in
+ * coordinate dei dati: le due scale devono avere lo stesso rapporto. */
+void pl_arrow_tip(PlAxes *axes, double x, double y, double dx, double dy, double size, PlColor color) {
+    double ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+    double scale = ax > ay ? ax : ay;
+    if (!(scale > 0) || !pl_is_finite(scale)) return;
+    dx = (dx/scale)*size;
+    dy = (dy/scale)*size;
+    double line_x[] = {x - dx - 0.43*dy, x, x - dx + 0.43*dy};
+    double line_y[] = {y - dy + 0.43*dx, y, y - dy - 0.43*dx};
+    pl_plot(axes, line_x, line_y, 3, color, 1.65, NULL);
 }
 
 /* Disegna la retta orizzontale di altezza y, da un bordo all'altro del
@@ -1857,16 +1890,21 @@ void pl_axvspan(PlAxes *axes, double low, double high, PlColor color) {
     item->b = high;
 }
 
-/* Disegna nel punto (x, y) un marcatore tondo largo 6 punti, come 'o' in
- * matplotlib: pieno se filled non è 0, altrimenti vuoto, con l'interno
- * bianco e il bordo colorato. I marcatori stanno sopra le linee e la
- * cornice, e non sono tagliati dalla cornice. */
-void pl_marker(PlAxes *axes, double x, double y, PlColor color, int filled) {
+/* Registra un marcatore centrato in (x,y) con raggio in punti tipografici.
+ * Il suo interno è colorato se filled non è 0, bianco altrimenti. */
+void pl_scatter_marker(PlAxes *axes, double x, double y, PlColor color, int filled, double radius) {
+    if (!(radius > 0 && radius <= PL_FAR)) return;
     PlItem *item = pl_add_item(axes, PL_MARKER, color);
     if (!item) return;
     item->a = x;
     item->b = y;
     item->filled = filled;
+    item->width = radius;
+}
+
+/* Come pl_scatter_marker(), col raggio predefinito del marcatore 'o'. */
+void pl_marker(PlAxes *axes, double x, double y, PlColor color, int filled) {
+    pl_scatter_marker(axes, x, y, color, filled, PL_MARKER_RADIUS);
 }
 
 /* Chiede la legenda: un riquadro nell'angolo in alto a destra del pannello,
@@ -2603,6 +2641,27 @@ static void pl_draw_legend(PlDrawing *draw, const PlAxes *axes, const PlFrame *f
     }
 }
 
+/* Copre le linee sotto l'etichetta con un fondo bianco dimensionato al
+ * testo, centrato in (x,y) sulla pagina. */
+static void pl_draw_boxed_text(PlDrawing *draw, double x, double y, const PlItem *item) {
+    double width = pl_text_width(item->label, PL_LABEL_SIZE) + 10;
+    double height = PL_LABEL_SIZE + 7;
+    double left = x - width/2, bottom = y - height/2;
+    PlPdf *pdf = draw->pdf;
+    if (pdf) {
+        pl_put(pdf, "q\n");
+        pl_put_color(pdf, item->color, 0, "rg");
+        pl_put_stroke(pdf, item->color, 1, 0);
+        pl_put(pdf, "%.2f %.2f %.2f %.2f re B\nQ\n", left, bottom, width, height);
+    } else {
+        pl_svg_rect(draw, left, bottom, width, height);
+        pl_svg_color(draw->svg, "fill", item->color, 0);
+        pl_svg_stroke(draw->svg, item->color, 1, 0);
+        fputs("/>\n", draw->svg);
+    }
+    pl_put_text(draw, x, y - PL_LABEL_SIZE*PL_CAP_HEIGHT/2, PL_LABEL_SIZE, 0.5, item->label);
+}
+
 /* Disegna il pannello axes nella cornice frame, le cui scale devono avere
  * già i limiti. Gli strati da 7a a 7d sono descritti in testa al capitolo. */
 static void pl_draw_axes(PlDrawing *draw, const PlAxes *axes, const PlFrame *frame) {
@@ -2658,20 +2717,24 @@ static void pl_draw_axes(PlDrawing *draw, const PlAxes *axes, const PlFrame *fra
 
     /* 7b. In nero, col colore iniziale della pagina. Lo spessore dichiarato
      * per la cornice vale anche per le tacche. */
-    if (pdf) pl_put(pdf, "%.2f w\n%.2f %.2f %.2f %.2f re S\n", PL_FRAME_WIDTH, left, bottom, across->length, up->length);
-    else {
-        pl_svg_rect(draw, left, bottom, across->length, up->length);
-        fprintf(draw->svg, " fill=\"none\" stroke=\"black\" stroke-width=\"%.2f\"/>\n", PL_FRAME_WIDTH);
+    if (!axes->axis_off) {
+        if (pdf) pl_put(pdf, "%.2f w\n%.2f %.2f %.2f %.2f re S\n", PL_FRAME_WIDTH, left, bottom, across->length, up->length);
+        else {
+            pl_svg_rect(draw, left, bottom, across->length, up->length);
+            fprintf(draw->svg, " fill=\"none\" stroke=\"black\" stroke-width=\"%.2f\"/>\n", PL_FRAME_WIDTH);
+        }
+        pl_draw_ticks(draw, axes, frame, PL_X);
+        pl_draw_ticks(draw, axes, frame, PL_Y);
     }
-    pl_draw_ticks(draw, axes, frame, PL_X);
-    pl_draw_ticks(draw, axes, frame, PL_Y);
     pl_put_text(draw, (left + right) / 2, top + PL_TITLE_PAD, PL_TITLE_SIZE, 0.5, axes->title);
 
     /* 7c. Un cerchio riempito e bordato: l'interno del colore del bordo se
      * il marcatore è pieno, bianco se è vuoto. */
     for (const PlItem *item = axes->first; item; item = item->next) {
-        if (item->kind == PL_TEXT && pl_is_finite(item->a) && pl_is_finite(item->b)) {
-            pl_put_text(draw, pl_map(across, item->a), pl_map(up, item->b), PL_LABEL_SIZE, 0.5, item->label);
+        if (item->kind == PL_TEXT && pl_is_finite(item->a) && pl_is_finite(item->b) && item->label) {
+            double x = pl_map(across, item->a), y = pl_map(up, item->b);
+            if (item->filled) pl_draw_boxed_text(draw, x, y, item);
+            else pl_put_text(draw, x, y, PL_LABEL_SIZE, 0.5, item->label);
         }
         if (item->kind != PL_MARKER) continue;
         double x = pl_map(across, item->a), y = pl_map(up, item->b);
@@ -2679,10 +2742,10 @@ static void pl_draw_axes(PlDrawing *draw, const PlAxes *axes, const PlFrame *fra
             pl_put(pdf, "q\n%.2f w\n", PL_MARKER_EDGE);
             pl_put_color(pdf, item->color, 1, "RG");
             pl_put_color(pdf, item->color, item->filled ? 1 : 0, "rg");
-            pl_put_circle(pdf, x, y, PL_MARKER_RADIUS);
+            pl_put_circle(pdf, x, y, item->width);
             pl_put(pdf, "B\nQ\n");
         } else {
-            fprintf(draw->svg, "<circle cx=\"%.2f\" cy=\"%.2f\" r=\"%.2f\"", x, draw->height - y, PL_MARKER_RADIUS);
+            fprintf(draw->svg, "<circle cx=\"%.2f\" cy=\"%.2f\" r=\"%.2f\"", x, draw->height - y, item->width);
             pl_svg_color(draw->svg, "fill", item->color, item->filled ? 1 : 0);
             pl_svg_stroke(draw->svg, item->color, PL_MARKER_EDGE, 0);
             fputs("/>\n", draw->svg);
@@ -65370,6 +65433,7 @@ static Range angle_range_narrow(Angle a) {
  * documento non vengono costruiti. */
 static PlFigure *figure;
 static int figures_wanted;
+static int proof_figures_wanted; /* figura aggiuntiva richiesta dal documento PDF */
 
 /* Nel quarto passaggio di uno studio si conserva la scrittura della
  * funzione: i nodi appartengono all'enunciato e scadono alla prova seguente.
@@ -65395,11 +65459,12 @@ static int study_counts[2], study_order;
 static const Node *study_derivative;
 static Node *study_expansion;
 
-/* Una pagina aggiuntiva del disegno. La didascalia in LaTeX specifica
- * il valore del parametro o il periodo nei grafici che mostrano una sezione. */
+/* Una pagina aggiuntiva del disegno. Il richiamo nel testo spiega la
+ * figura, per esempio indicando il valore del parametro illustrato. */
 typedef struct SolutionPage {
     PlFigure *plot;             /* figura posseduta da questa pagina */
-    char caption[400];          /* vuota per i normali pannelli dei confronti */
+    char caption[400];          /* frase LaTeX che segue il soggetto «Figure n»; può essere vuota */
+    int pdf_only;               /* 1 se la pagina appartiene al solo documento */
     struct SolutionPage *next;  /* pagina successiva posseduta, oppure NULL */
 } SolutionPage;
 static SolutionPage *solution_pages, *last_solution_page;
@@ -65415,6 +65480,13 @@ static SolutionPage *solution_page(double width, double height) {
     if (last_solution_page) last_solution_page->next = page;
     else solution_pages = page;
     last_solution_page = page;
+    return page;
+}
+
+/* Registra una pagina vettoriale soltanto per il documento delle prove. */
+static SolutionPage *solution_pdf_page(double width, double height) {
+    SolutionPage *page = solution_page(width, height);
+    if (page) page->pdf_only = 1;
     return page;
 }
 
@@ -66757,7 +66829,7 @@ static PlAxes *analytic_axes(const Formula *f, int x, double lo, double hi, PlAx
         if (!page)
             return NULL;
         snprintf(page->caption, sizeof page->caption,
-                 "In green, the values of $%c$ that satisfy the comparison in the window shown. Filled endpoints are included.", x);
+                 "shows in green the values of $%c$ that satisfy the comparison in this window. Filled endpoints are included.", x);
         plot = page->plot;
     }
     PlAxes *axes = pl_add_axes(plot, 1);
@@ -72507,7 +72579,7 @@ static void parameter_slice(int c, int name, int variable, const Formula *closed
     char value[96] = "";
     if (c % 2) snprintf(value, sizeof value, "%s", param_point[c / 2].text);
     else wide_latex(param_cell[c].sample, value, sizeof value);
-    snprintf(page->caption, sizeof page->caption, "Solutions on the line of $%c$ for $%c=%s$.", variable, name, value);
+    snprintf(page->caption, sizeof page->caption, "shows the solutions on the line of $%c$ for $%c=%s$.", variable, name, value);
     if (closed) figure_solutions(pl_add_axes(page->plot, 1), closed, low, high);
     else {
         PlAxes *axes = solution_axis(page, low, high);
@@ -72525,7 +72597,7 @@ static void parameter_axis(int name, const double *points) {
     high += margin;
     SolutionPage *page = solution_page(6.4, 1.6);
     if (!page) return;
-    snprintf(page->caption, sizeof page->caption, "Values of the parameter $%c$ that satisfy the condition.", name);
+    snprintf(page->caption, sizeof page->caption, "shows the values of the parameter $%c$ that satisfy the condition.", name);
     PlAxes *axes = solution_axis(page, low, high);
     for (int c = 0; c < param_cells; c += 2)
         if (param_cell[c].truth) solution_segment(axes, c ? points[c / 2 - 1] : low, c / 2 < param_points ? points[c / 2] : high);
@@ -90115,7 +90187,7 @@ static void solve_by_residues(const Formula *solve, Verdict *verdict) {
     if (figures_wanted) {
         SolutionPage *page = solution_page(6.4, 1.6);
         if (page) {
-            snprintf(page->caption, sizeof page->caption, "Remainders modulo $%lld$. Filled points are allowed. Every other remainder is excluded.", shortest);
+            snprintf(page->caption, sizeof page->caption, "shows the allowed remainders modulo $%lld$ as filled points.", shortest);
             PlAxes *axes = solution_axis(page, -0.5, shortest - 0.5);
             for (long long r = 0; r < shortest; r++)
                 if (good[r] || shortest <= 24) pl_marker(axes, (double)r, 0, PL_GREEN, good[r]);
@@ -92328,7 +92400,7 @@ static int arith_crt_solutions(const Formula *solve, Verdict *verdict) {
     if (figures_wanted && !solution.empty && solution.modulus > 1 && !solution.lower && !solution.upper && !solution.holes) {
         SolutionPage *page = solution_page(6.4, 1.6);
         if (page) {
-            snprintf(page->caption, sizeof page->caption, "Remainders modulo $%lld$. Filled points are allowed. Every other remainder is excluded.", solution.modulus);
+            snprintf(page->caption, sizeof page->caption, "shows the allowed remainders modulo $%lld$ as filled points.", solution.modulus);
             PlAxes *axes = solution_axis(page, -0.5, (double)solution.modulus - 0.5);
             if (solution.modulus <= 24) for (long long r = 0; r < solution.modulus; r++) pl_marker(axes, (double)r, 0, PL_GREEN, arith_crt_in_class(&solution, r));
             else if (!solution.complement) pl_marker(axes, (double)solution.residue, 0, PL_GREEN, 1);
@@ -220316,6 +220388,8 @@ static const char *de_fit_initial(const DeSet *set, const DeSolution *solution, 
  * famiglia, le derivate, la sostituzione, le condizioni, e il teorema che
  * il certificato usa (125d o 125e di checker.c). Ogni fatto che dice è
  * stato controllato dal verificatore; il testo non aggiunge nulla.
+ * La figura campiona la soluzione e la derivata già verificate quando
+ * la risposta individua un ramo, anziché scegliere dati iniziali.
  */
 
 /* Scrive in out (size byte) l'albero tree in LaTeX, con il nome scritto
@@ -220386,7 +220460,123 @@ static void de_proof_text(const DeStatement *st, Node *const d[], const DeDecisi
 #undef DE_ADD
 }
 
-/* Il verdetto dell'affermazione di st: 173a. */
+/* Limita la visita grafica alle forme che node_range() valuta senza
+ * normalizzare il problema o spendere le unità della ricerca. */
+static int de_plot_tree(const Node *node, unsigned *remaining) {
+    if (!node) return 1;
+    if (!*remaining || node->kind == N_CASES || node->kind == N_FLOOR ||
+        (node->kind == N_CALL && (node->op == FN_MIN || node->op == FN_MAX))) return 0;
+    --*remaining;
+    return de_plot_tree(node->a, remaining) && de_plot_tree(node->b, remaining) &&
+           de_plot_tree(node->c, remaining);
+}
+
+/* Approssima una coordinata solo se il relativo intervallo è stretto
+ * abbastanza per il disegno. Un valore incerto non diventa un punto. */
+static double de_plot_value(const Node *node, int variable, double time, int *ok) {
+    int undefined = 0;
+    Range value = node_range(node, variable, (Range){time,time}, &undefined);
+    if (undefined || !range_known(value)) { *ok = 0; return 0; }
+    double center = value.low/2 + value.high/2, scale = center < 0 ? -center : center;
+    if (scale > 1e90 || value.high - value.low > 1e-6*(1 + scale)) *ok = 0;
+    return center;
+}
+
+/* Ritorna una finestra interna al dominio aperto di set. Comprende il
+ * primo dato iniziale quando presente. La conversione riguarda solo
+ * l'inquadratura; l'appartenenza dei dati è già stata verificata. */
+static int de_plot_window(const DeSet *set, double *center, double *low, double *high) {
+    const DeInterval *interval = &set->interval;
+    Range a = interval->low_infinite ? (Range){-DBL_MAX, -DBL_MAX} : frac_range(interval->low);
+    Range b = interval->high_infinite ? (Range){DBL_MAX, DBL_MAX} : frac_range(interval->high);
+    if (!range_known(a) || !range_known(b) || !(a.high < b.low)) return 0;
+    double left = a.high, right = b.low;
+    if (set->initials) {
+        Range time = frac_range(set->initial_point[0]);
+        if (!range_known(time)) return 0;
+        *center = time.low/2 + time.high/2;
+    } else if (left < 0 && right > 0) *center = 0;
+    else if (!interval->low_infinite && !interval->high_infinite) *center = left/2 + right/2;
+    else *center = interval->low_infinite ? right - 4 : left + 4;
+
+    *low = *center - 4;
+    *high = *center + 4;
+    if (*low <= left) *low = left + (*center-left)/5;
+    if (*high >= right) *high = right - (right-*center)/5;
+    return left < *low && *low < *center && *center < *high && *high < right;
+}
+
+/* Traccia un ramo concreto accettato dal verificatore. Lo stesso punto
+ * x fornisce y e y' nel piano di fase, così non si integra un secondo
+ * problema né si deduce la stabilità dalle coordinate approssimate. */
+static void de_solution_figure(const DeStatement *st, Node *const derivatives[]) {
+    const DeSet *set = &st->set;
+    if (st->family.constants || set->order < 1) return;
+    unsigned remaining = 1200;
+    if (!de_plot_tree(derivatives[0], &remaining) || !de_plot_tree(derivatives[1], &remaining)) return;
+    double center, low, high;
+    if (!de_plot_window(set, &center, &low, &high)) return;
+
+    enum { samples = 161 };
+    double t[samples], y[samples], velocity[samples], ymin = DBL_MAX, ymax = -DBL_MAX;
+    double vmin = DBL_MAX, vmax = -DBL_MAX;
+    int ok = 1;
+    for (int i = 0; i < samples; i++) {
+        t[i] = low + (high-low)*i/(samples-1);
+        y[i] = de_plot_value(derivatives[0], set->x, t[i], &ok);
+        velocity[i] = de_plot_value(derivatives[1], set->x, t[i], &ok);
+        if (!ok) return;
+        if (y[i] < ymin) ymin = y[i];
+        if (y[i] > ymax) ymax = y[i];
+        if (velocity[i] < vmin) vmin = velocity[i];
+        if (velocity[i] > vmax) vmax = velocity[i];
+    }
+
+    SolutionPage *page = solution_pdf_page(5.8, 7.0);
+    if (!page) return;
+    char title[80];
+    PlAxes *trajectory = pl_add_axes(page->plot, 1), *phase = pl_add_axes(page->plot, 1.7);
+    snprintf(title, sizeof title, "Solution: %c versus %c", set->unknown, set->x);
+    pl_set_title(trajectory, title);
+    snprintf(title, sizeof title, "Phase plane: %c' versus %c", set->unknown, set->unknown);
+    pl_set_title(phase, title);
+    pl_set_xlim(trajectory, low, high);
+    pl_set_box_square(phase);
+    double radius = ((ymax-ymin) > (vmax-vmin) ? (ymax-ymin) : (vmax-vmin))*0.62;
+    if (radius < 1e-8*(1 + tr_dsqrt(ymin*ymin + vmin*vmin)))
+        radius = 0.2*(1 + tr_dsqrt(ymin*ymin + vmin*vmin));
+    double mid_y = (ymin+ymax)/2, mid_v = (vmin+vmax)/2;
+    pl_set_xlim(phase, mid_y-radius, mid_y+radius);
+    pl_set_ylim(phase, mid_v-radius, mid_v+radius);
+    pl_plot(trajectory, t, y, samples, PL_BLUE, 1.7, NULL);
+    pl_plot(phase, y, velocity, samples, PL_BLUE, 1.7, NULL);
+    int arrows = 0;
+    for (int i = 32; i <= 128; i += 32) {
+        double dy = y[i+1]-y[i-1], dv = velocity[i+1]-velocity[i-1];
+        if (tr_dsqrt(dy*dy + dv*dv) > 0.0001*radius) {
+            pl_arrow_tip(phase, y[i], velocity[i], dy, dv, 0.07*radius, PL_BLUE);
+            arrows++;
+        }
+    }
+    if (ymin == ymax && vmin == vmax) pl_marker(phase, mid_y, mid_v, PL_BLUE, 1);
+    if (set->initials) {
+        double start = de_plot_value(derivatives[0], set->x, center, &ok);
+        double speed = de_plot_value(derivatives[1], set->x, center, &ok);
+        if (ok) {
+            pl_scatter_marker(trajectory, center, start, PL_ORANGE, 1, 4);
+            pl_scatter_marker(phase, start, speed, PL_ORANGE, 1, 4);
+        }
+    }
+    snprintf(page->caption, sizeof page->caption,
+             "plots the verified solution. The upper panel reads $%c$ at each $%c$. "
+             "The lower panel pairs that value with its derivative to give the phase state $(%c,%c')$.%s%s",
+             set->unknown, set->x, set->unknown, set->unknown,
+             arrows ? " The arrows follow increasing time along that solution." : "",
+             set->initials && ok ? " The orange marks identify the prescribed initial time in both panels." : "");
+}
+
+/* Il verdetto dell'affermazione di st: 173a. Una figura usa solo il ramo
+ * e le derivate già sottoposti al certificato. */
 static Verdict de_claim_verdict(const DeStatement *st) {
     static char proof[3 * ANSWER_BYTES], detail[600], reason[400];
     Node *d[DE_MAX_ORDER + 1];
@@ -220412,6 +220602,8 @@ static Verdict de_claim_verdict(const DeStatement *st) {
         snprintf(detail, sizeof detail, "%s", decision.detail);
         verdict.detail = detail;
     }
+    if (verdict.outcome == PROVED && verdict.certificate && figures_wanted && proof_figures_wanted)
+        de_solution_figure(st,d);
     return verdict;
 }
 
@@ -228260,6 +228452,88 @@ done:
     la_matrix_clear(w,basis); la_matrix_clear(w,basis+1); la_matrix_clear(w,&cup); return ok;
 }
 
+/* Disegna i triangoli separati. La superficie astratta non fornisce
+ * coordinate geometriche: a identificare due lati è la loro etichetta
+ * comune, presa dall'incidenza verificata, non la posizione nel disegno. */
+static void cts_figure(const CtMapObject *obj, const CtSurface *surface) {
+    enum { max_faces = 24 };
+    if (surface->t < 1 || surface->t > max_faces || surface->v > 3*max_faces) return;
+    char names[3*max_faces][8];
+    for (const CtFace *f = obj->data.first; f && f->n == 1; f = f->next) {
+        int size = f->vertex[0].bytes;
+        if (size >= (int)sizeof names[0]) return;
+        snprintf(names[f->row], sizeof names[0], "%.*s", size, f->vertex[0].at);
+    }
+
+    int cols = surface->t > 12 ? 4 : 3;
+    int rows = (surface->t+cols-1)/cols;
+    SolutionPage *page = solution_pdf_page((90 + 98*cols)/72.0, (58 + 76*rows)/72.0);
+    if (!page) return;
+    pl_suptitle(page->plot, "Triangulated surface: verified face identifications");
+    PlAxes *axes = pl_add_axes(page->plot, 1);
+    pl_set_axis_off(axes);
+    pl_set_xlim(axes, 0, cols);
+    pl_set_ylim(axes, 0, rows);
+    int shared = -1, boundary = -1;
+    const double vx[] = {-0.33, 0.33, 0}, vy[] = {-0.15, -0.15, 0.31};
+    const double label_x[] = {-0.09, 0.09, 0}, label_y[] = {-0.12, -0.12, 0.08};
+
+    /* Gli spigoli opposti mantengono le stesse etichette da una faccia
+     * all'altra. Se due orientazioni danno allo spigolo lo stesso segno,
+     * il relativo termine del bordo non si cancella. */
+    for (int i = 0; i < surface->t; i++) {
+        const CtSurfaceTriangle *triangle = surface->triangle + i;
+        int row = i/cols, in_row = surface->t - row*cols;
+        if (in_row > cols) in_row = cols;
+        double x = i%cols + 0.5 + (cols-in_row)/2.0, y = rows-row-0.49;
+        for (int j = 0; j < 3; j++) {
+            int edge_id = triangle->e[j];
+            const CtSurfaceEdge *edge = surface->edge + edge_id;
+            PlColor color = PL_BLUE;
+            if (edge->n == 1) {
+                color = PL_ORANGE;
+                if (boundary < 0) boundary = edge_id;
+            } else {
+                if (shared < 0) shared = edge_id;
+                if (surface->sign[edge->t[0]]*edge->sign[0] == surface->sign[edge->t[1]]*edge->sign[1])
+                    color = PL_RED;
+            }
+            int a = (j+1)%3, b = (j+2)%3;
+            double line_x[] = {x + vx[a], x + vx[b]}, line_y[] = {y + vy[a], y + vy[b]};
+            pl_plot(axes, line_x, line_y, 2, color, 1.65, NULL);
+            char label[32];
+            snprintf(label, sizeof label, "e%d", edge_id + 1);
+            pl_boxed_text(axes, (line_x[0]+line_x[1])/2, (line_y[0]+line_y[1])/2, label, color);
+        }
+        for (int j = 0; j < 3; j++) {
+            pl_marker(axes, x + vx[j], y + vy[j], PL_GRAY, 1);
+            pl_text(axes, x + vx[j] + label_x[j], y + vy[j] + label_y[j], names[triangle->v[j]]);
+        }
+        char label[32];
+        snprintf(label, sizeof label, "T%d", i + 1);
+        pl_text(axes, x, y - 0.44, label);
+    }
+
+    /* Il richiamo usa gli stessi indici delle etichette per spiegare
+     * un'identificazione concreta e il conteggio topologico. */
+    char example[156];
+    if (shared >= 0) {
+        const CtSurfaceEdge *edge = surface->edge + shared;
+        snprintf(example, sizeof example,
+                 "For example, $e_{%d}$ identifies a side of $T_{%d}$ with a side of $T_{%d}$.",
+                 shared+1, edge->t[0]+1, edge->t[1]+1);
+    } else {
+        snprintf(example, sizeof example, "$e_{%d}$ belongs to just one triangle, so it lies on the boundary.", boundary+1);
+    }
+    snprintf(page->caption, sizeof page->caption,
+             "shows the face incidences counted in $V-E+F=%d-%d+%d=%d$. %s%s%s",
+             surface->v, surface->e, surface->t, surface->chi, example,
+             boundary >= 0 ? " Orange sides belong to just one face." : "",
+             !surface->orientable ? " Red sides mark conflicts in the propagated orientation." : "");
+}
+
+/* Calcola e controlla la richiesta sulla superficie. Il disegno è
+ * facoltativo e usa la stessa struttura d'incidenza dopo il verdetto. */
 static int prove_surface(const char *source,Verdict *v) {
     CtComplex c={.at=skip_layout(source),.work=la_work()}; int signature=ct_take(&c,"\\operatorname{SurfaceSignature}");
     int cycle=!signature && ct_take(&c,"\\operatorname{FundamentalCycle}");
@@ -228305,6 +228579,7 @@ static int prove_surface(const char *source,Verdict *v) {
     v->certificate=certificate_text; v->detail=answer; v->proof=proof_text; v->outcome=SOLVED;
 done:
     if (!qa_work(c.work.operations)) *v=(Verdict){.outcome=NOT_PROVED,.reason="surface verification exhausted the shared work budget" RESOURCE_LIMIT(RESOURCE_WORK)};
+    if (v->certificate && figures_wanted && proof_figures_wanted) cts_figure(&obj, &surface);
     if (!v->certificate && !v->reason) {
         snprintf(reason,sizeof reason,"%s",c.work.error[0]?c.work.error:failure?failure:certificate_broken?"the surface certificate exceeds the output budget":"invalid triangulated surface request");
         v->reason=reason; if (resource_named(reason) || strstr(reason,"budget") || failure || certificate_broken) v->outcome=NOT_PROVED;
@@ -229075,7 +229350,7 @@ static void pgc_orbit_figures(const LaMatrix *orbit, const LaMatrix *generators,
                 pl_text(axes, 0.5, shown_rows - k - 0.65, label);
             }
             snprintf(page->caption, sizeof page->caption,
-                     "Each entry is the image of its column point under the generator in its row. "
+                     "shows how the generators act on the orbit. Each entry is the image of its column point under the generator in its row. "
                      "The shaded point is the start of the orbit.");
             first_column += shown_columns;
         }
@@ -229084,8 +229359,234 @@ static void pgc_orbit_figures(const LaMatrix *orbit, const LaMatrix *generators,
     }
 }
 
+/* Limiti di leggibilità e di lavoro del solo disegno, in numero di
+ * vertici, generatori originali e punti permutati. */
+enum { PGC_DRAW_ORDER = 24, PGC_DRAW_GENERATORS = 6, PGC_DRAW_DEGREE = 32 };
+
+/* Rappresenta l'azione regolare destra del gruppo appena verificato.
+ * I vertici sono numerati nell'ordine della visita a partire dall'identità. */
+typedef struct {
+    int count, generators; /* vertici ed etichette attivi, entro i limiti sopra */
+    int target[PGC_DRAW_ORDER][PGC_DRAW_GENERATORS]; /* indice di x g per ogni x, g */
+} PgcCayley;
+
+/* Espande il gruppo partendo dall'identità, solo dopo il controllo
+ * dell'ordine. Come in 46a, in un gruppo finito le parole nei generatori
+ * positivi bastano: g^(-1) = g^(m-1) se g ha ordine m. Si chiude l'insieme
+ * per moltiplicazione a destra e si confronta il numero di vertici con
+ * l'ordine verificato. In caso di discordanza non si consegna la figura. */
+static int pgc_cayley_build(const LaMatrix *table, Frac order, PgcCayley *graph) {
+    int degree = la_columns(table), generators = la_rows(table);
+    if (degree > PGC_DRAW_DEGREE || generators > PGC_DRAW_GENERATORS ||
+        frac_cmp(order, frac_int(PGC_DRAW_ORDER)) > 0) return 0;
+    int expected = (int)frac_num(order);
+    if (expected < 1 || expected > PGC_DRAW_ORDER || !frac_is_int(order)) return 0;
+    int gen[PGC_DRAW_GENERATORS][PGC_DRAW_DEGREE];
+    int element[PGC_DRAW_ORDER][PGC_DRAW_DEGREE], product[PGC_DRAW_DEGREE];
+    for (int j = 0; j < generators; j++) for (int k = 0; k < degree; k++) {
+        int image;
+        if (!ct_cw_index(*la_at(table,j,k), 1, degree, &image)) return 0;
+        gen[j][k] = image - 1;
+    }
+
+    graph->count = 1;
+    graph->generators = generators;
+    for (int k = 0; k < degree; k++) element[0][k] = k;
+    size_t bytes = (size_t)degree * sizeof *product;
+    for (int from = 0; from < graph->count; from++) for (int j = 0; j < generators; j++) {
+        for (int k = 0; k < degree; k++) product[k] = gen[j][element[from][k]];
+        int to = 0;
+        while (to < graph->count && memcmp(product, element[to], bytes)) to++;
+        if (to == graph->count) {
+            if (graph->count == expected) return 0;
+            memcpy(element[graph->count++], product, bytes);
+        }
+        graph->target[from][j] = to;
+    }
+    return graph->count == expected;
+}
+
+/* Dispone un ipercubo piccolo secondo le sue coordinate binarie.
+ * Una coordinata cambia lungo un generatore. Prima di usare la
+ * proiezione controlliamo che ogni maschera dia un vertice diverso e che
+ * tutti gli archi dei generatori distinti cambino proprio il loro bit. */
+static int pgc_cayley_cube(const PgcCayley *graph, double *x, double *y) {
+    int basis[3], dimensions = 0, used[PGC_DRAW_ORDER] = {0};
+    for (int j = 0; j < graph->generators; j++) {
+        int target = graph->target[0][j];
+        if (!target || used[target]) continue;
+        if (dimensions == 3) return 0;
+        used[target] = 1;
+        basis[dimensions++] = j;
+    }
+    if (dimensions < 2 || graph->count != (1 << dimensions)) return 0;
+    int vertex[8] = {0}, seen[PGC_DRAW_ORDER] = {1};
+    for (int bit = 0; bit < dimensions; bit++) for (int mask = 0; mask < (1 << bit); mask++) {
+        int to = graph->target[vertex[mask]][basis[bit]];
+        if (seen[to]) return 0;
+        seen[to] = 1;
+        vertex[mask | (1 << bit)] = to;
+    }
+    for (int mask = 0; mask < graph->count; mask++) for (int bit = 0; bit < dimensions; bit++)
+        if (graph->target[vertex[mask]][basis[bit]] != vertex[mask ^ (1 << bit)]) return 0;
+    for (int mask = 0; mask < graph->count; mask++) {
+        double depth = dimensions == 3 ? (mask >> 2) - 0.5 : 0;
+        x[vertex[mask]] = 0.92 * ((mask & 1) - 0.5) + 0.46 * depth;
+        y[vertex[mask]] = 0.92 * (((mask >> 1) & 1) - 0.5) - 0.37 * depth;
+    }
+    return 1;
+}
+
+/* Dispone i vertici in un quadrato o cubo se la loro azione lo permette.
+ * Altrimenti usa un cerchio: per un ciclo segue gli archi consecutivi,
+ * negli altri casi segue l'ordine di visita. Gli archi si conservano tutti. */
+static void pgc_cayley_layout(const PgcCayley *graph, double *x, double *y) {
+    if (pgc_cayley_cube(graph,x,y)) return;
+    if (graph->count == 1) { x[0] = y[0] = 0; return; }
+    int adjacent[PGC_DRAW_ORDER][PGC_DRAW_ORDER] = {{0}};
+    for (int i = 0; i < graph->count; i++) for (int j = 0; j < graph->generators; j++) {
+        int to = graph->target[i][j];
+        if (to != i) adjacent[i][to] = adjacent[to][i] = 1;
+    }
+    int cycle = 1;
+    for (int i = 0; i < graph->count; i++) {
+        int neighbors = 0;
+        for (int j = 0; j < graph->count; j++) neighbors += adjacent[i][j];
+        if (neighbors != 2) cycle = 0;
+    }
+    int current = 0, prior = -1;
+    for (int i = 0; i < graph->count; i++) {
+        /* In un grafo connesso con due vicini per vertice c'è un solo
+         * ciclo. L'identità e il suo vicino di indice minimo fissano la posa. */
+        int vertex = cycle ? current : i;
+        double angle = 6.283185307179586 * (0.25 - (double)i / graph->count);
+        circle_xy(angle, x + vertex, y + vertex);
+        x[vertex] *= 0.73;
+        y[vertex] *= 0.73;
+        if (cycle) for (int j = 0; j < graph->count; j++) if (j != prior && adjacent[current][j]) {
+            prior = current;
+            current = j;
+            break;
+        }
+    }
+}
+
+/* Disegna un arco di g, comprese le azioni identiche (cappi). Una sola
+ * linea senza freccia rappresenta le due direzioni di un'involuzione.
+ * Tra gli stessi estremi le corsie sono ordinate per generatore. */
+static void pgc_cayley_edge(PlAxes *axes, const PgcCayley *graph, const double *x, const double *y,
+                            int from, int g, PlColor color) {
+    int to = graph->target[from][g], both = graph->target[to][g] == from;
+    if (both && from > to) return;
+    if (from == to) {
+        /* Il cappio esce dal centro della figura. I cappi di generatori
+         * ripetuti sono concentrici, separati dal loro indice. */
+        double dx = x[from], dy = y[from], length = tr_dsqrt(dx*dx + dy*dy);
+        if (!(length > 0.01)) { dx = 0; dy = 1; length = 1; }
+        int lane = 0;
+        for (int j = 0; j < g; j++) if (graph->target[from][j] == from) lane++;
+        double radius = 0.072 + 0.025*lane;
+        dx *= radius/length;
+        dy *= radius/length;
+        double loop_x[25], loop_y[25];
+        for (int i = 0; i <= 24; i++) {
+            double c, s;
+            circle_xy(6.283185307179586 * i / 24, &c, &s);
+            loop_x[i] = x[from] + (1 - c)*dx - s*dy;
+            loop_y[i] = y[from] + (1 - c)*dy + s*dx;
+        }
+        pl_plot(axes, loop_x, loop_y, 25, color, 1.65, NULL);
+        return;
+    }
+
+    /* Per le coppie ordinate in verso opposto lo stesso lato della
+     * corda deve rimanere lo stesso: la normale va da indice minore a maggiore. */
+    int a = from < to ? from : to, b = from < to ? to : from, count = 0, lane = 0;
+    for (int j = 0; j < graph->generators; j++) {
+        int forward = graph->target[a][j] == b, backward = graph->target[b][j] == a;
+        if (j == g) lane = count;
+        count += forward || backward;
+    }
+    double dx = x[b] - x[a], dy = y[b] - y[a], length = tr_dsqrt(dx*dx + dy*dy);
+    double gap = 0.19 * (lane - (count - 1) / 2.0) / length;
+    double line_x[17], line_y[17];
+    for (int i = 0; i <= 16; i++) {
+        double t = i / 16.0, bend = gap*t*(1-t);
+        line_x[i] = (1-t)*x[from] + t*x[to] - bend*dy;
+        line_y[i] = (1-t)*y[from] + t*y[to] + bend*dx;
+    }
+    pl_plot(axes, line_x, line_y, 17, color, 1.65, NULL);
+    if (!both) pl_arrow_tip(axes, line_x[10], line_y[10],
+                           line_x[11]-line_x[9], line_y[11]-line_y[9], 0.05, color);
+}
+
+/* Registra un grafo intero, o nessuna pagina se il gruppo supera la
+ * capienza. L'identità e i colori danno origine e ordine dell'azione. */
+static void pgc_cayley_figure(const LaMatrix *table, Frac order) {
+    PgcCayley graph;
+    if (!pgc_cayley_build(table, order, &graph)) return;
+    SolutionPage *page = solution_pdf_page(5.8, 5.8);
+    if (!page) return;
+    char title[68];
+    snprintf(title, sizeof title, "Cayley graph of the generated group (%d %s)",
+             graph.count, graph.count == 1 ? "element" : "elements");
+    pl_suptitle(page->plot, title);
+    PlAxes *axes = pl_add_axes(page->plot, 1);
+    pl_set_box_square(axes);
+    pl_set_axis_off(axes);
+    pl_set_xlim(axes, -1.17, 1.17);
+    pl_set_ylim(axes, -1.17, 1.17);
+    PlAxes *key_axes = graph.generators ? pl_add_axes(page->plot, 0.1) : NULL;
+    pl_set_axis_off(key_axes);
+    pl_set_xlim(key_axes, -1.35, 1.35);
+    pl_set_ylim(key_axes, 0, 1);
+    const PlColor colors[] = {PL_BLUE, PL_ORANGE, PL_GREEN, PL_RED, PL_PURPLE, PL_BROWN};
+    double x[PGC_DRAW_ORDER], y[PGC_DRAW_ORDER];
+    pgc_cayley_layout(&graph, x, y);
+    for (int g = 0; g < graph.generators; g++) {
+        for (int i = 0; i < graph.count; i++) pgc_cayley_edge(axes, &graph, x, y, i, g, colors[g]);
+        double key = 0.35*(g - (graph.generators-1)/2.0);
+        double key_x[] = {key - 0.12, key + 0.12}, key_y[] = {0.4, 0.4};
+        char label[32];
+        snprintf(label, sizeof label, "g%d", g+1);
+        pl_plot(key_axes, key_x, key_y, 2, colors[g], 1.9, NULL);
+        pl_text(key_axes, key, 0.57, label);
+    }
+    for (int i = 0; i < graph.count; i++) {
+        char label[32];
+        if (i) snprintf(label, sizeof label, "%d", i);
+        else strcpy(label, "e");
+        pl_scatter_marker(axes, x[i], y[i], i ? PL_GRAY : PL_BLACK, 0, 9.5);
+        pl_text(axes, x[i], y[i] - 0.025, label);
+    }
+    /* Leggiamo dal grafo un prodotto concreto usando gli stessi indici
+     * delle etichette. Anche le righe identiche restano nell'ordine dato. */
+    if (graph.generators) {
+        int first = graph.target[0][0];
+        char start[16] = "e";
+        if (first) snprintf(start, sizeof start, "%d", first);
+        char continuation[120] = "";
+        if (graph.generators > 1) {
+            int second = graph.target[first][1];
+            char finish[16] = "e";
+            if (second) snprintf(finish, sizeof finish, "%d", second);
+            snprintf(continuation, sizeof continuation,
+                     " Following $g_2$ from there gives vertex $%s$, which represents $g_1g_2$.", finish);
+        }
+        snprintf(page->caption, sizeof page->caption,
+                 "shows how generator products build this group. Start at the identity $e$. "
+                 "The edge for $g_1$ reaches vertex $%s$.%s Each color is a row of the input matrix. "
+                 "An edge without an arrow can be followed both ways. A loop returns to the same vertex.",
+                 start, continuation);
+    } else {
+        snprintf(page->caption, sizeof page->caption,
+                 "shows why the group generated by the empty list has order one. With no generator edges, "
+                 "the identity $e$ is the only vertex reached by a product.");
+    }
+}
+
 /* Risolve la richiesta con la catena di stabilizzatori e verifica risposta
- * e sorgente. Per un'orbita accettata può registrare anche le sue figure. */
+ * e sorgente. Dopo l'accettazione può disegnare l'orbita o il gruppo. */
 static int prove_permutation_chain(const char *source,Verdict *v) {
     CtComplex c={.at=skip_layout(source),.work=la_work()};
     static const char *names[]={"\\operatorname{PermutationGroupOrder}","\\operatorname{PermutationMembership}",
@@ -229147,10 +229648,14 @@ static int prove_permutation_chain(const char *source,Verdict *v) {
         snprintf(why_text,sizeof why_text,"%s",why?why:"the stabilizer chain did not verify"); v->reason=why_text; v->outcome=NOT_PROVED; goto done;
     }
     proof_reset(); proof_add("Schreier generators describe the complete successive point stabilizers. The orbit indices multiply to the group order. Sifting uses the same verified transversals.");
+    if (op == ORDER) proof_add(" For this group the product of those indices is $%s$.", answer);
     v->certificate=certificate_text; v->detail=answer; v->proof=proof_text; v->outcome=SOLVED;
 done:
     if (!qa_work(c.work.operations)) *v=(Verdict){.outcome=NOT_PROVED,.reason="the permutation group exhausted the shared work budget" RESOURCE_LIMIT(RESOURCE_WORK)};
-    if (v->certificate && figures_wanted && op==ORBIT) pgc_orbit_figures(&output,&table,point+1);
+    if (v->certificate && figures_wanted) {
+        if (op == ORBIT) pgc_orbit_figures(&output,&table,point+1);
+        if (op == ORDER && proof_figures_wanted) pgc_cayley_figure(&table,order);
+    }
     if (!v->certificate && !v->reason) {
         snprintf(why_text,sizeof why_text,"%s",c.work.error[0]?c.work.error:failure?failure:certificate_broken?"the Schreier certificate exceeds the output budget":"invalid permutation group query");
         v->reason=why_text; if (resource_named(why_text) || strstr(why_text,"budget") || failure || certificate_broken) v->outcome=NOT_PROVED;
@@ -233664,8 +234169,97 @@ static long long integer_missing_divisor(LaWork *work,const IntegerDivisorQuery 
     }
 }
 
+/* Mostra la divisibilità tra i divisori positivi del modulo già fattorizzato
+ * e controllato. Per unicità della scomposizione, un divisore corrisponde
+ * alla sua tupla di esponenti. Un elemento copre un altro esattamente quando
+ * un solo esponente aumenta di uno: un aumento maggiore lascerebbe un
+ * divisore intermedio. I livelli sono le somme degli esponenti. */
+static void integer_divisor_figure(const IntegerFactors *factors, long long magnitude) {
+    enum { max_nodes = 24, max_rank = 10 };
+    if (factors->count > max_rank) return;
+    long long value[max_nodes] = {1};
+    int rank[max_nodes] = {0}, stride[max_rank], radix[max_rank];
+    int count = 1, axes_count = 0;
+    for (size_t first = 0; first < factors->count;) {
+        size_t next = first + 1;
+        long long prime = factors->value[first];
+        while (next < factors->count && factors->value[next] == prime) next++;
+        int base = (int)(next - first) + 1;
+        if (count > max_nodes/base) return;
+        stride[axes_count] = count;
+        radix[axes_count++] = base;
+        for (int i = count; i < count*base; i++) {
+            value[i] = value[i-count]*prime;
+            rank[i] = rank[i-count]+1;
+        }
+        count *= base;
+        first = next;
+    }
+
+    /* Misuriamo ogni riga prima di aprire la pagina. La stima conservativa
+     * riserva lo spazio delle cifre, dei riquadri e del distacco tra essi. */
+    int widths[max_rank+1] = {0}, label_width[max_nodes];
+    char labels[max_nodes][32];
+    for (int i = 0; i < count; i++) {
+        int digits = snprintf(labels[i], sizeof labels[i], "%lld", value[i]);
+        label_width[i] = digits < 6 ? 52 : 6*digits + 20;
+        widths[rank[i]] += label_width[i];
+    }
+    int cursor[max_rank+1] = {0};
+    for (int i = 0; i <= (int)factors->count; i++) {
+        if (widths[i] > 315) return;
+        cursor[i] = 160 - widths[i]/2;
+    }
+    double x[max_nodes];
+    for (int i = 0; i < count; i++) {
+        x[i] = cursor[rank[i]] + label_width[i]/2.0;
+        cursor[rank[i]] += label_width[i];
+    }
+    SolutionPage *page = solution_pdf_page(5.5, 1.65 + 0.35*factors->count);
+    if (!page) return;
+    char title[80];
+    snprintf(title, sizeof title, "Divisibility among the positive divisors of %lld", magnitude);
+    pl_suptitle(page->plot, title);
+    PlAxes *axes = pl_add_axes(page->plot, 1);
+    pl_set_axis_off(axes);
+    pl_set_xlim(axes, 0, 320);
+    pl_set_ylim(axes, -0.75, (double)factors->count + 0.75);
+
+    /* L'indice conta le tuple a basi miste. Aggiungere lo stride senza
+     * riporto incrementa esattamente la cifra del primo corrispondente. */
+    for (int i = 0; i < count; i++) for (int j = 0; j < axes_count; j++) {
+        if (i/stride[j]%radix[j] == radix[j]-1) continue;
+        int to = i + stride[j];
+        double line_x[] = {x[i], x[to]}, line_y[] = {rank[i], rank[to]};
+        pl_plot(axes, line_x, line_y, 2, PL_BLUE, 1.4, NULL);
+    }
+    for (int i = 0; i < count; i++)
+        pl_boxed_text(axes, x[i], rank[i], labels[i], i == 0 || i == count-1 ? PL_BLUE : PL_GRAY);
+    /* La salita di esempio si legge dagli stessi fattori che hanno
+     * prodotto le coperture. Per l'unità c'è solo il cammino vuoto. */
+    if (factors->count >= 2) {
+        int start = factors->count >= 3;
+        long long a = start ? factors->value[0] : 1;
+        long long b = a*factors->value[start], c = b*factors->value[start+1];
+        snprintf(page->caption, sizeof page->caption,
+                 "uses the prime exponents to explain which divisors divide one another. Each upward edge adds one "
+                 "prime factor. For example, the path $%lld\\to%lld\\to%lld$ multiplies by $%lld$ and then by $%lld$, "
+                 "so $%lld\\mid%lld$.",
+                 a,b,c,factors->value[start],factors->value[start+1],a,c);
+    } else if (factors->count) {
+        snprintf(page->caption, sizeof page->caption,
+                 "shows the two exponent choices for the prime $%lld$. The single edge multiplies $1$ by $%lld$, "
+                 "giving the only cover in this divisibility order.", magnitude, magnitude);
+    } else {
+        snprintf(page->caption, sizeof page->caption,
+                 "shows the divisor order for the unit. The empty product gives $1$. There is no prime factor "
+                 "to add, so there is only one divisor and no edge.");
+    }
+}
+
 /* Consegna un prodotto completo o un verdetto sul quantificatore solo
- * dopo il controllo autonomo di sorgente, fattori e risposta. */
+ * dopo il controllo autonomo di sorgente, fattori e risposta. I fattori
+ * accettati possono anche alimentare il diagramma delle coperture. */
 static int prove_integer_factors(const char *source,Verdict *verdict) {
     IntegerDivisorQuery q={0};
     if (!integer_divisor_query(source,&q)) return 0;
@@ -233724,6 +234318,8 @@ static int prove_integer_factors(const char *source,Verdict *verdict) {
     }
 done:
     if (!qa_work(work.operations)) *verdict=(Verdict){.outcome=NOT_PROVED,.reason="integer factorization exhausted the search budget"};
+    if (verdict->certificate && figures_wanted && proof_figures_wanted && q.guard && !missing)
+        integer_divisor_figure(&factors, magnitude);
     return 1;
 }
 
@@ -263498,8 +264094,9 @@ static void put_explanation_steps(FILE *out, const Explanation *explanation, int
  * testo di chi lo usa, come il documento di Quaerens CS (capitolo C11a) fa
  * con ogni condizione di verifica.
  *
- * Il documento LaTeX può comprendere un PDF dei grafici e, se lo si
- * chiede, può essere compilato. La stessa visita può scrivere le figure in
+ * Il documento LaTeX può comprendere un PDF dei grafici. LaTeX numera le
+ * figure per sezione; il riferimento nel testo spiega la figura prima
+ * di mostrarla. La stessa visita può scrivere le figure in
  * un SVG anche senza il documento LaTeX. main() confronta i nomi di
  * ingresso e uscita prima di aprire la rispettiva destinazione.
  */
@@ -263645,7 +264242,9 @@ static int compile_pdf(const char *tex_path) {
 
     for (size_t i = 0; i < sizeof compilers / sizeof *compilers; i++) {
         snprintf(command, sizeof command, compilers[i], directory, name);
-        if (system(command) == 0) return 1;
+        /* Tectonic ripete la compilazione quando cambiano i riferimenti.
+         * Con pdflatex la prima passata li scrive, la seconda li legge. */
+        if (system(command) == 0 && (i == 0 || system(command) == 0)) return 1;
     }
     return 0;
 }
@@ -263735,6 +264334,8 @@ static const char *document_open(Document *document, const char *path) {
                            "\\usepackage{amsmath,amssymb}\n\\usepackage{graphicx}\n\\usepackage[margin=2cm]{geometry}\n"
                            "\\setlength{\\parindent}{0pt}\n\\setlength{\\emergencystretch}{3em}\n"
                            "\\allowdisplaybreaks\n\n"
+                           "\\newcounter{prooffigure}[section]\n"
+                           "\\renewcommand{\\theprooffigure}{\\thesection.\\arabic{prooffigure}}\n"
                            /* \arccot non è un comando di LaTeX né di amsmath, ma gli
                             * enunciati e le derivate lo scrivono (capitolo 27): senza
                             * questa riga un documento che lo contiene non si compila. */
@@ -263754,7 +264355,7 @@ static const char *document_open(Document *document, const char *path) {
  * che sta per essere letto. */
 static void document_section(Document *document, const char *title) {
     if (!document->tex) return;
-    fprintf(document->tex, "\n\\section*{");
+    fprintf(document->tex, "\n\\section{");
 
     /* Il titolo è un percorso, una parola sola per LaTeX: dopo ogni / e ogni
      * _ gli si permette di andare a capo, o uscirebbe dal margine. */
@@ -263782,32 +264383,51 @@ static void document_study_list(Document *document, int number, const char *titl
     if (completed) fprintf(document->tex, "\\setcounter{enumi}{%d}\n", completed);
 }
 
-/* Aggiunge la stessa figura a tutti i formati richiesti. Il testo include
- * la pagina PDF alla frazione width della sua larghezza. Un errore di uno
- * dei formati viene riferito da document_close(). */
-static void document_plot_page(Document *document, const PlFigure *plot, const char *width) {
-    if (document->svg && !pl_svg_savefig(document->svg, plot)) document->svg_failed = 1;
+/* Salva e include la figura vettoriale. Se in_proof è vero il richiamo
+ * con description continua l'argomento in corso. Altrimenti accompagna
+ * la figura. width è la frazione di larghezza del testo. La pagina rende
+ * l'etichetta unica, mentre il numero visibile riparte in ogni sezione. */
+static void document_pdf_plot_page(Document *document, const PlFigure *plot, const char *width,
+                                   const char *description, int in_proof) {
     if (!document->tex) return;
     /* La pagina del grafico, e la sua inclusione. Il nome è senza cartella:
      * i due file stanno insieme (vedi compile_pdf()). */
     if (!document->plots) document->plots = pl_pdf_open(document->plots_path);
     if (!document->plots || !pl_pdf_savefig(document->plots, plot)) { document->plots_failed = 1; return; }
     const char *slash = strrchr(document->plots_path, '/');
-    fprintf(document->tex, "\\begin{center}\n\\includegraphics[page=%d,width=%s\\textwidth]{%s}\n\\end{center}\n",
-            ++document->plots_pages, width, slash ? slash + 1 : document->plots_path);
+    int number = ++document->plots_pages;
+    const char *block = "\\par\\noindent\\begin{minipage}{\\linewidth}\n";
+    if (!in_proof) fputs(block, document->tex);
+    fprintf(document->tex, "Figure~\\ref{proof-figure-%d} %s\\par\n", number, description);
+    if (in_proof) fputs(block, document->tex);
+    fprintf(document->tex,
+            "\\begin{center}\n"
+            "\\refstepcounter{prooffigure}\\label{proof-figure-%d}\n"
+            "\\includegraphics[page=%d,width=%s\\textwidth]{%s}\\par\n"
+            "{\\small\\textbf{Figure~\\theprooffigure}}\n"
+            "\\end{center}\n\\end{minipage}\\par\n",
+            number, number, width, slash ? slash + 1 : document->plots_path);
+}
+
+/* Aggiunge la stessa figura ai formati richiesti. document_close()
+ * riferisce eventuali errori di scrittura. */
+static void document_plot_page(Document *document, const PlFigure *plot, const char *width, const char *description) {
+    if (document->svg && !pl_svg_savefig(document->svg, plot)) document->svg_failed = 1;
+    document_pdf_plot_page(document, plot, width, description, 0);
 }
 
 /* Chiude lo studio con la curva della funzione effettivamente controllata;
  * se il motore non l'ha ottenuta, ne dà conto nello stesso posto. */
 static void document_study_graph(Document *document, int variable, const char *expression, const PlFigure *curve) {
+    const char *description = "plots the function analyzed above. Colored points mark the critical points classified in the study.";
     if (!document->tex) {
-        if (curve) document_plot_page(document, curve, "0.9");
+        if (curve) document_plot_page(document, curve, "0.9", description);
         return;
     }
     fprintf(document->tex, curve ? "\n\\clearpage\n\\subsection*{9. Final graph}\n" : "\n\\subsection*{9. Final graph}\n");
     if (curve) {
         fprintf(document->tex, "\\[\\fitmath{f(%c)=%s}\\]\n", variable, expression);
-        document_plot_page(document, curve, "0.9");
+        document_plot_page(document, curve, "0.9", description);
         for (int d = 0; d < 2; d++) for (int i = 0; i < study_counts[d]; i++) {
             const StudyPoint *p = &study_points[d][i];
             const char *label = p->color == PL_GREEN ? "Local minimum (green)" :
@@ -263822,15 +264442,11 @@ static void document_study_graph(Document *document, int variable, const char *e
 /* Aggiunge il grafico cartesiano della condizione o i valori di un'induzione
  * e ne descrive i segni grafici al lettore. */
 static void document_figure(Document *document, const PlFigure *plot, int values) {
-    document_plot_page(document, plot, "0.8");
-    if (!document->tex) return;
-    if (values)
-        fprintf(document->tex, "{\\small \\textbf{Graph.} The rows of the table: a dot for each value of the left side, and a line that joins the values "
-                               "of the right side. Every dot lies on the line, because the two sides are the same number.}\n\n");
-    else
-        fprintf(document->tex, "{\\small \\textbf{Graph.} Each panel shows the two sides of one comparison, or one side and the axis when the other is $0$. "
-                               "Green bands: where that comparison holds. Gray bands and dashed lines: where a side has no value. "
-                               "Bottom line: where the whole condition holds.}\n\n");
+    const char *description = values
+        ? "compares the initial values in the induction. Every dot gives a value of the left side and lies on the line joining the right-side values."
+        : "shows the two sides of each comparison. Green bands mark where that comparison holds. "
+          "Gray bands and dashed lines mark where a side has no value. The bottom line shows where the whole condition holds.";
+    document_plot_page(document, plot, "0.8", description);
 }
 
 /* Stampa i cerchi prima della tabella di verifica. L'angolo percorre la
@@ -263839,7 +264455,7 @@ static void document_figure(Document *document, const PlFigure *plot, int values
 static void document_circles(Document *document, const CircleStudy *study, const char *solution) {
     FILE *out = document->tex;
     if (!out) {
-        for (int i = 0; i < study->count; i++) document_plot_page(document, study->turns[i].plot, "0.52");
+        for (int i = 0; i < study->count; i++) document_plot_page(document, study->turns[i].plot, "0.52", NULL);
         return;
     }
     char coefficient[64];
@@ -263854,9 +264470,12 @@ static void document_circles(Document *document, const CircleStudy *study, const
                  "multiples of $\\pi$.\n\n");
     for (int i = 0; i < study->count; i++) {
         const CircleTurn *turn = &study->turns[i];
+        char description[128];
         if (study->count > 1 || turn->turn)
-            fprintf(out, "\\noindent The turn from $%lld\\pi$ to $%lld\\pi$. ", 2 * turn->turn, 2 * turn->turn + 2);
-        document_plot_page(document, turn->plot, "0.52");
+            snprintf(description, sizeof description, "shows the turn from $%lld\\pi$ to $%lld\\pi$.",
+                     2 * turn->turn, 2 * turn->turn + 2);
+        else strcpy(description, "shows the solution arcs in one turn of the unit circle.");
+        document_plot_page(document, turn->plot, "0.52", description);
         if (turn->start != turn->end)
             fprintf(out, "On the right half-axis the direction of the two endpoints coincides. The dot represents "
                          "the start of the turn (%s) and the end is %s.\\par\n", turn->start ? "included" : "excluded", turn->end ? "included" : "excluded");
@@ -263938,14 +264557,11 @@ static void document_formula(FILE *out, const char *formula) {
 static void document_solution_figures(Document *document, const Verdict *verdict, const PlFigure *plot, int values) {
     if (plot && verdict->proof) document_figure(document, plot, values);
     if (verdict->proof) for (const SolutionPage *page = solution_pages; page; page = page->next) {
-        if (!page->plot) continue;
-        if (page->caption[0]) {
-            /* Didascalia e figura formano un blocco: al cambio di pagina
-             * chi legge deve trovare anche la chiave per capire il disegno. */
-            if (document->tex)
-                fprintf(document->tex, "\\par\\noindent\\begin{minipage}{\\linewidth}\n%s\\par\n", page->caption);
-            document_plot_page(document, page->plot, "0.8");
-            if (document->tex) fputs("\\end{minipage}\\par\n", document->tex);
+        if (!page->plot || (page->pdf_only && !document->tex)) continue;
+        if (page->pdf_only || page->caption[0]) {
+            const char *description = page->caption[0] ? page->caption : "shows the checked result.";
+            if (page->pdf_only) document_pdf_plot_page(document, page->plot, "0.8", description, 1);
+            else document_plot_page(document, page->plot, "0.8", description);
         } else document_figure(document, page->plot, 0);
     }
 }
@@ -263996,7 +264612,9 @@ static void document_statement(Document *document, const char *formula, const Ve
         put_explanation_opening(tex, explanation);
     } else if (verdict->proof) {
         put_proof(tex, verdict->proof);
-        fprintf(tex, "\n\n");
+        /* Il richiamo a una figura matematica del PDF continua la
+         * spiegazione nel medesimo capoverso, prima della figura. */
+        fputs(!plot && solution_pages && solution_pages->pdf_only ? "\n" : "\n\n", tex);
     } else {
         fprintf(tex, "\\textbf{No proof.} ");
         put_plain_text(tex, verdict);
@@ -294233,6 +294851,7 @@ static void cs_doc_timeline(Document *document, const CsTriple *t, int item) {
     CsText detail = {0};
     while (remaining > 0) {
         const int rows = remaining < 11 ? remaining : 11;
+        const int first_step = number;
         PlFigure *plot = pl_figure(7.5, (120.0 + 20 * rows) / PL_POINTS_PER_INCH);
         char title[128];
         snprintf(title, sizeof title, "Counterexample execution, item %d", item);
@@ -294271,7 +294890,9 @@ static void cs_doc_timeline(Document *document, const CsTriple *t, int item) {
                 pl_marker(axes, 6.7, y + 0.17, PL_RED, 1);
             event = event->next;
         }
-        document_plot_page(document, plot, "0.96");
+        snprintf(title, sizeof title, "shows steps %d to %d of the recorded counterexample execution.",
+                 first_step, number - 1);
+        document_plot_page(document, plot, "0.96", title);
         pl_close(plot);
         remaining -= rows;
     }
@@ -304221,6 +304842,8 @@ int main(int argc, char **argv) {
     }
 
     /* Un file per argomento. */
+    int previous_proof_figures = proof_figures_wanted;
+    proof_figures_wanted = documented;
     int all_proved = 1;
     for (int i = first; i < argc; i++) {
         Report report;
@@ -304260,6 +304883,7 @@ int main(int argc, char **argv) {
     }
     solution_plots_clear();
     circles_clear();
+    proof_figures_wanted = previous_proof_figures;
     figures_wanted = previous_figures;
     explanations_wanted = previous_explanations;
     compact_proofs = previous_compact;

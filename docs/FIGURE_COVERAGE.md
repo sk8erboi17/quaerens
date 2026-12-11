@@ -1,23 +1,26 @@
 # Figure coverage
 
-Quaerens uses one native C plot library for standalone SVG and for the vector
-pages included in proof PDFs. The coverage below tracks the figures
-Quaerens draws from mathematical results or executions.
+Quaerens writes vector pages for proof PDFs with its native C plot library.
+The coverage below tracks the figures Quaerens draws from mathematical
+results or executions. New proof figures are included by `--proofs`.
+The proof text refers to each figure and explains what it shows. Figure
+numbers use the input section and the figure's position in that section,
+for example Figure 1.2.
 
 | Subject | Figures available and evidence used | Coverage still open |
 | --- | --- | --- |
-| Abstract algebra | Generator action on a finite permutation orbit accepted by the standalone checker. The table uses the original points and generators. | Other group constructions, lattices, rings and fields. |
+| Abstract algebra | Generator action tables for certified finite permutation orbits. A certified `PermutationGroupOrder` request can also show the Cayley graph, built by right multiplication with each original generator. The graph shows complete groups with up to 24 elements, six input generators and degree 32. | Larger group figures, other group constructions, lattices, rings and fields. |
 | Real equations and inequalities | Comparison curves, exact solution bands and number lines from checked sign tables. Some parameter cases have separate slices. | Coupled systems and general parameter families. |
 | Exponentials, logarithms, powers, roots and trigonometry | Supported univariate comparisons use the same sign plots. Checked periodic solutions can use the unit circle and exact angular bounds. | Explicit domain and transformation figures beyond the existing plots. |
 | Calculus and real analysis | Function studies show the checked curve, critical points and sign intervals. | Illustrations specific to limits, derivatives of general expressions, integration, and convergence for series. |
 | Induction and recurrences | Initial values appear in some worked induction figures. | Recurrence transitions, bounds and long-term behavior. |
-| Number theory and arithmetic | Some verified congruence solutions are drawn on a number line using their residue classes. | Proof figures for divisibility, prime factors, Diophantine equations and integer projections. |
+| Number theory and arithmetic | Residue classes on a number line for supported verified congruence solutions. Small positive divisor lattices use Hasse diagrams computed from the independently certified prime exponents of the input magnitude. | Larger divisor lattices, Diophantine equations and integer projections. |
 | Linear algebra and matrices | — | Exact elimination steps, rank, kernels, maps and decompositions. |
 | Fourier analysis | — | Certified coefficient and frequency relationships. |
-| Differential equations and fixed points | — | Solution branches, initial conditions, equilibria and stability. |
+| Differential equations and fixed points | A checked concrete ODE solution can show its trajectory and phase projection with time direction and the prescribed initial point. Both panels sample the same certified branch. | General phase fields, free-constant families, fixed-point iterations and stability diagrams. |
 | Multivariable calculus and tensors | — | Certified regions, point and direction witnesses, and tensor components. |
 | Geometry and metric spaces | — | Incidence and distance diagrams from checked constructions or finite models. |
-| Computational topology | — | Certified complexes, boundaries, chain maps and filtration data. |
+| Computational topology | Certified triangulated surfaces can show each triangle and its matching sides, with the original vertex labels, boundary edges and orientation conflicts. The proof explains the Euler count and a specific identification. | Larger surfaces, geometric embeddings, general complexes, chain maps and filtrations. |
 | Mathematical statistics and vector quantization | — | Verified supports, mass functions, distributions, inferential quantities and assignments. |
 | Set theory, first-order logic and inductive datatypes | — | Finite sets and models, relations, derivations and constructor witness graphs. |
 | Compositional proof search | — | The verified dependencies of a selected derivation. |

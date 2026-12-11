@@ -89,7 +89,8 @@
  *       4.8 test_book_matrix_structures
  *       4.9 test_book_permutation_groups
  *       4.10 test_permutation_groups, test_permutation_chains, test_permutation_orbit_figures,
- *            test_prime_group_actions, test_group_translations, test_symbolic_sylow, test_prime_product_groups
+ *            test_permutation_cayley_figures, test_prime_group_actions, test_group_translations,
+ *            test_symbolic_sylow, test_prime_product_groups
  *       4.11 test_book_finite_groups
  *       4.12 test_finite_groups
  *       4.13 test_book_finite_rings
@@ -395,7 +396,9 @@
  *       17.7 test_curve_parameters
  *       17.8 test_implicit_surfaces
  *       17.9 test_parameter_regions
- *   32a. Complessi finiti: test_finite_simplicial, test_topological_maps, test_finite_persistence, test_cubical_geometric, test_finite_cohomology, test_finite_cohomology_uct, test_finite_morse, test_finite_surfaces, test_finite_regions, test_finite_ball_unions, test_finite_polygon_cw, test_finite_van_kampen
+ *   32a. Complessi finiti: test_finite_simplicial, test_topological_maps, test_finite_persistence, test_cubical_geometric,
+ *        test_finite_cohomology, test_finite_cohomology_uct, test_finite_morse, test_finite_surfaces, test_surface_mesh_figures,
+ *        test_finite_regions, test_finite_ball_unions, test_finite_polygon_cw, test_finite_van_kampen
  *   32b. Architettura hardware: test_hardware_cache_access_time, test_hardware_cache_addresses, test_hardware_boolean_covers, test_hardware_lenient_circuits, test_hardware_lru_traces
  *        test_hardware_cmos_timing, test_hardware_cmos_profiles, test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
  *        test_hardware_strided_traces, test_hardware_cache_conflicts, test_hardware_cache_way_tables, test_hardware_gate_bases, test_hardware_gate_minima
@@ -835,6 +838,7 @@
  *       31.4 test_ode_book_higher_order
  *       31.5 test_ode_unseen
  *       31.6 test_ode_false
+ *       31.7 test_ode_solution_figures
  *       25.95 test_exact_root_certificates
  *       25.96 test_fourier_coefficient_certificates
  *       25.96a test_fourier_bilinear_certificates
@@ -903,7 +907,7 @@
  *       27.3b test_integer_gcd_semantic
  *       27.3b-3 test_modular_sequences
  *       27.3b-2 test_integer_affine_lattices
- *       27.3b-1 test_integer_prime_factors
+ *       27.3b-1 test_integer_prime_factors, test_integer_divisor_figures
  *       27.3c test_piecewise_semantic_solutions
  *       27.3d test_arithmetic_discrete_extensions
  *       27.3e test_arithmetic_budgeted_operations
@@ -2974,6 +2978,69 @@ static int test_permutation_orbit_figures(void) {
     char *after = read_file(input);
     check(original && after && !strcmp(original, after), "a rejected destination preserves the input");
     free(xml); free(repeat); free(empty); free(pdf); free(doc); free(certificate); free(original); free(after);
+    return failures != before;
+}
+
+/* Controlla ogni prodotto del primo grafo con una tabella indipendente.
+ * La numerazione deriva dalla visita per righe, a partire dall'identità. */
+static void check_permutation_cayley_products(void) {
+    LaWork work = la_work();
+    LaDomain domain;
+    LaMatrix table = {0};
+    int made = la_domain(&work, LA_Z, 0, &domain) && la_matrix_new(&work, &domain, 2, 3, &table);
+    check(made, "the test generators fit in a matrix");
+    if (!made) return;
+    const int images[] = {2,1,3,1,3,2};
+    const int targets[][2] = {{1,2},{0,3},{4,0},{5,1},{2,5},{3,4}};
+    for (int i = 0; i < 6; i++) table.at[i] = num_int(images[i]);
+    PgcCayley graph;
+    int built = pgc_cayley_build(&table, frac_int(6), &graph);
+    check(built && graph.count == 6 && graph.generators == 2, "the complete Cayley graph has six vertices");
+    if (built) for (int i = 0; i < 6; i++) for (int j = 0; j < 2; j++)
+        check(graph.target[i][j] == targets[i][j], "each Cayley edge is the expected right product");
+    check(!pgc_cayley_build(&table, frac_int(5), &graph), "an inconsistent order yields no drawing");
+    la_matrix_clear(&work, &table);
+}
+
+/* La richiesta pubblica include pagine native ripetibili. Controlliamo
+ * anche la separazione dall'export SVG e l'assenza di pagine non verificate. */
+static int test_permutation_cayley_figures(void) {
+    int before = failures;
+    check_permutation_cayley_products();
+    char program[] = "quaerens", input[] = "tests/algebraic_structures/permutation_cayley_figures.tex";
+    char pdf_option[] = "--proofs", tex[] = "cayley.tex", repeat[] = "repeat.tex", refused[] = "refused.tex";
+    char svg_option[] = "--svg", svg[] = "legacy.svg", limit[] = "--checker-work", one[] = "1";
+    char cert_option[] = "--certificates", cert[] = "cayley.cert", plain[] = "plain.cert";
+    if (!place_data(input)) return 1;
+    char *args[] = {program, pdf_option, tex, cert_option, cert, input};
+    char *again[] = {program, pdf_option, repeat, svg_option, svg, input};
+    char *limited[] = {program, limit, one, pdf_option, refused, input};
+    char *without_figures[] = {program, cert_option, plain, input};
+    check(mathresearcher_main(6, args) == 1, "an invalid row preserves the negative exit status");
+    check(mathresearcher_main(6, again) == 1, "exporting several formats preserves the same verdicts");
+    check(mathresearcher_main(6, limited) == 1, "a checker budget of one leaves the requests undecided");
+    check(mathresearcher_main(4, without_figures) == 1, "verdicts are unchanged with figures disabled");
+    char *first = read_file("cayley-plots.pdf"), *second = read_file("repeat-plots.pdf");
+    char *document = read_file(tex), *xml = read_file(svg);
+    char *checked = read_file(cert), *plain_text = read_file(plain);
+    check(first && second && !strcmp(first, second), "independent runs write identical native PDF pages");
+    check(first && count(first, "/Type /Page /Parent") == 4 &&
+          strstr(first, "(Cayley graph of the generated group \\(6 elements\\))") &&
+          strstr(first, "(Cayley graph of the generated group \\(8 elements\\))") &&
+          strstr(first, "(Cayley graph of the generated group \\(3 elements\\))") &&
+          strstr(first, "(Cayley graph of the generated group \\(1 element\\))"),
+          "the verified small groups have complete graphs and the large group is omitted");
+    check(document && count(document, "\\includegraphics") == 4 &&
+          strstr(document, "the product of those indices is $6$.\nFigure~\\ref{proof-figure-1}") &&
+          strstr(document, "Following $g_2$ from there gives vertex $3$, which represents $g_1g_2$."),
+          "the proof refers to the Cayley graph and reads a concrete product from it");
+    check(xml && !strstr(xml, "Cayley graph"), "new figures belong to the PDF document only");
+    check(checked && plain_text && !strcmp(checked, plain_text) &&
+          count(checked, "certificate permutation-chain") == 5, "writing figures preserves certificates byte for byte");
+    FILE *invalid = fopen("refused-plots.pdf", "rb");
+    check(!invalid, "unchecked groups do not create a plots PDF");
+    if (invalid) fclose(invalid);
+    free(first); free(second); free(document); free(xml); free(checked); free(plain_text);
     return failures != before;
 }
 
@@ -38603,6 +38670,40 @@ static int test_finite_morse(void) {
     return public_query_results("tests/computational_topology/finite_morse.tex",expected,sizeof expected/sizeof *expected)?0:1;
 }
 
+/* Legge dai disegni una coppia di lati identificati, un bordo e un
+ * conflitto d'orientazione. Un link rifiutato non genera un disegno. */
+static int test_surface_mesh_figures(void) {
+    int before = failures;
+    char program[] = "quaerens", input[] = "tests/computational_topology/surface_mesh_figures.tex";
+    char option[] = "--proofs", tex[] = "mesh.tex", second[] = "repeat.tex";
+    if (!place_data(input)) return 1;
+    char *args[] = {program, option, tex, input};
+    char *repeat[] = {program, option, second, input};
+    check(mathresearcher_main(4, args) == 1 && mathresearcher_main(4, repeat) == 1,
+          "the rejected link preserves the CLI status with figure output");
+    char *pdf = read_file("mesh-plots.pdf"), *other = read_file("repeat-plots.pdf"), *doc = read_file(tex);
+    check(pdf && other && !strcmp(pdf, other), "triangle identifications render deterministically");
+    check(pdf && count(pdf, "/Type /Page /Parent") == 3 && doc && count(doc, "\\includegraphics") == 3,
+          "the three verified surfaces each get one figure");
+    char *first = pdf ? strstr(pdf, "Triangulated surface: verified face identifications") : NULL;
+    char *end = first ? strstr(first, "endstream") : NULL;
+    check(end != NULL, "the first vector page describes the triangulation");
+    if (end) {
+        *end = 0;
+        check(count(first, "(e1)") == 2 && count(first, "(T1)") == 1 && count(first, "(T4)") == 1,
+              "the sphere pairs edge e1 and includes all four faces");
+        check(!strstr(first, "1.000 0.498 0.055 RG") && !strstr(first, "0.839 0.153 0.157 RG"),
+              "the orientable closed surface has no boundary or conflicting sides");
+        *end = 'e';
+    }
+    check(pdf && strstr(pdf, "(a)") && strstr(pdf, "1.000 0.498 0.055 RG") && strstr(pdf, "0.839 0.153 0.157 RG"),
+          "the later drawings keep vertex names and show the boundary and orientation conflict");
+    check(doc && strstr(doc, "$V-E+F=4-6+4=2$") && strstr(doc, "identifies a side of") &&
+          strstr(doc, "Red sides mark conflicts"), "the proof explains Euler counting and a concrete face identification");
+    free(pdf); free(other); free(doc);
+    return failures != before;
+}
+
 /* Link validi, orientazioni incompatibili e relatori non commutativi
  * distinguono superfici e gruppi. Le firme includono anche il bordo. */
 static int test_finite_surfaces(void) {
@@ -40010,6 +40111,18 @@ static int test_output(void) {
               "a graph is included by page number, from the file next to the document");
         check(strstr(tex, "[page=2,") && strstr(tex, "[page=3,") && !strstr(tex, "[page=4,"), "the pages are numbered in the order of the statements");
         check(strstr(tex, "[page=1,") < strstr(tex, "[page=2,") && strstr(tex, "[page=2,") < strstr(tex, "[page=3,"), "and appear in that order");
+        check(strstr(tex, "\\newcounter{prooffigure}[section]") && strstr(tex, "\\thesection.\\arabic{prooffigure}"),
+              "figure numbering follows the section and restarts in each section");
+        for (int i = 1; i <= 3; i++) {
+            char reference[80], label[80], inclusion[80];
+            snprintf(reference, sizeof reference, "Figure~\\ref{proof-figure-%d} shows", i);
+            snprintf(label, sizeof label, "\\label{proof-figure-%d}", i);
+            snprintf(inclusion, sizeof inclusion, "\\includegraphics[page=%d,", i);
+            const char *mention = strstr(tex, reference), *target = strstr(tex, label), *graphic = strstr(tex, inclusion);
+            check(mention && target && graphic && mention < target && target < graphic &&
+                  count(tex, reference) == 1 && count(tex, label) == 1,
+                  "each graph has one contextual reference and one matching label before inclusion");
+        }
         check(strncmp(plots, "%PDF-", 5) == 0, "the file of the graphs is a PDF");
         check(count(plots, "/Type /Page /Parent") == 3 && strstr(plots, "/Count 3 ") != NULL, "it has one page for each included graph");
         check(strstr(tex, "\\end{enumerate}\n\\end{document}\n") != NULL, "the document is closed");
@@ -40093,17 +40206,11 @@ static int test_output(void) {
  * --full-proofs, con gli svolgimenti (capitolo 40 di main.c), e
  * --plain-proofs, senza.
  *
- * Il documento asciutto deve essere quello che il programma scriveva prima
- * che esistessero gli svolgimenti. Non basta che "non contenga lo
- * svolgimento": deve essere lo stesso file. Per questo il confronto è con un
- * documento di riferimento, il blocco plain_document_expected in fondo a
- * tests/all.tex, scritto dal programma di prima (il commit ffd029d di main)
- * sugli stessi dati, il blocco document_statements, e tenuto com'è uscito.
+ * Il documento asciutto conserva le dimostrazioni senza svolgimenti. Il
+ * blocco plain_document_expected in fondo a tests/all.tex conserva la
+ * resa attesa con le figure numerate, sugli stessi dati di document_statements.
  *
- *   1. Con --plain-proofs il documento è il riferimento, byte per byte, con
- *      una sola differenza dichiarata: la riga del preambolo che definisce
- *      \arccot, aggiunta dopo perché senza di lei un documento che lo usa
- *      non si compila. Il test la toglie, una volta, e pretende che ci sia.
+ *   1. Con --plain-proofs il documento è il riferimento, byte per byte.
  *   2. Il PDF dei grafici è quello di prima: stessa lunghezza e stessa
  *      somma di controllo (un PDF non sta nel repository: di quello di prima
  *      qui ci sono i due numeri).
@@ -40129,7 +40236,7 @@ static int test_output(void) {
  *     mathresearcher --plain-proofs riferimento.tex \
  *         tests/output/document_statements.tex
  *
- * e il file scritto, senza la riga di \arccot, prende il posto del blocco
+ * e il file scritto prende il posto del blocco
  * plain_document_expected. Lunghezza e somma di controllo del PDF dei
  * grafici le stampa questo test quando non tornano.
  *
@@ -40210,11 +40317,10 @@ static int test_plain_document(void) {
     if (written && expected) {
         char *line = strstr(written, arccot);
         check(line != NULL, "the plain document has the preamble line that defines \\arccot");
-        if (line) memmove(line, line + strlen(arccot), strlen(line + strlen(arccot)) + 1);
         size_t same = 0;
         while (written[same] && written[same] == expected[same]) same++;
         if (written[same] || expected[same]) printf("  the plain document differs from the reference at byte %zu\n", same);
-        check(!written[same] && !expected[same], "but for that line, the plain document is the document of before, byte for byte");
+        check(!written[same] && !expected[same], "the plain document is the expected numbered document, byte for byte");
         check(count(written, "Worked solution") == 0 && count(written, "The proof on record") == 0, "the plain document has no worked solution");
     }
 
@@ -42422,7 +42528,7 @@ static void worked_induction_check_document(const char *path) {
         check_statement(count(tex, "\\includegraphics") == statements && count(plots, "/Type /Page /Parent") == statements, 0, "every item has the graph of its first values, one page each");
         check_statement(strstr(tex, "\\end{array} \\]") < strstr(tex, "\\includegraphics") && strstr(tex, "\\includegraphics") < strstr(tex, "\\emph{Step 1. The idea: induction.}"),
               0, "the graph comes after the table and before the proof is explained");
-        check_statement(count(tex, "{\\small \\textbf{Graph.} The rows of the table: a dot for each value of the left side") == statements, 0, "each graph says how to read it");
+        check_statement(count(tex, "compares the initial values in the induction. Every dot") == statements, 0, "each graph says how to read it");
         check_statement(strstr(tex, "\\emph{Step 2. Base case.} For $n = 1$ the left side is $\\sum_{k=1}^{1} k = 1$") != NULL, 0, "the base case is written with the sides for n = 1");
         check_statement(strstr(tex, " ={} & \\sum_{k=1}^{n} k + \\left(n + 1\\right) && \\text{(split off the last term of the sum)} \\\\\n") != NULL &&
               strstr(tex, " && \\text{(inductive hypothesis)} \\\\\n") != NULL, 0, "the inductive step is written as a chain, each line with its reason");
@@ -53963,6 +54069,43 @@ static int test_ode_false(void) {
     int a = check_wrong_steps("tests/differential_equations/false_ode_trench_printed_answers.tex", printed, 6);
     int b = check_wrong_steps("tests/differential_equations/false_ode_companions.tex", companions, 15);
     return !(a && b && !unjustified_steps);
+}
+
+/* Il ramo oscillatorio e il punto di equilibrio usano le derivate
+ * verificate. Una famiglia libera e una funzione smentita non producono
+ * una traiettoria scelta per conto del lettore. */
+static int test_ode_solution_figures(void) {
+    int before = failures;
+    char program[] = "quaerens", input[] = "tests/differential_equations/ode_solution_figures.tex";
+    char wrong[] = "tests/differential_equations/false_ode_trench_printed_answers.tex";
+    char option[] = "--proofs", tex[] = "ode.tex", second[] = "repeat.tex", refused[] = "refused.tex";
+    char cert_option[] = "--certificates", cert[] = "ode.cert", plain[] = "plain.cert";
+    if (!place_data(input) || !place_data(wrong)) return 1;
+    char *args[] = {program, option, tex, cert_option, cert, input};
+    char *repeat[] = {program, option, second, input};
+    char *rejected[] = {program, option, refused, wrong};
+    char *without_figures[] = {program, cert_option, plain, input};
+    check(mathresearcher_main(6, args) == 1 && mathresearcher_main(4, repeat) == 1,
+          "the rejected ODE claim preserves the CLI status with figure output");
+    check(mathresearcher_main(4, rejected) == 1 && mathresearcher_main(4, without_figures) == 1,
+          "refutations without verified solutions and disabled figures preserve the CLI status");
+    char *pdf = read_file("ode-plots.pdf"), *other = read_file("repeat-plots.pdf"), *doc = read_file(tex);
+    char *checked = read_file(cert), *plain_text = read_file(plain);
+    check(pdf && other && !strcmp(pdf, other), "trajectory and phase pages are deterministic");
+    check(pdf && count(pdf, "/Type /Page /Parent") == 2 &&
+          count(pdf, "Solution: y versus x") == 2 && count(pdf, "Phase plane: y' versus y") == 2,
+          "only the two verified concrete solutions have trajectory and phase panels");
+    check(pdf && count(pdf, "1.65 w") == 4, "only the nonconstant phase curve has direction arrows");
+    check(doc && count(doc, "\\includegraphics") == 2 &&
+          strstr(doc, "Figure~\\ref{proof-figure-1} plots the verified solution.") &&
+          strstr(doc, "pairs that value with its derivative") && strstr(doc, "orange marks"),
+          "the proof explains how to pass from the solution to the initial state and its phase curve");
+    check(checked && plain_text && !strcmp(checked, plain_text), "plotting leaves the ODE certificates unchanged");
+    FILE *invalid = fopen("refused-plots.pdf", "rb");
+    check(!invalid, "refutations without verified solutions produce no plot");
+    if (invalid) fclose(invalid);
+    free(pdf); free(other); free(doc); free(checked); free(plain_text);
+    return failures != before;
 }
 
 #endif
@@ -229988,6 +230131,43 @@ static int test_integer_prime_factors(void) {
     return failures!=before;
 }
 
+/* Il primo diagramma deve avere proprio i sei divisori e soltanto gli
+ * archi di copertura. Una refutazione e un caso senza fattori non aprono
+ * una pagina, e il limite di disegno non cambia il risultato aritmetico. */
+static int test_integer_divisor_figures(void) {
+    int before = failures;
+    char program[] = "quaerens", input[] = "tests/integers/integer_divisor_figures.tex";
+    char option[] = "--proofs", tex[] = "divisors.tex", repeated[] = "repeat.tex";
+    if (!place_data(input)) return 1;
+    char *args[] = {program, option, tex, input};
+    char *repeat[] = {program, option, repeated, input};
+    check(mathresearcher_main(4, args) == 1 && mathresearcher_main(4, repeat) == 1,
+          "the rejected cases preserve the CLI status with figure output");
+    char *pdf = read_file("divisors-plots.pdf"), *other = read_file("repeat-plots.pdf"), *doc = read_file(tex);
+    check(pdf && other && !strcmp(pdf, other), "the native divisor diagrams are deterministic");
+    check(pdf && count(pdf, "/Type /Page /Parent") == 2 && doc && count(doc, "\\includegraphics") == 2,
+          "verified complete and drawable divisor sets each get an included page");
+    check(doc && strstr(doc, "exponent between zero and its multiplicity.\nFigure~\\ref{proof-figure-1}") &&
+          strstr(doc, "the path $2\\to4\\to12$ multiplies by $2$ and then by $3$, so $2\\mid12$."),
+          "the prime-factor proof explains a specific divisibility path in the numbered figure");
+    char *first = pdf ? strstr(pdf, "Divisibility among the positive divisors of 12)") : NULL;
+    char *end = first ? strstr(first, "endstream") : NULL;
+    check(end != NULL, "the first graph uses the magnitude of the signed integer");
+    if (end) {
+        *end = 0;
+        const char *labels[] = {"(1)", "(2)", "(3)", "(4)", "(6)", "(12)"};
+        for (size_t i = 0; i < sizeof labels / sizeof *labels; i++)
+            check(count(first, labels[i]) == 1, "each divisor appears exactly once");
+        check(count(first, "1.40 w") == 7, "the lattice of divisors of twelve has exactly seven covers");
+        *end = 'e';
+    }
+    const char *single = pdf ? strstr(pdf, "Divisibility among the positive divisors of 1)") : NULL;
+    check(single && count(single, "(1)") == 1 && !strstr(single, "1.40 w"),
+          "the unit diagram has one vertex and no edges");
+    free(pdf); free(other); free(doc);
+    return failures != before;
+}
+
 /* 27.3b-3. Si confrontano i verdetti dal normale ingresso. Un riscontro
  * diretto anche della nuova regola copre le formule per cui l'induzione
  * aveva già una dimostrazione indipendente. */
@@ -232351,6 +232531,7 @@ static const Test tests[] = {
     {"arithmetic/test_integer_affine_lattices", WITH_ENGINE, IN_ENGINE(test_integer_affine_lattices)},
     {"arithmetic/test_modular_sequences", WITH_ENGINE, IN_ENGINE(test_modular_sequences)},
     {"arithmetic/test_integer_prime_factors", WITH_ENGINE, IN_ENGINE(test_integer_prime_factors)},
+    {"arithmetic/test_integer_divisor_figures", WITH_ENGINE, IN_ENGINE(test_integer_divisor_figures)},
     {"arithmetic/test_integer_gcd_semantic", WITH_ENGINE, IN_ENGINE(test_integer_gcd_semantic)},
     {"arithmetic/test_discrete_extensions", WITH_ENGINE, IN_ENGINE(test_arithmetic_discrete_extensions)},
     {"arithmetic/test_budgeted_operations", WITH_ENGINE, IN_ENGINE(test_arithmetic_budgeted_operations)},
@@ -232387,6 +232568,7 @@ static const Test tests[] = {
     {"algebraic_structures/test_prime_group_actions", WITH_ENGINE, IN_ENGINE(test_prime_group_actions)},
     {"algebraic_structures/test_permutation_chains", WITH_ENGINE, IN_ENGINE(test_permutation_chains)},
     {"algebraic_structures/test_permutation_orbit_figures", WITH_ENGINE, IN_ENGINE(test_permutation_orbit_figures)},
+    {"algebraic_structures/test_permutation_cayley_figures", WITH_ENGINE, IN_ENGINE(test_permutation_cayley_figures)},
     {"algebraic_structures/test_permutation_groups", WITH_ENGINE, IN_ENGINE(test_permutation_groups)},
     {"algebraic_structures/test_book_powers", WITH_ENGINE, IN_ENGINE(test_book_powers)},
     {"algebraic_structures/test_powers", WITH_ENGINE, IN_ENGINE(test_powers)},
@@ -232693,6 +232875,7 @@ static const Test tests[] = {
     {"differential_equations/test_ode_false", WITH_ENGINE, IN_ENGINE(test_ode_false)},
     {"differential_equations/test_ode_polynomial_series", WITH_ENGINE, IN_ENGINE(test_ode_polynomial_series)},
     {"differential_equations/test_ode_series_initial_data", WITH_ENGINE, IN_ENGINE(test_ode_series_initial_data)},
+    {"differential_equations/test_ode_solution_figures", WITH_ENGINE, IN_ENGINE(test_ode_solution_figures)},
     {"differential_equations/test_ode_unseen", WITH_ENGINE, IN_ENGINE(test_ode_unseen)},
     {"engine/test_allocation_failures", WITH_ENGINE, IN_ENGINE(test_allocation_failures)},
     {"engine/test_boundary_contracts", WITH_ENGINE, IN_ENGINE(test_boundary_contracts)},
@@ -233082,6 +233265,7 @@ static const Test tests[] = {
     {"computational_topology/test_finite_ball_unions", WITH_ENGINE, IN_ENGINE(test_finite_ball_unions)},
     {"computational_topology/test_finite_regions", WITH_ENGINE, IN_ENGINE(test_finite_regions)},
     {"computational_topology/test_finite_surfaces", WITH_ENGINE, IN_ENGINE(test_finite_surfaces)},
+    {"computational_topology/test_surface_mesh_figures", WITH_ENGINE, IN_ENGINE(test_surface_mesh_figures)},
     {"computational_topology/test_finite_morse", WITH_ENGINE, IN_ENGINE(test_finite_morse)},
     {"computational_topology/test_finite_cohomology", WITH_ENGINE, IN_ENGINE(test_finite_cohomology)},
     {"computational_topology/test_finite_cohomology_uct", WITH_ENGINE, IN_ENGINE(test_finite_cohomology_uct)},
