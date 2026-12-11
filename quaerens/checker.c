@@ -647,6 +647,12 @@
  *     in ogni punto, anche all'infinito, il limite di F esiste e vale C
  *     (claim equal), non vale L (claim different L), è un numero (claim
  *     finite).
+ *   - "certificate semantic-quadratic" (236): la formula sorgente è vera
+ *     per ogni assegnazione reale delle lettere universalmente legate.
+ *     Ogni atomo ha membri ovunque definiti e le equazioni esistenziali
+ *     possono usare una potenza intera positiva della variabile legata.
+ *     Con una richiesta esterna, la formula verificata deve coincidere
+ *     con quella richiesta e il risultato richiesto deve essere vero.
  *   - "certificate exp-bound" (12i): per ogni x reale vale il confronto
  *     L < R o L <= R, dopo un'ipotesi H se c'è, dove i membri sono
  *     definiti, con (exp u) il numero e^u.
@@ -93196,9 +93202,10 @@ static void ck_sl_clear(CkSlContext *c) {
     free(r->active);
     free(c->weights);
 }
-/* Verifica la sorgente completa, i gradi della codifica e la tautologia;
- * l'esaurimento del budget resta CK_UNSUPPORTED e non una prova. */
-static CkAnswer ck_semantic_quadratic(const char **text,const char **why,long long steps) {
+/* Verifica la sorgente completa, i gradi della codifica e la tautologia.
+ * Se il chiamante indica una richiesta, la confronta con la formula
+ * appena dimostrata vera. L'esaurimento del budget resta CK_UNSUPPORTED. */
+static CkAnswer ck_semantic_quadratic(const char **text,const char **why,long long steps,const CkExpected *expected) {
     ck_begin(*text,steps);
     CkLaWork work={(unsigned long long)ck_eval_limit,128u*1024u*1024u};
     char *source=NULL;
@@ -93242,6 +93249,7 @@ static CkAnswer ck_semantic_quadratic(const char **text,const char **why,long lo
         if(*tail && (strncmp(tail,"certificate",11) || !isspace((unsigned char)tail[11]))){ck_reject("extra data follows a semantic quadratic certificate");
             goto done;
             }}
+    ck_expect_theorem(expected,source,"true");
     verified=ck_status==CK_ACCEPTED;
 done:
     if(!verified && ck_status==CK_ACCEPTED)ck_reject("semantic quadratic elimination does not prove the source formula");
@@ -112427,6 +112435,8 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start,"certificate power-series-domain",31) && isspace((unsigned char)start[31])) return ck_power_series_domain(text,why,steps,expected);
     if (!strncmp(start,"certificate modular-sequence",28) && isspace((unsigned char)start[28])) return ck_modular_sequence(text,why,steps,expected);
     if (!strncmp(start,"certificate integer-lattice",27) && isspace((unsigned char)start[27])) return ck_integer_lattice(text,why,steps,expected);
+    if (!strncmp(start,"certificate semantic-quadratic",30) && isspace((unsigned char)start[30]))
+        return ck_semantic_quadratic(text,why,steps,expected);
     if (!strncmp(start,"certificate polynomial-plane-system",35) && isspace((unsigned char)start[35]))
         return ck_plane_polynomial_system(text,why,steps,expected);
     if (!strncmp(start,"certificate integer-factors",27) && isspace((unsigned char)start[27])) return ck_integer_factors(text,why,steps,expected);
@@ -112523,7 +112533,6 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate affine-absolute", 27)) return ck_affine_absolute(text, why, steps);
     if (!strncmp(start, "certificate polynomial-multifactor", 34)) return ck_multivariate_factorization(text, why, steps);
     if (!strncmp(start, "certificate polynomial-multisimplify", 36)) return ck_multivariate_simplification(text, why, steps);
-    if (!strncmp(start, "certificate semantic-quadratic", 30)) return ck_semantic_quadratic(text, why, steps);
     if (!strncmp(start, "certificate semantic-logarithms", 31)) return ck_semantic_logarithms(text, why, steps);
     if (!strncmp(start, "certificate polynomial-real-factor", 34)) return ck_real_factorization(text, why, steps);
     if (!strncmp(start, "certificate polynomial-dynamic", 30)) return ck_dynamic_polynomials(text, why, steps);

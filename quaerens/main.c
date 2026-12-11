@@ -198414,7 +198414,8 @@ static void sl_clear(SlContext *c) {
 }
 /* La ricerca locale dimostra la tautologia dopo l'eliminazione. Il
  * certificato porta la sorgente completa; il checker rifara' la lettura,
- * i coefficienti, i casi degeneri e la verifica proposizionale. */
+ * i coefficienti, i casi degeneri e la verifica proposizionale. Il
+ * verdetto richiede che la formula verificata coincida con la richiesta. */
 static int prove_semantic_quadratic(const char *source,Verdict *verdict) {
     if(!strstr(source,"\\exists"))return 0;
     series_restart();
@@ -198476,7 +198477,12 @@ done:
         return 1;
         }
     const char *text=certificate_text,*why=NULL;
-    CkAnswer status=ck_check(&text,&why,checker_steps());
+    CkExpected expected={source,"true"};
+    CkAnswer status=ck_check_request(&text,&why,checker_steps(),&expected);
+    if (status==CK_ACCEPTED && *text) {
+        status=CK_REJECTED;
+        why="expected exactly one semantic quadratic certificate";
+    }
     if(status!=CK_ACCEPTED){if(status==CK_REJECTED)unjustified_steps++;
         snprintf(reason,sizeof reason,"semantic quadratic elimination was not accepted: %s",why?why:"verification did not finish");
         verdict->reason=reason;

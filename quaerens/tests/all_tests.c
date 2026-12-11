@@ -55381,6 +55381,33 @@ static int test_semantic_formula_certificates(void) {
     passed&=semantic_formula_certificate_case(0,quartic,13,steps[0],1)==CK_UNSUPPORTED;
     const char *bad="\\forall a\\in\\mathbb{R}\\ ((\\exists x\\in\\mathbb{R}\\ x^4+a x^2+1=0)\\iff a<-2)";
     passed&=semantic_formula_certificate_case(0,bad,13,steps[0],500000)!=CK_ACCEPTED;
+
+    /* La soglia inclusa si verifica dalla sorgente, anche se il chiamante
+     * presenta lo stesso certificato con un'altra formula o conclusione. */
+    const char *domain="\\forall a\\in\\mathbb{R}\\ ((\\exists x\\in\\mathbb{Z}\\ x^4+a x^2+1=0)\\iff a\\le-2)";
+    const char *quantifier="\\forall a\\in\\mathbb{R}\\ ((\\forall x\\in\\mathbb{R}\\ x^4+a x^2+1=0)\\iff a\\le-2)";
+    const char *witness="radix 13\npower-image 2 threshold\nentry 2 1 0 1\nresult true\n";
+    CkExpected correct={quartic,"true"}, stricter={bad,"true"}, false_claim={quartic,"false"};
+    CkExpected wrong_domain={domain,"true"}, wrong_quantifier={quantifier,"true"};
+    const char *family="semantic-quadratic";
+    passed &= source_answer_fixture_version(family,2,quartic,witness,NULL,&correct,0)==CK_ACCEPTED;
+    passed &= source_answer_fixture_version(family,2,quartic,witness,NULL,&correct,1)==CK_UNSUPPORTED;
+    passed &= source_answer_fixture_version(family,2,quartic,witness,NULL,&stricter,0)==CK_REJECTED;
+    passed &= source_answer_fixture_version(family,2,quartic,witness,NULL,&false_claim,0)==CK_REJECTED;
+    passed &= source_answer_fixture_version(family,2,bad,witness,NULL,&stricter,0)==CK_REJECTED;
+    passed &= source_answer_fixture_version(family,2,quartic,witness,NULL,&wrong_domain,0)==CK_REJECTED;
+    passed &= source_answer_fixture_version(family,2,domain,witness,NULL,&wrong_domain,0)==CK_REJECTED;
+    passed &= source_answer_fixture_version(family,2,quartic,witness,NULL,&wrong_quantifier,0)==CK_REJECTED;
+    passed &= source_answer_fixture_version(family,2,quantifier,witness,NULL,&wrong_quantifier,0)==CK_REJECTED;
+
+    /* Il formato senza sostituzione lega lo stesso tipo di conclusione. */
+    const char *quadratic="\\forall a\\in\\mathbb{R}\\ ((\\exists x\\in\\mathbb{R}\\ x^2+a=0)\\iff a\\le0)";
+    const char *hole="\\forall a\\in\\mathbb{R}\\ ((\\exists x\\in\\mathbb{R}\\ x^2+a+0/x=0)\\iff a\\le0)";
+    CkExpected quadratic_expected={quadratic,"true"};
+    CkExpected with_hole={hole,"true"};
+    passed &= source_answer_fixture(family,quadratic,"radix 7\nresult true\n",NULL,&quadratic_expected,0)==CK_ACCEPTED;
+    /* Per a=0 l'unica radice sarebbe x=0, proprio il polo del divisore. */
+    passed &= source_answer_fixture(family,hole,"radix 9\nresult true\n",NULL,&with_hole,0)==CK_REJECTED;
     return passed?0:1;
 }
 /* I testimoni scritti qui coprono sezioni irrazionali, perdita di

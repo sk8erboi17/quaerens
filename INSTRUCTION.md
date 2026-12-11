@@ -11870,6 +11870,11 @@ reconstructs the original Boolean syntax, parameter coefficients, discriminant
 and all degenerate cases. No proof relies on a producer-supplied normalized
 formula being correct.
 
+For `semantic-quadratic` certificates, `checker --expect SOURCE true FILE`
+also checks that the proof is for the caller's exact LaTeX source. This
+applies to direct quadratic elimination and to elimination after a power
+substitution.
+
 ### Two real quantifiers with affine-power fibers
 
 ```latex
