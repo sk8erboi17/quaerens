@@ -131,6 +131,10 @@
  * l'esistenza di un elemento di ordine p nel gruppo finito arbitrario.
  * PermutationGroupOrder e PermutationMembership certificano l'ordine
  * e l'appartenenza al gruppo generato dalle permutazioni dichiarate.
+ * La voce low-rank-unique di decompositions-v1 accerta o confuta
+ * l'unicità del minimo della norma spettrale o di Frobenius del residuo
+ * per matrici reali o complesse di rango al più k e delle dimensioni
+ * dichiarate, ricostruendo lo spettro dalla matrice originale.
  * VanKampenCover verifica sottocomplessi e alberi compatibili per
  * identificare il pushout dei due gruppi col gruppo dell'unione.
  * Per PolygonCW le parole chiuse sono mappe di attacco al grafo
@@ -71533,15 +71537,19 @@ done:
  * La sorgente determina operatore, campo, argomento e foresta dei passi.
  * Il verificatore non sceglie pivot e non costruisce Gram--Schmidt: usa
  * prodotti, struttura dei fattori e le radici positive gia' verificate. */
-typedef enum { CK_LD_LU, CK_LD_QR, CK_LD_RRQR, CK_LD_CHOLESKY, CK_LD_SVD, CK_LD_POLAR, CK_LD_TRUNCATED_SVD } CkLdOperation;
-typedef struct { CkLsTree tree; CkLdOperation operation; int argument; int keep; /* Rango massimo letto dalla sorgente. */ } CkLdQuery;
+typedef enum { CK_LD_LU, CK_LD_QR, CK_LD_RRQR, CK_LD_CHOLESKY, CK_LD_SVD, CK_LD_POLAR, CK_LD_TRUNCATED_SVD, CK_LD_LOW_RANK_UNIQUE } CkLdOperation;
+typedef struct {
+    CkLsTree tree; CkLdOperation operation; int argument;
+    int keep; /* Rango massimo letto dalla sorgente. */
+    int rows, cols, frobenius; /* Dimensioni del dominio di ricerca e norma della domanda di unicità. */
+} CkLdQuery;
 typedef struct {
     CkLaMatrix permutation, lower, upper, diagonal, vector;
     CkLgOrthogonal orthogonal;
     int obstruction;
 } CkLdFactors;
 static const char *ck_ld_operation(CkLdOperation operation) {
-    static const char *const names[] = {"lu","qr","rank-revealing-qr","cholesky","svd","polar","truncated-svd"};
+    static const char *const names[] = {"lu","qr","rank-revealing-qr","cholesky","svd","polar","truncated-svd","low-rank-unique"};
     return names[operation];
 }
 static void ck_ld_query_free(CkLdQuery *q) {
@@ -71552,6 +71560,37 @@ static void ck_ld_factors_free(CkLdFactors *f) {
     free(f->permutation.at); free(f->lower.at); free(f->upper.at); free(f->diagonal.at); free(f->vector.at);
     ck_lg_orthogonal_clear(&f->orthogonal); *f = (CkLdFactors){0};
 }
+/* Rilegge il dominio della variabile, il suo unico vincolo di rango e
+ * il residuo. Tutte le occorrenze della variabile indicano la stessa
+ * matrice, e il campo del vincolo deve coincidere con quello del carrier. */
+static int ck_ld_unique_source(CkLdQuery *q,CkLaSource *s) {
+    long long m,n,k;
+    int bound,ranked,subtracted;
+    if (!ck_la_expect(s,"\\operatorname") || !ck_la_expect(s,"{") || !ck_la_expect(s,"argmin") ||
+        !ck_la_expect(s,"}") || !ck_la_expect(s,"_") || !ck_la_expect(s,"{") ||
+        !ck_lp_bound_letter(s,&bound) || bound=='i' || !ck_la_expect(s,"\\in") || !ck_ls_source_domain(&q->tree) ||
+        !ck_la_expect(s,"^") || !ck_la_expect(s,"{") ||
+        !ck_la_bound_integer(s,&m,0,0) || m>INT_MAX || !ck_la_expect(s,"\\times") ||
+        !ck_la_bound_integer(s,&n,0,0) || n>INT_MAX || !ck_la_expect(s,"}") || !ck_la_expect(s,",") ||
+        !ck_la_expect(s,"\\operatorname") || !ck_la_expect(s,"{") || !ck_la_expect(s,"rank") ||
+        !ck_la_expect(s,"}") || !ck_la_expect(s,"_") || !ck_la_expect(s,"{") ||
+        !ck_ls_source_domain(&q->tree) || !ck_la_expect(s,"}") ||
+        !ck_la_expect(s,"(") || !ck_lp_bound_letter(s,&ranked) || ranked!=bound || !ck_la_expect(s,")") ||
+        (!ck_la_take(s,"\\le") && !ck_la_take(s,"\\leq")) ||
+        !ck_la_bound_integer(s,&k,0,0) || k>INT_MAX || !ck_la_expect(s,"}")) return 0;
+    q->rows=(int)m; q->cols=(int)n; q->keep=(int)k;
+    int scaled=ck_la_take(s,"\\left");
+    if (!ck_la_expect(s,"\\|") || !ck_la_expect(s,"(")) return 0;
+    q->argument=ck_ls_term(&q->tree);
+    if (q->argument<0 || !ck_la_expect(s,"-") || !ck_lp_bound_letter(s,&subtracted) ||
+        subtracted!=bound || !ck_la_expect(s,")") || (scaled && !ck_la_expect(s,"\\right")) ||
+        !ck_la_expect(s,"\\|") || !ck_la_expect(s,"_")) return 0;
+    int braces=ck_la_take(s,"{");
+    q->frobenius=ck_la_take(s,"F");
+    if (!q->frobenius && !ck_la_expect(s,"2")) return 0;
+    return (!braces || ck_la_expect(s,"}")) && ck_status==CK_ACCEPTED;
+}
+
 static int ck_ld_source(CkLdQuery *q, CkLaWork *w, CkLaDomain domain, const char *text) {
     CkLaSource *s = &q->tree.source; *s = (CkLaSource){text,domain,w,0,NULL};
     int wrappers = 0;
@@ -71571,11 +71610,14 @@ static int ck_ld_source(CkLdQuery *q, CkLaWork *w, CkLaDomain domain, const char
     else if (!strcmp(name, "SVD")) q->operation = CK_LD_SVD;
     else if (!strcmp(name, "Polar")) q->operation = CK_LD_POLAR;
     else if (!strcmp(name, "TruncatedSVD")) q->operation = CK_LD_TRUNCATED_SVD;
+    else if (!strcmp(name, "Unique")) q->operation = CK_LD_LOW_RANK_UNIQUE;
     else { ck_reject("this decomposition source operator has no certificate contract"); return 0; }
     if (q->operation != CK_LD_LU && domain.kind == 'Q') { ck_reject("orthogonal normalization, positive Cholesky, SVD and polar decomposition require R or C"); return 0; }
     if (!ck_la_expect(s, "}") || !ck_la_expect(s, "_") || !ck_la_expect(s, "{") || !ck_ls_source_domain(&q->tree) ||
         !ck_la_expect(s, "}") || !ck_la_expect(s, "(")) return 0;
-    q->argument = ck_ls_expression(&q->tree);
+    if (q->operation==CK_LD_LOW_RANK_UNIQUE) {
+        if (!ck_ld_unique_source(q,s)) return 0;
+    } else q->argument=ck_ls_expression(&q->tree);
     if (q->argument < 0 || !ck_ls_matrix_type(q->tree.node[q->argument].type)) {
         ck_reject("a decomposition requires a complete typed matrix argument"); return 0;
     }
@@ -71602,6 +71644,7 @@ static const CkLaMatrix *ck_ld_argument(const CkLdQuery *q) {
     if(q->operation==CK_LD_TRUNCATED_SVD&&(q->keep>n->value.rows||q->keep>n->value.cols)){
         ck_reject("the source rank bound exceeds the smaller matrix dimension");return NULL;
     }
+    if (q->operation==CK_LD_LOW_RANK_UNIQUE && !ck_ls_shape(&n->value,q->rows,q->cols)) return NULL;
     return &n->value;
 }
 static int ck_ld_read_matrix(CkLaWork *w, CkLaDomain domain, const char *name, int rows, int cols, CkLaMatrix *out) {
@@ -72014,7 +72057,26 @@ static int ck_ld_spectral_answer(CkLaSource *s, CkLdOperation operation, const C
     return ck_la_expect(s,")");
 }
 
-static CkAnswer ck_linear_decompositions(const char **text, const char **why, long long steps) {
+/* La completezza dello spettro e l'ordinamento dei blocchi rendono
+ * decidibile l'unicità dell'argmin. Per k=0 l'insieme ammissibile è un
+ * singoletto; se k raggiunge il rango di A, solo A ha errore zero.
+ * Altrimenti nella norma spettrale si può perturbare il primo valore
+ * trattenuto di quanto vale il primo scartato: il resto della diagonale
+ * residua non cambia e il massimo resta proprio quel valore scartato.
+ * In Frobenius, con P proiettore sull'immagine di B*,
+ * ||A-B||_F^2=||A(I-P)||_F^2+||AP-B||_F^2. Il primo termine è minimo
+ * quando P cattura la massima massa spettrale di A*A. I pesi diagonali
+ * di P nella base singolare appartengono a [0,1] e sommano a rank(P).
+ * Con un salto stretto al taglio, l'uguaglianza impone peso 1 sulle
+ * prime k direzioni e 0 altrove, dunque determina P e poi B=AP.
+ * Con parità al taglio, scambiare le due direzioni ortogonali di
+ * valore positivo dà due matrici distinte che raggiungono il limite. */
+static int ck_ld_low_rank_unique(const CkLdQuery *q,const CkLdSpectral *r) {
+    return !q->keep || q->keep>=r->rank ||
+        (q->frobenius && r->positive_owner[q->keep-1]!=r->positive_owner[q->keep]);
+}
+
+static CkAnswer ck_linear_decompositions(const char **text, const char **why, long long steps,const CkExpected *expected) {
     ck_begin(*text, steps);
     CkLaWork work = {(unsigned long long)(ck_eval_limit < CK_MAX_MATRIX_WORK ? ck_eval_limit : CK_MAX_MATRIX_WORK),CK_ARENA_BYTES};
     CkLaDomain domain = {0,0}; CkLdQuery query = {0}; CkLdFactors factors = {0}; CkLdSpectral spectral = {0};
@@ -72050,25 +72112,29 @@ static CkAnswer ck_linear_decompositions(const char **text, const char **why, lo
     case CK_LD_CHOLESKY:
         if (!ck_ld_cholesky(&work, domain, argument, &factors)) goto done;
         break;
-    case CK_LD_SVD: case CK_LD_POLAR: case CK_LD_TRUNCATED_SVD:
+    case CK_LD_SVD: case CK_LD_POLAR: case CK_LD_TRUNCATED_SVD: case CK_LD_LOW_RANK_UNIQUE:
         if (!ck_ld_spectral(&work, domain, argument, &spectral)) goto done;
         break;
     }
-    if (!ck_word("claim") || !ck_word(factors.obstruction ? "false" : "answer") || !ck_tr_line()) {
+    const char *claim=query.operation==CK_LD_LOW_RANK_UNIQUE?
+        (ck_ld_low_rank_unique(&query,&spectral)?"true":"false"):factors.obstruction?"false":"answer";
+    int boolean=query.operation==CK_LD_LOW_RANK_UNIQUE || factors.obstruction;
+    if (!ck_word("claim") || !ck_word(claim) || !ck_tr_line()) {
         ck_reject("the decomposition result is not the verified construction or exact Cholesky obstruction"); goto done;
     }
-    answer = ck_ls_answer_text(&work, factors.obstruction);
+    answer = ck_ls_answer_text(&work, boolean);
     if (!answer) goto done;
     CkLaSource written = {answer,domain,&work,0,NULL};
     if (query.operation == CK_LD_SVD || query.operation == CK_LD_POLAR || query.operation==CK_LD_TRUNCATED_SVD) {
         if (!ck_ld_spectral_answer(&written, query.operation, argument, &spectral,query.keep)) goto done;
-    } else if (!ck_ld_answer(&written, query.operation, &factors)) goto done;
+    } else if (query.operation!=CK_LD_LOW_RANK_UNIQUE && !ck_ld_answer(&written, query.operation, &factors)) goto done;
     ck_la_space(&written);
     if (*written.at || !ck_word("end") || !ck_tr_line()) { ck_reject("the written decomposition or certificate has missing or unused data"); goto done; }
     {
         const char *tail = ck_cursor; while (isspace((unsigned char)*tail)) tail++;
         if (*tail && (strncmp(tail,"certificate",11) || !isspace((unsigned char)tail[11]))) { ck_reject("unexpected data follows the decomposition certificate"); goto done; }
     }
+    ck_expect_theorem(expected,source,boolean?claim:answer);
     verified = ck_status == CK_ACCEPTED;
 done:
     if (ck_status == CK_ACCEPTED && !verified) ck_reject("the exact finite decomposition was not completely verified");
@@ -111651,6 +111717,18 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
         const char *entry=start+23; while (isspace((unsigned char)*entry)) entry++;
         if (!strncmp(entry,"family",6) && isspace((unsigned char)entry[6])) return ck_check_normal_form_germs(text,why,steps,expected);
     }
+    const char *linear_family=NULL;
+    if (!strncmp(start,"certificate linear-algebra",26) && isspace((unsigned char)start[26])) {
+        const char *family=start+26;
+        while (isspace((unsigned char)*family)) family++;
+        if (!strncmp(family,"family",6) && isspace((unsigned char)family[6])) {
+            linear_family=family+6;
+            while (isspace((unsigned char)*linear_family)) linear_family++;
+            if (!strncmp(linear_family,"decompositions-v1",17) &&
+                (!linear_family[17] || isspace((unsigned char)linear_family[17])))
+                return ck_linear_decompositions(text,why,steps,expected);
+        }
+    }
     if (expected) {
         *why="this certificate family has no expected-source adapter";
         return CK_UNSUPPORTED;
@@ -111732,10 +111810,8 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate classical-series", 28)) return ck_classical_series(text, why, steps);
     if (!strncmp(start, "certificate vector-space-proof", 30)) return ck_vector_space_proof(text, why, steps);
     if (!strncmp(start, "certificate linear-algebra", 26)) {
-        const char *family = start + 26;
-        while (isspace((unsigned char)*family)) family++;
-        if (!strncmp(family, "family", 6) && isspace((unsigned char)family[6])) {
-            family += 6; while (isspace((unsigned char)*family)) family++;
+        const char *family=linear_family;
+        if (family) {
             if (!strncmp(family, "inverse-perturbation-v1", 23) && (!family[23] || isspace((unsigned char)family[23]))) return ck_inverse_perturbation(text, why, steps);
             if (!strncmp(family, "numerical-v1", 12) && (!family[12] || isspace((unsigned char)family[12]))) return ck_numerical(text, why, steps);
             if (!strncmp(family,"sparse-induction-v1",19)&&(!family[19]||isspace((unsigned char)family[19])))return ck_sparse_induction(text,why,steps);
@@ -111747,7 +111823,6 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
             if (!strncmp(family,"matrix-function-v1",18)&&(!family[18]||isspace((unsigned char)family[18])))return ck_matrix_function(text,why,steps);
             if (!strncmp(family,"matrix-equation-v1",18)&&(!family[18]||isspace((unsigned char)family[18])))return ck_matrix_equation(text,why,steps);
             if (!strncmp(family,"approximation-v1",16)&&(!family[16]||isspace((unsigned char)family[16])))return ck_linear_approximation(text,why,steps);
-            if (!strncmp(family, "decompositions-v1", 17) && (!family[17] || isspace((unsigned char)family[17]))) return ck_linear_decompositions(text, why, steps);
             if (!strncmp(family, "universal-spaces-v1", 19) && (!family[19] || isspace((unsigned char)family[19]))) return ck_universal_spaces(text, why, steps);
             if (!strncmp(family, "parameter-forms-v1", 18) && (!family[18] || isspace((unsigned char)family[18]))) return ck_parameter_forms(text, why, steps, 0);
             if (!strncmp(family, "parameter-cholesky-v1", 21) && (!family[21] || isspace((unsigned char)family[21]))) return ck_parameter_forms(text, why, steps, 1);

@@ -12646,6 +12646,32 @@ Eckart--Young--Mirsky theorem establishes optimality for rank at most k.
 This is not a floating-point or randomized truncated SVD algorithm; the
 existing exact SVD representation and resource limits apply.
 
+```latex
+\operatorname{Unique}_{\mathbb{R}}(
+  \operatorname{argmin}_{B\in\mathbb{R}^{3\times3},\
+    \operatorname{rank}_{\mathbb{R}}(B)\le1}
+  \left\|(\begin{pmatrix}5&0&0\\0&5&0\\0&0&1\end{pmatrix}-B)\right\|_{F})
+```
+
+`Unique` decides whether the rank-constrained minimum has exactly one
+minimizer. Use the same field (R or C) in all three annotations. The
+carrier dimensions must match the exact coordinate matrix, the bound
+must be a nonnegative literal integer, and the residual has the form
+`(A-B)` with the bound letter `B`. The letter `i` represents the
+imaginary constant. Parenthesize sums and differences
+inside `A`. Norm subscript `2` means spectral, and `F` means
+Frobenius. For both norms the minimizer is unique if the bound is zero
+or at least the rank of the source matrix. At an intermediate bound
+`k` the spectral minimum is never unique. The Frobenius minimum is
+unique exactly when the singular values at positions `k` and `k+1`
+differ, with positions numbered from one. The example is false because
+both leading singular values are five. The checker verifies the exact
+singular spectrum against the source before deciding the predicate.
+
+The standalone `checker --expect SOURCE RESULT FILE` can bind any
+`decompositions-v1` certificate to its source and written result. For
+`Unique`, `RESULT` is `true` or `false`.
+
 ### Analytic matrix functions (chapter 153)
 
 `MatrixExp`, `MatrixSin`, `MatrixCos`, `MatrixLog`, `MatrixSqrt` use

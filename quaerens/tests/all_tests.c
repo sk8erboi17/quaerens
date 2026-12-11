@@ -350,6 +350,7 @@
  *       14.38 test_complex_root_discs
  *       14.39 test_implicit_parameter_spectral
  *       14.40 test_truncated_svd
+ *       14.40a test_low_rank_uniqueness
  *       14.41 test_analytic_matrix_functions
  *       14.42 test_quadratic_proximal_methods
  *       14.43a test_primal_dual_bounds, 14.43b test_joint_radical_fields
@@ -30378,6 +30379,43 @@ static int test_truncated_svd(void){
     }
     free(data);check(count==9,"all rank truncation data were exercised");ld_trace_clear();return failures!=before;
 }
+
+/* 14.40a. Il predicato legge norma, rango e carrier dalla sorgente e
+ * conserva la distinzione fra confutazione matematica e forma non letta. */
+static int test_low_rank_uniqueness(void) {
+    static const Outcome expected[] = {
+        REFUTED,PROVED,REFUTED,PROVED,PROVED,PROVED,PROVED,REFUTED,REFUTED,PROVED,
+        UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED
+    };
+    int before=failures;
+    size_t i=0;
+    engine_init();
+    char *data=read_domain_file("tests/linear_algebra/low_rank_uniqueness.tex");
+    const char *at=data,*item,*end;
+    while (data && next_item(&at,&item,&end)) {
+        if (i>=sizeof expected/sizeof *expected) {
+            check(0,"unexpected extra rank-constrained uniqueness fixture");
+            break;
+        }
+        Outcome want=expected[i++];
+        Verdict v=prove_item(item,end);
+        check(v.outcome==want,"rank-constrained uniqueness agrees with the exact source case");
+        if (want==UNSUPPORTED) {
+            check(!v.certificate,"ill-typed uniqueness requests have no positive certificate");
+            continue;
+        }
+        const char *cursor=v.certificate,*why=NULL;
+        const CkExpected request={ld_last.source,want==PROVED?"true":"false"};
+        check(cursor && ld_last.valid && ld_last.query.operation==LD_LOW_RANK_UNIQUE &&
+            ck_check_request(&cursor,&why,0,&request)==CK_ACCEPTED && !*cursor,
+            "the complete singular witness checks for the original uniqueness proposition");
+    }
+    check(i==sizeof expected/sizeof *expected,"all low-rank uniqueness fixtures were exercised");
+    free(data);
+    ld_trace_clear();
+    return failures!=before;
+}
+
 /* 14.41. Le matrici nilpotenti danno valori esatti. Gli altri casi
  * devono rispettare la tolleranza senza confrontare numeri floating-point. */
 static int test_analytic_matrix_functions(void){
@@ -227000,6 +227038,48 @@ static int test_svd_polar_certificates(void) {
         check(truncated && checker_answer_of(altered, &why) != CK_ACCEPTED, "a partial spectral block or printed SVD factor cannot accept a checked prefix");
     }
     check(made && checker_answer_of(cert, &why) == CK_ACCEPTED, "full SVD verification recovers after malformed certificates and exhausted budgets");
+    const char *frobenius="\\operatorname{Unique}_{\\mathbb{R}}(\\operatorname{argmin}_{B\\in\\mathbb{R}^{3\\times2},\\operatorname{rank}_{\\mathbb{R}}(B)\\le1}"
+        "\\left\\|(\\begin{pmatrix}-2&-1\\\\2&-1\\\\0&0\\end{pmatrix}-B)\\right\\|_{F})";
+    char source[512];
+    check(transcendental_replaced(altered,sizeof altered,fixture[0].body,"operation svd","operation low-rank-unique"),
+        "reuse the independent complete singular factors for uniqueness");
+    made=decomposition_test_certificate(cert,sizeof cert,frobenius,altered,"true","");
+    CkExpected request={frobenius,"true"};
+    cursor=cert;
+    check(made && ck_check_request(&cursor,&why,0,&request)==CK_ACCEPTED,
+        "the Frobenius minimum with a strict cut is certified unique");
+    cursor=cert;
+    check(made && ck_check_request(&cursor,&why,1,&request)==CK_UNSUPPORTED,
+        "a budget too small for the source-bound uniqueness proof cannot certify it");
+    request.result="false";
+    cursor=cert;
+    check(made && ck_check_request(&cursor,&why,0,&request)==CK_REJECTED,
+        "the expected uniqueness polarity is part of the checked request");
+    check(transcendental_replaced(source,sizeof source,frobenius,"_{F})","_{2})"),"prepare spectral objective on the same matrix");
+    request=(CkExpected){source,"true"};
+    cursor=cert;
+    check(made && ck_check_request(&cursor,&why,0,&request)==CK_REJECTED,
+        "a Frobenius proof cannot certify a caller's spectral request");
+    made=decomposition_test_certificate(cert,sizeof cert,source,altered,"false","");
+    request.result="false";
+    cursor=cert;
+    check(made && ck_check_request(&cursor,&why,0,&request)==CK_ACCEPTED,
+        "the same intermediate rank bound has distinct spectral minimizers");
+    made=decomposition_test_certificate(cert,sizeof cert,source,altered,"true","");
+    check(made && checker_answer_of(cert,&why)==CK_REJECTED,
+        "a false uniqueness claim cannot reuse a correct complete spectrum");
+    static const char *const source_changes[][2]={{"{3\\times2}","{2\\times3}"},{"-B)","-C)"},{"rank}_{\\mathbb{R}","rank}_{\\mathbb{C}"}};
+    for (size_t j=0;j<sizeof source_changes/sizeof *source_changes;j++) {
+        made=transcendental_replaced(source,sizeof source,frobenius,source_changes[j][0],source_changes[j][1]) &&
+            decomposition_test_certificate(cert,sizeof cert,source,altered,"true","");
+        check(made && checker_answer_of(cert,&why)==CK_REJECTED,
+            "changing carrier dimensions, scalar field or binder occurrence invalidates the proof");
+    }
+    made=transcendental_replaced(source,sizeof source,frobenius,"B\\in","i\\in") &&
+        transcendental_replaced(cert,sizeof cert,source,"(B)","(i)") &&
+        transcendental_replaced(source,sizeof source,cert,"-B)","-i)") &&
+        decomposition_test_certificate(cert,sizeof cert,source,altered,"true","");
+    check(made && checker_answer_of(cert,&why)==CK_REJECTED,"the imaginary unit cannot be rebound as the minimizer");
     printf("%s: %d of %d SVD/polar certificate checks passed\n", failures == before ? "PASS" : "FAIL", checks - first_check - (failures - before), checks - first_check);
     return failures != before;
 }
@@ -231161,6 +231241,7 @@ static const Test tests[] = {
     {"linear_algebra/test_implicit_parameter_spectral", WITH_ENGINE, IN_ENGINE(test_implicit_parameter_spectral)},
     {"linear_algebra/test_convex_primal_dual_large", WITH_ENGINE, IN_ENGINE(test_convex_primal_dual_large)},
     {"linear_algebra/test_truncated_svd", WITH_ENGINE, IN_ENGINE(test_truncated_svd)},
+    {"linear_algebra/test_low_rank_uniqueness", WITH_ENGINE, IN_ENGINE(test_low_rank_uniqueness)},
     {"linear_algebra/test_analytic_matrix_functions", WITH_ENGINE, IN_ENGINE(test_analytic_matrix_functions)},
     {"linear_algebra/test_quadratic_proximal_methods", WITH_ENGINE, IN_ENGINE(test_quadratic_proximal_methods)},
     {"linear_algebra/test_primal_dual_bounds",WITH_ENGINE,IN_ENGINE(test_primal_dual_bounds)},

@@ -944,7 +944,7 @@
  *   144. Forme canoniche: Jordan, razionale, Smith, Hermite, Schur
  *   145. Forme bilineari, sesquilineari e quadratiche (145a-)
  *   146. Decomposizioni: LU, QR, Cholesky, LDL^T, SVD, polare e
- *        approssimazioni ottime di rango limitato (146d)
+ *        approssimazioni ottime di rango limitato e loro unicità (146d)
  *   147. Algebra lineare numerica verificabile: residui esatti e limiti
  *        (147a-)
  *   148. Algebra lineare sparsa e strutturata (148a-148k, nelle regioni del
@@ -166168,15 +166168,20 @@ static int prove_linear_sparse(const char *source,Verdict *verdict){
 }
 
 /* 146b. Una domanda di fattorizzazione conserva sorgente e carrier. */
-typedef enum { LD_LU,LD_QR,LD_RANK_QR,LD_CHOLESKY,LD_SVD,LD_POLAR,LD_TRUNCATED_SVD } LdOperation;
-typedef struct { const char *source;LsQuery core;LdOperation operation;int argument;int keep; /* Rango massimo richiesto per il troncamento. */ } LdQuery;
+typedef enum { LD_LU,LD_QR,LD_RANK_QR,LD_CHOLESKY,LD_SVD,LD_POLAR,LD_TRUNCATED_SVD,LD_LOW_RANK_UNIQUE } LdOperation;
+typedef struct {
+    const char *source; LsQuery core; LdOperation operation; int argument;
+    int keep; /* Rango massimo richiesto per l'approssimazione. */
+    int rows, columns, frobenius; /* Carrier della variabile e norma della domanda di unicità. */
+} LdQuery;
 typedef struct { LdLU lu;LdQR qr;LdCholesky cholesky;LdSVD svd; } LdResult;
 static const char *ld_operation_name(LdOperation operation) {
-    static const char *names[]={"lu","qr","rank-revealing-qr","cholesky","svd","polar","truncated-svd"};return names[operation];
+    static const char *names[]={"lu","qr","rank-revealing-qr","cholesky","svd","polar","truncated-svd","low-rank-unique"};return names[operation];
 }
 static int ld_operator(const char *name,LdOperation *operation) {
     static const struct { const char *name;LdOperation operation; } operators[]={
-        {"LU",LD_LU},{"QR",LD_QR},{"RankRevealingQR",LD_RANK_QR},{"Cholesky",LD_CHOLESKY},{"SVD",LD_SVD},{"Polar",LD_POLAR},{"TruncatedSVD",LD_TRUNCATED_SVD}
+        {"LU",LD_LU},{"QR",LD_QR},{"RankRevealingQR",LD_RANK_QR},{"Cholesky",LD_CHOLESKY},{"SVD",LD_SVD},{"Polar",LD_POLAR},{"TruncatedSVD",LD_TRUNCATED_SVD},
+        {"Unique",LD_LOW_RANK_UNIQUE}
     };
     for(size_t i=0;i<sizeof operators/sizeof *operators;i++)if(!strcmp(name,operators[i].name)){
         *operation=operators[i].operation;return 1;
@@ -166193,6 +166198,73 @@ static int ld_query_prefix(const char *source) {
     int found=is_command("operatorname")&&matrix_word(name,sizeof name)&&ld_operator(name,&operation);
     parser_restore(saved);consumed=old_consumed;syntax_where=old_where;failure=old_failure;return found;
 }
+
+/* Legge un indice non negativo rappresentabile, senza valutare espressioni. */
+static int ld_nonnegative_index(int *out) {
+    if (token.kind!=T_NUM || token.value<0 || token.value>INT_MAX) return 0;
+    *out=(int)token.value;
+    next_token();
+    return 1;
+}
+
+/* Legge il minimo di ||(A-B)|| sul carrier dichiarato di B con un
+ * vincolo di rango. Il nome legato è ammesso solo nel vincolo e nel
+ * residuo; il lettore tipato di A continua a esigere voci chiuse. */
+static int ld_read_unique(LaWork *w,LdQuery *q) {
+    char name[32];
+    if (!is_command("operatorname") || !matrix_word(name,sizeof name) || strcmp(name,"argmin")) return 0;
+    next_token();
+    expect_char('_',"a low-rank minimum needs its constraint subscript");
+    expect_char('{',"the constraints must be in braces");
+    if (syntax_error || token.kind!=T_LETTER || token.ch=='i') return 0;
+    int bound=token.ch;
+    next_token();
+    if (!is_command("in")) return 0;
+    next_token();
+    if (!ls_domain_read(w,&q->core)) return 0;
+    expect_char('^',"the matrix carrier needs two dimensions");
+    expect_char('{',"the dimensions must be in braces");
+    if (syntax_error || !ld_nonnegative_index(&q->rows) || !is_command("times")) return 0;
+    next_token();
+    if (!ld_nonnegative_index(&q->columns)) return 0;
+    expect_char('}',"the dimensions need their closing brace");
+    expect_char(',',"the carrier is followed by the rank constraint");
+    if (syntax_error || !is_command("operatorname") || !matrix_word(name,sizeof name) || strcmp(name,"rank")) return 0;
+    next_token();
+    if (!ls_domain_subscript(w,&q->core) || token.kind!=T_OPEN) return 0;
+    next_token();
+    if (token.kind!=T_LETTER || token.ch!=bound) return 0;
+    next_token();
+    if (token.kind!=T_CLOSE) return 0;
+    next_token();
+    if (!is_command("le") && !is_command("leq")) return 0;
+    next_token();
+    if (!ld_nonnegative_index(&q->keep)) return 0;
+    expect_char('}',"the rank constraint needs its closing brace");
+    int scaled=token.kind==T_NORM_OPEN;
+    if (syntax_error || (!scaled && !is_char(ESCAPED+'|'))) return 0;
+    next_token();
+    if (token.kind!=T_OPEN) return 0;
+    next_token();
+    q->argument=ls_read_product(w,&q->core);
+    if (q->argument<0 || !is_char('-')) return 0;
+    next_token();
+    if (token.kind!=T_LETTER || token.ch!=bound) return 0;
+    next_token();
+    if (token.kind!=T_CLOSE) return 0;
+    next_token();
+    if (scaled?token.kind!=T_NORM_CLOSE:!is_char(ESCAPED+'|')) return 0;
+    next_token();
+    expect_char('_',"choose the spectral or Frobenius norm");
+    int braces=is_char('{');
+    if (braces) next_token();
+    q->frobenius=token.kind==T_LETTER && token.ch=='F';
+    if (syntax_error || (!q->frobenius && (token.kind!=T_NUM || token.value!=2 || token.digits!=1))) return 0;
+    next_token();
+    if (braces) expect_char('}',"the norm subscript needs its closing brace");
+    return !syntax_error;
+}
+
 static int ld_parse_query(LaWork *w,const char *source,LdQuery *q,int evaluate) {
     *q=(LdQuery){.source=source,.argument=-1};q->core.source=source;q->core.root=-1;
     if(strlen(source)>=MAX_FORMULA)return la_error(w,"the decomposition source exceeds its parsing budget" RESOURCE_LIMIT(RESOURCE_LENGTH));
@@ -166202,12 +166274,16 @@ static int ld_parse_query(LaWork *w,const char *source,LdQuery *q,int evaluate) 
     next_token();if(!ls_domain_subscript(w,&q->core))return 0;
     if(!(q->operation==LD_LU?lq_form_domain(w,&q->core.domain):lg_geometric_domain(w,&q->core.domain)))return 0;
     if(token.kind!=T_OPEN)return la_error(w,"the decomposition argument needs its opening parenthesis");
-    next_token();q->argument=ls_read_comparison(w,&q->core);q->core.root=q->argument;
+    next_token();
+    if (q->operation==LD_LOW_RANK_UNIQUE) {
+        if (!ld_read_unique(w,q))
+            return w->error[0]?0:la_error(w,"Unique requires a typed rank-constrained minimum of the spectral or Frobenius residual norm");
+    } else q->argument=ls_read_comparison(w,&q->core);
+    q->core.root=q->argument;
     if(q->argument<0)return 0;
     if(q->operation==LD_TRUNCATED_SVD){
         expect_char(',',"TruncatedSVD requires a nonnegative integer rank bound");
-        if(syntax_error||token.kind!=T_NUM||token.value<0||token.value>INT_MAX)return la_error(w,"the rank bound must be a nonnegative integer");
-        q->keep=(int)token.value;next_token();
+        if(syntax_error||!ld_nonnegative_index(&q->keep))return la_error(w,"the rank bound must be a nonnegative integer");
     }
     if(token.kind!=T_CLOSE)return la_error(w,"the decomposition requires its complete argument list");
     next_token();
@@ -166224,6 +166300,11 @@ static const LaMatrix *ld_argument(LaWork *w,const LdQuery *q) {
        node->output_carrier.kind!=LSC_VECTOR||node->output_carrier.dual){
         la_error(w,"a decomposition needs an explicitly declared coordinate representation of its carrier");return NULL;
     }
+    if (q->operation==LD_LOW_RANK_UNIQUE &&
+        (la_rows(&node->value)!=q->rows || la_columns(&node->value)!=q->columns)) {
+        la_error(w,"the matrix and the minimizer carrier must have the same dimensions");
+        return NULL;
+    }
     return la_matrix_valid(w,&node->value)?&node->value:NULL;
 }
 static int ld_evaluate(LaWork *w,const LdQuery *q,LdResult *r) {
@@ -166235,10 +166316,22 @@ static int ld_evaluate(LaWork *w,const LdQuery *q,LdResult *r) {
     case LD_TRUNCATED_SVD:
         if(q->keep>la_rows(a)||q->keep>la_columns(a))return la_error(w,"the requested rank exceeds the smaller matrix dimension");
         return ld_svd(w,a,&r->svd);
-    case LD_SVD:case LD_POLAR:return ld_svd(w,a,&r->svd);
+    case LD_SVD:case LD_POLAR:case LD_LOW_RANK_UNIQUE:return ld_svd(w,a,&r->svd);
     }
     return la_error(w,"the decomposition operation is not implemented");
 }
+/* Con spettro decrescente, il taglio di Frobenius dà unicità solo fra
+ * due blocchi distinti di valori positivi. Nei due casi estremi la
+ * risposta è unica per entrambe le norme. */
+static int ld_low_rank_unique(const LdQuery *q,const LdSVD *svd) {
+    if (!q->keep || q->keep>=svd->rank) return 1;
+    if (!q->frobenius) return 0;
+    int count=0;
+    for (int j=0;j<svd->count && count<q->keep;j++)
+        count+=svd->spectral.spectrum.root[svd->order[j]].multiplicity;
+    return count==q->keep;
+}
+
 static int ld_answer(const LdQuery *q,const LdResult *r,char *out,size_t size) {
     proof_reset();
     switch(q->operation){
@@ -166261,6 +166354,9 @@ static int ld_answer(const LdQuery *q,const LdResult *r,char *out,size_t size) {
         las_put_root_definitions(&r->svd.spectral.spectrum);proof_add("(");
         ld_polar_put_sum(&r->svd,0,q->core.domain.kind==LA_C);proof_add(",");
         ld_polar_put_sum(&r->svd,1,q->core.domain.kind==LA_C);proof_add(")");break;
+    case LD_LOW_RANK_UNIQUE:
+        if (size) out[0]=0;
+        return size!=0;
     }
     if(proof_broken||failure||proof_length>=size)return 0;
     memcpy(out,proof_text,proof_length+1);return 1;
@@ -166268,6 +166364,13 @@ static int ld_answer(const LdQuery *q,const LdResult *r,char *out,size_t size) {
 static void ld_cert_matrix(const char *name,const LaMatrix *a) {
     cert_add("factor %s %d %d\n",name,la_rows(a),la_columns(a));la_cert_matrix(a);
 }
+/* Restituisce la polarità di una proposizione oppure il marcatore delle
+ * richieste di valore. La risposta di valore viene controllata a parte. */
+static const char *ld_claim(const LdQuery *q,const LdResult *r) {
+    if (q->operation==LD_LOW_RANK_UNIQUE) return ld_low_rank_unique(q,&r->svd)?"true":"false";
+    return q->operation==LD_CHOLESKY && !r->cholesky.positive?"false":"answer";
+}
+
 static int ld_certificate(LaWork *w,const LdQuery *q,const LdResult *r,const char *answer) {
     certificate_length=certificate_broken=0;
     cert_add("certificate linear-algebra\nfamily decompositions-v1\nsource %zu ",strlen(q->source));
@@ -166289,9 +166392,11 @@ static int ld_certificate(LaWork *w,const LdQuery *q,const LdResult *r,const cha
             else{cert_add("obstruction nonpositive\n");ld_cert_matrix("vector",&r->cholesky.bad);}
         }
         break;
-    case LD_SVD:case LD_POLAR:case LD_TRUNCATED_SVD:if(!ld_svd_certificate(w,&r->svd))return 0;break;
+    case LD_SVD:case LD_POLAR:case LD_TRUNCATED_SVD:case LD_LOW_RANK_UNIQUE:
+        if(!ld_svd_certificate(w,&r->svd))return 0;
+        break;
     }
-    cert_add("claim %s\nanswer %zu ",q->operation==LD_CHOLESKY&&!r->cholesky.positive?"false":"answer",strlen(answer));
+    cert_add("claim %s\nanswer %zu ",ld_claim(q,r),strlen(answer));
     if(!*answer)cert_add("-");
     for(const unsigned char *p=(const unsigned char *)answer;*p;p++)cert_add("%02x",(unsigned)*p);
     cert_add("\nend\n");return !certificate_broken&&!failure;
@@ -166313,12 +166418,24 @@ static void ld_proof(const LdQuery *q,const LdResult *r,const char *answer) {
             proof_add("The source entries at (%d,%d) and their transposed conjugates differ, so $A$ is not Hermitian and cannot equal $CC^*$. ",r->cholesky.row+1,r->cholesky.column+1);
         else proof_add("The checked nonzero vector satisfies $v^*Av\\le0$. A square triangular factor with strictly positive diagonal would be invertible and would give $v^*CC^*v=\\|C^*v\\|^2>0$. Thus the requested positive-diagonal Cholesky factor does not exist. ");
         break;
-    case LD_SVD:case LD_POLAR:case LD_TRUNCATED_SVD:
+    case LD_SVD:case LD_POLAR:case LD_TRUNCATED_SVD:case LD_LOW_RANK_UNIQUE:
         proof_add("The original product $G=A^*A$ has a complete checked characteristic polynomial and all nonnegative real roots. Complete eigenspace and positive Gram witnesses give an orthonormal basis of right singular vectors. For each positive root $\\alpha_i$, verify $W_i=A B_i$ and normalize with the positive factors $\\alpha_i d_{ij}$; the singular value is $\\sqrt{\\alpha_i}$. The zero-root image is checked to be zero. A complete independently normalized kernel of $A^*$ supplies every missing left singular vector. The resulting exact rank is %d. ",r->svd.rank);
         if(q->operation==LD_SVD)
             proof_add("All positive singular values are in decreasing order, followed by zeros. The full factors satisfy $U^*U=I_m$, $V^*V=I_n$, and $A=U\\Sigma V^*$, including both complete nullspaces. ");
         else if(q->operation==LD_TRUNCATED_SVD){
             proof_add("Retain at most %d leading singular directions and set every other diagonal entry to zero. The answer $(U,\\Sigma_k,V,e_2^2,e_F^2)$ denotes $B=U\\Sigma_k V^*$, with rank at most $k$. The squared spectral error is the largest discarded squared singular value (zero if none); the squared Frobenius error is the sum of all discarded squared singular values. For any rank-at-most-$k$ matrix $C$, its kernel intersects the first $k+1$ right singular directions nontrivially if $k<\\min(m,n)$, giving the spectral lower bound. On an orthonormal basis of $\\ker C$, the squared residual is at least the sum of the smallest $n-k$ Gram eigenvalues: the spectral weights of the kernel projection lie in $[0,1]$ and sum to its dimension. Both lower bounds are attained by the displayed truncation. Thus the approximation is globally optimal in both norms (not necessarily unique). ",q->keep);
+        }else if(q->operation==LD_LOW_RANK_UNIQUE){
+            if (!q->keep) proof_add("A rank bound of zero leaves only the zero matrix. ");
+            else if (q->keep>=r->svd.rank) proof_add("The original matrix is feasible and gives zero error, so it is the only minimizer. ");
+            else if (!q->frobenius)
+                proof_add("The rank bound $%d$ lies strictly between zero and the exact rank. The kernel of any feasible matrix intersects the first $k+1$ right singular directions, giving the spectral lower bound $\\sigma_{k+1}>0$. Truncation attains it. Adding $\\sigma_{k+1}u_1v_1^*$ keeps rank at most $k$ and preserves the optimal error, so there are distinct minimizers. ",q->keep);
+            else {
+                proof_add("For any competitor $B$, let $P$ project onto $\\operatorname{im}(B^*)$. The squared Frobenius error is the sum of those of $A(I-P)$ and $AP-B$. The diagonal weights of $P$ in the right singular basis lie in $[0,1]$ and sum to at most $k$, so the captured squared mass is at most the sum of the first $k$ squared singular values. ");
+                if (ld_low_rank_unique(q,&r->svd))
+                    proof_add("A strict gap at rank $%d$ makes equality possible only with $P$ projecting onto the leading $k$ directions and $AP-B=0$. This gives the unique minimizer $B=AP$. ",q->keep);
+                else
+                    proof_add("The cut at rank $%d$ splits a positive singular-value block. Keeping the last selected direction or replacing it with the first omitted direction gives distinct truncations attaining the same lower bound. ",q->keep);
+            }
         }else{
             proof_add("The explicit finite block sums give $H=\\sum_i\\sqrt{\\alpha_i}V_iV_i^*$ and $U=\\sum_iU_iV_i^*$. Hence $H$ is Hermitian positive semidefinite, $H^2=A^*A$, $A=UH$, and $U$ is the canonical partial isometry with kernel $\\ker A$. ");
             int m=la_columns(&r->svd.star),n=la_rows(&r->svd.star);
@@ -166328,7 +166445,9 @@ static void ld_proof(const LdQuery *q,const LdResult *r,const char *answer) {
         break;
     }
     if(*answer)proof_add("The requested factorization is\\[%s.\\]",answer);
-    proof_add("All roots denote the positive real branch. The independent certificate verifies the original source, all exact factors and every entry of the written answer; no floating-point stability guarantee is inferred.");
+    if (q->operation==LD_LOW_RANK_UNIQUE)
+        proof_add("The independent certificate checks the original field, matrix, rank constraint, norm and resulting uniqueness verdict.");
+    else proof_add("All roots denote the positive real branch. The independent certificate verifies the original source, all exact factors and every entry of the written answer; no floating-point stability guarantee is inferred.");
 }
 typedef struct {int valid;unsigned long long generation;char source[MAX_FORMULA];LdQuery query;LdResult result;} LdTrace;
 static LdTrace ld_last;
@@ -166348,14 +166467,22 @@ static int prove_linear_decompositions(const char *source,Verdict *verdict) {
     }
     ld_proof(&query,&result,detail);
     if(proof_broken||failure||work.error[0]){la_error(&work,failure?failure:"the exact decomposition proof exceeds its text budget" RESOURCE_LIMIT(RESOURCE_LENGTH));goto failed;}
-    const char *text=certificate_text,*why=NULL;CkAnswer status=ck_check(&text,&why,checker_steps());
+    const char *claim=ld_claim(&query,&result);
+    int value=!strcmp(claim,"answer");
+    const CkExpected expected={source,value?detail:claim};
+    const char *text=certificate_text,*why=NULL;
+    CkAnswer status=ck_check_request(&text,&why,checker_steps(),&expected);
+    if (status==CK_ACCEPTED && *text) {
+        status=CK_REJECTED;
+        why="expected exactly one decomposition certificate";
+    }
     if(status!=CK_ACCEPTED){
         if(status==CK_REJECTED)unjustified_steps++;
         verdict->outcome=NOT_PROVED;
         snprintf(reason,sizeof reason,"the independent checker did not accept the decomposition certificate: %s",why?why:"verification did not finish");
         verdict->reason=reason;goto done;
     }
-    verdict->outcome=query.operation==LD_CHOLESKY&&!result.cholesky.positive?REFUTED:SOLVED;
+    verdict->outcome=value?SOLVED:!strcmp(claim,"true")?PROVED:REFUTED;
     verdict->detail=verdict->outcome==SOLVED?detail:NULL;verdict->proof=proof_text;verdict->certificate=certificate_text;
     ld_trace_clear();strcpy(ld_last.source,source);ld_last.query=query;query=(LdQuery){0};ld_last.result=result;result=(LdResult){0};
     ld_last.query.source=ld_last.query.core.source=ld_last.source;
@@ -264226,7 +264353,12 @@ static int graph_linear_decompositions_problem(const char *source) {
             graph_edge(id,graph_la_matrix(&node->source_map,"problem","structural_coefficients"),"operand","source_linearization",-1);
     }
     ld_graph_root=graph_node("matrix_decomposition_query","problem");graph_attr("operation",ld_operation_name(q.operation));
-    graph_attr("field",graph_la_field(&q.core.domain));graph_end();
+    graph_attr("field",graph_la_field(&q.core.domain));
+    if(q.operation==LD_LOW_RANK_UNIQUE){
+        graph_attr_int("rank_bound",q.keep);
+        graph_attr("norm",q.frobenius?"Frobenius":"spectral");
+    }
+    graph_end();
     graph_edge(ld_graph_root,ld_graph_nodes[q.argument],"operand","matrix",-1);
     graph_edge(root,ld_graph_root,"operand","claim",-1);ld_graph_present=1;
     ld_query_clear(&work,&q);failure=syntax_error=NULL;return 1;
@@ -264301,7 +264433,9 @@ static void graph_linear_decompositions_result(int verdict,const Verdict *answer
     int result=graph_node("matrix_decomposition_result","result");graph_attr("operation",ld_operation_name(q->operation));
     graph_attr("field",graph_la_field(&q->core.domain));graph_attr("semantics","exact");
     graph_attr("certificate_family","linear-algebra/decompositions-v1");graph_attr_int("complete",1);
-    graph_attr_int("factorization_exists",q->operation!=LD_CHOLESKY||r->cholesky.positive);graph_end();
+    if(q->operation==LD_LOW_RANK_UNIQUE)graph_attr_int("unique",ld_low_rank_unique(q,&r->svd));
+    else graph_attr_int("factorization_exists",q->operation!=LD_CHOLESKY||r->cholesky.positive);
+    graph_end();
     graph_edge(verdict,result,"answer","decomposition",-1);graph_edge(result,ld_graph_root,"answers","request",-1);
     int *steps=malloc((size_t)q->core.count*sizeof *steps);
     if(q->core.count&&!steps){graph.broken=1;return;}
@@ -264336,7 +264470,7 @@ static void graph_linear_decompositions_result(int verdict,const Verdict *answer
         const LaMatrix *matrices[]={&r->qr.basis.b,&r->qr.basis.d,&r->qr.basis.f,&r->qr.basis.h};
         const char *names[]={"B","D","F","H"};graph_ld_factors(witness,matrices,names,4);
         if(q->operation==LD_RANK_QR)graph_edge(witness,graph_la_matrix(&r->qr.p,"certified","P"),"operand","column_permutation",-1);
-    }else if(q->operation==LD_SVD||q->operation==LD_POLAR||q->operation==LD_TRUNCATED_SVD){
+    }else if(q->operation==LD_SVD||q->operation==LD_POLAR||q->operation==LD_TRUNCATED_SVD||q->operation==LD_LOW_RANK_UNIQUE){
         graph_ld_svd(result,&r->svd,q->operation==LD_POLAR,q->core.domain.kind==LA_C);
         if(q->operation==LD_TRUNCATED_SVD){
             int truncated=graph_node("optimal_rank_truncation","certified");graph_attr_int("rank_bound",q->keep);

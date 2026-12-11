@@ -23377,6 +23377,28 @@ Complete SVD truncations, squared optimal errors, zero and full ranks, repeated 
 \item $\displaystyle \operatorname{TruncatedSVD}_{\mathbb{R}}(\begin{pmatrix}3&0\\0&2\end{pmatrix},-1)$
 \end{enumerate}
 
+% FILE: low_rank_uniqueness
+\subsection{Uniqueness of optimal rank-constrained approximations}
+The norm, rank cap and singular-value multiplicities determine uniqueness, including tied, strictly separated, algebraic and nearly zero singular values. The last six requests alter the matrix carrier, scope, norm or bound.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Unique}_{\mathbb{R}}(\operatorname{argmin}_{B\in\mathbb{R}^{3\times3},\ \operatorname{rank}_{\mathbb{R}}(B)\le1}\left\|(\begin{pmatrix}5&0&0\\0&5&0\\0&0&1\end{pmatrix}-B)\right\|_{F})$
+\item $\displaystyle \operatorname{Unique}_{\mathbb{R}}(\operatorname{argmin}_{B\in\mathbb{R}^{3\times3},\operatorname{rank}_{\mathbb{R}}(B)\le2}\| (\begin{pmatrix}5&0&0\\0&5&0\\0&0&1\end{pmatrix}-B) \|_F)$
+\item $\displaystyle \operatorname{Unique}_{\mathbb{R}}(\operatorname{argmin}_{C\in\mathbb{R}^{2\times2},\operatorname{rank}_{\mathbb{R}}(C)\leq1}\left\|(\begin{pmatrix}5&0\\0&2\end{pmatrix}-C)\right\|_{2})$
+\item $\displaystyle \operatorname{Unique}_{\mathbb{R}}(\operatorname{argmin}_{C\in\mathbb{R}^{2\times2},\operatorname{rank}_{\mathbb{R}}(C)\le1}\left\|(\begin{pmatrix}5&0\\0&2\end{pmatrix}-C)\right\|_{F})$
+\item $\displaystyle \operatorname{Unique}_{\mathbb{R}}(\operatorname{argmin}_{B\in\mathbb{R}^{2\times2},\operatorname{rank}_{\mathbb{R}}(B)\le0}\left\|(\begin{pmatrix}5&0\\0&2\end{pmatrix}-B)\right\|_{2})$
+\item $\displaystyle \operatorname{Unique}_{\mathbb{R}}(\operatorname{argmin}_{B\in\mathbb{R}^{2\times2},\operatorname{rank}_{\mathbb{R}}(B)\le1}\left\|(\begin{pmatrix}5&0\\0&0\end{pmatrix}-B)\right\|_{2})$
+\item $\displaystyle \operatorname{Unique}_{\mathbb{R}}(\operatorname{argmin}_{B\in\mathbb{R}^{2\times2},\operatorname{rank}_{\mathbb{R}}(B)\le1}\left\|(\begin{pmatrix}1&1\\0&1\end{pmatrix}-B)\right\|_{F})$
+\item $\displaystyle \operatorname{Unique}_{\mathbb{C}}(\operatorname{argmin}_{B\in\mathbb{C}^{2\times3},\operatorname{rank}_{\mathbb{C}}(B)\le1}\left\|(\begin{pmatrix}3&0&0\\0&3i&0\end{pmatrix}-B)\right\|_{F})$
+\item $\displaystyle \operatorname{Unique}_{\mathbb{R}}(\operatorname{argmin}_{B\in\mathbb{R}^{2\times2},\operatorname{rank}_{\mathbb{R}}(B)\le1}\left\|(\begin{pmatrix}1&0\\0&2^{-30}\end{pmatrix}-B)\right\|_{2})$
+\item $\displaystyle \operatorname{Unique}_{\mathbb{R}}(\operatorname{argmin}_{B\in\mathbb{R}^{2\times2},\operatorname{rank}_{\mathbb{R}}(B)\le3}\left\|(\begin{pmatrix}5&0\\0&2\end{pmatrix}-B)\right\|_{2})$
+\item $\displaystyle \operatorname{Unique}_{\mathbb{R}}(\operatorname{argmin}_{B\in\mathbb{R}^{2\times3},\operatorname{rank}_{\mathbb{R}}(B)\le1}\left\|(\begin{pmatrix}5&0\\0&2\end{pmatrix}-B)\right\|_{F})$
+\item $\displaystyle \operatorname{Unique}_{\mathbb{R}}(\operatorname{argmin}_{B\in\mathbb{R}^{2\times2},\operatorname{rank}_{\mathbb{C}}(B)\le1}\left\|(\begin{pmatrix}5&0\\0&2\end{pmatrix}-B)\right\|_{F})$
+\item $\displaystyle \operatorname{Unique}_{\mathbb{R}}(\operatorname{argmin}_{B\in\mathbb{R}^{2\times2},\operatorname{rank}_{\mathbb{R}}(B)\le1}\left\|(\begin{pmatrix}5&0\\0&2\end{pmatrix}-C)\right\|_{F})$
+\item $\displaystyle \operatorname{Unique}_{\mathbb{R}}(\operatorname{argmin}_{B\in\mathbb{R}^{2\times2},\operatorname{rank}_{\mathbb{R}}(B)\le1}\left\|(\begin{pmatrix}5&0\\0&2\end{pmatrix}-B)\right\|_{1})$
+\item $\displaystyle \operatorname{Unique}_{\mathbb{R}}(\operatorname{argmin}_{B\in\mathbb{R}^{2\times2},\operatorname{rank}_{\mathbb{R}}(B)\le-1}\left\|(\begin{pmatrix}5&0\\0&2\end{pmatrix}-B)\right\|_{F})$
+\item $\displaystyle \operatorname{Unique}_{\mathbb{C}}(\operatorname{argmin}_{i\in\mathbb{C}^{2\times2},\operatorname{rank}_{\mathbb{C}}(i)\le1}\left\|(\begin{pmatrix}i&0\\0&2\end{pmatrix}-i)\right\|_{F})$
+\end{enumerate}
+
 % FILE: analytic_matrix_functions
 \subsection{Analytic matrix functions with certified errors (14)}
 Entire and principal analytic matrix functions, nilpotent exact values, absolute error bounds, and refusal outside the certified series domain.
