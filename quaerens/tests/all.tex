@@ -20249,16 +20249,16 @@ The first three are true; the last two have a free Greek index outside its binde
 \end{enumerate}
 
 % FILE: book_function_sequences
-\subsection{Sequences of functions from a book (24)}
+\subsection{Sequences of functions from a book (25)}
 Every statement below is true. They are the twelve items of the exercise on sequences of functions of S.~Lancelotti, \emph{Esercizi di Analisi Matematica II} (Celid, 2010), chapter 7, each with its pointwise limit and its answer on uniform convergence, as the book prints them. The engine must prove them all.
 
-\paragraph{Purpose.} The file holds 24 true statements on sequences of functions $f_{n}(x)$, written in the notation of section 5.15 of \texttt{INSTRUCTION.md}: the pointwise limit, $\forall x \in \mathbb{R}\ \left(C \implies \lim_{n \to +\infty} f_{n}(x) = f(x)\right)$, and uniform convergence on the interval $I$ of the exercise, $\lim_{n \to +\infty} \sup_{x \in I} \left|f_{n}(x) - f(x)\right| = 0$, or its negation.
+\paragraph{Purpose.} The file holds 25 true statements on sequences of functions $f_{n}(x)$, written in the notation of section 5.15 of \texttt{INSTRUCTION.md}: the pointwise limit, $\forall x \in \mathbb{R}\ \left(C \implies \lim_{n \to +\infty} f_{n}(x) = f(x)\right)$, and uniform convergence on the interval $I$ of the exercise, $\lim_{n \to +\infty} \sup_{x \in I} \left|f_{n}(x) - f(x)\right| = 0$, or its negation.
 
-\paragraph{Where it comes from.} The transcription \texttt{photos/trascrizioni/lancelotti/cap7.tex}, items a) to n) (the book has no j) and k)). Each item asks for the pointwise limit and whether the convergence is uniform; it becomes two statements, except f) and n), whose uniform convergence is in \texttt{book\_function\_sequences\_beyond.tex}. A sequence defined by pieces is a definition before \texttt{\textbackslash implies}, with the conditions of the book. Items l) and m) give no set of $x$: their solutions work on $\mathbb{R}$, and so do the statements. Item e) has a remark, the same sequence with $f_{n}(0) = 1$ on $[0, 1]$, whose two statements follow those of e). The values of $\lim \sup$ that the solutions compute are not stated, since the exercise does not ask for them and the notation writes $\lim \sup$ only as $0$; in item l) the printed supremum is wrong, $\frac{1 + \sqrt{3}}{4} e^{-(\frac{\sqrt{3} - 3}{4})^{2}} \approx 0.6177$ instead of $\frac{1 + \sqrt{3}}{2} e^{-(\frac{\sqrt{3} - 1}{2})^{2}} \approx 1.1947$ (checked by a grid of $10^{6}$ points and by the zero of the derivative, $2u^{2} - 2u - 1 = 0$ with $u = n x$), but the verdict, not uniform, is the same, and it is the one stated here.
+\paragraph{Where it comes from.} The transcription \texttt{photos/trascrizioni/lancelotti/cap7.tex}, items a) to n) (the book has no j) and k)). Each item asks for the pointwise limit and whether the convergence is uniform; it becomes two statements, except n), whose uniform convergence is in \texttt{book\_function\_sequences\_beyond.tex}. A sequence defined by pieces is a definition before \texttt{\textbackslash implies}, with the conditions of the book. Items l) and m) give no set of $x$: their solutions work on $\mathbb{R}$, and so do the statements. Item e) has a remark, the same sequence with $f_{n}(0) = 1$ on $[0, 1]$, whose two statements follow those of e). The values of $\lim \sup$ that the solutions compute are not stated, since the exercise does not ask for them and the notation writes $\lim \sup$ only as $0$; in item l) the printed supremum is wrong, $\frac{1 + \sqrt{3}}{4} e^{-(\frac{\sqrt{3} - 3}{4})^{2}} \approx 0.6177$ instead of $\frac{1 + \sqrt{3}}{2} e^{-(\frac{\sqrt{3} - 1}{2})^{2}} \approx 1.1947$ (checked by a grid of $10^{6}$ points and by the zero of the derivative, $2u^{2} - 2u - 1 = 0$ with $u = n x$), but the verdict, not uniform, is the same, and it is the one stated here.
 
 \paragraph{What it exercises.} The limit with $x$ as a letter (rule 29s of \texttt{main.c}) and the cases on $x$ that it asks for (48a), the case of a definition by pieces that holds for $n$ large (48b), the check of each case at its points (48c), the comparison with the stated limit (48d), a sequence of points $x_{n}$ for the convergence that is not uniform (48e), and a bound $M a(n)$ with interval arithmetic on exact endpoints for the uniform one (48f).
 
-\paragraph{Expected result.} The line \texttt{PASS: 24 of 24 statements proved, each with a written proof}. None has a certificate: the verdict says which steps lack one.
+\paragraph{Expected result.} The line \texttt{PASS: 25 of 25 statements proved, each with a written proof}. Item f) has a source-bound uniform convergence certificate (48g). The other verdicts state which steps lack a certificate.
 
 \begin{enumerate}
 % a) f_n(x) = n x e^{-n x}, x \in [0, 1]
@@ -20280,6 +20280,7 @@ Every statement below is true. They are the twelve items of the exercise on sequ
 \item $\displaystyle f_{n}(x) = \begin{cases} 1 & 0 \le x < \frac{1}{n} \\ 0 & \frac{1}{n} \le x \le 1 \end{cases} \land f(x) = \begin{cases} 1 & x = 0 \\ 0 & 0 < x \le 1 \end{cases} \implies \lnot \left(\lim_{n \to +\infty} \sup_{x \in [0, 1]} \left|f_{n}(x) - f(x)\right| = 0\right)$
 % f)
 \item $\displaystyle \forall x \in \mathbb{R}\ \left(0 \le x \le 1 \implies \lim_{n \to +\infty} \left(1 - x\right) x^{n} = 0\right)$
+\item $\displaystyle \lim_{n \to +\infty} \sup_{x \in [0, 1]} \left|\left(1 - x\right) x^{n}\right| = 0$
 % g)
 \item $\displaystyle \forall x \in \mathbb{R}\ \left(0 \le x \le 1 \implies \lim_{n \to +\infty} x^{n} = \begin{cases} 0 & 0 \le x < 1 \\ 1 & x = 1 \end{cases}\right)$
 \item $\displaystyle f_{n}(x) = x^{n} \land f(x) = \begin{cases} 0 & 0 \le x < 1 \\ 1 & x = 1 \end{cases} \implies \lnot \left(\lim_{n \to +\infty} \sup_{x \in [0, 1]} \left|f_{n}(x) - f(x)\right| = 0\right)$
@@ -20326,18 +20327,35 @@ Each item asks for the pointwise limit of a sequence of functions of \texttt{boo
 \end{enumerate}
 
 % FILE: book_function_sequences_beyond
-\subsection{Uniform convergence of the book not decided yet (2)}
-Every statement below is true: the uniform convergence of items f) and n) of chapter 7 of S.~Lancelotti, \emph{Esercizi di Analisi Matematica II}.
-
-\paragraph{Purpose.} The engine does not decide them yet. It must never call them false: it may only answer that it does not know.
-
-\paragraph{Why they are not decided.} The book finds the maximum of $\left|f_{n} - f\right|$ with the derivative: at $x = \frac{n}{n + 1}$ for $(1 - x) x^{n}$, where it is $\frac{1}{n + 1} \left(\frac{n}{n + 1}\right)^{n}$, and the maximum $\frac{4}{n} e^{-2}$ of $n x e^{-n \sqrt{x}}$ for item n). A bound by a factor that tends to $0$ (rule 48f) does not see them: $x^{n}$ on $[0, 1]$ is not below a power $b^{n}$ with $b < 1$.
-
-\paragraph{Expected result.} The line \texttt{PASS: none of the 2 true statements \dots{} is called false}. When one of them becomes provable it should move to \texttt{book\_function\_sequences.tex}.
+\subsection{Uniform convergence of the book still open (1)}
+Item n) of chapter 7 of S.~Lancelotti, \emph{Esercizi di Analisi Matematica II}, is uniformly convergent to zero. The book uses the upper bound $\frac{4}{n}e^{-2}$ for $nx e^{-n\sqrt{x}}$. The below statement must never be refuted.
 
 \begin{enumerate}
-\item $\displaystyle \lim_{n \to +\infty} \sup_{x \in [0, 1]} \left|\left(1 - x\right) x^{n}\right| = 0$
 \item $\displaystyle \lim_{n \to +\infty} \sup_{x \in [0, +\infty)} \left|n x e^{-n \sqrt{x}} \left|\sin\left(n x\right)\right|\right| = 0$
+\end{enumerate}
+
+% FILE: uniform_geometric_sequences
+\subsection{Uniform convergence with an affine geometric base}
+These statements exercise open and closed endpoints, unit modulus, strict contraction, growth, singleton intervals, and canceled factors. The exact endpoint and polynomial checks decide each in-scope claim. The final cases cover an empty interval, undefined factors under powers of exponent zero, and a valid reciprocal whose denominator stays nonzero.
+
+\begin{enumerate}
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,1]}\left|(1-x)x^{n}\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{q\in(-2,2)}\left|(q+2)(2-q)\left(\frac{q}{2}\right)^{2n-1}\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[-1,1)}\left|(1-x)x^{n}\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,\frac45]}\left|x^{n}\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,1)}\left|x^{n}\right|=0$
+\item $\displaystyle \lnot\left(\lim_{n\to+\infty}\sup_{x\in(1,2)}\left|(x-1)(x-2)x^{n}\right|=0\right)$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,1]}\left|x(1-x)(-1)^{n}\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[3,3]}\left|(x-3)x^{n}\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[1,1]}\left|x^{n}\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[2,3]}\left|(x-x)x^{n}\right|=0$
+\item $\displaystyle \neg\left(\lim_{n\to\infty}\sup_{x\in[0,\frac12]}\left|\frac{(1-x)(2x)^{n}}{2}\right|=0\right)$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in(0,0]}\left|x^{n}\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,1]}\left|\left(\frac{1}{x-x}\right)^0(1-x)x^{n}\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,\frac12]}\left|\left(\frac1{x-x}\right)^0x^n\right|=0$
+\item $\displaystyle \lnot\left(\lim_{n\to+\infty}\sup_{x\in[0,\frac12]}\left|\left(\frac1{x-x}\right)^0x^n\right|=0\right)$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,\frac12]}\left|\left(\frac1{x-\frac14}\right)^0x^n\right|=0$
+\item $\displaystyle \lim_{n\to+\infty}\sup_{x\in[0,\frac12]}\left|\left(\frac1{x+1}\right)^0x^n\right|=0$
 \end{enumerate}
 
 % FILE: false_book_function_sequences

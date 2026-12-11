@@ -186650,9 +186650,15 @@ static Verdict prove_series(const char *formula) {
  * n che varia in [1, +\infty). Il limite di a(n) lo calcola il capitolo 29,
  * con il certificato.
  *
- * Che cosa manca. La convergenza uniforme che si vede solo trovando il
- * massimo di |f_n - f| con la derivata ((1 - x) x^{n} su [0, 1]) o con il
- * teorema del Dini; il valore di \lim \sup quando non è 0; i limiti che
+ * 48g. BASE AFFINE SU UN INTERVALLO LIMITATO. Il modulo di una base
+ * affine assume il massimo agli estremi della chiusura. Quando tocca 1
+ * e il fattore polinomiale si annulla a quell'estremo, il teorema del
+ * valor medio riduce la stima a (1-t)t^m <= 1/(m+1), per 0 <= t <= 1.
+ * Il verificatore rilegge l'intero enunciato (159b di checker.c).
+ *
+ * Che cosa manca. La convergenza uniforme che chiede un massimo più
+ * generale o il teorema del Dini, il valore di \lim \sup quando non è 0,
+ * e i limiti che
  * oscillano in modo non periodico (\sin(n x) per x fermo). Questi enunciati
  * restano NON DIMOSTRATO, con il motivo.
  */
@@ -187834,6 +187840,62 @@ static FsBox fs_box(const Node *node, int letter, FsBox x) {
     }
 }
 
+/* 48f. Un polinomio in n a coefficienti interi dà esponenti interi
+ * su tutta la successione. Il controllo si usa dopo quello del dominio
+ * della stessa espressione, perché un quoziente potrebbe cancellarsi. */
+static int fs_integer_index_power(const Node *n) {
+    Rat exponent = eval(n);
+    if (failure || !poly_is_one(exponent.den)) return 0;
+    int index = atom_var('n');
+    for (int i = 0; i < exponent.num.count; i++) {
+        const Term *term = &exponent.num.term[i];
+        if (!frac_is_zero(term->coef.im) || !frac_is_int(term->coef.re) || term->mono.count > 1) return 0;
+        if (term->mono.count) {
+            const Factor *power = &term->mono.factor[0];
+            if (power->atom != index || !frac_is_int(power->exp) || frac_sign(power->exp) < 0) return 0;
+        }
+    }
+    return !failure;
+}
+
+/* Indica se l'intervallo esclude zero, anche con un estremo infinito. */
+static int fs_box_nonzero(FsBox box) {
+    return (!box.low_inf && frac_sign(box.low) > 0) || (!box.high_inf && frac_sign(box.high) < 0);
+}
+
+/* 48f. Prima di stimare o raccogliere un prodotto, prova che ciascuna
+ * sottoespressione si calcola sul rettangolo x in I, n >= 1. Gli
+ * intervalli della stima, da soli, contengono i valori solo dove esistono.
+ * Una stima dopo una cancellazione, perfino A^0, non controlla il dominio. */
+static int fs_box_defined(const Node *n, int letter, FsBox x) {
+    if (!n) return 1;
+    if (failure || !stack_room() || !qa_work(1) ||
+        !fs_box_defined(n->a, letter, x) || !fs_box_defined(n->b, letter, x)) return 0;
+    FsBox base, exponent;
+    switch (n->kind) {
+    case N_NUM: return 1;
+    case N_VAR: return n->name == letter || n->name == 'n' || n->name == 'e' || n->name == VAR_PI;
+    case N_ADD: case N_SUB: case N_MUL: case N_NEG: return 1;
+    case N_DIV: return fs_box_nonzero(fs_box(n->b, letter, x)) && !failure;
+    case N_POW:
+        base = fs_box(n->a, letter, x);
+        if (!base.low_inf && frac_sign(base.low) > 0) return !failure;
+        exponent = fs_box(n->b, letter, x);
+        if (fs_integer_index_power(n->b))
+            return fs_box_nonzero(base) || (!exponent.low_inf && frac_sign(exponent.low) >= 0);
+        return !failure && !base.low_inf && frac_sign(base.low) >= 0 &&
+               !exponent.low_inf && frac_sign(exponent.low) > 0;
+    case N_CALL:
+        if (n->op == FN_SIN || n->op == FN_COS || n->op == FN_ABS || n->op == FN_ARCTAN) return 1;
+        if (n->op != FN_ROOT && n->op != FN_LN) return 0;
+        base = fs_box(n->a, letter, x);
+        if (n->op == FN_LN) return !failure && !base.low_inf && frac_sign(base.low) > 0;
+        if (n->b->kind != N_NUM || n->b->value < 2) return 0;
+        return !failure && ((n->b->value & 1) || (!base.low_inf && frac_sign(base.low) >= 0));
+    default: return 0;
+    }
+}
+
 /* 48f. Mette in factor[] (al più 16) i fattori del prodotto d, con power
  * +1 al numeratore e -1 al denominatore; il segno non conta, perché si
  * stima il valore assoluto. */
@@ -187885,16 +187947,18 @@ static int fs_bound_pair(const char *formula, int pair, char *a_text, size_t a_s
     const Node *g = st.limit.value[j];
     Node *d = g->kind == N_NUM && g->value == 0 ? st.sequence.value[i] : node_new(N_SUB, st.sequence.value[i], st.limit.value[j]);
 
+    /* Prima della normalizzazione: la stima deve valere su tutto il
+     * dominio indicato, anche per un fattore che poi scompare. */
+    FsBox x = {frac_int(0), frac_int(0), !st.low, !st.high};
+    if ((st.low && !fs_end_bound(st.low, 0, &x.low)) || (st.high && !fs_end_bound(st.high, 1, &x.high))) return 0;
+    if (!fs_box_defined(d, letter, x) || failure) { failure = NULL; return 0; }
+
     /* Una differenza esattamente nulla non conta. */
     env_count = 0;
     Rat exact = eval(d);
     int side;
     if (!failure && constant_sign(exact, &side) == 0) return 2;
     failure = NULL;
-
-    /* L'intervallo di x, con gli estremi razionali (fs_end_bound()). */
-    FsBox x = {frac_int(0), frac_int(0), !st.low, !st.high};
-    if ((st.low && !fs_end_bound(st.low, 0, &x.low)) || (st.high && !fs_end_bound(st.high, 1, &x.high))) return 0;
 
     /* I fattori: senza x in a(n), le potenze B^{e(n)} con |B| <= b < 1
      * in a(n) come b^{e(n)}, gli altri nella stima M. */
@@ -187976,7 +188040,161 @@ static int uses_function_sequences(const char *formula) {
     return mine;
 }
 
-/* 48e, 48f. Il verdetto sulla convergenza uniforme affermata (FS_UNIFORM)
+/* 48g. Un albero polinomiale definito ovunque nella lettera indicata.
+ * Prima di normalizzare si controlla che ogni divisore sia una costante
+ * razionale non nulla. Con letter = 0 si richiede un numero. */
+static int fs_geometric_polynomial(const Node *n, int letter) {
+    if (!n || !stack_room() || !qa_work(1)) return 0;
+    Num value;
+    switch (n->kind) {
+    case N_NUM: return 1;
+    case N_VAR: return n->name == letter;
+    case N_NEG: return fs_geometric_polynomial(n->a, letter);
+    case N_ADD: case N_SUB: case N_MUL:
+        return fs_geometric_polynomial(n->a, letter) && fs_geometric_polynomial(n->b, letter);
+    case N_DIV:
+        return fs_geometric_polynomial(n->b, 0) && rat_number(eval(n->b), &value) && !failure &&
+               !frac_is_zero(value.re) && fs_geometric_polynomial(n->a, letter);
+    case N_POW:
+        return fs_geometric_polynomial(n->b, 0) && rat_number(eval(n->b), &value) && !failure &&
+               frac_is_int(value.re) && frac_sign(value.re) >= 0 && fs_geometric_polynomial(n->a, letter);
+    default: return 0;
+    }
+}
+
+/* Isola una sola potenza dipendente da n; il resto del prodotto
+ * definisce un polinomio totale nella lettera dell'intervallo. */
+static int fs_geometric_factor(const Node *n, int letter, const Node **power, Rat *factor) {
+    if (!n || !stack_room() || !qa_work(1)) return 0;
+    Rat left, right;
+    if (n->kind == N_MUL) {
+        if (!fs_geometric_factor(n->a, letter, power, &left) ||
+            !fs_geometric_factor(n->b, letter, power, &right)) return 0;
+        *factor = rat_mul(left, right);
+    } else if (n->kind == N_NEG) {
+        if (!fs_geometric_factor(n->a, letter, power, &left)) return 0;
+        *factor = rat_add(rat_int(0), left, 1);
+    } else if (n->kind == N_DIV) {
+        if (!fs_geometric_polynomial(n->b, 0) || !fs_geometric_factor(n->a, letter, power, &left)) return 0;
+        *factor = rat_div(left, eval(n->b));
+    } else if (n->kind == N_POW && node_has_variable(n->b, 'n')) {
+        if (*power) return 0;
+        *power = n;
+        *factor = rat_int(1);
+    } else {
+        if (!fs_geometric_polynomial(n, letter)) return 0;
+        *factor = eval(n);
+    }
+    return !failure;
+}
+
+/* Legge a,b di un polinomio affine a x+b, anche con a = 0. */
+static int fs_geometric_affine(const Node *n, int letter, Frac *a, Frac *b) {
+    if (!fs_geometric_polynomial(n, letter)) return 0;
+    Rat p = eval(n);
+    Num constant;
+    if (!failure && rat_number(p, &constant)) {
+        *a = frac_int(0);
+        *b = constant.re;
+        return 1;
+    }
+    return rat_affine_in(p, atom_var(letter), a, b);
+}
+
+/* Decide il frammento di 48g con il certificato. Se il lettore riconosce
+ * soltanto la forma generale di 48, lascia intatto il verdetto. */
+static int fs_uniform_geometric(const char *source, const FsStatement *st, Verdict *verdict) {
+    static char detail[FRAC_LATEX_BYTES + 16];
+    const Node *power = NULL;
+    int x = st->variable;
+    Rat factor;
+    Frac slope, offset, order, shift, end[2];
+    Num bound, values[2];
+
+    if (!st->low || !st->high || *st->prefix || st->sequence.cases || x == 'e' || x == 'n') return 0;
+    const Node *point[2] = {st->low, st->high};
+    for (int j = 0; j < 2; j++) {
+        if (!fs_geometric_polynomial(point[j], 0) || !rat_number(eval(point[j]), &bound) || failure) goto unsupported;
+        end[j] = bound.re;
+    }
+    int width = frac_cmp(end[0], end[1]);
+    if (width > 0 || (!width && !(st->low_closed && st->high_closed))) {
+        *verdict = (Verdict){.outcome = NOT_PROVED, .reason = "the written interval is empty"};
+        return 1;
+    }
+
+    if (!fs_geometric_factor(st->sequence.value[0], x, &power, &factor) || !power ||
+        !fs_geometric_affine(power->a, x, &slope, &offset) ||
+        !fs_geometric_affine(power->b, 'n', &order, &shift) ||
+        !frac_is_int(order) || !frac_is_int(shift) || frac_sign(order) <= 0 ||
+        frac_cmp(frac_add(order, shift), frac_int(1)) < 0 || !poly_is_one(factor.den) || failure) goto unsupported;
+
+    /* Due valutazioni razionali bastano: solo gli estremi possono avere
+     * modulo uno quando la base non è costante e il massimo è uno. */
+    int base[2], nonzero[2];
+    int atom = atom_var(x);
+    for (int j = 0; j < 2; j++) {
+        Frac at = frac_add(frac_mul(slope, end[j]), offset);
+        base[j] = frac_cmp(frac_sign(at) < 0 ? frac_neg(at) : at, frac_int(1));
+        if (!rat_number(poly_substitute(factor.num, atom, rat_frac(end[j])), &values[j]) || failure) goto unsupported;
+        nonzero[j] = !frac_is_zero(values[j].re);
+    }
+    int zero = !factor.num.count || (!width && !nonzero[0]);
+    int outside = base[0] > 0 || base[1] > 0;
+    int edge = base[0] == 0 || base[1] == 0;
+    int bad_edge = base[0] == 0 && nonzero[0] ? 0 : base[1] == 0 && nonzero[1] ? 1 : -1;
+    int uniform = zero || (!outside && (!edge || (!frac_is_zero(slope) && bad_edge < 0)));
+    const char *truth = uniform == (st->claim == FS_UNIFORM) ? "true" : "false";
+    certificate_length = certificate_broken = 0;
+    cert_add("certificate uniform-geometric\nversion 1\nsource %zu ", strlen(source));
+    for (const unsigned char *p = (const unsigned char *)source; *p; p++) cert_add("%02x", (unsigned)*p);
+    cert_add("\nresult %s\nend\n", truth);
+    const char *cursor = certificate_text, *why = "the certificate exceeds its length budget";
+    CkExpected expected = {source, truth};
+    CkAnswer result = certificate_broken ? CK_UNSUPPORTED : ck_check_request(&cursor, &why, checker_steps(), &expected);
+    if (result != CK_ACCEPTED) {
+        if (result == CK_REJECTED) unjustified_steps++;
+        *verdict = (Verdict){.outcome = NOT_PROVED, .reason = why};
+        return 1;
+    }
+
+    proof_reset();
+    proof_add("Write the expression as $P(%c)B(%c)^{m}$, with $m = ", x, x);
+    put_frac(order);
+    proof_add("n + ("); put_frac(shift);
+    proof_add(")$. The interval and its closure have the same supremum for each $n$, by continuity. ");
+    if (zero) proof_add("The expression is identically zero on the interval. ");
+    else if (outside) proof_add("The modulus of the base exceeds one near an endpoint. A nonzero polynomial has only finitely many roots, "
+                                "so some point of the interval has modulus greater than one and a nonzero factor. "
+                                "On a singleton the same conclusion follows from its stated point. ");
+    else if (!uniform && frac_is_zero(slope)) proof_add("The base has constant modulus one. "
+             "The nonzero polynomial factor has positive modulus somewhere on the interval. ");
+    else if (!uniform) proof_add("At a point of the closure the modulus of the base is one and the polynomial factor is nonzero. "
+                                 "The absolute value there gives a positive lower bound for every supremum. ");
+    else if (!edge) proof_add("The base has modulus at most some $r<1$, and the polynomial is bounded on the closed interval. "
+                              "The resulting geometric bound tends to zero. ");
+    else proof_add("On each side of the zero of the affine base put $t=|B(%c)|$. If $t$ reaches one at the endpoint $a$, "
+                   "$P(a)=0$ and $|P(%c)|\\le C(1-t)$ for some $C$ by the mean value theorem. "
+                   "Then $(1-t)t^m\\le 1/(m+1)$ by summing $1,t,\\ldots,t^m$. On a side which does not reach one, "
+                   "the modulus of the base is bounded by a constant strictly below one. Both bounds tend to zero. ", x, x);
+    proof_add(uniform ? "The convergence is uniform. $\\Box$" : "The convergence is not uniform. $\\Box$");
+    *verdict = (Verdict){.outcome = uniform == (st->claim == FS_UNIFORM) ? PROVED : REFUTED,
+                         .method = "by the polynomial bound at affine geometric endpoints (48g)",
+                         .certificate = certificate_text, .proof = proof_text};
+    if (verdict->outcome == REFUTED && !uniform && bad_edge >= 0 &&
+        (bad_edge ? st->high_closed : st->low_closed)) {
+        snprintf(detail, sizeof detail, "%c = ", x);
+        frac_latex(end[bad_edge], detail, sizeof detail);
+        verdict->detail = detail;
+    }
+    return 1;
+
+unsupported:
+    failure = NULL;
+    return 0;
+}
+
+/* 48e–48g. Il verdetto sulla convergenza uniforme affermata (FS_UNIFORM)
  * o negata (FS_NOT_UNIFORM) da formula, nel verdetto *verdict. */
 static void fs_uniform(const char *formula, int claim, Verdict *verdict) {
     static char detail[MAX_FORMULA];
@@ -187985,6 +188203,7 @@ static void fs_uniform(const char *formula, int claim, Verdict *verdict) {
     FsStatement st;
     if (!fs_read(formula, &st)) return;
     int letter = st.variable;
+    if (fs_uniform_geometric(formula, &st, verdict)) return;
 
     /* 48e. Una successione di punti lungo la quale la distanza non tende a 0. */
     if (fs_witness(formula, -1, xn, sizeof xn, limit, sizeof limit, &certified)) {
@@ -188017,10 +188236,9 @@ static void fs_uniform(const char *formula, int claim, Verdict *verdict) {
 }
 
 /* Il punto d'ingresso del capitolo: prova, smentisce o risolve
- * l'enunciato formula sulla successione di funzioni (48a-48f). Il verdetto
- * non ha un certificato: i conti con la lettera x e i passi dal limite al
- * sup non sono nella notazione di checker.c, e reason lo dice; i limiti
- * nei punti, che li ricontrollano, ce l'hanno dove il capitolo 29 arriva. */
+ * l'enunciato formula sulla successione di funzioni. Il 48g certifica
+ * l'intera conclusione; gli altri metodi indicano in reason la copertura
+ * effettiva dei certificati nei singoli punti e lungo i testimoni. */
 static Verdict prove_function_sequence(const char *formula) {
     static char answer[4 * MAX_FORMULA], note[MAX_FORMULA], detail[MAX_FORMULA], domain[MAX_FORMULA];
     Verdict verdict = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL};

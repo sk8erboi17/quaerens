@@ -710,6 +710,10 @@
  *     il dominio naturale: lungo delle curve per il punto, su cui la
  *     funzione ha valori, i limiti sono diversi, o diversi da quello
  *     affermato. Che un limite esista questo certificato non lo dice mai.
+ *   - "certificate uniform-geometric" (159b): verifica la convergenza
+ *     uniforme a zero o la sua negazione per P(x) B(x)^(kn+j) su un
+ *     intervallo limitato non vuoto, con B affine, P polinomiale e
+ *     potenze intere positive. Il supremum è quello del dominio scritto.
  *   - "certificate limit-squeeze" (159): una frazione di polinomi in due o
  *     più variabili ha nel punto, preso il limite dentro il suo dominio
  *     (dove nessun divisore si annulla), il limite affermato L, numero
@@ -1143,7 +1147,8 @@
  *       circuit)
  *  159. Il limite in più variabili di una frazione di polinomi: una stima
  *       (certificato limit-squeeze; 159a, sorgente e risposta originali,
- *       dopo il lettore delle espressioni del capitolo 240)
+ *       dopo il lettore delle espressioni del capitolo 240; 159b,
+ *       convergenza uniforme di famiglie geometriche su intervalli)
  *   20. Enunciati sui numeri: testimoni, il conto completo su un intero,
  *       le somme di quadrati (20h), le medie pesate (20h-1, con le righe
  *       di 158), gli "esiste" tolti con un termine o con il discriminante
@@ -112365,6 +112370,157 @@ done:
     return status;
 }
 
+/* 159b. Un polinomio totale nella lettera indicata. Non si può
+ * cancellare un divisore non costante neppure sotto una potenza zero. */
+static int ck_ug_polynomial(const CkNode *n, char letter, CkLaWork *work) {
+    if (!n || !ck_la_spend(work, 1)) return 0;
+    CkNum number;
+    switch (n->kind) {
+    case CK_NUMBER: return 1;
+    case CK_LETTER: return n->name == letter;
+    case CK_NEG: return ck_ug_polynomial(n->a, letter, work);
+    case CK_ADD: case CK_SUB: case CK_MUL:
+        return ck_ug_polynomial(n->a, letter, work) && ck_ug_polynomial(n->b, letter, work);
+    case CK_DIV:
+        return ck_osc_rational(n->b, &number) && !ck_num_is_zero(number) &&
+               ck_ug_polynomial(n->a, letter, work);
+    case CK_POW:
+        return ck_osc_rational(n->b, &number) && ck_num_is_int(number) && ck_num_sign(number) >= 0 &&
+               ck_ug_polynomial(n->a, letter, work);
+    default: return 0;
+    }
+}
+
+/* Ricostruisce il fattore con la potenza dipendente da n sostituita da
+ * uno. Denominatori, segni e altre foglie rimangono nel loro contesto. */
+static const CkNode *ck_ug_factor(const CkNode *n, const CkNode **power, CkLaWork *work) {
+    if (!n || !ck_la_spend(work, 1)) return NULL;
+    if (n->kind == CK_POW && ck_mentions(n->b, 'n')) {
+        if (*power) return NULL;
+        *power = n;
+        return ck_number_node(1);
+    }
+    if (n->kind != CK_NEG && n->kind != CK_MUL && n->kind != CK_DIV) return n;
+    const CkNode *left = ck_ug_factor(n->a, power, work);
+    if (!left) return NULL;
+    const CkNode *right = n->kind == CK_MUL ? ck_ug_factor(n->b, power, work) : n->b;
+    if (n->kind != CK_NEG && !right) return NULL;
+    return ck_pair(n->kind, left, right);
+}
+
+/* Legge a,b di un polinomio affine a x+b controllando tutti i monomi
+ * contenuti nel numeratore. Il denominatore deve essere costante. */
+static int ck_ug_affine(const CkNode *n, char letter, CkLaWork *work, CkNum *a, CkNum *b) {
+    if (!ck_ug_polynomial(n, letter, work)) return 0;
+    CkRat p = ck_eval(n);
+    if (ck_status != CK_ACCEPTED || !p.den.count || !ck_poly_is_constant(p.den)) return 0;
+    int index = ck_var_letter(letter);
+    CkNum scale = ck_num_inv(p.den.term[0].coef);
+    *a = *b = ck_num_int(0);
+    for (int i = 0; i < p.num.count; i++) {
+        const CkTerm *term = &p.num.term[i];
+        if (!ck_la_spend(work, CK_MAX_VARS) || term->e[index] > 1) return 0;
+        for (int j = 0; j < CK_MAX_VARS; j++) if (j != index && term->e[j]) return 0;
+        if (term->e[index]) *a = ck_num_mul(term->coef, scale);
+        else *b = ck_num_mul(term->coef, scale);
+    }
+    return ck_status == CK_ACCEPTED;
+}
+
+/* 159b. La stima uniforme vale sulla chiusura dell'intervallo perché
+ * per ogni n le funzioni sono continue, e anche un estremo aperto è di
+ * accumulazione. Con base affine non costante e massimo di |B| pari a
+ * uno, ogni tratto con segno fissato e con estremo t=|B|=1 ha
+ * |x-a|=(1-t)/|B'|. Se P(a)=0, il valor medio dà |P|<=C(1-t);
+ * (1-t)t^m <= 1/(m+1) segue sommando le potenze da 0 a m. Gli altri
+ * tratti hanno |B|<=r<1. Con massimo >1 e P non nullo, la continuità
+ * della base e la finitezza degli zeri di P danno una crescita in un
+ * punto. Con modulo unitario e fattore non nullo su un punto della
+ * chiusura, il sup è almeno il valore positivo del fattore; la stessa
+ * ragione vale per la base costante di modulo uno. Per un intervallo
+ * ridotto a un punto si controlla anche se P si annulla proprio lì. */
+static int ck_ug_source(CkLaWork *work, const char *source, int truth) {
+    CkScReader reader = {.input = {.at = source, .work = work}, .tuple = 1};
+    CkLaSource *s = &reader.input;
+    int negated = ck_la_take(s, "\\lnot") || ck_la_take(s, "\\neg");
+    int group = negated && ck_la_take(s, "(");
+    if (!ck_la_take(s, "\\lim") || !ck_la_take(s, "_") || !ck_la_take(s, "{") || !ck_la_take(s, "n") ||
+        !(ck_la_take(s, "\\to") || ck_la_take(s, "\\rightarrow"))) return 0;
+    (void)ck_la_take(s, "+");
+    int name;
+    if (!ck_la_take(s, "\\infty") || !ck_la_take(s, "}") || !ck_la_take(s, "\\sup") || !ck_la_take(s, "_") ||
+        !ck_la_take(s, "{") || !ck_zf_letter(s, &name) || name == 'n' || name == 'e' ||
+        !ck_la_take(s, "\\in")) return 0;
+    int closed_left = ck_la_take(s, "[");
+    if (!closed_left && !ck_la_take(s, "(")) return 0;
+    CkNum point[2];
+    for (int end = 0; end < 2; end++) {
+        if (end && !ck_la_take(s, ",")) return 0;
+        const CkNode *value = ck_sc_sum_source(&reader);
+        if (!value || !ck_sc_tree_room(work, value, 0) || !ck_osc_rational(value, &point[end])) return 0;
+    }
+    int closed_right = ck_la_take(s, "]");
+    if ((!closed_right && !ck_la_take(s, ")")) || !ck_la_take(s, "}") || !ck_aa_bar(s, 1)) return 0;
+    int width = ck_num_cmp(point[0], point[1]);
+    if (width > 0 || (!width && !(closed_left && closed_right))) return 0;
+    reader.index = 'n';
+    reader.parameter = (char)name;
+    reader.bars = 1;
+    reader.tuple = 0;
+    const CkNode *expression = ck_sc_sum_source(&reader), *power = NULL;
+    if (!expression || !ck_sc_tree_room(work, expression, 0) || !ck_aa_bar(s, 0) ||
+        !ck_la_take(s, "=") || !ck_la_take(s, "0") || (group && !ck_la_take(s, ")"))) return 0;
+    ck_la_space(s);
+    if (*s->at) return 0;
+
+    /* I numeri e tutti i divisori provengono dall'espressione prima di
+     * moltiplicare o cancellare alcun fattore. */
+    const CkNode *factor = ck_ug_factor(expression, &power, work);
+    CkNum slope, offset, order, shift, one = ck_num_int(1);
+    if (!factor || !power || !ck_ug_polynomial(factor, (char)name, work) ||
+        !ck_ug_affine(power->a, (char)name, work, &slope, &offset) ||
+        !ck_ug_affine(power->b, 'n', work, &order, &shift) ||
+        !ck_num_is_int(order) || !ck_num_is_int(shift) || ck_num_sign(order) <= 0 ||
+        ck_num_cmp(ck_num_add(order, shift), one) < 0) return 0;
+
+    int converges = 1, any_unit = 0;
+    CkRat polynomial = ck_eval(factor);
+    if (!polynomial.num.count) return ck_status == CK_ACCEPTED && truth != negated;
+    for (int end = 0; end < 2; end++) {
+        CkNum base = ck_num_add(ck_num_mul(slope, point[end]), offset), value;
+        if (!ck_rat_number(ck_eval_bound(factor, (char)name, ck_rat_poly(ck_poly_number(point[end]))), &value)) return 0;
+        if (!width && ck_num_is_zero(value)) return ck_status == CK_ACCEPTED && truth != negated;
+        if (ck_num_sign(base) < 0) base = ck_num_neg(base);
+        int comparison = ck_num_cmp(base, one);
+        any_unit |= comparison == 0;
+        if (comparison > 0 || (comparison == 0 && !ck_num_is_zero(value))) converges = 0;
+    }
+    if (any_unit && ck_num_is_zero(slope)) converges = 0;
+    return ck_status == CK_ACCEPTED && truth == (converges != negated);
+}
+
+/* Legge il solo esito da verificare; la classificazione dell'intervallo
+ * è un conto completo e non ripete una ricerca di punti del motore. */
+static CkAnswer ck_uniform_geometric(const char **text, const char **why, long long steps,
+                                      const CkExpected *expected) {
+    ck_begin(*text, steps);
+    CkLaWork work = {(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
+    char *source = NULL;
+    int truth = 0;
+    int ok = ck_word("certificate") && ck_word("uniform-geometric") && ck_tr_line() &&
+             ck_word("version") && ck_word("1") && ck_tr_line() && (source = ck_la_source_text(&work)) &&
+             ck_word("result") && ((truth = ck_word("true")) || ck_word("false")) && ck_tr_line() &&
+             ck_word("end") && ck_tr_line() && ck_ug_source(&work, source, truth);
+    if (ok) ck_expect_theorem(expected, source, truth ? "true" : "false");
+    else if (ck_status == CK_ACCEPTED) ck_reject("the original interval, factors, or uniform convergence claim did not check");
+    free(source);
+    *text = ck_cursor;
+    *why = ck_reason;
+    CkAnswer status = ck_status;
+    ck_finish();
+    return status;
+}
+
 static CkAnswer ck_parameter_series(const char **text,const char **why,long long steps){
     ck_begin(*text,steps);CkRcState s={0};s.left=ck_eval_limit;long long lower=0,degree=0;
     if(!ck_word("certificate")||!ck_word("parameter-series-condition"))ck_reject("the parameter-series certificate header is missing");
@@ -113942,6 +114098,8 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start,"certificate logarithmic-series-order",sizeof "certificate logarithmic-series-order"-1) &&
         isspace((unsigned char)start[sizeof "certificate logarithmic-series-order"-1])) return ck_logarithmic_series_order(text,why,steps,expected);
     if (!strncmp(start,"certificate power-series-domain",31) && isspace((unsigned char)start[31])) return ck_power_series_domain(text,why,steps,expected);
+    if (!strncmp(start, "certificate uniform-geometric", 29) && isspace((unsigned char)start[29]))
+        return ck_uniform_geometric(text, why, steps, expected);
     if (!strncmp(start,"certificate modular-sequence",28) && isspace((unsigned char)start[28])) return ck_modular_sequence(text,why,steps,expected);
     if (!strncmp(start,"certificate integer-lattice",27) && isspace((unsigned char)start[27])) return ck_integer_lattice(text,why,steps,expected);
     if (!strncmp(start,"certificate semantic-quadratic",30) && isspace((unsigned char)start[30]))

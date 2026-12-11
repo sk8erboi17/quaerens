@@ -5903,13 +5903,32 @@ of points `x_n` along which `|f_n(x_n) - f(x_n)|` does not tend to `0`
 (48e), and proved by a bound `|f_n(x) - f(x)| \le M a(n)` with
 `a(n) \to 0`, found with interval arithmetic on exact endpoints (48f).
 
-The pointwise limit with the letter, and the two steps of uniform
-convergence, have no certificate, and the verdict says so; the limits at
-the points and along `x_n`, and the limits of `a(n)`, have one. Not yet
-decided (section 8): uniform convergence that needs the maximum of
-`|f_n - f|` found with a derivative (`(1 - x) x^{n}` on `[0, 1]`), and the
-value of `\lim \sup` when it is not `0`. Series of functions are in
-section 5.22.
+For a directly written expression `P(x) B(x)^{kn+j}` on a nonempty
+bounded interval with rational endpoints, rule 48g decides uniform
+convergence to zero. Here `P` is a rational polynomial, `B` is affine
+with rational coefficients, and `k,j` are integers with `k>0` and
+`k+j\ge1`. The interval may have either endpoint open, since the functions
+are continuous on its closure for each index. A closed singleton is
+checked at its only point.
+
+For a nonzero polynomial factor on an interval of positive length,
+`|B|` must be at most one. A constant unit base prevents uniform
+convergence, and a nonconstant base requires `P` to vanish at each
+endpoint where `|B|=1`. At such an endpoint the mean value theorem gives
+`|P(x)|\le C(1-|B(x)|)` on that side. With `t=|B(x)|` and `m=kn+j`,
+`(1-t)t^m\le 1/(m+1)`, by the finite geometric sum. Consequently
+`(1-x)x^n` on `[0,1]` converges uniformly to zero. The same
+`uniform-geometric` certificate verifies the source interval, original
+definedness, and both truth values for positive and negated claims.
+Use `checker --expect SOURCE true FILE` or `checker --expect SOURCE false FILE`.
+
+The interval bound of rule 48f checks definedness before simplification,
+including a divisor inside a factor with exponent zero. It can leave a
+statement undecided when its intervals cannot verify definedness on the
+given domain. The pointwise limit with the letter and the reductions of
+rules 48e and 48f report their certificate coverage in the verdict. The value of
+`\lim \sup` when it is different from zero remains open. See section 5.22
+for series of functions.
 
 ### 5.16 Finite rings and polynomials over Z_p
 

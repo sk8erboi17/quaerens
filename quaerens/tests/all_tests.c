@@ -303,6 +303,7 @@
  *       13.5 test_limit_explanations
  *       13.6 test_numerical_series
  *       13.7 test_function_sequences
+ *       13.7a test_uniform_geometric_sequences
  *       13.8 test_arbitrary_sequence_limits
  *       13.8c test_polynomial_real_cells
  *       13.8e test_parameter_improper_powers
@@ -856,6 +857,7 @@
  *       25.281 test_sum_mono_certificates
  *       25.116 test_limit_squeeze_certificates
  *       25.116c test_source_bound_limit_estimate_certificates
+ *       25.116d test_uniform_geometric_certificates
  *       25.116b test_directional_limit_certificates
  *       25.117 test_integer_hole_certificates
  *       25.118 test_existential_witness_certificates
@@ -26046,7 +26048,7 @@ typedef struct {
 
 static const FunctionSequenceCase function_sequence_cases[] = {
     {"\\forall x \\in \\mathbb{R}\\ \\left(0 \\le x \\le 1 \\implies \\lim_{n \\to +\\infty} x^{n} = 0\\right)", REFUTED, "x = 1"},
-    {"\\lim_{n \\to +\\infty} \\sup_{x \\in [0, 1]} \\left|x^{n}\\right| = 0", REFUTED, "x_{n} = 1 - \\frac{1}{n}"},
+    {"\\lim_{n \\to +\\infty} \\sup_{x \\in [0, 1]} \\left|x^{n}\\right| = 0", REFUTED, "x = 1"},
     {"\\forall x \\in \\mathbb{R}\\ \\left(0 \\le x \\le 1 \\implies \\lim_{n \\to +\\infty} x^{n}\\right)", SOLVED,
      "\\forall x \\in \\mathbb{R}\\ \\left(0 \\le x \\le 1 \\implies \\lim_{n \\to +\\infty} x^{n} = \\begin{cases} 0 & 0 \\le x < 1 \\\\ 1 & x = 1 \\end{cases}\\right)"},
     {"\\forall x \\in \\mathbb{R}\\ \\lim_{n \\to +\\infty} \\left(\\frac{\\left|n x - 1\\right|}{n^{2} x^{2} + 1} + \\frac{n - 1}{n}\\right)", SOLVED,
@@ -26057,7 +26059,7 @@ static const FunctionSequenceCase function_sequence_cases[] = {
      "at no point where the limits of chapter 29 confirm it"},
     {"\\forall x \\in \\mathbb{R}\\ \\left(-1 \\le x \\le -\\frac{1}{2} \\implies \\lim_{n \\to +\\infty} \\left(\\left(x + 1\\right)^{2 n} + n x^{2 n}\\right) = 0\\right)",
      REFUTED, "x = -1"},
-    {"\\lim_{n \\to +\\infty} \\sup_{x \\in [0, 1]} \\left|\\left(1 - x\\right) x^{n}\\right| = 0", NOT_PROVED, "neither a sequence of points"},
+    {"\\lim_{n \\to +\\infty} \\sup_{x \\in [0, 1]} \\left|\\left(1 - x\\right) x^{n}\\right| = 0", PROVED, "affine geometric endpoints"},
     {"\\lim_{n \\to +\\infty} \\sup_{x \\in [0, 1]} \\left|x^{n}\\right| = \\frac{1}{2}", UNSUPPORTED, "written with = 0"},
     {"\\forall x \\in \\mathbb{R}\\ \\lim_{n \\to +\\infty} f_{n}(x)", UNSUPPORTED, "without its definition"},
     {"\\lim_{n \\to +\\infty} \\frac{1}{n} = 0", PROVED, "by truncated series"},
@@ -26154,6 +26156,30 @@ static int test_function_sequences(void) {
     /* 7. */
     passed = check_result(unjustified_steps == 0, "every step passed its independent check") && passed;
     return passed ? 0 : 1;
+}
+
+/* 13.7a. Controlla la prova completa e i limiti del suo dominio. */
+static int test_uniform_geometric_sequences(void) {
+    const Outcome expected[] = {PROVED, PROVED, REFUTED, PROVED, REFUTED, PROVED, REFUTED, PROVED,
+                                REFUTED, PROVED, PROVED, NOT_PROVED, NOT_PROVED, NOT_PROVED, NOT_PROVED, NOT_PROVED, PROVED};
+    engine_init();
+    int before = failures, unchecked = unjustified_steps;
+    char *data = read_domain_file("tests/limits/uniform_geometric_sequences.tex");
+    const char *at = data, *start, *end;
+    size_t i = 0;
+    while (data && next_item(&at, &start, &end)) {
+        Verdict v = prove_item(start, end);
+        int right = i < sizeof expected / sizeof *expected && v.outcome == expected[i];
+        if (right && i < 11) right = v.certificate && strstr(v.certificate, "certificate uniform-geometric\n") == v.certificate &&
+                                    checker_answer(v.certificate) == CK_ACCEPTED;
+        else right = right && !v.certificate;
+        if (!right) { printf("uniform convergence case %zu: ", i + 1); verdict_print(stdout, &v); putchar('\n'); }
+        check(right, "the verdict and its certificate cover the original interval");
+        i++;
+    }
+    free(data);
+    check(i == sizeof expected / sizeof *expected && unjustified_steps == unchecked, "all geometric sequence cases checked");
+    return failures != before;
 }
 
 /* 13.8. Successioni arbitrarie: la definizione epsilon-N, la combinazione
@@ -123042,6 +123068,37 @@ static int test_source_bound_limit_estimate_certificates(void) {
     for (size_t i = 0; i < sizeof wrong_reply / sizeof *wrong_reply; i++)
         if (source_answer_fixture_version(family, 2, source, body, wrong_reply[i], NULL, 0) != CK_REJECTED) passed = 0;
     printf("%s: the multivariable estimate checks the original function, domain, point, and conclusion\n", passed ? "PASS" : "FAIL");
+    return !passed;
+}
+
+/* 25.116d. I certificati alterati cambiano un estremo, un esponente,
+ * un denominatore o il verso dell'enunciato. */
+static int test_uniform_geometric_certificates(void) {
+    const char *family = "uniform-geometric";
+    const char *source = "\\lim_{n\\to+\\infty}\\sup_{x\\in[0,1]}\\left|(1-x)x^{n}\\right|=0";
+    const char *failure_source = "\\lim_{n\\to+\\infty}\\sup_{x\\in[0,1)}\\left|x^{n}\\right|=0";
+    const char *changed[] = {
+        "\\lim_{n\\to+\\infty}\\sup_{x\\in[-1,1]}\\left|(1-x)x^{n}\\right|=0",
+        "\\lim_{n\\to+\\infty}\\sup_{x\\in[0,2]}\\left|(1-x)x^{n}\\right|=0",
+        "\\lim_{n\\to+\\infty}\\sup_{x\\in(0,0]}\\left|(1-x)x^{n}\\right|=0",
+        "\\lim_{n\\to+\\infty}\\sup_{x\\in[0,1]}\\left|(1-x)x^{2n-2}\\right|=0",
+        "\\lim_{n\\to+\\infty}\\sup_{x\\in[0,1]}\\left|0\\frac{1}{x-x}x^{n}\\right|=0",
+        "\\lim_{n\\to+\\infty}\\sup_{x\\in[0,1]}\\left|\\left(\\frac1x\\right)^0(1-x)x^{n}\\right|=0",
+        "\\lim_{n\\to+\\infty}\\sup_{x\\in[0,1]}\\left|(1-x)x^{\\frac{n}{2}}\\right|=0",
+        "\\lim_{n\\to+\\infty}\\sup_{x\\in[0,1]}\\left|(1-x)x^{n}\\right|=0\\land 1=2",
+        "\\lnot\\left(\\lim_{n\\to+\\infty}\\sup_{x\\in[0,1]}\\left|(1-x)x^{n}\\right|=0\\right)"
+    };
+    CkExpected correct = {source, "true"}, wrong = {source, "false"}, other_source = {failure_source, "true"};
+    int passed = source_rows_fixture(family, source, "result true", &correct, 0) == CK_ACCEPTED &&
+        source_rows_fixture(family, source, "result true", &correct, 1) == CK_UNSUPPORTED &&
+        source_rows_fixture(family, source, "result true", &wrong, 0) == CK_REJECTED &&
+        source_rows_fixture(family, source, "result true", &other_source, 0) == CK_REJECTED &&
+        source_rows_fixture(family, source, "result false", NULL, 0) == CK_REJECTED &&
+        source_rows_fixture(family, failure_source, "result false", NULL, 0) == CK_ACCEPTED;
+    for (size_t i = 0; i < sizeof changed / sizeof *changed; i++)
+        if (source_rows_fixture(family, changed[i], "result true", NULL, 0) == CK_ACCEPTED) passed = 0;
+    printf("%s: uniform geometric convergence certificates bind the interval, total domain and verdict\n",
+           passed ? "PASS" : "FAIL");
     return !passed;
 }
 
@@ -231988,6 +232045,7 @@ static const Test tests[] = {
     {"checker/test_weighted_mean_certificates", CHECKER_ONLY, IN_CHECKER(test_weighted_mean_certificates)},
     {"checker/test_limit_squeeze_certificates", CHECKER_ONLY, IN_CHECKER(test_limit_squeeze_certificates)},
     {"checker/test_source_bound_limit_estimate_certificates", CHECKER_ONLY, IN_CHECKER(test_source_bound_limit_estimate_certificates)},
+    {"checker/test_uniform_geometric_certificates", CHECKER_ONLY, IN_CHECKER(test_uniform_geometric_certificates)},
     {"checker/test_directional_limit_certificates", CHECKER_ONLY, IN_CHECKER(test_directional_limit_certificates)},
     {"checker/test_integer_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_integer_hole_certificates)},
     {"checker/test_existential_witness_certificates", CHECKER_ONLY, IN_CHECKER(test_existential_witness_certificates)},
@@ -232293,6 +232351,7 @@ static const Test tests[] = {
     {"limits/test_limit_explanations", WITH_ENGINE, IN_ENGINE(test_limit_explanations)},
     {"limits/test_numerical_series", WITH_ENGINE, IN_ENGINE(test_numerical_series)},
     {"limits/test_function_sequences", WITH_ENGINE, IN_ENGINE(test_function_sequences)},
+    {"limits/test_uniform_geometric_sequences", WITH_ENGINE, IN_ENGINE(test_uniform_geometric_sequences)},
     {"limits/test_arbitrary_function_germs", WITH_ENGINE, IN_ENGINE(test_arbitrary_function_germs)},
     {"limits/test_finite_function_germ_algebra", WITH_ENGINE, IN_ENGINE(test_finite_function_germ_algebra)},
     {"limits/test_parameter_power_log_limits", WITH_ENGINE, IN_ENGINE(test_parameter_power_log_limits)},
