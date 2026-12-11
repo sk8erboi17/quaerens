@@ -5769,9 +5769,9 @@ and certified by the limits chapter; the term is split into
 (the series converges, but its sum is not computed); the sums that the
 books obtain from a Fourier series, such as
 `\sum_{n=1}^{\infty} \frac{1}{n^{2}} = \frac{\pi^{2}}{6}`, are computed by
-rule 182 (section 5.48). The verdict says the
-method; a certificate is given only for the sums proved by their partial
-sums, since the language of `checker` has no convergence tests.
+rule 182 (section 5.48). The verdict reports the method. The checker
+handles partial sums and the supported convergence criteria, including
+the logarithmic comparisons below.
 
 **With a parameter.** A geometric series in a real parameter is written
 under `\forall`, and its set of convergence asked as a set:
@@ -5791,8 +5791,44 @@ table (section 5.3) or the rules of trigonometry (section 5.4) decide
 (rule 47i). The lower limit is `0` or more; `x^{0} = 1` also at `x = 0`, as
 in the books; where the term is not defined the series does not converge.
 A power series in the parameter, `\sum \frac{n}{n + 1} a^{n}`, is decided
-by its radius and its endpoints (section 5.22); another series in a
-parameter (`\sum n^{-a}`) is `UNSUPPORTED` (section 8). The shared Greek-name adapter (section 5.9) also applies to the bound index and scalar parameters of supported series, without changing their scope.
+by its radius and its endpoints (section 5.22). The shared Greek-name
+adapter (section 5.9) also applies to the bound index and scalar
+parameters of supported series, without changing their scope.
+
+**Affine exponents and iterated logarithms (chapters 47i and 245c).** A
+product or quotient can combine finite nonzero rational constants,
+positive affine functions of the index, positive iterated logarithms of
+the index, and checked arctangent tail factors. Its real powers may have
+affine exponents in declared real parameters. Each factor must be defined
+throughout the original index range. In particular, a logarithmic base
+must be strictly positive at the written starting index and is then
+positive at every later index. An undefined factor blocks this method
+even if its occurrence would cancel.
+
+```latex
+\forall a\in\mathbb{R}(\sum_{n=0}^{\infty}\frac{\pi/2-\arctan(n)}{(n+1)^a}\in\mathbb{R}\iff a>0)
+\forall p,q\in\mathbb{R}(\sum_{n=3}^{\infty}\frac{1}{n(\ln n)^p(\ln(\ln n))^q}\in\mathbb{R}\iff(p>1\lor(p=1\land q>1)))
+\{a\in\mathbb{R}\mid \sum_{n=2}^{\infty}\frac{1}{n(\ln n)^a}\in\mathbb{R}\}
+```
+
+For every fixed parameter tuple, the product has constant sign and its
+magnitude is asymptotic to a positive constant times a product of the
+powers of the index and its iterated logarithms. Repeated integral
+comparison uses the first exponent that differs from \(-1\). If it is
+less than \(-1\), the series converges. An all-critical comparison
+diverges. The parser supports conjunctions, disjunctions and negations of
+affine comparisons on the parameter side of an equivalence or as a
+solution condition for one real parameter.
+
+The version 1 `logarithmic-series-order` certificate contains the exact
+source and the result. A set contains its written condition. A refutation
+contains a rational value for every parameter. The checker recomputes the
+orders and identifies proportional affine comparisons, then verifies
+all sign assignments for a proof or a set result. This finite check can
+leave an equivalence open when it depends on additional relations between
+nonproportional forms. It verifies a refutation at the explicit parameter
+tuple. The checker supports `--expect SOURCE RESULT FILE` for all three
+result forms.
 
 The blocks `book_series`, `series_engine` and `series_requests` of
 `quaerens/tests/all.tex`, with their false companions, use every construct.

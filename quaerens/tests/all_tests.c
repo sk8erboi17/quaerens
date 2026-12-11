@@ -56042,6 +56042,38 @@ static int test_boolean_lenient_certificates(void) {
     return passed?0:1;
 }
 
+/* 25. Il bordo armonico doppio dipende dall'ultimo ordine critico.
+ * Un indice iniziale fuori dominio e un testimone che dà ragione alla
+ * tesi non possono essere certificati. */
+static int test_logarithmic_series_order_certificate(void) {
+    static const char *const true_source="\\forall p,q\\in\\mathbb{R}(\\sum_{n=3}^{\\infty}"
+        "\\frac{1}{n(\\ln n)^p(\\ln(\\ln n))^q}\\in\\mathbb{R}\\iff(p>1\\lor(p=1\\land q>1)))";
+    static const char *const false_source="\\forall p,q\\in\\mathbb{R}(\\sum_{n=3}^{\\infty}"
+        "\\frac{1}{n(\\ln n)^p(\\ln(\\ln n))^q}\\in\\mathbb{R}\\iff(p>1\\lor(p=1\\land q\\ge1)))";
+    static const char *const domain_source="\\forall p,q\\in\\mathbb{R}(\\sum_{n=2}^{\\infty}"
+        "\\frac{1}{n(\\ln n)^p(\\ln(\\ln n))^q}\\in\\mathbb{R}\\iff(p>1\\lor(p=1\\land q>1)))";
+    static const char *const pole_source="\\forall a\\in\\mathbb{R}(\\sum_{n=1}^{\\infty}"
+        "\\frac{\\ln n}{\\ln n}\\frac{1}{n^a}\\in\\mathbb{R}\\iff a>1)";
+    static const char *const set_source="\\{a\\in\\mathbb{R}\\mid\\sum_{n=3}^{\\infty}"
+        "\\frac{1}{n(\\ln n)^a(\\ln(\\ln n))^2}\\notin\\mathbb{R}\\}";
+    const char *family="logarithmic-series-order";
+    const long long budget=1000000;
+    CkExpected correct={true_source,"true"},changed={false_source,"true"},opposite={true_source,"false"};
+    if (source_answer_fixture(family,true_source,"result true\n",NULL,&correct,budget)!=CK_ACCEPTED ||
+        source_answer_fixture(family,true_source,"result true\n",NULL,&changed,budget)!=CK_REJECTED ||
+        source_answer_fixture(family,true_source,"result true\n",NULL,&opposite,budget)!=CK_REJECTED ||
+        source_answer_fixture(family,true_source,"result true\n",NULL,&correct,1)!=CK_UNSUPPORTED ||
+        source_answer_fixture(family,false_source,"result true\n",NULL,NULL,budget)==CK_ACCEPTED ||
+        source_answer_fixture(family,false_source,"result false\n","p=1,q=1",NULL,budget)!=CK_ACCEPTED ||
+        source_answer_fixture(family,false_source,"result false\n","p=2,q=1",NULL,budget)!=CK_REJECTED ||
+        source_answer_fixture(family,false_source,"result false\n","p=1,p=1",NULL,budget)!=CK_REJECTED ||
+        source_answer_fixture(family,domain_source,"result true\n",NULL,NULL,budget)==CK_ACCEPTED ||
+        source_answer_fixture(family,pole_source,"result true\n",NULL,NULL,budget)==CK_ACCEPTED ||
+        source_answer_fixture(family,set_source,"result set\n","a<1",NULL,budget)!=CK_ACCEPTED ||
+        source_answer_fixture(family,set_source,"result set\n","a\\le1",NULL,budget)==CK_ACCEPTED) return 1;
+    return 0;
+}
+
 /* 25.148p. Soluzioni scritte a mano: cambiare il pedice, l'inclusione
  * del bordo armonico o il dominio di una base rende la prova invalida. */
 static int test_parameter_comparison_certificates(void) {
@@ -230761,6 +230793,51 @@ static int test_positive_recurrences(void) {
     return !(passed && i==sizeof truth/sizeof *truth && !unjustified_steps);
 }
 
+/* 76. Gli ordini affini assegnano il bordo critico e conservano
+ * tutti i divisori del termine a partire dall'indice dichiarato. */
+static int test_parameter_logarithmic_series(void) {
+    engine_init();
+    const char *names[]={"parameter_logarithmic_series","parameter_logarithmic_series_obstructions"};
+    const int totals[]={11,4};
+    const char *answers[]={"a > 1","a < 1"};
+    int passed=1;
+    for (int group=0;group<2;group++) {
+        char *data=read_domain_file(names[group]);
+        const char *at=data,*item,*end;
+        int count=0;
+        while (data && next_item(&at,&item,&end)) {
+            count++;
+            Verdict verdict=prove_item(item,end);
+            int good;
+            if (group)
+                good=(verdict.outcome==UNSUPPORTED || verdict.outcome==NOT_PROVED) && !verdict.certificate;
+            else {
+                const Outcome outcome=count<=6?PROVED:count<=8?SOLVED:REFUTED;
+                Item original;
+                good=verdict.outcome==outcome && verdict.certificate &&
+                    strstr(verdict.certificate,"certificate logarithmic-series-order\n") &&
+                    verdict.proof && *verdict.proof && !read_item(item,end,&original);
+                if (good && outcome==SOLVED)
+                    good=verdict.detail && !strcmp(verdict.detail,answers[count-7]);
+                if (good) {
+                    const char *conclusion=outcome==SOLVED?verdict.detail:outcome==PROVED?"true":"false";
+                    CkExpected request={original.formula,conclusion};
+                    const char *cursor=verdict.certificate,*why=NULL;
+                    good=ck_check_request(&cursor,&why,checker_steps(),&request)==CK_ACCEPTED && !*cursor;
+                }
+            }
+            if (!good) {
+                printf("  logarithmic series case %d, group %d: ",count,group+1);
+                verdict_print(stdout,&verdict);putchar('\n');
+            }
+            passed=good && passed;
+        }
+        free(data);
+        passed=check_result(count==totals[group],"all logarithmic series inputs were visited") && passed;
+    }
+    return check_result(!unjustified_steps,"no logarithmic series step was rejected") && passed?0:1;
+}
+
 /* La partizione in semirette deve restituire la soglia e il verso
  * esatti. Gli ultimi quattro problemi hanno una base o un esponente
  * fuori dalle ipotesi e non possono ricevere questa prova. */
@@ -231513,10 +231590,12 @@ static const Test tests[] = {
     {"analysis1/test_series_combinatorial_domains", WITH_ENGINE, IN_ENGINE(test_series_combinatorial_domains)},
     {"checker/test_series_combinatorial_domains", CHECKER_ONLY, IN_CHECKER(test_series_combinatorial_certificates)},
     {"analysis1/test_parameter_comparison_series", WITH_ENGINE, IN_ENGINE(test_parameter_comparison_series)},
+    {"analysis1/test_parameter_logarithmic_series", WITH_ENGINE, IN_ENGINE(test_parameter_logarithmic_series)},
     {"analysis1/test_parameter_improper_powers", WITH_ENGINE, IN_ENGINE(test_parameter_improper_powers)},
     {"analysis1/test_exact_improper_powers", WITH_ENGINE, IN_ENGINE(test_exact_improper_powers)},
     {"analysis1/test_series_source_binding", WITH_ENGINE, IN_ENGINE(test_series_public_binding)},
     {"checker/test_parameter_comparison_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_comparison_certificates)},
+    {"checker/test_logarithmic_series_order_certificate", CHECKER_ONLY, IN_CHECKER(test_logarithmic_series_order_certificate)},
     {"checker/test_series_source_binding", CHECKER_ONLY, IN_CHECKER(test_series_source_binding)},
     {"analysis1/test_alternating_series_certificates", WITH_ENGINE, IN_ENGINE(test_analysis_alternating_series)},
     {"checker/test_alternating_series_certificates", CHECKER_ONLY, IN_CHECKER(test_analysis_alternating_certificates)},

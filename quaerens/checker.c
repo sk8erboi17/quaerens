@@ -248,6 +248,11 @@
  *
  * power-series-domain (245b) certifica l’esatto insieme reale dei parametri
  * di convergenza o non convergenza, compreso il bordo armonico.
+ * logarithmic-series-order (245c) verifica la convergenza di una serie
+ * originaria a segno costante con ordini logaritmici affini. Controlla
+ * l'equivalenza reale o l'insieme dei parametri dichiarato dalla sorgente,
+ * con le condizioni di definitezza dal primo indice scritto. Un parametro
+ * esatto che falsifica l'equivalenza può certificarne la refutazione.
  *
  * modular-sequence (28aa-2) certifica una divisibilità su tutta la semiretta
  * naturale dal prefisso completo di una ricorrenza monica, oppure la
@@ -1368,6 +1373,7 @@
  *  244. Confronti delle serie ricavati da Stirling (nel 240)
  *  245. Insiemi dei parametri di convergenza di una serie
  *  245b. Dominio di convergenza di prodotti asintotici con esponente affine.
+ *  245c. Equivalenze e insiemi per ordini logaritmici affini.
  *  246. Due successioni di livelli per la non esistenza di un limite
  *  247. Code con arcotangenti delle primitive improprie (nel 86)
  *  248. Quozienti di incrementi per tutti i parametri reali
@@ -111719,6 +111725,444 @@ done:
     return result;
 }
 
+/* 245c. ORDINI LOGARITMICI CON PARAMETRI REALI
+ *
+ * Un termine ammesso ha segno costante e modulo equivalente a una
+ * costante positiva per un prodotto di potenze dei logaritmi iterati.
+ * I prodotti sommano gli ordini e i rapporti li sottraggono. Prima di
+ * ogni somma si dimostra il dominio originale: una base logaritmica è
+ * strettamente positiva dal primo indice scritto, e resta tale perché
+ * tutti i logaritmi coinvolti sono crescenti. Le basi non logaritmiche
+ * riusano il confronto del 245b.
+ *
+ * Per parametri fissati, il primo esponente diverso da -1 decide: la
+ * sostituzione u=ln(x) trasferisce ogni ordine esattamente -1 al livello
+ * successivo. All'ultimo livello, un ordine minore di -1 dà un integrale
+ * convergente e uno maggiore di -1 dà un integrale divergente, perché
+ * i logaritmi iterati sono più lenti di qualunque potenza positiva. Il
+ * termine di confronto è eventualmente decrescente quando il primo
+ * esponente non nullo è negativo. Negli altri casi il termine non tende
+ * a zero. La serie a segno costante segue lo stesso criterio.
+ *
+ * Sulle forme affini identiche a meno di un fattore razionale basta un
+ * unico segno coerente. La verifica universale ammette anche assegnazioni
+ * di segni irrealizzabili: dimostra la tesi su un insieme più grande.
+ * Se questo non chiude, serve un altro metodo. Per rifiutare una tesi si
+ * controlla un parametro concreto per ogni legame, mai un segno ipotetico. */
+#define CK_LOG_SERIES_LETTERS 52 /* Lettere ASCII distinte del lettore delle serie. */
+
+/* Forma affine nei parametri letti. coeff[0] è il termine costante;
+ * coeff[1..parameters] sono nell'ordine dei legami, le altre celle non
+ * si usano. I numeri grandi sono posseduti dall'arena del checker. */
+typedef struct {
+    CkNum coeff[CK_LOG_SERIES_LETTERS+1];
+} CkLogSeriesAffine;
+
+/* Segno di una forma affine nell'assegnazione corrente. variable vale
+ * uno soltanto per una forma non costante. next è posseduto dall'arena. */
+typedef struct CkLogSeriesAxis {
+    CkLogSeriesAffine line;
+    int sign,variable;
+    struct CkLogSeriesAxis *next;
+} CkLogSeriesAxis;
+
+/* Esponente del logaritmo iterato di profondità depth, ordinato nella
+ * lista. Dopo la raccolta, axis rappresenta il suo confronto con -1 e
+ * orientation traduce il segno (±1). Tutti i riferimenti sono nell'arena. */
+typedef struct CkLogSeriesOrder {
+    size_t depth;
+    CkLogSeriesAffine line;
+    const CkLogSeriesAxis *axis;
+    int orientation;
+    struct CkLogSeriesOrder *next;
+} CkLogSeriesOrder;
+
+/* Predicato sulla partizione dei segni. Un confronto 'c' accetta il bit
+ * sign+1 della maschera; 'a','o','n' usano i figli dell'arena. */
+typedef struct CkLogSeriesPredicate {
+    char kind;
+    unsigned allowed;
+    int orientation;
+    const CkLogSeriesAxis *axis;
+    const struct CkLogSeriesPredicate *a,*b;
+} CkLogSeriesPredicate;
+
+/* Richiesta di serie. comparison contiene solo l'indice, l'estremo e il
+ * budget del 245b. ids associa ogni lettera dichiarata al coefficiente
+ * positivo corrispondente; zero indica assenza. orders e axes
+ * appartengono all'arena. complement indica
+ * non appartenenza a R, solve una richiesta di insieme. */
+typedef struct {
+    CkPowerComparison comparison;
+    int ids[UCHAR_MAX+1],parameters;
+    CkLogSeriesOrder *orders;
+    CkLogSeriesAxis *axes;
+    int complement,solve;
+} CkLogSeries;
+
+/* Azzera soltanto i coefficienti visibili nella richiesta. */
+static void ck_log_series_clear(const CkLogSeries *q,CkLogSeriesAffine *line) {
+    for (int j=0;j<=q->parameters;j++) line->coeff[j]=ck_num_int(0);
+}
+
+/* Una forma è costante se tutte le coordinate dei legami sono nulle. */
+static int ck_log_series_variable(const CkLogSeries *q,const CkLogSeriesAffine *line) {
+    for (int j=1;j<=q->parameters;j++) if (!ck_num_is_zero(line->coeff[j])) return 1;
+    return 0;
+}
+
+/* Valuta un'espressione affine senza cancellare un divisore non definito.
+ * I prodotti richiedono un fattore costante e i divisori una costante
+ * non nulla. Le foglie devono appartenere al prefisso. */
+static int ck_log_series_affine(const CkLogSeries *q,const CkNode *n,CkLogSeriesAffine *out) {
+    if (!n || !ck_la_spend(q->comparison.work,(unsigned)q->parameters+1)) return 0;
+    ck_log_series_clear(q,out);
+    if (n->kind==CK_NUMBER) {out->coeff[0]=ck_num_int(n->value);return 1;}
+    if (n->kind==CK_LETTER) {
+        int id=q->ids[(unsigned char)n->name];
+        if (!id) return 0;
+        out->coeff[id]=ck_num_int(1);
+        return 1;
+    }
+    CkLogSeriesAffine a,b;
+    if (n->kind==CK_NEG) {
+        if (!ck_log_series_affine(q,n->a,&a)) return 0;
+        for (int j=0;j<=q->parameters;j++) out->coeff[j]=ck_num_neg(a.coeff[j]);
+        return ck_status==CK_ACCEPTED;
+    }
+    if ((n->kind!=CK_ADD && n->kind!=CK_SUB && n->kind!=CK_MUL && n->kind!=CK_DIV) ||
+        !ck_log_series_affine(q,n->a,&a) || !ck_log_series_affine(q,n->b,&b)) return 0;
+    if (n->kind==CK_ADD || n->kind==CK_SUB) {
+        for (int j=0;j<=q->parameters;j++)
+            out->coeff[j]=ck_num_add(a.coeff[j],n->kind==CK_ADD?b.coeff[j]:ck_num_neg(b.coeff[j]));
+    } else {
+        const CkLogSeriesAffine *factor=&a;
+        CkNum scale;
+        if (n->kind==CK_DIV) {
+            if (ck_log_series_variable(q,&b) || ck_num_is_zero(b.coeff[0])) return 0;
+            scale=ck_num_inv(b.coeff[0]);
+        } else if (!ck_log_series_variable(q,&b)) scale=b.coeff[0];
+        else if (!ck_log_series_variable(q,&a)) {scale=a.coeff[0];factor=&b;}
+        else return 0;
+        for (int j=0;j<=q->parameters;j++) out->coeff[j]=ck_num_mul(factor->coeff[j],scale);
+    }
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Aggiunge l'esponente al livello corrispondente. I livelli mancanti
+ * hanno esponente zero, anche quando compare un logaritmo più profondo. */
+static int ck_log_series_add_order(CkLogSeries *q,size_t depth,const CkLogSeriesAffine *line,int scale) {
+    CkLogSeriesOrder **link=&q->orders;
+    while (*link && (*link)->depth<depth) {
+        if (!ck_la_spend(q->comparison.work,1)) return 0;
+        link=&(*link)->next;
+    }
+    if (!*link || (*link)->depth!=depth) {
+        CkLogSeriesOrder *item=ck_alloc(sizeof *item);
+        if (ck_status!=CK_ACCEPTED) return 0;
+        *item=(CkLogSeriesOrder){.depth=depth,.next=*link};
+        ck_log_series_clear(q,&item->line);
+        *link=item;
+    }
+    for (int j=0;j<=q->parameters;j++)
+        (*link)->line.coeff[j]=ck_num_add((*link)->line.coeff[j],ck_num_mul(ck_num_int(scale),line->coeff[j]));
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Ricostruisce i fattori ammessi. Le potenze di basi positive conservano
+ * un valore reale non nullo per tutti i parametri. Una costante nulla
+ * viene lasciata all'altro criterio, così nessun divisore nullo passa. */
+static int ck_log_series_collect(CkLogSeries *q,const CkNode *n,int scale) {
+    CkLaWork *work=q->comparison.work;
+    if (!n || !ck_la_spend(work,1)) return 0;
+    CkNum number;
+    if (ck_osc_rational(n,&number)) return !ck_num_is_zero(number);
+    if (n->kind==CK_NEG) return ck_log_series_collect(q,n->a,scale);
+    if (n->kind==CK_MUL || n->kind==CK_DIV)
+        return ck_log_series_collect(q,n->a,scale) && ck_log_series_collect(q,n->b,n->kind==CK_DIV?-scale:scale);
+    const CkNode *base=n->kind==CK_POW?n->a:n;
+    CkLogSeriesAffine order;
+    ck_log_series_clear(q,&order);
+    order.coeff[0]=ck_num_int(1);
+    if (n->kind==CK_POW && !ck_log_series_affine(q,n->b,&order)) return 0;
+
+    size_t depth=0;
+    int degree=1;
+    if (ck_sc_depth(base,(char)q->comparison.index,&depth) && depth) {
+        CkScState domain={.index=(char)q->comparison.index,.lower=q->comparison.lower,.left=(long long)work->left,
+                          .precision=16,.grid=ck_num_int(65536)};
+        int positive=ck_sc_domain(&domain,depth,ck_num_int(1),1);
+        work->left=domain.left>0?(unsigned long long)domain.left:0;
+        if (!positive) return 0;
+    } else {
+        depth=0;
+        if (!ck_pc_series_base(&q->comparison,base,&degree)) return 0;
+    }
+    return ck_log_series_add_order(q,depth,&order,degree*scale);
+}
+
+/* Trova un segno condiviso solo se le forme sono proporzionali anche
+ * nel termine costante. Un fattore negativo ribalta il verso. */
+static const CkLogSeriesAxis *ck_log_series_axis(CkLogSeries *q,CkLogSeriesAffine line,int *orientation) {
+    int pivot=0;
+    for (int j=1;j<=q->parameters;j++) if (!ck_num_is_zero(line.coeff[j])) {pivot=j;break;}
+    if (pivot) for (CkLogSeriesAxis *axis=q->axes;axis;axis=axis->next) {
+        CkNum a=axis->line.coeff[pivot],b=line.coeff[pivot];
+        if (!ck_la_spend(q->comparison.work,(unsigned)q->parameters+1)) return NULL;
+        if (ck_num_is_zero(a)) continue;
+        int same=1;
+        for (int j=0;same && j<=q->parameters;j++)
+            same=ck_num_same(ck_num_mul(a,line.coeff[j]),ck_num_mul(b,axis->line.coeff[j]));
+        if (same && ck_status==CK_ACCEPTED) {
+            *orientation=ck_num_sign(a)*ck_num_sign(b);
+            return axis;
+        }
+    }
+    CkLogSeriesAxis *axis=ck_alloc(sizeof *axis);
+    if (ck_status!=CK_ACCEPTED) return NULL;
+    *axis=(CkLogSeriesAxis){line,ck_num_sign(line.coeff[0]),pivot!=0,q->axes};
+    q->axes=axis;
+    *orientation=1;
+    return axis;
+}
+
+/* Costruisce i confronti degli ordini con -1. Dopo un livello mancante,
+ * la convergenza al bordo è già esclusa: tutti i suoi domini, però,
+ * sono stati controllati durante la raccolta. */
+static int ck_log_series_orders(CkLogSeries *q) {
+    size_t depth=0;
+    for (CkLogSeriesOrder *order=q->orders;order && order->depth==depth;order=order->next,depth++) {
+        order->line.coeff[0]=ck_num_add(order->line.coeff[0],ck_num_int(1));
+        order->axis=ck_log_series_axis(q,order->line,&order->orientation);
+        if (!order->axis) return 0;
+    }
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Aggiunge un nodo booleano all'arena, conservando i riferimenti ai figli. */
+static CkLogSeriesPredicate *ck_log_series_predicate(char kind,const CkLogSeriesPredicate *a,const CkLogSeriesPredicate *b) {
+    CkLogSeriesPredicate *node=ck_alloc(sizeof *node);
+    if (ck_status!=CK_ACCEPTED) return NULL;
+    *node=(CkLogSeriesPredicate){.kind=kind,.a=a,.b=b};
+    return node;
+}
+
+static const CkLogSeriesPredicate *ck_log_series_disjunction(CkLogSeries *,CkScReader *,int);
+
+/* Distingue la parentesi di una somma dalla parentesi della formula.
+ * Il confronto consulta lo stesso lettore aritmetico della sorgente. */
+static const CkLogSeriesPredicate *ck_log_series_atom(CkLogSeries *q,CkScReader *reader,int depth) {
+    if (depth>=CK_N_DEPTH) {ck_unsupported("series condition nesting budget exhausted");return NULL;}
+    CkLaSource *s=&reader->input;
+    if (ck_la_take(s,"\\lnot")) {
+        const CkLogSeriesPredicate *child=ck_log_series_atom(q,reader,depth+1);
+        return child?ck_log_series_predicate('n',child,NULL):NULL;
+    }
+    const char *start=s->at;
+    const CkNode *left=ck_sc_sum_source(reader);
+    int op=left?ck_rf_relation(s):0;
+    if (op>=1 && op<=6) {
+        const CkNode *right=ck_sc_sum_source(reader);
+        CkLogSeriesAffine a,b;
+        if (!right || !ck_sc_tree_room(q->comparison.work,left,0) || !ck_sc_tree_room(q->comparison.work,right,0) ||
+            !ck_log_series_affine(q,left,&a) || !ck_log_series_affine(q,right,&b)) return NULL;
+        for (int j=0;j<=q->parameters;j++) a.coeff[j]=ck_num_add(a.coeff[j],ck_num_neg(b.coeff[j]));
+        CkLogSeriesPredicate *node=ck_log_series_predicate('c',NULL,NULL);
+        if (!node) return NULL;
+        static const unsigned masks[]={0,2,5,3,6,1,4};
+        node->allowed=masks[op];
+        node->axis=ck_log_series_axis(q,a,&node->orientation);
+        return node->axis?node:NULL;
+    }
+    s->at=start;
+    if (!ck_la_take(s,"(")) return NULL;
+    const CkLogSeriesPredicate *inside=ck_log_series_disjunction(q,reader,depth+1);
+    return inside && ck_la_take(s,")")?inside:NULL;
+}
+
+/* Conserva la precedenza usuale: prima le congiunzioni, poi le
+ * disgiunzioni. La profondità conta anche le catene associative. */
+static const CkLogSeriesPredicate *ck_log_series_disjunction(CkLogSeries *q,CkScReader *r,int depth) {
+    const CkLogSeriesPredicate *result=NULL;
+    CkLaSource *s=&r->input;
+    do {
+        const CkLogSeriesPredicate *term=ck_log_series_atom(q,r,depth);
+        while (term && ck_la_take(s,"\\land")) {
+            if (++depth>=CK_N_DEPTH) {ck_unsupported("series condition depth exhausted");return NULL;}
+            const CkLogSeriesPredicate *next=ck_log_series_atom(q,r,depth);
+            term=next?ck_log_series_predicate('a',term,next):NULL;
+        }
+        if (!term) return NULL;
+        if (result && ++depth>=CK_N_DEPTH) {ck_unsupported("series condition depth exhausted");return NULL;}
+        result=result?ck_log_series_predicate('o',result,term):term;
+    } while (result && ck_la_take(s,"\\lor"));
+    return result;
+}
+
+/* Legge un unico fatto di convergenza con indice e quantificatori
+ * espliciti. La formula dopo iff o nella risposta parla solo dei
+ * parametri, mai dell'indice locale. */
+static const CkLogSeriesPredicate *ck_log_series_source(CkLogSeries *q,const char *source,const char *answer) {
+    const CkNode *letters[UCHAR_MAX+1]={0};
+    CkScReader reader={.input={.at=source,.work=q->comparison.work},.coordinates=letters,.disjunction=1};
+    CkLaSource *s=&reader.input;
+    int universal=ck_la_take(s,"\\forall");
+    q->solve=!universal;
+    if (!universal) {(void)ck_la_take(s,"\\left");if (!ck_la_take(s,"\\{")) return NULL;}
+    do {
+        do {
+            int name;
+            if (!ck_zf_letter(s,&name) || !((name>='a' && name<='z') || (name>='A' && name<='Z')) ||
+                name=='e' || q->ids[name] || q->parameters==CK_LOG_SERIES_LETTERS) return NULL;
+            q->ids[name]=++q->parameters;
+            letters[name]=ck_tp_variable(name);
+        } while (universal && ck_la_take(s,","));
+        if (!ck_la_take(s,"\\in") || !ck_io_reals(s)) return NULL;
+    } while (universal && ck_la_take(s,"\\forall"));
+
+    int index;
+    if (!ck_la_take(s,universal?"(":"\\mid") ||
+        !ck_la_take(s,"\\sum") || !ck_la_take(s,"_") || !ck_la_take(s,"{") ||
+        !ck_zf_letter(s,&index) || index=='e' || q->ids[index] || !ck_la_take(s,"=") ||
+        !ck_la_bound_integer(s,&q->comparison.lower,0,0) || !ck_la_take(s,"}") || !ck_la_take(s,"^")) return NULL;
+    q->comparison.index=index;
+    int braced=ck_la_take(s,"{");
+    if (braced) (void)ck_la_take(s,"+");
+    if (!ck_la_take(s,"\\infty") || (braced && !ck_la_take(s,"}"))) return NULL;
+    reader.index=(char)index;
+    const CkNode *term=ck_sc_product_source(&reader);
+    if (!term || !ck_sc_tree_room(q->comparison.work,term,0)) return NULL;
+    q->complement=ck_la_take(s,"\\notin");
+    if ((!q->complement && !ck_la_take(s,"\\in")) || !ck_io_reals(s) ||
+        !ck_log_series_collect(q,term,1) || !ck_log_series_orders(q)) return NULL;
+
+    reader.index=0;
+    if (universal) {
+        if (answer || !ck_la_take(s,"\\iff")) return NULL;
+    } else {
+        (void)ck_la_take(s,"\\right");
+        if (!answer || !ck_la_take(s,"\\}")) return NULL;
+        ck_la_space(s);
+        if (*s->at) return NULL;
+        s->at=answer;
+    }
+    const CkLogSeriesPredicate *claim=ck_log_series_disjunction(q,&reader,0);
+    if (!claim || (universal && !ck_la_take(s,")"))) return NULL;
+    ck_la_space(s);
+    return !*s->at && ck_status==CK_ACCEPTED?claim:NULL;
+}
+
+/* Rilegge un parametro esatto per ogni legame. Le assegnazioni possono
+ * avere qualunque ordine ma ciascuna lettera deve apparire una sola volta. */
+static int ck_log_series_witness(CkLogSeries *q,const char *text) {
+    CkScReader reader={.input={.at=text,.work=q->comparison.work},.tuple=1};
+    CkLaSource *s=&reader.input;
+    int seen[CK_LOG_SERIES_LETTERS+1]={0};
+    CkNum value[CK_LOG_SERIES_LETTERS+1];
+    for (int j=0;j<q->parameters;j++) {
+        int name,id;
+        if ((j && !ck_la_take(s,",")) || !ck_zf_letter(s,&name) || !(id=q->ids[name]) || seen[id] ||
+            !ck_la_take(s,"=")) return 0;
+        seen[id]=1;
+        const CkNode *node=ck_sc_sum_source(&reader);
+        if (!node || !ck_sc_tree_room(q->comparison.work,node,0) || !ck_osc_rational(node,&value[id])) return 0;
+    }
+    ck_la_space(s);
+    if (*s->at) return 0;
+    for (CkLogSeriesAxis *axis=q->axes;axis;axis=axis->next) {
+        if (!ck_la_spend(q->comparison.work,(unsigned)q->parameters+1)) return 0;
+        CkNum total=axis->line.coeff[0];
+        for (int j=1;j<=q->parameters;j++) total=ck_num_add(total,ck_num_mul(axis->line.coeff[j],value[j]));
+        axis->sign=ck_num_sign(total);
+    }
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Valuta il predicato sui segni esatti o su una loro assegnazione. */
+static int ck_log_series_claim(const CkLogSeriesPredicate *node,CkLaWork *work,int depth) {
+    if (depth>=CK_N_DEPTH) {ck_unsupported("series condition evaluation depth exhausted");return 0;}
+    if (!ck_la_spend(work,1)) return 0;
+    if (node->kind=='c') return (node->allowed>>(1+node->axis->sign*node->orientation))&1u;
+    if (node->kind=='n') return !ck_log_series_claim(node->a,work,depth+1);
+    if (node->kind=='a') return ck_log_series_claim(node->a,work,depth+1) && ck_log_series_claim(node->b,work,depth+1);
+    return ck_log_series_claim(node->a,work,depth+1) || ck_log_series_claim(node->b,work,depth+1);
+}
+
+/* Il primo ordine non nullo dopo avere aggiunto uno decide la
+ * convergenza. Una coda tutta critica o un livello mancante diverge. */
+static int ck_log_series_agrees(const CkLogSeries *q,const CkLogSeriesPredicate *claim) {
+    int convergent=0;
+    for (CkLogSeriesOrder *order=q->orders;order && order->axis;order=order->next) {
+        if (!ck_la_spend(q->comparison.work,1)) return 0;
+        int sign=order->axis->sign*order->orientation;
+        if (sign) {convergent=sign<0;break;}
+    }
+    return (convergent^q->complement)==ck_log_series_claim(claim,q->comparison.work,0);
+}
+
+/* Visita tutte le assegnazioni in ordine ternario. La scansione iterativa
+ * non dipende dalla pila del chiamante. Il budget interrompe l'enumerazione
+ * esponenziale nel numero di forme indipendenti. */
+static int ck_log_series_all_signs(CkLogSeries *q,const CkLogSeriesPredicate *claim) {
+    for (CkLogSeriesAxis *axis=q->axes;axis;axis=axis->next) if (axis->variable) axis->sign=-1;
+    for (;;) {
+        if (!ck_la_spend(q->comparison.work,1) || !ck_log_series_agrees(q,claim)) return 0;
+        CkLogSeriesAxis *axis=q->axes;
+        for (;axis;axis=axis->next) {
+            if (!ck_la_spend(q->comparison.work,1)) return 0;
+            if (!axis->variable) continue;
+            if (axis->sign<1) {axis->sign++;break;}
+            axis->sign=-1;
+        }
+        if (!axis) return ck_status==CK_ACCEPTED;
+    }
+}
+
+/* Verifica l'equivalenza originale, la condizione soluzione oppure un
+ * controesempio esatto, e lega l'esito al chiamante. */
+static CkAnswer ck_logarithmic_series_order(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkLogSeries q={.comparison={.work=&work}};
+    char *source=NULL,*answer=NULL,*witness=NULL;
+    int verified=0;
+    if (!ck_word("certificate") || !ck_word("logarithmic-series-order") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&work)) ||
+        !ck_word("result")) goto done;
+    int truth=ck_word("true"),solve=!truth && ck_word("set");
+    if ((!truth && !solve && !ck_word("false")) || !ck_tr_line()) goto done;
+    if (solve || !truth) {
+        char *payload=ck_ls_answer_text(&work,0);
+        if (!payload) goto done;
+        if (solve) answer=payload;
+        else witness=payload;
+    }
+    const CkLogSeriesPredicate *claim=ck_log_series_source(&q,source,answer);
+    if (!claim) {
+        ck_unsupported("the source or condition falls outside the logarithmic-series fragment");
+        goto done;
+    }
+    if (q.solve!=solve || !ck_word("end") || !ck_tr_line()) goto done;
+    if (truth || solve) {
+        if (!ck_log_series_all_signs(&q,claim)) {
+            ck_unsupported("the equivalence is unverified over the complete range of signs");
+            goto done;
+        }
+    } else if (!ck_log_series_witness(&q,witness) || ck_log_series_agrees(&q,claim)) goto done;
+    if (ck_status!=CK_ACCEPTED) goto done;
+    ck_expect_theorem(expected,source,solve?answer:truth?"true":"false");
+    verified=1;
+done:
+    if (!verified && ck_status==CK_ACCEPTED)
+        ck_reject("the original logarithmic series, sign-cell equivalence or parameter witness did not check");
+    free(source);free(answer);free(witness);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer result=ck_status;
+    ck_finish();
+    return result;
+}
+
 /* 36f-2. Due semirette a+t v, t>0, sono cammini nel dominio che si
  * avvicinano allo stesso punto. Se i limiti sono distinti e almeno uno
  * è finito, il limite comune non esiste nemmeno in senso infinito.
@@ -113335,6 +113779,8 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     }
     if (!strncmp(start,"certificate ode-series",22) && isspace((unsigned char)start[22])) return ck_ode_series(text,why,steps,expected);
     if (!strncmp(start,"certificate positive-recurrence",31) && isspace((unsigned char)start[31])) return ck_positive_recurrence(text,why,steps,expected);
+    if (!strncmp(start,"certificate logarithmic-series-order",sizeof "certificate logarithmic-series-order"-1) &&
+        isspace((unsigned char)start[sizeof "certificate logarithmic-series-order"-1])) return ck_logarithmic_series_order(text,why,steps,expected);
     if (!strncmp(start,"certificate power-series-domain",31) && isspace((unsigned char)start[31])) return ck_power_series_domain(text,why,steps,expected);
     if (!strncmp(start,"certificate modular-sequence",28) && isspace((unsigned char)start[28])) return ck_modular_sequence(text,why,steps,expected);
     if (!strncmp(start,"certificate integer-lattice",27) && isspace((unsigned char)start[27])) return ck_integer_lattice(text,why,steps,expected);

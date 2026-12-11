@@ -149,3 +149,48 @@ R02 still needs the nonpolynomial recurrence certificates, broader growth
 scales, mixed or multiple parameters, and uniform limit statements. This
 increment does not replace the RA01–RA12 work above. The full regression of
 the new source snapshot is tracked with the integration run.
+
+## Convergence domains for affine logarithmic orders
+
+This R03 increment starts from `c80417e`. Chapter 47i uses its existing
+structural reduction for logarithmic orders. The power comparison in
+chapter 245b also supplies the reduction for a universal convergence
+equivalence about the arctangent tail. The new checker in chapter 245c
+rebuilds the original product and its affine exponents. At the starting
+index it checks the positive bases of every logarithmic factor and the
+nonzero divisors, before collecting any exponents.
+
+For fixed parameter values the first order different from \(-1\)
+controls convergence. The checker verifies proportional affine
+comparisons over all sign assignments. A false equivalence carries a
+rational tuple, which the checker substitutes into the original-domain
+criterion and the asserted condition. The supported cases include the
+p-series, the arctangent tail from index zero, the two-parameter
+iterated-logarithm convergence condition and its harmonic boundary, mixed
+affine exponents, and single-parameter set requests for both convergence
+and nonconvergence.
+
+The 15 public cases give six proofs, two solutions and three refutations.
+Both solution conditions and every exact counterexample replay with
+`--expect`. Four original-domain obstructions are unsupported. At
+`--search-work 100000`, the baseline with the same 15 inputs produced
+five proofs without this certificate, two false results, two solutions
+and six unsupported inputs. A two-unit search leaves the nine baseline
+probes undecided. The standalone fixture also tests a one-unit checker
+budget, wrong boundaries, invalid witness tuples and lost divisors.
+
+Eight focused engine groups and five independent checker groups pass.
+Seeds 468217, 631509 and 841263 check 168 generated formulas, with 84
+proofs and 84 refutations. All 336 polarity and starting-index mutations
+are refused. The last two seeds use the standalone checker under
+AddressSanitizer and UndefinedBehaviorSanitizer. Five formulas in the
+first batch exceeded 200,000 search units and were decided with the
+declared 5,000,000-unit budget. The legacy oracle at seed 587321 passed
+23 further comparisons. Logs and scripts are under
+`local/work/quaerens-roadmap.7qDSTR/analysis1-evidence/series`.
+
+The increment still relies on the existing integral comparison theorem
+for concrete terms. It leaves open equivalences that need sign
+compatibility of nonproportional forms, the general Cauchy and absolute
+convergence derivations for arbitrary series, and source-bound tail and
+rearrangement proofs. The full joined regression is tracked by integration.

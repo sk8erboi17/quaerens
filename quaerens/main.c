@@ -1162,6 +1162,7 @@
  *  244. Stirling come termine di confronto per le serie
  *  245. Insiemi dei parametri: criterio della radice e serie agli estremi
  *  245b. Confronto con una potenza di esponente affine nel parametro.
+ *  245c. Certificati per gli ordini logaritmici con parametri (47i).
  *  246. Controesempi di limite: livelli di una fase continua divergente
  *  247. Code di primitive con arcotangenti e parametri positivi (nel 127)
  *  248. Limiti di quozienti di incrementi con parametri (lettura 18n-7)
@@ -186128,14 +186129,38 @@ static const char *series_rewrite(const char *formula, char *out, size_t size) {
     return NULL;
 }
 
-/* 47i. Il verdetto sull'enunciato formula, da quello sull'enunciato
- * riscritto rewritten: lo stesso esito, perché la riscrittura è
- * un'equivalenza (il teorema di 47i), con il passo della riscrittura in
- * testa alla dimostrazione; il certificato non c'è, perché checker.c non
- * sa che cosa sia una serie. */
-static Verdict series_rewritten_verdict(Verdict v, const char *rewritten) {
+/* Propone un certificato per una riscrittura del 47i. La prova della
+ * condizione non vale da sola: il checker verifica il dominio dal primo
+ * indice e lega l'ordine dei fattori all'esito della voce originale. */
+static CkAnswer series_parameter_certificate(const char *source,const Verdict *v,const char **why) {
+    if ((v->outcome==SOLVED || v->outcome==REFUTED) && !v->detail) return CK_UNSUPPORTED;
+    certificate_length=certificate_broken=0;
+    cert_add("certificate logarithmic-series-order\nversion 1\n");
+    series_certificate_text("source",source);
+    cert_add("result %s\n",v->outcome==PROVED?"true":v->outcome==REFUTED?"false":"set");
+    if (v->outcome!=PROVED) series_certificate_text("answer",v->detail);
+    cert_add("end\n");
+    const char *at=certificate_text;
+    CkExpected expected={source,v->outcome==PROVED?"true":v->outcome==REFUTED?"false":v->detail};
+    if (certificate_broken) return CK_UNSUPPORTED;
+    return ck_check_request(&at,why,checker_steps(),&expected);
+}
+
+/* 47i. Presenta la riscrittura, controllandone la sorgente per
+ * il frammento dei prodotti con ordini logaritmici e affini. */
+static Verdict series_rewritten_verdict(Verdict v,const char *source,const char *rewritten,
+                                        unsigned structural,int new_comparison) {
     static char proof[MAX_FORMULA + 65536], reason[ANSWER_BYTES], method[256];
     if (v.outcome == UNSUPPORTED || v.outcome == NOT_PROVED) return v;
+    const char *why=NULL;
+    CkAnswer checked=structural==1?series_parameter_certificate(source,&v,&why):CK_UNSUPPORTED;
+    if (checked==CK_REJECTED) {
+        unjustified_steps++;
+        snprintf(reason,sizeof reason,"the independent checker rejected the series certificate: %s",why?why:"");
+        return (Verdict){.outcome=NOT_PROVED,.reason=reason};
+    }
+    if (new_comparison && checked!=CK_ACCEPTED)
+        return (Verdict){.outcome=NOT_PROVED,.reason=why?why:"the independent checker could not certify the new series comparison"};
     int length = snprintf(proof, sizeof proof,
                           "\\textbf{The series.} In each series the index appears only in exponents $n g$, with a base and $g$ that do not "
                           "depend on it: the series is geometric, of ratio $r = \\frac{a_{2}}{a_{1}}$ where $a_{1} \\ne 0$, its terms are defined "
@@ -186143,16 +186168,29 @@ static Verdict series_rewritten_verdict(Verdict v, const char *rewritten) {
                           "\\frac{a_{n_0} a_{1}}{a_{1} - a_{2}}$ (plus $a_{0}$ if $n_0 = 0$; to $a_{0}$, or $0$, if $a_{1} = 0$). So the statement is "
                           "equivalent to\n\\[ %s \\]\n\n%s",
                           rewritten, v.proof ? v.proof : "");
-    if (qa_series_rewrite_flags) {
+    if (checked==CK_ACCEPTED) {
+        length=snprintf(proof,sizeof proof,
+            "The original factors are defined from the first index. For fixed real parameters, the absolute value of the summand "
+            "is asymptotic to a positive constant times a product of powers of the index and its iterated logarithms. "
+            "The iterated integral comparison transfers each critical exponent $-1$ to the next logarithm. "
+            "The first exponent different from $-1$ decides on every parameter branch. "
+            "Thus the convergence condition gives the equivalent statement\\[ %s \\]\n\n%s",
+            rewritten,v.proof?v.proof:"");
+    } else if (structural) {
         length = snprintf(proof, sizeof proof, "%s\\[ %s \\]\n\n%s",
                           qa_series_parameter_explanation(), rewritten, v.proof ? v.proof : "");
     }
     v.proof = length > 0 && (size_t)length < sizeof proof ? proof : NULL;
-    snprintf(reason, sizeof reason, "the rewriting of the series as a condition on the parameter (47i) is not in the language of checker.c%s",
-             v.certificate ? "; the condition has its certificate" : "");
-    v.reason = reason;
-    v.certificate = NULL;
-    snprintf(method, sizeof method, qa_series_rewrite_flags ? "by structural parameter-series criteria, then %s" : "as a geometric series in the parameter, then %s", v.method ? v.method : "by the rules of the rewritten statement");
+    if (checked==CK_ACCEPTED) {
+        v.reason=NULL;
+        v.certificate=certificate_text;
+    } else {
+        snprintf(reason, sizeof reason, "the rewriting of the series as a condition on the parameter (47i) is not in the language of checker.c%s",
+                 v.certificate ? "; the condition has its certificate" : "");
+        v.reason = reason;
+        v.certificate = NULL;
+    }
+    snprintf(method, sizeof method, structural ? "by structural parameter-series criteria, then %s" : "as a geometric series in the parameter, then %s", v.method ? v.method : "by the rules of the rewritten statement");
     v.method = method;
     return v;
 }
@@ -248513,6 +248551,42 @@ static int series_comparison_solve(const char *source,const SeriesStatement *st,
     return 1;
 }
 
+/* 245b-1. Completa la lettura delle equivalenze con il confronto
+ * asintotico già usato per gli insiemi. Il prefisso e la condizione
+ * proposta restano quelli originali, e il checker verificherà entrambi. */
+static int series_comparison_equivalence(const char *source,char *out,size_t room) {
+    const char *start=series_start(source);
+    if (!start) return 0;
+    series_restart();
+    SeriesStatement original;
+    if (!parse_series_here(start,&original) || series_start(original.end) ||
+        (original.claim!=SERIES_REAL && original.claim!=SERIES_NOT_REAL)) return 0;
+    const char *end=original.end;
+    char frame[MAX_FORMULA];
+    int written=snprintf(frame,sizeof frame,"%.*s0=0%s",(int)(start-source),source,end);
+    if (written<0 || (size_t)written>=sizeof frame) return 0;
+    const Formula *root=closed_statement(frame,NULL);
+    if (!root || root->kind!=F_FORALL || !root->numbers.reals || root->numbers.integers || root->numbers.complex ||
+        root->numbers.bounded || root->numbers.holes || root->interval || root->pair || root->a->kind!=F_IFF ||
+        root->a->a->kind!=F_EQUAL || root->variable=='e') return 0;
+    int parameter=root->variable;
+    series_restart();
+    if (!parse_series_here(start,&original) || original.index==parameter) return 0;
+    Frac first;
+    SeriesPowerOrder degree;
+    if (!literal_fraction(original.lower,&first) || frac_is_big(first) || !frac_is_int(first) || frac_sign(first)<0 ||
+        !series_comparison_order(original.term,original.index,parameter,frac_num(first),&degree) ||
+        frac_is_zero(degree.slope)) return 0;
+    Frac boundary=frac_div(frac_add(frac_int(-1),frac_neg(degree.offset)),degree.slope);
+    char condition[MAX_FORMULA];
+    int increasing=frac_sign(degree.slope)>0;
+    const char *relation=original.claim==SERIES_REAL?(increasing?"<":">"):(increasing?"\\ge":"\\le");
+    snprintf(condition,sizeof condition,"%c %s ",parameter,relation);
+    frac_latex(boundary,condition,sizeof condition);
+    written=snprintf(out,room,"%.*s\\left(%s\\right)%s",(int)(start-source),source,condition,end);
+    return !failure && written>=0 && (size_t)written<room;
+}
+
 /* 30z-101. INTEGRABILITÀ IMPROPRIA PER ORDINI AGLI ESTREMI
  *
  * Su un intervallo aperto una base affine di segno costante è asintotica
@@ -251038,11 +251112,17 @@ static Verdict prove_core_body(const Item *item) {
         static char rewritten[MAX_FORMULA];
         if (stack_guard) return too_long;
         const char *why = series_rewrite(formula, rewritten, sizeof rewritten);
+        unsigned structural=qa_series_rewrite_flags;
+        int new_comparison=why && series_comparison_equivalence(formula,rewritten,sizeof rewritten);
+        if (new_comparison) {
+            why=NULL;
+            structural=1;
+        }
         Verdict geometric = {.outcome = UNSUPPORTED, .variable = variable, .reason = why};
         if (!why) {
             Item written = *item;
             written.formula = rewritten;
-            geometric = series_rewritten_verdict(prove_core(&written), rewritten);
+            geometric = series_rewritten_verdict(prove_core(&written),formula,rewritten,structural,new_comparison);
             if (geometric.outcome != UNSUPPORTED) return geometric;
         }
 

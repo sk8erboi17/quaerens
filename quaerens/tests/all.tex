@@ -19285,6 +19285,37 @@ Every statement below is true, or a request with an answer: limits that the engi
 \end{enumerate}
 
 
+% FILE: parameter_logarithmic_series
+\subsection{Convergence domains for products with affine exponents}
+The summands vary the logarithm depth, the parameter bindings, the
+position of a quotient, and the inclusion of critical exponents.
+The engine test requires source-bound proofs and counterexamples.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{R}(\sum_{n=2}^{\infty} n^{-a}\in\mathbb{R}\iff a>1)$
+\item $\displaystyle \forall p,q\in\mathbb{R}(\sum_{n=3}^{\infty}\frac{1}{n(\ln n)^p(\ln(\ln n))^q}\in\mathbb{R}\iff(p>1\lor(p=1\land q>1)))$
+\item $\displaystyle \forall b\in\mathbb{R}\ \forall a\in\mathbb{R}(\sum_{j=2}^{\infty} j^{-a-b}(\ln j)^{-b}\in\mathbb{R}\iff(a+b>1\lor(b>1\land a+b=1)))$
+\item $\displaystyle \forall r\in\mathbb{R}(\sum_{k=0}^{\infty}\frac{\frac{\pi}{2}-\arctan(2k+1)}{(3k+2)^r}\in\mathbb{R}\iff r>0)$
+\item $\displaystyle \forall p,q\in\mathbb{R}(\sum_{n=4}^{\infty}\frac{-3}{n(\ln n)^p(\ln(\ln n))^q}\notin\mathbb{R}\iff(p<1\lor(p=1\land q\le1)))$
+\item $\displaystyle \forall a\in\mathbb{R}(\sum_{k=1}^{\infty}\frac{1}{k\left(\frac{k}{k^a}\right)}\in\mathbb{R}\iff a<1)$
+\item $\displaystyle \{a\in\mathbb{R}\mid\sum_{n=2}^{\infty}\frac{1}{n(\ln n)^a}\in\mathbb{R}\}$
+\item $\displaystyle \{a\in\mathbb{R}\mid\sum_{n=3}^{\infty}\frac{1}{n(\ln n)^a(\ln(\ln n))^2}\notin\mathbb{R}\}$
+\item $\displaystyle \forall p,q\in\mathbb{R}(\sum_{n=3}^{\infty}\frac{1}{n(\ln n)^p(\ln(\ln n))^q}\in\mathbb{R}\iff(p>1\lor(p=1\land q\ge1)))$
+\item $\displaystyle \forall a\in\mathbb{R}(\sum_{n=0}^{\infty}\frac{\frac{\pi}{2}-\arctan n}{(n+1)^a}\in\mathbb{R}\iff a\ge0)$
+\item $\displaystyle \forall a\in\mathbb{R}(\sum_{n=2}^{\infty}\frac{1}{n(\ln n)^a}\in\mathbb{R}\iff a<1)$
+\end{enumerate}
+
+% FILE: parameter_logarithmic_series_obstructions
+\subsection{Original logarithm and divisor domains at the starting index}
+The original first term has a zero divisor or a real power with a base
+outside its required positive domain. Rewriting the tail alone cannot
+certify these inputs.
+\begin{enumerate}
+\item $\displaystyle \forall p,q\in\mathbb{R}(\sum_{n=2}^{\infty}\frac{1}{n(\ln n)^p(\ln(\ln n))^q}\in\mathbb{R}\iff(p>1\lor(p=1\land q>1)))$
+\item $\displaystyle \forall a\in\mathbb{R}(\sum_{n=1}^{\infty}\frac{1}{n(\ln n)^a}\in\mathbb{R}\iff a>1)$
+\item $\displaystyle \forall a\in\mathbb{R}(\sum_{n=0}^{\infty}\frac{n}{n}\frac{1}{(n+1)^a}\in\mathbb{R}\iff a>1)$
+\item $\displaystyle \forall a\in\mathbb{R}(\sum_{n=1}^{\infty}\frac{\ln n}{\ln n}\frac{1}{n^a}\in\mathbb{R}\iff a>1)$
+\end{enumerate}
+
 % FILE: parameter_comparison_series
 \subsection{Parameter half-lines for ordinary series}
 The convergence threshold and its complement are checked at the harmonic boundary. Shifts of the index, positive affine bases and inverse tangent tails change the comparison order. The last four inputs exercise an undefined base, a cancelled pole and singular exponents.
