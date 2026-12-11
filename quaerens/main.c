@@ -1007,8 +1007,8 @@
  *       massimo comun divisore e Bezout; vettori dinamici, fattorizzazione
  *       completa e legami multivariati espliciti; frazioni multivariate,
  *       casi parametrici, logica dei segni, identita' logaritmiche e
- *       sistemi piani per composizione e insiemi delle radici complesse
- *       (lettura 9p, regola 197k, checker 230-239)
+ *       sistemi piani per composizione, radici complesse e composizione di
+ *       radicali cubici reali (lettura 9p, regole 197k-197l, checker 230-239)
  *   76. Integrali su un insieme, su una curva, su una superficie: la
  *       riduzione (76a Fubini su un dominio normale, 76b una curva, 76c una
  *       superficie)
@@ -8869,18 +8869,18 @@ static int integral_membership_span(const char *text,const char **begin,const ch
     return !syntax_error;
 }
 
-/* 9p. IL LEGAME E L'EQUAZIONE DI UN INSIEME COMPLESSO */
-/* Sintassi di un insieme complesso. I due membri sono prestiti
+/* 9p. IL LEGAME E L'EQUAZIONE DI UN INSIEME NUMERICO */
+/* Sintassi di una richiesta d'insieme numerico. I due membri sono prestiti
  * dell'arena; letter e' l'unica incognita legata dalla richiesta. */
 typedef struct {
     Node *left, *right;
     int letter;
-} ComplexPolynomialSyntax;
+} PolynomialSetSyntax;
 
 /* Ritorna 0 per un'altra forma, -1 per un corpo non letto e 1 per
  * un'equazione completa. Il dominio riguarda la variabile, non i
  * coefficienti. La validita' polinomiale si controlla nel 197k. */
-static int parse_complex_polynomial_set(const char *source, ComplexPolynomialSyntax *out) {
+static int parse_polynomial_set(const char *source, int domain, PolynomialSetSyntax *out) {
     cursor = source;
     next_token();
     if (!is_char(ESCAPED+'{')) return 0;
@@ -8894,18 +8894,20 @@ static int parse_complex_polynomial_set(const char *source, ComplexPolynomialSyn
     next_token();
     if (!is_char('{')) return 0;
     next_token();
-    if (token.kind != T_LETTER || token.ch != 'C') return 0;
+    if (token.kind != T_LETTER || token.ch != domain) return 0;
     next_token();
     if (!is_char('}')) return 0;
     next_token();
     if (!is_command("mid")) return 0;
-    if (out->letter == 'i') {
+    if (domain == 'C' && out->letter == 'i') {
         syntax("the letter i stands for the imaginary unit in a complex polynomial");
         return -1;
     }
     next_token();
-    int saved = gaussian_polynomial_reading;
-    gaussian_polynomial_reading = 1;
+    int saved = gaussian_polynomial_reading, saved_maps = map_count;
+    /* Il legame scalare non eredita dichiarazioni da altre voci. */
+    map_count = 0;
+    gaussian_polynomial_reading = domain == 'C';
     out->left = parse_expr();
     int equality = is_char('=');
     if (equality) {
@@ -8913,6 +8915,7 @@ static int parse_complex_polynomial_set(const char *source, ComplexPolynomialSyn
         out->right = parse_expr();
     }
     gaussian_polynomial_reading = saved;
+    map_count = saved_maps;
     if (!equality || syntax_error || failure || !is_char(ESCAPED+'}')) return -1;
     next_token();
     return token.kind == T_END && !syntax_error ? 1 : -1;
@@ -197489,9 +197492,9 @@ static int complex_polynomial_certificate(LaWork *work, const char *source,
 static int prove_complex_polynomial_set(const char *source, Verdict *verdict) {
     if (!strstr(source,"\\{") || !strstr(source,"\\mathbb")) return 0;
     size_t syntax_mark = arena_used;
-    ComplexPolynomialSyntax syntax = {0};
+    PolynomialSetSyntax syntax = {0};
     syntax_error = failure = NULL;
-    int parsed = parse_complex_polynomial_set(source,&syntax);
+    int parsed = parse_polynomial_set(source,'C',&syntax);
     if (parsed <= 0) {
         arena_used = syntax_mark;
         if (!parsed) return 0;
@@ -197554,6 +197557,348 @@ static int prove_complex_polynomial_set(const char *source, Verdict *verdict) {
     proof_add("The solution set is \\[%s.\\]",answer);
     *verdict = (Verdict){.outcome=SOLVED,.method=method,.detail=answer,
                         .proof=proof_text,.certificate=certificate_text};
+    return 1;
+}
+
+/* 197l. Somma di due radicali cubici reali.
+ *
+ * Posto u^3=P e v^3=Q, se K=0 la somma e' zero se e solo se P+Q=0.
+ * Altrimenti u+v=K impone uv=W=(K^3-P-Q)/(3K). Per il verso
+ * inverso, W^3=PQ e K^2-4W>=0 danno due radici reali di t^2-Kt+W.
+ * I loro cubi hanno somma P+Q e prodotto PQ, dunque sono P,Q in
+ * qualche ordine. La radice cubica reale e' unica, anche per P,Q<0.
+ *
+ * L'uguaglianza si controlla con E=(K^3-P-Q)^3-27K^3PQ=0.
+ * La disuguaglianza ha il segno di F=K(4(P+Q)-K^3), ottenuto
+ * moltiplicando per 3K^2>0. Per F=N/D si usa il segno di ND sul
+ * dominio originale, salvato prima di cancellare qualsiasi fattore.
+ */
+
+/* Esiti e testimoni dei 2n+1 punti e intervalli della retta. I campioni
+ * sono necessari nei soli casi in cui un intervallo puo' essere vero.
+ * L'istanza possiede tutti i vettori e gli incorporamenti algebrici. */
+typedef struct {
+    DpoRational sum, target, moment;    /* P+Q, K, E, frazioni esatte e guardie. */
+    LasPolynomial branch, guard;       /* ND per la condizione di segno e i poli. */
+    LasSpectrum roots;                 /* Radici distinte ordinate del polinomio di copertura. */
+    Frac *sample;                     /* n+1 campioni razionali, oppure NULL. */
+    unsigned char *holds;             /* 2n+1 righe, pari intervallo e dispari punto. */
+    size_t count;                     /* Numero di righe allocate, zero se il calcolo e' interrotto. */
+} CubeRootSet;
+
+/* Libera le frazioni, le radici e le righe possedute, anche su errore. */
+static void cube_root_set_clear(LaWork *w, CubeRootSet *set) {
+    dpo_clear(w,&set->sum);
+    dpo_clear(w,&set->target);
+    dpo_clear(w,&set->moment);
+    las_poly_clear(w,&set->branch);
+    las_poly_clear(w,&set->guard);
+    la_release(w,set->sample,set->sample?((size_t)set->roots.count+1)*sizeof *set->sample:0);
+    la_release(w,set->holds,set->count);
+    las_spectrum_clear(w,&set->roots);
+}
+
+/* Estrae un radicando con il proprio segno. Per la radice reale,
+ * -cbrt(P)=cbrt(-P). Non si interpretano come radicali le potenze frazionarie. */
+static Node *cube_radicand(Node *term, int negative) {
+    while (term->kind==N_NEG) {negative=!negative;term=term->a;}
+    if (term->kind!=N_CALL || term->op!=FN_ROOT || !term->b || term->b->kind!=N_NUM || term->b->value!=3)
+        return NULL;
+    return negative?node_new(N_NEG,term->a,NULL):term->a;
+}
+
+/* Riconosce due addendi radicali, da uno dei lati della stessa uguaglianza.
+ * I tre risultati sono alberi presi in prestito dall'arena del lettore. */
+static int cube_root_operands(const PolynomialSetSyntax *syntax, Node **p, Node **q, Node **target) {
+    Node *side[]={syntax->left,syntax->right};
+    for (int j=0;j<2;j++) {
+        Node *sum=side[j];
+        if (sum->kind!=N_ADD && sum->kind!=N_SUB) continue;
+        *p=cube_radicand(sum->a,0);
+        *q=cube_radicand(sum->b,sum->kind==N_SUB);
+        if (*p && *q) {*target=side[1-j];return 1;}
+    }
+    return 0;
+}
+
+/* Costruisce i polinomi delle due alternative e la copertura.
+ * Se un'uguaglianza non identica limita la risposta ai suoi zeri, nelle
+ * celle aperte la risposta e' vuota: i poli e il segno si controllano
+ * allora solo nei singoli punti candidati. */
+static int cube_root_partition(LaWork *w, DpoQuery *q, Node *p, Node *r, Node *target,
+                               CubeRootSet *set, int *open) {
+    Node *sum=node_new(N_ADD,p,r);
+    if (!dpo_rational(w,q,sum,&set->sum) || !dpo_rational(w,q,target,&set->target) ||
+        !las_poly_constant(w,&q->domain,num_int(1),&set->guard) ||
+        !dpo_guard(w,&set->guard,&set->sum.g) || !dpo_guard(w,&set->guard,&set->target.g)) return 0;
+    int zero_target=set->target.n.degree<0;
+    if (!zero_target) {
+        Node *cube=node_new(N_POW,target,node_num(3));
+        Node *delta=node_new(N_POW,node_new(N_SUB,cube,sum),node_num(3));
+        Node *product=node_new(N_MUL,node_new(N_MUL,node_num(27),cube),node_new(N_MUL,p,r));
+        Node *branch=node_new(N_MUL,target,node_new(N_SUB,node_new(N_MUL,node_num(4),sum),cube));
+        DpoRational order={0};
+        int ok=dpo_rational(w,q,node_new(N_SUB,delta,product),&set->moment) &&
+            dpo_rational(w,q,branch,&order) && las_poly_mul(w,&order.n,&order.d,&set->branch);
+        dpo_clear(w,&order);
+        if (!ok) return 0;
+    }
+    const LasPolynomial *necessary=zero_target?&set->sum.n:&set->moment.n;
+    *open=necessary->degree<0;
+    LasPolynomial cover={0};
+    int ok=las_poly_copy(w,&set->guard,&cover);
+    if (ok && !zero_target) ok=dpo_guard(w,&cover,&set->target.n);
+    if (ok && !*open) ok=dpo_guard(w,&cover,necessary);
+    if (ok && *open && !zero_target && set->branch.degree>=0) ok=dpo_guard(w,&cover,&set->branch);
+    if (ok) ok=las_polynomial_roots(w,&q->domain,&cover,0,&set->roots);
+    las_poly_clear(w,&cover);
+    return ok;
+}
+
+/* Valuta un polinomio nel campione razionale o nell'unica radice
+ * indicata. Non occorre il segno per i soli confronti con zero. */
+static int cube_root_zero(LaWork *w, const LasPolynomial *p, LasRoot *root, Frac sample, int *zero) {
+    if (root) return las_root_zero(w,root,p,zero);
+    Num value;
+    if (!las_poly_at(w,p,num_frac(sample),&value)) return 0;
+    *zero=num_is_zero(value);
+    return 1;
+}
+
+/* Decide una riga sulla base delle guardie e del ramo di K. Per un
+ * estremo algebrico il servizio del 143b puo' raffinare il suo intervallo. */
+static int cube_root_holds(LaWork *w, const CubeRootSet *set, LasRoot *root, Frac sample, int *holds) {
+    int zero;
+    *holds=0;
+    if (!cube_root_zero(w,&set->guard,root,sample,&zero)) return 0;
+    if (zero) return 1;
+    if (!cube_root_zero(w,&set->target.n,root,sample,&zero)) return 0;
+    if (zero) return cube_root_zero(w,&set->sum.n,root,sample,holds);
+    if (!cube_root_zero(w,&set->moment.n,root,sample,&zero)) return 0;
+    if (!zero) return 1;
+    if (!root || root->kind==LAS_ROOT_SCALAR) {
+        Num value;
+        if (!las_poly_at(w,&set->branch,root?root->scalar:num_frac(sample),&value)) return 0;
+        *holds=frac_sign(value.re)>=0;
+        return 1;
+    }
+    Num one=num_int(1);
+    LasAlgebraic value={.numerator=set->branch,.denominator={.domain=set->branch.domain,.degree=0,.capacity=1,.at=&one}};
+    int sign;
+    if (!las_alg_real_sign(w,root,&value,&sign)) return 0;
+    *holds=sign>=0;
+    return 1;
+}
+
+/* Riempie ogni riga. I campioni sono strettamente tra le radici; se si
+ * raffina un estremo dopo il campionamento, il campione resta nella cella. */
+static int cube_root_rows(LaWork *w, CubeRootSet *set, int open) {
+    size_t n=(size_t)set->roots.count;
+    if (n>((size_t)-1-1)/2) return la_error(w,"the real root partition exceeds its row representation");
+    set->count=2*n+1;
+    set->holds=la_allocate(w,set->count,1);
+    if (!set->holds) return 0;
+    if (open && !(set->sample=la_allocate(w,n+1,sizeof *set->sample))) return 0;
+    for (size_t j=0;j<=n;j++) {
+        int holds=0;
+        if (open && (!lqpf_gap_sample(w,&set->roots,(int)j,&set->sample[j]) ||
+                     !cube_root_holds(w,set,NULL,set->sample[j],&holds))) return 0;
+        set->holds[2*j]=(unsigned char)holds;
+        if (j==n) break;
+        if (!cube_root_holds(w,set,&set->roots.root[j],frac_int(0),&holds)) return 0;
+        set->holds[2*j+1]=(unsigned char)holds;
+    }
+    return 1;
+}
+
+/* Scrive l'estremo senza parentesi ridondanti per gli scalari reali. */
+static void cube_root_bound(const LasRoot *root) {
+    if (root->kind==LAS_ROOT_SCALAR) put_frac(root->scalar.re);
+    else las_put_root_value(root);
+}
+
+/* Due righe vere consecutive sono nello stesso intervallo. Una riga
+ * dispari include il suo estremo; una pari lo esclude. */
+static void cube_root_answer(const CubeRootSet *set) {
+    proof_reset();
+    int written=0;
+    for (size_t i=0;i<set->count;i++) {
+        if (!set->holds[i]) continue;
+        size_t first=i;
+        while (i+1<set->count && set->holds[i+1]) i++;
+        if (written++) proof_add("\\cup");
+        if (!first && i+1==set->count) {proof_add("\\mathbb{R}");continue;}
+        if (first==i && (i&1)) {
+            proof_add("\\{");cube_root_bound(&set->roots.root[i/2]);proof_add("\\}");continue;
+        }
+        proof_add(first&1?"[":"(");
+        if (first) cube_root_bound(&set->roots.root[(first-1)/2]); else proof_add("-\\infty");
+        proof_add(",");
+        if (i+1<set->count) cube_root_bound(&set->roots.root[i/2]); else proof_add("+\\infty");
+        proof_add(i&1?"]":")");
+    }
+    if (!written) proof_add("\\varnothing");
+}
+
+/* Registra l'equazione, tutte le radici di copertura e gli eventuali
+ * campioni razionali. Ogni estremo stampato viene poi riletto a parte. */
+static int cube_root_certificate(LaWork *w, const char *source, const CubeRootSet *set, const char *answer) {
+    certificate_length=certificate_broken=0;
+    cert_add("certificate real-cube-root-sum\nversion 1\nsource %zu ",strlen(source));
+    for (const unsigned char *c=(const unsigned char *)source;*c;c++) cert_add("%02x",(unsigned)*c);
+    cert_add("\n");
+    if (!las_cert_roots(w,&set->roots)) return 0;
+    if (set->sample) {
+        cert_add("samples\n");
+        for (size_t i=0;i<=(size_t)set->roots.count;i++) la_cert_entry(num_frac(set->sample[i]));
+    }
+    cert_add("answer %zu ",strlen(answer));
+    for (const unsigned char *c=(const unsigned char *)answer;*c;c++) cert_add("%02x",(unsigned)*c);
+    cert_add("\nend\n");
+    return !failure && !certificate_broken;
+}
+
+/* 197l-grafico. Dalla tabella verificata si prendono le fasce, gli
+ * estremi e le posizioni dei poli. La virgola mobile approssima
+ * unicamente le ascisse e il tracciato delle due curve della sorgente. */
+static void cube_root_plot(LaWork *w, const PolynomialSetSyntax *syntax, CubeRootSet *set) {
+    int n=set->roots.count;
+    if (n>MAX_POINTS) return;
+    double roots[MAX_POINTS];
+    unsigned char poles[MAX_POINTS];
+    char labels[MAX_POINTS][32];
+    const char *names[MAX_POINTS];
+    for (int j=0;j<n;j++) {
+        LasRoot *r=&set->roots.root[j];
+        Range lo=frac_range(lqpf_root_left(r)),hi=frac_range(lqpf_root_right(r));
+        int zero;
+        if (!range_known(lo) || !range_known(hi) || !las_root_zero(w,r,&set->guard,&zero)) return;
+        roots[j]=0.5*lo.low+0.5*hi.high;
+        if (j && roots[j]<=roots[j-1]) return;
+        poles[j]=(unsigned char)zero;
+        snprintf(labels[j],sizeof labels[j],"%.4g",roots[j]);
+        names[j]=labels[j];
+    }
+    double low=-5,high=5;
+    if (n) {
+        double margin=(roots[n-1]-roots[0])/2;
+        if (margin<2) margin=2;
+        low=roots[0]-margin;high=roots[n-1]+margin;
+        if (low==roots[0] || high==roots[n-1] || high-low-(high-low)!=0) return;
+    }
+    figure=pl_figure(6.4,3.8);
+    PlAxes *axes=pl_add_axes(figure,1),*line=pl_add_axes(figure,0.22);
+    if (!axes || !line) {solution_plots_clear();return;}
+    pl_set_title(axes,"Cube-root equation");
+    pl_set_title(line,"Solutions");
+    pl_set_xlim(axes,low,high);
+    pl_set_xlim(line,low,high);
+    pl_set_ylim(line,-1,1);
+    pl_set_xticks(line,roots,names,n);
+    pl_set_yticks(line,NULL,NULL,0);
+    pl_axhline(line,0,PL_GRAY,0.7,0);
+
+    for (int j=0;j<=n;j++) {
+        if (set->holds[2*(size_t)j]) analytic_span(axes,line,j?roots[j-1]:low,j<n?roots[j]:high);
+        if (j==n) break;
+        if (poles[j]) pl_axvline(axes,roots[j],PL_GRAY,0.8,1);
+        int point=set->holds[2*(size_t)j+1];
+        if (point || set->holds[2*(size_t)j] || set->holds[2*(size_t)j+2])
+            pl_marker(line,roots[j],0,PL_GREEN,point);
+    }
+
+    /* Un buco nel tracciato impedisce di unire i due lati di un polo.
+     * I limiti verticali usano i campioni centrali, come nel 18q. */
+    double x[FIGURE_SAMPLES+MAX_POINTS],left[FIGURE_SAMPLES+MAX_POINTS],right[FIGURE_SAMPLES+MAX_POINTS];
+    double seen[2*FIGURE_SAMPLES];
+    volatile double zero=0;
+    double gap=zero/zero;
+    int count=0,values=0,next=0;
+    for (int sample=0;sample<FIGURE_SAMPLES;sample++) {
+        double at=low+(high-low)*sample/(FIGURE_SAMPLES-1);
+        for (;next<n && roots[next]<=at;next++) if (poles[next]) {
+            x[count]=roots[next];left[count]=right[count]=gap;count++;
+        }
+        int defined=1;
+        double a=node_value(syntax->left,syntax->letter,at,&defined);
+        double b=node_value(syntax->right,syntax->letter,at,&defined);
+        defined=defined && a-a==0 && b-b==0;
+        x[count]=at;left[count]=defined?a:gap;right[count]=defined?b:gap;count++;
+        if (defined) {seen[values++]=a;seen[values++]=b;}
+    }
+    double bottom=-1,top=1;
+    if (values) {
+        qsort(seen,(size_t)values,sizeof *seen,double_order);
+        bottom=seen[values/10];top=seen[values-1-values/10];
+        double margin=(top-bottom)/10+0.1;
+        bottom-=margin;top+=margin;
+    }
+    pl_set_ylim(axes,bottom,top);
+    pl_plot(axes,x,left,count,PL_BLUE,1.5,"left side");
+    pl_plot(axes,x,right,count,PL_ORANGE,1.5,"right side");
+    pl_legend(axes);
+}
+
+/* Ingresso della ricerca. Le richieste di altre famiglie proseguono i
+ * loro tentativi normali. L'insieme entra nel verdetto dopo il controllo
+ * indipendente della sorgente, di ogni riga e del testo della risposta. */
+static int prove_cube_root_set(const char *source, Verdict *verdict) {
+    if (!strstr(source,"\\{") || !strstr(source,"\\sqrt")) return 0;
+    size_t mark=arena_used;
+    PolynomialSetSyntax syntax={0};
+    syntax_error=failure=NULL;
+    Node *p=NULL,*q=NULL,*target=NULL;
+    if (parse_polynomial_set(source,'R',&syntax)!=1 || !cube_root_operands(&syntax,&p,&q,&target)) {
+        arena_used=mark;syntax_error=failure=NULL;return 0;
+    }
+    LaWork work=la_work();
+    if (qa_search_limit&&qa_depth&&!qa_restoring) work.operation_limit=qa_budget_left();
+    DpoQuery query={.operation=PO_SIMPLIFY,.letter=syntax.letter};
+    CubeRootSet set={0};
+    int open;
+    static char answer[PROOF_BYTES],reason[512];
+    const char *method="by certified elimination of two real cube roots";
+    *verdict=(Verdict){.outcome=NOT_PROVED,.method=method};
+    int okay=!failure && la_domain(&work,LA_Q,0,&query.domain) &&
+        cube_root_partition(&work,&query,p,q,target,&set,&open) && cube_root_rows(&work,&set,open);
+    if (okay) {
+        cube_root_answer(&set);
+        okay=!failure&&!proof_broken&&proof_length<sizeof answer;
+        if (okay) {memcpy(answer,proof_text,proof_length+1);okay=cube_root_certificate(&work,source,&set,answer);}
+    }
+    if (!qa_work(work.operations)) {okay=0;la_error(&work,"the shared search-work budget was exhausted");}
+    if (!okay) {
+        snprintf(reason,sizeof reason,"%s",work.error[0]?work.error:failure?failure:"the cube-root result exceeds its output storage");
+        verdict->reason=reason;goto done;
+    }
+    CkExpected expected={source,answer};
+    const char *text=certificate_text,*why=NULL;
+    CkAnswer status=ck_check_request(&text,&why,checker_steps(),&expected);
+    while (isspace((unsigned char)*text)) text++;
+    if (status!=CK_ACCEPTED || *text) {
+        if (status==CK_REJECTED || (status==CK_ACCEPTED && *text)) unjustified_steps++;
+        snprintf(reason,sizeof reason,"the independent checker could not verify the cube-root solution set: %s",why?why:"the certificate was not consumed");
+        verdict->reason=reason;goto done;
+    }
+    if (figures_wanted) {
+        LaWork plot=la_work();
+        const char *saved_failure=failure;
+        cube_root_plot(&plot,&syntax,&set);
+        failure=saved_failure;
+    }
+    proof_reset();
+    proof_add("Write $P,Q$ for the two radicands and $K$ for their proposed sum. "
+              "At $K=0$, the cube roots are opposites exactly when $P+Q=0$. "
+              "At $K\\ne0$, their product must be $W=(K^3-P-Q)/(3K)$. "
+              "The tests $W^3=PQ$ and $K^2-4W\\ge0$ suffice: the two real roots of "
+              "$t^2-Kt+W$ have cubes with sum $P+Q$ and product $PQ$. "
+              "Their cubes are therefore $P,Q$ in some order. "
+              "The independent checker confirmed the original domains and the complete real root partition. "
+              "The solution set is \\[%s.\\]",answer);
+    *verdict=(Verdict){.outcome=SOLVED,.method=method,.detail=answer,.proof=proof_text,.certificate=certificate_text};
+done:
+    cube_root_set_clear(&work,&set);
+    arena_used=mark;
     return 1;
 }
 
@@ -249821,6 +250166,10 @@ static Verdict prove_core_body(const Item *item) {
         Verdict boolean_cover_result;
         if (prove_boolean_cover(formula,&boolean_cover_result))
             return nfd_route("Boolean covers","a truth table and an optional sum of products",boolean_cover_result);
+        Verdict cube_roots;
+        if (prove_cube_root_set(formula,&cube_roots))
+            return nfd_route("real cube-root solutions (chapter 197l)",
+                             "one real equation between two cube roots and a rational function",cube_roots);
         Verdict complex_polynomial;
         if (prove_complex_polynomial_set(formula,&complex_polynomial))
             return nfd_route("complex polynomial solutions (chapter 197k)",

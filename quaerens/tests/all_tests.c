@@ -225,6 +225,7 @@
  *       8.20 test_large_sturm_chains
  *       8.21m test_written_radical_solutions
  *       8.21n test_complex_polynomial_solutions
+ *       8.21o test_real_cube_root_solutions
  *       8.22m test_bounded_positivstellensatz
  *       8.22m-2 test_polynomial_sos
  *       8.22m-1 test_weighted_square_positivity
@@ -688,6 +689,7 @@
  *       25.152 test_oscillation_certificates
  *       25.200 test_radical_endpoint_certificates
  *       25.200a test_complex_polynomial_solution_certificates
+ *       25.200b test_real_cube_root_solution_certificates
  *       25.201 test_positivstellensatz_certificates
  *       25.202 test_big_number_certificates
  *       25.1 test_affine_competitor
@@ -18703,6 +18705,59 @@ static int test_complex_polynomial_solutions(void) {
     free(data);
     return !check_result(passed && complete && !unjustified_steps,
                          "complex polynomial sets are complete, bound to the equation, and respect definability");
+}
+
+/* 8.21o. La radice isolata della cubica, i falsi candidati, il ramo K=0,
+ * i segni dei denominatori e i poli rimovibili sono letti dal corpus.
+ * Le righe di dominio e le forme esatte del risultato sono permanenti. */
+static int test_real_cube_root_solutions(void) {
+    static const char *answers[]={
+        "(-91)+(48)x^{1}+(15)x^{2}+(1)x^{3}",
+        "\\{-\\frac{1}{8}\\}",
+        "\\varnothing",
+        "\\{0\\}",
+        "(-\\infty,1)\\cup(1,+\\infty)",
+        "(-4)+(-1)x^{1}+(1)x^{2}",
+        "(-\\infty,-2)\\cup(-2,2)\\cup(2,+\\infty)",
+        "\\{-\\frac{1}{7}\\}",
+        "\\{-3\\}",
+        "\\mathbb{R}",
+        "\\operatorname{Root}",
+        NULL
+    };
+    int passed=1,saved_figures=figures_wanted;
+    const char *path="tests/equations_inequalities/real_cube_root_solutions.tex";
+    char *data=read_domain_file(path);
+    const char *at=data,*item,*end;
+    size_t i=0;
+    engine_init();
+    while (data && i<sizeof answers/sizeof *answers && next_item(&at,&item,&end)) {
+        figures_wanted=i==4;
+        Verdict v=prove_item(item,end);
+        int valid=(v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED) && !v.certificate;
+        if (answers[i]) {
+            int isolated=i==0 || i==5 || i==10;
+            valid=v.outcome==SOLVED && v.detail && v.certificate &&
+                !strncmp(v.certificate,"certificate real-cube-root-sum\n",sizeof "certificate real-cube-root-sum\n"-1) &&
+                checker_answer(v.certificate)==CK_ACCEPTED &&
+                (isolated?strstr(v.detail,answers[i])!=NULL:!strcmp(v.detail,answers[i]));
+            if (i==0) valid=valid && strchr(v.detail,',') && !strstr(v.detail,"\\cup");
+            if (i==4) valid=valid && figure && figure->first && figure->first!=figure->last && figure->first->next==figure->last;
+        }
+        if (!valid) {
+            printf("  statement %zu of %s: ",i+1,path);
+            verdict_print(stdout,&v);
+            putchar('\n');
+            passed=0;
+        }
+        i++;
+    }
+    int complete=i==sizeof answers/sizeof *answers && !next_item(&at,&item,&end);
+    free(data);
+    figures_wanted=saved_figures;
+    solution_plots_clear();
+    return !check_result(passed && complete && !unjustified_steps,
+                         "real cube-root solution sets exclude spurious candidates and every original pole");
 }
 
 /* -----------------------------------------------------------------------------
@@ -72937,9 +72992,9 @@ static int spaces_test_hex(char *out, size_t size, size_t *used, const char *nam
 
 /* Costruisce un certificato dai dati del test. Ritorna 0 se uno
  * dei campi, incluso il testimone centrale, non entra nel buffer. */
-static int complex_solution_fixture(char *out, size_t size, const char *source,
+static int polynomial_solution_fixture(char *out, size_t size, const char *family, const char *source,
                                     const char *witness, const char *answer) {
-    int n = snprintf(out,size,"certificate complex-polynomial-solutions\nversion 1\n");
+    int n = snprintf(out,size,"certificate %s\nversion 1\n",family);
     if (n < 0 || (size_t)n >= size) return 0;
     size_t used = (size_t)n;
     if (!spaces_test_hex(out,size,&used,"source",source)) return 0;
@@ -72986,7 +73041,7 @@ static int test_complex_polynomial_solution_certificates(void) {
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
         char witness[1024] = "", certificate[2048];
         if (cases[i].roots) snprintf(witness,sizeof witness,"%s%s",polynomial,cases[i].roots);
-        if (!complex_solution_fixture(certificate,sizeof certificate,cases[i].source,witness,cases[i].answer)) return 1;
+        if (!polynomial_solution_fixture(certificate,sizeof certificate,"complex-polynomial-solutions",cases[i].source,witness,cases[i].answer)) return 1;
         const char *at = certificate, *why = NULL;
         CkAnswer status = ck_check(&at,&why,10000000);
         if (status != cases[i].expected) {
@@ -72998,7 +73053,7 @@ static int test_complex_polynomial_solution_certificates(void) {
 
     char witness[1024], certificate[2048];
     snprintf(witness,sizeof witness,"%s%s",polynomial,roots);
-    if (!complex_solution_fixture(certificate,sizeof certificate,source,witness,answer)) return 1;
+    if (!polynomial_solution_fixture(certificate,sizeof certificate,"complex-polynomial-solutions",source,witness,answer)) return 1;
     const char *why = NULL, *at = certificate;
     CkExpected request = {source,answer};
     if (ck_check_request(&at,&why,10000000,&request) != CK_ACCEPTED || *at) return 1;
@@ -73021,9 +73076,73 @@ static int test_complex_polynomial_solution_certificates(void) {
         long_source[width++] = '0';
     }
     strcpy(long_source+width,"=z\\}");
-    if (!complex_solution_fixture(certificate,sizeof certificate,long_source,"","\\mathbb{C}")) return 1;
+    if (!polynomial_solution_fixture(certificate,sizeof certificate,"complex-polynomial-solutions",long_source,"","\\mathbb{C}")) return 1;
     at = certificate;
     return ck_check(&at,&why,10000000) != CK_UNSUPPORTED;
+}
+
+/* 25.200b. Testimoni indipendenti per il polinomio costante 1 e per x.
+ * Il primo copre i casi identici o impossibili. Il secondo esclude
+ * un polo cancellato, con due campioni nelle celle aperte. */
+static int test_real_cube_root_solution_certificates(void) {
+    static const char unit[]=
+        "polynomial squarefree 0\nentry 1 1 0 1\n"
+        "polynomial gcd 0\nentry 1 1 0 1\n"
+        "polynomial derivative-quotient -1\n"
+        "polynomial bezout-u 0\nentry 1 1 0 1\n"
+        "polynomial bezout-v -1\nroots 0\nsamples\nentry 0 1 0 1\n";
+    static const char pole_roots[]=
+        "polynomial squarefree 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "polynomial gcd 0\nentry 1 1 0 1\n"
+        "polynomial derivative-quotient 0\nentry 1 1 0 1\n"
+        "polynomial bezout-u -1\n"
+        "polynomial bezout-v 0\nentry 1 1 0 1\n"
+        "roots 1\nroot 0 scalar 1\nentry 0 1 0 1\n";
+    static const char pole[]="\\{x\\in\\mathbb{R}\\mid \\sqrt[3]{(x/x)^{0}}+\\sqrt[3]{-1}=0\\}";
+    static const char punctured[]="(-\\infty,0)\\cup(0,+\\infty)";
+    static const char spurious[]="\\{x\\in\\mathbb{R}\\mid \\sqrt[3]{1}+\\sqrt[3]{1}=-1\\}";
+    static const struct {
+        const char *source,*roots,*samples,*answer;
+        CkAnswer expected;
+    } cases[]={
+        {pole,pole_roots,"samples\nentry -1 1 0 1\nentry 1 1 0 1\n",punctured,CK_ACCEPTED},
+        {pole,pole_roots,"samples\nentry -1 1 0 1\nentry 1 1 0 1\n","(-\\infty,0]\\cup(0,+\\infty)",CK_REJECTED},
+        {pole,pole_roots,"samples\nentry -1 1 0 1\nentry 1 1 0 1\n","(-\\infty,0)\\cup\\left[0,+\\infty\\right)",CK_REJECTED},
+        {pole,pole_roots,"samples\nentry -1 1 0 1\nentry 0 1 0 1\n",punctured,CK_REJECTED},
+        {pole,pole_roots,"samples\nentry -1 1 0 1\n",punctured,CK_REJECTED},
+        {pole,unit,"","\\mathbb{R}",CK_REJECTED},
+        {spurious,unit,"","\\varnothing",CK_ACCEPTED},
+        {spurious,unit,"","\\mathbb{R}",CK_REJECTED},
+        {"\\{x\\in\\mathbb{R}\\mid \\sqrt[3]{1}+\\sqrt[3]{1}=2\\}",unit,"","\\mathbb{R}",CK_ACCEPTED},
+        {"\\{x\\in\\mathbb{Z}\\mid \\sqrt[3]{1}+\\sqrt[3]{1}=2\\}",unit,"","\\mathbb{R}",CK_REJECTED},
+        {"\\{x\\in\\mathbb{R}\\mid \\sqrt[2]{1}+\\sqrt[3]{1}=2\\}",unit,"","\\mathbb{R}",CK_REJECTED},
+        {"\\{x\\in\\mathbb{R}\\mid \\sqrt[3]{x^{x}}+\\sqrt[3]{-1}=0\\}",unit,"","\\mathbb{R}",CK_REJECTED}
+    };
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        char witness[1024],certificate[2048];
+        snprintf(witness,sizeof witness,"%s%s",cases[i].roots,cases[i].samples);
+        if (!polynomial_solution_fixture(certificate,sizeof certificate,"real-cube-root-sum",cases[i].source,witness,cases[i].answer)) return 1;
+        const char *at=certificate,*why=NULL;
+        CkAnswer status=ck_check(&at,&why,10000000);
+        if (status!=cases[i].expected) {
+            fprintf(stderr,"cube-root certificate %zu gives %d, expected %d: %s\n",i,status,cases[i].expected,why?why:"");
+            return 1;
+        }
+    }
+    char certificate[2048];
+    if (!polynomial_solution_fixture(certificate,sizeof certificate,"real-cube-root-sum",spurious,unit,"\\varnothing")) return 1;
+    const char *at=certificate,*why=NULL;
+    CkExpected expected={spurious,"\\varnothing"};
+    if (ck_check_request(&at,&why,10000000,&expected)!=CK_ACCEPTED || *at) return 1;
+    at=certificate;
+    expected.result="\\mathbb{R}";
+    if (ck_check_request(&at,&why,10000000,&expected)!=CK_REJECTED) return 1;
+    at=certificate;
+    expected.result="\\varnothing";
+    expected.source=pole;
+    if (ck_check_request(&at,&why,10000000,&expected)!=CK_REJECTED) return 1;
+    at=certificate;
+    return ck_check(&at,&why,1)!=CK_UNSUPPORTED;
 }
 static int spaces_test_certificate(char *out, size_t size, const char *source, const char *body, int root, const char *claim, const char *answer) {
     int n = snprintf(out, size, "certificate linear-algebra\nfamily spaces-v1\n");
@@ -231217,6 +231336,7 @@ static const Test tests[] = {
     {"checker/test_point_values_certificates", CHECKER_ONLY, IN_CHECKER(test_point_values_certificates)},
     {"checker/test_radical_endpoint_certificates", CHECKER_ONLY, IN_CHECKER(test_radical_endpoint_certificates)},
     {"checker/test_complex_polynomial_solution_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_polynomial_solution_certificates)},
+    {"checker/test_real_cube_root_solution_certificates", CHECKER_ONLY, IN_CHECKER(test_real_cube_root_solution_certificates)},
     {"checker/test_positivstellensatz_certificates", CHECKER_ONLY, IN_CHECKER(test_positivstellensatz_certificates)},
     {"checker/test_big_number_certificates", CHECKER_ONLY, IN_CHECKER(test_big_number_certificates)},
     {"algebraic_structures/test_algebraic_structures", WITH_ENGINE, IN_ENGINE(test_algebraic_structures)},
@@ -231614,6 +231734,7 @@ static const Test tests[] = {
     {"equations_inequalities/test_transcendental_letters", WITH_ENGINE, IN_ENGINE(test_transcendental_letters)},
     {"equations_inequalities/test_written_radical_solutions", WITH_ENGINE, IN_ENGINE(test_written_radical_solutions)},
     {"equations_inequalities/test_complex_polynomial_solutions", WITH_ENGINE, IN_ENGINE(test_complex_polynomial_solutions)},
+    {"equations_inequalities/test_real_cube_root_solutions", WITH_ENGINE, IN_ENGINE(test_real_cube_root_solutions)},
     {"equations_inequalities/test_bounded_positivstellensatz", WITH_ENGINE, IN_ENGINE(test_bounded_positivstellensatz)},
     {"equations_inequalities/test_polynomial_sos", WITH_ENGINE, IN_ENGINE(test_polynomial_sos)},
     {"equations_inequalities/test_weighted_square_positivity", WITH_ENGINE, IN_ENGINE(test_weighted_square_positivity)},

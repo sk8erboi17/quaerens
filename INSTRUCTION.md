@@ -11964,6 +11964,32 @@ convention remains unchanged: a comparison with an undefined operand is false,
 and its external negation can therefore be true. Missing domains, unbound
 variables and altered coefficients cannot establish a positive log identity.
 
+### Real equations with two cube roots
+
+```latex
+\{x\in\mathbb{R}\mid \sqrt[3]{x+1}+\sqrt[3]{x-1}=2\}
+\{t\in\mathbb{R}\mid 0=\sqrt[3]{t^{2}-4}-\sqrt[3]{t}\}
+\{x\in\mathbb{R}\mid \sqrt[3]{\frac{x^{2}-1}{x-1}}+\sqrt[3]{-x-1}=0\}
+```
+
+The two radicands and the other side are rational functions of the
+single bound real variable. Either side may contain the sum. A minus
+on either cube root is read using $-\sqrt[3]{P}=\sqrt[3]{-P}$ over the
+reals. Every original divisor must be nonzero at the point, including
+divisors inside terms that cancel or are raised to the zeroth power.
+An identically zero divisor leaves the computation undecided.
+
+Let $P,Q$ be the signed radicands and $K$ the other side. The $K=0$
+case requires $P+Q=0$. Otherwise put $W=(K^{3}-P-Q)/(3K)$. The
+equation holds exactly where $W^3=PQ$ and $K^2-4W\ge0$. The second
+test excludes candidates introduced by cubing. After clearing
+denominators with the correct signs, exact real root isolation
+and sign cells give the complete union. A `Root` entry denotes
+the unique real root of its written polynomial in the given open
+interval. The standalone `real-cube-root-sum` certificate rereads
+the original equation and the displayed set and verifies every
+candidate, interval and endpoint.
+
 ### Univariate complex polynomial solution sets
 
 ```latex

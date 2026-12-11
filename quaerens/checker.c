@@ -267,6 +267,9 @@
  * integer-product-set (28aa-1b) dimostra che l'insieme scritto contiene
  * esattamente le coppie intere di una singola equazione bilineare con
  * traslazioni intere, verificando il prodotto e la cardinalita' o gli assi.
+ * real-cube-root-sum (230d) prova che l'unione scritta contiene tutti e
+ * soli i reali dove P,Q,K sono definiti e cbrt(P)+cbrt(Q)=K. P,Q,K sono
+ * frazioni razionali lette nella sorgente; le radici cubiche sono reali.
  * Un certificato integer-cases (20m) decide un universale sugli interi
  * con guardia polinomiale: ricalcola tutti i casi finiti, verifica la coda
  * con una induzione definita e senza ipotesi, oppure verifica un controesempio,
@@ -1097,7 +1100,7 @@
  *  253. Integrali di |P| mediante tutte le celle di Sturm
  *  230. Polinomi dinamici: identita' complete, guardie e irriducibilita'
  *       con Eisenstein o enumerazione finita di Mignotte; copertura delle
- *       radici di equazioni complesse (230c)
+ *       radici di equazioni complesse (230c) e somme di radicali cubici (230d)
  *  231. Espansione multivariata: legami espliciti e codifica iniettiva
  *       scelta dopo la lettura sia della sorgente sia della risposta
  *  232. Partizione affine con un numero dinamico di valori assoluti
@@ -62472,6 +62475,11 @@ struct CkZExpr {int kind,name;long long power;CkLaScalar number;CkZExpr *a,*b,*n
 typedef struct {CkZExpr *head;CkLaWork *work;} CkZCapture;
 static CkZCapture *ck_z_capture;
 
+/* Nodo di sola sintassi per la radice cubica reale. Il lettore scalare
+ * lo ammette solo durante la cattura della sorgente del 230d. */
+enum { CK_Z_CUBE_ROOT=10 };
+static _Thread_local int ck_cube_root_reading;
+
 /* Legami numerici dei generatori, oppure nomi simbolici di una richiesta
  * polinomiale. symbolic_names e' preso in prestito durante la lettura;
  * quando presente nessun nome puo' diventare un esponente letterale. */
@@ -62883,6 +62891,14 @@ static int ck_la_primary_inner(CkLaSource *s, CkLaTerm *out) {
         *out=(CkLaTerm){.value=ck_la_zero(),.syntax=ck_z_expr(9,argument.syntax,NULL,ck_la_zero(),0,0)};
         return out->syntax!=NULL;
     }
+    if (ck_cube_root_reading && ck_z_capture && ck_la_take(s,"\\sqrt")) {
+        CkLaTerm radicand={0};
+        long long index;
+        if (!ck_la_expect(s,"[") || !ck_la_bound_integer(s,&index,0,0) || index!=3 ||
+            !ck_la_expect(s,"]") || !ck_la_group(s,&radicand)) return 0;
+        *out=(CkLaTerm){.syntax=ck_z_expr(CK_Z_CUBE_ROOT,radicand.syntax,NULL,ck_la_zero(),0,0)};
+        return out->syntax!=NULL;
+    }
     if (isdigit((unsigned char)*s->at)) return ck_la_source_number(s, out, 0);
     if (ck_la_take(s, "(")) {
         if (!ck_la_expression(s, out) || !ck_la_expect(s, ")")) return 0;
@@ -62945,6 +62961,7 @@ static int ck_la_starts_factor(CkLaSource *s) {
     if(s->bindings&&ck_la_command_at(s->at,"\\delta"))return 1;
     if(ck_aa_reading && !ck_aa_inside && ck_aa_bar_length(s,1))return 1;
     if(ck_sl_log_reading && ck_la_command_at(s->at,"\\ln"))return 1;
+    if (ck_cube_root_reading && ck_z_capture && ck_la_command_at(s->at,"\\sqrt")) return 1;
     if (s->domain.kind == 'C' && s->bindings && s->bindings->symbolic_names &&
         ck_la_command_at(s->at,"\\mathrm")) return 1;
     return isdigit((unsigned char)*s->at) || isalpha((unsigned char)*s->at) || ck_la_parenthesis_length(s, 1) ||
@@ -74264,20 +74281,24 @@ static int ck_lpf_generic_sign(CkLaWork *w, const CkLpRational *value, CkNum sam
     if (!ck_num_sign(d)) { ck_reject("a generic sign sample has an undefined original diagonal divisor"); return 0; }
     *sign = ck_num_sign(n) * ck_num_sign(d); return ck_status == CK_ACCEPTED;
 }
-static int ck_lpf_gap_sample(CkLpfQuery *q, int gap, CkNum sample) {
-    CkLaWork *w = q->algebraic.spectral.core.tree.source.work; CkLasSpectrum *roots = &q->algebraic.roots;
+/* Controlla un campione strettamente tra due radici adiacenti, o
+ * nella coda indicata. Gli intervalli delle radici sono aperti. */
+static int ck_las_gap_sample(CkLaWork *w, const CkLasSpectrum *roots, int gap, CkNum sample) {
     if (!ck_la_spend(w, 2)) return 0;
     if (gap) {
-        CkLasRoot *root = &roots->root[gap-1];
+        const CkLasRoot *root = &roots->root[gap-1];
         int compare = ck_num_cmp(sample, root->kind == CK_LAS_SCALAR ? root->scalar.re : root->high);
         if (compare < 0 || (!compare && root->kind == CK_LAS_SCALAR)) { ck_reject("the gap sample is not strictly above its exact left boundary"); return 0; }
     }
     if (gap < roots->count) {
-        CkLasRoot *root = &roots->root[gap];
+        const CkLasRoot *root = &roots->root[gap];
         int compare = ck_num_cmp(sample, root->kind == CK_LAS_SCALAR ? root->scalar.re : root->low);
         if (compare > 0 || (!compare && root->kind == CK_LAS_SCALAR)) { ck_reject("the gap sample is not strictly below its exact right boundary"); return 0; }
     }
     return ck_status == CK_ACCEPTED;
+}
+static int ck_lpf_gap_sample(CkLpfQuery *q, int gap, CkNum sample) {
+    return ck_las_gap_sample(q->algebraic.spectral.core.tree.source.work,&q->algebraic.roots,gap,sample);
 }
 static int ck_lpf_quadratic_point(CkLpfQuery *q, const CkLasMatrix *a) {
     CkLaWork *w = q->algebraic.spectral.core.tree.source.work; const CkLasRoot *root = q->algebraic.point;
@@ -91515,8 +91536,8 @@ static int ck_dpo_rational_in(CkLaWork *w,CkLaDomain domain,const CkZExpr *e,
     CkDpoRational a={0},b={0}; CkLasPolynomial left={0},right={0},next={0}; int okay=0;
     if (!e || !ck_la_spend(w,1)) return 0;
     /* Anche una catena di somme senza parentesi cresce in profondita'. */
-    if (domain.kind=='C' && depth>CK_N_DEPTH) {
-        ck_unsupported("the complex polynomial syntax tree exceeds the checking depth budget");
+    if ((domain.kind=='C'||ck_cube_root_reading) && depth>CK_N_DEPTH) {
+        ck_unsupported("the equation syntax tree exceeds the checking depth budget");
         return 0;
     }
     if (!ck_las_poly_number(w,domain,ck_la_one(),&out->d) || !ck_las_poly_number(w,domain,ck_la_one(),&out->g)) goto done;
@@ -91781,6 +91802,263 @@ done:
     *text = ck_cursor;
     *why = ck_reason;
     CkAnswer status = ck_status;
+    ck_finish();
+    return status;
+}
+
+/* 230d. Due radicali cubici reali. Con K=0 la stretta monotonia del
+ * cubo dà P+Q=0. Altrimenti la relazione u^3+v^3=(u+v)^3-3uv(u+v)
+ * impone W=uv=(K^3-P-Q)/(3K). Condizione sufficiente e necessaria:
+ * W^3=PQ e K^2-4W>=0. Infatti le due radici reali di t^2-Kt+W
+ * hanno cubi con somma P+Q e prodotto PQ, dunque i due cubi sono
+ * proprio P,Q. Il secondo confronto equivale a K(4(P+Q)-K^3)>=0.
+ *
+ * Si controllano tutti i punti della copertura monica e, se
+ * l'uguaglianza del ramo aperto e' identica, un campione di ogni
+ * cella aperta. Li' i polinomi rilevanti non cambiano segno:
+ * ogni fattore non costante della condizione e delle guardie divide
+ * una potenza del polinomio di copertura, per costruzione. */
+
+/* Polinomi indipendenti ricavati dalla sorgente. Le frazioni del
+ * verificatore possono conservare fattori cancellabili. Ogni loro
+ * polo aggiuntivo e' gia' nella guardia, che entra nella copertura.
+ * Tutti i coefficienti sono posseduti da questo record. */
+typedef struct {
+    CkDpoRational sum,target,moment;  /* Frazioni esatte P+Q, K ed equazione eliminata. */
+    CkLasPolynomial branch,guard;    /* Numeratore per il segno e tutti i poli originali. */
+    CkLasPolynomial cover;          /* Parte monica senza fattori ripetuti. */
+    int open;                       /* Le celle aperte possono contenere soluzioni. */
+} CkCubeRootSet;
+
+/* Crea nodi nel deposito di cattura corrente. literal indica valore o
+ * esponente per i soli due tipi che richiedono un intero. */
+static CkZExpr *ck_cube_expr(int kind,CkZExpr *a,CkZExpr *b,long long literal) {
+    return ck_z_expr(kind,a,b,(CkLaScalar){ck_num_int(literal),ck_num_int(0)},0,literal);
+}
+
+/* Stacca il radicando con il segno corretto, oppure rifiuta l'addendo.
+ * I nodi sono posseduti dal deposito di cattura. */
+static CkZExpr *ck_cube_radicand(CkZExpr *term) {
+    int negate=0;
+    while (term && term->kind==2) {negate=!negate;term=term->a;}
+    if (!term || term->kind!=CK_Z_CUBE_ROOT) return NULL;
+    return negate?ck_cube_expr(2,term->a,NULL,0):term->a;
+}
+
+/* La frazione ridotta produce lo stesso segno della frazione originale
+ * sul suo dominio. Cancellare il mcd prima della prova di segno evita
+ * di imporre intervalli inutilmente stretti attorno a poli vicini.
+ * Il dominio originale si verifica a parte con la guardia. */
+static int ck_cube_sign_polynomial(CkLaWork *w,const CkDpoRational *r,CkLasPolynomial *p) {
+    CkLasPolynomial gcd={0},n={0},d={0};
+    int okay=ck_las_poly_gcd(w,&r->n,&r->d,&gcd) && ck_dpo_quotient(w,&r->n,&gcd,&n) &&
+        ck_dpo_quotient(w,&r->d,&gcd,&d) && ck_las_poly_product(w,&n,&d,p);
+    ck_las_poly_free(&gcd);ck_las_poly_free(&n);ck_las_poly_free(&d);
+    return okay;
+}
+
+/* Espande le conseguenze senza assumere che i divisori siano positivi.
+ * Il numeratore moltiplicato per il denominatore ha segno uguale
+ * all'espressione ordinata su tutto il dominio accertato. */
+static int ck_cube_polynomials(CkLaSource *s, int name, CkZExpr *p, CkZExpr *q, CkZExpr *k,
+                               CkCubeRootSet *set) {
+    CkLaWork *w=s->work;
+    CkZExpr *sum=ck_cube_expr(3,p,q,0);
+    int seen=0;
+    if (!ck_dpo_rational_in(w,s->domain,sum,name,&seen,0,&set->sum) ||
+        !ck_dpo_rational_in(w,s->domain,k,name,&seen,0,&set->target) ||
+        !ck_las_poly_product(w,&set->sum.g,&set->target.g,&set->guard) ||
+        !ck_dpo_guard(w,&set->guard)) return 0;
+    int zero_target=set->target.n.degree<0;
+    if (!zero_target) {
+        CkZExpr *kc=ck_cube_expr(6,k,NULL,3);
+        CkZExpr *difference=ck_cube_expr(3,kc,ck_cube_expr(2,sum,NULL,0),0);
+        CkZExpr *three_k=ck_cube_expr(4,ck_cube_expr(0,NULL,NULL,3),k,0);
+        CkZExpr *right=ck_cube_expr(4,ck_cube_expr(6,three_k,NULL,3),ck_cube_expr(4,p,q,0),0);
+        CkZExpr *moment=ck_cube_expr(3,ck_cube_expr(6,difference,NULL,3),ck_cube_expr(2,right,NULL,0),0);
+        CkZExpr *four_sum=ck_cube_expr(4,ck_cube_expr(0,NULL,NULL,4),sum,0);
+        CkZExpr *branch=ck_cube_expr(4,k,ck_cube_expr(3,four_sum,ck_cube_expr(2,kc,NULL,0),0),0);
+        CkDpoRational order={0};
+        int ok=ck_dpo_rational_in(w,s->domain,moment,name,&seen,0,&set->moment) &&
+            ck_dpo_rational_in(w,s->domain,branch,name,&seen,0,&order) &&
+            ck_cube_sign_polynomial(w,&order,&set->branch);
+        ck_dpo_clear(&order);
+        if (!ok) return 0;
+    }
+    const CkLasPolynomial *necessary=zero_target?&set->sum.n:&set->moment.n;
+    set->open=necessary->degree<0;
+    if (!ck_las_poly_copy(w,&set->guard,&set->cover)) return 0;
+    if (!zero_target && !ck_dpo_accumulate(w,&set->cover,&set->target.n)) return 0;
+    if (!set->open && !ck_dpo_accumulate(w,&set->cover,necessary)) return 0;
+    if (set->open && !zero_target && set->branch.degree>=0 &&
+        !ck_dpo_accumulate(w,&set->cover,&set->branch)) return 0;
+    return ck_dpo_guard(w,&set->cover);
+}
+
+/* Rilegge la richiesta completa, distinguendo il dominio dei reali e
+ * le radici cubiche reali dagli altri campi e dalle potenze frazionarie. */
+static int ck_cube_source(CkLaSource *s,CkCubeRootSet *set) {
+    if (!ck_la_expect(s,"\\{")) return 0;
+    ck_la_space(s);
+    if (!isalpha((unsigned char)*s->at)) return 0;
+    int name=(unsigned char)*s->at++;
+    if (!ck_la_expect(s,"\\in") || !ck_la_expect(s,"\\mathbb") ||
+        !ck_la_expect(s,"{") || !ck_la_expect(s,"R") ||
+        !ck_la_expect(s,"}") || !ck_la_expect(s,"\\mid")) return 0;
+    CkZCapture capture={.work=s->work};
+    CkZCapture *saved=ck_z_capture;
+    int saved_reading=ck_cube_root_reading;
+    ck_z_capture=&capture;
+    ck_cube_root_reading=1;
+    s->bindings=&(CkLaBindings){.count=1,.symbolic_names=&name};
+    CkLaTerm a={0},b={0};
+    int ok=ck_la_expression(s,&a) && ck_la_expect(s,"=") && ck_la_expression(s,&b) && ck_la_expect(s,"\\}");
+    ck_la_space(s);
+    CkZExpr *side[]={a.syntax,b.syntax};
+    int recognized=0;
+    if (ok && !*s->at) for (int j=0;j<2;j++) {
+        CkZExpr *sum=side[j];
+        if (!sum || sum->kind!=3) continue;
+        CkZExpr *p=ck_cube_radicand(sum->a),*q=ck_cube_radicand(sum->b);
+        if (p && q) {recognized=ck_cube_polynomials(s,name,p,q,side[1-j],set);break;}
+    }
+    s->bindings=NULL;
+    ck_cube_root_reading=saved_reading;
+    ck_z_capture=saved;
+    ck_z_capture_free(&capture);
+    return recognized;
+}
+
+/* Controlla l'annullamento esatto in un punto o in una radice isolata,
+ * senza dedurlo dall'intervallo approssimativo. */
+static int ck_cube_zero(CkLaWork *w,const CkLasPolynomial *p,const CkLasRoot *root,
+                        CkLaScalar sample,int *zero) {
+    if (root) return ck_las_root_zero(w,root,p,zero);
+    CkLaScalar value;
+    if (!ck_las_poly_value(w,p,sample,&value)) return 0;
+    *zero=ck_las_zero(value);
+    return 1;
+}
+
+/* Valuta una riga con il ramo appropriato. Il segno in una radice non
+ * razionale deve risultare dall'intervallo dato o dall'annullamento esatto. */
+static int ck_cube_holds(CkLaWork *w,const CkCubeRootSet *set,const CkLasRoot *root,
+                         CkLaScalar sample,unsigned char *holds) {
+    int zero;
+    *holds=0;
+    if (!ck_cube_zero(w,&set->guard,root,sample,&zero)) return 0;
+    if (zero) return 1;
+    if (!ck_cube_zero(w,&set->target.n,root,sample,&zero)) return 0;
+    if (zero) {
+        if (!ck_cube_zero(w,&set->sum.n,root,sample,&zero)) return 0;
+        *holds=(unsigned char)zero;
+        return 1;
+    }
+    if (!ck_cube_zero(w,&set->moment.n,root,sample,&zero)) return 0;
+    if (!zero) return 1;
+    if (!root || root->kind==CK_LAS_SCALAR) {
+        CkLaScalar value;
+        if (!ck_las_poly_value(w,&set->branch,root?root->scalar:sample,&value)) return 0;
+        *holds=ck_num_sign(value.re)>=0;
+        return ck_status==CK_ACCEPTED;
+    }
+    CkLaScalar one=ck_la_one();
+    CkLasAlgebraic value={.numerator=set->branch,.denominator={.domain=set->branch.domain,.degree=0,.capacity=1,.coefficient=&one}};
+    int sign;
+    if (!ck_lpf_algebraic_sign(w,root,&value,&sign)) return 0;
+    *holds=sign>=0;
+    return 1;
+}
+
+/* Legge un delimitatore letterale: una parentesi aperta non puo' essere
+ * sostituita da una quadra graficamente ingrandita e cambiare l'insieme. */
+static int ck_cube_boundary(CkLaSource *s,int expected) {
+    ck_la_space(s);
+    if ((unsigned char)*s->at!=expected) return 0;
+    s->at++;
+    return ck_la_spend(s->work,1);
+}
+
+/* Controlla uno scalare reale o il termine con regione isolante. */
+static int ck_cube_root_value(CkLaSource *s,const CkLasRoot *root) {
+    return root->kind==CK_LAS_SCALAR?ck_las_answer_scalar(s,root->scalar):ck_las_answer_root_value(s,root);
+}
+
+/* La sequenza delle righe vere determina un'unione di intervalli
+ * disgiunti e di singole radici. Rilegge ogni estremo e la sua inclusione. */
+static int ck_cube_answer(CkLaSource *s,const CkLasSpectrum *roots,
+                          const unsigned char *holds,size_t count) {
+    int pieces=0;
+    for (size_t i=0;i<count;i++) {
+        if (!holds[i]) continue;
+        size_t first=i;
+        while (i+1<count && holds[i+1]) i++;
+        if (pieces++ && !ck_la_expect(s,"\\cup")) return 0;
+        if (!first && i+1==count) {
+            if (!ck_la_expect(s,"\\mathbb") || !ck_la_expect(s,"{") ||
+                !ck_la_expect(s,"R") || !ck_la_expect(s,"}")) return 0;
+        } else if (first==i && (i&1)) {
+            if (!ck_la_expect(s,"\\{") || !ck_cube_root_value(s,&roots->root[i/2]) ||
+                !ck_la_expect(s,"\\}")) return 0;
+        } else if (!ck_cube_boundary(s,first&1?'[':'(') ||
+            !(first?ck_cube_root_value(s,&roots->root[(first-1)/2]):ck_la_expect(s,"-\\infty")) ||
+            !ck_la_expect(s,",") ||
+            !(i+1<count?ck_cube_root_value(s,&roots->root[i/2]):ck_la_expect(s,"+\\infty")) ||
+            !ck_cube_boundary(s,i&1?']':')')) return 0;
+    }
+    if (!pieces && !ck_la_expect(s,"\\varnothing")) return 0;
+    ck_la_space(s);
+    return !*s->at && ck_status==CK_ACCEPTED;
+}
+
+/* Punto di ingresso. Le celle aperte sono dimostrate con i campioni
+ * solo se richiesti dal ramo degenerato; una radice mancante invalida
+ * comunque la copertura di Sturm. Il chiamante puo' legare le due stringhe. */
+static CkAnswer ck_real_cube_root_set(const char **text,const char **why,
+                                     long long budget,const CkExpected *expected) {
+    ck_begin(*text,budget);
+    CkLaWork work={budget>0?(unsigned long long)budget:100000000ULL,CK_ARENA_BYTES};
+    CkLaDomain rational={'Q',0},real={'R',0};
+    CkCubeRootSet set={0};
+    CkLasSpectrum roots={0};
+    unsigned char *holds=NULL;
+    char *source=NULL,*answer=NULL;
+    int okay=0;
+    if (!ck_word("certificate") || !ck_word("real-cube-root-sum") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line()) goto done;
+    source=ck_la_source_text(&work);
+    if (!source) goto done;
+    CkLaSource original={.at=source,.domain=rational,.work=&work};
+    if (!ck_cube_source(&original,&set) || !ck_las_spectrum_read(&work,real,&set.cover,&roots)) goto done;
+    size_t n=(size_t)roots.count;
+    if (n>(SIZE_MAX-1)/2) {ck_unsupported("the cube-root cell count exceeds its representation");goto done;}
+    size_t count=2*n+1;
+    holds=ck_la_alloc(&work,count,1);
+    if (!holds || (set.open && (!ck_word("samples") || !ck_tr_line()))) goto done;
+    for (size_t i=0;i<=n;i++) {
+        holds[2*i]=0;
+        if (set.open) {
+            CkLaScalar sample;
+            if (!ck_las_scalar_read(&work,real,&sample) || !ck_las_gap_sample(&work,&roots,(int)i,sample.re) ||
+                !ck_cube_holds(&work,&set,NULL,sample,&holds[2*i])) goto done;
+        }
+        if (i<n && !ck_cube_holds(&work,&set,&roots.root[i],ck_la_zero(),&holds[2*i+1])) goto done;
+    }
+    answer=ck_ls_answer_text(&work,0);
+    if (!answer || !ck_word("end") || !ck_tr_line()) goto done;
+    CkLaSource written={.at=answer,.domain=real,.work=&work};
+    okay=ck_cube_answer(&written,&roots,holds,count);
+done:
+    if (okay) ck_expect_theorem(expected,source,answer);
+    else if (ck_status==CK_ACCEPTED) ck_reject("the original real cube-root equation does not establish the supplied complete set");
+    free(source);
+    free(answer);
+    free(holds);
+    ck_dpo_clear(&set.sum);ck_dpo_clear(&set.target);ck_dpo_clear(&set.moment);
+    ck_las_poly_free(&set.branch);ck_las_poly_free(&set.guard);ck_las_poly_free(&set.cover);
+    ck_las_spectrum_free(&roots);
+    *text=ck_cursor;*why=ck_reason;
+    CkAnswer status=ck_status;
     ck_finish();
     return status;
 }
@@ -112812,6 +113090,10 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate radical-field", 25) && isspace((unsigned char)start[25])) return ck_radical_field(text,why,steps,expected);
     if (!strncmp(start, "certificate program", 19) && isspace((unsigned char)start[19])) return ck_program(text, why, steps, expected);
     if (!strncmp(start,"certificate absolute-polynomial-integral",40) && isspace((unsigned char)start[40])) return ck_absolute_polynomial_integral(text,why,steps,expected);
+    static const char cube_root_solutions[]="certificate real-cube-root-sum";
+    if (!strncmp(start,cube_root_solutions,sizeof cube_root_solutions-1) &&
+        isspace((unsigned char)start[sizeof cube_root_solutions-1]))
+        return ck_real_cube_root_set(text,why,steps,expected);
     static const char complex_solutions[] = "certificate complex-polynomial-solutions";
     if (!strncmp(start,complex_solutions,sizeof complex_solutions-1) &&
         isspace((unsigned char)start[sizeof complex_solutions-1]))

@@ -11430,6 +11430,27 @@ The requests exercise exact Gaussian rational coefficients, isolated complex roo
 \item $\displaystyle \{z\in\mathbb{C}\mid z<1\}$
 \end{enumerate}
 
+% FILE: real_cube_root_solutions
+\subsection{Complete solutions for sums of two real cube roots}
+The requests exercise the real branch, the zero target, the discriminant guard, algebraic root isolation and poles in the radicands and the target. For the first equation the left side increases strictly from minus infinity to plus infinity, so its unique root is the positive root of the eliminated cubic. The second equation has the sole solution $-1/8$ even though elimination also gives the candidate $1$.
+
+\paragraph{Expected result.} Eleven complete solutions with accepted certificates. The final request contains an identically zero divisor and produces no positive verdict.
+
+\begin{enumerate}
+\item $\displaystyle \{x\in\mathbb{R}\mid \sqrt[3]{x+1}+\sqrt[3]{x-1}=2\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sqrt[3]{x}+\sqrt[3]{x}=-1\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sqrt[3]{1}+\sqrt[3]{1}=-1\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sqrt[3]{-x^{3}}+\sqrt[3]{-x^{3}}=x\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sqrt[3]{\frac{x^{2}-1}{x-1}}+\sqrt[3]{-x-1}=0\}$
+\item $\displaystyle \{t\in\mathbb{R}\mid 0=\sqrt[3]{t^{2}-4}-\sqrt[3]{t}\}$
+\item $\displaystyle \{y\in\mathbb{R}\mid \sqrt[3]{\left(\frac{1}{y+2}\right)^{0}}+\sqrt[3]{-1}=\frac{0}{y-2}\}$
+\item $\displaystyle \{t\in\mathbb{R}\mid \sqrt[3]{\frac{t}{1-t}}+\sqrt[3]{\frac{t}{1-t}}=-1\}$
+\item $\displaystyle \{v\in\mathbb{R}\mid v=\sqrt[3]{-8}+\sqrt[3]{-1}\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sqrt[3]{x}+\sqrt[3]{-x}=0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sqrt[3]{\frac{x^{2}-2}{x-1}}+\sqrt[3]{\frac{x^{2}-2}{x-1}}=-2\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \sqrt[3]{\frac{0}{x-x}}+\sqrt[3]{0}=0\}$
+\end{enumerate}
+
 % FILE: written_radical_solutions
 \subsection{Equivalences with solutions written with radicals (14)}
 Every statement says that a condition in one real (or rational) variable holds exactly where the written solutions hold, and the written solutions compare the variable with numbers written with radicals: roots of any index, nested, of numbers that contain other roots, as a book writes them. Cardano's formula is written in two ways, as the engine writes it and with the depressed cubic ($\frac{1}{2} \pm \sqrt{\frac{31}{108}}$); a rational is written as $\sqrt[3]{8}$; over the rationals $x \ge E$ and $x > E$ agree when $E$ is irrational.
