@@ -55,7 +55,7 @@ For text completion, image prompts, and other options, see the [q4 guide](qwen4/
 
 ## Regression coverage
 
-The suite registers **1,011 test groups**, including groups compiled with the independent checker alone. Run `/tmp/all_tests --list` to see the registered groups. Each group can cover multiple formulas, programs or certificates. The distribution charts below record the earlier 931-group baseline. [Roadmap progress and regression records](docs/RESIDUAL_PLAN.md#results-from-the-resumed-work)
+The suite registers **1,014 test groups**, including groups compiled with the independent checker alone. Run `/tmp/all_tests --list` to see the registered groups. Each group can cover multiple formulas, programs or certificates. The distribution charts below record the earlier 931-group baseline. [Roadmap progress and regression records](docs/RESIDUAL_PLAN.md#results-from-the-resumed-work)
 
 The current engine checks coverage of parallel affine integer bounds by congruence, including restricted parameter classes and periods larger than a machine integer. It also certifies exceptional fibers in supported rational plane graphs, further real and complex solution sets, exact parameter cases, and program verification conditions. [Formal input and certificate coverage](INSTRUCTION.md)
 
