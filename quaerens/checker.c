@@ -210,6 +210,10 @@
  * power-integral (30z-102) verifica la convergenza sulle semirette
  * occupate, un valore esatto sulla semiretta positiva o il valore
  * principale nullo di due monomi opposti su un intervallo simmetrico.
+ * ode-series (125g) certifica l'intera famiglia di Taylor di
+ * y^(n)=P(x)y+Q(x) con coefficienti polinomiali razionali sull'intervallo
+ * aperto dichiarato. I dati iniziali razionali in zero, se presenti, si
+ * traducono nei corrispondenti vincoli sui coefficienti con indice k<n.
  * limit-rays (36f-2) prova che il limite scritto non esiste, calcolando
  * due limiti distinti lungo semirette non costanti nel dominio originale.
  * positive-recurrence (242c) prova il limite di una ricorrenza positiva
@@ -1137,7 +1141,7 @@
  *   136. Gradiente coniugato arrotondato e precondizionato: la corsa del
  *        modello dichiarato ripetuta per intero (136a-136b); GMRES misto (136c)
  *   137. Pseudoinversa di Moore-Penrose: le quattro identita' di Penrose
- *  125. Equazioni differenziali ordinarie: l'insieme delle soluzioni (125a-125f)
+ *  125. Equazioni differenziali ordinarie: l'insieme delle soluzioni (125a-125g)
  *   138. Minimi quadrati esatti: sorgente riletta, testimone completo del
  *        nucleo, ortogonalita' pesata e minimo di norma minima; 138b rango
  *        numerico dall'inerzia di A^*A - tau^2 I; 138c Tikhonov per ogni
@@ -94378,13 +94382,15 @@ done:
     return result;
 }
 
-/* 125f. Una soluzione di y^(n)=P(x)y+Q(x) è identificata dai suoi n dati
+/* 125g. Una soluzione di y^(n)=P(x)y+Q(x) è identificata dai suoi n dati
  * in zero. Il sistema compagno ha coefficienti analitici sul piano
  * complesso: il k-esimo iterato integrale su un disco di raggio R è
  * maggiorato da una costante per (MR)^k/k!, con M maggiorante della
  * matrice aumentata sul disco. Esistenza e unicità danno quindi una serie
  * intera, e ogni soluzione reale è la sua restrizione. Si verificano la
- * sorgente, ogni termine della convoluzione, le libertà e il fattoriale. */
+ * sorgente, ogni termine della convoluzione, le libertà e il fattoriale.
+ * La versione 2 conserva inoltre ogni dato y^(k)(0)=v come k! a_k=v;
+ * questi vincoli fissano solo i coefficienti richiesti. */
 typedef struct { const char *digits; size_t length; } CkOdeIndex;
 
 static int ck_ode_index(CkLaSource *s,CkOdeIndex *value) {
@@ -94421,10 +94427,54 @@ static int ck_ode_series_interval(CkLaSource *s,CkSeriesInterval *i) {
         (i->infinite[0] || i->infinite[1] || ck_num_cmp(i->end[0],i->end[1])<0);
 }
 
+/* Un dato iniziale riletto nella sorgente. order è l'ordine della derivata,
+ * value il valore razionale in zero; next collega i dati nell'arena. */
+typedef struct CkOdeSeriesDatum {
+    long long order;
+    CkNum value;
+    struct CkOdeSeriesDatum *next;
+} CkOdeSeriesDatum;
+
+/* Rilegge il dato insieme al suo punto e all'ordine della derivata.
+ * Il punto zero deve stare nell'intervallo, e l'indice deve precedere n. */
+static int ck_ode_series_data(CkLaSource *s,int unknown,CkOdeIndex order,
+                              const CkSeriesInterval *domain,CkOdeSeriesDatum **head) {
+    if ((!domain->infinite[0] && ck_num_sign(domain->end[0])>=0) ||
+        (!domain->infinite[1] && ck_num_sign(domain->end[1])<=0)) return 0;
+    CkOdeSeriesDatum **next=head;
+    do {
+        int letter;
+        if (!ck_lp_bound_letter(s,&letter) || letter!=unknown) return 0;
+        long long index=0;
+        if (ck_la_take(s,"^{(")) {
+            if (!ck_la_bound_integer(s,&index,0,0) || !index || !ck_la_expect(s,")}")) return 0;
+        } else if (ck_la_take(s,"^{\\prime")) {
+            index=1;
+            while (ck_la_take(s,"\\prime")) index++;
+            if (!ck_la_expect(s,"}")) return 0;
+        } else while (ck_la_take(s,"'")) index++;
+        char digits[32];
+        size_t length=(size_t)snprintf(digits,sizeof digits,"%lld",index);
+        if (length>order.length || (length==order.length && memcmp(digits,order.digits,length)>=0)) return 0;
+        CkLaTerm value;
+        if (!ck_la_expect(s,"(") || !ck_rf_scalar(s,ck_num_int(0)) || !ck_la_expect(s,")") ||
+            !ck_la_expect(s,"=") || !ck_la_expression(s,&value) || !ck_num_is_zero(value.value.im)) return 0;
+        for (const CkOdeSeriesDatum *before=*head;before;before=before->next)
+            if (!ck_la_spend(s->work,1) || before->order==index) return 0;
+        CkOdeSeriesDatum *datum=ck_alloc(sizeof *datum);
+        if (ck_status!=CK_ACCEPTED) return 0;
+        *datum=(CkOdeSeriesDatum){.order=index,.value=value.value.re};
+        *next=datum;
+        next=&datum->next;
+    } while (ck_la_take(s,"\\land"));
+    return ck_status==CK_ACCEPTED;
+}
+
 /* Legge l'equazione e confronta i due intervalli dichiarati. L'anello razionale bivariato indipendente
  * conserva anche i divisori originari: un polo impedisce il teorema di
  * esistenza globale anche quando scompare dall'espressione semplificata. */
-static int ck_ode_series_source(CkLaSource *s,int radix,int *variable,CkOdeIndex *order,CkLasPolynomial *p) {
+static int ck_ode_series_source(CkLaSource *s,int radix,int *variable,CkOdeIndex *order,
+                                CkLasPolynomial *p,CkOdeSeriesDatum **data) {
     int unknown,name; CkSeriesInterval intervals[2]={0};
     int left=ck_la_take(s,"\\left");
     if (!ck_la_expect(s,"\\{") || !ck_lp_bound_letter(s,&unknown) || !ck_la_expect(s,"\\in") ||
@@ -94443,19 +94493,23 @@ static int ck_ode_series_source(CkLaSource *s,int radix,int *variable,CkOdeIndex
         if ((size_t)n!=order->length || memcmp(digits,order->digits,(size_t)n)) return 0;
     }
     int names[]={*variable,unknown},weights[]={1,radix};
-    if (!ck_la_expect(s,"=") || !ck_dms_polynomial(s,names,weights,2,radix,p) ||
-        !ck_la_expect(s,")") || (left && !ck_la_expect(s,"\\right")) || !ck_la_expect(s,"\\}")) return 0;
+    if (!ck_la_expect(s,"=") || !ck_dms_polynomial(s,names,weights,2,radix,p) || !ck_la_expect(s,")")) return 0;
+    if (data && (!ck_la_expect(s,"\\land") || !ck_ode_series_data(s,unknown,*order,&intervals[0],data))) return 0;
+    if ((left && !ck_la_expect(s,"\\right")) || !ck_la_expect(s,"\\}")) return 0;
     ck_la_space(s); return !*s->at;
 }
 
-static int ck_ode_series_answer(CkLaSource *s,int variable,CkOdeIndex order,int radix,const CkLasPolynomial *p) {
+/* Verifica la ricorrenza e tutte le equazioni iniziali del testo scritto.
+ * Gli indici del fattoriale e del coefficiente si controllano separatamente. */
+static int ck_ode_series_answer(CkLaSource *s,int variable,CkOdeIndex order,int radix,
+                                const CkLasPolynomial *p,const CkOdeSeriesDatum *data) {
     char x[2]={(char)variable,0};
     if (!ck_la_expect(s,"\\{") || !ck_la_expect(s,x) || !ck_la_expect(s,"\\mapsto") ||
         !ck_la_expect(s,"\\sum_{\\ell=0}^{")) return 0;
     if (p->degree<0) {
         if (!ck_ode_expect_index(s,order) || !ck_la_expect(s,"-1}\\alpha_{\\ell}") || !ck_la_expect(s,x) ||
             !ck_la_expect(s,"^{\\ell}\\mid") || !ck_la_expect(s,"\\alpha\\in\\mathbb{R}^{") ||
-            !ck_ode_expect_index(s,order) || !ck_la_expect(s,"}\\}")) return 0;
+            !ck_ode_expect_index(s,order) || !ck_la_expect(s,"}")) return 0;
     } else {
         if (!ck_la_expect(s,"\\infty}\\alpha_{\\ell}") || !ck_la_expect(s,x) || !ck_la_expect(s,"^{\\ell}\\mid") ||
             !ck_la_expect(s,"\\alpha:\\mathbb{Z}\\to\\mathbb{R},") ||
@@ -94473,8 +94527,15 @@ static int ck_ode_series_answer(CkLaSource *s,int variable,CkOdeIndex order,int 
             long long index;
             if (!ck_la_expect(s,tag) || !ck_la_bound_integer(s,&index,0,0) || index!=i%radix || !ck_la_expect(s,"}")) return 0;
         }
-        if (!ck_la_expect(s,")") || !ck_la_expect(s,")") || !ck_la_expect(s,"\\}")) return 0;
+        if (!ck_la_expect(s,")") || !ck_la_expect(s,")")) return 0;
     }
+    for (const CkOdeSeriesDatum *datum=data;datum;datum=datum->next) {
+        long long factorial,index;
+        if (!ck_la_expect(s,",") || !ck_la_bound_integer(s,&factorial,0,0) || factorial!=datum->order ||
+            !ck_la_expect(s,"!\\alpha_{") || !ck_la_bound_integer(s,&index,0,0) || index!=datum->order ||
+            !ck_la_expect(s,"}=") || !ck_rf_scalar(s,datum->value)) return 0;
+    }
+    if (!ck_la_expect(s,"\\}")) return 0;
     ck_la_space(s); return !*s->at;
 }
 
@@ -94486,20 +94547,25 @@ static int ck_certificate_boundary(void) {
     return !*next || (!strncmp(next,"certificate",11) && isspace((unsigned char)next[11]));
 }
 
-static CkAnswer ck_ode_series(const char **text,const char **why,long long steps) {
+/* Controlla l'intera famiglia e, se presente, la coppia fonte e risultato
+ * richiesta dal chiamante. Il budget resta indipendente dal motore. */
+static CkAnswer ck_ode_series(const char **text,const char **why,long long steps,const CkExpected *expected) {
     ck_begin(*text,steps);
     CkLaWork work={(unsigned long long)ck_eval_limit,128u*1024u*1024u};
     char *source=NULL,*answer=NULL;
-    CkOdeIndex order={0}; int variable=0,ok=0; long long radix=0;
+    CkOdeIndex order={0}; int variable=0,ok=0; long long radix=0,version=0;
+    CkOdeSeriesDatum *data=NULL;
     CkLasPolynomial polynomial={.degree=-1};
     if (!ck_word("certificate") || !ck_word("ode-series") || !ck_tr_line() || !ck_word("version") ||
-        !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&work)) ||
+        !ck_tr_ll(&version,1,2) || !ck_tr_line() || !(source=ck_la_source_text(&work)) ||
         !ck_word("radix") || !ck_tr_ll(&radix,2,INT_MAX) || !ck_tr_line()) goto done;
     CkLaSource original={.at=source,.domain={'Q',0},.work=&work};
-    if (!ck_ode_series_source(&original,(int)radix,&variable,&order,&polynomial) || !(answer=ck_ls_answer_text(&work,0))) goto done;
+    if (!ck_ode_series_source(&original,(int)radix,&variable,&order,&polynomial,version==2?&data:NULL) ||
+        !(answer=ck_ls_answer_text(&work,0))) goto done;
     CkLaSource result={.at=answer,.domain={'Q',0},.work=&work};
-    if (!ck_ode_series_answer(&result,variable,order,(int)radix,&polynomial) || !ck_word("end") || !ck_tr_line()) goto done;
+    if (!ck_ode_series_answer(&result,variable,order,(int)radix,&polynomial,data) || !ck_word("end") || !ck_tr_line()) goto done;
     ok=ck_certificate_boundary();
+    if (ok) ck_expect_theorem(expected,source,answer);
 done:
     if (!ok && ck_status==CK_ACCEPTED) ck_reject("the Taylor coefficient recurrence does not establish the complete solution family of the source equation");
     ck_las_poly_free(&polynomial); free(source); free(answer);
@@ -111002,6 +111068,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
         if (!strncmp(entry, "version", 7) && isspace((unsigned char)entry[7]))
             return ck_limit_squeeze_bound(text, why, steps, expected);
     }
+    if (!strncmp(start,"certificate ode-series",22) && isspace((unsigned char)start[22])) return ck_ode_series(text,why,steps,expected);
     if (!strncmp(start,"certificate positive-recurrence",31) && isspace((unsigned char)start[31])) return ck_positive_recurrence(text,why,steps,expected);
     if (!strncmp(start,"certificate power-series-domain",31) && isspace((unsigned char)start[31])) return ck_power_series_domain(text,why,steps,expected);
     if (!strncmp(start,"certificate modular-sequence",28) && isspace((unsigned char)start[28])) return ck_modular_sequence(text,why,steps,expected);
@@ -111079,7 +111146,6 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate polynomial-multisimplify", 36)) return ck_multivariate_simplification(text, why, steps);
     if (!strncmp(start, "certificate semantic-quadratic", 30)) return ck_semantic_quadratic(text, why, steps);
     if (!strncmp(start, "certificate semantic-logarithms", 31)) return ck_semantic_logarithms(text, why, steps);
-    if (!strncmp(start,"certificate ode-series",22)) return ck_ode_series(text,why,steps);
     if (!strncmp(start, "certificate polynomial-real-factor", 34)) return ck_real_factorization(text, why, steps);
     if (!strncmp(start, "certificate polynomial-dynamic", 30)) return ck_dynamic_polynomials(text, why, steps);
     if (!strncmp(start, "certificate polynomial-operations", 33)) return ck_polynomial_operations(text, why, steps);

@@ -1060,7 +1060,7 @@
  *       coefficienti indeterminati, 172f il primo ordine, 172g le
  *       condizioni iniziali)
  *  173. Equazioni differenziali: il verdetto, la risposta e la
- *       dimostrazione
+ *       dimostrazione, comprese le famiglie di Taylor (173c)
  *  181. Analisi di Fourier: i coefficienti per ogni indice intero (181a la
  *       primitiva di x^m e^{zx}, 181b le classi di resto, 181c gli indici
  *       eccezionali, 181d lo zero, anche per punti, 181e il controesempio,
@@ -216572,7 +216572,11 @@ static int de_marks(const char **p, const char *end) {
         const char *r = q + 2;
         if (*r == '(') {
             r++;
-            while (r < end && isdigit((unsigned char)*r) && k < 100) k = 10 * k + (*r++ - '0');
+            while (r < end && isdigit((unsigned char)*r)) {
+                int digit=*r++-'0';
+                if (k>(INT_MAX-digit)/10) return 0;
+                k=10*k+digit;
+            }
             if (r + 1 < end && r[0] == ')' && r[1] == '}' && k > 0) q = r + 2;
             else k = 0;
         } else {
@@ -218305,7 +218309,60 @@ static Verdict de_request_verdict(DeStatement *st) {
  * anello polinomiale di 197c. La convoluzione dei coefficienti determina
  * una successione per ciascun dato iniziale. Il caso omogeneo con P=0
  * termina dopo n coefficienti; il grado è un indice scritto in base dieci,
- * quindi neppure un ordine enorme richiede una matrice di quella taglia. */
+ * quindi neppure un ordine enorme richiede una matrice di quella taglia.
+ * La derivata k-esima in zero vale k! volte il coefficiente k. */
+/* Un dato iniziale per la serie in zero. index è l'ordine della derivata,
+ * inferiore all'ordine dell'equazione; value è il valore razionale della
+ * derivata. La lista è nell'ordine della sorgente e vive nell'arena. */
+typedef struct DeSeriesDatum {
+    int index;
+    Frac value;
+    struct DeSeriesDatum *next;
+} DeSeriesDatum;
+
+/* Rilegge un numero razionale chiuso, conservando la definitezza di tutti
+ * i divisori del testo. Ritorna 0 se la forma esula da questo frammento. */
+static int de_series_rational(DeSpan span,Frac *value) {
+    char text[MAX_FORMULA];
+    span=de_trim(span);
+    if (span.s==span.e || span.e-span.s>=(long)sizeof text) return 0;
+    snprintf(text,sizeof text,"%.*s",(int)(span.e-span.s),span.s);
+    const Node *tree=text_tree(text);
+    return tree && literal_fraction(tree,value) && !failure;
+}
+
+/* Raccoglie i dati che vincolano i coefficienti in zero. Non legge
+ * punti esterni, ordini fuori dal vettore iniziale o indici ripetuti. */
+static int de_series_data(LaWork *w,const DeSet *set,DeSpan order,DeSpan tail,DeSeriesDatum **head) {
+    if (de_trim(tail).s==tail.e) return 1;
+    if (!de_inside(&set->interval,frac_int(0))) return 0;
+    DeSeriesDatum **next=head;
+    while (de_eat(&tail,"\\land")) {
+        tail=de_trim(tail);
+        if (tail.s==tail.e || *tail.s++!=set->unknown || !la_spend(w,1)) return 0;
+        int index=de_marks(&tail.s,tail.e);
+        char digits[32];
+        int length=snprintf(digits,sizeof digits,"%d",index);
+        if (length>order.e-order.s || (length==order.e-order.s && memcmp(digits,order.s,(size_t)length)>=0)) return 0;
+        DeSpan point;
+        Frac p,value;
+        if (!de_group(&tail,'(',&point) || !de_series_rational(point,&p) || !frac_is_zero(p) || !de_eat(&tail,"=")) return 0;
+        const char *end=de_top(tail,"\\land");
+        if (!end) end=tail.e;
+        if (!de_series_rational((DeSpan){tail.s,end},&value)) return 0;
+        for (const DeSeriesDatum *before=*head;before;before=before->next)
+            if (!la_spend(w,1) || before->index==index) return 0;
+        DeSeriesDatum *datum=arena_alloc(sizeof *datum);
+        if (!datum) return 0;
+        *datum=(DeSeriesDatum){.index=index,.value=value};
+        *next=datum;
+        next=&datum->next;
+        tail.s=end;
+    }
+    return de_trim(tail).s==tail.e;
+}
+
+/* Verifica che il solo membro a sinistra sia la derivata di ordine n. */
 static int de_series_lhs(DeSpan lhs,int unknown,DeSpan order) {
     lhs=de_trim(lhs);
     if (lhs.s==lhs.e || *lhs.s++!=unknown) return 0;
@@ -218324,13 +218381,16 @@ static int de_series_lhs(DeSpan lhs,int unknown,DeSpan order) {
     return de_trim(lhs).s==lhs.e;
 }
 
+/* Scrive la famiglia e i dati in forma rilegibile. Gli offset della
+ * ricorrenza servono alla spiegazione; i fattoriali dei dati restano simbolici. */
 static int de_series_answer(LaWork *w,const LasPolynomial *rhs,int radix,int variable,
-                            const char *order,char *out,size_t size,size_t *rule_begin,size_t *rule_length) {
+                            const char *order,const DeSeriesDatum *data,
+                            char *out,size_t size,size_t *rule_begin,size_t *rule_length) {
     out[0]=0;
     *rule_begin=*rule_length=0;
     if (rhs->degree<0) {
         text_add(out,size,"\\{%c\\mapsto\\sum_{\\ell=0}^{%s-1}\\alpha_{\\ell}%c^{\\ell}\\mid "
-                 "\\alpha\\in\\mathbb{R}^{%s}\\}",variable,order,variable,order);
+                 "\\alpha\\in\\mathbb{R}^{%s}",variable,order,variable,order);
     } else {
         text_add(out,size,"\\{%c\\mapsto\\sum_{\\ell=0}^{\\infty}\\alpha_{\\ell}%c^{\\ell}\\mid "
                  "\\alpha:\\mathbb{Z}\\to\\mathbb{R},\\quad "
@@ -218350,23 +218410,30 @@ static int de_series_answer(LaWork *w,const LasPolynomial *rhs,int radix,int var
         }
         text_add(out,size,"\\right)");
         *rule_length=strlen(out)-*rule_begin;
-        text_add(out,size,")\\}");
+        text_add(out,size,")");
     }
+    for (const DeSeriesDatum *datum=data;datum;datum=datum->next) {
+        if (!la_spend(w,1)) return 0;
+        text_add(out,size,",\\quad %d!\\alpha_{%d}=",datum->index,datum->index);
+        frac_latex(datum->value,out,size);
+    }
+    text_add(out,size,"\\}");
     return !failure && strlen(out)+1<size;
 }
 
+/* Risolve una richiesta polinomiale dopo la rilettura indipendente
+ * dell'equazione, dei dati e della famiglia scritta. */
 static int de_series_request(const char *source,Verdict *verdict) {
     DeSet set={0};
     DeSpan rest,order,equation,all={source,source+strlen(source)};
-    if (!de_set_header(all,&set,&rest,&order) ||
-        !de_group(&rest,'(',&equation) || de_trim(rest).s!=rest.e) return 0;
+    series_restart();
+    if (!de_set_header(all,&set,&rest,&order) || !de_group(&rest,'(',&equation)) return 0;
     const char *equal=de_top(equation,"=");
     if (!equal || !de_series_lhs((DeSpan){equation.s,equal},set.unknown,order)) return 0;
     char rhs_text[MAX_FORMULA],order_text[MAX_FORMULA];
     if (equation.e-equal-1>=(long)sizeof rhs_text || order.e-order.s>=(long)sizeof order_text) return 0;
     snprintf(rhs_text,sizeof rhs_text,"%.*s",(int)(equation.e-equal-1),equal+1);
     snprintf(order_text,sizeof order_text,"%.*s",(int)(order.e-order.s),order.s);
-    series_restart();
     Node *rhs=text_tree(rhs_text);
     if (!rhs) { failure=syntax_error=NULL; return 0; }
     LaWork work=la_work();
@@ -218374,11 +218441,13 @@ static int de_series_request(const char *source,Verdict *verdict) {
     int names[]={set.x,set.unknown},weights[2];
     DpoQuery ring={.operation=PO_EXPAND,.variables=2,.names=names,.weights=weights};
     DpoRational polynomial={0};
+    DeSeriesDatum *data=NULL;
     static char answer[PROOF_BYTES],reason[512];
     size_t rule_begin=0,rule_length=0;
-    int ok=la_domain(&work,LA_Q,0,&ring.domain) && dpo_encoding(&work,&ring,rhs) &&
+    int ok=de_series_data(&work,&set,order,rest,&data) &&
+        la_domain(&work,LA_Q,0,&ring.domain) && dpo_encoding(&work,&ring,rhs) &&
         dpo_rational(&work,&ring,rhs,&polynomial) && polynomial.g.degree==0 && polynomial.d.degree==0 &&
-        de_series_answer(&work,&polynomial.n,ring.radix,set.x,order_text,answer,sizeof answer,&rule_begin,&rule_length);
+        de_series_answer(&work,&polynomial.n,ring.radix,set.x,order_text,data,answer,sizeof answer,&rule_begin,&rule_length);
     dpo_clear(&work,&polynomial);
     if (!qa_work(work.operations)) {
         *verdict=(Verdict){.outcome=NOT_PROVED,.reason="the polynomial differential equation exhausted the search work budget"};
@@ -218386,7 +218455,7 @@ static int de_series_request(const char *source,Verdict *verdict) {
     }
     if (!ok) { failure=syntax_error=NULL; return 0; }
     certificate_length=certificate_broken=0;
-    cert_add("certificate ode-series\nversion 1\nsource %zu ",strlen(source));
+    cert_add("certificate ode-series\nversion %d\nsource %zu ",data?2:1,strlen(source));
     for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",(unsigned)*p);
     cert_add("\nradix %d\nanswer %zu ",ring.radix,strlen(answer));
     for (const unsigned char *p=(const unsigned char *)answer;*p;p++) cert_add("%02x",(unsigned)*p);
@@ -218394,7 +218463,8 @@ static int de_series_request(const char *source,Verdict *verdict) {
     *verdict=(Verdict){.outcome=NOT_PROVED,.method="by the exact Taylor coefficient recurrence of a polynomial linear differential equation"};
     if (certificate_broken || failure) { verdict->reason="the differential equation certificate exceeded its text budget"; return 1; }
     const char *input=certificate_text,*why=NULL;
-    CkAnswer status=ck_check(&input,&why,checker_steps());
+    CkExpected request={source,answer};
+    CkAnswer status=ck_check_request(&input,&why,checker_steps(),&request);
     if (status!=CK_ACCEPTED) {
         if (status==CK_REJECTED) unjustified_steps++;
         snprintf(reason,sizeof reason,"the differential series was not certified: %s",why?why:"the checker did not finish");
@@ -218407,9 +218477,10 @@ static int de_series_request(const char *source,Verdict *verdict) {
                   set.unknown,set.x,set.x,order_text,order_text,order_text);
         proof_add("Matching coefficients on the two sides gives, for $\\ell\\geq0$,\\[%.*s.\\] ",
                   (int)rule_length,answer+rule_begin);
-        proof_add("Set $\\alpha_{\\ell}=0$ for negative indices and choose the first $%s$ coefficients freely. Here $\\delta_{i,j}$ is one when $i=j$ and zero otherwise. "
+        proof_add("Set $\\alpha_{\\ell}=0$ for negative indices. The first $%s$ coefficients are free except for any stated initial conditions. Here $\\delta_{i,j}$ is one when $i=j$ and zero otherwise. "
                   "The companion linear system has entire coefficients. Picard iteration converges on each bounded complex disk, and uniqueness gives every real solution on the stated interval.",order_text);
     }
+    if (data) proof_add(" Each initial condition fixes the coefficient of degree $k$ through $%c^{(k)}(0)=k!\\alpha_k$.",set.unknown);
     verdict->outcome=SOLVED; verdict->detail=answer; verdict->proof=proof_text; verdict->certificate=certificate_text;
     return 1;
 }

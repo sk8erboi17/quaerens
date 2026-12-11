@@ -800,6 +800,7 @@
  *       25.92 test_stationary_certificates
  *       25.93 test_conjugate_gradient_certificates
  *       25.94 test_ode_certificates
+ *       25.94a test_ode_series_initial_certificates
  *       25.230 test_many_map_certificates
  *       25.231 test_tree_without_cases
  *       25.232 test_big_constant_certificates
@@ -807,6 +808,7 @@
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
  *       31.3 test_ode_book_variable_coefficients
+ *       31.3a test_ode_series_initial_data
  *       31.4 test_ode_book_higher_order
  *       31.5 test_ode_unseen
  *       31.6 test_ode_false
@@ -52919,8 +52921,15 @@ static int test_ode_book_constant_coefficients(void) {
 /* Gli ordini decimali appartengono alla famiglia anche oltre il numero
  * di lettere disponibile. Si conservano i vincoli sui poli e sui dati. */
 static int test_ode_polynomial_series(void) {
-    const Outcome expected[]={SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,SOLVED,SOLVED,UNSUPPORTED};
+    const Outcome expected[]={SOLVED,SOLVED,SOLVED,SOLVED,SOLVED,UNSUPPORTED,UNSUPPORTED,SOLVED,UNSUPPORTED,SOLVED,SOLVED,UNSUPPORTED};
     return test_analytic_family_block("ode_polynomial_series",expected,sizeof expected/sizeof *expected);
+}
+
+/* 31.3a. Esercita dal percorso pubblico sia i dati completi sia quelli
+ * parziali e verifica che gli enunciati fuori portata restino senza prova. */
+static int test_ode_series_initial_data(void) {
+    const Outcome expected[]={SOLVED,SOLVED,SOLVED,SOLVED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED,UNSUPPORTED};
+    return test_analytic_family_block("ode_series_initial_data",expected,sizeof expected/sizeof *expected);
 }
 
 static int test_ode_book_variable_coefficients(void) {
@@ -120339,6 +120348,45 @@ static int test_ode_certificates(void) {
     snprintf(body, sizeof body, "unknown y p\ninterval -inf +inf\nequation (- p (* a y))\nconstants c\nfamily (* c (exp x))\nderivative 1 (* c (exp x))\nclaim equal\nindependent 0 0\n");
     passed = ode_case(body, 0, "a letter of the equation that is not declared") && passed;
     return passed ? 0 : 1;
+}
+
+/* 25.94a. Prova e altera i dati iniziali di un certificato scritto a mano.
+ * La sorgente e la risposta richieste possono anche essere confrontate
+ * dall'eseguibile completamente separato. */
+static int test_ode_series_initial_certificates(void) {
+    const char *source="\\{y\\in C^{7}(\\mathbb{R})\\mid\\forall x\\in\\mathbb{R}(y^{(7)}=0)\\land y(0)=1\\land y''(0)=-3/2\\}";
+    const char *unconstrained="\\{y\\in C^{7}(\\mathbb{R})\\mid\\forall x\\in\\mathbb{R}(y^{(7)}=0)\\}";
+    const char *prefix="\\{x\\mapsto\\sum_{\\ell=0}^{7-1}\\alpha_{\\ell}x^{\\ell}\\mid\\alpha\\in\\mathbb{R}^{7}";
+    const char *data=",0!\\alpha_{0}=1,2!\\alpha_{2}=-3/2";
+    char right[256];
+    snprintf(right,sizeof right,"%s%s\\}",prefix,data);
+    CkExpected expectation={source,right};
+    int passed=source_answer_fixture_version("ode-series",2,source,"radix 2\n",right,&expectation,0)==CK_ACCEPTED;
+    passed &= source_answer_fixture_version("ode-series",2,source,"radix 2\n",right,&expectation,1)==CK_UNSUPPORTED;
+    const char *wrong[]={",0!\\alpha_{0}=1",",0!\\alpha_{0}=1,2!\\alpha_{2}=-3/4",
+        ",0!\\alpha_{0}=1,2!\\alpha_{3}=-3/2",",0!\\alpha_{0}=1,1!\\alpha_{2}=-3/2",
+        ",0!\\alpha_{0}=1,2!\\alpha_{2}=-3/2,1!\\alpha_{1}=0"};
+    for (size_t j=0;j<sizeof wrong/sizeof *wrong;j++) {
+        char answer[256];
+        snprintf(answer,sizeof answer,"%s%s\\}",prefix,wrong[j]);
+        passed &= source_answer_fixture_version("ode-series",2,source,"radix 2\n",answer,NULL,0)==CK_REJECTED;
+    }
+    const char *wrong_sources[]={
+        "\\{y\\in C^{7}((0,1))\\mid\\forall x\\in(0,1)(y^{(7)}=0)\\land y(0)=1\\land y''(0)=-3/2\\}",
+        "\\{y\\in C^{7}(\\mathbb{R})\\mid\\forall x\\in\\mathbb{R}(y^{(7)}=0)\\land y(1)=1\\land y''(0)=-3/2\\}",
+        "\\{y\\in C^{7}(\\mathbb{R})\\mid\\forall x\\in\\mathbb{R}(y^{(7)}=0)\\land y(0)=1\\land y''(0)=(0/0)\\}"};
+    for (size_t j=0;j<sizeof wrong_sources/sizeof *wrong_sources;j++)
+        passed &= source_answer_fixture_version("ode-series",2,wrong_sources[j],"radix 2\n",right,NULL,0)==CK_REJECTED;
+    char old_answer[256];
+    snprintf(old_answer,sizeof old_answer,"%s\\}",prefix);
+    CkExpected legacy={unconstrained,old_answer};
+    passed &= source_answer_fixture("ode-series",unconstrained,"radix 2\n",old_answer,&legacy,0)==CK_ACCEPTED;
+    passed &= source_answer_fixture("ode-series",unconstrained,"radix 2\n",old_answer,&expectation,0)==CK_REJECTED;
+    passed &= source_answer_fixture("ode-series",source,"radix 2\n",old_answer,NULL,0)==CK_REJECTED;
+    legacy.source=source;
+    passed &= source_answer_fixture_version("ode-series",2,source,"radix 2\n",right,&legacy,0)==CK_REJECTED;
+    if (!passed) fputs("Unexpected verdict for an initial-data series certificate\n",stderr);
+    return !passed;
 }
 
 /* -----------------------------------------------------------------------------
@@ -230447,6 +230495,7 @@ static const Test tests[] = {
     {"checker/test_galois_table_certificates", CHECKER_ONLY, IN_CHECKER(test_galois_table_certificates)},
     {"checker/test_improper_integral_certificates", CHECKER_ONLY, IN_CHECKER(test_improper_integral_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
+    {"checker/test_ode_series_initial_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_series_initial_certificates)},
     {"checker/test_exact_root_certificates", CHECKER_ONLY, IN_CHECKER(test_exact_root_certificates)},
     {"checker/test_fourier_coefficient_certificates", CHECKER_ONLY, IN_CHECKER(test_fourier_coefficient_certificates)},
     {"checker/test_fourier_sum_certificates", CHECKER_ONLY, IN_CHECKER(test_fourier_sum_certificates)},
@@ -230552,6 +230601,7 @@ static const Test tests[] = {
     {"differential_equations/test_ode_book_variable_coefficients", WITH_ENGINE, IN_ENGINE(test_ode_book_variable_coefficients)},
     {"differential_equations/test_ode_false", WITH_ENGINE, IN_ENGINE(test_ode_false)},
     {"differential_equations/test_ode_polynomial_series", WITH_ENGINE, IN_ENGINE(test_ode_polynomial_series)},
+    {"differential_equations/test_ode_series_initial_data", WITH_ENGINE, IN_ENGINE(test_ode_series_initial_data)},
     {"differential_equations/test_ode_unseen", WITH_ENGINE, IN_ENGINE(test_ode_unseen)},
     {"engine/test_allocation_failures", WITH_ENGINE, IN_ENGINE(test_allocation_failures)},
     {"engine/test_boundary_contracts", WITH_ENGINE, IN_ENGINE(test_boundary_contracts)},

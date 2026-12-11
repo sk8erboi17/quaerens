@@ -8781,15 +8781,24 @@ every construct.
 
 On a declared nonempty open real interval, a bare request for $y^{(n)}=P(x)y+Q(x)$ with rational
 polynomials and positive integer order also admits an exact Taylor family.
-The first $n$ coefficients of the entire extension at zero vary freely, including when zero lies outside the interval. Multiplication by $P$
+The first $n$ coefficients of the entire extension at zero vary freely when no initial
+data are given, including when zero lies outside the interval. Multiplication by $P$
 convolves the coefficients of $y$, and each monomial in $Q$ contributes
 a Kronecker delta. The factor $j!/(j+n)!$ recovers the next coefficient.
 The recurrence represents the complete convergent series, including
 the two-dimensional solution space of the Airy equation $y''=xy$.
 For $y^{(n)}=0$ the displayed finite sum has degree at most $n-1$.
-This representation accepts decimal orders directly. Other methods in
-this section continue to provide elementary forms and handle initial
-conditions on their stated intervals.
+This representation accepts decimal orders directly.
+If zero belongs to the interval, any subset of the first $n$ derivatives
+may be prescribed there using distinct derivative orders and closed rational
+values. Each $y^{(k)}(0)=v$ fixes $k!\alpha_k=v$ in the displayed family.
+Any remaining initial coefficients are free. The same condition works for
+terminating Taylor polynomials and for entire series such as the Airy initial
+value problem $y''=xy$, $y(0)=1$, $y'(0)=0$.
+The standalone checker independently reads the original request and the
+displayed family, including these data and the recurrence. The `ode-series`
+certificate uses version 2 when initial constraints occur and version 1 for
+unconstrained families. Both support `checker --expect SOURCE RESULT FILE`.
 
 
 An equation in an unknown function `y` of one real variable is written as
@@ -8883,7 +8892,7 @@ With `n` initial conditions at one point the constants are solved exactly.
 irrational numbers (`\frac{\pi}{2}`); coefficients like `\tan x`, whose domain
 condition is not a polynomial; families whose regularity depends on the
 constants; implicit solutions of nonlinear equations; systems; Laplace
-transforms; series solutions; boundary value problems. A solution with a
+transforms; series outside the polynomial-linear fragment above; boundary value problems. A solution with a
 pole inside the interval is not certified as "not of class `C^n`": the claim
 stays `NOT PROVED`.
 

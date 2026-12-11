@@ -8526,6 +8526,21 @@ Unrestricted Taylor data determine solutions on the real line. Orders, variable 
 \item $\displaystyle \{y \in C^{9}((1,2)) \mid \forall x \in (2,3)\ (y^{(9)}=x y)\}$
 \end{enumerate}
 
+% FILE: ode_series_initial_data
+\subsection{Taylor families with rational initial data}
+Airy's equation with both initial derivatives fixed gives a unique entire solution. Partial data leave the other coefficients free, including in the terminating case. The controls put a datum at an excluded point, outside the initial orders or on a singular equation. They also supply conflicting values and an undefined datum.
+\begin{enumerate}
+\item $\displaystyle \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y''=xy)\land y(0)=1\land y'(0)=0\}$
+\item $\displaystyle \{u \in C^{9}((-1,2)) \mid \forall t \in (-1,2)\ (u^{(9)}=(t^{2}-3)u+t^{4}/2)\land u^{(8)}(0)=8\land u(0)=2/3\}$
+\item $\displaystyle \{W \in C^{201}(\mathbb{R}) \mid \forall s \in \mathbb{R}\ (W^{(201)}=0)\land W^{(200)}(0)=-3/2\}$
+\item $\displaystyle \left\{U \in C^{8}((-2,3)) \mid \forall t \in (-2,3)\ (U^{(8)}=t^2U+1)\land U^{\prime\prime}(0)=-\frac{3}{2}\right\}$
+\item $\displaystyle \{y \in C^{7}((0,2)) \mid \forall x \in (0,2)\ (y^{(7)}=0)\land y(0)=1\}$
+\item $\displaystyle \{y \in C^{7}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y^{(7)}=0)\land y^{(7)}(0)=0\}$
+\item $\displaystyle \{y \in C^{7}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y^{(7)}=(x/x)y)\land y(0)=1\}$
+\item $\displaystyle \{y \in C^{7}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y^{(7)}=0)\land y(0)=1\land y(0)=2\}$
+\item $\displaystyle \{y \in C^{7}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y^{(7)}=0)\land y(0)=0\cdot(1/0)\}$
+\end{enumerate}
+
 % FILE: ode_separable_quadratic
 \subsection{Separable quadratic initial value problems}
 A change of variable gives a tangent with a polynomial phase. Each positive result requires a certificate on the whole interval. The final request crosses a pole.
