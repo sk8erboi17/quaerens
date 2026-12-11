@@ -2725,14 +2725,30 @@ What the engine knows (chapter 128 of `main.c`, chapter 87 of `checker.c`):
   are enclosed in certified intervals (24b), never decided by a float.
 
 An identity without quantifiers holds where both sides are defined, as in
-5.3; with `\Gamma` of letters a statement with quantifiers over the reals is
-decided only where the engine follows the domain (induction on an integer
-`n` with arguments `a n + c`), and the sign table refuses `\Gamma` of its
-variable. Other relations between values of `\Gamma` (the reflection
+5.3. The engine follows the domain of affine Gamma arguments in integer
+induction and in the real moment bounds below. Other relations between
+values of `\Gamma` (the reflection
 `\Gamma(x)\Gamma(1-x)=\pi/\sin\pi x`, the duplication formula) are not
 used: an identity that needs them is `NOT PROVED`. Identities with `\pi`,
 roots or `\Gamma` at half-integers have a `real-identity` certificate
 (87e).
+
+For a positive rational shape $s$ and real exponent $r$ with $s+2r>0$,
+the ratio $\Gamma(s+2r)\Gamma(s)/\Gamma(s+r)^2$ is at least
+$1+r^2/s$. Equality occurs exactly at $r=0$ and $r=1$. The public
+method accepts an affine exponent in one real variable under a single
+affine inequality. Either compare the ratio with $1+r^2/s$ or subtract
+one from the ratio and compare it with $r^2/s$. The factor $\Gamma(s)$
+can be omitted for $s=1$ or $s=2$.
+
+```latex
+\forall r\in\mathbb{R}\ (r>1\implies \frac{\Gamma(2r+1)}{\Gamma(r+1)^2}-1>r^2)
+```
+
+The `gamma-moment` checker reads the quantified source, reconstructs the
+shape and exponent and verifies the domain of the second moment and the
+equality cases. A refutation supplies a rational parameter at an equality
+point satisfying the hypothesis.
 
 The real exponential integral is written `\operatorname{Ei}(u)` for nonzero
 $u$. The real logarithmic integral `\operatorname{li}(u)` denotes

@@ -375,6 +375,7 @@
  *       16.13 test_special_function_identities
  *       16.14 test_special_integrals
  *       16.15 test_classical_series
+ *       16.16 test_gamma_moment_covariance
  *   17. Analisi in più variabili
  *       17.1 test_multivariable_calculus
  *       17.2 test_book_free_extrema
@@ -834,6 +835,7 @@
  *       25.99a test_iterative_general_certificates
  *       25.100 test_pseudoinverse_certificates
  *       25.101 test_special_function_certificates
+ *       25.101a test_gamma_moment_certificates
  *       25.102 test_least_squares_certificates
  *       25.103a test_simplicial_certificates
  *       25.103 test_metric_certificates
@@ -35725,6 +35727,33 @@ static int test_classical_series(void) {
     static const int refuted[] = {1, 1, 0, 0, 0, 0, 0, 1};
     int refused = check_wrong_steps("tests/mathematical_statistics/false_classical_series.tex", refuted, 8);
     return !(proved && refused);
+}
+
+/* 16.16. Rapporto dei momenti con tutti i bordi riletti dal checker:
+ * una smentita deve conservare il valore del parametro che dà uguaglianza. */
+static int test_gamma_moment_covariance(void) {
+    const char *path="tests/mathematical_statistics/gamma_moment_covariance.tex";
+    char *data=read_domain_file(path);
+    if (!data) return 1;
+    const char *at=data,*item,*end;
+    static const char expected[]="PPFPFNPFN";
+    int passed=1;
+    size_t i=0;
+    engine_init();
+    while (next_item(&at,&item,&end)) {
+        if (i>=sizeof expected-1) {passed=0;break;}
+        Verdict v=prove_item(item,end);
+        const char *cert=v.certificate,*why=NULL;
+        char want=expected[i++];
+        int okay=want=='N'?(v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED) && !cert:
+            cert && !strncmp(cert,"certificate gamma-moment\n",25) &&
+            v.outcome==(want=='P'?PROVED:REFUTED) && (want=='P'?v.proof!=NULL:v.detail!=NULL) &&
+            ck_check(&cert,&why,checker_steps())==CK_ACCEPTED;
+        if (!okay) fprintf(stderr,"Gamma moment request %zu: %s\n",i,why?why:v.reason?v.reason:"wrong verdict or certificate");
+        passed &= okay;
+    }
+    free(data);
+    return passed && i==sizeof expected-1?0:1;
 }
 
 #endif
@@ -120707,6 +120736,40 @@ static int test_special_function_certificates(void) {
     passed = special_case("certificate classical-series\nindex x\nletter k\nfrom 0\nterm (/ (^ m x) (fact x))\nfamily exponential\n"
                           "mode head\ncoefficient 1\npolynomial 1\nrate m\norder 1\nvalue (exp m)\nend\n", 0, "a base not declared positive") && passed;
     return passed ? 0 : 1;
+}
+
+/* 25.101a. Certificati scritti a mano per gli estremi di integrabilità,
+ * l'uguaglianza e cambiamenti nel testo della richiesta originale. */
+static int test_gamma_moment_certificates(void) {
+    static const char family[]="gamma-moment";
+    static const char strict[]="\\forall r\\in\\mathbb{R} (r>1\\implies \\frac{\\Gamma(1+2r)}{\\Gamma(1+r)^2}-1>r^2)";
+    static const char equality[]="\\forall r\\in\\mathbb{R} (r\\ge1\\implies \\frac{\\Gamma(1+2r)}{\\Gamma(1+r)^2}-1>r^2)";
+    static const char nonstrict[]="\\forall r\\in\\mathbb{R} (r>-1\\implies \\frac{\\Gamma(2+2r)}{\\Gamma(2+r)^2}\\ge1+r^2/2)";
+    static const char invalid[]="\\forall r\\in\\mathbb{R} (r\\ge-1\\implies \\frac{\\Gamma(2+2r)}{\\Gamma(2+r)^2}\\ge1+r^2/2)";
+    static const char *const invalid_source[]={
+        "\\forall r\\in\\mathbb{R} (r>1\\implies \\frac{\\Gamma(1+3r)}{\\Gamma(1+r)^2}-1>r^2)",
+        "\\forall r\\in\\mathbb{R} (r>1\\implies \\frac{\\Gamma(1+2r)}{\\Gamma(1+r)^2}-1>2r^2)",
+        "\\forall r\\in\\mathbb{R} (r>1\\implies \\frac{\\Gamma(1+2r)}{\\Gamma(1+r)^2}-1<r^2)",
+        "\\forall r\\in\\mathbb{Z} (r>1\\implies \\frac{\\Gamma(1+2r)}{\\Gamma(1+r)^2}-1>r^2)",
+        "\\forall r\\in\\mathbb{R} (r+0/(r-2)>1\\implies \\frac{\\Gamma(1+2r)}{\\Gamma(1+r)^2}-1>r^2)",
+        "\\forall r\\in\\mathbb{R} (r>1\\implies \\frac{\\Gamma(0)\\Gamma(1+2r)}{\\Gamma(1+r)^2}-1>r^2)",
+        "\\forall r\\in\\mathbb{R} (r>1\\implies \\frac{\\Gamma(3+2r)}{\\Gamma(3+r)^2}-1>r^2/3)"
+    };
+    const CkExpected correct={strict,"true"},changed_source={equality,"true"},changed_result={strict,"false"};
+    const char *yes="result true\n",*witness="result false\nwitness 1\n";
+    int okay=source_answer_fixture(family,strict,yes,NULL,&correct,0)==CK_ACCEPTED &&
+        source_answer_fixture(family,nonstrict,yes,NULL,NULL,0)==CK_ACCEPTED &&
+        source_answer_fixture(family,strict,yes,NULL,&correct,1)==CK_UNSUPPORTED &&
+        source_answer_fixture(family,strict,yes,NULL,&changed_source,0)==CK_REJECTED &&
+        source_answer_fixture(family,strict,yes,NULL,&changed_result,0)==CK_REJECTED &&
+        source_answer_fixture(family,equality,witness,NULL,NULL,0)==CK_ACCEPTED &&
+        source_answer_fixture(family,equality,yes,NULL,NULL,0)==CK_REJECTED &&
+        source_answer_fixture(family,equality,"result false\nwitness 2\n",NULL,NULL,0)==CK_REJECTED &&
+        source_answer_fixture(family,strict,witness,NULL,NULL,0)==CK_REJECTED &&
+        source_answer_fixture(family,invalid,yes,NULL,NULL,0)==CK_REJECTED;
+    for (size_t i=0;i<sizeof invalid_source/sizeof *invalid_source;i++)
+        okay &= source_answer_fixture(family,invalid_source[i],yes,NULL,NULL,0)==CK_REJECTED;
+    return !okay;
 }
 
 /* -----------------------------------------------------------------------------
@@ -231104,6 +231167,7 @@ static const Test tests[] = {
     {"checker/test_fourier_bilinear_certificates", CHECKER_ONLY, IN_CHECKER(test_fourier_bilinear_certificates)},
     {"checker/test_fourier_sum_certificates", CHECKER_ONLY, IN_CHECKER(test_fourier_sum_certificates)},
     {"checker/test_special_function_certificates", CHECKER_ONLY, IN_CHECKER(test_special_function_certificates)},
+    {"checker/test_gamma_moment_certificates", CHECKER_ONLY, IN_CHECKER(test_gamma_moment_certificates)},
     {"checker/test_metric_certificates", CHECKER_ONLY, IN_CHECKER(test_metric_certificates)},
     {"checker/test_weighted_mean_certificates", CHECKER_ONLY, IN_CHECKER(test_weighted_mean_certificates)},
     {"checker/test_limit_squeeze_certificates", CHECKER_ONLY, IN_CHECKER(test_limit_squeeze_certificates)},
@@ -231533,6 +231597,7 @@ static const Test tests[] = {
     {"mathematical_statistics/test_improper_parameter_integrals", WITH_ENGINE, IN_ENGINE(test_improper_parameter_integrals)},
     {"mathematical_statistics/test_register_wrong_steps", WITH_ENGINE, IN_ENGINE(test_register_wrong_steps)},
     {"mathematical_statistics/test_special_function_identities", WITH_ENGINE, IN_ENGINE(test_special_function_identities)},
+    {"mathematical_statistics/test_gamma_moment_covariance", WITH_ENGINE, IN_ENGINE(test_gamma_moment_covariance)},
     {"mathematical_statistics/test_special_integrals", WITH_ENGINE, IN_ENGINE(test_special_integrals)},
     {"mathematical_statistics/test_classical_series", WITH_ENGINE, IN_ENGINE(test_classical_series)},
     {"multivariable_calculus/test_multivariable_calculus", WITH_ENGINE, IN_ENGINE(test_multivariable_calculus)},

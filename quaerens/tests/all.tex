@@ -25568,6 +25568,25 @@ accepted by \texttt{checker.c} (chapter 87).
 \end{enumerate}
 
 
+% FILE: gamma_moment_covariance
+\subsection{Gamma moment ratios and equality in the covariance bound}
+Item one formalizes the strict variance comparison in Chapter 3,
+Exercise 23 of Shao's \emph{Mathematical Statistics: Exercises and Solutions}
+after division by the positive scale factor. The other cases vary the
+shape, the affine exponent, the direction and endpoint of the hypothesis,
+the equality exceptions and the second moment domain.
+\begin{enumerate}
+\item $\displaystyle \forall r\in\mathbb{R}\ (r>1\implies \frac{\Gamma(2r+1)}{\Gamma(r+1)^2}-1>r^2)$
+\item $\displaystyle \forall t\in\mathbb{R}\ (t>-1\implies \frac{\Gamma(2+2t)}{\Gamma(2+t)^2}\ge 1+t^2/2)$
+\item $\displaystyle \forall t\in\mathbb{R}\ (t>0\implies \frac{\Gamma(2+2t)}{\Gamma(2+t)^2}>1+t^2/2)$
+\item $\displaystyle \forall t\in\mathbb{R}\ (t<2\implies 1+\frac{(2-t/2)^2}{3/2}<\frac{\Gamma(3/2)\Gamma(11/2-t)}{\Gamma(7/2-t/2)^2})$
+\item $\displaystyle \forall x\in\mathbb{R}\ (x\ge1\implies \frac{\Gamma(1+2x)}{\Gamma(1+x)^2}-1>x^2)$
+\item $\displaystyle \forall x\in\mathbb{R}\ (x\ge-1/2\implies \frac{\Gamma(1+2x)}{\Gamma(1+x)^2}-1\ge x^2)$
+\item $\displaystyle \forall t\in\mathbb{R}\ (t\ge0\implies \frac{\Gamma(2+2t)}{\Gamma(2+t)^2}\ge t^2/2+1)$
+\item $\displaystyle \forall r\in\mathbb{R}\ (r<1/2\implies \frac{\Gamma(1+2r)}{\Gamma(1+r)^2}-1>r^2)$
+\item $\displaystyle \forall x\in\mathbb{R}\ (x>1\implies \frac{\Gamma(3/2+2x)}{\Gamma(3/2+x)^2}-1>x^2/(3/2))$
+\end{enumerate}
+
 % FILE: false_special_function_identities
 \subsection{Wrong identities of the special functions}
 Wrong companions of the block special\_function\_identities: a shift by

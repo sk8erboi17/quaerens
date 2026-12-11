@@ -223,6 +223,8 @@
  * la retta o gli interi, inclusi i singoli punti di discontinuità. Per
  * estremi paralleli e parametro intero controlla tutte le classi del
  * denominatore ridotto; un esito negativo richiede un parametro verificato.
+ * gamma-moment (87f) verifica il limite inferiore di Cauchy–Schwarz
+ * per il rapporto dei momenti Gamma, con ipotesi e strettenza originali.
  * integral-power-test (30z-101) verifica per ogni parametro reale la
  * condizione di integrabilità a entrambi gli estremi della sorgente.
  * power-integral (30z-102) verifica la convergenza sulle semirette
@@ -1304,6 +1306,7 @@
  *  254. Aritmetica semantica: definizioni totali e legame dei figli,
  *       stime delle catene xor, somme finite nella base di Newton e
  *       appartenenza dei testimoni polinomiali agli interi
+ *   87f. Rapporto dei momenti Gamma, dopo il lettore delle serie
  *  255. Gcd simbolici: sottrazioni con moltiplicatori polinomiali interi.
  *  256. Soluzioni per casi: min, max, abs e confronti di floor.
  *  257. Parti intere di costanti: intervalli certificati.
@@ -103895,6 +103898,7 @@ typedef struct {
     int tuple;        /* Una virgola può separare le coordinate del punto. */
     int rounding;    /* Parentesi della parte intera e chiusura dell’insieme in 254b. */
     int modular;     /* Resto euclideo nei confronti razionali chiusi. */
+    int gamma;       /* Argomenti espliciti della Gamma negli enunciati sui momenti. */
     int differential; /* Il differenziale termina l'integranda prima della relazione. */
     int disjunction; /* Nel confronto parametrico \lor termina un operando. */
     int bars;         /* Barre assolute aperte, per distinguere la chiusura. */
@@ -103967,6 +103971,7 @@ static const CkNode *ck_sc_function(CkScReader *r,CkKind kind,int logarithm) {
         argument=ck_sc_sum_source(r);
         if (!argument || !ck_la_take(s,")")) return NULL;
     } else {
+        if (kind==CK_GAMMA) return NULL;
         ck_la_space(s);
         int coefficient=isdigit((unsigned char)*s->at);
         argument=ck_sc_factor_source(r);
@@ -104054,6 +104059,7 @@ static const CkNode *ck_sc_atom(CkScReader *r,int one) {
         const CkNode *inside=ck_sc_argument(r);
         return inside?ck_pair(CK_RADICAL,order,inside):NULL;
     }
+    if (r->gamma && ck_la_take(s,"\\Gamma")) return ck_sc_function(r,CK_GAMMA,0);
     static const struct {const char *name; CkKind kind;} functions[]={
         {"\\ln",CK_LN},{"\\log",CK_LN},{"\\sin",CK_SIN},{"\\cos",CK_COS},
         {"\\tan",CK_TAN},{"\\cot",CK_COT},{"\\arctan",CK_ATAN},{"\\arcsin",CK_ARCSIN},{"\\arccos",CK_ARCCOS}
@@ -110643,6 +110649,160 @@ static CkAnswer ck_power_series_domain(const char **text,const char **why,long l
     return result;
 }
 
+/* 87f. RAPPORTO DEI MOMENTI GAMMA
+ *
+ * Con s>0 e s+2r>0, X di densità x^{s-1} exp(-x)/Gamma(s) su x>0
+ * ha E(X^r)=Gamma(s+r)/Gamma(s) e Var(X)=s. La ricorrenza di
+ * Gamma dà Cov(X,X^r)=r E(X^r). Cauchy–Schwarz sui due termini
+ * centrati prova E(X^{2r})/E(X^r)^2 >= 1+r^2/s. La densità è
+ * positiva su tutta la semiretta: l'uguaglianza richiede che
+ * x^r sia affine su x>0, ossia r=0 o r=1, come mostra la sua
+ * derivata seconda. Tutti gli argomenti di Gamma nella tesi sono
+ * positivi; in particolare il denominatore è strettamente positivo.
+ *
+ * Il certificato non fornisce né i momenti né l'ipotesi: entrambi
+ * sono ricostruiti dalla sorgente. Per refutare una disuguaglianza
+ * stretta basta un parametro ammesso che dia l'uguaglianza.
+ */
+
+/* La funzione razionale affine a*x+b rappresenta l'argomento o la
+ * differenza orientata dell'ipotesi, con coefficienti esatti. */
+typedef struct { CkNum a,b; } CkGammaAffine;
+
+/* Legge i coefficienti senza ammettere pi greco o divisori variabili. */
+static int ck_gm_affine(const CkNode *node,int name,CkGammaAffine *line) {
+    CkNum pi;
+    return node && ck_tp_affine(node,name,&line->a,&line->b,&pi) && ck_num_is_zero(pi);
+}
+
+/* Una costante deve avere la stessa lettura affine e totale degli argomenti. */
+static int ck_gm_constant(const CkNode *node,int name,CkNum *value) {
+    CkGammaAffine line;
+    if (!ck_gm_affine(node,name,&line) || !ck_num_is_zero(line.a)) return 0;
+    *value=line.b;
+    return 1;
+}
+
+/* Verifica che il lato inferiore sia r^2/s, eventualmente preceduto o
+ * seguito da 1. La base del quadrato è riletta come funzione affine. */
+static int ck_gm_bound(const CkNode *node,int add_one,int name,CkNum shape,CkGammaAffine power) {
+    CkNum value,one=ck_num_int(1);
+    if (add_one) {
+        if (node->kind!=CK_ADD) return 0;
+        if (ck_gm_constant(node->a,name,&value) && ck_num_same(value,one)) node=node->b;
+        else if (ck_gm_constant(node->b,name,&value) && ck_num_same(value,one)) node=node->a;
+        else return 0;
+    }
+    if (node->kind==CK_DIV) {
+        if (!ck_gm_constant(node->b,name,&value) || !ck_num_same(value,shape)) return 0;
+        node=node->a;
+    } else if (!ck_num_same(shape,one)) return 0;
+    CkGammaAffine base;
+    return node->kind==CK_POW && ck_gm_constant(node->b,name,&value) && ck_num_same(value,ck_num_int(2)) &&
+        ck_gm_affine(node->a,name,&base) && ck_num_same(base.a,power.a) && ck_num_same(base.b,power.b);
+}
+
+/* Deduce s e r dalla corrispondenza fra i tre argomenti. La Gamma
+ * costante si può omettere solo nei due casi esatti Gamma(1)=Gamma(2)=1. */
+static int ck_gm_ratio(const CkNode *high,const CkNode *low,int name,CkNum *shape,CkGammaAffine *power) {
+    CkNum value;
+    int add_one=high->kind!=CK_SUB;
+    if (!add_one) {
+        if (!ck_gm_constant(high->b,name,&value) || !ck_num_same(value,ck_num_int(1))) return 0;
+        high=high->a;
+    }
+    if (high->kind!=CK_DIV || high->b->kind!=CK_POW || high->b->a->kind!=CK_GAMMA ||
+        !ck_gm_constant(high->b->b,name,&value) || !ck_num_same(value,ck_num_int(2))) return 0;
+    const CkNode *num=high->a;
+    CkGammaAffine first,second,coefficient;
+    int explicit_shape=num->kind==CK_MUL;
+    if (explicit_shape) {
+        if (num->a->kind!=CK_GAMMA || num->b->kind!=CK_GAMMA ||
+            !ck_gm_affine(num->a->a,name,&coefficient)) return 0;
+        if (!ck_num_is_zero(coefficient.a)) {
+            if (!ck_gm_affine(num->b->a,name,&coefficient) || !ck_num_is_zero(coefficient.a)) return 0;
+            num=num->a;
+        } else num=num->b;
+    }
+    CkNum two=ck_num_int(2);
+    if (num->kind!=CK_GAMMA || !ck_gm_affine(num->a,name,&second) ||
+        !ck_gm_affine(high->b->a->a,name,&first) || ck_num_is_zero(first.a) ||
+        !ck_num_same(second.a,ck_num_mul(two,first.a))) return 0;
+    *shape=ck_num_add(ck_num_mul(two,first.b),ck_num_neg(second.b));
+    if (ck_num_sign(*shape)<=0 || (explicit_shape?!ck_num_same(*shape,coefficient.b):
+        !ck_num_same(*shape,ck_num_int(1)) && !ck_num_same(*shape,two))) return 0;
+    *power=(CkGammaAffine){first.a,ck_num_add(first.b,ck_num_neg(*shape))};
+    return ck_gm_bound(low,add_one,name,*shape,*power);
+}
+
+/* Legge due operandi limitati e li orienta nel verso crescente. */
+static int ck_gm_comparison(CkScReader *r,const CkNode **low,const CkNode **high,int *strict) {
+    const CkNode *left=ck_sc_sum_source(r);
+    int relation=ck_rf_relation(&r->input);
+    const CkNode *right=ck_sc_sum_source(r);
+    if (!left || !right || relation<3 || relation>6 ||
+        !ck_sc_tree_room(r->input.work,left,0) || !ck_sc_tree_room(r->input.work,right,0)) return 0;
+    int reversed=relation==4 || relation==6;
+    *low=reversed?right:left;
+    *high=reversed?left:right;
+    *strict=relation>=5;
+    return 1;
+}
+
+/* Verifica la semiretta di esponenti per una prova, oppure l'ipotesi e
+ * l'uguaglianza nel singolo valore scritto per una confutazione. */
+static CkAnswer ck_gamma_moment(const char **text,const char **why,long long budget,const CkExpected *expected) {
+    ck_begin(*text,budget);
+    CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    char *source=NULL;
+    int name=0,open=0,strict=0,truth=0,verified=0;
+    const CkNode *low,*high;
+    CkNum shape,one=ck_num_int(1),two=ck_num_int(2);
+    CkGammaAffine a,b,guard,power;
+    if (!ck_word("certificate") || !ck_word("gamma-moment") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&work))) goto done;
+    CkScReader r={.input={.at=source,.work=&work},.gamma=1};
+    CkLaSource *s=&r.input;
+    if (!ck_la_take(s,"\\forall") || !ck_zf_letter(s,&name) || name=='e' ||
+        !ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbb") || !ck_la_take(s,"{") ||
+        !ck_la_take(s,"R") || !ck_la_take(s,"}") || !ck_la_take(s,"(")) goto done;
+    r.index=(char)name;
+    if (!ck_gm_comparison(&r,&low,&high,&open) || !ck_gm_affine(low,name,&a) ||
+        !ck_gm_affine(high,name,&b) || !ck_la_take(s,"\\implies") ||
+        !ck_gm_comparison(&r,&low,&high,&strict) || !ck_gm_ratio(high,low,name,&shape,&power) ||
+        !ck_la_take(s,")")) goto done;
+    ck_la_space(s);
+    if (*s->at || !ck_word("result")) goto done;
+    truth=ck_word("true");
+    if ((!truth && !ck_word("false")) || !ck_tr_line()) goto done;
+    guard=(CkGammaAffine){ck_num_add(b.a,ck_num_neg(a.a)),ck_num_add(b.b,ck_num_neg(a.b))};
+    if (truth) {
+        if (ck_num_is_zero(guard.a) || ck_num_sign(guard.a)!=ck_num_sign(power.a)) goto done;
+        CkNum endpoint=ck_num_neg(ck_num_mul(guard.b,ck_num_inv(guard.a)));
+        CkNum limit=ck_num_add(ck_num_mul(power.a,endpoint),power.b);
+        int moment=ck_num_sign(ck_num_add(shape,ck_num_mul(two,limit)));
+        int above_one=ck_num_cmp(limit,one);
+        if (moment<0 || (!moment && !open) || (strict && (above_one<0 || (!above_one && !open)))) goto done;
+    } else {
+        if (!strict || !ck_word("witness")) goto done;
+        CkNum x=ck_read_rational();
+        if (!ck_tr_line()) goto done;
+        int premise=ck_num_sign(ck_num_add(ck_num_mul(guard.a,x),guard.b));
+        CkNum value=ck_num_add(ck_num_mul(power.a,x),power.b);
+        if (premise<0 || (!premise && open) || (!ck_num_is_zero(value) && !ck_num_same(value,one))) goto done;
+    }
+    verified=ck_status==CK_ACCEPTED && ck_word("end") && ck_tr_line();
+    if (verified) ck_expect_theorem(expected,source,truth?"true":"false");
+done:
+    if (!verified && ck_status==CK_ACCEPTED) ck_reject("the Gamma-moment form, domain or equality case did not check");
+    free(source);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer result=ck_status;
+    ck_finish();
+    return result;
+}
+
 /* 36f-2. Due semirette a+t v, t>0, sono cammini nel dominio che si
  * avvicinano allo stesso punto. Se i limiti sono distinti e almeno uno
  * è finito, il limite comune non esiste nemmeno in senso infinito.
@@ -112218,6 +112378,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start,"certificate floor-cells",23) && isspace((unsigned char)start[23])) return ck_floor_cells(text,why,steps,expected);
     if (!strncmp(start,"certificate geometry-incidence-angles",37) && isspace((unsigned char)start[37]))
         return ck_geometry_incidence_angles(text,why,steps,expected);
+    if (!strncmp(start,"certificate gamma-moment",24) && isspace((unsigned char)start[24])) return ck_gamma_moment(text,why,steps,expected);
     if (!strncmp(start,"certificate integral-power-test",31) && isspace((unsigned char)start[31])) return ck_integral_power_test(text,why,steps,expected);
     if (!strncmp(start,"certificate power-integral",26) && isspace((unsigned char)start[26])) return ck_power_integral(text,why,steps,expected);
     if (!strncmp(start,"certificate parameter-power-log-limit",sizeof "certificate parameter-power-log-limit"-1) &&

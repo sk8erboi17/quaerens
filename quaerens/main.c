@@ -1079,7 +1079,8 @@
  *  128. Funzioni speciali: la Gamma di Eulero e la ripartizione normale
  *       (128a-b la Gamma, 128c la \Phi, 128d fattoriali e binomiali con le
  *       lettere, 128e il certificato delle identità reali, 128f l'integrale
- *       della Gamma, 128g l'integrale della Beta, 128h le serie classiche);
+ *       della Gamma, 128g l'integrale della Beta, 128h le serie classiche,
+ *       128i il rapporto dei momenti Gamma);
  *       gli intervalli della \Phi e della \Gamma sono in 24b
  *  191. Integrali definiti con un valore noto: i teoremi (191a Frullani
  *       e Laplace, 191b gli integrali gaussiani, 191c le serie integrate
@@ -222843,6 +222844,96 @@ static int classical_series(const char *formula, Verdict *verdict) {
     return 1;
 }
 
+/* 128i. RAPPORTO DEI MOMENTI GAMMA
+ *
+ * Su una Gamma di forma s e tasso unitario l'integrazione dei momenti
+ * e la ricorrenza danno E(X^r)=Gamma(s+r)/Gamma(s) e
+ * Cov(X,X^r)=r E(X^r). Cauchy–Schwarz con Var(X)=s dà il limite
+ * inferiore 1+r^2/s per E(X^{2r})/E(X^r)^2. Per l'uguaglianza
+ * X^r deve essere affine su tutto x>0: r=0 oppure r=1.
+ * La ricerca ricava r dagli argomenti, quindi trova un valore di
+ * uguaglianza ammesso o propone la prova. Il checker ricostruisce
+ * anche i fattori, il verso e il dominio della disuguaglianza.
+ */
+
+/* Estrae l'argomento affine di una Gamma già letta dal motore. */
+static int gamma_moment_argument(LaWork *work,const Node *term,int variable,AaAffine *arg) {
+    return term && term->kind==N_CALL && term->op==FN_GAMMA &&
+        aa_affine(work,term->a,variable,frac_int(0),0,NULL,NULL,NULL,arg);
+}
+
+/* Un singolo confronto affine orientato è una premessa ammessa
+ * per un controesempio quando la sua differenza ha il segno richiesto. */
+static int gamma_moment_premise(LaWork *work,const Formula *guard,int variable,Frac x) {
+    AaAffine a,b;
+    if ((guard->kind!=F_LESS && guard->kind!=F_LESS_EQ) ||
+        !aa_affine(work,guard->left,variable,x,0,NULL,NULL,NULL,&a) ||
+        !aa_affine(work,guard->right,variable,x,0,NULL,NULL,NULL,&b)) return 0;
+    Frac low=frac_add(frac_mul(a.slope,x),a.offset);
+    Frac high=frac_add(frac_mul(b.slope,x),b.offset);
+    int comparison=frac_cmp(low,high);
+    return !failure && (comparison<0 || (!comparison && guard->kind==F_LESS_EQ));
+}
+
+/* Propone la copertura di una semiretta oppure l'uguaglianza in un
+ * suo punto razionale. Nessun verdetto precede il controllo originario. */
+static int prove_gamma_moment(const char *source,Verdict *answer) {
+    const Formula *f=closed_statement(source,NULL);
+    if (!f || f->kind!=F_FORALL || !f->numbers.reals || f->interval || f->pair || f->complex ||
+        f->variable=='e' || !f->a || f->a->kind!=F_IMPLIES) return 0;
+    const Formula *thesis=f->a->b;
+    if (thesis->kind!=F_LESS && thesis->kind!=F_LESS_EQ) return 0;
+    const Node *high=thesis->right;
+    if (high->kind==N_SUB) high=high->a;
+    if (high->kind!=N_DIV || high->b->kind!=N_POW) return 0;
+    const Node *num=high->a;
+    LaWork work=la_work();
+    AaAffine first,second;
+    int variable=f->variable,truth=1;
+    if (!gamma_moment_argument(&work,high->b->a,variable,&first) || frac_is_zero(first.slope)) return 0;
+    if (num->kind==N_MUL) {
+        if (!gamma_moment_argument(&work,num->a,variable,&second)) return 0;
+        num=frac_is_zero(second.slope)?num->b:num->a;
+    }
+    if (!gamma_moment_argument(&work,num,variable,&second)) return 0;
+    Frac offset=frac_add(second.offset,frac_neg(first.offset)),witness=frac_int(0);
+    if (thesis->kind==F_LESS) {
+        for (int equal_at=1;equal_at>=0;equal_at--) {
+            witness=frac_div(frac_add(frac_int(equal_at),frac_neg(offset)),first.slope);
+            if (gamma_moment_premise(&work,f->a->a,variable,witness)) {truth=0;break;}
+        }
+    }
+    if (!qa_work(work.operations) || failure) return 0;
+    const char *result=truth?"true":"false";
+    certificate_length=certificate_broken=0;
+    cert_add("certificate gamma-moment\nversion 1\nsource %zu ",strlen(source));
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",(unsigned)*p);
+    cert_add("\nresult %s\n",result);
+    if (!truth) {cert_add("witness ");cert_frac(witness);cert_add("\n");}
+    cert_add("end\n");
+    const char *cert=certificate_text,*why=NULL;
+    CkExpected request={source,result};
+    if (certificate_broken || failure || ck_check_request(&cert,&why,checker_steps(),&request)!=CK_ACCEPTED) return 0;
+    static char detail[FRAC_LATEX_BYTES+32];
+    proof_reset();
+    if (!truth) {
+        char number[FRAC_LATEX_BYTES]="";
+        frac_latex(witness,number,sizeof number);
+        snprintf(detail,sizeof detail,"%c = %s",variable,number);
+        proof_add("At $%s$ the hypothesis holds and the exponent of the Gamma moment makes the proposed strict bound an equality.",detail);
+    } else {
+        proof_add("For $X$ with the unit-rate Gamma distribution of shape $s$, the moment is "
+            "$E(X^r)=\\Gamma(s+r)/\\Gamma(s)$ on the checked domain. The recurrence for Gamma gives "
+            "$\\operatorname{Cov}(X,X^r)=r E(X^r)$ and $\\operatorname{Var}(X)=s$. "
+            "Cauchy--Schwarz therefore gives the stated lower bound. "
+            "Equality requires $X^r$ to be affine in $X$, which happens only for $r=0$ or $r=1$.");
+        if (thesis->kind==F_LESS) proof_add(" The original hypothesis excludes both exponents.");
+    }
+    *answer=(Verdict){.outcome=truth?PROVED:REFUTED,.method="by the Gamma moment covariance bound",
+                      .detail=truth?NULL:detail,.proof=proof_text,.certificate=certificate_text};
+    return 1;
+}
+
 /* =============================================================================
  * 191. INTEGRALI DEFINITI CON UN VALORE NOTO: I TEOREMI
  * ============================================================================
@@ -249420,6 +249511,13 @@ static Verdict prove_core_body(const Item *item) {
         Verdict series;
         if (classical_series(formula, &series) && series.outcome == PROVED)
             return nfd_route("classical series (chapter 128)", "a power, exponential or logarithmic series with its sum, as in section 5.43", series);
+        syntax_error = failure = NULL;
+    }
+
+    if (!stack_guard && strstr(formula,"\\Gamma") && strstr(formula,"\\implies")) {
+        Verdict gamma_bound;
+        if (prove_gamma_moment(formula,&gamma_bound))
+            return nfd_route("Gamma moments (chapter 128)", "a Gamma moment ratio comparison under an affine real hypothesis",gamma_bound);
         syntax_error = failure = NULL;
     }
 
