@@ -229707,8 +229707,32 @@ static int qa_test_search_budget(void) {
     int found=primitive_text(polynomial,'x',9,answer,sizeof answer);
     qa_budget_leave();
     if (!found || !answer[0]) { failed++;puts("FAIL primitive horizon can grow past four"); }
+
+    /* I tentativi ricorsivi del capitolo 18 si arrestavano soltanto alla
+     * propria soglia storica. I due casi impegnano rispettivamente la
+     * ricerca per regioni e la ricerca di combinazioni fra polinomi. */
+    qa_search_limit=35000;
+    char *data=read_domain_file("quantified_search_budget");
+    const char *position=data,*start,*end;
+    size_t probes=0;
+    while (data && next_item(&position,&start,&end)) {
+        int okay=1;
+        unsigned long long first_work=0;
+        for (int attempt=0;attempt<2;attempt++) {
+            Verdict verdict=prove_item(start,end);
+            unsigned long long used=qa_last_used;
+            okay&=verdict.outcome==NOT_PROVED && !verdict.certificate && qa_last_stopped &&
+                used<2*qa_search_limit && (!attempt || first_work==used);
+            first_work=used;
+        }
+        probes++;
+        if (!okay) { failed++; printf("FAIL quantified search budget case %zu\n",probes); }
+    }
+    free(data);
+    if (probes!=2) { failed++; puts("FAIL quantified search budget fixtures missing"); }
+
     qa_search_limit=saved;cp_configuration=config;
-    printf("Shared search budget regression: 5 checks, %d failed.\n",failed);
+    printf("Shared search budget regression: 5 basic checks and %zu quantified checks, %d failed.\n",probes,failed);
     return failed;
 }
 /* --- Fine integrazione: qa_calculus_tests.h --- */

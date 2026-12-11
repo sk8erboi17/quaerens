@@ -55212,7 +55212,7 @@ static int prove_combination(Literal *literal, int count) {
     Poly hypothesis[MAX_LITERALS], multiplier[MAX_LITERALS];
     const Literal *assumed[MAX_LITERALS], *thesis = NULL;
     int hypotheses = 0, theses = 0;
-    if (!clause_polynomials(literal, count)) return 0;
+    if (!qa_work(1) || !clause_polynomials(literal, count)) return 0;
     for (int i = 0; i < count; i++) {
         if (poly_is_constant(literal[i].value)) continue;
         if (literal[i].equation) { thesis = &literal[i]; theses++; continue; }
@@ -55236,6 +55236,7 @@ static int prove_combination(Literal *literal, int count) {
         if (poly_degree(hypothesis[i]) > top) top = poly_degree(hypothesis[i]);
     int factor = -1, found = combination(target, hypothesis, hypotheses, multiplier, top, NULL);
     for (int v = 0; v < universal_count && !found && thesis && !failure && search_left > 0; v++) {
+        if (!qa_work(1)) return 0;
         if (numbers_contain(universal[v].numbers, frac_int(0))) continue;
         target = poly_mul(thesis->value, rat_atom(atom_var(universal[v].name)).num);
         found = combination(target, hypothesis, hypotheses, multiplier, poly_degree(target), NULL);
@@ -55319,7 +55320,7 @@ static void split_at_zero(Rat gap);
  * Una disgiunzione di soli "equal" non identici non può valere per ogni
  * valore: il prodotto dei polinomi non è nullo, e gli insiemi sono infiniti. */
 static int prove_clause(Literal *literal, int count) {
-    if (!clause_polynomials(literal, count)) return 0;
+    if (!qa_work(1) || !clause_polynomials(literal, count)) return 0;
 
     /* 18g. Un confronto che vale sempre. Se i due membri sono numeri si
      * riportano, così il lettore può rifare il conto. */
@@ -55458,11 +55459,12 @@ static int prove_clause(Literal *literal, int count) {
  * riesce; se ritorna 0 il testo scritto va cancellato da chi chiama. */
 static int prove_by_substitution(Literal *literal, int count, int depth) {
     Mark mark = mark_here();
-    if (depth <= 0 || count < 2 || failure || !clause_polynomials(literal, count)) return 0;
+    if (depth <= 0 || count < 2 || failure || !qa_work(1) || !clause_polynomials(literal, count)) return 0;
     rollback(mark);
     for (int i = 0; i < count; i++) {
         if (literal[i].equation || literal[i].computed) continue;
         for (int v = 0; v < universal_count && !failure && search_left > 0; v++) {
+            if (!qa_work(1)) { rollback(mark); return 0; }
             int name = universal[v].name;
             Poly part[2], shown_num, shown_den;
             if (env_lookup(name) || poly_split(literal[i].value, atom_var(name), part, 1) != 1 || !poly_is_constant(part[1])) continue;
@@ -56506,6 +56508,9 @@ typedef int (*RegionGoal)(void *data);
  * riesce; se ritorna 0 non lascia testo, e una richiesta su una variabile
  * più esterna resta in attesa per chi l'ha introdotta. */
 static int in_regions(RegionGoal prove, void *data, const Formula *body, int from, int depth) {
+    /* Riserva una visita prima di modificare la richiesta di distinzione.
+     * La chiamata esterna ripristina ipotesi e prova anche quando ci si ferma. */
+    if (!qa_work(1)) return 0;
     Mark mark = mark_here();
     Split older = split_wanted;
     int had = split_pending;
@@ -58347,6 +58352,9 @@ static int cases_declared(void) {
  * un errore dell'enunciato: lo si dimentica, e la richiesta di distinguere
  * (18v-2) resta a chi la raccoglie. */
 static int establish(Formula *f, int negated) {
+    /* Ogni visita può avviare un nuovo ramo ricorsivo anche quando il
+     * contatore storico delle sostituzioni non è ancora esaurito. */
+    if (!qa_work(1)) return 0;
     Mark mark = mark_here();
     int choices = case_choice_count;
     int holds = (!cases_declared() || formula_quantifies(f) || cases_decided(f)) && establish_rules(f, negated);

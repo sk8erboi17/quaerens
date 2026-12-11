@@ -8687,6 +8687,14 @@ The original bounds include both kinds of strict endpoints, equalities, redundan
 \item $\displaystyle \forall s\in\mathbb{Z}\ \exists k\in\mathbb{Z}\ (k\ge\frac{3s}{2^{521}}\land k>\frac{3s-2}{2^{521}}\land k<\frac{3s}{2^{521}}+1\land k\le\frac{3s}{2^{521}}+2)$
 \end{enumerate}
 
+% FILE: quantified_search_budget
+\subsection{Shared work limits in quantified polynomial search}
+Two quantified identities exercise recursive region splitting and polynomial combinations. With a fixed low allowance, each request stays undecided after a small cooperative overrun, with no certificate. Repeating each request must consume the same number of units.
+\begin{enumerate}
+\item $\displaystyle \forall a\in\mathbb{Q}\setminus\{0\}\ \forall b\in\mathbb{Q}\ \exists c\in\mathbb{Q}\setminus\{0\}\ \exists d\in\mathbb{Q}\ \forall x\in\mathbb{Q}\ (a(cx+d)+b=x\land c(ax+b)+d=x)$
+\item $\displaystyle \forall a,b,c,d,p,q\in\mathbb{Z}\ ((a+b\sqrt{2})(c+d\sqrt{2})=p+q\sqrt{2}\implies(a-b\sqrt{2})(c-d\sqrt{2})=p-q\sqrt{2})$
+\end{enumerate}
+
 % FILE: arithmetic_semantic_true
 \subsection{Shared semantic arithmetic identities}
 Definitions of floor, ceiling, fractional part, sign and rounding compose with exact integer witnesses, xor bounds and polynomial finite sums. Every positive result must have an independently accepted certificate.
