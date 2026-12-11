@@ -33635,7 +33635,8 @@ static const SystemSpecialCase system_special_cases[] = {
      * danno tutte e sole le soluzioni reali, certificate indipendentemente. */
     {"a product of two unknowns", XY "x y = 1 \\land x - y = 3\\}", SOLVED,
      "\\{((\\frac{3}{2})+(-\\frac{1}{2})\\cdot\\sqrt{13},(-\\frac{3}{2})+(-\\frac{1}{2})\\cdot\\sqrt{13}),((\\frac{3}{2})+(\\frac{1}{2})\\cdot\\sqrt{13},(-\\frac{3}{2})+(\\frac{1}{2})\\cdot\\sqrt{13})\\}"},
-    {"the square of an unknown", XY "x^{2} + y = 1\\}", UNSUPPORTED, "first degree"},
+    {"the square of an unknown routes to a complete polynomial graph", XY "x^{2} + y = 1\\}", SOLVED,
+     "\\{(x,\\frac{((1)+(0)x^{1}+(-1)x^{2})}{((1))})\\mid x\\in\\mathbb{R}\\}"},
     {"an unknown in a denominator", XY "\\frac{1}{x} + y = 1\\}", UNSUPPORTED, "first degree"},
     {"the square root of an unknown", XY "\\sqrt{x} + y = 1\\}", UNSUPPORTED, "first degree"},
     {"a function of an unknown", XY "\\sin x + y = 1\\}", UNSUPPORTED, "first degree"},
@@ -33957,6 +33958,11 @@ static int test_linear_systems(void) {
     passed = system_check_negations("tests/linear_algebra/book_systems.tex") && passed;
     passed = system_check_requests("tests/linear_algebra/system_requests.tex") && passed;
     passed = system_check_special_cases() && passed;
+    /* Il lettore lineare conserva il vincolo sul grado. L'ingresso pubblico
+     * invia la stessa richiesta al metodo dei grafici polinomiali. */
+    const Verdict nonlinear=prove_linear(XY "x^{2} + y = 1\\}");
+    passed = check_result(nonlinear.outcome==UNSUPPORTED && nonlinear.reason && strstr(nonlinear.reason,"first degree"),
+                          "the linear reader requires first degree for every unknown") && passed;
     passed = system_check_too_long() && passed;
     passed = check_other_domains() && passed;
 
