@@ -105240,6 +105240,7 @@ typedef struct {
     int tuple;        /* Una virgola può separare le coordinate del punto. */
     int rounding;    /* Parentesi della parte intera e chiusura dell’insieme in 254b. */
     int modular;     /* Resto euclideo nei confronti razionali chiusi. */
+    int divisibility; /* Delimitatori della guardia nella proiezione intera. */
     int gamma;       /* Argomenti espliciti della Gamma negli enunciati sui momenti. */
     int differential; /* Il differenziale termina l'integranda prima della relazione. */
     int disjunction; /* Nel confronto parametrico \lor termina un operando. */
@@ -105461,6 +105462,8 @@ static const CkNode *ck_sc_product_source(CkScReader *r) {
         ck_la_space(s);
         if (implicit && r->rounding && (ck_la_command_at(s->at,"\\rfloor") || ck_la_command_at(s->at,"\\rceil") ||
             ck_la_command_at(s->at,"\\right") || !strncmp(s->at,"\\}",2))) break;
+        if (implicit && r->divisibility && (ck_la_command_at(s->at,"\\equiv") || ck_la_command_at(s->at,"\\pmod") ||
+            ck_la_command_at(s->at,"\\mid"))) break;
         if (implicit && r->differential && *s->at=='d') {
             const char *next=s->at+1;
             while (isspace((unsigned char)*next)) next++;
@@ -111187,6 +111190,7 @@ typedef struct CkFloorAtom {
     const CkFloorBound *low,*high;
 } CkFloorAtom;
 typedef struct { CkNum shift,linear,constant; } CkFloorLine;
+typedef struct { CkNum coefficient,constant,modulus; } CkFloorGuard;
 typedef struct {
     CkLaWork *work;
     CkNum period,lo,hi;
@@ -111364,19 +111368,61 @@ static int ck_floor_project_terms(CkFloorCells *q,CkScReader *r,const CkFloorBou
  * intero richiesto è al più ogni massimo consentito e le guardie senza
  * l'incognita sono vere. Con un solo lato l'intero esiste sempre per
  * quel lato. Il certificato non sceglie i limiti né ne omette qualcuno. */
-static int ck_floor_project_source(CkFloorCells *q,const char *source) {
+static int ck_floor_guard_term(CkFloorCells *q,CkScReader *r,CkFloorLine *line) {
+    const CkNode *term=ck_sc_sum_source(r);
+    return term && ck_sc_tree_room(q->work,term,0) && ck_floor_line(q,term,-1,line);
+}
+
+/* Rilegge le due grafie della congruenza. Soltanto coefficienti interi
+ * e un modulo positivo costante definiscono la guardia qui ammessa. */
+static int ck_floor_project_guard(CkFloorCells *q,CkScReader *r,CkFloorGuard *guard) {
+    CkLaSource *s=&r->input;
+    CkFloorLine left,right,modulus;
+    if (!ck_floor_guard_term(q,r,&left)) return 0;
+    if (ck_la_take(s,"\\equiv")) {
+        if (!ck_floor_guard_term(q,r,&right) || !ck_la_take(s,"\\pmod") || !ck_la_take(s,"{") ||
+            !ck_floor_guard_term(q,r,&modulus) || !ck_la_take(s,"}")) return 0;
+        left.linear=ck_num_add(left.linear,ck_num_neg(right.linear));
+        left.constant=ck_num_add(left.constant,ck_num_neg(right.constant));
+    } else {
+        modulus=left;
+        if (!ck_la_take(s,"\\mid") || !ck_floor_guard_term(q,r,&left)) return 0;
+    }
+    if (!ck_num_is_int(left.linear) || !ck_num_is_int(left.constant) || !ck_num_is_zero(modulus.linear) ||
+        !ck_num_is_int(modulus.constant) || ck_num_sign(modulus.constant)<=0) return 0;
+    *guard=(CkFloorGuard){left.linear,left.constant,modulus.constant};
+    return ck_status==CK_ACCEPTED;
+}
+
+static int ck_floor_project_source(CkFloorCells *q,const char *source,CkFloorGuard *guard) {
     CkScReader r={.input={.at=source,.work=q->work}};
     CkLaSource *s=&r.input;
     int variable,integers;
     if (!ck_la_take(s,"\\forall") || !ck_zf_letter(s,&q->variable) || !ck_floor_domain(s,&q->integers)) return 0;
     int grouped=ck_la_take(s,"(");
+    int consequent_grouped=0;
+    r.index=(char)q->variable;
+    if (guard) {
+        if (!grouped || !q->integers) return 0;
+        r.divisibility=1;
+        CkScReader start=r;
+        size_t used=ck_used;
+        if (!ck_floor_project_guard(q,&r,guard) || !ck_la_take(s,"\\implies")) {
+            if (ck_status!=CK_ACCEPTED) return 0;
+            r=start;
+            ck_used=used;
+            if (!ck_la_take(s,"(") || !ck_floor_project_guard(q,&r,guard) || !ck_la_take(s,")") || !ck_la_take(s,"\\implies")) return 0;
+        }
+        r.divisibility=0;
+        consequent_grouped=ck_la_take(s,"(");
+    }
     if (!ck_la_take(s,"\\exists") || !ck_zf_letter(s,&variable) || variable==q->variable ||
         !ck_floor_domain(s,&integers) || !integers || !ck_la_take(s,"(")) return 0;
-    r.index=(char)q->variable;
     r.parameter=(char)variable;
     q->universal=1;
     const CkFloorBound *bounds[2]={NULL,NULL};
-    if (!ck_floor_project_terms(q,&r,bounds,0) || !ck_la_take(s,")") || (grouped && !ck_la_take(s,")"))) return 0;
+    if (!ck_floor_project_terms(q,&r,bounds,0) || !ck_la_take(s,")") ||
+        (consequent_grouped && !ck_la_take(s,")")) || (grouped && !ck_la_take(s,")"))) return 0;
     ck_la_space(s);
     if (*s->at) return 0;
     for (const CkFloorBound *lo=bounds[1];lo;lo=lo->next)
@@ -111444,8 +111490,9 @@ static CkNum ck_floor_scaled_endpoint(const CkFloorBound *b,CkNum d) {
  * gli estremi scalati. L'intervallo intero rappresenta tutte le classi
  * se e solo se ha ampiezza almeno d-1. Le guardie affini si controllano
  * con x=k, cioè una sola cella t=0 e tutte le sue traslate intere. */
-static int ck_floor_residue_coverage(CkFloorCells *q) {
-    q->lo=q->hi=ck_num_int(0);
+static int ck_floor_residue_coverage(CkFloorCells *q,CkNum residue,CkNum step) {
+    q->lo=q->hi=residue;
+    q->period=step;
     for (const CkFloorAtom *a=q->atoms;a;a=a->next) {
         if (!ck_la_spend(q->work,1)) return 0;
         if (!a->high) {
@@ -111454,16 +111501,45 @@ static int ck_floor_residue_coverage(CkFloorCells *q) {
             continue;
         }
         if (!ck_num_same(a->low->slope,a->high->slope)) return 0;
+        CkNum slope=ck_num_mul(a->low->slope,step);
         CkInt numerator,denominator,one;
-        ck_num_read_parts(a->low->slope,&numerator,&denominator,1);
+        ck_num_read_parts(slope,&numerator,&denominator,1);
         ck_int_set(&one,1);
         CkNum d=ck_num_from(&denominator,&one);
-        CkNum first=ck_floor_scaled_endpoint(a->low,d);
-        CkNum last=ck_floor_scaled_endpoint(a->high,d);
+        CkNum translation=ck_num_mul(a->low->slope,residue);
+        CkFloorBound lower=*a->low,upper=*a->high;
+        lower.offset=ck_num_add(lower.offset,translation);
+        upper.offset=ck_num_add(upper.offset,translation);
+        CkNum first=ck_floor_scaled_endpoint(&lower,d);
+        CkNum last=ck_floor_scaled_endpoint(&upper,d);
         CkNum width=ck_num_add(last,ck_num_neg(first));
         if (ck_status!=CK_ACCEPTED || ck_num_cmp(width,ck_num_add(d,ck_num_int(-1)))<0) return 0;
     }
     return ck_status==CK_ACCEPTED;
+}
+
+static int ck_floor_guard_at(const CkFloorGuard *guard,CkNum value) {
+    CkNum expression=ck_num_add(ck_num_mul(guard->coefficient,value),guard->constant);
+    return ck_num_is_int(ck_num_mul(expression,ck_num_inv(guard->modulus)));
+}
+
+/* Se gcd(a,m) non divide b la guardia è impossibile. Altrimenti, dato
+ * un rappresentante r che soddisfa la guardia, m | a*(x-r) equivale a
+ * m/gcd(a,m) | x-r. Si controllano perciò l'intera classe e il suo passo,
+ * senza dipendere dalla scelta di Bézout effettuata dal produttore. */
+static int ck_floor_read_class(CkLaWork *work,const CkFloorGuard *guard,CkNum *residue,CkNum *step,int *empty) {
+    if (!ck_word("class")) return 0;
+    CkNum gcd=ck_dpo_integer_gcd(work,guard->coefficient,guard->modulus);
+    if (ck_status!=CK_ACCEPTED || ck_num_sign(gcd)<=0) return 0;
+    CkNum inverse=ck_num_inv(gcd);
+    int possible=ck_num_is_int(ck_num_mul(guard->constant,inverse));
+    *empty=ck_word("empty");
+    if (*empty) return !possible && ck_tr_line();
+    *residue=ck_read_rational();
+    *step=ck_read_rational();
+    return possible && ck_num_is_int(*residue) && ck_num_sign(*residue)>=0 &&
+        ck_num_same(*step,ck_num_mul(guard->modulus,inverse)) && ck_num_cmp(*residue,*step)<0 &&
+        ck_floor_guard_at(guard,*residue) && ck_tr_line();
 }
 
 /* Rilegge la sorgente, controlla la copertura o il controesempio e
@@ -111472,14 +111548,17 @@ static CkAnswer ck_floor_cells(const char **text,const char **why,long long budg
     ck_begin(*text,budget);
     CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
     CkFloorCells q={.work=&work};
+    CkFloorGuard guard;
+    CkNum residue=ck_num_int(0),step=ck_num_int(1);
     char *source=NULL;
     long long grid=0,version;
-    int truth=0,verified=0;
+    int truth=0,verified=0,empty=0;
     const char *result=NULL;
-    if (!ck_word("certificate") || !ck_word("floor-cells") || !ck_tr_line() || !ck_word("version") || !ck_tr_ll(&version,1,4) ||
+    if (!ck_word("certificate") || !ck_word("floor-cells") || !ck_tr_line() || !ck_word("version") || !ck_tr_ll(&version,1,5) ||
         !ck_tr_line() || !(source=ck_la_source_text(&work)) ||
-        !(version>=3?ck_floor_project_source(&q,source):ck_floor_source(&q,source))) goto done;
-    if (version==4) {
+        !(version>=3?ck_floor_project_source(&q,source,version==5?&guard:NULL):ck_floor_source(&q,source))) goto done;
+    if (version==5 && !ck_floor_read_class(&work,&guard,&residue,&step,&empty)) goto done;
+    if (version>=4) {
         if (!q.integers) goto done;
         q.period=ck_num_int(1);
     } else {
@@ -111491,7 +111570,7 @@ static CkAnswer ck_floor_cells(const char **text,const char **why,long long budg
     if (equispaced) {
         if (!ck_word("grid") || !ck_tr_ll(&grid,1,LLONG_MAX-1) || !ck_tr_line() ||
             (q.integers && !ck_num_same(q.period,ck_num_int(grid)))) goto done;
-    } else if (q.integers && version!=4) goto done;
+    } else if (q.integers && version<4) goto done;
     if (!ck_word("result")) goto done;
     if (q.solve) {
         const char *all=q.integers?"\\mathbb{Z}":"\\mathbb{R}";
@@ -111505,7 +111584,8 @@ static CkAnswer ck_floor_cells(const char **text,const char **why,long long budg
     if (!q.solve && truth!=q.universal) {
         if (!ck_word("witness")) goto done;
         q.lo=q.hi=ck_read_rational();q.period=ck_num_int(0);
-        if (!ck_tr_line() || (q.integers && !ck_num_is_int(q.lo))) goto done;
+        if (!ck_tr_line() || (q.integers && !ck_num_is_int(q.lo)) ||
+            (version==5 && (empty || !ck_floor_guard_at(&guard,q.lo)))) goto done;
         int all=1;
         for (const CkFloorAtom *a=q.atoms;a;a=a->next) {
             int mask;
@@ -111513,8 +111593,8 @@ static CkAnswer ck_floor_cells(const char **text,const char **why,long long budg
             if (!(a->mask&mask)) all=0;
         }
         if (truth!=all) goto done;
-    } else if (version==4) {
-        if (!ck_floor_residue_coverage(&q)) goto done;
+    } else if (version>=4) {
+        if (!empty && !ck_floor_residue_coverage(&q,residue,step)) goto done;
     } else if (equispaced) {
         for (long long j=0;j<grid;j++) {
             CkNum low=ck_num_mul(q.period,ck_num_make(j,grid));

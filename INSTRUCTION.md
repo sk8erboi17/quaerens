@@ -12470,6 +12470,18 @@ the universal statement. A refutation supplies an integer parameter and
 checks the rounded bounds or guards there.
 Version 4 has no `period`, `grid`, or `cuts` fields.
 
+For `\forall x\in\mathbb{Z}\ (a x+b\equiv c\pmod{m}\implies
+\exists n\in\mathbb{Z}\ (\ldots))`, the projection also accepts a
+positive constant integer modulus and an affine integer congruence.
+Divisibility notation `m\mid(a x+b-c)` expresses the same guard.
+If the guard is satisfiable, the parameter ranges over an exact class
+`r + (m/g)t`, with `g=\gcd(a,m)` and integer `t`. Otherwise the guard
+has no satisfying parameter. `floor-cells` version 5 verifies the class
+from the original guard, then checks the affine endpoint coverage on
+the entire class. A refutation supplies a parameter in the original
+class where the consequent fails. The `class` line records either
+the canonical representative and step or `empty`.
+
 Comparisons with variable divisors, nonlinear terms, or a disequality
 depending on the eliminated integer are outside this fragment.
 
