@@ -625,6 +625,7 @@
  *       24e.10 test_book_geometry_ch03
  *   24f. L'analisi di Fourier
  *       24f.1 test_fourier_coefficients
+ *       24f.1a test_fourier_bilinear
  *       24f.2 test_fourier_sums
  *       24f.2a test_fourier_original_domains
  *       24f.3 test_fourier_series
@@ -819,6 +820,7 @@
  *       31.6 test_ode_false
  *       25.95 test_exact_root_certificates
  *       25.96 test_fourier_coefficient_certificates
+ *       25.96a test_fourier_bilinear_certificates
  *       25.97 test_fourier_sum_certificates
  *       25.98 test_krylov_certificates
  *       25.98a test_extended_matrix_certificates
@@ -52953,6 +52955,39 @@ static int test_fourier_coefficients(void) {
     passed = fourier_check_requests("tests/fourier/fourier_coefficient_requests.tex", 6) && passed;
     passed = check_result(unjustified_steps == 0, "every computation of the Fourier coefficients passed its independent check") && passed;
     return passed ? 0 : 1;
+}
+
+/* 24f.1a. Prova e confutazione passano dal percorso pubblico e dal
+ * verificatore con la sorgente e la polarità di ciascun elemento. */
+static int test_fourier_bilinear(void) {
+    const char expected[]="PPPPPFFFPFPFUU";
+    char *data=read_domain_file("tests/fourier/fourier_bilinear.tex");
+    const char *at=data,*item,*end;
+    size_t i=0;
+    int passed=1;
+    engine_init();
+    while (data && next_item(&at,&item,&end)) {
+        if (i>=strlen(expected)) {passed=0;break;}
+        Item input;
+        if (read_item(item,end,&input)) {passed=0;break;}
+        char *source=notation_copy(input.formula);
+        if (!source) {passed=0;break;}
+        Verdict v=prove_item(item,end);
+        int okay;
+        if (expected[i]=='U') okay=(v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED) && !v.certificate;
+        else {
+            const char *certificate=v.certificate,*why=NULL;
+            const char *family="certificate fourier-bilinear\n";
+            CkExpected request={source,expected[i]=='P'?"true":"false"};
+            okay=certificate && !strncmp(certificate,family,strlen(family)) && v.outcome==(expected[i]=='P'?PROVED:REFUTED) &&
+                ck_check_request(&certificate,&why,0,&request)==CK_ACCEPTED;
+        }
+        free(source);
+        if (!okay) {printf("Bilinear Fourier request %zu: ",i+1);verdict_print(stdout,&v);putchar('\n');passed=0;}
+        i++;
+    }
+    free(data);
+    return passed && i==strlen(expected)?0:1;
 }
 
 /* -----------------------------------------------------------------------------
@@ -120787,6 +120822,44 @@ static int test_fourier_coefficient_certificates(void) {
     passed = fourier_certificate_case("index n\nexclude 5\nscale 1\npiece 0 1 (/ 0 (/ 1 (- n 5)))\nvalue 0\n",
                                       CK_ACCEPTED, "the integrand is defined for all included indices") && passed;
     return passed ? 0 : 1;
+}
+
+/* 25.96a. I certificati alterati conservano una sorgente leggibile
+ * ma cambiano il dominio, il modo costante o la coppia testimone. */
+static int test_fourier_bilinear_certificates(void) {
+    const char *diagonal="\\forall n,m\\in\\mathbb{N} (n=m\\implies \\int_0^{\\pi}\\sin(n x)\\sin(m x)\\,dx=\\pi/2)";
+    const char *off_diagonal="\\forall n,m\\in\\mathbb{N} (m\\neq n\\implies \\frac{1}{\\pi}\\int_{-\\pi}^{\\pi}\\cos(n x)\\cos(m x)\\,dx=0)";
+    const char *opposite="\\forall n,m\\in\\mathbb{Z} (n\\ne m\\implies \\int_{-\\pi}^{\\pi}\\cos(n x)\\cos(m x)\\,dx=0)";
+    const char *nonnegative="\\forall n,m\\in\\mathbb{N}_{0} (n=m\\implies \\int_{-\\pi}^{\\pi}\\cos(n x)\\cos(m x)\\,dx=\\pi)";
+    struct {const char *source,*fields,*result;CkAnswer answer;} cases[]={
+        {diagonal,"result true\n","true",CK_ACCEPTED},
+        {off_diagonal,"result true\n","true",CK_ACCEPTED},
+        {opposite,"result true\n","true",CK_REJECTED},
+        {opposite,"result false\nwitness -1 1\n","false",CK_ACCEPTED},
+        {opposite,"result false\nwitness 1 1\n","false",CK_REJECTED},
+        {opposite,"result false\nwitness (/ -1 2) (/ 1 2)\n","false",CK_REJECTED},
+        {off_diagonal,"result false\nwitness -1 1\n","false",CK_REJECTED},
+        {nonnegative,"result false\nwitness 0 0\n","false",CK_ACCEPTED},
+        {nonnegative,"result true\n","true",CK_REJECTED},
+        {"\\forall n,m\\in\\mathbb{N} (n=m\\implies \\int_0^{\\pi}\\sin(n x)\\sin(m x)\\,dx=1/2)","result true\n","true",CK_REJECTED},
+        {"\\forall n,m\\in\\mathbb{N} (n=m\\implies \\int_0^{\\pi/2}\\sin(n x)\\sin(m x)\\,dx=\\pi/4)","result true\n","true",CK_REJECTED},
+        {"\\forall n,m\\in\\mathbb{N} (n=m\\implies \\int_0^{\\pi}\\sin(((n-n)/(m-m))x)\\sin(m x)\\,dx=0)","result true\n","true",CK_REJECTED},
+        {"\\forall i,m\\in\\mathbb{N} (i=m\\implies \\int_0^{\\pi}\\sin(i x)\\sin(m x)\\,dx=\\pi/2)","result true\n","true",CK_REJECTED},
+        {"\\forall n,m\\in\\mathbb{N} (n=m\\implies \\int_0^{\\pi}\\sin(n x)\\sin(m x)\\,dx=\\pi/2)% hidden separator","result true\n","true",CK_REJECTED}
+    };
+    int passed=1;
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+        CkExpected request={cases[i].source,cases[i].result};
+        CkAnswer result=source_answer_fixture("fourier-bilinear",cases[i].source,cases[i].fields,NULL,&request,0);
+        if (result!=cases[i].answer) {printf("Bilinear Fourier certificate %zu: %s\n",i+1,answer_name(result));passed=0;}
+    }
+    CkExpected request={diagonal,"true"};
+    passed&=source_answer_fixture("fourier-bilinear",diagonal,"result true\n",NULL,&request,1)==CK_UNSUPPORTED;
+    request.source=off_diagonal;
+    passed&=source_answer_fixture("fourier-bilinear",diagonal,"result true\n",NULL,&request,0)==CK_REJECTED;
+    request=(CkExpected){diagonal,"false"};
+    passed&=source_answer_fixture("fourier-bilinear",diagonal,"result true\n",NULL,&request,0)==CK_REJECTED;
+    return passed?0:1;
 }
 
 /* -----------------------------------------------------------------------------
@@ -230952,6 +231025,7 @@ static const Test tests[] = {
     {"checker/test_ode_series_initial_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_series_initial_certificates)},
     {"checker/test_exact_root_certificates", CHECKER_ONLY, IN_CHECKER(test_exact_root_certificates)},
     {"checker/test_fourier_coefficient_certificates", CHECKER_ONLY, IN_CHECKER(test_fourier_coefficient_certificates)},
+    {"checker/test_fourier_bilinear_certificates", CHECKER_ONLY, IN_CHECKER(test_fourier_bilinear_certificates)},
     {"checker/test_fourier_sum_certificates", CHECKER_ONLY, IN_CHECKER(test_fourier_sum_certificates)},
     {"checker/test_special_function_certificates", CHECKER_ONLY, IN_CHECKER(test_special_function_certificates)},
     {"checker/test_metric_certificates", CHECKER_ONLY, IN_CHECKER(test_metric_certificates)},
@@ -231173,6 +231247,7 @@ static const Test tests[] = {
     {"geometry/test_geometry_vacuous_requests", WITH_ENGINE, IN_ENGINE(test_geometry_vacuous_requests)},
     {"geometry/test_book_geometry_ch03", WITH_ENGINE, IN_ENGINE(test_book_geometry_ch03)},
     {"fourier/test_fourier_coefficients", WITH_ENGINE, IN_ENGINE(test_fourier_coefficients)},
+    {"fourier/test_fourier_bilinear", WITH_ENGINE, IN_ENGINE(test_fourier_bilinear)},
     {"fourier/test_fourier_original_domains", WITH_ENGINE, IN_ENGINE(test_fourier_original_domains)},
     {"fourier/test_fourier_sums", WITH_ENGINE, IN_ENGINE(test_fourier_sums)},
     {"fourier/test_fourier_series", WITH_ENGINE, IN_ENGINE(test_fourier_series)},

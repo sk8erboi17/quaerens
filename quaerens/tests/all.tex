@@ -13308,11 +13308,29 @@ certificate accepted by \texttt{checker}.
 \item $\displaystyle f(x) = \begin{cases} x - \frac{1}{2} & 0 \le x \le 1 \end{cases} \implies \forall n \in \mathbb{Z}\ \left(\hat{f}(n) = \begin{cases} 0 & n = 0 \\ -\frac{1}{2 \pi i n} & n \neq 0 \end{cases}\right)$
 \end{enumerate}
 
+% FILE: fourier_bilinear
+\subsection{Bilinear Fourier integrals with two integer indices}
+Exact values on and off the diagonal include positive and negative frequencies, normalization, a zero mode, and reversal of the integration bounds. Wrong identities require checked witnesses. Fractional endpoints and an undefined original frequency exercise the limits of the method.
+\begin{enumerate}
+\item $\displaystyle \forall n,m\in\mathbb{N}\ \left(n\neq m\implies\frac{1}{\pi}\int_{-\pi}^{\pi}\cos(n x)\cos(m x)\,dx=0\right)$
+\item $\displaystyle \forall n\in\mathbb{N}\ \forall m\in\mathbb{N}\ (n=m\implies\frac{1}{\pi}\int_{-\pi}^{\pi}\cos(n x)\cos(m x)\,dx=1)$
+\item $\displaystyle \forall p,q\in\mathbb{N}\ (p\ne q\implies\int_0^{\pi}\sin((2p+1)t)\sin((2q+1)t)\,dt=0)$
+\item $\displaystyle \forall p,q\in\mathbb{N}\ (p=q\implies\int_0^{\pi}\sin((2p+1)t)\sin((2q+1)t)\,dt=\pi/2)$
+\item $\displaystyle \forall n,m\in\mathbb{Z}\ (\int_{-\pi}^{\pi}\sin(n x)\cos(m x)\,dx=0)$
+\item $\displaystyle \forall n,m\in\mathbb{Z}\ (n\ne m\implies\int_{-\pi}^{\pi}\cos(n x)\cos(m x)\,dx=0)$
+\item $\displaystyle \forall a,b\in\mathbb{N}_{0}\ (a=b\implies\int_{-\pi}^{\pi}\cos(a x)\cos(b x)\,dx=\pi)$
+\item $\displaystyle \forall a,b\in\mathbb{Z}\ (a=b\implies\frac{1}{\pi}\int_{-\pi}^{\pi}\sin((a+b)x)\sin((-a-b)x)\,dx=1)$
+\item $\displaystyle \forall a,b\in\mathbb{Z}\ (\int_0^{\pi}\cos(0)\cos(0)\,dx=\pi)$
+\item $\displaystyle \forall n,m\in\mathbb{N}\ (n=m\implies\frac{1}{2\pi}\int_{-\pi}^{\pi}\sin(n x)\sin(m x)\,dx=1)$
+\item $\displaystyle \forall n,m\in\mathbb{N}\ (n=m\implies\int_{\pi}^{0}\sin(n x)\sin((-m)x)\,dx=\pi/2)$
+\item $\displaystyle \forall n,m\in\mathbb{Z}\ (\int_{\pi}^{3\pi}\cos((n+m)x)\sin(n x)\,dx=\pi)$
+\item $\displaystyle \forall n,m\in\mathbb{N}\ (n=m\implies\int_0^{\pi/2}\sin(n x)\sin(m x)\,dx=\pi/4)$
+\item $\displaystyle \forall n,m\in\mathbb{N}\ (n=m\implies 0\int_0^{\pi}\sin(((n-n)/(m-m))x)\sin(m x)\,dx=0)$
+\end{enumerate}
+
 % FILE: book_fourier_coefficients_beyond
-\subsection{Fourier coefficients in Stein and Shakarchi, not yet decided}
-True statements of the book outside the family of chapter 181: a letter
-other than the index (a parameter in an endpoint or in a frequency), or two
-indices. They are not decided yet; they must never be called false.
+\subsection{Fourier coefficients with two indices or real parameters}
+The first statement is decided by chapter 181g. The remaining statements use parameters in endpoints or frequencies beyond the one-index method. All five statements are true.
 
 \paragraph{What it exercises.} Statement 1: the orthogonality of the
 cosines, with two indices and the diagonal $n = m$ as the exceptional set

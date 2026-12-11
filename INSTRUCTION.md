@@ -9048,10 +9048,35 @@ an index where the two sides surely differ. The certificate
 pieces as written and the stated value; the checker recomputes everything
 with its own code, and also certifies the counterexamples.
 
-Not yet decided (section 8): letters other than the index (a parameter
-`p` in an endpoint, `\cos(\alpha x)` with `\alpha` a real letter), two
-indices (`\frac{1}{\pi}\int_{-\pi}^{\pi} \cos(n x) \cos(m x) \, dx`), and
-functions outside the family (`\ln x`, `\frac{1}{x}`, `e^{\sin x}`).
+**Bilinear integrals with two integer indices (chapter 181g).** Two
+different indices can share \(\mathbb{N}\), \(\mathbb{N}_0\), or
+\(\mathbb{Z}\). Write a grouped binder or two consecutive binders with
+the same domain. An optional implication guard restricts the claim to
+equal or unequal indices.
+
+```latex
+\forall n,m \in \mathbb{N}\ (n \ne m \implies \frac{1}{\pi}\int_{-\pi}^{\pi} \cos(n x)\cos(m x)\,dx=0)
+\forall n \in \mathbb{N}\ \forall m \in \mathbb{N}\ (n=m\implies\int_0^{\pi}\sin(n x)\sin(m x)\,dx=\frac{\pi}{2})
+```
+
+Each factor is a sine or cosine with argument \(x(A n+B m+C)\)
+and exact integer coefficients \(A,B,C\). The integration endpoints
+are integer multiples of \(\pi\). For a sine paired with a cosine, the
+interval must be symmetric about zero or have length an integer multiple
+of \(2\pi\). A prefactor can be rational or rational divided by \(\pi\),
+and the value is rational or a rational multiple of \(\pi\).
+The method applies product-to-sum and determines whether the resulting
+frequencies vanish everywhere or nowhere on the guarded domain.
+`fourier-bilinear` binds the original LaTeX source and verdict. The
+standalone checker derives the normalization, domain and frequencies
+again. A refutation supplies two admissible integer indices.
+A nonzero cosine mode integrates to zero on the stated interval.
+If a mode can change its status across the domain, a single claimed
+constant may fail at a checked witness.
+
+Real parameters in endpoints or frequencies, and integrands such
+as \(\ln x\), \(1/x\), and \(e^{\sin x}\), are outside these
+Fourier coefficient methods.
 
 **Sums of series.** The numerical series of section 5.14 whose sums the
 books obtain from a Fourier series are decided by rule 182 when chapter 47

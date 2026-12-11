@@ -751,7 +751,7 @@
  *  180. Analisi di Fourier: notazione (180a la funzione per pezzi, 180b
  *       \hat{f}, 180c l'indice, 180d l'affermazione e il valore per casi,
  *       180e una funzione degli interi per classi di resto, 180f la somma
- *       di una serie trigonometrica)
+ *       di una serie trigonometrica, 180g i due indici interi)
  *  165. Spazi metrici: notazione e albero (165a i generi, 165b i nodi, 165c
  *       le abbreviazioni scritte per esteso, 165d la testa, 165e-165h la
  *       lettura, 165i la scrittura nella notazione del certificato)
@@ -1067,7 +1067,7 @@
  *  181. Analisi di Fourier: i coefficienti per ogni indice intero (181a la
  *       primitiva di x^m e^{zx}, 181b le classi di resto, 181c gli indici
  *       eccezionali, 181d lo zero, anche per punti, 181e il controesempio,
- *       181f la richiesta)
+ *       181f la richiesta, 181g l'ortogonalità bilineare)
  *  182. Analisi di Fourier: le somme delle serie dai polinomi di Bernoulli
  *       (182a i fratti semplici, 182b gli indici e la trasformata discreta
  *       della classe di resto, 182c le serie di Fourier di B_j e del
@@ -35991,6 +35991,76 @@ static int fou_read_coefficient(const char *formula, FouCoefficient *st, FouFunc
     st->value = general.value;
     for (int k = 0; k < general.excluded_count && st->excluded_count < FOU_MAX_EXCLUDED; k++) st->excluded[st->excluded_count++] = general.excluded[k];
     return 1;
+}
+
+/* Due indici distinti con lo stesso dominio discreto, un'eventuale
+ * guardia sulla diagonale e un integrale scritto. first vale 1 per N
+ * e 0 per N_0, oppure -1 quando non c'è limite inferiore (Z).
+ * relation vale 0 su tutto il dominio, 1 sulla diagonale e 2 fuori.
+ * integral conserva i nodi nell'arena della lettura. */
+typedef struct {
+    int names[2],first,relation;
+    FouCoefficient integral;
+} FouPairClaim;
+
+/* Legge un singolo dominio discreto dopo \in. */
+static const char *fou_pair_domain(const char *p,int *first) {
+    const char *set=fou_word(p,"\\in"),*end;
+    if (!set) return NULL;
+    if ((end=fou_word(set,"\\mathbb{N}_{0}"))) *first=0;
+    else if ((end=fou_word(set,"\\mathbb{N}"))) *first=1;
+    else if ((end=fou_word(set,"\\mathbb{Z}"))) *first=-1;
+    return end;
+}
+
+/* 180g. Legge il prodotto bilineare con due indici senza interpretare
+ * l'integranda. Il dominio dei due indici è lo stesso e la guardia, se
+ * presente, confronta queste due lettere con = oppure \ne. */
+static int fou_read_pair(const char *source,FouPairClaim *claim) {
+    const char *head=fou_word(source,"\\displaystyle");
+    const char *p=fou_word(head?head:source,"\\forall");
+    if (!p || !strstr(p,"\\int") || strchr(p,'%')) return 0;
+    p=fou_skip(p);
+    if (!isalpha((unsigned char)*p) || *p=='e' || *p=='i') return 0;
+    claim->names[0]=*p++;
+    const char *second=fou_word(p,",");
+    int grouped=second!=NULL;
+    if (!grouped) {
+        p=fou_pair_domain(p,&claim->first);
+        if (!p || !(second=fou_word(p,"\\forall"))) return 0;
+    }
+    second=fou_skip(second);
+    if (!isalpha((unsigned char)*second) || *second=='e' || *second=='i' || *second==claim->names[0]) return 0;
+    claim->names[1]=*second++;
+    int domain;
+    const char *body,*after,*end=fou_pair_domain(second,&domain);
+    if (!end || (!grouped && claim->first!=domain)) return 0;
+    claim->first=domain;
+    end=fou_parenthesis(end,&body,&after);
+    if (!end || *fou_skip(after)) return 0;
+
+    const char *arrow=fou_top(body,end,"\\implies");
+    if (arrow) {
+        const char *left=fou_skip(body),*right=fou_word(left+1,"=");
+        claim->relation=1;
+        if (!right) {
+            right=fou_word(left+1,"\\neq");
+            if (!right) right=fou_word(left+1,"\\ne");
+            claim->relation=2;
+        }
+        if (!right) return 0;
+        right=fou_skip(right);
+        if (right>=arrow || fou_skip(right+1)!=arrow ||
+            !((*left==claim->names[0] && *right==claim->names[1]) ||
+              (*left==claim->names[1] && *right==claim->names[0]))) return 0;
+        body=arrow+strlen("\\implies");
+    }
+    FouCoefficient *st=&claim->integral;
+    const char *equal=fou_top(body,end,"=");
+    if (!equal || !fou_side(body,equal,st,NULL) || !st->lower || !st->upper || st->count!=1 ||
+        st->variable=='e' || st->variable=='i' || st->variable==claim->names[0] || st->variable==claim->names[1]) return 0;
+    st->value=fou_expression(equal+1,end);
+    return st->value!=NULL;
 }
 
 /* 180e. UNA FUNZIONE SUGLI INTERI PER CLASSI DI RESTO. In testa a una
@@ -220481,6 +220551,154 @@ static int fou_coefficient_decide(const char *formula, Verdict *verdict) {
     return 1;
 }
 
+/* 181g. ORTOGONALITÀ BILINEARE SU INDICI INTERI
+ *
+ * Prodotto di seni: (cos(P-Q)-cos(P+Q))/2. Per i coseni il secondo
+ * segno è positivo. I modi coseno interi non nulli si integrano a
+ * zero tra multipli interi di pi. Un seno per un coseno è dispari,
+ * oppure si integra su periodi interi. Su una diagonale si sommano
+ * le due pendenze; fuori diagonale k(n-m), con k non nullo, non si
+ * annulla. Un modo non classificato può ancora dare un controesempio
+ * a indici interi fissati, ma non una dimostrazione universale.
+ */
+
+/* Riconosce un angolo x(A n+B m+C), con coefficienti interi e senza
+ * cancellare divisori. I tre elementi della forma sono A, B, C. */
+static int fou_pair_phase(LaWork *work,const Node *a,int x,const int names[2],Frac form[3]) {
+    if (!a || !stack_room() || !la_spend(work,1)) return 0;
+    if (a->kind==N_NEG) {
+        if (!fou_pair_phase(work,a->a,x,names,form)) return 0;
+        for (int j=0;j<3;j++) form[j]=frac_neg(form[j]);
+    } else if (a->kind==N_VAR && a->name==x) {
+        form[0]=form[1]=frac_int(0);form[2]=frac_int(1);
+    } else if (a->kind==N_MUL) {
+        const Node *factor;
+        if (a->a->kind==N_VAR && a->a->name==x) factor=a->b;
+        else if (a->b->kind==N_VAR && a->b->name==x) factor=a->a;
+        else return 0;
+        if (!la_affine_pair(work,factor,names,2,1,form)) return 0;
+    } else {
+        Frac zero;
+        if (!literal_fraction(a,&zero) || !frac_is_zero(zero)) return 0;
+        form[0]=form[1]=form[2]=zero;
+    }
+    return !failure && frac_is_int(form[0]) && frac_is_int(form[1]) && frac_is_int(form[2]);
+}
+
+/* Decide se l'intero affine è identicamente zero (1), non è mai zero
+ * (0), o può cambiare stato (-1) sull'intero dominio con la guardia. */
+static int fou_pair_zero(const FouPairClaim *p,const Frac frequency[3]) {
+    Frac a=frequency[0],b=frequency[1],c=frequency[2];
+    Frac sum=frac_add(a,b);
+    if (p->relation==1) {a=sum;b=frac_int(0);}
+    int sa=frac_sign(a),sb=frac_sign(b),sc=frac_sign(c);
+    if (!sa && !sb) return !sc;
+    if (p->relation==2 && !sc && frac_is_zero(sum)) return 0;
+    if (p->first>=0) {
+        Frac edge=frac_add(c,frac_mul(frac_int(p->first),sum));
+        int se=frac_sign(edge);
+        if ((sa>=0 && sb>=0 && se>0) || (sa<=0 && sb<=0 && se<0)) return 0;
+    }
+    return -1;
+}
+
+/* Isola il coefficiente di pi o quello razionale di uno scalare. */
+static int fou_pair_scalar(LaWork *work,const Node *node,Frac *value,int *pi) {
+    const int name=VAR_PI;
+    Frac form[3];
+    if (!la_affine_pair(work,node,&name,1,0,form) ||
+        (!frac_is_zero(form[0]) && !frac_is_zero(form[2]))) return 0;
+    *pi=!frac_is_zero(form[0]);
+    *value=*pi?form[0]:form[2];
+    return 1;
+}
+
+/* Sceglie fra il confronto razionale e quello dei coefficienti di pi.
+ * Fuori dal caso nullo hanno esponenti diversi e non possono coincidere. */
+static int fou_pair_same(Frac left,int pi,Frac right,int answer_pi) {
+    return frac_same(left,right) && (pi==answer_pi || frac_is_zero(left));
+}
+
+/* Cerca una prova sui modi o un controesempio discreto esatto. Estremi,
+ * normalizzazione e risposta sono verificati da un lettore indipendente
+ * prima che l'esito diventi pubblico. */
+static int fou_pair_decide(const char *source,Verdict *answer) {
+    FouPairClaim p={0};
+    if (!fou_read_pair(source,&p)) {syntax_error=NULL;return 0;}
+    const FouCoefficient *st=&p.integral;
+    const Node *product=st->piece[0].value;
+    if (product->kind!=N_MUL || product->a->kind!=N_CALL || product->b->kind!=N_CALL) return 0;
+    int a=product->a->op,b=product->b->op;
+    if ((a!=FN_SIN && a!=FN_COS) || (b!=FN_SIN && b!=FN_COS)) return 0;
+
+    LaWork work=la_work();
+    Frac lo,hi,scale=frac_int(1),value;
+    int lo_pi,hi_pi,value_pi,pi=1;
+    if (!fou_pair_scalar(&work,st->lower,&lo,&lo_pi) || !fou_pair_scalar(&work,st->upper,&hi,&hi_pi) ||
+        (!lo_pi && !frac_is_zero(lo)) || (!hi_pi && !frac_is_zero(hi)) ||
+        !frac_is_int(lo) || !frac_is_int(hi) || !fou_pair_scalar(&work,st->value,&value,&value_pi)) return 0;
+    if (st->scale && !literal_fraction(st->scale,&scale)) {
+        Frac denominator;
+        int den_pi;
+        if (st->scale->kind!=N_DIV || !literal_fraction(st->scale->a,&scale) ||
+            !fou_pair_scalar(&work,st->scale->b,&denominator,&den_pi) || !den_pi) return 0;
+        scale=frac_div(scale,denominator);pi=0;
+    }
+    Frac width=frac_add(hi,frac_neg(lo)),half=frac_mul(frac_make(1,2),width);
+    if (a!=b && !frac_same(lo,frac_neg(hi)) && !frac_is_int(half)) return 0;
+    Frac left[3],right[3],frequency[2][3];
+    if (!fou_pair_phase(&work,product->a->a,st->variable,p.names,left) ||
+        !fou_pair_phase(&work,product->b->a,st->variable,p.names,right)) return 0;
+    for (int j=0;j<3;j++) {
+        frequency[0][j]=frac_add(left[j],frac_neg(right[j]));
+        frequency[1][j]=frac_add(left[j],right[j]);
+    }
+    int difference=fou_pair_zero(&p,frequency[0]),sum=fou_pair_zero(&p,frequency[1]);
+    Frac amplitude=frac_mul(scale,half);
+    int constant=a!=b || frac_is_zero(amplitude) || (difference>=0 && sum>=0);
+    int truth=constant && fou_pair_same(frac_mul(amplitude,frac_int(a!=b?0:difference+(a==FN_SIN?-sum:sum))),pi,value,value_pi);
+    int witness[2]={0,0},refuted=0;
+    if (!truth) {
+        int start=p.first<0?-3:p.first;
+        for (int n=start;n<=3 && !refuted;n++) for (int m=start;m<=3 && !refuted;m++) {
+            if (!la_spend(&work,1)) return 0;
+            if ((p.relation==1 && n!=m) || (p.relation==2 && n==m)) continue;
+            int modes[2];
+            for (int k=0;k<2;k++) {
+                Frac *f=frequency[k];
+                Frac at=frac_add(frac_add(frac_mul(f[0],frac_int(n)),frac_mul(f[1],frac_int(m))),f[2]);
+                modes[k]=frac_is_zero(at);
+            }
+            int factor=a!=b?0:modes[0]+(a==FN_SIN?-modes[1]:modes[1]);
+            if (!fou_pair_same(frac_mul(amplitude,frac_int(factor)),pi,value,value_pi)) {
+                witness[0]=n;witness[1]=m;refuted=1;
+            }
+        }
+    }
+    if (!qa_work(work.operations) || failure || (!truth && !refuted)) return 0;
+    const char *result=truth?"true":"false";
+    certificate_length=certificate_broken=0;
+    cert_add("certificate fourier-bilinear\nversion 1\n");
+    series_certificate_text("source",source);
+    cert_add("result %s\n",result);
+    if (refuted) cert_add("witness %d %d\n",witness[0],witness[1]);
+    cert_add("end\n");
+    const char *cursor=certificate_text,*why=NULL;
+    CkExpected expected={source,result};
+    if (certificate_broken || ck_check_request(&cursor,&why,checker_steps(),&expected)!=CK_ACCEPTED) return 0;
+
+    static char detail[80];
+    proof_reset();
+    if (truth) proof_add("Apply the product-to-sum identities. The nonconstant modes integrate to zero on the stated interval. The domain and diagonal guard determine the constant modes, whose integral includes the written normalization.");
+    else {
+        snprintf(detail,sizeof detail,"%c = %d, %c = %d",p.names[0],witness[0],p.names[1],witness[1]);
+        proof_add("At the indicated integer indices the product-to-sum identities give a different exact integral.");
+    }
+    *answer=(Verdict){.outcome=truth?PROVED:REFUTED,.method="by the exact constant modes of the trigonometric product",
+                      .detail=truth?NULL:detail,.proof=proof_text,.certificate=certificate_text};
+    return 1;
+}
+
 /* =============================================================================
  * 182. ANALISI DI FOURIER: LE SOMME DELLE SERIE, DAI POLINOMI DI BERNOULLI
  * =============================================================================
@@ -249053,6 +249271,8 @@ static Verdict prove_core_body(const Item *item) {
      * con un fattore davanti o con l'unita' immaginaria. */
     if (strlen(formula) < MAX_FORMULA) {
         Verdict fourier;
+        if (fou_pair_decide(formula,&fourier))
+            return nfd_route("bilinear Fourier integrals (chapter 181g)", "a sine or cosine product with two integer indices",fourier);
         if (fou_coefficient_decide(formula, &fourier))
             return nfd_route("Fourier coefficients (chapters 180 and 181)",
                              "an integral with an integer index, or \\hat{f}(n) of a function given in front, as in section 5.48", fourier);

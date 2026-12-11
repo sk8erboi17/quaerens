@@ -216,6 +216,9 @@
  * alle costanti, generano tutte le funzioni booleane per composizione.
  * boolean-lenient certifica che la somma di prodotti rende un valore
  * stabile per ogni ingresso parziale su cui la tabella completa lo fissa.
+ * fourier-bilinear (130f) certifica l'integrale di due fattori seno o
+ * coseno con frequenze intere affini, sotto gli indici scritti. Gli esiti
+ * negativi certificano un valore diverso in una coppia ammessa.
  * floor-cells (254b) verifica proiezioni intere e somme di floor affini sopra
  * la retta o gli interi, inclusi i singoli punti di discontinuità. Per
  * estremi paralleli e parametro intero controlla tutte le classi del
@@ -1256,7 +1259,8 @@
  *       20i, che estende
  *  130. I coefficienti di Fourier: gli integrali con un indice intero (130a
  *       la primitiva, 130b le classi di resto, 130c gli indici eccezionali,
- *       130d lo zero nel campo ciclotomico, 130e la confutazione)
+ *       130d lo zero nel campo ciclotomico, 130e la confutazione,
+ *       130f l'ortogonalità con due indici interi)
  *  131. Le somme delle serie dai polinomi di Bernoulli (131a i fratti
  *       semplici, 131b gli indici, 131c-131d le serie di Fourier di B_j e
  *       del logaritmo, 131e il confronto)
@@ -110035,6 +110039,261 @@ done:
     CkAnswer status=ck_status;ck_finish();return status;
 }
 
+/* 130f. Il certificato bilineare contiene l'uguaglianza LaTeX con
+ * entrambi gli indici e il verdetto. La risposta falsa contiene anche
+ * una coppia intera nel dominio. L'ortogonalità segue dalle identità di
+ * prodotto: gli integrali dei coseni non costanti si annullano perché
+ * il seno agli estremi è zero. I prodotti misti hanno integrale nullo
+ * per disparità o su una lunghezza multipla di 2 pi. Rimangono soltanto
+ * i modi di frequenza zero, verificati sulla diagonale o sul suo
+ * complemento nel dominio originale.
+ */
+
+/* Dati dell'integrale bilineare ricostruiti dalla sorgente. names lega
+ * i due indici, first è il minimo naturale, o -1 per Z. relation vale
+ * 0 nell'intero dominio, 1 sulla diagonale o 2 fuori. sine indica i
+ * due fattori (0 coseno, 1 seno). mode contiene le due frequenze
+ * affini ordinate come differenza e somma; shift e linear moltiplicano
+ * rispettivamente il secondo e il primo indice. amplitude è metà
+ * dell'ampiezza orientata dopo la normalizzazione; value è il
+ * coefficiente affermato. power e value_power moltiplicano il
+ * corrispondente coefficiente per pi se sono 1. */
+typedef struct {
+    int names[2],first,relation,sine[2],power,value_power;
+    CkFloorLine mode[2];
+    CkNum amplitude,value;
+} CkBilinearFourier;
+
+/* Legge un dominio intero pieno o una delle due convenzioni naturali. */
+static int ck_bf_domain(CkLaSource *s,int *first) {
+    if (!ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbb") || !ck_la_take(s,"{")) return 0;
+    int nat=ck_la_take(s,"N");
+    *first=nat?1:-1;
+    if ((!nat && !ck_la_take(s,"Z")) || !ck_la_take(s,"}")) return 0;
+    if (nat && ck_la_take(s,"_")) {
+        int braced=ck_la_take(s,"{");
+        if (!ck_la_take(s,"0") || (braced && !ck_la_take(s,"}"))) return 0;
+        *first=0;
+    }
+    return 1;
+}
+
+/* Legge una sottostringa aritmetica fino al suo termine effettivo.
+ * I nodi sono nell'arena; il testo limitato dal cursore è temporaneo. */
+static const CkNode *ck_bf_span(CkScReader *r,const char *end) {
+    const char *start=r->input.at;
+    size_t size=(size_t)(end-start);
+    if (!ck_la_spend(r->input.work,size)) return NULL;
+    char *text=ck_la_alloc(r->input.work,size+1,1);
+    if (!text) return NULL;
+    memcpy(text,start,size);text[size]=0;
+    r->input.at=text;
+    const CkNode *value=ck_sc_sum_source(r);
+    ck_la_space(&r->input);
+    if (*r->input.at) value=NULL;
+    r->input.at=end;
+    free(text);
+    r->input.work->memory+=size+1;
+    return value;
+}
+
+/* Estrae un multiplo razionale di pi oppure una costante razionale.
+ * Il lettore affine controlla ogni divisore prima delle cancellazioni. */
+static int ck_bf_scalar(const CkNode *node,CkNum *coefficient,int *pi) {
+    CkNum slope,constant,times_pi;
+    if (!node || !ck_tp_affine(node,0,&slope,&constant,&times_pi) ||
+        (!ck_num_is_zero(constant) && !ck_num_is_zero(times_pi))) return 0;
+    *pi=!ck_num_is_zero(times_pi);
+    *coefficient=*pi?times_pi:constant;
+    return 1;
+}
+
+/* Rilegge la frequenza come forma affine nei due indici. L'angolo
+ * deve essere la frequenza moltiplicata per la variabile integrata. */
+static int ck_bf_angle(CkFloorCells *affine,const CkNode *angle,int x,int second,CkFloorLine *line) {
+    CkNum zero=ck_num_int(0),one=ck_num_int(1);
+    int negative=0;
+    for (;angle->kind==CK_NEG;angle=angle->a) negative=!negative;
+    if (angle->kind==CK_LETTER && angle->name==x) *line=(CkFloorLine){zero,zero,one};
+    else if (angle->kind==CK_MUL &&
+             ((angle->a->kind==CK_LETTER && angle->a->name==x) ||
+              (angle->b->kind==CK_LETTER && angle->b->name==x))) {
+        const CkNode *f=angle->a->kind==CK_LETTER && angle->a->name==x?angle->b:angle->a;
+        if (!ck_floor_line(affine,f,second,line)) return 0;
+    } else {
+        CkNum value;
+        int pi;
+        if (!ck_bf_scalar(angle,&value,&pi) || pi || !ck_num_is_zero(value)) return 0;
+        *line=(CkFloorLine){zero,zero,zero};
+    }
+    if (negative) *line=ck_floor_scaled(*line,ck_num_int(-1));
+    return ck_num_is_int(line->shift) && ck_num_is_int(line->linear) && ck_num_is_int(line->constant);
+}
+
+/* Riconosce il prodotto di due seni o coseni su un intervallo esatto
+ * di multipli interi di pi. Non assume un'implicazione non letta. */
+static int ck_bf_source(CkScReader *r,CkBilinearFourier *p) {
+    CkLaSource *s=&r->input;
+    /* I separatori delle sottostringhe sono letterali: un commento
+     * TeX potrebbe nasconderli al lettore originario. */
+    if (strchr(s->at,'%') || !ck_la_take(s,"\\forall") || !ck_zf_letter(s,&p->names[0])) return 0;
+    int grouped=ck_la_take(s,",");
+    if (!grouped && (!ck_bf_domain(s,&p->first) || !ck_la_take(s,"\\forall"))) return 0;
+    int domain;
+    if (!ck_zf_letter(s,&p->names[1]) || p->names[0]==p->names[1] ||
+        !ck_bf_domain(s,&domain) || (!grouped && domain!=p->first) || !ck_la_take(s,"(")) return 0;
+    for (int j=0;j<2;j++) if (p->names[j]=='i' || p->names[j]=='e') return 0;
+    p->first=domain;
+
+    ck_la_space(s);
+    if (*s->at==p->names[0] || *s->at==p->names[1]) {
+        int first=*s->at++,second=p->names[first==p->names[0]];
+        p->relation=ck_rf_relation(s);
+        ck_la_space(s);
+        if ((p->relation!=1 && p->relation!=2) || *s->at!=second) return 0;
+        s->at++;
+        if (!ck_la_take(s,"\\implies")) return 0;
+    }
+
+    ck_la_space(s);
+    CkNum scale=ck_num_int(1);
+    const char *integral=strstr(s->at,"\\int");
+    if (!integral) return 0;
+    if (integral!=s->at) {
+        const CkNode *scalar=ck_bf_span(r,integral);
+        if (!scalar || !ck_sc_tree_room(s->work,scalar,0)) return 0;
+        int pi;
+        if (!ck_bf_scalar(scalar,&scale,&pi) || pi) {
+            CkNum denominator;
+            if (scalar->kind!=CK_DIV || !ck_bf_scalar(scalar->a,&scale,&pi) || pi ||
+                !ck_bf_scalar(scalar->b,&denominator,&pi) || !pi) return 0;
+            scale=ck_num_mul(scale,ck_num_inv(denominator));
+            p->power=-1;
+        }
+    }
+    p->power++;
+    if (!ck_la_take(s,"\\int") || !ck_la_take(s,"_")) return 0;
+    CkNum bounds[2];
+    for (int j=0;j<2;j++) {
+        int pi;
+        const CkNode *bound=ck_sc_argument(r);
+        if (!bound || !ck_sc_tree_room(s->work,bound,0) || !ck_bf_scalar(bound,&bounds[j],&pi) ||
+            (!pi && !ck_num_is_zero(bounds[j])) || !ck_num_is_int(bounds[j])) return 0;
+        if (!j && !ck_la_take(s,"^")) return 0;
+    }
+
+    /* Legge la lettera dal differenziale e limita separatamente
+     * l'integranda prima di permettere quella lettera nei suoi nodi. */
+    const char *equal=strchr(s->at,'=');
+    if (!equal) return 0;
+    const char *end=equal;
+    while (end>s->at && isspace((unsigned char)end[-1])) end--;
+    if (end-s->at<2 || !isalpha((unsigned char)end[-1])) return 0;
+    int x=(unsigned char)*--end;
+    while (end>s->at && isspace((unsigned char)end[-1])) end--;
+    if (end==s->at || end[-1]!='d' || x=='i' || x=='e' || x==p->names[0] || x==p->names[1]) return 0;
+    const CkNode *names[UCHAR_MAX+1]={0};
+    for (int j=0;j<2;j++) names[p->names[j]]=ck_tp_variable(p->names[j]);
+    names[x]=ck_tp_variable(x);
+    r->coordinates=names;
+    const CkNode *body=ck_bf_span(r,end-1);
+    r->coordinates=NULL;
+    if (!body || !ck_sc_tree_room(s->work,body,0) || body->kind!=CK_MUL) return 0;
+    s->at=equal+1;
+    const CkNode *value=ck_sc_sum_source(r);
+    if (!value || !ck_sc_tree_room(s->work,value,0) || !ck_bf_scalar(value,&p->value,&p->value_power) ||
+        !ck_la_take(s,")")) return 0;
+    ck_la_space(s);
+    if (*s->at) return 0;
+
+    /* Ogni limite e ogni frequenza deve essere legale, anche per un
+     * prefattore pari a zero o per un termine il cui integrale è nullo. */
+    CkFloorCells affine={.work=s->work,.variable=p->names[0]};
+    const CkNode *factor[2]={body->a,body->b};
+    CkFloorLine phases[2];
+    for (int j=0;j<2;j++) {
+        p->sine[j]=factor[j]->kind==CK_SIN;
+        if ((!p->sine[j] && factor[j]->kind!=CK_COS) ||
+            !ck_bf_angle(&affine,factor[j]->a,x,p->names[1],&phases[j])) return 0;
+    }
+    CkNum width=ck_num_add(bounds[1],ck_num_neg(bounds[0]));
+    CkNum half=ck_num_mul(width,ck_num_make(1,2));
+    if (p->sine[0]!=p->sine[1] && !ck_num_is_zero(ck_num_add(bounds[0],bounds[1])) &&
+        !ck_num_is_int(half)) return 0;
+    p->amplitude=ck_num_mul(scale,half);
+    for (int j=0;j<2;j++) {
+        CkFloorLine b=j?phases[1]:ck_floor_scaled(phases[1],ck_num_int(-1));
+        p->mode[j]=(CkFloorLine){ck_num_add(phases[0].shift,b.shift),ck_num_add(phases[0].linear,b.linear),
+            ck_num_add(phases[0].constant,b.constant)};
+    }
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Controlla se il modo è costante sul dominio intero dichiarato.
+ * Dopo la traslazione dal minimo naturale, tre coefficienti non
+ * negativi con termine noto positivo impediscono l'annullamento;
+ * simmetricamente per il segno negativo. Un certificato non può
+ * eliminare un modo con annullamento non deciso. */
+static int ck_bf_mode(const CkBilinearFourier *p,CkFloorLine f,const CkNum *at) {
+    if (at) {
+        CkNum evaluated=ck_num_add(f.constant,ck_num_add(ck_num_mul(f.linear,at[0]),ck_num_mul(f.shift,at[1])));
+        return ck_num_is_zero(evaluated);
+    }
+    CkNum sum=ck_num_add(f.linear,f.shift);
+    if (p->relation==1) {f.shift=ck_num_int(0);f.linear=sum;}
+    if (ck_num_is_zero(f.shift) && ck_num_is_zero(f.linear)) return ck_num_is_zero(f.constant);
+    if (p->relation==2 && ck_num_is_zero(f.constant) && ck_num_is_zero(sum)) return 0;
+    if (p->first>=0) {
+        int a=ck_num_sign(f.linear),b=ck_num_sign(f.shift);
+        int c=ck_num_sign(ck_num_add(f.constant,p->first?sum:ck_num_int(0)));
+        if ((c>0 && a>=0 && b>=0) || (c<0 && a<=0 && b<=0)) return 0;
+    }
+    return -1;
+}
+
+/* Rilegge sorgente, polarità e testimone. Verifica l'uguaglianza su
+ * tutto il dominio o il suo fallimento nella coppia scritta. */
+static CkAnswer ck_bf_check(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    char *source=NULL;
+    int checked=0;
+    if (!ck_word("certificate") || !ck_word("fourier-bilinear") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&work))) goto done;
+    CkScReader reader={.input={.at=source,.work=&work}};
+    CkBilinearFourier p={0};
+    if (!ck_bf_source(&reader,&p) || !ck_word("result")) goto done;
+    int truth=ck_read_truth();
+    if (!ck_tr_line()) goto done;
+    CkNum at[2],*point=NULL;
+    if (!truth) {
+        if (!ck_word("witness")) goto done;
+        at[0]=ck_read_rational();at[1]=ck_read_rational();
+        if (!ck_tr_line() || !ck_num_is_int(at[0]) || !ck_num_is_int(at[1])) goto done;
+        if (p.first>=0 && (ck_num_cmp(at[0],ck_num_int(p.first))<0 || ck_num_cmp(at[1],ck_num_int(p.first))<0)) goto done;
+        if (p.relation && ck_num_same(at[0],at[1])!=(p.relation==1)) goto done;
+        point=at;
+    }
+    int modes=0;
+    if (p.sine[0]==p.sine[1] && !ck_num_is_zero(p.amplitude)) {
+        int d=ck_bf_mode(&p,p.mode[0],point),s=ck_bf_mode(&p,p.mode[1],point);
+        if (d<0 || s<0) goto done;
+        modes=p.sine[0]?d-s:d+s;
+    }
+    CkNum actual=ck_num_mul(p.amplitude,ck_num_int(modes));
+    int equal=ck_num_same(actual,p.value) && (p.power==p.value_power || ck_num_is_zero(actual));
+    if (equal!=truth || !ck_word("end") || !ck_tr_line()) goto done;
+    checked=1;
+    ck_expect_theorem(expected,source,truth?"true":"false");
+done:
+    if (!checked && ck_status==CK_ACCEPTED) ck_reject("the original bilinear Fourier integral or its witness did not check");
+    free(source);
+    *text=ck_cursor;*why=ck_reason;
+    CkAnswer answer=ck_status;
+    ck_finish();
+    return answer;
+}
+
 /* 30z-101. Test indipendente degli estremi impropri. Per ogni parametro
  * fissato il valore assoluto è equivalente a una potenza con coefficiente
  * positivo, oppure la funzione è identicamente nulla nell'intervallo
@@ -111674,6 +111933,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate integer-set-widening", 32) && isspace((unsigned char)start[32]))
         return ck_integer_set_widening(text, why, steps, expected);
     if (!strncmp(start,"certificate boolean-cover",25) && isspace((unsigned char)start[25])) return ck_boolean_cover(text,why,steps,expected);
+    if (!strncmp(start,"certificate fourier-bilinear",28) && isspace((unsigned char)start[28])) return ck_bf_check(text,why,steps,expected);
     if (!strncmp(start,"certificate floor-cells",23) && isspace((unsigned char)start[23])) return ck_floor_cells(text,why,steps,expected);
     if (!strncmp(start,"certificate integral-power-test",31) && isspace((unsigned char)start[31])) return ck_integral_power_test(text,why,steps,expected);
     if (!strncmp(start,"certificate power-integral",26) && isspace((unsigned char)start[26])) return ck_power_integral(text,why,steps,expected);
