@@ -1434,6 +1434,12 @@ exact conjunction with the complete periodic family (`trig-window`
 certificate, wrapping `trig-preimage`), without truncating infinitely many
 branches near zero or sorting transcendental endpoints numerically.
 
+For a tangent substitution or a logarithmic or square-root phase, the
+direct method must establish that the comparison fails wherever the
+substituted value is undefined. For example, `\tan(x^3)\ne 0` excludes every
+pole, while `\neg(\tan(x^3)=0)` includes them. The latter requires a method
+that can check those additional points.
+
 **Several angles.** With more than one letter inside the trigonometric
 functions (`\sin(a + b)`, the laws of spherical trigonometry, the courses of a
 great circle) the statement is decided by the trigonometric algebra in several

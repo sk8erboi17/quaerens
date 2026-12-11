@@ -45966,6 +45966,19 @@ Each statement declares a diagonal metric among its hypotheses, $g_{ij} = \opera
 
 \section{trigonometry}
 
+% FILE: trig_preimage_domain
+\subsection{Boolean conditions and the domain of a trigonometric preimage}
+A negated comparison can be true outside the domain of one of its operands. The first three requests expose omissions at tangent poles, nonpositive logarithm inputs and negative square-root inputs. The last three keep the comparison positive or the phase total and must still have complete certificates.
+
+\begin{enumerate}
+\item $\displaystyle \{x\in\mathbb{R}\mid \neg(\tan(x^3)=0)\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \neg(\cos(\ln(x))=0)\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \neg(\sin(\sqrt{x})=0)\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \tan(x^3)\ne 0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \cos(\ln(x))\ne 0\}$
+\item $\displaystyle \{x\in\mathbb{R}\mid \neg(\sin(x^3)=0)\}$
+\end{enumerate}
+
 % FILE: book_trigonometry
 \subsection{Goniometric equations, inequalities and systems with their results (100)}
 Every statement below is true. Each says that a goniometric condition in the real variable $x$ holds exactly for the values printed as its result in a school textbook (corrected where the printed result is wrong, as an independent check found). A comparison counts as false where one of its sides has no value. The engine must prove them all.

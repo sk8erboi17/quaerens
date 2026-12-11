@@ -42707,6 +42707,27 @@ static int test_direct_trigonometric_preimages(void) {
     return passed ? 0 : 1;
 }
 
+/* Legge le richieste pubbliche con dominio parziale e i controlli in cui
+ * un confronto positivo richiede il valore, oppure la fase è totale.
+ * Finché i rami aggiuntivi non sono costruiti, i tre casi originali
+ * devono restare aperti invece di comportarsi come disequazioni. */
+static int test_trigonometric_preimage_domain(void) {
+    char *data = read_domain_file("tests/trigonometry/trig_preimage_domain.tex");
+    if (!data) return 1;
+    const char *position = data, *item, *end;
+    int total = 0, passed = 1;
+    engine_init();
+    while (next_item(&position, &item, &end)) {
+        Verdict v = prove_item(item, end);
+        int correct = total < 3 ? v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED
+            : v.outcome == SOLVED && v.certificate && checker_answer(v.certificate) == CK_ACCEPTED;
+        passed = check_result(correct, "direct trigonometric substitution preserves the required operand domains") && passed;
+        total++;
+    }
+    free(data);
+    return passed && check_result(total == 6, "all six preimage domain requests were exercised") ? 0 : 1;
+}
+
 /* 18p-32: finestre razionali esplicite delle tre inverse, con estremi
  * chiusi e aperti e con un logaritmo il cui dominio esclude zero. */
 static int test_trigonometric_rational_windows(void) {
@@ -55650,6 +55671,47 @@ static int test_oscillation_certificates(void) {
            sizeof cases / sizeof *cases);
 #undef OSC
 #undef OSC_F
+    return passed ? 0 : 1;
+}
+
+/* I certificati del vecchio motore avevano tabelle corrette solo dove
+ * il valore sostituito esisteva. Il confronto positivo ne conserva il
+ * dominio; la negazione richiede i pezzi che la tabella non vede. */
+static int test_trig_preimage_partial_domain_certificates(void) {
+    #define TAN_VALUE "(/ (sin (^ x 3)) (cos (^ x 3)))"
+    #define TAN_TABLE "inverse 4 3\nperiod 1\npieces 2\npiece 0 0 1 0\npiece 2 2 1 0\nfactor v\n" \
+                      "interval -2 true\npoint 0 false\ninterval 2 true\nend\n"
+    #define PREIMAGE_HEAD(basis, argument) "certificate trig-preimage\nvariable x\nparameter v\nbasis " basis "\nargument " argument "\nstatement "
+    #define UNIT_TABLE "period 2\npieces 2\npiece 1 2 3 0\npiece 4 5 3 0\nfactor (+ v 1)\nfactor v\nfactor (+ v -1)\n" \
+                       "interval -3 false\npoint -1 true\ninterval (/ -1 2) true\npoint 0 false\ninterval (/ 1 2) true\npoint 1 true\ninterval 3 false\nend\n"
+    static const char *const rejected[] = {
+        PREIMAGE_HEAD("tan", "(^ x 3)") "(not (= " TAN_VALUE " 0))\n" TAN_TABLE,
+        PREIMAGE_HEAD("cos", "(ln x)") "(not (= (cos (ln x)) 0))\ninverse 2 0\n" UNIT_TABLE,
+        PREIMAGE_HEAD("sin", "(sqrt x)") "(not (= (sin (sqrt x)) 0))\ninverse 3 0\n" UNIT_TABLE,
+    };
+    static const char *const accepted[] = {
+        PREIMAGE_HEAD("tan", "(^ x 3)") "(neq " TAN_VALUE " 0)\n" TAN_TABLE,
+        PREIMAGE_HEAD("cos", "(ln x)") "(neq (cos (ln x)) 0)\ninverse 2 0\n" UNIT_TABLE,
+        PREIMAGE_HEAD("sin", "(sqrt x)") "(neq (sin (sqrt x)) 0)\ninverse 3 0\n" UNIT_TABLE,
+    };
+    int passed = 1;
+    for (size_t i = 0; i < sizeof rejected / sizeof *rejected; i++) {
+        const char *why = NULL, *cursor = rejected[i];
+        if (ck_check(&cursor, &why, 0) != CK_REJECTED) {
+            printf("  preimage %zu: a certificate missing part of the domain was not rejected\n", i + 1);
+            passed = 0;
+        }
+        cursor = accepted[i];
+        if (ck_check(&cursor, &why, 0) != CK_ACCEPTED || cursor[strspn(cursor, " \n\t\r")]) {
+            printf("  preimage %zu: the certificate for the atomic inequality was not accepted (%s)\n", i + 1, why ? why : "");
+            passed = 0;
+        }
+    }
+    if (passed) puts("PASS: three partial-domain preimage forgeries rejected and three positive controls accepted");
+    #undef TAN_VALUE
+    #undef TAN_TABLE
+    #undef PREIMAGE_HEAD
+    #undef UNIT_TABLE
     return passed ? 0 : 1;
 }
 
@@ -229437,6 +229499,7 @@ static const Test tests[] = {
     {"checker/test_composition_certificates", CHECKER_ONLY, IN_CHECKER(test_composition_certificates)},
     {"checker/test_spine_certificates", CHECKER_ONLY, IN_CHECKER(test_spine_certificates)},
     {"checker/test_transcendental_certificates", CHECKER_ONLY, IN_CHECKER(test_transcendental_certificates)},
+    {"checker/test_trig_preimage_partial_domain_certificates", CHECKER_ONLY, IN_CHECKER(test_trig_preimage_partial_domain_certificates)},
     {"checker/test_transcendental_text_limits", CHECKER_ONLY, IN_CHECKER(test_transcendental_text_limits_checker)},
     {"checker/test_spectral_certificates", CHECKER_ONLY, IN_CHECKER(test_spectral_certificates)},
     {"checker/test_geometric_certificates", CHECKER_ONLY, IN_CHECKER(test_geometric_certificates)},
@@ -230145,6 +230208,7 @@ static const Test tests[] = {
     {"tensor_calculus/test_tensor_source_binding", WITH_ENGINE, IN_ENGINE(test_tensor_source_binding)},
     {"trigonometry/test_power_preimages", WITH_ENGINE, IN_ENGINE(test_power_preimages)},
     {"trigonometry/test_direct_trigonometric_preimages", WITH_ENGINE, IN_ENGINE(test_direct_trigonometric_preimages)},
+    {"trigonometry/test_trigonometric_preimage_domain", WITH_ENGINE, IN_ENGINE(test_trigonometric_preimage_domain)},
     {"trigonometry/test_trigonometric_rational_windows", WITH_ENGINE, IN_ENGINE(test_trigonometric_rational_windows)},
     {"trigonometry/test_trigonometric_parameter_names", WITH_ENGINE, IN_ENGINE(test_trigonometric_parameter_names)},
     {"trigonometry/test_trigonometry", WITH_ENGINE, IN_ENGINE(test_trigonometry)},

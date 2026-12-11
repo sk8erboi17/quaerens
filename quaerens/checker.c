@@ -9266,7 +9266,9 @@ static void ck_check_signs(void) {
  * una sola volta. L'argomento affine ha pendenza razionale non nulla:
  * invertirlo è una biiezione e scambia gli estremi se la pendenza è
  * negativa. Questa è la soluzione certificata; il motore la rende in
- * LaTeX con i radicali oppure con i nomi delle righe root. */
+ * LaTeX con i radicali oppure con i nomi delle righe root. Quando
+ * l'argomento ha un dominio parziale o la base è la tangente, la
+ * condizione certificata implica che il valore sostituito esista. */
 static int ck_tp_affine(const CkNode *n, int variable, CkNum *slope, CkNum *constant, CkNum *pi) {
     *slope = *constant = *pi = ck_num_int(0);
     if (n->kind == CK_NUMBER) { *constant = ck_num_int(n->value); return 1; }
@@ -9334,6 +9336,24 @@ static int ck_tp_letter(void) {
     if (!isalpha((unsigned char)*ck_cursor) || isalnum((unsigned char)ck_cursor[1])) return -1;
     return *ck_cursor++;
 }
+/* Dimostra che C è falsa quando la lettera della tabella è indefinita.
+ * La presenza della lettera in un operando rende falso un confronto;
+ * nei connettivi soltanto un congiunto sicuramente falso, o una
+ * disgiunzione con due rami sicuramente falsi, prova la stessa cosa.
+ * La negazione di un confronto indefinito può invece essere vera. */
+static int ck_tp_requires_value(const CkNode *body, char parameter) {
+    switch (body->kind) {
+    case CK_EQ: case CK_NEQ: case CK_LESS: case CK_LESS_EQ:
+        return ck_mentions(body, parameter);
+    case CK_AND:
+        return ck_tp_requires_value(body->a, parameter) || ck_tp_requires_value(body->b, parameter);
+    case CK_OR:
+        return ck_tp_requires_value(body->a, parameter) && ck_tp_requires_value(body->b, parameter);
+    default:
+        return 0;
+    }
+}
+
 /* Le inverse ammesse conservano il dominio originale. exp: immagine
  * positiva; ln: argomento positivo e immagine R; sqrt: argomento non
  * negativo e immagine non negativa. Una potenza dispari e' crescente su R,
@@ -9380,6 +9400,9 @@ static void ck_check_trig_preimage(const CkNode *expected,int expected_variable)
     if (expected && !ck_same(statement,expected)) { ck_reject("the window proof replaced its trigonometric condition"); return; }
     const CkNode *body = ck_tp_rewrite(statement, argument, cosine, parameter, &seen);
     if (!body || !seen || !ck_condition_ok(body, 0)) { ck_reject("the original condition does not have the declared substitution"); return; }
+    if ((cosine == 2 || inverse == 2 || inverse == 3) && !ck_tp_requires_value(body, (char)parameter)) {
+        ck_reject("the original condition may hold where the substitution is undefined"); return;
+    }
     const CkNode *domain = ck_pair(CK_AND, ck_pair(CK_LESS_EQ, ck_number_node(-1), ck_tp_variable(parameter)),
                                   ck_pair(CK_LESS_EQ, ck_tp_variable(parameter), ck_number_node(1)));
     const CkNode *condition = cosine == 2 ? body : ck_pair(CK_AND, domain, body);

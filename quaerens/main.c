@@ -68435,6 +68435,21 @@ static Formula *direct_trig_formula(const Formula *f, DirectTrig *d) {
     return out;
 }
 
+/* Ritorna 1 se la condizione riscritta non può valere senza un valore
+ * del parametro. Un confronto che lo usa è falso con operando indefinito.
+ * Basta un congiunto che richiede il valore, mentre una disgiunzione deve
+ * richiederlo in entrambi i rami. Le altre forme logiche non bastano a
+ * garantire che un punto fuori dominio sia da escludere. */
+static int direct_requires_value(const Formula *f, int parameter) {
+    if (f->kind <= F_LESS_EQ)
+        return node_uses_letter(f->left, parameter) || node_uses_letter(f->right, parameter);
+    if (f->kind == F_AND)
+        return direct_requires_value(f->a, parameter) || direct_requires_value(f->b, parameter);
+    if (f->kind == F_OR)
+        return direct_requires_value(f->a, parameter) && direct_requires_value(f->b, parameter);
+    return 0;
+}
+
 static DirectAngle direct_angle(int point, int cosine, int coefficient, Frac turns) {
     if (point < 0) return (DirectAngle){-1, 0, frac_make(coefficient, 2)};
     const Critical *p = &sign_point[point];
@@ -68786,6 +68801,8 @@ static int direct_trig_solutions(const Formula *q, Verdict *verdict) {
     if (rewritten[1] && form[1].seen && form[1].degree < form[selected].degree) selected = 1;
     DirectTrig *d = &form[selected];
     if (!direct_argument(d) || failure) { failure = NULL; return 0; }
+    if ((d->cosine == 2 || d->inner == 2 || d->inner == 3) &&
+        !direct_requires_value(rewritten[selected], parameter)) return 0;
     Frac scale = d->scale, shift = d->shift;
     Formula *lower = formula_node(F_LESS_EQ, NULL, NULL, NULL), *upper = formula_node(F_LESS_EQ, NULL, NULL, NULL);
     lower->left = node_new(N_NEG, node_num(1), NULL); lower->right = node_affine(1, parameter, 0);
