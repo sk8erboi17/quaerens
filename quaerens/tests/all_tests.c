@@ -497,7 +497,7 @@
  *       24a.14 test_program_graphs
  *       24a.15 test_program_inputs
  *       24a.16 test_program_writer
- *       24a.17 test_program_documents
+ *       24a.17 test_program_documents, test_program_execution_figures
  *       24a.18 test_program_document_options
  *       24a.19 test_program_analyses
  *       24a.20 test_book_program_analyses
@@ -46124,6 +46124,58 @@ static int test_program_documents(void) {
     return check_result(total == (int)(sizeof expected / sizeof *expected) && right == total && failures == 0 && unjustified_steps == 0, line) ? 0 : 1;
 }
 
+/* Controlla le figure solo dove un'esecuzione esatta rompe la promessa.
+ * Le figure del PDF e dello SVG condividono la traccia e, nel modo breve,
+ * saltano gli stessi eventi. Il verdetto e i certificati non cambiano. */
+static int test_program_execution_figures(void) {
+    char input[] = "tests/programs/program_execution_figures.tex", name[] = "quaerens-cs";
+    char svg_option[] = "--svg", proofs[] = "--proofs", full[] = "--full-proofs", plain[] = "--plain-proofs";
+    char svg[] = "executions.svg", second[] = "paired.svg", full_svg[] = "full.svg", plain_svg[] = "plain.svg";
+    char doc[] = "executions.tex", full_doc[] = "full.tex", plain_doc[] = "plain.tex";
+    char certificates[] = "--certificates", baseline[] = "baseline.cert", rendered[] = "rendered.cert";
+    char at[] = "--at", values[] = "x = 0, n = 0", refused[] = "refused.svg";
+    char *ordinary[] = {name, certificates, baseline, input, NULL};
+    char *alone[] = {name, svg_option, svg, certificates, rendered, input, NULL};
+    char *paired[] = {name, proofs, doc, svg_option, second, input, NULL};
+    char *complete[] = {name, full, full_doc, svg_option, full_svg, input, NULL};
+    char *bare[] = {name, plain, plain_doc, svg_option, plain_svg, input, NULL};
+    char *collision[] = {name, svg_option, input, input, NULL};
+    char *at_svg[] = {name, at, values, svg_option, refused, input, NULL};
+    if (!place_data(input)) return 1;
+    int before = failures;
+    check(quaerens_cs_main(4, ordinary) == 1, "the refuted triples have a negative exit status");
+    check(quaerens_cs_main(6, alone) == 1 && quaerens_cs_main(6, paired) == 1 &&
+          quaerens_cs_main(6, complete) == 1 && quaerens_cs_main(6, bare) == 1, "all figure modes preserve the exit status");
+
+    char *a = read_file(svg), *b = read_file(second), *f = read_file(full_svg), *p = read_file(plain_svg);
+    char *tex = read_file(doc), *pdf = read_file("executions-plots.pdf");
+    char *cert_a = read_file(baseline), *cert_b = read_file(rendered);
+    check(a && b && !strcmp(a, b), "the SVG is the same when the same figures are included in the proof");
+    check(a && count(a, "Counterexample execution, item ") == 7 &&
+          count(a, "Counterexample execution, item 3") == 5 && !strstr(a, "Counterexample execution, item 4") &&
+          !strstr(a, "Counterexample execution, item 5") && !strstr(a, "Counterexample execution, item 6"),
+          "only executed counterexamples are drawn and the long one spans several figures");
+    check(a && strstr(a, ">Postcondition fails</text>") && strstr(a, ">Assertion fails</text>") &&
+          strstr(a, ">x = 30</text>") && strstr(a, ">Loop 1 test 31 exits</text>") &&
+          strstr(a, ">11 events omitted</text>") && count(a, "<circle ") == 3,
+          "the SVG shows exact assignments, loop exits and distinct ways the program fails");
+    check(f && count(f, "Counterexample execution, item 3") == 6 && !strstr(f, "events omitted") &&
+             p && !strstr(p, "Counterexample execution"), "the complete and plain document options control trace detail");
+    check(a && pdf && tex && count(a, "<g transform=") == count(pdf, "/Type /Page /Parent") &&
+          count(pdf, "Counterexample execution, item ") == 7 &&
+          count(tex, "\\includegraphics") == count(pdf, "/Type /Page /Parent"), "each SVG figure is included in the proof as a vector PDF page");
+    check(cert_a && cert_b && *cert_a && !strcmp(cert_a, cert_b), "rendering leaves the certificates byte-for-byte identical");
+
+    char *original = read_file(input);
+    check(quaerens_cs_main(4, collision) == 1 && quaerens_cs_main(6, at_svg) == 1,
+          "the SVG cannot replace an input and cannot be combined with point execution");
+    char *after = read_file(input), *unexpected = read_file(refused);
+    check(original && after && !strcmp(original, after) && !unexpected, "neither rejected invocation writes its destination");
+    free(a); free(b); free(f); free(p); free(tex); free(pdf); free(cert_a); free(cert_b);
+    free(original); free(after); free(unexpected);
+    return failures != before;
+}
+
 /* -----------------------------------------------------------------------------
  * 24a.18 test_program_document_options
  * -----------------------------------------------------------------------------
@@ -46174,12 +46226,17 @@ static int test_program_document_options(void) {
     engine_init();
     check(place_data(data), "the items are placed");
 
-    /* 1. Lo stesso documento a ogni esecuzione. */
-    char *run_first[] = {name, proofs, first, data, NULL}, *run_second[] = {name, proofs, second, data, NULL};
+    /* 1. Stessa destinazione, quindi anche lo stesso nome delle figure
+     * citato nel documento. I due file sono deterministici. */
+    char *run_first[] = {name, proofs, first, data, NULL};
     int code = quaerens_cs_main(4, run_first);
-    check(quaerens_cs_main(4, run_second) == code, "the same exit code at every run");
-    char *a = read_text_file(first), *b = read_text_file(second);
+    char *a = read_text_file(first), *plot_a = read_file("options_first-plots.pdf");
+    check(quaerens_cs_main(4, run_first) == code, "the same exit code at every run");
+    char *b = read_text_file(first), *plot_b = read_file("options_first-plots.pdf");
     check(a && b && strcmp(a, b) == 0, "two runs write the same document, byte for byte");
+    check(plot_a && plot_b && strcmp(plot_a, plot_b) == 0, "two runs write the same figure PDF, byte for byte");
+    free(plot_a);
+    free(plot_b);
 
     /* 2. Senza svolgimenti, e con tutto. */
     char *run_plain[] = {name, plain, plain_doc, data, NULL}, *run_full[] = {name, full, full_doc, data, NULL};
@@ -226944,6 +227001,7 @@ static void plot_svg(void) {
     pl_axvline(axes, 0.5, PL_RED, 1, 1);
     pl_axvspan(axes, 0.75, 0.25, PL_BLUE);
     pl_marker(axes, 0.25, 0.75, PL_GREEN, 0);
+    pl_text_fit(axes, 0.5, 0.5, "mmmmmmmmmm", 30);
     for (int i = 0; i < 2; i++) {
         PlSvg *svg = pl_svg_open(i ? second : path);
         check(svg && !pl_svg_savefig(svg, NULL), "the SVG refuses a missing figure");
@@ -226959,6 +227017,7 @@ static void plot_svg(void) {
           "SVG renders reference lines and markers");
     check(first && strstr(first, "id=\"clip1\"") && strstr(first, "id=\"clip2\"") &&
           count(first, "<g transform=") == 2, "SVG clips are unique across figures");
+    check(first && strstr(first, ">mm...</text>"), "SVG fits long labels to their column");
     check(!pl_svg_open(NULL) && !pl_svg_close(NULL), "SVG handles missing paths and streams");
     free(first); free(repeat);
     remove(path); remove(second);
@@ -230080,6 +230139,7 @@ static const Test tests[] = {
     {"programs/test_program_division", WITH_ENGINE, IN_ENGINE(test_program_division)},
     {"programs/test_program_document_options", WITH_ENGINE, IN_ENGINE(test_program_document_options)},
     {"programs/test_program_documents", WITH_ENGINE, IN_ENGINE(test_program_documents)},
+    {"programs/test_program_execution_figures", WITH_ENGINE, IN_ENGINE(test_program_execution_figures)},
     {"programs/test_program_execution", WITH_ENGINE, IN_ENGINE(test_program_execution)},
     {"programs/test_program_graphs", WITH_ENGINE, IN_ENGINE(test_program_graphs)},
     {"programs/test_program_inputs", WITH_ENGINE, IN_ENGINE(test_program_inputs)},

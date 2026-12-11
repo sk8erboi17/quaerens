@@ -1,0 +1,33 @@
+# Figure coverage
+
+Quaerens uses one native C plot library for standalone SVG and for the vector
+pages included in proof PDFs. The coverage below tracks the figures
+Quaerens draws from mathematical results or executions.
+
+| Subject | Figures available and evidence used | Coverage still open |
+| --- | --- | --- |
+| Abstract algebra | Generator action on a finite permutation orbit accepted by the standalone checker. The table uses the original points and generators. | Other group constructions, lattices, rings and fields. |
+| Real equations and inequalities | Comparison curves, exact solution bands and number lines from checked sign tables. Some parameter cases have separate slices. | Coupled systems and general parameter families. |
+| Exponentials, logarithms, powers, roots and trigonometry | Supported univariate comparisons use the same sign plots. Checked periodic solutions can use the unit circle and exact angular bounds. | Explicit domain and transformation figures beyond the existing plots. |
+| Calculus and real analysis | Function studies show the checked curve, critical points and sign intervals. | Illustrations specific to limits, derivatives of general expressions, integration, and convergence for series. |
+| Induction and recurrences | Initial values appear in some worked induction figures. | Recurrence transitions, bounds and long-term behavior. |
+| Number theory and arithmetic | Some verified congruence solutions are drawn on a number line using their residue classes. | Proof figures for divisibility, prime factors, Diophantine equations and integer projections. |
+| Linear algebra and matrices | — | Exact elimination steps, rank, kernels, maps and decompositions. |
+| Fourier analysis | — | Certified coefficient and frequency relationships. |
+| Differential equations and fixed points | — | Solution branches, initial conditions, equilibria and stability. |
+| Multivariable calculus and tensors | — | Certified regions, point and direction witnesses, and tensor components. |
+| Geometry and metric spaces | — | Incidence and distance diagrams from checked constructions or finite models. |
+| Computational topology | — | Certified complexes, boundaries, chain maps and filtration data. |
+| Mathematical statistics and vector quantization | — | Verified supports, mass functions, distributions, inferential quantities and assignments. |
+| Set theory, first-order logic and inductive datatypes | — | Finite sets and models, relations, derivations and constructor witness graphs. |
+| Compositional proof search | — | The verified dependencies of a selected derivation. |
+| Hoare logic, execution and routines | A refuted triple can show its exact execution from input to failure, with recorded assignments, branch choices, loop steps and the terminal event. | Proof structure and execution evidence for proved triples and routines. |
+| Arrays, data structures and heap | The same counterexample trace shows recorded array values where the executor supplies them. | Alias, heap and ownership diagrams with explicit references. |
+| Static analysis and synthesis | — | Abstract states, transfer edges, candidate acceptance and rejected obligations with valid witnesses. |
+| Cost and optimization | — | Certified cost formulas and values, plus verified optimization steps. |
+| Hardware architecture | — | Checked timing and logic traces, circuit graphs, and memory access data. |
+
+The subjects are grouped from the mathematics, computer science and hardware
+coverage in [the repository overview](../README.md) and the domain sections
+of [the regression corpus](../quaerens/tests/all.tex). Engine and output
+tests verify shared infrastructure across these subjects.

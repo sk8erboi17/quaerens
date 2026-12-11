@@ -2180,6 +2180,32 @@ static void pl_svg_rect(PlDrawing *draw, double x, double y, double width, doubl
             x, draw->height - y - height, width, height);
 }
 
+/* Registra un'etichetta centrata al punto dei dati (x, y), larga al più
+ * width punti. Se non ci sta abbrevia con tre puntini. Usa le stesse
+ * misure che usano il PDF e la legenda; il pannello copia il risultato. */
+void pl_text_fit(PlAxes *axes, double x, double y, const char *text, double width) {
+    if (!axes || !text || !(width > 0)) return;
+    char label[256];
+    const char dots[] = "...";
+    double used = 0, tail = pl_text_width(dots, PL_LABEL_SIZE);
+    size_t n = 0;
+    while (text[n] && n < sizeof label - sizeof dots) {
+        double advance = PL_LABEL_SIZE * pl_glyph_width[pl_printable(text[n]) - 32] / 1000;
+        if (used + advance > width) break;
+        used += advance;
+        n++;
+    }
+    memcpy(label, text, n);
+    if (text[n] && tail <= width) {
+        while (n && used + tail > width) {
+            n--;
+            used -= PL_LABEL_SIZE * pl_glyph_width[pl_printable(label[n]) - 32] / 1000;
+        }
+        memcpy(label + n, dots, sizeof dots);
+    } else label[n] = '\0';
+    pl_text(axes, x, y, label);
+}
+
 /* Scrive text in nero, in corpo size, con la linea di base all'altezza y.
  * anchor dice quale punto della scritta sta in x: 0 l'inizio, 0.5 il centro,
  * 1 la fine. Non fa nulla se text è NULL. Va chiamata fuori da q e Q, dove
@@ -258971,6 +258997,33 @@ static int document_overwrites(const char *path, char *const *inputs, int count)
            (names.want_pdf && path_among(path, inputs, count));
 }
 
+/* Trova --svg fra le coppie che precedono gli ingressi. Restituisce NULL
+ * o il motivo di rifiuto, prima che qualsiasi file d'uscita venga aperto.
+ * In caso di successo *svg è NULL se l'opzione manca, altrimenti un
+ * argomento preso in prestito. Il controllo dei nomi è quello del PDF. */
+static const char *document_svg_option(int argc, char **argv, char **svg) {
+    int inputs = 0;
+    *svg = NULL;
+    while (inputs + 1 < argc && strncmp(argv[inputs], "--", 2) == 0) {
+        if (strcmp(argv[inputs], "--svg") == 0) {
+            if (*svg) return "repeated --svg option";
+            *svg = argv[inputs + 1];
+        }
+        inputs += 2;
+    }
+    if (!*svg) return NULL;
+    int overwrites = path_among(*svg, argv + inputs, argc - inputs);
+    for (int i = 0; i < inputs && !overwrites; i += 2) {
+        const char *option = argv[i];
+        if (strcmp(option, "--proofs") == 0 || strcmp(option, "--full-proofs") == 0 || strcmp(option, "--plain-proofs") == 0)
+            overwrites = document_overwrites(argv[i + 1], svg, 1);
+        else if (strcmp(option, "--certificates") == 0 || strcmp(option, "--graph-json") == 0 ||
+                 strcmp(option, "--optimizer-json") == 0 || strcmp(option, "--search-measures") == 0)
+            overwrites = path_among(*svg, argv + i + 1, 1);
+    }
+    return overwrites ? "the SVG would overwrite another file in this run" : NULL;
+}
+
 /* Comincia il documento *document nel file path e ne scrive il preambolo,
  * che è quello di tests/all.tex più il pacchetto per includere i grafici.
  * Con un nome che finisce in .pdf scrive il documento LaTeX con lo stesso
@@ -274270,8 +274323,8 @@ typedef struct {
 } CsProofRecord;
 static CsProofRecord cs_proof_record[CS_TRACE_CONDITIONS];
 
-/* Il documento in cui si scrive (capitolo C11a), NULL senza --proofs, e il
- * foglio delle rese: un file temporaneo dove la dimostrazione di ogni
+/* Il documento in cui si scrive (capitolo C11a), NULL senza documento o
+ * SVG, e il foglio delle rese: un file temporaneo dove la dimostrazione di ogni
  * condizione si scrive appena prove() la dà, perché il verdetto, la
  * spiegazione e il grafico di Quaerens Math valgono solo fino
  * all'enunciato dopo. Il documento la copia al suo posto dopo la
@@ -274288,8 +274341,13 @@ static FILE *cs_scratch;
  * dei grafici, con i numeri di pagina giusti, perché le rese si copiano
  * nell'ordine in cui si scrivono. */
 static void cs_render_proof(CsProofRecord *r, const char *text, const Verdict *v) {
-    if (!cs_document || !cs_scratch) return;
+    if (!cs_document) return;
     FILE *tex = cs_document->tex;
+    if (!tex) {
+        document_statement(cs_document, text, v, figure, &explanation);
+        return;
+    }
+    if (!cs_scratch) return;
     cs_document->tex = cs_scratch;
     r->proof_at = ftell(cs_scratch);
     document_statement(cs_document, text, v, figure, &explanation);
@@ -288580,6 +288638,8 @@ CsVerdict cs_decide_item(const char *item, const char *end) {
  *      un'esecuzione che manca la promessa l'ingresso e il percorso, un
  *      passo alla volta, con lo stato dopo ogni comando e ogni giro, fino
  *      al punto in cui la promessa si rompe;
+ *      Se l'esecuzione manca la promessa, dalla stessa traccia si può
+ *      disegnare la tabella cronologica in PDF e SVG.
  *   5. il verdetto, la riga del resoconto, e ciò che certifica: nulla, se
  *      una condizione che serve non è certificata.
  *
@@ -289262,6 +289322,140 @@ static void cs_doc_window(const CsTriple *t, const CsWindow *w) {
     cs_put(&cs_doc, " ");
 }
 
+/* Quanti eventi in mezzo al percorso sono riassunti in una riga, sia nel
+ * disegno sia nel testo. In forma completa non se ne nasconde nessuno. */
+static int cs_doc_trace_gap(const CsRunTrace *run) {
+    int hidden = run->events - CS_TRACE_HEAD - CS_TRACE_TAIL;
+    return cs_document_detail < 2 && hidden > 1 ? hidden : 0;
+}
+
+/* Aggiunge a out una costante già conservata dalla traccia. Le cifre
+ * possono essere molto più di quelle che un double rappresenta. */
+static void cs_timeline_constant(CsText *out, const CsExpr *value) {
+    if (!value) return;
+    if (value->kind == CS_NEG) {
+        cs_put(out, "-");
+        value = value->a;
+    }
+    if (value->kind == CS_NUM) cs_put(out, "%s", value->digits);
+    else if (value->kind == CS_RAT) cs_put(out, "%s/%s", value->a->digits, value->b->digits);
+}
+
+/* Rende la coppia lettera-valore della traccia con il nome esterno della
+ * lettera. out è in prestito e mette la virgola fra coppie consecutive. */
+static void cs_timeline_pair(CsText *out, const CsTriple *t, int letter, const CsExpr *value) {
+    if (!value) return;
+    const char *name = greek_external(t->greek_alias, letter);
+    cs_put(out, "%s%s = ", out->length ? ", " : "", name ? name : cs_name_of(t, letter));
+    cs_timeline_constant(out, value);
+}
+
+/* Ritorna l'etichetta dell'evento, eventualmente composta in label. Il
+ * comando di FAIL può mancare quando si calcola una funzione. */
+static const char *cs_timeline_action(const CsEvent *e, char *label, size_t size) {
+    switch (e->kind) {
+    case CS_EVENT_START: return "Precondition holds";
+    case CS_EVENT_BRANCH: return e->holds ? "Then branch" : "Else branch";
+    case CS_EVENT_TURN:
+        snprintf(label, size, "Loop %d test %d %s", e->command->number, e->turn, e->holds ? "enters" : "exits");
+        return label;
+    case CS_EVENT_STOP: return "Assumption stops run";
+    case CS_EVENT_FAIL:
+        return e->command && e->command->kind == CS_ASSERT ? "Assertion fails" : "Execution fails";
+    case CS_EVENT_VALUE: return "Function returns";
+    case CS_EVENT_END: return e->holds ? "Postcondition holds" : "Postcondition fails";
+    case CS_EVENT_DONE:
+        switch (e->command->kind) {
+        case CS_ASSIGN: return "Assignment";
+        case CS_DECLARE: return "Declaration";
+        case CS_CALL_COMMAND: return "Call returns";
+        case CS_ASSERT: return "Assertion holds";
+        case CS_ASSUME: return "Assumption holds";
+        case CS_SKIP: return "Skip";
+        default: return "Command completes";
+        }
+    }
+    return "";
+}
+
+/* Compone i dati visibili dell'evento in out: lo stato d'ingresso, le
+ * modifiche effettive, il valore restituito o il motivo di un errore.
+ * Gli array hanno già una notazione testuale nella traccia esatta. */
+static void cs_timeline_detail(CsText *out, const CsTriple *t, const CsRunTrace *run, const CsEvent *e) {
+    if (e->kind == CS_EVENT_START) {
+        int slot[CS_LETTERS], count = cs_inputs(t, run->routine, slot);
+        for (int i = 0; i < count; i++)
+            if (t->domain[slot[i]] != CS_ARRAY) cs_timeline_pair(out, t, t->letter[slot[i]], run->start[slot[i]]);
+    } else if (e->kind == CS_EVENT_DONE) {
+        for (int i = 0; i < e->count; i++) cs_timeline_pair(out, t, e->letter[i], e->value[i]);
+    } else if (e->kind == CS_EVENT_FAIL && e->why) cs_put(out, "%s", e->why);
+    else if (e->kind == CS_EVENT_VALUE) cs_timeline_constant(out, e->value[0]);
+
+    const char *arrays = e->kind == CS_EVENT_START ? run->arrays : e->arrays;
+    if (arrays) cs_put(out, "%s%s", out->length ? ", " : "", arrays);
+}
+
+/* Disegna l'esecuzione esatta che ha smentito la tripla. Si chiamano solo
+ * eventi riprodotti dall'esecutore, senza usare i controesempi delle
+ * condizioni di verifica come se fossero esecuzioni. Una traccia interrotta
+ * dalla memoria manca dell'ingresso o della fine e non produce un disegno.
+ * Le pagine condividono la numerazione degli eventi con il testo. */
+static void cs_doc_timeline(Document *document, const CsTriple *t, int item) {
+    const CsRunTrace *run = &cs_runs.run;
+    if (!run->first || run->first->kind != CS_EVENT_START || !run->last ||
+        (run->last->kind != CS_EVENT_FAIL && (run->last->kind != CS_EVENT_END || run->last->holds))) return;
+
+    const CsEvent *event = run->first;
+    int number = 0, gap = cs_doc_trace_gap(run);
+    int remaining = run->events - (gap ? gap - 1 : 0);
+    CsText detail = {0};
+    while (remaining > 0) {
+        const int rows = remaining < 11 ? remaining : 11;
+        PlFigure *plot = pl_figure(7.5, (120.0 + 20 * rows) / PL_POINTS_PER_INCH);
+        char title[128];
+        snprintf(title, sizeof title, "Counterexample execution, item %d", item);
+        pl_suptitle(plot, title);
+        PlAxes *axes = pl_add_axes(plot, 1);
+        pl_set_xlim(axes, 0, 48);
+        pl_set_ylim(axes, 0, rows + 1);
+        pl_set_xticks(axes, NULL, NULL, 0);
+        pl_set_yticks(axes, NULL, NULL, 0);
+        pl_axvspan(axes, 0, 8, PL_BLUE);
+        pl_axvline(axes, 8, PL_GRAY, 0.6, 0);
+        pl_axvline(axes, 23, PL_GRAY, 0.6, 0);
+        pl_text(axes, 4, rows + 0.3, "Step");
+        pl_text(axes, 15.5, rows + 0.3, "Event");
+        pl_text(axes, 35.5, rows + 0.3, "Recorded values or reason");
+
+        for (int row = 0; row < rows; row++) {
+            double top = rows - row, y = top - 0.68;
+            char step[32], action[128];
+            pl_axhline(axes, top, PL_GRAY, 0.55, 0);
+            cs_text_clear(&detail);
+            if (gap && number == CS_TRACE_HEAD) {
+                for (int i = 0; i < gap; i++) event = event->next;
+                number += gap;
+                pl_text(axes, 4, y, "...");
+                snprintf(action, sizeof action, "%d events omitted", gap);
+                pl_text(axes, 15.5, y, action);
+                continue;
+            }
+            snprintf(step, sizeof step, "%d", number++);
+            pl_text(axes, 4, y, step);
+            pl_text_fit(axes, 15.5, y, cs_timeline_action(event, action, sizeof action), 138);
+            cs_timeline_detail(&detail, t, run, event);
+            if (detail.length && !detail.broken) pl_text_fit(axes, 35.5, y, detail.text, 230);
+            if (event->kind == CS_EVENT_FAIL || (event->kind == CS_EVENT_END && !event->holds))
+                pl_marker(axes, 6.7, y + 0.17, PL_RED, 1);
+            event = event->next;
+        }
+        document_plot_page(document, plot, "0.96");
+        pl_close(plot);
+        remaining -= rows;
+    }
+    free(detail.text);
+}
+
 /* Il percorso registrato dell'esecuzione che manca la promessa (cs_runs.run),
  * un passo alla volta, con lo stato delle lettere d'ingresso (e dei
  * risultati di un metodo) dopo ogni comando; in breve, di un percorso lungo,
@@ -289274,18 +289468,18 @@ static void cs_doc_trace(FILE *tex, const CsTriple *t) {
     int slot[CS_LETTERS], count = cs_inputs(t, run->routine, slot), number = 0;
     for (int k = 0; d && k < d->results; k++) slot[count++] = t->index[(unsigned char)d->result[k]];
     memcpy(value, run->start, sizeof value);
+    int gap = cs_doc_trace_gap(run);
     cs_put(&cs_doc, "The run ");
     cs_put_from(&cs_doc, cs_verdict_input.text, 1);
     cs_put(&cs_doc, ", one step at a time, with the state after each step:\n\\begin{itemize}\n");
     cs_doc_flush(tex);
     for (const CsEvent *e = run->first; e; e = e->next, number++) {
         for (int k = 0; k < e->count; k++) value[t->index[e->letter[k]]] = e->value[k];
-        int hidden = cs_document_detail < 2 && run->events > CS_TRACE_HEAD + CS_TRACE_TAIL + 1 && number >= CS_TRACE_HEAD &&
-                     number < run->events - CS_TRACE_TAIL;
+        int hidden = gap && number >= CS_TRACE_HEAD && number < CS_TRACE_HEAD + gap;
         if (hidden) {
             if (number == CS_TRACE_HEAD)
                 fprintf(tex, "\\item[$\\vdots$] %d steps are not written here; \\texttt{-{}-full-proofs} writes them all.\n",
-                        run->events - CS_TRACE_HEAD - CS_TRACE_TAIL);
+                        gap);
             continue;
         }
         cs_put(&cs_doc, "\\item[%d.] ", number);
@@ -289459,27 +289653,30 @@ static void cs_doc_verdict(FILE *tex, const CsTriple *t, const CsVerdict *v) {
 /* Scrive nel documento la voce [item, end) del file, appena decisa con il
  * verdetto v da cs_decide_item() mentre si registrava: vedi in testa al
  * capitolo. */
-static void cs_document_item(Document *document, const char *item, const char *end, const CsVerdict *v) {
+static void cs_document_item(Document *document, const char *item, const char *end, const CsVerdict *v, int number) {
     static char formula[1 << 16];
     FILE *tex = document->tex;
-    fputs("\\item ", tex);
-    if (!cs_item_formula(item, end, formula, sizeof formula)) document_formula(tex, formula);
-    if (cs_pa_is_item(formula)) {
-        cs_pa_document(tex, v);
-        return;
+    const CsTriple *t = cs_item_record.read ? &cs_item_record.triple : NULL;
+    if (tex) {
+        fputs("\\item ", tex);
+        if (!cs_item_formula(item, end, formula, sizeof formula)) document_formula(tex, formula);
+        if (cs_pa_is_item(formula)) {
+            cs_pa_document(tex, v);
+            return;
+        }
+        if (!t) {
+            fputs("The item is not read as a triple, a request or a list of declarations.\n\n", tex);
+            cs_doc_verdict(tex, NULL, v);
+            return;
+        }
+        cs_put_source = t;
+        cs_doc_as_read(tex, t);
+        if (cs_document_detail) cs_doc_derivation(tex, t);
+        cs_doc_conditions(tex, t);
+        cs_doc_runs(tex, t);
+        cs_doc_verdict(tex, t, v);
     }
-    if (!cs_item_record.read) {
-        fputs("The item is not read as a triple, a request or a list of declarations.\n\n", tex);
-        cs_doc_verdict(tex, NULL, v);
-        return;
-    }
-    const CsTriple *t = &cs_item_record.triple;
-    cs_put_source = t;
-    cs_doc_as_read(tex, t);
-    if (cs_document_detail) cs_doc_derivation(tex, t);
-    cs_doc_conditions(tex, t);
-    cs_doc_runs(tex, t);
-    cs_doc_verdict(tex, t, v);
+    if (t && v->outcome == REFUTED && cs_runs.traced && cs_document_detail) cs_doc_timeline(document, t, number);
 }
 
 /* =============================================================================
@@ -298538,7 +298735,8 @@ static int quaerens_cs_main(int argc, char **argv) {
         return !written;
     }
     FILE *certificates = NULL, *optimizer = NULL;
-    Document document;
+    Document document = {0};
+    char *svg_path = NULL;
     const char *at = NULL, *problem = NULL;
     int first = 1, detail = -1;
 
@@ -298551,6 +298749,8 @@ static int quaerens_cs_main(int argc, char **argv) {
         return 1;
     }
     if (at) first = 3;
+    problem = document_svg_option(argc - 1, argv + 1, &svg_path);
+    if (problem) { printf("ERROR: %s\n", problem); return 1; }
 
     /* Le opzioni, ognuna al più una volta, prima dei file; dei documenti
      * uno solo. Il file di un'opzione non può essere un altro argomento: lo
@@ -298558,7 +298758,7 @@ static int quaerens_cs_main(int argc, char **argv) {
      * nessuno dei tre può esserlo. */
     for (; !at && first + 1 < argc && !problem; first += 2) {
         const char *option = argv[first], *path = argv[first + 1];
-        if (!strcmp(option,"--memory-budget") || !strcmp(option,"--checker-work"))continue;
+        if (!strcmp(option,"--memory-budget") || !strcmp(option,"--checker-work") || !strcmp(option,"--svg")) continue;
         int asked = strcmp(option, "--plain-proofs") == 0 ? 0 : strcmp(option, "--proofs") == 0 ? 1 : strcmp(option, "--full-proofs") == 0 ? 2 : -1;
         if (asked >= 0) {
             if (detail >= 0) problem = "only one document is written: --proofs, --full-proofs and --plain-proofs are not given together";
@@ -298577,10 +298777,12 @@ static int quaerens_cs_main(int argc, char **argv) {
             if (i != first + 1 && strcmp(argv[i], path) == 0) problem = "the output file would overwrite another argument";
         if (!problem && !(*target = fopen(path, "w"))) problem = "cannot write the file";
     }
-    if (problem || first >= argc) {
-        if (problem) printf("ERROR: %s: %s\n", problem, argv[first - 1]);
+    int svg_open_failed = !problem && first < argc && svg_path && !(document.svg = pl_svg_open(svg_path));
+    if (problem || svg_open_failed || first >= argc) {
+        if (svg_open_failed) printf("ERROR: cannot write %s\n", svg_path);
+        else if (problem) printf("ERROR: %s: %s\n", problem, argv[first - 1]);
         else
-            printf("Usage: mathresearcher --cs [--memory-budget bytes] [--checker-work N] [--certificates file] [--graph-json file] [--optimizer-json file] [--proofs | --full-proofs | --plain-proofs "
+            printf("Usage: mathresearcher --cs [--memory-budget bytes] [--checker-work N] [--certificates file] [--graph-json file] [--optimizer-json file] [--svg file] [--proofs | --full-proofs | --plain-proofs "
                    "file] file.tex ...\n"
                    "       mathresearcher --cs --at \"x = 1, y = 0\" file.tex ...\n"
                    "       mathresearcher --cs --core-rules file\n"
@@ -298597,14 +298799,14 @@ static int quaerens_cs_main(int argc, char **argv) {
      * il documento di Quaerens Math vuole, come con main() (capitolo 23).
      * I valori di prima tornano alla fine. */
     int figures = figures_wanted, explanations = explanations_wanted, compact = compact_proofs;
-    if (detail >= 0) {
+    if (detail >= 0 || document.svg) {
         figures_wanted = 1;
-        explanations_wanted = detail > 0;
-        compact_proofs = detail == 1;
-        cs_document_detail = detail;
+        explanations_wanted = detail != 0;
+        compact_proofs = detail <= 1 && detail != 0;
+        cs_document_detail = detail >= 0 ? detail : 1;
         cs_recording = 1;
         cs_document = &document;
-        cs_scratch = tmpfile();
+        if (document.tex) cs_scratch = tmpfile();
     }
 
     /* Un file per argomento, una tripla per voce. */
@@ -298643,7 +298845,7 @@ static int quaerens_cs_main(int argc, char **argv) {
             if (cs_document) {
                 /* L'elenco si apre alla prima voce: uno vuoto non si compila. */
                 if (total == 1) document_list(cs_document, 1);
-                cs_document_item(cs_document, item, end, &v);
+                cs_document_item(cs_document, item, end, &v, total);
             }
         }
         if (cs_document && total) document_list(cs_document, 0);
@@ -298661,6 +298863,7 @@ static int quaerens_cs_main(int argc, char **argv) {
     if (cs_document) {
         problem = document_close(cs_document);
         if (problem) printf("ERROR: %s\n", problem);
+        if (document.svg_failed) all_proved = 0;
         if (cs_scratch) fclose(cs_scratch);
         cs_scratch = NULL;
         cs_document = NULL;
@@ -299047,34 +299250,17 @@ int main(int argc, char **argv) {
     int first = 1, documented = 0, inputs = 1, at = 0, writes = 0;
     while (inputs + 1 < argc && strncmp(argv[inputs], "--", 2) == 0) {
         at |= strcmp(argv[inputs], "--at") == 0;
-        if (strcmp(argv[inputs], "--svg") == 0) {
-            if (svg_path) { puts("ERROR: repeated --svg option"); return 1; }
-            svg_path = argv[inputs + 1];
-        }
         writes |= strcmp(argv[inputs], "--certificates") == 0 || strcmp(argv[inputs], "--graph-json") == 0 ||
-                  strcmp(argv[inputs], "--search-measures") == 0 ||
+                  strcmp(argv[inputs], "--search-measures") == 0 || strcmp(argv[inputs], "--svg") == 0 ||
                   strcmp(argv[inputs], "--proofs") == 0 || strcmp(argv[inputs], "--full-proofs") == 0 || strcmp(argv[inputs], "--plain-proofs") == 0;
         inputs += 2;
     }
-    if (at && (writes || svg_path)) {
+    if (at && writes) {
         printf("ERROR: --at decides each statement at a point, and writes no document, certificates or graph\n");
         return 1;
     }
-    /* Il file SVG non deve coincidere con gli ingressi, il documento
-     * o i registri: si controllano i nomi prima di aprirli. */
-    if (svg_path) {
-        char *destination[] = {svg_path};
-        int overwrites = path_among(svg_path, argv + inputs, argc - inputs);
-        for (int i = 1; i < inputs && !overwrites; i += 2) {
-            const char *option = argv[i];
-            if (strcmp(option, "--proofs") == 0 || strcmp(option, "--full-proofs") == 0 || strcmp(option, "--plain-proofs") == 0)
-                overwrites = document_overwrites(argv[i + 1], destination, 1);
-            else if (strcmp(option, "--certificates") == 0 || strcmp(option, "--graph-json") == 0 ||
-                     strcmp(option, "--search-measures") == 0)
-                overwrites = path_among(svg_path, argv + i + 1, 1);
-        }
-        if (overwrites) { printf("ERROR: the SVG would overwrite another file in this run: %s\n", svg_path); return 1; }
-    }
+    const char *svg_problem = document_svg_option(argc - 1, argv + 1, &svg_path);
+    if (svg_problem) { printf("ERROR: %s\n", svg_problem); return 1; }
     at = 0;
     for (; first + 1 < argc && strncmp(argv[first], "--", 2) == 0; first += 2) {
         if (strcmp(argv[first], "--svg") == 0) continue;

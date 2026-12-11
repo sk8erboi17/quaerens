@@ -51191,6 +51191,21 @@ Each item below is one construct of the language of Quaerens CS, for the documen
 \item $\displaystyle \forall x, y \in \mathbb{Z}\ [?]\ \mathbf{if}\ x < 20\ \mathbf{then}\ y := 3\ \mathbf{else}\ y := 2\ \mathbf{fi}\ [x + y = 22]$
 \end{enumerate}
 
+% FILE: program_execution_figures
+\subsection{Counterexample execution figures}
+The figures follow executed commands and include the actual falsifying event.
+The cases cover a failed postcondition, a failed assertion, a long execution
+with a compact view, a weak annotation on a correct program, a proved triple,
+and a blocked execution that does not refute its triple.
+\begin{enumerate}
+\item $\displaystyle \forall x, n \in \mathbb{Z}\ \{n \ge 0\}\ x := 0;\ \mathbf{while}\ x \le n\ \mathbf{invariant}\ x \le n + 1\ \mathbf{do}\ x := x + 1\ \mathbf{od}\ \{x = n\}$
+\item $\displaystyle \forall x \in \mathbb{Z}\ \{x = 0\}\ \mathbf{assert}\ x \ne 0\ \{\mathbf{true}\}$
+\item $\displaystyle \forall x \in \mathbb{Z}\ \{x = 0\}\ \mathbf{while}\ x < 30\ \mathbf{invariant}\ 0 \le x \le 30\ \mathbf{do}\ x := x + 1\ \mathbf{od}\ \{x = 29\}$
+\item $\displaystyle \forall x, n \in \mathbb{Z}\ \{n \ge 0\}\ x := 0;\ \mathbf{while}\ x < n\ \mathbf{invariant}\ x \ge 0\ \mathbf{do}\ x := x + 1\ \mathbf{od}\ \{x = n\}$
+\item $\displaystyle \forall x \in \mathbb{Z}\ \{x = 0\}\ x := x + 1\ \{x = 1\}$
+\item $\displaystyle \forall x \in \mathbb{Z}\ \{x = 0\}\ \mathbf{assume}\ x > 0\ \{x = 2\}$
+\end{enumerate}
+
 % FILE: synthesis_triples
 \subsection{Holes that the engine fills (13)}
 Every item below leaves to the engine a part of its proof or of its program, written $?$ (stage S of Quaerens CS): the invariant of a loop, also as $? \land I$, which strengthens a given invariant $I$; the measure of a loop or of a declaration; the guard of an $\mathbf{if}$; the values of an assignment. They cover counting, multiplication by sums, division by subtraction, a square as a sum of odd numbers, a recursive function as a term of the invariant, a recursive function, a recursive method, the Ackermann function, a guard, a swap through a temporary letter, a strengthened invariant, an initialization, and the postcondition of a function that its caller needs.
