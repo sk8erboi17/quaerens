@@ -58078,6 +58078,43 @@ static int test_affine_integer_projection_certificates(void) {
     if (source_answer_fixture_version("floor-cells",4,grid_closed,"result true\n",NULL,&request,0)!=CK_REJECTED) passed=0;
     request=(CkExpected){grid_closed,"false"};
     if (source_answer_fixture_version("floor-cells",4,grid_closed,"result true\n",NULL,&request,0)!=CK_REJECTED) passed=0;
+
+    /* Una classe propria non può essere sostituita da una sottoclasse,
+     * e un controesempio fuori dalla guardia non confuta l'implicazione. */
+    const char *odd="\\forall x\\in\\mathbb{Z} (12\\mid(6x+6)\\implies\\exists n\\in\\mathbb{Z} (n=(x+1)/2))";
+    const char *odd_false="\\forall x\\in\\mathbb{Z} (12\\mid(6x+6)\\implies\\exists n\\in\\mathbb{Z} (n=x/2))";
+    const char *empty="\\forall x\\in\\mathbb{Z} (6x\\equiv1\\pmod{12}\\implies\\exists n\\in\\mathbb{Z} (n=0\\land n=1))";
+    const char *odd_guard="\\forall x\\in\\mathbb{Z} (x\\equiv1\\pmod{2}\\implies\\exists n\\in\\mathbb{Z} (x>0\\land n\\ge x))";
+    const char *odd_proof="class 1 2\nresult true\n";
+    struct {const char *source,*fields,*truth;CkAnswer answer;} classes[]={
+        {odd,odd_proof,"true",CK_ACCEPTED},
+        {odd,"class 1 4\nresult true\n","true",CK_REJECTED},
+        {odd,"class 0 2\nresult true\n","true",CK_REJECTED},
+        {odd,"class 1 1\nresult true\n","true",CK_REJECTED},
+        {odd,"class empty\nresult true\n","true",CK_REJECTED},
+        {odd_false,odd_proof,"true",CK_REJECTED},
+        {odd_false,"class 1 2\nresult false\nwitness 1\n","false",CK_ACCEPTED},
+        {odd_false,"class 1 2\nresult false\nwitness (/ 1 2)\n","false",CK_REJECTED},
+        {empty,"class empty\nresult true\n","true",CK_ACCEPTED},
+        {empty,"class 0 2\nresult true\n","true",CK_REJECTED},
+        {empty,"class empty\nresult false\nwitness 0\n","false",CK_REJECTED},
+        {odd_guard,odd_proof,"true",CK_REJECTED},
+        {odd_guard,"class 1 2\nresult false\nwitness -1\n","false",CK_ACCEPTED},
+        {odd_guard,"class 1 2\nresult false\nwitness 0\n","false",CK_REJECTED},
+        {"\\forall x\\in\\mathbb{Z} (6x\\equiv1\\pmod{0}\\implies\\exists n\\in\\mathbb{Z} (n=0))",
+         "class empty\nresult true\n","true",CK_REJECTED},
+        {"\\forall x\\in\\mathbb{Z} (6x\\equiv1\\pmod{12}\\implies\\exists n\\in\\mathbb{Z} (n=0/(x-x)))",
+         "class empty\nresult true\n","true",CK_REJECTED}
+    };
+    for (size_t i=0;i<sizeof classes/sizeof *classes;i++) {
+        request=(CkExpected){classes[i].source,classes[i].truth};
+        CkAnswer result=source_answer_fixture_version("floor-cells",5,classes[i].source,classes[i].fields,NULL,&request,0);
+        if (result!=classes[i].answer) {printf("FAIL: restricted integer projection certificate %zu: %s\n",i+1,answer_name(result));passed=0;}
+    }
+    request=(CkExpected){odd,"true"};
+    if (source_answer_fixture_version("floor-cells",5,odd,odd_proof,NULL,&request,1)!=CK_UNSUPPORTED) passed=0;
+    request.source=odd_false;
+    if (source_answer_fixture_version("floor-cells",5,odd,odd_proof,NULL,&request,0)!=CK_REJECTED) passed=0;
     return passed?0:1;
 }
 
@@ -229640,11 +229677,11 @@ static int test_periodic_floor_cells(void) {
 /* 27.3a-2. L'enunciato originale passa dal percorso pubblico e dal
  * checker con sorgente e verdetto attesi. */
 static int test_affine_integer_projection(void) {
-    const char expected[]="PFPPFPFPFFPPUUPFPFPFFPFF";
+    const char expected[]="PFPPFPFPFFPPUUPFPFPFFPFFPFPPPF";
     char *data=read_domain_file("tests/affine_integer_projection.tex");
     const char *at=data,*item,*end;
     engine_init();
-    size_t i=0,projected=0,congruences=0;
+    size_t i=0,projected=0,congruences=0,restricted=0;
     int passed=1;
     while (data && next_item(&at,&item,&end)) {
         if (i>=strlen(expected)) {passed=0;break;}
@@ -229660,12 +229697,17 @@ static int test_affine_integer_projection(void) {
         if (valid && want!='U') {
             const char *cells="certificate floor-cells\nversion 3\n";
             const char *residues="certificate floor-cells\nversion 4\n";
+            const char *classes="certificate floor-cells\nversion 5\n";
             int congruence=!strncmp(cert,residues,strlen(residues));
-            if (congruence || !strncmp(cert,cells,strlen(cells))) {
+            int classed=!strncmp(cert,classes,strlen(classes));
+            if (classed || congruence || !strncmp(cert,cells,strlen(cells))) {
                 CkExpected request={source,want=='P'?"true":"false"};
+                const char *reason=classed?(strstr(cert,"\nclass empty\n")?"no integer parameter":"entire congruence class"):
+                    congruence?"residue class":"a remainder in $[0,P)$";
                 valid=ck_check_request(&cert,&why,0,&request)==CK_ACCEPTED &&
-                    v.proof && strstr(v.proof,congruence?"residue class":"a remainder in $[0,P)$");
+                    v.proof && strstr(v.proof,reason);
                 if (congruence) congruences++;
+                if (classed) restricted++;
                 projected++;
             } else valid=ck_check(&cert,&why,0)==CK_ACCEPTED;
         }
@@ -229673,8 +229715,9 @@ static int test_affine_integer_projection(void) {
         i++;free(source);
     }
     free(data);
-    printf("  %zu integer projection certificates replayed against the original source, including %zu congruence certificates\n",projected,congruences);
-    return passed && i==strlen(expected) && projected>=20 && congruences>=10?0:1;
+    printf("  %zu integer projection certificates replayed against the original source, including %zu congruence certificates and %zu restricted parameters\n",
+           projected,congruences,restricted);
+    return passed && i==strlen(expected) && projected>=26 && congruences>=10 && restricted==6?0:1;
 }
 
 /* 27.3b. Riduzioni euclidee con moltiplicatori polinomiali interi:

@@ -249827,6 +249827,27 @@ typedef struct FloorBound {
     struct FloorBound *next;
 } FloorBound;
 
+/* Una classe non vuota è parametrizzata da offset + slope * t, t intero. */
+typedef struct { AaAffine affine; int empty; } FloorParameter;
+
+/* Da m | a*x+b, Bézout fornisce un rappresentante quando gcd(a,m)
+ * divide b. La differenza fra due soluzioni è multipla di m/gcd(a,m). */
+static int floor_project_parameter(FloorCells *q,const Formula *guard,FloorParameter *parameter) {
+    Frac divisor[3],multiple[3];
+    if (guard->kind!=F_DIVIDES || guard->swapped ||
+        !la_affine_pair(&q->work,guard->left,&q->letter,1,1,divisor) ||
+        !la_affine_pair(&q->work,guard->right,&q->letter,1,1,multiple) ||
+        !frac_is_zero(divisor[0]) || !frac_is_int(divisor[2]) || frac_sign(divisor[2])<=0 ||
+        !frac_is_int(multiple[0]) || !frac_is_int(multiple[2])) return 0;
+    Frac u,v,quotient;
+    Frac gcd=frac_bezout(multiple[0],divisor[2],&u,&v);
+    if (failure || frac_sign(gcd)<=0) return 0;
+    Frac target=frac_div(frac_neg(multiple[2]),gcd);
+    if (!frac_is_int(target)) {parameter->empty=1;return !failure;}
+    parameter->affine.slope=frac_div(divisor[2],gcd);
+    return frac_euclid(frac_mul(u,target),parameter->affine.slope,&quotient,&parameter->affine.offset) && !failure;
+}
+
 /* Isola n con coefficiente non nullo e conserva l'inclusione del bordo. */
 static int floor_project_bound(FloorBound *bounds[2],const Frac form[3],int lower,int strict) {
     FloorBound *bound=arena_alloc(sizeof *bound);
@@ -249841,13 +249862,17 @@ static int floor_project_bound(FloorBound *bounds[2],const Frac form[3],int lowe
 }
 
 /* Conserva le guardie senza n e raccoglie i limiti dai confronti originali. */
-static int floor_project_terms(FloorCells *q,const Formula *f,const int names[2],FloorBound *bounds[2]) {
+static int floor_project_terms(FloorCells *q,const Formula *f,const int names[2],const FloorParameter *parameter,FloorBound *bounds[2]) {
     if (!f || !stack_room() || !la_spend(&q->work,1)) return 0;
-    if (f->kind==F_AND) return floor_project_terms(q,f->a,names,bounds) && floor_project_terms(q,f->b,names,bounds);
+    if (f->kind==F_AND) return floor_project_terms(q,f->a,names,parameter,bounds) && floor_project_terms(q,f->b,names,parameter,bounds);
     if (f->kind!=F_EQUAL && f->kind!=F_DISTINCT && f->kind!=F_LESS && f->kind!=F_LESS_EQ) return 0;
     Frac left[3],right[3];
     if (!la_affine_pair(&q->work,f->left,names,2,1,left) || !la_affine_pair(&q->work,f->right,names,2,1,right)) return 0;
     for (int i=0;i<3;i++) left[i]=frac_add(left[i],frac_neg(right[i]));
+    if (parameter) {
+        left[2]=frac_add(left[2],frac_mul(left[0],parameter->affine.offset));
+        left[0]=frac_mul(left[0],parameter->affine.slope);
+    }
     if (failure) return 0;
     int sign=frac_sign(left[1]);
     if (!sign) return floor_add_comparison(q,f->kind,(AaAffine){left[0],left[2]})!=NULL;
@@ -249899,13 +249924,14 @@ static Frac floor_project_crossing(const FloorBound *lo,const FloorBound *hi,Fra
 /* Sul parametro intero controlla ogni coppia con una congruenza oppure
  * esibisce un punto dopo l'incrocio. Alle celle restano le guardie affini.
  * Sul parametro reale aggiunge i confronti arrotondati alla partizione. */
-static int floor_project(FloorCells *q,const Formula *exists,int *congruence,int *witnessed,Frac *witness) {
+static int floor_project(FloorCells *q,const Formula *exists,const FloorParameter *parameter,int *congruence,int *witnessed,Frac *witness) {
     if (exists->interval || exists->numbers.bounded || exists->numbers.holes ||
         exists->pair || exists->complex || !exists->numbers.integers || exists->variable==q->letter) return 0;
     int names[2]={q->letter,exists->variable};
     FloorBound *bounds[2]={NULL,NULL};
-    if (!floor_project_terms(q,exists->a,names,bounds)) return 0;
+    if (!floor_project_terms(q,exists->a,names,parameter,bounds)) return 0;
     *congruence=q->integers;
+    if (parameter && parameter->empty) return 1;
     for (const FloorBound *lo=bounds[1];lo;lo=lo->next) {
         for (const FloorBound *hi=bounds[0];hi;hi=hi->next) {
             if (!la_spend(&q->work,1)) return 0;
@@ -250036,16 +250062,24 @@ static int prove_floor_cells(const char *source,Verdict *answer) {
         f->numbers.holes || f->pair || f->complex || (!f->numbers.integers && !f->numbers.reals)) return 0;
     FloorCells q={.work=la_work(),.letter=f->variable,.integers=f->numbers.integers,.content=frac_int(0)};
     if (q.work.operation_limit>qa_budget_left()) q.work.operation_limit=qa_budget_left();
-    int projected=f->kind==F_FORALL && f->a && f->a->kind==F_EXISTS;
+    const Formula *exists=f->kind==F_FORALL?f->a:NULL;
+    FloorParameter parameter={.affine={frac_int(1),frac_int(0)}};
+    int restricted=q.integers && exists && exists->kind==F_IMPLIES && exists->b && exists->b->kind==F_EXISTS;
+    if (restricted) {
+        if (!floor_project_parameter(&q,exists->a,&parameter)) goto unavailable;
+        exists=exists->b;
+    }
+    int projected=exists && exists->kind==F_EXISTS;
+    const FloorParameter *restriction=restricted?&parameter:NULL;
     int congruence=0,witnessed=0;
     Frac witness=frac_int(0);
-    if (!(projected?floor_project(&q,f->a,&congruence,&witnessed,&witness):floor_conditions(&q,f->a,f->kind==F_FORALL)))
+    if (!(projected?floor_project(&q,exists,restriction,&congruence,&witnessed,&witness):floor_conditions(&q,f->a,f->kind==F_FORALL)))
         goto unavailable;
     floor_period(&q);
     if (!floor_partition(&q)) goto unavailable;
     int truth=f->kind==F_FORALL && !witnessed;
     const char *set=NULL;
-    for (FloorComparison *c=q.first;c && !witnessed;c=c->next) {
+    for (FloorComparison *c=q.first;c && !witnessed && !parameter.empty;c=c->next) {
         FloorOutcomes choices={0};
         size_t cells=q.integers?(size_t)q.grid:q.count-1;
         for (size_t i=0;i<cells;i++) {
@@ -250062,11 +250096,16 @@ static int prove_floor_cells(const char *source,Verdict *answer) {
             if (truth!=(f->kind==F_FORALL)) {witness=choices.witness[truth];witnessed=1;break;}
         }
     }
+    if (witnessed && restricted) witness=frac_add(parameter.affine.offset,frac_mul(parameter.affine.slope,witness));
     if (!qa_work(q.work.operations) || failure) goto released;
     certificate_broken=certificate_length=0;
-    int version=congruence?4:projected?3:q.integers?1:2;
+    int version=restricted?5:congruence?4:projected?3:q.integers?1:2;
     cert_add("certificate floor-cells\nversion %d\nsource %zu ",version,strlen(source));
     for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",(unsigned)*p);
+    if (restricted) {
+        if (parameter.empty) cert_add("\nclass empty");
+        else {cert_add("\nclass ");cert_frac(parameter.affine.offset);cert_add(" ");cert_frac(parameter.affine.slope);}
+    }
     if (!congruence) {
         cert_add("\nperiod ");cert_frac(q.period);
         if (q.integers) cert_add("\ngrid %lld",q.grid);
@@ -250087,12 +250126,15 @@ static int prove_floor_cells(const char *source,Verdict *answer) {
     if (ck_check_request(&at,&why,checker_steps(),&request)!=CK_ACCEPTED) return 0;
     static char detail[FRAC_LATEX_BYTES+32];
     proof_reset();
-    if (projected) proof_add("At each value of $%c$, round every bound on $%c$ to its reachable integer endpoint, accounting for strict inequalities. An integer exists exactly when every lower endpoint is at most every upper endpoint and the independent conditions hold. ",q.letter,f->a->variable);
-    if (congruence) {
+    if (restricted && parameter.empty) proof_add("The greatest common divisor of the parameter coefficient and modulus does not divide the required constant, so the guard holds for no integer parameter.");
+    else if (projected) proof_add("At each value of $%c$, round every bound on $%c$ to its reachable integer endpoint, accounting for strict inequalities. An integer exists exactly when every lower endpoint is at most every upper endpoint and the independent conditions hold. ",q.letter,exists->variable);
+    if (restricted && !parameter.empty) proof_add("Parametrize the entire congruence class by a new integer before comparing the bounds. ");
+    if (congruence && !parameter.empty) {
         if (witnessed) proof_add("An integer parameter can violate the bounds beyond their crossing or at a missing residue class. The verifier checks the original rounded endpoints and guards at the witness. ");
+        else if (restricted) proof_add("For parallel bounds of reduced slope $p/d$, scale and subtract the parameter term. Every residue class occurs for the reduced parameter, so the exact count of consecutive integers between the scaled bounds decides coverage. ");
         else proof_add("For parallel bounds of reduced slope $p/d$, scale and subtract the parameter term. The resulting integer must cover the residue class $-p%c$ modulo $d$. Every class occurs, so the exact count of consecutive integers between the scaled bounds decides coverage. ",q.letter);
     }
-    else proof_add("Decompose the argument into an integer multiple of the period and a remainder in $[0,P)$. Every floor changes by an integer over one period. ");
+    else if (!congruence) proof_add("Decompose the argument into an integer multiple of the period and a remainder in $[0,P)$. Every floor changes by an integer over one period. ");
     if (witnessed) {
         char number[FRAC_LATEX_BYTES]="";frac_latex(witness,number,sizeof number);
         snprintf(detail,sizeof detail,"%c = %s",q.letter,number);
