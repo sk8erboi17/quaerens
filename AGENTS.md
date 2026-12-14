@@ -26,7 +26,8 @@ The code lives in **two source files** in `quaerens/`:
   - **Quaerens Math**, the engine of mathematics. Everything that searches, computes, decides and checks again. The **reading of the LaTeX** stands inside it, at the point where it is first needed (chapters 8, 9, 14, 17, 21 and the notation chapters of each domain);
   - the **final document and the graph export** (chapters 41, 22 and 52);
   - **Quaerens CS**, the engine of programs (chapters C1–C12). It reads Hoare triples about programs written in its own small language, computes their verification conditions, has Quaerens Math prove them, and runs the programs with exact integers to look for an input that breaks the promise (see the programs rule below);
-  - `main()`. It handles mathematics by default, and program triples with `--cs` as the first option.
+  - **Quaerens Physics**, which handles exact physical quantities, dimensions and affine equations.
+  - `main()`. It handles mathematics by default, program triples with `--cs` and physical quantities with `--physics`.
 - `checker.c`: the **independent checker** of the certificates (see the checker rule below).
 
 The parts of `main.c` were separate files until 7 December 2026 (`plot.c`, `core.c`, `parser.c`, `output.c`, `cs.c`); the owner merged them into one. Do not create other `.c` files or separate headers unless explicitly asked.

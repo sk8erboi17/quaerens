@@ -162,7 +162,7 @@ def read_program(data, at):
     children = []
     while True:
         s = line()
-        if s.startswith("declare ") or s.startswith("ghost "):
+        if s.startswith(("declare ", "ghost ", "result ")):
             letters.append(s)
         elif s.startswith("child-bytes "):
             k = int(s.split()[1])
@@ -216,6 +216,7 @@ class Reader:
     def __init__(self, text):
         self.s = text
         self.p = 0
+        self.entry_params = ()
 
     def space(self):
         moved = True
@@ -250,6 +251,10 @@ class Reader:
         self.space()
         return self.p < len(self.s) and self.s[self.p].isascii() and self.s[self.p].isalpha()
 
+    def at_old(self):
+        self.space()
+        return bool(self.entry_params) and self.s.startswith("\\operatorname{old}", self.p)
+
 
 # Le dichiarazioni della voce che si sta leggendo: nome -> (parametri,
 # risultati, requires, ensures, corpo o None). Le chiamate le eseguono.
@@ -258,7 +263,7 @@ ROUTINES = {}
 
 def read_declarations(r, sets):
     """Legge i metodi e i lemmi prima della tripla (o attorno al modello di
-    costo), ognuno chiuso da ;, in ROUTINES. Una funzione, una misura o
+    costo), separati da ;, in ROUTINES. Una funzione, una misura o
     modifies sono fuori."""
     while True:
         if r.accept("\\mathbf{function}"):
@@ -291,15 +296,24 @@ def read_declarations(r, sets):
             if r.accept("\\mathbf{requires}"):
                 requires = condition(r, sets)
             elif r.accept("\\mathbf{ensures}"):
+                r.entry_params = params
                 ensures = condition(r, sets)
+                r.entry_params = ()
             elif r.accept("\\mathbf{decreases}") or r.accept("\\mathbf{modifies}"):
                 raise Unreadable("measure or modifies")
             else:
                 break
         if r.accept("\\mathbf{do}"):
+            r.entry_params = params
             body = command(r, sets)
+            r.entry_params = ()
             r.expect("\\mathbf{od}")
+        if name in ROUTINES:
+            raise Unreadable("duplicate declaration")
         ROUTINES[name] = (params, results, requires, ensures, body)
+        r.space()
+        if r.p == len(r.s):
+            return
         r.expect(";")
 
 
@@ -336,6 +350,9 @@ def parse_item(text):
         if not r.accept("\\forall"):
             break
     read_declarations(r, sets)
+    r.space()
+    if ROUTINES and r.p == len(r.s):
+        return sets, None, None, None, None
     total = r.accept("[")
     if not total:
         r.expect("\\{")
@@ -364,6 +381,14 @@ def letter(r, sets):
 
 
 def atom(r, sets):
+    if r.at_old():
+        r.expect("\\operatorname{old}")
+        r.expect("(")
+        x = letter(r, sets)
+        r.expect(")")
+        if x not in r.entry_params:
+            raise Unreadable("old outside method parameters")
+        return ("old", x)
     if r.accept("\\mathbf{if}"):
         b = condition(r, sets)
         r.expect("\\mathbf{then}")
@@ -415,7 +440,7 @@ def term(r, sets):
             e = ("mod", e, factor(r, sets))
         else:
             r.space()
-            if r.p < len(r.s) and (r.s[r.p] == "(" or r.at_letter()):
+            if r.p < len(r.s) and (r.s[r.p] == "(" or r.at_letter() or r.at_old()):
                 e = ("*", e, factor(r, sets))
             else:
                 return e
@@ -547,8 +572,8 @@ def call(r, sets, targets):
         r.p += 1
     name = r.s[q:r.p]
     r.expect("}")
-    if name not in ROUTINES:
-        raise Unreadable("call of an unknown declaration")
+    # La dichiarazione può seguire la chiamata. Il controllo si fa quando
+    # si esegue il comando, dopo che si è letta tutta la voce.
     r.expect("(")
     args = []
     if not r.accept(")"):
@@ -589,6 +614,8 @@ def simple(r, sets):
     if r.accept("\\mathbf{var}"):
         x = letter(r, sets)
         if r.accept(":="):
+            if not r.at_old() and r.accept("\\operatorname{"):
+                return ("seq", ("var", x), call(r, sets, [x]))
             return ("seq", ("var", x), ("assign", [x], [expression(r, sets)]))
         return ("var", x)
     if r.at_letter():
@@ -596,7 +623,7 @@ def simple(r, sets):
         while r.accept(","):
             xs.append(letter(r, sets))
         r.expect(":=")
-        if r.accept("\\operatorname{"):
+        if not r.at_old() and r.accept("\\operatorname{"):
             return call(r, sets, xs)
         es = [expression(r, sets)]
         while r.accept(","):
@@ -629,6 +656,8 @@ def ev(e, s, annotation):
         return e[1]
     if k == "var":
         return s[e[1]]
+    if k == "old":
+        return s["old"][e[1]]
     if k == "neg":
         return -ev(e[1], s, annotation)
     if k == "ite":
@@ -737,12 +766,17 @@ def finish_call(c, s, sets, budget, choices, values):
     Un metodo senza corpo dà dei risultati che rendono vera la
     postcondizione: si cercano in una finestra, e se non ci sono
     l'esecuzione non si sa proseguire."""
+    if c[2] not in ROUTINES:
+        raise Unreadable("call of an unknown declaration")
     params, results, requires, ensures, body = ROUTINES[c[2]]
+    if len(params) != len(values) or len(results) != len(c[1]):
+        raise Unreadable("wrong call arity")
     inner = {x: (1 if sets[x] == "N" else 0) for x in sets}
     for x, v in zip(params, values):
         if not inside(sets, x, v):
             raise Failure("an argument leaves the set of its parameter")
         inner[x] = v
+    inner["old"] = dict(inner)
     if not holds(requires, inner, True):
         raise Failure("a call outside the precondition")
     if body is not None:
@@ -882,9 +916,25 @@ def refute(item, rng, tries=800):
     esecuzione, e dopo 40 esecuzioni troppo lunghe (un ciclo che non
     finisce, una misura alterata) l'oracolo si ferma: un'esecuzione troppo
     lunga non smentisce nulla."""
-    sets, total, pre, body, post = parse_item(item)
+    sets, _, pre, body, post = parse_item(item)
+    # Prova ogni corpo anche se non è raggiunto dalla tripla (che può
+    # mancare). La chiamata esegue il corpo e controlla la postcondizione.
+    # Nessuna esecuzione di una dichiarazione assunta, senza corpo.
+    for name, (params, results, requires, _, implementation) in ROUTINES.items():
+        if implementation is None:
+            continue
+        invoke = ("call", results, name, [("var", x) for x in params])
+        why = refute_body(sets, requires, invoke, ("true",), rng, tries, count_vars(implementation))
+        if why:
+            return "declaration %s, %s" % (name, why)
+    if body is not None:
+        return refute_body(sets, pre, body, post, rng, tries, count_vars(body))
+    return None
+
+
+def refute_body(sets, pre, body, post, rng, tries, declared):
+    """Cerca un controesempio eseguendo una chiamata o la tripla finale."""
     letters = sorted(sets)
-    declared = count_vars(body)
     inputs = set()
     long_runs = 0
     for _ in range(tries):

@@ -44,6 +44,7 @@ Without one, the `.tex` file is still written.
 ./mathresearcher                                                 # a single statement, read from stdin
 ./checker certificates.cert                                      # re-checks the certificates without the engine
 ./mathresearcher --cs programs.tex                               # one verdict per Hoare triple (section 5.12)
+./mathresearcher --physics quantities.tex                        # scalar quantities and affine equations (Quaerens Physics)
 ./mathresearcher --cs --svg runs.svg --proofs programs.pdf programs.tex  # exact counterexample executions
 ./mathresearcher --cs --certificates programs.cert programs.tex  # also the certificates of the verification conditions
 ./mathresearcher --graph-json graph.jsonl exercises.tex          # also the semantic graph of each statement (section 9)
@@ -546,6 +547,38 @@ made of comparisons between polynomials with integer coefficients, joined by
 `n \ge 2 \land n^{2} > 10`. Its integer solutions in the set must be all the
 integers from some point on; the program finds that point by an exact
 count, and it is the base case.
+
+**Radical induction certificates (15e-1 and 15b-6 of `checker.c`).**
+For example:
+
+```latex
+\forall n \in \mathbb{N}\ (\sum_{k=1}^{n}(\sqrt{k}-\sqrt{k-1})=\sqrt{n})
+\forall n \in \mathbb{N}\ (\sum_{k=1}^{n}\frac{1}{\sqrt{k}}\ge\sqrt{n})
+```
+
+The certified fragment has no parameters and uses roots of integer affine
+radicands (root indices 2 through 12) and integer quadratic radicands
+only under even root indices (2, 4, 6, 8, 10 and 12), integer powers,
+and non-nested sums or products with constant lower bound and
+affine upper bound, whose term depends only on the index. For a quadratic
+radicand, the checker proves nonnegativity on the complete integer tail by
+checking its exact discrete minimum: the first index when the vertex is
+before the tail, or the two integers around the vertex otherwise. It is
+not required to be nonnegative between consecutive integer indices. Zeros
+at integer indices are allowed. The checker requires definedness from the
+base case onwards, including all summands and factors before cancellation.
+For equalities, divisors must be
+nonzero rational constants and powers nonnegative. For inequalities,
+divisors and bases of negative powers must have a separately established
+strict sign; the nonzero condition is not weakened by the quadratic
+radicand rule.
+The step expressions `U`, `V`, `P`, `T` contain no sums or products over
+an index: the checker verifies the inductive identity and
+`U > 0`, `T > 0`, `V >= 0`, `P >= 0`, with `V > 0` or `P > 0` for a
+strict inequality. Signs are established by exact algebra, including a
+comparison of squares of nonnegative quantities, not by samples. Other
+radicands, parameters, and sign obligations not established by these
+checks remain outside this certificate fragment.
 
 **Finite cases and a tail (18n-4, 18n-5).** The guard may also have finitely
 many integer solutions, or a finite part followed by a right-infinite tail.
@@ -1209,8 +1242,43 @@ negative number is the real one, `\sqrt[3]{-8} = -2`.
 \forall x \in \mathbb{R}\ (\sqrt[3]{x + 1} \le 2 \iff x < 7)                                     % false, counterexample x = 7
 ```
 
-The rewriting has no certificate, and the verdict says so; every rewriting
-is checked with numbers against the statement as written.
+A direct comparison of a single real odd root of a rational expression
+with a rational expression in one variable now uses the certified sign
+table (18p, chapter 12 of `checker.c`). For a literal odd root index
+at least 3, raising both defined operands to that index preserves all six
+relations in either order. Negative radicands and thresholds are allowed;
+all original denominator exclusions remain, and an undefined comparison
+is false, including disequality. Universal and existential statements and
+solution requests over the reals or rationals use the original condition
+in the certificate, within the existing polynomial and power limits.
+A zero threshold requires no power expansion. Two real odd roots with
+rational radicands and literal indices `m,n >= 3` also use the sign table:
+with `g = gcd(m,n)`, the checker reconstructs the comparison of the left
+radicand raised to `n/g` and the right radicand raised to `m/g`. The odd
+common power preserves order and equality on all of the real line. Only
+the reduced exponents must fit the existing power limit, and both original
+radicands must be defined. No nonnegativity guards are imposed for two
+odd roots. For a mixed-parity pair of literal indices at least 2, both
+radicands must be defined and the even radicand must be nonnegative.
+If the odd radicand is negative, its real root is strictly below the
+principal even root, including when the latter is zero. Otherwise both
+roots are nonnegative and their reduced common powers preserve all six
+relations in either order. The original condition is retained and the
+checker reconstructs this sign split independently. In particular,
+disequality does not include undefined points. The existing polynomial,
+power and work limits apply. Radical sums and nested odd roots remain
+outside this direct rule.
+
+The more general rewriting of 18p-24 has no certificate, and the verdict
+says so; every rewriting is checked with numbers against the statement
+as written.
+
+When an exact odd algebraic constant (a monomial of rational powers of
+positive primes with an odd common denominator) also occurs as a polynomial
+boundary, the sign table uses the polynomial representation for both. It
+checks exact divisibility before reconciling the two representations;
+coincident endpoints are not separated by numerical refinement. This does
+not enlarge the certificate grammar or the arithmetic limits.
 
 **Mixed elementary comparisons (18p-33–18p-36).** For a single comparison in
 one real variable on a rational window, use an interval domain or explicit
@@ -1511,6 +1579,113 @@ computes it (`SOLVED`).
 \int_{1}^{+\infty} \frac{dx}{x^{2}} = 1                                    % improper
 ```
 
+For one-sided limit certificates, the checker can retain inverse-logarithmic
+terms through nested exponentials with finite arguments, sums, products and
+quotients with an established nonzero leading denominator. Under the ordinary
+substitution with `t -> 0+`, rule 14i-3 uses `u = 1/ln(1/t)` and explicitly
+propagates the truncated remainder in powers of `u`. A positive power of `t`
+times any power of `ln(1/t)` is smaller than every power of `u`; it is not
+replaced by exact zero. The existing certificate order controls the expansion;
+if it cannot establish a leading term after cancellation, the certificate is
+not accepted. The syntax of the `limit` certificate is unchanged.
+
+In limit certificates, rule 14e-2 also retains exact exponential constants
+such as `e^{\frac{1}{\ln 2}}` when the exponent is a defined real constant
+in the checker's arithmetic. Rule 14b-4 compares positive monomials with
+such exponential factors via the sign of the exact logarithm of their
+ratio; it uses `ln(exp(a)) = a` and strict monotonicity of the logarithm.
+Rational powers of these positive factors scale their exponents. A formal
+polynomial identity is sufficient for equality, but distinct formal atoms
+are not assumed to be algebraically independent. Comparisons that these
+rules cannot establish remain unsupported. The certificate syntax is unchanged.
+
+Rule 14i-4 also handles joint ordinary and logarithmic asymptotic scales.
+Under the ordinary substitution with `t -> 0+`, it retains a truncated
+series in powers of `t` with exact functional coefficients in
+`u = 1/ln(1/t)`. A finite-argument exponential in a coefficient is stored
+with its exact argument and a separate truncated series in `u`. Equal
+arguments can therefore cancel exactly even when their series in `u`
+are not exact. The ordinary remainder has order `O(t^E L^m)` for some
+finite `m`, and each coefficient expansion has its own inverse-logarithmic
+remainder order. Products, quotients with a certified nonzero leading
+coefficient, integer powers and finite-argument exponentials propagate
+these bounds; no flat remainder is replaced by exact zero. The checker
+first compares ordinary orders and then inverse-logarithmic orders.
+Unsupported operations, unknown signs and insufficient orders are not
+accepted. For example, the following equality can be certified with
+`x = 1/t`:
+
+```latex
+\lim_{x\to+\infty} x\left(e^{\frac{1}{\ln x}+\frac{1}{x}}-e^{\frac{1}{\ln x}}\right)=1
+```
+
+For explicit claims in this family the engine may search for an accepted
+ordinary-substitution certificate using its existing expansion orders.
+The certificate syntax is unchanged; this does not add a general solver
+for value requests or unrestricted divergent exponential transseries.
+
+Rule 14i-5 also permits an exponent `g = q L + a(u) + w(t,u)`, with
+`L = ln(1/t)`, `u = 1/L`, rational `q`, a certified finite limit of `a`,
+and `w = O(t^alpha L^m)` with `alpha > 0` and finite `m`. The checker
+reads `q` from its own inverse-logarithmic expansion of the exact
+coefficient of `t^0`, subtracts `q L` from that exact coefficient and
+independently checks the residual. It uses the identity
+`exp(g) = t^(-q) exp(a) exp(w)` on `t > 0`, shifting both the ordinary
+orders and the remainder order by `-q`. The finite integer orders in
+units `1/D` must remain in the representable range (currently
+`-62500` through `62500`), including after changing the denominator,
+shifting, multiplying and computing Taylor remainders. An out-of-range
+finite order gives `CANNOT CHECK`; it is never promoted to the separate
+flat-remainder marker. A flat remainder is smaller than every power in
+its own scale, whereas a finite remainder may reappear after cancellation
+and multiplication by a growing power. The exact functional residual
+is retained for later cancellation and division; unknown growth, a
+nonrational slope or insufficient precision is not accepted by this
+rule. The original expression and its domain are still checked, and the
+certificate syntax is unchanged. For example, with `x = 1/t`:
+
+```latex
+\lim_{x\to+\infty} \frac{e^{\frac{(\ln x)^2}{1+\ln x}}}{x}=e^{-1}
+```
+
+Rule 14i-6 also composes a natural logarithm of a joint-scale expression
+`s(t) = t^r A(u)(1+w(t,u))` with rational `r`, a certified leading term
+`c u^p` of `A` (rational `p`, positive constant `c`), and a vanishing
+relative remainder `w = O(t^alpha L^m)`, `alpha > 0`. With `M = ln L`,
+normalize the exact fraction `B = A L^p`, whose limit is `c`. Then
+`ln(s) = -r L - p M + ln(B) + ln(1+w)`. The relative remainder uses the checked
+order subtraction of rule 14c, and the Taylor expansion of `ln(1+w)`
+retains its certified remainder. Normalization subtracts `p` from the
+inverse-logarithmic remainder order, too. The exact coefficient `ln(B)` is not
+replaced by its truncated inverse-logarithmic series: equal arguments
+share a local functional atom, and a monomial of exponential atoms is
+reduced using their stored exact arguments. These local logarithm atoms
+are not assumed positive or algebraically independent. Their expansion
+in `u` must justify any sign or nonzero divisor; the constant logarithm
+at the positive limiting value must be representable by rule 14e-3.
+The local atom `M` is exact in coefficients in `t`; in expansions in `u`
+it is the logarithmic scale `ln(1/u)`. A positive power of `u` dominates
+any fixed power of `M`. The checker requires a known positive leading
+term and a representable relative order, and does not replace a finite
+remainder order with a flat remainder. It does not introduce further
+iterated logarithms or a general transseries for exponentials of `M`.
+For example, with the original substitution `x = 1/t`:
+
+```latex
+\lim_{x\to+\infty} x\left(\ln(1+\frac{1}{\ln x}+\frac{1}{x})-\ln(1+\frac{1}{\ln x})\right)=1
+```
+
+For a vanishing leading coefficient the same rule proves, for example:
+
+```latex
+\lim_{x\to+\infty} \frac{x}{\ln x}\left(\ln\left(\frac{1}{\ln x}+\frac{1}{x}\right)+\ln(\ln x)\right)=1
+```
+
+The original expression, its domain, substitution and order remain in
+the certificate; no new certificate syntax or automatic value search is
+introduced.
+
+
 An n-th derivative with a symbolic `n` can be written at the start of the
 `\item` or inside `\forall n \in \mathbb{N}\ (\ldots)`: both are proved by
 induction on `n`.
@@ -1633,14 +1808,99 @@ stated antiderivative that jumps is not proved:
 ```
 
 Some **improper integrals without an elementary antiderivative** have a
-value by a theorem of their family (chapter 191), proved without a
-certificate: Frullani's theorem extended to complex exponents for
+value by a theorem of their family (chapter 191). Some of these paths
+still have no independent certificate: Frullani's theorem extended to complex exponents for
 `\int_{0}^{+\infty} \frac{g(x)}{x} dx` with `g` a sum of `c e^{z x}` (`\sin`,
 `\cos`), `\mathrm{Re}\, z \le 0`, `z \neq 0` and `g(0) = 0`; the Gaussian
 integral `\int_{-\infty}^{+\infty} P(x) e^{-\alpha x^{2} + \beta x}`, with
 sines and cosines; and a series integrated term by term, summed by the rule
 of the series of Fourier (chapter 182), for `\int_{0}^{+\infty}
 \frac{P(x)}{e^{a x} \pm 1}` and `\int_{0}^{1} x^{m} \ln^{j} x \ln(1 \pm x)`.
+The real Gaussian rule (191b-1) has a source-bound `gaussian-integral`
+certificate. It covers the whole real line, with a single factor
+`e^{-a x^{2}+b x+c}` (or a parenthesized `\exp`), rational coefficients
+`a > 0`, `b`, `c`, and a rational polynomial amplitude `P(x)` written
+with rational arithmetic and powers, within the existing degree and exact
+arithmetic limits. The checker rereads the
+original bounds, exponent and amplitude, verifies their domain, and
+independently completes the square with `h=b/(2a)` and `d=c+b^2/(4a)`.
+It evaluates the polynomial in the translated variable using exact
+Gaussian moments: odd moments vanish, and the even normalized moments
+satisfy `M_j=(j-1)M_{j-2}/(2a)` with `M_0=1`. The returned value is the
+resulting rational moment times `\sqrt{\pi/a} e^d`. Equality and requests
+are checked through exact factor identities. Refutations use strict
+comparisons of the exact factors or rigorous rational bounds on their
+logarithms; no numerical quadrature establishes the theorem. Unresolved
+comparisons remain `NOT PROVED`. Complex phases, sums of distinct
+Gaussians, products of multiple exponentials, nonpolynomial amplitudes
+and other integration intervals are outside this certificate.
+
+The `gaussian-ray` certificate handles a half-line with a rational
+endpoint $r$. Version 1 retains the original centered case. Version 2
+also verifies noncentral tails and mixed terms. Write $s=1$ for the
+right ray, $s=-1$ for the left ray, $u=r-h$, and $z=-su\sqrt{2a}$.
+The mass is $M\Phi(z)$ with $M=e^d\sqrt{\pi/a}$. The boundary factor is
+$B=e^{d-au^2}$. Integration by parts gives the centered moments
+$J_1=sB/(2a)$ and $J_j=((j-1)J_{j-2}+s u^{j-1}B)/(2a)$ for $j\ge2$.
+The engine works in the original coordinates and the checker translates
+the amplitude independently. It rereads the source and answer, verifies
+absolute convergence, and compares rational combinations of $M$,
+$M\Phi(z)$ and $B$, including $\Phi(-z)=1-\Phi(z)$. A difference with
+uncertain sign remains undecided. The check never assumes that these
+three quantities are linearly independent.
+
+```latex
+\int_{-\infty}^{1} e^{-x^2/2}\,dx=\sqrt{2\pi}\Phi(1)
+\int_{-\infty}^{-2} x^2 e^{-x^2/2}\,dx=\sqrt{2\pi}\Phi(-2)+2e^{-2}
+```
+
+Section 191b-1a covers the same polynomial and exponential factors
+on an oriented interval with distinct rational endpoints $l,u$.
+For $g(x)=e^{-a(x-h)^2+d}$ and $z(v)=(v-h)\sqrt{2a}$ the mass
+is $J_0=M(\Phi(z(u))-\Phi(z(l)))$. The recurrence in the original
+coordinate for $J_j=\int_l^u x^j g(x)\,dx$ is
+$2aJ_{j+1}=2ahJ_j+jJ_{j-1}+l^jg(l)-u^jg(u)$, starting with
+$j=0$ and omitting the previous moment at that step.
+
+```latex
+\int_{-1}^{2} (x^2+2x+3)e^{-2(x-1)^2+3}\,dx
+\int_{-2}^{1} x^2 e^{-x^2/2}\,dx=\sqrt{2\pi}(\Phi(1)-\Phi(-2))-2e^{-2}-e^{-1/2}
+\int_{-1}^{1} e^{-x^2/2}\,dx=\sqrt{2\pi}(2\Phi(1)-1)
+```
+
+The `gaussian-interval` certificate gives $a,h,d$ and the coefficient
+of $J_0$, followed by `lower` and `upper` rows containing each endpoint
+and the coefficient of its boundary value. The checker recomputes
+both sides using centered moments. Reflection and equal distances
+from the center combine equivalent terms. For two distinct positive
+distances the ordered positive-argument probabilities satisfy
+$1/2<p<q<1$. A common weak sign at all vertices of this triangle
+with at least one strict sign determines a strict sign throughout
+its interior. The ratio of the smaller to the larger boundary
+density is strictly between zero and one. The checker also verifies
+the affine boundary contribution at both endpoints of this range.
+A disagreement of signs is inconclusive for this criterion.
+No independence of the different real constants is assumed.
+
+The `integral-transform` checker can also verify results found by
+primitives, series or by comparing two independently evaluated definite
+integrals. Supported transformations include the Euler beta substitution
+on the positive axis, the circular substitution up to a simple endpoint
+root, the tangent half-angle substitution over cosine half-periods, and
+integration of the logarithm series when the sum of absolute integrals
+converges. It checks the original endpoints, variable, coefficients and
+the entire proposed answer. For example,
+
+```latex
+\int_0^{+\infty}\frac{x}{1+x^4}\,dx
+\int_{-\infty}^{+\infty}e^{-2x^2}\,dx=2\int_0^{+\infty}e^{-2t^2}\,dt
+```
+
+```latex
+\int_{-\infty}^{+\infty} e^{-2x^{2}+4x+1}\,dx = \sqrt{\frac{\pi}{2}}e^{3}  % proved, Gaussian certificate
+\int_{-\infty}^{+\infty} x^{4}e^{-2x^{2}}\,dx                        % solved: (3/16) sqrt(pi/2), Gaussian certificate
+```
+
 A value that needs `\zeta(3)` is not given:
 
 ```latex
@@ -1776,6 +2036,14 @@ extends it to those points too (rule 27k-4), and the verdict says so:
 real `x`, `0` included, with a certificate that covers `0` as well. For `|x|` the formula `\frac{x}{\left|x\right|}`
 stays, and the answer says nothing about `x = 0`.
 
+The local first-order derivative certificate also covers `\arcsin` and
+`\arccos` by the chain rule, provided every inverse-trigonometric argument
+`u` in both the original function and the claimed formula satisfies
+`-1 < u < 1`, in addition to the usual regularity conditions. This
+certificate proves nothing at `u = -1` or `u = 1`, even for compositions
+that may be differentiable there. It does not certify global
+differentiability or higher-order derivatives of these functions.
+
 Inside a comparison the same points are decided one by one (rule 27l-1).
 At a point `c` where the function is defined on both sides but the rules
 give no derivative, the engine asks itself three limits: the limit of the
@@ -1803,8 +2071,56 @@ f(x, y, z) = x^{2} + y^{2} + z^{2} \implies \{(x, y, z) \mid \nabla f(x, y, z) =
 The function is defined in the premise. The claims are about partial
 derivatives, the gradient (`\nabla`) and the Hessian (`H_{f}`). The
 critical points are asked for with the set of the points where the gradient
-is zero: with two variables for any function whose gradient is a fraction of
-polynomials, with three or four for a polynomial.
+is zero. The elimination method works with rational gradients in two
+variables and polynomial gradients in three or four. Chapter 36h adds a
+certified method in two to four variables for some rational functions
+with monomial divisors and sums of weighted affine absolute values.
+Chapter 36i checks completeness independently for gradient systems
+that reduce to a plane by eliminating linear equations with constant
+nonzero coefficients. The check includes selected nonisolated sets.
+The coordinate tuple may state its ambient space explicitly, as in
+`f(x,y)=x^2+y^2 \implies \{(x,y) \in \mathbb{R}^{2} \mid \nabla f=0\}`.
+The dimension must equal the number of coordinates in declaration
+order. This notation does not restrict the search to a subset of the
+function's real domain.
+
+At a regular point, the `partial` checker first verifies the derivative
+formula under every choice of absolute-value signs. It then determines
+each sign separately at each point, including the sign of a denominator.
+An unresolved or zero argument needs a different proof. The `axis`
+certificate handles selected zeros by two-sided difference quotients.
+If the first symbolic derivative cannot be tested at any initial sample,
+the numerical cross-check also tries multiplying all sample coordinates
+by powers of two, out to exponents ±16. All operands and read-backs
+within that statement use the same scale. Agreement at these points is
+a consistency check only. An explicit evaluation point never moves.
+For evaluation alone, a `value` entry checks the original function at
+a rational point using exact arithmetic. Absolute values may vanish
+there. The value certifies neither a derivative nor regularity in a
+neighbourhood. Every divisor must still be defined and nonzero.
+
+After substitution of a point, chapter 35c-1 can prove numerical
+identities at multiples of `\pi/12` by exact angle reduction. The
+`partial` certificate retains the original point and derivative formula.
+The checker computes the rotations independently by angle addition.
+At evaluation points it combines small positive rational radicals using
+their prime factors. A logarithm whose argument reduces to a rational
+number still requires the domain check on the original expression.
+For example, `f(x,y)=\sin(xy) \implies f_{y}(1,\frac{\pi}{4})=\frac{\sqrt{2}}{2}`.
+
+For first partial derivatives at rational points, chapter 35b-1 also
+computes the two one-sided coordinate difference quotients. For example,
+`f(x,y)=\sqrt{x^4+y^4} \implies \nabla f(0,0)` requests the values
+directly. The `axis` entry of a `partial` certificate requires matching
+finite limits and a defined centre. The checker evaluates the original
+function on the two sides independently. This covers sums, products,
+nonnegative integer powers, quotients with a nonzero denominator at the
+centre, absolute values and certain square roots. The current polynomial
+degree budget on each section is 24. A vanishing radicand needs a proved
+sign and order of contact on each side. Linear coefficients must be
+rational. A cusp, missing half-axis or unresolved contact leaves this
+method inconclusive. The proof asserts the individual partial derivatives
+and makes no claim of differentiability in several variables.
 
 A limit in two variables names both variables and both coordinates of the
 point, which are numbers: `\lim_{(x, y) \to (a, b)} f`, with `= \ell`,
@@ -1997,6 +2313,107 @@ general decision procedure for arbitrary cardinalities.
 
 ### 5.9 Matrices and linear systems
 
+For closed entries the `algebraic-matrix` certificate extends determinant,
+rank and inverse computations to a common multiquadratic field. The checker
+reconstructs the entries and verifies the matrix operation independently.
+The determinant of a triangular matrix may also be independent of
+off-diagonal constants such as `\pi`. This observation alone supplies
+neither an inverse nor a rank when the diagonal product is zero.
+
+**Exact orthogonal blocks.** For a real matrix with closed algebraic
+entries, the same certificate also covers symmetric spectra and full
+square invertible singular value decompositions when the matrix or
+its Gram matrix separates into orthogonal coordinate blocks of order
+one or two. The characteristic roots of the blocks must be available
+in the exact multiquadratic field. Paired coordinates need not be adjacent.
+
+~~~latex
+\operatorname{Spec}_{\mathbb{R}}(\begin{pmatrix}0&0&\sqrt{3}\\0&\sqrt{3}&0\\\sqrt{3}&0&0\end{pmatrix})
+\operatorname{SVD}_{\mathbb{R}}(\begin{pmatrix}1&\sqrt{2}\\0&1\end{pmatrix})
+~~~
+
+The checker verifies each distinct eigenvalue by computing its eigenspace
+dimension and requires the sum to equal the matrix size. In the triple
+\((U,\Sigma,V)\), a printed diagonal factor can normalize the columns of
+a matrix. The checker verifies the exact squared norms, orthogonality,
+the order and positivity of the singular values and \(AV=U\Sigma\).
+The positive normalizers can therefore stay under square roots.
+
+**A fixed positive constant in a linear system.** The **fixed-system**
+certificate handles square real systems with polynomial coefficients
+in a single constant, either \(\pi\) or \(\sqrt{m}\) for a positive
+integer \(m\). The determinant must have at least one nonzero coefficient
+and all of its nonzero coefficients must have the same sign. The result
+uses a local letter and an explicit substitution. The checker rereads
+each constant and verifies \(AN=(\det A)b\) before specializing \(N/\det A\).
+
+~~~latex
+\{(u,v,w)\in\mathbb{R}^{3}\mid u+v=2\land v-w=1\land \sqrt{5}w=7\}
+\{(r,s)\in\mathbb{R}^{2}\mid 2\pi r-s=1\land s=3\}
+~~~
+
+**Elementary symmetric systems.** A conjunction or a cases environment
+may specify all elementary symmetric sums in the unknowns, with rational
+right sides. The equations may be reordered and scaled. For a monic
+polynomial that factors completely over the rationals, the solver lists
+every distinct ordered tuple, including the case of repeated roots.
+
+~~~latex
+\{(a,b,c)\in\mathbb{R}^{3}\mid 4abc=0\land 2(a+b+c)=2\land -ab-bc-ca=2\}
+~~~
+
+The **symmetric-system** checker counts the square-free monomials of
+each degree in the normalized equations. It checks the elementary sums
+of the first tuple, verifies the multiset and strict lexicographic order
+of every tuple, and requires the full multinomial count. Incomplete
+factorizations give no conclusion from this method.
+
+**Matrix powers by induction.** A constant square rational matrix can be
+raised to a natural index. Give the proposed matrix formula explicitly.
+Entries may use polynomials in the index, division by nonzero rational
+constants and powers of nonzero rational numbers with that index.
+The first index is one for `\mathbb{N}` and zero for `\mathbb{N}_{0}`.
+
+~~~latex
+\forall k\in\mathbb{N}_{0}\ (\begin{pmatrix}1&3\\0&1\end{pmatrix}^{k}=\begin{pmatrix}1&3k\\0&1\end{pmatrix})
+~~~
+
+The engine verifies the first value and the recurrence \(F(k+1)=A F(k)\).
+The **power-induction** checker independently reads the original formula,
+checks the first value and verifies \(F(k+1)=F(k)A\) entry by entry. Each
+recurrence with its initial value determines all subsequent powers.
+
+**Matrix families on a punctured real line.** One real parameter may
+occur in a denominator whose zeros are confined to the origin. State
+the exclusion explicitly for identities, even if a common factor
+cancels. A rank query with an actual pole returns the graph on the
+domain of definition.
+
+~~~latex
+\forall s\in\mathbb{R}\ (s\ne0\implies\det\begin{pmatrix}s&1\\0&\frac{3}{s}\end{pmatrix}=3)
+\forall s\in\mathbb{R}\ (\operatorname{rank}_{\mathbb{R}}(\begin{pmatrix}1&0&\frac1s\\0&s&1\end{pmatrix}))
+\forall s\in\mathbb{R}\ (s\ne0\implies\begin{pmatrix}s&0\\0&1\end{pmatrix}^{-1}=\begin{pmatrix}\frac{1}{s}&0\\0&1\end{pmatrix})
+~~~
+
+The **matrix-family** checker examines the original divisors and
+verifies a determinant by cofactor expansion or an inverse by the
+reverse product. The trigonometric identity for sine and cosine is
+available for determinant and inverse identities. For a constant rank
+on the punctured line, scaling columns by powers of the parameter
+clears the denominators. A nonzero monomial gcd of the minors of the
+stated order proves the lower bound. Vanishing of all minors of the
+next order proves the upper bound. An exceptional nonzero parameter
+prevents that certificate. The independent minor checker currently
+supports at most sixteen rows and columns.
+
+For a square polynomial system `A(t)X=b(t)`, `polynomial-fibers` partitions
+all real parameters by the determinant `D`. Off its zeros the solution is
+`N/D` with `A N = D b`. On the zero set a constant gcd of `D` and the
+entries of `N` proves inconsistency. The affine case requires a particular
+point, a direction that never vanishes there, and a rank lower bound from
+the minors. This covers irrational singular parameters without enumerating
+rational approximations. A larger null space needs a separate basis proof.
+
 ```latex
 \det \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix} = -2
 \begin{pmatrix} 1 & 1 & 2 \\ 1 & 0 & 1 \\ -2 & 4 & 0 \end{pmatrix}^{-1} =
@@ -2073,6 +2490,19 @@ If the sparse route cannot finish, the earlier interpolation method can
 still decide the statement; when neither can, the result stays undecided.
 The rule is about fixed dimensions and polynomial entries; it does not
 establish a theorem for every symbolic matrix dimension.
+
+**Diagonal and block-diagonal powers.** Before expanding scalar polynomials,
+the sparse route can normalize a power of a fixed-size block-diagonal matrix.
+It finds each maximal consecutive block by checking that every entry across
+the proposed boundary is exactly zero. Multiplication preserves those
+blocks, so the power is the block-diagonal matrix of the powers of its
+blocks. A scalar block can therefore be compared with the same scalar power
+without expanding it; larger blocks are multiplied separately. The
+independent checker reconstructs the dimensions and zero boundaries from
+the original matrix and verifies every block and every entry outside them.
+The 500,000-work and 256-entry limits are unchanged: a dense matrix or a
+nontrivial block whose polynomial expansion exceeds the limit remains
+undecided.
 
 **Greek names (31t, 31t-2, 31t-3, 32g-4, 37f-1, 55a-1, C4.1).**
 Use LaTeX commands for Greek letters, for example `\alpha`, `\theta`,
@@ -2526,6 +2956,26 @@ or `\operatorname{Laplace}(m,s)`, with density
 \operatorname{Mean}_{Z\sim\operatorname{Pareto}(a,nk)}(\frac{(nk-1)Z}{nk})
 ```
 
+For Gamma and Beta laws, real powers of the positive observation may
+use a rational expression in the parameters as exponent. The direct
+expectation request accepts roots, products or quotients of powers of
+the same observation, nested powers and linear combinations with
+rational coefficients independent of that observation.
+
+```tex
+\operatorname{Mean}_{X\sim\operatorname{Gamma}(n/2,2)}(X^{-1/2})
+\operatorname{Mean}_{U\sim\operatorname{Beta}(a,b)}(cU^r-dU^{-s})
+```
+
+Section 44q-1 shifts the first shape from `a` to `a+p` for each
+power `p`. For positive law parameters and defined scalar expressions,
+the answer requires every shifted shape to be positive. These are
+sufficient conditions for termwise integration. A cancellation between
+singular terms could yield a larger domain. For each of up to 32 power
+terms the `mellin-mean` checker validates the normalization against the
+given law and checks the corresponding `positive` condition. Arbitrary
+products of sums and observation-dependent exponents remain unsupported.
+
 Under the Poisson, gamma and normal laws `g` may also contain exponentials
 `e^{uX}` of the observation, with `u` free of `X`, times nonnegative integer
 powers of `X`; the shape of the gamma law must then be a positive integer,
@@ -2535,6 +2985,475 @@ numbers:
 ```latex
 \operatorname{Mean}_{X\sim\operatorname{N}(m,\frac{v}{n})}(e^{tX-\frac{vt^2}{2n}})
 ```
+
+Section 44b-2 treats real random variables with finite second moments
+on an arbitrary probability space. No finite support is assumed.
+
+```latex
+\forall X,Y\in L^{2}\ (\mathbb{E}[X\mid\mathcal{G}]=Y\implies\mathbb{E}[Y^2]\le\mathbb{E}[X^2])
+\forall X,Y,Z\in L^2\ (\mathbb{E}[X\mid\mathcal{G}]=Y\land \mathbb{E}[Z\mid\mathcal{G}]=Z\implies\mathbb{E}[(X-Z)^2]=\mathbb{E}[(X-Y)^2+(Y-Z)^2])
+\forall A,B,C\in L^2\ (0\le\mathbb{E}[(A-2B+C)^2])
+```
+
+Declare up to eight distinct uppercase letters. Each side is zero
+or the expectation of a homogeneous quadratic in the declared
+variables, with comparisons `=`, `\le` or `\ge`. Products of linear
+forms, squares, rational coefficients and division by positive
+integer literals are supported. An optional conjunction of up to
+32 premises may use `\mathbb{E}[X\mid\mathcal{G}]=Y` or
+`\mathbb{E}[X\mid\mathcal{G}]=0`, with a single common
+sigma-algebra. The conjunction may be enclosed in parentheses.
+Equalities of random variables are understood almost surely.
+
+Write `P` for conditional expectation and `R=I-P`. A premise
+`PX=Y` identifies `PX` with `PY` and sets `RY=0`. A premise
+`PX=0` sets the entire class of equal projections to zero while
+leaving the residual of `X` unconstrained. Orthogonality eliminates
+all mixed terms between the two spaces. The engine completes squares
+in the two remaining rational quadratic forms. The independent
+`l2-projection` checker reads the source, reconstructs the forms
+by polarization and checks their signs using characteristic
+polynomials. A one-cell counterexample gives a rational constant vector
+or two equiprobable opposite vectors with the trivial conditioning
+field. The checker verifies the premises and the claimed violation
+directly. The arithmetic comparison does not establish a projection
+premise about the distribution of a particular statistic.
+
+Section 44b-2a also accepts scalar moment equalities among the same
+32 premises. A scalar premise has a quadratic expectation on the left
+and another such expectation or zero on the right. For example,
+
+```latex
+\forall X,Y\in L^2\ ((\mathbb{E}[X(X-Y)]=0\land\mathbb{E}[Y(X-Y)]=0)\implies\mathbb{E}[(X-Y)^2]=0)
+\forall X,Y\in L^2\ (\mathbb{E}[XY]=0\implies\mathbb{E}[(X-Y)^2]\ge\mathbb{E}[Y^2])
+\forall X,Y\in L^2\ ((\mathbb{E}[X\mid\mathcal{G}]=Y\land\mathbb{E}[X^2]=\mathbb{E}[Y^2])\implies\mathbb{E}[(X-Y)^2]=0)
+```
+
+The engine eliminates linear combinations of moment differences
+after restricting the quadratic forms to both orthogonal spaces.
+A proof with scalar premises carries a `weights` line with one
+signed rational per scalar premise, in source order. The same
+weights must work for both blocks, since a moment can vanish
+through cancellation between the blocks. The checker adds these
+multiples to the target difference, reads the original expressions
+independently and verifies zero or nonnegativity in each block.
+For a refutation the entire witness must satisfy every premise.
+This method does not decide every constrained semidefinite problem.
+Failure to obtain an admissible witness or a checked combination
+remains inconclusive.
+
+Section 44b-2b uses a further consequence of a scalar premise.
+Let `H` denote the symmetric matrix of its difference. If `H`
+or `-H` is positive semidefinite on the original coordinates and
+`E[X^T H X]=0`, then `HX=0` almost surely. Each coordinate can
+be multiplied by any square-integrable variable in the statement.
+For example,
+
+```latex
+\forall X,Y,Z\in L^2\ (\mathbb{E}[(X-Y)^2]=0\implies\mathbb{E}[(X-Y)Z]=0)
+```
+
+A `kernel k s i j a b` line after `weights` adds `a/b` times
+the expectation of `(HX)_i X_j` from scalar premise `k`. Indices
+start at one. The checker verifies that `sH` is positive semidefinite
+for the recorded sign `s` equal to 1 or -1 before using the row.
+The sign does not change the row itself.
+
+Section 44b-2c also searches for a pair of conditioning cells
+with rational probabilities. A `mixture a b` line precedes two
+`witness` lines. The first cell has mass `a/b` strictly between
+zero and one, the second the remaining mass. Within each cell,
+`constant` gives one vector and `residual` gives two equiprobable
+opposite vectors. Projection premises hold in each cell. Scalar
+premises and the violation must hold under the same weighted
+average. The search tries coordinate directions and their pairwise
+sums and differences in each orthogonal block.
+
+Section 44b-1a accepts a symmetric idempotent real matrix and products
+of vectors in any common finite dimension. For example
+
+```latex
+\forall n\in\mathbb{N}\ \forall P\in\mathbb{R}^{n\times n}\ \forall X,Y\in\mathbb{R}^n\ ((P^T=P\land P^2=P\land PX=Y)\implies\langle X-Y,Y\rangle=0)
+\forall m\in\mathbb{N}\ \forall H\in\mathbb{R}^{m\times m}\ \forall A,B,C,D\in\mathbb{R}^m\ ((H^2=H\land H^T=H\land HA=B\land HC=D)\implies\langle A-B,C-D\rangle=\langle A,C\rangle-\langle A,D\rangle)
+```
+
+Use a lowercase dimension letter other than `i`, a distinct uppercase
+projector and up to eight uppercase vectors. Declare both matrix
+premises in either order and at most 32 projection equations,
+each with a declared vector or zero on its right.
+Each side can be zero or a signed sum of up to 64 inner products
+of homogeneous linear forms with rational coefficients. The
+`vector-projection` certificate checks the dimensions and both matrix
+properties explicitly. Orthogonality follows from `P^T(I-P)=0`.
+The checker evaluates the resulting quadratic forms coordinatewise.
+A false assertion has an explicit witness in dimension one using the
+zero or identity projector. Applying this comparison to a statistical
+model requires proving or assuming that its matrix is the stated
+orthogonal projector.
+
+Section 44b-3 also accepts ordered polynomial identities between
+rectangular blocks in symbolic dimensions. For example
+
+```latex
+\forall m,n\in\mathbb{N}\ \forall A,B\in\mathbb{R}^{m\times n}\ \forall X\in\mathbb{R}^{m\times m}\ ((XA=B)\implies B^T=A^TX^T)
+\forall m,n\in\mathbb{N}\ \forall U\in\mathbb{R}^{m\times n}\ \forall V\in\mathbb{R}^{n\times m}\ ((UV=I_m)\implies VU=I_n)
+\forall p\in\mathbb{N}\ \forall A,U,V\in\mathbb{R}^{p\times p}\ ((UA=I_p\land AV=I_p)\implies U=V)
+```
+
+The second assertion is false for `m=1`, `n=2`, `U=[1,0]` and
+`V=U^T`. Multiplication order and both dimensions matter.
+
+Declare all lower-case dimensions in one quantifier, then the
+upper-case real matrices grouped by shape. The identity `I_m` or
+`I_{m}` uses a declared dimension. Use juxtaposition or `\cdot`,
+sums, differences, unary minus, parentheses, transpose `^T` or
+`^{T}` and literal zero as the whole right side of an equation.
+Specify inverse relations by equations such as `AU=I_p` and
+`UA=I_p`. A single right inverse is insufficient in rectangular
+dimensions. The method is selected for at least two dimensions
+or at least two premise equations. Use parentheses around a
+conjunction of premises before `\implies`.
+
+The checker parses the source and recomputes each typed product.
+A `block-identity` proof gives a signed sum of premise differences
+or their transposes multiplied by explicit products on both sides.
+Every ordered word in the residual must have coefficient zero.
+A refutation supplies every dimension and all matrix entries.
+The checker evaluates the premises and conclusion on basis columns.
+
+Current limits are 16 premises, 16 levels of expression nesting,
+64 terms after distribution per equation, 48 factors per term and
+128 signed uses of premises. The search tries decreasing word
+reductions, up to 256 single expansions, then elimination with unit
+pivots on up to 96 rows with at most two context factors per row.
+The separate model search tests up to 1,024 assignments per selected
+shape with orders one or two and entries from `-1,0,1`. These
+windows and the work budget bound the search. Failure to close
+an equality or find a valid model remains inconclusive. The method
+does not infer positivity, full rank or a statistical model.
+
+**Simple random sampling without replacement** (44b-5).
+Take a uniform sample of `n` labelled units from a finite population of
+`N` labelled units with real values. Each size is a distinct single
+letter. Their values may coincide. For a list of `k` positive integer
+exponents, the operators assume `1 <= k <= n <= N`. Let `S(m,a)` be the
+sum of the `a`-th powers of the values on the indicated `m` units.
+
+```latex
+\operatorname{SampleMoment}_{n,N}(1,1,2)
+\operatorname{UnbiasedMoment}_{n,N}(1,1,2)
+```
+
+The first asks for the expectation of `S(n,1)^2 S(n,2)`. The second
+asks for an unbiased estimator of `S(N,1)^2 S(N,2)` based on the sample.
+The notation generalizes to a product of any list of powers within
+the stated limits. In a result, `\operatorname{Distinct}_{m}(a,b,...)`
+sums the corresponding product of powers over all ordered tuples of
+pairwise distinct **labels** among those `m` units. Values may repeat.
+The factor `(m)_{\underline{r}}` is the falling factorial of order `r`.
+
+The method groups equal labels in a product of sums. A block combines
+its exponents by addition. A fixed tuple of `r` different labels is
+included with probability `(n)_{\underline{r}}/(N)_{\underline{r}}`.
+Use this factor for the expectation and its reciprocal for estimation.
+The engine aggregates equal lists of block sums as each position
+enters. The independent `sample-moment` checker instead enumerates
+set partitions by selecting each block through its first unused
+position. It verifies all multiplicities and both size letters.
+This establishes the identity or unbiasedness under the sampling
+design. Minimum variance needs a separate argument.
+
+The sum of exponents and each multiplicity must fit a positive signed
+`long long`. The number of positions is bounded by the unsigned
+`long long` bit width minus one. The answer must fit 4,096 bytes
+including its terminator. The checker work grows with the number
+of set partitions. Exhausted work or answer space is inconclusive.
+
+**Probabilities under independent real laws** (44b-6). The request
+
+```latex
+\operatorname{IndependentPr}_{X\sim F,Y\sim F}(X+Y<t)
+\operatorname{IndependentPr}_{X\sim F,Y\sim G}(2X+x+1\le Y)
+\operatorname{IndependentPr}_{X\sim F,Y\sim F}(X=Y)
+```
+
+declares independent observations with arbitrary real distributions.
+Each observation has its own uppercase name. Law names are also
+uppercase, may repeat, and are separate from observation names.
+Different observations can have the same law. Repeated occurrences
+of one observation refer to the same draw. Lowercase letters other
+than `e` and `i` are deterministic real parameters. Both sides of the
+comparison are affine combinations with rational constant coefficients.
+The six comparisons are `<`, `\le`, `=`, `\ne`, `>` and `\ge`. Use
+addition, subtraction, scalar products and division by a nonzero
+constant. Variable divisors and powers are outside the fragment.
+
+The first result is `\operatorname{LeftCDF}_{F\ast F}(t)`, the
+left limit of the CDF of the convolution at `t`. The second is
+`\operatorname{CDF}_{(2,F)\ast (-1,G)}(-x-1)`. The pair `(a,F)`
+denotes the distribution of `aX` for `X` with law `F`. The third
+is `\operatorname{Mass}_{F\ast (-1,F)}(0)`, the point mass at zero.
+It can be positive. If all random coefficients cancel, the remaining
+distribution is `\delta_0`. Upper comparisons and disequality use
+the complementary lower event or point mass.
+
+The `independent-probability` checker reads the original declarations
+and the affine expressions, recovers coefficients from evaluations
+at zero and on the coordinate vectors, and verifies the transformed
+laws, threshold and treatment of equality. The result is a formula
+in the declared distributions. Independence is part of the model.
+No density, continuity or particular numerical law is assumed.
+
+**Integration by sections** (44b-6b). Choose a draw with nonzero
+coefficient in the affine comparison to integrate out first.
+
+```tex
+\operatorname{SectionPr}_{X\sim F,Y\sim G}^{Y}(X+Y\le t)
+```
+
+This gives `\int_{\mathbb{R}}\left(\operatorname{CDF}_{G}(t-X)\right)\,dF(X)`.
+The exponent names the draw. A negative coefficient reverses an inequality
+and preserves strictness. Open lower tails use `LeftCDF`, closed lower tails
+use `CDF` and singletons use `Mass`. Complementary events subtract these
+probabilities from one. The checker verifies the solved threshold, choice of
+tail and remaining law bindings. No assumption excludes atoms.
+
+**Regularity of independent affine images** (44b-6c). For example,
+
+```tex
+\forall F,G\in\operatorname{CDF}\ (F\in\operatorname{Atomless}\implies \operatorname{IndependentLaw}_{X\sim F,Y\sim G}(X+Y)\in\operatorname{Atomless})
+```
+
+Quantify the laws and use distinct names for independent draws, including
+draws with the same law. The expression is affine with rational coefficients
+and no free parameters. The optional antecedent is a class membership or a
+parenthesized conjunction of memberships. `Atomless` means a continuous CDF.
+`AbsolutelyContinuous` means a density with respect to Lebesgue measure.
+One active draw of the requested or stronger class suffices. The checker
+recomputes its coefficient after cancellation and applies the section argument.
+For a false universal claim, the checker verifies independent counterexample
+laws chosen from a point mass at zero, a uniform law on the unit interval and
+an infinite random series of independent fair binary digits in radix B.
+The series is atomless when B exceeds two. For k active series with no active
+uniform draw and B greater than 2^k, the image admits covers of arbitrarily
+small total length. Such an image has no density.
+
+**Convex order under independent mean contractions** (44b-6d).
+`IndependentIntegrable` binds a family of mutually independent real
+random variables with finite first absolute moments. `NonnegativeConvex`
+quantifies every finite nonnegative convex function on the real line.
+For instance,
+
+```tex
+\forall X,Y\in\operatorname{IndependentIntegrable}\ \forall f\in\operatorname{NonnegativeConvex}\ (\mathbb{E}[f(X+Y)]\ge\mathbb{E}[f(X+\mathbb{E}[Y])])
+```
+
+Both expectations use the same function and may be infinite. The arguments
+are affine expressions in the bound observations and their means with
+rational coefficients. The checker verifies equal centers for every choice
+of input means. For the required larger side with centered coefficients
+`a_i`, each centered coefficient on the smaller side must be
+`lambda_i a_i` for a factor in the closed unit interval. Jensen's inequality
+and independence verify each contraction separately. Equality requires
+agreement of the affine arguments. No strict comparison or disequality
+holds for all admissible functions, since the zero function is admissible.
+For a false claim the checker evaluates both expectations exactly using
+one observation supported on at most two rational values, the other
+observations fixed at zero, and a specified nonnegative convex function
+of the form `max(0,d(t-h))`. The rule makes no assumption of symmetry or finite
+variance. Its domain does not include dependent observations.
+
+**Independent affine forms and degeneracy** (44b-6e). For example,
+
+```tex
+\forall X,Y\in\operatorname{IndependentReal}\ (\operatorname{Independent}(X,X-Y)\implies \operatorname{Degenerate}(X))
+```
+
+The binder declares mutually independent real observations with arbitrary
+laws. The premise states that two further rational affine forms are
+independent. The conclusion means the third form is constant almost
+surely. The checker recomputes all three coefficient vectors. In the
+nonconstant case each active coordinate of the conclusion must occur
+in both forms, and all nonzero products of corresponding coefficients
+of the two forms must have one sign. The proof uses the moduli of the
+characteristic functions on a neighborhood of zero. It integrates
+symmetric differences before taking a limit, so no finite mean or
+variance is needed. A refutation supplies independent centered Gaussian
+laws, with zero variances allowed. The checker verifies exact zero
+covariance of the two forms and positive variance of the third.
+Zero covariance yields independence here by joint Gaussianity.
+
+**Quantile selections under weak convergence** (44b-6f).
+The quantile set at level `p` consists of every finite point `t` with
+`F(t-) <= p <= F(t)`. A closed band `[p,q]` requires at least one such
+level between the two endpoints. The levels are rational numbers
+between zero and one, inclusive. For example,
+
+```tex
+\forall F\in\operatorname{CDFSequence}\ \forall G\in\operatorname{CDF}\ \forall m\in\operatorname{RealSequence}\ \forall t\in\mathbb{R}\ ((\operatorname{ConvergesWeakly}(F,G)\land t\in\operatorname{Cluster}(m)\land\operatorname{QuantileSelection}_{\frac{1}{2}}(m,F))\implies t\in\operatorname{Quantile}_{\frac{1}{2}}(G))
+```
+
+Here F is a sequence of real CDFs, G a real CDF, m a sequence of
+real selections and t a finite subsequential limit of m. The
+`ConvergesWeakly` premise concerns convergence in distribution of F to G.
+`QuantileSelection` requires membership for every positive index. Several
+selection premises on the same sequences may be conjoined. The checker
+combines lower bounds on both closed tails and uses the closed set
+inequality for weak convergence, followed by continuity of probability
+from above. A refutation supplies three masses for a constant sequence
+of laws supported on `{-1,0,1}` and the constant selection zero. No
+density, uniqueness or continuity at the cluster point is required.
+
+**Comparing absolute and quantile risks** (44b-6g). For example,
+
+```tex
+\forall F\in\operatorname{CDF}\ \forall m,a,b\in\mathbb{R}\ ((m\in\operatorname{Quantile}_{1/2}(F)\land m\le a\land a\le b)\implies \operatorname{AbsoluteRisk}_{F}(a)\le\operatorname{AbsoluteRisk}_{F}(b))
+```
+
+For an observation X with real distribution function F, `AbsoluteRisk`
+at a is the expectation of the absolute deviation from a.
+`\operatorname{QuantileRisk}_{F,p}(a)` gives the expected loss with
+weight 1-p on the positive part of a-X and p on the positive part of
+X-a. The penalty level p is rational in the closed unit interval.
+Compare finite nonempty sums with equality or weak inequalities. The
+optional parenthesized conjunction can constrain decision points by
+equality, weak order and closed quantile bands of the same law.
+
+The proof cuts all real values at a common threshold. Each resulting
+binary assignment preserves the order and quantile constraints. Its
+admissible probabilities of zero form a closed interval and the loss
+difference is affine there. The checker verifies both endpoints for
+every feasible assignment and integrates the two nonnegative costs
+separately. This covers infinite expected losses. A refutation supplies
+an actual binary law and decisions. Exhaustion of the enumeration or
+verification budget gives no proof.
+
+**Balanced translations of real CDFs** (44b-6h). For example,
+
+```tex
+\forall F\in\operatorname{CDF}\ \forall a\in\mathbb{R}\ (\int_{\mathbb{R}}(F(x+a)-F(x))\,dx=a)
+\forall F,G\in\operatorname{CDF}\ \forall a\in\mathbb{R}\ (\int_{\mathbb{R}}(F(2x+a)-F(2x)+G(-x+3)-G(-x))\,dx=a/2+3)
+```
+
+Quantify one or more CDFs and optionally the real parameters in
+the shifts. The differential binds a separate letter, local to the
+integrand. The right side and the arguments of the CDFs are affine
+with rational coefficients. The coefficient of the integration
+variable in each argument must be nonzero. Write explicit weights
+as integers or braced fractions. Within each group sharing a law
+and a signed slope, the weights must sum to zero. This condition
+allows the checker to verify absolute integrability without any
+moment hypothesis. A translate by h relative to the unshifted
+argument of slope s contributes `h/|s|`. The checker also verifies
+the comparison for every parameter value or checks explicit
+parameter values refuting it. The earlier single difference
+calculation remains available.
+
+**Mixtures of products of characteristic functions** (44b-6i).
+For example,
+
+```tex
+\forall G\in\operatorname{CDF}\ \forall f\in\operatorname{Characteristic}\ (\operatorname{Map}_{t}(\int_{\mathbb{R}}(f(ut))\,dG(u))\in\operatorname{Characteristic})
+\forall G\in\operatorname{CDF}\ \forall f,g\in\operatorname{Characteristic}\ (\operatorname{Map}_{t}(\int_{\mathbb{R}}(\frac{1}{3}f(ut)+\frac{2}{3}f(t)g(-ut))\,dG(u))\in\operatorname{Characteristic})
+```
+
+The functions are characteristic functions of arbitrary real
+probability laws. The integral is with respect to the declared law
+G. Each factor argument is homogeneous of degree one in the bound
+frequency and polynomial in the integrated variable. Division is
+restricted to nonzero rational constants. A product uses a separate
+independent draw for each factor occurrence, even for repeated
+functions. Conditional on the common scale, the product represents
+the characteristic function of a sum of the scaled observations.
+Nonnegative rational weights summing to one give a mixture. A wrong
+total weight is refuted at frequency zero. Normalized signed sums
+require a further positive definiteness argument and remain unproved
+by this rule.
+
+**Multilinear CDF comparisons** (44b-6a). Declare distinct
+uppercase names for cumulative distribution functions on the real
+line, then two lowercase real endpoints other than `e` and `i`.
+Require the endpoints in declaration order with the first strictly
+below the second. The laws themselves need not be distinct. For
+example,
+
+```latex
+\forall F,G\in\operatorname{CDF}\ \forall a,b\in\mathbb{R}\ ((a<b\land\operatorname{JointJump}_{[a,b]}(F,G)=0)\implies \operatorname{Stieltjes}_{(a,b]}(F,G)+\operatorname{Stieltjes}_{(a,b]}(G,F)=F(b)G(b)-F(a)G(a))
+\forall F,G\in\operatorname{CDF}\ \forall a,b\in\mathbb{R}\ (a<b\implies \operatorname{Stieltjes}_{(a,b]}(F,G)+\operatorname{Stieltjes}_{(a,b]}(G,F)=F(b)G(b)-F(a)G(a)+\operatorname{JointJump}_{(a,b]}(F,G))
+\forall F,G,H\in\operatorname{CDF}\ \forall a,b\in\mathbb{R}\ (a<b\implies \operatorname{Stieltjes}_{(a,b]}(G,H,F)+\operatorname{Stieltjes}_{(a,b]}(\operatorname{Left}(F),H,G)+\operatorname{LeftStieltjes}_{(a,b]}(F,G,H)=F(b)G(b)H(b)-F(a)G(a)H(a))
+```
+
+The two sides are sums and differences of integer constants and
+integer multiples of the following monomials. Each law name can
+occur once in a monomial and again in a separate monomial.
+
+* `F(a)G(b)` multiplies values at the declared endpoints.
+* `\operatorname{Stieltjes}_{(a,b]}(F,G,H)` denotes the integral
+  of $F(x)G(x)$ with respect to the probability measure of $H$
+  over $(a,b]$. At least one factor precedes the final law.
+  Use `\operatorname{Left}(F)` in place of a factor to evaluate
+  its left limit. `\operatorname{LeftStieltjes}` takes left limits
+  of every factor before the final law.
+* `\operatorname{JointJump}_{[a,b]}(F,G)` denotes the sum of
+  $\Delta F(x)\Delta G(x)$ over $[a,b]$, where
+  $\Delta F(x)=F(x)-F(x^-)$. Two or more names are allowed.
+  For two laws, a zero sum excludes exactly the common atoms
+  in that interval.
+
+Each operator takes any of the four choices of open or closed
+endpoints, written explicitly. The conclusion uses `=`, `<`,
+`>`, `\le` or `\ge`. Additional hypotheses in the grouped
+antecedent are monomials without coefficients equated to zero.
+
+Under the product of the declared probability laws, a monomial
+is the probability of an event involving the coordinates and the
+two endpoints. This uses integration of bounded indicators by
+sections. The product construction needs no independence assumption
+about any external observations. The `cdf-order` certificate checks
+every possible weak order, including ties. Zero-probability premises
+exclude only the corresponding events. The engine builds orders by
+inserting one coordinate at a time. The checker enumerates the
+possible nonempty sets of minima independently. A true result
+records the number of admissible cells. A false result records
+integer endpoint ranks and a point mass for each law, in declaration
+order. Exhaustion of the work budget is inconclusive.
+
+**Formal coefficients** (9p and 44b-7). Closed arithmetic can combine
+coefficient extractions from different ordinary generating functions.
+
+```latex
+\operatorname{Coefficient}_{z,4}((-\ln(1-z))^2)
+\operatorname{Coefficient}_{z,6}(1/(1-z-z^2))=13
+\frac{\operatorname{Coefficient}_{u,4}((1-u)^2(-\ln(1-u))^2)}{\operatorname{Coefficient}_{z,4}((-\ln(1-z))^2)}
+\operatorname{Coefficient}_{x,9}(\ln(\exp(x+2x^9)))=2
+```
+
+The first answer is `\frac{11}{12}` and the ratio is `-\frac{1}{11}`.
+The single letter in the subscript binds only its parenthesized series.
+Use a Latin letter other than `e` and `i` and an integer literal as the
+order. A negative order extracts zero after checking that the argument
+defines an ordinary series. Orders and exponents must fit a signed
+`long long` in magnitude. Nested extractions are outside the fragment.
+
+Within each series use rational constants, its variable, sums,
+differences, products, quotients by a series with nonzero constant
+term, powers with written integer exponents, `\ln(A)` with constant
+term of A equal to one, and `\exp(A)` or `e^{A}` with constant term
+of A equal to zero. A negative power requires a unit. The zeroth
+power is the empty product in the formal ring. All operands must
+be defined. Outside the extraction use closed rational arithmetic
+and optionally one comparison with `=`, `\ne`, `<`, `\le`, `>` or
+`\ge`. Closure and invertibility are checked even for zero weights.
+
+The engine truncates at the requested order and solves differential
+recurrences for the coefficients of logarithms and exponentials.
+The independent checker reads the source and result, and composes
+polynomials modulo the next power of the variable. Its work for a
+dense composition can grow cubically with the order. Reaching the
+work, memory, or output budget is inconclusive. The certificate
+establishes exact formal coefficients and their arithmetic. It does
+not establish analytic convergence, sufficiency or optimality of
+a statistical estimator.
 
 Statements about every probability space with finitely many events and
 random variables with finitely many values (independence, conditional
@@ -2585,7 +3504,12 @@ its quantifier; all the quantifiers are `\forall`, or all `\exists`:
   `X=1`, `X+Y\le 1`, `\{X\ne Y\}`. Inside `\Pr` a comma is an intersection:
   `\Pr(X=1,Y=0)`.
 - A **random variable** `g` is a polynomial in the declared variables and
-  in indicators `\mathbf{1}_{E}`, divided at most by written numbers.
+  in indicators `\mathbf{1}_{E}`, with written-number divisors. Inside an
+  unconditional expectation, a univariate polynomial divisor in one
+  declared variable is also supported by rule 126a-4 when it is nonzero at
+  every value of that variable's declared finite support. Its inverse is
+  computed exactly modulo the support polynomial. Multivariate variable
+  divisors and nested rational divisors remain outside this rule.
 
 What the statement means:
 
@@ -2608,7 +3532,46 @@ What the statement means:
   only probabilities, and `\Pr(E\setminus F)=0` does not give
   `E\subseteq F`.
 
-How it is decided (rules 126a-126g of `main.c`). The letters split
+How it is decided (rules 126a-126g of `main.c`). Before constructing
+cells, rule 126a-1 checks universal equalities (and conjunctions of them)
+between rational linear combinations of unconditional expectations of
+polynomials in the declared finite-valued random variables. It moves the
+combinations under one expectation using linearity and `E[c]=c`, then
+checks whether their difference has zero remainder modulo the monic
+vanishing polynomials `g_i(T)=\prod_{a\in S_i}(T-a)` of the declared value
+sets `S_i` (rule 126a-2). These divisions act on distinct variables;
+a zero remainder proves pointwise equality on the entire product of the
+sets, without constructing its cells. For instance, `E[X^2Y+Z]=E[XY]+E[Z]`
+is certified for `X` in `{0,1}` and arbitrary declared finite `Y,Z`.
+For example,
+`E[X+Y]=E[X]+E[Y]` and `E[XY+Z^2]=E[XY]+E[Z^2]` need no joint distribution
+or independence assumption. Numeric divisors must be nonzero. Rule 126a-4
+also supports a univariate polynomial divisor `d(T)` inside an expectation
+when it is coprime to that variable's support polynomial `g(T)`. The engine
+and checker independently compute a polynomial Bezout inverse modulo `g`;
+this is equivalent to checking `d(a) != 0` at every declared support value.
+The original divisor and all its operands are checked before cancellation.
+For example, if `X` takes values in `{1,2}`, then
+`E[1/X]=3/2-E[X]/2`: the inverse of `T` modulo `(T-1)(T-2)` is
+`(3-T)/2`. Multivariate or non-polynomial variable divisors, products of expectations,
+conditioning, event expressions and identities requiring additional domain
+constraints are not handled by this shortcut; they continue through the
+existing method. Rule 126a-3 can also refute a
+universal equality (or a conjunction of equalities) in the same fragment
+when all declarations are finite-valued variables. A nonzero reduced
+remainder has degree below the size of each support in its variable.
+Specialize one variable at a time, retaining a nonzero polynomial in the
+remaining variables; at least one declared value does so by the univariate
+root bound. The final nonzero constant gives a counterexample on a
+one-point space of mass one (a Dirac law), without enumerating the product.
+Optional leading implications whose premises are conjunctions of variable
+independence assertions are supported: constant random variables are
+independent. Other hypotheses, such as a positive variance or a prescribed
+mean, remain with the existing method, since they may exclude the chosen
+law. Failure to compute a remainder or an admissible point is not a
+refutation. The original declaration and arithmetic limits still apply.
+
+For the remaining statements, the letters split
 `\Omega` into cells, one for each choice of "inside or outside" for every
 event and of a value for every variable; every quantity in the statement is
 a polynomial in the masses of the cells, and every nonnegative choice of
@@ -2631,10 +3594,20 @@ proof on the masses, or `FALSE`, with the finite law of a counterexample:
   proves nothing, and the answer is then `NOT PROVED`.
 
 The certificate (`certificate probability`, chapter 85 of `checker.c`)
-holds the written statement; the checker rebuilds the cells, the divisors
-and the statement on the masses by itself, and checks the proof lines of a
-`numbers` certificate against it. Limits: at most 23 masses and divisors
-together (for example two variables with 4 values, or 4 events and 7
+holds the written statement in its parenthesized notation. Version 2
+contains `quantifier forall`, the declarations and statement, followed
+by `holds` and `end`: the checker independently reconstructs and compares
+the lifted polynomials and builds the support polynomials from the
+certificate declarations, reducing their difference exactly (85e-1),
+without enumerating cells. For a refutation, version 2 instead contains
+`fails`, a line `point N_1 ... N_k` with one exact rational value for each
+variable in declaration order, and `end`. Rule 85e-2 checks every value's
+membership, checks the allowed hypotheses and directly evaluates all
+original equality operands under the Dirac law; at least one equality
+must fail, and no operand may be undefined. Version 1 rebuilds
+the cells, the divisors and the statement on the masses by itself, and
+checks the proof lines of a `numbers` certificate against it. Version 1
+limits: at most 23 masses and divisors together (for example two variables with 4 values, or 4 events and 7
 conditioning events); nonlinear inequalities of degree above two, such as
 `\operatorname{Cov}(X,Y)^{2}\le\operatorname{Var}(X)\operatorname{Var}(Y)`,
 are not proved. Random variables with infinitely many values, densities and
@@ -2734,6 +3707,11 @@ written out, `\frac{1}{\sqrt{2\pi}}e^{-\frac{u^{2}}{2}}`.
 ```latex
 \Gamma(x+3)=(x+2)(x+1)x\Gamma(x)
 \Gamma(\frac{5}{2})=\frac{3}{4}\sqrt{\pi}
+\Gamma(x)\Gamma(1-x)=\frac{\pi}{\sin(\pi x)}
+\Gamma(x)\Gamma(-x)=\frac{-\pi}{x\sin(\pi x)}
+\Gamma(a-b)\Gamma(1-a+b)\sin(\pi(a-b))=\pi
+\Gamma(1/4)\Gamma(3/4)=\pi\sqrt{2}
+\frac{\Gamma(2x)}{\Gamma(x)}=\frac{2^{2x-1}\Gamma(x+1/2)}{\sqrt{\pi}}
 \binom{x}{r+1}=\frac{x-r}{r+1}\binom{x}{r}
 \binom{n+1}{k+1}=\binom{n}{k}+\binom{n}{k+1}
 \Phi(a-b)+\Phi(b-a)=1
@@ -2757,14 +3735,187 @@ What the engine knows (chapter 128 of `main.c`, chapter 87 of `checker.c`):
   `\Phi'(u)=\varphi(u)` in derivatives; numbers like `\Phi(\frac{196}{100})`
   are enclosed in certified intervals (24b), never decided by a float.
 
+The standard normal quantile is written as `\operatorname{Probit}(p)`.
+Its real domain is $0<p<1$. Function powers keep their arithmetic meaning.
+In particular, `\Phi^{-1}(x)` denotes $1/\Phi(x)$.
+
+```latex
+\Phi(\operatorname{Probit}(p))=p
+\operatorname{Probit}(\Phi(a-b))=a-b
+\operatorname{Probit}(1-p)=-\operatorname{Probit}(p)
+\operatorname{Probit}(1/2)=0
+\frac{d}{dp}\operatorname{Probit}(p)=\sqrt{2\pi}e^{\operatorname{Probit}(p)^2/2}
+```
+
+Rules 128c and 87c use strict positivity of the normal density for
+inversion and differentiation. Closed probabilities are checked before
+any cancellation. The exact method handles rational constants and
+probabilities obtained directly from the CDF. Other constant expressions
+can require a separate domain proof. The interval evaluator in 24b-1
+inverts CDF enclosures by monotone bisection. A tail that cannot be
+bracketed gives an unknown interval. The interval evaluator does not
+provide a certificate for arbitrary numerical quantile comparisons.
+
+For closed comparisons, the separate `normal-comparison` certificate
+verifies an affine expression $a+bF(t)$ against a rational threshold.
+Use rational constants and either $\Phi$ or
+`\operatorname{Probit}` for $F$. Two such expressions may also use
+the same function, origin and scale with different rational arguments.
+The checker verifies the original source, the domain of every quantile
+and the sign of the difference, including when a negative scale reverses
+the inequality.
+
+```latex
+1.95996<\operatorname{Probit}(39/40)
+\operatorname{Probit}(39/40)<1.96
+1-2\operatorname{Probit}(1/40)<4.92
+\Phi(-1.96)<0.025
+```
+
+The checker reduces an inverse to the original CDF by monotonicity.
+For a comparison with $p$ on the same side of the median, version 1 uses
+$\Phi(x)-1/2=xS/\sqrt{2\pi}$, where $S$ integrates
+$\exp(-x^2v^2/2)$ from zero to one. Odd and even Taylor polynomials
+provide lower and upper bounds. The checker uses outward dyadic
+rounding at 60 fractional bits and the Machin formula for $\pi$.
+The supplied even degree cannot exceed 256. Overlapping bounds or
+exhausted work do not establish an order. The certificate checks the
+given comparison. It does not assert an exact decimal quantile.
+
+Section 128c-1a uses version 2 for the tails. For $t>0$, set
+$I_j=\int_0^\infty u^j\exp(-tu-u^2/2)\,du$. Integration by parts
+gives $I_0=1/(t+R_1)$ and $R_j=I_j/I_{j-1}=j/(t+R_{j+1})$ for
+$j\ge1$. Thus $0<R_d<d/t$ at every finite depth. The engine
+computes consecutive convergents of this continued fraction.
+The checker starts with the interval $[0,d/t]$ and applies the
+recurrence in reverse order. Multiplication by the standard
+normal density gives bounds on $\Phi(-t)$ without subtracting
+two near-unit numbers. For positive arguments the verifier
+compares with the exact complementary rational probability.
+
+```latex
+\Phi(-20)>2/10^{89}
+\operatorname{Probit}(1-1/10^{25})>10
+1-\Phi(10)>7/10^{24}
+```
+
+Version 2 records the depth and the checker's dyadic precision.
+Depth is between 1 and 256. The search starts with 96-bit
+significands, doubles the precision as needed within the shared
+mantissa and work limits, and requests twice that precision for
+the check. The separate interval evaluator in 24b-1 also uses
+the smaller of the two tail probabilities for inversion. It
+requires a verified bracket within $[-37,37]$. This floating-point
+limit does not constrain the exact rational comparison certificate.
+
+Section 128c-1b uses version 3 for strict separation of closed
+expressions containing several normal terms. Their arguments are
+rational constants. The enclosing arithmetic permits addition,
+subtraction, multiplication, division and literal integer powers.
+The engine proposes powers through absolute exponent 40.
+
+```latex
+\operatorname{Probit}(3/4)^2<1/2
+(\operatorname{Probit}(9/10)-\operatorname{Probit}(1/10))^2<6.57
+\Phi(-1)\operatorname{Probit}(3/4)>1/10
+\Phi(-6)/\Phi(-5)<1/100
+```
+
+The certificate records a nonzero order, a dyadic grid precision
+from 1 through 2048 and two `bound a b d s` rows for each normal
+term in source order. The rows give lower and upper rationals
+$a/b$. For a probability the checker compares the CDF to the bounds.
+For a quantile it compares the CDF at each bound to the probability
+and checks that the probability lies strictly between zero and one.
+With $s=0$, $d$ is the Taylor degree or zero for the median and
+range rules. With $s>0$, $d$ is the continued fraction depth and
+$s$ the precision of the tail check.
+
+The engine uses Chapter 24 to propose endpoints. The checker
+reconstructs both expressions and propagates rational intervals
+independently, rounding outward on the stated grid and excluding
+zero from every divisor. Only disjoint intervals establish a
+strict order. Overlap gives no equality certificate. Existing
+symbolic identities, including normal symmetry, remain available.
+
+For upper quantiles the proposal reflects the exact probability
+before conversion. If ordinary bisection fails on an extreme tail,
+the search bisects the log tail using the high limbs of each integer
+in the rational probability and the continued fraction for the Mills
+ratio. This step only proposes bounds. The checker verifies both
+using the original probability, with no logarithmic approximation.
+Two probabilities that both round to one can therefore still give
+distinct certified bounds, as in the following comparison.
+
+```latex
+\operatorname{Probit}(1-1/10^{400})-\operatorname{Probit}(1-1/10^{300})>5
+```
+
+Both readers evaluate integer powers of closed rational constants by
+exact arithmetic before approximating a normal term. The degree bound
+for polynomials does not apply to a probability such as $10^{-600}$.
+Exact integer width and the arithmetic budget still bound these powers.
+
+For unresolved central comparisons the engine can refine the proposals
+using integrated Taylor bounds and interval Newton steps for quantiles.
+This refinement requires CDF arguments and initial quantile endpoints
+in $[-4,4]$. Version 4 of the certificate gives both rational endpoints
+of each normal term and a grid precision $b$ divisible by four. The
+checker bounds each endpoint independently using the consecutive
+integrated Taylor polynomials of indices $b/2-1$ and $b/2$, with
+outward rounding at $b+32$ bits. It then checks a strict separation
+on the $2^{-b}$ grid. For example, the following equality is refuted
+even though the decimal approximation is close.
+
+```latex
+\operatorname{Probit}(3/5)^2=0.06418475466730156
+```
+
+Overlapping enclosures and exhaustion of the available precision give
+no conclusion from this comparison method.
+
+For closed arithmetic comparisons involving $\pi$, rule 128c-2 can
+certify a strict separation with `constant-order`. The engine evaluates
+the expression graph using Machin's formula. The checker reads the
+original formula again, uses the independent Gauss arctangent formula
+for $\pi$, and verifies that the dyadic enclosure of the difference
+excludes zero. Rational arithmetic, integer powers, square roots and
+supported elementary functions can occur on either side. An undefined
+subexpression is never erased by a zero coefficient. An interval
+containing zero cannot prove equality. Symbolic equality methods may
+still apply.
+
+```latex
+\frac{1}{\sqrt{2\pi}}<\frac{2}{5}
+\pi>3.1415926535897932
+\pi<3.1415926535897933
+```
+
 An identity without quantifiers holds where both sides are defined, as in
 5.3. The engine follows the domain of affine Gamma arguments in integer
-induction and in the real moment bounds below. Other relations between
-values of `\Gamma` (the reflection
-`\Gamma(x)\Gamma(1-x)=\pi/\sin\pi x`, the duplication formula) are not
-used: an identity that needs them is `NOT PROVED`. Identities with `\pi`,
-roots or `\Gamma` at half-integers have a `real-identity` certificate
-(87e).
+induction and in the real moment bounds below. For arithmetic identities
+without binders or nested Gamma calls, rule 128e-1 also tries two reductions.
+
+- Euler reflection replaces $\Gamma(t)$ by
+  $\pi/(\sin(\pi t)\Gamma(1-t))$ when an earlier factor $\Gamma(a)$ in
+  the original statement has $t+a$ integral and at most one. If $t$ were
+  integral, one of the two arguments would be a pole. This check also
+  covers negative shifts such as the pair $x,-x$.
+- Legendre duplication replaces $\Gamma(t)$ by
+  $2^{t-1}\Gamma(t/2)\Gamma((t+1)/2)/\sqrt{\pi}$. The search chooses this
+  direction when both half-arguments already occur up to integer shifts.
+  Any pole of a new factor would also be a pole of $\Gamma(t)$.
+
+Products, quotients and sums can require both reductions. The
+`real-identity` certificate retains the original equality. An optional
+`gamma` line gives one action per occurrence from left to right. The checker
+reconstructs the replacements for `split`, `reflect j` or `keep`, checks each
+zero-based reference $j$ and its domain condition, and reduces the
+difference independently. For a rational argument with reduced denominator
+three, four or six, `reflect-angle j` additionally evaluates the sine exactly.
+Closed identities also require the original expressions to be defined.
+Other numerical trigonometric values and more general relations among
+Gamma arguments may remain undecided.
 
 For a positive rational shape $s$ and real exponent $r$ with $s+2r>0$,
 the ratio $\Gamma(s+2r)\Gamma(s)/\Gamma(s+r)^2$ is at least
@@ -2831,6 +3982,51 @@ request without `=` is `SOLVED` with the value. The certificates
 `gamma-integral` and `beta-integral` (chapters 88 and 89 of `checker.c`)
 hold the terms; the checker re-proves that the integrand is their sum, that
 the signs hold, and that the value is the sum of the Gamma expressions.
+For Gamma and Beta integrals, strict bounds `a>k` with a positive integer literal
+`k` are also accepted, including simultaneous bounds on shape and rate.
+For example,
+
+```tex
+\forall a,b\in\mathbb{R}\ ((a>3\land b>2)\implies\int_0^{+\infty}x^{a-4}e^{-(b-2)x}\,dx=\frac{\Gamma(a-3)}{(b-2)^{a-3}})
+```
+
+Gamma and Beta integrals also accept strict thresholds `a>L`.
+A threshold uses positive integer literals and independently declared
+positive real letters, combined by addition, multiplication and
+division. The order of premises does not matter. Several parameters
+can be translated at once if no threshold refers to any translated
+parameter. For example,
+
+```latex
+\forall n,r\in\mathbb{R}\ ((r>0\land n>r+1)\implies\int_0^{+\infty}x^{(n-1-r)/2-1}e^{-x/2}\,dx=2^{(n-1-r)/2}\Gamma((n-1-r)/2))
+\forall a,b\in\mathbb{R}\ ((b>0\land a>b)\implies\int_0^1 x^{a-b-1}(1-x)^{b-1}\,dx=\frac{\Gamma(a-b)\Gamma(b)}{\Gamma(a)})
+\forall d\in\mathbb{R}\ (d>1\implies\int_0^1 x^{-1/2}(1-x)^{(d-3)/2}\,dx)
+```
+
+A `lower a L` entry in either integral certificate assumes `a>L`.
+The checker verifies positivity and independence of the thresholds
+and substitutes `u+L` for `a` in the integrand and in the result.
+Term records use the letter `a` for `u>0`. The output is translated
+back to the original parameters. Beta endpoints must be closed
+numerical expressions with values zero and one. Variable denominators
+in the endpoints are outside this rule. As with constant lower bounds,
+weak inequalities at a singular endpoint do not imply convergence.
+Rational offsets in powers of positive bases can be separated as roots
+with a common index.
+For a single Gamma term with nonzero coefficient, append
+`\in\mathbb{R}\iff` and a strict inequality to test a proposed
+necessary and sufficient condition for convergence. For example,
+
+```tex
+\forall a,b\in\mathbb{R}\ (\int_0^{+\infty}x^{2a-3b}e^{-3x^2}\,dx\in\mathbb{R}\iff 2a+1>3b)
+```
+
+The certificate uses `criterion L R q` in place of `value V`. It verifies
+that the coefficient cannot vanish, the rate is positive, the two sides
+of the criterion are regular, and `p+1=q(R-L)` with a positive rational
+`q`. Thus `L<R` gives a finite integral. When `L>=R`, comparison
+with `|c| exp(-m) x^p` on the unit interval proves divergence, including
+the logarithmic boundary. Sums that could cancel require a separate proof.
 Anything else (an exponent whose sign the hypotheses do not give, a factor
 `(1+x)^{a}`, more than 8 terms) is `NOT PROVED`. Statements with many
 distinct factors may exceed the 8 atoms of a monomial (`MAX_FACTORS`): split
@@ -3028,10 +4224,33 @@ answer is the verdict `SOLVED`:
   `a[i] := E` the array before it is the one after it with the overwritten
   element in place of the new one, so
   `\{\operatorname{len}(a) = 1\}\ a[0] := 7\ \{?\}` is answered
-  `\operatorname{len}(a) = 1 \land a[0] = 7`. An update whose index reads
-  its own array, and a call of a method that changes an array, have no
-  strongest postcondition here, and the verdict says so. A program with
+  `\operatorname{len}(a) = 1 \land a[0] = 7`. For a single-cell update
+  whose index reads the same value array, the engine uses two fresh
+  existential integers: the old index `j` and the overwritten value `v`.
+  With `X'` denoting `X` evaluated in the restored array
+  `a\langle j : v \rangle`, it computes
+  `P' \land D(i)' \land D(E)' \land j = i' \land 0 \le j < \operatorname{len}(a) \land a[j] = E'`
+  under those existential quantifiers. The index and right-hand side are
+  evaluated before the write, not in the final array. Empty arrays,
+  undefined reads, and out-of-bounds indices cannot supply a successful
+  execution. For instance, from `\mathbf{true}`, `a[a[0]] := 1` can end
+  either with a nonempty array whose first cell is 1 (the old index was
+  zero), or with a nonempty array whose unchanged first cell is an in-bounds
+  index of a cell containing 1. The usual witness elimination and checked
+  equivalences are required; if these cannot be established the result is
+  `NOT PROVED`. Self-indexing updates of references or heap fields and calls
+  of methods that change arrays remain outside this rule. A program with
   loops has the strongest postcondition of its annotated loops (below).
+  For consecutive self-indexing writes, if the ordinary case expansion
+  exceeds its limit, the simplifier instead collects the available
+  equalities before expanding each remaining conditional read. Contradictory
+  branches are discarded before projection, without raising the case limit.
+  For example, from `\operatorname{len}(a) = 2 \land a[0] = 0`,
+  `a[a[0]] := 1; a[a[0]] := 2` reaches exactly
+  `\operatorname{len}(a) = 2 \land a[0] = 1 \land a[1] = 2`.
+  The original definedness and reachability-witness equivalences must still
+  be certified. Genuinely excessive cases or unproved equivalences remain
+  `NOT PROVED`.
   With a nonzero constant divisor, the old dividend can also be eliminated
   from an integral interval. For example, `x := x \operatorname{div} 2`
   from `x > 0` reaches exactly `x \ge 0`. From `-7 \le x \le 5`,
@@ -3942,7 +5161,9 @@ and the loops that do not end, `nonterminating_loops`), the requests about
 annotated loops (`loop_requests`, with their answers as preconditions in
 `loop_request_preconditions` and the wrong ones in
 `false_loop_request_preconditions`) and after updates of arrays
-(`update_requests`, `update_postconditions`, `false_update_postconditions`),
+(`update_requests`, `update_postconditions`, `false_update_postconditions`,
+`self_index_update_requests`, `self_index_update_postconditions`,
+`false_self_index_update_postconditions`),
 the strongest postconditions of annotated loops (`loop_postcondition_requests`,
 `loop_postconditions`, the wrong `false_loop_postconditions`, the
 annotations that justify nothing in `wrong_loop_postcondition_annotations`),
@@ -4254,6 +5475,223 @@ case, is not decided even with longer statements), and the top of a heap
 needs at every index). Expected costs under a hashing assumption are not
 stated here.
 
+#### Deriving equivalent algorithms over finite index sets
+
+`mathresearcher --cs --derive [--budget N] [--rounds N] [--checker-work N] [--certificates FILE] [--discovery N] [--rules FILE] [--learn-rules NEWFILE]`
+reads one formal ASCII expression from standard input. It writes one JSON
+object with schema `quaerens.derive.v1`. No TeX document, model, compiler,
+network access or training is needed. Example for two independent axes
+
+```text
+(derive (dims (n 64) (m 32))
+        (inputs (a n) (b m))
+        (objective work)
+        (sum i n (sum j m (mul (at a i) (at b j)))))
+```
+
+The following grammar uses `*` and `+` for repetition and `|` for alternatives.
+Letters are single ASCII letters and case sensitive. An extent is a positive
+decimal integer. A literal is a nonnegative decimal integer. Counts and
+literals must fit signed 64-bit arithmetic.
+
+```text
+request = (derive (dims (letter extent)*) (inputs input*) (objective goal) result)
+result  = output | (prefix letter letter letter expr expr)
+goal    = work | memory | span | balanced | weights literal literal literal literal
+input   = (letter letter*) | (symmetric letter letter) | (diagonal letter letter)
+        | (factor letter letter letter letter)
+output  = expr | (tab letter letter output)
+expr    = literal | letter | (index letter) | (extent letter) | (prev letter) | (at letter letter+) | (square expr)
+        | (add expr expr) | (sub expr expr) | (mul expr expr)
+        | (sum letter letter expr) | (prod letter letter expr)
+```
+
+Each ordinary input gives its name followed by its axes in order. With
+no axes the input is a scalar. A tensor access needs exactly its declared
+axes. Distinct axes remain incompatible even when extents coincide.
+`tab i n` adds an output axis. `sum i n` and `prod i n` reduce over the
+axis. Each binds i from zero through n−1. Shadowing is forbidden, and
+a name always refers to the same axis. Output indices keep their order.
+`square` evaluates its argument once and multiplies that value by itself.
+`(index i)` reads the zero-based value of a bound index, without an
+input load. Polynomial summands in one index may give a result-only
+form `(horner i n den c1 ... cd)`. It denotes the exact value
+`n*(c1+n*(c2+...+n*cd))/den`, with signed integer coefficients and
+a positive common denominator. The index i names the eliminated sum.
+There are d multiplications, d−1 additions and one division when den
+exceeds one. To infer Q the engine solves the rational coefficient
+system for Q(i+1)−Q(i) = f(i) and Q(0) = 0. The independent checker
+expands Q(i+1) in the power basis and compares the difference with the
+summand. For example, summing `(square (index i))` over i on axis n
+gives `(horner i n 6 1 -3 2)` when the work profile favors it. This
+is polynomial telescoping with degree at most 24 in the summand.
+
+**Creative telescoping for bivariate polynomial sums.** `(extent n)`
+denotes the size of axis n. The specialization of the telescoping method
+in [A = B](https://sites.math.rutgers.edu/~zeilberg/AB.html) to polynomials
+uses the first-order operator S(n+1)−S(n). For F(n,i) the engine constructs
+G satisfying ΔᵢG = ΔₙF. Summing from i = 0 through n−1 gives
+ΔₙS = G(n,n) − G(n,0) + F(n+1,n). The engine solves a second polynomial
+system for Q satisfying that same recurrence with Q(0) = S(0) = 0.
+The result-only form is
+`(telescope i n den (coeff c1 ... cd) (summand ...) (witness ...))`.
+The coefficients evaluate Q by the Horner convention above. Summand and
+witness contain sparse triples `(p q c)` for the monomials c·n^p·i^q
+of F and den·G respectively. They are proof data. Their evaluation is
+outside the cost of computing Q. The checker uses Pascal's triangle to
+expand both identities and matches the entire summand to the input.
+Total degree is at most 24 for F and G. General hypergeometric sums and
+higher-order telescopers remain outside this CS entry point.
+
+**Prefix recurrences.** `(prefix i j n seed step)` asks for each value
+obtained by restarting at seed, then evaluating step with j from zero
+through i, for all i on axis n. Only step sees `(prev j)`, its previous
+state. The endpoint i is unavailable to step. The result-only form
+`(scan i j n seed step)` instead evaluates seed once and saves each
+successive state. Unfolding prefix i gives the preceding prefix followed
+by the step at j = i. Folding that prefix into a saved state reduces the
+number of transitions from n(n+1)/2 to n. The checker compares the initial
+and transition polynomials separately, treating the previous state as
+an indeterminate. Their equality implies equal states by induction.
+The model counts one extra slot during update, sequential dependencies
+within a prefix and independent work across the original prefixes.
+For example, the following specification gives the running values of
+an affine recurrence driven by two arrays.
+
+```text
+(derive (dims (n 48)) (inputs (a n) (b n) (z)) (objective work)
+        (prefix i j n z (add (mul (at a j) (prev j)) (at b j))))
+```
+
+**Explicit assumptions.** `(symmetric A n)` and `(diagonal D n)` declare
+square matrices with the stated properties. `(factor A L R k)` assumes that
+A and its two dense factors are available, A = LR. L and R must already
+have been declared, with compatible inner axes. The fresh letter k is
+reserved for the contraction. It witnesses a rank upper bound given by
+the inner extent. This declaration makes no claim that finding the
+factors was free. A certificate proves a conditional identity for every
+input satisfying its declarations. For example
+
+```text
+(derive (dims (n 64) (m 32) (r 2))
+        (inputs (L n r) (R r m) (factor A L R k))
+        (objective work)
+        (sum i n (sum j m (at A i j))))
+```
+
+**Search.** The e-graph stores typed scalar subexpressions, with tensor
+indices represented by binders. It uses hash-consing, class matching,
+deferred unions, congruence rebuilding and conservative free-index
+analysis. This adaptation of [egg](https://arxiv.org/abs/2004.03082)
+rebuilds the whole congruence index in waves. The sum-product language
+uses the relational view of [SPORES](https://arxiv.org/abs/2002.07951).
+In the first example, extracting each independent factor through a sum
+and commuting finite reductions gives the product of two single sums.
+The work changes from 2nm−1 to n+m−1. In the second example, exposing
+the factorization makes the same separation available inside a third
+reduction. The old work is nm−1 and the new work is r(n+m)−1.
+
+The default search budget is 1,000,000 work units and 20 saturation
+rounds. `--checker-work` bounds verification of each separate certificate.
+Budgets count deterministic operations. A depth above 256 or an exhausted
+resource yields `INCONCLUSIVE`. The grammar has at most 52 symbols and
+52 axes per input. The checker conservatively declines products that
+would merge independently bound summations with the same local name.
+General sparse storage, tensor layout optimization, arbitrary recursive
+definitions and floating-point stability remain outside this grammar.
+
+**Inferring scalar laws.** A bounded adaptation of
+[Ruler](https://arxiv.org/abs/2108.10436) abstracts arithmetic subtrees
+of the input over up to three scalar metavariables. It enumerates smaller
+right sides using these variables, 0, 1, addition, subtraction and
+multiplication. Eight exact evaluations are a candidate filter. Matching
+evaluation vectors never suffice. The engine discards equivalences already
+present in the saturated graph and submits each remaining conjecture to
+the independent polynomial checker before admitting it as a new rule.
+It then saturates again under the same budgets. The JSON `rule_search`
+object distinguishes candidates, conjectures, imports and proved rules.
+Rules use binary prefix notation with letters a, b and c. For example,
+`+-abb` denotes (a−b)+b. Their conditional application still requires
+the final answer to pass the checker on the entire input.
+
+`--discovery N` permits up to N binary operations on the right, with a
+default of two. Zero disables discovery. Patterns fit 31 prefix symbols.
+`--learn-rules NEWFILE` creates a new archive if at least one law and a
+certified improvement are available. Each `rule LHS RHS` line is followed
+by its complete generic `cs-derive` certificate. `--rules FILE` rechecks
+each theorem and the exact certificate before use. An invalid archive
+cannot justify a result. The new archive includes all verified imports.
+For a transfer control, derive `(add (sub x y) y)` with two scalar inputs.
+Disable discovery when deriving a sum whose body is
+`(add (sub (at B i) (at A i)) (at A i))`, once without the archive and once
+with it. This tests application to a context absent from the source.
+
+**Interaction with program verification.** The same e-graph proposes
+cheaper exact integer expressions to assignment-hole synthesis from
+postcondition equalities, and to the improvement search alongside
+closed forms, Horner forms, reuse and invariant motion. These proposals
+operate on CS syntax trees. They must pass the normal program-level
+checks. Synthesis checks the completed program's conditions. Improvement
+compares against the declared operation weights and requires equivalence
+and the cost claim separately. A certified expression alone cannot
+establish correctness of the surrounding program. The program optimizer
+also shares the finite-difference transformation described below.
+
+**Costs.** Every alternative carries one `answer` of the form
+`(result output (work reads slots span cells) (work reads slots span cells))`
+with counts for the source and candidate respectively. Each scalar arithmetic
+operation costs one. An input read costs one load. A reduction over n terms
+adds n−1 arithmetic operations. `slots` is the peak number of scratch scalars
+under left-to-right sequential evaluation, with one extra accumulator per
+reduction. `span` assumes independent iterations and balanced reductions
+with depth ceil(log2 n), ignoring memory latency. This is a separate
+parallel schedule. `cells` counts output elements. The model streams
+intermediate tensors and charges no input allocation or arithmetic bit
+complexity. The JSON `symbolic` fields show the five cost expressions.
+The checker recomputes the five numeric costs at the stated extents.
+The signed `candidate_minus_source` entries expose the tradeoffs.
+Negative entries correspond to savings. `conditions` lists the exact
+domain, axes and data assumptions. `derivation.lemmas` describes the
+normalization proof rather than the speculative search history.
+
+The `work` objective prioritizes arithmetic, `memory` prioritizes reads
+then slots, `span` prioritizes critical path and `balanced` minimizes the
+sum of all four. `(objective weights w r s d)` instead gives the
+nonnegative weights for work, reads, slots and span, in that order.
+At least one must be positive. These weights replace the balanced
+profile. Extraction tries each ordering, starting with the
+requested one. `frontier` lists the one-based certificate identifiers
+of non-dominated extracted alternatives, considering the source as well.
+Search is incomplete. Even saturation under the chosen rules does not
+establish optimality. No measured hardware speedup or floating-point
+equivalence follows from these counts.
+
+**Verification.** `PROVED` requires at least one certified improvement.
+The independent checker reparses both expressions, checks shapes,
+normalizes finite sums into formal scalar monomials with bound indices,
+and compares all coefficients. It checks indexed products by normalizing
+their bodies. It does not replay or trust e-graph merges. The graph can
+propose a transformation but cannot authorize a verdict. The JSON contains
+the complete source, expression, derivation endpoints, exact result and
+self-contained certificate of each alternative. The optional file contains
+these certificates in order. For a single exported record the caller
+can bind the proof to both exact strings with
+`checker --expect SOURCE ANSWER FILE`. `INCONCLUSIVE` includes cases with no
+certified improvement. `UNSUPPORTED` covers ill-typed or unrecognized
+requests. Neither emits a certificate. All three statuses exit normally.
+Invalid CLI options or I/O errors return a nonzero exit code.
+
+**Reproducing the benchmark.** The optional development oracle runs outside
+the engine. It generates typed requests, evaluates each returned expression
+and its work and read counts independently, verifies each exported record
+with `--expect`, and changes operators in the source while preserving its
+shape and costs. It only counts a forged record when direct evaluation
+exhibits a counterexample. Timings include process startup and proof search.
+
+```sh
+python3 -I tools/fuzz/fuzz_cs_derivation.py ./mathresearcher ./checker 318101 900 /tmp/derive-318101
+```
+
 #### Transformations of programs, and their analysis
 
 A request may ask to **transform** a program with named rules, keeping what
@@ -4294,8 +5732,16 @@ arrays whose final values must stay the same:
   `C` where `R` holds, which the precondition must imply) and
   `\operatorname{difference}` (finite differencing: in a loop with a counter
   whose first assignment is `y := P` with `P` a polynomial of degree `k`
-  from 1 to 4 in the counter, `y` and `k - 1` new letters keep the forward
-  differences of `P`, updated with additions only) and
+  positive in the counter, `y` and `k - 1` fresh letters keep successive
+  forward differences of `P`. The next state uses additions and the
+  last difference, which is independent of the counter. Each coefficient
+  can itself be a polynomial in stable letters. The order follows the
+  effective degree subject to available letters, polynomial resources
+  and independent certification. The transformation checker has an
+  18-digit literal limit and checks up to 64 monomials in eight letters
+  with intermediate coefficients bounded in magnitude by 2^62.
+  The engine uses the binomial shift, Quaerens Math proves the
+  identities, and the checker expands each difference independently) and
   `\operatorname{tailrec}` (a recursive function into a loop with an
   accumulator, below). The first four rules
   and `casesplit` and `restrict` act on the whole program; the others at the
@@ -4771,23 +6217,35 @@ finite; the declarations end by well-founded induction on their measures
 (chapter C7a). The argument is written, case by case, in the design
 comments of chapters C7 and C7a of `main.c`.
 
-**The end-to-end certificate.** Each verification condition has its own
-certificate, but those certificates say only that the conditions written by
-the engine are true, not that they are all the conditions the triple needs.
+**The end-to-end certificate.** A certificate of a verification condition
+establishes that condition. Establishing that the conditions suffice for
+the program requires an independent reconstruction.
 For a triple in the core (letters of `Z`, `N_0`, `N`; assignments, `var`,
 sequences, `if`, `while` with invariant and measure, `assert`, `assume`;
 `+`, `-`, `·`, powers, `div`, `mod`, `xor`, conditional expressions; calls of
-methods and lemmas declared in the item, not recursive, without `modifies`,
-called from the triple; comparisons of finite lists of integer expressions,
+methods and lemmas with acyclic call graphs and without `modifies` or
+declaration measures, including calls inside methods and local initializers,
+and `\operatorname{old}(x)` for an immutable scalar parameter in a method
+body or postcondition, comparisons of finite lists of integer expressions,
 text literals and their concatenations up to 64 elements per side; an invariant
 or a measure written `?`), the engine
 also writes a certificate `program` (chapter 206 of `checker.c`): the item
 as written, the new letters it chose for `var`, for the results of the calls
 and for the ghost letters of the loops, the invariants and measures it found
 for the holes, and the certificates of the conditions. The checker reads the item with its own
-reader, computes the verification conditions with its own rules (the tables
-above), and accepts only if every condition it computed is proved by one of
-the certificates. Accepted, it proves the triple as written, with the
+reader and computes the verification conditions with its own rules (the
+tables above). It resolves calls against all signatures, including later
+declarations, checks argument and result counts and reconstructs the
+dependency graph. The acyclic fragment excludes recursive declarations.
+For dependency checking, `--checker-work` counts one unit per call in
+a body and one per row propagated in the transitive closure. Exhausting
+this allowance leaves the item `NOT PROVED`. The
+checker requires a proof of every obligation, including those of bodies
+unreachable from the main triple. A file item consisting solely of
+declarations has just those obligations. The prover can reuse a checked
+proof of the same scalar statement after reading back its domains,
+hypotheses and conclusion. Every use is checked against its own obligation.
+Accepted, the certificate proves the triple if present, with the
 semantics of this part, and that every method with a body keeps its
 contract; a method without a body is a hypothesis of the item, and the
 triple holds for every implementation that keeps its contract. `PROVED`
@@ -5698,8 +7156,18 @@ commutators, and integer arithmetic on orders, indices and periods.
   `(\alpha \beta)(x) = \beta(\alpha(x))`. An element of `\mathrm{Aut}(A)`
   is applied like a homomorphism, `\alpha(x)`, `\alpha(H)`; a letter of an
   automorphism followed by a parenthesis is always an application, so the
-  product of two automorphisms is written `\alpha \beta`. `A` has at most
-  32 elements and does not depend on a quantified letter. A subgroup `H`
+  product of two automorphisms is written `\alpha \beta`. Exact enumeration
+  still requires `A` to have at most 32 elements and retains the existing
+  restrictions on quantified groups. A direct comparison of
+  `|\mathrm{Aut}(A)|` with a written integer can instead be decided from
+  the identity automorphism, whenever its truth follows from the lower
+  bound 1 (for example `|\mathrm{Aut}(\mathrm{Sym}(5))| > 0`, or the
+  refutation of `|\mathrm{Aut}(\mathrm{Sym}(5))| = 0`). This rule verifies
+  the concrete group `A` independently, without enumerating automorphisms;
+  it applies without the 32-element automorphism limit, but retains the
+  representation and work limits for `A`. It does not infer an exact count
+  from the witness, or handle nested automorphism groups by this rule.
+  A subgroup `H`
   is characteristic when `\forall \alpha \in \mathrm{Aut}(G)\ (\alpha(H) =
   H)`; the inner automorphisms are those with `\exists g \in G\ \forall x
   \in G\ (\alpha(x) = g^{-1} x g)`.
@@ -5721,7 +7189,13 @@ identity along every edge of the Cayley graph and kept when the extension
 is consistent; the automorphisms are the injective ones of `A` into itself.
 Every verdict has a certificate (words `hom`, `app`, `aut`, `act`,
 `union`, `dihedral`, `num+`, `num-`, `num*`, `num^`), and the checker
-(chapter 69 of `checker.c`) finds the homomorphisms again by itself. The
+(chapter 69 of `checker.c`) finds the homomorphisms again by itself. For
+identity-witness comparisons, the top-level `aut-bound` statement in a
+`permutations` certificate retains the group, the comparison (oriented
+with the cardinality on the left), the integer bound and the Boolean claim.
+The checker validates the group and the consequence of the lower bound 1
+without constructing `Aut(A)`. The certificate uses the existing typed
+permutation-statement language rather than a raw LaTeX source field. The
 blocks `group_homomorphisms` and `book_group_homomorphisms` of
 `quaerens/tests/all.tex`, with their false companions, use every construct;
 `tools/fuzz/fuzz_group_homomorphisms.py` generates unseen statements of the
@@ -5830,8 +7304,11 @@ the index, and checked arctangent tail factors. Its real powers may have
 affine exponents in declared real parameters. Each factor must be defined
 throughout the original index range. In particular, a logarithmic base
 must be strictly positive at the written starting index and is then
-positive at every later index. An undefined factor blocks this method
-even if its occurrence would cancel.
+positive at every later index, except that a numerator factor
+`(\ln n)^k` with a constant positive integer `k` may vanish at `n=1`.
+The finite initial zero does not change convergence. An undefined factor
+or a zero divisor blocks this method even if its occurrence would cancel
+through nested quotients.
 
 ```latex
 \forall a\in\mathbb{R}(\sum_{n=0}^{\infty}\frac{\pi/2-\arctan(n)}{(n+1)^a}\in\mathbb{R}\iff a>0)
@@ -5839,27 +7316,48 @@ even if its occurrence would cancel.
 \{a\in\mathbb{R}\mid \sum_{n=2}^{\infty}\frac{1}{n(\ln n)^a}\in\mathbb{R}\}
 ```
 
-For every fixed parameter tuple, the product has constant sign and its
-magnitude is asymptotic to a positive constant times a product of the
-powers of the index and its iterated logarithms. Repeated integral
-comparison uses the first exponent that differs from \(-1\). If it is
-less than \(-1\), the series converges. An all-critical comparison
-diverges. The parser supports conjunctions, disjunctions and negations of
-affine comparisons on the parameter side of an equivalence or as a
+For every fixed parameter tuple, a constant-sign product is comparable
+in the tail above and below to positive constant multiples of a product
+of powers of the index and its iterated logarithms. Bounded factors such
+as `2+\sin(n^2)` are admitted only when the checker proves their original
+domain and a bound away from zero. Repeated integral comparison uses the
+first exponent that differs from \(-1\). If it is less than \(-1\),
+the series converges; an all-critical comparison diverges.
+
+A single nonzero, nonresonant affine sine or cosine, or an alternating
+power with integer affine exponent, can multiply a weight consisting of
+powers of the index and its iterated logarithms. Dirichlet's criterion
+and the necessary term test then use the first exponent different from
+zero: convergence holds exactly when it is negative. Missing exponents
+are zero, including the case when every exponent is zero. Arbitrary
+oscillating weight multipliers, nonlinear phases and resonant factors
+are not covered by this extension.
+
+The parser supports conjunctions, disjunctions and negations of affine
+comparisons on the parameter side of an equivalence, as an implication's
+hypothesis with a convergence or nonconvergence conclusion, or as a
 solution condition for one real parameter.
 
 The version 1 `logarithmic-series-order` certificate contains the exact
 source and the result. A set contains its written condition. A refutation
 contains a rational value for every parameter. The checker recomputes the
-orders and identifies proportional affine comparisons, then verifies
-all sign assignments for a proof or a set result. This finite check can
-leave an equivalence open when it depends on additional relations between
-nonproportional forms. It verifies a refutation at the explicit parameter
-tuple. The checker supports `--expect SOURCE RESULT FILE` for all three
-result forms.
+orders and identifies proportional affine comparisons. For one real
+parameter it checks every exact affine boundary and intervening open
+interval. With several parameters it checks each ternary sign cell only
+when exact rational Fourier-Motzkin elimination establishes that the cell
+is feasible. Strict signs remain strict inequalities; a zero sign is an
+equality, represented by two non-strict inequalities. Elimination combines
+all lower and upper bounds with positive multipliers and propagates
+strictness if either bound is strict, so a cell is discarded only after a
+constant contradiction is derived. Work or memory exhaustion returns
+`CANNOT CHECK`, never a partial proof. A conditional refutation must satisfy
+the original hypothesis and falsify its series conclusion at the explicit
+rational parameter tuple. The checker supports `--expect SOURCE RESULT FILE`
+for all three result forms.
 
-The blocks `book_series`, `series_engine` and `series_requests` of
-`quaerens/tests/all.tex`, with their false companions, use every construct.
+The blocks `book_series`, `series_engine`, `series_requests` and
+`multivariate_affine_logarithmic_series` of `quaerens/tests/all.tex`, with
+their false companions, use every construct.
 
 A parameter set such as `\{a\in\mathbb{R}\mid\sum_{n=2}^{\infty}1/n^a\in\mathbb{R}\}`
 has the solution `a > 1`. Its certificate checks the original factors from the
@@ -6993,6 +8491,28 @@ independently reads the source, derives all lattice classes and verifies
 every affine, quadratic or constant fiber and each tangent guard.
 `checker --expect SOURCE RESULT FILE` binds both fields.
 
+**Periodic inequalities and quantifiers.** The `angular-chart` certificate
+checks the entire fundamental period. It verifies all cut points, the
+open cells between them, the poles, and the lift to the original variable
+including both branches of a shifted quadratic. For a square root of an
+affine coordinate on the unit circle, the radicand and the sign of the
+other side are checked before squaring. Uniform Bernstein signs on the
+quadrants certify the comparison. A sign change inside a proposed cell
+prevents certification by that partition.
+
+When two sine phases have no convenient common period, `angular-fibers`
+can intersect their sum and difference preimages using two integer
+indices. The resulting formula can be longer than a union of periodic
+intervals. `harmonic-range` distinguishes the set of phases from the set
+of thresholds. Existential and universal quantifiers select different
+extrema of the same attained range.
+
+```latex
+\{x\in\mathbb{R}\mid \sin(x^2)>\sin x\}
+\forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid \cos x\ge a\}
+\{a\in\mathbb{R}\mid \forall x\in\mathbb{R}\ (\sin x+\cos x\le a)\}
+```
+
 **Transcendental partitions (chapter 62).** The window is cut into cells;
 on each the sign of every condition is proved with outward-rounded
 intervals of variable precision (64 to 2048 bits), with a strict derivative
@@ -7336,6 +8856,204 @@ f(x, y) = x^{3} + y^{3} - 3xy \implies \nabla f(1, 1) = (0, 0) \land \det H_{f}(
   and the second with a curve `x_i = a_i + u_i t^{k_i}` along which the
   comparison holds for every small `t > 0`; each refutes the other. A
   certificate `extrema` (checker chapter 43) is checked for every verdict.
+- **Degenerate points and parameter-dependent neighbourhoods** (67f).
+  At a rational centre the engine can also certify a sum of squares in
+  the displaced coordinates. A strict sign in a punctured ball requires
+  that the squared factors cannot vanish together off the centre.
+  The search sets each coordinate forced to vanish by a pure power to
+  zero and repeats. Independently, for each nonempty set of nonzero
+  coordinates the checker requires a squared factor with exactly one
+  surviving monomial. With universally
+  quantified real parameters, a strict affine guard \(c(a-q)>0\) with
+  rational \(c\ne 0,q\) can instead establish a non-strict bound in a
+  neighbourhood. For instance,
+
+  ```latex
+  \forall a \in \mathbb{R}\ (3a > 2 \implies \exists r \in \mathbb{R}^{+}\ \forall x,y \in \mathbb{R}\ (x^2+(y-a)^2<r \implies (3y-2)x^2 \ge 0))
+  ```
+
+  The checker reads the guard and quantifiers from the statement. It
+  verifies an identity showing \(S\ge(y-a)^2\) by nonnegative squares.
+  Setting \(r=|a-q|^2\) for \(S<r\), or \(r=|a-q|\) for \(S<r^2\),
+  keeps \(y\) on the same side of \(q\) as \(a\). A second exact identity
+  expresses the requested difference as positive rational multiples of
+  polynomial squares, optionally multiplied by \(\operatorname{sign}(c)(y-q)\).
+  In this example \(q=2/3\). A weak guard alone cannot exclude the boundary.
+  The search handles up to four parameters and four coordinates, with
+  the polynomial search limits of chapter 18p-28b-2. The certificate
+  entries are `squares` for a fixed centre and `sector` for a guarded estimate.
+- **Saddles along a family of centres (67g).** Real parameters can precede
+  the universal positive radius in a neighbourhood claim. The search
+  tries lines \(X(t)=P+tu\), \(u_i\in\{-1,0,1\}\), through a polynomial
+  centre \(P\) depending on the parameters. A `ray` entry proves that the
+  distance expression vanishes at \(t=0\) and that the required difference
+  along the line is a sum of squares with positive rational weights, each
+  optionally multiplied by \(t\). A nonzero constant coefficient of some
+  power of \(t\) keeps the polynomial from vanishing identically after
+  any parameter specialization. For every fixed tuple of parameters only
+  finitely many positive zeros remain, so sufficiently small positive \(t\)
+  give the strict inequality. A product compared with zero can contain
+  factors \(e^{U}\) with \(U\) polynomial. A `path-source` entry preserves
+  these factors for the checker to verify before removing them.
+- **Absolute values near a fixed centre (67h).** For the difference
+  oriented as \(D\ge0\), the method handles a polynomial plus a sum of
+  terms \(c|g|\) with \(c\) a nonnegative rational and \(g\) polynomial.
+  Translate to increments \(h\) and set \(M=\max_j|h_j|\). For each of
+  the \(2n\) cones \(M=\pm h_i\), replace each \(c|g|\) by a lower bound
+  \(csg\) with \(|s|\le1\). If \(M\le\rho\le1\), every monomial of degree
+  at least two has modulus at most \(M\rho\). The checker derives affine
+  bounds in \(M\) and checks their endpoint values with a common radius.
+  A strict conclusion with equality at the centre requires a punctured
+  ball. The `absolute-source` statement retains all absolute values and the
+  `cones` entry supplies the centre, slopes and radius.
+- **Absolute values along a curve** (67d-1). A statement asking for a
+  point in every sufficiently small ball can include products and nested
+  absolute values in the comparisons. The `absolute-source` entry retains
+  the original terms. A `curve` entry gives a polynomial path toward the
+  centre. Starting with the innermost absolute value, the checker finds
+  the sign for small positive \(t\) from the first nonzero coefficient of
+  the argument on the path. Identically zero arguments stay zero.
+  This sign applies only along the proposed path.
+- **Quadratic irrational centres** (67d-2). For polynomial comparisons
+  and a distance polynomial containing one common constant \(\sqrt d\),
+  with \(d\) a positive integer, a local existence claim may use the
+  same curves \(x_i=a_i+u_i t^{k_i}\). The `surd-source` entry keeps the
+  square roots in the statement. In `curve centre`, the checker derives
+  \(a_i=(S(-e_i)-S(e_i))/4\) and checks \(S(a)=0\) exactly. This suffices
+  for the neighbourhood condition by continuity. It reconstructs the
+  first nonzero coefficient of each comparison by polynomial interpolation
+  over \(\mathbb Q(\sqrt d)\). Each exponent in the input is a positive
+  integer up to 16. The divisors are positive integer constants.
+- **A supporting tangent plane** (67i). For one additional constraint
+  \(G\ge0\) or \(G>0\) in a ball about a rational centre \(a\), a
+  `boundary` certificate can prove a local weak inequality \(D\ge0\).
+  In coordinates \(h=x-a\), let \(L\) be the linear part of \(G\) and
+  require \(G(0)=0\). The checker verifies two sums of squares,
+  \(L-G\) and \(D-cG-HL\), with nonnegative rational \(c\). It bounds
+  the nonconstant terms of the polynomial \(H\) on a ball of radius
+  \(0<\rho\le1\) by \(\rho\) times the sum of their absolute coefficients.
+  When this is at most \(H(0)\), all terms in the decomposition of \(D\)
+  are nonnegative on the constrained neighbourhood.
+- **Bounds with one elementary function** (67j). Write the difference
+  between the right and left sides of a weak inequality as \(P+Qf(U)\).
+  There may be one occurrence of \(f\), and \(P,Q,U\) are polynomials
+  with rational coefficients in at most four universally quantified
+  real coordinates. An optional antecedent is a conjunction of at most
+  eight polynomial equalities or inequalities. One may instead be an
+  exponential constraint as described below. The `estimate-source` entry keeps
+  \(f\) and its argument. The checker uses a fresh indeterminate in
+  place of the function to recover \(P\) and \(Q\).
+
+  | `estimate` entry | Function | Required nonnegative polynomials |
+  | --- | --- | --- |
+  | `root` | \(\sqrt U\) | \(U,\ 2P-U-Q^2\) |
+  | `log` | \(\ln U\) | \(P,\ Q,\ U-1\) |
+  | `positive` | \(e^U\) | \(P,\ Q\) |
+  | `tangent` | \(e^U\) | \(Q,\ P+Q(1+U)\) |
+  | `inverse` | \(e^U\) | \(P,\ Q+P(1-U)\) |
+  | `transfer` | \(e^U\) | \(Q,\ U-H,\ BP-AQ\) |
+  | `cosine` | \(\cos U\) | \(-Q,\ P+Q\) |
+  | `cosine-order` | \(\cos U-\cos V\) | \(P,\ Q,\ V^2-U^2,\ 9-V^2\) |
+
+  Each polynomial has its own sum of rationally weighted squares,
+  optionally using one nonnegative constraint as a multiplier.
+  The root estimate completes \((Q+\sqrt U)^2\). The exponential
+  estimates apply convexity at zero to \(e^U\) or \(e^{-U}\). The
+  latter multiplies the difference by \(e^{-U}>0\), so no division
+  by \(1-U\) is needed. The guard \(U\ge1\) ensures that the logarithm
+  is defined and nonnegative. For example,
+
+  ```latex
+  \forall x,y \in \mathbb{R}\ (x^2+y^2\le4\implies x\sqrt{1+y^2}\le\frac{5}{2})
+  ```
+
+  Here \(2P-U-Q^2=4-x^2-y^2\) is exactly the constraint.
+
+  A constraint \(A+B e^H\ge0\), with nonzero rational constant \(B\),
+  provides \(A+B(1+H)\ge0\) when \(B<0\). For \(B>0\), the `transfer`
+  rule instead uses \(B e^U\ge B e^H\ge-A\). An equality can be oriented
+  either way. The `cosine-order` rule allows a cosine on each side with
+  equal polynomial coefficients. It checks \(|U|\le|V|\le3<\pi\)
+  before using monotonicity on the nonnegative angles.
+- **Products of polynomial factors** (67k). For \(F_1\cdots F_s\le B\),
+  `estimate factors` certifies every \(F_i\ge0\), then applies the
+  arithmetic and geometric mean inequality to a subset of at least two
+  factors. For a selected group of size \(m\) with arithmetic mean \(A\)
+  and remaining product \(R\), it certifies \(B-RA^m\ge0\). The checker
+  reads the factors in source order and verifies the subset, all signs
+  and the final difference. The search supports up to eight factors
+  and four real or positive real coordinates. Positive domains provide
+  sign constraints before the explicit hypotheses.
+- **Weighted logarithmic sums** (67l). The `estimate entropy` rule
+  handles a difference \(P+S\ln d+\sum_i w_i A_i\ln A_i\). It requires
+  \(d>0\) and \(w_i>0\) rational, explicit strict domain guards for the
+  \(A_i\), and an identity or equality constraint giving
+  \(S=\sum_i w_i A_i\). The inequality \(\ln u\ge1-1/u\) at \(u=dA_i\)
+  reduces the bound to a polynomial sign \(d(P+S)-\sum_i w_i\ge0\).
+  There are at most eight terms with nonconstant arguments. For example,
+
+  ```latex
+  \forall x,y \in \mathbb{R}^{+}\ (2x+y=1\implies 2x\ln x+y\ln y\ge-\ln 3)
+  ```
+
+  The rule requires each logarithm to be defined even at an endpoint
+  where its coefficient would vanish.
+- **Strict logarithm domains** (67m). To prove
+  \(\ln(A+B e^H)\le P\), with nonzero rational constant \(H\) and
+  positive rational constant \(B\), `estimate log-upper` checks
+  \(A+B(1+H)\ge0,\ A\le0,\ B\le 1+P-H\). Strict convexity gives
+  \(A+B e^H>0\). The last two conditions give \(A+B e^H\le e^P\).
+  A guard \(\sqrt U\le V\) with \(U\) a sum of nonnegative even
+  monomials provides the two polynomial constraints \(V\ge0\) and
+  \(V^2-U\ge0\). The sign proofs may combine positive multiples of
+  products of up to two constraints with a sum of squares. A negative
+  row index records how many such products precede the square terms.
+- **Local projection on a planar boundary** (67n). A `project-source`
+  statement has two real coordinates, a ball about a rational or
+  quadratic irrational centre, and up to eight polynomial inequality
+  constraints. A weak polynomial inequality, or a comparison of two
+  exponentials with polynomial exponents, may admit a `project` entry.
+  For a selected constraint \(G=g(x)y+b(x)\ge0\) and a requested
+  difference \(D=d(x)y+c(x)\), the identity
+  \(g^2D=(gd)G+g^2c-gdb\) eliminates \(y\). On a sufficiently small
+  interval about the first coordinate, \(g\) must stay nonzero and
+  \(gd,\ g^2c-gdb\) must be nonnegative. The search tries either axis
+  and dyadic radii down to \(2^{-30}\). Only one common square root
+  of a positive integer is allowed in the coefficients. The checker
+  reconstructs the distance on a degree-two grid and the projected
+  coefficients by interpolation. It checks signs from their first
+  nonzero terms and bounds all higher powers on the indicated interval.
+- **Monotone comparisons** (67o). The `estimate order` rule compares
+  exponentials, logarithms and square roots. The original expression
+  must have a certified domain on both sides. Logarithms need a strict
+  positive argument, square roots a nonnegative argument. A polynomial
+  side \(P\) can be replaced by \(\sqrt{P^2}\) once \(P\ge0\) is proved.
+  The checker reconstructs each argument and verifies the difference
+  in the required direction, or both directions for equality. A strict
+  sign requires a positive constant or a positive multiple of a strict
+  hypothesis plus a nonnegative remainder. A weak sign may also use
+  a multiple of an equality whose difference vanishes.
+- **Bounds with one square root** (67p). To prove
+  \(P+Q\sqrt U\ge0\), `estimate root-value` supplies a nonnegative
+  rational \(c\) and checks \(U=c^2\) in both directions together with
+  \(P+cQ\ge0\). Alternatively, `dominant-root` uses \(Q\ge0\) and
+  \(Q^2U\ge P^2\), and `dominant-poly` uses \(P\ge0\) and \(P^2\ge Q^2U\).
+  Both comparisons by squaring need a separate proof of \(U\ge0\).
+- **Polynomial bounds** (67q–67r). For quadratic differences and
+  constraints, a search for rational singular members of a matrix
+  pencil proposes multipliers. A further search uses exact linear
+  feasibility over products of constraints, squares and squares
+  times constraints. It currently considers at most 400 candidate
+  columns and degree four. The `estimate polynomial` rule and related
+  sign proofs check the full identity and every multiplier, including
+  the hypotheses of each product. An equality can have a multiplier
+  of either sign. An inequality requires a nonnegative one.
+- **Absolute-value partitions** (67s). The `partition` rule replaces
+  each occurrence of an innermost absolute value by its positive or
+  negative branch under the corresponding polynomial sign constraint.
+  Both branches include the zero set. The checker reconstructs each
+  replacement and requires a proof on every leaf. The current search
+  allows up to four successive splits and eight constraints per leaf.
 - **Unbounded.** `\forall M \in \mathbb{R}\ \exists x, y \in \mathbb{R}\ (E > M)`
   (or `E < M`), with other comparisons allowed (`x > 0`): a curve to
   infinity along which `E` goes past every `M`. "No absolute maximum",
@@ -7352,8 +9070,9 @@ f(x, y) = x^{3} + y^{3} - 3xy \implies \nabla f(1, 1) = (0, 0) \land \det H_{f}(
   replaced by the comparison of the arguments, with the domain
   (chapter 68, 68a); a square root alone on one side is squared with the
   signs (68a-1); an equality of the hypotheses `L = c` puts `c` in place of
-  `L` in the conclusion (68c). The rewritten statement is decided again,
-  and the verdict says that the rewriting has no certificate.
+  `L` in the conclusion (68c). When no direct certificate is found,
+  the rewritten statement is decided again. This fallback does not
+  certify the rewriting itself.
 - **Witnesses.** `\exists x, y, z \in \mathbb{R}\ (C)`, and the
   counterexamples of `\forall x, y, z \in \mathbb{R}\ (C)`, with `C`
   without quantifiers, are found on a grid of small rational numbers
@@ -7365,14 +9084,221 @@ f(x, y) = x^{3} + y^{3} - 3xy \implies \nabla f(1, 1) = (0, 0) \land \det H_{f}(
   `\ln(9 - 2x^{2} - 3y^{2} - 4z^{2})` are removed from the gradient before
   the system is solved, and the argument of the root or of the logarithm
   stays positive.
+- **Critical points in open sign regions** (36h). The additional method
+  for gradient-zero requests preserves the exclusions from every original
+  divisor. It handles up to eight absolute values of nonconstant affine
+  forms with positive rational weights. At a zero of a form, some partial
+  derivative has a positive jump. The remaining jumps cannot cancel it.
+  Such a point can be an extremum but does not have zero gradient.
+  Inside each sign region the gradient equations must reduce to monomials
+  or binomials. Nonzero factors propagate through the binomials before
+  division. For every remaining choice of zero coordinates, terms that
+  vanish are dropped. A surviving monomial on its own cannot vanish.
+  An integer dependence between exponent rows can also exclude a branch
+  if multiplying the equations to those powers gives a contradiction.
+  For the other branches a full-rank subset of the exponent rows gives
+  unique magnitudes for the nonzero coordinates. Rational squares
+  suffice for the affine regions. Any remaining equations are checked too. All coordinate
+  signs and all original region tests are then checked exactly. Affine
+  signs currently require the nonzero radicals in each form to be
+  rational multiples of one radical. An incomplete region proof gives
+  no certificate.
 
-Not handled yet: a parameter in the centre of a neighbourhood (a line of
-critical points, as for `6 + x^{3} y^{4}` at `(a, 0)`), functions that are
-not polynomials in a neighbourhood statement (absolute values, exponentials),
-a degenerate extremum such as `x^{2} + y^{4}` at `(0, 0)` (neither the bound
-nor a curve decides it), local extrema on the boundary of a set (a
-neighbourhood with the conditions of `M` as hypotheses), bounds of degree
-more than two on a set in three letters (Lagrange's method is not a rule),
+  A `critical-cells` certificate contains the original LaTeX request, the
+  complete answer and one record per region, in sign order. If a region
+  uses `split`, its `zeros` records enumerate all admissible zero patterns
+  by increasing bit mask in declaration order. The first coordinate has
+  bit 0. A `rows` mask selects the basis derivatives in the same order.
+  A `dependency` record supplies one integer power per derivative.
+  Without affine walls, the `powers` entry (36s, checker 43g-1)
+  also allows rational powers \(Q_i=|x_i|^{d_i}\) recorded as
+  index and value pairs. Coordinates may involve different radicals
+  such as \(\sqrt[3]{2}\) and \(\sqrt[5]{3}\). The checker raises
+  the two magnitudes in each equation to a common multiple of the
+  indices, currently bounded by 256. Equality then reduces to exact
+  rational arithmetic. Signs still require separate enumeration.
+  On the whole space with no affine walls, rational points on the
+  same list can also carry `classify`, `squares`, `powers` or `paths`
+  records after the answer and before the first region (36t, 43h-8).
+  Local classifications and completeness are checked separately.
+  At points with nonzero coordinates, a `powers` entry may be
+  followed by `inertia` records (36u, checker 43g-2). Each gives
+  the positive-coordinate mask and a local classification for
+  the next admissible sign choice. At a critical point the rows of
+  \(X H_f X\), where \(X\) is the invertible diagonal matrix of
+  coordinates, are exponent differences times nonzero scalars.
+  Their signs follow from the two monomials of each derivative.
+  The engine uses leading principal minors. The checker derives
+  all principal minor signs by elimination and verifies the rank.
+  This works even for coordinates in different radical fields.
+  The standalone
+  checker differentiates the rational part independently, verifies the
+  exclusions, rank and magnitudes, and reconstructs the complete point
+  list. `checker --expect SOURCE ANSWER FILE` binds both strings to the
+  external request and result.
+- **Complete critical sets by projection** (36i, checker 43h). A
+  `critical-projection` certificate binds the original request and the
+  complete answer. In three or four variables each `pivot i j` selects
+  row `i` and column `j` in the current gradient system, numbered from
+  zero. Only a constant nonzero coefficient permits elimination. The
+  checker rebuilds every substitution, including those in the domain
+  conditions. All omitted coordinates are checked against the answer.
+
+  Supported functions include rational expressions, products of a
+  rational function with `e^{U}`, and a rational part plus a constant multiple of `\ln U` or
+  `\ln|U|` for a rational expression `U`. Original divisors stay excluded
+  even after cancellation. For `\sqrt{U}` the verifier must also exclude
+  stationary zeros of `U` on the boundary. Removing the square root
+  without that check could lose a genuine critical point.
+
+  The checker evaluates the eliminant by exact interpolation at full
+  degrees. Sturm counts cover real projected coordinates. On rational
+  fibers a polynomial gcd and signed remainder sequence count admissible
+  common roots. Two quadratic projections can also be checked by testing
+  all coordinate pairs in one quadratic field. Complete coordinate
+  axes are verified on the cells cut by all written endpoints. The
+  certificate covers gradient zeros. A second-order conclusion needs
+  a separate `classify` entry. An incomplete projection or a search budget
+  exhausted during checking cannot produce this certificate.
+  Use `checker --expect SOURCE ANSWER FILE` for an external comparison.
+- **Critical points at singular arguments** (36j, checker 43i). For
+  a polynomial with even exponents and nonconstant terms of one sign,
+  the radial derivative vanishes precisely when every nonconstant
+  monomial does. Fixed-sign absolute values and even powers of absolute
+  values may first reduce to this form. In a square root all coefficients
+  must be nonnegative. At a zero of the radicand a surviving quadratic
+  term along an axis produces a cusp. If every term vanishes to order
+  at least four, the square root is differentiable with zero gradient.
+  The `critical-faces` certificate checks the full answer for every
+  choice of zero coordinates. For example, `\sqrt{x^4+y^4}` has a
+  stationary origin and `\sqrt{x^2+y^2}` has none. Unresolved singular
+  arguments cannot be discarded to report an empty critical set.
+- **Polynomial gradient systems** (36k). If the parameter method cannot
+  solve a planar polynomial gradient system, Quaerens also tries
+  Sylvester resultants in both directions. Sturm counts on the square-free
+  parts must account for every real root. Rational factors and selected
+  quadratic factors give explicit coordinates. Exact substitution in
+  both equations removes spurious pairs. The search uses determinants
+  of order at most eight, projections of degree at most sixteen and a
+  bounded divisor search after removal of multiplicities. Only a
+  `critical-projection` certificate accepted by the independent
+  interpolation and fiber checks of 43h can close this method.
+- **Polynomial graphs of critical points** (36l, checker 43h-1).
+  When one component of the gradient is \(c(x-P(y))^d\), where
+  \(c\ne0\) is constant and \(d>0\), its two highest coefficients
+  in \(x\) determine \(P\). Quaerens reconstructs the whole power
+  and substitutes \(x=P(y)\) into the other component. The
+  `section` entry of a `critical-projection` certificate follows any
+  pivots. The checker verifies the graph by repeated exact division
+  and verifies any lifted coordinates separately. This requires a
+  full planar domain.
+- **Finite intersections on a polynomial graph** (36r). If the
+  second equation leaves a nonzero polynomial in \(y\), every
+  real root determines one point. Quaerens counts the roots by
+  Sturm's theorem and substitutes their exact rational or quadratic
+  values into \(P\). The lifted coordinate combines square roots
+  of primes into the same quadratic field. Both written coordinates
+  are checked in both equations. The independent checker uses its
+  ordinary `critical-projection` checks on the complete list of
+  points. The `section` entry applies only to a whole graph.
+- **Local classification of rational points** (36m, checker 43h-2).
+  An optional `classify minimum`, `classify maximum` or `classify saddle`
+  line precedes the pivots and lists one rational coordinate per
+  variable in declaration order. The search uses exact elimination
+  on the quadratic form. The checker verifies the domain, zero gradient
+  and every principal minor independently using the Jacobian of the
+  gradient numerators. It accounts for the sign of a common denominator,
+  including a negative argument in a logarithm of an absolute value.
+  A definite Hessian certifies a strict local extremum. An indefinite
+  one certifies a saddle, including when singular. A singular semidefinite
+  Hessian gives no classification by this rule. This test makes no
+  claim about global optimality.
+- **Points in one real quadratic field** (36v, checker 43h-9).
+  A `quadratic` entry gives the local classification, a positive
+  nonsquare integer \(d\) and a pair of rational coefficients
+  \(a_i,b_i\) for each coordinate \(a_i+b_i\sqrt d\). The search
+  classifies polynomial stationary points by completing squares
+  without dividing by irrational pivots. The checker recomputes
+  the domain, gradient and all principal minor signs in the same
+  field. It compares rational squares when the two terms have
+  opposite signs. Points requiring independent quadratic fields
+  or a higher-order sign test are outside this rule.
+- **Degenerate stationary points** (36p, checker 43h-6). At a rational
+  stationary point \(a\) of a polynomial, an inconclusive Hessian
+  can be followed by exact tests on \(f(a+h)-f(a)\).
+  A `squares minimum` or `squares maximum` entry lists the coordinates
+  and a positive weighted sum of squares in the increments, with
+  the strict support check above. A `paths saddle` entry gives two
+  sequences of pairs \((u_i,k_i)\) after the coordinates. Along
+  \(h_i=u_i t^{k_i}\), \(k_i>0\), the respective first nonzero
+  coefficients must have negative and positive sign as \(t\to0^+\).
+  This also works when every straight line misses one sign.
+  These tests can leave a point unclassified. If a gradient equation
+  is already univariate it directly constrains that coordinate. The
+  search can then avoid raising the polynomial to a resultant power.
+- **Weighted local bounds** (36q and 67t, checker 43h-7).
+  `powers minimum`, `powers maximum` and `powers point` give the
+  coordinates, a rational scale \(0<s\le1\) and a positive integer
+  \(e\). The first two classify stationary points. The last proves
+  a local inequality or rules out the opposite sign in a ball.
+  At the stated centre the oriented polynomial must vanish. Its
+  first pure term on each axis must have even degree \(p_i\)
+  and positive coefficient \(a_i\). Put \(M=\max_i|h_i|^{p_i}\).
+  The checker bounds each potentially negative monomial of weight
+  \(w=\sum_i\beta_i/p_i\) by \(|c|M^w\). Terms of weight one
+  cost \(|c|M\), higher weights with \(e(w-1)\ge1\) cost at most
+  \(|c|sM\) for \(0<\|h\|<s^e\). Any lower weight or insufficient
+  exponent fails the check. The total charge must be strictly
+  smaller than \((\min_i a_i)M\). No sign outside the ball follows.
+- **Algebraic components of a planar critical set** (36n, checker
+  43h-4). For polynomials \(P,U\), the equations for \(P e^U\)
+  reduce to \(\nabla P+P\nabla U=0\) on the whole plane. This
+  includes polynomial functions by taking \(U=0\). The search
+  encodes the two gradient polynomials by translated Kronecker
+  substitutions and takes a univariate gcd with a work budget.
+  Specialization can introduce accidental factors. Both products
+  must be identical to the original bivariate polynomials.
+  The `component` entry requires an answer of the form
+  \((H=0)\) optionally followed by a disjunction of points.
+  The checker divides both gradient polynomials by the displayed
+  nonconstant \(H\), then checks the complete residual system by
+  its own projection and fiber tests. A constant nonzero quotient
+  excludes every residual point. This certificate describes a
+  zero set. The displayed polynomial need not be irreducible or
+  square-free and a component may have no real points.
+- **Rational domains** (36o, checker 43h-5). For a fraction \(P/D\)
+  the two gradient numerators are \(D P_i - P D_i\). All original
+  divisor exclusions form a single condition \(G\ne0\), including
+  nested divisions and factors that cancel. Each `cancel` entry
+  requires both equations to be divisible by the original product
+  \(G\). Neither cancellation nor projection removes the domain check.
+  The checker verifies each division and tests the residual points
+  against the original exclusions. For a curve the answer must include
+  \((H=0\land G\ne0)\). When both gradient numerators vanish identically,
+  the `domain` entry verifies the answer \((G\ne0)\). A missing or
+  altered exclusion invalidates the certificate. These transformations
+  require a rational function in two variables. The search can stop
+  if a projected root is outside the supported algebraic fields or the
+  polynomial arithmetic exhausts its budget.
+
+**Checking an external statement.** For a single `extrema` certificate
+or a `numbers` certificate of kind `real`,
+`checker --expect SOURCE true FILE` (or `false` for a refutation) reads the
+LaTeX source independently. It compares the full tree, quantifier order,
+variable names, domains, comparisons and claim. The supported fragment
+uses single letters, real or strictly positive real domains, parenthesized
+bodies, positive integer divisors in fractions and powers from 1 to 16.
+Each comparison chain becomes the conjunction of adjacent comparisons,
+including the two bounds of a punctured ball.
+For a saddle proved by two certificates check each inequality separately.
+An unsupported spelling cannot confirm the source.
+
+Open cases include saddle paths outside the available sign certificates,
+non-polynomial neighbourhood statements outside these forms (products of
+absolute values and sums of exponentials),
+degenerate extrema outside the available square and weighted degree bounds,
+boundary extrema outside the supporting-plane and path certificates,
+polynomial bounds outside the available weighted square decompositions,
 and maximum points defined by a transcendental equation. They give
 `UNSUPPORTED` or `NOT PROVED`.
 
@@ -7426,7 +9352,7 @@ for every subgroup"); the other hypotheses stay hypotheses.
   = e`, `x^{n + 1} = x^{n} \ast x`, `x^{-n} = (x^{-1})^{n}`, with `x^{-1}`
   the inverse of `x`. The exponent is a polynomial with integer
   coefficients in the integer letters, between braces (`x^{2 m - 1}`,
-  `x^{m n}`); a single digit or a single letter can go without them
+  `x^{m n}`), or the gcd `x^{\gcd(a,b)}` of two integer polynomials; a single digit or a single letter can go without them
   (`x^2`, `x^n`). A product or a power is raised in parentheses:
   `(x \ast y)^{n}`, `(x^{m})^{n}`.
 - The operation is written between its operands and has no precedence: a
@@ -7459,13 +9385,46 @@ on the elements and the integer letters of the proof), and closes each
 atom with such a combination, whose coefficients come from a linear system:
 
 - `m \mid n` gives `n = m q` with a new integer `q`;
-- `\gcd(a, b) = 1` gives `u a + v b = 1` (Bezout's identity);
+- `\gcd(a, b) = d` (or its reverse) gives `u a + v b = d` with fresh
+  integers `u,v` (Bezout's identity), for integer polynomial arguments
+  and right-hand value `d`;
+- `x^{a} = e` and `x^{b} = e` imply `x^{\gcd(a,b)} = e` without a
+  least-period assumption, for integer polynomial exponents `a,b`.
+  The checker obtains both annihilating exponents from the actual gcd
+  in the conclusion, or from an exact equality of its exponent to a gcd,
+  and verifies their separate proofs. Bezout's identity
+  gives the integer combination for symbolic arguments; for bounded
+  constant arguments the engine also supplies numerical coefficients,
+  and the checker verifies the nonnegative gcd, both divisibilities,
+  and the combination. Signed and zero exponents are allowed, with
+  `\gcd(0,0)=0`; neither a common divisor alone nor a common multiple
+  alone establishes the gcd. This does not require the group to be abelian;
 - `w = T`, `A \ast w = B` or `w \ast A = B` defines `w`;
 - a witness of `\exists y \in G` is a product of powers of the elements of
   the proof with unknown exponents, a witness of `\exists q \in \mathbb{Z}`
   an unknown polynomial, both found by the linear system;
 - comparisons between integers are closed by adding hypotheses with
-  nonnegative weights.
+  nonnegative weights;
+- if the hypotheses establish a positive least period `n` of a word `W`
+  (the two parts of the definition above), `W^a=e` implies `n \mid a`,
+  by division with remainder. Conversely, a positive annihilating period
+  and divisibility suffice to prove an equality between powers of `W`,
+  without a least-period hypothesis. The `periodI` certificate supplies
+  the base word and period separately and proves positivity, divisibility
+  and annihilation independently; `eqSym` can reverse a proved element
+  equality. In particular `x^n=e` and `n=\gcd(n,k)t`, with `n,t>0` and
+  integer `k`, imply `(x^k)^t=e`, but not that `t` is the least positive
+  period. The reverse order deduction still needs minimality;
+- from `n = \gcd(n,k) t` with `n > 0`, the proof may exchange
+  `n \mid k a` and `t \mid a` by Bezout's identity. A positive integer
+  multiple of `t` cannot be strictly smaller than `t`. In combination
+  these rules prove both parts of the order of `x^k`, including for
+  negative or zero integer `k`. For this certificate fragment the period,
+  gcd arguments, quotient and power exponents used in the arithmetic
+  rules are integer polynomials; minimality is stated over
+  `\mathbb{N}` as above. The checker verifies each arithmetic and group
+  obligation separately (46e-1), rather than accepting a proposed period
+  merely because it annihilates the element.
 
 The answer is `PROVED by computation with exponents in the subgroup
 generated by the elements involved`, with a `powers` certificate that
@@ -7766,12 +9725,50 @@ U(x, y) = x^{3} + xy + y^{2} \implies \nabla U = (3x^{2} + y, x + 2y)   % a pote
   reduction; the value is a formula in the parameters, compared with the
   one written under the same `\forall`, and refuted at a choice of
   positive values where they differ. A request receives the formula.
-  Not handled: a parameter in the centre of the set (`(x - 1)^{2} + y^{2}
-  \le b`), a radius that may be negative, a single integral that chapter
+  Rules 114b-1 and 114b-2 also handle a translation followed by diagonal
+  dilation (possibly the identity) of a plane region. The centre may be a
+  rational Laurent polynomial in the positive square roots of the declared
+  parameters, including a constant rational centre. The independently certified fragment
+  consists of integral equalities under one group of strictly positive real
+  parameters, with a single quadratic inequality that reduces to an
+  axis-aligned ellipse `A u^2 + B v^2 <= 1` (or its open interior).
+  The scaling monomials have half-integer exponents; `A` and `B` are
+  positive rationals; the common moment factor `1/sqrt(A B)` is kept
+  exactly even when irrational. The integrand is polynomial in the
+  coordinates with rational Laurent polynomial coefficients in the positive
+  square roots of the parameters. The claimed result is pi times a Laurent
+  polynomial in those parameter roots with coefficients formed using
+  square roots of nonnegative rational constants, or zero. The checker
+  supports up to six independent quadratic classes and only nonzero
+  monomial denominators in the parameter roots and constant radical basis.
+  Other expression and arithmetic limits still apply. The certificate
+  independently checks the original region, bijective affine substitution,
+  positive Jacobian and exact moments; it reconstructs the positive
+  normalization from the verified axes. Equality and refutation use
+  exact coefficient comparison in an independent algebraic basis, not
+  numerical integration samples or approximate radical values. Value
+  requests are additionally supported only with a constant rational centre.
+  The version 3 certificate rereads the original request and the entire
+  returned expression in the declared positive parameters, then verifies
+  exact equality with the integral in the same independent algebraic basis,
+  including an irrational normalization.
+  For a parameter-dependent centre the version 2 certificate independently
+  reconstructs the quadratic and linear coefficients of the original region
+  and verifies the centre before substituting it. Original divisions and
+  negative powers must have nonzero monomial divisors throughout the positive
+  parameter domain; cancellation cannot discard an original pole. Value
+  requests with parameter-dependent centres, centres outside this Laurent
+  fragment, general affine maps, translated surfaces and solids are not
+  covered by this rule.
+  Other cases not handled include a radius that may be negative, a single integral that chapter
   30 does not compute with the parameters as constants, the boundary of a
   solid divided into its pieces (`\int_{\partial D} f \, dS`).
 
   ```latex
+  \forall b \in \mathbb{R}^{+}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid (x - 1)^{2} + y^{2} \le b\}} 1 \, dx \, dy = \pi b)
+  \forall b \in \mathbb{R}^{+}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid 2(x - 1)^{2} + 3y^{2} \le b\}} 1 \, dx \, dy = \frac{\pi b}{\sqrt{6}})
+  \forall b \in \mathbb{R}^{+}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid (x - 1)^{2} + y^{2} \le b\}} x^{2} \, dx \, dy)
+  \forall b \in \mathbb{R}^{+}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid 2(x - 1)^{2} + 3y^{2} \le b\}} 1 \, dx \, dy)
   \forall R \in \mathbb{R}^{+}\ (\int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x^{2} + y^{2} + z^{2} = R^{2}\}} 1 \, dS = 4\pi R^{2})
   \forall a, b \in \mathbb{R}^{+}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid \frac{x^{2}}{a^{2}} + \frac{y^{2}}{b^{2}} \le 1\}} x^{2} \, dx \, dy = \frac{\pi a^{3} b}{4})
   \forall a \in \mathbb{R}\ (\int_{\partial^{+} \{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} \le 1\}} (2x^{2} + y^{2}, axy) \cdot dP = 0)
@@ -8271,6 +10268,25 @@ point where every sine and cosine is rational,
 equations that fix an angle when the others are chosen, and computes there
 exactly. A counterexample is printed as the sines and cosines of the letters
 (of `\frac{x}{d}` for a letter with half angles), each in its interval.
+When a remaining clause has opaque comparisons, the engine first derives
+bounded rational-angle candidates from the affine phases in the original sine
+and cosine arguments. It solves their periodic and reflected phase relations
+(including the mixed sine/cosine branches) after substituting any angles already
+chosen. It then also searches bounded grids of rational multiples of `\pi`.
+Every candidate keeps the original, unwrapped angle and is checked against the
+exact original interval, including whether each endpoint is open or closed.
+The original Boolean formula is evaluated at that assignment. The new negative
+`angles` certificate uses `fails-at` and one `angle x q` line per letter, in
+declaration order, where `q` is the exact rational coefficient in `x = q\pi`.
+The checker verifies the original interval bounds independently. It compares
+direct sines and cosines by folding their phases to the decreasing cosine on
+`[0, \pi]`, and evaluates supported arithmetic using exact values at multiples
+of `\pi/4` or `\pi/6`. Division and negative powers require a nonzero divisor
+or base, and even a zeroth power retains the base's domain. An unknown
+comparison cannot serve as a false comparison. For example, cosine injectivity
+on `(0, 2\pi)` is refuted by distinct angles with equal cosines; this rule
+cannot refute injectivity on `(0, \pi)`. Exhausting the candidate budget or the
+grids is not a proof.
 
 Both verdicts come with an `angles` certificate, which `checker` checks by
 itself (chapters 51 and 52 of `checker.c`): it translates the statement again,
@@ -8280,12 +10296,18 @@ computes the statement exactly at the point of a counterexample.
 What is not handled yet, and stays `UNSUPPORTED` or `NOT PROVED`: quantifiers
 inside the statement (`\exists p` for the rising of a star); a comparison of a
 combination of several letters with a constant (`|\varphi| + |\delta| <
-\frac{\pi}{2}`), which can only be left out of a proof; constants in the
-arguments that are not multiples of `\frac{\pi}{2}` (`\sin\frac{\pi}{6}`);
-inverse functions inside an expression; roots, logarithms and absolute values
-of trigonometric expressions; and conclusions that need true inequalities
-between polynomials beyond the signs of their monomials, such as
-`\cos\alpha \le 1` written as `1 - \cos\alpha \ge 0`. The blocks
+\frac{\pi}{2}`), which remains opaque for the polynomial proof but may be
+evaluated at exact angle witnesses; constants in the arguments that are not
+multiples of `\frac{\pi}{2}` remain outside the general polynomial proof
+fragment. Direct sine/cosine comparisons with such rational phases can still
+be evaluated at exact witnesses: for example, the engine refutes
+`\sin a=\sin(\frac{\pi}{6})\implies a=\frac{\pi}{6}` at `a=\frac{5\pi}{6}`.
+This witness support does not make those constants part of the polynomial proof
+fragment; inverse functions
+inside an expression; roots, logarithms and absolute values of trigonometric
+expressions; and conclusions that need true inequalities between polynomials
+beyond the signs of their monomials, such as `\cos\alpha \le 1` written as
+`1 - \cos\alpha \ge 0`. The blocks
 `book_trigonometry_vol3`, `book_trigonometry_vol3_results`,
 `book_trigonometry_vol3_beyond` and `false_trigonometry_vol3` of
 `quaerens/tests/all.tex` hold the textbook (Monaco and Raiola, *Trigonometria Vol. 3*).
@@ -9098,6 +11120,16 @@ and `false_geometry_incidence_angles`.
 
 ### 5.47 Ordinary differential equations: solution sets, initial value problems, families
 
+With a full set of initial values at a common point, the engine can
+lower the order of an exact total derivative, solve a linear equation
+for the reciprocal of a nonzero solution, or test a constant equilibrium.
+Each candidate is read back and checked against the original equation,
+all initial values and the entire stated interval. A pole in a reciprocal
+invalidates the proposed global solution. For uniqueness the checker
+requires a regular first-order system for the state along the proposed
+solution. A nonlinear occurrence of the highest derivative inside a
+transcendental function cannot be counted as a constant coefficient.
+
 On a declared nonempty open real interval, a bare request for $y^{(n)}=P(x)y+Q(x)$ with rational
 polynomials and positive integer order also admits an exact Taylor family.
 The first $n$ coefficients of the entire extension at zero vary freely when no initial
@@ -9141,6 +11173,9 @@ the **set of its solutions** on an open interval `I`:
   and any other the variable: `\{Q \in C^{1}(\mathbb{R}) \mid \forall t \in \mathbb{R}\ (Q' = -2Q)\}`.
   The equation names only the variable and the unknown: a parameter (`y' +
   ay = 0` with `a` a constant) is not read yet.
+  Inside the equation, an explicit argument of the unknown or its derivative
+  must be the declared independent variable; use an explicit multiplication
+  sign before another parenthesized factor.
 - Initial conditions follow the parentheses, joined by `\land`:
   `y(0) = 1`, `y'(2) = -\frac{1}{3}`. The point is a rational number inside
   `I`; the value is any number written without letters (`e`, `\sqrt{2}`).
@@ -9165,8 +11200,38 @@ solution (a "particular solution"), `F \subseteq S` that every member of the
 family is. A request, `S` alone, is answered `SOLVED` with the family, which
 the program reads back and certifies as `S = F` before giving it.
 
-**What is proved, and how.** The certificate ode (checker.c, chapter 125)
-carries the equation as written, the family and its derivatives. The checker
+**Polynomial forcing with a real parameter.** For one real parameter, a
+polynomial right-hand side in the independent variable and the parameter,
+and a complete set of rational initial data at a common rational point,
+the request can have an outer universal quantifier.
+
+~~~latex
+\forall b\in\mathbb{R}\ \{u\in C^{1}(\mathbb{R})\mid \forall t\in\mathbb{R}\ (u'=2bt+3)\land u(1)=5\}
+~~~
+
+For orders one through six, the engine constructs the finite Taylor
+expansion on the real line. The independent `ode-parameter` checker
+differentiates the answer, compares its highest derivative with the
+original polynomial and verifies each initial value by exact division
+by the linear factor at the initial point. All these identities hold
+in the parameter, including at zero.
+
+**What is proved, and how.** Ordinary ODE proofs and refutations use the
+`ode-source` certificate (version 1, checker.c, chapter 125h). It contains
+both the original LaTeX source and, for a bare request, the displayed family
+as its answer. The independent reader matches both declared open intervals,
+the differentiability class and highest derivative, the equation, all initial
+conditions, the bound variables and constants of the family, and the outer
+relation against a single `ode` child. For a request the child must prove
+equality with the returned family. The reader compares the original
+expression trees (allowing exact closed rational notation and elementary
+notational expansions without cancelling domain restrictions).
+`checker --expect SOURCE RESULT FILE` checks the original source bytes and
+`true`/`false` for a proposition or the written family for a request.
+The legacy `ode` format remains independently checkable as an encoded
+mathematical theorem, but does not support this source/result contract.
+
+The `ode` child carries the equation, family and derivatives. The checker
 differentiates the family itself, substitutes it into the equation and
 checks with exact algebra that the two sides agree for every `x` in `I` and
 every value of the constants, that every expression is defined and smooth on
@@ -9187,19 +11252,69 @@ the whole of `I` (its domain conditions are polynomials without roots inside
 A claim is `FALSE` with a value of the constants and a point of `I` where the
 two sides of the equation differ, an initial condition that fails, or (for `S
 = F`) a family with fewer constants than the dimension of the set of
-solutions.
+solutions. A rational candidate can also be refuted by a genuine pole
+strictly inside the declared open interval, even if substitution gives zero
+where the function exists. For example:
+
+```latex
+\left(x \mapsto \frac{1}{x}\right) \in \{y \in C^{1}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (xy' + y = 0)\}
+```
+
+This claim is `FALSE`. The negative `ode-source` certificate includes an
+`ode` child carrying the original
+family expression in certificate notation and a rational specialization of
+its constants, when present. Instead of derivatives, it gives `pole P`
+(a rational point) or `pole-between A B` (an open rational interval
+isolating one real pole, contained in the declared interval), followed by
+those constant values. The independent checker reconstructs the rational
+function, cancels common polynomial factors exactly, and verifies the pole
+and its location. This proves that the candidate has no continuous
+extension on the declared interval and cannot belong to `C^n(I)`. A
+removable singularity does not justify this *pole* refutation.
+
+There is a separate `hole` refutation for the domain of the expression as
+written. `hole P` gives a rational point in `I` where an original divisor or
+the base of an original negative integer power is zero. `hole-between A B`
+gives an open rational interval contained in `I` that isolates one real zero
+of the product of those original domain exclusions. The checker reconstructs
+this guard from the uncancelled expression: nested exclusions remain even
+inside a zero power, while a zero power of an otherwise defined base adds no
+exclusion of its own. A hole proves only that the written expression is not
+defined at every point of `I`, so it cannot be a member of `C^n(I)` under the
+original-expression semantics. It does **not** prove that no continuous
+extension exists; for example, `x/x` has a continuous extension across its
+hole but is still undefined there as written. A zero at an excluded endpoint
+or outside `I` is not a domain-hole witness. Only rational expressions with
+integer powers, representable coefficients and witnesses within the existing
+arithmetic and work limits are covered by these refutations.
 
 **What the program finds.** For requests, two methods (chapter 172 of
 main.c), each for a stated family of equations:
 
 - **constant coefficients**, any order up to 6: `a_n y^{(n)} + ... + a_0 y = f`
-  with rational `a_k`, when the characteristic polynomial has rational roots
-  and a remainder of degree at most 2, or of degree 4 with two factors of
-  degree 2 with integer coefficients (`(r^2 + 4)(r^2 + 9)`, `(r^2 + 1)^2`,
-  `r^4 + 4`), or a biquadratic `r^4 + p r^2 + q` that splits over the
-  rationals; `f` a sum of
-  polynomials times `e^{ax}`, `\cos(bx)`, `\sin(bx)` with rational `a`, `b`
-  (undetermined coefficients, with resonance);
+  with rational `a_k`. The method extracts rational characteristic roots
+  by bounded divisor enumeration and computes a degree-one polynomial's
+  root directly by exact division, including a linear residual after
+  deflation. It uses the quadratic formula for a remainder of degree 2.
+  For a remainder of degree 4, it searches for two quadratic factors with
+  rational coefficients and verifies their product exactly, including
+  factors such as `(r^2 + 1)(r^2 + r + 1/2)`. For degree 6, it uses the
+  bounded exact factorization over `Q` and accepts only a complete product
+  of three rational quadratic factors. Irreducible linear factors are
+  paired into rational quadratics; the product, all six roots and their
+  multiplicities are checked before the family is written. The independent
+  `ode` certificate then verifies the equation and six linearly independent
+  functions, so an incomplete family is not accepted. A residual with an
+  irreducible factor of degree at least three remains unsupported by this
+  path. The existing square and supported biquadratic cases remain available.
+  The search is subject to the existing coefficient, candidate and exact
+  arithmetic limits.
+  Finding a factorization does not guarantee a certified solution: the
+  roots and the solution family must be representable, and the independent
+  checker must accept the family certificate within its own limits.
+  The supported right-hand sides `f` are sums of polynomials times `e^{ax}`,
+  `\cos(bx)`, `\sin(bx)` with rational `a`, `b` (undetermined coefficients,
+  with resonance);
 - **homogeneous Euler equations** on an open interval entirely on either side of zero. For coefficients proportional to the Euler powers, the engine expands the indicial polynomial in the falling-factorial basis. For rational real roots it constructs powers of the absolute value of the independent variable, with logarithmic factors for repeated roots. Initial values use the same fitting and independent completeness check as other linear equations;
 - **separable quadratic initial value problems**, $y'=A(x)(y-h)^2+B(x)$ with $y(t)=h$. When $B/A=s^2$ is a positive rational square, the phase is an antiderivative of $B/s$ normalized to vanish at $t$. The candidate $h+s\tan(\mathrm{phase})$ requires a check of the equation, the initial value and regularity throughout the interval. The checker uses directed dyadic enclosures for trigonometric divisors;
 - **linear first order**, `a_1(x) y' + a_0(x) y = f(x)`, with an integrating
@@ -9211,9 +11326,7 @@ With `n` initial conditions at one point the constants are solved exactly.
 irrational numbers (`\frac{\pi}{2}`); coefficients like `\tan x`, whose domain
 condition is not a polynomial; families whose regularity depends on the
 constants; implicit solutions of nonlinear equations; systems; Laplace
-transforms; series outside the polynomial-linear fragment above; boundary value problems. A solution with a
-pole inside the interval is not certified as "not of class `C^n`": the claim
-stays `NOT PROVED`.
+transforms; series outside the polynomial-linear fragment above; boundary value problems. Nonrational poles, removable holes and other failures of smoothness are not covered by the rational pole refutation rule; if no other certificate applies, the claim stays `NOT PROVED`.
 
 ### 5.48 Fourier analysis
 
@@ -9392,16 +11505,64 @@ certificate. Then the partial sums are the symmetric partial sums of the
 Fourier series of `F`, which by Dirichlet's theorem converge at every
 point to the mean of the one-sided limits of `F`; at the ends of the pieces
 inside the interval, and at its closed ends, the one-sided limits are
-computed exactly. A closed end where `F` jumps, or a value at a jump that
-is not the mean, is refuted at that point. Dirichlet's theorem and the
-values at the jumps are not in the certificate notation, and the verdict
-says so. Not yet decided: coefficients with a parameter (the plucked
-string, the tent of half-width `\delta`), a series whose coefficients are
+computed exactly. A claimed value at a jump, including a closed periodic
+endpoint, that is not the mean is refuted at that point. The source-bound
+`fourier-convergence` certificate (checker chapter 130g) verifies the
+pointwise equality on a full period or a half period from zero, open,
+closed or half-open, for a polynomial right-hand side or an explicit
+disjoint piecewise polynomial
+`f(x) = \begin{cases} ... \end{cases}` declaration with conclusion `= f(x)`.
+The cases use chained interval comparisons (strict or non-strict) and
+optional point rows `x = c` at their boundaries. Polynomials and bounds
+use rational constants and `\pi`, with defined constant denominators.
+Within the checker's exact arithmetic and degree limits, the series term
+must be defined at every integer index from its nonnegative lower bound
+`n0`, use only the two modes `+(A+Mn)`, `-(A+Mn)` of the period with
+integer `A >= 0`, `M > 0`, and `A+M n0 > 0`, and have zero constant mode.
+The current certificate representation bounds `A` and `n0` by 64 and
+`M` by 48. A missing coefficient must be zero. The source fragment uses
+sine, cosine and arithmetic with rational functions of the index and signs `(-1)` to affine integer
+powers; no free parameter or denominator depending on `x` is certified.
+The version 1 certificate for a full period with harmonics `+n`, `-n`
+from 1 is unchanged. Version 2 records `harmonics A M` and `extension`
+(`full`, `odd` or `even`). The checker binds the two present frequency
+families and all omitted frequency classes to the original source. For
+each residue modulo `M` it verifies zero coefficients throughout the
+complement of the two present tails, including every skipped finite
+harmonic and the constant coefficient. It checks that the ordered
+polynomial intervals cover the stated interval without gaps or overlaps.
+On a half period it constructs the reflected polynomials independently,
+using the specified parity, and verifies the entire extended period's
+coefficients. Every included boundary must have exactly one stated value.
+For a positive certificate every such value must equal the exact mean of
+the adjacent polynomial limits. At a full-period seam it uses the limit
+at the opposite end; at a half-period endpoint it uses the appropriate
+reflected limit, not a reflected declared point value.
+Thus the accepted positive certificate proves the original pointwise
+convergence statement by Dirichlet's theorem; it does not assert uniform
+convergence. A negative certificate of the same family verifies the same
+partition and coefficient identities, and carries a `refute` line with
+four exact expressions: an included boundary point, the left and right
+limits (in that order), and the source's stated value there. The checker
+recomputes all four, requires the mean to differ from the stated value,
+and binds the result `false` to the original source. Only one such point
+is needed; the other included boundaries must still have unique defined
+values. The declared point values are not identified across the periodic
+seam, although the one-sided limits use periodic extension. Other internally
+decided convergence cases and discontinuity refutations outside this
+polynomial fragment (for example an absolute-value or exponential
+right-hand side) have no source-bound convergence certificate; a rejected
+certificate instead yields `NOT PROVED` with the checker reason. In the
+new algebraic fragment (version 2), an incomplete or unsupported certificate
+also leaves the statement `NOT PROVED`. Not yet decided: coefficients
+with a parameter (the plucked string, the tent of half-width `\delta`), a
+series whose coefficients are
 not those of the function (`NOT PROVED`, with the reason), and two-sided
 sums `\sum_{n=-\infty}^{\infty}` (write the pairs of `n` and `-n` together).
 
-The blocks `book_fourier_series`, `fourier_series_engine` and
-`false_fourier_series` of `quaerens/tests/all.tex` use every construct.
+The blocks `book_fourier_series`, `fourier_series_engine`,
+`fourier_strided_series`, `fourier_strided_rejected` and
+`false_fourier_series` of `quaerens/tests/all.tex` use these constructs.
 
 The blocks `book_fourier_coefficients`, `fourier_coefficient_engine`,
 `false_fourier_coefficients` and `fourier_coefficient_requests` of
@@ -10137,7 +12298,8 @@ contain. The role says which branch is taken:
 
 - For a triple, the `vc` nodes are all the verification conditions, in the
   order of the reason of the verdict (`verification condition 3` is
-  `pos` 2).
+  `pos` 2). When several conditions use the same proof, each verdict
+  has its own `certified_by` edge to the shared certificate node.
 - For a request, they are the conditions of the equivalence of the answer.
   The conditions of its declarations are counted in `conditions` but not
   exported.
@@ -10774,7 +12936,7 @@ remain in force. A refused parse or exhausted budget gives no Boolean
 conclusion.
 
 
-## Complete triangular spectral parameter families (chapter 143p)
+## Complete spectral parameter families (chapter 143p)
 
 For a real scalar parameter and a closed typed matrix expression E(t), the
 engine provides four source operations:
@@ -10790,14 +12952,20 @@ The operator field is explicit. The parameter letter comes from its binder;
 the notation is not restricted to t. The finite argument uses the shared
 typed parameter AST, original rational-polynomial scalar leaves and exact
 rational-function operations of chapter 141p. Its verified result must be
-an ordinary coordinate-vector endomorphism. The explicit diagonal-class
-methods require upper or lower triangularity in every branch. For
-nontriangular `Spec` requests see the characteristic-root relation below.
-A numeric sample never establishes a shape.
+an ordinary coordinate-vector endomorphism. For nontriangular `Spec`
+requests see the characteristic-root relation below.
 
-Every diagonal position is assigned to one exact eigenvalue class, and
-the number of positions in that class is its algebraic multiplicity. The
-triangular characteristic identity proves that these are all eigenvalues.
+On triangular branches, each diagonal position belongs to one exact
+eigenvalue class and its occurrence count gives algebraic multiplicity.
+For other multiplicity and diagonalizability requests, the engine can
+split diagonal blocks of order one or two when each quadratic discriminant
+has an exact square root in the rational function field. It computes
+all coefficients of the polynomial square root and squares it back.
+The `power-sums` branch uses a `factor-classes` map covering the degree.
+The independent checker compares the first \(n\) traces of matrix powers
+with \(\sum_j m_j\lambda_j^k\) for \(k=1,\ldots,n\). Newton's identities
+determine every monic characteristic coefficient, including for a
+defective matrix. A single correct trace cannot certify the spectrum.
 For each pair of generic classes, a polynomial identity
 delta*s=g^a proves distinctness throughout the generic guard g!=0; delta
 is formed before cancellation. The complete eigenspace certificates
@@ -10823,12 +12991,13 @@ independent checker to the verified class and complete partition.
 
 The graph includes the source parameter binder and typed polynomial
 argument before solving. Accepted results add the complete partition,
-triangular orientation, total diagonal-class map, eigenvalues,
+triangular orientation and diagonal classes or the linear factors
+verified through power sums, eigenvalues,
 multiplicities, pairwise separation products, and complete eigenspace
 witnesses. All such results have exact semantics and field R.
 
 This first partition variant refuses a remaining irrational real guard
-root, a nontriangular argument for explicit classes or multiplicities,
+root, an unresolved characteristic factor for explicit classes,
 another free parameter, a changed field,
 or an undefined exceptional expression. It does not silently omit a real
 case. Algebraic point replay requires an additional partition contract.
@@ -10903,11 +13072,11 @@ spectral partitions and dimension-independent spectral proofs remain
 distinct capabilities; unsupported requests retain their explicit unresolved
 obligations.
 
-### Certified spectra of triangular real parameter families
+### Certified spectra of real parameter families
 
-`parameter-spectral-v1` certifies complete real spectral constructions for one bound real parameter. Accepted roots are `Spec`, `AlgebraicMultiplicities`, and `GeometricMultiplicities` under a universal family binder, or `Diagonalizable` in a real parameter solution set. The root field annotation is explicit. The finite argument may be composed, but its source-bound result must be a square coordinate-vector endomorphism. Explicit eigenvalue classes require upper or lower triangularity on every branch; nontriangular `Spec` uses the exact characteristic-root relation below.
+`parameter-spectral-v1` certifies real spectral constructions for one bound real parameter. Chapter 143p specifies the supported requests, including explicit multiplicities from the diagonal or from exact factorization. Nontriangular `Spec` uses the exact characteristic-root relation below.
 
-The checker reuses the complete rational-exception parameter partition and its exact polynomial, denominator and Sturm identities. Every diagonal position belongs to exactly one nonempty eigenvalue class, whose occurrence count gives algebraic multiplicity; generic class differences must be nonzero on the complete guard and point collisions are reclassified. Geometric multiplicities and both Boolean outcomes require all three complete-kernel identities for each class. Answers preserve every branch value, multiplicity, parameter condition and scalar domain. A remaining irrational real exception is outside this first partition variant and cannot be omitted.
+The checker reuses the complete rational-exception partition and its exact polynomial, denominator and Sturm identities. Class differences must be nonzero throughout the generic guard. Point collisions are reclassified. Geometric multiplicities and both Boolean outcomes require all three complete-kernel identities for each class. The checker binds the original request to the entire answer, including every branch, multiplicity, parameter condition and scalar domain.
 
 The standalone permanent group `checker/test_parameter_spectral_certificates` includes independently constructed valid witnesses, malformed or incomplete spectra, undefined displayed divisors, wrong branch answers, and work/depth boundaries. New source groups are checked before normalized parsing; the older rank and parameter certificate families keep their existing contracts.
 
@@ -11829,6 +13998,7 @@ letter is needed. A binder scopes every argument of the operation.
 \operatorname{Simplify}_{\mathbb{Q}}(x\mapsto\frac{x^2-1}{x-1})
 \operatorname{PolynomialDivRem}_{\mathbb{Q}}(x\mapsto x^3-2x+4,x^2-1)
 \operatorname{PolynomialGCD}_{\mathbb{Q}}(x\mapsto x^3-x,x^2-1)
+\operatorname{PolynomialLCM}_{\mathbb{Q}}(x\mapsto x^2-1,x^2+2x+1)
 \operatorname{PolynomialBezout}_{\mathbb{Q}}(x\mapsto x^2+1,x+1)
 ```
 
@@ -11837,11 +14007,15 @@ The shorter forms `Expand((x+1)^3)`, `Factor(x^4-5x^2+4)` and
 rational coefficient field and the indeterminate `x`. `DivRem` is an alias
 for `PolynomialDivRem`; its arguments are polynomials, including constant
 polynomials. `\operatorname{div}` is not an alias: written between two
-integers it stays the integer quotient of section 4.4. A standalone `\gcd(A,B)` or `\operatorname{gcd}(A,B)` request also uses
-`Q[x]` when the indeterminate `x` occurs in an operand. Purely numerical gcd
-requests keep integer gcd semantics. Quantified identities are unaffected.
-No extra free parameters are inferred. An explicitly
-written field other than `\mathbb{Q}` is refused, except for the real factorization request below.
+integers it stays the integer quotient of section 4.4. Standalone `\gcd(A,B)`,
+`\operatorname{gcd}(A,B)` and `\operatorname{lcm}(A,B)` requests use
+polynomial semantics if `x` occurs in an operand. Numerical requests keep
+integer semantics. Use `PolynomialGCD` or `GCD` and `PolynomialLCM` or `LCM`
+to request polynomial operations explicitly. Quantified identities are unaffected.
+The unannotated forms of `Simplify`, `Factor`, polynomial gcd and polynomial
+lcm accept multiple indeterminates in order of first use across the arguments.
+Explicit binders never acquire extra names. The multivariate field must be
+`\mathbb{Q}`. Real and complex factorization use a single indeterminate.
 
 | Request | Complete result and convention |
 | --- | --- |
@@ -11850,6 +14024,7 @@ written field other than `\mathbb{Q}` is refused, except for the real factorizat
 | `Simplify(F)` | `\operatorname{OnDomain}(N/D,G\ne0)`, where `N,D` are coprime, `D` is monic, and `G\ne0` describes exactly the original domain. A constant denominator is absorbed into the coefficients. |
 | `PolynomialDivRem(A,B)` | `(q,r)` with `A=Bq+r`, nonzero `B`, and `deg(r)<deg(B)`; the zero remainder has degree `-1`. |
 | `PolynomialGCD(A,B)` | The monic gcd; `gcd(0,0)=0`. |
+| `PolynomialLCM(A,B)` | The monic least common multiple. Zero if either operand is zero. The checker verifies the product identity using its own monic gcd. |
 | `PolynomialBezout(A,B)` | `(g,s,t)` with monic `g=gcd(A,B)` and `sA+tB=g`; two zero arguments give `(0,0,0)`. |
 
 `OnDomain` is an output constructor. Its first argument is the simplified value;
@@ -11874,7 +14049,7 @@ The expression grammar has rational literals, the bound variable, parentheses,
 addition, subtraction, multiplication, division and literal integer powers.
 Zero powers use the multiplicative-unit convention of the polynomial/rational
 function algebra, while preserving all domain obligations inside their base.
-`Expand`, `Factor`, `PolynomialDivRem`, `PolynomialGCD` and `PolynomialBezout`
+`Expand`, `Factor`, `PolynomialDivRem`, `PolynomialGCD`, `PolynomialLCM` and `PolynomialBezout`
 require polynomial arguments with no excluded points. Use `Simplify` for
 rational expressions and partial domains. Identically zero divisors, unbound
 variables and trailing input produce an explicit refusal.
@@ -11910,8 +14085,13 @@ remain rational; free parameters are refused. The semantic encoding chooses a
 radix larger than every relevant partial degree and performs exact coefficient
 arithmetic. The independent checker chooses its radix after reading both the
 source and the displayed answer, preventing a false substitution of one variable
-by a high power of another. Dense encoding can require substantial memory when
-many variables occur. The tuple notation supports `Expand`, `Factor` and `Simplify`. Multivariate factorization
+by a high power of another. Expansion tracks both cross-products in a sum of
+fractions and takes the larger partial degree. It skips products with zero
+coefficients. The underlying coefficient vector remains dense, so large
+degrees in several variables can still exhaust memory.
+
+The tuple notation supports `Expand`, `Factor`, `Simplify`, `PolynomialGCD`
+and `PolynomialLCM`. Multivariate factorization
 fully factors the injective univariate encoding, then groups its irreducible
 factors. A grouping is valid exactly when the componentwise degree sums produce
 no radix carry. Every genuine multivariate factor maps to an encoded divisor;
@@ -11920,6 +14100,38 @@ of factors nor the number of subsets has a fixed machine-word mask limit.
 The `polynomial-multifactor` certificate includes the complete encoded
 factorization and its groups; the checker independently verifies both.
 
+### Multivariate factors, greatest common divisors and least common multiples
+
+```latex
+\operatorname{Factor}(x^4-y^4)
+\operatorname{Factor}(x^2-a^2)
+\operatorname{GCD}(x^2-y^2,(x-y)^2)
+\operatorname{LCM}(x^2-y^2,(x-y)^2)
+\operatorname{PolynomialGCD}_{\mathbb{Q}}((u,v,w)\mapsto (u+v)^2(u+w),(u+v)(v+w))
+\operatorname{PolynomialLCM}_{\mathbb{Q}}((p,q)\mapsto p^2q,pq^3)
+```
+
+The first two requests yield $(x^2+y^2)(x-y)(x+y)$ and $(x+a)(x-a)$.
+The gcd of the next pair is $x-y$ and its lcm is
+$x^3-x^2y-xy^2+y^3$. The last two results are $u+v$ and $p^2q^3$.
+Gcd and lcm use monic representatives in lexicographic order, with
+the first indeterminate taking precedence. A gcd with one zero operand
+is the monic associate of the other operand. Two zero operands give
+zero, and any zero operand makes the lcm zero.
+
+The `polynomial-multidivisor` certificate binds the original request,
+the displayed polynomial, the radix $B$ and an integer translation vector.
+For a gcd $G$ it checks $A/G$ and $B/G$. For an lcm $L$ it checks
+$L/A$ and $L/B$. Both divisions must be exact, and every partial
+degree of each multiplication must fit its radix digit. The checker
+then verifies that the two quotients become coprime after substitution
+$x_i=T^{B^{n-i}}+c_i$ for $1\le i\le n$. Every nonconstant factor
+within the degree bounds keeps a nonconstant leading monomial, so this
+proves coprimality in the original ring. Direct substitution with $c=0$
+could give a spurious common factor even for $x$ and $y$. The producer
+tries translations in order of increasing coordinate sum. Work, dense
+coefficient storage and index size can limit this search.
+
 ### Multivariate rational simplification
 
 ```latex
@@ -11927,15 +14139,17 @@ factorization and its groups; the checker independently verifies both.
 \operatorname{Simplify}_{\mathbb{Q}}((x,y)\mapsto x/y)
 ```
 
-The first result is `OnDomain(x+y,x-y\ne0)`; the second remains `x/y`
-with the guard `y\ne0`. Cancellation is performed only after the full
-multivariate factorization of the original numerator and denominator. An
-ordinary gcd of their univariate encodings is insufficient: the encoding of
-`x/y` has a spurious common factor which is not a common multivariate factor.
-The certificate carries both complete factorizations and their grouping proofs;
-the checker cancels equal primitive factors and verifies coprimality independently.
-It does not demand a Bezout identity equal to one, since multivariate coprime
-polynomials need not generate the unit ideal.
+The first result is `OnDomain(x+y,x-y\ne0)` and the second remains `x/y`
+with the guard `y\ne0`. For a polynomial quotient $Q$ the checker multiplies
+the original denominator by the displayed $Q$ and compares all coefficients
+with the original numerator. Each partial degree of the product must fit
+its radix digit. This condition excludes false quotients caused by carries,
+such as interpreting $x^2$ as $y$ in a base-two encoding.
+
+Otherwise the certificate carries both complete multivariate factorizations
+and their grouping proofs. The checker cancels equal primitive factors
+and verifies coprimality independently. Multivariate coprime polynomials
+need not generate the unit ideal.
 
 The domain is the monic product of the original divisor polynomials before
 cancellation. Repeated factors may remain in a multivariate guard, without
@@ -11956,7 +14170,45 @@ answer.
 
 The first query returns `-2^{3}\cdot 3^{2}\cdot 5`. Units return their own sign and value. Zero has no finite prime factorization. The other queries ask whether a stated list contains every positive divisor of a positive integer. The optional closed inequality distinguishes one from a prime. Repeated entries and additional nondivisors in a list preserve its meaning.
 
-The method accepts signed integer literals whose magnitude fits the native signed integer reader. Small trial factors, Miller–Rabin filtering and deterministic Pollard rho search produce candidates within the work budget. The independent `integer-factors` checker verifies each factor with a recursive multiplicative-order certificate, checks the complete product and compares the written result with the original request. A divisor omitted from a list certifies a false claim by exact division. An exhausted budget leaves the query unresolved.
+Version 1 accepts signed integer literals whose magnitude fits the native signed integer reader. Small trial factors, Miller–Rabin filtering and deterministic Pollard rho search produce candidates within the work budget. The independent `integer-factors` checker verifies each factor with a recursive multiplicative-order certificate, checks the complete product and compares the written result with the original request. A divisor omitted from a list certifies a false claim by exact division. An exhausted budget leaves the query unresolved.
+
+The `Factor` operation over the integers also accepts a closed arithmetic
+expression evaluating to a nonzero integer. Products and integer powers
+combine their prime multiplicities. A multiprecision residual can be
+reduced by exact trial division before Pollard rho. The version 2 checker
+evaluates the complete source and verifies the signed product, each
+multiplicity and every recursive order witness. Individual prime bases
+still need to fit a signed machine word. An unsplit residual is never
+reported as prime.
+
+```latex
+\operatorname{Factor}_{\mathbb{Z}}(10^{20})
+\operatorname{Factor}_{\mathbb{Z}}(-15^{32}\cdot 12^{16})
+\operatorname{Factor}_{\mathbb{Z}}(100000000000000000000)
+```
+
+For symbolic integer gcd identities the Euclidean subtraction certificate
+can compare a gcd with a nonnegative polynomial $C$ by using $\gcd(C,0)$.
+Every coefficient must be nonnegative and every variable raised to an
+odd power must have a nonnegative lower bound. For example,
+$\gcd(2n,3n)=n$ holds on $\mathbb N_0$ and fails at $n=-1$ on $\mathbb Z$.
+
+The **integer-gcd** version 2 certificate also checks linear forms in
+two unrestricted integer unknowns. For each assignment of the parameters,
+the image of $Px+Qy$ is $\gcd(P,Q)\mathbb Z$, including the zero ideal.
+The same Euclidean subtraction witnesses verify the coefficient pair.
+The checker separately verifies that the target is a polynomial multiple
+of the generator, or that a premise supplies the required divisibility.
+A biconditional requires the divisibility test itself.
+
+~~~latex
+\forall a,b\in\mathbb{Z}\ \exists x,y\in\mathbb{Z}\ (ax+by=\gcd(a,b))
+\forall a,b,k\in\mathbb{Z}\ (\gcd(a,b)\mid k\iff\exists x,y\in\mathbb{Z}\ ax+by=k)
+\forall a,b,k\in\mathbb{Z}\ (\exists u,v\in\mathbb{Z}\ ((a+b)u+bv=k\gcd(a,b)))
+~~~
+
+This proves existence. It does not construct parameter-dependent witnesses.
+
 
 ### Factorization over the reals
 
@@ -11980,6 +14232,76 @@ conjugate pair by `(x-Re(z))^2+Im(z)^2`. A `RootDisc` supplies the exact
 defining polynomial, centre and radius. Verification checks the original
 leading coefficient, each multiplicity and complete coverage of the degree.
 This interface takes a univariate polynomial with rational coefficients.
+
+### Factorization over the complex numbers
+
+```latex
+\operatorname{Factor}_{\mathbb{C}}(z\mapsto z^3-1)
+\operatorname{Factor}_{\mathbb{C}}(w\mapsto (2+i)(w-\mathrm{i})^{3}(w+2))
+```
+
+The explicit complex field requests a product of linear factors with
+multiplicities. The input coefficients may be Gaussian rationals.
+The default indeterminate is `x`, while `i` denotes the imaginary unit.
+A variable denominator remains disallowed even after cancellation.
+
+The checker verifies an exact covering by roots, with the original leading
+coefficient. When rational factorization reduces the input to factors of
+degree at most two, a second certificate format checks the rational
+product and both signs of each quadratic formula. Negative discriminants
+introduce the imaginary unit. A constant, including zero, is displayed
+as a single scalar.
+
+### Polynomial sign conditions and existence with one real parameter
+
+~~~latex
+\forall t\in\mathbb{R}\ \{u\in\mathbb{R}\mid t u^2+2u+1>0\}
+\forall t\in\mathbb{R}\ \{u\in\mathbb{R}\mid \frac{u-t}{u+2}\le 0\}
+\forall t\in\mathbb{R}\ \{u\in\mathbb{R}\mid |2u-t|\le 3\}
+\forall t\in\mathbb{R}\ \exists u\in\mathbb{R}\ (u^5+t u=t^2)
+~~~
+
+For a strict or weak inequality that reduces to a quadratic in the
+solution variable, the coefficients may be polynomials in the parameter.
+The guards in a **fiber-signs** answer partition the parameter values by
+the leading coefficient and the discriminant. When the degree drops,
+the linear or constant comparison applies. A repeated root is included
+only when the comparison permits equality. A quotient with an affine
+denominator of constant nonzero slope keeps its pole excluded, even if
+the numerator vanishes there. An absolute value compared with a
+nonnegative rational bound can be squared when the result is quadratic.
+The checker expands the input independently and verifies every guard,
+endpoint and exclusion. Guards need not be simplified.
+
+An **odd-fibers** proof establishes existence for every real parameter
+when the difference of the two sides is polynomial in the two variables
+and has odd degree in the existential variable with constant nonzero
+leading coefficient. The opposite limits and continuity give a real
+root. The proof makes no claim about uniqueness.
+
+### Vertical sections of plane regions
+
+~~~latex
+\{(u,v)\in\mathbb{R}^2\mid 2v^2+2u^2<8\land v\ge u-1\}
+\{(x,y)\in\mathbb{R}^2\mid x^2+y^2=1\}
+~~~
+
+An equality can share the section solver with inequalities. The verifier
+checks the intersection of both weak comparisons for the same polynomial
+and domain. For $A y^2+C(x)=0$ with constant $A\ne0$, it checks
+$-C(x)/A\ge0$ and both values $y=\pm\sqrt{-C(x)/A}$ directly. At a
+tangent point they coincide. Finite polynomial solutions and explicit
+graphs take precedence when the polynomial system solver can return them.
+For equalities alone, sections describe a single nonlinear curve. Affine
+systems go to linear elimination. Several simultaneous equalities require
+a solver that also resolves their common projection.
+
+For each fixed first coordinate, each strict or weak comparison must
+reduce to a polynomial sign test of degree at most two in the second
+coordinate. The **plane-signs** certificate checks each section in order,
+including any pole and all conditions on the first coordinate alone.
+The answer intersects the resulting intervals for each first coordinate.
+The domain is the full real plane. Integer pairs require a separate method.
 
 ### Linear solution sets with real parameters
 
@@ -12031,6 +14353,210 @@ support comparing the embedded source and answer with the standalone
 checker's expected request. An equation that normalizes to degree one or
 zero uses the existing linear form. Parameter-dependent poles and degrees
 above two are outside this method.
+
+### Rational parameter fibres and inverse images
+
+Declare distinct real parameters together with `\forall a,b\in\mathbb{R}`
+or with consecutive universal quantifiers such as
+`\forall a\in\mathbb{R}\ \forall b\in\mathbb{R}`. Both forms keep each
+parameter fixed while solving for the real unknown. This rule excludes
+existential declarations, mixed domains and repeated names.
+
+```latex
+\forall a,b\in\mathbb{R}\ \{x\in\mathbb{R}\mid (x-a)/(x-b)=2\}
+\forall a,b\in\mathbb{R}\ \{x\in\mathbb{R}\mid ax+b>0\}
+\forall a,b\in\mathbb{R}\ \{x\in\mathbb{R}\mid x^3+ax+b=0\}
+\forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid \sqrt{x}=a\}
+\forall p,q\in\mathbb{R}\ \{t\in\mathbb{R}\mid p\sqrt[3]{t}+1\le q\}
+\forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid 2^x=a\}
+\forall p,q\in\mathbb{R}\ \{t\in\mathbb{R}\mid t^8+pt^4+q=0\}
+\forall a,b\in\mathbb{R}\ \{x\in\mathbb{R}\mid (x^5-a)/(x^5-b)\ge0\}
+\forall a,b\in\mathbb{R}\ \{x\in\mathbb{R}\mid (x-a)^5=b\}
+\forall p,q\in\mathbb{R}\ \{z\in\mathbb{R}\mid (p-3z)^4\le q\}
+```
+
+The `parameter-fibres` certificate uses one real coordinate $y=f(x)$ throughout
+a comparison. It supports the identity, $|x|$, $\ln x$, $\sqrt[n]{x}$ and $b^x$
+for integer $n,b\ge2$. Every occurrence of the unknown must use the same
+coordinate. Coefficients may depend on several declared real parameters.
+
+For the difference $N/D$ of the two sides the exact domain excludes every
+original zero divisor, including canceled factors. On this domain, zeros
+are the zeros of $N$, and order is the sign of $ND$ since $D^2>0$. This
+method handles numerator and domain polynomials of degree at most three in
+$y$, and sign polynomials of degree at most two.
+
+For higher degrees in the original variable, version 2 looks for a common
+divisor $k>1$ of the exponents in the comparison and in the domain guard.
+It uses the same degree bounds after substituting $y=x^k$. For odd $k$,
+the inverse takes one real root. For even $k$, it restricts $y$ to
+$[0,+\infty)$ and takes both signed roots. The checker verifies each
+exponent and each branch, including the guard. The original sign table
+handles one-parameter inequalities without this change of coordinate.
+
+Version 3 first extracts a common affine base $t=mx+c$ from the powers.
+It checks that $m$ is a nonzero rational, that $c$ is a polynomial in
+the declared parameters, and that the base is defined everywhere.
+It then applies the power substitution to $t$ and maps every surviving
+branch back using $(t-c)/m$. For example, $(x-a)^5=b$ gives
+$\{\sqrt[5]{b}+a\}$. A variable slope or a base with a canceled pole
+cannot justify this step.
+
+Version 4 composes a common affine coordinate $t=mx+c$ with a principal
+root, absolute value, logarithm, exponential, sine or cosine. For a nonzero
+rational slope $m$ the final inverse is $(t-c)/m$, including when $m<0$.
+A scalar polynomial in the declared parameters can also serve as slope
+for an injective coordinate with one polynomial target $d$. In that case
+the solver checks the range of $d$ and separates $m=0$. On that branch
+all real inputs work exactly when the intercept equals the inverse value.
+The checker recomputes the slope and the intercept from the original
+argument and checks the written conditions.
+
+For sine and cosine the image is intersected with $[-1,1]$. The inverse
+includes every integer period and both reflected angles. Version 5
+also accepts the coordinate $t\exp(t)$ with a common affine argument
+and nonzero rational slope. Its inverse uses $W_0$ on $[-1/e,+\infty)$
+and $W_{-1}$ on $[-1/e,0)$. The two inverse values coincide at $-1/e$.
+The checker verifies the product structure, including equality of the
+factor and the exponent, and the domain attached to each branch.
+
+Version 6 records the coordinate and the projected degree $n>3$ for
+equations and disequalities with polynomial $\alpha t^n+\beta t+\gamma$.
+The degree and absence of other terms are checked after projection.
+For $\alpha\ne0$, let $p=\beta/\alpha$ and $q=\gamma/\alpha$.
+In even degree the sign of $n^n q^{n-1}-(n-1)^{n-1}p^n$ is the sign of
+the minimum. A negative, zero or positive sign gives two, one or zero
+distinct real roots. In odd degree with $p<0$, the corresponding test
+uses $n^n q^{n-1}+(n-1)^{n-1}p^n$ and yields three, two or one distinct
+roots. For odd degree with $p\ge0$ the function is strictly increasing.
+The output clears denominators with an even power of $\alpha$.
+`\operatorname{RealRoot}_{i}` selects the $i$-th distinct root in increasing
+order, starting at one. The solver handles $\alpha=0$ separately.
+This extension does not cover arbitrary coefficient patterns.
+
+The `radical-pair` certificate covers
+$\sqrt{mx+b}+s\sqrt{nx+d}=r$, with $s=\pm1$, nonzero rational slopes
+and polynomial parameters $b,d,r$. It substitutes
+$x=(u^2-b)/m$ into the second radicand and solves
+$(r-u)^2=n(u^2-b)/m+d$ by polynomial projection. The returned set
+retains $u\ge0$ and $s(r-u)\ge0$. Both are needed to recover the
+principal square roots, even when the polynomial degenerates.
+The checker substitutes independently and verifies both restrictions.
+
+Version 2 accepts mixed real indices $p,q$ in
+$\sqrt[p]{mx+b}+s\sqrt[q]{nx+d}=r$. For $u^p=mx+b$ it isolates
+the real roots of $(s(r-u))^q=n(u^p-b)/m+d$ and maps them back
+through $x=(u^p-b)/m$. It requires $u\ge0$ only for even $p$ and
+$s(r-u)\ge0$ only for even $q$. Without parameters the checker
+reconstructs the polynomial, verifies a complete Sturm isolation
+and checks both branch choices at every root. This path requires
+a nonconstant eliminant. With polynomial parameters, projection
+supports indices two and three and uses the degree-drop cases of
+the polynomial solver. All slopes are nonzero rationals.
+
+```latex
+\forall a,b\in\mathbb{R}\ \{x\in\mathbb{R}\mid \sqrt{x+a}=b\}
+\forall a,b\in\mathbb{R}\ \{x\in\mathbb{R}\mid \ln(x+a)=b\}
+\forall a,b\in\mathbb{R}\ \{x\in\mathbb{R}\mid e^{ax}=b\}
+\forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid \sin x=a\}
+\forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid xe^x=a\}
+\forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid x^4+ax+1=0\}
+\forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid \sqrt{x+a}-\sqrt{x}=1\}
+```
+
+Every leading coefficient may vanish. Lower degrees then use the corresponding
+lower-degree partition. For cubics `\operatorname{RealRoot}_{i}(A,B,C,D)`
+denotes the $i$-th **distinct** real root of $Ay^3+By^2+Cy+D$ in increasing
+order, starting at one. The discriminant partition verifies how many such
+indices exist. This is an exact ordered-root description. The final set
+subtracts excluded zeros, intersects the range of $f$, and applies all
+real inverse branches. Thus the first example returns $\{2b-a\}\setminus\{b\}$,
+empty when $a=b$. The fourth returns $\{a^2\}$ for $a\ge0$ and the empty set
+otherwise. The checker independently reconstructs the rational comparison,
+the excluded points and each displayed branch.
+
+### Piecewise conditions on a rational domain
+
+```latex
+\{x\in\mathbb{R}\mid\lfloor 1/x\rfloor=2\}
+\{x\in\mathbb{R}\mid\lfloor (x-3)/(x-3)\rfloor=1\}
+```
+
+The piecewise solver sends both bounds $k\le u<k+1$ to the sign table
+when comparing $\lfloor u\rfloor$ with an integer $k$ for equality. The
+first example gives $1/3<x\le1/2$. Every occurrence keeps its original
+divisors. In the second example $x=3$ stays excluded. For disequality
+at integer $k$ the solver takes $u<k$ or $u\ge k+1$. At a noninteger
+threshold every defined argument satisfies disequality. As in other sign
+tables, an undefined atomic comparison is false, and logical negation
+then negates its truth value.
+
+For polynomial $U,V$ the comparison $\lfloor U\rfloor=V$ additionally
+requires $V$ to be an integer. When $H=U-V$ has degree $d>0$, the strip
+$0\le H<1$ implies
+$|x|\le\max(1,(1+\sum_{j<d}|h_j|)/|h_d|)$. This gives a finite range
+of candidate levels for $\lfloor U\rfloor$. The checker reconstructs that
+range before verifying the sign table. If the range exceeds the sign-table
+capacity, no partial list is returned. For example,
+$\lfloor x\rfloor=x^2$ gives $x=0$ or $x=1$.
+
+Two equal floors require $|U-V|<1$. The same bound on the variable
+then gives finitely many levels when the polynomial difference has
+positive degree. The solver intersects the two half-open cells for
+each possible integer. For $\lfloor\sqrt[p]{U}\rfloor=V$, it instead
+requires an integer $V$ and $V^p\le U<(V+1)^p$, with $V\ge0$
+for even $p$. When the two boundary polynomials have the same positive
+degree and leading sign, both have the same sign outside a finite
+radius. For a sign test the engine can tighten the radius by comparing
+the leading monomial with the sum of absolute values of all lower
+monomials at successive powers of two. Dominance persists strictly
+at every larger radius. The checker recomputes that radius and all
+candidate levels.
+The polynomial certificate grammar allows indices from 2 through 16.
+Disequality at even index retains $U\ge0$.
+
+### Principal sums of polynomial square roots
+
+For $\sum_i\sqrt{U_i(x)}=R(x)$ over the reals, every radicand must
+be nonnegative. Starting from $P(z)=z+R$, replace $P$ by
+$P(z+\sqrt{U_i})P(z-\sqrt{U_i})$ for each radicand. The result is
+monic with real zeros given by every signed sum minus $R$.
+The largest zero is zero exactly when the constant coefficient is
+zero and all other coefficients are nonnegative. This follows by
+factoring over the real zeros in one direction and evaluating the
+polynomial at positive arguments in the other.
+
+The engine uses Horner evaluation for each shift. The independent
+checker expands by the binomial theorem and verifies the entire
+child sign table against the original condition. The degree doubles
+per summand. With 32 comparison slots this construction fits two to
+four summands, subject to polynomial and proof budgets. The child
+may return exact isolated algebraic roots.
+
+```latex
+\{x\in\mathbb{R}\mid \sqrt{x+1}+\sqrt[3]{x-1}=3\}
+\{x\in\mathbb{R}\mid \lfloor x\rfloor=\lfloor x^2\rfloor\}
+\{x\in\mathbb{R}\mid \lfloor\sqrt{x}\rfloor=\frac{x}{2}\}
+\{x\in\mathbb{R}\mid \sqrt{x}+\sqrt{x+1}+\sqrt{x+2}=4\}
+```
+
+### Real equations with several root indices
+
+```latex
+\{x\in\mathbb{R}\mid \sqrt[3]{x}+\sqrt{x}=2\}
+\{y\in\mathbb{R}\mid \sqrt[3]{y}+\sqrt[5]{y}=-2\}
+\{z\in\mathbb{R}\mid (\sqrt[4]{z}-2)(\sqrt{z}-1)=0\}
+```
+
+For a polynomial combination of a real variable and its direct radicals
+with different indices, take their least common multiple $m$ and substitute
+$x=t^m$. Replace each radical of index $n$ by $t^{m/n}$. If any index is
+even, require $t\ge0$. Otherwise both coordinates range over the real line.
+The transformed polynomial must have positive degree. The `power-coordinate`
+checker verifies every exponent, the entire Sturm certificate, the sign
+filter and the image of each root. The examples return $\{1\}$, $\{-1\}$
+and $\{1,16\}$ respectively. Nonrational coordinates may remain exact
+powers of isolated real roots.
 
 ### Quadratic existential elimination and sign composition
 
@@ -12127,15 +14653,19 @@ semialgebraic forms continue through the existing methods.
 \forall x,y\in\mathbb{R}\
 (x>0\land y>0\implies\ln(x^3/y^2)=3\ln(x)-2\ln(y))
 \forall x\in\mathbb{R}\ (x>0\implies\ln(4x^2)/2=\ln(2x))
+\forall x\in\mathbb{R}\ (x<0\implies\ln(x^2)=2\ln(-x))
+\forall x\in\mathbb{R}\ (x\ne0\implies\ln(x^4)=2\ln(x^2))
+\forall x\in\mathbb{R}\ (x\ge0\implies\ln(x^2)=2\ln(x))
 ```
 
 Rational linear combinations of logarithms of multiplicative monomials are
-normalized symbolically. Arguments use a positive rational scalar, explicitly
+normalized symbolically. Arguments use a nonzero rational scalar, explicitly
 bound real variables, multiplication, division and literal integer powers.
-Every used variable contributes a positivity obligation, retained even if its
-formal logarithmic coefficient cancels or is multiplied by zero. The original
-hypotheses must prove these obligations through the same sign-composition
-service. Merely assuming nonnegativity does not justify a logarithm at zero.
+The sign of each argument comes from the coefficient and all odd powers.
+Every original factor must be nonzero, including a factor that cancels.
+On the positive domain of the argument, the expansion uses logarithms of
+absolute values. This permits negative factors with a positive product.
+The final example fails at $x=0$ because both logarithms are undefined.
 
 Constant logarithmic terms are checked exactly: after multiplying their
 rational weights by a positive common denominator, the resulting product of
@@ -12147,14 +14677,14 @@ Their multiplication and power work uses the same explicit search budget;
 the legacy matrix-reader exponent ceiling is not applied. For example,
 `ln(2^{1024}x)=1024 ln(2)+ln(x)` is handled under `x>0`, while an undefined
 constant divisor remains undefined before any cancellation.
-The method uses the logarithm laws only as sufficient conditions in positive
-monotone positions. The positivity obligations need not describe the entire
-actual domain: `ln(x^2)` is also defined for negative nonzero `x`. Consequently
-these sufficient conditions are not substituted under negation, in an
-implication's antecedent, or inside an equivalence. The language's existing
-convention remains unchanged: a comparison with an undefined operand is false,
-and its external negation can therefore be true. Missing domains, unbound
-variables and altered coefficients cannot establish a positive log identity.
+Version 1 of the logarithm certificate proves the formula by enumerating
+sign assignments. The method applies the domain condition only in positive
+monotone positions. A zero exponent on a variable expression can make the
+nonzero requirement stronger than necessary. Version 2 verifies a concrete
+counterexample for a universal formula without such powers. The checker
+reconstructs the signs of every polynomial at the supplied point, so an
+inconsistent abstract assignment cannot refute a formula. A comparison
+with an undefined operand is false and its external negation can be true.
 
 ### Real equations with two cube roots
 
@@ -12182,35 +14712,89 @@ interval. The standalone `real-cube-root-sum` certificate rereads
 the original equation and the displayed set and verifies every
 candidate, interval and endpoint.
 
-### Univariate complex polynomial solution sets
+### Real affine equations and circles in the complex plane
+
+~~~latex
+\{w\in\mathbb{C}\mid w-\overline{w}=4i\}
+\{w\in\mathbb{C}\mid |2w-4+6i|=5\}
+\{z\in\mathbb{C}\mid 2z+\overline{z}=6+i\}
+~~~
+
+Conjugation applies to the bound variable. Addition, subtraction and
+multiplication by Gaussian rational constants give a real affine map
+of the plane. Division requires a nonzero constant. The preimage of a
+point is empty, a singleton, a real line or the entire plane. A modulus
+compared for equality with a rational constant also admits a circular
+preimage when the map preserves angles up to reflection and has uniform
+scale. The real parameter in the answer ranges over the entire line.
+
+The **complex-locus** checker first verifies affinity and then uses the
+images of zero, one and the imaginary unit to recover the real map.
+It checks the rank and the proposed point and kernel direction, or
+the center and squared radius using the inner products of the columns.
+Nonlinear products and general ellipses are outside this certificate.
+
+### Polynomial equations involving complex conjugation
+
+~~~latex
+\{z\in\mathbb{C}\mid z^2+\overline{z}=0\}
+\{w\in\mathbb{C}\mid w\overline{w}+i(w+\overline{w})=9\}
+~~~
+
+For a polynomial equation in a bound complex variable and its conjugate,
+write $z=x+iy$ and $\overline z=x-iy$ with $x,y$ real. Both the real and
+imaginary parts must vanish. The resulting pair of real polynomials goes
+to the plane solver, including its exceptional fibers. Expressions with
+variable divisors are outside this reduction. Its coverage is limited to
+the systems for which the plane solver can certify the whole solution set.
+
+The answer $\operatorname{ComplexImage}(S)$ means
+$\{x+iy\mid (x,y)\in S\}$. The **complex-plane-system** checker independently
+expands the two coordinate polynomials, checks the degree bounds and verifies
+the complete plane solution before accepting this image. The first example
+has solutions $-1,0,(1-i\sqrt{3})/2,(1+i\sqrt{3})/2$.
+
+### Univariate complex polynomial and rational solution sets
 
 ```latex
 \{z\in\mathbb{C}\mid z^{2}+1=0\}
 \{w\in\mathbb{C}\mid w^{3}=1\}
 \{w\in\mathbb{C}\mid (1+\mathrm{i})w=2\}
 \{z\in\mathbb{C}\mid (z^{2}+1)^{3}=0\}
+\{z\in\mathbb{C}\mid \frac{z-i}{z-i}=1\}
+\{z\in\mathbb{C}\mid \frac{(z-i)^2(z+i)}{z-i}=0\}
 ```
 
-The binder names a single complex variable. Both sides must be polynomials
+The binder names a single complex variable. Both sides may be rational expressions
 with Gaussian rational coefficients $a+bi$, where $a,b\in\mathbb{Q}$.
 Write the imaginary unit as `i` or `\mathrm{i}`. The bare letter `i` is
-reserved in these requests. A defined constant denominator is allowed.
-A variable denominator with a zero in the plane stays outside this
-method even when the fraction cancels. Functions of the variable such
-as its modulus or conjugate, and comparisons other than equality, are
-outside this polynomial method.
+reserved in these requests. Integer powers, including negative powers, and nested quotients are allowed.
+Every original divisor must be nonzero at a solution, even if it is later
+cancelled or appears in a zero product or a zero power. An identically
+zero divisor stays outside this method. Functions of the variable such
+as its modulus or conjugate, noninteger or variable exponents, unbound
+parameters and comparisons other than equality are outside the method.
 
-An identically zero difference gives `\mathbb{C}`. A nonzero constant
-gives `\varnothing`. For positive degree the answer lists each distinct
-root once. An entry `\operatorname{RootDisc}_{(c,r)}P(x)` denotes the
+Write the reduced difference as $N/D$ and let $G$ be the monic
+square-free polynomial whose roots are all original excluded points.
+An identically zero numerator gives `\mathbb{C}` when there are no poles,
+or the complement of the complete finite set of poles, for example
+`\mathbb{C}\setminus\{(i)\}`. A nonzero constant numerator gives
+`\varnothing`. Otherwise the answer lists each distinct root of $N$
+that is not a root of $G$ once (or `\varnothing` if none survives). An entry `\operatorname{RootDisc}_{(c,r)}P(x)` denotes the
 unique root of the written polynomial in the open complex disc with
 center `c` and radius `r`. A `Root` entry with real bounds denotes the
 unique real root in the indicated open interval. Exact Gaussian rational
 roots can be written directly. The `complex-polynomial-solutions`
 certificate rereads the source and the whole answer, checks the root
 regions and multiplicities, and checks that their total is the degree
-of the polynomial difference. An incomplete isolation yields
-`NOT PROVED`.
+of the polynomial difference. Version 1 remains the format for total
+polynomial equations. Version 2 independently reconstructs $N$ and $G$
+from the original equation and verifies their separate complete root
+lists. The checker verifies membership in the original excluded set at
+each numerator root by exact algebra, never by approximate coincidence
+of isolating regions. An incomplete isolation or unresolved pole
+classification yields `NOT PROVED`.
 
 ### Plane polynomial systems over the reals and integers
 
@@ -12339,8 +14923,32 @@ Sturm spectra of $F-d$ and $G-N/d$. Open isolating intervals of width at
 most one leave at most one integer to test exactly. The Cartesian products
 of the integer roots are the complete finite set. For $N=0$, each integer
 root of one factor gives a line with the other coordinate free over
-$\mathbb Z$. Division by a variable and nonseparable polynomials stay
-outside this rule. A noninteger $N$ gives no solutions.
+$\mathbb Z$. A noninteger $N$ gives no solutions.
+
+Version 3 also accepts rational polynomial expressions whose complete
+uncancelled definedness guard factors into nonzero coordinate polynomials
+$g_x(x)g_y(y)$, and whose cleared equation or exact polynomial quotient has
+the separable form above. For example:
+
+```latex
+\{(x,y)\in\mathbb{Z}^2\mid \frac{x}{x}(x^2-1)(y^2-4)=0\}
+\{(x,y)\in\mathbb{Z}^2\mid \frac{x-2}{x-2}(x^2-1)(y^2-4)=15\}
+```
+
+All original divisors are retained in the guard, including those in
+cancelled fractions, negative powers, zero powers and zero products. The
+checker reconstructs the rational numerator, denominator and guard from
+the source, verifies the polynomial identity without mixed-radix carries,
+and checks the guard decomposition and the complete Sturm spectra of its
+nonconstant factors. Only integer zeros are excluded. Both coordinates
+of every finite fiber are filtered. A zero-factor line is retained only
+if its fixed coordinate is allowed, and its free coordinate ranges over
+$\mathbb Z$ minus the integer zeros of the other guard, written, for
+example, `\{(t,2)\mid t\in\mathbb{Z}\setminus\{0\}\}`. The second example
+has exactly the points $(-2,-3)$ and $(-2,3)$. Versions 1 and 2 still
+require total polynomial expressions. Coupled (nonseparable) guards,
+identically zero divisors and equations that cannot be separated by the
+cleared numerator or an exact polynomial quotient remain outside this rule.
 
 ### Affine absolute-value solution sets
 
@@ -12585,6 +15193,28 @@ For example, the degree-17 residue complement and rational inequalities
 with unnamed cubic endpoints remain beyond this certification boundary.
 Existing certified rational and integer solution families are unchanged.
 
+## Sines and cosines of rational turns
+
+~~~latex
+\cos(2\pi/7)
+\sin(\pi/14)
+\operatorname{AlgebraicValue}_{\mathbb{R}}(\cos(4\pi/7))
+~~~
+
+When a short exact form is unavailable, the engine can represent the value
+as $\operatorname{RealRoot}_{j}(a_d,\ldots,a_0)$. This is the $j$-th distinct
+real root in increasing order of $a_dx^d+\cdots+a_0$, counting from one.
+For example, $\cos(2\pi/7)$ gives $\operatorname{RealRoot}_{3}(8,4,-4,-1)$.
+
+Reduce the cosine argument to $m/n$ turns with $0<2m<n$ and put
+$h=\lfloor(n-1)/2\rfloor$. For even $n$ use the Chebyshev polynomial $U_h$.
+For odd $n$ use $U_h+U_{h-1}$. These polynomials have the $h$ distinct roots
+$\cos(2k\pi/n)$ for $1\le k\le h$, so the requested index is $h+1-m$.
+The polynomial need not be minimal. The **rational-turn** checker verifies
+every coefficient by the binomial formula, independently of the recurrence
+used to generate it. This rule covers individual closed values, subject to
+the arithmetic, work and output budgets.
+
 ## Closed exact algebraic values (chapter 198; checker 201)
 
 Closed expressions with radicals can now return independently certified
@@ -12595,6 +15225,12 @@ equalities, inequalities, membership in `\mathbb{Q}`, `\mathbb{R}` or
 `\sqrt{2}+\sqrt{3}\notin\mathbb{Q}`. All numbers are exact rationals in a
 multiquadratic field; no floating-point comparison is used to prove an
 identity or irrationality.
+
+For a closed radical the short TeX form takes one digit. For example,
+`\sqrt2^2` squares the square root of two, and `\sqrt[3]8` has value two.
+Use braces for a multi-digit integer. The input `\sqrt12` means
+`\sqrt{1}\cdot 2`. The numeric reader also preserves the decimal in
+`\sqrt 2.25`. Braces are recommended for all compound radicands.
 
 Use `\operatorname{AlgebraicValue}_{\mathbb{R}}(expression)` for an exact
 real value. The existing `\operatorname{value}` notation also accepts this
@@ -12628,7 +15264,69 @@ Every operand is evaluated before cancellation or a zero power; divisions
 by zero remain undefined. As in the existing integer-power convention,
 the zeroth power of a defined base is one, including `0^0`.
 
-This method has explicit resource and representation limits: six
+For rational square roots whose numerator and denominator fit the small
+integer representation, the formatter can extract square factors and
+rationalize the denominator. The checker verifies the written expression
+against the original field element. Thus $\sqrt{72}$ gives $6\sqrt 2$ and
+$\sqrt{12/5}$ gives $\frac25\sqrt{15}$.
+
+For real `Simplify` requests, Math and CS share the e-graph implementation
+for interning, equivalence classes and congruence closure. Math supplies
+its own rewrite laws and selects a finite expression of lower structural
+cost. The existing sparse and rational methods remain available.
+The `real-congruence` checker reads the two expressions independently.
+It recomputes the necessary domain conditions from the source and checks
+that they suffice for both expressions before comparing normal forms.
+It certifies equality on exactly the original domain. A lower cost is
+a selection criterion, with no claim of global optimality.
+
+Free letters in this fragment are real, with `e` reserved for the natural
+base. An optional single-letter map binds just that variable. Supported
+compositions include integer powers, principal roots of products of
+complete powers with nonnegative integer coefficients, absolute values,
+squared sines and cosines of equivalent arguments, exponentials and
+natural logarithms. A product inside a logarithm can be split when the
+positivity of every factor follows independently. In particular,
+$\ln(xy)$ alone does not justify $x>0$ and $y>0$. Nonzero denominators
+and positive arguments must be established on the retained domain.
+The output uses `\operatorname{OnDomain}` with the guard $1\ne0$ for an
+unrestricted domain. The sign of a letter can be written on its nonzero
+domain. More general guards or exhausted work budgets can prevent a result.
+
+```latex
+\operatorname{Simplify}(\sqrt{(t+1)^2})
+\operatorname{Simplify}(\sqrt{12x^2y^2})
+\operatorname{Simplify}(\sqrt[3]{8u^3})
+\operatorname{Simplify}(\sin^2(\ln(e^{ab}))+\cos^2(ab))
+\operatorname{Simplify}(e^{x+y}e^{-y})
+\operatorname{Simplify}(\ln(xy)-\ln x-\ln y)
+\operatorname{Simplify}(\sqrt{x^2}/x)
+```
+
+A separate `sparse-real` certificate supports sums and products of real
+square roots without allocating a dense field of dimension $2^r$. It also
+supports univariate `Simplify` on sums and products of powers of the variable
+with nonnegative integer exponents, square roots of nonnegative rational multiples
+of even powers, monomial absolute values, exponentials of affine polynomials,
+and logarithms of powers of the variable. Division requires a certified
+nonzero scalar or exponential monomial. Use `x` or an explicit real variable
+binder. The checker substitutes $x=u$, $x=-u$ for $u>0$ and $x=0$, compares
+the resulting terms exactly and checks the original domain on all three parts.
+
+```latex
+\operatorname{Simplify}(\exp(x+1)/\exp(x))
+\operatorname{Simplify}(t\mapsto\sqrt{12t^2})
+\operatorname{Simplify}(\ln(x^2)-2\ln x)
+\operatorname{Simplify}(\ln(x^2))
+\operatorname{Simplify}(\frac{x^3-y^3}{x-y})
+```
+
+The first two results are $e$ and $2\sqrt 3|t|$ on all reals. The third is
+zero only on the original domain $x>0$. The fourth is $2\ln|x|$ for $x\ne0$.
+The rational simplifier handles the last item and retains $x\ne y$.
+
+
+The dense multiquadratic method retains its original limits of six
 independent positive rational square classes, 128 source radical
 witnesses, root indices 1 through 32 and bounded expression depth.
 Square-root denesting is implemented for rational and quadratic radicands;
@@ -12958,7 +15656,21 @@ certificate line `positive-sos` derives `-P<=0` using the exact identity
 multiplies the polynomials and verifies the identity and the sign of each
 referenced original premise. The search uses even monomials, exact square
 completion, repeated linear factors, and Bernstein coefficients on an
-interval specified by affine premises. No sign is inferred from sampled
+interval specified by affine premises. For a leading homogeneous part of
+degree \(2m\), a pure power \(a x^{2m}\) with \(a>0\) also suggests a
+square \(a(x^m+B)^2\). The coefficient of \(x^m\) in that part determines
+\(B\) by division by \(2a\). The search tries rational constant shifts,
+requires a strict degree decrease and recursively checks the residual.
+The resulting factors still require the full polynomial identity.
+For a quadratic constraint \(G\ge 0\), a separate search subtracts terms
+\(cT^2G\) from \(P\), with positive rational \(c\). It cancels negative
+pure even powers from highest degree down and tries to decompose the
+remainder into squares. For an affine bound over an ellipsoid the
+search completes squares in \(G\) to obtain the centre \(q\). If both
+centre values are positive it tries \(c=P(q)/(2G(q))\), \(T=1\).
+In every case the checker multiplies the original constraint back into
+the identity. The search alone proves no sign.
+No sign is inferred from sampled
 points. The current construction searches degree at most 16, at most 64
 weighted terms and at most 512 proposals, with at most two premise factors
 per term and existing Fourier-Motzkin and arithmetic limits. It proves
@@ -13249,6 +15961,37 @@ it never contributes the condition as an unconditional theorem. These
 bindings are independently implemented in the checker and can be embedded
 in standalone `composed` certificates. Only proved theorems are retained in
 the per-document lemma cache.
+
+The version 2 **semantic-solutions** rule also handles comparisons of
+functions with rational arguments. Strict increase preserves comparisons
+of arctangents. For logarithms the rule adds both strict positivity guards.
+For sine and cosine the checker first proves that the two rational
+arguments agree identically on their common domain, also allowing
+opposite arguments for cosine. The sign table receives the original
+divisions. A cancelled factor or an outer zero exponent cannot restore
+an excluded point.
+
+~~~latex
+\{x\in\mathbb{R}\mid \sin((x^2-1)/(x-1))=\sin(x+1)\}
+\{x\in\mathbb{R}\mid \ln(1/x)<\ln(x)\}
+\{x\in\mathbb{R}\mid \arctan(1/x)\ge\arctan(x)\}
+~~~
+
+### First-order inverse-trigonometric derivatives in method composition
+
+A checked local `derivative` child of order 1 may bind a composed lemma
+containing `arcsin` or `arccos`. For each occurrence in the original
+function and in the written derivative, the binding reconstructs the
+strict condition `(< (^ u 2) 1)` on its original argument `u`, in addition
+to the existing regularity and definedness conditions. Conditions are
+collected before cancellation, from the function and then the derivative,
+with structural duplicates removed. The resulting lemma asserts the
+first-derivative equality only under their conjunction; it does not
+assert differentiability at an inverse-function endpoint or outside the
+real domain. The independent checker reconstructs that lemma and checks
+the derivative child itself. Higher-order, `everywhere`, and parameterized
+inverse-trigonometric bindings are not extended by this rule.
+
 ## Composed elementary analysis (chapters 240–249)
 
 These methods use the original expression and its domain throughout. A
@@ -13276,7 +16019,20 @@ series. For example,
 \sum_{n=1}^{\infty}\frac{\sin n}{\sqrt n}\in\mathbb{R}
 ```
 
-The first uses Stirling with a remainder and the power criterion. The second
+The first uses Stirling with a remainder and the power criterion, with the
+integer index bound by the sum regardless of its letter. An ordinary
+real-variable limit does not acquire that integer domain. Rational
+polynomial factorial arguments are also admitted when they are integer-valued:
+for degree \(d\), the engine and checker independently establish integer
+values at \(0,\ldots,d\), which proves integrality on the integers by the
+Newton finite-difference formula. They still prove non-negativity separately
+from the original lower index using the shifted-polynomial sign criterion.
+A polynomial whose sign that sufficient criterion cannot establish remains
+unproved; integrality alone never certifies its factorial domain.
+For example, `\sum_{k=2}^{\infty}\frac{(k(k-1)/2)!}{(k(k-1)/2+1)!}\in\mathbb{R}`
+is certified, whereas `(k/2)!` on an unrestricted integer tail and a factorial
+negative at an admitted index remain unproved. Variable denominators inside
+factorial arguments are not removed by cancellation. The second example
 uses Dirichlet with a decreasing weight tending to zero. A square root and
 the corresponding rational power have the same weight normalization. The
 checker independently verifies the term's domain and convergence criterion;
@@ -13856,8 +16612,8 @@ simplices of the corresponding degree, as for Boundary.
 
 ```latex
 \operatorname{CupCochain}_{R}(p,q,K,a,b)
-\operatorname{CupProduct}_{F}(p,q,K,a,b)
-\operatorname{CupTable}_{F}(p,q,K)
+\operatorname{CupProduct}_{R}(p,q,K,a,b)
+\operatorname{CupTable}_{R}(p,q,K)
 ```
 
 CupCochain works over the integers and the supported fields and verifies
@@ -13871,10 +16627,54 @@ For the triangulations in the test corpus, the rational torus table in
 bidegree (1,1) is (0,−1,1,0), the wedge table vanishes, and the table for
 the real projective plane over the field of two elements is (1).
 
+CupProduct and CupTable also accept `R = \mathbb{Z}` if all three
+integral cohomology groups in degrees p, q and p+q are torsion-free,
+including the zero group. CupProduct still takes integral cocycle
+columns, not coordinates of abstract classes. CupTable uses integral
+Smith quotient bases, reusing a basis when a degree occurs more than
+once. The output is expressed in the integral quotient basis in degree
+p+q. The checker verifies the unit Smith factors of the three
+participating groups, the linked Smith reductions for the needed
+bases, cocycle membership, vanishing of the products with coboundary
+generators (including products of two coboundaries), and graded
+commutativity with the sign `(-1)^{pq}`. These checks ensure that the
+coordinates are independent of the chosen cocycle representatives in
+the certified quotient bases. Torsion in any participating group
+leaves the request unsupported; a group in another degree need not be
+free. Integral CupCochain remains available without this restriction.
+
 For a graded chain map f from K to L,
 `\operatorname{CohomologyPullback}_{F}(k,K,L,f)` gives the matrix from
 the cohomology of L to that of K. The map uses the same notation as
-IsChainMap. On ordered simplicial complexes,
+IsChainMap. `\operatorname{CohomologyPullback}_{\mathbb{Z}}(k,K,L,f)`
+works over the integers, including torsion and the zero group. Its
+certificate verifies the chain map and the two linked integral Smith
+reductions for each complex. If `U delta_k V = D` has rank r and
+`W B X = E` is the Smith reduction of the coboundary matrix B in the
+cocycle basis `V[:,r:]`, the representatives are the retained columns
+of `V[:,r:] W^{-1}` and the coordinates the corresponding rows of
+`W V^{-1}[r:,:]`. With s the rank of E, the free indices s and above
+come first, followed by the indices of the nonunit diagonal entries
+of E in Smith order. Unit coordinates are discarded. Each nonunit
+entry e contributes a cyclic group of order e; its output coordinate
+is reduced to the integer in `[0,e)`.
+
+If both cohomology groups are torsion-free, the answer remains the
+matrix alone in these integral quotient bases. Otherwise it is the
+triple `(G_L,G_K,M)`, with both groups written as direct sums of their
+free and cyclic factors, and M the induced matrix (columns for G_L,
+rows for G_K). The zero group is written `\{0\}`, and a matrix with
+zero rows or columns retains its dimensions. The checker verifies the
+presentations, the transpose of the chain-map component in the retained
+coordinates, the reduced entries and every source cyclic relation:
+for a column of order d, d times its image must be zero in G_K (zero
+in free rows, divisible by the respective order in cyclic rows).
+For example, the identity on the degree-one cohomology of
+`\operatorname{ChainComplex}(1,\begin{pmatrix}2\end{pmatrix})`
+returns `(\mathbb{Z}/2\mathbb{Z},\mathbb{Z}/2\mathbb{Z},\begin{pmatrix}1\end{pmatrix})`.
+Integral cup naturality remains unsupported.
+
+On ordered simplicial complexes,
 `\operatorname{CupNaturalityDefect}_{F}(p,q,K,L,f)` computes the
 coordinates of f*(a cup b) − f*(a) cup f*(b) on all pairs of factor
 basis classes. Zero verifies naturality in that bidegree. For example
@@ -14060,7 +16860,144 @@ The regression groups `analysis1/test_series_source_binding`,
 `checker/test_series_source_binding`, `analysis1/test_series_combinatorial_domains`
 and `checker/test_series_combinatorial_domains` exercise these contracts.
 
+### Uncancelled factorial-logarithmic growth
+
+The structural numerical-series criterion now independently certifies
+products involving a constant rational power of `(n+h)!` (including
+roots), or a positive constant base raised to `c ln((n+h)!)` with rational
+`c`. For factors with the same integer shift `h`, it collects the total
+constant exponent `d`, including the sign change for a denominator.
+The checker proves every original factorial argument is a nonnegative
+integer from the declared first index and verifies the other original
+factor domains. It bounds `d` with exact rational intervals; an interval
+containing zero is not evidence that `d=0`.
+
+For every fixed real `A`, the ratio of successive terms of
+`((n+h)!)^d n^A` is `(n+h+1)^d(1+1/n)^A`. Thus a negative `d` gives
+absolute convergence even with polynomial and iterated-logarithmic
+weights, and a positive `d` prevents the weight tending to zero.
+The existing sign and phase analysis determines the permitted divergence
+conclusions. An exactly zero exponent leaves the logarithmic criterion;
+factorial ratios with different shifts remain on the existing Stirling
+comparison path. Unresolved exponent signs remain inconclusive.
+
+The `series-criterion` version 2 protocol is unchanged. For example:
+
+```latex
+\sum_{n=1}^{\infty} 1/2^{\ln(n!)}\in\mathbb{R}
+\sum_{n=2}^{\infty} n^{20}(\ln n)^5/3^{2\ln((n+2)!)}\in\mathbb{R}
+```
+
+The groups `analysis1/test_factorial_logarithmic_growth` and
+`checker/test_factorial_logarithmic_growth` require source-bound proofs,
+refutations, and rejection of altered or undefined certificates.
+
 The regression groups `analysis1/test_state_independent_recurrences` and
 `analysis1/test_phase_scratch` cover zero-coefficient recurrence forcing,
 certified false conclusions, source mutations, invalid initial domains,
 phase-trial memory rollback and work that remains charged after rollback.
+
+---
+
+# Quaerens Physics
+
+Use the formal entry point to evaluate scalar quantities, check closed
+equalities or find the complete real solution set of an affine equation.
+It runs offline in the same C11 executable. The physical relation and units
+are part of the input. The program checks consequences of that relation.
+It cannot establish that the chosen model describes an experiment.
+
+```sh
+printf '%s\n' '\frac{72\mathrm{km}}{\mathrm{h}}' |
+    ./mathresearcher --physics --certificates velocity.cert
+./checker --expect '\frac{72\mathrm{km}}{\mathrm{h}}' '20\,\mathrm{m}\,\mathrm{s}^{-1}' velocity.cert
+./mathresearcher --physics --certificates quantities.cert quantities.tex
+./checker quantities.cert
+```
+
+Without a file, supply one formula on standard input. A file follows
+section 3 with one formula per item. Each item starts independently. A
+refutation or unresolved request gives a nonzero process status and
+processing continues through the remaining items. Only certified results
+are exported. The exact source for `--expect` is the formula from the item
+reader, including any leading `\displaystyle`. On standard input it is the
+line without its newline.
+
+## Formal notation
+
+```latex
+\begin{enumerate}
+\item $\displaystyle \frac{72\mathrm{km}}{\mathrm{h}}$
+\item $\displaystyle \{t\in\mathbb{R}\mid \frac{72\mathrm{km}}{\mathrm{h}}\cdot t\mathrm{s}=300\mathrm{m}\}$
+\item $\displaystyle \frac{1}{2}\cdot 800\mathrm{g}\cdot(\frac{3\mathrm{m}}{\mathrm{s}})^2$
+\item $\displaystyle 3\mathrm{V}\cdot 2\mathrm{A}=6\mathrm{W}$
+\item $\displaystyle 4\mathrm{kg}\cdot 2\mathrm{m}\mathrm{s}^{-2}=6\mathrm{N}$
+\item $\displaystyle \mathrm{m}+\mathrm{s}$
+\end{enumerate}
+```
+
+The first two results are 20 metres per second and `t = 15`. Here `t`
+denotes a number of seconds. The third yields exactly 18/5 in base SI
+units of energy. The fourth equality is true and the fifth is false.
+The last expression has incompatible dimensions and is unsupported.
+
+- Use a closed quantity for a value, or two closed quantities joined
+  by `=` for a proposition. An equation inside
+  `\{x\in\mathbb{R}\mid ...\}` binds one lowercase letter. Its unit is
+  explicit in the equation, so changing `x\mathrm{m}` to
+  `x\mathrm{cm}` changes the coordinate of the answer.
+- Write units separately with `\mathrm{...}`. Symbols are case sensitive.
+  The coherent basis is `kg m s A K mol cd`. Scaled units are
+  `g km cm mm ms min h`. The available named derived units are
+  `Hz N J W Pa C V`. Values are returned as rational multiples of
+  powers of the base units. Dimensionless values have no unit suffix.
+- Use integer or finite decimal literals, parentheses, unary signs,
+  addition, subtraction, products, `\frac{...}{...}` and integer powers.
+  Use `\cdot` or `\times` between numeric factors. Juxtaposition is
+  allowed before units, the variable, a fraction or a parenthesis.
+  A signed or multidigit exponent needs braces. A power binds before
+  a unary minus. Zero to a nonpositive power is undefined here.
+- All terms of a sum or equality must have the same dimensions, including
+  zeros. A product can have at most one nonconstant factor. A divisor must
+  be constant and nonzero. Only the first power of a nonconstant affine
+  expression is supported. Equations can yield a singleton, all reals, or
+  the empty set. Algebraic cancellation cannot waive a denominator check.
+
+## Verification and boundaries
+
+Chapter P1 of `quaerens/main.c` uses Math's tokenizer, exact rational
+arithmetic and certificate infrastructure. It propagates the seven
+dimension exponents and the slope and offset of each scalar expression.
+Chapter 269 of `quaerens/checker.c` checks the version 1
+`physical-quantity` certificate against both the supplied formula and
+the written answer. It reconstructs the dimensions independently, checks
+affinity at each operation and evaluates each side at zero and one.
+These two exact values determine an affine function, so the checker can
+verify the complete solution even when the slope vanishes. For a closed
+equality the result bound by `--expect` is `true` or `false`.
+Dimension errors give `UNSUPPORTED`. A failed certificate gives
+`NOT PROVED`.
+
+Integer input literals use the machine integer reader, decimal literals
+allow at most 18 fractional digits, and exponents and dimension coordinates
+have magnitude at most `INT_MAX`. The expression reader allows 64 levels
+of descent. Exact arithmetic and output storage have finite budgets.
+This initial scalar fragment excludes offset conversions, uncertainty,
+vector and tensor quantities, nonlinear solution sets, and unit-bearing
+differential equations. Equal dimensions alone cannot distinguish energy
+from torque.
+
+In the ordinary Math interface, the first two examples above are
+unsupported. Removing the units after explicit conversion gives
+`\{t\in\mathbb{R}\mid \frac{72\cdot1000}{3600}\cdot t=300\}`,
+which Math solves and certifies. A separate limitation concerns real
+parameters in differential equation requests. For example, the following
+initial value problem is unsupported in Math even without units.
+
+```latex
+\forall a\in\mathbb{R}\ \{y \in C^{2}(\mathbb{R}) \mid \forall x \in \mathbb{R}\ (y''=a)\land y(0)=1\land y'(0)=0\}
+```
+
+Run `physics/test_physical_quantities` and
+`checker/test_physical_certificates` for the engine and independent
+verification groups.

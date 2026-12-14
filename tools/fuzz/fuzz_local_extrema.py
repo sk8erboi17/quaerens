@@ -21,12 +21,15 @@ oracolo che non usa il programma:
 
   - VICINO e PALLA: D si calcola con le frazioni esatte di Python nei punti
     P + rho (cos, sin) di raggi rho = 1/10, ..., 1/10^5, lungo 64 direzioni
-    e lungo le parabole x = a + s, y = b + c s^2; se a ogni raggio un punto
+    e lungo le parabole x = a + s, y = b + c s^2 nei due ordini delle
+    coordinate, con c razionale di entrambi i segni; se a ogni raggio un punto
     ha il segno chiesto, VICINO è vero per l'oracolo; se a tutti i raggi
     dal secondo in giù nessuno ce l'ha, è falso (e PALLA con il confronto
     opposto vero). Altrimenti l'oracolo non decide.
-  - LONTANO: lo stesso a raggi 10, ..., 10^5, con il valore di D che deve
-    superare 10^6 in valore assoluto.
+  - LONTANO: si esamina la parte di grado massimo lungo direzioni
+    intere, con scale anche diverse fra gli assi. Un coefficiente
+    dominante del segno voluto basta. Il segno contrario si conclude
+    solo da una maggiorazione globale, mai da una soglia numerica.
   - le funzioni crescenti: il confronto dei due membri u e v, esatto, nei
     punti di una griglia di 2000 punti razionali: un punto dove fallisce lo
     rende falso; se non fallisce mai, l'oracolo lo dice vero solo se u - v
@@ -37,6 +40,7 @@ uno che dice vero; o il verificatore accetta un certificato il cui esito è
 contrario all'oracolo. SUSPECT: il programma decide dove l'oracolo non sa.
 I file scritti (.tex, .cert) stanno nella cartella di lavoro.
 """
+import itertools
 import math
 import random
 import subprocess
@@ -131,9 +135,14 @@ def near_truth(h, n, sign, strict, rng):
             angle = 2 * math.pi * d / 64
             if n == 2:
                 pts = [(rho * Fraction(math.cos(angle)).limit_denominator(1000), rho * Fraction(math.sin(angle)).limit_denominator(1000))]
-                for c in (-3, -2, -1, 1, 2, 3):
-                    pts.append((rho, c * rho * rho * 10 ** k / 2))
-                    pts.append((-rho, c * rho * rho * 10 ** k / 2))
+                # Una sola volta per raggio. Moltiplicare il termine
+                # quadratico per 10**k lo renderebbe lineare in rho.
+                if d == 0:
+                    for j in range(-2, 3):
+                        c = Fraction(2) ** j
+                        for x in (-rho, rho):
+                            for y in (-c * rho**2, c * rho**2):
+                                pts.extend(((x, y), (y, x)))
             else:
                 v = [Fraction(rng.uniform(-1, 1)).limit_denominator(100) for _ in range(n)]
                 pts = [tuple(rho * t for t in v)]
@@ -149,25 +158,28 @@ def near_truth(h, n, sign, strict, rng):
 
 
 def far_truth(terms, n, sign):
-    """L'oracolo di LONTANO: D supera 10^6 (o scende sotto -10^6) a ogni raggio."""
-    found = []
-    for k in range(1, 6):
-        R = 10 ** k
-        hit = False
-        for d in range(64):
-            angle = 2 * math.pi * d / 64
-            p = [Fraction(math.cos(angle)).limit_denominator(1000) * R, Fraction(math.sin(angle)).limit_denominator(1000) * R] + [Fraction(0)] * (n - 2)
-            if n == 3 and d % 2:
-                p[2] = Fraction(R)
-            v = evaluate(terms, p)
-            if (v > 10 ** 6 if sign > 0 else v < -10 ** 6) or (k < 3 and (v > 0 if sign > 0 else v < 0)):
-                hit = True
-                break
-        found.append(hit)
-    if all(found):
-        return True
-    if not any(found[2:]):
+    """L'oracolo di LONTANO per sign*D nelle coordinate traslate."""
+    data = {e: sign*c for e, c in terms.items() if c and any(e)}
+    if all(c < 0 and not any(k % 2 for k in e) for e, c in data.items()):
         return False
+    # Se il massimo grado è formato solo da termini non positivi
+    # e contiene una potenza pura per asse, quello dell'asse massimo
+    # domina tutti i gradi inferiori fuori da un cubo.
+    degree = max(map(sum, data))
+    top = [e for e in data if sum(e) == degree]
+    if (all(data[e] < 0 and not any(k % 2 for k in e) for e in top)
+            and all(any(e[i] == degree for e in top) for i in range(n))):
+        return False
+    for powers in itertools.product((1, 0, 2), repeat=n):
+        for direction in itertools.product((-1, 0, 1), repeat=n):
+            coefficients = {}
+            for e, c in data.items():
+                d = sum(k*p for k, p in zip(e, powers))
+                v = c*math.prod(x**k for x, k in zip(direction, e))
+                coefficients[d] = coefficients.get(d, 0) + v
+            k = max((i for i in coefficients if coefficients[i]), default=0)
+            if k and coefficients[k] > 0:
+                return True
     return None
 
 
@@ -248,7 +260,7 @@ def main():
         elif form == 'far':
             sign = rng.choice([1, -1])
             st = rf'\forall M \in \mathbb{{R}}\ \exists {quant} \in \mathbb{{R}}\ ({text} {">" if sign > 0 else "<"} M)'
-            truth = far_truth(d, n, sign)
+            truth = far_truth(h, n, sign)
         else:
             u = random_poly(rng, 2); v = random_poly(rng, 2)
             fn = rng.choice(['e', 'ln'])

@@ -2,15 +2,19 @@
 binomiali con le lettere, la ripartizione normale, gli integrali della Gamma
 e della Beta.
 
-Uso: python3 -I fuzz_special_functions.py <eseguibile> <seme> <quanti> <cartella>
+Uso: python3 -I fuzz_special_functions.py <eseguibile> <seme> <quanti> <cartella> [checker]
 
-Genera affermazioni di cinque famiglie, metà vere e metà con un errore
+Genera affermazioni di otto famiglie, metà vere e metà con un errore
 (un fattore spostato, una costante raddoppiata, un esponente sbagliato):
 
   - gamma: \\Gamma(x+a) = (x+b)(x+b+1)...(x+a-1)\\Gamma(x+b), anche al rovescio;
+  - gamma-rewrite: riflessione e duplicazione in un argomento affine,
+    con valori campionati via math.gamma e math.sin;
   - binomial: \\binom{x}{r+u} = (prodotto dei rapporti) \\binom{x}{r}, e la
     regola di Pascal con uno spostamento;
   - ncdf: \\Phi(c x + d) + \\Phi(-c x - d) = 1 e varianti sbagliate;
+  - probit: quantili complementari e trasformazioni di posizione e scala
+    valutati con statistics.NormalDist;
   - gamma-integral: \\int_0^\\infty x^{a+j-1} e^{-x/(k s)} dx / (\\Gamma(a) s^a);
   - beta-integral: \\int_0^1 x^{a+i-1} (1-x)^{b+j-1} dx;
   - series: \\sum_{x=x_0}^\\infty P(x) q^x e \\sum P(x) m^x / x!, con la somma vera
@@ -24,12 +28,15 @@ composta in virgola mobile, confrontata con math.gamma; per le serie le somme
 parziali fino a un indice dove la coda è trascurabile. Un'affermazione
 dimostrata che l'oracolo dice falsa, o dichiarata falsa che l'oracolo dice
 vera, è un BUG; SUSPECT segnala uno scarto numerico vicino alla tolleranza.
+Con il checker autonomo controlla anche i certificati di riflessione e
+duplicazione e cambia separatamente il membro sinistro e il riferimento.
 """
 from fractions import Fraction
 from pathlib import Path
 import math
 import random
 import re
+import statistics
 import subprocess
 import sys
 
@@ -72,6 +79,59 @@ def gamma_claim(rng):
             written *= x + j
         return ratio == written
     return text, holds
+
+
+def gamma_rewrite_claim(rng):
+    """Confronta le due espressioni valutando separatamente ciascuna Gamma.
+    La traslazione negativa nella riflessione richiede anche la ricorrenza.
+    I punti razionali di denominatore primo evitano tutti i poli."""
+    a = rng.randint(1, 5)
+    b = rng.randint(-2, 2)
+    bad = rng.randrange(2)
+    z = f"({a}x{b:+d})"
+    if rng.randrange(2):
+        j = rng.randrange(3)
+        factor = "".join(f"(1-{z}-{i})" for i in range(1, j + 1))
+        left = f"\\Gamma({z})\\Gamma(1-{z}-{j}){factor}\\sin(\\pi {z})"
+        right = f"{1+bad}\\pi"
+
+        def gap(x):
+            u = a * x + b
+            v = math.gamma(u) * math.gamma(1-u-j) * math.sin(math.pi*u)
+            for i in range(1, j + 1):
+                v *= 1-u-i
+            return abs(v-(1+bad)*math.pi)
+    else:
+        left = f"\\Gamma({z})\\Gamma({z}+1/2)"
+        right = f"2^{{{1+bad}-2{z}}}\\sqrt{{\\pi}}\\Gamma(2{z})"
+
+        def gap(x):
+            u = a * x + b
+            v = math.gamma(u) * math.gamma(u+0.5)
+            w = 2 ** (1+bad-2*u) * math.sqrt(math.pi) * math.gamma(2*u)
+            return abs(v-w) / abs(w)
+    if rng.randrange(2):
+        left, right = right, left
+    return f"{left}={right}", gap
+
+
+def probit_claim(rng):
+    """Una prova indipendente con la normale traslata e riscalata.
+    Tutti i punti di prova sono strettamente interni al dominio."""
+    m, s = rng.randint(-7, 7), rng.randint(1, 8)
+    target = statistics.NormalDist(m, s)
+    standard = statistics.NormalDist()
+    offset = rng.choice([0, 0, 1, -1])
+    complement = rng.randrange(2)
+    argument = "1-p" if complement else "p"
+    text = (f"\\Phi(\\frac{{({m}+{s}\\operatorname{{Probit}}({argument}))-({m})}}{{{s}}})"
+            f"={argument}{offset:+d}")
+
+    def gap(p):
+        u = 1-p if complement else p
+        x = m + s * standard.inv_cdf(u)
+        return abs(target.cdf(x) - (u + offset))
+    return text, gap
 
 
 def binomial_claim(rng):
@@ -232,13 +292,38 @@ def series_claim(rng):
     return statement, gap, (0.2, 0.5, 0.7)
 
 
+def gamma_certificates(checker, work, source):
+    """Ricontrolla ogni originale e due modifiche indipendenti. La prima
+    aggiunge uno al membro sinistro; la seconda cita un indice inesistente."""
+    proofs = re.findall(r"certificate real-identity\nstatement \(= [^\n]+\)\ngamma [^\n]+\nend\n", source)
+    for i, proof in enumerate(proofs):
+        begin = proof.index("statement (= ") + len("statement (= ")
+        depth = 0
+        for end in range(begin, len(proof)):
+            depth += int(proof[end] == "(") - int(proof[end] == ")")
+            if not depth and proof[end] == " ":
+                break
+        changed = proof[:begin] + "(+ 1 " + proof[begin:end] + ")" + proof[end:]
+        broken = re.sub(r"\b(?:split|reflect(?:-angle)? \d+)\b", "reflect -1", proof, count=1)
+        for label, cert in (("original", proof), ("statement", changed), ("move", broken)):
+            path = work / f"gamma-{i}-{label}.ck"
+            path.write_text(cert)
+            result = subprocess.run([checker, str(path)], capture_output=True, text=True)
+            accepted = "Summary: 1 certificates accepted, 0 not." in result.stdout
+            if result.returncode < 0 or accepted != (label == "original") or "Summary:" not in result.stdout:
+                raise SystemExit(f"BUG: unexpected checker result for {path}: {result.stdout} {result.stderr}")
+    print(f"{len(proofs)} Gamma rewrites accepted, {2 * len(proofs)} changes not accepted")
+
+
 def main():
     """Genera le affermazioni, le fa decidere e ricontrolla i verdetti."""
-    engine, seed, count, folder = sys.argv[1:]
+    engine, seed, count, folder = sys.argv[1:5]
+    checker = sys.argv[5] if len(sys.argv) > 5 else None
     work = Path(folder)
     work.mkdir(parents=True, exist_ok=True)
     rng = random.Random(int(seed))
-    families = [gamma_claim, binomial_claim, ncdf_claim, gamma_integral_claim, beta_integral_claim, series_claim]
+    families = [gamma_claim, gamma_rewrite_claim, binomial_claim, ncdf_claim, probit_claim,
+                gamma_integral_claim, beta_integral_claim, series_claim]
     items, records = [], []
     for _ in range(int(count)):
         family = rng.choice(families)
@@ -248,7 +333,9 @@ def main():
         records.append((family.__name__, text, check))
     path = work / "special.tex"
     path.write_text("\\begin{enumerate}\n" + "\n".join(items) + "\n\\end{enumerate}\n")
-    proc = subprocess.run([engine, str(path)], capture_output=True, text=True)
+    certificates = work / "special.ck"
+    options = ["--certificates", str(certificates)] if checker else []
+    proc = subprocess.run([engine, *options, str(path)], capture_output=True, text=True)
     (work / "results.log").write_text(proc.stdout + proc.stderr)
     lines = re.findall(r"^\s*(\d+)\. (SOLVED|UNSUPPORTED|NOT PROVED|PROVED|FALSE)(.*)$", proc.stdout, re.M)
     if len(lines) != len(records):
@@ -260,8 +347,9 @@ def main():
             truth = all(check(Fraction(p, q)) for p, q in [(1, 3), (5, 7), (11, 4), (-7, 3), (13, 5), (2, 9), (29, 6), (-3, 8)])
         elif name == "binomial_claim":
             truth = all(check(x, r) for x in range(2, 12) for r in range(0, x - 2))
-        elif name == "ncdf_claim":
-            gaps = [check(x) for x in (-2.5, -0.7, 0.0, 0.3, 1.9)]
+        elif name in ("ncdf_claim", "gamma_rewrite_claim", "probit_claim"):
+            points = (-2.5, -0.7, 0.0, 0.3, 1.9) if name == "ncdf_claim" else (1/13, 4/13, 7/13, 9/13, 12/13)
+            gaps = [check(x) for x in points]
             truth = max(gaps) < 1e-12
             if not truth and max(gaps) < 1e-9:
                 suspect += 1
@@ -296,6 +384,8 @@ def main():
             refused += 1
     print(f"{count} statements ({true_count} true), {proved} proved, {refuted} declared false, {refused} undecided, "
           f"{suspect} SUSPECT. Seed {seed}")
+    if checker:
+        gamma_certificates(checker, work, certificates.read_text())
 
 
 if __name__ == "__main__":
