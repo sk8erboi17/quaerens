@@ -909,6 +909,8 @@ typedef struct {
     void            *image_user;
     q4_web          *web;        /* borrowed; NULL: no web tools */
     char   quaerens[PATH_MAX];   /* the mathresearcher of the quaerens tool; "": the tool is not offered */
+    bool   quaerens_only;        /* Anche le chiamate fuori dallo schema passano per questo vincolo. */
+    bool   derive;               /* Presenza del protocollo di derivazione e del checker separato. */
     q4_claims claims;            /* what quaerens decided in this conversation */
     bool   decide_explains;      /* a call in mode decide runs as explain: the agent sets it while the task has
                                     not read a worked solution */
@@ -948,12 +950,9 @@ typedef struct {
     char tail[400];     /* its last line with text in it; "" when `what` shows it already */
 } q4_call_progress;
 void q4_tool_call_progress(const char *text, size_t len, q4_call_progress *p);
-/* The function schemas for the system prompt, one JSON object per line;
- * owned by the caller. The files, the shell and todo always; web, vision
- * and quaerens add those tools; ask adds ask; design adds the design tools
- * (see_page only with vision too); critique comes with design or with
- * vision (any visual output is judged with it). t, when not NULL, adds
- * skill when it has skills. */
+/* Schemi delle funzioni, un oggetto JSON per riga, di proprietà del chiamante.
+ * L'agente di sviluppo offre sempre file, shell e lista di attività, poi
+ * aggiunge gli strumenti disponibili. Il dialogo dedicato espone solo Quaerens. */
 char *q4_tools_schema(bool web, bool vision, bool quaerens, bool ask, bool design, const q4_tools *t);
 
 /* The design tools (qwen4_agent.c, "Design").
@@ -990,6 +989,7 @@ bool     q4_ask_option(const char *line, char *label, size_t label_size, char *n
  * with out "", when it is not an executable file: the tool is then not
  * offered. checker and INSTRUCTION.md are looked for beside it. */
 bool q4_quaerens_find(char out[PATH_MAX]);
+bool q4_can_derive(const char *binary);
 /* A page served on this machine, which the design tools take besides the
  * HTML files of the working directory: an http or https address whose host
  * is localhost, 127.0.0.1 or [::1], with any port and path. Copied into out
@@ -1020,6 +1020,7 @@ bool q4_task_formal(const char *text);
 #define Q4_QUAERENS_AGAIN 4
 void q4_quaerens_begin(q4_tools *t);
 bool q4_quaerens_count(q4_tools *t, q4_buf *note);
+bool q4_quaerens_observe(q4_tools *t, const char *mode, q4_tool_result *result);
 /* Whether a result of quaerens established something: a line "[Qn]
  * PROVED", "[Qn] SOLVED" or "[Qn] FALSE". The agent then stops running
  * decide as explain for the task (q4_tools.decide_explains). */
@@ -1176,6 +1177,7 @@ typedef struct {
     int         max_steps;       /* replies per task; 0: no limit */
     bool        yes;             /* approve shell commands and the browser without asking */
     bool        no_web;
+    bool        quaerens_only;
     bool        chrome_attach;   /* browse in the user's own Chrome (see qwen4_cdp.c) */
     bool        resume;          /* start from the last saved session of the working directory */
     const char *trace;           /* file that receives the conversation as the model sees it */
@@ -1193,6 +1195,7 @@ int q4_agent_run(q4_model *m, q4_session *s, const q4_agent_params *p);
  * t->quaerens is set), the environment, and the working directory's
  * AGENTS.md when there is one (owned by the caller). */
 char *q4_agent_system_prompt(const q4_tools *t, bool web, bool *has_agents_md);
+void q4_quaerens_prefix(const q4_vocab *v, q4_effort effort, q4_tokens *p);
 
 /* ============================================================================
  * The browser (qwen4_cdp.c)

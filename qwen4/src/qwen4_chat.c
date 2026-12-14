@@ -1277,6 +1277,20 @@ char *q4_clipboard_picture(void) { return NULL; }
  * tools/compare.sh reads, the benchmark and perplexity. Left out with
  * Q4_NO_MAIN (see the top of the file). */
 
+/* Il prefisso della chat matematica espone solo lo schema del risolutore
+ * e non carica le istruzioni della cartella di lavoro. */
+void q4_quaerens_prefix(const q4_vocab *v, q4_effort effort, q4_tokens *p) {
+    q4_tools t = { .quaerens_only = true };
+    char *schema = q4_tools_schema(false, false, true, false, false, &t);
+    char *sys = q4_agent_system_prompt(&t, false, NULL);
+    q4_chat_tools_header(v, effort, schema, p);
+    q4_chat_begin(v, "system", p);
+    q4_chat_text(v, sys, p);
+    q4_chat_end(v, p);
+    free(schema);
+    free(sys);
+}
+
 #ifndef Q4_NO_MAIN
 
 #define MAX_IMAGES 16
@@ -1298,7 +1312,7 @@ typedef struct {
     uint32_t n_ctx, n_batch;
     bool  chat, cpu, verbose, dump_tokens, bench, force_qsa, force_dense, no_display_prompt, no_ahead, mtp, copy;
     bool  temp_set, top_p_set, presence_set, n_predict_set, ctx_set;
-    bool  agent, yes, no_web, chrome_attach, resume;
+    bool  agent, quaerens_only, yes, no_web, chrome_attach, resume;
     int   max_steps;
     q4_effort effort;
     q4_sampler_params sp;
@@ -1316,6 +1330,7 @@ static void usage(const char *argv0) {
         "  --system TEXT      system message for --chat\n"
         "  --agent            coding agent: the model works in a directory with tools (files,\n"
         "                     shell, web); interactive, or one task with -p / -f\n"
+        "  --quaerens         offline conversation with Quaerens as the only tool\n"
         "  --cwd DIR          the agent's working directory (default: the current one); its\n"
         "                     AGENTS.md, if any, is part of the agent's instructions\n"
         "  --yes              the agent runs shell commands and starts its browser without asking\n"
@@ -1426,6 +1441,7 @@ static opts parse(int argc, char **argv) {
         else if (ARG("--seed"))         o.sp.seed = strtoull(need(i++, argc, argv), NULL, 0);
         else if (ARG("--ctx"))          { o.n_ctx = (uint32_t) atoi(need(i++, argc, argv)); o.ctx_set = true; }
         else if (ARG("--agent"))        o.agent = true;
+        else if (ARG("--quaerens"))    o.quaerens_only = o.agent = true;
         else if (ARG("--cwd"))          o.cwd = need(i++, argc, argv);
         else if (ARG("--yes"))          o.yes = true;
         else if (ARG("--no-web"))       o.no_web = true;
@@ -1460,6 +1476,8 @@ static opts parse(int argc, char **argv) {
     if (o.mtp && o.copy) q4_die("--copy is not used with --mtp: a pass carries the drafts of one of them");
     }
     if (!o.model) usage(argv[0]);
+    if (o.quaerens_only && (o.yes || o.chrome_attach || o.chat))
+        q4_die("--quaerens cannot be combined with --yes, --chrome-attach or --chat");
     /* Qwen4 recommendations: thinking 1.0/0.95/20, non-thinking 0.7/0.8/20 + presence 1.5 */
     if (o.chat || o.agent) {
         const bool think = o.effort != Q4_EFFORT_OFF;
@@ -2269,8 +2287,9 @@ int main(int argc, char **argv) {
         image_loader loader = { m, &o };
         /* has_vision says whether a projector is there; it is loaded at the
          * first image (agent_load_image) */
-        char *proj = o.mmproj ? strdup(o.mmproj) : q4_vision_find(o.model, q4_model_name(m), m->hp.n_embd);
+        char *proj = o.quaerens_only ? NULL : o.mmproj ? strdup(o.mmproj) : q4_vision_find(o.model, q4_model_name(m), m->hp.n_embd);
         const q4_agent_params ap = {
+            .quaerens_only = o.quaerens_only,
             .cwd = o.cwd, .prompt = prompt_text, .effort = o.effort, .sp = o.sp,
             .n_predict = o.n_predict_set ? o.n_predict : INT_MAX, .max_steps = o.max_steps, .yes = o.yes,
             .no_web = o.no_web, .chrome_attach = o.chrome_attach, .resume = o.resume, .trace = o.trace, .verbose = o.verbose,

@@ -674,6 +674,12 @@ static void test_input(void) {
  * itemize, a plot and its caption. */
 static const char fake_mathresearcher[] =
     "#!/bin/sh\n"
+    "if [ \"$1\" = --help ]; then echo '--cs --derive'; exit 0; fi\n"
+    "if [ \"$2\" = --derive ]; then\n"
+    "  IFS= read -r spec || exit 1\n"
+    "  [ \"$spec\" = 'formal request' ] || exit 1\n"
+    "  printf '%s\\n' \"$Q4_TEST_RECORD\"; exit 0\n"
+    "fi\n"
     "for a in \"$@\"; do last=$a; done\n"
     "{ printf 'cwd %s\\n' \"$(pwd -P)\"; for a in \"$@\"; do printf 'arg %s\\n' \"$a\"; done; cat \"$last\"; } >> \"$FAKE_LOG\"\n"
     "doc= cert= at=\n"
@@ -719,6 +725,11 @@ static const char fake_mathresearcher[] =
 
 static const char fake_checker[] =
     "#!/bin/sh\n"
+    "if [ \"$1\" = --expect ]; then\n"
+    "  [ \"$2\" = 'formal request' ] && [ \"$3\" = '(result x (1 2 3 4 5) (0 1 1 0 1))' ] || exit 1\n"
+    "  if grep -q BAD \"$4\"; then echo REJECTED; exit 1; fi\n"
+    "  echo ACCEPTED; exit 0\n"
+    "fi\n"
     "if grep -q BAD \"$1\"; then printf '   1. REJECTED: the step does not hold\\nSummary: 0 certificates accepted, 1 not.\\n'; exit 1; fi\n"
     "printf '   1. ACCEPTED\\nSummary: 1 certificates accepted, 0 not.\\n'\n";
 
@@ -785,6 +796,8 @@ static bool logged(const char *s) {
 
 static void test_quaerens(void) {
     char fake[PATH_MAX], p[PATH_MAX], found[PATH_MAX];
+    const char *binary = getenv("Q4_QUAERENS");
+    char *saved_binary = binary ? strdup(binary) : NULL;
     const char *old_tmp = getenv("TMPDIR");
     char *saved_tmp = old_tmp ? strdup(old_tmp) : NULL;
     snprintf(qtmp, sizeof qtmp, "%s/qtmp", dir);                 /* the calls' directories go here, to be seen gone */
@@ -825,7 +838,86 @@ static void test_quaerens(void) {
     snprintf(p, sizeof p, "%s/mathresearcher", fake);
     setenv("Q4_QUAERENS", p, 1);
     CHECK(q4_quaerens_find(tools.quaerens) && strstr(tools.quaerens, "/fakeq/mathresearcher"), "Q4_QUAERENS: '%s'", tools.quaerens);
-    unsetenv("Q4_QUAERENS");
+    if (saved_binary) setenv("Q4_QUAERENS", saved_binary, 1); else unsetenv("Q4_QUAERENS");
+    free(saved_binary);
+
+    /* Lo schema e l'esecuzione devono ammettere lo stesso unico strumento,
+     * anche se tutte le altre funzionalità sono disponibili nel processo. */
+    tools.derive = q4_can_derive(tools.quaerens);
+    CHECK(tools.derive, "derive capability not detected");
+    tools.quaerens_only = true;
+    schema = q4_tools_schema(true, true, true, true, true, &tools);
+    const char *after = q4_json_skip(schema);
+    CHECK(after && !strcmp(after, "\n") && strstr(schema, "\"name\": \"quaerens\""), "unexpected solver tools");
+    CHECK(!strstr(schema, "\"name\": \"derive\""), "changed mathematical profile");
+    CHECK(strstr(schema, "{Simplify}(E)") && strstr(schema, "{Factor}(E)") &&
+          strstr(schema, "{GCD}(E,F)") && strstr(schema, "{LCM}(E,F)") && strstr(schema, "OnDomain"),
+          "missing algebra operation notation");
+    free(schema);
+    has = true;
+    sys = q4_agent_system_prompt(&tools, true, &has);
+    CHECK(!has && !strstr(sys, "Working directory") && strstr(sys, "solution set"), "solver received project instructions");
+    free(sys);
+    r = run("bash", "command", "true", NULL);
+    CHECK(r.failed && strstr(r.text, "Only the quaerens tool"), "shell access in solver mode");
+    q4_tool_result_free(&r);
+    r = run("read", "path", "AGENTS.md", NULL);
+    CHECK(r.failed && strstr(r.text, "Only the quaerens tool"), "file access in solver mode");
+    q4_tool_result_free(&r);
+    r = quaerens("mode", "notation", NULL);
+    CHECK(!r.failed && strstr(r.text, "2. Second"),
+          "the notation guide was unavailable in solver mode: %s", r.text);
+    q4_tool_result_free(&r);
+    tools.quaerens_only = false;
+    /* Il trasporto deve respingere un attestato riferito ad altri costi
+     * o a un'altra richiesta prima che il modello possa riutilizzarlo. */
+    schema = q4_tools_schema(false, false, true, false, false, &tools);
+    CHECK(strstr(schema, "\"name\": \"derive\"") && strstr(schema, "\"specification\""), "missing derivation schema");
+    free(schema);
+    sys = q4_agent_system_prompt(&tools, false, &has);
+    CHECK(strstr(sys, "the first tool is derive") && strstr(sys, "Hoare triples") &&
+          !strstr(sys, "call quaerens BEFORE"), "ambiguous derivation instructions");
+    free(sys);
+    const char *record =
+        "{\"schema\":\"quaerens.derive.v1\",\"status\":\"PROVED\",\"source\":\"formal request\","
+        "\"source_cost\":{\"work\":1,\"reads\":2,\"slots\":3,\"span\":4,\"cells\":5},"
+        "\"alternatives\":[{\"certificate_id\":1,\"expression\":\"x\",\"answer\":\"(result x (1 2 3 4 5) (0 1 1 0 1))\","
+        "\"cost\":{\"work\":0,\"reads\":1,\"slots\":1,\"span\":0,\"cells\":1},"
+        "\"certificate\":\"certificate cs-derive\\nOK\\n\"}],\"frontier\":[1]}";
+    setenv("Q4_TEST_RECORD", record, 1);
+    r = run("derive", "specification", "formal request", "budget", "100", NULL);
+    CHECK(!r.failed && !strcmp(r.text, record), "derivation record: %s", r.text);
+    CHECK(strstr(r.note, "work 1 -> 0, reads 2 -> 1"), "checked cost display: %s", r.note);
+    q4_tool_result_free(&r);
+    const char *mutations[] = { "formal request", "\"work\":0", "OK\\n", "\"certificate_id\":1", "\"frontier\":[1" };
+    for (size_t j = 0; j < sizeof mutations/sizeof *mutations; j++) {
+        char *bad = strdup(record);
+        char *loc = strstr(bad, mutations[j]);
+        if (j == 2) {
+            q4_buf replace = { 0 };
+            q4_buf_put(&replace, bad, (size_t)(loc-bad));
+            q4_buf_puts(&replace, "BAD");
+            q4_buf_puts(&replace, loc+2);
+            free(bad);
+            bad = q4_buf_take(&replace);
+        } else loc[strlen(mutations[j])-1] = '7';
+        setenv("Q4_TEST_RECORD", bad, 1);
+        free(bad);
+        r = run("derive", "specification", "formal request", NULL);
+        CHECK(r.failed && !strstr(r.text, "PROVED"), "accepted derivation mutation %zu", j);
+        CHECK(!strstr(r.note, "Alternative 1"), "displayed unchecked costs for mutation %zu", j);
+        q4_tool_result_free(&r);
+    }
+    setenv("Q4_TEST_RECORD", "{\"schema\":\"quaerens.derive.v1\",\"status\":\"INCONCLUSIVE\"}", 1);
+    r = run("derive", "specification", "formal request", NULL);
+    CHECK(!r.failed && strstr(r.text, "INCONCLUSIVE"), "inconclusive search");
+    q4_tool_result_free(&r);
+    setenv("Q4_TEST_RECORD", "{}", 1);
+    r = run("derive", "specification", "formal request", NULL);
+    CHECK(r.failed, "accepted a record without a protocol");
+    q4_tool_result_free(&r);
+    unsetenv("Q4_TEST_RECORD");
+    tools.derive = false;
     schema = q4_tools_schema(false, false, true, false, false, NULL);
     int lines = 0;
     for (const char *s = schema; *s; s++) lines += *s == '\n';
@@ -921,6 +1013,7 @@ static void test_quaerens(void) {
     r = quaerens("statement", "GIBBERISH x := 1", NULL);
     CHECK(!r.failed, "unsupported is a result");
     HAS(r, "UNSUPPORTED is no answer");
+    HAS(r, "only to the submitted statement");
     HAS(r, "mode notation gives the guide");
     HAS(r, "A Hoare triple goes with mode program.");
     q4_tool_result_free(&r);
@@ -958,6 +1051,24 @@ static void test_quaerens(void) {
     r = quaerens("mode", "decide", "statement", "x > 0", NULL);
     CHECK(logged("arg --proofs\narg doc.tex\n"), "mode decide while a worked solution is due");
     q4_tool_result_free(&r);
+    /* A parità di turno, il secondo controllo eredita la politica
+     * aggiornata dal primo. Una domanda nuova richiede di nuovo i passaggi. */
+    q4_quaerens_begin(&tools);
+    r = quaerens("mode", "decide", "statement", "x > 0", NULL);
+    CHECK(q4_quaerens_observe(&tools, "decide", &r) && !tools.decide_explains &&
+          tools.quaerens_calls == 1 && strstr(r.text, "PROOF OF 1"), "first decision supplies the steps");
+    q4_tool_result_free(&r);
+    r = quaerens("mode", "decide", "statement", "x > 1", NULL);
+    CHECK(logged("arg --plain-proofs\narg doc.tex\n") && !logged("arg --proofs") &&
+          q4_quaerens_observe(&tools, "decide", &r) && tools.quaerens_calls == 2,
+          "second decision requests plain proofs");
+    q4_tool_result_free(&r);
+    r = quaerens("mode", "explain", "statement", "x > 1", NULL);
+    CHECK(logged("arg --proofs") && strstr(r.text, "PROOF OF 1"), "explicit explanation remains available");
+    q4_tool_result_free(&r);
+    q4_quaerens_begin(&tools);
+    CHECK(tools.decide_explains && !tools.quaerens_calls && tools.quaerens_since == tools.claims.last,
+          "a new message resets the proof request but preserves claim numbers");
     tools.decide_explains = false;
     q4_claims_clear(&tools.claims);
     r = quaerens("mode", "at", "values", "x = 1/2", "statement", "x > 0", NULL);
@@ -1079,6 +1190,18 @@ static void test_quaerens(void) {
         fprintf(stderr, "agent: Quaerens not found beside the test (make quaerens): its end-to-end checks are skipped\n");
     } else {
         q4_claims_clear(&tools.claims);
+        if ((tools.derive = q4_can_derive(tools.quaerens))) {
+            r = run("derive", "specification",
+                    "(derive (dims) (inputs (x) (y) (z)) (objective work) (add (mul x y) (mul x z)))", NULL);
+            CHECK(!r.failed && strstr(r.text, "PROVED") && strstr(r.text, "certificate_id"),
+                  "real derivation was not independently checked: %s", r.text);
+            q4_tool_result_free(&r);
+            r = run("derive", "specification",
+                    "(derive (dims (n 8) (m 9)) (inputs (a n)) (objective work) (sum i m (at a i)))", NULL);
+            CHECK(!r.failed && strstr(r.text, "UNSUPPORTED"), "incompatible dimensions: %s", r.text);
+            q4_tool_result_free(&r);
+            tools.derive = false;
+        }
         r = quaerens("statement", "\\forall n \\in \\mathbb{N}\\ (n \\ge 5 \\implies 2^{n} > n^{2})", NULL);
         STARTS(r, "[Q1] PROVED by induction on n >= 5; certificate checked");
         q4_buf badge = { 0 };
@@ -1108,6 +1231,21 @@ static void test_quaerens(void) {
         r = quaerens("mode", "at", "values", "x = 0", "statement", "\\forall x \\in \\mathbb{R}\\ \\left(\\frac{1}{x} \\ne 0\\right)", NULL);
         CHECK(!r.failed && strcmp(r.text, "[Q6] FALSE AT x = 0") == 0, "at a point: %s", r.text);
         q4_tool_result_free(&r);
+        tools.quaerens_only = true;
+        r = quaerens("mode", "explain", "statement", "\\{x \\in \\mathbb{R} \\mid \\log_{x} 2 = x\\}", NULL);
+        STARTS(r, "[Q7] SOLVED");
+        CHECK(!r.failed && q4_cite_badge(&tools.claims, 7, &badge) == Q4_CITE_CERTIFIED,
+              "the original equation was not certified: %s", r.text);
+        q4_buf_free(&badge);
+        q4_tool_result_free(&r);
+        r = quaerens("mode", "explain", "statement", "\\operatorname{Simplify}(\\ln(uv)-\\ln u-\\ln v)", NULL);
+        STARTS(r, "[Q8] SOLVED");
+        CHECK(!r.failed && strstr(r.text, "OnDomain") && strstr(r.text, "u>0\\land v>0") &&
+              q4_cite_badge(&tools.claims, 8, &badge) == Q4_CITE_CERTIFIED,
+              "missing certified domain in symbolic simplification: %s", r.text);
+        q4_buf_free(&badge);
+        q4_tool_result_free(&r);
+        tools.quaerens_only = false;
         beside_quaerens("INSTRUCTION.md", p);
         if (access(p, R_OK) == 0) {
             r = quaerens("mode", "notation", NULL);
@@ -1238,6 +1376,22 @@ static void test_quaerens_count(void) {
  * start; NOT PROVED, UNSUPPORTED, a verdict inside a sentence and no result
  * are nothing. */
 static void test_result_establishes(void) {
+    /* Un rifiuto o un esito relativo a un programma non consuma la
+     * prima spiegazione matematica di questa richiesta. */
+    q4_tools session = { 0 };
+    q4_quaerens_begin(&session);
+    q4_tool_result answer = { .text = "[Q1] UNSUPPORTED: syntax" };
+    CHECK(q4_quaerens_observe(&session, "decide", &answer) && session.decide_explains, "unsupported keeps steps due");
+    answer.text = "[Q2] NOT PROVED: undecided";
+    CHECK(q4_quaerens_observe(&session, "explain", &answer) && session.decide_explains, "unknown keeps steps due");
+    answer.text = "[Q3] PROVED by a program certificate";
+    CHECK(!q4_quaerens_observe(&session, "notation", &answer) && session.quaerens_calls == 2, "ignore notation");
+    CHECK(q4_quaerens_observe(&session, "program", &answer) && session.decide_explains, "program keeps steps due");
+    answer.text = "[Q4] FALSE: checked";
+    CHECK(q4_quaerens_observe(&session, NULL, &answer) && !session.decide_explains, "default decision refutes");
+    q4_quaerens_begin(&session);
+    answer.text = "[Q5] SOLVED by computation";
+    CHECK(q4_quaerens_observe(&session, "EXPLAIN", &answer) && !session.decide_explains, "explicit explanation solves");
     CHECK(q4_result_establishes("[Q1] PROVED by computation; certificate checked\n"), "PROVED");
     CHECK(q4_result_establishes("2 statements, [Q1] to [Q2]: 1 proved\n[Q1] NOT PROVED: x\n[Q2] SOLVED by the sign table: x = 1\n"),
           "SOLVED, second line");

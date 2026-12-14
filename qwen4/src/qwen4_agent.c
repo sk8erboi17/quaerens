@@ -17,6 +17,7 @@
  *   quaerens                                 Quaerens, the prover and solver of the parent project: proofs,
  *                                            solutions, counterexamples, Hoare triples, its notation's guide;
  *                                            mandatory for formal work, and only for it
+ *   derive                                   derivazione di algoritmi e controllo dei certificati di Quaerens CS
  *   ask                                      a question to the user, answered from an arrow-key menu
  *   design_system, pack_file, craft,         the design engine of DStudio, without its interface: visual
  *   see_page, design_check, critique,        systems and craft guides, screenshots, the source and layout
@@ -1054,14 +1055,12 @@ typedef struct {
                              count of those left out between them */
 } child_run;
 
-/* Runs the program at path with argv in dir and waits for it. stdin is
- * /dev/null; stdout and stderr share one pipe. What is kept of the output is
- * its first CHILD_HEAD and last CHILD_TAIL bytes (the tail in a ring
- * buffer). At timeout seconds or Ctrl-C the child's process group gets
- * SIGTERM, and SIGKILL 2 s later. False, with the reason in err, when the
- * program cannot be started; otherwise cr says how it ended. The shell and
- * Quaerens run through here. */
-static bool run_child(const char *path, char *const argv[], const char *dir, long timeout, child_run *cr, char *err, size_t err_size) {
+/* Con gli argomenti opzionali assenti, lo standard input è /dev/null.
+ * La cattura unisce le due uscite se non è stato fornito un file dedicato.
+ * Della cattura conserva testa e coda. Allo scadere del tempo o con Ctrl-C
+ * si ferma il gruppo del processo figlio. I file restano al chiamante. */
+static bool run_child_io(const char *path, char *const argv[], const char *dir, long timeout, child_run *cr,
+                         char *err, size_t err_size, FILE *input, FILE *output) {
     memset(cr, 0, sizeof *cr);
     int fds[2];
     if (pipe(fds) != 0) { snprintf(err, err_size, "pipe: %s", strerror(errno)); return false; }
@@ -1071,8 +1070,9 @@ static bool run_child(const char *path, char *const argv[], const char *dir, lon
     posix_spawn_file_actions_t fa;
     posix_spawnattr_t at;
     posix_spawn_file_actions_init(&fa);
-    posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
-    posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
+    if (input) posix_spawn_file_actions_adddup2(&fa, fileno(input), 0);
+    else posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_adddup2(&fa, output ? fileno(output) : fds[1], 1);
     posix_spawn_file_actions_adddup2(&fa, fds[1], 2);
 #if defined(__MAC_OS_X_VERSION_MIN_REQUIRED) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000
     posix_spawn_file_actions_addchdir(&fa, dir);
@@ -1174,6 +1174,11 @@ static bool run_child(const char *path, char *const argv[], const char *dir, lon
     q4_buf_free(&head);
     free(tail);
     return true;
+}
+
+static bool run_child(const char *path, char *const argv[], const char *dir, long timeout,
+                      child_run *cr, char *err, size_t err_size) {
+    return run_child_io(path, argv, dir, timeout, cr, err, err_size, NULL, NULL);
 }
 
 /* ------------------------------------------------------------------- shell */
@@ -1932,6 +1937,7 @@ static void quaerens_notation(const q4_tools *t, const q4_tool_call *c, q4_tool_
 void q4_quaerens_begin(q4_tools *t) {
     t->quaerens_calls = 0;
     t->quaerens_since = t->claims.last;
+    t->decide_explains = true;
 }
 
 bool q4_quaerens_count(q4_tools *t, q4_buf *note) {
@@ -2140,7 +2146,9 @@ static void tool_quaerens(q4_tools *t, const q4_tool_call *c, q4_tool_result *r)
         if (odd[0]) q4_buf_printf(&tail, "These characters are not LaTeX, and Quaerens cannot read them: %s. Write each as a LaTeX "
                                          "command (mode notation, section 4, lists the ones it reads).\n", odd);
         q4_buf_puts(&tail, "UNSUPPORTED is no answer: Quaerens could not read the statement, or has no method for it (the verdict "
-                           "says why). Rewrite it in the formal notation and call quaerens again; mode notation gives the guide.");
+                           "says why). This applies only to the submitted statement. If the user wants a solution, send the "
+                           "original condition as a solution set before trying bounds or auxiliary claims. Rewrite it in the "
+                           "formal notation and call quaerens again; mode notation gives the guide.");
         bool program = false;
         for (int k = 0; k < n; k++) program |= strstr(stmt[k], ":=") != NULL || strstr(stmt[k], "\\mathbf{") != NULL;
         if (program && mode != PROGRAM) q4_buf_puts(&tail, " A Hoare triple goes with mode program.");
@@ -4787,6 +4795,216 @@ static void tool_skill(q4_tools *t, const q4_tool_call *c, q4_tool_result *r) {
     note(r, "%s, %zu bytes", sk->name, strlen(r->text));
 }
 
+/*  Derivazione simbolica per l'agente di progettazione.
+ *
+ * Il binario presenta la propria interfaccia. Solo l'agente di sviluppo
+ * offre la derivazione, la chat matematica espone il solo risolutore.
+ * Il testo della specifica passa solo attraverso lo standard input, mai
+ * attraverso la shell. L'uscita JSON non può essere tagliata a metà. */
+bool q4_can_derive(const char *binary) {
+    if (!binary || !*binary) return false;
+    char ck[PATH_MAX], err[256];
+    beside(binary, "checker", ck);
+    if (access(ck, X_OK) != 0) return false;
+    char *args[] = { "mathresearcher", "--help", NULL };
+    child_run cr;
+    if (!run_child(binary, args, "/", 5, &cr, err, sizeof err)) return false;
+    bool ok = cr.code >= 0 && strstr(cr.out, "--derive") != NULL;
+    free(cr.out);
+    return ok;
+}
+
+/* Per ogni alternativa si ricostruisce la conclusione dalla formula e dai
+ * costi dichiarati nel JSON. Il checker autonomo deve accettare proprio
+ * questa conclusione sulla specifica inviata, non una prova vicina. */
+static const char *derive_space(const char *s) {
+    while (s && isspace((unsigned char)*s)) s++;
+    return s;
+}
+
+static bool derive_string(const char *obj, const char *key, q4_buf *out) {
+    const char *s = obj ? q4_json_get(obj, key) : NULL;
+    return s && q4_json_string(s, out) && out->n && strlen(out->s) == out->n;
+}
+
+static bool derive_number(const char *s, long long *n) {
+    if (!s || !isdigit((unsigned char)*s)) return false;
+    char *end;
+    errno = 0;
+    *n = strtoll(s, &end, 10);
+    return !errno && *n >= 0 && end == q4_json_skip(s);
+}
+
+static bool derive_cost(const char *obj, q4_buf *answer) {
+    static const char *const fields[] = { "work", "reads", "slots", "span", "cells" };
+    if (!obj || *obj != '{') return false;
+    for (size_t j = 0; j < sizeof fields/sizeof *fields; j++) {
+        long long value;
+        if (!derive_number(q4_json_get(obj, fields[j]), &value)) return false;
+        q4_buf_printf(answer, j ? " %lld" : " (%lld", value);
+    }
+    q4_buf_puts(answer, ")");
+    return true;
+}
+
+static bool derive_one(const char *ck, const char *dir, long timeout, const char *budget, char *source,
+                       const char *source_cost, const char *alternative, int index) {
+    char file[PATH_MAX], err[256];
+    snprintf(file, sizeof file, "%s/one.cert", dir);
+    q4_buf expr = { 0 }, answer = { 0 }, cert = { 0 }, expected = { 0 };
+    bool ok = false;
+    long long id;
+    if (!derive_number(q4_json_get(alternative, "certificate_id"), &id) || id != index ||
+        !derive_string(alternative, "expression", &expr) || !derive_string(alternative, "answer", &answer) ||
+        !derive_string(alternative, "certificate", &cert)) goto done;
+    q4_buf_printf(&expected, "(result %s", expr.s);
+    if (!derive_cost(source_cost, &expected) || !derive_cost(q4_json_get(alternative, "cost"), &expected)) goto done;
+    q4_buf_puts(&expected, ")");
+    if (strcmp(answer.s, expected.s) || strncmp(cert.s, "certificate cs-derive\n", 22) ||
+        !write_file(file, cert.s, cert.n, err, sizeof err)) goto done;
+    char *argv[9] = { "checker" };
+    int n = 1;
+    if (budget) { argv[n++] = "--checker-work"; argv[n++] = (char *)budget; }
+    argv[n++] = "--expect";
+    argv[n++] = source;
+    argv[n++] = expected.s;
+    argv[n++] = "one.cert";
+    argv[n] = NULL;
+    child_run cr;
+    if (!run_child(ck, argv, dir, timeout, &cr, err, sizeof err)) goto done;
+    ok = cr.code == 0 && !strcmp(trim(cr.out), "ACCEPTED");
+    free(cr.out);
+done:
+    q4_buf_free(&expr); q4_buf_free(&answer); q4_buf_free(&cert); q4_buf_free(&expected);
+    return ok;
+}
+
+static bool derive_check(const char *binary, const char *dir, long timeout, const char *budget,
+                         const char *spec, const char *obj) {
+    char ck[PATH_MAX];
+    beside(binary, "checker", ck);
+    q4_buf source = { 0 };
+    const char *a = q4_json_get(obj, "alternatives"), *frontier = q4_json_get(obj, "frontier");
+    const char *source_cost = q4_json_get(obj, "source_cost");
+    int count = 0;
+    bool ok = false;
+    spec = derive_space(spec);
+    size_t length = strlen(spec);
+    while (length && isspace((unsigned char)spec[length-1])) length--;
+    if (!derive_string(obj, "source", &source) || source.n != length || memcmp(source.s, spec, length) ||
+        !a || *a != '[' || !frontier || *frontier != '[') goto done;
+    a = derive_space(a+1);
+    while (a && *a == '{') {
+        if (count == INT_MAX || !derive_one(ck, dir, timeout, budget, source.s, source_cost, a, ++count)) goto done;
+        a = derive_space(q4_json_skip(a));
+        if (!a || *a == ']') break;
+        if (*a != ',') goto done;
+        a = derive_space(a+1);
+        if (!a || *a != '{') goto done;
+    }
+    if (!count || !a || *a != ']') goto done;
+    frontier = derive_space(frontier+1);
+    for (;;) {
+        long long id;
+        if (!derive_number(frontier, &id) || id < 1 || id > count) goto done;
+        frontier = derive_space(q4_json_skip(frontier));
+        if (!frontier || *frontier == ']') break;
+        if (*frontier != ',') goto done;
+        frontier = derive_space(frontier+1);
+    }
+    ok = frontier && *frontier == ']';
+done:
+    q4_buf_free(&source);
+    return ok;
+}
+
+static void tool_derive(q4_tools *t, const q4_tool_call *c, q4_tool_result *r) {
+    if (!t->derive || !t->quaerens[0]) { fail(r, "Derivation is unavailable in this session."); return; }
+    const char *spec = q4_tool_arg(c, "specification");
+    if (!spec || !spec[strspn(spec, " \t\r\n")]) { fail(r, "derive requires a formal specification"); return; }
+    long timeout;
+    if (!arg_int(c, "timeout_sec", 60, 1, 600, &timeout, r)) return;
+    char *argv[12] = { "mathresearcher", "--cs", "--derive", "--certificates", "proofs.cert" };
+    int n = 5;
+    const char *names[] = { "budget", "rounds", "checker_work" };
+    char *flags[] = { "--budget", "--rounds", "--checker-work" };
+    char numbers[3][32];
+    for (int j = 0; j < 3; j++) {
+        const char *s = q4_tool_arg(c, names[j]);
+        if (!s) continue;
+        char *end;
+        errno = 0;
+        long value = strtol(s, &end, 10);
+        if (errno || s == end || *end || value < 1) { fail(r, "%s must be a positive integer", names[j]); return; }
+        snprintf(numbers[j], sizeof numbers[j], "%ld", value);
+        argv[n++] = flags[j];
+        argv[n++] = numbers[j];
+    }
+    argv[n] = NULL;
+    char dir[] = "/tmp/q4derive.XXXXXX", err[256];
+    if (!mkdtemp(dir)) { fail(r, "Cannot create an isolated derivation directory"); return; }
+    FILE *in = tmpfile(), *out = tmpfile();
+    child_run cr = { 0 };
+    q4_buf data = { 0 }, schema = { 0 }, status = { 0 };
+    if (!in || !out || fputs(spec, in) == EOF || fputc('\n', in) == EOF || fseek(in, 0, SEEK_SET)) {
+        fail(r, "Cannot prepare derivation streams");
+        goto done;
+    }
+    if (!run_child_io(t->quaerens, argv, dir, timeout, &cr, err, sizeof err, in, out)) {
+        fail(r, "Cannot start Quaerens CS: %s", err);
+        goto done;
+    }
+    if (cr.code != 0 || fseek(out, 0, SEEK_SET)) {
+        fail(r, "No derivation established (%s)", cr.how);
+        goto done;
+    }
+    char buf[8192];
+    size_t bytes;
+    while ((bytes = fread(buf, 1, sizeof buf, out)) > 0) q4_buf_put(&data, buf, bytes);
+    bool damaged = data.s && data.n != strlen(data.s);
+    const char *obj = data.s ? trim(data.s) : "", *end = q4_json_skip(obj);
+    if (damaged || ferror(out) || !data.n || *obj != '{' || !end || *end ||
+        !derive_string(obj, "schema", &schema) || !schema.s || strcmp(schema.s, "quaerens.derive.v1") ||
+        !derive_string(obj, "status", &status) || !status.s ||
+        (strcmp(status.s, "PROVED") && strcmp(status.s, "INCONCLUSIVE") && strcmp(status.s, "UNSUPPORTED"))) {
+        fail(r, "Invalid derivation response (%s), nothing established", cr.how);
+        goto done;
+    }
+    if (!strcmp(status.s, "PROVED")) {
+        if (cr.code != 0 || !q4_json_get(obj, "source") || !q4_json_get(obj, "alternatives") ||
+            !q4_json_get(obj, "frontier") || !derive_check(t->quaerens, dir, timeout, q4_tool_arg(c, "checker_work"), spec, obj)) {
+            fail(r, "Derivation unconfirmed. The independent check or the result record is incomplete.");
+            goto done;
+        }
+        /* Mostriamo i dati del primo certificato anche quando la prosa
+         * successiva del modello sbaglia il conteggio. Le altre alternative
+         * rimangono nel documento JSON, senza proclamare un ottimo. */
+        const char *before = q4_json_get(obj, "source_cost");
+        const char *first = derive_space(q4_json_get(obj, "alternatives")+1);
+        const char *after = q4_json_get(first, "cost");
+        long long old_work, new_work, old_reads, new_reads;
+        if (!derive_number(q4_json_get(before, "work"), &old_work) ||
+            !derive_number(q4_json_get(after, "work"), &new_work) ||
+            !derive_number(q4_json_get(before, "reads"), &old_reads) ||
+            !derive_number(q4_json_get(after, "reads"), &new_reads)) {
+            fail(r, "Missing checked cost record.");
+            goto done;
+        }
+        note(r, "PROVED, independently checked. Alternative 1, work %lld -> %lld, reads %lld -> %lld",
+             old_work, new_work, old_reads, new_reads);
+    } else note(r, "%s", status.s);
+    r->text = strdup(obj);
+    if (!r->text) q4_die("out of memory");
+done:
+    if (in) fclose(in);
+    if (out) fclose(out);
+    free(cr.out);
+    q4_buf_free(&data);
+    q4_buf_free(&schema);
+    q4_buf_free(&status);
+    remove_dir(dir);
+}
+
 /* ---------------------------------------------------------------- dispatch */
 
 /* The tools, by the name the model calls them by. A tool added here also
@@ -4815,6 +5033,7 @@ static const struct {
     { "visit_page", tool_visit_page, "url" },
     { "view_image", tool_view_image, "path" },
     { "quaerens",   tool_quaerens,   "statement" },
+    { "derive",     tool_derive,     "specification" },
     { "ask",           tool_ask,           "question" },
     { "todo",          tool_todo,          "items" },
     { "skill",         tool_skill,         "name" },
@@ -4833,6 +5052,11 @@ static const struct {
  * result ends with), and the note is made one line. */
 void q4_tool_run(q4_tools *t, const q4_tool_call *c, q4_tool_result *r) {
     memset(r, 0, sizeof *r);
+    /* Lo schema guida la generazione ma non vincola i nomi emessi dal modello. */
+    if (t->quaerens_only && strcmp(c->name, "quaerens") != 0) {
+        fail(r, "Only the quaerens tool is available in this conversation.");
+        return;
+    }
     bool found = false;
     for (size_t i = 0; i < sizeof tools / sizeof tools[0] && !found; i++) {
         if (strcmp(c->name, tools[i].name) != 0) continue;
@@ -5157,7 +5381,7 @@ static const char schema_see_page[] =
 static const char schema_quaerens[] =
     FN("quaerens", "Quaerens: a prover and solver for mathematics and programs, with an independent certificate checker. "
                    "Use it for everything mathematical or algorithmic instead of working it out yourself. It reads only its "
-                   "formal notation: LaTeX in which every letter is quantified over its set, without words. Verdicts: PROVED or "
+                   "formal notation. Use LaTeX without prose. Quantify variables in claims. Verdicts: PROVED or "
                    "SOLVED (with the proof or the answer), FALSE (with a counterexample), NOT PROVED or UNSUPPORTED (both mean "
                    "unknown); certificate checked means that the independent checker accepted the proof.",
        "\"mode\": {\"type\": \"string\", \"enum\": [\"decide\", \"explain\", \"at\", \"program\", \"notation\"], \"description\": \""
@@ -5168,6 +5392,11 @@ static const char schema_quaerens[] =
        "contents or one section.\"}, "
        ARG("statement", "string", "The statements in the formal notation, one per line, each on a single line (at most 20). "
            "\\\\mathbb{N} starts at 1, \\\\mathbb{N}_{0} at 0; put the body of a quantifier in parentheses. "
+           "For a symbolic operation, submit the requested operator around the original operands in mode explain. "
+           "Expression syntax, with E and F standing for the user's expressions: "
+           "\\\\operatorname{Simplify}(E), \\\\operatorname{Factor}(E), \\\\operatorname{GCD}(E,F), \\\\operatorname{LCM}(E,F). "
+           "These forms allow free variables. Preserve parentheses, multiplication and division. "
+           "Include OnDomain restrictions in the answer. A point check establishes only that instance.\\n"
            "Examples, each after its kind. They show the form only: send the problem you were given, not an example.\\n"
            "for all: \\\\forall x \\\\in \\\\mathbb{R}\\\\ (x^{2} + 1 > 0)\\n"
            "induction: \\\\forall n \\\\in \\\\mathbb{N}\\\\ (n \\\\ge 5 \\\\implies 2^{n} > n^{2})\\n"
@@ -5191,8 +5420,28 @@ static const char schema_quaerens[] =
        ARG("timeout_sec", "integer", "Seconds before Quaerens is stopped (default 60, at most 600)."),
        "");
 
+static const char schema_derive[] =
+    FN("derive", "Explore equivalent exact arithmetic algorithms with Quaerens CS before implementing them. "
+       "Only PROVED has independently checked alternatives. Costs are theoretical. Floating-point equivalence, "
+       "hardware speed and global optimality require separate evidence.",
+       ARG("specification", "string", "One formal S-expression (derive (dims (n N) ...) (inputs (x) (a n) ...) "
+           "(objective work|memory|span|balanced) EXPR). Single-letter names. N is a positive integer. Expressions "
+           "include nonnegative integers, scalar names, (at a i), (at A i j), binary add/sub/mul, (sum i n EXPR), "
+           "(prod i n EXPR), (tab i n EXPR). For explicitly known properties, inputs may include (diagonal D n), "
+           "(symmetric A n) or (factor A L R k) with declared factors L and R and a fresh index k. "
+           "Preserve all dimensions, scopes and assumptions.") ", "
+       ARG("budget", "integer", "Optional positive work budget. Omit for the engine default.") ", "
+       ARG("rounds", "integer", "Optional saturation round limit. Omit for the engine default.") ", "
+       ARG("checker_work", "integer", "Optional positive proof budget. Omit for the checker default.") ", "
+       ARG("timeout_sec", "integer", "Seconds per process, default 60, maximum 600."),
+       "\"specification\"");
+
 char *q4_tools_schema(bool web, bool vision, bool quaerens, bool ask, bool design, const q4_tools *t) {
     q4_buf b = { 0 };
+    if (t && t->quaerens_only) {
+        if (quaerens) q4_buf_puts(&b, schema_quaerens);
+        return q4_buf_take(&b);
+    }
     q4_buf_puts(&b, schema_files);
     if (t && t->n_skills > 0) q4_buf_puts(&b, schema_skill);
     if (web) q4_buf_puts(&b, schema_web);
@@ -5204,6 +5453,7 @@ char *q4_tools_schema(bool web, bool vision, bool quaerens, bool ask, bool desig
         if (vision) q4_buf_puts(&b, schema_see_page);
     }
     if (quaerens) q4_buf_puts(&b, schema_quaerens);
+    if (quaerens && t && t->derive) q4_buf_puts(&b, schema_derive);
     return q4_buf_take(&b);
 }
 
@@ -6746,6 +6996,23 @@ static const char *python_note(const q4_tools *t) {
  * The rules name the tools: a tool renamed in tools[] is renamed here too. */
 char *q4_agent_system_prompt(const q4_tools *t, bool web, bool *has_agents_md) {
     q4_buf b = { 0 };
+    /* Il dialogo matematico non eredita il ruolo di sviluppatore della cartella di avvio. */
+    if (t->quaerens_only) {
+        if (has_agents_md) *has_agents_md = false;
+        q4_buf_puts(&b,
+            "You are the conversational interface to Quaerens. Reply in the user's language. "
+            "Handle ordinary conversation directly. For mathematics and program verification, call quaerens "
+            "before doing any calculation or giving an answer. Preserve the user's actual question, domain and "
+            "assumptions. State your interpretation of ambiguous notation or ask if needed.\n"
+            "When asked to solve an equation or inequality, first submit the original relation as a solution set "
+            "in mode explain. Use \\{x \\in \\mathbb{R} \\mid ...\\} for a real unknown. Keep all original operations. "
+            "A bound, an implication or a test at a point answers a different question. "
+            "Use mode notation for syntax. Retry a failed formalization in an equivalent form. "
+            "UNSUPPORTED and NOT PROVED apply only to the submitted statement.\n"
+            "Explain the returned result concisely. Distinguish exact conclusions, isolating intervals and approximations. "
+            "Only attribute to Quaerens what its recorded verdicts establish. If nothing was verified, say so.");
+        return q4_buf_take(&b);
+    }
     const bool eyes = t->load_image != NULL, design = web && t->design.dir[0];
     /* the rules */
     q4_buf_puts(&b,
@@ -6828,7 +7095,31 @@ char *q4_agent_system_prompt(const q4_tools *t, bool web, bool *has_agents_md) {
         "choose, by default code that generates it, kept in the project. Then it is always judged: render or capture it to "
         "an image, look at it with view_image, and critique it (path, and image when it is not an image itself); fix and "
         "judge again until the critique passes. Report it only then.\n");
-    if (t->quaerens[0]) q4_buf_puts(&b,
+    /* Un solo contratto di instradamento. La ricerca di una formulazione
+     * e la verifica di un programma hanno ingressi e certificati diversi. */
+    if (t->derive) q4_buf_puts(&b,
+        "\n# Formal reasoning: Quaerens (mandatory for formal work)\n"
+        "Two tools provide formal results. Choose by the goal before making calculations.\n"
+        "1. For a proof, solving an equation, evaluating a specific value, a bound, counterexamples or checking "
+        "a given program, call quaerens with the whole original claim. Write equations as solution sets, "
+        "claims with quantified domains and programs as Hoare triples in program mode. Use notation mode for syntax. "
+        "Preserve all assumptions. Retry equivalent forms and separately report any unproved steps.\n"
+        "2. For algorithm design or finding a computationally cheaper expression, the first tool is derive. "
+        "It discovers and certifies equivalent formulations and operation counts in one call. "
+        "Send the ORIGINAL computation before proposing a solution. Its specification must be "
+        "(derive (dims (n N) ...) (inputs (x) (a n) ...) (objective work) EXPR). Replace N with the size, "
+        "declare each input with its dimensions, bind indices with (sum i n EXPR) or (prod i n EXPR), "
+        "use (at a i) or (at A i j) for entries and (add X Y), (sub X Y), (mul X Y) for arithmetic. "
+        "Ask for missing dimensions. Choose the requested objective. Only include stated properties. "
+        "Initially supply only specification unless the user sets a budget. If the engine exhausts a budget, "
+        "retry the unchanged input with more work when allowed. "
+        "Use PROVED alternatives. Copy operation counts from source_cost.work and each cost.work exactly. "
+        "Use the corresponding reads fields for input loads. Keep every comparison consistent with those records. "
+        "Report the assumptions. A theoretical saving in exact arithmetic "
+        "does not establish machine speed or floating-point accuracy. Implement and check any code separately.\n"
+        "Only claim what the recorded results establish. Budget stops and unsupported notation leave the "
+        "question open. Ordinary conversation, factual questions and routine coding need no proof tool.\n");
+    else if (t->quaerens[0]) q4_buf_puts(&b,
         "\n"
         "# Formal reasoning: Quaerens (mandatory for formal work)\n"
         "quaerens proves, refutes, solves, computes exactly and checks programs; an independent checker checks its proofs.\n"
@@ -6925,16 +7216,20 @@ static void begin_conversation(agent *a) {
      * one), and the context starts again here, after a session reset:
      * /clear, a compaction, a resumed or re-read conversation. */
     q4_sampler_forget(&a->smp);
-    q4_skills_load(&a->tools);                              /* read again with AGENTS.md: /clear picks up a new guide */
-    char *schema = q4_tools_schema(a->web != NULL, a->tools.load_image != NULL, a->tools.quaerens[0] != '\0', a->tools.ask != NULL,
-                                   a->tools.design.dir[0] != '\0', &a->tools);
-    char *sys = q4_agent_system_prompt(&a->tools, a->web != NULL, &a->has_md);
-    q4_chat_tools_header(v, a->effort, schema, &a->pending);
-    q4_chat_begin(v, "system", &a->pending);
-    q4_chat_text(v, sys, &a->pending);
-    q4_chat_end(v, &a->pending);
-    free(schema);
-    free(sys);
+    if (a->tools.quaerens_only) {
+        q4_quaerens_prefix(v, a->effort, &a->pending);
+    } else {
+        q4_skills_load(&a->tools);
+        char *schema = q4_tools_schema(a->web != NULL, a->tools.load_image != NULL, a->tools.quaerens[0] != '\0', a->tools.ask != NULL,
+                                       a->tools.design.dir[0] != '\0', &a->tools);
+        char *sys = q4_agent_system_prompt(&a->tools, a->web != NULL, &a->has_md);
+        q4_chat_tools_header(v, a->effort, schema, &a->pending);
+        q4_chat_begin(v, "system", &a->pending);
+        q4_chat_text(v, sys, &a->pending);
+        q4_chat_end(v, &a->pending);
+        free(schema);
+        free(sys);
+    }
     a->turns = 0;
     a->n_results = 0;
     a->n_sys = a->pending.n;
@@ -7167,7 +7462,7 @@ static reply_end reply(agent *a, calls *cs, q4_buf *answer, long floor, int limi
                 q4_buf_put(&cap, b, len);
                 progress(a, &cap, ++cap_tokens);
             } else if (thinking) {
-                screen_put(a, SEC_THINK, b, len);
+                if (!a->tools.quaerens_only) screen_put(a, SEC_THINK, b, len);
             } else {
                 if (a->aside) screen_put(a, SEC_THINK, b, len);
                 else show_text(a, b, len);
@@ -7258,6 +7553,20 @@ static void append_note(q4_tool_result *r, const char *note) {
     r->text = q4_buf_take(&b);
 }
 
+/* La prima decisione matematica conclusiva richiede i passaggi. Una
+ * decisione successiva nello stesso turno usa il documento ordinario.
+ * Un tentativo inconcludente lascia aperta la richiesta dei passaggi. */
+bool q4_quaerens_observe(q4_tools *t, const char *mode, q4_tool_result *result) {
+    if (mode && !strcasecmp(mode, "notation")) return false;
+    q4_buf note = { 0 };
+    if (result->text && q4_quaerens_count(t, &note)) append_note(result, note.s);
+    q4_buf_free(&note);
+    if ((!mode || !strcasecmp(mode, "decide") || !strcasecmp(mode, "explain")) &&
+        q4_result_establishes(result->text))
+        t->decide_explains = false;
+    return true;
+}
+
 /* After a call. A quaerens call on statements is counted, and from the
  * Q4_QUAERENS_NOTE-th on its result may end with what the task has
  * established and what to do next (q4_quaerens_count). On a task that asks
@@ -7282,14 +7591,7 @@ static void remind_quaerens(agent *a, const q4_tool_call *c, q4_tool_result *r) 
     if (!a->tools.quaerens[0]) return;
     if (strcmp(c->name, "quaerens") == 0) {
         const char *m = q4_tool_arg(c, "mode");
-        if (!m || strcasecmp(m, "notation") != 0) {
-            a->asked_quaerens = true;
-            q4_buf b = { 0 };                               /* the count of the task's calls, and its reminder when due */
-            if (r->text && q4_quaerens_count(&a->tools, &b)) append_note(r, b.s);
-            q4_buf_free(&b);
-        }
-        if ((!m || strcasecmp(m, "decide") == 0 || strcasecmp(m, "explain") == 0) && q4_result_establishes(r->text))
-            a->tools.decide_explains = false;
+        if (q4_quaerens_observe(&a->tools, m, r)) a->asked_quaerens = true;
         return;
     }
     if (a->formal && !a->asked_quaerens && r->text && strcmp(c->name, "bash") == 0) append_note(r, quaerens_reminder);
@@ -7423,7 +7725,7 @@ static void remember(agent *a, const char *line) {
 static int deliver_typed(agent *a, bool *full) {
     int n = 0;
     for (char *t; (t = q4_input_pop()) != NULL;) {
-        if (strcmp(t, "/yes") == 0) {
+        if (!a->tools.quaerens_only && strcmp(t, "/yes") == 0) {
             a->tools.approve_all = true;
             ui_line(a, "(shell commands and the browser run without asking from now on)");
             free(t);
@@ -7516,6 +7818,7 @@ static void show_verdicts(agent *a) {
     if (!a->tools.quaerens[0]) return;
     q4_buf tab = { 0 };
     q4_claims_table(&a->tools.claims, a->tools.quaerens_since, a->color_text ? table_color : NULL, &tab);
+    if (!tab.n && a->tools.quaerens_only) q4_buf_puts(&tab, "No Quaerens verdict this turn.\n");
     if (tab.n > 0) {
         screen_end(a);
         fprintf(stdout, "\n%s%s%s", a->color_text ? C_GRAY : "", tab.s, a->color_text ? C_RESET : "");
@@ -7532,7 +7835,6 @@ static void run_task_steps(agent *a, const char *text, bool attach) {
     q4_quaerens_begin(&a->tools);                           /* the task's count of calls and its verdicts start here */
     a->asked_quaerens = false;
     a->formal = q4_task_formal(text);                       /* quaerens is mandatory for formal work (remind_quaerens) */
-    a->tools.decide_explains = true;                        /* the task owes a worked solution (remind_quaerens) */
     a->tools.design.since = time(NULL);                     /* what changes from now on is this task's output (remind_visual) */
     a->tools.design.told = 0;
     /* Room for the message, the reserve kept: results held by a task that
@@ -8036,11 +8338,12 @@ static char *history_path(void) {
  * own starts with them on stderr; on a terminal /help shows them. */
 static void about(const agent *a, char *out, size_t cap) {
     snprintf(out, cap, "q4 agent in %s (effort %s, context %u tokens)\n  AGENTS.md: %s | web: %s | shell commands: %s | quaerens: %s"
-                       " | design: %s | skills: %d",
+                       " | derive: %s | design: %s | skills: %d",
              a->tools.root, q4_effort_name(a->effort), q4_session_n_ctx(a->s), a->has_md ? "loaded" : "none here",
              !a->web ? "off" : a->p->chrome_attach ? "your Chrome" : "a Chrome of its own",
              a->tools.approve_all ? "run without asking" : a->interactive ? "ask first" : "refused (no --yes)",
              a->tools.quaerens[0] ? "on" : "off (make quaerens)",
+             a->tools.derive ? "on" : "off",
              !a->web ? "off (no web)" : a->tools.design.dir[0] ? (a->tools.load_image ? "on" : "on, without see_page (no --mmproj)")
                      : "off (no design/ packs)",
              a->tools.n_skills);
@@ -8074,6 +8377,7 @@ static void opening(agent *a, bool again) {
     int n = nl > 0 ? snprintf(line, sizeof line, "%.*s | weights %s", (int) nl, name, weights)
                    : snprintf(line, sizeof line, "weights %s", weights);
     const uint64_t ram = again ? q4_resident_memory() : 0;
+    if (a->tools.quaerens_only) n += snprintf(line + n, sizeof line - (size_t) n, " | Quaerens only");
     if (ram > 0) n += snprintf(line + n, sizeof line - (size_t) n, " | RAM %.1f GiB", (double) ram / (double) (1ull << 30));
     const size_t cols = q4_term_cols(), fit = q4_term_clip(line, (size_t) n, cols > 1 ? cols - 1 : 1);
     const size_t bold = nl < fit ? nl : fit;
@@ -8092,6 +8396,12 @@ static void opening(agent *a, bool again) {
 static void help(agent *a) {
     char facts[PATH_MAX + 256];
     about(a, facts, sizeof facts);
+    if (a->tools.quaerens_only) {
+        ui_line(a, "/clear    start a new conversation\n/resume   continue a saved conversation\n"
+                   "/compact  summarize the conversation\n/effort   choose the reasoning effort\n"
+                   "/quit     leave (Ctrl-D too)\nCtrl-C    stop the current reply\n%s", facts);
+        return;
+    }
     ui_line(a, "/clear    a new conversation on a cleared screen (AGENTS.md is read again)\n"
                "/resume   continue a saved conversation of this directory (/resume 2: the second newest)\n"
                "/compact  replace the conversation with a summary of it\n"
@@ -8136,16 +8446,19 @@ int q4_agent_run(q4_model *m, q4_session *s, const q4_agent_params *p) {
     a.color_text = isatty(STDOUT_FILENO) && !getenv("NO_COLOR");
 
     /* the approvals (nobody to ask without a terminal), images, the browser */
-    a.tools.approve_all = p->yes;
+    a.tools.quaerens_only = p->quaerens_only;
+    a.tools.approve_all = p->yes && !p->quaerens_only;
     a.tools.confirm = a.interactive ? confirm_tty : NULL;
     a.tools.confirm_user = &a;
-    a.tools.ask = a.interactive ? ask_tty : NULL;           /* nobody to ask without a terminal: the tool is not offered */
+    a.tools.ask = a.interactive && !p->quaerens_only ? ask_tty : NULL;
     a.tools.ask_user = &a;
-    a.tools.load_image = p->has_vision ? p->load_image : NULL;
+    a.tools.load_image = p->has_vision && !p->quaerens_only ? p->load_image : NULL;
     a.tools.image_user = p->image_user;
     q4_quaerens_find(a.tools.quaerens);                     /* "" when there is none: the tool is not offered */
-    q4_skills_find(a.tools.skills_dir);                     /* "" when there are none: the user's and the project's may be */
-    if (!p->no_web) {
+    a.tools.derive = !p->quaerens_only && q4_can_derive(a.tools.quaerens);
+    if (p->quaerens_only && !a.tools.quaerens[0]) q4_die("--quaerens needs mathresearcher beside q4 or in Q4_QUAERENS");
+    if (!p->quaerens_only) q4_skills_find(a.tools.skills_dir);
+    if (!p->no_web && !p->quaerens_only) {
         /* Q4_BROWSER_DIR: another Chrome user data directory (with --chrome-attach, the one of the Chrome to use) */
         const q4_web_params wp = { .profile_dir = getenv("Q4_BROWSER_DIR"), .attach = p->chrome_attach, .approved = p->yes,
                                    .confirm = a.tools.confirm, .confirm_user = &a, .verbose = p->verbose };
@@ -8297,7 +8610,7 @@ int q4_agent_run(q4_model *m, q4_session *s, const q4_agent_params *p) {
                 log_sync(&a);
             } else if (strcmp(text, "/effort") == 0 || strncmp(text, "/effort ", 8) == 0) {
                 set_effort(&a, text + 7);
-            } else if (strcmp(text, "/yes") == 0) {
+            } else if (!a.tools.quaerens_only && strcmp(text, "/yes") == 0) {
                 a.tools.approve_all = true;
                 ui_line(&a, "(shell commands and the browser run without asking from now on)");
             } else if (is_command(text)) {

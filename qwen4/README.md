@@ -8,11 +8,18 @@ The agent shows the verdict from Quaerens alongside its own explanation.
 
 ## Use
 
-From the repository root, build q4 and Quaerens, then start the agent with your GGUF model.
+From the repository root, build q4 and Quaerens, then start a conversation with your GGUF model.
 For a split model, pass the path to the first shard.
 
 ```sh
 cd qwen4
 make && make quaerens
-./build/q4 -m /path/to/model.gguf --agent
+./build/q4 -m /path/to/model.gguf --quaerens --effort low --temp 0
 ```
+
+`--quaerens` offers only the local solver. The verdict table shows the
+statements Qwen4 submitted and the certificate status for each one. Check
+that the displayed statement matches the question. A response without a
+verdict carries no new validation by Quaerens.
+
+Use `--agent` for the coding workspace with file and shell tools.

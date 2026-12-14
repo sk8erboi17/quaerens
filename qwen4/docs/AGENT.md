@@ -46,6 +46,21 @@ and for Qwen4's own tool-call format.
 
 ## 1. Use
 
+For offline conversation, use `./build/q4 -m MODEL.gguf --quaerens`.
+This mode requires the local solver. It loads no project instructions,
+skills, browser, or image tools. Only the Quaerens tool is available,
+and the dispatcher rejects any other tool name. The assistant's answer
+and the record of formal verdicts are displayed separately. If a turn
+has no new verdict, q4 reports that explicitly. The options below
+describe the general coding agent.
+
+The tool schema lists the expression forms `Simplify`, `Factor`, `GCD` and `LCM`.
+These operations accept free real variables in the supported fragments.
+For a result expressed with `OnDomain`, the condition is part of the result.
+Check the recorded formula as well as the verdict. The checker verifies
+the submitted mathematics. It cannot verify the interpretation of prose,
+and the model may answer without calling the tool.
+
 ```sh
 M=Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf
 ./build/q4 -m $M --agent                         # interactive, in the current directory
@@ -210,6 +225,7 @@ pipe, a call is its line and its line of result.
 | `view_image` | `path` | attaches an image file to the result, and records its content as looked at (for `critique`); offered when a vision projector is found (`docs/VISION.md`) |
 | `skill` | `name` | a skill's guide, without its front matter; without a name, the index; offered when there are skills |
 | `quaerens` | `mode`, `statement`, `values`, `full`, `section`, `timeout_sec` | Quaerens on statements in its formal notation: proofs, solutions, counterexamples, Hoare triples, the guide to the notation; offered when `mathresearcher` is found (below) |
+| `derive` | `specification`, `budget`, `rounds`, `checker_work`, `timeout_sec` | Exact algorithm derivation in the general agent with a compatible Quaerens CS and standalone checker |
 | `ask` | `question`, `options` | a question to you, its 2 to 7 options (one per line, `label - what it means`) shown as an arrow-key menu with two more: typing your own answer, and leaving the choice to the agent; offered on a terminal only (below, "Design") |
 | `todo` | `items` | the requirements of the work, sent whole each time: an array of `{content, status, check}`, `status` one of `pending`, `in_progress`, `completed`, and `check` the tool result that showed a completed item met; at most 20 items; shown under the call as `[ ]`, `[>]`, `[x]`; always offered. Also read: strings that start with their box (`"[x] ..."`), a text of one item per line, a JSON string per line, other objects (their string values). On 9 December 2026 the model sent a plan as a string of lines once in five tries: it reaches for arrays of objects with `content` and `status`, which is now the schema |
 | `design_system` | `name` | without a name, the 25 visual systems, each with a line on what it is; with one, its `DESIGN.md` and the list of its files |
@@ -224,6 +240,30 @@ Every result is cleaned before the model or the terminal sees it: invalid
 UTF-8 becomes U+FFFD, and escape sequences and control characters are
 dropped. Results are tokenized as plain text, so a file or a page that
 contains `<|im_end|>` or `<tool_call>` cannot forge a turn or a call.
+
+### Algorithm derivation
+
+The general agent offers `derive` when the selected solver advertises
+`--derive` and an executable `checker` is beside it. The startup banner
+shows availability.
+
+Submit the original, dimensioned specification using the grammar of
+`--cs --derive` in the matching `INSTRUCTION.md`. The agent passes it on
+standard input in an isolated directory and reads `quaerens.derive.v1`.
+For a `PROVED` result, q4 matches the source, reconstructs the conclusion
+from each expression and both cost records, and invokes the separate
+checker with that source and conclusion. A missing or mismatched proof
+leaves the derivation unconfirmed. `INCONCLUSIVE` and `UNSUPPORTED`
+establish no equivalence.
+
+The tool line displays the verified work and input loads for the first
+alternative independently of the model's answer. Its position in the
+result gives no guarantee of optimality.
+
+Check that the assumptions reflect the request. Costs describe the
+model in the specification. Exact equivalence leaves floating-point
+behavior, hardware speed and the correctness of any generated code to
+be verified separately.
 
 ### Quaerens
 

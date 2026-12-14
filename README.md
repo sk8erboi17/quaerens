@@ -40,14 +40,14 @@ model=/path/to/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf
 ./build/q4 -m "$model" --chat
 ```
 
-To give the agent access to Quaerens for proofs and exact computations, run these commands from `qwen4/` with the same model path.
+For a conversation with Quaerens as the only tool, run these commands from `qwen4/` with the same model path.
 
 ```bash
 make quaerens
-./build/q4 -m "$model" --agent --cwd /path/to/project
+./build/q4 -m "$model" --quaerens --effort low --temp 0
 ```
 
-If you can run Qwen4-35B-A3B with Q4 weights, I suggest asking the agent to translate a problem into Quaerens's formal notation. [Formal input guide](INSTRUCTION.md)
+The verdict table identifies the [formal statement](INSTRUCTION.md) submitted to Quaerens. A checked certificate applies only to that statement. Use `--agent` for the separate development workflow with project files and shell access.
 
 I tested two Qwen4-35B-A3B GGUF builds. [Unsloth's UD-Q4_K_M](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/UD-Q4_K_M) and [antirez's Q4_K Routed BF16](https://huggingface.co/antirez/qwen4-35b-a3b-gguf/blob/main/Qwen4-35B-A3B-Q4_K-Routed-BF16.gguf) are available on Hugging Face.
 
