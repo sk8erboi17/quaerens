@@ -1,5 +1,52 @@
 # Validation evidence
 
+## 14 December 2026 release
+
+The optimized C11 suite passed **1,180 of 1,180 groups** in 13 minutes and 28 seconds with nine workers. The engine, standalone checker and test runner compiled with `-std=c11 -O2 -Wall -Wextra -Werror`. The [q4 integration](../qwen4/README.md#use) passed seven additional test groups in both a clean and a local build.
+
+Run `/tmp/quaerens-tests --list` after the [README build](../README.md#regression-tests) to reproduce the inventory. Each group can cover multiple statements, programs or certificate mutations. The charts show the distribution of registered tests within each field. Percentages use the corresponding chart total and are rounded to one decimal place.
+
+| Area | Groups |
+| --- | ---: |
+| Math | 601 |
+| CS and hardware | 155 |
+| Physics | 1 |
+| Checker | 361 |
+| Shared engine, core, explanations, output and plots | 62 |
+| **Total** | **1,180** |
+
+Of the 361 groups under `checker/`, 358 run with `-DCHECKER_ALONE`. The other three exercise certificates, certificate streams and scaled radical derivatives alongside the engine. The checker accepted 194 targeted analysis records and 12 normal comparisons. Eight of 60 supplementary changes of coordinates still lack a completeness certificate. [Integration checks and remaining limits](RESIDUAL_PLAN.md#integration-checks-on-14-december-2026)
+
+### Math test distribution
+
+| Field | Groups | Share |
+| --- | ---: | ---: |
+| Calculus and real analysis | 140 | 23.3% |
+| Algebra, logic and sets | 93 | 15.5% |
+| Linear algebra and matrices | 92 | 15.3% |
+| Real equations and inequalities | 82 | 13.6% |
+| Compositional proof search | 43 | 7.2% |
+| Number theory and arithmetic | 42 | 7.0% |
+| Trigonometry and geometry | 39 | 6.5% |
+| Statistics and quantization | 32 | 5.3% |
+| Multivariable calculus and tensors | 21 | 3.5% |
+| Computational topology | 17 | 2.8% |
+| **Total** | **601** | **100%** |
+
+### CS and hardware test distribution
+
+| Field | Groups | Share |
+| --- | ---: | ---: |
+| Hardware architecture | 38 | 24.5% |
+| Arrays, data structures and heap | 31 | 20.0% |
+| Hoare logic and execution | 28 | 18.1% |
+| Cost and optimization | 17 | 11.0% |
+| Static analysis | 15 | 9.7% |
+| Invariants and postconditions | 14 | 9.0% |
+| Routines and proof witnesses | 8 | 5.2% |
+| Whole-program certification | 4 | 2.6% |
+| **Total** | **155** | **100%** |
+
 ## 11 December 2026 release
 
 The full Quaerens regression passed **931 of 931 registered test groups** in 12 minutes and 1 second. The engine, standalone checker and test runner compiled with `-std=c11 -O2 -Wall -Wextra -Werror`. The runner also built and exercised the checker tests with `-DCHECKER_ALONE`. All four source and fixture hashes matched the tested snapshot before publication.
@@ -181,3 +228,44 @@ The final patch is checked against the exact attachment baseline, applied to a f
 ## Meaning of a passing run
 
 A pass establishes the observed behavior for the registered tests and certificate mutations. It is not a completeness theorem for arbitrary mathematics and does not remove the method or representation boundaries described in the coverage matrix. A budget-exhausted or unrepresentable computation must remain inconclusive even when neighboring examples are decidable.
+
+## Project history
+
+**12 September 2026** · Started the project.
+
+**14 November 2026** · Completed the first week of development. Added sign tables, calculus, and abstract set theory, with SAT-based counterexample search, a saturation prover, and an independent checker.
+
+**3 December 2026** · The induction suite proved all 200 statements on logarithms, trigonometry, powers, and roots.
+
+- Added proof rules for finite sums and products, recurrences, higher derivatives, and integrals.
+- Documented independent derivations for the 52 previously open cases.
+- The standalone checker accepted 35 certificates. The tests rejected 268 generated false variants and 59 explicit false statements.
+
+**4 December 2026** · Specified the formal input in `INSTRUCTION.md` and consolidated the test suite into `tests/all_tests.c` and `tests/all.tex`.
+
+- Induction statements written with `\forall n`, including those with a polynomial premise on `n`, produced the same proofs and certificates as the prose input of the time.
+- Added a complete counting method for order relations between integer polynomials, with certificates.
+- Proved statements joined by `\land` one part at a time and added support for nth derivatives within quantified statements.
+- The standalone checker accepted certificates for 31 of the 42 induction inequalities in the tests.
+
+**6 December 2026** · Introduced Quaerens CS in `cs.c`. It verified Hoare triples for programs written in its own language. Quaerens Math proved the verification conditions with checked certificates, and exact execution produced counterexamples to false triples.
+
+- The engines shared their error handling, memory management, and exact arithmetic in `core.c`. At the time, the build command was `cc -std=c11 -O2 -o quaerens-cs cs.c`.
+- Added decision rules for multivariable linear arithmetic, quadratic forms, maps declared without a rule, integer quotient and remainder, and XOR. The checker verified certificates for the rules it supported.
+- The PDFs showed independently checked intermediate steps for integrals, limits, derivatives, function studies, linear systems, matrices, exponentials, logarithms, and trigonometry.
+- Added exercises on finite and permutation groups, mathematical statistics, and real analysis. The suite passed 190 of 191 tests.
+
+**10 December 2026** · Added end-to-end program certification, extended proof search, and introduced the Qwen4 inference engine.
+
+- Quaerens Math and Quaerens CS now build together from `quaerens/main.c`. Run `./quaerens-cli --cs programs.tex` to verify Hoare triples. The independent checker reconstructs verification conditions from the program, and the native optimizer can certify equivalence and cost improvements.
+- Quaerens Math gained certified methods for rational inequalities, radical endpoints, and oscillating limits. Compositional search now defaults to configuration D, which combines proofs using monotonicity and integer witnesses. The suite reached 712 passing tests.
+- Added `q4`, a local C11 inference engine for Qwen4-35B-A3B that uses GGML and Metal on Apple silicon. It supports text completion, chat, image prompts, and agent mode.
+
+**11 December 2026** · Extended independently checked mathematics, program verification and hardware models.
+
+- Quaerens Math checks exact decimal periods and original domains, periodic floor comparisons, wide rational and modular arithmetic, and endpoint convergence tests. Its computational topology methods certify finite complexes, homology, persistence, surface invariants and group presentations. The algebra methods include Cauchy and Sylow proofs and Schreier chains. [Implementation and validation](RESIDUAL_PLAN.md)
+- Quaerens CS verifies fresh array results, dynamic heap frames and constituent ownership. The regression suite checks that the declaration order of a called method preserves its mutations in program verification and exact execution.
+- The hardware exercise corpus includes gates, caches, timing, pipeline cuts, fixed-width arithmetic and codes from MIT 6.004 and 6.823.
+- All 931 registered regression groups passed, including the independent checker configuration. [Release validation](#11-december-2026-release)
+
+**14 December 2026** · Integrated the shared algebra e-graph, multivariate polynomial arithmetic, critical point and normal distribution checks, CS algorithm derivation and Physics. Added the solver-only q4 conversation mode. [Release validation](#14-december-2026-release)
