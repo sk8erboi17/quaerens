@@ -74,11 +74,19 @@ def show(node):
 
 
 def read_certificates(paths):
+    """Un blocco signs termina al proprio end. Se è contenuto in una
+    forma normale, il secondo end appartiene al certificato esterno:
+    il verificatore lo conterebbe come un altro verdetto."""
     out = []
     for path in paths:
-        for block in open(path, encoding="utf-8").read().split("certificate ")[1:]:
-            if block.split("\n", 1)[0].strip() == "signs":
-                out.append("certificate " + block.strip() + "\n")
+        with open(path, encoding="utf-8") as source:
+            for block in re.split(r"(?m)^[ \t]*certificate[ \t]+", source.read())[1:]:
+                if block.partition("\n")[0].strip() != "signs":
+                    continue
+                end = re.search(r"(?m)^[ \t]*end[ \t]*$", block)
+                if not end:
+                    sys.exit(f"{path}: incomplete sign certificate")
+                out.append("certificate " + block[:end.end()] + "\n")
     return out
 
 
@@ -346,6 +354,10 @@ def fractions(node, collect):
     if isinstance(node, str):
         return [(X if node.isalpha() else [number(node)] if number(node) else [], [Fraction(1)])]
     head = node[0]
+    # Un operatore unario esterno all'algebra razionale (ad esempio
+    # una radice) non ha un secondo operando. Il suo stato resta ignoto.
+    if head not in ("neg", "abs", "^", "+", "-", "*", "/"):
+        raise Unknown("operator %r" % head)
     if head in ("neg", "abs"):
         out = []
         for v in fractions(node[1], collect):
@@ -387,8 +399,6 @@ def fractions(node, collect):
                 else:
                     collect.append(v[0])
                     out.append((pmul(u[0], v[1]), pmul(u[1], v[0])))
-            else:
-                raise Unknown("operator %r" % head)
     return out
 
 
@@ -787,17 +797,25 @@ def alter(text):
 
 # ---------------------------------------------------------------- il giro
 def run_checker(texts, name):
+    """Prima di interrogare l'oracolo devono corrispondere sia il numero
+    dei verdetti sia gli indici, senza salti o duplicati."""
     path = os.path.join(WORK, name)
     with open(path, "w", encoding="utf-8") as out:
         for t in texts:
             out.write(t + "\n")
     result = subprocess.run([CHECKER, path], capture_output=True, text=True)
-    answers = {}
+    if result.returncode not in (0, 1):
+        sys.exit(f"{name}: checker failed ({result.returncode}): {result.stderr.strip()}")
+    answers = []
     for line in result.stdout.splitlines():
         m = re.match(r"\s*(\d+)\. (ACCEPTED|REJECTED|CANNOT CHECK)", line)
         if m:
-            answers[int(m.group(1)) - 1] = m.group(2)
-    return [answers.get(i, "?") for i in range(len(texts))]
+            if int(m.group(1)) != len(answers) + 1:
+                sys.exit(f"{name}: out-of-order checker verdict {m.group(1)}")
+            answers.append(m.group(2))
+    if len(answers) != len(texts):
+        sys.exit(f"{name}: expected {len(texts)} verdicts, received {len(answers)}")
+    return answers
 
 
 def main():
@@ -810,6 +828,8 @@ def main():
 
     # I certificati del motore: accettati, e veri per l'oracolo.
     for i, (text, answer) in enumerate(zip(originals, run_checker(originals, "originals.cert"))):
+        if answer != "ACCEPTED":
+            sys.exit(f"original certificate {i + 1}: {answer}")
         try:
             truth = judge(text)
         except Unknown as e:
