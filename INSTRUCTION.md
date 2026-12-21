@@ -147,7 +147,11 @@ mode. The ordinary stream check still verifies their documented theorem.
 - **Measures** (`--search-measures FILE`): one JSON line per input file and
   per statement, with the verdict and its cost in work units, dispatches,
   goals, method calls and proof steps (schema `quaerens-search-measures`,
-  version 1). The same input gives the same file, byte for byte.
+  version 1). Each item records the complete verdict's certificate flag.
+  The field `certificate_bytes` gives its span in the certificate stream,
+  including the final newline. One span may contain several certificates.
+  A zero span means that no certificate was issued for that item.
+  The same input gives the same file, byte for byte.
 - **Budgets**: options that take a positive number. They are rarely needed.
 
   | Option | What it controls | Default |
@@ -369,11 +373,12 @@ The reader accepts:
 - products, by juxtaposition (`2x`) or with `\cdot` or `\times`. Two
   numbers are never juxtaposed: `1 2` and `1\,2` read as 12, or as a cycle
   of a permutation (section 5.13), and `3\frac{1}{2}` reads as the mixed number
-  3 + 1/2, so all three are refused; write `1 \cdot 2`, `3 \cdot
-  \frac{1}{2}` or `3 + \frac{1}{2}`. After a power a number is a factor
-  again: `2^{3} 3^{2}` is 72;
+  3 + 1/2, so all three are refused, in every domain and before any method
+  (59a); write `1 \cdot 2`, `3 \cdot \frac{1}{2}` or `3 + \frac{1}{2}`. After a
+  power a number is a factor again: `2^{3} 3^{2}` is 72;
 - powers `a^{b}`, roots `\sqrt{x}` and `\sqrt[n]{x}`, and absolute value
-  `|x|` or `\left|x\right|`;
+  `|x|` or `\left|x\right|`; a bar inside new parentheses or braces never
+  closes one opened outside them, so `|\sin(2|x|)|` is read as written;
 - factorials `n!`, binomials `\binom{n}{k}`, Fibonacci numbers `F_{n}` and
   harmonic numbers `H_{n}`;
 - the greatest common divisor `\gcd(a, b)` and the least common multiple
@@ -395,8 +400,23 @@ The reader accepts:
   a declared operation of a structure (5.8);
 - sums `\sum_{k=1}^{n}` and products `\prod_{k=1}^{n}`;
 - the constants `\pi` and `e`;
-- the functions `\sin`, `\cos`, `\tan`, `\cot`, `\arcsin`, `\arccos`,
-  `\arctan`, `\arccot`, `\ln` (natural logarithm) and `\log_{b}` (base `b`);
+- the functions `\sin`, `\cos`, `\tan`, `\cot`, `\sec`, `\csc`, `\arcsin`,
+  `\arccos`, `\arctan`, `\arccot`, `\ln` (natural logarithm) and `\log_{b}`
+  (base `b`). `\operatorname{sen}`, `\operatorname{tg}`,
+  `\operatorname{ctg}` and `\operatorname{arctg}` are other names of `\sin`,
+  `\tan`, `\cot` and `\arctan`. `\sec u` is `\frac{1}{\cos u}` and `\csc u`
+  is `\frac{1}{\sin u}`, undefined where the divisor is zero. An argument
+  without parentheses is one factor with its power, and a number takes the
+  letters and the `\pi` that follow it: `\ln x^{2}` is `\ln(x^{2})`, `\sin 2x`
+  is `\sin(2x)`, `\sin 1\pi` is `\sin(1\pi) = 0`. To multiply afterwards write
+  `\pi\sin 1`, `\sin(1)\pi` or `\sin 1 \cdot \pi`, as the answers do;
+- an angle in degrees, only after a number: `30^{\circ}`, `22.5^{\circ}` and
+  `30^\circ` are the exact constants `\frac{\pi}{6}`, `\frac{\pi}{8}` and
+  `\frac{\pi}{6}`. `x^{\circ}` is refused: write `\frac{\pi x}{180}`;
+- the membership `u \in [a, b)` in an interval, also inside a condition and
+  with an infinite end: it stands for the two comparisons `a \le u` and
+  `u < b`. `u \notin [a, b)` is not accepted: write the two half-lines with
+  `\lor`;
 - the closed arithmetic operators `\lceil u \rceil`, `\operatorname{floor}`,
   `\operatorname{ceil}`, `\operatorname{frac}`, `\min`, `\max`,
   `\operatorname{sgn}`, `\operatorname{round}`, the percentage `\%`,
@@ -1510,8 +1530,9 @@ the checker reads every turn the windows reach:
 \forall x \in \mathbb{R}\ (3\pi < x < 4\pi \implies \sin x > 0)   % FALSE, only in the turn of (3 pi, 4 pi)
 ```
 
-Not yet covered: square roots in the coefficients or in the angles, an
-absolute value under a derivative sign.
+Not yet covered by this certificate: square roots in the coefficients, an
+absolute value under a derivative sign. Square roots in the angles are
+handled by the change of scale below (270).
 
 **Monotone preimages and rational windows (18p-31, 18p-32).** The common
 argument `u` of a direct trigonometric comparison may be `x^{d}` (positive
@@ -1556,10 +1577,417 @@ and each table row. `checker --expect` currently covers the affine
 `trig-preimage-source` format described above. Reciprocal and bounded-window
 certificates retain their theorem over the recorded expression and table.
 
+**Waves of one angle with real parameters (chapter 285).**
+A request `\forall a, b \in \mathbb{R}\ \{x \in \mathbb{R} \mid C\}` with up
+to four real parameters, where `C` is one comparison that becomes
+
+```text
+A sin(θ) + B cos(θ)  REL  C      or      p tan(θ) + q  REL  0,      θ = W x + P
+```
+
+is solved completely. `A`, `B`, `C`, `p`, `q`, `W` and `P` are polynomials in
+the parameters with rational coefficients, square roots of integers and `\pi`.
+Products and powers of waves of the same angle are first reduced with the
+product formulas, so `\sin x \cos x > a` belongs to the family. `\cot` is read
+as a tangent. Phases that differ by known multiples of `\frac{\pi}{12}` are
+combined. The threshold may also be a wave of an angle of the parameters, as
+in `\sin x > \sin a` and `\tan x > \tan a`.
+
+```latex
+\forall a \in \mathbb{R}\ \{x \in \mathbb{R} \mid \tan x > a\}                  % solved: \exists k \in \mathbb{Z}\ (\arctan(a) + k\pi < x < \frac{\pi}{2} + k\pi)
+\forall a \in \mathbb{R}\ \{x \in \mathbb{R} \mid \sin x > a \cos x\}           % solved: \exists k \in \mathbb{Z}\ (\arctan(a) + 2k\pi < x < \arctan(a) + \pi + 2k\pi)
+\forall a \in \mathbb{R}\ \{x \in \mathbb{R} \mid \sin(a x) > \frac{1}{2}\}     % solved, by the sign of a
+\forall a, b, c \in \mathbb{R}\ \{x \in \mathbb{R} \mid a \sin x + b \cos x > c\}   % solved, by c against \pm\sqrt{a^{2} + b^{2}} and the sign of a
+\forall a \in \mathbb{R}\ \{x \in \mathbb{R} \mid \sin x > \sin a\}             % solved, with an integer j that chooses the turn of a
+```
+
+The answer lists every case of the parameters, including the ones where an
+amplitude or the frequency vanishes and where the threshold equals an extreme
+value. When `A` or `B` has a constant sign the phase is an arctangent;
+otherwise it is `\pm\arccos\frac{B}{\sqrt{A^{2}+B^{2}}}` by the sign of `A`,
+which gives the right quadrant. If the conditions on the cases contain one
+parameter only, they are solved for it. The integer letters of the answer are
+never letters of the request: when it uses `k`, the solutions use `j`. The
+certificate `parameter-waves`
+(chapter 285 of `checker.c`) binds the request and the written answer. The
+checker rereads both, derives the coefficients, and compares the two sets for
+every combination of signs of the polynomials that decide the cases.
+
+The equivalence with written solutions, where the unknown is the last
+quantified letter and the solutions use `\exists k \in \mathbb{Z}`, has the
+same certificate:
+
+```latex
+\forall a \in \mathbb{R}\ \forall x \in \mathbb{R}\ (\tan x > a \iff \exists k \in \mathbb{Z}\ (\arctan(a) + k\pi < x < \frac{\pi}{2} + k\pi))     % PROVED
+\forall a \in \mathbb{R}\ \forall x \in \mathbb{R}\ (\tan x > a \iff \exists k \in \mathbb{Z}\ (\arctan(a) + k\pi \le x < \frac{\pi}{2} + k\pi))   % FALSE, counterexample a = 0, x = 0
+```
+
+It is `FALSE` only with values of all the letters where the checker finds that
+the two sides have different truth values. The engine tries small rational
+parameters, or rational multiples of `\pi` when a parameter is an angle, and
+multiples of `\frac{\pi}{12}` for the unknown. A wrong equivalence that agrees
+with the condition at all the points tried is not decided.
+
+Outside the family, and declined by this method: two angles with different
+frequencies, a wave multiplied by the unknown, several comparisons joined by
+connectives, a divisor that contains a parameter (`\frac{\sin x}{a}`), a phase
+with parameters together with a frequency that can vanish, and more than seven
+independent polynomials in the cases.
+
+**A quadratic in one wave with real parameters (chapter 286).**
+The same request is solved when the comparison becomes
+
+```text
+A w² + B w + C  REL  0,   w = sin(θ), cos(θ) or tan(θ)      or      v (B w + C)  REL  0,   (v, w) = (cos, sin) or (sin, cos)
+```
+
+with `θ = W x + P`, where `W` is a nonzero number. `\cos(2x)` is reduced to the
+square of the other wave present and `\sin(2x)` to a product, so
+`\cos(2x) + a \sin x > 1` and `\sin(2x) + a \cos x > 0` belong to the family. With the
+sine and the cosine there may be one parameter, with the tangent up to four.
+
+```latex
+\forall a \in \mathbb{R}\ \{x \in \mathbb{R} \mid \cos(2x) + a \sin x > 1\}        % solved, with changes at a = -2, 0, 2
+\forall a \in \mathbb{R}\ \{x \in \mathbb{R} \mid \sin(2x) + a \cos x > 0\}        % solved: the zeros of \cos x are kept
+\forall a \in \mathbb{R}\ \{x \in \mathbb{R} \mid \tan^{2} x + a \tan x > 0\}       % solved, by the sign of a
+\forall a, b \in \mathbb{R}\ \{x \in \mathbb{R} \mid \tan^{2} x + a \tan x + b < 0\}  % solved: a^{2} - 4b > 0 and the arctangents of the two roots
+```
+
+The cases are the signs of `A`, of the discriminant and of the polynomial at
+`-1` and `1`. A root is written as an arcsine, an arccosine or an arctangent of
+a fraction or of `\frac{-B \pm \sqrt{D}}{2A}`. The certificate is again
+`parameter-waves` (chapter 286 of `checker.c`): for every combination of signs
+the checker orders the angles where the comparison can change, finds its truth
+between them, and requires every written endpoint to be one of these angles.
+Equivalences with written solutions are proved and refuted as above.
+
+Declined: a polynomial of higher degree in a wave, a quadratic in the sine or
+cosine with two or more parameters, and a frequency that contains a parameter.
+
+**The values of a parameter for which a comparison holds for every x, or for
+some x (chapter 287).** The request asks for the values of one real parameter:
+
+```latex
+\{a \in \mathbb{R} \mid \forall x \in \mathbb{R}\ (\sin x + a \cos x \le 2)\}        % solved: -\sqrt{3} \le a \le \sqrt{3}
+\{a \in \mathbb{R} \mid \forall x \in \mathbb{R}\ (\sin x + \sin(2x) \le a)\}     % solved: the greatest value, \sqrt{\frac{207 + 33\sqrt{33}}{128}}, and beyond
+\{a \in \mathbb{R} \mid \exists x \in \mathbb{R}\ (a \sin x + \cos x > 3)\}        % solved: a < -2\sqrt{2} \lor a > 2\sqrt{2}
+\{a \in \mathbb{R} \mid \forall x \in \mathbb{R}\ (\sin(2x) + a \cos x \le 3)\}    % solved: r_{1} \le a \le r_{2}, and the answer defines the two numbers
+\forall a \in \mathbb{R}\ ((\forall x \in \mathbb{R}\ (\sin x + a \cos x \le 2)) \iff -2 \le a \le 2)   % refuted, a = -2
+```
+
+The two sides are polynomials in the sine and cosine of multiples of one angle
+`W x`, up to four times it after the products are expanded, with coefficients
+that are polynomials in the parameter with rational coefficients. In an
+equivalence the quantified comparison needs its own parentheses, and the
+written values compare the parameter alone with numbers (`a \ge \frac{1}{4}`, not
+`4a \ge 1`).
+
+With `t = \tan(W x / 2)` the difference of the sides has the sign of a
+polynomial in `t`, and the signs it takes can change only at the real zeros of
+a resultant in the parameter. One rational value decides each interval between
+two zeros, and rational zeros are tested themselves. At an irrational zero the
+greatest and least values over a turn are limits of the neighbouring ones. An
+endpoint is written as a fraction, with radicals, or as `r_{i}`. The answer then
+continues with the definition of each name, two fractions around the number and
+a polynomial of which it is the only root between them:
+
+```latex
+r_{1} \le a \le r_{2},\ -\frac{123}{50} < r_{1} < -\frac{49}{20},\ r_{1}^{6} - 21r_{1}^{4} + 768r_{1}^{2} - 4096 = 0,\ \ldots
+```
+
+The definitions belong to the answer the certificate proves. The names take the
+first of the letters `r`, `s`, `t` that the request does not use, and a request
+that contains `r_{i}` itself is refused, as it is with any letter it does not
+quantify. The certificate is `parameter-values` (chapter 287 of `checker.c`): the checker
+computes the resultant again, counts the real roots with Sturm sequences in
+every interval and compares the written set there and at every zero.
+
+Declined: tangents, phases, irrational coefficients such as `\sqrt{3} \sin x`,
+two or more parameters, a letter `x` restricted to an interval or also outside
+the sine and cosine (`\sin x > a x`), and a set that contains, or misses, an
+isolated irrational value. When the resultant has a high degree and long
+coefficients (`\sin(4x) + a \sin(3x) - \cos(2x) + (a - 1)\cos x \le a + 5`, degree
+15) its roots can exceed the work allowance, and the answer is `NOT PROVED`.
+
+**One elementary phase (chapters 291-293).** A request
+`\{x \in D \mid C\}` whose comparisons are rational expressions in the sine,
+cosine, tangent and cotangent of one common phase `p(x)` is answered with all
+the preimages, when `p` is a composition of rational functions of any degree,
+roots, `|x|`, exponentials with a positive rational base or `e`, and
+logarithms. `D` is `\mathbb{R}`, `\mathbb{R}^{+}` or an interval, and the
+interval ends and bounds conjoined to the condition can be `q + r\pi` or
+signed square roots of nonnegative rationals. The connectives `\land` and
+`\lor` join the comparisons. The coefficients are rational numbers or square
+roots of rational numbers. Several arguments are allowed when each is a rational
+multiple of the same phase plus a multiple of `\frac{\pi}{12}`.
+
+An affine phase can use the same certificate when the earlier periodic
+methods found an answer without one. A system written with `\begin{cases}`
+is read as the conjunction of its rows. The angular calculation also
+supports guarded squaring of comparisons involving a square root, a sum
+of two square roots or a square root divided by an expression. The method
+requires nonnegative radicands. It separates positive and negative
+denominators and checks signs before each squaring.
+
+The method has three exact steps. With `t = \tan\frac{p}{2}` the condition
+becomes the sign of polynomials, and its solutions are finitely many arcs
+repeated with period `\frac{2\pi}{n}`. The domain of `p` splits into pieces on
+which `p` is strictly monotone, each with its exact range. On a piece the
+preimage of an arc is the interval between the preimages of its ends, for
+exactly the turns `k` whose arc lies in the range; an arc cut by an end of the
+range is written apart:
+
+```latex
+\{x \in \mathbb{R} \mid \sin(\pi x^{2}) > 0\}             % solved: -\sqrt{1 + 2k} < x < -\sqrt{2k} \lor \sqrt{2k} < x < \sqrt{1 + 2k} (k \ge 0)
+\{x \in \mathbb{R} \mid \sin(\frac{\pi}{x}) > 0\}         % solved: x > 1 \lor \frac{1}{1 + 2k} < x < \frac{1}{2k} (k \le -1, and k \ge 1)
+\{x \in \mathbb{R} \mid \sin(2^{x}) > \frac{1}{2}\}       % solved: \log_{2}(\frac{\pi}{6} + 2k\pi) < x < \log_{2}(\frac{5}{6}\pi + 2k\pi) (k \ge 0)
+\{x \in \mathbb{R} \mid \cos(x^{2} - 3x + 2) > 0\}        % solved: one interval around \frac{3}{2}, then two intervals for every k \ge 1
+\{x \in \mathbb{R} \mid \sin(x^{3} - 3x) > \frac{1}{2}\}  % solved: \rho_{1}(\frac{\pi}{6}) < x < \rho_{2}(\frac{\pi}{6}) \lor \ldots
+\{x \in \mathbb{R} \mid \sin(x^{2}) + \sin x > 1\}        % chapter 312 uses independent turns
+```
+
+The points where `p` is undefined stay outside the answer, also when a factor
+cancels: `\sin(\frac{x^{3} + x}{x}) > 0` excludes `0`. The intervals may
+accumulate at such a point, as at `0` for `\sin(\frac{\pi}{x})`.
+
+Where a piece has no inverse written with roots, or no single formula of the
+second degree that holds on the whole piece, the end of an interval is
+`\rho_{i}(t)`. The note of the verdict defines it: `\rho_{2}(t)` is the unique
+root `v` of `v^{3} - 3v = t` with `v` in `[-1, 1]`. It exists and is unique
+because the function is strictly monotone on that piece and the range of `k`
+keeps `t` in its image. A critical angle is written as a rational multiple of
+`\pi`, or with an inverse function of a rational or quadratic number; otherwise
+it is `2\arctan(r_{j})`, and the note says which real root of which polynomial
+`r_{j}` is.
+
+The certificate `phase-preimage` (chapters 291-293 of `checker.c`) carries the
+request, the written answer, the definitions of the names, the period and the
+name of every critical angle. The checker reads the request with its own
+reader, rebuilds the arcs, the monotone pieces and the ranges of `k`, checks
+every angle exactly, and writes the answer again: it must agree letter by
+letter. `checker --expect` binds it to the original request.
+
+The single-phase method excludes two phases that are not rational multiples of one another up to a
+rational multiple of `\pi` (the verdict names both and says why; `angular-fibers`
+handles some of them); the unknown also outside the trigonometric functions; a
+phase that mixes `\pi` with rational coefficients, as `\pi x^{3} + x`;
+transcendental coefficients; a phase whose domain has an isolated point; and
+`\neg`, `\implies` and `\iff` between the comparisons. An undecided request of this kind
+carries the precise reason before the one of the last method tried.
+
+**Interval preimages and projections (chapter 312).** A real solution
+request may include several universally quantified real parameters, a finite window, and
+conditions joined by `\land` or `\lor`. A strict comparison is reduced to
+bounds on the unknown. The endpoints can depend on the parameter and on
+bound indices. Every comparison with an undefined term is false. For
+example, the branch with `\arcsin(a)` contributes no values when `a<-1`,
+so `\sin u>a` also needs the branch `a<-1` on the domain of `u`.
+
+```latex
+\{x \in \mathbb{R} \mid \sin x > 0 \land \sin(x+\frac{\pi}{8}) > 0\}
+\forall a \in \mathbb{R}\ \{x \in \mathbb{R} \mid \frac{\sin x-a}{\cos x}>0\}
+\{x \in \mathbb{R} \mid \sin x+\cos(\sqrt{2}x)>\frac{1}{2}\}
+\{a \in \mathbb{R} \mid \forall x \in (0,\frac{\pi}{2})\ (\sin x>a x)\}
+```
+
+For the first request the result is `\exists k\in\mathbb Z\ (2k\pi<x
+\land x<\frac{7}{8}\pi+2k\pi)`. Overlapping half turns of unit
+frequency can share one integer index when their starts span less than
+half a turn. In general separate quantifiers give independent indices.
+For the second request the numerator and denominator must have the same
+strict sign. A zero denominator therefore belongs to neither branch.
+
+For strict cuts on sums the method uses a rational separator. The third
+request is the union, over all rational `p`, of the intersections of the
+preimages of `\sin x>p` and `\cos(\sqrt{2}x)>\frac{1}{2}-p`. Such a separator
+exists exactly when the original inequality is strict. For `AB>t` one
+can take nonzero rationals `p<A<q` with both `pB>t` and `qB>t`. This works
+by continuity in the forward direction and linearity in the reverse
+direction. Each `\exists p \in \mathbb{Q}` denotes a countable union.
+This representation need not merge intervals or decide emptiness.
+For `A\le B` with two everywhere defined operands, the complement
+of `B<A` includes exactly the desired boundary. This reduction requires
+a domain check. Affine semicircles use the strongest bound at each end.
+Tied endpoints are included only when every active constraint permits
+equality. A common positive integer factor can be removed from a comparison.
+All real parameter names remain reserved when introducing integer and
+rational indices. The available fresh letters and the size of the
+resulting expression limit nesting.
+
+The fourth request projects onto the parameter. Since `\sin x/x`
+decreases strictly on the positive half turn and the right endpoint is
+open, the answer is `a\le 2/\pi`. Including that endpoint changes the
+answer to `a<2/\pi`. Other projections use attained extrema or unbounded
+branches of a wave, with any excluded point retained in the quantified
+domain. A puncture can preserve the range while invalidating a universal
+comparison.
+
+The `interval-pullback` certificate binds the complete input and answer.
+The standalone checker parses both, verifies the scope and type of every
+index and checks each inverse step or projection against its hypotheses.
+It checks the two active endpoints and all containing arcs when a single
+intersection replaces several turns. A failed check or an exhausted
+budget cannot authorize a certified result.
+
+**An outer function applied to a trigonometric one (chapter 279).** A request
+over all the reals, made of comparisons joined by `\land` and `\lor`, in which
+the unknown occurs only inside `\sin`, `\cos`, `\tan` or `\cot` of arguments
+`a x + b\pi + c` with rational `a`, `b`, `c`, is solved by a change of letter.
+Outside there can be logarithms, exponentials, roots of any index up to 12,
+powers, quotients, absolute values, arcsines, arccosines and further
+trigonometric functions.
+
+```latex
+\{x \in \mathbb{R} \mid \ln(\sin x) > -1\}
+    % \arcsin\left(\frac{1}{e}\right) + 2k\pi < x < \pi - \arcsin\left(\frac{1}{e}\right) + 2k\pi
+\{x \in \mathbb{R} \mid \tan x > \sqrt[3]{2}\}
+    % \arctan\left(\sqrt[3]{2}\right) + k\pi < x < \frac{\pi}{2} + k\pi
+\{x \in \mathbb{R} \mid 4^{\cos x} - 3 \cdot 2^{\cos x} + 2 \ge 0\}
+    % x = 2k\pi \lor \frac{\pi}{2} + 2k\pi \le x \le \frac{3\pi}{2} + 2k\pi
+\{x \in \mathbb{R} \mid \ln(\cos x) \ge \ln(\sin x)\}
+    % 2k\pi < x \le \frac{\pi}{4} + 2k\pi
+```
+
+With `\theta = a x + b\pi + c` the new letter is one of four:
+
+| chart | letter | range | when |
+|---|---|---|---|
+| `s` | `t = \sin\theta` | `[-1, 1]` | both sides are functions of `t` alone |
+| `c` | `t = \cos\theta` | `[-1, 1]` | the same |
+| `t` | `t = \tan\theta` | the real line | only tangents and cotangents of `\theta` occur |
+| `y` | `\theta = j\frac{\pi}{2} + t`, `j = 0, 1, 2, 3` | `[-\frac{4}{5}, \frac{4}{5}]` | always, with two different functions inside too |
+
+The range contains every value of the letter, so the request becomes
+comparisons on one closed interval (or on the line), decided by the
+transcendental partitions of section 5.21 with their own certificates. Each
+interval of `t` is then taken back through both branches of `\arcsin` or
+`\arccos`, through `\arctan`, or through the four windows. A comparison with an
+undefined side is false, so the domain of the outer function is kept: `\ln(\sin
+x) > -1` excludes the points where the sine is not positive. Among the charts
+tried, the engine keeps the one with the fewest isolated roots. An endpoint
+without an exact form is named and located in the note, as in
+`r_{1} + 2k\pi < x < \frac{\pi}{2} + r_{2} + 2k\pi`, with `r_{1}` the unique
+zero of a written function in a written interval.
+
+The certificate `outer-preimage` (chapter 279 of `checker.c`) carries the
+request as it is written, the chart, one nested `transcendental` certificate
+for each comparison (and for each window in chart `y`) and the answer. The
+checker reads the request again, proves that each nested comparison is the
+original one in the new letter, with the same domain, by exact arithmetic on
+trigonometric polynomials, and rebuilds the written answer. An answer that the
+sign table finds without a certificate is also tried here, and replaced when
+this method gives one with a certificate and exact endpoints. `checker --expect
+SOURCE RESULT FILE` binds both texts. `tools/fuzz/fuzz_outer.py` compares the
+answers with a separate numerical reading of the request and offers the checker
+changed answers.
+
+Not decided here: an angle whose coefficient is irrational, such as `\sin(\pi
+x)`; a constant exponent that is not an integer, as in `(\cos x)^{\sqrt{2}}`
+(write a root for `\frac{p}{q}`); frequencies with a ratio that gives trigonometric polynomials of degree
+above 32 in `\frac{\theta}{2}`; more than 12 comparisons; a sign that changes
+infinitely often inside the period, as in `\sin(\tan x) > \frac{1}{2}`; a
+tangency at a point without an exact form. The answer is then `UNSUPPORTED` or
+comes from another method.
+
 **Several angles.** With more than one letter inside the trigonometric
 functions (`\sin(a + b)`, the laws of spherical trigonometry, the courses of a
 great circle) the statement is decided by the trigonometric algebra in several
 angles: see section 5.29.
+
+**The variable inside and outside the trigonometric functions: infinitely many
+solutions (273).** A condition over `\mathbb{R}` or an interval, made of
+comparisons joined by `\land` and `\lor`, whose two sides combine
+
+- powers of `x` (also `\sqrt{x}`), `\ln x`, and exponentials `e^{P(x)}` and
+  `c^{P(x)}` with `P` of degree at most 4 and the constants `c` powers of one
+  rational,
+- with `\sin`, `\cos`, `\tan` and `\cot` of `ax + b\pi`, where the numbers `a`
+  are commensurable and `b` is a multiple of `\frac{1}{12}`,
+
+by sums, products, quotients, integer powers and absolute values, is solved with
+**one argument valid for every period at once**:
+
+```latex
+\{x \in \mathbb{R} \mid x\sin x > 0\}
+    % solved: \exists k \in \mathbb{Z}\ (k \ge 0 \land 2k\pi < x < \pi + 2k\pi) \lor
+    %         \exists k \in \mathbb{Z}\ (k \le 0 \land -\pi + 2k\pi < x < 2k\pi)
+\{x \in \mathbb{R} \mid (x^{2} - 4)\cos x \ge 0\}
+    % solved: the two central intervals, then one family for k \ge 1 and one for k \le -1
+\{x \in \mathbb{R} \mid e^{x}\sin x > 1\}
+    % solved: r_{1} < x < r_{2} \lor \exists k \in \mathbb{Z}\ (k \ge 1 \land r_{3,k} < x < r_{4,k})
+    %         (r_{1} is the unique zero of \sin(x) - e^{-x} in (0, \frac{\pi}{2}) (0.588532 < r_{1} < 0.588533); ...;
+    %          r_{3,k} is the unique zero of \sin(x) - e^{-x} in (2k\pi, \frac{\pi}{2} + 2k\pi) for every integer k \ge 1; ...)
+\{x \in \mathbb{R} \mid \frac{x - \sin x}{x^{3}} > \frac{1}{10}\}
+    % solved: r_{1} < x < 0 \lor 0 < x < r_{2}
+\{x \in \mathbb{R} \mid x|\sin x| > 1\}
+    % solved: r_{1} < x < r_{2} \lor r_{3} < x < r_{4}, then two families for k \ge 1
+```
+
+`r_{i}` is one root, isolated between two neighbouring decimals; `r_{i,k}` is
+one root for each integer `k` of the stated range, the only zero of the
+written function in the written open interval. The index is the first letter of
+`k`, `j`, `m`, `n`, ... that the request does not bind itself, as its unknown or
+in a family `\exists k \in \mathbb{Z}`. `r` and `e` cannot be bound letters:
+the answer uses them for the roots and for Euler's number. An exact endpoint is
+written when there is one: a multiple of `\pi`, a root of degree at most two,
+`\arcsin`, `\arccos`, `\arctan`, `\ln` or `e` of a rational number.
+
+A comparison that contains `|E|` is first split into the cases `E \ge 0`, where
+`|E|` is `E`, and `E < 0`, where it is `-E`. The method then writes each
+comparison as the sign of a product of powers of factors, keeps every divisor
+different from zero, and cuts each half line into finitely many cells and a
+tail. On a cell the `n`-th derivative of a factor has
+a certain sign, and the signs at the two ends then give, one derivative at a
+time, a constant sign or exactly one zero. On the tail `x = u + kT` the angle
+depends only on `u`: the factor is divided by its dominant growth, the other
+ratios are proved decreasing, and each sign holds for every `k \ge k_{0}`, not
+for a sample of values. When one term dominates everywhere the tail has one
+sign and no family is written. The certificate `oscillating-tails`
+(chapter 273 of `checker.c`) carries the source, the written answer, the cuts
+and the orders `n`. The checker reads the source again, rebuilds the factors and
+their derivatives, proves every sign with its own intervals, and compares the
+answer it writes with the given one, character by character.
+
+A **statement** `\forall x \in D\ (\Phi)` over `\mathbb{R}` or an interval is
+decided by the same cells, where `\Phi` joins such comparisons with `\land`,
+`\lor`, `\implies` and `\iff`, and may contain sets with infinitely many
+pieces, written with an integer index:
+
+```latex
+\forall x \in \mathbb{R}\ (x\sin x = 0 \iff \exists k \in \mathbb{Z}\ (x = k\pi))                    % proved
+\forall x \in (0, +\infty)\ (\frac{\sin x}{x} > 0 \iff \exists k \in \mathbb{Z}\ (2k\pi < x < \pi + 2k\pi))   % proved
+\forall x \in \mathbb{R}\ (x\sin x = 0 \iff \exists k \in \mathbb{Z}\ (x = 2k\pi))                   % false, x = \pi
+\forall x \in \mathbb{R}\ (x > 20 \implies x\sin x > -x)                                       % false, x = \frac{15\pi}{2}
+\forall x \in (0, \frac{\pi}{2})\ (\sin x > \frac{2x}{\pi})                                         % proved
+\forall x \in (0, \frac{\pi}{2})\ (\tan x > \frac{6}{5}x)                                         % false, x = \frac{1}{2}
+\forall x \in \mathbb{R}\ (|\sin x| \le |x|)                                                  % proved
+```
+
+After `\exists k \in \mathbb{Z}` stands one parenthesis with conjunctions joined
+by `\lor`. In each, the comparisons without `x` bound `k`, and the others give
+either `x = \alpha + kT` or both ends of an interval with the same step `T`; `\alpha`
+and the ends are `q + p\pi` with rational `q` and `p`, and `T` is a rational or a
+rational multiple of `\pi`. The statement is PROVED when the implication "`x \in D`
+implies `\Phi`" holds in every cell, at every cut and on both tails. It is FALSE
+when it fails with certainty at one exact point `q + p\pi`, which is all that its
+certificate carries. Every index, uniform or not, is decided from the whole range
+of `k`, never from a window of values. A written end of another form
+(`x = \ln 2`, a named root `r_{i,k}`), a negated or nested quantifier, and a step
+whose ratio to the period of the signs is not an integer, or that asks for more
+than four periods, leave the statement to the other methods.
+
+Not handled: angles that are not commensurable (`\sin x + \sin(\sqrt{2}x)`) or
+not linear (`\sin(x^{2})`), a constant shift that is not a multiple of
+`\frac{\pi}{12}` (`\sin(x + 1)`), an absolute value inside an angle
+(`\sin|x|`) or more than three of them in one comparison, a constant that multiplies
+two dominant terms of the same growth so that they cancel for some angles on
+the tail without an exact zero, two roots of different factors that approach
+each other on the tail (`||x\sin x| - 1| > 1`, where the zeros of
+`x\sin x - 1` and `x\sin x - 2` both tend to `k\pi`), logarithms or roots of anything but a monomial
+(`\sqrt{x + 1}`, `\ln(x + 1)`), and the unknown `r`. These give the verdict of the
+other methods. `tools/fuzz/fuzz_tails.py` generates new conditions, checks every
+answer and every named root against a 50-digit oracle, turns the closed answers
+into right and slightly wrong statements, and alters accepted certificates.
 
 ### 5.5 Derivatives, limits, integrals
 
@@ -1807,6 +2235,13 @@ stated antiderivative that jumps is not proved:
 \int \lfloor x \rfloor \, dx = x\lfloor x \rfloor + c                  % not proved: it jumps at the integers
 ```
 
+A rational polynomial of degree at most two in `\ln(\sin(ax))` can be
+integrated from zero to `\pi/(2a)` or `\pi/a` for positive rational `a`.
+For `\ln(\cos(ax))` the upper endpoint is `\pi/(2a)`. Substitution scales
+both the bounds and the differential. Reflection in the first quadrant
+reduces cosine to sine. These Fourier moment results have a numerical
+consistency check and currently lack independent certificates.
+
 Some **improper integrals without an elementary antiderivative** have a
 value by a theorem of their family (chapter 191). Some of these paths
 still have no independent certificate: Frullani's theorem extended to complex exponents for
@@ -1978,8 +2413,11 @@ When the antiderivative divides by a parameter, the answer is given by
 cases, as books do: `\begin{cases} \frac{1 - \cos\left(a\right)}{a} & a \neq 0 \\ 0 & a = 0 \end{cases}`.
 An answer by cases can also be stated: each case is an answer, `&`, and
 its conditions, `a = 0` or `a \neq 0` joined by `\land`; the cases are
-separated by `\\`. For an indefinite integral each case is written
-`F + c`, with the same constant. The cases must cover every value of the
+separated by `\\`. For an indefinite integral each case uses the same arbitrary constant.
+Choose a letter from `c`, `k`, `C`, `K` that is distinct from the integration
+variable and absent from the integrand, the primitive and the case guards.
+For example, `\int 1\,dc = c + k` uses `k` for the arbitrary constant.
+The cases must cover every value of the
 parameters that the hypotheses allow, and each is proved on its own.
 Without the hypothesis `a \neq 0`, the statement
 `\forall a \in \mathbb{R}\ \left(\int_{0}^{1} \sin(a x)\,dx = \frac{1 - \cos(a)}{a}\right)`
@@ -2352,6 +2790,90 @@ each constant and verifies \(AN=(\det A)b\) before specializing \(N/\det A\).
 \{(r,s)\in\mathbb{R}^{2}\mid 2\pi r-s=1\land s=3\}
 ~~~
 
+**Certified constants: radicals, cosines, \(\pi\), \(e\), logarithms.** The entries of
+a matrix, and the coefficients and right sides of a linear system, may mix
+real roots of any index, also nested, cosines, sines and tangents of rational
+multiples of \(\pi\), the numbers \(\pi\), \(e\) with rational powers, and
+logarithms of positive rational numbers. The requests are the arithmetic of
+matrices, determinant, trace, transpose, inverse and powers, the rank,
+equalities and inequalities, `kernel`, `image` and `basis`, linear systems in
+named unknowns or in one vector, `Spec` over R or C, `Definiteness`, `QR`,
+`Orthonormalize`, `Schur`, `Cholesky`, `OrthogonalDiagonalization` and `SVD`.
+Real letters bound by an outer `\forall` may enter the entries as such, in
+\(\cos\) and \(\sin\) of a rational multiple of the letter, and in \(e\) to
+such a multiple; the answer then holds for every value.
+
+~~~latex
+\begin{pmatrix}\sqrt[3]{2}&1\\1&1\end{pmatrix}^{-1}
+\{(x,y)\in\mathbb{R}^{2}\mid \sqrt{2}x+y=1\land x+\sqrt{2}y=2\}
+\operatorname{Spec}_{\mathbb{R}}(\begin{pmatrix}0&\sqrt{2}&0\\\sqrt{2}&0&1\\0&1&0\end{pmatrix})
+\operatorname{Schur}_{\mathbb{R}}(\begin{pmatrix}1&2\\3&4\end{pmatrix})
+\operatorname{rank}_{\mathbb{R}}(\begin{pmatrix}1&\pi\\\pi&\pi^{2}\end{pmatrix})
+\forall t\in\mathbb{R}\ (\begin{pmatrix}\cos t&-\sin t\\\sin t&\cos t\end{pmatrix}^{-1})
+~~~
+
+Every quantity is a quotient of polynomials with rational coefficients in
+these constants, reduced with the relation that defines each radical, cosine
+and sine. It is zero only when the reduced form vanishes identically, and
+nonzero or of a given sign only when an interval certifies it. So \(\pi\),
+\(e\) and the logarithms act as independent letters in identities, and
+nothing is ever deduced from their independence, which is not known for
+\(\pi\) and \(e\) together. When a pivot or a difference is neither
+identically zero nor separated from zero at 2048 bits, the verdict is
+`NOT PROVED` with that reason. The **real-matrix** certificate carries the
+constants and one witness for each radical and constant cosine; the checker
+rereads the request and the answer and repeats products, pivots and signs.
+
+A real eigenvalue that cannot be written with radicals found by this method
+is given as `\operatorname{Root}_{(a,b)}(p)`, the only root of `p` between
+the rational numbers `a` and `b`; `Spec` over R then is complete by a Sturm
+count. `Schur`, `OrthogonalDiagonalization` and `SVD` need all eigenvalues in
+radicals, and `Schur` over R needs them real. The method refuses cosines of
+other arguments, logarithms of irrational numbers, more than 14 independent
+constants, and the inverse of a singular matrix.
+
+In these requests and in the loci below, `e` is Euler's number, `i` the
+imaginary unit and `I_{n}` an identity matrix only where the statement does not
+bind the letter. In `\{e\in\mathbb{R}\mid\ldots\}` or
+`\forall i\in\mathbb{R}` the letter is an ordinary real number, and the
+constants are written `\mathrm{e}` and `\mathrm{i}`. Two numbers written one
+after the other, such as `1 0` or `2\frac{1}{2}`, are refused, because the
+second may be a mixed number: a product of numbers needs `\cdot`, except
+after a power with a braced exponent, so `2^{3} 3^{2}` is 72. The checker
+accepts only explicit answers: no determinant, rank or other operator, no
+operation between matrices, and no unknown inside its own value. The free
+parameters of a solution set never take the names `e`, `i`, `I`, `O`, `T`.
+
+**One real letter: loci, cases, quantifiers.** The entries may depend on one
+real letter through a single coordinate: the letter itself, the powers of one
+exponential \(e^{t/d}\), or \(\cos\) and \(\sin\) of multiples of one
+\(t/d\). A condition compares determinants or other scalar expressions,
+compares matrices with `=` and `\ne`, or compares a rank with an integer;
+several comparisons are joined by `\land` or by `\lor`.
+
+~~~latex
+\{t\in\mathbb{R}\mid \operatorname{rank}_{\mathbb{R}}(\begin{pmatrix}\cos t&\sin t\\\sin t&\cos t\end{pmatrix})=1\}
+\{x\in\mathbb{R}\mid \det\begin{pmatrix}e^{x}&1\\2&e^{x}\end{pmatrix}\ge 0\}
+\forall t\in\mathbb{R}\ (\operatorname{rank}_{\mathbb{R}}(\begin{pmatrix}\cos t&\sin t\\\sin t&\cos t\end{pmatrix}))
+\forall t\in\mathbb{R}\ (\begin{pmatrix}e^{t}&2\\1&1\end{pmatrix}^{-1})
+\exists t\in\mathbb{R}\ (\det\begin{pmatrix}\cos t&1\\1&1\end{pmatrix}=0)
+~~~
+
+The answers are the set of solutions, such as
+`t = \frac{\pi}{4} + \frac{k\pi}{2} (k integer)`, the rank by cases, and the
+inverse with the set where it exists; a quantified condition is proved or
+refuted. Each comparison is the sign of one polynomial in a coordinate: the
+letter, the exponential, or \(\tan(\varphi/2)\), where \(\varphi\) is the
+largest angle of which all the circular functions are multiples and
+\(\varphi=\pi\) is examined apart. The
+**matrix-locus** certificate lists the critical values, one rational sample
+between any two of them, and their written names; the checker divides each
+polynomial by the corresponding factors, proves with a Sturm sequence that
+nothing real is left, and writes the answer again from its own table. The
+critical values must be expressible with the radicals of the previous
+paragraph; a condition that mixes two coordinates, such as
+\(t\cos t=1\), or a letter under a root or a logarithm is outside the method.
+
 **Elementary symmetric systems.** A conjunction or a cases environment
 may specify all elementary symmetric sums in the unknowns, with rational
 right sides. The equations may be reordered and scaled. For a monic
@@ -2369,10 +2891,12 @@ of every tuple, and requires the full multinomial count. Incomplete
 factorizations give no conclusion from this method.
 
 **Matrix powers by induction.** A constant square rational matrix can be
-raised to a natural index. Give the proposed matrix formula explicitly.
+raised to a natural index and compared with an explicit matrix formula.
 Entries may use polynomials in the index, division by nonzero rational
 constants and powers of nonzero rational numbers with that index.
 The first index is one for `\mathbb{N}` and zero for `\mathbb{N}_{0}`.
+Requests for the formula, and all other entries, belong to the next
+paragraph.
 
 ~~~latex
 \forall k\in\mathbb{N}_{0}\ (\begin{pmatrix}1&3\\0&1\end{pmatrix}^{k}=\begin{pmatrix}1&3k\\0&1\end{pmatrix})
@@ -2382,6 +2906,96 @@ The engine verifies the first value and the recurrence \(F(k+1)=A F(k)\).
 The **power-induction** checker independently reads the original formula,
 checks the first value and verifies \(F(k+1)=F(k)A\) entry by entry. Each
 recurrence with its initial value determines all subsequent powers.
+
+**General powers, exponentials and their limits (chapters 306-308).** The
+engine computes the general power `A^{n}` and the exponential `e^{tA}` of a
+constant matrix, decides equalities about them and finds their limits.
+
+~~~latex
+\forall n \in \mathbb{N}\ (\begin{pmatrix} 1 & 1 \\ 1 & 0 \end{pmatrix}^{n})                         % solved: the formula of Binet
+\forall n \in \mathbb{N}\ (\begin{pmatrix} 2 & 1 \\ 0 & 2 \end{pmatrix}^{n} = \begin{pmatrix} 2^{n} & n 2^{n-1} \\ 0 & 2^{n} \end{pmatrix})
+\forall a, b \in \mathbb{R}\ \forall n \in \mathbb{N}\ (a \ne b \implies \begin{pmatrix} a & 1 \\ 0 & b \end{pmatrix}^{n})
+\forall n \in \mathbb{N}\ (\operatorname{tr}(\begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}^{n}) = 3^{n} + 1)
+\forall t \in \mathbb{R}\ (e^{t \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix}})
+e^{\begin{pmatrix} 1 & 1 \\ 0 & 2 \end{pmatrix}}
+\lim_{n \to +\infty} \begin{pmatrix} \frac{1}{2} & \frac{1}{2} \\ \frac{1}{4} & \frac{3}{4} \end{pmatrix}^{n}
+\nexists \lim_{n \to +\infty} \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix}^{n}
+\lim_{t \to +\infty} e^{t \begin{pmatrix} -1 & 1 \\ 1 & -1 \end{pmatrix}}
+~~~
+
+- **Statement.** One letter is the variable: an index in `\mathbb{N}` or
+  `\mathbb{N}_{0}`, or a real letter in the exponent of `e` (also
+  `\exp(...)`). Other letters are real and may occur in the matrix. The
+  hypotheses are comparisons joined by `\land` before `\implies`. Without
+  `=` the statement is a request. An exponential without a variable needs
+  no quantifier.
+- **Expressions.** Sums, products, transposes, `\det` and
+  `\operatorname{tr}` of matrices up to 16 x 16, `I`, columns, and powers
+  with an exponent `kn + c`, with k and c integers. Entries and scalar
+  factors use rational numbers, square roots of rational numbers, `\pi`,
+  powers such as `2^{n-1}`, `e^{-3t}`, binomials `\binom{n}{k}` with a
+  written k, `\sin`, `\cos`, `\sinh`, `\cosh`, and `\arctan`, `\arccos`,
+  `\arcsin` of constants as angles.
+- **Closed forms.** Rational eigenvalues and their Jordan blocks give terms
+  such as `n(n-1) 2^{n-3}`; conjugate real eigenvalues give the formula of
+  Binet; conjugate complex eigenvalues give `r^{n} \cos(n \theta)`. An
+  irreducible factor of degree three or more stays a sum over its roots,
+  `\sum_{\alpha^{3}-\alpha-1=0} \alpha^{n} M(\alpha)`. With letters, the
+  eigenvalues are read on the diagonal or from a discriminant that is an
+  exact square. A singular matrix has its first indices as separate cases,
+  `\begin{cases} ... & n = 1 \\ ... & n \ge 2 \end{cases}`.
+- **False equalities** are refuted at a point: an index and a value of every
+  letter, or the order of a derivative at `t = 0` in which the two sides
+  differ. A divisor that vanishes inside the stated domain is also a
+  counterexample. An equality of constant exponentials is decided with the
+  theorem of Lindemann and Weierstrass.
+- **Limits** are those of matrices with rational entries. The limit of
+  `A^{n}` exists exactly when every eigenvalue other than 1 has modulus less
+  than 1 and the eigenvalue 1 has no Jordan block of order two or more. For
+  `e^{tA}` the conditions are a negative real part and the eigenvalue 0. The
+  answer is the matrix, or `\nexists` followed by the request.
+- **Definedness.** An equality is proved only if both sides are defined at
+  every index of the domain, from the first one, and at every real time. With
+  `\mathbb{N}_{0}` a side that contains `0^{2n-1}` is not defined at `n = 0`,
+  and the equality is false. `0^{0}` is 1.
+- **Certified differences.** Two sides are declared different only when their
+  difference is known to be nonzero: an algebraic number, a polynomial in
+  `\pi`, a combination of exponentials of algebraic numbers, or a number with
+  angles that a certified interval separates from zero. Multiples of
+  `\frac{\pi}{12}` written as `\arctan(1)` or `\arcsin(0)` are recognized. An
+  equality that depends on a relation between other angles, such as
+  `\arctan(2) + \arctan(\frac{1}{2}) = \frac{\pi}{2}`, is `NOT PROVED`.
+- **Letters and numbers.** A letter that the statement binds loses its fixed
+  meaning: after `\forall I \in \mathbb{R}` the letter `I` is a number, after
+  `\forall T \in \mathbb{N}` the exponent `T` is a power, not the transpose,
+  and a bound `e` is not Euler's number. Two numbers side by side, `2\,3` or
+  `2\frac{1}{2}`, are refused here too, also in front of a matrix.
+- **Not decided.** Products of two variable powers of matrices that do not
+  commute, as a request; a sum over roots inside a larger expression or a
+  trace; closed forms whose divisors are not excluded by a hypothesis (the
+  reason names the missing hypothesis); spectra that need letters under a
+  square root; some requests `A^{kn}` with k at least 2 and two letters, such
+  as `\begin{pmatrix} 1-a & a \\ b & 1-b \end{pmatrix}^{2n}`; a limit in which
+  the variable also occurs outside the matrix powers, or in which one of
+  several powers has no limit. The verdict is `NOT PROVED`, with the reason.
+
+The **matrix-powers** checker does not use eigenvalues. It reads the original
+statement and the written formula, verifies the first value and
+`F(n+1) = F(n) A` (or `F(0) = I` and `F' = A F`) as identities between
+exponential polynomials, and checks that every divisor is nonzero on the
+domain. A counterexample is evaluated again with exact algebraic numbers. The
+**matrix-limit** checker computes the characteristic polynomial, removes the
+root 1 (or 0), applies the Schur-Cohn test to the remaining factor g and
+compares the written matrix with `g(A)/g(1)` (or `g(A)/g(0)`). It passes to the
+limit inside a function only where the function is continuous and defined
+around the limit of its argument: a nonzero limit in a divisor, a positive one
+under a square root, one strictly between -1 and 1 in `\arcsin` and `\arccos`.
+It accepts no exponent and no lower index of a binomial that only tends to its
+value. The fuzz script `tools/fuzz/fuzz_mpower.py` has the modes `power`,
+`exp`, `limit`, `function` and `compose`; the last one writes its own right and
+wrong certificates for the checker alone. An answer must be explicit: a table
+of numbers and formulas, perhaps times a number, and sums over roots. A power,
+product, sum, transpose, determinant or trace of matrices is not an answer.
 
 **Matrix families on a punctured real line.** One real parameter may
 occur in a denominator whose zeros are confined to the origin. State
@@ -2456,13 +3070,15 @@ entries and compared with `\equiv ... \pmod{n}`. Rules of writing:
   it ends before `)` or a connective. A negation is written
   `\lnot (A \equiv B \pmod{m})`;
 - a number times a matrix is written after the matrix, `A (a + d)`, or
-  inside its entries; `2 \begin{pmatrix} ... \end{pmatrix} = ...` is refused,
-  because the reader could not tell where the comparison begins;
+  inside its entries; this reader refuses `2 \begin{pmatrix} ... \end{pmatrix} = ...`,
+  because it could not tell where the comparison begins (the equations of
+  chapters 309–311 below read it);
 - the two sides must have the same size; a matrix is not compared with a
   number (the `0` alone is the zero matrix of the other side's size), and
   matrices are not ordered with `<` or `\le`;
-- at most 24 different lowercase letters in one side, and inside one side
-  no inverse, no rank and no division by a letter.
+- at most 24 different lowercase letters in one side. A side with an inverse,
+  a rank or a division by a letter goes to the cases on the letters (chapter
+  294, "Cases on several letters").
 
 **Fixed-size polynomial identities.** A single equality between matrices,
 preceded only by universal quantifiers over all of `\mathbb{R}`,
@@ -2488,8 +3104,8 @@ matrix entries and at most eight rows for its determinant expansion.
 The canonical monomials of chapter 4 allow up to eight distinct factors.
 If the sparse route cannot finish, the earlier interpolation method can
 still decide the statement; when neither can, the result stays undecided.
-The rule is about fixed dimensions and polynomial entries; it does not
-establish a theorem for every symbolic matrix dimension.
+The rule is about fixed dimensions and polynomial entries; theorems for
+every order are the subject of chapters 303-305, below.
 
 **Diagonal and block-diagonal powers.** Before expanding scalar polynomials,
 the sparse route can normalize a power of a fixed-size block-diagonal matrix.
@@ -2546,6 +3162,24 @@ to the internal sequence index only when the function-sequence parser
 accepts that interpretation. Malformed or out-of-scope names are not
 accepted by the adapter. Unicode Greek input is not added.
 
+**Bound `e` and `I` (59i).** Unbound, `e` is Euler's number and `I` is the
+identity matrix. A scalar quantifier or set binds the ordinary number
+throughout its body. A partition on the real line can check a request such
+as `\{e \in \mathbb{R} \mid \arcsin(\ln(e)) > \frac{1}{2}\}` using its
+original letter. The answer uses isolated root names when the conventional
+notation for Euler's number would collide with the unknown. The spectral and
+typed matrix readers use a declared scalar `I` directly and bind supported
+results to the original source. `I_{n}` denotes a dimensioned identity only
+where `I` is unbound.
+
+Some other numeric methods use a fresh name and report the correspondence in
+the verdict, for example `bound letters renamed: e = x`. A legacy
+certificate for the renamed formula covers the formula it records. A matrix
+claim involving a bound `I` needs a certificate for the original reading to
+receive a conclusive verdict from the rename path. A bound `i` is an
+ordinary scalar, with the imaginary unit available through `\mathrm{i}`
+in readers that support it.
+
 **Square matrices of symbolic dimension (31u, 32i).** Start with a
 universal positive natural dimension, then declare square matrices of that
 size over a single ring `\mathbb{Z}`, `\mathbb{Q}` or `\mathbb{R}`. A
@@ -2554,7 +3188,8 @@ matrix over its formal polynomial ring is written, for example,
 variable to be quantified. Use the same dimension letter throughout.
 The identity is `I_n` (or `I_{n}`), and `0` as the other member of a matrix
 equality denotes the zero matrix. Products are juxtaposed or written with
-`\cdot`. Nonnegative integer powers and powers `n` and `n-1` are read.
+`\cdot`; as in section 4.4, two numbers are never juxtaposed, so
+`1\,000 A` and `2\frac{1}{2} A` are refused. Nonnegative integer powers and powers `n` and `n-1` are read.
 Write operator arguments in parentheses: `\det(M)`,
 `\operatorname{adj}(M)`, `\operatorname{tr}(M)`. The zero polynomial
 has degree minus infinity; matrix degree is the maximum of the entry
@@ -2601,11 +3236,243 @@ Symbolic refutations still carry an explicit exact matrix witness rather
 than this universal proof certificate. In a false symbolic claim a concrete integer
 matrix witness can be found by exact computation. For example, replacing
 `- A` with `+ A` in the last formula is `FALSE` at `n = 1, A = [[1]]`.
-The reader and rules cover this fragment, not arbitrary linear algebra
-or all identities of matrix polynomials; other claims are left undecided.
+The reader and rules cover this fragment, not all identities of matrix
+polynomials; a claim without polynomials in `t` that they leave open is
+tried by the calculus of chapters 303-305, described next.
 The work limit of the fixed-size recheck is the sparse budget of 32g-2,
 with polynomial degree at most 16 and up to six declared matrices; an
 incomplete recheck never produces `PROVED`.
+
+#### Equations whose unknown is a matrix (chapters 309–311)
+
+When the size of an unknown matrix is a concrete number, its entries are
+finitely many letters and a matrix equation is a system of polynomial
+equations in them. One method decides the linear equations
+(`AX = B`, `AX = XA`, `AXB = C`, `AX + XB = C`) and the polynomial ones
+(`X^{2} = A`, `X^{2} = X`, `X X^{T} = I`), with the complete set of
+solutions, and the statements about the same entries:
+
+```latex
+\{X \in \mathbb{R}^{2 \times 2} \mid \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix} X = X \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}\}
+    % \{\begin{pmatrix} t - s & \frac{2}{3} s \\ s & t \end{pmatrix} \mid s, t \in \mathbb{R}\}
+\{(x,y,z,w) \in \mathbb{R}^{4} \mid \begin{pmatrix} x & y \\ z & w \end{pmatrix}^{2} = \begin{pmatrix} 1 & 0 \\ 0 & 4 \end{pmatrix}\}
+    % \{(1, 0, 0, 2), (1, 0, 0, -2), (-1, 0, 0, 2), (-1, 0, 0, -2)\}
+\forall a \in \mathbb{C}\ \{v \in \mathbb{C}^{2} \mid \begin{pmatrix} a & 1 \\ -1 & a \end{pmatrix} v = 0\}
+    % one row for a = i, one for a = -i, one for a \ne i \land a \ne -i
+\forall a \in \mathbb{R}\ (\operatorname{Sylvester}_{\mathbb{R}}(\begin{pmatrix} a & 0 \\ 0 & 1 \end{pmatrix},
+    \begin{pmatrix} 1 & 0 \\ 0 & 2 \end{pmatrix}, \begin{pmatrix} 1 & 1 \\ 1 & 1 \end{pmatrix}))
+\{a \in \mathbb{R} \mid \exists X \in \mathbb{R}^{2 \times 2}\ (\begin{pmatrix} a & 1 \\ 1 & a \end{pmatrix} X = I)\}
+    % a \ne 1 \land a \ne -1
+\forall a,b,c,d \in \mathbb{R}\ (\begin{pmatrix} a & b \\ c & d \end{pmatrix}^{2} = 0 \implies a + d = 0)
+\forall X \in \mathbb{R}^{2 \times 2}\ (X^{2} = I \iff X = I \lor X = -I \lor (\operatorname{tr} X = 0 \land \det X = -1))
+```
+
+**What is read.**
+
+- The field is `\mathbb{Q}`, `\mathbb{R}` or `\mathbb{C}`, one for the
+  whole statement. An unknown or a parameter is a number (`a \in K`), a
+  vector (`v \in K^{3}`), a matrix (`X, Y \in K^{2 \times 3}`) or a tuple
+  of numbers (`(x, y) \in K^{2}`).
+- An expression is made of rational numbers, square roots of constants,
+  `i` over `\mathbb{C}`, letters, matrices, vectors written `(1, k, 2)`,
+  `I`, `0`, sums, products, natural powers, `^{T}`, `^{*}`, `\det` and
+  `\operatorname{tr}`. A number may precede a matrix (`3X`), and a constant
+  matrix may have the exponent `-1`. As elsewhere, two numbers side by side
+  (`2 3`, `2\frac{1}{2}`) are refused.
+- A declared letter loses its fixed meaning: after `\forall i \in \mathbb{C}`
+  or `\{I \in \mathbb{R}^{2 \times 2} \mid ...\}` the letters `i` and `I` are
+  an unknown number and an unknown matrix. When the statement uses `T` as a
+  name anywhere, for a number or a matrix, the transpose is written
+  `X^{\top}`, and `X^{T}` is refused: it would be a power.
+- Every divisor of the source is a constant different from zero, before any
+  simplification: `\frac{1}{\frac{1}{x}} = x`, `(\frac{1}{x})^{0} = 1` and
+  `\operatorname{rank}(\begin{pmatrix} \frac{1}{x} \end{pmatrix}) \le 1` have
+  no meaning at `x = 0`, and this method leaves them to the others.
+- A condition joins `=` and `\ne` with `\land`, `\lor`, `\lnot`,
+  `\implies`, `\iff`, `\forall` and `\exists`. Chains such as `A = B = C`
+  are read.
+- A request is `\{X \in K^{m \times n} \mid condition\}`, with parameters
+  after `\forall a, b \in K`; `\operatorname{Sylvester}_{K}(A,B,C)` and
+  `\operatorname{Lyapunov}_{K}(A,C)` after `\forall a \in K` are the
+  requests `AX + XB = C` and `AX + XA^{*} = C`.
+- `\operatorname{rank}(M)`, also `\operatorname{rank}_{K}(M)` with the same
+  field, is compared with a written integer (`= 1`, `< 2`, `\ge 2`, ...).
+  `\forall a \in \mathbb{C}\ (\operatorname{rank}(M))` and
+  `\forall a \in \mathbb{C}\ (\det(M))` ask for the value: the rank is a
+  table with one row for each value, such as
+  `\begin{cases} 1 & a = i \lor a = -i \\ 2 & a \ne i \land a \ne -i \end{cases}`.
+- Every letter needs a domain. `\det \begin{pmatrix} a & b \\ c & d \end{pmatrix} = ad - bc`
+  alone is refused, and the reason names the letters `a, b, c, d`; so is
+  `AX = B` with no values for `A` and `B`.
+
+**What is answered.** Without quantifiers in the condition, the answer is a
+union of families `\{element \mid s, t \in K \land conditions\}` with the
+isolated solutions listed at the end, or `\emptyset`. A condition among the
+free letters appears when the solutions form a curve or a surface that has
+no polynomial parametrization, as for `X^{2} = I`. With parameters, the
+answer is a list of cases that covers every value once. When the condition
+has quantifiers, the answer is an equivalent condition without them, or
+`\forall a \in K`, or `\nexists a \in K`.
+
+**The method.** The system is transformed by equivalences: a letter is
+solved from an equation that is linear in it with a coefficient that cannot
+vanish, an equation is split into its factors, a sum of squares over
+`\mathbb{R}` gives one equation for each square, and a Gröbner basis
+suggests a further equation in `\det X`, in `\operatorname{tr} X` or in one
+entry. For a two by two square root this equation is the one that
+Cayley–Hamilton gives, and here it comes out of the ideal.
+
+**The certificate** `matrix-system` contains the source, the written answer
+and the tree of those steps. The checker reads the source and the answer
+with its own reader, repeats every step with its own polynomials (an added
+equation must be the written combination of the others, a factorization must
+multiply back) and compares each leaf with the written family: the same
+element, the same free letters, the same conditions, and every family and
+case used. A divisor written in the answer, also one that a simplification
+would cancel, must be different from zero wherever its family is used; the
+conditions of the answer are equations and `\ne`, and the checker does not
+decide an answer that contains `<` or `\le`. An accepted certificate proves that the written set is exactly
+the set of solutions, or that the statement has the written truth value. A
+false statement about all matrices carries the entries of a counterexample.
+For a request with quantifiers the certificate contains two proofs, from the
+condition to the written one and back. For the value of a rank or of a
+determinant it proves that each row gives the right value and that the rows
+cover every choice of the parameters; the checker writes the minors by itself.
+
+**Limits.** At most 23 letters after the entries are written out (a three by
+three unknown with two others of the same size does not fit), sides up to 5,
+eight independent square roots, powers up to 24. The letters quantified inside
+one side of `\iff` count twice, because the equivalence is proved as two
+implications and each has its own letters. Order relations between the
+entries are outside this method (the next paragraph has the one case with a
+single parameter), and so are the inverse of an unknown
+matrix, the entries over `\mathbb{Z}`, and roots of degree three and more
+that have no expression with square roots: those requests stay
+`UNSUPPORTED` or `NOT PROVED`. In the rows of a table an equation such as
+`a^{3} = 2` may stay as a condition on the parameter. The search counts its work in visited terms
+and gives up at a fixed number, the same on every machine.
+
+#### The values of a parameter for which a quadratic form keeps its sign (chapter 311e)
+
+A request about one real parameter may ask for the sign of a polynomial of
+degree at most two in other real letters, for every value of those letters:
+
+```latex
+\{a \in \mathbb{R} \mid \forall x,y \in \mathbb{R}\ (x^{2} + 2axy + 4y^{2} \ge 0)\}
+    % -2 \le a \le 2
+\{a \in \mathbb{R} \mid \forall x,y,z \in \mathbb{R}\ (x^{2} + y^{2} + z^{2} + 2axy + 2ayz \ge 0)\}
+    % -\frac{\sqrt{2}}{2} \le a \le \frac{\sqrt{2}}{2}
+\{a \in \mathbb{R} \mid \forall x,y \in \mathbb{R}\ ((x,y) \ne (0,0) \implies x^{2} + 2axy + 4y^{2} > 0)\}
+    % -2 < a < 2
+\{a \in \mathbb{R} \mid \forall x \in \mathbb{R}^{2}\ (x^{T} \begin{pmatrix} 1 & a \\ a & 4 \end{pmatrix} x \ge 0)\}
+\{a \in \mathbb{R} \mid \exists x,y \in \mathbb{R}\ (ax^{2} + 2xy + ay^{2} < 0)\}
+\forall a \in \mathbb{R}\ ((\forall x,y \in \mathbb{R}\ (x^{2} + 2axy + 4y^{2} \ge 0)) \iff -2 \le a \le 2)
+```
+
+- **What is read.** The condition joins, with the connectives, comparisons
+  (`=`, `\ne`, `<`, `\le`, `>`, `\ge`, also in chains) between polynomials in
+  the parameter and quantified conditions on one polynomial `f` whose
+  coefficients are polynomials in the parameter: `\forall x, ... (f \ge 0)`,
+  `(f > 0)`, the same with `\le` and `<`, `\exists x, ... (f < 0)` or
+  `(f \le 0)`, and `x \ne 0 \implies f > 0` when `f` has only terms of degree
+  two. The same conditions after `\forall a \in \mathbb{R}` or
+  `\exists a \in \mathbb{R}` are statements. A product `x^{T} M x` is compared
+  with a number; two matrices, also with one entry, are not ordered, so a
+  comparison of two forms is written `x^{T} M x - x^{T} N x \ge 0`.
+- **The method.** `f \ge 0` everywhere means that the symmetric matrix of `f`
+  (with one more row for the terms of degree one and the constant) is
+  positive semidefinite, that is, that all its principal minors are
+  nonnegative; for `f > 0` its rank must also exceed the rank of the
+  quadratic part. The real roots of the minors and of the other polynomials
+  cut the line of the parameter into points and open intervals on which every
+  sign is constant.
+- **The certificate** `parameter-cells` contains the source, the written
+  answer and the increasing list of those roots. The checker computes the
+  minors again from the source, divides them by the written roots and shows
+  with Sturm's theorem that no other real root is left; then it compares the
+  source and the written answer on every point and every interval. The answer
+  must compare the parameter with constants: `a^{2} \le 4` is not accepted in
+  the place of `-2 \le a \le 2`.
+- **Limits.** One real parameter; at most four letters under a quantifier
+  (with no terms of degree one the same limit holds), at most 24 roots, all
+  written with square roots. When a root of degree three or more has no such
+  expression, the request is `UNSUPPORTED` and the reason says so.
+
+#### Theorems on matrices of arbitrary order
+
+Chapters 303-305 decide statements about matrices, vectors and scalars whose
+orders are letters, by combining facts instead of recognising a theorem.
+Declare every order first, in `\mathbb{N}` (an order is at least 1), then
+the matrices, the column vectors and the scalars:
+
+```latex
+\forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (AB = I_{n} \implies BA = I_{n})
+\forall m,n,p \in \mathbb{N}\ \forall A \in \mathbb{R}^{m\times n}\ \forall B \in \mathbb{R}^{n\times p}\ (\operatorname{rank}(A)+\operatorname{rank}(B)-n \le \operatorname{rank}(AB))
+\forall n \in \mathbb{N}\ \forall \lambda \in \mathbb{R}\ \forall A \in \mathbb{R}^{n\times n}\ (\det(A-\lambda I_{n}) = 0 \iff \exists x \in \mathbb{R}^{n}\ (x \ne 0 \land Ax = \lambda x))
+\forall n \in \mathbb{N}\ \forall A,B \in \mathbb{R}^{n\times n}\ (\det(A+B) = \det(A)+\det(B))
+```
+
+The first three are `PROVED`; the last is `FALSE`, with the matrices that
+show it.
+
+**What is read.** The sets `\mathbb{N}`, `\mathbb{N}_{0}`, `\mathbb{Z}`,
+`\mathbb{Q}`, `\mathbb{R}` and `\mathbb{C}`, with matrices
+`\mathbb{R}^{m\times n}` and columns `\mathbb{R}^{n}`; an order is a letter
+of `\mathbb{N}` or a positive integer. Quantifiers may stand anywhere, under
+`\neg`, `\land`, `\lor`, `\implies` and `\iff`. Terms are sums, products by
+juxtaposition or `\cdot`, quotients by a scalar, literal powers (negative
+ones for the inverse), `A^{T}`, `A^{-1}`, `I_{n}`, or `I` where the order is
+clear, `\det`, `\operatorname{tr}`, `\operatorname{rank}`,
+`\operatorname{adj}`, `\dim\ker(A)`, `\langle x,y\rangle` and `\|x\|^{2}`
+over the real numbers. A scalar may have a letter as exponent, as in
+`c^{n}` and `(-1)^{n}`. Write the argument of an operator in parentheses;
+without them it is a single factor, and where that could mislead, as in
+`\det AB` or `\det A(c+1)`, the statement is refused. An exponent without
+braces is one sign, as in LaTeX: `A^12` is `2A`. Two numbers in a row and
+a number before a fraction of numbers are not products (section 4.4):
+`2\frac{1}{2} A` is refused, `2 \cdot \frac{1}{2} A` is `A`. The identity is
+a matrix, never a number: `A^{I}` is refused. A letter that the statement
+binds has no other meaning: where `T` or `I` is bound, an exponent `T` is not
+the transpose and `I` is not the identity, and a statement that uses both
+meanings is refused. The comparisons `=` and `\ne` hold between terms of
+the same shape, with `0` for the zero matrix; `<`, `\le`, `>` and `\ge`
+between real scalars. Every sum, product and comparison must make sense for
+all orders: `A + 1` and `AA` with `A` rectangular are refused. As elsewhere,
+a comparison with an undefined side is false, so `A^{-1}A = I_{n}` needs the
+hypothesis `\det(A) \ne 0`: without it the statement is `FALSE` at `A = 0`.
+
+**How it is decided.** Two searches take turns, in fixed amounts of work.
+
+- A proof assumes the opposite of the statement and looks for a
+  contradiction. Equalities become rewrite rules between noncommutative
+  polynomials, completed up to a bounded length, so that a consequence is a
+  sum `\sum U_i (L_i - R_i) V_i` of the hypotheses `L_i = R_i`. To these are
+  added known facts, each with its hypotheses: the trace is cyclic; the
+  determinant is multiplicative, and `\det(I_m + XY) = \det(I_n + YX)`;
+  `X\operatorname{adj}(X) = \det(X) I`; a right inverse of a square matrix
+  is its inverse; a square matrix with determinant zero, or a matrix whose
+  rank is smaller than the number of its columns, has a nonzero vector in its
+  kernel; `\operatorname{tr}(X^{T}X) \ge 0` over the reals, and zero only
+  for `X = 0`; the rank inequalities of Sylvester and Frobenius and those for
+  sums and Gram matrices; the rank of an idempotent matrix is its trace.
+  Inequalities are combined with nonnegative coefficients.
+- An example computes the statement exactly for orders up to 3 and entries
+  among 0, 1, -1, 2, -2, 1/2 and -1/2 (3 and -3 in place of the halves
+  over the integers). It refutes a statement with `\forall` and proves one
+  with `\exists`.
+
+Every verdict has a `matrix-calculus` certificate. The checker (chapters
+303-305 of `checker.c`) reads the source again, computes its own normal forms
+and accepts each fact only where its hypotheses on orders and field hold.
+
+**Limits.** An order cannot be an expression such as `2k-1`: write
+`n = 2k-1` as a hypothesis. There are no powers of a matrix with a letter as
+exponent, no absolute values, no block matrices or entries `a_{ij}`, no
+eigenvalues as a list, no norms other than `\|x\|^{2}`. A false statement
+whose counterexamples need an order above 3, other entries or complex numbers
+stays `NOT PROVED`, such as `\operatorname{tr}(A^{T}A) = 0 \implies A = 0`
+over `\mathbb{C}`; so does a consequence beyond the bounds of the completion,
+since the word problem for these relations has no general algorithm.
 
 #### Rank with an explicit scalar domain
 
@@ -2633,10 +3500,11 @@ rank 1 over the field with two elements.
 
 Matrix entries use integers, fractions, sums, differences, products and
 integer literal powers, including negative powers of nonzero elements.
-No free scalar parameter is accepted. A root or a transcendental constant
-requires a scalar representation that this rank frontend does not yet
-compute. Over R and C the field is unrestricted mathematically, while the
-written entries must belong to the exact subfield represented above.
+No free scalar parameter is accepted by this frontend. Roots, transcendental
+constants and one real letter are covered by the paragraphs on certified
+constants and on loci above. Over R and C the field is unrestricted
+mathematically, while the written entries must belong to the exact subfield
+represented above.
 There is no floating-point tolerance or numerical zero test.
 
 The input is a `pmatrix`, `bmatrix`, `matrix` or `array` literal, or the
@@ -3130,7 +3998,9 @@ The separate model search tests up to 1,024 assignments per selected
 shape with orders one or two and entries from `-1,0,1`. These
 windows and the work budget bound the search. Failure to close
 an equality or find a valid model remains inconclusive. The method
-does not infer positivity, full rank or a statistical model.
+does not infer positivity, full rank or a statistical model; what it
+leaves open is tried by the calculus of chapters 303-305 (section 5.9,
+"Theorems on matrices of arbitrary order").
 
 **Simple random sampling without replacement** (44b-5).
 Take a uniform sample of `n` labelled units from a finite population of
@@ -6982,7 +7852,7 @@ that it is a normal subgroup: moreover `g^{-1} h g \in H` for every `g` in
 subgroups of a group, and is then a set: `\forall H \le G`,
 `\exists N \trianglelefteq G`. `A \cong B` (or `\simeq`) says that two
 groups are isomorphic, `A \not\cong B` (or `\ncong`) that they are not;
-a side can be a quotient `G / N`, which stands only beside `\cong` and in
+a side can be a quotient `G / N`, which in this permutation syntax stands beside `\cong` and in
 `|G / N|`, the number of its cosets. `|G : H|` is the index of `H` in `G`.
 `\langle \ldots \rangle` also takes sets among its generators:
 `\langle H, K \rangle` is the join of two subgroups.
@@ -7201,6 +8071,25 @@ blocks `group_homomorphisms` and `book_group_homomorphisms` of
 `tools/fuzz/fuzz_group_homomorphisms.py` generates unseen statements of the
 family and decides them with a brute-force oracle.
 
+#### Invariant subgroups and canonical quotient actions
+
+Chapter 315 takes one ambient group of arbitrary cardinality. Use a single-letter binder such as $\forall G\in\mathbf{Grp}$. The following declarations can bind several subgroups one at a time and at most one automorphism.
+
+```tex
+\forall G\in\mathbf{Grp}\ \forall H\le G\ \forall K\trianglelefteq G\ \forall f\in\mathrm{Aut}(G)\ (f(H)=H\implies f([H,G])=[H,G]\land Z(K)\trianglelefteq G)
+\forall P\in\mathbf{Grp}\ \forall N\le P\ ((\forall u\in\mathrm{Aut}(P)\ (u(N)=N))\land[P,P]\subseteq N\implies\operatorname{InducedAction}(P/N)\in\operatorname{Hom}(\operatorname{Out}(P),\mathrm{Aut}(P/N)))
+\forall P\in\mathbf{Grp}\ \forall B\subseteq P\ (B=\langle t^2\mid t\in P\rangle\implies P/B\in\mathbf{Vec}_{\mathbb{F}_2})
+```
+
+Subgroup terms include the ambient group, declared subgroups, $Z(H)$, $[H,K]$, $H\cap K$, $\langle x^n\mid x\in H\rangle$ and $\operatorname{Squares}(H)$. Brackets denote the subgroup generated by all $hkh^{-1}k^{-1}$ with $h\in H$ and $k\in K$. The last two power constructors generate a subgroup, with degree two in the last form. Exponents are positive decimal integers. Put multiple digits in braces. A subset binder requires a defining equality with a subgroup term as the entire antecedent. Its name is available only in the conclusion.
+
+The body in parentheses is a conjunction or one implication between conjunctions. Parenthesize local universal quantifiers within a conjunction. Use $H\trianglelefteq G$ for normality, $f(H)=H$ for invariance under the declared automorphism and $\forall u\in\mathrm{Aut}(G)\ (u(H)=H)$ for characteristicity. The relation $[G,G]\subseteq H$ states that the denominator contains every commutator.
+
+Quotient assertions include normality of the denominator. The denominator of $G/N$ is one term without a top-level intersection. Use $\operatorname{Abelian}(G/N)$, $\forall x\in G/N\ (x^m=1)$ or $G/N\in\mathbf{Vec}_{\mathbb{F}_p}$ with a literal prime $p$. The last assertion uses the group law for addition and repeated addition for scalar multiplication. This requires an abelian quotient annihilated by $p$.
+
+The term $\operatorname{InducedAction}(G/N)$ in a homomorphism assertion specifies the canonical action. For domain $\mathrm{Aut}(G)$ it sends $f$ to the automorphism $xN\mapsto f(x)N$. For domain $\operatorname{Out}(G)$ it uses any representative of the outer class. The codomain must be $\mathrm{Aut}(G/N)$ with exactly the same denominator. The proof checks independence of representatives, invertibility and compatibility with composition. An arbitrary homomorphism, such as a constant map, would give a weaker assertion.
+
+A positive certificate records invariance and exponent information for each subterm. The checker verifies each row from its operands. A negative certificate gives a multiplication table, an assignment and a failed requirement. The checker verifies the group laws and all hypotheses, including universal conditions on automorphisms by complete enumeration on the given table. This method admits at most 95 distinct subgroup terms, nesting below 64 and positive integers up to the C integer limit. The current counterexample search uses semidirect products of a cyclic group of order at most three by a group of order two. A failed search leaves the assertion open to other methods.
 ### 5.14 Numerical series
 
 A series is written `\sum_{n=n_{0}}^{\infty} a_{n}`: the index under the
@@ -8016,9 +8905,15 @@ are not all supported. The input translation remains the engine's responsibility
 In a conclusion, a sequence can be read at a composite index `c n + d`,
 with integers `c \ge 1` and `d \ge 0`, written inside braces or
 parentheses: `a_{2n}`, `a_{2n+1}`, `a_{n+1}`, `a_{3k+2}`, `f(2n)`. The
-hypotheses keep the common index (`a_{2n}` in a hypothesis is outside the
-language), and so does a composite index that could be smaller than its
-letter, such as `a_{n-1}`. The epsilon form of a conclusion may bind two
+general algebra of limits keeps a common hypothesis index. A separate
+coverage test (56c-5) accepts a conjunction of limits of one sequence at
+indices `c n + d` with a common scalar limit and a conclusion at
+`b n^p + e`. Positive multipliers and powers, and nonnegative offsets, are
+bounded by 1000. The independent `sequence-cover` check works on the
+sequence after subtracting the common limit. It checks all image residues
+modulo the least common multiple of the steps (up to 1000000), or a
+recurring missed residue for a counterexample. An index that could be
+smaller than its letter, such as `a_{n-1}`, is outside this rule. The epsilon form of a conclusion may bind two
 index letters, with a threshold guard on both of them in either order
 (the product filter: `m, n \ge N` together). This is the Cauchy condition:
 
@@ -8377,7 +9272,8 @@ methods of section 5.3. When they do not decide it, three more methods
 work on it together (chapters 60–64 of `main.c`). `W` is `\mathbb{R}` or an
 interval with rational or infinite ends, open or closed; `x > a` and
 `x < b` in the condition become ends of the window. An end like `2\pi` is a
-condition `x \le 2\pi` like any other. `\log_{b} u` is read as `\frac{\ln
+condition `x \le 2\pi` like any other, or the end of a chart (chapter 276,
+at the end of this section). `\log_{b} u` is read as `\frac{\ln
 u}{\ln b}` (60a-2): its conditions of existence, `u > 0`, `b > 0` and `\ln b
 \ne 0`, are those of the logarithm in base `b`.
 
@@ -8385,7 +9281,9 @@ u}{\ln b}` (60a-2): its conditions of existence, `u > 0`, `b > 0` and `\ln b
 equivalent one by steps that keep its domain: `\frac{x - 1}{x - 1}`
 becomes `1` only together with the condition that `\frac{x - 1}{x - 1}` is
 defined, `p a - p b` with `p > 0` becomes `a - b`, `e^{a} > e^{b}`
-becomes `a > b`, `\ln u < 0` becomes `u < 1` with `u > 0`. So
+becomes `a > b`, `\ln u < 0` becomes `u < 1` with `u > 0`,
+`\sqrt[3]{a} > \sqrt[3]{b}` becomes `a > b` (with `a \ge 0` and `b \ge 0` when
+the index is even), `\sqrt[3]{u} > 0` becomes `u > 0`. So
 
 ```latex
 \{x \in [1, 4] \mid \frac{x - 1}{x - 1} > 0\}        % solved: 1 < x \le 4
@@ -8397,7 +9295,9 @@ written in the certificate and checked again by `checker.c` (chapter 41).
 
 **Lifting a complete periodic window (18p-33a).** A single comparison on
 the whole real line can have an exact common period even when it combines
-different trigonometric phases and outer elementary functions.
+different trigonometric phases and outer elementary functions. The method of
+section 5.4, with the solutions written as preimages, is tried first; this one
+answers when it stops.
 
 ```latex
 \{x\in\mathbb{R}\mid \ln(2+\sin x)>\cos x\}
@@ -8416,7 +9316,98 @@ checks the period and window coverage, binds the compact partition to
 the original comparison, and reconstructs the stated union of translates.
 It supports `--expect` with that exact source and written answer. A
 partial window, a window too short to cover a period or incommensurable
-phases cannot supply a complete result by this method.
+phases cannot supply a complete result by this method. When the checker's
+intervals are too wide to confirm a few cells of a complete partition, those
+cells are split, or the box of their root is widened, and the partition is
+checked again (272).
+
+**Phases with an irrational common measure (270).** When every phase is
+`a_i x + b_i` and the slopes `a_i` are rational multiples of one positive
+constant `w` (`\pi`, `\sqrt{2}`, `\frac{\pi}{3}`, `e`, ...), the engine puts
+`u = w x + d`, solves the question in `u`, whose slopes are rational, and
+brings the solutions back. The constants `b_i` may be any real numbers. The
+condition may combine several comparisons, and may compare `x` itself with a
+number. Requests and statements `\forall x`, `\exists x` are both accepted.
+With rational slopes the same change of variable only moves the origin: it is
+tried when the other methods answer without a certificate and one shift `d`
+leaves every constant a multiple of `\frac{\pi}{2}`, as in `\cot(x +
+\frac{\pi}{3}) \ge -1`.
+
+```latex
+\{x \in \mathbb{R} \mid \sin(\pi x) > \frac{1}{2}\}                         % solved: \frac{1}{6} + 2k < x < \frac{5}{6} + 2k (k integer)
+\{x \in \mathbb{R} \mid \tan(\pi x) > 1\}                                   % solved: \frac{1}{4} + k < x < \frac{1}{2} + k (k integer)
+\{x \in \mathbb{R} \mid \sin(2\pi x) \ge \sin(\pi x)\}                      % solved: 2k \le x \le \frac{1}{3} + 2k \lor 1 + 2k \le x \le \frac{5}{3} + 2k (k integer)
+\forall x \in \mathbb{R}\ (0 < x \land x < 1 \implies \sin(\pi x) > 0)        % PROVED
+\forall x \in \mathbb{R}\ (0 \le x \land x < 1 \implies \sin(\pi x) > 0)      % FALSE: x = 0
+```
+
+The certificate is `scaled-phase` (chapter 270 of `checker.c`). It carries the
+source, `w`, `d`, the question in `u`, its answer, the certificate of that
+answer and the written solutions. The checker compares the source with the
+question phase by phase, and the written endpoints with those of the answer,
+in exact arithmetic over products of rationals, square roots, powers of `\pi`
+and `e`, and named constants such as `\arcsin(\frac{1}{3})`. Equal normal
+forms prove equal numbers; numbers that are equal for a deeper reason are
+not recognized, and then the request stays undecided. A question in `u` that
+the engine solves without a certificate leaves the request undecided too.
+When it is solved on a period (18p-33a), the endpoints keep the names `r_{i}`
+of the zeros in `u`.
+
+**Phases in the distance from one centre (271).** When `x` occurs inside the
+trigonometric functions under absolute values `|a x + b|` that all vanish at
+the same point `c`, the engine opens them for `x \ge c` and for `x \le c`,
+solves the two periodic questions on the whole line, cuts their families at
+`c` and joins them. If `x` occurs only under those absolute values, the left
+side is the mirror image of the right one. The index `k` then runs over
+`\mathbb{N}_{0}`:
+
+```latex
+\{x \in \mathbb{R} \mid \sin|x| > \frac{1}{2}\}      % solved: \exists k \in \mathbb{N}_{0}\ \left(\frac{\pi}{6} + 2k\pi < x < \frac{5\pi}{6} + 2k\pi \lor -\frac{5\pi}{6} - 2k\pi < x < -\frac{\pi}{6} - 2k\pi\right)
+\{x \in \mathbb{R} \mid \sin|x| \le \frac{1}{2}\}    % solved: -\frac{\pi}{6} \le x \le \frac{\pi}{6} \lor \exists k \in \mathbb{N}_{0}\ (...)
+\{x \in \mathbb{R} \mid \cos|x - 1| > \frac{1}{2}\}  % solved: 1 - \frac{\pi}{3} + 2k\pi < x < \frac{\pi}{3} + 1 + 2k\pi (k integer): the cosine is even
+```
+
+The certificate is `centred-phase` (chapter 271 of `checker.c`), with one or
+two child certificates. The checker repeats the cut by itself, with interval
+signs of the endpoints. When the endpoints are roots with a name `r_{i}`,
+their place with respect to `c` is not read from the writing, and the answer
+keeps the whole family on each half-line, with `k` in `\mathbb{Z}`. The same
+form is used when a side needs two indices, as in `\sin(2|x|) \le
+\cos(|x| + 1)`. The roots of the left question continue the numbering of those
+of the right one:
+
+```latex
+\{x \in \mathbb{R} \mid \sin|x| + \sin(2x) \le \frac{1}{2}\}
+% solved: \left(x \ge 0 \land \left(2\arctan\left(r_{2}\right) - 2\pi + 2k\pi \le x \le 2\arctan\left(r_{1}\right) + 2k\pi\right)\right)
+%   \lor \left(x \le 0 \land \left(2\arctan\left(r_{4}\right) + 2k\pi \le x \le 2\arctan\left(r_{3}\right) + 2\pi + 2k\pi\right)\right)
+```
+
+Only requests `\{x \in \mathbb{R} \mid ...\}` are handled this way, not
+statements. Absolute values with different centres and `x` outside the
+trigonometric functions stay undecided.
+
+**High frequencies (272).** A single comparison of sines and cosines whose
+largest slope is at least ten times the common measure, such as `\sin(12x) +
+\sin x > \frac{1}{3}`, goes directly to the partition of one period
+(18p-33a): the table in `t = \tan\frac{x}{2}` would have degree 20 or more,
+and its Sturm chain exceeds the arithmetic width. The partition names at most
+64 roots in a period.
+
+**Phases without a common measure.** `\sin x + \sin(\sqrt{2} x)` has no
+period. When the ratios of the slopes are irrational the phases fill a torus
+densely, so in general a condition that holds at some points and fails at
+others has infinitely many solution intervals that no finite list of families
+describes. Such a request is decided only when bounds settle it for every real
+`x`, or when it compares two waves with the same amplitude, such as
+`\sin(\sqrt{2} x) > \sin x`: their difference is a product of two single
+waves, and the answer has one index for each. The others are left undecided,
+and the reason names the missing common measure:
+
+```latex
+\{x \in \mathbb{R} \mid \sin x + \sin(\sqrt{2} x) > 2\}      % solved: \nexists x \in \mathbb{R}
+\{x \in \mathbb{R} \mid \sin x + \sin(\sqrt{2} x) \le 2\}    % solved: \forall x \in \mathbb{R}
+\{x \in \mathbb{R} \mid \sin x + \sin(\sqrt{2} x) > 1\}      % undecided: no known period
+```
 
 **Certified asymptotics: Taylor remainders and dominant terms (60c-1,
 60c-2, 61i).** When a condition subtracts from a function its own Taylor
@@ -8494,7 +9485,9 @@ every affine, quadratic or constant fiber and each tangent guard.
 **Periodic inequalities and quantifiers.** The `angular-chart` certificate
 checks the entire fundamental period. It verifies all cut points, the
 open cells between them, the poles, and the lift to the original variable
-including both branches of a shifted quadratic. For a square root of an
+including both branches of a shifted quadratic (a request with such a phase is
+answered by the method of one elementary phase, section 5.4, which writes the
+families without an auxiliary variable). For a square root of an
 affine coordinate on the unit circle, the radicand and the sign of the
 other side are checked before squaring. Uniform Bernstein signs on the
 quadrants certify the comparison. A sign change inside a proposed cell
@@ -8696,6 +9689,73 @@ factor with no value in a column shows `\nexists`, and the row of the
 comparison must agree in every column with the certified answer, or the
 table is not shown.
 
+**Arcsine and arccosine (chapter 282).** `\arcsin u`, `\arccos u` and
+`\arctan u` can have any of the arguments above, not only a number. `\arcsin u`
+exists only where `1 - u^{2} \ge 0`, and this condition of existence is part of
+the condition, like `u > 0` for `\ln u`: the domain `[-1, 1]` need not be
+written. `\arccos u` is read as `\frac{\pi}{2} - \arcsin u`. Where the sides
+touch at an end of the domain, the exact value at that point decides whether
+the point belongs to the set.
+
+```latex
+\{x \in \mathbb{R} \mid \arcsin x > \frac{1}{2}\}                    % solved: \sin\frac{1}{2} < x \le 1
+\{x \in \mathbb{R} \mid \arcsin x > \frac{\pi}{3}\}                  % solved: \frac{\sqrt{3}}{2} < x \le 1
+\{x \in \mathbb{R} \mid \arcsin(2x - 1) + \arccos x > 1\}
+\{x \in \mathbb{R} \mid \arcsin x \le \frac{x}{2} + \frac{1}{2}\}    % solved: -1 \le x \le r_{1}
+\forall x \in [-1, 1]\ (\arcsin x + \arccos x = \frac{\pi}{2})       % proved
+\forall x \in [-1, 1]\ (\cos(\arcsin x) = \sqrt{1 - x^{2}})          % proved
+\{x \in \mathbb{R} \mid \sin(\arccos x) > x\}                        % solved: -1 \le x < \frac{\sqrt{2}}{2}
+```
+
+A sine, a cosine or a tangent of an inverse is rewritten in closed form:
+`\sin(\arcsin u)` is `u` where `\arcsin u` exists, `\cos(\arcsin u)` is
+`\sqrt{1 - u^{2}}`, `\tan(\arctan u)` is `u`, and `\cos(\arctan u)`,
+`\sin(\arctan u)` are `\frac{1}{\sqrt{1 + u^{2}}}`,
+`\frac{u}{\sqrt{1 + u^{2}}}`. A single comparison stated on the whole line, such as
+`\forall x \in \mathbb{R}\ (\tan(\arctan x) = x)`, is not read by this method:
+write it on an interval, or as a request.
+
+The certificate is `inverse-solutions`: it contains the statement as written
+and its answer, and one or two `transcendental` certificates. `checker.c`
+reads the statement by itself and checks that those certificates speak of its
+comparisons and of its domain (chapter 282 of `checker.c`).
+
+**The inverse of a sine, a cosine or a tangent (chapter 283).** `\arcsin(\sin
+u)` is not `u`: it is the number of `[-\frac{\pi}{2}, \frac{\pi}{2}]` with the
+same sine. With `u = ax + b`, `a \ne 0`, and the letter only in this
+position, every comparison becomes a comparison in that number, and the solutions
+repeat with the period of the function. The same holds for `\arccos(\cos u)`,
+`\arctan(\tan u)`, `\arcsin(\cos u)`, `\arccos(\sin u)` and for `\sin u` or `\cos u`
+next to them.
+
+```latex
+\{x \in \mathbb{R} \mid \arcsin(\sin x) > \frac{1}{2}\}              % solved: \frac{1}{2} + 2k\pi < x < \frac{2 \pi - 1}{2} + 2k\pi (k integer)
+\{x \in \mathbb{R} \mid \arctan(\tan x) > \frac{1}{2}\}              % solved: \frac{1}{2} + k\pi < x < \frac{\pi}{2} + k\pi (k integer)
+\{k \in \mathbb{R} \mid \arctan(\tan k) < 1\}                        % solved: -\frac{\pi}{2} + j\pi < k < 1 + j\pi (j integer)
+\{x \in \mathbb{R} \mid \arcsin(\sin x) > \frac{x}{2}\}              % solved: x < -\frac{2\pi}{3} \lor 0 < x < \frac{2\pi}{3}
+\forall x \in \mathbb{R}\ (\arccos(\cos x) \ge 0)                    % proved
+```
+
+In the third request the letter is also outside: the solutions are not
+periodic, and the partition above decides it only when a finite number of
+periods matters and the function stays on one side beyond them.
+
+The integer of the periods is `k`, or `j` when the unknown is `k`, and
+`checker.c` requires it. A root without an exact form is named `r_{i}`: with the
+unknown `r` the request stays `NOT PROVED`, and the reason asks for another letter. With the
+unknown `e` the letter is taken too: a root equal to Euler's number is written as
+`r_{i}` with its interval, and a family `e^{...}` is refused.
+
+**Limits of chapters 282–284.** An answer whose ends in one period have no
+exact form (`\arcsin(\sin x) + \cos x > 1`) is not written as a family, and the
+request stays `UNSUPPORTED`. So do most requests with the letter outside the
+fold (`\arccos(\cos x) \ge \frac{x}{2}`), a tangency at an interior point where
+the argument is stationary (`\arcsin(x^{2} - 1) > -\frac{\pi}{2}`) and a
+quotient whose two terms vanish together (`\frac{\arcsin x}{x} > 1`). A false `\forall` with a folded function is
+`UNSUPPORTED`, not `FALSE`: the method finds solution sets, not
+counterexamples. `tools/fuzz/fuzz_inverse.py` compares the answers with an
+independent oracle.
+
 **Not handled yet.** A cancellation that is still there after the common
 factor is removed (the remaining sides agree at second order again), a
 cancellation between functions other than two close logarithms or a
@@ -8714,6 +9774,119 @@ random equations of the textbook families with their roots computed by the
 oracle, the right and slightly wrong solution sets included). The block
 `transcendental_equations` of `quaerens/tests/all.tex` is the benchmark of the
 equations: 46 requests of the families above.
+
+#### Irrational window ends, statements from solution sets, requests in pieces
+
+**Windows with an irrational end (chapter 276).** The window may end at an
+exact irrational number: rational multiples of `\pi`, `e`, logarithms and
+square roots of rational numbers, combined with the four operations (a root of
+higher order, such as `\sqrt[3]{2}`, cannot be the end of a window here, only
+of a piece in chapter 278). Such an end can also be a pole, or a point where a logarithm tends to `-\infty`, or where
+both sides of the comparison tend to the same value.
+
+```latex
+\{x \in (0, \frac{\pi}{2}) \mid \tan x > x\}          % solved: 0 < x < \frac{\pi}{2}
+\{x \in (0, \frac{\pi}{2}) \mid \ln(\tan x) > 0\}     % solved: \frac{\pi}{4} < x < \frac{\pi}{2}
+\{x \in (0, \pi) \mid \ln(\sin x) > -1\}              % solved: r_{1} < x < r_{2}
+\{x \in (0, 2\pi) \mid (x - 1)\sin x > 0\}            % solved: 1 < x < \pi
+\{x \in [0, \pi] \mid \sin x \ge x\}                  % solved: x = 0
+```
+
+Next to an irrational end `H` the letter changes, `x = H - s y` with `s` a
+positive rational number: the end becomes the rational point `y = 0`, where
+the methods of chapter 62 are exact, and the truth of the conditions must be
+the same on the whole interval `0 < y \le 1`. Between the ends an ordinary
+partition with rational ends decides. At a rational end where both sides agree
+to several orders (`2\sin x + \tan x > 3x` at `0`) the exact Taylor
+coefficients say which one is the first different from zero (276a). The
+certificate `window-chart` carries the request as written, the partitions and
+the answer; `checker.c` repeats the substitution on its own reading of the
+source. A condition whose truth changes infinitely often near the end
+(`\sin\frac{1}{\pi - x} > 0` on `(0, \pi)`) has no such interval and stays
+undecided, and so does one whose sign at the end depends on a root that
+vanishes there (`\sin\sqrt{x} > \frac{x}{2}` on `(0, 1)`), which has no Taylor
+expansion.
+
+When two quotients tend to infinity together, or cancel where they have no
+value, the difference is first written as a single fraction (rule
+`single-fraction`, 60c-6), which keeps the condition that the original
+difference is defined:
+
+```latex
+\{x \in (0, 1) \mid \frac{1}{e^{x} - 1} < \frac{1}{x}\}                         % solved: 0 < x < 1
+\{x \in (0, \frac{\pi}{2}) \mid (\frac{\sin x}{x})^{3} > \cos x\}               % solved: 0 < x < \frac{\pi}{2}
+\forall x \in (0, \frac{\pi}{2})\ (\frac{1}{\sin^{2} x} < \frac{1}{x^{2}} + 1 - \frac{4}{\pi^{2}})  % proved
+```
+
+**Statements "for every" and "there is" from certified solution sets
+(chapter 277).** When no method decides a statement in one real letter, the
+engine solves the requests that decide it, with every method it has:
+
+- `\forall x \in D\ (H \implies C)` is true when the solutions of `\{x \in D
+  \mid H \land C\}` contain those of `\{x \in D \mid H\}`;
+- `\forall x \in D\ (H \implies (P \iff Q))` is true when `P` and `Q`, with
+  `D` and `H`, have the same solutions;
+- `\exists x \in D\ (C)` is true when `\{x \in D \mid C\}` is not empty, false
+  when it is.
+
+A false "for every" and a true "there is" are decided at an exact point, which
+the checker computes again.
+
+```latex
+\forall x \in \mathbb{R}\ (\cos(\sin x) > \sin(\cos x))                    % proved
+\forall x \in (0, \frac{\pi}{2})\ (x > 1 \implies \tan x > x)              % proved
+\forall x \in (0, \frac{\pi}{2})\ (\ln(\tan x) > 0 \iff x > \frac{\pi}{4})  % proved
+\forall x \in (0, \frac{\pi}{2})\ (\tan x > \frac{6}{5}x)                  % false, counterexample x = \frac{1}{2}
+\exists x \in \mathbb{R}\ (\sin x = x \land x > 0)                         % false
+```
+
+The requests may be solved by the sign table, by the periodic, analytic or
+transcendental partitions, or by the two methods of this section:
+
+```latex
+\forall x \in \mathbb{R}\ (x^{2} > 5 \land \cos x > 0 \implies |x| > \frac{9}{2})   % proved: the sign table and periodic families together
+\forall x \in \mathbb{R}\ (x^{2} > 5 \land \cos x > 0 \implies |x| > 5)             % false: counterexample x = \frac{19\pi}{12}
+```
+
+`D` is `\mathbb{R}`, `\mathbb{R}^{+}` or an interval; the conditions are
+comparisons joined by connectives. The certificate `set-bridge` carries the
+statement, each request with its answer and its own certificate, or the point.
+Two solution sets are compared through their exact ends; two answers with roots
+`r_{i}` cannot be compared, because the same name denotes different numbers in
+two certificates, and two different periodic families are not compared either.
+A condition with `\lor` is decided only when some method solves its request, or
+at a point.
+
+**Requests solved in pieces (chapter 278).** When a part of the conditions has
+finitely many solution intervals with exact ends, the other conditions are
+solved on each of them.
+
+```latex
+\{x \in \mathbb{R} \mid x < e \land \sin x > 0\}
+    % solved: 0 < x < e \lor (2k\pi < x < \pi + 2k\pi \land k \le -1)
+\{x \in \mathbb{R} \mid \sin x > \frac{1}{2} \land e^{x} > 3\}
+    % solved: \ln 3 < x < \frac{5\pi}{6} \lor (\frac{\pi}{6} + 2k\pi < x < \frac{5\pi}{6} + 2k\pi \land k \ge 1)
+\{x \in (\pi, +\infty) \mid \sin x > \frac{1}{2}\}
+    % solved: \frac{\pi}{6} + 2k\pi < x < \frac{5\pi}{6} + 2k\pi \land k \ge 1
+```
+
+The second request joins a periodic condition and one that is not: `e^{x} > 3`
+gives `x > \ln 3`, and `\sin x > \frac{1}{2}` is then solved on that
+half-line. A half-line with an irrational end is solved on a slightly larger
+one with a rational end, then cut: the pieces beyond the end stay as they are,
+those before it disappear, and the one that contains it is written with it.
+The certificate `request-pieces` carries the part, its answer, and for every
+piece the truth at a point, a solved request, a request to be cut, or the window
+alone when only bounds of the letter are left. No part is usable when every one
+has infinitely many separate intervals (`\sin x > 0 \land \sin(x^{2}) > 0`), or
+ends without an exact form (`x + \ln x > 2 \land \sin x > 0`).
+
+**Giving up early.** On an unbounded window the partition first looks for a
+tail `[B, +\infty)` where every condition has a constant truth value. When no
+such tail exists (`\tan(\sqrt{2}x) > \tan x`, whose poles never stop), the
+tail is reported as unresolved at once instead of being cut until the work
+budget is spent. The script `tools/fuzz/fuzz_endpoints.py` checks the three
+methods against an independent oracle.
 
 ### 5.22 Series of functions and power series
 
@@ -10293,24 +11466,158 @@ itself (chapters 51 and 52 of `checker.c`): it translates the statement again,
 recomputes every identity with its own polynomials and every sign, and
 computes the statement exactly at the point of a counterexample.
 
+**Bounds and triangles: one or two independent angles.** When the method above
+does not decide, chapter 288 of `main.c` takes the statements whose angles
+depend on at most two free ones, after the linear equations among the
+hypotheses have been used (`a + b + c = \pi` leaves two angles of a triangle).
+It decides bounds reached at an interior point, which no comparison of signs
+gives, and it also reads:
+
+- at most 6 letters, each over `\mathbb{R}` or over an interval whose endpoints
+  are rational multiples of `\pi`, with linear comparisons between angles as
+  hypotheses or inside the formula (`x + y < \frac{\pi}{2}`,
+  `|x - y| < \frac{\pi}{2}`, `a = b`);
+- constants in the arguments that are multiples of `\frac{\pi}{12}`, absolute
+  values (at most 5 in a comparison), and square roots of rational numbers
+  (at most three different primes under the roots);
+- a system `\begin{cases} P \\ Q \end{cases}`, which is `P \land Q`.
+
+```latex
+\forall x, y \in \mathbb{R}\ (|\sin(x + y)| \le |\sin x| + |\sin y|)   % proved, certified
+\forall x, y \in (0, \pi)\ (\sin\left(\frac{x + y}{2}\right) \ge \frac{\sin x + \sin y}{2})   % proved, certified
+\forall a, b, c \in (0, \pi)\ (a + b + c = \pi \implies \cos a + \cos b + \cos c \le \frac{3}{2})   % proved, certified
+\forall a, b, c \in (0, \pi)\ (a + b + c = \pi \implies (\cos a + \cos b + \cos c = \frac{3}{2} \iff a = b \land b = c))   % proved, certified
+\forall a, b, c \in (0, \pi)\ (a + b + c = \pi \implies \cos a + \cos b + \cos c < \frac{3}{2})   % false, certified
+```
+
+With `u = \tan\frac{\theta_1}{2}` and `v = \tan\frac{\theta_2}{2}` every
+comparison is the sign of a polynomial in `u` and `v`. The curves where one of
+them vanishes cut the plane into finitely many regions, and one point in each
+region decides the whole region. The `angle-cells` certificate carries the
+factors and the points; the checker computes the projections again and counts
+the roots between the points with Descartes' rule of signs. Where the statement
+can fail on a curve without failing beside it, the curves and the isolated
+points are checked too. A false statement has a certificate with one exact
+point. The limits are: two independent angles, multiples of a free angle up to
+12, and the size of the polynomials; a statement with many factors of high
+degree may exhaust its budget and stay `NOT PROVED`.
+
+A letter may also stand outside the angles in one form, the estimate of a
+difference:
+
+```latex
+\forall x, y \in \mathbb{R}\ (|\sin x - \sin y| \le |x - y|)   % proved, certified
+\forall x, y \in \mathbb{R}\ (|\sin^{2} x - \sin^{2} y| \le |x - y|)   % proved, certified
+\forall x, y \in \mathbb{R}\ (|\sin(2x) - \sin(2y)| \le |x - y|)   % false, certified
+```
+
+By the mean value theorem `|f(x) - f(y)| \le L|x - y|` holds for all real `x`
+and `y` exactly when `|f'(x)| \le L` for every real `x`, which is a statement in
+one angle. `f` is made of sums, products, quotients and integer powers of
+sines, cosines, tangents and cotangents, and of constants; `L` is a constant,
+written before or after `|x - y|` or as a divisor. A pole of `f` makes the
+statement false, since both sides must be defined. The checker computes the
+derivative by itself.
+
+**One unknown integer.** A request `\{n \in A \mid C\}` and a statement
+`\forall n \in A\ C` or `\exists n \in A\ C`, with `A` one of `\mathbb{Z}`,
+`\mathbb{N}` (from 1) and `\mathbb{N}_0`, are decided (chapter 289) when `C` is
+made, with the connectives, of
+
+- comparisons between expressions in `\sin`, `\cos`, `\tan` and `\cot` of
+  `p(n)\pi`, with `p` a polynomial of degree at most 4 with rational
+  coefficients, in `(-1)^{p(n)}`, rational numbers and square roots of rational
+  numbers, with absolute values and integer powers;
+- congruences `p(n) \equiv r \pmod{m}`, divisibilities `m \mid p(n)`, and linear
+  comparisons `n \ge 5`;
+- comparisons in which `n` stands in a denominator, `\sin(\frac{\pi}{n}) >
+  \frac{2}{n}`, when the angles that remain tend to a rational multiple of
+  `\pi`.
+
+The answer is a union of residue classes, with bounds and single integers where
+needed:
+
+```latex
+\{n \in \mathbb{Z} \mid \sin(\frac{n\pi}{3}) > 0\}   % solved: n \equiv 1 \pmod{6} \lor n \equiv 2 \pmod{6}
+\{n \in \mathbb{N} \mid n \ge 5 \land \sin(\frac{n\pi}{3}) > 0\}   % solved: n \ge 7 \land (n \equiv 1 \pmod{6} \lor n \equiv 2 \pmod{6})
+\{n \in \mathbb{N} \mid \sin(\frac{\pi}{n}) > \frac{1}{2}\}   % solved: 2 \le n \le 5
+\{n \in \mathbb{N} \mid n\sin(\frac{1}{n}) > \frac{9}{10}\}   % solved: n \ge 2
+\forall n \in \mathbb{N}\ (n \ge 3 \implies \sin(\frac{\pi}{n}) > \frac{2}{n})   % proved, certified
+\forall n \in \mathbb{N}\ (\sin(\frac{1}{n}) > \frac{1}{n} - \frac{1}{7n^{3}})   % false: n = 1
+```
+
+The first two kinds of comparison repeat with a period, so finitely many
+integers decide for all; the third kind has a constant sign in each residue
+class from some integer on, which the expansion in powers of `\frac{1}{n}` with
+its remainder finds. The `angle-residues` certificate holds only the statement
+and the answer: the checker computes the period and that integer by itself, and
+tries every integer that remains with exact numbers of a cyclotomic field or
+with intervals. An identity with `n` in a denominator, such as
+`\sin\frac{2}{n} = 2\sin\frac{1}{n}\cos\frac{1}{n}`, has no first term that
+differs from zero and is not decided this way.
+
+**A rational or an integer unknown in one angle.** A request
+`\{x \in A \mid C\}` is also solved when every angle of `C` is a rational
+multiple of `\pi x`, with `A = \mathbb{Q}`, or a rational multiple of `x`, with
+`A` one of `\mathbb{Q}`, `\mathbb{Z}`, `\mathbb{N}` and `\mathbb{N}_0`, plus a
+rational multiple of `\pi`. The answer is a union of arcs that repeat with an
+integer index `k`:
+
+```latex
+\{x \in \mathbb{Q} \mid \sin(\pi x) > \frac{1}{2}\}   % solved: \frac{1}{6} + 2k < x < \frac{5}{6} + 2k (k integer)
+\{n \in \mathbb{Z} \mid \sin n > 0\}   % solved: 2k\pi < n < \pi + 2k\pi (k integer)
+```
+
+The integer used to write an arc is distinct from the unknown, including
+when the unknown is itself `k`. For interval preimages, a list of universally
+quantified real letters may precede the request, for example
+`\forall a,b \in \mathbb{R}\ \{x \in \mathbb{R} \mid |\sin x| < a\}`.
+The one-parameter method can discard an unused binder over all real numbers.
+The verifier checks the original declarations and the dependencies of the
+body, including interval endpoints.
+
+The `angle-arcs` certificate (chapter 290) reduces the equivalence between the
+condition and the answer to one turn of one angle, and checks it there with the
+cells above, for every real value of the unknown. The unknown must stand only
+inside the angles, and the ends of the arcs must be multiples of
+`\frac{\pi}{12}` in the common angle: `\sin(\pi x) > \frac{1}{3}` stays
+undecided. With angles that are multiples of `x` itself, an isolated solution
+such as `\sin n = 0` is not written in this form, because `n = k\pi` would hide
+that only `n = 0` is an integer; such a request stays undecided.
+
+**For every natural number and every real angle.** Four estimates decide
+statements such as
+
+```latex
+\forall n \in \mathbb{N}\ \forall x \in \mathbb{R}\ (|\sin(nx)| \le n|\sin x|)   % proved, certified
+\forall n \in \mathbb{N}\ \forall x \in \mathbb{R}\ (1 - \cos(nx) \le n^{2}(1 - \cos x))   % proved, certified
+\forall n \in \mathbb{N}\ \forall x \in \mathbb{R}\ (\sin^{2n} x + \cos^{2n} x \le 1)   % proved, certified
+```
+
+(chapter 290): `|\sin(k\theta)| \le |k||\sin\theta|` for an integer `k`, the
+sine and the cosine between -1 and 1, `\cos(2k\theta) = 1 - 2\sin^{2}(k\theta)`,
+and `b^{m} \le b^{m_0}` for `0 \le b \le 1` and `m \ge m_0`. They apply term by
+term to a conjunction of `\le` and `\ge` between sums and products, with at most
+6 sines and cosines and an optional hypothesis `n \ge n_0`. The
+`angle-estimates` certificate says which estimate each term takes. A statement
+they do not prove stays undecided: this method never refutes.
+
 What is not handled yet, and stays `UNSUPPORTED` or `NOT PROVED`: quantifiers
-inside the statement (`\exists p` for the rising of a star); a comparison of a
-combination of several letters with a constant (`|\varphi| + |\delta| <
-\frac{\pi}{2}`), which remains opaque for the polynomial proof but may be
-evaluated at exact angle witnesses; constants in the arguments that are not
-multiples of `\frac{\pi}{2}` remain outside the general polynomial proof
-fragment. Direct sine/cosine comparisons with such rational phases can still
-be evaluated at exact witnesses: for example, the engine refutes
-`\sin a=\sin(\frac{\pi}{6})\implies a=\frac{\pi}{6}` at `a=\frac{5\pi}{6}`.
-This witness support does not make those constants part of the polynomial proof
-fragment; inverse functions
-inside an expression; roots, logarithms and absolute values of trigonometric
-expressions; and conclusions that need true inequalities between polynomials
-beyond the signs of their monomials, such as `\cos\alpha \le 1` written as
-`1 - \cos\alpha \ge 0`. The blocks
+inside the statement (`\exists p` for the rising of a star); bounds in three or
+more independent angles; constants in the arguments that are not multiples of
+`\frac{\pi}{12}`, except at the exact witnesses above (the engine refutes
+`\sin a=\sin(\frac{\pi}{6})\implies a=\frac{\pi}{6}` at `a=\frac{5\pi}{6}`); an
+angle compared with a number that is not a multiple of `\pi`, or with its own
+sine; inverse functions inside an expression; roots and logarithms of
+trigonometric expressions; requests on pairs of angles, such as
+`\{(x, y) \in \mathbb{R}^{2} \mid \sin x > \sin y\}`. The blocks
 `book_trigonometry_vol3`, `book_trigonometry_vol3_results`,
 `book_trigonometry_vol3_beyond` and `false_trigonometry_vol3` of
-`quaerens/tests/all.tex` hold the textbook (Monaco and Raiola, *Trigonometria Vol. 3*).
+`quaerens/tests/all.tex` hold the textbook (Monaco and Raiola, *Trigonometria
+Vol. 3*); the blocks `angles_cells_true`, `angles_cells_false`,
+`angles_integers_solved`, `angles_integers_statements`, `angles_tails_solved`,
+`angles_tails_statements`, `angles_estimates`, `angles_slopes` and
+`angles_arcs` hold the statements of this part.
 
 ### 5.35 Hypotheses with "for every" inside the statement: the array property fragment
 
@@ -10624,7 +11931,8 @@ Inside the formula:
   `\forall \varphi \colon [0, +\infty) \to \mathbb{R}`, families `\forall f
   \colon [0, T) \times X \to Y` applied as `f_{t}(x)` or `f(t, x)`,
   sequences `\forall x \in X^{\mathbb{N}}` with values `x_{n}`, sequences of
-  indices `\mathbb{N}^{\mathbb{N}}`; a map with an interval as domain is read
+  indices `\mathbb{N}^{\mathbb{N}}` whose values are positive at every positive
+  index. A map with an interval as domain is read
   as defined on all of `\mathbb{R}`, and the statement says what it says only
   on the interval (where every application has its argument in the domain
   the two readings agree);
@@ -10674,11 +11982,49 @@ closures and balls, translation-invariant and homogeneous distances. A
 proof gives `PROVED by a first-order tableau over every metric space`; the
 certificate (`certificate metric`) carries the statement and the tree of
 steps, and the checker rebuilds every formula and checks every closure.
-Not reached: a construction (a sequence defined step by step, a
-subsequence), an induction, a theorem that is not among the hypotheses
-(the contraction principle, the intermediate value theorem, compactness by
-covers), and some proofs with deeply nested `\varepsilon`-`\delta`
-hypotheses, beyond the work budget.
+
+**Increasing index maps and eventual predicates** (chapter 167i).
+The same reader accepts real sequences with index maps without a space
+declaration. The following example quantifies over both maps explicitly.
+
+```latex
+\forall u \in \mathbb{R}^{\mathbb{N}}\ \forall b \in \mathbb{R}\ (\lim_{n \to \infty} u_{n} = b \iff \forall p \in \mathbb{N}^{\mathbb{N}}\ (\forall j \in \mathbb{N}\ (p(j + 1) > p(j)) \implies \exists q \in \mathbb{N}^{\mathbb{N}}\ (\forall j \in \mathbb{N}\ (q(j + 1) > q(j)) \land \lim_{i \to \infty} u_{p(q(i))} = b)))
+```
+
+An eventual predicate has the form
+`\exists M \in \mathbb{N}\ \forall n \in \mathbb{N}\ (n \ge M \implies P(n))`.
+The predicate may depend on a universally quantified positive real tolerance.
+The cutoff must be absent from the predicate. The rule compares the entire
+quantifier-free predicate after substitution, including repeated uses of
+the index. Each selector has an explicit strict growth condition, as an
+antecedent for a universal map or a conjunct for an existential map.
+On integer indices both `p(j+1) > p(j)` and `p(j+1) \ge p(j)+1` express
+strict growth. The weak bound `p(j+1) \ge p(j)` allows constant maps.
+
+An existential selector may carry its growth condition on either side of
+the conjunction. A fixed nonnegative integer shift of the innermost
+index preserves a tail, provided the same substitution is used throughout.
+
+The certificate records two premise numbers and the number of maps.
+`close cofinal` transports eventual truth through a finite composition of
+increasing maps. `close extract` uses arbitrarily late exceptions at a
+fixed tolerance to choose the first map, so this map must be universally
+quantified. It selects the least positive exception, then the least
+exception beyond the last one. Every further selection retains the
+exceptions. The checker verifies both premises, the map domains, the
+guards and the order of composition. The tests `sequence_tails` and
+`false_sequence_tails` include non-limit predicates and insufficient
+hypotheses.
+
+For a finite model, `proof evaluate` names the maps that witness a
+counterexample to a universal claim or an example for an existential one.
+The checker reads every table row and verifies that the arguments cover
+the declared finite carriers exactly once. It evaluates the remaining
+point quantifiers over the entire carrier with exact arithmetic. Sampling
+an infinite domain cannot justify this certificate.
+
+General induction, compactness by covers and some deeply nested
+`\varepsilon`-`\delta` proofs still lie beyond this search.
 
 **Counterexamples and examples among the finite spaces** (chapter 168).
 Each set of points gets one to three points; each map at the head of the
@@ -10703,6 +12049,81 @@ exercises of chapter 1 of Muratori, Punzo and Soave that the engine does
 not decide yet, faithfully written. `tools/fuzz/fuzz_metric_spaces.py`
 generates unseen statements of the family and checks the answers on its
 own finite metric spaces.
+
+### 5.46a Topological spaces, relative closure and finite topologies
+
+Chapter 313 accepts one universal topological space and any listed subsets of that space. The space may be empty. There is no separation, finiteness or metrizability assumption. Names are distinct single letters. The subset declarations can be grouped or repeated with fresh names.
+
+~~~latex
+\forall X\in\mathbf{Top}\ \forall A,U\subseteq X\ (\operatorname{Dense}_X(A)\land\operatorname{Open}_X(U)\implies\operatorname{Closure}_X(U\cap A)=\operatorname{Closure}_X(U))
+\forall S\in\mathbf{Top}\ \forall A,B\subseteq S\ (\operatorname{Open}_{A\cup B}(A)\iff\operatorname{Closed}_{A\cup B}(B\setminus A))
+~~~
+
+Set expressions use the bound names, $\emptyset$, intersection, union, difference and round parentheses. Intersection binds more tightly than union and difference. Union and difference associate to the left. An ambient subscript is a single bound letter or a set expression in braces.
+
+| Notation | Meaning in the ambient subspace $Y$ |
+|---|---|
+| $\operatorname{Closure}_Y(A)$ | $Y\cap\operatorname{Closure}_X(Y\cap A)$ |
+| $\operatorname{Interior}_Y(A)$ | $Y\setminus\operatorname{Closure}_X(Y\setminus A)$ |
+| $\operatorname{Boundary}_Y(A)$ | Relative closure minus relative interior |
+| $\operatorname{Open}_Y(A)$, $\operatorname{Closed}_Y(A)$ | $A$ equals its relative interior or its relative closure, respectively |
+| $\operatorname{Dense}_Y(A)$ | $A\subseteq Y$ and its relative closure equals $Y$ |
+| $\operatorname{Adherent}_Y(A,B)$ | One trace meets the relative closure of the other, in at least one of the two orders |
+
+Predicates and comparisons $=$, $\ne$, $\subseteq$ are global propositions. Use $\neg$, $\land$, $\lor$, $\implies$, $\iff$ in decreasing binding order, with comparisons binding more tightly than negation. Implication associates to the right. Use parentheses around compound hypotheses.
+
+A version 1 **topological-sets** certificate binds the original input and verdict. The local types record membership in the bound subsets followed by membership in each closure introduced by the operations. The lowest bit corresponds to the first subset declaration. Closure coordinates follow the evaluation of their arguments from left to right. At a boundary the trace comes before the relative complement. For adherence the first trace precedes the second.
+
+If a point belongs to a closure, intersect the complements of all recorded closed sets missing that point. This finite intersection is an open neighbourhood, so it meets the operand of the closure. The resulting witness has a subset of the original closure bits. This condition is necessary in every topological space. For sufficiency, order the surviving types by reverse inclusion of their closure bits and use the upward closed sets as opens. The witness condition then gives the specified closures by induction. A refutation supplies the point types of a finite model. For a proof the checker independently eliminates impossible types for every falsifying assignment of global comparisons. Empty models are included.
+
+The current type representation admits up to sixteen membership and closure bits combined and sixteen global comparisons. The reader bounds the syntax tree and nesting. Exhausting a work or storage limit cannot establish a theorem.
+
+~~~latex
+|\operatorname{Topologies}(\{2,5,8\})|=29
+|\operatorname{Topologies}(\emptyset)|\ne 0
+~~~
+
+A census uses at most four distinct nonnegative integer labels. Repeated labels denote a single point. The comparison is equality or inequality with an explicit nonnegative integer. The labels matter, even for homeomorphic spaces. The engine counts preorders using minimal open neighbourhoods. The checker enumerates open families containing the empty and total sets and closed under pairwise unions and intersections. On a finite carrier this checks arbitrary unions as well.
+
+#### Subspaces and Euclidean specialization
+
+A subset declaration may refer to a previously declared subset. For instance, after $\forall B\subseteq X$, the binder $\forall C\subseteq B$ takes the trace on $B$ of an arbitrary part of $X$. This covers all parts of $B$ and imposes the inclusion on every valuation. A block cannot refer to its own names.
+
+The prefix $\forall m\in\mathbb{N}$ also permits $\mathbb{R}^m$ as the ambient space for these identities, with the same letter at every occurrence. A proof valid for every topological space specializes to the Euclidean case. A counterexample on an abstract finite space alone leaves the Euclidean claim undecided.
+
+#### Ordered cells on the real line
+
+Use single-letter real variables with universal binders and explicit signed integer endpoints. Write intervals with their usual brackets, including half-open intervals. Use $-\infty$ only on the left and $+\infty$ or $\infty$ only on the right, with an open end. Singleton and finite sets use escaped braces. The empty set and the full real line are available as well. Use braces for the ambient subscript. The same relative operators apply to all these sets.
+
+~~~latex
+\forall u,v\in\mathbb{R}\ (\operatorname{Closed}_{\mathbb{R}}([u,v))\iff v\le u)
+\forall x\in\mathbb{R}\ (0<x\land x<2\implies\operatorname{Closure}_{\mathbb{R}}((0,x)\cup(x,2))=[0,2])
+\operatorname{Boundary}_{[0,4]}([0,2))=\{2\}
+~~~
+
+The formula may combine endpoint comparisons with propositions about these sets. Use $<$, $\le$, $>$, $\ge$, $=$ or $\ne$ between two finite endpoints. Include at least one topological operation. The method uses at most seven distinct endpoint symbols including constants. It considers possible ties as well as strict orders. Intervals whose left endpoint exceeds the right one are empty.
+
+In the real-line form of a **topological-sets** certificate, a positive result supplies the number of admissible weak orders. The checker enumerates all orders independently, evaluating every assertion on every order. A negative result supplies one rank per symbol, in declaration order followed by the distinct constants in order of appearance. The checker validates the ranks and their compatibility with the actual integers. Each ordering partitions the line into singleton endpoints and open segments. Relative set expressions are constant on each cell. Closure includes an endpoint exactly when the endpoint itself or either adjacent segment belongs to the operand.
+### 5.46b Products, topological maps and transport of properties
+
+Declare a nonempty list of space names in one universal binder. Each ranges over all topological spaces, including the empty space. A map declaration uses an arrow or membership in a class of maps. Names are fresh single letters.
+
+~~~latex
+\forall A,B,C\in\mathbf{Top}\ \forall p\in\operatorname{QuotientMaps}(A,B)\ \forall q\in C(B,C)\ (q\circ p\in\operatorname{QuotientMaps}(A,C)\implies q\in\operatorname{QuotientMaps}(B,C))
+\forall X,Y\in\mathbf{Top}\ \forall f:X\to Y\ (\operatorname{OpenMap}(f)\land f\in C(X,Y)\land\operatorname{Surjective}(f)\implies f\in\operatorname{QuotientMaps}(X,Y))
+~~~
+
+- $C(X,Y)$ denotes continuous maps. $\operatorname{Homeo}$, $\operatorname{LocalHomeo}$, $\operatorname{QuotientMaps}$ and $\operatorname{Coverings}$ take the same two arguments. Quotient maps are continuous surjections that detect opens by inverse image. A local homeomorphism maps a neighbourhood of each point homeomorphically to an open subset. Coverings have evenly covered neighbourhoods. The rules work without inferring surjectivity from this last condition.
+- Use $\operatorname{OpenMap}$, $\operatorname{ClosedMap}$, $\operatorname{Injective}$ or $\operatorname{Surjective}$ on a map. Open and closed maps preserve all opens and all closed sets, respectively. Neither property implies continuity by definition.
+- Unary space predicates are $\operatorname{Hausdorff}$, $\operatorname{TOne}$, $\operatorname{Discrete}$, $\operatorname{Compact}$, $\operatorname{Paracompact}$, $\operatorname{Connected}$, $\operatorname{PathConnected}$, $\operatorname{FirstCountable}$, $\operatorname{SecondCountable}$ and $\operatorname{Separable}$. Compactness and paracompactness use open covers without an additional separation axiom.
+- Products of spaces or maps use $\times$ and associate to the left. Products bind more tightly than composition. Write $g\circ f$ for the map that acts first by $f$. An inverse $f^{-1}$ requires a declared homeomorphism or one constructed from such declarations by product, composition or inversion. Domain and codomain must match literally. For spaces the relation $\cong$ recognizes permutations and regroupings of identical factors with multiplicity.
+- The body is a conjunction of facts, optionally preceded by a conjunction of hypotheses and one $\implies$. Round parentheses can group terms and propositions.
+
+Chapter 314 propagates facts between typed objects. For example, a product of open quotient maps is continuous, open and surjective and therefore quotient. A product of closed maps requires a separate argument. The checker reads the original types and verifies each newly asserted property from earlier facts. A certificate cannot use its own conclusion as a premise.
+
+Counterexamples use products of a singleton, a convergent sequence with its limit, and the same countably infinite set with the discrete topology. The distinguished limit is included in both underlying sets. Each input map copies paired nontrivial coordinates, sends a singleton to the distinguished value, and collapses coordinates with singleton target. Composition can therefore forget a coordinate. The checker evaluates the premises and the specified failed conclusion on the same assignment. In particular, forgetting an infinite discrete factor while retaining a convergent sequence can turn the closed graph of the isolated indices into an image missing its limit.
+
+This is a sound partial calculus. A stalled derivation and an unsuccessful model search leave the question open. A model uses at most 64 coordinates with matching source and target widths and excludes claims involving coverings. The typed graph admits 127 objects. These bounds restrict the method, never the quantified spaces of a proof.
 
 ### 5.38 Multisets of the values of a map, and witnesses of a "there is"
 
@@ -11761,9 +13182,8 @@ real variables.
 
 ## 8. Known limits of the formal notation
 
-Written this way, the following statements are not yet handled as one would
-expect. The answer is `UNSUPPORTED` or `NOT PROVED`, never a wrong
-verdict.
+The following statements fall outside the documented fragments. The
+expected verdict is `UNSUPPORTED` or `NOT PROVED`.
 
 - **Quantifiers that alternate over the integers** (section 5.2) are
   decided only by a small witness or counterexample in `[-3, 3]`; this is not
@@ -11785,7 +13205,10 @@ verdict.
   explicit inverse; otherwise the partition must cut a bounded window into
   finitely many certified cells, and an unbounded oscillation, an argument
   that turns back (`x \ln x`) or a cancellation beyond the work budget
-  leaves the answer `NOT PROVED` with a certified partial result.
+  leaves the answer `NOT PROVED` with a certified partial result. The
+  exception is an oscillation in `ax + b\pi` with the variable outside the
+  trigonometric functions too (`x \sin x > 1`), solved for every period at
+  once in section 5.4 (273).
 - **Equivalent writings** (section 4.5) cover only the steps listed there.
   The absolute value of an expression that is not affine, or that may be
   undefined, is not split into cases; a non-strict condition such as
@@ -11828,8 +13251,8 @@ verdict.
   subdivision stops at its deterministic budget of 2,048 cells, 4,096
   subdivision visits and 20 levels. Poles that accumulate (such as
   `\tan\left(\frac{1}{x - 1}\right)` on `[\frac{1}{2}, \frac{3}{2}]`),
-  isolated transcendental poles, unresolved tangencies or nonrational domain
-  boundaries stay `NOT PROVED` ("analytic subdivision is incomplete: ...; no
+  isolated transcendental poles or unresolved tangencies, and nonrational domain
+  boundaries outside chapter 276 (section 5.21), stay `NOT PROVED` ("analytic subdivision is incomplete: ...; no
   complete solution set is claimed") with a checked partial certificate
   rather than a complete `SOLVED` answer. Local root definitions do not
   persist across statements and do not support arbitrary arithmetic on
@@ -11897,6 +13320,10 @@ verdict.
   cannot be written, and a letter does not run over rings, over subsets of
   a ring that are not ideals, or over the polynomials of `\mathbb{Z}_{p}[x]`
   without one of the three guards.
+- **Matrices of arbitrary order** (section 5.9): orders are letters or
+  integers, not expressions; no power of a matrix with a letter as
+  exponent, no entries, blocks or lists of eigenvalues; counterexamples
+  are tried only with rational entries and orders up to 3.
 - **Maps without a rule** (section 5.8): the hypotheses are taken only at
   the points that the statement names and at those they give, up to a
   depth of four. A statement that needs induction on the map, such as
@@ -11951,8 +13378,9 @@ verdict.
   that appear: a statement that needs a stronger or more general one
   (an accumulator, a lemma the book leaves to the reader) gives
   `NOT PROVED` until that lemma is written before it.
-- `README2.md`, section "What it does not do yet",
-  lists the other limits, field by field.
+- [Work budgets and remaining boundaries](docs/BUDGET_AND_LIMITS.md)
+  describes resource limits. The [research roadmap](docs/RESIDUAL_PLAN.md)
+  tracks the open work by mathematical domain.
 
 ## 9. The semantic graph: `--graph-json`
 
@@ -13000,7 +14428,8 @@ This first partition variant refuses a remaining irrational real guard
 root, an unresolved characteristic factor for explicit classes,
 another free parameter, a changed field,
 or an undefined exceptional expression. It does not silently omit a real
-case. Algebraic point replay requires an additional partition contract.
+case. An unresolved characteristic factor, an irrational guard root and the
+complex field go on to the cells of the parameter line (chapter 297).
 Existing scalar degree, operation, table, text and separate BigInt budgets
 remain in force. No new rational or rational-function elimination routine
 is introduced; the shared complete rank and kernel constructors are used.
@@ -13085,8 +14514,10 @@ The standalone permanent group `checker/test_parameter_spectral_certificates` in
 Chapter 146 accepts explicit LU over Q/R/C and compact QR, rank-revealing QR,
 and positive-diagonal Cholesky over R/C. Inputs retain typed coordinate
 carriers. Polynomial or matrix-object maps require their explicit coordinate
-representation. No implicit irrational extension of Q is used for QR or
-Cholesky, and every source divisor is checked before cancellation.
+representation. This chapter itself uses no implicit irrational extension of Q
+for QR or Cholesky; entries with radicals or transcendental constants go to the
+method of certified constants (section 5.9). Every source divisor is checked
+before cancellation.
 
 LU returns `(P,L,U)` with `P A=L U`: P is a row permutation, L unit lower
 triangular, and U upper trapezoidal. Singular and rectangular inputs remain
@@ -13417,10 +14848,12 @@ after checking both by substitution in the original squarefree polynomial.
 It preserves the real-only path, Sturm completeness, real-root order,
 multiplicities and root ownership. Complex isolating discs now extend
 this path when the older exact-scalar and real-interval routines cannot
-cover the complex spectrum. The current Schur producer constructs
-exact rational/Gaussian invariant flags; a general algebraic flag requiring
-arithmetic across embeddings is explicitly refused. All methods retain the
-shared work, memory and exact-arithmetic budgets, with no numerical fallback.
+cover the complex spectrum. This Schur producer constructs exact
+rational/Gaussian invariant flags. When the eigenvalues are irrational but
+expressible with the radicals of section 5.9, the method of certified
+constants gives the Schur form; a flag over other algebraic numbers is
+refused. All methods retain the shared work, memory and exact-arithmetic
+budgets, with no numerical fallback.
 
 Permanent regression groups: `linear_algebra/test_canonical_forms`,
 `linear_algebra/test_canonical_root_deflation`,
@@ -13489,9 +14922,10 @@ When interval separation is insufficient, exact scalar evaluation retries at
 The checker verifies every final endpoint algebraically; it does not trust a
 precision label. An undecided comparison remains undecided at the budget limit.
 General multiquadratic normalization and transcendental scalar arithmetic are
-not introduced by this extension. Legacy `numerical-v1` certificates remain
-accepted; the optional `quadratic` node marker requests an independently
-reconstructed algebraic enclosure, and `round f` denotes the fused primitive.
+not introduced by this extension; section 5.9 has them for matrix requests.
+Legacy `numerical-v1` certificates remain accepted; the optional `quadratic`
+node marker requests an independently reconstructed algebraic enclosure, and
+`round f` denotes the fused primitive.
 
 ### Sparse and structured matrices (chapter 148; checker 113)
 
@@ -14354,6 +15788,109 @@ checker's expected request. An equation that normalizes to degree one or
 zero uses the existing linear form. Parameter-dependent poles and degrees
 above two are outside this method.
 
+### Cases on several letters (chapter 294)
+
+```latex
+\forall a, b \in \mathbb{R}\ (\operatorname{rank} \begin{pmatrix} a & 1 \\ 1 & b \end{pmatrix})
+\forall a, b \in \mathbb{R}\ \{(x, y) \in \mathbb{R}^{2} \mid ax + y = 1 \land x + by = 1\}
+\forall a \in \mathbb{R}\ (\begin{pmatrix} a & 1 \\ 1 & a \end{pmatrix}^{-1})
+\{(a, b) \in \mathbb{R}^{2} \mid \operatorname{rank} \begin{pmatrix} a & 0 \\ 0 & b \end{pmatrix} = 1\}
+\forall a, b \in \mathbb{R}\ (ab \ne 1 \implies \exists x, y \in \mathbb{R}\ (ax + y = 1 \land x + by = 1))
+```
+
+The letters in front, written with one quantifier or with several, range over
+`\mathbb{R}`, `\mathbb{Q}`, `\mathbb{C}`, `\mathbb{Z}` or `\mathbb{N}`. A vector
+of letters, `\forall (a, b) \in \mathbb{R}^{2}` or `\exists! (x, y) \in
+\mathbb{R}^{2}`, means the same as the list `a, b \in \mathbb{R}`. After them
+the program reads one of these questions:
+
+- an expression: a determinant, a trace, a rank, or a sum, product, transpose
+  or inverse of matrices whose entries are polynomials or fractions in the
+  letters. The answer is a polynomial, a number or a list of cases, and
+  `\nexists` marks the values where an inverse or a quotient does not exist;
+- the solution set of a linear system with such coefficients. The answer is
+  a list of cases with a point, a point plus free directions, the whole
+  space, or `\emptyset`;
+- a formula: comparisons of such expressions, comparisons between solution
+  sets, and `\exists`, `\exists!` or `\forall` over unknowns that occur
+  linearly, joined by connectives. It is `PROVED`, or `FALSE` with a rational
+  point;
+- `\{(a, b) \in \mathbb{R}^{2} \mid \Phi\}` with `\Phi` such a formula. The
+  answer is a condition on the letters, for instance
+  `(b = 0 \land a \neq 0) \lor (a = 0 \land b \neq 0)` for the region above.
+
+A hypothesis may precede a request: `ab \ne 1 \implies \operatorname{rank} ...`.
+
+**Method.** The engine divides the letters by `f \ne 0` and `f = 0` each time a
+computation depends on a polynomial `f`, so the two branches always cover every
+value. On a branch a rank comes from pivots that are known to be nonzero and
+from minors, a system is solvable when the rank of its matrix equals that of
+the complete matrix, and a solution set is a point plus the null space. A
+branch without points is removed when the equations have no common complex
+zero, when a sum of squares excludes it over the reals, or when an equation in
+one letter has no root in the set of that letter (`k^{2} = 2` in `\mathbb{Q}`).
+
+The **parameter-cases** certificate holds the original statement, the written
+answer and the tree. The checker rereads both with its own reader, verifies the
+polynomial identity behind each derived fact, recomputes each branch, and
+requires that at least one written condition holds there and that every
+condition that holds carries the right value. It also requires an explicit
+answer: values are numbers, quotients of polynomials in the letters, or tables
+of them with at most a scalar factor; a rank is an integer in digits; conditions
+compare polynomials, linear ones in a set of values of a single letter. An
+answer that repeats a determinant, a rank, an inverse, a product of matrices or
+a name defined in the statement is rejected, even when it is true.
+
+**Division.** A statement in which a divisor or the determinant of an inverted
+matrix vanishes has no value there. Write the guard: `ab \ne 1 \implies A^{-1} =
+B` is proved, and the same comparison without the guard is not. A slash divides
+by the next factor only: `1/2a` is half of `a`, while `\frac{1}{2a}` is the
+inverse of `2a`.
+
+**Limits.**
+
+- A comparison with `<` or `\le` between letters may be a hypothesis, but the
+  cases use equations only. A request under `a > 0` is answered when its cases
+  are right without the hypothesis, and a claim that needs the order itself
+  stays `NOT PROVED`.
+- The unknowns of a block must occur linearly, range over the same field as
+  the letters, and not be bound together with a further quantifier on them:
+  `\forall u, v\ \exists! x, y\ (...)` inside an implication is not decided.
+  Write `u, v` with the letters in front instead.
+- A false statement whose only counterexamples are irrational or complex stays
+  `NOT PROVED`.
+- With one letter, a set `\{k \in \mathbb{R} \mid \Phi\}` is answered when its
+  endpoints are rational. If it depends on an equation such as `k^{2} = 2`, the
+  roots would need radicals and the verdict is `NOT PROVED`. As the condition
+  of a case, `k^{2} = 2` is written as it is.
+- The field under a rank, as in `\operatorname{rank}_{\mathbb{R}}`, must contain
+  the sets of all the letters. A rank over `\mathbb{Q}` of a matrix with real
+  letters is refused, because it is a different number in general.
+- A written case may have no real point when its equations in several letters
+  have none for a reason other than those above. Its value is still right.
+- A determinant has at most 8 rows, a tree at most 600 nodes, and the work is
+  counted: beyond a limit the answer is `NOT PROVED` with the limit named.
+
+**Transpose and power.** `A^{T}`, and where the reader accepts it `A^{t}`, is the
+transpose of `A` only when the statement does not use that letter for anything
+else. In `\forall T \in \mathbb{N}\ (A^{T} = B)` the exponent is a power; in
+`\forall T \in \mathbb{R}^{n \times n}\ (A^{T} = T)` it is a matrix. The powers
+reader treats a declared natural `T` as an integer exponent for the
+supported powered expressions. The legacy transpose reader refuses that
+spelling if `T` is used as a name elsewhere in the statement. In that case
+write `A^{\top}` to request an explicit transpose.
+
+**The names `I`, `e` and `i`.** An unbound `I` denotes the identity in
+explicit matrix expressions. An earlier definition of `I` supplies its
+matrix value. The typed readers use a declared scalar `I` as a number
+where the operation admits a scalar, such as a product with a matrix.
+Readers that cannot certify the original binding report the declared
+letter in the refusal. A bound `e` or `i` is an ordinary scalar.
+
+`tools/fuzz/fuzz_mparam_cases.py` generates new problems of the family,
+evaluates every answer at rational points, including the zeros of the minors,
+with its own elimination, and alters the certificates.
+
 ### Rational parameter fibres and inverse images
 
 Declare distinct real parameters together with `\forall a,b\in\mathbb{R}`
@@ -14385,6 +15922,26 @@ original zero divisor, including canceled factors. On this domain, zeros
 are the zeros of $N$, and order is the sign of $ND$ since $D^2>0$. This
 method handles numerator and domain polynomials of degree at most three in
 $y$, and sign polynomials of degree at most two.
+
+An answer on a linear or quadratic coordinate leaves out the rows that a
+coefficient already decides: a numeric leading coefficient has no row for
+`A = 0`, and `A = a^{2} + 1` has none for `A \le 0`. The polynomials in the
+conditions and in the roots are simplified, and two roots with rational
+formulas are written without a radical, as `\min(E,F)` and `\max(E,F)` when
+their order depends on the parameters:
+
+```latex
+\forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid \cos^{2}x>a\}         % y in (-\infty,-\sqrt{a})\cup(\sqrt{a},+\infty) for a>0
+\forall a\in\mathbb{R}\ \{x\in\mathbb{R}\mid \sin^{2}x-a\sin x>0\}  % y in (-\infty,\min(0,a))\cup(\max(0,a),+\infty)
+```
+
+The line `folded m p` of the certificate declares this form for the set
+(`m`) and for its excluded poles (`p`): 0 is the uniform table of cases, 1 the
+form with radicals, 2 the form with rational roots. The checker recomputes
+which rows must appear and checks what every written condition and root
+denotes (chapter 284d). When a product of the coefficients does not fit the
+`radix` of the certificate the table stays uniform, with conditions such as
+`1=0`.
 
 For higher degrees in the original variable, version 2 looks for a common
 divisor $k>1$ of the exponents in the comparison and in the domain guard.
@@ -15590,7 +17147,9 @@ independence, including zero nullity. `Inconsistent(y)` certifies `yL=0`
 and `y vec(C) != 0`. Both are valid solved requests, not claims about a
 preselected answer. Incompatible dimensions and exhausted budgets remain
 unresolved. The graph exports the original typed arguments, the complete
-linearized operator and the witnesses. The producer uses dense
+linearized operator and the witnesses. With a parameter in the entries,
+after `\forall a \in \mathbb{R}`, Sylvester and Lyapunov equations are
+decided by the case tree of chapters 309–311 (section 5.9). The producer uses dense
 vectorization, not a large-scale Schur-based Sylvester solver.
 
 
@@ -15720,10 +17279,173 @@ them by the Faddeev-LeVerrier recurrence and the existing exhaustive rational
 exception partition. The original matrix source and all denominator guards
 are retained. The graph exports a separate `implicit_spectral_result` node
 with the full coefficient relation. The old triangular explicit class method
-is preserved, including collisions, multiplicities and eigenspaces. General
-parameter-dependent root isolation, nontriangular explicit multiplicity
-and eigenspace partitions, multiple parameters, irrational exceptional
-point replay and complex parameter spectral families are not supplied.
+is preserved, including collisions, multiplicities and eigenspaces. The
+nontriangular multiplicities, the irrational exceptional parameters and the
+complex field belong to the cells of the parameter line (chapter 297), below.
+
+### Cells of the parameter line: spectra, eigenvectors and linear systems (chapter 297)
+
+One real parameter divides the line into cells, the points where something
+special happens and the open intervals between them, and the answer is
+constant in form on each cell. Chapter 297 computes the cells when the special
+points are irrational, or when the characteristic polynomial does not split
+over the rational functions of the parameter:
+
+```latex
+\{a\in\mathbb{R}\mid\operatorname{Diagonalizable}_{\mathbb{R}}(\begin{pmatrix}a&2\\-1&1\end{pmatrix})\}
+\forall a\in\mathbb{R}\ (\operatorname{GeometricMultiplicities}_{\mathbb{R}}(\begin{pmatrix}1&a\\1&1\end{pmatrix}))
+\forall a\in\mathbb{R}\ (\operatorname{AlgebraicMultiplicities}_{\mathbb{C}}(\begin{pmatrix}0&a\\-a&0\end{pmatrix}))
+\forall k\in\mathbb{R}\ \{(x,y)\in\mathbb{R}^{2}\mid kx+2y=1\land x+ky=3\}
+\forall a\in\mathbb{R}\ (\operatorname{Jordan}_{\mathbb{R}}(\begin{pmatrix}a&1\\0&2\end{pmatrix}))
+\{k\in\mathbb{R}\mid\{(x,y)\in\mathbb{R}^{2}\mid kx+2y=1\land x+ky=3\}=\emptyset\}
+\forall a\in\mathbb{R}\ (\operatorname{Diagonalizable}_{\mathbb{R}}(\begin{pmatrix}1&a\\1&1\end{pmatrix})\iff a>0)
+```
+
+The first answer is `a < 1 - 2\sqrt{2} \lor a > 1 + 2\sqrt{2}`, the fourth
+
+```latex
+\begin{cases}\{(\frac{k - 6}{k^{2} - 2}, \frac{3k - 1}{k^{2} - 2})\} & k \ne -\sqrt{2} \land k \ne \sqrt{2} \\ \emptyset & k = -\sqrt{2} \lor k = \sqrt{2}\end{cases}
+```
+
+and the fifth
+
+```latex
+\left(a \mapsto \begin{cases}(\begin{pmatrix}a & 0 \\ 0 & 2\end{pmatrix}, \begin{pmatrix}1 & -1 \\ 0 & a - 2\end{pmatrix}) & a \ne 2 \\ (\begin{pmatrix}2 & 1 \\ 0 & 2\end{pmatrix}, \begin{pmatrix}1 & 0 \\ 0 & 1\end{pmatrix}) & a = 2\end{cases}\right)
+```
+
+**What is read.** The requests are a set `\{a \in \mathbb{R} \mid ...\}`, a
+family `\forall a \in \mathbb{R}` of an operation (`Spec`,
+`AlgebraicMultiplicities`, `GeometricMultiplicities`, `eigenspaces`,
+`JordanChains`, `Jordan`, `OrthogonalDiagonalization`, `LU`) or of a system,
+and a claim with `\forall a` or `\exists a`. Conditions and claims combine, with
+`\land`, `\lor`, `\neg`, `\implies` and `\iff`, the predicates
+`\operatorname{Diagonalizable}_{K}(A(a))` with `K` equal to `\mathbb{R}` or
+`\mathbb{C}`, the comparisons `S(a) = \emptyset` and `S(a) \ne \emptyset` of a
+system, and comparisons of polynomials in `a`, which may contain one square
+root of an integer. A system may be a conjunction, a `cases` environment or a
+matrix equation with an unknown vector. A letter that the source binds has no
+other meaning: `I` is the identity, and an exponent `T` or `t` the transpose,
+only where the source does not bind them. Two numbers in a row, and a fraction
+of numbers after a number, are refused as in section 4.4.
+
+**What is decided.** For a matrix the characteristic polynomial is written as a
+product of powers of coprime factors without repeated roots. The special
+parameters are the zeros of their discriminant and resultants, of the
+denominators of the kernels, and of the compared polynomials. On an open cell
+the number of real roots of each factor is constant and is counted at a
+rational point by a Sturm chain; at a special point, rational or not, the
+matrix is examined again modulo the polynomial of that point. A matrix is
+diagonalizable over `\mathbb{C}` when each eigenvalue has as many independent
+eigenvectors as its multiplicity, and over `\mathbb{R}` when in addition every
+root is real. The eigenvectors come from the same cells: for each factor `f` of
+multiplicity `m` the Jordan chains are computed modulo `f`, with `m` vectors in
+all, and they stay a basis of the generalized eigenspace where their first
+vectors stay independent. Their first vectors span the eigenspace, all of them
+give the basis of the Jordan form, and for a symmetric matrix the
+Gram--Schmidt method inside each eigenspace gives the orthonormal basis. `LU`
+eliminates with the first pivot that is not zero as a function of the
+parameter, and starts again at the values where a written denominator
+vanishes. For a system, Gauss--Jordan elimination over the rational
+functions gives a particular solution and the directions, or a combination of
+the equations that reads `0 = 1`; it is repeated at each special point.
+
+**How the answer is written.** Eigenvalues that are roots of a factor of degree
+two are written with a radical, those of a higher degree by their equation,
+`\{(\lambda, 1) \mid \lambda \in \mathbb{R} \land ... = 0\}`. The elements of
+`eigenspaces` are the pairs of an eigenvalue and the span of the columns of a
+matrix, those of `JordanChains` the triples of an eigenvalue, its chains side
+by side and their lengths; `\varnothing` says that there is no eigenvalue in
+the field. `Jordan` is the pair `(J, P)` with `P^{-1} A P = J`,
+`OrthogonalDiagonalization` the pair `(Q, D)` with `Q^{T} A Q = D`, and `LU`
+the triple `(P, L, U)` with `P A = L U`. A special
+parameter of degree at most two is written with a radical, the others as
+`\alpha_{j} = \operatorname{Root}_{(l,h)}(p(a))`, the only root of `p` in the
+rational interval.
+
+**The certificate** `parameter-cells-v1` contains the factors, a Bezout
+identity that proves them coprime and without repeated roots off its
+denominator, the two kernel witnesses of each repeated factor or its Jordan
+chains with a left inverse of their first vectors, the norms of an orthonormal
+basis, the permutation with the entries of `L` and `U`, the solutions
+of each system with a left inverse or the inconsistent combination, the
+polynomials of the special points and the isolating intervals. The checker
+reads the source again, recomputes the characteristic polynomial, verifies
+every identity, rebuilds the list of the special points from the guards,
+counts the real roots by itself and writes the answer again: it accepts only
+the same text.
+
+**Limits.** There is one real parameter, and the entries are polynomials in it
+with rational coefficients: no letter in a denominator, and a second letter
+only in the requests of chapter 298, below. A matrix has at most eight rows; a condition has at most four
+matrices or systems; the table `(A | b)` has at most eight rows and eight
+columns. `Jordan` and `OrthogonalDiagonalization` need every eigenvalue: over
+`\mathbb{R}` a family in which some eigenvalue is not real for some value of
+the parameter has no answer, and neither has one with an eigenvalue of degree
+three or more, which is not written with radicals. A singular value
+decomposition with a parameter is not supplied. Work, degrees and text have
+budgets, and a request that exceeds one is reported as a resource limit, never
+answered in part. Families that the chapters 33 and 143p decide by themselves
+keep their answers.
+
+### Characteristic polynomials and spectra with several letters (chapter 298)
+
+The characteristic polynomial and the eigenvalues of a matrix whose entries
+contain several real letters, or the cosine and the sine of a letter:
+
+```latex
+\forall a,b\in\mathbb{R}\ (\operatorname{Spec}_{\mathbb{R}}(\begin{pmatrix}a&b\\b&a\end{pmatrix}))
+\forall a,b,c,d\in\mathbb{R}\ (\operatorname{Spec}_{\mathbb{R}}(\begin{pmatrix}a&b\\c&d\end{pmatrix}))
+\forall a,b\in\mathbb{R}\ (\operatorname{Spec}_{\mathbb{R}}(\begin{pmatrix}a&b\\-b&a\end{pmatrix}))
+\forall t\in\mathbb{R}\ (\operatorname{Spec}_{\mathbb{C}}(\begin{pmatrix}\cos t&-\sin t\\\sin t&\cos t\end{pmatrix}))
+\forall a\in\mathbb{R}\ (\operatorname{charpoly}_{\mathbb{R}}(\begin{pmatrix}a&1\\1&a\end{pmatrix}))
+```
+
+The answers are, in this order,
+
+```latex
+\left((a, b) \mapsto \{a - b, a + b\}\right)
+\left((a, b, c, d) \mapsto \begin{cases}\{\frac{a + d - \sqrt{a^{2} - 2ad + 4bc + d^{2}}}{2}, \frac{a + d + \sqrt{a^{2} - 2ad + 4bc + d^{2}}}{2}\} & a^{2} - 2ad + 4bc + d^{2} \ge 0 \\ \varnothing & a^{2} - 2ad + 4bc + d^{2} < 0\end{cases}\right)
+\left((a, b) \mapsto \begin{cases}\{a\} & b = 0 \\ \varnothing & b \ne 0\end{cases}\right)
+\left(t \mapsto \{\cos(t) - \sin(t)i, \cos(t) + \sin(t)i\}\right)
+\left(a \mapsto \lambda^{2} - 2a\lambda + a^{2} - 1\right)
+```
+
+**What is read.** `\forall a, b, ... \in \mathbb{R}` followed by `charpoly` or
+`Spec` over `\mathbb{R}` or `\mathbb{C}` of a square matrix with at most eight
+rows, whose entries are polynomials in the letters with rational coefficients.
+`\cos t`, `\sin t`, `\cos(t)` and `\sin^{2} t` of a bound letter are read as two
+more letters tied by `\cos^{2} t + \sin^{2} t = 1`. Over `\mathbb{C}`, here and in
+chapter 297, no bound letter is called `i`. `Spec` with one letter and no
+cosine belongs to chapter 297.
+
+**What is decided.** The characteristic polynomial is computed with the letters
+as indeterminates, and its linear and quadratic factors are found as
+polynomial identities. They hold for every value of the letters, so there are
+no special points: the eigenvalues are the roots of the factors everywhere. The
+two roots of a quadratic factor contain the square root of its discriminant. A
+discriminant equal to a number times the square of a polynomial leaves only
+the number under the root; from any other only the numeric square factors are
+taken out. The sign of the discriminant is decided once for all when it is a
+number, or when it or its opposite is a sum of squares with positive weights;
+otherwise it is a case of the answer. Two eigenvalues written in a set may be
+equal for some values of the letters.
+
+**The certificate** `parameter-letters-v1` contains the factors, the radicals,
+the sums of squares and the polynomials of the cases. The checker reads the
+source again, recomputes the characteristic polynomial, multiplies the factors,
+verifies that the radicals are their roots and that the signs are right, and
+writes the answer again.
+
+**Limits.** A factor of degree three or more in which no linear factor is found,
+and which is not a power of a quadratic one, has no answer: the eigenvalues of
+a general `3 \times 3` matrix with letters are not written. The factors of a
+block triangular matrix are found block by block; two different quadratic
+factors hidden in a dense `4 \times 4` matrix are not separated. `\cos(2t)`, the
+cosine of a sum, other functions and a letter in a denominator are not read. A
+discriminant that is never negative but is not found to be a sum of squares
+keeps its case, which is correct although one of its rows is never used.
+Eigenspaces, multiplicities, Jordan forms and diagonalizability with two or
+more letters are not supplied.
 
 ### Optimal low-rank truncation (146d)
 
@@ -15784,8 +17506,28 @@ Log and sqrt denote principal branches and use series in B=A-I, with
 The producer selects the degree; the independent `matrix-function-v1`
 checker evaluates the polynomial with Horner and proves the tail bound
 using exact rational arithmetic (or verifies a vanishing power). The
-series norm test is sufficient, not necessary. There is no scaling and
-squaring, general Schur-Parlett evaluation, or branch-cut treatment here.
+series norm test is sufficient, not necessary.
+
+When the centered series does not apply, log and sqrt are computed from the
+eigenvalues (section 308c of `main.c`), provided that all of them are
+positive rational numbers; Jordan blocks of any order are allowed. With the
+spectral projectors `Z_i`, the only irrational numbers in the result are
+`ln(alpha_i)` or `sqrt(alpha_i)`. Each is replaced by a decimal value with a
+written radius, and e is the sum of the radii times the row-sum norms of the
+matrices they multiply. If every eigenvalue is the square of a rational
+number, the square root is exact and e is zero. For example
+
+```latex
+\operatorname{MatrixLog}_{\mathbb{R}}(\begin{pmatrix}5&1\\1&5\end{pmatrix},\frac{1}{1000})
+\operatorname{MatrixSqrt}_{\mathbb{R}}(\begin{pmatrix}5&4\\4&5\end{pmatrix},\frac{1}{1000})
+```
+
+The `matrix-function-v2` certificate carries the eigenvalues, their indices,
+values and radii, and the projectors. The checker (308e) verifies that the
+projectors add up to I, that `(A - alpha_i)^(k_i) Z_i = 0`, and each radius,
+then rebuilds the matrix and the error. An irrational, complex, zero or
+negative eigenvalue outside the series domain is refused. There is no scaling
+and squaring, general Schur-Parlett evaluation, or branch-cut treatment here.
 Budget exhaustion and unsupported domains do not establish nonexistence.
 
 ### Quadratic proximal maps and consensus ADMM (chapter 154)

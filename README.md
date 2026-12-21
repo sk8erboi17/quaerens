@@ -17,7 +17,7 @@ printf '%s\n' '\item $\displaystyle \{x \in \mathbb{R} \mid x^2-5x+6=0\}$' > equ
 - **CS** verifies [Hoare triples](INSTRUCTION.md#512-programs-and-hoare-triples) with `--cs` and derives [equivalent algorithms](INSTRUCTION.md#deriving-equivalent-algorithms-over-finite-index-sets) with `--cs --derive`.
 - **Physics** checks [units and affine equations](INSTRUCTION.md#quaerens-physics) with `--physics`.
 
-On Apple silicon, [q4](qwen4/README.md#use) lets you ask Qwen4 questions in plain language. In `--quaerens` mode, check that the certified formula matches your question.
+On Apple silicon, [q4](qwen4/README.md#choosing-a-model) lets you ask questions in plain language with Qwen4 or Mistral 5 Nano. In `--quaerens` mode, check that the certified formula matches your question.
 
 ## Regression tests
 

@@ -1,6 +1,10 @@
 # Residual mathematical work and validation
 
-The 61-intervention plan is `local/QUAERENS_LAVORO_RESIDUO_COMPLETO_CON_CHECKER.md`. The original specification had SHA-256 `cd22c2e4d9d7af340fd564922b0d94b7ff5dcc74e5a26f84f6c170f030a38a7c`. Completion requires the per-intervention acceptance tests and the cross-domain chains in sections 13–15. A supported fragment and a passing test group are tracked separately from completion of an intervention.
+The original 61-intervention specification is in `local/QUAERENS_LAVORO_RESIDUO_COMPLETO_CON_CHECKER.md` in the maintainer's workspace. Its original SHA-256 was `cd22c2e4d9d7af340fd564922b0d94b7ff5dcc74e5a26f84f6c170f030a38a7c`. Completion requires the per-intervention acceptance tests and the cross-domain chains in sections 13–15. The maintainer's `local/handoff.md` records the 20 December trigonometry and matrix integration and the remaining mathematical work.
+
+## Trigonometry and matrix integration on 20 December 2026
+
+The C11 integration passed all 1,330 test groups in 13 min 54 s, including the standalone checker build. The 14 groups cover inverse and outer-function comparisons, periodic and nonlinear phases, angular relations, spectral families, matrix powers, systems and theorems with symbolic dimensions. The formal scope and supported input are in [INSTRUCTION.md](../INSTRUCTION.md). The 24 local batteries decided 921 of 955 inputs and produced 512 decisions beyond the earlier reference. Three decisions lack a checked certificate. The validation and the remaining legacy certificate boundary are recorded in `local/handoff.md`.
 
 ## Integration checks on 14 December 2026
 
@@ -11,11 +15,11 @@ The C11 integration build passed all 1,180 registered groups in 13 min 28 s. Thi
 - **Statistics.** The Shao register confirms every formalized item for 238 of 400 exercises. For the central normal comparisons, the integrated checker accepted seven proofs and five refutations. The refinement requires the initial endpoints and CDF arguments to lie in $[-4,4]$. Overlapping bounds can still leave the comparison undecided.
 - **Sign certificates.** The mutation tool now separates nested sign tables from their enclosing normalization proofs and checks the sequence of verifier responses. On seed 6141265 all 240 batch verdicts agreed with individual runs. Two further seeds covered 1,200 mutations. The independent oracle reported no discrepancies.
 
-## Active roadmap and handoff queue
+## 11 December restart and handoff queue
 
-The persistent objective covers all 61 interventions, sections 13–15, and EQ01–EQ07 with the shared contract and acceptance protocol of `QUAERENS_EQUAZIONI_DISEQUAZIONI_FAMIGLIE_DI_RAGIONAMENTO.md`. Work resumed from `56e438643bc52ead7c0bb4b19ede875ecf050c23`. The EQ specification initially had SHA-256 `9ffd443878206d463f22102fa3f5ec309303d9009423ddd757e7281e540367f3`.
+The restart covered all 61 interventions, sections 13–15, and EQ01–EQ07 under the shared contract and acceptance protocol of `QUAERENS_EQUAZIONI_DISEQUAZIONI_FAMIGLIE_DI_RAGIONAMENTO.md`. Work resumed from `56e438643bc52ead7c0bb4b19ede875ecf050c23`. The EQ specification initially had SHA-256 `9ffd443878206d463f22102fa3f5ec309303d9009423ddd757e7281e540367f3`.
 
-The first wave used all 12 available child slots. Each agent has a separate worktree based on `56e4386`, under `local/work/quaerens-roadmap.7qDSTR/`. The integration worktree handles A03 and reviewed increments. The checkpoints for Analysis 1, CS, and hardware, algebra and topology are already represented in `main` by `4ffdb05`, `f6c8234`, `62304c5` and `c2b27ea`.
+The first wave used 12 worktrees based on `56e4386`, under `local/work/quaerens-roadmap.7qDSTR/`. The integration worktree handled A03 and reviewed increments. The checkpoints for Analysis 1, CS, and hardware, algebra and topology are represented in `main` by `4ffdb05`, `f6c8234`, `62304c5` and `c2b27ea`.
 
 | Wave | Dedicated assignment | Branch suffix | Starting status |
 | --- | --- | --- | --- |
@@ -40,7 +44,7 @@ The first wave used all 12 available child slots. Each agent has a separate work
 | 2 | 8. First-order logic and TPTP | `first_order` | Started |
 | 2 | 9. Humanizer | `humanizer` | Started |
 
-Branches use the prefix `roadmap-20261211/`. Outstanding assignments move into available slots in queue order. The shared EQ work tracks expected-source and expected-result binding, complete versus partial results, and forged certificates. It coordinates certificate versions with family branches before integration.
+The branches used the prefix `roadmap-20261211/`. The shared EQ work tracked expected-source and expected-result binding, completeness of results, and forged certificates. Certificate versions were coordinated with the family branches before integration.
 
 ### Results from the resumed work
 

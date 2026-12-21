@@ -266,8 +266,13 @@ def ev(node, env, seqs):
         return a ** e
     if op in ("sum", "prod"):
         lo, hi = integer(ev(node[2], env, seqs), "bound"), integer(ev(node[3], env, seqs), "bound")
-        if hi < lo - 1 or hi - lo > 5000:
-            raise Undefined()
+        # La somma vuota vale zero, il prodotto vuoto uno, qualunque
+        # sia la distanza tra gli estremi. Non si valuta il termine e
+        # non si arretra il punto di partenza nella cache dei prefissi.
+        if hi < lo:
+            return num(1 if op == "prod" else 0)
+        if hi - lo > 5000:
+            raise Strange("range exceeds oracle capacity")
 
         # La stessa somma viene chiesta con estremi via via più alti: si
         # riparte dall'ultima somma parziale invece che da capo. La chiave
