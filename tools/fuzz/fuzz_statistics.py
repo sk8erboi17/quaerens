@@ -1,8 +1,10 @@
-"""Medie, punti di massimo, minimi quadrati e limiti di medie: risposte del programma contro quattro oracoli.
+"""Medie, punti di massimo, minimi quadrati, limiti e leggi discrete: risposte del programma contro cinque oracoli.
 
-Uso: python3 -I fuzz_statistics.py <eseguibile> <verificatore> <seme> <quanti> <cartella>
+Uso: python3 -I fuzz_statistics.py <eseguibile> <verificatore> <seme> <quanti> <cartella> [tipo]
 
-Si generano <quanti> medie, altrettanti massimi, minimi quadrati e limiti. Le
+Si generano <quanti> medie (means), altrettanti massimi (maxima), minimi quadrati
+(squares), limiti (limits) e richieste sotto leggi discrete (counts); con un
+[tipo] solo quelle, e più tipi si possono eseguire insieme. Le
 leggi, i parametri e le funzioni si estraggono a caso da una grammatica
 (potenze, esponenziali, logaritmi, seni, valori assoluti, massimi, frazioni), e
 quasi nessuna media è un momento scritto in una tabella. Gli oracoli non
@@ -28,7 +30,11 @@ chiamano il programma.
     numero. I momenti si calcolano con frazioni esatte, da formule scritte qui,
     in due punti a distanza 10^-6 e 10^-12 dal limite. Sono funzioni razionali:
     se vanno all'infinito il secondo valore è molto più grande del primo,
-    altrimenti è il limite a meno di un errore piccolo.
+    altrimenti è il limite a meno di un errore piccolo. Di una risposta per casi
+    si prende il caso che vale per le lettere estratte: deve essere uno solo.
+  - Leggi discrete: la probabilità di un evento, o la media di una funzione con
+    valori assoluti, massimi e minimi. Si somma la legge, con le lettere
+    sostituite da numeri, finché ciò che resta è trascurabile.
 
 Righe stampate: BUG se la risposta è sbagliata o se il verificatore da solo
 accetta un certificato con la risposta o l'enunciato alterati; SUSPECT se
@@ -622,6 +628,12 @@ def tail(rng):
         slope = rng.choice([("X", lambda s: 1), (rf"\frac{{X}}{{{v}}}", lambda s: 1 / s[v]), (rf"{v}X", lambda s: s[v])])
         square = rng.choice([("", 0), ("", 0), ("+X^{2}", 1)])
         body, poly = f"{slope[0]}{square[0]}+{scale[0]}", lambda s: [scale[1](s), slope[1](s), square[1]]
+    # Un quarto delle volte il primo termine è c per la lettera che cresce: il
+    # segno del limite dipende da c.
+    if v == "n" and rng.random() < 0.3:
+        kind, first, second = "N", ("c", lambda s: s["c"]), parameter(rng, v, "share")
+        text, body = f"{first[0]},{second[0]}", f"{v}X+{scale[0]}"
+        poly = lambda s: [scale[1](s), s[v], 0]
     variance = rng.random() < 0.4
     front = rng.choice([("", lambda s: 1), ("", lambda s: 1), (rf"{v}\cdot ", lambda s: s[v]), (rf"\frac{{1}}{{{v}}}", lambda s: 1 / s[v])])
 
@@ -635,12 +647,30 @@ def tail(rng):
     return rf"\lim_{{{v}\to {where}}}{front[0]}\operatorname{{{'Var' if variance else 'Mean'}}}_{{X\sim\operatorname{{{kind}}}({text})}}({body})", value, v, near
 
 
+def chosen(answer, values):
+    """Il limite scritto in answer per le lettere values: di più casi, il solo che vale."""
+    right = []
+    for case in answer.split(r";\quad"):
+        limit, _, gates = case.partition(r"\quad\text{for }")
+        holds = True
+        for gate in filter(None, gates.split(",")):
+            text, relation = re.fullmatch(r"\s*(.*?)(>|<|=|\\ne )\s*0", gate).groups()
+            x = answer_value(text, values)
+            sign = 0 if abs(x) < 1e-9 else 1 if x > 0 else -1
+            holds &= {">": sign > 0, "<": sign < 0, "=": sign == 0, r"\ne ": sign != 0}[relation]
+        if holds:
+            right.append(limit.strip())
+    if len(right) != 1:
+        raise ValueError(f"{len(right)} cases hold for {values}")
+    return right[0]
+
+
 def limits(engine, checker, seed, count, work):
     """Genera i limiti, li confronta con l'oracolo e falsifica i certificati."""
     rng = random.Random(1000003 * seed + 3)
     cases = [tail(rng) for _ in range(count)]
     lines, text = run_engine(engine, work, f"limits_{seed}", [c[0] for c in cases])
-    bugs = solved = missed = points = 0
+    bugs = solved = missed = points = divided = 0
     claims = []
     for i, (request, f, v, near) in enumerate(cases, 1):
         found = re.match(r"SOLVED (.*?): (.+)$", lines.get(i, ""))
@@ -650,16 +680,23 @@ def limits(engine, checker, seed, count, work):
             print(f"{'LIMIT ' + lines[i][:12] if i in lines else 'BUG no answer'} for {request}")
             continue
         solved += 1
-        answer = found.group(2)
+        answer, seen = found.group(2), set()
         for _ in range(3):
             s = {"a": Fraction(rng.randint(1, 9), 2), "b": Fraction(rng.randint(1, 9), 3), "c": Fraction(rng.randint(-5, 5), 2) or Fraction(1, 7),
                  "k": Fraction(rng.randint(1, 6), 2), "m": Fraction(rng.randint(1, 9)), "p": Fraction(rng.randint(1, 9), 10)}
+            if ";" in answer and rng.random() < 0.3:
+                s["c"] = Fraction(0)
             first, last = (f({**s, v: x}) for x in near)
             points += 1
-            if "infty" in answer:
-                right = abs(last) > 1000 * abs(first) and (last < 0) == answer.startswith("-")
+            numbers = {k: float(x) for k, x in s.items()}
+            here = chosen(answer, numbers)
+            seen.add(here)
+            if here == r"\nexists":
+                right = abs(last) > 1000 * abs(first)
+            elif "infty" in here:
+                right = abs(last) > 1000 * abs(first) and (last < 0) == here.startswith("-")
             else:
-                right = abs(answer_value(answer, {k: float(x) for k, x in s.items()}) - float(last)) <= 1e-6 * (1 + abs(float(last)))
+                right = abs(answer_value(here, numbers) - float(last)) <= 1e-6 * (1 + abs(float(last)))
             if not right:
                 bugs += 1
                 print(f"BUG {request} = {answer} at {s}; the oracle says {float(first)}, {float(last)}")
@@ -667,6 +704,12 @@ def limits(engine, checker, seed, count, work):
         if "certificate checked" not in found.group(1):
             bugs += 1
             print(f"BUG no certificate for {request}")
+        if ";" in answer:
+            # Falsa se qui un caso diverso è stato visto; altrimenti può darsi che
+            # gli altri casi non si presentino mai.
+            divided += 1
+            claims += [(rf"{request}={side}\infty", "FALSE") for side in "+-" if seen - {rf"{side}\infty"}]
+            continue
         claims += [(f"{request}={answer}", "PROVED"), (f"{request}=1" if "infty" in answer else rf"{request}={answer}+\frac{{1}}{{7}}", "FALSE")]
 
     # Le uguaglianze con il limite giusto e con uno sbagliato.
@@ -679,11 +722,17 @@ def limits(engine, checker, seed, count, work):
     # I certificati falsificati: il limite spostato, un infinito al posto di un
     # numero o dell'altro, e la funzione moltiplicata per la lettera del limite.
     blocks = [b + "\nend\n" for b in re.split(r"\nend\n(?=\s*certificate expectation-limit|\s*$)", text) if b.strip().startswith("certificate expectation-limit")]
+    # Di una risposta per casi si scambiano due condizioni, o si toglie l'ultimo.
+    several = [b for b in blocks if "\nsplit " in b]
+    blocks = [b for b in blocks if "\nsplit " not in b]
     shift = lambda a: ("-" if a[0] == "+" else "+") + a[1:] if "infty" in a else rf"{a}+\frac{{1}}{{1000}}"
     forged = [altered(altered(b, "value", shift), "answer", shift) for b in blocks]
+    for change in (lambda a: a.translate(str.maketrans("<>", "><")), lambda a: a.rpartition(r";\quad")[0] or "0"):
+        forged += [f for f in (altered(altered(b, "value", change), "answer", change) for b in several) if "\nanswer 5 66616c7365\n" not in f]
     forged += [altered(altered(b, "value", lambda a: r"+\infty"), "answer", lambda a: r"+\infty") for b in blocks if "infty" not in bytes.fromhex(re.search(r"\nanswer \d+ ([0-9a-f]+)", b).group(1)).decode()]
     forged += [altered(b, "source", lambda s: re.sub(r"(\\lim_\{(.).*?\})(?=\\operatorname|\\frac|n|t)", r"\1(2+\2^{2})", s, count=1))
                for b in blocks if bytes.fromhex(re.search(r"\nanswer \d+ ([0-9a-f]+)", b).group(1)).decode() not in ("0", r"+\infty", r"-\infty")]
+    blocks += several
     forged = [f for f in forged if f not in blocks]
     wrong = accepted_by(checker, work / f"forged_limits_{seed}.cert", forged)
     replayed = accepted_by(checker, work / f"replay_limits_{seed}.cert", blocks)
@@ -692,8 +741,146 @@ def limits(engine, checker, seed, count, work):
         print(f"BUG {len(blocks) - len(replayed)} certificates are not accepted by the checker alone")
     for k in wrong:
         print(f"BUG forged certificate accepted: {bytes.fromhex(re.search(r'source [0-9]+ ([0-9a-f]+)', forged[k - 1]).group(1)).decode()}")
-    print(f"seed {seed}: {count} limits, {solved} solved, {points} values compared, {len(claims)} equalities, {bugs} BUG, {missed} LIMIT; "
+    print(f"seed {seed}: {count} limits, {solved} solved ({divided} by cases), {points} values compared, {len(claims)} equalities, {bugs} BUG, {missed} LIMIT; "
           f"replayed {len(replayed)}, forged {len(forged)}, accepted forgeries {len(wrong)}")
+
+
+# --- Le leggi discrete. ---
+
+def counted(rng):
+    """Una legge discreta a caso: (testo, funzione delle lettere che dà le coppie valore, probabilità)."""
+    kind = rng.choice(["Bin", "Bin", "Poisson", "NegBin"])
+    if kind == "Poisson":
+        first = rng.choice([("t", None), ("2", 2.0), (r"\frac{a}{2}", None)])
+        rate = {"t": lambda s: s["t"], "2": lambda s: 2.0}.get(first[0], lambda s: s["a"] / 2)
+
+        def values(s):
+            weight, k = exp(-rate(s)), 0
+            while k < 400:
+                yield k, weight
+                k += 1
+                weight *= rate(s) / k
+        return rf"\operatorname{{Poisson}}({first[0]})", values
+    share = rng.choice([("p", lambda s: s["p"]), (r"\frac{1}{3}", lambda s: 1 / 3), (r"\frac{3}{5}", lambda s: 0.6)])
+    size = rng.choice([("n", lambda s: s["n"]), ("4", lambda s: 4), ("7", lambda s: 7)] if kind == "Bin" else [("r", lambda s: s["r"]), ("1", lambda s: 1), ("3", lambda s: 3)])
+
+    def values(s):
+        n, p = size[1](s), share[1](s)
+        weight = (1 - p) ** n if kind == "Bin" else p ** n
+        for k in range(n + 1 if kind == "Bin" else 4000):
+            yield k, weight
+            weight *= (n - k) / (k + 1) * p / (1 - p) if kind == "Bin" else (n + k) / (k + 1) * (1 - p)
+    return rf"\operatorname{{{kind}}}({size[0]},{share[0]})", values
+
+
+def comparison(rng):
+    """Un confronto a caso su X: (testo, funzione)."""
+    signs = {"<": lambda u, v: u < v, r"\le": lambda u, v: u <= v, ">": lambda u, v: u > v, r"\ge": lambda u, v: u >= v, "=": lambda u, v: u == v, r"\ne": lambda u, v: u != v}
+    sign = rng.choice(list(signs))
+    a, b = rng.randint(0, 5), rng.randint(1, 4)
+    left = rng.choice([("X", lambda x: x), ("X", lambda x: x), (f"X^{{2}}-{b}X", lambda x: x * x - b * x), (rf"\left|X-{b}\right|", lambda x: abs(x - b)), ("2X", lambda x: 2 * x), (f"{b}-X", lambda x: b - x)])
+    if rng.random() < 0.2:
+        return rf"{a}\le X<{a + b}", lambda x: a <= x < a + b
+    return f"{left[0]}{sign} {a}", lambda x: signs[sign](left[1](x), a)
+
+
+def counting(rng):
+    """Una richiesta a caso sotto una legge discreta: (testo, funzione delle lettere)."""
+    name, values = counted(rng)
+    if rng.random() < 0.55:
+        one, other = comparison(rng), comparison(rng)
+        kind = rng.choice(["", "", "and", "or"])
+        text = one[0] + {"": "", "and": r"\land " + other[0], "or": r"\lor " + other[0]}[kind]
+        g = {"": one[1], "and": lambda x: one[1](x) and other[1](x), "or": lambda x: one[1](x) or other[1](x)}[kind]
+        head = "Prob"
+    else:
+        a, b, head = rng.randint(1, 5), rng.randint(1, 3), "Mean"
+        text, g = rng.choice([(rf"\left|X-{a}\right|", lambda x: abs(x - a)), (rf"\max(X,{a})", lambda x: max(x, a)), (rf"\min(X,{a})", lambda x: min(x, a)),
+                              (rf"\left|X-{a}\right|+{b}X", lambda x: abs(x - a) + b * x), (rf"X\left|X-{a}\right|", lambda x: x * abs(x - a)), (rf"\max(X^{{2}},{a}X)-{b}", lambda x: max(x * x, a * x) - b),
+                              (rf"\left|{2 * a + 1}-2X\right|", lambda x: abs(2 * a + 1 - 2 * x))])
+    return rf"\operatorname{{{head}}}_{{X\sim{name}}}({text})", lambda s: sum(w * g(k) for k, w in values(s))
+
+
+def counts(engine, checker, seed, count, work):
+    """Genera le richieste sotto leggi discrete, le confronta con la somma e falsifica i certificati."""
+    rng = random.Random(1000003 * seed + 4)
+    cases = [counting(rng) for _ in range(count)]
+    lines, text = run_engine(engine, work, f"counts_{seed}", [c[0] for c in cases])
+    bugs = solved = missed = points = 0
+    claims = []
+    for i, (request, f) in enumerate(cases, 1):
+        found = re.match(r"SOLVED (.*?): (.+)$", lines.get(i, ""))
+        if not found:
+            bugs += i not in lines
+            missed += 1
+            print(f"{'LIMIT ' + lines[i][:12] if i in lines else 'BUG no answer'} for {request}")
+            continue
+        solved += 1
+        answer = found.group(2)
+        for _ in range(4):
+            s = {"t": rng.uniform(0.2, 4), "a": rng.uniform(0.2, 6), "p": rng.uniform(0.1, 0.9), "n": rng.randint(1, 12), "r": rng.randint(1, 5)}
+            points += 1
+            wanted, given = f(s), answer_value(answer, s)
+            if abs(wanted - given) > 1e-7 * (1 + abs(wanted)):
+                bugs += 1
+                print(f"BUG {request} = {answer} at {s}: {given}, but the sum is {wanted}")
+                break
+        if "certificate checked" not in found.group(1):
+            bugs += 1
+            print(f"BUG no certificate for {request}")
+        claims += [(f"{request}={answer}", "PROVED"), (rf"{request}={answer}+\frac{{1}}{{7}}", "FALSE")]
+    lines, _ = run_engine(engine, work, f"count_claims_{seed}", [c[0] for c in claims])
+    for i, (claim, wanted) in enumerate(claims, 1):
+        verdict = lines.get(i, "")
+        if not verdict.startswith(wanted):
+            limit = verdict.startswith("NOT PROVED")
+            bugs += not limit
+            print(f"{'LIMIT' if limit else 'BUG'} {claim} should be {wanted}: {verdict[:60]}")
+
+    # I certificati falsificati: la risposta spostata, la coda che comincia
+    # prima, un confronto stretto al posto di uno debole, o il contrario.
+    blocks = ["certificate count-mean" + b for b in re.split(r"(?m)^certificate count-mean", text)[1:]]
+    blocks = [b[:b.index("\nend\n") + 5] if "\nmean " not in b or "certificate" not in b[10:] else b for b in blocks]
+    forged = [altered(b, "answer", lambda a: rf"{a}+\frac{{1}}{{1000}}") for b in blocks]
+    forged += [re.sub(r"\nfrom (\d+)", lambda m: f"\nfrom {max(int(m.group(1)) - 2, 0)}", b) for b in blocks]
+    swap = {"<": r"\le ", r"\le ": "<", ">": r"\ge ", r"\ge ": ">"}
+    turned = [altered(b, "source", lambda s: re.sub(r"\\le |\\ge |<|>", lambda m: swap[m.group(0)], s, count=1)) for b in blocks]
+    wrong = accepted_by(checker, work / f"forged_counts_{seed}.cert", forged)
+    replayed = accepted_by(checker, work / f"replay_counts_{seed}.cert", blocks)
+    source = lambda b: bytes.fromhex(re.search(r"source [0-9]+ ([0-9a-f]+)", b).group(1)).decode()
+    for k in wrong:
+        # Cominciare prima è lecito se la forma era già quella: la risposta non cambia.
+        if k > len(blocks) and answer_of(forged[k - 1]) == answer_of(blocks[k - 1 - len(blocks)]):
+            continue
+        bugs += 1
+        print(f"BUG forged certificate accepted: {source(forged[k - 1])}")
+    for k in accepted_by(checker, work / f"turned_counts_{seed}.cert", turned):
+        # Con il confronto cambiato l'evento può essere lo stesso: si guarda negli interi.
+        old, new = source(blocks[k - 1]), source(turned[k - 1])
+        if old != new and event_values(old) != event_values(new):
+            bugs += 1
+            print(f"BUG forged certificate accepted: {new}, from {old}")
+    print(f"seed {seed}: {count} discrete requests, {solved} solved, {points} values compared, {len(claims)} equalities, {bugs} BUG, {missed} LIMIT; "
+          f"replayed {len(replayed)} of {len(blocks)}, forged {len(forged) + len(turned)}")
+
+
+def event_values(request):
+    """Gli interi in cui vale l'evento di request, tra i valori possibili della legge fino a 60."""
+    law_name, event = re.search(r"\\sim(.*?\))\}\((.*)\)$", request).groups()
+    size = re.search(r"Bin\}\((\d+),", law_name)
+    signs = {"<": lambda d: d < 0, r"\le": lambda d: d <= 0, ">": lambda d: d > 0, r"\ge": lambda d: d >= 0, "=": lambda d: d == 0, r"\ne": lambda d: d != 0}
+
+    def holds(chain, x):
+        parts = re.split(r"(\\le(?!ft)|\\ge|\\ne|<|>|=)", chain)
+        sides = [answer_value(p.strip(), {"X": x}) for p in parts[::2]]
+        return all(signs[r](u - v) for u, r, v in zip(sides, parts[1::2], sides[1:]))
+    top = int(size.group(1)) if size and "NegBin" not in law_name else 60
+    return {x for x in range(top + 1) if any(all(holds(c, x) for c in part.split(r"\land")) for part in event.split(r"\lor"))}
+
+
+def answer_of(block):
+    """La risposta scritta in un certificato."""
+    return bytes.fromhex(re.search(r"\nanswer \d+ ([0-9a-f]+)", block).group(1)).decode()
 
 
 def run_engine(engine, work, name, formulas):
@@ -831,14 +1018,13 @@ def expectations(engine, checker, seed, count, work):
 
 
 def main():
-    """Legge gli argomenti ed esegue i quattro controlli."""
-    engine, checker, seed, count, folder = sys.argv[1:]
+    """Legge gli argomenti ed esegue i controlli chiesti."""
+    engine, checker, seed, count, folder, *only = sys.argv[1:]
     work = Path(folder)
     work.mkdir(parents=True, exist_ok=True)
-    expectations(engine, checker, int(seed), int(count), work)
-    maxima(engine, checker, int(seed), int(count), work)
-    squares(engine, checker, int(seed), int(count), work)
-    limits(engine, checker, int(seed), int(count), work)
+    kinds = {"means": expectations, "maxima": maxima, "squares": squares, "limits": limits, "counts": counts}
+    for name in only or kinds:
+        kinds[name](engine, checker, int(seed), int(count), work)
 
 
 if __name__ == "__main__":

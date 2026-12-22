@@ -3890,8 +3890,32 @@ function:
 The certificate is `certificate expectation`: the checker writes the
 indicator of `u<v` as `(1+|v-u|/(v-u))/2` by itself, takes products for
 `\land`, and `1-(1-A)(1-B)` for `\lor`. That writing is undefined where `u=v`,
-so the integral is certified only if `u=v` at finitely many points. Equalities
-and laws without a density are refused.
+so the integral is certified only if `u=v` at finitely many points. Under a law
+with a density, equalities are refused.
+
+**Discrete laws** (chapter 323). Under `Bin(n,p)`, `NegBin(r,p)` (the failures
+before success number `r`) and `Poisson(t)` an event may also use `=` and `\ne`,
+and `<` differs from `\le`. The function of a `Mean` may contain absolute values,
+`\max` and `\min`:
+
+```latex
+\operatorname{Prob}_{X\sim\operatorname{Poisson}(t)}(X \ge 1)                      % 1 - e^{-t}
+\operatorname{Prob}_{X\sim\operatorname{Bin}(n,p)}(X = 2)
+\operatorname{Mean}_{X\sim\operatorname{Poisson}(t)}(\left|X-1\right|)              % -1 + t + 2e^{-t}
+\operatorname{Mean}_{X\sim\operatorname{Bin}(3,\frac{1}{2})}(\sqrt{X})
+```
+
+The event or the function `g` must change form at finitely many points. From some
+integer `K` on it is then a polynomial `H` with a known expectation (0 or 1 for an
+event), and `E[g(X)] = E[H(X)] + \sum_{k<K} (g(k)-H(k))P(X=k)`. Under
+`Bin(n,p)` with a number `n` the sum over all the values is enough, and `g` may be
+any function defined at the integers from 0 to `n`. The sum has at most 256 terms
+when the parameters are rational numbers under a binomial law, or under a negative
+binomial law with a whole `r`, and at most 40 otherwise. An event that never stops
+changing, such as `\sin(X)>0`, and an event that contains a parameter have no
+verdict. The certificate (`certificate count-mean`, chapter 323 of `checker.c`)
+holds `K`, `H` and its expectation; the checker computes the probabilities, checks
+that `g` is `H` from `K` on, and adds the finite sum by itself.
 
 **Expectations inside a statement** (chapter 319).
 `\operatorname{Mean}_{X\sim L}(g)`, `\operatorname{Prob}_{X\sim L}(A)` and
@@ -4027,16 +4051,28 @@ limits when it has no other letter, otherwise by writing `n=\frac{1}{s}` or
 `t=a+s` and the function as `\frac{U}{s^{k}}`, with `U` continuous at `s=0`. The
 limit is the value of `U` there when `k` is zero; otherwise it is infinite, and
 the sign of that value decides which infinity. An equality with parameters is
-false when it fails for some of their values. The program does not decide a limit
-whose sign depends on a parameter, an expectation without a formula, such as
+false when it fails for some of their values. The program does not decide an
+expectation without a formula, such as
 `\operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(nX^{n})`, a formula that
 holds only under a condition, or a law defined on one side of the point when the
 limit is taken from both.
 
+When the sign of an infinite limit depends on the parameters, the answer lists the
+cases, and they cover all the values of the parameters:
+
+```latex
+\lim_{n\to\infty} n\operatorname{Mean}_{X\sim\operatorname{N}(m,1)}(X)
+% +\infty\quad\text{for }m>0;\quad -\infty\quad\text{for }m<0;\quad 0\quad\text{for }m=0
+```
+
+Where the leading coefficient is zero the next one decides, up to four times.
+`\nexists` says that the limits from the two sides are different. An equality that
+holds only in some cases is false.
+
 The certificate (`certificate expectation-limit`, chapter 322 of `checker.c`)
 holds the certificates of the expectations, the limit, values of the parameters
-for which the laws exist near the point, and either `k` and `U` or the
-certificate of the limit. The checker replaces the expectations by itself,
+for which the laws exist near the point, and either `k` and `U`, after one line
+for each division into cases, or the certificate of the limit. The checker replaces the expectations by itself,
 verifies the domain of each law in the whole neighbourhood, that the two
 functions are identical, and that `U` is continuous at `s=0`.
 

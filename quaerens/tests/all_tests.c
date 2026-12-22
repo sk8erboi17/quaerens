@@ -494,6 +494,8 @@
  *       16.25 test_maximum_points
  *       16.26 test_least_squares
  *       16.27 test_expectation_limits
+ *       16.28 test_expectation_limit_cases
+ *       16.29 test_discrete_laws
  *   17. Analisi in più variabili
  *       17.1 test_multivariable_calculus
  *       17.2 test_book_free_extrema
@@ -1052,6 +1054,7 @@
  *       25.85e test_maximum_certificates
  *       25.85f test_square_certificates
  *       25.85g test_expectation_limit_certificates
+ *       25.85h test_discrete_law_certificates
  *       25.86 test_normal_product_certificates
  *       25.87 test_witness_chain_certificates
  *       25.88 test_case_tree_certificates
@@ -40525,12 +40528,67 @@ static int test_least_squares(void) {
  * cui la legge non esiste da un lato del punto. I valori vengono dai momenti
  * scritti a mano, ricalcolati con l'oracolo di tools/fuzz/fuzz_statistics.py. */
 static int test_expectation_limits(void) {
-    static const char outcomes[] = "SSSSSSSSSSSSSSSSSPPPPPPPPPPPPPFFFFFFFNNNNNNNNXX";
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSPPPPPPPPPPPPPFFFFFFFNNNNNNNXX";
     const char *parts[sizeof outcomes] = {
         "p - p^{2}", "+\\infty", "-\\infty", "0", "\\frac{2}{9}", "+\\infty", "1", "0", "2", "0", "4a", "1", "1", "+\\infty", "+\\infty", "+\\infty",
         "-\\infty"
     };
     return test_checked_block("expectation_limits", "certificate expectation-limit\n", outcomes, parts);
+}
+
+/* 16.28. Limiti di medie in cui il segno dipende da un parametro (322e): i casi
+ * si scrivono tutti, e un'uguaglianza che vale solo in alcuni è falsa. */
+static int test_expectation_limit_cases(void) {
+    static const char outcomes[] = "SSSSSSSSSFFFN";
+    const char *parts[sizeof outcomes] = {
+        "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad 0\\quad\\text{for }m=0",
+        "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad 0\\quad\\text{for }m=0",
+        "-\\infty\\quad\\text{for }m^{2} + s - s^{2}<0",
+        "\\quad\\text{for }m - b=0, m>0",
+        "\\quad\\text{for }m=0, c<0",
+        "\\nexists\\quad\\text{for }m\\ne 0;\\quad 0\\quad\\text{for }m=0",
+        "1\\quad\\text{for }m=0",
+        "\\quad\\text{for }2p - 1>0",
+        "\\quad\\text{for }p - c=0"
+    };
+    return test_checked_block("expectation_limit_cases", "certificate expectation-limit\n", outcomes, parts);
+}
+
+/* 16.29. Eventi e funzioni sotto leggi discrete (capitolo 323): richieste,
+ * enunciati veri e falsi, e le richieste che devono restare senza verdetto. I
+ * valori sono ricalcolati sommando la legge in un altro linguaggio. */
+static int test_discrete_laws(void) {
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSSSSSSSSSPPPPFFFFFNNNNNN";
+    const char *parts[sizeof outcomes] = {
+        "\\frac{1}{2}",
+        "3p^{3} - 6p^{2} + 3p",
+        "1 - \\left(1 - p\\right)^{n}",
+        "\\frac{1}{2}\\,n\\,\\left(n - 1\\right)\\,p^{2}\\,\\left(1 - p\\right)^{n - 2}",
+        "\\left(1 - p\\right)^{n} + n\\,p\\,\\left(1 - p\\right)^{n - 1}",
+        "1 - e^{-t}",
+        "\\frac{1}{2}\\,t^{2}\\,e^{-t} + \\frac{1}{6}\\,t^{3}\\,e^{-t}",
+        "\\frac{5}{e^{2}}",
+        "-p^{3} + 3p^{2} - 3p + 1",
+        "1 - r\\,\\left(1 - p\\right)\\,p^{r}",
+        "-1 + t + 2\\,e^{-t}",
+        "t + t\\,e^{-t} + 2\\,e^{-t}",
+        "-4p^{4} + 8p^{3} - 4p + 2",
+        "\\frac{1}{5}p^{4} - p^{3} + 2p^{2} - 2p + 1",
+        " + 2\\,p^{r}",
+        "\\frac{145844906960333151020236338515}{316912650057057350374175801344}",
+        "1 - t\\,e^{-t} - \\frac{1}{2}\\,t^{2}\\,e^{-t} - e^{-t}",
+        "\\frac{85070318180090265895682374115964606811}{85070591730234615865843651857942052864}",
+        "\\frac{653228605}{387420489}",
+        "\\frac{3}{8} + \\frac{3}{8}\\,\\sqrt{2} + \\frac{1}{8}\\,\\sqrt{3}",
+        "\\frac{5}{8}\\,\\ln \\left(2\\right) + \\frac{3}{8}\\,\\ln \\left(3\\right)",
+        "1",
+        "\\frac{1}{e}",
+        "1",
+        "2\\,\\left(\\frac{2}{5}\\right)^{n}",
+        "\\frac{1343}{2187}",
+        "0"
+    };
+    return test_checked_block("discrete_laws", "certificate ", outcomes, parts);
 }
 
 #endif
@@ -140637,7 +140695,9 @@ static int test_square_certificates(void) {
  * dominio; chiedono il limite da un lato in cui la legge non esiste, o
  * allargano l'intorno fin dove non esiste; fanno andare un numero di prove a un
  * punto finito, o lo rendono frazionario; hanno una divisione per zero nel
- * punto, o un segno che dipende dal lato o da una lettera.
+ * punto, o un segno che dipende dal lato o da una lettera. Nei limiti per casi
+ * (322e) scambiano due casi, ne tolgono uno o lo ripetono, e cambiano la
+ * condizione, il fattore positivo, l'ordine o la funzione che resta.
  */
 
 /* Un certificato expectation-limit: l'enunciato, il limite, la risposta (NULL
@@ -140840,6 +140900,72 @@ static int test_expectation_limit_certificates(void) {
         {1, "the right neighbourhood", LIMIT MEAN "Beta}(n-5,1)}(X)", "1", NULL,
          {{MEAN "Beta}(n-5,1)}(X)", "\\frac{n-5}{n-4}", NULL}},
          NULL, "near 5\nwitness 0\ncontinuous s 0 (/ (- 1 (* 5 s)) (- 1 (* 4 s)))\n"},
+        {1, "a sign that depends on a parameter", LIMIT "n" MEAN "N}(m,1)}(X)", "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad 0\\quad\\text{for }m=0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 1 m 1 m\ncontinuous s 0 0\n"},
+        {1, "the same condition with a positive factor", LIMIT "n" MEAN "N}(m,1)}(X)", "+\\infty\\quad\\text{for }2m>0;\\quad -\\infty\\quad\\text{for }2m<0;\\quad 0\\quad\\text{for }2m=0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 1 m (/ 1 2) (* 2 m)\ncontinuous s 0 0\n"},
+        {1, "two conditions, one inside the other", LIMIT MEAN "N}(m,1)}(n^{2}X+c n)", "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad +\\infty\\quad\\text{for }m=0, c>0;\\quad -\\infty\\quad\\text{for }m=0, c<0;\\quad 0\\quad\\text{for }m=0, c=0", NULL,
+         {{MEAN "N}(m,1)}(n^{2}X+c n)", "n^{2} m+c n", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 2 (+ m (* c s)) 1 m\nsplit s 1 c 1 c\ncontinuous s 0 0\n"},
+        {1, "no limit from the two sides", "\\lim_{t\\to 1}\\frac{1}{t-1}" MEAN "N}(m,1)}(X)", "\\nexists\\quad\\text{for }m\\ne 0;\\quad 0\\quad\\text{for }m=0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 1 m 1 m\ncontinuous s 0 0\n"},
+        {1, "an equality that fails in one case", LIMIT "n" MEAN "N}(m,1)}(X)" "=0", "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad 0\\quad\\text{for }m=0", "false",
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 1 m 1\nsplit s 1 m 1 m\ncontinuous s 0 0\n"},
+        {0, "an equality that holds in the case of the witnesses", LIMIT "n" MEAN "N}(m,1)}(X)" "=0", "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad 0\\quad\\text{for }m=0", "false",
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 1 m 0\nsplit s 1 m 1 m\ncontinuous s 0 0\n"},
+        {0, "an equality that holds in one case, called true", LIMIT "n" MEAN "N}(m,1)}(X)" "=0", "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad 0\\quad\\text{for }m=0", "true",
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 1 m 0\nsplit s 1 m 1 m\ncontinuous s 0 0\n"},
+        {0, "the two infinities exchanged", LIMIT "n" MEAN "N}(m,1)}(X)", "+\\infty\\quad\\text{for }m<0;\\quad -\\infty\\quad\\text{for }m>0;\\quad 0\\quad\\text{for }m=0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 1 m 1 m\ncontinuous s 0 0\n"},
+        {0, "a missing case", LIMIT "n" MEAN "N}(m,1)}(X)", "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 1 m 1 m\ncontinuous s 0 0\n"},
+        {0, "a case that is written twice", LIMIT "n" MEAN "N}(m,1)}(X)", "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad 0\\quad\\text{for }m=0;\\quad 0\\quad\\text{for }m=0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 1 m 1 m\ncontinuous s 0 0\n"},
+        {0, "another condition", LIMIT "n" MEAN "N}(m,1)}(X)", "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad 0\\quad\\text{for }m-1=0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 1 m 1 m\ncontinuous s 0 0\n"},
+        {0, "another value in the last case", LIMIT "n" MEAN "N}(m,1)}(X)", "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad 1\\quad\\text{for }m=0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 1 m 1 m\ncontinuous s 0 0\n"},
+        {0, "a finite value where the limit is infinite", LIMIT "n" MEAN "N}(m,1)}(X)", "+\\infty\\quad\\text{for }m>0;\\quad 0\\quad\\text{for }m<0;\\quad 0\\quad\\text{for }m=0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 1 m 1 m\ncontinuous s 0 0\n"},
+        {0, "a negative factor", LIMIT "n" MEAN "N}(m,1)}(X)", "+\\infty\\quad\\text{for }-m>0;\\quad -\\infty\\quad\\text{for }-m<0;\\quad 0\\quad\\text{for }-m=0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 1 m (neg 1) (neg m)\ncontinuous s 0 0\n"},
+        {0, "a factor whose sign is not known", LIMIT "n" MEAN "N}(m,1)}(X)", "+\\infty\\quad\\text{for }1>0;\\quad -\\infty\\quad\\text{for }1<0;\\quad 0\\quad\\text{for }1=0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 1 m m 1\ncontinuous s 0 0\n"},
+        {0, "a condition that is not the value at the point", LIMIT "n" MEAN "N}(m,1)}(X)", "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad 0\\quad\\text{for }m=0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 1 m 2 m\ncontinuous s 0 0\n"},
+        {0, "another function in the split", LIMIT "n" MEAN "N}(m,1)}(X)", "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad 0\\quad\\text{for }m=0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 1 (* 2 m) 2 m\ncontinuous s 0 0\n"},
+        {0, "another order in the split", LIMIT "n" MEAN "N}(m,1)}(X)", "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad 0\\quad\\text{for }m=0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 2 m 1 m\ncontinuous s 0 0\n"},
+        {0, "an order that is zero in the split", LIMIT "n" MEAN "N}(m,1)}(X)", "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad 0\\quad\\text{for }m=0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 0 m 1 m\ncontinuous s 0 0\n"},
+        {0, "another function where the condition is zero", LIMIT "n" MEAN "N}(m,1)}(X)", "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad 0\\quad\\text{for }m=0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 1 m 1 m\ncontinuous s 0 m\n"},
+        {0, "an infinite limit from the two sides", "\\lim_{t\\to 1}\\frac{1}{t-1}" MEAN "N}(m,1)}(X)", "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad 0\\quad\\text{for }m=0", NULL,
+         {{MEAN "N}(m,1)}(X)", "m", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 1 m 1 m\ncontinuous s 0 0\n"},
+        {0, "the inner condition without the outer one", LIMIT MEAN "N}(m,1)}(n^{2}X+c n)", "+\\infty\\quad\\text{for }m>0;\\quad -\\infty\\quad\\text{for }m<0;\\quad +\\infty\\quad\\text{for }c>0;\\quad -\\infty\\quad\\text{for }c<0;\\quad 0\\quad\\text{for }c=0", NULL,
+         {{MEAN "N}(m,1)}(n^{2}X+c n)", "n^{2} m+c n", NULL}},
+         NULL, "near 1\nwitness 0\nsplit s 2 (+ m (* c s)) 1 m\nsplit s 1 c 1 c\ncontinuous s 0 0\n"},
     };
 #undef LIMIT
 #undef MEAN
@@ -140859,6 +140985,128 @@ static int test_expectation_limit_certificates(void) {
         const char *at = text, *why = NULL;
         if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == c->accepted) continue;
         fprintf(stderr, "Unexpected expectation-limit verdict for %s: %s\n", c->what, why ? why : "accepted");
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.85h test_discrete_law_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati count-mean (capitolo 323 di checker.c): una media, o la probabilità
+ * di un evento, sotto una legge discreta, come somma finita più una coda. Le
+ * falsificazioni fanno cominciare la coda troppo presto, le danno un altro
+ * segno, un'altra funzione o un'altra media, dimenticano l'ultimo valore della
+ * legge, scambiano < e \le, p e 1 - p, i fallimenti e le prove, dividono per
+ * zero in un valore della legge, o danno parametri fuori dal dominio.
+ */
+static int test_discrete_law_certificates(void) {
+    static const struct { int accepted; const char *what, *source, *answer, *body; } cases[] = {
+        {1, "an event with a tail", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X\\ge 1)", "1-e^{-t}",
+         "from 2\ntail 1\nmean 1\n"},
+        {1, "a later start of the tail", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X\\ge 1)", "1-e^{-t}",
+         "from 4\ntail 1\nmean 1\n"},
+        {0, "a tail that starts too early", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X\\ge 1)", "1",
+         "from 0\ntail 1\nmean 1\n"},
+        {0, "the wrong side of the event", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X\\ge 1)", "e^{-t}",
+         "from 2\ntail 0\nmean 0\n"},
+        {0, "another value of the tail", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X\\ge 1)", "-e^{-t}",
+         "from 2\ntail 1\nmean 0\n"},
+        {0, "another answer", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X\\ge 1)", "1-2e^{-t}",
+         "from 2\ntail 1\nmean 1\n"},
+        {0, "a strict comparison answered as a weak one", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X>1)", "1-e^{-t}",
+         "from 2\ntail 1\nmean 1\n"},
+        {1, "a strict comparison", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X>1)", "1-e^{-t}-te^{-t}",
+         "from 2\ntail 1\nmean 1\n"},
+        {0, "the last integer of the event left out", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X=2)", "0",
+         "from 2\ntail 0\nmean 0\n"},
+        {1, "a single value", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X=2)", "\\frac{t^{2}e^{-t}}{2}",
+         "from 3\ntail 0\nmean 0\n"},
+        {1, "a union with a chain", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(2)}(1<X\\le 4 \\lor X=0)", "\\frac{5}{e^{2}}",
+         "from 5\ntail 0\nmean 0\n"},
+        {0, "a union read as an intersection", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(2)}(1<X\\le 4 \\lor X=0)", "0",
+         "from 5\ntail 0\nmean 0\n"},
+        {0, "an event without an end", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(\\sin(X)>0)", "1",
+         "from 1\ntail 1\nmean 1\n"},
+        {1, "an absolute value", "\\operatorname{Mean}_{X\\sim\\operatorname{Poisson}(t)}(\\left|X-1\\right|)", "t-1+2e^{-t}",
+         "from 2\ntail (- X 1)\nmean (- t 1)\n"},
+        {0, "an absolute value with the other sign in the tail", "\\operatorname{Mean}_{X\\sim\\operatorname{Poisson}(t)}(\\left|X-1\\right|)", "1-t",
+         "from 2\ntail (- 1 X)\nmean (- 1 t)\n"},
+        {0, "a wrong mean of the tail", "\\operatorname{Mean}_{X\\sim\\operatorname{Poisson}(t)}(\\left|X-1\\right|)", "t+2e^{-t}",
+         "from 2\ntail (- X 1)\nmean t\n"},
+        {0, "an absolute value resolved before its change of sign", "\\operatorname{Mean}_{X\\sim\\operatorname{Poisson}(t)}(\\left|X-3\\right|)", "t-3+6e^{-t}",
+         "from 1\ntail (- X 3)\nmean (- t 3)\n"},
+        {0, "another function in the tail", "\\operatorname{Mean}_{X\\sim\\operatorname{Poisson}(t)}(\\left|X-1\\right|)", "t+e^{-t}",
+         "from 2\ntail X\nmean t\n"},
+        {1, "a maximum", "\\operatorname{Mean}_{X\\sim\\operatorname{Poisson}(t)}(\\max(X,2))", "t+te^{-t}+2e^{-t}",
+         "from 3\ntail X\nmean t\n"},
+        {1, "all the values of a binomial law", "\\operatorname{Prob}_{X\\sim\\operatorname{Bin}(3,p)}(X=1)", "3p(1-p)^{2}",
+         "from 4\n"},
+        {0, "the last value of a binomial law left out", "\\operatorname{Prob}_{X\\sim\\operatorname{Bin}(3,p)}(X\\ge 1)", "3p(1-p)^{2}+3p^{2}(1-p)",
+         "from 3\n"},
+        {0, "a sum without a tail under a Poisson law", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X\\ge 1)", "te^{-t}",
+         "from 2\n"},
+        {0, "a sum without a tail with a symbolic number of trials", "\\operatorname{Prob}_{X\\sim\\operatorname{Bin}(n,p)}(X=1)", "np(1-p)^{n-1}",
+         "from 2\n"},
+        {1, "a symbolic number of trials", "\\operatorname{Prob}_{X\\sim\\operatorname{Bin}(n,p)}(X=1)", "np(1-p)^{n-1}",
+         "from 2\ntail 0\nmean 0\n"},
+        {0, "p and 1-p exchanged", "\\operatorname{Prob}_{X\\sim\\operatorname{Bin}(n,p)}(X=1)", "n(1-p)p^{n-1}",
+         "from 2\ntail 0\nmean 0\n"},
+        {1, "a negative binomial law", "\\operatorname{Prob}_{X\\sim\\operatorname{NegBin}(r,p)}(X\\ge 1)", "1-p^{r}",
+         "from 2\ntail 1\nmean 1\n"},
+        {0, "a negative binomial law that counts the trials", "\\operatorname{Prob}_{X\\sim\\operatorname{NegBin}(1,p)}(X=1)", "p",
+         "from 2\ntail 0\nmean 0\n"},
+        {1, "a negative binomial law that counts the failures", "\\operatorname{Prob}_{X\\sim\\operatorname{NegBin}(1,p)}(X=1)", "p(1-p)",
+         "from 2\ntail 0\nmean 0\n"},
+        {1, "a square root at the integers", "\\operatorname{Mean}_{X\\sim\\operatorname{Bin}(2,\\frac{1}{2})}(\\sqrt{X})", "\\frac{1}{2}+\\frac{\\sqrt{2}}{4}",
+         "from 3\n"},
+        {0, "a division by zero at a value of the law", "\\operatorname{Mean}_{X\\sim\\operatorname{Bin}(2,\\frac{1}{2})}(\\frac{1}{X})", "\\frac{5}{8}",
+         "from 3\n"},
+        {0, "a division by zero hidden by a zero", "\\operatorname{Mean}_{X\\sim\\operatorname{Bin}(2,\\frac{1}{2})}(\\frac{X}{X})", "\\frac{3}{4}",
+         "from 3\n"},
+        {0, "a probability greater than one", "\\operatorname{Prob}_{X\\sim\\operatorname{Bin}(2,2)}(X=2)", "4",
+         "from 3\n"},
+        {0, "a number of trials that is not an integer", "\\operatorname{Prob}_{X\\sim\\operatorname{Bin}(\\frac{3}{2},\\frac{1}{2})}(X\\ge 0)", "1",
+         "from 3\ntail 1\nmean 1\n"},
+        {0, "a negative rate", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(-1)}(X\\ge 1)", "1-e",
+         "from 2\ntail 1\nmean 1\n"},
+        {0, "a law with a density", "\\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,1)}(X\\ge 1)", "1",
+         "from 2\ntail 1\nmean 1\n"},
+        {0, "the observation in the answer", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X\\ge 1)", "X",
+         "from 2\ntail 1\nmean 1\n"},
+        {1, "an exact sum with many terms", "\\operatorname{Prob}_{X\\sim\\operatorname{Bin}(100,\\frac{1}{2})}(X>50)", "\\frac{145844906960333151020236338515}{316912650057057350374175801344}",
+         "from 101\n"},
+        {0, "an exact sum with one more unit", "\\operatorname{Prob}_{X\\sim\\operatorname{Bin}(100,\\frac{1}{2})}(X>50)", "\\frac{145844906960333151020236338516}{316912650057057350374175801344}",
+         "from 101\n"},
+        {0, "text after the sum", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X\\ge 1)", "1-e^{-t}",
+         "from 2\ntail 1\nmean 1\nmean 1\n"},
+        {1, "a mean of the tail read from a general formula", "\\operatorname{Mean}_{X\\sim\\operatorname{Bin}(n,\\frac{3}{5})}(\\left|X-1\\right|)", "\\frac{3n}{5}-1+2\\left(\\frac{2}{5}\\right)^{n}",
+         "from 2\ntail (- X 1)\nmean (- (/ (* 3 n) 5) 1)\ngeneral m q (- (* m q) 1)\n"},
+        {0, "a numeric probability without the general formula", "\\operatorname{Mean}_{X\\sim\\operatorname{Bin}(n,\\frac{3}{5})}(\\left|X-1\\right|)", "\\frac{3n}{5}-1+2\\left(\\frac{2}{5}\\right)^{n}",
+         "from 2\ntail (- X 1)\nmean (- (/ (* 3 n) 5) 1)\n"},
+        {0, "a general formula of another function", "\\operatorname{Mean}_{X\\sim\\operatorname{Bin}(n,\\frac{3}{5})}(\\left|X-1\\right|)", "\\frac{3n}{5}-1+2\\left(\\frac{2}{5}\\right)^{n}",
+         "from 2\ntail (- X 1)\nmean (- (/ (* 3 n) 5) 1)\ngeneral m q (* m q)\n"},
+        {0, "a general formula with a letter that is not new", "\\operatorname{Mean}_{X\\sim\\operatorname{Bin}(n,\\frac{3}{5})}(\\left|X-1\\right|)", "\\frac{3n}{5}-1+2\\left(\\frac{2}{5}\\right)^{n}",
+         "from 2\ntail (- X 1)\nmean (- (/ (* 3 n) 5) 1)\ngeneral n q (- (* n q) 1)\n"},
+        {1, "an absolute value inside an event", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(\\left|X-4\\right|>1)", "1-\\frac{t^{3}e^{-t}}{6}-\\frac{t^{4}e^{-t}}{24}-\\frac{t^{5}e^{-t}}{120}",
+         "from 6\ntail 1\nmean 1\n"},
+        {0, "an absolute value inside an event, resolved too early", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(\\left|X-4\\right|>1)", "1-\\frac{t^{3}e^{-t}}{6}",
+         "from 4\ntail 1\nmean 1\n"},
+        {0, "a tail that starts where the two sides are equal", "\\operatorname{Prob}_{X\\sim\\operatorname{Poisson}(t)}(X\\ge 1)", "1-e^{-t}",
+         "from 1\ntail 1\nmean 1\n"},
+    };
+    static char text[8192];
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        snprintf(text, sizeof text, "certificate count-mean\nversion 1\n");
+        expectation_entry(text, sizeof text, "source", cases[i].source);
+        expectation_entry(text, sizeof text, "answer", cases[i].answer);
+        size_t used = strlen(text);
+        snprintf(text + used, sizeof text - used, "%send\n", cases[i].body);
+        const char *at = text, *why = NULL;
+        if ((ck_check(&at, &why, 2000000) == CK_ACCEPTED) == cases[i].accepted) continue;
+        fprintf(stderr, "Unexpected count-mean verdict for %s: %s\n", cases[i].what, why ? why : "accepted");
         passed = 0;
     }
     return passed ? 0 : 1;
@@ -264556,6 +264804,7 @@ static const Test tests[] = {
     {"checker/test_maximum_certificates", CHECKER_ONLY, IN_CHECKER(test_maximum_certificates)},
     {"checker/test_square_certificates", CHECKER_ONLY, IN_CHECKER(test_square_certificates)},
     {"checker/test_expectation_limit_certificates", CHECKER_ONLY, IN_CHECKER(test_expectation_limit_certificates)},
+    {"checker/test_discrete_law_certificates", CHECKER_ONLY, IN_CHECKER(test_discrete_law_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
     {"checker/test_ode_source_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_source_certificates)},
     {"checker/test_ode_domain_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_domain_hole_certificates)},
@@ -265114,6 +265363,8 @@ static const Test tests[] = {
     {"mathematical_statistics/test_maximum_points", WITH_ENGINE, IN_ENGINE(test_maximum_points)},
     {"mathematical_statistics/test_least_squares", WITH_ENGINE, IN_ENGINE(test_least_squares)},
     {"mathematical_statistics/test_expectation_limits", WITH_ENGINE, IN_ENGINE(test_expectation_limits)},
+    {"mathematical_statistics/test_expectation_limit_cases", WITH_ENGINE, IN_ENGINE(test_expectation_limit_cases)},
+    {"mathematical_statistics/test_discrete_laws", WITH_ENGINE, IN_ENGINE(test_discrete_laws)},
     {"mathematical_statistics/test_special_integrals", WITH_ENGINE, IN_ENGINE(test_special_integrals)},
     {"mathematical_statistics/test_shifted_integrals", WITH_ENGINE, IN_ENGINE(test_shifted_integrals)},
     {"mathematical_statistics/test_classical_series", WITH_ENGINE, IN_ENGINE(test_classical_series)},

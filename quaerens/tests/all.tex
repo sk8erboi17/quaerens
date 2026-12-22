@@ -29868,9 +29868,8 @@ or a parameter goes to a value: a proportion that becomes exact, the binomial
 law with a small probability, a variance that grows without a bound. Every
 expectation is replaced by its certified formula, and the limit of that formula
 is decided. The first seventeen requests are solved; the next thirteen
-equalities are true, and the seven after them are false. The eight that follow
-must stay without a verdict: a limit whose sign depends on a parameter or on the
-side of the point, a denominator that may be zero for every sample size, a sum
+equalities are true, and the seven after them are false. The seven that follow
+must stay without a verdict: a limit whose sign depends on the side of the point, a denominator that may be zero for every sample size, a sum
 without parentheses after the limit, and laws that do not exist on one side of
 the point or anywhere near it. The last two are not read: a sample size that goes
 to three, and an infinity without a sign for a real letter.
@@ -29912,7 +29911,6 @@ to three, and an infinity without a sign for a real letter.
 \item $\displaystyle \lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(X)=-\infty$
 \item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Beta}(n,b)}(X)=c$
 \item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Bin}(n,\frac{1}{3})}((\frac{X}{n}-\frac{1}{3})^{2})=\frac{2}{9}$
-\item $\displaystyle \lim_{n\to\infty}n\operatorname{Mean}_{X\sim\operatorname{N}(m,1)}(X)$
 \item $\displaystyle \lim_{t\to 1}\frac{1}{t-1}\operatorname{Mean}_{X\sim\operatorname{Gamma}(a,t)}(X)$
 \item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(\frac{X}{n(a-b)})$
 \item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Beta}(n,b)}(X)+1$
@@ -29924,6 +29922,85 @@ to three, and an infinity without a sign for a real letter.
 \item $\displaystyle \lim_{m\to\infty}\operatorname{Mean}_{X\sim\operatorname{Beta}(m,b)}(X)=1$
 \end{enumerate}
 
+
+% FILE: expectation_limit_cases
+\subsection{Limits of expectations by cases}
+The sign of an infinite limit may depend on the parameters: $n$ times the mean
+of a normal law goes to $+\infty$, to $-\infty$ or to $0$. The answer lists the
+cases, and where the leading coefficient is zero the next one decides. The first
+nine requests are solved. The three equalities after them hold only for some
+values of the parameters, so they are false. In the last one the other side
+contains the letter of the limit, and there is no verdict.
+\begin{enumerate}
+\item $\displaystyle \lim_{n\to\infty}n\operatorname{Mean}_{X\sim\operatorname{N}(m,1)}(X)$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{N}(m,1)}(nX+X)$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{N}(m,s)}(n(X^{2}-s^{2}))$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{N}(m,1)}(n^{2}(X-b)+nX)$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{N}(m,1)}(n^{2}X+cn+b)$
+\item $\displaystyle \lim_{t\to 0}\operatorname{Mean}_{X\sim\operatorname{N}(m,1)}(\frac{X}{t})$
+\item $\displaystyle \lim_{t\to 0^{-}}\operatorname{Mean}_{X\sim\operatorname{N}(m,1)}(\frac{X+t}{t})$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(X-\frac{n}{2})$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(X-cn)$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{N}(m,1)}(nX)=+\infty$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{N}(m,1)}(nX)=0$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(X-\frac{n}{2})=+\infty$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{N}(m,1)}(nX)=nm$
+\end{enumerate}
+
+% FILE: discrete_laws
+\subsection{Events and functions under discrete laws}
+Under a binomial, a negative binomial or a Poisson law an expectation is a sum.
+An event such as $X\ge 1$, or a function such as $\left|X-1\right|$, changes form
+at finitely many integers and is a polynomial afterwards, so the sum is finite
+plus a known expectation. The first twenty-seven requests are solved, the next
+four statements are true and the five after them are false. The last six stay
+without a verdict: a division by zero at a value of the law, an event that never
+stops changing, a parameter inside the event, a probability greater than one,
+and a sum with too many terms with letters.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(5,\frac{1}{2})}(X>2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(3,p)}(X=1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(n,p)}(X\ge 1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(n,p)}(X=2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(n,p)}(X\le 1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Poisson}(t)}(X\ge 1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Poisson}(t)}(X^{2}-5X+6\le 0)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Poisson}(2)}(1<X\le 4 \lor X=0)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{NegBin}(1,p)}(X\ge 3)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{NegBin}(r,p)}(X\ne 1)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(t)}(\left|X-1\right|)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(t)}(\max(X,2))$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(4,p)}(\left|X-2\right|)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(4,p)}(\frac{1}{X+1})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{NegBin}(r,p)}(\left|X-1\right|)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(100,\frac{1}{2})}(X>50)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Poisson}(t)}(e^{X}>10)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{NegBin}(3,\frac{1}{4})}(X\le 60)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(20,\frac{1}{3})}(\left|X-7\right|)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(3,\frac{1}{2})}(\sqrt{X})$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(3,\frac{1}{2})}(\ln(1+X))$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Prob}_{X\sim\operatorname{Bin}(n,\frac{1}{2})}(X\ge 1)$
+\item $\displaystyle \lim_{n\to\infty}\operatorname{Prob}_{X\sim\operatorname{Bin}(n,\frac{1}{n})}(X=0)$
+\item $\displaystyle \lim_{t\to 0^{+}}\frac{1}{t}\operatorname{Prob}_{X\sim\operatorname{Poisson}(t)}(X\ge 1)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(n,\frac{3}{5})}(\left|X-1\right|)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{NegBin}(1,\frac{1}{3})}(\left|X-4\right|\ge 3)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(n,p)}(2X=5\land\left|X-4\right|>4)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Poisson}(t)}(X\ge 1)=1-e^{-t}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(10,\frac{1}{2})}(X\ge 8)<\frac{1}{18}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(n,p)}(X\ge 1)=1-(1-p)^{n}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{NegBin}(1,p)}(X\ge 3)=(1-p)^{3}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Poisson}(t)}(X\ge 1)=e^{-t}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(10,\frac{1}{2})}(X\ge 8)<\frac{1}{19}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(n,p)}(X\ge 1)=(1-p)^{n}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Poisson}(t)}(X>1)=1-e^{-t}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(t)}(\left|X-1\right|)=t-1$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(4,\frac{1}{3})}(\frac{1}{X})$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Poisson}(t)}(\sin(X)>0)$
+\item $\displaystyle \lim_{t\to 0^{+}}\operatorname{Prob}_{X\sim\operatorname{Poisson}(t)}(\frac{X}{t}\ge 1)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(5,2)}(X>2)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(n,p)}(X\ge k)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{Bin}(60,p)}(X\ge 30)$
+\end{enumerate}
 
 % FILE: maximum_points
 \subsection{Maxima, minima and maximum likelihood estimates}
