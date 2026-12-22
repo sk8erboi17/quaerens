@@ -2065,6 +2065,11 @@
  *       condizionali portate fuori dai confronti, 206e il legame dei figli
  *       numbers e composed, 206f il certificato e i figli; dopo il 201,
  *       prima dell'ingresso)
+ *  740. Le dichiarazioni ricorsive e le funzioni nel programma intero
+ *       (dentro il 206: 740a le chiamate nella lettura, la teoria e 740b il
+ *       grafo delle chiamate dopo il 206h, 740c Facts, Needs e Term nel
+ *       206c, 740d i rami e le abbreviazioni e 740e le regole delle
+ *       funzioni e il legame di functions e quotients dopo il 206e)
  *  207. L'enunciato scritto e il certificato che lo dimostra (dopo il 206)
  *  220. Il costo di un programma: il modello scritto, il contatore, la
  *       formula (220a la richiesta, 220b ciò che un'esecuzione paga e la
@@ -112091,6 +112096,8 @@ done:
  *     \displaystyle \forall x, n \in \mathbb{Z}\ \{n \ge 0\}\ x := 0;\ ...
  *     declare 1 a       la lettera del valore scelto dal primo \mathbf{var}
  *     ghost 1 b         la lettera fantasma del primo ciclo (solo tra quadre)
+ *     map 1 102         la prima dichiarazione, una funzione, è la mappa
+ *                       102 nei certificati figli (740)
  *     child-bytes 230
  *     ... uno o più certificati, uno dopo l'altro ...
  *     child-bytes 180
@@ -112105,11 +112112,12 @@ done:
  * verificatore controlla solo che siano nuove: non dichiarate dal
  * prefisso, non e, diverse tra loro.
  *
- * IL TEOREMA. Se il certificato è accettato, ogni metodo dichiarato con il
- * corpo mantiene il suo contratto (206h), e la tripla, se presente, letta da
+ * IL TEOREMA. Se il certificato è accettato, ogni metodo e ogni funzione
+ * dichiarati con il corpo, anche ricorsivi, finiscono e mantengono il loro
+ * contratto (206h, 740), e la tripla, se presente, letta da
  * questo capitolo (206b) con la semantica di INSTRUCTION.md 5.12 ("The
- * core language: syntax and semantics") e per ogni realizzazione dei metodi
- * senza corpo che mantiene il loro contratto, è vera: per ogni stato iniziale
+ * core language: syntax and semantics") e per ogni realizzazione delle
+ * dichiarazioni senza corpo che mantiene il loro contratto, è vera: per ogni stato iniziale
  * con ogni lettera nel suo insieme in cui vale P, nessuna esecuzione di C
  * arriva a un errore (un quoziente o un resto per zero, un'asserzione
  * falsa, una lettera di \mathbb{N}_{0} o di \mathbb{N} fuori dal suo
@@ -112119,8 +112127,10 @@ done:
  * promette nulla. Le ipotesi: il teorema di correttezza delle condizioni
  * di verifica (INSTRUCTION.md 5.12, "Soundness": Nipkow e Klein, Concrete
  * Semantics, 12.2 e 12.4, con la definizione e gli insiemi), il lemma
- * della cornice di 206c, e il teorema del capitolo di ogni figlio usato
- * (il capitolo 20 per numbers, il 163 per composed).
+ * della cornice di 206c, l'induzione sulla misura e il significato delle
+ * funzioni del 740, e il teorema del capitolo di ogni figlio usato
+ * (il capitolo 20 per numbers, il 163 per composed, il 23 per functions,
+ * gli 82 e 223 per quotients).
  *
  * CHE COSA COPRE. Il nucleo: lettere di \mathbb{Z}, \mathbb{N}_{0},
  * \mathbb{N}; espressioni con numeri, lettere, +, -, \cdot e accostamento,
@@ -112131,22 +112141,25 @@ done:
  * \mathbf{true}, \mathbf{false}; comandi \mathbf{skip}, assegnamenti anche
  * simultanei, \mathbf{var} con o senza valore, sequenze, \mathbf{if} con o
  * senza \mathbf{else}, \mathbf{while} con invariante e misura,
- * \mathbf{assert}, \mathbf{assume}; metodi e lemmi non ricorsivi con il
+ * \mathbf{assert}, \mathbf{assume}; metodi e lemmi con il
  * loro contratto, chiamati dalla tripla o tra loro, anche in avanti e
- * nell'inizializzazione di una variabile (206h); invarianti e misure scritti
- * ?, riempiti dal certificato (206i). Il resto (array, record, sequenze,
- * heap, binary64, funzioni, dichiarazioni ricorsive, richieste, buchi nei
+ * nell'inizializzazione di una variabile (206h), e ricorsivi con la loro
+ * misura; funzioni, anche ricorsive, con le condizioni che ne nominano una
+ * di uno o due parametri (740); invarianti, misure e postcondizioni di una
+ * funzione scritti ?, riempiti dal certificato (206i). Il resto (array,
+ * record, sequenze, heap, binary64, \mathbf{modifies}, richieste, buchi nei
  * comandi o in una parte di un invariante, quantificatori nelle
  * condizioni, lettere greche) dà NON CONTROLLABILE: qui non se ne
  * ricalcolano le condizioni. I costi hanno i loro certificati (220, 221). I figli legati sono i numbers con kind int e
- * holds, e i composed con un goal sugli interi (206e); un figlio di
+ * holds, i composed con un goal sugli interi (206e), e, in una voce con
+ * funzioni, i functions e i quotients (740e); un figlio di
  * un'altra famiglia si controlla lo stesso, ma non scarica nessuna
  * condizione, e se ne resta una senza figlio la risposta è NON
  * CONTROLLABILE invece di RESPINTO: quel figlio forse la dimostrava.
  *
  * LA BASE DI FIDUCIA. Il lettore (206b), le regole delle condizioni
- * (206c), le forme normali e lo scarico (206d), il legame (206e) e il
- * capitoli 20 e 163. Nulla di main.c: un suo errore nel calcolo delle
+ * (206c, 740), le forme normali e lo scarico (206d), il legame (206e,
+ * 740e) e i capitoli 20, 23, 82, 163 e 223. Nulla di main.c: un suo errore nel calcolo delle
  * condizioni lascia una condizione del verificatore senza figlio, e il
  * certificato è respinto.
  *
@@ -112185,16 +112198,21 @@ done:
  * CK_HO_POW; a e b gli operandi (b solo per i nodi binari). CK_HO_CHOICE è
  * l'espressione condizionale \mathbf{if}\ test\ \mathbf{then}\ a\
  * \mathbf{else}\ b\ \mathbf{fi} (206g); test è NULL negli altri nodi.
+ * CK_HO_APP è la chiamata \operatorname{F}(ē) di una funzione dichiarata
+ * (740): routine il posto di F tra le dichiarazioni, a la lista degli
+ * argomenti, NULL se non ne ha; CK_HO_LIST è un anello della lista, a
+ * l'argomento e b il resto, NULL in fondo. Così chi percorre a e b vede
+ * gli argomenti da sinistra senza una regola sua.
  *
  * Warning: se aggiungi un genere di nodo, aggiorna ck_ho_constant(),
- * ck_ho_subst_expr(), ck_ho_defined_expr(), ck_ho_poly(), ck_ho_expr_same()
- * e ck_ho_first_if(), e il costo di 220b. */
-typedef enum { CK_HO_NUM, CK_HO_VAR, CK_HO_NEG, CK_HO_ADD, CK_HO_SUB, CK_HO_MUL, CK_HO_POW, CK_HO_DIV, CK_HO_MOD, CK_HO_XOR, CK_HO_CHOICE } CkHoExprKind;
+ * ck_ho_subst_expr(), ck_ho_defined_expr(), ck_ho_poly(), ck_ho_expr_same(),
+ * ck_ho_first_if() e ck_rs_unfold_expr(), e il costo di 220b. */
+typedef enum { CK_HO_NUM, CK_HO_VAR, CK_HO_NEG, CK_HO_ADD, CK_HO_SUB, CK_HO_MUL, CK_HO_POW, CK_HO_DIV, CK_HO_MOD, CK_HO_XOR, CK_HO_CHOICE, CK_HO_APP, CK_HO_LIST } CkHoExprKind;
 typedef struct CkHoExpr {
     CkHoExprKind kind;
     CkNum value;
     char letter;
-    int power;
+    int power, routine;
     const struct CkHoExpr *a, *b;
     const struct CkHoCond *test;
 } CkHoExpr;
@@ -112247,57 +112265,79 @@ typedef struct CkHoCommand {
 
 #define CK_HO_ROUTINES 16 /* dichiarazioni di una voce, al più */
 #define CK_HO_ARGS 8      /* parametri, o risultati, di una dichiarazione, al più */
+#define CK_RS_MEASURES 8  /* componenti di una misura di una dichiarazione, al più (740) */
 
-/* Una dichiarazione (206h): un metodo, o un lemma (un metodo senza
- * risultati), non ricorsivo e senza \mathbf{modifies}. name il nome scritto
- * in \operatorname{}; param[0..params) e result[0..results) le sue lettere
- * (del prefisso, distinte); requires ed ensures il contratto (\mathbf{true}
- * se non scritto); body il corpo, NULL se non c'è (allora il contratto è
- * un'ipotesi della voce). */
+/* Una dichiarazione (206h, 740): un metodo, o un lemma (un metodo senza
+ * risultati), senza \mathbf{modifies}, oppure una funzione (function 1).
+ * name il nome scritto in \operatorname{}; param[0..params) e
+ * result[0..results) le sue lettere (del prefisso, distinte; una funzione
+ * non ha risultati: il suo valore è la chiamata stessa); requires ed
+ * ensures il contratto (\mathbf{true} se non scritto); body il corpo di un
+ * metodo, value quello di una funzione, NULL se non c'è (allora il
+ * contratto è un'ipotesi della voce); measure[0..measures) la misura di
+ * \mathbf{decreases}, e hole 1 se è scritta ? (la porta il certificato).
+ * Dal grafo delle chiamate (740b): cyclic 1 se si chiama da sé, anche
+ * attraverso altre; unfold 1 se è una funzione che nelle condizioni si
+ * sostituisce con il corpo (740d). map è il nome della mappa che la
+ * rappresenta nei figli, 0 se nessuna (740e). */
 typedef struct {
     char name[64];
-    int params, results;
+    int params, results, function, measures, hole, cyclic, unfold;
     char param[CK_HO_ARGS], result[CK_HO_ARGS];
     const struct CkHoCond *requires, *ensures;
     const CkHoCommand *body;
+    const CkHoExpr *value, *measure[CK_RS_MEASURES];
+    long long map;
 } CkHoRoutine;
 
-/* Un arco del grafo delle chiamate tra dichiarazioni (206h). caller è
- * l'indice del chiamante, name il nome di chi viene chiamato e call il
- * comando in cui fissare il riferimento dopo la lettura delle firme.
- * next collega gli altri archi della voce. Tutto sta nell'arena. */
+/* Un arco del grafo delle chiamate (206h, 740b). caller è l'indice del
+ * chiamante, -1 per la tripla, name il nome di chi viene chiamato; call il
+ * comando, o value la chiamata di una funzione, in cui fissare il
+ * riferimento dopo la lettura delle firme. next collega gli altri archi
+ * della voce. Tutto sta nell'arena. */
 typedef struct CkHoEdge {
     int caller;
     char name[64];
     CkHoCommand *call;
+    CkHoExpr *value;
     struct CkHoEdge *next;
 } CkHoEdge;
 
 /* La tripla letta e ciò che il certificato aggiunge. set[c] è l'insieme
  * della lettera c: quelle del prefisso, poi le lettere nuove di declare
- * (l'insieme della lettera dichiarata), di ghost e di result (gli
- * interi). declared[c] è 1 per le sole lettere del prefisso. total è 1 tra
+ * (l'insieme della lettera dichiarata), di ghost (gli interi) e di result
+ * (l'insieme del risultato che nomina). declared[c] è 1 per le sole lettere del prefisso. total è 1 tra
  * parentesi quadre. loops, declares e results contano i cicli, i
  * \mathbf{var} e i risultati delle chiamate, nell'ordine di lettura (le
  * dichiarazioni prima); ghost[k], fresh[k] e result[k], da 1, le loro
  * lettere nuove (0 finché il certificato non le dà); fresh_of[k] la lettera
- * che il \mathbf{var} numero k dichiara. routine[0..routines) le
+ * che il \mathbf{var} numero k dichiara, result_of[k] il risultato, nella
+ * firma del metodo chiamato, che result[k] nomina. routine[0..routines) le
  * dichiarazioni (206h). hole[k] dice i buchi del ciclo k (206i): 1
  * l'invariante, 2 la misura, scritti ?, e hole_loop[k] il suo comando, che
  * il certificato riempie. Le lettere che il comando assegna si contano
- * quando servono (ck_ho_assigned()). */
+ * quando servono (ck_ho_assigned()). named[0..functions) sono i nomi delle
+ * funzioni che la voce dichiara, noti prima di leggerla (740a);
+ * reach[a][b] dice se la dichiarazione a chiama b, anche attraverso altre
+ * (740b); current è il numero (da 1) della dichiarazione di cui si
+ * calcolano le condizioni, 0 per la tripla. hole_routine[k] è il numero
+ * (da 1) della dichiarazione in cui sta il ciclo k con un buco. */
 typedef struct {
     CkHoSet set[128];
     char declared[128];
     int total, loops, declares, results, routines;
     int program; /* il certificato program, senza un modello di costo */
     CkHoEdge *calls; /* le chiamate interne alle dichiarazioni da risolvere */
-    char ghost[CK_HO_COUNTED + 1], fresh[CK_HO_COUNTED + 1], fresh_of[CK_HO_COUNTED + 1], result[CK_HO_COUNTED + 1];
+    char ghost[CK_HO_COUNTED + 1], fresh[CK_HO_COUNTED + 1], fresh_of[CK_HO_COUNTED + 1], result[CK_HO_COUNTED + 1], result_of[CK_HO_COUNTED + 1];
     const CkHoCond *pre, *post;
     const CkHoCommand *body;
     CkHoRoutine routine[CK_HO_ROUTINES];
+    int functions, current;
+    char named[CK_HO_ROUTINES][64];
+    unsigned char reach[CK_HO_ROUTINES][CK_HO_ROUTINES];
     unsigned char hole[CK_HO_COUNTED + 1];
     CkHoCommand *hole_loop[CK_HO_COUNTED + 1];
+    int hole_routine[CK_HO_COUNTED + 1];
 } CkHoTriple;
 
 static const CkHoCond ck_ho_true = {CK_HO_TRUE, CK_HO_EQ, NULL, NULL, NULL, NULL, 0, CK_HO_UNSET};
@@ -112400,6 +112440,7 @@ static void ck_ho_cond_letters(const CkHoCond *c, char *used) {
  *   termine     := fattore ((\cdot | \operatorname{div} | \bmod)? fattore)*
  *   fattore     := atomo [^{cifre} | ^cifra]
  *   atomo       := cifre | lettera | ( espressione ) | \operatorname{old}(parametro)
+ *                | \operatorname{F}(argomenti), con F una funzione dichiarata (740)
  *                | \mathbf{if} condizione \mathbf{then} espressione \mathbf{else} espressione \mathbf{fi}
  *
  * Il segno davanti vale per tutto il termine: -7 \bmod 2 è -(7 \bmod 2).
@@ -112488,6 +112529,86 @@ static const CkHoExpr *ck_ho_read_expression(CkHoReader *r);
 static const CkHoCond *ck_ho_read_condition(CkHoReader *r);
 static const CkHoCommand *ck_ho_read_command(CkHoReader *r);
 
+/* -----------------------------------------------------------------------------
+ * 740a. Le chiamate di funzione (la teoria sta in testa al 740, dopo il
+ * 206h)
+ *
+ * Una chiamata \operatorname{N}(ē) è un comando se N è un metodo, un
+ * fattore di un'espressione se N è una funzione, e una dichiarazione può
+ * chiamare quelle che la seguono: per leggere serve sapere quali nomi sono
+ * funzioni prima di arrivarci. I nomi si raccolgono con una passata sul
+ * testo, dopo ogni parola \mathbf{function}. Un nome raccolto per sbaglio
+ * non può far accettare nulla: la chiamata si risolve poi tra le
+ * dichiarazioni lette davvero (740b), con il loro genere e il numero dei
+ * loro argomenti.
+ */
+
+/* Legge {Nome}, dopo \operatorname, in name[64]; ritorna 0 se non c'è o è
+ * troppo lungo. */
+static int ck_rs_name(CkHoReader *r, char *name) {
+    size_t n = 0;
+    if (!ck_ho_accept(r, "{")) return 0;
+    while (r->p < r->end && *r->p != '}' && n + 1 < 64) name[n++] = *r->p++;
+    name[n] = 0;
+    if (r->p == r->end || *r->p != '}') return 0;
+    r->p++;
+    return n > 0;
+}
+
+/* Mette in t->named[] i nomi delle funzioni che source[0..size) dichiara. */
+static void ck_rs_functions(CkHoTriple *t, const char *source, size_t size) {
+    static const char word[] = "\\mathbf{function}";
+    CkHoReader r = {source, source + size, t, 0, 0, 0};
+    for (; (size_t)(r.end - r.p) >= sizeof word - 1; r.p++) {
+        if (memcmp(r.p, word, sizeof word - 1)) continue;
+        CkHoReader look = r;
+        look.p += sizeof word - 1;
+        if (t->functions < CK_HO_ROUTINES && ck_ho_accept(&look, "\\operatorname") && ck_rs_name(&look, t->named[t->functions])) t->functions++;
+    }
+}
+
+/* Se viene \operatorname{F} con F una funzione della voce la supera, copia
+ * F in name[64] e ritorna 1; altrimenti 0, e il cursore resta dov'è. */
+static int ck_rs_at_function(CkHoReader *r, char *name) {
+    CkHoReader look = *r;
+    if (!r->t->functions || !ck_ho_accept(&look, "\\operatorname") || !ck_rs_name(&look, name)) return 0;
+    for (int k = 0; k < r->t->functions; k++)
+        if (!strcmp(r->t->named[k], name)) return r->p = look.p, 1;
+    return 0;
+}
+
+/* Come ck_rs_at_function(), senza superarla. */
+static int ck_rs_sees_function(const CkHoReader *r) {
+    CkHoReader look = *r;
+    char name[64];
+    return ck_rs_at_function(&look, name);
+}
+
+/* La chiamata della funzione name, con il cursore dopo il nome: gli
+ * argomenti tra parentesi, e l'arco da risolvere (740b). */
+static const CkHoExpr *ck_rs_read_call(CkHoReader *r, const char *name) {
+    CkHoExpr *e = (CkHoExpr *)ck_ho_expr(CK_HO_APP, NULL, NULL), *last = NULL;
+    ck_ho_expect(r, "(");
+    if (ck_status == CK_ACCEPTED && !ck_ho_accept(r, ")")) {
+        do {
+            CkHoExpr *link = (CkHoExpr *)ck_ho_expr(CK_HO_LIST, ck_ho_read_expression(r), NULL);
+            if (last) last->b = link;
+            else e->a = link;
+            last = link;
+        } while (ck_status == CK_ACCEPTED && ck_ho_accept(r, ","));
+        ck_ho_expect(r, ")");
+    }
+    CkHoEdge *edge = ck_alloc(sizeof *edge);
+    if (ck_status != CK_ACCEPTED) return e;
+    memset(edge, 0, sizeof *edge);
+    edge->caller = r->routine - 1;
+    snprintf(edge->name, sizeof edge->name, "%s", name);
+    edge->value = e;
+    edge->next = r->t->calls;
+    r->t->calls = edge;
+    return e;
+}
+
 /* atomo := cifre | lettera | ( espressione ) | \mathbf{if} condizione
  * \mathbf{then} espressione \mathbf{else} espressione \mathbf{fi} (206g).
  * Un numero con la virgola, un \frac, una chiamata, un buco ? non sono del
@@ -112504,6 +112625,8 @@ static const CkHoExpr *ck_ho_read_atom(CkHoReader *r) {
             ck_unsupported("program certificate: old requires an immutable scalar parameter");
         return ck_ho_letter(x);
     }
+    char name[64];
+    if (ck_rs_at_function(r, name)) return ck_rs_read_call(r, name);
     if (ck_ho_accept(r, "\\mathbf{if}")) {
         CkHoExpr *e = (CkHoExpr *)ck_ho_expr(CK_HO_CHOICE, NULL, NULL);
         e->test = ck_ho_read_condition(r);
@@ -112568,7 +112691,7 @@ static const CkHoExpr *ck_ho_read_term(CkHoReader *r) {
         if (ck_ho_accept(r, "\\cdot")) e = ck_ho_expr(CK_HO_MUL, e, ck_ho_read_factor(r));
         else if (ck_ho_accept(r, "\\operatorname{div}")) e = ck_ho_expr(CK_HO_DIV, e, ck_ho_read_factor(r));
         else if (ck_ho_accept(r, "\\bmod")) e = ck_ho_expr(CK_HO_MOD, e, ck_ho_read_factor(r));
-        else if (ck_ho_space(r), r->p < r->end && (*r->p == '(' || ck_ho_at_letter(r) || ck_ho_at_old(r)))
+        else if (ck_ho_space(r), r->p < r->end && (*r->p == '(' || ck_ho_at_letter(r) || ck_ho_at_old(r) || ck_rs_sees_function(r)))
             e = ck_ho_expr(CK_HO_MUL, e, ck_ho_read_factor(r));
         else break;
     }
@@ -112831,11 +112954,13 @@ static const CkHoCond *ck_ho_read_unary(CkHoReader *r) {
     ck_ho_space(r);
     if (r->p < r->end && *r->p == '(') {
         CkHoReader saved = *r;
+        CkHoEdge *calls = r->t->calls;
         const char *reason = ck_reason;
         r->p++;
         const CkHoCond *inner = ck_ho_read_condition(r);
         if (ck_status == CK_ACCEPTED && ck_ho_accept(r, ")") && !ck_ho_continues_expression(r)) return inner;
         *r = saved;
+        r->t->calls = calls;
         if (ck_status == CK_UNSUPPORTED) ck_status = CK_ACCEPTED, ck_reason = reason;
     }
     return ck_ho_read_comparison(r);
@@ -112870,12 +112995,12 @@ static const CkHoCond *ck_ho_read_condition(CkHoReader *r) {
  * 206h. I metodi con il loro contratto
  *
  * Una voce può dichiarare, prima della tripla, metodi e lemmi (INSTRUCTION.md
- * 5.12, "Functions, methods and calls"); qui si leggono quelli non
- * ricorsivi: senza \mathbf{decreases}, senza \mathbf{modifies}, con
- * un contratto che parla solo dei loro parametri
+ * 5.12, "Functions, methods and calls"); qui si leggono quelli senza
+ * \mathbf{modifies}, con un contratto che parla solo dei loro parametri
  * (e la postcondizione anche dei risultati), e i cui corpi non assegnano i
  * parametri. Una chiamata x̄ := \operatorname{M}(ē) può stare nella tripla
- * o in un altro corpo. La voce può anche dare le sole dichiarazioni.
+ * o in un altro corpo. La voce può anche dare le sole dichiarazioni. Le
+ * dichiarazioni ricorsive e le funzioni sono nel 740.
  *
  * LE CONDIZIONI (le righe della tabella di INSTRUCTION.md 5.12):
  *
@@ -112884,8 +113009,9 @@ static const CkHoCond *ck_ho_read_condition(CkHoReader *r) {
  * con Needs(M, ē) ogni argomento nell'insieme del suo parametro e la
  * precondizione P_M con gli argomenti al posto dei parametri, Gives la
  * postcondizione Q_M con gli argomenti e le lettere nuove ȳ' (righe result
- * del certificato, negli interi) al posto dei risultati. Un metodo con il
- * corpo C_M ha in più P_M ⟹ pre(C_M, Q_M) e vc(C_M, Q_M), tra quadre (i
+ * del certificato) al posto dei risultati. Ogni lettera nuova prende i
+ * valori dell'insieme del risultato che nomina. Un metodo con il corpo C_M
+ * ha in più P_M ⟹ pre(C_M, Q_M) e vc(C_M, Q_M), tra quadre (i
  * suoi cicli vogliono la misura, e la lettera fantasma), con i soli insiemi
  * delle lettere come ipotesi (la cornice della tripla non vale nel corpo).
  *
@@ -112896,61 +113022,201 @@ static const CkHoCond *ck_ho_read_condition(CkHoReader *r) {
  * qualsiasi, e le condizioni valgono per ogni valore). Allora il passo della
  * chiamata, da uno stato in cui vale pre: gli argomenti si calcolano (D),
  * stanno negli insiemi e rendono vera P_M (Needs), quindi il corpo finisce e
- * i risultati ȳ rendono vera Q_M con gli argomenti, cioè Gives con ȳ' = ȳ;
- * e allora T(x̄, ȳ) e Q[ȳ/x̄], che è Q nello stato dopo il passo. Un metodo
+ * i risultati ȳ rendono vera Q_M con gli argomenti e stanno nei loro
+ * insiemi, perché ogni assegnamento del corpo chiede T e ogni stato
+ * raggiunto ha le lettere nei loro insiemi (206c): la condizione, che vale
+ * per ogni ȳ' in quegli insiemi, vale per ȳ' = ȳ, e lì Gives è vera;
+ * allora T(x̄, ȳ) e Q[ȳ/x̄], che è Q nello stato dopo il passo. Un metodo
  * senza corpo è un'ipotesi della voce: il teorema vale per ogni
  * realizzazione che mantiene il suo contratto (Leino, Program Proofs, 5.4).
  * In un grafo finito aciclico la lunghezza del cammino più lungo da M
  * diminuisce a ogni chiamata. Per induzione su questa lunghezza, quando
  * si applica il passo ai chiamati di M ne valgono già i contratti. Vale
  * anche per dichiarazioni mai raggiunte dalla tripla: si verificano tutti
- * i corpi, senza prendere ipotesi dalla tripla. Un ciclo invaliderebbe
- * l'induzione e richiederebbe una misura.
+ * i corpi, senza prendere ipotesi dalla tripla. Con un ciclo l'induzione è
+ * sulla misura (740).
+ */
+
+/* -----------------------------------------------------------------------------
+ * 740. LE DICHIARAZIONI RICORSIVE E LE FUNZIONI NEL PROGRAMMA INTERO
+ * -----------------------------------------------------------------------------
+ *
+ * A che cosa serve. "Il fattoriale, scritto come funzione ricorsiva, è
+ * positivo"; "\operatorname{Divide}(a, b), che chiama sé stesso con a - b, dà
+ * quoziente e resto": sono i programmi dei capitoli 3, 5 e 7 di Leino
+ * (Program Proofs), e dal 206 restavano fuori: il certificato program
+ * rileggeva solo grafi di chiamate senza cicli e nessuna funzione. Qui si
+ * aggiungono la misura di una dichiarazione, che giustifica le chiamate
+ * ricorsive, e le funzioni, il cui valore sta nelle condizioni come
+ * l'applicazione di una mappa.
+ *
+ * LA SEMANTICA (INSTRUCTION.md 5.12). \operatorname{F}(ē) calcola gli
+ * argomenti da sinistra; se uno esce dall'insieme del suo parametro, o la
+ * precondizione di F è falsa, è un errore; altrimenti vale quanto il corpo
+ * di F con i parametri uguali agli argomenti. Sia F^ la mappa totale, da
+ * \mathbb{Z}^k a \mathbb{Z}, che in v dà quel valore se il calcolo finisce
+ * senza errori, e 0 altrimenti (per una funzione senza corpo, il valore
+ * della sua realizzazione dove è definita): nelle annotazioni, dove ogni
+ * termine ha un valore, F(ē) è F^ nel valore di ē.
+ *
+ * LE CONDIZIONI (le stesse del capitolo C7 di main.c, riscritte):
+ *
+ *   D(F(ē))  = D(ē) ∧ (Facts(ē) ⟹ Needs(F, ē) ∧ Term(F, ē))
+ *   D(a div b) = D(a mod b) = D(a) ∧ D(b) ∧ (Facts(a) ∧ Facts(b) ⟹ b ≠ 0)
+ *   pre(x̄ := M(ē), Q) = D(ē) ∧ (Facts(ē) ⟹ Needs(M, ē) ∧ Term(M, ē)) ∧ (Gives ⟹ ...)
+ *   una funzione F con il corpo E, precondizione P e postcondizione Q:
+ *       P ⟹ D(E)      e, per ogni ramo (π_i, E_i) di E,
+ *       P ∧ π_i ∧ Facts(E_i) ⟹ Q[E_i / F(parametri)]
+ *
+ * I rami sono i casi delle espressioni condizionali di E: dove vale π_i, E
+ * vale quanto E_i, che non ne ha più. Term(G, ā) c'è solo se la chiamata è
+ * dentro una dichiarazione C della stessa componente (G chiama C e C
+ * chiama G, direttamente o attraverso altre; contano anche le chiamate nei
+ * contratti e nelle misure), e dice che la misura scende: con g la misura
+ * di G negli argomenti e c quella di C,
+ *
+ *   OR_j (g_1 = c_1 ∧ ... ∧ g_{j-1} = c_{j-1} ∧ g_j < c_j ∧ c_j ≥ 0),
+ *
+ * e se la tupla di G è più lunga basta anche che tutte le componenti
+ * comuni siano uguali. Facts(e) sono le postcondizioni delle chiamate
+ * della stessa componente che e calcola di sicuro (non quelle dentro
+ * un'espressione condizionale). Una dichiarazione che si richiama senza
+ * misura dà NON CONTROLLABILE: niente dice che finisce.
+ *
+ * L'ORDINE È BEN FONDATO. Si completi ogni tupla con ∞ fino alla lunghezza
+ * massima, e sia x ≺ X se x < X e X ≥ 0, oppure X = ∞ e x intero. Una
+ * catena che scende per ≺ passa per ∞ al più una volta e per un intero
+ * negativo al più una volta, alla fine: è finita. L'ordine lessicografico
+ * di un numero fisso di ordini ben fondati è ben fondato, e Term dice
+ * proprio che la tupla completata scende. Le misure nominano solo i
+ * parametri, che i corpi non cambiano: la misura di C, in ogni punto del
+ * suo corpo, è quella dell'ingresso.
+ *
+ * IL TEOREMA. Se ogni condizione vale per ogni valore delle lettere e per
+ * le mappe F^, ogni dichiarazione con il corpo, da ogni ingresso in cui
+ * valgono gli insiemi e la precondizione, finisce senza errori e rende vera
+ * la postcondizione. Si prendono le componenti dal basso, e in una
+ * componente si va per induzione ben fondata sulla misura di (D, ingresso).
+ * Passo: per induzione sull'espressione, da uno stato in cui vale D(e) il
+ * calcolo di e finisce senza errori e dà il valore che e ha nelle
+ * annotazioni, e Facts(e) è vera. Il caso F(ē): gli argomenti hanno il
+ * loro valore e Facts(ē) è vera, quindi valgono Needs e, nella
+ * componente, Term: per l'ipotesi induttiva (o perché la componente è più
+ * in basso, o per il contratto di chi non ha corpo) il calcolo di F finisce,
+ * dà F^ in quei valori, e la postcondizione vale. Una chiamata di un
+ * metodo allo stesso modo (206h), e per i comandi vale il teorema di 206c.
+ * Allora il corpo E di una funzione finisce, vale E_i nel ramo π_i in cui
+ * cade, con Facts(E_i) vera, e Q[E_i / F] è la postcondizione. ∎
+ *
+ * LE REGOLE NEI FIGLI. Una condizione che nomina F la dimostra un figlio
+ * functions o quotients (capitoli 23, 82, 223): F è una mappa senza regola,
+ * e ciò che di F si sa sta nelle sue voci hypothesis. Il teorema del
+ * figlio: l'enunciato vale per ogni scelta delle mappe in cui valgono le
+ * ipotesi. Si usa per le mappe F^, e allora ogni ipotesi deve essere vera
+ * di F^: deve essere una delle regole
+ *
+ *   insiemi dei parametri ∧ P ∧ π_i ⟹ E_i = F(parametri),
+ *   insiemi dei parametri ∧ P ⟹ Q,
+ *
+ * o seguirne con lo scarico (s3) di 206d. Le regole di F sono vere quando
+ * F mantiene il suo contratto e finisce: per questo un figlio che usa le
+ * regole di F scarica solo condizioni della tripla e delle dichiarazioni
+ * che chiamano F senza esserne chiamate, le componenti più in alto. Nella
+ * componente di F le sue regole sarebbero ciò che si sta dimostrando.
+ *
+ * LE ABBREVIAZIONI. Una funzione con il corpo, senza precondizione, con i
+ * parametri in \mathbb{Z} e fuori dai cicli vale quanto il suo corpo in
+ * ogni punto (le sue condizioni dicono che il corpo finisce sempre): nelle
+ * condizioni si sostituisce, come fa main.c. Sotto di lei non c'è lei
+ * stessa: la sostituzione finisce, e chi la nomina sta più in alto.
+ *
+ * IL CERTIFICATO porta in più, dopo le lettere nuove:
+ *
+ *     map 2 102                 la funzione dichiarata per seconda è la mappa
+ *                               102 nei figli
+ *     fill-decreases-bytes 1 5  la misura della dichiarazione 1, scritta ?
+ *     n - 1
+ *     fill-ensures-bytes 2 8    la postcondizione della dichiarazione 2,
+ *     ...                       scritta ?
+ *
+ *   740a. Le chiamate di funzione nella lettura (nel 206b)
+ *   740b. Il grafo delle chiamate, le componenti
+ *   740c. Facts, Needs, Term (nel 206c)
+ *   740d. I rami di un corpo, le abbreviazioni
+ *   740e. Le regole delle funzioni e il legame di functions e quotients
+ *         (dopo il 206e)
+ */
+
+/* -----------------------------------------------------------------------------
+ * 740b. Il grafo delle chiamate, le componenti
  */
 
 /* Risolve name tra le firme complete di t e registra in c l'indice del
- * chiamato. Una firma assente o incompatibile ferma la verifica. */
-static void ck_ho_resolve(const CkHoTriple *t, const char *name, CkHoCommand *c) {
+ * chiamato, in t->result_of[] i suoi risultati, ai posti che c occupa. Una
+ * firma assente o incompatibile ferma la verifica. */
+static void ck_ho_resolve(CkHoTriple *t, const char *name, CkHoCommand *c) {
     int k = 0;
     while (k < t->routines && strcmp(t->routine[k].name, name)) k++;
-    if (k == t->routines) { ck_unsupported("program certificate: no such method or lemma"); return; }
+    if (k == t->routines || t->routine[k].function) { ck_unsupported("program certificate: no such method or lemma"); return; }
     if (c->arguments != t->routine[k].params || c->count != t->routine[k].results) {
         ck_unsupported("program certificate: a call with the wrong number of arguments or results");
         return;
     }
     c->routine = k;
+    for (int i = 0; i < c->count; i++) t->result_of[c->number + i] = t->routine[k].result[i];
 }
 
-/* Rilegge le dipendenze dalle chiamate dei corpi. Dopo il passo k di
- * Warshall reach[i][j] vale per i cammini non vuoti con indici intermedi
- * fino a k. Una diagonale vera è quindi esattamente un ciclo. Si conta
- * un'unità per ogni chiamata e ogni riga propagata, anche per i lemmi
- * senza risultati, che non consumano lettere nuove. */
-static int ck_ho_link_methods(const CkHoTriple *t) {
-    if (!t->calls) return 1;
-    unsigned char reach[CK_HO_ROUTINES][CK_HO_ROUTINES] = {{0}};
+/* Come ck_ho_resolve(), per la chiamata e di una funzione. */
+static void ck_rs_resolve(const CkHoTriple *t, const char *name, CkHoExpr *e) {
+    int k = 0, arguments = 0;
+    while (k < t->routines && strcmp(t->routine[k].name, name)) k++;
+    for (const CkHoExpr *link = e->a; link; link = link->b) arguments++;
+    if (k == t->routines || !t->routine[k].function) { ck_unsupported("program certificate: no such function"); return; }
+    if (arguments != t->routine[k].params) { ck_unsupported("program certificate: a function called with the wrong number of arguments"); return; }
+    e->routine = k;
+}
+
+/* Rilegge le dipendenze dalle chiamate, nei corpi, nei contratti e nelle
+ * misure, e le mette in t->reach. Dopo il passo k di Warshall
+ * reach[i][j] vale per i cammini non vuoti con indici intermedi fino a k.
+ * Una diagonale vera è quindi esattamente un ciclo, che vuole la misura
+ * (740). Si conta un'unità
+ * per ogni chiamata e ogni riga propagata, anche per i lemmi senza
+ * risultati, che non consumano lettere nuove. Chi compare in un arco
+ * della tripla (caller -1) si risolve e basta. */
+static int ck_ho_link_methods(CkHoTriple *t) {
     long long work = ck_eval_limit;
     for (const CkHoEdge *edge = t->calls; edge; edge = edge->next) {
         if (!work--) goto exhausted;
-        ck_ho_resolve(t, edge->name, edge->call);
+        if (edge->call) ck_ho_resolve(t, edge->name, edge->call);
+        else ck_rs_resolve(t, edge->name, edge->value);
         if (ck_status != CK_ACCEPTED) return 0;
-        reach[edge->caller][edge->call->routine] = 1;
+        if (edge->caller >= 0) t->reach[edge->caller][edge->call ? edge->call->routine : edge->value->routine] = 1;
     }
-    for (int k = 0; k < t->routines; k++)
+    for (int k = 0; k < t->routines && t->calls; k++)
         for (int i = 0; i < t->routines; i++) {
-            if (!reach[i][k]) continue;
+            if (!t->reach[i][k]) continue;
             if (!work--) goto exhausted;
-            for (int j = 0; j < t->routines; j++) reach[i][j] |= reach[k][j];
+            for (int j = 0; j < t->routines; j++) t->reach[i][j] |= t->reach[k][j];
         }
-    for (int k = 0; k < t->routines; k++)
-        if (reach[k][k]) {
+    for (int k = 0; k < t->routines; k++) {
+        CkHoRoutine *d = &t->routine[k];
+        d->cyclic = t->reach[k][k];
+        if (d->cyclic && !d->measures) {
             ck_unsupported("program certificate: recursive calls require a termination proof");
             return 0;
         }
+    }
     return 1;
 exhausted:
     ck_unsupported("program certificate: method dependency work exhausted (resource limit: work budget)");
     return 0;
+}
+
+/* Ritorna 1 se la dichiarazione k sta nella componente di quella di cui si
+ * calcolano le condizioni: allora una sua chiamata è ricorsiva. */
+static int ck_rs_inside(const CkHoTriple *t, int k) {
+    return t->current && t->reach[t->current - 1][k] && t->reach[k][t->current - 1];
 }
 
 /* Legge, dopo \\operatorname{, il nome e gli argomenti. In c sono già
@@ -112976,18 +113242,19 @@ static void ck_ho_read_call(CkHoReader *r, CkHoCommand *c) {
         ck_ho_expect(r, ")");
     }
     if (ck_status != CK_ACCEPTED) return;
+    if (t->results + c->count > CK_HO_COUNTED) { ck_unsupported("program certificate: too many results of calls"); return; }
+    c->number = t->results + 1;
+    t->results += c->count;
     if (r->routine) {
         CkHoEdge *edge = ck_alloc(sizeof *edge);
         if (ck_status != CK_ACCEPTED) return;
+        memset(edge, 0, sizeof *edge);
         edge->caller = r->routine - 1;
         memcpy(edge->name, name, n + 1);
         edge->call = c;
         edge->next = t->calls;
         t->calls = edge;
     } else ck_ho_resolve(t, name, c);
-    if (t->results + c->count > CK_HO_COUNTED) { ck_unsupported("program certificate: too many results of calls"); return; }
-    c->number = t->results + 1;
-    t->results += c->count;
 }
 
 /* Una destinazione di assegnamento, chiamata o dichiarazione locale
@@ -113002,10 +113269,11 @@ static char ck_ho_destination(CkHoReader *r) {
     return x;
 }
 
-/* Consuma il prefisso di una chiamata dopo :=. old introduce invece
- * un fattore aritmetico e va letto da ck_ho_read_atom(). */
+/* Consuma il prefisso di una chiamata dopo :=. old e il nome di una
+ * funzione introducono invece un fattore aritmetico, che va letto da
+ * ck_ho_read_atom(). */
 static int ck_ho_call_start(CkHoReader *r) {
-    return !ck_ho_at_old(r) && ck_ho_accept(r, "\\operatorname{");
+    return !ck_ho_at_old(r) && !ck_rs_sees_function(r) && ck_ho_accept(r, "\\operatorname{");
 }
 
 /* semplice: uno dei comandi della grammatica. Le altre parole del
@@ -113037,11 +113305,11 @@ static const CkHoCommand *ck_ho_read_simple(CkHoReader *r) {
         /* 206i: un invariante o una misura scritti ? sono buchi, che il
          * certificato riempie. */
         if (ck_status == CK_ACCEPTED && ck_ho_accept(r, "\\mathbf{invariant}")) {
-            if (ck_ho_accept(r, "?")) t->hole[c->number] |= 1, t->hole_loop[c->number] = c;
+            if (ck_ho_accept(r, "?")) t->hole[c->number] |= 1, t->hole_loop[c->number] = c, t->hole_routine[c->number] = r->routine;
             else c->invariant = ck_ho_read_condition(r);
         }
         if (ck_status == CK_ACCEPTED && ck_ho_accept(r, "\\mathbf{decreases}")) {
-            if (ck_ho_accept(r, "?")) t->hole[c->number] |= 2, t->hole_loop[c->number] = c;
+            if (ck_ho_accept(r, "?")) t->hole[c->number] |= 2, t->hole_loop[c->number] = c, t->hole_routine[c->number] = r->routine;
             else c->measure = ck_ho_read_expression(r);
             if (ck_ho_accept(r, ",")) ck_unsupported("program certificate: a loop measure with several components");
         }
@@ -113143,43 +113411,94 @@ static int ck_ho_read_prefix(CkHoReader *r) {
     return ck_status == CK_ACCEPTED;
 }
 
-/* Legge da r, dopo il prefisso, le dichiarazioni (206h), separate da
+/* Le lettere del contratto, della misura e del corpo di d (740): la
+ * precondizione, la misura e il corpo di una funzione parlano dei
+ * parametri, la postcondizione anche dei risultati. Un'altra lettera, nella
+ * chiamata, sarebbe di chi chiama o di chi è chiamato, e il significato non
+ * sarebbe uno solo; e una misura che nomina una lettera che il corpo cambia
+ * non sarebbe quella dell'ingresso. */
+static void ck_rs_letters(const CkHoRoutine *d) {
+    char allowed[128] = {0}, used[128] = {0}, ensured[128] = {0};
+    for (int i = 0; i < d->params; i++) allowed[(unsigned char)d->param[i]] = 1;
+    ck_ho_cond_letters(d->requires, used);
+    for (int i = 0; i < d->measures; i++) ck_ho_expr_letters(d->measure[i], used);
+    ck_ho_expr_letters(d->value, used);
+    ck_ho_cond_letters(d->ensures, ensured);
+    for (int c = 0; c < 128; c++) {
+        if (used[c] && !allowed[c]) ck_unsupported("program certificate: a precondition, a measure or a function that names a letter other than the parameters");
+        if (ensured[c] && !allowed[c] && !memchr(d->result, c, (size_t)d->results))
+            ck_unsupported("program certificate: a postcondition that names a letter other than the parameters and the results");
+    }
+}
+
+/* Due clausole dello stesso genere: a, vera se è la prima, e poi b. */
+static const CkHoCond *ck_rs_both(const CkHoCond *a, const CkHoCond *b) {
+    return a->kind == CK_HO_TRUE ? b : ck_ho_node(CK_HO_AND, a, b);
+}
+
+/* Le componenti di una misura, separate da virgole, in d->measure[]. */
+static void ck_rs_read_measure(CkHoReader *r, CkHoRoutine *d) {
+    do {
+        if (d->measures == CK_RS_MEASURES) { ck_unsupported("program certificate: a measure with too many components"); return; }
+        d->measure[d->measures++] = ck_ho_read_expression(r);
+    } while (ck_status == CK_ACCEPTED && ck_ho_accept(r, ","));
+}
+
+/* Nella postcondizione della funzione d, l'ultima letta (al posto
+ * t->routines), \operatorname{F}(parametri), con i parametri nel loro
+ * ordine, è il valore che la funzione dà, non una chiamata: gli archi più
+ * nuovi di known che dicono questo si tolgono dal grafo e si risolvono
+ * qui. Contarli farebbe di ogni funzione con una postcondizione un ciclo. */
+static void ck_rs_own_value(CkHoTriple *t, int routine, const CkHoEdge *known) {
+    const CkHoRoutine *d = &t->routine[routine];
+    for (CkHoEdge **at = &t->calls; *at && *at != known;) {
+        CkHoEdge *edge = *at;
+        int own = edge->value && !strcmp(edge->name, d->name), i = 0;
+        const CkHoExpr *link = own ? edge->value->a : NULL;
+        for (; link && own; link = link->b, i++) own = i < d->params && link->a->kind == CK_HO_VAR && link->a->letter == d->param[i];
+        if (own && i == d->params) edge->value->routine = routine, *at = edge->next;
+        else at = &edge->next;
+    }
+}
+
+/* Legge da r, dopo il prefisso, le dichiarazioni (206h, 740), separate da
  * ; anche dalla tripla, se presente:
  *
- *   (\mathbf{method} | \mathbf{lemma}) \operatorname{M}(lettere) [\mathbf{returns}\ (lettere)]
- *       (\mathbf{requires}\ P | \mathbf{ensures}\ Q)* [\mathbf{do}\ C\ \mathbf{od}]
+ *   (\mathbf{method} | \mathbf{lemma}) \operatorname{M}(lettere) [\mathbf{returns}\ (lettere)] clausole [\mathbf{do}\ C\ \mathbf{od}]
+ *   \mathbf{function} \operatorname{F}(lettere) [= espressione] clausole
+ *   clausole := (\mathbf{requires}\ P | \mathbf{ensures}\ Q | \mathbf{decreases}\ misura)*
  *
- * con il lemma senza risultati. Una funzione, una misura
- * (\mathbf{decreases}: le dichiarazioni ricorsive) e \mathbf{modifies}
- * (gli array) non sono di ciò che qui si legge. I cicli e i \mathbf{var}
- * dei corpi si contano con quelli della tripla, prima. Ritorna 1 se si
- * leggono, anche se non ce n'è nessuna. */
+ * con il lemma senza risultati; più precondizioni, o postcondizioni, si
+ * uniscono con \land. Un \mathbf{modifies} (gli array) non è di ciò che
+ * qui si legge. I cicli e i \mathbf{var} dei corpi si contano con quelli
+ * della tripla, prima. Le chiamate si risolvono dopo
+ * (ck_ho_link_methods()): anche quelle dei contratti contano nel grafo, e
+ * per questo il lettore sa, in ogni parte, di quale dichiarazione è.
+ * Ritorna 1 se si leggono, anche se non ce n'è nessuna. */
 static int ck_ho_read_declarations(CkHoReader *r) {
     CkHoTriple *t = r->t;
     for (;;) {
-        if (ck_ho_accept(r, "\\mathbf{function}")) { ck_unsupported("program certificate: functions are outside what the checker reads"); return 0; }
-        int lemma = 0;
-        if (!ck_ho_accept(r, "\\mathbf{method}") && !(lemma = ck_ho_accept(r, "\\mathbf{lemma}"))) return ck_status == CK_ACCEPTED;
+        int function = ck_ho_accept(r, "\\mathbf{function}"), lemma = 0;
+        if (!function && !ck_ho_accept(r, "\\mathbf{method}") && !(lemma = ck_ho_accept(r, "\\mathbf{lemma}"))) return ck_status == CK_ACCEPTED;
+        if (function && !t->program) { ck_unsupported("program certificate: a function in the item of a cost"); return 0; }
         if (t->routines == CK_HO_ROUTINES) { ck_unsupported("program certificate: too many declarations"); return 0; }
         CkHoRoutine *d = &t->routine[t->routines];
         memset(d, 0, sizeof *d);
+        d->function = function;
         d->requires = d->ensures = &ck_ho_true;
-        ck_ho_expect(r, "\\operatorname{");
-        size_t n = 0;
-        while (r->p < r->end && *r->p != '}' && n + 1 < sizeof d->name) d->name[n++] = *r->p++;
-        ck_ho_expect(r, "}");
+        ck_ho_expect(r, "\\operatorname");
+        if (ck_status == CK_ACCEPTED && !ck_rs_name(r, d->name)) ck_unsupported("program certificate: a declaration without a name");
         for (int k = 0; k < t->routines; k++)
             if (!strcmp(t->routine[k].name, d->name)) ck_unsupported("program certificate: two declarations with the same name");
-        if (!n) ck_unsupported("program certificate: a declaration without a name");
-        for (size_t j = 0; j < n; j++)
-            if (!isalnum((unsigned char)d->name[j]) && d->name[j] != '\'') ck_unsupported("program certificate: invalid method name");
+        for (const char *c = d->name; *c; c++)
+            if (!isalnum((unsigned char)*c) && *c != '\'') ck_unsupported("program certificate: invalid method name");
         if (!strcmp(d->name, "old") || !strcmp(d->name, "div") || !strcmp(d->name, "xor") || !strcmp(d->name, "Def") ||
             !strcmp(d->name, "len") || !strcmp(d->name, "sub") || !strcmp(d->name, "alloc"))
             ck_unsupported("program certificate: a reserved operator cannot name a method");
 
         /* I parametri e i risultati: lettere del prefisso, distinte. */
         for (int part = 0; part < 2 && ck_status == CK_ACCEPTED; part++) {
-            if (part && (lemma || !ck_ho_accept(r, "\\mathbf{returns}"))) break;
+            if (part && (lemma || function || !ck_ho_accept(r, "\\mathbf{returns}"))) break;
             ck_ho_expect(r, "(");
             if (ck_status != CK_ACCEPTED || ck_ho_accept(r, ")")) continue;
             do {
@@ -113193,38 +113512,36 @@ static int ck_ho_read_declarations(CkHoReader *r) {
             ck_ho_expect(r, ")");
         }
 
-        /* Il contratto, in un ordine qualsiasi; poi il corpo, se c'è. */
-        int required = 0, ensured = 0;
+        /* Il corpo di una funzione, le clausole in un ordine qualsiasi, il
+         * corpo di un metodo. */
+        r->routine = t->routines + 1;
+        if (function && ck_status == CK_ACCEPTED && ck_ho_accept(r, "=")) d->value = ck_ho_read_expression(r);
         while (ck_status == CK_ACCEPTED) {
-            if (ck_ho_accept(r, "\\mathbf{requires}")) {
-                if (required++) ck_unsupported("program certificate: two preconditions in a declaration");
-                d->requires = ck_ho_read_condition(r);
-            } else if (ck_ho_accept(r, "\\mathbf{ensures}")) {
-                if (ensured++) ck_unsupported("program certificate: two postconditions in a declaration");
-                r->routine = t->routines + 1;
-                d->ensures = ck_ho_read_condition(r);
-                r->routine = 0;
-            } else if (ck_ho_accept(r, "\\mathbf{decreases}") || ck_ho_accept(r, "\\mathbf{modifies}")) {
-                ck_unsupported("program certificate: measures of declarations (recursion) and modifies (arrays) are outside what the checker reads");
+            if (ck_ho_accept(r, "\\mathbf{requires}")) d->requires = ck_rs_both(d->requires, ck_ho_read_condition(r));
+            else if (ck_ho_accept(r, "\\mathbf{ensures}")) {
+                const CkHoEdge *known = t->calls;
+                if (ck_ho_accept(r, "?")) {
+                    if (!function || d->hole & 2) ck_unsupported("program certificate: only a function leaves its postcondition to find, once");
+                    d->hole |= 2;
+                } else {
+                    d->ensures = ck_rs_both(d->ensures, ck_ho_read_condition(r));
+                    if (function && ck_status == CK_ACCEPTED) ck_rs_own_value(t, t->routines, known);
+                }
+            } else if (ck_ho_accept(r, "\\mathbf{decreases}")) {
+                if (d->measures || d->hole & 1) ck_unsupported("program certificate: two measures in a declaration");
+                if (!t->program) ck_unsupported("program certificate: a measure of a declaration in the item of a cost");
+                if (ck_ho_accept(r, "?")) d->hole |= 1;
+                else ck_rs_read_measure(r, d);
+            } else if (ck_ho_accept(r, "\\mathbf{modifies}")) {
+                ck_unsupported("program certificate: a method that modifies its arrays is outside what the checker reads");
             } else break;
         }
-        /* Il contratto parla dei parametri, e la postcondizione anche dei
-         * risultati: un'altra lettera, nella chiamata, sarebbe di chi chiama
-         * o di chi è chiamato, e il significato non sarebbe uno solo. */
-        char used[128] = {0};
-        ck_ho_cond_letters(d->requires, used);
-        for (int c = 0; c < 128 && ck_status == CK_ACCEPTED; c++)
-            if (used[c] && !memchr(d->param, c, (size_t)d->params)) ck_unsupported("program certificate: a precondition that names a letter other than the parameters");
-        ck_ho_cond_letters(d->ensures, used);
-        for (int c = 0; c < 128 && ck_status == CK_ACCEPTED; c++)
-            if (used[c] && !memchr(d->param, c, (size_t)d->params) && !memchr(d->result, c, (size_t)d->results))
-                ck_unsupported("program certificate: a postcondition that names a letter other than the parameters and the results");
-        if (ck_status == CK_ACCEPTED && ck_ho_accept(r, "\\mathbf{do}")) {
-            r->routine = t->routines + 1;
+        if (ck_status == CK_ACCEPTED && !function && ck_ho_accept(r, "\\mathbf{do}")) {
             d->body = ck_ho_read_command(r);
-            r->routine = 0;
             ck_ho_expect(r, "\\mathbf{od}");
         }
+        r->routine = 0;
+        if (ck_status == CK_ACCEPTED) ck_rs_letters(d);
         t->routines++;
         ck_ho_space(r);
         if (t->program && r->p == r->end) return ck_status == CK_ACCEPTED;
@@ -113259,13 +113576,16 @@ static int ck_ho_read_triple(CkHoReader *r) {
 }
 
 /* Legge in *t il prefisso, le dichiarazioni e la tripla di source[0..size).
- * Con le sole dichiarazioni il corpo principale resta NULL. Ritorna 1 se
- * la voce è tutta nel nucleo; altrimenti ck_status dice perché. */
+ * Con le sole dichiarazioni il corpo principale resta NULL. Le chiamate
+ * restano da risolvere, dopo i buchi, che possono portarne altre
+ * (ck_ho_link_methods()). Ritorna 1 se la voce è tutta nel nucleo;
+ * altrimenti ck_status dice perché. */
 static int ck_ho_read_item(const char *source, size_t size, CkHoTriple *t) {
     CkHoReader r = {source, source + size, t, 0, 0, 0};
     memset(t, 0, sizeof *t);
     t->program = 1;
-    if (!ck_ho_read_prefix(&r) || !ck_ho_read_declarations(&r) || !ck_ho_link_methods(t)) return 0;
+    ck_rs_functions(t, source, size);
+    if (!ck_ho_read_prefix(&r) || !ck_ho_read_declarations(&r)) return 0;
     return (t->routines && r.p == r.end) || ck_ho_read_triple(&r);
 }
 
@@ -113301,7 +113621,7 @@ static int ck_ho_read_item(const char *source, size_t size, CkHoTriple *t) {
  *
  *   D(n) = D(x) = vero          D(-e) = D(e^{n}) = D(e)
  *   D(a op b) = D(a) ∧ D(b)      per +, -, \cdot, xor e i confronti
- *   D(a div b) = D(a mod b) = D(a) ∧ D(b) ∧ b ≠ 0
+ *   D(a div b) = D(a mod b) = D(a) ∧ D(b) ∧ b ≠ 0     (con le funzioni, 740)
  *   D(¬A) = D(A)                D(A ∧ B) = D(A ⟹ B) = D(A) ∧ (A ⟹ D(B))
  *   D(A ∨ B) = D(A) ∧ (A ∨ D(B))
  *
@@ -113365,6 +113685,9 @@ static int ck_ho_constant(const CkHoExpr *e, __int128 *value) {
     /* Un'espressione condizionale non si piega qui: la sua condizione si
      * decide quando la si porta fuori dal confronto (206g). */
     case CK_HO_VAR: case CK_HO_CHOICE: return 0;
+    /* Il valore di una funzione, anche in argomenti costanti, lo dicono le
+     * sue regole (740e), non questo conto. */
+    case CK_HO_APP: case CK_HO_LIST: return 0;
     case CK_HO_NEG:
         if (!ck_ho_constant(e->a, &a)) return 0;
         *value = -a;
@@ -113491,10 +113814,10 @@ static const CkHoExpr *ck_ho_subst_expr(const CkHoExpr *e, int count, const char
         return copy;
     }
     default: {
-        const CkHoExpr *a = ck_ho_subst_expr(e->a, count, letters, values), *b = e->b ? ck_ho_subst_expr(e->b, count, letters, values) : NULL;
+        const CkHoExpr *a = e->a ? ck_ho_subst_expr(e->a, count, letters, values) : NULL, *b = e->b ? ck_ho_subst_expr(e->b, count, letters, values) : NULL;
         if (a == e->a && b == e->b) return e;
         CkHoExpr *copy = (CkHoExpr *)ck_ho_expr(e->kind, a, b);
-        copy->power = e->power;
+        copy->power = e->power, copy->routine = e->routine;
         return copy;
     }
     }
@@ -113520,40 +113843,101 @@ static const CkHoCond *ck_ho_subst(const CkHoCond *c, int count, const char *let
     }
 }
 
-/* D(e) e D(c): vedi in testa. Le condizioni dei comandi arrivano qui come
- * la voce le scrive; D(b) si costruisce poi con le regole dei connettivi,
- * dove b entra semplificata, perché è un enunciato. */
-static const CkHoCond *ck_ho_defined(const CkHoCond *c);
-static const CkHoCond *ck_ho_defined_expr(const CkHoExpr *e) {
-    switch (e->kind) {
-    case CK_HO_NUM: case CK_HO_VAR: return &ck_ho_true;
-    case CK_HO_NEG: case CK_HO_POW: return ck_ho_defined_expr(e->a);
-    case CK_HO_DIV: case CK_HO_MOD:
-        return ck_ho_and(ck_ho_and(ck_ho_defined_expr(e->a), ck_ho_defined_expr(e->b)), ck_ho_cmp(CK_HO_NE, e->b, ck_ho_number(ck_num_int(0))));
-    case CK_HO_CHOICE: {
-        /* D(b) ∧ (b ⟹ D(e_1)) ∧ (¬b ⟹ D(e_2)) (206g). */
-        const CkHoCond *b = ck_ho_simplified(e->test);
-        return ck_ho_and(ck_ho_defined(e->test), ck_ho_and(ck_ho_implies(b, ck_ho_defined_expr(e->a)), ck_ho_implies(ck_ho_not(b), ck_ho_defined_expr(e->b))));
-    }
-    default: return ck_ho_and(ck_ho_defined_expr(e->a), ck_ho_defined_expr(e->b));
-    }
-}
-static const CkHoCond *ck_ho_defined(const CkHoCond *c) {
-    switch (c->kind) {
-    case CK_HO_TRUE: case CK_HO_FALSE: return &ck_ho_true;
-    case CK_HO_CMP: return ck_ho_and(ck_ho_defined_expr(c->left), ck_ho_defined_expr(c->right));
-    case CK_HO_NOT: return ck_ho_defined(c->a);
-    case CK_HO_EXISTS: ck_unsupported("program certificate: a quantifier in a program"); return &ck_ho_true;
-    case CK_HO_OR: return ck_ho_and(ck_ho_defined(c->a), ck_ho_or(ck_ho_simplified(c->a), ck_ho_defined(c->b)));
-    default: return ck_ho_and(ck_ho_defined(c->a), ck_ho_implies(ck_ho_simplified(c->a), ck_ho_defined(c->b)));
-    }
-}
-
 /* T(x, e): la condizione dell'insieme della lettera x per il valore e. */
 static const CkHoCond *ck_ho_in_set(const CkHoTriple *t, char x, const CkHoExpr *e) {
     CkHoSet set = t->set[(unsigned char)x];
     if (set == CK_HO_Z) return &ck_ho_true;
     return ck_ho_cmp(CK_HO_GE, e, ck_ho_number(ck_num_int(set == CK_HO_N ? 1 : 0)));
+}
+
+/* -----------------------------------------------------------------------------
+ * 740c. Facts, Needs, Term
+ */
+
+/* Gli argomenti della lista list in values[], che ha CK_HO_ARGS posti (il
+ * loro numero l'ha controllato ck_rs_resolve()); ritorna quanti sono. */
+static int ck_rs_arguments(const CkHoExpr *list, const CkHoExpr **values) {
+    int count = 0;
+    for (; list && count < CK_HO_ARGS; list = list->b) values[count++] = list->a;
+    return count;
+}
+
+/* Facts(e): le postcondizioni delle chiamate della stessa componente che e
+ * calcola di sicuro; una lista di argomenti vale la congiunzione dei suoi.
+ * Con gli argomenti al posto dei parametri, \operatorname{F}(parametri)
+ * nella postcondizione di F diventa la chiamata stessa. */
+static const CkHoCond *ck_rs_facts(const CkHoTriple *t, const CkHoExpr *e) {
+    if (!e || e->kind == CK_HO_NUM || e->kind == CK_HO_VAR || e->kind == CK_HO_CHOICE) return &ck_ho_true;
+    const CkHoCond *facts = ck_ho_and(ck_rs_facts(t, e->a), ck_rs_facts(t, e->b));
+    if (e->kind != CK_HO_APP || !ck_rs_inside(t, e->routine)) return facts;
+    const CkHoRoutine *d = &t->routine[e->routine];
+    const CkHoExpr *values[CK_HO_ARGS];
+    int count = ck_rs_arguments(e->a, values);
+    return ck_ho_and(facts, ck_ho_subst(ck_ho_simplified(d->ensures), count, d->param, values));
+}
+
+/* Term(D, ā), con D la dichiarazione k e ā gli argomenti values[], dentro
+ * quella di cui si calcolano le condizioni: la misura scende (740). Le due
+ * misure ci sono: ck_ho_link_methods() non accetta un ciclo senza. */
+static const CkHoCond *ck_rs_term(const CkHoTriple *t, int k, const CkHoExpr *const *values) {
+    const CkHoRoutine *caller = &t->routine[t->current - 1], *callee = &t->routine[k];
+    const CkHoCond *lower = &ck_ho_false, *equal = &ck_ho_true;
+    int common = caller->measures < callee->measures ? caller->measures : callee->measures;
+    for (int j = 0; j < common; j++) {
+        const CkHoExpr *g = ck_ho_subst_expr(callee->measure[j], callee->params, callee->param, values), *c = caller->measure[j];
+        const CkHoCond *step = ck_ho_and(ck_ho_cmp(CK_HO_LT, g, c), ck_ho_cmp(CK_HO_GE, c, ck_ho_number(ck_num_int(0))));
+        lower = ck_ho_or(lower, ck_ho_and(equal, step));
+        equal = ck_ho_and(equal, ck_ho_cmp(CK_HO_EQ, g, c));
+    }
+    return callee->measures > caller->measures ? ck_ho_or(lower, equal) : lower;
+}
+
+/* Ciò che una chiamata della dichiarazione k con gli argomenti values[]
+ * chiede: gli insiemi dei parametri e la precondizione, e Term se la
+ * chiamata è ricorsiva. */
+static const CkHoCond *ck_rs_needs(const CkHoTriple *t, int k, const CkHoExpr *const *values) {
+    const CkHoRoutine *d = &t->routine[k];
+    const CkHoCond *needs = &ck_ho_true;
+    for (int i = 0; i < d->params; i++) needs = ck_ho_and(needs, ck_ho_in_set(t, d->param[i], values[i]));
+    needs = ck_ho_and(needs, ck_ho_subst(d->requires, d->params, d->param, values));
+    return ck_rs_inside(t, k) ? ck_ho_and(needs, ck_rs_term(t, k, values)) : needs;
+}
+
+/* D(e) e D(c): vedi in testa. Le condizioni dei comandi arrivano qui come
+ * la voce le scrive; D(b) si costruisce poi con le regole dei connettivi,
+ * dove b entra semplificata, perché è un enunciato. */
+static const CkHoCond *ck_ho_defined(const CkHoTriple *t, const CkHoCond *c);
+static const CkHoCond *ck_ho_defined_expr(const CkHoTriple *t, const CkHoExpr *e) {
+    if (!e) return &ck_ho_true;
+    switch (e->kind) {
+    case CK_HO_NUM: case CK_HO_VAR: return &ck_ho_true;
+    case CK_HO_DIV: case CK_HO_MOD: {
+        const CkHoCond *facts = ck_ho_and(ck_rs_facts(t, e->a), ck_rs_facts(t, e->b));
+        return ck_ho_and(ck_ho_and(ck_ho_defined_expr(t, e->a), ck_ho_defined_expr(t, e->b)),
+                         ck_ho_implies(facts, ck_ho_cmp(CK_HO_NE, e->b, ck_ho_number(ck_num_int(0)))));
+    }
+    case CK_HO_APP: {
+        const CkHoExpr *values[CK_HO_ARGS];
+        ck_rs_arguments(e->a, values);
+        return ck_ho_and(ck_ho_defined_expr(t, e->a), ck_ho_implies(ck_rs_facts(t, e->a), ck_rs_needs(t, e->routine, values)));
+    }
+    case CK_HO_CHOICE: {
+        /* D(b) ∧ (b ⟹ D(e_1)) ∧ (¬b ⟹ D(e_2)) (206g). */
+        const CkHoCond *b = ck_ho_simplified(e->test);
+        return ck_ho_and(ck_ho_defined(t, e->test), ck_ho_and(ck_ho_implies(b, ck_ho_defined_expr(t, e->a)), ck_ho_implies(ck_ho_not(b), ck_ho_defined_expr(t, e->b))));
+    }
+    default: return ck_ho_and(ck_ho_defined_expr(t, e->a), ck_ho_defined_expr(t, e->b));
+    }
+}
+static const CkHoCond *ck_ho_defined(const CkHoTriple *t, const CkHoCond *c) {
+    switch (c->kind) {
+    case CK_HO_TRUE: case CK_HO_FALSE: return &ck_ho_true;
+    case CK_HO_CMP: return ck_ho_and(ck_ho_defined_expr(t, c->left), ck_ho_defined_expr(t, c->right));
+    case CK_HO_NOT: return ck_ho_defined(t, c->a);
+    case CK_HO_EXISTS: ck_unsupported("program certificate: a quantifier in a program"); return &ck_ho_true;
+    case CK_HO_OR: return ck_ho_and(ck_ho_defined(t, c->a), ck_ho_or(ck_ho_simplified(c->a), ck_ho_defined(t, c->b)));
+    default: return ck_ho_and(ck_ho_defined(t, c->a), ck_ho_implies(ck_ho_simplified(c->a), ck_ho_defined(t, c->b)));
+    }
 }
 
 /* Segna in assigned[] le lettere che c assegna o dichiara, anche nei rami e
@@ -113593,7 +113977,7 @@ static const CkHoCond *ck_ho_pre(const CkHoTriple *t, const CkHoCommand *c, cons
     case CK_HO_SKIP: return q;
     case CK_HO_ASSIGN: {
         const CkHoCond *needed = &ck_ho_true;
-        for (int k = 0; k < c->count; k++) needed = ck_ho_and(needed, ck_ho_defined_expr(c->values[k]));
+        for (int k = 0; k < c->count; k++) needed = ck_ho_and(needed, ck_ho_defined_expr(t, c->values[k]));
         for (int k = 0; k < c->count; k++) needed = ck_ho_and(needed, ck_ho_in_set(t, c->letters[k], c->values[k]));
         return ck_ho_and(needed, ck_ho_subst(q, c->count, c->letters, c->values));
     }
@@ -113605,32 +113989,33 @@ static const CkHoCond *ck_ho_pre(const CkHoTriple *t, const CkHoCommand *c, cons
     case CK_HO_IF: {
         const CkHoCond *b = ck_ho_simplified(c->test);
         const CkHoCond *yes = ck_ho_implies(b, ck_ho_pre(t, c->first, q));
-        return ck_ho_and(ck_ho_defined(c->test), ck_ho_and(yes, ck_ho_implies(ck_ho_not(b), ck_ho_pre(t, c->second, q))));
+        return ck_ho_and(ck_ho_defined(t, c->test), ck_ho_and(yes, ck_ho_implies(ck_ho_not(b), ck_ho_pre(t, c->second, q))));
     }
     case CK_HO_WHILE: return ck_ho_invariant(t, c, q);
     case CK_HO_ASSERT: {
         const CkHoCond *b = ck_ho_simplified(c->test);
-        return ck_ho_and(ck_ho_and(ck_ho_defined(c->test), b), ck_ho_implies(b, q));
+        return ck_ho_and(ck_ho_and(ck_ho_defined(t, c->test), b), ck_ho_implies(b, q));
     }
-    case CK_HO_ASSUME: return ck_ho_and(ck_ho_defined(c->test), ck_ho_implies(ck_ho_simplified(c->test), q));
+    case CK_HO_ASSUME: return ck_ho_and(ck_ho_defined(t, c->test), ck_ho_implies(ck_ho_simplified(c->test), q));
     case CK_HO_CALL: {
-        /* 206h: D(ē) ∧ Needs(M, ē) ∧ (Gives(M, ē, ȳ') ⟹ T(x̄, ȳ') ∧ Q[ȳ'/x̄]). */
+        /* 206h, 740: D(ē) ∧ (Facts(ē) ⟹ Needs(M, ē) ∧ Term(M, ē)) ∧
+         * (Gives(M, ē, ȳ') ⟹ T(x̄, ȳ') ∧ Q[ȳ'/x̄]). */
         const CkHoRoutine *d = &t->routine[c->routine];
-        const CkHoCond *defined = &ck_ho_true, *needs = &ck_ho_true, *sets = &ck_ho_true;
+        const CkHoCond *defined = &ck_ho_true, *facts = &ck_ho_true, *sets = &ck_ho_true, *gives = &ck_ho_true;
         char letters[2 * CK_HO_ARGS];
         const CkHoExpr *values[2 * CK_HO_ARGS], *fresh[CK_HO_ARGS];
         for (int i = 0; i < c->arguments; i++) {
-            defined = ck_ho_and(defined, ck_ho_defined_expr(c->values[i]));
-            needs = ck_ho_and(needs, ck_ho_in_set(t, d->param[i], c->values[i]));
+            defined = ck_ho_and(defined, ck_ho_defined_expr(t, c->values[i]));
+            facts = ck_ho_and(facts, ck_rs_facts(t, c->values[i]));
             letters[i] = d->param[i], values[i] = c->values[i];
         }
-        needs = ck_ho_and(needs, ck_ho_subst(d->requires, d->params, letters, values));
+        const CkHoCond *needs = ck_ho_implies(facts, ck_rs_needs(t, c->routine, values));
         for (int i = 0; i < c->count; i++) {
             fresh[i] = ck_ho_letter(t->result[c->number + i]);
             letters[d->params + i] = d->result[i], values[d->params + i] = fresh[i];
             sets = ck_ho_and(sets, ck_ho_in_set(t, c->letters[i], fresh[i]));
         }
-        const CkHoCond *gives = ck_ho_subst(d->ensures, d->params + d->results, letters, values);
+        gives = ck_ho_and(gives, ck_ho_subst(d->ensures, d->params + d->results, letters, values));
         return ck_ho_and(defined, ck_ho_and(needs, ck_ho_implies(gives, ck_ho_and(sets, ck_ho_subst(q, c->count, c->letters, fresh)))));
     }
     }
@@ -113638,9 +114023,11 @@ static const CkHoCond *ck_ho_pre(const CkHoTriple *t, const CkHoCommand *c, cons
 }
 
 /* I tipi delle condizioni, per il motivo di un rifiuto. */
-typedef enum { CK_HO_VC_PRE, CK_HO_VC_GUARD, CK_HO_VC_BOUNDED, CK_HO_VC_KEPT, CK_HO_VC_EXIT, CK_HO_VC_CLAIM } CkHoVcKind;
+typedef enum { CK_HO_VC_PRE, CK_HO_VC_GUARD, CK_HO_VC_BOUNDED, CK_HO_VC_KEPT, CK_HO_VC_EXIT, CK_HO_VC_CLAIM, CK_HO_VC_DEFINED, CK_HO_VC_RESULT } CkHoVcKind;
 static const char *const ck_ho_vc_words[] = {
     [CK_HO_VC_CLAIM] = "the comparison of the two costs",
+    [CK_HO_VC_DEFINED] = "the body of a function is defined where its precondition holds, and its recursive calls lower the measure",
+    [CK_HO_VC_RESULT] = "the value of a function satisfies its postcondition",
     [CK_HO_VC_PRE] = "the precondition gives what the program needs",
     [CK_HO_VC_GUARD] = "the condition of a loop is defined where its invariant holds",
     [CK_HO_VC_BOUNDED] = "the measure of a loop is not negative when the body runs",
@@ -113686,7 +114073,7 @@ static void ck_ho_vc(const CkHoTriple *t, const CkHoCommand *c, const CkHoCond *
     case CK_HO_WHILE: {
         const CkHoCond *j = ck_ho_invariant(t, c, q), *b = ck_ho_simplified(c->test);
         const CkHoCond *inside = ck_ho_and(j, b), *after = ck_ho_and(j, ck_ho_not(b)), *kept = j;
-        ck_ho_vc_add(list, CK_HO_VC_GUARD, c->number, ck_ho_implies(j, ck_ho_defined(c->test)));
+        ck_ho_vc_add(list, CK_HO_VC_GUARD, c->number, ck_ho_implies(j, ck_ho_defined(t, c->test)));
         if (t->total) {
             if (!c->measure) { ck_reject("program certificate: a loop between square brackets has no measure"); return; }
             const CkHoExpr *ghost = ck_ho_letter(t->ghost[c->number]);
@@ -113777,9 +114164,11 @@ static void ck_ho_vc(const CkHoTriple *t, const CkHoCommand *c, const CkHoCond *
 
 #define CK_HO_HYPOTHESES 512 /* ipotesi di un sequente, al più */
 
-/* Un atomo dei polinomi: la sua chiave, una lettera ("v" e la lettera) o
- * un'operazione ("d(", "m(" o "x(" con le chiavi dei due operandi). La
- * tabella vale per un certificato. */
+/* Un atomo dei polinomi: la sua chiave, una lettera ("v" e la lettera),
+ * un'operazione ("d(", "m(" o "x(" con le chiavi dei due operandi) o una
+ * chiamata ("f", il posto della funzione, "(" e le chiavi degli argomenti):
+ * due chiamate con la stessa chiave hanno argomenti uguali come polinomi,
+ * quindi lo stesso valore. La tabella vale per un certificato. */
 static _Thread_local const char *ck_ho_atom_key[CK_MAX_VARS];
 static _Thread_local int ck_ho_atom_count;
 
@@ -113893,6 +114282,17 @@ static CkPoly ck_ho_poly(const CkHoExpr *e, int depth) {
     /* I confronti con un'espressione condizionale si portano fuori prima
      * (206g): qui non ne arriva nessuna. */
     case CK_HO_CHOICE: ck_unsupported("program certificate: a conditional expression left inside a comparison"); return zero;
+    case CK_HO_APP: {
+        CkHoText key = {0};
+        char head[16];
+        snprintf(head, sizeof head, "f%d(", e->routine);
+        ck_ho_put(&key, head);
+        for (const CkHoExpr *link = e->a; link; link = link->b) ck_ho_put_poly(&key, ck_ho_poly(link->a, depth + 1));
+        ck_ho_put(&key, ")");
+        int v = ck_status == CK_ACCEPTED ? ck_ho_atom(key.text) : -1;
+        free(key.text);
+        return v < 0 ? zero : ck_poly_variable(v);
+    }
     default: break;
     }
 
@@ -114103,6 +114503,7 @@ static int ck_ho_expr_same(const CkHoExpr *a, const CkHoExpr *b) {
     case CK_HO_VAR: return a->letter == b->letter;
     case CK_HO_POW: return a->power == b->power && ck_ho_expr_same(a->a, b->a);
     case CK_HO_CHOICE: return ck_ho_cond_same(a->test, b->test) && ck_ho_expr_same(a->a, b->a) && ck_ho_expr_same(a->b, b->b);
+    case CK_HO_APP: return a->routine == b->routine && ck_ho_expr_same(a->a, b->a);
     default: return ck_ho_expr_same(a->a, b->a) && ck_ho_expr_same(a->b, b->b);
     }
 }
@@ -114132,7 +114533,7 @@ static const CkHoExpr *ck_ho_replace_expr(const CkHoExpr *e, const CkHoExpr *tar
     const CkHoCond *test = e->test ? ck_ho_replace_cond(e->test, target, value) : NULL;
     if (a == e->a && b == e->b && test == e->test) return e;
     CkHoExpr *copy = (CkHoExpr *)ck_ho_expr(e->kind, a, b);
-    copy->power = e->power, copy->test = test;
+    copy->power = e->power, copy->routine = e->routine, copy->test = test;
     return copy;
 }
 static const CkHoCond *ck_ho_replace_cond(const CkHoCond *c, const CkHoExpr *target, const CkHoExpr *value) {
@@ -114395,10 +114796,13 @@ static int ck_ho_trivial(const CkHoSequent *s) {
  * teorema resta quello, ma qui si sta prudenti e il figlio non si lega.
  */
 
-/* Il cursore della lettura di un enunciato numbers, e la profondità. */
+/* Il cursore della lettura di un enunciato numbers, e la profondità; t è la
+ * voce le cui funzioni sono le mappe dell'enunciato (740e), NULL dove non
+ * ce ne sono. */
 typedef struct {
     const char *p;
     int depth, bad;
+    const CkHoTriple *t;
 } CkHoNumbersReader;
 
 /* Salta gli spazi (non gli a capo: l'enunciato sta su una riga). */
@@ -114443,6 +114847,28 @@ static char ck_ho_n_letter(CkHoNumbersReader *r) {
     return (char)code;
 }
 
+/* 740e. Legge (app N E) o (app N E F), con N la mappa di una funzione della
+ * voce che ha tanti parametri quanti gli argomenti. */
+static const CkHoExpr *ck_ho_n_term(CkHoNumbersReader *r);
+static const CkHoExpr *ck_rs_n_application(CkHoNumbersReader *r) {
+    long long name = 0;
+    int k = 0;
+    ck_ho_n_expect(r, '(');
+    if (!ck_ho_n_word(r, "app") || !ck_ho_n_integer(r, &name)) return r->bad = 1, ck_ho_number(ck_num_int(0));
+    while (k < r->t->routines && (!r->t->routine[k].map || r->t->routine[k].map != name)) k++;
+    if (k == r->t->routines) return r->bad = 1, ck_ho_number(ck_num_int(0));
+    CkHoExpr *e = (CkHoExpr *)ck_ho_expr(CK_HO_APP, NULL, NULL), *last = NULL;
+    e->routine = k;
+    for (int i = 0; i < r->t->routine[k].params && !r->bad; i++) {
+        CkHoExpr *link = (CkHoExpr *)ck_ho_expr(CK_HO_LIST, ck_ho_n_term(r), NULL);
+        if (last) last->b = link;
+        else e->a = link;
+        last = link;
+    }
+    ck_ho_n_expect(r, ')');
+    return e;
+}
+
 /* Un termine dell'enunciato. */
 static const CkHoExpr *ck_ho_n_term(CkHoNumbersReader *r) {
     ck_ho_n_space(r);
@@ -114455,6 +114881,11 @@ static const CkHoExpr *ck_ho_n_term(CkHoNumbersReader *r) {
     }
     if (!strncmp(r->p, "(var", 4)) {
         const CkHoExpr *e = ck_ho_letter(ck_ho_n_letter(r));
+        r->depth--;
+        return e;
+    }
+    if (r->t && !strncmp(r->p, "(app ", 5)) {
+        const CkHoExpr *e = ck_rs_n_application(r);
         r->depth--;
         return e;
     }
@@ -114536,10 +114967,11 @@ static const CkHoCond *ck_ho_n_condition(CkHoNumbersReader *r) {
 }
 
 /* Legge l'enunciato numbers che comincia in text: i "per ogni" in testa
- * (in *sets), il corpo in *body. Ritorna 1 se l'enunciato è chiuso e
- * scritto con le sole parole legate, e la riga finisce dopo. */
-static int ck_ho_n_statement(const char *text, CkHoSets *sets, const CkHoCond **body) {
-    CkHoNumbersReader r = {text, 0, 0};
+ * (in *sets), il corpo in *body; t come in CkHoNumbersReader. Ritorna 1 se
+ * l'enunciato è chiuso e scritto con le sole parole legate, e la riga
+ * finisce dopo. */
+static int ck_ho_n_statement(const char *text, const CkHoTriple *t, CkHoSets *sets, const CkHoCond **body) {
+    CkHoNumbersReader r = {text, 0, 0, t};
     int opened = 0;
     memset(sets, 0, sizeof *sets);
     for (;;) {
@@ -114620,7 +115052,7 @@ static int ck_ho_bind_numbers(const char *child, size_t size, CkHoSequents *list
     }
     if (!ended || !kind || !holds || !statement) return 0;
     const CkHoCond *body = NULL;
-    if (!ck_ho_n_statement(statement, sets, &body)) return 0;
+    if (!ck_ho_n_statement(statement, NULL, sets, &body)) return 0;
     CkHoHypotheses h = {0};
     /* Con le stesse regole dei connettivi con cui si scrivono le
      * condizioni e si rilegge un enunciato (206c): (A ⟹ 233 < 100) diventa
@@ -114769,11 +115201,14 @@ static int ck_ho_bind_composed(const char *child, size_t size, CkHoSequents *lis
 
 /* Il teorema di un figlio (vedi in testa): family la famiglia, domains gli
  * insiemi delle sue lettere, i suoi sequenti in un elenco comune dal posto
- * first, count in tutto. */
+ * first, count in tutto. rules ha il bit k se il teorema usa le regole
+ * della funzione dichiarata al posto k (740e): vale dove quelle regole
+ * valgono. */
 typedef struct {
     const char *family;
     CkHoSets domains;
     int first, count;
+    unsigned rules;
 } CkThTheorem;
 
 /* Un adattatore: se child (lungo size byte) è un certificato che lega,
@@ -114798,7 +115233,7 @@ static int ck_th_bind(const char *child, size_t size, CkHoSequents *list, CkThTh
     for (size_t a = 0; a < sizeof ck_th_adapters / sizeof *ck_th_adapters && ck_status == CK_ACCEPTED; a++) {
         int first = list->count;
         if (ck_th_adapters[a].bind(child, size, list, &out->domains)) {
-            out->family = ck_th_adapters[a].family, out->first = first, out->count = list->count - first;
+            out->family = ck_th_adapters[a].family, out->first = first, out->count = list->count - first, out->rules = 0;
             return 1;
         }
         list->count = first;
@@ -114814,6 +115249,290 @@ static int ck_th_discharges(const CkHoTriple *t, const CkHoSequent *s, const CkH
     for (int j = th->first; j < th->first + th->count; j++)
         if (ck_ho_discharges(t, s, &list->sequent[j], &th->domains)) return 1;
     return 0;
+}
+
+/* -----------------------------------------------------------------------------
+ * 740d. I rami di un corpo, le abbreviazioni
+ */
+
+#define CK_RS_BRANCHES 512 /* rami del corpo di una funzione, al più */
+
+/* I rami (740) di un'espressione: value[i], senza espressioni condizionali,
+ * è il suo valore dove vale path[i]. */
+typedef struct {
+    int count;
+    const CkHoCond *path[CK_RS_BRANCHES];
+    const CkHoExpr *value[CK_RS_BRANCHES];
+} CkRsBranches;
+
+/* Aggiunge a b i rami di e, con path davanti: si sceglie la prima
+ * espressione condizionale (206g) e la si sostituisce con ciò che vale nei
+ * due casi, finché ce ne sono. */
+static void ck_rs_branches(CkRsBranches *b, const CkHoExpr *e, const CkHoCond *path) {
+    if (ck_status != CK_ACCEPTED) return;
+    const CkHoExpr *found = ck_ho_first_if(e);
+    if (!found) {
+        if (b->count == CK_RS_BRANCHES) { ck_unsupported("program certificate: too many branches in the body of a function"); return; }
+        b->path[b->count] = path;
+        b->value[b->count++] = e;
+        return;
+    }
+    const CkHoCond *test = ck_ho_simplified(found->test);
+    ck_rs_branches(b, ck_ho_replace_expr(e, found, found->a), ck_ho_and(path, test));
+    ck_rs_branches(b, ck_ho_replace_expr(e, found, found->b), ck_ho_and(path, ck_ho_not(test)));
+}
+
+/* Segna le funzioni da sostituire (le abbreviazioni del 740). */
+static void ck_rs_abbreviations(CkHoTriple *t) {
+    for (int k = 0; k < t->routines; k++) {
+        CkHoRoutine *d = &t->routine[k];
+        d->unfold = d->function && d->value && !d->cyclic && ck_ho_simplified(d->requires)->kind == CK_HO_TRUE;
+        for (int i = 0; i < d->params; i++) d->unfold &= t->set[(unsigned char)d->param[i]] == CK_HO_Z;
+    }
+}
+
+/* e, e c, con ogni chiamata di una funzione da sostituire (unfold)
+ * sostituita dal corpo, con gli argomenti al posto dei parametri. Finisce
+ * perché una funzione così non sta in un ciclo: il corpo messo al suo
+ * posto chiama solo dichiarazioni più in basso. */
+static const CkHoCond *ck_rs_unfold(const CkHoTriple *t, const CkHoCond *c, int depth);
+static const CkHoExpr *ck_rs_unfold_expr(const CkHoTriple *t, const CkHoExpr *e, int depth) {
+    if (!e || e->kind == CK_HO_NUM || e->kind == CK_HO_VAR || ck_status != CK_ACCEPTED) return e;
+    if (depth > CK_HO_DEPTH) { ck_unsupported("program certificate: an expression nested too deep"); return e; }
+    const CkHoExpr *a = ck_rs_unfold_expr(t, e->a, depth + 1), *b = ck_rs_unfold_expr(t, e->b, depth + 1);
+    const CkHoCond *test = e->test ? ck_rs_unfold(t, e->test, depth + 1) : NULL;
+    if (e->kind == CK_HO_APP && t->routine[e->routine].unfold) {
+        const CkHoRoutine *d = &t->routine[e->routine];
+        const CkHoExpr *values[CK_HO_ARGS];
+        int count = ck_rs_arguments(a, values);
+        return ck_rs_unfold_expr(t, ck_ho_subst_expr(d->value, count, d->param, values), depth + 1);
+    }
+    if (a == e->a && b == e->b && test == e->test) return e;
+    CkHoExpr *copy = (CkHoExpr *)ck_ho_expr(e->kind, a, b);
+    copy->power = e->power, copy->routine = e->routine, copy->test = test;
+    return copy;
+}
+static const CkHoCond *ck_rs_unfold(const CkHoTriple *t, const CkHoCond *c, int depth) {
+    if (ck_status != CK_ACCEPTED) return c;
+    if (depth > CK_HO_DEPTH) { ck_unsupported("program certificate: a condition nested too deep"); return c; }
+    switch (c->kind) {
+    case CK_HO_TRUE: case CK_HO_FALSE: return c;
+    case CK_HO_CMP: return ck_ho_cmp(c->relation, ck_rs_unfold_expr(t, c->left, depth + 1), ck_rs_unfold_expr(t, c->right, depth + 1));
+    case CK_HO_NOT: return ck_ho_not(ck_rs_unfold(t, c->a, depth + 1));
+    case CK_HO_AND: return ck_ho_and(ck_rs_unfold(t, c->a, depth + 1), ck_rs_unfold(t, c->b, depth + 1));
+    case CK_HO_OR: return ck_ho_or(ck_rs_unfold(t, c->a, depth + 1), ck_rs_unfold(t, c->b, depth + 1));
+    case CK_HO_IMPLIES: return ck_ho_implies(ck_rs_unfold(t, c->a, depth + 1), ck_rs_unfold(t, c->b, depth + 1));
+    case CK_HO_EXISTS: return ck_ho_exists(c->letter, c->set, ck_rs_unfold(t, c->a, depth + 1));
+    }
+    return c;
+}
+
+/* La chiamata della funzione k nei suoi stessi parametri: il valore di cui
+ * parla la sua postcondizione. */
+static const CkHoExpr *ck_rs_self(const CkHoTriple *t, int k) {
+    const CkHoRoutine *d = &t->routine[k];
+    CkHoExpr *e = (CkHoExpr *)ck_ho_expr(CK_HO_APP, NULL, NULL);
+    e->routine = k;
+    for (int i = d->params - 1; i >= 0; i--) e->a = ck_ho_expr(CK_HO_LIST, ck_ho_letter(d->param[i]), e->a);
+    return e;
+}
+
+/* Aggiunge a vcs le condizioni della funzione k (740), con t->current già
+ * a k + 1: il corpo è definito e le sue chiamate scendono, e in ogni ramo
+ * il valore rende vera la postcondizione. */
+static void ck_rs_function_conditions(const CkHoTriple *t, int k, CkHoVcList *vcs) {
+    const CkHoRoutine *d = &t->routine[k];
+    const CkHoCond *pre = ck_ho_simplified(d->requires), *post = ck_ho_simplified(d->ensures);
+    ck_ho_vc_add(vcs, CK_HO_VC_DEFINED, 0, ck_ho_implies(pre, ck_ho_defined_expr(t, d->value)));
+    CkRsBranches *b = malloc(sizeof *b);
+    if (!b) { ck_unsupported("program certificate: memory"); return; }
+    b->count = 0;
+    ck_rs_branches(b, d->value, &ck_ho_true);
+    const CkHoExpr *self = ck_rs_self(t, k);
+    for (int i = 0; i < b->count && ck_status == CK_ACCEPTED; i++) {
+        const CkHoCond *known = ck_ho_and(pre, ck_ho_and(b->path[i], ck_rs_facts(t, b->value[i])));
+        ck_ho_vc_add(vcs, CK_HO_VC_RESULT, 0, ck_ho_implies(known, ck_ho_replace_cond(post, self, b->value[i])));
+    }
+    free(b);
+}
+
+/* -----------------------------------------------------------------------------
+ * 740e. Le regole delle funzioni e il legame di functions e quotients
+ *
+ * Il teorema del capitolo 23 (holds), e quello degli 82 e 223: con kind
+ * int, l'enunciato S vale per ogni scelta delle mappe, da \mathbb{Z} (o da
+ * \mathbb{Z} \times \mathbb{Z}) a \mathbb{Z}, in cui valgono le voci
+ * hypothesis. Si lega solo se ogni voce map ha gli insiemi (set): allora le
+ * mappe F^ del 740 sono una scelta. Resta da sapere che le ipotesi valgono
+ * per F^: ognuna si divide in sequenti, e ogni sequente deve seguire (s3)
+ * da una regola di una funzione. Gli insiemi delle lettere, delle ipotesi
+ * e delle regole, si scrivono qui tra le ipotesi del sequente, così tutte e
+ * due valgono per ogni intero e lo scarico confronta solo formule.
+ *
+ * Il teorema del figlio porta l'elenco delle funzioni di cui ha usato le
+ * regole (CkThTheorem.rules), e ck_rs_usable() dice dove si può usare.
+ *
+ * LE VOCI. Nell'ordine in cui il capitolo 23 e il lettore degli 82 le
+ * vogliono, ognuna su una riga: proof (solo quotients), kind int, map,
+ * hypothesis, statement, division (solo quotients), holds, poi quelle della
+ * prova, che non cambiano né le ipotesi né l'enunciato. Un'altra parola, o
+ * una riga di questa testa scritta in un altro modo, e il figlio non si
+ * lega.
+ */
+
+/* Le ipotesi x \ge 0 e x \ge 1 degli insiemi sets[] di quantified, come
+ * parti di h; ritorna 0 se un insieme non si scrive così. */
+static int ck_rs_set_hypotheses(CkHoHypotheses *h, const CkHoSets *sets) {
+    for (int letter = 0; letter < 128; letter++) {
+        if (!sets->quantified[letter] || !sets->bounded[letter]) continue;
+        long long low = sets->low[letter];
+        const CkHoExpr *edge = ck_ho_number(ck_num_int(low < 0 ? -low : low));
+        if (low < 0) edge = ck_ho_expr(CK_HO_NEG, edge, NULL);
+        ck_ho_hypothesis_add(h, ck_ho_normal(ck_ho_compare(CK_HO_GE, ck_ho_letter((char)letter), edge), 1, 0));
+    }
+    return ck_status == CK_ACCEPTED;
+}
+
+/* Le regole di ogni funzione della voce che ha una mappa (740), come
+ * sequenti di rules, con vc il posto della funzione. */
+static void ck_rs_rules(const CkHoTriple *t, CkHoSequents *rules) {
+    CkHoHypotheses *h = malloc(sizeof *h);
+    CkRsBranches *b = malloc(sizeof *b);
+    if (!h || !b) ck_unsupported("program certificate: memory");
+    for (int k = 0; k < t->routines && ck_status == CK_ACCEPTED; k++) {
+        const CkHoRoutine *d = &t->routine[k];
+        if (!d->map) continue;
+        const CkHoCond *pre = ck_ho_simplified(d->requires);
+        const CkHoExpr *self = ck_rs_self(t, k);
+        h->count = 0;
+        for (int i = 0; i < d->params; i++) ck_ho_hypotheses(h, ck_ho_in_set(t, d->param[i], ck_ho_letter(d->param[i])), 1, 0);
+        b->count = 0;
+        if (d->value) ck_rs_branches(b, d->value, &ck_ho_true);
+        for (int i = 0; i < b->count && ck_status == CK_ACCEPTED; i++)
+            ck_ho_split(rules, h, ck_rs_unfold(t, ck_ho_implies(ck_ho_and(pre, b->path[i]), ck_ho_cmp(CK_HO_EQ, b->value[i], self)), 0), 1, k, 0);
+        ck_ho_split(rules, h, ck_rs_unfold(t, ck_ho_implies(pre, ck_ho_simplified(d->ensures)), 0), 1, k, 0);
+    }
+    free(h), free(b);
+}
+
+/* Ritorna 1 se la voce hypothesis che comincia in text segue dalle regole
+ * rules (vedi in testa), e aggiunge a *used le funzioni di cui le usa. */
+static int ck_rs_hypothesis(const CkHoTriple *t, const char *text, const CkHoSequents *rules, unsigned *used) {
+    static const CkHoSets integers;
+    CkHoSets sets;
+    const CkHoCond *body = NULL;
+    if (!ck_ho_n_statement(text, t, &sets, &body)) return 0;
+    CkHoHypotheses *h = malloc(sizeof *h);
+    CkHoSequents parts = {0};
+    if (!h) { ck_unsupported("program certificate: memory"); return 0; }
+    h->count = 0;
+    int follows = ck_rs_set_hypotheses(h, &sets);
+    if (follows) ck_ho_split(&parts, h, ck_ho_simplified(body), 1, -1, 0);
+    for (int i = 0; i < parts.count && follows; i++) {
+        if (ck_ho_trivial(&parts.sequent[i])) continue;
+        int j = 0;
+        while (j < rules->count && !ck_ho_discharges(t, &parts.sequent[i], &rules->sequent[j], &integers)) j++;
+        follows = j < rules->count;
+        if (follows) *used |= 1u << rules->sequent[j].vc;
+    }
+    free(h), free(parts.sequent);
+    return follows && ck_status == CK_ACCEPTED;
+}
+
+/* Ritorna 1 se la riga line, lunga length, è la voce map di una mappa (vedi
+ * in testa): "map N 1 (set) (set)" o "map N 2 (set) (set) (set)". */
+static int ck_rs_total_map(const char *line, size_t length) {
+    size_t at = 4;
+    while (at < length && isdigit((unsigned char)line[at])) at++;
+    if (at == 4 || at > 16) return 0;
+    const char *one = " 1 (set) (set)", *two = " 2 (set) (set) (set)";
+    size_t left = length - at;
+    return (left == strlen(one) && !strncmp(line + at, one, left)) || (left == strlen(two) && !strncmp(line + at, two, left));
+}
+
+/* Ritorna 1 se da at a end, il resto di una voce division, ci sono solo
+ * numeri e nessuno è la mappa di una funzione di t. Il 223a respinge un nome
+ * che una voce map del figlio dichiara già; qui si respinge anche se il
+ * figlio non la dichiara: con map 1 2900 e division 2900 2901 la funzione e
+ * il quoziente sarebbero la stessa mappa, e le regole della funzione vere
+ * solo per una funzione che divide. */
+static int ck_rs_division(const CkHoTriple *t, const char *at, const char *end) {
+    while (at < end) {
+        long long name = 0;
+        if (*at == ' ') { at++; continue; }
+        if (!isdigit((unsigned char)*at)) return 0;
+        for (; at < end && isdigit((unsigned char)*at); at++)
+            if ((name = name * 10 + (*at - '0')) > 1000000) return 0;
+        for (int k = 0; k < t->routines; k++)
+            if (t->routine[k].map && t->routine[k].map == name) return 0;
+    }
+    return 1;
+}
+
+/* Il legame di un figlio functions o quotients (vedi in testa): se child
+ * (lungo size byte) si lega, aggiunge a list i sequenti del suo enunciato,
+ * scrive in *out il suo teorema e ritorna 1; altrimenti 0. */
+static int ck_rs_bind(const CkHoTriple *t, const char *child, size_t size, const CkHoSequents *rules, CkHoSequents *list, CkThTheorem *out) {
+    static const char *const steps[] = {"term", "instance", "range", "congruence", "case", "combine", "product", "positive-product", "positive-square",
+                                        "positive-weighted-square", "positive-sos", "tree", NULL};
+    static const char functions[] = "certificate functions\n", quotients[] = "certificate quotients\n";
+    int quotient = size > sizeof quotients && !strncmp(child, quotients, sizeof quotients - 1);
+    if (!quotient && (size <= sizeof functions || strncmp(child, functions, sizeof functions - 1))) return 0;
+    const char *statement = NULL, *end = child + size, *line = child + (quotient ? sizeof quotients : sizeof functions) - 1;
+    enum { PROOF, KIND, MAPS, HYPOTHESES, STATEMENT, HOLDS, ENDED } stage = quotient ? PROOF : KIND;
+    unsigned used = 0;
+    while (line < end) {
+        const char *next = memchr(line, '\n', (size_t)(end - line));
+        size_t length = next ? (size_t)(next - line) : (size_t)(end - line), word = 0;
+        while (word < length && line[word] != ' ') word++;
+        const char *after = next ? next + 1 : end;
+        if (!length) { line = after; continue; }
+        if (stage == ENDED) return 0;
+#define CK_RS_IS(text) (length == sizeof text - 1 && !strncmp(line, text, length))
+#define CK_RS_WORD(text) (word == sizeof text - 1 && !strncmp(line, text, word))
+        if (stage == PROOF && (CK_RS_IS("proof functions") || CK_RS_IS("proof numbers"))) stage = KIND;
+        else if (stage == KIND && CK_RS_IS("kind int")) stage = MAPS;
+        else if (stage == MAPS && CK_RS_WORD("map")) {
+            if (!ck_rs_total_map(line, length)) return 0;
+        } else if ((stage == MAPS || stage == HYPOTHESES) && CK_RS_WORD("hypothesis")) {
+            stage = HYPOTHESES;
+            if (!ck_rs_hypothesis(t, line + word, rules, &used)) return 0;
+        } else if ((stage == MAPS || stage == HYPOTHESES) && CK_RS_WORD("statement")) {
+            stage = STATEMENT;
+            statement = line + word;
+        } else if (stage == STATEMENT && quotient && CK_RS_WORD("division")) {
+            if (!ck_rs_division(t, line + word, line + length)) return 0;
+        } else if (stage == STATEMENT && CK_RS_IS("holds")) stage = HOLDS;
+        else if (stage == HOLDS && CK_RS_IS("end")) stage = ENDED;
+        else {
+            int known = 0;
+            for (int i = 0; stage == HOLDS && steps[i] && !known; i++) known = strlen(steps[i]) == word && !strncmp(line, steps[i], word);
+            if (!known) return 0;
+        }
+#undef CK_RS_IS
+#undef CK_RS_WORD
+        line = after;
+    }
+    const CkHoCond *body = NULL;
+    if (stage != ENDED || !ck_ho_n_statement(statement, t, &out->domains, &body)) return 0;
+    CkHoHypotheses *h = malloc(sizeof *h);
+    if (!h) { ck_unsupported("program certificate: memory"); return 0; }
+    h->count = 0;
+    out->family = quotient ? "quotients" : "functions", out->first = list->count, out->rules = used;
+    ck_ho_split(list, h, ck_ho_simplified(body), 1, -1, 0);
+    out->count = list->count - out->first;
+    free(h);
+    return ck_status == CK_ACCEPTED;
+}
+
+/* Ritorna 1 se un teorema che usa le regole delle funzioni di rules può
+ * scaricare una condizione della dichiarazione routine (da 1; 0 per la
+ * tripla): ognuna di quelle funzioni sta in una componente più in basso
+ * (740). Senza regole si può sempre. */
+static int ck_rs_usable(const CkHoTriple *t, int routine, unsigned rules) {
+    for (int k = 0; routine && k < t->routines; k++)
+        if (rules >> k & 1 && (!t->reach[routine - 1][k] || t->reach[k][routine - 1])) return 0;
+    return 1;
 }
 
 /* -----------------------------------------------------------------------------
@@ -114986,7 +115705,7 @@ static int ck_ho_new_letter(CkHoNewLetters *n) {
  * quadre, una per ciclo, nuove (non dichiarate dal prefisso, non e, non
  * segnate in taken[], dove il chiamante ha già messo le sue) e diverse tra
  * loro; quelle di declare nell'insieme della lettera dichiarata, quelle di
- * ghost negli interi. Ritorna 1, o 0 dopo aver respinto. */
+ * ghost negli interi, quelle di result nell'insieme del risultato (206h). Ritorna 1, o 0 dopo aver respinto. */
 static int ck_ho_fresh_letters(CkHoTriple *t, const CkHoNewLetters *n, char *taken) {
     for (int k = 1; k <= CK_HO_COUNTED; k++) {
         /* I cicli delle dichiarazioni sono tra quadre (206h): con una
@@ -115016,7 +115735,7 @@ static int ck_ho_fresh_letters(CkHoTriple *t, const CkHoNewLetters *n, char *tak
         }
         if (wanted_result) {
             t->result[k] = n->result[k];
-            t->set[(unsigned char)n->result[k]] = CK_HO_Z;
+            t->set[(unsigned char)n->result[k]] = t->set[(unsigned char)t->result_of[k]];
         }
     }
     return 1;
@@ -115024,26 +115743,34 @@ static int ck_ho_fresh_letters(CkHoTriple *t, const CkHoNewLetters *n, char *tak
 
 /* Le condizioni della voce t in vcs, divise nei sequenti di obligations
  * con le ipotesi di 206d: prima quelle di ogni dichiarazione con il corpo
- * (206h), P_M ⟹ pre(C_M, Q_M) e vc(C_M, Q_M) tra quadre, con gli insiemi
- * delle lettere; poi quelle della tripla (206c), P ⟹ pre(C, Q) e
- * vc(C, Q), con gli insiemi e la cornice F_P della precondizione. La
+ * (206h), P_M ⟹ pre(C_M, Q_M) e vc(C_M, Q_M) tra quadre, o quelle di una
+ * funzione (740d), con gli insiemi delle lettere; poi quelle della tripla
+ * (206c), P ⟹ pre(C, Q) e vc(C, Q), con gli insiemi e la cornice F_P della
+ * precondizione. Le funzioni da sostituire si sostituiscono qui. La
  * cornice guarda le lettere che il comando della tripla assegna: il corpo
  * di una dichiarazione cambia solo le sue lettere, e una chiamata i suoi
  * risultati. */
 static void ck_ho_obligations(CkHoTriple *t, CkHoVcList *vcs, CkHoSequents *obligations) {
     vcs->count = 0;
     int total = t->total;
+    ck_rs_abbreviations(t);
     t->total = 1;
     for (int k = 0; k < t->routines && ck_status == CK_ACCEPTED; k++) {
         const CkHoRoutine *d = &t->routine[k];
-        if (!d->body) continue;
+        if (!d->body && !d->value) continue;
         int first = vcs->count;
-        const CkHoCond *ensured = ck_ho_simplified(d->ensures);
-        ck_ho_vc_add(vcs, CK_HO_VC_PRE, 0, ck_ho_implies(ck_ho_simplified(d->requires), ck_ho_pre(t, d->body, ensured)));
-        ck_ho_vc(t, d->body, ensured, vcs);
+        t->current = k + 1;
+        if (d->value) {
+            ck_rs_function_conditions(t, k, vcs);
+        } else {
+            const CkHoCond *ensured = ck_ho_simplified(d->ensures);
+            ck_ho_vc_add(vcs, CK_HO_VC_PRE, 0, ck_ho_implies(ck_ho_simplified(d->requires), ck_ho_pre(t, d->body, ensured)));
+            ck_ho_vc(t, d->body, ensured, vcs);
+        }
         for (int i = first; i < vcs->count; i++) vcs->vc[i].routine = k + 1;
     }
     t->total = total;
+    t->current = 0;
     int declared = vcs->count;
     const CkHoCond *pre = NULL;
     if (t->body) {
@@ -115052,6 +115779,7 @@ static void ck_ho_obligations(CkHoTriple *t, CkHoVcList *vcs, CkHoSequents *obli
         ck_ho_vc_add(vcs, CK_HO_VC_PRE, 0, ck_ho_implies(pre, ck_ho_pre(t, t->body, post)));
         ck_ho_vc(t, t->body, post, vcs);
     }
+    for (int i = 0; i < vcs->count && t->functions && ck_status == CK_ACCEPTED; i++) vcs->vc[i].formula = ck_rs_unfold(t, vcs->vc[i].formula, 0);
     if (ck_status != CK_ACCEPTED) return;
     CkHoHypotheses *h = malloc(sizeof *h);
     if (!h) { ck_unsupported("program certificate: memory"); return; }
@@ -115078,7 +115806,7 @@ static void ck_ho_obligations(CkHoTriple *t, CkHoVcList *vcs, CkHoSequents *obli
         int framed = 1;
         ck_ho_cond_letters(part, used);
         for (int letter = 0; letter < 128 && framed; letter++) framed = !(used[letter] && assigned[letter]);
-        if (framed) ck_ho_hypotheses(h, part, 1, 0);
+        if (framed) ck_ho_hypotheses(h, t->functions ? ck_rs_unfold(t, part, 0) : part, 1, 0);
     }
     for (int i = declared; i < vcs->count && ck_status == CK_ACCEPTED; i++) ck_ho_split(obligations, h, vcs->vc[i].formula, 1, i, 0);
     free(h);
@@ -115092,23 +115820,30 @@ static void ck_ho_obligations(CkHoTriple *t, CkHoVcList *vcs, CkHoSequents *obli
  * ck_status. */
 static void ck_ho_discharge(const CkHoTriple *t, const CkHoVcList *vcs, const CkHoSequents *obligations, const CkHoChildren *kids, const char *label,
                             char *reason, size_t size) {
-    CkHoSequents bound = {0};
+    CkHoSequents bound = {0}, rules = {0};
     CkThTheorem *theorem = calloc((size_t)kids->count + 1, sizeof *theorem);
     int unbound = 0;
     if (!theorem) { ck_unsupported("program certificate: memory"); goto done; }
 
-    /* I teoremi dei figli (222a); uno che nessun adattatore lega non
-     * scarica nulla. */
-    for (int i = 0; i < kids->count && ck_status == CK_ACCEPTED; i++)
-        if (!ck_th_bind(kids->text[i], kids->size[i], &bound, &theorem[i])) unbound++;
+    /* I teoremi dei figli (222a), e quelli sulle funzioni della voce
+     * (740e); uno che nessun adattatore lega non scarica nulla. */
+    if (t->functions) ck_rs_rules(t, &rules);
+    for (int i = 0; i < kids->count && ck_status == CK_ACCEPTED; i++) {
+        int first = bound.count;
+        if (ck_th_bind(kids->text[i], kids->size[i], &bound, &theorem[i])) continue;
+        if (t->functions && ck_status == CK_ACCEPTED && ck_rs_bind(t, kids->text[i], kids->size[i], &rules, &bound, &theorem[i])) continue;
+        bound.count = first, theorem[i].count = 0;
+        unbound++;
+    }
 
     /* Lo scarico: ogni sequente, da sé o da un figlio. */
     for (int o = 0; o < obligations->count && ck_status == CK_ACCEPTED; o++) {
         const CkHoSequent *s = &obligations->sequent[o];
         int done_here = ck_ho_trivial(s);
-        for (int i = 0; i < kids->count && !done_here; i++) done_here = ck_th_discharges(t, s, &bound, &theorem[i]);
-        if (done_here) continue;
         const CkHoVc *vc = &vcs->vc[s->vc];
+        for (int i = 0; i < kids->count && !done_here; i++)
+            done_here = ck_rs_usable(t, vc->routine, theorem[i].rules) && ck_th_discharges(t, s, &bound, &theorem[i]);
+        if (done_here) continue;
         char where[120] = "";
         if (vc->routine) snprintf(where, sizeof where, ", \\operatorname{%s}", t->routine[vc->routine - 1].name);
         if (vc->loop)
@@ -115124,7 +115859,7 @@ static void ck_ho_discharge(const CkHoTriple *t, const CkHoVcList *vcs, const Ck
         else ck_reject(reason);
     }
 done:
-    free(bound.sequent), free(theorem);
+    free(bound.sequent), free(rules.sequent), free(theorem);
 }
 
 /* Controlla ogni figlio di kids (ck_ho_check_region()): ognuno accettato,
@@ -115136,20 +115871,21 @@ static void ck_ho_check_children(const CkHoChildren *kids, long long steps, cons
 
 /* Legge il testo text[0..size) con il lettore di 206b nella tripla t (con
  * le lettere che t dichiara): una condizione, o un'espressione, e
- * nient'altro dopo. Ritornano l'albero, o NULL con ck_status. Li usano i
+ * nient'altro dopo. routine è la dichiarazione in cui il testo sta (da 1),
+ * 0 per la tripla. Ritornano l'albero, o NULL con ck_status. Li usano i
  * buchi (206i), il costo (220) e il miglioramento (221). */
 static int ck_ho_text_end(CkHoReader *r) {
     ck_ho_space(r);
     if (ck_status == CK_ACCEPTED && r->p != r->end) ck_unsupported("program certificate: text after a condition or an expression");
     return ck_status == CK_ACCEPTED;
 }
-static const CkHoCond *ck_ho_text_condition(CkHoTriple *t, const char *text, size_t size) {
-    CkHoReader r = {text, text + size, t, 0, 0, 0};
+static const CkHoCond *ck_ho_text_condition(CkHoTriple *t, const char *text, size_t size, int routine) {
+    CkHoReader r = {text, text + size, t, 0, routine, 0};
     const CkHoCond *c = ck_ho_read_condition(&r);
     return ck_ho_text_end(&r) ? c : NULL;
 }
-static const CkHoExpr *ck_ho_text_expression(CkHoTriple *t, const char *text, size_t size) {
-    CkHoReader r = {text, text + size, t, 0, 0, 0};
+static const CkHoExpr *ck_ho_text_expression(CkHoTriple *t, const char *text, size_t size, int routine) {
+    CkHoReader r = {text, text + size, t, 0, routine, 0};
     const CkHoExpr *e = ck_ho_read_expression(&r);
     return ck_ho_text_end(&r) ? e : NULL;
 }
@@ -115174,32 +115910,51 @@ static const CkHoExpr *ck_ho_text_expression(CkHoTriple *t, const char *text, si
  * riempimenti sono dati del certificato, come le lettere nuove, e il
  * capitolo 206 ne controlla l'invarianza e la discesa. Solo i buchi
  * interi: un invariante scritto in parte e in parte ? non si legge.
+ *
+ * Anche una dichiarazione può lasciare da trovare la misura,
+ * \mathbf{decreases}\ ?, e una funzione una parte della postcondizione,
+ * \mathbf{ensures}\ ? (740). Le righe sono
+ *
+ *     fill-decreases-bytes 2 1     la misura della dichiarazione 2, le
+ *     n                            componenti separate da virgole
+ *     fill-ensures-bytes 1 ...     ciò che si aggiunge alla postcondizione
+ *     ...                          della dichiarazione 1
+ *
+ * e il teorema è quello della voce con i buchi riempiti: una postcondizione
+ * trovata dal motore è parte del contratto che il certificato dimostra.
  */
 
-/* I riempimenti letti: invariant[k] e measure[k] i testi del ciclo k (da
- * 1; NULL se non scritti), sullo heap, con le loro lunghezze. */
+/* I generi di riempimento, nell'ordine di ck_ho_fill_words[]: due di un
+ * ciclo, due di una dichiarazione. */
+enum { CK_HO_FILL_INVARIANT, CK_HO_FILL_MEASURE, CK_HO_FILL_DECREASES, CK_HO_FILL_ENSURES, CK_HO_FILLS };
+static const char *const ck_ho_fill_words[CK_HO_FILLS] = {"fill-invariant-bytes", "fill-measure-bytes", "fill-decreases-bytes", "fill-ensures-bytes"};
+
+/* I riempimenti letti: text[g][k] è il testo di genere g del ciclo, o
+ * della dichiarazione, numero k (da 1; NULL se non scritto), sullo heap,
+ * lungo size[g][k]. */
 typedef struct {
-    char *invariant[CK_HO_COUNTED + 1], *measure[CK_HO_COUNTED + 1];
-    size_t invariant_size[CK_HO_COUNTED + 1], measure_size[CK_HO_COUNTED + 1];
+    char *text[CK_HO_FILLS][CK_HO_COUNTED + 1];
+    size_t size[CK_HO_FILLS][CK_HO_COUNTED + 1];
 } CkHoFills;
 
 /* Libera i testi di f. */
 static void ck_ho_fills_free(CkHoFills *f) {
-    for (int k = 0; k <= CK_HO_COUNTED; k++) free(f->invariant[k]), free(f->measure[k]);
+    for (int g = 0; g < CK_HO_FILLS; g++)
+        for (int k = 0; k <= CK_HO_COUNTED; k++) free(f->text[g][k]);
 }
 
-/* Se il cursore sta su una riga fill-invariant-bytes k n o
- * fill-measure-bytes k n la legge in f, con il testo che segue, e ritorna
- * 1; 0 se la riga è un'altra (il cursore non si muove) o dopo un problema,
- * annotato. */
+/* Se il cursore sta su una riga fill-...-bytes k n (vedi in testa) la legge
+ * in f, con il testo che segue, e ritorna 1; 0 se la riga è un'altra (il
+ * cursore non si muove) o dopo un problema, annotato. */
 static int ck_ho_fill(CkHoFills *f) {
-    int invariant = ck_word("fill-invariant-bytes");
-    if (!invariant && !ck_word("fill-measure-bytes")) return 0;
+    int g = 0;
+    while (g < CK_HO_FILLS && !ck_word(ck_ho_fill_words[g])) g++;
+    if (g == CK_HO_FILLS) return 0;
     long long k = 0, bytes = 0;
     ck_skip();
-    if (!ck_read_integer(&k) || k < 1 || k > CK_HO_COUNTED) { ck_reject("program certificate: a fill names a loop from 1"); return 0; }
-    char **slot = invariant ? &f->invariant[k] : &f->measure[k];
-    size_t *size = invariant ? &f->invariant_size[k] : &f->measure_size[k];
+    if (!ck_read_integer(&k) || k < 1 || k > CK_HO_COUNTED) { ck_reject("program certificate: a fill names a loop, or a declaration, from 1"); return 0; }
+    char **slot = &f->text[g][k];
+    size_t *size = &f->size[g][k];
     ck_skip();
     if (*slot || !ck_read_integer(&bytes) || bytes < 1 || (size_t)bytes > CK_HO_BYTES || *ck_cursor != '\n') { ck_reject("program certificate: a fill is given once, by its number of bytes"); return 0; }
     ck_cursor++;
@@ -115213,22 +115968,75 @@ static int ck_ho_fill(CkHoFills *f) {
  * Ritorna 1, o 0 con ck_status. */
 static int ck_ho_fill_holes(CkHoTriple *t, const CkHoFills *f) {
     for (int k = 1; k <= CK_HO_COUNTED; k++) {
-        if (!!f->invariant[k] != !!(t->hole[k] & 1) || !!f->measure[k] != !!(t->hole[k] & 2)) {
-            ck_reject("program certificate: the fills are not one for each hole of an invariant or of a measure");
-            return 0;
+        CkHoRoutine *d = k <= t->routines ? &t->routine[k - 1] : NULL;
+        int hole = t->hole[k] | (d ? d->hole << 2 : 0);
+        for (int g = 0; g < CK_HO_FILLS; g++)
+            if (!!f->text[g][k] != (hole >> g & 1)) {
+                ck_reject("program certificate: the fills are not one for each hole of an annotation");
+                return 0;
+            }
+        char *const text[] = {f->text[0][k], f->text[1][k], f->text[2][k], f->text[3][k]};
+        const size_t size[] = {f->size[0][k], f->size[1][k], f->size[2][k], f->size[3][k]};
+        int routine = t->hole_routine[k];
+        if (text[CK_HO_FILL_INVARIANT] && !(t->hole_loop[k]->invariant = ck_ho_text_condition(t, text[0], size[0], routine))) return 0;
+        if (text[CK_HO_FILL_MEASURE] && !(t->hole_loop[k]->measure = ck_ho_text_expression(t, text[1], size[1], routine))) return 0;
+        if (text[CK_HO_FILL_DECREASES]) {
+            CkHoReader r = {text[2], text[2] + size[2], t, 0, k, 0};
+            ck_rs_read_measure(&r, d);
+            if (!ck_ho_text_end(&r)) return 0;
         }
-        if (f->invariant[k] && !(t->hole_loop[k]->invariant = ck_ho_text_condition(t, f->invariant[k], f->invariant_size[k]))) return 0;
-        if (f->measure[k] && !(t->hole_loop[k]->measure = ck_ho_text_expression(t, f->measure[k], f->measure_size[k]))) return 0;
+        if (text[CK_HO_FILL_ENSURES]) {
+            const CkHoEdge *known = t->calls;
+            const CkHoCond *found = ck_ho_text_condition(t, text[3], size[3], k);
+            if (!found) return 0;
+            d->ensures = ck_rs_both(d->ensures, found);
+            ck_rs_own_value(t, k - 1, known);
+        }
+        if (d && d->hole) ck_rs_letters(d);
+        if (ck_status != CK_ACCEPTED) return 0;
     }
     return 1;
 }
 
 /* Ritorna 1 se la tripla t ha un buco (206i): i certificati di 220 e 221
- * non hanno riempimenti, e non li leggono. */
+ * non hanno riempimenti, e non li leggono. Le loro voci non hanno buchi
+ * nelle dichiarazioni (740). */
 static int ck_ho_has_holes(const CkHoTriple *t) {
     for (int k = 1; k <= CK_HO_COUNTED; k++)
         if (t->hole[k]) return 1;
     return 0;
+}
+
+/* Se il cursore sta su una riga map k N la legge in map[k] (740e) e ritorna
+ * 1; 0 se la riga è un'altra (il cursore non si muove) o dopo un problema,
+ * annotato. */
+static int ck_rs_map_line(long long *map) {
+    if (!ck_word("map")) return 0;
+    long long k = 0, name = 0;
+    ck_skip();
+    if (!ck_read_integer(&k) || k < 1 || k > CK_HO_ROUTINES || map[k]) { ck_reject("program certificate: a map line names a declaration from 1, once"); return 0; }
+    ck_skip();
+    if (!ck_read_integer(&name) || name < 1) { ck_reject("program certificate: a map line gives the name of a map"); return 0; }
+    map[k] = name;
+    ck_ho_end_line();
+    return ck_status == CK_ACCEPTED;
+}
+
+/* Dà alle funzioni della voce t le mappe map[] (740e): solo a una funzione,
+ * di uno o di due parametri (le mappe del capitolo 23), e ognuna la sua.
+ * Ritorna 1, o 0 dopo aver respinto. */
+static int ck_rs_maps(CkHoTriple *t, const long long *map) {
+    for (int k = 1; k <= CK_HO_ROUTINES; k++) {
+        if (!map[k]) continue;
+        int alone = 1;
+        for (int j = 1; j < k; j++) alone &= map[j] != map[k];
+        if (k > t->routines || !t->routine[k - 1].function || t->routine[k - 1].params < 1 || t->routine[k - 1].params > 2 || !alone) {
+            ck_reject("program certificate: a map line is for a function of one or two parameters, and each has its own map");
+            return 0;
+        }
+        t->routine[k - 1].map = map[k];
+    }
+    return 1;
 }
 
 /* Il controllo di un certificato program (vedi in testa al capitolo). */
@@ -115242,6 +116050,7 @@ static CkAnswer ck_program(const char **text, const char **why, long long steps,
     size_t source_size = 0;
     const char *after = NULL;
     CkHoNewLetters letters = {{0}, {0}, {0}};
+    long long map[CK_HO_ROUTINES + 1] = {0};
     CkHoChildren kids = {0};
     CkHoFills *fills = calloc(1, sizeof *fills);
     CkHoTriple *t = malloc(sizeof *t);
@@ -115262,8 +116071,10 @@ static CkAnswer ck_program(const char **text, const char **why, long long steps,
     ck_expect_theorem(expected, source, "true");
     if (ck_status != CK_ACCEPTED) goto done;
 
-    /* Le lettere nuove e i riempimenti dei buchi (206i), poi i figli. */
-    while (ck_status == CK_ACCEPTED && (ck_ho_new_letter(&letters) || (ck_status == CK_ACCEPTED && ck_ho_fill(fills)))) continue;
+    /* Le lettere nuove, i riempimenti dei buchi (206i) e le mappe delle
+     * funzioni (740e), poi i figli. */
+    while (ck_status == CK_ACCEPTED && (ck_ho_new_letter(&letters) || (ck_status == CK_ACCEPTED && ck_ho_fill(fills)) ||
+                                        (ck_status == CK_ACCEPTED && ck_rs_map_line(map)))) continue;
     while (ck_status == CK_ACCEPTED && ck_ho_child(&kids, "program certificate")) continue;
     if (ck_status != CK_ACCEPTED) goto done;
     if (!ck_word("end")) { ck_reject("program certificate: child-bytes or end expected"); goto done; }
@@ -115272,10 +116083,13 @@ static CkAnswer ck_program(const char **text, const char **why, long long steps,
     else if (*ck_cursor) { ck_reject("program certificate: text after end"); goto done; }
     after = ck_cursor;
 
-    /* La voce, riletta da capo (206b), le lettere nuove, le condizioni, lo
-     * scarico (206c-206e); poi i figli, e da lì l'arena non serve più. */
+    /* La voce, riletta da capo (206b), i riempimenti, il grafo delle
+     * chiamate (740b, dopo i riempimenti, che possono averne), le lettere
+     * nuove, le condizioni, lo scarico (206c-206e, 740e); poi i figli, e da
+     * lì l'arena non serve più. */
     char taken[128] = {0};
-    if (!ck_ho_read_item(source, source_size, t) || !ck_ho_fill_holes(t, fills) || !ck_ho_fresh_letters(t, &letters, taken)) goto done;
+    if (!ck_ho_read_item(source, source_size, t) || !ck_ho_fill_holes(t, fills) || !ck_ho_link_methods(t) || !ck_rs_maps(t, map) ||
+        !ck_ho_fresh_letters(t, &letters, taken)) goto done;
     ck_ho_obligations(t, vcs, &obligations);
     if (ck_status == CK_ACCEPTED) ck_ho_discharge(t, vcs, &obligations, &kids, "program certificate", reason, sizeof reason);
     if (ck_status == CK_ACCEPTED) ck_ho_check_children(&kids, steps, "program certificate", reason, sizeof reason);
@@ -116153,8 +116967,8 @@ static int ck_cost_triple(const CkHoTriple *t, const CkCostModel *m, CkCostPart 
 
     /* R e N, nelle sole lettere del prefisso; ogni lettera di N copiata o
      * non assegnata da C. */
-    const CkHoCond *region = p->region ? ck_ho_text_condition(out, p->region, p->region_size) : &ck_ho_true;
-    const CkHoExpr *formula = p->formula ? ck_ho_text_expression(out, p->formula, p->formula_size) : NULL;
+    const CkHoCond *region = p->region ? ck_ho_text_condition(out, p->region, p->region_size, 0) : &ck_ho_true;
+    const CkHoExpr *formula = p->formula ? ck_ho_text_expression(out, p->formula, p->formula_size, 0) : NULL;
     if (ck_status != CK_ACCEPTED) return 0;
     if (!formula) { ck_reject("cost certificate: the formula is missing"); return 0; }
     char named[128] = {0}, assigned[128] = {0};
@@ -116180,7 +116994,7 @@ static int ck_cost_triple(const CkHoTriple *t, const CkCostModel *m, CkCostPart 
         extra[j] = NULL;
         if (!p->invariant[j]) continue;
         if (j > t->loops) { ck_reject("cost certificate: an invariant for a loop that the program does not have"); return 0; }
-        extra[j] = ck_ho_text_condition(out, p->invariant[j], p->invariant_size[j]);
+        extra[j] = ck_ho_text_condition(out, p->invariant[j], p->invariant_size[j], 0);
         if (ck_status != CK_ACCEPTED) return 0;
     }
 
@@ -116473,7 +117287,7 @@ static int ck_gain_product(const CkHoTriple *t, const CkHoTriple *tc, const CkCo
         extra[j] = NULL;
         if (!p->invariant[j]) continue;
         if (j > out->loops) { ck_reject("improve certificate: an invariant for a loop that the product does not have"); return 0; }
-        if (!(extra[j] = ck_ho_text_condition(out, p->invariant[j], p->invariant_size[j]))) return 0;
+        if (!(extra[j] = ck_ho_text_condition(out, p->invariant[j], p->invariant_size[j], 0))) return 0;
     }
     out->body = ck_cost_instrument(m, 0, body, extra);
 
@@ -116643,7 +117457,7 @@ static CkAnswer ck_improve(const char **text, const char **why, long long steps)
                     if (part[j].kind == CK_GAIN_CANDIDATE && ++seen == p->against) against = &part[j].lines;
                 if (!against) { ck_reject("improve certificate: a comparison with a candidate cost part that is not there"); break; }
                 if (!ck_gain_bare(&p->lines, 0, 1)) { ck_reject("improve certificate: a comparison has a relation, a region and children"); break; }
-                const CkHoCond *region = p->lines.region ? ck_ho_text_condition(t, p->lines.region, p->lines.region_size) : NULL;
+                const CkHoCond *region = p->lines.region ? ck_ho_text_condition(t, p->lines.region, p->lines.region_size, 0) : NULL;
                 if (ck_status != CK_ACCEPTED) break;
                 *triple = *t;
                 vcs->count = 0;

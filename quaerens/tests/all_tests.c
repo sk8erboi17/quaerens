@@ -736,6 +736,8 @@
  *       24a.140 test_cost_whole_certificates
  *       24a.141 test_program_whole_extensions
  *       24a.141a test_program_method_graphs
+ *       24a.141b test_recursive_programs_pg
+ *       24a.141c test_closed_form_lemmas_pg
  *       24a.141d test_entry_measures_pg
  *       24a.141e test_natural_array_functions_pg
  *   24b. I tipi induttivi
@@ -1223,6 +1225,7 @@
  *       25.251 test_improve_certificates
  *       25.252 test_program_method_certificates
  *       25.252a test_program_method_graph_certificates
+ *       25.1030 test_recursion_program_certificates_pg
  *       25.253 test_statement_quantifier_certificates
  *       25.254 test_dag_certificates
  *       25.255 test_hole_certificates
@@ -58010,15 +58013,15 @@ static int test_cost_whole_certificates(void) {
  * loro contratto e i buchi riempiti dalla sintesi. Per ogni voce di tre
  * blocchi lo stato atteso del certificato (cs_whole_checked()): 1 per le
  * voci che il verificatore ora rilegge (accettato, e il certificato del
- * verdetto è un program accettato), -1 per quelle ancora fuori (funzioni,
- * dichiarazioni ricorsive, buchi nei comandi); mai respinto, e ogni voce
- * resta DIMOSTRATA.
+ * verdetto è un program accettato), -1 per quelle ancora fuori (gli array,
+ * i buchi nei comandi o dentro una congiunzione); mai respinto, e ogni voce resta
+ * DIMOSTRATA. Le funzioni e le dichiarazioni ricorsive (740) sono 1.
  */
 static int test_program_whole_extensions(void) {
     static const struct { const char *block; int count, expected[20]; } cases[] = {
-        {"tests/programs/routine_triples.tex", 17, {1, 1, -1, -1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, 1, -1, -1}},
-        {"tests/programs/defined_operand_triples.tex", 16, {1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1, -1, 1}},
-        {"tests/programs/synthesis_triples.tex", 13, {1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1, -1, -1}},
+        {"tests/programs/routine_triples.tex", 17, {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}},
+        {"tests/programs/defined_operand_triples.tex", 16, {1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, 1, 1, 1, 1}},
+        {"tests/programs/synthesis_triples.tex", 13, {1, 1, 1, 1, 1, 1, 1, -1, -1, -1, 1, -1, 1}},
     };
     engine_init();
     int passed = 1, before = unjustified_steps;
@@ -58113,6 +58116,148 @@ static int test_program_method_graphs(void) {
             }
     passed = check_result(generated == 32, "16 generated compositions certified and 16 changed conclusions refuted") && passed;
     return !(check_result(!unjustified_steps, "method dependencies pass independent replay") && passed);
+}
+
+/* -----------------------------------------------------------------------------
+ * 24a.141b test_recursive_programs_pg
+ * -----------------------------------------------------------------------------
+ *
+ * Le dichiarazioni che si richiamano, rilette tutte dal verificatore
+ * (capitolo 740 di checker.c): il certificato del programma intero contiene
+ * la discesa delle misure e le regole delle funzioni. Il primo blocco è
+ * dimostrato, con un solo certificato program accettato per voce; il
+ * secondo è smentito da un'esecuzione; il terzo, con annotazioni sbagliate,
+ * resta NOT PROVED.
+ *
+ * La famiglia generata non viene da un libro:
+ *
+ *     F(n) = if n <= 0 then c else F(n - s) + d,   F(n) >= c,   misura n
+ *
+ * per s da 1 a 3, d da 0 a 2 e c in {-2, 5}. La postcondizione e la
+ * terminazione valgono per ogni s > 0 e d >= 0. Con F(n) > c cade già a
+ * n = 0, e un'esecuzione lo mostra; con F(n + s) la misura sale, e la
+ * voce non si dimostra.
+ */
+static int test_recursive_programs_pg(void) {
+    engine_init();
+    int total = 0, right = 0, before = unjustified_steps;
+    char *text = read_domain_file("tests/programs/recursion_certificates_pg.tex");
+    const char *position = text ? text : "", *item, *end;
+    while (text && next_item(&position, &item, &end)) {
+        CsVerdict v = cs_decide_item(item, end);
+        const char *at = v.certificates, *why = "";
+        int good = v.outcome == PROVED && v.certified == v.conditions && cs_whole_checked() == 1 && at &&
+                   !strncmp(at, "certificate program\n", 20) && ck_check(&at, &why, 1000000) == CK_ACCEPTED && !*at;
+        total++;
+        right += good;
+        if (!good) {
+            printf("  recursive item %d (state %d): ", total, cs_whole_checked());
+            cs_verdict_print(stdout, &v);
+            printf(" (%s)\n", why);
+        }
+    }
+    free(text);
+    int passed = check_result(total == 13 && right == total, "13 items with recursive declarations or calls checked end to end");
+    passed = program_check_block("tests/programs/false_recursion_pg.tex", REFUTED, NULL, 0, "%d of %d recursive items refuted by reproducible runs") &&
+             passed;
+    passed = program_check_block("tests/programs/wrong_recursion_pg.tex", NOT_PROVED, NULL, 0, "%d of %d wrong recursive annotations left unproved") &&
+             passed;
+
+    int generated = 0;
+    static const int bases[] = {-2, 5};
+    for (int s = 1; s <= 3; s++)
+        for (int d = 0; d <= 2; d++)
+            for (int c = 0; c < 2; c++)
+                for (int variant = 0; variant < 3; variant++) {
+                    char formula[1024];
+                    int n = snprintf(formula, sizeof formula,
+                                     "\\forall n, x, y \\in \\mathbb{Z}\\ \\mathbf{function}\\ \\operatorname{F}(n) = \\mathbf{if}\\ n \\le 0\\ "
+                                     "\\mathbf{then}\\ %d\\ \\mathbf{else}\\ \\operatorname{F}(n %c %d) + %d\\ \\mathbf{fi}\\ \\mathbf{ensures}\\ "
+                                     "\\operatorname{F}(n) %s %d\\ \\mathbf{decreases}\\ n;\\ [\\mathbf{true}]\\ y := \\operatorname{F}(x)\\ [y \\ge %d]",
+                                     bases[c], variant == 2 ? '+' : '-', s, d, variant == 1 ? ">" : "\\ge", bases[c], bases[c]);
+                    if (n < 0 || (size_t)n >= sizeof formula) continue;
+                    CsVerdict v = cs_decide(formula);
+                    int good = variant == 0   ? v.outcome == PROVED && cs_whole_checked() == 1 && analysis_certificates_accepted(v.certificates)
+                               : variant == 1 ? v.outcome == REFUTED && v.input && cs_replay(formula, v.input) == 1
+                                              : v.outcome == NOT_PROVED;
+                    generated += good;
+                    if (!good) {
+                        printf("  generated step %d, increment %d, base %d, variant %d: ", s, d, bases[c], variant);
+                        cs_verdict_print(stdout, &v);
+                        putchar('\n');
+                    }
+                }
+    passed = check_result(generated == 54, "18 generated recursions certified, 18 refuted and 18 left without a proof") && passed;
+    passed = check_result(unjustified_steps == before, "every step passed its independent check") && passed;
+    return !passed;
+}
+
+/* -----------------------------------------------------------------------------
+ * 24a.141c test_closed_form_lemmas_pg
+ * -----------------------------------------------------------------------------
+ *
+ * Le somme in forma chiusa, dimostrate per induzione da un lemma che chiama
+ * sé stesso (18p-21 di main.c, la forma triangolare). Il passo confronta
+ * polinomi dopo aver messo l'ipotesi induttiva dentro i monomi, e il caso
+ * base chiede n^2 = 0 da n = 0: usando ogni uguaglianza in ogni direzione le
+ * righe erano troppe, e la somma dei primi n dispari restava senza prova. Il
+ * secondo blocco ha forme chiuse sbagliate, smentite da un'esecuzione; il
+ * terzo forme giuste con una dimostrazione che manca di un pezzo, che non
+ * si devono dimostrare.
+ *
+ * La famiglia generata non viene da un libro: F(0) = 0 e
+ * F(n) = F(n - 1) + a (2n - 1) + b, con a da 1 a 3 e b da -1 a 1, vale
+ * a n^2 + b n; con a n^2 + b n + n la voce è falsa a n = 1.
+ */
+static int test_closed_form_lemmas_pg(void) {
+    engine_init();
+    int total = 0, right = 0, before = unjustified_steps;
+    char *text = read_domain_file("tests/programs/closed_form_lemmas_pg.tex");
+    const char *position = text ? text : "", *item, *end;
+    while (text && next_item(&position, &item, &end)) {
+        CsVerdict v = cs_decide_item(item, end);
+        int good = v.outcome == PROVED && v.certified == v.conditions && cs_whole_checked() == 1;
+        total++;
+        right += good;
+        if (!good) {
+            printf("  closed form %d (state %d): ", total, cs_whole_checked());
+            cs_verdict_print(stdout, &v);
+            putchar('\n');
+        }
+    }
+    free(text);
+    int passed = check_result(total == 8 && right == total, "8 closed forms proved by induction and checked end to end");
+    passed = program_check_block("tests/programs/false_closed_forms_pg.tex", REFUTED, NULL, 0, "%d of %d wrong closed forms refuted by reproducible runs") &&
+             passed;
+    passed = program_check_block("tests/programs/unproved_closed_forms_pg.tex", NOT_PROVED, NULL, 0, "%d of %d incomplete inductions left unproved") &&
+             passed;
+
+    int generated = 0;
+    for (int a = 1; a <= 3; a++)
+        for (int b = -1; b <= 1; b++)
+            for (int wrong = 0; wrong <= 1; wrong++) {
+                char formula[1024];
+                int n = snprintf(formula, sizeof formula,
+                                 "\\forall n \\in \\mathbb{Z}\\ \\mathbf{function}\\ \\operatorname{F}(n) = \\mathbf{if}\\ n = 0\\ \\mathbf{then}\\ 0\\ "
+                                 "\\mathbf{else}\\ \\operatorname{F}(n - 1) + %d(2n - 1) %+d\\ \\mathbf{fi}\\ \\mathbf{requires}\\ n \\ge 0\\ "
+                                 "\\mathbf{decreases}\\ n;\\ \\mathbf{lemma}\\ \\operatorname{Closed}(n)\\ \\mathbf{requires}\\ n \\ge 0\\ "
+                                 "\\mathbf{ensures}\\ \\operatorname{F}(n) = %d n^{2} %+d n\\ \\mathbf{decreases}\\ n\\ \\mathbf{do}\\ \\mathbf{if}\\ n > 0\\ "
+                                 "\\mathbf{then}\\ \\operatorname{Closed}(n - 1)\\ \\mathbf{fi}\\ \\mathbf{od}",
+                                 a, b, a, b + wrong);
+                if (n < 0 || (size_t)n >= sizeof formula) continue;
+                CsVerdict v = cs_decide(formula);
+                int good = wrong ? v.outcome == REFUTED && v.input && cs_replay(formula, v.input) == 1
+                                 : v.outcome == PROVED && cs_whole_checked() == 1 && analysis_certificates_accepted(v.certificates);
+                generated += good;
+                if (!good) {
+                    printf("  generated closed form %d n^2 %+d n: ", a, b + wrong);
+                    cs_verdict_print(stdout, &v);
+                    putchar('\n');
+                }
+            }
+    passed = check_result(generated == 18, "9 generated closed forms certified and 9 changed ones refuted") && passed;
+    passed = check_result(unjustified_steps == before, "every step passed its independent check") && passed;
+    return !passed;
 }
 
 /* -----------------------------------------------------------------------------
@@ -152143,15 +152288,17 @@ static int test_improve_certificates(void) {
  * postcondizione del metodo cambiata, il corpo cambiato, la precondizione
  * del metodo indebolita, la riga result tolta o uguale a una lettera del
  * prefisso, i risultati della chiamata scambiati, la postcondizione della
- * tripla più forte di quanto il contratto di Max dà. Non controllabili:
- * una funzione, un metodo con una misura (ricorsivo), una postcondizione
- * che nomina una lettera che non è un parametro né un risultato.
+ * tripla più forte di quanto il contratto di Max dà. Dal capitolo 740 una
+ * funzione e una misura si leggono: aggiunte senza che nessuno le usi, la
+ * tripla resta vera e il certificato accettato; se la funzione promette il
+ * falso, no. Non controllabile: una postcondizione che nomina una lettera
+ * che non è un parametro né un risultato.
  */
 
-/* Il certificato program numero number (da 1) del blocco
- * kernel_method_certificates, malloc'ato; NULL se manca. */
-static char *kernel_method_certificate(int number) {
-    char *block = read_domain_file("tests/checker/kernel_method_certificates.cert"), *found = NULL;
+/* Il certificato program numero number (da 1) del blocco file, malloc'ato;
+ * NULL se manca. */
+static char *program_certificate(const char *file, int number) {
+    char *block = read_domain_file(file), *found = NULL;
     const char *at = block ? strstr(block, "certificate program\n") : NULL;
     for (int k = 1; at && !found; k++) {
         const char *next = strstr(at + 1, "\nend\ncertificate program\n");
@@ -152165,6 +152312,11 @@ static char *kernel_method_certificate(int number) {
     }
     free(block);
     return found;
+}
+
+/* Il certificato numero number del blocco kernel_method_certificates. */
+static char *kernel_method_certificate(int number) {
+    return program_certificate("tests/checker/kernel_method_certificates.cert", number);
 }
 
 static int test_program_method_certificates(void) {
@@ -152190,9 +152342,13 @@ static int test_program_method_certificates(void) {
     METHOD_CASE(kernel_replaced(max, "[y \\ge 3]", "[y \\ge 4]"), CK_REJECTED, "more than the contract of a method without a body gives");
     METHOD_CASE(kernel_source_replaced(half, "\\mathbf{method}\\ \\operatorname{Half}(n)\\ \\mathbf{returns}\\ (r)",
                                        "\\mathbf{function}\\ \\operatorname{G}(n) = n;\\ \\mathbf{method}\\ \\operatorname{Half}(n)\\ \\mathbf{returns}\\ (r)"),
-                CK_UNSUPPORTED, "a function");
-    METHOD_CASE(kernel_source_replaced(half, "\\mathbf{ensures}\\ 2r = n", "\\mathbf{ensures}\\ 2r = n\\ \\mathbf{decreases}\\ n"), CK_UNSUPPORTED,
-                "a method with a measure");
+                CK_ACCEPTED, "a function that nothing uses");
+    METHOD_CASE(kernel_source_replaced(half, "\\mathbf{method}\\ \\operatorname{Half}(n)\\ \\mathbf{returns}\\ (r)",
+                                       "\\mathbf{function}\\ \\operatorname{G}(n) = n\\ \\mathbf{ensures}\\ \\operatorname{G}(n) = n + 1;\\ "
+                                       "\\mathbf{method}\\ \\operatorname{Half}(n)\\ \\mathbf{returns}\\ (r)"),
+                CK_REJECTED, "a function that breaks its postcondition");
+    METHOD_CASE(kernel_source_replaced(half, "\\mathbf{ensures}\\ 2r = n", "\\mathbf{ensures}\\ 2r = n\\ \\mathbf{decreases}\\ n"), CK_ACCEPTED,
+                "a method that is not recursive, with a measure");
     METHOD_CASE(kernel_source_replaced(half, "\\mathbf{ensures}\\ 2r = n", "\\mathbf{ensures}\\ 2r = n + x - x"), CK_UNSUPPORTED,
                 "a postcondition that names another letter");
 #undef METHOD_CASE
@@ -152240,6 +152396,159 @@ static int test_program_method_graph_certificates(void) {
     }
     free(text);
     printf("%s: acyclic method calls, dependency budget and 11 altered certificates\n", passed ? "PASS" : "FAIL");
+    return !passed;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.1030 test_recursion_program_certificates_pg
+ * -----------------------------------------------------------------------------
+ *
+ * Le funzioni e la ricorsione nel certificato program (740 di checker.c). I
+ * dati sono dodici certificati del blocco recursion_program_certificates_pg.
+ * I primi sette li scrive il motore per voci di recursion_certificates_pg, e
+ * si accettano: un metodo che chiama sé stesso, due lemmi che si chiamano a
+ * vicenda con misure di lunghezza diversa, una funzione di due parametri con
+ * un'abbreviazione, una funzione su un'altra senza corpo, una misura e una
+ * postcondizione trovate dal motore (le voci fill), l'algoritmo di Euclide,
+ * un metodo senza corpo e senza postcondizione il cui risultato è un
+ * naturale: chi chiama sa che è almeno 0 (206h).
+ *
+ * Gli ultimi cinque sono scritti a mano per triple false, e ognuno viola
+ * una regola sola: ogni figlio è una prova giusta, e senza quella regola il
+ * certificato si accetterebbe (provato togliendola).
+ *   8. Il contratto di F, "F(n) \ge n" per la funzione nulla, dimostrato con
+ *      la regola di F stessa: un circolo.
+ *   9. H promette il falso con le regole di G, e G con quelle di H, che
+ *      chiama: un circolo tra due componenti.
+ *  10. La mappa di una funzione qualsiasi Q porta il nome della mappa del
+ *      quoziente: la prova vale solo se Q divide.
+ *  11. Un'ipotesi più forte della postcondizione.
+ *  12. La regola di F dove la precondizione non vale: lì il valore di F non
+ *      è specificato.
+ *
+ * Gli altri certificati alterati sono i primi sette con un pezzo cambiato: la
+ * misura, l'argomento di una chiamata, un contratto, una voce map, fill o
+ * hypothesis, un figlio tolto. Dove un figlio non si lega più (parla di un
+ * altro enunciato) la risposta è "non controllabile": non è un sì.
+ */
+
+/* text senza il primo figlio che contiene fragment (malloc'ato), o NULL se
+ * nessuno lo contiene. */
+static char *program_without_child(const char *text, const char *fragment) {
+    const char *at = text ? strstr(text, fragment) : NULL, *child = NULL;
+    for (const char *next = at ? strstr(text, "\nchild-bytes ") : NULL; next && next < at; next = strstr(next + 1, "\nchild-bytes ")) child = next + 1;
+    if (!child) return NULL;
+    char *after;
+    size_t bytes = (size_t)strtoul(child + strlen("child-bytes "), &after, 10), size = strlen(text) + 1;
+    char *out = malloc(size);
+    if (out) snprintf(out, size, "%.*s%s", (int)(child - text), text, after + 1 + bytes);
+    return out;
+}
+
+/* Un certificato program falso ma intero, con ogni figlio vero: la risposta
+ * che deve avere, e che cosa ha di falso. */
+typedef struct { CkAnswer wanted; const char *what; } ProgramForgery;
+
+/* Una modifica di un certificato program: text il suo posto nel blocco, how
+ * se from diventa to nella voce (PROGRAM_SOURCE) o nel resto
+ * (PROGRAM_TEXT), o se si toglie il primo figlio che contiene from
+ * (PROGRAM_CHILD); poi la risposta, e che cosa cambia. */
+enum { PROGRAM_SOURCE, PROGRAM_TEXT, PROGRAM_CHILD };
+typedef struct { int text, how; const char *from, *to; CkAnswer wanted; const char *what; } ProgramEdit;
+
+/* Controlla i certificati program del blocco block: i primi genuines, che
+ * genuine[] descrive, si accettano; i forgeries dopo, e le count modifiche
+ * di edits, hanno la risposta scritta. Aggiunge a *accepted e *refused
+ * quanti sono; ritorna 1 se ogni risposta è quella attesa. */
+static int program_certificate_block(const char *block, const char *const *genuine, int genuines, const ProgramForgery *forged, int forgeries,
+                                     const ProgramEdit *edits, size_t count, int *accepted, int *refused) {
+    int all = genuines + forgeries, passed = 1;
+    char **text = calloc((size_t)all, sizeof *text);
+    if (!text) return 0;
+    for (int k = 0; k < all; k++) {
+        text[k] = program_certificate(block, k + 1);
+        CkAnswer wanted = k < genuines ? CK_ACCEPTED : forged[k - genuines].wanted;
+        passed = kernel_case(kernel_replaced(text[k], "", ""), wanted, k < genuines ? genuine[k] : forged[k - genuines].what) && passed;
+        ++*(wanted == CK_ACCEPTED ? accepted : refused);
+    }
+    for (size_t i = 0; i < count; i++) {
+        const char *whole = text[edits[i].text];
+        char *changed = edits[i].how == PROGRAM_SOURCE ? kernel_source_replaced(whole, edits[i].from, edits[i].to)
+                        : edits[i].how == PROGRAM_TEXT ? kernel_replaced(whole, edits[i].from, edits[i].to)
+                                                       : program_without_child(whole, edits[i].from);
+        passed = kernel_case(changed, edits[i].wanted, edits[i].what) && passed;
+        ++*refused;
+    }
+    for (int k = 0; k < all; k++) free(text[k]);
+    free(text);
+    return passed;
+}
+
+static int test_recursion_program_certificates_pg(void) {
+    enum { HALVE, LEXICOGRAPHIC, UP, SUM, FILLED, EUCLID, SIZE, GENUINE, ALL = 12 };
+    static const char *const genuine[GENUINE] = {
+        "a method that calls itself", "two mutual lemmas with measures of different lengths", "a function of two parameters and an abbreviation",
+        "a function over one without a body", "a measure and a postcondition written in the holes", "Euclid's algorithm", "a result in the natural numbers"};
+    static const ProgramForgery forged[ALL - GENUINE] = {
+        {CK_REJECTED, "a contract proved from its own rule"},
+        {CK_REJECTED, "two contracts proved from each other"},
+        {CK_UNSUPPORTED, "the map of a function that is also the map of the quotient"},
+        {CK_UNSUPPORTED, "a hypothesis stronger than the postcondition"},
+        {CK_UNSUPPORTED, "a rule used where the precondition fails"}};
+
+    static const ProgramEdit edits[] = {
+        {HALVE, PROGRAM_SOURCE, "\\operatorname{Halve}(n - 2)", "\\operatorname{Halve}(n)", CK_REJECTED, "a recursive call at the same argument"},
+        {HALVE, PROGRAM_SOURCE, "\\ \\mathbf{decreases}\\ n", "\\ \\mathbf{decreases}\\ 0 - n", CK_REJECTED, "a measure that grows"},
+        {HALVE, PROGRAM_SOURCE, "\\ \\mathbf{decreases}\\ n", "", CK_UNSUPPORTED, "the measure dropped"},
+        {HALVE, PROGRAM_SOURCE, "\\mathbf{requires}\\ n \\ge 0", "\\mathbf{requires}\\ n \\ge 1",
+         CK_REJECTED, "a precondition that the recursive call breaks"},
+        {HALVE, PROGRAM_SOURCE, "r := r + 1", "r := r + 2", CK_REJECTED, "another body"},
+        {HALVE, PROGRAM_SOURCE, "[x \\ge 4]", "[x \\ge 3]", CK_REJECTED, "a weaker precondition of the triple"},
+        {EUCLID, PROGRAM_CHILD, "(less (mod (var 97) (var 98)) (var 98))", NULL, CK_REJECTED, "the descent of the measure not proved"},
+        {EUCLID, PROGRAM_CHILD, "(lesseq 0 (mod (var 97) (var 98)))", NULL, CK_REJECTED, "the precondition of the recursive call not proved"},
+        {HALVE, PROGRAM_CHILD, "(lesseq 2 (var 98))", NULL, CK_REJECTED, "the condition of the triple not proved"},
+        {LEXICOGRAPHIC, PROGRAM_SOURCE, "\\ \\mathbf{decreases}\\ m, 0, n", "\\ \\mathbf{decreases}\\ m, 2, n",
+         CK_REJECTED, "a second component that grows"},
+        {LEXICOGRAPHIC, PROGRAM_SOURCE, "\\operatorname{Inner}(m, n - 1)", "\\operatorname{Inner}(m, n)", CK_REJECTED, "an equal tuple"},
+        {LEXICOGRAPHIC, PROGRAM_SOURCE, "\\operatorname{Outer}(m - 1)", "\\operatorname{Outer}(m)", CK_REJECTED, "a mutual call that does not descend"},
+        {LEXICOGRAPHIC, PROGRAM_SOURCE, "\\ \\mathbf{decreases}\\ m, 1", "", CK_UNSUPPORTED, "one measure of a cycle dropped"},
+        {LEXICOGRAPHIC, PROGRAM_SOURCE, "\\ \\mathbf{decreases}\\ m, 0, n", "\\ \\mathbf{decreases}\\ n",
+         CK_REJECTED, "measures compared at different places"},
+        {UP, PROGRAM_TEXT, "map 1 2000\n", "map 1 2001\n", CK_UNSUPPORTED, "another name for the map"},
+        {UP, PROGRAM_TEXT, "map 1 2000\n", "", CK_UNSUPPORTED, "the map line dropped"},
+        {UP, PROGRAM_TEXT, "map 1 2000\n", "map 1 2000\nmap 2 2000\n", CK_REJECTED, "two functions with one map"},
+        {UP, PROGRAM_TEXT, "map 1 2000\n", "map 3 2000\n", CK_REJECTED, "a map of no declaration"},
+        {UP, PROGRAM_TEXT, "map 1 2000\n", "map 1 102\n", CK_UNSUPPORTED, "a map of one argument for a function of two"},
+        {UP, PROGRAM_SOURCE, "\\operatorname{Up}(n, k) \\ge n;", "\\operatorname{Up}(n, k) > n;", CK_UNSUPPORTED, "a stronger postcondition"},
+        {UP, PROGRAM_SOURCE, "\\operatorname{Up}(n + 1, k - 1)", "\\operatorname{Up}(n - 1, k - 1)", CK_UNSUPPORTED, "another recursive value"},
+        {UP, PROGRAM_SOURCE, "\\operatorname{Twice}(n) = 2 \\cdot n", "\\operatorname{Twice}(n) = 0 \\cdot n", CK_REJECTED, "another abbreviation"},
+        {UP, PROGRAM_TEXT, "(lesseq (var 110) (app 2000 (var 110) (var 107)))))", "(less   (var 110) (app 2000 (var 110) (var 107)))))",
+         CK_UNSUPPORTED, "a hypothesis stronger than the rule"},
+        {UP, PROGRAM_TEXT, "(implies (lesseq (var 107) 0) (= ", "(implies (lesseq 0         0) (= ", CK_UNSUPPORTED, "a rule without its branch"},
+        {UP, PROGRAM_TEXT, "(forall (var 107) (set) (forall (var 110) (set) (lesseq", "(forall (var 107) (set) (forall (var 111) (set) (lesseq",
+         CK_UNSUPPORTED, "a hypothesis about another letter"},
+        {SUM, PROGRAM_SOURCE, "\\operatorname{H}(n)\\ \\mathbf{requires}\\ n \\ge 0", "\\operatorname{H}(n)\\ \\mathbf{requires}\\ n \\ge 1",
+         CK_UNSUPPORTED, "a call outside the precondition"},
+        {SUM, PROGRAM_TEXT, "(implies (lesseq 0 (var 110)) (lesseq (var 110) (app 102 (var 110))))", "(implies (lesseq 0         0) (lesseq (var 110) (app 102 (var 110))))",
+         CK_UNSUPPORTED, "a rule without its precondition"},
+        {SUM, PROGRAM_TEXT, "map 1 102\nmap 2 103\n", "map 1 103\nmap 2 102\n", CK_UNSUPPORTED, "two maps exchanged"},
+        {FILLED, PROGRAM_TEXT, "\\operatorname{D}(n) = 2n", "\\operatorname{D}(n) = 3n", CK_UNSUPPORTED, "another postcondition in the hole"},
+        {FILLED, PROGRAM_TEXT, "fill-decreases-bytes 1 1\nn\n", "fill-decreases-bytes 1 1\n0\n", CK_REJECTED, "a constant measure in the hole"},
+        {FILLED, PROGRAM_TEXT, "fill-decreases-bytes 1 1\nn\n", "", CK_REJECTED, "a hole left open"},
+        {FILLED, PROGRAM_TEXT, "fill-ensures-bytes 1 24", "fill-ensures-bytes 2 24", CK_REJECTED, "a hole of no declaration"},
+        {FILLED, PROGRAM_SOURCE, "\\ \\mathbf{decreases}\\ ?", "\\ \\mathbf{decreases}\\ n", CK_REJECTED, "a filling without its hole"},
+        {FILLED, PROGRAM_TEXT, "fill-decreases-bytes 1 1\nn\n", "fill-decreases-bytes 1 1\nx\n", CK_UNSUPPORTED, "a measure in a letter of the triple"},
+        {EUCLID, PROGRAM_SOURCE, "\\operatorname{Gcd}(b, a \\bmod b)", "\\operatorname{Gcd}(b, a)", CK_UNSUPPORTED, "the remainder dropped"},
+        {EUCLID, PROGRAM_SOURCE, "\\mathbf{requires}\\ a \\ge 0 \\land b \\ge 0", "\\mathbf{requires}\\ a \\ge 0", CK_REJECTED, "a precondition weakened"},
+        {EUCLID, PROGRAM_TEXT, "division 2900 2901\n", "division 2000 2901\n", CK_UNSUPPORTED, "the quotient read as the map of the function"},
+        {EUCLID, PROGRAM_SOURCE, "[z \\ge 0]", "[z \\ge 1]", CK_REJECTED, "more than the postcondition gives"},
+        {SIZE, PROGRAM_SOURCE, "\\forall r \\in \\mathbb{N}_{0}", "\\forall r \\in \\mathbb{Z}", CK_REJECTED, "a result that can be any integer"},
+    };
+    int accepted = 0, refused = 0;
+    int passed = program_certificate_block("tests/checker/recursion_program_certificates_pg.cert", genuine, GENUINE, forged, ALL - GENUINE, edits,
+                                           sizeof edits / sizeof *edits, &accepted, &refused);
+    printf("%s: recursive declarations are checked with their measures and rules, %d accepted and %d forgeries not accepted\n", passed ? "PASS" : "FAIL",
+           accepted, refused);
     return !passed;
 }
 
@@ -274865,6 +275174,7 @@ static const Test tests[] = {
     {"checker/test_improve_certificates", CHECKER_ONLY, IN_CHECKER(test_improve_certificates)},
     {"checker/test_program_method_certificates", CHECKER_ONLY, IN_CHECKER(test_program_method_certificates)},
     {"checker/test_program_method_graph_certificates", CHECKER_ONLY, IN_CHECKER(test_program_method_graph_certificates)},
+    {"checker/test_recursion_program_certificates_pg", CHECKER_ONLY, IN_CHECKER(test_recursion_program_certificates_pg)},
     {"checker/test_statement_quantifier_certificates", CHECKER_ONLY, IN_CHECKER(test_statement_quantifier_certificates)},
     {"checker/test_dag_certificates", CHECKER_ONLY, IN_CHECKER(test_dag_certificates)},
     {"checker/test_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_hole_certificates)},
@@ -275575,6 +275885,8 @@ static const Test tests[] = {
     {"programs/test_cost_whole_certificates", WITH_ENGINE, IN_ENGINE(test_cost_whole_certificates)},
     {"programs/test_program_whole_extensions", WITH_ENGINE, IN_ENGINE(test_program_whole_extensions)},
     {"programs/test_program_method_graphs", WITH_ENGINE, IN_ENGINE(test_program_method_graphs)},
+    {"programs/test_recursive_programs_pg", WITH_ENGINE, IN_ENGINE(test_recursive_programs_pg)},
+    {"programs/test_closed_form_lemmas_pg", WITH_ENGINE, IN_ENGINE(test_closed_form_lemmas_pg)},
     {"programs/test_entry_measures_pg", WITH_ENGINE, IN_ENGINE(test_entry_measures_pg)},
     {"programs/test_natural_array_functions_pg", WITH_ENGINE, IN_ENGINE(test_natural_array_functions_pg)},
     {"plot/test_plot", WITH_ENGINE, IN_ENGINE(test_plot)},

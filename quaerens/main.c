@@ -100514,7 +100514,31 @@ static int fm_closing(int i) {
  * prodotti di prima. Le colonne restano al più FM_COLUMNS: un prodotto che
  * non ci sta non si aggiunge. La regola aggiunge solo righe vere nel caso,
  * quindi non può far dimostrare un falso; può solo chiudere casi che
- * l'eliminazione da sola lascia aperti. */
+ * l'eliminazione da sola lascia aperti.
+ *
+ * LA FORMA TRIANGOLARE. Ogni uguaglianza usata in ogni sua lettera può non
+ * finire: con k = 1 + 3i + 3i^2, m = 6 + 6i e 3c + k = 1 + 2i + ik ogni
+ * sostituzione fa nascere colonne che le altre riscrivono di nuovo, finché
+ * le righe sono troppe. Allora (fm_eliminate()) si riprova usando ogni
+ * uguaglianza in una direzione sola, come in un sistema a scala: si
+ * scelgono una dopo l'altra delle coppie (riga R_1, lettera x_1),
+ * (R_2, x_2), ..., con x_n di primo grado in R_n e assente da R_1, ...,
+ * R_{n-1}, e si sostituisce dall'ultima alla prima. La x_n sparisce dai
+ * monomi e R_n vi porta solo lettere che non sono pivot o pivot di prima,
+ * ancora da sostituire: nessuna lettera sostituita ritorna, e ogni
+ * sostituzione finisce. Prima si scelgono le uguaglianze x = c con c una
+ * costante, poi le altre nel loro ordine; in ognuna la lettera con
+ * coefficiente 1 o -1, se c'è, e tra queste quella in meno colonne, che dà
+ * meno prodotti: k, m e c dell'esempio, tutte scritte con i.
+ *
+ * Anche l'eliminazione usa allora le uguaglianze una volta sola. Se la
+ * colonna x compare nelle righe opposte R e -R, con x = r, ogni riga P con x
+ * si combina solo con quella delle due che la toglie: dà P[r/x]. La somma di
+ * P e N, di segni contrari in x, è quella di P[r/x] e N[r/x], già tra le
+ * righe che ne seguono, e non serve: le righe non crescono, mentre
+ * coppia per coppia un'uguaglianza ne darebbe positive · negative. Tra gli
+ * interi il passo è esatto se x ha coefficiente 1 o -1 in R: allora r è un
+ * intero, e un punto delle righe rimaste si completa. */
 
 /* Ritorna 1 se le righe a e b non sono strette e sono opposte. */
 static int fm_opposite(const FmRow *a, const FmRow *b) {
@@ -100572,48 +100596,125 @@ static int fm_product_factor(const FmRow *r, int x, int atom, int m, Poly *facto
 }
 
 /* Aggiunge alle righe del caso, e a quelle attive active[0 .. *count - 1],
- * le righe T R_j e T R_k di 18p-21 (vedi in testa). Una riga uguale a una
- * già attiva, o che non ci sta nelle colonne, non si aggiunge. Ritorna 0
- * se le righe sono troppe o un conto esce dai limiti. */
+ * le righe T R_j e T R_k di 18p-21 (vedi in testa) per le righe opposte j e
+ * k, la colonna x e la sua lettera atom, in ogni colonna m. Una riga uguale
+ * a una già attiva, o che non ci sta nelle colonne, non si aggiunge. Ritorna
+ * 0 se le righe sono troppe o un conto esce dai limiti. */
+static int fm_products_in(int j, int k, int x, int atom, int *active, int *count) {
+    /* fm_columns può crescere nel giro: le colonne nuove, se contengono la
+     * lettera, si provano anche loro. */
+    for (int m = 0; m < fm_columns; m++) {
+        Poly factor;
+        if (!fm_product_factor(&fm_row[j], x, atom, m, &factor)) {
+            if (failure) return 0;
+            continue;
+        }
+        for (int side = 0; side < 2; side++) {
+            int from = side ? k : j, other = side ? j : k;
+            FmRow r;
+            if (!fm_row_from(poly_mul(factor, fm_poly(&fm_row[from])), frac_int(1), 0, &r)) {
+                if (failure) return 0;
+                continue;
+            }
+            int known = fm_constant(&r);
+            for (int i = 0; i < *count && !known; i++) known = fm_covers(&r, &fm_row[active[i]]) && fm_covers(&fm_row[active[i]], &r);
+            if (known) continue;
+            r.parents = 2;
+            r.parent[0] = from;
+            r.parent[1] = other;
+            r.product = 1;
+            r.factor = factor;
+            int index = fm_push(&r);
+            if (index < 0 || *count == FM_ROWS) return 0;
+            active[(*count)++] = index;
+        }
+    }
+    return !failure;
+}
+
+/* Le righe di 18p-21 per ogni uguaglianza e ogni sua lettera di primo grado;
+ * active, count e il valore ritornato come in fm_products_in(). */
 static int fm_products(int *active, int *count) {
     for (int j = 0; j < fm_given; j++)
         for (int k = j + 1; k < fm_given; k++) {
             if (!fm_opposite(&fm_row[j], &fm_row[k])) continue;
             for (int x = 0; x < fm_columns; x++) {
                 int atom = fm_linear_letter(&fm_row[j], x);
-                if (atom < 0) continue;
-
-                /* fm_columns può crescere nel giro: le colonne nuove,
-                 * se contengono la lettera, si provano anche loro. */
-                for (int m = 0; m < fm_columns; m++) {
-                    Poly factor;
-                    if (!fm_product_factor(&fm_row[j], x, atom, m, &factor)) {
-                        if (failure) return 0;
-                        continue;
-                    }
-                    for (int side = 0; side < 2; side++) {
-                        int from = side ? k : j, other = side ? j : k;
-                        FmRow r;
-                        if (!fm_row_from(poly_mul(factor, fm_poly(&fm_row[from])), frac_int(1), 0, &r)) {
-                            if (failure) return 0;
-                            continue;
-                        }
-                        int known = fm_constant(&r);
-                        for (int i = 0; i < *count && !known; i++) known = fm_covers(&r, &fm_row[active[i]]) && fm_covers(&fm_row[active[i]], &r);
-                        if (known) continue;
-                        r.parents = 2;
-                        r.parent[0] = from;
-                        r.parent[1] = other;
-                        r.product = 1;
-                        r.factor = factor;
-                        int index = fm_push(&r);
-                        if (index < 0 || *count == FM_ROWS) return 0;
-                        active[(*count)++] = index;
-                    }
-                }
+                if (atom >= 0 && !fm_products_in(j, k, x, atom, active, count)) return 0;
             }
         }
     return !failure;
+}
+
+/* Un passo della forma triangolare di 18p-21: le righe opposte row e other
+ * si usano per sostituire la lettera atom, che ha la colonna column. */
+typedef struct { int row, other, column, atom; } FmPivot;
+
+/* Quante colonne con un coefficiente non nullo in r, o tutte le colonne del
+ * caso se r è NULL, contengono la lettera atom. */
+static int fm_columns_with(const FmRow *r, int atom) {
+    int found = 0;
+    for (int j = 0; j < fm_columns; j++) {
+        if (r && frac_is_zero(r->coef[j])) continue;
+        for (int f = 0; f < fm_column[j].count; f++) found += fm_column[j].factor[f].atom == atom;
+    }
+    return found;
+}
+
+/* Le righe di 18p-21 nella forma triangolare (vedi in testa); active, count
+ * e il valore ritornato come in fm_products_in(). */
+static int fm_triangular_products(int *active, int *count) {
+    FmPivot pivot[FM_COLUMNS];
+    int pivots = 0;
+    for (int constants = 1; constants >= 0; constants--)
+        for (int j = 0; j < fm_given; j++)
+            for (int k = j + 1; k < fm_given && pivots < FM_COLUMNS; k++) {
+                if (!fm_opposite(&fm_row[j], &fm_row[k])) continue;
+
+                /* La lettera della riga che costa meno. In una riga x = c
+                 * la colonna è una sola, e il primo giro prende solo
+                 * quelle. */
+                int terms = 0, best = -1, best_cost = 0, best_atom = 0;
+                for (int x = 0; x < fm_columns; x++) terms += !frac_is_zero(fm_row[j].coef[x]);
+                if (constants && terms != 1) continue;
+                for (int x = 0; x < fm_columns; x++) {
+                    int atom = fm_linear_letter(&fm_row[j], x), used = 0;
+                    if (atom < 0) continue;
+                    for (int i = 0; i < pivots && !used; i++) used = fm_columns_with(&fm_row[pivot[i].row], atom) > 0;
+                    if (used) continue;
+                    Frac c = fm_row[j].coef[x];
+                    int unit = frac_same(c, frac_int(1)) || frac_same(c, frac_int(-1));
+                    int cost = fm_columns_with(NULL, atom) + (unit ? 0 : FM_COLUMNS + 1);
+                    if (best < 0 || cost < best_cost) best = x, best_cost = cost, best_atom = atom;
+                }
+                if (best >= 0) pivot[pivots++] = (FmPivot){j, k, best, best_atom};
+            }
+
+    /* Dall'ultima alla prima: vedi in testa perché finisce. */
+    while (pivots-- > 0)
+        if (!fm_products_in(pivot[pivots].row, pivot[pivots].other, pivot[pivots].column, pivot[pivots].atom, active, count)) return 0;
+    return !failure;
+}
+
+/* La colonna che un'uguaglianza tra le righe attive toglie (la forma
+ * triangolare di 18p-21): tra quelle con coefficiente 1 o -1, o qualsiasi tra
+ * i razionali, quella con meno righe. Mette in pair[] le due righe opposte.
+ * Ritorna la colonna, -1 se non ce n'è. */
+static int fm_equality_column(int integers, const int *active, int count, int *pair) {
+    int best = -1, best_rows = 0;
+    for (int a = 0; a < count; a++) {
+        int b = a + 1;
+        while (b < count && !fm_opposite(&fm_row[active[a]], &fm_row[active[b]])) b++;
+        if (b == count) continue;
+        for (int j = 0; j < fm_columns; j++) {
+            Frac c = fm_row[active[a]].coef[j];
+            if (frac_is_zero(c) || (integers && !frac_same(c, frac_int(1)) && !frac_same(c, frac_int(-1)))) continue;
+            int rows = 0;
+            for (int k = 0; k < count; k++) rows += !frac_is_zero(fm_row[active[k]].coef[j]);
+            if (best < 0 || rows < best_rows) best = j, best_rows = rows, pair[0] = active[a], pair[1] = active[b];
+        }
+    }
+    return best;
 }
 
 /* 18p-28. CERTIFICATI DI POSITIVITA' DI GRADO LIMITATO
@@ -101282,8 +101383,10 @@ static int fm_sos_close(int *contradiction, int constrained){
  * è una costante falsa in *contradiction; 0 se le colonne finiscono senza
  * una costante falsa (allora fm_order[] e fm_at[] dicono come
  * costruire il punto); -1 se le righe sono troppe o i numeri escono dai
- * conti esatti. */
-static int fm_eliminate_pass(int integers, int *contradiction, int positivity,const FmCase *original) {
+ * conti esatti. Prima si aggiungono le righe di 18p-21, con positivity anche
+ * quelle di 18p-28; con triangular le uguaglianze si usano nella forma
+ * triangolare, nei prodotti e nell'eliminazione. */
+static int fm_eliminate_pass(int integers, int *contradiction, int triangular, int positivity,const FmCase *original) {
     int *active = arena_alloc(sizeof *active * FM_ROWS), *next = arena_alloc(sizeof *next * FM_ROWS), count = 0;
     if (!active || !next) return -1;
     fm_eliminated = 0;
@@ -101304,7 +101407,7 @@ static int fm_eliminate_pass(int integers, int *contradiction, int positivity,co
     }
 
     /* 18p-21. Le uguaglianze dentro i monomi, prima di eliminare. */
-    if (!fm_products(active, &count)) return -1;
+    if (!(triangular ? fm_triangular_products(active, &count) : fm_products(active, &count))) return -1;
     if (positivity && !fm_positive_rows(active, &count,original)) return -1;
 
     for (;;) {
@@ -101344,6 +101447,8 @@ static int fm_eliminate_pass(int integers, int *contradiction, int positivity,co
                 best_exact = exact;
             }
         }
+        int pair[2] = {-1, -1}, substituted = triangular ? fm_equality_column(integers, active, count, pair) : -1;
+        if (substituted >= 0) best = substituted;
 
         /* Nessuna colonna resta: il caso è aperto. Le colonne delle righe
          * di partenza mai eliminate (le loro righe sono uscite con un'altra
@@ -101378,6 +101483,7 @@ static int fm_eliminate_pass(int integers, int *contradiction, int positivity,co
             if (frac_sign(fm_row[at[p]].coef[best]) <= 0) continue;
             for (int q = 0; q < ats; q++) {
                 if (frac_sign(fm_row[at[q]].coef[best]) >= 0) continue;
+                if (substituted >= 0 && at[p] != pair[0] && at[p] != pair[1] && at[q] != pair[0] && at[q] != pair[1]) continue;
                 const FmRow *P = &fm_row[at[p]], *N = &fm_row[at[q]];
                 FmRow r = fm_empty_row();
                 r.parents = 2;
@@ -101415,16 +101521,36 @@ static int fm_eliminate_pass(int integers, int *contradiction, int positivity,co
     }
 }
 
+/* 1 mentre l'eliminazione serve alla ricerca per istanze (18p-22): lì il
+ * punto di un caso aperto non decide nulla, dice quali fatti mancano. */
+static int fm_guiding;
+
 /* Prima si lascia intatto il metodo lineare. Solo un caso aperto con
  * monomi non lineari riparte con le righe di positivita'. */
 static int fm_eliminate(int integers,int *contradiction,int real,const FmCase *original) {
     size_t mark=arena_used, big_mark=big_pool_used; int cols=fm_columns, nonlinear=0;
     for(int j=0;j<cols;j++) if(fm_column[j].count!=1 || !frac_same(fm_column[j].factor[0].exp,frac_int(1))) nonlinear=1;
-    int result=fm_eliminate_pass(integers,contradiction,0,original);
+    int result=fm_eliminate_pass(integers,contradiction,0,0,original);
+    /* I prodotti di 18p-21 sono facoltativi, e usati tutti possono far
+     * nascere troppe righe: si riprova dal caso pulito nella forma
+     * triangolare. Con a + 2n - 1 = b e a = (n - 1)^2, il passo dei lemmi
+     * come "la somma dei primi n dispari è n^2", il caso resta aperto solo
+     * per quelle righe in più: la somma delle righe di partenza lo chiude.
+     * Il secondo tentativo può solo chiudere il caso: se resta aperto vale
+     * il limite del primo, senza spendere altro lavoro in certificati di
+     * positività o in un punto, che serve solo a chi cerca le istanze. */
+    if(result<0 && nonlinear) {
+        const char *limit=failure;
+        failure=NULL; arena_used=mark; big_pool_used=big_mark; fm_rows=fm_given; fm_columns=cols;
+        int again=fm_eliminate_pass(integers,contradiction,1,0,original);
+        if(!failure && (again==1 || (again==0 && fm_guiding))) return again;
+        failure=limit;
+        return -1;
+    }
     if(result!=0 || !nonlinear || failure || (!real && !fm_psatz_on)) return result;
     if(real) {
         arena_used=mark; big_pool_used=big_mark; fm_rows=fm_given; fm_columns=cols;
-        result=fm_eliminate_pass(integers,contradiction,1,original);
+        result=fm_eliminate_pass(integers,contradiction,0,1,original);
         if(result!=0 || failure) return result;
     }
 
@@ -101456,7 +101582,7 @@ static int fm_eliminate(int integers,int *contradiction,int real,const FmCase *o
         if (result == 1 && !failure) return 1;
         failure = NULL; arena_used = mark; big_pool_used = big_mark; fm_rows = fm_given; fm_columns = cols;
     }
-    return fm_eliminate_pass(integers,contradiction,real,original);
+    return fm_eliminate_pass(integers,contradiction,0,real,original);
 }
 
 /* Riserva predefinita della costruzione del punto senza --search-work.
@@ -105963,7 +106089,9 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
         numbers_quotients=1;
         quantified_notation = failure ? NULL : numbers_notation(letters);
         numbers_quotients=0;
+        fm_guiding = 1;
         decided = quantified_notation && decide_by_elimination(letters, &v, unjustified_steps);
+        fm_guiding = 0;
         failure = NULL;
         if (decided && v.outcome != REFUTED) break;
         if (decided) {
@@ -360059,6 +360187,37 @@ static int cs_inconsistent_comparisons(const CsGoal *g, CsGoal *weaker) {
     return 0;
 }
 
+/* Ritorna 1 se c è un'uguaglianza tra polinomi nelle lettere. */
+static int cs_expr_polynomial(const CsExpr *e) {
+    switch (e->kind) {
+    case CS_NUM: case CS_VAR: return 1;
+    case CS_NEG: case CS_POW: return cs_expr_polynomial(e->a);
+    case CS_ADD: case CS_SUB: case CS_MUL: return cs_expr_polynomial(e->a) && cs_expr_polynomial(e->b);
+    default: return 0;
+    }
+}
+static int cs_cond_equation(const CsCond *c) {
+    return c->kind == CS_CMP && c->relation == CS_EQ && cs_expr_polynomial(c->left) && cs_expr_polynomial(c->right);
+}
+
+/* Per una tesi che è un'uguaglianza tra polinomi, le sole ipotesi che lo
+ * sono. Il passo di un invariante come c = i^3 \land k = 1 + 3i + 3i^2 segue
+ * dalle uguaglianze; i limiti e le divisibilità che l'invariante porta con
+ * sé, scritti da chi lo annota o trovati dalla sintesi (capitolo C14),
+ * allungano soltanto l'eliminazione, che si ferma ai suoi limiti (18p-20).
+ * Ritorna quante ipotesi toglie, 0 se la condizione non è di questa forma o
+ * non ne resta nessuna. */
+static int cs_weaken_equations(const CsGoal *g, CsGoal *weaker) {
+    if (!g->goal || !cs_cond_equation(g->goal)) return 0;
+    *weaker = *g;
+    weaker->hypothesis = cs_alloc(sizeof *weaker->hypothesis * (size_t)(g->hypotheses + 1));
+    if (!weaker->hypothesis) return 0;
+    weaker->hypotheses = 0;
+    for (int h = 0; h < g->hypotheses; h++)
+        if (cs_cond_equation(g->hypothesis[h])) weaker->hypothesis[weaker->hypotheses++] = g->hypothesis[h];
+    return weaker->hypotheses ? g->hypotheses - weaker->hypotheses : 0;
+}
+
 /* Le cornici legano le mappe dello stato di entrata a quelle dello stato
  * di uscita. Si può usare il solo componente della conseguenza che legge
  * una mappa della tesi: da ogni z, H(z) implica A(z) e B(z), segue ogni
@@ -360144,9 +360303,10 @@ static void cs_prove_weakened(const CsTriple *t, CsGoal *g, CsProofRecord *r) {
     CsProofRecord first = r ? *r : (CsProofRecord){0};
     int dropped = 0, single = 0;
     weaker.certified = 0;
-    for (; single < 9 && !weaker.certified; single++) {
+    for (; single < 10 && !weaker.certified; single++) {
         int now;
-        if (single == 8) now = cs_weaken_map_rules(t, g, &weaker);
+        if (single == 9) now = cs_weaken_equations(g, &weaker);
+        else if (single == 8) now = cs_weaken_map_rules(t, g, &weaker);
         else if (single == 7) now = cs_inconsistent_comparisons(g, &weaker);
         else if (single >= 5) now = cs_weaken_array_reads(t, g, &weaker, single == 6);
         else if (single >= 3) now = cs_weaken_functions(t, g, &weaker, single == 4);
@@ -360168,7 +360328,8 @@ static void cs_prove_weakened(const CsTriple *t, CsGoal *g, CsProofRecord *r) {
     }
     static CsText said;
     cs_text_clear(&said);
-    if (single == 9) cs_put(&said, "%s, using the quantified implications for the maps in the conclusion", weaker.answer);
+    if (single == 10) cs_put(&said, "%s, using only the equations among the premises", weaker.answer);
+    else if (single == 9) cs_put(&said, "%s, using the quantified implications for the maps in the conclusion", weaker.answer);
     else if (single == 8) cs_put(&said, "%s, because two path premises imply a contradiction", weaker.answer);
     else if (single == 7) cs_put(&said, "%s, using only the quantifier-free premises", weaker.answer);
     else if (single == 6) cs_put(&said, "%s, using scalar premises and premises about the arrays of the conclusion", weaker.answer);
@@ -360505,8 +360666,8 @@ static void cs_prove_goal(const CsTriple *t, CsGoal *g) {
  *   - risorsa esaurita nel controllo di una voce del nucleo: NON
  *     DIMOSTRATO, con la risorsa indicata, senza contare un errore;
  *   - non controllabile (la voce usa una parte del linguaggio che il
- *     capitolo 206 non ricalcola: array, funzioni, dichiarazioni
- *     ricorsive, buchi nei comandi, ...):
+ *     capitolo 206 non ricalcola: array, record, \mathbf{modifies}, buchi
+ *     nei comandi, ...):
  *     DIMOSTRATO come prima, con i certificati delle sole condizioni, e la
  *     riga del verdetto lo dice ("no end-to-end certificate"): il legame
  *     tra le condizioni e il programma resta quello di questo motore,
@@ -360520,7 +360681,11 @@ static void cs_prove_goal(const CsTriple *t, CsGoal *g) {
  * dichiarazioni (i loro cicli sono tra quadre). Dopo, per ogni ciclo il
  * cui invariante o la cui misura erano ?, ciò che la sintesi (capitolo
  * C14) ha trovato: fill-invariant-bytes k n e fill-measure-bytes k n
- * (cs_whole_fills(), capitolo 206i di checker.c).
+ * (cs_whole_fills(), capitolo 206i di checker.c); per una dichiarazione,
+ * fill-decreases-bytes k n la misura e fill-ensures-bytes k n la
+ * postcondizione, e per una funzione map k N, il nome N della mappa che la
+ * rappresenta nei certificati delle condizioni (capitolo 740 di checker.c;
+ * cs_whole_routines()).
  * Warning: se la lettura (capitolo C4) cambia l'ordine in cui numera i
  * cicli o sceglie le lettere dei \mathbf{var}, aggiorna cs_whole_letters()
  * e cs_whole_fills().
@@ -360592,6 +360757,37 @@ static void cs_whole_fills(const CsCommand *c) {
     }
 }
 
+/* Scrive in cs_whole le righe delle dichiarazioni di t: per ogni buco del
+ * contratto ciò che la sintesi ha trovato, poi per ogni funzione con una
+ * mappa (capitolo C8) il nome che la mappa ha nei certificati: il codice
+ * della lettera di una mappa, o OPERATION_NAMES più il posto di
+ * un'operazione, che è lo stesso in cs_operations[] e in
+ * operation_symbols[]. */
+static void cs_whole_routines(const CsTriple *t) {
+    for (int k = 0; k < t->routines; k++) {
+        const CsRoutine *d = &t->routine[k];
+        CsText text = {0};
+        if (d->measure_hole && d->measures) {
+            for (int i = 0; i < d->measures; i++) {
+                if (i) cs_put(&text, ", ");
+                cs_put_expr(&text, d->measure[i]);
+            }
+            if (text.text) cs_put(&cs_whole, "fill-decreases-bytes %d %zu\n%s\n", k + 1, strlen(text.text), text.text);
+            cs_text_clear(&text);
+        }
+        if (d->ensures_hole) {
+            cs_put_cond(&text, cs_routine_ensures(t, k), CS_TRUE, 0);
+            if (text.text) cs_put(&cs_whole, "fill-ensures-bytes %d %zu\n%s\n", k + 1, strlen(text.text), text.text);
+        }
+        free(text.text);
+    }
+    for (int k = 0; k < t->routines; k++) {
+        const CsRoutine *d = &t->routine[k];
+        if (d->symbol) cs_put(&cs_whole, "map %d %d\n", k + 1, (unsigned char)d->symbol);
+        else if (d->operation >= 0) cs_put(&cs_whole, "map %d %d\n", k + 1, OPERATION_NAMES + d->operation);
+    }
+}
+
 /* Scrive il certificato program della tripla t, le cui condizioni in
  * cs_goals[] sono tutte certificate, e lo fa controllare a checker.c.
  * Ritorna la risposta; *why, per una risposta diversa da CK_ACCEPTED, è il
@@ -360614,6 +360810,7 @@ static CkAnswer cs_whole_check(const CsTriple *t, const char **why) {
     for (int k = 0; k < t->routines; k++)
         if (t->routine[k].body) cs_whole_fills(t->routine[k].body);
     if (t->body) cs_whole_fills(t->body);
+    cs_whole_routines(t);
     for (int i = 0; i < cs_goal_count; i++) {
         const CsGoal *g = &cs_goals[i];
         /* Una tripla senza condizioni da dimostrare non ha certificati, e

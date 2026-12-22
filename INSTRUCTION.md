@@ -7527,7 +7527,7 @@ rule per command (chapter C7 of `main.c`):
 `true` for `Z`; `Q[a[i ← v]/a]` reads every element of `a` in `Q` over the
 write, `i = j` or `i ≠ j`; `Gives` is the postcondition of `M` with the
 arguments and the new letters `ȳ'` (one per result and per array in
-`modifies`). Between braces `J` is the invariant `I`; between square
+`modifies`), each `ȳ'` in the set declared for its result. Between braces `J` is the invariant `I`; between square
 brackets `J = I ∧ F(Q)`, where the frame `F(Q)` is the conjunction of the
 parts of `Q` that name no letter the body assigns. `vc(c, Q)` collects the
 conditions of the loops:
@@ -7574,21 +7574,33 @@ establishes that condition. Establishing that the conditions suffice for
 the program requires an independent reconstruction.
 For a triple in the core (letters of `Z`, `N_0`, `N`; assignments, `var`,
 sequences, `if`, `while` with invariant and measure, `assert`, `assume`;
-`+`, `-`, `·`, powers, `div`, `mod`, `xor`, conditional expressions; calls of
-methods and lemmas with acyclic call graphs and without `modifies` or
-declaration measures, including calls inside methods and local initializers,
-and `\operatorname{old}(x)` for an immutable scalar parameter in a method
+`+`, `-`, `·`, powers, `div`, `mod`, `xor`, conditional expressions; methods,
+lemmas and functions without `modifies`, called from the triple, from other
+declarations and from local initializers, recursive ones with the measure of
+`\mathbf{decreases}`; and `\operatorname{old}(x)` for an immutable scalar parameter in a method
 body or postcondition, comparisons of finite lists of integer expressions,
-text literals and their concatenations up to 64 elements per side; an invariant
-or a measure written `?`), the engine
+text literals and their concatenations up to 64 elements per side; an invariant,
+a measure or the postcondition of a function written `?`), the engine
 also writes a certificate `program` (chapter 206 of `checker.c`): the item
 as written, the new letters it chose for `var`, for the results of the calls
-and for the ghost letters of the loops, the invariants and measures it found
-for the holes, and the certificates of the conditions. The checker reads the item with its own
+and for the ghost letters of the loops, the invariants, measures and
+postconditions it found for the holes, the map that stands for each function
+in the certificates of the conditions, and those certificates. The checker reads the item with its own
 reader and computes the verification conditions with its own rules (the
 tables above). It resolves calls against all signatures, including later
 declarations, checks argument and result counts and reconstructs the
-dependency graph. The acyclic fragment excludes recursive declarations.
+dependency graph. A call inside its own component of that graph is recursive:
+its condition includes the descent of the measure, compared as a tuple in the
+order given under **Functions, methods and calls**, and the postconditions of
+the recursive calls already computed are the hypotheses of the induction
+(chapter 740 of `checker.c`). A recursion without a measure is not accepted.
+A condition that calls a function of one or two parameters is proved by a
+certificate about a map without a rule, whose hypotheses must be rules of the
+declared functions: a branch of the body, or a part of the postcondition,
+under the precondition. The checker derives those rules from the item and
+allows them only in conditions of the triple and of declarations above the
+function in the dependency graph; inside the function's own component they
+would assume what is being proved.
 For dependency checking, `--checker-work` counts one unit per call in
 a body and one per row propagated in the transitive closure. Exhausting
 this allowance leaves the item `NOT PROVED`. The
@@ -7598,17 +7610,17 @@ declarations has just those obligations. The prover can reuse a checked
 proof of the same scalar statement after reading back its domains,
 hypotheses and conclusion. Every use is checked against its own obligation.
 Accepted, the certificate proves the triple if present, with the
-semantics of this part, and that every method with a body keeps its
-contract; a method without a body is a hypothesis of the item, and the
-triple holds for every implementation that keeps its contract. `PROVED`
+semantics of this part, and that every method and every function with a body
+ends and keeps its contract; a declaration without a body is a hypothesis of
+the item, and the triple holds for every implementation that keeps its
+contract. `PROVED`
 then requires it: the verdict line ends with `end-to-end certificate
 checked`, and `--certificates` writes that one certificate, which contains
 the others. With a single such certificate, `checker --expect SOURCE true FILE`
 also checks that the original item matches the caller’s triple byte for byte.
 A rejected one makes the triple `NOT PROVED`, as an error of
-the engine. Outside the core (arrays, functions, recursive declarations,
-requests, holes in commands or in part of an invariant, records, the heap,
-binary64) the checker does not
+the engine. Outside the core (arrays, `modifies`, requests, holes in commands
+or in part of an invariant, records, the heap, binary64) the checker does not
 recompute the conditions: the verdict says `no end-to-end certificate`,
 with the reason, and the link between the program and its conditions rests
 on the engine, checked again by reading the conditions back and by the

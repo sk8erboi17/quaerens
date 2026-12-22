@@ -61317,6 +61317,89 @@ Each item must be refuted by an execution. A callee can violate its contract, a 
 \item $\displaystyle \forall n,r,x,y\in\mathbb{Z}\ \mathbf{method}\ \operatorname{Direct}(n)\ \mathbf{returns}\ (r)\ \mathbf{requires}\ n>0\ \mathbf{ensures}\ r>0\ \mathbf{do}\ r:=n\ \mathbf{od};\ \mathbf{method}\ \operatorname{Alternate}(n)\ \mathbf{returns}\ (r)\ \mathbf{requires}\ n\ge 0\ \mathbf{ensures}\ r>0\ \mathbf{do}\ r:=n\ \mathbf{od}$
 \end{enumerate}
 
+% FILE: recursion_certificates_pg
+\subsection{Recursive declarations with one program certificate}
+Each item declares functions, methods or lemmas that call themselves, directly or through each other, with the measure of $\mathbf{decreases}$. They cover structural recursion, nested recursion, a lexicographic measure, mutual recursion, tuples of different lengths, an abbreviation, a function in the invariant of a loop, a function without a body, a measure and a postcondition left to find, a lemma by induction, a remainder in a recursive argument, a loop inside a recursive method, and a method without a body or a postcondition whose result is only known to be a natural number. Every item must be proved, and the checker must reread the whole item, recompute its conditions with the descent of the measures and accept one program certificate.
+
+\begin{enumerate}
+\item $\displaystyle \forall n, r, x, y \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Halve}(n)\ \mathbf{returns}\ (r)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ 2r \le n \land n \le 2r + 1\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n \le 1\ \mathbf{then}\ r := 0\ \mathbf{else}\ r := \operatorname{Halve}(n - 2);\ r := r + 1\ \mathbf{fi}\ \mathbf{od};\ [x \ge 4]\ y := \operatorname{Halve}(x)\ [y \ge 2]$
+\item $\displaystyle \forall n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{N}(n) = \mathbf{if}\ n > 100\ \mathbf{then}\ n - 10\ \mathbf{else}\ \operatorname{N}(\operatorname{N}(n + 11))\ \mathbf{fi}\ \mathbf{ensures}\ (n > 100 \implies \operatorname{N}(n) = n - 10) \land (n \le 100 \implies \operatorname{N}(n) = 91)\ \mathbf{decreases}\ 101 - n;\ [x \le 50]\ y := \operatorname{N}(x)\ [y = 91]$
+\item $\displaystyle \forall m, n, x, y \in \mathbb{N}_{0}\ \mathbf{function}\ \operatorname{Ack}(m, n) = \mathbf{if}\ m = 0\ \mathbf{then}\ n + 1\ \mathbf{else}\ \mathbf{if}\ n = 0\ \mathbf{then}\ \operatorname{Ack}(m - 1, 1)\ \mathbf{else}\ \operatorname{Ack}(m - 1, \operatorname{Ack}(m, n - 1))\ \mathbf{fi}\ \mathbf{fi}\ \mathbf{decreases}\ m, n\ \mathbf{ensures}\ \operatorname{Ack}(m, n) \ge 1;\ [\mathbf{true}]\ y := \operatorname{Ack}(x, 2)\ [y \ge 1]$
+\item $\displaystyle \forall n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Odd}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Even}(n - 1)\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ 0 \le \operatorname{Odd}(n) \land \operatorname{Odd}(n) \le 1\ \mathbf{decreases}\ n;\ \mathbf{function}\ \operatorname{Even}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 1\ \mathbf{else}\ \operatorname{Odd}(n - 1)\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ 0 \le \operatorname{Even}(n) \land \operatorname{Even}(n) \le 1\ \mathbf{decreases}\ n;\ \mathbf{lemma}\ \operatorname{Parity}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{Odd}(n) + \operatorname{Even}(n) = 1\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{Parity}(n - 1)\ \mathbf{fi}\ \mathbf{od};\ [x \ge 0]\ \operatorname{Parity}(x);\ y := \operatorname{Odd}(x) + \operatorname{Even}(x)\ [y = 1]$
+\item $\displaystyle \forall m, n \in \mathbb{Z}\ \mathbf{lemma}\ \operatorname{Outer}(m)\ \mathbf{requires}\ m \ge 0\ \mathbf{ensures}\ m \ge 0\ \mathbf{decreases}\ m, 1\ \mathbf{do}\ \operatorname{Inner}(m, m)\ \mathbf{od};\ \mathbf{lemma}\ \operatorname{Inner}(m, n)\ \mathbf{requires}\ m \ge 0\ \mathbf{ensures}\ m + n \ge n\ \mathbf{decreases}\ m, 0, n\ \mathbf{do}\ \mathbf{if}\ m > 0\ \mathbf{then}\ \operatorname{Outer}(m - 1)\ \mathbf{else}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{Inner}(m, n - 1)\ \mathbf{fi}\ \mathbf{fi}\ \mathbf{od}$
+\item $\displaystyle \forall k, n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Up}(n, k) = \mathbf{if}\ k \le 0\ \mathbf{then}\ n\ \mathbf{else}\ \operatorname{Up}(n + 1, k - 1)\ \mathbf{fi}\ \mathbf{decreases}\ k\ \mathbf{ensures}\ \operatorname{Up}(n, k) \ge n;\ \mathbf{function}\ \operatorname{Twice}(n) = 2 \cdot n;\ [x \ge 1]\ y := \operatorname{Up}(\operatorname{Twice}(x), 3)\ [y \ge x + 1]$
+\item $\displaystyle \forall n, s, i, x \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Tri}(n) = \mathbf{if}\ n \le 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Tri}(n - 1) + n\ \mathbf{fi}\ \mathbf{decreases}\ n;\ [x \ge 0]\ s := 0;\ i := 0;\ \mathbf{while}\ i < x\ \mathbf{invariant}\ 0 \le i \land i \le x \land s = \operatorname{Tri}(i)\ \mathbf{decreases}\ x - i\ \mathbf{do}\ i := i + 1;\ s := s + i\ \mathbf{od}\ [s = \operatorname{Tri}(x)]$
+\item $\displaystyle \forall n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{H}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{H}(n) \ge n;\ \mathbf{function}\ \operatorname{G}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ \operatorname{H}(0)\ \mathbf{else}\ \operatorname{G}(n - 1) + \operatorname{H}(n)\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{G}(n) \ge n\ \mathbf{decreases}\ n;\ [x \ge 1]\ y := \operatorname{G}(x)\ [y \ge 1]$
+\item $\displaystyle \forall n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{D}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{D}(n - 1) + 2\ \mathbf{fi}\ \mathbf{requires}\ 0 \le n\ \mathbf{decreases}\ ?\ \mathbf{ensures}\ ?;\ [x \ge 0]\ y := \operatorname{D}(x)\ [y \ge x]$
+\item $\displaystyle \forall a, b \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Quot}(a, b) = \mathbf{if}\ a < b\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Quot}(a - b, b) + 1\ \mathbf{fi}\ \mathbf{requires}\ a \ge 0 \land b > 0\ \mathbf{decreases}\ a;\ \mathbf{lemma}\ \operatorname{Div}(a, b)\ \mathbf{requires}\ a \ge 0 \land b > 0\ \mathbf{ensures}\ b \cdot \operatorname{Quot}(a, b) \le a \land a < b \cdot \operatorname{Quot}(a, b) + b\ \mathbf{decreases}\ a\ \mathbf{do}\ \mathbf{if}\ a \ge b\ \mathbf{then}\ \operatorname{Div}(a - b, b)\ \mathbf{fi}\ \mathbf{od}$
+\item $\displaystyle \forall a, b, x, y, z \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Gcd}(a, b) = \mathbf{if}\ b = 0\ \mathbf{then}\ a\ \mathbf{else}\ \operatorname{Gcd}(b, a \bmod b)\ \mathbf{fi}\ \mathbf{requires}\ a \ge 0 \land b \ge 0\ \mathbf{ensures}\ \operatorname{Gcd}(a, b) \ge 0\ \mathbf{decreases}\ b;\ [x \ge 0 \land y \ge 0]\ z := \operatorname{Gcd}(x, y)\ [z \ge 0]$
+\item $\displaystyle \forall n, r, i, x, y \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Mix}(n)\ \mathbf{returns}\ (r)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ r \ge n\ \mathbf{decreases}\ n\ \mathbf{do}\ r := 0;\ \mathbf{if}\ n > 0\ \mathbf{then}\ r := \operatorname{Mix}(n - 1);\ i := 0;\ \mathbf{while}\ i < 2\ \mathbf{invariant}\ i \le 2 \land r \ge n - 1 + i\ \mathbf{decreases}\ 2 - i\ \mathbf{do}\ r := r + 1;\ i := i + 1\ \mathbf{od}\ \mathbf{fi}\ \mathbf{od};\ [x \ge 0]\ y := \operatorname{Mix}(x)\ [y \ge x]$
+\item $\displaystyle \forall r \in \mathbb{N}_{0}\ \forall n, x, y \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Size}(n)\ \mathbf{returns}\ (r);\ [\mathbf{true}]\ y := \operatorname{Size}(x)\ [y \ge 0]$
+\end{enumerate}
+
+% FILE: false_recursion_pg
+\subsection{Recursive declarations refuted by a run}
+The contract of a recursive function, the closed form in a lemma, the precondition of a recursive call or the value of one of two mutual functions is wrong. Every item must be refuted by an execution.
+
+\begin{enumerate}
+\item $\displaystyle \forall n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Tri}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Tri}(n - 1) + n\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{Tri}(n) \le 2n - 1\ \mathbf{decreases}\ n$
+\item $\displaystyle \forall n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{L}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 1\ \mathbf{else}\ \operatorname{L}(n - 1) + 3\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{lemma}\ \operatorname{Lin}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{L}(n) = 3n\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{Lin}(n - 1)\ \mathbf{fi}\ \mathbf{od}$
+\item $\displaystyle \forall n, r, x, y \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Halve}(n)\ \mathbf{returns}\ (r)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ 2r \le n\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n = 0\ \mathbf{then}\ r := 0\ \mathbf{else}\ r := \operatorname{Halve}(n - 2);\ r := r + 1\ \mathbf{fi}\ \mathbf{od}$
+\item $\displaystyle \forall n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Odd}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Even}(n - 1)\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{function}\ \operatorname{Even}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 1\ \mathbf{else}\ \operatorname{Odd}(n - 1)\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ [x \ge 0]\ y := \operatorname{Odd}(x)\ [y = 1]$
+\end{enumerate}
+
+% FILE: wrong_recursion_pg
+\subsection{Recursive declarations with wrong annotations}
+A measure that does not fall, or that falls without a bound, a missing measure, a lemma that calls itself or its companion at the same measure to prove a falsehood, a function defined by a contradiction, a postcondition too weak for the caller, a tuple whose first component rises and a result that can be any integer. No item may be proved: every one must stay NOT PROVED.
+
+\begin{enumerate}
+\item $\displaystyle \forall n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{F}(n) = \mathbf{if}\ n \le 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{F}(n - 1) + 1\ \mathbf{fi}\ \mathbf{ensures}\ \operatorname{F}(n) \ge 0\ \mathbf{decreases}\ 7$
+\item $\displaystyle \forall n, r \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Down}(n)\ \mathbf{returns}\ (r)\ \mathbf{ensures}\ r = 0\ \mathbf{decreases}\ n\ \mathbf{do}\ r := \operatorname{Down}(n - 1)\ \mathbf{od}$
+\item $\displaystyle \forall n \in \mathbb{Z}\ \mathbf{lemma}\ \operatorname{Absurd}(n)\ \mathbf{ensures}\ n = n + 1\ \mathbf{decreases}\ n\ \mathbf{do}\ \operatorname{Absurd}(n)\ \mathbf{od}$
+\item $\displaystyle \forall n \in \mathbb{Z}\ \mathbf{lemma}\ \operatorname{First}(n)\ \mathbf{ensures}\ n > n\ \mathbf{decreases}\ n\ \mathbf{do}\ \operatorname{Second}(n)\ \mathbf{od};\ \mathbf{lemma}\ \operatorname{Second}(n)\ \mathbf{ensures}\ n > n\ \mathbf{decreases}\ n\ \mathbf{do}\ \operatorname{First}(n)\ \mathbf{od}$
+\item $\displaystyle \forall n \in \mathbb{Z}\ \mathbf{function}\ \operatorname{F}(n) = \mathbf{if}\ n \le 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{F}(n - 1)\ \mathbf{fi}\ \mathbf{ensures}\ \operatorname{F}(n) = 0$
+\item $\displaystyle \forall n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Loop}(n) = \operatorname{Loop}(n) + 1\ \mathbf{ensures}\ \operatorname{Loop}(n) = 5\ \mathbf{decreases}\ n;\ [\mathbf{true}]\ y := \operatorname{Loop}(x)\ [y = 5]$
+\item $\displaystyle \forall n, r, x, y \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Halve}(n)\ \mathbf{returns}\ (r)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ 2r \le n\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n \le 1\ \mathbf{then}\ r := 0\ \mathbf{else}\ r := \operatorname{Halve}(n - 2);\ r := r + 1\ \mathbf{fi}\ \mathbf{od};\ [x \ge 4]\ y := \operatorname{Halve}(x)\ [y \ge 2]$
+\item $\displaystyle \forall m, n \in \mathbb{Z}\ \mathbf{lemma}\ \operatorname{Rise}(m, n)\ \mathbf{requires}\ m \ge 0 \land n \ge 0\ \mathbf{ensures}\ m \ge 0\ \mathbf{decreases}\ m, n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{Rise}(m + 1, n - 1)\ \mathbf{fi}\ \mathbf{od}$
+\item $\displaystyle \forall r \in \mathbb{Z}\ \forall n, x, y \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Size}(n)\ \mathbf{returns}\ (r);\ [\mathbf{true}]\ y := \operatorname{Size}(x)\ [y \ge 0]$
+\end{enumerate}
+
+% FILE: closed_form_lemmas_pg
+\subsection{Closed forms of recursive sums, by induction}
+A function adds the first terms of a sequence, and a lemma that calls itself at $n - 1$ proves its closed form: the odd numbers, the integers, their squares and cubes, the theorem of Nicomachus from two lemmas, a sum with a parameter. The last two items use a closed form in the invariant of a loop and in a triple. Each step is a comparison of polynomials that holds only after the equalities of the hypotheses are put inside the monomials, and the base case needs $n^{2} = 0$ from $n = 0$. Every item must be proved and rechecked with one program certificate.
+
+\begin{enumerate}
+\item $\displaystyle \forall n \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Odds}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Odds}(n - 1) + 2n - 1\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{lemma}\ \operatorname{SumOdds}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{Odds}(n) = n^{2}\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{SumOdds}(n - 1)\ \mathbf{fi}\ \mathbf{od}$
+\item $\displaystyle \forall n \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Tri}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Tri}(n - 1) + n\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{lemma}\ \operatorname{Gauss}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ 2 \cdot \operatorname{Tri}(n) = n(n + 1)\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{Gauss}(n - 1)\ \mathbf{fi}\ \mathbf{od}$
+\item $\displaystyle \forall n \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Squares}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Squares}(n - 1) + n^{2}\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{lemma}\ \operatorname{SumSquares}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ 6 \cdot \operatorname{Squares}(n) = n(n + 1)(2n + 1)\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{SumSquares}(n - 1)\ \mathbf{fi}\ \mathbf{od}$
+\item $\displaystyle \forall n \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Cubes}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Cubes}(n - 1) + n^{3}\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{lemma}\ \operatorname{SumCubes}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ 4 \cdot \operatorname{Cubes}(n) = n^{2}(n + 1)^{2}\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{SumCubes}(n - 1)\ \mathbf{fi}\ \mathbf{od}$
+\item $\displaystyle \forall n \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Tri}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Tri}(n - 1) + n\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{function}\ \operatorname{Cubes}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Cubes}(n - 1) + n^{3}\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{lemma}\ \operatorname{Gauss}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ 2 \cdot \operatorname{Tri}(n) = n(n + 1)\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{Gauss}(n - 1)\ \mathbf{fi}\ \mathbf{od};\ \mathbf{lemma}\ \operatorname{Nicomachus}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{Cubes}(n) = \operatorname{Tri}(n)^{2}\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{Nicomachus}(n - 1);\ \operatorname{Gauss}(n - 1)\ \mathbf{fi}\ \mathbf{od}$
+\item $\displaystyle \forall n, d \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Steps}(n, d) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Steps}(n - 1, d) + d(2n - 1)\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{lemma}\ \operatorname{SumSteps}(n, d)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{Steps}(n, d) = d n^{2}\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{SumSteps}(n - 1, d)\ \mathbf{fi}\ \mathbf{od}$
+\item $\displaystyle \forall n, s, i, x \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Squares}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Squares}(n - 1) + n^{2}\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ [x \ge 0]\ s := 0;\ i := 0;\ \mathbf{while}\ i < x\ \mathbf{invariant}\ 0 \le i \land i \le x \land s = \operatorname{Squares}(i) \land 6s = i(i + 1)(2i + 1)\ \mathbf{decreases}\ x - i\ \mathbf{do}\ i := i + 1;\ s := s + i^{2}\ \mathbf{od}\ [s = \operatorname{Squares}(x) \land 6s = x(x + 1)(2x + 1)]$
+\item $\displaystyle \forall n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Odds}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Odds}(n - 1) + 2n - 1\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{lemma}\ \operatorname{SumOdds}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{Odds}(n) = n^{2}\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{SumOdds}(n - 1)\ \mathbf{fi}\ \mathbf{od};\ [x \ge 3]\ \operatorname{SumOdds}(x);\ y := \operatorname{Odds}(x)\ [y \ge 9]$
+\end{enumerate}
+
+% FILE: false_closed_forms_pg
+\subsection{Wrong closed forms}
+The same sums with a wrong closed form (a term too many, $n - 1$ in place of $n + 1$, a wrong factor) or a bound one unit too high. Every item must be refuted by an execution.
+
+\begin{enumerate}
+\item $\displaystyle \forall n \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Odds}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Odds}(n - 1) + 2n - 1\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{lemma}\ \operatorname{SumOdds}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{Odds}(n) = n^{2} + n\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{SumOdds}(n - 1)\ \mathbf{fi}\ \mathbf{od}$
+\item $\displaystyle \forall n \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Tri}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Tri}(n - 1) + n\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{lemma}\ \operatorname{Gauss}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ 2 \cdot \operatorname{Tri}(n) = n(n - 1)\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{Gauss}(n - 1)\ \mathbf{fi}\ \mathbf{od}$
+\item $\displaystyle \forall n \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Squares}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Squares}(n - 1) + n^{2}\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{lemma}\ \operatorname{SumSquares}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ 6 \cdot \operatorname{Squares}(n) = n(n + 1)(2n - 1)\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{SumSquares}(n - 1)\ \mathbf{fi}\ \mathbf{od}$
+\item $\displaystyle \forall n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Odds}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Odds}(n - 1) + 2n - 1\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{lemma}\ \operatorname{SumOdds}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{Odds}(n) = n^{2}\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{SumOdds}(n - 1)\ \mathbf{fi}\ \mathbf{od};\ [x \ge 3]\ \operatorname{SumOdds}(x);\ y := \operatorname{Odds}(x)\ [y \ge 10]$
+\end{enumerate}
+
+% FILE: unproved_closed_forms_pg
+\subsection{True closed forms with a wrong proof}
+The closed forms hold, but the lemma does not prove them: it does not call itself, it does not use the lemma it needs, or it calls itself at the same argument. Every item must stay NOT PROVED.
+
+\begin{enumerate}
+\item $\displaystyle \forall n \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Odds}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Odds}(n - 1) + 2n - 1\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{lemma}\ \operatorname{SumOdds}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{Odds}(n) = n^{2}\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \mathbf{skip}\ \mathbf{fi}\ \mathbf{od}$
+\item $\displaystyle \forall n \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Tri}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Tri}(n - 1) + n\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{function}\ \operatorname{Cubes}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Cubes}(n - 1) + n^{3}\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{lemma}\ \operatorname{Nicomachus}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{Cubes}(n) = \operatorname{Tri}(n)^{2}\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{Nicomachus}(n - 1)\ \mathbf{fi}\ \mathbf{od}$
+\item $\displaystyle \forall n \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Tri}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{Tri}(n - 1) + n\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{decreases}\ n;\ \mathbf{lemma}\ \operatorname{Gauss}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ 2 \cdot \operatorname{Tri}(n) = n(n + 1)\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{Gauss}(n)\ \mathbf{fi}\ \mathbf{od}$
+\end{enumerate}
+
 % FILE: entry_measures_pg
 \subsection{Measures read when a method is entered}
 The measure of a recursive method may read an element of an array, or a field of an object, that its body changes before the call, and the callee may give the parameters other names or another order. The measure of the caller is the one of its entry; the measure of the callee is computed from the values, the lengths and the addresses that the call passes. Every item must be proved, each condition with a checked certificate.
@@ -1114992,4 +1115075,1054 @@ polynomial entry 0
 entry 1 1 0 1
 answer 0_{0\times 0}
 claim value
+end
+% FILE: recursion_program_certificates_pg
+certificate program
+version 1
+source-bytes 409
+\displaystyle \forall n, r, x, y \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Halve}(n)\ \mathbf{returns}\ (r)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ 2r \le n \land n \le 2r + 1\ \mathbf{decreases}\ n\ \mathbf{do}\ \mathbf{if}\ n \le 1\ \mathbf{then}\ r := 0\ \mathbf{else}\ r := \operatorname{Halve}(n - 2);\ r := r + 1\ \mathbf{fi}\ \mathbf{od};\ [x \ge 4]\ y := \operatorname{Halve}(x)\ [y \ge 2]
+result 1 a
+result 2 b
+child-bytes 153
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (lesseq (var 110) 1)) (lesseq 0 (var 110))))
+holds
+end
+child-bytes 153
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (lesseq (var 110) 1)) (lesseq (var 110) 1)))
+holds
+end
+child-bytes 159
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (less 1 (var 110))) (lesseq 0 (sub (var 110) 2))))
+holds
+end
+child-bytes 165
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (less 1 (var 110))) (less (sub (var 110) 2) (var 110))))
+holds
+end
+child-bytes 151
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (less 1 (var 110))) (lesseq 0 (var 110))))
+holds
+end
+child-bytes 345
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 97) (set) (implies (and (and (and (lesseq 0 (var 110)) (less 1 (var 110))) (lesseq (mul 2 (var 97)) (sub (var 110) 2))) (lesseq (sub (var 110) 2) (add (mul 2 (var 97)) 1))) (lesseq (mul 2 (add (var 97) 1)) (var 110)))))
+holds
+case
+combine 4 1 round
+combine 5 1 2 1
+end
+child-bytes 353
+certificate numbers
+kind int
+statement (forall (var 110) (set) (forall (var 97) (set) (implies (and (and (and (lesseq 0 (var 110)) (less 1 (var 110))) (lesseq (mul 2 (var 97)) (sub (var 110) 2))) (lesseq (sub (var 110) 2) (add (mul 2 (var 97)) 1))) (lesseq (var 110) (add (mul 2 (add (var 97) 1)) 1)))))
+holds
+case
+combine 4 1 round
+combine 3 1 5 1
+end
+child-bytes 126
+certificate numbers
+kind int
+statement (forall (var 120) (set) (implies (lesseq 4 (var 120)) (lesseq 0 (var 120))))
+holds
+end
+child-bytes 302
+certificate numbers
+kind int
+statement (forall (var 120) (set) (forall (var 98) (set) (implies (and (and (lesseq 4 (var 120)) (lesseq (mul 2 (var 98)) (var 120))) (lesseq (var 120) (add (mul 2 (var 98)) 1))) (lesseq 2 (var 98)))))
+holds
+case
+combine 3 1 round
+combine 2 1 0 1 round
+combine 4 1 5 1
+end
+end
+certificate program
+version 1
+source-bytes 548
+\displaystyle \forall m, n \in \mathbb{Z}\ \mathbf{lemma}\ \operatorname{Outer}(m)\ \mathbf{requires}\ m \ge 0\ \mathbf{ensures}\ m \ge 0\ \mathbf{decreases}\ m, 1\ \mathbf{do}\ \operatorname{Inner}(m, m)\ \mathbf{od};\ \mathbf{lemma}\ \operatorname{Inner}(m, n)\ \mathbf{requires}\ m \ge 0\ \mathbf{ensures}\ m + n \ge n\ \mathbf{decreases}\ m, 0, n\ \mathbf{do}\ \mathbf{if}\ m > 0\ \mathbf{then}\ \operatorname{Outer}(m - 1)\ \mathbf{else}\ \mathbf{if}\ n > 0\ \mathbf{then}\ \operatorname{Inner}(m, n - 1)\ \mathbf{fi}\ \mathbf{fi}\ \mathbf{od}
+child-bytes 126
+certificate numbers
+kind int
+statement (forall (var 109) (set) (implies (lesseq 0 (var 109)) (lesseq 0 (var 109))))
+holds
+end
+child-bytes 177
+certificate numbers
+kind int
+statement (forall (var 109) (set) (implies (and (lesseq 0 (var 109)) (lesseq (var 109) (add (var 109) (var 109)))) (lesseq 0 (var 109))))
+holds
+end
+child-bytes 159
+certificate numbers
+kind int
+statement (forall (var 109) (set) (implies (and (lesseq 0 (var 109)) (less 0 (var 109))) (lesseq 0 (sub (var 109) 1))))
+holds
+end
+child-bytes 165
+certificate numbers
+kind int
+statement (forall (var 109) (set) (implies (and (lesseq 0 (var 109)) (less 0 (var 109))) (less (sub (var 109) 1) (var 109))))
+holds
+end
+child-bytes 151
+certificate numbers
+kind int
+statement (forall (var 109) (set) (implies (and (lesseq 0 (var 109)) (less 0 (var 109))) (lesseq 0 (var 109))))
+holds
+end
+child-bytes 274
+certificate numbers
+kind int
+statement (forall (var 109) (set) (forall (var 110) (set) (implies (and (and (lesseq 0 (var 109)) (less 0 (var 109))) (lesseq 0 (sub (var 109) 1))) (lesseq (var 110) (add (var 109) (var 110))))))
+holds
+case
+combine 3 1 round
+combine 4 1 0 1
+end
+child-bytes 242
+certificate numbers
+kind int
+statement (forall (var 109) (set) (forall (var 110) (set) (implies (and (and (lesseq 0 (var 109)) (lesseq (var 109) 0)) (less 0 (var 110))) (lesseq 0 (var 109)))))
+holds
+case
+combine 3 1 round
+combine 4 1 0 1
+end
+child-bytes 234
+certificate numbers
+kind int
+statement (forall (var 109) (set) (forall (var 110) (set) (implies (and (and (lesseq 0 (var 109)) (lesseq (var 109) 0)) (less 0 (var 110))) (less (sub (var 110) 1) (var 110)))))
+holds
+case
+combine 3 1
+end
+child-bytes 260
+certificate numbers
+kind int
+statement (forall (var 109) (set) (forall (var 110) (set) (implies (and (and (lesseq 0 (var 109)) (lesseq (var 109) 0)) (less 0 (var 110))) (lesseq 0 (var 110)))))
+holds
+case
+combine 2 1 round
+combine 3 1 round
+combine 5 1 4 1
+end
+child-bytes 333
+certificate numbers
+kind int
+statement (forall (var 109) (set) (forall (var 110) (set) (implies (and (and (and (lesseq 0 (var 109)) (lesseq (var 109) 0)) (less 0 (var 110))) (lesseq (sub (var 110) 1) (add (var 109) (sub (var 110) 1)))) (lesseq (var 110) (add (var 109) (var 110))))))
+holds
+case
+combine 4 1 round
+combine 5 1 0 1
+end
+child-bytes 268
+certificate numbers
+kind int
+statement (forall (var 109) (set) (forall (var 110) (set) (implies (and (and (lesseq 0 (var 109)) (lesseq (var 109) 0)) (lesseq (var 110) 0)) (lesseq (var 110) (add (var 109) (var 110))))))
+holds
+case
+combine 3 1 round
+combine 4 1 0 1
+end
+end
+certificate program
+version 1
+source-bytes 401
+\displaystyle \forall k, n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Up}(n, k) = \mathbf{if}\ k \le 0\ \mathbf{then}\ n\ \mathbf{else}\ \operatorname{Up}(n + 1, k - 1)\ \mathbf{fi}\ \mathbf{decreases}\ k\ \mathbf{ensures}\ \operatorname{Up}(n, k) \ge n;\ \mathbf{function}\ \operatorname{Twice}(n) = 2 \cdot n;\ [x \ge 1]\ y := \operatorname{Up}(\operatorname{Twice}(x), 3)\ [y \ge x + 1]
+map 1 2000
+child-bytes 138
+certificate numbers
+kind int
+statement (forall (var 107) (set) (implies (less 0 (var 107)) (less (sub (var 107) 1) (var 107))))
+holds
+end
+child-bytes 124
+certificate numbers
+kind int
+statement (forall (var 107) (set) (implies (less 0 (var 107)) (lesseq 0 (var 107))))
+holds
+end
+child-bytes 176
+certificate numbers
+kind int
+statement (forall (var 107) (set) (forall (var 110) (set) (implies (lesseq (var 107) 0) (lesseq (var 110) (var 110)))))
+holds
+case
+combine 1 1
+end
+child-bytes 393
+certificate functions
+kind int
+map 2000 2 (set) (set) (set)
+statement (forall (var 107) (set) (forall (var 110) (set) (implies (and (less 0 (var 107)) (lesseq (add (var 110) 1) (app 2000 (add (var 110) 1) (sub (var 107) 1)))) (lesseq (var 110) (app 2000 (add (var 110) 1) (sub (var 107) 1))))))
+holds
+term 97 2000 (add (var 110) 1) (sub (var 107) 1)
+case
+combine 2 1 round
+combine 1 1 3 1
+end
+child-bytes 765
+certificate functions
+kind int
+map 2000 2 (set) (set) (set)
+hypothesis (forall (var 107) (set) (forall (var 110) (set) (implies (lesseq (var 107) 0) (= (var 110) (app 2000 (var 110) (var 107))))))
+hypothesis (forall (var 107) (set) (forall (var 110) (set) (implies (less 0 (var 107)) (= (app 2000 (add (var 110) 1) (sub (var 107) 1)) (app 2000 (var 110) (var 107))))))
+hypothesis (forall (var 107) (set) (forall (var 110) (set) (lesseq (var 110) (app 2000 (var 110) (var 107)))))
+statement (forall (var 120) (set) (implies (lesseq 1 (var 120)) (lesseq (add (var 120) 1) (app 2000 (mul 2 (var 120)) 3))))
+holds
+term 97 2000 (mul 2 (var 120)) 3
+instance 2 3 (mul 2 (var 120))
+case
+combine 2 1 round
+combine 0 1/2 1 1 round
+combine 0 1/2 3 1 round
+combine 5 1 4 1
+end
+end
+certificate program
+version 1
+source-bytes 475
+\displaystyle \forall n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{H}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{H}(n) \ge n;\ \mathbf{function}\ \operatorname{G}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ \operatorname{H}(0)\ \mathbf{else}\ \operatorname{G}(n - 1) + \operatorname{H}(n)\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{G}(n) \ge n\ \mathbf{decreases}\ n;\ [x \ge 1]\ y := \operatorname{G}(x)\ [y \ge 1]
+map 1 102
+map 2 103
+child-bytes 158
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (neq (var 110) 0)) (lesseq 0 (sub (var 110) 1))))
+holds
+end
+child-bytes 164
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (neq (var 110) 0)) (less (sub (var 110) 1) (var 110))))
+holds
+end
+child-bytes 150
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (neq (var 110) 0)) (lesseq 0 (var 110))))
+holds
+end
+child-bytes 387
+certificate functions
+kind int
+map 102 1 (set) (set)
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq (var 110) (app 102 (var 110)))))
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (= (var 110) 0)) (lesseq (var 110) (app 102 0))))
+holds
+term 97 102 0
+instance 0 0
+case
+combine 0 1
+case
+combine 4 1 round
+combine 2 1 5 1
+combine 6 1 0 1
+end
+child-bytes 694
+certificate functions
+kind int
+map 102 1 (set) (set)
+map 103 1 (set) (set)
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq (var 110) (app 102 (var 110)))))
+statement (forall (var 110) (set) (implies (and (and (lesseq 0 (var 110)) (neq (var 110) 0)) (lesseq (sub (var 110) 1) (app 103 (sub (var 110) 1)))) (lesseq (var 110) (add (app 103 (sub (var 110) 1)) (app 102 (var 110))))))
+holds
+term 97 103 (sub (var 110) 1)
+term 98 102 (var 110)
+instance 0 (var 110)
+case
+combine 0 1 round
+combine 5 1 1 1
+case
+combine 0 1 round
+combine 5 1 1 1
+case
+combine 2 1 round
+combine 5 1 1 1
+case
+combine 2 1 round
+combine 4 1 round
+combine 6 1 3 1
+combine 0 1 5 1
+combine 7 1 8 1
+end
+child-bytes 126
+certificate numbers
+kind int
+statement (forall (var 120) (set) (implies (lesseq 1 (var 120)) (lesseq 0 (var 120))))
+holds
+end
+child-bytes 839
+certificate functions
+kind int
+map 102 1 (set) (set)
+map 103 1 (set) (set)
+hypothesis (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (= (var 110) 0)) (= (app 102 0) (app 103 (var 110)))))
+hypothesis (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (neq (var 110) 0)) (= (add (app 103 (sub (var 110) 1)) (app 102 (var 110))) (app 103 (var 110)))))
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq (var 110) (app 103 (var 110)))))
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq (var 110) (app 102 (var 110)))))
+statement (forall (var 120) (set) (implies (lesseq 1 (var 120)) (lesseq 1 (app 103 (var 120)))))
+holds
+term 97 103 (var 120)
+term 98 102 0
+instance 2 (var 120)
+case
+combine 0 1 round
+combine 3 1 1 1
+case
+combine 2 1 round
+combine 0 1 1 1
+combine 3 1 4 1
+end
+end
+certificate program
+version 1
+source-bytes 301
+\displaystyle \forall n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{D}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{D}(n - 1) + 2\ \mathbf{fi}\ \mathbf{requires}\ 0 \le n\ \mathbf{decreases}\ ?\ \mathbf{ensures}\ ?;\ [x \ge 0]\ y := \operatorname{D}(x)\ [y \ge x]
+fill-decreases-bytes 1 1
+n
+fill-ensures-bytes 1 24
+\operatorname{D}(n) = 2n
+map 1 102
+child-bytes 158
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (neq (var 110) 0)) (lesseq 0 (sub (var 110) 1))))
+holds
+end
+child-bytes 164
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (neq (var 110) 0)) (less (sub (var 110) 1) (var 110))))
+holds
+end
+child-bytes 150
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (neq (var 110) 0)) (lesseq 0 (var 110))))
+holds
+end
+child-bytes 151
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (= (var 110) 0)) (= 0 (mul 2 (var 110)))))
+holds
+end
+child-bytes 461
+certificate functions
+kind int
+map 102 1 (set) (set)
+statement (forall (var 110) (set) (implies (and (and (lesseq 0 (var 110)) (neq (var 110) 0)) (= (app 102 (sub (var 110) 1)) (mul 2 (sub (var 110) 1)))) (= (add (app 102 (sub (var 110) 1)) 2) (mul 2 (var 110)))))
+holds
+term 97 102 (sub (var 110) 1)
+case
+combine 4 1 round
+combine 5 1 3 1
+case
+combine 4 1 round
+combine 2 1 5 1
+case
+combine 4 1 round
+combine 5 1 3 1
+case
+combine 4 1 round
+combine 2 1 5 1
+end
+child-bytes 126
+certificate numbers
+kind int
+statement (forall (var 120) (set) (implies (lesseq 0 (var 120)) (lesseq 0 (var 120))))
+holds
+end
+child-bytes 680
+certificate functions
+kind int
+map 102 1 (set) (set)
+hypothesis (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (= (var 110) 0)) (= 0 (app 102 (var 110)))))
+hypothesis (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (neq (var 110) 0)) (= (add (app 102 (sub (var 110) 1)) 2) (app 102 (var 110)))))
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (= (app 102 (var 110)) (mul 2 (var 110)))))
+statement (forall (var 120) (set) (implies (lesseq 0 (var 120)) (lesseq (var 120) (app 102 (var 120)))))
+holds
+term 97 102 (var 120)
+instance 2 (var 120)
+case
+combine 0 1 round
+combine 3 1 1 1
+case
+combine 3 1 round
+combine 4 1 1 1
+combine 5 1 2 1
+end
+end
+certificate program
+version 1
+source-bytes 379
+\displaystyle \forall a, b, x, y, z \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Gcd}(a, b) = \mathbf{if}\ b = 0\ \mathbf{then}\ a\ \mathbf{else}\ \operatorname{Gcd}(b, a \bmod b)\ \mathbf{fi}\ \mathbf{requires}\ a \ge 0 \land b \ge 0\ \mathbf{ensures}\ \operatorname{Gcd}(a, b) \ge 0\ \mathbf{decreases}\ b;\ [x \ge 0 \land y \ge 0]\ z := \operatorname{Gcd}(x, y)\ [z \ge 0]
+map 1 2000
+child-bytes 271
+certificate numbers
+kind int
+statement (forall (var 97) (set) (forall (var 98) (set) (implies (and (and (lesseq 0 (var 97)) (lesseq 0 (var 98))) (neq (var 98) 0)) (neq (var 98) 0))))
+holds
+case
+combine 2 1 round
+combine 5 1 1 1
+case
+combine 2 1 round
+combine 3 1 5 1
+end
+child-bytes 274
+certificate numbers
+kind int
+statement (forall (var 97) (set) (forall (var 98) (set) (implies (and (and (lesseq 0 (var 97)) (lesseq 0 (var 98))) (neq (var 98) 0)) (lesseq 0 (var 98)))))
+holds
+case
+combine 2 1 round
+combine 4 1 1 1
+case
+combine 3 1 round
+combine 4 1 1 1
+end
+child-bytes 483
+certificate numbers
+kind int
+statement (forall (var 97) (set) (forall (var 98) (set) (implies (and (and (lesseq 0 (var 97)) (lesseq 0 (var 98))) (neq (var 98) 0)) (lesseq 0 (mod (var 97) (var 98))))))
+holds
+case
+combine 9 1 round
+combine 5 1 6 1
+combine 10 1 11 1
+case
+combine 8 1 round
+combine 0 1 10 1
+case
+combine 0 1 round
+combine 7 1 round
+combine 10 1 9 1
+case
+combine 8 1 round
+combine 9 1 3 1
+case
+combine 0 1 round
+combine 9 1 6 1
+case
+combine 8 1 round
+combine 9 1 3 1
+end
+child-bytes 452
+certificate numbers
+kind int
+statement (forall (var 97) (set) (forall (var 98) (set) (implies (and (and (lesseq 0 (var 97)) (lesseq 0 (var 98))) (neq (var 98) 0)) (less (mod (var 97) (var 98)) (var 98)))))
+holds
+case
+combine 8 1 round
+combine 10 1 1 1
+case
+combine 8 1 round
+combine 0 1 10 1
+case
+combine 4 1 round
+combine 9 1 8 1
+case
+combine 4 1 round
+combine 8 1 9 1
+case
+combine 0 1 round
+combine 9 1 6 1
+case
+combine 0 1 round
+combine 9 1 6 1
+end
+child-bytes 233
+certificate numbers
+kind int
+statement (forall (var 97) (set) (forall (var 98) (set) (implies (and (and (lesseq 0 (var 97)) (lesseq 0 (var 98))) (= (var 98) 0)) (lesseq 0 (var 97)))))
+holds
+case
+combine 4 1 round
+combine 5 1 0 1
+end
+child-bytes 632
+certificate quotients
+proof functions
+kind int
+map 2000 2 (set) (set) (set)
+statement (forall (var 97) (set) (forall (var 98) (set) (implies (and (and (and (lesseq 0 (var 97)) (lesseq 0 (var 98))) (neq (var 98) 0)) (lesseq 0 (app 2000 (var 98) (mod (var 97) (var 98))))) (lesseq 0 (app 2000 (var 98) (mod (var 97) (var 98)))))))
+holds
+term 102 2000 (var 98) (var 100)
+case
+combine 10 1 round
+combine 11 1 9 1
+case
+combine 8 1 round
+combine 0 1 11 1
+case
+combine 0 1 round
+combine 7 1 round
+combine 11 1 10 1
+case
+combine 9 1 round
+combine 10 1 8 1
+case
+combine 0 1 round
+combine 10 1 6 1
+case
+combine 9 1 round
+combine 10 1 8 1
+end
+child-bytes 217
+certificate numbers
+kind int
+statement (forall (var 120) (set) (forall (var 121) (set) (implies (and (lesseq 0 (var 120)) (lesseq 0 (var 121))) (lesseq 0 (var 120)))))
+holds
+case
+combine 2 1 round
+combine 3 1 0 1
+end
+child-bytes 217
+certificate numbers
+kind int
+statement (forall (var 120) (set) (forall (var 121) (set) (implies (and (lesseq 0 (var 120)) (lesseq 0 (var 121))) (lesseq 0 (var 121)))))
+holds
+case
+combine 2 1 round
+combine 3 1 1 1
+end
+child-bytes 1512
+certificate quotients
+proof functions
+kind int
+map 2000 2 (set) (set) (set)
+hypothesis (forall (var 97) (set) (forall (var 98) (set) (implies (and (and (lesseq 0 (var 97)) (lesseq 0 (var 98))) (= (var 98) 0)) (= (var 97) (app 2000 (var 97) (var 98))))))
+hypothesis (forall (var 97) (set) (forall (var 98) (set) (implies (and (and (lesseq 0 (var 97)) (lesseq 0 (var 98))) (neq (var 98) 0)) (= (app 2000 (var 98) (mod (var 97) (var 98))) (app 2000 (var 97) (var 98))))))
+hypothesis (forall (var 97) (set) (forall (var 98) (set) (implies (and (lesseq 0 (var 97)) (lesseq 0 (var 98))) (lesseq 0 (app 2000 (var 97) (var 98))))))
+statement (forall (var 120) (set) (forall (var 121) (set) (implies (and (lesseq 0 (var 120)) (lesseq 0 (var 121))) (lesseq 0 (app 2000 (var 120) (var 121))))))
+division 2900 2901
+holds
+term 103 2000 (var 120) (var 121)
+instance 0 (var 120) (var 121)
+instance 2 (var 120) (var 121)
+case
+combine 0 1 round
+combine 5 1 2 1
+case
+combine 0 1 round
+combine 5 1 2 1
+case
+combine 0 1 round
+combine 5 1 2 1
+case
+combine 1 1 round
+combine 5 1 2 1
+case
+combine 0 1 round
+combine 5 1 3 1
+case
+combine 0 1 round
+combine 5 1 3 1
+case
+combine 1 1 round
+combine 5 1 2 1
+case
+combine 0 1 round
+combine 5 1 3 1
+case
+combine 0 1 round
+combine 5 1 3 1
+case
+combine 1 1 round
+combine 5 1 2 1
+case
+combine 0 1 round
+combine 1 1 round
+combine 6 1 5 1
+case
+combine 4 1 round
+combine 5 1 1 1
+case
+combine 2 1 round
+combine 6 1 3 1
+case
+combine 2 1 round
+combine 6 1 4 1
+case
+combine 5 1 round
+combine 6 1 2 1
+end
+end
+certificate program
+version 1
+source-bytes 196
+\displaystyle \forall r \in \mathbb{N}_{0}\ \forall n, x, y \in \mathbb{Z}\ \mathbf{method}\ \operatorname{Size}(n)\ \mathbf{returns}\ (r);\ [\mathbf{true}]\ y := \operatorname{Size}(x)\ [y \ge 0]
+result 1 a
+child-bytes 98
+certificate numbers
+kind int
+statement (forall (var 97) (set ge 0) (lesseq 0 (var 97)))
+holds
+end
+end
+certificate program
+version 1
+source-bytes 321
+\displaystyle \forall n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{F}(n) = \mathbf{if}\ n = 0\ \mathbf{then}\ 0\ \mathbf{else}\ \operatorname{F}(n - 1)\ \mathbf{fi}\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{F}(n) \ge n\ \mathbf{decreases}\ n;\ [x \ge 1]\ y := \operatorname{F}(x)\ [y \ge 1]
+map 1 102
+child-bytes 158
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (neq (var 110) 0)) (lesseq 0 (sub (var 110) 1))))
+holds
+end
+child-bytes 164
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (neq (var 110) 0)) (less (sub (var 110) 1) (var 110))))
+holds
+end
+child-bytes 150
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (neq (var 110) 0)) (lesseq 0 (var 110))))
+holds
+end
+child-bytes 148
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (= (var 110) 0)) (lesseq (var 110) 0)))
+holds
+end
+child-bytes 2133
+certificate functions
+kind int
+map 102 1 (set) (set)
+hypothesis (forall (var 110) (set) (implies (and (lesseq 0 (var 110)) (neq (var 110) 0)) (= (app 102 (sub (var 110) 1)) (app 102 (var 110)))))
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq (var 110) (app 102 (var 110)))))
+statement (forall (var 110) (set) (implies (and (and (lesseq 0 (var 110)) (neq (var 110) 0)) (lesseq (sub (var 110) 1) (app 102 (sub (var 110) 1)))) (lesseq (var 110) (app 102 (sub (var 110) 1)))))
+holds
+term 97 102 (sub (var 110) 1)
+term 98 102 (var 110)
+term 99 102 (sub (add (neg 1) (var 110)) 1)
+instance 0 (var 110)
+instance 0 (add (neg 1) (var 110))
+instance 1 (var 110)
+case
+combine 0 1 round
+combine 7 1 3 1
+case
+combine 0 1 round
+combine 7 1 3 1
+case
+combine 0 1 round
+combine 7 1 3 1
+case
+combine 0 1 round
+combine 7 1 3 1
+case
+combine 0 1 round
+combine 8 1 2 1
+case
+combine 0 1 round
+combine 8 1 2 1
+case
+combine 0 1 round
+combine 8 1 2 1
+case
+combine 0 1 round
+combine 8 1 2 1
+case
+combine 0 1 round
+combine 8 1 4 1
+case
+combine 0 1 round
+combine 8 1 4 1
+case
+combine 0 1 round
+combine 8 1 4 1
+case
+combine 0 1 round
+combine 8 1 4 1
+case
+combine 3 1 round
+combine 8 1 1 1
+case
+combine 5 1 round
+combine 0 1 8 1
+case
+combine 5 1 round
+combine 8 1 1 1
+case
+combine 5 1 round
+combine 0 1 8 1
+case
+combine 0 1 3 1
+case
+combine 0 1 3 1
+case
+combine 0 1 3 1
+case
+combine 0 1 3 1
+case
+combine 4 1 round
+combine 9 1 1 1
+case
+combine 6 1 round
+combine 0 1 9 1
+case
+combine 6 1 round
+combine 9 1 1 1
+case
+combine 6 1 round
+combine 0 1 9 1
+case
+combine 3 1 round
+combine 8 1 4 1
+case
+combine 2 1 round
+combine 5 1 round
+combine 8 1 9 1
+case
+combine 7 1 round
+combine 1 1 3 1
+combine 8 1 9 1
+case
+combine 7 1 round
+combine 1 1 3 1
+combine 8 1 9 1
+case
+combine 4 1 round
+combine 9 1 3 1
+case
+combine 4 1 round
+combine 9 1 3 1
+case
+combine 8 1 round
+combine 1 1 4 1
+combine 9 1 10 1
+case
+combine 8 1 round
+combine 1 1 4 1
+combine 9 1 10 1
+case
+combine 4 1 round
+combine 9 1 5 1
+case
+combine 4 1 round
+combine 9 1 5 1
+case
+combine 8 1 round
+combine 1 1 4 1
+combine 9 1 10 1
+case
+combine 8 1 round
+combine 1 1 4 1
+combine 10 1 9 1
+end
+child-bytes 126
+certificate numbers
+kind int
+statement (forall (var 120) (set) (implies (lesseq 1 (var 120)) (lesseq 0 (var 120))))
+holds
+end
+child-bytes 403
+certificate functions
+kind int
+map 102 1 (set) (set)
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq (var 110) (app 102 (var 110)))))
+statement (forall (var 120) (set) (implies (lesseq 1 (var 120)) (lesseq 1 (app 102 (var 120)))))
+holds
+term 97 102 (var 120)
+instance 0 (var 120)
+case
+combine 0 1 round
+combine 3 1 1 1
+case
+combine 2 1 round
+combine 0 1 1 1
+combine 3 1 4 1
+end
+end
+certificate program
+version 1
+source-bytes 408
+\displaystyle \forall n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{H}(n) = 0\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{H}(n) \ge 1 \land \operatorname{H}(n) \le 0;\ \mathbf{function}\ \operatorname{G}(n) = \operatorname{H}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{G}(n) \ge 1 \land \operatorname{G}(n) \le 0;\ [x \ge 1]\ y := \operatorname{G}(x)\ [y = 7]
+map 1 102
+map 2 103
+child-bytes 126
+certificate numbers
+kind int
+statement (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq 0 (var 110))))
+holds
+end
+child-bytes 540
+certificate functions
+kind int
+map 103 1 (set) (set)
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq 1 (app 103 (var 110)))))
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq (app 103 (var 110)) 0)))
+statement (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq 1 0)))
+holds
+term 97 103 (var 110)
+instance 0 (var 110)
+instance 1 (var 110)
+case
+combine 0 1 round
+combine 4 1 2 1
+case
+combine 0 1 round
+combine 4 1 2 1
+case
+combine 1 1 round
+combine 4 1 2 1
+case
+combine 1 1 0 1
+end
+child-bytes 477
+certificate functions
+kind int
+map 102 1 (set) (set)
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq 1 (app 102 (var 110)))))
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq (app 102 (var 110)) 0)))
+statement (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq 1 (app 102 (var 110)))))
+holds
+term 97 102 (var 110)
+instance 0 (var 110)
+case
+combine 0 1 round
+combine 3 1 1 1
+case
+combine 2 1 round
+combine 3 1 0 1
+end
+child-bytes 477
+certificate functions
+kind int
+map 102 1 (set) (set)
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq 1 (app 102 (var 110)))))
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq (app 102 (var 110)) 0)))
+statement (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq (app 102 (var 110)) 0)))
+holds
+term 97 102 (var 110)
+instance 1 (var 110)
+case
+combine 0 1 round
+combine 3 1 1 1
+case
+combine 2 1 round
+combine 0 1 3 1
+end
+child-bytes 126
+certificate numbers
+kind int
+statement (forall (var 120) (set) (implies (lesseq 1 (var 120)) (lesseq 0 (var 120))))
+holds
+end
+child-bytes 691
+certificate functions
+kind int
+map 103 1 (set) (set)
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq 1 (app 103 (var 110)))))
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq (app 103 (var 110)) 0)))
+statement (forall (var 120) (set) (implies (lesseq 1 (var 120)) (= (app 103 (var 120)) 7)))
+holds
+term 97 103 (var 120)
+instance 0 (var 120)
+instance 1 (var 120)
+case
+combine 0 1 round
+combine 4 1 2 1
+case
+combine 0 1 round
+combine 4 1 2 1
+case
+combine 0 1 round
+combine 4 1 2 1
+case
+combine 0 1 round
+combine 4 1 2 1
+case
+combine 1 1 round
+combine 4 1 2 1
+case
+combine 1 1 round
+combine 4 1 2 1
+case
+combine 1 1 0 1
+case
+combine 1 1 0 1
+end
+end
+certificate program
+version 1
+source-bytes 322
+\displaystyle \forall a, b, n, x, z, w \in \mathbb{Z}\ \mathbf{function}\ \operatorname{Q}(a, b);\ \mathbf{function}\ \operatorname{G}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{G}(n) \ge n \operatorname{div} 2;\ [x \ge 0]\ z := 2 \cdot \operatorname{Q}(x, 2);\ w := \operatorname{G}(x)\ [z \le x + w]
+map 1 2900
+map 2 103
+child-bytes 1434
+certificate quotients
+proof functions
+kind int
+map 103 1 (set) (set)
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq (idiv (var 110) 2) (app 103 (var 110)))))
+statement (forall (var 120) (set) (implies (lesseq 0 (var 120)) (lesseq (mul 2 (app 2900 (var 120) 2)) (add (var 120) (app 103 (var 120))))))
+division 2900 2901
+holds
+term 102 2900 (var 120) 2
+term 104 103 (var 120)
+term 106 2901 (var 120) 2
+term 107 2900 (sub (var 120) 2) 2
+instance 0 (var 120)
+instance 5 (var 120) 2
+instance 1 (var 120) 2
+instance 2 (var 120) 2
+instance 7 (var 120) 2
+case
+combine 2 1
+case
+combine 2 1
+case
+combine 8 1
+case
+combine 0 1 round
+combine 11 1 9 1
+case
+combine 2 1
+case
+combine 2 1
+case
+combine 3 1
+case
+combine 3 1
+case
+combine 9 1
+case
+combine 0 1 round
+combine 12 1 1 1
+case
+combine 3 1
+case
+combine 3 1
+case
+combine 3 1
+case
+combine 3 1
+case
+combine 9 1
+case
+combine 0 1 round
+combine 12 1 10 1
+case
+combine 3 1
+case
+combine 3 1
+case
+combine 2 1
+case
+combine 2 1
+case
+combine 8 1
+case
+combine 1 1 round
+combine 11 1 9 1
+case
+combine 2 1
+case
+combine 2 1
+case
+combine 3 1
+case
+combine 3 1
+case
+combine 9 1
+case
+combine 11 1 round
+combine 12 1 0 1
+combine 7 1 4 1
+combine 13 1 1 1
+combine 13 1 14 1
+combine 16 1 15 1
+case
+combine 3 1
+case
+combine 3 1
+case
+combine 3 1
+case
+combine 3 1
+case
+combine 9 1
+case
+combine 11 1 round
+combine 12 1 0 1
+combine 13 1 10 1
+combine 1 1 14 1
+case
+combine 3 1
+case
+combine 3 1
+end
+child-bytes 126
+certificate numbers
+kind int
+statement (forall (var 120) (set) (implies (lesseq 0 (var 120)) (lesseq 0 (var 120))))
+holds
+end
+end
+certificate program
+version 1
+source-bytes 206
+\displaystyle \forall n, x, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{F}(n)\ \mathbf{requires}\ n \ge 0\ \mathbf{ensures}\ \operatorname{F}(n) \ge 0;\ [x \ge 0]\ y := \operatorname{F}(x)\ [y \ge 1]
+map 1 102
+child-bytes 126
+certificate numbers
+kind int
+statement (forall (var 120) (set) (implies (lesseq 0 (var 120)) (lesseq 0 (var 120))))
+holds
+end
+child-bytes 379
+certificate functions
+kind int
+map 102 1 (set) (set)
+hypothesis (forall (var 110) (set) (implies (lesseq 0 (var 110)) (lesseq 1 (app 102 (var 110)))))
+statement (forall (var 120) (set) (implies (lesseq 0 (var 120)) (lesseq 1 (app 102 (var 120)))))
+holds
+term 97 102 (var 120)
+instance 0 (var 120)
+case
+combine 0 1 round
+combine 3 1 1 1
+case
+combine 2 1 round
+combine 3 1 0 1
+end
+end
+certificate program
+version 1
+source-bytes 208
+\displaystyle \forall n, y \in \mathbb{Z}\ \mathbf{function}\ \operatorname{F}(n)\ \mathbf{requires}\ n \ge 1\ \mathbf{ensures}\ \operatorname{F}(n) \ge 1;\ [y = 0]\ \mathbf{skip}\ [\operatorname{F}(y) \ge 1]
+map 1 102
+child-bytes 304
+certificate functions
+kind int
+map 102 1 (set) (set)
+hypothesis (forall (var 110) (set) (lesseq 1 (app 102 (var 110))))
+statement (forall (var 121) (set) (implies (= (var 121) 0) (lesseq 1 (app 102 (var 121)))))
+holds
+term 97 102 (var 121)
+instance 0 (var 121)
+case
+combine 3 1 round
+combine 4 1 0 1
+end
 end
