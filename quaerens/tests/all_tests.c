@@ -82,6 +82,7 @@
  *       4.1 test_algebraic_structures
  *       4.2 test_book_groups
  *       4.3 test_book_lattices
+ *       4.6al test_quantified_roots
  *       4.5al test_algebraic_fields
  *       4.4al test_algebraic_independence
  *       4.4 test_book_polynomials_and_fields
@@ -825,6 +826,7 @@
  *       25.147a test_integer_factor_certificates
  *       25.147a test_historical_unsound_certificates
  *       25.390 test_real_analysis_certificates
+ *       25.702 test_quantified_root_certificates
  *       25.701 test_algebraic_field_certificates
  *       25.700 test_algebraic_independence_certificates
  *       25.391 test_radical_field_certificates
@@ -3013,6 +3015,17 @@ static int test_book_polynomials_and_fields(void) {
     passed = check_block_combined("tests/algebraic_structures/false_book_field_extensions.tex", BLOCK_NONE_PROVED, 14, -1) && passed;
     passed = check_result(unjustified_steps == 0, "every step of the written proofs passed its independent check") && passed;
     return passed ? 0 : 1;
+}
+
+/* 4.6al. Controlla l'implicazione su tutti i fattori ammessi. Una
+ * frazione non definita resta senza verdetto anche dopo cancellazione. */
+static int test_quantified_roots(void) {
+    static const char *const expected[][2]={
+        {"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},{"P",NULL},
+        {"F",NULL},{"F",NULL},{"F",NULL},{"F",NULL},{"N",NULL},{"N",NULL},{"N",NULL}
+    };
+    return !public_query_results("quantified_roots.tex",expected,sizeof expected/sizeof *expected) ||
+           unjustified_steps!=0;
 }
 
 /* 4.5al. La base deve generare proprio il campo dichiarato. I controlli
@@ -261686,6 +261699,38 @@ static int test_parameter_power_log_certificate(void) {
 #endif
 
 #ifdef CHECKER_ALONE
+/* 25.702. Il fattore lineare e' indispensabile anche se la sua radice
+ * e' esclusa: senza di esso il prodotto non coincide con la premessa. */
+static int test_quantified_root_certificates(void) {
+    const char *family="root-identity";
+    const char *source="\\forall x\\in\\mathbb{R}\\ ((x^3-x^2-2x+2=0\\land x\\notin\\mathbb{Q})\\implies \\frac{1}{x}=\\frac{x}{2})";
+    const char *body=
+        "factors 2\nentry 1 1 0 1\n"
+        "polynomial factor 1\nentry -1 1 0 1\nentry 1 1 0 1\nirreducible 1\nentry 0 1 0 1\nentry 0 1 0 1\n"
+        "polynomial factor 2\nentry -2 1 0 1\nentry 0 1 0 1\nentry 1 1 0 1\n"
+        "irreducible 2\nentry 0 1 0 1\nentry 2 1 0 1\nresult true\n";
+    CkExpected correct={source,"true"},changed={"0=1","true"},wrong={source,"false"};
+    if(source_answer_fixture(family,source,body,NULL,&correct,1000000)!=CK_ACCEPTED ||
+       source_answer_fixture(family,source,body,NULL,&changed,1000000)!=CK_REJECTED ||
+       source_answer_fixture(family,source,body,NULL,&wrong,1000000)!=CK_REJECTED ||
+       source_answer_fixture(family,source,body,NULL,NULL,1)==CK_ACCEPTED)return 1;
+    const char *bad[]={
+        "\\forall x\\in\\mathbb{R}\\ ((x^3-x^2-2x+2=0)\\implies \\frac{1}{x}=\\frac{x}{2})",
+        "\\forall x\\in\\mathbb{R}\\ ((x^3-x^2-2x+2=0\\land y\\notin\\mathbb{Q})\\implies x^2=2)",
+        "\\forall x\\in\\mathbb{R}\\ ((x^3-x^2-2x+2=0\\land x\\notin\\mathbb{Q})\\implies \\frac{1}{x}=\\frac{x}{3})",
+        "\\forall x\\in\\mathbb{R}\\ ((x^3-x^2-2x+2=0\\land x\\notin\\mathbb{Q})\\implies \\frac{x^2-2}{x^2-2}=1)",
+        "\\forall x\\in\\mathbb{R}\\ ((x^3-x^2-2x+2=0\\land x\\notin\\mathbb{Q})\\implies x^2=2)\\land 1=0"
+    };
+    for(size_t i=0;i<sizeof bad/sizeof *bad;i++)
+        if(source_answer_fixture(family,bad[i],body,NULL,NULL,1000000)!=CK_REJECTED)return 1;
+    char forged[512];
+    snprintf(forged,sizeof forged,"factors 1\nentry 1 1 0 1\n%s",strstr(body,"polynomial factor 2"));
+    if(source_answer_fixture(family,source,forged,NULL,NULL,1000000)!=CK_REJECTED)return 1;
+    snprintf(forged,sizeof forged,"%s",body);
+    *strstr(forged,"2 1 0 1\nresult")='3';
+    return source_answer_fixture(family,source,forged,NULL,NULL,1000000)!=CK_REJECTED;
+}
+
 /* 25.701. Un campo quadratico raggiunge gia' la dimensione ambiente
  * dopo il primo prodotto. Cambiare il generatore o togliere il secondo
  * vettore non puo' lasciare valido il testimone. */
@@ -274367,6 +274412,7 @@ static const Test tests[] = {
 #endif
     {"physics/test_physical_quantities", WITH_ENGINE, IN_ENGINE(test_physical_quantities)},
     {"checker/test_physical_certificates", CHECKER_ONLY, IN_CHECKER(test_physical_certificates)},
+    {"checker/test_quantified_root_certificates", CHECKER_ONLY, IN_CHECKER(test_quantified_root_certificates)},
     {"checker/test_algebraic_field_certificates", CHECKER_ONLY, IN_CHECKER(test_algebraic_field_certificates)},
     {"checker/test_algebraic_independence_certificates", CHECKER_ONLY, IN_CHECKER(test_algebraic_independence_certificates)},
     {"checker/test_radical_field_certificates", CHECKER_ONLY, IN_CHECKER(test_radical_field_certificates)},
@@ -274516,6 +274562,7 @@ static const Test tests[] = {
     {"algebraic_structures/test_book_lattices", WITH_ENGINE, IN_ENGINE(test_book_lattices)},
     {"algebraic_structures/test_book_matrix_structures", WITH_ENGINE, IN_ENGINE(test_book_matrix_structures)},
     {"algebraic_structures/test_book_permutation_groups", WITH_ENGINE, IN_ENGINE(test_book_permutation_groups)},
+    {"algebraic_structures/test_quantified_roots", WITH_ENGINE, IN_ENGINE(test_quantified_roots)},
     {"algebraic_structures/test_algebraic_fields", WITH_ENGINE, IN_ENGINE(test_algebraic_fields)},
     {"algebraic_structures/test_algebraic_independence", WITH_ENGINE, IN_ENGINE(test_algebraic_independence)},
     {"algebraic_structures/test_book_polynomials_and_fields", WITH_ENGINE, IN_ENGINE(test_book_polynomials_and_fields)},

@@ -4,6 +4,9 @@
  *
  * COSA FA
  *
+ * Nel capitolo 472 l'accettazione certifica la verita' o falsita'
+ * dell'identita' su tutte le radici reali ammesse, con tutti i divisori
+ * definiti e non nulli in ciascun punto, anche prima delle cancellazioni.
  * Nel capitolo 471 l'accettazione verifica il grado su Q, la base,
  * l'uguaglianza o l'appartenenza ai campi reali indicati nella sorgente.
  * Per il capitolo 470 l'accettazione stabilisce il valore di verita'
@@ -2202,6 +2205,7 @@
  *       sorgente di una tabella dei segni (277a-1).
  *  278. Una richiesta risolta a pezzi.
  *  240. Serie: dominio originale, criteri logaritmici, Dirichlet e Stirling
+ *  472. Identita' razionali alle radici reali ammesse.
  *  471. Spazi generati e uguaglianza di sottocampi reali.
  *  470. Indipendenza su Q in una immersione reale certificata.
  *  241. Integrali dipendenti dall'indice e maggiorazioni dei resti
@@ -123518,6 +123522,107 @@ done:
 }
 
 /* =============================================================================
+ * 472. IDENTITA' RAZIONALI ALLE RADICI REALI
+ * =============================================================================
+ * Il prodotto verificato da ck_dpo_factors esaurisce le radici. Un
+ * irriducibile su Q ha una radice razionale se e solo se e' lineare.
+ * Per gli altri, le variazioni di Sturm ai due infiniti decidono se vi
+ * siano radici reali. Una sola divisione per f decide l'annullamento
+ * simultaneo su tutte le sue radici: se h ne condivide una, il minimo
+ * f divide h. Il prodotto incrociato non elimina i vincoli sui divisori.
+ */
+
+/* Rilegge le due equazioni. La differenza a sinistra dev'essere un
+ * polinomio, la tesi conserva separatamente i due domini originali.
+ * Il chiamante libera q, l ed r anche in caso di lettura parziale. */
+static int ck_al_root_source(CkLaSource *s,CkDpoQuery *q,CkDpoRational *l,CkDpoRational *r,int *irrational) {
+    CkLasPolynomial a={0},b={0};
+    int ok=0;
+    if(!ck_la_expect(s,"\\forall") || !ck_lu_letter(s,&q->letter) || q->letter>'z' || q->letter<'a' ||
+       !ck_la_expect(s,"\\in") || !ck_la_expect(s,"\\mathbb{R}") || !ck_la_expect(s,"(") ||
+       !ck_la_expect(s,"(") || !ck_dpo_polynomial(s,q->letter,&a) || !ck_la_expect(s,"=") ||
+       !ck_dpo_polynomial(s,q->letter,&b) || !ck_las_poly_add(s->work,&a,&b,1,&q->a.n) ||
+       q->a.n.degree<1)goto done;
+    *irrational=ck_la_take(s,"\\land");
+    if(*irrational && (!ck_lu_exact_letter(s,q->letter) || !ck_la_expect(s,"\\notin") ||
+                        !ck_la_expect(s,"\\mathbb{Q}")))goto done;
+    if(!ck_la_expect(s,")") || !ck_la_expect(s,"\\implies") ||
+       !ck_dpo_expression(s,q->letter,&q->seen,l) || !ck_la_expect(s,"=") ||
+       !ck_dpo_expression(s,q->letter,&q->seen,r) || !ck_la_expect(s,")"))goto done;
+    ck_la_space(s);
+    ok=!*s->at && ck_status==CK_ACCEPTED;
+done:
+    ck_las_poly_free(&a);
+    ck_las_poly_free(&b);
+    return ok;
+}
+
+/* Verifica che il prodotto delle guardie non si annulli su f e aggiorna
+ * la congiunzione dei confronti solo in presenza di radici reali. */
+static int ck_al_root_factor(CkLaWork *w,const CkLasPolynomial *f,const CkLasPolynomial *guard,
+                             const CkLasPolynomial *difference,int *truth) {
+    CkLasSturm sturm={0};
+    CkLasPolynomial r={0};
+    int a,b,ok=0;
+    if(!ck_las_sturm(w,f,&sturm) || !ck_las_variations(w,&sturm,ck_num_int(0),-1,&a) ||
+       !ck_las_variations(w,&sturm,ck_num_int(0),1,&b) || a<b)goto done;
+    if(a>b){
+        if(!ck_las_poly_remainder(w,guard,f,&r) || r.degree<0)goto done;
+        ck_las_poly_free(&r);
+        if(!ck_las_poly_remainder(w,difference,f,&r))goto done;
+        if(r.degree>=0)*truth=0;
+    }
+    ok=1;
+done:
+    ck_las_poly_free(&r);
+    ck_las_sturm_free(&sturm);
+    return ok;
+}
+
+/* Verifica la sorgente completa e la polarita'. Le frazioni restano
+ * non ridotte: a/b=c/d equivale ad ad-bc=0 sui domini controllati. */
+static CkAnswer ck_al_root_check(const char **text,const char **why,long long budget,const CkExpected *expected) {
+    ck_begin(*text,budget);
+    CkLaWork w={(unsigned long long)ck_eval_limit,SIZE_MAX};
+    CkDpoQuery q={0};
+    CkDpoRational l={0},r={0};
+    CkLasPolynomial guard={0},left={0},right={0},difference={0};
+    char *source=NULL;
+    int irrational,ok=0,truth=1;
+    if(!ck_word("certificate") || !ck_word("root-identity") || !ck_tr_line() ||
+       !ck_word("version") || !ck_word("1") || !ck_tr_line())goto done;
+    source=ck_la_source_text(&w);
+    CkLaSource s={.at=source,.work=&w,.domain={.kind='Q'}};
+    if(!source || !ck_al_root_source(&s,&q,&l,&r,&irrational) || !ck_dpo_factors(&w,&q) ||
+       !ck_las_poly_product(&w,&l.g,&r.g,&guard) || !ck_las_poly_product(&w,&l.n,&r.d,&left) ||
+       !ck_las_poly_product(&w,&r.n,&l.d,&right) || !ck_las_poly_add(&w,&left,&right,1,&difference))goto done;
+    for(int i=0;i<q.factors_count;i++){
+        if(irrational && q.factors[i].degree==1)continue;
+        if(!ck_al_root_factor(&w,&q.factors[i],&guard,&difference,&truth))goto done;
+    }
+    const char *result=truth?"true":"false";
+    if(!ck_word("result") || !ck_word(result) || !ck_tr_line() || !ck_word("end") || !ck_tr_line())goto done;
+    ck_expect_theorem(expected,source,result);
+    ok=ck_status==CK_ACCEPTED;
+done:
+    if(!ok && ck_status==CK_ACCEPTED)ck_reject("inconsistent root identity, factorization or domain");
+    *text=ck_cursor;
+    *why=ck_status==CK_ACCEPTED?"checked all eligible real factors and source divisors":ck_reason;
+    free(source);
+    ck_dms_factor_clear(&q);
+    ck_dpo_clear(&q.a);
+    ck_dpo_clear(&l);
+    ck_dpo_clear(&r);
+    ck_las_poly_free(&guard);
+    ck_las_poly_free(&left);
+    ck_las_poly_free(&right);
+    ck_las_poly_free(&difference);
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+/* =============================================================================
  * 241. LIMITI DI INTEGRALI: DOMINI, PRIMITIVE E RESTI COMPOSTI
  * ============================================================================
  *
@@ -184771,6 +184876,9 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate statement", 21) && isspace((unsigned char)start[21])) return ck_statement(text, why, steps,expected);
     if (!strncmp(start, "certificate dag", 15) && isspace((unsigned char)start[15])) return ck_dag(text, why, steps,expected);
     if (!strncmp(start,"certificate rational-order",26) && isspace((unsigned char)start[26])) return ck_rational_order(text,why,steps,expected);
+    static const char ck_al_root_header[]="certificate root-identity";
+    if(!strncmp(start,ck_al_root_header,sizeof ck_al_root_header-1) && isspace((unsigned char)start[sizeof ck_al_root_header-1]))
+        return ck_al_root_check(text,why,steps,expected);
     static const char ck_al_generated_header[]="certificate generated-field";
     if(!strncmp(start,ck_al_generated_header,sizeof ck_al_generated_header-1) && isspace((unsigned char)start[sizeof ck_al_generated_header-1]))
         return ck_al_check(text,why,steps,expected);

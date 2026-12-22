@@ -17733,6 +17733,27 @@ the number of entries. The embedding and resource limitations of chapter
 470 apply. These forms do not quantify over abstract extensions or
 describe complex embeddings, normality or Galois groups.
 
+### Rational identities at real algebraic roots (chapter 472)
+
+Quantify one lowercase real variable other than `i`. Enclose the premise
+in parentheses. Its two sides are rational polynomials with nonconstant
+difference. Optionally require the same variable to be irrational.
+
+~~~latex
+\forall a\in\mathbb{R}\ ((a^3-a^2-2a+2=0\land a\notin\mathbb{Q})\implies \frac{1}{a}=\frac{a}{2})
+\forall x\in\mathbb{R}\ ((x^2=3)\implies \frac{1}{x+1}=\frac{x-1}{2})
+~~~
+
+The conclusion compares rational functions with integer powers.
+The root-identity certificate includes the exact rational factorization
+with multiplicities. Linear factors have rational roots. Sturm counts
+exclude factors without real roots. On each remaining factor, reduction
+checks every original divisor and the equality. A nonzero remainder of
+the difference refutes the claim when the domain checks pass. An empty
+set of eligible roots makes the implication true. This method abstains
+on a pole at any eligible root, even after cancellation, and on incomplete
+factorizations or exhausted work. It checks a proposed expression.
+
 ### Exact trigonometric values and rational logarithm compositions
 
 Closed `sin`, `cos`, `tan` and `cot` requests accept an explicitly grouped

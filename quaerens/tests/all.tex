@@ -232,6 +232,30 @@ A number is shown algebraic by the polynomial it is a root of, written as the eq
 \item $\displaystyle (\sqrt{5 - 2\sqrt{6}})^{4} - 10(\sqrt{5 - 2\sqrt{6}})^{2} + 1 = 0$
 \end{enumerate}
 
+% FILE: quantified_roots
+\subsection{Rational identities at real algebraic roots}
+The first item checks the proposed inverse in Franciosi--de Giovanni
+7.1.23. The rational root of the quartic is excluded there. Removing
+that condition changes the answer. Repeated factors, nonreal factors,
+cancellation and empty sets of eligible roots test the domain checks.
+Expect six proofs, four refutations and three unresolved inputs.
+\begin{enumerate}
+% 7.1.23
+\item $\displaystyle \forall a \in \mathbb{R}\ ((a^{4} - a^{3} - 4a + 4 = 0 \land a \notin \mathbb{Q}) \implies \frac{1}{1 + a} = \frac{1}{5} - \frac{1}{5}a + \frac{1}{5}a^{2})$
+\item $\displaystyle \forall x\in\mathbb{R}\ (((x^2-2)^2(x-1)=0\land x\notin\mathbb{Q})\implies \frac{1}{x-1}=x+1)$
+\item $\displaystyle \forall y\in\mathbb{R}\ (((y^2+1)(y^2-3)=0\land y\notin\mathbb{Q})\implies \frac{1}{y^2+1}=\frac{1}{4})$
+\item $\displaystyle \forall z\in\mathbb{R}\ ((z^2=1\land z\notin\mathbb{Q})\implies 0=1)$
+\item $\displaystyle \forall t\in\mathbb{R}\ (((t^2-2)(t^2-3)=0\land t\notin\mathbb{Q})\implies \frac{6}{t^2}=5-t^2)$
+\item $\displaystyle \forall s\in\mathbb{R}\ ((2s^2=3\land s\notin\mathbb{Q})\implies \frac{1}{s}=\frac{2s}{3})$
+\item $\displaystyle \forall a\in\mathbb{R}\ ((a^4-a^3-4a+4=0)\implies \frac{1}{1+a}=\frac{1-a+a^2}{5})$
+\item $\displaystyle \forall a\in\mathbb{R}\ ((a^4-a^3-4a+4=0\land a\notin\mathbb{Q})\implies \frac{1}{2+a}=\frac{1-a+a^2}{5})$
+\item $\displaystyle \forall t\in\mathbb{R}\ (((t^2-2)(t^2-3)=0\land t\notin\mathbb{Q})\implies \frac{1}{t}=\frac{t}{2})$
+\item $\displaystyle \forall b\in\mathbb{R}\ ((b^2=7\land b\notin\mathbb{Q})\implies b=0)$
+\item $\displaystyle \forall x\in\mathbb{R}\ ((x^2=2\land x\notin\mathbb{Q})\implies \frac{x^2-2}{x^2-2}=1)$
+\item $\displaystyle \forall x\in\mathbb{R}\ ((x^2=2\land x\notin\mathbb{Q})\implies \frac{1}{\frac{1}{x^2-2}}=0)$
+\item $\displaystyle \forall x\in\mathbb{R}\ ((x-x=0\land x\notin\mathbb{Q})\implies x=1)$
+\end{enumerate}
+
 % FILE: algebraic_fields
 \subsection{Generated real fields, degree and bases}
 Franciosi--de Giovanni, sections 7.1 and 7.2. Each basis claim includes

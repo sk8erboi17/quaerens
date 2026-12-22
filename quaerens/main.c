@@ -4,6 +4,7 @@
  *
  * COSA FA
  *
+ * Alle radici reali la riduzione per fattori conserva i domini (472).
  * La chiusura per prodotti dei generatori determina i sottocampi (471).
  * Nei campi reali il rango delle coordinate decide l'indipendenza su Q
  * solo dopo avere certificato l'irriducibilita' del generatore (470).
@@ -1223,6 +1224,7 @@
  *       un intero che sta in un angolo solo (290b)
  *   58. Casi, testimoni e composizione delle prove locali (con 18n-4,
  *       18n-5 e 18p-261: gli interi dove un divisore si annulla)
+ *  472. Identita' razionali alle radici reali di un polinomio.
  *  471. Chiusura dei sottocampi reali, gradi, basi e inclusioni.
  *  470. Indipendenza razionale e polinomi minimi nei campi reali.
  *  251. Campi reali isolati: radicali, torri affini, rami e composizione
@@ -9461,13 +9463,13 @@ typedef struct {
     long long degree;         /* Grado asserito per AL_DEGREE. */
 } AlRelation;
 
-/* 471a. Consuma il dominio razionale scritto per esteso. */
-static int al_rationals(void) {
+/* 471a. Consuma il dominio numerico richiesto scritto per esteso. */
+static int al_domain(int name) {
     if(!is_command("mathbb"))return 0;
     next_token();
     if(!is_char('{'))return 0;
     next_token();
-    if(token.kind!=T_LETTER || token.ch!='Q')return 0;
+    if(token.kind!=T_LETTER || token.ch!=name)return 0;
     next_token();
     if(!is_char('}'))return 0;
     next_token();
@@ -9508,11 +9510,11 @@ static int al_read_field(const char *source,AlRelation *r) {
         next_token();
         if(!is_char('{'))return 0;
         next_token();
-        if(!al_rationals() || !is_char('}'))return 0;
+        if(!al_domain('Q') || !is_char('}'))return 0;
         next_token();
         if(token.kind!=T_OPEN || token.ch!='(')return 0;
         next_token();
-        if(!al_rationals() || !al_list(r) || !is_char(','))return 0;
+        if(!al_domain('Q') || !al_list(r) || !is_char(','))return 0;
         r->split=r->terms;
         next_token();
         if(!al_list(r) || token.kind!=T_CLOSE || token.ch!=')')return 0;
@@ -9520,10 +9522,10 @@ static int al_read_field(const char *source,AlRelation *r) {
     }else if(is_char('[') || (token.kind==T_OPEN && token.ch=='[')){
         r->kind=AL_DEGREE;
         next_token();
-        if(!al_rationals() || !al_list(r) || !is_char(':'))return 0;
+        if(!al_domain('Q') || !al_list(r) || !is_char(':'))return 0;
         r->split=r->terms;
         next_token();
-        if(!al_rationals() || !(is_char(']') || (token.kind==T_CLOSE && token.ch==']')))return 0;
+        if(!al_domain('Q') || !(is_char(']') || (token.kind==T_CLOSE && token.ch==']')))return 0;
         next_token();
         if(!is_char('='))return 0;
         next_token();
@@ -9533,14 +9535,14 @@ static int al_read_field(const char *source,AlRelation *r) {
     }else{
         if(is_command("mathbb")){
             r->kind=AL_EQUAL;
-            if(!al_rationals() || !al_list(r) || !is_char('='))return 0;
+            if(!al_domain('Q') || !al_list(r) || !is_char('='))return 0;
         }else{
             if(!al_term(r) || !(is_command("in") || is_command("notin")))return 0;
             r->kind=is_command("in")?AL_IN:AL_OUT;
         }
         r->split=r->terms;
         next_token();
-        if(!al_rationals() || !al_list(r))return 0;
+        if(!al_domain('Q') || !al_list(r))return 0;
     }
     return token.kind==T_END && !syntax_error && !failure;
 }
@@ -9570,7 +9572,7 @@ static int al_read_relation(const char *source, AlRelation *r) {
     }while(is_char(','));
     if(!is_command("in"))return 0;
     next_token();
-    if(!al_rationals())return 0;
+    if(!al_domain('Q'))return 0;
     if(token.kind!=T_OPEN || token.ch!='(')return 0;
     next_token();
     r->linear=parse_expr();
@@ -9592,6 +9594,47 @@ static int al_read_relation(const char *source, AlRelation *r) {
         next_token();
     }while(is_command("land"));
     if(names || token.kind!=T_CLOSE || token.ch!=')')return 0;
+    next_token();
+    return token.kind==T_END && !syntax_error && !failure;
+}
+
+/* 472a. Le due differenze vivono nell'arena. La prima fissa le radici,
+ * la seconda confronta le funzioni. L'esclusione dei razionali riguarda
+ * soltanto la lettera legata; gli altri nomi non diventano parametri. */
+static int al_read_root(const char *source,int *letter,int *irrational,Node **premise,Node **claim) {
+    cursor=source;
+    next_token();
+    if(!is_command("forall"))return 0;
+    next_token();
+    if(token.kind!=T_LETTER || token.ch<'a' || token.ch>'z' || token.ch=='i')return 0;
+    *letter=token.ch;
+    next_token();
+    if(!is_command("in"))return 0;
+    next_token();
+    if(!al_domain('R') || token.kind!=T_OPEN || token.ch!='(')return 0;
+    next_token();
+    if(token.kind!=T_OPEN || token.ch!='(')return 0;
+    next_token();
+    Statement p={0},c={0};
+    parse_comparison(&p);
+    if(syntax_error || failure || p.relation!=REL_EQ)return 0;
+    *premise=node_new(N_SUB,p.lhs,p.rhs);
+    *irrational=is_command("land");
+    if(*irrational){
+        next_token();
+        if(token.kind!=T_LETTER || token.ch!=*letter)return 0;
+        next_token();
+        if(!is_command("notin"))return 0;
+        next_token();
+        if(!al_domain('Q'))return 0;
+    }
+    if(token.kind!=T_CLOSE || token.ch!=')')return 0;
+    next_token();
+    if(!is_command("implies"))return 0;
+    next_token();
+    parse_comparison(&c);
+    if(syntax_error || failure || c.relation!=REL_EQ || token.kind!=T_CLOSE || token.ch!=')')return 0;
+    *claim=node_new(N_SUB,c.lhs,c.rhs);
     next_token();
     return token.kind==T_END && !syntax_error && !failure;
 }
@@ -218716,14 +218759,25 @@ static int dpo_answer(const DpoQuery *q, const DpoFactors *factors, char *out, s
     return !failure;
 }
 
+/* Registra unita', fattori con ripetizioni e prove di irriducibilita'.
+ * La stessa lista certifica sia il prodotto sia la copertura in 472. */
+static void al_cert_factors(const DpoFactors *encoded) {
+    cert_add("factors %d\n",encoded->count);
+    la_cert_entry(num_frac(encoded->unit));
+    for (int i=0;i<encoded->count;i++) {
+        las_cert_polynomial("factor",&encoded->factor[i]);
+        cert_add("irreducible %d\n",encoded->proof[i]);
+        la_cert_entry(num_frac(encoded->shift[i])); la_cert_entry(num_frac(encoded->prime[i]));
+    }
+}
+
 /* Certificato 230: sorgente e risposta complete, piu' i soli coefficienti
  * di Bezout necessari. Il verificatore rilegge entrambi i testi. */
 /* Scrive la fattorizzazione codificata e la partizione completa dei suoi
  * fattori irriducibili nei fattori multivariati mostrati. */
 static void dmp_cert_factors(const DpoFactors *factors) {
     const DpoFactors *encoded=factors->encoded;
-    cert_add("factors %d\n",encoded->count);la_cert_entry(num_frac(encoded->unit));
-    for(int i=0;i<encoded->count;i++){las_cert_polynomial("factor",&encoded->factor[i]);cert_add("irreducible %d\n",encoded->proof[i]);la_cert_entry(num_frac(encoded->shift[i]));la_cert_entry(num_frac(encoded->prime[i]));}
+    al_cert_factors(encoded);
     cert_add("groups %d\n",factors->count);for(int i=0;i<encoded->count;i++)cert_add("group %d\n",factors->group[i]);
 }
 
@@ -218758,13 +218812,7 @@ static int dpo_certificate(LaWork *w,const char *source, const DpoQuery *q, cons
     } else if (q->operation==PO_FACTOR) {
         const DpoFactors *encoded=factors->encoded?factors->encoded:factors;
         if(q->variables)cert_add("radix %d\n",q->radix);
-        cert_add("factors %d\n",encoded->count);
-        la_cert_entry(num_frac(encoded->unit));
-        for (int i=0;i<encoded->count;i++) {
-            las_cert_polynomial("factor",&encoded->factor[i]);
-            cert_add("irreducible %d\n",encoded->proof[i]);
-            la_cert_entry(num_frac(encoded->shift[i])); la_cert_entry(num_frac(encoded->prime[i]));
-        }
+        al_cert_factors(encoded);
         if(q->variables){cert_add("groups %d\n",factors->count);for(int i=0;i<encoded->count;i++)cert_add("group %d\n",factors->group[i]);}
     }
     if(q->variables && q->operation==PO_SIMPLIFY){
@@ -293998,6 +294046,105 @@ done:
 }
 
 /* =============================================================================
+ * 472. IDENTITA' RAZIONALI ALLE RADICI REALI
+ * =============================================================================
+ * Ogni radice di P appartiene a un fattore irriducibile f su Q. E'
+ * razionale esattamente quando f e' lineare. Sturm distingue i fattori
+ * con radici reali dagli altri. In Q[X]/(f) il valore di h e' zero se
+ * e solo se il resto e' nullo: il nucleo della valutazione in una
+ * qualsiasi radice di f e' (f). Basta quindi un calcolo per fattore,
+ * anche se le radici sono molte. Un solo resto non nullo della differenza
+ * confuta la tesi, ma verifichiamo il dominio su tutti i fattori ammessi.
+ */
+
+/* Restituisce in zero la divisibilita' di h per f, oppure fallisce se
+ * non si puo' completare la divisione nel bilancio corrente. */
+static int al_root_zero(LaWork *w,const LasPolynomial *h,const LasPolynomial *f,int *zero) {
+    LasPolynomial q={0},r={0};
+    int ok=las_poly_divrem(w,h,f,&q,&r);
+    if(ok)*zero=r.degree<0;
+    las_poly_clear(w,&q);
+    las_poly_clear(w,&r);
+    return ok;
+}
+
+/* Conta le radici reali distinte del fattore. Ai due infiniti bastano
+ * i segni dei coefficienti direttivi e la parita' dei gradi. */
+static int al_root_count(LaWork *w,const LasPolynomial *f,int *count) {
+    LasSturm s={0};
+    int left,right;
+    int ok=las_sturm_build(w,f,&s) &&
+           las_sturm_variations(w,&s,frac_int(0),-1,&left) &&
+           las_sturm_variations(w,&s,frac_int(0),1,&right);
+    las_sturm_clear(w,&s);
+    if(ok)*count=left-right;
+    return ok;
+}
+
+/* Decide l'implicazione solo con premessa polinomiale non identicamente
+ * nulla. La guardia di 197 conserva anche i divisori poi cancellati.
+ * I due esiti nascono dalla stessa scansione finita dei fattori. */
+static int al_root_identity(const char *source,Verdict *verdict) {
+    if(!strstr(source,"\\implies") || !strstr(source,"\\mathbb{R}"))return 0;
+    arena_used=arena_keep;
+    big_restart();
+    failure=syntax_error=NULL;
+    LaWork w=la_work();
+    if(qa_search_limit && qa_depth && !qa_restoring)w.operation_limit=qa_budget_left();
+    DpoQuery q={.operation=PO_FACTOR};
+    DpoFactors f={0};
+    int ok=0,irrational,eligible=0,failed=-1;
+    if(!al_read_root(source,&q.letter,&irrational,&q.argument[0],&q.argument[1]) ||
+       !la_domain(&w,LA_Q,0,&q.domain) ||
+       !dpo_rational(&w,&q,q.argument[0],&q.a) || q.a.g.degree!=0 || q.a.n.degree<1 ||
+       !dpo_rational(&w,&q,q.argument[1],&q.b) || !dpo_factorize(&w,&q.a.n,&f))goto done;
+    for(int i=0;i<f.count;i++){
+        const LasPolynomial *p=&f.factor[i];
+        if(irrational && p->degree==1)continue;
+        int roots,pole,zero;
+        if(!al_root_count(&w,p,&roots))goto done;
+        if(!roots)continue;
+        eligible++;
+        if(!al_root_zero(&w,&q.b.g,p,&pole) || pole ||
+           !al_root_zero(&w,&q.b.n,p,&zero))goto done;
+        if(!zero && failed<0)failed=i;
+    }
+
+    /* La scomposizione completa comprende anche i fattori esclusi. */
+    certificate_length=certificate_broken=0;
+    cert_add("certificate root-identity\nversion 1\n");
+    series_certificate_text("source",source);
+    al_cert_factors(&f);
+    if(!al_check(source,failed<0))goto done;
+    proof_reset();
+    char factors[MAX_FORMULA];
+    if(!dpo_answer(&q,&f,factors,sizeof factors))goto done;
+    proof_add("Factor the difference in the hypothesis as $%s$ over $\\mathbb{Q}$. ",factors);
+    if(irrational)proof_add("Discard the linear factors, whose roots are rational. ");
+    proof_add("Sturm counts leave %d factors with real roots, counting multiplicity. ",eligible);
+    if(eligible){
+        proof_add("No remaining factor divides the product of the original divisors. ");
+        if(failed<0)proof_add("Each divides the numerator of the difference, so the two values agree at every eligible root.");
+        else{
+            factors[0]=0;
+            dpo_latex(&f.factor[failed],q.letter,factors,sizeof factors);
+            proof_add("The numerator of the difference has nonzero remainder modulo $%s$. "
+                      "Any real root of this irreducible factor refutes the equality.",factors);
+        }
+    }else proof_add("No real number satisfies the hypothesis.");
+    if(failure || proof_broken)goto done;
+    *verdict=(Verdict){.outcome=failed<0?PROVED:REFUTED,.method="by reduction at real algebraic roots",
+                       .proof=proof_text,.certificate=certificate_text};
+    ok=1;
+done:
+    dpo_factors_clear(&w,&f);
+    dpo_query_clear(&w,&q);
+    (void)qa_work(w.operations);
+    failure=syntax_error=NULL;
+    return ok;
+}
+
+/* =============================================================================
  * 300. MATRICI CON COSTANTI IRRAZIONALI, TRASCENDENTI E FUNZIONI
  * =============================================================================
  * Un solo campo di lavoro per entrate come \sqrt{2}, \sqrt[3]{4},
@@ -326807,6 +326954,7 @@ static Verdict prove_core_body(const Item *item) {
         if (prove_sparse_real(formula,&algebraic_value)) return nfd_route("sparse real arithmetic (chapter 198h)","sums and products of real monomials with domain guards",algebraic_value);
         if (prove_real_congruence(formula,&algebraic_value)) return nfd_route("real equality saturation (chapter 198j)","compositions of real operators with explicit domain guards",algebraic_value);
         if (prove_wide_rational_order(formula,&algebraic_value)) return nfd_route("exact rational comparison","a closed order relation over defined rationals",algebraic_value);
+        if (al_root_identity(formula,&algebraic_value)) return nfd_route("real algebraic roots (chapter 472)","a rational identity at every eligible real root of a polynomial",algebraic_value);
         if (al_prove(formula,&algebraic_value)) return nfd_route("real number fields (chapters 470 and 471)","rational independence and generated fields of real radical expressions",algebraic_value);
         if (prove_radical_field(formula,&algebraic_value)) return nfd_route("isolated real algebraic fields (chapter 251)","closed real radicals and affine radical towers with independent branch witnesses",algebraic_value);
 
