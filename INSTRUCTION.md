@@ -13799,6 +13799,81 @@ and for an isomorphism the two Cartan subalgebras with their root vectors. Chapt
 830–833 of `checker.c` build the algebras again from the equations and compute every
 rank, series, centroid and Cartan matrix on their own.
 
+### 5.72 Representations and characters (chapters 834–836)
+
+Finite-dimensional representations of semisimple complex Lie algebras: how a
+tensor product decomposes, dimensions, weights and their multiplicities, duals.
+
+~~~latex
+V_{(1,0)} \otimes V_{(1,0)} \cong V_{(2,0)} \oplus V_{(0,1)}                                                                    % true
+\forall m \in \mathbb{N}\ (V_{m} \otimes V_{1} \cong V_{m+1} \oplus V_{m-1})                                                    % true
+\mathfrak{sl}(3,\mathbb{C}) \cong_{\mathfrak{sl}(2,\mathbb{C})} V_{2} \oplus V_{1} \oplus V_{1} \oplus V_{0}                    % true
+\forall \pi \in \operatorname{Irr}(\mathfrak{sl}(3,\mathbb{C}))\ (\operatorname{wt}(\pi^{*}) = \{-\mu \mid \mu \in \operatorname{wt}(\pi)\})   % true
+\forall \mathfrak{g} \in \mathbf{LieAlg}_{\mathbb{C}}\ \forall V \in \operatorname{Irr}(\mathfrak{g})\ (\operatorname{Semisimple}(\mathfrak{g}) \implies V^{*} \cong V)   % false
+V_{(1,1)} \otimes V_{(1,1)}                                                                                                     % its decomposition
+\operatorname{mult}_{V_{(3,3)}}((1,1))                                                                                          % 3
+~~~
+
+**Weights.** A weight is written with its values on the simple coroots,
+$(m_{1},\ldots,m_{r})$, or $m$ when the rank is one. Weights are added,
+subtracted and multiplied by numbers; `w_{0}\mu` is the image under the longest
+element of the Weyl group.
+
+**Representations.** `V_{\mu}` is the irreducible representation of highest weight
+$\mu$: of $\mathfrak{sl}(2,\mathbb{C})$ when $\mu$ is a number, of
+$\mathfrak{sl}(3,\mathbb{C})$ when it is a pair, in general of
+$\mathfrak{sl}(r+1,\mathbb{C})$. For another algebra the type is written above,
+`V_{\mu}^{B_{2}}`, with the simple roots numbered as in Bourbaki's tables (in
+$B_{2}$ the second root is short, in $G_{2}$ the first). A simple algebra by name,
+`\mathfrak{sl}(n,\mathbb{C})`, `\mathfrak{so}(n,\mathbb{C})` or
+`\mathfrak{sp}(n,\mathbb{C})`, stands for its adjoint representation. From these:
+`\oplus`, `\otimes`, `V^{*}`, `V^{\oplus 2}`, `\operatorname{Sym}^{k}(V)` and
+`\Lambda^{k}(V)` with $k \le 8$.
+
+**Statements.** `V \cong W`, `V \not\cong W`, `\operatorname{Irreducible}(V)`. An
+index says which algebra acts: `\cong_{\mathfrak{sl}(k,\mathbb{C})}` restricts a
+representation of $\mathfrak{sl}(n,\mathbb{C})$ to the upper-left block of order $k$;
+with a sum of algebras, `\operatorname{Irreducible}_{\mathfrak{g} \oplus \mathfrak{h}}(V \otimes W)`,
+the first factor is a representation of the first algebra and the second of the
+second one. `\operatorname{wt}(V)` is the set of the weights, compared with `=` and
+`\ne` to another one, to a list or to `\{-\mu \mid \mu \in \operatorname{wt}(V)\}`;
+`\operatorname{Spec}_{\mathbb{C}}(\pi(H))` is the same set for
+$\mathfrak{sl}(2,\mathbb{C})$. Numbers are made with `\operatorname{dim}(V)` and
+`\operatorname{mult}_{V}(\mu)`, and compared; `x \in \mathbb{Z}` asks for an integer.
+`\forall \mu \in \operatorname{wt}(V)\ (...)` goes through the weights. All this
+combines with the connectives, read from the left: when the first member settles
+`\land`, `\lor` or `\implies`, the second is not computed.
+
+**Letters.** In front, all with the same quantifier: numbers in `\mathbb{N}` or
+`\mathbb{N}_{0}`, weights in `\mathbb{N}_{0}^{r}` or `\operatorname{Dom}(\mathfrak{g})`
+(dominant and integral, with coordinates `\mu_{1}`), representations in
+`\operatorname{Irr}(\mathfrak{g})` or `\operatorname{Rep}(\mathfrak{g})`, an algebra in
+`\mathbf{LieAlg}_{\mathbb{C}}` with the hypotheses `\operatorname{Semisimple}(\mathfrak{g})`
+and `-I \in W(\mathfrak{g})`. The holomorphic representations of
+`\operatorname{SL}(n,\mathbb{C})`, which is simply connected, are those of its algebra.
+
+**What is decided.** With numbers in place of the letters every question is a
+comparison of characters, computed with Freudenthal's formula; a counterexample or
+an example is looked for among small values, and for a bound algebra among the types
+of low rank. For all values the letters are divided into cells, $0,1,\ldots,K-1$ and
+$K+t$ with $t \ge 0$, in which $\chi_{\lambda}\operatorname{ch}(W)=\sum_{\nu}m_{W}(\nu)\chi_{\lambda+\nu}$
+turns both sides into formal sums of characters that are compared term by term, and
+Weyl's formula turns dimensions into polynomials. About an algebra without a name only
+what follows from the highest weights, from duality and from $-I \in W$ is known.
+
+**Limits.** Rank up to 10, six quantified numbers, 20000 weights in one
+representation. For all values: at least one factor of a tensor product must be given
+(no general Clebsch–Gordan rule for two letters); an inequality between dimensions is
+proved when the coefficients of the difference, in $t$, have one sign; the values are
+not divided according to conditions between two letters, which are only recognized
+when they are the same equation.
+
+The certificate `lie-representations` holds the statement and the values that decide
+it, or the width $K$ of the cells. Chapters 834–836 of `checker.c` compute the
+characters with Demazure's operators, the decompositions with the formula above,
+the dimensions with Weyl's formula and the multiplicities that depend on a letter with
+Kostant's.
+
 ## 6. Exercises written in words
 
 The program reads no prose, in any language. An exercise from a book, a

@@ -1373,6 +1373,9 @@
  *       Killing, centroide.
  *  832. Algebre di Lie concrete: radici, matrice di Cartan, isomorfismi.
  *  833. Algebre di Lie concrete: il verdetto, e le dimensioni per ogni n.
+ *  834. Rappresentazioni e caratteri: la lettura.
+ *  835. Rappresentazioni e caratteri: radici, pesi, molteplicità, componenti.
+ *  836. Rappresentazioni e caratteri: il verdetto, con le lettere e le celle.
  *  418. La stimabilità come problema di analisi: un bersaglio è un polinomio?
  *  312. Controimmagini di semirette e separazione razionale.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
@@ -327448,6 +327451,1577 @@ static Verdict prove_lie(const char *formula) {
 }
 
 /* =============================================================================
+ * 834. RAPPRESENTAZIONI E CARATTERI: LA LETTURA
+ * =============================================================================
+ *
+ * A che cosa serve. Una rappresentazione di un'algebra semisemplice complessa
+ * \mathfrak{g} fa agire \mathfrak{g} su uno spazio V con delle matrici. Le
+ * domande dei libri sono di tre specie: in quali pezzi si spezza un prodotto
+ * tensoriale, quanto è grande una rappresentazione, quali pesi ha.
+ *
+ *     V_{(1,0)} \otimes V_{(1,0)} \cong V_{(2,0)} \oplus V_{(0,1)}
+ *     \forall m \in \mathbb{N}\ (V_{m} \otimes V_{1} \cong V_{m+1} \oplus V_{m-1})
+ *     \operatorname{mult}_{V_{(3,1)}}((0,1))
+ *
+ * L'idea. Una sottoalgebra di Cartan agisce in modo diagonale: V è la somma
+ * dei suoi spazi di peso, e il carattere di V è l'elenco dei pesi con le loro
+ * molteplicità, un oggetto finito fatto di interi. Per i teoremi del peso
+ * massimo e della completa riducibilità (Hall, capitoli 9 e 10) due
+ * rappresentazioni di dimensione finita sono isomorfe se e solo se hanno lo
+ * stesso carattere. Così ogni domanda diventa un conto tra elenchi.
+ *
+ * LA NOTAZIONE. Un peso si scrive con i suoi valori sulle coradici semplici:
+ * (m_1,...,m_r), o m se il rango è uno. V_{\mu} è la rappresentazione
+ * irriducibile di peso massimo \mu: di \mathfrak{sl}(2,\mathbb{C}) se \mu è un
+ * numero, di \mathfrak{sl}(3,\mathbb{C}) se è una coppia; per un'altra algebra
+ * si scrive il tipo, V_{\mu}^{B_{2}}, con le radici semplici numerate come nei
+ * libri (Bourbaki). Per un'algebra che è una somma, V \otimes W con V del primo
+ * addendo e W del secondo è il prodotto esterno.
+ *
+ *   834. La lettura: l'albero dell'enunciato, le lettere legate.
+ *   835. I caratteri: radici, pesi, molteplicità, operazioni.
+ *   836. Il verdetto: valutazione, lettere, certificato, prova.
+ *
+ * Il cursore e gli errori sono quelli del capitolo 830.
+ */
+
+#define LI_LETTERS 6     /* numeri interi legati in un enunciato */
+#define LI_BINDERS 6     /* lettere legate */
+#define LI_PARTS 4       /* addendi di un'algebra */
+
+/* Che cosa indica un nodo: fino a LR_WEYL un numero o un peso, fino a
+ * LR_COPIES una rappresentazione, fino a LR_NEGATED un insieme di pesi, poi
+ * una formula. Un numero vale anche come peso di rango uno. */
+typedef enum {
+    LR_NUMBER, LR_LETTER, LR_TUPLE, LR_ADD, LR_SUBTRACT, LR_NEGATE, LR_MULTIPLY, LR_DIVIDE, LR_POWER, LR_DIM, LR_MULTIPLICITY, LR_WEYL,
+    LR_IRREDUCIBLE, LR_NAMED, LR_ADJOINT, LR_DUAL, LR_DIRECT, LR_TENSOR, LR_SYMMETRIC, LR_EXTERIOR, LR_COPIES,
+    LR_WEIGHTS, LR_LISTED, LR_NEGATED,
+    LR_COMPARE, LR_ISOMORPHIC, LR_IS_IRREDUCIBLE, LR_SEMISIMPLE, LR_MINUS, LR_INTEGRAL, LR_MEMBER, LR_EACH, LR_NOT, LR_AND, LR_OR, LR_IMPLIES, LR_IFF
+} LrKind;
+
+/* Un'algebra semisemplice: i suoi addendi semplici, ognuno con lettera e rango;
+ * oppure (binder >= 0) quella che è legata a una lettera. */
+typedef struct { int parts, binder, letter[LI_PARTS], size[LI_PARTS]; } LrType;
+
+/* Una lettera legata in testa. I suoi valori sono count interi non negativi,
+ * a partire dal posto first: uno per un numero, r per un peso di rango r. */
+typedef struct {
+    char name[24];
+    enum { LR_NATURAL, LR_WEIGHT, LR_MODULE, LR_ALGEBRA, LR_RANGE } kind;  /* LR_RANGE: un peso che scorre in un insieme */
+    int first, count, low;     /* low: il valore più piccolo, 0 o 1 */
+    int any;                   /* LR_MODULE: 1 se non è per forza irriducibile */
+    LrType type;               /* LR_WEIGHT e LR_MODULE: l'algebra */
+} LrBinder;
+
+/* Un nodo dell'enunciato. */
+typedef struct LrNode LrNode;
+struct LrNode {
+    LrKind kind;
+    int relation;          /* LR_COMPARE: '=', '!', '<', '>', 'l', 'g' */
+    long long value;       /* LR_NUMBER; LR_COPIES, LR_SYMMETRIC, LR_EXTERIOR: il grado */
+    int binder, place;     /* LR_LETTER, LR_NAMED, LR_EACH: la lettera; place: quale coordinata, -1 per tutto il peso */
+    LrType type;           /* LR_IRREDUCIBLE, LR_ADJOINT: l'algebra; LR_ISOMORPHIC, LR_IS_IRREDUCIBLE: quella scritta (parts = 0 se manca) */
+    LrNode *a, *b;
+    LrNode **cell;         /* LR_TUPLE, LR_LISTED */
+    int count;
+    const char *from;      /* il pezzo di sorgente */
+    int length;
+};
+
+/* Le lettere legate dell'enunciato in lettura e in valutazione. exists vale 1
+ * se la testa è fatta di \exists, che lega le prime heads. letters è quanti
+ * interi servono, modules quante rappresentazioni, o gruppi di Weyl, si sono
+ * letti. */
+static struct { LrBinder binder[LI_BINDERS]; int count, heads, letters, exists, modules; } lr;
+
+static LrNode *lr_expression(void);
+static LrNode *lr_module(void);
+static LrNode *lr_formula(int level);
+
+static LrNode *lr_error(const char *why) { li_error(why); return NULL; }
+
+static LrNode *lr_node(LrKind kind, LrNode *a, LrNode *b, const char *from) {
+    LrNode *n = li.why ? NULL : arena_alloc(sizeof *n);
+    if (!n) return lr_error("not enough memory for the statement" RESOURCE_LIMIT(RESOURCE_MEMORY));
+    *n = (LrNode){.kind = kind, .a = a, .b = b, .from = from, .length = (int)(li.at - from), .place = -1};
+    while (n->length && isspace((unsigned char)from[n->length - 1])) n->length--;
+    return n;
+}
+
+/* Legge un intero in cifre, al più 9999; -1 se non c'è. */
+static int lr_digits(void) {
+    int v = 0;
+    li_space();
+    if (!isdigit((unsigned char)*li.at)) return -1;
+    while (isdigit((unsigned char)*li.at)) {
+        v = 10 * v + (*li.at++ - '0');
+        if (v > 9999) { li_error("a number is too large" RESOURCE_LIMIT(RESOURCE_WIDTH)); return -1; }
+    }
+    return v;
+}
+
+/* Legge il nome di una lettera, con il suo indice numerico se ce l'ha: x,
+ * \mu, m_{1}. Ritorna 0, senza avanzare, se non c'è. */
+static int lr_name(char *out, int size) {
+    li_space();
+    const char *start = li.at;
+    int n = 0;
+    if (*li.at == '\\') {
+        static const char *const greek[] = {"\\lambda", "\\mu", "\\nu", "\\pi", "\\rho", "\\sigma", "\\mathfrak{g}"};
+        for (size_t k = 0; k < sizeof greek / sizeof *greek && !n; k++) if (li_take(greek[k])) n = snprintf(out, (size_t)size, "%s", greek[k]);
+    } else if (isalpha((unsigned char)*li.at)) { out[n++] = *li.at++; out[n] = 0; }
+    if (!n) { li.at = start; return 0; }
+    start = li.at;
+    if (li_take("_")) {
+        int braces = li_take("{"), index = -1;
+        if (isdigit((unsigned char)*li.at)) index = braces ? lr_digits() : *li.at++ - '0';
+        if (index < 0 || (braces && !li_take("}"))) li.at = start;
+        else snprintf(out + n, (size_t)(size - n), "_%d", index);
+    }
+    return 1;
+}
+
+/* La lettera legata di nome name, o -1. */
+static int lr_find(const char *name) {
+    for (int k = 0; k < lr.count; k++) if (!strcmp(lr.binder[k].name, name)) return k;
+    return -1;
+}
+
+/* Legge un'algebra: \mathfrak{sl}(n,\mathbb{C}), \mathfrak{so}, \mathfrak{sp},
+ * una somma di queste, o una lettera legata. group accetta anche
+ * \operatorname{SL}(n,\mathbb{C}), che è semplicemente connesso: le sue
+ * rappresentazioni olomorfe sono quelle dell'algebra. */
+static int lr_algebra(LrType *t, int group) {
+    static const struct { const char *name; int step, shift; } names[] = {{"\\mathfrak{sl}", 1, -1}, {"\\mathfrak{sp}", 1, 0}, {"\\mathfrak{so}", 1, 0}, {"\\operatorname{SL}", 1, -1}};
+    char name[24];
+    const char *start = li.at;
+    *t = (LrType){.binder = -1};
+    if (lr_name(name, sizeof name) && (t->binder = lr_find(name)) >= 0 && lr.binder[t->binder].kind == LR_ALGEBRA) { t->parts = 1; return 1; }
+    li.at = start;
+    t->binder = -1;
+    do {
+        size_t k = 0;
+        while (k < sizeof names / sizeof *names - !group && !li_take(names[k].name)) k++;
+        if (k == sizeof names / sizeof *names - !group || t->parts == LI_PARTS) { li.at = start; return 0; }
+        int n = li_expect("(") ? lr_digits() : -1;
+        if (li.why || !li_expect(",") || !li_expect("\\mathbb{C}") || !li_expect(")")) return 0;
+        int rank = names[k].shift + n, letter = k == 1 ? 'C' : 'A';
+        if (k == 2) { letter = n % 2 ? 'B' : 'D'; rank = n / 2; }
+        if (rank == 1) letter = letter == 'D' ? 0 : 'A';
+        if (rank < 1 || !letter || (letter == 'D' && rank < 4)) { li_error("an algebra without a numbering of its simple roots"); return 0; }
+        t->letter[t->parts] = letter;
+        t->size[t->parts++] = rank;
+        start = li.at;
+    } while (li_take("\\oplus"));
+    return 1;
+}
+
+/* Legge il tipo dopo V_{\mu}^: una lettera e un rango, B_{2} o {B_{2}}. */
+static int lr_type(LrType *t) {
+    const char *start = li.at;
+    int braces = li_take("{");
+    li_space();
+    int letter = *li.at;
+    if (letter && strchr("ABCDEFG", letter)) {
+        li.at++;
+        int inner = li_take("_") ? li_take("{") : -1, rank = inner < 0 ? -1 : lr_digits();
+        if (rank > 0 && (!inner || li_take("}")) && (!braces || li_take("}"))) { *t = (LrType){.parts = 1, .binder = -1, .letter = {letter}, .size = {rank}}; return 1; }
+    }
+    li.at = start;
+    return 0;
+}
+
+/* Un numero, un peso o una lettera, senza operazioni. */
+static LrNode *lr_primary(void) {
+    char name[24], base[24];
+    li_space();
+    const char *from = li.at;
+    LrNode *n, *m;
+    if (isdigit((unsigned char)*li.at)) {
+        int v = lr_digits();
+        if ((n = lr_node(LR_NUMBER, NULL, NULL, from))) n->value = v;
+        return n;
+    }
+    if (li_take("\\frac")) {
+        if (!li_expect("{")) return NULL;
+        n = lr_expression();
+        if (!li_expect("}") || !li_expect("{")) return NULL;
+        m = lr_expression();
+        return li_expect("}") ? lr_node(LR_DIVIDE, n, m, from) : NULL;
+    }
+    if (li_take("\\dim") || li_take("\\operatorname{dim}")) {
+        if (li_take("_")) { int braces = li_take("{"); if (!li_expect("\\mathbb{C}") || (braces && !li_expect("}"))) return NULL; }
+        if (!li_expect("(")) return NULL;
+        n = lr_module();
+        return li_expect(")") ? lr_node(LR_DIM, n, NULL, from) : NULL;
+    }
+    if (li_take("\\operatorname{mult}")) {
+        if (!li_expect("_") || !li_expect("{")) return NULL;
+        n = lr_module();
+        if (!li_expect("}") || !li_expect("(")) return NULL;
+        m = lr_expression();
+        return li_expect(")") ? lr_node(LR_MULTIPLICITY, n, m, from) : NULL;
+    }
+    if (li_take("w_{0}")) { n = lr_primary(); return lr_node(LR_WEYL, n, NULL, from); }
+    if (li_take("(")) {
+        LrNode *cell[LI_RANK];
+        int count = 0;
+        do {
+            if (count == LI_RANK) return lr_error("a weight has too many coordinates" RESOURCE_LIMIT(RESOURCE_SIZE));
+            cell[count++] = lr_expression();
+        } while (!li.why && li_take(","));
+        if (!li_expect(")")) return NULL;
+        if (count == 1) return cell[0];
+        if (!(n = lr_node(LR_TUPLE, NULL, NULL, from)) || !(n->cell = arena_alloc(sizeof cell))) return lr_error("not enough memory for the statement" RESOURCE_LIMIT(RESOURCE_MEMORY));
+        memcpy(n->cell, cell, sizeof cell);
+        n->count = count;
+        return n;
+    }
+    if (!lr_name(name, sizeof name)) return lr_error("a number or a weight was expected");
+    /* m_{1} è una lettera di quel nome, o la prima coordinata del peso m. */
+    int binder = lr_find(name), place = -1;
+    if (binder < 0) {
+        snprintf(base, sizeof base, "%s", name);
+        char *index = strrchr(base, '_');
+        if (index) { place = atoi(index + 1) - 1; *index = 0; binder = lr_find(base); }
+        if (binder >= 0 && (lr.binder[binder].kind != LR_WEIGHT || lr.binder[binder].type.binder >= 0 || place < 0 || place >= lr.binder[binder].count)) binder = -1;
+    } else if (lr.binder[binder].kind == LR_NATURAL) place = 0;
+    if (binder < 0 || lr.binder[binder].kind == LR_MODULE || lr.binder[binder].kind == LR_ALGEBRA) return lr_error("a letter that is not a bound number or a bound weight");
+    if ((n = lr_node(LR_LETTER, NULL, NULL, from))) { n->binder = binder; n->place = place; }
+    return n;
+}
+
+/* Un numero o un peso, con il suo esponente. */
+static LrNode *lr_factor(void) {
+    LrNode *n = lr_primary();
+    if (li.why || !li_take("^")) return n;
+    int braces = li_take("{"), k = lr_digits();
+    if (k < 0 || k > 8 || (braces && !li_expect("}"))) return lr_error("an exponent is not a small number");
+    LrNode *power = lr_node(LR_POWER, n, NULL, n->from);
+    if (power) power->value = k;
+    return power;
+}
+
+static LrNode *lr_product(void) {
+    static const char *const start[] = {"\\frac", "\\dim", "\\operatorname{dim}", "\\operatorname{mult}", "\\lambda", "\\mu", "\\nu"};
+    li_space();
+    const char *from = li.at;
+    if (li_take("-")) { LrNode *n = lr_product(); return lr_node(LR_NEGATE, n, NULL, from); }
+    LrNode *n = lr_factor();
+    while (!li.why) {
+        li_space();
+        int next = isalnum((unsigned char)*li.at) || *li.at == '(';
+        for (size_t k = 0; k < sizeof start / sizeof *start; k++) next |= li_ahead(start[k]);
+        if (!li_take("\\cdot") && !next) break;
+        LrNode *m = lr_factor();
+        n = lr_node(LR_MULTIPLY, n, m, from);
+    }
+    return li.why ? NULL : n;
+}
+
+/* Una somma: un numero o un peso. */
+static LrNode *lr_expression(void) {
+    li_space();
+    const char *from = li.at;
+    if (++li.depth > LI_DEPTH) return lr_error("the statement is nested too deeply" RESOURCE_LIMIT(RESOURCE_DEPTH));
+    LrNode *n = lr_product();
+    while (!li.why) {
+        int minus = li_ahead("-");
+        if (!li_take("+") && !li_take("-")) break;
+        LrNode *m = lr_product();
+        n = lr_node(minus ? LR_SUBTRACT : LR_ADD, n, m, from);
+    }
+    li.depth--;
+    return li.why ? NULL : n;
+}
+
+/* L'algebra di cui e è un peso: quella delle lettere legate in
+ * \operatorname{Dom}(\mathfrak{g}); parts = 0 se non ce ne sono. */
+static LrType lr_declared(const LrNode *e) {
+    LrType t = {.binder = -1};
+    if (e->kind == LR_LETTER && e->place < 0) return lr.binder[e->binder].type;
+    if (e->a && (e->kind < LR_DIM || e->kind == LR_WEYL)) t = lr_declared(e->a);
+    return !t.parts && e->b && e->kind < LR_DIM ? lr_declared(e->b) : t;
+}
+
+/* Quante coordinate ha il peso e, quando la sua algebra non è dichiarata. */
+static int lr_width_of(const LrNode *e) {
+    if (e->kind == LR_TUPLE) return e->count;
+    if (e->kind == LR_LETTER) return e->place < 0 ? lr.binder[e->binder].count : 1;
+    if ((e->kind >= LR_DIM && e->kind != LR_WEYL) || !e->a) return 1;
+    int a = lr_width_of(e->a), b = e->b ? lr_width_of(e->b) : 1;
+    return a > b ? a : b;
+}
+
+/* L'algebra di cui e è un peso; se non è dichiarata, \mathfrak{sl} con tante
+ * radici semplici quante sono le coordinate. */
+static LrType lr_weight_type(const LrNode *e) {
+    LrType t = lr_declared(e);
+    return t.parts ? t : (LrType){.parts = 1, .binder = -1, .letter = {'A'}, .size = {lr_width_of(e)}};
+}
+
+/* 1 se il testo continua con una rappresentazione. */
+static int lr_module_ahead(void) {
+    char name[24];
+    const char *start = li.at;
+    while (li_take("(")) {}
+    int found = li_ahead("\\mathfrak{") || li_ahead("\\operatorname{Sym}") || li_ahead("\\Lambda"), binder;
+    if (!found && lr_name(name, sizeof name)) {
+        binder = lr_find(name);
+        found = binder >= 0 ? lr.binder[binder].kind == LR_MODULE : name[0] == 'V' && (name[1] == '_' || li_ahead("_"));
+    }
+    li.at = start;
+    return found;
+}
+
+/* Una rappresentazione senza somme né prodotti, con i suoi apici. */
+static LrNode *lr_module_primary(void) {
+    char name[24];
+    li_space();
+    const char *from = li.at;
+    LrNode *n = NULL;
+    int symmetric = li_take("\\operatorname{Sym}");
+    if (symmetric || li_take("\\Lambda")) {
+        int braces = li_expect("^") && li_take("{"), k = lr_digits();
+        if (k < 0 || k > 8 || (braces && !li_expect("}")) || !li_expect("(")) return lr_error("a symmetric or exterior power needs a small degree");
+        n = lr_module();
+        if (!li_expect(")") || !(n = lr_node(symmetric ? LR_SYMMETRIC : LR_EXTERIOR, n, NULL, from))) return NULL;
+        n->value = k;
+    } else if (li_take("(")) {
+        n = lr_module();
+        if (!li_expect(")")) return NULL;
+    } else if (li_ahead("\\mathfrak{")) {
+        LrType type;
+        if (!lr_algebra(&type, 0) || type.parts != 1 || type.binder >= 0) return lr_error("an adjoint representation needs a simple algebra by name");
+        if ((n = lr_node(LR_ADJOINT, NULL, NULL, from))) n->type = type;
+    } else {
+        const char *start = li.at;
+        int binder = lr_name(name, sizeof name) ? lr_find(name) : -1;
+        if (binder >= 0 && lr.binder[binder].kind == LR_MODULE) {
+            if ((n = lr_node(LR_NAMED, NULL, NULL, from))) n->binder = binder;
+        } else {
+            /* V_{\mu}: il nome è solo V, l'indice è il peso massimo. */
+            li.at = start;
+            if (!li_take("V") || !li_expect("_")) return lr_error("a representation was expected");
+            int braces = li_take("{");
+            LrNode *weight = braces ? lr_expression() : lr_primary();
+            if (braces && !li_expect("}")) return NULL;
+            if (!(n = lr_node(LR_IRREDUCIBLE, weight, NULL, from))) return NULL;
+            start = li.at;
+            if (!li_take("^") || !lr_type(&n->type)) { li.at = start; n->type = lr_weight_type(weight); }
+            n->length = (int)(li.at - from);
+        }
+    }
+    lr.modules++;
+    while (!li.why) {
+        const char *start = li.at;
+        int k;
+        if (!li_take("^")) break;
+        if (li_take("{**}")) { n = lr_node(LR_DUAL, n, NULL, from); n = lr_node(LR_DUAL, n, NULL, from); }
+        else if (li_take("{*}") || li_take("*")) n = lr_node(LR_DUAL, n, NULL, from);
+        else if (li_take("{\\oplus") && (k = lr_digits()) > 0 && k <= 100 && li_take("}")) { if ((n = lr_node(LR_COPIES, n, NULL, from))) n->value = k; }
+        else { li.at = start; return lr_error("an exponent of a representation that is not a dual or a number of copies"); }
+    }
+    return li.why ? NULL : n;
+}
+
+/* Una rappresentazione: somme dirette di prodotti tensoriali. */
+static LrNode *lr_module(void) {
+    li_space();
+    const char *from = li.at;
+    if (++li.depth > LI_DEPTH) return lr_error("the statement is nested too deeply" RESOURCE_LIMIT(RESOURCE_DEPTH));
+    LrNode *sum = NULL;
+    do {
+        li_space();
+        const char *start = li.at;
+        LrNode *n = lr_module_primary();
+        while (!li.why && li_take("\\otimes")) { LrNode *m = lr_module_primary(); n = lr_node(LR_TENSOR, n, m, start); }
+        sum = sum ? lr_node(LR_DIRECT, sum, n, from) : n;
+    } while (!li.why && li_take("\\oplus"));
+    li.depth--;
+    return li.why ? NULL : sum;
+}
+
+/* 1 se il testo continua con un insieme di pesi. */
+static int lr_set_ahead(void) { return li_ahead("\\operatorname{wt}") || li_ahead("\\operatorname{Spec}") || li_ahead("\\{"); }
+
+/* Un insieme di pesi: \operatorname{wt}(V), lo spettro di \pi(H) per
+ * \mathfrak{sl}(2,\mathbb{C}), un elenco, o \{-\mu \mid \mu \in S\}. */
+static LrNode *lr_set(void) {
+    char name[24], again[24];
+    li_space();
+    const char *from = li.at;
+    if (li_take("\\operatorname{wt}")) {
+        if (!li_expect("(")) return NULL;
+        LrNode *m = lr_module();
+        return li_expect(")") ? lr_node(LR_WEIGHTS, m, NULL, from) : NULL;
+    }
+    if (li_take("\\operatorname{Spec}")) {
+        if (!li_expect("_") || !li_expect("{") || !li_expect("\\mathbb{C}") || !li_expect("}") || !li_expect("(")) return NULL;
+        LrNode *m = NULL;
+        int binder = lr_name(name, sizeof name) ? lr_find(name) : -1;
+        if (binder < 0 || lr.binder[binder].kind != LR_MODULE || lr.binder[binder].type.parts != 1 || lr.binder[binder].type.binder >= 0 || lr.binder[binder].type.size[0] != 1) return lr_error("a spectrum of \\pi(H) needs a representation of \\mathfrak{sl}(2,\\mathbb{C})");
+        if ((m = lr_node(LR_NAMED, NULL, NULL, from))) m->binder = binder;
+        li_take("_{*}");
+        lr.modules++;
+        return li_expect("(") && li_expect("H") && li_expect(")") && li_expect(")") ? lr_node(LR_WEIGHTS, m, NULL, from) : NULL;
+    }
+    if (!li_expect("\\{")) return NULL;
+    const char *start = li.at;
+    if (li_take("-") && lr_name(name, sizeof name) && li_take("\\mid") && lr_name(again, sizeof again) && !strcmp(name, again) && li_take("\\in")) {
+        LrNode *s = lr_set();
+        return li_expect("\\}") ? lr_node(LR_NEGATED, s, NULL, from) : NULL;
+    }
+    li.at = start;
+    LrNode *cell[64], *n;
+    int count = 0;
+    do {
+        if (count == 64) return lr_error("a list of weights is too long" RESOURCE_LIMIT(RESOURCE_SIZE));
+        cell[count++] = lr_expression();
+    } while (!li.why && li_take(","));
+    if (!li_expect("\\}") || !(n = lr_node(LR_LISTED, NULL, NULL, from))) return NULL;
+    if (!(n->cell = arena_alloc(sizeof *cell * (size_t)count))) return lr_error("not enough memory for the statement" RESOURCE_LIMIT(RESOURCE_MEMORY));
+    memcpy(n->cell, cell, sizeof *cell * (size_t)count);
+    n->count = count;
+    return n;
+}
+
+/* 1 se la parentesi che si apre qui contiene una formula: cerca una relazione
+ * o un connettivo fuori dalle graffe degli insiemi. */
+static int lr_formula_ahead(void) {
+    static const char *const word[] = {"\\cong", "\\not", "\\ncong", "\\in", "\\ne", "\\neq", "\\le", "\\leq", "\\ge", "\\geq", "\\implies", "\\iff", "\\land", "\\lor", "\\lnot", "\\neg",
+                                       "\\operatorname{Irreducible}", "\\operatorname{Semisimple}", "=", "<", ">"};
+    const char *start = li.at;
+    int depth = 0, braces = 0, found = 0;
+    if (!li_ahead("(")) return 0;
+    do {
+        li_space();
+        if (li_take("\\{")) braces++;
+        else if (li_take("\\}")) braces--;
+        else {
+            for (size_t k = 0; !braces && !found && k < sizeof word / sizeof *word; k++) found = li_ahead(word[k]);
+            depth += *li.at == '(' ? 1 : *li.at == ')' ? -1 : 0;
+            if (*li.at == '\\') li.at++;
+            if (*li.at) li.at++;
+        }
+    } while (*li.at && depth > 0 && !found);
+    li.at = start;
+    return found;
+}
+
+/* Lega una lettera nuova. Ritorna il suo posto, o -1. */
+static int lr_bind(const char *name, int kind) {
+    if (lr.count == LI_BINDERS) { li_error("too many bound letters" RESOURCE_LIMIT(RESOURCE_SIZE)); return -1; }
+    if (lr_find(name) >= 0 || (!strcmp(name, "V") && kind != LR_MODULE)) { li_error("a letter is bound twice, or V is not a representation"); return -1; }
+    LrBinder *b = &lr.binder[lr.count];
+    *b = (LrBinder){.kind = kind, .count = 1, .type = {.binder = -1}};
+    snprintf(b->name, sizeof b->name, "%s", name);
+    return lr.count++;
+}
+
+/* \forall \nu \in S\ (...), dove S è un insieme di pesi, oppure \mathbb{Z} con
+ * un'ipotesi \nu \in S davanti al corpo. */
+static LrNode *lr_each(const char *from) {
+    char name[24];
+    if (!lr_name(name, sizeof name) || !li_expect("\\in")) return lr_error("a quantifier is not written as section 5.72 says");
+    int integer = li_take("\\mathbb{Z}");
+    LrNode *set = integer ? NULL : lr_set();
+    int binder = li.why ? -1 : lr_bind(name, LR_RANGE);
+    if (binder < 0) return NULL;
+    LrNode *body = lr_formula(4);
+    lr.binder[binder].name[0] = 0;      /* la lettera vale solo nel corpo */
+    if (li.why) return NULL;
+    if (integer) {
+        LrNode *hypothesis = body->kind == LR_IMPLIES ? body->a : NULL;
+        if (!hypothesis || hypothesis->kind != LR_MEMBER || hypothesis->a->kind != LR_LETTER || hypothesis->a->binder != binder) return lr_error("an integer weight needs a set of weights as a hypothesis");
+        set = hypothesis->b;
+        body = body->b;
+    }
+    LrNode *n = lr_node(LR_EACH, set, body, from);
+    if (n) n->binder = binder;
+    return n;
+}
+
+/* Una formula senza connettivi. */
+static LrNode *lr_atom(void) {
+    LrType type;
+    li_space();
+    const char *from = li.at;
+    LrNode *a, *b, *n;
+    if (li_take("\\lnot") || li_take("\\neg")) { a = lr_formula(4); return lr_node(LR_NOT, a, NULL, from); }
+    if (li_take("\\forall")) return lr_each(from);
+    if (lr_formula_ahead()) { li_take("("); a = lr_formula(0); return li_expect(")") ? a : NULL; }
+    if (li_take("\\operatorname{Irreducible}")) {
+        type = (LrType){.binder = -1};
+        if (li_take("_") && (!li_expect("{") || !lr_algebra(&type, 0) || !li_expect("}"))) return lr_error("the index of a representation is not an algebra by name");
+        if (!li_expect("(")) return NULL;
+        a = lr_module();
+        if (!li_expect(")") || !(n = lr_node(LR_IS_IRREDUCIBLE, a, NULL, from))) return NULL;
+        n->type = type;
+        return n;
+    }
+    if (li_take("\\operatorname{Semisimple}")) {
+        if (!li_expect("(") || !lr_algebra(&type, 0) || type.binder < 0) return lr_error("a property of an algebra needs a bound algebra");
+        return li_expect(")") ? lr_node(LR_SEMISIMPLE, NULL, NULL, from) : NULL;
+    }
+    if (li_take("-I \\in W(") || li_take("-I\\in W(")) {
+        lr.modules++;
+        if (!lr_algebra(&type, 0) || type.binder < 0) return lr_error("a Weyl group needs a bound algebra");
+        return li_expect(")") ? lr_node(LR_MINUS, NULL, NULL, from) : NULL;
+    }
+    if (lr_module_ahead()) {
+        a = lr_module();
+        int negated = li_take("\\not");
+        if (!li_take("\\cong")) { if (negated || !li_take("\\ncong")) return lr_error("two representations are compared with \\cong"); negated = 1; }
+        type = (LrType){.binder = -1};
+        if (li_take("_") && (!li_expect("{") || !lr_algebra(&type, 0) || !li_expect("}"))) return lr_error("the index of an isomorphism is not an algebra by name");
+        b = lr_module();
+        if ((n = lr_node(LR_ISOMORPHIC, a, b, from))) n->type = type;
+        return negated ? lr_node(LR_NOT, n, NULL, from) : n;
+    }
+    int set = lr_set_ahead();
+    a = set ? lr_set() : lr_expression();
+    if (!set && li_take("\\in")) {
+        if (li_take("\\mathbb{Z}")) return lr_node(LR_INTEGRAL, a, NULL, from);
+        b = lr_set();
+        return lr_node(LR_MEMBER, a, b, from);
+    }
+    static const struct { const char *word; int relation; } relations[] = {{"=", '='}, {"\\neq", '!'}, {"\\ne", '!'}, {"\\leq", 'l'}, {"\\le", 'l'}, {"\\geq", 'g'}, {"\\ge", 'g'}, {"<", '<'}, {">", '>'}};
+    size_t k = 0;
+    while (k < sizeof relations / sizeof *relations && !li_take(relations[k].word)) k++;
+    if (k == sizeof relations / sizeof *relations || (set && relations[k].relation != '=' && relations[k].relation != '!')) return lr_error("a comparison was expected in a statement about representations");
+    b = set ? lr_set() : lr_expression();
+    if ((n = lr_node(LR_COMPARE, a, b, from))) n->relation = relations[k].relation;
+    return n;
+}
+
+/* Una formula: level 0 \iff, 1 \implies, 2 \lor, 3 \land, 4 un atomo. */
+static LrNode *lr_formula(int level) {
+    static const struct { const char *word; LrKind kind; } links[] = {{"\\iff", LR_IFF}, {"\\implies", LR_IMPLIES}, {"\\lor", LR_OR}, {"\\land", LR_AND}};
+    li_space();
+    const char *from = li.at;
+    if (level == 4) return lr_atom();
+    if (++li.depth > LI_DEPTH) return lr_error("the statement is nested too deeply" RESOURCE_LIMIT(RESOURCE_DEPTH));
+    LrNode *n = lr_formula(level + 1);
+    while (!li.why && li_take(links[level].word)) {
+        LrNode *m = lr_formula(level == 1 ? 1 : level + 1);
+        n = lr_node(links[level].kind, n, m, from);
+    }
+    li.depth--;
+    return li.why ? NULL : n;
+}
+
+/* Le lettere legate in testa: numeri naturali, pesi, rappresentazioni,
+ * un'algebra. Una testa ha un quantificatore solo, \forall o \exists. */
+static void lr_prefix(void) {
+    char name[LI_BINDERS][24];
+    for (int first = 1; !li.why; first = 0) {
+        const char *start = li.at;
+        int universal = li_take("\\forall"), count = 0;
+        if (!universal && !li_take("\\exists")) return;
+        do {
+            if (count == LI_BINDERS || !lr_name(name[count], sizeof name[0])) { li.at = start; return; }
+            count++;
+        } while (li_take(","));
+        if (!li_expect("\\in")) return;
+        LrBinder b = {.kind = LR_NATURAL, .count = 1, .type = {.binder = -1}};
+        if (li_take("\\mathbb{N}")) {
+            const char *after = li.at;
+            b.low = !(li_take("_{0}") || li_take("_0"));
+            if (b.low) li.at = after;
+            if (!b.low && li_take("^")) {
+                b.kind = LR_WEIGHT;
+                b.count = li_take("{") ? lr_digits() : *li.at ? *li.at++ - '0' : -1;
+                li_take("}");
+                if (b.count < 1 || b.count > LI_LETTERS) { li_error("a weight with a wrong number of coordinates"); return; }
+            }
+        } else if ((b.any = li_take("\\operatorname{Rep}(")) || li_take("\\operatorname{Irr}(")) {
+            b.kind = LR_MODULE;
+            if (!lr_algebra(&b.type, 1) || !li_expect(")")) { li_error("the representations of something that is not an algebra by name"); return; }
+        } else if (li_take("\\operatorname{Dom}(")) {
+            b.kind = LR_WEIGHT;
+            if (!lr_algebra(&b.type, 0) || !li_expect(")")) { li_error("the dominant weights of something that is not an algebra by name"); return; }
+        } else if (li_take("\\mathbf{LieAlg}_{\\mathbb{C}}")) b.kind = LR_ALGEBRA;
+        else { li.at = start; return; }
+        for (int part = 0; part < b.type.parts && b.type.binder < 0; part++) b.count = (part ? b.count : 0) + b.type.size[part];
+        if (!first && lr.exists == universal) { li_error("a mixture of \\forall and \\exists in front of a statement about representations"); return; }
+        lr.exists = !universal;
+        for (int k = 0; k < count; k++) {
+            int at = lr_bind(name[k], b.kind);
+            if (at < 0) return;
+            snprintf(b.name, sizeof b.name, "%s", name[k]);
+            lr.binder[at] = b;
+        }
+    }
+}
+
+/* Legge tutto l'enunciato. *request: 0 una formula, 1 un numero o un peso, 2
+ * una rappresentazione da decomporre. Ritorna NULL se non è della famiglia:
+ * il motivo è li.why. */
+static LrNode *lr_read(const char *text, int *request) {
+    memset(&li, 0, sizeof li);
+    memset(&lr, 0, sizeof lr);
+    li.at = text;
+    *request = 0;
+    LrNode *n = NULL;
+    lr_prefix();
+    lr.heads = lr.count;
+    if (!li.why && !lr.heads) {
+        /* Una richiesta è un'espressione sola, senza relazioni. */
+        const char *start = li.at;
+        *request = lr_module_ahead() ? 2 : 1;
+        n = *request == 2 ? lr_module() : lr_set_ahead() ? lr_set() : lr_expression();
+        li_space();
+        if (li.why || *li.at) { li.why = NULL; li.at = start; li.depth = 0; lr.modules = 0; *request = 0; }
+    }
+    if (!li.why && !*request) n = lr_formula(0);
+    if (!li.why) { li_space(); li_take("."); li_space(); }
+    if (!li.why && *li.at) li_error("something follows the statement about representations");
+    if (!li.why && !lr.modules) li_error("the statement does not name a representation");
+    return li.why ? NULL : n;
+}
+
+/* 1 se l'enunciato è di questa famiglia. */
+static int lr_ours(const char *text) {
+    int request;
+    if (!strstr(text, "V_") && !strstr(text, "\\operatorname{Rep}") && !strstr(text, "\\operatorname{Irr}") && !strstr(text, "-I")) return 0;
+    size_t mark = arena_used;
+    int ours = lr_read(text, &request) != NULL;
+    arena_used = mark;
+    return ours;
+}
+/* =============================================================================
+ * 835. RAPPRESENTAZIONI E CARATTERI: IL CALCOLO
+ * =============================================================================
+ *
+ * 835a. PESI E RADICI. Un peso è l'elenco dei suoi valori interi sulle
+ * coradici semplici. Nella matrice di Cartan C, con C[i][j] = <\alpha_i,\alpha_j^\vee>,
+ * la riga i è la radice semplice \alpha_i scritta come peso. La riflessione
+ * semplice è s_i(\mu) = \mu - \mu_i \alpha_i. Le radici positive si trovano
+ * chiudendo le semplici rispetto alle riflessioni.
+ *
+ * 835b. LE MOLTEPLICITÀ DI V_\lambda. I pesi dominanti di V_\lambda sono
+ * quelli che si ottengono da \lambda togliendo radici positive e restando
+ * dominanti; gli altri sono le loro orbite, con la stessa molteplicità. Per i
+ * dominanti vale la formula di Freudenthal, con \rho = (1,...,1):
+ *
+ *   ((\lambda+\rho,\lambda+\rho) - (\mu+\rho,\mu+\rho)) m(\mu)
+ *       = 2 \sum_{\alpha > 0} \sum_{k \ge 1} m(\mu+k\alpha) (\mu+k\alpha,\alpha),
+ *
+ * che ricava m(\mu) dai pesi più alti. Il prodotto scalare viene dalle
+ * semilunghezze d_i = (\alpha_i,\alpha_i)/2: (\mu,\alpha_i) = d_i \mu_i.
+ *
+ * 835c. LE OPERAZIONI. Il carattere di una somma è la somma, quello di un
+ * prodotto tensoriale il prodotto (i pesi si sommano), quello del duale ha i
+ * pesi opposti. Potenze simmetriche ed esterne: ogni vettore di peso \nu entra
+ * quante volte si vuole, o al più una.
+ *
+ * 835d. LA DECOMPOSIZIONE. Il peso più alto di un carattere è il peso massimo
+ * di una componente: si toglie il suo carattere e si ricomincia.
+ *
+ * 835e. LA RESTRIZIONE a \mathfrak{sl}(k) nell'angolo in alto a sinistra di
+ * \mathfrak{sl}(n) conserva le prime k-1 coordinate di ogni peso.
+ */
+
+#define LR_WEIGHTS_MAX 20000   /* pesi distinti di un carattere */
+#define LR_ROOTS 120           /* radici positive di un'algebra di rango al più LI_RANK (E_8) */
+
+/* Un'algebra semisemplice con i suoi numeri. */
+typedef struct {
+    LrType type;
+    int rank, roots;
+    int cartan[LI_RANK][LI_RANK];
+    int half[LI_RANK];                   /* le semilunghezze d_i */
+    int root[LR_ROOTS][LI_RANK];         /* radici positive, come combinazioni delle semplici */
+    int weight[LR_ROOTS][LI_RANK];       /* le stesse, come pesi */
+} LrRoots;
+
+/* Un carattere: count pesi di rank coordinate, in ordine lessicografico, con
+ * le loro molteplicità non nulle. */
+typedef struct { int rank, count; int *weight; long long *times; } LrCharacter;
+
+/* La matrice di Cartan di tipo letter_n, con le radici numerate come Bourbaki.
+ * Rispetto a li_type_matrix() aggiunge C_2 e numera E_n: la catena 1,3,4,...,n
+ * con 2 attaccata a 4. */
+static int lr_type_matrix(int letter, int n, int m[LI_RANK][LI_RANK]) {
+    if (letter == 'C' && n == 2) {
+        m[0][0] = m[1][1] = 2;
+        m[0][1] = -1;
+        m[1][0] = -2;
+        return 1;
+    }
+    if (!li_type_matrix(letter, n, m)) return 0;
+    if (letter != 'E') return 1;
+    for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) m[i][j] = i == j ? 2 : 0;
+    m[0][2] = m[2][0] = m[1][3] = m[3][1] = -1;
+    for (int k = 2; k + 1 < n; k++) m[k][k + 1] = m[k + 1][k] = -1;
+    return 1;
+}
+
+/* L'ultima algebra costruita: una domanda ne usa quasi sempre una sola. */
+static LrRoots lr_roots;
+
+/* Prepara lr_roots per il tipo t. */
+static int lr_prepare(const LrType *t) {
+    int same = lr_roots.rank && lr_roots.type.parts == t->parts;
+    for (int p = 0; p < t->parts && same; p++) same = lr_roots.type.letter[p] == t->letter[p] && lr_roots.type.size[p] == t->size[p];
+    if (same) return 1;
+    LrRoots *g = &lr_roots;
+    memset(g, 0, sizeof *g);
+    for (int p = 0; p < t->parts; p++) {
+        int block[LI_RANK][LI_RANK], n = t->size[p], letter = t->letter[p];
+        if (!lr_type_matrix(letter, n, block) || g->rank + n > LI_RANK) { g->rank = 0; return li_stop("a type of root system that does not exist or is too large"); }
+        for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) g->cartan[g->rank + i][g->rank + j] = block[i][j];
+        g->rank += n;
+    }
+    /* d_i C[j][i] = d_j C[i][j]: da una radice lunga o corta alle vicine. */
+    for (int i = 0; i < g->rank; i++) if (!g->half[i]) {
+        g->half[i] = 6;
+        for (int turn = 0; turn < g->rank; turn++) for (int a = 0; a < g->rank; a++) for (int b = 0; b < g->rank; b++)
+            if (g->half[a] && !g->half[b] && g->cartan[a][b]) g->half[b] = g->half[a] * g->cartan[b][a] / g->cartan[a][b];
+    }
+    for (int i = 0; i < g->rank; i++) g->root[g->roots++][i] = 1;
+    for (int a = 0; a < g->roots; a++) {
+        for (int j = 0; j < g->rank; j++) for (int i = 0; i < g->rank; i++) g->weight[a][j] += g->root[a][i] * g->cartan[i][j];
+        for (int i = 0; i < g->rank; i++) {
+            int image[LI_RANK], known = 0;
+            memcpy(image, g->root[a], sizeof image);
+            image[i] -= g->weight[a][i];
+            if (image[i] < 0) continue;          /* solo \alpha_i diventa negativa sotto s_i */
+            for (int b = 0; b < g->roots && !known; b++) known = !memcmp(image, g->root[b], sizeof image);
+            if (known) continue;
+            if (g->roots == LR_ROOTS) { g->rank = 0; return li_stop("a root system is too large" RESOURCE_LIMIT(RESOURCE_SIZE)); }
+            memcpy(g->root[g->roots++], image, sizeof image);
+        }
+    }
+    g->type = *t;
+    return 1;
+}
+
+/* Il rango dei pesi che qsort sta ordinando: qsort non ha un argomento per dirlo. */
+static int lr_width;
+
+static int lr_weight_compare(const void *a, const void *b) {
+    const int *x = a, *y = b;
+    for (int k = 0; k < lr_width; k++) if (x[k] != y[k]) return x[k] < y[k] ? -1 : 1;
+    return 0;
+}
+
+/* Il posto di w in c, -1 se non c'è. */
+static int lr_locate(const LrCharacter *c, const int *w) {
+    int low = 0, high = c->count - 1;
+    lr_width = c->rank;
+    while (low <= high) {
+        int middle = (low + high) / 2, order = lr_weight_compare(w, c->weight + middle * c->rank);
+        if (!order) return middle;
+        if (order < 0) high = middle - 1; else low = middle + 1;
+    }
+    return -1;
+}
+
+/* Il carattere con i count pesi scritti in entry, uno ogni rank + 2 interi (le
+ * coordinate, poi il posto della molteplicità in times): li ordina e somma quelli uguali. */
+static LrCharacter *lr_collect(int rank, int *entry, const long long *times, size_t count) {
+    LrCharacter *c = arena_alloc(sizeof *c);
+    size_t step = (size_t)rank + 1;
+    if (!c) { li_stop("not enough memory for the weights" RESOURCE_LIMIT(RESOURCE_MEMORY)); return NULL; }
+    lr_width = rank;
+    qsort(entry, count, step * sizeof *entry, lr_weight_compare);
+    size_t kept = 0;
+    for (size_t k = 0; k < count; k++) kept += !k || lr_weight_compare(entry + k * step, entry + (k - 1) * step);
+    *c = (LrCharacter){.rank = rank};
+    if (kept > LR_WEIGHTS_MAX) { li_stop("a representation has too many weights" RESOURCE_LIMIT(RESOURCE_SIZE)); return NULL; }
+    if (!(c->weight = arena_alloc(sizeof(int) * (kept * (size_t)rank + 1))) || !(c->times = arena_alloc(sizeof *c->times * (kept + 1)))) { li_stop("not enough memory for the weights" RESOURCE_LIMIT(RESOURCE_MEMORY)); return NULL; }
+    for (size_t k = 0; k < count; ) {
+        long long sum = 0;
+        size_t first = k;
+        for (; k < count && !lr_weight_compare(entry + k * step, entry + first * step); k++)
+            if (__builtin_add_overflow(sum, times[entry[k * step + (size_t)rank]], &sum)) { li_stop("a multiplicity is too large" RESOURCE_LIMIT(RESOURCE_WIDTH)); return NULL; }
+        if (!sum) continue;
+        memcpy(c->weight + (size_t)c->count * (size_t)rank, entry + first * step, sizeof(int) * (size_t)rank);
+        c->times[c->count++] = sum;
+    }
+    return c;
+}
+
+/* a + factor b, con i pesi di b moltiplicati per sign (1 o -1). */
+static LrCharacter *lr_plus(const LrCharacter *a, const LrCharacter *b, long long factor, int sign) {
+    size_t count = (size_t)a->count + (size_t)b->count, mark = arena_used, step = (size_t)a->rank + 1;
+    if (a->rank != b->rank) { li_stop("two representations of different algebras are put together"); return NULL; }
+    int *entry = malloc(sizeof *entry * (count * step + 1));
+    long long *times = malloc(sizeof *times * (count + 1));
+    LrCharacter *c = NULL;
+    int fits = entry && times;
+    for (size_t k = 0; k < count && fits; k++) {
+        /* Si guarda il posto e non il puntatore: a e b possono essere lo stesso carattere. */
+        int second = k >= (size_t)a->count;
+        const LrCharacter *s = second ? b : a;
+        size_t at = second ? k - (size_t)a->count : k;
+        for (int j = 0; j < a->rank; j++) entry[k * step + (size_t)j] = (second ? sign : 1) * s->weight[at * (size_t)a->rank + (size_t)j];
+        entry[k * step + (size_t)a->rank] = (int)k;
+        fits = !__builtin_mul_overflow(s->times[at], second ? factor : 1, &times[k]);
+    }
+    if (!fits) li_stop("the weights need too much memory" RESOURCE_LIMIT(RESOURCE_MEMORY));
+    else c = lr_collect(a->rank, entry, times, count);
+    if (!c) arena_used = mark;
+    free(entry);
+    free(times);
+    return c;
+}
+
+/* Il prodotto di due caratteri. outer: i pesi si mettono in fila invece di sommarsi. */
+static LrCharacter *lr_times(const LrCharacter *a, const LrCharacter *b, int outer) {
+    size_t count = (size_t)a->count * (size_t)b->count;
+    int rank = outer ? a->rank + b->rank : a->rank;
+    if (rank > LI_RANK || (!outer && a->rank != b->rank)) { li_stop("two representations of different algebras are multiplied"); return NULL; }
+    if (count > 4000000) { li_stop("a tensor product is too large" RESOURCE_LIMIT(RESOURCE_SIZE)); return NULL; }
+    int *entry = malloc(sizeof *entry * (count * ((size_t)rank + 1) + 1)), *at = entry;
+    long long *times = malloc(sizeof *times * (count + 1));
+    LrCharacter *c = NULL;
+    int fits = entry && times;
+    for (int i = 0; i < a->count && fits; i++) for (int j = 0; j < b->count && fits; j++) {
+        const int *x = a->weight + i * a->rank, *y = b->weight + j * b->rank;
+        int k = i * b->count + j;
+        for (int q = 0; q < rank; q++) *at++ = !outer ? x[q] + y[q] : q < a->rank ? x[q] : y[q - a->rank];
+        *at++ = k;
+        fits = !__builtin_mul_overflow(a->times[i], b->times[j], &times[k]);
+    }
+    if (!fits) li_stop("the weights need too much memory" RESOURCE_LIMIT(RESOURCE_MEMORY));
+    else c = lr_collect(rank, entry, times, count);
+    free(entry);
+    free(times);
+    return c;
+}
+
+/* Un carattere con un peso solo, w, una volta. */
+static LrCharacter *lr_single(int rank, const int *w) {
+    int entry[LI_RANK + 1] = {0};
+    long long one = 1;
+    if (w) memcpy(entry, w, sizeof(int) * (size_t)rank);
+    entry[rank] = 0;
+    return lr_collect(rank, entry, &one, 1);
+}
+
+/* Porta w nella camera dominante con riflessioni semplici. */
+static void lr_dominant(int *w) {
+    for (int i = 0; i < lr_roots.rank; i++) if (w[i] < 0) {
+        int c = w[i];
+        for (int j = 0; j < lr_roots.rank; j++) w[j] -= c * lr_roots.cartan[i][j];
+        i = -1;
+    }
+}
+
+/* 835b. Il carattere di V_\lambda, per l'algebra in lr_roots. */
+static LrCharacter *lr_irreducible(const int *lambda) {
+    const LrRoots *g = &lr_roots;
+    int r = g->rank, count = 1, capacity = 64;
+    typedef struct { int w[LI_RANK], drop[LI_RANK]; long long times; } Place;   /* w = \lambda - \sum drop_i \alpha_i */
+    Place *place = malloc(sizeof *place * (size_t)capacity);
+    LrCharacter *c = NULL;
+    int *entry = NULL;
+    long long *times = NULL;
+    if (!place) { li_stop("the weights need too much memory" RESOURCE_LIMIT(RESOURCE_MEMORY)); return NULL; }
+    memset(place, 0, sizeof *place);
+    memcpy(place->w, lambda, sizeof(int) * (size_t)r);
+    place->times = 1;
+
+    /* I pesi dominanti. */
+    for (int k = 0; k < count; k++) for (int a = 0; a < g->roots; a++) {
+        Place next = place[k];
+        int fine = 1, known = 0;
+        next.times = 0;
+        for (int j = 0; j < r; j++) { next.w[j] -= g->weight[a][j]; next.drop[j] += g->root[a][j]; fine &= next.w[j] >= 0; }
+        for (int q = 0; q < count && fine && !known; q++) known = !memcmp(place[q].w, next.w, sizeof next.w);
+        if (!fine || known) continue;
+        if (count == LR_WEIGHTS_MAX / 4) { li_stop("a representation has too many weights" RESOURCE_LIMIT(RESOURCE_SIZE)); goto done; }
+        if (count == capacity) {
+            Place *more = realloc(place, sizeof *place * (size_t)(capacity *= 2));
+            if (!more) { li_stop("the weights need too much memory" RESOURCE_LIMIT(RESOURCE_MEMORY)); goto done; }
+            place = more;
+        }
+        place[count++] = next;
+    }
+
+    /* Dal più alto al più basso: la somma dei drop cresce. */
+    for (int k = 1; k < count; k++) {
+        Place x = place[k];
+        int height = 0, q = k;
+        for (int j = 0; j < r; j++) height += x.drop[j];
+        for (; q > 0; q--) {
+            int other = 0;
+            for (int j = 0; j < r; j++) other += place[q - 1].drop[j];
+            if (other <= height) break;
+            place[q] = place[q - 1];
+        }
+        place[q] = x;
+    }
+    for (int k = 1; k < count; k++) {
+        long long norm = 0;
+        __int128 sum = 0;
+        for (int j = 0; j < r; j++) norm += (long long)place[k].drop[j] * (lambda[j] + place[k].w[j] + 2) * g->half[j];
+        for (int a = 0; a < g->roots; a++) for (int m = 1; ; m++) {
+            int up[LI_RANK], q = 0;
+            long long inner = 0;
+            for (int j = 0; j < r; j++) { up[j] = place[k].w[j] + m * g->weight[a][j]; inner += (long long)up[j] * g->root[a][j] * g->half[j]; }
+            lr_dominant(up);
+            while (q < k && memcmp(place[q].w, up, sizeof(int) * (size_t)r)) q++;
+            if (q == k) break;       /* la stringa lungo \alpha non ha buchi: oltre non ci sono pesi */
+            sum += 2 * (__int128)place[q].times * inner;
+        }
+        if (norm <= 0 || sum % norm || sum / norm > LLONG_MAX / 2) { li_stop("a multiplicity is not a representable integer" RESOURCE_LIMIT(RESOURCE_WIDTH)); goto done; }
+        place[k].times = (long long)(sum / norm);
+    }
+
+    /* Le orbite: un peso w non dominante si raggiunge una volta sola, da s_i(w)
+     * con i la sua prima coordinata negativa. */
+    size_t total = 0, room = 1024, step = (size_t)r + 1;
+    entry = malloc(sizeof *entry * room * step);
+    times = malloc(sizeof *times * (size_t)count);
+    for (int k = 0; k < count && entry && times; k++) {
+        size_t at = total;
+        times[k] = place[k].times;
+        memcpy(entry + total * step, place[k].w, sizeof(int) * (size_t)r);
+        entry[total++ * step + (size_t)r] = k;
+        for (; at < total; at++) {
+            if (total + (size_t)r + 1 >= room) {
+                int *more = total < 4 * LR_WEIGHTS_MAX ? realloc(entry, sizeof *entry * (room *= 2) * step) : NULL;
+                if (!more) { li_stop("a representation has too many weights" RESOURCE_LIMIT(RESOURCE_SIZE)); goto done; }
+                entry = more;
+            }
+            for (int i = 0; i < r; i++) {
+                int *w = entry + at * step, *image = entry + total * step, first = 0;
+                if (w[i] <= 0) continue;
+                for (int j = 0; j < r; j++) image[j] = w[j] - w[i] * g->cartan[i][j];
+                while (image[first] >= 0) first++;
+                if (first == i) { image[r] = k; total++; }
+            }
+        }
+    }
+    if (!entry || !times) li_stop("the weights need too much memory" RESOURCE_LIMIT(RESOURCE_MEMORY));
+    else c = lr_collect(r, entry, times, total);
+done:
+    free(place);
+    free(entry);
+    free(times);
+    return c;
+}
+
+/* 835c. La potenza simmetrica o esterna di grado k. */
+static LrCharacter *lr_power(const LrCharacter *c, int k, int exterior) {
+    LrCharacter *part[9] = {lr_single(c->rank, NULL)};
+    for (int j = 1; j <= k; j++) if (!(part[j] = arena_alloc(sizeof *part[j]))) { li_stop("not enough memory for the weights" RESOURCE_LIMIT(RESOURCE_MEMORY)); return NULL; }
+    for (int j = 1; j <= k; j++) *part[j] = (LrCharacter){.rank = c->rank};
+    for (int v = 0; v < c->count; v++) {
+        LrCharacter *vector = lr_single(c->rank, c->weight + v * c->rank);
+        if (c->times[v] < 0 || c->times[v] > 1000) { li_stop("a symmetric or exterior power is too large" RESOURCE_LIMIT(RESOURCE_SIZE)); return NULL; }
+        /* Un vettore alla volta: part[j] conta le scelte di j vettori tra quelli visti. */
+        for (long long turn = 0; turn < c->times[v]; turn++) for (int s = 1; s <= k; s++) {
+            int j = exterior ? k + 1 - s : s;
+            LrCharacter *more = vector && part[j - 1] ? lr_times(part[j - 1], vector, 0) : NULL;
+            if (!more || !(part[j] = lr_plus(part[j], more, 1, 1))) return NULL;
+        }
+    }
+    return part[k];
+}
+
+/* La dimensione: la somma delle molteplicità. */
+static int lr_dimension(const LrCharacter *c, long long *d) {
+    *d = 0;
+    for (int k = 0; k < c->count; k++) if (__builtin_add_overflow(*d, c->times[k], d)) return li_stop("a dimension is too large" RESOURCE_LIMIT(RESOURCE_WIDTH));
+    return 1;
+}
+
+static int lr_equal(const LrCharacter *a, const LrCharacter *b) {
+    return a->rank == b->rank && a->count == b->count && !memcmp(a->weight, b->weight, sizeof(int) * (size_t)a->count * (size_t)a->rank) && !memcmp(a->times, b->times, sizeof *a->times * (size_t)a->count);
+}
+
+/* 835d. Le componenti irriducibili di c: i pesi massimi con le loro
+ * molteplicità, dal più alto. */
+static LrCharacter *lr_components(const LrCharacter *c) {
+    LrCharacter *out = arena_alloc(sizeof *out);
+    int r = c->rank;
+    if (!out || !(out->weight = arena_alloc(sizeof(int) * (size_t)(c->count + 1) * (size_t)r)) || !(out->times = arena_alloc(sizeof *out->times * (size_t)(c->count + 1)))) { li_stop("not enough memory for the weights" RESOURCE_LIMIT(RESOURCE_MEMORY)); return NULL; }
+    out->rank = r;
+    out->count = 0;
+    while (c->count) {
+        /* Il più alto secondo la somma dei valori su tutte le coradici positive:
+         * togliere una radice positiva la fa scendere. Basta un funzionale
+         * positivo sulle radici semplici: (\cdot, 2\rho). */
+        int best = -1;
+        long long top = 0;
+        for (int k = 0; k < c->count; k++) {
+            long long height = 0;
+            for (int a = 0; a < lr_roots.roots; a++) for (int j = 0; j < r; j++) height += (long long)lr_roots.root[a][j] * lr_roots.half[j] * c->weight[k * r + j];
+            if (best < 0 || height > top) { best = k; top = height; }
+        }
+        LrCharacter *part = lr_irreducible(c->weight + best * r);
+        memcpy(out->weight + out->count * r, c->weight + best * r, sizeof(int) * (size_t)r);
+        out->times[out->count++] = c->times[best];
+        if (!part || c->times[best] < 0 || !(c = lr_plus(c, part, -c->times[best], 1))) return NULL;
+    }
+    return out;
+}
+
+/* 835e. Il carattere visto da \mathfrak{sl}(keep+1): le prime keep coordinate. */
+static LrCharacter *lr_restrict(const LrCharacter *c, int keep) {
+    size_t step = (size_t)keep + 1;
+    int *entry = malloc(sizeof *entry * step * (size_t)(c->count + 1));
+    LrCharacter *out = NULL;
+    for (int k = 0; k < c->count && entry; k++) {
+        memcpy(entry + (size_t)k * step, c->weight + k * c->rank, sizeof(int) * (size_t)keep);
+        entry[(size_t)k * step + (size_t)keep] = k;
+    }
+    if (entry) out = lr_collect(keep, entry, c->times, (size_t)c->count);
+    else li_stop("the weights need too much memory" RESOURCE_LIMIT(RESOURCE_MEMORY));
+    free(entry);
+    return out;
+}
+/* =============================================================================
+ * 836. RAPPRESENTAZIONI E CARATTERI: IL VERDETTO
+ * =============================================================================
+ *
+ * 836a. CON I VALORI DELLE LETTERE ogni rappresentazione ha un carattere, e
+ * l'enunciato si valuta: due rappresentazioni sono isomorfe se i caratteri
+ * coincidono, una è irriducibile se ha una componente sola. Il secondo membro
+ * di \land, \lor e \implies si guarda solo se il primo non basta: così
+ * l'ipotesi m \ge 1 mette al riparo V_{m-1}.
+ *
+ * 836b. LA RICERCA. Per \forall si cercano valori che smentiscono, per \exists
+ * valori che dimostrano, prima quelli piccoli. Se l'algebra stessa è una
+ * lettera, i suoi valori sono i tipi di rango basso.
+ *
+ * 836c. PER TUTTI I VALORI. Sia \chi_\lambda = \frac{\sum_w \det(w) e^{w(\lambda+\rho)}}
+ * {\sum_w \det(w) e^{w\rho}} per ogni peso \lambda, anche non dominante (è la formula
+ * del carattere di Weyl). Allora \chi_{w(\lambda+\rho)-\rho} = \det(w) \chi_\lambda, e per
+ * ogni rappresentazione W
+ *
+ *     \chi_\lambda ch(W) = \sum_\nu m_W(\nu) \chi_{\lambda+\nu},
+ *
+ * perché ch(W) è invariante per il gruppo di Weyl. Il secondo membro non
+ * dipende da \lambda, se non quando \lambda+\nu esce dalla camera. Perciò si
+ * dividono i valori di ogni lettera in 0, 1, ..., K-1 e K+t con t \ge 0: per K
+ * abbastanza grande in ogni cella i due membri sono la stessa somma formale di
+ * \chi, e il confronto è un'uguaglianza tra elenchi. La ricerca propone K dopo
+ * aver provato l'enunciato sui valori piccoli; che le celle bastino lo
+ * dimostra il verificatore, che rifà i conti formali da solo.
+ */
+
+/* I valori con cui si sta valutando: gli interi legati, l'algebra legata, e il
+ * peso che scorre in ogni insieme. explain: scrive anche la prova. */
+static struct {
+    long long value[LI_LETTERS];
+    LrType algebra;
+    int range[LI_BINDERS][LI_RANK], length[LI_BINDERS];
+    int explain, told;           /* told: quante decomposizioni si sono già raccontate */
+} lv;
+
+/* Un numero (count = 1) o un peso. */
+typedef struct { int count; Frac x[LI_RANK]; } LrVector;
+
+static LrCharacter *lr_character(const LrNode *e, const LrType *want);
+
+static LrType lr_resolved(LrType t) { return t.binder >= 0 ? lv.algebra : t; }
+
+static int lr_same_type(const LrType *a, const LrType *b) {
+    int same = a->parts == b->parts;
+    for (int k = 0; k < a->parts && same; k++) same = a->letter[k] == b->letter[k] && a->size[k] == b->size[k];
+    return same;
+}
+
+/* Assegna i posti dei numeri legati, che dipendono dal rango delle algebre. */
+static int lr_layout(void) {
+    lr.letters = 0;
+    for (int k = 0; k < lr.heads; k++) {
+        LrBinder *b = &lr.binder[k];
+        if (b->kind == LR_ALGEBRA) continue;
+        if (b->type.binder >= 0) {
+            LrType t = lr_resolved(b->type);
+            b->count = 0;
+            for (int p = 0; p < t.parts; p++) b->count += t.size[p];
+        }
+        b->first = lr.letters;
+        lr.letters += b->count;
+        if (lr.letters > LI_LETTERS) return li_stop("too many quantified numbers" RESOURCE_LIMIT(RESOURCE_SIZE));
+    }
+    return 1;
+}
+
+/* w_0 \mu: w_0 porta ogni peso fondamentale nell'opposto di un altro. */
+static int lr_longest(const LrNode *e, LrVector *v) {
+    LrType t = lr_resolved(lr_weight_type(e));
+    LrVector image = *v;
+    if (!lr_prepare(&t) || lr_roots.rank != v->count) return li_stop("w_{0} is applied to a weight of another rank");
+    for (int i = 0; i < v->count; i++) {
+        int w[LI_RANK] = {0}, j = 0;
+        w[i] = -1;
+        lr_dominant(w);
+        while (!w[j]) j++;
+        image.x[j] = frac_neg(v->x[i]);
+    }
+    *v = image;
+    return 1;
+}
+
+/* Il valore di un numero o di un peso. */
+static int lr_vector(const LrNode *e, LrVector *v) {
+    LrVector w;
+    *v = (LrVector){.count = 1};
+    switch (e->kind) {
+    case LR_NUMBER: v->x[0] = frac_int(e->value); return 1;
+    case LR_LETTER: {
+        const LrBinder *b = &lr.binder[e->binder];
+        if (b->kind == LR_RANGE) {
+            v->count = lv.length[e->binder];
+            for (int k = 0; k < v->count; k++) v->x[k] = frac_int(lv.range[e->binder][k]);
+            return 1;
+        }
+        if (e->place >= 0) { v->x[0] = frac_int(lv.value[b->first + e->place]); return 1; }
+        v->count = b->count;
+        for (int k = 0; k < b->count; k++) v->x[k] = frac_int(lv.value[b->first + k]);
+        return 1;
+    }
+    case LR_TUPLE:
+        v->count = e->count;
+        for (int k = 0; k < e->count; k++) {
+            if (!lr_vector(e->cell[k], &w)) return 0;
+            if (w.count != 1) return li_stop("a coordinate of a weight is not a number");
+            v->x[k] = w.x[0];
+        }
+        return 1;
+    case LR_NEGATE:
+        if (!lr_vector(e->a, v)) return 0;
+        for (int k = 0; k < v->count; k++) v->x[k] = frac_neg(v->x[k]);
+        return 1;
+    case LR_ADD: case LR_SUBTRACT:
+        if (!lr_vector(e->a, v) || !lr_vector(e->b, &w)) return 0;
+        if (v->count != w.count) return li_stop("two weights of different rank are added");
+        for (int k = 0; k < v->count; k++) v->x[k] = frac_add(v->x[k], e->kind == LR_ADD ? w.x[k] : frac_neg(w.x[k]));
+        return 1;
+    case LR_MULTIPLY: case LR_DIVIDE:
+        if (!lr_vector(e->a, v) || !lr_vector(e->b, &w)) return 0;
+        if (v->count == 1 && e->kind == LR_MULTIPLY) { LrVector t = *v; *v = w; w = t; }
+        if (w.count != 1 || (e->kind == LR_DIVIDE && frac_is_zero(w.x[0]))) return li_stop("a product of two weights, or a division by zero");
+        for (int k = 0; k < v->count; k++) v->x[k] = e->kind == LR_MULTIPLY ? frac_mul(v->x[k], w.x[0]) : frac_div(v->x[k], w.x[0]);
+        return 1;
+    case LR_POWER:
+        if (!lr_vector(e->a, &w)) return 0;
+        if (w.count != 1) return li_stop("a power of a weight");
+        v->x[0] = frac_int(1);
+        for (long long k = 0; k < e->value; k++) v->x[0] = frac_mul(v->x[0], w.x[0]);
+        return 1;
+    case LR_WEYL: return lr_vector(e->a, v) && lr_longest(e->a, v);
+    case LR_DIM: {
+        long long d;
+        LrCharacter *c = lr_character(e->a, NULL);
+        if (!c || !lr_dimension(c, &d)) return 0;
+        v->x[0] = frac_int(d);
+        if (lv.explain) proof_add("The multiplicities of the weights of $%.*s$ add up to $%lld$. ", e->a->length, e->a->from, d);
+        return 1;
+    }
+    case LR_MULTIPLICITY: {
+        LrCharacter *c = lr_character(e->a, NULL);
+        int place[LI_RANK];
+        if (!c || !lr_vector(e->b, &w)) return 0;
+        if (w.count != c->rank) return li_stop("a weight of another rank");
+        int whole = 1;
+        for (int k = 0; k < w.count; k++) {
+            whole &= frac_is_int(w.x[k]) && !frac_is_big(w.x[k]);
+            place[k] = whole ? (int)frac_num(w.x[k]) : 0;
+        }
+        int at = whole ? lr_locate(c, place) : -1;
+        v->x[0] = frac_int(at < 0 ? 0 : c->times[at]);
+        if (lv.explain) proof_add("By Freudenthal's formula the weight $%.*s$ has multiplicity $%lld$ in $%.*s$. ", e->b->length, e->b->from, at < 0 ? 0 : c->times[at], e->a->length, e->a->from);
+        return 1;
+    }
+    default: return li_stop("a number or a weight was expected");
+    }
+}
+
+/* Il valore di e come peso intero di rango r. */
+static int lr_weight(const LrNode *e, int r, int *w) {
+    LrVector v;
+    if (!lr_vector(e, &v)) return 0;
+    if (v.count != r) return li_stop("a weight with a wrong number of coordinates");
+    for (int k = 0; k < r; k++) {
+        if (!frac_is_int(v.x[k]) || frac_is_big(v.x[k]) || llabs(frac_num(v.x[k])) > 1000) return li_stop("a weight that is not a small integer vector");
+        w[k] = (int)frac_num(v.x[k]);
+    }
+    return 1;
+}
+
+/* L'algebra che agisce su e. */
+static int lr_module_type(const LrNode *e, LrType *t) {
+    LrType other;
+    switch (e->kind) {
+    case LR_IRREDUCIBLE: case LR_ADJOINT: *t = lr_resolved(e->type); return 1;
+    case LR_NAMED: *t = lr_resolved(lr.binder[e->binder].type); return 1;
+    case LR_DIRECT: case LR_TENSOR:
+        if (!lr_module_type(e->a, t) || !lr_module_type(e->b, &other)) return 0;
+        return lr_same_type(t, &other) ? 1 : li_stop("two representations of different algebras are put together");
+    default: return lr_module_type(e->a, t);
+    }
+}
+
+/* Il carattere del duale: i pesi opposti. */
+static LrCharacter *lr_opposite(const LrCharacter *a) {
+    LrCharacter none = {.rank = a->rank};
+    return lr_plus(&none, a, 1, -1);
+}
+
+/* Il carattere di e. want è l'algebra scritta accanto a \cong, o NULL: se è una
+ * somma, i prodotti sono esterni; se è più piccola di quella di e, si restringe. */
+static LrCharacter *lr_character(const LrNode *e, const LrType *want) {
+    LrCharacter *a, *b;
+    LrType own;
+    int w[LI_RANK] = {0};
+    if (want && want->parts > 1) {
+        LrType first = *want, last = {.parts = 1, .binder = -1, .letter = {want->letter[want->parts - 1]}, .size = {want->size[want->parts - 1]}};
+        first.parts--;
+        if (e->kind == LR_DIRECT) return (a = lr_character(e->a, want)) && (b = lr_character(e->b, want)) ? lr_plus(a, b, 1, 1) : NULL;
+        if (e->kind == LR_DUAL) return (a = lr_character(e->a, want)) ? lr_opposite(a) : NULL;
+        if (e->kind != LR_TENSOR) { li_stop("a representation of a sum of algebras is a tensor product of representations of the summands"); return NULL; }
+        return (a = lr_character(e->a, &first)) && (b = lr_character(e->b, &last)) ? lr_times(a, b, 1) : NULL;
+    }
+    if (want) {
+        if (!lr_module_type(e, &own)) return NULL;
+        LrType to = lr_resolved(*want);
+        if (lr_same_type(&own, &to)) return lr_character(e, NULL);
+        if (own.parts != 1 || own.letter[0] != 'A' || to.letter[0] != 'A' || to.size[0] > own.size[0]) { li_stop("a representation of another algebra"); return NULL; }
+        return (a = lr_character(e, NULL)) ? lr_restrict(a, to.size[0]) : NULL;
+    }
+    switch (e->kind) {
+    case LR_IRREDUCIBLE: case LR_NAMED: case LR_ADJOINT: {
+        if (!lr_module_type(e, &own) || !lr_prepare(&own)) return NULL;
+        int r = lr_roots.rank;
+        if (e->kind == LR_NAMED) for (int k = 0; k < r; k++) w[k] = (int)lv.value[lr.binder[e->binder].first + k];
+        else if (e->kind == LR_ADJOINT) {
+            /* Il peso massimo è la radice dominante più alta. */
+            int top = 0;
+            for (int q = 0; q < lr_roots.roots; q++) {
+                int fine = 1, height = 0;
+                for (int k = 0; k < r; k++) { fine &= lr_roots.weight[q][k] >= 0; height += lr_roots.root[q][k]; }
+                if (fine && height > top) { top = height; memcpy(w, lr_roots.weight[q], sizeof(int) * (size_t)r); }
+            }
+        } else if (!lr_weight(e->a, r, w)) return NULL;
+        for (int k = 0; k < r; k++) if (w[k] < 0) { li_stop("the highest weight of an irreducible representation is not dominant"); return NULL; }
+        return lr_irreducible(w);
+    }
+    case LR_DUAL: return (a = lr_character(e->a, NULL)) ? lr_opposite(a) : NULL;
+    case LR_COPIES: return (a = lr_character(e->a, NULL)) ? lr_plus(a, a, e->value - 1, 1) : NULL;
+    case LR_SYMMETRIC: case LR_EXTERIOR: return (a = lr_character(e->a, NULL)) ? lr_power(a, (int)e->value, e->kind == LR_EXTERIOR) : NULL;
+    case LR_DIRECT: case LR_TENSOR:
+        if (!lr_module_type(e, &own) || !(a = lr_character(e->a, NULL)) || !(b = lr_character(e->b, NULL))) return NULL;
+        return e->kind == LR_DIRECT ? lr_plus(a, b, 1, 1) : lr_times(a, b, 0);
+    default: li_stop("a representation was expected"); return NULL;
+    }
+}
+
+/* I pesi di un insieme, ognuno una volta. */
+static LrCharacter *lr_weights(const LrNode *e) {
+    LrCharacter *a, *c = NULL;
+    if (e->kind == LR_NEGATED) return (a = lr_weights(e->a)) ? lr_opposite(a) : NULL;
+    if (e->kind == LR_WEIGHTS) {
+        if (!(a = lr_character(e->a, NULL))) return NULL;
+        for (int k = 0; k < a->count; k++) a->times[k] = 1;
+        return a;
+    }
+    for (int k = 0; k < e->count; k++) {
+        LrVector v;
+        int w[LI_RANK] = {0};
+        if (!lr_vector(e->cell[k], &v) || !lr_weight(e->cell[k], v.count, w) || !(a = lr_single(v.count, w)) || !(c = c ? lr_plus(c, a, 1, 1) : a)) return NULL;
+    }
+    for (int k = 0; k < c->count; k++) c->times[k] = 1;
+    return c;
+}
+
+/* Scrive un peso: m, o (m_1,...,m_r). */
+static void lr_weight_latex(const int *w, int r, char *out, size_t size) {
+    if (r > 1) text_add(out, size, "(");
+    for (int k = 0; k < r; k++) text_add(out, size, "%s%d", k ? "," : "", w[k]);
+    if (r > 1) text_add(out, size, ")");
+}
+
+/* Scrive la decomposizione di c, una rappresentazione dell'algebra t, come somma di V_{\mu}. */
+static int lr_decomposition(const LrCharacter *c, const LrType *t, char *out, size_t size) {
+    *out = 0;
+    if (!lr_prepare(t)) return 0;
+    LrCharacter *part = lr_components(c);
+    if (!part) return 0;
+    if (!part->count) text_add(out, size, "\\{0\\}");
+    int plain = t->parts == 1 && t->letter[0] == 'A' && t->size[0] <= 2;
+    for (int k = 0; k < part->count; k++) {
+        int copies = part->times[k] > 1, outer = t->parts > 1;
+        if (k) text_add(out, size, " \\oplus ");
+        if (copies && (!plain || outer)) text_add(out, size, "(");
+        for (int p = 0, at = 0; p < t->parts; at += t->size[p++]) {
+            text_add(out, size, p ? " \\otimes V_{" : "V_{");
+            lr_weight_latex(part->weight + k * part->rank + at, t->size[p], out, size);
+            text_add(out, size, "}");
+            if (!(t->letter[p] == 'A' && t->size[p] <= 2)) text_add(out, size, "^{%c_{%d}}", t->letter[p], t->size[p]);
+        }
+        if (copies && (!plain || outer)) text_add(out, size, ")");
+        if (copies) text_add(out, size, "^{\\oplus %lld}", part->times[k]);
+    }
+    return strlen(out) + 1 < size ? 1 : li_stop("the decomposition is too long to be written" RESOURCE_LIMIT(RESOURCE_LENGTH));
+}
+
+/* Racconta la decomposizione di e, che ha il carattere c. */
+static int lr_explain(const LrNode *e, const LrCharacter *c, const LrType *t) {
+    char text[2048];
+    long long d;
+    if (!lr_dimension(c, &d) || !lr_decomposition(c, t, text, sizeof text)) return 0;
+    if (!lv.told++) proof_add("Two representations are isomorphic when they have the same weights with the same multiplicities; taking away the character of the highest weight again and again finds the irreducible parts. ");
+    proof_add("$%.*s$ has dimension $%lld$ and is $%s$. ", e->length, e->from, d, text);
+    return 1;
+}
+
+/* 836a. Il valore di verità di e, -1 se non si può valutare. */
+static int lr_truth(const LrNode *e) {
+    LrVector x, y;
+    LrCharacter *a, *b;
+    int first;
+    switch (e->kind) {
+    case LR_NOT: first = lr_truth(e->a); return first < 0 ? -1 : !first;
+    case LR_AND: first = lr_truth(e->a); return first != 1 ? first : lr_truth(e->b);
+    case LR_OR: first = lr_truth(e->a); return first ? first : lr_truth(e->b);
+    case LR_IMPLIES: first = lr_truth(e->a); return first < 0 ? -1 : first ? lr_truth(e->b) : 1;
+    case LR_IFF: { first = lr_truth(e->a); int second = first < 0 ? -1 : lr_truth(e->b); return second < 0 ? -1 : first == second; }
+    case LR_SEMISIMPLE: return 1;      /* i valori di una lettera che è un'algebra sono semisemplici */
+    case LR_MINUS: {
+        /* -I manda le radici positive nelle negative: è nel gruppo di Weyl se e solo se è w_0. */
+        if (!lr_prepare(&lv.algebra)) return -1;
+        int fixed = 1;
+        for (int i = 0; i < lr_roots.rank; i++) {
+            int w[LI_RANK] = {0};
+            w[i] = -1;
+            lr_dominant(w);
+            fixed &= w[i] == 1;
+        }
+        if (lv.explain) proof_add("The longest element of the Weyl group %s $-I$. ", fixed ? "is" : "is not");
+        return fixed;
+    }
+    case LR_INTEGRAL: return lr_vector(e->a, &x) ? x.count == 1 && frac_is_int(x.x[0]) : -1;
+    case LR_IS_IRREDUCIBLE: case LR_ISOMORPHIC: {
+        const LrType *want = e->type.parts ? &e->type : NULL;
+        LrType t;
+        if (want) t = lr_resolved(*want);
+        else if (!lr_module_type(e->a, &t)) return -1;
+        if (!(a = lr_character(e->a, want))) return -1;
+        if (e->kind == LR_ISOMORPHIC) {
+            LrType other;
+            if (!want && !lr_module_type(e->b, &other)) return -1;
+            if (!want && !lr_same_type(&t, &other)) { li_stop("two representations of different algebras are compared"); return -1; }
+            if (!(b = lr_character(e->b, want))) return -1;
+            if (lv.explain && (!lr_explain(e->a, a, &t) || !lr_explain(e->b, b, &t))) return -1;
+            return lr_equal(a, b);
+        }
+        if (lv.explain && !lr_explain(e->a, a, &t)) return -1;
+        if (!lr_prepare(&t) || !(b = lr_components(a))) return -1;
+        return b->count == 1 && b->times[0] == 1;
+    }
+    case LR_MEMBER: {
+        int w[LI_RANK] = {0};
+        if (!(a = lr_weights(e->b)) || !lr_weight(e->a, a->rank, w)) return -1;
+        return lr_locate(a, w) >= 0;
+    }
+    case LR_EACH:
+        if (!(a = lr_weights(e->a))) return -1;
+        for (int k = 0; k < a->count; k++) {
+            int quiet = lv.explain;
+            lv.length[e->binder] = a->rank;
+            memcpy(lv.range[e->binder], a->weight + k * a->rank, sizeof(int) * (size_t)a->rank);
+            lv.explain = 0;
+            first = lr_truth(e->b);
+            lv.explain = quiet;
+            if (first == 1) continue;
+            char weight[256] = "";
+            lr_weight_latex(lv.range[e->binder], a->rank, weight, sizeof weight);
+            if (lv.explain) proof_add("The condition fails for the weight $%s$ of $%.*s$. ", weight, e->a->length, e->a->from);
+            return first;
+        }
+        if (lv.explain) proof_add("The condition holds for each of the $%d$ weights of $%.*s$. ", a->count, e->a->length, e->a->from);
+        return 1;
+    default: break;
+    }
+    if (e->a->kind >= LR_WEIGHTS) {      /* due insiemi */
+        if (!(a = lr_weights(e->a)) || !(b = lr_weights(e->b))) return -1;
+        int same = lr_equal(a, b);
+        if (lv.explain && same) proof_add("Both sets have the same $%d$ weights. ", a->count);
+        for (int k = 0; k < a->count + b->count && lv.explain && !same; k++) {
+            const int *w = k < a->count ? a->weight + k * a->rank : b->weight + (k - a->count) * b->rank;
+            char weight[256] = "";
+            if (a->rank == b->rank && lr_locate(a, w) >= 0 && lr_locate(b, w) >= 0) continue;
+            lr_weight_latex(w, k < a->count ? a->rank : b->rank, weight, sizeof weight);
+            proof_add("The weight $%s$ is in one of the two sets only. ", weight);
+            break;
+        }
+        return same == (e->relation == '=');
+    }
+    if (!lr_vector(e->a, &x) || !lr_vector(e->b, &y)) return -1;
+    if (x.count != y.count) { li_stop("two weights of different rank are compared"); return -1; }
+    if (e->relation == '=' || e->relation == '!') {
+        int same = 1;
+        for (int k = 0; k < x.count; k++) same &= frac_same(x.x[k], y.x[k]);
+        return same == (e->relation == '=');
+    }
+    if (x.count != 1) { li_stop("an inequality between weights"); return -1; }
+    int order = frac_cmp(x.x[0], y.x[0]);
+    return e->relation == '<' ? order < 0 : e->relation == '>' ? order > 0 : e->relation == 'l' ? order <= 0 : order >= 0;
+}
+
+/* Apre il certificato, con l'algebra e i valori delle lettere se servono. */
+static void lr_cert_begin(const char *formula, int instance) {
+    certificate_length = certificate_broken = certificate_sequences = 0;
+    cert_add("certificate lie-representations\nversion 1\n");
+    cert_hex_entry("source", formula);
+    if (!instance) return;
+    int algebra = 0;
+    for (int k = 0; k < lr.heads; k++) algebra |= lr.binder[k].kind == LR_ALGEBRA;
+    if (algebra) cert_add("algebra %c %d\n", lv.algebra.letter[0], lv.algebra.size[0]);
+    cert_add("instance");
+    for (int k = 0; k < lr.letters; k++) cert_add(" %lld", lv.value[k]);
+    cert_add("\n");
+}
+
+/* Scrive i valori delle lettere, per il verdetto. */
+static void lr_values(char *out, size_t size) {
+    *out = 0;
+    for (int k = 0; k < lr.heads; k++) {
+        const LrBinder *b = &lr.binder[k];
+        char name[32];
+        /* m_1 si scrive m_{1}; di una rappresentazione si dà il peso massimo. */
+        const char *index = strrchr(b->name, '_');
+        if (index) snprintf(name, sizeof name, "%.*s_{%s}", (int)(index - b->name), b->name, index + 1);
+        else snprintf(name, sizeof name, "%s", b->name);
+        text_add(out, size, "%s%s = ", *out ? ", " : "", name);
+        if (b->kind == LR_ALGEBRA) { text_add(out, size, "%c_{%d}", lv.algebra.letter[0], lv.algebra.size[0]); continue; }
+        int w[LI_RANK];
+        for (int j = 0; j < b->count; j++) w[j] = (int)lv.value[b->first + j];
+        if (b->kind == LR_MODULE) text_add(out, size, "V_{");
+        lr_weight_latex(w, b->count, out, size);
+        if (b->kind == LR_MODULE) text_add(out, size, "}");
+    }
+}
+
+/* 836b. Prova i valori delle lettere con massimo m = 0, 1, ..., limit, finché la
+ * formula vale wanted. Ritorna 1 se li ha trovati (sono in lv), 0 se nessuno va
+ * bene, -1 se qualche valore non si è potuto valutare. */
+static int lr_search(const LrNode *body, int wanted, int limit) {
+    int failed = 0;
+    for (int m = 0; m <= limit; m++) {
+        int at[LI_LETTERS] = {0};
+        for (;;) {
+            int top = 0, k = 0;
+            for (int j = 0; j < lr.letters; j++) top = at[j] > top ? at[j] : top;
+            if (top == m) {
+                size_t mark = arena_used;
+                for (int b = 0; b < lr.heads; b++) for (int j = 0; j < lr.binder[b].count && lr.binder[b].kind != LR_ALGEBRA; j++) lv.value[lr.binder[b].first + j] = at[lr.binder[b].first + j] + lr.binder[b].low;
+                int truth = lr_truth(body);
+                arena_used = mark;
+                if (truth == wanted) return 1;
+                failed |= truth < 0;
+                if (truth < 0 && m > 2) return -1;   /* valori troppo grandi: oltre è peggio */
+            }
+            while (k < lr.letters && ++at[k] > m) at[k++] = 0;
+            if (k == lr.letters) break;
+        }
+        if (!lr.letters) break;
+    }
+    return failed ? -1 : 0;
+}
+
+/* Decide un enunciato sulle rappresentazioni, o risponde a una richiesta. */
+static Verdict prove_representations(const char *formula) {
+    static char reason[ANSWER_BYTES], detail[2048];
+    static const LrType types[] = {{.parts = 1, .letter = {'A'}, .size = {1}}, {.parts = 1, .letter = {'A'}, .size = {2}}, {.parts = 1, .letter = {'B'}, .size = {2}}, {.parts = 1, .letter = {'A'}, .size = {3}}, {.parts = 1, .letter = {'G'}, .size = {2}}};
+    static const int limits[LI_LETTERS + 1] = {0, 12, 5, 3, 2, 1, 1};
+    int request, truth = -1, cells = -1, abstract = 0;
+    const LrNode *body = lr_read(formula, &request);
+    if (!body) return (Verdict){.outcome = UNSUPPORTED, .reason = li.why};
+    failure = NULL;
+    memset(&lie, 0, sizeof lie);
+    memset(&lv, 0, sizeof lv);
+    *detail = 0;
+    proof_reset();
+    for (int k = 0; k < lr.heads; k++) abstract |= lr.binder[k].kind == LR_ALGEBRA;
+    if (request) {
+        LrType t;
+        LrCharacter *c;
+        LrVector v;
+        lr_cert_begin(formula, 0);
+        cert_add("request\n");
+        lv.explain = 1;
+        if (request == 2 && lr_module_type(body, &t) && (c = lr_character(body, NULL)) && lr_explain(body, c, &t) && lr_decomposition(c, &t, detail, sizeof detail)) truth = 1;
+        if (request == 1 && body->kind >= LR_WEIGHTS && (c = lr_weights(body))) {
+            text_add(detail, sizeof detail, "\\{");
+            for (int k = 0; k < c->count; k++) { if (k) text_add(detail, sizeof detail, ","); lr_weight_latex(c->weight + k * c->rank, c->rank, detail, sizeof detail); }
+            text_add(detail, sizeof detail, "\\}");
+            truth = strlen(detail) + 1 < sizeof detail ? 1 : -1;
+        } else if (request == 1 && lr_vector(body, &v)) {
+            if (v.count == 1) frac_latex(v.x[0], detail, sizeof detail), truth = 1;
+            else li_stop("a request asks for a number, a representation or a set of weights");
+        }
+    } else {
+        /* 836b. I valori che decidono. */
+        int found = 0;
+        for (size_t t = 0; t < (abstract ? sizeof types / sizeof *types : 1) && found != 1; t++) {
+            lv.algebra = types[t];
+            lv.algebra.binder = -1;
+            if (!lr_layout()) { found = -1; break; }
+            int now = lr_search(body, lr.exists || !lr.heads, limits[lr.letters]);
+            found = now ? now : found;
+        }
+        if (!lr.heads) { found = !lie.why; truth = lie.why ? -1 : lr_truth(body); }
+        else if (found == 1) truth = lr.exists;
+        if (found == 1) {
+            memset(&lie, 0, sizeof lie);
+            lr_cert_begin(formula, lr.heads > 0);
+            if (lr.heads) { lr_values(detail, sizeof detail); proof_add("Take $%s$. ", detail); }
+            lv.explain = 1;
+            if (lr_truth(body) != truth) truth = -1;
+        } else if (!found && !lr.exists) {
+            /* 836c. Vero sui valori piccoli: si propongono le celle, sempre più fini. */
+            static const int widths[] = {0, 1, 2, 3, 4, 6, 8};
+            for (size_t k = 0; k < sizeof widths / sizeof *widths && cells < 0; k++) {
+                long long count = 1;
+                for (int j = 0; j < lr.letters; j++) count *= widths[k] + 1;
+                if (count > 1000) break;
+                lr_cert_begin(formula, 0);
+                cert_add("cells %d\nanswer true\nend\n", widths[k]);
+                const char *text = certificate_text, *refusal = NULL;
+                if (!certificate_broken && ck_check(&text, &refusal, checker_steps()) == CK_ACCEPTED) cells = widths[k];
+                if (abstract) break;
+            }
+            if (cells >= 0) {
+                truth = 1;
+                lr_cert_begin(formula, 0);
+                cert_add("cells %d\n", cells);
+                proof_add(abstract ? "An irreducible representation of a semisimple algebra is determined by its highest weight $\\lambda$, the dual of $V_{\\lambda}$ has the opposite weights, so its highest weight is $-w_{0}\\lambda$, where $w_{0}$ is the longest element of the Weyl group. " :
+                          "Let $\\chi_{\\lambda}$ be the character given by Weyl's formula for any weight $\\lambda$. Then $\\chi_{\\lambda}\\operatorname{ch}(W)=\\sum_{\\nu} m_{W}(\\nu)\\chi_{\\lambda+\\nu}$ for every representation $W$, and $\\chi_{w(\\lambda+\\rho)-\\rho}=\\det(w)\\chi_{\\lambda}$. ");
+                if (!abstract && cells) proof_add("Every letter has one of its first $%d$ values, or that many more than the least one, plus some $t \\ge 0$. ", cells);
+                if (!abstract) proof_add("%s, written with these formulas, the statement is an identity between formal sums of the $\\chi_{\\lambda}$, or between polynomials in the letters. ", cells ? "In each of these cases" : "For every value of the letters");
+            } else li_stop("true for the small values of the letters; the statement for all of them is not reduced to equal sums of characters");
+        } else li_stop(lr.exists ? "no small values of the letters make the statement true" : "some small values of the letters could not be evaluated");
+    }
+    if (truth < 0 || failure) {
+        snprintf(reason, sizeof reason, "%s", failure ? failure : lie.why ? lie.why : "the statement about representations was not decided");
+        failure = NULL;
+        return (Verdict){.outcome = NOT_PROVED, .reason = reason};
+    }
+    cert_add("answer %s\nend\n", request ? detail : truth ? "true" : "false");
+    const char *text = certificate_text, *refusal = NULL;
+    if (certificate_broken || ck_check(&text, &refusal, checker_steps()) != CK_ACCEPTED) {
+        unjustified_steps += !certificate_broken;
+        snprintf(reason, sizeof reason, "the certificate about the representations was not accepted: %s", refusal ? refusal : "too long");
+        return (Verdict){.outcome = NOT_PROVED, .reason = reason};
+    }
+    proof_add("$\\Box$");
+    if (proof_broken) return (Verdict){.outcome = NOT_PROVED, .reason = "the written proof is too long" RESOURCE_LIMIT(RESOURCE_LENGTH)};
+    return (Verdict){.outcome = request ? SOLVED : truth ? PROVED : REFUTED, .detail = *detail ? detail : NULL, .proof = proof_text, .certificate = certificate_text,
+                     .method = cells >= 0 ? "by the characters, as formal sums for every value of the letters" : "by the characters of the representations"};
+}
+
+/* =============================================================================
  * 418. LA STIMABILITÀ COME PROBLEMA DI ANALISI
  * =============================================================================
  *
@@ -331638,7 +333212,7 @@ static Verdict prove_with_context_raw(const Item *item) {
      * Si richiedono comunque il controllo numerico e la lettura completa. */
     SpTest product;
     int space=sp_read(item->formula,&product);
-    int own = space || de_ours(item->formula) || prob_ours(item->formula) || li_ours(item->formula) == 1;
+    int own = space || de_ours(item->formula) || prob_ours(item->formula) || li_ours(item->formula) == 1 || lr_ours(item->formula);
     if (nf_shape_refused(own ? normal_numbers_check(item->formula) : normal_shape_check(item->formula), &verdict)) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
         display_root_count = display_endpoint_count = 0; display_trig_basis = -1;
@@ -331689,6 +333263,14 @@ static Verdict prove_with_context_raw(const Item *item) {
         return nfd_route("concrete Lie algebras (chapters 830-833)",
                          "properties, dimensions, inclusions and isomorphisms of Lie algebras given by linear equations on matrices, as in section 5.71",
                          prove_lie(item->formula));
+    }
+    /* 834. Le rappresentazioni: V_{\mu}, \otimes, \operatorname{Rep}. */
+    if (lr_ours(item->formula)) {
+        solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
+        stack_guard = 0;
+        return nfd_route("representations of semisimple Lie algebras (chapters 834-836)",
+                         "decompositions, weights, dimensions and duals of representations given by highest weights, as in section 5.72",
+                         prove_representations(item->formula));
     }
     /* 270. Una condizione periodica con una misura comune irrazionale passa
      * alla sua unità naturale prima dei metodi a pendenze razionali. */

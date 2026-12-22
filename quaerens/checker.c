@@ -2194,6 +2194,9 @@
  *  831. Algebre di Lie concrete: serie, forma di Killing, centroide.
  *  832. Algebre di Lie concrete: radici, matrice di Cartan, isomorfismi.
  *  833. Algebre di Lie concrete: la valutazione e le dimensioni per ogni n.
+ *  834. Rappresentazioni: radici e caratteri.
+ *  835. Rappresentazioni: somme formali di caratteri e condizioni sulle lettere.
+ *  836. Rappresentazioni: la valutazione dell'enunciato, valori e celle.
  *  312. Controimmagini di semirette, intersezioni e separazione razionale.
  *  276. Finestre con un estremo irrazionale o un polo: carte accanto agli
  *       estremi, e la sorgente di una partizione (276a-276d).
@@ -177598,6 +177601,1740 @@ done:
 }
 
 /* =============================================================================
+ * 834. RAPPRESENTAZIONI: RADICI E CARATTERI
+ * =============================================================================
+ *
+ * Il certificato lie-representations contiene la sorgente e, se servono, i
+ * valori delle lettere o l'ampiezza delle celle (836). Tutto il resto si
+ * ricalcola qui, con metodi diversi da quelli del motore: dove il motore usa
+ * la formula di Freudenthal e toglie un peso massimo alla volta, qui si usano
+ * gli operatori di Demazure e la formula di Weyl.
+ *
+ * TEOREMI USATI, per un'algebra semisemplice complessa \mathfrak{g}.
+ *
+ *   834a. Due rappresentazioni di dimensione finita sono isomorfe se e solo se
+ *   hanno lo stesso carattere (completa riducibilità e peso massimo).
+ *
+ *   834b. Formula di Demazure. L'operatore D_i manda e^{\mu}, con k = \mu_i, in
+ *   e^{\mu} + e^{\mu-\alpha_i} + ... + e^{\mu-k\alpha_i} se k \ge 0, in 0 se k = -1, in
+ *   -(e^{\mu+\alpha_i} + ... + e^{\mu-(k+1)\alpha_i}) se k \le -2. Se s_{i_1}...s_{i_N} è
+ *   una parola ridotta dell'elemento più lungo w_0, il carattere di V_{\lambda} è
+ *   D_{i_1}...D_{i_N} e^{\lambda}.
+ *
+ *   834c. Per ogni peso intero \lambda sia \chi_\lambda = \sum_w \det(w) e^{w(\lambda+\rho)} /
+ *   \sum_w \det(w) e^{w\rho}. Se \lambda è dominante è il carattere di V_{\lambda};
+ *   \chi_\lambda = 0 se \lambda_i = -1, e \chi_\lambda = -\chi_{\lambda-(\lambda_i+1)\alpha_i} sempre. Per ogni
+ *   carattere ch(W) = \sum_\nu m(\nu) e^{\nu} vale \chi_\lambda ch(W) = \sum_\nu m(\nu) \chi_{\lambda+\nu},
+ *   perché m è invariante per il gruppo di Weyl e il numeratore è
+ *   \sum_{w,\nu} \det(w) m(w\nu) e^{w(\lambda+\rho)+w\nu}. Con \lambda = 0 la formula
+ *   decompone un carattere qualunque.
+ *
+ *   834d. \dim V_\lambda = \prod (\lambda+\rho,\beta) / (\rho,\beta), con \beta tra le coradici
+ *   positive.
+ *
+ *   834e. Il duale di V_\lambda è V_{\theta\lambda}, con \theta = -w_0, che permuta i pesi
+ *   fondamentali.
+ *
+ *   834f. Formula di Kostant. La molteplicità di \nu in V_\lambda è \sum_w \det(w)
+ *   P(w(\lambda+\rho) - \nu - \rho), dove P(\gamma) conta i modi di scrivere \gamma come somma
+ *   di radici positive.
+ *
+ * Un peso è l'elenco dei suoi valori sulle coradici semplici; \rho = (1,...,1);
+ * cartan[i][j] = <\alpha_i, \alpha_j^\vee>, così la riga i è \alpha_i come peso. Le
+ * radici sono numerate come nelle tavole di Bourbaki.
+ */
+
+#define CK_RP_RANK 10
+#define CK_RP_PARTS 4
+#define CK_RP_ROOTS 120
+#define CK_RP_SIMPLES 64     /* rappresentazioni irriducibili diverse in una valutazione */
+#define CK_RP_FACTORS 6      /* fattori di un prodotto che resta scritto */
+
+/* Le indeterminate: i valori t \ge 0 delle lettere; per ogni peso di
+ * un'algebra qualunque \mu e \theta\mu; le coordinate di un peso che scorre in un
+ * insieme; le dimensioni ignote. */
+enum { CK_RP_LETTER = 0, CK_RP_LETTERS = 6, CK_RP_ABSTRACT = 6, CK_RP_RANGE = 12, CK_RP_SIZE = 22 };
+
+/* Un'algebra semisemplice: parts addendi, ognuno con lettera e rango. abstract:
+ * l'algebra legata nell'enunciato, di cui non si sa il tipo; un suo peso è una
+ * coordinata sola. parts = 0: nessuna algebra. */
+typedef struct { int parts, abstract, rank, letter[CK_RP_PARTS], size[CK_RP_PARTS]; } CkRpType;
+
+/* Un'algebra con i suoi numeri: radici e coradici positive come combinazioni
+ * delle semplici, una parola ridotta di w_0, la permutazione \theta. */
+typedef struct {
+    CkRpType type;
+    int cartan[CK_RP_RANK][CK_RP_RANK];
+    int count, root[CK_RP_ROOTS][CK_RP_RANK], coroot[CK_RP_ROOTS][CK_RP_RANK];
+    int length, word[CK_RP_ROOTS], theta[CK_RP_RANK];
+} CkRpRoots;
+
+/* Un peso con la sua molteplicità, e un elenco di pesi distinti in ordine. */
+typedef struct { int w[CK_RP_RANK]; long long times; } CkRpWeight;
+typedef struct { int count; CkRpWeight *at; } CkRpCharacter;
+
+static _Thread_local CkRpRoots ck_rp_known[4];
+static _Thread_local int ck_rp_known_count;
+
+static int ck_rp_same_type(const CkRpType *a, const CkRpType *b) {
+    int same = a->parts == b->parts && a->abstract == b->abstract;
+    for (int p = 0; p < a->parts && same; p++) same = a->letter[p] == b->letter[p] && a->size[p] == b->size[p];
+    return same;
+}
+
+/* 1 se il tipo letter_n esiste nella numerazione usata qui. */
+static int ck_rp_exists(int letter, int n) {
+    static const char name[] = "ABCDEFG";
+    static const int low[] = {1, 2, 2, 4, 6, 4, 2}, high[] = {CK_RP_RANK, CK_RP_RANK, CK_RP_RANK, CK_RP_RANK, 8, 4, 2};
+    const char *at = letter ? strchr(name, letter) : NULL;
+    return at && n >= low[at - name] && n <= high[at - name];
+}
+
+/* Scrive il blocco di letter_n a partire dalla riga top: gli archi del
+ * diagramma, poi la freccia, che va dalla radice lunga alla corta. */
+static void ck_rp_block(int letter, int n, int top, int c[CK_RP_RANK][CK_RP_RANK]) {
+    for (int k = 0; k < n; k++) c[top + k][top + k] = 2;
+    for (int k = 0; k + 1 < n; k++) {
+        int a = k, b = k + 1;
+        if (letter == 'D' && b == n - 1) a = n - 3;
+        if (letter == 'E' && k < 2) { a = k ? 1 : 0; b = k ? 3 : 2; }      /* 1-3 e 2-4 */
+        c[top + a][top + b] = c[top + b][top + a] = -1;
+    }
+    if (letter == 'B') c[top + n - 2][top + n - 1] = -2;
+    if (letter == 'C') c[top + n - 1][top + n - 2] = -2;
+    if (letter == 'F') c[top + 1][top + 2] = -2;
+    if (letter == 'G') c[top + 1][top] = -3;
+}
+
+/* Le combinazioni positive che si ottengono dalle semplici con le riflessioni.
+ * s_i cambia solo la coordinata i, di <\beta,\alpha_i^\vee> per le radici e di
+ * <\alpha_i,\beta> per le coradici. */
+static int ck_rp_close(const CkRpRoots *g, int dual, int out[CK_RP_ROOTS][CK_RP_RANK]) {
+    int r = g->type.rank, count = r;
+    memset(out, 0, sizeof(int) * CK_RP_ROOTS * CK_RP_RANK);
+    for (int i = 0; i < r; i++) out[i][i] = 1;
+    for (int a = 0; a < count; a++) for (int i = 0; i < r; i++) {
+        int image[CK_RP_RANK], known = 0;
+        memcpy(image, out[a], sizeof image);
+        for (int j = 0; j < r; j++) image[i] -= out[a][j] * (dual ? g->cartan[i][j] : g->cartan[j][i]);
+        for (int b = 0; b < count && !known; b++) known = !memcmp(image, out[b], sizeof image);
+        if (known || image[i] < 0) continue;
+        if (count == CK_RP_ROOTS) { ck_unsupported("a root system is too large"); return 0; }
+        memcpy(out[count++], image, sizeof image);
+    }
+    return count;
+}
+
+/* I numeri dell'algebra t. */
+static const CkRpRoots *ck_rp_roots(const CkRpType *t) {
+    for (int k = 0; k < ck_rp_known_count; k++) if (ck_rp_same_type(&ck_rp_known[k].type, t)) return &ck_rp_known[k];
+    if (ck_rp_known_count == 4) { ck_unsupported("too many algebras in one statement"); return NULL; }
+    CkRpRoots *g = &ck_rp_known[ck_rp_known_count];
+    memset(g, 0, sizeof *g);
+    g->type = *t;
+    for (int p = 0, top = 0; p < t->parts; top += t->size[p++]) ck_rp_block(t->letter[p], t->size[p], top, g->cartan);
+    g->count = ck_rp_close(g, 0, g->root);
+    if (!g->count || ck_rp_close(g, 1, g->coroot) != g->count) { ck_unsupported("the roots and the coroots do not correspond"); return NULL; }
+
+    /* w_0 porta \rho in -\rho: ogni passo abbassa una coordinata positiva. Le
+     * stesse riflessioni, sui pesi fondamentali, danno w_0. */
+    int v[CK_RP_RANK], image[CK_RP_RANK][CK_RP_RANK] = {{0}}, r = t->rank;
+    for (int i = 0; i < r; i++) v[i] = image[i][i] = 1;
+    for (int i = 0; i < r; i++) if (v[i] > 0) {
+        int c = v[i];
+        if (g->length == g->count) { ck_unsupported("a word of the longest element is too long"); return NULL; }
+        g->word[g->length++] = i;
+        for (int j = 0; j < r; j++) v[j] -= c * g->cartan[i][j];
+        for (int q = 0; q < r; q++) { c = image[q][i]; for (int j = 0; j < r; j++) image[q][j] -= c * g->cartan[i][j]; }
+        i = -1;
+    }
+    for (int q = 0; q < r; q++) {
+        int ones = 0;
+        for (int j = 0; j < r; j++) if (image[q][j]) { ones += image[q][j] == -1 ? 1 : 2; g->theta[q] = j; }
+        if (ones != 1 || v[q] != -1) { ck_unsupported("the longest element does not permute the fundamental weights"); return NULL; }
+    }
+    if (g->length != g->count) { ck_unsupported("a word of the longest element is not reduced"); return NULL; }
+    ck_rp_known_count++;
+    return g;
+}
+
+static int ck_rp_order(const void *a, const void *b) { return memcmp(((const CkRpWeight *)a)->w, ((const CkRpWeight *)b)->w, sizeof ((const CkRpWeight *)a)->w); }
+
+/* Mette in ordine count pesi scritti in at e somma quelli uguali. */
+static CkRpCharacter ck_rp_collect(CkRpWeight *at, size_t count) {
+    CkRpCharacter c = {.at = at};
+    qsort(at, count, sizeof *at, ck_rp_order);
+    for (size_t k = 0; k < count; k++) {
+        if (c.count && !ck_rp_order(&at[c.count - 1], &at[k])) {
+            if (__builtin_add_overflow(at[c.count - 1].times, at[k].times, &at[c.count - 1].times)) ck_unsupported("a multiplicity is too large for the checker");
+        } else at[c.count++] = at[k];
+        if (!at[c.count - 1].times) c.count--;
+    }
+    return c;
+}
+
+/* Il posto di w in c, o -1. */
+static int ck_rp_locate(const CkRpCharacter *c, const int *w) {
+    int low = 0, high = c->count - 1;
+    while (low <= high) {
+        int middle = (low + high) / 2, order = memcmp(w, c->at[middle].w, sizeof c->at->w);
+        if (!order) return middle;
+        if (order < 0) high = middle - 1; else low = middle + 1;
+    }
+    return -1;
+}
+
+/* 834b. Il carattere di V_\lambda, con \lambda dominante. */
+static CkRpCharacter ck_rp_character(CkLaWork *work, const CkRpRoots *g, const int *lambda) {
+    CkRpCharacter c = {.count = 1, .at = ck_alloc(sizeof *c.at)};
+    memset(c.at, 0, sizeof *c.at);
+    memcpy(c.at->w, lambda, sizeof(int) * (size_t)g->type.rank);
+    c.at->times = 1;
+    for (int s = g->length - 1; s >= 0 && ck_status == CK_ACCEPTED; s--) {
+        int i = g->word[s];
+        size_t count = 0, n = 0;
+        for (int k = 0; k < c.count; k++) count += (size_t)(c.at[k].w[i] >= 0 ? c.at[k].w[i] + 1 : -1 - c.at[k].w[i]);
+        if (!ck_la_spend(work, count) || !ck_product_fits((long long)count + 1, sizeof *c.at)) break;
+        CkRpWeight *next = ck_alloc(sizeof *next * (count + 1));
+        if (ck_status != CK_ACCEPTED) break;
+        for (int k = 0; k < c.count; k++) {
+            int top = c.at[k].w[i], from = top >= 0 ? 0 : top + 1, to = top >= 0 ? top : -1;
+            for (int m = from; m <= to; m++) {
+                next[n] = c.at[k];
+                for (int j = 0; j < g->type.rank; j++) next[n].w[j] -= m * g->cartan[i][j];
+                next[n].times = top >= 0 ? c.at[k].times : -c.at[k].times;
+                n++;
+            }
+        }
+        c = ck_rp_collect(next, n);
+    }
+    return c;
+}
+
+/* I pesi di c moltiplicati per f: con f = -1 il duale, con f = k l'operazione di Adams \psi^k. */
+static CkRpCharacter ck_rp_scale(const CkRpCharacter *c, int f) {
+    CkRpWeight *at = ck_alloc(sizeof *at * (size_t)(c->count + 1));
+    if (ck_status != CK_ACCEPTED) return (CkRpCharacter){0};
+    for (int k = 0; k < c->count; k++) { at[k] = c->at[k]; for (int j = 0; j < CK_RP_RANK; j++) at[k].w[j] *= f; }
+    return ck_rp_collect(at, (size_t)c->count);
+}
+
+/* a + f b. */
+static CkRpCharacter ck_rp_plus(const CkRpCharacter *a, const CkRpCharacter *b, long long f) {
+    CkRpWeight *at = ck_alloc(sizeof *at * (size_t)(a->count + b->count + 1));
+    if (ck_status != CK_ACCEPTED) return (CkRpCharacter){0};
+    if (a->count) memcpy(at, a->at, sizeof *at * (size_t)a->count);
+    for (int k = 0; k < b->count; k++) {
+        at[a->count + k] = b->at[k];
+        if (__builtin_mul_overflow(f, b->at[k].times, &at[a->count + k].times)) ck_unsupported("a multiplicity is too large for the checker");
+    }
+    return ck_rp_collect(at, (size_t)(a->count + b->count));
+}
+
+/* a b. */
+static CkRpCharacter ck_rp_times(CkLaWork *work, const CkRpCharacter *a, const CkRpCharacter *b) {
+    long long count = (long long)a->count * b->count;
+    if (!ck_la_spend(work, (unsigned long long)count) || !ck_product_fits(count + 1, sizeof *a->at)) return (CkRpCharacter){0};
+    CkRpWeight *at = ck_alloc(sizeof *at * (size_t)(count + 1));
+    if (ck_status != CK_ACCEPTED) return (CkRpCharacter){0};
+    size_t n = 0;
+    for (int i = 0; i < a->count; i++) for (int j = 0; j < b->count; j++) {
+        at[n] = a->at[i];
+        for (int k = 0; k < CK_RP_RANK; k++) at[n].w[k] += b->at[j].w[k];
+        if (__builtin_mul_overflow(a->at[i].times, b->at[j].times, &at[n++].times)) ck_unsupported("a multiplicity is too large for the checker");
+    }
+    return ck_rp_collect(at, n);
+}
+
+/* La potenza simmetrica (sign = 1) o esterna (sign = -1) di grado k, dalle
+ * identità di Newton: j h_j = \sum_{i=1}^{j} sign^{i-1} \psi^i h_{j-i}. */
+static CkRpCharacter ck_rp_power(CkLaWork *work, const CkRpCharacter *c, int k, int sign) {
+    CkRpCharacter h[9] = {{0}};
+    h[0].at = ck_alloc(sizeof *h[0].at);
+    if (ck_status != CK_ACCEPTED) return h[0];
+    memset(h[0].at, 0, sizeof *h[0].at);
+    h[0].at->times = h[0].count = 1;
+    for (int j = 1; j <= k; j++) {
+        for (int i = 1; i <= j && ck_status == CK_ACCEPTED; i++) {
+            CkRpCharacter p = ck_rp_scale(c, i), t = ck_rp_times(work, &p, &h[j - i]);
+            h[j] = ck_rp_plus(&h[j], &t, i % 2 ? 1 : sign);
+        }
+        for (int q = 0; q < h[j].count; q++) {
+            if (h[j].at[q].times % j) { ck_unsupported("a power of a character is not a character"); return h[0]; }
+            h[j].at[q].times /= j;
+        }
+    }
+    return h[k];
+}
+/* =============================================================================
+ * 835. RAPPRESENTAZIONI: SOMME FORMALI E ATOMI
+ * =============================================================================
+ *
+ * 835a. LE LETTERE. Una lettera vale un numero, oppure low + K + t con t una
+ * indeterminata che prende i valori 0, 1, 2, .... Un peso è un vettore di
+ * polinomi nelle t. Di un polinomio si dice "sempre positivo" se i suoi
+ * coefficienti sono non negativi e il termine noto è positivo.
+ *
+ * 835b. UNA RAPPRESENTAZIONE è una somma formale di prodotti di irriducibili
+ * \chi_\lambda, dove \lambda dipende dalle t. Un fattore con \lambda numerico si svolge con
+ * 834c; gli altri prodotti restano scritti. Perciò due somme formali uguali
+ * sono la stessa rappresentazione per ogni valore delle t. Un peso \lambda si porta
+ * nella camera dominante solo se a ogni passo il segno di \lambda_i + 1 è lo stesso
+ * per ogni t: se no il certificato, che ha scelto le celle, non basta.
+ *
+ * 835c. GLI ATOMI. Di alcune uguaglianze non si sa se valgono: dipende da t. Il
+ * valore di verità di una formula è allora una funzione dei valori di al più
+ * sei atomi ignoti, scritta come una maschera di 64 bit, uno per ogni scelta.
+ * Un enunciato è vero se la sua maschera è tutta di uno: per ogni t gli atomi
+ * hanno qualche valore, e quel bit è vero. Due domande con la stessa risposta
+ * (p = 0 e 2p = 0) sono lo stesso atomo; una domanda di cui non si riconosce
+ * il significato è un atomo nuovo, che può valere tutto.
+ *
+ * 835d. UN'ALGEBRA QUALUNQUE. Se \mathfrak{g} è una lettera, un suo peso \mu è una
+ * indeterminata, e \theta\mu un'altra; se -I sta nel gruppo di Weyl, \theta\mu = \mu. Una
+ * rappresentazione qualunque V è un fattore senza peso, e V^{*} un altro.
+ */
+
+#define CK_RP_ATOMS 6
+#define CK_RP_ALL (~(uint64_t)0)
+
+/* Una rappresentazione che non si svolge: irriducibile con quel peso massimo,
+ * oppure (named > 0) quella legata alla lettera named - 1, o il suo duale. */
+typedef struct { CkRpType type; int named, dual; CkPoly weight[CK_RP_RANK]; } CkRpSimple;
+
+/* times volte il prodotto dei fattori, in ordine; nessun fattore: la
+ * rappresentazione banale. */
+typedef struct { long long times; int count, factor[CK_RP_FACTORS]; } CkRpTerm;
+
+/* Una rappresentazione di type: termini distinti con times non nullo. */
+typedef struct { CkRpType type; int count, room; CkRpTerm *term; } CkRpModule;
+
+/* Un numero o un peso. type.parts = 0: nessuno ha detto di quale algebra. */
+typedef struct { int count; CkRpType type; CkPoly x[CK_RP_RANK]; } CkRpVector;
+
+/* Un insieme di pesi: quelli del modulo of, oppure l'elenco list; allora di of
+ * conta solo type.rank, quante coordinate ha un peso. */
+typedef struct { int listed; CkRpCharacter list; CkRpModule of; } CkRpSet;
+
+/* Una lettera legata. kind: 'n' un numero, 'w' un peso, 'v' un'irriducibile,
+ * 'r' una rappresentazione, 'g' l'algebra, 'e' un peso che scorre in un insieme. */
+typedef struct { char name[24]; int kind, low, count, first; CkRpType type; CkPoly value[CK_RP_RANK]; } CkRpBinder;
+
+/* Lo stato della valutazione. */
+typedef struct {
+    CkLaSource in;
+    int skip;                    /* 1 dove il valore non serve: si legge e basta */
+    int request;                 /* 1 se si legge la risposta a una richiesta */
+    CkRpBinder binder[8];
+    int binders, letters, exists;
+    int formal;                  /* 1 per tutti i valori, 0 con i valori dati */
+    int semisimple, minus;       /* ciò che si suppone dell'algebra legata: \mathfrak{g} semisemplice, -I nel gruppo di Weyl */
+    CkRpType algebra;            /* il suo tipo, se è dato */
+    CkRpSimple simple[CK_RP_SIMPLES];
+    int simples;
+    struct { int kind; CkPoly p; } atom[CK_RP_ATOMS];   /* '=' : p = 0; 'g': p \ge 0; '?': ignoto */
+    int atoms;
+    const CkRpModule *range;     /* l'insieme in cui scorre un peso generico */
+    int seen, links, mirror;     /* 836: la forma del corpo di un quantificatore */
+} CkRp;
+
+static int ck_rp_ok(void) { return ck_status == CK_ACCEPTED; }
+static CkPoly ck_rp_int(long long v) { return ck_poly_number(ck_num_int(v)); }
+
+/* 835a. Il segno di p: 0 sempre nullo, 2 sempre positivo, 1 mai negativo, -2 e
+ * -1 al contrario, 9 non si sa. */
+static int ck_rp_sign(CkPoly p) {
+    int plus = 0, minus = 0, constant = 0;
+    for (int k = 0; k < p.count; k++) {
+        const CkTerm *t = &p.term[k];
+        int degree = 0;
+        /* Di un peso, a differenza di t e di una dimensione, non si sa il segno. */
+        for (int v = CK_RP_ABSTRACT; v < CK_RP_SIZE; v++) if (t->e[v]) return 9;
+        for (int v = 0; v < CK_MAX_VARS; v++) degree += t->e[v];
+        if (ck_num_sign(t->coef) > 0) plus = 1; else minus = 1;
+        constant |= !degree;
+    }
+    if (plus && minus) return 9;
+    return plus ? 1 + constant : minus ? -1 - constant : 0;
+}
+
+/* 1 se p è un intero per tutti i valori interi delle indeterminate. In una
+ * indeterminata sola, p = \sum c_k \binom{x}{k} con i c_k combinazioni intere di
+ * p(0), ..., p(d): basta che siano interi quelli. Con più indeterminate si
+ * ripete l'argomento, una alla volta. */
+static int ck_rp_integral(CkPoly p) {
+    int degree[CK_MAX_VARS] = {0}, at[CK_MAX_VARS] = {0}, v = 0;
+    long long points = 1;
+    for (int k = 0; k < p.count; k++) for (int j = 0; j < CK_MAX_VARS; j++) if (p.term[k].e[j] > degree[j]) degree[j] = p.term[k].e[j];
+    for (int j = 0; j < CK_MAX_VARS; j++) if ((points *= degree[j] + 1) > 10000) { ck_unsupported("a polynomial has too many values to check that it is an integer"); return 0; }
+    while (v < CK_MAX_VARS && ck_rp_ok()) {
+        CkNum sum = ck_num_int(0);
+        for (int k = 0; k < p.count; k++) {
+            CkNum t = p.term[k].coef;
+            for (int j = 0; j < CK_MAX_VARS; j++) for (int e = 0; e < p.term[k].e[j]; e++) t = ck_num_mul(t, ck_num_int(at[j]));
+            sum = ck_num_add(sum, t);
+        }
+        if (!ck_num_is_int(sum)) return 0;
+        for (v = 0; v < CK_MAX_VARS && ++at[v] > degree[v]; v++) at[v] = 0;
+    }
+    return ck_rp_ok();
+}
+
+/* Se p è un intero piccolo lo mette in *v. */
+static int ck_rp_constant(CkPoly p, int *v) {
+    __int128 n, d;
+    *v = 0;
+    if (!p.count) return 1;
+    if (!ck_poly_is_constant(p) || !ck_num_small_parts(p.term[0].coef, &n, &d) || d != 1 || n < -100000 || n > 100000) return 0;
+    *v = (int)n;
+    return 1;
+}
+
+/* 1 se tutti i pesi di x sono numeri interi, che vanno in w. */
+static int ck_rp_constants(const CkPoly *x, int count, int *w) {
+    memset(w, 0, sizeof(int) * CK_RP_RANK);
+    for (int k = 0; k < count; k++) if (!ck_rp_constant(x[k], &w[k])) return 0;
+    return 1;
+}
+
+/* 835c. La maschera dell'atomo di quella specie, che si aggiunge se è nuovo. */
+static uint64_t ck_rp_atom(CkRp *q, int kind, CkPoly p) {
+    static const uint64_t column[CK_RP_ATOMS] = {0xaaaaaaaaaaaaaaaaULL, 0xccccccccccccccccULL, 0xf0f0f0f0f0f0f0f0ULL, 0xff00ff00ff00ff00ULL, 0xffff0000ffff0000ULL, 0xffffffff00000000ULL};
+    if (!ck_rp_ok()) return 0;
+    for (int k = 0; k < q->atoms && kind != '?'; k++) if (q->atom[k].kind == kind && ck_poly_equal(q->atom[k].p, p)) return column[k];
+    if (q->atoms == CK_RP_ATOMS) { ck_unsupported("too many conditions in the statement depend on the letters"); return 0; }
+    q->atom[q->atoms].kind = kind;
+    q->atom[q->atoms].p = p;
+    return column[q->atoms++];
+}
+static uint64_t ck_rp_unknown(CkRp *q) { return ck_rp_atom(q, '?', (CkPoly){0}); }
+
+/* p diviso per il suo primo coefficiente, o per il suo valore assoluto. */
+static CkPoly ck_rp_monic(CkPoly p, int positive) {
+    CkNum f = ck_num_inv(p.term[0].coef);
+    if (positive && ck_num_sign(f) < 0) f = ck_num_neg(f);
+    return ck_poly_mul(p, ck_poly_number(f));
+}
+
+/* 835d. \theta su una combinazione di pesi di un'algebra qualunque: scambia ogni \mu con \theta\mu. */
+static CkPoly ck_rp_swap(CkPoly p) {
+    CkTerm *t = ck_alloc(sizeof *t * (size_t)(p.count + 1));
+    if (!ck_rp_ok()) return p;
+    for (int k = 0; k < p.count; k++) {
+        t[k] = p.term[k];
+        for (int v = CK_RP_ABSTRACT; v < CK_RP_RANGE; v += 2) { signed char e = t[k].e[v]; t[k].e[v] = t[k].e[v + 1]; t[k].e[v + 1] = e; }
+    }
+    return ck_poly_build(t, p.count);
+}
+
+/* p = 0. */
+static uint64_t ck_rp_zero(CkRp *q, CkPoly p) {
+    int sign = ck_rp_sign(p);
+    if (!sign) return CK_RP_ALL;
+    if (sign == 2 || sign == -2) return 0;
+    /* \theta è invertibile e lineare: p = 0 e \theta p = 0 sono la stessa domanda. */
+    CkPoly other = ck_rp_monic(ck_rp_swap(p), 0);
+    for (int k = 0; k < q->atoms && ck_rp_ok(); k++) if (q->atom[k].kind == '=' && ck_poly_equal(q->atom[k].p, other)) return ck_rp_atom(q, '=', other);
+    return ck_rp_atom(q, '=', ck_rp_monic(p, 0));
+}
+
+/* p \ge 0. */
+static uint64_t ck_rp_nonnegative(CkRp *q, CkPoly p) {
+    int sign = ck_rp_sign(p);
+    if (sign == -1) return ck_rp_zero(q, p);
+    if (sign == -2) return 0;
+    return sign == 9 ? ck_rp_atom(q, 'g', ck_rp_monic(p, 1)) : CK_RP_ALL;
+}
+
+/* x = y, coordinata per coordinata. */
+static uint64_t ck_rp_equal(CkRp *q, const CkPoly *x, const CkPoly *y, int count) {
+    uint64_t all = CK_RP_ALL;
+    for (int k = 0; k < count && all; k++) all &= ck_rp_zero(q, ck_poly_add(x[k], y[k], 1));
+    return all;
+}
+
+/* 835b. Il numero dell'irriducibile s, che si aggiunge se è nuova. */
+static int ck_rp_simple(CkRp *q, const CkRpSimple *s) {
+    for (int k = 0; k < q->simples; k++) {
+        const CkRpSimple *o = &q->simple[k];
+        int same = o->named == s->named && o->dual == s->dual && ck_rp_same_type(&o->type, &s->type);
+        for (int j = 0; j < s->type.rank && same && !s->named; j++) same = ck_poly_equal(o->weight[j], s->weight[j]);
+        if (same) return k;
+    }
+    if (q->simples == CK_RP_SIMPLES) { ck_unsupported("too many different representations"); return 0; }
+    q->simple[q->simples] = *s;
+    return q->simples++;
+}
+
+/* Aggiunge a m un termine con i fattori dati, che mette in ordine. */
+static void ck_rp_put(CkRp *q, CkRpModule *m, long long times, const int *factor, int count) {
+    CkRpTerm t = {.times = times, .count = count};
+    if (!ck_rp_ok() || !ck_la_spend(q->in.work, (unsigned long long)m->count + 1)) return;
+    for (int k = 0; k < count; k++) {
+        int j = k;
+        for (; j > 0 && t.factor[j - 1] > factor[k]; j--) t.factor[j] = t.factor[j - 1];
+        t.factor[j] = factor[k];
+    }
+    for (int k = 0; k < m->count; k++) if (m->term[k].count == count && !memcmp(m->term[k].factor, t.factor, sizeof t.factor)) {
+        if (__builtin_add_overflow(m->term[k].times, times, &m->term[k].times)) ck_unsupported("a multiplicity is too large for the checker");
+        if (!m->term[k].times) m->term[k] = m->term[--m->count];
+        return;
+    }
+    if (m->count == m->room) {
+        CkRpTerm *more = ck_alloc(sizeof *more * (size_t)(m->room = 2 * m->room + 8));
+        if (!ck_rp_ok()) return;
+        if (m->count) memcpy(more, m->term, sizeof *more * (size_t)m->count);
+        m->term = more;
+    }
+    m->term[m->count++] = t;
+}
+
+/* 834c. times \chi_\lambda: porta \lambda nella camera dominante. Ritorna 0 se vale zero, e
+ * se no mette in *factor l'irriducibile (-1 se è la banale) e in *times il segno. */
+static int ck_rp_straighten(CkRp *q, const CkRpType *type, CkPoly *lambda, long long *times, int *factor) {
+    const CkRpRoots *g = ck_rp_roots(type);
+    for (int i = 0; g && i < type->rank && ck_rp_ok(); i++) {
+        CkPoly c = ck_poly_add(lambda[i], ck_rp_int(1), 0);
+        int sign = ck_rp_sign(c);
+        if (!sign) return 0;
+        if (sign == 2) continue;
+        if (sign != -2) { ck_unsupported("the cells are too large to tell the sign of a weight"); return 0; }
+        if (!ck_la_spend(q->in.work, 1)) return 0;
+        for (int j = 0; j < type->rank; j++) lambda[j] = ck_poly_add(lambda[j], ck_poly_mul(c, ck_rp_int(g->cartan[i][j])), 1);
+        *times = -*times;
+        i = -1;
+    }
+    CkRpSimple s = {.type = *type};
+    int trivial = 1;
+    for (int j = 0; j < type->rank; j++) { s.weight[j] = lambda[j]; trivial &= !lambda[j].count; }
+    *factor = trivial || !ck_rp_ok() ? -1 : ck_rp_simple(q, &s);
+    return ck_rp_ok();
+}
+
+/* Il peso numerico di un fattore; 0 se dipende dalle lettere o non è un peso. */
+static int ck_rp_factor_weight(const CkRpSimple *s, int *w) { return !s->named && !s->type.abstract && ck_rp_constants(s->weight, s->type.rank, w); }
+
+/* Aggiunge a out times volte il prodotto dei fattori: finché c'è un fattore
+ * numerico accanto a un altro peso, li svolge con 834c. */
+static void ck_rp_spread(CkRp *q, CkRpModule *out, long long times, const int *factor, int count) {
+    int small = -1, other = -1, size = 0, w[CK_RP_RANK], lambda[CK_RP_RANK];
+    if (!ck_rp_ok()) return;
+    for (int k = 0; k < count; k++) {
+        const CkRpSimple *s = &q->simple[factor[k]];
+        int sum = 0;
+        if (!ck_rp_factor_weight(s, w)) continue;
+        for (int j = 0; j < s->type.rank; j++) sum += w[j];
+        if (small < 0 || sum < size) { small = k; size = sum; memcpy(lambda, w, sizeof lambda); }
+    }
+    for (int k = 0; k < count && small >= 0; k++) if (k != small && !q->simple[factor[k]].named) other = k;
+    if (other < 0) { ck_rp_put(q, out, times, factor, count); return; }
+    CkRpSimple base = q->simple[factor[other]];
+    int rest[CK_RP_FACTORS], n = 0;
+    for (int k = 0; k < count; k++) if (k != small && k != other) rest[n++] = factor[k];
+    const CkRpRoots *g = ck_rp_roots(&base.type);
+    if (!g) return;
+    CkRpCharacter c = ck_rp_character(q->in.work, g, lambda);
+    for (int k = 0; k < c.count && ck_rp_ok(); k++) {
+        CkPoly x[CK_RP_RANK];
+        long long m;
+        for (int j = 0; j < base.type.rank; j++) x[j] = ck_poly_add(base.weight[j], ck_rp_int(c.at[k].w[j]), 0);
+        if (__builtin_mul_overflow(times, c.at[k].times, &m)) { ck_unsupported("a multiplicity is too large for the checker"); return; }
+        int f;
+        if (!ck_rp_straighten(q, &base.type, x, &m, &f)) continue;
+        rest[n] = f;
+        ck_rp_spread(q, out, m, rest, n + (f >= 0));
+    }
+}
+
+/* out += f a. */
+static void ck_rp_add(CkRp *q, CkRpModule *out, const CkRpModule *a, long long f) {
+    for (int k = 0; k < a->count; k++) {
+        long long m;
+        if (__builtin_mul_overflow(f, a->term[k].times, &m)) { ck_unsupported("a multiplicity is too large for the checker"); return; }
+        ck_rp_put(q, out, m, a->term[k].factor, a->term[k].count);
+    }
+}
+
+/* Il prodotto tensoriale. */
+static CkRpModule ck_rp_product(CkRp *q, const CkRpModule *a, const CkRpModule *b) {
+    CkRpModule out = {.type = a->type};
+    if (!ck_rp_same_type(&a->type, &b->type)) { ck_unsupported("two representations of different algebras are multiplied"); return out; }
+    for (int i = 0; i < a->count; i++) for (int j = 0; j < b->count; j++) {
+        int factor[2 * CK_RP_FACTORS], n = a->term[i].count + b->term[j].count;
+        long long m;
+        if (n > CK_RP_FACTORS || __builtin_mul_overflow(a->term[i].times, b->term[j].times, &m)) { ck_unsupported("a tensor product is too large for the checker"); return out; }
+        memcpy(factor, a->term[i].factor, sizeof(int) * CK_RP_FACTORS);
+        memcpy(factor + a->term[i].count, b->term[j].factor, sizeof(int) * (size_t)b->term[j].count);
+        ck_rp_spread(q, &out, m, factor, n);
+    }
+    return out;
+}
+
+/* Il prodotto esterno: i pesi si mettono in fila. type è la somma delle algebre. */
+static CkRpModule ck_rp_outer(CkRp *q, const CkRpModule *a, const CkRpModule *b, const CkRpType *type) {
+    CkRpModule out = {.type = *type};
+    for (int i = 0; i < a->count; i++) for (int j = 0; j < b->count; j++) {
+        const CkRpTerm *x = &a->term[i], *y = &b->term[j];
+        CkRpSimple s = {.type = *type};
+        long long m;
+        if (x->count > 1 || y->count > 1 || (x->count && q->simple[x->factor[0]].named) || (y->count && q->simple[y->factor[0]].named) || __builtin_mul_overflow(x->times, y->times, &m)) {
+            ck_unsupported("an external tensor product needs factors with a highest weight");
+            return out;
+        }
+        for (int k = 0; k < type->rank; k++) {
+            int left = k < a->type.rank;
+            const CkRpTerm *t = left ? x : y;
+            s.weight[k] = t->count ? q->simple[t->factor[0]].weight[left ? k : k - a->type.rank] : ck_rp_int(0);
+        }
+        int trivial = !x->count && !y->count, f = trivial ? 0 : ck_rp_simple(q, &s);
+        ck_rp_put(q, &out, m, &f, !trivial);
+    }
+    return out;
+}
+
+/* 834e. \theta su un peso. Per un'algebra qualunque scambia \mu e \theta\mu. */
+static void ck_rp_theta(const CkRp *q, const CkRpType *type, CkPoly *x) {
+    CkPoly y[CK_RP_RANK];
+    if (type->abstract) { if (!q->minus) *x = ck_rp_swap(*x); return; }
+    const CkRpRoots *g = ck_rp_roots(type);
+    if (!g) return;
+    for (int j = 0; j < type->rank; j++) y[g->theta[j]] = x[j];
+    memcpy(x, y, sizeof *x * (size_t)type->rank);
+}
+
+/* 1 se \theta è l'identità, cioè se -I è nel gruppo di Weyl. */
+static int ck_rp_has_minus(const CkRp *q, const CkRpType *type) {
+    if (type->abstract) return q->minus;
+    const CkRpRoots *g = ck_rp_roots(type);
+    int fixed = 1;
+    for (int j = 0; j < type->rank && g; j++) fixed &= g->theta[j] == j;
+    return g && fixed;
+}
+
+/* Il duale dell'irriducibile numero f. */
+static int ck_rp_dual_simple(CkRp *q, int f) {
+    CkRpSimple s = q->simple[f];
+    if (s.named) s.dual = !s.dual && !ck_rp_has_minus(q, &s.type);
+    else ck_rp_theta(q, &s.type, s.weight);
+    return ck_rp_simple(q, &s);
+}
+
+static CkRpModule ck_rp_dual(CkRp *q, const CkRpModule *a) {
+    CkRpModule out = {.type = a->type};
+    for (int k = 0; k < a->count; k++) {
+        int factor[CK_RP_FACTORS];
+        for (int j = 0; j < a->term[k].count; j++) factor[j] = ck_rp_dual_simple(q, a->term[k].factor[j]);
+        ck_rp_put(q, &out, a->term[k].times, factor, a->term[k].count);
+    }
+    return out;
+}
+
+/* Mette in *c il carattere di m, se tutti i suoi pesi sono numeri. */
+static int ck_rp_ground(CkRp *q, const CkRpModule *m, CkRpCharacter *c) {
+    int w[CK_RP_RANK] = {0};
+    *c = (CkRpCharacter){0};
+    if (m->type.abstract) return 0;
+    for (int k = 0; k < m->count; k++) if (m->term[k].count > 1 || (m->term[k].count && !ck_rp_factor_weight(&q->simple[m->term[k].factor[0]], w))) return 0;
+    const CkRpRoots *g = ck_rp_roots(&m->type);
+    for (int k = 0; k < m->count && g && ck_rp_ok(); k++) {
+        memset(w, 0, sizeof w);
+        if (m->term[k].count) ck_rp_factor_weight(&q->simple[m->term[k].factor[0]], w);
+        CkRpCharacter part = ck_rp_character(q->in.work, g, w);
+        *c = ck_rp_plus(c, &part, m->term[k].times);
+    }
+    return g != NULL;
+}
+
+/* La rappresentazione di type con il carattere c: 834c con \lambda = 0. */
+static CkRpModule ck_rp_decompose(CkRp *q, const CkRpCharacter *c, const CkRpType *type) {
+    CkRpModule out = {.type = *type};
+    for (int k = 0; k < c->count && ck_rp_ok(); k++) {
+        CkPoly x[CK_RP_RANK];
+        long long m = c->at[k].times;
+        int f;
+        for (int j = 0; j < type->rank; j++) x[j] = ck_rp_int(c->at[k].w[j]);
+        if (ck_rp_straighten(q, type, x, &m, &f)) ck_rp_put(q, &out, m, &f, f >= 0);
+    }
+    return out;
+}
+
+/* 834d. La dimensione. Quella di un fattore senza peso numerico né formale è
+ * una indeterminata, la stessa per il duale. */
+static CkPoly ck_rp_dimension(CkRp *q, const CkRpModule *m) {
+    CkPoly sum = ck_rp_int(0);
+    for (int k = 0; k < m->count && ck_rp_ok(); k++) {
+        CkPoly product = ck_rp_int(m->term[k].times);
+        for (int j = 0; j < m->term[k].count && ck_rp_ok(); j++) {
+            int f = m->term[k].factor[j];
+            const CkRpSimple *s = &q->simple[f];
+            if (s->named || s->type.abstract) {
+                int dual = ck_rp_dual_simple(q, f), v = CK_RP_SIZE + (dual < f ? dual : f);
+                if (v >= CK_MAX_VARS) { ck_unsupported("too many unknown dimensions"); return sum; }
+                product = ck_poly_mul(product, ck_poly_variable(v));
+                continue;
+            }
+            const CkRpRoots *g = ck_rp_roots(&s->type);
+            for (int a = 0; g && a < g->count; a++) {
+                CkPoly top = ck_rp_int(0);
+                int height = 0;
+                for (int i = 0; i < s->type.rank; i++) if (g->coroot[a][i]) {
+                    top = ck_poly_add(top, ck_poly_mul(ck_poly_add(s->weight[i], ck_rp_int(1), 0), ck_rp_int(g->coroot[a][i])), 0);
+                    height += g->coroot[a][i];
+                }
+                product = ck_poly_mul(product, ck_poly_mul(top, ck_poly_number(ck_num_make(1, height))));
+            }
+        }
+        sum = ck_poly_add(sum, product, 0);
+    }
+    return sum;
+}
+
+/* In quanti modi c è somma di radici positive a partire dalla numero from. */
+static long long ck_rp_partitions(CkRp *q, const CkRpRoots *g, int *c, int from) {
+    long long sum = 0;
+    int zero = 1;
+    for (int j = 0; j < g->type.rank; j++) zero &= !c[j];
+    if (zero || !ck_la_spend(q->in.work, 1)) return 1;
+    for (int a = from; a < g->count && ck_rp_ok(); a++) {
+        int fits = 1;
+        for (int j = 0; j < g->type.rank; j++) fits &= c[j] >= g->root[a][j];
+        if (!fits) continue;
+        for (int j = 0; j < g->type.rank; j++) c[j] -= g->root[a][j];
+        sum += ck_rp_partitions(q, g, c, a);
+        for (int j = 0; j < g->type.rank; j++) c[j] += g->root[a][j];
+    }
+    return sum;
+}
+
+/* L'inversa della matrice di Cartan. */
+static void ck_rp_inverse(const CkRpRoots *g, CkNum out[CK_RP_RANK][CK_RP_RANK]) {
+    int r = g->type.rank;
+    CkNum a[CK_RP_RANK][CK_RP_RANK];
+    for (int i = 0; i < r; i++) for (int j = 0; j < r; j++) { a[i][j] = ck_num_int(g->cartan[i][j]); out[i][j] = ck_num_int(i == j); }
+    for (int p = 0; p < r; p++) {
+        /* I minori principali di una matrice di Cartan sono positivi: il pivot non è mai nullo. */
+        CkNum f = ck_num_inv(a[p][p]);
+        for (int j = 0; j < r; j++) { a[p][j] = ck_num_mul(a[p][j], f); out[p][j] = ck_num_mul(out[p][j], f); }
+        for (int i = 0; i < r; i++) if (i != p && !ck_num_is_zero(a[i][p])) {
+            f = ck_num_neg(a[i][p]);
+            for (int j = 0; j < r; j++) { a[i][j] = ck_num_add(a[i][j], ck_num_mul(f, a[p][j])); out[i][j] = ck_num_add(out[i][j], ck_num_mul(f, out[p][j])); }
+        }
+    }
+}
+
+/* 834f. La molteplicità di \nu in V_\lambda, uguale per tutti i valori delle t. Una
+ * coordinata sempre negativa, o mai intera, di w(\lambda+\rho) - \nu - \rho sulle radici
+ * semplici dà P = 0; se nessuna lo è, devono essere tutte numeri. */
+static long long ck_rp_multiplicity(CkRp *q, const CkRpSimple *s, const CkPoly *nu) {
+    const CkRpRoots *g = ck_rp_roots(&s->type);
+    int r = s->type.rank, count = 1, room = 2000;
+    CkNum inverse[CK_RP_RANK][CK_RP_RANK];
+    long long sum = 0;
+    if (!g) return 0;
+    ck_rp_inverse(g, inverse);
+    CkPoly *point = ck_alloc(sizeof *point * (size_t)room * (size_t)r);
+    int *sign = ck_alloc(sizeof *sign * (size_t)room);
+    if (!ck_rp_ok()) return 0;
+    for (int j = 0; j < r; j++) point[j] = ck_poly_add(s->weight[j], ck_rp_int(1), 0);
+    sign[0] = 1;
+    for (int k = 0; k < count && ck_rp_ok(); k++) {
+        const CkPoly *v = point + (size_t)k * (size_t)r;
+        /* L'orbita di \lambda+\rho, un elemento di W per punto: ogni punto non dominante si
+         * raggiunge una volta sola, dalla sua prima coordinata negativa. */
+        for (int i = 0; i < r; i++) if (ck_rp_sign(v[i]) == 2) {
+            CkPoly image[CK_RP_RANK];
+            int first = 0;
+            for (int j = 0; j < r; j++) image[j] = ck_poly_add(v[j], ck_poly_mul(v[i], ck_rp_int(g->cartan[i][j])), 1);
+            while (ck_rp_sign(image[first]) == 2) first++;
+            if (first != i) continue;
+            if (count == room) { ck_unsupported("a Weyl group is too large for the checker"); return 0; }
+            memcpy(point + (size_t)count * (size_t)r, image, sizeof *image * (size_t)r);
+            sign[count++] = -sign[k];
+        }
+        int c[CK_RP_RANK] = {0}, none = 0, known = 1;
+        for (int i = 0; i < r && !none; i++) {
+            CkPoly x = ck_rp_int(0);
+            for (int j = 0; j < r; j++) x = ck_poly_add(x, ck_poly_mul(ck_poly_add(ck_poly_add(v[j], nu[j], 1), ck_rp_int(1), 1), ck_poly_number(inverse[j][i])), 0);
+            int whole = ck_rp_constant(x, &c[i]);
+            known &= whole;
+            none = ck_rp_sign(x) == -2 || (ck_poly_is_constant(x) && !whole);
+        }
+        if (none) continue;
+        if (!known) { ck_unsupported("the cells are too large to compute a multiplicity"); return 0; }
+        sum += sign[k] * ck_rp_partitions(q, g, c, 0);
+    }
+    return sum;
+}
+
+/* 1 se a e b hanno gli stessi termini. */
+static int ck_rp_same(CkRp *q, const CkRpModule *a, const CkRpModule *b) {
+    CkRpModule d = {.type = a->type};
+    if (!ck_rp_same_type(&a->type, &b->type)) return 0;
+    ck_rp_add(q, &d, a, 1);
+    ck_rp_add(q, &d, b, -1);
+    return !d.count;
+}
+
+/* L'irriducibile di cui m è una copia, NULL se non è così. La banale ha peso zero. */
+static const CkRpSimple *ck_rp_single(CkRp *q, const CkRpModule *m) {
+    if (m->count != 1 || m->term[0].times != 1 || m->term[0].count > 1) return NULL;
+    if (m->term[0].count) return q->simple[m->term[0].factor[0]].named ? NULL : &q->simple[m->term[0].factor[0]];
+    CkRpSimple s = {.type = m->type};
+    for (int j = 0; j < s.type.rank; j++) s.weight[j] = ck_rp_int(0);
+    return &q->simple[ck_rp_simple(q, &s)];
+}
+
+/* 1 se i due termini sono la stessa irriducibile per nessun valore delle t. */
+static int ck_rp_apart(CkRp *q, const CkRpTerm *a, const CkRpTerm *b, int rank) {
+    if (a->count > 1 || b->count > 1) return 0;
+    const CkRpSimple *x = a->count ? &q->simple[a->factor[0]] : NULL, *y = b->count ? &q->simple[b->factor[0]] : NULL;
+    if ((x && x->named) || (y && y->named)) return 0;
+    for (int j = 0; j < rank; j++) {
+        int sign = ck_rp_sign(ck_poly_add(x ? x->weight[j] : ck_rp_int(0), y ? y->weight[j] : ck_rp_int(0), 1));
+        if (sign == 2 || sign == -2) return 1;
+    }
+    return 0;
+}
+
+/* a \cong b. Stessi termini: sì. Due irriducibili: i pesi massimi sono uguali.
+ * Se nella differenza c'è un termine diverso da ogni altro per ogni valore
+ * delle t, quell'irriducibile compare un numero diverso di volte: no. */
+static uint64_t ck_rp_isomorphic(CkRp *q, const CkRpModule *a, const CkRpModule *b) {
+    CkRpModule d = {.type = a->type};
+    if (!ck_rp_same_type(&a->type, &b->type)) { ck_unsupported("two representations of different algebras are compared"); return 0; }
+    ck_rp_add(q, &d, a, 1);
+    ck_rp_add(q, &d, b, -1);
+    if (!ck_rp_ok()) return 0;
+    if (!d.count) return CK_RP_ALL;
+    const CkRpSimple *x = ck_rp_single(q, a), *y = ck_rp_single(q, b);
+    if (x && y) return ck_rp_equal(q, x->weight, y->weight, a->type.rank);
+    for (int k = 0; k < d.count; k++) {
+        int apart = d.term[k].count <= 1 && !(d.term[k].count && q->simple[d.term[k].factor[0]].named);
+        for (int j = 0; j < d.count && apart; j++) apart = j == k || ck_rp_apart(q, &d.term[k], &d.term[j], a->type.rank);
+        if (apart) return 0;
+    }
+    return ck_rp_unknown(q);
+}
+
+/* m è irriducibile. Con almeno due termini irriducibili non lo è. */
+static uint64_t ck_rp_irreducible(CkRp *q, const CkRpModule *m) {
+    long long pieces = 0;
+    if (!m->count) return 0;
+    if (ck_rp_single(q, m)) return CK_RP_ALL;
+    for (int k = 0; k < m->count; k++) {
+        for (int j = 0; j < m->term[k].count; j++) if (q->simple[m->term[k].factor[j]].named) return ck_rp_unknown(q);
+        if (m->term[k].times < 0) return ck_rp_unknown(q);
+        pieces += m->term[k].times > 1 ? 2 : 1;
+    }
+    return pieces > 1 ? 0 : ck_rp_unknown(q);
+}
+/* =============================================================================
+ * 836. RAPPRESENTAZIONI: L'ENUNCIATO
+ * =============================================================================
+ *
+ * L'enunciato si valuta mentre si legge. Il secondo membro di \land, \lor e
+ * \implies si legge senza calcolarlo quando il primo basta.
+ *
+ * instance v_1 v_2 ... (con algebra X n se l'algebra è una lettera): con quei
+ * valori il corpo è falso, e \forall è falso, o è vero, e \exists è vero. Il
+ * valore di una rappresentazione è il suo peso massimo.
+ *
+ * cells K. I valori di ogni lettera numerica sono divisi in low, ..., low+K-1
+ * e low+K+t con t \ge 0: il corpo deve avere la maschera tutta di uno in ogni
+ * prodotto di celle. Se l'algebra è una lettera si fa tre volte: \mathfrak{g} non
+ * semisemplice, e allora di ogni altra domanda non si sa nulla; semisemplice
+ * senza -I nel gruppo di Weyl; semisemplice con -I.
+ *
+ * request. La sorgente è un'espressione. Una rappresentazione deve essere
+ * scritta nella risposta come somma di irriducibili, con lo stesso carattere.
+ *
+ * Un peso che scorre in un insieme senza pesi numerici è un vettore di
+ * indeterminate senza segno. Di lui si sa solo in quale insieme sta.
+ */
+
+static uint64_t ck_rp_formula(CkRp *q, int level);
+static void ck_rp_vector(CkRp *q, CkRpVector *v);
+static CkRpModule ck_rp_module(CkRp *q, const CkRpType *want);
+
+static int ck_rp_take(CkRp *q, const char *word) { return ck_rp_ok() && ck_la_take(&q->in, word); }
+static int ck_rp_ahead(CkRp *q, const char *word) {
+    const char *start = q->in.at;
+    int found = ck_rp_take(q, word);
+    q->in.at = start;
+    return found;
+}
+static int ck_rp_expect(CkRp *q, const char *word) {
+    if (ck_rp_take(q, word)) return 1;
+    ck_unsupported("the source is not a statement about representations");
+    return 0;
+}
+
+/* Un intero in cifre, al più 9999; -1 se non c'è. */
+static int ck_rp_digits(CkRp *q) {
+    int v = 0;
+    ck_la_space(&q->in);
+    if (!isdigit((unsigned char)*q->in.at)) return -1;
+    while (isdigit((unsigned char)*q->in.at) && v < 1000) v = 10 * v + (*q->in.at++ - '0');
+    if (isdigit((unsigned char)*q->in.at)) { ck_unsupported("a number is too large for the checker"); return -1; }
+    return v;
+}
+
+/* Un intero piccolo tra graffe o da solo, da 0 a high. */
+static int ck_rp_small(CkRp *q, int high) {
+    int braces = ck_rp_take(q, "{"), v = -1;
+    ck_la_space(&q->in);
+    if (braces) v = ck_rp_digits(q);
+    else if (isdigit((unsigned char)*q->in.at)) v = *q->in.at++ - '0';
+    if (v < 0 || v > high || (braces && !ck_rp_take(q, "}"))) ck_unsupported("a small number is missing in a statement about representations");
+    return v < 0 ? 0 : v;
+}
+
+/* Il nome di una lettera, con il suo indice in cifre: m_{1} e m_1 sono "m_1". */
+static int ck_rp_name(CkRp *q, char out[24]) {
+    static const char *const word[] = {"\\mu", "\\nu", "\\pi", "\\rho", "\\sigma", "\\lambda", "\\mathfrak{g}"};
+    int n = 0;
+    ck_la_space(&q->in);
+    const char *start = q->in.at;
+    if (isalpha((unsigned char)*q->in.at)) out[n++] = *q->in.at++;
+    else for (size_t k = 0; k < sizeof word / sizeof *word && !n; k++) if (ck_rp_take(q, word[k])) { n = (int)strlen(word[k]); memcpy(out, word[k], (size_t)n); }
+    out[n] = 0;
+    if (!n) { q->in.at = start; return 0; }
+    start = q->in.at;
+    if (ck_rp_take(q, "_")) {
+        int braces = ck_rp_take(q, "{");
+        ck_la_space(&q->in);
+        const char *digit = q->in.at;
+        while (isdigit((unsigned char)*q->in.at) && q->in.at - digit < (braces ? 4 : 1)) q->in.at++;
+        size_t length = (size_t)(q->in.at - digit);
+        if (!length || (braces && !ck_rp_take(q, "}"))) q->in.at = start;
+        else { out[n++] = '_'; memcpy(out + n, digit, length); out[n + (int)length] = 0; }
+    }
+    return 1;
+}
+
+static CkRpBinder *ck_rp_find(CkRp *q, const char *name) {
+    for (int k = 0; k < q->binders; k++) if (*name && !strcmp(q->binder[k].name, name)) return &q->binder[k];
+    return NULL;
+}
+
+/* Un'algebra con il suo nome, o la lettera legata. group ammette anche SL. */
+static int ck_rp_algebra(CkRp *q, CkRpType *t, int group) {
+    char name[24];
+    const char *start = q->in.at;
+    *t = (CkRpType){0};
+    CkRpBinder *b = ck_rp_name(q, name) ? ck_rp_find(q, name) : NULL;
+    if (b && b->kind == 'g') { *t = b->type; return 1; }
+    q->in.at = start;
+    do {
+        int kind = ck_rp_take(q, "\\mathfrak{sl}") || (group && ck_rp_take(q, "\\operatorname{SL}")) ? 'A' : ck_rp_take(q, "\\mathfrak{so}") ? 'O' : ck_rp_take(q, "\\mathfrak{sp}") ? 'C' : 0;
+        if (!kind || t->parts == CK_RP_PARTS) { q->in.at = start; return 0; }
+        ck_rp_expect(q, "(");
+        int n = ck_rp_digits(q);
+        if (!ck_rp_expect(q, ",") || !ck_rp_expect(q, "\\mathbb{C}") || !ck_rp_expect(q, ")")) return 0;
+        /* sl(n) ha rango n - 1; so(2r+1) è B_r, so(2r) è D_r, e so(3), sp(1) sono sl(2). */
+        int size = kind == 'A' ? n - 1 : kind == 'C' ? n : n / 2, letter = kind == 'O' ? (n % 2 ? 'B' : 'D') : kind;
+        if (size == 1 && letter != 'D') letter = 'A';
+        if (!ck_rp_exists(letter, size) || t->rank + size > CK_RP_RANK) { ck_unsupported("an algebra without a numbering of its simple roots"); return 0; }
+        t->letter[t->parts] = letter;
+        t->size[t->parts++] = size;
+        t->rank += size;
+        start = q->in.at;
+    } while (ck_rp_take(q, "\\oplus"));
+    return 1;
+}
+
+/* L'algebra di un peso di cui nessuno l'ha detta: \mathfrak{sl}(count+1). */
+static CkRpType ck_rp_plain(int count) { return (CkRpType){.parts = 1, .rank = count, .letter = {'A'}, .size = {count}}; }
+
+static CkRpVector ck_rp_scalar(CkPoly p) { return (CkRpVector){.count = 1, .x = {p}}; }
+
+/* Il numero v; con altro si ferma. */
+static CkPoly ck_rp_number(CkRp *q, const CkRpVector *v) {
+    if (!q->skip && (v->count != 1 || v->type.parts)) ck_unsupported("a number was expected in a statement about representations");
+    return v->count ? v->x[0] : ck_rp_int(0);
+}
+
+/* v += f w, coordinata per coordinata. */
+static void ck_rp_combine(CkRp *q, CkRpVector *v, const CkRpVector *w, int minus) {
+    if (q->skip) return;
+    if (v->count != w->count || (v->type.parts && w->type.parts && !ck_rp_same_type(&v->type, &w->type)) || v->type.abstract != w->type.abstract) {
+        ck_unsupported("two weights of different algebras are added");
+        return;
+    }
+    if (!v->type.parts) v->type = w->type;
+    for (int k = 0; k < v->count; k++) v->x[k] = ck_poly_add(v->x[k], w->x[k], minus);
+}
+
+/* Il carattere di un modulo a pesi numerici, o un rifiuto. */
+static CkRpCharacter ck_rp_known_weights(CkRp *q, const CkRpModule *m) {
+    CkRpCharacter c = {0};
+    if (!ck_rp_ground(q, m, &c) && ck_rp_ok()) ck_unsupported("the weights of this representation depend on the letters");
+    return c;
+}
+
+/* La molteplicità del peso v in m. */
+static long long ck_rp_multiple(CkRp *q, const CkRpModule *m, const CkRpVector *v) {
+    CkRpCharacter c;
+    int w[CK_RP_RANK];
+    long long sum = 0;
+    if (m->type.abstract || v->count != m->type.rank || (v->type.parts && !ck_rp_same_type(&v->type, &m->type))) { ck_unsupported("the multiplicity of a weight of another algebra"); return 0; }
+    for (int j = 0; j < v->count; j++) for (int e = CK_RP_ABSTRACT; e < CK_RP_SIZE; e++) if (ck_poly_uses(v->x[j], e)) { ck_unsupported("the multiplicity of a weight that runs through a set"); return 0; }
+    if (ck_rp_constants(v->x, v->count, w) && ck_rp_ground(q, m, &c)) { int at = ck_rp_locate(&c, w); return at < 0 ? 0 : c.at[at].times; }
+    for (int k = 0; k < m->count && ck_rp_ok(); k++) {
+        CkRpSimple trivial = {.type = m->type}, *s = &trivial;
+        for (int j = 0; j < trivial.type.rank; j++) trivial.weight[j] = ck_rp_int(0);
+        if (m->term[k].count == 1) s = &q->simple[m->term[k].factor[0]];
+        if (m->term[k].count > 1 || s->named) { ck_unsupported("the multiplicity of a weight in a representation without a highest weight"); return 0; }
+        sum += m->term[k].times * ck_rp_multiplicity(q, s, v->x);
+    }
+    return sum;
+}
+
+/* Un numero o un peso senza operazioni. */
+static void ck_rp_primary(CkRp *q, CkRpVector *v) {
+    char name[24];
+    *v = (CkRpVector){0};
+    ck_la_space(&q->in);
+    if (isdigit((unsigned char)*q->in.at)) { *v = ck_rp_scalar(ck_rp_int(ck_rp_digits(q))); return; }
+    if (ck_rp_take(q, "\\frac")) {
+        CkRpVector w;
+        ck_rp_expect(q, "{"); ck_rp_vector(q, v); ck_rp_expect(q, "}");
+        ck_rp_expect(q, "{"); ck_rp_vector(q, &w); ck_rp_expect(q, "}");
+        if (q->skip || !ck_rp_ok()) return;
+        CkPoly d = ck_rp_number(q, &w);
+        if (!d.count || !ck_poly_is_constant(d)) { ck_unsupported("a division by something that is not a nonzero number"); return; }
+        for (int k = 0; k < v->count; k++) v->x[k] = ck_poly_mul(v->x[k], ck_poly_number(ck_num_inv(d.term[0].coef)));
+        return;
+    }
+    if (ck_rp_take(q, "\\dim") || ck_rp_take(q, "\\operatorname{dim}")) {
+        if (ck_rp_take(q, "_") && !ck_rp_take(q, "\\mathbb{C}")) { ck_rp_expect(q, "{"); ck_rp_expect(q, "\\mathbb{C}"); ck_rp_expect(q, "}"); }
+        ck_rp_expect(q, "(");
+        CkRpModule m = ck_rp_module(q, NULL);
+        ck_rp_expect(q, ")");
+        if (!q->skip) *v = ck_rp_scalar(ck_rp_dimension(q, &m));
+        return;
+    }
+    if (ck_rp_take(q, "\\operatorname{mult}")) {
+        CkRpVector w;
+        ck_rp_expect(q, "_"); ck_rp_expect(q, "{");
+        CkRpModule m = ck_rp_module(q, NULL);
+        ck_rp_expect(q, "}"); ck_rp_expect(q, "("); ck_rp_vector(q, &w); ck_rp_expect(q, ")");
+        if (!q->skip) *v = ck_rp_scalar(ck_rp_int(ck_rp_ok() ? ck_rp_multiple(q, &m, &w) : 0));
+        return;
+    }
+    if (ck_rp_take(q, "w_{0}")) {
+        ck_rp_primary(q, v);
+        if (q->skip || !ck_rp_ok()) return;
+        CkRpType t = v->type.parts ? v->type : ck_rp_plain(v->count);
+        ck_rp_theta(q, &t, v->x);
+        for (int k = 0; k < v->count; k++) v->x[k] = ck_poly_add(ck_rp_int(0), v->x[k], 1);
+        return;
+    }
+    if (ck_rp_take(q, "(")) {
+        CkRpVector w;
+        ck_rp_vector(q, v);
+        if (ck_rp_ahead(q, ",") && !q->skip) v->x[0] = ck_rp_number(q, v);
+        while (ck_rp_take(q, ",")) {
+            ck_rp_vector(q, &w);
+            if (v->count == CK_RP_RANK) { ck_unsupported("a weight has too many coordinates for the checker"); return; }
+            if (!q->skip) v->x[v->count++] = ck_rp_number(q, &w);
+        }
+        ck_rp_expect(q, ")");
+        return;
+    }
+    if (!ck_rp_name(q, name)) { ck_unsupported("a number or a weight was expected"); return; }
+    CkRpBinder *b = ck_rp_find(q, name);
+    char *index = strrchr(name, '_');
+    int place = -1;
+    if (!b && index) { place = atoi(index + 1) - 1; *index = 0; b = ck_rp_find(q, name); }
+    if (!b || (b->kind != 'n' && b->kind != 'w' && b->kind != 'e') || (place != -1 && (b->kind != 'w' || b->type.abstract || place < 0 || place >= b->count))) { ck_unsupported("a letter that is not a number or a weight"); return; }
+    if (place >= 0) { *v = ck_rp_scalar(b->value[place]); return; }
+    v->count = b->count;
+    v->type = b->type;
+    memcpy(v->x, b->value, sizeof v->x);
+}
+
+static void ck_rp_factor(CkRp *q, CkRpVector *v) {
+    ck_rp_primary(q, v);
+    if (!ck_rp_take(q, "^")) return;
+    int e = ck_rp_small(q, 8);
+    CkPoly p = ck_rp_number(q, v), power = ck_rp_int(1);
+    for (int k = 0; k < e && !q->skip; k++) power = ck_poly_mul(power, p);
+    *v = ck_rp_scalar(power);
+}
+
+static void ck_rp_multiply(CkRp *q, CkRpVector *v) {
+    static const char *const start[] = {"\\frac", "\\dim", "\\operatorname{dim}", "\\operatorname{mult}", "\\lambda", "\\mu", "\\nu", "("};
+    if (ck_rp_take(q, "-")) {
+        ck_rp_multiply(q, v);
+        for (int k = 0; k < v->count; k++) v->x[k] = ck_poly_add(ck_rp_int(0), v->x[k], 1);
+        return;
+    }
+    ck_rp_factor(q, v);
+    while (ck_rp_ok()) {
+        ck_la_space(&q->in);
+        int next = isalnum((unsigned char)*q->in.at) != 0;
+        for (size_t k = 0; k < sizeof start / sizeof *start; k++) next |= ck_rp_ahead(q, start[k]);
+        if (!ck_rp_take(q, "\\cdot") && !next) return;
+        CkRpVector w;
+        ck_rp_factor(q, &w);
+        if (q->skip) continue;
+        if (v->count == 1 && !v->type.parts) { CkRpVector t = *v; *v = w; w = t; }
+        CkPoly f = ck_rp_number(q, &w);
+        for (int k = 0; k < v->count; k++) v->x[k] = ck_poly_mul(v->x[k], f);
+    }
+}
+
+/* Una somma di numeri o di pesi. */
+static void ck_rp_vector(CkRp *q, CkRpVector *v) {
+    if (++q->in.depth > 60) { ck_unsupported("the source is nested too deeply"); return; }
+    ck_rp_multiply(q, v);
+    for (;;) {
+        int minus = ck_rp_take(q, "-");
+        if (!minus && !ck_rp_take(q, "+")) break;
+        CkRpVector w;
+        ck_rp_multiply(q, &w);
+        ck_rp_combine(q, v, &w, minus);
+    }
+    q->in.depth--;
+}
+
+/* V_{\mu}, dopo V_: l'irriducibile di quel peso massimo, che deve essere
+ * dominante per tutti i valori delle lettere. */
+static CkRpModule ck_rp_highest(CkRp *q) {
+    CkRpModule m = {0};
+    CkRpVector v;
+    int braces = ck_rp_take(q, "{");
+    if (braces) { ck_rp_vector(q, &v); ck_rp_expect(q, "}"); } else ck_rp_primary(q, &v);
+    CkRpType type = v.type.parts ? v.type : ck_rp_plain(v.count);
+    const char *start = q->in.at;
+    if (ck_rp_take(q, "^")) {
+        braces = ck_rp_take(q, "{");
+        ck_la_space(&q->in);
+        int letter = *q->in.at;
+        if (letter < 'A' || letter > 'G') q->in.at = start;
+        else {
+            q->in.at++;
+            ck_rp_expect(q, "_");
+            int n = ck_rp_small(q, CK_RP_RANK);
+            if (braces) ck_rp_expect(q, "}");
+            if (ck_rp_ok() && !ck_rp_exists(letter, n)) { ck_unsupported("a type of root system that does not exist"); return m; }
+            type = (CkRpType){.parts = 1, .rank = n, .letter = {letter}, .size = {n}};
+        }
+    }
+    if (q->skip || !ck_rp_ok()) return m;
+    m.type = type;
+    CkRpSimple s = {.type = type};
+    int trivial = 1;
+    if (v.count != type.rank || v.type.abstract != type.abstract) { ck_unsupported("a highest weight with a wrong number of coordinates"); return m; }
+    for (int j = 0; j < v.count; j++) {
+        CkPoly x = v.x[j];
+        int fine = type.abstract || ck_rp_sign(x) == 0 || ck_rp_sign(x) == 1 || ck_rp_sign(x) == 2;
+        /* Per un'algebra qualunque: una combinazione a coefficienti naturali di pesi dominanti. */
+        for (int k = 0; k < x.count && type.abstract; k++) fine &= ck_num_is_int(x.term[k].coef) && ck_num_sign(x.term[k].coef) > 0;
+        if (!fine || !ck_rp_integral(x)) { ck_unsupported("a highest weight that is not dominant and integral for every value of the letters"); return m; }
+        s.weight[j] = x;
+        trivial &= !x.count;
+    }
+    int f = trivial ? 0 : ck_rp_simple(q, &s);
+    ck_rp_put(q, &m, 1, &f, !trivial);
+    return m;
+}
+
+/* La rappresentazione legata a b: quella del suo peso massimo, o un fattore
+ * senza peso se può essere una qualunque. */
+static CkRpModule ck_rp_bound(CkRp *q, const CkRpBinder *b) {
+    CkRpModule m = {.type = b->type};
+    CkRpSimple s = {.type = b->type, .named = b->kind == 'r' && q->formal ? (int)(b - q->binder) + 1 : 0};
+    int trivial = !s.named;
+    if (q->skip) return m;
+    for (int j = 0; j < b->type.rank && !s.named; j++) { s.weight[j] = b->value[j]; trivial &= !b->value[j].count; }
+    int f = trivial ? 0 : ck_rp_simple(q, &s);
+    ck_rp_put(q, &m, 1, &f, !trivial);
+    return m;
+}
+
+/* m vista da want: la stessa algebra, o \mathfrak{sl}(k) nell'angolo in alto a
+ * sinistra di \mathfrak{sl}(n), che ha come radici le prime k - 1: di un peso
+ * restano le prime k - 1 coordinate. */
+static CkRpModule ck_rp_seen_from(CkRp *q, const CkRpModule *m, const CkRpType *want) {
+    if (q->skip || !want || ck_rp_same_type(&m->type, want)) return *m;
+    if (m->type.parts != 1 || want->parts != 1 || m->type.letter[0] != 'A' || want->letter[0] != 'A' || m->type.abstract || want->abstract || want->rank > m->type.rank) { ck_unsupported("a representation of another algebra"); return *m; }
+    CkRpCharacter c = ck_rp_known_weights(q, m);
+    if (!ck_rp_ok()) return *m;
+    for (int k = 0; k < c.count; k++) for (int j = want->rank; j < CK_RP_RANK; j++) c.at[k].w[j] = 0;
+    c = ck_rp_collect(c.at, (size_t)c.count);
+    return ck_rp_decompose(q, &c, want);
+}
+
+/* Una rappresentazione senza somme né prodotti, con i suoi apici. */
+static CkRpModule ck_rp_module_primary(CkRp *q, const CkRpType *want) {
+    char name[24];
+    CkRpModule m = {0};
+    int symmetric = !q->request && ck_rp_take(q, "\\operatorname{Sym}");
+    if (symmetric || (!q->request && ck_rp_take(q, "\\Lambda"))) {
+        ck_rp_expect(q, "^");
+        int k = ck_rp_small(q, 8);
+        ck_rp_expect(q, "(");
+        m = ck_rp_module(q, want);
+        ck_rp_expect(q, ")");
+        if (!q->skip && ck_rp_ok()) {
+            CkRpCharacter c = ck_rp_known_weights(q, &m);
+            if (ck_rp_ok()) c = ck_rp_power(q->in.work, &c, k, symmetric ? 1 : -1);
+            if (ck_rp_ok()) m = ck_rp_decompose(q, &c, &m.type);
+        }
+    } else if (ck_rp_take(q, "(")) {
+        m = ck_rp_module(q, want);
+        ck_rp_expect(q, ")");
+    } else if (!q->request && ck_rp_ahead(q, "\\mathfrak{")) {
+        /* L'algebra che agisce su di sé: le radici, una volta, e lo zero rank volte. */
+        CkRpType type;
+        if (!ck_rp_algebra(q, &type, 0) || type.abstract || type.parts != 1) { ck_unsupported("an adjoint representation needs a simple algebra by name"); return m; }
+        const CkRpRoots *g = q->skip ? NULL : ck_rp_roots(&type);
+        if (g) {
+            CkRpWeight *at = ck_alloc(sizeof *at * (size_t)(2 * g->count + 1));
+            if (!ck_rp_ok()) return m;
+            memset(at, 0, sizeof *at * (size_t)(2 * g->count + 1));
+            for (int a = 0; a < g->count; a++) for (int j = 0; j < type.rank; j++) for (int i = 0; i < type.rank; i++) {
+                at[2 * a].w[j] += g->root[a][i] * g->cartan[i][j];
+                at[2 * a + 1].w[j] -= g->root[a][i] * g->cartan[i][j];
+            }
+            for (int a = 0; a < 2 * g->count; a++) at[a].times = 1;
+            at[2 * g->count].times = type.rank;
+            CkRpCharacter c = ck_rp_collect(at, (size_t)(2 * g->count + 1));
+            m = ck_rp_decompose(q, &c, &type);
+        }
+        m = ck_rp_seen_from(q, &m, want);
+    } else {
+        const char *start = q->in.at;
+        CkRpBinder *b = ck_rp_name(q, name) ? ck_rp_find(q, name) : NULL;
+        if (b && (b->kind == 'v' || b->kind == 'r')) m = ck_rp_bound(q, b);
+        else {
+            q->in.at = start;
+            ck_rp_expect(q, "V"); ck_rp_expect(q, "_");
+            m = ck_rp_highest(q);
+        }
+        m = ck_rp_seen_from(q, &m, want);
+    }
+    while (ck_rp_take(q, "^")) {
+        int copies = 1;
+        int twice = ck_rp_take(q, "{**}");      /* il duale del duale è la rappresentazione di partenza */
+        if (twice || ck_rp_take(q, "*") || ck_rp_take(q, "{*}")) {
+            if (q->request) ck_unsupported("the answer to a request is not a sum of irreducible representations");
+            if (!q->skip && !twice) m = ck_rp_dual(q, &m);
+            continue;
+        }
+        if (!ck_rp_take(q, "{\\oplus") || (copies = ck_rp_digits(q)) < 1 || !ck_rp_take(q, "}")) { ck_unsupported("an exponent of a representation that is not a dual or a number of copies"); return m; }
+        for (int k = 0; k < m.count; k++) if (__builtin_mul_overflow(m.term[k].times, (long long)copies, &m.term[k].times)) ck_unsupported("a multiplicity is too large for the checker");
+    }
+    return m;
+}
+
+/* Un prodotto tensoriale. Se want è una somma di algebre e i fattori sono
+ * tanti quanti gli addendi, il prodotto è esterno. */
+static CkRpModule ck_rp_tensor(CkRp *q, const CkRpType *want) {
+    int parts = want ? want->parts : 1;
+    if (parts > 1) {
+        const char *start = q->in.at;
+        int skip = q->skip, factors = 0;
+        q->skip = 1;
+        do { ck_rp_module_primary(q, NULL); factors++; } while (ck_rp_take(q, "\\otimes"));
+        q->skip = skip;
+        if (factors == 1) { q->in.at = start; return ck_rp_module_primary(q, want); }
+        if (factors != parts) { ck_unsupported("a representation of a sum of algebras has another number of factors"); return (CkRpModule){0}; }
+        if (skip || !ck_rp_ok()) return (CkRpModule){0};
+        q->in.at = start;
+    }
+    CkRpType type = parts > 1 ? (CkRpType){.parts = 1, .rank = want->size[0], .letter = {want->letter[0]}, .size = {want->size[0]}} : (CkRpType){0};
+    CkRpModule m = ck_rp_module_primary(q, parts > 1 ? &type : want);
+    CkRpType sum = type;
+    for (int p = 1; ck_rp_take(q, "\\otimes"); p++) {
+        if (q->request && parts == 1) { ck_unsupported("the answer to a request is not a sum of irreducible representations"); return m; }
+        if (parts > 1) type = (CkRpType){.parts = 1, .rank = want->size[p], .letter = {want->letter[p]}, .size = {want->size[p]}};
+        CkRpModule n = ck_rp_module_primary(q, parts > 1 ? &type : want);
+        if (q->skip || !ck_rp_ok()) continue;
+        if (parts == 1) { m = ck_rp_product(q, &m, &n); continue; }
+        sum.letter[p] = type.letter[0];
+        sum.size[p] = type.rank;
+        sum.rank += type.rank;
+        sum.parts++;
+        m = ck_rp_outer(q, &m, &n, &sum);
+    }
+    return m;
+}
+
+/* Una somma diretta. */
+static CkRpModule ck_rp_module(CkRp *q, const CkRpType *want) {
+    if (++q->in.depth > 60) { ck_unsupported("the source is nested too deeply"); return (CkRpModule){0}; }
+    CkRpModule m = ck_rp_tensor(q, want);
+    while (ck_rp_take(q, "\\oplus")) {
+        CkRpModule n = ck_rp_tensor(q, want);
+        if (q->skip || !ck_rp_ok()) continue;
+        if (!ck_rp_same_type(&m.type, &n.type)) ck_unsupported("two representations of different algebras are added");
+        ck_rp_add(q, &m, &n, 1);
+    }
+    q->in.depth--;
+    return m;
+}
+
+/* 1 se il testo continua con una rappresentazione. */
+static int ck_rp_module_ahead(CkRp *q) {
+    char name[24];
+    const char *start = q->in.at;
+    while (ck_rp_take(q, "(")) {}
+    int found = ck_rp_ahead(q, "\\mathfrak{") || ck_rp_ahead(q, "\\Lambda") || ck_rp_ahead(q, "\\operatorname{Sym}");
+    if (!found && ck_rp_name(q, name)) {
+        const CkRpBinder *b = ck_rp_find(q, name);
+        found = b ? b->kind == 'v' || b->kind == 'r' : !strncmp(name, "V_", 2) || (!strcmp(name, "V") && ck_rp_ahead(q, "_"));
+    }
+    q->in.at = start;
+    return found;
+}
+
+static int ck_rp_set_ahead(CkRp *q) { return ck_rp_ahead(q, "\\{") || ck_rp_ahead(q, "\\operatorname{wt}") || ck_rp_ahead(q, "\\operatorname{Spec}"); }
+
+/* Un insieme di pesi. */
+static CkRpSet ck_rp_set(CkRp *q) {
+    CkRpSet s = {0};
+    char name[24], again[24];
+    if (ck_rp_take(q, "\\operatorname{wt}")) {
+        ck_rp_expect(q, "(");
+        s.of = ck_rp_module(q, NULL);
+        ck_rp_expect(q, ")");
+        return s;
+    }
+    if (ck_rp_take(q, "\\operatorname{Spec}")) {
+        /* Gli autovalori di \pi(H), con H la coradice di \mathfrak{sl}(2,\mathbb{C}): i pesi. */
+        ck_rp_expect(q, "_"); ck_rp_expect(q, "{"); ck_rp_expect(q, "\\mathbb{C}"); ck_rp_expect(q, "}"); ck_rp_expect(q, "(");
+        CkRpBinder *b = ck_rp_name(q, name) ? ck_rp_find(q, name) : NULL;
+        CkRpType line = ck_rp_plain(1);
+        if (!b || (b->kind != 'v' && b->kind != 'r') || !ck_rp_same_type(&b->type, &line)) { ck_unsupported("a spectrum of \\pi(H) needs a representation of \\mathfrak{sl}(2,\\mathbb{C})"); return s; }
+        ck_rp_take(q, "_{*}");
+        ck_rp_expect(q, "("); ck_rp_expect(q, "H"); ck_rp_expect(q, ")"); ck_rp_expect(q, ")");
+        s.of = ck_rp_bound(q, b);
+        return s;
+    }
+    ck_rp_expect(q, "\\{");
+    const char *start = q->in.at;
+    if (ck_rp_take(q, "-") && ck_rp_name(q, name) && ck_rp_take(q, "\\mid") && ck_rp_name(q, again) && !strcmp(name, again) && ck_rp_take(q, "\\in")) {
+        s = ck_rp_set(q);
+        ck_rp_expect(q, "\\}");
+        if (q->skip || !ck_rp_ok()) return s;
+        if (s.listed) s.list = ck_rp_scale(&s.list, -1);
+        else s.of = ck_rp_dual(q, &s.of);
+        return s;
+    }
+    q->in.at = start;
+    s.listed = 1;
+    do {
+        CkRpVector v;
+        ck_rp_vector(q, &v);
+        if (q->skip || !ck_rp_ok()) continue;
+        CkRpWeight w = {.times = 1};
+        if (!ck_rp_constants(v.x, v.count, w.w)) { ck_unsupported("a listed weight is not made of integers"); return s; }
+        CkRpCharacter one = {.count = 1, .at = &w};
+        if (s.list.count && s.of.type.rank != v.count) { ck_unsupported("a list of weights of different rank"); return s; }
+        s.of.type.rank = v.count;
+        s.list = ck_rp_plus(&s.list, &one, 1);
+    } while (ck_rp_take(q, ","));
+    ck_rp_expect(q, "\\}");
+    return s;
+}
+
+/* I pesi di s, se sono numeri. */
+static int ck_rp_points(CkRp *q, const CkRpSet *s, CkRpCharacter *c) {
+    if (s->listed) { *c = s->list; return 1; }
+    return ck_rp_ground(q, &s->of, c);
+}
+
+/* v \in s. */
+static uint64_t ck_rp_member(CkRp *q, const CkRpVector *v, const CkRpSet *s) {
+    CkRpCharacter c;
+    int w[CK_RP_RANK], generic = q->range != NULL;
+    if (v->count != s->of.type.rank || (v->type.parts && s->of.type.parts && !ck_rp_same_type(&v->type, &s->of.type))) { ck_unsupported("a weight of another rank"); return 0; }
+    if (ck_rp_constants(v->x, v->count, w) && ck_rp_points(q, s, &c)) return ck_rp_locate(&c, w) >= 0 ? CK_RP_ALL : 0;
+    for (int sign = 1; sign >= -1 && generic && !s->listed; sign -= 2) {
+        int whole = 1;
+        for (int j = 0; j < v->count; j++) whole &= ck_poly_equal(v->x[j], ck_poly_mul(ck_poly_variable(CK_RP_RANGE + j), ck_rp_int(sign)));
+        if (!whole) continue;
+        CkRpModule other = sign == 1 ? s->of : ck_rp_dual(q, &s->of);
+        if (ck_rp_same(q, &other, q->range)) return CK_RP_ALL;
+        q->mirror = sign == -1 && ck_rp_same(q, &s->of, q->range) && ck_rp_single(q, q->range);
+        return ck_rp_unknown(q);
+    }
+    if (generic || s->listed || s->of.type.abstract) return ck_rp_unknown(q);
+    return ck_rp_multiple(q, &s->of, v) ? CK_RP_ALL : 0;
+}
+
+/* \forall \nu \in S\ (...), dopo \forall; oppure \forall \nu \in \mathbb{Z}\ (\nu \in S \implies ...). */
+static uint64_t ck_rp_each(CkRp *q) {
+    char name[24], again[24];
+    uint64_t truth = CK_RP_ALL;
+    if (!ck_rp_name(q, name) || !ck_rp_expect(q, "\\in")) { ck_unsupported("a quantifier outside the notation of representations"); return 0; }
+    if (q->binders == 8 || ck_rp_find(q, name)) { ck_unsupported("a letter is bound twice, or too many letters are bound"); return 0; }
+    int integer = ck_rp_take(q, "\\mathbb{Z}"), skip = q->skip;
+    if (integer) { ck_rp_expect(q, "("); if (!ck_rp_name(q, again) || strcmp(name, again) || !ck_rp_expect(q, "\\in")) { ck_unsupported("an integer weight needs a set of weights as a hypothesis"); return 0; } }
+    CkRpSet s = ck_rp_set(q);
+    if (integer) ck_rp_expect(q, "\\implies");
+    if (!ck_rp_ok()) return 0;
+    const char *body = q->in.at;
+    CkRpBinder *b = &q->binder[q->binders++];
+    *b = (CkRpBinder){.kind = 'e', .count = s.of.type.rank, .type = s.listed ? (CkRpType){0} : s.of.type};
+    snprintf(b->name, sizeof b->name, "%s", name);
+    if (b->type.parts == 1 && b->type.letter[0] == 'A') b->type = (CkRpType){0};
+    if (integer && !skip && b->count != 1) { ck_unsupported("an integer weight in a set of weights of another rank"); return 0; }
+    CkRpCharacter c = {0};
+    int points = !skip && ck_rp_points(q, &s, &c);
+    if (points && c.count) {
+        for (int k = 0; k < c.count && truth && ck_rp_ok(); k++) {
+            for (int j = 0; j < b->count; j++) b->value[j] = ck_rp_int(c.at[k].w[j]);
+            q->in.at = body;
+            truth &= ck_rp_formula(q, integer ? 1 : 4);
+        }
+    } else if (points || skip) {
+        q->skip = 1;
+        ck_rp_formula(q, integer ? 1 : 4);
+        q->skip = skip;
+    } else {
+        /* Un peso generico. Se il corpo è solo -\nu \in S, con S i pesi di
+         * V_\lambda, dice che \theta\lambda è un peso di V_\lambda: ha la lunghezza di \lambda ed è
+         * dominante, dunque è \lambda. */
+        if (q->range) { ck_unsupported("a weight runs through a set inside another set"); return 0; }
+        q->range = &s.of;
+        q->seen = q->links = q->mirror = 0;
+        for (int j = 0; j < b->count; j++) b->value[j] = ck_poly_variable(CK_RP_RANGE + j);
+        truth = ck_rp_formula(q, integer ? 1 : 4);
+        int mirror = q->mirror && q->seen == 1 && !q->links;
+        q->range = NULL;
+        q->mirror = 0;
+        const CkRpSimple *x = mirror ? ck_rp_single(q, &s.of) : NULL;
+        if (x) {
+            CkRpModule d = ck_rp_dual(q, &s.of);
+            const CkRpSimple *y = ck_rp_single(q, &d);
+            truth = y && q->semisimple ? ck_rp_equal(q, x->weight, y->weight, s.of.type.rank) : ck_rp_unknown(q);
+        } else if (truth != CK_RP_ALL) truth = ck_rp_unknown(q);
+    }
+    if (integer) ck_rp_expect(q, ")");
+    q->binders--;
+    return truth;
+}
+
+/* 1 se la parentesi davanti al cursore contiene una formula: una relazione o
+ * un connettivo prima che si chiuda, fuori dalle graffe di un insieme. */
+static int ck_rp_group_is_formula(CkRp *q) {
+    static const char *const sign[] = {"\\cong", "\\ncong", "\\in", "\\le", "\\leq", "\\ge", "\\geq", "\\ne", "\\neq", "\\not", "\\implies", "\\iff", "\\land", "\\lor", "\\lnot", "\\neg", "\\operatorname{Irreducible}", "\\operatorname{Semisimple}"};
+    int depth = 0, inside = 0;
+    if (!ck_rp_ahead(q, "(")) return 0;
+    for (const char *p = q->in.at; *p; p++) {
+        if (p[0] == '\\' && (p[1] == '{' || p[1] == '}')) { inside += p[1] == '{' ? 1 : -1; p++; continue; }
+        if (*p == '(') depth++;
+        if (*p == ')' && !--depth) return 0;
+        if (inside) continue;
+        if (strchr("=<>", *p)) return 1;
+        for (size_t k = 0; k < sizeof sign / sizeof *sign && *p == '\\'; k++) if (ck_la_command_at(p, sign[k])) return 1;
+    }
+    return 0;
+}
+
+/* Una domanda senza connettivi. */
+static uint64_t ck_rp_question(CkRp *q) {
+    CkRpType type;
+    if (ck_rp_take(q, "\\operatorname{Semisimple}")) {
+        if (!ck_rp_expect(q, "(") || !ck_rp_algebra(q, &type, 0) || !ck_rp_expect(q, ")")) return 0;
+        return q->semisimple ? CK_RP_ALL : 0;
+    }
+    if (ck_rp_take(q, "-I\\in W(") || ck_rp_take(q, "-I \\in W(")) {
+        if (!ck_rp_algebra(q, &type, 0) || !ck_rp_expect(q, ")")) return 0;
+        return q->skip || ck_rp_has_minus(q, &type) ? CK_RP_ALL : 0;
+    }
+    if (ck_rp_take(q, "\\operatorname{Irreducible}")) {
+        int index = ck_rp_take(q, "_");
+        if (index && (!ck_rp_expect(q, "{") || !ck_rp_algebra(q, &type, 0) || !ck_rp_expect(q, "}"))) { ck_unsupported("the index of a representation is not an algebra by name"); return 0; }
+        ck_rp_expect(q, "(");
+        CkRpModule m = ck_rp_module(q, index ? &type : NULL);
+        ck_rp_expect(q, ")");
+        return q->skip || !ck_rp_ok() ? 0 : ck_rp_irreducible(q, &m);
+    }
+    if (ck_rp_module_ahead(q)) {
+        /* L'algebra è scritta dopo il primo membro: lo si legge due volte. */
+        const char *start = q->in.at;
+        int skip = q->skip;
+        q->skip = 1;
+        ck_rp_module(q, NULL);
+        q->skip = skip;
+        int negated = ck_rp_take(q, "\\not");
+        if (!ck_rp_take(q, "\\cong")) { if (negated || !ck_rp_expect(q, "\\ncong")) return 0; negated = 1; }
+        int index = ck_rp_take(q, "_");
+        if (index && (!ck_rp_expect(q, "{") || !ck_rp_algebra(q, &type, 0) || !ck_rp_expect(q, "}"))) { ck_unsupported("the index of an isomorphism is not an algebra by name"); return 0; }
+        const char *second = q->in.at;
+        CkRpModule a = {0};
+        if (!skip && ck_rp_ok()) { q->in.at = start; a = ck_rp_module(q, index ? &type : NULL); q->in.at = second; }
+        CkRpModule b = ck_rp_module(q, index ? &type : NULL);
+        if (skip || !ck_rp_ok()) return 0;
+        uint64_t same = ck_rp_isomorphic(q, &a, &b);
+        return negated ? ~same : same;
+    }
+    if (ck_rp_set_ahead(q)) {
+        CkRpSet a = ck_rp_set(q);
+        int different = ck_rp_take(q, "\\ne") || ck_rp_take(q, "\\neq");
+        if (!different) ck_rp_expect(q, "=");
+        CkRpSet b = ck_rp_set(q);
+        if (q->skip || !ck_rp_ok()) return 0;
+        CkRpCharacter x, y;
+        uint64_t same = CK_RP_ALL;
+        if (a.of.type.rank != b.of.type.rank) { ck_unsupported("two sets of weights of different rank"); return 0; }
+        if (ck_rp_points(q, &a, &x) && ck_rp_points(q, &b, &y)) {
+            if (x.count != y.count) same = 0;
+            for (int k = 0; k < x.count && same; k++) if (ck_rp_order(&x.at[k], &y.at[k])) same = 0;
+        } else if (a.listed || b.listed) same = ck_rp_unknown(q);
+        else if (!ck_rp_same(q, &a.of, &b.of)) {
+            /* I pesi di V_\lambda determinano \lambda, il più alto. */
+            const CkRpSimple *s = ck_rp_single(q, &a.of), *t = ck_rp_single(q, &b.of);
+            same = s && t && ck_rp_same_type(&a.of.type, &b.of.type) ? ck_rp_equal(q, s->weight, t->weight, a.of.type.rank) : ck_rp_unknown(q);
+        }
+        return different ? ~same : same;
+    }
+    CkRpVector x, y;
+    ck_rp_vector(q, &x);
+    if (ck_rp_take(q, "\\in")) {
+        if (ck_rp_take(q, "\\mathbb{Z}")) {
+            if (q->skip || !ck_rp_ok()) return 0;
+            if (x.count != 1 || x.type.abstract) { ck_unsupported("only a number can be an integer"); return 0; }
+            return ck_rp_integral(x.x[0]) ? CK_RP_ALL : ck_poly_is_constant(x.x[0]) ? 0 : ck_rp_unknown(q);
+        }
+        CkRpSet s = ck_rp_set(q);
+        return q->skip || !ck_rp_ok() ? 0 : ck_rp_member(q, &x, &s);
+    }
+    static const struct { const char *word; int relation; } relation[] = {{"=", '='}, {"\\neq", '!'}, {"\\ne", '!'}, {"\\leq", 'l'}, {"\\le", 'l'}, {"\\geq", 'g'}, {"\\ge", 'g'}, {"<", '<'}, {">", '>'}};
+    int is = 0;
+    for (size_t k = 0; k < sizeof relation / sizeof *relation && !is; k++) if (ck_rp_take(q, relation[k].word)) is = relation[k].relation;
+    if (!is) { ck_unsupported("a comparison was expected in a statement about representations"); return 0; }
+    ck_rp_vector(q, &y);
+    if (q->skip || !ck_rp_ok()) return 0;
+    if (x.count != y.count || x.type.abstract != y.type.abstract || (x.type.parts && y.type.parts && !ck_rp_same_type(&x.type, &y.type))) { ck_unsupported("two weights of different algebras are compared"); return 0; }
+    if (is == '=' || is == '!') { uint64_t same = ck_rp_equal(q, x.x, y.x, x.count); return is == '=' ? same : ~same; }
+    if (x.count != 1 || x.type.abstract) { ck_unsupported("an inequality between weights"); return 0; }
+    /* x \ge y, x \le y, e le loro negazioni. */
+    int swap = is == 'l' || is == '>';
+    uint64_t least = ck_rp_nonnegative(q, ck_poly_add(swap ? y.x[0] : x.x[0], swap ? x.x[0] : y.x[0], 1));
+    return is == 'g' || is == 'l' ? least : ~least;
+}
+
+/* Una formula: level 0 \iff, 1 \implies, 2 \lor, 3 \land, 4 senza connettivi. */
+static uint64_t ck_rp_formula(CkRp *q, int level) {
+    static const char *const word[] = {"\\iff", "\\implies", "\\lor", "\\land"};
+    if (++q->in.depth > 60) { ck_unsupported("the source is nested too deeply"); return 0; }
+    uint64_t truth;
+    if (level == 4) {
+        if (ck_rp_take(q, "\\lnot") || ck_rp_take(q, "\\neg")) { q->links++; truth = ~ck_rp_formula(q, 4); }
+        else if (ck_rp_take(q, "\\forall")) { q->links++; truth = ck_rp_each(q); }
+        else if (ck_rp_group_is_formula(q)) { ck_rp_expect(q, "("); truth = ck_rp_formula(q, 0); ck_rp_expect(q, ")"); }
+        else {
+            int plain = !ck_rp_ahead(q, "\\operatorname{Semisimple}");
+            q->seen++;
+            truth = ck_rp_question(q);
+            /* Di un'algebra che non è semisemplice qui non si sa nulla. */
+            if (plain && !q->skip && !q->semisimple) truth = ck_rp_unknown(q);
+        }
+        q->in.depth--;
+        return ck_rp_ok() ? truth : 0;
+    }
+    int skip = q->skip;
+    truth = ck_rp_formula(q, level + 1);
+    while (ck_rp_take(q, word[level])) {
+        q->links++;
+        int needed = level == 0 || truth != (level == 2 ? CK_RP_ALL : 0);
+        q->skip = skip || !needed;
+        uint64_t second = ck_rp_formula(q, level == 1 ? 1 : level + 1);
+        q->skip = skip;
+        truth = level == 0 ? ~(truth ^ second) : level == 1 ? (needed ? ~truth | second : CK_RP_ALL) : level == 2 ? (needed ? truth | second : CK_RP_ALL) : needed ? truth & second : 0;
+    }
+    q->in.depth--;
+    return ck_rp_ok() ? truth : 0;
+}
+
+/* Le lettere legate in testa, tutte con lo stesso quantificatore. */
+static void ck_rp_prefix(CkRp *q, int instance) {
+    int abstract = 0;
+    for (int first = 1; ck_rp_ok(); first = 0) {
+        char name[8][24];
+        const char *start = q->in.at;
+        int exists = ck_rp_take(q, "\\exists"), count = 0, known = 1;
+        if (!exists && !ck_rp_take(q, "\\forall")) return;
+        do known = count < 8 && ck_rp_name(q, name[count]); while (known && (count++, ck_rp_take(q, ",")));
+        CkRpBinder b = {.kind = 'n', .count = 1};
+        if (!known || !ck_rp_take(q, "\\in")) { q->in.at = start; return; }
+        if (ck_rp_take(q, "\\mathbb{N}_{0}") || ck_rp_take(q, "\\mathbb{N}_0")) {
+            if (ck_rp_take(q, "^")) { b.kind = 'w'; b.count = ck_rp_small(q, CK_RP_LETTERS); if (!b.count) ck_unsupported("a weight without coordinates"); }
+        } else if (ck_rp_take(q, "\\mathbb{N}")) b.low = 1;
+        else if ((b.kind = ck_rp_take(q, "\\operatorname{Rep}(") ? 'r' : ck_rp_take(q, "\\operatorname{Irr}(") ? 'v' : ck_rp_take(q, "\\operatorname{Dom}(") ? 'w' : 0)) {
+            if (!ck_rp_algebra(q, &b.type, b.kind != 'w') || !ck_rp_expect(q, ")")) { ck_unsupported("the representations of something that is not an algebra by name"); return; }
+            b.count = b.type.rank;
+        } else if (ck_rp_take(q, "\\mathbf{LieAlg}_{\\mathbb{C}}")) {
+            b.kind = 'g';
+            b.type = instance ? q->algebra : (CkRpType){.parts = 1, .abstract = 1, .rank = 1, .letter = {'?'}, .size = {1}};
+            if (!b.type.parts) { ck_reject("the certificate does not give the bound algebra"); return; }
+            abstract++;
+        } else { q->in.at = start; return; }
+        if (!first && exists != q->exists) { ck_unsupported("a mixture of \\forall and \\exists in front of a statement about representations"); return; }
+        q->exists = exists;
+        for (int k = 0; k < count; k++) {
+            if (q->binders == 6 || ck_rp_find(q, name[k]) || (!strcmp(name[k], "V") && b.kind != 'v' && b.kind != 'r') || abstract > 1 || (b.kind == 'g' && count > 1)) { ck_unsupported("a letter is bound twice, or too many letters are bound"); return; }
+            memcpy(b.name, name[k], sizeof b.name);
+            b.first = q->letters;
+            if (b.kind != 'g' && (b.kind != 'r' || instance)) q->letters += b.count;
+            q->binder[q->binders++] = b;
+        }
+        if (q->letters > CK_RP_LETTERS) { ck_unsupported("too many quantified numbers for the checker"); return; }
+    }
+}
+
+/* Il valore dell'enunciato, che comincia in body. value sono i valori delle
+ * lettere, in ordine. */
+static uint64_t ck_rp_evaluate(CkRp *q, const char *body, const CkPoly *value) {
+    q->in.at = body;
+    q->in.depth = q->skip = q->simples = q->atoms = 0;
+    q->range = NULL;
+    for (int k = 0; k < q->binders; k++) {
+        CkRpBinder *b = &q->binder[k];
+        for (int j = 0; j < b->count && b->kind != 'g'; j++) if (b->kind != 'r' || !q->formal) b->value[j] = value[b->first + j];
+    }
+    uint64_t truth = ck_rp_formula(q, 0);
+    ck_la_space(&q->in);
+    if (ck_rp_ok() && *q->in.at) ck_unsupported("the source is not a statement about representations");
+    return truth;
+}
+
+/* 1 se il corpo è vero in ogni cella di ampiezza K. */
+static int ck_rp_everywhere(CkRp *q, const char *body, int K) {
+    int at[CK_RP_LETTERS] = {0}, abstract = 0, j = 0;
+    CkPoly value[CK_RP_LETTERS];
+    for (int k = 0; k < q->binders; k++) abstract |= q->binder[k].type.abstract;
+    size_t mark = ck_used;
+    q->formal = 1;
+    while (ck_rp_ok()) {
+        for (int k = 0; k < q->binders; k++) {
+            const CkRpBinder *b = &q->binder[k];
+            for (int c = 0; c < b->count && b->kind != 'g' && b->kind != 'r'; c++) {
+                int n = b->first + c;
+                /* Un peso di un'algebra qualunque è un'indeterminata sola, senza celle. */
+                if (b->type.abstract) { if (n > 2) { ck_unsupported("too many weights of one algebra"); return 0; } value[n] = ck_poly_variable(CK_RP_ABSTRACT + 2 * n); at[n] = K; }
+                else value[n] = at[n] < K ? ck_rp_int(b->low + at[n]) : ck_poly_add(ck_poly_variable(CK_RP_LETTER + n), ck_rp_int(b->low + K), 0);
+            }
+        }
+        for (int pass = abstract ? 0 : 1; pass < (abstract ? 3 : 2) && ck_rp_ok(); pass++) {
+            q->semisimple = pass > 0;
+            q->minus = pass == 2;
+            if (ck_rp_evaluate(q, body, value) != CK_RP_ALL && ck_rp_ok()) return 0;
+        }
+        ck_used = mark;
+        for (j = 0; j < q->letters && ++at[j] > K; j++) at[j] = 0;
+        if (j == q->letters) break;
+    }
+    return ck_rp_ok();
+}
+
+/* La risposta answer a una richiesta. */
+static void ck_rp_request(CkRp *q, const char *answer) {
+    int module = ck_rp_module_ahead(q), set = !module && ck_rp_set_ahead(q);
+    CkRpModule m = {0}, n;
+    CkRpSet s = {0}, t;
+    CkRpVector v = {0}, w;
+    if (module) m = ck_rp_module(q, NULL); else if (set) s = ck_rp_set(q); else ck_rp_vector(q, &v);
+    ck_la_space(&q->in);
+    if (ck_rp_ok() && *q->in.at) ck_unsupported("the source is not a request about representations");
+    if (!ck_rp_ok()) return;
+    q->in.at = answer;
+    if (module && !strcmp(answer, "\\{0\\}")) { if (m.count) ck_reject("the representation is not zero"); return; }
+    if (module) { q->request = 1; n = ck_rp_module(q, &m.type); } else if (set) t = ck_rp_set(q); else ck_rp_vector(q, &w);
+    ck_la_space(&q->in);
+    if (!ck_rp_ok()) return;
+    int same = !*q->in.at;
+    if (module) same = same && ck_rp_same(q, &m, &n);
+    else if (set) {
+        CkRpCharacter x, y;
+        same = same && ck_rp_points(q, &s, &x) && ck_rp_points(q, &t, &y) && x.count == y.count;
+        for (int k = 0; k < (same ? x.count : 0); k++) same &= !ck_rp_order(&x.at[k], &y.at[k]);
+    } else same = same && v.count == 1 && w.count == 1 && ck_poly_equal(v.x[0], w.x[0]);
+    if (!same && ck_rp_ok()) ck_reject("the answer to the request about representations is another");
+}
+
+/* Il certificato lie-representations. */
+static CkAnswer ck_lie_representations(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    CkRp *q = calloc(1, sizeof *q);
+    char *source = NULL, *answer = NULL;
+    const char *body = NULL;
+    CkLaWork work;
+    CkPoly value[CK_RP_LETTERS];
+    int mode = 0, truth = 0;
+    long long n = 0;
+    ck_begin(*text, steps);
+    ck_positive[0] = ck_nonzero[0] = '\0';
+    ck_unit_letter = 0;
+    ck_rp_known_count = 0;
+    work = (CkLaWork){(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
+    if (!q) { ck_unsupported("checker memory exhausted"); goto done; }
+    if (!ck_word("certificate") || !ck_word("lie-representations") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source = ck_la_source_text(&work))) {
+        ck_reject("malformed certificate: the header of a statement about representations");
+        goto done;
+    }
+    q->in = (CkLaSource){.at = source, .domain = {.kind = 'Q'}, .work = &work};
+    q->semisimple = 1;
+    if (ck_word("algebra")) {
+        ck_skip();
+        int letter = isalpha((unsigned char)*ck_cursor) ? *ck_cursor++ : 0;
+        if (!ck_tr_ll(&n, 1, CK_RP_RANK) || !ck_tr_line() || !ck_rp_exists(letter, (int)n)) { ck_reject("malformed type of the bound algebra"); goto done; }
+        q->algebra = (CkRpType){.parts = 1, .rank = (int)n, .letter = {letter}, .size = {(int)n}};
+    }
+    mode = ck_word("instance") ? 'i' : ck_word("cells") ? 'c' : ck_word("request") ? 'r' : 0;
+    if (mode != 'r') ck_rp_prefix(q, mode == 'i');
+    if (!ck_rp_ok()) goto done;
+    body = q->in.at;
+    int bound = 0;
+    for (int k = 0; k < q->binders; k++) bound |= q->binder[k].kind == 'g';
+    if ((q->algebra.parts > 0) != (bound && mode == 'i')) { ck_reject("the type of an algebra that is not bound, or is not given"); goto done; }
+    if ((mode == 'i' || mode == 'c') != (q->binders > 0)) { ck_reject("the bound letters have no values, or there are no letters"); goto done; }
+    if (mode == 'i') for (int k = 0, b = 0; k < q->letters; k++) {
+        while (q->binder[b].kind == 'g' || k >= q->binder[b].first + q->binder[b].count) b++;
+        if (!ck_tr_ll(&n, q->binder[b].low, 1000)) { ck_reject("malformed values of the bound letters"); goto done; }
+        value[k] = ck_rp_int(n);
+    }
+    if (mode == 'c' && !ck_tr_ll(&n, 0, 100)) { ck_reject("malformed width of the cells"); goto done; }
+    if (mode && !ck_tr_line()) { ck_reject("malformed values of the bound letters"); goto done; }
+
+    if (!ck_word("answer")) { ck_reject("the answer about representations is missing"); goto done; }
+    ck_skip();
+    size_t length = strcspn(ck_cursor, "\r\n");
+    if (!(answer = malloc(length + 1))) { ck_unsupported("checker memory exhausted"); goto done; }
+    memcpy(answer, ck_cursor, length);
+    answer[length] = 0;
+    ck_cursor += length;
+    if (mode == 'r') ck_rp_request(q, answer);
+    else if (mode == 'c') {
+        if (q->exists) { ck_reject("an existential statement needs values"); goto done; }
+        truth = ck_rp_everywhere(q, body, (int)n);
+        if (ck_rp_ok() && !truth) { ck_unsupported("the statement is not reduced to equal sums of characters in every cell"); goto done; }
+    } else {
+        uint64_t mask = ck_rp_evaluate(q, body, value);
+        truth = mask == CK_RP_ALL;
+        if (ck_rp_ok() && mask && !truth) ck_unsupported("the truth value is not determined");
+        else if (ck_rp_ok() && mode == 'i' && truth != q->exists) ck_reject("the values of the letters do not decide the statement");
+    }
+    if (ck_rp_ok() && mode != 'r' && strcmp(answer, truth ? "true" : "false")) ck_reject("the statement about representations has the other truth value");
+    if (ck_rp_ok() && (!ck_tr_line() || !ck_word("end") || !ck_tr_line())) ck_reject("the end of the statement about representations is missing");
+done:
+    if (ck_rp_ok()) ck_expect_theorem(expected, source, answer);
+    CkAnswer found = ck_status;
+    *why = ck_reason;
+    if (ck_cursor > *text) *text = ck_cursor;
+    ck_finish();
+    free(source);
+    free(answer);
+    free(q);
+    return found;
+}
+
+/* =============================================================================
  * 312. CONTROIMMAGINI DI SEMIRETTE: CONTROLLO DELLA DERIVAZIONE
  * =============================================================================
  *
@@ -185830,6 +187567,7 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     if (!strncmp(start, "certificate moment-mean", 23) && isspace((unsigned char)start[23])) return ck_moment_mean(text, why, steps, expected);
     if (!strncmp(start, "certificate measure-space", 25) && isspace((unsigned char)start[25])) return ck_measure_space(text, why, steps, expected);
     if (!strncmp(start, "certificate lie-algebra", 23) && isspace((unsigned char)start[23])) return ck_lie_algebra(text, why, steps, expected);
+    if (!strncmp(start, "certificate lie-representations", 31) && isspace((unsigned char)start[31])) return ck_lie_representations(text, why, steps, expected);
     if (!strncmp(start, "certificate power-mean", 22) && isspace((unsigned char)start[22])) return ck_power_mean(text, why, steps, expected);
     if (!strncmp(start, "certificate count-mean", 22) && isspace((unsigned char)start[22])) return ck_count_mean(text, why, steps, expected);
     static const char derivation[]="certificate cs-derive";

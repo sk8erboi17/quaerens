@@ -1069,6 +1069,7 @@
  *       25.85m test_periodic_event_certificates
  *       25.85n test_measure_certificates
  *       25.1120 test_lie_algebra_certificates
+ *       25.1121 test_lie_representation_certificates
  *       25.86 test_normal_product_certificates
  *       25.87 test_witness_chain_certificates
  *       25.88 test_case_tree_certificates
@@ -1116,6 +1117,7 @@
  *       35.19 test_lie_representation_theory
  *       35.20 test_lie_enveloping_and_verma
  *       35.21 test_lie_concrete_algebras
+ *       35.22 test_lie_representations
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -63830,7 +63832,7 @@ static int test_lie_ideals_killing(void) {
 /* 35.13. Le rappresentazioni di sl(2;C): relazioni sui coefficienti, elemento di Casimir,
  * autovalori interi e simmetrici, prodotti tensoriali. */
 static int test_lie_sl2_representations(void) {
-    return lie_check_block("lie_sl2_representations", "tPPPfPPPFPFPPfPtxttPPFxttxtPFxtPPFxtPPf", NULL);
+    return lie_check_block("lie_sl2_representations", "tPPPfPPPFPFPPfPtPtPPFPtPPFPPPFxtPPf", NULL);
 }
 
 /* 35.14. Radici e pesi di sl(3;C). Un peso è la coppia dei suoi valori su H_1 e H_2. */
@@ -63838,7 +63840,7 @@ static int test_lie_sl3_weights(void) {
     static const char *const answers[] = {
         "4",
     };
-    return lie_check_block("lie_sl3_weights", "PPFPxtPFxttfxtPSPPPFxtxtPFPPPFxtxtxfxtxtxtxtPxtxttPFPxtPFPPPfPPPxfxtPFt", answers);
+    return lie_check_block("lie_sl3_weights", "PPFPPPFxttfPPSPPPFPxtPFPPPFPPFPxtxtxtPxtxttPFPPPFPPPfPPPxfPPFt", answers);
 }
 
 /* 35.15. Sistemi di radici: riflessioni in R^n, gruppi di Weyl di rango due come gruppi
@@ -63855,7 +63857,7 @@ static int test_lie_root_systems(void) {
 
 /* 35.16. La formula di Weyl per la dimensione in tipo B_2 e G_2 e le funzioni alternanti. */
 static int test_lie_dimension_formulas(void) {
-    return lie_check_block("lie_dimension_formulas", "PFPFxttxtPPxfxtPPPFxtPPFxtxtxtxf", NULL);
+    return lie_check_block("lie_dimension_formulas", "PFPFPtxtPPxfxtPPPFxtPPFxtxtxtxf", NULL);
 }
 
 /* 35.17. Gruppi chiusi, compatti, connessi, semplicemente connessi; immagini di
@@ -63877,7 +63879,7 @@ static int test_lie_tori_and_lattices(void) {
 /* 35.19. Applicazioni che intrecciano, irriducibilità, completa riducibilità, medie su un
  * gruppo compatto. */
 static int test_lie_representation_theory(void) {
-    return lie_check_block("lie_representation_theory", "xtxfPxtxfPFPxtxtPFPFxtxtxtxfxtxfxtPPxtxfxtxtxtxfPFxtPFxtxtPFxtxfxtxf", NULL);
+    return lie_check_block("lie_representation_theory", "xtxfPxtxfPFPxtxtPFPFxtxtxtxfxtxfxtPPxtxfPPPFPFxtPFxtxtPFxtxfxtxf", NULL);
 }
 
 /* 35.20. L'algebra inviluppante e i moduli di Verma, con le molteplicità contate come
@@ -63898,6 +63900,21 @@ static int test_lie_concrete_algebras(void) {
         "3",
     };
     return lie_check_block("lie_concrete_algebras", "PPPPPPPPPPFFFFFFttPPPPPPPPFFFFFFFPPPPPPPFFFFFfFSSS", answers);
+}
+
+/* 35.22. Le rappresentazioni dei capitoli 834-836: decomposizioni, pesi, dimensioni, regole
+ * con le lettere, algebre semisemplici qualunque, e i vicini falsi. */
+static int test_lie_representations(void) {
+    static const char *const answers[] = {
+        "V_{(2,2)} \\oplus V_{(0,3)} \\oplus V_{(3,0)} \\oplus V_{(1,1)}^{\\oplus 2} \\oplus V_{(0,0)}",
+        "V_{6} \\oplus V_{4}^{\\oplus 2} \\oplus V_{2}^{\\oplus 3} \\oplus V_{0}",
+        "V_{(0,0,1)}^{C_{3}} \\oplus V_{(1,0,0)}^{C_{3}}",
+        "V_{(1,1,0,0)}^{D_{4}} \\oplus V_{(0,0,1,1)}^{D_{4}} \\oplus V_{(1,0,0,0)}^{D_{4}}",
+        "3",
+        "248",
+        "\\{(-2,1),(-1,-1),(-1,2),(0,0),(1,-2),(1,1),(2,-1)\\}",
+    };
+    return lie_check_block("lie_representations", "PFPFPPFPPFPFPFPPFPFPPFFPPFPPFPPFPPFPFPFPPttSSSSSSS", answers);
 }
 
 #endif
@@ -142712,6 +142729,82 @@ static int test_lie_algebra_certificates(void) {
 #undef SKEW
 #undef DIMENSION
     return lie_certificate_cases("lie-algebra", cases, sizeof cases / sizeof *cases);
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.1121 test_lie_representation_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati lie-representations (capitoli 834-836 di checker.c), scritti a
+ * mano. Quelli giusti sono accettati: decomposizioni, valori delle lettere,
+ * celle, un'algebra qualunque, richieste. Quelli sbagliati sono respinti:
+ * regole vere solo per valori grandi, celle troppo larghe, ipotesi tolte, un
+ * valore fuori dal dominio, il tipo di un'algebra che non esiste, una
+ * decomposizione incompleta o non svolta, pesi non dominanti.
+ */
+static int test_lie_representation_certificates(void) {
+#define ANY "\\forall \\mathfrak{g} \\in \\mathbf{LieAlg}_{\\mathbb{C}}\\ \\forall V \\in \\operatorname{Irr}(\\mathfrak{g})\\ "
+#define EVERY "\\forall m \\in \\mathbb{N}_{0}\\ "
+#define PAIR "\\forall a,b \\in \\mathbb{N}_{0}\\ "
+#define SELF "V^{*} \\cong V"
+#define SEMISIMPLE "\\operatorname{Semisimple}(\\mathfrak{g})"
+#define OUTER(a, b) "_{\\mathfrak{sl}(" a ",\\mathbb{C}) \\oplus \\mathfrak{sl}(" b ",\\mathbb{C})}"
+    static const LieCase cases[] = {
+        {1, "a decomposition", "V_{(1,0)} \\otimes V_{(1,0)} \\cong V_{(0,1)} \\oplus V_{(2,0)}", "answer true\n"},
+        {1, "a wrong decomposition", "V_{(1,0)} \\otimes V_{(1,0)} \\cong V_{(0,0)} \\oplus V_{(1,1)}", "answer false\n"},
+        {1, "a counterexample", PAIR "(V_{(a,b)}^{*} \\cong V_{(a,b)})", "instance 2 5\nanswer false\n"},
+        {1, "an example", "\\exists a,b \\in \\mathbb{N}_{0}\\ (\\operatorname{dim}(V_{(a,b)}) = 27)", "instance 2 2\nanswer true\n"},
+        {1, "a rule for every letter", "\\forall m \\in \\mathbb{N}\\ (V_{m} \\otimes V_{1} \\cong V_{m-1} \\oplus V_{m+1})", "cells 0\nanswer true\n"},
+        {1, "a rule with a hypothesis", EVERY "(m \\ge 2 \\implies V_{m} \\otimes V_{2} \\cong V_{m-2} \\oplus V_{m} \\oplus V_{m+2})", "cells 2\nanswer true\n"},
+        {1, "finer cells than needed", EVERY "(m \\ge 2 \\implies V_{m} \\otimes V_{2} \\cong V_{m-2} \\oplus V_{m} \\oplus V_{m+2})", "cells 5\nanswer true\n"},
+        {1, "a condition between the letters", PAIR "(V_{(a,b)}^{*} \\cong V_{(a,b)} \\iff b = a)", "cells 0\nanswer true\n"},
+        {1, "a dimension", PAIR "(\\operatorname{dim}(V_{(a,b)}) = \\frac{(a+1)(b+1)(a+b+2)}{2})", "cells 0\nanswer true\n"},
+        {1, "a multiplicity", "\\forall a \\in \\mathbb{N}\\ (\\operatorname{mult}_{V_{(a,a)}}((a-1,a-1)) = 2)", "cells 0\nanswer true\n"},
+        {1, "an algebra with -I in the Weyl group", ANY "(" SEMISIMPLE " \\land -I \\in W(\\mathfrak{g}) \\implies " SELF ")", "cells 0\nanswer true\n"},
+        {1, "an algebra of a given type", ANY "(" SEMISIMPLE " \\implies " SELF ")", "algebra A 2\ninstance 0 1\nanswer false\n"},
+        {1, "a representation of a sum", "\\operatorname{Irreducible}" OUTER("2", "3") "(V_{1} \\otimes V_{(1,0)})", "answer true\n"},
+        {1, "a restriction", "V_{(1,1)} \\cong_{\\mathfrak{sl}(2,\\mathbb{C})} V_{2} \\oplus V_{1}^{\\oplus 2} \\oplus V_{0}", "answer true\n"},
+        {1, "a request with the parts in another order", "V_{1} \\otimes V_{1} \\otimes V_{1}", "request\nanswer V_{1} \\oplus V_{3} \\oplus V_{1}\n"},
+        {1, "a requested dimension", "\\operatorname{dim}(V_{(1,0)}^{G_{2}} \\otimes V_{(0,1)}^{G_{2}})", "request\nanswer 98\n"},
+
+        {0, "the answer turned over", "V_{(1,0)} \\otimes V_{(1,0)} \\cong V_{(0,1)} \\oplus V_{(2,0)}", "answer false\n"},
+        {0, "values that do not refute", PAIR "(V_{(a,b)}^{*} \\cong V_{(a,b)})", "instance 3 3\nanswer false\n"},
+        {0, "values for a true statement", PAIR "(V_{(a,b)}^{*} \\cong V_{(b,a)})", "instance 3 3\nanswer true\n"},
+        {0, "a value outside the domain", "\\forall m \\in \\mathbb{N}\\ (\\operatorname{dim}(V_{m}) \\ge 2)", "instance 0\nanswer false\n"},
+        {0, "a missing value", PAIR "(V_{(a,b)}^{*} \\cong V_{(a,b)})", "instance 2\nanswer false\n"},
+        {0, "one value too many", EVERY "(\\operatorname{dim}(V_{m}) = 1)", "instance 1 1\nanswer false\n"},
+        {0, "cells for an existential statement", "\\exists m \\in \\mathbb{N}_{0}\\ (\\operatorname{dim}(V_{m}) \\ge 1)", "cells 0\nanswer true\n"},
+        {0, "a rule false for one small value", EVERY "(\\lnot \\operatorname{Irreducible}(V_{m} \\otimes V_{1}))", "cells 1\nanswer true\n"},
+        {0, "a rule whose exception is hidden in a wide cell", EVERY "(\\lnot \\operatorname{Irreducible}(V_{m} \\otimes V_{1}))", "cells 0\nanswer true\n"},
+        {0, "a multiplicity false for one small value", EVERY "(\\operatorname{mult}_{V_{(m,m)}}((m-1,m-1)) = 2)", "cells 3\nanswer true\n"},
+        {0, "a highest weight that is not dominant", EVERY "(V_{m} \\otimes V_{1} \\cong V_{m-1} \\oplus V_{m+1})", "cells 1\nanswer true\n"},
+        {0, "a dimension with another factor", PAIR "(\\operatorname{dim}(V_{(a,b)}) = \\frac{(a+1)(b+1)(a+b+3)}{3})", "cells 0\nanswer true\n"},
+        {0, "a missing component", "\\forall m \\in \\mathbb{N}\\ (V_{m} \\otimes V_{1} \\cong V_{m+1})", "cells 0\nanswer true\n"},
+        {0, "an inequality between two letters", PAIR "(\\operatorname{dim}(V_{(a,b)}) \\ge \\operatorname{dim}(V_{(b,b)}))", "cells 2\nanswer true\n"},
+        {0, "weights that are not symmetric", PAIR "(\\forall \\nu \\in \\operatorname{wt}(V_{(a,b)})\\ (-\\nu \\in \\operatorname{wt}(V_{(a,b)})))", "cells 0\nanswer true\n"},
+        {0, "the hypothesis on the Weyl group left out", ANY "(" SEMISIMPLE " \\implies " SELF ")", "cells 0\nanswer true\n"},
+        {0, "the semisimplicity left out", ANY "(-I \\in W(\\mathfrak{g}) \\implies " SELF ")", "cells 0\nanswer true\n"},
+        {0, "a type with -I in the Weyl group", ANY "(" SEMISIMPLE " \\implies " SELF ")", "algebra B 2\ninstance 0 1\nanswer false\n"},
+        {0, "a type that does not exist", ANY "(" SEMISIMPLE " \\implies " SELF ")", "algebra E 5\ninstance 1 0 0 0 0\nanswer false\n"},
+        {0, "values without the type of the algebra", ANY "(" SEMISIMPLE " \\implies " SELF ")", "instance 0 1\nanswer false\n"},
+        {0, "the type of an algebra that has a name", PAIR "(V_{(a,b)}^{*} \\cong V_{(a,b)})", "algebra A 2\ninstance 2 5\nanswer false\n"},
+        {0, "the factors of a sum in the other order", "\\operatorname{Irreducible}" OUTER("3", "2") "(V_{1} \\otimes V_{(1,0)})", "answer true\n"},
+        {0, "a restriction to a larger algebra", "V_{1} \\cong_{\\mathfrak{sl}(3,\\mathbb{C})} V_{1}", "answer true\n"},
+        {0, "representations of different algebras", "V_{1} \\cong V_{(1,0)}", "answer false\n"},
+        {0, "a type written on another weight", "\\operatorname{dim}(V_{1}^{G_{2}}) = 7", "answer true\n"},
+        {0, "a request with a missing part", "V_{1} \\otimes V_{1} \\otimes V_{1}", "request\nanswer V_{3} \\oplus V_{1}\n"},
+        {0, "a request that is not worked out", "V_{1} \\otimes V_{1}", "request\nanswer V_{1} \\otimes V_{1}\n"},
+        {0, "a request answered with a dual", "V_{(0,1)}", "request\nanswer V_{(1,0)}^{*}\n"},
+        {0, "an empty answer to a request", "V_{(0,1)}", "request\nanswer \\{0\\}\n"},
+        {0, "another set of weights", "\\operatorname{wt}(V_{(1,0)})", "request\nanswer \\{(1,0),(-1,1)\\}\n"},
+    };
+#undef ANY
+#undef EVERY
+#undef PAIR
+#undef SELF
+#undef SEMISIMPLE
+#undef OUTER
+    return lie_certificate_cases("lie-representations", cases, sizeof cases / sizeof *cases);
 }
 
 /* -----------------------------------------------------------------------------
@@ -275113,6 +275206,7 @@ static const Test tests[] = {
     {"checker/test_periodic_event_certificates", CHECKER_ONLY, IN_CHECKER(test_periodic_event_certificates)},
     {"checker/test_measure_certificates", CHECKER_ONLY, IN_CHECKER(test_measure_certificates)},
     {"checker/test_lie_algebra_certificates", CHECKER_ONLY, IN_CHECKER(test_lie_algebra_certificates)},
+    {"checker/test_lie_representation_certificates", CHECKER_ONLY, IN_CHECKER(test_lie_representation_certificates)},
     {"checker/test_ode_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_certificates)},
     {"checker/test_ode_source_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_source_certificates)},
     {"checker/test_ode_domain_hole_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_domain_hole_certificates)},
@@ -275655,6 +275749,7 @@ static const Test tests[] = {
     {"lie_theory/test_lie_representation_theory", WITH_ENGINE, IN_ENGINE(test_lie_representation_theory)},
     {"lie_theory/test_lie_enveloping_and_verma", WITH_ENGINE, IN_ENGINE(test_lie_enveloping_and_verma)},
     {"lie_theory/test_lie_concrete_algebras", WITH_ENGINE, IN_ENGINE(test_lie_concrete_algebras)},
+    {"lie_theory/test_lie_representations", WITH_ENGINE, IN_ENGINE(test_lie_representations)},
     {"logs_trig_powers_roots/test_analytic_induction", WITH_ENGINE, IN_ENGINE(test_analytic_induction)},
     {"logs_trig_powers_roots/test_logs_trig_powers_roots_inductions", WITH_ENGINE, IN_ENGINE(test_logs_trig_powers_roots_inductions)},
     {"mathematical_statistics/test_shao_coverage", WITH_ENGINE, IN_ENGINE(test_shao_coverage)},

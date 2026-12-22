@@ -1,4 +1,4 @@
-"""Algebre di Lie concrete: proprietà, isomorfismi e dimensioni contro quattro oracoli.
+"""Algebre di Lie concrete e rappresentazioni, contro sette oracoli.
 
 Uso: python3 -I fuzz_lie.py <eseguibile> <verificatore> <seme> <quanti> <cartella> [tipo]
 
@@ -21,12 +21,22 @@ costruito.
   - spaces: la dimensione di un insieme definito da equazioni lineari a caso tra
     X, X^T, \\overline{X}, X^* e la traccia, contata qui per eliminazione con
     frazioni esatte, anche quando non è un'algebra di Lie.
+  - characters: rappresentazioni scritte a caso con somme, prodotti, duali e
+    potenze. Il carattere viene dalla formula di Weyl, dividendo il numeratore
+    alternante per i fattori del denominatore; le componenti si leggono nel
+    numeratore del prodotto. Né il programma né il verificatore fanno così.
+  - letters: decomposizioni di V_{(a,b)} \\otimes V_{\\nu} e disuguaglianze tra
+    dimensioni, con a e b lettere. La verità si legge su una finestra di valori
+    più ampia dei pesi di \\nu, oltre la quale la regola non cambia.
+  - algebras: formule su un'algebra semisemplice qualunque e due pesi dominanti,
+    provate su A_1, A_2, B_2, A_3, G_2 e tutti i pesi piccoli.
 
 Righe stampate: BUG se il verdetto è sbagliato, o se il verificatore da solo
 accetta un certificato con la risposta o la sorgente cambiate in modo da dire il
 falso. In fondo, quanti enunciati di ogni tipo sono stati decisi.
 """
 from fractions import Fraction
+from itertools import combinations, combinations_with_replacement, product as cartesian
 from pathlib import Path
 import random
 import re
@@ -315,7 +325,283 @@ def spaces(rng):
     return rf"\operatorname{{dim}}_{{{R}}}(\{{A \in {over}^{{{n} \times {n}}} \mid {rf' {chr(92)}land '.join(conditions)}\}}) = {guess}", guess == d
 
 
-KINDS = {"sums": sums, "patterns": patterns, "orders": orders, "spaces": spaces}
+# --- characters, letters, algebras: rappresentazioni. Un peso è l'elenco dei suoi valori
+# sulle coradici semplici; la riga i della matrice di Cartan è la radice semplice i. ---
+
+CARTAN = {
+    "A1": [[2]], "A2": [[2, -1], [-1, 2]], "B2": [[2, -2], [-1, 2]], "C2": [[2, -1], [-2, 2]], "G2": [[2, -1], [-3, 2]],
+    "A3": [[2, -1, 0], [-1, 2, -1], [0, -1, 2]], "B3": [[2, -1, 0], [-1, 2, -2], [0, -1, 2]], "C3": [[2, -1, 0], [-1, 2, -1], [0, -2, 2]],
+}
+ROOTS, KNOWN = {}, {}
+
+
+def reflect(kind, i, w):
+    return tuple(x - w[i] * y for x, y in zip(w, CARTAN[kind][i]))
+
+
+def orbit(kind, w):
+    """I punti dell'orbita di w sotto il gruppo di Weyl, con il segno di un cammino fino a loro."""
+    seen, todo = {w: 1}, [w]
+    for v in todo:
+        for i in range(len(w)):
+            u = reflect(kind, i, v)
+            if u not in seen:
+                seen[u] = -seen[v]
+                todo.append(u)
+    return seen
+
+
+def roots(kind):
+    """Le radici positive come pesi: quelle dell'orbita delle semplici che sono somme di semplici."""
+    if kind not in ROOTS:
+        r = len(CARTAN[kind])
+        found = {tuple(int(i == j) for j in range(r)) for i in range(r)}
+        while True:
+            new = set()
+            for c in found:
+                w = [sum(c[i] * CARTAN[kind][i][j] for i in range(r)) for j in range(r)]
+                for i in range(r):
+                    d = tuple(x - (w[i] if j == i else 0) for j, x in enumerate(c))
+                    if min(d) >= 0:
+                        new.add(d)
+            if new <= found:
+                break
+            found |= new
+        ROOTS[kind] = [tuple(sum(c[i] * CARTAN[kind][i][j] for i in range(r)) for j in range(r)) for c in sorted(found)]
+    return ROOTS[kind]
+
+
+def character(kind, weight):
+    """Il carattere di V_weight dalla formula di Weyl: il numeratore alternante diviso per ogni 1 - e^{-radice}."""
+    if (kind, weight) not in KNOWN:
+        top = orbit(kind, tuple(x + 1 for x in weight))
+        value = {tuple(x - 1 for x in w): s for w, s in top.items()}
+        for a in roots(kind):
+            quotient, todo = {}, set(value)
+            while todo:
+                # l'inizio di una stringa: nessun peso rimasto sopra di lui
+                w = todo.pop()
+                up = tuple(x + y for x, y in zip(w, a))
+                line = [w]
+                while True:
+                    higher = [k for k in range(1, 60) if tuple(x + k * y for x, y in zip(w, a)) in todo]
+                    if not higher:
+                        break
+                    w = tuple(x + higher[-1] * y for x, y in zip(w, a))
+                carry = 0
+                while True:
+                    carry += value.get(w, 0)
+                    todo.discard(w)
+                    if carry:
+                        quotient[w] = carry
+                    w = tuple(x - y for x, y in zip(w, a))
+                    if not carry and not any(tuple(x - k * y for x, y in zip(w, a)) in todo for k in range(60)):
+                        break
+            value = quotient
+        KNOWN[kind, weight] = value
+    return KNOWN[kind, weight]
+
+
+def product(p, q):
+    out = {}
+    for a, m in p.items():
+        for b, n in q.items():
+            c = tuple(x + y for x, y in zip(a, b))
+            out[c] = out.get(c, 0) + m * n
+    return out
+
+
+def total(parts):
+    out = {}
+    for p in parts:
+        for w, m in p.items():
+            out[w] = out.get(w, 0) + m
+    return {w: m for w, m in out.items() if m}
+
+
+def components(kind, value):
+    """I pesi massimi delle componenti: il numeratore di Weyl di value, letto nella camera dominante."""
+    r = len(CARTAN[kind])
+    numerator = product(value, {tuple(x - 1 for x in w): s for w, s in orbit(kind, (1,) * r).items()})
+    return {w: m for w, m in numerator.items() if m and min(w) >= 0}
+
+
+def irreducible(kind, weight):
+    text = ",".join(map(str, weight))
+    text = f"V_{{({text})}}" if len(CARTAN[kind]) > 1 else f"V_{{{text}}}"
+    return text if kind in ("A1", "A2") else text + f"^{{{kind[0]}_{{{kind[1]}}}}}"
+
+
+def small(rng, kind, high=2):
+    return tuple(rng.choice([0, 0, 1, 1, high]) for _ in CARTAN[kind])
+
+
+def expression(rng, kind, depth):
+    """Una rappresentazione a caso, con il suo carattere."""
+    choice = rng.randint(0, 5) if depth else 0
+    if choice in (0, 1):
+        w = small(rng, kind)
+        return irreducible(kind, w), character(kind, w)
+    a, p = expression(rng, kind, depth - 1)
+    if choice == 2:
+        return f"({a})^{{*}}", {tuple(-x for x in w): m for w, m in p.items()}
+    if choice == 5 and sum(p.values()) < 12:
+        k, sign = rng.choice([2, 3]), rng.choice([1, -1])
+        rows = [w for w, m in p.items() for _ in range(m)]
+        value = {}
+        for pick in (combinations_with_replacement if sign == 1 else combinations)(rows, k):
+            w = tuple(map(sum, zip(*pick)))
+            value[w] = value.get(w, 0) + 1
+        return (r"\operatorname{Sym}" if sign == 1 else r"\Lambda") + f"^{{{k}}}({a})", value
+    b, q = expression(rng, kind, depth - 1)
+    if choice == 3 or sum(p.values()) * sum(q.values()) > 3000:
+        return rf"({a} \oplus {b})", total([p, q])
+    return rf"({a} \otimes {b})", product(p, q)
+
+
+def written(kind, parts):
+    return r" \oplus ".join(rf"{'(' if m > 1 and kind not in ('A1', 'A2') else ''}{irreducible(kind, w)}{')' if m > 1 and kind not in ('A1', 'A2') else ''}" + (rf"^{{\oplus {m}}}" if m > 1 else "") for w, m in parts)
+
+
+def characters(rng):
+    kind = rng.choice(["A1", "A1", "A2", "A2", "B2", "C2", "G2", "A3", "B3", "C3"])
+    text, value = expression(rng, kind, 2 if len(CARTAN[kind]) < 3 else 1)
+    form = rng.randint(0, 5)
+    if form <= 1:
+        parts = components(kind, value)
+        if len(parts) > 14:
+            return characters(rng)
+        if form and parts:
+            w = rng.choice(list(parts))
+            other = tuple(max(0, x + rng.choice([-1, 0, 1])) for x in w)
+            parts[w] -= 1
+            parts[other] = parts.get(other, 0) + 1
+        parts = {w: m for w, m in parts.items() if m}
+        truth = total([{v: m * n for v, n in character(kind, w).items()} for w, m in parts.items()]) == value
+        parts = list(parts.items())
+        rng.shuffle(parts)
+        return (rf"{text} \cong {written(kind, parts)}", truth) if parts else characters(rng)
+    if form == 2:
+        d = sum(value.values()) + rng.choice([0, 0, 1, -1])
+        return rf"\operatorname{{dim}}({text}) = {d}", d == sum(value.values())
+    if form == 3 and value:
+        w = rng.choice(list(value))
+        if rng.random() < 0.3:
+            w = tuple(x + rng.choice([-1, 0, 1]) for x in w)
+        m = value.get(w, 0)
+        n = max(0, m + rng.choice([0, 0, 1, -1]))
+        point = "(" + ",".join(map(str, w)) + ")" if len(w) > 1 else str(w[0])
+        return rf"\operatorname{{mult}}_{{{text}}}({point}) = {n}", n == m
+    if form == 4:
+        parts = components(kind, value)
+        return rf"\operatorname{{Irreducible}}({text})", sum(parts.values()) == 1
+    other, second = expression(rng, kind, 1)
+    if rng.random() < 0.5:
+        return rf"\operatorname{{wt}}({text}) = \{{-\mu \mid \mu \in \operatorname{{wt}}({text})\}}", set(value) == {tuple(-x for x in w) for w in value}
+    return rf"\forall \mu \in \operatorname{{wt}}({text})\ (\mu \in \operatorname{{wt}}({other}))" if len(CARTAN[kind]) > 1 else rf"\operatorname{{wt}}({text}) = \operatorname{{wt}}({other})", set(value) <= set(second) if len(CARTAN[kind]) > 1 else set(value) == set(second)
+
+
+def affine(name, c):
+    return name if not c else f"{name}{c:+d}"
+
+
+def letters(rng):
+    """Una regola di decomposizione con le lettere, o una disuguaglianza tra dimensioni: la verità si legge su una finestra."""
+    kind = rng.choice(["A1", "A1", "A2", "A2", "B2", "G2"])
+    r = len(CARTAN[kind])
+    names = ["a", "b"][:r]
+    start = [rng.randint(0, 3) for _ in names]
+    low = [rng.choice([0, 0, 1, 2]) for _ in names]          # ipotesi: nome >= low
+    window = list(cartesian(range(13 if r == 1 else 6), repeat=r))
+    guard = r" \land ".join(rf"{x} \ge {k}" for x, k in zip(names, low) if k)
+    weight = lambda shift: irreducible(kind, [affine(x, c) for x, c in zip(names, shift)])
+    head = rf"\forall {','.join(names)} \in \mathbb{{N}}_{{0}}\ ("
+    inside = lambda t: all(x >= k for x, k in zip(t, low))
+    form = rng.randint(0, 4)
+    if form <= 2:
+        fixed = small(rng, kind, 2 if r == 1 else 1)
+        shifts = {tuple(s + x for s, x in zip(start, w)): m for w, m in character(kind, fixed).items()}
+        if form:
+            w = rng.choice(list(shifts))
+            shifts[w] -= 1
+            if form == 2:
+                w = tuple(x + rng.choice([-1, 0, 1]) for x in w)
+                shifts[w] = shifts.get(w, 0) + 1
+        shifts = {w: m for w, m in shifts.items() if m}
+        if not shifts or any(x + k < 0 for w in shifts for x, k in zip(w, low)) or len(shifts) > 14:
+            return letters(rng)
+        truth = True
+        for t in window:
+            if inside(t) and truth:
+                left = components(kind, product(character(kind, tuple(x + s for x, s in zip(t, start))), character(kind, fixed)))
+                right = {tuple(x + s for x, s in zip(t, w)): m for w, m in shifts.items()}
+                truth = left == right
+        body = rf"{weight(start)} \otimes {irreducible(kind, fixed)} \cong {written(kind, [(tuple(affine(x, c) for x, c in zip(names, w)), m) for w, m in shifts.items()])}"
+    else:
+        shift = [rng.randint(-1, 2) for _ in names]
+        if any(x + k < 0 for x, k in zip(shift, low)):
+            return letters(rng)
+        size = lambda t, c: sum(character(kind, tuple(x + y for x, y in zip(t, c))).values())
+        factor, word, test = rng.choice([1, 2, 3]), *rng.choice([(r"\le", lambda x, y: x <= y), ("<", lambda x, y: x < y), (r"\ne", lambda x, y: x != y)])
+        truth = all(test(size(t, start), factor * size(t, shift)) for t in window if inside(t))
+        body = rf"\operatorname{{dim}}({weight(start)}) {word} {factor} \cdot \operatorname{{dim}}({weight(shift)})"
+    return head + (rf"{guard} \implies {body}" if guard else body) + ")", truth
+
+
+def algebras(rng):
+    """Una formula su un'algebra semisemplice qualunque: vera se lo è per cinque tipi e tutti i pesi piccoli."""
+    first, second = r"\mu", r"\nu"
+    theta = lambda kind, w: tuple(-x for x in min(orbit(kind, w), key=lambda v: sum(x * y for x, y in zip(v, height(kind)))))
+    plus = lambda a, b: tuple(x + y for x, y in zip(a, b))
+    terms = [(rf"V_{{{first}}}", lambda k, m, n: m), (rf"V_{{{second}}}", lambda k, m, n: n), (rf"V_{{{first}}}^{{*}}", lambda k, m, n: theta(k, m)),
+             (rf"V_{{-w_{{0}}{second}}}", lambda k, m, n: theta(k, n)), (rf"V_{{{first}+{second}}}", lambda k, m, n: plus(m, n)),
+             (rf"V_{{{first}-w_{{0}}{second}}}^{{*}}", lambda k, m, n: plus(theta(k, m), n)), (rf"V_{{2{first}}}", lambda k, m, n: plus(m, m)), (rf"V_{{{second}+{first}}}^{{**}}", lambda k, m, n: plus(m, n))]
+
+    def atom():
+        choice = rng.randint(0, 6)
+        (a, f), (b, g) = rng.choice(terms), rng.choice(terms)
+        if choice == 0:
+            return r"-I \in W(\mathfrak{g})", lambda k, m, n: k in ("A1", "B2", "G2")
+        if choice == 1:
+            return rf"\operatorname{{wt}}({a}) = \operatorname{{wt}}({b})", lambda k, m, n: f(k, m, n) == g(k, m, n)
+        if choice == 2:
+            return rf"\operatorname{{wt}}({a}) = \{{-\lambda \mid \lambda \in \operatorname{{wt}}({b})\}}", lambda k, m, n: f(k, m, n) == theta(k, g(k, m, n))
+        if choice == 3:
+            (c, h), (d, e) = rng.choice(terms), rng.choice(terms)
+            # Il prodotto di due irriducibili determina la coppia: Rajan, unicità della decomposizione, per algebre semplici.
+            return rf"{a} \otimes {b} \cong {c} \otimes {d}", lambda k, m, n: sorted(x for x in (f(k, m, n), g(k, m, n)) if any(x)) == sorted(x for x in (h(k, m, n), e(k, m, n)) if any(x))
+        return rf"{a} \cong {b}", lambda k, m, n: f(k, m, n) == g(k, m, n)
+
+    def formula(depth):
+        choice = rng.randint(0, 4) if depth else 0
+        if choice == 0:
+            return atom()
+        (a, f), (b, g) = formula(depth - 1), formula(depth - 1)
+        if choice == 1:
+            return rf"\lnot ({a})", lambda k, m, n: not f(k, m, n)
+        if choice == 2:
+            return rf"({a}) \land ({b})", lambda k, m, n: f(k, m, n) and g(k, m, n)
+        if choice == 3:
+            return rf"({a} \implies {b})", lambda k, m, n: not f(k, m, n) or g(k, m, n)
+        return rf"({a} \iff {b})", lambda k, m, n: f(k, m, n) == g(k, m, n)
+
+    text, value = formula(2)
+    window = {1: 6, 2: 3, 3: 2}
+    truth = all(value(k, m, n) for k in ("A1", "A2", "B2", "A3", "G2") for m in cartesian(range(window[len(CARTAN[k])]), repeat=len(CARTAN[k])) for n in cartesian(range(window[len(CARTAN[k])]), repeat=len(CARTAN[k])))
+    if not truth and rng.random() < 0.7:
+        return algebras(rng)          # le formule false sono molte di più: se ne tiene una parte
+    return rf"\forall \mathfrak{{g}} \in \mathbf{{LieAlg}}_{{{C}}}\ \forall {first},{second} \in \operatorname{{Dom}}(\mathfrak{{g}})\ (\operatorname{{Semisimple}}(\mathfrak{{g}}) \implies {text})", truth
+
+
+def height(kind):
+    """Un funzionale positivo su tutte le radici positive: la somma dei valori sulle coradici, pesata."""
+    if kind not in KNOWN:
+        r = len(CARTAN[kind])
+        KNOWN[kind] = next(c for c in cartesian(range(1, 12), repeat=r) if all(sum(x * y for x, y in zip(c, CARTAN[kind][i])) > 0 for i in range(r)))
+    return KNOWN[kind]
+
+
+KINDS = {"sums": sums, "patterns": patterns, "orders": orders, "spaces": spaces, "characters": characters, "letters": letters, "algebras": algebras}
 
 
 def verdicts(text):
@@ -350,7 +636,7 @@ def main():
                     print("BUG", kind, "truth", truth, "answer", answer, formula)
                     bugs += 1
             text = certificates.read_text() if certificates.exists() else ""
-            kept += [c for c in re.findall(r"certificate lie-algebra\n.*?^end\n", text, re.S | re.M)]
+            kept += [c for c in re.findall(r"certificate lie-(?:algebra|representations)\n.*?^end\n", text, re.S | re.M)]
         # Falsi: la risposta rovesciata, con il corpo intatto o con un numero cambiato, e la
         # sorgente di un enunciato con l'altra risposta.
         rng.shuffle(kept)
