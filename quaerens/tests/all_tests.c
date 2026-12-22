@@ -49462,6 +49462,184 @@ static int test_tensor_source_binding(void) {
     return passed ? 0 : 1;
 }
 
+/* -----------------------------------------------------------------------------
+ * 22.4 test_coordinate_tensors_lt
+ * -----------------------------------------------------------------------------
+ * I tensori in coordinate (capitoli 710-712 di main.c, 710 di checker.c):
+ * simboli di Christoffel, derivate covarianti e curvatura di una metrica le
+ * cui componenti sono funzioni delle coordinate.
+ *
+ * I dati stanno in cinque blocchi: enunciati veri, falsi, richieste, fuori
+ * dalla notazione, e quelli che devono restare non decisi perché manca una
+ * condizione. Gli ultimi due sono antiregressione: non si tolgono. */
+
+/* Mette in out il certificato text con un'altra risposta. Il punto di un
+ * certificato di falsità si toglie: appartiene alla risposta "false". */
+static int lt_other_answer(char *out, size_t size, const char *text, const char *answer) {
+    const char *line = strstr(text, "\nanswer "), *after = line ? strchr(line + 1, '\n') : NULL, *point = strstr(text, "\npoint ");
+    if (!after) return 0;
+    int used = snprintf(out, size, "%.*s\nanswer %zu ", (int)(line - text), text, strlen(answer));
+    for (const char *c = answer; *c && used > 0 && (size_t)used < size; c++) used += snprintf(out + used, size - (size_t)used, "%02x", (unsigned)(unsigned char)*c);
+    if (used <= 0 || (size_t)used >= size) return 0;
+    if (point) used += snprintf(out + used, size - (size_t)used, "%.*s\nend\n", (int)(point - after), after);
+    else used += snprintf(out + used, size - (size_t)used, "%s", after);
+    return used > 0 && (size_t)used < size;
+}
+
+/* Controlla il blocco path: ogni enunciato ha il verdetto expected con un
+ * certificato accettato, e lo stesso certificato con la risposta contraria
+ * non è accettato. */
+static int lt_check_decided(const char *path, Outcome outcome, int expected) {
+    static char altered[CERTIFICATE_BYTES];
+    char summary[512];
+    char *text = read_domain_file(path);
+    if (!text) { snprintf(summary, sizeof summary, "cannot read %s", path); return check_result(0, summary); }
+    const char *position = text, *item, *end, *why;
+    int total = 0, certified = 0, stopped = 0;
+    while (next_item(&position, &item, &end)) {
+        Verdict verdict = prove_item(item, end);
+        total++;
+        if (verdict.outcome != outcome || !verdict.certificate || reread(verdict.certificate, &why) != CK_ACCEPTED) {
+            printf("  statement %d has another verdict, or no accepted certificate: ", total);
+            verdict_print(stdout, &verdict);
+            putchar('\n');
+            continue;
+        }
+        certified++;
+        if (lt_other_answer(altered, sizeof altered, verdict.certificate, outcome == PROVED ? "false" : "true") && reread(altered, &why) != CK_ACCEPTED) stopped++;
+        else printf("  the opposite answer to statement %d is not stopped\n", total);
+    }
+    free(text);
+    snprintf(summary, sizeof summary, "%d of %d statements decided with an accepted certificate, %d opposite answers stopped, in %s", certified, total, stopped, path);
+    return check_result(total == expected && certified == total && stopped == total, summary);
+}
+
+/* Controlla che ogni enunciato del blocco path resti non dimostrato, con un
+ * motivo che contiene il pezzo dato per lui. */
+static int lt_check_open(const char *path, const char *const *reason, int expected) {
+    char summary[512];
+    char *text = read_domain_file(path);
+    if (!text) { snprintf(summary, sizeof summary, "cannot read %s", path); return check_result(0, summary); }
+    const char *position = text, *item, *end;
+    int total = 0, open = 0;
+    while (next_item(&position, &item, &end)) {
+        Verdict verdict = prove_item(item, end);
+        if (total < expected && verdict.outcome == NOT_PROVED && verdict.reason && strstr(verdict.reason, reason[total])) open++;
+        else {
+            printf("  statement %d should stay not proved, because \"%s\": ", total + 1, total < expected ? reason[total] : "");
+            verdict_print(stdout, &verdict);
+            putchar('\n');
+        }
+        total++;
+    }
+    free(text);
+    snprintf(summary, sizeof summary, "%d of %d statements stay not proved, each for its reason, in %s", open, total, path);
+    return check_result(total == expected && open == total, summary);
+}
+
+/* La risposta attesa a una richiesta: quante componenti non nulle, e i pezzi
+ * che contiene, presi dai libri. */
+typedef struct {
+    int components;         /* 0 se la risposta è uno scalare o 0. */
+    const char *piece[4];   /* Con components 0, il primo è la risposta intera. */
+} LtRequestCase;
+
+/* Controlla il blocco delle richieste. La risposta si confronta con il
+ * libro, si rilegge come enunciato (ogni componente un'uguaglianza, che deve
+ * essere dimostrata) e, con una componente cambiata, non è certificata. */
+static int lt_check_requests(const char *path, const LtRequestCase *expected, int count) {
+    static char altered[CERTIFICATE_BYTES], answer[CERTIFICATE_BYTES / 4], statement[CERTIFICATE_BYTES / 2], kept[CERTIFICATE_BYTES];
+    char summary[512];
+    char *text = read_domain_file(path);
+    if (!text) { snprintf(summary, sizeof summary, "cannot read %s", path); return check_result(0, summary); }
+    const char *position = text, *item, *end, *why;
+    int total = 0, solved = 0, reproved = 0, stopped = 0;
+    while (next_item(&position, &item, &end)) {
+        Verdict verdict = prove_item(item, end);
+        int at = total++;
+        if (at >= count || verdict.outcome != SOLVED || !verdict.detail || !verdict.certificate || reread(verdict.certificate, &why) != CK_ACCEPTED) {
+            printf("  request %d is not solved with an accepted certificate: ", total);
+            verdict_print(stdout, &verdict);
+            putchar('\n');
+            continue;
+        }
+        snprintf(answer, sizeof answer, "%s", verdict.detail);
+        snprintf(kept, sizeof kept, "%s", verdict.certificate);
+
+        /* Il confronto con il libro. */
+        int components = strstr(answer, " = ") ? 1 : 0, right = 1;
+        for (const char *c = answer; (c = strstr(c, ",\\ ")); c += 3) components++;
+        for (int p = 0; p < 4 && expected[at].piece[p]; p++) right &= strstr(answer, expected[at].piece[p]) != NULL;
+        if (!expected[at].components) right &= !strcmp(answer, expected[at].piece[0]);
+        if (right && components == expected[at].components) solved++;
+        else printf("  request %d has another answer: %s\n", total, answer);
+
+        /* La risposta riletta come enunciato: la conclusione è ciò che segue
+         * l'ultima implicazione, fino alla parentesi che chiude. */
+        const char *goal = NULL, *close = end;
+        for (const char *c = item; (c = strstr(c, "\\implies ")) && c < end; c += 9) goal = c + 9;
+        while (close > item && *close != ')') close--;
+        if (!goal || close <= goal) continue;
+        int used = snprintf(statement, sizeof statement, "%.*s", (int)(goal - item), item);
+        if (!components) used += snprintf(statement + used, sizeof statement - (size_t)used, "%.*s = %s", (int)(close - goal), goal, answer);
+        for (const char *c = answer; components && *c && (size_t)used + 8 < sizeof statement;) {
+            if (!strncmp(c, ",\\ ", 3)) { used += snprintf(statement + used, sizeof statement - (size_t)used, " \\land "); c += 3; }
+            else statement[used++] = *c++;
+        }
+        snprintf(statement + used, sizeof statement - (size_t)used, ")$");
+        verdict = prove_item(statement, statement + strlen(statement));
+        if (verdict.outcome == PROVED && verdict.certificate && reread(verdict.certificate, &why) == CK_ACCEPTED) reproved++;
+        else { printf("  the answer to request %d is not proved again: ", total); verdict_print(stdout, &verdict); putchar('\n'); }
+
+        /* L'ultima componente raddoppiata. */
+        char *last = answer;
+        for (char *c = answer; (c = strstr(c, " = ")); c += 3) last = c + 3;
+        snprintf(statement, sizeof statement, "%.*s2(%s)%s", (int)(last - answer), answer, last, strcmp(answer, "0") ? "" : " + 1");
+        if (lt_other_answer(altered, sizeof altered, kept, statement) && reread(altered, &why) != CK_ACCEPTED) stopped++;
+        else printf("  a wrong answer to request %d is not stopped\n", total);
+    }
+    free(text);
+    snprintf(summary, sizeof summary, "%d of %d requests with the expected components, %d proved again as statements, %d wrong answers stopped", solved, total, reproved, stopped);
+    return check_result(total == count && solved == total && reproved == total && stopped == total, summary);
+}
+
+static int test_coordinate_tensors_lt(void) {
+    static const char *const open[] = {
+        "add the condition r \\ne 0", "add the condition x \\ne 0", "add the condition x \\ne 0", "logarithm must be proved positive", "add the condition x \\ne 0", "add the condition x \\ne 0",
+        "add the condition x \\ne 0", "add the condition \\cos^{2} x - 1 \\ne 0", "identically zero", "add the condition \\cosh^{2} x - 5 \\ne 0",
+        "add the condition \\cos^{2} t - 1 \\ne 0", "add the condition \\cos\\theta \\ne 0",
+        "sign of a factor under a root", "sign of a factor under a root", "sign of a factor under a root", "sign of a factor under a root", "sign of a factor under a root",
+        "not symmetric", "needs a metric", "defined through itself", "defined through itself",
+        "no point that refutes", "no point that refutes", "more times than its declaration", "more times than its declaration"
+    };
+    static const LtRequestCase requests[] = {
+        {9, {"\\Gamma^{r}{}_{\\theta \\theta} = -r", "\\Gamma^{r}{}_{\\varphi \\varphi} = -r \\sin^{2}\\theta", "\\Gamma^{\\theta}{}_{\\varphi \\varphi} = -\\cos\\theta \\sin\\theta", "\\Gamma^{\\varphi}{}_{\\theta \\varphi} = \\frac{\\cos\\theta}{\\sin\\theta}"}},
+        {0, {"0"}},
+        {0, {"-2"}},
+        {5, {"R_{xx} = \\frac{1}{4x^{2}}", "R_{xy} = \\frac{1}{4xy}", "R_{yy} = \\frac{2y^{2} + x}{4xy^{2}}", "R_{zz} = \\frac{1}{4xy}"}},
+        {0, {"\\frac{2y^{2} + x}{4x^{2}y^{2}}"}},
+        {0, {"\\frac{r^{2} \\partial_{r} \\partial_{r} f(r, \\theta) + r \\partial_{r} f(r, \\theta) + \\partial_{\\theta} \\partial_{\\theta} f(r, \\theta)}{r^{2}}"}},
+        {13, {"\\Gamma^{t}{}_{tr} = \\frac{m}{r(r - 2m)}", "\\Gamma^{r}{}_{tt} = \\frac{m(r - 2m)}{r^{3}}", "\\Gamma^{r}{}_{rr} = -\\frac{m}{r(r - 2m)}", "\\Gamma^{r}{}_{\\theta \\theta} = -(r - 2m)"}},
+        {12, {"R_{xyxy} = \\frac{\\ln y + 1}{2y^{2} \\ln y}", "R_{xzxz} = -\\frac{1}{4y^{2} \\ln y}", "R_{yzyz} = \\frac{\\ln y + 1}{2y^{2} \\ln y}"}},
+        {12, {"R_{xyxy} = \\frac{p(y)f'(y)^{2} - 2f(y)p(y)f''(y) + f(y)f'(y)p'(y)}{4f(y)p(y)}", "R_{xzxz} = -\\frac{f'(y)h'(y)}{4p(y)}"}},
+        {12, {"R_{xyxy} = -\\frac{e^{y}}{4}", "R_{xzxz} = -\\frac{e^{2y}}{4}", "R_{yzyz} = -\\frac{e^{y}}{4}"}},
+        {6, {"g_{rr} = \\frac{r \\partial_{r} h(r, t) - e^{f(r, t)} + 1}{r^{2}}", "g_{rt} = \\frac{\\partial_{t} f(r, t)}{r}", "g_{tt} = \\frac{e^{h(r, t) - f(r, t)}(r \\partial_{r} f(r, t) + e^{f(r, t)} - 1)}{r^{2}}"}},
+        {3, {"\\Gamma^{r}{}_{\\theta \\theta} = -r", "\\Gamma^{\\theta}{}_{r \\theta} = \\frac{1}{r}", "\\Gamma^{\\theta}{}_{\\theta r} = \\frac{1}{r}"}},
+        {3, {"[r \\theta, \\theta] = r", "[\\theta r, \\theta] = r", "[\\theta \\theta, r] = -r"}},
+        {2, {"\\Gamma^{x}{}_{xx} = \\frac{1}{2x}", "\\Gamma^{y}{}_{yy} = \\frac{1}{2y}"}},
+        {0, {"\\frac{x + y}{4x^{2}y(2y + 1)}"}},
+        {12, {"R_{xyxy} = \\frac{f'(y)^{2} - f(y)f''(y)}{2f(y)}", "R_{xzxz} = -\\frac{f'(y)^{2}}{4f(y)}", "R_{yzyz} = \\frac{f'(y)^{2} - f(y)f''(y)}{2f(y)}"}}
+    };
+    engine_init();
+    int passed = lt_check_decided("tests/tensor_calculus/coordinate_tensors.tex", PROVED, 89);
+    passed = lt_check_decided("tests/tensor_calculus/false_coordinate_tensors.tex", REFUTED, 38) && passed;
+    passed = lt_check_requests("tests/tensor_calculus/coordinate_tensor_requests.tex", requests, (int)(sizeof requests / sizeof *requests)) && passed;
+    passed = check_all_unsupported("tests/tensor_calculus/coordinate_tensors_beyond.tex", 12) && passed;
+    passed = lt_check_open("tests/tensor_calculus/coordinate_tensors_open.tex", open, (int)(sizeof open / sizeof *open)) && passed;
+    passed = check_result(unjustified_steps == 0, "no certificate was rejected on the way") && passed;
+    return passed ? 0 : 1;
+}
+
 #endif
 
 /* =============================================================================
@@ -274009,6 +274187,129 @@ static int test_matrix_calculus_readings(void) {
     return failures!=before;
 }
 
+/* 25.1000. Il testo di un certificato delle componenti di un tensore (710 di
+ * checker.c) dalla sorgente, dalla risposta e dal resto. Nel resto una riga
+ * "@nome testo" diventa la riga con la lunghezza e l'esadecimale. */
+static CkAnswer lt_tensor_fixture(const char *source, const char *answer, const char *rest, const CkExpected *expected, long long budget, const char **why) {
+    static char text[32768], lines[4096];
+    size_t used = (size_t)snprintf(text, sizeof text, "certificate tensor-components\nversion 1\n");
+    snprintf(lines, sizeof lines, "@source %s\n@answer %s\n%send\n", source, answer, rest);
+    for (const char *line = lines, *end; *line; line = end + 1) {
+        end = strchr(line, '\n');
+        const char *space = memchr(line, ' ', (size_t)(end - line));
+        if (used + 2 * (size_t)(end - line) + 64 > sizeof text) { *why = "the fixture is too long"; return CK_UNSUPPORTED; }
+        if (*line == '@' && space) {
+            used += (size_t)snprintf(text + used, sizeof text - used, "%.*s %d ", (int)(space - line - 1), line + 1, (int)(end - space - 1));
+            for (const char *c = space + 1; c < end; c++) used += (size_t)snprintf(text + used, sizeof text - used, "%02x", (unsigned)(unsigned char)*c);
+            used += (size_t)snprintf(text + used, sizeof text - used, "\n");
+        } else used += (size_t)snprintf(text + used, sizeof text - used, "%.*s\n", (int)(end - line), line);
+    }
+    const char *cursor = text;
+    *why = "";
+    return ck_check_request(&cursor, why, budget, expected);
+}
+
+/* Le geometrie e i resti che tornano più volte. */
+#define LT_POLAR "\\forall r, \\theta \\in \\mathbb{R}\\ (ds^{2} = dr^{2} + r^{2} d\\theta^{2} \\land r > 0 \\implies "
+#define LT_SPHERE "\\forall u, v \\in \\mathbb{R}\\ (ds^{2} = du^{2} + \\sin^{2} u dv^{2} \\land 0 < u < \\pi \\implies "
+#define LT_PLANE "\\forall x, y \\in \\mathbb{R}\\ (ds^{2} = dx^{2} + dy^{2} \\land "
+#define LT_BARE "roots 0\nunits 0\nfactors 0\n"
+#define LT_AT_ONE LT_BARE "point 1\n@name r\n@value 1\n"
+#define LT_X_ONE LT_BARE "point 1\n@name x\n@value 1\n"
+
+/* Ogni riga: un certificato, la risposta e un pezzo del motivo. Le righe non
+ * accettate sono antiregressione. */
+static int test_lt_tensor_certificates(void) {
+    static const struct { const char *name; CkAnswer expected; const char *why, *source, *answer, *rest; } rows[] = {
+        {"a true component", CK_ACCEPTED, "", LT_POLAR "\\Gamma^{r}{}_{\\theta\\theta} = -r)", "true", LT_BARE},
+        {"a false component claimed true", CK_REJECTED, "", LT_POLAR "\\Gamma^{r}{}_{\\theta\\theta} = r)", "true", LT_BARE},
+        {"a false component refuted at a point", CK_ACCEPTED, "", LT_POLAR "\\Gamma^{r}{}_{\\theta\\theta} = r)", "false", LT_AT_ONE "component 1\n"},
+        {"a true component claimed false", CK_REJECTED, "", LT_POLAR "\\Gamma^{r}{}_{\\theta\\theta} = -r)", "false", LT_AT_ONE "component 1\n"},
+        {"a point outside the hypotheses", CK_REJECTED, "", LT_POLAR "\\Gamma^{r}{}_{\\theta\\theta} = r)", "false", LT_BARE "point 1\n@name r\n@value -1\ncomponent 1\n"},
+        {"a claim that does not exist", CK_REJECTED, "", LT_POLAR "\\Gamma^{r}{}_{\\theta\\theta} = r)", "false", LT_AT_ONE "component 2\n"},
+        {"a component where the two sides agree", CK_REJECTED, "", LT_POLAR "\\nabla_{k} g_{ij} = \\partial_{k} g_{ij})", "false", LT_AT_ONE "component 1 1 1 1\n"},
+        {"the component where they differ", CK_ACCEPTED, "", LT_POLAR "\\nabla_{k} g_{ij} = \\partial_{k} g_{ij})", "false", LT_AT_ONE "component 1 1 2 2\n"},
+        {"an index out of its range", CK_REJECTED, "", LT_POLAR "\\nabla_{k} g_{ij} = \\partial_{k} g_{ij})", "false", LT_AT_ONE "component 1 3 2 2\n"},
+        {"the scalar curvature of the sphere", CK_ACCEPTED, "", LT_SPHERE "R = 2)", "true", "roots 0\nunits 1\n@unit \\cos u\nfactors 1\n@factor \\cos^{2} u - 1\n"},
+        {"the same without the suggested factors", CK_ACCEPTED, "", LT_SPHERE "R = 2)", "true", LT_BARE},
+        {"the opposite sign of the curvature", CK_REJECTED, "", LT_SPHERE "R = -2)", "true", LT_BARE},
+        {"the scalar curvature as a request", CK_ACCEPTED, "", LT_SPHERE "R)", "2", LT_BARE},
+        {"a wrong value of a request", CK_REJECTED, "", LT_SPHERE "R)", "1", LT_BARE},
+        {"all the components of a request", CK_ACCEPTED, "", LT_SPHERE "R_{ij})", "R_{uu} = 1,\\ R_{vv} = \\sin^{2} u", LT_BARE},
+        {"a component of a request left out", CK_REJECTED, "", LT_SPHERE "R_{ij})", "R_{uu} = 1", LT_BARE},
+        {"two components of a request swapped", CK_REJECTED, "", LT_SPHERE "R_{ij})", "R_{vv} = \\sin^{2} u,\\ R_{uu} = 1", LT_BARE},
+        {"a component of a request with another name", CK_REJECTED, "", LT_SPHERE "R_{ij})", "R_{uu} = 1,\\ R_{uv} = \\sin^{2} u", LT_BARE},
+        {"a request answered with zero", CK_REJECTED, "", LT_SPHERE "R_{ij})", "0", LT_BARE},
+        {"a request of a flat space", CK_ACCEPTED, "", LT_POLAR "R_{ij})", "0", LT_BARE},
+        {"a value written with the tensor itself", CK_REJECTED, "", LT_SPHERE "R)", "R", LT_BARE},
+        {"the condition on r is missing", CK_UNSUPPORTED, "different from zero", "\\forall r, \\theta \\in \\mathbb{R}\\ (ds^{2} = dr^{2} + r^{2} d\\theta^{2} \\implies \\Gamma^{\\theta}{}_{r\\theta} = \\frac{1}{r})", "true", LT_BARE},
+        /* Nessun tensore soddisfa l'ipotesi, quindi l'enunciato è vero: il
+         * verificatore accettava questo certificato di falsità. */
+        {"a tensor defined through itself", CK_UNSUPPORTED, "itself", LT_PLANE "T_{ij} = T_{ij} + \\delta_{ij} \\implies T_{ij} = 0)", "false", LT_BARE "point 0\ncomponent 1 1 1\n"},
+        {"a metric defined through its own curvature", CK_UNSUPPORTED, "itself", "\\forall x, y \\in \\mathbb{R}\\ (x^{i} = (x, y) \\land g_{ij} = R_{ij} \\implies R = 2)", "true", LT_BARE},
+        {"a component that is not used and not defined", CK_UNSUPPORTED, "different from zero", LT_PLANE "V^{i} = (1, \\frac{1}{x}) \\implies V_{1} = 1)", "true", LT_BARE},
+        {"zero times a component that is not defined", CK_UNSUPPORTED, "different from zero", "\\forall x, y \\in \\mathbb{R}\\ (x^{i} = (x, y) \\land g_{ij} = \\operatorname{diag}(1, x^{2}) \\implies 0 R = 0)", "true", LT_BARE},
+        {"a symmetry declared for other positions", CK_UNSUPPORTED, "", LT_PLANE "T^{i}{}_{jk} = T^{i}{}_{kj} \\land T_{ijk} = T_{jik} \\implies T^{x}{}_{yk} = T^{y}{}_{xk})", "true", LT_BARE},
+        {"a symmetry between indices of different kinds", CK_UNSUPPORTED, "", LT_PLANE "T^{i}{}_{j} = T^{j}{}_{i} \\implies T^{x}{}_{y} = T^{y}{}_{x})", "true", LT_BARE},
+        {"the root of a square without the sign", CK_REJECTED, "", LT_PLANE "x > -1 \\implies \\sqrt{x^{2}} = x)", "true", LT_BARE},
+        {"the root of a square with the sign", CK_ACCEPTED, "", LT_PLANE "x > 0 \\implies \\sqrt{x^{2}} = x)", "true", LT_BARE},
+        {"more derivatives than declared", CK_UNSUPPORTED, "", "\\forall x, y \\in \\mathbb{R}\\ \\forall f \\in C^{1}(\\mathbb{R}^{2})\\ (ds^{2} = dx^{2} + dy^{2} \\implies \\partial_{x} \\partial_{y} f(x, y) = \\partial_{y} \\partial_{x} f(x, y))", "true", LT_BARE},
+        {"an arbitrary tensor without its value", CK_REJECTED, "", LT_PLANE "x > 0 \\implies \\nabla_{i} V_{j} = 0)", "false", LT_X_ONE "component 1 1 1\n"},
+        {"an arbitrary tensor with its value", CK_ACCEPTED, "", LT_PLANE "x > 0 \\implies \\nabla_{i} V_{j} = 0)", "false", LT_BARE "point 2\n@name x\n@value 1\n@name \\partial_{x} V_{x}\n@value 1\ncomponent 1 1 1\n"},
+        {"symbols of the first kind where the metric may be degenerate", CK_ACCEPTED, "", "\\forall x, y \\in \\mathbb{R}\\ (x^{i} = (x, y) \\land g_{ij} = \\operatorname{diag}(1, x) \\implies [22, 1] = -\\frac{1}{2})", "true", LT_BARE},
+        {"symbols of the second kind where the metric may be degenerate", CK_UNSUPPORTED, "different from zero", "\\forall x, y \\in \\mathbb{R}\\ (x^{i} = (x, y) \\land g_{ij} = \\operatorname{diag}(1, x) \\implies \\Gamma^{1}{}_{22} = -\\frac{1}{2})", "true", LT_BARE},
+        {"a condition on the value of a function", CK_ACCEPTED, "", "\\forall x, y \\in \\mathbb{R}\\ (x^{i} = (x, y) \\land g_{ij} = \\delta_{ij} \\land \\cos x > 0 \\implies \\cos x \\sec x = 1)", "true", LT_BARE},
+        {"the same statement without the condition", CK_UNSUPPORTED, "different from zero", "\\forall x, y \\in \\mathbb{R}\\ (x^{i} = (x, y) \\land g_{ij} = \\delta_{ij} \\implies \\cos x \\sec x = 1)", "true", LT_BARE},
+        {"a wrong value of a known angle", CK_REJECTED, "", "\\forall x, y \\in \\mathbb{R}\\ (x^{i} = (x, y) \\land g_{ij} = \\delta_{ij} \\implies \\cos(\\frac{\\pi}{12}) = \\frac{\\sqrt{6} - \\sqrt{2}}{4})", "true", LT_BARE},
+        {"the right value of the same angle", CK_ACCEPTED, "", "\\forall x, y \\in \\mathbb{R}\\ (x^{i} = (x, y) \\land g_{ij} = \\delta_{ij} \\implies \\cos(\\frac{\\pi}{12}) = \\frac{\\sqrt{6} + \\sqrt{2}}{4})", "true", LT_BARE},
+        {"a repeated index with both places below", CK_UNSUPPORTED, "", LT_PLANE "x > 0 \\implies V_{i} V_{i} = 0)", "true", LT_BARE}
+    };
+    char message[512];
+    int before = failures;
+    for (size_t i = 0; i < sizeof rows / sizeof *rows; i++) {
+        const char *why;
+        CkAnswer answer = lt_tensor_fixture(rows[i].source, rows[i].answer, rows[i].rest, NULL, 0, &why);
+        /* Un rifiuto per un altro motivo nasconderebbe un difetto: contano la
+         * risposta precisa e il motivo. */
+        int right = answer == rows[i].expected && strstr(why ? why : "", rows[i].why) != NULL;
+        snprintf(message, sizeof message, "%s: answer %d, %s", rows[i].name, (int)answer, why ? why : "");
+        check(right, message);
+    }
+    return failures != before;
+}
+
+/* 25.1001. La busta, il teorema richiesto da chi chiama e il lavoro: una
+ * versione, un conto o una fine diversi non si leggono come se fossero
+ * giusti, e un lavoro troppo piccolo non accetta. */
+static int test_lt_tensor_envelope(void) {
+    static const char *const damaged[] = {
+        "roots 0\nunits 0\n", "roots 0\nunits 0\nfactors 1\n", "roots 0\nunits 0\nfactors -1\n", "roots 0\nfactors 0\nunits 0\n", LT_BARE "extra 1\n", LT_BARE "component 1\n",
+        "roots 0\nunits 0\nfactors 1\n@factor r +\n", "roots 0\nunits 0\nfactors 1\n@unit r\n", LT_BARE "point 0\ncomponent 1\n"
+    };
+    static const char source[] = LT_POLAR "\\Gamma^{r}{}_{\\theta\\theta} = -r)";
+    CkExpected same = {source, "true"}, other = {LT_POLAR "R = 0)", "true"}, opposite = {source, "false"};
+    char message[512];
+    const char *why;
+    int before = failures;
+    check(lt_tensor_fixture(source, "true", LT_BARE, &same, 0, &why) == CK_ACCEPTED, "the certificate of the requested theorem is accepted");
+    check(lt_tensor_fixture(source, "true", LT_BARE, &other, 0, &why) != CK_ACCEPTED, "the certificate of another theorem is not accepted");
+    check(lt_tensor_fixture(source, "true", LT_BARE, &opposite, 0, &why) != CK_ACCEPTED, "the certificate of another answer is not accepted");
+    check(lt_tensor_fixture(source, "maybe", LT_BARE, NULL, 0, &why) != CK_ACCEPTED, "an answer that is neither true nor false is not accepted");
+    check(lt_tensor_fixture(source, "true", LT_BARE, NULL, 3, &why) == CK_UNSUPPORTED, "a small work budget leaves the certificate unchecked");
+    for (size_t i = 0; i < sizeof damaged / sizeof *damaged; i++) {
+        CkAnswer answer = lt_tensor_fixture(source, "true", damaged[i], NULL, 0, &why);
+        snprintf(message, sizeof message, "damaged envelope %zu is not accepted", i + 1);
+        check(answer != CK_ACCEPTED, message);
+    }
+    return failures != before;
+}
+#undef LT_POLAR
+#undef LT_SPHERE
+#undef LT_PLANE
+#undef LT_BARE
+#undef LT_AT_ONE
+#undef LT_X_ONE
+
 /* 25.392. Costruisce i certificati direttamente dai dati della prova.
  * I prodotti non affini e le divisioni con poli restano vietati anche
  * quando i valori nei due punti di controllo coincidono. */
@@ -274513,6 +274814,8 @@ static const Test tests[] = {
     {"checker/test_function_certificates", CHECKER_ONLY, IN_CHECKER(test_function_certificates)},
     {"checker/test_function_case_certificates", CHECKER_ONLY, IN_CHECKER(test_function_case_certificates)},
     {"checker/test_index_certificates", CHECKER_ONLY, IN_CHECKER(test_index_certificates)},
+    {"checker/test_lt_tensor_certificates", CHECKER_ONLY, IN_CHECKER(test_lt_tensor_certificates)},
+    {"checker/test_lt_tensor_envelope", CHECKER_ONLY, IN_CHECKER(test_lt_tensor_envelope)},
     {"checker/test_infinite_models", CHECKER_ONLY, IN_CHECKER(test_infinite_models)},
     {"checker/test_infinite_parts", CHECKER_ONLY, IN_CHECKER(test_infinite_parts)},
     {"checker/test_limit_certificates", CHECKER_ONLY, IN_CHECKER(test_limit_certificates)},
@@ -275516,6 +275819,7 @@ static const Test tests[] = {
     {"sums_products_inequalities/test_worked_inductions", WITH_ENGINE, IN_ENGINE(test_worked_inductions)},
     {"sums_products_inequalities/test_quadratic_radical_inductions", WITH_ENGINE, IN_ENGINE(test_quadratic_radical_inductions)},
     {"tensor_calculus/test_index_identities", WITH_ENGINE, IN_ENGINE(test_index_identities)},
+    {"tensor_calculus/test_coordinate_tensors_lt", WITH_ENGINE, IN_ENGINE(test_coordinate_tensors_lt)},
     {"tensor_calculus/test_tensor_symmetries_and_scopes", WITH_ENGINE, IN_ENGINE(test_tensor_symmetries_and_scopes)},
     {"tensor_calculus/test_tensor_source_binding", WITH_ENGINE, IN_ENGINE(test_tensor_source_binding)},
     {"trigonometry/test_power_preimages", WITH_ENGINE, IN_ENGINE(test_power_preimages)},

@@ -3807,8 +3807,8 @@ The `(pow n base)` node binds the written exponent and the complete base.
 With `checker --expect SOURCE RESULT FILE`, both the original source
 string and the result `true` or `false` must match.
 
-All indices currently use the same finite domain. Tensor derivatives,
-connections, coordinate changes and general linear identities such as the
+All indices currently use the same finite domain. Derivatives, connections and
+curvature belong to section 5.10b. Coordinate changes and general linear identities such as the
 cyclic Bianchi identity are outside this finite component language. The
 legacy independent certificate checks the parsed component statement and its
 explicit hypotheses; for that legacy syntax, parsing of the original LaTeX
@@ -3816,6 +3816,85 @@ and expansion of variance remain part of the engine's trusted front end,
 with a second component computation and regression tests checking the expansion.
 The stronger original-source contract applies to the `TensorIdentity` subset
 specified above.
+
+### 5.10b Tensors in coordinates: connections, covariant derivatives, curvature
+
+```latex
+\forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land r > 0 \implies \Gamma^{r}{}_{\theta\theta} = -r \land R^{i}{}_{jkl} = 0)
+\forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(1, x^{2} + 1, x^{2} + 1) \implies R_{1212} = -\frac{1}{x^{2} + 1})
+\forall u, v \in \mathbb{R}\ (ds^{2} = du^{2} + \sin^{2} u dv^{2} \land 0 < u < \pi \implies \nabla_{k} \nabla_{l} V^{i} - \nabla_{l} \nabla_{k} V^{i} = R^{i}{}_{jkl} V^{j})
+\forall x, y \in \mathbb{R}\ (ds^{2} = \frac{dx^{2} + dy^{2}}{y^{2}} \land y > 0 \implies R_{ij})
+```
+
+**The statement.** The coordinates and the parameters are quantified real
+letters; arbitrary functions are quantified after them, as in
+`\forall x, y \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (\dots)`,
+or with `C^{k}`. The hypotheses are joined by `\land`:
+
+- the metric, as a line element `ds^{2} = \dots` in the differentials
+  `dr`, `d\theta`, or as `g_{ij} = \operatorname{diag}(\dots)` or
+  `g_{ij} = \begin{pmatrix} \dots \end{pmatrix}`; the last two need the order of
+  the coordinates, `x^{i} = (x, y, z)`. A line element takes the order of the
+  quantifier when `x^{i}` is not written. Products of two different
+  differentials are allowed; `2 dx dy` gives `g_{xy} = 1`;
+- other tensors, by a table (`V^{i} = (\sin\varphi, \cot\theta \cos\varphi)`),
+  or by a formula (`F_{ij} = \partial_{i} A_{j} - \partial_{j} A_{i}`). A
+  tensor may use only tensors that do not depend on it: `T_{ij} = T_{ij} +
+  \delta_{ij}` is a condition and is refused;
+- symmetries of an arbitrary tensor, `F_{ij} = -F_{ji}`, always with its
+  indices in the same positions;
+- conditions `<`, `>`, `\le`, `\ge`, `\ne` on coordinates, parameters and
+  functions, such as `f(x) > 0` or `\cos t > 0`. Equations between them are
+  refused.
+
+The conclusion is one or more equalities joined by `\land`, each valid for all
+the values of its free indices, or one expression without `=`, which asks for
+its components. A tensor that is not declared is arbitrary and smooth.
+
+**Indices.** An index is a letter, a number from `1` to the dimension, or the
+name of a coordinate: `\Gamma^{r}{}_{\theta\theta}`, `R_{1212}`. Write `{}`
+between upper and lower indices to fix their order. A repeated letter is
+summed and occurs once above and once below. The metric raises and lowers
+the indices of tensors.
+
+**Conventions.** The signs differ from book to book; these are fixed:
+
+| Written | Meaning |
+|---|---|
+| `[jk, i]` | $\frac{1}{2}(\partial_j g_{ik} + \partial_k g_{ji} - \partial_i g_{jk})$ |
+| `\Gamma^{i}{}_{jk}` | $g^{im} [jk, m]$ |
+| `\nabla_{k} V^{i}` | $\partial_k V^i + \Gamma^i_{km} V^m$ |
+| `R^{i}{}_{jkl}` | $\partial_k \Gamma^i_{lj} - \partial_l \Gamma^i_{kj} + \Gamma^i_{km} \Gamma^m_{lj} - \Gamma^i_{lm} \Gamma^m_{kj}$ |
+| `R_{ij}`, `R` | $R^k{}_{ikj}$, $g^{ij} R_{ij}$ |
+| `g` | the determinant of the metric, as in `\sqrt{g}` |
+| `\mathcal{L}_{V}` | the Lie derivative along `V^{i}` |
+
+The unit sphere has $R = 2$. A book with the other sign for the Ricci tensor
+is transcribed with a tensor of its own, `S_{ij} = R^{k}{}_{ijk}`.
+`\Gamma^{i}{}_{jk} = \dots` among the hypotheses gives another connection, also
+one that is not symmetric.
+
+**Functions.** Rational powers, `\sin`, `\cos`, `\tan`, `\cot`, `\sinh`,
+`\cosh`, `\tanh`, `e^{\dots}`, `\ln` and `\sqrt{\dots}` of the coordinates and
+parameters, also of arbitrary functions, as in `\ln f(x, y)`; `a'(t)`,
+`a''(t)`, `\partial_{x} f(x, y)` and
+`\frac{\partial^{2} f(x, y)}{\partial x^{2}}` for arbitrary functions. Sines and
+cosines of the multiples of $\pi/12$ have their exact values.
+
+**What is decided.** Every component is computed exactly. PROVED means that all
+the components agree wherever the hypotheses hold, and that everything written
+is defined there: a denominator, the determinant of the metric, or the
+argument of a root or of a logarithm that the hypotheses do not control leaves
+the statement NOT PROVED, with the condition to add. FALSE shows a point, the
+values of the functions and of the tensors, and the component that differs. A
+request is SOLVED with its nonzero components, in the order of the
+coordinates. The certificate `tensor-components` contains the source; the
+checker reads it again and recomputes the components.
+
+**Not included.** A dimension given by a letter, curves and geodesics, changes
+of coordinates, tensors of rank above 6, more than 6 coordinates, and hypotheses
+on the curvature of an unknown metric. An index expression has at most 32
+independent quantities (letters, functions, derivatives) in one component.
 
 ### 5.11 Probability and statistics
 

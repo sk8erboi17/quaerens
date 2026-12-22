@@ -1,0 +1,1077 @@
+"""Tensori in coordinate: identità, componenti e richieste contro un oracolo numerico.
+
+Uso: python3 -I fuzz_coordinate_tensors.py <eseguibile> <verificatore> <seme> <quanti> <cartella>
+
+Si estraggono a caso <quanti> geometrie: una metrica in due, tre o quattro
+coordinate (potenze, esponenziali, seni, iperboliche, logaritmi, radici,
+funzioni qualsiasi, termini misti), le condizioni che la rendono definita, e
+dei tensori dati o qualsiasi. Per ognuna si scrivono:
+
+  - un'identità del calcolo tensoriale (Bianchi, Ricci, compatibilità della
+    metrica, derivate di Lie, divergenze) oppure una sua variante guasta: un
+    segno, un coefficiente, due indici scambiati, \\partial al posto di
+    \\nabla. Chi è vera e chi è falsa lo dice l'oracolo, non il generatore;
+  - una richiesta (\\Gamma, Riemann, Ricci, lo scalare, una divergenza, un
+    laplaciano), di cui si legge la risposta;
+  - le componenti di quella risposta come uguaglianze, giuste e guaste.
+
+L'oracolo non chiama il programma. Ogni scalare è uno sviluppo di Taylor
+troncato in più variabili, con numeri in virgola mobile, in un punto a caso che
+rispetta le condizioni; le funzioni e i tensori qualsiasi sono sviluppi con
+coefficienti a caso. Da lì si calcolano \\Gamma, la curvatura e le derivate con
+le formule dei libri, sommando su tutti gli indici.
+
+  BUG      il programma dimostra un enunciato che in un punto è falso, dà per
+           falso un enunciato che vale in tutti i punti provati, risponde con
+           un valore sbagliato o dimentica una componente non nulla, oppure il
+           verificatore accetta un certificato falsificato.
+  CRASH    il programma non risponde a una riga.
+
+Alla fine si stampano i verdetti separati per verità secondo l'oracolo: è la
+misura di quanto il metodo decide su problemi mai visti.
+"""
+
+import math
+import random
+import re
+import subprocess
+import sys
+from collections import Counter
+from fractions import Fraction
+from itertools import product
+from pathlib import Path
+
+ORDER = 5  # Le derivate che servono: due covarianti della curvatura, e una di riserva.
+
+
+# ----------------------------------------------------------------------------
+# 1. Gli sviluppi di Taylor troncati
+# ----------------------------------------------------------------------------
+
+class Space:
+    """Gli esponenti di grado <= ORDER in n variabili, e la tabella dei prodotti."""
+
+    known = {}
+
+    def __init__(self, n):
+        self.n = n
+        self.monomials = [e for e in product(range(ORDER + 1), repeat=n) if sum(e) <= ORDER]
+        self.monomials.sort(key=lambda e: (sum(e), e))
+        self.at = {e: i for i, e in enumerate(self.monomials)}
+        self.pairs = []
+        for i, a in enumerate(self.monomials):
+            for j, b in enumerate(self.monomials):
+                e = tuple(x + y for x, y in zip(a, b))
+                if e in self.at:
+                    self.pairs.append((i, j, self.at[e]))
+        self.down = []
+        for k in range(n):
+            table = []
+            for i, e in enumerate(self.monomials):
+                if e[k]:
+                    lower = tuple(x - (t == k) for t, x in enumerate(e))
+                    table.append((i, self.at[lower], e[k]))
+            self.down.append(table)
+
+    @staticmethod
+    def of(n):
+        if n not in Space.known:
+            Space.known[n] = Space(n)
+        return Space.known[n]
+
+
+class Jet:
+    """Uno sviluppo: c[i] è il coefficiente del monomio i negli spostamenti dal punto."""
+
+    __slots__ = ("s", "c")
+
+    def __init__(self, s, c):
+        self.s, self.c = s, c
+
+    @staticmethod
+    def number(s, v):
+        c = [0.0] * len(s.monomials)
+        c[0] = float(v)
+        return Jet(s, c)
+
+    def value(self):
+        return self.c[0]
+
+    def zero(self):
+        return not any(self.c)
+
+    def __add__(self, o):
+        return Jet(self.s, [a + b for a, b in zip(self.c, o.c)])
+
+    def __sub__(self, o):
+        return Jet(self.s, [a - b for a, b in zip(self.c, o.c)])
+
+    def scale(self, k):
+        return Jet(self.s, [a * k for a in self.c])
+
+    def __mul__(self, o):
+        if self.zero() or o.zero():
+            return Jet.number(self.s, 0)
+        r = [0.0] * len(self.c)
+        a, b = self.c, o.c
+        for i, j, k in self.s.pairs:
+            if a[i] and b[j]:
+                r[k] += a[i] * b[j]
+        return Jet(self.s, r)
+
+    def derivative(self, k):
+        r = [0.0] * len(self.c)
+        for i, j, e in self.s.down[k]:
+            r[j] = self.c[i] * e
+        return Jet(self.s, r)
+
+    def compose(self, taylor):
+        """F(self), dove taylor sono i coefficienti di F in self.value()."""
+        gap = Jet(self.s, [0.0] + self.c[1:])
+        r = Jet.number(self.s, taylor[ORDER])
+        for t in reversed(taylor[:ORDER]):
+            r = r * gap + Jet.number(self.s, t)
+        return r
+
+    def power(self, p):
+        """self^p con p reale; self deve essere positivo se p non è intero."""
+        if float(p).is_integer() and p >= 0:
+            r = Jet.number(self.s, 1)
+            for _ in range(int(p)):
+                r = r * self
+            return r
+        x = self.c[0]
+        if x <= 0 and not float(p).is_integer():
+            raise ValueError("a fractional power of a number that is not positive")
+        t, k = [], 1.0
+        for i in range(ORDER + 1):
+            t.append(k * x ** (p - i))
+            k *= (p - i) / (i + 1)
+        return self.compose(t)
+
+    def function(self, name):
+        x = self.c[0]
+        fact = [math.factorial(i) for i in range(ORDER + 1)]
+        if name == "exp":
+            return self.compose([math.exp(x) / f for f in fact])
+        if name in ("sin", "cos"):
+            shift = 0 if name == "sin" else 1
+            wave = [math.sin(x), math.cos(x), -math.sin(x), -math.cos(x)]
+            return self.compose([wave[(i + shift) % 4] / fact[i] for i in range(ORDER + 1)])
+        if name in ("sinh", "cosh"):
+            pair = [math.sinh(x), math.cosh(x)]
+            return self.compose([pair[(i + (name == "cosh")) % 2] / fact[i] for i in range(ORDER + 1)])
+        if name == "ln":
+            return self.compose([math.log(x)] + [(-1) ** (i + 1) / (i * x ** i) for i in range(1, ORDER + 1)])
+        if name == "sqrt":
+            return self.power(0.5)
+        raise ValueError(name)
+
+
+# ----------------------------------------------------------------------------
+# 2. Gli scalari: scritti in LaTeX e calcolati
+# ----------------------------------------------------------------------------
+
+def tex(q):
+    q = Fraction(q)
+    if q.denominator == 1:
+        return str(q.numerator)
+    return ("-" if q < 0 else "") + rf"\frac{{{abs(q.numerator)}}}{{{q.denominator}}}"
+
+
+class Scalar:
+    """Un'espressione: il testo, e una funzione che ne dà lo sviluppo in un mondo."""
+
+    def __init__(self, text, jet, sum_like=False):
+        self.text, self.jet, self.sum_like = text, jet, sum_like
+
+    def grouped(self):
+        return f"({self.text})" if self.sum_like else self.text
+
+
+class World:
+    """Un punto: i valori delle lettere e gli sviluppi delle funzioni e dei tensori."""
+
+    def __init__(self, geometry, rng):
+        self.g, self.rng = geometry, rng
+        self.s = Space.of(len(geometry.coordinates))
+        self.letters = {}
+        for name, (low, high) in geometry.ranges.items():
+            self.letters[name] = rng.uniform(low, high)
+        self.jets, self.memory = {}, {}
+
+    def letter(self, name):
+        j = Jet.number(self.s, self.letters[name])
+        if name in self.g.coordinates:
+            k = self.g.coordinates.index(name)
+            j.c[self.s.at[tuple(int(t == k) for t in range(self.s.n))]] = 1.0
+        return j
+
+    def function(self, name, arguments, positive):
+        """Una funzione qualsiasi di alcune coordinate: uno sviluppo a caso."""
+        if name not in self.jets:
+            allowed = [self.g.coordinates.index(a) for a in arguments]
+            c = []
+            for e in self.s.monomials:
+                free = all(not x or k in allowed for k, x in enumerate(e))
+                c.append(self.rng.uniform(-1, 1) if free else 0.0)
+            if positive:
+                c[0] = self.rng.uniform(0.6, 2)
+            self.jets[name] = Jet(self.s, c)
+        return self.jets[name]
+
+
+def number(q):
+    return Scalar(tex(q), lambda w: Jet.number(w.s, Fraction(q)))
+
+
+def letter(name):
+    return Scalar(name, lambda w: w.letter(name))
+
+
+def times(a, b):
+    if b.text[0].isdigit():
+        a, b = b, a
+    return Scalar(f"{a.grouped()} {b.grouped()}", lambda w: a.jet(w) * b.jet(w))
+
+
+def plus(a, b, sign=1):
+    second = b.grouped() if sign < 0 else b.text
+    return Scalar(f"{a.text} {'+' if sign > 0 else '-'} {second}", lambda w: a.jet(w) + b.jet(w).scale(sign), True)
+
+
+def raised(a, p):
+    """a^p; a è una lettera o una somma."""
+    return Scalar(f"{a.grouped()}^{{{tex(p)}}}", lambda w: a.jet(w).power(float(p)))
+
+
+def over(a, b):
+    return Scalar(rf"\frac{{{a.text}}}{{{b.text}}}", lambda w: a.jet(w) * b.jet(w).power(-1))
+
+
+def applied(name, a, square=False):
+    simple = re.fullmatch(r"\d*\\?[a-z]+", a.text.replace(" ", ""))
+    inside = " " + a.text if simple else f"({a.text})"
+    if name == "exp":
+        return Scalar(f"e^{{{a.text}}}", lambda w: a.jet(w).function("exp"))
+    if name == "sqrt":
+        return Scalar(rf"\sqrt{{{a.text}}}", lambda w: a.jet(w).function("sqrt"))
+    text = rf"\{name}^{{2}}{inside}" if square else rf"\{name}{inside}"
+    return Scalar(text, lambda w: a.jet(w).function(name).power(2 if square else 1))
+
+
+def unknown(name, arguments, positive=False):
+    return Scalar(f"{name}({', '.join(arguments)})", lambda w: w.function(name, arguments, positive))
+
+
+# ----------------------------------------------------------------------------
+# 3. Le geometrie
+# ----------------------------------------------------------------------------
+
+class Geometry:
+    """Coordinate, condizioni, metrica, tensori dati e funzioni qualsiasi."""
+
+    def __init__(self, rng):
+        self.rng = rng
+        n = rng.choice([2, 2, 2, 3, 3, 4])
+        names = [["x", "y", "z"], ["u", "v", "w"], ["r", r"\theta", r"\varphi"]]
+        self.coordinates = rng.sample(rng.choice(names), n) if n < 4 else ["t", "x", "y", "z"]
+        self.ranges, self.conditions, self.parameters, self.functions = {}, [], [], []
+        self.angle = None
+        for c in self.coordinates:
+            if c == r"\theta" and rng.random() < 0.7:
+                self.angle = c
+                self.ranges[c] = (0.4, 2.7)
+                self.conditions.append(rf"0 < {c} < \pi")
+            else:
+                self.ranges[c] = (0.5, 1.9)
+                self.conditions.append(rng.choice([f"{c} > 0", f"0 < {c}"]))
+        if rng.random() < 0.4:
+            a = rng.choice(["a", "b", "c"])
+            self.parameters.append(a)
+            self.ranges[a] = (0.5, 1.9)
+            self.conditions.append(f"{a} > 0")
+        self.metric = self.make_metric(n)
+        self.given = {}
+
+    def positive(self, simple=False):
+        """Un'espressione positiva dove valgono le condizioni."""
+        rng = self.rng
+        x = letter(rng.choice(self.coordinates))
+        kind = rng.randrange(6 if simple else 13)
+        if kind == 0:
+            return number(1)
+        if kind == 1:
+            return raised(x, rng.choice([2, 2, 1, 4, -2, -1]))
+        if kind == 2:
+            return applied("exp", times(number(rng.choice([2, 1, -1, -2, Fraction(1, 2)])), x)) if rng.random() < 0.6 else applied("exp", x)
+        if kind == 3 and self.angle:
+            return applied("sin", letter(self.angle), True)
+        if kind == 4:
+            return plus(raised(x, 2), number(rng.choice([1, 2])))
+        if kind == 5 and self.parameters:
+            return raised(letter(self.parameters[0]), 2)
+        if kind == 6:
+            return applied("cosh", x, True)
+        if kind == 7:
+            return applied("sinh", x, True)
+        if kind == 8:
+            p = rng.choice([Fraction(1, 2), Fraction(2, 3), Fraction(-2, 3), Fraction(4, 3), Fraction(3, 2)])
+            return raised(x, p)
+        if kind == 9 and len(self.functions) < 2:
+            name = ["f", "h"][len(self.functions)]
+            arguments = [x.text]
+            if rng.random() < 0.3 and len(self.coordinates) > 1:
+                arguments = rng.sample(self.coordinates, 2)
+            self.functions.append((name, arguments))
+            f = unknown(name, arguments, True)
+            self.conditions.append(f"{f.text} > 0")
+            return f
+        if kind == 10:
+            y = letter(rng.choice(self.coordinates))
+            return raised(plus(x, y), rng.choice([1, 2, -2])) if y.text != x.text else x
+        if kind == 11:
+            return over(number(1), plus(raised(x, 2), number(1)))
+        if kind == 12:
+            return times(raised(x, 2), self.positive(True))
+        return raised(x, 2)
+
+    def make_metric(self, n):
+        rng = self.rng
+        g = [[None] * n for _ in range(n)]
+        minus = 0 if n == 4 or rng.random() < 0.15 else -1
+        shared = self.positive() if rng.random() < 0.25 else None
+        for i in range(n):
+            entry = shared if shared else self.positive(rng.random() < 0.5)
+            g[i][i] = Scalar(f"-{entry.grouped()}", lambda w, e=entry: e.jet(w).scale(-1), True) if i == minus else entry
+        if rng.random() < 0.25:
+            i, j = rng.sample(range(n), 2)
+            entry = rng.choice([number(1), number(Fraction(1, 2)), letter(rng.choice(self.coordinates))])
+            g[i][j] = g[j][i] = entry
+        return g
+
+    def metric_text(self):
+        """Tra le ipotesi: un elemento di linea, una tabella o una diagonale."""
+        rng, n = self.rng, len(self.coordinates)
+        names = "x^{i} = (" + ", ".join(self.coordinates) + ")"
+        diagonal = all(self.metric[i][j] is None for i in range(n) for j in range(n) if i != j)
+        style = rng.randrange(3)
+        if style == 0 or (style == 2 and not diagonal):
+            terms = []
+            for i in range(n):
+                for j in range(i, n):
+                    e = self.metric[i][j]
+                    if e is None:
+                        continue
+                    body = e.text if i == j and e.sum_like and e.text.startswith("-") else e.grouped()
+                    d = f"d {self.coordinates[i]}^{{2}}" if i == j else f"d {self.coordinates[i]} d {self.coordinates[j]}"
+                    body = "" if body == "1" else body + " "
+                    terms.append(("2 " if i != j else "") + (rf"\cdot {body}" if i != j and re.match(r"\d|\\frac\{\d+\}\{\d+\}", body) else body) + d)
+            line = "ds^{2} = " + " + ".join(terms).replace("+ -", "- ")
+            return names + r" \land " + line
+        if style == 1:
+            rows = [" & ".join("0" if e is None else e.text for e in row) for row in self.metric]
+            return names + r" \land g_{ij} = \begin{pmatrix} " + r" \\ ".join(rows) + r" \end{pmatrix}"
+        return names + r" \land g_{ij} = \operatorname{diag}(" + ", ".join(self.metric[i][i].text for i in range(n)) + ")"
+
+    def statement(self, goal, declared=()):
+        reals = ", ".join(self.coordinates + self.parameters)
+        text = rf"\forall {reals} \in \mathbb{{R}}"
+        for name, arguments in self.functions:
+            space = r"\mathbb{R}" if len(arguments) == 1 else rf"\mathbb{{R}}^{{{len(arguments)}}}"
+            text += rf"\ \forall {name} \in C^{{\infty}}({space})"
+        parts = [self.metric_text()] + self.conditions
+        self.rng.shuffle(parts)
+        # Un tensore dato per componenti chiede le coordinate già dichiarate.
+        first = next(i for i, p in enumerate(parts) if p.startswith("x^"))
+        parts = [parts[first]] + parts[:first] + parts[first + 1:]
+        return text + r"\ (" + r" \land ".join(parts + list(declared)) + r" \implies " + goal + ")"
+
+
+# ----------------------------------------------------------------------------
+# 4. Le espressioni tensoriali
+# ----------------------------------------------------------------------------
+
+class Tensors:
+    """Le componenti in un punto: metrica, connessione, curvatura, campi."""
+
+    def __init__(self, world):
+        self.w, self.n = world, len(world.g.coordinates)
+        n, s = self.n, world.s
+        zero = Jet.number(s, 0)
+        self.g = [[world.g.metric[i][j].jet(world) if world.g.metric[i][j] else zero for j in range(n)] for i in range(n)]
+        self.up = self.invert(self.g)
+        self.gamma_table, self.riemann_table = {}, {}
+
+    def invert(self, g):
+        """Gauss-Jordan sugli sviluppi, con il perno di valore più grande."""
+        n, s = self.n, self.w.s
+        a = [[g[i][j] for j in range(n)] + [Jet.number(s, i == j) for j in range(n)] for i in range(n)]
+        for c in range(n):
+            p = max(range(c, n), key=lambda r: abs(a[r][c].value()))
+            if abs(a[p][c].value()) < 1e-3:
+                raise ZeroDivisionError
+            a[c], a[p] = a[p], a[c]
+            k = a[c][c].power(-1)
+            a[c] = [k * e for e in a[c]]
+            for r in range(n):
+                if r != c and not a[r][c].zero():
+                    f = a[r][c]
+                    a[r] = [x - f * y for x, y in zip(a[r], a[c])]
+        return [row[n:] for row in a]
+
+    def total(self, terms):
+        r = Jet.number(self.w.s, 0)
+        for t in terms:
+            r = r + t
+        return r
+
+    def gamma(self, i, j, k):
+        key = (i, min(j, k), max(j, k))
+        if key not in self.gamma_table:
+            g = self.g
+            self.gamma_table[key] = self.total(
+                self.up[i][m] * (g[m][j].derivative(k) + g[m][k].derivative(j) - g[j][k].derivative(m)) for m in range(self.n)).scale(0.5)
+        return self.gamma_table[key]
+
+    def riemann(self, i, j, k, l):
+        """R^i_{jkl}."""
+        key = (i, j, k, l)
+        if key not in self.riemann_table:
+            G = self.gamma
+            self.riemann_table[key] = G(i, j, l).derivative(k) - G(i, j, k).derivative(l) + self.total(
+                G(i, k, m) * G(m, j, l) - G(i, l, m) * G(m, j, k) for m in range(self.n))
+        return self.riemann_table[key]
+
+    def ricci(self, i, j):
+        return self.total(self.riemann(k, i, k, j) for k in range(self.n))
+
+    def base(self, name, values):
+        """Le componenti nella posizione naturale, e quella posizione."""
+        w = self.w
+        if name == "g":
+            return self.g[values[0]][values[1]], (0, 0)
+        if name == r"\Gamma":
+            return self.gamma(*values), (1, 0, 0)
+        if name == "R" and len(values) == 4:
+            return self.riemann(*values), (1, 0, 0, 0)
+        if name == "R" and len(values) == 2:
+            return self.ricci(*values), (0, 0)
+        if name == "R":
+            return self.total(self.up[i][j] * self.ricci(i, j) for i in range(self.n) for j in range(self.n)), ()
+        if name == r"\delta":
+            return Jet.number(w.s, values[0] == values[1]), (1, 0)
+        kind = w.g.given[name]
+        if isinstance(kind, list):
+            return kind[values[0]].jet(w), (1,)
+        # Un campo qualsiasi, con la sua simmetria: 1, -1 o 0.
+        up, symmetry = kind
+        key = tuple(values)
+        sign = 1
+        if symmetry and key[0] > key[1]:
+            key, sign = (key[1], key[0]), symmetry
+        if symmetry == -1 and key[0] == key[1]:
+            return Jet.number(w.s, 0), up
+        if (name, key) not in w.jets:
+            w.jets[name, key] = Jet(w.s, [w.rng.uniform(-1, 1) for _ in w.s.monomials])
+        return w.jets[name, key].scale(sign), up
+
+    def tensor(self, name, slots, values):
+        """La componente con gli indici in alto dove slots dice 1."""
+        key = (name, tuple(slots), tuple(values))
+        if key in self.w.memory:
+            return self.w.memory[key]
+        natural = self.base(name, [0] * len(values))[1] if values else ()
+        wrong = [i for i in range(len(values)) if slots[i] != natural[i]]
+        if not wrong:
+            r = self.base(name, values)[0]
+        else:
+            i = wrong[0]
+            table = self.up if slots[i] else self.g
+            flipped = [u if t != i else 1 - u for t, u in enumerate(slots)]
+            r = self.total(table[values[i]][m] * self.tensor(name, flipped, [v if t != i else m for t, v in enumerate(values)]) for m in range(self.n)
+                           if not table[values[i]][m].zero())
+        self.w.memory[key] = r
+        return r
+
+
+class Tree:
+    """Un'espressione con indici. text è il LaTeX, free gli indici liberi con la
+    posizione, value(t, e) la componente quando e dà un valore agli indici."""
+
+    def __init__(self, text, slots, body, sum_like=False, factors=1):
+        self.text, self.body, self.sum_like, self.factors = text, body, sum_like, factors
+        seen = Counter(i for i, _ in slots)
+        self.free = [(i, u) for i, u in slots if seen[i] == 1]
+        self.bound = [i for i in seen if seen[i] == 2]
+
+    def value(self, t, e):
+        if not self.bound:
+            return self.body(t, e)
+        return t.total(self.body(t, {**e, **dict(zip(self.bound, v))}) for v in product(range(t.n), repeat=len(self.bound)))
+
+    def grouped(self):
+        return f"({self.text})" if self.sum_like else self.text
+
+    def alone(self):
+        """Il testo sotto una derivata, che prende un solo fattore."""
+        return f"({self.text})" if self.sum_like or self.factors > 1 else self.text
+
+
+def indices(slots):
+    text, before = "", None
+    for i, up in slots:
+        if up != before:
+            text += ("}" if before is not None else "") + ("{}" if before is not None else "") + ("^{" if up else "_{")
+        text += i
+        before = up
+    return text + "}" if slots else ""
+
+
+def T(name, *slots):
+    """T("R", "^i", "_j", ...)."""
+    s = [(x[1:], int(x[0] == "^")) for x in slots]
+    return Tree(name + indices(s), s, lambda t, e: t.tensor(name, [u for _, u in s], [e[i] for i, _ in s]))
+
+
+def mul(*f):
+    slots = [x for a in f for x in a.free]
+
+    def body(t, e):
+        r = f[0].value(t, e)
+        for a in f[1:]:
+            r = r * a.value(t, e) if not r.zero() else r
+        return r
+    return Tree(" ".join(a.grouped() for a in f), slots, body, factors=len(f))
+
+
+def add(*terms):
+    """Una somma di (coefficiente, albero)."""
+    text = ""
+    for q, a in terms:
+        q = Fraction(q)
+        sign = ("-" if q < 0 else "") if not text else (" - " if q < 0 else " + ")
+        text += sign + ("" if abs(q) == 1 else tex(abs(q)) + " ") + a.grouped()
+    return Tree(text, terms[0][1].free, lambda t, e: t.total(a.value(t, e).scale(float(Fraction(q))) for q, a in terms), len(terms) > 1 or terms[0][0] < 0)
+
+
+def slope(kind, slot, a):
+    """\\nabla o \\partial di a rispetto a un indice."""
+    k, up = slot[1:], int(slot[0] == "^")
+
+    def along(t, e, d):
+        r = a.value(t, e).derivative(d)
+        for i, high in a.free if kind == r"\nabla" else ():
+            for m in range(t.n):
+                G = t.gamma(e[i], d, m) if high else t.gamma(m, d, e[i])
+                if not G.zero():
+                    r = r + (G * a.value(t, {**e, i: m})).scale(1 if high else -1)
+        return r
+
+    def body(t, e):
+        if not up:
+            return along(t, e, e[k])
+        return t.total(t.up[e[k]][d] * along(t, e, d) for d in range(t.n) if not t.up[e[k]][d].zero())
+    return Tree(kind + ("^{" if up else "_{") + k + "} " + a.alone(), [(k, up)] + a.free, body)
+
+
+def D(slot, a):
+    return slope(r"\nabla", slot, a)
+
+
+def P(slot, a):
+    return slope(r"\partial", slot, a)
+
+
+def lie(name, a):
+    def body(t, e):
+        here = a.value(t, e)
+        r = t.total(t.tensor(name, [1], [m]) * here.derivative(m) for m in range(t.n))
+        for i, high in a.free:
+            for m in range(t.n):
+                moved = a.value(t, {**e, i: m})
+                if high:
+                    r = r - t.tensor(name, [1], [e[i]]).derivative(m) * moved
+                else:
+                    r = r + t.tensor(name, [1], [m]).derivative(e[i]) * moved
+        return r
+    return Tree(rf"\mathcal{{L}}_{{{name}}} {a.alone()}", a.free, body)
+
+
+ZERO = Tree("0", [], lambda t, e: Jet.number(t.w.s, 0))
+
+
+def scalar_field(g, rng):
+    """Uno scalare: una funzione qualsiasi di due coordinate o un'espressione."""
+    if len(g.functions) < 2 and rng.random() < 0.7:
+        name = ["f", "h"][len(g.functions)]
+        arguments = rng.sample(g.coordinates, min(2, len(g.coordinates)))
+        g.functions.append((name, arguments))
+        s = unknown(name, arguments)
+    else:
+        s = times(letter(rng.choice(g.coordinates)), letter(rng.choice(g.coordinates)))
+    return Tree(s.text, [], lambda t, e: s.jet(t.w), " " in s.text and "(" not in s.text)
+
+
+# ----------------------------------------------------------------------------
+# 5. Le identità e i loro guasti
+# ----------------------------------------------------------------------------
+
+def identity(g, rng):
+    """(ipotesi, sinistra, destra): un'identità, forse guasta."""
+    pick = rng.randrange(17)
+    fault = rng.choice(["none", "none", "none", "sign", "scale", "plain", "order"])
+    s = -1 if fault == "sign" else 1
+    k = 2 if fault == "scale" else 1
+    N = P if fault == "plain" else D
+    i, j, l, m = "i", "j", "k", "l"
+    if fault == "order":
+        l, m = m, l
+    declared = []
+
+    def field(name, slots, symmetry=0):
+        g.given[name] = (tuple(int(x[0] == "^") for x in slots), symmetry)
+        if symmetry:
+            a, b = T(name, *slots), T(name, *slots[::-1])
+            declared.append(f"{a.text} = {'-' if symmetry < 0 else ''}{b.text}")
+
+    if pick == 0:
+        return declared, N("_k", T("g", "_i", "_j")), ZERO
+    if pick == 1:
+        return declared, add((1, T("R", "_i", "_j", "_k", "_l")), (s, T("R", "_i", "_k", "_l", "_j")), (k, T("R", "_i", "_l", "_j", "_k"))), ZERO
+    if pick == 2:
+        left = T("R", "_i", "_j")
+        return declared, left, add((s * k, T("R", "_j", "_i")))
+    if pick == 3:
+        return declared, N("_i", T("R", "^i", "_j")), add((Fraction(s, 2 * k), P("_j", T("R"))))
+    if pick == 4:
+        field("V", ["^i"])
+        return declared, add((1, N("_k", N("_l", T("V", "^i")))), (-s, N("_l", N("_k", T("V", "^i"))))), add((k, mul(T("R", "^i", "_j", "_" + l, "_" + m), T("V", "^j"))))
+    if pick == 5:
+        field("W", ["_i"])
+        return declared, add((1, N("_k", N("_l", T("W", "_j")))), (-s, N("_l", N("_k", T("W", "_j"))))), add((-k, mul(T("R", "^i", "_j", "_" + l, "_" + m), T("W", "_i"))))
+    if pick == 6:
+        field("V", ["^i"])
+        return declared, lie("V", T("g", "_i", "_j")), add((1, N("_i", T("V", "_j"))), (s * k, N("_j", T("V", "_i"))))
+    if pick == 7:
+        field("W", ["_i"])
+        return declared, add((1, N("_i", T("W", "_j"))), (-1, N("_j", T("W", "_i")))), add((k, P("_i", T("W", "_j"))), (-s, P("_j", T("W", "_i"))))
+    if pick == 8:
+        f = scalar_field(g, rng)
+        return declared, N("_i", N("_j", f)), add((s * k, N("_j", N("_i", f))))
+    if pick == 9:
+        field("F", ["^i", "^j"], -s)
+        return declared, N("_i", N("_j", T("F", "^i", "^j"))), ZERO
+    if pick == 10:
+        field("V", ["^i"])
+        f = scalar_field(g, rng)
+        return declared, N("_i", mul(f, T("V", "^i"))), add((1, mul(f, N("_i", T("V", "^i")))), (s * k, mul(T("V", "^i"), P("_i", f))))
+    if pick == 11:
+        return declared, T("R", "_i", "_j", "_k", "_l"), add((s * k, T("R", "_" + l, "_" + m, "_i", "_j")))
+    if pick == 12:
+        n = len(g.coordinates)
+        return declared, T("R", "_i", "_j"), add((Fraction(s, n * k), mul(T("R"), T("g", "_i", "_j"))))
+    if pick == 13:
+        field("V", ["^i"])
+        return declared, lie("V", T("V", "^i")), add((s - 1 + k - 1, T("V", "^i"))) if s < 0 or k > 1 else ZERO
+    if pick == 14:
+        field("V", ["^i"])
+        field("U", ["^i"])
+        return declared, lie("U", T("V", "^i")), add((1, mul(T("U", "^j"), N("_j", T("V", "^i")))), (-s * k, mul(T("V", "^j"), N("_j", T("U", "^i")))))
+    if pick == 15:
+        return declared, P("_k", T("g", "_i", "_j")), add((1, mul(T("g", "_l", "_j"), T(r"\Gamma", "^l", "_k", "_i"))), (s * k, mul(T("g", "_i", "_l"), T(r"\Gamma", "^l", "_k", "_j"))))
+    field("S", ["_i", "_j"], 1)
+    return declared, N("_k", T("S", "_i", "_j")), add((s * k, N("_k", T("S", "_j", "_i"))))
+
+
+def request(g, rng):
+    """(ipotesi, albero): una richiesta."""
+    pick = rng.randrange(8)
+    declared = []
+    if pick == 0:
+        return declared, T(r"\Gamma", "^i", "_j", "_k")
+    if pick == 1:
+        return declared, T("R", "_i", "_j", "_k", "_l")
+    if pick == 2:
+        return declared, T("R", "_i", "_j")
+    if pick == 3:
+        return declared, T("R")
+    if pick == 4:
+        f = scalar_field(g, rng)
+        return declared, D("^i", D("_i", f))
+    if pick == 5:
+        return declared, T("R", "^i", "_j", "_k", "_l")
+    # Un campo dato per componenti.
+    entries = [rng.choice([letter(rng.choice(g.coordinates)), number(1), number(0), times(letter(g.coordinates[0]), letter(g.coordinates[-1]))]) for _ in g.coordinates]
+    g.given["V"] = entries
+    declared.append("V^{i} = (" + ", ".join(e.text for e in entries) + ")")
+    return declared, D("_i", T("V", "^i")) if pick == 6 else D("_i", T("V", "_j"))
+
+
+# ----------------------------------------------------------------------------
+# 6. La lettura delle risposte
+# ----------------------------------------------------------------------------
+
+class Reader:
+    """Calcola nel punto un'espressione scritta dal programma."""
+
+    TOKEN = re.compile(r"\s*(\\[a-zA-Z]+|\\ |\d+|[a-zA-Z]|.)")
+
+    def __init__(self, text, tensors):
+        self.t, self.w = tensors, tensors.w
+        self.items = [m.group(1) for m in self.TOKEN.finditer(text) if m.group(1) not in ("\\ ", " ")]
+        self.at = 0
+
+    def peek(self):
+        return self.items[self.at] if self.at < len(self.items) else ""
+
+    def take(self, x=None):
+        item = self.peek()
+        if x is not None and item != x:
+            raise ValueError(f"expected {x}, found {item}")
+        self.at += 1
+        return item
+
+    def sum(self):
+        sign = 1
+        if self.peek() in ("-", "+"):
+            sign = -1 if self.take() == "-" else 1
+        r = self.product().scale(sign)
+        while self.peek() in ("+", "-"):
+            sign = -1 if self.take() == "-" else 1
+            r = r + self.product().scale(sign)
+        return r
+
+    def product(self):
+        r = self.factor()
+        while self.peek() and self.peek() not in ("+", "-", "}", ")", ",", "="):
+            if self.peek() == r"\cdot":
+                self.take()
+            r = r * self.factor()
+        return r
+
+    def group(self):
+        if self.peek() == "{":
+            self.take()
+            r = self.sum()
+            self.take("}")
+            return r
+        return Jet.number(self.w.s, int(self.take()))
+
+    def exponent(self):
+        if self.peek() != "^":
+            return 1.0
+        self.take()
+        return self.group().value()
+
+    def slots(self):
+        slots = []
+        while self.peek() in ("^", "_", "{"):
+            if self.peek() == "{":
+                self.take()
+                self.take("}")
+                continue
+            up = int(self.take() == "^")
+            self.take("{")
+            while self.peek() != "}":
+                slots.append((self.w.g.coordinates.index(self.take()), up))
+            self.take("}")
+        return slots
+
+    def factor(self):
+        item = self.peek()
+        w = self.w
+        if item == "(":
+            self.take()
+            r = self.sum()
+            self.take(")")
+        elif item.isdigit():
+            r = Jet.number(w.s, int(self.take()))
+        elif item == r"\frac":
+            self.take()
+            top = self.group()
+            return top * self.group().power(-1)
+        elif item == r"\sqrt":
+            self.take()
+            r = self.group().function("sqrt")
+        elif item == r"\pi":
+            self.take()
+            r = Jet.number(w.s, math.pi)
+        elif item == r"\partial":
+            self.take()
+            k = self.slots()[0][0]
+            return self.factor().derivative(k)
+        elif item[1:] in ("sin", "cos", "sinh", "cosh", "ln"):
+            self.take()
+            p = self.exponent()
+            if self.peek() == "(":
+                r = self.factor()
+            else:
+                r = Jet.number(w.s, int(self.take())) if self.peek().isdigit() else Jet.number(w.s, 1)
+                r = r * w.letter(self.take())
+            return r.function(item[1:]).power(p)
+        elif item == "e":
+            self.take()
+            self.take("^")
+            return self.group().function("exp")
+        elif item in w.letters:
+            r = w.letter(self.take())
+        elif any(item == f for f, _ in w.g.functions):
+            name = self.take()
+            marks = 0
+            while self.peek() == "'":
+                self.take()
+                marks += 1
+            r = w.function(name, dict(w.g.functions)[name], False)
+            self.take("(")
+            arguments = []
+            while self.peek() != ")":
+                x = self.take()
+                if x != ",":
+                    arguments.append(x)
+            self.take(")")
+            if arguments != dict(w.g.functions)[name]:
+                raise ValueError("the arguments of a function changed")
+            for _ in range(marks):
+                r = r.derivative(w.g.coordinates.index(arguments[0]))
+        elif item in w.g.given:
+            self.take()
+            slots = self.slots()
+            r = self.t.tensor(item, [u for _, u in slots], [v for v, _ in slots])
+        else:
+            raise ValueError(f"unknown {item}")
+        return r.power(self.exponent()) if self.peek() == "^" else r
+
+
+def split_answer(text):
+    """Le parti separate da virgole fuori dalle parentesi."""
+    parts, depth, now = [], 0, ""
+    for c in text:
+        depth += (c in "({") - (c in ")}")
+        if c == "," and not depth:
+            parts.append(now)
+            now = ""
+        else:
+            now += c
+    return [re.sub(r"^\\ ", "", p).strip() for p in parts + [now]]
+
+
+# ----------------------------------------------------------------------------
+# 7. Il programma, il verificatore e il confronto
+# ----------------------------------------------------------------------------
+
+def run_engine(engine, work, name, formulas):
+    source, certificates = work / f"{name}.tex", work / f"{name}.cert"
+    source.write_text("\\begin{enumerate}\n" + "\n".join(rf"\item $\displaystyle {f}$" for f in formulas) + "\n\\end{enumerate}\n")
+    certificates.unlink(missing_ok=True)
+    run = subprocess.run([engine, "--certificates", str(certificates), str(source)], capture_output=True, text=True)
+    (work / f"{name}.log").write_text(run.stdout + run.stderr)
+    lines = {int(m.group(1)): m.group(2) for m in re.finditer(r"^\s*(\d+)\. (.+)$", run.stdout, re.M)}
+    return lines, certificates.read_text() if certificates.exists() else ""
+
+
+def answers_of(checker, path, blocks):
+    """La prima riga del verificatore per ogni certificato, uno alla volta."""
+    out = []
+    for block in blocks:
+        path.write_text(block)
+        r = subprocess.run([checker, str(path)], capture_output=True, text=True)
+        m = re.search(r"^\s*1\. ([A-Z ]+)", r.stdout, re.M)
+        out.append(m.group(1).strip() if m else f"no answer ({r.returncode})")
+    return out
+
+
+def worlds(g, seed, count=4):
+    """count punti in cui la metrica non è degenere."""
+    rng, found = random.Random(seed), []
+    for _ in range(40):
+        if len(found) == count:
+            break
+        try:
+            w = World(g, rng)
+            for name, arguments in g.functions:
+                w.function(name, arguments, f"{name}({', '.join(arguments)}) > 0" in g.conditions)
+            found.append(Tensors(w))
+        except (ZeroDivisionError, ValueError, OverflowError):
+            continue
+    return found
+
+
+def difference(points, left, right):
+    """Lo scarto relativo più grande tra i due membri, su punti e componenti."""
+    shape = right.free if left is ZERO else left.free
+    names, worst = [i for i, _ in shape], 0.0
+    for t in points:
+        for v in product(range(t.n), repeat=len(names)):
+            e = dict(zip(names, v))
+            a, b = left.value(t, e).value(), right.value(t, e).value()
+            worst = max(worst, abs(a - b) / max(1.0, abs(a), abs(b)))
+    return worst
+
+
+def encoded(label, text):
+    data = text.encode()
+    return f"{label} {len(data)} {data.hex()}\n"
+
+
+def forged(block, rng):
+    """Un certificato con la risposta opposta, o con un numero cambiato."""
+    m = re.search(r"^answer \d+ ([0-9a-f]*)\n", block, re.M)
+    answer = bytes.fromhex(m.group(1)).decode()
+    if answer == "true":
+        point = f"point 0\ncomponent 1 {' '.join(str(rng.randint(1, 2)) for _ in range(rng.randint(0, 4)))}".rstrip()
+        return block.replace(m.group(0), encoded("answer", "false")).replace("\nend\n", f"\n{point}\nend\n")
+    if answer == "false":
+        body = block[: block.index("\npoint ")] + "\nend\n"
+        return body.replace(m.group(0), encoded("answer", "true"))
+    if answer == "0":
+        return block.replace(m.group(0), encoded("answer", "1"))
+    parts = split_answer(answer)
+    k = rng.randrange(len(parts))
+    if rng.random() < 0.3 and len(parts) > 1:
+        del parts[k]
+    else:
+        head, _, value = parts[k].rpartition(" = ")
+        parts[k] = f"{head} = 2({value})" if head else f"2({value})"
+    return block.replace(m.group(0), encoded("answer", ",\\ ".join(parts)))
+
+
+def main():
+    engine, checker, seed, count, work = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), Path(sys.argv[5])
+    work.mkdir(parents=True, exist_ok=True)
+    rng = random.Random(seed)
+    bugs, tally, reasons = 0, Counter(), Counter()
+
+    def bug(kind, text, why):
+        nonlocal bugs
+        bugs += 1
+        print(f"{kind} {why}: {text}")
+
+    # Primo giro: le identità e le richieste.
+    cases = []
+    while len(cases) < count:
+        g = Geometry(rng)
+        try:
+            if len(cases) % 2:
+                declared, tree = request(g, rng)
+                if tree.free and len(g.coordinates) == 4 and len(tree.free) == 4:
+                    continue
+                cases.append((g, g.statement(tree.text, declared), "request", tree, None))
+            else:
+                declared, left, right = identity(g, rng)
+                cases.append((g, g.statement(f"{left.text} = {right.text}", declared), "identity", left, right))
+        except (ValueError, IndexError) as e:
+            print("GENERATOR", e)
+    lines, text = run_engine(engine, work, f"tensors_{seed}", [c[1] for c in cases])
+    blocks = [b + "\nend\n" for b in text.split("\nend\n") if "tensor-components" in b]
+    claims = []
+    for at, (g, statement, kind, left, right) in enumerate(cases, 1):
+        line = lines.get(at)
+        if line is None:
+            bug("CRASH", statement, "no verdict")
+            continue
+        verdict = re.match(r"(PROVED|FALSE|SOLVED|NOT PROVED|UNSUPPORTED)", line)
+        verdict = verdict.group(1) if verdict else line[:20]
+        points = worlds(g, seed * 100003 + at)
+        if not points:
+            tally[f"{kind}: no point"] += 1
+            continue
+        if kind == "identity":
+            try:
+                gap = difference(points, left, right)
+            except (OverflowError, ZeroDivisionError):
+                continue
+            truth = "false" if gap > 1e-6 else "true" if gap < 1e-8 else "unclear"
+            tally[f"identity {truth}: {verdict}"] += 1
+            if (verdict == "PROVED" and truth == "false") or (verdict == "FALSE" and truth == "true"):
+                bug("BUG", statement, f"{verdict}, but the largest gap is {gap:.3g}")
+        else:
+            tally[f"request: {verdict}"] += 1
+            if verdict == "SOLVED":
+                answer = line.split(": ", 1)[1].replace(" (the components that are not listed are zero)", "") if ": " in line else ""
+                problem, parts = check_request(points, left, answer)
+                if problem:
+                    bug("BUG", statement, f"{problem} in {answer[:200]}")
+                elif parts:
+                    # Le componenti trovate diventano uguaglianze da decidere.
+                    head, value = rng.choice(parts)
+                    good = rng.random() < 0.5
+                    declared = [d for d in [re.search(r"V\^\{i\} = \([^=]*\)(?= \\implies)", statement)] if d]
+                    claim = g.statement(f"{head} = {value if good else '2(' + value + ')'}", [d.group(0) for d in declared])
+                    claims.append((claim, good))
+        if verdict in ("NOT PROVED", "UNSUPPORTED"):
+            reasons[line[:150]] += 1
+
+    # Secondo giro: le componenti rilette.
+    if claims:
+        lines, more = run_engine(engine, work, f"components_{seed}", [c[0] for c in claims])
+        blocks += [b + "\nend\n" for b in more.split("\nend\n") if "tensor-components" in b]
+        for at, (claim, good) in enumerate(claims, 1):
+            verdict = re.match(r"(PROVED|FALSE|NOT PROVED|UNSUPPORTED)", lines.get(at, ""))
+            verdict = verdict.group(1) if verdict else "none"
+            tally[f"component {'true' if good else 'false'}: {verdict}"] += 1
+            if verdict == "none" or verdict == ("FALSE" if good else "PROVED"):
+                bug("BUG", claim, f"{verdict} for a component that is {'right' if good else 'wrong'}")
+            if verdict in ("NOT PROVED", "UNSUPPORTED"):
+                reasons[lines[at][:150]] += 1
+
+    # I certificati, da soli e falsificati.
+    path = work / f"one_{seed}.cert"
+    alone = Counter()
+    for a, b in zip(answers_of(checker, path, blocks), blocks):
+        alone[a] += 1
+        if a != "ACCEPTED":
+            bug("BUG", b[:80], f"the checker alone answers {a}")
+    lies = [forged(b, rng) for b in blocks]
+    tampered = Counter()
+    for a, b in zip(answers_of(checker, path, lies), lies):
+        tampered[a] += 1
+        if a == "ACCEPTED":
+            bug("BUG", b, "a forged certificate is accepted")
+
+    for key in sorted(tally):
+        print(f"{key}: {tally[key]}")
+    for reason, times_seen in reasons.most_common(12):
+        print(f"  {times_seen} x {reason}")
+    print(f"certificates alone: {dict(alone)}; forged: {dict(tampered)}")
+    print(f"seed {seed}: {len(cases)} statements, {len(claims)} components, {bugs} BUG")
+    return 1 if bugs else 0
+
+
+def check_request(points, tree, answer):
+    """(problema, componenti): la risposta contro i valori nei punti."""
+    names = [i for i, _ in tree.free]
+    parts = split_answer(answer)
+    listed = []
+    for t in points:
+        listed = []
+        claimed = {}
+        if names and parts != ["0"]:
+            for p in parts:
+                head, value = p.split(" = ", 1)
+                claimed[head] = value
+                listed.append((head, value))
+        for v in product(range(t.n), repeat=len(names)):
+            real = tree.value(t, dict(zip(names, v))).value()
+            # Gli indici stanno solo nei gruppi _{...} e ^{...}, anche attaccati.
+            chosen = {i: " " + t.w.g.coordinates[x] + " " for i, x in zip(names, v)}
+            head = re.sub(r"([_^]\{)([a-z]+)(?=\})", lambda m: m.group(1) + "".join(chosen.get(c, c) for c in m.group(2)), tree.text)
+            squeezed = re.sub(r"\s", "", head)
+            value = None
+            if not names:
+                value = answer
+            else:
+                for h, x in claimed.items():
+                    if re.sub(r"\s", "", h) == squeezed:
+                        value = x
+            try:
+                found = 0.0 if value is None else Reader(value, t).sum().value()
+            except (ValueError, IndexError) as e:
+                return f"the oracle cannot read {value}: {e}", []
+            if abs(found - real) / max(1.0, abs(real)) > 1e-6:
+                return f"{head.strip()} is {real:.9g}, not {found:.9g} ({value})", []
+    return "", listed
+
+
+if __name__ == "__main__":
+    sys.exit(main())

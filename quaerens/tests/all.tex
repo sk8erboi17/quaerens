@@ -55245,6 +55245,389 @@ Each statement declares a diagonal metric among its hypotheses, $g_{ij} = \opera
 \item $\displaystyle g_{ij} = \operatorname{diag}(1, 1, 1) \implies \sum_{i=1}^{3} A^{i} B_{i} = \sum_{i=1}^{3} B^{i} A_{i}$
 \end{enumerate}
 
+% FILE: coordinate_tensors
+\subsection{Tensors in coordinates: true statements (89)}
+Christoffel symbols, covariant derivatives and curvature of a metric whose entries are functions of the coordinates. All of them are true and must be proved, each with a certificate that the checker accepts.
+
+\paragraph{Purpose.} The statements ask for tensor calculus in coordinates: the symbols $\Gamma^{i}{}_{jk}$ and $[jk, i]$, the tensors $R^{i}{}_{jkl}$ and $R_{ij}$, the scalar $R$, covariant and Lie derivatives of given tensors and of every tensor, for metrics with powers, trigonometric and hyperbolic functions, exponentials, logarithms, roots and arbitrary functions.
+
+\paragraph{Where from.} The problems of David C. Kay, \emph{Schaum's Outline of Tensor Calculus}, chapters 5 to 9, cited above each statement; the identities of every course; the classical metrics of geometry and of general relativity. The book defines the Ricci tensor with the opposite sign, $R_{ij} = R^{k}{}_{ijk}$: problem 8.13 appears in both forms.
+
+\paragraph{What the engine needs in order to pass.} The exact computation of the components as quotients of polynomials in the letters, the functions and their derivatives, and the proof that no denominator vanishes under the hypotheses (chapters 710 to 712).
+
+\paragraph{Format expected by the test.} One \texttt{\textbackslash item} per statement, written as \texttt{\$\textbackslash displaystyle ...\$}, in the notation of section 5.10b of \texttt{INSTRUCTION.md}: the coordinates are quantified real letters, the metric is a line element $ds^{2} = \dots$ or a table $g_{ij} = \dots$, an index is a free letter, a number or the name of a coordinate, and $\nabla$, $\partial$, $\mathcal{L}$ stand for the covariant, the partial and the Lie derivative.
+
+\paragraph{Expected result.} Every statement proved, with an accepted certificate; the same certificate with the opposite answer is not accepted.
+
+\begin{enumerate}
+% Christoffel symbols of the first and of the second kind.
+% Kay, Schaum, problems 6.4 and 8.23: the plane in polar coordinates.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land r > 0 \implies \Gamma^{r}{}_{\theta\theta} = -r \land \Gamma^{\theta}{}_{r\theta} = \frac{1}{r} \land R^{i}{}_{jkl} = 0)$
+% Kay, Schaum, problem 6.2: the symbols of the first kind in spherical coordinates.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(1, x^{2}, x^{2} \sin^{2} y) \land x > 0 \land 0 < y < \pi \implies [22, 1] = -x \land [33, 1] = -x \sin^{2} y \land [33, 2] = -x^{2} \sin y \cos y \land [12, 2] = x \land [13, 3] = x \sin^{2} y \land [23, 3] = x^{2} \sin y \cos y)$
+% Kay, Schaum, problem 6.5: the symbols of the second kind in spherical coordinates.
+\item $\displaystyle \forall r, \theta, \varphi \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} + r^{2} \sin^{2}\theta d\varphi^{2} \land r > 0 \land 0 < \theta < \pi \implies \Gamma^{r}{}_{\theta\theta} = -r \land \Gamma^{r}{}_{\varphi\varphi} = -r \sin^{2}\theta \land \Gamma^{\theta}{}_{\varphi\varphi} = -\sin\theta \cos\theta \land \Gamma^{\theta}{}_{r\theta} = \frac{1}{r} \land \Gamma^{\varphi}{}_{r\varphi} = \frac{1}{r} \land \Gamma^{\varphi}{}_{\theta\varphi} = \cot\theta)$
+% Kay, Schaum, problem 6.28: a symbol that is not zero in a flat space.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \operatorname{diag}(e^{2x}, 1) \implies \Gamma^{1}{}_{11} = 1 \land R^{i}{}_{jkl} = 0)$
+% The Riemann tensor, the curvature of a surface and the Ricci tensor.
+% Kay, Schaum, problem 8.8: a surface of constant curvature with an indefinite metric.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = x^{-2} dx^{2} - x^{-2} dy^{2} \land x \ne 0 \implies \Gamma^{x}{}_{xx} = -\frac{1}{x} \land \Gamma^{x}{}_{yy} = -\frac{1}{x} \land \Gamma^{y}{}_{xy} = -\frac{1}{x} \land R^{x}{}_{yxy} = \frac{1}{x^{2}} \land R_{ijkl} = -(g_{ik} g_{jl} - g_{il} g_{jk}))$
+% Kay, Schaum, problem 8.11.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(1, x^{2} + 1, x^{2} + 1) \implies R_{1212} = -\frac{1}{x^{2} + 1} \land R_{1313} = -\frac{1}{x^{2} + 1} \land R_{2323} = -x^{2} \land R_{1213} = 0 \land R_{1223} = 0 \land R_{1323} = 0)$
+% Kay, Schaum, problem 8.12: constant curvature -1 in three dimensions.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(x^{-2}, x^{-2}, x^{-2}) \land x \ne 0 \implies R_{1212} = -\frac{1}{x^{4}} \land R_{ijkl} = -(g_{ik} g_{jl} - g_{il} g_{jk}))$
+% Kay, Schaum, problem 8.13, with the Ricci tensor of this notation, R_{ij} = R^k_{ikj}.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(1, 2 x, 2 y) \land x > 0 \land y > 0 \implies R_{11} = \frac{1}{4 x^{2}} \land R_{22} = \frac{1}{2 x} + \frac{1}{4 y^{2}} \land R_{33} = \frac{1}{4 x y} \land R_{12} = \frac{1}{4 x y} \land R_{13} = 0 \land R_{23} = 0)$
+% Kay, Schaum, problem 8.13 with the sign of the book, R_{ij} = R^k_{ijk}, written among the hypotheses.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(1, 2 x, 2 y) \land x > 0 \land y > 0 \land S_{ij} = R^{k}{}_{ijk} \implies S_{11} = -\frac{1}{4 x^{2}} \land S_{22} = -\frac{1}{2 x} - \frac{1}{4 y^{2}} \land S_{33} = -\frac{1}{4 x y} \land S_{12} = -\frac{1}{4 x y} \land g^{ij} S_{ij} = -\frac{x + 2 y^{2}}{(2 x y)^{2}})$
+% Kay, Schaum, problem 8.22.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} - 2 x dy^{2} \land x > 0 \implies \frac{R_{1212}}{g_{11} g_{22}} = \frac{1}{4 x^{2}})$
+% Kay, Schaum, problem 8.23: the metric given by its matrix.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land g_{ij} = \begin{pmatrix} 1 & 0 \\ 0 & r^{2} \end{pmatrix} \land r \ne 0 \implies R_{1212} = 0)$
+% Kay, Schaum, problem 8.25: the sphere of radius a.
+\item $\displaystyle \forall a, u, v \in \mathbb{R}\ (x^{i} = (u, v) \land g_{ij} = \operatorname{diag}(a^{2}, a^{2} \sin^{2} u) \land a > 0 \land 0 < u < \pi \implies \frac{R_{1212}}{g_{11} g_{22}} = \frac{1}{a^{2}})$
+% Kay, Schaum, problem 8.28.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(\ln y, \ln y, \ln y) \land y > 1 \implies R_{1212} = \frac{1 + \ln y}{2 y^{2} \ln y} \land R_{1213} = 0)$
+% Kay, Schaum, problem 8.29.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(e^{y}, 1, e^{y}) \implies R_{1212} = -\frac{1}{4} e^{y} \land R_{2323} = -\frac{1}{4} e^{y} \land R_{1313} = -\frac{1}{4} e^{2 y})$
+% Kay, Schaum, problem 8.30: in two dimensions the Ricci tensor is a multiple of the metric.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f, h \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land g_{ij} = \operatorname{diag}(f(x, y), h(x, y)) \land f(x, y) > 0 \land h(x, y) > 0 \implies R_{ij} = \frac{1}{2} R g_{ij})$
+% Kay, Schaum, problem 8.34, in polar coordinates.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land r > 0 \implies \nabla_{i} \nabla_{j} T^{ij} = \nabla_{j} \nabla_{i} T^{ij})$
+% Kay, Schaum, problem 9.19: a space that is not flat.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (ds^{2} = dx^{2} - x^{2} dy^{2} - x^{2} dz^{2} \land x > 0 \implies R_{yzyz} = -x^{2})$
+% Kay, Schaum, problem 9.20: a flat space whose metric is indefinite.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} - x^{2} dy^{2} \land x \ne 0 \implies R_{ijkl} = 0)$
+% Kay, Schaum, problem 9.21: a flat space.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (ds^{2} = dx^{2} + z^{2} dy^{2} + dz^{2} \land z > 0 \implies R_{ijkl} = 0)$
+% Kay, Schaum, problem 9.23: the trace on the first two indices is zero.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ \forall f, h \in C^{\infty}(\mathbb{R}^{3})\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(f(x, y, z), 1, h(x, y, z)) \land f(x, y, z) > 0 \land h(x, y, z) > 0 \implies R^{i}{}_{ikl} = 0)$
+% Identities for every function in the metric and for every tensor.
+% The first Bianchi identity.
+\item $\displaystyle \forall u, v \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (ds^{2} = du^{2} + f(u, v)^{2} dv^{2} \land f(u, v) \ne 0 \implies R^{i}{}_{jkl} + R^{i}{}_{klj} + R^{i}{}_{ljk} = 0)$
+% The second Bianchi identity.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(1, x^{2} + 1, x^{2} + 1) \implies \nabla_{m} R_{ijkl} + \nabla_{k} R_{ijlm} + \nabla_{l} R_{ijmk} = 0)$
+% Kay, Schaum, section 8.1: the order of two covariant derivatives.
+\item $\displaystyle \forall u, v \in \mathbb{R}\ (ds^{2} = du^{2} + \sin^{2} u dv^{2} \land 0 < u < \pi \implies \nabla_{k} \nabla_{l} V^{i} - \nabla_{l} \nabla_{k} V^{i} = R^{i}{}_{jkl} V^{j})$
+% The metric has covariant derivative zero.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \begin{pmatrix} 1 + x^{2} & x y \\ x y & 1 + y^{2} \end{pmatrix} \implies \nabla_{k} g_{ij} = 0 \land \nabla_{k} g^{ij} = 0)$
+% The divergence of an antisymmetric tensor.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land r > 0 \land F_{ij} = -F_{ji} \implies F_{ij} g^{ij} = 0 \land \nabla_{i} F^{ij} = \frac{1}{\sqrt{g}} \partial_{i} (\sqrt{g} F^{ij}))$
+% The double divergence of an antisymmetric tensor.
+\item $\displaystyle \forall t, x, y, z \in \mathbb{R}\ (ds^{2} = -dt^{2} + dx^{2} + dy^{2} + dz^{2} \land F_{ij} = -F_{ji} \implies \nabla_{i} \nabla_{j} F^{ij} = 0)$
+% The field of a potential.
+\item $\displaystyle \forall t, x, y, z \in \mathbb{R}\ (ds^{2} = -dt^{2} + dx^{2} + dy^{2} + dz^{2} \land F_{ij} = \partial_{i} A_{j} - \partial_{j} A_{i} \implies \partial_{i} F_{jk} + \partial_{j} F_{ki} + \partial_{k} F_{ij} = 0)$
+% The divergence through the determinant of the metric.
+\item $\displaystyle \forall u, v \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (ds^{2} = du^{2} + f(u, v) dv^{2} \land f(u, v) > 0 \implies \nabla_{i} V^{i} = \frac{1}{\sqrt{g}} \partial_{i} (\sqrt{g} V^{i}))$
+% The divergence in spherical coordinates.
+\item $\displaystyle \forall r, \theta, \varphi \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} + r^{2} \sin^{2}\theta d\varphi^{2} \land r > 0 \land 0 < \theta < \pi \implies \nabla_{i} V^{i} = \frac{1}{r^{2}} \partial_{r} (r^{2} V^{r}) + \frac{1}{\sin\theta} \partial_{\theta} (\sin\theta V^{\theta}) + \partial_{\varphi} V^{\varphi})$
+% The Laplacian in cylindrical coordinates.
+\item $\displaystyle \forall r, \theta, z \in \mathbb{R}\ \forall f \in C^{2}(\mathbb{R}^{3})\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} + dz^{2} \land r > 0 \implies \nabla^{i} \nabla_{i} f(r, \theta, z) = \frac{\partial^{2} f(r, \theta, z)}{\partial r^{2}} + \frac{1}{r} \frac{\partial f(r, \theta, z)}{\partial r} + \frac{1}{r^{2}} \frac{\partial^{2} f(r, \theta, z)}{\partial \theta^{2}} + \frac{\partial^{2} f(r, \theta, z)}{\partial z^{2}})$
+% A rotation of the sphere preserves the metric.
+\item $\displaystyle \forall \theta, \varphi \in \mathbb{R}\ (ds^{2} = d\theta^{2} + \sin^{2}\theta d\varphi^{2} \land 0 < \theta < \pi \land V^{i} = (\sin\varphi, \cot\theta \cos\varphi) \implies \nabla_{i} V_{j} + \nabla_{j} V_{i} = 0 \land \mathcal{L}_{V} g_{ij} = 0)$
+% The identities of the solved problems, for metrics with arbitrary functions.
+% Kay, Schaum, problem 5.10: the covariant vector associated with a contravariant one.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land ds^{2} = dx^{2} + x^{2} dy^{2} \land x > 0 \implies V_{1} = V^{1} \land V_{2} = x^{2} V^{2})$
+% Kay, Schaum, problem 5.18: orthogonal vectors.
+\item $\displaystyle \forall b, x, y, z \in \mathbb{R}\ (ds^{2} = dx^{2} + x^{2} dy^{2} + dz^{2} \land x > 0 \land U^{i} = (0, 1, 2 b x^{2}) \land V^{i} = (0, -2 b x^{2}, x^{2}) \implies g_{ij} U^{i} V^{j} = 0)$
+% Kay, Schaum, problem 6.1. The determinant may vanish: symbols of the first kind do not use the inverse metric.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f, p, h \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land g_{ij} = \begin{pmatrix} f(x, y) & h(x, y) \\ h(x, y) & p(x, y) \end{pmatrix} \implies \partial_{k} g_{ij} = [ik, j] + [jk, i])$
+% Kay, Schaum, problem 6.2.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ \forall f, p, h \in C^{\infty}(\mathbb{R}^{3})\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(f(x, y, z), p(x, y, z), h(x, y, z)) \implies [11, 1] = \frac{1}{2} \partial_{1} g_{11} \land [11, 2] = -\frac{1}{2} \partial_{2} g_{11} \land [12, 1] = \frac{1}{2} \partial_{2} g_{11} \land [12, 3] = 0)$
+% Kay, Schaum, problem 6.4.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ \forall f, p, h \in C^{\infty}(\mathbb{R}^{3})\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(f(x, y, z), p(x, y, z), h(x, y, z)) \land f(x, y, z) > 0 \land p(x, y, z) > 0 \land h(x, y, z) > 0 \implies \Gamma^{1}{}_{12} = \partial_{y} (\frac{1}{2} \ln f(x, y, z)) \land \Gamma^{1}{}_{22} = -\frac{1}{2 g_{11}} \partial_{x} g_{22} \land \Gamma^{1}{}_{23} = 0)$
+% Kay, Schaum, problem 6.10.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (ds^{2} = dx^{2} + f(x, y) dy^{2} \land f(x, y) > 0 \implies \nabla_{k} T^{i}{}_{j} = \partial_{k} T^{i}{}_{j} + \Gamma^{i}{}_{km} T^{m}{}_{j} - \Gamma^{m}{}_{kj} T^{i}{}_{m})$
+% Kay, Schaum, problem 6.11.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f, p, h \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land g_{ij} = \begin{pmatrix} f(x, y) & h(x, y) \\ h(x, y) & p(x, y) \end{pmatrix} \land f(x, y) p(x, y) - h(x, y)^{2} \ne 0 \implies \nabla_{k} g_{ij} = 0)$
+% Kay, Schaum, problem 6.31.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (ds^{2} = dx^{2} + f(x, y) dy^{2} \land f(x, y) > 0 \implies \nabla_{l} T^{ij}{}_{k} = \partial_{l} T^{ij}{}_{k} + \Gamma^{i}{}_{lm} T^{mj}{}_{k} + \Gamma^{j}{}_{lm} T^{im}{}_{k} - \Gamma^{m}{}_{lk} T^{ij}{}_{m})$
+% Kay, Schaum, problem 6.32.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (ds^{2} = dx^{2} + f(x, y) dy^{2} \land f(x, y) > 0 \implies \nabla_{k} \delta^{i}_{j} = 0)$
+% Kay, Schaum, problem 6.33.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (ds^{2} = dx^{2} + f(x, y) dy^{2} \land f(x, y) > 0 \implies \nabla_{k} (g_{ij} T^{jl}) = g_{ij} \nabla_{k} T^{jl})$
+% Kay, Schaum, problem 6.34.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f, p, h \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land g_{ij} = \begin{pmatrix} f(x, y) & h(x, y) \\ h(x, y) & p(x, y) \end{pmatrix} \land f(x, y) p(x, y) - h(x, y)^{2} \ne 0 \implies \nabla_{k} g^{ij} = 0)$
+% Kay, Schaum, problem 8.3.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (ds^{2} = dx^{2} + f(x, y) dy^{2} \land f(x, y) > 0 \implies \nabla_{l} \nabla_{k} T_{ij} - \nabla_{k} \nabla_{l} T_{ij} = R^{m}{}_{ikl} T_{mj} + R^{m}{}_{jkl} T_{im})$
+% Kay, Schaum, problem 8.4.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f, p \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land g_{ij} = \operatorname{diag}(f(x, y), p(x, y)) \land f(x, y) > 0 \land p(x, y) > 0 \implies R_{ijkl} = \partial_{k} [jl, i] - \partial_{l} [jk, i] + [il, m] \Gamma^{m}{}_{jk} - [ik, m] \Gamma^{m}{}_{jl})$
+% Kay, Schaum, problem 8.5 and formulas (8.6).
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f, p, h \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land g_{ij} = \begin{pmatrix} f(x, y) & h(x, y) \\ h(x, y) & p(x, y) \end{pmatrix} \land f(x, y) p(x, y) - h(x, y)^{2} \ne 0 \implies R_{ijkl} = -R_{jikl} \land R_{ijkl} = -R_{ijlk} \land R_{ijkl} = R_{klij})$
+% Kay, Schaum, problem 8.16.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (ds^{2} = dx^{2} + f(x, y) dy^{2} \land f(x, y) > 0 \implies \nabla_{l} \nabla_{k} V^{i} - \nabla_{k} \nabla_{l} V^{i} = -R^{i}{}_{jkl} V^{j})$
+% Kay, Schaum, problem 8.17.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (ds^{2} = dx^{2} + f(x, y) dy^{2} \land f(x, y) > 0 \implies \nabla_{l} \nabla_{k} T^{ij} - \nabla_{k} \nabla_{l} T^{ij} = -R^{i}{}_{mkl} T^{mj} - R^{j}{}_{mkl} T^{im})$
+% Kay, Schaum, problem 8.18.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (ds^{2} = dx^{2} + f(x, y) dy^{2} \land f(x, y) > 0 \implies \nabla_{l} \nabla_{k} T^{i}{}_{j} - \nabla_{k} \nabla_{l} T^{i}{}_{j} = -R^{i}{}_{mkl} T^{m}{}_{j} + R^{m}{}_{jkl} T^{i}{}_{m})$
+% Kay, Schaum, problem 8.19: the four symmetries.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ \forall f, h, a \in C^{\infty}(\mathbb{R}^{3})\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(f(x, y, z), h(x, y, z), a(x, y, z)) \land f(x, y, z) \ne 0 \land h(x, y, z) \ne 0 \land a(x, y, z) \ne 0 \implies R_{ijkl} = -R_{jikl} \land R_{ijkl} = -R_{ijlk} \land R_{ijkl} = R_{klij} \land R_{ijkl} + R_{iklj} + R_{iljk} = 0)$
+% Kay, Schaum, problem 8.20: the second derivatives of the metric.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f, h, a \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land g_{ij} = \begin{pmatrix} f(x, y) & h(x, y) \\ h(x, y) & a(x, y) \end{pmatrix} \land f(x, y) a(x, y) - h(x, y)^{2} \ne 0 \implies R_{ijkl} = \frac{1}{2} (\partial_{j} \partial_{k} g_{il} + \partial_{i} \partial_{l} g_{jk} - \partial_{i} \partial_{k} g_{jl} - \partial_{j} \partial_{l} g_{ik}) + \Gamma^{m}{}_{jk} [il, m] - \Gamma^{m}{}_{jl} [ik, m])$
+% Kay, Schaum, problem 8.32, sign of the book.
+\item $\displaystyle \forall a, u, v \in \mathbb{R}\ (x^{i} = (u, v) \land g_{ij} = \operatorname{diag}(a^{2}, a^{2} \sin^{2} u) \land a > 0 \land 0 < u < \pi \land S_{ij} = R^{k}{}_{ijk} \implies S_{ij} = -\frac{1}{a^{2}} g_{ij} \land g^{ij} S_{ij} = -\frac{2}{a^{2}})$
+% Kay, Schaum, problem 8.33, sign of the book.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = x^{-2} dx^{2} - x^{-2} dy^{2} \land x > 0 \land S_{ij} = R^{k}{}_{ijk} \implies S_{ij} = g_{ij} \land g^{ij} S_{ij} = 2)$
+% Kay, Schaum, problem 9.4: flat, with an indefinite metric.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} - x^{2} dy^{2} \land x \ne 0 \implies R_{ijkl} = 0)$
+% Kay, Schaum, problem 9.18.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + x^{2} dy^{2} \land x \ne 0 \implies R_{ijkl} = 0)$
+% Kay, Schaum, problem 9.2.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (ds^{2} = (x^{2} + y^{2}) dx^{2} + (x^{2} + y^{2}) dy^{2} + dz^{2} \land x^{2} + y^{2} > 0 \implies R_{ijkl} = 0)$
+% Kay, Schaum, problem 9.12.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (ds^{2} = dx^{2} + f(x, y) dy^{2} \land f(x, y) > 0 \implies \nabla_{l} R_{ij} - \nabla_{j} R_{il} = -\nabla_{k} R^{k}{}_{ijl})$
+% Kay, Schaum, problem 9.13: an indefinite metric.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (ds^{2} = dx^{2} - f(x, y) dy^{2} \land f(x, y) > 0 \implies \nabla_{m} R_{ijkl} + \nabla_{k} R_{ijlm} + \nabla_{l} R_{ijmk} = 0)$
+% Kay, Schaum, problem 9.16.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (ds^{2} = dx^{2} + f(x, y) dy^{2} + dz^{2} \land f(x, y) > 0 \implies R_{ij} - \frac{1}{2} R g_{ij} = R_{ji} - \frac{1}{2} R g_{ji})$
+% Spaces of geometry and of general relativity.
+% The hyperbolic half-plane.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = \frac{dx^{2} + dy^{2}}{y^{2}} \land y > 0 \implies R = -2 \land R_{ij} = -g_{ij})$
+% The torus.
+\item $\displaystyle \forall a, b, u, v \in \mathbb{R}\ (ds^{2} = b^{2} du^{2} + (a + b \cos u)^{2} dv^{2} \land a > b \land b > 0 \implies R = \frac{2 \cos u}{b (a + b \cos u)})$
+% The sphere in stereographic coordinates.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = \frac{4 (dx^{2} + dy^{2})}{(1 + x^{2} + y^{2})^{2}} \implies R = 2)$
+% Schwarzschild.
+\item $\displaystyle \forall t, r, \theta, \varphi, m \in \mathbb{R}\ (ds^{2} = -(1 - \frac{2m}{r}) dt^{2} + \frac{dr^{2}}{1 - \frac{2m}{r}} + r^{2} d\theta^{2} + r^{2} \sin^{2}\theta d\varphi^{2} \land m > 0 \land r > 2m \land 0 < \theta < \pi \implies R_{ij} = 0 \land R_{ijkl} R^{ijkl} = \frac{48 m^{2}}{r^{6}})$
+% de Sitter, static coordinates.
+\item $\displaystyle \forall t, r, \theta, \varphi, H \in \mathbb{R}\ (ds^{2} = -(1 - H^{2} r^{2}) dt^{2} + \frac{dr^{2}}{1 - H^{2} r^{2}} + r^{2} (d\theta^{2} + \sin^{2}\theta d\varphi^{2}) \land r > 0 \land 1 - H^{2} r^{2} > 0 \land 0 < \theta < \pi \implies R_{ij} = 3 H^{2} g_{ij})$
+% Friedmann, Lemaitre, Robertson, Walker.
+\item $\displaystyle \forall t, r, \theta, \varphi, k \in \mathbb{R}\ \forall a \in C^{\infty}(\mathbb{R})\ (ds^{2} = -dt^{2} + a(t)^{2} (\frac{dr^{2}}{1 - k r^{2}} + r^{2} d\theta^{2} + r^{2} \sin^{2}\theta d\varphi^{2}) \land a(t) > 0 \land r > 0 \land 0 < \theta < \pi \land 1 - k r^{2} > 0 \implies R_{tt} = -\frac{3 a''(t)}{a(t)} \land R = 6 (\frac{a''(t)}{a(t)} + \frac{a'(t)^{2} + k}{a(t)^{2}}))$
+% The Einstein tensor has divergence zero.
+\item $\displaystyle \forall t, r, \theta, \varphi \in \mathbb{R}\ \forall a \in C^{\infty}(\mathbb{R})\ (ds^{2} = -dt^{2} + a(t)^{2} (dr^{2} + r^{2} d\theta^{2} + r^{2} \sin^{2}\theta d\varphi^{2}) \land a(t) > 0 \land r > 0 \land 0 < \theta < \pi \implies \nabla_{i} (R^{ij} - \frac{1}{2} R g^{ij}) = 0)$
+% Kasner, with rational exponents.
+\item $\displaystyle \forall t, x, y, z \in \mathbb{R}\ (ds^{2} = -dt^{2} + t^{-\frac{2}{3}} dx^{2} + t^{\frac{4}{3}} dy^{2} + t^{\frac{4}{3}} dz^{2} \land t > 0 \implies R_{ij} = 0)$
+% A plane wave.
+\item $\displaystyle \forall u, v, x, y \in \mathbb{R}\ \forall h \in C^{\infty}(\mathbb{R}^{3})\ (ds^{2} = h(u, x, y) du^{2} + 2 du dv + dx^{2} + dy^{2} \implies R = 0 \land R_{uu} = -\frac{1}{2} (\frac{\partial^{2} h(u, x, y)}{\partial x^{2}} + \frac{\partial^{2} h(u, x, y)}{\partial y^{2}}))$
+% Goedel.
+\item $\displaystyle \forall t, x, y, z, a \in \mathbb{R}\ (ds^{2} = a^{2} (dt^{2} - dx^{2} + \frac{1}{2} e^{2x} dy^{2} - dz^{2} + 2 e^{x} dt dy) \land a > 0 \implies R = \frac{1}{a^{2}})$
+% Eddington and Finkelstein: a mixed term, no diagonal term for r.
+\item $\displaystyle \forall v, r, \theta, \varphi, m \in \mathbb{R}\ (ds^{2} = -(1 - \frac{2 m}{r}) dv^{2} + 2 dv dr + r^{2} d\theta^{2} + r^{2} \sin^{2}\theta d\varphi^{2} \land r > 0 \land 0 < \theta < \pi \implies R_{ij} = 0)$
+% Reissner and Nordstroem.
+\item $\displaystyle \forall t, r, \theta, \varphi, m, q \in \mathbb{R}\ (ds^{2} = -(1 - \frac{2 m}{r} + \frac{q^{2}}{r^{2}}) dt^{2} + \frac{dr^{2}}{1 - \frac{2 m}{r} + \frac{q^{2}}{r^{2}}} + r^{2} d\theta^{2} + r^{2} \sin^{2}\theta d\varphi^{2} \land r > 0 \land 0 < \theta < \pi \land r^{2} - 2 m r + q^{2} > 0 \implies R = 0 \land R_{tt} = \frac{q^{2}}{r^{4}} (1 - \frac{2 m}{r} + \frac{q^{2}}{r^{2}}))$
+% Kerr.
+\item $\displaystyle \forall t, r, \theta, \varphi, m, a \in \mathbb{R}\ (ds^{2} = -(1 - \frac{2 m r}{r^{2} + a^{2} \cos^{2}\theta}) dt^{2} - \frac{4 m a r \sin^{2}\theta}{r^{2} + a^{2} \cos^{2}\theta} dt d\varphi + \frac{r^{2} + a^{2} \cos^{2}\theta}{r^{2} - 2 m r + a^{2}} dr^{2} + (r^{2} + a^{2} \cos^{2}\theta) d\theta^{2} + (r^{2} + a^{2} + \frac{2 m a^{2} r \sin^{2}\theta}{r^{2} + a^{2} \cos^{2}\theta}) \sin^{2}\theta d\varphi^{2} \land r > 0 \land 0 < \theta < \pi \land r^{2} - 2 m r + a^{2} > 0 \implies R_{ij} = 0)$
+% Domains, roots and hyperbolic functions.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + \cosh^{2} x dy^{2} \implies R = -2)$
+% Zero is excluded, both signs of x are allowed.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + \sinh^{2} x dy^{2} \land x \ne 0 \implies R = -2)$
+% A declared symmetry, read with both indices raised.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + x^{2} dy^{2} \land x > 0 \land T_{ij} = T_{ji} \implies T^{ij} = T^{ji})$
+% Two derivatives exist and are continuous.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{2}(\mathbb{R}^{2})\ (ds^{2} = dx^{2} + dy^{2} \implies \partial_{x} \partial_{y} f(x, y) = \partial_{y} \partial_{x} f(x, y))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land x \ge 0 \implies \sqrt{x} \sqrt{x} = x)$
+% The sine is negative between pi and 2 pi.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land \pi < x < 2\pi \implies \sqrt{\sin^{2} x} = -\sin x)$
+% The number 3 is less than pi.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land 0 < x < 3 \implies \sqrt{\sin^{2} x} = \sin x)$
+% One coordinate only.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} \implies R = 0)$
+% A function applied to a function, without parentheses.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R})\ (ds^{2} = dx^{2} + dy^{2} \implies \partial_{x} \sin 2 f(x) = 2 f'(x) \cos 2 f(x))$
+% A connection of its own does not change the symbols of the first kind.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \operatorname{diag}(1, x) \land \Gamma^{i}{}_{jk} = \delta^{i}_{j} \delta_{kx} \implies [22, 1] = -\frac{1}{2})$
+% Conditions on the value of a function, and the angles that are multiples of \pi/12.
+% A condition on a cosine.
+\item $\displaystyle \forall r, \theta, t, a \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land \cos t > 0 \implies \frac{\cos t}{\cos t} = 1)$
+\item $\displaystyle \forall r, \theta, t, a \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land \cos t > 0 \implies \cos t \sec t = 1)$
+\item $\displaystyle \forall r, \theta, t, a \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land \cos \theta > 0 \implies \frac{1}{\cos \theta} = \sec \theta)$
+\item $\displaystyle \forall r, \theta, t, a \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land \cos \theta > 0 \implies \partial_{\theta} \sec \theta = \sec \theta \tan \theta)$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \implies \sin(\frac{\pi}{4}) = \frac{1}{\sqrt{2}} \land \cos(\frac{\pi}{3}) = \frac{1}{2} \land \sin(\frac{\pi}{12}) = \frac{\sqrt{6} - \sqrt{2}}{4} \land \cos(\frac{7 \pi}{12}) = \frac{\sqrt{2} - \sqrt{6}}{4})$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \implies \cos(\theta + \frac{\pi}{3}) + \cos(\theta - \frac{\pi}{3}) = \cos \theta \land \sin(\theta + \frac{\pi}{4}) = \frac{\sin \theta + \cos \theta}{\sqrt{2}})$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land \sin \theta \ne 0 \land \cos \theta \ne 0 \implies \tan \theta \cot \theta = 1)$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land \sin \theta < 0 \implies \sqrt{\sin^{2} \theta} = -\sin \theta)$
+\end{enumerate}
+
+% FILE: false_coordinate_tensors
+\subsection{Tensors in coordinates: false statements (38)}
+The statements of the previous block, or similar ones, with one small change. All of them are false and must be refuted at a point whose certificate the checker accepts.
+
+\paragraph{Purpose.} A regression test against false proofs: a sign, a factor, an index, a partial derivative in place of the covariant one, an identity of flat spaces in a curved one, one term of a metric.
+
+\paragraph{Where from.} Each one changes a true statement. Their falsity was confirmed by the oracle of \texttt{tools/fuzz/fuzz\_coordinate\_tensors.py}, which computes with truncated Taylor series.
+
+\paragraph{What the engine needs in order to pass.} A point with rational coordinates where the hypotheses hold and the two sides, enclosed in intervals, differ.
+
+\paragraph{Format expected by the test.} One \texttt{\textbackslash item} per statement, written as \texttt{\$\textbackslash displaystyle ...\$}, in the notation of section 5.10b of \texttt{INSTRUCTION.md}: the coordinates are quantified real letters, the metric is a line element $ds^{2} = \dots$ or a table $g_{ij} = \dots$, an index is a free letter, a number or the name of a coordinate, and $\nabla$, $\partial$, $\mathcal{L}$ stand for the covariant, the partial and the Lie derivative.
+
+\paragraph{Expected result.} Every statement refuted, with an accepted certificate; the same certificate with the opposite answer is not accepted.
+
+\begin{enumerate}
+% Christoffel symbols: a sign, a factor, a derivative.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land r > 0 \implies \Gamma^{r}{}_{\theta\theta} = r)$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land r > 0 \implies \Gamma^{\theta}{}_{r\theta} = \frac{2}{r})$
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(1, 2 x, 2 y) \land x > 0 \land y > 0 \implies \Gamma^{2}{}_{12} = \frac{1}{x})$
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(1, x^{2}, x^{2} \sin^{2} y) \land x > 0 \land 0 < y < \pi \implies [22, 1] = x)$
+% The partial derivative in place of the covariant one.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land r > 0 \implies \partial_{k} g_{ij} = 0)$
+% Curvature: a sign, a factor, a space that is not flat.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = \frac{dx^{2} + dy^{2}}{y^{2}} \land y > 0 \implies R = 2)$
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(1, x^{2} + 1, x^{2} + 1) \implies R_{1212} = \frac{1}{x^{2} + 1})$
+% The sign of the book for the Ricci tensor, without the declaration.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(1, 2 x, 2 y) \land x > 0 \land y > 0 \implies R_{11} = -\frac{1}{4 x^{2}})$
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (ds^{2} = dx^{2} - x^{2} dy^{2} - x^{2} dz^{2} \land x > 0 \implies R_{ijkl} = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + (x^{2} + 1) dy^{2} \implies R_{ijkl} = 0)$
+\item $\displaystyle \forall a, b, u, v \in \mathbb{R}\ (ds^{2} = b^{2} du^{2} + (a + b \cos u)^{2} dv^{2} \land a > b \land b > 0 \implies R = -\frac{2 \cos u}{b (a + b \cos u)})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + \sinh^{2} x dy^{2} \land x \ne 0 \implies R = -1)$
+% The condition on x is missing, but at x = 1 everything is defined and the two sides differ.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \operatorname{diag}(1, x) \implies R = -\frac{1}{2 x^{2}})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f, h \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land g_{ij} = \operatorname{diag}(f(x, y), h(x, y)) \land f(x, y) > 0 \land h(x, y) > 0 \implies R_{ij} = R g_{ij})$
+% True in two dimensions only, up to the factor.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ \forall f, h \in C^{\infty}(\mathbb{R}^{3})\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(f(x, y, z), 1, h(x, y, z)) \land f(x, y, z) > 0 \land h(x, y, z) > 0 \implies R_{ij} = \frac{1}{3} R g_{ij})$
+% Identities with the wrong sign, or that hold in a flat space only.
+\item $\displaystyle \forall r, \theta, \varphi \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} + r^{2} \sin^{2}\theta d\varphi^{2} \land r > 0 \land 0 < \theta < \pi \implies \nabla_{i} V^{i} = \partial_{i} V^{i})$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land r > 0 \implies \nabla_{i} V^{i} = \partial_{r} V^{r} + \partial_{\theta} V^{\theta})$
+\item $\displaystyle \forall u, v \in \mathbb{R}\ (ds^{2} = du^{2} + \sin^{2} u dv^{2} \land 0 < u < \pi \implies \nabla_{k} \nabla_{l} V^{i} = \nabla_{l} \nabla_{k} V^{i})$
+\item $\displaystyle \forall u, v \in \mathbb{R}\ (ds^{2} = du^{2} + \sin^{2} u dv^{2} \land 0 < u < \pi \implies \nabla_{k} \nabla_{l} V^{i} - \nabla_{l} \nabla_{k} V^{i} = -R^{i}{}_{jkl} V^{j})$
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(1, x^{2} + 1, x^{2} + 1) \implies \nabla_{m} R_{ijkl} + \nabla_{k} R_{ijlm} - \nabla_{l} R_{ijmk} = 0)$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land r > 0 \implies \mathcal{L}_{V} g_{ij} = \nabla_{i} V_{j} - \nabla_{j} V_{i})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \operatorname{diag}(1, 1) \implies \nabla_{i} V_{j} = \nabla_{j} V_{i})$
+% Not a rotation.
+\item $\displaystyle \forall \theta, \varphi \in \mathbb{R}\ (ds^{2} = d\theta^{2} + \sin^{2}\theta d\varphi^{2} \land 0 < \theta < \pi \land V^{i} = (\cos\varphi, \cot\theta \cos\varphi) \implies \nabla_{i} V_{j} + \nabla_{j} V_{i} = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + x^{2} dy^{2} \land x > 0 \land T_{ij} = -T_{ji} \implies T^{ij} = T^{ji})$
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{3})\ (ds^{2} = dx^{2} + x^{2} dy^{2} + dz^{2} \land x > 0 \implies \nabla^{i} \nabla_{i} f(x, y, z) = \partial_{x} \partial_{x} f(x, y, z) + \partial_{y} \partial_{y} f(x, y, z) + \partial_{z} \partial_{z} f(x, y, z))$
+% The term with the first derivative is missing.
+\item $\displaystyle \forall r, \theta, z \in \mathbb{R}\ \forall f \in C^{2}(\mathbb{R}^{3})\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} + dz^{2} \land r > 0 \implies \nabla^{i} \nabla_{i} f(r, \theta, z) = \frac{\partial^{2} f(r, \theta, z)}{\partial r^{2}} + \frac{1}{r^{2}} \frac{\partial^{2} f(r, \theta, z)}{\partial \theta^{2}} + \frac{\partial^{2} f(r, \theta, z)}{\partial z^{2}})$
+% A connection that is given and is not symmetric: the torsion does not vanish.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \operatorname{diag}(1, 1) \land A^{i}{}_{jk} = x \delta^{i}_{j} \delta_{kx} \land \Gamma^{i}{}_{jk} = A^{i}{}_{jk} \implies R^{i}{}_{jkl} V^{j} = \nabla_{k} \nabla_{l} V^{i} - \nabla_{l} \nabla_{k} V^{i})$
+% Spaces of general relativity with one term changed.
+\item $\displaystyle \forall t, r, \theta, \varphi, m \in \mathbb{R}\ (ds^{2} = -(1 - \frac{2m}{r}) dt^{2} + \frac{dr^{2}}{1 - \frac{m}{r}} + r^{2} d\theta^{2} + r^{2} \sin^{2}\theta d\varphi^{2} \land m > 0 \land r > 2m \land 0 < \theta < \pi \implies R_{ij} = 0)$
+\item $\displaystyle \forall t, r, \theta, \varphi, H \in \mathbb{R}\ (ds^{2} = -(1 - H^{2} r^{2}) dt^{2} + \frac{dr^{2}}{1 - H^{2} r^{2}} + r^{2} (d\theta^{2} + \sin^{2}\theta d\varphi^{2}) \land r > 0 \land 1 - H^{2} r^{2} > 0 \land 0 < \theta < \pi \implies R_{ij} = H^{2} g_{ij})$
+\item $\displaystyle \forall t, r, \theta, \varphi, k \in \mathbb{R}\ \forall a \in C^{\infty}(\mathbb{R})\ (ds^{2} = -dt^{2} + a(t)^{2} (\frac{dr^{2}}{1 - k r^{2}} + r^{2} d\theta^{2} + r^{2} \sin^{2}\theta d\varphi^{2}) \land a(t) > 0 \land r > 0 \land 0 < \theta < \pi \land 1 - k r^{2} > 0 \implies R = 6 (\frac{a''(t)}{a(t)} + \frac{a'(t)^{2} - k}{a(t)^{2}}))$
+\item $\displaystyle \forall v, r, \theta, \varphi, m \in \mathbb{R}\ (ds^{2} = -(1 - \frac{2 m}{r^{2}}) dv^{2} + 2 dv dr + r^{2} d\theta^{2} + r^{2} \sin^{2}\theta d\varphi^{2} \land r > 0 \land 0 < \theta < \pi \implies R_{ij} = 0)$
+% Kerr without one term. The engine crashed here: the work budget ended while a long numerator was being factored for the explanation.
+\item $\displaystyle \forall t, r, \theta, \varphi, m, a \in \mathbb{R}\ (ds^{2} = -(1 - \frac{2 m r}{r^{2} + a^{2} \cos^{2}\theta}) dt^{2} - \frac{4 m a r \sin^{2}\theta}{r^{2} + a^{2} \cos^{2}\theta} dt d\varphi + \frac{r^{2} + a^{2} \cos^{2}\theta}{r^{2} - 2 m r + a^{2}} dr^{2} + (r^{2} + a^{2} \cos^{2}\theta) d\theta^{2} + (r^{2} + a^{2}) \sin^{2}\theta d\varphi^{2} \land r > 0 \land 0 < \theta < \pi \land r^{2} - 2 m r + a^{2} > 0 \implies R_{ij} = 0)$
+% Roots and functions.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land \pi < x < 2\pi \implies \sqrt{\sin^{2} x} = \sin x)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land x > -1 \implies \sqrt{x + 1} = x + 1)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R})\ (ds^{2} = dx^{2} + dy^{2} \implies \partial_{x} \sin f(x) = f'(x) \sin f(x))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \operatorname{diag}(1, x) \implies [22, 1] = \frac{1}{2})$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \implies \cos(\frac{5 \pi}{6}) = \frac{\sqrt{3}}{2})$
+% The sine is negative.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land \sin \theta < 0 \implies \sqrt{\sin^{2} \theta} = \sin \theta)$
+\end{enumerate}
+
+% FILE: coordinate_tensor_requests
+\subsection{Tensors in coordinates: requests (16)}
+An implication whose conclusion is an expression without $=$ asks for its components.
+
+\paragraph{Purpose.} The program computes what the books ask to compute: Christoffel symbols, the Riemann and the Ricci tensor, the scalar curvature, a Laplacian.
+
+\paragraph{Where from.} Problems of David C. Kay, \emph{Schaum's Outline of Tensor Calculus}, cited above each statement, and the usual metrics.
+
+\paragraph{What the engine needs in order to pass.} The components in lexicographic order, simplified, without those that are zero. The test compares them with the results of the books, kept in the test itself.
+
+\paragraph{Format expected by the test.} One \texttt{\textbackslash item} per statement, written as \texttt{\$\textbackslash displaystyle ...\$}, in the notation of section 5.10b of \texttt{INSTRUCTION.md}: the coordinates are quantified real letters, the metric is a line element $ds^{2} = \dots$ or a table $g_{ij} = \dots$, an index is a free letter, a number or the name of a coordinate, and $\nabla$, $\partial$, $\mathcal{L}$ stand for the covariant, the partial and the Lie derivative.
+
+\paragraph{Expected result.} Every request solved with the expected components and an accepted certificate; a certificate with one component changed is not accepted.
+
+\begin{enumerate}
+% Kay, Schaum, problem 6.5.
+\item $\displaystyle \forall r, \theta, \varphi \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} + r^{2} \sin^{2}\theta d\varphi^{2} \land r > 0 \land 0 < \theta < \pi \implies \Gamma^{i}{}_{jk})$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land r > 0 \implies R_{ij})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = \frac{dx^{2} + dy^{2}}{y^{2}} \land y > 0 \implies R)$
+% Kay, Schaum, problem 8.13.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(1, 2x, 2y) \land x > 0 \land y > 0 \implies R_{ij})$
+% Kay, Schaum, problem 8.13.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(1, 2x, 2y) \land x > 0 \land y > 0 \implies R)$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ \forall f \in C^{2}(\mathbb{R}^{2})\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land r > 0 \implies \nabla^{i} \nabla_{i} f(r, \theta))$
+% Schwarzschild.
+\item $\displaystyle \forall t, r, \theta, \varphi, m \in \mathbb{R}\ (ds^{2} = -(1 - \frac{2m}{r}) dt^{2} + \frac{dr^{2}}{1 - \frac{2m}{r}} + r^{2} d\theta^{2} + r^{2} \sin^{2}\theta d\varphi^{2} \land m > 0 \land r > 2m \land 0 < \theta < \pi \implies \Gamma^{i}{}_{jk})$
+% Kay, Schaum, problem 8.28.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(\ln y, \ln y, \ln y) \land y > 1 \implies R_{ijkl})$
+% Kay, Schaum, problem 8.26.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ \forall f, p, h \in C^{\infty}(\mathbb{R})\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(f(y), p(y), h(y)) \land f(y) > 0 \land p(y) > 0 \land h(y) > 0 \implies R_{ijkl})$
+% Kay, Schaum, problem 8.29.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(e^{y}, 1, e^{y}) \implies R_{ijkl})$
+% Kay, Schaum, problem 9.26: the Einstein tensor.
+\item $\displaystyle \forall r, \theta, \varphi, t \in \mathbb{R}\ \forall f, h \in C^{\infty}(\mathbb{R}^{2})\ (ds^{2} = e^{f(r, t)} dr^{2} + r^{2} (d\theta^{2} + \sin^{2}\theta d\varphi^{2}) - e^{h(r, t)} dt^{2} \land r > 0 \land 0 < \theta < \pi \implies R_{ij} - \frac{1}{2} R g_{ij})$
+% Kay, Schaum, problem 6.26.
+\item $\displaystyle \forall r, \theta, z \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} + dz^{2} \land r > 0 \implies \Gamma^{i}{}_{jk})$
+% Kay, Schaum, problem 6.26, symbols of the first kind.
+\item $\displaystyle \forall r, \theta, z \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} + dz^{2} \land r > 0 \implies [jk, i])$
+% Kay, Schaum, problem 7.39.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = x dx^{2} + y dy^{2} \land x > 0 \land y > 0 \implies \Gamma^{i}{}_{jk})$
+% Kay, Schaum, problem 8.24: the curvature of the plane of two vectors.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(1, 2 x, 2 y) \land x > 0 \land y > 0 \land U^{i} = (1, 0, 1) \land V^{i} = (1, 1, 1) \implies \frac{R_{ijkl} U^{i} V^{j} U^{k} V^{l}}{(g_{ik} g_{jl} - g_{il} g_{jk}) U^{i} V^{j} U^{k} V^{l}})$
+% Kay, Schaum, problem 8.27.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R})\ (x^{i} = (x, y, z) \land g_{ij} = \operatorname{diag}(f(y), f(y), f(y)) \land f(y) > 0 \implies R_{ijkl})$
+\end{enumerate}
+
+% FILE: coordinate_tensors_beyond
+\subsection{Tensors in coordinates: outside the notation (12)}
+Statements that look like tensor calculus and must not be read as something else.
+
+\paragraph{Purpose.} The reader refuses, with a reason, indices in the wrong places, definitions through the tensor itself and symmetries declared for other positions.
+
+\paragraph{Expected result.} Every statement unsupported, with its reason.
+
+\begin{enumerate}
+% Outside the notation.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \operatorname{diag}(1, x) \implies V_{i} V_{i} = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \operatorname{diag}(1, 1) \implies V_{i} = W^{i})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy \implies R = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \operatorname{diag}(1, 1) \implies \nabla_{i} \Gamma^{j}{}_{kl} = 0)$
+% An equation among the conditions: the point moves on a curve, and derivatives across it would lose their meaning.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land r = 1 \implies R = 0)$
+\item $\displaystyle \forall a, x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \operatorname{diag}(1, 1) \implies V^{a} = V^{a})$
+% A tensor that is defined through itself is a condition, not a definition. The first statement is true because no such tensor exists; it was once declared false, with a certificate that the checker accepted.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land T_{ij} = T_{ij} + \delta_{ij} \implies T_{ij} = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land A_{ij} = B_{ij} \land B_{ij} = A_{ij} \implies A_{ij} = 0)$
+% Symmetries declared for other positions of the indices.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + x^{2} dy^{2} \land x > 0 \land T^{i}{}_{jk} = T^{i}{}_{kj} \land T_{ijk} = T_{jik} \implies T^{i}{}_{jk} = T^{j}{}_{ik})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + x^{2} dy^{2} \land x > 0 \land T^{i}{}_{jk} = T^{i}{}_{kj} \land T_{ijk} = T_{jik} \implies T^{x}{}_{yk} = T^{y}{}_{xk})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + x^{2} dy^{2} \land x > 0 \land T^{i}{}_{j} = T^{j}{}_{i} \implies T^{x}{}_{y} = T^{y}{}_{x})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + x^{2} dy^{2} \land x > 0 \land T_{ij} = T_{ji} \implies T^{i}{}_{j} = T^{j}{}_{i})$
+\end{enumerate}
+
+% FILE: coordinate_tensors_open
+\subsection{Tensors in coordinates: statements that must stay undecided (25)}
+Statements that the method reads and must not decide, because a hypothesis is missing or the method does not reach them.
+
+\paragraph{Purpose.} A regression test on domains: a value that is not defined somewhere under the hypotheses, a root whose argument has no known sign, a function that is not differentiable enough. Proving one of them would prove something false or something without meaning.
+
+\paragraph{Expected result.} Every statement not proved, with the condition that is missing.
+
+\begin{enumerate}
+% A denominator or a determinant that the hypotheses do not exclude to be zero.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \implies \Gamma^{\theta}{}_{r\theta} = \frac{1}{r})$
+% The component is not used, but it is not defined at x = 0.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \begin{pmatrix} \frac{1}{x} & 1 \\ 1 & 0 \end{pmatrix} \implies g^{11} = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land V^{i} = (1, \frac{1}{x}) \implies V_{1} = 1)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land V^{i} = (1, \ln x) \implies V_{1} = 1)$
+% Zero times something that is not defined.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \operatorname{diag}(1, x^{2}) \implies 0 R = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land x \ge 0 \implies \sqrt{x^{2}} = x)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land x \ge 0 \implies \partial_{x} \sqrt{x^{2}} = 1)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land 0 \le x \le \pi \implies \partial_{x} \sqrt{\sin^{2} x} = \cos x)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \operatorname{diag}(1, 0) \implies R = 0)$
+% The condition holds, but the method does not see it.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + (2 + \sinh x)^{2} dy^{2} \land x > 0 \implies R_{ij} = \frac{1}{2} R g_{ij})$
+% The cotangent is not defined at t = 0.
+\item $\displaystyle \forall r, \theta, t, a \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land \cos t > 0 \implies \tan t \cot t = 1)$
+% The tangent is not defined at pi/2.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land \sin \theta \ne 0 \implies \tan \theta \cot \theta = 1)$
+% A sign that the hypotheses do not give.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + (\sqrt{x^{2}})^{2} dy^{2} \land x \ne 0 \implies R = 0)$
+% False at x = -1: the root is not computed without the sign of x.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \implies \sqrt{x^{2}} = x)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land 0 < x < 2\pi \implies \sqrt{\sin^{2} x} = \sin x)$
+% 16/5 is greater than pi.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land 0 < x < \frac{16}{5} \implies \sqrt{\sin^{2} x} = \sin x)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land 0 < x < \pi \implies \sqrt{\sin^{2} (2 x)} = \sin (2 x))$
+% Metrics that are missing, not symmetric or defined through themselves.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \begin{pmatrix} 1 & x \\ 0 & 1 \end{pmatrix} \implies R = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \implies R = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = R_{ij} \implies R = 2)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land g_{ij} = \delta_{ij} + \nabla_{i} V_{j} \implies R = 0)$
+% Hypotheses that no point satisfies: no counterexample exists, and no proof is given.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land x > 0 \land x < 0 \implies R = 5)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land x^{2} < 0 \implies R = 5)$
+% More derivatives than the declaration of the function allows.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{1}(\mathbb{R}^{2})\ (ds^{2} = dx^{2} + dy^{2} \implies \partial_{x} \partial_{y} f(x, y) = \partial_{y} \partial_{x} f(x, y))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{1}(\mathbb{R}^{2})\ (ds^{2} = dx^{2} + f(x, y)^{2} dy^{2} \land f(x, y) > 0 \implies R = R)$
+\end{enumerate}
+
 
 \section{trigonometry}
 
