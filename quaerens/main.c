@@ -1344,6 +1344,11 @@
  *  338. Somme di esponenziali reali e complessi.
  *  339. Famiglie lineari, supporti finiti e basi.
  *  270. Condizioni periodiche con una misura comune qualsiasi delle fasi: \pi x, \sqrt{2} x (prima di prove()).
+ *  620. Calcolo esponenziale con parametri: integrali di polinomi esponenziali
+ *       con lettere reali e intere (620a la lettura, 620b le somme di
+ *       esponenziali, 620c i campioni, 620d il valore di un'espressione, 620e
+ *       l'albero dei casi, 620f la scrittura, 620g il certificato e l'ingresso;
+ *       prima di pu_prove()).
  *  271. Condizioni con le fasi in |x - c|: le soluzioni periodiche tagliate sui due lati del centro (prima di prove()).
  *  272. Frequenze alte: le celle di un periodo respinte dal checker si dimezzano (dentro 18p-33 e prima di prove()).
  *  291. Fase comune: l'insieme angolare e la catena del cambio di variabile.
@@ -329369,6 +329374,2133 @@ static Verdict pu_prove(const Item *item) {
     return verdict;
 }
 
+/* =============================================================================
+ * 620. CALCOLO ESPONENZIALE CON PARAMETRI
+ * =============================================================================
+ *
+ * A che cosa serve. I capitoli 180-183 calcolano i coefficienti di Fourier
+ * quando l'unica lettera è l'indice intero. I libri chiedono anche
+ *
+ *     \forall \alpha \in \mathbb{R}\ (0 < \alpha < 1 \implies \forall n \in \mathbb{Z}\
+ *         (\frac{1}{2\pi}\int_{-\pi}^{\pi} \cos(\alpha x) e^{-inx} dx = ...))
+ *
+ * l'ortogonalità per ogni coppia di indici, la corda pizzicata in un punto p,
+ * la trasformata di e^{-2\pi|k|y} su tutta la retta. Sono tutti integrali di
+ * polinomi esponenziali \sum c x^m e^{zx} in cui c, z e gli estremi contengono
+ * lettere: una sola formula per la primitiva, più la domanda di quando un
+ * esponente si annulla e di dove cadono i punti in cui f cambia forma.
+ *
+ * LA FAMIGLIA. Uguaglianze tra espressioni fatte di numeri, \pi, i, lettere
+ * reali e intere, esponenziali, seni, coseni e funzioni iperboliche di
+ * argomenti razionali nelle lettere, valori assoluti, funzioni per casi,
+ * integrali di polinomi esponenziali tra estremi finiti o infiniti,
+ * coefficienti \hat{f}(u). Restano fuori le integrande in cui la variabile sta
+ * a un denominatore, sotto una radice o in un esponente di secondo grado.
+ *
+ * COME SI CERCA (una sola ricerca per la prova e per il controesempio)
+ *
+ * 620a. La lettura: un albero FrNode. L'integrale non è un nodo del capitolo
+ *       9, quindi le espressioni si leggono qui.
+ * 620b. Le somme \sum c e^{t}, con c e t frazioni (capitolo 7) nelle lettere.
+ * 620c. I campioni: punti esatti che soddisfano le ipotesi, presi da numeri
+ *       piccoli, multipli di \pi e coincidenze tra lettere. Dove il conto
+ *       chiede "questa quantità si annulla?" o "che segno ha?" si guardano i
+ *       campioni del caso in corso. Se concordano si va avanti; se no il caso
+ *       si divide. I campioni si cercano anche apposta, risolvendo la
+ *       quantità rispetto a una lettera: è così che si trova la risonanza a = n.
+ * 620d. Il valore di un'espressione e degli integrali.
+ * 620e. L'albero dei casi. In ogni foglia la differenza dei due membri si
+ *       calcola nei campioni: se in un campione esatto non è zero, quel punto
+ *       è un controesempio; se è zero in tutti, il caso è una foglia della
+ *       prova.
+ * 620f. La scrittura delle risposte e della spiegazione.
+ * 620g. Il certificato, le richieste e l'ingresso.
+ *
+ * I campioni e i double guidano soltanto la ricerca. La prova è l'albero dei
+ * casi, e il controesempio è il punto esatto: li decide checker.c (capitolo
+ * 620 del verificatore), che rilegge l'enunciato, rifà gli integrali e
+ * dimostra da solo ogni segno e ogni quantità diversa da zero.
+ */
+
+#define FR_LETTERS 16          /* lettere quantificate */
+#define FR_SAMPLES 240         /* campioni, compresi quelli cercati apposta */
+#define FR_ITEMS 24            /* ipotesi, uguaglianze, funzioni, condizioni di un caso */
+#define FR_NAMES 40            /* nomi legati uno dentro l'altro */
+#define FR_CELLS 8             /* integrali uno dentro l'altro */
+#define FR_FORMS 96            /* quantità per cui si sono già cercati campioni */
+#define FR_DEPTH 12            /* distinzioni di casi una dentro l'altra */
+#define FR_ROWS 64             /* righe di una risposta */
+#define FR_TEXT 32768          /* testo di una risposta o dell'albero dei casi */
+#define FR_WORK 400000         /* visite di nodi per un enunciato */
+enum { FR_ATOM = 3000, FR_DUMMY = 3100, FR_GREEK = 256, FR_CONSTANT = 1024 };
+
+enum {
+    FR_NUM, FR_VAR, FR_ADD, FR_SUB, FR_MUL, FR_DIV, FR_NEG, FR_POW, FR_EXP, FR_SIN, FR_COS, FR_TAN, FR_COT,
+    FR_SINH, FR_COSH, FR_TANH, FR_COTH, FR_LN, FR_ROOT, FR_ABS, FR_BAR, FR_INT, FR_CASES, FR_CALL, FR_HAT, FR_INF,
+    FR_REL, FR_AND, FR_OR, FR_WHOLE, FR_BROKEN
+};
+enum { FR_EQ, FR_NE, FR_LT, FR_LE, FR_GT, FR_GE };
+enum { FR_NEGATIVE = 1, FR_NULL = 2, FR_POSITIVE = 4 };                       /* segni osservati, da unire */
+enum { FR_ZERO_SPLIT = 1, FR_SIGN_SPLIT, FR_MOD_SPLIT, FR_CUT, FR_BOUNDS };    /* ciò che manca al conto */
+
+/* Un nodo dell'enunciato: op dice quale, name è la lettera di VAR, la
+ * variabile legata di INT, la funzione di CALL e HAT, il confronto di REL. I
+ * figli di INT sono gli estremi e il corpo; quelli di CASES il valore, la
+ * condizione e la riga seguente. text e length sono la scrittura originale di
+ * un integrale o di un coefficiente, per la spiegazione. */
+typedef struct FrNode {
+    int op, name, length;
+    Frac value;
+    const char *text;
+    struct FrNode *a, *b, *c;
+} FrNode;
+
+/* c e^{t}, una somma di questi termini con esponenti distinti, e il
+ * quoziente di due somme (den ha sempre almeno un termine). */
+typedef struct { Rat c, t; } FrTerm;
+typedef struct { int n; FrTerm *at; } FrSum;
+typedef struct { FrSum num, den; } FrValue;
+
+typedef struct { double re, im; } FrPoint;
+
+/* Un campione: un valore per ogni lettera. exact dice che tutti i valori sono
+ * scritti anche come exact_value[k], per \pi se turn[k]: solo questi possono
+ * diventare un controesempio. */
+typedef struct {
+    double value[FR_LETTERS];
+    Frac exact_value[FR_LETTERS];
+    char turn[FR_LETTERS];
+    int exact;
+} FrSample;
+
+/* Un estremo d'integrazione: at, oppure +infinito (1) o -infinito (-1). */
+typedef struct { Rat at; int infinite; } FrEnd;
+
+/* Una condizione del caso in corso: form ha uno dei segni in signs. Se name
+ * non è 0 dice invece che quella lettera è congruente a rest modulo modulus. */
+typedef struct { Rat form; int signs, name; long long rest, modulus; } FrPath;
+
+/* Lo stato di una ricerca. Si copia per intero quando un caso si divide, e
+ * ciò che punta sta nell'arena; i testi che crescono stanno in shared.
+ *
+ * letter[]: le lettere quantificate; l'atomo FR_ATOM + k vale (lettera -
+ * shift) / scale, e cambia quando si divide per classi di resto; gone dice che
+ * un'uguaglianza l'ha già ricavata dalle altre. at[]: i nomi e il loro valore,
+ * cercato dall'ultimo; i primi sono le lettere. active[]: i campioni del caso.
+ * cell[]: gli integrali aperti, con bounded se le condizioni possono contare
+ * sull'ordine degli estremi. need*: la domanda rimasta aperta. */
+typedef struct {
+    const char *p;
+    int bars, integrals, nesting;
+    struct { int name, whole, gone; long long scale, shift; const FrNode *when; } letter[FR_LETTERS];
+    int letters;
+    struct { int name, var; const FrNode *body; } function[FR_ITEMS];
+    int functions;
+    const FrNode *guard[FR_ITEMS], *left[FR_ITEMS], *right[FR_ITEMS];
+    int guards, claims, request;
+    const char *request_end;
+    struct { int name; Rat value; } at[FR_NAMES];
+    int bound;
+    FrSample *sample;
+    int *samples;                     /* quanti campioni, comune a tutti i casi */
+    int active[FR_SAMPLES], actives;
+    struct { FrEnd end[2]; int bounded; } cell[FR_CELLS];
+    int cells;
+    FrPath path[FR_ITEMS];
+    int paths;
+    Poly probed[FR_FORMS];
+    int probes, probing;
+    int need, need_letter, need_modulus;
+    Rat need_form;
+    const char *why;
+    struct FrShared *shared;
+} Fr;
+
+/* Una riga di una risposta: il valore, le condizioni, i campioni del caso. */
+typedef struct { FrValue value; FrPath path[FR_ITEMS]; int paths, active[FR_SAMPLES], actives; } FrRow;
+
+/* Ciò che i casi hanno in comune: l'albero già scritto, le righe della
+ * risposta, il campione che smentisce, il lavoro fatto, e se il passaggio in
+ * corso racconta la prova. */
+typedef struct FrShared {
+    char tree[FR_TEXT], answer[FR_TEXT];
+    size_t trees;
+    FrRow row[FR_ROWS];
+    int rows, witness, broken, telling;
+    long long work;
+} FrShared;
+
+/* 620a. LA LETTURA */
+
+static const char *const fr_greek[] = {"\\alpha", "\\beta", "\\gamma", "\\delta", "\\epsilon", "\\varepsilon", "\\zeta", "\\eta", "\\theta",
+    "\\lambda", "\\mu", "\\nu", "\\xi", "\\rho", "\\sigma", "\\tau", "\\phi", "\\varphi", "\\omega"};
+
+/* Annota il primo motivo per cui il conto si ferma. */
+static int fr_stop(Fr *q, const char *why) { if (!q->why) q->why = why; return 0; }
+/* 1 se il conto non può proseguire: un motivo di rinuncia, una domanda aperta
+ * o un errore. */
+static int fr_halted(const Fr *q) { return q->why || q->need || failure; }
+
+/* Salta gli spazi di LaTeX e i comandi che cambiano solo l'aspetto. */
+static void fr_space(Fr *q) {
+    for (const char *next;;) {
+        q->p = fou_skip(q->p);
+        if (!(next = fou_word(q->p, "\\left")) && !(next = fou_word(q->p, "\\right")) && !(next = fou_word(q->p, "\\displaystyle"))) return;
+        q->p = next;
+    }
+}
+/* Salta word, se il testo comincia così; ritorna 1 se c'era. */
+static int fr_take(Fr *q, const char *word) {
+    fr_space(q);
+    const char *next = fou_word(q->p, word);
+    if (next) q->p = next;
+    return next != NULL;
+}
+/* 1 se il testo comincia con word; non avanza. */
+static int fr_ahead(Fr *q, const char *word) { fr_space(q); return fou_word(q->p, word) != NULL; }
+
+/* Un nodo nuovo con i figli a e b. Senza memoria ritorna un nodo di riserva:
+ * l'errore è già segnato e il chiamante lo vede da fr_halted. */
+static FrNode *fr_node(int op, int name, const FrNode *a, const FrNode *b) {
+    static FrNode spare;
+    FrNode *n = arena_node(sizeof *n);
+    if (!n) n = &spare;
+    *n = (FrNode){.op = op, .name = name, .a = (FrNode *)a, .b = (FrNode *)b, .value = frac_int(0)};
+    return n;
+}
+/* Il nodo del numero v. */
+static FrNode *fr_number(Frac v) { FrNode *n = fr_node(FR_NUM, 0, NULL, NULL); n->value = v; return n; }
+/* Segna l'errore di lettura why e ritorna un nodo innocuo. */
+static FrNode *fr_syntax(Fr *q, const char *why) { fr_stop(q, why); return fr_number(frac_int(0)); }
+
+/* Una lettera: il suo codice, o 0. i ed e sono costanti. */
+static int fr_letter(Fr *q) {
+    fr_space(q);
+    if (isalpha((unsigned char)*q->p)) return *q->p == 'i' || *q->p == 'e' ? 0 : (unsigned char)*q->p++;
+    for (int k = 0; k < (int)(sizeof fr_greek / sizeof *fr_greek); k++) if (fr_take(q, fr_greek[k])) return FR_GREEK + k;
+    return 0;
+}
+static FrNode *fr_sum(Fr *q);
+static FrNode *fr_condition(Fr *q);
+static FrNode *fr_power(Fr *q);
+
+/* Un'espressione fino a close: dentro i delimitatori non si chiudono né una
+ * sbarra né un integrale aperti fuori. */
+static FrNode *fr_inside(Fr *q, const char *close) {
+    int bars = q->bars, integrals = q->integrals;
+    q->bars = q->integrals = 0;
+    FrNode *n = fr_sum(q);
+    q->bars = bars; q->integrals = integrals;
+    return fr_take(q, close) ? n : fr_syntax(q, "a closing delimiter is missing");
+}
+/* 1 se qui comincia il "dx" che chiude un integrale aperto; non avanza. */
+static int fr_differential(Fr *q) {
+    const char *keep = q->p;
+    int is = q->integrals && fr_take(q, "d") && fr_letter(q);
+    q->p = keep;
+    return is;
+}
+/* Un numero intero; con one una sola cifra, come in \frac12 e in x^2y. */
+static FrNode *fr_digits(Fr *q, int one) {
+    long long v = 0;
+    fr_space(q);
+    do {
+        if (!decimal_append_digit(&v, *q->p - '0')) return fr_syntax(q, "a number is too large");
+        q->p++;
+    } while (!one && isdigit((unsigned char)*q->p));
+    return fr_number(frac_int(v));
+}
+static FrNode *fr_primary(Fr *q);
+/* L'argomento di \frac, \sqrt e degli esponenti: un gruppo o un solo segno. */
+static FrNode *fr_group(Fr *q) {
+    if (fr_take(q, "{")) return fr_inside(q, "}");
+    if (isdigit((unsigned char)*q->p)) return fr_digits(q, 1);
+    return fr_primary(q);
+}
+/* Un estremo scritto dopo _ o ^. */
+static FrNode *fr_bound(Fr *q, const char *sign) {
+    if (!fr_take(q, sign)) return fr_syntax(q, "an integral needs both bounds");
+    int braces = fr_take(q, "{");
+    fr_take(q, "+");
+    FrNode *n = braces ? fr_inside(q, "}") : fr_group(q);
+    return n;
+}
+/* 1 se qui comincia un altro fattore di un prodotto. */
+static int fr_starts(Fr *q) {
+    static const char *const stop[] = {"\\cdot", "\\times", "\\le", "\\leq", "\\ge", "\\geq", "\\ne", "\\neq", "\\in", "\\notin", "\\mid", "\\nmid",
+        "\\equiv", "\\pmod", "\\not", "\\land", "\\lor", "\\implies", "\\end", "\\setminus", "\\infty"};
+    fr_space(q);
+    if (isalnum((unsigned char)*q->p)) return !fr_differential(q);
+    if (*q->p == '(' || *q->p == '{') return 1;
+    if (*q->p == '|') return !q->bars;
+    if (*q->p != '\\' || q->p[1] == '\\' || q->p[1] == '}') return 0;
+    for (size_t k = 0; k < sizeof stop / sizeof *stop; k++) if (fr_ahead(q, stop[k])) return 0;
+    return 1;
+}
+/* \sin^{k} u: con le parentesi l'argomento è quello, con un numero davanti
+ * prende le lettere che seguono (\sin 2x), altrimenti un solo fattore. */
+static FrNode *fr_function(Fr *q, int op) {
+    FrNode *power = fr_take(q, "^") ? fr_group(q) : NULL, *arg;
+    if (power && (power->op != FR_NUM || frac_sign(power->value) <= 0)) return fr_syntax(q, "only positive integer powers may stand on a function name");
+    if (fr_take(q, "(")) arg = fr_inside(q, ")");
+    else if (fr_take(q, "{")) arg = fr_inside(q, "}");
+    else {
+        fr_space(q);
+        int number = isdigit((unsigned char)*q->p);
+        arg = fr_power(q);
+        for (;;) {
+            fr_space(q);
+            int next = isalpha((unsigned char)*q->p) || fr_ahead(q, "\\pi");
+            for (size_t k = 0; k < sizeof fr_greek / sizeof *fr_greek; k++) next |= fr_ahead(q, fr_greek[k]);
+            if (!next || fr_differential(q) || q->why) break;
+            if (!number) return fr_syntax(q, "a function applied to a product of letters needs parentheses");
+            arg = fr_node(FR_MUL, 0, arg, fr_power(q));
+        }
+    }
+    FrNode *call = fr_node(op, 0, arg, NULL);
+    return power ? fr_node(FR_POW, 0, call, power) : call;
+}
+/* Un operando senza segno: numero, lettera, funzione, gruppo, frazione,
+ * modulo, casi, integrale o somma. */
+static FrNode *fr_primary(Fr *q) {
+    static const struct { const char *word; int op; } functions[] = {{"\\sin", FR_SIN}, {"\\cos", FR_COS}, {"\\tan", FR_TAN}, {"\\cot", FR_COT},
+        {"\\sinh", FR_SINH}, {"\\cosh", FR_COSH}, {"\\tanh", FR_TANH}, {"\\coth", FR_COTH}, {"\\exp", FR_EXP}, {"\\ln", FR_LN}};
+    if (q->nesting > 200 || q->why) return fr_syntax(q, "the expression is nested too deeply");
+    fr_space(q);
+    const char *start = q->p;
+    if (isdigit((unsigned char)*q->p)) return fr_digits(q, 0);
+    if (fr_take(q, "(")) return fr_inside(q, ")");
+    if (fr_take(q, "{")) return fr_inside(q, "}");
+    for (size_t k = 0; k < sizeof functions / sizeof *functions; k++) if (fr_take(q, functions[k].word)) return fr_function(q, functions[k].op);
+    if (fr_take(q, "\\pi")) return fr_node(FR_VAR, FR_CONSTANT + 'p', NULL, NULL);
+    if (fr_take(q, "\\infty")) return fr_node(FR_INF, 0, NULL, NULL);
+    if (*q->p == 'i' || *q->p == 'e') return fr_node(FR_VAR, FR_CONSTANT + *q->p++, NULL, NULL);
+    if (fr_take(q, "\\frac") || fr_take(q, "\\dfrac") || fr_take(q, "\\tfrac")) {
+        FrNode *top = fr_group(q);
+        return fr_node(FR_DIV, 0, top, fr_group(q));
+    }
+    if (fr_take(q, "\\sqrt")) return fr_ahead(q, "[") ? fr_syntax(q, "only square roots are read here") : fr_node(FR_ROOT, 0, fr_group(q), NULL);
+    if (fr_take(q, "\\overline")) return fr_node(FR_BAR, 0, fr_group(q), NULL);
+    int named = fr_take(q, "\\lvert");
+    if (named || fr_take(q, "|")) {
+        int bars = q->bars;
+        q->bars = !named;
+        FrNode *n = fr_sum(q);
+        q->bars = bars;
+        return fr_take(q, named ? "\\rvert" : "|") ? fr_node(FR_ABS, 0, n, NULL) : fr_syntax(q, "an absolute value is not closed");
+    }
+    if (fr_take(q, "\\int")) {
+        FrNode *n = fr_node(FR_INT, 0, NULL, NULL);
+        n->a = fr_bound(q, "_"); n->b = fr_bound(q, "^");
+        int bars = q->bars;
+        q->bars = 0; q->integrals++;
+        n->c = fr_differential(q) ? fr_number(frac_int(1)) : fr_sum(q);
+        q->bars = bars; q->integrals--;
+        if (!fr_take(q, "d") || !(n->name = fr_letter(q))) return fr_syntax(q, "an integral needs its differential");
+        n->text = start; n->length = (int)(q->p - start);
+        return n;
+    }
+    if (fr_take(q, "\\begin{cases}")) {
+        FrNode *first = NULL, **link = &first;
+        int bars = q->bars;
+        q->bars = 0;
+        do {
+            FrNode *row = fr_node(FR_CASES, 0, fr_sum(q), NULL);
+            if (!fr_take(q, "&")) return fr_syntax(q, "a case needs its condition");
+            row->b = fr_condition(q);
+            *link = row; link = &row->c;
+        } while (!q->why && fr_take(q, "\\\\"));
+        q->bars = bars;
+        return fr_take(q, "\\end{cases}") ? first : fr_syntax(q, "a function by cases is not closed");
+    }
+    if (fr_take(q, "\\hat")) {
+        int braces = fr_take(q, "{"), name = fr_letter(q);
+        if (!name || (braces && !fr_take(q, "}")) || !fr_take(q, "(")) return fr_syntax(q, "a Fourier coefficient is written \\hat{f}(n)");
+        FrNode *n = fr_node(FR_HAT, name, fr_inside(q, ")"), NULL);
+        n->text = start; n->length = (int)(q->p - start);
+        return n;
+    }
+    int name = fr_letter(q);
+    if (!name) return fr_syntax(q, "an unknown symbol for the exponential calculus");
+    for (int k = 0; k < q->functions; k++) if (q->function[k].name == name)
+        return fr_take(q, "(") ? fr_node(FR_CALL, name, fr_inside(q, ")"), NULL) : fr_syntax(q, "a defined function needs its argument");
+    return fr_node(FR_VAR, name, NULL, NULL);
+}
+/* Un operando con il suo esponente. */
+static FrNode *fr_power(Fr *q) {
+    q->nesting++;
+    FrNode *base = fr_primary(q);
+    if (fr_take(q, "^")) base = fr_node(FR_POW, 0, base, fr_group(q));
+    q->nesting--;
+    return base;
+}
+/* Un prodotto, anche con i fattori scritti uno accanto all'altro. */
+static FrNode *fr_term(Fr *q) {
+    FrNode *n = fr_power(q);
+    while (!q->why) {
+        int divide = fr_take(q, "/");
+        if (divide || fr_take(q, "\\cdot") || fr_take(q, "\\times")) {
+            int minus = fr_take(q, "-");
+            FrNode *b = fr_power(q);
+            n = fr_node(divide ? FR_DIV : FR_MUL, 0, n, minus ? fr_node(FR_NEG, 0, b, NULL) : b);
+        } else if (fr_starts(q)) {
+            if (isdigit((unsigned char)*q->p)) return fr_syntax(q, "two factors need a multiplication sign");
+            n = fr_node(FR_MUL, 0, n, fr_power(q));
+        } else break;
+    }
+    return n;
+}
+/* Una somma algebrica di prodotti. */
+static FrNode *fr_sum(Fr *q) {
+    int minus = fr_take(q, "-");
+    if (!minus) fr_take(q, "+");
+    FrNode *n = fr_term(q);
+    if (minus) n = fr_node(FR_NEG, 0, n, NULL);
+    while (!q->why) {
+        int less = fr_take(q, "-");
+        if (!less && !fr_take(q, "+")) break;
+        n = fr_node(less ? FR_SUB : FR_ADD, 0, n, fr_term(q));
+    }
+    return n;
+}
+/* Il segno di confronto, se c'è, come codice FR_EQ...; se no -1. */
+static int fr_relation(Fr *q) {
+    static const struct { const char *word; int code; } word[] = {{"=", FR_EQ}, {"\\neq", FR_NE}, {"\\ne", FR_NE}, {"\\leq", FR_LE}, {"\\le", FR_LE},
+        {"\\geq", FR_GE}, {"\\ge", FR_GE}, {"<", FR_LT}, {">", FR_GT}};
+    for (size_t k = 0; k < sizeof word / sizeof *word; k++) if (fr_take(q, word[k].word)) return word[k].code;
+    return -1;
+}
+/* "a in un insieme" come condizione su a; *whole se l'insieme è di interi. */
+static FrNode *fr_set(Fr *q, FrNode *a, int *whole) {
+    FrNode *when = fr_number(frac_int(1));
+    int open;
+    *whole = 0;
+    if (fr_take(q, "\\mathbb{N}") || fr_take(q, "\\mathbb N")) {
+        int zero = fr_take(q, "_0") || fr_take(q, "_{0}");
+        *whole = 1;
+        when = fr_node(FR_REL, FR_GE, a, fr_number(frac_int(!zero)));
+    } else if (fr_take(q, "\\mathbb{Z}") || fr_take(q, "\\mathbb Z")) *whole = 1;
+    else if (fr_take(q, "\\mathbb{R}") || fr_take(q, "\\mathbb R")) {
+        if (fr_take(q, "_{>0}")) when = fr_node(FR_REL, FR_GT, a, fr_number(frac_int(0)));
+    } else if ((open = fr_take(q, "(")) || fr_take(q, "[")) {
+        for (int side = 0; side < 2; side++) {
+            FrNode *end = fr_take(q, side ? "+\\infty" : "-\\infty") ? NULL : fr_sum(q);
+            int strict = side ? 1 : open;
+            if (side) { if (fr_take(q, "]")) strict = 0; else if (!fr_take(q, ")")) return NULL; }
+            else if (!fr_take(q, ",")) return NULL;
+            if (!end) continue;
+            FrNode *rel = fr_node(FR_REL, side ? (strict ? FR_LT : FR_LE) : (strict ? FR_GT : FR_GE), a, end);
+            when = when->op == FR_NUM ? rel : fr_node(FR_AND, 0, when, rel);
+        }
+    } else return NULL;
+    if (fr_take(q, "\\setminus")) {
+        if (!fr_take(q, "\\{")) return NULL;
+        do {
+            FrNode *rel = fr_node(FR_REL, FR_NE, a, fr_sum(q));
+            when = when->op == FR_NUM ? rel : fr_node(FR_AND, 0, when, rel);
+        } while (fr_take(q, ","));
+        if (!fr_take(q, "\\}")) return NULL;
+    }
+    return when;
+}
+/* Il gruppo che comincia in p è una condizione o un enunciato, non un numero:
+ * ha un confronto o un connettivo fuori dalle parentesi interne. */
+static int fr_is_condition(const char *p, const char *end) {
+    static const char *const word[] = {"<", ">", "=", "\\le", "\\leq", "\\ge", "\\geq", "\\ne", "\\neq", "\\in", "\\notin", "\\mid", "\\nmid", "\\equiv",
+        "\\land", "\\lor", "\\implies", "\\forall"};
+    for (size_t k = 0; k < sizeof word / sizeof *word; k++) if (fou_top(p, end, word[k])) return 1;
+    return 0;
+}
+/* 1 se qui comincia una parentesi che racchiude una condizione e non
+ * un'espressione. */
+static int fr_grouped(Fr *q) {
+    const char *inside, *after, *close = (fr_space(q), fou_parenthesis(q->p, &inside, &after));
+    return close && fr_is_condition(inside, close);
+}
+/* Una condizione senza \land e \lor: una catena di confronti, un'appartenenza,
+ * una divisibilità, o una condizione tra parentesi. */
+static FrNode *fr_atomic(Fr *q) {
+    if (fr_grouped(q)) {
+        fr_take(q, "(");
+        FrNode *n = fr_condition(q);
+        return fr_take(q, ")") ? n : fr_syntax(q, "a condition is not closed");
+    }
+    FrNode *a = fr_sum(q), *all = NULL;
+    int whole;
+    if (fr_take(q, "\\notin")) {
+        if (!fr_take(q, "\\mathbb{Z}") && !fr_take(q, "\\mathbb Z")) return fr_syntax(q, "only the complement of the integers may follow \\notin");
+        return fr_node(FR_BROKEN, 0, a, NULL);
+    }
+    int divides = fr_take(q, "\\mid");
+    if (divides || fr_take(q, "\\nmid")) return fr_node(divides ? FR_WHOLE : FR_BROKEN, 0, fr_node(FR_DIV, 0, fr_sum(q), a), NULL);
+    int other = fr_take(q, "\\not");
+    if (fr_take(q, "\\equiv")) {
+        FrNode *d = fr_node(FR_SUB, 0, a, fr_sum(q));
+        if (!fr_take(q, "\\pmod")) return fr_syntax(q, "a congruence needs its modulus");
+        return fr_node(other ? FR_BROKEN : FR_WHOLE, 0, fr_node(FR_DIV, 0, d, fr_group(q)), NULL);
+    }
+    if (fr_take(q, "\\in")) {
+        FrNode *set = fr_set(q, a, &whole);
+        if (!set) return fr_syntax(q, "an unknown set");
+        return whole ? fr_node(FR_AND, 0, fr_node(FR_WHOLE, 0, a, NULL), set) : set;
+    }
+    for (int code; (code = fr_relation(q)) >= 0;) {
+        FrNode *b = fr_sum(q), *rel = fr_node(FR_REL, code, a, b);
+        all = all ? fr_node(FR_AND, 0, all, rel) : rel;
+        a = b;
+    }
+    return all ? all : fr_syntax(q, "a condition needs a relation");
+}
+/* Una condizione: congiunzioni unite da \lor. */
+static FrNode *fr_condition(Fr *q) {
+    FrNode *any = NULL;
+    do {
+        FrNode *all = NULL;
+        do {
+            FrNode *one = fr_atomic(q);
+            all = all ? fr_node(FR_AND, 0, all, one) : one;
+        } while (!q->why && fr_take(q, "\\land"));
+        any = any ? fr_node(FR_OR, 0, any, all) : all;
+    } while (!q->why && fr_take(q, "\\lor"));
+    return any;
+}
+/* 1 se name è già una lettera quantificata o una funzione definita. */
+static int fr_known(const Fr *q, int name) {
+    for (int k = 0; k < q->letters; k++) if (q->letter[k].name == name) return 1;
+    for (int k = 0; k < q->functions; k++) if (q->function[k].name == name) return 1;
+    return 0;
+}
+/* Quantificatori, definizioni, ipotesi, poi le uguaglianze, oppure una sola
+ * espressione da calcolare (request). */
+static int fr_body(Fr *q) {
+    if (q->nesting++ > 60) return fr_stop(q, "the statement is nested too deeply");
+    while (!q->why && !failure) {
+        fr_space(q);
+        const char *end = q->p + strlen(q->p), *arrow;
+        /* Il gruppo in corso finisce alla prima parentesi che non apre: è
+         * dove fou_top() smette di cercare. */
+        arrow = fou_top(q->p, end, "\\implies");
+        if (fr_take(q, "\\forall")) {
+            int first = q->letters, whole;
+            do {
+                int name = fr_letter(q);
+                if (!name || fr_known(q, name) || q->letters == FR_LETTERS) return fr_stop(q, "a quantified letter is reserved or repeated");
+                q->letter[q->letters].name = name;
+                q->letter[q->letters].scale = 1;
+                q->letter[q->letters].gone = 0;
+                q->letter[q->letters++].shift = 0;
+            } while (fr_take(q, ","));
+            if (!fr_take(q, "\\in")) return fr_stop(q, "a quantifier needs a set of numbers");
+            const char *set = q->p;
+            for (int k = first; k < q->letters; k++) {
+                q->p = set;
+                q->letter[k].when = fr_set(q, fr_node(FR_VAR, q->letter[k].name, NULL, NULL), &whole);
+                q->letter[k].whole = whole;
+                if (!q->letter[k].when) return fr_stop(q, "a quantifier needs a set of numbers");
+            }
+            continue;
+        }
+        if (arrow) {
+            const char *keep = q->p;
+            int name = fr_letter(q), var = name && fr_take(q, "(") ? fr_letter(q) : 0;
+            if (var && fr_take(q, ")") && fr_take(q, "=")) {
+                if (var == name || fr_known(q, name) || fr_known(q, var) || q->functions == FR_ITEMS) return fr_stop(q, "a defined function reuses a letter");
+                q->function[q->functions].name = name;
+                q->function[q->functions].var = var;
+                q->function[q->functions].body = fr_sum(q);
+                q->functions++;
+            } else {
+                q->p = keep;
+                if (q->guards == FR_ITEMS) return fr_stop(q, "too many hypotheses");
+                q->guard[q->guards++] = fr_condition(q);
+            }
+            if (!fr_take(q, "\\implies")) return fr_stop(q, "a hypothesis is not followed by an implication");
+            continue;
+        }
+        if (fr_grouped(q)) {
+            fr_take(q, "(");
+            if (!fr_body(q) || !fr_take(q, ")")) return fr_stop(q, "a group of the statement is not closed");
+        } else {
+            const char *start = q->p;
+            FrNode *a = fr_sum(q);
+            const char *after = q->p;
+            /* fr_space() può aver già saltato il \right che chiude il gruppo. */
+            while (after - start > 6 && (isspace((unsigned char)after[-1]) || !strncmp(after - 6, "\\right", 6))) after -= isspace((unsigned char)after[-1]) ? 1 : 6;
+            int before = q->claims;
+            while (fr_take(q, "=")) {
+                FrNode *b = fr_sum(q);
+                if (q->claims == FR_ITEMS) return fr_stop(q, "too many equalities");
+                q->left[q->claims] = a; q->right[q->claims++] = b;
+                a = b;
+            }
+            if (q->claims == before) {
+                if (q->claims || fr_ahead(q, "\\land")) return fr_stop(q, "the conclusion is not a chain of equalities");
+                q->request = 1; q->request_end = after;
+                q->left[0] = a; q->right[0] = NULL; q->claims = 1;
+            }
+        }
+        if (fr_take(q, "\\land")) { if (q->request) return fr_stop(q, "a request stands alone"); continue; }
+        q->nesting--;
+        return !q->why && !failure;
+    }
+    return 0;
+}
+
+/* 620b. SOMME DI ESPONENZIALI */
+
+/* L'atomo id come frazione. */
+static Rat fr_atom(int id) { return rat_atom(atom_var(id)); }
+/* \pi come frazione. */
+static Rat fr_pi(void) { return fr_atom(VAR_PI); }
+/* L'unità immaginaria, che sta nel coefficiente e non in un atomo. */
+static Rat fr_i(void) { return (Rat){poly_const((Num){frac_int(0), frac_int(1)}), poly_const(num_int(1))}; }
+/* 1 se a e b sono la stessa frazione. */
+static int fr_same(Rat a, Rat b) { return !rat_add(a, b, 1).num.count && !failure; }
+/* 1 se p contiene l'atomo, da solo o dentro un logaritmo. */
+static int fr_poly_uses(Poly p, int atom) {
+    for (int k = 0; k < p.count; k++) for (int j = 0; j < p.term[k].mono.count; j++) {
+        int a = p.term[k].mono.factor[j].atom;
+        if (a == atom || (atoms[a].kind == ATOM_LN && atoms[a].base == BASE_ATOM && atoms[a].id == atom)) return 1;
+    }
+    return 0;
+}
+/* 1 se la frazione contiene l'atomo. */
+static int fr_uses(Rat r, int atom) { return fr_poly_uses(r.num, atom) || fr_poly_uses(r.den, atom); }
+/* Il coefficiente di c, parte reale o immaginaria, con le lettere reali. */
+static Poly fr_poly_part(Poly p, int imaginary) {
+    Term *t = terms_alloc(p.count);
+    int n = 0;
+    for (int k = 0; t && k < p.count; k++) {
+        Frac v = imaginary ? p.term[k].coef.im : p.term[k].coef.re;
+        if (frac_is_zero(v)) continue;
+        t[n] = p.term[k];
+        t[n++].coef = num_frac(v);
+    }
+    return p.count && t ? poly_finish(t, p.count, n) : (Poly){0, NULL};
+}
+/* num/den con den reale: si moltiplica per il coniugato di den. */
+static Rat fr_real_den(Rat r) {
+    Poly im = fr_poly_part(r.den, 1);
+    if (!im.count) return r;
+    Poly conjugate = poly_add(fr_poly_part(r.den, 0), poly_mul(poly_const((Num){frac_int(0), frac_int(1)}), im), 1);
+    return rat_make(poly_mul(r.num, conjugate), poly_mul(r.den, conjugate));
+}
+/* La parte reale (0) o immaginaria (1) di r, con gli atomi reali. */
+static Rat fr_side(Rat r, int imaginary) { r = fr_real_den(r); return rat_make(fr_poly_part(r.num, imaginary), r.den); }
+
+/* L'atomo di una lettera intera, o -1. */
+static int fr_whole_atom(const Fr *q, int atom) {
+    const Atom *a = &atoms[atom];
+    int k = (int)(a->id - FR_ATOM);
+    return a->kind == ATOM_VAR && k >= 0 && k < q->letters && q->letter[k].whole ? k : -1;
+}
+/* 1 se il monomio è un prodotto di atomi interi. */
+static int fr_whole_mono(const Fr *q, const Mono *m) {
+    for (int j = 0; j < m->count; j++)
+        if (fr_whole_atom(q, m->factor[j].atom) < 0 || !frac_is_int(m->factor[j].exp) || frac_sign(m->factor[j].exp) < 0) return 0;
+    return 1;
+}
+/* 1 se r è un polinomio a coefficienti interi in lettere intere. */
+static int fr_is_whole(const Fr *q, Rat r) {
+    if (!poly_is_one(r.den)) return 0;
+    for (int k = 0; k < r.num.count; k++) {
+        const Term *t = &r.num.term[k];
+        if (!frac_is_zero(t->coef.im) || !frac_is_int(t->coef.re) || !fr_whole_mono(q, &t->mono)) return 0;
+    }
+    return 1;
+}
+
+/* Porta in forma c e^{t}: di i\pi r M, con M monomio di lettere intere, conta
+ * r modulo 2; i quarti di giro costanti e i multipli interi di un logaritmo
+ * passano in c. */
+static void fr_tidy(const Fr *q, FrTerm *x) {
+    if (!poly_is_one(x->t.den)) return;
+    Rat t = rat_int(0);
+    int pi = atom_var(VAR_PI);
+    for (int k = 0; k < x->t.num.count && !failure; k++) {
+        Term one = x->t.num.term[k];
+        Frac turn = one.coef.im;
+        Mono rest = mono_with_exponent(&one.mono, pi, frac_int(0));
+        if (!frac_is_zero(turn) && frac_same(mono_exponent(&one.mono, pi), frac_int(1)) && fr_whole_mono(q, &rest)) {
+            turn = frac_add(turn, frac_mul(frac_int(-2), frac_floor_exact(frac_div(turn, frac_int(2)))));
+            if (!rest.count) {
+                Frac quarters = frac_floor_exact(frac_mul(turn, frac_int(2)));
+                x->c = rat_mul(x->c, rat_pow_int(fr_i(), frac_num(quarters)));
+                turn = frac_add(turn, frac_div(quarters, frac_int(-2)));
+            } else if (frac_same(turn, frac_int(1)))
+                for (int j = 0; j < one.mono.count; j++) one.mono.factor[j].exp = frac_int(1);
+            one.coef.im = turn;
+        }
+        const Atom *a = one.mono.count == 1 ? &atoms[one.mono.factor[0].atom] : NULL;
+        if (a && a->kind == ATOM_LN && frac_same(one.mono.factor[0].exp, frac_int(1)) && frac_is_zero(one.coef.im)) {
+            Frac whole = frac_floor_exact(one.coef.re);
+            Rat base = a->base == BASE_PRIME ? rat_int(a->id) : rat_atom((int)a->id);
+            if (frac_is_big(whole) || llabs(frac_num(whole)) > 200) { fail("an exponent is too large"); return; }
+            x->c = rat_mul(x->c, rat_pow_int(a->base == BASE_ATOM && a->offset < 0 ? rat_mul(rat_int(-1), base) : base, frac_num(whole)));
+            one.coef.re = frac_add(one.coef.re, frac_neg(whole));
+        }
+        if (!num_is_zero(one.coef)) t = rat_add(t, (Rat){poly_term(one), poly_const(num_int(1))}, 0);
+    }
+    x->t = t;
+}
+/* Una somma vuota con posto per n termini. */
+static FrSum fr_room(int n) { return (FrSum){0, arena_alloc(sizeof(FrTerm) * (size_t)(n + 1))}; }
+/* Aggiunge x a s, unendolo al termine che ha lo stesso esponente. */
+static void fr_gather(const Fr *q, FrSum *s, FrTerm x) {
+    fr_tidy(q, &x);
+    if (failure || !x.c.num.count || !s->at) return;
+    for (int k = 0; k < s->n; k++) if (fr_same(s->at[k].t, x.t)) {
+        s->at[k].c = rat_add_common(s->at[k].c, x.c, 0);
+        if (!s->at[k].c.num.count) s->at[k] = s->at[--s->n];
+        return;
+    }
+    s->at[s->n++] = x;
+}
+/* La somma del solo termine c e^{t}. */
+static FrSum fr_single(const Fr *q, Rat c, Rat t) { FrSum s = fr_room(1); fr_gather(q, &s, (FrTerm){c, t}); return s; }
+/* a + b, oppure a - b con minus. */
+static FrSum fr_plus(const Fr *q, FrSum a, FrSum b, int minus) {
+    FrSum s = fr_room(a.n + b.n);
+    for (int k = 0; k < a.n + b.n && !failure; k++) {
+        FrTerm x = k < a.n ? a.at[k] : b.at[k - a.n];
+        if (minus && k >= a.n) x.c = rat_mul(x.c, rat_int(-1));
+        fr_gather(q, &s, x);
+    }
+    return s;
+}
+/* a b, termine per termine. */
+static FrSum fr_times(const Fr *q, FrSum a, FrSum b) {
+    FrSum s = fr_room(a.n * b.n);
+    if ((long long)a.n * b.n > 4000) { fail("a product of exponential sums is too large"); return s; }
+    for (int i = 0; i < a.n && !failure; i++) for (int j = 0; j < b.n && !failure; j++)
+        fr_gather(q, &s, (FrTerm){rat_mul(a.at[i].c, b.at[j].c), rat_add(a.at[i].t, b.at[j].t, 0)});
+    return s;
+}
+/* 1 se le due somme hanno gli stessi termini nello stesso ordine. */
+static int fr_sum_same(FrSum a, FrSum b) {
+    int same = a.n == b.n;
+    for (int k = 0; k < a.n && same; k++) same = fr_same(a.at[k].c, b.at[k].c) && fr_same(a.at[k].t, b.at[k].t);
+    return same;
+}
+/* La somma s come valore, con denominatore 1. */
+static FrValue fr_value(const Fr *q, FrSum s) { return (FrValue){s, fr_single(q, rat_int(1), rat_int(0))}; }
+/* La frazione r come valore. */
+static FrValue fr_plain(const Fr *q, Rat r) { return fr_value(q, fr_single(q, r, rat_int(0))); }
+/* a + b, oppure a - b con minus. */
+static FrValue fr_add(const Fr *q, FrValue a, FrValue b, int minus) {
+    if (fr_sum_same(a.den, b.den)) return (FrValue){fr_plus(q, a.num, b.num, minus), a.den};
+    return (FrValue){fr_plus(q, fr_times(q, a.num, b.den), fr_times(q, b.num, a.den), minus), fr_times(q, a.den, b.den)};
+}
+/* a b. */
+static FrValue fr_multiply(const Fr *q, FrValue a, FrValue b) { return (FrValue){fr_times(q, a.num, b.num), fr_times(q, a.den, b.den)}; }
+
+/* 620c. I CAMPIONI */
+
+#define FR_PI 3.141592653589793
+
+/* L'intero più vicino a v, e se v lo è a meno dell'errore dei double. */
+static double fr_nearest(double v) { return tr_dabs(v) < 1e15 ? tr_dfloor(v + 0.5) : v; }
+/* 1 se v è un intero a meno dell'arrotondamento. */
+static int fr_near_whole(double v) { return tr_dabs(v - fr_nearest(v)) < 1e-9; }
+/* x^e in virgola mobile: un prodotto se e è intero, altrimenti e^{e \ln x}. */
+static double fr_power_number(double x, double e) {
+    double r = 1;
+    if (e != fr_nearest(e) || tr_dabs(e) > 400) return tr_dexp(e * tr_dlog(x));
+    for (int k = (int)tr_dabs(e); k; k--) r *= x;
+    return e < 0 ? 1 / r : r;
+}
+
+static double fr_mid(const Fr *q, int cell, int i);
+/* Il valore di un atomo nel campione i. */
+static double fr_atom_number(const Fr *q, int atom, int i) {
+    const Atom *a = &atoms[atom];
+    if (a->kind == ATOM_LN) return tr_dlog(tr_dabs(a->base == BASE_PRIME ? (double)a->id : fr_atom_number(q, (int)a->id, i)));
+    if (a->id == VAR_PI) return FR_PI;
+    if (a->id >= FR_DUMMY) return fr_mid(q, (int)(a->id - FR_DUMMY), i);
+    int k = (int)(a->id - FR_ATOM);
+    return (q->sample[i].value[k] - (double)q->letter[k].shift) / (double)q->letter[k].scale;
+}
+/* Il valore di un polinomio, e la somma dei moduli dei termini: sotto un
+ * miliardesimo di questa il valore è rumore, e si legge come zero. */
+static FrPoint fr_poly_number(const Fr *q, Poly p, int i) {
+    FrPoint v = {0, 0};
+    double size = 0;
+    for (int k = 0; k < p.count; k++) {
+        double m = 1;
+        for (int j = 0; j < p.term[k].mono.count; j++)
+            m *= fr_power_number(fr_atom_number(q, p.term[k].mono.factor[j].atom, i), gm_double_of(p.term[k].mono.factor[j].exp));
+        double re = m * gm_double_of(p.term[k].coef.re), im = m * gm_double_of(p.term[k].coef.im);
+        v.re += re; v.im += im; size += tr_dabs(re) + tr_dabs(im);
+    }
+    if (tr_dabs(v.re) < 1e-10 * size) v.re = 0;
+    if (tr_dabs(v.im) < 1e-10 * size) v.im = 0;
+    return v;
+}
+/* a / b, in virgola mobile. */
+static FrPoint fr_quotient(FrPoint a, FrPoint b) {
+    double n = b.re * b.re + b.im * b.im;
+    return (FrPoint){(a.re * b.re + a.im * b.im) / n, (a.im * b.re - a.re * b.im) / n};
+}
+/* Il valore di r nel campione i. */
+static FrPoint fr_rat_number(const Fr *q, Rat r, int i) { return fr_quotient(fr_poly_number(q, r.num, i), fr_poly_number(q, r.den, i)); }
+/* Il valore di una somma; *size è la somma dei moduli dei termini. */
+static FrPoint fr_sum_number(const Fr *q, FrSum s, int i, double *size) {
+    FrPoint v = {0, 0};
+    *size = 0;
+    for (int k = 0; k < s.n; k++) {
+        FrPoint c = fr_rat_number(q, s.at[k].c, i), t = fr_rat_number(q, s.at[k].t, i);
+        Range sine, cosine;
+        range_sin_cos((Range){t.im, t.im}, &sine, &cosine);
+        double e = t.re < -700 ? 0 : t.re > 700 ? DBL_MAX : tr_dexp(t.re), x = tr_dmid(cosine), y = tr_dmid(sine);
+        v.re += e * (c.re * x - c.im * y); v.im += e * (c.re * y + c.im * x);
+        *size += e * (tr_dabs(c.re) + tr_dabs(c.im));
+    }
+    if (tr_dabs(v.re) < 1e-9 * *size) v.re = 0;
+    if (tr_dabs(v.im) < 1e-9 * *size) v.im = 0;
+    return v;
+}
+/* 1 se v è zero: gli arrotondamenti li ha già tolti chi lo ha calcolato. */
+static int fr_point_zero(FrPoint v) { return v.re == 0 && v.im == 0; }
+/* Il segno della parte reale di v, come FR_NEGATIVE, FR_NULL o FR_POSITIVE. */
+static int fr_point_sign(FrPoint v) { return v.re > 0 ? FR_POSITIVE : v.re < 0 ? FR_NEGATIVE : FR_NULL; }
+/* Un punto interno della cella, per i valori che ne dipendono. */
+static double fr_mid(const Fr *q, int cell, int i) {
+    const FrEnd *end = q->cell[cell].end;
+    double lo = end[0].infinite ? 0 : fr_rat_number(q, end[0].at, i).re, hi = end[1].infinite ? 0 : fr_rat_number(q, end[1].at, i).re;
+    if (end[0].infinite && end[1].infinite) return 0.37;
+    if (end[0].infinite) return hi - 0.77;
+    if (end[1].infinite) return lo + 0.77;
+    return lo + 0.43 * (hi - lo);
+}
+
+/* 1 se la condizione p del caso vale nel campione i. */
+static int fr_holds(const Fr *q, const FrPath *p, int i) {
+    if (p->name) {
+        int k = 0;
+        while (q->letter[k].name != p->name) k++;
+        return ((long long)fr_nearest(q->sample[i].value[k]) - p->rest) % p->modulus == 0;
+    }
+    return (p->signs & fr_point_sign(fr_rat_number(q, p->form, i))) != 0;
+}
+static int fr_truth(Fr *q, const FrNode *n);
+/* 1 se il campione i soddisfa domini, ipotesi e condizioni del caso. */
+static int fr_admits(Fr *q, int i) {
+    int first = q->active[0], count = q->actives, probing = q->probing, cells = q->cells, bound = q->bound, ok = 1;
+    int need = q->need;
+    Rat form = q->need_form;
+    const char *why = q->why;
+    q->active[0] = i; q->actives = 1; q->probing = 1; q->need = 0; q->why = NULL; q->bound = q->letters;
+    for (int k = 0; k < q->letters && ok; k++) ok = !q->letter[k].whole || fr_near_whole(fr_atom_number(q, atom_var(FR_ATOM + k), i));
+    for (int k = 0; k < q->paths && ok; k++) ok = fr_holds(q, &q->path[k], i);
+    for (int k = 0; k < q->letters && ok; k++) ok = fr_truth(q, q->letter[k].when) == 1;
+    for (int k = 0; k < q->guards && ok; k++) ok = fr_truth(q, q->guard[k]) == 1;
+    q->active[0] = first; q->actives = count; q->probing = probing; q->cells = cells; q->bound = bound;
+    q->need = need; q->need_form = form; q->why = why;
+    return ok && !failure;
+}
+/* Scrive v come p/q o p\pi/q con q piccolo. */
+static int fr_recognize(double v, Frac *value, char *turn) {
+    for (int pi = 0; pi < 2; pi++) for (int d = 1; d <= 24; d++) {
+        double x = (pi ? v / FR_PI : v) * d;
+        if (!(tr_dabs(x) < 1e6) || !fr_near_whole(x)) continue;
+        *value = frac_make((long long)fr_nearest(x), d);
+        *turn = (char)(pi && fr_nearest(x) != 0);
+        return 1;
+    }
+    return 0;
+}
+/* Aggiunge ai campioni quello che ha i valori dati, se è ammesso e nuovo. */
+static int fr_sample_add(Fr *q, const double value[FR_LETTERS]) {
+    int i = *q->samples;
+    if (i == FR_SAMPLES || q->actives == FR_SAMPLES) return 0;
+    FrSample *s = &q->sample[i];
+    s->exact = 1;
+    memcpy(s->value, value, sizeof s->value);
+    for (int k = 0; k < q->letters; k++) if (q->letter[k].gone) s->value[k] = fr_rat_number(q, q->at[k].value, i).re;
+    for (int k = 0; k < q->letters; k++) if (!fr_recognize(s->value[k], &s->exact_value[k], &s->turn[k])) s->exact = 0;
+    for (int j = 0; j < q->actives; j++) {
+        int same = 1;
+        for (int k = 0; k < q->letters; k++) same = same && tr_dabs(q->sample[q->active[j]].value[k] - s->value[k]) < 1e-9;
+        if (same) return 0;
+    }
+    if (!fr_admits(q, i)) return 0;
+    q->active[q->actives++] = i;
+    (*q->samples)++;
+    return 1;
+}
+/* Un generatore congruenziale con seme fisso: gli stessi campioni sempre. */
+static unsigned fr_random(unsigned long long *state, unsigned n) {
+    *state = *state * 6364136223846793005ULL + 1442695040888963407ULL;
+    return (unsigned)(*state >> 33) % n;
+}
+/* I primi campioni: interi tra -4 e 6, razionali piccoli, multipli di \pi, e
+ * una volta su quattro il valore di un'altra lettera, anche cambiato di segno. */
+static void fr_first_samples(Fr *q) {
+    static const double real[] = {0, 1, -1, 2, -2, 0.5, -0.5, 1.0 / 3, -1.0 / 3, 0.25, 0.75, 1.5, -1.5, 3, -3, 2.5, 0.125, -0.75, 4, 0.875};
+    static const double turns[] = {1, -1, 0.5, -0.5, 1.0 / 3, 0.25, -0.25, 2.0 / 3, 2, 0.75, -2, 1.0 / 6};
+    unsigned long long state = 20261222;
+    for (int draw = 0; draw < 6000 && *q->samples < 48 && !failure; draw++) {
+        double v[FR_LETTERS] = {0};
+        for (int k = 0; k < q->letters; k++) {
+            unsigned way = fr_random(&state, 100);
+            int other = k ? (int)fr_random(&state, (unsigned)k) : 0;
+            if (k && way < 25 && (!q->letter[k].whole || q->letter[other].whole)) v[k] = way < 17 ? v[other] : -v[other];
+            else if (q->letter[k].whole) v[k] = (double)fr_random(&state, 11) - 4;
+            else if (way < 75) v[k] = real[fr_random(&state, sizeof real / sizeof *real)];
+            else v[k] = FR_PI * turns[fr_random(&state, sizeof turns / sizeof *turns)];
+        }
+        fr_sample_add(q, v);
+        if (!q->letters) break;
+    }
+}
+/* Le radici di r = 0 nella lettera k, dove r è di grado al più 2 in essa, con
+ * le altre lettere prese dal campione i. Ritorna quante sono. */
+static int fr_roots(const Fr *q, Rat r, int k, int i, double root[2]) {
+    Poly part[3];
+    int atom = atom_var(FR_ATOM + k), degree = fr_uses(r, atom) ? poly_split(r.num, atom, part, 2) : 0, n = 0, good = 0;
+    if (degree < 1) return 0;
+    double c = fr_poly_number(q, part[0], i).re, b = fr_poly_number(q, part[1], i).re, a = degree == 2 ? fr_poly_number(q, part[2], i).re : 0;
+    if (a == 0) { if (b != 0) root[n++] = -c / b; }
+    else if (b * b >= 4 * a * c) {
+        double d = tr_dsqrt(b * b - 4 * a * c);
+        root[n++] = (-b + d) / (2 * a); root[n++] = (-b - d) / (2 * a);
+    }
+    for (int m = 0; m < n; m++) {
+        double v = root[m] * (double)q->letter[k].scale + (double)q->letter[k].shift;
+        if (tr_dabs(v) < 1e6 && (!q->letter[k].whole || fr_near_whole(v))) root[good++] = v;
+    }
+    return good;
+}
+/* Cerca campioni in cui r si annulla o cambia segno, ricavando una lettera
+ * dalle altre. Se r è complessa si annullano insieme le due parti: da una si
+ * ricava una lettera, dall'altra un'altra lettera, nei due ordini. */
+static void fr_probe(Fr *q, Rat r) {
+    static const double step[] = {0, 1, -1, 0.5, -0.5};
+    if (q->probing || q->probes == FR_FORMS || failure) return;
+    for (int k = 0; k < q->probes; k++) if (poly_equal(q->probed[k], r.num)) return;
+    q->probed[q->probes++] = r.num;
+    Rat part[2] = {fr_side(r, 0), fr_side(r, 1)};
+    int first = q->actives < 12 ? q->actives : 12, both = part[0].num.count && part[1].num.count;
+    if (!part[0].num.count) part[0] = part[1];
+    q->probing = 1;
+    for (int swap = 0; swap <= both; swap++) for (int k = 0; k < q->letters; k++) for (int j = 0, found = 0; j < first && found < 4; j++) {
+        double root[2], other[2], v[FR_LETTERS];
+        int n = fr_roots(q, part[swap], k, q->active[j], root);
+        for (int m = 0; m < n; m++) {
+            for (int d = 0; d < (q->letter[k].whole ? 3 : 5) && !both; d++) {
+                memcpy(v, q->sample[q->active[j]].value, sizeof v);
+                v[k] = root[m] + step[d];
+                found += fr_sample_add(q, v) && !d;
+            }
+            for (int h = 0; h < q->letters && both && *q->samples < FR_SAMPLES; h++) if (h != k) {
+                FrSample *trial = &q->sample[*q->samples];
+                memcpy(v, q->sample[q->active[j]].value, sizeof v);
+                v[k] = root[m];
+                memcpy(trial->value, v, sizeof v);
+                for (int t = fr_roots(q, part[!swap], h, *q->samples, other); t-- > 0;) { v[h] = other[t]; found += fr_sample_add(q, v); }
+            }
+        }
+    }
+    q->probing = 0;
+}
+
+/* Registra ciò che manca per rispondere su r, dati i segni osservati. */
+static void fr_needs(Fr *q, Rat r, int seen) {
+    if (fr_halted(q)) return;
+    q->need = (seen & FR_NEGATIVE) && (seen & FR_POSITIVE) ? FR_SIGN_SPLIT : FR_ZERO_SPLIT;
+    q->need_form = r;
+}
+/* I segni della quantità reale r nei campioni del caso. Se r contiene la
+ * variabile di un integrale aperto conta la cella: r cambia segno dentro la
+ * cella in tutti i campioni (FR_CUT), in nessuno, oppure in alcuni, e allora
+ * manca il segno di r in un estremo. */
+static int fr_signs(Fr *q, Rat r) {
+    int seen = 0, cell = q->cells - 1;
+    if (fr_halted(q)) return 0;
+    r = fr_real_den(r);
+    while (cell >= 0 && !fr_uses(r, atom_var(FR_DUMMY + cell))) cell--;
+    if (cell < 0) {
+        fr_probe(q, r);
+        for (int j = 0; j < q->actives; j++) seen |= fr_point_sign(fr_rat_number(q, r, q->active[j]));
+        /* Zero in tutti i campioni ma non identicamente: lo impongono le
+         * condizioni del caso, e il caso r = 0 permette di ricavare una lettera. */
+        if (seen != FR_NULL || q->probing || !r.num.count) return seen;
+        q->need = FR_ZERO_SPLIT; q->need_form = r;
+        return 0;
+    }
+    int atom = atom_var(FR_DUMMY + cell), crossing = 0, whole = 0, at[2] = {0, 0};
+    Poly part[2];
+    if (!q->cell[cell].bounded) { q->need = FR_BOUNDS; return 0; }
+    if (fr_poly_uses(r.den, atom) || poly_split(r.num, atom, part, 1) != 1) { fr_stop(q, "a condition is not linear in the variable of integration"); return 0; }
+    const FrEnd *end = q->cell[cell].end;
+    Rat edge[2];
+    for (int side = 0; side < 2; side++) if (!end[side].infinite) {
+        edge[side] = rat_div(poly_substitute(r.num, atom, end[side].at), (Rat){r.den, poly_const(num_int(1))});
+        fr_probe(q, edge[side]);
+    }
+    for (int j = 0; j < q->actives; j++) {
+        int i = q->active[j], s[2];
+        int slope = fr_point_sign(fr_quotient(fr_poly_number(q, part[1], i), fr_poly_number(q, r.den, i)));
+        for (int side = 0; side < 2; side++) {
+            s[side] = end[side].infinite ? (side ? slope : slope == FR_POSITIVE ? FR_NEGATIVE : slope == FR_NEGATIVE ? FR_POSITIVE : FR_NULL)
+                                         : fr_point_sign(fr_rat_number(q, edge[side], i));
+            at[side] |= s[side];
+        }
+        if ((s[0] | s[1]) == (FR_NEGATIVE | FR_POSITIVE)) crossing++;
+        else { whole++; seen |= (s[0] | s[1]) == FR_NULL ? FR_NULL : (s[0] | s[1]) & ~FR_NULL; }
+    }
+    if (crossing && !whole) { q->need = FR_CUT; q->need_letter = cell; q->need_form = r; return 0; }
+    if (!crossing && (seen == FR_NEGATIVE || seen == FR_POSITIVE || seen == FR_NULL)) return seen;
+    /* Il lato di un estremo decide: si preferisce quello con più segni, e si
+     * isola il segno stretto che è mescolato con lo zero. */
+    int side = !end[0].infinite && at[0] != FR_NEGATIVE && at[0] != FR_POSITIVE && at[0] != FR_NULL ? 0 : 1;
+    if (end[side].infinite) side = !side;
+    if (end[side].infinite) { fr_stop(q, "a condition is not decided in an interval"); return 0; }
+    fr_needs(q, at[side] & FR_POSITIVE ? edge[side] : rat_mul(rat_int(-1), edge[side]), at[side]);
+    return 0;
+}
+/* 1 se r, reale o complessa, non si annulla mai; altrimenti registra la
+ * domanda, su una parte che non è identicamente nulla. */
+static int fr_nonzero(Fr *q, Rat r) {
+    r = fr_real_den(r);
+    int zeros = 0, flat[2] = {0, 0};
+    if (!r.num.count) return fr_stop(q, "a divisor vanishes");
+    Rat part[2] = {fr_side(r, 0), fr_side(r, 1)}, ask = part[part[1].num.count > 0];
+    fr_probe(q, r);
+    for (int j = 0; j < q->actives; j++) {
+        FrPoint v = fr_rat_number(q, r, q->active[j]);
+        zeros += fr_point_zero(v); flat[0] += v.re == 0; flat[1] += v.im == 0;
+    }
+    /* checker.c vede che un numero complesso non è zero da una parte sola: se
+     * ciascuna si annulla in qualche campione il caso si divide, su quella
+     * reale a meno che sia sempre zero. */
+    if (part[0].num.count && part[1].num.count && !q->probing) {
+        zeros = flat[0] && flat[1];
+        if (flat[0] < q->actives) ask = part[0];
+    }
+    if (!zeros || fr_halted(q)) return !fr_halted(q);
+    if (q->probing) return fr_stop(q, "a divisor vanishes");
+    q->need = FR_ZERO_SPLIT; q->need_form = ask;
+    return 0;
+}
+
+/* 620d. IL VALORE DI UN'ESPRESSIONE */
+
+static FrValue fr_eval(Fr *q, const FrNode *n);
+/* La frazione che vale n, se non contiene esponenziali. */
+static int fr_plain_of(FrValue v, Rat *r) {
+    *r = rat_int(0);
+    if (v.num.n > 1 || v.den.n != 1 || v.den.at[0].t.num.count || (v.num.n && v.num.at[0].t.num.count)) return 0;
+    if (v.num.n) *r = rat_div(v.num.at[0].c, v.den.at[0].c);
+    return 1;
+}
+/* Il valore di n, che deve essere una frazione senza esponenziali. */
+static Rat fr_ratio(Fr *q, const FrNode *n) {
+    Rat r = rat_int(0);
+    FrValue v = fr_eval(q, n);
+    if (!fr_halted(q) && !fr_plain_of(v, &r)) fr_stop(q, "an exponential appears where a rational expression is needed");
+    return fr_halted(q) ? rat_int(0) : r;
+}
+/* 1/a: la somma al numeratore non deve annullarsi in nessun campione. Se è un
+ * termine solo la domanda riguarda il suo coefficiente. */
+static FrValue fr_invert(Fr *q, FrValue a) {
+    if (fr_halted(q)) return a;
+    if (!a.num.n) { fr_stop(q, "a divisor vanishes"); return a; }
+    if (a.num.n == 1) {
+        if (!fr_nonzero(q, a.num.at[0].c)) return a;
+        FrSum inverse = fr_single(q, rat_div(rat_int(1), a.num.at[0].c), rat_mul(rat_int(-1), a.num.at[0].t));
+        return fr_value(q, fr_times(q, a.den, inverse));
+    }
+    /* Due esponenziali con lo stesso modulo si annullano quando la fase è un
+     * giro intero: i campioni lo cercano sulla differenza degli esponenti. */
+    if (a.num.n == 2) fr_probe(q, rat_add(a.num.at[0].t, a.num.at[1].t, 1));
+    for (int j = 0; j < q->actives; j++) {
+        double size;
+        if (fr_point_zero(fr_sum_number(q, a.num, q->active[j], &size))) {
+            if (a.num.n == 2) fr_nonzero(q, rat_add(a.num.at[0].t, a.num.at[1].t, 1));
+            fr_stop(q, "a divisor vanishes for some values of the letters");
+            return a;
+        }
+    }
+    return (FrValue){a.den, a.num};
+}
+/* base^e, con e intero al più 64 in valore assoluto. */
+static FrValue fr_integer_power(Fr *q, FrValue base, long long e) {
+    FrValue v = fr_plain(q, rat_int(1));
+    if (e < 0) { base = fr_invert(q, base); e = -e; }
+    if (e > 64) fr_stop(q, "an exponent is too large");
+    while (e-- > 0 && !fr_halted(q)) v = fr_multiply(q, v, base);
+    return v;
+}
+/* e^{t}. */
+static FrValue fr_exponential(const Fr *q, Rat t) { return fr_value(q, fr_single(q, rat_int(1), t)); }
+/* \ln di un monomio positivo: la somma dei logaritmi dei suoi fattori. */
+static Rat fr_logarithm(Fr *q, Rat a) {
+    Rat sum = rat_int(0);
+    int seen = fr_signs(q, a);
+    if (fr_halted(q)) return sum;
+    if (seen != FR_POSITIVE) {
+        if (seen & FR_POSITIVE) fr_needs(q, a, seen); else fr_stop(q, "a logarithm of a quantity that is not positive");
+        return sum;
+    }
+    if (a.num.count != 1 || !poly_is_one(a.den)) { fr_stop(q, "a logarithm needs a product of letters"); return sum; }
+    const Term *t = &a.num.term[0];
+    for (int j = 0; j < t->mono.count; j++) {
+        int atom = t->mono.factor[j].atom;
+        if (atoms[atom].kind != ATOM_VAR || atoms[atom].id >= FR_DUMMY) { fr_stop(q, "a logarithm or a power of the variable of integration"); return sum; }
+        int ln = atom_ln(BASE_ATOM, atom), sign = fr_signs(q, rat_atom(atom));
+        if (sign != FR_POSITIVE && sign != FR_NEGATIVE) { fr_needs(q, rat_atom(atom), sign); return sum; }
+        atoms[ln].offset = sign == FR_NEGATIVE ? -1 : 0;     /* il segno della base, per fr_tidy() */
+        sum = rat_add(sum, rat_mul(rat_frac(t->mono.factor[j].exp), rat_atom(ln)), 0);
+    }
+    if (frac_is_big(t->coef.re)) { fr_stop(q, "a number is too large"); return sum; }
+    for (int side = 0; side < 2; side++) {
+        long long part = llabs(side ? frac_den(t->coef.re) : frac_num(t->coef.re));
+        for (long long f = 2; part > 1; f++) {
+            if (f * f > part) f = part;
+            if (f > 1000000) { fr_stop(q, "a number is too large"); return sum; }
+            for (; part % f == 0; part /= f) sum = rat_add(sum, rat_atom(atom_ln(BASE_PRIME, f)), side);
+        }
+    }
+    return sum;
+}
+/* base^e con e non numerico, o razionale: le basi ammesse sono 0, i, -i, le
+ * quantità positive, e quelle negative se e è intero. */
+static FrValue fr_symbolic_power(Fr *q, Rat base, Rat e) {
+    FrValue zero = fr_plain(q, rat_int(0));
+    int whole = fr_is_whole(q, e), seen;
+    Rat turn = rat_mul(rat_mul(fr_i(), fr_pi()), e);
+    if (!base.num.count) {
+        seen = fr_signs(q, e);
+        if (seen == FR_POSITIVE) return zero;
+        if (seen == FR_NULL) return fr_plain(q, rat_int(1));
+        if (seen & FR_POSITIVE) fr_needs(q, e, seen); else fr_stop(q, "a divisor vanishes");
+        return zero;
+    }
+    if (whole && fr_same(base, fr_i())) return fr_exponential(q, rat_div(turn, rat_int(2)));
+    if (whole && fr_same(base, rat_mul(rat_int(-1), fr_i()))) return fr_exponential(q, rat_div(turn, rat_int(-2)));
+    if (fr_side(base, 1).num.count) { fr_stop(q, "a power of a complex number needs a numerical exponent"); return zero; }
+    seen = fr_signs(q, base);
+    if (fr_halted(q)) return zero;
+    if (seen == FR_POSITIVE) return fr_exponential(q, rat_mul(e, fr_logarithm(q, base)));
+    if (seen != FR_NEGATIVE) { fr_needs(q, base, seen); return zero; }
+    if (!whole) { fr_stop(q, "a negative base needs an integer exponent"); return zero; }
+    return fr_exponential(q, rat_add(turn, rat_mul(e, fr_logarithm(q, rat_mul(rat_int(-1), base))), 0));
+}
+/* Il coniugato di v: le lettere sono reali, quindi basta cambiare segno a i. */
+static FrValue fr_conjugate(const Fr *q, FrValue v) {
+    FrSum out[2];
+    for (int side = 0; side < 2; side++) {
+        FrSum s = side ? v.den : v.num;
+        out[side] = fr_room(s.n);
+        for (int k = 0; k < s.n; k++) {
+            Rat part[2];
+            for (int w = 0; w < 2; w++) {
+                Rat x = w ? s.at[k].t : s.at[k].c;
+                part[w] = rat_add(fr_side(x, 0), rat_mul(fr_i(), fr_side(x, 1)), 1);
+            }
+            fr_gather(q, &out[side], (FrTerm){part[0], part[1]});
+        }
+    }
+    return (FrValue){out[0], out[1]};
+}
+
+/* Il valore di verità di una condizione nei campioni del caso: 1, 0, o -1 se
+ * i campioni non concordano (allora la domanda è registrata). */
+static int fr_truth(Fr *q, const FrNode *n) {
+    if (fr_halted(q)) return -1;
+    if (n->op == FR_NUM) return 1;
+    if (n->op == FR_AND || n->op == FR_OR) {
+        int stop = n->op == FR_OR, a = fr_truth(q, n->a);
+        if (a == stop || q->why) return a;
+        int need = q->need, letter = q->need_letter, modulus = q->need_modulus;
+        Rat form = q->need_form;
+        q->need = 0;
+        int b = fr_truth(q, n->b);
+        if (b == stop) return b;
+        if (need) { q->need = need; q->need_letter = letter; q->need_modulus = modulus; q->need_form = form; }
+        return a < 0 || b < 0 ? -1 : !stop;
+    }
+    Rat r = fr_ratio(q, n->a);
+    if (fr_halted(q)) return -1;
+    if (n->op == FR_WHOLE || n->op == FR_BROKEN) {
+        int yes = 0;
+        if (fr_is_whole(q, r)) return n->op == FR_WHOLE;
+        for (int j = 0; j < q->actives; j++) yes += fr_near_whole(fr_rat_number(q, r, q->active[j]).re);
+        if (!yes) return n->op == FR_BROKEN;
+        if (q->probing && yes == q->actives) return n->op == FR_WHOLE;
+        /* Un quoziente di lettere intere per un numero: si passa alle classi
+         * di resto di una lettera che ha un coefficiente non intero. */
+        for (int k = 0; k < r.num.count && poly_is_one(r.den); k++) {
+            const Term *t = &r.num.term[k];
+            if (!t->mono.count || !fr_whole_mono(q, &t->mono) || frac_is_int(t->coef.re)) continue;
+            q->need = FR_MOD_SPLIT;
+            q->need_letter = fr_whole_atom(q, t->mono.factor[0].atom);
+            q->need_modulus = (int)frac_den(t->coef.re);
+            return -1;
+        }
+        fr_stop(q, "an integrality condition is not decided");
+        return -1;
+    }
+    r = rat_add(r, fr_ratio(q, n->b), 1);
+    int seen = fr_signs(q, r), wanted = n->name == FR_EQ ? FR_NULL : n->name == FR_NE ? FR_NEGATIVE | FR_POSITIVE : n->name == FR_LT ? FR_NEGATIVE :
+        n->name == FR_LE ? FR_NEGATIVE | FR_NULL : n->name == FR_GT ? FR_POSITIVE : FR_POSITIVE | FR_NULL;
+    if (fr_halted(q)) return -1;
+    if (!(seen & ~wanted)) return 1;
+    if (!(seen & wanted)) return 0;
+    if (n->name == FR_EQ || n->name == FR_NE) { q->need = FR_ZERO_SPLIT; q->need_form = r; }
+    else fr_needs(q, r, seen);
+    return -1;
+}
+
+/* Dà a name il valore value fino a che il chiamante non riabbassa q->bound. */
+static int fr_bind(Fr *q, int name, Rat value) {
+    if (q->bound == FR_NAMES) return fr_stop(q, "too many nested definitions");
+    q->at[q->bound].name = name;
+    q->at[q->bound++].value = value;
+    return 1;
+}
+/* \int f dx tra i due estremi, per f = \sum c e^{t}, con c un polinomio in x e
+ * t di primo grado: la primitiva del 620d di checker.c. */
+static FrValue fr_primitive(Fr *q, FrSum f, int atom, const FrEnd end[2]) {
+    FrSum total = fr_room(2 * f.n);
+    for (int k = 0; k < f.n && !fr_halted(q); k++) {
+        Poly c[25], t[2];
+        int degree = fr_poly_uses(f.at[k].c.den, atom) ? -1 : poly_split(f.at[k].c.num, atom, c, 24);
+        if (degree < 0 || fr_poly_uses(f.at[k].t.den, atom) || poly_split(f.at[k].t.num, atom, t, 1) < 0) {
+            fr_stop(q, "the integrand is not an exponential polynomial");
+            break;
+        }
+        if (!fr_poly_uses(f.at[k].t.num, atom)) t[1] = (Poly){0, NULL};
+        Rat z = rat_make(t[1], f.at[k].t.den), w = rat_make(t[0], f.at[k].t.den);
+        if (z.num.count && !fr_nonzero(q, z)) break;
+        for (int side = 0; side < 2 && !fr_halted(q); side++) {
+            if (end[side].infinite) {
+                Rat re = fr_side(z, 0);
+                int seen = re.num.count ? fr_signs(q, re) : FR_NULL, good = end[side].infinite > 0 ? FR_NEGATIVE : FR_POSITIVE;
+                if (fr_halted(q) || seen == good) continue;
+                if (seen & good) fr_needs(q, re, seen); else fr_stop(q, "the integral does not converge absolutely");
+                continue;
+            }
+            Rat x = end[side].at, sum = rat_int(0);
+            for (int m = 0; m <= degree; m++) {
+                Rat a = rat_make(c[m], f.at[k].c.den);
+                if (!a.num.count) continue;
+                if (!z.num.count) { sum = rat_add_common(sum, rat_mul(a, rat_div(rat_pow_int(x, m + 1), rat_int(m + 1))), 0); continue; }
+                for (int j = 0; j <= m; j++) {
+                    a = rat_div(a, z);
+                    sum = rat_add_common(sum, rat_mul(a, rat_pow_int(x, m - j)), 0);
+                    a = rat_mul(a, rat_int(j - m));
+                }
+            }
+            if (!side) sum = rat_mul(sum, rat_int(-1));
+            fr_gather(q, &total, (FrTerm){sum, rat_add(rat_mul(z, x), w, 0)});
+        }
+    }
+    return fr_value(q, total);
+}
+/* L'integrale sulla cella più interna, diviso nei punti che il corpo chiede. */
+static FrValue fr_cell(Fr *q, const FrNode *n, FrEnd from, FrEnd to, Rat frequency, int bounded, int depth) {
+    int cell = q->cells - 1, atom = atom_var(FR_DUMMY + cell);
+    FrValue zero = fr_plain(q, rat_int(0));
+    q->cell[cell].end[0] = from; q->cell[cell].end[1] = to; q->cell[cell].bounded = bounded;
+    FrValue f = fr_eval(q, n);
+    if (!fr_halted(q)) {
+        for (int k = 0; k < f.den.n; k++) if (fr_uses(f.den.at[k].c, atom) || fr_uses(f.den.at[k].t, atom)) fr_stop(q, "the integrand is not an exponential polynomial");
+        if (fr_halted(q)) return zero;
+        FrValue r = fr_primitive(q, fr_times(q, f.num, fr_single(q, rat_int(1), rat_mul(frequency, rat_atom(atom)))), atom, q->cell[cell].end);
+        return fr_halted(q) ? zero : (FrValue){r.num, f.den};
+    }
+    if (q->need != FR_CUT || q->need_letter != cell || q->why || failure || depth == 16) return zero;
+    Poly part[2];
+    if (poly_split(q->need_form.num, atom, part, 1) != 1) { fr_stop(q, "a condition is not linear in the variable of integration"); return zero; }
+    q->need = 0;
+    FrEnd cut = {rat_mul(rat_int(-1), rat_div((Rat){part[0], poly_const(num_int(1))}, (Rat){part[1], poly_const(num_int(1))})), 0};
+    FrValue first = fr_cell(q, n, from, cut, frequency, 1, depth + 1);
+    if (fr_halted(q)) return zero;
+    FrValue second = fr_cell(q, n, cut, to, frequency, 1, depth + 1);
+    return fr_halted(q) ? zero : fr_add(q, first, second, 0);
+}
+/* L'integrale di n in name tra from e to; se frequency non è zero, di n e^{-i
+ * frequency name}. */
+static FrValue fr_integral(Fr *q, int name, FrEnd from, FrEnd to, const FrNode *n, Rat frequency) {
+    FrValue r = fr_plain(q, rat_int(0));
+    if (fr_halted(q)) return r;
+    if (from.infinite && from.infinite == to.infinite) { fr_stop(q, "an integral over an empty interval"); return r; }
+    if (q->cells == FR_CELLS) { fr_stop(q, "too many nested integrals"); return r; }
+    int bound = q->bound, open = 0;
+    q->cells++;
+    if (fr_bind(q, name, fr_atom(FR_DUMMY + q->cells - 1))) {
+        if (!from.infinite && !to.infinite) {
+            /* Senza condizioni la primitiva è una sola, e l'ordine degli
+             * estremi non conta. */
+            r = fr_cell(q, n, from, to, frequency, 0, 0);
+            open = q->need == FR_BOUNDS;
+            if (open) q->need = 0;
+        } else open = 1;
+        if (open && !fr_halted(q)) {
+            int swap = from.infinite > 0 || to.infinite < 0, seen = FR_POSITIVE;
+            q->cells--;
+            Rat width = rat_int(0);
+            if (!from.infinite && !to.infinite) { width = rat_add(to.at, from.at, 1); seen = fr_signs(q, width); }
+            q->cells++;
+            if (fr_halted(q)) seen = 0;
+            else if (seen == FR_NEGATIVE) swap = 1;
+            else if (seen == FR_NULL) { q->at[q->bound - 1].value = to.at; fr_eval(q, n); }     /* un punto solo: l'integrale è 0 se f vi è definita */
+            else if (seen != FR_POSITIVE) { fr_needs(q, width, seen); seen = 0; }
+            if (seen && seen != FR_NULL) {
+                r = fr_cell(q, n, swap ? to : from, swap ? from : to, frequency, 1, 0);
+                if (swap) r = fr_multiply(q, r, fr_plain(q, rat_int(-1)));
+            }
+        }
+    }
+    q->cells--; q->bound = bound;
+    return r;
+}
+/* Un estremo: +infinito, -infinito o una frazione. */
+static FrEnd fr_end(Fr *q, const FrNode *n) {
+    if (n->op == FR_INF) return (FrEnd){rat_int(0), 1};
+    if (n->op == FR_NEG && n->a->op == FR_INF) return (FrEnd){rat_int(0), -1};
+    return (FrEnd){fr_ratio(q, n), 0};
+}
+/* L'intervallo di una riga di f nella sua variabile: 1 per "a < x < b" e per
+ * un punto, 2 per "|x| < b", 0 per ogni altra forma. */
+static int fr_span(const FrNode *when, int var, const FrNode **low, const FrNode **high) {
+#define FR_IS_VAR(n) ((n)->op == FR_VAR && (n)->name == var)
+#define FR_LESS(n) ((n)->op == FR_REL && ((n)->name == FR_LT || (n)->name == FR_LE))
+    if (FR_LESS(when) && when->a->op == FR_ABS && FR_IS_VAR(when->a->a)) { *low = *high = when->b; return 2; }
+    if (when->op == FR_REL && when->name == FR_EQ && FR_IS_VAR(when->a)) { *low = *high = when->b; return 1; }
+    if (when->op != FR_AND || !FR_LESS(when->a) || !FR_LESS(when->b) || when->a->b != when->b->a || !FR_IS_VAR(when->b->a)) return 0;
+    *low = when->a->a; *high = when->b->b;
+    return 1;
+#undef FR_IS_VAR
+#undef FR_LESS
+}
+/* \hat{f}(u): su un periodo [a, b] se ogni riga di f sta su un intervallo
+ * limitato (180b), altrimenti la trasformata su tutta la retta. */
+static FrValue fr_hat(Fr *q, const FrNode *n) {
+    FrValue zero = fr_plain(q, rat_int(0));
+    int f = 0;
+    while (f < q->functions && q->function[f].name != n->name) f++;
+    Rat u = fr_ratio(q, n->a), length = rat_int(1);
+    if (f == q->functions) fr_stop(q, "the transform of an unknown function");
+    if (fr_halted(q)) return zero;
+    const FrNode *body = q->function[f].body, *low, *high;
+    FrEnd end[2] = {{rat_int(0), -1}, {rat_int(0), 1}};
+    int limited = body->op == FR_CASES, any = 0;
+    for (const FrNode *row = body; row && limited; row = row->c) limited = fr_span(row->b, q->function[f].var, &low, &high);
+    for (const FrNode *row = body; row && limited && !fr_halted(q); row = row->c) {
+        int kind = fr_span(row->b, q->function[f].var, &low, &high);
+        Rat side[2] = {fr_ratio(q, low), fr_ratio(q, high)};
+        if (kind == 2) side[0] = rat_mul(rat_int(-1), side[0]);
+        for (int k = 0; k < 2 && !fr_halted(q); k++) {
+            if (!any) { end[k] = (FrEnd){side[k], 0}; continue; }
+            Rat gap = rat_add(side[k], end[k].at, 1);
+            int seen = fr_signs(q, gap);
+            if (seen == (k ? FR_POSITIVE : FR_NEGATIVE)) end[k].at = side[k];
+            else if ((seen & FR_POSITIVE) && (seen & FR_NEGATIVE)) fr_needs(q, gap, seen);
+        }
+        any = 1;
+    }
+    if (limited && !fr_halted(q)) { length = rat_add(end[1].at, end[0].at, 1); fr_nonzero(q, length); }
+    if (fr_halted(q)) return zero;
+    Rat turn = rat_mul(rat_int(-2), rat_mul(fr_pi(), fr_i()));
+    FrValue r = fr_integral(q, q->function[f].var, end[0], end[1], body, rat_div(rat_mul(turn, u), length));
+    return fr_halted(q) ? zero : fr_multiply(q, r, fr_plain(q, rat_div(rat_int(1), length)));
+}
+/* Le formule di Eulero; tangenti e cotangenti come quozienti. */
+static FrValue fr_wave(Fr *q, int op, Rat u) {
+    int round = op == FR_SIN || op == FR_COS || op == FR_TAN || op == FR_COT, turned = op == FR_COT || op == FR_COTH;
+    if (turned || op == FR_TAN || op == FR_TANH) {
+        FrValue s = fr_wave(q, round ? FR_SIN : FR_SINH, u), c = fr_wave(q, round ? FR_COS : FR_COSH, u);
+        return fr_multiply(q, turned ? c : s, fr_invert(q, turned ? s : c));
+    }
+    int odd = op == FR_SIN || op == FR_SINH;
+    Rat t = round ? rat_mul(u, fr_i()) : u, half = rat_frac(frac_make(1, 2));
+    if (op == FR_SIN) half = rat_div(half, fr_i());
+    return fr_value(q, fr_plus(q, fr_single(q, half, t), fr_single(q, half, rat_mul(rat_int(-1), t)), odd));
+}
+/* Il valore di n nel caso in corso; se manca una risposta ritorna zero e
+ * lascia la domanda aperta. */
+static FrValue fr_eval(Fr *q, const FrNode *n) {
+    FrValue a, b, zero = fr_plain(q, rat_int(0));
+    Rat r;
+    if (fr_halted(q)) return zero;
+    if (++q->shared->work > FR_WORK || !qa_work(1)) { fr_stop(q, "the work budget of the exponential calculus is exhausted"); return zero; }
+    switch (n->op) {
+    case FR_NUM: return fr_plain(q, rat_frac(n->value));
+    case FR_VAR:
+        if (n->name == FR_CONSTANT + 'p') return fr_plain(q, fr_pi());
+        if (n->name == FR_CONSTANT + 'i') return fr_plain(q, fr_i());
+        if (n->name == FR_CONSTANT + 'e') return fr_exponential(q, rat_int(1));
+        for (int k = q->bound - 1; k >= 0; k--) if (q->at[k].name == n->name) return fr_plain(q, q->at[k].value);
+        break;
+    case FR_ADD: case FR_SUB: case FR_MUL: case FR_DIV:
+        a = fr_eval(q, n->a);
+        b = fr_eval(q, n->b);
+        if (n->op == FR_DIV) b = fr_invert(q, b);
+        if (fr_halted(q)) return zero;
+        return n->op == FR_ADD || n->op == FR_SUB ? fr_add(q, a, b, n->op == FR_SUB) : fr_multiply(q, a, b);
+    case FR_NEG: return fr_multiply(q, fr_eval(q, n->a), fr_plain(q, rat_int(-1)));
+    case FR_POW: {
+        long long e;
+        r = fr_ratio(q, n->b);
+        if (fr_halted(q)) return zero;
+        if (n->a->op == FR_VAR && n->a->name == FR_CONSTANT + 'e') return fr_exponential(q, r);
+        if (rat_integer(r, &e)) {
+            /* |z|^{2k} = (z \bar{z})^k, anche per z complesso. */
+            if (n->a->op == FR_ABS && e % 2 == 0) {
+                a = fr_eval(q, n->a->a);
+                return fr_halted(q) ? zero : fr_integer_power(q, fr_multiply(q, a, fr_conjugate(q, a)), e / 2);
+            }
+            a = fr_eval(q, n->a);
+            return fr_halted(q) ? zero : fr_integer_power(q, a, e);
+        }
+        Rat base = fr_ratio(q, n->a);
+        return fr_halted(q) ? zero : fr_symbolic_power(q, base, r);
+    }
+    case FR_ROOT:
+        r = fr_ratio(q, n->a);
+        return fr_halted(q) || !r.num.count ? zero : fr_symbolic_power(q, r, rat_frac(frac_make(1, 2)));
+    case FR_EXP: r = fr_ratio(q, n->a); return fr_halted(q) ? zero : fr_exponential(q, r);
+    case FR_LN: r = fr_ratio(q, n->a); return fr_halted(q) ? zero : fr_plain(q, fr_logarithm(q, r));
+    case FR_SIN: case FR_COS: case FR_TAN: case FR_COT: case FR_SINH: case FR_COSH: case FR_TANH: case FR_COTH:
+        r = fr_ratio(q, n->a);
+        return fr_halted(q) ? zero : fr_wave(q, n->op, r);
+    case FR_ABS: {
+        r = fr_ratio(q, n->a);
+        if (fr_halted(q)) return zero;
+        if (fr_side(r, 1).num.count) { fr_stop(q, "the modulus of a complex number must be squared"); return zero; }
+        int seen = fr_signs(q, r);
+        if (fr_halted(q)) return zero;
+        if (!(seen & FR_NEGATIVE)) return fr_plain(q, r);
+        if (!(seen & FR_POSITIVE)) return fr_plain(q, rat_mul(rat_int(-1), r));
+        fr_needs(q, r, seen);
+        return zero;
+    }
+    case FR_BAR: a = fr_eval(q, n->a); return fr_halted(q) ? zero : fr_conjugate(q, a);
+    case FR_CASES: {
+        const FrNode *chosen = NULL;
+        for (const FrNode *row = n; row; row = row->c) {
+            int t = fr_truth(q, row->b);
+            if (t < 0) return zero;
+            if (t && chosen) { fr_stop(q, "two cases of a function overlap"); return zero; }
+            if (t) chosen = row;
+        }
+        if (!chosen) { fr_stop(q, "a function is used where it is not defined"); return zero; }
+        return fr_eval(q, chosen->a);
+    }
+    case FR_CALL:
+        r = fr_ratio(q, n->a);
+        for (int k = 0; k < q->functions && !fr_halted(q); k++) if (q->function[k].name == n->name) {
+            int bound = q->bound;
+            if (!fr_bind(q, q->function[k].var, r)) return zero;
+            a = fr_eval(q, q->function[k].body);
+            q->bound = bound;
+            return a;
+        }
+        break;
+    case FR_HAT: return fr_hat(q, n);
+    case FR_INT: {
+        FrEnd from = fr_end(q, n->a), to = fr_end(q, n->b);
+        return fr_integral(q, n->name, from, to, n->c, rat_int(0));
+    }
+    default: break;
+    }
+    fr_stop(q, "an expression is outside the exponential calculus");
+    return zero;
+}
+
+/* 620f. LA SCRITTURA */
+
+/* Un testo di capacità fissa: chi non entra segna broken. */
+typedef struct { char *text; size_t size, length; int *broken; } FrOut;
+/* Scrive in fondo a o; se il testo non ci sta segna *broken. */
+static void fr_put(FrOut *o, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    int n = vsnprintf(o->text + o->length, o->size - o->length, format, arguments);
+    va_end(arguments);
+    if (n < 0 || (size_t)n >= o->size - o->length) *o->broken = 1; else o->length += (size_t)n;
+}
+/* Scrive il nome di una lettera. */
+static void fr_put_letter(FrOut *o, int name) {
+    if (name >= FR_GREEK) fr_put(o, "%s", fr_greek[name - FR_GREEK]); else fr_put(o, "%c", name);
+}
+/* Scrive un atomo: una lettera, \pi o un logaritmo. */
+static void fr_put_atom(const Fr *q, FrOut *o, int atom) {
+    const Atom *a = &atoms[atom];
+    if (a->kind == ATOM_LN) {
+        fr_put(o, "\\ln(");
+        if (a->base == BASE_PRIME) fr_put(o, "%lld", a->id); else { if (a->offset < 0) fr_put(o, "-"); fr_put_atom(q, o, (int)a->id); }
+        fr_put(o, ")");
+    } else if (a->id == VAR_PI) fr_put(o, "\\pi");
+    else fr_put_letter(o, q->letter[a->id - FR_ATOM].name);
+}
+/* Il termine c M con il segno; first se è il primo della somma. */
+static void fr_put_term(const Fr *q, FrOut *o, Num c, const Mono *m, int first) {
+    int imaginary = frac_is_zero(c.re), mixed = !imaginary && !frac_is_zero(c.im), written = mixed || imaginary;
+    Frac v = imaginary ? c.im : c.re;
+    if (frac_is_big(c.re) || frac_is_big(c.im)) { *o->broken = 1; return; }
+    if (mixed) {
+        fr_put(o, "%s(%lld %s %lld i)", first ? "" : " + ", frac_num(c.re), frac_sign(c.im) < 0 ? "-" : "+", llabs(frac_num(c.im)));
+        v = frac_int(1);
+    } else {
+        fr_put(o, "%s", frac_sign(v) < 0 ? (first ? "-" : " - ") : first ? "" : " + ");
+        long long n = llabs(frac_num(v));
+        if (n != 1 || (!m->count && !imaginary)) { fr_put(o, "%lld", n); written = 1; }
+        if (imaginary) fr_put(o, n == 1 ? "i" : " i");
+    }
+    for (int j = 0; j < m->count; j++) {
+        if (written || j) fr_put(o, " ");
+        fr_put_atom(q, o, m->factor[j].atom);
+        if (!frac_same(m->factor[j].exp, frac_int(1))) fr_put(o, "^{%lld}", frac_num(m->factor[j].exp));
+    }
+}
+/* Scrive un polinomio. */
+static void fr_put_poly(const Fr *q, FrOut *o, Poly p) {
+    if (!p.count) fr_put(o, "0");
+    for (int k = 0; k < p.count; k++) fr_put_term(q, o, p.term[k].coef, &p.term[k].mono, !k);
+}
+/* Rimette le lettere dell'enunciato al posto di quelle ridotte per classi. */
+static Rat fr_original(const Fr *q, Rat r) {
+    for (int k = 0; k < q->letters; k++) if (q->letter[k].scale != 1 || q->letter[k].shift) {
+        int atom = atom_var(FR_ATOM + k);
+        if (!fr_uses(r, atom)) continue;
+        Rat v = rat_div(rat_add(rat_atom(atom), rat_int(q->letter[k].shift), 1), rat_int(q->letter[k].scale));
+        r = rat_div(poly_substitute(r.num, atom, v), poly_substitute(r.den, atom, v));
+    }
+    return r;
+}
+/* Il valore v nelle lettere dell'enunciato. */
+static FrValue fr_original_value(const Fr *q, FrValue v) {
+    FrSum *side[2] = {&v.num, &v.den};
+    for (int k = 0; k < 2; k++) {
+        FrSum s = fr_room(side[k]->n);
+        for (int j = 0; j < side[k]->n && s.at; j++) s.at[s.n++] = (FrTerm){fr_original(q, side[k]->at[j].c), fr_original(q, side[k]->at[j].t)};
+        *side[k] = s;
+    }
+    return v;
+}
+/* Toglie da num e den gli esponenti negativi e i denominatori dei numeri. */
+static void fr_clear(Rat r, Poly *num, Poly *den) {
+    Poly *side[2] = {num, den};
+    *num = r.num; *den = r.den;
+    for (int pass = 0; pass < 2; pass++) {
+        Term up = {.coef = num_int(1), .mono = {.count = 0}};
+        for (int k = 0; k < side[pass]->count; k++) for (int j = 0; j < side[pass]->term[k].mono.count; j++) {
+            Factor f = side[pass]->term[k].mono.factor[j];
+            Frac have = frac_add(f.exp, mono_exponent(&up.mono, f.atom));
+            if (frac_sign(have) < 0) up.mono = mono_with_exponent(&up.mono, f.atom, frac_neg(f.exp));
+        }
+        *num = poly_mul(*num, poly_term(up)); *den = poly_mul(*den, poly_term(up));
+    }
+    long long scale = 1;
+    for (int pass = 0; pass < 2; pass++) for (int k = 0; k < side[pass]->count; k++) for (int w = 0; w < 2; w++) {
+        Frac v = w ? side[pass]->term[k].coef.im : side[pass]->term[k].coef.re;
+        if (frac_is_big(v)) { fail("a number is too large to be written"); return; }
+        long long d = frac_den(v), g = fseries_gcd(scale, d);
+        if (d / g > 1000000000LL / scale) { fail("a number is too large to be written"); return; }
+        scale *= d / g;
+    }
+    Poly times = poly_const(num_int(scale));
+    *num = poly_mul(*num, times); *den = poly_mul(*den, times);
+}
+/* r come frazione. */
+static void fr_put_rat(const Fr *q, FrOut *o, Rat r) {
+    Poly num, den;
+    fr_clear(r, &num, &den);
+    if (failure) { *o->broken = 1; return; }
+    if (poly_is_one(den)) { fr_put_poly(q, o, num); return; }
+    fr_put(o, "\\frac{"); fr_put_poly(q, o, num); fr_put(o, "}{"); fr_put_poly(q, o, den); fr_put(o, "}");
+}
+/* 1 se il primo termine di p ha il segno meno. */
+static int fr_minus(Poly p) { return p.count && frac_sign(frac_is_zero(p.term[0].coef.re) ? p.term[0].coef.im : p.term[0].coef.re) < 0; }
+/* Il monomio comune ai polinomi visti: top/bottom per mono, il più grande per
+ * cui tutti i quozienti hanno coefficienti interi ed esponenti non negativi.
+ * any dice se è stato visto un termine. */
+typedef struct { long long top, bottom; Mono mono; int any; } FrContent;
+/* Raccoglie in by il fattore numerico comune dei termini di p; 0 se un numero
+ * è troppo grande. */
+static int fr_content(FrContent *by, Poly p) {
+    for (int k = 0; k < p.count; k++) {
+        const Term *t = &p.term[k];
+        for (int w = 0; w < 2; w++) {
+            Frac v = w ? t->coef.im : t->coef.re;
+            if (frac_is_big(v)) return 0;
+            if (frac_is_zero(v)) continue;
+            long long up = frac_den(v) / fseries_gcd(frac_den(v), by->bottom);
+            if (up > 1000000000LL / by->bottom) return 0;
+            by->top = fseries_gcd(llabs(frac_num(v)), by->top);
+            by->bottom *= up;
+        }
+        if (!by->any) { by->mono = t->mono; by->any = 1; continue; }
+        /* L'esponente più piccolo di ogni atomo, che manca se vale zero. */
+        const Mono seen = by->mono, *side[2] = {&seen, &t->mono};
+        for (int w = 0; w < 2; w++) for (int j = 0; j < side[w]->count; j++) {
+            int atom = side[w]->factor[j].atom;
+            Frac one = mono_exponent(&seen, atom), two = mono_exponent(&t->mono, atom);
+            by->mono = mono_with_exponent(&by->mono, atom, frac_cmp(one, two) < 0 ? one : two);
+        }
+    }
+    return 1;
+}
+/* Il reciproco di quel monomio. */
+static Poly fr_content_inverse(const FrContent *by) {
+    Mono none = {.count = 0};
+    Term t = {.coef = num_frac(frac_make(by->bottom, by->top)), .mono = none};
+    for (int j = 0; j < by->mono.count; j++) t.mono = mono_with_exponent(&t.mono, by->mono.factor[j].atom, frac_neg(by->mono.factor[j].exp));
+    return poly_term(t);
+}
+/* c = num / den, con den senza monomi comuni e con il segno più davanti; num
+ * può avere esponenti negativi. */
+static int fr_lowest(Rat c, Poly *num, Poly *den) {
+    FrContent by = {.bottom = 1};
+    fr_clear(c, num, den);
+    if (failure || !fr_content(&by, *den)) return 0;
+    if (fr_minus(*den)) by.top = -by.top;
+    Poly times = fr_content_inverse(&by);
+    *num = poly_mul(*num, times); *den = poly_mul(*den, times);
+    return 1;
+}
+/* Aggiunge a part i denominatori diversi dei coefficienti di s, senza i loro
+ * monomi. Il denominatore comune è il prodotto: non serve dividere un
+ * polinomio in più lettere per un altro. Ritorna quanti sono, -1 se troppi. */
+enum { FR_PARTS = 16 };
+/* Aggiunge a part i denominatori diversi da 1 dei coefficienti di s; ritorna
+ * quanti sono, o -1. */
+static int fr_parts(FrSum s, Poly *part, int parts) {
+    for (int k = 0; k < s.n && parts >= 0; k++) {
+        Poly num, den;
+        int j = 0;
+        if (!fr_lowest(s.at[k].c, &num, &den)) return -1;
+        if (poly_is_one(den)) continue;
+        while (j < parts && !poly_equal(part[j], den)) j++;
+        if (j < parts) continue;
+        if (parts == FR_PARTS) return -1;
+        part[parts++] = den;
+    }
+    return parts;
+}
+/* Un addendo di una somma come la scrive un libro: c per e^{u} (FR_WAVE_EXP),
+ * \cos u, \sin u o (-1)^{u}; con u = 0 l'addendo è c. */
+enum { FR_WAVE_EXP, FR_WAVE_COS, FR_WAVE_SIN, FR_WAVE_SIGN, FR_PIECES = 256 };
+typedef struct { Poly c; int wave; Rat u; } FrPiece;
+/* Gli addendi di s moltiplicata per il prodotto delle part: le coppie
+ * e^{iu}, e^{-iu} con coefficienti uguali o opposti diventano 2 \cos u e
+ * 2 i \sin u; e^{i\pi M} con M intero diventa (-1)^{M}. Ritorna il loro
+ * numero, -1 se non si possono scrivere. */
+static int fr_pieces(const Fr *q, FrSum s, const Poly *part, int parts, FrPiece *out) {
+    char used[FR_PIECES] = {0};
+    int count = 0;
+    if (s.n > FR_PIECES) return -1;
+    for (int k = 0; k < s.n; k++) if (!used[k]) {
+        Rat c = s.at[k].c, t = s.at[k].t, u = rat_div(t, fr_i());
+        FrPiece *x = &out[count++];
+        Poly den;
+        *x = (FrPiece){.wave = FR_WAVE_EXP, .u = t};
+        if (!fr_side(t, 0).num.count && t.num.count) for (int j = k + 1; j < s.n && !x->wave; j++) if (!used[j] && fr_same(rat_mul(rat_int(-1), t), s.at[j].t)) {
+            if (fr_same(c, s.at[j].c)) { x->wave = FR_WAVE_COS; c = rat_mul(rat_int(2), c); }
+            else if (fr_same(c, rat_mul(rat_int(-1), s.at[j].c))) { x->wave = FR_WAVE_SIN; c = rat_mul(rat_mul(rat_int(2), fr_i()), c); }
+            if (x->wave) { used[j] = 1; x->u = u; }
+        }
+        if (!fr_lowest(c, &x->c, &den)) return -1;
+        for (int j = 0; j < parts; j++) if (!poly_equal(part[j], den)) x->c = poly_mul(x->c, part[j]);
+        if (!x->wave && t.num.count && fr_is_whole(q, rat_div(u, fr_pi()))) { x->wave = FR_WAVE_SIGN; x->u = rat_div(u, fr_pi()); }
+        if (x->wave && fr_minus(x->u.num)) {
+            x->u = rat_mul(rat_int(-1), x->u);
+            if (x->wave == FR_WAVE_SIN) x->c = poly_mul(x->c, poly_const(num_int(-1)));
+        }
+    }
+    return count;
+}
+/* La somma degli addendi; quelli con il segno più vanno davanti. */
+static void fr_put_pieces(const Fr *q, FrOut *o, const FrPiece *x, int count, Poly times) {
+    static const char *const open[] = {"e^{", "\\cos(", "\\sin(", "(-1)^{"}, *const close[] = {"}", ")", ")", "}"};
+    int first = 1;
+    for (int minus = 0; minus < 2; minus++) for (int k = 0; k < count; k++) {
+        Poly c = poly_mul(x[k].c, times);
+        if (fr_minus(c) != minus) continue;
+        if (minus) c = poly_mul(c, poly_const(num_int(-1)));
+        int waves = x[k].u.num.count > 0, bare = waves && poly_is_one(c), braces = c.count > 1 && (minus || waves);
+        fr_put(o, first ? (minus ? "-" : "") : minus ? " - " : " + ");
+        first = 0;
+        if (braces) fr_put(o, "(");
+        if (!bare) fr_put_poly(q, o, c);
+        if (braces) fr_put(o, ")");
+        if (!waves) continue;
+        fr_put(o, "%s%s", bare ? "" : " ", open[x[k].wave]); fr_put_rat(q, o, x[k].u); fr_put(o, "%s", close[x[k].wave]);
+    }
+}
+/* Il valore come una sola frazione senza monomi comuni sopra e sotto. */
+static void fr_put_value(const Fr *q, FrOut *o, FrValue v) {
+    FrPiece top[FR_PIECES], bottom[FR_PIECES];
+    FrContent by = {.bottom = 1};
+    Poly part[FR_PARTS], common = poly_const(num_int(1));
+    int simple = v.den.n == 1;
+    if (simple) v.num = fr_times(q, v.num, fr_single(q, rat_div(rat_int(1), v.den.at[0].c), rat_mul(rat_int(-1), v.den.at[0].t)));
+    if (!v.num.n) { fr_put(o, "0"); return; }
+    int parts = fr_parts(v.num, part, 0);
+    if (!simple && parts >= 0) parts = fr_parts(v.den, part, parts);
+    int tops = parts < 0 ? -1 : fr_pieces(q, v.num, part, parts, top), bottoms = simple || parts < 0 ? 0 : fr_pieces(q, v.den, part, parts, bottom);
+    int fine = tops > 0 && bottoms >= 0;
+    for (int k = 0; k < parts && simple; k++) common = poly_mul(common, part[k]);
+    for (int k = 0; k < tops && fine; k++) fine = fr_content(&by, top[k].c);
+    for (int k = 0; k < bottoms && fine; k++) fine = fr_content(&by, bottom[k].c);
+    if (!fine || failure || (simple && !fr_content(&by, common)) || !by.top) { *o->broken = 1; return; }
+    if (simple && fr_minus(common)) by.top = -by.top;
+    Poly times = fr_content_inverse(&by);
+    common = poly_mul(common, times);
+    if (simple && poly_is_one(common)) { fr_put_pieces(q, o, top, tops, times); return; }
+    fr_put(o, "\\frac{"); fr_put_pieces(q, o, top, tops, times); fr_put(o, "}{");
+    if (simple) fr_put_poly(q, o, common); else fr_put_pieces(q, o, bottom, bottoms, times);
+    fr_put(o, "}");
+}
+/* "r ha uno dei segni in signs", con i termini negativi portati dall'altra
+ * parte: 1 - a > 0 si scrive 1 > a, e -1 - a > 0 si scrive 1 + a < 0. */
+static void fr_put_condition(const Fr *q, FrOut *o, const FrPath *p) {
+    static const char *const word[] = {"", "<", "=", "\\le", ">", "\\neq", "\\ge"};       /* secondo signs */
+    static const int mirror[] = {0, FR_POSITIVE, FR_NULL, FR_POSITIVE | FR_NULL, FR_NEGATIVE, FR_NEGATIVE | FR_POSITIVE, FR_NEGATIVE | FR_NULL};
+    Poly num, den, side[2] = {{0, NULL}, {0, NULL}};
+    if (p->name) { fr_put_letter(o, p->name); fr_put(o, " \\equiv %lld \\pmod{%lld}", p->rest, p->modulus); return; }
+    Rat form = fr_original(q, p->form);
+    fr_clear(form, &num, &den);
+    if (failure || !poly_is_one(den)) { fr_put_rat(q, o, form); fr_put(o, " %s 0", word[p->signs]); return; }
+    for (int k = 0; k < num.count; k++) {
+        int minus = frac_sign(num.term[k].coef.re) < 0;
+        side[minus] = poly_add(side[minus], poly_term(num.term[k]), minus);
+    }
+    int swap = !side[0].count;
+    fr_put_poly(q, o, side[swap]);
+    fr_put(o, " %s ", word[swap ? mirror[p->signs] : p->signs]);
+    fr_put_poly(q, o, side[!swap]);
+}
+/* Le condizioni del caso, unite da \land. */
+static void fr_put_case(const Fr *q, FrOut *o, const FrPath *path, int paths) {
+    for (int k = 0; k < paths; k++) { if (k) fr_put(o, " \\land "); fr_put_condition(q, o, &path[k]); }
+}
+
+/* 620e. L'ALBERO DEI CASI */
+
+/* L'albero dei casi come testo in cui continuare a scrivere. */
+static FrOut fr_tree_out(Fr *q) { return (FrOut){q->shared->tree, FR_TEXT, q->shared->trees, &q->shared->broken}; }
+/* r senza i fattori che non cambiano la risposta di una domanda sul suo segno:
+ * un numero positivo, \pi, il denominatore se è un numero. */
+static Rat fr_primitive_form(Rat r) {
+    Poly num, den;
+    fr_clear(r, &num, &den);
+    if (failure || den.count != 1 || den.term[0].mono.count) return r;
+    long long g = 0;
+    int pi = atom_var(VAR_PI), power = INT_MAX;
+    for (int k = 0; k < num.count; k++) {
+        g = fseries_gcd(g, llabs(frac_num(num.term[k].coef.re)));
+        int e = (int)frac_num(mono_exponent(&num.term[k].mono, pi));
+        if (e < power) power = e;
+    }
+    if (!g) return r;
+    Rat by = rat_div(rat_int(1), rat_mul(rat_int(g), rat_pow_int(fr_pi(), power)));
+    return rat_mul((Rat){num, poly_const(num_int(1))}, by);
+}
+/* Aggiunge al caso "form ha uno dei segni in signs". Se la stessa quantità, a
+ * meno del segno, ha già una condizione, restano i segni comuni: x \le 0 e poi
+ * x \ne 0 diventano x < 0. */
+static int fr_path_add(Fr *q, Rat form, int signs) {
+    Poly minus = poly_mul(form.num, poly_const(num_int(-1)));
+    int turned = (signs & FR_NULL) | (signs & FR_POSITIVE ? FR_NEGATIVE : 0) | (signs & FR_NEGATIVE ? FR_POSITIVE : 0);
+    for (int k = 0; k < q->paths; k++) if (!q->path[k].name && poly_equal(q->path[k].form.den, form.den)) {
+        int same = poly_equal(q->path[k].form.num, form.num);
+        if (!same && !poly_equal(q->path[k].form.num, minus)) continue;
+        q->path[k].signs &= same ? signs : turned;
+        return 1;
+    }
+    if (q->paths == FR_ITEMS) return fr_stop(q, "too many conditions in a case");
+    q->path[q->paths++] = (FrPath){.form = form, .signs = signs};
+    return 1;
+}
+/* Sostituisce un atomo nei valori delle lettere; per le classi di resto anche
+ * nelle condizioni, che parlano della lettera ridotta. */
+static void fr_substitute(Fr *q, int atom, Rat value, int paths) {
+    for (int k = 0; k < q->bound; k++) if (fr_uses(q->at[k].value, atom))
+        q->at[k].value = rat_div(poly_substitute(q->at[k].value.num, atom, value), poly_substitute(q->at[k].value.den, atom, value));
+    for (int k = 0; paths && k < q->paths; k++) if (!q->path[k].name && fr_uses(q->path[k].form, atom))
+        q->path[k].form = rat_div(poly_substitute(q->path[k].form.num, atom, value), poly_substitute(q->path[k].form.den, atom, value));
+}
+/* La lettera da ricavare da form = 0: quella con il coefficiente più semplice
+ * tra quelle di primo grado il cui coefficiente non si annulla mai. */
+static int fr_solvable(Fr *q, Rat form, Rat *value) {
+    Poly num, den, part[2];
+    int best = -1, size = INT_MAX;
+    fr_clear(form, &num, &den);
+    for (int k = 0; k < q->letters; k++) {
+        int atom = atom_var(FR_ATOM + k), good = 1;
+        if (!fr_poly_uses(num, atom) || poly_split(num, atom, part, 1) != 1) continue;
+        for (int j = 0; j < q->actives; j++) good = good && !fr_point_zero(fr_poly_number(q, part[1], q->active[j]));
+        int cost = part[1].count * 100 + part[1].term[0].mono.count * 10 + (q->letter[k].whole ? 1 : 0);
+        if (!good || cost >= size) continue;
+        best = k; size = cost;
+        *value = rat_mul(rat_int(-1), rat_div((Rat){part[0], poly_const(num_int(1))}, (Rat){part[1], poly_const(num_int(1))}));
+    }
+    return best;
+}
+static int fr_case(Fr *q, int depth);
+/* Divide il caso secondo la domanda registrata, scrive la riga dell'albero e
+ * svolge i rami nell'ordine in cui checker.c li rilegge. */
+static int fr_split(const Fr *from, int depth) {
+    int kind = from->need, branches = kind == FR_MOD_SPLIT ? from->need_modulus : 2, letter = from->need_letter, ok = 1;
+    Rat form = kind == FR_MOD_SPLIT ? rat_int(0) : fr_primitive_form(from->need_form), value = rat_int(0);
+    if (depth == FR_DEPTH || branches > 64) return 0;
+    Fr *q = malloc(sizeof *q);
+    if (!q) { work_allocation_failed = 1; return 0; }
+    *q = *from;
+    if (kind == FR_ZERO_SPLIT && (letter = fr_solvable(q, form, &value)) < 0) {
+        /* form = 0 non si risolve: si distingue il segno, verso quello che c'è. */
+        int seen = 0;
+        for (int j = 0; j < q->actives; j++) seen |= fr_point_sign(fr_rat_number(q, form, q->active[j]));
+        if (seen == FR_NULL) { free(q); return 0; }
+        if (!(seen & FR_POSITIVE)) form = rat_mul(rat_int(-1), form);
+        kind = FR_SIGN_SPLIT;
+    }
+    FrOut o = fr_tree_out(q);
+    if (kind == FR_SIGN_SPLIT) { fr_put(&o, "sign "); fr_put_rat(q, &o, fr_original(q, form)); fr_put(&o, " ;\n"); }
+    else {
+        fr_put(&o, kind == FR_ZERO_SPLIT ? "zero " : "mod ");
+        fr_put_letter(&o, q->letter[letter].name);
+        fr_put(&o, " ");
+        if (kind == FR_ZERO_SPLIT) { fr_put_rat(q, &o, fr_original(q, form)); fr_put(&o, " ;\n"); } else fr_put(&o, "%d\n", branches);
+    }
+    q->shared->trees = o.length;
+    for (int branch = 0; branch < branches && ok && !failure && !q->shared->broken; branch++) {
+        *q = *from;
+        q->need = 0; q->why = NULL; q->actives = 0;
+        int atom = letter >= 0 ? atom_var(FR_ATOM + letter) : -1;
+        for (int j = 0; j < from->actives; j++) {
+            int i = from->active[j], in;
+            if (kind == FR_MOD_SPLIT) {
+                long long v = (long long)fr_nearest(fr_atom_number(from, atom, i));
+                in = ((v % branches) + branches) % branches == branch;
+            } else {
+                int s = fr_point_sign(fr_rat_number(from, form, i));
+                in = kind == FR_ZERO_SPLIT ? (s == FR_NULL) == !branch : (s == FR_POSITIVE) == !branch;
+            }
+            if (in) q->active[q->actives++] = i;
+        }
+        if (kind == FR_MOD_SPLIT) {
+            fr_substitute(q, atom, rat_add(rat_mul(rat_int(branches), rat_atom(atom)), rat_int(branch), 0), 1);
+            q->letter[letter].shift += q->letter[letter].scale * branch;
+            q->letter[letter].scale *= branches;
+            FrPath rest = {.form = rat_int(0), .name = q->letter[letter].name, .rest = q->letter[letter].shift, .modulus = q->letter[letter].scale};
+            /* La classe nuova, modulo un multiplo, comprende quella vecchia. */
+            int k = 0;
+            while (k < q->paths && q->path[k].name != rest.name) k++;
+            if (k == FR_ITEMS) ok = fr_stop(q, "too many conditions in a case");
+            else { q->path[k] = rest; q->paths += k == q->paths; }
+        } else {
+            int signs = kind == FR_ZERO_SPLIT ? (branch ? FR_NEGATIVE | FR_POSITIVE : FR_NULL) : branch ? FR_NEGATIVE | FR_NULL : FR_POSITIVE;
+            ok = fr_path_add(q, form, signs);
+            if (signs == FR_NULL) { q->letter[letter].gone = 1; fr_substitute(q, atom, value, 0); }
+        }
+        ok = ok && fr_case(q, depth + 1);
+    }
+    free(q);
+    return ok && !failure;
+}
+/* Un campione esatto in cui i due membri sono definiti e diversi, o -1;
+ * *close dice se in tutti i campioni la differenza è zero. */
+static int fr_difference(const Fr *q, FrValue d, int *close) {
+    *close = 1;
+    for (int j = 0; j < q->actives; j++) {
+        double size;
+        FrPoint den = fr_sum_number(q, d.den, q->active[j], &size), num = fr_sum_number(q, d.num, q->active[j], &size);
+        if (fr_point_zero(den) || !(size < DBL_MAX) || tr_dabs(num.re) + tr_dabs(num.im) <= 1e-8 * size) continue;
+        *close = 0;
+        if (q->sample[q->active[j]].exact) return q->active[j];
+    }
+    return -1;
+}
+/* Una somma che vale zero nei campioni ma non è scritta come zero può
+ * dipendere dalla classe di resto di una lettera: e^{i\pi n/2}. */
+static int fr_phase(Fr *q, FrSum s) {
+    for (int k = 0; k < s.n; k++) for (int j = 0; j < s.at[k].t.num.count && poly_is_one(s.at[k].t.den); j++) {
+        const Term *t = &s.at[k].t.num.term[j];
+        Mono rest = mono_with_exponent(&t->mono, atom_var(VAR_PI), frac_int(0));
+        if (frac_is_int(t->coef.im) || !rest.count || rest.count == t->mono.count || !fr_whole_mono(q, &rest) || frac_den(t->coef.im) > 64) continue;
+        q->need = FR_MOD_SPLIT;
+        q->need_letter = fr_whole_atom(q, rest.factor[0].atom);
+        q->need_modulus = (int)frac_den(t->coef.im);
+        return 1;
+    }
+    return 0;
+}
+/* Racconta gli integrali di n nel caso in corso: come sono scritti, quanto
+ * valgono. */
+static void fr_tell(Fr *q, const FrNode *n) {
+    static char text[8192];
+    if (!n || q->shared->broken) return;
+    if (n->op != FR_INT && n->op != FR_HAT) {
+        if (n->op != FR_CASES) { fr_tell(q, n->a); fr_tell(q, n->b); fr_tell(q, n->c); }
+        return;
+    }
+    int broken = 0;
+    FrOut o = {text, sizeof text, 0, &broken};
+    FrValue v = fr_eval(q, n);
+    if (fr_halted(q)) return;
+    fr_put_value(q, &o, fr_original_value(q, v));
+    if (!broken) proof_add("\\[ %.*s = %s \\]\n", n->length, n->text, text);
+}
+/* Decide il caso in corso, dividendolo finché serve. Ritorna 1 se nel caso i
+ * due membri sono uguali; se no 0, con l'eventuale controesempio in shared. */
+static int fr_case(Fr *q, int depth) {
+    FrValue left[FR_ITEMS], right[FR_ITEMS];
+    if (!q->actives) {
+        /* Nessun campione: per la ricerca il caso è vuoto, e checker.c deve
+         * trovarne le condizioni contraddittorie. */
+        FrOut o = fr_tree_out(q);
+        fr_put(&o, "leaf\n");
+        q->shared->trees = o.length;
+        return !q->shared->broken;
+    }
+    /* I campioni trovati durante il conto possono cambiare le risposte già
+     * date: si ricomincia finché non ne arrivano altri. */
+    for (int round = 0, count = -1; round < 12 && count != q->actives && !failure; round++) {
+        count = q->actives;
+        q->need = 0; q->why = NULL; q->bound = q->letters; q->cells = 0;
+        for (int k = 0; k < q->claims && !fr_halted(q); k++) {
+            left[k] = fr_eval(q, q->left[k]);
+            if (q->right[k]) right[k] = fr_eval(q, q->right[k]);
+        }
+    }
+    if (failure || q->shared->broken) return 0;
+    if (q->why && !q->need) return 0;
+    if (q->need) return q->need <= FR_MOD_SPLIT && !q->why && fr_split(q, depth);
+    for (int k = 0; k < q->claims && q->right[k]; k++) {
+        int close;
+        FrValue d = fr_add(q, left[k], right[k], 1);
+        if (failure) return 0;
+        q->shared->witness = fr_difference(q, d, &close);
+        if (!close) return 0;
+        if (d.num.n && fr_phase(q, d.num)) return fr_split(q, depth);
+    }
+    FrOut o = fr_tree_out(q);
+    fr_put(&o, "leaf\n");
+    q->shared->trees = o.length;
+    if (q->request) {
+        if (q->shared->rows == FR_ROWS) return 0;
+        FrRow *row = &q->shared->row[q->shared->rows++];
+        row->value = fr_original_value(q, left[0]);
+        row->paths = q->paths;
+        for (int k = 0; k < q->paths; k++) { row->path[k] = q->path[k]; if (!q->path[k].name) row->path[k].form = fr_original(q, q->path[k].form); }
+        row->actives = q->actives;
+        memcpy(row->active, q->active, sizeof row->active);
+    } else if (q->shared->telling) {
+        char text[4096];
+        int broken = 0;
+        FrOut line = {text, sizeof text, 0, &broken};
+        fr_put_case(q, &line, q->path, q->paths);
+        if (q->paths && !broken) proof_add("\nIf $%s$:\n", text);
+        for (int k = 0; k < q->claims; k++) { if (!k) fr_tell(q, q->left[k]); fr_tell(q, q->right[k]); }
+        line.length = 0;
+        fr_put_value(q, &line, fr_original_value(q, left[0]));
+        if (!broken) proof_add(q->claims == 1 ? "Both sides are equal to $%s$.\n" : "The sides of the first equality are equal to $%s$.\n", text);
+    }
+    return !failure && !q->shared->broken;
+}
+
+/* 620g. IL CERTIFICATO, LE RICHIESTE, L'INGRESSO */
+
+/* Scrive il certificato e lo fa controllare: 1 se checker.c lo accetta per
+ * questo enunciato. */
+static int fr_certified(const char *formula, const char *result, const char *body) {
+    certificate_length = certificate_broken = 0;
+    cert_add("certificate exponential-calculus\nversion 1\n");
+    series_certificate_text("source", formula);
+    cert_add("result %s\n%s", result, body);
+    cert_add("end\n");
+    const char *cursor = certificate_text, *why = NULL;
+    CkExpected expected = {formula, result};
+    return !certificate_broken && ck_check_request(&cursor, &why, checker_steps(), &expected) == CK_ACCEPTED;
+}
+/* Il campione i come controesempio certificato: detail lo scrive per chi
+ * legge, le righe "at" per checker.c. */
+static int fr_refutes(Fr *q, const char *formula, int i, char *detail, size_t size) {
+    char body[2048];
+    int broken = 0;
+    FrOut at = {body, sizeof body, 0, &broken}, out = {detail, size, 0, &broken};
+    const FrSample *s = &q->sample[i];
+    for (int k = 0; k < q->letters; k++) {
+        Rat v = rat_frac(s->exact_value[k]);
+        if (s->turn[k]) v = rat_mul(v, fr_pi());
+        fr_put(&at, "at "); fr_put_letter(&at, q->letter[k].name); fr_put(&at, " "); fr_put_rat(q, &at, v); fr_put(&at, " ;\n");
+        if (k) fr_put(&out, ", ");
+        fr_put_letter(&out, q->letter[k].name); fr_put(&out, " = "); fr_put_rat(q, &out, v);
+    }
+    if (!q->letters) fr_put(&out, "the two sides are different numbers");
+    fr_put(&at, "leaf\n");
+    return !broken && !failure && fr_certified(formula, "false", body);
+}
+/* La risposta, dalle righe trovate: si uniscono quelle in cui la stessa
+ * formula vale e si tolgono le condizioni che non servono a distinguere una
+ * riga dalle altre. Lo dicono i campioni; che la risposta sia giusta, e che le
+ * righe coprano ogni caso senza sovrapporsi, lo dice la rilettura.
+ *
+ * La riga i entra nella riga j se le due hanno una condizione sulla stessa
+ * quantità con segni diversi, tutte le altre condizioni di i sono anche di j, i
+ * campioni di i soddisfano le altre di j, e la formula di j dà i valori di i. */
+static int fr_row_enters(const Fr *q, FrRow *i, FrRow *j) {
+    int at = -1, from = -1;
+    for (int k = 0; k < i->paths; k++) {
+        int m = 0;
+        while (m < j->paths && (i->path[k].name || j->path[m].name || !fr_same(i->path[k].form, j->path[m].form))) m++;
+        if (m == j->paths || (j->path[m].signs != i->path[k].signs && at >= 0)) return 0;
+        if (j->path[m].signs != i->path[k].signs) { at = m; from = k; }
+    }
+    if (at < 0) return 0;
+    for (int s = 0; s < i->actives; s++) {
+        double size[4];
+        int x = i->active[s];
+        for (int m = 0; m < j->paths; m++) if (m != at && !fr_holds(q, &j->path[m], x)) return 0;
+        FrPoint a = fr_quotient(fr_sum_number(q, i->value.num, x, &size[0]), fr_sum_number(q, i->value.den, x, &size[1]));
+        FrPoint b = fr_quotient(fr_sum_number(q, j->value.num, x, &size[2]), fr_sum_number(q, j->value.den, x, &size[3]));
+        if (!(tr_dabs(a.re - b.re) + tr_dabs(a.im - b.im) <= 1e-7 * (1 + tr_dabs(a.re) + tr_dabs(a.im)))) return 0;
+    }
+    j->path[at].signs |= i->path[from].signs;
+    if (j->path[at].signs == (FR_NEGATIVE | FR_NULL | FR_POSITIVE)) j->path[at] = j->path[--j->paths];
+    for (int s = 0; s < i->actives; s++) j->active[j->actives++] = i->active[s];
+    return 1;
+}
+/* Toglie dalla risposta le righe che un'altra riga già contiene. */
+static void fr_shorten(const Fr *q) {
+    FrShared *all = q->shared;
+    for (int changed = 1; changed;) {
+        changed = 0;
+        for (int i = 0; i < all->rows && !changed; i++) for (int j = 0; j < all->rows && !changed; j++)
+            if (i != j && fr_row_enters(q, &all->row[i], &all->row[j])) { all->row[i] = all->row[--all->rows]; changed = 1; }
+    }
+    for (int i = 0; i < all->rows; i++) for (int k = 0; k < all->row[i].paths; k++) {
+        FrRow *row = &all->row[i];
+        int needed = all->rows == 1 ? 0 : row->paths == 1;
+        for (int j = 0; j < all->rows && !needed; j++) for (int s = 0; j != i && s < all->row[j].actives && !needed; s++) {
+            needed = 1;
+            for (int m = 0; m < row->paths && needed; m++) needed = m == k || fr_holds(q, &row->path[m], all->row[j].active[s]);
+        }
+        if (!needed) { row->path[k] = row->path[--row->paths]; k--; }
+    }
+}
+/* Scrive in shared->answer la risposta di una richiesta; 0 se non ci sta. */
+static int fr_write_answer(Fr *q) {
+    FrOut o = {q->shared->answer, FR_TEXT, 0, &q->shared->broken};
+    int cases = q->shared->rows > 1;
+    if (cases) fr_put(&o, "\\begin{cases} ");
+    for (int k = 0; k < q->shared->rows; k++) {
+        const FrRow *row = &q->shared->row[k];
+        if (k) fr_put(&o, " \\\\ ");
+        fr_put_value(q, &o, row->value);
+        if (cases) { fr_put(&o, " & "); fr_put_case(q, &o, row->path, row->paths); }
+    }
+    if (cases) fr_put(&o, " \\end{cases}");
+    return !failure && !q->shared->broken;
+}
+
+/* 1 se l'enunciato contiene un operatore del capitolo: gli altri non pagano
+ * nulla. */
+static int fr_ours(const char *formula) { return strlen(formula) < MAX_FORMULA && (strstr(formula, "\\int") || strstr(formula, "\\hat")); }
+/* Decide un enunciato, o calcola un'espressione, della famiglia. Ritorna 0,
+ * senza toccare i testi del verdetto precedente se non ha trovato nulla di
+ * certificato. */
+static int fr_decide(const char *formula, Verdict *verdict) {
+    static char detail[FR_TEXT];
+    size_t arena = arena_used;
+    int known_atoms = atom_count, samples = 0, done = 0;
+    if (!fr_ours(formula)) return 0;
+    failure = syntax_error = NULL;
+    Fr *q = calloc(1, sizeof *q);
+    FrShared *shared = calloc(1, sizeof *shared);
+    FrSample *sample = calloc(FR_SAMPLES, sizeof *sample);
+    if (!q || !shared || !sample) { work_allocation_failed = 1; goto close; }
+    q->p = formula; q->shared = shared; q->sample = sample; q->samples = &samples;
+    shared->witness = -1;
+    if (!fr_body(q) || (fr_space(q), *q->p) || failure) goto close;
+    for (int k = 0; k < q->letters; k++) fr_bind(q, q->letter[k].name, fr_atom(FR_ATOM + k));
+    fr_first_samples(q);
+    if (!samples || failure) goto close;
+    Fr *start = malloc(sizeof *start);
+    if (!start) { work_allocation_failed = 1; goto close; }
+    *start = *q;
+    int proved = fr_case(q, 0);
+    *q = *start;
+    free(start);
+    if (failure) goto close;
+    if (q->request) {
+        /* La risposta entra nell'enunciato e si dimostra da capo: prima quella
+         * abbreviata, poi, se non si riesce, quella con tutti i casi. */
+        FrRow *kept = proved ? malloc(sizeof shared->row) : NULL;
+        int rows = shared->rows;
+        size_t head = (size_t)(q->request_end - formula), room = strlen(formula) + FR_TEXT;
+        char *text = malloc(room);
+        if (!text || (proved && !kept)) work_allocation_failed = 1;
+        for (int whole = 0; whole < 2 && text && kept && !done; whole++) {
+            if (!whole) { memcpy(kept, shared->row, sizeof shared->row); fr_shorten(q); }
+            else { memcpy(shared->row, kept, sizeof shared->row); shared->rows = rows; }
+            if (!fr_write_answer(q)) break;
+            snprintf(text, room, "%.*s = %s%s", (int)head, formula, shared->answer, formula + head);
+            Verdict read;
+            if (!fr_decide(text, &read) || read.outcome != PROVED) continue;
+            snprintf(detail, sizeof detail, "%s", shared->answer);
+            *verdict = read;
+            verdict->outcome = SOLVED; verdict->detail = detail;
+            done = 1;
+        }
+        free(kept); free(text);
+        goto close;
+    }
+    if (proved && !shared->broken && fr_certified(formula, "true", shared->tree)) {
+        /* Il secondo passaggio, con le risposte già note, scrive la
+         * spiegazione. */
+        proof_reset();
+        proof_add("Write the sines and cosines as exponentials. Where the integrand is a sum of terms $c\\,x^{m} e^{z x + w}$ with $z \\neq 0$, "
+                  "an antiderivative of $x^{m} e^{z x}$ is $\\sum_{j=0}^{m} (-1)^{j} \\frac{m!}{(m-j)!} \\frac{x^{m-j}}{z^{j+1}} e^{z x}$; "
+                  "where $z = 0$ it is $\\frac{x^{m+1}}{m+1}$. At an infinite bound the real part of $z$ makes it vanish.\n");
+        shared->telling = 1;
+        shared->trees = 0;
+        fr_case(q, 0);
+        failure = NULL;
+        *verdict = (Verdict){.outcome = PROVED, .method = "by integrating exponential polynomials with letters", .proof = proof_text, .certificate = certificate_text};
+        done = 1;
+        goto close;
+    }
+    /* Il controesempio trovato lungo l'albero, poi i primi campioni uno per
+     * uno: un caso che l'albero non sa svolgere può essere falso in un punto
+     * dove il conto riesce. */
+    for (int k = -1; k < 48 && k < samples && !done; k++) {
+        int i = k < 0 ? shared->witness : k, close;
+        if (i < 0 || !sample[i].exact) continue;
+        if (k >= 0) {
+            FrValue a, b;
+            int differ = 0;
+            q->actives = 1; q->active[0] = i; q->probing = 1;
+            for (int c = 0; c < q->claims && !differ; c++) {
+                q->need = 0; q->why = NULL; q->bound = q->letters; q->cells = 0; failure = NULL;
+                a = fr_eval(q, q->left[c]);
+                b = fr_eval(q, q->right[c]);
+                differ = !fr_halted(q) && fr_difference(q, fr_add(q, a, b, 1), &close) >= 0;
+            }
+            failure = NULL;
+            if (!differ) continue;
+        }
+        if (!fr_refutes(q, formula, i, detail, sizeof detail)) continue;
+        proof_reset();
+        proof_add("At the indicated values the hypotheses hold, both sides are defined, and the exact integrals give two different numbers.");
+        *verdict = (Verdict){.outcome = REFUTED, .method = "by integrating exponential polynomials with letters", .detail = detail,
+                             .proof = proof_text, .certificate = certificate_text};
+        done = 1;
+    }
+close:
+    free(q); free(shared); free(sample);
+    failure = NULL;
+    atom_count = known_atoms;
+    arena_used = arena;
+    return done;
+}
+
 /* Punto d'ingresso protetto: una pila o un vettore cresciuti solo in parte
  * rendono inutilizzabile tutto il tentativo, anche se una strada interna
  * ha cancellato failure per provarne un'altra. Ogni chiamata riparte dai
@@ -329532,6 +331664,11 @@ static Verdict prove_with_context_raw(const Item *item) {
             }
         }
     }
+    /* 620. Le uguaglianze tra integrali di polinomi esponenziali con lettere,
+     * dopo ogni altro metodo: chi ha già deciso conserva il suo verdetto. Si
+     * legge il testo originale, a cui è legato il certificato. */
+    if ((verdict.outcome == UNSUPPORTED || verdict.outcome == NOT_PROVED) && !item->conditional && !work_allocation_failed && !stack_exhausted &&
+        !qa_stopped) fr_decide(written, &verdict);
     if (!item->conditional && !work_allocation_failed && !stack_exhausted && !qa_stopped)
         oscillating_tails_fallback(item->formula, &verdict, F_FORALL);
     stack_guard = 0;

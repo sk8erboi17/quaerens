@@ -778,6 +778,8 @@
  *       24f.2 test_fourier_sums
  *       24f.2a test_fourier_original_domains
  *       24f.3 test_fourier_series
+ *       24f.4 test_fourier_strided_series
+ *       24f.5 test_exponential_calculus_fr
  *   25. Il verificatore da solo
  *       25.146 test_polynomial_operation_certificates
  *       25.146a test_dynamic_polynomial_certificates
@@ -1093,6 +1095,7 @@
  *       25.446 test_ivx_bare_argument_certificates
  *       25.447 test_ivx_letter_certificates
  *       25.448 test_ivx_logarithm_certificates
+ *       25.910 test_exponential_calculus_certificates_fr
  *   31. Equazioni differenziali
  *       31.1 test_ode_book_first_order
  *       31.2 test_ode_book_constant_coefficients
@@ -61219,9 +61222,12 @@ static int test_fourier_coefficients(void) {
 }
 
 /* 24f.1a. Prova e confutazione passano dal percorso pubblico e dal
- * verificatore con la sorgente e la polarità di ciascun elemento. */
+ * verificatore con la sorgente e la polarità di ciascun elemento. P e F sono
+ * decisi dalle forme bilineari; E è dimostrato dal calcolo esponenziale con
+ * parametri (620), perché l'intervallo non è un multiplo del periodo; U resta
+ * aperto. */
 static int test_fourier_bilinear(void) {
-    const char expected[]="PPPPPFFFPFPFUU";
+    const char expected[]="PPPPPFFFPFPFEU";
     char *data=read_domain_file("tests/fourier/fourier_bilinear.tex");
     const char *at=data,*item,*end;
     size_t i=0;
@@ -61238,9 +61244,9 @@ static int test_fourier_bilinear(void) {
         if (expected[i]=='U') okay=(v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED) && !v.certificate;
         else {
             const char *certificate=v.certificate,*why=NULL;
-            const char *family="certificate fourier-bilinear\n";
-            CkExpected request={source,expected[i]=='P'?"true":"false"};
-            okay=certificate && !strncmp(certificate,family,strlen(family)) && v.outcome==(expected[i]=='P'?PROVED:REFUTED) &&
+            const char *family=expected[i]=='E'?"certificate exponential-calculus\n":"certificate fourier-bilinear\n";
+            CkExpected request={source,expected[i]=='F'?"false":"true"};
+            okay=certificate && !strncmp(certificate,family,strlen(family)) && v.outcome==(expected[i]=='F'?REFUTED:PROVED) &&
                 ck_check_request(&certificate,&why,0,&request)==CK_ACCEPTED;
         }
         free(source);
@@ -61388,6 +61394,43 @@ static int test_fourier_strided_series(void) {
     passed=check_result(unjustified_steps==0,"strided Fourier identities and refutations were checked") && passed;
     passed=fourier_series_check("tests/fourier/fourier_strided_rejected.tex","RR") && passed;
     return passed?0:1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 24f.5 test_exponential_calculus_fr
+ * -----------------------------------------------------------------------------
+ *
+ * Il calcolo esponenziale con parametri (capitolo 620 di main.c).
+ *
+ *   1. gli esercizi di Stein e Shakarchi con lettere reali, e gli enunciati
+ *      della famiglia, sono dimostrati con un certificato;
+ *   2. i compagni falsi sono smentiti, ciascuno con un punto certificato;
+ *   3. le richieste hanno la risposta, riletta e certificata;
+ *   4. ciò che non ha senso per ogni valore ammesso, e i falsi fuori dalla
+ *      famiglia, non sono dimostrati.
+ */
+static int exponential_check_refuted_fr(const char *path) {
+    char *text = read_domain_file(path), summary[512];
+    const char *position = text, *item, *end;
+    int total = 0, refuted = 0;
+    while (text && next_item(&position, &item, &end)) {
+        Verdict v = prove_item(item, end);
+        total++;
+        if (v.outcome == REFUTED && exercise_certificate_accepted(&v)) refuted++;
+        else printf("  statement %d of %s has no certified refutation\n", total, path);
+    }
+    free(text);
+    snprintf(summary, sizeof summary, "%d of %d statements of %s refuted with an accepted certificate", refuted, total, path);
+    return check_result(total && refuted == total, summary);
+}
+static int test_exponential_calculus_fr(void) {
+    engine_init();
+    int passed = fourier_check_certified("tests/fourier/book_exponential_calculus_fr.tex", 11);
+    passed = fourier_check_certified("tests/fourier/exponential_calculus_engine_fr.tex", 14) && passed;
+    passed = exponential_check_refuted_fr("tests/fourier/false_exponential_calculus_fr.tex") && passed;
+    passed = fourier_check_requests("tests/fourier/exponential_calculus_requests_fr.tex", 8) && passed;
+    passed = check_none_proved("tests/fourier/exponential_calculus_limits_fr.tex") && passed;
+    return check_result(unjustified_steps == 0, "every integral passed its independent check") && passed ? 0 : 1;
 }
 
 #endif
@@ -154018,6 +154061,137 @@ static int test_ivx_logarithm_certificates(void) {
     }
     if (ok) printf("PASS: %d false readings of a logarithm or an exponential rejected, %d true statements accepted\n", forged, valid);
     return ok ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.910 test_exponential_calculus_certificates_fr
+ * -----------------------------------------------------------------------------
+ *
+ * Certificati exponential-calculus (capitolo 620 di checker.c), scritti a
+ * mano: l'albero dei casi di una prova, oppure il punto che smentisce. Quelli
+ * da rifiutare hanno un solo difetto ciascuno: una risonanza taciuta, un caso
+ * mancante, un punto fuori dalle ipotesi, un integrale che può divergere. In
+ * coda stanno i falsi che le prime versioni del capitolo accettavano, perché
+ * leggevano come costanti x^s, \ln x, \sqrt{x} e 1 + e^{1/x}, oppure
+ * scambiavano \ln \pi per una lettera, e le medie su un intervallo che può
+ * ridursi a un punto.
+ */
+static int test_exponential_calculus_certificates_fr(void) {
+    static const struct { int accepted; const char *what, *result, *body, *source; } cases[] = {
+        {1,"a divisor kept from zero by a hypothesis","true","leaf\n",
+         "\\forall k \\in \\mathbb{R}\\ (k \\neq 0 \\implies \\int_{-1}^{1} e^{-2\\pi i x k} \\, dx = \\frac{\\sin(2\\pi k)}{\\pi k})"},
+        {1,"a divisor that is never zero because a is not an integer","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (a \\notin \\mathbb{Z} \\implies \\forall n \\in \\mathbb{Z}\\ (\\int_{0}^{2\\pi} e^{i (\\pi - x) a} e^{-i n x} \\, dx = \\frac{2 \\sin(\\pi a)}{n + a}))"},
+        {1,"decay at both ends from the sign of y","true","leaf\n",
+         "\\forall x, y \\in \\mathbb{R}\\ (y > 0 \\implies \\int_{-\\infty}^{\\infty} e^{-2\\pi |k| y} e^{2\\pi i k x} \\, dk = \\frac{y}{\\pi (x^{2} + y^{2})})"},
+        {1,"the coincidence of two indices split off","true","zero n n - m ;\nleaf\nleaf\n",
+         "\\forall n, m \\in \\mathbb{N}\\ (\\frac{1}{\\pi}\\int_{-\\pi}^{\\pi} \\cos(n x) \\cos(m x) \\, dx = \\begin{cases} 1 & n = m \\\\ 0 & n \\neq m \\end{cases})"},
+        {1,"the two remainders of an index","true","mod n 2\nleaf\nleaf\n",
+         "\\forall n \\in \\mathbb{N}\\ (\\int_{0}^{\\pi} \\sin(n x) \\, dx = \\begin{cases} 0 & 2 \\mid n \\\\ \\frac{2}{n} & 2 \\nmid n \\end{cases})"},
+        {1,"the resonance of a real frequency","true","zero a a - n ;\nleaf\nleaf\n",
+         "\\forall a \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{Z}\\ (\\int_{0}^{2\\pi} e^{i (a - n) x} \\, dx = \\begin{cases} 2\\pi & a = n \\\\ \\frac{e^{2\\pi i a} - 1}{i (a - n)} & a \\neq n \\end{cases})"},
+        {1,"a logarithm that vanishes only at one","true","leaf\n",
+         "\\forall r \\in \\mathbb{R}\\ (r > 0 \\land r \\neq 1 \\implies \\int_{0}^{1} r^{x} \\, dx = \\frac{r - 1}{\\ln r})"},
+        {1,"a function by cases, each piece on its interval","true","leaf\n",
+         "f(x) = \\begin{cases} 1 & 0 \\le x \\le 1 \\\\ 2 & 1 < x \\le 2 \\end{cases} \\implies \\int_{0}^{2} f(x) \\, dx = 3"},
+        {1,"the value of a function at a joint","true","leaf\n",
+         "f(x) = \\begin{cases} 1 & 0 \\le x \\le 1 \\\\ 2 & 1 < x \\le 2 \\end{cases} \\implies f(1) = 1"},
+        {1,"a cosine with a square root of five","true","leaf\n",
+         "\\cos(\\frac{2\\pi}{5}) = \\frac{\\sqrt{5} - 1}{4}"},
+        {1,"a sum of sines with a square root of seven","true","leaf\n",
+         "\\sin(\\frac{2\\pi}{7}) + \\sin(\\frac{4\\pi}{7}) + \\sin(\\frac{8\\pi}{7}) = \\frac{\\sqrt{7}}{2}"},
+        {1,"a point where the two sides differ","false","at k 1/2 ;\nleaf\n",
+         "\\forall k \\in \\mathbb{R}\\ (k \\neq 0 \\implies \\int_{-1}^{1} e^{-2\\pi i x k} \\, dx = \\frac{\\sin(\\pi k)}{\\pi k})"},
+        {1,"the resonance as a counterexample","false","at a 1 ;\nat n 1 ;\nleaf\n",
+         "\\forall a \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{Z}\\ (\\int_{0}^{2\\pi} e^{i (a - n) x} \\, dx = 0)"},
+        {1,"two different numbers","false","leaf\n",
+         "\\cos(\\frac{2\\pi}{5}) = \\frac{\\sqrt{5} + 1}{4}"},
+        {0,"a point outside the hypotheses","false","at k 0 ;\nleaf\n",
+         "\\forall k \\in \\mathbb{R}\\ (k \\neq 0 \\implies \\int_{-1}^{1} e^{-2\\pi i x k} \\, dx = \\frac{\\sin(\\pi k)}{\\pi k})"},
+        {0,"a point where the statement holds","false","at k 1/2 ;\nleaf\n",
+         "\\forall k \\in \\mathbb{R}\\ (k \\neq 0 \\implies \\int_{-1}^{1} e^{-2\\pi i x k} \\, dx = \\frac{\\sin(2\\pi k)}{\\pi k})"},
+        {0,"a fraction for an integer letter","false","at a 1 ;\nat n 1/2 ;\nleaf\n",
+         "\\forall a \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{Z}\\ (\\int_{0}^{2\\pi} e^{i (a - n) x} \\, dx = 0)"},
+        {0,"a letter without a value","false","at a 1 ;\nleaf\n",
+         "\\forall a \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{Z}\\ (\\int_{0}^{2\\pi} e^{i (a - n) x} \\, dx = 0)"},
+        {0,"a letter with two values","false","at a 1 ;\nat a 2 ;\nat n 2 ;\nleaf\n",
+         "\\forall a \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{Z}\\ (\\int_{0}^{2\\pi} e^{i (a - n) x} \\, dx = 0)"},
+        {0,"a wrong value","true","leaf\n",
+         "\\forall k \\in \\mathbb{R}\\ (k \\neq 0 \\implies \\int_{-1}^{1} e^{-2\\pi i x k} \\, dx = \\frac{\\sin(\\pi k)}{\\pi k})"},
+        {0,"a resonance not mentioned","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{Z}\\ (\\int_{0}^{2\\pi} e^{i (a - n) x} \\, dx = \\frac{e^{2\\pi i a} - 1}{i (a - n)})"},
+        {0,"a resonance split off where the right side has no value","true","zero a a - n ;\nleaf\nleaf\n",
+         "\\forall a \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{Z}\\ (\\int_{0}^{2\\pi} e^{i (a - n) x} \\, dx = \\frac{e^{2\\pi i a} - 1}{i (a - n)})"},
+        {0,"opposite indices forgotten","true","zero n n - m ;\nleaf\nleaf\n",
+         "\\forall n, m \\in \\mathbb{Z}\\ (n \\neq 0 \\implies \\frac{1}{\\pi}\\int_{-\\pi}^{\\pi} \\cos(n x) \\cos(m x) \\, dx = \\begin{cases} 1 & n = m \\\\ 0 & n \\neq m \\end{cases})"},
+        {0,"opposite indices split off, where the statement is false","true","zero n n - m ;\nleaf\nzero n n + m ;\nleaf\nleaf\n",
+         "\\forall n, m \\in \\mathbb{Z}\\ (n \\neq 0 \\implies \\frac{1}{\\pi}\\int_{-\\pi}^{\\pi} \\cos(n x) \\cos(m x) \\, dx = \\begin{cases} 1 & n = m \\\\ 0 & n \\neq m \\end{cases})"},
+        {0,"a tree with a case missing","true","zero n n - m ;\nleaf\n",
+         "\\forall n, m \\in \\mathbb{N}\\ (\\frac{1}{\\pi}\\int_{-\\pi}^{\\pi} \\cos(n x) \\cos(m x) \\, dx = \\begin{cases} 1 & n = m \\\\ 0 & n \\neq m \\end{cases})"},
+        {0,"a tree with a case too many","true","zero n n - m ;\nleaf\nleaf\nleaf\n",
+         "\\forall n, m \\in \\mathbb{N}\\ (\\frac{1}{\\pi}\\int_{-\\pi}^{\\pi} \\cos(n x) \\cos(m x) \\, dx = \\begin{cases} 1 & n = m \\\\ 0 & n \\neq m \\end{cases})"},
+        {0,"remainders of a real letter","true","mod a 2\nleaf\nleaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (\\sin(\\pi a) = 0)"},
+        {0,"an integral that may diverge","true","leaf\n",
+         "\\forall x, y \\in \\mathbb{R}\\ (\\int_{-\\infty}^{\\infty} e^{-2\\pi |k| y} e^{2\\pi i k x} \\, dk = \\frac{y}{\\pi (x^{2} + y^{2})})"},
+        {0,"a quotient that may be zero over zero","true","leaf\n",
+         "\\forall k \\in \\mathbb{R}\\ (\\frac{k}{k} = 1)"},
+        {0,"a false conclusion under a hypothesis that holds","true","leaf\n",
+         "\\forall k \\in \\mathbb{R}\\ (k > 0 \\implies k = k + 1)"},
+        {0,"a logarithm that may vanish","true","leaf\n",
+         "\\forall r \\in \\mathbb{R}\\ (r > 0 \\implies \\int_{0}^{1} r^{x} \\, dx = \\frac{r - 1}{\\ln r})"},
+        {0,"two rows that overlap","true","leaf\n",
+         "f(x) = \\begin{cases} 1 & 0 \\le x \\le 1 \\\\ 2 & 1 \\le x \\le 2 \\end{cases} \\implies f(1) = 1"},
+        {0,"a function used where it has no value","true","leaf\n",
+         "f(x) = \\begin{cases} 1 & 0 \\le x \\le 1 \\\\ 2 & 1 < x \\le 2 \\end{cases} \\implies \\int_{0}^{3} f(x) \\, dx = 3"},
+        {0,"the value of the wrong row at a joint","true","leaf\n",
+         "f(x) = \\begin{cases} 1 & 0 \\le x \\le 1 \\\\ 2 & 1 < x \\le 2 \\end{cases} \\implies f(1) = 2"},
+        {0,"a conjugate square root","true","leaf\n",
+         "\\cos(\\frac{2\\pi}{5}) = \\frac{\\sqrt{5} + 1}{4}"},
+        {0,"a logarithm of the variable of integration as a constant","true","leaf\n",
+         "\\int_{1}^{2} x \\ln x \\, dx = \\frac{3}{2} \\int_{1}^{2} \\ln x \\, dx"},
+        {0,"a power of the variable of integration as a constant","true","leaf\n",
+         "\\forall s \\in \\mathbb{R}\\ (\\int_{1}^{2} x^{s} x \\, dx = \\frac{3}{2} \\int_{1}^{2} x^{s} \\, dx)"},
+        {0,"a root of the variable of integration as a constant","true","leaf\n",
+         "\\int_{1}^{2} x \\sqrt{x} \\, dx = \\frac{3}{2} \\int_{1}^{2} \\sqrt{x} \\, dx"},
+        {0,"a divisor with the variable below an exponent as a constant","true","leaf\n",
+         "\\int_{1}^{2} \\frac{x}{1 + e^{1/x}} \\, dx = \\frac{3}{2} \\int_{1}^{2} \\frac{1}{1 + e^{1/x}} \\, dx"},
+        {1,"an interval of one point","true","leaf\n",
+         "\\int_{1}^{1} |x| \\, dx = 0"},
+        {0,"an interval of one point where the integrand has no value","true","leaf\n",
+         "\\int_{1}^{1} \\frac{|x|}{x - 1} \\, dx = 0"},
+        {0,"a mean over an interval that may be a point","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (a \\ge 0 \\implies \\int_{0}^{a} \\frac{2 |x|}{a^{2}} \\, dx = 1)"},
+        {0,"the same mean without conditions in the integrand","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (a \\ge 0 \\implies \\int_{0}^{a} \\frac{1}{a} \\, dx = 1)"},
+        {1,"a logarithm of pi","true","leaf\n",
+         "\\int_{0}^{1} \\ln \\pi \\, dx = \\ln \\pi"},
+        {0,"the logarithm of pi is not a letter","true","leaf\n",
+         "\\forall a \\in \\mathbb{R}\\ (\\int_{0}^{1} \\ln \\pi \\, dx = a)"},
+        {0,"the logarithm of pi is not a factor of a product","true","leaf\n",
+         "\\forall a, b \\in \\mathbb{R}\\ (a > 0 \\implies \\int_{0}^{1} b \\ln \\pi \\, dx = a b)"},
+        {0,"the logarithm of pi is not that of a prime","true","leaf\n",
+         "\\int_{0}^{1} \\ln 2 \\, dx = \\ln \\pi"}
+    };
+    int passed = 1;
+    for (size_t k = 0; k < sizeof cases / sizeof *cases; k++) {
+        char body[1024];
+        CkExpected request = {cases[k].source, cases[k].result};
+        snprintf(body, sizeof body, "result %s\n%s", cases[k].result, cases[k].body);
+        CkAnswer answer = source_answer_fixture("exponential-calculus", cases[k].source, body, NULL, &request, 0);
+        if ((answer == CK_ACCEPTED) == cases[k].accepted) continue;
+        printf("Exponential calculus certificate: %s: %s\n", cases[k].what, answer_name(answer));
+        passed = 0;
+    }
+    /* Il certificato vale per la sua sorgente, il suo esito, la sua versione. */
+    const char *source = cases[0].source, *body = "result true\nleaf\n";
+    CkExpected other = {"1 = 1", "true"}, opposite = {source, "false"}, same = {source, "true"};
+    passed &= source_answer_fixture("exponential-calculus", source, body, NULL, &other, 0) == CK_REJECTED;
+    passed &= source_answer_fixture("exponential-calculus", source, body, NULL, &opposite, 0) == CK_REJECTED;
+    passed &= source_answer_fixture("exponential-calculus", source, body, NULL, &same, 1) == CK_UNSUPPORTED;
+    passed &= source_answer_fixture_version("exponential-calculus", 2, source, body, NULL, &same, 0) != CK_ACCEPTED;
+    passed &= source_answer_fixture("exponential-calculus", source, "result true\nleaf\nleaf\n", NULL, &same, 0) != CK_ACCEPTED;
+    return passed ? 0 : 1;
 }
 
 /* 25.128 test_radical_rule_certificates. Le regole dei radicali e del conto
@@ -274554,6 +274728,7 @@ static const Test tests[] = {
     {"checker/test_ivx_bare_argument_certificates", CHECKER_ONLY, IN_CHECKER(test_ivx_bare_argument_certificates)},
     {"checker/test_ivx_letter_certificates", CHECKER_ONLY, IN_CHECKER(test_ivx_letter_certificates)},
     {"checker/test_ivx_logarithm_certificates", CHECKER_ONLY, IN_CHECKER(test_ivx_logarithm_certificates)},
+    {"checker/test_exponential_calculus_certificates_fr", CHECKER_ONLY, IN_CHECKER(test_exponential_calculus_certificates_fr)},
     {"checker/test_transcendental_certificates", CHECKER_ONLY, IN_CHECKER(test_transcendental_certificates)},
     {"checker/test_trig_preimage_partial_domain_certificates", CHECKER_ONLY, IN_CHECKER(test_trig_preimage_partial_domain_certificates)},
     {"checker/test_affine_tangent_preimage_certificates", CHECKER_ONLY, IN_CHECKER(test_affine_tangent_preimage_certificates)},
@@ -275027,6 +275202,7 @@ static const Test tests[] = {
     {"fourier/test_fourier_sums", WITH_ENGINE, IN_ENGINE(test_fourier_sums)},
     {"fourier/test_fourier_series", WITH_ENGINE, IN_ENGINE(test_fourier_series)},
     {"fourier/test_fourier_strided_series", WITH_ENGINE, IN_ENGINE(test_fourier_strided_series)},
+    {"fourier/test_exponential_calculus_fr", WITH_ENGINE, IN_ENGINE(test_exponential_calculus_fr)},
     {"geometry/test_geometry_angle_measures", WITH_ENGINE, IN_ENGINE(test_geometry_angle_measures)},
     {"geometry/test_geometry_reader", WITH_ENGINE, IN_ENGINE(test_geometry_reader)},
     {"geometry/test_geometry_requests", WITH_ENGINE, IN_ENGINE(test_geometry_requests)},

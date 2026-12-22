@@ -15578,7 +15578,7 @@ certificate accepted by \texttt{checker}.
 
 % FILE: fourier_bilinear
 \subsection{Bilinear Fourier integrals with two integer indices}
-Exact values on and off the diagonal include positive and negative frequencies, normalization, a zero mode, and reversal of the integration bounds. Wrong identities require checked witnesses. Fractional endpoints and an undefined original frequency exercise the limits of the method.
+Exact values on and off the diagonal include positive and negative frequencies, normalization, a zero mode, and reversal of the integration bounds. Wrong identities require checked witnesses. Statement 13 has a range that is not a multiple of the period, and is left to the exponential calculus of chapter 620. An undefined original frequency exercises the limits of the method.
 \begin{enumerate}
 \item $\displaystyle \forall n,m\in\mathbb{N}\ \left(n\neq m\implies\frac{1}{\pi}\int_{-\pi}^{\pi}\cos(n x)\cos(m x)\,dx=0\right)$
 \item $\displaystyle \forall n\in\mathbb{N}\ \forall m\in\mathbb{N}\ (n=m\implies\frac{1}{\pi}\int_{-\pi}^{\pi}\cos(n x)\cos(m x)\,dx=1)$
@@ -15598,7 +15598,7 @@ Exact values on and off the diagonal include positive and negative frequencies, 
 
 % FILE: book_fourier_coefficients_beyond
 \subsection{Fourier coefficients with two indices or real parameters}
-The first statement is decided by chapter 181g. The remaining statements use parameters in endpoints or frequencies beyond the one-index method. All five statements are true.
+The first statement is decided by chapter 181g. The remaining statements use parameters in endpoints or frequencies beyond the one-index method, and are decided by chapter 620. All five statements are true.
 
 \paragraph{What it exercises.} Statement 1: the orthogonality of the
 cosines, with two indices and the diagonal $n = m$ as the exceptional set
@@ -16109,6 +16109,168 @@ at a jump is refuted at that point.
 \item $\displaystyle f(x) = \begin{cases} -1 & -\pi < x < 0 \\ 1 & x = 0 \\ 1 & 0 < x < \pi \end{cases} \implies \forall x \in (-\pi, \pi)\ \left(\sum_{k=0}^{\infty} \frac{4 \sin((2k+1) x)}{\pi (2k+1)} = f(x)\right)$
 \item $\displaystyle \forall x \in (0, \pi)\ \left(\sum_{k=0}^{\infty} \frac{4 \cos((2k+1) x)}{\pi (2k+1)} = 1\right)$
 \item $\displaystyle \forall x \in (0, 1)\ \left(\sum_{k=1}^{\infty} \frac{\sin(2 \pi k x)}{\pi k} = x - \frac{1}{2}\right)$
+\end{enumerate}
+
+% FILE: book_exponential_calculus_fr
+\subsection{Fourier coefficients and transforms with real parameters}
+Exercises of Stein and Shakarchi, \emph{Fourier Analysis: An Introduction}
+(chapters 1, 2, 3 and 5), whose answers hold for every value of a real
+letter: a height, a breakpoint, a frequency that is not an integer.
+
+\paragraph{What it exercises.} Integrals of exponential polynomials
+$\sum c\,x^{m} e^{z x}$ in which $c$, $z$ and the endpoints contain real and
+integer letters (chapter 620 of \texttt{main.c} and of \texttt{checker.c}).
+Each division needs a proof that the divisor does not vanish: from an
+hypothesis, from a case of the statement, or from a real quantity that is
+never an integer. Statement 9 needs the resonance $n = m$ apart.
+
+\paragraph{How truth was checked.} The book prints these values, except for
+statement 7, whose answer it leaves to the reader. All were evaluated at
+random admissible points with the numerical oracle of
+\texttt{tools/fuzz/fuzz\_fourier\_parameters.py}.
+
+\paragraph{Expected result.} Every statement proved, each with a
+certificate accepted by \texttt{checker}.
+
+\begin{enumerate}
+% Chapter 1, exercise 5(c), in the form used by chapter 3: e^{inx} and e^{imx} are orthogonal when n != m.
+\item $\displaystyle \forall n, m \in \mathbb{Z}\ \left(n \neq m \implies \frac{1}{2\pi}\int_{-\pi}^{\pi} e^{i n x} e^{-i m x} \, dx = 0\right)$
+% Chapter 1, exercise 9: the plucked string of height h at p, A_m = 2h sin(mp)/(m^2 p(pi - p)).
+\item $\displaystyle \forall h, p \in \mathbb{R}\ \left(0 < p < \pi \implies \left(f(x) = \begin{cases} \frac{x h}{p} & 0 \le x \le p \\ \frac{h (\pi - x)}{\pi - p} & p < x \le \pi \end{cases} \implies \forall m \in \mathbb{N}\ \left(\frac{2}{\pi}\int_{0}^{\pi} f(x) \sin(m x) \, dx = \frac{2 h \sin(m p)}{m^{2} p (\pi - p)}\right)\right)\right)$
+% Chapter 2, exercise 5: the triangle of width delta, a_n = 2(1 - cos n delta)/(n^2 pi delta).
+\item $\displaystyle \forall \delta \in \mathbb{R}\ \left(0 < \delta \le \pi \implies \forall n \in \mathbb{N}\ \left(\frac{1}{\pi}\int_{-\delta}^{\delta} \left(1 - \frac{|x|}{\delta}\right) \cos(n x) \, dx = \frac{2 (1 - \cos(n \delta))}{n^{2} \pi \delta}\right)\right)$
+% Chapter 2, exercise 9(a): the characteristic function of [a, b] in [-pi, pi].
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(-\pi \le a < b \le \pi \implies \forall n \in \mathbb{Z} \setminus \{0\}\ \left(\frac{1}{2\pi}\int_{a}^{b} e^{-i n x} \, dx = \frac{e^{-i n a} - e^{-i n b}}{2 \pi i n}\right)\right)$
+% The same exercise, with the function written on the whole period and the coefficient \hat{f}(n).
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(-\pi < a < b < \pi \implies \left(f(x) = \begin{cases} 0 & -\pi \le x < a \\ 1 & a \le x \le b \\ 0 & b < x \le \pi \end{cases} \implies \forall n \in \mathbb{Z}\ \left(\hat{f}(n) = \begin{cases} \frac{b - a}{2\pi} & n = 0 \\ \frac{e^{-i n a} - e^{-i n b}}{2 \pi i n} & n \neq 0 \end{cases}\right)\right)\right)$
+% Chapter 3, exercise 9: (pi/sin(pi a)) e^{i(pi - x)a} on [0, 2pi] has the coefficients 1/(n + a), a not an integer.
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(a \notin \mathbb{Z} \implies \forall n \in \mathbb{Z}\ \left(\frac{1}{2\pi}\int_{0}^{2\pi} \frac{\pi}{\sin(\pi a)} e^{i (\pi - x) a} e^{-i n x} \, dx = \frac{1}{n + a}\right)\right)$
+% Chapter 3, problem 3(a): the Fourier coefficients of cos(alpha x) on [-pi, pi], 0 < alpha < 1.
+\item $\displaystyle \forall \alpha \in \mathbb{R}\ \left(0 < \alpha < 1 \implies \forall n \in \mathbb{Z}\ \left(\frac{1}{2\pi}\int_{-\pi}^{\pi} \cos(\alpha x) e^{-i n x} \, dx = \frac{(-1)^{n} \alpha \sin(\alpha \pi)}{\pi (\alpha^{2} - n^{2})}\right)\right)$
+% Chapter 5, lemma 2.4: the Poisson kernel of the upper half plane is the integral of e^{-2 pi |k| y} e^{2 pi i k x}.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \left(y > 0 \implies \int_{-\infty}^{\infty} e^{-2\pi |k| y} e^{2\pi i k x} \, dk = \frac{y}{\pi (x^{2} + y^{2})}\right)$
+% Chapter 1, exercise 5(b), for every pair of positive indices at once.
+\item $\displaystyle \forall n, m \in \mathbb{N}\ \left(\frac{1}{\pi}\int_{-\pi}^{\pi} \cos(n x) \cos(m x) \, dx = \begin{cases} 1 & n = m \\ 0 & n \neq m \end{cases}\right)$
+% Chapter 5, exercise 2: the transform of the characteristic function of [-1, 1].
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(k \neq 0 \implies \int_{-1}^{1} e^{-2\pi i x k} \, dx = \frac{\sin(2\pi k)}{\pi k}\right)$
+% Chapter 5, exercise 2: the transform of the triangle 1 - |x| on [-1, 1].
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(k \neq 0 \implies \int_{-1}^{1} (1 - |x|) e^{-2\pi i x k} \, dx = \left(\frac{\sin(\pi k)}{\pi k}\right)^{2}\right)$
+\end{enumerate}
+
+% FILE: exponential_calculus_engine_fr
+\subsection{Integrals of exponential polynomials with letters}
+Statements built for the general family: resonances, breakpoints that move
+with a letter, infinite ranges with certified decay, powers of a positive
+letter, convolutions.
+
+\paragraph{What it exercises.} The search for the cases: a frequency that may
+vanish (1, 2, 9), a breakpoint that may leave the interval (3) or an interval
+that may be reversed (4), a remainder modulo $2$ (8), the sign of a letter
+(14). Statements 5 to 7 and 12 to 14 integrate up to infinity, where the real
+part of the exponent must have a certain sign.
+
+\paragraph{How truth was checked.} By hand, and at random admissible points
+with the oracle of \texttt{tools/fuzz/fuzz\_fourier\_parameters.py}.
+
+\paragraph{Expected result.} Every statement proved, each with a
+certificate accepted by \texttt{checker}.
+
+\begin{enumerate}
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall n \in \mathbb{Z}\ \left(\int_{0}^{2\pi} e^{i (a - n) x} \, dx = \begin{cases} 2\pi & a = n \\ \frac{e^{2\pi i a} - 1}{i (a - n)} & a \neq n \end{cases}\right)$
+\item $\displaystyle \forall a \in (0, \pi)\ \forall n \in \mathbb{Z}\ \left(\frac{1}{2\pi}\int_{-a}^{a} e^{-i n x} \, dx = \begin{cases} \frac{a}{\pi} & n = 0 \\ \frac{\sin(n a)}{\pi n} & n \neq 0 \end{cases}\right)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(\int_{-1}^{1} |x - a| \, dx = \begin{cases} -2a & a < -1 \\ 1 + a^{2} & -1 \le a \le 1 \\ 2a & a > 1 \end{cases}\right)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(\int_{a}^{b} |x| \, dx = \frac{b |b| - a |a|}{2}\right)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(a > 0 \implies \int_{0}^{\infty} e^{-a x} \cos(b x) \, dx = \frac{a}{a^{2} + b^{2}}\right)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(a > 0 \implies \int_{0}^{\infty} x e^{-a x} \sin(b x) \, dx = \frac{2 a b}{(a^{2} + b^{2})^{2}}\right)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(a > 0 \implies \left(f(x) = e^{-a |x|} \implies \forall k \in \mathbb{R}\ \left(\hat{f}(k) = \frac{2 a}{a^{2} + 4 \pi^{2} k^{2}}\right)\right)\right)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \left(\int_{0}^{\pi} \sin(n x) \, dx = \begin{cases} 0 & 2 \mid n \\ \frac{2}{n} & 2 \nmid n \end{cases}\right)$
+\item $\displaystyle \forall n, m \in \mathbb{Z}\ \left(n \neq 0 \implies \frac{1}{\pi}\int_{-\pi}^{\pi} \sin(n x) \sin(m x) \, dx = \begin{cases} 1 & n = m \\ -1 & n = -m \\ 0 & n \neq m \land n \neq -m \end{cases}\right)$
+\item $\displaystyle \forall r \in \mathbb{R}\ \left(r > 0 \land r \neq 1 \implies \int_{0}^{1} r^{x} \, dx = \frac{r - 1}{\ln r}\right)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(\int_{-1}^{1} \cosh(a x) \cos(\pi x) \, dx = -\frac{2 a \sinh(a)}{a^{2} + \pi^{2}}\right)$
+\item $\displaystyle \forall h, k \in \mathbb{R}\ \left(\int_{-\infty}^{\infty} e^{-|x - h|} e^{-2\pi i k x} \, dx = \frac{2 e^{-2\pi i k h}}{1 + 4\pi^{2} k^{2}}\right)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(0 < a < b \implies \int_{0}^{\infty} (e^{-a x} - e^{-b x}) \, dx = \frac{b - a}{a b}\right)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \left(\int_{-\infty}^{\infty} e^{-|x - t|} e^{-|t|} \, dt = (1 + |x|) e^{-|x|}\right)$
+\end{enumerate}
+
+% FILE: false_exponential_calculus_fr
+\subsection{False integrals of exponential polynomials with letters}
+Companions of the two blocks above, each with one mistake: a missing
+exceptional index, a wrong normalization, a wrong sign, a formula that holds
+only for some values of a letter.
+
+\paragraph{How truth was checked.} The oracle of
+\texttt{tools/fuzz/fuzz\_fourier\_parameters.py} finds a point of difference
+for each of them.
+
+\paragraph{Expected result.} Every statement refuted, with a certificate that
+gives every letter an exact value.
+
+\begin{enumerate}
+% n = m = 0 gives 2, not 1.
+\item $\displaystyle \forall n, m \in \mathbb{N}_{0}\ \left(\frac{1}{\pi}\int_{-\pi}^{\pi} \cos(n x) \cos(m x) \, dx = \begin{cases} 1 & n = m \\ 0 & n \neq m \end{cases}\right)$
+\item $\displaystyle \forall h, p \in \mathbb{R}\ \left(0 < p < \pi \implies \left(f(x) = \begin{cases} \frac{x h}{p} & 0 \le x \le p \\ \frac{h (\pi - x)}{\pi - p} & p < x \le \pi \end{cases} \implies \forall m \in \mathbb{N}\ \left(\frac{2}{\pi}\int_{0}^{\pi} f(x) \sin(m x) \, dx = \frac{2 h \sin(m p)}{m^{2} p (\pi + p)}\right)\right)\right)$
+\item $\displaystyle \forall \delta \in \mathbb{R}\ \left(0 < \delta \le \pi \implies \forall n \in \mathbb{N}\ \left(\frac{1}{\pi}\int_{-\delta}^{\delta} \left(1 - \frac{|x|}{\delta}\right) \cos(n x) \, dx = \frac{1 - \cos(n \delta)}{n^{2} \pi \delta}\right)\right)$
+\item $\displaystyle \forall \alpha \in \mathbb{R}\ \left(0 < \alpha < 1 \implies \forall n \in \mathbb{Z}\ \left(\frac{1}{2\pi}\int_{-\pi}^{\pi} \cos(\alpha x) e^{-i n x} \, dx = \frac{\alpha \sin(\alpha \pi)}{\pi (\alpha^{2} - n^{2})}\right)\right)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \left(y > 0 \implies \int_{-\infty}^{\infty} e^{-2\pi |k| y} e^{2\pi i k x} \, dk = \frac{y}{x^{2} + y^{2}}\right)$
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(k \neq 0 \implies \int_{-1}^{1} e^{-2\pi i x k} \, dx = \frac{\sin(\pi k)}{\pi k}\right)$
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(k \neq 0 \implies \int_{-1}^{1} (1 - |x|) e^{-2\pi i x k} \, dx = \frac{\sin(\pi k)}{\pi k}\right)$
+% The formula of 0 < a < 2 pi, stated for every a: the resonance a = n gives 2 pi.
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall n \in \mathbb{Z}\ \left(\int_{0}^{2\pi} e^{i (a - n) x} \, dx = 0\right)$
+% True only for -1 <= a <= 1.
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(\int_{-1}^{1} |x - a| \, dx = 1 + a^{2}\right)$
+% True only for a >= 0 and b >= 0.
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(\int_{a}^{b} |x| \, dx = \frac{b^{2} - a^{2}}{2}\right)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(a > 0 \implies \int_{0}^{\infty} e^{-a x} \cos(b x) \, dx = \frac{b}{a^{2} + b^{2}}\right)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \left(\int_{0}^{\pi} \sin(n x) \, dx = \begin{cases} \frac{2}{n} & 2 \mid n \\ 0 & 2 \nmid n \end{cases}\right)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \left(\int_{-\infty}^{\infty} e^{-|x - t|} e^{-|t|} \, dt = (1 + x) e^{-|x|}\right)$
+\end{enumerate}
+
+% FILE: exponential_calculus_requests_fr
+\subsection{Integrals of exponential polynomials to compute}
+Expressions to compute, for every value of their letters. The answer lists
+the cases the letters need.
+
+\paragraph{What it exercises.} The search finds the cases by itself: a
+resonance (1, 3, 4), a breakpoint that leaves the interval (2), an interval
+that may be reversed (8), the sign of a letter (7). The answer is written
+into the statement, read back and proved as an equality.
+
+\paragraph{Expected result.} Every request solved, each answer with a
+certificate accepted by \texttt{checker}.
+
+\begin{enumerate}
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall n \in \mathbb{Z}\ \left(\int_{-\pi}^{\pi} e^{a x} e^{-i n x} \, dx\right)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \left(\int_{-1}^{1} |x - a| \, dx\right)$
+\item $\displaystyle \forall n, m \in \mathbb{N}\ \left(\int_{-\pi}^{\pi} \cos(n x) \cos(m x) \, dx\right)$
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(\int_{-1}^{1} (1 - |x|) e^{-2\pi i k x} \, dx\right)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(a > 0 \implies \int_{0}^{\infty} e^{-a x} \cos(b x) \, dx\right)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ \left(f(x) = \begin{cases} x & 0 \le x < 1 \\ 2 - x & 1 \le x \le 2 \end{cases} \implies \hat{f}(n)\right)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \left(\int_{-\infty}^{\infty} e^{-|x - t|} e^{-|t|} \, dt\right)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \left(\int_{a}^{b} |x| \, dx\right)$
+\end{enumerate}
+
+% FILE: exponential_calculus_limits_fr
+\subsection{What the exponential calculus must leave undecided}
+Statements with a side that is not defined for every admitted value, and
+false statements whose integrand is not an exponential polynomial.
+
+\paragraph{What it exercises.} In statement 1 a divisor vanishes, and in
+statement 2 the integral diverges, for some admitted value. Statements 3 to 6
+are false:
+$x^{s}$, $\ln x$, $\sqrt{x}$ and $\frac{1}{1 + e^{1/x}}$ depend on the
+variable of integration, and a reader that takes them for constants would
+prove each of them, because $\int_{1}^{2} x \, dx = \frac{3}{2}$. The first
+version of the checker did so for statements 3, 5 and 6.
+
+\paragraph{Expected result.} None proved.
+
+\begin{enumerate}
+\item $\displaystyle \forall \alpha \in \mathbb{R}\ \forall n \in \mathbb{Z}\ \left(\frac{1}{2\pi}\int_{-\pi}^{\pi} \cos(\alpha x) e^{-i n x} \, dx = \frac{(-1)^{n} \alpha \sin(\alpha \pi)}{\pi (\alpha^{2} - n^{2})}\right)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \left(\int_{-\infty}^{\infty} e^{-2\pi |k| y} e^{2\pi i k x} \, dk = \frac{y}{\pi (x^{2} + y^{2})}\right)$
+\item $\displaystyle \forall s \in \mathbb{R}\ \left(\int_{1}^{2} x^{s} x \, dx = \frac{3}{2} \int_{1}^{2} x^{s} \, dx\right)$
+\item $\displaystyle \int_{1}^{2} x \ln(x) \, dx = \frac{3}{2} \int_{1}^{2} \ln(x) \, dx$
+\item $\displaystyle \int_{1}^{2} x \sqrt{x} \, dx = \frac{3}{2} \int_{1}^{2} \sqrt{x} \, dx$
+\item $\displaystyle \int_{1}^{2} \frac{x}{1 + e^{\frac{1}{x}}} \, dx = \frac{3}{2} \int_{1}^{2} \frac{1}{1 + e^{\frac{1}{x}}} \, dx$
 \end{enumerate}
 
 \section{geometry}

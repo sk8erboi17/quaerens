@@ -13580,9 +13580,69 @@ A nonzero cosine mode integrates to zero on the stated interval.
 If a mode can change its status across the domain, a single claimed
 constant may fail at a checked witness.
 
-Real parameters in endpoints or frequencies, and integrands such
-as \(\ln x\), \(1/x\), and \(e^{\sin x}\), are outside these
-Fourier coefficient methods.
+**Real parameters: the exponential calculus (chapter 620).** Integrals may
+contain real letters, in the function, in the frequency and in the
+endpoints, next to integer indices. The statement is a chain of quantifiers,
+definitions and hypotheses in front of equalities:
+
+```latex
+\forall \alpha \in \mathbb{R}\ (0 < \alpha < 1 \implies \forall n \in \mathbb{Z}\ (\frac{1}{2\pi}\int_{-\pi}^{\pi} \cos(\alpha x) e^{-i n x} \, dx = \frac{(-1)^{n} \alpha \sin(\alpha \pi)}{\pi (\alpha^{2} - n^{2})}))
+\forall a \in \mathbb{R}\ \forall n \in \mathbb{Z}\ (\int_{0}^{2\pi} e^{i (a - n) x} \, dx = \begin{cases} 2\pi & a = n \\ \frac{e^{2\pi i a} - 1}{i (a - n)} & a \neq n \end{cases})
+\forall x, y \in \mathbb{R}\ (y > 0 \implies \int_{-\infty}^{\infty} e^{-2\pi |k| y} e^{2\pi i k x} \, dk = \frac{y}{\pi (x^{2} + y^{2})})
+\forall a \in \mathbb{R}\ (a > 0 \implies (f(x) = e^{-a |x|} \implies \forall k \in \mathbb{R}\ (\hat{f}(k) = \frac{2 a}{a^{2} + 4 \pi^{2} k^{2}})))
+\forall a, b \in \mathbb{R}\ (a > 0 \implies \int_{0}^{\infty} e^{-a x} \cos(b x) \, dx)          % solved: a/(a^2 + b^2)
+```
+
+- *Letters.* `\forall v, w \in S`, with `S` one of `\mathbb{N}`,
+  `\mathbb{N}_{0}`, `\mathbb{Z}`, `\mathbb{R}`, `\mathbb{R}_{>0}` or an
+  interval, possibly followed by `\setminus \{c_1, c_2\}`. Greek letters are
+  letters; `i`, `e` and `\pi` are not.
+- *Hypotheses.* Comparisons and chains of comparisons, `a \in S`,
+  `a \notin \mathbb{Z}`, `d \mid n`, `d \nmid n`, `n \equiv r \pmod{m}` and
+  `\not\equiv`, joined by `\land` and `\lor`, each followed by `\implies`.
+- *Functions.* `f(x) = E \implies`, with `E` an expression or a list of
+  cases whose conditions may contain the letters.
+- *Expressions.* Sums, products, quotients and integer powers of numbers,
+  letters, `\pi` and `i`; `e^{u}`, `\exp`, `\sin`, `\cos`, `\tan`, `\cot`,
+  `\sinh`, `\cosh`, `\tanh`, `\coth` of rational expressions in the letters;
+  `|u|` of a real `u`, `|z|^{2}`, `\overline{z}`; `r^{u}`, `\sqrt{r}` and
+  `\ln r` for a positive product `r` of letters that are not variables of
+  integration; cases; integrals; `f(u)`; `\hat{f}(u)`.
+- *The transform on the line.* When some row of `f` holds on an unbounded
+  set, or `f` is given without cases, `\hat{f}(u)` is the Fourier transform
+  `\int_{-\infty}^{\infty} f(x) e^{-2 \pi i u x} \, dx`. When every row holds
+  on a bounded interval it remains the coefficient over the period.
+
+The integrand, after division of the interval where an absolute value or a
+case changes, must be a sum of terms `c x^{m} e^{z x + w}` in which `c`, `z`
+and `w` do not contain `x`. An infinite endpoint needs the real part of `z`
+to have a certain sign: the integral then converges absolutely.
+
+The engine divides the values of the letters into cases, by the sign of an
+expression, by an expression being zero, or by the remainder of an integer
+letter, until every question has one answer. The certificate
+(`certificate exponential-calculus`, chapter 620 of `checker.c`) holds the
+source and that tree of cases, and nothing else: the checker computes both
+sides again, proves in each case that every divisor is different from zero
+and every infinite integral converges, and compares. An accepted certificate
+proves that for all admitted values both sides are defined and equal. A
+false statement is refuted by one exact value for each letter, where the
+hypotheses hold and both sides are defined and different. A statement with a
+side that is undefined at some admitted value is not proved.
+
+An expression without `=` is a request: the answer lists the cases the
+letters need, is written into the statement and is proved like any other.
+
+Outside this family remain integrands with the variable of integration in a
+divisor, under a root, in a logarithm or squared in an exponent, such as
+\(\ln x\), \(1/x\), \(e^{-x^{2}}\) and \(e^{\sin x}\), and conditions that
+are not of first degree in the variable of integration.
+
+The blocks `book_exponential_calculus_fr`, `exponential_calculus_engine_fr`,
+`false_exponential_calculus_fr`, `exponential_calculus_requests_fr` and
+`exponential_calculus_limits_fr` of `quaerens/tests/all.tex` use these
+constructs; `tools/fuzz/fuzz_fourier_parameters.py` compares the program
+with numerical quadrature on random identities.
 
 **Sums of series.** The numerical series of section 5.14 whose sums the
 books obtain from a Fourier series are decided by rule 182 when chapter 47
@@ -13700,9 +13760,9 @@ polynomial fragment (for example an absolute-value or exponential
 right-hand side) have no source-bound convergence certificate; a rejected
 certificate instead yields `NOT PROVED` with the checker reason. In the
 new algebraic fragment (version 2), an incomplete or unsupported certificate
-also leaves the statement `NOT PROVED`. Not yet decided: coefficients
-with a parameter (the plucked string, the tent of half-width `\delta`), a
-series whose coefficients are
+also leaves the statement `NOT PROVED`. Not yet decided: series whose coefficients contain
+a parameter (the coefficients themselves are: see the exponential calculus
+above), a series whose coefficients are
 not those of the function (`NOT PROVED`, with the reason), and two-sided
 sums `\sum_{n=-\infty}^{\infty}` (write the pairs of `n` and `-n` together).
 
