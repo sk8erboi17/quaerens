@@ -15,10 +15,15 @@ dei tensori dati o qualsiasi. Per ognuna si scrivono:
     laplaciano), di cui si legge la risposta;
   - le componenti di quella risposta come uguaglianze, giuste e guaste.
 
-Una geometria su tre porta anche una curva x^{i}(t): le identità sono quelle
+Una geometria su quattro porta anche una curva x^{i}(t): le identità sono quelle
 della derivata lungo la curva, le richieste chiedono velocità, accelerazione e
 derivate di campi, e in più si scrive una disuguaglianza sul quadrato della
 velocità, con un verso e una soglia a caso.
+
+Un'altra su quattro porta delle coordinate nuove \\bar{x}^{i} = (...): le identità
+sono le leggi di trasformazione (vettori, covettori, metrica, connessione,
+derivate, curvatura) e i loro guasti, le richieste le matrici del cambio e le
+componenti nel sistema nuovo. A volte la metrica è data in quel sistema.
 
 L'oracolo non chiama il programma. Ogni scalare è uno sviluppo di Taylor
 troncato in più variabili, con numeri in virgola mobile, in un punto a caso che
@@ -26,7 +31,10 @@ rispetta le condizioni; le funzioni e i tensori qualsiasi sono sviluppi con
 coefficienti a caso. Da lì si calcolano \\Gamma, la curvatura e le derivate con
 le formule dei libri, sommando su tutti gli indici. Lungo una curva ogni
 scalare si compone con lo sviluppo di x^{i}(t), e resta uno sviluppo in t. Una
-disuguaglianza si prova in molti valori di t.
+disuguaglianza si prova in molti valori di t. Un cambio di coordinate si
+inverte come serie: x^{i} diventa uno sviluppo nelle \\bar{x}^{i}, ogni campo si
+riscrive in quelle, e lì si derivano la metrica nuova e i campi. La matrice
+inversa della jacobiana, che il programma usa, qui non compare.
 
   BUG      il programma dimostra un enunciato che in un punto è falso, dà per
            falso un enunciato che vale in tutti i punti provati, risponde con
@@ -307,7 +315,7 @@ class Geometry:
             self.conditions.append(f"{a} > 0")
         self.metric = self.make_metric(n)
         self.given = {}
-        self.curve = None
+        self.curve = self.change = None
 
     def positive(self, simple=False):
         """Un'espressione positiva dove valgono le condizioni."""
@@ -369,6 +377,9 @@ class Geometry:
         """Tra le ipotesi: un elemento di linea, una tabella o una diagonale."""
         rng, n = self.rng, len(self.coordinates)
         names = "x^{i} = (" + ", ".join(self.coordinates) + ")"
+        if self.change and self.change.metric:
+            rows = [" & ".join("0" if e is None else e.text for e in row) for row in self.metric]
+            return self.change.barred("g") + r"_{ij} = \begin{pmatrix} " + r" \\ ".join(rows) + r" \end{pmatrix}"
         diagonal = all(self.metric[i][j] is None for i in range(n) for j in range(n) if i != j)
         style = rng.randrange(3)
         if style == 0 or (style == 2 and not diagonal):
@@ -398,6 +409,11 @@ class Geometry:
         parts = [self.metric_text()] + self.conditions
         self.rng.shuffle(parts)
         # Un tensore dato per componenti chiede le coordinate già dichiarate.
+        if self.change:
+            text_of_change = [self.change.text]
+            if self.change.metric:
+                text_of_change.insert(0, "x^{i} = (" + ", ".join(self.coordinates) + ")")
+            parts = text_of_change + parts
         first = next(i for i, p in enumerate(parts) if p.startswith("x^"))
         parts = [parts[first]] + parts[:first] + parts[first + 1:]
         if self.curve:
@@ -941,6 +957,254 @@ def broken_at(g, left, relation, bound, seed):
 
 
 # ----------------------------------------------------------------------------
+# 5c. I cambi di coordinate
+# ----------------------------------------------------------------------------
+
+class Change:
+    """Le coordinate nuove: un'espressione delle vecchie per ognuna. numbered
+    sono le lettere degli indici nuovi, che nelle risposte sono numeri; metric
+    dice che la metrica è data nel sistema nuovo."""
+
+    def __init__(self, g, rng):
+        self.accent = rng.choice([r"\bar", r"\bar", r"\tilde", r"\hat"])
+        self.numbered, self.metric = set(), rng.random() < 0.3
+        c = [letter(x) for x in g.coordinates]
+        kind = rng.randrange(8)
+        a, b = c[0], c[1]
+        q = number(rng.choice([2, 3, Fraction(1, 2)]))
+        if kind == 0 and g.angle and g.angle != g.coordinates[0]:
+            t = letter(g.angle)
+            new = [times(a, applied("cos", t)), times(a, applied("sin", t))] + [x for x in c[1:] if x.text != g.angle]
+        elif kind == 1:
+            new = [plus(a, raised(b, 2)), b] + c[2:]
+        elif kind == 2:
+            new = [times(a, b), raised(b, 2)] + c[2:]
+        elif kind == 3:
+            new = [applied("exp", plus(a, b)), applied("exp", plus(a, b, -1))] + c[2:]
+        elif kind == 4:
+            new = [b, plus(times(q, a), raised(b, 3))] + c[2:]
+        elif kind == 5:
+            new = [applied("ln", a), over(b, a)] + c[2:]
+        elif kind == 6:
+            new = [plus(a, times(q, b), rng.choice([1, -1])), plus(raised(a, 2), b)] + c[2:]   # può non essere invertibile
+        else:
+            m = letter(g.parameters[0]) if g.parameters else q
+            new = [times(m, a), plus(b, times(m, a))] + c[2:]
+        if len(c) == 3 and rng.random() < 0.5:
+            new[2] = plus(new[2], raised(a, 2)) if rng.random() < 0.5 else over(number(1), new[2])
+        rng.shuffle(new)
+        self.entries = new
+        self.text = self.barred("x") + "^{i} = (" + ", ".join(e.text for e in new) + ")"
+
+    def barred(self, name):
+        return f"{self.accent}{{{name}}}"
+
+
+class Powers:
+    """I monomi di n sviluppi senza termine noto: comporre è sommarli."""
+
+    def __init__(self, steps):
+        s = steps[0].s
+        self.s, self.table = s, [Jet.number(s, 1)]
+        for e in s.monomials[1:]:
+            k = next(k for k, p in enumerate(e) if p)
+            lower = tuple(p - (t == k) for t, p in enumerate(e))
+            self.table.append(self.table[s.at[lower]] * steps[k])
+
+    def compose(self, jet):
+        r = [0.0] * len(jet.c)
+        for c, term in zip(jet.c, self.table):
+            if c:
+                r = [x + c * y for x, y in zip(r, term.c)]
+        return Jet(self.s, r)
+
+
+class Renewed(Tensors):
+    """Le componenti nel sistema nuovo. Ogni sviluppo è nelle \\bar{x}^{i}."""
+
+    def __init__(self, base):
+        self.base_tensors, self.w, self.n = base, base.w, base.n
+        n, s = base.n, base.w.s
+        self.forward = [e.jet(base.w) for e in base.w.g.change.entries]
+        steps = [Jet(s, [0.0] + x.c[1:]) for x in self.forward]
+        slope = self.invert([[x.derivative(k) for k in range(n)] for x in steps])
+        a = [[e.value() for e in row] for row in slope]
+        # u = A^{-1}(w - N(u)), dove N sono i termini di grado almeno due.
+        unit = [Jet(s, [1.0 if m == tuple(int(t == k) for t in range(n)) else 0.0 for m in s.monomials]) for k in range(n)]
+        curved = [Jet(s, [c if sum(m) > 1 else 0.0 for m, c in zip(s.monomials, x.c)]) for x in steps]
+        u = [self.total(unit[j].scale(a[i][j]) for j in range(n)) for i in range(n)]
+        for _ in range(ORDER):
+            table = Powers(u)
+            rest = [unit[j] - table.compose(curved[j]) for j in range(n)]
+            u = [self.total(rest[j].scale(a[i][j]) for j in range(n)) for i in range(n)]
+        self.path, self.to_new, self.to_old = u, Powers(u), Powers(steps)
+        self.memory = {}
+        if base.w.g.change.metric:
+            given, down = base.g, [[x.derivative(k) for k in range(n)] for x in self.forward]
+            base.g = [[self.total(down[r][i] * down[t][j] * given[r][t] for r in range(n) for t in range(n)) for j in range(n)] for i in range(n)]
+            base.up = base.invert(base.g)
+        self.g = [[self.law("g", [0, 0], [i, j]) for j in range(n)] for i in range(n)]
+        self.up = self.invert(self.g)
+        self.gamma_table, self.riemann_table = {}, {}
+
+    def law(self, name, slots, values):
+        """La legge dei tensori, con le derivate delle due serie."""
+        r = []
+        for at in product(range(self.n), repeat=len(slots)):
+            term = self.to_new.compose(self.base_tensors.tensor(name, slots, list(at)))
+            for up, v, m in zip(slots, values, at):
+                term = term * (self.to_new.compose(self.forward[v].derivative(m)) if up else self.path[m].derivative(v))
+            r.append(term)
+        return self.total(r)
+
+    def tensor(self, name, slots, values):
+        key = (name, tuple(slots), tuple(values))
+        if key not in self.memory:
+            if name == r"\Gamma":
+                self.memory[key] = self.gamma(*values)
+            elif name == "R" and values and sum(slots) == (len(values) == 4):
+                self.memory[key] = self.riemann(*values) if len(values) == 4 else self.ricci(*values)
+            elif name == "R" and not values:
+                self.memory[key] = self.total(self.up[i][j] * self.ricci(i, j) for i in range(self.n) for j in range(self.n))
+            elif name == "g" and not sum(slots):
+                self.memory[key] = self.g[values[0]][values[1]]
+            else:
+                self.memory[key] = self.law(name, slots, values)
+        return self.memory[key]
+
+
+class Pair(Tensors):
+    """Un punto visto nei due sistemi: gli sviluppi restano nelle x^{i}."""
+
+    def __init__(self, world):
+        super().__init__(world)
+        self.new = Renewed(self)
+
+
+def new_tensor(g, name, *slots):
+    """Il tensore name con l'accento."""
+    s = [(x[1:], int(x[0] == "^")) for x in slots]
+    g.change.numbered |= {i for i, _ in s}
+    return Tree(g.change.barred(name) + indices(s), s, lambda t, e: t.new.to_old.compose(t.new.tensor(name, [u for _, u in s], [e[i] for i, _ in s])))
+
+
+def forth(g, i, *down):
+    """\\frac{\\partial \\bar{x}^{i}}{\\partial x^{j}}, anche seconda."""
+    g.change.numbered.add(i)
+    order = "" if len(down) == 1 else "^{2}"
+
+    def body(t, e):
+        r = t.new.forward[e[i]]
+        for j in down:
+            r = r.derivative(e[j])
+        return r
+    return Tree(rf"\frac{{\partial{order} {g.change.barred('x')}^{{{i}}}}}{{" + " ".join(rf"\partial x^{{{j}}}" for j in down) + "}", [(i, 1)] + [(j, 0) for j in down], body)
+
+
+def back(g, i, *down):
+    """\\frac{\\partial x^{i}}{\\partial \\bar{x}^{j}}, anche seconda."""
+    g.change.numbered |= set(down)
+    order = "" if len(down) == 1 else "^{2}"
+
+    def body(t, e):
+        r = t.new.path[e[i]]
+        for j in down:
+            r = r.derivative(e[j])
+        return t.new.to_old.compose(r)
+    return Tree(rf"\frac{{\partial{order} x^{{{i}}}}}{{" + " ".join(rf"\partial {g.change.barred('x')}^{{{j}}}" for j in down) + "}", [(i, 1)] + [(j, 0) for j in down], body)
+
+
+def new_slope(g, a, k, covariant=False):
+    """\\frac{\\partial a}{\\partial \\bar{x}^{k}}, o la derivata covariante a_{;k} nel
+    sistema nuovo."""
+    g.change.numbered.add(k)
+
+    def body(t, e):
+        r = t.new.to_new.compose(a.value(t, e)).derivative(e[k])
+        for i, high in a.free if covariant else ():
+            for m in range(t.n):
+                G = t.new.gamma(e[i], e[k], m) if high else t.new.gamma(m, e[k], e[i])
+                r = r + (G * t.new.to_new.compose(a.value(t, {**e, i: m}))).scale(1 if high else -1)
+        return t.new.to_old.compose(r)
+    # L'indice della derivata è scritto dopo quelli di a.
+    text = a.text + f"{{}}_{{;{k}}}" if covariant else rf"\frac{{\partial {a.text}}}{{\partial {g.change.barred('x')}^{{{k}}}}}"
+    return Tree(text, a.free + [(k, 0)], body)
+
+
+def change_identity(g, rng):
+    """(ipotesi, sinistra, destra): una legge di trasformazione, forse guasta."""
+    pick = rng.randrange(13)
+    fault = rng.choice(["none", "none", "none", "sign", "scale", "plain", "order"])
+    s, k = -1 if fault == "sign" else 1, 2 if fault == "scale" else 1
+    J = (lambda i, r: back(g, i, r)) if fault == "order" else (lambda i, r: forth(g, i, r))
+    K = (lambda r, i: forth(g, r, i)) if fault == "order" else (lambda r, i: back(g, r, i))
+    new = lambda name, *slots: new_tensor(g, name, *slots)
+
+    def field(name, slots, symmetry=0):
+        g.given[name] = (tuple(int(x[0] == "^") for x in slots), symmetry)
+
+    if pick == 0:
+        field("V", ["^i"])
+        return [], new("V", "^i"), add((s * k, mul(J("i", "p"), T("V", "^p"))))
+    if pick == 1:
+        field("W", ["_i"])
+        return [], new("W", "_i"), add((s * k, mul(K("p", "i"), T("W", "_p"))))
+    if pick == 2:
+        field("F", ["^i", "_j"])
+        return [], new("F", "^i", "_j"), add((s * k, mul(J("i", "p"), K("q", "j"), T("F", "^p", "_q"))))
+    if pick == 3:
+        return [], new("g", "_i", "_j"), add((s * k, mul(K("p", "i"), K("q", "j"), T("g", "_p", "_q"))))
+    if pick == 4:
+        first = mul(T(r"\Gamma", "^p", "_q", "_m"), forth(g, "i", "p"), back(g, "q", "j"), back(g, "m", "k"))
+        second = mul(back(g, "p", "j", "k"), forth(g, "i", "p"))
+        return [], new(r"\Gamma", "^i", "_j", "_k"), first if fault == "plain" else add((1, first), (s * k, second))
+    if pick == 5:
+        field("V", ["^i"])
+        first = mul(P("_q", T("V", "^p")), forth(g, "i", "p"), back(g, "q", "j"))
+        second = mul(T("V", "^p"), forth(g, "i", "p", "q"), back(g, "q", "j"))
+        return [], new_slope(g, new("V", "^i"), "j"), first if fault == "plain" else add((1, first), (s * k, second))
+    if pick == 6:
+        field("V", ["^i"])
+        return [], new_slope(g, new("V", "^i"), "j", True), add((s * k, mul(J("i", "p"), K("q", "j"), (P if fault == "plain" else D)("_q", T("V", "^p")))))
+    if pick == 7:
+        return [], new("R"), add((s * k, T("R")))
+    if pick == 8:
+        return [], new("R", "_i", "_j"), add((s * k, mul(K("p", "i"), K("q", "j"), T("R", "_p", "_q"))))
+    if pick == 9:
+        g.change.numbered |= {"i", "j"}
+        return [], mul(forth(g, "i", "p"), back(g, "p", "j")), add((s * k, T(r"\delta", "^i", "_j")))
+    if pick == 10:
+        field("V", ["^i"])
+        field("W", ["_i"])
+        return [], mul(new("V", "^i"), new("W", "_i")), add((s * k, mul(T("V", "^i"), T("W", "_i"))))
+    if pick == 11:
+        f = scalar_field(g, rng)
+        return [], new_slope(g, f, "j"), add((s * k, mul(P("_p", f), K("p", "j"))))
+    field("W", ["_i"])
+    first = add((1, new_slope(g, new("W", "_i"), "j")), (-s, new_slope(g, new("W", "_j"), "i")))
+    return [], first, add((k, mul(back(g, "p", "i"), back(g, "q", "j"), P("_q", T("W", "_p")))), (-1, mul(back(g, "p", "i"), back(g, "q", "j"), P("_p", T("W", "_q")))))
+
+
+def change_request(g, rng):
+    pick = rng.randrange(7)
+    if pick == 0:
+        return [], forth(g, "i", "j")
+    if pick == 1:
+        return [], back(g, "i", "j")
+    if pick == 2:
+        return [], new_tensor(g, "g", "_i", "_j")
+    if pick == 3:
+        return [], new_tensor(g, r"\Gamma", "^i", "_j", "_k")
+    if pick == 4:
+        return [], T("g", "_i", "_j") if g.change.metric else back(g, "i", "j", "k")
+    entries = [rng.choice([letter(rng.choice(g.coordinates)), number(1), number(0), times(letter(g.coordinates[0]), letter(g.coordinates[-1]))]) for _ in g.coordinates]
+    g.given["V"] = entries
+    declared = ["V^{i} = (" + ", ".join(e.text for e in entries) + ")"]
+    V = new_tensor(g, "V", "^i")
+    return declared, V if pick == 5 else new_slope(g, V, "j")
+
+
+# ----------------------------------------------------------------------------
 # 6. La lettura delle risposte
 # ----------------------------------------------------------------------------
 
@@ -1126,7 +1390,7 @@ def worlds(g, seed, count=4):
             w = World(g, rng)
             for name, arguments in g.functions:
                 w.function(name, arguments, f"{name}({', '.join(arguments)}) > 0" in g.conditions)
-            found.append(Tensors(w))
+            found.append(Pair(w) if g.change else Tensors(w))
         except (ZeroDivisionError, ValueError, OverflowError):
             continue
     return found
@@ -1186,21 +1450,26 @@ def main():
     cases = []
     while len(cases) < count:
         g = Geometry(rng)
-        g.curve = Curve(g, rng) if len(cases) % 6 > 3 else None
+        turn = len(cases) % 8
+        g.curve = Curve(g, rng) if turn in (4, 5) else None
         if g.curve and g.functions and len(cases) % 2:
             continue
+        if turn > 5:
+            if len(g.coordinates) == 4:
+                continue
+            g.change = Change(g, rng)
         try:
             if g.curve and rng.random() < 0.3 and not g.functions:
                 left, relation, bound = inequality(g, rng)
                 cases.append((g, g.statement(f"{left.text} {relation} {tex(bound)}"), "inequality", left, (relation, bound)))
             elif len(cases) % 2:
-                declared, tree = (curve_request if g.curve else request)(g, rng)
+                declared, tree = (curve_request if g.curve else change_request if g.change else request)(g, rng)
                 if tree.free and len(g.coordinates) == 4 and len(tree.free) == 4:
                     continue
-                cases.append((g, g.statement(tree.text, declared), "curve request" if g.curve else "request", tree, None))
+                cases.append((g, g.statement(tree.text, declared), "curve request" if g.curve else "change request" if g.change else "request", tree, None))
             else:
-                declared, left, right = (curve_identity if g.curve else identity)(g, rng)
-                cases.append((g, g.statement(f"{left.text} = {right.text}", declared), "curve identity" if g.curve else "identity", left, right))
+                declared, left, right = (curve_identity if g.curve else change_identity if g.change else identity)(g, rng)
+                cases.append((g, g.statement(f"{left.text} = {right.text}", declared), "curve identity" if g.curve else "change identity" if g.change else "identity", left, right))
         except (ValueError, IndexError) as e:
             print("GENERATOR", e)
     lines, text = run_engine(engine, work, f"tensors_{seed}", [c[1] for c in cases])
@@ -1302,7 +1571,8 @@ def check_request(points, tree, answer):
         for v in product(range(t.n), repeat=len(names)):
             real = tree.value(t, dict(zip(names, v))).value()
             # Gli indici stanno solo nei gruppi _{...} e ^{...}, anche attaccati.
-            chosen = {i: " " + t.w.g.coordinates[x] + " " for i, x in zip(names, v)}
+            numbered = t.w.g.change.numbered if t.w.g.change else ()
+            chosen = {i: str(x + 1) if i in numbered else " " + t.w.g.coordinates[x] + " " for i, x in zip(names, v)}
             head = re.sub(r"([_^]\{)([a-z]+)(?=\})", lambda m: m.group(1) + "".join(chosen.get(c, c) for c in m.group(2)), tree.text)
             squeezed = re.sub(r"\s", "", head)
             value = None

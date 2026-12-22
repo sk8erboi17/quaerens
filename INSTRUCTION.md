@@ -3808,8 +3808,9 @@ With `checker --expect SOURCE RESULT FILE`, both the original source
 string and the result `true` or `false` must match.
 
 All indices currently use the same finite domain. Derivatives, connections and
-curvature belong to section 5.10b. Coordinate changes and general linear identities such as the
-cyclic Bianchi identity are outside this finite component language. The
+curvature belong to section 5.10b, and so do changes of coordinates. General
+linear identities such as the cyclic Bianchi identity for an arbitrary tensor
+are outside this finite component language. The
 legacy independent certificate checks the parsed component statement and its
 explicit hypotheses; for that legacy syntax, parsing of the original LaTeX
 and expansion of variance remain part of the engine's trusted front end,
@@ -3826,6 +3827,7 @@ specified above.
 \forall x, y \in \mathbb{R}\ (ds^{2} = \frac{dx^{2} + dy^{2}}{y^{2}} \land y > 0 \implies R_{ij})
 \forall r, \theta, t \in \mathbb{R}\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land x^{i}(t) = (\sec t, t) \land \cos t > 0 \implies \frac{D^{2} x^{i}}{dt^{2}} = 2 \tan t \frac{d x^{i}}{dt})
 \forall x, y, t \in \mathbb{R}\ (ds^{2} = dx^{2} - dy^{2} \land x^{i}(t) = (12 t^{2}, 8 t^{3}) \land t > 1 \implies g_{ij} \frac{d x^{i}}{dt} \frac{d x^{j}}{dt} < 0)
+\forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (y^{2}, x y) \land T^{i} = (y, x) \land y > 0 \implies \bar{T}^{i} = (2 x y, x^{2} + y^{2}))
 ```
 
 **The statement.** The coordinates and the parameters are quantified real
@@ -3851,12 +3853,18 @@ or with `C^{k}`. The hypotheses are joined by `\land`:
 - a curve, `x^{i}(t) = (\dots)`, with one function of `t` for each coordinate.
   The letter `t` is quantified with the others and is not a coordinate. The
   statement is then about the points of the curve, at every `t` where the
-  hypotheses hold.
+  hypotheses hold;
+- a change of coordinates, `\bar{x}^{i} = (\dots)`, with the new coordinates as
+  functions of the old ones (see below).
 
 The conclusion is one or more equalities joined by `\land`, each valid for all
 the values of its free indices, or one expression without a relation, which
 asks for its components. Between two scalars it may also be `<`, `>`, `\le`,
-`\ge` or `\ne`. A tensor that is not declared is arbitrary and smooth.
+`\ge` or `\ne`. The right side of an equality may be a table, as in
+`T^{i} = (y, x)` or `T_{ij} = \begin{pmatrix} \dots \end{pmatrix}`: the first
+index of the left side is the row. `\det(T_{ij})` is the determinant of the
+components; its two indices are bound by it, so the same letters may be used
+again. A tensor that is not declared is arbitrary and smooth.
 
 **Indices.** An index is a letter, a number from `1` to the dimension, or the
 name of a coordinate: `\Gamma^{r}{}_{\theta\theta}`, `R_{1212}`. Write `{}`
@@ -3893,6 +3901,30 @@ one that is not symmetric.
 An arbitrary tensor is a function of the coordinates only; one that is given by
 a formula may contain `t`, which $\partial_j$ and $\nabla_j$ hold fixed.
 
+**Changes of coordinates.** `\bar{x}^{i} = (\dots)` names a second system; the
+accent may be `\bar`, `\tilde` or `\hat`, one for the whole statement. In the new
+system an index is a letter or a number, because its coordinates have no names:
+`\bar{T}_{12}`, `\bar{x}^{2}`.
+
+| Written | Meaning |
+|---|---|
+| `\frac{\partial \bar{x}^{i}}{\partial x^{j}}`, `\frac{\partial^{2} \bar{x}^{i}}{\partial x^{j} \partial x^{k}}` | the derivatives of the given functions |
+| `\frac{\partial x^{i}}{\partial \bar{x}^{j}}` | the inverse matrix; also with second derivatives |
+| `\bar{T}^{i}{}_{j}` | $T^r{}_s \frac{\partial \bar{x}^i}{\partial x^r} \frac{\partial x^s}{\partial \bar{x}^j}$, with one factor for each index |
+| `\bar{\Gamma}^{i}{}_{jk}` | $\Gamma^r_{st} \frac{\partial \bar{x}^i}{\partial x^r} \frac{\partial x^s}{\partial \bar{x}^j} \frac{\partial x^t}{\partial \bar{x}^k} + \frac{\partial^2 x^r}{\partial \bar{x}^j \partial \bar{x}^k} \frac{\partial \bar{x}^i}{\partial x^r}$ |
+| `\frac{\partial f(x, y)}{\partial \bar{x}^{i}}` | $\frac{\partial x^r}{\partial \bar{x}^i} \partial_r f$ |
+| `\bar{V}^{i}{}_{;j}` | the covariant derivative in the new system |
+
+Everything stays written in the old coordinates. A tensor may be given in the
+new system, `\bar{T}^{i} = \dots` or `\bar{g}_{ij} = \delta_{ij}`, instead of the
+old one, and then `T^{i}` follows by the same law. A covariant tensor or a
+metric given there is a pullback,
+$g_{ij} = \bar{g}_{rs} \frac{\partial \bar{x}^r}{\partial x^i} \frac{\partial \bar{x}^s}{\partial x^j}$,
+and needs no inverse. Every other passage inverts the Jacobian matrix: where the
+hypotheses do not exclude that its determinant is zero, the statement stays NOT
+PROVED, with the condition to add. The Lie derivative is written in the old
+system only.
+
 **Functions.** Rational powers, `\sin`, `\cos`, `\tan`, `\cot`, `\sinh`,
 `\cosh`, `\tanh`, `e^{\dots}`, `\ln` and `\sqrt{\dots}` of the coordinates and
 parameters, also of arbitrary functions, as in `\ln f(x, y)`; `a'(t)`,
@@ -3913,7 +3945,8 @@ coordinates. The certificate `tensor-components` contains the source; the
 checker reads it again and recomputes the components.
 
 **Not included.** A dimension given by a letter, the length of a curve as an
-integral, geodesics as unknowns, changes of coordinates, fractional powers of a
+integral, geodesics as unknowns, a change of coordinates given by its inverse
+(`x^{i}` in terms of `\bar{x}^{i}`), two changes at once, fractional powers of a
 sum other than square roots, tensors of rank above 6, more than 6 coordinates, and hypotheses
 on the curvature of an unknown metric. An index expression has at most 32
 independent quantities (letters, functions, derivatives) in one component.

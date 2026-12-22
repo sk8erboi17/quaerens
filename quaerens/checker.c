@@ -2190,7 +2190,8 @@
  *  427. Medie di potenze e logaritmi, con una lettera nell'esponente
  *  428. Misure su un numero finito di insiemi: celle, infiniti, pesi di Farkas
  *  710. Tensori in coordinate: connessione, curvatura, derivate covarianti e
- *       di Lie ricalcolate dalla sorgente (710a-710f).
+ *       di Lie, e cambi di coordinate, ricalcolati dalla sorgente
+ *       (710a-710f).
  *  312. Controimmagini di semirette, intersezioni e separazione razionale.
  *  276. Finestre con un estremo irrazionale o un polo: carte accanto agli
  *       estremi, e la sorgente di una partizione (276a-276d).
@@ -184118,11 +184119,15 @@ done:
  * una metrica g_{ij} con espressioni elementari, altri tensori dati da
  * formule o qualsiasi, e delle condizioni. Può dichiarare una curva,
  * x^{i}(t) = (...): allora il punto è quello della curva al valore t, e le
- * derivate \frac{d}{dt} e \frac{D}{dt} sono lungo di lei. Un certificato
+ * derivate \frac{d}{dt} e \frac{D}{dt} sono lungo di lei. Può dichiarare delle
+ * coordinate nuove, \bar{x}^{i} = (...), funzioni delle altre: allora \bar{T},
+ * \bar{g}, \bar{\Gamma}, \bar{R} sono le componenti in quelle, e tra i
+ * denominatori c'è il determinante della matrice jacobiana, perché solo dove
+ * non è zero le \bar{x}^{i} sono coordinate vicino al punto. Un certificato
  * accettato prova:
  *
  *   true   in ogni punto in cui valgono le condizioni tutto ciò che la tesi
- *          nomina è definito (denominatori, determinante della metrica,
+ *          nomina è definito (denominatori, determinanti da invertire,
  *          radici, logaritmi), e ogni uguaglianza vale per tutti i valori
  *          degli indici liberi, e ogni disuguaglianza tra numeri vale,
  *          qualunque siano le funzioni e i tensori non dati, che hanno tutte
@@ -184177,7 +184182,9 @@ typedef struct { int index, up; } CkLtSlot;
 
 /* Un'espressione. frees sono gli indici liberi, dummy quelli sommati in
  * questo nodo, used le lettere già sommate dentro. tensor vale 1 se le
- * componenti cambiano come quelle di un tensore; risky vale 1 se dentro c'è
+ * componenti cambiano come quelle di un tensore delle coordinate x^{i}, 2 di
+ * quelle nuove, 3 per uno scalare; fresh vale 1 per una derivata, o un
+ * determinante della metrica, nelle coordinate nuove; risky vale 1 se dentro c'è
  * un'operazione che può non essere definita, e allora si calcola anche
  * quando è moltiplicata per zero. */
 typedef enum {
@@ -184186,7 +184193,7 @@ typedef enum {
 } CkLtOp;
 typedef struct CkLtNode {
     CkLtOp op;
-    int id, marks, slots, frees, dummies, tensor, risky, valued;
+    int id, marks, slots, frees, dummies, tensor, risky, valued, fresh;
     CkNum number;
     CkLtSlot slot[CK_LT_RANK], free[CK_LT_FREE];
     int dummy[CK_LT_FREE];
@@ -184199,11 +184206,13 @@ typedef struct { CkPoly p; unsigned char e[CK_LT_BASES]; } CkLtValue;
 
 /* Un tensore: quello che la metrica definisce (kind), una regola o una
  * tabella (rule, table), o uno qualsiasi. up sono le posizioni in cui le
- * componenti stanno in memoria. */
-typedef enum { CK_LT_METRIC, CK_LT_INVERSE, CK_LT_DELTA, CK_LT_GAMMA, CK_LT_RIEMANN, CK_LT_RICCI, CK_LT_SCALAR, CK_LT_POSITION, CK_LT_GIVEN, CK_LT_ANY } CkLtTensor;
+ * componenti stanno in memoria. fresh vale 1 per le componenti nelle
+ * coordinate nuove: allora CK_LT_CARRIED è il tensore from, dato nelle altre
+ * coordinate, e CK_LT_BACK la matrice \frac{\partial x^{i}}{\partial \bar{x}^{j}}. */
+typedef enum { CK_LT_METRIC, CK_LT_INVERSE, CK_LT_DELTA, CK_LT_GAMMA, CK_LT_RIEMANN, CK_LT_RICCI, CK_LT_SCALAR, CK_LT_POSITION, CK_LT_GIVEN, CK_LT_ANY, CK_LT_CARRIED, CK_LT_BACK } CkLtTensor;
 typedef struct {
     CkLtTensor kind;
-    int name, rank, used, letter[CK_LT_RANK], symmetries, swap[4][CK_LT_RANK], sign[4];
+    int name, rank, used, fresh, from, letter[CK_LT_RANK], symmetries, swap[4][CK_LT_RANK], sign[4];
     unsigned up;
     const CkLtNode *rule, **table;
     CkLtValue **memory;
@@ -184239,7 +184248,9 @@ typedef struct { int at[CK_LT_NAMES + CK_LT_INDICES]; } CkLtPlace;
 
 /* L'enunciato riletto e lo stato del calcolo. claim[0].a è l'espressione di
  * una richiesta. curve[i] è x^{i}(t), se curved, e parameter la lettera t;
- * placing vale 1 quando la curva è già calcolata.
+ * placing vale 1 quando la curva è già calcolata. mark è l'accento delle
+ * coordinate nuove, "\bar{", vuoto se non ci sono; change il campo \bar{x}^{i}, o -1;
+ * invertible dice che la matrice jacobiana deve avere l'inversa.
  * hint[] sono i suggerimenti:
  * root, unit, factor. Con frozen un atomo nuovo non si crea, e missing dice
  * che sarebbe servito. held sono i blocchi da liberare alla fine. */
@@ -184257,7 +184268,8 @@ typedef struct {
     CkLtFact fact[CK_LT_FACTS];
     struct { int name, moves; CkLtValue argument[CK_LT_DIM]; } call[CK_LT_CALLS];
     const CkLtNode **hint[3];
-    int hints[3], frozen, missing, nested, curved, parameter, placing;
+    int hints[3], frozen, missing, nested, curved, parameter, placing, change, invertible;
+    char mark[8];
     CkLtPlace origin;
     void **held;
     size_t held_count, held_capacity;
@@ -184321,7 +184333,10 @@ static int ck_lt_read_name(CkLt *q, char text[20], int declare) {
         static const char *const mark[] = {"\\bar{", "\\tilde{", "\\hat{"};
         for (int i = 0; i < 3 && !n; i++) {
             size_t m = strlen(mark[i]);
-            if (!strncmp(p, mark[i], m) && isalpha((unsigned char)p[m]) && p[m + 1] == '}') n = m + 2;
+            if (strncmp(p, mark[i], m)) continue;
+            size_t inside = isalpha((unsigned char)p[m]) ? 1 : 0;
+            for (size_t k = 0; k < sizeof greek / sizeof *greek && !inside; k++) if (p[m] == '\\' && ck_la_command_at(p + m + 1, greek[k])) inside = 1 + strlen(greek[k]);
+            if (inside && p[m + inside] == '}') n = m + inside + 1;
         }
     }
     if (!n) return 0;
@@ -184340,6 +184355,20 @@ static int ck_lt_read_name(CkLt *q, char text[20], int declare) {
     return ck_la_spend(q->s.work, 1);
 }
 
+/* other è il nome del tensore text nelle altre coordinate; ritorna 1 se text
+ * ha l'accento di quelle nuove. */
+static int ck_lt_other_name(const CkLt *q, const char *text, char other[48]) {
+    size_t m = strlen(q->mark);
+    if (m && !strncmp(text, q->mark, m)) {
+        size_t inside = strcspn(text + m, "}");
+        snprintf(other, 48, "%.*s%s", (int)inside, text + m, text + m + inside + (text[m + inside] == '}'));
+        return 1;
+    }
+    size_t body = strcspn(text, "_");
+    snprintf(other, 48, "%s%.*s}%s", q->mark, (int)body, text, text + body);
+    return 0;
+}
+
 /* -----------------------------------------------------------------------------
  * 710b. La lettura delle espressioni e dell'enunciato
  */
@@ -184350,7 +184379,7 @@ static CkLtNode *ck_lt_node(CkLtOp op, const CkLtNode *a, const CkLtNode *b) {
     CkLtNode *n = ck_alloc(sizeof *n);
     static _Thread_local CkLtNode spare;
     if (!ck_lt_fine()) n = &spare;
-    *n = (CkLtNode){.op = op, .a = a, .b = b, .tensor = 1, .number = ck_num_int(0)};
+    *n = (CkLtNode){.op = op, .a = a, .b = b, .tensor = 3, .number = ck_num_int(0)};
     const CkLtNode *part[2] = {a, b};
     for (int i = 0; i < 2; i++) if (part[i]) { n->used |= part[i]->used; n->tensor &= part[i]->tensor; n->risky |= part[i]->risky; n->valued |= part[i]->valued; }
     return n;
@@ -184369,7 +184398,9 @@ static const CkLtNode *ck_lt_bare(const CkLtNode *n) {
     return r;
 }
 
-/* Somma le coppie alto-basso di list[], e lascia liberi gli altri indici. */
+/* Somma le coppie alto-basso di list[], e lascia liberi gli altri indici. Un
+ * tensore senza indici liberi è uno scalare: ha un solo valore, quali che
+ * siano le coordinate in cui è scritto. */
 static void ck_lt_pair(CkLtNode *n, const CkLtSlot *list, int count) {
     for (int i = 0; i < count; i++) {
         int partner = -1, times = 0;
@@ -184383,6 +184414,7 @@ static void ck_lt_pair(CkLtNode *n, const CkLtSlot *list, int count) {
         else if (partner > i) n->dummy[n->dummies++] = list[i].index;
     }
     for (int i = 0; i < n->dummies; i++) n->used |= 1ULL << n->dummy[i];
+    if (!n->frees && n->tensor) n->tensor = 3;
 }
 
 /* 1 se a e b hanno le stesse lettere libere nelle stesse posizioni. */
@@ -184415,14 +184447,21 @@ static const CkLtNode *ck_lt_times_nodes(const CkLtNode *a, const CkLtNode *b) {
     ck_lt_pair(n, list, a->frees + b->frees);
     return n;
 }
-static const CkLtNode *ck_lt_derived(CkLtOp op, CkLtSlot slot, const CkLtNode *a) {
+/* La derivata di a secondo slot, una coordinata nuova se fresh vale 1. Gli
+ * indici liberi restano nell'ordine in cui sono scritti: after vale 1 se slot
+ * viene dopo quelli di a. */
+static const CkLtNode *ck_lt_derived(CkLtOp op, CkLtSlot slot, const CkLtNode *a, int fresh, int after) {
     CkLtNode *n = ck_lt_node(op, a, NULL);
     CkLtSlot list[CK_LT_FREE + 1];
-    if (op == CK_LT_NABLA && (!a->tensor || a->valued)) ck_lt_stop("a covariant derivative of something that is not a tensor");
-    if (op == CK_LT_PARTIAL && a->frees) n->tensor = 0;
-    list[0] = n->slot[0] = slot;
+    int system = fresh ? 2 : 1;
+    if (op == CK_LT_NABLA && (!(a->tensor & system) || a->valued)) ck_lt_stop("a covariant derivative of something that is not a tensor");
+    n->tensor = op == CK_LT_PARTIAL && a->frees ? 0 : a->tensor & system;
+    n->fresh = fresh;
+    n->risky |= fresh;
+    n->slot[0] = slot;
     n->slots = 1;
-    memcpy(list + 1, a->free, sizeof *list * (size_t)a->frees);
+    list[after ? a->frees : 0] = slot;
+    memcpy(list + (after ? 0 : 1), a->free, sizeof *list * (size_t)a->frees);
     ck_lt_pair(n, list, a->frees + 1);
     return n;
 }
@@ -184484,7 +184523,7 @@ static CkLtSlots ck_lt_slots(CkLt *q) {
 static unsigned ck_lt_ups(const CkLtSlots *s) { unsigned up = 0; for (int i = 0; i < s->count; i++) up |= (unsigned)s->slot[i].up << i; return up; }
 
 static int ck_lt_find_field(const CkLt *q, int name, int rank) {
-    for (int i = 0; i < q->fields; i++) if (q->field[i].name == name && q->field[i].rank == rank) return i;
+    for (int i = 0; i < q->fields; i++) if (q->field[i].name == name && q->field[i].rank == rank && q->field[i].kind != CK_LT_BACK) return i;
     return -1;
 }
 static int ck_lt_new_field(CkLt *q, CkLtTensor kind, int name, int rank, unsigned up) {
@@ -184492,20 +184531,33 @@ static int ck_lt_new_field(CkLt *q, CkLtTensor kind, int name, int rank, unsigne
     q->field[q->fields] = (CkLtField){.kind = kind, .name = name, .rank = rank, .up = up};
     return q->fields++;
 }
-/* Il tensore name con rank indici: uno dato, uno della metrica, uno qualsiasi. */
+/* Il tensore name con rank indici: uno dato, uno della metrica, uno dato nelle
+ * altre coordinate, uno qualsiasi. Quelli qualsiasi sono sempre nelle
+ * coordinate x^{i}: \bar{V} si ottiene da V. */
 static int ck_lt_field(CkLt *q, int name, int rank, unsigned up) {
-    int at = ck_lt_find_field(q, name, rank);
-    const char *t = q->name[name].text;
+    static const struct { const char *text; int rank; CkLtTensor kind; unsigned up; } own[] = {
+        {"g", 2, CK_LT_METRIC, 0}, {"\\delta", 2, CK_LT_DELTA, 1}, {"\\Gamma", 3, CK_LT_GAMMA, 1}, {"R", 4, CK_LT_RIEMANN, 1}, {"R", 2, CK_LT_RICCI, 0}, {"R", 0, CK_LT_SCALAR, 0}, {"x", 1, CK_LT_POSITION, 1}};
+    int at = ck_lt_find_field(q, name, rank), from = -1;
     if (at >= 0) return at;
-    if (!strcmp(t, "g") && rank == 2) return ck_lt_new_field(q, CK_LT_METRIC, name, 2, 0);
-    if (!strcmp(t, "\\delta") && rank == 2) return ck_lt_new_field(q, CK_LT_DELTA, name, 2, 1);
-    if (!strcmp(t, "\\Gamma") && rank == 3) return ck_lt_new_field(q, CK_LT_GAMMA, name, 3, 1);
-    if (!strcmp(t, "R") && rank == 4) return ck_lt_new_field(q, CK_LT_RIEMANN, name, 4, 1);
-    if (!strcmp(t, "R") && rank == 2) return ck_lt_new_field(q, CK_LT_RICCI, name, 2, 0);
-    if (!strcmp(t, "R") && !rank) return ck_lt_new_field(q, CK_LT_SCALAR, name, 0, 0);
-    if (!strcmp(t, "x") && rank == 1) return ck_lt_new_field(q, CK_LT_POSITION, name, 1, 1);
-    if (!rank || !strcmp(t, "g") || !strcmp(t, "\\Gamma")) { ck_lt_stop("a letter has no meaning in the tensor statement"); return 0; }
-    return ck_lt_new_field(q, CK_LT_ANY, name, rank, up);
+    char other[48];
+    int fresh = ck_lt_other_name(q, q->name[name].text, other), id = *q->mark ? ck_lt_find(q, other) : -1;
+    const char *t = fresh ? other : q->name[name].text;
+    if (id >= 0) from = ck_lt_find_field(q, id, rank);
+    int written = from >= 0 && q->field[from].kind == CK_LT_GIVEN;
+    CkLtField f = {.kind = CK_LT_ANY, .rank = rank, .up = up};
+    for (size_t i = 0; i < sizeof own / sizeof *own; i++) if (own[i].rank == rank && !strcmp(own[i].text, t)) { f.kind = own[i].kind; f.up = own[i].up; }
+    if (written && f.kind == CK_LT_GAMMA) { ck_lt_stop("a connection given by its components is asked in the other coordinates"); return 0; }
+    /* R_{ij} con una definizione propria è un tensore dato, e si trasforma. */
+    if (written && (f.kind == CK_LT_RIEMANN || f.kind == CK_LT_RICCI || f.kind == CK_LT_SCALAR)) f.kind = CK_LT_ANY;
+    if (f.kind == CK_LT_ANY) {
+        if ((!rank && from < 0) || !strcmp(t, "g") || !strcmp(t, "\\Gamma")) { ck_lt_stop("a letter has no meaning in the tensor statement"); return 0; }
+        if (fresh && from < 0) from = ck_lt_field(q, ck_lt_name(q, other), rank, up);
+        if (from >= 0) { f.kind = CK_LT_CARRIED; f.up = q->field[from].up; }
+    }
+    at = ck_lt_new_field(q, f.kind, name, rank, f.up);
+    q->field[at].fresh = fresh;
+    q->field[at].from = from;
+    return at;
 }
 
 /* { e } e ( e ). */
@@ -184536,22 +184588,47 @@ static int ck_lt_order(CkLt *q) {
     return 0;
 }
 
+/* 1 se fino a } c'è solo x^{i}: allora è la coordinata i, anche dove x e i
+ * sono due coordinate. Una cifra su una coordinata x è una potenza. */
+static int ck_lt_position_next(CkLt *q) {
+    CkLaSource *s = &q->s;
+    const char *back = s->at;
+    char text[20];
+    int alone = 0;
+    if (ck_lt_read_name(q, text, 0) && !strcmp(text, "x") && ck_la_take(s, "^")) {
+        int brace = ck_la_take(s, "{"), x = ck_lt_find(q, "x"), power = x >= 0 && q->name[x].coordinate >= 0;
+        ck_la_space(s);
+        if (isdigit((unsigned char)*s->at)) { s->at++; alone = !power; } else alone = ck_lt_read_name(q, text, 0);
+        alone = alone && (!brace || ck_la_take(s, "}")) && ck_lt_at(q, '}');
+    }
+    s->at = back;
+    return alone;
+}
+static const CkLtNode *ck_lt_tensor(CkLt *q, int id, CkLtSlots s);
+
+/* Ciò che si deriva, nel numeratore; NULL se viene dopo la frazione. */
+static const CkLtNode *ck_lt_numerator(CkLt *q) {
+    char text[20];
+    if (ck_lt_position_next(q)) { ck_lt_read_name(q, text, 0); return ck_lt_tensor(q, ck_lt_name(q, "x"), ck_lt_slots(q)); }
+    return ck_lt_at(q, '}') ? NULL : ck_lt_sum(q);
+}
+
 /* \frac{\partial^{2} A}{\partial u \partial v}, dopo \frac{\partial. */
 static const CkLtNode *ck_lt_partial_quotient(CkLt *q) {
-    const CkLtNode *a = NULL;
-    int order = ck_lt_order(q), given = 0;
+    int order = ck_lt_order(q), given = 0, fresh[4];
     CkLtSlot slot[4];
-    if (!ck_lt_at(q, '}')) a = ck_lt_sum(q);
+    const CkLtNode *a = ck_lt_numerator(q);
     ck_lt_need(q, "}"); ck_lt_need(q, "{");
     while (ck_lt_fine() && ck_la_take(&q->s, "\\partial")) {
-        char text[20];
+        char text[20], other[48];
         CkLtSlot v = {0, 0};
         int times, id;
         if (!ck_lt_read_name(q, text, 0)) { ck_lt_stop("a partial derivative needs a coordinate"); break; }
         id = ck_lt_name(q, text);
         const char *p = q->s.at;
         while (isspace((unsigned char)*p) || *p == '^' || *p == '{') p++;
-        if (!strcmp(text, "x") && ck_lt_at(q, '^') && (q->name[id].coordinate < 0 || !isdigit((unsigned char)*p))) {
+        int barred = ck_lt_other_name(q, text, other) && !strcmp(other, "x");
+        if ((barred || (!strcmp(text, "x") && (q->name[id].coordinate < 0 || !isdigit((unsigned char)*p)))) && ck_lt_at(q, '^')) {
             q->s.at++;
             int brace = ck_la_take(&q->s, "{");
             v.index = ck_lt_index(q);
@@ -184560,12 +184637,12 @@ static const CkLtNode *ck_lt_partial_quotient(CkLt *q) {
         else ck_lt_stop("a partial derivative needs a coordinate");
         times = ck_lt_order(q);
         if (!times || given + times > 4) { ck_lt_stop("the order of a partial derivative is not readable"); break; }
-        while (times--) slot[given++] = v;
+        while (times--) { fresh[given] = barred; slot[given++] = v; }
     }
     ck_lt_need(q, "}");
     if (given != order) ck_lt_stop("the order of a partial derivative is not readable");
     if (!a) a = ck_lt_factor(q);
-    while (given > 0 && ck_lt_fine()) a = ck_lt_derived(CK_LT_PARTIAL, slot[--given], a);
+    while (given-- > 0 && ck_lt_fine()) { q->invertible |= fresh[given]; a = ck_lt_derived(CK_LT_PARTIAL, slot[given], a, fresh[given], 1); }
     return a;
 }
 
@@ -184582,12 +184659,14 @@ static const CkLtNode *ck_lt_tensor(CkLt *q, int id, CkLtSlots s) {
     CkLtField *f = &q->field[n->id];
     f->used = 1;
     if (f->kind == CK_LT_GAMMA && (up & ~1u)) ck_lt_stop("the Christoffel symbols have only their first index up");
-    n->tensor = f->kind != CK_LT_GAMMA && f->kind != CK_LT_POSITION && !(f->kind == CK_LT_DELTA && s.slot[0].up == s.slot[1].up);
+    n->tensor = f->kind == CK_LT_GAMMA || f->kind == CK_LT_POSITION || n->id == q->change ? 0 : f->kind == CK_LT_DELTA ? s.slot[0].up == s.slot[1].up ? 0 : 3 : !f->rank ? 3 : f->fresh ? 2 : 1;
     /* Le componenti non date e non arbitrarie chiedono l'inversa di g. */
     n->risky = up != f->up || (f->kind != CK_LT_METRIC && f->kind != CK_LT_DELTA && f->kind != CK_LT_POSITION && f->kind != CK_LT_ANY);
+    if (f->fresh || f->kind == CK_LT_CARRIED) q->invertible = n->risky = 1;
     ck_lt_pair(n, n->slot, n->slots);
     const CkLtNode *result = n;
-    for (int i = 0; i < s.more; i++) result = ck_lt_derived(s.plain[i] ? CK_LT_PARTIAL : CK_LT_NABLA, s.next[i], result);
+    int fresh = f->fresh;
+    for (int i = 0; i < s.more; i++) result = ck_lt_derived(s.plain[i] ? CK_LT_PARTIAL : CK_LT_NABLA, s.next[i], result, fresh, 1);
     return result;
 }
 
@@ -184605,47 +184684,31 @@ static int ck_lt_total_next(CkLt *q) {
     s->at = back;
     return found;
 }
-/* 1 se fino a } c'è solo x^{i}: allora è la coordinata i, anche dove x e i
- * sono due coordinate. Una cifra su una coordinata x è una potenza. */
-static int ck_lt_position_next(CkLt *q) {
-    CkLaSource *s = &q->s;
-    const char *back = s->at;
-    char text[20];
-    int alone = 0;
-    if (ck_lt_read_name(q, text, 0) && !strcmp(text, "x") && ck_la_take(s, "^")) {
-        int brace = ck_la_take(s, "{"), x = ck_lt_find(q, "x"), power = x >= 0 && q->name[x].coordinate >= 0;
-        ck_la_space(s);
-        if (isdigit((unsigned char)*s->at)) { s->at++; alone = !power; } else alone = ck_lt_read_name(q, text, 0);
-        alone = alone && (!brace || ck_la_take(s, "}")) && ck_lt_at(q, '}');
-    }
-    s->at = back;
-    return alone;
-}
 /* La derivata di a lungo la curva: quella nella direzione n, un valore oltre
  * l'ultima coordinata, che non è un indice libero. \frac{d x^{i}}{dt} è un
  * vettore anche se x^{i} non lo è, e \frac{D x^{i}}{dt} è la stessa cosa. */
 static const CkLtNode *ck_lt_total(CkLt *q, const CkLtNode *a, int covariant) {
-    int position = a->op == CK_LT_FIELD && q->field[a->id].kind == CK_LT_POSITION && a->slot[0].up;
-    covariant &= !position;
+    int position = a->op != CK_LT_FIELD || !a->slot[0].up ? 0 : q->field[a->id].kind == CK_LT_POSITION ? 1 : a->id == q->change ? 2 : 0;
+    if (position) covariant = 0;
     if (covariant && (!a->tensor || a->valued)) ck_lt_stop("an absolute derivative of something that is not a tensor");
     CkLtNode *n = ck_lt_node(covariant ? CK_LT_NABLA : CK_LT_PARTIAL, a, NULL);
     n->slot[0] = (CkLtSlot){ck_lt_new_fixed(q, q->dimension), 0};
     n->slots = 1;
     n->frees = a->frees;
     memcpy(n->free, a->free, sizeof n->free);
-    n->tensor = position || (a->tensor && (covariant || !a->frees));
+    n->tensor = position ? position : covariant || !a->frees ? a->tensor : 0;
+    if (covariant && a->tensor == 2) q->invertible = n->fresh = n->risky = 1;
     return n;
 }
 /* \frac{d^{2} A}{dt^{2}} e \frac{D}{dt} A, dopo \frac. */
 static const CkLtNode *ck_lt_total_quotient(CkLt *q) {
     char text[20];
-    const CkLtNode *a = NULL;
+    const CkLtNode *a;
     ck_lt_need(q, "{");
     int covariant = ck_lt_at(q, 'D');
     q->s.at++;
     int order = ck_lt_order(q);
-    if (ck_lt_position_next(q)) { ck_lt_read_name(q, text, 0); a = ck_lt_tensor(q, ck_lt_name(q, "x"), ck_lt_slots(q)); }
-    else if (!ck_lt_at(q, '}')) a = ck_lt_sum(q);
+    a = ck_lt_numerator(q);
     ck_lt_need(q, "}"); ck_lt_need(q, "{"); ck_lt_need(q, "d");
     ck_lt_read_name(q, text, 0);
     if (!order || ck_lt_order(q) != order) ck_lt_stop("the order of a derivative along the curve is not readable");
@@ -184739,7 +184802,7 @@ static const CkLtNode *ck_lt_atom(CkLt *q) {
         CkLtSlots r = ck_lt_slots(q);
         if (!r.count || r.more) { ck_lt_stop("a derivative needs an index"); return NULL; }
         const CkLtNode *a = ck_lt_factor(q);
-        while (r.count && ck_lt_fine()) a = ck_lt_derived(t ? CK_LT_NABLA : CK_LT_PARTIAL, r.slot[--r.count], a);
+        while (r.count && ck_lt_fine()) a = ck_lt_derived(t ? CK_LT_NABLA : CK_LT_PARTIAL, r.slot[--r.count], a, 0, 0);
         return a;
     }
     if (ck_la_take(s, "\\mathcal")) {
@@ -184749,13 +184812,27 @@ static const CkLtNode *ck_lt_atom(CkLt *q) {
         if (!ck_lt_read_name(q, text, 0)) { ck_lt_stop("a Lie derivative needs a vector field"); return NULL; }
         if (brace) ck_lt_need(q, "}");
         int id = ck_lt_name(q, text), field = ck_lt_find_field(q, id, 1);
-        if (field < 0) field = ck_lt_new_field(q, CK_LT_ANY, id, 1, 1);
+        if (field < 0) field = ck_lt_field(q, id, 1, 1);
+        if (!ck_lt_fine() || q->field[field].fresh || q->field[field].kind == CK_LT_POSITION) { ck_lt_stop("a Lie derivative needs a vector field in the coordinates x^{i}"); return NULL; }
         const CkLtNode *a = ck_lt_factor(q);
         CkLtNode *n = ck_lt_node(CK_LT_LIE, a, NULL);
-        if (!a->tensor || a->valued) ck_lt_stop("a Lie derivative of something that is not a tensor");
+        if (!(a->tensor & 1) || a->valued) ck_lt_stop("a Lie derivative of something that is not a tensor");
         n->id = field;
+        n->tensor = 1;
         n->frees = a->frees;
         memcpy(n->free, a->free, sizeof n->free);
+        return n;
+    }
+    if (ck_la_take(s, "\\det")) {
+        /* \det(T^{i}{}_{j}): il primo indice libero conta le righe. Le
+         * lettere di dentro sono legate: ck_lt_here le cambia in una copia. */
+        ck_lt_need(q, "(");
+        const CkLtNode *a = ck_lt_sum(q);
+        ck_lt_need(q, ")");
+        CkLtNode *n = ck_lt_node(CK_LT_DET, a, NULL);
+        if (a->frees != 2 || a->free[0].index >= CK_LT_NAMES || a->free[1].index >= CK_LT_NAMES) { ck_lt_stop("a determinant needs two free indices"); return n; }
+        n->used = 0;
+        n->tensor = a->free[0].up != a->free[1].up && a->tensor ? 3 : 0;
         return n;
     }
     for (int i = 0; i < CK_LT_FUNCTIONS; i++) if (ck_la_take(s, ck_lt_function[i])) {
@@ -184788,7 +184865,16 @@ static const CkLtNode *ck_lt_atom(CkLt *q) {
         if (!position) { CkLtNode *n = ck_lt_node(CK_LT_LETTER, NULL, NULL); n->id = id; return n; }
     } else if (!strcmp(text, "e") && ck_la_take(s, "^")) return ck_lt_apply(CK_LT_EXP, ck_lt_digit(q));
     CkLtSlots r = ck_lt_slots(q);
-    if (!r.count && !strcmp(text, "g") && ck_lt_find_field(q, id, 0) < 0) { CkLtNode *n = ck_lt_node(CK_LT_DET, NULL, NULL); n->tensor = 0; return n; }
+    char other[48];
+    int fresh = ck_lt_other_name(q, text, other);
+    if (!r.count && !strcmp(fresh ? other : text, "g") && ck_lt_find_field(q, id, 0) < 0) {
+        CkLtNode *n = ck_lt_node(CK_LT_DET, NULL, NULL);
+        n->tensor = 0;
+        n->fresh = fresh;
+        n->risky |= fresh;
+        q->invertible |= fresh;
+        return n;
+    }
     return ck_lt_fine() ? ck_lt_tensor(q, id, r) : NULL;
 }
 
@@ -184885,9 +184971,16 @@ static void ck_lt_define(CkLt *q, int name, CkLtSlots s) {
     if (!ck_lt_fine()) return;
     q->s.at = back;
 
-    int metric = !strcmp(q->name[name].text, "g") && s.count == 2, at = ck_lt_find_field(q, name, s.count);
+    char other[48];
+    const char *own = q->name[name].text;
+    int fresh = ck_lt_other_name(q, own, other), metric = !strcmp(fresh ? other : own, "g") && s.count == 2, at = ck_lt_find_field(q, name, s.count);
+    size_t length = strlen(own);
+    int change = s.count == 1 && s.slot[0].up && length > 3 && !strcmp(own + length - 3, "{x}");
+    if (change && *q->mark) { ck_lt_stop("the new coordinates are given twice"); return; }
+    if (fresh && (!strcmp(other, "R") || !strcmp(other, "\\Gamma") || !strcmp(other, "\\delta"))) { ck_lt_stop("a tensor of the metric is given in the new coordinates"); return; }
+    if (*q->mark && !metric && ck_lt_find(q, other) >= 0 && ck_lt_find_field(q, ck_lt_find(q, other), s.count) >= 0) { ck_lt_stop("a tensor is given in both systems of coordinates, or after its use"); return; }
     if ((at >= 0 && (q->field[at].used || q->field[at].kind <= CK_LT_GIVEN)) || (metric && (ck_lt_ups(&s) || q->metric))) { ck_lt_stop("a tensor is given twice or after its use"); return; }
-    CkLtField f = {.kind = metric ? CK_LT_METRIC : CK_LT_GIVEN, .name = name, .rank = s.count, .up = ck_lt_ups(&s)};
+    CkLtField f = {.kind = metric ? CK_LT_METRIC : CK_LT_GIVEN, .name = name, .rank = s.count, .up = ck_lt_ups(&s), .fresh = fresh, .from = -1};
     for (int i = 0; i < s.count; i++) f.letter[i] = s.slot[i].index;
     if (!ck_lt_table(q, &f)) {
         CkLtNode left = {.frees = s.count};
@@ -184900,7 +184993,15 @@ static void ck_lt_define(CkLt *q, int name, CkLtSlots s) {
     if (ck_lt_find_field(q, name, s.count) != at || (at >= 0 && q->field[at].used)) { ck_lt_stop("a tensor is defined through itself"); return; }
     q->metric |= metric;
     if (at < 0) at = ck_lt_new_field(q, f.kind, name, s.count, f.up);
-    if (ck_lt_fine()) q->field[at] = f;
+    if (!ck_lt_fine()) return;
+    q->field[at] = f;
+    if (!change) return;
+
+    /* L'accento vale da qui in poi: un tensore che lo ha già sarebbe un nome
+     * qualsiasi prima e un tensore trasformato dopo. */
+    snprintf(q->mark, sizeof q->mark, "%.*s", (int)length - 2, own);
+    q->change = at;
+    for (int i = 0; i < q->fields; i++) if (i != at && ck_lt_other_name(q, q->name[q->field[i].name].text, other)) ck_lt_stop("a tensor of the new coordinates comes before them");
 }
 
 /* Il grado nei differenziali: -1 se non è omogeneo, -2 per lo zero. */
@@ -184944,6 +185045,30 @@ static void ck_lt_read_curve(CkLt *q) {
     }
     q->parameter = t;
     q->curved = 1;
+}
+/* Il secondo membro di un'uguaglianza: una tabella, se left ha uno o due
+ * indici liberi e la tabella c'è, o un'espressione. */
+static const CkLtNode *ck_lt_right(CkLt *q, const CkLtNode *left) {
+    CkLtField f = {.kind = CK_LT_GIVEN, .name = -1, .rank = left->frees, .from = -1};
+    int letters = f.rank == 1 || f.rank == 2, depth = 0, comma = 0;
+    for (int i = 0; i < left->frees && letters; i++) { letters = left->free[i].index < CK_LT_NAMES; f.letter[i] = left->free[i].index; f.up |= (unsigned)left->free[i].up << i; }
+    if (letters && f.rank == 1 && ck_lt_at(q, '(')) {
+        /* (x, y) è un elenco, (x + y) no: lo dice una virgola di quella
+         * parentesi. */
+        const char *p = q->s.at;
+        do { depth += (*p == '(' || *p == '{') - (*p == ')' || *p == '}'); comma |= depth == 1 && *p == ','; } while (*p++ && depth);
+        letters = comma;
+    } else if (f.rank == 1) letters = 0;
+    if (!letters || !ck_lt_table(q, &f)) return ck_lt_sum(q);
+    CkLtNode *n = ck_lt_node(CK_LT_FIELD, NULL, NULL);
+    n->id = ck_lt_new_field(q, CK_LT_GIVEN, -1, f.rank, f.up);
+    if (ck_lt_fine()) q->field[n->id] = f;
+    n->slots = n->frees = f.rank;
+    memcpy(n->slot, left->free, sizeof n->slot);
+    memcpy(n->free, left->free, sizeof n->free);
+    n->tensor = 0;
+    n->risky = 1;
+    return n;
 }
 /* Un segno di confronto, come i segni che b - a può avere; 0 se non c'è. */
 static int ck_lt_relation(CkLt *q) {
@@ -185059,6 +185184,7 @@ static void ck_lt_quantifiers(CkLt *q) {
 static void ck_lt_statement(CkLt *q, const char *source) {
     CkLaSource *s = &q->s;
     s->at = source;
+    q->change = -1;
     ck_lt_quantifiers(q);
     int open = ck_la_take(s, "(");
     do ck_lt_hypothesis(q); while (ck_lt_fine() && ck_la_take(s, "\\land"));
@@ -185068,7 +185194,7 @@ static void ck_lt_statement(CkLt *q, const char *source) {
         int signs = ck_lt_relation(q);
         if (!signs) { if (q->claims) ck_lt_stop("the conclusion is not readable"); q->request = 1; q->claim[0].a = a; break; }
         for (; signs && ck_lt_fine(); signs = ck_lt_relation(q)) {
-            const CkLtNode *b = ck_lt_sum(q);
+            const CkLtNode *b = signs == 2 ? ck_lt_right(q, a) : ck_lt_sum(q);
             if (signs != 2) { a = ck_lt_bare(a); b = ck_lt_bare(b); }
             else if (!ck_lt_is_zero(a) && !ck_lt_is_zero(b) && !ck_lt_alike(a, b)) ck_lt_stop("the two sides have different free indices");
             if (q->claims == CK_LT_CLAIMS) { ck_lt_stop("too many equalities"); return; }
@@ -185911,30 +186037,77 @@ static CkLtValue ck_lt_place(CkLt *q, CkLtValue v) {
  * il posto della definizione.
  */
 static CkLtValue ck_lt_component(CkLt *q, int field, const int *at);
-static CkLtValue ck_lt_known_tensor(CkLt *q, CkLtTensor kind, const int *at) {
+static CkLtValue ck_lt_known_tensor(CkLt *q, int fresh, CkLtTensor kind, const int *at) {
     static const struct { CkLtTensor kind; const char *name; int rank; unsigned up; } usual[] = {
         {CK_LT_METRIC, "g", 2, 0}, {CK_LT_INVERSE, " inverse", 2, 3}, {CK_LT_GAMMA, "\\Gamma", 3, 1}, {CK_LT_RIEMANN, "R", 4, 1}, {CK_LT_RICCI, "R", 2, 0}};
+    char text[48];
     int i = 0;
     while (usual[i].kind != kind) i++;
-    int name = ck_lt_name(q, usual[i].name), field = ck_lt_find_field(q, name, usual[i].rank);
-    if (field < 0) field = ck_lt_new_field(q, kind, name, usual[i].rank, usual[i].up);
+    snprintf(text, sizeof text, "%s%s%s", fresh ? q->mark : "", usual[i].name, fresh ? "}" : "");
+    int name = ck_lt_name(q, text), field = ck_lt_find_field(q, name, usual[i].rank);
+    if (field < 0 && kind != CK_LT_INVERSE) field = ck_lt_field(q, name, usual[i].rank, usual[i].up);
+    if (field < 0) { field = ck_lt_new_field(q, kind, name, 2, 3); q->field[field].fresh = fresh; }
     return ck_lt_component(q, field, at);
 }
-static CkLtValue ck_lt_g(CkLt *q, int i, int j) { int at[2] = {i, j}; return ck_lt_known_tensor(q, CK_LT_METRIC, at); }
-static CkLtValue ck_lt_g_up(CkLt *q, int i, int j) { int at[2] = {i, j}; return ck_lt_known_tensor(q, CK_LT_INVERSE, at); }
-static CkLtValue ck_lt_connection(CkLt *q, int i, int j, int k) { int at[3] = {i, j, k}; return ck_lt_known_tensor(q, CK_LT_GAMMA, at); }
+static CkLtValue ck_lt_g(CkLt *q, int fresh, int i, int j) { int at[2] = {i, j}; return ck_lt_known_tensor(q, fresh, CK_LT_METRIC, at); }
+static CkLtValue ck_lt_g_up(CkLt *q, int fresh, int i, int j) { int at[2] = {i, j}; return ck_lt_known_tensor(q, fresh, CK_LT_INVERSE, at); }
+static CkLtValue ck_lt_connection(CkLt *q, int fresh, int i, int j, int k) { int at[3] = {i, j, k}; return ck_lt_known_tensor(q, fresh, CK_LT_GAMMA, at); }
+
+/* \frac{\partial \bar{x}^{i}}{\partial x^{k}}, o \frac{d \bar{x}^{i}}{dt} per
+ * k = n, e \frac{\partial x^{i}}{\partial \bar{x}^{k}}. */
+static CkLtValue ck_lt_jacobian(CkLt *q, int i, int k) { return ck_lt_slope(q, ck_lt_component(q, q->change, &i), k); }
+static CkLtValue ck_lt_jacobian_back(CkLt *q, int i, int k) {
+    int at[2] = {i, k}, field = 0;
+    while (field < q->fields && q->field[field].kind != CK_LT_BACK) field++;
+    if (field == q->fields) field = ck_lt_new_field(q, CK_LT_BACK, q->field[q->change].name, 2, 1);
+    return ck_lt_component(q, field, at);
+}
+/* La derivata di v secondo x^{k}, o secondo \bar{x}^{k}: la regola della
+ * catena, \frac{\partial x^{m}}{\partial \bar{x}^{k}} \partial_{m} v. */
+static CkLtValue ck_lt_toward(CkLt *q, int fresh, CkLtValue v, int k) {
+    if (!fresh || k == q->dimension) return ck_lt_slope(q, v, k);
+    CkLtValue r = ck_lt_int(0);
+    for (int m = 0; m < q->dimension && ck_lt_fine(); m++) {
+        CkLtValue d = ck_lt_slope(q, v, m);
+        if (d.p.count) r = ck_lt_plus(q, r, ck_lt_times(q, d, ck_lt_jacobian_back(q, m, k)), 0);
+    }
+    return r;
+}
+
+/* Le matrici n x n di cui servono i minori. */
+typedef struct { CkLtValue entry[CK_LT_DIM][CK_LT_DIM]; } CkLtMatrix;
+static void ck_lt_fill(CkLt *q, CkLtMatrix *m, int jacobian, int fresh) {
+    for (int i = 0; i < q->dimension; i++) for (int j = 0; j < q->dimension; j++) m->entry[i][j] = jacobian ? ck_lt_jacobian(q, i, j) : ck_lt_g(q, fresh, i, j);
+}
 
 /* Il determinante delle righe rows e delle colonne columns, sviluppato
  * lungo l'ultima riga. */
-static CkLtValue ck_lt_minor(CkLt *q, unsigned rows, unsigned columns) {
+static CkLtValue ck_lt_minor(CkLt *q, const CkLtMatrix *m, unsigned rows, unsigned columns) {
     CkLtValue r = ck_lt_int(0);
     int row = q->dimension - 1, minus = 0;
     if (!rows) return ck_lt_int(1);
     while (!(rows >> row & 1)) row--;
     for (int c = q->dimension - 1; c >= 0 && ck_lt_fine(); c--) if (columns >> c & 1) {
-        CkLtValue g = ck_lt_g(q, row, c);
-        if (g.p.count) r = ck_lt_plus(q, r, ck_lt_times(q, g, ck_lt_minor(q, rows & ~(1u << row), columns & ~(1u << c))), minus);
+        if (m->entry[row][c].p.count) r = ck_lt_plus(q, r, ck_lt_times(q, m->entry[row][c], ck_lt_minor(q, m, rows & ~(1u << row), columns & ~(1u << c))), minus);
         minus = !minus;
+    }
+    return r;
+}
+
+/* La legge dei tensori. La componente at[] del tensore from, che è dato
+ * nell'altro sistema: ogni indice in alto porta \frac{\partial \bar{x}}{\partial x},
+ * ogni indice in basso \frac{\partial x}{\partial \bar{x}}, e al ritorno le due
+ * matrici si scambiano. Si cambia un indice alla volta, dall'ultimo. */
+static CkLtValue ck_lt_carried(CkLt *q, int from, int fresh, const int *at, int left) {
+    if (!left) return ck_lt_component(q, from, at);
+    int s = left - 1, up = q->field[from].up >> s & 1, where[CK_LT_RANK];
+    CkLtValue r = ck_lt_int(0);
+    memcpy(where, at, sizeof where);
+    for (int m = 0; m < q->dimension && ck_lt_fine(); m++) {
+        int top = up ? at[s] : m, bottom = up ? m : at[s];
+        CkLtValue c = up == fresh ? ck_lt_jacobian(q, top, bottom) : ck_lt_jacobian_back(q, top, bottom);
+        where[s] = m;
+        if (c.p.count || q->field[from].kind == CK_LT_GIVEN) r = ck_lt_plus(q, r, ck_lt_times(q, ck_lt_carried(q, from, fresh, where, s), c), 0);
     }
     return r;
 }
@@ -185945,11 +186118,19 @@ static CkLtValue ck_lt_compute(CkLt *q, int field, const int *at) {
     CkLtValue r = ck_lt_int(0);
     int n = q->dimension;
     unsigned all = (1u << n) - 1;
+    int b = f.fresh, whole[CK_LT_RANK] = {0};
     CkLtPlace place = *ck_lt_origin(q);
+    memcpy(whole, at, sizeof *at * (size_t)f.rank);
     switch (f.kind) {
     case CK_LT_METRIC:
         if (f.rule || f.table) break;
-        if (!q->line) { ck_lt_stop("the statement gives no metric"); return r; }
+        if (!q->metric) { ck_lt_stop("the statement gives no metric"); return r; }
+        if (b || !q->line) {
+            char text[48];
+            if (!*q->mark) { ck_lt_stop("the statement gives no metric"); return r; }
+            snprintf(text, sizeof text, "%sg%s", b ? "" : q->mark, b ? "" : "}");
+            return ck_lt_carried(q, ck_lt_field(q, ck_lt_name(q, text), 2, 0), b, whole, 2);
+        }
         /* L'elemento di linea su dx = e_i + e_j e su e_i - e_j: Q(u + v) - Q(u - v) = 4 g(u, v). */
         for (int t = 0; t < 2; t++) {
             memset(q->step, 0, sizeof q->step);
@@ -185958,35 +186139,39 @@ static CkLtValue ck_lt_compute(CkLt *q, int field, const int *at) {
             r = ck_lt_plus(q, r, ck_lt_value(q, q->line, &place), t);
         }
         return ck_lt_scaled(r, ck_num_make(1, 4));
-    case CK_LT_INVERSE:
-        r = ck_lt_minor(q, all & ~(1u << at[1]), all & ~(1u << at[0]));
+    case CK_LT_INVERSE: case CK_LT_BACK: {
+        CkLtMatrix m;
+        ck_lt_fill(q, &m, f.kind == CK_LT_BACK, b);
+        r = ck_lt_minor(q, &m, all & ~(1u << at[1]), all & ~(1u << at[0]));
         if ((at[0] + at[1]) % 2) r = ck_lt_scaled(r, ck_num_int(-1));
-        return ck_lt_times(q, r, ck_lt_inverse(q, ck_lt_minor(q, all, all)));
+        return ck_lt_times(q, r, ck_lt_inverse(q, ck_lt_minor(q, &m, all, all)));
+    }
+    case CK_LT_CARRIED: return ck_lt_carried(q, f.from, b, whole, f.rank);
     case CK_LT_DELTA: return ck_lt_int(at[0] == at[1]);
     case CK_LT_POSITION: return ck_lt_letter(q, q->coordinate[at[0]]);
     case CK_LT_GAMMA:
         for (int m = 0; m < n && ck_lt_fine(); m++) {
-            CkLtValue up = ck_lt_g_up(q, at[0], m), sum;
+            CkLtValue up = ck_lt_g_up(q, b, at[0], m), sum;
             if (!up.p.count) continue;
-            sum = ck_lt_plus(q, ck_lt_slope(q, ck_lt_g(q, m, at[2]), at[1]), ck_lt_slope(q, ck_lt_g(q, m, at[1]), at[2]), 0);
-            sum = ck_lt_plus(q, sum, ck_lt_slope(q, ck_lt_g(q, at[1], at[2]), m), 1);
+            sum = ck_lt_plus(q, ck_lt_toward(q, b, ck_lt_g(q, b, m, at[2]), at[1]), ck_lt_toward(q, b, ck_lt_g(q, b, m, at[1]), at[2]), 0);
+            sum = ck_lt_plus(q, sum, ck_lt_toward(q, b, ck_lt_g(q, b, at[1], at[2]), m), 1);
             r = ck_lt_plus(q, r, ck_lt_scaled(ck_lt_times(q, up, sum), ck_lt_half()), 0);
         }
         return r;
     case CK_LT_RIEMANN: {
         int i = at[0], j = at[1], k = at[2], l = at[3];
-        r = ck_lt_plus(q, ck_lt_slope(q, ck_lt_connection(q, i, l, j), k), ck_lt_slope(q, ck_lt_connection(q, i, k, j), l), 1);
+        r = ck_lt_plus(q, ck_lt_toward(q, b, ck_lt_connection(q, b, i, l, j), k), ck_lt_toward(q, b, ck_lt_connection(q, b, i, k, j), l), 1);
         for (int m = 0; m < n && ck_lt_fine(); m++) {
-            r = ck_lt_plus(q, r, ck_lt_times(q, ck_lt_connection(q, i, k, m), ck_lt_connection(q, m, l, j)), 0);
-            r = ck_lt_plus(q, r, ck_lt_times(q, ck_lt_connection(q, i, l, m), ck_lt_connection(q, m, k, j)), 1);
+            r = ck_lt_plus(q, r, ck_lt_times(q, ck_lt_connection(q, b, i, k, m), ck_lt_connection(q, b, m, l, j)), 0);
+            r = ck_lt_plus(q, r, ck_lt_times(q, ck_lt_connection(q, b, i, l, m), ck_lt_connection(q, b, m, k, j)), 1);
         }
         return r;
     }
     case CK_LT_RICCI:
-        for (int k = 0; k < n && ck_lt_fine(); k++) { int where[4] = {k, at[0], k, at[1]}; r = ck_lt_plus(q, r, ck_lt_known_tensor(q, CK_LT_RIEMANN, where), 0); }
+        for (int k = 0; k < n && ck_lt_fine(); k++) { int where[4] = {k, at[0], k, at[1]}; r = ck_lt_plus(q, r, ck_lt_known_tensor(q, b, CK_LT_RIEMANN, where), 0); }
         return r;
     case CK_LT_SCALAR:
-        for (int k = 0; k < n * n && ck_lt_fine(); k++) { int where[2] = {k / n, k % n}; r = ck_lt_plus(q, r, ck_lt_times(q, ck_lt_g_up(q, k / n, k % n), ck_lt_known_tensor(q, CK_LT_RICCI, where)), 0); }
+        for (int k = 0; k < n * n && ck_lt_fine(); k++) { int where[2] = {k / n, k % n}; r = ck_lt_plus(q, r, ck_lt_times(q, ck_lt_g_up(q, b, k / n, k % n), ck_lt_known_tensor(q, b, CK_LT_RICCI, where)), 0); }
         return r;
     case CK_LT_GIVEN: break;
     case CK_LT_ANY: {
@@ -186045,37 +186230,38 @@ static CkLtValue ck_lt_moved(CkLt *q, int field, unsigned up, const int *at) {
     CkLtValue r = ck_lt_int(0);
     int slot = 0, where[CK_LT_RANK] = {0};
     if (f->kind == CK_LT_DELTA) return ck_lt_int(at[0] == at[1]);
-    if (f->kind == CK_LT_METRIC && up == 3) return ck_lt_g_up(q, at[0], at[1]);
+    int fresh = f->fresh;
+    if (f->kind == CK_LT_METRIC && up == 3) return ck_lt_g_up(q, fresh, at[0], at[1]);
     if (!other) return ck_lt_component(q, field, at);
     while (!(other >> slot & 1)) slot++;
     memcpy(where, at, sizeof *at * (size_t)f->rank);
     for (int m = 0; m < q->dimension && ck_lt_fine(); m++) {
-        CkLtValue g = up >> slot & 1 ? ck_lt_g_up(q, at[slot], m) : ck_lt_g(q, at[slot], m);
+        CkLtValue g = up >> slot & 1 ? ck_lt_g_up(q, fresh, at[slot], m) : ck_lt_g(q, fresh, at[slot], m);
         where[slot] = m;
-        if (g.p.count || f->kind == CK_LT_GIVEN) r = ck_lt_plus(q, r, ck_lt_times(q, g, ck_lt_moved(q, field, up ^ 1u << slot, where)), 0);
+        if (g.p.count || f->kind == CK_LT_GIVEN || f->kind == CK_LT_CARRIED) r = ck_lt_plus(q, r, ck_lt_times(q, g, ck_lt_moved(q, field, up ^ 1u << slot, where)), 0);
     }
     return r;
 }
 
 /* \Gamma^{i}{}_{km}, che lungo la curva è \frac{dx^{j}}{dt} \Gamma^{i}{}_{jm}. */
-static CkLtValue ck_lt_carry(CkLt *q, int i, int k, int m) {
-    if (k < q->dimension) return ck_lt_connection(q, i, k, m);
+static CkLtValue ck_lt_carry(CkLt *q, int fresh, int i, int k, int m) {
+    if (k < q->dimension) return ck_lt_connection(q, fresh, i, k, m);
     CkLtValue r = ck_lt_int(0);
-    for (int j = 0; j < q->dimension && ck_lt_fine(); j++) r = ck_lt_plus(q, r, ck_lt_times(q, ck_lt_velocity(q, j), ck_lt_connection(q, i, j, m)), 0);
+    for (int j = 0; j < q->dimension && ck_lt_fine(); j++) r = ck_lt_plus(q, r, ck_lt_times(q, fresh ? ck_lt_jacobian(q, j, k) : ck_lt_velocity(q, j), ck_lt_connection(q, fresh, i, j, m)), 0);
     return r;
 }
 
 /* La derivata di n lungo la coordinata k, o la curva: parziale, covariante, o
  * i termini di quella di Lie. field è il campo di Lie, -1 per la covariante. */
-static CkLtValue ck_lt_transport(CkLt *q, const CkLtNode *n, const CkLtPlace *at, int k, int field) {
+static CkLtValue ck_lt_transport(CkLt *q, int fresh, const CkLtNode *n, const CkLtPlace *at, int k, int field) {
     CkLtValue r = ck_lt_int(0), here = ck_lt_value(q, n, at);
-    if (field < 0) r = ck_lt_slope(q, here, k);
+    if (field < 0) r = ck_lt_toward(q, fresh, here, k);
     for (int m = 0; m < q->dimension && field >= 0 && ck_lt_fine(); m++)
         r = ck_lt_plus(q, r, ck_lt_times(q, ck_lt_moved(q, field, 1, &m), ck_lt_slope(q, here, m)), 0);
     for (int i = 0; i < n->frees; i++) for (int m = 0; m < q->dimension && ck_lt_fine(); m++) {
         int index = n->free[i].index, up = n->free[i].up, value = at->at[index];
         /* Covariante: +\Gamma^{v}_{km} T^{m}, -\Gamma^{m}_{kv} T_{m}. Lie: -\partial_{m} V^{v} T^{m}, +\partial_{v} V^{m} T_{m}. */
-        CkLtValue c = field < 0 ? up ? ck_lt_carry(q, value, k, m) : ck_lt_carry(q, m, k, value)
+        CkLtValue c = field < 0 ? up ? ck_lt_carry(q, fresh, value, k, m) : ck_lt_carry(q, fresh, m, k, value)
                                 : ck_lt_slope(q, ck_lt_moved(q, field, 1, up ? &value : &m), up ? m : value);
         if (!c.p.count && !n->risky) continue;
         CkLtPlace moved = *at;
@@ -186099,7 +186285,17 @@ static CkLtValue ck_lt_here(CkLt *q, const CkLtNode *n, const CkLtPlace *at) {
     case CK_LT_LETTER: return ck_lt_letter(q, n->id);
     case CK_LT_DIFFERENTIAL: return ck_lt_int(q->step[n->id]);
     case CK_LT_FIELD: return ck_lt_moved(q, n->id, up, where);
-    case CK_LT_DET: return ck_lt_minor(q, (1u << q->dimension) - 1, (1u << q->dimension) - 1);
+    case CK_LT_DET: {
+        CkLtMatrix m;
+        CkLtPlace inside = *at;
+        if (!n->a) ck_lt_fill(q, &m, 0, n->fresh);
+        for (int c = 0; c < q->dimension * q->dimension && n->a; c++) {
+            inside.at[n->a->free[0].index] = c / q->dimension;
+            inside.at[n->a->free[1].index] = c % q->dimension;
+            m.entry[c / q->dimension][c % q->dimension] = ck_lt_value(q, n->a, &inside);
+        }
+        return ck_lt_minor(q, &m, (1u << q->dimension) - 1, (1u << q->dimension) - 1);
+    }
     case CK_LT_ADD: return ck_lt_plus(q, ck_lt_value(q, n->a, at), ck_lt_value(q, n->b, at), ck_num_sign(n->number) < 0);
     case CK_LT_TIMES:
         v = ck_lt_value(q, n->a, at);
@@ -186112,8 +186308,8 @@ static CkLtValue ck_lt_here(CkLt *q, const CkLtNode *n, const CkLtPlace *at) {
     case CK_LT_ELEMENTARY: return ck_lt_elementary(q, n->id, ck_lt_value(q, n->a, at));
     case CK_LT_FIRST:
         /* [jk, i] = \frac{1}{2}(\partial_j g_{ik} + \partial_k g_{ij} - \partial_i g_{jk}): non serve l'inversa. */
-        v = ck_lt_plus(q, ck_lt_slope(q, ck_lt_g(q, where[2], where[1]), where[0]), ck_lt_slope(q, ck_lt_g(q, where[2], where[0]), where[1]), 0);
-        return ck_lt_scaled(ck_lt_plus(q, v, ck_lt_slope(q, ck_lt_g(q, where[0], where[1]), where[2]), 1), ck_lt_half());
+        v = ck_lt_plus(q, ck_lt_slope(q, ck_lt_g(q, 0, where[2], where[1]), where[0]), ck_lt_slope(q, ck_lt_g(q, 0, where[2], where[0]), where[1]), 0);
+        return ck_lt_scaled(ck_lt_plus(q, v, ck_lt_slope(q, ck_lt_g(q, 0, where[0], where[1]), where[2]), 1), ck_lt_half());
     case CK_LT_CALL: {
         CkLtValue argument[CK_LT_DIM];
         signed char order[CK_LT_DIM] = {(signed char)n->marks};
@@ -186121,13 +186317,13 @@ static CkLtValue ck_lt_here(CkLt *q, const CkLtNode *n, const CkLtPlace *at) {
         int c = ck_lt_call(q, n->id, argument);
         return c < 0 ? ck_lt_int(0) : ck_lt_jet(q, CK_LT_A_MAP, c, 0, order);
     }
-    case CK_LT_LIE: return ck_lt_transport(q, n->a, at, 0, n->id);
+    case CK_LT_LIE: return ck_lt_transport(q, 0, n->a, at, 0, n->id);
     case CK_LT_PARTIAL: case CK_LT_NABLA:
         v = ck_lt_int(0);
         for (int m = 0; m <= q->dimension && ck_lt_fine(); m++) {
             if (up ? m == q->dimension : m != where[0]) continue;
-            w = up ? ck_lt_g_up(q, where[0], m) : ck_lt_int(1);
-            if (w.p.count) v = ck_lt_plus(q, v, ck_lt_times(q, w, n->op == CK_LT_NABLA ? ck_lt_transport(q, n->a, at, m, -1) : ck_lt_slope(q, ck_lt_value(q, n->a, at), m)), 0);
+            w = up ? ck_lt_g_up(q, n->fresh, where[0], m) : ck_lt_int(1);
+            if (w.p.count) v = ck_lt_plus(q, v, ck_lt_times(q, w, n->op == CK_LT_NABLA ? ck_lt_transport(q, n->fresh, n->a, at, m, -1) : ck_lt_toward(q, n->fresh, ck_lt_value(q, n->a, at), m)), 0);
         }
         return v;
     }
@@ -186204,6 +186400,14 @@ static void ck_lt_prepare(CkLt *q) {
         if (!ck_lt_constant(q, &d, &k)) ck_lt_fact(q, ck_lt_same_sign(q, d), q->condition[i].signs, -1);
         else if (!(ck_lt_sign_of(k) & q->condition[i].signs)) ck_lt_stop("a condition between two numbers is false");
     }
+    if (q->invertible && ck_lt_fine()) {
+        /* Le componenti nelle coordinate nuove hanno senso solo dove il cambio
+         * si inverte, anche se la matrice inversa non compare nel conto. */
+        CkLtMatrix m;
+        if (!*q->mark) { ck_lt_stop("the statement gives no new coordinates"); return; }
+        ck_lt_fill(q, &m, 1, 0);
+        ck_lt_inverse(q, ck_lt_minor(q, &m, (1u << q->dimension) - 1, (1u << q->dimension) - 1));
+    }
     for (int i = 0; i < q->dimension && q->curved && ck_lt_fine(); i++) ck_lt_value(q, q->curve[i], ck_lt_origin(q));
     q->placing = q->curved;
 }
@@ -186223,7 +186427,7 @@ static void ck_lt_place_bases(CkLt *q) {
 static void ck_lt_defined(CkLt *q) {
     ck_lt_place_bases(q);
     for (int j = 0; j < q->bases && ck_lt_fine(); j++)
-        if (q->needed[j] && !ck_lt_moves(q, ck_lt_whole(q->base[j])) && ck_lt_signs(q, q->base[j]) & 2) ck_lt_stop("a denominator, or the determinant of the metric, is not proved to be different from zero");
+        if (q->needed[j] && !ck_lt_moves(q, ck_lt_whole(q->base[j])) && ck_lt_signs(q, q->base[j]) & 2) ck_lt_stop("a denominator, or a determinant to be inverted, is not proved to be different from zero");
 }
 /* Tra due componenti gli atomi si buttano, quando sono molti. */
 static void ck_lt_next_component(CkLt *q) {
@@ -186245,7 +186449,7 @@ static int ck_lt_advance(const CkLt *q, const CkLtNode *n, CkLtPlace *at) {
 /* 1 se b è l'espressione a con i valori at al posto dei suoi indici liberi. */
 static int ck_lt_instance(const CkLt *q, const CkLtNode *root, const CkLtPlace *at, const CkLtNode *a, const CkLtNode *b) {
     if (!a || !b) return a == b;
-    if (a->op != b->op || a->id != b->id || a->marks != b->marks || a->slots != b->slots || !ck_num_same(a->number, b->number)) return 0;
+    if (a->op != b->op || a->id != b->id || a->marks != b->marks || a->slots != b->slots || a->fresh != b->fresh || !ck_num_same(a->number, b->number)) return 0;
     for (int s = 0; s < a->slots; s++) {
         int i = a->slot[s].index, j = b->slot[s].index, free = 0;
         for (int k = 0; k < root->frees; k++) free |= root->free[k].index == i;
@@ -186266,7 +186470,7 @@ static int ck_lt_explicit(const CkLt *q, const CkLtNode *n) {
         for (int i = 0; i < CK_LT_DIM; i++) if (n->argument[i] && !ck_lt_explicit(q, n->argument[i])) return 0;
         return 1;
     case CK_LT_ELEMENTARY: case CK_LT_ADD: case CK_LT_TIMES: case CK_LT_OVER: case CK_LT_RAISE: case CK_LT_PARTIAL:
-        return ck_lt_explicit(q, n->a) && (!n->b || ck_lt_explicit(q, n->b));
+        return !n->fresh && ck_lt_explicit(q, n->a) && (!n->b || ck_lt_explicit(q, n->b));
     default: return 0;
     }
 }
@@ -186458,7 +186662,7 @@ static void ck_lt_set_roots(CkLt *q) {
 }
 static void ck_lt_symmetric(CkLt *q) {
     for (int i = 0; i < q->dimension && q->metric; i++) for (int j = 0; j <= i && ck_lt_fine(); j++)
-        if (!ck_lt_same_value(q, ck_lt_g(q, i, j), ck_lt_g(q, j, i))) ck_lt_stop("the metric is not symmetric");
+        if (!ck_lt_same_value(q, ck_lt_g(q, 0, i, j), ck_lt_g(q, 0, j, i))) ck_lt_stop("the metric is not symmetric");
 }
 
 static CkAnswer ck_lt_certificate(const char **text, const char **why, long long steps, const CkExpected *expected) {

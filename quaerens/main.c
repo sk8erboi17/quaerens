@@ -1371,8 +1371,9 @@
  *  418. La stimabilità come problema di analisi: un bersaglio è un polinomio?
  *  710. Tensori in coordinate: la famiglia e il lettore.
  *  711. Tensori in coordinate: il calcolo delle componenti di connessione,
- *       curvatura, derivate covarianti, di Lie e lungo una curva, come
- *       frazioni esatte, e i loro segni.
+ *       curvatura, derivate covarianti, di Lie e lungo una curva, anche in
+ *       un secondo sistema di coordinate, come frazioni esatte, e i loro
+ *       segni.
  *  712. Tensori in coordinate: la risposta, il punto che smentisce, il
  *       certificato.
  *  312. Controimmagini di semirette e separazione razionale.
@@ -314022,6 +314023,14 @@ static int prove_parameter_cases(const char *source, Verdict *verdict) {
  * velocità, la derivata assoluta \frac{D}{dt} e l'accelerazione, e l'enunciato
  * vale per ogni t in cui le condizioni valgono.
  *
+ * Con l'ipotesi \bar{x}^{i} = (...) ci sono delle coordinate nuove, funzioni
+ * delle altre: \bar{T}, \bar{g}, \bar{\Gamma}, \bar{R} sono le componenti in
+ * quelle, e si derivano anche rispetto a \bar{x}^{i}. Non serve invertire il
+ * cambio: \frac{\partial x^{i}}{\partial \bar{x}^{j}} è la matrice inversa della
+ * jacobiana, e ogni componente resta scritta con le coordinate x^{i}. Dove il
+ * determinante non è zero il cambio si inverte vicino a ogni punto, e tanto
+ * basta alle derivate.
+ *
  * Il metodo (cap. 711) non conosce nessuna metrica: calcola. Le componenti
  * sono frazioni di polinomi in un insieme finito di atomi (le lettere, i seni
  * e i coseni, gli esponenziali, le radici, le derivate delle funzioni
@@ -314029,7 +314038,7 @@ static int prove_parameter_cases(const char *source, Verdict *verdict) {
  * uguali quando la differenza ridotta ha numeratore nullo.
  *
  * Che cosa resta fuori: gli indici in dimensione qualsiasi, le lunghezze
- * come integrali, i cambiamenti di coordinate, le condizioni con l'uguale.
+ * come integrali, più di un cambio di coordinate, le condizioni con l'uguale.
  *
  *   710a. I simboli e le espressioni con indici.
  *   710b. Gli indici: posizioni, contrazioni, controlli di forma.
@@ -314092,14 +314101,16 @@ typedef enum {
 /* Un'espressione con indici. free[] sono gli indici liberi, dummy[] quelli
  * sommati in questo nodo, hidden l'insieme di tutte le lettere già sommate
  * dentro (bit = lettera), che un prodotto non può riusare. tensorial vale 1
- * se le componenti si trasformano come quelle di un tensore: solo allora la
- * derivata covariante ha senso. literal vale 1 per una somma i cui termini
+ * se le componenti si trasformano come quelle di un tensore nelle coordinate
+ * x^{i}, 2 nelle coordinate nuove, 3 se è uno scalare: solo allora la derivata
+ * covariante ha senso. barred dice che una derivata, o il determinante della
+ * metrica, è nelle coordinate nuove. literal vale 1 per una somma i cui termini
  * hanno un indice con il valore scritto. risky vale 1 se dentro c'è
  * un'operazione che può non essere definita: allora si calcola anche quando
  * è moltiplicata per zero. */
 typedef struct LtExpr {
     LtKind kind;
-    int symbol, field, arguments, slots, frees, dummies, tensorial, literal, risky;
+    int symbol, field, arguments, slots, frees, dummies, tensorial, literal, risky, barred;
     Frac number;                 /* LT_NUMBER; LT_SUM: il segno del secondo addendo */
     LtSlot slot[LT_SLOTS], free[LT_LIST];
     int dummy[LT_LIST];
@@ -314107,7 +314118,7 @@ typedef struct LtExpr {
     const struct LtExpr *a, *b, **argument;
 } LtExpr;
 
-typedef enum { LT_METRIC, LT_INVERSE, LT_DELTA, LT_GAMMA, LT_RIEMANN, LT_RICCI, LT_SCALAR, LT_POSITION, LT_GIVEN, LT_ANY } LtFieldKind;
+typedef enum { LT_METRIC, LT_INVERSE, LT_DELTA, LT_GAMMA, LT_RIEMANN, LT_RICCI, LT_SCALAR, LT_POSITION, LT_GIVEN, LT_ANY, LT_MOVED, LT_BACK } LtFieldKind;
 
 /* Una frazione: num diviso il prodotto delle basi con gli esponenti e[].
  * num è ridotto con le relazioni degli atomi (711a). */
@@ -314120,12 +314131,15 @@ typedef struct {
  * alto; le altre posizioni si ottengono con la metrica. LT_GIVEN ha una
  * regola nelle lettere letter[], o una tabella per righe; LT_ANY è un campo
  * qualsiasi, con le simmetrie dichiarate: la componente di indici permutati
- * con swap[k] vale sign[k] volte la componente. component è la memoria dei
+ * con swap[k] vale sign[k] volte la componente. barred vale 1 per le
+ * componenti nelle coordinate nuove. LT_MOVED è il tensore from, dato
+ * nell'altro sistema, che si trasforma; LT_BACK la matrice
+ * \frac{\partial x^{i}}{\partial \bar{x}^{j}}. component è la memoria dei
  * valori già calcolati, n^slots puntatori. */
 #define LT_SYMMETRIES 4
 typedef struct {
     LtFieldKind kind;
-    int symbol, slots, used, symmetries;
+    int symbol, slots, used, symmetries, barred, from;
     unsigned up;
     const LtExpr *rule, **table;
     int letter[LT_SLOTS];
@@ -314191,6 +314205,9 @@ static struct {
     int relation[LT_CLAIMS], curved, parameter;   /* la curva x^{i}(t), se c'è, e la lettera t */
     int request_start, request_end, marks;
     LtMark mark[LT_INDICES];
+    char accent[8];                /* "\\bar{" se ci sono coordinate nuove \bar{x}^{i} */
+    int change, moving;            /* il loro posto tra i campi; se la matrice jacobiana deve avere l'inversa */
+    unsigned long long numbered;   /* lettere di indici che nelle risposte si scrivono con un numero */
     int atoms, bases, calls, facts;
     LtAtom atom[LT_ATOMS];
     QpPoly base[LT_BASES];
@@ -314262,6 +314279,24 @@ static int lt_symbol(const char *text) {
     return lt.symbols++;
 }
 
+/* Il nome dello stesso tensore nell'altro sistema di coordinate: \bar{V} per
+ * V, V per \bar{V}. Ritorna 1 se text è quello nelle coordinate nuove. */
+static int lt_twin(const char *text, char twin[40]) {
+    size_t n = strlen(lt.accent), letter = strcspn(text, "_");
+    if (n && !strncmp(text, lt.accent, n)) {
+        const char *close = strchr(text + n, '}');
+        if (close) { snprintf(twin, 40, "%.*s%s", (int)(close - text - (long)n), text + n, close + 1); return 1; }
+    }
+    snprintf(twin, 40, "%s%.*s}%s", lt.accent, (int)letter, text, text + letter);
+    return 0;
+}
+/* Il nome delle coordinate nuove, \bar{x}. */
+static const char *lt_new_name(void) {
+    static char name[12];
+    snprintf(name, sizeof name, "%sx}", lt.accent);
+    return name;
+}
+
 /* Ritorna 1 se il token corrente può essere un nome: una lettera, una
  * lettera greca, o una lettera con \bar, \tilde o \hat. */
 static int lt_name_ahead(void) {
@@ -314281,8 +314316,9 @@ static void lt_read_name(char text[20], int subscript) {
         snprintf(mark, sizeof mark, "%s", token.name);
         next_token();
         expect_char('{', "a decorated name is written \\bar{x}");
-        if (token.kind != T_LETTER) { syntax("a decorated name is written \\bar{x}"); return; }
-        snprintf(text, 20, "\\%s{%c}", mark, token.ch);
+        if (token.kind == T_LETTER) snprintf(text, 20, "\\%s{%c}", mark, token.ch);
+        else if (token.kind == T_COMMAND && lt_greek(token.name)) snprintf(text, 20, "\\%s{\\%s}", mark, token.name);
+        else { syntax("a decorated name is written \\bar{x}"); return; }
         next_token();
         if (!is_char('}')) { syntax("a decorated name is written \\bar{x}"); return; }
     } else { syntax("a letter is expected"); return; }
@@ -314317,7 +314353,7 @@ static void lt_read_name(char text[20], int subscript) {
 static LtExpr *lt_node(LtKind kind, const LtExpr *a, const LtExpr *b) {
     LtExpr *e = arena_alloc(sizeof *e);
     if (!e) { syntax("not enough memory for the statement"); static LtExpr spare; spare = (LtExpr){0}; return &spare; }
-    *e = (LtExpr){.kind = kind, .a = a, .b = b, .tensorial = 1};
+    *e = (LtExpr){.kind = kind, .a = a, .b = b, .tensorial = 3};
     if (a) { e->hidden = a->hidden; e->tensorial = a->tensorial; e->literal = a->literal; e->risky = a->risky; }
     if (b) { e->hidden |= b->hidden; e->tensorial &= b->tensorial; e->literal |= b->literal; e->risky |= b->risky; }
     e->risky |= kind == LT_QUOTIENT || kind == LT_POWER || kind == LT_FUNCTION || kind == LT_ROOT || kind == LT_CALL;
@@ -314338,7 +314374,8 @@ static int lt_fixed_index(int value) {
     return 0;
 }
 
-/* Mette in e gli indici di list[], dopo averne tolte le coppie sommate. */
+/* Mette in e gli indici di list[], dopo averne tolte le coppie sommate. Un
+ * tensore senza indici liberi è uno scalare, lo stesso in ogni sistema. */
 static void lt_contract(LtExpr *e, const LtSlot *list, int count) {
     for (int i = 0; i < count; i++) {
         int same = 0, partner = -1;
@@ -314354,6 +314391,7 @@ static void lt_contract(LtExpr *e, const LtSlot *list, int count) {
         }
     }
     for (int i = 0; i < e->dummies; i++) e->hidden |= 1ULL << e->dummy[i];
+    if (!e->frees && e->tensorial) e->tensorial = 3;
 }
 
 /* Ritorna 1 se i due elenchi hanno le stesse lettere nelle stesse posizioni;
@@ -314411,14 +314449,20 @@ static const LtExpr *lt_plain(const LtExpr *e, const char *why) {
     return n;
 }
 
-/* Una derivata con l'indice slot: parziale o covariante. */
-static LtExpr *lt_derivative(LtKind kind, LtSlot slot, const LtExpr *a) {
+/* L'indice di un posto nelle coordinate nuove, che non hanno un nome. */
+static void lt_number_index(LtSlot slot) { if (slot.index < LT_SYMBOLS) lt.numbered |= 1ULL << slot.index; }
+
+/* Una derivata con l'indice slot: parziale o covariante, nelle coordinate
+ * nuove se barred vale 1. after vale 1 se l'indice è scritto dopo quelli di
+ * a: gli indici liberi restano nell'ordine in cui si leggono. */
+static LtExpr *lt_derivative(LtKind kind, LtSlot slot, const LtExpr *a, int barred, int after) {
     LtExpr *e = lt_node(kind, a, NULL);
     LtSlot list[LT_LIST + 1];
-    list[0] = slot;
-    memcpy(list + 1, a->free, (size_t)a->frees * sizeof *list);
-    if (kind == LT_NABLA && (!a->tensorial || a->literal)) syntax("a covariant derivative applies to a tensor, written with its own indices");
-    if (kind == LT_PARTIAL && a->frees) e->tensorial = 0;
+    list[after ? a->frees : 0] = slot;
+    memcpy(list + !after, a->free, (size_t)a->frees * sizeof *list);
+    if (kind == LT_NABLA && (!(a->tensorial >> barred & 1) || a->literal)) syntax("a covariant derivative applies to a tensor, written with its own indices");
+    e->tensorial = kind == LT_PARTIAL && a->frees ? 0 : a->tensorial & (1 << barred);
+    if ((e->barred = barred)) { lt.moving = e->risky = 1; lt_number_index(slot); }
     e->slot[0] = slot;
     e->slots = 1;
     lt_contract(e, list, a->frees + 1);
@@ -314430,15 +314474,16 @@ static LtExpr *lt_derivative(LtKind kind, LtSlot slot, const LtExpr *a) {
  * coordinata, che non è un indice libero. La velocità \frac{dx^{i}}{dt} è un
  * vettore anche se x^{i} non lo è, e \frac{D x^{i}}{dt} è un altro nome suo. */
 static const LtExpr *lt_total(LtKind kind, const LtExpr *a) {
-    int position = a->kind == LT_TENSOR && lt.field[a->field].kind == LT_POSITION && a->slot[0].up;
+    int position = a->kind != LT_TENSOR || !a->slot[0].up ? 0 : lt.field[a->field].kind == LT_POSITION ? 1 : a->field == lt.change ? 2 : 0;
     if (position) kind = LT_PARTIAL;
     if (kind == LT_NABLA && (!a->tensorial || a->literal)) syntax("an absolute derivative applies to a tensor, written with its own indices");
     LtExpr *e = lt_node(kind, a, NULL);
+    if (kind == LT_NABLA && a->tensorial == 2) lt.moving = e->barred = 1;
     e->slot[0] = (LtSlot){0, lt_new_fixed(lt.dimension)};
     e->slots = 1;
     e->frees = a->frees;
     memcpy(e->free, a->free, sizeof e->free);
-    e->tensorial = position || (a->tensorial && (kind == LT_NABLA || !a->frees));
+    e->tensorial = position ? position : kind == LT_NABLA || !a->frees ? a->tensorial : 0;
     return e;
 }
 
@@ -314513,7 +314558,7 @@ static unsigned lt_up_mask(const LtSlots *s) {
 /* Il tensore di nome symbol con slots indici, o -1. L'inversa della metrica
  * ha lo stesso nome della metrica, e si chiede solo per specie. */
 static int lt_find_field(int symbol, int slots) {
-    for (int i = 0; i < lt.fields; i++) if (lt.field[i].symbol == symbol && lt.field[i].slots == slots && lt.field[i].kind != LT_INVERSE) return i;
+    for (int i = 0; i < lt.fields; i++) if (lt.field[i].symbol == symbol && lt.field[i].slots == slots && lt.field[i].kind != LT_INVERSE && lt.field[i].kind != LT_BACK) return i;
     return -1;
 }
 
@@ -314523,20 +314568,36 @@ static int lt_new_field(LtFieldKind kind, int symbol, int slots, unsigned up) {
     return lt.fields++;
 }
 
-/* Il tensore di un nome con i suoi indici: prima quelli dati, poi quelli che
- * la metrica definisce, infine un campo qualsiasi. */
-static int lt_field_of(int symbol, const LtSlots *s) {
-    int at = lt_find_field(symbol, s->slots);
+/* Il tensore di un nome con slots indici: prima quelli dati, poi quelli che la
+ * metrica definisce, poi quelli dati nelle altre coordinate, infine un campo
+ * qualsiasi, che si pensa sempre nelle coordinate x^{i}. */
+static int lt_field_of(int symbol, int slots, unsigned up) {
+    int at = lt_find_field(symbol, slots);
     if (at >= 0) return at;
     static const struct { const char *text; int slots; LtFieldKind kind; unsigned up; } known[] = {
         {"g", 2, LT_METRIC, 0}, {"\\delta", 2, LT_DELTA, 1}, {"\\Gamma", 3, LT_GAMMA, 1}, {"R", 4, LT_RIEMANN, 1},
         {"R", 2, LT_RICCI, 0}, {"R", 0, LT_SCALAR, 0}, {"x", 1, LT_POSITION, 1},
     };
-    for (size_t i = 0; i < sizeof known / sizeof *known; i++)
-        if (known[i].slots == s->slots && !strcmp(known[i].text, lt.symbol[symbol].text)) return lt_new_field(known[i].kind, symbol, s->slots, known[i].up);
-    if (!s->slots) { syntax("a letter has neither a quantifier nor a definition"); return 0; }
-    if (!strcmp(lt.symbol[symbol].text, "\\Gamma") || !strcmp(lt.symbol[symbol].text, "g")) syntax("\\Gamma has three indices and the metric g has two");
-    return lt_new_field(LT_ANY, symbol, s->slots, lt_up_mask(s));
+    char other[40];
+    int barred = lt_twin(lt.symbol[symbol].text, other), twin = lt.accent[0] && lt_find(other) >= 0 ? lt_find_field(lt_find(other), slots) : -1;
+    const char *text = barred ? other : lt.symbol[symbol].text;
+    int kind = LT_ANY;
+    for (size_t i = 0; i < sizeof known / sizeof *known; i++) if (known[i].slots == slots && !strcmp(known[i].text, text)) { kind = known[i].kind; up = known[i].up; }
+
+    /* Un simbolo con una definizione propria, come R_{ij} = R^{k}{}_{ijk}, si
+     * trasforma: nelle altre coordinate non è quello della tabella. */
+    if (twin >= 0 && lt.field[twin].kind == LT_GIVEN && (kind == LT_RIEMANN || kind == LT_RICCI || kind == LT_SCALAR)) kind = LT_ANY;
+    else if (twin >= 0 && lt.field[twin].kind == LT_GIVEN && kind == LT_GAMMA) syntax("a connection given by its components has no components in the other coordinates");
+    if (kind == LT_ANY) {
+        if (!slots && twin < 0) { syntax("a letter has neither a quantifier nor a definition"); return 0; }
+        if (!strcmp(text, "\\Gamma") || !strcmp(text, "g")) syntax("\\Gamma has three indices and the metric g has two");
+        if (barred && twin < 0) twin = lt_field_of(lt_symbol(other), slots, up);
+        if (twin >= 0) { kind = LT_MOVED; up = lt.field[twin].up; }
+    }
+    at = lt_new_field((LtFieldKind)kind, symbol, slots, up);
+    lt.field[at].barred = barred;
+    lt.field[at].from = twin;
+    return at;
 }
 
 /* Un tensore con gli indici già letti, e poi le sue derivate ; e , . */
@@ -314549,7 +314610,7 @@ static LtExpr *lt_tensor(int symbol, LtSlots *s) {
         s->slot[2] = s->slot[1]; s->slot[1] = s->slot[0]; s->slot[0] = last;
     } else if (s->order) syntax("write {} between the lower and the upper indices, to fix their order");
     e->symbol = symbol;
-    e->field = lt_field_of(symbol, s);
+    e->field = lt_field_of(symbol, s->slots, lt_up_mask(s));
     e->slots = s->slots;
     memcpy(e->slot, s->slot, sizeof e->slot);
     LtField *f = &lt.field[e->field];
@@ -314557,11 +314618,14 @@ static LtExpr *lt_tensor(int symbol, LtSlots *s) {
     /* Solo la metrica, i simboli e i campi qualsiasi, nelle loro posizioni,
      * sono definiti ovunque: gli altri chiedono l'inversa della metrica. */
     e->risky = f->kind == LT_GIVEN || f->kind == LT_GAMMA || f->kind == LT_RIEMANN || f->kind == LT_RICCI || f->kind == LT_SCALAR || lt_up_mask(s) != f->up;
-    if (f->kind == LT_GAMMA || f->kind == LT_POSITION) e->tensorial = 0;
+    if (f->barred || f->kind == LT_MOVED) lt.moving = e->risky = 1;
+    if (f->slots && f->kind != LT_DELTA) e->tensorial = 1 << f->barred;
+    for (int i = 0; i < s->slots && (f->barred || e->field == lt.change); i++) lt_number_index(s->slot[i]);
+    if (f->kind == LT_GAMMA || f->kind == LT_POSITION || e->field == lt.change) e->tensorial = 0;
     if (f->kind == LT_GAMMA && ((lt_up_mask(s) & ~1u) != 0)) syntax("\\Gamma is written \\Gamma^{i}{}_{jk} or \\Gamma_{ijk}");
     if (f->kind == LT_DELTA && s->slot[0].up == s->slot[1].up) e->tensorial = 0;
     lt_contract(e, e->slot, e->slots);
-    for (int i = 0; i < s->derivatives; i++) e = lt_derivative(s->comma[i] ? LT_PARTIAL : LT_NABLA, s->derivative[i], e);
+    for (int i = 0; i < s->derivatives; i++) e = lt_derivative(s->comma[i] ? LT_PARTIAL : LT_NABLA, s->derivative[i], e, f->barred, 1);
     return e;
 }
 
@@ -314634,18 +314698,20 @@ static int lt_order(void) {
     return 1;
 }
 
-/* Il nome della variabile di una derivata, dopo \partial o d al denominatore:
- * una coordinata, oppure x^{j}. Ritorna il posto per indice, in basso. */
-static LtSlot lt_variable(void) {
-    char text[20];
+/* Il nome della variabile di una derivata, dopo \partial al denominatore: una
+ * coordinata, x^{j} o \bar{x}^{j}, e allora barred diventa 1. Ritorna il
+ * posto per indice, in basso. */
+static LtSlot lt_variable(int *barred) {
+    char text[20], plain[40];
     lt_read_name(text, 0);
     int symbol = lt_symbol(text);
     if (syntax_error) return (LtSlot){0, 0};
-    if (!strcmp(text, "x") && is_char('^')) {
+    *barred = lt_twin(text, plain) && !strcmp(plain, "x");
+    if ((*barred || !strcmp(text, "x")) && is_char('^')) {
         /* x^{2} con x coordinata è l'ordine, x^{j} è una coordinata. */
         const char *p = cursor;
         while (isspace((unsigned char)*p) || *p == '{') p++;
-        if (lt.symbol[symbol].coordinate < 0 || !isdigit((unsigned char)*p)) {
+        if (*barred || lt.symbol[symbol].coordinate < 0 || !isdigit((unsigned char)*p)) {
             next_token();
             int brace = is_char('{');
             if (brace) next_token();
@@ -314658,27 +314724,48 @@ static LtSlot lt_variable(void) {
     return (LtSlot){0, lt_fixed_index(lt.symbol[symbol].coordinate)};
 }
 
+/* x^{y} da solo nel numeratore di una derivata è la coordinata y, non una
+ * potenza, anche quando x e y sono due coordinate: così si rilegge una
+ * componente scritta. Ritorna NULL se non c'è. */
+static const LtExpr *lt_lone_position(void) {
+    if (token.kind != T_LETTER || token.ch != 'x') return NULL;
+    const char *p = cursor;
+    while (isspace((unsigned char)*p)) p++;
+    if (*p++ != '^') return NULL;
+    while (isspace((unsigned char)*p) || *p == '{') p++;
+    if (isdigit((unsigned char)*p) && lt_find("x") >= 0 && lt.symbol[lt_find("x")].coordinate >= 0) return NULL;
+    while (*p && *p != '}') p++;
+    if (*p) p++;
+    while (isspace((unsigned char)*p)) p++;
+    if (*p != '}') return NULL;
+    LtSlots s;
+    next_token();
+    lt_read_slots(&s);
+    return syntax_error ? NULL : lt_tensor(lt_symbol("x"), &s);
+}
+
 /* Ciò che segue \frac{ quando comincia con \partial: \partial^{n} A }{
  * \partial u \partial v^{2} } B, con A nel numeratore oppure B dopo. */
 static const LtExpr *lt_partial_fraction(void) {
-    int order = 1, given = 0;
-    const LtExpr *a = NULL;
+    int order = 1, given = 0, barred[4];
     next_token();
     if (is_char('^')) order = lt_order();
-    if (!is_char('}')) a = lt_expression();
+    const LtExpr *a = lt_lone_position();
+    if (!a && !is_char('}')) a = lt_expression();
     expect_char('}', "} is missing after the numerator");
     expect_char('{', "\\frac needs a denominator");
     LtSlot slot[4];
     while (is_command("partial") && !syntax_error) {
         next_token();
-        LtSlot variable = lt_variable();
+        int fresh = 0;
+        LtSlot variable = lt_variable(&fresh);
         int times = is_char('^') ? lt_order() : 1;
-        while (times-- > 0) { if (given == 4) { syntax("too many derivatives"); break; } slot[given++] = variable; }
+        while (times-- > 0) { if (given == 4) { syntax("too many derivatives"); break; } barred[given] = fresh; slot[given++] = variable; }
     }
     expect_char('}', "the denominator of a partial derivative is \\partial and a coordinate");
     if (given != order) syntax("the order of a partial derivative differs from the number of its variables");
     if (!a) a = lt_factor();
-    for (int i = given - 1; i >= 0 && !syntax_error; i--) a = lt_derivative(LT_PARTIAL, slot[i], a);
+    for (int i = given - 1; i >= 0 && !syntax_error; i--) a = lt_derivative(LT_PARTIAL, slot[i], a, barred[i], 1);
     return a;
 }
 
@@ -314709,26 +314796,7 @@ static const LtExpr *lt_total_fraction(void) {
     char text[20];
     next_token();
     if (is_char('^')) order = lt_order();
-    if (token.kind == T_LETTER && token.ch == 'x') {
-        /* x^{y} da solo è la coordinata y, non una potenza, anche quando x e
-         * y sono due coordinate: così si rilegge una componente scritta. */
-        const char *p = cursor;
-        while (isspace((unsigned char)*p)) p++;
-        if (*p == '^') {
-            const char *q = p + 1;
-            while (isspace((unsigned char)*q) || *q == '{') q++;
-            int digit = isdigit((unsigned char)*q) && lt_find("x") >= 0 && lt.symbol[lt_find("x")].coordinate >= 0;
-            while (*q && *q != '}') q++;
-            if (*q) q++;
-            while (isspace((unsigned char)*q)) q++;
-            if (*q == '}' && !digit) {
-                LtSlots s;
-                next_token();
-                lt_read_slots(&s);
-                if (!syntax_error) a = lt_tensor(lt_symbol("x"), &s);
-            }
-        }
-    }
+    a = lt_lone_position();
     if (!a && !is_char('}')) a = lt_expression();
     expect_char('}', "} is missing after the numerator");
     expect_char('{', "\\frac needs a denominator");
@@ -314838,7 +314906,7 @@ static const LtExpr *lt_derivative_sign(LtKind kind) {
     lt_read_slots(&s);
     if (!s.slots || s.derivatives) { syntax("a derivative needs an index, as in \\nabla_{i} V^{j}"); return lt_number_node(frac_int(0)); }
     const LtExpr *a = lt_factor();
-    for (int i = s.slots - 1; i >= 0 && !syntax_error; i--) a = lt_derivative(kind, s.slot[i], a);
+    for (int i = s.slots - 1; i >= 0 && !syntax_error; i--) a = lt_derivative(kind, s.slot[i], a, 0, 0);
     return a;
 }
 
@@ -314884,13 +314952,27 @@ static const LtExpr *lt_primary(void) {
             int symbol = lt_symbol(text);
             if (syntax_error) return NULL;
             int field = lt_find_field(symbol, 1);
-            if (field < 0) field = lt_new_field(LT_ANY, symbol, 1, 1);
+            if (field < 0) field = lt_field_of(symbol, 1, 1);
+            if (field < 0 || lt.field[field].barred || lt.field[field].kind == LT_POSITION) { syntax("a Lie derivative is taken along a vector field with components in the coordinates x^{i}"); return NULL; }
             const LtExpr *a = lt_factor();
             LtExpr *e = lt_node(LT_LIE, a, NULL);
-            if (!a->tensorial || a->literal) syntax("a Lie derivative applies to a tensor, written with its own indices");
+            if (!(a->tensorial & 1) || a->literal) syntax("a Lie derivative applies to a tensor, written with its own indices");
             e->field = field;
+            e->tensorial = 1;
             e->frees = a->frees;
             memcpy(e->free, a->free, sizeof e->free);
+            return e;
+        }
+        if (is_command("det")) {
+            /* \det(T^{i}{}_{j}): la prima lettera conta le righe. Le due
+             * lettere, e quelle sommate, valgono solo dentro la parentesi. */
+            next_token();
+            const LtExpr *a = lt_parenthesis();
+            LtExpr *e = lt_node(LT_DETERMINANT, a, NULL);
+            if (a->frees != 2 || a->free[0].index >= LT_SYMBOLS || a->free[1].index >= LT_SYMBOLS) { syntax("a determinant is taken of a quantity with two free indices, as in \\det(T^{i}{}_{j})"); return e; }
+            e->hidden = 0;
+            if (a->free[0].up == a->free[1].up) e->tensorial = 0;
+            else if (e->tensorial) e->tensorial = 3;
             return e;
         }
         for (int i = 0; i < LT_FUNCTIONS; i++) if (is_command(lt_function_name[i])) {
@@ -314945,7 +315027,14 @@ static const LtExpr *lt_primary(void) {
     LtSlots s;
     lt_read_slots(&s);
     if (syntax_error) return NULL;
-    if (!s.slots && !strcmp(text, "g") && lt_find_field(symbol, 0) < 0) { LtExpr *e = lt_node(LT_DETERMINANT, NULL, NULL); e->tensorial = 0; return e; }
+    char plain[40];
+    int barred = lt_twin(text, plain);
+    if (!s.slots && !strcmp(barred ? plain : text, "g") && lt_find_field(symbol, 0) < 0) {
+        LtExpr *e = lt_node(LT_DETERMINANT, NULL, NULL);
+        e->tensorial = 0;
+        if ((e->barred = barred)) lt.moving = e->risky = 1;
+        return e;
+    }
     return lt_tensor(symbol, &s);
 }
 
@@ -315063,7 +315152,7 @@ static int lt_symmetry(int symbol, const LtSlots *left) {
     if (strcmp(text, lt.symbol[symbol].text)) { cursor = back; next_token(); return 0; }
     lt_read_slots(&right);
     if (right.slots != left->slots || right.derivatives || right.order || !(is_command("land") || is_command("implies"))) { cursor = back; next_token(); return 0; }
-    int at = lt_field_of(symbol, left);
+    int at = lt_field_of(symbol, left->slots, lt_up_mask(left));
     LtField *f = &lt.field[at];
     if (f->kind != LT_ANY || f->symmetries == LT_SYMMETRIES) { syntax("a symmetry is declared for an arbitrary tensor, at most four times"); return 1; }
     /* La simmetria vale per le componenti in memoria: T_{ijk} = T_{jik} non
@@ -315087,10 +315176,16 @@ static void lt_definition(int symbol, LtSlots *s) {
         for (int j = 0; j < i; j++) if (s->slot[j].index == s->slot[i].index) { syntax("the indices on the left side of a definition must be different"); return; }
     }
     if (s->slots && lt_symmetry(symbol, s)) return;
-    int metric = s->slots == 2 && !strcmp(lt.symbol[symbol].text, "g"), at = lt_find_field(symbol, s->slots);
+    char other[40];
+    const char *text = lt.symbol[symbol].text;
+    int barred = lt_twin(text, other), metric = s->slots == 2 && !strcmp(barred ? other : text, "g"), at = lt_find_field(symbol, s->slots);
+    int change = s->slots == 1 && s->slot[0].up && strlen(text) > 3 && !strcmp(text + strlen(text) - 3, "{x}");
+    if (change && lt.accent[0]) { syntax("the new coordinates are given twice"); return; }
+    if (barred && (!strcmp(other, "R") || !strcmp(other, "\\Gamma") || !strcmp(other, "\\delta"))) { syntax("in the new coordinates only the metric and other tensors can be given"); return; }
+    if (lt.accent[0] && !metric && lt_find(other) >= 0 && lt_find_field(lt_find(other), s->slots) >= 0) { syntax("a tensor is given in one system of coordinates only, before it is used"); return; }
     if (at >= 0 && (lt.field[at].used || lt.field[at].kind == LT_GIVEN || lt.field[at].kind == LT_METRIC)) { syntax("a tensor is given twice, or used before its definition"); return; }
     if (metric && (lt_up_mask(s) || lt.has_metric)) { syntax("the metric is given once, with lower indices"); return; }
-    LtField f = {.kind = metric ? LT_METRIC : LT_GIVEN, .symbol = symbol, .slots = s->slots, .up = lt_up_mask(s)};
+    LtField f = {.kind = metric ? LT_METRIC : LT_GIVEN, .symbol = symbol, .slots = s->slots, .up = lt_up_mask(s), .barred = barred, .from = -1};
     for (int i = 0; i < s->slots; i++) f.letter[i] = s->slot[i].index;
     if (!lt_table(&f)) {
         const LtExpr *e = lt_expression();
@@ -315103,7 +315198,14 @@ static void lt_definition(int symbol, LtSlots *s) {
     if (lt_find_field(symbol, s->slots) != at || (at >= 0 && lt.field[at].used)) { syntax("a tensor is defined through itself"); return; }
     if (metric) lt.has_metric = 1;
     if (at < 0) at = lt_new_field(f.kind, symbol, s->slots, f.up);
-    if (!syntax_error) lt.field[at] = f;
+    if (syntax_error) return;
+    lt.field[at] = f;
+    if (!change) return;
+
+    /* Da qui in poi i nomi con lo stesso accento sono nelle coordinate nuove. */
+    snprintf(lt.accent, sizeof lt.accent, "%.*s", (int)strlen(text) - 2, text);
+    lt.change = at;
+    for (int i = 0; i < lt.fields; i++) if (i != at && lt_twin(lt.symbol[lt.field[i].symbol].text, other)) syntax("the new coordinates must be declared before the tensors in them");
 }
 
 /* x^{i} = (r, \theta). */
@@ -315323,6 +315425,33 @@ static void lt_quantifiers(void) {
     }
 }
 
+/* Il secondo membro di un'uguaglianza. Se il primo ha uno o due indici liberi
+ * può essere una tabella: g_{ij} = \operatorname{diag}(1, r^{2}), V^{i} =
+ * (x, y). Il primo indice conta le righe. */
+static const LtExpr *lt_right_side(const LtExpr *left) {
+    int table = left->frees == 2 && (!strncmp(token.start, "\\begin", 6) || is_command("operatorname") || is_command("mathrm")), depth = 0;
+    if (left->frees == 1 && token.kind == T_OPEN)
+        for (const char *p = token.start; *p && !table; p++) {
+            depth += (*p == '(' || *p == '{') - (*p == ')' || *p == '}');
+            if (!depth) break;
+            table = depth == 1 && *p == ',';
+        }
+    for (int i = 0; i < left->frees; i++) table &= left->free[i].index < LT_SYMBOLS;
+    if (!table) return lt_expression();
+    LtField f = {.kind = LT_GIVEN, .symbol = -1, .slots = left->frees, .from = -1};
+    LtExpr *e = lt_node(LT_TENSOR, NULL, NULL);
+    for (int i = 0; i < f.slots; i++) { f.letter[i] = left->free[i].index; f.up |= (unsigned)left->free[i].up << i; }
+    lt_table(&f);
+    e->field = lt_new_field(LT_GIVEN, -1, f.slots, f.up);
+    if (!syntax_error) lt.field[e->field] = f;
+    e->slots = e->frees = f.slots;
+    memcpy(e->slot, left->free, sizeof e->slot);
+    memcpy(e->free, left->free, sizeof e->free);
+    e->tensorial = 0;
+    e->risky = 1;
+    return e;
+}
+
 /* La tesi: uguaglianze e confronti uniti da \land, anche a catena, oppure una
  * sola espressione, e allora è una richiesta. Un confronto è tra numeri. */
 static void lt_conclusion(void) {
@@ -315336,7 +315465,7 @@ static void lt_conclusion(void) {
             int relation = is_char('=') ? '=' : lt_relation();
             if (relation == '=') next_token();
             if (!relation) break;
-            const LtExpr *b = lt_expression();
+            const LtExpr *b = relation == '=' ? lt_right_side(a) : lt_expression();
             if (syntax_error) return;
             if (lt.claims == LT_CLAIMS) { syntax("too many equalities"); return; }
             if (relation != '=') { a = lt_plain(a, "an inequality has no free indices"); b = lt_plain(b, "an inequality has no free indices"); }
@@ -315499,7 +315628,7 @@ static int lt_base(QpPoly p, Frac *k) {
 /* Chiede che p non sia mai zero. */
 static void lt_need_nonzero(QpPoly p) {
     Frac k;
-    if (!p.count) { lt_stop("a denominator, or the determinant of the metric, is identically zero", 1); return; }
+    if (!p.count) { lt_stop("a denominator, or the determinant of the metric or of the change of coordinates, is identically zero", 1); return; }
     lt.needed[lt_base(p, &k)] = 1;
 }
 
@@ -315507,7 +315636,7 @@ static void lt_need_nonzero(QpPoly p) {
  * scompone nelle basi. */
 static LtValue lt_inverse(LtValue v) {
     if (!lt_running()) return lt_zero();
-    if (!v.num.count) { lt_stop("a denominator, or the determinant of the metric, is identically zero", 1); return lt_zero(); }
+    if (!v.num.count) { lt_stop("a denominator, or the determinant of the metric or of the change of coordinates, is identically zero", 1); return lt_zero(); }
     QpPoly p = v.num, top = qp_constant(frac_int(1)), q;
     for (int a = lt.atoms - 1; a >= 0 && lt_running(); a--) {
         if (!lt.atom[a].algebraic || !qp_uses(p, a)) continue;
@@ -316484,37 +316613,82 @@ static LtValue lt_along(LtValue v) {
 
 static LtValue lt_component(int field, const int *at);
 
-static int lt_builtin(LtFieldKind kind, const char *name, int slots, unsigned up) {
-    for (int i = 0; i < lt.fields; i++) if (lt.field[i].kind == kind) return i;
-    int symbol = lt_symbol(name), given = lt_find_field(symbol, slots);
-    return given >= 0 && kind != LT_INVERSE ? given : lt_new_field(kind, symbol, kind == LT_INVERSE ? 2 : slots, up);
+/* Il campo di una specie nelle coordinate x^{i}, o in quelle nuove. */
+static int lt_builtin(int barred, LtFieldKind kind, const char *name, int slots, unsigned up) {
+    for (int i = 0; i < lt.fields; i++) if (lt.field[i].kind == kind && lt.field[i].barred == barred) return i;
+    char text[40];
+    snprintf(text, sizeof text, "%s%s%s", barred ? lt.accent : "", name, barred ? "}" : "");
+    int symbol = lt_symbol(text);
+    if (kind != LT_INVERSE && kind != LT_BACK) return lt_field_of(symbol, slots, up);
+    int at = lt_new_field(kind, symbol, slots, up);
+    lt.field[at].barred = barred;
+    return at;
 }
 
-static LtValue lt_metric(int i, int j) { int at[2] = {i, j}; return lt_component(lt_builtin(LT_METRIC, "g", 2, 0), at); }
-static LtValue lt_inverse_metric(int i, int j) { int at[2] = {i < j ? i : j, i < j ? j : i}; return lt_component(lt_builtin(LT_INVERSE, "g", 2, 3), at); }
+static LtValue lt_metric(int barred, int i, int j) { int at[2] = {i, j}; return lt_component(lt_builtin(barred, LT_METRIC, "g", 2, 0), at); }
+static LtValue lt_inverse_metric(int barred, int i, int j) { int at[2] = {i < j ? i : j, i < j ? j : i}; return lt_component(lt_builtin(barred, LT_INVERSE, "g", 2, 3), at); }
 /* \Gamma^{i}{}_{jk}; quella della metrica è simmetrica in j e k, una data
  * tra le ipotesi può non esserlo. */
-static LtValue lt_gamma(int i, int j, int k) {
-    int field = lt_builtin(LT_GAMMA, "\\Gamma", 3, 1), swap = lt.field[field].kind == LT_GAMMA && j > k, at[3] = {i, swap ? k : j, swap ? j : k};
+static LtValue lt_gamma(int barred, int i, int j, int k) {
+    int field = lt_builtin(barred, LT_GAMMA, "\\Gamma", 3, 1), swap = lt.field[field].kind == LT_GAMMA && j > k, at[3] = {i, swap ? k : j, swap ? j : k};
     return lt_component(field, at);
 }
 
-/* Il minore della metrica con le righe da row in giù e le colonne di cols. */
-static LtValue lt_minor(unsigned rows, unsigned cols) {
+/* \frac{\partial \bar{x}^{i}}{\partial x^{j}}, con j = n lungo la curva, e
+ * \frac{\partial x^{i}}{\partial \bar{x}^{j}}, la matrice inversa. */
+static LtValue lt_forth(int i, int j) { int at[1] = {i}; return lt_derive(lt_component(lt.change, at), j); }
+static LtValue lt_back(int i, int j) { int at[2] = {i, j}; return lt_component(lt_builtin(1, LT_BACK, "x", 2, 1), at); }
+
+/* La derivata di v nella direzione k: una coordinata, x^{k} o \bar{x}^{k}, o
+ * la curva. */
+static LtValue lt_directional(int barred, LtValue v, int k) {
+    if (!barred || k == lt.dimension) return lt_derive(v, k);
+    LtValue sum = lt_zero();
+    for (int m = 0; m < lt.dimension && lt_running(); m++) {
+        LtValue slope = lt_derive(v, m);
+        if (slope.num.count) sum = lt_add(sum, lt_mul(lt_back(m, k), slope), frac_int(1));
+    }
+    return sum;
+}
+
+/* Il minore di m con le righe di rows e le colonne di cols. */
+typedef LtValue LtMatrix[LT_DIMENSION][LT_DIMENSION];
+static LtValue lt_minor(const LtValue (*m)[LT_DIMENSION], unsigned rows, unsigned cols) {
     if (!rows) return lt_number(frac_int(1));
     int row = 0, sign = 1;
     LtValue sum = lt_zero();
     while (!(rows >> row & 1)) row++;
     for (int c = 0; c < lt.dimension && lt_running(); c++) {
         if (!(cols >> c & 1)) continue;
-        LtValue entry = lt_metric(row, c);
-        if (entry.num.count) sum = lt_add(sum, lt_mul(entry, lt_minor(rows & ~(1u << row), cols & ~(1u << c))), frac_int(sign));
+        if (m[row][c].num.count) sum = lt_add(sum, lt_mul(m[row][c], lt_minor(m, rows & ~(1u << row), cols & ~(1u << c))), frac_int(sign));
         sign = -sign;
     }
     return sum;
 }
+static LtValue lt_determinant(const LtValue (*m)[LT_DIMENSION]) { return lt_minor(m, (1u << lt.dimension) - 1, (1u << lt.dimension) - 1); }
 
-static LtValue lt_determinant(void) { return lt_minor((1u << lt.dimension) - 1, (1u << lt.dimension) - 1); }
+/* La matrice della metrica, e quella del cambio di coordinate. */
+static void lt_metric_matrix(int barred, LtMatrix m) { for (int i = 0; i < lt.dimension; i++) for (int j = 0; j < lt.dimension; j++) m[i][j] = lt_metric(barred, i, j); }
+static void lt_change_matrix(LtMatrix m) { for (int i = 0; i < lt.dimension; i++) for (int j = 0; j < lt.dimension; j++) m[i][j] = lt_forth(i, j); }
+
+/* Insegnante. Nelle coordinate nuove le componenti di un tensore sono
+ *   \bar{T}^{i}{}_{j} = T^{r}{}_{s} \frac{\partial \bar{x}^{i}}{\partial x^{r}} \frac{\partial x^{s}}{\partial \bar{x}^{j}},
+ * un fattore per indice, e la stessa legge con i ruoli scambiati riporta alle
+ * vecchie. Qui at[] è la componente nel sistema barred del tensore from, dato
+ * nell'altro; gli indici prima di slot sono già quelli di from. */
+static LtValue lt_moved(int from, int barred, int *at, int slot) {
+    if (slot == lt.field[from].slots) return lt_component(from, at);
+    int value = at[slot], up = lt.field[from].up >> slot & 1;
+    LtValue sum = lt_zero();
+    for (int m = 0; m < lt.dimension && lt_running(); m++) {
+        LtValue factor = up == barred ? lt_forth(up ? value : m, up ? m : value) : lt_back(up ? value : m, up ? m : value);
+        if (!factor.num.count && lt.field[from].kind != LT_GIVEN) continue;
+        at[slot] = m;
+        sum = lt_add(sum, lt_mul(factor, lt_moved(from, barred, at, slot + 1)), frac_int(1));
+    }
+    at[slot] = value;
+    return sum;
+}
 
 /* La metrica in (i, j) dall'elemento di linea, per polarizzazione:
  * Q(e_i + e_j) - Q(e_i) - Q(e_j) = 2 g_{ij}. */
@@ -316533,26 +316707,34 @@ static LtValue lt_from_line(int i, int j) {
 
 /* Il valore della componente at[] di un campo, nella sua forma di partenza. */
 static LtValue lt_compute(const LtField *f, int field, const int *at) {
-    int n = lt.dimension;
+    int n = lt.dimension, b = f->barred, moved[LT_SLOTS];
     LtValue v = lt_zero();
     switch (f->kind) {
     case LT_METRIC:
         if (!lt.has_metric) { lt_stop("the statement needs a metric: declare g_{ij} or ds^{2}", 1); return v; }
-        if (!f->rule && !f->table) return lt_from_line(at[0], at[1]);
-        break;
-    case LT_INVERSE: {
+        if (f->rule || f->table) break;
+        if (!b && lt.line) return lt_from_line(at[0], at[1]);
+        moved[0] = at[0]; moved[1] = at[1];
+        return lt_moved(lt_builtin(!b, LT_METRIC, "g", 2, 0), b, moved, 0);
+    case LT_INVERSE: case LT_BACK: {
+        /* L'inversa di una matrice: i complementi divisi per il determinante. */
         unsigned all = (1u << n) - 1;
-        v = lt_minor(all & ~(1u << at[1]), all & ~(1u << at[0]));
-        return lt_scale(lt_mul(v, lt_inverse(lt_determinant())), frac_int((at[0] + at[1]) % 2 ? -1 : 1));
+        LtMatrix m;
+        if (f->kind == LT_BACK) lt_change_matrix(m); else lt_metric_matrix(b, m);
+        v = lt_minor((const LtValue (*)[LT_DIMENSION])m, all & ~(1u << at[1]), all & ~(1u << at[0]));
+        return lt_scale(lt_mul(v, lt_inverse(lt_determinant((const LtValue (*)[LT_DIMENSION])m))), frac_int((at[0] + at[1]) % 2 ? -1 : 1));
     }
+    case LT_MOVED:
+        memcpy(moved, at, (size_t)f->slots * sizeof *moved);
+        return lt_moved(f->from, b, moved, 0);
     case LT_DELTA: return lt_number(frac_int(at[0] == at[1]));
     case LT_POSITION: return lt_letter(lt.coordinate[at[0]]);
     case LT_GAMMA:
         for (int m = 0; m < n && lt_running(); m++) {
-            LtValue up = lt_inverse_metric(at[0], m), sum;
+            LtValue up = lt_inverse_metric(b, at[0], m), sum;
             if (!up.num.count) continue;
-            sum = lt_add(lt_derive(lt_metric(m, at[2]), at[1]), lt_derive(lt_metric(at[1], m), at[2]), frac_int(1));
-            sum = lt_add(sum, lt_derive(lt_metric(at[1], at[2]), m), frac_int(-1));
+            sum = lt_add(lt_directional(b, lt_metric(b, m, at[2]), at[1]), lt_directional(b, lt_metric(b, at[1], m), at[2]), frac_int(1));
+            sum = lt_add(sum, lt_directional(b, lt_metric(b, at[1], at[2]), m), frac_int(-1));
             v = lt_add(v, lt_mul(up, sum), frac_div(frac_int(1), frac_int(2)));
         }
         return v;
@@ -316560,24 +316742,24 @@ static LtValue lt_compute(const LtField *f, int field, const int *at) {
         int i = at[0], j = at[1], k = at[2], l = at[3];
         if (k == l) return v;
         if (k > l) { int swapped[4] = {i, j, l, k}; return lt_scale(lt_component(field, swapped), frac_int(-1)); }
-        v = lt_add(lt_derive(lt_gamma(i, l, j), k), lt_derive(lt_gamma(i, k, j), l), frac_int(-1));
+        v = lt_add(lt_directional(b, lt_gamma(b, i, l, j), k), lt_directional(b, lt_gamma(b, i, k, j), l), frac_int(-1));
         for (int m = 0; m < n && lt_running(); m++) {
-            v = lt_add(v, lt_mul(lt_gamma(i, k, m), lt_gamma(m, l, j)), frac_int(1));
-            v = lt_add(v, lt_mul(lt_gamma(i, l, m), lt_gamma(m, k, j)), frac_int(-1));
+            v = lt_add(v, lt_mul(lt_gamma(b, i, k, m), lt_gamma(b, m, l, j)), frac_int(1));
+            v = lt_add(v, lt_mul(lt_gamma(b, i, l, m), lt_gamma(b, m, k, j)), frac_int(-1));
         }
         return v;
     }
     case LT_RICCI:
         for (int k = 0; k < n && lt_running(); k++) {
             int position[4] = {k, at[0], k, at[1]};
-            v = lt_add(v, lt_component(lt_builtin(LT_RIEMANN, "R", 4, 1), position), frac_int(1));
+            v = lt_add(v, lt_component(lt_builtin(b, LT_RIEMANN, "R", 4, 1), position), frac_int(1));
         }
         return v;
     case LT_SCALAR:
         for (int i = 0; i < n; i++) for (int j = 0; j < n && lt_running(); j++) {
             int position[2] = {i, j};
-            LtValue up = lt_inverse_metric(i, j);
-            if (up.num.count) v = lt_add(v, lt_mul(up, lt_component(lt_builtin(LT_RICCI, "R", 2, 0), position)), frac_int(1));
+            LtValue up = lt_inverse_metric(b, i, j);
+            if (up.num.count) v = lt_add(v, lt_mul(up, lt_component(lt_builtin(b, LT_RICCI, "R", 2, 0), position)), frac_int(1));
         }
         return v;
     case LT_GIVEN: break;
@@ -316642,7 +316824,7 @@ static LtValue lt_component(int field, const int *at) {
 static LtValue lt_placed(int field, unsigned up, int *at) {
     const LtField *f = &lt.field[field];
     if (f->kind == LT_DELTA) return lt_number(frac_int(at[0] == at[1]));
-    if (f->kind == LT_METRIC && up == 3) return lt_inverse_metric(at[0], at[1]);
+    if (f->kind == LT_METRIC && up == 3) return lt_inverse_metric(f->barred, at[0], at[1]);
     if (f->kind == LT_METRIC && up) return lt_number(frac_int(at[0] == at[1]));
     int slot = 0;
     while (slot < f->slots && (up >> slot & 1) == (f->up >> slot & 1)) slot++;
@@ -316653,8 +316835,8 @@ static LtValue lt_placed(int field, unsigned up, int *at) {
     LtValue sum = lt_zero();
     int value = at[slot], raise = up >> slot & 1;
     for (int m = 0; m < lt.dimension && lt_running(); m++) {
-        LtValue g = raise ? lt_inverse_metric(value, m) : lt_metric(value, m);
-        if (!g.num.count && f->kind != LT_GIVEN) continue;
+        LtValue g = raise ? lt_inverse_metric(f->barred, value, m) : lt_metric(f->barred, value, m);
+        if (!g.num.count && f->kind != LT_GIVEN && f->kind != LT_MOVED) continue;
         at[slot] = m;
         sum = lt_add(sum, lt_mul(g, lt_placed(field, up ^ 1u << slot, at)), frac_int(1));
     }
@@ -316664,24 +316846,24 @@ static LtValue lt_placed(int field, unsigned up, int *at) {
 
 /* \Gamma^{i}{}_{km}, il coefficiente del trasporto nella direzione k; lungo la
  * curva è \frac{dx^{j}}{dt} \Gamma^{i}{}_{jm}. */
-static LtValue lt_transport(int i, int k, int m) {
-    if (k < lt.dimension) return lt_gamma(i, k, m);
+static LtValue lt_transport(int barred, int i, int k, int m) {
+    if (k < lt.dimension) return lt_gamma(barred, i, k, m);
     LtValue v = lt_zero();
     for (int j = 0; j < lt.dimension && lt_running(); j++) {
-        LtValue speed = lt_velocity(j);
-        if (speed.num.count) v = lt_add(v, lt_mul(speed, lt_gamma(i, j, m)), frac_int(1));
+        LtValue speed = barred ? lt_forth(j, k) : lt_velocity(j);
+        if (speed.num.count) v = lt_add(v, lt_mul(speed, lt_gamma(barred, i, j, m)), frac_int(1));
     }
     return v;
 }
 
 /* La derivata covariante di a nella direzione k: la parziale, più un termine
  * per ogni indice libero in alto, meno uno per ogni indice libero in basso. */
-static LtValue lt_covariant(const LtExpr *a, const LtIndices *env, int k) {
-    LtValue v = lt_derive(lt_value(a, env), k);
+static LtValue lt_covariant(int barred, const LtExpr *a, const LtIndices *env, int k) {
+    LtValue v = lt_directional(barred, lt_value(a, env), k);
     for (int s = 0; s < a->frees; s++)
         for (int m = 0; m < lt.dimension && lt_running(); m++) {
             int up = a->free[s].up, index = a->free[s].index, value = env->at[index];
-            LtValue g = up ? lt_transport(value, k, m) : lt_transport(m, k, value);
+            LtValue g = up ? lt_transport(barred, value, k, m) : lt_transport(barred, m, k, value);
             if (!g.num.count && !a->risky) continue;
             LtIndices moved = *env;
             moved.at[index] = (signed char)m;
@@ -316724,7 +316906,17 @@ static LtValue lt_body(const LtExpr *e, const LtIndices *env) {
     case LT_LETTER: return lt_letter(e->symbol);
     case LT_DIFFERENTIAL: return lt_number(frac_int(lt.differential[e->symbol]));
     case LT_TENSOR: return lt_placed(e->field, up, at);
-    case LT_DETERMINANT: return lt_determinant();
+    case LT_DETERMINANT: {
+        LtMatrix m;
+        LtIndices inside = *env;
+        if (!e->a) lt_metric_matrix(e->barred, m);
+        else for (int i = 0; i < lt.dimension; i++) for (int j = 0; j < lt.dimension; j++) {
+            inside.at[e->a->free[0].index] = (signed char)i;
+            inside.at[e->a->free[1].index] = (signed char)j;
+            m[i][j] = lt_value(e->a, &inside);
+        }
+        return lt_determinant((const LtValue (*)[LT_DIMENSION])m);
+    }
     case LT_SUM: return lt_add(lt_value(e->a, env), lt_value(e->b, env), e->number);
     case LT_PRODUCT: v = lt_value(e->a, env); return v.num.count || e->b->risky ? lt_mul(v, lt_value(e->b, env)) : v;
     case LT_QUOTIENT: return lt_mul(lt_value(e->a, env), lt_inverse(lt_value(e->b, env)));
@@ -316732,8 +316924,8 @@ static LtValue lt_body(const LtExpr *e, const LtIndices *env) {
     case LT_FUNCTION: return lt_function(e->symbol, lt_value(e->a, env));
     case LT_ROOT: return lt_square_root(lt_value(e->a, env));
     case LT_FIRST_KIND:
-        v = lt_add(lt_derive(lt_metric(at[1], at[2]), at[0]), lt_derive(lt_metric(at[0], at[2]), at[1]), frac_int(1));
-        return lt_scale(lt_add(v, lt_derive(lt_metric(at[0], at[1]), at[2]), frac_int(-1)), frac_div(frac_int(1), frac_int(2)));
+        v = lt_add(lt_derive(lt_metric(0, at[1], at[2]), at[0]), lt_derive(lt_metric(0, at[0], at[2]), at[1]), frac_int(1));
+        return lt_scale(lt_add(v, lt_derive(lt_metric(0, at[0], at[1]), at[2]), frac_int(-1)), frac_div(frac_int(1), frac_int(2)));
     case LT_CALL: {
         LtCall call = {.symbol = e->symbol};
         signed char order[LT_DIMENSION] = {(signed char)e->slots};
@@ -316743,11 +316935,11 @@ static LtValue lt_body(const LtExpr *e, const LtIndices *env) {
         return lt_map(which, order);
     }
     case LT_PARTIAL: case LT_NABLA:
-        if (!up) return e->kind == LT_NABLA ? lt_covariant(e->a, env, at[0]) : lt_derive(lt_value(e->a, env), at[0]);
+        if (!up) return e->kind == LT_NABLA ? lt_covariant(e->barred, e->a, env, at[0]) : lt_directional(e->barred, lt_value(e->a, env), at[0]);
         v = lt_zero();
         for (int m = 0; m < lt.dimension && lt_running(); m++) {
-            LtValue g = lt_inverse_metric(at[0], m);
-            if (g.num.count) v = lt_add(v, lt_mul(g, e->kind == LT_NABLA ? lt_covariant(e->a, env, m) : lt_derive(lt_value(e->a, env), m)), frac_int(1));
+            LtValue g = lt_inverse_metric(e->barred, at[0], m);
+            if (g.num.count) v = lt_add(v, lt_mul(g, e->kind == LT_NABLA ? lt_covariant(e->barred, e->a, env, m) : lt_directional(e->barred, lt_value(e->a, env), m)), frac_int(1));
         }
         return v;
     case LT_LIE: return lt_lie(e->a, env, e->field);
@@ -317058,10 +317250,13 @@ static void lt_request_text(const LtExpr *e, const LtIndices *env, char *text, s
         for (int i = 0; i < e->frees; i++) free |= e->free[i].index == lt.mark[m].index;
         if (!free || lt.mark[m].at < at || lt.mark[m].at >= lt.request_end) continue;
         text_add(text, size, "%.*s", lt.mark[m].at - at, lt.source + at);
-        lt_join(text, size, lt.symbol[lt.coordinate[env->at[lt.mark[m].index]]].text);
+        int value = env->at[lt.mark[m].index];
+        const char *name = lt.symbol[lt.coordinate[value]].text;
+        if (lt.numbered >> lt.mark[m].index & 1) text_add(text, size, "%d", value + 1);
+        else lt_join(text, size, name);
         at = lt.mark[m].at + lt.mark[m].length;
         /* Un comando non si attacca alla lettera che segue. */
-        if (isalpha((unsigned char)lt.source[at]) && lt.symbol[lt.coordinate[env->at[lt.mark[m].index]]].text[0] == '\\') text_add(text, size, " ");
+        if (isalpha((unsigned char)lt.source[at]) && *name == '\\' && !(lt.numbered >> lt.mark[m].index & 1)) text_add(text, size, " ");
     }
     int end = lt.request_end;
     while (end > at && isspace((unsigned char)lt.source[end - 1])) end--;
@@ -317328,37 +317523,71 @@ static void lt_point_text(const LtPoint *point, char *text, size_t size) {
     }
 }
 
-/* Le componenti non nulle già calcolate del campo di specie kind, come
- * elenco nella spiegazione. Gli ultimi due indici si scrivono in ordine
- * crescente quando scambiarli non dice niente di nuovo. */
-static void lt_explain_field(LtFieldKind kind, const char *title, const char *name) {
+/* Il nome della coordinata k: quella nuova non ne ha uno, e si scrive con il
+ * suo numero. */
+static void lt_coordinate_text(char *text, size_t size, int k, int numbered) {
+    if (numbered) text_add(text, size, "%d", k + 1);
+    else text_add(text, size, "%s", lt.symbol[lt.coordinate[k]].text);
+}
+
+/* Le componenti non nulle già calcolate del campo di specie kind, nelle
+ * coordinate nuove se barred vale 1, come elenco nella spiegazione. Gli
+ * ultimi due indici si scrivono in ordine crescente quando scambiarli non
+ * dice niente di nuovo. Senza title è un tensore trasformato, e il titolo lo
+ * nomina. */
+static void lt_explain_field(LtFieldKind kind, int barred, const char *title) {
     for (int i = 0; i < lt.fields; i++) {
         const LtField *f = &lt.field[i];
-        if (f->kind != kind || !f->component) continue;
+        if (f->kind != kind || f->barred != barred || !f->component) continue;
+        const char *name = lt.symbol[f->symbol].text;
+        char moved[400];
         int cells = 1, shown = 0;
+        if (!title) snprintf(moved, sizeof moved, "The tensor $%s$ in the coordinates $%s^{i}$, with a factor $\\frac{\\partial %s^{i}}{\\partial %s^{r}}$ for each upper index and $\\frac{\\partial %s^{s}}{\\partial %s^{j}}$ for each lower one:",
+                             name, barred ? lt_new_name() : "x", barred ? lt_new_name() : "x", barred ? "x" : lt_new_name(), barred ? "x" : lt_new_name(), barred ? lt_new_name() : "x");
         for (int s = 0; s < f->slots; s++) cells *= lt.dimension;
         for (int c = 0; c < cells; c++) {
             if (!f->component[c] || !f->component[c]->num.count) continue;
             char value[8192] = "";
             int index[LT_SLOTS], rest = c;
             for (int s = f->slots - 1; s >= 0; s--) { index[s] = rest % lt.dimension; rest /= lt.dimension; }
-            if (kind != LT_RICCI && index[f->slots - 2] > index[f->slots - 1]) continue;
+            if (kind != LT_RICCI && kind != LT_MOVED && kind != LT_BACK && index[f->slots - 2] > index[f->slots - 1]) continue;
             lt_value_text(*f->component[c], value, sizeof value);
             if (failure || lt.problem || strlen(value) > 400) { failure = NULL; continue; }
-            proof_add(shown++ ? ",\\quad " : "%s \\[\\begin{gathered} ", title);
+            proof_add(shown++ ? ",\\quad " : "%s \\[\\begin{gathered} ", title ? title : moved);
             if (shown > 1 && shown % 3 == 1) proof_add("\\\\ ");
+            if (kind == LT_BACK) {
+                proof_add("\\frac{\\partial %s}{\\partial %s^{%d}} = %s", lt.symbol[lt.coordinate[index[0]]].text, lt_new_name(), index[1] + 1, value);
+                continue;
+            }
             proof_add("%s", name);
             for (int s = 0; s < f->slots; s++) {
                 int up = f->up >> s & 1, before = s ? (int)(f->up >> (s - 1) & 1) : !up;
                 if (s && up != before) proof_add("}{}");
                 if (up != before) proof_add(up ? "^{" : "_{");
-                const char *letter = lt.symbol[lt.coordinate[index[s]]].text;
+                char letter[24] = "";
+                lt_coordinate_text(letter, sizeof letter, index[s], barred);
                 proof_add("%s%s", s && up == before && isalpha((unsigned char)*letter) ? " " : "", letter);
             }
             proof_add("} = %s", value);
         }
         if (shown) proof_add("\\end{gathered}\\]\n");
     }
+}
+
+/* Le coordinate nuove, la matrice jacobiana e la sua inversa. */
+static void lt_explain_change(void) {
+    char value[8192] = "", matrix[8192] = "";
+    const char *name = lt_new_name();
+    for (int i = 0; i < lt.dimension; i++) {
+        if (i) text_add(value, sizeof value, ", ");
+        lt_value_text(lt_component(lt.change, &i), value, sizeof value);
+        for (int j = 0; j < lt.dimension; j++) {
+            if (i || j) text_add(matrix, sizeof matrix, j ? " & " : " \\\\ ");
+            lt_value_text(lt_forth(i, j), matrix, sizeof matrix);
+        }
+    }
+    proof_add("The new coordinates are $%s^{i} = (%s)$, and the derivatives of the $%s^{i}$ are the rows of \\[\\left(\\frac{\\partial %s^{i}}{\\partial x^{j}}\\right) = \\begin{pmatrix} %s \\end{pmatrix}.\\]\n", name, value, name, name, matrix);
+    lt_explain_field(LT_BACK, 1, "Where its determinant is not zero the change can be inverted near the point, and the derivatives of the old coordinates are the entries of the inverse matrix, written with the old coordinates:");
 }
 
 /* Prepara il calcolo: le condizioni diventano segni noti, e la metrica deve
@@ -317386,9 +317615,16 @@ static void lt_prepare(void) {
     }
     for (int k = 0; k < lt.dimension && lt.curved && lt_running(); k++) lt_curve_value(k);
     lt.placing = lt.curved;
+    if (lt.moving && lt_running()) {
+        /* Dove la matrice jacobiana non ha l'inversa le \bar{x}^{i} non sono
+         * coordinate. */
+        LtMatrix m;
+        lt_change_matrix(m);
+        lt_inverse(lt_determinant((const LtValue (*)[LT_DIMENSION])m));
+    }
     if (!lt.has_metric) return;
     for (int i = 0; i < lt.dimension; i++) for (int j = 0; j <= i && lt_running(); j++)
-        if (!lt_same(lt_metric(i, j), lt_metric(j, i)) && lt_running()) lt_stop("the table of the metric is not symmetric", 0);
+        if (!lt_same(lt_metric(0, i, j), lt_metric(0, j, i)) && lt_running()) lt_stop("the table of the metric is not symmetric", 0);
 }
 
 /* Una base che dipende dalle coordinate, e di cui le condizioni non danno il
@@ -317407,7 +317643,7 @@ static int lt_defined(void) {
         char text[700] = "";
         lt_sum_text(lt.base[j], text, sizeof text);
         failure = NULL;
-        snprintf(reason, sizeof reason, "the hypotheses do not exclude that a denominator, or the determinant of the metric, is zero: add the condition %s \\ne 0", text[0] ? text : "that is missing");
+        snprintf(reason, sizeof reason, "the hypotheses do not exclude that a denominator, or the determinant of the metric%s, is zero: add the condition %s \\ne 0", lt.moving ? " or of the change of coordinates" : "", text[0] ? text : "that is missing");
         lt_stop(reason, 1);
     }
     return lt_running();
@@ -317474,8 +317710,10 @@ static int lt_decide(char *answer, size_t size, LtPoint *point, int *refuted) {
             lt_point_text(point, answer, size);
             cert_add("component %d", c + 1);
             for (int i = 0; i < shape->frees; i++) if (shape->free[i].index < LT_SYMBOLS) {
-                cert_add(" %d", env.at[shape->free[i].index] + 1);
-                text_add(answer, size, ", %s = %s", lt.symbol[shape->free[i].index].text, lt.symbol[lt.coordinate[env.at[shape->free[i].index]]].text);
+                int index = shape->free[i].index;
+                cert_add(" %d", env.at[index] + 1);
+                text_add(answer, size, ", %s = ", lt.symbol[index].text);
+                lt_coordinate_text(answer, size, env.at[index], (int)(lt.numbered >> index & 1));
             }
             cert_add("\n");
             *refuted = 1;
@@ -317539,6 +317777,10 @@ static int prove_coordinate_tensors(const char *source, Verdict *verdict) {
         lt.claims = lt.request = lt.marks = lt.atoms = lt.bases = lt.calls = lt.facts = 0;
         lt.line = NULL;
         lt.hint = NULL;
+        lt.accent[0] = 0;
+        lt.change = -1;
+        lt.moving = 0;
+        lt.numbered = 0;
         memset(lt.needed, 0, sizeof lt.needed);
         failure = NULL;
         qp_work = qp_exhausted = 0;
@@ -317574,12 +317816,20 @@ static int prove_coordinate_tensors(const char *source, Verdict *verdict) {
             for (int k = 0; k < lt.dimension; k++) { value[0] = 0; lt_value_text(lt_velocity(k), value, sizeof value); proof_add("%s%s", k ? ", " : "", value); }
             proof_add(")$; along it $\\frac{D V^{i}}{d%s%s}$ is the derivative of $V^{i}$ plus $\\Gamma^{i}{}_{jk} \\frac{d x^{j}}{d%s%s} V^{k}$. ", lt.symbol[lt.parameter].text[0] == '\\' ? "" : " ", lt.symbol[lt.parameter].text, lt.symbol[lt.parameter].text[0] == '\\' ? "" : " ", lt.symbol[lt.parameter].text);
         }
+        if (lt.accent[0]) lt_explain_change();
         proof_add("The components listed below are the nonzero ones that the statement uses. ");
-        lt_explain_field(LT_METRIC, "The metric $g_{ij}$, with $i \\le j$:", "g");
-        lt_explain_field(LT_INVERSE, "The inverse metric, the matrix of the cofactors divided by the determinant:", "g");
-        lt_explain_field(LT_GAMMA, "The Christoffel symbols $\\Gamma^{i}{}_{jk} = \\frac{1}{2} g^{im}(\\partial_{j} g_{mk} + \\partial_{k} g_{jm} - \\partial_{m} g_{jk})$, with $j \\le k$:", "\\Gamma");
-        lt_explain_field(LT_RIEMANN, "The curvature $R^{i}{}_{jkl} = \\partial_{k}\\Gamma^{i}{}_{lj} - \\partial_{l}\\Gamma^{i}{}_{kj} + \\Gamma^{i}{}_{km}\\Gamma^{m}{}_{lj} - \\Gamma^{i}{}_{lm}\\Gamma^{m}{}_{kj}$, with $k < l$:", "R");
-        lt_explain_field(LT_RICCI, "The Ricci tensor $R_{ij} = R^{k}{}_{ikj}$:", "R");
+        lt_explain_field(LT_METRIC, 0, "The metric $g_{ij}$, with $i \\le j$:");
+        lt_explain_field(LT_INVERSE, 0, "The inverse metric, the matrix of the cofactors divided by the determinant:");
+        lt_explain_field(LT_GAMMA, 0, "The Christoffel symbols $\\Gamma^{i}{}_{jk} = \\frac{1}{2} g^{im}(\\partial_{j} g_{mk} + \\partial_{k} g_{jm} - \\partial_{m} g_{jk})$, with $j \\le k$:");
+        lt_explain_field(LT_RIEMANN, 0, "The curvature $R^{i}{}_{jkl} = \\partial_{k}\\Gamma^{i}{}_{lj} - \\partial_{l}\\Gamma^{i}{}_{kj} + \\Gamma^{i}{}_{km}\\Gamma^{m}{}_{lj} - \\Gamma^{i}{}_{lm}\\Gamma^{m}{}_{kj}$, with $k < l$:");
+        lt_explain_field(LT_RICCI, 0, "The Ricci tensor $R_{ij} = R^{k}{}_{ikj}$:");
+        lt_explain_field(LT_MOVED, 0, NULL);
+        lt_explain_field(LT_MOVED, 1, NULL);
+        lt_explain_field(LT_METRIC, 1, "The metric in the new coordinates:");
+        lt_explain_field(LT_INVERSE, 1, "Its inverse:");
+        lt_explain_field(LT_GAMMA, 1, "The Christoffel symbols of the new coordinates, by the same formula with the new metric and derivatives:");
+        lt_explain_field(LT_RIEMANN, 1, "The curvature in the new coordinates:");
+        lt_explain_field(LT_RICCI, 1, "The Ricci tensor in the new coordinates:");
         if (refuted) proof_add("At $%s$ every hypothesis holds and everything is defined, but the conclusion fails.", answer);
         else if (lt.request) proof_add("The components follow by substitution; those that are not listed are zero.");
         else if (lt.relation[0] != '=') proof_add("The difference of the two sides is a product of factors whose signs follow from the hypotheses.");

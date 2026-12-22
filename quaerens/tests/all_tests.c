@@ -49676,6 +49676,50 @@ static int test_coordinate_curves_lt(void) {
     return passed ? 0 : 1;
 }
 
+/* -----------------------------------------------------------------------------
+ * 22.6 test_coordinate_changes_lt
+ * -----------------------------------------------------------------------------
+ * I cambi di coordinate \bar{x}^{i} = (...) (capitoli 710-712 di main.c, 710
+ * di checker.c): matrice jacobiana e inversa, legge dei tensori, derivate
+ * nelle coordinate nuove, metrica, connessione e curvatura nei due sistemi, e
+ * le tabelle al secondo membro della tesi.
+ *
+ * I blocchi hanno la stessa divisione di 22.4; gli ultimi due sono
+ * antiregressione. */
+static int test_coordinate_changes_lt(void) {
+    static const char *const open[] = {
+        "add the condition r \\ne 0", "identically zero", "identically zero", "v(x, y) \\ne 0", "defined through itself", "needs a metric"
+    };
+    static const LtRequestCase requests[] = {
+        {3, {"\\frac{\\partial x^{x}}{\\partial \\bar{x}^{1}} = \\frac{1}{y}", "\\frac{\\partial x^{x}}{\\partial \\bar{x}^{2}} = -\\frac{x}{2y^{2}}", "\\frac{\\partial x^{y}}{\\partial \\bar{x}^{2}} = \\frac{1}{2y}"}},
+        {4, {"\\frac{\\partial \\bar{x}^{1}}{\\partial x^{r}} = \\cos\\theta", "\\frac{\\partial \\bar{x}^{1}}{\\partial x^{\\theta}} = -r \\sin\\theta", "\\frac{\\partial \\bar{x}^{2}}{\\partial x^{r}} = \\sin\\theta", "\\frac{\\partial \\bar{x}^{2}}{\\partial x^{\\theta}} = r \\cos\\theta"}},
+        {4, {"\\frac{\\partial x^{r}}{\\partial \\bar{x}^{1}} = \\cos\\theta", "\\frac{\\partial x^{r}}{\\partial \\bar{x}^{2}} = \\sin\\theta", "\\frac{\\partial x^{\\theta}}{\\partial \\bar{x}^{1}} = -\\frac{\\sin\\theta}{r}", "\\frac{\\partial x^{\\theta}}{\\partial \\bar{x}^{2}} = \\frac{\\cos\\theta}{r}"}},
+        {2, {"\\bar{T}^{1} = 2yx", "\\bar{T}^{2} = y^{2} + x^{2}"}},
+        {4, {"\\bar{T}^{11} = 8y^{2}", "\\bar{T}^{12} = 2y(2x - y)", "\\bar{T}^{21} = 2y(y + 2x)", "\\bar{T}^{22} = y^{2} + 2x^{2}"}},
+        {4, {"\\bar{U}_{11} = \\frac{y^{2} + yx + x^{2}}{4y^{3}}", "\\bar{U}_{12} = -\\frac{x}{2y^{2}}", "\\bar{U}_{22} = \\frac{1}{y}"}},
+        {4, {"\\bar{T}^{1}{}_{1} = \\frac{r \\cos^{2}\\theta T^{r}{}_{r} - r^{2} \\cos\\theta \\sin\\theta T^{\\theta}{}_{r}"}},
+        {4, {"\\frac{\\partial \\bar{x}^{1}}{\\partial x^{x}} = e^{x + y}", "\\frac{\\partial \\bar{x}^{2}}{\\partial x^{y}} = -e^{x - y}"}},
+        {3, {"\\frac{\\partial \\bar{x}^{l}}{\\partial x^{r}} = 1", "\\frac{\\partial \\bar{x}^{l}}{\\partial x^{p}} = r^{2}", "\\frac{\\partial \\bar{x}^{l}}{\\partial x^{q}} = r^{2} \\sin^{2} p"}},
+        {4, {"g_{xx} = 2", "g_{xy} = \\frac{1}{y}", "g_{yy} = \\frac{1}{y^{2}}"}},
+        {2, {"V_{x} = z", "V_{z} = x"}},
+        {4, {"\\frac{\\partial^{2} \\bar{x}^{r}}{\\partial x^{x} \\partial x^{x}} \\frac{\\partial x^{x}}{\\partial \\bar{x}^{r}} = 1"}},
+        {4, {"\\Gamma^{x}{}_{xx} = 1", "\\Gamma^{x}{}_{yy} = 1", "\\Gamma^{y}{}_{xy} = 1", "\\Gamma^{y}{}_{yx} = 1"}},
+        {3, {"\\frac{\\partial x^{x}}{\\partial \\bar{x}^{r}} = a", "\\frac{\\partial x^{y}}{\\partial \\bar{x}^{r}} = b", "\\frac{\\partial x^{z}}{\\partial \\bar{x}^{r}} = c"}},
+        {2, {"\\frac{\\partial f(x, y)}{\\partial \\bar{x}^{1}} = \\partial_{x} f(x, y)", "\\frac{\\partial f(x, y)}{\\partial \\bar{x}^{2}} = \\partial_{y} f(x, y) - \\partial_{x} f(x, y)"}},
+        {2, {"\\bar{V}^{1} = V^{x} + V^{y}", "\\bar{V}^{2} = V^{y}"}},
+        {4, {"\\frac{\\partial \\bar{V}^{1}}{\\partial \\bar{x}^{1}} = \\partial_{x} V^{x} + \\partial_{x} V^{y}", "\\frac{\\partial \\bar{V}^{2}}{\\partial \\bar{x}^{1}} = \\partial_{x} V^{y}"}},
+        {0, {"4(x^{2} + y^{2})"}}
+    };
+    engine_init();
+    int passed = lt_check_decided("tests/tensor_calculus/coordinate_changes.tex", PROVED, 78);
+    passed = lt_check_decided("tests/tensor_calculus/false_coordinate_changes.tex", REFUTED, 30) && passed;
+    passed = lt_check_requests("tests/tensor_calculus/coordinate_change_requests.tex", requests, (int)(sizeof requests / sizeof *requests)) && passed;
+    passed = check_all_unsupported("tests/tensor_calculus/coordinate_changes_beyond.tex", 22) && passed;
+    passed = lt_check_open("tests/tensor_calculus/coordinate_changes_open.tex", open, (int)(sizeof open / sizeof *open)) && passed;
+    passed = check_result(unjustified_steps == 0, "no certificate was rejected on the way") && passed;
+    return passed ? 0 : 1;
+}
+
 #endif
 
 /* =============================================================================
@@ -274389,6 +274433,81 @@ static int test_lt_curve_certificates(void) {
 #undef LT_SPEED
 #undef LT_QUARTIC
 #undef LT_T_AT
+
+/* 25.1003. I certificati dei cambi di coordinate: ciò che deve reggere è la
+ * matrice inversa, il posto di ogni indice, il termine in più delle derivate
+ * e il determinante che non è zero. Le righe non accettate sono
+ * antiregressione. */
+#define LT_XY "\\forall x, y \\in \\mathbb{R}\\ (x^{i} = (x, y) \\land "
+#define LT_PQ "\\forall r, \\theta \\in \\mathbb{R}\\ (x^{i} = (r, \\theta) \\land \\bar{x}^{i} = (r \\cos\\theta, r \\sin\\theta) \\land "
+#define LT_DOWN(i, j) "\\frac{\\partial x^{" i "}}{\\partial \\bar{x}^{" j "}}"
+#define LT_UP(i, j) "\\frac{\\partial \\bar{x}^{" i "}}{\\partial x^{" j "}}"
+#define LT_SHEAR LT_XY "\\bar{x}^{i} = (x + y^{2}, y) \\land "
+#define LT_AT_Y(value) LT_BARE "point 1\n@name y\n@value " value "\n"
+static int test_lt_change_certificates(void) {
+    static const struct { const char *name; CkAnswer expected; const char *why, *source, *answer, *rest; } rows[] = {
+        {"the Jacobian matrix", CK_ACCEPTED, "", LT_PQ "r > 0 \\implies " LT_UP("i", "j") " = \\begin{pmatrix} \\cos\\theta & -r \\sin\\theta \\\\ \\sin\\theta & r \\cos\\theta \\end{pmatrix})", "true", LT_BARE},
+        {"the transposed Jacobian matrix", CK_REJECTED, "", LT_PQ "r > 0 \\implies " LT_UP("i", "j") " = \\begin{pmatrix} \\cos\\theta & \\sin\\theta \\\\ -r \\sin\\theta & r \\cos\\theta \\end{pmatrix})", "true", LT_BARE},
+        {"the inverse matrix", CK_ACCEPTED, "", LT_PQ "r > 0 \\implies " LT_DOWN("i", "j") " = \\begin{pmatrix} \\cos\\theta & \\sin\\theta \\\\ -\\frac{\\sin\\theta}{r} & \\frac{\\cos\\theta}{r} \\end{pmatrix})", "true", LT_BARE},
+        {"the inverse matrix without the condition on r", CK_UNSUPPORTED, "different from zero", LT_PQ "r \\ge 0 \\implies " LT_DOWN("i", "j") " = \\begin{pmatrix} \\cos\\theta & \\sin\\theta \\\\ -\\frac{\\sin\\theta}{r} & \\frac{\\cos\\theta}{r} \\end{pmatrix})", "true", LT_BARE},
+        {"the inverse taken entry by entry", CK_REJECTED, "", LT_XY "\\bar{x}^{i} = (x + y, y) \\implies " LT_DOWN("1", "2") " = 1)", "true", LT_BARE},
+        {"the right entry", CK_ACCEPTED, "", LT_XY "\\bar{x}^{i} = (x + y, y) \\implies " LT_DOWN("1", "2") " = -1)", "true", LT_BARE},
+        {"a change that is nowhere invertible", CK_UNSUPPORTED, "identically zero", LT_XY "\\bar{x}^{i} = (x + y, x + y) \\implies \\bar{V}^{1} = \\bar{V}^{2})", "true", LT_BARE},
+        {"the same claimed false", CK_UNSUPPORTED, "identically zero", LT_XY "\\bar{x}^{i} = (x + y, x + y) \\implies \\bar{V}^{1} = V^{1})", "false", LT_BARE "point 0\ncomponent 1\n"},
+        {"a vector", CK_ACCEPTED, "", LT_SHEAR "V^{i} = (1, 1) \\implies \\bar{V}^{i} = (1 + 2 y, 1))", "true", LT_BARE},
+        {"a vector with the matrix of a covector", CK_REJECTED, "", LT_SHEAR "V^{i} = (1, 1) \\implies \\bar{V}^{i} = (1, 1 - 2 y))", "true", LT_BARE},
+        {"a covector", CK_ACCEPTED, "", LT_SHEAR "V_{i} = (1, 1) \\implies \\bar{V}_{i} = (1, 1 - 2 y))", "true", LT_BARE},
+        {"a covector given in the new coordinates", CK_ACCEPTED, "", LT_SHEAR "\\bar{V}_{i} = (1, 1) \\implies V_{i} = (1, 1 + 2 y))", "true", LT_BARE},
+        {"the partial derivative as a tensor", CK_REJECTED, "", LT_SHEAR "x > 0 \\implies \\frac{\\partial \\bar{V}^{i}}{\\partial \\bar{x}^{j}} = \\frac{\\partial V^{r}}{\\partial x^{s}} " LT_UP("i", "r") " " LT_DOWN("s", "j") ")", "true", LT_BARE},
+        {"the partial derivative with its second term", CK_ACCEPTED, "", LT_SHEAR "x > 0 \\implies \\frac{\\partial \\bar{V}^{i}}{\\partial \\bar{x}^{j}} = \\frac{\\partial V^{r}}{\\partial x^{s}} " LT_UP("i", "r") " " LT_DOWN("s", "j") " + V^{r} \\frac{\\partial^{2} \\bar{x}^{i}}{\\partial x^{r} \\partial x^{s}} " LT_DOWN("s", "j") ")", "true", LT_BARE},
+        {"the connection as a tensor", CK_REJECTED, "", LT_SHEAR "g_{ij} = \\delta_{ij} \\implies \\bar{\\Gamma}^{1}{}_{22} = 0)", "true", LT_BARE},
+        {"the connection of a flat metric", CK_ACCEPTED, "", LT_SHEAR "g_{ij} = \\delta_{ij} \\implies \\bar{\\Gamma}^{1}{}_{22} = -2)", "true", LT_BARE},
+        {"its curvature", CK_ACCEPTED, "", LT_SHEAR "g_{ij} = \\delta_{ij} \\implies \\bar{R}^{i}{}_{jkl} = 0)", "true", LT_BARE},
+        {"the metric pulled back", CK_ACCEPTED, "", LT_PQ "\\bar{g}_{ij} = \\delta_{ij} \\implies g_{ij} = \\operatorname{diag}(1, r^{2}))", "true", LT_BARE},
+        {"the metric pulled back, wrong", CK_REJECTED, "", LT_PQ "\\bar{g}_{ij} = \\delta_{ij} \\implies g_{ij} = \\operatorname{diag}(1, r))", "true", LT_BARE},
+        {"a false component refuted", CK_ACCEPTED, "", LT_SHEAR "V^{i} = (1, 1) \\implies \\bar{V}^{i} = V^{i})", "false", LT_AT_Y("1") "component 1 1\n"},
+        {"the component where the two sides agree", CK_REJECTED, "", LT_SHEAR "V^{i} = (1, 1) \\implies \\bar{V}^{i} = V^{i})", "false", LT_AT_Y("1") "component 1 2\n"},
+        {"a point where the two sides agree", CK_REJECTED, "", LT_SHEAR "V^{i} = (1, 1) \\implies \\bar{V}^{i} = V^{i})", "false", LT_AT_Y("0") "component 1 1\n"},
+        {"a point where the change is not invertible", CK_REJECTED, "denominator is zero", LT_XY "\\bar{x}^{i} = (x, y^{2}) \\land V^{i} = (1, 1) \\implies \\bar{V}^{2} = 2 y + y^{2} + 1 + 0 \\bar{V}^{1})", "false", LT_AT_Y("0") "component 1\n"},
+        {"the same where it is", CK_ACCEPTED, "", LT_XY "\\bar{x}^{i} = (x, y^{2}) \\land V^{i} = (1, 1) \\implies \\bar{V}^{2} = 2 y + y^{2} + 1 + 0 \\bar{V}^{1})", "false", LT_AT_Y("1") "component 1\n"},
+        {"the components of a request", CK_ACCEPTED, "", LT_SHEAR "V^{i} = (1, 1) \\implies \\bar{V}^{i})", "\\bar{V}^{1} = 1 + 2 y,\\ \\bar{V}^{2} = 1", LT_BARE},
+        {"the same with the names of the old coordinates", CK_ACCEPTED, "", LT_SHEAR "V^{i} = (1, 1) \\implies \\bar{V}^{i})", "\\bar{V}^{x} = 1 + 2 y,\\ \\bar{V}^{y} = 1", LT_BARE},
+        {"the components of the other system", CK_REJECTED, "", LT_SHEAR "V^{i} = (1, 1) \\implies \\bar{V}^{i})", "V^{1} = 1,\\ V^{2} = 1", LT_BARE},
+        {"a value written with the tensor in the new coordinates", CK_REJECTED, "asked for", LT_SHEAR "x > 0 \\implies \\bar{V}^{i})", "\\bar{V}^{1} = \\bar{V}^{1},\\ \\bar{V}^{2} = \\bar{V}^{2}", LT_BARE},
+        {"a value written with a derivative in the new coordinates", CK_REJECTED, "asked for", "\\forall x, y \\in \\mathbb{R}\\ \\forall f \\in C^{\\infty}(\\mathbb{R}^{2})\\ (x^{i} = (x, y) \\land \\bar{x}^{i} = (x + y, y) \\implies \\frac{\\partial f(x, y)}{\\partial \\bar{x}^{1}})", "\\frac{\\partial f(x, y)}{\\partial \\bar{x}^{1}}", LT_BARE},
+        {"new coordinates that come after a tensor in them", CK_UNSUPPORTED, "comes before", LT_XY "\\bar{V}^{i} = (1, 1) \\land \\bar{x}^{i} = (x + y, y) \\implies V^{1} = 0)", "true", LT_BARE},
+        {"a tensor given in both systems", CK_UNSUPPORTED, "both systems", LT_SHEAR "V^{i} = (1, 1) \\land \\bar{V}^{i} = (1, 1) \\implies 0 = 1)", "true", LT_BARE},
+        {"a metric given in both systems", CK_UNSUPPORTED, "", LT_SHEAR "g_{ij} = \\delta_{ij} \\land \\bar{g}_{ij} = \\delta_{ij} \\implies 0 = 1)", "true", LT_BARE},
+        {"new coordinates given twice", CK_UNSUPPORTED, "twice", LT_SHEAR "\\bar{x}^{i} = (x, y) \\implies \\bar{V}^{i} = V^{i})", "true", LT_BARE},
+        {"a metric defined through itself in the other system", CK_UNSUPPORTED, "itself", LT_SHEAR "g_{ij} = \\bar{g}_{ij} \\implies g_{ij} = \\bar{g}_{ij})", "true", LT_BARE},
+        {"a covariant derivative that mixes the systems", CK_UNSUPPORTED, "not a tensor", LT_SHEAR "g_{ij} = \\delta_{ij} \\implies \\nabla_{j} \\bar{V}^{i} = \\partial_{j} \\bar{V}^{i})", "true", LT_BARE},
+        {"a Lie derivative along a field of the new system", CK_UNSUPPORTED, "Lie derivative", LT_SHEAR "x > 0 \\implies \\mathcal{L}_{\\bar{V}} W^{i} = \\mathcal{L}_{V} W^{i})", "false", LT_BARE "point 0\ncomponent 1 1\n"},
+        {"a divergence without the connection is not a scalar", CK_UNSUPPORTED, "not a tensor", LT_SHEAR "g_{ij} = \\delta_{ij} \\implies \\nabla_{j} (\\partial_{i} V^{i}) = \\partial_{j} \\partial_{i} V^{i})", "true", LT_BARE},
+        {"a full contraction is a scalar", CK_ACCEPTED, "", LT_SHEAR "g_{ij} = \\delta_{ij} \\implies \\nabla_{j} (\\bar{V}^{i} \\bar{W}_{i}) = \\partial_{j} (V^{i} W_{i}))", "true", LT_BARE},
+        {"the determinant of a product", CK_ACCEPTED, "", LT_XY "x > 0 \\implies \\det(A^{i}{}_{k} B^{k}{}_{j}) = \\det(A^{i}{}_{j}) \\det(B^{i}{}_{j}))", "true", LT_BARE},
+        {"the determinant of a sum", CK_REJECTED, "", LT_XY "x > 0 \\implies \\det(A^{i}{}_{j} + B^{i}{}_{j}) = \\det(A^{i}{}_{j}) + \\det(B^{i}{}_{j}))", "true", LT_BARE},
+        {"a table with more entries than the coordinates", CK_UNSUPPORTED, "", LT_XY "V^{i} = (x, y) \\implies V^{i} = (x, y, 0))", "true", LT_BARE},
+        {"a table on the right with two entries exchanged", CK_REJECTED, "", LT_XY "V^{i} = (x, y) \\implies V^{i} = (y, x))", "true", LT_BARE},
+        {"an acceleration in the new coordinates", CK_ACCEPTED, "", "\\forall r, \\theta, t \\in \\mathbb{R}\\ (x^{i} = (r, \\theta) \\land \\bar{x}^{i} = (r \\cos\\theta, r \\sin\\theta) \\land \\bar{g}_{ij} = \\delta_{ij} \\land x^{i}(t) = (t, t) \\land t > 0 \\implies \\frac{D^{2} \\bar{x}^{i}}{dt^{2}} = \\frac{d^{2} \\bar{x}^{i}}{dt^{2}})", "true", LT_BARE},
+        {"the same through the pole", CK_UNSUPPORTED, "different from zero", "\\forall r, \\theta, t \\in \\mathbb{R}\\ (x^{i} = (r, \\theta) \\land \\bar{x}^{i} = (r \\cos\\theta, r \\sin\\theta) \\land \\bar{g}_{ij} = \\delta_{ij} \\land x^{i}(t) = (t, t) \\land t \\ge 0 \\implies \\frac{D^{2} \\bar{x}^{i}}{dt^{2}} = \\frac{d^{2} \\bar{x}^{i}}{dt^{2}})", "true", LT_BARE}
+    };
+    char message[512];
+    int before = failures;
+    for (size_t i = 0; i < sizeof rows / sizeof *rows; i++) {
+        const char *why;
+        CkAnswer answer = lt_tensor_fixture(rows[i].source, rows[i].answer, rows[i].rest, NULL, 0, &why);
+        int right = answer == rows[i].expected && strstr(why ? why : "", rows[i].why) != NULL;
+        snprintf(message, sizeof message, "%s: answer %d, %s", rows[i].name, (int)answer, why ? why : "");
+        check(right, message);
+    }
+    return failures != before;
+}
+#undef LT_XY
+#undef LT_PQ
+#undef LT_DOWN
+#undef LT_UP
+#undef LT_SHEAR
+#undef LT_AT_Y
 #undef LT_POLAR
 #undef LT_SPHERE
 #undef LT_PLANE
@@ -274903,6 +275022,7 @@ static const Test tests[] = {
     {"checker/test_lt_tensor_certificates", CHECKER_ONLY, IN_CHECKER(test_lt_tensor_certificates)},
     {"checker/test_lt_tensor_envelope", CHECKER_ONLY, IN_CHECKER(test_lt_tensor_envelope)},
     {"checker/test_lt_curve_certificates", CHECKER_ONLY, IN_CHECKER(test_lt_curve_certificates)},
+    {"checker/test_lt_change_certificates", CHECKER_ONLY, IN_CHECKER(test_lt_change_certificates)},
     {"checker/test_infinite_models", CHECKER_ONLY, IN_CHECKER(test_infinite_models)},
     {"checker/test_infinite_parts", CHECKER_ONLY, IN_CHECKER(test_infinite_parts)},
     {"checker/test_limit_certificates", CHECKER_ONLY, IN_CHECKER(test_limit_certificates)},
@@ -275908,6 +276028,7 @@ static const Test tests[] = {
     {"tensor_calculus/test_index_identities", WITH_ENGINE, IN_ENGINE(test_index_identities)},
     {"tensor_calculus/test_coordinate_tensors_lt", WITH_ENGINE, IN_ENGINE(test_coordinate_tensors_lt)},
     {"tensor_calculus/test_coordinate_curves_lt", WITH_ENGINE, IN_ENGINE(test_coordinate_curves_lt)},
+    {"tensor_calculus/test_coordinate_changes_lt", WITH_ENGINE, IN_ENGINE(test_coordinate_changes_lt)},
     {"tensor_calculus/test_tensor_symmetries_and_scopes", WITH_ENGINE, IN_ENGINE(test_tensor_symmetries_and_scopes)},
     {"tensor_calculus/test_tensor_source_binding", WITH_ENGINE, IN_ENGINE(test_tensor_source_binding)},
     {"trigonometry/test_power_preimages", WITH_ENGINE, IN_ENGINE(test_power_preimages)},

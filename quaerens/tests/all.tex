@@ -55873,6 +55873,318 @@ Statements that the method reads and must not decide.
 \item $\displaystyle \forall x, y, t, a, b \in \mathbb{R}\ (ds^{2} = x dx^{2} + y dy^{2} \land t > 0 \land a t^{3} + b > 0 \land x^{i}(t) = (t^{2}, (a t^{3} + b)^{\frac{2}{3}}) \implies \frac{D^{2} x^{i}}{dt^{2}} \frac{d x^{j}}{dt} - \frac{D^{2} x^{j}}{dt^{2}} \frac{d x^{i}}{dt} = 0)$
 \end{enumerate}
 
+% FILE: coordinate_changes
+\subsection{Changes of coordinates: true statements (78)}
+A hypothesis $\bar{x}^{i} = (\ldots)$ gives new coordinates as functions of the first ones. The statements compare the components of a tensor, of the metric, of the connection and of the curvature in the two systems. All of them are true and must be proved, each with a certificate that the checker accepts.
+
+\paragraph{Purpose.} The Jacobian matrix $\frac{\partial \bar{x}^{i}}{\partial x^{j}}$ and its inverse, the law of tensors, derivatives with respect to the new coordinates, and the law of the Christoffel symbols, for a given change and for every change.
+
+\paragraph{Where from.} The problems of David C. Kay, \emph{Schaum's Outline of Tensor Calculus}, chapters 3 to 6 and 9, cited above each statement, and the identities of every course.
+
+\paragraph{What the engine needs in order to pass.} The inverse of the Jacobian matrix by cofactors, the chain rule through it, and the proof that its determinant is not zero under the hypotheses.
+
+\paragraph{Format expected by the test.} One \texttt{\textbackslash item} per statement, written as \texttt{\$\textbackslash displaystyle ...\$}, in the notation of section 5.10b of \texttt{INSTRUCTION.md}: the coordinates are quantified real letters, the metric is a line element $ds^{2} = \dots$ or a table $g_{ij} = \dots$, an index is a free letter, a number or the name of a coordinate, and $\nabla$, $\partial$, $\mathcal{L}$ stand for the covariant, the partial and the Lie derivative.
+
+\paragraph{Expected result.} Every statement proved, with an accepted certificate; the same certificate with the opposite answer is not accepted.
+
+\begin{enumerate}
+% The Jacobian matrix, its inverse and its determinant.
+% Kay, Schaum, problem 3.1.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x y, y^{2}) \land y > 0 \implies \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) = 2 y^{2})$
+% Kay, Schaum, problem 3.1.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x y, y^{2}) \land y > 0 \implies \frac{\partial x^{i}}{\partial \bar{x}^{k}} \frac{\partial \bar{x}^{k}}{\partial x^{j}} = \delta^{i}{}_{j})$
+% Kay, Schaum, problem 3.2.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos \theta, r \sin \theta) \implies \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) = r)$
+% Kay, Schaum, problem 3.7.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (x y, y^{2}) \land y \ne 0 \implies 2 y^{2} \frac{\partial f(x, y)}{\partial \bar{x}^{2}} = y \partial_{y} f(x, y) - x \partial_{x} f(x, y))$
+% Kay, Schaum, problem 3.23.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (e^{x + y}, e^{x - y}) \implies \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) = -2 e^{2 x} \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) < 0)$
+% The rows are those of the new coordinates.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos \theta, r \sin \theta) \implies \frac{\partial \bar{x}^{i}}{\partial x^{j}} = \begin{pmatrix} \cos \theta & -r \sin \theta \\ \sin \theta & r \cos \theta \end{pmatrix})$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos \theta, r \sin \theta) \land r > 0 \implies \frac{\partial x^{i}}{\partial \bar{x}^{j}} = \begin{pmatrix} \cos \theta & \sin \theta \\ -\frac{\sin \theta}{r} & \frac{\cos \theta}{r} \end{pmatrix})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x^{2} - y^{2}, 2 x y) \land x > 0 \implies \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) > 0)$
+% The letters of a determinant are its own.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \implies \det(A^{i}{}_{k} B^{k}{}_{j}) = \det(A^{i}{}_{j}) \det(B^{i}{}_{j}))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \implies \det(T_{ij}) = \det(T_{ji}))$
+% The law of tensors, for a given change and for every change.
+% Kay, Schaum, problem 3.4.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (y^{2}, x y) \land T^{i} = (y, x) \land y \ne 0 \implies \bar{T}^{1} = 2 \bar{x}^{2} \land \bar{T}^{2} = x^{2} + y^{2})$
+% Kay, Schaum, problem 3.6.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (y^{2}, x y) \land T_{i} = (y, x + 2 y) \land y \ne 0 \implies \bar{T}_{1} = 1 \land \bar{T}_{2} = 1)$
+% Kay, Schaum, problem 3.8.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \bar{S}^{i} \bar{T}_{i} = S^{i} T_{i})$
+% Kay, Schaum, problem 3.9.
+\item $\displaystyle \forall x, y, a, b, c, d, p, q \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (a x + b y, c x + d y) \land a d - b c \ne 0 \land A_{i} = (p, q) \implies \bar{A}_{i} \bar{x}^{i} = p x + q y)$
+% Kay, Schaum, problem 3.11.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land U^{ij} = S^{i} T^{j} \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \bar{U}^{ij} = \bar{S}^{i} \bar{T}^{j})$
+% Kay, Schaum, problem 3.12.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land S_{ij} = T_{i} U_{j} - T_{j} U_{i} \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \bar{S}_{ij} = \bar{T}_{i} \bar{U}_{j} - \bar{T}_{j} \bar{U}_{i} \land \bar{S}_{ij} = -\bar{S}_{ji})$
+% Kay, Schaum, problem 3.13.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \bar{T}_{ij} = T_{rs} \frac{\partial x^{r}}{\partial \bar{x}^{i}} \frac{\partial x^{s}}{\partial \bar{x}^{j}})$
+% Kay, Schaum, problem 3.14.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \bar{T}^{ij} \bar{U}_{ij} = T^{ij} U_{ij})$
+% Kay, Schaum, problem 3.17.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \det(\bar{T}^{i}{}_{j}) = \det(T^{i}{}_{j}))$
+% Kay, Schaum, problem 3.18.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \implies \bar{T}^{ij}{}_{k} = T^{rs}{}_{t} \frac{\partial \bar{x}^{i}}{\partial x^{r}} \frac{\partial \bar{x}^{j}}{\partial x^{s}} \frac{\partial x^{t}}{\partial \bar{x}^{k}})$
+% Kay, Schaum, problem 3.19.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \implies \bar{T}^{ij}{}_{ij} = T^{rs}{}_{rs})$
+% Kay, Schaum, problem 3.20.
+\item $\displaystyle \forall x, y, a \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x \cos a - y \sin a, x \sin a + y \cos a) \land E_{ij} = \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix} \implies \bar{E}_{12} = 1 \land \bar{E}_{21} = -1 \land \bar{E}_{11} = 0 \land \bar{E}_{22} = 0)$
+% Kay, Schaum, problem 3.21.
+\item $\displaystyle \forall x, y, a \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x \cos a - y \sin a, x \sin a + y \cos a) \implies \bar{C}_{11} + \bar{C}_{22} = C_{11} + C_{22})$
+% Kay, Schaum, problem 3.24.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land S_{ij} = T_{i} T_{j} \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \bar{S}_{ij} = \bar{T}_{i} \bar{T}_{j} \land \bar{S}_{ij} = \bar{S}_{ji})$
+% Kay, Schaum, problem 3.26.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos \theta, r \sin \theta) \land r > 0 \implies \bar{x}^{2} \frac{\partial f(r, \theta)}{\partial \bar{x}^{1}} - \bar{x}^{1} \frac{\partial f(r, \theta)}{\partial \bar{x}^{2}} = -\partial_{\theta} f(r, \theta))$
+% Kay, Schaum, problem 3.28.
+\item $\displaystyle \forall x, y, a, b, c, d \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (a x + b y, c x + d y) \land a d - b c \ne 0 \implies \frac{\partial \bar{T}^{i}}{\partial \bar{x}^{j}} = \partial_{s} T^{r} \frac{\partial \bar{x}^{i}}{\partial x^{r}} \frac{\partial x^{s}}{\partial \bar{x}^{j}})$
+% Kay, Schaum, problem 3.29.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \frac{\partial \bar{x}^{i}}{\partial x^{k}} \frac{\partial x^{k}}{\partial \bar{x}^{j}} = \delta^{i}{}_{j})$
+% Kay, Schaum, problem 3.33.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \bar{T}^{i}{}_{i} = T^{i}{}_{i})$
+% Kay, Schaum, problem 3.33.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \bar{S}_{ij} \bar{T}^{i} \bar{T}^{j} = S_{ij} T^{i} T^{j})$
+% Kay, Schaum, problem 4.1.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v, f, h \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land V^{i} = f(x, y) S^{i} + h(x, y) T^{i} \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \bar{V}^{i} = f(x, y) \bar{S}^{i} + h(x, y) \bar{T}^{i})$
+% Kay, Schaum, problem 4.5.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v, f, h, k \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land g_{ij} = \begin{pmatrix} f(x, y) & h(x, y) \\ h(x, y) & k(x, y) \end{pmatrix} \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \bar{g}_{ij} \bar{U}^{i} \bar{V}^{j} = g_{ij} U^{i} V^{j})$
+% Kay, Schaum, problem 4.14.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v, f, h, k \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land g_{ij} = \begin{pmatrix} f(x, y) & h(x, y) \\ h(x, y) & k(x, y) \end{pmatrix} \land T_{ij} = 3 g_{ij} \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \bar{T}_{ij} = 3 \bar{g}_{ij})$
+% Kay, Schaum, problem 4.17.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land W^{i} = 2 U^{i} + 3 V^{i} \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \bar{W}^{i} = 2 \bar{U}^{i} + 3 \bar{V}^{i})$
+% Kay, Schaum, problem 4.20.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \implies \bar{T}^{ij}{}_{ij} = T^{ij}{}_{ij})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (y^{2}, x y) \land T^{i} = (y, x) \land y > 0 \implies \bar{T}^{i} = (2 x y, x^{2} + y^{2}))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land ds^{2} = dx^{2} + dy^{2} \implies g_{ij} = \operatorname{diag}(1, 1) = \delta_{ij})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \implies V^{i} W^{j} = \begin{pmatrix} V^{1} W^{1} & V^{1} W^{2} \\ V^{2} W^{1} & V^{2} W^{2} \end{pmatrix})$
+% A vector given in the new coordinates.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y, y) \land \bar{T}^{i} = (x, y) \implies T^{1} = x - y \land T^{2} = y)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y, y) \land \bar{T}^{i} = (\bar{x}^{2}, \bar{x}^{1}) \implies T^{i} = (-x, x + y))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land \bar{T}^{i} = \bar{x}^{i} \implies T^{i} = (x - y^{2}, y))$
+% Another accent.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \tilde{x}^{i} = (x + y, y) \land T_{ij} = \delta_{ij} \implies \tilde{T}_{ij} = \begin{pmatrix} 1 & -1 \\ -1 & 2 \end{pmatrix})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x, y) \implies \bar{V}^{i} = V^{i} \land \bar{T}_{ij} = T_{ij})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (y, x) \implies \bar{V}^{1} = V^{y} \land \bar{V}^{y} = V^{x})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land \phi^{i} = (1, 1) \implies \bar{\phi}^{i} = (1 + 2 y, 1))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land S = V^{i} W_{i} \implies \bar{S} = S \land \bar{S} = \bar{V}^{i} \bar{W}_{i})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (2 x, y) \implies \bar{\delta}^{i}{}_{j} = \delta^{i}{}_{j})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (2 x, y) \implies \bar{\delta}_{ij} = \delta_{ij})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land V^{i} = (x, y) \implies V^{i} = (x) \delta^{i}{}_{1} + y \delta^{i}{}_{2})$
+% Derivatives with respect to the new coordinates.
+% Kay, Schaum, problem 3.3.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \frac{\partial \bar{T}^{i}}{\partial \bar{x}^{j}} = \partial_{s} T^{r} \frac{\partial \bar{x}^{i}}{\partial x^{r}} \frac{\partial x^{s}}{\partial \bar{x}^{j}} + T^{r} \frac{\partial^{2} \bar{x}^{i}}{\partial x^{r} \partial x^{s}} \frac{\partial x^{s}}{\partial \bar{x}^{j}})$
+% Kay, Schaum, problem 3.25.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \frac{\partial \bar{T}_{i}}{\partial \bar{x}^{j}} - \frac{\partial \bar{T}_{j}}{\partial \bar{x}^{i}} = (\partial_{s} T_{r} - \partial_{r} T_{s}) \frac{\partial x^{r}}{\partial \bar{x}^{i}} \frac{\partial x^{s}}{\partial \bar{x}^{j}})$
+% The covariant derivative is the partial derivative in Cartesian coordinates.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos \theta, r \sin \theta) \land r > 0 \land ds^{2} = dr^{2} + r^{2} d\theta^{2} \implies \frac{\partial \bar{V}^{i}}{\partial \bar{x}^{j}} = V^{m}{}_{;n} \frac{\partial \bar{x}^{i}}{\partial x^{m}} \frac{\partial x^{n}}{\partial \bar{x}^{j}})$
+% The Laplacian in polar coordinates.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos \theta, r \sin \theta) \land r > 0 \implies \frac{\partial^{2} f(r, \theta)}{\partial \bar{x}^{1} \partial \bar{x}^{1}} + \frac{\partial^{2} f(r, \theta)}{\partial \bar{x}^{2} \partial \bar{x}^{2}} = \frac{\partial^{2} f(r, \theta)}{\partial r^{2}} + \frac{1}{r} \partial_{r} f(r, \theta) + \frac{1}{r^{2}} \frac{\partial^{2} f(r, \theta)}{\partial \theta^{2}})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x^{3}, y) \land x \ne 0 \implies \bar{V}^{i}{}_{,1} = \frac{\partial \bar{V}^{i}}{\partial \bar{x}^{1}})$
+% The metric, the connection and the curvature in two systems.
+% Kay, Schaum, problem 5.5.
+\item $\displaystyle \forall r, p, q \in \mathbb{R}\ (x^{i} = (r, p, q) \land \bar{x}^{i} = (r \sin p \cos q, r \sin p \sin q, r \cos p) \land r > 0 \land 0 < p < \pi \land \bar{g}_{ij} = \delta_{ij} \implies g_{ij} = \operatorname{diag}(1, r^{2}, r^{2} \sin^{2} p))$
+% Kay, Schaum, problem 5.25.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land \bar{x}^{i} = (x, y, x z) \land x \ne 0 \land \bar{g}_{ij} = \delta_{ij} \land U^{i} = (0, 1, 0) \land V^{i} = (0, 0, \frac{1}{x}) \implies g_{ij} U^{i} U^{j} = 1 \land g_{ij} V^{i} V^{j} = 1 \land g_{ij} U^{i} V^{j} = 0)$
+% Kay, Schaum, problem 6.5. For every metric of the plane.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v, f, h, k \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land g_{ij} = \begin{pmatrix} f(x, y) & h(x, y) \\ h(x, y) & k(x, y) \end{pmatrix} \land \det(g_{ij}) > 0 \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \bar{\Gamma}^{i}{}_{jl} = \Gamma^{r}{}_{st} \frac{\partial \bar{x}^{i}}{\partial x^{r}} \frac{\partial x^{s}}{\partial \bar{x}^{j}} \frac{\partial x^{t}}{\partial \bar{x}^{l}} + \frac{\partial^{2} x^{r}}{\partial \bar{x}^{j} \partial \bar{x}^{l}} \frac{\partial \bar{x}^{i}}{\partial x^{r}})$
+% Kay, Schaum, problem 6.5.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land g_{ij} = \operatorname{diag}(1, e^{2 x}) \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \bar{\Gamma}^{i}{}_{jk} = \Gamma^{r}{}_{st} \frac{\partial \bar{x}^{i}}{\partial x^{r}} \frac{\partial x^{s}}{\partial \bar{x}^{j}} \frac{\partial x^{t}}{\partial \bar{x}^{k}} + \frac{\partial^{2} x^{r}}{\partial \bar{x}^{j} \partial \bar{x}^{k}} \frac{\partial \bar{x}^{i}}{\partial x^{r}})$
+% Kay, Schaum, problem 6.21.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land \bar{g}_{ij} = \delta_{ij} \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \Gamma^{i}{}_{jk} = \frac{\partial^{2} \bar{x}^{r}}{\partial x^{j} \partial x^{k}} \frac{\partial x^{i}}{\partial \bar{x}^{r}})$
+% Kay, Schaum, problem 9.3.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land \bar{x}^{i} = (\frac{x^{2} - y^{2}}{2}, x y, z) \land x^{2} + y^{2} > 0 \land \bar{g}_{ij} = \delta_{ij} \implies g_{ij} = \operatorname{diag}(x^{2} + y^{2}, x^{2} + y^{2}, 1))$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos \theta, r \sin \theta) \land r > 0 \land ds^{2} = dr^{2} + r^{2} d\theta^{2} \implies \bar{g}_{ij} = \delta_{ij} \land \bar{\Gamma}^{i}{}_{jk} = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land ds^{2} = dx^{2} + e^{2 x} dy^{2} \implies \bar{R} = R \land \bar{R}_{ij} = R_{rs} \frac{\partial x^{r}}{\partial \bar{x}^{i}} \frac{\partial x^{s}}{\partial \bar{x}^{j}})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land ds^{2} = dx^{2} + e^{2 x} dy^{2} \implies \bar{V}^{i}{}_{;j} = V^{r}{}_{;s} \frac{\partial \bar{x}^{i}}{\partial x^{r}} \frac{\partial x^{s}}{\partial \bar{x}^{j}})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land ds^{2} = dx^{2} + e^{2 x} dy^{2} \implies \bar{V}_{i} = \bar{g}_{ij} \bar{V}^{j} \land \bar{V}_{i} \bar{V}^{i} = V_{i} V^{i})$
+% A Lorentz transformation.
+\item $\displaystyle \forall x, t, v \in \mathbb{R}\ (x^{i} = (x, t) \land \bar{x}^{i} = (\frac{x - v t}{\sqrt{1 - v^{2}}}, \frac{t - v x}{\sqrt{1 - v^{2}}}) \land -1 < v < 1 \land ds^{2} = dx^{2} - dt^{2} \implies \bar{g}_{ij} = g_{ij})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x^{3}, y) \land x \ne 0 \land ds^{2} = dx^{2} + dy^{2} \implies \det(g_{ij}) = 1 \land \bar{g} = \frac{1}{9 x^{4}} \land \det(\bar{g}_{ij}) = \bar{g})$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos\theta, r \sin\theta) \land r > 0 \land \bar{g}_{ij} = \delta_{ij} \implies \sqrt{g} = r \land \sqrt{\bar{g}} = 1)$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos\theta, r \sin\theta) \land r > 0 \land \bar{g}_{ij} = \delta_{ij} \implies \Gamma^{r}{}_{\theta\theta} = -r \land \Gamma^{\theta}{}_{r\theta} = \frac{1}{r})$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos\theta, r \sin\theta) \land r > 0 \land \bar{g}_{ij} = \delta_{ij} \implies R^{i}{}_{jkl} = 0 \land \bar{R}^{i}{}_{jkl} = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land ds^{2} = dx^{2} + e^{2 x} dy^{2} \implies \bar{R} = R \land \bar{R} = -2)$
+% A tensor with a definition of its own is transformed.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (2 x, y) \land R_{ij} = \delta_{ij} \implies \bar{R}_{11} = \frac{1}{4})$
+% The new metric is pulled back, also where the change is not invertible.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x^{2}, y) \land \bar{g}_{ij} = \delta_{ij} \implies g_{11} = 4 x^{2})$
+% A full contraction is a scalar in every system.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land ds^{2} = dx^{2} + dy^{2} \implies \nabla_{j} (\bar{V}^{i} \bar{W}_{i}) = \partial_{j} (V^{i} W_{i}))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + e^{2 x} dy^{2} \implies \nabla_{k} (\nabla_{i} V^{i}) = \partial_{k} \nabla_{i} V^{i})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land ds^{2} = dx^{2} + e^{2 x} dy^{2} \implies \nabla_{k} (\bar{V}^{i}{}_{;i}) = \nabla_{k} \nabla_{i} V^{i})$
+% A curve seen in two systems.
+% Kay, Schaum, problem 3.35.
+\item $\displaystyle \forall x, y, a, b, c, m, t \in \mathbb{R}\ \forall f, h \in C^{\infty}(\mathbb{R})\ (x^{i} = (x, y) \land \bar{x}^{i} = (a x + b y, c x + m y) \land a m - b c \ne 0 \land x^{i}(t) = (f(t), h(t)) \implies \frac{d^{2} \bar{x}^{i}}{dt^{2}} = \frac{\partial \bar{x}^{i}}{\partial x^{j}} \frac{d^{2} x^{j}}{dt^{2}})$
+\item $\displaystyle \forall r, \theta, t \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos\theta, r \sin\theta) \land x^{i}(t) = (t, t) \land t > 0 \implies \frac{d \bar{x}^{1}}{dt} = \cos t - t \sin t)$
+\item $\displaystyle \forall r, \theta, t \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos\theta, r \sin\theta) \land \bar{g}_{ij} = \delta_{ij} \land x^{i}(t) = (t, t) \land t > 0 \implies \frac{D^{2} \bar{x}^{i}}{dt^{2}} = \frac{d^{2} \bar{x}^{i}}{dt^{2}} \land \bar{g}_{ij} \frac{d \bar{x}^{i}}{dt} \frac{d \bar{x}^{j}}{dt} = 1 + t^{2})$
+\item $\displaystyle \forall r, \theta, t \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos\theta, r \sin\theta) \land \bar{g}_{ij} = \delta_{ij} \land x^{i}(t) = (t, t) \land t > 0 \implies \frac{D \bar{V}^{i}}{dt} = \frac{\partial \bar{x}^{i}}{\partial x^{j}} \frac{D V^{j}}{dt})$
+\end{enumerate}
+
+% FILE: false_coordinate_changes
+\subsection{Changes of coordinates: false statements (30)}
+The statements of the previous block with one small change. All of them are false and must be refuted at a point whose certificate the checker accepts.
+
+\paragraph{Purpose.} A regression test against false proofs: a transposed or a direct Jacobian matrix in place of the inverse one, a partial derivative treated as a tensor, the second derivatives left out of the law of the connection.
+
+\paragraph{What the engine needs in order to pass.} A point where the hypotheses hold, the change is invertible and the two sides, enclosed in intervals, differ.
+
+\paragraph{Format expected by the test.} One \texttt{\textbackslash item} per statement, written as \texttt{\$\textbackslash displaystyle ...\$}, in the notation of section 5.10b of \texttt{INSTRUCTION.md}: the coordinates are quantified real letters, the metric is a line element $ds^{2} = \dots$ or a table $g_{ij} = \dots$, an index is a free letter, a number or the name of a coordinate, and $\nabla$, $\partial$, $\mathcal{L}$ stand for the covariant, the partial and the Lie derivative.
+
+\paragraph{Expected result.} Every statement refuted, with an accepted certificate; the same certificate with the opposite answer is not accepted.
+
+\begin{enumerate}
+% The statements of the previous block with one change.
+% Kay, Schaum, problem 3.1.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x y, y^{2}) \land y > 0 \implies \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) = 2 x y)$
+% Kay, Schaum, problem 3.1.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x y, y^{2}) \land y > 0 \implies \frac{\partial x^{i}}{\partial \bar{x}^{j}} = \frac{\partial \bar{x}^{i}}{\partial x^{j}})$
+% Kay, Schaum, problem 3.3.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \frac{\partial \bar{T}^{i}}{\partial \bar{x}^{j}} = \partial_{s} T^{r} \frac{\partial \bar{x}^{i}}{\partial x^{r}} \frac{\partial x^{s}}{\partial \bar{x}^{j}})$
+% Kay, Schaum, problem 3.4.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (y^{2}, x y) \land T^{i} = (y, x) \land y \ne 0 \implies \bar{T}^{1} = 2 \bar{x}^{2} \land \bar{T}^{2} = x^{2} - y^{2})$
+% Kay, Schaum, problem 3.6.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (y^{2}, x y) \land T_{i} = (y, x + 2 y) \land y \ne 0 \implies \bar{T}_{1} = 1 \land \bar{T}_{2} = 2)$
+% Kay, Schaum, problem 3.8.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \bar{S}^{1} \bar{T}_{1} = S^{1} T_{1})$
+% Kay, Schaum, problem 3.17.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \det(\bar{T}^{ij}) = \det(T^{ij}))$
+% Kay, Schaum, problem 3.20.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (2 x, y) \land E_{ij} = \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix} \implies \bar{E}_{12} = 1)$
+% Kay, Schaum, problem 3.21.
+\item $\displaystyle \forall x, y, a \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + a y, y) \implies \bar{C}_{11} + \bar{C}_{22} = C_{11} + C_{22})$
+% Kay, Schaum, problem 3.23.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (e^{x + y}, e^{x - y}) \implies \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) > 0)$
+% Kay, Schaum, problem 3.25.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \frac{\partial \bar{T}_{i}}{\partial \bar{x}^{j}} = \partial_{s} T_{r} \frac{\partial x^{r}}{\partial \bar{x}^{i}} \frac{\partial x^{s}}{\partial \bar{x}^{j}})$
+% Kay, Schaum, problem 3.30.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x y, y^{2}) \land y > 0 \land E_{ij} = \begin{pmatrix} 0 & 1 \\ -1 & 0 \end{pmatrix} \implies \bar{E}_{12} = E_{12})$
+% Kay, Schaum, problem 3.35.
+\item $\displaystyle \forall x, y, t \in \mathbb{R}\ \forall f, h \in C^{\infty}(\mathbb{R})\ (x^{i} = (x, y) \land \bar{x}^{i} = (x^{2}, y) \land x^{i}(t) = (f(t), h(t)) \land x > 0 \implies \frac{d^{2} \bar{x}^{i}}{dt^{2}} = \frac{\partial \bar{x}^{i}}{\partial x^{j}} \frac{d^{2} x^{j}}{dt^{2}})$
+% Kay, Schaum, problem 5.5.
+\item $\displaystyle \forall r, p, q \in \mathbb{R}\ (x^{i} = (r, p, q) \land \bar{x}^{i} = (r \sin p \cos q, r \sin p \sin q, r \cos p) \land r > 0 \land 0 < p < \pi \land \bar{g}_{ij} = \delta_{ij} \implies g_{ij} = \operatorname{diag}(1, r^{2}, r^{2} \cos^{2} p))$
+% Kay, Schaum, problem 5.25.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land \bar{x}^{i} = (x, y, x z) \land x \ne 0 \land \bar{g}_{ij} = \delta_{ij} \land V^{i} = (0, 0, \frac{1}{x}) \implies g_{ij} V^{i} V^{j} = x^{2})$
+% Kay, Schaum, problem 6.5.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land g_{ij} = \operatorname{diag}(1, e^{2 x}) \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \bar{\Gamma}^{i}{}_{jk} = \Gamma^{r}{}_{st} \frac{\partial \bar{x}^{i}}{\partial x^{r}} \frac{\partial x^{s}}{\partial \bar{x}^{j}} \frac{\partial x^{t}}{\partial \bar{x}^{k}})$
+% Kay, Schaum, problem 6.21.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \land \bar{g}_{ij} = \delta_{ij} \land \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) \ne 0 \implies \Gamma^{i}{}_{jk} = -\frac{\partial^{2} \bar{x}^{r}}{\partial x^{j} \partial x^{k}} \frac{\partial x^{i}}{\partial \bar{x}^{r}})$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r, r \theta) \land r > 0 \land ds^{2} = dr^{2} + r^{2} d\theta^{2} \implies \bar{g}_{ij} = \delta_{ij})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land ds^{2} = dx^{2} + e^{2 x} dy^{2} \implies \bar{R}_{ij} = R_{ij})$
+% A Galilean transformation.
+\item $\displaystyle \forall x, t, v \in \mathbb{R}\ (x^{i} = (x, t) \land \bar{x}^{i} = (x - v t, t) \land -1 < v < 1 \land ds^{2} = dx^{2} - dt^{2} \implies \bar{g}_{ij} = g_{ij})$
+% Matrices with rows and columns exchanged, or of the wrong tensor.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos \theta, r \sin \theta) \land r > 0 \implies \frac{\partial x^{i}}{\partial \bar{x}^{j}} = \begin{pmatrix} \cos \theta & -\frac{\sin \theta}{r} \\ \sin \theta & \frac{\cos \theta}{r} \end{pmatrix})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land ds^{2} = dx^{2} + dy^{2} \implies \partial_{j} T^{i} = \operatorname{diag}(1, 1))$
+% Other false statements.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land \bar{T}^{i} = \bar{x}^{i} \implies T^{i} = (x + y^{2}, y))$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos\theta, r \sin\theta) \land r > 0 \land \bar{g}_{ij} = \delta_{ij} \implies \sqrt{g} = -r)$
+\item $\displaystyle \forall r, \theta, t \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos\theta, r \sin\theta) \land \bar{g}_{ij} = \delta_{ij} \land x^{i}(t) = (t, t) \land t > 0 \implies \frac{D \bar{V}^{i}}{dt} = \frac{\partial \bar{x}^{i}}{\partial x^{j}} \frac{d V^{j}}{dt})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x^{2} - y^{2}, 2 x y) \implies \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}) > 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \implies V^{i} \det(T_{ij}) = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \implies \bar{V}^{i} + V^{i} = 0)$
+% The accent is not the one of the change: the tensor is any tensor.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \hat{x}^{i} = (2 x, 3 y) \implies \bar{T}_{12} = \frac{1}{6} T_{12})$
+% Without new coordinates the accent is part of the name.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \implies \bar{V}^{i} = V^{i})$
+\end{enumerate}
+
+% FILE: coordinate_change_requests
+\subsection{Changes of coordinates: requests (18)}
+An implication whose conclusion is an expression without a relation asks for its components. An index of the new coordinates is written as a number.
+
+\paragraph{Purpose.} The matrices of a change of coordinates and the components of a tensor in the new system, written with the first coordinates.
+
+\paragraph{Format expected by the test.} One \texttt{\textbackslash item} per statement, written as \texttt{\$\textbackslash displaystyle ...\$}, in the notation of section 5.10b of \texttt{INSTRUCTION.md}: the coordinates are quantified real letters, the metric is a line element $ds^{2} = \dots$ or a table $g_{ij} = \dots$, an index is a free letter, a number or the name of a coordinate, and $\nabla$, $\partial$, $\mathcal{L}$ stand for the covariant, the partial and the Lie derivative.
+
+\paragraph{Expected result.} Every request solved with the expected components and an accepted certificate; a certificate with one component changed is not accepted.
+
+\begin{enumerate}
+% Kay, Schaum, problem 3.1.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x y, y^{2}) \land y > 0 \implies \frac{\partial x^{i}}{\partial \bar{x}^{j}})$
+% Kay, Schaum, problem 3.2.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos \theta, r \sin \theta) \land r > 0 \implies \frac{\partial \bar{x}^{i}}{\partial x^{j}})$
+% Kay, Schaum, problem 3.2.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos \theta, r \sin \theta) \land r > 0 \implies \frac{\partial x^{i}}{\partial \bar{x}^{j}})$
+% Kay, Schaum, problem 3.4.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (y^{2}, x y) \land T^{i} = (y, x) \land y \ne 0 \implies \bar{T}^{i})$
+% Kay, Schaum, problem 3.10.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (y^{2}, x y) \land T^{ij} = \begin{pmatrix} 1 & 1 \\ -1 & 2 \end{pmatrix} \land y \ne 0 \implies \bar{T}^{ij})$
+% Kay, Schaum, problem 3.14.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (y^{2}, x y) \land U_{ij} = \begin{pmatrix} y & 0 \\ 0 & x + y \end{pmatrix} \land y \ne 0 \implies \bar{U}_{ij})$
+% Kay, Schaum, problem 3.16.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos \theta, r \sin \theta) \land r > 0 \implies \bar{T}^{i}{}_{j})$
+% Kay, Schaum, problem 3.23.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (e^{x + y}, e^{x - y}) \implies \frac{\partial \bar{x}^{i}}{\partial x^{j}})$
+% Kay, Schaum, problem 5.5.
+\item $\displaystyle \forall r, p, q \in \mathbb{R}\ (x^{i} = (r, p, q) \land \bar{x}^{i} = (r \sin p \cos q, r \sin p \sin q, r \cos p) \implies \delta_{kl} \frac{\partial \bar{x}^{k}}{\partial x^{i}} \frac{\partial \bar{x}^{l}}{\partial x^{j}})$
+% Kay, Schaum, problem 5.6.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x, x + \ln y) \land y > 0 \land \bar{g}_{ij} = \delta_{ij} \implies g_{ij})$
+% Kay, Schaum, problem 5.26.
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{i} = (x, y, z) \land \bar{x}^{i} = (x, y, x z) \land x \ne 0 \land \bar{g}_{ij} = \delta_{ij} \land V^{i} = (0, 0, \frac{1}{x}) \implies V_{i})$
+% Kay, Schaum, problem 6.22.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (e^{x + y}, e^{x - y}) \land \bar{g}_{ij} = \delta_{ij} \implies \frac{\partial^{2} \bar{x}^{r}}{\partial x^{j} \partial x^{k}} \frac{\partial x^{i}}{\partial \bar{x}^{r}})$
+% Kay, Schaum, problem 6.22.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (e^{x + y}, e^{x - y}) \land \bar{g}_{ij} = \delta_{ij} \implies \Gamma^{i}{}_{jk})$
+% Kay, Schaum, problem 6.23.
+\item $\displaystyle \forall x, y, z, a, b, c \in \mathbb{R}\ (x^{i} = (x, y, z) \land \bar{x}^{i} = (-e^{a x} + e^{b y} + 3 e^{c z}, 2 e^{a x} - e^{b y} + e^{c z}, e^{a x} - 2 e^{b y} + 3 e^{c z}) \land a > 0 \land b > 0 \land c > 0 \implies \frac{\partial^{2} \bar{x}^{r}}{\partial x^{j} \partial x^{k}} \frac{\partial x^{i}}{\partial \bar{x}^{r}})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall f \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y, y) \implies \frac{\partial f(x, y)}{\partial \bar{x}^{i}})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y, y) \implies \bar{V}^{i})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y, y) \implies \frac{\partial \bar{V}^{i}}{\partial \bar{x}^{j}})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x^{2} - y^{2}, 2 x y) \implies \det(\frac{\partial \bar{x}^{i}}{\partial x^{j}}))$
+\end{enumerate}
+
+% FILE: coordinate_changes_beyond
+\subsection{Changes of coordinates: outside the notation (22)}
+Statements that look like changes of coordinates and must not be read as something else.
+
+\paragraph{Expected result.} Every statement unsupported, with its reason.
+
+\begin{enumerate}
+% Changes that are not written as the notation asks.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y) \implies \bar{V}^{i} = V^{i})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x, y, x) \implies \bar{V}^{i} = V^{i})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x, x^{i}) \implies \bar{V}^{i} = V^{i})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x, y) \land \bar{x}^{i} = (y, x) \implies \bar{V}^{i} = V^{i})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (\bar{x}^{i} = (x + y, y) \land x^{i} = (x, y) \implies \bar{V}^{2} = V^{2})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \hat{x}^{i} = (2 x, 3 y) \land \bar{x}^{i} = (x, y) \implies \bar{T}_{12} = T_{12})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land V^{i} = \bar{W}^{i} \land \bar{x}^{i} = (2 x, y) \implies V^{1} = 2 W^{1})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land T^{i} = (y, x) \implies T^{i} = (y, x, 1))$
+% A tensor given in both systems, or a connection to be transformed.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land g_{ij} = \delta_{ij} \land \bar{g}_{ij} = \delta_{ij} \implies g_{ij} = \delta_{ij})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land T^{i} = (x, y) \land \bar{x}^{i} = (2 x, y) \land \bar{T}^{i} = (x, y) \implies T^{1} = 2 T^{2})$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos\theta, r \sin\theta) \land r > 0 \land \Gamma^{i}{}_{jk} = 0 \implies \bar{\Gamma}^{i}{}_{jk} = 0)$
+% Derivatives that mix the two systems, or of something that is not a tensor.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land ds^{2} = dx^{2} + dy^{2} \implies \nabla_{j} \bar{V}^{i} = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land ds^{2} = dx^{2} + dy^{2} \implies \nabla_{j} (\bar{V}^{i} W^{k}) = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land ds^{2} = dx^{2} + dy^{2} \implies \nabla_{k} \frac{\partial \bar{x}^{i}}{\partial x^{j}} = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land ds^{2} = dx^{2} + dy^{2} \implies \nabla_{k} \delta_{ij} = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y, y) \implies \mathcal{L}_{V} \bar{W}^{i} = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y, y) \implies \mathcal{L}_{\bar{V}} W^{i} = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + e^{2 x} dy^{2} \implies \nabla_{k} (\partial_{i} V^{i}) = \partial_{k} \partial_{i} V^{i})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + e^{2 x} dy^{2} \implies \nabla_{k} \Gamma^{i}{}_{ij} = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land ds^{2} = dx^{2} + e^{2 x} dy^{2} \implies \nabla_{k} (\bar{V}^{i}{}_{,i}) = 0)$
+% Determinants without two free indices.
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \implies \det(V^{i}) = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \implies \det(T^{i}{}_{i}) = 0)$
+\end{enumerate}
+
+% FILE: coordinate_changes_open
+\subsection{Changes of coordinates: statements that must stay undecided (6)}
+Statements that the method reads and must not decide.
+
+\paragraph{Expected result.} Every statement not proved, with its reason.
+
+\begin{enumerate}
+% The change may fail to be invertible, or a tensor is defined through itself, or the metric that moves an index is missing.
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ (x^{i} = (r, \theta) \land \bar{x}^{i} = (r \cos \theta, r \sin \theta) \implies \frac{\partial x^{i}}{\partial \bar{x}^{j}})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y, 2 x + 2 y) \implies \bar{V}^{i} = \frac{\partial \bar{x}^{i}}{\partial x^{j}} V^{j})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y, 2 x + 2 y) \implies \bar{V}_{i} = \bar{V}_{i})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall u, v \in C^{\infty}(\mathbb{R}^{2})\ (x^{i} = (x, y) \land \bar{x}^{i} = (u(x, y), v(x, y)) \implies \bar{S}^{i} \bar{T}_{i} = S^{i} T_{i})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{i} = (x, y) \land \bar{x}^{i} = (x + y^{2}, y) \land g_{ij} = \bar{g}_{ij} \implies g_{ij} = \bar{g}_{ij})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{i} = (x) \land \bar{x}^{i} = (e^{x}) \implies \bar{V}^{1} = e^{x} V^{1} \land \bar{V}_{1} = e^{-x} V_{1} \land \frac{\partial \bar{V}^{1}}{\partial \bar{x}^{1}} = V^{1} + \partial_{1} V^{1})$
+\end{enumerate}
+
 
 \section{trigonometry}
 
