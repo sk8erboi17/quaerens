@@ -19730,7 +19730,7 @@ The version 1 **exponential-modes** certificate supplies one bit per component. 
 
 ## Functions of a complex variable
 
-Chapters 500–507 compute values that follow from expansions at a point and from the residue theorem. A formula is a value, which the program computes (`SOLVED`), or two values joined by `=` or `\ne`, or two real values joined by `<`, `\le`, `>` or `\ge` (`PROVED` or `FALSE`), also several such relations joined by `\land`. One of these operators must appear in it, or a letter in `\mathbb{C}`, `\overline{u}`, `\operatorname{Re}(u)`, `\operatorname{Im}(u)` or `i`:
+Chapters 500–508 compute values that follow from expansions at a point and from the residue theorem. A formula is a value, which the program computes (`SOLVED`), or two values joined by `=` or `\ne`, or two real values joined by `<`, `\le`, `>` or `\ge` (`PROVED` or `FALSE`), also several such relations joined by `\land`. One of these operators must appear in it, or a letter in `\mathbb{C}`, `\overline{u}`, `\operatorname{Re}(u)`, `\operatorname{Im}(u)` or `i`:
 
 | Written | Meaning |
 |---|---|
@@ -19742,6 +19742,8 @@ Chapters 500–507 compute values that follow from expansions at a point and fro
 | `\int_{[v_1,\ldots,v_n]} f\,dz` | the integral on the open broken line |
 | `\int_{a}^{b} f\,dx` | the integral on a real interval, on `[0,\infty)` or on `(-\infty,\infty)`, with the shapes listed below |
 | `\sum_{n=a}^{\infty} f` | the sum of a series; `f` is the product that follows, like the argument of a sum of real numbers |
+| `\operatorname{Zeros}_{D}(z \mapsto f)` | the number of zeros of `f` in `D`, counted with multiplicity |
+| `\operatorname{Ind}_{\gamma}(a)` | the winding number of the closed path `\gamma` about `a`; `\gamma` is `|z-c|=r`, `[v_{1},\ldots,v_{n}]` or `[a,b] \ni t \mapsto f` |
 | `\operatorname{Holomorphic}_{D}(z \mapsto f)` | `f` has a complex derivative at every point of the open set `D` |
 | `\operatorname{Differentiable}_{z=a}(z \mapsto f)` | `f` has a complex derivative at the point `a` |
 | `\operatorname{Harmonic}_{D}((x,y) \mapsto u)` | `u_{xx}+u_{yy}=0` on `D`; for `D` in `\mathbb{C}` the variable is one, `z \mapsto u` |
@@ -19803,6 +19805,15 @@ The first two give `PROVED by expansions and residues; certificate checked`, the
 \forall x,y \in \mathbb{R}\ (|x+iy-i| = 2 \iff x^{2}+(y-1)^{2} = 4)
 ```
 
+- **Zeros in a region.** In `\operatorname{Zeros}_{D}(z \mapsto f)` the function has only sums, products, integer powers and exponentials, so it has no singularities. `D` is `\mathbb{C}`, a disc, the outside of a disc, a ring, or a set given by bounds on `\operatorname{Re}(z)` and `\operatorname{Im}(z)`; an unbounded `D` needs a polynomial:
+
+```latex
+\operatorname{Zeros}_{\{z \in \mathbb{C} \mid 1<|z|<2\}}(z \mapsto z^{7}-5z^{3}+12) = 7
+\forall a \in \mathbb{R}\ (a>e \implies \operatorname{Zeros}_{\{z \in \mathbb{C} \mid |z|<1\}}(z \mapsto az^{5}-e^{z}) = 5)
+\operatorname{Ind}_{[0,2\pi] \ni t \mapsto 2\cos t+i\sin t}(1) = 1
+```
+
+  When a zero lies on the edge of `D`, or the point lies on the path, the verdict is `NOT PROVED`. The certificate has one line `zeros p s R` for each `\operatorname{Zeros}`: the power that is larger than the sum of the other terms on the outer and on the inner circle, or `-1` where the checker follows the function along the edge, and a distance beyond which there are no zeros, `0` for a bounded region.
 - **Holomorphic and harmonic functions.** The domain `D` is open: `\mathbb{C}` or `\mathbb{R}^{2}`, also without some points, `\mathbb{C}\setminus(-\infty,0]`, or a set `\{z \in \mathbb{C} \mid \ldots\}`, `\{(x,y) \in \mathbb{R}^{2} \mid \ldots\}` with strict inequalities and `\ne`, joined by `\land`. `f` is made of the operations above, with `\overline{z}`, moduli and real parts, principal roots, logarithms and powers, and `\arctan` of a real number. `\lnot` may stand before a predicate; after quantified letters only before `\operatorname{Differentiable}`. The proof shows that no divisor vanishes in `D` and that no root or logarithm meets its cut, then compares the exact derivatives along the directions 1 and `i`:
 
 ```latex

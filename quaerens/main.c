@@ -1378,6 +1378,7 @@
  *  506. Le serie di potenze e di Laurent.
  *  503. La scrittura di un valore complesso.
  *  507. Le disuguaglianze fra numeri complessi.
+ *  508. Gli zeri in una regione e i giri di un cammino.
  *  504. Gli enunciati sui valori complessi.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
  *       "esiste", per ogni metodo che risolve richieste (set-bridge).
@@ -329488,6 +329489,9 @@ typedef struct { int index; CxPoly of, value; } CxBranch;
 /* Una domanda a cui cx_at_least() non sa rispondere: l'impronta del polinomio, 0 se il posto è
  * libero, se chiedeva p > 0, e a che profondità. */
 typedef struct { unsigned long long print; int strict, left; } CxRefusal;
+/* Un pezzo di contorno su cui la variabile legata prende i suoi valori (508): size e^{i\theta} con
+ * \theta in at se round, altrimenti i numeri reali di at. */
+typedef struct { int round; Mb size, at; } CxArc;
 /* Lo stato di un tentativo con un N fissato. row ha N righe: \zeta^{k} nelle
  * coordinate di F. trace[k] è la traccia normalizzata di \zeta^{k}. turn sono gli
  * intervalli delle potenze di \zeta, NULL al livello non ancora usato. sampling
@@ -329499,7 +329503,8 @@ typedef struct { unsigned long long print; int strict, left; } CxRefusal;
  * conta le lettere quantificate; empty dice che le ipotesi si contraddicono. shifted è
  * maggiore di 0 mentre un atomo sta per un altro numero, e le ipotesi non valgono come sono
  * scritte. asked conta le domande sulle disuguaglianze, deepest è quanto possono annidarsi, enough e glance sono i limiti di lavoro di una domanda e
- * del solo segno (0 = nessuno), e refused ricorda quelle senza risposta (507). early dice che i due lati si sono calcolati nel punto di prova, dove le radici dopo le prime general si sono scelte, pole che lì la
+ * del solo segno (0 = nessuno), e refused ricorda quelle senza risposta (507). arc è il pezzo di
+ * contorno in cui sta la variabile legata, NULL se non ha un valore. early dice che i due lati si sono calcolati nel punto di prova, dove le radici dopo le prime general si sono scelte, pole che lì la
  * funzione ha un polo o una singolarità essenziale (504d). Le
  * prime given voci di branch servono a leggere le ipotesi. */
 typedef struct {
@@ -329513,6 +329518,7 @@ typedef struct {
     CxBox *turn[CX_LEVELS];
     CxRule rule[CX_RULES];
     CxRefusal *refused;
+    const CxArc *arc;
     unsigned long long work, enough, glance;
 } Cx;
 
@@ -330034,6 +330040,18 @@ static int cx_box(Cx *q, const CxPoly *p, int level, CxBox *out) {
         for (int k = 0; k < q->atoms; k++) if (p->term[i].e[k]) {
             Mb base;
             const CxAtom *a = &q->atom[k];
+            if (k == CX_VARIABLE && q->arc) {
+                /* x^{n} = r^{n}e^{in\theta}, o la potenza di un numero reale. */
+                Mb angle, times, size;
+                mb_set_ll(&times, p->term[i].e[k]);
+                if (!mb_pow_int(&size, q->arc->round ? &q->arc->size : &q->arc->at, p->term[i].e[k], bits)) return 0;
+                if (!q->arc->round) factor.re = size;
+                else if (!mb_mul(&angle, &q->arc->at, &times, bits) || mb_sincos(&base, &angle, 1, bits) <= 0 || !mb_mul(&factor.re, &size, &base, bits) ||
+                         mb_sincos(&base, &angle, 0, bits) <= 0 || !mb_mul(&factor.im, &size, &base, bits)) return 0;
+                if (!cx_box_mul(&term, &term, &factor, bits)) return 0;
+                mb_set_ll(&factor.im, 0);
+                continue;
+            }
             if (a->kind == CX_COMPLEX) {
                 /* z^{n}, con 1/z = \frac{x - iy}{x^{2} + y^{2}}. */
                 int n = p->term[i].e[k];
@@ -330959,7 +330977,7 @@ enum {
     CXN_NUMBER, CXN_NAME, CXN_ADD, CXN_SUB, CXN_MUL, CXN_OVER, CXN_POWER, CXN_ROOT, CXN_BAR, CXN_MODULUS, CXN_RE, CXN_IM,
     CXN_SIN, CXN_COS, CXN_TAN, CXN_COT, CXN_SEC, CXN_CSC, CXN_SINH, CXN_COSH, CXN_TANH, CXN_COTH, CXN_SECH, CXN_CSCH, CXN_LN,
     CXN_ARCTAN, CXN_INFINITY, CXN_CIRCLE, CXN_POLYGON, CXN_PATH, CXN_RESIDUE, CXN_ZERO_ORDER, CXN_LIMIT, CXN_REAL, CXN_DERIVATIVE,
-    CXN_SERIES, CXN_FACTORIAL
+    CXN_SERIES, CXN_FACTORIAL, CXN_ZEROS, CXN_INDEX
 };
 /* Le lettere speciali: hanno un nome proprio, fuori dai codici delle lettere. */
 enum { CX_NAME_PI = 1, CX_NAME_E = 2, CX_NAME_I = 3 };
@@ -330970,7 +330988,10 @@ enum { CX_NAME_PI = 1, CX_NAME_E = 2, CX_NAME_I = 3 };
  * infinite è 1 per un valore \infty o +\infty, -1 per -\infty. L'indice di una
  * radice sta in number. CXN_DERIVATIVE è una derivata di a: b è il suo valore, e body, se
  * c'è, deve valere 0 perché la derivata complessa esista (501b). CXN_SERIES è una serie con il
- * primo indice in a e il termine generale in body, CXN_FACTORIAL è a!. */
+ * primo indice in a e il termine generale in body, CXN_FACTORIAL è a!. CXN_ZEROS conta gli zeri di
+ * body nella regione delle disuguaglianze list[2k] < list[2k + 1], con 2k < count; CXN_INDEX è
+ * l'indice rispetto a b del contorno a, o del cammino body per la variabile reale name fra list[0] e
+ * list[1] (508). */
 typedef struct CxNode CxNode;
 struct CxNode { int kind, name, count, infinite; Frac number; CxValue value; const CxNode *a, *b, *body, **list; };
 /* Il lettore: q porta il testo e gli errori. bound sono le variabili legate da
@@ -331065,6 +331086,7 @@ static CxNode *cx_read_sum(CxText *t);
 static CxNode *cx_read_product(CxText *t);
 /* Calcola il valore di un nodo con una variabile propria (capitolo 502). */
 static void cx_settle(Cx *q, CxNode *n);
+static int cx_relation(Cx *q);
 /* 1 se il testo comincia con un fattore che si può accostare senza segno. */
 static int cx_starts(CxText *t) {
     static const char *const words[] = {"\\frac", "\\sqrt", "\\pi", "\\overline", "\\bar", "\\mathrm{i}", "\\mathrm{e}", "\\exp", "\\operatorname{Res}",
@@ -331142,12 +331164,38 @@ static CxNode *cx_read_mark(CxText *t) {
     cx_blank(t->q);
     return isdigit((unsigned char)*t->q->at) ? cx_number_node(t->q, frac_int(*t->q->at++ - '0')) : cx_read_primary(t);
 }
+/* |z| = r oppure |z - a| = r: la variabile è la prima lettera, il centro va in a e r in b. */
+static int cx_read_circle(CxText *t, CxNode *n) {
+    Cx *q = t->q;
+    if (!cx_expect(q, "|") || !cx_bind(t, n->name = cx_letter(q))) return 0;
+    t->bars++;
+    /* z - a_1 + a_2 = z - (a_1 - a_2): ciò che segue z è l'opposto del centro. */
+    CxNode *centre = cx_number_node(q, frac_int(0));
+    if (cx_ahead(q, "+") || cx_ahead(q, "-")) centre = cx_node(q, CXN_SUB, centre, cx_read_sum(t));
+    t->bars--;
+    if (!cx_expect(q, "|") || !cx_expect(q, "=")) return 0;
+    n->a = centre;
+    n->b = cx_read_sum(t);
+    t->bounds--;
+    return cx_live(q);
+}
+/* v_1, ..., v_n], dopo la parentesi aperta: i vertici vanno in list. */
+static int cx_read_vertices(CxText *t, CxNode *n) {
+    Cx *q = t->q;
+    const CxNode *items[16];
+    do {
+        if (n->count == 16) return cx_halt(q, CX_LEAVE, "too many vertices" RESOURCE_LIMIT(RESOURCE_SIZE));
+        items[n->count++] = cx_read_sum(t);
+    } while (cx_take(q, ","));
+    if (!cx_expect(q, "]") || !(n->list = cx_room(q, (size_t)n->count, sizeof *n->list))) return 0;
+    memcpy(n->list, items, (size_t)n->count * sizeof *items);
+    return 1;
+}
 /* L'integrale dopo \oint o \int. La circonferenza |z - a| = r si
  * percorre una volta in verso antiorario; il poligono [v_1, ..., v_n] da v_1 a
  * v_n e, con \oint, di nuovo a v_1. */
 static CxNode *cx_read_contour(CxText *t, int closed_path) {
     Cx *q = t->q;
-    const CxNode *items[16];
     CxNode *n = cx_node(q, CXN_CIRCLE, NULL, NULL);
     if (!n || !cx_expect(q, "_")) return NULL;
     /* \int_0^{1}: un estremo di un solo segno può non avere le graffe. */
@@ -331157,28 +331205,11 @@ static CxNode *cx_read_contour(CxText *t, int closed_path) {
     if (short_end) { n->kind = CXN_REAL; n->a = cx_read_mark(t); }
     else if (cx_take(q, "[")) {
         n->kind = closed_path ? CXN_POLYGON : CXN_PATH;
-        do {
-            if (n->count == 16) { cx_halt(q, CX_LEAVE, "too many vertices" RESOURCE_LIMIT(RESOURCE_SIZE)); return NULL; }
-            items[n->count++] = cx_read_sum(t);
-        } while (cx_take(q, ","));
-        if (!cx_expect(q, "]") || !(n->list = cx_room(q, (size_t)n->count, sizeof *n->list))) return NULL;
-        memcpy(n->list, items, (size_t)n->count * sizeof *items);
+        if (!cx_read_vertices(t, n)) return NULL;
     } else if (!closed_path) {
         n->kind = CXN_REAL;
         n->a = cx_read_sum(t);
-    } else {
-        /* |z| = r oppure |z - a| = r: la variabile è la prima lettera. */
-        if (!cx_expect(q, "|") || !cx_bind(t, n->name = cx_letter(q))) return NULL;
-        t->bars++;
-        /* z - a_1 + a_2 = z - (a_1 - a_2): ciò che segue z è l'opposto del centro. */
-        CxNode *centre = cx_number_node(q, frac_int(0));
-        if (cx_ahead(q, "+") || cx_ahead(q, "-")) centre = cx_node(q, CXN_SUB, centre, cx_read_sum(t));
-        t->bars--;
-        if (!cx_expect(q, "|") || !cx_expect(q, "=")) return NULL;
-        n->a = centre;
-        n->b = cx_read_sum(t);
-        t->bounds--;
-    }
+    } else if (!cx_read_circle(t, n)) return NULL;
     if (!short_end && !cx_expect(q, "}")) return NULL;
     if (n->kind == CXN_REAL) {
         if (!cx_expect(q, "^")) return NULL;
@@ -331382,6 +331413,63 @@ static CxNode *cx_read_series(CxText *t) {
     cx_settle(q, n);
     return n;
 }
+/* \operatorname{Zeros}_{D}(z \mapsto f), con D tutto \mathbb{C} o \{z \in \mathbb{C} \mid c\}, c catene di < e
+ * \le unite da \land. */
+static CxNode *cx_read_zeros(CxText *t) {
+    Cx *q = t->q;
+    const CxNode *items[8];
+    CxNode *n = cx_node(q, CXN_ZEROS, NULL, NULL);
+    if (!n || !cx_expect(q, "_") || !cx_expect(q, "{")) return NULL;
+    if (cx_take(q, "\\{")) {
+        if (!cx_bind(t, n->name = cx_letter(q)) || !cx_expect(q, "\\in") || !cx_expect(q, "\\mathbb{C}") || !cx_expect(q, "\\mid")) return NULL;
+        do {
+            const CxNode *left = cx_read_sum(t);
+            for (int links = 0;; links++) {
+                int sign = cx_relation(q), down = sign > 4;
+                if (!sign && links) break;
+                if (sign < 3 || n->count == 8) { cx_halt(q, CX_LEAVE, "a region outside the supported discs, rings and rectangles"); return NULL; }
+                const CxNode *right = cx_read_sum(t);
+                items[n->count++] = down ? right : left;
+                items[n->count++] = down ? left : right;
+                left = right;
+            }
+        } while (cx_take(q, "\\land"));
+        t->bounds--;
+        if (!cx_expect(q, "\\}")) return NULL;
+    } else if (!cx_expect(q, "\\mathbb{C}")) return NULL;
+    int region = n->name;
+    if (!cx_expect(q, "}") || !cx_expect(q, "(") || !cx_bind(t, n->name = cx_letter(q)) || !cx_expect(q, "\\mapsto")) return NULL;
+    n->body = cx_read_sum(t);
+    t->bounds--;
+    if (!cx_expect(q, ")") || !(n->list = cx_room(q, 9, sizeof *n->list))) return NULL;
+    memcpy(n->list, items, (size_t)n->count * sizeof *items);
+    n->infinite = region;   /* la lettera della regione, finché il valore non è calcolato */
+    cx_settle(q, n);
+    return n;
+}
+/* \operatorname{Ind}_{\gamma}(a), con \gamma una circonferenza o un poligono, scritti come sotto \oint, o
+ * [A, B] \ni t \mapsto \gamma(t). */
+static CxNode *cx_read_index(CxText *t) {
+    Cx *q = t->q;
+    CxNode *n = cx_node(q, CXN_INDEX, NULL, NULL), *path = cx_node(q, CXN_CIRCLE, NULL, NULL);
+    if (!n || !path || !cx_expect(q, "_") || !cx_expect(q, "{")) return NULL;
+    if (cx_take(q, "[")) {
+        path->kind = CXN_POLYGON;
+        if (!cx_read_vertices(t, path)) return NULL;
+        if (cx_take(q, "\\ni")) {
+            if (path->count != 2 || !cx_bind(t, n->name = cx_letter(q)) || !cx_expect(q, "\\mapsto")) { cx_halt(q, CX_LEAVE, "a path outside the supported notation"); return NULL; }
+            n->list = path->list;
+            n->body = cx_read_sum(t);
+            t->bounds--;
+        }
+    } else if (!cx_read_circle(t, path)) return NULL;
+    if (!n->body) n->a = path;
+    if (!cx_expect(q, "}") || !cx_expect(q, "(")) return NULL;
+    n->b = cx_read_sum(t);
+    if (!cx_expect(q, ")")) return NULL;
+    cx_settle(q, n);
+    return n;
+}
 /* Un fattore senza la sua potenza. */
 static CxNode *cx_read_primary(CxText *t) {
     Cx *q = t->q;
@@ -331431,6 +331519,8 @@ static CxNode *cx_read_primary(CxText *t) {
     if (cx_take(q, "\\int")) return cx_read_contour(t, 0);
     if (cx_take(q, "\\operatorname{Res}")) return cx_read_point(t, CXN_RESIDUE);
     if (cx_take(q, "\\operatorname{ord}")) return cx_read_point(t, CXN_ZERO_ORDER);
+    if (cx_take(q, "\\operatorname{Zeros}")) return cx_read_zeros(t);
+    if (cx_take(q, "\\operatorname{Ind}")) return cx_read_index(t);
     if (cx_take(q, "\\lim")) return cx_read_point(t, CXN_LIMIT);
     if (cx_take(q, "\\sum")) return cx_read_series(t);
     if (cx_take(q, "\\exp")) return cx_node(q, CXN_POWER, cx_name_node(q, CX_NAME_E), cx_read_argument(t));
@@ -333906,15 +333996,21 @@ static int cx_at_least(Cx *q, CxPoly p, int strict, int depth) {
     if (!sure && q->asked <= CX_QUESTIONS && q->work <= q->enough) *seen = (CxRefusal){print, strict, q->deepest - depth};
     return sure && cx_live(q);
 }
+/* Dimentica le domande senza risposta, e concede il lavoro per quelle nuove. */
+static int cx_new_questions(Cx *q) {
+    if (!q->refused) q->refused = cx_room(q, CX_REFUSED, sizeof *q->refused);
+    if (!q->refused) return 0;
+    memset(q->refused, 0, CX_REFUSED * sizeof *q->refused);
+    q->enough = q->work + CX_EFFORT;
+    q->deepest = CX_NESTED; q->asked = 0;
+    return 1;
+}
 /* La stessa domanda, posta da un altro capitolo: le ipotesi possono essere cambiate, e le risposte
  * di prima non valgono più. Si permette un annidamento alla volta: una prova corta si trova prima
  * di perdersi nei rami lunghi, e i rami già esclusi non si rifanno. enough è il lavoro oltre il
  * quale si smette senza una risposta, lasciandone per cercare un controesempio. */
 static int cx_ask(Cx *q, CxPoly p, int strict, int depth) {
-    if (!q->refused) q->refused = cx_room(q, CX_REFUSED, sizeof *q->refused);
-    if (!q->refused) return 0;
-    memset(q->refused, 0, CX_REFUSED * sizeof *q->refused);
-    q->enough = q->work + CX_EFFORT;
+    if (!cx_new_questions(q)) return 0;
     for (q->deepest = depth; q->deepest <= CX_NESTED && cx_live(q); q->deepest++) {
         q->asked = 0;
         if (cx_at_least(q, p, strict, depth)) return 1;
@@ -333931,6 +334027,304 @@ static int cx_gap(Cx *q, CxValue small, CxValue large, CxPoly *p) {
     if (cx_same(q, v.d, cx_bar(q, v.d)) && cx_sign(q, v.d, &sign) && sign) *p = cx_scale(q, v.n, frac_int(sign));
     else *p = cx_product(q, v.n, cx_bar(q, v.d));
     return cx_live(q);
+}
+
+/* =============================================================================
+ * 508. QUANTI ZERI IN UNA REGIONE, E QUANTI GIRI FA UN CAMMINO
+ * =============================================================================
+ *
+ * \operatorname{Zeros}_{D}(z \mapsto f) è il numero degli zeri in D di una funzione f olomorfa in tutto il
+ * piano, contati con la loro molteplicità. \operatorname{Ind}_{\gamma}(a) è l'indice di un cammino chiuso
+ * \gamma rispetto a un punto a fuori da lui: quante volte gli gira intorno, in verso antiorario.
+ *
+ * Teacher.
+ *   a. IL PRINCIPIO DELL'ARGOMENTO. Se f non si annulla sul bordo di D, percorso una volta
+ *      tenendo D a sinistra, il cammino f(\partial D) gira intorno a 0 tante volte quanti sono gli zeri in
+ *      D. In un anello si toglie il conto del cerchio interno.
+ *   b. IL CONTO DEI GIRI. Il bordo si taglia in pezzi così corti che l'immagine di ognuno sta in un
+ *      rettangolo che non contiene 0, calcolato con gli intervalli. Quel rettangolo sta tutto in uno
+ *      dei quattro semipiani \operatorname{Re}w > 0, \operatorname{Im}w > 0, \operatorname{Re}w < 0, \operatorname{Im}w < 0, numerati da 0 a 3: in un
+ *      semipiano l'argomento non fa giri. Due pezzi vicini hanno un punto in comune, quindi i loro
+ *      semipiani non sono opposti, e il numero cambia di 0, +1 o -1 modulo 4. La somma dei
+ *      cambiamenti, chiuso il cammino, è 4 volte il numero dei giri. Se f si annulla sul bordo i pezzi
+ *      non bastano mai, e la risposta è che non si sa.
+ *   c. ROUCHÉ. Su |x| = r, se un termine cx^{k}e^{u} supera in modulo la somma degli altri, f ha in |x| <
+ *      r tanti zeri quanti lui, cioè k: l'esponenziale non si annulla. Di |e^{u}| = e^{\operatorname{Re}u} si conosce
+ *      un estremo, perché |\operatorname{Re}(u_mx^{m})| \le |u_m|r^{m}. Così si risponde anche con lettere nei coefficienti.
+ *   d. IL PIANO INTERO. Un polinomio ha tanti zeri quanto il suo grado. Se r è così grande che il
+ *      termine di grado massimo supera gli altri su |x| = r, li supera anche fuori: gli zeri stanno
+ *      tutti in |x| < r, e un lato all'infinito di un semipiano, di una striscia o di un quadrante si
+ *      può spostare fino a r. */
+enum { CX_HALVINGS = 26, CX_LOOKS = 16000, CX_KINDS = 40 };
+/* Il conto dei giri di un cammino: il semipiano in cui si trova adesso, -1 prima di cominciare,
+ * quello in cui ha cominciato, i quarti di giro fatti e i pezzi guardati. */
+typedef struct { int side, first, looks; long long quarters; } CxWinding;
+/* Segue f sul pezzo numero part dei 2^{halvings} in cui è diviso l'intervallo da 0 a span, per la
+ * variabile che è size e^{i\theta} se round, un numero reale altrimenti. */
+static int cx_follow(Cx *q, const CxPoly *f, int round, const Mb *size, const Mb *span, long long part, int halvings, CxWinding *w) {
+    const long long bits = cx_bits(0) + 16, all = 1LL << halvings;
+    CxArc arc = {.round = round, .size = *size};
+    Mb from, to, piece;
+    CxBox box;
+    if (++w->looks > CX_LOOKS || !cx_live(q) || !mb_set_frac(&from, part, all, bits) || !mb_set_frac(&to, part + 1, all, bits)) return 0;
+    mb_hull(&piece, &from, &to);
+    if (!mb_mul(&arc.at, &piece, span, bits)) return 0;
+    q->arc = &arc;
+    int known = cx_box(q, f, 0, &box);
+    q->arc = NULL;
+    const int in[4] = {known && mb_sign(&box.re) > 0, known && mb_sign(&box.im) > 0, known && mb_sign(&box.re) < 0, known && mb_sign(&box.im) < 0};
+    if (w->side < 0) for (int k = 3; k >= 0; k--) if (in[k]) w->side = w->first = k;
+    static const int step[] = {0, 1, -1};
+    for (int k = 0; k < 3 && w->side >= 0; k++) {
+        int next = (w->side + step[k] + 4) % 4;
+        if (!in[next]) continue;
+        w->side = next; w->quarters += step[k];
+        return 1;
+    }
+    return halvings < CX_HALVINGS && cx_follow(q, f, round, size, span, 2 * part, halvings + 1, w) && cx_follow(q, f, round, size, span, 2 * part + 1, halvings + 1, w);
+}
+/* Segue f su un tratto intero, a cominciare da otto pezzi. */
+static int cx_follow_all(Cx *q, const CxPoly *f, int round, const Mb *size, const Mb *span, CxWinding *w) {
+    for (int part = 0; part < 8; part++) if (!cx_follow(q, f, round, size, span, part, 3, w)) return cx_live(q) && cx_halt(q, CX_DOUBT, "a zero lies on the edge, or too near to it");
+    return 1;
+}
+/* I giri del cammino, tornato al punto di partenza. */
+static long long cx_close(CxWinding *w) {
+    int step = (w->first - w->side + 4) % 4;
+    w->quarters += step == 3 ? -1 : step;
+    return w->quarters / 4;
+}
+/* 1 se p non contiene lettere, oltre alla variabile. */
+static int cx_plain_numbers(const Cx *q, CxPoly p) {
+    for (int k = 0; k < q->atoms; k++) if (k != CX_VARIABLE && q->atom[k].kind >= CX_REAL && cx_contains(&p, k)) return 0;
+    return 1;
+}
+/* I giri di f intorno a 0 mentre x percorre |x| = r. */
+static int cx_round_turns(Cx *q, CxPoly f, CxPoly r, long long *turns) {
+    CxWinding w = {.side = -1};
+    CxBox size;
+    Mb span, pi;
+    if (!cx_box(q, &r, 0, &size) || !mf_pi(&pi, cx_bits(0) + 16)) return 0;
+    mb_set_ll(&span, 2);
+    if (!mb_mul(&span, &span, &pi, cx_bits(0) + 16) || !cx_follow_all(q, &f, 1, &size.re, &span, &w)) return 0;
+    *turns = cx_close(&w);
+    return 1;
+}
+/* Un estremo superiore di |u|, o inferiore se !upper, senza la variabile: allora u dev'essere un
+ * termine solo, o un numero reale con un segno. */
+static int cx_length(Cx *q, CxPoly u, int upper, CxPoly *out) {
+    if (u.count == 1) return cx_term_size(q, u.term, out);
+    if (upper) return cx_spread(q, u, 0, out);
+    if (!cx_same(q, u, cx_bar(q, u))) return 0;
+    *out = u;
+    if (cx_ask(q, u, 0, 0)) return 1;
+    *out = cx_scale(q, u, frac_int(-1));
+    return cx_ask(q, *out, 0, 0);
+}
+/* I coefficienti di x^{m} in p, che non ha potenze negative; ritorna il grado, -1 se non si può. */
+static int cx_by_powers(Cx *q, CxPoly p, CxPoly *c, int room) {
+    int degree = -1;
+    for (int m = 0; m < room; m++) {
+        CxTerm *t = cx_terms(q, (size_t)p.count);
+        int count = 0;
+        for (int i = 0; t && i < p.count; i++) {
+            if (p.term[i].e[CX_VARIABLE] < 0 || p.term[i].e[CX_VARIABLE] >= room) return -1;
+            if (p.term[i].e[CX_VARIABLE] == m) { t[count] = p.term[i]; t[count++].e[CX_VARIABLE] = 0; }
+        }
+        c[m] = cx_gather(q, t, count);
+        if (c[m].count) degree = m;
+    }
+    return cx_live(q) ? degree : -1;
+}
+/* Il passo c: 1 se su |x| = r un termine di f supera gli altri; *zeros è il suo esponente. */
+static int cx_ruling(Cx *q, CxPoly f, CxPoly r, int *zeros) {
+    static const CxPoly none = {0, NULL};
+    CxPoly size[2][CX_KINDS], c[CX_KINDS], u[CX_KINDS];
+    int power[CX_KINDS], kinds = 0, known[CX_KINDS];
+    unsigned char *used = cx_room(q, (size_t)f.count + 1, 1);
+    if (!used || !cx_new_questions(q)) return 0;
+    memset(used, 0, (size_t)f.count);
+    for (int i = 0; i < f.count && cx_live(q); i++) if (!used[i]) {
+        const CxPoly up = f.term[i].up ? *f.term[i].up : none;
+        CxTerm *t = cx_terms(q, (size_t)f.count);
+        int count = 0, n = f.term[i].e[CX_VARIABLE], degree;
+        if (!t || kinds == CX_KINDS || n < 0) return 0;
+        for (int j = i; j < f.count; j++) if (f.term[j].e[CX_VARIABLE] == n && cx_same(q, f.term[j].up ? *f.term[j].up : none, up)) {
+            t[count] = f.term[j]; t[count].e[CX_VARIABLE] = 0; t[count++].up = NULL; used[j] = 1;
+        }
+        const CxPoly whole = cx_gather(q, t, count), reach = cx_power(q, r, n);
+        power[kinds] = n; known[kinds] = 1;
+        if ((degree = cx_by_powers(q, up, u, CX_KINDS)) < 0 && up.count) return 0;
+        for (int upper = 0; upper < 2; upper++) {
+            CxPoly top = degree < 0 ? none : cx_part(q, u[0], 0), length;
+            for (int m = 1; m <= degree; m++) if (u[m].count) {
+                if (!cx_length(q, u[m], 1, &length)) return 0;
+                top = cx_sum(q, top, cx_product(q, length, cx_power(q, r, m)), frac_int(upper ? 1 : -1));
+            }
+            if (!cx_length(q, whole, upper, &length)) { if (upper) return 0; known[kinds] = 0; continue; }
+            size[upper][kinds] = cx_product(q, cx_product(q, length, reach), cx_exp(q, top));
+        }
+        c[kinds++] = whole;
+    }
+    for (int k = 0; k < kinds && cx_live(q); k++) if (known[k] && c[k].count) {
+        CxPoly margin = size[0][k];
+        for (int j = 0; j < kinds; j++) if (j != k) margin = cx_sum(q, margin, size[1][j], frac_int(-1));
+        if (cx_ask(q, margin, 1, 0)) { *zeros = power[k]; return 1; }
+    }
+    return 0;
+}
+/* Il numero degli zeri di f in |x| < r; f non deve annullarsi su |x| = r. In *way va l'esponente
+ * del termine che supera gli altri, o -1 se si sono contati i giri: il certificato lo riporta. */
+static int cx_inside_circle(Cx *q, CxPoly f, CxPoly r, long long *zeros, long long *way) {
+    int ruled, sign;
+    if (!cx_sign(q, r, &sign) || sign <= 0) return cx_halt(q, CX_DOUBT, "the radius is not known to be positive");
+    if (cx_ruling(q, f, r, &ruled)) { *zeros = *way = ruled; return 1; }
+    if (!cx_live(q)) return 0;
+    if (!cx_plain_numbers(q, f) || !cx_plain_numbers(q, r)) return cx_halt(q, CX_DOUBT, "no term of the function is known to be larger than the others on the edge");
+    return cx_round_turns(q, f, r, zeros);
+}
+/* La regione: un cerchio o un anello di centro centre, o un rettangolo; bound sono il raggio interno e
+ * quello esterno, o i lati a sinistra, a destra, sotto e sopra, e known dice quali ci sono. */
+typedef struct { int round, known[4]; CxPoly centre, bound[4]; } CxRegion;
+/* Legge le disuguaglianze del nodo n, scritte con la lettera name. */
+static int cx_region(Cx *q, const CxNode *n, int name, CxRegion *r) {
+    static const char *const outside = "a region outside the supported discs, rings and rectangles";
+    const CxPoly x = cx_atom(q, CX_VARIABLE);
+    const CxPlace place = {name, 0, cx_whole(q, x), cx_zero(), NULL};
+    memset(r, 0, sizeof *r);
+    r->round = -1;
+    for (int k = 0; k + 1 < n->count; k += 2) {
+        int upper = cx_mentions(n->list[k], name), side;
+        const CxNode *what = n->list[k + !upper], *bound = n->list[k + upper];
+        if (!cx_mentions(what, name) || cx_mentions(bound, name)) return cx_halt(q, CX_LEAVE, outside);
+        int round = what->kind == CXN_MODULUS;
+        if ((!round && what->kind != CXN_RE && what->kind != CXN_IM) || (r->round >= 0 && r->round != round)) return cx_halt(q, CX_LEAVE, outside);
+        CxValue v = cx_eval(q, what->a, &place);
+        if (!cx_live(q)) return 0;
+        CxPoly centre = cx_sum(q, x, v.n, frac_int(-1));
+        if (!cx_is_whole(q, v) || cx_contains(&centre, CX_VARIABLE) || (!round && centre.count) || (r->round > 0 && !cx_same(q, centre, r->centre))) return cx_halt(q, CX_LEAVE, outside);
+        r->round = round; r->centre = centre;
+        side = round || what->kind == CXN_RE ? upper : 2 + upper;
+        if (r->known[side]) return cx_halt(q, CX_LEAVE, outside);
+        r->known[side] = 1;
+        r->bound[side] = cx_point(q, bound);
+        if (cx_live(q) && !cx_same(q, r->bound[side], cx_bar(q, r->bound[side]))) return cx_halt(q, CX_LEAVE, outside);
+    }
+    return cx_live(q);
+}
+/* f senza l'esponenziale comune a tutti i termini, se c'è: non si annulla mai. */
+static CxPoly cx_bare(Cx *q, CxPoly f) {
+    static const CxPoly none = {0, NULL};
+    for (int i = 1; i < f.count; i++) if (!cx_same(q, f.term[i].up ? *f.term[i].up : none, f.term->up ? *f.term->up : none)) return f;
+    return cx_beside(q, f, f.term);
+}
+/* f(z) con z = centre + step x. */
+static int cx_moved(Cx *q, const CxNode *n, CxPoly centre, CxPoly step, CxPoly *out) {
+    const CxPlace place = {n->name, 0, cx_whole(q, cx_sum(q, centre, cx_product(q, step, cx_atom(q, CX_VARIABLE)), frac_int(1))), cx_zero(), NULL};
+    CxValue v = cx_eval(q, n->body, &place);
+    if (!cx_live(q)) return 0;
+    if (!cx_entire(n->body, n->name)) return cx_halt(q, CX_LEAVE, "a function that is not known to be holomorphic in the whole plane");
+    for (int k = 3; k < q->atoms; k++) if (cx_contains(&v.n, k) && cx_contains(&q->atom[k].square, CX_VARIABLE)) return cx_halt(q, CX_LEAVE, "a root or a logarithm of the variable");
+    if (!v.n.count) return cx_halt(q, CX_DOUBT, "the function is zero everywhere");
+    *out = v.n;
+    return cx_live(q);
+}
+/* Il grado di un polinomio in x, -1 se f non lo è o il primo coefficiente potrebbe essere nullo. */
+static int cx_full_degree(Cx *q, CxPoly f) {
+    CxPoly c[CX_DEGREE];
+    for (int i = 0; i < f.count; i++) if (cx_contains(f.term[i].up, CX_VARIABLE)) return -1;
+    int n = cx_by_powers(q, f, c, CX_DEGREE);
+    return n >= 0 && cx_nonzero(q, c[n]) ? n : -1;
+}
+/* Il numero degli zeri di un nodo CXN_ZEROS, con la regione scritta nella lettera name. In way vanno
+ * i dati del certificato: come si è contato sul cerchio esterno e su quello interno, e dove si sono
+ * spostati i lati all'infinito, 0 se non ce ne sono. */
+static CxValue cx_zero_count(Cx *q, const CxNode *n, int name, long long *way) {
+    const CxPoly one = cx_number(q, frac_int(1));
+    CxValue none = cx_rational(q, frac_int(0));
+    CxRegion r;
+    CxPoly f;
+    long long total = 0, part = 0;
+    int sign;
+    way[0] = way[1] = -1;
+    if (!cx_live(q) || !cx_region(q, n, name, &r) || !cx_moved(q, n, r.centre, one, &f)) return none;
+    f = cx_bare(q, f);
+    if (r.round) {
+        if (r.round > 0 && r.known[1]) { if (!cx_inside_circle(q, f, r.bound[1], &total, &way[0])) return none; }
+        else if ((total = cx_full_degree(q, f)) < 0) { cx_halt(q, CX_DOUBT, "the zeros in an unbounded region are counted only for a polynomial whose first coefficient is not zero"); return none; }
+        if (r.known[0]) {
+            if (r.known[1] && (!cx_sign(q, cx_sum(q, r.bound[1], r.bound[0], frac_int(-1)), &sign) || sign <= 0)) { cx_halt(q, CX_DOUBT, "the region is not known to have points"); return none; }
+            if (!cx_inside_circle(q, f, r.bound[0], &part, &way[1])) return none;
+        }
+        return cx_rational(q, frac_int(total - part));
+    }
+    /* Un rettangolo. I lati all'infinito si spostano oltre tutti gli zeri, e oltre i lati che ci sono. */
+    if (!r.known[0] || !r.known[1] || !r.known[2] || !r.known[3]) {
+        int degree = cx_full_degree(q, f), ruled = -1;
+        long long far = 1;
+        CxPoly edge = one;
+        if (degree < 0) { cx_halt(q, CX_DOUBT, "the zeros in an unbounded region are counted only for a polynomial whose first coefficient is not zero"); return none; }
+        for (int ready = 0; !ready && cx_live(q); far *= 2) {
+            way[2] = far;
+            if (far > 1LL << 30) { cx_halt(q, CX_LEAVE, "the zeros are too far from the origin"); return none; }
+            edge = cx_number(q, frac_int(far));
+            ready = cx_ruling(q, f, edge, &ruled) && ruled == degree;
+            for (int k = 0; k < 4 && ready; k++) if (r.known[k]) ready = cx_sign(q, cx_sum(q, edge, r.bound[k], frac_int(k % 2 ? 1 : -1)), &sign) && sign > 0 && cx_sign(q, cx_sum(q, edge, r.bound[k], frac_int(k % 2 ? -1 : 1)), &sign) && sign > 0;
+        }
+        for (int k = 0; k < 4; k++) if (!r.known[k]) r.bound[k] = cx_scale(q, edge, frac_int(k % 2 ? 1 : -1));
+    }
+    for (int k = 0; k < 4; k += 2) if (!cx_sign(q, cx_sum(q, r.bound[k + 1], r.bound[k], frac_int(-1)), &sign) || sign <= 0) { cx_halt(q, CX_DOUBT, "the region is not known to have points"); return none; }
+    /* I vertici in verso antiorario: in basso a sinistra, in basso a destra, in alto a destra, in alto a sinistra. */
+    CxWinding w = {.side = -1};
+    Mb unit;
+    mb_set_ll(&unit, 1);
+    for (int k = 0; k < 4 && cx_live(q); k++) {
+        const int across[] = {0, 1, 1, 0}, up[] = {2, 2, 3, 3}, next = (k + 1) % 4;
+        CxPoly at = cx_sum(q, r.bound[across[k]], cx_product(q, cx_unit(q), r.bound[up[k]]), frac_int(1)), to = cx_sum(q, r.bound[across[next]], cx_product(q, cx_unit(q), r.bound[up[next]]), frac_int(1));
+        if (!cx_moved(q, n, at, cx_sum(q, to, at, frac_int(-1)), &f)) return none;
+        if (!cx_plain_numbers(q, f)) { cx_halt(q, CX_DOUBT, "a letter in a region with straight sides"); return none; }
+        if (!cx_follow_all(q, &f, 0, &unit, &unit, &w)) return none;
+    }
+    return cx_rational(q, frac_int(cx_close(&w)));
+}
+/* L'indice di un nodo CXN_INDEX. Una circonferenza e un poligono si confrontano con il punto in modo
+ * esatto (502c); di un cammino n(t)/d(t) si contano i giri di n - ad e si tolgono quelli di d. */
+static CxValue cx_path_index(Cx *q, const CxNode *n) {
+    CxValue none = cx_rational(q, frac_int(0));
+    CxPoly point = cx_point(q, n->b);
+    int turns, sign;
+    if (!cx_live(q)) return none;
+    if (n->a) {
+        CxContour c = {.circle = n->a->kind == CXN_CIRCLE, .count = n->a->kind == CXN_CIRCLE ? 1 : n->a->count};
+        for (int k = 0; !c.circle && k < c.count; k++) c.vertex[k] = cx_point(q, n->a->list[k]);
+        if (c.circle) {
+            CxPoly radius = cx_point(q, n->a->b);
+            c.vertex[0] = cx_point(q, n->a->a);
+            if (!cx_live(q)) return none;
+            if (!cx_sign(q, radius, &sign) || sign <= 0) { cx_halt(q, CX_DOUBT, "the radius is not known to be positive"); return none; }
+            c.square = cx_product(q, radius, radius);
+        }
+        return cx_live(q) && cx_turns(q, &c, point, &turns) ? cx_rational(q, frac_int(turns)) : none;
+    }
+    CxPoly from = cx_point(q, n->list[0]), to = cx_point(q, n->list[1]), step = cx_sum(q, to, from, frac_int(-1)), t = cx_sum(q, from, cx_product(q, step, cx_atom(q, CX_VARIABLE)), frac_int(1));
+    if (!cx_live(q)) return none;
+    if (!cx_same(q, from, cx_bar(q, from)) || !cx_same(q, to, cx_bar(q, to)) || !cx_sign(q, step, &sign) || sign <= 0) { cx_halt(q, CX_LEAVE, "the interval of a path is not an interval of real numbers"); return none; }
+    const CxPlace place = {n->name, 1, cx_whole(q, t), cx_whole(q, t), NULL}, start = {n->name, 1, cx_whole(q, from), cx_whole(q, from), NULL}, end = {n->name, 1, cx_whole(q, to), cx_whole(q, to), NULL};
+    CxValue v = cx_eval(q, n->body, &place), first = cx_eval(q, n->body, &start), last = cx_eval(q, n->body, &end);
+    if (!cx_live(q)) return none;
+    if (!cx_even(q, first, last)) { cx_halt(q, CX_DOUBT, "the path is not known to be closed"); return none; }
+    long long total = 0;
+    for (int below = 0; below < 2 && cx_live(q); below++) {
+        CxPoly f = below ? v.d : cx_sum(q, v.n, cx_product(q, point, v.d), frac_int(-1));
+        CxWinding w = {.side = -1};
+        Mb unit;
+        mb_set_ll(&unit, 1);
+        for (int k = 3; k < q->atoms; k++) if (cx_contains(&f, k) && cx_contains(&q->atom[k].square, CX_VARIABLE)) { cx_halt(q, CX_LEAVE, "a root or a logarithm of the variable of a path"); return none; }
+        if (!cx_plain_numbers(q, f)) { cx_halt(q, CX_DOUBT, "a letter in the index of a path that is not a circle or a polygon"); return none; }
+        if (!f.count || !cx_follow_all(q, &f, 0, &unit, &unit, &w)) { if (cx_live(q)) cx_halt(q, CX_DOUBT, "the path meets the point"); return none; }
+        total += below ? -cx_close(&w) : cx_close(&w);
+    }
+    return cx_rational(q, frac_int(total));
 }
 
 /* =============================================================================
@@ -333960,8 +334354,9 @@ static int cx_gap(Cx *q, CxValue small, CxValue large, CxPoly *p) {
  * la rispetti e smentisca la tesi. Ogni fatto usato in un segno è un'ipotesi scritta, quindi
  * dimenticarne uno può solo far perdere una risposta. */
 enum { CX_NODES = 24, CX_ATTEMPTS = 12 };
-/* Un nodo con variabile propria, per il certificato e per la spiegazione. */
-typedef struct { const CxNode *node; CxRoots roots; CxPoles poles; CxPoly at; CxWay way; } CxNote;
+/* Un nodo con variabile propria, per il certificato e per la spiegazione; zeros sono i dati di
+ * cx_zero_count() (508). */
+typedef struct { const CxNode *node; CxRoots roots; CxPoles poles; CxPoly at; CxWay way; long long zeros[3]; } CxNote;
 static struct { int count; CxNote *note[CX_NODES]; } cx_notes;
 
 /* Calcola il valore di un integrale, di un residuo, di un ordine o di un limite, e
@@ -333982,6 +334377,8 @@ static void cx_settle(Cx *q, CxNode *n) {
     }
     if (n->kind == CXN_REAL) { n->value = cx_real_integral(q, n, &note->roots, &note->poles, &note->way); return; }
     if (n->kind == CXN_SERIES) { n->value = cx_series(q, n, &note->roots); return; }
+    if (n->kind == CXN_ZEROS) { int region = n->infinite; n->infinite = 0; n->value = cx_zero_count(q, n, region, note->zeros); return; }
+    if (n->kind == CXN_INDEX) { n->value = cx_path_index(q, n); return; }
     CxPoly top, bottom, series[CX_SERIES];
     int far = n->a && n->a->kind == CXN_INFINITY, order;
     if (!far) note->at = cx_point(q, n->a);
@@ -334888,6 +335285,13 @@ static void cx_explain(Cx *q) {
                 if (!cx_write(q, cx_whole(q, note->roots.root[j].at), text, sizeof text)) return;
                 proof_add("With $w=%s$ a power of $w$ is the ratio of a piece, and the roots of unity select its terms in the series of the exponential or of the logarithm. ", text);
             }
+        } else if (n->kind == CXN_ZEROS) {
+            proof_add("\\textbf{Zeros %d.} The function has no zero on the edge of the region. By the argument principle the number of its zeros inside, each counted with its "
+                      "multiplicity, is the number of turns that its value makes around $0$ while the variable runs along the edge; where one term is larger in modulus than the "
+                      "sum of the others, by Rouch\\'e's theorem only that term counts. ", k + 1);
+        } else if (n->kind == CXN_INDEX) {
+            proof_add("\\textbf{Winding number %d.} The path does not meet the point. The number of its turns around the point is counted by following the half planes "
+                      "in which each piece of it lies. ", k + 1);
         } else {
             proof_add("\\textbf{Expansion %d.} Put $%c=%s$ and expand numerator and denominator in powers of $w$. ", k + 1, n->name < 256 ? n->name : 'z',
                       n->a->kind == CXN_INFINITY ? "1/w" : "a+w");
@@ -334938,6 +335342,8 @@ static int cx_block(Cx *q) {
             }
             continue;
         }
+        if (note->node->kind == CXN_INDEX) continue;   /* non c'è niente da aggiungere */
+        if (note->node->kind == CXN_ZEROS) { cert_add("zeros %lld %lld %lld\n", note->zeros[0], note->zeros[1], note->zeros[2]); continue; }
         if (note->node->kind == CXN_REAL) {
             cert_add("real %d %d %d\n", note->way.form, note->way.part, note->roots.count);
             if (note->way.form == CX_FORM_WAVE) {
@@ -334993,7 +335399,7 @@ static const char *cx_certify(const char *source, const char *answer) {
 }
 /* 1 se la formula contiene uno degli atomi di questa famiglia. */
 static int cx_ours(const char *text) {
-    static const char *const marks[] = {"\\oint", "\\operatorname{Res}", "\\operatorname{ord}_", "\\lim_{\\mathbb{C}\\ni",
+    static const char *const marks[] = {"\\oint", "\\operatorname{Res}", "\\operatorname{ord}_", "\\lim_{\\mathbb{C}\\ni", "\\operatorname{Zeros}_", "\\operatorname{Ind}_",
                                        "\\operatorname{Holomorphic}", "\\operatorname{Differentiable}_", "\\operatorname{Harmonic", "\\frac{\\partial"};
     for (size_t i = 0; i < sizeof marks / sizeof *marks; i++) if (strstr(text, marks[i])) return 1;
     if (strstr(text, "\\mathbb{C}") && strstr(text, "\\frac{d")) return 1;

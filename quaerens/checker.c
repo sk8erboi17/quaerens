@@ -184195,7 +184195,10 @@ typedef struct { int kind, name, positive, declared, closed, zero, place, mate, 
  * R residuo, o ordine, l limite, M integrale reale da a a b: f è la funzione e
  * value il valore, infinite il segno di un valore infinito. A arcotangente; D derivata di
  * a, con il valore in b e in f, se c'è, ciò che deve essere nullo (500m). S serie con il primo
- * indice in a e il termine in f, n il suo indice, ! fattoriale (500n). */
+ * indice in a e il termine in f, n il suo indice, ! fattoriale (500n). Z numero degli zeri di f: name è
+ * 0 per il piano intero, 1 per un cerchio o un anello e 2 per un rettangolo, a e b le quantità dentro i
+ * moduli, list i quattro limiti (500q). J indice rispetto a b del contorno a, o del cammino f fra list[0]
+ * e list[1]. */
 typedef struct CkCxNode CkCxNode;
 struct CkCxNode { int op, name, count, infinite; CkNum number; CkCxValue value; CkCxNode *a, *b, *f, **list; };
 /* Una riga branch: w è la radice principale di indice q di v, il logaritmo se q = 0. */
@@ -184216,6 +184219,8 @@ typedef struct { int relation; CkCxNode *left, *right; } CkCxPart;
 typedef struct { long long letter, sign; } CkCxCase;
 /* Una domanda di 500p rimasta senza risposta: la chiave del numero, 0 se non c'è, e i suoi limiti. */
 typedef struct { unsigned long long key; int strict, left; } CkCxOpen;
+/* I valori della variabile legata su un pezzo di contorno (500q): size e^{i at} se round, at altrimenti. */
+typedef struct { int round; CkIv size, at; } CkCxArc;
 /* Lo stato di un controllo. turn ha N righe di degree coordinate, le potenze di
  * \zeta; wave i loro intervalli, per livello di precisione. z e bar sono i valori
  * della variabile legata, bar noto solo se conjugated. spin è il significato
@@ -184225,7 +184230,8 @@ typedef struct { unsigned long long key; int strict, left; } CkCxOpen;
  * 0 mentre un atomo sta per un altro numero. map è la funzione di un predicato, variable
  * la sua lettera, e denied dice che l'enunciato è la negazione del predicato. way è il verso in
  * esame di un'equivalenza, 1 o 2, 0 se l'enunciato non lo è; asked conta le domande di 500p, deepest è quanto possono annidarsi, e open
- * ricorda quelle senza risposta; signs conta le domande sul segno, glance è il loro limite, 0 se non c'è, e most quello di tutta la ricerca. I campi da at
+ * ricorda quelle senza risposta; signs conta le domande sul segno, glance è il loro limite, 0 se non c'è, e most quello di tutta la ricerca. arc è il pezzo di contorno su cui sta la variabile legata, NULL se non
+ * ha un valore, e looks conta i pezzi guardati. I campi da at
  * in poi sono del lettore: index è l'indice di una serie, differential è la variabile il cui dz chiude l'integrando. */
 typedef struct {
     int order, degree, atoms, tasks, branches, factors, sampling, conjugated, spin, logs, premises, cases, empty, letters, parts, rules, early;
@@ -184243,6 +184249,8 @@ typedef struct {
     CkCxRule rule[CK_CX_ITEMS];
     CkCxOpen open[CK_CX_OPEN];
     CkCxValue z, bar;
+    const CkCxArc *arc;
+    long long looks;
     const char *at;
     int bound, index, differential, closed, bars, depth;
 } CkCx;
@@ -184671,6 +184679,16 @@ static int ck_cx_box(CkCx *q, const CkCxSum *p, int level, CkIv *out) {
                 if (t->e[k] < 0) { re = ck_num_mul(re, ck_num_inv(size)); im = ck_num_neg(ck_num_mul(im, ck_num_inv(size))); }
                 if (!ck_wy_number_box(&factor[0], re, bits) || !ck_wy_number_box(&factor[1], im, bits)) return 0;
                 for (int n = t->e[k] < 0 ? -t->e[k] : t->e[k]; n > 0; n--) if (!ck_cx_box_times(term, term, factor, bits)) return 0;
+                continue;
+            }
+            if (a->kind == CK_CX_BOUND && q->arc) {
+                /* size^{n}(\cos n\theta + i\sin n\theta), o la potenza di un numero reale. */
+                const int round = q->arc->round;
+                ck_iv_int(&x, t->e[k]);
+                ck_iv_int(&factor[0], 1); ck_iv_int(&factor[1], 0);
+                if ((round && (!ck_iv_mul(&x, &x, &q->arc->at, bits) || !ck_cx_box_turn(factor, &x, bits))) || !ck_iv_powi(&v, round ? &q->arc->size : &q->arc->at, t->e[k], bits)) return 0;
+                under[0] = v; ck_iv_int(&under[1], 0);
+                if (!ck_cx_box_times(factor, factor, under, bits) || !ck_cx_box_times(term, term, factor, bits)) return 0;
                 continue;
             }
             if (a->kind == CK_CX_ROOT) { if (!ck_cx_box(q, &a->square, level, under) || ck_iv_sqrt(&v, &under[0], bits) < 0 || !v.known) return 0; }
@@ -185336,6 +185354,20 @@ static CkCxNode *ck_cx_end(CkCx *q) {
     if (ck_cx_next(q, "{")) return ck_cx_inside(q, "{", "}");
     return isdigit((unsigned char)*q->at) ? ck_cx_literal(ck_num_int(*q->at++ - '0')) : ck_cx_primary(q);
 }
+/* |z - a| = r: il centro va in a e il raggio in b; name prende la variabile. */
+static CkCxNode *ck_cx_circle_node(CkCx *q) {
+    CkCxNode *n = ck_cx_node('O', NULL, NULL);
+    if (!n || !ck_cx_need(q, "|") || !ck_cx_bind(q, n->name = ck_cx_letter(q))) { ck_cx_halt("the formula is outside the notation of complex values"); return NULL; }
+    q->bars = 1;
+    /* z - a_1 + a_2: ciò che segue la variabile è l'opposto del centro. */
+    if (!ck_cx_next(q, "|") && !ck_cx_next(q, "-") && !ck_cx_next(q, "+")) { ck_cx_halt("a circle is written |z - a| = r"); return NULL; }
+    n->a = ck_cx_next(q, "|") ? ck_cx_literal(ck_num_int(0)) : ck_cx_negative(ck_cx_sum_node(q));
+    q->bars = 0;
+    if (!ck_cx_need(q, "|") || !ck_cx_need(q, "=")) return NULL;
+    n->b = ck_cx_sum_node(q);
+    q->bound = 0;
+    return n;
+}
 /* Un integrale; round dice se è \oint. */
 static CkCxNode *ck_cx_contour_node(CkCx *q, int round) {
     CkCxNode *n = ck_cx_node('O', NULL, NULL), *item[16];
@@ -185361,15 +185393,8 @@ static CkCxNode *ck_cx_contour_node(CkCx *q, int round) {
         if (!n->list || !ck_cx_need(q, "]")) return NULL;
         memcpy(n->list, item, (size_t)n->count * sizeof *item);
     } else {
-        if (!round || !ck_cx_need(q, "|") || !ck_cx_bind(q, name = ck_cx_letter(q))) { ck_cx_halt("the formula is outside the notation of complex values"); return NULL; }
-        q->bars = 1;
-        /* z - a_1 + a_2: ciò che segue la variabile è l'opposto del centro. */
-        if (!ck_cx_next(q, "|") && !ck_cx_next(q, "-") && !ck_cx_next(q, "+")) { ck_cx_halt("a circle is written |z - a| = r"); return NULL; }
-        n->a = ck_cx_next(q, "|") ? ck_cx_literal(ck_num_int(0)) : ck_cx_negative(ck_cx_sum_node(q));
-        q->bars = 0;
-        if (!ck_cx_need(q, "|") || !ck_cx_need(q, "=")) return NULL;
-        n->b = ck_cx_sum_node(q);
-        q->bound = 0;
+        if (!round || !(n = ck_cx_circle_node(q))) { ck_cx_halt("the formula is outside the notation of complex values"); return NULL; }
+        name = n->name;
     }
     if (plane && !ck_cx_need(q, "}")) return NULL;
     if (!name) {
@@ -185535,6 +185560,79 @@ static CkCxNode *ck_cx_series_node(CkCx *q) {
     q->differential = differential;
     return ck_cx_task(q, n);
 }
+static CkCxNode *ck_cx_argument(CkCx *q);
+static int ck_cx_mentions(const CkCxNode *n, int conjugate);
+/* Una quantità di una regione: *kind è 1 per |z - c|, 2 per la parte reale di z, 3 per quella
+ * immaginaria, 0 per un numero senza z. Dei primi tre casi ritorna ciò che sta dentro. */
+static CkCxNode *ck_cx_zone_side(CkCx *q, int *kind) {
+    const char *start = q->at;
+    *kind = ck_cx_take(q, "\\operatorname{Re}") || ck_cx_take(q, "\\Re") ? 2 : ck_cx_take(q, "\\operatorname{Im}") || ck_cx_take(q, "\\Im") ? 3 : 0;
+    CkCxNode *n = *kind ? ck_cx_argument(q) : NULL;
+    if (n && n->op == 'z') return n;
+    q->at = start; *kind = 0;
+    n = ck_cx_sum_node(q);
+    if (!n || !ck_cx_mentions(n, 0)) return n;
+    if (n->op != 'r' || !n->b) { ck_cx_halt("a region outside the supported discs, rings and rectangles"); return NULL; }
+    *kind = 1;
+    return n->b;
+}
+static int ck_cx_relation(CkCx *q);
+/* \operatorname{Zeros}_{D}(z \mapsto f). */
+static CkCxNode *ck_cx_zeros_node(CkCx *q) {
+    CkCxNode *n = ck_cx_node('Z', NULL, NULL);
+    int differential = q->differential;
+    if (!n || !(n->list = ck_cx_room(4, sizeof *n->list)) || !ck_cx_need(q, "_") || !ck_cx_need(q, "{")) return NULL;
+    for (int k = 0; k < 4; k++) n->list[k] = NULL;
+    n->count = 4;
+    if (ck_cx_take(q, "\\{")) {
+        if (!ck_cx_bind(q, ck_cx_letter(q)) || !ck_cx_need(q, "\\in") || !ck_cx_need(q, "\\mathbb{C}") || !ck_cx_need(q, "\\mid")) return NULL;
+        do {
+            int here, next, relation, links = 0;
+            CkCxNode *left = ck_cx_zone_side(q, &here), *right;
+            for (; ck_cx_live() && (relation = ck_cx_relation(q)); left = right, here = next, links++) {
+                right = ck_cx_zone_side(q, &next);
+                const int kind = here ? here : next, below = (here != 0) == (relation < 5), shape = kind == 1 ? 1 : 2, place = 2 * (kind == 3) + below;
+                /* below dice che la quantità sta sotto il suo limite, cioè che il limite è quello superiore. */
+                if (!ck_cx_live() || relation < 3 || !here == !next || (n->name && n->name != shape) || n->list[place]) { ck_cx_halt("a region outside the supported discs, rings and rectangles"); return NULL; }
+                n->name = shape;
+                n->list[place] = here ? right : left;
+                if (shape == 1) *(n->a ? &n->b : &n->a) = here ? left : right;
+            }
+            if (!links) { ck_cx_halt("a region outside the supported discs, rings and rectangles"); return NULL; }
+        } while (ck_cx_take(q, "\\land"));
+        q->bound = 0;
+        if (!ck_cx_need(q, "\\}")) return NULL;
+    } else if (!ck_cx_need(q, "\\mathbb{C}")) return NULL;
+    if (!ck_cx_need(q, "}") || !ck_cx_need(q, "(") || !ck_cx_bind(q, ck_cx_letter(q)) || !ck_cx_need(q, "\\mapsto")) return NULL;
+    q->differential = 0;
+    n->f = ck_cx_sum_node(q);
+    q->differential = differential; q->bound = 0;
+    return ck_cx_need(q, ")") ? ck_cx_task(q, n) : NULL;
+}
+/* \operatorname{Ind}_{\gamma}(a). */
+static CkCxNode *ck_cx_turns_node(CkCx *q) {
+    CkCxNode *n = ck_cx_node('J', NULL, NULL), *item[16];
+    int count = 0;
+    if (!n || !ck_cx_need(q, "_") || !ck_cx_need(q, "{")) return NULL;
+    if (ck_cx_take(q, "[")) {
+        do {
+            if (count == 16) { ck_cx_halt("too many vertices"); return NULL; }
+            item[count++] = ck_cx_sum_node(q);
+        } while (ck_cx_take(q, ","));
+        CkCxNode **list = ck_cx_room((size_t)count, sizeof *list);
+        if (!list || !ck_cx_need(q, "]")) return NULL;
+        memcpy(list, item, (size_t)count * sizeof *item);
+        if (ck_cx_take(q, "\\ni")) {
+            if (count != 2 || !ck_cx_bind(q, ck_cx_letter(q)) || !ck_cx_need(q, "\\mapsto")) { ck_cx_halt("a path outside the notation of complex values"); return NULL; }
+            n->list = list; n->count = 2;
+            n->f = ck_cx_sum_node(q);
+            q->bound = 0;
+        } else if ((n->a = ck_cx_node('G', NULL, NULL))) { n->a->list = list; n->a->count = count; }
+    } else n->a = ck_cx_circle_node(q);
+    if (!ck_cx_need(q, "}")) return NULL;
+    n->b = ck_cx_inside(q, "(", ")");
+    return ck_cx_task(q, n);
+}
 static CkCxNode *ck_cx_factor_node(CkCx *q);
 /* L'argomento di una funzione senza parentesi: un fattore con la sua potenza, e
  * un numero prende le lettere e il \pi che lo seguono. \sin tx si rifiuta: molti
@@ -185607,6 +185705,8 @@ static CkCxNode *ck_cx_primary(CkCx *q) {
     if (ck_cx_take(q, "\\int")) return ck_cx_contour_node(q, 0);
     if (ck_cx_take(q, "\\operatorname{Res}")) return ck_cx_point_node(q, 'R');
     if (ck_cx_take(q, "\\operatorname{ord}")) return ck_cx_point_node(q, 'o');
+    if (ck_cx_take(q, "\\operatorname{Zeros}")) return ck_cx_zeros_node(q);
+    if (ck_cx_take(q, "\\operatorname{Ind}")) return ck_cx_turns_node(q);
     if (ck_cx_take(q, "\\lim")) return ck_cx_point_node(q, 'l');
     if (ck_cx_take(q, "\\sum")) return ck_cx_series_node(q);
     for (size_t i = 0; i < sizeof function / sizeof *function; i++) if (ck_cx_take(q, function[i].word)) {
@@ -187155,8 +187255,12 @@ static CkCxValue ck_cx_real(CkCx *q, const CkCxNode *c) {
     return f;
 }
 /* Il valore di un nodo con una variabile propria. */
+static CkCxValue ck_cx_zeros(CkCx *q, const CkCxNode *n);
+static CkCxValue ck_cx_path_turns(CkCx *q, const CkCxNode *n);
 static void ck_cx_settle(CkCx *q, CkCxNode *n) {
     n->infinite = 0;
+    if (n->op == 'Z') { n->value = ck_cx_zeros(q, n); return; }
+    if (n->op == 'J') { n->value = ck_cx_path_turns(q, n); return; }
     if (strchr("OGW", n->op)) { n->value = ck_cx_contour(q, n); return; }
     if (n->op == 'M') { n->value = ck_cx_real(q, n); return; }
     if (n->op == 'S') { n->value = ck_cx_series_value(q, n); return; }
@@ -187826,9 +187930,14 @@ static int ck_cx_no_less(CkCx *q, CkCxSum p, int strict, int depth) {
     if (!sure && q->asked <= 6000 && q->signs <= q->most) *old = (CkCxOpen){key, strict, q->deepest - depth};
     return sure;
 }
+/* Dimentica i "non so", e permette domande annidate quanto si può. */
+static void ck_cx_afresh(CkCx *q) {
+    memset(q->open, 0, sizeof q->open);
+    q->deepest = 8; q->asked = 0;
+}
 /* La stessa domanda da fuori di 500p: con altre ipotesi, i "non so" di prima non valgono più. */
 static int ck_cx_ask(CkCx *q, CkCxSum p, int strict, int depth) {
-    memset(q->open, 0, sizeof q->open);
+    ck_cx_afresh(q);
     /* Prima le risposte corte: si concede un passo in più alla volta. Una prova trovata dal
      * programma ne vuole pochi, e chi non ne ha una non deve costare di più. */
     q->most = q->signs + CK_CX_SIGNS;
@@ -187854,6 +187963,257 @@ static int ck_cx_distance(CkCx *q, CkCxValue small, CkCxValue large, CkCxSum *p)
     return ck_cx_live();
 }
 
+/* 500q. GLI ZERI IN UNA REGIONE E I GIRI DI UN CAMMINO
+ *
+ * Teacher. f ha solo somme, prodotti, potenze intere e quozienti per numeri, ed esponenziali: è
+ * olomorfa in tutto il piano. Se non si annulla sul bordo di una regione limitata, dentro ha tanti
+ * zeri, contati con la molteplicità, quanti sono i giri di f intorno a 0 mentre la variabile percorre
+ * il bordo con la regione a sinistra (principio dell'argomento). In un anello i giri del cerchio interno
+ * si tolgono. La riga zeros p s R del certificato dice, per il cerchio esterno e per quello
+ * interno, come si contano:
+ * 1. con -1 si segue f. Il bordo si divide in pezzi, e un pezzo è buono quando il rettangolo che
+ *    contiene i valori di f sta da una sola parte di uno dei due assi. Quattro semipiani, a destra, in
+ *    alto, a sinistra e in basso; due pezzi vicini hanno un valore in comune, quindi i loro semipiani
+ *    si incontrano e sono uguali o vicini, e da uno all'altro f fa un quarto di giro in più, in meno, o
+ *    nessuno. Dentro un semipiano l'argomento ha un solo ramo, dunque la somma dei quarti a cammino
+ *    chiuso è 4 volte il numero dei giri. Un pezzo non buono si taglia a metà. Se f si annulla sul
+ *    bordo qualche pezzo non è mai buono, e il controllo si arrende;
+ * 2. con p \ge 0 c'è un termine cx^{p}e^{u} con |c|r^{p}\min e^{\operatorname{Re}u} > \sum dei massimi degli altri su |x| = r:
+ *    f vale quel termine per un fattore di parte reale positiva, che non fa giri, e il termine ne
+ *    fa p, perché e^{u} non ne fa (Rouché). Qui |\operatorname{Re}(u_{m}x^{m})| \le |u_{m}|r^{m}.
+ * In tutto il piano un polinomio ha tanti zeri quanto il grado. R > 0 serve a un rettangolo con
+ * dei lati all'infinito: il termine di grado massimo n supera gli altri su |x| = R, e allora anche fuori,
+ * perché diviso per |x|^{n} il resto diminuisce. Non ci sono zeri con |x| \ge R, e quei lati possono stare a
+ * distanza R. */
+enum { CK_CX_PIECE_LEVEL = 26, CK_CX_LOOKS = 60000 };
+/* 1 se nell'albero la variabile entra solo in somme, prodotti, potenze, quozienti ed esponenziali. */
+static int ck_cx_basic(const CkCxNode *n) { return !ck_cx_mentions(n, 0) || (strchr("zy+-*/^E", n->op) && (!n->a || ck_cx_basic(n->a)) && (!n->b || ck_cx_basic(n->b))); }
+/* I giri intorno a 0 di un cammino seguito a pezzi: il semipiano di adesso e il primo, da 0 a 3, -1
+ * se non c'è, e i quarti di giro fatti. */
+typedef struct { int now, start; long long quarters; } CkCxTurns;
+/* Segue f mentre la variabile va da 0 a span: size e^{i\theta} se round, un numero reale altrimenti. */
+static int ck_cx_run(CkCx *q, CkCxSum f, int round, const CkIv *size, const CkIv *span, CkCxTurns *turns) {
+    const long long bits = 96;
+    CkCxArc arc = {round, *size, *span};
+    int level = 3;
+    /* I pezzi [\frac{n}{2^{level}}, \frac{n+1}{2^{level}}], in ordine; dopo un pezzo buono si torna a quelli larghi. */
+    for (long long n = 0; n < 1LL << level; ) {
+        CkIv a, b, box[2];
+        if (!ck_cx_live() || ++q->looks > CK_CX_LOOKS || !ck_iv_ratio(&a, n, 1LL << level, bits) || !ck_iv_ratio(&b, n + 1, 1LL << level, bits)) return 0;
+        ck_iv_hull(&a, &a, &b);
+        if (!ck_iv_mul(&arc.at, &a, span, bits)) return 0;
+        q->arc = &arc;
+        const int seen = ck_cx_box(q, &f, 0, box), side[2] = {seen ? ck_iv_sign(&box[0]) : 0, seen ? ck_iv_sign(&box[1]) : 0};
+        q->arc = NULL;
+        int next = -1;
+        for (int k = 0; k < 4; k++) if (side[k % 2] == (k < 2 ? 1 : -1) && (turns->now < 0 || (k - turns->now) % 4 != 2) && (turns->now < 0 || (turns->now - k) % 4 != 2) && (next < 0 || k == turns->now)) next = k;
+        if (next < 0) {
+            if (++level > CK_CX_PIECE_LEVEL) return 0;
+            n *= 2;
+            continue;
+        }
+        if (turns->now < 0) turns->start = next;
+        else if (next != turns->now) turns->quarters += (next - turns->now + 4) % 4 == 1 ? 1 : -1;
+        turns->now = next;
+        for (n++; level > 3 && n % 2 == 0; level--) n /= 2;
+    }
+    return 1;
+}
+/* I giri completi, tornati al primo pezzo. */
+static long long ck_cx_full_turns(CkCxTurns t) {
+    if (t.start != t.now) t.quarters += (t.start - t.now + 4) % 4 == 1 ? 1 : -1;
+    return t.quarters / 4;
+}
+/* f senza l'esponenziale comune a tutti i termini, che non si annulla e non fa giri. */
+static CkCxSum ck_cx_peeled(const CkCx *q, CkCxSum f) {
+    const CkCxSum none = {0, 0, NULL};
+    CkCxSum out = none;
+    for (int i = 0; i < f.count; i++) {
+        CkCxTerm t = f.term[i];
+        if (!ck_cx_same(q, t.up ? t.up : &none, f.term->up ? f.term->up : &none)) return f;
+        t.up = NULL;
+        ck_cx_insert(q, &out, &t);
+    }
+    return out;
+}
+/* Il passo 2: 1 se su |x| = r un termine di grado power supera la somma degli altri. */
+static int ck_cx_ruled(CkCx *q, CkCxSum f, CkCxSum r, long long power) {
+    CkCxClass *c = ck_cx_room(CK_CX_CLASSES, sizeof *c);
+    CkCxSum least[CK_CX_CLASSES], sum = {0, 0, NULL}, most[CK_CX_CLASSES];
+    int count = c ? ck_cx_classes(q, f, c) : 0, known[CK_CX_CLASSES] = {0};
+    for (int k = 0; k < count && ck_cx_live(); k++) {
+        CkCxSum reach = {0, 0, NULL}, size, w = c[k].coefficient, bar = ck_cx_bar(q, w);
+        int far = 0;
+        if (c[k].power < 0) return 0;
+        for (int i = 0; i < c[k].with.count; i++) if (c[k].with.term[i].e[1] > far) far = c[k].with.term[i].e[1];
+        ck_cx_afresh(q);
+        for (int m = 1; m <= far; m++) {
+            CkCxSum part = {0, 0, NULL};
+            for (int i = 0; i < c[k].with.count; i++) if (c[k].with.term[i].e[1] == m) { CkCxTerm t = c[k].with.term[i]; t.e[1] = 0; ck_cx_insert(q, &part, &t); }
+            if (!ck_cx_total(q, part, 0, &size)) return 0;
+            reach = ck_cx_plus(q, reach, ck_cx_times(q, size, ck_cx_power(q, r, m)), ck_num_int(1));
+        }
+        if (!ck_cx_total(q, w, 0, &size)) return 0;
+        const CkCxSum scale = ck_cx_power(q, r, c[k].power);
+        most[k] = ck_cx_times(q, ck_cx_times(q, size, scale), ck_cx_exp(q, reach));
+        sum = ck_cx_plus(q, sum, most[k], ck_num_int(1));
+        if (c[k].power != power) continue;
+        /* Di sotto il modulo dev'essere esatto: un termine solo, o un numero reale con un segno. */
+        if (w.count == 1) known[k] = ck_cx_weight(q, w.term, &size);
+        else if (ck_cx_same(q, &w, &bar)) {
+            known[k] = ck_cx_ask(q, size = w, 0, 0);
+            if (!known[k]) known[k] = ck_cx_ask(q, size = ck_cx_scale(q, w, ck_num_int(-1)), 0, 0);
+        }
+        if (known[k]) least[k] = ck_cx_times(q, ck_cx_times(q, size, scale), ck_cx_exp(q, ck_cx_scale(q, reach, ck_num_int(-1))));
+    }
+    for (int k = 0; k < count && ck_cx_live(); k++)
+        if (known[k] && ck_cx_ask(q, ck_cx_plus(q, least[k], ck_cx_plus(q, sum, most[k], ck_num_int(-1)), ck_num_int(-1)), 1, 0)) return 1;
+    return 0;
+}
+/* Il grado di f, un polinomio con il primo coefficiente non nullo; -1 se non si sa. */
+static int ck_cx_full_degree(CkCx *q, CkCxSum f) {
+    CkCxClass *c = ck_cx_room(CK_CX_CLASSES, sizeof *c);
+    int count = c ? ck_cx_classes(q, f, c) : 0, top = 0;
+    if (!count) return -1;
+    for (int k = 0; k < count; k++) {
+        if (c[k].with.count || c[k].power < 0) return -1;
+        if (c[k].power > c[top].power) top = k;
+    }
+    return ck_cx_nonzero(q, c[top].coefficient) ? c[top].power : -1;
+}
+/* f con centre + step x al posto della variabile, e, se straight, con x reale. */
+static CkCxValue ck_cx_moved(CkCx *q, const CkCxNode *f, CkCxSum centre, CkCxSum step, int straight) {
+    const CkCxSum x = ck_cx_single(q, ck_num_int(1), 0, 1, 1);
+    q->z = ck_cx_whole(q, ck_cx_plus(q, centre, ck_cx_times(q, step, x), ck_num_int(1)));
+    if (straight) q->bar = ck_cx_whole(q, ck_cx_plus(q, ck_cx_bar(q, centre), ck_cx_times(q, ck_cx_bar(q, step), x), ck_num_int(1)));
+    q->conjugated = straight;
+    CkCxValue v = ck_cx_eval(q, f);
+    q->conjugated = 0;
+    return v;
+}
+/* Gli zeri in |x| < r, contati come dice way. */
+static long long ck_cx_in_disc(CkCx *q, CkCxSum f, CkCxSum r, long long way) {
+    CkCxTurns t = {-1, -1, 0};
+    CkIv size[2], span, two;
+    if (ck_cx_must(q, r) <= 0) ck_reject("the radius is not positive");
+    if (!ck_cx_live()) return 0;
+    if (way >= 0) {
+        if (!ck_cx_ruled(q, f, r, way)) ck_reject("the term of the certificate is not larger than the others on the edge");
+        return way;
+    }
+    ck_iv_int(&two, 2);
+    if (!ck_cx_box(q, &r, 0, size) || !ck_iv_pi(&span, 96) || !ck_iv_mul(&span, &span, &two, 96) || !ck_cx_run(q, f, 1, &size[0], &span, &t)) {
+        ck_cx_halt("the function cannot be followed along the edge of the region");
+        return 0;
+    }
+    return ck_cx_full_turns(t);
+}
+/* Il valore di un nodo Z. */
+static CkCxValue ck_cx_zeros(CkCx *q, const CkCxNode *n) {
+    const CkCxSum none = {0, 0, NULL}, one = ck_cx_int(q, 1), x = ck_cx_single(q, ck_num_int(1), 0, 1, 1);
+    const CkCxValue zero = ck_cx_whole(q, none);
+    CkCxSum side[4], centre = none;
+    long long outer, inner, far, total;
+    if (!ck_word("zeros") || !ck_read_integer(&outer) || !ck_read_integer(&inner) || !ck_read_integer(&far) || !ck_tr_line() || outer < -1 || inner < -1 || far < 0 || far > 1LL << 30) {
+        ck_reject("the data of a number of zeros are missing");
+        return zero;
+    }
+    if (!ck_cx_entire(q, n->f) || !ck_cx_basic(n->f)) ck_cx_halt("a function that is not known to be holomorphic in the whole plane");
+    for (int k = 0; k < 2; k++) if (k ? n->b : n->a) {
+        /* z - c, con lo stesso c nei due moduli. */
+        q->z = ck_cx_whole(q, x);
+        CkCxSum c = ck_cx_minus(q, x, ck_cx_flat(q, ck_cx_eval(q, k ? n->b : n->a)));
+        if (ck_cx_uses(&c, 1) || (k && !ck_cx_same(q, &c, &centre))) ck_cx_halt("a region outside the supported discs, rings and rectangles");
+        centre = c;
+    }
+    for (int k = 0; k < 4 && ck_cx_live(); k++) if (n->list[k]) {
+        side[k] = ck_cx_flat(q, ck_cx_eval(q, n->list[k]));
+        CkCxSum bar = ck_cx_bar(q, side[k]);
+        if (!ck_cx_same(q, &side[k], &bar)) ck_cx_halt("a region outside the supported discs, rings and rectangles");
+    }
+    if (!ck_cx_live()) return zero;
+    const CkCxSum f = ck_cx_peeled(q, ck_cx_flat(q, ck_cx_moved(q, n->f, centre, one, 0)));
+    if (n->name < 2) {
+        if (n->list[1]) total = ck_cx_in_disc(q, f, side[1], outer);
+        else if ((total = ck_cx_full_degree(q, f)) < 0) ck_cx_halt("the zeros in an unbounded region need a polynomial with a first coefficient different from zero");
+        if (n->list[0] && ck_cx_live()) {
+            if (n->list[1] && ck_cx_must(q, ck_cx_minus(q, side[1], side[0])) <= 0) ck_reject("the region has no points");
+            total -= ck_cx_in_disc(q, f, side[0], inner);
+        }
+        return ck_cx_live() ? ck_cx_whole(q, ck_cx_int(q, total)) : zero;
+    }
+    if (far) {
+        const CkCxSum edge = ck_cx_int(q, far);
+        const int degree = ck_cx_full_degree(q, f);
+        if (degree < 0 || !ck_cx_ruled(q, f, edge, degree)) { ck_reject("some zeros may lie beyond the distance of the certificate"); return zero; }
+        for (int k = 0; k < 4 && ck_cx_live(); k++) {
+            if (!n->list[k]) side[k] = ck_cx_scale(q, edge, ck_num_int(k % 2 ? 1 : -1));
+            else if (ck_cx_must(q, ck_cx_minus(q, edge, side[k])) <= 0 || ck_cx_must(q, ck_cx_plus(q, edge, side[k], ck_num_int(1))) <= 0) ck_reject("a side of the region lies beyond the distance of the certificate");
+        }
+    } else if (!n->list[0] || !n->list[1] || !n->list[2] || !n->list[3]) ck_reject("the distance of the zeros is missing");
+    for (int k = 0; k < 4 && ck_cx_live(); k += 2) if (ck_cx_must(q, ck_cx_minus(q, side[k + 1], side[k])) <= 0) ck_reject("the region has no points");
+    /* I quattro lati in verso antiorario, ognuno da un vertice al successivo. */
+    CkCxTurns t = {-1, -1, 0};
+    CkIv unit;
+    CkCxSum corner[5];
+    ck_iv_int(&unit, 1);
+    for (int k = 0; k < 5 && ck_cx_live(); k++) corner[k] = ck_cx_plus(q, side[k == 1 || k == 2], ck_cx_times(q, ck_cx_unit(q), side[k == 2 || k == 3 ? 3 : 2]), ck_num_int(1));
+    for (int k = 0; k < 4 && ck_cx_live(); k++) {
+        CkCxSum g = ck_cx_flat(q, ck_cx_moved(q, n->f, corner[k], ck_cx_minus(q, corner[k + 1], corner[k]), 0));
+        if (!ck_cx_live() || !ck_cx_run(q, g, 0, &unit, &unit, &t)) ck_cx_halt("the function cannot be followed along the edge of the region");
+    }
+    return ck_cx_live() ? ck_cx_whole(q, ck_cx_int(q, ck_cx_full_turns(t))) : zero;
+}
+/* 1 se nessun divisore scritto in n si annulla quando la variabile va da from a from + step: così il
+ * cammino è definito dappertutto, anche dove il conto semplifica. */
+static int ck_cx_defined(CkCx *q, const CkCxNode *n, CkCxSum from, CkCxSum step) {
+    if (!n || !ck_cx_mentions(n, 0)) return 1;
+    if (!ck_cx_defined(q, n->a, from, step) || !ck_cx_defined(q, n->b, from, step)) return 0;
+    const CkCxNode *under = n->op == '/' ? n->b : n->op == '^' ? n->a : NULL;
+    if (!under || !ck_cx_mentions(under, 0)) return 1;
+    if (n->op == '^') {
+        /* Una potenza intera non negativa è definita ovunque; una frazionaria no. */
+        CkNum power;
+        if (ck_cx_mentions(n->b, 0) || !ck_cx_rational(q, ck_cx_flat(q, ck_cx_eval(q, n->b)), &power) || !ck_num_is_int(power)) return 0;
+        if (ck_num_sign(power) >= 0) return 1;
+    }
+    CkCxValue v = ck_cx_moved(q, under, from, step, 1);
+    CkIv unit;
+    CkCxTurns t = {-1, -1, 0};
+    ck_iv_int(&unit, 1);
+    return ck_cx_live() && ck_cx_run(q, v.top, 0, &unit, &unit, &t);
+}
+/* Il valore di un nodo J. Di un cammino \frac{n}{d} si contano i giri di n - ad, meno quelli di d. */
+static CkCxValue ck_cx_path_turns(CkCx *q, const CkCxNode *n) {
+    CkCxSum none = {0, 0, NULL}, point = ck_cx_flat(q, ck_cx_eval(q, n->b));
+    CkCxValue zero = ck_cx_whole(q, none);
+    if (n->a) {
+        CkCxSum v[16], square = none;
+        if (n->a->op == 'O') {
+            v[0] = ck_cx_flat(q, ck_cx_eval(q, n->a->a));
+            CkCxSum radius = ck_cx_flat(q, ck_cx_eval(q, n->a->b));
+            if (ck_cx_must(q, radius) <= 0) ck_reject("the radius is not positive");
+            square = ck_cx_times(q, radius, radius);
+        } else for (int k = 0; k < n->a->count; k++) v[k] = ck_cx_flat(q, ck_cx_eval(q, n->a->list[k]));
+        return ck_cx_live() ? ck_cx_whole(q, ck_cx_int(q, ck_cx_index(q, n->a, v, square, point))) : zero;
+    }
+    CkCxSum from = ck_cx_flat(q, ck_cx_eval(q, n->list[0])), to = ck_cx_flat(q, ck_cx_eval(q, n->list[1])), step = ck_cx_minus(q, to, from), first = ck_cx_bar(q, from), last = ck_cx_bar(q, to);
+    if (!ck_cx_live()) return zero;
+    if (!ck_cx_same(q, &from, &first) || !ck_cx_same(q, &to, &last) || ck_cx_must(q, step) <= 0) ck_cx_halt("the interval of a path is not an interval of real numbers");
+    if (!ck_cx_basic(n->f) || !ck_cx_defined(q, n->f, from, step)) ck_cx_halt("a path that is not known to be defined and continuous");
+    if (!ck_cx_live()) return zero;
+    if (!ck_cx_equal(q, ck_cx_moved(q, n->f, from, none, 1), ck_cx_moved(q, n->f, to, none, 1))) { ck_reject("the path is not closed"); return zero; }
+    CkCxValue v = ck_cx_moved(q, n->f, from, step, 1);
+    long long total = 0;
+    CkIv unit;
+    ck_iv_int(&unit, 1);
+    for (int below = 0; below < 2 && ck_cx_live(); below++) {
+        CkCxTurns t = {-1, -1, 0};
+        if (!ck_cx_run(q, below ? v.bottom : ck_cx_minus(q, v.top, ck_cx_times(q, point, v.bottom)), 0, &unit, &unit, &t)) ck_cx_halt("the path cannot be followed around the point");
+        total += below ? -ck_cx_full_turns(t) : ck_cx_full_turns(t);
+    }
+    return ck_cx_live() ? ck_cx_whole(q, ck_cx_int(q, total)) : zero;
+}
 /* Usa p > 0, o p \ge 0 se strict = 0, per restringere l'ultima lettera di p, se p è
  * lineare in lei con un coefficiente razionale: x > -rest/c. Le altre ipotesi restano
  * inutilizzate, e servono solo a controllare un controesempio. */

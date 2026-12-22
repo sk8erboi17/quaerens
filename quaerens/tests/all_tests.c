@@ -579,6 +579,7 @@
  *       17cx.5 test_complex_holomorphy
  *       17cx.6 test_complex_series
  *       17cx.7 test_complex_inequalities
+ *       17cx.8 test_complex_zeros
  *   18. Il documento finale
  *       18.1 test_compact_steps
  *       18.2 test_function_study
@@ -1239,6 +1240,7 @@
  *       25.733 test_complex_holomorphy_certificates
  *       25.734 test_complex_series_certificates
  *       25.735 test_complex_inequalities_certificates
+ *       25.737 test_complex_zeros_certificates
  *   26. I grafici
  *       26.1 test_plot
  *   27. Le fondamenta comuni
@@ -46142,6 +46144,20 @@ static int test_complex_inequalities(void) {
     static const char *const parts[68] = {NULL};
     return test_checked_block_using("complex_inequalities", "certificate complex-value\n",
                                     "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFNNXXXX", parts, NULL, 0);
+}
+
+/* -----------------------------------------------------------------------------
+ * 17cx.8 test_complex_zeros
+ * -----------------------------------------------------------------------------
+ *
+ * Quanti zeri ha una funzione in una regione e quanti giri fa un cammino chiuso intorno a un punto: 38 enunciati
+ * veri, 2 richieste, 7 falsi, 7 non decisi, perché uno zero sta sul bordo o il cammino non è chiuso, e 3 fuori
+ * da questa famiglia.
+ */
+static int test_complex_zeros(void) {
+    static const char *const parts[57] = {NULL};
+    return test_checked_block_using("complex_zeros", "certificate complex-value\n",
+                                    "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPSSFFFFFFFNNNNNNNXXX", parts, NULL, 0);
 }
 
 #endif
@@ -258376,6 +258392,51 @@ static int test_complex_inequalities_certificates(void) {
     return complex_value_cases(cases, sizeof cases / sizeof *cases);
 }
 
+/* -----------------------------------------------------------------------------
+ * 25.737 test_complex_zeros_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * I certificati di 500q: la riga zeros dice come contare sul bordo, e un termine che non domina, una distanza
+ * troppo piccola, uno zero sul bordo o un cammino aperto devono essere respinti.
+ */
+static int test_complex_zeros_certificates(void) {
+    static const ComplexValueCase cases[] = {
+        {1, "zeros in a ring by a term that dominates", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid 1<|z|<2\\}}(z\\mapsto z^{7}-5z^{3}+12)=7", "true", "order 4\nzeros 7 0 0\n"},
+        {1, "zeros in a half plane by following the function", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid\\operatorname{Re}(z)<0\\}}(z\\mapsto z^{4}+z^{3}+4z^{2}+2z+3)=4", "true", "order 4\nzeros -1 -1 4\n"},
+        {1, "zeros of the sine in a disc", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid|z|<4\\}}(z\\mapsto \\sin z)=3", "true", "order 4\nzeros -1 -1 0\n"},
+        {1, "zeros of the sine in a rectangle", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid 1<\\operatorname{Re}(z)<7\\land -1<\\operatorname{Im}(z)<1\\}}(z\\mapsto \\sin z)=2", "true", "order 4\nzeros -1 -1 0\n"},
+        {1, "zeros with a letter in the polynomial", "\\forall c\\in\\mathbb{C}\\ (|c|<1\\implies \\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid|z|<1\\}}(z\\mapsto z^{2}+c)=2)", "true", "order 4\nzeros 2 -1 0\n"},
+        {1, "a wrong number of zeros in the plane", "\\operatorname{Zeros}_{\\mathbb{C}}(z\\mapsto z^{4}+1)=3", "false", "order 4\nzeros -1 -1 0\n"},
+        {1, "an ellipse around a point", "\\operatorname{Ind}_{[0,2\\pi]\\ni t\\mapsto 2\\cos t+i\\sin t}(1)=1", "true", "order 4\n"},
+        {1, "a polygon around a point", "\\operatorname{Ind}_{[1,i,-1,-i]}(0)=1", "true", "order 4\n"},
+
+        {0, "one zero too few", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid 1<|z|<2\\}}(z\\mapsto z^{7}-5z^{3}+12)=6", "true", "order 4\nzeros 7 0 0\n"},
+        {0, "a true number declared wrong", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid 1<|z|<2\\}}(z\\mapsto z^{7}-5z^{3}+12)=7", "false", "order 4\nzeros 7 0 0\n"},
+        {0, "a term that does not dominate on the outer circle", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid 1<|z|<2\\}}(z\\mapsto z^{7}-5z^{3}+12)=3", "true", "order 4\nzeros 3 0 0\n"},
+        {0, "a term that does not dominate on the inner circle", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid 1<|z|<2\\}}(z\\mapsto z^{7}-5z^{3}+12)=4", "true", "order 4\nzeros 7 3 0\n"},
+        {0, "a term that is not there", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid|z|<2\\}}(z\\mapsto z^{7}-5z^{3}+12)=5", "true", "order 4\nzeros 5 -1 0\n"},
+        {0, "a line without the numbers", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid 1<|z|<2\\}}(z\\mapsto z^{7}-5z^{3}+12)=7", "true", "order 4\n"},
+        {0, "a half plane without a distance for the zeros", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid\\operatorname{Re}(z)<0\\}}(z\\mapsto z^{4}+z^{3}+4z^{2}+2z+3)=4", "true", "order 4\nzeros -1 -1 0\n"},
+        {0, "a half plane with a distance that is too small", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid\\operatorname{Re}(z)<0\\}}(z\\mapsto z^{4}+z^{3}+4z^{2}+2z+3)=4", "true", "order 4\nzeros -1 -1 1\n"},
+        {0, "zeros on the edge, followed", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid|z|<1\\}}(z\\mapsto z^{2}+1)=2", "true", "order 4\nzeros -1 -1 0\n"},
+        {0, "zeros on the edge, by a term", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid|z|<1\\}}(z\\mapsto z^{2}+1)=2", "true", "order 4\nzeros 2 -1 0\n"},
+        {0, "a letter without its bound", "\\forall c\\in\\mathbb{C}\\ \\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid|z|<1\\}}(z\\mapsto z^{2}+c)=2", "true", "order 4\nzeros 2 -1 0\n"},
+        {0, "a letter whose bound lets a zero reach the edge", "\\forall c\\in\\mathbb{C}\\ (|c|\\le 1\\implies \\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid|z|<1\\}}(z\\mapsto z^{2}+c)=2)", "true", "order 4\nzeros 2 -1 0\n"},
+        {0, "the sine with one zero only", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid|z|<4\\}}(z\\mapsto \\sin z)=1", "true", "order 4\nzeros -1 -1 0\n"},
+        {0, "a function with a conjugate", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid|z|<1\\}}(z\\mapsto \\overline{z})=1", "true", "order 4\nzeros -1 -1 0\n"},
+        {0, "a function with a pole", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid|z|<1\\}}(z\\mapsto \\frac{1}{z})=-1", "true", "order 4\nzeros -1 -1 0\n"},
+        {0, "an exponential in the whole plane", "\\operatorname{Zeros}_{\\mathbb{C}}(z\\mapsto e^{z}-1)=1", "true", "order 4\nzeros -1 -1 0\n"},
+        {0, "an exponential in a half plane", "\\operatorname{Zeros}_{\\{z\\in\\mathbb{C}\\mid\\operatorname{Re}(z)<1\\}}(z\\mapsto e^{z}-1)=1", "true", "order 4\nzeros -1 -1 4\n"},
+        {0, "a polynomial with more zeros than its degree", "\\operatorname{Zeros}_{\\mathbb{C}}(z\\mapsto z^{4}+1)=5", "true", "order 4\nzeros -1 -1 0\n"},
+        {0, "a path turned round", "\\operatorname{Ind}_{[1,-i,-1,i]}(0)=1", "true", "order 4\n"},
+        {0, "a path that is not closed", "\\operatorname{Ind}_{[0,\\pi]\\ni t\\mapsto e^{it}}(0)=1", "true", "order 4\n"},
+        {0, "a point on a circle", "\\operatorname{Ind}_{[0,2\\pi]\\ni t\\mapsto e^{it}}(1)=0", "true", "order 4\n"},
+        {0, "a point on the side of a polygon", "\\operatorname{Ind}_{[1,i,-1,-i]}(\\frac{1+i}{2})=1", "true", "order 4\n"},
+        {0, "a circle with two turns too many", "\\operatorname{Ind}_{[0,2\\pi]\\ni t\\mapsto e^{it}}(0)=3", "true", "order 4\n"},
+    };
+    return complex_value_cases(cases, sizeof cases / sizeof *cases);
+}
+
 #endif
 
 /* =============================================================================
@@ -274683,6 +274744,7 @@ static const Test tests[] = {
     {"checker/test_complex_holomorphy_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_holomorphy_certificates)},
     {"checker/test_complex_series_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_series_certificates)},
     {"checker/test_complex_inequalities_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_inequalities_certificates)},
+    {"checker/test_complex_zeros_certificates", CHECKER_ONLY, IN_CHECKER(test_complex_zeros_certificates)},
     {"checker/test_parameter_fiber_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_fiber_certificates)},
     {"checker/test_plane_section_certificates", CHECKER_ONLY, IN_CHECKER(test_plane_section_certificates)},
     {"checker/test_matrix_family_certificates", CHECKER_ONLY, IN_CHECKER(test_matrix_family_certificates)},
@@ -275974,6 +276036,7 @@ static const Test tests[] = {
     {"complex_analysis/test_complex_holomorphy", WITH_ENGINE, IN_ENGINE(test_complex_holomorphy)},
     {"complex_analysis/test_complex_series", WITH_ENGINE, IN_ENGINE(test_complex_series)},
     {"complex_analysis/test_complex_inequalities", WITH_ENGINE, IN_ENGINE(test_complex_inequalities)},
+    {"complex_analysis/test_complex_zeros", WITH_ENGINE, IN_ENGINE(test_complex_zeros)},
     {"output/test_compact_steps", WITH_ENGINE, IN_ENGINE(test_compact_steps)},
     {"output/test_function_study", WITH_ENGINE, IN_ENGINE(test_function_study)},
     {"output/test_graph_export", WITH_ENGINE, IN_ENGINE(test_graph_export)},
