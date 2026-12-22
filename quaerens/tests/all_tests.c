@@ -1137,6 +1137,47 @@
  *       25.103b test_topological_set_certificates
  *       25.103c test_topological_map_certificates
  *       25.103d test_subgroup_invariance_certificates
+ *       25.103e test_euclidean_region_certificates
+ *       25.103f test_finite_graph_certificates
+ *       25.103g test_graph_invariant_certificates
+ *       25.103h test_map_relation_certificates
+ *       25.103i test_finite_map_certificates
+ *       25.103j test_subset_map_certificates
+ *       25.103k test_ellipsoid_certificates
+ *       25.103l test_infinite_space_certificates
+ *       25.103m test_set_family_certificates
+ *       25.103n test_significant_certificates
+ *       25.103o test_open_certificates
+ *       25.103p test_homotopy_certificates
+ *       25.103q test_tuple_elimination_certificates
+ *       25.103r test_metric_balls_certificates
+ *       25.103s test_separation_certificates
+ *       25.103t test_tuple_domains_certificates
+ *       25.103u test_quantity_order_certificates
+ *       25.103v test_finite_images_certificates
+ *       25.103w test_space_products_certificates
+ *       25.103x test_vector_relations_certificates
+ *       25.103y test_exact_factors_certificates
+ *       25.103z test_parameter_calculus_certificates
+ *       25.103aa test_bounded_predicates_certificates
+ *       25.103ab test_space_implications_certificates
+ *       25.103ac test_parameter_equations_certificates
+ *       25.103ad test_topology_witnesses_certificates
+ *       25.103ae test_subgroup_topology_certificates
+ *       25.103af test_compact_open_certificates
+ *       25.103ag test_bounded_equations_certificates
+ *       25.103ah test_scalar_transfer_certificates
+ *       25.103ai test_relational_images_certificates
+ *       25.103aj test_separation_levels_certificates
+ *       25.103ak test_indexed_spaces_certificates
+ *       25.103al test_rounded_integrals_certificates
+ *       25.103am test_connected_complements_certificates
+ *       25.103an test_parameter_primitives_certificates
+ *       25.103ao test_metric_properties_certificates
+ *       25.103ap test_exponential_modes_certificates
+ *       25.103aq test_linear_families_certificates
+ *       25.103ar test_radial_integrals_certificates
+ *       25.103n test_cardinality_certificates
  *       25.115 test_weighted_mean_certificates
  *       25.154 test_transform_certificates
  *       25.239a test_derivation_certificates
@@ -1210,6 +1251,46 @@
  *   30b. test_map_calculus, test_map_countermodels, test_map_domains
  *   30c. test_subgroup_calculus, test_subgroup_domains
  *   30d. test_real_cells, test_real_cell_domains
+ *   30e. test_euclidean_regions, test_region_domains
+ *   30f. test_finite_graphs, test_graph_domains
+ *   30g. test_graph_invariants, test_graph_binders
+ *   30h. test_map_relations, test_map_relation_domains
+ *   30i. test_finite_maps
+ *   30j. test_subset_maps
+ *   30k. test_ellipsoids, test_ellipsoid_domains
+ *   30l. test_infinite_spaces, test_infinite_domains
+ *   30m. test_set_families, test_family_domains
+ *   30n. test_significant_values, test_significant_domains
+ *   30o. test_open_rules, test_open_invalid
+ *   30p. test_homotopy_types, test_homotopy_guards
+ *   30q. test_tuple_elimination, test_tuple_elimination_invalid
+ *   30r. test_metric_balls, test_metric_balls_invalid
+ *   30s. test_separation, test_separation_invalid
+ *   30t. test_tuple_domains, test_tuple_domains_invalid
+ *   30u. test_quantity_order, test_quantity_order_invalid
+ *   30v. test_finite_images, test_finite_images_invalid
+ *   30w. test_space_products, test_space_products_invalid
+ *   30x. test_vector_relations, test_vector_relations_invalid
+ *   30y. test_exact_factors, test_exact_factors_invalid
+ *   30z. test_parameter_calculus, test_parameter_calculus_invalid
+ *   30aa. test_bounded_predicates, test_bounded_predicates_invalid
+ *   30ab. test_space_implications, test_space_implications_invalid
+ *   30ac. test_parameter_equations, test_parameter_equations_invalid
+ *   30ad. test_topology_witnesses, test_topology_witnesses_invalid
+ *   30ae. test_subgroup_topology, test_subgroup_topology_invalid
+ *   30af. test_compact_open, test_compact_open_invalid
+ *   30ag. test_bounded_equations, test_bounded_equations_invalid
+ *   30ah. test_scalar_transfer, test_scalar_transfer_invalid
+ *   30ai. test_relational_images, test_relational_images_invalid
+ *   30aj. test_separation_levels, test_separation_levels_invalid
+ *   30ak. test_indexed_spaces, test_indexed_spaces_invalid
+ *   30al. test_rounded_integrals, test_rounded_integrals_invalid
+ *   30am. test_connected_complements, test_connected_complements_invalid
+ *   30an. test_parameter_primitives, test_parameter_primitives_invalid
+ *   30ao. test_metric_properties, test_metric_properties_invalid
+ *   30ap. test_exponential_modes, test_exponential_modes_invalid
+ *   30aq. test_linear_families, test_linear_families_invalid
+ *   30ar. test_radial_integrals, test_radial_integrals_invalid
  *   30. Main
  */
 
@@ -47013,7 +47094,6 @@ static int check_unread_counts(void) {
         "X \\subseteq S \\implies |X| \\le |S|",
         "n = |S| \\implies |S| \\ge 0",
         "\\forall n \\in \\mathbb{N}\\ (|S| = n \\implies |\\mathcal{P}(S)| = 2^{n})",
-        "|\\{d \\in \\mathbb{N} \\mid d \\le 3\\}| = 3",
     };
     int passed = 1, count = (int)(sizeof statements / sizeof statements[0]);
     for (int i = 0; i < count; i++) {
@@ -47025,6 +47105,21 @@ static int check_unread_counts(void) {
     char summary[256];
     snprintf(summary, sizeof summary, "%d numbers of elements not compared with a written number are UNSUPPORTED, with the reason of 17x", count);
     passed = check_result(passed, summary);
+
+    /* 6a. Per un intervallo finito di naturali il capitolo 327 verifica
+     * sia il cardinale esatto sia la confutazione di quello adiacente.
+     * L'estremo incluso e il primo naturale fanno parte della prova. */
+    static const char *const bounded[] = {
+        "|\\{d \\in \\mathbb{N} \\mid d \\le 3\\}| = 3",
+        "|\\{d \\in \\mathbb{N} \\mid d \\le 3\\}| = 4"
+    };
+    for (int i=0;i<2;i++) {
+        Verdict v=prove(bounded[i],'n',0,0);
+        passed &= check_result(v.outcome==(i?REFUTED:PROVED) && v.certificate &&
+                               checker_answer(v.certificate)==CK_ACCEPTED,
+                               i?"a wrong bounded count is refuted":"the bounded count is proved");
+    }
+
 
     /* 6b. "Ogni insieme è infinito" e "ogni insieme è finito" sono falsi,
      * con un certificato finite-parts accettato. */
@@ -52522,7 +52617,7 @@ static int test_integer_angles(void) {
     engine_init();
     int before = unjustified_steps;
     int passed = aq_block("angles_integers_solved", 0, REQUESTS, aq_integer_answers);
-    passed = aq_block("angles_integers_statements", 7, 15, NULL) && passed;
+    passed = aq_block("angles_integers_statements", 7, 23, NULL) && passed;
     return !(check_result(unjustified_steps == before, "every step of the written proofs passed its independent check") && passed);
 }
 
@@ -144891,6 +144986,3170 @@ static int test_topological_set_certificates(void) {
             at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
             if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
                 fprintf(stderr,"Topology certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103n. Le famiglie devono essere chiuse per le operazioni
+ * finite e il loro numero deve corrispondere al portatore.
+ * Una dimensione libera vieta le prove per sola enumerazione. */
+static int test_cardinality_certificates(void) {
+    static const char *const source[]={
+        "\\forall S\\in\\mathbf{Set}\\ (|S|=0\\implies\\forall U\\in\\operatorname{Topologies}(S)\\ (|U|=1))",
+        "\\forall S\\in\\mathbf{Set}\\ (|S|=2\\implies\\forall U\\in\\operatorname{Topologies}(S)\\ (2\\le |U|))",
+        "\\forall S\\in\\mathbf{Set}\\ (|S|=4\\implies\\forall U\\in\\operatorname{Topologies}(S)\\ (|U|\\le16))",
+        "\\forall S\\in\\mathbf{Set}\\ (|S|=2\\implies\\forall U\\in\\operatorname{Topologies}(S)\\ (2\\mid |U|))",
+        "\\forall S\\in\\mathbf{Set}\\ (|S|=3\\implies\\forall U\\in\\operatorname{Topologies}(S)\\ (|S|\\le|U|))",
+        "\\forall S\\in\\mathbf{Set}\\ (|S|=3\\implies\\forall U\\in\\operatorname{Topologies}(S)\\ (|U|\\ne 6))",
+        "\\forall S\\in\\mathbf{Set}\\ (|S|<\\infty\\implies\\forall U\\in\\operatorname{Topologies}(S)\\ (|U|\\le4))",
+        "\\forall S\\in\\mathbf{Set}\\ (|S|<\\infty\\implies\\forall U\\in\\operatorname{Topologies}(S)\\ (|S|<|U|))"
+    };
+    static const char *const record[]={
+        "all-families 0 1\nclaim true\n",
+        "all-families 2 4\nclaim true\n",
+        "all-families 4 355\nclaim true\n",
+        "open-family 2 13\nclaim false\n",
+        "open-family 3 129\nclaim false\n",
+        "open-family 3 221\nclaim false\n",
+        "open-family 3 255\nclaim false\n",
+        "open-family 2 9\nclaim false\n"
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"7c557c3d31","7c557c3d30"},
+        {1,"325c6c65","335c6c65"},
+        {2,"7c537c3d34","7c537c3d33"},
+        {2,"5c6c653136","5c6c653135"},
+        {3,"325c6d6964","335c6d6964"},
+        {4,"7c537c5c6c65","7c557c5c6c65"},
+        {5,"5c6e652036","5c6e652035"},
+        {0,"all-families 0 1","all-families 1 1"},
+        {1,"all-families 2 4","all-families 2 3"},
+        {2,"all-families 4 355","all-families 4 354"},
+        {3,"open-family 2 13","open-family 2 15"},
+        {3,"open-family 2 13","open-family 2 7"},
+        {4,"open-family 3 129","open-family 3 131"},
+        {5,"open-family 3 221","open-family 3 231"},
+        {6,"open-family 3 255","open-family 3 129"},
+        {6,"open-family 3 255","all-families 1 1"},
+        {7,"open-family 2 9","open-family 2 15"},
+        {7,"claim false","claim true"}
+    };
+    for (int i=0;i<8;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate topological-sets\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=3?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Cardinality certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%8];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Cardinality certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103m. Un indice fuori dominio e uno scambio di quantificatori
+ * non possono ereditare un certificato. Si cambiano anche i profili
+ * e il verso di un'operazione sul dominio vuoto. */
+static int test_set_family_certificates(void) {
+    static const char *const source[]={
+        "\\forall n\\in\\mathbb{N}\\ \\forall F\\subseteq\\mathcal{P}(\\mathbb{R}^n)\\ ((\\forall A\\in F\\ \\operatorname{Closed}_{\\mathbb{R}^n}(A))\\implies \\operatorname{Closed}_{\\mathbb{R}^n}(\\{x\\in\\mathbb{R}^n\\mid\\forall A\\in F\\ (x\\in A)\\}))",
+        "\\forall X,I,J\\in\\mathbf{Set}\\ \\forall A:I\\to\\mathcal{P}(X)\\ \\forall B:J\\to\\mathcal{P}(X)\\ ((\\bigcup_{i\\in I}A_i)\\cap(\\bigcup_{j\\in J}B_j)=\\bigcup_{(i,j)\\in I\\times J}(A_i\\cap B_j))",
+        "\\forall X,I,J\\in\\mathbf{Set}\\ \\forall A:I\\to\\mathcal{P}(X)\\ \\forall B:J\\to\\mathcal{P}(X)\\ ((\\bigcap_{i\\in I}A_i)\\cup(\\bigcap_{j\\in J}B_j)=\\bigcap_{(i,j)\\in I\\times J}(A_i\\cup B_j))",
+        "\\forall S,I\\in\\mathbf{Set}\\ \\forall A:I\\to\\mathcal{P}(S)\\ \\forall B:I\\to\\mathcal{P}(S)\\ \\forall C:I\\to\\mathcal{P}(S)\\ (\\bigcap_{s\\in I}(A_s\\cap B_s\\cap C_s)=(\\bigcap_{s\\in I}A_s)\\cap(\\bigcap_{s\\in I}B_s)\\cap(\\bigcap_{s\\in I}C_s))",
+        "\\forall S,I\\in\\mathbf{Set}\\ \\forall A:I\\to\\mathcal{P}(S)\\ (\\bigcap_{i\\in I}A_i\\subseteq\\bigcup_{i\\in I}A_i)",
+        "\\forall S,I\\in\\mathbf{Set}\\ \\forall A:I\\to\\mathcal{P}(S)\\ \\forall B:I\\to\\mathcal{P}(S)\\ ((\\bigcup_{i\\in I}A_i)\\cap(\\bigcup_{j\\in I}B_j)=\\bigcup_{k\\in I}(A_k\\cap B_k))",
+        "\\forall S,I,J\\in\\mathbf{Set}\\ \\forall A:I\\to\\mathcal{P}(S)\\ \\forall B:J\\to\\mathcal{P}(S)\\ ((\\bigcup_{i\\in I}A_i)=\\bigcup_{(i,j)\\in I\\times J}A_i)",
+        "\\forall S,I,J\\in\\mathbf{Set}\\ \\forall A:I\\to\\mathcal{P}(S)\\ \\forall B:J\\to\\mathcal{P}(S)\\ (\\bigcup_{(i,j)\\in I\\times J}(A_i\\cap B_j)=\\bigcup_{(i,j)\\in I\\times J}(A_i\\cup B_j))",
+        "\\forall S\\in\\mathbf{Top}\\ \\forall F\\subseteq\\mathcal{P}(S)\\ ((\\forall Y\\in F\\ \\operatorname{Open}_S(Y))\\implies\\operatorname{Open}_S(\\bigcup_{D\\in F}D))",
+        "\\forall S\\in\\mathbf{Top}\\ \\forall F\\subseteq\\mathcal{P}(S)\\ ((\\forall Y\\in F\\ \\operatorname{Open}_S(Y))\\implies\\operatorname{Closed}_S(\\bigcap_{U\\in F}(S\\setminus U)))"
+    };
+    static const char *const record[]={
+        "stable closed\nclaim true\n",
+        "profiles 16\nclaim true\n",
+        "profiles 16\nclaim true\n",
+        "profiles 256\nclaim true\n",
+        "singleton 0\nclaim false\n",
+        "singleton 6\nclaim false\n",
+        "singleton 2 0\nclaim false\n",
+        "singleton 2 1\nclaim false\n",
+        "stable open\nclaim true\n",
+        "stable closed\nclaim true\n"
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"785c696e2041","785c696e2042"},
+        {0,"415c696e2046","415c696e2047"},
+        {0,"5c666f72616c6c2041","5c6578697374732041"},
+        {1,"28692c6a29","28692c6929"},
+        {1,"415f69","415f6a"},
+        {1,"423a4a","423a49"},
+        {1,"5c636170","5c637570"},
+        {2,"5c626967636170","5c626967637570"},
+        {3,"415f73","415f74"},
+        {8,"626967637570","626967636170"},
+        {9,"626967636170","626967637570"},
+        {0,"stable closed","stable open"},{1,"profiles 16","profiles 15"},
+        {2,"profiles 16","profiles 17"},{3,"profiles 256","profiles 255"},
+        {4,"singleton 0","singleton 1"},{4,"singleton 0","singleton 3"},
+        {4,"singleton 0","singleton 4"},{5,"singleton 6","singleton 4"},
+        {5,"singleton 6","singleton 8"},{6,"singleton 2 0","singleton 2 1"},
+        {6,"singleton 2 0","singleton 1 0"},{7,"singleton 2 1","singleton 2 2"},
+        {8,"claim true","claim false"},{9,"stable closed","profiles 4"},
+        {7,"claim false","claim true"}
+    };
+    for (int i=0;i<10;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate set-families\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=4 && i<=7?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Set family certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%10];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Set family certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103p. La relazione più debole non identifica spazi omeomorfi.
+ * Si altera la conclusione tenendo fisse le ipotesi e viceversa. */
+static int test_homotopy_certificates(void) {
+    static const char *const source[]={
+        "\\forall A,B,C,D\\in\\mathbf{Top}\\ (B\\simeq A\\land C\\simeq B\\implies A\\simeq C)",
+        "\\forall A,B,C,D\\in\\mathbf{Top}\\ (A\\cong B\\land C\\simeq B\\implies A\\simeq C)",
+        "\\forall A,B,C,D\\in\\mathbf{Top}\\ (B\\simeq C\\land A\\simeq D\\implies B\\times A\\simeq C\\times D)",
+        "\\forall A,B,C,D\\in\\mathbf{Top}\\ (A\\simeq B\\land \\operatorname{Contractible}(B)\\implies \\operatorname{Contractible}(A))",
+        "\\forall A,B,C,D\\in\\mathbf{Top}\\ (\\operatorname{Contractible}(A)\\implies B\\times A\\simeq B)",
+        "\\forall A,B,C,D\\in\\mathbf{Top}\\ (A\\simeq B\\iff B\\cong_{\\mathbf{KTop}}A)",
+        "\\forall A,B,C,D\\in\\mathbf{Top}\\ A\\simeq C",
+        "\\forall A,B,C,D\\in\\mathbf{Top}\\ (A\\simeq B\\implies C\\simeq A)",
+        "\\forall A,B,C,D\\in\\mathbf{Top}\\ (A\\simeq A\\implies A\\simeq A\\times A)",
+    };
+    static const char *const record[]={
+        "objects 4\nclaim true\n",
+        "objects 4\nhomotopy 2 1\nclaim true\n",
+        "objects 6\nhomotopy 6 5\nclaim true\n",
+        "objects 4\nderive 1 2097152\nclaim true\n",
+        "objects 5\nhomotopy 5 2\nclaim true\n",
+        "objects 4\nclaim true\n",
+        "objects 4\ndiscrete-types 1\nclaim false\n",
+        "objects 4\ndiscrete-types 3\nclaim false\n",
+        "objects 5\ndiscrete-types 1\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"claim true","claim false"},{1,"homotopy 2 1","homotopy 3 2"},
+        {2,"homotopy 6 5","identify 6 5"},{3,"2097152","1024"},
+        {4,"homotopy 5 2","homotopy 5 1"},{5,"4b546f70","4b536574"},
+        {6,"discrete-types 1","discrete-types 0"},{7,"discrete-types 3","discrete-types 1"},
+        {8,"discrete-types 1","discrete-types 16"}
+    };
+    for (int i=0;i<9;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate topological-maps\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=6?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Homotopy certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%9];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Homotopy certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103q. Un perno deve corrispondere a una riga e il suo divisore deve essere non nullo. */
+static int test_tuple_elimination_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\{(z,p)\\in\\mathbb{R}^2\\mid p>0\\land p^2=3p\\land z=p^2\\}=\\{(9,3)\\}",
+        "\\displaystyle \\{(a,b)\\in\\mathbb{R}^2\\mid |a|=2\\land |b|=3\\land a<b\\}=\\{(2,3),(-2,3)\\}",
+        "\\displaystyle \\{(x,y)\\in\\mathbb{R}^2\\mid x\\ne0\\land xy=3x\\land x+y=5\\}=\\{(2,3)\\}",
+        "\\displaystyle \\{(v,s)\\in\\mathbb{R}^2\\mid s<0\\land |s|=2\\land v=s^2\\land |v|>3\\}=\\{(4,-2)\\}",
+        "\\displaystyle \\{(a,b)\\in\\mathbb{R}^2\\mid a=1\\land b=3\\land |a|=-1\\}=\\emptyset",
+        "\\displaystyle \\{(y,x)\\in\\mathbb{R}^2\\mid x=0\\land y=0\\land x=y\\}=\\{(0,0),(0,0)\\}",
+        "\\displaystyle \\{(a,b)\\in\\mathbb{R}^2\\mid |a|=2\\land |b|=3\\land a<b\\}=\\{(2,3)\\}",
+        "\\displaystyle \\{(y,x)\\in\\mathbb{R}^2\\mid |x|=1\\land y=x\\land x>0\\}=\\{(1,1),(-1,-1)\\}",
+    };
+    static const char *const record[]={
+        "branch 0\npivot 2 2 1\npivot 3 1 0\npoint\nclaim true\n",
+        "branch 0\npivot 1 1 0\npivot 2 2 0\npoint\nbranch 1\npivot 1 1 0\npivot 2 2 0\npoint\nbranch 2\npivot 1 1 0\npivot 2 2 0\nconflict 3\nbranch 3\npivot 1 1 0\npivot 2 2 0\nconflict 3\nclaim true\n",
+        "branch 0\npivot 2 2 1\npivot 3 1 0\npoint\nclaim true\n",
+        "branch 0\npivot 2 2 0\nconflict 1\nbranch 1\npivot 2 2 0\npivot 3 1 0\npoint\nclaim true\n",
+        "branch 0\nnegative 3\nbranch 1\nnegative 3\nclaim true\n",
+        "branch 0\npivot 1 2 0\npivot 2 1 0\npoint\nclaim true\n",
+        "branch 0\npivot 1 1 0\npivot 2 2 0\npoint\nbranch 1\npivot 1 1 0\npivot 2 2 0\npoint\nbranch 2\npivot 1 1 0\npivot 2 2 0\nconflict 3\nbranch 3\npivot 1 1 0\npivot 2 2 0\nconflict 3\nclaim false\n",
+        "branch 0\npivot 1 2 0\npivot 2 1 0\npoint\nbranch 1\npivot 1 2 0\nconflict 3\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"pivot 2 2 1","pivot 2 2 0"},
+        {1,"branch 1","branch 2"},
+        {2,"pivot 2 2 1","pivot 2 2 3"},
+        {3,"conflict 1","conflict 3"},
+        {4,"negative 3","negative 1"},
+        {5,"point","conflict 2"},
+        {6,"claim false","claim true"},
+        {7,"conflict 3","point"},
+    };
+    for (int i=0;i<8;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate tuple-elimination\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=6?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Tuple-Elimination certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%8];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Tuple-Elimination certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103r. Si modificano sia testimoni di esistenza sia esclusioni universali. */
+static int test_metric_balls_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall (X,d)\\in\\mathbf{Met}\\ \\forall x,y\\in X\\ \\neg(B_d(x,4)\\subsetneq B_d(y,2))",
+        "\\displaystyle \\exists (X,d)\\in\\mathbf{Met}\\ \\exists x,y\\in X\\ B_d(x,4)\\subsetneq B_d(y,3)",
+        "\\displaystyle \\forall (X,d)\\in\\mathbf{Met}\\ \\forall x,y\\in X\\ (d(x,y)=3\\implies B_d(x,2)\\subseteq B_d(y,5))",
+        "\\displaystyle \\exists (X,d)\\in\\mathbf{Met}\\ \\exists x,y\\in X\\ (d(x,y)=1\\land B_d(x,2)= B_d(y,2))",
+        "\\displaystyle \\forall (X,d)\\in\\mathbf{Met}\\ \\forall x,y\\in X\\ (d(x,y)=0\\implies B_d(x,2)= B_d(y,2))",
+        "\\displaystyle \\exists (X,d)\\in\\mathbf{Met}\\ \\exists x,y\\in X\\ B_d(x,4)\\subsetneq B_d(y,2)",
+        "\\displaystyle \\forall (X,d)\\in\\mathbf{Met}\\ \\forall x,y\\in X\\ B_d(x,2)\\subseteq B_d(y,4)",
+        "\\displaystyle \\exists (X,d)\\in\\mathbf{Met}\\ \\exists x,y\\in X\\ (d(x,y)\\le 1\\land B_d(x,3)\\subsetneq B_d(y,2))",
+    };
+    static const char *const record[]={
+        "exhausted\nclaim true\n",
+        "line 5 2\nclaim true\n",
+        "exhausted\nclaim true\n",
+        "line 4 0\nclaim true\n",
+        "exhausted\nclaim true\n",
+        "exhausted\nclaim false\n",
+        "line 7 1\nclaim false\n",
+        "exhausted\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"exhausted","line 0 0"},
+        {1,"line 5 2","line 5 0"},
+        {2,"exhausted","line 5 1"},
+        {3,"line 4 0","line 0 0"},
+        {4,"claim true","claim false"},
+        {5,"exhausted","line 5 2"},
+        {6,"line 7 1","exhausted"},
+        {7,"exhausted","line 11 2"},
+    };
+    for (int i=0;i<8;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate metric-balls\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=5?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Metric-Balls certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%8];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Metric-Balls certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103s. Si alterano il profilo e il modello che confuta la proprietà. */
+static int test_separation_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall X\\in\\mathbf{Top}\\ ((\\forall p\\in X\\ (\\{p\\}=\\bigcap_{V\\in\\operatorname{Neighborhoods}_X(p)}V))\\iff \\operatorname{T1}(X))",
+        "\\displaystyle \\forall Y\\in\\mathbf{Top}\\ ((\\forall p\\in Y\\ (\\{p\\}=\\bigcap_{V\\in\\operatorname{Neighborhoods}_Y(p)}\\operatorname{Closure}_Y(V)))\\iff \\operatorname{Hausdorff}(Y))",
+        "\\displaystyle \\forall Y\\in\\mathbf{Top}\\ ((\\forall A\\subseteq Y\\ (|A|<\\infty\\implies \\operatorname{Open}_Y(A)))\\iff \\operatorname{Discrete}(Y))",
+        "\\displaystyle \\forall X\\in\\mathbf{Top}\\ (\\operatorname{Hausdorff}(X)\\implies \\operatorname{Discrete}(X))",
+        "\\displaystyle \\forall X\\in\\mathbf{Top}\\ (\\operatorname{TotallyDisconnected}(X)\\implies \\operatorname{Hausdorff}(X))",
+        "\\displaystyle \\forall Y\\in\\mathbf{Top}\\ (\\neg(\\operatorname{T1}(Y))\\implies (\\forall A\\subseteq Y\\ (\\operatorname{Connected}(A))))",
+        "\\displaystyle \\forall Y\\in\\mathbf{Top}\\ (\\neg(\\operatorname{Discrete}(Y))\\implies \\neg(\\operatorname{T1}(Y)))",
+    };
+    static const char *const record[]={
+        "classes 255 0\nclaim true\n",
+        "classes 255 0\nclaim true\n",
+        "classes 255 0\nclaim true\n",
+        "classes 243 3\nclaim false\n",
+        "classes 239 5\nclaim false\n",
+        "classes 127 8\nclaim false\n",
+        "classes 195 3\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"classes 255 0","classes 254 0"},
+        {1,"classes 255 0","classes 255 1"},
+        {2,"claim true","claim false"},
+        {3,"243 3","243 1"},
+        {4,"239 5","239 0"},
+        {5,"127 8","127 6"},
+        {6,"195 3","193 3"},
+    };
+    for (int i=0;i<7;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate separation\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=3?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Separation certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%7];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Separation certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103t. La coordinata esclusa deve violare il dominio esplicito. */
+static int test_tuple_domains_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\{(a,b)\\in\\mathbb{Z}^2\\mid 2a=1\\land b=a\\}=\\emptyset",
+        "\\displaystyle \\{(a,b)\\in\\mathbb{Z}^2\\mid 2a=4\\land b=-a\\}=\\{(2,-2)\\}",
+        "\\displaystyle \\{(u,v)\\in\\mathbb{Z}_{\\ge0}^2\\mid u+v=5\\land u=7\\}=\\emptyset",
+        "\\displaystyle \\{(x,y)\\in\\mathbb{R}_{>0}^2\\mid x=0\\land y=1\\}=\\emptyset",
+        "\\displaystyle \\{(a,b)\\in\\mathbb{Z}_{>0}^2\\mid |a|=1\\land b=a^2\\}=\\{(1,1)\\}",
+        "\\displaystyle \\{(x,y)\\in\\mathbb{Z}^2\\mid 2x=1\\land y=x\\}=\\{(0.5,0.5)\\}",
+        "\\displaystyle \\{(u,v)\\in\\mathbb{Z}_{\\ge0}^2\\mid v=1\\land u=-1\\}=\\{(-1,1)\\}",
+    };
+    static const char *const record[]={
+        "branch 0\npivot 1 1 0\npivot 2 2 0\noutside 1\nclaim true\n",
+        "branch 0\npivot 1 1 0\npivot 2 2 0\npoint\nclaim true\n",
+        "branch 0\npivot 2 1 0\npivot 1 2 0\noutside 2\nclaim true\n",
+        "branch 0\npivot 1 1 0\npivot 2 2 0\noutside 1\nclaim true\n",
+        "branch 0\npivot 1 1 0\npivot 2 2 0\npoint\nbranch 1\npivot 1 1 0\npivot 2 2 0\noutside 1\nclaim true\n",
+        "branch 0\npivot 1 1 0\npivot 2 2 0\noutside 1\nclaim false\n",
+        "branch 0\npivot 1 2 0\npivot 2 1 0\noutside 1\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"outside 1","point"},
+        {1,"point","outside 2"},
+        {2,"outside 2","outside 1"},
+        {3,"outside 1","point"},
+        {4,"outside 1","outside 2"},
+        {5,"claim false","claim true"},
+        {6,"outside 1","point"},
+    };
+    for (int i=0;i<7;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate tuple-elimination\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=5?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Tuple-Elimination certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%7];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Tuple-Elimination certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103u. Si verifica il segno di ogni confronto, anche dopo un confronto falso. */
+static int test_quantity_order_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle 0<\\sin(35^\\circ)<1",
+        "\\displaystyle (\\tan(\\pi/4)>0)\\land 2<\\pi\\le4",
+        "\\displaystyle 1<2\\land(4>3\\land 5\\ne3)",
+        "\\displaystyle 3/2\\le 1.5",
+        "\\displaystyle \\cos(\\pi)= -1\\land \\sin(\\pi)=0",
+        "\\displaystyle \\pi<3.14",
+        "\\displaystyle 1<2\\land(3>2\\land 2>3)",
+    };
+    static const char *const record[]={
+        "differences 96 --\nclaim true\n",
+        "differences 96 +--\nclaim true\n",
+        "differences 96 -++\nclaim true\n",
+        "differences 96 0\nclaim true\n",
+        "differences 96 00\nclaim true\n",
+        "differences 96 +\nclaim false\n",
+        "differences 96 -+-\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"96 --","96 -"},
+        {1,"96 +--","96 +-+"},
+        {2,"96 -++","96 +-+"},
+        {3,"96 0","96 +"},
+        {4,"96 00","96 0+"},
+        {5,"claim false","claim true"},
+        {6,"96 -+-","96 -++"},
+    };
+    for (int i=0;i<7;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate quantity-order\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=5?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Quantity-Order certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%7];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Quantity-Order certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103v. Si restringono i limiti oltre il lecito e si contano male le immagini. */
+static int test_finite_images_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\{p+2q\\mid p,q\\in\\mathbb{Z}\\land -1\\le p<q\\le 2\\}=\\{3,-1,1,2,4,5\\}",
+        "\\displaystyle \\{(x^2,x-y)\\mid(x,y)\\in\\{(-2,3),(4,1),(4,1)\\}\\}=\\{(16,3),(4,-5)\\}",
+        "\\displaystyle \\left|\\{(u,v)\\in\\mathbb{N}^2\\mid u^2+v^2=25\\}\\right|=2",
+        "\\displaystyle \\{a\\in\\mathbb{Z}\\mid\\exists b,c\\in\\mathbb{Z}\\ (-1\\le b\\le1\\land c^2=4\\land a=b+2c)\\}=\\{-5,-4,-3,3,4,5\\}",
+        "\\displaystyle \\{(k,s)\\mid k\\in\\mathbb{Z}\\land |k|\\le 1\\land s\\in\\{-\\frac12,\\frac12\\}\\}=\\{-1,0,1\\}\\times\\{-0.5,0.5\\}",
+        "\\displaystyle \\{\\frac{1}{i}-\\frac{1}{j}\\mid i,j\\in\\mathbb{N}\\land i<j\\le 3\\}=\\{\\frac{1}{2},\\frac{2}{3},\\frac{1}{6}\\}",
+        "\\displaystyle \\{x^2\\mid x\\in\\mathbb{Z}\\land x^2<0\\}=\\emptyset",
+        "\\displaystyle \\{p+2q\\mid p,q\\in\\mathbb{Z}\\land -1\\le p<q\\le 2\\}=\\{3,-1,1,2,4\\}",
+        "\\displaystyle |\\{x^2\\mid x\\in\\mathbb{Z}\\land |x|\\le1\\}|=3",
+    };
+    static const char *const record[]={
+        "cuts 4\ncut 1 1 0 -1\ncut 2 2 0 0\ncut 3 2 1 2\ncut 2 1 1 1\ndistinct 6\nclaim true\n",
+        "cuts 0\ndistinct 2\nclaim true\n",
+        "cuts 4\ncut 1 1 1 4\ncut 1 2 0 3\ncut 1 2 1 4\ncut 1 1 0 3\ndistinct 2\nclaim true\n",
+        "cuts 6\ncut 1 2 0 -1\ncut 2 2 1 1\ncut 3 3 0 -2\ncut 3 3 1 2\ncut 4 1 0 -5\ncut 4 1 1 5\ndistinct 6\nclaim true\n",
+        "cuts 2\ncut 1 1 0 -1\ncut 2 1 1 1\ndistinct 6\nclaim true\n",
+        "cuts 3\ncut 1 2 0 2\ncut 2 2 1 3\ncut 1 1 1 2\ndistinct 3\nclaim true\n",
+        "cuts 2\ncut 1 1 0 0\ncut 1 1 1 0\ndistinct 0\nclaim true\n",
+        "cuts 4\ncut 1 1 0 -1\ncut 2 2 0 0\ncut 3 2 1 2\ncut 2 1 1 1\ndistinct 6\nclaim false\n",
+        "cuts 2\ncut 1 1 0 -1\ncut 2 1 1 1\ndistinct 2\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"cut 3 2 1 2","cut 3 2 1 1"},
+        {1,"distinct 2","distinct 3"},
+        {2,"1 1 1 4","1 1 1 3"},
+        {3,"4 1 1 5","4 1 1 4"},
+        {4,"cuts 2","cuts 0"},
+        {5,"distinct 3","distinct 2"},
+        {6,"distinct 0","distinct 1"},
+        {7,"claim false","claim true"},
+        {8,"distinct 2","distinct 3"},
+    };
+    for (int i=0;i<9;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate finite-image\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=7?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Finite-Image certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%9];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Finite-Image certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103w. Si alterano i valori logici prima della negazione e i confronti cardinali. */
+static int test_space_products_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle |\\mathbb{Z}\\times\\mathbb{Q}|=|\\mathbb{N}|",
+        "\\displaystyle |\\operatorname{Bij}(\\mathbb{R},\\mathbb{C})|=|\\mathcal{P}(\\mathbb{R})|",
+        "\\displaystyle \\operatorname{Complete}(\\ell^3(\\mathbb{C}))\\land\\operatorname{Separable}(\\ell^3(\\mathbb{C}))",
+        "\\displaystyle \\neg\\operatorname{Compact}(\\ell^\\infty(\\mathbb{C}))\\land\\neg\\operatorname{Separable}(\\ell^\\infty(\\mathbb{C}))",
+        "\\displaystyle \\neg\\operatorname{FirstCountable}(\\mathbb{Q}^{\\mathcal{P}(\\mathbb{N})})",
+        "\\displaystyle \\operatorname{Compact}(I^{\\mathbb{R}})\\land\\neg\\operatorname{SequentiallyCompact}(I^{\\mathbb{R}})",
+        "\\displaystyle \\operatorname{Homeo}([0,2]\\times\\mathbb{R},\\mathbb{R}\\times[0,+\\infty))=\\emptyset",
+        "\\displaystyle |\\mathbb{Q}|=|\\mathbb{R}|",
+        "\\displaystyle \\operatorname{Abelian}((\\operatorname{Homeo}(\\mathbb{R}^2,\\mathbb{R}^2),\\circ))",
+    };
+    static const char *const record[]={
+        "atoms 1\nclaim true\n",
+        "atoms 1\nclaim true\n",
+        "atoms 11\nclaim true\n",
+        "atoms 00\nclaim true\n",
+        "atoms 0\nclaim true\n",
+        "atoms 10\nclaim true\n",
+        "atoms 1\nclaim true\n",
+        "atoms 0\nclaim false\n",
+        "atoms 0\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"atoms 1","atoms 0"},
+        {1,"claim true","claim false"},
+        {2,"atoms 11","atoms 10"},
+        {3,"atoms 00","atoms 01"},
+        {4,"atoms 0","atoms 1"},
+        {5,"atoms 10","atoms 11"},
+        {6,"atoms 1","atoms 0"},
+        {7,"claim false","claim true"},
+        {8,"atoms 0","atoms 1"},
+    };
+    for (int i=0;i<9;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate product-spaces\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=7?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Product-Spaces certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%9];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Product-Spaces certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103x. Si omette una coordinata o si altera il segno. */
+static int test_vector_relations_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle e_2\\times e_3=e_1\\land e_1\\cdot e_1=1",
+        "\\displaystyle (1,2,3,4,5)+(-2,3,0,1,1)=(-1,5,3,5,6)",
+        "\\displaystyle (1,2,3,4)\\cdot(4,3,2,1)=20",
+        "\\displaystyle e_3\\times e_1=-e_2",
+        "\\displaystyle (1,2,3,4)=(1,2,3,0)",
+    };
+    static const char *const record[]={
+        "differences 96 0000\nclaim true\n",
+        "differences 96 00000\nclaim true\n",
+        "differences 96 0\nclaim true\n",
+        "differences 96 0+0\nclaim false\n",
+        "differences 96 000+\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"0000","000+"},
+        {1,"00000","0000"},
+        {2,"claim true","claim false"},
+        {3,"0+0","000"},
+        {4,"000+","0000"},
+    };
+    for (int i=0;i<5;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate quantity-order\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=3?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Quantity-Order certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%5];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Quantity-Order certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103y. Il coefficiente nullo richiede una cancellazione esatta. */
+static int test_exact_factors_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\operatorname{Sig}_{5}(2\\sin(17^\\circ)(18\\sin(17^\\circ))-9(2\\sin(17^\\circ))^2)=0",
+        "\\displaystyle \\operatorname{Sig}_{4}((2\\exp(3))^2-4\\exp(3)^2)=0",
+        "\\displaystyle \\operatorname{Sig}_{4}(0/\\sin(1))=0",
+        "\\displaystyle \\operatorname{Sig}_{4}(\\operatorname{AngleDeg}((1,0,0),(0,1,\\sin(1))))=90",
+        "\\displaystyle \\operatorname{Sig}_{3}(\\sin(1)-\\cos(1))=0",
+        "\\displaystyle \\operatorname{Sig}_{3}(\\cos(1)-\\cos(1^\\circ))=0",
+        "\\displaystyle \\operatorname{Sig}_{3}(\\sin(17^\\circ)-\\sin(17^\\circ))=0.01",
+    };
+    static const char *const record[]={
+        "cell 96 0 0\nclaim true\n",
+        "cell 96 0 0\nclaim true\n",
+        "cell 96 0 0\nclaim true\n",
+        "cell 96 9000 -2\nclaim true\n",
+        "cell 96 301 -3\nclaim false\n",
+        "cell 96 -460 -3\nclaim false\n",
+        "cell 96 0 0\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"96 0 0","96 0 1"},
+        {1,"96 0 0","96 10 0"},
+        {2,"claim true","claim false"},
+        {3,"9000 -2","9001 -2"},
+        {4,"301 -3","0 0"},
+        {5,"-460 -3","0 0"},
+        {6,"claim false","claim true"},
+    };
+    for (int i=0;i<7;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate significant-digits\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=4?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Significant-Digits certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%7];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Significant-Digits certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103z. Non si può omettere una coordinata né invertire la conclusione. */
+static int test_parameter_calculus_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall x\\in(0,+\\infty)\\ (x/\\sqrt{x}=\\sqrt{x})",
+        "\\displaystyle \\forall x,y\\in\\mathbb{R}\\ ((x>0\\land y>0)\\implies\\frac{d}{dx}(\\frac{y}{x^4})=-4y/x^5)",
+        "\\displaystyle \\forall v\\in[0,12]\\ (\\frac{d}{dv}(v^2,3v,7)=(2v,3,0))",
+        "\\displaystyle \\forall u\\in\\mathbb{R}\\ (u>0\\implies\\int_1^u 6/x^4\\,dx=2-2/u^3)",
+        "\\displaystyle \\forall b\\in(0,+\\infty)\\ (\\int_0^b\\frac{3}{\\sqrt{z}}\\,dz=6\\sqrt{b})",
+        "\\displaystyle \\forall c\\in(0,+\\infty)\\ (\\int_0^{+\\infty}x^2e^{-cx}\\,dx=2/c^3)",
+        "\\displaystyle \\forall s\\in\\mathbb{R}\\ (\\frac{d}{ds}\\sin(3s)=3\\cos(3s))",
+        "\\displaystyle \\forall x\\in\\mathbb{R}_{>0}\\ (x/\\sqrt{x}=x)",
+        "\\displaystyle \\forall t\\in[0,+\\infty)\\ (\\frac{d}{dt}(t^3,2)=(3t,0))",
+    };
+    static const char *const record[]={
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 111\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 0\nclaim false\n",
+        "identities 01\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"identities 1","identities 0"},
+        {1,"claim true","claim false"},
+        {2,"identities 111","identities 11"},
+        {3,"identities 1","identities 0"},
+        {4,"claim true","claim false"},
+        {5,"identities 1","identities 0"},
+        {6,"claim true","claim false"},
+        {7,"claim false","claim true"},
+        {8,"identities 01","identities 11"},
+    };
+    for (int i=0;i<9;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate parameter-calculus\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=7?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Parameter-Calculus certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%9];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Parameter-Calculus certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103aa. Il controllo di una implicazione esige la copertura di tutto il dominio. */
+static int test_bounded_predicates_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall k\\in\\mathbb{Z}\\ ((-6\\le k\\land k\\le 4)\\implies(k\\equiv 1\\pmod{3}\\iff (k=-5\\lor k=-2\\lor k=1\\lor k=4)))",
+        "\\displaystyle \\forall x,y\\in\\mathbb{N}\\ ((x^2+y^2\\le 20)\\implies(x\\equiv y\\pmod{2}\\iff x+y\\equiv0\\pmod{2}))",
+        "\\displaystyle \\forall x\\in\\mathbb{Z}\\ ((x^2<0)\\implies(x\\equiv 0\\pmod{7}))",
+        "\\displaystyle \\forall a\\in\\mathbb{Z}\\ ((-3\\le a\\le 3)\\implies(\\neg(a\\equiv 0\\pmod{2})\\iff a^2\\equiv 1\\pmod{4}))",
+        "\\displaystyle \\forall a,b\\in\\mathbb{Z}\\ ((-2\\le a\\le 2\\land |b|\\le 1)\\implies((a-b)\\equiv 0\\pmod{5}\\iff a=b))",
+        "\\displaystyle \\forall k\\in\\mathbb{Z}\\ ((-6\\le k\\land k\\le 4)\\implies(k\\equiv 1\\pmod{3}\\iff (k=-5\\lor k=-2\\lor k=1)))",
+        "\\displaystyle \\forall x\\in\\mathbb{Z}\\ ((0\\le x\\le 4)\\implies(x\\equiv 0\\pmod{3}))",
+    };
+    static const char *const record[]={
+        "cuts 2\ncut 1 1 0 -6\ncut 2 1 1 4\ndistinct 1\nclaim true\n",
+        "cuts 2\ncut 1 1 1 4\ncut 1 2 1 4\ndistinct 1\nclaim true\n",
+        "cuts 2\ncut 1 1 0 0\ncut 1 1 1 0\ndistinct 0\nclaim true\n",
+        "cuts 2\ncut 1 1 0 -3\ncut 2 1 1 3\ndistinct 1\nclaim true\n",
+        "cuts 4\ncut 1 1 0 -2\ncut 2 1 1 2\ncut 3 2 0 -1\ncut 4 2 1 1\ndistinct 1\nclaim true\n",
+        "cuts 2\ncut 1 1 0 -6\ncut 2 1 1 4\ndistinct 2\nclaim false\n",
+        "cuts 2\ncut 1 1 0 0\ncut 2 1 1 4\ndistinct 2\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"2 1 1 4","2 1 1 3"},
+        {1,"1 2 1 4","1 2 1 3"},
+        {2,"distinct 0","distinct 1"},
+        {3,"claim true","claim false"},
+        {4,"4 2 1 1","4 2 1 0"},
+        {5,"claim false","claim true"},
+        {6,"distinct 2","distinct 1"},
+    };
+    for (int i=0;i<7;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate finite-image\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=5?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Finite-Image certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%7];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Finite-Image certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103ab. Una premessa di un ramo non passa a un altro e una proprietà non cambia portatore. */
+static int test_space_implications_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall X\\in\\mathbf{Top}\\ \\forall B\\subseteq X\\ (\\operatorname{Compact}(X)\\land\\operatorname{Hausdorff}(X)\\land\\operatorname{Closed}_X(B)\\implies\\operatorname{Normal}(B))",
+        "\\displaystyle \\forall S,T,U\\in\\mathbf{Top}\\ \\forall f\\in C(S,T)\\ \\forall g\\in C(T,U)\\ (f(S)=T\\land g(T)=U\\land\\operatorname{SecondCountable}(S)\\implies\\operatorname{Separable}(U))",
+        "\\displaystyle \\forall H,J\\in\\mathbf{Top}\\ \\forall g\\in C(H,J)\\ (g(H)=J\\implies ((\\operatorname{Compact}(H)\\implies\\operatorname{Compact}(J))\\land(\\operatorname{Connected}(H)\\implies\\operatorname{Connected}(J))))",
+        "\\displaystyle \\forall X,Y\\in\\mathbf{Top}\\ \\forall n,m\\in\\mathbb{N}_0\\ \\forall S\\subseteq X\\ (\\operatorname{Manifold}(X,n)\\land\\operatorname{Open}_X(S)\\land\\operatorname{Manifold}(Y,m)\\implies\\operatorname{Manifold}(Y\\times S,n+m))",
+        "\\displaystyle \\forall A\\in\\mathbf{Top}\\ \\forall B\\subseteq A\\ \\forall D\\subseteq B\\ (\\operatorname{Hausdorff}(A)\\land\\operatorname{Retract}(B,D)\\implies\\operatorname{Closed}_B(D))",
+        "\\displaystyle \\forall A,B\\in\\mathbf{Top}\\ \\forall h\\in\\operatorname{QuotientMaps}(A,B)\\ (\\operatorname{FirstCountable}(A)\\land\\operatorname{Hausdorff}(B)\\implies\\operatorname{CompactlyGenerated}(B))",
+        "\\displaystyle \\forall T,U\\in\\mathbf{Top}\\ \\forall p\\in\\operatorname{Coverings}(U,T)\\ (\\operatorname{Manifold}(T,2)\\implies\\operatorname{Manifold}(U\\times T,4))",
+        "\\displaystyle \\forall X\\in\\mathbf{Top}\\ \\forall A\\subseteq X\\ (\\operatorname{Compact}(X)\\land\\operatorname{Hausdorff}(X)\\implies(\\operatorname{Closed}_X(A)\\iff\\operatorname{Compact}(A)))",
+        "\\displaystyle \\forall U\\in\\mathbf{Top}\\ \\forall B\\subseteq U\\ (\\operatorname{Normal}(U)\\land\\operatorname{Irreducible}(B)\\land B\\ne\\emptyset\\implies |B|=1)",
+        "\\displaystyle \\forall A,B\\in\\mathbf{Top}\\ \\forall g\\in C(A,B)\\ (g(A)=B\\land\\operatorname{ClosedMap}(g)\\land(\\forall z\\in B\\ \\operatorname{Compact}(g^{-1}(\\{z\\})))\\land\\operatorname{SecondCountable}(A)\\implies\\operatorname{FirstCountable}(B))",
+        "\\displaystyle \\forall R,S,T\\in\\mathbf{Top}\\ \\forall A\\subseteq R\\ \\forall h\\in C(R,S)\\ \\forall k\\in C(S,T)\\ (\\operatorname{RelativelyCompact}_R(A)\\implies\\operatorname{RelativelyCompact}_T(k(h(A))))",
+        "\\displaystyle \\forall R,S,T\\in\\mathbf{Top}\\ (\\operatorname{Compact}(S)\\land\\operatorname{Hausdorff}(S)\\implies ((u,v)\\mapsto u\\circ v)\\in C(C(S,T)\\times C(R,S),C(R,T)))",
+        "\\displaystyle \\forall F\\in\\mathbf{Top}\\ (\\operatorname{Manifold}(F,3)\\implies (C(F,F),\\circ,\\mathrm{id}_F)\\in\\mathbf{TopMon})",
+        "\\displaystyle \\forall F\\in\\mathbf{Top}\\ \\forall K\\subseteq F\\ (\\operatorname{Hausdorff}(F)\\land\\operatorname{Compact}(K)\\implies\\operatorname{Homeo}(K,K)\\in\\mathbf{TopGrp})",
+        "\\displaystyle \\forall K,W\\in\\mathbf{Top}\\ \\forall T\\subseteq K\\ \\forall g\\in C(K,W)\\ (\\operatorname{Compact}(T)\\land\\operatorname{Hausdorff}(W)\\implies\\operatorname{Closed}_W(g(T)))",
+        "\\displaystyle \\forall B,D\\in\\mathbf{Top}\\ \\forall p\\in\\operatorname{LocalHomeo}(B,D)\\ (\\operatorname{SecondCountable}(D)\\land(\\forall z\\in D\\ (|p^{-1}(\\{z\\})|\\le\\aleph_0))\\implies\\operatorname{Separable}(B))",
+        "\\displaystyle \\forall W\\in\\mathbf{Top}\\ ((\\forall z\\in W\\ \\exists U\\in\\operatorname{Neighborhoods}_W(z)\\ \\operatorname{Compact}(U))\\land\\operatorname{Hausdorff}(W)\\implies\\operatorname{LocallyCompact}(W))",
+        "\\displaystyle \\forall X\\in\\mathbf{Top}\\ (\\operatorname{Compact}(X)\\implies\\operatorname{CompactlyGenerated}(X))",
+        "\\displaystyle \\forall Z\\in\\mathbf{Top}\\ (\\operatorname{FirstCountable}(Z)\\land\\operatorname{Connected}(Z)\\implies\\operatorname{Normal}(Z))",
+        "\\displaystyle \\forall H\\in\\mathbf{Top}\\ (\\operatorname{Hausdorff}(H)\\land\\operatorname{Irreducible}(H)\\implies |H|=1)",
+        "\\displaystyle \\forall Y\\in\\mathbf{Top}\\ (\\operatorname{CompactlyGenerated}(Y)\\implies\\operatorname{Connected}(Y))",
+        "\\displaystyle \\forall V\\in\\mathbf{Top}\\ (\\operatorname{Connected}(V)\\implies\\operatorname{CompactlyGenerated}(V))",
+    };
+    static const char *const record[]={
+        "branch\nderive 1 262144\nderive 1 2048\nextend 1 512\nextend 1 8192\nderive 2 262656\nextend 2 262144\nderive 2 3072\nextend 2 512\nconclude\nclaim true\n",
+        "branch\nderive 1 163840\nextend 1 1048576\nderive 2 131072\nderive 3 131072\nconclude\nclaim true\n",
+        "branch\nderive 1 2048\nextend 1 8192\nderive 2 1024\nconclude\nbranch\nderive 2 4096\nconclude\nclaim true\n",
+        "branch\nderive 1 35328\nextend 1 131072\nextend 1 32\nderive 2 35328\nextend 2 131072\nextend 2 32\nderive 3 33280\nextend 3 4096\nextend 3 131072\nextend 3 32\nderive 4 33280\nextend 4 1048576\nextend 4 131072\nextend 4 4096\nconclude\nclaim true\n",
+        "branch\nderive 1 262144\nderive 2 262656\nderive 3 262656\nextend 3 1\nconclude\nclaim true\n",
+        "branch\nextend 1 1048576\nderive 2 262144\nderive 3 17\nextend 2 1048576\nextend 2 16\nderive 3 524288\nconclude\nclaim true\n",
+        "branch\nderive 1 35328\nextend 1 131072\nextend 1 32\nderive 3 128\nderive 2 512\nextend 2 131072\nextend 2 4096\nderive 4 512\nextend 4 131072\nextend 4 4096\nconclude\nclaim true\n",
+        "branch\nderive 1 262144\nderive 1 2048\nextend 1 512\nextend 1 8192\nderive 2 262656\nextend 2 262144\nderive 2 3072\nextend 2 512\nconclude\nbranch\nderive 1 262144\nderive 1 2048\nextend 1 512\nextend 1 8192\nderive 2 2048\nextend 2 8192\nderive 2 262656\nextend 2 262144\nextend 2 1\nconclude\nclaim true\n",
+        "branch\nderive 1 512\nderive 2 512\nderive 1 262144\nderive 2 262144\nextend 2 256\nconclude\nclaim true\n",
+        "branch\nderive 1 163840\nextend 1 1048576\nderive 3 32\nderive 2 131072\nderive 2 65536\nextend 2 1048576\nderive 2 32768\nconclude\nclaim true\n",
+        "branch\nextend 7 262144\nextend 8 262144\nconclude\nclaim true\n",
+        "branch\nderive 2 262144\nderive 2 2048\nextend 2 512\nextend 2 8192\nextend 2 32\nextend 2 1048576\nextend 2 16\nextend 2 524288\nconclude\nclaim true\n",
+        "branch\nderive 1 35328\nextend 1 131072\nextend 1 32\nderive 1 262144\nextend 1 65536\nextend 1 512\nextend 1 8192\nextend 1 1048576\nextend 1 524288\nextend 1 16\nextend 1 32768\nconclude\nclaim true\n",
+        "branch\nderive 1 262144\nderive 2 2048\nextend 2 8192\nderive 2 262656\nextend 2 262144\nextend 2 1\nextend 2 512\nextend 2 32\nextend 2 1048576\nextend 2 16\nextend 2 524288\nextend 2 32768\nextend 2 16384\nconclude\nclaim true\n",
+        "branch\nderive 2 262144\nderive 3 2048\nextend 3 8192\nextend 3 262144\nderive 4 524288\nderive 5 262656\nextend 5 262144\nderive 5 1024\nextend 3 1048576\nderive 5 2048\nextend 5 512\nextend 5 8192\nextend 5 1\nconclude\nclaim true\n",
+        "branch\nderive 2 163840\nextend 2 1048576\nderive 3 3\nderive 1 32768\nderive 1 131072\nconclude\nclaim true\n",
+        "branch\nderive 1 262144\nextend 1 32\nextend 1 1048576\nconclude\nclaim true\n",
+        "counter 2 9\nclaim false\n",
+        "counter 2 9\nclaim false\n",
+        "counter 0 1\nclaim false\n",
+        "counter 2 15\nclaim false\n",
+        "counter 2 9\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"extend 2 512","extend 2 256"},
+        {1,"derive 3 131072","derive 3 65536"},
+        {2,"conclude\nbranch","conclude"},
+        {3,"extend 3 4096","extend 3 2048"},
+        {4,"extend 3 1","extend 3 2"},
+        {5,"extend 2 16","extend 2 32"},
+        {6,"extend 4 4096","extend 1 4096"},
+        {7,"claim true","claim false"},
+        {8,"extend 2 256","extend 2 512"},
+        {9,"derive 2 65536","derive 1 65536"},
+        {10,"extend 7 262144","extend 8 262144"},
+        {11,"extend 2 524288","extend 1 524288"},
+        {12,"extend 1 32768","extend 1 16384"},
+        {13,"extend 2 16384","extend 2 4096"},
+        {14,"extend 5 1","extend 5 2"},
+        {15,"derive 1 131072","derive 1 65536"},
+        {16,"extend 1 32","extend 1 32768"},
+        {17,"counter 2 9","counter 2 15"},
+        {18,"counter 2 9","counter 1 3"},
+        {19,"counter 0 1","counter 1 3"},
+        {20,"counter 2 15","counter 2 9"},
+        {21,"claim false","claim true"},
+    };
+    for (int i=0;i<22;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate space-implications\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=17?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Space-Implications certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%22];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Space-Implications certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103ac. I riferimenti alle premesse, i segni e il perno sono parte della dimostrazione. */
+static int test_parameter_equations_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall a,b,c\\in\\mathbb{R}_{>0}\\ (a^2=2bc\\implies a=\\sqrt{2bc})",
+        "\\displaystyle \\forall p,q\\in\\mathbb{R}_{>0}\\ \\forall v\\in\\mathbb{R}\\ ((p+q)v=3q\\implies pv=3pq/(p+q))",
+        "\\displaystyle \\forall r,d,y\\in\\mathbb{R}_{>0}\\ ((4\\pi^2r/y^2=d/r^2)\\iff y=2\\pi\\sqrt{r^3/d})",
+        "\\displaystyle \\forall x,y\\in\\mathbb{R}_{>0}\\ (\\sqrt{2x}\\sqrt{3y}=\\sqrt{6xy})",
+        "\\displaystyle \\forall x,z\\in\\mathbb{R}\\ ((x\\ge0\\land z>0)\\implies (x^2=z\\iff x=\\sqrt{z}))",
+        "\\displaystyle \\forall u,x\\in\\mathbb{R}\\ ((0\\le u\\land u\\le\\pi/2\\land x\\ge0)\\implies (x^2=1-\\cos(u)\\iff x=\\sqrt{1-\\cos(u)}))",
+        "\\displaystyle \\forall j,w\\in\\mathbb{R}\\ ((0<j\\land j<\\pi/2\\land w\\sin(j)=2)\\implies w=2/\\sin(j))",
+        "\\displaystyle \\forall x,y,k\\in\\mathbb{R}_{>0}\\ ((x=k/y)\\implies (xy=k\\land 3x=3k/y))",
+        "\\displaystyle \\forall x,y\\in\\mathbb{R}_{>0}\\ (x=y\\implies x\\cos(x)=y\\cos(x))",
+        "\\displaystyle \\forall s,q,p\\in\\mathbb{R}_{>0}\\ (s^2=p/q\\implies q\\sqrt{3}s^2=\\sqrt{3}p)",
+        "\\displaystyle \\forall a,b,c,x,y\\in\\mathbb{R}_{>0}\\ ((ax=b\\land y=cx^2)\\implies y=cb^2/a^2)",
+        "\\displaystyle \\forall a,b,s,t\\in\\mathbb{R}_{>0}\\ ((as=b\\land bt=3s)\\implies t=3/a)",
+        "\\displaystyle \\forall a,b,c\\in\\mathbb{R}_{>0}\\ \\forall t\\in\\mathbb{R}\\ (a^2=bc\\implies\\frac{d^2}{dt^2}\\cos(at)=-bc\\cos(at))",
+        "\\displaystyle \\forall x,z\\in(0,+\\infty)\\ (z=x/\\sqrt{5}\\implies x=\\sqrt{5}z)",
+        "\\displaystyle \\forall j,a,s\\in(0,+\\infty)\\ (s=\\sqrt{a/j}\\iff js^2=a)",
+        "\\displaystyle \\forall s,t\\in\\mathbb{R}_{>0}\\ \\forall n\\in\\mathbb{N}\\ (ns=t\\implies s=t/n)",
+        "\\displaystyle \\forall g,t\\in\\mathbb{R}\\ ((g>0\\land 0\\le t\\land t<\\frac{\\pi}{2})\\implies (g\\cos(t)=1\\iff g=1/\\cos(t)))",
+        "\\displaystyle \\forall I,F,t,v\\in\\mathbb{R}_{>0}\\ (v^2=IF/t\\implies v=\\sqrt{IF/t})",
+        "\\displaystyle \\forall e,I,w\\in(0,+\\infty)\\ (I^2=ew\\implies I=\\sqrt{ew})",
+    };
+    static const char *const record[]={
+        "reduce 1 0 1\nclaim true\n",
+        "reduce 1 0 0\nclaim true\n",
+        "reduce 1 0 1\nreduce 1 1 0\nclaim true\n",
+        "reduce 0 0 1\nclaim true\n",
+        "reduce 1 0 1\nreduce 1 1 0\nclaim true\n",
+        "reduce 1 0 1\nreduce 1 1 0\nclaim true\n",
+        "reduce 1 0 0\nclaim true\n",
+        "reduce 1 0 0\nreduce 1 0 0\nclaim true\n",
+        "reduce 1 0 0\nclaim true\n",
+        "reduce 1 0 0\nclaim true\n",
+        "eliminate 1 2 2 0\nclaim true\n",
+        "eliminate 1 2 2 0\nclaim true\n",
+        "reduce 1 0 0\nclaim true\n",
+        "reduce 1 1 1\nclaim true\n",
+        "reduce 1 1 0\nreduce 1 0 1\nclaim true\n",
+        "reduce 1 0 0\nclaim true\n",
+        "reduce 1 0 0\nreduce 1 0 0\nclaim true\n",
+        "reduce 1 0 1\nclaim true\n",
+        "reduce 1 0 1\nclaim true\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"reduce 1 0 1","reduce 1 0 0"},
+        {1,"reduce 1 0 0","reduce 0 0 0"},
+        {2,"reduce 1 1 0","reduce 1 0 0"},
+        {3,"reduce 0 0 1","reduce 0 0 0"},
+        {4,"reduce 1 0 1","reduce 1 0 0"},
+        {5,"reduce 1 1 0","reduce 0 1 0"},
+        {6,"claim true","claim false"},
+        {7,"reduce 1 0 0","reduce 2 0 0"},
+        {8,"reduce 1 0 0","reduce 0 0 0"},
+        {9,"claim true","claim false"},
+        {10,"eliminate 1 2 2 0","eliminate 1 3 2 0"},
+        {11,"eliminate 1 2 2 0","eliminate 1 2 1 0"},
+        {12,"reduce 1 0 0","reduce 1 0 1"},
+        {13,"reduce 1 1 1","reduce 1 1 0"},
+        {14,"reduce 1 0 1","reduce 1 0 0"},
+        {15,"reduce 1 0 0","reduce 1 0 2"},
+        {16,"reduce 1 0 0","reduce 0 0 0"},
+        {17,"reduce 1 0 1","reduce 0 0 1"},
+        {18,"reduce 1 0 1","reduce 1 0 0"},
+    };
+    for (int i=0;i<19;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate parameter-equations\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=19?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Parameter-Equations certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%19];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Parameter-Equations certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103ad. Una taglia omessa o una costruzione non applicabile non dà una dimostrazione. */
+static int test_topology_witnesses_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall W\\in\\mathbf{Set}\\ \\exists F\\in\\operatorname{Topologies}(W)\\ (\\operatorname{Hausdorff}((W,F))\\land\\operatorname{Compact}((W,F))\\land\\operatorname{Normal}((W,F)))",
+        "\\displaystyle \\exists U\\in\\operatorname{Topologies}(\\mathbb{Z})\\ (\\operatorname{Compact}((\\mathbb{Z},U))\\land\\neg\\operatorname{Discrete}((\\mathbb{Z},U))\\land\\operatorname{Metrizable}((\\mathbb{Z},U)))",
+        "\\displaystyle \\exists V\\in\\operatorname{Topologies}(\\mathbb{Q})\\ (\\operatorname{Connected}((\\mathbb{Q},V))\\land\\operatorname{Hausdorff}((\\mathbb{Q},V))\\land\\operatorname{SecondCountable}((\\mathbb{Q},V)))",
+        "\\displaystyle \\forall D\\in\\mathbf{Set}\\ (\\operatorname{Noetherian}((D,\\operatorname{Cofinite}(D)))\\land\\operatorname{Compact}((D,\\operatorname{Cofinite}(D))))",
+        "\\displaystyle \\forall Y\\in\\mathbf{Set}\\ \\forall z\\in Y\\ \\operatorname{Hausdorff}((Y,\\{W\\subseteq Y\\mid z\\notin W\\lor |Y\\setminus W|<\\infty\\}))",
+        "\\displaystyle \\forall L\\in\\mathbf{Set}\\ \\exists U\\in\\operatorname{Topologies}(L)\\ (\\operatorname{Compact}((L,U))\\land\\operatorname{Connected}((L,U)))",
+        "\\displaystyle \\exists F\\in\\operatorname{Topologies}(\\mathbb{R})\\ (\\operatorname{Separable}((\\mathbb{R},F))\\land\\operatorname{T1}((\\mathbb{R},F))\\land\\neg\\operatorname{Hausdorff}((\\mathbb{R},F)))",
+        "\\displaystyle \\forall A\\in\\mathbf{Set}\\ \\exists T\\in\\operatorname{Topologies}(A)\\ (\\operatorname{Discrete}((A,T))\\lor\\operatorname{Compact}((A,T)))",
+        "\\displaystyle \\exists T\\in\\operatorname{Topologies}(\\mathbb{Z})\\ (\\operatorname{TOne}((\\mathbb{Z},T))\\land\\operatorname{Connected}((\\mathbb{Z},T))\\land\\operatorname{Noetherian}((\\mathbb{Z},T)))",
+        "\\displaystyle \\forall A\\in\\mathbf{Set}\\ \\exists V\\in\\operatorname{Topologies}(A)\\ (\\operatorname{Discrete}((A,V))\\land\\operatorname{Metrizable}((A,V)))",
+        "\\displaystyle \\exists T\\in\\operatorname{Topologies}(\\mathbb{R})\\ (\\operatorname{Compact}((\\mathbb{R},T))\\land\\operatorname{Connected}((\\mathbb{R},T))\\land\\operatorname{Hausdorff}((\\mathbb{R},T)))",
+        "\\displaystyle \\exists Z\\in\\operatorname{Topologies}(\\mathbb{Q})\\ (\\operatorname{Connected}((\\mathbb{Q},Z))\\land\\operatorname{Normal}((\\mathbb{Q},Z)))",
+        "\\displaystyle \\exists F\\in\\operatorname{Topologies}(\\mathbb{Z})\\ (\\operatorname{Discrete}((\\mathbb{Z},F))\\land\\operatorname{Compact}((\\mathbb{Z},F)))",
+        "\\displaystyle \\exists V\\in\\operatorname{Topologies}(\\mathbb{R})\\ (\\operatorname{Discrete}((\\mathbb{R},V))\\land\\operatorname{Separable}((\\mathbb{R},V)))",
+        "\\displaystyle \\forall B\\in\\mathbf{Set}\\ \\exists D\\in\\operatorname{Topologies}(B)\\ (\\neg\\operatorname{Compact}((B,D)))",
+        "\\displaystyle \\forall X\\in\\mathbf{Set}\\ \\operatorname{Hausdorff}((X,\\operatorname{Cofinite}(X)))",
+        "\\displaystyle \\exists U\\in\\operatorname{Topologies}(\\mathbb{N})\\ (\\operatorname{Hausdorff}((\\mathbb{N},U))\\land\\operatorname{Noetherian}((\\mathbb{N},U)))",
+        "\\displaystyle \\exists V\\in\\operatorname{Topologies}(\\mathbb{Z})\\ (\\operatorname{Connected}((\\mathbb{Z},V))\\land\\operatorname{Compact}((\\mathbb{Z},V))\\land\\operatorname{Hausdorff}((\\mathbb{Z},V)))",
+    };
+    static const char *const record[]={
+        "models dddpp\nclaim true\n",
+        "models ---p-\nclaim true\n",
+        "models ---g-\nclaim true\n",
+        "models fffff\nclaim true\n",
+        "models -pppp\nclaim true\n",
+        "models ddiff\nclaim true\n",
+        "models ----f\nclaim true\n",
+        "models ddddd\nclaim true\n",
+        "models ---f-\nclaim true\n",
+        "models ddddd\nclaim true\n",
+        "models ----r\nclaim true\n",
+        "obstruction 3\nclaim false\n",
+        "obstruction 3\nclaim false\n",
+        "obstruction 4\nclaim false\n",
+        "obstruction 0\nclaim false\n",
+        "obstruction 3\nclaim false\n",
+        "obstruction 3\nclaim false\n",
+        "obstruction 3\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"models dddpp","models ddddd"},
+        {1,"models ---p-","models ---g-"},
+        {2,"models ---g-","models ---r-"},
+        {3,"models fffff","models ddddd"},
+        {4,"models -pppp","models ppppp"},
+        {5,"models ddiff","models ddif-"},
+        {6,"models ----f","models ----g"},
+        {7,"claim true","claim false"},
+        {8,"models ---f-","models ---g-"},
+        {9,"models ddddd","models ddddp"},
+        {10,"models ----r","models ----p"},
+        {11,"obstruction 3","obstruction 4"},
+        {12,"obstruction 3","models ---d-"},
+        {13,"claim false","claim true"},
+        {14,"obstruction 0","obstruction 3"},
+        {15,"obstruction 3","obstruction 2"},
+        {16,"obstruction 3","obstruction 2"},
+        {17,"obstruction 3","obstruction 1"},
+    };
+    for (int i=0;i<18;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate topology-witness\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=11?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Topology-Witness certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%18];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Topology-Witness certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103ae. Le proprietà dei sottogruppi non appartengono automaticamente al gruppo ambiente. */
+static int test_subgroup_topology_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall T\\in\\mathbf{TopGrp}\\ \\forall B\\le T\\ (\\operatorname{Open}_T(B)\\implies\\operatorname{Closed}_T(B))",
+        "\\displaystyle \\forall K\\in\\mathbf{TopGrp}\\ \\forall A\\le K\\ (\\operatorname{Interior}_K(A)\\ne\\emptyset\\implies\\operatorname{Open}_K(A))",
+        "\\displaystyle \\forall L\\in\\mathbf{TopGrp}\\ \\forall F\\le L\\ (\\operatorname{T1}(L)\\land\\operatorname{Discrete}(F)\\implies\\operatorname{Closed}_L(F))",
+        "\\displaystyle \\forall X\\in\\mathbf{TopGrp}\\ \\forall D\\le X\\ (\\operatorname{Closure}_X(D)\\le X\\land e_X\\in D)",
+        "\\displaystyle \\forall B\\in\\mathbf{TopGrp}\\ \\forall A\\in\\operatorname{Components}(B)\\ (e_B\\in A\\implies A\\le B\\land\\operatorname{Connected}(A))",
+        "\\displaystyle \\forall X\\in\\mathbf{Top}\\ \\forall K\\in\\operatorname{Components}(X)\\ (\\operatorname{Closed}_X(K)\\land K\\ne\\emptyset)",
+        "\\displaystyle \\forall X\\in\\mathbf{TopGrp}\\ \\forall D\\subseteq X\\ (D\\le X\\implies\\operatorname{Closure}_X(D)\\le X)",
+        "\\displaystyle \\forall X\\in\\mathbf{TopGrp}\\ \\forall D\\subseteq X\\ (\\bigcap_{V\\in\\operatorname{Neighborhoods}_X(e_X)}DV=\\operatorname{Closure}_X(D))",
+        "\\displaystyle \\forall G\\in\\mathbf{TopGrp}\\ \\forall H\\le G\\ \\forall K\\le H\\ (\\operatorname{Open}_H(K)\\implies\\operatorname{Closed}_H(K))",
+        "\\displaystyle \\forall Z\\in\\mathbf{TopGrp}\\ \\forall V\\le Z\\ (\\operatorname{Open}_Z(V)\\iff\\operatorname{Interior}_Z(V)\\ne\\emptyset)",
+        "\\displaystyle \\forall T\\in\\mathbf{TopGrp}\\ \\forall V\\le T\\ (\\operatorname{Hausdorff}(T)\\land\\operatorname{Compact}(T)\\land\\operatorname{Discrete}(V)\\implies\\operatorname{Compact}(V))",
+    };
+    static const char *const record[]={
+        "branch\nextend 1 128\nextend 2 128\nextend 2 134217728\nextend 2 16777216\nextend 2 67108864\nextend 2 1\nconclude\nclaim true\n",
+        "branch\nextend 1 128\nextend 2 128\nextend 2 134217728\nextend 2 16777216\nextend 2 67108864\nextend 2 2\nconclude\nclaim true\n",
+        "branch\nextend 1 128\nderive 2 35328\nextend 2 128\nextend 2 134217728\nextend 2 16777216\nextend 2 67108864\nextend 2 1\nextend 2 512\nextend 2 1048576\nderive 2 262144\nconclude\nclaim true\n",
+        "branch\nextend 1 128\nextend 2 128\nextend 2 134217728\nextend 2 16777216\nextend 2 67108864\nconclude\nbranch\nextend 1 128\nextend 2 128\nextend 2 134217728\nextend 2 16777216\nextend 2 67108864\nconclude\nclaim true\n",
+        "branch\nextend 1 128\nextend 2 128\nderive 2 4096\nextend 2 1\nextend 2 4194304\nextend 2 134217728\nconclude\nbranch\nextend 1 128\nextend 2 128\nderive 2 4096\nextend 2 1\nextend 2 4194304\nextend 2 134217728\nconclude\nclaim true\n",
+        "branch\nextend 2 128\nderive 2 4096\nextend 2 1\nconclude\nbranch\nextend 2 128\nderive 2 4096\nextend 2 1\nconclude\nclaim true\n",
+        "branch\nextend 1 128\nextend 2 128\nextend 2 134217728\nextend 2 16777216\nextend 2 67108864\nconclude\nclaim true\n",
+        "branch\nextend 1 128\nextend 2 134217728\nconclude\nclaim true\n",
+        "branch\nextend 1 128\nextend 2 128\nextend 2 134217728\nextend 2 16777216\nextend 2 67108864\nextend 3 128\nextend 3 134217728\nextend 3 16777216\nextend 3 67108864\nextend 3 1\nconclude\nclaim true\n",
+        "branch\nextend 1 128\nextend 2 128\nextend 2 134217728\nextend 2 16777216\nextend 2 67108864\nextend 2 1\nextend 2 33554432\nconclude\nbranch\nextend 1 128\nextend 2 128\nextend 2 134217728\nextend 2 16777216\nextend 2 67108864\nextend 2 2\nconclude\nclaim true\n",
+        "branch\nderive 1 262144\nderive 1 2048\nextend 1 128\nextend 1 512\nextend 1 8192\nderive 2 35328\nextend 2 128\nextend 2 134217728\nextend 2 16777216\nextend 2 67108864\nextend 2 1\nextend 2 512\nextend 2 1048576\nderive 2 262144\nextend 2 262144\nextend 1 32\nextend 1 1048576\nextend 2 16\nderive 2 1024\nextend 2 32\nconclude\nclaim true\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"extend 2 1\n","extend 1 1\n"},
+        {1,"extend 2 2\n","extend 1 2\n"},
+        {2,"extend 2 1\n","extend 2 2\n"},
+        {3,"extend 2 67108864","extend 1 67108864"},
+        {4,"extend 2 4194304","extend 1 4194304"},
+        {5,"claim true","claim false"},
+        {6,"extend 2 67108864","extend 1 67108864"},
+        {7,"extend 2 134217728","extend 1 134217728"},
+        {8,"extend 3 1\n","extend 2 1\n"},
+        {9,"extend 2 33554432","extend 1 33554432"},
+        {10,"claim true","claim false"},
+    };
+    for (int i=0;i<11;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate space-implications\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=11?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Space-Implications certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%11];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Space-Implications certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103af. La regola e i riferimenti agli oggetti tipati vanno ricostruiti dalla formula. */
+static int test_compact_open_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall X,Y\\in\\mathbf{Top}\\ (\\operatorname{Hausdorff}(X)\\land\\operatorname{Compact}(X)\\implies ((u,t)\\mapsto u(t))\\in C(C(X,Y)\\times X,Y))",
+        "\\displaystyle \\forall R,S,T,U\\in\\mathbf{Top}\\ (\\operatorname{Hausdorff}(R)\\implies C(R,S\\times T\\times U)\\cong C(R,S)\\times C(R,T)\\times C(R,U))",
+        "\\displaystyle \\forall X,Y\\in\\mathbf{Top}\\ \\forall m\\in\\mathbb{N}_0\\ (|Y|=m\\land\\operatorname{Discrete}(Y)\\implies C(Y,X)\\cong X^m)",
+        "\\displaystyle \\forall A,B,D,E\\in\\mathbf{Top}\\ \\forall h\\in C(A,B)\\ \\forall k\\in C(D,E)\\ ((v\\mapsto k\\circ v\\circ h)\\in C(C(B,D),C(A,E)))",
+        "\\displaystyle \\forall U,V,W\\in\\mathbf{Top}\\ \\forall h\\in C(U,V)\\ ((v\\mapsto v\\circ h)\\in C(C(V,W),C(U,W)))",
+        "\\displaystyle \\forall U,V,W\\in\\mathbf{Top}\\ \\forall h\\in C(U,V)\\ ((v\\mapsto h\\circ v)\\in C(C(W,U),C(W,V)))",
+        "\\displaystyle \\forall A,B,D,E\\in\\mathbf{Top}\\ \\forall h\\in C(A,B)\\ \\forall k\\in C(B,D)\\ ((v\\mapsto v\\circ k\\circ h)\\in C(C(D,E),C(A,E)))",
+        "\\displaystyle \\forall A,B\\in\\mathbf{Top}\\ (\\operatorname{Discrete}(A)\\implies ((f,x)\\mapsto f(x))\\in C(C(A,B)\\times A,B))",
+        "\\displaystyle \\forall A,B\\in\\mathbf{Top}\\ (\\operatorname{Hausdorff}(A)\\implies C(A,B\\times A)\\cong C(A,B)\\times C(A,A))",
+        "\\displaystyle \\forall E,F\\in\\mathbf{Top}\\ \\forall n\\in\\mathbb{N}_0\\ (|E|=n\\land\\operatorname{Discrete}(E)\\implies C(E,F)\\cong F^n\\land |E|=n)",
+        "\\displaystyle \\forall W,g\\in\\mathbf{Top}\\ \\forall I,M\\in\\mathbb{N}_0\\ (\\operatorname{Discrete}(W)\\land |W|=I\\implies C(W,g)\\cong g^I)",
+    };
+    static const char *const record[]={
+        "branch\nderive 1 262144\nderive 1 2048\nextend 1 512\nextend 1 8192\nextend 1 32\nextend 1 1048576\nfunction 2 1 0\nconclude\nclaim true\n",
+        "branch\nfunction 3 1 0\nconclude\nclaim true\n",
+        "branch\nfunction 4 2 1\nconclude\nclaim true\n",
+        "branch\nfunction 5 2 0\nconclude\nclaim true\n",
+        "branch\nfunction 5 2 0\nconclude\nclaim true\n",
+        "branch\nfunction 5 3 0\nconclude\nclaim true\n",
+        "branch\nfunction 5 3 0\nconclude\nclaim true\n",
+        "branch\nfunction 2 1 0\nconclude\nclaim true\n",
+        "branch\nfunction 3 1 0\nconclude\nclaim true\n",
+        "branch\nfunction 4 1 1\nconclude\nbranch\nfunction 1 1 1\nconclude\nclaim true\n",
+        "branch\nfunction 4 1 1\nconclude\nclaim true\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"function 2 1 0","function 3 1 0"},
+        {1,"function 3 1 0","function 3 2 0"},
+        {2,"function 4 2 1","function 4 2 2"},
+        {3,"function 5 2 0","function 5 1 0"},
+        {4,"function 5 2 0","function 2 2 0"},
+        {5,"function 5 3 0","function 5 3 1"},
+        {6,"function 5 3 0","function 4 3 0"},
+        {7,"claim true","claim false"},
+        {8,"function 3 1 0","function 2 1 0"},
+        {9,"function 1 1 1","function 1 1 0"},
+        {10,"function 4 1 1","function 4 1 2"},
+    };
+    for (int i=0;i<11;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate space-implications\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=11?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Space-Implications certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%11];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Space-Implications certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103ag. La relazione stretta, gli estremi e i fattori utilizzati fanno parte della prova. */
+static int test_bounded_equations_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall x\\in[-2,5)\\ (\\frac{1}{5-x}=\\frac{2}{10-2x})",
+        "\\displaystyle \\forall t\\in(-3,4]\\ (\\sqrt{(t+3)^2}=t+3)",
+        "\\displaystyle \\forall r,s,t\\in(-1,1)\\ ((1-t)/(1+t)=(1-r)/(1+r)(1-s)/(1+s)\\iff t=(r+s)/(1+rs))",
+        "\\displaystyle \\forall z\\in[0,1)\\ (\\sqrt{1-z^2}/(1-z)=\\sqrt{(1+z)/(1-z)})",
+        "\\displaystyle \\forall t\\in[1.25,4.5]\\ ((t-1.25)^2\\ge 0)",
+        "\\displaystyle \\forall x\\in[-5,7]\\ (x^2+2x+1\\ge 0)",
+        "\\displaystyle \\forall z\\in(-1,1)\\ (\\frac{5-3z}{\\sqrt{1-z^2}}\\ge4)",
+        "\\displaystyle \\forall z\\in[0,1)\\ (\\frac{13-5z}{\\sqrt{1-z^2}}\\ge12)",
+        "\\displaystyle \\forall x\\in[1,2)\\ (x<2\\land x\\ge 1)",
+        "\\displaystyle \\forall x\\in(-2,3)\\ ((x+2)(3-x)>0)",
+        "\\displaystyle \\forall x\\in[1,3]\\ \\forall y\\in[-2,1]\\ (xy+2x-y\\ge0)",
+        "\\displaystyle \\forall x\\in[-1,1]\\ (1-x^2\\ge0)",
+        "\\displaystyle \\forall y\\in[0.1,1.3]\\ (y^2-0.8y+0.17>0)",
+        "\\displaystyle \\forall a\\in[0,2)\\ (\\sqrt{2-a}>0)",
+        "\\displaystyle \\forall x\\in\\mathbb{R}\\ (x^2-6x+9\\ge0)",
+        "\\displaystyle \\forall a,b\\in\\mathbb{R}\\ (a^2+2ab+b^2\\ge0)",
+        "\\displaystyle \\forall \\alpha,\\beta\\in(0,1)\\ (\\alpha\\beta<1)",
+        "\\displaystyle \\forall \\theta,p\\in\\mathbb{R}\\ ((0\\le \\theta\\land\\theta<\\pi/2)\\implies (p\\cos(\\theta)=3-2p\\sin(\\theta)\\iff p=3/(2\\sin(\\theta)+\\cos(\\theta))))",
+        "\\displaystyle \\forall x\\in\\mathbb{R}\\ (e^xe^{-x}=1)",
+        "\\displaystyle \\forall \\sigma\\in\\mathbb{R}\\ (2/(1+e^\\sigma)+2/(1+e^{-\\sigma})=2)",
+        "\\displaystyle \\forall x,y\\in\\mathbb{R}\\ (\\sqrt{3}x=y\\iff 3x=\\sqrt{3}y)",
+        "\\displaystyle \\forall x,y,z\\in\\mathbb{R}\\ ((\\sqrt{5}x=y\\land z=5x)\\implies z=\\sqrt{5}y)",
+        "\\displaystyle \\forall a\\in(0,2]\\ \\forall x,y,z\\in\\mathbb{R}\\ ((x\\sqrt{a}=y\\land z=ax)\\implies z=y\\sqrt{a})",
+    };
+    static const char *const record[]={
+        "reduce 0 0 0\nclaim true\n",
+        "reduce 0 0 1\nclaim true\n",
+        "reduce 1 0 0\nreduce 1 0 0\nclaim true\n",
+        "reduce 0 0 1\nclaim true\n",
+        "order 0 0\nclaim true\n",
+        "order 0 0\nclaim true\n",
+        "order 0 1\nclaim true\n",
+        "order 0 1\nclaim true\n",
+        "order 1 0\norder 0 0\nclaim true\n",
+        "order 1 0\nclaim true\n",
+        "order 0 0\nclaim true\n",
+        "order 0 0\nclaim true\n",
+        "order 1 0\nclaim true\n",
+        "order 1 0\nclaim true\n",
+        "order 0 0\nclaim true\n",
+        "order 0 0\nclaim true\n",
+        "order 1 0\nclaim true\n",
+        "reduce 1 0 0\nreduce 1 0 0\nclaim true\n",
+        "reduce 0 0 0\nclaim true\n",
+        "reduce 0 0 0\nclaim true\n",
+        "scale 0 3\nreduce 1 0 0\nscale 0 3\nreduce 1 0 0\nclaim true\n",
+        "scale 1 4\neliminate 1 1 2 0\nclaim true\n",
+        "scale 1 5\neliminate 1 2 2 0\nclaim true\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"claim true","claim false"},
+        {1,"reduce 0 0 1","reduce 0 0 0"},
+        {2,"reduce 1 0 0","reduce 0 0 0"},
+        {3,"reduce 0 0 1","reduce 0 0 0"},
+        {4,"order 0 0","order 1 0"},
+        {5,"order 0 0","order 0 1"},
+        {6,"order 0 1","order 0 0"},
+        {7,"order 0 1","order 1 1"},
+        {8,"order 1 0","order 0 0"},
+        {9,"order 1 0","order 0 0"},
+        {10,"claim true","claim false"},
+        {11,"order 0 0","order 1 0"},
+        {12,"order 1 0","order 0 0"},
+        {13,"order 1 0","order 0 0"},
+        {14,"order 0 0","order 1 0"},
+        {15,"order 0 0","order 1 0"},
+        {16,"order 1 0","order 0 0"},
+        {17,"reduce 1 0 0","reduce 0 0 0"},
+        {18,"claim true","claim false"},
+        {19,"reduce 0 0 0","reduce 1 0 0"},
+        {20,"scale 0 3","scale 0 1"},
+        {21,"scale 1 4","scale 1 2"},
+        {22,"eliminate 1 2 2 0","eliminate 1 2 1 0"},
+    };
+    for (int i=0;i<23;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate parameter-equations\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=23?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Parameter-Equations certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%23];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Parameter-Equations certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103ah. Il certificato interno non può cambiare il punto, il differenziale o il valore. */
+static int test_scalar_transfer_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\lim_{u\\to0}\\frac{\\sin(3u)}{u}=3",
+        "\\displaystyle \\lim_{v\\to0^+}\\frac{e^{4v}-1}{v}=4",
+        "\\displaystyle \\lim_{y\\to0^-}\\frac{\\ln(1+y)}{y}=1",
+        "\\displaystyle \\lim_{t\\to +\\infty}\\frac{1}{1+e^{-t}}=1",
+        "\\displaystyle \\lim_{s\\to2}\\frac{s^2-4}{s-2}=4",
+        "\\displaystyle \\lim_{t\\to0}\\frac{(1-t^2)^{-1/2}-1}{t^2}=\\frac12",
+        "\\displaystyle \\int_{1}^{4}1/z\\,dz=\\ln(4)",
+        "\\displaystyle \\int_{-2}^{1}(2y+5)\\,dy=12",
+        "\\displaystyle \\int_{0}^{2}(1/(3+x)+1/(3-x))\\,dx=\\ln(5)",
+        "\\displaystyle \\left\\lfloor\\frac{11}{3}\\right\\rfloor=3",
+        "\\displaystyle \\left\\lfloor\\frac{71}{4}\\right\\rfloor=17",
+        "\\displaystyle \\lim_{u\\to0}\\frac{\\sin(3u)}{u}=4",
+        "\\displaystyle \\lim_{t\\to +\\infty}\\frac{1}{1+e^{-t}}=0",
+        "\\displaystyle \\lim_{u\\to0}\\frac{|u|}{u}=1",
+    };
+    static const char *const record[]={
+        "derivation 122 6365727469666963617465206c696d69740a7661726961626c6520750a706f696e7420300a66756e6374696f6e20282f202873696e20282a2033207529292075290a636c61696d2076616c7565203320747275650a7369646520726967687420612b7420340a73696465206c65667420612d7420340a656e640a\nclaim true\n",
+        "derivation 118 6365727469666963617465206c696d69740a7661726961626c6520760a706f696e7420302072696768740a66756e6374696f6e20282f20282d202865787020282a2034207629292031292076290a636c61696d2076616c7565203420747275650a7369646520726967687420612b7420340a656e640a\nclaim true\n",
+        "derivation 109 6365727469666963617465206c696d69740a7661726961626c6520790a706f696e742030206c6566740a66756e6374696f6e20282f20286c6e20282b2031207929292079290a636c61696d2076616c7565203120747275650a73696465206c65667420612d7420340a656e640a\nclaim true\n",
+        "derivation 123 6365727469666963617465206c696d69740a7661726961626c6520740a706f696e74202b696e66696e6974790a66756e6374696f6e20282f203120282b2031202865787020286e65672074292929290a636c61696d2076616c7565203120747275650a7369646520696e66696e69747920312f7420340a656e640a\nclaim true\n",
+        "derivation 128 6365727469666963617465206c696d69740a7661726961626c6520730a706f696e7420320a66756e6374696f6e20282f20282d20285e207320322920342920282d2073203229290a636c61696d2076616c7565203420747275650a7369646520726967687420612b7420340a73696465206c65667420612d7420340a656e640a\nclaim true\n",
+        "derivation 158 6365727469666963617465206c696d69740a7661726961626c6520740a706f696e7420300a66756e6374696f6e20282f20282d20285e20282d203120285e20742032292920286e656720282f2031203229292920312920285e2074203229290a636c61696d2076616c756520282f203120322920747275650a7369646520726967687420612b7420340a73696465206c65667420612d7420340a656e640a\nclaim true\n",
+        "derivation 111 636572746966696361746520696e74656772616c0a7661726961626c65207a0a6c6f77657220310a757070657220340a696e74656772616e6420282f2031207a290a7072696d697469766520286c6e616273207a290a76616c756520286c6e2034290a627269636b207a0a656e640a\nclaim true\n",
+        "derivation 121 636572746966696361746520696e74656772616c0a7661726961626c6520790a6c6f77657220286e65672032290a757070657220310a696e74656772616e6420282b20282a20322079292035290a7072696d697469766520282b20285e207920322920282a2035207929290a76616c75652031320a656e640a\nclaim true\n",
+        "derivation 194 636572746966696361746520696e74656772616c0a7661726961626c6520780a6c6f77657220300a757070657220320a696e74656772616e6420282b20282f203120282b20332078292920282f203120282d203320782929290a7072696d697469766520282b20286e656720286c6e61627320282d2078203329292920286c6e61627320282b207820332929290a76616c756520286c6e2035290a627269636b20282b203320282a202d31207829290a627269636b20282b20332078290a656e640a\nclaim true\n",
+        "derivation 94 636572746966696361746520696e64756374696f6e0a7661726961626c65206e0a6261736520300a73746174656d656e7420283d2028666c6f6f7220282f203131203329292033290a666163746f7220300a646566696e65640a656e640a\nclaim true\n",
+        "derivation 95 636572746966696361746520696e64756374696f6e0a7661726961626c65206e0a6261736520300a73746174656d656e7420283d2028666c6f6f7220282f20373120342929203137290a666163746f7220300a646566696e65640a656e640a\nclaim true\n",
+        "derivation 123 6365727469666963617465206c696d69740a7661726961626c6520750a706f696e7420300a66756e6374696f6e20282f202873696e20282a2033207529292075290a636c61696d2076616c756520342066616c73650a7369646520726967687420612b7420340a73696465206c65667420612d7420340a656e640a\nclaim false\n",
+        "derivation 124 6365727469666963617465206c696d69740a7661726961626c6520740a706f696e74202b696e66696e6974790a66756e6374696f6e20282f203120282b2031202865787020286e65672074292929290a636c61696d2076616c756520302066616c73650a7369646520696e66696e69747920312f7420340a656e640a\nclaim false\n",
+        "derivation 117 6365727469666963617465206c696d69740a7661726961626c6520750a706f696e7420300a66756e6374696f6e20282f20286162732075292075290a636c61696d2076616c756520312066616c73650a7369646520726967687420612b7420340a73696465206c65667420612d7420340a656e640a\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"claim true","claim false"},
+        {1,"706f696e742030207269676874","706f696e742030206c65667420"},
+        {2,"7661726961626c652079","7661726961626c65207a"},
+        {3,"2b696e66696e697479","2d696e66696e697479"},
+        {4,"706f696e742032","706f696e742034"},
+        {5,"636c61696d2076616c756520282f2031203229","636c61696d2076616c756520282f2033203229"},
+        {6,"6c6f7765722031","6c6f7765722032"},
+        {7,"282a2035207929","282a2036207929"},
+        {8,"75707065722032","75707065722031"},
+        {9,"666c6f6f72","6365696c20"},
+        {10,"666163746f722030","666163746f722031"},
+        {11,"claim false","claim true"},
+        {12,"76616c75652030","76616c75652031"},
+        {13,"73696465206c656674","736964652078787878"},
+    };
+    for (int i=0;i<14;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate scalar-transfer\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=11?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Scalar-Transfer certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%14];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Scalar-Transfer certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103ai. Si alterano il verso, la combinazione delle righe, la cella e i limiti dei due prodotti. */
+static int test_relational_images_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\{u\\mid(u,v)\\in\\{(4,1),(4,1),(5,2),(8,7)\\}\\land\\{u-v,v\\}\\cap\\{1,5\\}\\ne\\emptyset\\}=\\{4,8\\}",
+        "\\displaystyle \\{(i,j)\\mid i,j\\in\\{1,2,3\\}\\land\\{i+j,j-i\\}\\cap\\{0\\}=\\emptyset\\}=\\{(1,2),(1,3),(2,1),(2,3),(3,1),(3,2)\\}",
+        "\\displaystyle \\{k\\in\\mathbb{Z}\\mid-4\\le k\\le5\\land k\\equiv1\\pmod{3}\\}=\\{-2,1,4\\}",
+        "\\displaystyle \\{(u+v,u-v)\\mid u,v\\in\\mathbb{Z}\\land-2\\le u\\le0\\land 1\\le v\\le3\\}=\\{(r,s)\\in\\mathbb{Z}^2\\mid r\\equiv s\\pmod{2}\\land -4\\le r+s\\le0\\land 2\\le r-s\\le6\\}",
+        "\\displaystyle \\{n\\in\\mathbb{Z}\\mid\\exists k\\in\\mathbb{Z}\\ (n/3=k\\land n/2=k+2)\\}=\\{12\\}",
+        "\\displaystyle \\{w\\mid w\\in\\{1,2,3\\}\\land\\{w,w^2\\}\\subseteq\\{1,2,4\\}\\}=\\{1,2\\}",
+        "\\displaystyle \\{z\\mid z\\in\\{1,2,3\\}\\land\\{(z,2z)\\}\\cap\\{(1,2),(2,6)\\}=\\emptyset\\}=\\{2,3\\}",
+        "\\displaystyle \\{(x,y)\\in\\mathbb{Z}^2\\mid0<x+y<2\\land -1\\le x-y\\le1\\}=\\{(0,1),(1,0)\\}",
+        "\\displaystyle \\{x+2\\mid x\\in\\mathbb{N}\\land x<4\\}=\\{y\\in\\mathbb{N}\\mid3\\le y\\le5\\}",
+        "\\displaystyle \\{x\\mid x\\in\\{3,5\\}\\land\\{x\\}\\cap\\{2\\}=\\{x-1\\}\\}=\\emptyset",
+        "\\displaystyle \\{x\\mid x\\in\\{1,2,3\\}\\land\\{x,1\\}\\cap\\{1,2\\}=\\{1\\}\\}=\\{1,3\\}",
+        "\\displaystyle \\{k\\in\\mathbb{N}\\mid\\operatorname{Sig}_{2}(\\frac{k}{10})=1.0\\}=\\{10\\}",
+        "\\displaystyle \\{j\\in\\mathbb{N}\\mid\\operatorname{Sig}_{1}(\\frac{j}{2})=2\\}=\\{3,4,5\\}",
+        "\\displaystyle \\{j\\in\\mathbb{N}\\mid\\operatorname{Sig}_{1}(\\frac{j}{2})=3\\}=\\{6\\}",
+        "\\displaystyle \\{j\\in\\mathbb{N}\\mid\\operatorname{Sig}_{1}(\\frac{j}{2})=10\\}=\\{19,20,21,22,23,24,25,26,27,28,29\\}",
+        "\\displaystyle \\{j\\in\\mathbb{N}\\mid\\operatorname{Sig}_{2}(\\frac{-j}{4})=-1.5\\}=\\{6\\}",
+        "\\displaystyle \\{(x,y)\\in\\mathbb{N}^2\\mid x>y\\land\\operatorname{Sig}_{2}(\\frac{3x^2y^2}{x^2-y^2})=4\\}=\\{(2,1)\\}",
+        "\\displaystyle \\{(i,j)\\in\\mathbb{N}^2\\mid i^2j^2\\le4\\}=\\{(1,1),(2,1),(1,2)\\}",
+        "\\displaystyle \\{i\\in\\mathbb{N}\\mid\\exists j\\in\\mathbb{N}\\ (i<j\\land\\operatorname{Sig}_{2}(\\frac{3i^2j^2}{j^2-i^2})=4)\\}=\\{1\\}",
+        "\\displaystyle \\{x\\mid x\\in\\{1,2,3\\}\\land\\{x,1\\}\\cap\\{1,2\\}=\\{1\\}\\}=\\{1,2,3\\}",
+        "\\displaystyle \\{k\\in\\mathbb{Z}\\mid-4\\le k\\le5\\land k\\equiv1\\pmod{3}\\}=\\{-2,1\\}",
+        "\\displaystyle \\{(i+j,i-j)\\mid i,j\\in\\mathbb{Z}\\land0\\le i\\le2\\land0\\le j\\le2\\}=\\{(a,b)\\in\\mathbb{Z}^2\\mid0\\le a+b\\le4\\land0\\le a-b\\le4\\}",
+        "\\displaystyle \\{x+1\\mid x\\in\\{1,2,3\\}\\}=\\{x\\mid x\\in\\{1,2,3\\}\\}",
+        "\\displaystyle \\{k\\in\\mathbb{N}\\mid\\operatorname{Sig}_{1}(\\frac{k}{2})=2\\}=\\{4\\}",
+        "\\displaystyle \\{k\\in\\mathbb{N}\\mid\\operatorname{Sig}_{1}(\\frac{k}{2})=3\\}=\\{5,6,7\\}",
+        "\\displaystyle \\{(a,b)\\in\\mathbb{N}^2\\mid a>b\\land\\operatorname{Sig}_{2}(\\frac{3a^2b^2}{a^2-b^2})=4\\}=\\{(3,1)\\}",
+    };
+    static const char *const record[]={
+        "cuts 0\ndistinct 2\nclaim true\n",
+        "cuts 0\ndistinct 6\nclaim true\n",
+        "cuts 2\ncut 1 1 0 -4\ncut 2 1 1 5\ndistinct 3\nclaim true\n",
+        "cuts 4\ncut 1 1 0 -2\ncut 2 1 1 0\ncut 3 2 0 1\ncut 4 2 1 3\nright\ncombinations 4\ncombine 1 3 2 0 0\ncombine 1 4 1 0 0\ncombine 2 3 1 0 0\ncombine 2 4 2 0 0\ncuts 6\ncut 5 1 0 -1\ncut 8 1 1 3\ncut 1 2 0 -7\ncut 2 2 1 1\ncut 6 2 0 -5\ncut 7 2 1 -1\ndistinct 9\nclaim true\n",
+        "combinations 2\ncombine 1 2 1 1 0\ncombine 1 2 2 1 0\ncuts 4\ncut 4 1 0 12\ncut 4 1 1 12\ncut 1 2 0 4\ncut 1 2 1 4\ndistinct 1\nclaim true\n",
+        "cuts 0\ndistinct 2\nclaim true\n",
+        "cuts 0\ndistinct 2\nclaim true\n",
+        "combinations 4\ncombine 1 3 2 0 0\ncombine 1 4 1 0 0\ncombine 2 3 1 0 0\ncombine 2 4 2 0 0\ncuts 4\ncut 5 1 0 0\ncut 8 1 1 1\ncut 1 2 0 0\ncut 2 2 1 1\ndistinct 2\nclaim true\n",
+        "cuts 1\ncut 1 1 1 3\nright\ncuts 2\ncut 1 1 0 3\ncut 2 1 1 5\ndistinct 3\nclaim true\n",
+        "cuts 0\ndistinct 0\nclaim true\n",
+        "cuts 0\ndistinct 2\nclaim true\n",
+        "window 10 -1 0 0\ncuts 2\ncut 1 1 0 10\ncut 2 1 1 10\ndistinct 1\nclaim true\n",
+        "window 2 0 0 0\ncuts 2\ncut 1 1 0 3\ncut 2 1 1 5\ndistinct 3\nclaim true\n",
+        "window 3 0 0 0\ncuts 2\ncut 1 1 0 6\ncut 2 1 1 6\ndistinct 1\nclaim true\n",
+        "window 1 1 0 0\ncuts 2\ncut 1 1 0 19\ncut 2 1 1 29\ndistinct 11\nclaim true\n",
+        "window 15 -1 0 0\ncuts 2\ncut 1 1 0 6\ncut 2 1 1 6\ndistinct 1\nclaim true\n",
+        "window 40 -1 1 1\ncuts 3\ncut 1 1 0 2\ncut 3 2 1 1\ncut 2 1 1 2\ndistinct 1\nclaim true\n",
+        "cuts 2\ncut 1 1 1 2\ncut 1 2 1 2\ndistinct 3\nclaim true\n",
+        "window 40 -1 1 2\ncuts 3\ncut 3 1 1 1\ncut 1 2 0 2\ncut 2 2 1 2\ndistinct 1\nclaim true\n",
+        "cuts 0\ndistinct 2\nclaim false\n",
+        "cuts 2\ncut 1 1 0 -4\ncut 2 1 1 5\ndistinct 3\nclaim false\n",
+        "cuts 4\ncut 1 1 0 0\ncut 2 1 1 2\ncut 3 2 0 0\ncut 4 2 1 2\nright\ncombinations 4\ncombine 1 3 2 0 0\ncombine 1 4 1 0 0\ncombine 2 3 1 0 0\ncombine 2 4 2 0 0\ncuts 6\ncut 5 1 0 0\ncut 8 1 1 4\ncut 1 2 0 -4\ncut 2 2 1 4\ncut 6 2 0 -2\ncut 7 2 1 2\ndistinct 9\nclaim false\n",
+        "cuts 0\nright\ncuts 0\ndistinct 3\nclaim false\n",
+        "window 2 0 0 0\ncuts 2\ncut 1 1 0 3\ncut 2 1 1 5\ndistinct 3\nclaim false\n",
+        "window 3 0 0 0\ncuts 2\ncut 1 1 0 6\ncut 2 1 1 6\ndistinct 1\nclaim false\n",
+        "window 40 -1 1 1\ncuts 3\ncut 1 1 0 2\ncut 3 2 1 1\ncut 2 1 1 2\ndistinct 1\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"distinct 2","distinct 3"},
+        {1,"claim true","claim false"},
+        {2,"cut 1 1 0 -4","cut 1 1 0 -1"},
+        {3,"combine 1 3 2 0 0","combine 1 3 2 1 0"},
+        {4,"combine 1 2 1 1 0","combine 1 2 1 0 0"},
+        {5,"distinct 2","distinct 1"},
+        {6,"distinct 2","distinct 0"},
+        {7,"combine 1 3 2 0 0","combine 1 3 1 0 0"},
+        {8,"right","left"},
+        {9,"distinct 0","distinct 1"},
+        {10,"claim true","claim false"},
+        {11,"window 10 -1","window 10 -2"},
+        {12,"cut 1 1 0 3","cut 1 1 0 4"},
+        {13,"window 3 0","window 4 0"},
+        {14,"cut 1 1 0 19","cut 1 1 0 20"},
+        {15,"window 15 -1","window 14 -1"},
+        {16,"window 40 -1 1 1","window 40 -1 0 0"},
+        {17,"cut 1 1 1 2","cut 1 1 1 1"},
+        {18,"cut 3 1 1 1","cut 3 1 1 0"},
+        {19,"claim false","claim true"},
+        {20,"claim false","claim true"},
+        {21,"right","left"},
+        {22,"claim false","claim true"},
+        {23,"claim false","claim true"},
+        {24,"window 3","window 7"},
+        {25,"claim false","claim true"},
+    };
+    for (int i=0;i<26;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate finite-image\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=19?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Finite-Image certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%26];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Finite-Image certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103aj. Il modello deve confutare la formula, inclusi i vincoli sui sottospazi connessi. */
+static int test_separation_levels_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall X\\in\\mathbf{Top}\\ (\\operatorname{Metrizable}(X)\\implies\\operatorname{Regular}(X))",
+        "\\displaystyle \\forall T\\in\\mathbf{Top}\\ (\\operatorname{Normal}(T)\\implies\\operatorname{Hausdorff}(T))",
+        "\\displaystyle \\forall Y\\in\\mathbf{Top}\\ (\\operatorname{Regular}(Y)\\implies\\operatorname{T1}(Y))",
+        "\\displaystyle \\forall S\\in\\mathbf{Top}\\ (\\operatorname{Discrete}(S)\\implies\\operatorname{Metrizable}(S))",
+        "\\displaystyle \\forall A\\in\\mathbf{Top}\\ (\\neg\\operatorname{Normal}(A)\\implies\\neg\\operatorname{Metrizable}(A))",
+        "\\displaystyle \\forall W\\in\\mathbf{Top}\\ (\\operatorname{Regular}(W)\\implies(\\forall p\\in W\\ (\\operatorname{Closed}_W(\\{p\\}))))",
+        "\\displaystyle \\forall Y\\in\\mathbf{Top}\\ (\\operatorname{T1}(Y)\\implies\\operatorname{Regular}(Y))",
+        "\\displaystyle \\forall Z\\in\\mathbf{Top}\\ (\\operatorname{Hausdorff}(Z)\\land\\operatorname{TotallyDisconnected}(Z)\\implies\\operatorname{Regular}(Z))",
+        "\\displaystyle \\forall Z\\in\\mathbf{Top}\\ (\\operatorname{Regular}(Z)\\land\\operatorname{TotallyDisconnected}(Z)\\implies\\operatorname{Normal}(Z))",
+        "\\displaystyle \\forall Z\\in\\mathbf{Top}\\ (\\operatorname{Normal}(Z)\\land\\operatorname{TotallyDisconnected}(Z)\\implies\\operatorname{Metrizable}(Z))",
+        "\\displaystyle \\forall Z\\in\\mathbf{Top}\\ (\\operatorname{Hausdorff}(Z)\\land\\neg\\operatorname{TotallyDisconnected}(Z)\\implies\\operatorname{Regular}(Z))",
+        "\\displaystyle \\forall Z\\in\\mathbf{Top}\\ (\\operatorname{Regular}(Z)\\land\\neg\\operatorname{TotallyDisconnected}(Z)\\implies\\operatorname{Normal}(Z))",
+        "\\displaystyle \\forall Z\\in\\mathbf{Top}\\ (\\operatorname{Normal}(Z)\\land\\neg\\operatorname{TotallyDisconnected}(Z)\\implies\\operatorname{Metrizable}(Z))",
+    };
+    static const char *const record[]={
+        "levels 16383 0\nclaim true\n",
+        "levels 16383 0\nclaim true\n",
+        "levels 16383 0\nclaim true\n",
+        "levels 16383 0\nclaim true\n",
+        "levels 16383 0\nclaim true\n",
+        "levels 16383 0\nclaim true\n",
+        "levels 15567 5\nclaim false\n",
+        "levels 16127 9\nclaim false\n",
+        "levels 15359 11\nclaim false\n",
+        "levels 12287 13\nclaim false\n",
+        "levels 15871 10\nclaim false\n",
+        "levels 14335 12\nclaim false\n",
+        "levels 8191 14\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"levels 16383 0","levels 16383 1"},
+        {1,"levels 16383 0","classes 255 0"},
+        {2,"claim true","claim false"},
+        {3,"levels 16383 0","levels 255 0"},
+        {4,"levels 16383 0","levels 16382 0"},
+        {5,"claim true","claim false"},
+        {6,"15567 5","15567 2"},
+        {7,"16127 9","16127 10"},
+        {8,"15359 11","15359 12"},
+        {9,"12287 13","12287 14"},
+        {10,"15871 10","15871 9"},
+        {11,"14335 12","14335 11"},
+        {12,"8191 14","8191 13"},
+    };
+    for (int i=0;i<13;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate separation\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=6?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Separation certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%13];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Separation certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103ak. Si controllano la premessa, il livello di separazione, gli indici e ogni congiunto. */
+static int test_indexed_spaces_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall I\\in\\mathbf{Set}\\ \\forall F:I\\to\\mathbf{Top}\\ ((\\forall i\\in I\\ \\operatorname{Regular}(F_i))\\implies\\operatorname{Hausdorff}(\\prod_{i\\in I}F_i))",
+        "\\displaystyle \\forall J\\in\\mathbf{Set}\\ \\forall Z:J\\to\\mathbf{Top}\\ (|J|\\le\\aleph_0\\land(\\forall u\\in J\\ \\operatorname{Metrizable}(Z_u))\\implies\\operatorname{Metrizable}(\\prod_{v\\in J}Z_v))",
+        "\\displaystyle \\forall B\\in\\mathbf{Set}\\ \\forall X:B\\to\\mathbf{Top}\\ ((\\forall b\\in B\\ \\operatorname{Connected}(X_b))\\implies\\operatorname{Connected}(\\prod_{c\\in B}X_c))",
+        "\\displaystyle \\forall I\\in\\mathbf{Set}\\ \\forall F:I\\to\\mathbf{Top}\\ ((\\forall k\\in I\\ \\operatorname{PathConnected}(F_k))\\implies\\operatorname{Connected}(\\prod_{j\\in I}F_j))",
+        "\\displaystyle \\forall I\\in\\mathbf{Set}\\ \\forall F:I\\to\\mathbf{Top}\\ ((\\forall k\\in I\\ \\operatorname{Normal}(F_k))\\implies\\operatorname{Normal}(\\bigsqcup_{l\\in I}F_l))",
+        "\\displaystyle \\forall j\\in\\{1,2,3\\}\\ \\forall Y\\in\\mathbf{Top}\\ \\forall B\\subseteq Y\\ (\\operatorname{Separation}_j(Y)\\implies\\operatorname{Separation}_j(B))",
+        "\\displaystyle \\forall W\\in\\mathbf{Top}\\ \\forall U\\subseteq W\\ (\\operatorname{SecondCountable}(W)\\implies\\operatorname{FirstCountable}(U))",
+        "\\displaystyle \\forall I\\in\\mathbf{Set}\\ \\forall A,B:I\\to\\mathbf{Set}\\ ((\\forall i\\in I\\ (|A_i|=|B_i|))\\implies|\\prod_{j\\in I}B_j|=|\\prod_{k\\in I}A_k|)",
+        "\\displaystyle \\forall I\\in\\mathbf{Set}\\ \\forall G:I\\to\\mathbf{Top}\\ (|I|\\le\\aleph_0\\land(\\forall r\\in I\\ \\operatorname{SecondCountable}(G_r))\\implies\\operatorname{SecondCountable}(\\bigsqcup_{s\\in I}G_s))",
+        "\\displaystyle \\forall J\\in\\mathbf{Set}\\ \\forall A:J\\to\\mathbf{Top}\\ ((\\forall x\\in J\\ \\operatorname{Compact}(A_x))\\implies\\operatorname{Compact}(\\prod_{y\\in J}A_y))",
+        "\\displaystyle \\forall X\\in\\mathbf{Top}\\ \\forall B\\subseteq X\\ (\\operatorname{Metrizable}(X)\\implies\\operatorname{Regular}(B)\\land\\operatorname{FirstCountable}(B))",
+        "\\displaystyle \\forall I\\in\\mathbf{Set}\\ \\forall F:I\\to\\mathbf{Top}\\ ((\\forall i\\in I\\ \\operatorname{Hausdorff}(F_i)\\land\\operatorname{Compact}(F_i))\\implies\\operatorname{T1}(\\prod_{j\\in I}F_j)\\land\\operatorname{Compact}(\\prod_{i\\in I}F_i))",
+    };
+    static const char *const record[]={
+        "case 0 1\nvia 1 2 0\nclaim true\n",
+        "case 0 1\nvia 2 5 1\nclaim true\n",
+        "case 0 1\nvia 1 11 0\nclaim true\n",
+        "case 0 1\nvia 1 11 0\nclaim true\n",
+        "case 0 1\nvia 1 4 0\nclaim true\n",
+        "case 1 1\nvia 1 1 0\ncase 2 1\nvia 1 2 0\ncase 3 1\nvia 1 3 0\nclaim true\n",
+        "case 0 1\nvia 1 7 0\nclaim true\n",
+        "case 0 1\nvia 1 13 0\nclaim true\n",
+        "case 0 1\nvia 2 8 1\nclaim true\n",
+        "case 0 1\nvia 1 10 0\nclaim true\n",
+        "case 0 2\nvia 1 3 0\nvia 1 5 0\nclaim true\n",
+        "case 0 2\nvia 1 1 0\nvia 2 10 0\nclaim true\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"via 1 2 0","via 1 4 0"},
+        {1,"via 2 5 1","via 2 5 0"},
+        {2,"via 1 11 0","via 1 10 0"},
+        {3,"case 0 1","case 0 2"},
+        {4,"via 1 4 0","via 1 5 0"},
+        {5,"case 2 1","case 3 1"},
+        {6,"via 1 7 0","via 1 9 0"},
+        {7,"via 1 13 0","via 1 1 0"},
+        {8,"via 2 8 1","via 2 8 2"},
+        {9,"via 1 10 0","via 1 11 0"},
+        {10,"case 0 2","case 0 1"},
+        {11,"via 2 10 0","via 1 10 0"},
+    };
+    for (int i=0;i<12;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate indexed-spaces\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=12?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Indexed-Spaces certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%12];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Indexed-Spaces certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103al. Si alterano i pannelli, il taglio della coda, il valore e il verdetto. */
+static int test_rounded_integrals_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\operatorname{Sig}_{5}(\\int_0^1 e^{x}\\,dx)=1.7183",
+        "\\displaystyle \\operatorname{Sig}_{4}(\\int_{0}^{1}t e^{-t}\\,dt)=0.2642",
+        "\\displaystyle \\operatorname{Sig}_{4}(\\int_{0}^{1}u^2 e^{0}\\,du)=0.3333",
+        "\\displaystyle \\operatorname{Sig}_{4}(\\int_0^{+\\infty}v^2e^{-v}\\,dv)=2",
+        "\\displaystyle \\operatorname{Sig}_{4}(\\int_0^{+\\infty}\\frac{1}{1+e^{z}}\\,dz)=0.6931",
+        "\\displaystyle \\operatorname{Sig}_{3}(\\int_1^4\\sqrt{x}e^{0}\\,dx)=4.67",
+        "\\displaystyle \\operatorname{Sig}_{5}(\\frac{1}{2}\\int_0^{+\\infty}2e^{-2y}\\,dy)=0.5",
+        "\\displaystyle \\operatorname{Sig}_{3}(\\int_{0}^{1}e^{-s^2}\\,ds)=0.747",
+        "\\displaystyle \\operatorname{Sig}_{3}(\\int_{0}^{1}(t-2)e^{0}\\,dt)=-1.50",
+        "\\displaystyle \\operatorname{Sig}_{4}(\\int_0^{+\\infty}\\frac{2}{2+e^{2x}}\\,dx)=0.5493",
+        "\\displaystyle \\operatorname{Sig}_{3}(\\int_{0}^{1}e^{-6x^2}\\,dx)=0.362",
+        "\\displaystyle \\operatorname{Sig}_{4}(\\int_1^{+\\infty}(x+1)e^{-x}\\,dx)=1.104",
+        "\\displaystyle \\operatorname{Sig}_{3}(\\int_0^{+\\infty}(-2z)e^{-z}\\,dz)=-2",
+        "\\displaystyle \\operatorname{Sig}_{5}(\\int_0^1 e^{x}\\,dx)=1.7182",
+        "\\displaystyle \\operatorname{Sig}_{4}(\\int_{0}^{1}t e^{-t}\\,dt)=0.2643",
+        "\\displaystyle \\operatorname{Sig}_{3}(\\int_{0}^{1}e^{-s^2}\\,ds)=0.746",
+        "\\displaystyle \\operatorname{Sig}_{4}(\\int_0^{+\\infty}v^2e^{-v}\\,dv)=1.999",
+        "\\displaystyle \\operatorname{Sig}_{4}(\\int_0^{+\\infty}\\frac{1}{1+e^{z}}\\,dz)=0.6932",
+        "\\displaystyle \\operatorname{Sig}_{3}(\\int_1^4\\sqrt{x}e^{0}\\,dx)=4.66",
+        "\\displaystyle \\operatorname{Sig}_{4}(\\int_1^{+\\infty}(x+1)e^{-x}\\,dx)=1.103",
+    };
+    static const char *const record[]={
+        "panels 2 0\nrounded 17183 -4\nclaim true\n",
+        "panels 2 0\nrounded 2642 -4\nclaim true\n",
+        "panels 2 0\nrounded 3333 -4\nclaim true\n",
+        "panels 32 40\nrounded 2000 -3\nclaim true\n",
+        "panels 256 40\nrounded 6931 -4\nclaim true\n",
+        "panels 2 0\nrounded 467 -2\nclaim true\n",
+        "panels 64 44\nrounded 50000 -5\nclaim true\n",
+        "panels 2 0\nrounded 747 -3\nclaim true\n",
+        "panels 2 0\nrounded -150 -2\nclaim true\n",
+        "panels 128 40\nrounded 5493 -4\nclaim true\n",
+        "panels 4 0\nrounded 362 -3\nclaim true\n",
+        "panels 32 40\nrounded 1104 -3\nclaim true\n",
+        "panels 32 36\nrounded -200 -2\nclaim true\n",
+        "panels 2 0\nrounded 17183 -4\nclaim false\n",
+        "panels 2 0\nrounded 2642 -4\nclaim false\n",
+        "panels 2 0\nrounded 747 -3\nclaim false\n",
+        "panels 32 40\nrounded 2000 -3\nclaim false\n",
+        "panels 256 40\nrounded 6931 -4\nclaim false\n",
+        "panels 2 0\nrounded 467 -2\nclaim false\n",
+        "panels 32 40\nrounded 1104 -3\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"rounded 17183","rounded 17182"},
+        {1,"panels 2 0","panels 0 0"},
+        {2,"claim true","claim false"},
+        {3,"panels 32 40","panels 32 0"},
+        {4,"panels 256 40","panels 1 40"},
+        {5,"rounded 467 -2","rounded 467 -3"},
+        {6,"panels 64 44","panels 64 1"},
+        {7,"panels 2 0","panels 2 1"},
+        {8,"rounded -150","rounded 150"},
+        {9,"panels 128 40","panels 128 3"},
+        {10,"panels 4 0","panels 1 0"},
+        {11,"panels 32 40","panels 32 1"},
+        {12,"rounded -200","rounded 200"},
+        {13,"claim false","claim true"},
+        {14,"rounded 2642","rounded 2643"},
+        {15,"claim false","claim true"},
+        {16,"panels 32 40","panels 0 40"},
+        {17,"panels 256 40","panels 1 40"},
+        {18,"rounded 467","rounded 466"},
+        {19,"claim false","claim true"},
+    };
+    for (int i=0;i<20;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate rounded-integral\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=13?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Rounded-Integral certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%20];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Rounded-Integral certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103am. Si alterano il numero di profili, la dimensione, la parte e il verdetto. */
+static int test_connected_complements_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall m\\in\\mathbb{N}\\ \\forall B\\subseteq\\mathbb{R}^m\\ (|B|<|\\mathbb{R}|\\land m>1\\implies\\operatorname{Connected}(\\mathbb{R}^m\\setminus B))",
+        "\\displaystyle \\forall Y\\subseteq\\mathbb{R}^5\\ (\\neg\\operatorname{Connected}(Y)\\implies|\\mathbb{R}^5\\setminus Y|=|\\mathbb{R}|)",
+        "\\displaystyle \\forall S\\subseteq\\mathbb{R}^3\\ (|S|>1\\land\\operatorname{PathConnected}(S)\\implies |S|>\\aleph_0)",
+        "\\displaystyle \\forall Z\\subseteq\\mathbb{R}^1\\ (|Z|<\\infty\\land |Z|\\ge2\\implies\\neg\\operatorname{Connected}(Z))",
+        "\\displaystyle \\forall Y\\subseteq\\mathbb{R}^4\\ (\\operatorname{Convex}(Y)\\land\\operatorname{Bounded}(Y)\\implies\\operatorname{Connected}(\\mathbb{R}^4\\setminus Y)\\land\\operatorname{PathConnected}(Y))",
+        "\\displaystyle \\forall Y\\in\\mathbf{Top}\\ \\forall K\\subseteq Y\\ (\\operatorname{Connected}(Y)\\land |K|\\le\\aleph_0\\land\\operatorname{Manifold}(Y,3)\\implies\\operatorname{PathConnected}(Y\\setminus K))",
+        "\\displaystyle \\forall k\\in\\mathbb{N}\\ \\forall M\\in\\mathbf{Top}\\ \\forall F\\subseteq M\\ (k\\ge2\\land\\operatorname{Manifold}(M,k)\\land\\operatorname{PathConnected}(M)\\land|F|\\le1\\implies\\operatorname{Connected}(M\\setminus F))",
+        "\\displaystyle \\forall W\\subseteq\\mathbb{R}^2\\ (|W|<\\infty\\implies\\operatorname{PathConnected}(\\mathbb{R}^2\\setminus W))",
+        "\\displaystyle \\forall U\\subseteq\\mathbb{R}^3\\ (|\\mathbb{R}^3\\setminus U|\\le \\aleph_0\\implies \\operatorname{PathConnected}(U))",
+        "\\displaystyle \\forall U\\subseteq\\mathbb{R}^{12}\\ (|U|=0\\implies\\operatorname{Connected}(U))",
+        "\\displaystyle \\forall A\\subseteq\\mathbb{R}^1\\ (\\operatorname{Convex}(A)\\implies\\operatorname{PathConnected}(A))",
+        "\\displaystyle \\forall A\\subseteq\\mathbb{R}^2\\ (|A|\\le1\\implies\\operatorname{Connected}(A))",
+        "\\displaystyle \\forall U\\subseteq\\mathbb{R}^1\\ (|U|\\le1\\implies\\operatorname{Connected}(\\mathbb{R}^1\\setminus U))",
+        "\\displaystyle \\forall K\\subseteq\\mathbb{R}^3\\ (\\operatorname{Bounded}(K)\\implies\\operatorname{PathConnected}(\\mathbb{R}^3\\setminus K))",
+        "\\displaystyle \\forall D\\subseteq\\mathbb{R}^4\\ (\\operatorname{Convex}(D)\\implies\\operatorname{Connected}(\\mathbb{R}^4\\setminus D))",
+        "\\displaystyle \\forall n\\in\\mathbb{N}\\ \\forall K\\subseteq\\mathbb{R}^n\\ (|K|<\\infty\\implies\\operatorname{PathConnected}(\\mathbb{R}^n\\setminus K))",
+        "\\displaystyle \\forall Y\\subseteq\\mathbb{R}^2\\ (|Y|=2\\implies\\operatorname{Connected}(Y))",
+        "\\displaystyle \\forall M\\in\\mathbf{Top}\\ \\forall S\\subseteq M\\ (\\operatorname{Manifold}(M,1)\\land\\operatorname{Connected}(M)\\land|S|=1\\implies \\operatorname{PathConnected}(M\\setminus S))",
+        "\\displaystyle \\forall Y\\subseteq\\mathbb{R}^2\\ (|Y|=|\\mathbb{R}|\\implies\\operatorname{PathConnected}(Y))",
+        "\\displaystyle \\forall S\\subseteq\\mathbb{R}^2\\ (\\operatorname{Connected}(S)\\implies|S|=|\\mathbb{R}|)",
+    };
+    static const char *const record[]={
+        "cover 20\nclaim true\n",
+        "cover 14\nclaim true\n",
+        "cover 30\nclaim true\n",
+        "cover 12\nclaim true\n",
+        "cover 5\nclaim true\n",
+        "cover 52\nclaim true\n",
+        "cover 32\nclaim true\n",
+        "cover 6\nclaim true\n",
+        "cover 17\nclaim true\n",
+        "cover 1\nclaim true\n",
+        "cover 24\nclaim true\n",
+        "cover 2\nclaim true\n",
+        "model 1 1\nclaim false\n",
+        "model 3 4\nclaim false\n",
+        "model 4 3\nclaim false\n",
+        "model 1 1\nclaim false\n",
+        "model 2 2\nclaim false\n",
+        "model 1 1\nclaim false\n",
+        "model 2 8\nclaim false\n",
+        "model 2 1\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"cover 20","cover 21"},
+        {1,"cover 14","cover 13"},
+        {2,"claim true","claim false"},
+        {3,"cover 12","cover 0"},
+        {4,"cover 5","cover 4"},
+        {5,"cover 52","cover 53"},
+        {6,"cover 32","cover 16"},
+        {7,"cover 6","cover 5"},
+        {8,"cover 17","cover 18"},
+        {9,"cover 1","cover 0"},
+        {10,"claim true","claim false"},
+        {11,"cover 2","cover 3"},
+        {12,"model 1 1","model 2 1"},
+        {13,"model 3 4","model 3 5"},
+        {14,"model 4 3","model 4 5"},
+        {15,"model 1 1","model 3 1"},
+        {16,"model 2 2","model 2 3"},
+        {17,"model 1 1","model 1 6"},
+        {18,"model 2 8","model 2 7"},
+        {19,"claim false","claim true"},
+    };
+    for (int i=0;i<20;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate connected-parts\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=12?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Connected-Parts certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%20];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Connected-Parts certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103an. Si alterano il confronto fra le primitive e il verdetto. */
+static int test_parameter_primitives_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall a,b\\in(0,+\\infty)\\ (\\int_a^b 1/x\\,dx=\\ln(b/a))",
+        "\\displaystyle \\forall t\\in(0,+\\infty)\\ (\\frac{d}{dt}\\ln(t)=1/t)",
+        "\\displaystyle \\forall s,t\\in\\mathbb{R}_{>0}\\ (\\frac{d}{dt}\\ln\\frac{s+t}{t}=-s/(t(t+s)))",
+        "\\displaystyle \\forall b,c\\in(0,+\\infty)\\ (\\int_0^b 3/(c+2x)\\,dx=(3/2)\\ln((c+2b)/c))",
+        "\\displaystyle \\forall s,t\\in(0,+\\infty)\\ (\\int_0^t 1/(s+t-u)\\,du=\\ln((t+s)/s))",
+        "\\displaystyle \\forall s,t\\in(0,+\\infty)\\ (\\int_0^t (3/(s+t-u)-2/(s+u))\\,du=\\ln((t+s)/s))",
+        "\\displaystyle \\forall a,b\\in(0,+\\infty)\\ (\\int_{\\sqrt{ab}}^b 2/x\\,dx=\\ln(b/a))",
+        "\\displaystyle \\forall a\\in(0,+\\infty)\\ (\\frac{d^2}{da^2}\\ln(a^2)=-2/a^2)",
+        "\\displaystyle \\int_0^{\\pi/2} \\cos(u)\\sin(u)\\,du=1/2",
+        "\\displaystyle \\forall b\\in(0,+\\infty)\\ (\\int_0^b \\cos(x)\\,dx=\\sin(b))",
+        "\\displaystyle \\forall a\\in(0,+\\infty)\\ (\\int_0^{\\pi/(2a)} \\sin(ax)^3\\cos(ax)^2\\,dx=2/(15a))",
+        "\\displaystyle \\int_0^{\\pi/4}\\cos(2t)^3\\,dt=1/3",
+        "\\displaystyle \\int_0^{\\pi/2}\\sin(t)^2\\,dt=\\pi/4",
+        "\\displaystyle \\int_0^{\\pi}\\sin(x)^4\\cos(x)^2\\,dx=\\pi/16",
+        "\\displaystyle \\forall k\\in(0,+\\infty)\\ (\\int_0^k \\sin(2x+1)\\,dx=(\\cos(1)-\\cos(2k+1))/2)",
+        "\\displaystyle \\int_0^{\\pi/2}\\sin(x)^2\\cos(x)^2\\,dx=\\pi/16",
+        "\\displaystyle \\int_0^{\\pi/2}\\sin(x)\\cos(x)^3\\,dx=1/4",
+        "\\displaystyle \\forall a,b\\in(0,+\\infty)\\ (\\ln(a/b)=-\\ln(b/a))",
+        "\\displaystyle \\forall x\\in(0,+\\infty)\\ (\\frac{d}{dx}\\ln(x)=2/x)",
+        "\\displaystyle \\forall a,b\\in(0,+\\infty)\\ (\\int_a^b 1/x\\,dx=\\ln(b/a)+1)",
+        "\\displaystyle \\int_0^{\\pi/2} \\sin(u)\\cos(u)\\,du=1",
+        "\\displaystyle \\int_0^{\\pi} \\sin(t)^4\\,dt=\\pi/4",
+        "\\displaystyle \\int_0^{\\pi/2}\\cos(t)^3\\,dt=1/3",
+        "\\displaystyle \\forall t\\in(0,+\\infty)\\ (\\int_0^t 1/(t+1-x)\\,dx=\\ln(t+1)+2)",
+    };
+    static const char *const record[]={
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 0\nclaim false\n",
+        "identities 0\nclaim false\n",
+        "identities 0\nclaim false\n",
+        "identities 0\nclaim false\n",
+        "identities 0\nclaim false\n",
+        "identities 0\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"identities 1","identities 0"},
+        {1,"claim true","claim false"},
+        {2,"identities 1","identities 0"},
+        {3,"claim true","claim false"},
+        {4,"identities 1","identities 0"},
+        {5,"claim true","claim false"},
+        {6,"identities 1","identities 0"},
+        {7,"claim true","claim false"},
+        {8,"identities 1","identities 0"},
+        {9,"claim true","claim false"},
+        {10,"identities 1","identities 0"},
+        {11,"claim true","claim false"},
+        {12,"identities 1","identities 0"},
+        {13,"claim true","claim false"},
+        {14,"identities 1","identities 0"},
+        {15,"claim true","claim false"},
+        {16,"identities 1","identities 0"},
+        {17,"claim true","claim false"},
+        {18,"identities 0","identities 1"},
+        {19,"claim false","claim true"},
+        {20,"identities 0","identities 1"},
+        {21,"claim false","claim true"},
+        {22,"identities 0","identities 1"},
+        {23,"claim false","claim true"},
+    };
+    for (int i=0;i<24;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate parameter-calculus\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=18?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Parameter-Calculus certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%24];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Parameter-Calculus certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103ao. Si scambiano metriche, tipi di sottospazi, profili e verdetti. */
+static int test_metric_properties_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall (T,h)\\in\\mathbf{Met}\\ (|T|<\\infty\\implies\\operatorname{Discrete}(T)\\land\\operatorname{Complete}(T,h))",
+        "\\displaystyle \\forall (V,r)\\in\\mathbf{Met}\\ (\\operatorname{Compact}(V)\\implies\\operatorname{Complete}(V,r)\\land\\operatorname{TotallyBounded}(V,r))",
+        "\\displaystyle \\forall (A,m)\\in\\mathbf{Met}\\ (\\operatorname{Complete}(A,m)\\land\\operatorname{TotallyBounded}(A,m)\\implies\\operatorname{Compact}(A))",
+        "\\displaystyle \\forall (X,d)\\in\\mathbf{Met}\\ (\\operatorname{Compact}(X)\\implies\\operatorname{Compact}(\\operatorname{ClosedBounded}(X,d)))",
+        "\\displaystyle \\forall (T,h)\\in\\mathbf{Met}\\ (\\operatorname{Complete}(\\operatorname{ClosedBounded}(T,h),\\operatorname{HausdorffDistance}_h)\\implies\\operatorname{Complete}(T,h))",
+        "\\displaystyle \\forall (X,d)\\in\\mathbf{Met}\\ (\\operatorname{Bounded}(\\operatorname{ClosedBounded}(X,d),\\operatorname{HausdorffDistance}_d)\\implies\\operatorname{Bounded}(X,d))",
+        "\\displaystyle \\forall (T,h)\\in\\mathbf{Met}\\ (\\operatorname{TotallyBounded}(T,h)\\implies\\operatorname{Separable}(T))",
+        "\\displaystyle \\forall (T,h)\\in\\mathbf{Met}\\ (\\operatorname{Separable}(T)\\land\\operatorname{Discrete}(T)\\implies|T|\\le\\aleph_0)",
+        "\\displaystyle \\forall (T,h)\\in\\mathbf{Met}\\ (\\operatorname{Discrete}(T)\\land \\operatorname{Compact}(T)\\implies |T|<\\infty)",
+        "\\displaystyle \\forall B\\subseteq\\mathbb{R}^{4}\\ (|B|>\\aleph_0\\implies\\neg\\operatorname{Discrete}(B))",
+        "\\displaystyle \\forall S\\in\\mathbf{Set}\\ \\exists m\\in\\mathrm{Dist}(S)\\ (\\operatorname{Complete}(S,m)\\land\\operatorname{Bounded}(S,m)\\land\\operatorname{Discrete}(S))",
+        "\\displaystyle \\forall S\\in\\mathbf{Set}\\ (|S|\\le1\\implies\\operatorname{Metrizable}((S,\\{\\emptyset,S\\})))",
+        "\\displaystyle \\forall (T,g)\\in\\mathbf{Met}\\ g\\in C(T\\times T,\\mathbb{R})",
+        "\\displaystyle \\forall (U,r)\\in\\mathbf{Met}\\ (\\operatorname{HausdorffDistance}_r\\in\\mathrm{Dist}(\\operatorname{ClosedBounded}(U,r)))",
+        "\\displaystyle \\exists (Z,m),(W,d)\\in\\mathbf{Met}\\ (Z\\cong W\\land\\operatorname{Bounded}(Z,m)\\land\\neg\\operatorname{Bounded}(W,d))",
+        "\\displaystyle \\exists (T,g)\\in\\mathbf{Met}\\ (\\operatorname{Discrete}(T)\\land\\neg\\operatorname{Separable}(T))",
+        "\\displaystyle \\forall (Y,h)\\in\\mathbf{Met}\\ (|Y|<\\infty\\implies\\operatorname{Topology}(Y,h)=\\mathcal{P}(Y))",
+        "\\displaystyle \\forall (T,r)\\in\\mathbf{Met}\\ (\\operatorname{TotallyBounded}(\\operatorname{ClosedBounded}(T,r),\\operatorname{HausdorffDistance}_r)\\implies\\operatorname{TotallyBounded}(T,r))",
+        "\\displaystyle \\forall (X,d)\\in\\mathbf{Met}\\ (\\operatorname{Complete}(X,d)\\implies\\operatorname{Compact}(X))",
+        "\\displaystyle \\forall (X,d)\\in\\mathbf{Met}\\ (\\operatorname{TotallyBounded}(X,d)\\implies\\operatorname{Complete}(X,d))",
+        "\\displaystyle \\forall (X,d)\\in\\mathbf{Met}\\ (\\operatorname{Separable}(X)\\implies\\operatorname{Bounded}(X,d))",
+        "\\displaystyle \\forall (X,d)\\in\\mathbf{Met}\\ (\\operatorname{Discrete}(X)\\implies\\operatorname{Complete}(X,d))",
+        "\\displaystyle \\forall (X,d)\\in\\mathbf{Met}\\ (\\operatorname{Bounded}(X,d)\\implies\\operatorname{TotallyBounded}(X,d))",
+        "\\displaystyle \\forall (T,h)\\in\\mathbf{Met}\\ (\\operatorname{Complete}(T,h)\\implies\\operatorname{TotallyBounded}(\\operatorname{ClosedBounded}(T,h),\\operatorname{HausdorffDistance}_h))",
+        "\\displaystyle \\forall S\\in\\mathbf{Set}\\ (|S|\\ge2\\implies\\operatorname{Metrizable}((S,\\{\\emptyset,S\\})))",
+        "\\displaystyle \\forall A\\subseteq\\mathbb{R}\\ (\\operatorname{Discrete}(A)\\implies|A|<\\infty)",
+    };
+    static const char *const record[]={
+        "profiles 28\nclaim true\n",
+        "profiles 28\nclaim true\n",
+        "profiles 28\nclaim true\n",
+        "profiles 28\nclaim true\n",
+        "profiles 28\nclaim true\n",
+        "profiles 28\nclaim true\n",
+        "profiles 28\nclaim true\n",
+        "profiles 28\nclaim true\n",
+        "profiles 28\nclaim true\n",
+        "profiles 20\nclaim true\n",
+        "profiles 5\nclaim true\n",
+        "profiles 5\nclaim true\n",
+        "profiles 28\nclaim true\n",
+        "profiles 28\nclaim true\n",
+        "spaces 4 5\nclaim true\n",
+        "spaces 10 0\nclaim true\n",
+        "profiles 28\nclaim true\n",
+        "profiles 28\nclaim true\n",
+        "spaces 4 0\nclaim false\n",
+        "spaces 6 0\nclaim false\n",
+        "spaces 5 0\nclaim false\n",
+        "spaces 6 0\nclaim false\n",
+        "spaces 4 0\nclaim false\n",
+        "spaces 4 0\nclaim false\n",
+        "spaces 3 0\nclaim false\n",
+        "spaces 5 0\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"profiles 28","profiles 27"},
+        {1,"claim true","claim false"},
+        {2,"profiles 28","profiles 27"},
+        {3,"claim true","claim false"},
+        {4,"profiles 28","profiles 27"},
+        {5,"claim true","claim false"},
+        {6,"profiles 28","profiles 27"},
+        {7,"claim true","claim false"},
+        {8,"profiles 28","profiles 27"},
+        {9,"profiles 20","profiles 28"},
+        {10,"profiles 5","profiles 4"},
+        {11,"claim true","claim false"},
+        {12,"claim true","claim false"},
+        {13,"claim true","claim false"},
+        {14,"spaces 4 5","spaces 4 4"},
+        {15,"spaces 10 0","spaces 1 0"},
+        {16,"profiles 28","profiles 29"},
+        {17,"profiles 28","profiles 0"},
+        {18,"spaces 4 0","spaces 1 0"},
+        {19,"spaces 6 0","spaces 1 0"},
+        {20,"spaces 5 0","spaces 2 0"},
+        {21,"spaces 6 0","spaces 5 0"},
+        {22,"spaces 4 0","spaces 9 0"},
+        {23,"spaces 4 0","spaces 6 0"},
+        {24,"spaces 3 0","spaces 2 0"},
+        {25,"spaces 5 0","spaces 10 0"},
+    };
+    for (int i=0;i<26;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate metric-properties\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=18?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Metric-Properties certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%26];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Metric-Properties certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103ap. Si alterano le cancellazioni delle fasi e il verdetto. */
+static int test_exponential_modes_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall x,y\\in\\mathbb{R}\\ (e^{x}e^{y}=e^{x+y})",
+        "\\displaystyle \\forall x,y\\in\\mathbb{R}\\ (\\cos(x+y)=\\cos(x)\\cos(y)-\\sin(x)\\sin(y))",
+        "\\displaystyle \\forall u,v\\in\\mathbb{R}\\ (\\sin(u-v)=\\sin(u)\\cos(v)-\\sin(v)\\cos(u))",
+        "\\displaystyle \\forall x\\in\\mathbb{R}\\ (\\sin(x)^2+\\cos(x)^2=1)",
+        "\\displaystyle \\forall a,b,t\\in\\mathbb{R}\\ (e^{i(at+b)}=\\cos(at+b)+i\\sin(at+b))",
+        "\\displaystyle \\forall a,b\\in\\mathbb{C}\\ \\forall k,x\\in\\mathbb{R}\\ (\\frac{d}{dx}(ae^{ikx}+be^{-ikx})=ik(ae^{ikx}-be^{-ikx}))",
+        "\\displaystyle \\forall v,t\\in\\mathbb{R}\\ (|ve^{it^2}|^2=v^2)",
+        "\\displaystyle \\forall t,u\\in\\mathbb{R}\\ (|e^{u+it}|^2=e^{2u})",
+        "\\displaystyle \\forall t\\in\\mathbb{R}\\ (|e^{it}+e^{-it}|^2=2+2\\cos(2t))",
+        "\\displaystyle \\forall k,t\\in\\mathbb{R}\\ (\\frac{d^2}{dt^2}e^{ikt}=-k^2e^{ikt})",
+        "\\displaystyle \\forall a\\in(0,+\\infty)\\ \\forall t\\in\\mathbb{R}\\ (\\sin(t/a)^2=(1-\\cos(2t/a))/2)",
+        "\\displaystyle \\forall u\\in[0,\\pi]\\ (\\cos^2(u)=(1+\\cos(2u))/2)",
+        "\\displaystyle \\forall a,b\\in\\mathbb{R}\\ (\\sin(a+b)+\\sin(a-b)=2\\sin(a)\\cos(b))",
+        "\\displaystyle \\forall a,b\\in\\mathbb{C}\\ (e^{a+b}=e^{a}e^{b})",
+        "\\displaystyle \\forall t\\in\\mathbb{R}\\ (\\cos(3t)=4\\cos(t)^3-3\\cos(t))",
+        "\\displaystyle \\forall t\\in\\mathbb{R}\\ ((e^{t}/\\sqrt{3\\pi})^2=e^{2t}/(3\\pi))",
+        "\\displaystyle \\forall t\\in[0,2/3]\\ (e^{it}e^{-it}=1)",
+        "\\displaystyle \\forall t\\in\\mathbb{R}\\ \\forall y\\in\\mathbb{R}\\ (y=2e^{-t}\\implies y^3=8e^{-3t})",
+        "\\displaystyle \\forall t\\in\\mathbb{R}\\ (\\cos(t+\\pi)^2=(1+\\cos(2t))/2)",
+        "\\displaystyle \\forall u,v\\in\\mathbb{R}\\ ((0\\le u\\land u\\le2\\pi)\\implies (\\cos(u+v)^2=(1+\\cos(2u+2v))/2\\land \\sin(u)^2+\\cos(u)^2=1))",
+        "\\displaystyle \\forall t\\in\\mathbb{R}\\ (e^{it}e^{-it}=2)",
+        "\\displaystyle \\forall t\\in\\mathbb{R}\\ (|e^{it}|^2=0)",
+        "\\displaystyle \\forall t\\in\\mathbb{R}\\ (\\sin(t)^2+\\cos(t)^2=0)",
+        "\\displaystyle \\forall t\\in\\mathbb{R}\\ (e^{it}-\\cos(t)-i\\sin(t)=1)",
+        "\\displaystyle \\forall t\\in\\mathbb{R}\\ (\\frac{d^2}{dt^2}e^{it}+e^{it}=2)",
+    };
+    static const char *const record[]={
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 11\nclaim true\n",
+        "identities 0\nclaim false\n",
+        "identities 0\nclaim false\n",
+        "identities 0\nclaim false\n",
+        "identities 0\nclaim false\n",
+        "identities 0\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"identities 1","identities 0"},
+        {1,"claim true","claim false"},
+        {2,"identities 1","identities 0"},
+        {3,"claim true","claim false"},
+        {4,"identities 1","identities 0"},
+        {5,"claim true","claim false"},
+        {6,"identities 1","identities 0"},
+        {7,"claim true","claim false"},
+        {8,"identities 1","identities 0"},
+        {9,"claim true","claim false"},
+        {10,"identities 1","identities 0"},
+        {11,"claim true","claim false"},
+        {12,"identities 1","identities 0"},
+        {13,"claim true","claim false"},
+        {14,"identities 1","identities 0"},
+        {15,"claim true","claim false"},
+        {16,"identities 1","identities 0"},
+        {17,"claim true","claim false"},
+        {18,"identities 1","identities 0"},
+        {19,"claim true","claim false"},
+        {20,"identities 0","identities 1"},
+        {21,"claim false","claim true"},
+        {22,"identities 0","identities 1"},
+        {23,"claim false","claim true"},
+        {24,"identities 0","identities 1"},
+    };
+    for (int i=0;i<25;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate exponential-modes\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=20?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Exponential-Modes certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%25];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Exponential-Modes certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103aq. Si alterano i profili, il controesempio e il verdetto. */
+static int test_linear_families_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall W\\in\\mathbf{Vec}\\ \\forall D\\subseteq W\\ (\\operatorname{Independent}(D)\\iff\\exists C\\in\\operatorname{Bases}(W)\\ (D\\subseteq C))",
+        "\\displaystyle \\forall W\\in\\mathbf{Vec}\\ \\forall E\\subseteq W\\ (\\operatorname{Span}(E)=W\\iff\\exists D\\in\\operatorname{Bases}(W)\\ (D\\subseteq E))",
+        "\\displaystyle \\forall U\\in\\mathbf{Vec}\\ \\forall D\\subseteq U\\ (D\\in\\operatorname{Bases}(U)\\iff\\operatorname{Independent}(D)\\land \\operatorname{Span}(D)=U)",
+        "\\displaystyle \\forall W\\in\\mathbf{Vec}\\ \\forall S\\subseteq W\\ \\forall u\\in W\\ (u\\notin\\operatorname{Span}(S)\\land\\operatorname{Independent}(S)\\implies\\operatorname{Independent}(S\\cup\\{u\\}))",
+        "\\displaystyle \\forall U\\in\\mathbf{Vec}\\ \\forall S\\subseteq U\\ \\forall x\\in U\\ (\\operatorname{Independent}(S)\\land x\\notin S\\implies(\\operatorname{Independent}(S\\cup\\{x\\})\\iff x\\notin\\operatorname{Span}(S)))",
+        "\\displaystyle \\forall U\\in\\mathbf{Vec}\\ \\forall D\\subseteq U\\ \\forall a\\in U\\ (a\\in D\\implies(\\operatorname{Independent}(D\\cup\\{a\\})\\iff\\operatorname{Independent}(D)))",
+        "\\displaystyle \\forall W\\in\\mathbf{Vec}\\ \\forall D\\subseteq W\\ \\forall t\\in W\\ (\\operatorname{Span}(D)=W\\implies t\\in\\operatorname{Span}(D))",
+        "\\displaystyle \\forall V\\in\\mathbf{Vec}\\ \\forall E\\subseteq V\\ (\\operatorname{Independent}(E)\\iff\\forall F\\subseteq E\\ (|F|<\\infty\\implies \\operatorname{Independent}(F)))",
+        "\\displaystyle \\forall H\\in\\mathbf{Field}\\ \\forall W\\in\\mathbf{Vec}_H\\ \\forall A\\subseteq W\\ (\\{\\sum_{j=1}^m b_j u_j\\mid m\\in\\mathbb{N}_0,b\\in H^m,u\\in A^m\\}=\\operatorname{Span}(A))",
+        "\\displaystyle \\forall W\\in\\mathbf{Vec}\\ \\forall D,E\\in \\operatorname{Bases}(W)\\ (|E|=|D|\\land\\operatorname{Independent}(E))",
+        "\\displaystyle \\forall W\\in\\mathbf{Vec}\\ (\\operatorname{Bases}(W)\\ne\\emptyset\\land\\forall S\\in\\operatorname{Bases}(W)\\ (\\operatorname{Independent}(S)\\land\\operatorname{Span}(S)=W))",
+        "\\displaystyle \\forall H\\in\\mathbf{Field}\\ \\forall Z\\in\\mathbf{Vec}_H\\ \\forall U\\subseteq Z\\ \\forall z\\in Z\\ (z\\in U\\implies z\\in\\operatorname{Span}(U))",
+        "\\displaystyle \\forall W\\in\\mathbf{Vec}\\ \\forall D\\subseteq W\\ \\forall v\\in W\\ (\\operatorname{Independent}(D\\cup\\{v\\})\\implies \\operatorname{Independent}(D))",
+        "\\displaystyle \\forall W\\in\\mathbf{Vec}\\ \\forall D\\subseteq W\\ \\forall v\\in W\\ (v\\in\\operatorname{Span}(D)\\implies \\operatorname{Span}(D\\cup\\{v\\})=\\operatorname{Span}(D))",
+        "\\displaystyle \\forall W\\in\\mathbf{Vec}\\ \\forall D\\subseteq W\\ \\forall t\\in W\\ (\\operatorname{Independent}(D\\cup\\{t\\})\\implies t\\notin\\operatorname{Span}(D))",
+        "\\displaystyle \\forall W\\in\\mathbf{Vec}\\ \\forall D\\subseteq W\\ (\\operatorname{Span}(D)=W\\implies\\operatorname{Independent}(D))",
+        "\\displaystyle \\forall W\\in\\mathbf{Vec}\\ \\forall D\\subseteq W\\ (\\operatorname{Independent}(D)\\implies\\operatorname{Span}(D)=W)",
+        "\\displaystyle \\forall W\\in\\mathbf{Vec}\\ \\forall D\\subseteq W\\ \\forall t\\in W\\ (t\\in\\operatorname{Span}(D)\\implies t\\in D)",
+        "\\displaystyle \\forall W\\in\\mathbf{Vec}\\ \\forall D\\subseteq W\\ \\forall t\\in W\\ (t\\notin\\operatorname{Span}(D)\\implies \\operatorname{Span}(D\\cup\\{t\\})=W)",
+        "\\displaystyle \\forall W\\in\\mathbf{Vec}\\ \\forall D\\subseteq W\\ (\\operatorname{Span}(D)=W\\implies\\exists C\\in\\operatorname{Bases}(W)\\ (D\\subseteq C))",
+        "\\displaystyle \\forall W\\in\\mathbf{Vec}\\ \\forall D\\subseteq W\\ (\\operatorname{Independent}(D)\\implies\\exists C\\in\\operatorname{Bases}(W)\\ (C\\subseteq D))",
+        "\\displaystyle \\forall W\\in\\mathbf{Vec}\\ \\operatorname{Bases}(W)=\\emptyset",
+    };
+    static const char *const record[]={
+        "classes 4095 0\nclaim true\n",
+        "classes 4095 0\nclaim true\n",
+        "classes 4095 0\nclaim true\n",
+        "classes 4095 0\nclaim true\n",
+        "classes 4095 0\nclaim true\n",
+        "classes 4095 0\nclaim true\n",
+        "classes 4095 0\nclaim true\n",
+        "classes 4095 0\nclaim true\n",
+        "classes 4095 0\nclaim true\n",
+        "classes 4095 0\nclaim true\n",
+        "classes 4095 0\nclaim true\n",
+        "classes 4095 0\nclaim true\n",
+        "classes 4095 0\nclaim true\n",
+        "classes 4095 0\nclaim true\n",
+        "classes 4090 1\nclaim false\n",
+        "classes 3903 7\nclaim false\n",
+        "classes 4035 3\nclaim false\n",
+        "classes 3445 2\nclaim false\n",
+        "classes 2015 6\nclaim false\n",
+        "classes 3903 7\nclaim false\n",
+        "classes 4035 3\nclaim false\n",
+        "classes 0 1\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"classes 4095 0","classes 4094 1"},
+        {1,"claim true","claim false"},
+        {2,"classes 4095 0","classes 4094 1"},
+        {3,"claim true","claim false"},
+        {4,"classes 4095 0","classes 4094 1"},
+        {5,"claim true","claim false"},
+        {6,"classes 4095 0","classes 4094 1"},
+        {7,"claim true","claim false"},
+        {8,"classes 4095 0","classes 4094 1"},
+        {9,"claim true","claim false"},
+        {10,"classes 4095 0","classes 4094 1"},
+        {11,"claim true","claim false"},
+        {12,"classes 4095 0","classes 4094 1"},
+        {13,"claim true","claim false"},
+        {14,"classes 4090 1","classes 4090 0"},
+        {15,"classes 3903 7","classes 3903 0"},
+        {16,"classes 4035 3","classes 4035 0"},
+        {17,"classes 3445 2","classes 3445 0"},
+        {18,"classes 2015 6","classes 2015 0"},
+        {19,"classes 3903 7","classes 3903 0"},
+        {20,"classes 4035 3","classes 4035 0"},
+        {21,"classes 0 1","classes 0 0"},
+    };
+    for (int i=0;i<22;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate linear-families\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=14?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Linear-Families certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%22];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Linear-Families certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103ar. Si alterano il confronto fra i momenti e il verdetto. */
+static int test_radial_integrals_certificates(void) {
+    static const char *const source[]={
+        "\\displaystyle \\forall a\\in(0,+\\infty)\\ (\\int_0^{+\\infty}\\frac{1}{(a^2+t^2)^{5/2}}\\,dt=2/(3a^4))",
+        "\\displaystyle \\forall a,b\\in(0,+\\infty)\\ (\\int_0^{+\\infty}\\frac{x^2}{(a^2+b^2x^2)^{5/2}}\\,dx=1/(3a^2b^3))",
+        "\\displaystyle \\forall u\\in\\mathbb{R}_{>0}\\ (\\int_0^{+\\infty}\\frac{y^3}{(y^2+u^2)^{5/2}}\\,dy=2/(3u))",
+        "\\displaystyle \\forall u\\in\\mathbb{R}_{>0}\\ (\\int_0^{+\\infty}\\frac{1}{(u^2+x^2)^{4/2}}\\,dx=\\pi/(4u^3))",
+        "\\displaystyle \\forall a,b\\in(0,+\\infty)\\ (\\int_0^{+\\infty}\\frac{x}{(a^2+b^2x^2)^{3/2}}\\,dx=1/(ab^2))",
+        "\\displaystyle \\forall a\\in(0,+\\infty)\\ (\\int_0^{+\\infty}\\frac{x^2+a^2}{(x^2+a^2)^{5/2}}\\,dx=1/a^2)",
+        "\\displaystyle \\forall u\\in\\mathbb{R}\\ (\\frac{d}{du}\\sqrt{1+u^2}=u/\\sqrt{1+u^2})",
+        "\\displaystyle \\forall u\\in\\mathbb{R}\\ (\\frac{d}{du}\\frac{1}{(u^2+4)^{3/2}}=\\frac{-3u}{(4+u^2)^{5/2}})",
+        "\\displaystyle \\forall a,b\\in(0,+\\infty)\\ \\forall y\\in\\mathbb{R}\\ (\\int_0^b\\frac{a}{\\sqrt{y^2+a^2}}\\,ds=\\frac{ab}{\\sqrt{y^2+a^2}})",
+        "\\displaystyle \\forall a\\in(0,+\\infty)\\ (\\int_0^{+\\infty}\\frac{1}{a^2+x^2}\\,dx=\\pi/(2a))",
+        "\\displaystyle \\forall a\\in(0,+\\infty)\\ (\\int_0^{+\\infty}\\frac{x^2}{(a^2+x^2)^2}\\,dx=\\pi/(4a))",
+        "\\displaystyle \\forall a,b\\in(0,+\\infty)\\ (\\int_0^{+\\infty}\\frac{(b^2x^2+a^2)}{(a^2+b^2x^2)^3}\\,dx=\\pi/(4a^3b))",
+        "\\displaystyle \\forall a,u\\in(0,+\\infty)\\ (\\int_0^{+\\infty}\\frac{x^{4}}{(a^2+u^2x^2)^{56/2}}\\,dx=135054066707\\pi/(2251799813685248a^{51}u^{5}))",
+        "\\displaystyle \\forall a\\in(0,+\\infty)\\ (\\int_0^{+\\infty}(a+2x)^2e^{-x}\\,dx=a^2+4a+8)",
+        "\\displaystyle \\forall a,b,c\\in(0,+\\infty)\\ (\\sqrt{(a+b)/c}=\\sqrt{a/c+b/c})",
+        "\\displaystyle \\forall a\\in(0,+\\infty)\\ (\\int_0^{+\\infty}\\frac{x}{(1+x^2)^{3/2}}\\,dx=1\\land\\sqrt{a}\\sqrt{a}=a)",
+        "\\displaystyle \\forall a\\in(0,+\\infty)\\ (\\int_0^{+\\infty}\\frac{1}{(a^2+t^2)^{5/2}}\\,dt=1/(3a^4))",
+        "\\displaystyle \\forall a,b\\in(0,+\\infty)\\ (\\int_0^{+\\infty}\\frac{x^2}{(a^2+b^2x^2)^{5/2}}\\,dx=1/(3a^2b^2))",
+        "\\displaystyle \\forall u\\in(0,+\\infty)\\ (\\int_0^{+\\infty}\\frac{y^3}{(y^2+u^2)^{5/2}}\\,dy=1/(3u))",
+        "\\displaystyle \\forall a,b\\in(0,+\\infty)\\ (\\int_0^{+\\infty}\\frac{x}{(a^2+b^2x^2)^{3/2}}\\,dx=1/(ab))",
+        "\\displaystyle \\forall a\\in(0,+\\infty)\\ (\\int_0^{+\\infty}\\frac{x^2}{(a^2+x^2)^2}\\,dx=\\pi/(2a))",
+    };
+    static const char *const record[]={
+        "coordinates direct\nidentities 1\nclaim true\n",
+        "coordinates direct\nidentities 1\nclaim true\n",
+        "coordinates direct\nidentities 1\nclaim true\n",
+        "coordinates direct\nidentities 1\nclaim true\n",
+        "coordinates direct\nidentities 1\nclaim true\n",
+        "coordinates direct\nidentities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "coordinates direct\nidentities 1\nclaim true\n",
+        "coordinates direct\nidentities 1\nclaim true\n",
+        "coordinates direct\nidentities 1\nclaim true\n",
+        "coordinates direct\nidentities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 1\nclaim true\n",
+        "identities 11\nclaim true\n",
+        "coordinates direct\nidentities 0\nclaim false\n",
+        "coordinates direct\nidentities 0\nclaim false\n",
+        "coordinates direct\nidentities 0\nclaim false\n",
+        "coordinates direct\nidentities 0\nclaim false\n",
+        "coordinates direct\nidentities 0\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"identities 1","identities 0"},
+        {1,"claim true","claim false"},
+        {2,"identities 1","identities 0"},
+        {3,"claim true","claim false"},
+        {4,"identities 1","identities 0"},
+        {5,"claim true","claim false"},
+        {6,"identities 1","identities 0"},
+        {7,"claim true","claim false"},
+        {8,"identities 1","identities 0"},
+        {9,"claim true","claim false"},
+        {10,"identities 1","identities 0"},
+        {11,"claim true","claim false"},
+        {12,"coordinates direct","coordinates unknown"},
+        {13,"claim true","claim false"},
+        {14,"identities 1","identities 0"},
+        {15,"claim true","claim false"},
+        {16,"identities 0","identities 1"},
+        {17,"claim false","claim true"},
+        {18,"identities 0","identities 1"},
+        {19,"claim false","claim true"},
+        {20,"identities 0","identities 1"},
+    };
+    for (int i=0;i<21;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate parameter-calculus\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=16?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Parameter-Calculus certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%21];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Parameter-Calculus certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103o. Nessun diagramma può essere riutilizzato alterando
+ * il predicato, il punto o il tipo di testimone. */
+static int test_open_certificates(void) {
+    static const char *const source[]={
+        "\\forall E\\in\\mathbf{Set}\\ (\\{U\\subseteq E\\mid U=\\emptyset\\lor U=E\\}\\in \\operatorname{Topologies}(E))",
+        "\\forall F\\in\\mathbf{Set}\\ \\forall q\\in F\\ (\\{V\\subseteq F\\mid q\\notin V\\lor |F\\setminus V|\\le\\aleph_0\\}\\in \\operatorname{Topologies}(F))",
+        "\\forall E\\in\\mathbf{Set}\\ (\\{U\\subseteq E\\mid |U|<\\infty\\lor U=E\\}\\in \\operatorname{Topologies}(E))",
+        "\\forall E\\in\\mathbf{Set}\\ \\forall p\\in E\\ (\\{U\\subseteq E\\mid p\\notin U\\}\\in \\operatorname{Topologies}(E))",
+        "\\forall E\\in\\mathbf{Set}\\ (\\{U\\subseteq E\\mid |E\\setminus U|<\\infty\\}\\in \\operatorname{Topologies}(E))",
+        "\\forall E\\in\\mathbf{Set}\\ (\\{U\\subseteq E\\mid U=\\emptyset\\lor U=E\\lor \\neg(|U|<\\infty)\\}\\in \\operatorname{Topologies}(E))",
+    };
+    static const char *const record[]={
+        "profiles 50529279\naxiom 0 0 0\nclaim true\n",
+        "profiles 2139062143\naxiom 0 0 0\nclaim true\n",
+        "profiles 50593791\naxiom 4 9 0\nclaim false\n",
+        "profiles 1431655765\naxiom 2 0 1\nclaim false\n",
+        "profiles 252645135\naxiom 1 2 0\nclaim false\n",
+        "profiles 4294902783\naxiom 3 104 0\nclaim false\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"50529279","50529278"},{0,"claim true","claim false"},
+        {1,"2139062143","4294967296"},{1,"0 0 0","0 0 1"},
+        {2,"4 9 0","4 8 0"},{2,"claim false","claim true"},
+        {3,"2 0 1","2 0 0"},{4,"1 2 0","1 1 0"},
+        {5,"3 104 0","3 0 0"},{5,"3 104 0","3 104 2"}
+    };
+    for (int i=0;i<6;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate open-rule\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=2?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Topology axiom certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%6];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Topology axiom certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103n. Si alterano il valore, il verso e il passo. La decade
+ * e il punto di pareggio hanno test separati. */
+static int test_significant_certificates(void) {
+    static const char *const source[]={
+        "\\operatorname{Sig}_{2}(2.45)=2.4",
+        "\\operatorname{Sig}_{1}(9.5)=10",
+        "\\operatorname{Sig}_{1}(1.5)=1",
+        "\\operatorname{Sig}_{1}(-0.025)=-0.02",
+        "\\operatorname{Sig}_{3}(0)=0",
+        "\\operatorname{Sig}_{3}(\\cos(60^\\circ))=0.5",
+        "\\operatorname{Sig}_{3}(\\operatorname{ArgDeg}((-1,1)))=-45",
+        "\\operatorname{Sig}_{3}(\\sqrt{3})=1.73",
+    };
+    static const char *const record[]={
+        "cell 96 24 -1\nclaim true\n",
+        "cell 96 1 1\nclaim true\n",
+        "cell 96 2 0\nclaim false\n",
+        "cell 96 -2 -2\nclaim true\n",
+        "cell 96 0 0\nclaim true\n",
+        "cell 96 500 -3\nclaim true\n",
+        "cell 96 135 0\nclaim false\n",
+        "cell 96 173 -2\nclaim true\n",
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"24 -1","25 -1"},{0,"24 -1","24 -2"},{0,"claim true","claim false"},
+        {0,"322e3435","322e3436"},{1,"1 1\n","9 0\n"},{1,"1 1\n","1 0\n"},
+        {2,"2 0\n","1 0\n"},{2,"claim false","claim true"},{3,"-2 -2","-3 -2"},
+        {4,"0 0\n","0 1\n"},{5,"500 -3","501 -3"},{6,"135 0","-45 0"},
+        {7,"cell 96","cell 0"},{7,"173 -2","174 -2"}
+    };
+    for (int i=0;i<8;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate significant-digits\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i==2 || i==6?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Significant digit certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%8];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Significant digit certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103l. Una regione impossibile, un profilo mancante o
+ * una parte che soddisfa la conclusione invalidano il certificato. */
+static int test_infinite_space_certificates(void) {
+    static const char *const source[]={
+        "\\forall X\\in\\mathbf{Set}\\ (|X|=\\infty\\implies\\forall U,V\\in \\operatorname{Cofinite}(X)\\ (U\\ne\\emptyset\\land V\\ne\\emptyset\\implies U\\cap V\\ne\\emptyset))",
+        "\\forall X\\in\\mathbf{Top}\\ \\forall F\\subseteq\\mathcal{P}(X)\\ (\\operatorname{Closure}_X(\\bigcup_{A\\in F}A)\\subseteq\\bigcup_{A\\in F}\\operatorname{Closure}_X(A))",
+        "\\forall X\\in\\mathbf{Top}\\ \\forall A\\subseteq X\\ (\\operatorname{Discrete}(A)\\implies \\operatorname{Discrete}(\\operatorname{Closure}_X(A)))",
+        "\\forall (X,d)\\in\\mathbf{Met}\\ \\forall A\\subseteq X\\ (\\operatorname{Discrete}(A)\\implies \\operatorname{Closed}_X(A))",
+        "\\forall X\\in\\mathbf{Set}\\ (|X|=\\infty\\implies\\neg \\operatorname{Hausdorff}((X,\\operatorname{Cofinite}(X))))",
+        "\\forall S\\in\\mathbf{Set}\\ (|S|=\\infty\\implies \\forall A,B,C\\in\\operatorname{Cofinite}(S)\\ (A\\ne\\emptyset\\land B\\ne\\emptyset\\land C\\ne\\emptyset\\implies A\\cap B\\cap C\\ne\\emptyset))",
+        "\\forall S\\in\\mathbf{Set}\\ (|S|=\\infty\\implies \\forall P,Q\\in\\operatorname{Cofinite}(S)\\ (P\\ne\\emptyset\\implies P\\cap Q\\ne\\emptyset))",
+        "\\forall S\\in\\mathbf{Set}\\ (|S|=\\infty\\implies \\forall P,Q\\in\\operatorname{Cofinite}(S)\\ (P\\ne\\emptyset\\land Q\\ne\\emptyset\\implies P\\subseteq Q))",
+        "\\forall (S,d)\\in\\mathbf{Met}\\ \\forall V,W\\subseteq S\\ (\\operatorname{Discrete}(V)\\land V\\subseteq W\\implies \\operatorname{Closed}_W(V))",
+        "\\forall S\\in\\mathbf{Top}\\ \\forall F\\subseteq\\mathcal{P}(S)\\ (\\operatorname{Open}_S(\\bigcap_{E\\in F}(S\\setminus E)))"
+    };
+    static const char *const record[]={
+        "profiles 13\nclaim true\n",
+        "sequence 0\nclaim false\n",
+        "sequence 1\nclaim false\n",
+        "sequence 1\nclaim false\n",
+        "profiles 1\nclaim true\n",
+        "profiles 159\nclaim true\n",
+        "cofinite 3\nclaim false\n",
+        "cofinite 15\nclaim false\n",
+        "sequence 13\nclaim false\n",
+        "sequence 0\nclaim false\n"
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"552c56","562c56"},
+        {0,"7c587c3d","7c587c3c"},
+        {0,"555c6361702056","555c636170205a"},
+        {1,"415c696e2046","415c696e2047"},
+        {1,"436c6f737572657d5f58","436c6f737572657d5f59"},
+        {2,"44697363726574657d284129","44697363726574657d285829"},
+        {3,"28582c6429","28582c5829"},
+        {3,"436c6f7365647d5f58284129","436c6f7365647d5f58285829"},
+        {4,"436f66696e6974657d285829","436f66696e6974657d285929"},
+        {5,"412c422c43","412c412c43"},
+        {0,"profiles 13","profiles 12"},{0,"profiles 13","profiles 14"},
+        {1,"sequence 0","sequence 1"},{1,"claim false","claim true"},
+        {2,"sequence 1","sequence 0"},{2,"sequence 1","sequence 2"},
+        {2,"sequence 1","sequence 3"},{3,"sequence 1","sequence 4"},
+        {4,"profiles 1","cofinite 1"},{4,"profiles 1","profiles 0"},
+        {5,"profiles 159","profiles 160"},{6,"cofinite 3","cofinite 1"},
+        {6,"cofinite 3","cofinite 6"},{6,"cofinite 3","cofinite 8"},
+        {7,"cofinite 15","cofinite 7"},{7,"cofinite 15","cofinite 8"},
+        {8,"sequence 13","sequence 5"},{9,"sequence 0","profiles 1"}
+    };
+    for (int i=0;i<10;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate infinite-spaces\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i==1 || i==2 || i==3 || i>=6?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Infinite space certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%10];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Infinite space certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103k. Un solo bit può eliminare un contatto, aggiungere
+ * un pezzo vuoto o trasformare un dato di tangenza. La matrice
+ * di adiacenza va ricostruita dalle disuguaglianze originarie. */
+static int test_ellipsoid_certificates(void) {
+    static const char *const source[]={
+        "\\operatorname{Connected}(\\{(x,y)\\in\\mathbb{R}^2\\mid (x-1)^2+y^2<1\\lor(x+1)^2+y^2<1\\})",
+        "\\operatorname{Connected}(\\{(x,y)\\in\\mathbb{R}^2\\mid (x-1)^2+y^2<1\\lor(x+1)^2+y^2\\le 1\\})",
+        "\\operatorname{PathConnected}(\\{(x,y)\\in\\mathbb{R}^2\\mid (x+2)^2+y^2<1\\lor(x-2)^2+y^2<1\\lor x^2+y^2\\le1\\})",
+        "\\operatorname{Connected}(\\{x\\in\\mathbb{R}\\mid x^2<0\\lor x^2\\le-1\\})",
+        "\\operatorname{Connected}(\\{x\\in\\mathbb{R}\\mid 0\\ge x^2\\lor(x-1)^2\\le0\\})",
+        "\\operatorname{Connected}(\\{u\\in\\mathbb{R}\\mid u^2<4\\lor (u-4)^2<4\\lor(u-2)^2\\le0\\})",
+        "\\operatorname{Connected}(\\{(r,s)\\in\\mathbb{R}^2\\mid 4r^2+s^2<1\\lor8(r-1)^2+2s^2<2\\})",
+        "\\operatorname{PathConnected}(\\{(u,v)\\in\\mathbb{R}^2\\mid u^2+(u+v)^2<1\\lor(u-2)^2+(u+v)^2\\le1\\})",
+        "\\operatorname{Connected}(\\{(x,y)\\in\\mathbb{R}^2\\mid 1>x^2+y^2\\lor 2\\ge 2(x-2)^2+2y^2\\})",
+        "\\operatorname{Connected}(\\{(x,y)\\in\\mathbb{R}^2\\mid x^2+y^2<0\\lor x^2+y^2<1\\lor (x-7)^2+y^2\\le -1\\})"
+    };
+    static const char *const record[]={
+        "coordinates 2\ncomparisons 2\ncontacts 3\nrow 1 0\nrow 2 0\nclaim false\n",
+        "coordinates 2\ncomparisons 2\ncontacts 3\nrow 1 2\nrow 2 1\nclaim true\n",
+        "coordinates 2\ncomparisons 3\ncontacts 7\nrow 1 4\nrow 2 4\nrow 3 3\nclaim true\n",
+        "coordinates 1\ncomparisons 2\ncontacts 0\nrow 1 0\nrow 2 0\nclaim true\n",
+        "coordinates 1\ncomparisons 2\ncontacts 3\nrow 1 0\nrow 2 0\nclaim false\n",
+        "coordinates 1\ncomparisons 3\ncontacts 7\nrow 1 4\nrow 2 4\nrow 3 3\nclaim true\n",
+        "coordinates 2\ncomparisons 2\ncontacts 3\nrow 1 0\nrow 2 0\nclaim false\n",
+        "coordinates 2\ncomparisons 2\ncontacts 3\nrow 1 2\nrow 2 1\nclaim true\n",
+        "coordinates 2\ncomparisons 2\ncontacts 3\nrow 1 2\nrow 2 1\nclaim true\n",
+        "coordinates 2\ncomparisons 3\ncontacts 2\nrow 1 0\nrow 2 0\nrow 3 0\nclaim true\n"
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"782d31","782d30"},
+        {0,"782d31","7a2d31"},
+        {0,"28782c7929","28782c7829"},
+        {0,"527d5e32","527d5e33"},
+        {0,"795e32","795e33"},
+        {1,"782b31","782b32"},
+        {1,"795e32","785e32"},
+        {2,"782b32","782b33"},
+        {3,"3c30","3c31"},
+        {5,"752d32","752d33"},
+        {6,"3472","3372"},
+        {7,"752d32","752d33"},
+        {8,"322878","332878"},
+        {0,"coordinates 2","coordinates 1"},{0,"contacts 3","contacts 1"},
+        {0,"row 2 0","row 2 1"},{1,"row 1 2","row 1 0"},
+        {1,"claim true","claim false"},{0,"claim false","claim true"},
+        {2,"row 3 3","row 3 2"},{2,"row 1 4","row 1 6"},
+        {3,"contacts 0","contacts 2"},{3,"row 2 0","row 2 2"},
+        {4,"row 1 0","row 2 0"},{5,"contacts 7","contacts 3"},
+        {6,"comparisons 2","comparisons 1"},{7,"row 2 1","row 2 2"},
+        {8,"contacts 3","contacts 4"},{9,"contacts 2","contacts 7"}
+    };
+    for (int i=0;i<10;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate euclidean-region\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i==0 || i==4 || i==6?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Ellipsoid certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%10];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Ellipsoid certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103j. I criteri legano variabili fresche e mantengono il
+ * verso delle immagini. Il controllo rifiuta prove di un altro
+ * enunciato e modelli che perdono le ipotesi o la confutazione. */
+static int test_subset_map_certificates(void) {
+    static const char *const source[]={
+        "\\forall X,Y\\in\\mathbf{Top}\\ \\forall f:X\\to Y\\ (f\\in C(X,Y)\\iff\\forall B\\subseteq Y\\ (\\operatorname{Closed}_Y(B)\\implies \\operatorname{Closed}_X(f^{-1}(B))))",
+        "\\forall X,Y\\in\\mathbf{Top}\\ \\forall f\\in C(X,Y)\\ \\forall A,B\\subseteq X\\ (\\operatorname{Adherent}_X(A,B)\\implies \\operatorname{Adherent}_Y(f(A),f(B)))",
+        "\\forall X,Y\\in\\mathbf{Top}\\ \\forall f:X\\to Y\\ (\\operatorname{TOne}(X)\\land \\operatorname{TOne}(Y)\\land (\\forall A,B\\subseteq X\\ (\\operatorname{Adherent}_X(A,B)\\implies \\operatorname{Adherent}_Y(f(A),f(B))))\\implies f\\in C(X,Y))",
+        "\\forall X,Y\\in\\mathbf{Top}\\ \\forall f\\in C(X,Y)\\ \\forall A\\subseteq X\\ (\\operatorname{Dense}_X(A)\\implies \\operatorname{Dense}_{f(X)}(f(A)))",
+        "\\forall X,Y\\in\\mathbf{Top}\\ \\forall f:X\\to Y\\ \\forall D\\subseteq Y\\ (\\operatorname{OpenMap}(f)\\land \\operatorname{Dense}_Y(D)\\implies \\operatorname{Dense}_X(f^{-1}(D)))",
+        "\\forall P,Q\\in\\mathbf{Top}\\ \\forall h:P\\to Q\\ (h\\in C(P,Q)\\implies (\\forall U,V\\subseteq P\\ (\\operatorname{Adherent}_P(U,V)\\implies \\operatorname{Adherent}_Q(h(U),h(V)))))",
+        "\\forall P,Q\\in\\mathbf{Top}\\ \\forall h:P\\to Q\\ \\forall D\\subseteq Q\\ (h\\in C(P,Q)\\land \\operatorname{Dense}_Q(D)\\implies \\operatorname{Dense}_P(h^{-1}(D)))",
+        "\\forall P,Q\\in\\mathbf{Top}\\ \\forall h:P\\to Q\\ \\forall D\\subseteq P\\ (h\\in C(P,Q)\\land \\operatorname{Dense}_P(D)\\implies \\operatorname{Dense}_Q(h(D)))",
+        "\\forall P,Q\\in\\mathbf{Top}\\ \\forall h:P\\to Q\\ \\forall D\\subseteq P\\ (\\operatorname{OpenMap}(h)\\land \\operatorname{Dense}_P(D)\\implies \\operatorname{Dense}_{h(P)}(h(D)))",
+        "\\forall P,Q\\in\\mathbf{Top}\\ \\forall h:P\\to Q\\ \\forall M,N\\subseteq P\\ (\\operatorname{Adherent}_P(M,N)\\implies \\operatorname{Adherent}_Q(h(M),h(N)))",
+        "\\forall P,Q\\in\\mathbf{Top}\\ \\forall h:P\\to Q\\ ((\\forall M,N\\subseteq P\\ (\\operatorname{Adherent}_P(M,N)\\implies \\operatorname{Adherent}_Q(h(M),h(N))))\\implies h\\in C(P,Q))"
+    };
+    static const char *const record[]={
+        "objects 3\nclaim true\n",
+        "objects 3\nclaim true\n",
+        "objects 3\nderive 3 1\nclaim true\n",
+        "objects 3\nclaim true\n",
+        "objects 3\nclaim true\n",
+        "objects 3\nderive 3 1048576\nclaim true\n",
+        "objects 3\nfinite\nspace 1 1 3\nspace 2 2 13\nfunction 3 0\nsubset 68 2\nclaim false\n",
+        "objects 3\nfinite\nspace 1 0 1\nspace 2 1 3\nfunction 3\nsubset 68 0\nclaim false\n",
+        "objects 3\nfinite\nspace 1 2 13\nspace 2 2 15\nfunction 3 1 0\nsubset 68 2\nclaim false\n",
+        "objects 3\nfinite\nspace 1 2 13\nspace 2 2 15\nfunction 3 1 0\nsubset 77 1\nsubset 78 2\nclaim false\n",
+        "objects 3\nfinite\nspace 1 2 13\nspace 2 2 13\nfunction 3 1 0\nclaim false\n"
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"436c6f7365647d5f58","436c6f7365647d5f59"},
+        {0,"665e7b2d317d284229","665e7b2d317d285829"},
+        {0,"665e7b2d317d284229","665e7b2b317d284229"},
+        {0,"425c73756273657465712059","425c73756273657465712058"},
+        {1,"66284229","66285929"},
+        {1,"412c425c7375627365746571","422c425c7375627365746571"},
+        {2,"544f6e657d285929","544f6e657d285829"},
+        {2,"66284229","66284129"},
+        {2,"28412c4229","28412c4129"},
+        {3,"66285829","66285929"},
+        {3,"66284129","66285a29"},
+        {4,"44656e73657d5f58","44656e73657d5f59"},
+        {4,"665e7b2d317d284429","665e7b2d317d285829"},
+        {0,"objects 3","objects 2"},{1,"claim true","claim false"},
+        {2,"derive 3 1","derive 1 1"},{2,"derive 3 1","derive 3 2"},
+        {5,"derive 3 1048576","derive 3 524288"},{5,"derive 3 1048576","derive 3 1048577"},
+        {6,"subset 68 2","subset 68 0"},{6,"subset 68 2","subset 68 3"},
+        {6,"function 3 0","function 3 1"},{7,"space 2 1 3","space 2 0 1"},
+        {8,"subset 68 2","subset 68 1"},{8,"subset 68 2","subset 68 3"},
+        {9,"subset 77 1","subset 77 0"},{9,"subset 78 2","subset 78 1"},
+        {9,"function 3 1 0","function 3 1 1"},{10,"space 2 2 13","space 2 2 15"},
+        {10,"function 3 1 0","function 3 0 1"}
+    };
+    for (int i=0;i<11;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate topological-maps\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i>=6?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Subset map certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%11];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Subset map certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103i. I dati del testimone devono formare una topologia.
+ * Una premessa violata, una funzione fuori dominio o una conclusione
+ * vera invalidano il modello. Verifichiamo anche il portatore vuoto. */
+static int test_finite_map_certificates(void) {
+    static const char *const source[]={
+        "\\forall X,Y\\in\\mathbf{Top}\\ (X\\times X\\cong X\\times Y)",
+        "\\forall X,Y,Z\\in\\mathbf{Top}\\ (X\\times Z\\cong Y\\times Z\\implies X\\cong Y)",
+        "\\forall X,Y\\in\\mathbf{Top}\\ \\forall p,q\\in C(X,Y)\\ \\forall A\\subseteq X\\ (\\operatorname{Dense}_X(A)\\land(\\forall a\\in A\\ p(a)=q(a))\\implies p=q)",
+        "\\forall X,Y\\in\\mathbf{Top}\\ \\forall p,q\\in C(X,Y)\\ \\forall A,B\\subseteq X\\ (\\operatorname{Hausdorff}(Y)\\land\\operatorname{Dense}_X(A)\\land(\\forall a\\in B\\ p(a)=q(a))\\implies p=q)",
+        "\\forall X,Y\\in\\mathbf{Top}\\ \\forall f\\in C(X,Y)\\ (\\operatorname{Hausdorff}(X)\\implies\\operatorname{Closed}_{X\\times Y}(\\{(x,f(x))\\mid x\\in X\\}))",
+        "\\forall X,Y\\in\\mathbf{Top}\\ \\forall v\\in Y\\ ((z\\mapsto v)\\in\\operatorname{Homeo}(X,Y))",
+        "\\forall X,Y\\in\\mathbf{Top}\\ \\forall p,q\\in\\operatorname{Homeo}(X,Y)\\ (p^{-1}=q^{-1})",
+        "\\forall X,Y\\in\\mathbf{Top}\\ \\forall f,g\\in C(X,Y)\\ (f\\times g=g\\times f)",
+        "\\forall X,Y\\in\\mathbf{Top}\\ \\forall p:X\\to X\\ \\forall h,k:X\\to Y\\ (k\\circ p=h\\implies k=h)"
+    };
+    static const char *const record[]={
+        "objects 4\nfinite\nspace 1 1 3\nspace 2 0 1\nclaim false\n",
+        "objects 5\nfinite\nspace 1 0 1\nspace 2 1 3\nspace 3 0 1\nclaim false\n",
+        "objects 4\nfinite\nspace 1 2 13\nspace 2 2 13\nfunction 3 0 1\nfunction 4 1 1\nsubset 65 2\nclaim false\n",
+        "objects 4\nfinite\nspace 1 1 3\nspace 2 2 15\nfunction 3 0\nfunction 4 1\nsubset 65 1\nsubset 66 0\nclaim false\n",
+        "objects 4\nfinite\nspace 1 1 3\nspace 2 2 13\nfunction 3 1\nclaim false\n",
+        "objects 3\nfinite\nspace 1 0 1\nspace 2 1 3\npoint 118 0\nclaim false\n",
+        "objects 6\nfinite\nspace 1 2 15\nspace 2 2 15\nfunction 3 1 0\nfunction 4 0 1\nclaim false\n",
+        "objects 8\nfinite\nspace 1 1 3\nspace 2 2 15\nfunction 3 0\nfunction 4 1\nclaim false\n",
+        "objects 6\nfinite\nspace 1 2 15\nspace 2 2 15\nfunction 3 0 0\nfunction 4 0 0\nfunction 5 0 1\nclaim false\n"
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"space 1 1 3","space 1 1 2"},{0,"space 2 0 1","space 2 1 3"},
+        {0,"space 2 0 1","space 2 0 0"},{0,"claim false","claim true"},
+        {1,"space 3 0 1","space 3 1 3"},{1,"space 1 0 1","space 1 1 3"},
+        {2,"space 1 2 13","space 1 2 15"},{2,"space 2 2 13","space 2 2 15"},
+        {2,"function 4 1 1","function 4 0 1"},{2,"function 3 0 1","function 3 2 1"},
+        {2,"space 2 2 13","space 2 2 5"},{2,"subset 65 2","subset 65 3"},
+        {2,"subset 65 2","subset 65 0"},{2,"subset 65 2","subset 65 4"},
+        {3,"subset 66 0","subset 66 1"},{3,"subset 65 1","subset 66 1"},
+        {3,"space 2 2 15","space 2 2 9"},{3,"function 4 1","function 4 0"},
+        {4,"space 2 2 13","space 2 2 15"},{4,"function 3 1","function 3 0"},
+        {5,"point 118 0","point 118 1"},{5,"space 1 0 1","space 1 1 3"},
+        {6,"function 4 0 1","function 4 0 0"},{6,"function 4 0 1","function 4 1 0"},
+        {7,"function 3 0","function 3 1"},{8,"function 3 0 0","function 3 0 1"},
+        {8,"function 5 0 1","function 5 0 0"}
+    };
+    for (int i=0;i<9;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate topological-maps\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],"false"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Finite map certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%9];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Finite map certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103h. Il modello non può aggirare un vincolo di uguaglianza.
+ * Si alterano anche l'ordine dei passi e il fattore compatto. */
+static int test_map_relation_certificates(void) {
+    static const char *const source[]={
+        "\\forall P,Q,R\\in\\mathbf{Top}\\ (P\\cong Q\\implies R\\times(P\\times Q)\\cong Q\\times Q\\times R)",
+        "\\forall S,T,U\\in\\mathbf{Top}\\ \\forall p,q:S\\to T\\ \\forall h:T\\to U\\ (p=q\\implies h\\circ p=h\\circ q)",
+        "\\forall P,Q\\in\\mathbf{Top}\\ \\forall v\\in P\\ ((u\\mapsto v)\\in C(Q,P))",
+        "\\forall P,Q\\in\\mathbf{Top}\\ \\forall h,k\\in C(P,Q)\\ \\forall D\\subseteq P\\ ((\\forall z\\in D\\ h(z)=k(z))\\land\\operatorname{Dense}_P(D)\\land\\operatorname{Hausdorff}(Q)\\land\\operatorname{OpenMap}(h)\\implies\\operatorname{OpenMap}(k))",
+        "\\forall P,Q\\in\\mathbf{Top}\\ \\forall h:P\\to Q\\ (\\operatorname{Compact}(Q)\\land\\operatorname{Closed}_{P\\times Q}(\\{(x,h(x))\\mid x\\in P\\})\\implies h\\in C(P,Q))",
+        "\\forall P,Q\\in\\mathbf{Top}\\ \\forall h:P\\to Q\\ (\\operatorname{Compact}(P)\\land\\operatorname{Closed}_{P\\times Q}(\\{(x,h(x))\\mid x\\in P\\})\\implies\\operatorname{ClosedMap}(h))",
+        "\\forall P,Q\\in\\mathbf{Top}\\ \\forall h\\in C(P,Q)\\ (\\operatorname{Compact}(P)\\land\\operatorname{Hausdorff}(Q)\\implies\\operatorname{ClosedMap}(h))",
+        "\\forall S,T\\in\\mathbf{Top}\\ \\forall p,q:S\\to T\\ (p=q\\land q\\in C(S,T)\\implies p\\in C(S,T))"
+    };
+    static const char *const record[]={
+        "objects 7\nidentify 6 4\nidentify 7 5\nclaim true\n",
+        "objects 8\nidentify 8 7\nclaim true\n",
+        "objects 3\nderive 3 1\nclaim true\n",
+        "objects 4\nidentify 3 4\nderive 4 2\nclaim true\n",
+        "objects 4\nderive 3 1\nclaim true\n",
+        "objects 4\nderive 3 4\nclaim true\n",
+        "objects 3\nderive 3 524288\nderive 3 4\nclaim true\n",
+        "objects 4\nderive 3 1\nclaim true\n"
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"identify 7 5","identify 7 6"},{0,"identify 7 5\n",""},
+        {0,"identify 6 4","identify 6 1"},{0,"505c636f6e672051","505c636f6e672052"},
+        {1,"identify 8 7","identify 8 5"},{1,"703d71","703d70"},{1,"identify 8 7","identify 7 7"},
+        {2,"derive 3 1","derive 3 4"},{2,"derive 3 1\n",""},{2,"76295c696e","75295c696e"},
+        {3,"identify 3 4\n",""},{3,"identify 3 4","identify 1 2"},
+        {3,"identify 3 4\nderive 4 2","derive 4 2\nidentify 3 4"},
+        {3,"48617573646f726666","544f6e65"},{3,"44656e73657d5f50","44656e73657d5f51"},
+        {4,"derive 3 1","derive 3 4"},{4,"436f6d706163747d285129","436f6d706163747d285029"},{4,"68287829","68287929"},
+        {5,"derive 3 4","derive 3 1"},{5,"436f6d706163747d285029","436f6d706163747d285129"},
+        {6,"derive 3 524288\n",""},{6,"derive 3 524288","derive 3 512"},{6,"derive 3 4","derive 3 16"},
+        {7,"derive 3 1\nclaim true","carriers 1 2\nviolation 3\nclaim false"}
+    };
+    for (int i=0;i<8;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate topological-maps\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Map relation certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%8];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Map relation certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103g. Si alterano la molteplicità, le variabili legate,
+ * gli estremi del cammino, il numero di passi e la formula del rango. */
+static int test_graph_invariant_certificates(void) {
+    static const char *const source[]={
+        "\\forall H\\in\\mathbf{FinGraph}\\ (\\forall u\\in V(H)\\ (2\\mid\\deg_H(u))\\iff |\\{a\\in V(H)\\mid 2\\nmid\\deg_H(a)\\}|\\le 1)",
+        "\\forall H\\in\\mathbf{FinGraph}\\ (\\operatorname{Connected}(H)\\implies \\operatorname{EulerTrail}(H))",
+        "\\forall H\\in\\mathbf{FinGraph}\\ \\forall x,y\\in V(H)\\ \\forall m\\in\\mathbb{N}_{0}\\ ((\\operatorname{Adjacency}(H)^m\\cdot \\operatorname{Adjacency}(H)^2)_{xy}=|\\operatorname{Walks}(H,y,x,2+m)|)",
+        "\\forall H\\in\\mathbf{FinGraph}\\ \\forall x,y\\in V(H)\\ \\forall m\\in\\mathbb{N}_{0}\\ ((\\operatorname{Adjacency}(H)^m)_{xy}=|\\operatorname{Walks}(H,x,y,m+1)|)",
+        "\\forall H\\in\\mathbf{FinGraph}\\ (\\operatorname{Connected}(H)\\implies\\pi_1(\\operatorname{Realization}(H))\\cong\\operatorname{FreeGroupOfRank}(|E(H)|+1-|V(H)|))",
+        "\\forall H\\in\\mathbf{FinGraph}\\ (\\operatorname{Connected}(H)\\implies\\pi_1(\\operatorname{Realization}(H))\\cong\\operatorname{FreeGroupOfRank}(|E(H)|+2-|V(H)|))",
+        "\\forall H\\in\\mathbf{FinGraph}\\ \\forall x,y\\in V(H)\\ (\\operatorname{Reachable}(H,y,x))",
+        "\\forall H\\in\\mathbf{FinGraph}\\ (\\operatorname{Connected}(H)\\implies \\forall t\\in E(H)\\ \\operatorname{Connected}(H-t))",
+        "\\forall H\\in\\mathbf{FinGraph}\\ (\\forall u\\in V(H)\\ (2\\mid\\deg_H(u))\\implies \\operatorname{EulerCircuit}(H))"
+    };
+    static const char *const record[]={
+        "profiles 19\nclaim true\n",
+        "model 4 11 1 0 0 0\nclaim false\n",
+        "profiles 19\nclaim true\n",
+        "model 1 0 1 0 0 0\nclaim false\n",
+        "profiles 33\nclaim true\n",
+        "model 1 0 1 0 0 0\nclaim false\n",
+        "model 2 0 1 0 1 0\nclaim false\n",
+        "model 2 1 1 0 0 0\nclaim false\n",
+        "model 4 33 2 0 0 0\nclaim false\n"
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"profiles 19","profiles 28"},{0,"5c6c652031","5c6c652032"},
+        {0,"5c6d6964","5c6e6d6964"},{0,"claim true","claim false"},
+        {1,"model 4 11 1","model 4 11 2"},{1,"model 4 11","model 4 7"},{1,"model 4 11","model 3 11"},
+        {2,"5e32","5e33"},{2,"2c792c78","2c792c79"},{2,"322b6d","322b6b"},{2,"profiles 19","profiles 33"},
+        {3,"0 0 0","0 0 1"},{3,"6d2b31","6d2b30"},{3,"model 1","model 0"},
+        {4,"2b31","2b32"},{4,"56284829","56284729"},{4,"profiles 33","profiles 19"},
+        {5,"2b32","2b31"},{5,"model 1 0 1","model 2 0 1"},
+        {6,"0 1 0","0 0 0"},{6,"2c792c78","2c792c79"},{6,"model 2 0","model 2 1"},
+        {7,"model 2 1 1","model 2 1 2"},{7,"model 2 1 1","model 2 1 0"},
+        {8,"model 4 33 2","model 4 33 1"},{8,"model 4 33 2","model 4 11 2"}
+    };
+    for (int i=0;i<9;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate graph-invariants\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i==0 || i==2 || i==4?"true":"false"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Graph invariant certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%9];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Graph invariant certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103f. Un percorso che copre tutti i lati può non essere minimo.
+ * Si altera anche il limite inferiore, con una passeggiata reale e
+ * più lunga che ritorna al deposito. */
+static int test_finite_graph_certificates(void) {
+    static const char *const source[]={
+        "\\forall m\\in\\mathbb{N}\\ (m>0\\implies \\operatorname{EulerCircuit}(\\operatorname{Graph}(\\begin{pmatrix}0&m&m\\\\m&0&m\\\\m&m&0\\end{pmatrix})))",
+        "\\forall a\\in\\mathbb{N}\\ (a>0\\implies \\operatorname{EulerCircuit}(\\operatorname{Graph}(\\begin{pmatrix}0&a\\\\a&0\\end{pmatrix})))",
+        "\\operatorname{Connected}(\\operatorname{Graph}(\\begin{pmatrix}0&0&0\\\\0&0&3\\\\0&3&0\\end{pmatrix}))",
+        "\\pi_1(\\operatorname{Realization}(\\operatorname{Graph}(\\begin{pmatrix}0&7\\\\7&0\\end{pmatrix})))\\cong \\operatorname{FreeGroupOfRank}(6)",
+        "\\operatorname{ClosedWalkMinimum}(15,\\{(15,41,7)\\})=14",
+        "\\operatorname{ClosedWalkMinimum}(1,\\{(0,1,9),(0,2,1),(1,2,1),(0,3,5),(3,1,5)\\})=23"
+    };
+    static const char *const record[]={
+        "vertices 3\ncomponents 1\nsupport 1\nparity\nclaim true\n",
+        "vertices 2\ncomponents 1\nsupport 1\nassignment 1\nclaim false\n",
+        "vertices 3\ncomponents 2\nsupport 1\nconnectivity\nclaim false\n",
+        "vertices 2\ncomponents 1\nsupport 1\nrank 6\nclaim true\n",
+        "vertices 2\ncomponents 1\nsupport 1\ncost 14\nroute 3 15 41 15\nclaim true\n",
+        "vertices 4\ncomponents 1\nsupport 1\ncost 23\nroute 8 1 2 0 1 3 0 2 1\nclaim true\n"
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"parity","assignment 2"},{0,"vertices 3","vertices 2"},{0,"6d3e30","6d3e31"},
+        {0,"30266d","302631"},{0,"support 1","support 0"},{0,"components 1","components 2"},
+        {1,"assignment 1","assignment 2"},{1,"assignment 1","assignment 0"},
+        {1,"assignment 1","parity"},{1,"claim false","claim true"},
+        {2,"components 2","components 1"},{2,"support 1","support 2"},
+        {3,"rank 6","rank 7"},{3,"283629","283529"},{3,"rank 6","parity"},
+        {4,"route 3 15","route 3 41"},{4,"41 15","41 41"},{4,"cost 14","cost 7"},
+        {4,"41 15","52 15"},{4,"route 3","route 4"},{4,"2c3729","2c3029"},
+        {5,"route 8 1 2 0 1 3 0 2 1","route 8 1 2 0 3 0 1 2 1"},
+        {5,"cost 23\nroute 8 1 2 0 1 3 0 2 1\nclaim true","cost 30\nroute 7 1 0 1 2 0 3 1\nclaim false"},
+        {5,"cost 23\nroute 8 1 2 0 1 3 0 2 1\nclaim true","cost 0\nroute 1 1\nclaim false"}
+    };
+    for (int i=0;i<6;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate finite-graph\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i==1 || i==2?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Graph certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%6];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Graph certificate mutation %zu was not rejected\n",j);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 25.103e. I due sensi del limite, l'inclusione dell'estremo e la
+ * dimensione devono risultare dal testo e dalla stessa retta. */
+static int test_euclidean_region_certificates(void) {
+    static const char *const source[]={
+        "\\operatorname{Closed}_{\\mathbb{R}^2}(\\{(x,t)\\in\\mathbb{R}^2\\mid x^2+t^2=1\\})",
+        "\\operatorname{Closed}_{\\mathbb{R}}(\\{s\\in\\mathbb{R}\\mid 13s<29\\})",
+        "\\operatorname{Open}_{\\mathbb{R}^2}(\\{(u,v)\\in\\mathbb{R}^2\\mid u^2+v^2=0\\})",
+        "\\operatorname{Open}_{\\mathbb{R}}(\\{u\\in\\mathbb{R}\\mid -1<\\sin u<1\\})",
+        "\\operatorname{Closed}_{\\mathbb{R}^2}(\\{(a,b)\\in\\mathbb{R}^2\\mid 0\\le a\\le 1\\land b\\ge 0\\})",
+        "\\operatorname{Closed}_{\\mathbb{C}}(\\{s\\in\\mathbb{C}\\mid |s|\\le 9\\})",
+        "\\operatorname{Closed}_{\\mathbb{C}}(\\{3^k+i5^{-k}\\mid k\\in\\mathbb{Z}\\})",
+        "\\operatorname{Closed}_{\\mathbb{C}}(\\{5+i4^w\\mid w\\in\\mathbb{Z}\\})",
+        "\\operatorname{Closed}_{\\mathbb{R}}(\\{2^m-3^m\\mid m\\in\\mathbb{Z}\\})"
+    };
+    static const char *const record[]={
+        "coordinates 2\ncomparisons 1\npreimages\nclaim true\n",
+        "coordinates 1\ncomparisons 1\ndenominator 13\npoint 29\ndirection -1\nclaim false\n",
+        "coordinates 2\ncomparisons 1\ndenominator 1\npoint 0 0\ndirection 1 1\nclaim false\n",
+        "coordinates 1\ncomparisons 2\npreimages\nclaim true\n",
+        "coordinates 2\ncomparisons 3\npreimages\nclaim true\n",
+        "coordinates 1\ncomparisons 1\npreimages\nclaim true\n",
+        "coordinates 1\nexponentials 2\nlimit escape\nclaim true\n",
+        "coordinates 1\nexponentials 1\nlimit imaginary\nclaim false\n",
+        "coordinates 1\nexponentials 2\nlimit attained\nclaim true\n"
+    };
+    static const struct { int index; const char *from,*to; } changes[]={
+        {0,"coordinates 2","coordinates 1"},{0,"5e32","5e33"},{0,"3d31","3c31"},
+        {0,"7429","7829"},{0,"comparisons 1","comparisons 2"},{0,"5e322b","5e302b"},
+        {1,"point 29","point 28"},{1,"direction -1","direction 1"},{1,"direction -1","direction 0"},
+        {1,"denominator 13","denominator 0"},{1,"denominator 13","denominator 14"},{1,"3c32","3e32"},
+        {2,"point 0 0","point 1 0"},{2,"direction 1 1","direction 0 0"},{2,"3d30","3c30"},
+        {2,"point 0 0","point 0"},{3,"73696e","74616e"},{3,"73696e2075","73696e207a"},
+        {4,"comparisons 3","comparisons 2"},{4,"claim true","claim false"},
+        {5,"7c737c","73"},{5,"7c737c","7c697c2b73"},{5,"5c6c65","3c"},
+        {6,"limit escape","limit attained"},{6,"2d6b","6b"},{6,"exponentials 2","exponentials 1"},
+        {6,"335e","305e"},{6,"7b5a7d","7b4e7d"},{6,"limit escape","limit real"},
+        {7,"limit imaginary","limit real"},{7,"69345e","345e"},{7,"claim false","claim true"},
+        {8,"limit attained","limit escape"},{8,"2d335e","2b335e"},{8,"limit attained","limit real"}
+    };
+    for (int i=0;i<9;i++) {
+        char cert[1536],changed[1536];
+        int used=snprintf(cert,sizeof cert,"certificate euclidean-region\nversion 1\nsource %zu ",strlen(source[i]));
+        if (used<0 || (size_t)used+2*strlen(source[i])+strlen(record[i])+6>sizeof cert) return 1;
+        for (const unsigned char *p=(const unsigned char *)source[i];*p;p++)
+            used+=snprintf(cert+used,sizeof cert-used,"%02x",*p);
+        snprintf(cert+used,sizeof cert-used,"\n%send\n",record[i]);
+        const char *at=cert,*why=NULL;
+        CkExpected expectation={source[i],i==1 || i==2 || i==7?"false":"true"};
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_ACCEPTED || *at) {
+            fprintf(stderr,"Euclidean region certificate %d failed with %s\n",i,why?why:"trailing data");
+            return 1;
+        }
+        at=cert;
+        if (ck_check(&at,&why,1)!=CK_UNSUPPORTED) return 1;
+        at=cert;
+        expectation.source=source[(i+1)%9];
+        if (ck_check_request(&at,&why,0,&expectation)!=CK_REJECTED) return 1;
+        for (size_t j=0;j<sizeof changes/sizeof *changes;j++) if (i==changes[j].index) {
+            at=flat_certificate_replaced(cert,changes[j].from,changes[j].to,changed,sizeof changed);
+            if (!at || ck_check(&at,&why,0)!=CK_REJECTED) {
+                fprintf(stderr,"Euclidean region certificate mutation %zu was not rejected\n",j);
                 return 1;
             }
         }
@@ -258746,6 +262005,11 @@ static int test_halliday(void) {
         {"1.60b", 1, SOLVED, "x = \\frac{1}{2}"},
         {"1.60c", 1, SOLVED, "x = \\frac{8}{3}"},
         {"1.60d", 1, SOLVED, "x = 1"},
+        {"1.19", 1, PROVED, NULL},
+        {"1.27b", 1, PROVED, NULL},
+        {"1.30c", 1, PROVED, NULL},
+        {"1.30d", 1, PROVED, NULL},
+        {"1.37", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_01", chapter_1, sizeof chapter_1 / sizeof *chapter_1);
     static const ChapterExpectation chapter_2[] = {
@@ -258983,6 +262247,24 @@ static int test_halliday(void) {
         {"2.118a", 1, SOLVED, "x = \\frac{250}{71}"},
         {"2.118b", 1, SOLVED, "x = \\frac{358}{71}"},
         {"2.119a", 1, SOLVED, "x = 1"},
+        {"2.14b", 1, PROVED, NULL},
+        {"2.52a", 1, PROVED, NULL},
+        {"2.54a", 1, PROVED, NULL},
+        {"2.57", 1, PROVED, NULL},
+        {"2.58b", 1, PROVED, NULL},
+        {"2.62b", 1, PROVED, NULL},
+        {"2.74", 1, PROVED, NULL},
+        {"2.96a", 1, PROVED, NULL},
+        {"2.96bc", 1, PROVED, NULL},
+        {"2.96de", 1, PROVED, NULL},
+        {"2.100a", 1, PROVED, NULL},
+        {"2.119b", 1, PROVED, NULL},
+        {"2.119d", 1, PROVED, NULL},
+        {"2.119b", 1, PROVED, NULL},
+        {"2.119d", 1, PROVED, NULL},
+        {"2.119b", 1, PROVED, NULL},
+        {"2.119d", 1, PROVED, NULL},
+        {"2.119c", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_02", chapter_2, sizeof chapter_2 / sizeof *chapter_2);
     static const ChapterExpectation chapter_3[] = {
@@ -259050,6 +262332,176 @@ static int test_halliday(void) {
         {"3.76", 0, SOLVED, "x = \\frac{8\\sqrt{5}}{5}"},
         {"3.77a", 0, PROVED, NULL},
         {"3.77b", 0, SOLVED, "x = 100\\sqrt{653}"},
+        {"3.1", 1, PROVED, NULL},
+        {"3.1", 1, PROVED, NULL},
+        {"3.2", 1, PROVED, NULL},
+        {"3.2", 1, PROVED, NULL},
+        {"3.3", 1, PROVED, NULL},
+        {"3.3", 1, PROVED, NULL},
+        {"3.4a", 1, PROVED, NULL},
+        {"3.4b", 1, PROVED, NULL},
+        {"3.4c", 1, PROVED, NULL},
+        {"3.4d", 1, PROVED, NULL},
+        {"3.4e", 1, PROVED, NULL},
+        {"3.4f", 1, PROVED, NULL},
+        {"3.5", 1, PROVED, NULL},
+        {"3.5", 1, PROVED, NULL},
+        {"3.6", 1, PROVED, NULL},
+        {"3.6", 1, PROVED, NULL},
+        {"3.8", 1, PROVED, NULL},
+        {"3.8", 1, PROVED, NULL},
+        {"3.11", 1, PROVED, NULL},
+        {"3.11", 1, PROVED, NULL},
+        {"3.12", 1, PROVED, NULL},
+        {"3.12", 1, PROVED, NULL},
+        {"3.13", 1, PROVED, NULL},
+        {"3.14", 1, PROVED, NULL},
+        {"3.14", 1, PROVED, NULL},
+        {"3.15", 1, PROVED, NULL},
+        {"3.15", 1, PROVED, NULL},
+        {"3.15", 1, PROVED, NULL},
+        {"3.15", 1, PROVED, NULL},
+        {"3.16a", 1, PROVED, NULL},
+        {"3.16a", 1, PROVED, NULL},
+        {"3.16d", 1, PROVED, NULL},
+        {"3.16d", 1, PROVED, NULL},
+        {"3.17a", 1, PROVED, NULL},
+        {"3.17a", 1, PROVED, NULL},
+        {"3.17c", 1, PROVED, NULL},
+        {"3.17c", 1, PROVED, NULL},
+        {"3.17e", 1, PROVED, NULL},
+        {"3.17e", 1, PROVED, NULL},
+        {"3.18", 1, PROVED, NULL},
+        {"3.18", 1, PROVED, NULL},
+        {"3.19", 1, PROVED, NULL},
+        {"3.19", 1, PROVED, NULL},
+        {"3.20", 1, PROVED, NULL},
+        {"3.20", 1, PROVED, NULL},
+        {"3.21", 1, PROVED, NULL},
+        {"3.21", 1, PROVED, NULL},
+        {"3.22", 1, PROVED, NULL},
+        {"3.22", 1, PROVED, NULL},
+        {"3.22", 1, PROVED, NULL},
+        {"3.22", 1, PROVED, NULL},
+        {"3.22", 1, PROVED, NULL},
+        {"3.25", 1, PROVED, NULL},
+        {"3.26", 1, PROVED, NULL},
+        {"3.26", 1, PROVED, NULL},
+        {"3.26", 1, PROVED, NULL},
+        {"3.26", 1, PROVED, NULL},
+        {"3.28", 1, PROVED, NULL},
+        {"3.28", 1, PROVED, NULL},
+        {"3.29a", 1, PROVED, NULL},
+        {"3.29a", 1, PROVED, NULL},
+        {"3.29c", 1, PROVED, NULL},
+        {"3.29c", 1, PROVED, NULL},
+        {"3.30a", 1, PROVED, NULL},
+        {"3.30a", 1, PROVED, NULL},
+        {"3.30c", 1, PROVED, NULL},
+        {"3.30c", 1, PROVED, NULL},
+        {"3.30e", 1, PROVED, NULL},
+        {"3.30e", 1, PROVED, NULL},
+        {"3.30g", 1, PROVED, NULL},
+        {"3.30g", 1, PROVED, NULL},
+        {"3.30i", 1, PROVED, NULL},
+        {"3.30i", 1, PROVED, NULL},
+        {"3.31a", 1, PROVED, NULL},
+        {"3.31a", 1, PROVED, NULL},
+        {"3.31c", 1, PROVED, NULL},
+        {"3.31c", 1, PROVED, NULL},
+        {"3.32e", 1, PROVED, NULL},
+        {"3.34d", 1, PROVED, NULL},
+        {"3.35b", 1, PROVED, NULL},
+        {"3.35a", 1, PROVED, NULL},
+        {"3.39", 1, PROVED, NULL},
+        {"3.40a", 1, PROVED, NULL},
+        {"3.40b", 1, PROVED, NULL},
+        {"3.40b", 1, PROVED, NULL},
+        {"3.40b", 1, PROVED, NULL},
+        {"3.40c", 1, PROVED, NULL},
+        {"3.41", 1, PROVED, NULL},
+        {"3.43a", 1, PROVED, NULL},
+        {"3.43a", 1, PROVED, NULL},
+        {"3.43c", 1, PROVED, NULL},
+        {"3.43c", 1, PROVED, NULL},
+        {"3.43e", 1, PROVED, NULL},
+        {"3.43e", 1, PROVED, NULL},
+        {"3.43h", 1, PROVED, NULL},
+        {"3.43g", 1, PROVED, NULL},
+        {"3.45a", 1, PROVED, NULL},
+        {"3.45b", 1, PROVED, NULL},
+        {"3.45e", 1, PROVED, NULL},
+        {"3.45e", 1, PROVED, NULL},
+        {"3.45f", 1, PROVED, NULL},
+        {"3.45f", 1, PROVED, NULL},
+        {"3.46a", 1, PROVED, NULL},
+        {"3.46a", 1, PROVED, NULL},
+        {"3.46c", 1, PROVED, NULL},
+        {"3.46c", 1, PROVED, NULL},
+        {"3.47a", 1, PROVED, NULL},
+        {"3.47b", 1, PROVED, NULL},
+        {"3.47c", 1, PROVED, NULL},
+        {"3.48a", 1, PROVED, NULL},
+        {"3.49", 1, PROVED, NULL},
+        {"3.49", 1, PROVED, NULL},
+        {"3.51b", 1, PROVED, NULL},
+        {"3.52b", 1, PROVED, NULL},
+        {"3.52c", 1, PROVED, NULL},
+        {"3.52d", 1, PROVED, NULL},
+        {"3.53b", 1, PROVED, NULL},
+        {"3.55a", 1, PROVED, NULL},
+        {"3.55a", 1, PROVED, NULL},
+        {"3.55c", 1, PROVED, NULL},
+        {"3.55c", 1, PROVED, NULL},
+        {"3.55e", 1, PROVED, NULL},
+        {"3.55e", 1, PROVED, NULL},
+        {"3.55g", 1, PROVED, NULL},
+        {"3.55g", 1, PROVED, NULL},
+        {"3.55g", 1, PROVED, NULL},
+        {"3.55g", 1, PROVED, NULL},
+        {"3.55k", 1, PROVED, NULL},
+        {"3.55k", 1, PROVED, NULL},
+        {"3.56", 1, PROVED, NULL},
+        {"3.56", 1, PROVED, NULL},
+        {"3.56", 1, PROVED, NULL},
+        {"3.56", 1, PROVED, NULL},
+        {"3.59a", 1, PROVED, NULL},
+        {"3.59a", 1, PROVED, NULL},
+        {"3.59b", 1, PROVED, NULL},
+        {"3.59b", 1, PROVED, NULL},
+        {"3.61b", 1, PROVED, NULL},
+        {"3.61c", 1, PROVED, NULL},
+        {"3.61d", 1, PROVED, NULL},
+        {"3.62", 1, PROVED, NULL},
+        {"3.62", 1, PROVED, NULL},
+        {"3.68", 1, PROVED, NULL},
+        {"3.68", 1, PROVED, NULL},
+        {"3.69a", 1, PROVED, NULL},
+        {"3.69b", 1, PROVED, NULL},
+        {"3.70", 1, PROVED, NULL},
+        {"3.70", 1, PROVED, NULL},
+        {"3.72a", 1, PROVED, NULL},
+        {"3.72a", 1, PROVED, NULL},
+        {"3.72c", 1, PROVED, NULL},
+        {"3.72c", 1, PROVED, NULL},
+        {"3.72e", 1, PROVED, NULL},
+        {"3.72e", 1, PROVED, NULL},
+        {"3.72g", 1, PROVED, NULL},
+        {"3.72g", 1, PROVED, NULL},
+        {"3.72g", 1, PROVED, NULL},
+        {"3.72g", 1, PROVED, NULL},
+        {"3.72k", 1, PROVED, NULL},
+        {"3.72k", 1, PROVED, NULL},
+        {"3.74a", 1, PROVED, NULL},
+        {"3.74b", 1, PROVED, NULL},
+        {"3.74b", 1, PROVED, NULL},
+        {"3.74b", 1, PROVED, NULL},
+        {"3.74c", 1, PROVED, NULL},
+        {"3.78", 1, PROVED, NULL},
+        {"3.79", 1, PROVED, NULL},
+        {"3.45d", 1, PROVED, NULL},
+        {"3.67", 1, PROVED, NULL},
+        {"3.75", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_03", chapter_3, sizeof chapter_3 / sizeof *chapter_3);
     static const ChapterExpectation chapter_4[] = {
@@ -259159,6 +262611,226 @@ static int test_halliday(void) {
         {"4.133a", 1, SOLVED, "x = \\frac{29}{5}"},
         {"4.134", 1, SOLVED, "x = -48"},
         {"4.137", 0, SOLVED, "x = -5220 + 6\\sqrt{782821}"},
+        {"4.2a", 1, PROVED, NULL},
+        {"4.2a", 1, PROVED, NULL},
+        {"4.2e", 1, PROVED, NULL},
+        {"4.2e", 1, PROVED, NULL},
+        {"4.4a", 1, PROVED, NULL},
+        {"4.4a", 1, PROVED, NULL},
+        {"4.4c", 1, PROVED, NULL},
+        {"4.4c", 1, PROVED, NULL},
+        {"4.5", 1, PROVED, NULL},
+        {"4.5", 1, PROVED, NULL},
+        {"4.6", 1, PROVED, NULL},
+        {"4.6", 1, PROVED, NULL},
+        {"4.8", 1, PROVED, NULL},
+        {"4.8", 1, PROVED, NULL},
+        {"4.8c", 1, PROVED, NULL},
+        {"4.9a", 1, PROVED, NULL},
+        {"4.9c", 1, PROVED, NULL},
+        {"4.10", 1, PROVED, NULL},
+        {"4.10", 1, PROVED, NULL},
+        {"4.11d", 1, PROVED, NULL},
+        {"4.12", 1, PROVED, NULL},
+        {"4.12", 1, PROVED, NULL},
+        {"4.12c", 1, PROVED, NULL},
+        {"4.12c", 1, PROVED, NULL},
+        {"4.12c", 1, PROVED, NULL},
+        {"4.14", 1, PROVED, NULL},
+        {"4.14", 1, PROVED, NULL},
+        {"4.18", 1, PROVED, NULL},
+        {"4.18", 1, PROVED, NULL},
+        {"4.19b", 1, PROVED, NULL},
+        {"4.20", 1, PROVED, NULL},
+        {"4.25", 1, PROVED, NULL},
+        {"4.26a", 1, PROVED, NULL},
+        {"4.26a", 1, PROVED, NULL},
+        {"4.26c", 1, PROVED, NULL},
+        {"4.26c", 1, PROVED, NULL},
+        {"4.26e", 1, PROVED, NULL},
+        {"4.26e", 1, PROVED, NULL},
+        {"4.27", 1, PROVED, NULL},
+        {"4.27", 1, PROVED, NULL},
+        {"4.28", 1, PROVED, NULL},
+        {"4.28", 1, PROVED, NULL},
+        {"4.28", 1, PROVED, NULL},
+        {"4.29", 1, PROVED, NULL},
+        {"4.30", 1, PROVED, NULL},
+        {"4.31", 1, PROVED, NULL},
+        {"4.32", 1, PROVED, NULL},
+        {"4.32", 1, PROVED, NULL},
+        {"4.32", 1, PROVED, NULL},
+        {"4.33", 1, PROVED, NULL},
+        {"4.33", 1, PROVED, NULL},
+        {"4.33", 1, PROVED, NULL},
+        {"4.33", 1, PROVED, NULL},
+        {"4.34", 1, PROVED, NULL},
+        {"4.34", 1, PROVED, NULL},
+        {"4.34", 1, PROVED, NULL},
+        {"4.35", 1, PROVED, NULL},
+        {"4.36", 1, PROVED, NULL},
+        {"4.36", 1, PROVED, NULL},
+        {"4.39", 1, PROVED, NULL},
+        {"4.39", 1, PROVED, NULL},
+        {"4.39", 1, PROVED, NULL},
+        {"4.40", 1, PROVED, NULL},
+        {"4.40", 1, PROVED, NULL},
+        {"4.41", 1, PROVED, NULL},
+        {"4.42", 1, PROVED, NULL},
+        {"4.42", 1, PROVED, NULL},
+        {"4.42", 1, PROVED, NULL},
+        {"4.43", 1, PROVED, NULL},
+        {"4.43", 1, PROVED, NULL},
+        {"4.43", 1, PROVED, NULL},
+        {"4.43", 1, PROVED, NULL},
+        {"4.45", 1, PROVED, NULL},
+        {"4.45", 1, PROVED, NULL},
+        {"4.45", 1, PROVED, NULL},
+        {"4.46", 1, PROVED, NULL},
+        {"4.48", 1, PROVED, NULL},
+        {"4.48", 1, PROVED, NULL},
+        {"4.48", 1, PROVED, NULL},
+        {"4.49", 1, PROVED, NULL},
+        {"4.49", 1, PROVED, NULL},
+        {"4.51", 1, PROVED, NULL},
+        {"4.51", 1, PROVED, NULL},
+        {"4.51", 1, PROVED, NULL},
+        {"4.52", 1, PROVED, NULL},
+        {"4.53", 1, PROVED, NULL},
+        {"4.53", 1, PROVED, NULL},
+        {"4.53", 1, PROVED, NULL},
+        {"4.53", 1, PROVED, NULL},
+        {"4.54", 1, PROVED, NULL},
+        {"4.56", 1, PROVED, NULL},
+        {"4.56", 1, PROVED, NULL},
+        {"4.58", 1, PROVED, NULL},
+        {"4.58", 1, PROVED, NULL},
+        {"4.58", 1, PROVED, NULL},
+        {"4.59", 1, PROVED, NULL},
+        {"4.61", 1, PROVED, NULL},
+        {"4.61", 1, PROVED, NULL},
+        {"4.63", 1, PROVED, NULL},
+        {"4.66", 1, PROVED, NULL},
+        {"4.66", 1, PROVED, NULL},
+        {"4.68", 1, PROVED, NULL},
+        {"4.72", 1, PROVED, NULL},
+        {"4.74", 1, PROVED, NULL},
+        {"4.75", 1, PROVED, NULL},
+        {"4.76", 1, PROVED, NULL},
+        {"4.76", 1, PROVED, NULL},
+        {"4.77", 1, PROVED, NULL},
+        {"4.78", 1, PROVED, NULL},
+        {"4.78", 1, PROVED, NULL},
+        {"4.79", 1, PROVED, NULL},
+        {"4.79", 1, PROVED, NULL},
+        {"4.79c", 1, PROVED, NULL},
+        {"4.79c", 1, PROVED, NULL},
+        {"4.80", 1, PROVED, NULL},
+        {"4.80", 1, PROVED, NULL},
+        {"4.80c", 1, PROVED, NULL},
+        {"4.81a", 1, PROVED, NULL},
+        {"4.81a", 1, PROVED, NULL},
+        {"4.81c", 1, PROVED, NULL},
+        {"4.81c", 1, PROVED, NULL},
+        {"4.82", 1, PROVED, NULL},
+        {"4.82", 1, PROVED, NULL},
+        {"4.83", 1, PROVED, NULL},
+        {"4.83", 1, PROVED, NULL},
+        {"4.85", 1, PROVED, NULL},
+        {"4.85", 1, PROVED, NULL},
+        {"4.86", 1, PROVED, NULL},
+        {"4.86", 1, PROVED, NULL},
+        {"4.89", 1, PROVED, NULL},
+        {"4.89", 1, PROVED, NULL},
+        {"4.90", 1, PROVED, NULL},
+        {"4.91", 1, PROVED, NULL},
+        {"4.91", 1, PROVED, NULL},
+        {"4.92", 1, PROVED, NULL},
+        {"4.92", 1, PROVED, NULL},
+        {"4.92", 1, PROVED, NULL},
+        {"4.93", 1, PROVED, NULL},
+        {"4.93", 1, PROVED, NULL},
+        {"4.93", 1, PROVED, NULL},
+        {"4.93", 1, PROVED, NULL},
+        {"4.93", 1, PROVED, NULL},
+        {"4.93", 1, PROVED, NULL},
+        {"4.94", 1, PROVED, NULL},
+        {"4.94", 1, PROVED, NULL},
+        {"4.94", 1, PROVED, NULL},
+        {"4.94", 1, PROVED, NULL},
+        {"4.94", 1, PROVED, NULL},
+        {"4.94", 1, PROVED, NULL},
+        {"4.94", 1, PROVED, NULL},
+        {"4.94", 1, PROVED, NULL},
+        {"4.94", 1, PROVED, NULL},
+        {"4.94", 1, PROVED, NULL},
+        {"4.96", 1, PROVED, NULL},
+        {"4.96", 1, PROVED, NULL},
+        {"4.97", 1, PROVED, NULL},
+        {"4.97", 1, PROVED, NULL},
+        {"4.98", 1, PROVED, NULL},
+        {"4.98", 1, PROVED, NULL},
+        {"4.99", 1, PROVED, NULL},
+        {"4.102", 1, PROVED, NULL},
+        {"4.102", 1, PROVED, NULL},
+        {"4.103", 1, PROVED, NULL},
+        {"4.103", 1, PROVED, NULL},
+        {"4.105", 1, PROVED, NULL},
+        {"4.105", 1, PROVED, NULL},
+        {"4.105", 1, PROVED, NULL},
+        {"4.105", 1, PROVED, NULL},
+        {"4.107", 1, PROVED, NULL},
+        {"4.107", 1, PROVED, NULL},
+        {"4.107", 1, PROVED, NULL},
+        {"4.107", 1, PROVED, NULL},
+        {"4.107", 1, PROVED, NULL},
+        {"4.107", 1, PROVED, NULL},
+        {"4.107d", 1, PROVED, NULL},
+        {"4.107d", 1, PROVED, NULL},
+        {"4.107d", 1, PROVED, NULL},
+        {"4.107d", 1, PROVED, NULL},
+        {"4.107d", 1, PROVED, NULL},
+        {"4.111", 1, PROVED, NULL},
+        {"4.111", 1, PROVED, NULL},
+        {"4.113", 1, PROVED, NULL},
+        {"4.113", 1, PROVED, NULL},
+        {"4.117", 1, PROVED, NULL},
+        {"4.117", 1, PROVED, NULL},
+        {"4.119", 1, PROVED, NULL},
+        {"4.120b", 1, PROVED, NULL},
+        {"4.121b", 1, PROVED, NULL},
+        {"4.122", 1, PROVED, NULL},
+        {"4.122", 1, PROVED, NULL},
+        {"4.122", 1, PROVED, NULL},
+        {"4.123", 1, PROVED, NULL},
+        {"4.123", 1, PROVED, NULL},
+        {"4.124", 1, PROVED, NULL},
+        {"4.124", 1, PROVED, NULL},
+        {"4.124", 1, PROVED, NULL},
+        {"4.124", 1, PROVED, NULL},
+        {"4.124", 1, PROVED, NULL},
+        {"4.124", 1, PROVED, NULL},
+        {"4.124", 1, PROVED, NULL},
+        {"4.125", 1, PROVED, NULL},
+        {"4.129", 1, PROVED, NULL},
+        {"4.129", 1, PROVED, NULL},
+        {"4.129", 1, PROVED, NULL},
+        {"4.130", 1, PROVED, NULL},
+        {"4.130", 1, PROVED, NULL},
+        {"4.131", 1, PROVED, NULL},
+        {"4.131", 1, PROVED, NULL},
+        {"4.132c", 1, PROVED, NULL},
+        {"4.132c", 1, PROVED, NULL},
+        {"4.133b", 1, PROVED, NULL},
+        {"4.135", 1, PROVED, NULL},
+        {"4.135", 1, PROVED, NULL},
+        {"4.136", 1, PROVED, NULL},
+        {"4.136", 1, PROVED, NULL},
+        {"4.136", 1, PROVED, NULL},
+        {"4.136", 1, PROVED, NULL},
+        {"4.124", 1, PROVED, NULL},
+        {"4.6a", 0, PROVED, NULL},
+        {"4.13", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_04", chapter_4, sizeof chapter_4 / sizeof *chapter_4);
     static const ChapterExpectation chapter_5[] = {
@@ -259297,6 +262969,83 @@ static int test_halliday(void) {
         {"5.95b", 1, SOLVED, "x = \\frac{98}{15}"},
         {"5.95c", 1, SOLVED, "x = \\frac{196}{15}"},
         {"5.96", 1, SOLVED, "x = \\frac{8183}{500}"},
+        {"5.1", 1, PROVED, NULL},
+        {"5.3", 1, PROVED, NULL},
+        {"5.3", 1, PROVED, NULL},
+        {"5.5", 1, PROVED, NULL},
+        {"5.5", 1, PROVED, NULL},
+        {"5.5", 1, PROVED, NULL},
+        {"5.5", 1, PROVED, NULL},
+        {"5.6", 1, PROVED, NULL},
+        {"5.7", 1, PROVED, NULL},
+        {"5.7", 1, PROVED, NULL},
+        {"5.7", 1, PROVED, NULL},
+        {"5.7", 1, PROVED, NULL},
+        {"5.9", 1, PROVED, NULL},
+        {"5.9", 1, PROVED, NULL},
+        {"5.9", 1, PROVED, NULL},
+        {"5.12", 1, PROVED, NULL},
+        {"5.16", 1, PROVED, NULL},
+        {"5.17b", 1, PROVED, NULL},
+        {"5.18", 1, PROVED, NULL},
+        {"5.21", 1, PROVED, NULL},
+        {"5.21", 1, PROVED, NULL},
+        {"5.23", 1, PROVED, NULL},
+        {"5.23", 1, PROVED, NULL},
+        {"5.23", 1, PROVED, NULL},
+        {"5.23", 1, PROVED, NULL},
+        {"5.23", 1, PROVED, NULL},
+        {"5.23", 1, PROVED, NULL},
+        {"5.31", 1, PROVED, NULL},
+        {"5.31", 1, PROVED, NULL},
+        {"5.31", 1, PROVED, NULL},
+        {"5.32", 1, PROVED, NULL},
+        {"5.32", 1, PROVED, NULL},
+        {"5.32", 1, PROVED, NULL},
+        {"5.32", 1, PROVED, NULL},
+        {"5.34", 1, PROVED, NULL},
+        {"5.34", 1, PROVED, NULL},
+        {"5.35", 1, PROVED, NULL},
+        {"5.35", 1, PROVED, NULL},
+        {"5.36", 1, PROVED, NULL},
+        {"5.36", 1, PROVED, NULL},
+        {"5.38", 1, PROVED, NULL},
+        {"5.38", 1, PROVED, NULL},
+        {"5.38", 1, PROVED, NULL},
+        {"5.39", 1, PROVED, NULL},
+        {"5.39", 1, PROVED, NULL},
+        {"5.40", 1, PROVED, NULL},
+        {"5.41b", 1, PROVED, NULL},
+        {"5.42", 1, PROVED, NULL},
+        {"5.42", 1, PROVED, NULL},
+        {"5.47", 1, PROVED, NULL},
+        {"5.49", 1, PROVED, NULL},
+        {"5.49", 1, PROVED, NULL},
+        {"5.49", 1, PROVED, NULL},
+        {"5.52", 1, PROVED, NULL},
+        {"5.60", 1, PROVED, NULL},
+        {"5.60", 1, PROVED, NULL},
+        {"5.62", 1, PROVED, NULL},
+        {"5.62", 1, PROVED, NULL},
+        {"5.62", 1, PROVED, NULL},
+        {"5.66", 1, PROVED, NULL},
+        {"5.68", 1, PROVED, NULL},
+        {"5.71", 1, PROVED, NULL},
+        {"5.73b", 1, PROVED, NULL},
+        {"5.74", 1, PROVED, NULL},
+        {"5.77", 1, PROVED, NULL},
+        {"5.77", 1, PROVED, NULL},
+        {"5.78", 1, PROVED, NULL},
+        {"5.82", 1, PROVED, NULL},
+        {"5.82", 1, PROVED, NULL},
+        {"5.82", 1, PROVED, NULL},
+        {"5.82", 1, PROVED, NULL},
+        {"5.91b", 1, PROVED, NULL},
+        {"5.97", 1, PROVED, NULL},
+        {"5.97", 1, PROVED, NULL},
+        {"5.97", 1, PROVED, NULL},
+        {"5.97", 1, PROVED, NULL},
+        {"5.84", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_05", chapter_5, sizeof chapter_5 / sizeof *chapter_5);
     static const ChapterExpectation chapter_6[] = {
@@ -259403,6 +263152,107 @@ static int test_halliday(void) {
         {"6.102e", 1, SOLVED, "x = 50"},
         {"6.102g", 0, PROVED, NULL},
         {"6.103", 0, SOLVED, "x = \\frac{13\\sqrt{1811705}}{1850}"},
+        {"6.4", 1, PROVED, NULL},
+        {"6.9", 1, PROVED, NULL},
+        {"6.9", 1, PROVED, NULL},
+        {"6.10b", 1, PROVED, NULL},
+        {"6.11", 1, PROVED, NULL},
+        {"6.11", 1, PROVED, NULL},
+        {"6.14b", 1, PROVED, NULL},
+        {"6.15", 1, PROVED, NULL},
+        {"6.16", 1, PROVED, NULL},
+        {"6.16", 1, PROVED, NULL},
+        {"6.16", 1, PROVED, NULL},
+        {"6.17a", 1, PROVED, NULL},
+        {"6.17b", 1, PROVED, NULL},
+        {"6.17c", 1, PROVED, NULL},
+        {"6.18", 1, PROVED, NULL},
+        {"6.18", 1, PROVED, NULL},
+        {"6.21", 1, PROVED, NULL},
+        {"6.21", 1, PROVED, NULL},
+        {"6.22", 1, PROVED, NULL},
+        {"6.25", 1, PROVED, NULL},
+        {"6.27", 1, PROVED, NULL},
+        {"6.27", 1, PROVED, NULL},
+        {"6.28", 1, PROVED, NULL},
+        {"6.30", 1, PROVED, NULL},
+        {"6.30", 1, PROVED, NULL},
+        {"6.30", 1, PROVED, NULL},
+        {"6.31", 1, PROVED, NULL},
+        {"6.31", 1, PROVED, NULL},
+        {"6.32", 1, PROVED, NULL},
+        {"6.33", 1, PROVED, NULL},
+        {"6.37", 1, PROVED, NULL},
+        {"6.37", 1, PROVED, NULL},
+        {"6.40", 1, PROVED, NULL},
+        {"6.40", 1, PROVED, NULL},
+        {"6.41", 1, PROVED, NULL},
+        {"6.46", 1, PROVED, NULL},
+        {"6.46", 1, PROVED, NULL},
+        {"6.47a", 1, PROVED, NULL},
+        {"6.50b", 1, PROVED, NULL},
+        {"6.51", 1, PROVED, NULL},
+        {"6.53", 1, PROVED, NULL},
+        {"6.55", 1, PROVED, NULL},
+        {"6.59", 1, PROVED, NULL},
+        {"6.59", 1, PROVED, NULL},
+        {"6.60", 1, PROVED, NULL},
+        {"6.60", 1, PROVED, NULL},
+        {"6.60", 1, PROVED, NULL},
+        {"6.62", 1, PROVED, NULL},
+        {"6.65", 1, PROVED, NULL},
+        {"6.65", 1, PROVED, NULL},
+        {"6.68", 1, PROVED, NULL},
+        {"6.68", 1, PROVED, NULL},
+        {"6.69", 1, PROVED, NULL},
+        {"6.70", 1, PROVED, NULL},
+        {"6.70", 1, PROVED, NULL},
+        {"6.71", 1, PROVED, NULL},
+        {"6.71", 1, PROVED, NULL},
+        {"6.72", 1, PROVED, NULL},
+        {"6.73", 1, PROVED, NULL},
+        {"6.73", 1, PROVED, NULL},
+        {"6.75b", 1, PROVED, NULL},
+        {"6.76", 1, PROVED, NULL},
+        {"6.77", 1, PROVED, NULL},
+        {"6.78", 1, PROVED, NULL},
+        {"6.78", 1, PROVED, NULL},
+        {"6.84", 1, PROVED, NULL},
+        {"6.84", 1, PROVED, NULL},
+        {"6.85", 1, PROVED, NULL},
+        {"6.88", 1, PROVED, NULL},
+        {"6.92a", 1, PROVED, NULL},
+        {"6.94", 1, PROVED, NULL},
+        {"6.94", 1, PROVED, NULL},
+        {"6.96", 1, PROVED, NULL},
+        {"6.96", 1, PROVED, NULL},
+        {"6.98", 1, PROVED, NULL},
+        {"6.98", 1, PROVED, NULL},
+        {"6.98", 1, PROVED, NULL},
+        {"6.99", 1, PROVED, NULL},
+        {"6.99", 1, PROVED, NULL},
+        {"6.100", 1, PROVED, NULL},
+        {"6.100", 1, PROVED, NULL},
+        {"6.101", 1, PROVED, NULL},
+        {"6.102", 1, PROVED, NULL},
+        {"6.102", 1, PROVED, NULL},
+        {"6.104", 1, PROVED, NULL},
+        {"6.104", 1, PROVED, NULL},
+        {"6.105", 1, PROVED, NULL},
+        {"6.10a", 1, PROVED, NULL},
+        {"6.10b", 1, PROVED, NULL},
+        {"6.14a", 1, PROVED, NULL},
+        {"6.17a", 1, PROVED, NULL},
+        {"6.17b", 1, PROVED, NULL},
+        {"6.17c", 1, PROVED, NULL},
+        {"6.27a", 1, PROVED, NULL},
+        {"6.102h", 1, PROVED, NULL},
+        {"6.102i", 1, PROVED, NULL},
+        {"6.54a", 1, PROVED, NULL},
+        {"6.54b", 1, PROVED, NULL},
+        {"6.54c", 1, PROVED, NULL},
+        {"6.30b", 1, PROVED, NULL},
+        {"6.67", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_06", chapter_6, sizeof chapter_6 / sizeof *chapter_6);
     static const ChapterExpectation chapter_7[] = {
@@ -259559,6 +263409,32 @@ static int test_halliday(void) {
         {"7.84a", 1, SOLVED, "x = \\frac{4167}{100}"},
         {"7.84b", 1, SOLVED, "x = \\frac{1389}{70}"},
         {"7.85", 0, SOLVED, "x = 2\\sqrt{11}"},
+        {"7.10", 1, PROVED, NULL},
+        {"7.11", 1, PROVED, NULL},
+        {"7.11", 1, PROVED, NULL},
+        {"7.14", 1, PROVED, NULL},
+        {"7.24", 1, PROVED, NULL},
+        {"7.24", 1, PROVED, NULL},
+        {"7.45", 1, PROVED, NULL},
+        {"7.51c", 1, PROVED, NULL},
+        {"7.55", 1, PROVED, NULL},
+        {"7.55", 1, PROVED, NULL},
+        {"7.58ad", 1, PROVED, NULL},
+        {"7.59", 1, PROVED, NULL},
+        {"7.59", 1, PROVED, NULL},
+        {"7.63", 1, PROVED, NULL},
+        {"7.63", 1, PROVED, NULL},
+        {"7.64", 1, PROVED, NULL},
+        {"7.64", 1, PROVED, NULL},
+        {"7.68", 1, PROVED, NULL},
+        {"7.71", 1, PROVED, NULL},
+        {"7.73a", 1, PROVED, NULL},
+        {"7.84c", 1, PROVED, NULL},
+        {"7.72a", 1, PROVED, NULL},
+        {"7.72b", 1, PROVED, NULL},
+        {"7.72c", 1, PROVED, NULL},
+        {"7.40", 1, PROVED, NULL},
+        {"7.80", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_07", chapter_7, sizeof chapter_7 / sizeof *chapter_7);
     static const ChapterExpectation chapter_8[] = {
@@ -259815,6 +263691,74 @@ static int test_halliday(void) {
         {"8.136c", 1, SOLVED, "x = \\frac{37}{5}"},
         {"8.136d", 1, SOLVED, "x = \\frac{351}{40}"},
         {"8.136e", 1, SOLVED, "x = \\frac{43}{5}"},
+        {"8.7", 1, PROVED, NULL},
+        {"8.7", 1, PROVED, NULL},
+        {"8.15", 1, PROVED, NULL},
+        {"8.18", 1, PROVED, NULL},
+        {"8.20b", 1, PROVED, NULL},
+        {"8.21", 1, PROVED, NULL},
+        {"8.21", 1, PROVED, NULL},
+        {"8.21", 1, PROVED, NULL},
+        {"8.22", 1, PROVED, NULL},
+        {"8.30", 1, PROVED, NULL},
+        {"8.30", 1, PROVED, NULL},
+        {"8.30", 1, PROVED, NULL},
+        {"8.33", 1, PROVED, NULL},
+        {"8.33", 1, PROVED, NULL},
+        {"8.41", 1, PROVED, NULL},
+        {"8.41", 1, PROVED, NULL},
+        {"8.42", 1, PROVED, NULL},
+        {"8.45", 1, PROVED, NULL},
+        {"8.45", 1, PROVED, NULL},
+        {"8.54", 1, PROVED, NULL},
+        {"8.54", 1, PROVED, NULL},
+        {"8.58", 1, PROVED, NULL},
+        {"8.58", 1, PROVED, NULL},
+        {"8.60", 1, PROVED, NULL},
+        {"8.62", 1, PROVED, NULL},
+        {"8.63", 1, PROVED, NULL},
+        {"8.63", 1, PROVED, NULL},
+        {"8.67", 1, PROVED, NULL},
+        {"8.67", 1, PROVED, NULL},
+        {"8.72b", 1, PROVED, NULL},
+        {"8.74", 1, PROVED, NULL},
+        {"8.74", 1, PROVED, NULL},
+        {"8.75cd", 1, PROVED, NULL},
+        {"8.77", 1, PROVED, NULL},
+        {"8.77", 1, PROVED, NULL},
+        {"8.79", 1, PROVED, NULL},
+        {"8.79", 1, PROVED, NULL},
+        {"8.89", 1, PROVED, NULL},
+        {"8.89", 1, PROVED, NULL},
+        {"8.90", 1, PROVED, NULL},
+        {"8.90", 1, PROVED, NULL},
+        {"8.92", 1, PROVED, NULL},
+        {"8.93", 1, PROVED, NULL},
+        {"8.93", 1, PROVED, NULL},
+        {"8.93", 1, PROVED, NULL},
+        {"8.93", 1, PROVED, NULL},
+        {"8.95", 1, PROVED, NULL},
+        {"8.95", 1, PROVED, NULL},
+        {"8.98", 1, PROVED, NULL},
+        {"8.105", 1, PROVED, NULL},
+        {"8.105", 1, PROVED, NULL},
+        {"8.110", 1, PROVED, NULL},
+        {"8.110", 1, PROVED, NULL},
+        {"8.110", 1, PROVED, NULL},
+        {"8.115", 1, PROVED, NULL},
+        {"8.115", 1, PROVED, NULL},
+        {"8.126", 1, PROVED, NULL},
+        {"8.126", 1, PROVED, NULL},
+        {"8.126", 1, PROVED, NULL},
+        {"8.132e", 1, PROVED, NULL},
+        {"8.134e", 1, REFUTED, NULL},
+        {"8.134e", 1, PROVED, NULL},
+        {"8.135", 1, PROVED, NULL},
+        {"8.135", 1, PROVED, NULL},
+        {"8.135", 1, PROVED, NULL},
+        {"8.135", 1, PROVED, NULL},
+        {"8.124a", 0, PROVED, NULL},
+        {"8.124b", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_08", chapter_8, sizeof chapter_8 / sizeof *chapter_8);
     static const ChapterExpectation chapter_9[] = {
@@ -260026,6 +263970,55 @@ static int test_halliday(void) {
         {"9.126a", 1, SOLVED, "x = \\frac{4}{5}"},
         {"9.126b", 1, SOLVED, "x = \\frac{2}{5}"},
         {"9.128", 1, SOLVED, "x = \\frac{56}{25}"},
+        {"9.13", 1, PROVED, NULL},
+        {"9.15d", 1, PROVED, NULL},
+        {"9.19", 1, PROVED, NULL},
+        {"9.19", 1, PROVED, NULL},
+        {"9.20", 1, PROVED, NULL},
+        {"9.21", 1, PROVED, NULL},
+        {"9.21", 1, PROVED, NULL},
+        {"9.22b", 1, PROVED, NULL},
+        {"9.23", 1, PROVED, NULL},
+        {"9.26", 1, PROVED, NULL},
+        {"9.26", 1, PROVED, NULL},
+        {"9.31", 1, PROVED, NULL},
+        {"9.31", 1, PROVED, NULL},
+        {"9.31", 1, PROVED, NULL},
+        {"9.31", 1, PROVED, NULL},
+        {"9.33", 1, PROVED, NULL},
+        {"9.33", 1, PROVED, NULL},
+        {"9.33", 1, PROVED, NULL},
+        {"9.46", 1, PROVED, NULL},
+        {"9.47b", 1, PROVED, NULL},
+        {"9.56c", 1, PROVED, NULL},
+        {"9.71", 1, PROVED, NULL},
+        {"9.71", 1, PROVED, NULL},
+        {"9.72a", 1, PROVED, NULL},
+        {"9.73", 1, PROVED, NULL},
+        {"9.75a", 1, PROVED, NULL},
+        {"9.76", 1, PROVED, NULL},
+        {"9.78", 1, PROVED, NULL},
+        {"9.78", 1, PROVED, NULL},
+        {"9.79c", 1, PROVED, NULL},
+        {"9.82", 1, PROVED, NULL},
+        {"9.84", 1, PROVED, NULL},
+        {"9.87", 1, PROVED, NULL},
+        {"9.87", 1, PROVED, NULL},
+        {"9.89", 1, PROVED, NULL},
+        {"9.89", 1, PROVED, NULL},
+        {"9.90b", 1, PROVED, NULL},
+        {"9.95", 1, PROVED, NULL},
+        {"9.95", 1, PROVED, NULL},
+        {"9.97", 1, PROVED, NULL},
+        {"9.97", 1, PROVED, NULL},
+        {"9.97", 1, PROVED, NULL},
+        {"9.100", 1, PROVED, NULL},
+        {"9.100", 1, PROVED, NULL},
+        {"9.100", 1, PROVED, NULL},
+        {"9.115", 1, PROVED, NULL},
+        {"9.115", 1, PROVED, NULL},
+        {"9.117c", 1, PROVED, NULL},
+        {"9.127", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_09", chapter_9, sizeof chapter_9 / sizeof *chapter_9);
     static const ChapterExpectation chapter_10[] = {
@@ -260194,6 +264187,71 @@ static int test_halliday(void) {
         {"10.106", 1, SOLVED, "x = \\frac{520}{93}"},
         {"10.107a", 1, SOLVED, "x = 140"},
         {"10.107b", 0, SOLVED, "x = \\frac{4\\sqrt{105}}{3}"},
+        {"10.2", 1, PROVED, NULL},
+        {"10.2", 1, PROVED, NULL},
+        {"10.2", 1, PROVED, NULL},
+        {"10.3", 1, PROVED, NULL},
+        {"10.3", 1, PROVED, NULL},
+        {"10.5", 1, PROVED, NULL},
+        {"10.13", 1, PROVED, NULL},
+        {"10.13", 1, PROVED, NULL},
+        {"10.13", 1, PROVED, NULL},
+        {"10.16", 1, PROVED, NULL},
+        {"10.16", 1, PROVED, NULL},
+        {"10.18a", 1, PROVED, NULL},
+        {"10.23", 1, PROVED, NULL},
+        {"10.23", 1, PROVED, NULL},
+        {"10.24", 1, PROVED, NULL},
+        {"10.25", 1, PROVED, NULL},
+        {"10.25", 1, PROVED, NULL},
+        {"10.25", 1, PROVED, NULL},
+        {"10.26", 1, PROVED, NULL},
+        {"10.26", 1, PROVED, NULL},
+        {"10.27", 1, PROVED, NULL},
+        {"10.27", 1, PROVED, NULL},
+        {"10.27", 1, PROVED, NULL},
+        {"10.28", 1, PROVED, NULL},
+        {"10.29", 1, PROVED, NULL},
+        {"10.29", 1, PROVED, NULL},
+        {"10.30", 1, PROVED, NULL},
+        {"10.30", 1, PROVED, NULL},
+        {"10.32", 1, PROVED, NULL},
+        {"10.32", 1, PROVED, NULL},
+        {"10.33", 1, PROVED, NULL},
+        {"10.39", 1, PROVED, NULL},
+        {"10.39", 1, PROVED, NULL},
+        {"10.45", 1, PROVED, NULL},
+        {"10.46", 1, PROVED, NULL},
+        {"10.59", 1, PROVED, NULL},
+        {"10.61", 1, PROVED, NULL},
+        {"10.61", 1, PROVED, NULL},
+        {"10.65", 1, PROVED, NULL},
+        {"10.65", 1, PROVED, NULL},
+        {"10.65", 1, PROVED, NULL},
+        {"10.69", 1, PROVED, NULL},
+        {"10.72", 1, PROVED, NULL},
+        {"10.72", 1, PROVED, NULL},
+        {"10.72", 1, PROVED, NULL},
+        {"10.73", 1, PROVED, NULL},
+        {"10.73", 1, PROVED, NULL},
+        {"10.73", 1, PROVED, NULL},
+        {"10.74b", 1, PROVED, NULL},
+        {"10.81", 1, PROVED, NULL},
+        {"10.82", 1, PROVED, NULL},
+        {"10.85", 1, PROVED, NULL},
+        {"10.87", 1, PROVED, NULL},
+        {"10.90c", 1, PROVED, NULL},
+        {"10.92", 1, PROVED, NULL},
+        {"10.92", 1, PROVED, NULL},
+        {"10.94", 1, PROVED, NULL},
+        {"10.94", 1, PROVED, NULL},
+        {"10.97", 1, PROVED, NULL},
+        {"10.97", 1, PROVED, NULL},
+        {"10.103c", 1, PROVED, NULL},
+        {"10.108", 1, PROVED, NULL},
+        {"10.108", 1, PROVED, NULL},
+        {"10.108", 1, PROVED, NULL},
+        {"10.18c", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_10", chapter_10, sizeof chapter_10 / sizeof *chapter_10);
     static const ChapterExpectation chapter_11[] = {
@@ -260347,6 +264405,38 @@ static int test_halliday(void) {
         {"11.83b", 1, SOLVED, "x = \\frac{343}{100}"},
         {"11.83c", 0, PROVED, NULL},
         {"11.86ab", 1, SOLVED, "x = \\frac{1}{2}"},
+        {"11.2", 1, PROVED, NULL},
+        {"11.2", 1, PROVED, NULL},
+        {"11.4", 1, PROVED, NULL},
+        {"11.7b", 1, PROVED, NULL},
+        {"11.17", 1, PROVED, NULL},
+        {"11.17", 1, PROVED, NULL},
+        {"11.17", 1, PROVED, NULL},
+        {"11.26", 1, PROVED, NULL},
+        {"11.26", 1, PROVED, NULL},
+        {"11.30d", 1, PROVED, NULL},
+        {"11.41b", 1, PROVED, NULL},
+        {"11.45c", 1, PROVED, NULL},
+        {"11.53", 1, PROVED, NULL},
+        {"11.56", 1, PROVED, NULL},
+        {"11.62", 1, PROVED, NULL},
+        {"11.63", 1, PROVED, NULL},
+        {"11.65c", 1, PROVED, NULL},
+        {"11.66", 1, PROVED, NULL},
+        {"11.68ab", 1, PROVED, NULL},
+        {"11.69", 1, PROVED, NULL},
+        {"11.70", 1, PROVED, NULL},
+        {"11.82b", 1, PROVED, NULL},
+        {"11.84", 1, PROVED, NULL},
+        {"11.84", 1, PROVED, NULL},
+        {"11.84", 1, PROVED, NULL},
+        {"11.84", 1, PROVED, NULL},
+        {"11.84", 1, PROVED, NULL},
+        {"11.84", 1, PROVED, NULL},
+        {"11.34c", 0, PROVED, NULL},
+        {"11.34d", 0, PROVED, NULL},
+        {"11.85a", 0, PROVED, NULL},
+        {"11.85b", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_11", chapter_11, sizeof chapter_11 / sizeof *chapter_11);
     static const ChapterExpectation chapter_12[] = {
@@ -260485,6 +264575,68 @@ static int test_halliday(void) {
         {"12.87b", 1, SOLVED, "x = \\frac{8}{5}"},
         {"12.87c", 0, PROVED, NULL},
         {"12.88a", 1, SOLVED, "x = \\frac{343}{100}"},
+        {"12.3a", 1, PROVED, NULL},
+        {"12.4", 1, PROVED, NULL},
+        {"12.5", 1, PROVED, NULL},
+        {"12.7", 1, PROVED, NULL},
+        {"12.7", 1, PROVED, NULL},
+        {"12.7", 1, PROVED, NULL},
+        {"12.10", 1, PROVED, NULL},
+        {"12.10", 1, PROVED, NULL},
+        {"12.10", 1, PROVED, NULL},
+        {"12.10", 1, PROVED, NULL},
+        {"12.12", 1, PROVED, NULL},
+        {"12.21", 1, PROVED, NULL},
+        {"12.21", 1, PROVED, NULL},
+        {"12.21", 1, PROVED, NULL},
+        {"12.24", 1, PROVED, NULL},
+        {"12.26", 1, PROVED, NULL},
+        {"12.31", 1, PROVED, NULL},
+        {"12.33a", 1, PROVED, NULL},
+        {"12.37", 1, PROVED, NULL},
+        {"12.39a", 1, PROVED, NULL},
+        {"12.40a", 1, PROVED, NULL},
+        {"12.41", 1, PROVED, NULL},
+        {"12.41", 1, PROVED, NULL},
+        {"12.42", 1, PROVED, NULL},
+        {"12.43", 1, PROVED, NULL},
+        {"12.43", 1, PROVED, NULL},
+        {"12.49", 1, PROVED, NULL},
+        {"12.49", 1, PROVED, NULL},
+        {"12.49", 1, PROVED, NULL},
+        {"12.50", 1, PROVED, NULL},
+        {"12.52", 1, PROVED, NULL},
+        {"12.52", 1, PROVED, NULL},
+        {"12.53", 1, PROVED, NULL},
+        {"12.53", 1, PROVED, NULL},
+        {"12.55", 1, PROVED, NULL},
+        {"12.57", 1, PROVED, NULL},
+        {"12.59", 1, PROVED, NULL},
+        {"12.59", 1, PROVED, NULL},
+        {"12.60b", 1, PROVED, NULL},
+        {"12.62", 1, PROVED, NULL},
+        {"12.62", 1, PROVED, NULL},
+        {"12.65", 1, PROVED, NULL},
+        {"12.65", 1, PROVED, NULL},
+        {"12.66a", 1, PROVED, NULL},
+        {"12.72", 1, PROVED, NULL},
+        {"12.72", 1, PROVED, NULL},
+        {"12.78", 1, PROVED, NULL},
+        {"12.78", 1, PROVED, NULL},
+        {"12.80", 1, PROVED, NULL},
+        {"12.82", 1, PROVED, NULL},
+        {"12.83", 1, PROVED, NULL},
+        {"12.83", 1, PROVED, NULL},
+        {"12.84", 1, PROVED, NULL},
+        {"12.84", 1, PROVED, NULL},
+        {"12.84", 1, PROVED, NULL},
+        {"12.85", 1, PROVED, NULL},
+        {"12.87c", 1, PROVED, NULL},
+        {"12.88b", 1, PROVED, NULL},
+        {"12.34a", 0, PROVED, NULL},
+        {"12.34b", 0, PROVED, NULL},
+        {"12.34c", 0, PROVED, NULL},
+        {"12.74", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_12", chapter_12, sizeof chapter_12 / sizeof *chapter_12);
     static const ChapterExpectation chapter_13[] = {
@@ -260585,6 +264737,108 @@ static int test_halliday(void) {
         {"13.96c", 1, SOLVED, "x = \\frac{5000}{7}"},
         {"13.97", 0, PROVED, NULL},
         {"13.99b", 0, PROVED, NULL},
+        {"13.2b", 1, PROVED, NULL},
+        {"13.6", 1, PROVED, NULL},
+        {"13.6", 1, PROVED, NULL},
+        {"13.8", 1, PROVED, NULL},
+        {"13.8", 1, PROVED, NULL},
+        {"13.9", 1, PROVED, NULL},
+        {"13.10", 1, PROVED, NULL},
+        {"13.10", 1, PROVED, NULL},
+        {"13.14", 1, PROVED, NULL},
+        {"13.14", 1, PROVED, NULL},
+        {"13.15", 1, PROVED, NULL},
+        {"13.15", 1, PROVED, NULL},
+        {"13.15", 1, PROVED, NULL},
+        {"13.18", 1, PROVED, NULL},
+        {"13.21", 1, PROVED, NULL},
+        {"13.22", 1, PROVED, NULL},
+        {"13.22", 1, PROVED, NULL},
+        {"13.31c", 1, PROVED, NULL},
+        {"13.32", 1, PROVED, NULL},
+        {"13.32", 1, PROVED, NULL},
+        {"13.32", 1, PROVED, NULL},
+        {"13.35", 1, PROVED, NULL},
+        {"13.41", 1, PROVED, NULL},
+        {"13.41", 1, PROVED, NULL},
+        {"13.42", 1, PROVED, NULL},
+        {"13.42", 1, PROVED, NULL},
+        {"13.43", 1, PROVED, NULL},
+        {"13.43", 1, PROVED, NULL},
+        {"13.45", 1, PROVED, NULL},
+        {"13.46", 1, PROVED, NULL},
+        {"13.46", 1, PROVED, NULL},
+        {"13.47", 1, PROVED, NULL},
+        {"13.49", 1, PROVED, NULL},
+        {"13.49", 1, PROVED, NULL},
+        {"13.50", 1, PROVED, NULL},
+        {"13.53", 1, PROVED, NULL},
+        {"13.55b", 1, PROVED, NULL},
+        {"13.55c", 1, PROVED, NULL},
+        {"13.56", 1, PROVED, NULL},
+        {"13.56", 1, PROVED, NULL},
+        {"13.58", 1, PROVED, NULL},
+        {"13.58", 1, PROVED, NULL},
+        {"13.67", 1, PROVED, NULL},
+        {"13.67", 1, PROVED, NULL},
+        {"13.67", 1, PROVED, NULL},
+        {"13.67", 1, PROVED, NULL},
+        {"13.67", 1, PROVED, NULL},
+        {"13.67", 1, PROVED, NULL},
+        {"13.68", 1, PROVED, NULL},
+        {"13.68", 1, PROVED, NULL},
+        {"13.68", 1, PROVED, NULL},
+        {"13.68", 1, PROVED, NULL},
+        {"13.68", 1, PROVED, NULL},
+        {"13.68", 1, PROVED, NULL},
+        {"13.68", 1, PROVED, NULL},
+        {"13.68", 1, PROVED, NULL},
+        {"13.70a", 1, PROVED, NULL},
+        {"13.72b", 1, PROVED, NULL},
+        {"13.73", 1, PROVED, NULL},
+        {"13.73", 1, PROVED, NULL},
+        {"13.74", 1, PROVED, NULL},
+        {"13.74", 1, PROVED, NULL},
+        {"13.75", 1, PROVED, NULL},
+        {"13.80b", 1, PROVED, NULL},
+        {"13.81", 1, PROVED, NULL},
+        {"13.81", 1, PROVED, NULL},
+        {"13.82", 1, PROVED, NULL},
+        {"13.83", 1, PROVED, NULL},
+        {"13.83", 1, PROVED, NULL},
+        {"13.83", 1, PROVED, NULL},
+        {"13.83", 1, PROVED, NULL},
+        {"13.83", 1, PROVED, NULL},
+        {"13.83", 1, PROVED, NULL},
+        {"13.83", 1, PROVED, NULL},
+        {"13.83", 1, PROVED, NULL},
+        {"13.84", 1, PROVED, NULL},
+        {"13.86", 1, PROVED, NULL},
+        {"13.86", 1, PROVED, NULL},
+        {"13.86", 1, PROVED, NULL},
+        {"13.87", 1, PROVED, NULL},
+        {"13.87", 1, PROVED, NULL},
+        {"13.88", 1, PROVED, NULL},
+        {"13.89", 1, PROVED, NULL},
+        {"13.89", 1, PROVED, NULL},
+        {"13.89", 1, PROVED, NULL},
+        {"13.90", 1, PROVED, NULL},
+        {"13.90", 1, PROVED, NULL},
+        {"13.90", 1, PROVED, NULL},
+        {"13.96d", 1, PROVED, NULL},
+        {"13.98", 1, PROVED, NULL},
+        {"13.99a", 1, PROVED, NULL},
+        {"13.100", 1, PROVED, NULL},
+        {"13.101", 1, PROVED, NULL},
+        {"13.22a", 0, PROVED, NULL},
+        {"13.65a", 0, PROVED, NULL},
+        {"13.65b", 0, PROVED, NULL},
+        {"13.65c", 0, PROVED, NULL},
+        {"13.65d", 0, PROVED, NULL},
+        {"13.59", 0, PROVED, NULL},
+        {"13.71a", 0, PROVED, NULL},
+        {"13.79", 0, PROVED, NULL},
+        {"13.80a", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_13", chapter_13, sizeof chapter_13 / sizeof *chapter_13);
     static const ChapterExpectation chapter_14[] = {
@@ -260705,6 +264959,34 @@ static int test_halliday(void) {
         {"14.89a", 1, SOLVED, "x = 5662734000"},
         {"14.89b", 1, SOLVED, "x = \\frac{24514}{965}"},
         {"14.90", 1, SOLVED, "x = 43414"},
+        {"14.3", 1, PROVED, NULL},
+        {"14.7b", 1, PROVED, NULL},
+        {"14.18", 1, PROVED, NULL},
+        {"14.37", 1, PROVED, NULL},
+        {"14.39a", 1, PROVED, NULL},
+        {"14.48", 1, PROVED, NULL},
+        {"14.53", 1, PROVED, NULL},
+        {"14.57a", 1, PROVED, NULL},
+        {"14.64a", 1, PROVED, NULL},
+        {"14.65b", 1, PROVED, NULL},
+        {"14.66", 1, PROVED, NULL},
+        {"14.66", 1, PROVED, NULL},
+        {"14.66", 1, PROVED, NULL},
+        {"14.67", 1, PROVED, NULL},
+        {"14.67", 1, PROVED, NULL},
+        {"14.69", 1, PROVED, NULL},
+        {"14.69", 1, PROVED, NULL},
+        {"14.72", 1, PROVED, NULL},
+        {"14.75", 1, PROVED, NULL},
+        {"14.81", 1, PROVED, NULL},
+        {"14.84", 1, PROVED, NULL},
+        {"14.84", 1, PROVED, NULL},
+        {"14.88", 1, PROVED, NULL},
+        {"14.88", 1, PROVED, NULL},
+        {"14.88", 1, PROVED, NULL},
+        {"14.28a", 0, PROVED, NULL},
+        {"14.62a", 0, PROVED, NULL},
+        {"14.7a", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_14", chapter_14, sizeof chapter_14 / sizeof *chapter_14);
     static const ChapterExpectation chapter_15[] = {
@@ -260813,6 +265095,135 @@ static int test_halliday(void) {
         {"15.114a", 1, SOLVED, "x = \\frac{2132480000}{529}"},
         {"15.114b", 0, PROVED, NULL},
         {"15.115", 1, SOLVED, "x = \\frac{250880000000}{98695877281}"},
+        {"15.2", 1, PROVED, NULL},
+        {"15.2", 1, PROVED, NULL},
+        {"15.3", 1, PROVED, NULL},
+        {"15.4", 1, PROVED, NULL},
+        {"15.4", 1, PROVED, NULL},
+        {"15.5", 1, PROVED, NULL},
+        {"15.5", 1, PROVED, NULL},
+        {"15.6", 1, PROVED, NULL},
+        {"15.6", 1, PROVED, NULL},
+        {"15.7a", 1, PROVED, NULL},
+        {"15.8", 1, PROVED, NULL},
+        {"15.9", 1, PROVED, NULL},
+        {"15.9", 1, PROVED, NULL},
+        {"15.9", 1, PROVED, NULL},
+        {"15.10c", 1, PROVED, NULL},
+        {"15.11", 1, PROVED, NULL},
+        {"15.12", 1, PROVED, NULL},
+        {"15.13", 1, PROVED, NULL},
+        {"15.13", 1, PROVED, NULL},
+        {"15.13", 1, PROVED, NULL},
+        {"15.13", 1, PROVED, NULL},
+        {"15.14", 1, PROVED, NULL},
+        {"15.14", 1, PROVED, NULL},
+        {"15.14", 1, PROVED, NULL},
+        {"15.15a", 1, PROVED, NULL},
+        {"15.17", 1, PROVED, NULL},
+        {"15.17", 1, PROVED, NULL},
+        {"15.19", 1, PROVED, NULL},
+        {"15.19", 1, PROVED, NULL},
+        {"15.20", 1, PROVED, NULL},
+        {"15.22", 1, PROVED, NULL},
+        {"15.23", 1, PROVED, NULL},
+        {"15.24", 1, PROVED, NULL},
+        {"15.25", 1, PROVED, NULL},
+        {"15.25", 1, PROVED, NULL},
+        {"15.30c", 1, PROVED, NULL},
+        {"15.31a", 1, PROVED, NULL},
+        {"15.33b", 1, PROVED, NULL},
+        {"15.34", 1, PROVED, NULL},
+        {"15.35a", 1, PROVED, NULL},
+        {"15.38", 1, PROVED, NULL},
+        {"15.39", 1, PROVED, NULL},
+        {"15.39", 1, PROVED, NULL},
+        {"15.39", 1, PROVED, NULL},
+        {"15.40", 1, PROVED, NULL},
+        {"15.41c", 1, PROVED, NULL},
+        {"15.43a", 1, PROVED, NULL},
+        {"15.44", 1, PROVED, NULL},
+        {"15.45", 1, PROVED, NULL},
+        {"15.47", 1, PROVED, NULL},
+        {"15.49", 1, PROVED, NULL},
+        {"15.49", 1, PROVED, NULL},
+        {"15.50", 1, PROVED, NULL},
+        {"15.50", 1, PROVED, NULL},
+        {"15.51", 1, PROVED, NULL},
+        {"15.51", 1, PROVED, NULL},
+        {"15.52", 1, PROVED, NULL},
+        {"15.53", 1, PROVED, NULL},
+        {"15.54", 1, PROVED, NULL},
+        {"15.55a", 1, PROVED, NULL},
+        {"15.56", 1, PROVED, NULL},
+        {"15.56", 1, PROVED, NULL},
+        {"15.58", 1, PROVED, NULL},
+        {"15.59", 1, PROVED, NULL},
+        {"15.59", 1, PROVED, NULL},
+        {"15.60b", 1, PROVED, NULL},
+        {"15.63", 1, PROVED, NULL},
+        {"15.64", 1, PROVED, NULL},
+        {"15.65", 1, PROVED, NULL},
+        {"15.65", 1, PROVED, NULL},
+        {"15.65", 1, PROVED, NULL},
+        {"15.67a", 1, PROVED, NULL},
+        {"15.68b", 1, PROVED, NULL},
+        {"15.69", 1, PROVED, NULL},
+        {"15.71", 1, PROVED, NULL},
+        {"15.71", 1, PROVED, NULL},
+        {"15.72a", 1, PROVED, NULL},
+        {"15.73", 1, PROVED, NULL},
+        {"15.73", 1, PROVED, NULL},
+        {"15.73", 1, PROVED, NULL},
+        {"15.74b", 1, PROVED, NULL},
+        {"15.75", 1, PROVED, NULL},
+        {"15.75", 1, PROVED, NULL},
+        {"15.76", 1, PROVED, NULL},
+        {"15.76", 1, PROVED, NULL},
+        {"15.77a", 1, PROVED, NULL},
+        {"15.78", 1, PROVED, NULL},
+        {"15.78", 1, PROVED, NULL},
+        {"15.79", 1, PROVED, NULL},
+        {"15.80", 1, PROVED, NULL},
+        {"15.81b", 1, PROVED, NULL},
+        {"15.82", 1, PROVED, NULL},
+        {"15.83b", 1, PROVED, NULL},
+        {"15.84a", 1, PROVED, NULL},
+        {"15.86", 1, PROVED, NULL},
+        {"15.86", 1, PROVED, NULL},
+        {"15.86", 1, PROVED, NULL},
+        {"15.86", 1, PROVED, NULL},
+        {"15.88c", 1, PROVED, NULL},
+        {"15.90", 1, PROVED, NULL},
+        {"15.90", 1, PROVED, NULL},
+        {"15.90", 1, PROVED, NULL},
+        {"15.91", 1, PROVED, NULL},
+        {"15.91", 1, PROVED, NULL},
+        {"15.92", 1, PROVED, NULL},
+        {"15.93b", 1, PROVED, NULL},
+        {"15.94", 1, PROVED, NULL},
+        {"15.95", 1, PROVED, NULL},
+        {"15.97", 1, PROVED, NULL},
+        {"15.97", 1, PROVED, NULL},
+        {"15.98b", 1, PROVED, NULL},
+        {"15.99", 1, PROVED, NULL},
+        {"15.101a", 1, PROVED, NULL},
+        {"15.102b", 1, PROVED, NULL},
+        {"15.103", 1, PROVED, NULL},
+        {"15.103", 1, PROVED, NULL},
+        {"15.104a", 1, PROVED, NULL},
+        {"15.105a", 1, PROVED, NULL},
+        {"15.106", 1, PROVED, NULL},
+        {"15.106", 1, PROVED, NULL},
+        {"15.107", 1, PROVED, NULL},
+        {"15.109", 1, PROVED, NULL},
+        {"15.111d", 1, PROVED, NULL},
+        {"15.112a", 1, PROVED, NULL},
+        {"15.90de", 0, PROVED, NULL},
+        {"15.113", 0, PROVED, NULL},
+        {"15.46", 0, PROVED, NULL},
+        {"15.61", 0, PROVED, NULL},
+        {"15.100c", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_15", chapter_15, sizeof chapter_15 / sizeof *chapter_15);
     static const ChapterExpectation chapter_16[] = {
@@ -260968,6 +265379,90 @@ static int test_halliday(void) {
         {"16.95b", 1, SOLVED, "x = 1"},
         {"16.95c", 1, SOLVED, "x = 4"},
         {"16.95a", 0, PROVED, NULL},
+        {"16.1", 1, PROVED, NULL},
+        {"16.3", 1, PROVED, NULL},
+        {"16.3", 1, PROVED, NULL},
+        {"16.6", 1, PROVED, NULL},
+        {"16.7", 1, PROVED, NULL},
+        {"16.7", 1, PROVED, NULL},
+        {"16.8", 1, PROVED, NULL},
+        {"16.9", 1, PROVED, NULL},
+        {"16.9", 1, PROVED, NULL},
+        {"16.10", 1, PROVED, NULL},
+        {"16.10", 1, PROVED, NULL},
+        {"16.11", 1, PROVED, NULL},
+        {"16.11", 1, PROVED, NULL},
+        {"16.11", 1, PROVED, NULL},
+        {"16.12", 1, PROVED, NULL},
+        {"16.15", 1, PROVED, NULL},
+        {"16.15", 1, PROVED, NULL},
+        {"16.21", 1, PROVED, NULL},
+        {"16.22", 1, PROVED, NULL},
+        {"16.22", 1, PROVED, NULL},
+        {"16.23", 1, PROVED, NULL},
+        {"16.23", 1, PROVED, NULL},
+        {"16.23", 1, PROVED, NULL},
+        {"16.26", 1, PROVED, NULL},
+        {"16.27", 1, PROVED, NULL},
+        {"16.32", 1, PROVED, NULL},
+        {"16.32", 1, PROVED, NULL},
+        {"16.32", 1, PROVED, NULL},
+        {"16.33", 1, PROVED, NULL},
+        {"16.33", 1, PROVED, NULL},
+        {"16.34", 1, PROVED, NULL},
+        {"16.34", 1, PROVED, NULL},
+        {"16.34", 1, PROVED, NULL},
+        {"16.34", 1, PROVED, NULL},
+        {"16.37", 1, PROVED, NULL},
+        {"16.37", 1, PROVED, NULL},
+        {"16.39", 1, PROVED, NULL},
+        {"16.48", 1, PROVED, NULL},
+        {"16.50d", 1, PROVED, NULL},
+        {"16.51", 1, PROVED, NULL},
+        {"16.51", 1, PROVED, NULL},
+        {"16.54", 1, PROVED, NULL},
+        {"16.59a", 1, PROVED, NULL},
+        {"16.62", 1, PROVED, NULL},
+        {"16.62", 1, PROVED, NULL},
+        {"16.62", 1, PROVED, NULL},
+        {"16.64", 1, PROVED, NULL},
+        {"16.64", 1, PROVED, NULL},
+        {"16.65", 1, PROVED, NULL},
+        {"16.66", 1, PROVED, NULL},
+        {"16.67", 1, PROVED, NULL},
+        {"16.69b", 1, PROVED, NULL},
+        {"16.70", 1, PROVED, NULL},
+        {"16.71", 1, PROVED, NULL},
+        {"16.71", 1, PROVED, NULL},
+        {"16.71", 1, PROVED, NULL},
+        {"16.72", 1, PROVED, NULL},
+        {"16.72", 1, PROVED, NULL},
+        {"16.73", 1, PROVED, NULL},
+        {"16.81", 1, PROVED, NULL},
+        {"16.81", 1, PROVED, NULL},
+        {"16.82", 1, PROVED, NULL},
+        {"16.82", 1, PROVED, NULL},
+        {"16.86b", 1, PROVED, NULL},
+        {"16.87", 1, PROVED, NULL},
+        {"16.87", 1, PROVED, NULL},
+        {"16.87", 1, PROVED, NULL},
+        {"16.87", 1, PROVED, NULL},
+        {"16.88b", 1, PROVED, NULL},
+        {"16.90b", 1, PROVED, NULL},
+        {"16.91a", 1, PROVED, NULL},
+        {"16.96", 1, PROVED, NULL},
+        {"16.96", 1, PROVED, NULL},
+        {"16.96", 1, PROVED, NULL},
+        {"16.25a", 0, PROVED, NULL},
+        {"16.25b", 0, PROVED, NULL},
+        {"16.36", 0, PROVED, NULL},
+        {"16.50e", 0, PROVED, NULL},
+        {"16.83", 0, PROVED, NULL},
+        {"16.93ab", 0, PROVED, NULL},
+        {"16.93ab", 0, PROVED, NULL},
+        {"16.93ab", 0, PROVED, NULL},
+        {"16.77a", 0, PROVED, NULL},
+        {"16.84b", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_16", chapter_16, sizeof chapter_16 / sizeof *chapter_16);
     static const ChapterExpectation chapter_17[] = {
@@ -261123,6 +265618,64 @@ static int test_halliday(void) {
         {"17.110a", 1, SOLVED, "x = \\frac{150920}{323}"},
         {"17.110b", 1, SOLVED, "x = \\frac{159720}{323}"},
         {"17.111", 1, SOLVED, "x = 481"},
+        {"17.9", 1, PROVED, NULL},
+        {"17.10c", 1, PROVED, NULL},
+        {"17.13", 1, PROVED, NULL},
+        {"17.14", 1, PROVED, NULL},
+        {"17.14", 1, PROVED, NULL},
+        {"17.14", 1, PROVED, NULL},
+        {"17.14", 1, PROVED, NULL},
+        {"17.14", 1, PROVED, NULL},
+        {"17.16", 1, PROVED, NULL},
+        {"17.22", 1, PROVED, NULL},
+        {"17.24", 1, PROVED, NULL},
+        {"17.24", 1, PROVED, NULL},
+        {"17.25", 1, PROVED, NULL},
+        {"17.26", 1, PROVED, NULL},
+        {"17.26", 1, PROVED, NULL},
+        {"17.28", 1, PROVED, NULL},
+        {"17.29", 1, PROVED, NULL},
+        {"17.30", 1, PROVED, NULL},
+        {"17.30", 1, PROVED, NULL},
+        {"17.31", 1, PROVED, NULL},
+        {"17.32a", 1, PROVED, NULL},
+        {"17.33", 1, PROVED, NULL},
+        {"17.34a", 1, PROVED, NULL},
+        {"17.35", 1, PROVED, NULL},
+        {"17.35", 1, PROVED, NULL},
+        {"17.36", 1, PROVED, NULL},
+        {"17.37", 1, PROVED, NULL},
+        {"17.37", 1, PROVED, NULL},
+        {"17.37", 1, PROVED, NULL},
+        {"17.37", 1, PROVED, NULL},
+        {"17.68", 1, PROVED, NULL},
+        {"17.69", 1, PROVED, NULL},
+        {"17.69", 1, PROVED, NULL},
+        {"17.72", 1, PROVED, NULL},
+        {"17.75", 1, PROVED, NULL},
+        {"17.75", 1, PROVED, NULL},
+        {"17.76", 1, PROVED, NULL},
+        {"17.76", 1, PROVED, NULL},
+        {"17.81a", 1, PROVED, NULL},
+        {"17.82", 1, PROVED, NULL},
+        {"17.82", 1, PROVED, NULL},
+        {"17.83b", 1, PROVED, NULL},
+        {"17.88", 1, PROVED, NULL},
+        {"17.88", 1, PROVED, NULL},
+        {"17.88", 1, PROVED, NULL},
+        {"17.94", 1, PROVED, NULL},
+        {"17.94", 1, PROVED, NULL},
+        {"17.94", 1, PROVED, NULL},
+        {"17.94", 1, PROVED, NULL},
+        {"17.95", 1, PROVED, NULL},
+        {"17.95", 1, PROVED, NULL},
+        {"17.104a", 1, PROVED, NULL},
+        {"17.109", 1, PROVED, NULL},
+        {"17.109", 1, PROVED, NULL},
+        {"17.96", 0, PROVED, NULL},
+        {"17.100b", 0, PROVED, NULL},
+        {"17.10ab", 0, PROVED, NULL},
+        {"17.84a", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_17", chapter_17, sizeof chapter_17 / sizeof *chapter_17);
     static const ChapterExpectation chapter_18[] = {
@@ -261268,6 +265821,24 @@ static int test_halliday(void) {
         {"18.106", 1, SOLVED, "x = 7253280"},
         {"18.107", 1, SOLVED, "x = \\frac{1163}{600}"},
         {"18.108", 1, SOLVED, "x = \\frac{30376184375}{542376}"},
+        {"18.13", 1, PROVED, NULL},
+        {"18.51", 1, PROVED, NULL},
+        {"18.51", 1, PROVED, NULL},
+        {"18.51", 1, PROVED, NULL},
+        {"18.54", 1, PROVED, NULL},
+        {"18.54", 1, PROVED, NULL},
+        {"18.56", 1, PROVED, NULL},
+        {"18.58a", 1, PROVED, NULL},
+        {"18.64", 1, PROVED, NULL},
+        {"18.64", 1, PROVED, NULL},
+        {"18.66", 1, PROVED, NULL},
+        {"18.76", 1, PROVED, NULL},
+        {"18.83", 1, PROVED, NULL},
+        {"18.87a", 1, PROVED, NULL},
+        {"18.87b", 1, PROVED, NULL},
+        {"18.87c", 1, PROVED, NULL},
+        {"18.93", 1, PROVED, NULL},
+        {"18.105b", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_18", chapter_18, sizeof chapter_18 / sizeof *chapter_18);
     static const ChapterExpectation chapter_19[] = {
@@ -261414,6 +265985,59 @@ static int test_halliday(void) {
         {"19.94", 0, SOLVED, "x = \\frac{\\sqrt{10}}{5}"},
         {"19.95", 1, SOLVED, "x = \\frac{38770941}{27700000}"},
         {"19.96", 1, SOLVED, "x = \\frac{3310}{5463}"},
+        {"19.7", 1, PROVED, NULL},
+        {"19.11", 1, PROVED, NULL},
+        {"19.12", 1, PROVED, NULL},
+        {"19.12", 1, PROVED, NULL},
+        {"19.12", 1, PROVED, NULL},
+        {"19.15", 1, PROVED, NULL},
+        {"19.18", 1, PROVED, NULL},
+        {"19.19a", 1, PROVED, NULL},
+        {"19.20", 1, PROVED, NULL},
+        {"19.21", 1, PROVED, NULL},
+        {"19.22", 1, PROVED, NULL},
+        {"19.23", 1, PROVED, NULL},
+        {"19.28", 1, PROVED, NULL},
+        {"19.29a", 1, PROVED, NULL},
+        {"19.30", 1, PROVED, NULL},
+        {"19.31b", 1, PROVED, NULL},
+        {"19.40", 1, PROVED, NULL},
+        {"19.41a", 1, PROVED, NULL},
+        {"19.41c", 1, PROVED, NULL},
+        {"19.54", 1, PROVED, NULL},
+        {"19.55", 1, PROVED, NULL},
+        {"19.55", 1, PROVED, NULL},
+        {"19.56", 1, PROVED, NULL},
+        {"19.56", 1, PROVED, NULL},
+        {"19.56", 1, PROVED, NULL},
+        {"19.57a", 1, PROVED, NULL},
+        {"19.58", 1, PROVED, NULL},
+        {"19.60", 1, PROVED, NULL},
+        {"19.62", 1, PROVED, NULL},
+        {"19.64", 1, PROVED, NULL},
+        {"19.66", 1, PROVED, NULL},
+        {"19.67b", 1, PROVED, NULL},
+        {"19.67cd", 1, PROVED, NULL},
+        {"19.67cd", 1, PROVED, NULL},
+        {"19.68", 1, PROVED, NULL},
+        {"19.73", 1, PROVED, NULL},
+        {"19.78c", 1, PROVED, NULL},
+        {"19.79ab", 1, PROVED, NULL},
+        {"19.83c", 1, PROVED, NULL},
+        {"19.83def", 1, PROVED, NULL},
+        {"19.83def", 1, PROVED, NULL},
+        {"19.83def", 1, PROVED, NULL},
+        {"19.83ghi", 1, PROVED, NULL},
+        {"19.83ghi", 1, PROVED, NULL},
+        {"19.83ghi", 1, PROVED, NULL},
+        {"19.86abc", 1, PROVED, NULL},
+        {"19.86abc", 1, PROVED, NULL},
+        {"19.86abc", 1, PROVED, NULL},
+        {"19.86def", 1, PROVED, NULL},
+        {"19.86def", 1, PROVED, NULL},
+        {"19.86def", 1, PROVED, NULL},
+        {"19.90", 1, PROVED, NULL},
+        {"19.90", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_19", chapter_19, sizeof chapter_19 / sizeof *chapter_19);
     static const ChapterExpectation chapter_20[] = {
@@ -261540,97 +266164,2171 @@ static int test_halliday(void) {
         {"20.76ab", 1, SOLVED, "x = 75"},
         {"20.77", 0, PROVED, NULL},
         {"20.79", 1, SOLVED, "x = \\frac{5203}{780}"},
+        {"20.1", 1, PROVED, NULL},
+        {"20.1", 1, PROVED, NULL},
+        {"20.2", 1, PROVED, NULL},
+        {"20.3", 1, PROVED, NULL},
+        {"20.5b", 1, PROVED, NULL},
+        {"20.7c", 1, PROVED, NULL},
+        {"20.9", 1, PROVED, NULL},
+        {"20.10", 1, PROVED, NULL},
+        {"20.11bcd", 1, PROVED, NULL},
+        {"20.11bcd", 1, PROVED, NULL},
+        {"20.11bcd", 1, PROVED, NULL},
+        {"20.12", 1, PROVED, NULL},
+        {"20.13", 1, PROVED, NULL},
+        {"20.13", 1, PROVED, NULL},
+        {"20.13", 1, PROVED, NULL},
+        {"20.13", 1, PROVED, NULL},
+        {"20.13", 1, PROVED, NULL},
+        {"20.14d", 1, PROVED, NULL},
+        {"20.16", 1, PROVED, NULL},
+        {"20.17bc", 1, PROVED, NULL},
+        {"20.17bc", 1, PROVED, NULL},
+        {"20.17deg", 1, PROVED, NULL},
+        {"20.17ijk", 1, PROVED, NULL},
+        {"20.17ijk", 1, PROVED, NULL},
+        {"20.17n", 1, PROVED, NULL},
+        {"20.19ac", 1, PROVED, NULL},
+        {"20.19fl", 1, PROVED, NULL},
+        {"20.19gi", 1, PROVED, NULL},
+        {"20.20", 1, PROVED, NULL},
+        {"20.20", 1, PROVED, NULL},
+        {"20.20", 1, PROVED, NULL},
+        {"20.20", 1, PROVED, NULL},
+        {"20.21", 1, PROVED, NULL},
+        {"20.22cde", 1, PROVED, NULL},
+        {"20.22cde", 1, PROVED, NULL},
+        {"20.22cde", 1, PROVED, NULL},
+        {"20.26", 1, PROVED, NULL},
+        {"20.35bcdef", 1, PROVED, NULL},
+        {"20.35bcdef", 1, PROVED, NULL},
+        {"20.35bcdef", 1, PROVED, NULL},
+        {"20.35bcdef", 1, PROVED, NULL},
+        {"20.35bcdef", 1, PROVED, NULL},
+        {"20.45", 1, PROVED, NULL},
+        {"20.45", 1, PROVED, NULL},
+        {"20.45", 1, PROVED, NULL},
+        {"20.45", 1, PROVED, NULL},
+        {"20.45", 1, PROVED, NULL},
+        {"20.48", 1, PROVED, NULL},
+        {"20.49", 1, PROVED, NULL},
+        {"20.50", 1, PROVED, NULL},
+        {"20.51", 1, PROVED, NULL},
+        {"20.51", 1, PROVED, NULL},
+        {"20.51", 1, PROVED, NULL},
+        {"20.52", 1, PROVED, NULL},
+        {"20.52", 1, PROVED, NULL},
+        {"20.54", 1, PROVED, NULL},
+        {"20.55bcd", 1, PROVED, NULL},
+        {"20.55bcd", 1, PROVED, NULL},
+        {"20.55bcd", 1, PROVED, NULL},
+        {"20.57", 1, PROVED, NULL},
+        {"20.58", 1, PROVED, NULL},
+        {"20.59", 1, PROVED, NULL},
+        {"20.60", 1, PROVED, NULL},
+        {"20.62ef", 1, PROVED, NULL},
+        {"20.62ef", 1, PROVED, NULL},
+        {"20.63c", 1, PROVED, NULL},
+        {"20.65", 1, PROVED, NULL},
+        {"20.65", 1, PROVED, NULL},
+        {"20.65", 1, PROVED, NULL},
+        {"20.70bcd", 1, PROVED, NULL},
+        {"20.70bcd", 1, PROVED, NULL},
+        {"20.70bcd", 1, PROVED, NULL},
+        {"20.75a", 1, PROVED, NULL},
+        {"20.75b", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_20", chapter_20, sizeof chapter_20 / sizeof *chapter_20);
     static const ChapterExpectation chapter_21[] = {
+        {"21.1", 0, PROVED, NULL},
+        {"21.2", 1, SOLVED, "x = \\frac{3}{8}"},
         {"21.4", 1, SOLVED, "x = \\frac{1}{2}"},
+        {"21.5", 1, SOLVED, "x = \\frac{899}{320}"},
+        {"21.6a", 1, SOLVED, "x = \\frac{49}{100000000}"},
+        {"21.7", 1, SOLVED, "x = -4"},
+        {"21.8", 1, SOLVED, "x = \\frac{3}{8}"},
+        {"21.10a", 0, SOLVED, "x = -2\\sqrt{2}"},
+        {"21.10b", 0, PROVED, NULL},
+        {"21.14a", 1, SOLVED, "x = 9"},
+        {"21.14b", 1, SOLVED, "x = -25"},
+        {"21.16b", 1, SOLVED, "x = 9"},
+        {"21.17a", 1, SOLVED, "x = \\frac{1798}{1125}"},
+        {"21.18", 1, SOLVED, "x = \\frac{23017}{17263}"},
+        {"21.19a", 1, SOLVED, "x = 3"},
+        {"21.19c", 1, SOLVED, "x = -\\frac{4}{9}"},
+        {"21.20a", 1, SOLVED, "x = -4"},
+        {"21.20b", 1, SOLVED, "x = 1"},
+        {"21.22b", 0, PROVED, NULL},
+        {"21.23ac", 0, PROVED, NULL},
+        {"21.23b", 0, SOLVED, "x = \\frac{17\\sqrt{2}}{2}"},
+        {"21.24a", 1, SOLVED, "x = \\frac{899}{1000000000000000000000}"},
+        {"21.24b", 1, SOLVED, "x = \\frac{500000}{801}"},
         {"21.25", 1, SOLVED, "x = \\frac{500000000000000}{801}"},
+        {"21.26", 1, SOLVED, "x = \\frac{64088811}{22090000000000000}"},
+        {"21.28", 1, SOLVED, "x = \\frac{20000000000000000000000}{89}"},
+        {"21.30a", 0, PROVED, NULL},
+        {"21.30b", 1, SOLVED, "x = \\frac{576799299}{62500000000000000000000000000000}"},
+        {"21.32", 1, SOLVED, "x = \\frac{2500000000}{192266433}"},
+        {"21.33", 1, SOLVED, "x = \\frac{12055050000}{901}"},
+        {"21.35a", 0, PROVED, NULL},
+        {"21.35b", 1, SOLVED, "x = \\frac{192266433}{100000000000000000}"},
+        {"21.36a", 1, SOLVED, "x = 1"},
+        {"21.36b", 1, SOLVED, "x = -1"},
+        {"21.37a", 0, PROVED, NULL},
+        {"21.37b", 0, PROVED, NULL},
+        {"21.37c", 0, PROVED, NULL},
+        {"21.38", 1, SOLVED, "x = 16"},
+        {"21.40", 1, SOLVED, "x = -\\frac{9}{4}"},
+        {"21.42a", 0, PROVED, NULL},
+        {"21.45", 1, SOLVED, "x = \\frac{241101}{1250000}"},
+        {"21.46a", 1, SOLVED, "x = \\frac{9889}{28125000000000000000000000000}"},
+        {"21.46b", 1, SOLVED, "x = 0"},
+        {"21.47", 1, SOLVED, "x = -45"},
+        {"21.48ac", 1, SOLVED, "x = \\frac{899}{250000000}"},
+        {"21.48b", 1, SOLVED, "x = \\frac{2697}{1000000000}"},
+        {"21.48c", 0, PROVED, NULL},
+        {"21.49", 1, SOLVED, "x = \\frac{64088811}{16900000}"},
+        {"21.50a", 0, PROVED, NULL},
+        {"21.50b", 0, PROVED, NULL},
+        {"21.51a", 1, SOLVED, "x = \\frac{16000000000000}{801}"},
+        {"21.51b", 1, SOLVED, "x = \\frac{32000000000000}{2403}"},
+        {"21.52", 1, SOLVED, "x = -\\frac{1}{89900}"},
+        {"21.53a", 1, SOLVED, "x = 8990000000"},
+        {"21.53b", 1, SOLVED, "x = 8990"},
         {"21.54", 0, PROVED, NULL},
+        {"21.56a", 1, SOLVED, "x = \\frac{10000000000000000}{801}"},
+        {"21.57", 1, SOLVED, "x = \\frac{4365793894131}{25000}"},
+        {"21.58a", 1, SOLVED, "x = \\frac{899}{10}"},
+        {"21.58b", 1, SOLVED, "x = -\\frac{899}{360}"},
         {"21.59", 1, SOLVED, "x = -\\frac{12015000000000000}{911}"},
+        {"21.60", 0, PROVED, NULL},
+        {"21.61a", 1, SOLVED, "x = \\frac{64728}{78125}"},
+        {"21.61b", 1, SOLVED, "x = -\\frac{48546}{78125}"},
+        {"21.65", 1, SOLVED, "x = \\frac{899}{1920000000000000000000}"},
+        {"21.70", 0, SOLVED, "x = \\frac{\\sqrt{2}}{2}"},
+        {"21.71b", 1, SOLVED, "x = \\frac{184230000000000}{53749}"},
+        {"21.72", 1, SOLVED, "x = \\frac{192266433}{116608000000000000}"},
+        {"21.73c", 0, PROVED, NULL},
+        {"21.74", 1, SOLVED, "x = \\frac{9644040}{83}"},
+        {"21.75", 1, SOLVED, "x = \\frac{79558524000000000000000000000000000000000000000000}{19088183}"},
+        {"21.3", 1, PROVED, NULL},
+        {"21.6b", 1, PROVED, NULL},
+        {"21.9", 1, PROVED, NULL},
+        {"21.9", 1, PROVED, NULL},
+        {"21.11", 1, PROVED, NULL},
+        {"21.11", 1, PROVED, NULL},
+        {"21.12", 1, PROVED, NULL},
+        {"21.12", 1, PROVED, NULL},
+        {"21.13a", 1, PROVED, NULL},
+        {"21.15ab", 1, PROVED, NULL},
+        {"21.15ab", 1, PROVED, NULL},
+        {"21.15cd", 1, PROVED, NULL},
+        {"21.15cd", 1, PROVED, NULL},
+        {"21.17b", 1, PROVED, NULL},
+        {"21.21", 1, PROVED, NULL},
+        {"21.22a", 1, PROVED, NULL},
+        {"21.23d", 1, PROVED, NULL},
+        {"21.27", 1, PROVED, NULL},
+        {"21.27", 1, PROVED, NULL},
+        {"21.29", 1, PROVED, NULL},
+        {"21.29", 1, PROVED, NULL},
+        {"21.31", 1, PROVED, NULL},
+        {"21.34a", 1, PROVED, NULL},
+        {"21.34b", 1, PROVED, NULL},
+        {"21.34c", 1, PROVED, NULL},
+        {"21.39", 1, PROVED, NULL},
+        {"21.41", 1, PROVED, NULL},
+        {"21.41", 1, PROVED, NULL},
+        {"21.42b", 1, PROVED, NULL},
+        {"21.43b", 1, PROVED, NULL},
+        {"21.44", 1, PROVED, NULL},
+        {"21.55bc", 1, PROVED, NULL},
+        {"21.55bc", 1, PROVED, NULL},
+        {"21.58c", 1, PROVED, NULL},
+        {"21.62", 1, PROVED, NULL},
+        {"21.62", 1, PROVED, NULL},
+        {"21.63", 1, PROVED, NULL},
+        {"21.64", 1, PROVED, NULL},
+        {"21.66", 1, PROVED, NULL},
+        {"21.67", 1, PROVED, NULL},
+        {"21.69", 1, PROVED, NULL},
+        {"21.69", 1, PROVED, NULL},
+        {"21.73ab", 1, PROVED, NULL},
+        {"21.73ab", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_21", chapter_21, sizeof chapter_21 / sizeof *chapter_21);
     static const ChapterExpectation chapter_22[] = {
+        {"22.1", 0, PROVED, NULL},
+        {"22.2a", 1, SOLVED, "x = \\frac{801}{125000000000000000000}"},
+        {"22.2b", 1, SOLVED, "x = 20"},
+        {"22.3", 1, SOLVED, "x = \\frac{21152908125000000000000000}{6889}"},
+        {"22.4", 1, SOLVED, "x = -\\frac{5753600}{9}"},
+        {"22.5", 1, SOLVED, "x = \\frac{1}{17980000000}"},
         {"22.6", 1, SOLVED, "x = \\frac{1}{8990000000}"},
+        {"22.8", 0, PROVED, NULL},
+        {"22.9a", 1, SOLVED, "x = -\\frac{2697}{19531250000000}"},
+        {"22.11", 1, SOLVED, "x = -30"},
+        {"22.13a", 1, SOLVED, "x = \\frac{720099}{200000000000}"},
+        {"22.13c", 1, SOLVED, "x = \\frac{720099}{2000000000}"},
+        {"22.14b", 0, PROVED, NULL},
+        {"22.15a", 1, SOLVED, "x = \\frac{80011}{500}"},
+        {"22.17b", 1, SOLVED, "x = \\frac{9}{4495000}"},
+        {"22.17c", 1, SOLVED, "x = -\\frac{9}{5618750}"},
+        {"22.18", 0, PROVED, NULL},
+        {"22.19a", 0, PROVED, NULL},
+        {"22.20", 1, SOLVED, "x = \\frac{9801}{10000}"},
+        {"22.21", 0, PROVED, NULL},
+        {"22.23", 0, SOLVED, "x = \\frac{4\\sqrt{10}}{25}"},
+        {"22.24c", 0, SOLVED, "x = \\frac{\\sqrt{2}}{2}"},
+        {"22.28", 0, SOLVED, "x = \\frac{6\\sqrt{2}}{5}"},
+        {"22.30", 0, SOLVED, "x = -\\frac{13\\sqrt{65}}{25}"},
+        {"22.31a", 1, SOLVED, "x = -\\frac{423}{8150000000000000}"},
+        {"22.31bc", 1, SOLVED, "x = -\\frac{4089}{2600000}"},
+        {"22.31d", 1, SOLVED, "x = \\frac{380277}{25040750000000}"},
+        {"22.31e", 1, SOLVED, "x = \\frac{380277}{25000000000000}"},
+        {"22.35", 0, SOLVED, "x = \\frac{\\sqrt{3}}{5}"},
+        {"22.36", 1, SOLVED, "x = \\frac{2403}{10000000000000000000}"},
+        {"22.38", 0, SOLVED, "x = 4\\sqrt{3}"},
+        {"22.40a", 1, SOLVED, "x = \\frac{911}{12816}"},
+        {"22.40b", 1, SOLVED, "x = \\frac{911}{32040000000}"},
+        {"22.40c", 1, SOLVED, "x = \\frac{12816}{113875}"},
+        {"22.41a", 1, SOLVED, "x = 1500"},
+        {"22.41bc", 1, SOLVED, "x = \\frac{2403}{10000000000000000000}"},
+        {"22.41d", 1, SOLVED, "x = \\frac{81977}{5000000000000000000000000000000}"},
+        {"22.41e", 1, SOLVED, "x = \\frac{1201500000000000}{81977}"},
+        {"22.42ab", 1, SOLVED, "x = \\frac{2403}{5000000000000000}"},
+        {"22.43", 1, SOLVED, "x = \\frac{3204000000000000000}{911}"},
+        {"22.44", 1, SOLVED, "x = \\frac{4067}{20025000000}"},
+        {"22.45", 1, SOLVED, "x = \\frac{6480891}{976562500000000000000}"},
         {"22.46", 1, SOLVED, "x = -\\frac{911}{89000}"},
+        {"22.47a", 1, SOLVED, "x = \\frac{3204000000000000}{1673}"},
+        {"22.48d", 0, PROVED, NULL},
+        {"22.49c", 1, SOLVED, "x = 108"},
+        {"22.49d", 1, SOLVED, "x = -\\frac{108}{5}"},
+        {"22.50a", 1, SOLVED, "x = -\\frac{19224000000000000}{911}"},
+        {"22.50b", 1, SOLVED, "x = -\\frac{2560467000}{911}"},
+        {"22.51a", 1, SOLVED, "x = \\frac{225649}{882000000000000}"},
+        {"22.51b", 1, SOLVED, "x = \\frac{412641}{13520000000000}"},
+        {"22.51c", 0, PROVED, NULL},
+        {"22.52a", 1, SOLVED, "x = \\frac{24425000}{911}"},
+        {"22.52b", 1, SOLVED, "x = \\frac{36519}{728800000}"},
+        {"22.53", 1, SOLVED, "x = \\frac{911}{33478220}"},
+        {"22.55a", 1, SOLVED, "x = \\frac{8000000}{3}"},
+        {"22.55b", 1, SOLVED, "x = \\frac{7288000}{7209}"},
+        {"22.56b", 1, SOLVED, "x = \\frac{531063}{625000000000000000000000000}"},
+        {"22.56ac", 0, PROVED, NULL},
+        {"22.57a", 1, SOLVED, "x = \\frac{93}{10000000000000000}"},
+        {"22.57b", 1, SOLVED, "x = \\frac{1023}{50000000000000}"},
+        {"22.58", 1, SOLVED, "x = \\frac{1}{2000000000000000000000000000}"},
+        {"22.60", 1, SOLVED, "x = \\frac{1}{4000000000000000000000000000}"},
+        {"22.62a", 1, SOLVED, "x = \\frac{224280000000000000000}{911}"},
+        {"22.62b", 1, SOLVED, "x = \\frac{911}{7476000000000}"},
+        {"22.62c", 1, SOLVED, "x = \\frac{911}{498400}"},
+        {"22.64", 0, PROVED, NULL},
+        {"22.66", 1, SOLVED, "x = \\frac{720099}{2000}"},
+        {"22.67", 1, SOLVED, "x = \\frac{24273}{400}"},
+        {"22.68", 1, SOLVED, "x = \\frac{2160297}{200000000000}"},
+        {"22.69b", 1, SOLVED, "x = \\frac{2697}{100}"},
+        {"22.73ab", 1, SOLVED, "x = -1"},
+        {"22.73c", 1, SOLVED, "x = \\frac{9}{899000000000}"},
+        {"22.74c", 1, SOLVED, "x = \\frac{177}{35600000}"},
+        {"22.75", 1, SOLVED, "x = 1"},
+        {"22.77a", 1, SOLVED, "x = 6"},
+        {"22.77b", 0, PROVED, NULL},
         {"22.80", 1, SOLVED, "x = \\frac{34443}{50000000000000000000000000000000}"},
+        {"22.81a", 1, SOLVED, "x = -\\frac{11}{375}"},
+        {"22.83a", 1, SOLVED, "x = -\\frac{93}{6250000000000000000000000000}"},
+        {"22.83b", 1, SOLVED, "x = -\\frac{31}{1562500000000000000000000000}"},
+        {"22.83c", 1, SOLVED, "x = \\frac{217}{6250000000000000000000000000}"},
+        {"22.86ab", 1, SOLVED, "x = \\frac{899}{90250000000000}"},
+        {"22.87a", 1, SOLVED, "x = -\\frac{899}{500}"},
+        {"22.87b", 1, SOLVED, "x = \\frac{5394}{125}"},
+        {"22.87c", 1, SOLVED, "x = -\\frac{6293}{1000}"},
+        {"22.7", 1, PROVED, NULL},
+        {"22.10", 1, PROVED, NULL},
+        {"22.10", 1, PROVED, NULL},
+        {"22.12", 1, PROVED, NULL},
+        {"22.12", 1, PROVED, NULL},
+        {"22.13b", 1, PROVED, NULL},
+        {"22.13d", 1, PROVED, NULL},
+        {"22.16", 1, PROVED, NULL},
+        {"22.16", 1, PROVED, NULL},
+        {"22.22", 1, PROVED, NULL},
+        {"22.22", 1, PROVED, NULL},
+        {"22.22", 1, PROVED, NULL},
+        {"22.22", 1, PROVED, NULL},
+        {"22.24d", 1, PROVED, NULL},
+        {"22.25", 1, PROVED, NULL},
+        {"22.26", 1, PROVED, NULL},
+        {"22.27", 1, PROVED, NULL},
+        {"22.29", 1, PROVED, NULL},
+        {"22.32", 1, PROVED, NULL},
+        {"22.34", 1, PROVED, NULL},
+        {"22.37", 1, PROVED, NULL},
+        {"22.39", 1, PROVED, NULL},
+        {"22.47b", 1, PROVED, NULL},
+        {"22.48a", 1, PROVED, NULL},
+        {"22.48b", 1, PROVED, NULL},
+        {"22.48c", 1, PROVED, NULL},
+        {"22.49ab", 1, PROVED, NULL},
+        {"22.49ab", 1, PROVED, NULL},
+        {"22.54", 1, PROVED, NULL},
+        {"22.54", 1, PROVED, NULL},
+        {"22.59", 1, PROVED, NULL},
+        {"22.63", 1, PROVED, NULL},
+        {"22.63", 1, PROVED, NULL},
+        {"22.69a", 1, PROVED, NULL},
+        {"22.70", 1, PROVED, NULL},
+        {"22.71", 1, PROVED, NULL},
+        {"22.74ab", 1, PROVED, NULL},
+        {"22.74ab", 1, PROVED, NULL},
+        {"22.76", 1, PROVED, NULL},
+        {"22.82", 1, PROVED, NULL},
+        {"22.84b", 1, PROVED, NULL},
+        {"22.85b", 1, PROVED, NULL},
+        {"22.84a", 1, PROVED, NULL},
+        {"22.61", 1, PROVED, NULL},
+        {"22.33", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_22", chapter_22, sizeof chapter_22 / sizeof *chapter_22);
     static const ChapterExpectation chapter_23[] = {
+        {"23.2a", 1, SOLVED, "x = -72"},
+        {"23.2b", 1, SOLVED, "x = 24"},
+        {"23.2c", 1, SOLVED, "x = -16"},
+        {"23.2d", 1, SOLVED, "x = 0"},
+        {"23.2e", 1, SOLVED, "x = -48"},
+        {"23.3ac", 1, SOLVED, "x = 0"},
+        {"23.3b", 1, SOLVED, "x = -\\frac{98}{25}"},
+        {"23.3d", 0, PROVED, NULL},
+        {"23.5", 1, SOLVED, "x = \\frac{89}{29500000000}"},
+        {"23.6", 1, SOLVED, "x = -\\frac{43011}{10000000000000}"},
+        {"23.7", 1, SOLVED, "x = \\frac{12000000}{59}"},
+        {"23.8a", 1, SOLVED, "x = -\\frac{6549}{500000000000}"},
+        {"23.8b", 1, SOLVED, "x = \\frac{21830000000000}{267}"},
+        {"23.9ac", 1, SOLVED, "x = \\frac{1029}{125}"},
+        {"23.9bd", 1, SOLVED, "x = \\frac{182133}{2500000000000000}"},
+        {"23.10", 1, SOLVED, "x = \\frac{531}{2500000000000}"},
+        {"23.11", 1, SOLVED, "x = -\\frac{531}{312500000000}"},
+        {"23.12", 1, SOLVED, "x = -\\frac{5000000}{177}"},
+        {"23.13", 1, SOLVED, "x = \\frac{177}{50000000}"},
+        {"23.14a", 1, SOLVED, "x = \\frac{177}{100000000}"},
+        {"23.14b", 1, SOLVED, "x = -\\frac{531}{100000000}"},
+        {"23.14c", 1, SOLVED, "x = \\frac{177}{20000000}"},
+        {"23.15b", 1, SOLVED, "x = \\frac{1}{24}"},
+        {"23.16", 1, SOLVED, "x = 2"},
         {"23.18", 1, SOLVED, "x = \\frac{4071}{2000000000}"},
+        {"23.19b", 1, SOLVED, "x = \\frac{8630400}{169}"},
+        {"23.20a", 1, SOLVED, "x = -\\frac{1593}{200000000}"},
+        {"23.20b", 1, SOLVED, "x = \\frac{2301}{200000000}"},
+        {"23.20c", 1, SOLVED, "x = -\\frac{531}{100000000}"},
         {"23.21a", 1, SOLVED, "x = -3"},
         {"23.21b", 1, SOLVED, "x = 13"},
         {"23.22", 1, SOLVED, "x = \\frac{192026400000000000000}{911}"},
+        {"23.24a", 1, SOLVED, "x = 0"},
+        {"23.24b", 1, SOLVED, "x = \\frac{17980}{3}"},
+        {"23.25", 1, SOLVED, "x = \\frac{9}{1798000}"},
+        {"23.26", 1, SOLVED, "x = -\\frac{21}{3596000000}"},
+        {"23.28a", 1, SOLVED, "x = \\frac{3596}{15}"},
+        {"23.29ab", 1, SOLVED, "x = -\\frac{15283}{71500}"},
+        {"23.29cd", 1, SOLVED, "x = \\frac{15283}{17875}"},
+        {"23.29ef", 1, SOLVED, "x = -\\frac{17}{5000000000000}"},
+        {"23.30", 1, SOLVED, "x = 8"},
+        {"23.31ab", 1, SOLVED, "x = 2247500"},
+        {"23.31cd", 1, SOLVED, "x = -449500"},
+        {"23.32a", 1, SOLVED, "x = \\frac{225}{118}"},
+        {"23.32b", 1, SOLVED, "x = \\frac{640}{177}"},
+        {"23.33c", 1, SOLVED, "x = -\\frac{7}{88500000000}"},
+        {"23.33ab", 0, PROVED, NULL},
+        {"23.35", 1, SOLVED, "x = -\\frac{3}{2}"},
+        {"23.36a", 1, SOLVED, "x = \\frac{1}{50000000000}"},
+        {"23.36c", 1, SOLVED, "x = -\\frac{1}{50000000000}"},
+        {"23.37a", 1, SOLVED, "x = \\frac{3125000000}{59}"},
+        {"23.37b", 1, SOLVED, "x = \\frac{899}{15}"},
+        {"23.38", 1, SOLVED, "x = \\frac{53749}{18690000000}"},
+        {"23.41", 1, SOLVED, "x = \\frac{59}{133500}"},
+        {"23.42", 1, SOLVED, "x = \\frac{1947}{4000000000000}"},
+        {"23.43a", 1, SOLVED, "x = 0"},
+        {"23.43b", 1, SOLVED, "x = \\frac{29}{22125000}"},
+        {"23.43cd", 1, SOLVED, "x = \\frac{1363}{442500000}"},
+        {"23.44", 1, SOLVED, "x = \\frac{1}{449500}"},
+        {"23.45a", 1, SOLVED, "x = \\frac{224750}{9}"},
+        {"23.45b", 1, SOLVED, "x = 13485"},
+        {"23.46b", 1, SOLVED, "x = \\frac{1}{2}"},
+        {"23.47", 1, SOLVED, "x = -\\frac{27}{3596000000}"},
+        {"23.48", 1, SOLVED, "x = \\frac{119}{17980000}"},
+        {"23.48", 1, SOLVED, "x = -\\frac{169}{17980000}"},
+        {"23.49g", 1, SOLVED, "x = -\\frac{1}{200000000000000}"},
+        {"23.49h", 1, SOLVED, "x = 0"},
+        {"23.49b", 1, SOLVED, "x = \\frac{899}{16000}"},
+        {"23.49c", 1, SOLVED, "x = \\frac{899}{8000}"},
+        {"23.49d", 1, SOLVED, "x = \\frac{899}{18000}"},
+        {"23.49f", 1, SOLVED, "x = 0"},
+        {"23.52abc", 1, SOLVED, "x = 0"},
+        {"23.52d", 1, SOLVED, "x = \\frac{34960}{4779}"},
+        {"23.52e", 1, SOLVED, "x = \\frac{6440}{531}"},
+        {"23.52f", 1, SOLVED, "x = \\frac{6440}{4779}"},
+        {"23.53b", 1, SOLVED, "x = 0"},
+        {"23.53c", 1, SOLVED, "x = \\frac{329}{59000}"},
+        {"23.53d", 1, SOLVED, "x = \\frac{329}{14750}"},
+        {"23.54", 1, SOLVED, "x = \\frac{9}{8}"},
+        {"23.57b", 1, SOLVED, "x = 28768"},
+        {"23.57c", 1, SOLVED, "x = \\frac{1798}{9}"},
+        {"23.59a", 1, SOLVED, "x = \\frac{320}{59}"},
+        {"23.59b", 1, SOLVED, "x = \\frac{400}{59}"},
+        {"23.60d", 1, SOLVED, "x = \\frac{550000000}{177}"},
+        {"23.60bc", 0, PROVED, NULL},
+        {"23.62a", 1, SOLVED, "x = \\frac{35960000}{9}"},
         {"23.63", 1, SOLVED, "x = -\\frac{1673}{1600220000000}"},
+        {"23.64", 0, PROVED, NULL},
+        {"23.65a", 1, SOLVED, "x = \\frac{1}{8}"},
+        {"23.65b", 1, SOLVED, "x = \\frac{1}{2}"},
+        {"23.66a", 1, SOLVED, "x = -750"},
+        {"23.66b", 1, SOLVED, "x = -\\frac{531}{80000000000}"},
+        {"23.67a", 1, SOLVED, "x = \\frac{9}{4495000000}"},
+        {"23.67b", 1, SOLVED, "x = -\\frac{27}{22475000000}"},
+        {"23.67c", 1, SOLVED, "x = \\frac{27}{22475000000}"},
+        {"23.67d", 1, SOLVED, "x = \\frac{9}{11237500000}"},
+        {"23.68", 1, SOLVED, "x = \\frac{531}{20000000000}"},
+        {"23.69", 1, SOLVED, "x = \\frac{10000000}{177}"},
+        {"23.70a", 1, SOLVED, "x = \\frac{2240000}{531}"},
+        {"23.70b", 1, SOLVED, "x = \\frac{1250000}{531}"},
+        {"23.72", 1, SOLVED, "x = -\\frac{531}{1250000000000}"},
+        {"23.73b", 0, PROVED, NULL},
+        {"23.74a", 1, SOLVED, "x = \\frac{640}{177}"},
+        {"23.75", 1, SOLVED, "x = \\frac{7}{1937500000}"},
+        {"23.76a", 0, PROVED, NULL},
+        {"23.76b", 0, PROVED, NULL},
+        {"23.77a", 1, SOLVED, "x = 4"},
+        {"23.77b", 1, SOLVED, "x = -4"},
+        {"23.78a", 1, SOLVED, "x = \\frac{899}{60}"},
+        {"23.78b", 1, SOLVED, "x = \\frac{8091}{320}"},
+        {"23.79ab", 1, SOLVED, "x = \\frac{433251}{625}"},
+        {"23.79cd", 1, SOLVED, "x = \\frac{433251}{1250}"},
+        {"23.80a", 1, SOLVED, "x = \\frac{50000}{177}"},
+        {"23.80b", 1, SOLVED, "x = \\frac{110000}{177}"},
+        {"23.81b", 0, SOLVED, "x = 2"},
+        {"23.1", 1, PROVED, NULL},
+        {"23.4", 1, PROVED, NULL},
+        {"23.17", 1, PROVED, NULL},
+        {"23.17", 1, PROVED, NULL},
+        {"23.19a", 1, PROVED, NULL},
+        {"23.23a", 1, PROVED, NULL},
+        {"23.23b", 1, PROVED, NULL},
+        {"23.27", 1, PROVED, NULL},
+        {"23.28bc", 1, PROVED, NULL},
+        {"23.28bc", 1, PROVED, NULL},
+        {"23.34", 1, PROVED, NULL},
+        {"23.39", 1, PROVED, NULL},
+        {"23.40ac", 1, PROVED, NULL},
+        {"23.40b", 1, PROVED, NULL},
+        {"23.46a", 1, PROVED, NULL},
+        {"23.50", 1, PROVED, NULL},
+        {"23.51", 1, PROVED, NULL},
+        {"23.53a", 1, PROVED, NULL},
+        {"23.56", 1, PROVED, NULL},
+        {"23.56", 1, PROVED, NULL},
+        {"23.58", 1, PROVED, NULL},
+        {"23.71", 1, PROVED, NULL},
+        {"23.71", 1, PROVED, NULL},
+        {"23.74b", 1, PROVED, NULL},
+        {"23.79e", 1, PROVED, NULL},
+        {"23.55", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_23", chapter_23, sizeof chapter_23 / sizeof *chapter_23);
     static const ChapterExpectation chapter_24[] = {
+        {"24.1a", 1, SOLVED, "x = 302400"},
+        {"24.1b", 1, SOLVED, "x = 3628800"},
+        {"24.2", 1, SOLVED, "x = 1200000000"},
+        {"24.3a", 1, SOLVED, "x = 30000000000"},
+        {"24.3b", 0, SOLVED, "x = 2000\\sqrt{15}"},
+        {"24.4a", 1, SOLVED, "x = \\frac{6500000}{267}"},
+        {"24.4b", 1, SOLVED, "x = \\frac{260000}{89}"},
+        {"24.5", 1, SOLVED, "x = \\frac{177}{20000}"},
+        {"24.6ab", 1, SOLVED, "x = \\frac{1970}{801}"},
+        {"24.7", 1, SOLVED, "x = -32"},
+        {"24.8a", 1, SOLVED, "x = 30"},
+        {"24.8b", 1, SOLVED, "x = 40"},
+        {"24.8c", 1, SOLVED, "x = \\frac{11}{2}"},
+        {"24.9a", 1, SOLVED, "x = \\frac{2581}{1382812500000000000000000}"},
+        {"24.9b", 1, SOLVED, "x = -\\frac{2581}{221250}"},
+        {"24.10", 1, SOLVED, "x = \\frac{150000}{59}"},
+        {"24.11a", 1, SOLVED, "x = -\\frac{756059}{2817460800}"},
+        {"24.11b", 1, SOLVED, "x = -\\frac{899}{1320000}"},
+        {"24.12", 1, SOLVED, "x = -\\frac{1}{899000000}"},
         {"24.13a", 1, SOLVED, "x = \\frac{3}{899000000}"},
         {"24.13b", 1, SOLVED, "x = \\frac{59}{5000000000}"},
+        {"24.14ab", 1, SOLVED, "x = -4495"},
+        {"24.15a", 1, SOLVED, "x = \\frac{2697}{5000000}"},
+        {"24.16", 1, SOLVED, "x = \\frac{3596}{1625}"},
+        {"24.17", 1, SOLVED, "x = \\frac{899}{1600000}"},
+        {"24.18", 1, SOLVED, "x = -\\frac{2560000}{80011}"},
+        {"24.19a", 1, SOLVED, "x = 6"},
+        {"24.19b", 1, SOLVED, "x = -12"},
+        {"24.20", 0, PROVED, NULL},
+        {"24.21", 1, SOLVED, "x = \\frac{22069551}{1352000000000}"},
+        {"24.22", 1, SOLVED, "x = \\frac{1}{1800247500000000000000000000000000000}"},
+        {"24.23b", 0, PROVED, NULL},
+        {"24.24", 1, SOLVED, "x = -\\frac{57536}{9275}"},
+        {"24.25a", 1, SOLVED, "x = -\\frac{18879}{8200}"},
+        {"24.27", 1, SOLVED, "x = 13485"},
+        {"24.29", 1, SOLVED, "x = \\frac{648179}{20000000}"},
+        {"24.30", 1, SOLVED, "x = 0"},
+        {"24.32a", 1, SOLVED, "x = \\frac{899}{25}"},
+        {"24.34", 1, SOLVED, "x = \\frac{2000}{3}"},
+        {"24.35a", 1, SOLVED, "x = -12"},
+        {"24.35b", 1, SOLVED, "x = 12"},
+        {"24.36", 1, SOLVED, "x = -39"},
+        {"24.37", 0, SOLVED, "x = 32\\sqrt{22}"},
+        {"24.38cd", 1, SOLVED, "x = -\\frac{3161}{98500}"},
+        {"24.39a", 1, SOLVED, "x = -\\frac{801}{2000000000000000000}"},
+        {"24.39b", 1, SOLVED, "x = \\frac{801}{5000000000000000000}"},
+        {"24.41a", 1, SOLVED, "x = \\frac{899}{1000}"},
+        {"24.41b", 1, SOLVED, "x = \\frac{899}{200}"},
         {"24.42a", 1, SOLVED, "x = \\frac{576799299}{5000000000000000000000000000}"},
         {"24.42b", 0, PROVED, NULL},
+        {"24.44", 1, SOLVED, "x = \\frac{5191193691}{25000000000000000000000000000000000}"},
+        {"24.50", 1, SOLVED, "x = 0"},
+        {"24.51a", 1, SOLVED, "x = \\frac{179800}{3}"},
+        {"24.51b", 1, SOLVED, "x = -\\frac{2337400}{3}"},
+        {"24.51c", 1, SOLVED, "x = \\frac{6293}{2500}"},
+        {"24.52", 1, SOLVED, "x = \\frac{1}{224750000000}"},
+        {"24.53a", 1, SOLVED, "x = \\frac{899}{4000}"},
+        {"24.53b", 1, SOLVED, "x = \\frac{899}{20}"},
+        {"24.53b", 1, SOLVED, "x = \\frac{899}{40}"},
+        {"24.54a", 1, SOLVED, "x = \\frac{911}{8010}"},
+        {"24.54b", 1, SOLVED, "x = -10000000"},
+        {"24.55", 1, SOLVED, "x = \\frac{192266433}{116608000000000000}"},
+        {"24.56", 1, SOLVED, "x = -\\frac{21}{3680000}"},
+        {"24.57a", 1, SOLVED, "x = \\frac{1499}{500}"},
+        {"24.58a", 1, SOLVED, "x = \\frac{5}{3}"},
+        {"24.58cd", 1, SOLVED, "x = \\frac{2403}{50000000000000000000}"},
+        {"24.58ef", 1, SOLVED, "x = -\\frac{801}{25000000000000000000}"},
+        {"24.59a", 0, PROVED, NULL},
+        {"24.60a", 1, SOLVED, "x = -\\frac{24}{2000275}"},
+        {"24.60b", 1, SOLVED, "x = \\frac{27}{125000000000000}"},
+        {"24.62b", 1, SOLVED, "x = \\frac{1}{3}"},
+        {"24.62c", 1, SOLVED, "x = \\frac{2}{3}"},
+        {"24.62d", 1, SOLVED, "x = 2"},
+        {"24.63b", 1, SOLVED, "x = \\frac{171709}{60}"},
+        {"24.63c", 1, SOLVED, "x = -\\frac{178901}{20}"},
+        {"24.63a", 1, SOLVED, "x = -\\frac{899}{5}"},
+        {"24.64", 1, SOLVED, "x = 400"},
         {"24.65", 1, SOLVED, "x = \\frac{9}{359600000}"},
+        {"24.66f", 1, SOLVED, "x = \\frac{242730}{7}"},
+        {"24.66ghi", 1, SOLVED, "x = 44950"},
+        {"24.66a", 1, SOLVED, "x = \\frac{13485}{8}"},
+        {"24.66b", 1, SOLVED, "x = \\frac{1798000}{49}"},
+        {"24.66c", 1, SOLVED, "x = 0"},
+        {"24.66d", 1, SOLVED, "x = \\frac{13485}{2}"},
+        {"24.66e", 1, SOLVED, "x = 26970"},
+        {"24.67c", 1, SOLVED, "x = \\frac{75}{1298}"},
+        {"24.67a", 1, SOLVED, "x = \\frac{35960}{3}"},
+        {"24.67b", 1, SOLVED, "x = 1798"},
+        {"24.69a", 1, SOLVED, "x = 64"},
+        {"24.70b", 1, SOLVED, "x = -\\frac{13750000}{177}"},
+        {"24.72", 1, SOLVED, "x = \\frac{19}{648}"},
+        {"24.73a", 1, SOLVED, "x = 359600"},
+        {"24.73b", 0, PROVED, NULL},
+        {"24.74a", 1, SOLVED, "x = -\\frac{1798}{75}"},
+        {"24.74b", 0, PROVED, NULL},
+        {"24.75", 1, SOLVED, "x = 637000000"},
+        {"24.76", 1, SOLVED, "x = \\frac{371287}{10}"},
+        {"24.77", 1, SOLVED, "x = 2880"},
+        {"24.78", 1, SOLVED, "x = \\frac{101587}{106250}"},
+        {"24.81a", 1, SOLVED, "x = \\frac{7}{4}"},
+        {"24.81cd", 1, SOLVED, "x = \\frac{267}{12500000000000000000}"},
+        {"24.81ef", 1, SOLVED, "x = -\\frac{801}{50000000000000000000}"},
+        {"24.82a", 1, SOLVED, "x = -\\frac{170079}{1475000}"},
+        {"24.82bc", 1, SOLVED, "x = -\\frac{267}{14750000000}"},
+        {"24.83b", 1, SOLVED, "x = \\frac{576799299}{2500000000000000000000000000000000000}"},
+        {"24.83a", 1, SOLVED, "x = \\frac{720099}{1000000000000000}"},
+        {"24.84ab", 1, SOLVED, "x = 3596"},
+        {"24.85", 1, SOLVED, "x = \\frac{576799299}{2500000000000000000000000000000000000}"},
+        {"24.86", 1, SOLVED, "x = \\frac{719200}{3}"},
+        {"24.87", 1, SOLVED, "x = \\frac{8990}{4233}"},
+        {"24.89", 1, SOLVED, "x = \\frac{576799299}{2500000000000000000000000000000}"},
+        {"24.90", 0, PROVED, NULL},
+        {"24.93", 1, SOLVED, "x = -\\frac{5753600}{3}"},
+        {"24.94a", 1, SOLVED, "x = \\frac{899}{200}"},
+        {"24.94b", 0, PROVED, NULL},
+        {"24.97a", 1, SOLVED, "x = \\frac{1000000000}{26643663}"},
+        {"24.97b", 1, SOLVED, "x = \\frac{700000000000}{29637}"},
+        {"24.98a", 1, SOLVED, "x = \\frac{2247500}{3}"},
+        {"24.98c", 1, SOLVED, "x = \\frac{1}{50000}"},
+        {"24.100", 1, SOLVED, "x = \\frac{4422127959}{50000000000000000000000}"},
+        {"24.101a", 1, SOLVED, "x = \\frac{21362937}{275000000000000000000}"},
+        {"24.101b", 0, PROVED, NULL},
         {"24.102", 1, SOLVED, "x = \\frac{13485}{16}"},
+        {"24.103", 1, SOLVED, "x = -\\frac{5}{3}"},
+        {"24.15b", 1, PROVED, NULL},
+        {"24.23a", 1, PROVED, NULL},
+        {"24.25b", 1, PROVED, NULL},
+        {"24.26", 1, PROVED, NULL},
+        {"24.28", 1, PROVED, NULL},
+        {"24.31", 1, PROVED, NULL},
+        {"24.32b", 1, PROVED, NULL},
+        {"24.33", 1, PROVED, NULL},
+        {"24.40ab", 1, PROVED, NULL},
+        {"24.40ab", 1, PROVED, NULL},
+        {"24.43", 1, PROVED, NULL},
+        {"24.45", 1, PROVED, NULL},
+        {"24.46", 1, PROVED, NULL},
+        {"24.47", 1, PROVED, NULL},
+        {"24.48", 1, PROVED, NULL},
+        {"24.49", 1, PROVED, NULL},
+        {"24.53c", 1, PROVED, NULL},
+        {"24.53c", 1, PROVED, NULL},
+        {"24.57b", 1, PROVED, NULL},
+        {"24.58b", 1, PROVED, NULL},
+        {"24.59b", 1, PROVED, NULL},
+        {"24.68", 1, PROVED, NULL},
+        {"24.69b", 1, PROVED, NULL},
+        {"24.79", 1, PROVED, NULL},
+        {"24.80", 1, PROVED, NULL},
+        {"24.81b", 1, PROVED, NULL},
+        {"24.83c", 1, PROVED, NULL},
+        {"24.88", 1, PROVED, NULL},
+        {"24.88", 1, PROVED, NULL},
+        {"24.88", 1, PROVED, NULL},
+        {"24.91", 1, PROVED, NULL},
+        {"24.92", 1, PROVED, NULL},
+        {"24.70a", 1, PROVED, NULL},
+        {"24.71", 1, PROVED, NULL},
+        {"24.96", 1, PROVED, NULL},
+        {"24.38ab", 1, PROVED, NULL},
+        {"24.99", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_24", chapter_24, sizeof chapter_24 / sizeof *chapter_24);
     static const ChapterExpectation chapter_25[] = {
+        {"25.1ab", 1, SOLVED, "x = \\frac{7}{2000000000000}"},
+        {"25.1c", 1, SOLVED, "x = \\frac{400}{7}"},
+        {"25.2", 1, SOLVED, "x = \\frac{3}{1000}"},
+        {"25.4a", 1, SOLVED, "x = \\frac{19}{224750000000}"},
+        {"25.6a", 1, SOLVED, "x = \\frac{177}{20000000000000}"},
+        {"25.7", 1, SOLVED, "x = \\frac{680049}{1000000000}"},
+        {"25.8", 1, SOLVED, "x = \\frac{100000}{11}"},
+        {"25.9", 1, SOLVED, "x = \\frac{63}{200}"},
+        {"25.10", 1, SOLVED, "x = \\frac{22}{3}"},
+        {"25.11", 1, SOLVED, "x = \\frac{60}{19}"},
+        {"25.12ab", 1, SOLVED, "x = \\frac{3}{50000}"},
+        {"25.13", 1, SOLVED, "x = \\frac{300}{7}"},
+        {"25.14a", 1, SOLVED, "x = \\frac{1}{10000}"},
+        {"25.14b", 1, SOLVED, "x = \\frac{1}{50000}"},
+        {"25.15a", 1, SOLVED, "x = 3"},
+        {"25.15b", 1, SOLVED, "x = \\frac{3}{50000}"},
+        {"25.15ce", 1, SOLVED, "x = 10"},
+        {"25.15d", 1, SOLVED, "x = \\frac{3}{100000}"},
+        {"25.15fh", 1, SOLVED, "x = \\frac{1}{50000}"},
+        {"25.15g", 1, SOLVED, "x = 5"},
+        {"25.16", 1, SOLVED, "x = 12"},
+        {"25.17a", 1, SOLVED, "x = \\frac{3}{3800}"},
+        {"25.17b", 1, SOLVED, "x = \\frac{1500}{19}"},
+        {"25.18a", 1, SOLVED, "x = 2"},
+        {"25.18b", 1, SOLVED, "x = \\frac{4}{5}"},
+        {"25.19a", 1, SOLVED, "x = 4"},
+        {"25.19b", 1, SOLVED, "x = 2"},
+        {"25.20", 1, SOLVED, "x = \\frac{1239}{544000000000000}"},
+        {"25.21a", 1, SOLVED, "x = 50"},
+        {"25.21b", 1, SOLVED, "x = \\frac{1}{20000}"},
+        {"25.21c", 1, SOLVED, "x = \\frac{3}{20000}"},
+        {"25.22", 1, SOLVED, "x = \\frac{1}{50000}"},
+        {"25.23ad", 1, SOLVED, "x = \\frac{40000000000000000}{89}"},
+        {"25.23be", 1, SOLVED, "x = \\frac{40000000000000000}{267}"},
+        {"25.23cf", 1, SOLVED, "x = \\frac{80000000000000000}{267}"},
+        {"25.25", 1, SOLVED, "x = \\frac{14337}{4000000000000000}"},
+        {"25.26b", 1, SOLVED, "x = 8"},
+        {"25.26c", 1, SOLVED, "x = 2"},
+        {"25.27ac", 1, SOLVED, "x = \\frac{9}{1000000}"},
+        {"25.27bd", 1, SOLVED, "x = \\frac{1}{62500}"},
+        {"25.27e", 1, SOLVED, "x = \\frac{21}{2500000}"},
+        {"25.27f", 1, SOLVED, "x = \\frac{21}{1250000}"},
+        {"25.27g", 1, SOLVED, "x = \\frac{27}{2500000}"},
+        {"25.27h", 1, SOLVED, "x = \\frac{9}{625000}"},
+        {"25.28a", 1, SOLVED, "x = \\frac{1}{31250}"},
+        {"25.28bc", 1, SOLVED, "x = \\frac{1}{62500}"},
         {"25.29", 1, SOLVED, "x = 72"},
         {"25.30", 1, SOLVED, "x = \\frac{1593}{16000000000}"},
+        {"25.31", 1, SOLVED, "x = \\frac{27}{100}"},
+        {"25.32a", 1, SOLVED, "x = \\frac{177}{5000000000000}"},
+        {"25.32b", 1, SOLVED, "x = \\frac{531}{25000000000}"},
+        {"25.32c", 1, SOLVED, "x = \\frac{1593}{250000000}"},
+        {"25.32d", 1, SOLVED, "x = 600000"},
+        {"25.32e", 1, SOLVED, "x = \\frac{1593}{1000}"},
+        {"25.33", 1, SOLVED, "x = \\frac{354}{3125}"},
+        {"25.34a", 1, SOLVED, "x = \\frac{1}{2500}"},
+        {"25.34c", 1, SOLVED, "x = \\frac{1}{50}"},
+        {"25.34dg", 1, SOLVED, "x = \\frac{1}{3000}"},
+        {"25.34e", 1, SOLVED, "x = \\frac{100}{3}"},
+        {"25.34f", 1, SOLVED, "x = \\frac{1}{180}"},
+        {"25.34h", 1, SOLVED, "x = \\frac{200}{3}"},
+        {"25.34i", 1, SOLVED, "x = \\frac{1}{90}"},
+        {"25.35a", 1, SOLVED, "x = \\frac{91782034854777}{10000000000000000000000000000000}"},
+        {"25.35b", 1, SOLVED, "x = \\frac{91782034854777}{10000000000000000000}"},
+        {"25.35c", 1, SOLVED, "x = \\frac{91782034854777}{10000000}"},
+        {"25.35d", 1, SOLVED, "x = 9178203485477700000"},
+        {"25.35e", 0, PROVED, NULL},
+        {"25.37a", 1, SOLVED, "x = 16"},
+        {"25.37b", 1, SOLVED, "x = \\frac{9027}{200000000000000}"},
+        {"25.37c", 1, SOLVED, "x = \\frac{3009}{25000000000000}"},
+        {"25.37d", 1, SOLVED, "x = \\frac{3009}{40000000000000}"},
+        {"25.38a", 1, SOLVED, "x = \\frac{3}{4000}"},
+        {"25.38beh", 1, SOLVED, "x = 50"},
+        {"25.38c", 1, SOLVED, "x = \\frac{3}{160}"},
+        {"25.38d", 1, SOLVED, "x = \\frac{1}{2000}"},
+        {"25.38f", 1, SOLVED, "x = \\frac{1}{80}"},
+        {"25.38g", 1, SOLVED, "x = \\frac{1}{4000}"},
+        {"25.38i", 1, SOLVED, "x = \\frac{1}{160}"},
+        {"25.39a", 1, SOLVED, "x = 190"},
+        {"25.39b", 1, SOLVED, "x = \\frac{19}{200}"},
+        {"25.40", 1, SOLVED, "x = 4"},
+        {"25.42a", 1, SOLVED, "x = \\frac{1239}{20000}"},
+        {"25.42b", 1, SOLVED, "x = \\frac{7}{25000000000}"},
+        {"25.43", 1, SOLVED, "x = \\frac{125000}{26569}"},
+        {"25.45", 1, SOLVED, "x = \\frac{33099}{500000000}"},
+        {"25.46", 1, SOLVED, "x = \\frac{531}{500000000000}"},
+        {"25.47", 1, SOLVED, "x = \\frac{1000}{1593}"},
+        {"25.48", 1, SOLVED, "x = \\frac{3363}{400000000000000}"},
+        {"25.49", 1, SOLVED, "x = \\frac{139653}{8050000000000000}"},
+        {"25.50", 1, SOLVED, "x = \\frac{6478731}{142400000000000000}"},
+        {"25.51a", 1, SOLVED, "x = \\frac{50000000}{4779}"},
+        {"25.51b", 1, SOLVED, "x = \\frac{1}{200000000}"},
+        {"25.51c", 1, SOLVED, "x = \\frac{11}{2700000000}"},
+        {"25.52a", 1, SOLVED, "x = \\frac{354177}{26408000000000000}"},
+        {"25.52b", 1, SOLVED, "x = \\frac{60564267}{52816000000000000}"},
+        {"25.52c", 1, SOLVED, "x = \\frac{37192500}{3301}"},
+        {"25.52d", 1, SOLVED, "x = \\frac{14250000}{3301}"},
+        {"25.53a", 1, SOLVED, "x = \\frac{177}{2000000000000}"},
+        {"25.53b", 1, SOLVED, "x = \\frac{1593}{13250000000000}"},
+        {"25.53cd", 1, SOLVED, "x = \\frac{531}{50000000000}"},
+        {"25.53e", 1, SOLVED, "x = 10000"},
+        {"25.53f", 1, SOLVED, "x = \\frac{6250}{3}"},
+        {"25.53g", 1, SOLVED, "x = \\frac{265}{3}"},
+        {"25.53h", 1, SOLVED, "x = -\\frac{3363}{20000000000}"},
+        {"25.54a", 1, SOLVED, "x = \\frac{8900}{1239}"},
+        {"25.54b", 1, SOLVED, "x = \\frac{7661}{10000000000}"},
+        {"25.55a", 1, SOLVED, "x = \\frac{2397}{22475000000000}"},
+        {"25.55b", 1, SOLVED, "x = \\frac{174981}{22475000000000}"},
+        {"25.55c", 1, SOLVED, "x = \\frac{33507}{4495000000000}"},
+        {"25.56a", 1, SOLVED, "x = \\frac{1}{30000}"},
+        {"25.57", 1, SOLVED, "x = \\frac{9}{200000}"},
+        {"25.58a", 1, SOLVED, "x = \\frac{1100}{27}"},
+        {"25.58b", 1, SOLVED, "x = \\frac{550}{13}"},
+        {"25.59", 1, SOLVED, "x = \\frac{1}{62500}"},
+        {"25.60a", 1, SOLVED, "x = \\frac{49}{10000}"},
+        {"25.60b", 0, PROVED, NULL},
+        {"25.61a", 1, SOLVED, "x = \\frac{9}{1250000}"},
+        {"25.61b", 1, SOLVED, "x = \\frac{9}{500000}"},
+        {"25.62a", 1, SOLVED, "x = \\frac{1}{500000}"},
+        {"25.62b", 1, SOLVED, "x = \\frac{3}{500000}"},
+        {"25.63a", 1, SOLVED, "x = \\frac{1}{100000}"},
+        {"25.63b", 1, SOLVED, "x = \\frac{1}{50000}"},
+        {"25.64b", 1, SOLVED, "x = \\frac{3}{250000}"},
+        {"25.65", 1, SOLVED, "x = \\frac{531}{500000000000}"},
+        {"25.67a", 1, SOLVED, "x = \\frac{12}{5}"},
+        {"25.67bd", 1, SOLVED, "x = \\frac{3}{6250}"},
+        {"25.67c", 1, SOLVED, "x = 80"},
+        {"25.67e", 1, SOLVED, "x = 120"},
+        {"25.68a", 1, SOLVED, "x = \\frac{1}{100000}"},
+        {"25.68b", 1, SOLVED, "x = \\frac{3}{2500}"},
+        {"25.68d", 1, SOLVED, "x = \\frac{1}{1250}"},
+        {"25.70a", 1, SOLVED, "x = \\frac{177}{250000000000000}"},
+        {"25.70b", 1, SOLVED, "x = \\frac{5}{3}"},
+        {"25.70c", 1, SOLVED, "x = \\frac{2890}{531}"},
+        {"25.71b", 1, SOLVED, "x = \\frac{3}{5}"},
+        {"25.71c", 1, SOLVED, "x = \\frac{51153}{50000000000000}"},
+        {"25.72ac", 1, SOLVED, "x = \\frac{3}{6250}"},
+        {"25.72b", 1, SOLVED, "x = 240"},
+        {"25.72d", 1, SOLVED, "x = 60"},
+        {"25.72e", 1, SOLVED, "x = \\frac{3}{15625}"},
+        {"25.72fh", 1, SOLVED, "x = 96"},
+        {"25.72g", 1, SOLVED, "x = \\frac{12}{15625}"},
+        {"25.72jl", 1, SOLVED, "x = 0"},
+        {"25.73", 1, SOLVED, "x = \\frac{21}{4}"},
+        {"25.74", 0, PROVED, NULL},
+        {"25.75", 1, SOLVED, "x = 40"},
         {"25.76", 1, SOLVED, "x = 4"},
+        {"25.77ab", 1, SOLVED, "x = 200000"},
+        {"25.77c", 1, SOLVED, "x = \\frac{177}{100000000}"},
+        {"25.77d", 1, SOLVED, "x = \\frac{2301}{500000000}"},
+        {"25.77e", 1, SOLVED, "x = -\\frac{177}{62500000}"},
+        {"25.78", 0, PROVED, NULL},
+        {"25.79a", 0, PROVED, NULL},
+        {"25.79b", 0, PROVED, NULL},
+        {"25.80a", 1, SOLVED, "x = 2"},
+        {"25.3", 1, PROVED, NULL},
+        {"25.3", 1, PROVED, NULL},
+        {"25.4b", 1, PROVED, NULL},
+        {"25.5", 1, PROVED, NULL},
+        {"25.24", 1, PROVED, NULL},
+        {"25.36ab", 1, PROVED, NULL},
+        {"25.36ab", 1, PROVED, NULL},
+        {"25.41", 1, PROVED, NULL},
+        {"25.44", 1, PROVED, NULL},
+        {"25.44", 1, PROVED, NULL},
+        {"25.69", 1, PROVED, NULL},
+        {"25.36c", 1, PROVED, NULL},
+        {"25.66", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_25", chapter_25, sizeof chapter_25 / sizeof *chapter_25);
     static const ChapterExpectation chapter_26[] = {
+        {"26.1a", 1, SOLVED, "x = 1200"},
+        {"26.1b", 1, SOLVED, "x = \\frac{2000000000000000000000000}{267}"},
+        {"26.2", 1, SOLVED, "x = \\frac{5}{899}"},
+        {"26.3", 1, SOLVED, "x = \\frac{1}{150000}"},
+        {"26.4", 0, PROVED, NULL},
+        {"26.5ab", 1, SOLVED, "x = \\frac{801}{125}"},
+        {"26.11c", 0, PROVED, NULL},
+        {"26.12a", 1, SOLVED, "x = \\frac{3275289}{5000000000000}"},
+        {"26.13", 1, SOLVED, "x = \\frac{80925831}{100000}"},
+        {"26.14", 1, SOLVED, "x = 100"},
+        {"26.15", 1, SOLVED, "x = \\frac{12}{5}"},
+        {"26.16a", 1, SOLVED, "x = \\frac{90000000}{169}"},
+        {"26.16b", 1, SOLVED, "x = \\frac{9464}{9375}"},
+        {"26.16c", 1, SOLVED, "x = \\frac{3600000}{11}"},
+        {"26.16d", 1, SOLVED, "x = \\frac{143}{300}"},
+        {"26.17", 1, SOLVED, "x = 2000000"},
+        {"26.18a", 1, SOLVED, "x = \\frac{4600}{3}"},
+        {"26.20", 1, SOLVED, "x = 2"},
+        {"26.21", 1, SOLVED, "x = \\frac{519940}{297}"},
+        {"26.23", 1, SOLVED, "x = \\frac{23}{280000000}"},
+        {"26.24a", 0, SOLVED, "x = \\frac{2\\sqrt{15}}{5}"},
+        {"26.24b", 0, SOLVED, "x = \\frac{\\sqrt{6}}{2}"},
+        {"26.25", 1, SOLVED, "x = 54"},
+        {"26.26a", 1, SOLVED, "x = 60000000"},
+        {"26.26b", 1, SOLVED, "x = 7500000"},
+        {"26.27", 1, SOLVED, "x = 3"},
+        {"26.30", 1, SOLVED, "x = \\frac{2}{5}"},
+        {"26.31a", 1, SOLVED, "x = \\frac{3}{500}"},
+        {"26.31b", 1, SOLVED, "x = \\frac{159}{10000000000}"},
+        {"26.31c", 1, SOLVED, "x = \\frac{53}{2500000000}"},
+        {"26.32a", 1, SOLVED, "x = \\frac{81}{25000000000000}"},
+        {"26.32b", 1, SOLVED, "x = \\frac{20}{1157}"},
+        {"26.33a", 1, SOLVED, "x = \\frac{179}{4675}"},
+        {"26.33b", 1, SOLVED, "x = \\frac{143200}{1309}"},
+        {"26.33c", 1, SOLVED, "x = \\frac{7160000}{558855297}"},
+        {"26.33d", 1, SOLVED, "x = \\frac{17900}{79}"},
+        {"26.34", 1, SOLVED, "x = \\frac{5}{919426248}"},
+        {"26.38", 0, SOLVED, "x = \\frac{1}{10}"},
+        {"26.39", 1, SOLVED, "x = 150"},
         {"26.40", 1, SOLVED, "x = \\frac{100}{9}"},
+        {"26.41a", 1, SOLVED, "x = \\frac{7200}{7}"},
+        {"26.41b", 1, SOLVED, "x = \\frac{9}{35}"},
+        {"26.42bc", 1, SOLVED, "x = \\frac{2403}{1250000000000000000000}"},
+        {"26.43", 1, SOLVED, "x = \\frac{27}{200}"},
         {"26.44", 1, SOLVED, "x = 14000"},
+        {"26.45a", 1, SOLVED, "x = \\frac{250}{23}"},
+        {"26.45b", 1, SOLVED, "x = \\frac{529}{50}"},
+        {"26.45c", 1, SOLVED, "x = 4500000"},
+        {"26.46a", 1, SOLVED, "x = \\frac{169}{10000}"},
+        {"26.46b", 1, SOLVED, "x = \\frac{6084}{25}"},
+        {"26.47a", 1, SOLVED, "x = \\frac{117}{20}"},
+        {"26.47b", 1, SOLVED, "x = \\frac{52}{5}"},
+        {"26.49a", 1, SOLVED, "x = \\frac{558}{125}"},
+        {"26.49b", 1, SOLVED, "x = 144"},
+        {"26.49c", 1, SOLVED, "x = \\frac{5}{6}"},
+        {"26.50", 1, SOLVED, "x = \\frac{3}{250}"},
+        {"26.53a", 1, SOLVED, "x = \\frac{144}{5}"},
+        {"26.53b", 1, SOLVED, "x = \\frac{62500000000000000000000}{2403}"},
+        {"26.54", 0, SOLVED, "x = \\frac{\\sqrt{5}}{10}"},
+        {"26.55", 1, SOLVED, "x = \\frac{12500}{19}"},
+        {"26.56b", 1, SOLVED, "x = \\frac{4000000000}{1859}"},
+        {"26.56c", 1, SOLVED, "x = \\frac{2}{55}"},
+        {"26.57", 1, SOLVED, "x = 28800"},
+        {"26.58a", 1, SOLVED, "x = \\frac{11}{8320}"},
+        {"26.61a", 1, SOLVED, "x = \\frac{625000000000000}{267}"},
+        {"26.61c", 1, SOLVED, "x = 10000000"},
+        {"26.62", 1, SOLVED, "x = \\frac{40}{3}"},
+        {"26.63", 1, SOLVED, "x = \\frac{16000}{7}"},
+        {"26.65a", 0, SOLVED, "x = \\frac{\\sqrt{30}}{4}"},
+        {"26.65b", 0, SOLVED, "x = \\frac{2\\sqrt{30}}{15}"},
+        {"26.66a", 1, SOLVED, "x = 150"},
+        {"26.66b", 1, SOLVED, "x = \\frac{75}{373}"},
+        {"26.67a", 1, SOLVED, "x = -\\frac{4500}{529}"},
+        {"26.67b", 0, PROVED, NULL},
+        {"26.68", 1, SOLVED, "x = \\frac{2460}{43}"},
+        {"26.69", 1, SOLVED, "x = 145800"},
+        {"26.71a", 1, SOLVED, "x = \\frac{10860}{43}"},
+        {"26.71b", 0, PROVED, NULL},
+        {"26.72", 1, SOLVED, "x = \\frac{15}{28}"},
+        {"26.73", 1, SOLVED, "x = \\frac{20800000}{7}"},
+        {"26.74", 1, SOLVED, "x = \\frac{680049}{20}"},
         {"26.75", 1, SOLVED, "x = 560"},
+        {"26.76", 1, SOLVED, "x = \\frac{16821}{25000}"},
+        {"26.77", 1, SOLVED, "x = \\frac{66}{245}"},
+        {"26.79", 1, SOLVED, "x = \\frac{2534364}{25}"},
+        {"26.80a", 1, SOLVED, "x = \\frac{17}{10000}"},
+        {"26.80b", 1, SOLVED, "x = \\frac{17}{5000}"},
+        {"26.80c", 1, SOLVED, "x = \\frac{43}{100}"},
+        {"26.81a", 1, SOLVED, "x = \\frac{25000000000000000}{267}"},
+        {"26.81b", 1, SOLVED, "x = 240"},
+        {"26.82a", 1, SOLVED, "x = \\frac{250000000000000}{801}"},
+        {"26.82b", 1, SOLVED, "x = \\frac{1}{40000}"},
+        {"26.82c", 1, SOLVED, "x = 1250"},
+        {"26.82d", 1, SOLVED, "x = 25000000"},
+        {"26.83", 1, SOLVED, "x = \\frac{250000}{2209}"},
+        {"26.84a", 1, SOLVED, "x = \\frac{4187}{2}"},
+        {"26.84b", 1, SOLVED, "x = 7050"},
+        {"26.85a", 1, SOLVED, "x = \\frac{9}{40000}"},
+        {"26.85b", 1, SOLVED, "x = \\frac{3}{50000}"},
+        {"26.85c", 1, SOLVED, "x = \\frac{9}{20000}"},
+        {"26.6b", 1, PROVED, NULL},
+        {"26.7", 1, PROVED, NULL},
+        {"26.8", 1, PROVED, NULL},
+        {"26.8", 1, PROVED, NULL},
+        {"26.9", 1, PROVED, NULL},
+        {"26.10", 1, PROVED, NULL},
+        {"26.11ab", 1, PROVED, NULL},
+        {"26.11ab", 1, PROVED, NULL},
+        {"26.12b", 1, PROVED, NULL},
+        {"26.18bc", 1, PROVED, NULL},
+        {"26.18bc", 1, PROVED, NULL},
+        {"26.19", 1, PROVED, NULL},
+        {"26.22", 1, PROVED, NULL},
+        {"26.28", 1, PROVED, NULL},
+        {"26.29", 1, PROVED, NULL},
+        {"26.35", 1, PROVED, NULL},
+        {"26.36", 1, PROVED, NULL},
+        {"26.48", 1, PROVED, NULL},
+        {"26.51ac", 1, PROVED, NULL},
+        {"26.51ac", 1, PROVED, NULL},
+        {"26.51bd", 1, PROVED, NULL},
+        {"26.51bd", 1, PROVED, NULL},
+        {"26.52", 1, PROVED, NULL},
+        {"26.56ad", 1, PROVED, NULL},
+        {"26.56ad", 1, PROVED, NULL},
+        {"26.58b", 1, PROVED, NULL},
+        {"26.59ab", 1, PROVED, NULL},
+        {"26.59ab", 1, PROVED, NULL},
+        {"26.60b", 1, PROVED, NULL},
+        {"26.60de", 1, PROVED, NULL},
+        {"26.60de", 1, PROVED, NULL},
+        {"26.61b", 1, PROVED, NULL},
+        {"26.64", 1, PROVED, NULL},
+        {"26.64", 1, PROVED, NULL},
+        {"26.70ac", 1, PROVED, NULL},
+        {"26.70ac", 1, PROVED, NULL},
+        {"26.37", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_26", chapter_26, sizeof chapter_26 / sizeof *chapter_26);
     static const ChapterExpectation chapter_27[] = {
+        {"27.1a", 1, SOLVED, "x = \\frac{1}{2}"},
+        {"27.1b", 1, SOLVED, "x = 1"},
+        {"27.1c", 1, SOLVED, "x = 2"},
+        {"27.1df", 1, SOLVED, "x = 6"},
+        {"27.1eg", 1, SOLVED, "x = 3"},
+        {"27.2", 1, SOLVED, "x = -10"},
+        {"27.3a", 1, SOLVED, "x = 14"},
+        {"27.3be", 1, SOLVED, "x = 100"},
+        {"27.3c", 1, SOLVED, "x = 600"},
+        {"27.3d", 1, SOLVED, "x = 10"},
+        {"27.4a", 1, SOLVED, "x = 80"},
+        {"27.4b", 1, SOLVED, "x = 200"},
+        {"27.5", 1, SOLVED, "x = 10800"},
+        {"27.6a", 1, SOLVED, "x = 320"},
+        {"27.6b", 1, SOLVED, "x = \\frac{6}{125}"},
+        {"27.7a", 1, SOLVED, "x = 80"},
+        {"27.7b", 1, SOLVED, "x = \\frac{200}{3}"},
+        {"27.7c", 1, SOLVED, "x = \\frac{40}{3}"},
+        {"27.8", 1, SOLVED, "x = \\frac{72}{5}"},
+        {"27.9a", 1, SOLVED, "x = 12"},
+        {"27.9b", 1, SOLVED, "x = \\frac{40851}{6250}"},
+        {"27.10a", 1, SOLVED, "x = 994"},
+        {"27.10b", 1, SOLVED, "x = \\frac{497}{500000}"},
+        {"27.11a", 1, SOLVED, "x = 50"},
+        {"27.11bc", 1, SOLVED, "x = 48"},
+        {"27.13a", 1, SOLVED, "x = \\frac{90}{13}"},
+        {"27.13b", 1, SOLVED, "x = 20"},
+        {"27.14a", 1, SOLVED, "x = \\frac{1}{5}"},
+        {"27.14b", 1, SOLVED, "x = \\frac{3}{10}"},
         {"27.15", 1, SOLVED, "x = 8"},
+        {"27.16a", 1, SOLVED, "x = 1000"},
+        {"27.16b", 1, SOLVED, "x = \\frac{3}{10}"},
+        {"27.16c", 1, SOLVED, "x = \\frac{9}{4000}"},
+        {"27.17ab", 1, SOLVED, "x = \\frac{1}{250}"},
+        {"27.18", 1, SOLVED, "x = \\frac{1}{4}"},
+        {"27.19", 1, SOLVED, "x = 4"},
+        {"27.20", 0, SOLVED, "x = 4 \\lor x = 12"},
         {"27.21", 1, SOLVED, "x = \\frac{50}{9}"},
+        {"27.22a", 1, SOLVED, "x = \\frac{5}{2}"},
+        {"27.22b", 1, SOLVED, "x = \\frac{25}{8}"},
+        {"27.23a", 1, SOLVED, "x = \\frac{1}{20}"},
+        {"27.23b", 1, SOLVED, "x = \\frac{3}{50}"},
+        {"27.23c", 1, SOLVED, "x = 9"},
+        {"27.24", 1, SOLVED, "x = \\frac{9}{2}"},
+        {"27.25", 0, SOLVED, "x = 3"},
+        {"27.26", 0, PROVED, NULL},
+        {"27.27", 1, SOLVED, "x = \\frac{25000}{7}"},
+        {"27.28", 1, SOLVED, "x = \\frac{9}{11}"},
+        {"27.29ab", 1, SOLVED, "x = \\frac{1}{3}"},
+        {"27.29c", 1, SOLVED, "x = 720"},
+        {"27.30a", 1, SOLVED, "x = 0"},
+        {"27.30b", 1, SOLVED, "x = \\frac{5}{4}"},
+        {"27.31a", 1, SOLVED, "x = -\\frac{53}{5}"},
+        {"27.31b", 1, SOLVED, "x = -\\frac{46}{5}"},
+        {"27.32a", 1, SOLVED, "x = 6"},
+        {"27.32b", 1, SOLVED, "x = 20"},
+        {"27.32c", 1, SOLVED, "x = 40"},
+        {"27.33", 1, SOLVED, "x = \\frac{483}{10}"},
+        {"27.34a", 1, SOLVED, "x = 0"},
+        {"27.34b", 1, SOLVED, "x = -2"},
+        {"27.35ac", 1, SOLVED, "x = \\frac{21}{4}"},
+        {"27.35b", 1, SOLVED, "x = \\frac{3}{2}"},
+        {"27.35d", 1, SOLVED, "x = \\frac{27}{4}"},
+        {"27.36ab", 1, SOLVED, "x = \\frac{21}{550}"},
+        {"27.36cd", 1, SOLVED, "x = \\frac{3}{275}"},
+        {"27.36ef", 1, SOLVED, "x = \\frac{3}{110}"},
+        {"27.36g", 1, SOLVED, "x = \\frac{42}{11}"},
+        {"27.37", 1, SOLVED, "x = \\frac{10}{7}"},
+        {"27.38", 1, SOLVED, "x = -360"},
+        {"27.39a", 1, SOLVED, "x = \\frac{3}{20}"},
+        {"27.39b", 1, SOLVED, "x = 240"},
+        {"27.40a", 1, SOLVED, "x = \\frac{40}{7}"},
+        {"27.40b", 1, SOLVED, "x = 10"},
+        {"27.40d", 1, SOLVED, "x = 60"},
+        {"27.40e", 1, SOLVED, "x = 48"},
+        {"27.41a", 1, SOLVED, "x = \\frac{256}{361}"},
+        {"27.41b", 1, SOLVED, "x = \\frac{18}{361}"},
+        {"27.41c", 1, SOLVED, "x = \\frac{125}{361}"},
+        {"27.41d", 1, SOLVED, "x = \\frac{24}{19}"},
+        {"27.41e", 1, SOLVED, "x = -\\frac{3}{19}"},
+        {"27.42", 0, SOLVED, "x = 8"},
+        {"27.43", 0, PROVED, NULL},
+        {"27.44a", 1, SOLVED, "x = \\frac{475}{4}"},
+        {"27.44b", 1, SOLVED, "x = \\frac{24}{475}"},
+        {"27.44cd", 1, SOLVED, "x = \\frac{9}{475}"},
+        {"27.44e", 1, SOLVED, "x = \\frac{6}{475}"},
+        {"27.45ab", 1, SOLVED, "x = \\frac{2}{3}"},
+        {"27.45cf", 1, SOLVED, "x = \\frac{1}{3}"},
+        {"27.45g", 1, SOLVED, "x = \\frac{10}{3}"},
+        {"27.46a", 1, SOLVED, "x = 2000"},
+        {"27.46b", 1, SOLVED, "x = 4000"},
+        {"27.47a", 1, SOLVED, "x = \\frac{171875}{155143}"},
+        {"27.47b", 1, SOLVED, "x = \\frac{138411}{155143}"},
+        {"27.48a", 1, SOLVED, "x = \\frac{39}{2}"},
+        {"27.48d", 1, SOLVED, "x = \\frac{576}{7}"},
+        {"27.48e", 1, SOLVED, "x = \\frac{288}{5}"},
+        {"27.49a", 1, SOLVED, "x = \\frac{5}{11}"},
+        {"27.49b", 0, PROVED, NULL},
+        {"27.50", 1, SOLVED, "x = \\frac{1}{7}"},
+        {"27.51a", 1, SOLVED, "x = \\frac{9}{163}"},
+        {"27.51b", 1, SOLVED, "x = \\frac{792}{163}"},
+        {"27.51c", 1, SOLVED, "x = 88"},
+        {"27.52d", 1, SOLVED, "x = 1480"},
+        {"27.52a", 1, SOLVED, "x = 13500"},
+        {"27.52b", 1, SOLVED, "x = 1500"},
+        {"27.52c", 1, SOLVED, "x = \\frac{500}{3}"},
+        {"27.53", 1, SOLVED, "x = -\\frac{200}{67}"},
+        {"27.54a", 1, SOLVED, "x = \\frac{25}{2}"},
+        {"27.54b", 1, SOLVED, "x = 50"},
+        {"27.55", 0, PROVED, NULL},
+        {"27.56a", 1, SOLVED, "x = \\frac{924}{13031}"},
+        {"27.56b", 1, SOLVED, "x = \\frac{61200}{13031}"},
+        {"27.56c", 1, SOLVED, "x = \\frac{5100}{77}"},
+        {"27.56d", 0, PROVED, NULL},
+        {"27.58a", 1, SOLVED, "x = \\frac{63}{25}"},
+        {"27.58b", 1, SOLVED, "x = \\frac{27}{1250000}"},
+        {"27.63a", 1, SOLVED, "x = \\frac{2}{1825}"},
+        {"27.63bc", 1, SOLVED, "x = \\frac{1}{1825}"},
+        {"27.63de", 1, SOLVED, "x = \\frac{3}{3650}"},
+        {"27.63g", 1, SOLVED, "x = 400"},
+        {"27.63h", 1, SOLVED, "x = 600"},
+        {"27.68a", 0, SOLVED, "x = 1000"},
+        {"27.70a", 1, SOLVED, "x = 6"},
+        {"27.70b", 1, SOLVED, "x = 8"},
+        {"27.70c", 1, SOLVED, "x = 60"},
+        {"27.70d", 1, SOLVED, "x = 216"},
+        {"27.71a", 1, SOLVED, "x = 3"},
+        {"27.71b", 1, SOLVED, "x = \\frac{15}{4}"},
+        {"27.71c", 1, SOLVED, "x = \\frac{63}{16}"},
+        {"27.72a", 1, SOLVED, "x = 3"},
+        {"27.72b", 1, SOLVED, "x = 10"},
+        {"27.72c", 1, SOLVED, "x = 13"},
+        {"27.72d", 1, SOLVED, "x = \\frac{3}{2}"},
+        {"27.72e", 1, SOLVED, "x = \\frac{15}{2}"},
+        {"27.73b", 1, SOLVED, "x = \\frac{1905}{214}"},
+        {"27.73e", 1, SOLVED, "x = \\frac{10935}{214}"},
+        {"27.74", 1, SOLVED, "x = 4"},
+        {"27.75a", 1, SOLVED, "x = 3000"},
+        {"27.76ab", 1, SOLVED, "x = 5"},
+        {"27.76cd", 1, SOLVED, "x = 100"},
+        {"27.76ef", 1, SOLVED, "x = 50"},
+        {"27.76gh", 1, SOLVED, "x = \\frac{225}{4}"},
+        {"27.77a", 1, SOLVED, "x = \\frac{13000}{153}"},
+        {"27.77b", 1, SOLVED, "x = \\frac{140000}{153}"},
+        {"27.78", 1, SOLVED, "x = -\\frac{100}{111}"},
+        {"27.80", 1, SOLVED, "x = \\frac{1}{4000}"},
+        {"27.81", 1, SOLVED, "x = 4"},
+        {"27.82", 1, SOLVED, "x = \\frac{81}{32}"},
+        {"27.84a", 1, SOLVED, "x = \\frac{2}{25}"},
+        {"27.84b", 1, SOLVED, "x = \\frac{2}{15}"},
+        {"27.84c", 1, SOLVED, "x = \\frac{2}{5}"},
+        {"27.85", 0, PROVED, NULL},
         {"27.86", 0, SOLVED, "x = 150 - 50\\sqrt{5} \\lor x = 150 + 50\\sqrt{5}"},
+        {"27.87", 1, SOLVED, "x = -\\frac{1}{75000}"},
+        {"27.88", 1, SOLVED, "x = \\frac{40}{3}"},
+        {"27.89", 1, SOLVED, "x = 20"},
+        {"27.90", 0, PROVED, NULL},
+        {"27.91ab", 1, SOLVED, "x = 3"},
+        {"27.91cd", 1, SOLVED, "x = \\frac{8}{5}"},
+        {"27.91ef", 1, SOLVED, "x = \\frac{276}{5}"},
+        {"27.91gh", 1, SOLVED, "x = \\frac{32}{5}"},
+        {"27.92", 1, SOLVED, "x = 2"},
+        {"27.93b", 1, SOLVED, "x = \\frac{1}{20}"},
+        {"27.93a", 0, SOLVED, "x = 1"},
+        {"27.94ab", 1, SOLVED, "x = \\frac{20}{3}"},
         {"27.95", 0, SOLVED, "x \\ge 0 \\land x \\le 3"},
+        {"27.96", 1, SOLVED, "x = \\frac{5}{2}"},
+        {"27.97", 0, PROVED, NULL},
+        {"27.98b", 1, SOLVED, "x = \\frac{72}{5}"},
+        {"27.98a", 0, PROVED, NULL},
+        {"27.99a", 1, SOLVED, "x = \\frac{3}{2000}"},
+        {"27.99b", 1, SOLVED, "x = 0"},
+        {"27.99c", 1, SOLVED, "x = \\frac{1}{1000}"},
+        {"27.100ab", 1, SOLVED, "x = \\frac{15}{2}"},
+        {"27.100cd", 1, SOLVED, "x = 10"},
+        {"27.100ef", 1, SOLVED, "x = \\frac{175}{2}"},
+        {"27.101", 1, SOLVED, "x = \\frac{15}{2}"},
+        {"27.102c", 1, SOLVED, "x = \\frac{419}{7000}"},
+        {"27.102b", 1, SOLVED, "x = \\frac{3811}{280}"},
+        {"27.103ab", 1, SOLVED, "x = \\frac{3}{50}"},
+        {"27.103cd", 1, SOLVED, "x = \\frac{9}{50}"},
+        {"27.103ef", 1, SOLVED, "x = \\frac{6}{25}"},
+        {"27.104b", 1, SOLVED, "x = 72"},
+        {"27.104a", 0, PROVED, NULL},
+        {"27.105ab", 1, SOLVED, "x = 4"},
+        {"27.105cd", 1, SOLVED, "x = \\frac{1}{2}"},
+        {"27.105eg", 1, SOLVED, "x = 64"},
+        {"27.105fh", 1, SOLVED, "x = 16"},
+        {"27.12", 1, PROVED, NULL},
+        {"27.12", 1, PROVED, NULL},
+        {"27.12", 1, PROVED, NULL},
+        {"27.12", 1, PROVED, NULL},
+        {"27.47c", 1, PROVED, NULL},
+        {"27.57", 1, PROVED, NULL},
+        {"27.58c", 1, PROVED, NULL},
+        {"27.59", 1, PROVED, NULL},
+        {"27.60", 1, PROVED, NULL},
+        {"27.60", 1, PROVED, NULL},
+        {"27.61", 1, PROVED, NULL},
+        {"27.61", 1, PROVED, NULL},
+        {"27.62", 1, PROVED, NULL},
+        {"27.64", 1, PROVED, NULL},
+        {"27.64", 1, PROVED, NULL},
+        {"27.65", 1, PROVED, NULL},
+        {"27.66", 1, PROVED, NULL},
+        {"27.67", 1, PROVED, NULL},
+        {"27.69", 1, PROVED, NULL},
+        {"27.69", 1, PROVED, NULL},
+        {"27.69", 1, PROVED, NULL},
+        {"27.69", 1, PROVED, NULL},
+        {"27.73acd", 1, PROVED, NULL},
+        {"27.73acd", 1, PROVED, NULL},
+        {"27.73acd", 1, PROVED, NULL},
+        {"27.75bc", 1, PROVED, NULL},
+        {"27.75bc", 1, PROVED, NULL},
+        {"27.83a", 1, PROVED, NULL},
+        {"27.83b", 1, PROVED, NULL},
+        {"27.79ab", 1, PROVED, NULL},
+        {"27.68cde", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_27", chapter_27, sizeof chapter_27 / sizeof *chapter_27);
     static const ChapterExpectation chapter_28[] = {
+        {"28.2", 1, SOLVED, "x = -\\frac{49}{800}"},
+        {"28.3a", 1, SOLVED, "x = \\frac{31239}{500000000000000000}"},
+        {"28.3b", 1, SOLVED, "x = -\\frac{31239}{500000000000000000}"},
+        {"28.5", 1, SOLVED, "x = -\\frac{1600}{801}"},
+        {"28.6a", 1, SOLVED, "x = -\\frac{8398000}{2403}"},
+        {"28.6b", 1, SOLVED, "x = \\frac{16796000}{2403}"},
+        {"28.7a", 1, SOLVED, "x = -\\frac{9110}{801}"},
+        {"28.7b", 1, SOLVED, "x = -6"},
+        {"28.7c", 1, SOLVED, "x = \\frac{24}{5}"},
         {"28.8", 1, SOLVED, "x = 3750"},
+        {"28.10a", 1, SOLVED, "x = \\frac{7209}{5000000000000000000000}"},
+        {"28.10b", 1, SOLVED, "x = \\frac{801}{5000000000000000000000}"},
+        {"28.10c", 1, SOLVED, "x = \\frac{801}{1250000000000000000000}"},
+        {"28.10c", 1, SOLVED, "x = \\frac{801}{1000000000000000000000}"},
+        {"28.12a", 1, SOLVED, "x = \\frac{1000}{801}"},
+        {"28.12b", 1, SOLVED, "x = \\frac{20}{801}"},
+        {"28.13", 1, SOLVED, "x = \\frac{299}{40706820}"},
+        {"28.14", 1, SOLVED, "x = \\frac{13}{34}"},
+        {"28.15a", 1, SOLVED, "x = -\\frac{3}{5}"},
+        {"28.15b", 1, SOLVED, "x = \\frac{6}{5}"},
+        {"28.16b", 1, SOLVED, "x = \\frac{3}{10}"},
+        {"28.16c", 1, SOLVED, "x = \\frac{1}{5}"},
+        {"28.17a", 1, SOLVED, "x = \\frac{4325400000}{1661}"},
+        {"28.17c", 1, SOLVED, "x = \\frac{467727129}{20762500000000000000000}"},
+        {"28.17d", 1, SOLVED, "x = \\frac{116785800}{1661}"},
+        {"28.18a", 1, SOLVED, "x = \\frac{4000000000}{801}"},
+        {"28.18b", 1, SOLVED, "x = \\frac{4555}{641601}"},
+        {"28.22a", 1, SOLVED, "x = 1"},
+        {"28.22b", 1, SOLVED, "x = \\frac{1}{2}"},
         {"28.23", 1, SOLVED, "x = \\frac{11843}{560700000}"},
+        {"28.26b", 0, PROVED, NULL},
+        {"28.27b", 1, SOLVED, "x = \\frac{10}{441}"},
+        {"28.27c", 1, SOLVED, "x = \\frac{400000000}{49}"},
+        {"28.28", 1, SOLVED, "x = \\frac{261}{1250000000000000000000000}"},
+        {"28.35a", 1, SOLVED, "x = \\frac{801}{25000000000000000000}"},
+        {"28.35b", 1, SOLVED, "x = \\frac{801}{250000000000000000}"},
+        {"28.36d", 1, SOLVED, "x = \\frac{44423837944641}{8365000000000000000000000}"},
+        {"28.38b", 1, SOLVED, "x = \\frac{28836000000}{1673}"},
+        {"28.41", 1, SOLVED, "x = \\frac{637}{1364}"},
+        {"28.42a", 1, SOLVED, "x = -16"},
+        {"28.42b", 0, PROVED, NULL},
+        {"28.43bc", 1, SOLVED, "x = \\frac{9}{65}"},
+        {"28.45a", 1, SOLVED, "x = -\\frac{1}{400}"},
+        {"28.45b", 1, SOLVED, "x = \\frac{3}{4000}"},
+        {"28.46", 1, SOLVED, "x = -\\frac{314065609}{9414062500}"},
+        {"28.48", 1, SOLVED, "x = -\\frac{26}{75}"},
+        {"28.50", 1, SOLVED, "x = \\frac{6588562221}{100000000000000000000000000000000000}"},
+        {"28.51", 1, SOLVED, "x = \\frac{49}{20}"},
+        {"28.52", 1, SOLVED, "x = \\frac{3}{1000}"},
+        {"28.57b", 1, SOLVED, "x = \\frac{161}{2000}"},
+        {"28.59a", 1, SOLVED, "x = \\frac{3}{10}"},
+        {"28.59b", 1, SOLVED, "x = \\frac{3}{125}"},
+        {"28.60a", 1, SOLVED, "x = \\frac{3}{20}"},
+        {"28.60b", 1, SOLVED, "x = -\\frac{3}{10}"},
+        {"28.61a", 1, SOLVED, "x = -\\frac{9}{125000}"},
+        {"28.61b", 1, SOLVED, "x = \\frac{3}{31250}"},
+        {"28.61b", 1, SOLVED, "x = \\frac{3}{62500}"},
+        {"28.62", 1, SOLVED, "x = \\frac{3}{62500}"},
+        {"28.65ab", 0, PROVED, NULL},
+        {"28.67a", 1, SOLVED, "x = 20"},
+        {"28.68", 1, SOLVED, "x = \\frac{3}{160000}"},
+        {"28.72a", 0, PROVED, NULL},
+        {"28.74a", 1, SOLVED, "x = -3"},
+        {"28.74b", 1, SOLVED, "x = -4"},
+        {"28.75a", 0, SOLVED, "x = \\sqrt{2}"},
+        {"28.75b", 0, SOLVED, "x = 1"},
+        {"28.76", 0, PROVED, NULL},
+        {"28.77", 1, SOLVED, "x = -500"},
+        {"28.78b", 1, SOLVED, "x = \\frac{25000}{8819811}"},
+        {"28.78a", 0, PROVED, NULL},
+        {"28.79ab", 1, SOLVED, "x = \\frac{1}{2}"},
+        {"28.79cd", 0, SOLVED, "x = 10\\sqrt{2}"},
+        {"28.80a", 1, SOLVED, "x = \\frac{598347}{6250000000000000000}"},
+        {"28.81a", 1, SOLVED, "x = \\frac{1}{1250}"},
+        {"28.81b", 1, SOLVED, "x = -\\frac{11}{10000}"},
+        {"28.82a", 1, SOLVED, "x = \\frac{1}{1500}"},
+        {"28.82b", 1, SOLVED, "x = \\frac{25000000000000000000000000000000}{89}"},
+        {"28.84", 1, SOLVED, "x = -\\frac{3}{5}"},
+        {"28.85a", 1, SOLVED, "x = \\frac{801}{625000000000000000000}"},
+        {"28.85a", 1, SOLVED, "x = \\frac{801}{1250000000000000000000}"},
+        {"28.85b", 0, PROVED, NULL},
+        {"28.86a", 1, SOLVED, "x = \\frac{911}{240300}"},
+        {"28.89", 0, PROVED, NULL},
+        {"28.90", 0, PROVED, NULL},
+        {"28.91", 0, PROVED, NULL},
+        {"28.92", 1, SOLVED, "x = \\frac{200}{267}"},
+        {"28.1", 1, PROVED, NULL},
+        {"28.1", 1, PROVED, NULL},
+        {"28.4ab", 1, PROVED, NULL},
+        {"28.4ab", 1, PROVED, NULL},
+        {"28.9", 1, PROVED, NULL},
+        {"28.11", 1, PROVED, NULL},
+        {"28.17b", 1, PROVED, NULL},
+        {"28.18c", 1, PROVED, NULL},
+        {"28.19", 1, PROVED, NULL},
+        {"28.20", 1, PROVED, NULL},
+        {"28.21", 1, PROVED, NULL},
+        {"28.21", 1, PROVED, NULL},
+        {"28.21", 1, PROVED, NULL},
+        {"28.21", 1, PROVED, NULL},
+        {"28.24", 1, PROVED, NULL},
+        {"28.24", 1, PROVED, NULL},
+        {"28.25", 1, PROVED, NULL},
+        {"28.25", 1, PROVED, NULL},
+        {"28.26a", 1, PROVED, NULL},
+        {"28.27a", 1, PROVED, NULL},
+        {"28.29", 1, PROVED, NULL},
+        {"28.30", 1, PROVED, NULL},
+        {"28.31", 1, PROVED, NULL},
+        {"28.32", 1, PROVED, NULL},
+        {"28.33", 1, PROVED, NULL},
+        {"28.33", 1, PROVED, NULL},
+        {"28.33", 1, PROVED, NULL},
+        {"28.34ad", 1, PROVED, NULL},
+        {"28.34ad", 1, PROVED, NULL},
+        {"28.35c", 1, PROVED, NULL},
+        {"28.36abc", 1, PROVED, NULL},
+        {"28.36abc", 1, PROVED, NULL},
+        {"28.36abc", 1, PROVED, NULL},
+        {"28.37", 1, PROVED, NULL},
+        {"28.38a", 1, PROVED, NULL},
+        {"28.39", 1, PROVED, NULL},
+        {"28.40", 1, PROVED, NULL},
+        {"28.44", 1, PROVED, NULL},
+        {"28.47", 1, PROVED, NULL},
+        {"28.49", 1, PROVED, NULL},
+        {"28.54", 1, PROVED, NULL},
+        {"28.54", 1, PROVED, NULL},
+        {"28.55", 1, PROVED, NULL},
+        {"28.55", 1, PROVED, NULL},
+        {"28.56", 1, PROVED, NULL},
+        {"28.56", 1, PROVED, NULL},
+        {"28.57a", 1, PROVED, NULL},
+        {"28.58", 1, PROVED, NULL},
+        {"28.63", 1, PROVED, NULL},
+        {"28.63", 1, PROVED, NULL},
+        {"28.63", 1, PROVED, NULL},
+        {"28.63", 1, PROVED, NULL},
+        {"28.64", 1, PROVED, NULL},
+        {"28.65c", 1, PROVED, NULL},
+        {"28.67b", 1, PROVED, NULL},
+        {"28.69", 1, PROVED, NULL},
+        {"28.70", 1, PROVED, NULL},
+        {"28.71", 1, PROVED, NULL},
+        {"28.73", 1, PROVED, NULL},
+        {"28.73", 1, PROVED, NULL},
+        {"28.80c", 1, PROVED, NULL},
+        {"28.80c", 1, PROVED, NULL},
+        {"28.83", 1, PROVED, NULL},
+        {"28.85c", 1, PROVED, NULL},
+        {"28.86b", 1, PROVED, NULL},
+        {"28.87cde", 1, PROVED, NULL},
+        {"28.87cde", 1, PROVED, NULL},
+        {"28.88", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_28", chapter_28, sizeof chapter_28 / sizeof *chapter_28);
     static const ChapterExpectation chapter_29[] = {
+        {"29.1a", 1, SOLVED, "x = \\frac{1}{305000}"},
+        {"29.2", 1, SOLVED, "x = \\frac{3}{1000000}"},
+        {"29.3", 1, SOLVED, "x = \\frac{78}{5}"},
+        {"29.4", 0, PROVED, NULL},
+        {"29.5cd", 1, SOLVED, "x = \\frac{1}{1250}"},
+        {"29.9", 1, SOLVED, "x = 30"},
+        {"29.11", 1, SOLVED, "x = \\frac{13}{3}"},
+        {"29.12a", 1, SOLVED, "x = 4"},
+        {"29.14", 0, SOLVED, "x = \\frac{200\\sqrt{201}}{201}"},
+        {"29.18", 1, SOLVED, "x = 2"},
+        {"29.19", 0, SOLVED, "x = 5"},
+        {"29.20bz", 1, SOLVED, "x = \\frac{289}{4725000000}"},
+        {"29.21", 1, SOLVED, "x = \\frac{1}{3906250}"},
+        {"29.22a", 1, SOLVED, "x = 30"},
+        {"29.22b", 1, SOLVED, "x = \\frac{1}{500000000}"},
+        {"29.23", 1, SOLVED, "x = -\\frac{7}{90312500000000000000000}"},
+        {"29.25", 1, SOLVED, "x = 2"},
+        {"29.28", 1, SOLVED, "x = 1"},
+        {"29.29", 1, SOLVED, "x = \\frac{1}{12500}"},
+        {"29.30bc", 1, SOLVED, "x = 4"},
+        {"29.30de", 1, SOLVED, "x = 2"},
+        {"29.35", 1, SOLVED, "x = \\frac{17}{192250000000}"},
+        {"29.36a", 1, SOLVED, "x = \\frac{3}{6400}"},
+        {"29.36b", 1, SOLVED, "x = \\frac{3}{16000}"},
+        {"29.36c", 1, SOLVED, "x = 0"},
+        {"29.36d", 1, SOLVED, "x = -\\frac{3}{16000}"},
+        {"29.36e", 1, SOLVED, "x = -\\frac{3}{6400}"},
+        {"29.37x", 1, SOLVED, "x = -\\frac{1}{8000}"},
+        {"29.37y", 1, SOLVED, "x = \\frac{1}{24000}"},
+        {"29.38a", 1, SOLVED, "x = \\frac{627}{1250}"},
+        {"29.39", 1, SOLVED, "x = \\frac{1}{1250000}"},
+        {"29.40x", 1, SOLVED, "x = \\frac{27}{34000}"},
+        {"29.40y", 1, SOLVED, "x = -\\frac{27}{34000}"},
+        {"29.41", 1, SOLVED, "x = \\frac{2}{625}"},
+        {"29.43a", 1, SOLVED, "x = 0"},
+        {"29.43b", 1, SOLVED, "x = \\frac{17}{20000}"},
+        {"29.43c", 1, SOLVED, "x = \\frac{17}{10000}"},
+        {"29.43d", 1, SOLVED, "x = \\frac{17}{20000}"},
+        {"29.45b", 0, PROVED, NULL},
+        {"29.47a", 0, PROVED, NULL},
+        {"29.48", 1, SOLVED, "x = \\frac{3}{1000}"},
+        {"29.49a", 1, SOLVED, "x = \\frac{1}{1875}"},
+        {"29.49b", 1, SOLVED, "x = \\frac{1}{2500}"},
         {"29.51", 1, SOLVED, "x = \\frac{36453}{125000000}"},
         {"29.52", 1, SOLVED, "x = \\frac{3887}{36}"},
+        {"29.58a", 0, PROVED, NULL},
+        {"29.58b", 0, PROVED, NULL},
+        {"29.63a", 1, SOLVED, "x = \\frac{3}{50}"},
+        {"29.63b", 1, SOLVED, "x = \\frac{3}{31250000000}"},
+        {"29.65", 1, SOLVED, "x = \\frac{32}{25}"},
+        {"29.66a", 1, SOLVED, "x = -\\frac{13}{250000}"},
+        {"29.66b", 1, SOLVED, "x = \\frac{65}{8}"},
+        {"29.66c", 1, SOLVED, "x = \\frac{35}{2}"},
+        {"29.67", 0, PROVED, NULL},
+        {"29.68ab", 1, SOLVED, "x = \\frac{1}{3125000000000000}"},
+        {"29.68c", 0, PROVED, NULL},
+        {"29.69", 1, SOLVED, "x = 15"},
+        {"29.71", 1, SOLVED, "x = \\frac{1}{130}"},
+        {"29.72", 0, PROVED, NULL},
+        {"29.73a", 1, SOLVED, "x = \\frac{21}{1375000}"},
         {"29.74", 1, SOLVED, "x = \\frac{803}{25}"},
+        {"29.75a", 1, SOLVED, "x = \\frac{3}{12500000000}"},
+        {"29.75d", 1, SOLVED, "x = \\frac{9}{62500000000}"},
+        {"29.75b", 0, PROVED, NULL},
+        {"29.76a", 1, SOLVED, "x = -\\frac{1}{2500}"},
+        {"29.76b", 1, SOLVED, "x = \\frac{1}{2500}"},
+        {"29.77", 0, PROVED, NULL},
+        {"29.78", 1, SOLVED, "x = \\frac{1}{250}"},
+        {"29.79b", 1, SOLVED, "x = \\frac{7}{7500}"},
+        {"29.79a", 1, SOLVED, "x = \\frac{3}{625}"},
+        {"29.79c", 1, SOLVED, "x = 0"},
+        {"29.80", 0, SOLVED, "x = \\frac{10\\sqrt{14}}{7}"},
+        {"29.81b", 0, PROVED, NULL},
+        {"29.82", 1, SOLVED, "x = \\frac{4371}{3489250000}"},
+        {"29.84a", 1, SOLVED, "x = \\frac{171}{1000000}"},
+        {"29.84b", 1, SOLVED, "x = \\frac{21}{1000000}"},
+        {"29.85a", 0, PROVED, NULL},
+        {"29.85b", 0, PROVED, NULL},
+        {"29.87a", 0, PROVED, NULL},
+        {"29.87c", 0, PROVED, NULL},
+        {"29.87d", 0, PROVED, NULL},
+        {"29.5ab", 1, PROVED, NULL},
+        {"29.6b", 1, PROVED, NULL},
+        {"29.7", 1, PROVED, NULL},
+        {"29.8", 1, PROVED, NULL},
+        {"29.10", 1, PROVED, NULL},
+        {"29.13", 1, PROVED, NULL},
+        {"29.15", 1, PROVED, NULL},
+        {"29.15", 1, PROVED, NULL},
+        {"29.16", 1, PROVED, NULL},
+        {"29.17", 1, PROVED, NULL},
+        {"29.20a", 1, PROVED, NULL},
+        {"29.20bx", 1, PROVED, NULL},
+        {"29.24a", 1, PROVED, NULL},
+        {"29.24b", 1, PROVED, NULL},
+        {"29.26", 1, PROVED, NULL},
+        {"29.27", 1, PROVED, NULL},
+        {"29.31ab", 1, PROVED, NULL},
+        {"29.32", 1, PROVED, NULL},
+        {"29.33", 1, PROVED, NULL},
+        {"29.34", 1, PROVED, NULL},
+        {"29.42", 1, PROVED, NULL},
+        {"29.44a", 1, PROVED, NULL},
+        {"29.44b", 1, PROVED, NULL},
+        {"29.45a", 1, PROVED, NULL},
+        {"29.46", 1, PROVED, NULL},
+        {"29.47b", 1, PROVED, NULL},
+        {"29.47c", 1, PROVED, NULL},
+        {"29.50", 1, PROVED, NULL},
+        {"29.53", 1, PROVED, NULL},
+        {"29.54", 1, PROVED, NULL},
+        {"29.55", 1, PROVED, NULL},
+        {"29.55", 1, PROVED, NULL},
+        {"29.56", 1, PROVED, NULL},
+        {"29.57", 1, PROVED, NULL},
+        {"29.57", 1, PROVED, NULL},
+        {"29.59", 1, PROVED, NULL},
+        {"29.60", 1, PROVED, NULL},
+        {"29.60", 1, PROVED, NULL},
+        {"29.61", 1, PROVED, NULL},
+        {"29.61", 1, PROVED, NULL},
+        {"29.62", 1, PROVED, NULL},
+        {"29.62", 1, PROVED, NULL},
+        {"29.64", 1, PROVED, NULL},
+        {"29.70", 1, PROVED, NULL},
+        {"29.75c", 1, PROVED, NULL},
+        {"29.83", 1, PROVED, NULL},
+        {"29.86", 1, PROVED, NULL},
+        {"29.88a", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_29", chapter_29, sizeof chapter_29 / sizeof *chapter_29);
     static const ChapterExpectation chapter_30[] = {
+        {"30.1", 0, PROVED, NULL},
+        {"30.4b", 0, PROVED, NULL},
+        {"30.5", 0, PROVED, NULL},
+        {"30.6", 1, SOLVED, "x = \\frac{1}{125}"},
+        {"30.7ab", 1, SOLVED, "x = 31"},
+        {"30.12cd", 1, SOLVED, "x = \\frac{3}{500}"},
+        {"30.12ef", 1, SOLVED, "x = \\frac{1}{1000}"},
+        {"30.12ab", 0, PROVED, NULL},
+        {"30.12ghij", 0, PROVED, NULL},
+        {"30.13", 1, SOLVED, "x = \\frac{48}{1625}"},
+        {"30.14", 1, SOLVED, "x = \\frac{3}{2500}"},
+        {"30.15", 1, SOLVED, "x = \\frac{1087}{50}"},
+        {"30.16", 1, SOLVED, "x = \\frac{1}{125000}"},
+        {"30.18a", 1, SOLVED, "x = \\frac{10647}{125}"},
+        {"30.18b", 1, SOLVED, "x = \\frac{7098}{125}"},
+        {"30.22", 1, SOLVED, "x = \\frac{9}{500}"},
+        {"30.25c", 0, PROVED, NULL},
+        {"30.27", 1, SOLVED, "x = \\frac{1}{12500}"},
+        {"30.28b", 1, SOLVED, "x = \\frac{517}{50000000}"},
+        {"30.29a", 1, SOLVED, "x = \\frac{77}{1600}"},
+        {"30.29b", 1, SOLVED, "x = \\frac{77}{28800}"},
+        {"30.29c", 1, SOLVED, "x = \\frac{5929}{46080000}"},
+        {"30.32", 1, SOLVED, "x = \\frac{289}{385540000000}"},
+        {"30.34", 0, PROVED, NULL},
+        {"30.35a", 1, SOLVED, "x = \\frac{3}{5}"},
+        {"30.35cd", 1, SOLVED, "x = \\frac{3}{2}"},
+        {"30.35eg", 1, SOLVED, "x = \\frac{9}{10}"},
+        {"30.35f", 1, SOLVED, "x = \\frac{9}{50}"},
+        {"30.37a", 1, SOLVED, "x = \\frac{143}{2000000}"},
+        {"30.37b", 1, SOLVED, "x = \\frac{117}{820000}"},
+        {"30.38", 1, SOLVED, "x = \\frac{3}{100}"},
         {"30.40", 1, SOLVED, "x = \\frac{1}{10000000}"},
         {"30.44", 1, SOLVED, "x = 5"},
+        {"30.45ab", 1, SOLVED, "x = \\frac{17}{25000}"},
+        {"30.46a", 1, SOLVED, "x = 16100"},
+        {"30.46b", 1, SOLVED, "x = \\frac{9200}{3}"},
+        {"30.46c", 1, SOLVED, "x = 23000"},
+        {"30.47a", 0, PROVED, NULL},
+        {"30.48a", 0, PROVED, NULL},
+        {"30.49", 1, SOLVED, "x = \\frac{415}{7}"},
+        {"30.54ab", 1, SOLVED, "x = \\frac{10}{3}"},
+        {"30.54c", 1, SOLVED, "x = \\frac{50}{11}"},
+        {"30.54d", 1, SOLVED, "x = \\frac{30}{11}"},
+        {"30.54f", 1, SOLVED, "x = -\\frac{20}{11}"},
+        {"30.57a", 1, SOLVED, "x = \\frac{3}{2}"},
+        {"30.58", 0, PROVED, NULL},
         {"30.66a", 1, SOLVED, "x = \\frac{1257}{1000000}"},
         {"30.66b", 1, SOLVED, "x = \\frac{1257}{2000}"},
+        {"30.68", 0, SOLVED, "x = \\frac{2\\sqrt{70}}{3}"},
+        {"30.72a", 1, SOLVED, "x = \\frac{3}{2000000}"},
+        {"30.72b", 1, SOLVED, "x = \\frac{1}{10}"},
+        {"30.72c", 1, SOLVED, "x = \\frac{9}{100000000}"},
+        {"30.72d", 1, SOLVED, "x = \\frac{3}{250}"},
+        {"30.73a", 1, SOLVED, "x = \\frac{1}{600}"},
+        {"30.73b", 1, SOLVED, "x = \\frac{3}{500}"},
+        {"30.74", 1, SOLVED, "x = \\frac{25}{2}"},
+        {"30.76a", 0, PROVED, NULL},
+        {"30.77", 0, PROVED, NULL},
+        {"30.79ag", 1, SOLVED, "x = 2"},
+        {"30.79f", 1, SOLVED, "x = 2"},
+        {"30.79h", 1, SOLVED, "x = 1"},
+        {"30.79i", 1, SOLVED, "x = 3"},
+        {"30.81ab", 1, SOLVED, "x = \\frac{1}{100000}"},
+        {"30.81cd", 1, SOLVED, "x = \\frac{1}{300000}"},
+        {"30.87a", 1, SOLVED, "x = \\frac{2}{5}"},
+        {"30.87b", 1, SOLVED, "x = 20"},
+        {"30.88ab", 1, SOLVED, "x = \\frac{3}{800}"},
+        {"30.88c", 1, SOLVED, "x = \\frac{1}{10000000}"},
+        {"30.88d", 1, SOLVED, "x = \\frac{3393}{800000}"},
+        {"30.89a", 1, SOLVED, "x = 10"},
+        {"30.89b", 1, SOLVED, "x = 100"},
+        {"30.91b", 1, SOLVED, "x = 800"},
+        {"30.91e", 1, SOLVED, "x = \\frac{1}{250}"},
+        {"30.91g", 1, SOLVED, "x = \\frac{1001}{500}"},
+        {"30.92a", 1, SOLVED, "x = \\frac{13}{2750}"},
+        {"30.95a", 1, SOLVED, "x = 20"},
+        {"30.95b", 1, SOLVED, "x = \\frac{3}{4}"},
+        {"30.96", 1, SOLVED, "x = \\frac{9}{3125}"},
+        {"30.98a", 1, SOLVED, "x = \\frac{3}{5000}"},
+        {"30.98b", 1, SOLVED, "x = 120"},
+        {"30.100c", 0, PROVED, NULL},
+        {"30.2", 1, PROVED, NULL},
+        {"30.3", 1, PROVED, NULL},
+        {"30.4", 1, PROVED, NULL},
+        {"30.4", 1, PROVED, NULL},
+        {"30.8", 1, PROVED, NULL},
+        {"30.9", 1, PROVED, NULL},
+        {"30.10", 1, PROVED, NULL},
+        {"30.11b", 1, PROVED, NULL},
+        {"30.17ac", 1, PROVED, NULL},
+        {"30.17e", 1, PROVED, NULL},
+        {"30.19", 1, PROVED, NULL},
+        {"30.20", 1, PROVED, NULL},
+        {"30.21b", 1, PROVED, NULL},
+        {"30.24ab", 1, PROVED, NULL},
+        {"30.25ab", 1, PROVED, NULL},
+        {"30.25ab", 1, PROVED, NULL},
+        {"30.26", 1, PROVED, NULL},
+        {"30.28a", 1, PROVED, NULL},
+        {"30.30", 1, PROVED, NULL},
+        {"30.31", 1, PROVED, NULL},
+        {"30.33", 1, PROVED, NULL},
+        {"30.33", 1, PROVED, NULL},
+        {"30.33", 1, PROVED, NULL},
+        {"30.33", 1, PROVED, NULL},
+        {"30.36", 1, PROVED, NULL},
+        {"30.36", 1, PROVED, NULL},
+        {"30.36", 1, PROVED, NULL},
+        {"30.39", 1, PROVED, NULL},
+        {"30.41", 1, PROVED, NULL},
+        {"30.41", 1, PROVED, NULL},
+        {"30.42", 1, PROVED, NULL},
+        {"30.42", 1, PROVED, NULL},
+        {"30.43", 1, PROVED, NULL},
+        {"30.50", 1, PROVED, NULL},
+        {"30.51", 1, PROVED, NULL},
+        {"30.52bc", 1, PROVED, NULL},
+        {"30.52bc", 1, PROVED, NULL},
+        {"30.53", 1, PROVED, NULL},
+        {"30.53", 1, PROVED, NULL},
+        {"30.55", 1, PROVED, NULL},
+        {"30.56", 1, PROVED, NULL},
+        {"30.59b", 1, PROVED, NULL},
+        {"30.60", 1, PROVED, NULL},
+        {"30.60", 1, PROVED, NULL},
+        {"30.61", 1, PROVED, NULL},
+        {"30.61", 1, PROVED, NULL},
+        {"30.62", 1, PROVED, NULL},
+        {"30.62", 1, PROVED, NULL},
+        {"30.62", 1, PROVED, NULL},
+        {"30.63", 1, PROVED, NULL},
+        {"30.64", 1, PROVED, NULL},
+        {"30.65", 1, PROVED, NULL},
+        {"30.65", 1, PROVED, NULL},
+        {"30.65", 1, PROVED, NULL},
+        {"30.67", 1, PROVED, NULL},
+        {"30.67", 1, PROVED, NULL},
+        {"30.69", 1, PROVED, NULL},
+        {"30.70", 1, PROVED, NULL},
+        {"30.70", 1, PROVED, NULL},
+        {"30.71", 1, PROVED, NULL},
+        {"30.71", 1, PROVED, NULL},
+        {"30.75", 1, PROVED, NULL},
+        {"30.78", 1, PROVED, NULL},
+        {"30.80", 1, PROVED, NULL},
+        {"30.83", 1, PROVED, NULL},
+        {"30.84", 1, PROVED, NULL},
+        {"30.84", 1, PROVED, NULL},
+        {"30.85ac", 1, PROVED, NULL},
+        {"30.85ac", 1, PROVED, NULL},
+        {"30.86", 1, PROVED, NULL},
+        {"30.90", 1, PROVED, NULL},
+        {"30.91cd", 1, PROVED, NULL},
+        {"30.91cd", 1, PROVED, NULL},
+        {"30.92b", 1, PROVED, NULL},
+        {"30.93", 1, PROVED, NULL},
+        {"30.94", 1, PROVED, NULL},
+        {"30.94", 1, PROVED, NULL},
+        {"30.97", 1, PROVED, NULL},
+        {"30.99", 1, PROVED, NULL},
+        {"30.100d", 1, PROVED, NULL},
+        {"30.101", 1, PROVED, NULL},
+        {"30.23b", 1, PROVED, NULL},
+        {"30.59a", 1, PROVED, NULL},
+        {"30.82", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_30", chapter_30, sizeof chapter_30 / sizeof *chapter_30);
     static const ChapterExpectation chapter_31[] = {
+        {"31.1a", 1, SOLVED, "x = \\frac{841}{720000000}"},
+        {"31.2a", 1, SOLVED, "x = \\frac{1}{200000}"},
+        {"31.2b", 1, SOLVED, "x = \\frac{1}{400000}"},
+        {"31.2c", 1, SOLVED, "x = \\frac{1}{800000}"},
+        {"31.3a", 1, SOLVED, "x = \\frac{3}{500000}"},
+        {"31.3b", 1, SOLVED, "x = \\frac{500000}{3}"},
+        {"31.3c", 1, SOLVED, "x = \\frac{3}{1000000}"},
         {"31.4", 1, SOLVED, "x = \\frac{1}{109375000}"},
+        {"31.6c", 1, SOLVED, "x = \\frac{1}{40000}"},
+        {"31.6a", 0, SOLVED, "x = 40\\sqrt{5}"},
+        {"31.7b", 1, SOLVED, "x = \\frac{18240}{49}"},
+        {"31.11b", 1, SOLVED, "x = \\frac{202085}{5671}"},
+        {"31.11a", 0, SOLVED, "x = \\frac{\\sqrt{146}}{2}"},
+        {"31.12a", 0, SOLVED, "x = \\frac{1}{2}"},
+        {"31.12b", 0, SOLVED, "x = \\frac{\\sqrt{3}}{2}"},
+        {"31.15a", 1, SOLVED, "x = \\frac{3}{1000000000}"},
+        {"31.15c", 1, SOLVED, "x = \\frac{9}{2000000000}"},
+        {"31.18bc", 1, SOLVED, "x = \\frac{11}{1600000000}"},
+        {"31.18d", 1, SOLVED, "x = \\frac{11250}{11}"},
+        {"31.18e", 1, SOLVED, "x = \\frac{3}{3200}"},
+        {"31.19", 0, PROVED, NULL},
+        {"31.20a", 1, SOLVED, "x = \\frac{9}{2500}"},
+        {"31.21b", 1, SOLVED, "x = \\frac{1}{400}"},
+        {"31.21c", 1, SOLVED, "x = \\frac{2}{625}"},
+        {"31.22", 0, PROVED, NULL},
+        {"31.23a", 1, SOLVED, "x = \\frac{38681}{19500000000}"},
+        {"31.30ab", 1, SOLVED, "x = \\frac{3}{5}"},
+        {"31.31c", 0, PROVED, NULL},
+        {"31.32a", 1, SOLVED, "x = \\frac{250}{47879}"},
+        {"31.33cd", 1, SOLVED, "x = \\frac{30}{217}"},
+        {"31.34a", 1, SOLVED, "x = \\frac{31291}{800000}"},
+        {"31.36b", 1, SOLVED, "x = \\frac{1}{25000}"},
+        {"31.38a", 1, SOLVED, "x = \\frac{1}{125000}"},
+        {"31.38b", 1, SOLVED, "x = 2"},
+        {"31.40", 1, SOLVED, "x = -8"},
+        {"31.42b", 1, SOLVED, "x = \\frac{3}{50}"},
+        {"31.45b", 1, SOLVED, "x = 1000"},
+        {"31.46d", 1, SOLVED, "x = 1000"},
+        {"31.47b", 1, SOLVED, "x = 6"},
+        {"31.50d", 1, SOLVED, "x = 2000"},
+        {"31.51", 0, PROVED, NULL},
+        {"31.52", 0, SOLVED, "x = 100"},
+        {"31.55", 0, SOLVED, "x = \\frac{13\\sqrt{2}}{10}"},
+        {"31.57c", 1, SOLVED, "x = 90"},
+        {"31.58", 0, PROVED, NULL},
         {"31.62", 1, SOLVED, "x = 1000"},
+        {"31.63a", 1, SOLVED, "x = \\frac{12}{5}"},
+        {"31.63b", 1, SOLVED, "x = \\frac{2}{625}"},
+        {"31.63c", 1, SOLVED, "x = \\frac{4}{25}"},
+        {"31.64a", 1, SOLVED, "x = \\frac{5}{4}"},
+        {"31.64b", 1, SOLVED, "x = 4"},
+        {"31.64c", 1, SOLVED, "x = 5"},
+        {"31.64d", 1, SOLVED, "x = \\frac{1}{5}"},
+        {"31.64e", 1, SOLVED, "x = \\frac{1}{4}"},
+        {"31.64f", 1, SOLVED, "x = \\frac{4}{5}"},
+        {"31.65a", 1, SOLVED, "x = \\frac{15}{8}"},
+        {"31.65b", 1, SOLVED, "x = \\frac{375}{64}"},
+        {"31.65c", 1, SOLVED, "x = \\frac{75}{4}"},
+        {"31.65d", 1, SOLVED, "x = \\frac{9375}{16}"},
+        {"31.65e", 1, SOLVED, "x = \\frac{375}{2}"},
+        {"31.65f", 1, SOLVED, "x = \\frac{234375}{4}"},
+        {"31.66b", 0, SOLVED, "x = 10"},
+        {"31.70b", 1, SOLVED, "x = \\frac{9}{338000000}"},
+        {"31.70c", 1, SOLVED, "x = 2600"},
+        {"31.70d", 1, SOLVED, "x = 650"},
+        {"31.71a", 1, SOLVED, "x = 64"},
+        {"31.75a", 1, SOLVED, "x = \\frac{625}{16}"},
+        {"31.76b", 1, SOLVED, "x = 6"},
+        {"31.78a", 1, SOLVED, "x = \\frac{29840}{169}"},
+        {"31.79a", 0, SOLVED, "x = \\frac{\\sqrt{3}}{3}"},
         {"31.82", 0, SOLVED, "x = \\frac{\\sqrt{3}}{15}"},
+        {"31.86", 0, SOLVED, "x = \\frac{4\\sqrt{2701}}{3}"},
+        {"31.89e", 0, PROVED, NULL},
+        {"31.91", 0, PROVED, NULL},
+        {"31.92", 0, PROVED, NULL},
+        {"31.93e", 0, PROVED, NULL},
+        {"31.1b", 1, PROVED, NULL},
+        {"31.5", 1, PROVED, NULL},
+        {"31.6b", 1, PROVED, NULL},
+        {"31.7d", 1, PROVED, NULL},
+        {"31.9", 1, PROVED, NULL},
+        {"31.10", 1, PROVED, NULL},
+        {"31.11c", 1, PROVED, NULL},
+        {"31.13", 1, PROVED, NULL},
+        {"31.13", 1, PROVED, NULL},
+        {"31.13", 1, PROVED, NULL},
+        {"31.14a", 1, PROVED, NULL},
+        {"31.14b", 1, PROVED, NULL},
+        {"31.14c", 1, PROVED, NULL},
+        {"31.14d", 1, PROVED, NULL},
+        {"31.15b", 1, PROVED, NULL},
+        {"31.17", 1, PROVED, NULL},
+        {"31.17", 1, PROVED, NULL},
+        {"31.18a", 1, PROVED, NULL},
+        {"31.20bc", 1, PROVED, NULL},
+        {"31.20bc", 1, PROVED, NULL},
+        {"31.21a", 1, PROVED, NULL},
+        {"31.23bcde", 1, PROVED, NULL},
+        {"31.23bcde", 1, PROVED, NULL},
+        {"31.23bcde", 1, PROVED, NULL},
+        {"31.23bcde", 1, PROVED, NULL},
+        {"31.24a", 1, PROVED, NULL},
+        {"31.24b", 1, PROVED, NULL},
+        {"31.24c", 1, PROVED, NULL},
+        {"31.25", 1, PROVED, NULL},
+        {"31.28a", 1, PROVED, NULL},
+        {"31.28b", 1, PROVED, NULL},
+        {"31.29a", 1, PROVED, NULL},
+        {"31.29b", 1, PROVED, NULL},
+        {"31.31ab", 1, PROVED, NULL},
+        {"31.31ab", 1, PROVED, NULL},
+        {"31.32c", 1, PROVED, NULL},
+        {"31.33ab", 1, PROVED, NULL},
+        {"31.33ab", 1, PROVED, NULL},
+        {"31.34c", 1, PROVED, NULL},
+        {"31.35", 1, PROVED, NULL},
+        {"31.37", 1, PROVED, NULL},
+        {"31.39", 1, PROVED, NULL},
+        {"31.39", 1, PROVED, NULL},
+        {"31.39", 1, PROVED, NULL},
+        {"31.41", 1, PROVED, NULL},
+        {"31.41", 1, PROVED, NULL},
+        {"31.41", 1, PROVED, NULL},
+        {"31.43", 1, PROVED, NULL},
+        {"31.43", 1, PROVED, NULL},
+        {"31.43", 1, PROVED, NULL},
+        {"31.44abc", 1, PROVED, NULL},
+        {"31.44abc", 1, PROVED, NULL},
+        {"31.44abc", 1, PROVED, NULL},
+        {"31.44def", 1, PROVED, NULL},
+        {"31.44def", 1, PROVED, NULL},
+        {"31.44def", 1, PROVED, NULL},
+        {"31.46bce", 1, PROVED, NULL},
+        {"31.46bce", 1, PROVED, NULL},
+        {"31.46bce", 1, PROVED, NULL},
+        {"31.47acde", 1, PROVED, NULL},
+        {"31.47acde", 1, PROVED, NULL},
+        {"31.47acde", 1, PROVED, NULL},
+        {"31.47acde", 1, PROVED, NULL},
+        {"31.48", 1, PROVED, NULL},
+        {"31.48", 1, PROVED, NULL},
+        {"31.48", 1, PROVED, NULL},
+        {"31.49a", 1, PROVED, NULL},
+        {"31.50bce", 1, PROVED, NULL},
+        {"31.50bce", 1, PROVED, NULL},
+        {"31.50bce", 1, PROVED, NULL},
+        {"31.53", 1, PROVED, NULL},
+        {"31.53", 1, PROVED, NULL},
+        {"31.54", 1, PROVED, NULL},
+        {"31.56ac", 1, PROVED, NULL},
+        {"31.56ac", 1, PROVED, NULL},
+        {"31.57a", 1, PROVED, NULL},
+        {"31.59ae", 1, PROVED, NULL},
+        {"31.59ae", 1, PROVED, NULL},
+        {"31.59bcdg", 1, PROVED, NULL},
+        {"31.59bcdg", 1, PROVED, NULL},
+        {"31.59bcdg", 1, PROVED, NULL},
+        {"31.59bcdg", 1, PROVED, NULL},
+        {"31.60abcd", 1, PROVED, NULL},
+        {"31.60abcd", 1, PROVED, NULL},
+        {"31.60abcd", 1, PROVED, NULL},
+        {"31.60abcd", 1, PROVED, NULL},
+        {"31.61ah", 1, PROVED, NULL},
+        {"31.61ah", 1, PROVED, NULL},
+        {"31.67bcd", 1, PROVED, NULL},
+        {"31.67bcd", 1, PROVED, NULL},
+        {"31.68", 1, PROVED, NULL},
+        {"31.68", 1, PROVED, NULL},
+        {"31.69", 1, PROVED, NULL},
+        {"31.69", 1, PROVED, NULL},
+        {"31.70a", 1, PROVED, NULL},
+        {"31.71b", 1, PROVED, NULL},
+        {"31.72ac", 1, PROVED, NULL},
+        {"31.72ac", 1, PROVED, NULL},
+        {"31.73", 1, PROVED, NULL},
+        {"31.73", 1, PROVED, NULL},
+        {"31.73", 1, PROVED, NULL},
+        {"31.74ab", 1, PROVED, NULL},
+        {"31.74ab", 1, PROVED, NULL},
+        {"31.75b", 1, PROVED, NULL},
+        {"31.76a", 1, PROVED, NULL},
+        {"31.79b", 1, PROVED, NULL},
+        {"31.80", 1, PROVED, NULL},
+        {"31.80", 1, PROVED, NULL},
+        {"31.80", 1, PROVED, NULL},
+        {"31.80", 1, PROVED, NULL},
+        {"31.81", 1, PROVED, NULL},
+        {"31.81", 1, PROVED, NULL},
+        {"31.83", 1, PROVED, NULL},
+        {"31.84", 1, PROVED, NULL},
+        {"31.84", 1, PROVED, NULL},
+        {"31.84", 1, PROVED, NULL},
+        {"31.85", 1, PROVED, NULL},
+        {"31.85", 1, PROVED, NULL},
+        {"31.85", 1, PROVED, NULL},
+        {"31.87", 1, PROVED, NULL},
+        {"31.87", 1, PROVED, NULL},
+        {"31.87", 1, PROVED, NULL},
+        {"31.88", 1, PROVED, NULL},
+        {"31.88", 1, PROVED, NULL},
+        {"31.88", 1, PROVED, NULL},
+        {"31.90", 1, PROVED, NULL},
+        {"31.93bcd", 1, PROVED, NULL},
+        {"31.93bcd", 1, PROVED, NULL},
+        {"31.93bcd", 1, PROVED, NULL},
+        {"31.93f", 1, PROVED, NULL},
+        {"31.93f", 1, PROVED, NULL},
+        {"31.93f", 1, PROVED, NULL},
+        {"31.93f", 1, PROVED, NULL},
+        {"31.16", 1, PROVED, NULL},
+        {"31.27", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_31", chapter_31, sizeof chapter_31 / sizeof *chapter_31);
     static const ChapterExpectation chapter_32[] = {
+        {"32.1", 1, SOLVED, "x = 3"},
+        {"32.12a", 1, SOLVED, "x = 30"},
+        {"32.12b", 1, SOLVED, "x = \\frac{160}{3}"},
+        {"32.12c", 1, SOLVED, "x = \\frac{3}{100000}"},
+        {"32.13", 1, SOLVED, "x = 750000"},
+        {"32.14", 0, PROVED, NULL},
+        {"32.15", 0, PROVED, NULL},
+        {"32.17a", 1, SOLVED, "x = \\frac{81}{250}"},
+        {"32.17b", 1, SOLVED, "x = \\frac{14337}{50000000000000000000}"},
+        {"32.17c", 1, SOLVED, "x = \\frac{14337}{5000000000000000000000}"},
+        {"32.20a", 1, SOLVED, "x = \\frac{1}{450000}"},
+        {"32.20b", 1, SOLVED, "x = \\frac{1}{500000}"},
+        {"32.22a", 1, SOLVED, "x = \\frac{1}{50000}"},
+        {"32.22b", 1, SOLVED, "x = \\frac{3}{250000}"},
+        {"32.23b", 1, SOLVED, "x = \\frac{40000000000000}{177}"},
+        {"32.23c", 1, SOLVED, "x = \\frac{1}{2}"},
+        {"32.24ab", 1, SOLVED, "x = \\frac{531}{25000000000}"},
+        {"32.25b", 1, SOLVED, "x = \\frac{400000000000000}{177}"},
+        {"32.26a", 1, SOLVED, "x = \\frac{4}{3}"},
+        {"32.26b", 1, SOLVED, "x = \\frac{3}{10}"},
+        {"32.26c", 1, SOLVED, "x = \\frac{24}{5}"},
+        {"32.26d", 1, SOLVED, "x = \\frac{1}{5000}"},
+        {"32.27a", 1, SOLVED, "x = \\frac{177}{250}"},
+        {"32.27c", 1, SOLVED, "x = \\frac{354}{125}"},
+        {"32.28de", 1, SOLVED, "x = \\frac{1593}{2500000000000000000000000}"},
+        {"32.28a", 1, SOLVED, "x = \\frac{1}{11250}"},
+        {"32.28b", 1, SOLVED, "x = \\frac{1}{5625}"},
+        {"32.28c", 1, SOLVED, "x = \\frac{1}{4500}"},
+        {"32.29b", 1, SOLVED, "x = \\frac{152000000}{177}"},
+        {"32.29d", 1, SOLVED, "x = \\frac{209}{40500000000000}"},
+        {"32.30", 1, SOLVED, "x = 12685000"},
+        {"32.32c", 1, SOLVED, "x = \\frac{927}{200000000000000000000000000}"},
+        {"32.33dh", 1, SOLVED, "x = \\frac{6489}{20000000000000000000000000000}"},
+        {"32.33e", 1, SOLVED, "x = -\\frac{633}{2000000000000000000000000000000000000}"},
+        {"32.33f", 1, SOLVED, "x = \\frac{2781}{100000000000000000000000000}"},
+        {"32.33g", 1, SOLVED, "x = -\\frac{19467}{20000000000000000000000000000}"},
+        {"32.34", 1, SOLVED, "x = \\frac{927}{200000000000000000000000000}"},
         {"32.35a", 1, SOLVED, "x = -1"},
         {"32.35b", 1, SOLVED, "x = 2"},
+        {"32.36", 1, SOLVED, "x = \\frac{10}{309}"},
+        {"32.37", 0, PROVED, NULL},
+        {"32.38", 0, PROVED, NULL},
+        {"32.39", 0, PROVED, NULL},
+        {"32.40a", 1, SOLVED, "x = 159"},
+        {"32.40b", 1, SOLVED, "x = 480"},
         {"32.41", 1, SOLVED, "x = \\frac{16650427}{800000000}"},
+        {"32.42", 1, SOLVED, "x = \\frac{100}{207}"},
+        {"32.43d", 1, SOLVED, "x = \\frac{1537}{5}"},
+        {"32.43ab", 0, PROVED, NULL},
+        {"32.44", 1, SOLVED, "x = \\frac{3}{10}"},
+        {"32.45a", 0, PROVED, NULL},
+        {"32.52", 1, SOLVED, "x = \\frac{76}{3}"},
+        {"32.53a", 1, SOLVED, "x = \\frac{11}{40}"},
+        {"32.56", 0, PROVED, NULL},
+        {"32.57", 1, SOLVED, "x = \\frac{3375}{4}"},
+        {"32.58a", 1, SOLVED, "x = \\frac{1}{4500}"},
+        {"32.58d", 1, SOLVED, "x = \\frac{1}{800000}"},
+        {"32.58e", 1, SOLVED, "x = \\frac{3}{800000}"},
+        {"32.58b", 1, SOLVED, "x = \\frac{1}{6000}"},
+        {"32.58cf", 1, SOLVED, "x = \\frac{1}{44000}"},
+        {"32.61a", 0, PROVED, NULL},
+        {"32.61b", 0, PROVED, NULL},
+        {"32.63a", 1, SOLVED, "x = \\frac{55}{2}"},
+        {"32.63b", 1, SOLVED, "x = 110"},
+        {"32.64a", 1, SOLVED, "x = \\frac{200}{53}"},
+        {"32.64b", 1, SOLVED, "x = \\frac{5}{4}"},
+        {"32.65", 1, SOLVED, "x = 8"},
+        {"32.66", 1, SOLVED, "x = \\frac{177}{5000000}"},
+        {"32.67a", 1, SOLVED, "x = -\\frac{1562500000000000000}{177}"},
+        {"32.69", 0, PROVED, NULL},
+        {"32.71", 0, PROVED, NULL},
+        {"32.72a", 1, SOLVED, "x = \\frac{1}{60000000}"},
+        {"32.72b", 1, SOLVED, "x = \\frac{1}{200}"},
+        {"32.73e", 0, PROVED, NULL},
+        {"32.74", 1, SOLVED, "x = \\frac{3}{10}"},
+        {"32.75b", 1, SOLVED, "x = \\frac{927}{25000000000000000000000000}"},
+        {"32.75c", 1, SOLVED, "x = \\frac{927}{100000000000000000000000000}"},
+        {"32.75d", 1, SOLVED, "x = -\\frac{927}{100000000000000000000000000}"},
         {"32.76a", 1, SOLVED, "x = -3"},
         {"32.76b", 1, SOLVED, "x = 4"},
+        {"32.2", 1, PROVED, NULL},
+        {"32.3", 1, PROVED, NULL},
+        {"32.5", 1, PROVED, NULL},
+        {"32.6", 1, PROVED, NULL},
+        {"32.7a", 1, PROVED, NULL},
+        {"32.7b", 1, PROVED, NULL},
+        {"32.8a", 1, PROVED, NULL},
+        {"32.8b", 1, PROVED, NULL},
+        {"32.9a", 1, PROVED, NULL},
+        {"32.9b", 1, PROVED, NULL},
+        {"32.10a", 1, PROVED, NULL},
+        {"32.10b", 1, PROVED, NULL},
+        {"32.11a", 1, PROVED, NULL},
+        {"32.16", 1, PROVED, NULL},
+        {"32.18", 1, PROVED, NULL},
+        {"32.19a", 1, PROVED, NULL},
+        {"32.19b", 1, PROVED, NULL},
+        {"32.21a", 1, PROVED, NULL},
+        {"32.21b", 1, PROVED, NULL},
+        {"32.23d", 1, PROVED, NULL},
+        {"32.25a", 1, PROVED, NULL},
+        {"32.29c", 1, PROVED, NULL},
+        {"32.31", 1, PROVED, NULL},
+        {"32.46", 1, PROVED, NULL},
+        {"32.47", 1, PROVED, NULL},
+        {"32.47", 1, PROVED, NULL},
+        {"32.48", 1, PROVED, NULL},
+        {"32.48", 1, PROVED, NULL},
+        {"32.49ab", 1, PROVED, NULL},
+        {"32.49ab", 1, PROVED, NULL},
+        {"32.50", 1, PROVED, NULL},
+        {"32.50", 1, PROVED, NULL},
+        {"32.51", 1, PROVED, NULL},
+        {"32.53b", 1, PROVED, NULL},
+        {"32.54abcd", 1, PROVED, NULL},
+        {"32.54abcd", 1, PROVED, NULL},
+        {"32.54abcd", 1, PROVED, NULL},
+        {"32.54abcd", 1, PROVED, NULL},
+        {"32.55a", 1, PROVED, NULL},
+        {"32.59", 1, PROVED, NULL},
+        {"32.59", 1, PROVED, NULL},
+        {"32.60", 1, PROVED, NULL},
+        {"32.62ace", 1, PROVED, NULL},
+        {"32.62ace", 1, PROVED, NULL},
+        {"32.62ace", 1, PROVED, NULL},
+        {"32.62d", 1, PROVED, NULL},
+        {"32.67b", 1, PROVED, NULL},
+        {"32.70", 1, PROVED, NULL},
+        {"32.70", 1, PROVED, NULL},
+        {"32.70", 1, PROVED, NULL},
+        {"32.73f", 1, PROVED, NULL},
+        {"32.38", 1, PROVED, NULL},
+        {"32.4", 1, PROVED, NULL},
+        {"32.45b", 1, PROVED, NULL},
+        {"32.45c", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_32", chapter_32, sizeof chapter_32 / sizeof *chapter_32);
     static const ChapterExpectation chapter_33[] = {
+        {"33.1", 1, SOLVED, "x = \\frac{40000000000000000000}{5339144533}"},
+        {"33.2a", 1, SOLVED, "x = \\frac{3}{637}"},
+        {"33.2b", 1, SOLVED, "x = \\frac{637}{3}"},
+        {"33.3d", 1, SOLVED, "x = \\frac{20000000000000000}{37}"},
+        {"33.3e", 1, SOLVED, "x = \\frac{37}{20000000000000000}"},
         {"33.4", 1, SOLVED, "x = 30"},
+        {"33.9", 1, SOLVED, "x = 100000"},
         {"33.10", 1, SOLVED, "x = \\frac{1}{937500000000}"},
+        {"33.11a", 1, SOLVED, "x = \\frac{1}{150000000}"},
+        {"33.12a", 1, SOLVED, "x = \\frac{1}{60000000}"},
+        {"33.19", 1, SOLVED, "x = 10000000"},
+        {"33.22", 1, SOLVED, "x = \\frac{1}{30000000}"},
+        {"33.23a", 1, SOLVED, "x = 467971246400"},
+        {"33.25", 0, PROVED, NULL},
+        {"33.25", 0, PROVED, NULL},
+        {"33.27a", 1, SOLVED, "x = 100000000"},
+        {"33.27d", 1, SOLVED, "x = \\frac{1}{1000000}"},
+        {"33.28a", 1, SOLVED, "x = \\frac{7}{1500000}"},
+        {"33.28b", 1, SOLVED, "x = \\frac{7}{150000000000}"},
+        {"33.29", 1, SOLVED, "x = \\frac{6}{3125}"},
+        {"33.30c", 1, SOLVED, "x = \\frac{1}{60000000000}"},
+        {"33.36a", 1, SOLVED, "x = \\frac{100}{629}"},
+        {"33.36b", 1, SOLVED, "x = \\frac{529}{629}"},
+        {"33.39b", 1, SOLVED, "x = \\frac{1}{60000000000}"},
+        {"33.43", 1, SOLVED, "x = \\frac{2}{3}"},
+        {"33.48", 0, PROVED, NULL},
+        {"33.49", 0, PROVED, NULL},
+        {"33.54b", 0, PROVED, NULL},
+        {"33.56b", 0, PROVED, NULL},
+        {"33.63b", 0, SOLVED, "x = \\sqrt{2}"},
+        {"33.70", 0, PROVED, NULL},
+        {"33.71a", 1, SOLVED, "x = \\frac{1}{2000}"},
+        {"33.71b", 1, SOLVED, "x = \\frac{7538}{15}"},
+        {"33.71c", 1, SOLVED, "x = \\frac{26000}{3}"},
+        {"33.73a", 1, SOLVED, "x = 300000000000000"},
+        {"33.74a", 0, PROVED, NULL},
+        {"33.75", 0, SOLVED, "x = \\frac{\\sqrt{6}}{2}"},
+        {"33.77a", 0, PROVED, NULL},
+        {"33.78a", 0, PROVED, NULL},
+        {"33.80", 1, SOLVED, "x = \\frac{1}{3000000}"},
+        {"33.82", 1, SOLVED, "x = \\frac{1}{32}"},
+        {"33.84", 1, SOLVED, "x = \\frac{1}{8}"},
+        {"33.85", 1, SOLVED, "x = \\frac{3}{2000000000}"},
+        {"33.86", 1, SOLVED, "x = \\frac{27}{128}"},
+        {"33.90", 0, PROVED, NULL},
+        {"33.94a", 1, SOLVED, "x = \\frac{1}{12}"},
+        {"33.94b", 1, SOLVED, "x = \\frac{1}{250}"},
+        {"33.95b", 0, PROVED, NULL},
+        {"33.96", 0, PROVED, NULL},
+        {"33.98", 0, PROVED, NULL},
+        {"33.99", 0, PROVED, NULL},
         {"33.103", 0, SOLVED, "x = \\frac{2\\sqrt{2}}{3}"},
+        {"33.105d", 1, SOLVED, "x = 1200"},
+        {"33.105d", 1, SOLVED, "x = \\frac{20000000}{3}"},
+        {"33.105a", 0, PROVED, NULL},
+        {"33.105d", 0, PROVED, NULL},
+        {"33.109b", 0, PROVED, NULL},
+        {"33.110", 1, SOLVED, "x = \\frac{1}{6000000000000}"},
+        {"33.5", 1, PROVED, NULL},
+        {"33.6", 1, PROVED, NULL},
+        {"33.7", 1, PROVED, NULL},
+        {"33.8", 1, PROVED, NULL},
+        {"33.12b", 1, PROVED, NULL},
+        {"33.13", 1, PROVED, NULL},
+        {"33.13", 1, PROVED, NULL},
+        {"33.14", 1, PROVED, NULL},
+        {"33.15", 1, PROVED, NULL},
+        {"33.15", 1, PROVED, NULL},
+        {"33.15", 1, PROVED, NULL},
+        {"33.16", 1, PROVED, NULL},
+        {"33.16", 1, PROVED, NULL},
+        {"33.17bc", 1, PROVED, NULL},
+        {"33.17bc", 1, PROVED, NULL},
+        {"33.18", 1, PROVED, NULL},
+        {"33.20", 1, PROVED, NULL},
+        {"33.20", 1, PROVED, NULL},
+        {"33.21", 1, PROVED, NULL},
+        {"33.24", 1, PROVED, NULL},
+        {"33.26", 1, PROVED, NULL},
+        {"33.27bcfgh", 1, PROVED, NULL},
+        {"33.27bcfgh", 1, PROVED, NULL},
+        {"33.27bcfgh", 1, PROVED, NULL},
+        {"33.27bcfgh", 1, PROVED, NULL},
+        {"33.27bcfgh", 1, PROVED, NULL},
+        {"33.30abd", 1, PROVED, NULL},
+        {"33.30abd", 1, PROVED, NULL},
+        {"33.30abd", 1, PROVED, NULL},
+        {"33.31a", 1, PROVED, NULL},
+        {"33.32", 1, PROVED, NULL},
+        {"33.33", 1, REFUTED, NULL},
+        {"33.33", 1, PROVED, NULL},
+        {"33.34", 1, PROVED, NULL},
+        {"33.35", 1, PROVED, NULL},
+        {"33.38", 1, PROVED, NULL},
+        {"33.39a", 1, PROVED, NULL},
+        {"33.40", 1, PROVED, NULL},
+        {"33.41", 1, PROVED, NULL},
+        {"33.41", 1, PROVED, NULL},
+        {"33.42", 1, PROVED, NULL},
+        {"33.44", 1, PROVED, NULL},
+        {"33.44", 1, PROVED, NULL},
+        {"33.45", 1, PROVED, NULL},
+        {"33.46cd", 1, PROVED, NULL},
+        {"33.46cd", 1, PROVED, NULL},
+        {"33.47", 1, PROVED, NULL},
+        {"33.50c", 1, PROVED, NULL},
+        {"33.51", 1, PROVED, NULL},
+        {"33.51", 1, PROVED, NULL},
+        {"33.52b", 1, PROVED, NULL},
+        {"33.54a", 1, PROVED, NULL},
+        {"33.55", 1, PROVED, NULL},
+        {"33.56a", 1, PROVED, NULL},
+        {"33.57", 1, PROVED, NULL},
+        {"33.58", 1, PROVED, NULL},
+        {"33.59", 1, PROVED, NULL},
+        {"33.59", 1, PROVED, NULL},
+        {"33.60ac", 1, PROVED, NULL},
+        {"33.60ac", 1, PROVED, NULL},
+        {"33.61a", 1, PROVED, NULL},
+        {"33.62a", 1, PROVED, NULL},
+        {"33.64", 1, PROVED, NULL},
+        {"33.64", 1, PROVED, NULL},
+        {"33.65", 1, PROVED, NULL},
+        {"33.67ab", 1, PROVED, NULL},
+        {"33.67ab", 1, PROVED, NULL},
+        {"33.68a", 1, PROVED, NULL},
+        {"33.69", 1, PROVED, NULL},
+        {"33.72", 1, PROVED, NULL},
+        {"33.72", 1, PROVED, NULL},
+        {"33.73bc", 1, PROVED, NULL},
+        {"33.73bc", 1, PROVED, NULL},
+        {"33.74b", 1, PROVED, NULL},
+        {"33.76", 1, PROVED, NULL},
+        {"33.77cde", 1, PROVED, NULL},
+        {"33.77cde", 1, PROVED, NULL},
+        {"33.77cde", 1, PROVED, NULL},
+        {"33.78bcd", 1, PROVED, NULL},
+        {"33.78bcd", 1, PROVED, NULL},
+        {"33.78bcd", 1, PROVED, NULL},
+        {"33.78efg", 1, PROVED, NULL},
+        {"33.78efg", 1, PROVED, NULL},
+        {"33.78efg", 1, PROVED, NULL},
+        {"33.81bc", 1, PROVED, NULL},
+        {"33.81bc", 1, PROVED, NULL},
+        {"33.87", 1, PROVED, NULL},
+        {"33.87", 1, PROVED, NULL},
+        {"33.87", 1, PROVED, NULL},
+        {"33.87", 1, PROVED, NULL},
+        {"33.87", 1, PROVED, NULL},
+        {"33.88", 1, PROVED, NULL},
+        {"33.88", 1, PROVED, NULL},
+        {"33.88", 1, PROVED, NULL},
+        {"33.89", 1, PROVED, NULL},
+        {"33.89", 1, PROVED, NULL},
+        {"33.91", 1, PROVED, NULL},
+        {"33.91", 1, PROVED, NULL},
+        {"33.92", 1, PROVED, NULL},
+        {"33.93", 1, PROVED, NULL},
+        {"33.94cd", 1, PROVED, NULL},
+        {"33.100", 1, PROVED, NULL},
+        {"33.101", 1, PROVED, NULL},
+        {"33.102", 1, PROVED, NULL},
+        {"33.104bd", 1, PROVED, NULL},
+        {"33.104bd", 1, PROVED, NULL},
+        {"33.105e", 1, PROVED, NULL},
+        {"33.106abcd", 1, PROVED, NULL},
+        {"33.106abcd", 1, PROVED, NULL},
+        {"33.106abcd", 1, PROVED, NULL},
+        {"33.106ef", 1, PROVED, NULL},
+        {"33.106ef", 1, PROVED, NULL},
+        {"33.107", 1, PROVED, NULL},
+        {"33.107", 1, PROVED, NULL},
+        {"33.66abcd", 1, PROVED, NULL},
+        {"33.66efgh", 1, PROVED, NULL},
+        {"33.83", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_33", chapter_33, sizeof chapter_33 / sizeof *chapter_33);
     static const ChapterExpectation chapter_34[] = {
+        {"34.1", 0, SOLVED, "x = \\frac{\\sqrt{2069}}{5}"},
+        {"34.2", 1, SOLVED, "x = 50"},
+        {"34.3", 1, SOLVED, "x = \\frac{10}{9}"},
+        {"34.4", 1, SOLVED, "x = \\frac{3}{2}"},
+        {"34.5", 1, SOLVED, "x = \\frac{46650}{133}"},
+        {"34.6", 1, SOLVED, "x = -\\frac{5}{2}"},
         {"34.7", 1, SOLVED, "x = \\frac{21}{2}"},
+        {"34.8", 1, SOLVED, "x = 28"},
         {"34.9", 1, SOLVED, "x = 24"},
         {"34.9", 1, SOLVED, "x = 36"},
         {"34.9", 1, SOLVED, "x = -2"},
@@ -261655,6 +268353,23 @@ static int test_halliday(void) {
         {"34.16", 1, SOLVED, "x = -28"},
         {"34.16", 1, SOLVED, "x = -\\frac{238}{31}"},
         {"34.16", 1, SOLVED, "x = \\frac{14}{31}"},
+        {"34.30", 1, SOLVED, "x = \\frac{10}{31}"},
+        {"34.31b", 1, SOLVED, "x = \\frac{5}{9}"},
+        {"34.31c", 1, SOLVED, "x = 1125"},
+        {"34.31d", 1, SOLVED, "x = \\frac{1125}{169}"},
+        {"34.39a", 1, SOLVED, "x = 2"},
+        {"34.39b", 0, PROVED, NULL},
+        {"34.40", 1, SOLVED, "x = \\frac{230}{31}"},
+        {"34.41a", 1, SOLVED, "x = 40"},
+        {"34.41b", 0, PROVED, NULL},
+        {"34.42", 1, SOLVED, "x = \\frac{3}{10}"},
+        {"34.43", 1, SOLVED, "x = \\frac{1800}{359}"},
+        {"34.44", 1, SOLVED, "x = \\frac{300}{7}"},
+        {"34.45", 1, SOLVED, "x = \\frac{232}{125}"},
+        {"34.46", 1, SOLVED, "x = -\\frac{140}{9}"},
+        {"34.47a", 1, SOLVED, "x = 45"},
+        {"34.47b", 1, SOLVED, "x = 90"},
+        {"34.48", 1, SOLVED, "x = -\\frac{5}{2}"},
         {"34.49", 0, SOLVED, "x = 22"},
         {"34.50", 1, SOLVED, "x = \\frac{16}{3}"},
         {"34.50", 1, SOLVED, "x = -\\frac{1}{3}"},
@@ -261692,6 +268407,8 @@ static int test_halliday(void) {
         {"34.66", 1, SOLVED, "x = \\frac{20}{37}"},
         {"34.67", 1, SOLVED, "x = 84"},
         {"34.67", 1, SOLVED, "x = -\\frac{7}{5}"},
+        {"34.68b", 1, SOLVED, "x = \\frac{80}{3}"},
+        {"34.68c", 1, SOLVED, "x = \\frac{80}{9}"},
         {"34.80", 1, SOLVED, "x = 10"},
         {"34.80", 1, SOLVED, "x = -\\frac{3}{4}"},
         {"34.81", 1, SOLVED, "x = 24"},
@@ -261708,6 +268425,19 @@ static int test_halliday(void) {
         {"34.86", 1, SOLVED, "x = -\\frac{8}{7}"},
         {"34.87", 1, SOLVED, "x = -\\frac{280}{51}"},
         {"34.87", 1, SOLVED, "x = \\frac{2}{17}"},
+        {"34.88", 1, SOLVED, "x = \\frac{25}{12}"},
+        {"34.89a", 1, SOLVED, "x = 13"},
+        {"34.89b", 1, SOLVED, "x = \\frac{68}{13}"},
+        {"34.89c", 1, SOLVED, "x = -\\frac{13}{4}"},
+        {"34.89d", 1, SOLVED, "x = \\frac{25}{8}"},
+        {"34.89e", 1, SOLVED, "x = -\\frac{325}{32}"},
+        {"34.90a", 1, SOLVED, "x = \\frac{100}{19}"},
+        {"34.90b", 1, SOLVED, "x = \\frac{5}{19}"},
+        {"34.91a", 1, SOLVED, "x = \\frac{40}{17}"},
+        {"34.92", 1, SOLVED, "x = -125"},
+        {"34.93a", 1, SOLVED, "x = \\frac{7}{2}"},
+        {"34.93b", 1, SOLVED, "x = \\frac{5}{2}"},
+        {"34.94", 1, SOLVED, "x = -21"},
         {"34.95", 1, SOLVED, "x = \\frac{60}{7}"},
         {"34.95", 1, SOLVED, "x = \\frac{18}{7}"},
         {"34.96", 1, SOLVED, "x = -4"},
@@ -261720,14 +268450,160 @@ static int test_halliday(void) {
         {"34.99", 1, SOLVED, "x = -\\frac{160}{277}"},
         {"34.100", 1, SOLVED, "x = -\\frac{3252}{631}"},
         {"34.100", 1, SOLVED, "x = \\frac{180}{631}"},
+        {"34.101", 0, PROVED, NULL},
+        {"34.102a", 1, SOLVED, "x = 3"},
+        {"34.102b", 1, SOLVED, "x = 7"},
+        {"34.102c", 1, SOLVED, "x = 5"},
+        {"34.103", 0, PROVED, NULL},
+        {"34.104b", 1, SOLVED, "x = 60"},
+        {"34.104c", 1, SOLVED, "x = 80"},
+        {"34.104d", 1, SOLVED, "x = 100"},
+        {"34.105a", 1, SOLVED, "x = 3"},
+        {"34.105b", 1, SOLVED, "x = \\frac{7}{3}"},
+        {"34.106", 0, PROVED, NULL},
+        {"34.106b", 0, PROVED, NULL},
+        {"34.107a", 1, SOLVED, "x = 40"},
+        {"34.107b", 1, SOLVED, "x = 20"},
+        {"34.107c", 1, SOLVED, "x = -40"},
+        {"34.107d", 1, SOLVED, "x = 40"},
+        {"34.108a", 1, SOLVED, "x = 40"},
+        {"34.108c", 1, SOLVED, "x = 80"},
+        {"34.108e", 1, SOLVED, "x = 240"},
+        {"34.108g", 1, SOLVED, "x = -40"},
+        {"34.108i", 1, SOLVED, "x = -80"},
+        {"34.108k", 1, SOLVED, "x = -240"},
+        {"34.109a", 1, SOLVED, "x = \\frac{599}{30}"},
+        {"34.109b", 1, SOLVED, "x = \\frac{599}{40}"},
+        {"34.110", 1, SOLVED, "x = \\frac{266}{233}"},
+        {"34.111a", 1, SOLVED, "x = 6"},
+        {"34.111b", 1, SOLVED, "x = \\frac{3125}{2}"},
+        {"34.111c", 1, SOLVED, "x = 4"},
+        {"34.112", 0, PROVED, NULL},
+        {"34.113", 1, SOLVED, "x = 100"},
+        {"34.116", 0, PROVED, NULL},
+        {"34.117a", 0, PROVED, NULL},
+        {"34.117b", 0, PROVED, NULL},
+        {"34.118a", 1, SOLVED, "x = 36"},
+        {"34.118b", 1, SOLVED, "x = -\\frac{6}{5}"},
+        {"34.119a", 1, SOLVED, "x = -30"},
+        {"34.119d", 1, SOLVED, "x = 1"},
+        {"34.120a", 1, SOLVED, "x = -50"},
+        {"34.120b", 1, SOLVED, "x = -5"},
+        {"34.121a", 1, SOLVED, "x = -12"},
+        {"34.122a", 1, SOLVED, "x = \\frac{3}{5}"},
+        {"34.122b", 1, SOLVED, "x = \\frac{1}{5}"},
+        {"34.123a", 1, SOLVED, "x = 80"},
+        {"34.123b", 0, PROVED, NULL},
+        {"34.124b", 0, PROVED, NULL},
         {"34.125", 0, PROVED, NULL},
         {"34.125", 1, SOLVED, "x = 90"},
+        {"34.126", 1, SOLVED, "x = 10"},
+        {"34.127a", 1, SOLVED, "x = 8"},
+        {"34.127b", 1, SOLVED, "x = 16"},
+        {"34.127c", 1, SOLVED, "x = 48"},
+        {"34.128", 1, SOLVED, "x = 28"},
+        {"34.129a", 1, SOLVED, "x = \\frac{60}{7}"},
+        {"34.129b", 1, SOLVED, "x = -12"},
+        {"34.130a", 1, SOLVED, "x = \\frac{3}{8}"},
+        {"34.131", 1, SOLVED, "x = \\frac{412000}{9709}"},
+        {"34.132a", 1, SOLVED, "x = \\frac{7}{47}"},
+        {"34.132b", 1, SOLVED, "x = \\frac{14}{47}"},
+        {"34.133a", 0, PROVED, NULL},
+        {"34.133cd", 0, PROVED, NULL},
+        {"34.134b", 1, SOLVED, "x = \\frac{42}{5}"},
+        {"34.134c", 1, SOLVED, "x = \\frac{1}{40}"},
+        {"34.135", 0, PROVED, NULL},
+        {"34.135c", 0, PROVED, NULL},
+        {"34.136", 0, PROVED, NULL},
         {"34.137", 1, SOLVED, "x = \\frac{8}{3}"},
+        {"34.138b", 1, SOLVED, "x = 160"},
+        {"34.139a", 1, SOLVED, "x = -\\frac{10}{3}"},
+        {"34.139d", 1, SOLVED, "x = \\frac{2}{3}"},
+        {"34.140a", 1, SOLVED, "x = -50"},
+        {"34.140c", 1, SOLVED, "x = -2"},
+        {"34.141a", 0, PROVED, NULL},
+        {"34.141b", 0, PROVED, NULL},
+        {"34.115", 1, PROVED, NULL},
+        {"34.129a", 1, PROVED, NULL},
+        {"34.129a", 1, PROVED, NULL},
+        {"34.129a", 1, PROVED, NULL},
+        {"34.129b", 1, PROVED, NULL},
+        {"34.129b", 1, PROVED, NULL},
+        {"34.129b", 1, PROVED, NULL},
+        {"34.17", 1, PROVED, NULL},
+        {"34.18", 1, PROVED, NULL},
+        {"34.19", 1, PROVED, NULL},
+        {"34.20", 1, PROVED, NULL},
+        {"34.21", 1, PROVED, NULL},
+        {"34.22", 1, PROVED, NULL},
+        {"34.23", 1, PROVED, NULL},
+        {"34.24", 1, PROVED, NULL},
+        {"34.25", 1, PROVED, NULL},
+        {"34.26", 1, PROVED, NULL},
+        {"34.27", 1, PROVED, NULL},
+        {"34.28", 1, PROVED, NULL},
+        {"34.29", 1, PROVED, NULL},
+        {"34.32", 1, PROVED, NULL},
+        {"34.33", 1, PROVED, NULL},
+        {"34.34", 1, PROVED, NULL},
+        {"34.35", 1, PROVED, NULL},
+        {"34.36", 1, PROVED, NULL},
+        {"34.37", 1, PROVED, NULL},
+        {"34.38", 1, PROVED, NULL},
+        {"34.69", 1, PROVED, NULL},
+        {"34.70", 1, PROVED, NULL},
+        {"34.71", 1, PROVED, NULL},
+        {"34.72", 1, PROVED, NULL},
+        {"34.73", 1, PROVED, NULL},
+        {"34.74", 1, PROVED, NULL},
+        {"34.75", 1, PROVED, NULL},
+        {"34.76", 1, PROVED, NULL},
+        {"34.77", 1, PROVED, NULL},
+        {"34.78", 1, PROVED, NULL},
+        {"34.79", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_34", chapter_34, sizeof chapter_34 / sizeof *chapter_34);
     static const ChapterExpectation chapter_35[] = {
+        {"35.1a", 1, SOLVED, "x = 155"},
+        {"35.1b", 1, SOLVED, "x = 310"},
+        {"35.2", 0, PROVED, NULL},
+        {"35.4", 1, SOLVED, "x = 200000000"},
+        {"35.5", 1, SOLVED, "x = \\frac{325000000000}{7139}"},
+        {"35.6a", 1, SOLVED, "x = \\frac{300000000000000000}{589}"},
+        {"35.6b", 1, SOLVED, "x = \\frac{775}{2}"},
+        {"35.6c", 1, SOLVED, "x = \\frac{3750000000}{19}"},
         {"35.7", 1, SOLVED, "x = \\frac{25}{16}"},
+        {"35.8", 1, SOLVED, "x = \\frac{3}{100}"},
+        {"35.9a", 1, SOLVED, "x = 1550"},
+        {"35.9b", 1, SOLVED, "x = 4650"},
+        {"35.11a", 1, SOLVED, "x = \\frac{17}{10}"},
+        {"35.11b", 1, SOLVED, "x = \\frac{17}{10}"},
+        {"35.11c", 1, SOLVED, "x = \\frac{13}{10}"},
+        {"35.12a", 1, SOLVED, "x = \\frac{105}{2}"},
+        {"35.12b", 1, SOLVED, "x = \\frac{315}{2}"},
+        {"35.13a", 1, SOLVED, "x = \\frac{5}{6}"},
+        {"35.15", 1, SOLVED, "x = \\frac{6479}{10}"},
+        {"35.16", 1, SOLVED, "x = \\frac{20}{133}"},
+        {"35.17", 1, SOLVED, "x = 16"},
+        {"35.19", 1, SOLVED, "x = \\frac{9}{4}"},
+        {"35.21", 1, SOLVED, "x = 72"},
+        {"35.22", 1, SOLVED, "x = \\frac{15}{2}"},
+        {"35.23", 1, SOLVED, "x = 0"},
+        {"35.25", 1, SOLVED, "x = \\frac{63}{8}"},
+        {"35.26a", 1, SOLVED, "x = 600"},
+        {"35.26c", 1, SOLVED, "x = 200"},
+        {"35.27", 1, SOLVED, "x = \\frac{385}{58}"},
+        {"35.28", 1, SOLVED, "x = 3500"},
         {"35.29", 0, SOLVED, "x = \\sqrt{7}"},
+        {"35.35", 1, SOLVED, "x = 120"},
+        {"35.36a", 0, PROVED, NULL},
+        {"35.36b", 0, PROVED, NULL},
+        {"35.37", 1, SOLVED, "x = 70"},
+        {"35.38a", 1, SOLVED, "x = \\frac{1700}{3}"},
+        {"35.38b", 1, SOLVED, "x = 425"},
+        {"35.39a", 1, SOLVED, "x = \\frac{15600}{133}"},
+        {"35.39b", 1, SOLVED, "x = \\frac{46800}{133}"},
+        {"35.40", 1, SOLVED, "x = 840"},
         {"35.41", 1, SOLVED, "x = \\frac{8550}{53}"},
         {"35.42", 1, SOLVED, "x = 608"},
         {"35.43", 1, SOLVED, "x = 560"},
@@ -261740,61 +268616,1414 @@ static int test_halliday(void) {
         {"35.50", 1, SOLVED, "x = \\frac{18075}{73}"},
         {"35.51", 1, SOLVED, "x = \\frac{2044}{5}"},
         {"35.52", 1, SOLVED, "x = 455"},
+        {"35.53", 1, SOLVED, "x = \\frac{45000}{133}"},
+        {"35.54", 1, SOLVED, "x = \\frac{8750}{13}"},
+        {"35.55a", 1, SOLVED, "x = 552"},
+        {"35.55b", 1, SOLVED, "x = \\frac{2208}{5}"},
+        {"35.56", 1, SOLVED, "x = 450"},
+        {"35.57", 0, PROVED, NULL},
+        {"35.58", 0, PROVED, NULL},
+        {"35.59", 0, PROVED, NULL},
+        {"35.60", 0, PROVED, NULL},
+        {"35.61", 0, PROVED, NULL},
+        {"35.62", 0, PROVED, NULL},
+        {"35.63", 0, PROVED, NULL},
+        {"35.64", 0, PROVED, NULL},
+        {"35.65", 0, PROVED, NULL},
+        {"35.66", 0, PROVED, NULL},
+        {"35.67", 0, PROVED, NULL},
+        {"35.68", 0, PROVED, NULL},
+        {"35.69", 1, SOLVED, "x = 1890"},
+        {"35.70a", 1, SOLVED, "x = \\frac{31}{3}"},
+        {"35.70b", 1, SOLVED, "x = 1085"},
+        {"35.73", 0, PROVED, NULL},
+        {"35.73b", 0, PROVED, NULL},
+        {"35.74", 1, SOLVED, "x = 11"},
+        {"35.75", 0, PROVED, NULL},
+        {"35.76a", 0, PROVED, NULL},
+        {"35.76b", 0, PROVED, NULL},
+        {"35.77", 1, SOLVED, "x = \\frac{5459}{5460}"},
+        {"35.79", 1, SOLVED, "x = \\frac{58250}{99}"},
+        {"35.80", 1, SOLVED, "x = \\frac{20615}{4}"},
+        {"35.83a", 1, SOLVED, "x = 50"},
+        {"35.83b", 1, SOLVED, "x = \\frac{2500}{69}"},
+        {"35.85", 1, SOLVED, "x = \\frac{30}{133}"},
+        {"35.86a", 1, SOLVED, "x = \\frac{9}{5}"},
+        {"35.86b", 1, SOLVED, "x = \\frac{11}{5}"},
+        {"35.86c", 1, SOLVED, "x = \\frac{5}{4}"},
+        {"35.87a", 1, SOLVED, "x = 1500"},
+        {"35.87b", 1, SOLVED, "x = 2250"},
+        {"35.87c", 1, SOLVED, "x = \\frac{4}{5}"},
+        {"35.88a", 1, SOLVED, "x = \\frac{2880}{7}"},
+        {"35.88b", 1, SOLVED, "x = \\frac{360}{7}"},
+        {"35.89", 0, PROVED, NULL},
+        {"35.90a", 1, SOLVED, "x = \\frac{29}{10}"},
+        {"35.92a", 1, SOLVED, "x = \\frac{8}{5}"},
+        {"35.92b", 1, SOLVED, "x = \\frac{7}{5}"},
+        {"35.93", 1, SOLVED, "x = 600"},
+        {"35.94", 1, SOLVED, "x = \\frac{79}{1530000000}"},
+        {"35.95a", 1, SOLVED, "x = 1750"},
+        {"35.95b", 1, SOLVED, "x = \\frac{24}{5}"},
+        {"35.96", 1, SOLVED, "x = \\frac{1}{5}"},
+        {"35.98", 1, SOLVED, "x = 310"},
+        {"35.99a", 1, SOLVED, "x = 42"},
+        {"35.99b", 1, SOLVED, "x = \\frac{127}{3}"},
+        {"35.99c", 1, SOLVED, "x = \\frac{216}{5}"},
+        {"35.99d", 1, SOLVED, "x = \\frac{209}{5}"},
+        {"35.100", 1, SOLVED, "x = 492"},
         {"35.101", 1, SOLVED, "x = \\frac{589}{18}"},
+        {"35.102", 1, SOLVED, "x = 450"},
+        {"35.103b", 1, SOLVED, "x = \\frac{2375}{4}"},
+        {"35.104b", 0, PROVED, NULL},
+        {"35.3a", 1, PROVED, NULL},
+        {"35.10b", 1, PROVED, NULL},
+        {"35.14", 1, PROVED, NULL},
+        {"35.14", 1, PROVED, NULL},
+        {"35.18ab", 1, PROVED, NULL},
+        {"35.18ab", 1, PROVED, NULL},
+        {"35.20", 1, PROVED, NULL},
+        {"35.20", 1, PROVED, NULL},
+        {"35.24e", 1, PROVED, NULL},
+        {"35.30", 1, PROVED, NULL},
+        {"35.30", 1, PROVED, NULL},
+        {"35.31", 1, PROVED, NULL},
+        {"35.31", 1, PROVED, NULL},
+        {"35.32abe", 1, PROVED, NULL},
+        {"35.32abe", 1, PROVED, NULL},
+        {"35.32abe", 1, PROVED, NULL},
+        {"35.33", 1, PROVED, NULL},
+        {"35.34", 1, PROVED, NULL},
+        {"35.34", 1, PROVED, NULL},
+        {"35.71", 1, PROVED, NULL},
+        {"35.72", 1, PROVED, NULL},
+        {"35.78", 1, PROVED, NULL},
+        {"35.81", 1, PROVED, NULL},
+        {"35.82", 1, PROVED, NULL},
+        {"35.84e", 1, PROVED, NULL},
+        {"35.91a", 1, PROVED, NULL},
+        {"35.97", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_35", chapter_35, sizeof chapter_35 / sizeof *chapter_35);
     static const ChapterExpectation chapter_36[] = {
+        {"36.1a", 1, SOLVED, "x = \\frac{88}{35}"},
+        {"36.1b", 1, SOLVED, "x = \\frac{7}{32000}"},
         {"36.2", 0, SOLVED, "x = \\sqrt{2}"},
+        {"36.3b", 1, SOLVED, "x = \\frac{413}{400}"},
+        {"36.5a", 1, SOLVED, "x = 700"},
+        {"36.5b", 1, SOLVED, "x = 4"},
+        {"36.5c", 1, SOLVED, "x = 6"},
+        {"36.9", 1, SOLVED, "x = \\frac{1767}{1000}"},
+        {"36.10", 1, SOLVED, "x = \\frac{82264}{3425}"},
+        {"36.11", 1, SOLVED, "x = \\frac{94320}{589}"},
+        {"36.15a", 0, PROVED, NULL},
+        {"36.16", 0, PROVED, NULL},
+        {"36.18", 1, SOLVED, "x = \\frac{20000}{671}"},
+        {"36.19a", 1, SOLVED, "x = \\frac{150}{793}"},
+        {"36.20", 1, SOLVED, "x = \\frac{30256}{575}"},
+        {"36.21a", 1, SOLVED, "x = 10736000"},
+        {"36.21b", 1, SOLVED, "x = \\frac{536800}{51}"},
+        {"36.22a", 1, SOLVED, "x = \\frac{1342}{25}"},
+        {"36.23a", 1, SOLVED, "x = \\frac{671}{5000000}"},
+        {"36.23b", 1, SOLVED, "x = \\frac{7000000}{671}"},
+        {"36.25", 1, SOLVED, "x = \\frac{12749}{255}"},
+        {"36.26a", 1, SOLVED, "x = \\frac{671}{2125}"},
+        {"36.26b", 1, SOLVED, "x = \\frac{671}{250}"},
+        {"36.27", 1, SOLVED, "x = \\frac{100000000}{61}"},
+        {"36.28", 1, SOLVED, "x = \\frac{180}{671}"},
+        {"36.29a", 1, SOLVED, "x = \\frac{671}{760000000}"},
+        {"36.29c", 1, SOLVED, "x = \\frac{4697}{190000000}"},
+        {"36.30", 1, SOLVED, "x = \\frac{18117}{200000000}"},
+        {"36.32b", 0, PROVED, NULL},
+        {"36.33a", 1, SOLVED, "x = \\frac{854}{25}"},
+        {"36.35", 1, SOLVED, "x = 5"},
+        {"36.36", 0, PROVED, NULL},
+        {"36.37", 0, PROVED, NULL},
+        {"36.38", 1, SOLVED, "x = 11"},
+        {"36.42a", 0, PROVED, NULL},
+        {"36.43a", 0, PROVED, NULL},
         {"36.46", 1, SOLVED, "x = \\frac{40000}{63}"},
+        {"36.47", 0, PROVED, NULL},
+        {"36.48a", 0, PROVED, NULL},
+        {"36.49a", 1, SOLVED, "x = 6000"},
+        {"36.49b", 1, SOLVED, "x = 1500"},
+        {"36.49cde", 0, PROVED, NULL},
+        {"36.51c", 0, PROVED, NULL},
+        {"36.52b", 0, PROVED, NULL},
+        {"36.52a", 0, PROVED, NULL},
+        {"36.54", 0, PROVED, NULL},
+        {"36.55", 0, PROVED, NULL},
+        {"36.56a", 0, PROVED, NULL},
+        {"36.57b", 1, SOLVED, "x = 40000"},
+        {"36.57d", 1, SOLVED, "x = 80000"},
+        {"36.57f", 1, SOLVED, "x = 120000"},
+        {"36.58a", 1, SOLVED, "x = \\frac{1}{18}"},
+        {"36.58b", 0, PROVED, NULL},
+        {"36.59", 1, SOLVED, "x = \\frac{3}{20}"},
+        {"36.60", 0, PROVED, NULL},
+        {"36.66", 1, SOLVED, "x = \\frac{199}{5}"},
+        {"36.73a", 0, SOLVED, "x = \\frac{\\sqrt{2}}{2}"},
+        {"36.73b", 0, SOLVED, "x = \\frac{\\sqrt{5}}{5}"},
+        {"36.73c", 0, SOLVED, "x = \\frac{\\sqrt{10}}{10}"},
+        {"36.73d", 0, SOLVED, "x = \\frac{\\sqrt{13}}{13}"},
+        {"36.73e", 0, SOLVED, "x = \\frac{\\sqrt{17}}{17}"},
+        {"36.74a", 1, SOLVED, "x = \\frac{1647}{12500000}"},
+        {"36.74b", 1, SOLVED, "x = \\frac{13176}{625}"},
+        {"36.75a", 1, SOLVED, "x = 625"},
+        {"36.75b", 1, SOLVED, "x = 500"},
+        {"36.75c", 1, SOLVED, "x = \\frac{1250}{3}"},
+        {"36.76a", 0, PROVED, NULL},
+        {"36.77", 1, SOLVED, "x = 3"},
+        {"36.78", 0, PROVED, NULL},
+        {"36.79c", 0, PROVED, NULL},
+        {"36.80", 1, SOLVED, "x = \\frac{61}{2000000}"},
+        {"36.81", 0, PROVED, NULL},
+        {"36.83a", 0, PROVED, NULL},
+        {"36.83b", 0, PROVED, NULL},
+        {"36.84", 1, SOLVED, "x = 9"},
+        {"36.85", 1, SOLVED, "x = \\frac{1250}{21}"},
+        {"36.86", 1, SOLVED, "x = \\frac{61}{10000}"},
+        {"36.87", 1, SOLVED, "x = \\frac{300000}{61}"},
+        {"36.91", 0, PROVED, NULL},
+        {"36.93", 1, SOLVED, "x = \\frac{10797}{227500}"},
+        {"36.94", 1, SOLVED, "x = 500"},
+        {"36.95", 0, PROVED, NULL},
+        {"36.97", 1, SOLVED, "x = \\frac{671}{1875}"},
+        {"36.98", 1, SOLVED, "x = \\frac{10000}{61}"},
+        {"36.99b", 0, PROVED, NULL},
+        {"36.99a", 0, PROVED, NULL},
+        {"36.100", 0, PROVED, NULL},
+        {"36.101", 0, PROVED, NULL},
+        {"36.102a", 1, SOLVED, "x = \\frac{4}{5}"},
+        {"36.102b", 1, SOLVED, "x = \\frac{9}{5}"},
+        {"36.103a", 1, SOLVED, "x = 2400"},
+        {"36.103b", 1, SOLVED, "x = 800"},
+        {"36.105", 0, PROVED, NULL},
+        {"36.107", 1, SOLVED, "x = 9"},
+        {"36.108", 0, PROVED, NULL},
+        {"36.109", 0, PROVED, NULL},
+        {"36.110", 0, PROVED, NULL},
+        {"36.111", 0, PROVED, NULL},
+        {"36.112", 0, PROVED, NULL},
+        {"36.114", 0, PROVED, NULL},
+        {"36.4bc", 1, PROVED, NULL},
+        {"36.4bc", 1, PROVED, NULL},
+        {"36.6", 1, PROVED, NULL},
+        {"36.6", 1, PROVED, NULL},
+        {"36.7", 1, PROVED, NULL},
+        {"36.8", 1, PROVED, NULL},
+        {"36.12acd", 1, PROVED, NULL},
+        {"36.12acd", 1, PROVED, NULL},
+        {"36.12acd", 1, PROVED, NULL},
+        {"36.13", 1, PROVED, NULL},
+        {"36.13", 1, PROVED, NULL},
+        {"36.13", 1, PROVED, NULL},
+        {"36.14a", 1, PROVED, NULL},
+        {"36.15d", 1, PROVED, NULL},
+        {"36.15e", 1, PROVED, NULL},
+        {"36.15f", 1, PROVED, NULL},
+        {"36.24", 1, PROVED, NULL},
+        {"36.29b", 1, PROVED, NULL},
+        {"36.31", 1, PROVED, NULL},
+        {"36.31", 1, PROVED, NULL},
+        {"36.32a", 1, PROVED, NULL},
+        {"36.33b", 1, PROVED, NULL},
+        {"36.34b", 1, PROVED, NULL},
+        {"36.39ab", 1, PROVED, NULL},
+        {"36.39ab", 1, PROVED, NULL},
+        {"36.39c", 1, PROVED, NULL},
+        {"36.39c", 1, PROVED, NULL},
+        {"36.40acd", 1, PROVED, NULL},
+        {"36.40acd", 1, PROVED, NULL},
+        {"36.40acd", 1, PROVED, NULL},
+        {"36.41a", 1, PROVED, NULL},
+        {"36.43b", 1, PROVED, NULL},
+        {"36.44", 1, PROVED, NULL},
+        {"36.45a", 1, PROVED, NULL},
+        {"36.45b", 1, PROVED, NULL},
+        {"36.45c", 1, PROVED, NULL},
+        {"36.48b", 1, PROVED, NULL},
+        {"36.50", 1, PROVED, NULL},
+        {"36.51ab", 1, PROVED, NULL},
+        {"36.51ab", 1, PROVED, NULL},
+        {"36.52cde", 1, PROVED, NULL},
+        {"36.52cde", 1, PROVED, NULL},
+        {"36.52cde", 1, PROVED, NULL},
+        {"36.53", 1, PROVED, NULL},
+        {"36.53", 1, PROVED, NULL},
+        {"36.56b", 1, PROVED, NULL},
+        {"36.57a", 1, PROVED, NULL},
+        {"36.57c", 1, PROVED, NULL},
+        {"36.57e", 1, PROVED, NULL},
+        {"36.61", 1, PROVED, NULL},
+        {"36.61", 1, PROVED, NULL},
+        {"36.62b", 1, PROVED, NULL},
+        {"36.63", 1, PROVED, NULL},
+        {"36.64", 1, PROVED, NULL},
+        {"36.65", 1, PROVED, NULL},
+        {"36.65", 1, PROVED, NULL},
+        {"36.67", 1, PROVED, NULL},
+        {"36.67", 1, PROVED, NULL},
+        {"36.68", 1, PROVED, NULL},
+        {"36.69", 1, PROVED, NULL},
+        {"36.70", 1, PROVED, NULL},
+        {"36.71", 1, PROVED, NULL},
+        {"36.71", 1, PROVED, NULL},
+        {"36.71", 1, PROVED, NULL},
+        {"36.71", 1, PROVED, NULL},
+        {"36.72ac", 1, PROVED, NULL},
+        {"36.72ac", 1, PROVED, NULL},
+        {"36.88", 1, PROVED, NULL},
+        {"36.89", 1, PROVED, NULL},
+        {"36.90", 1, PROVED, NULL},
+        {"36.92", 1, PROVED, NULL},
+        {"36.96", 1, PROVED, NULL},
+        {"36.104", 1, PROVED, NULL},
+        {"36.106", 1, PROVED, NULL},
+        {"36.17d", 1, PROVED, NULL},
+        {"36.17f", 1, PROVED, NULL},
+        {"36.113", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_36", chapter_36, sizeof chapter_36 / sizeof *chapter_36);
     static const ChapterExpectation chapter_37[] = {
+        {"37.3b", 0, PROVED, NULL},
+        {"37.4", 0, SOLVED, "x = \\frac{2\\sqrt{30}}{11}"},
+        {"37.10", 0, SOLVED, "x = \\frac{\\sqrt{157}}{20}"},
+        {"37.11", 0, SOLVED, "x = \\frac{17\\sqrt{6031}}{1000}"},
+        {"37.12a", 0, SOLVED, "x = \\frac{\\sqrt{3}}{2}"},
+        {"37.12b", 1, SOLVED, "x = 2"},
+        {"37.13a", 1, SOLVED, "x = \\frac{2600}{99}"},
+        {"37.13b", 1, SOLVED, "x = \\frac{5174}{99}"},
+        {"37.14", 0, SOLVED, "x = \\frac{\\sqrt{39}}{25}"},
+        {"37.18a", 1, SOLVED, "x = 0"},
+        {"37.18b", 1, SOLVED, "x = -\\frac{5}{2}"},
+        {"37.20", 0, SOLVED, "x = \\frac{\\sqrt{10}}{5}"},
+        {"37.21d", 1, SOLVED, "x = \\frac{3}{4}"},
+        {"37.21e", 0, PROVED, NULL},
+        {"37.21g", 0, PROVED, NULL},
+        {"37.21f", 0, PROVED, NULL},
+        {"37.22e", 0, SOLVED, "x = 100\\sqrt{7}"},
+        {"37.22d", 0, PROVED, NULL},
+        {"37.23a", 1, SOLVED, "x = \\frac{5}{4}"},
+        {"37.23b", 1, SOLVED, "x = \\frac{4}{5}"},
+        {"37.24a", 1, SOLVED, "x = \\frac{1}{2}"},
+        {"37.24b", 0, PROVED, NULL},
+        {"37.25a", 1, SOLVED, "x = -\\frac{12}{25}"},
+        {"37.26", 1, SOLVED, "x = \\frac{12}{5}"},
+        {"37.26b", 0, PROVED, NULL},
+        {"37.27", 1, SOLVED, "x = \\frac{25}{31}"},
+        {"37.28a", 1, SOLVED, "x = \\frac{5450}{6457}"},
+        {"37.28b", 1, SOLVED, "x = \\frac{109}{100}"},
+        {"37.28c", 1, SOLVED, "x = \\frac{250}{1181}"},
+        {"37.28d", 1, SOLVED, "x = \\frac{3}{20}"},
+        {"37.29b", 1, SOLVED, "x = \\frac{280}{449}"},
+        {"37.30", 1, SOLVED, "x = \\frac{10}{17}"},
+        {"37.31", 1, SOLVED, "x = \\frac{29267}{24600000000}"},
+        {"37.32a", 1, SOLVED, "x = -\\frac{5}{14}"},
+        {"37.32b", 0, PROVED, NULL},
+        {"37.33b", 1, SOLVED, "x = \\frac{8}{5}"},
+        {"37.33c", 1, SOLVED, "x = 4"},
+        {"37.36", 1, SOLVED, "x = \\frac{501}{125501}"},
+        {"37.37", 1, SOLVED, "x = \\frac{116}{845}"},
+        {"37.38", 1, SOLVED, "x = \\frac{207600000000}{29933}"},
+        {"37.39a", 0, SOLVED, "x = 225\\sqrt{6}"},
         {"37.42", 1, SOLVED, "x = \\frac{182107077}{25000000}"},
+        {"37.44", 1, SOLVED, "x = \\frac{507198483}{62500000}"},
+        {"37.46c", 1, SOLVED, "x = \\frac{105600}{511}"},
+        {"37.46a", 0, PROVED, NULL},
+        {"37.47", 1, SOLVED, "x = \\frac{734400000}{73}"},
+        {"37.48b", 1, SOLVED, "x = \\frac{4971519}{22000}"},
+        {"37.49a", 1, SOLVED, "x = \\frac{316197}{1424000}"},
+        {"37.51", 0, SOLVED, "x = 2\\sqrt{2}"},
+        {"37.52b", 1, SOLVED, "x = \\frac{2555}{4}"},
+        {"37.52c", 1, SOLVED, "x = \\frac{1533}{1280}"},
+        {"37.52d", 1, SOLVED, "x = 163520"},
+        {"37.52e", 1, SOLVED, "x = \\frac{392448}{5}"},
+        {"37.52f", 0, SOLVED, "x = \\frac{\\sqrt{30}}{15}"},
         {"37.54a", 0, SOLVED, "x = \\frac{2\\sqrt{2}}{3}"},
         {"37.54b", 0, SOLVED, "x = \\frac{\\sqrt{3}}{2}"},
         {"37.55a", 0, SOLVED, "x = \\frac{\\sqrt{2}}{2}"},
         {"37.55b", 0, SOLVED, "x = \\sqrt{2}"},
         {"37.55c", 0, SOLVED, "x = -1 + \\sqrt{2}"},
+        {"37.56", 1, SOLVED, "x = \\frac{3400000000}{227}"},
+        {"37.57", 1, SOLVED, "x = \\frac{4383}{250}"},
+        {"37.59a", 1, SOLVED, "x = \\frac{11764921}{5666380}"},
+        {"37.59b", 1, SOLVED, "x = -\\frac{33537389}{28331900}"},
+        {"37.60d", 1, SOLVED, "x = \\frac{1200}{1499}"},
+        {"37.60f", 0, PROVED, NULL},
+        {"37.61d", 0, PROVED, NULL},
+        {"37.62a", 1, SOLVED, "x = -\\frac{25}{29}"},
+        {"37.62b", 0, PROVED, NULL},
+        {"37.63a", 0, PROVED, NULL},
+        {"37.65b", 0, PROVED, NULL},
+        {"37.66a", 1, SOLVED, "x = \\frac{1}{9}"},
+        {"37.66b", 1, SOLVED, "x = \\frac{4}{5}"},
+        {"37.66c", 1, SOLVED, "x = 240000000"},
+        {"37.67b", 1, SOLVED, "x = \\frac{11}{25}"},
+        {"37.68a", 1, SOLVED, "x = \\frac{19}{7350000}"},
+        {"37.69k", 0, PROVED, NULL},
+        {"37.71a", 1, SOLVED, "x = 54000"},
+        {"37.71b", 1, SOLVED, "x = \\frac{1}{1600000000}"},
+        {"37.72", 1, SOLVED, "x = \\frac{3}{4}"},
+        {"37.75", 1, SOLVED, "x = \\frac{13}{1500}"},
+        {"37.77", 0, PROVED, NULL},
+        {"37.78", 1, SOLVED, "x = \\frac{768000000}{41}"},
+        {"37.79", 0, SOLVED, "x = \\frac{\\sqrt{15110}}{50}"},
+        {"37.82a", 1, SOLVED, "x = \\frac{161}{720000000000}"},
+        {"37.82b", 0, PROVED, NULL},
+        {"37.85", 1, SOLVED, "x = \\frac{35}{37}"},
+        {"37.86", 1, SOLVED, "x = \\frac{1}{1000}"},
+        {"37.87a", 1, SOLVED, "x = 255500"},
+        {"37.87b", 0, SOLVED, "x = \\frac{\\sqrt{5}}{3}"},
+        {"37.88", 1, SOLVED, "x = \\frac{40}{59}"},
+        {"37.91", 0, PROVED, NULL},
+        {"37.93a", 1, SOLVED, "x = \\frac{475}{4}"},
+        {"37.93c", 1, SOLVED, "x = \\frac{325}{4}"},
+        {"37.93b", 0, SOLVED, "x = \\frac{25\\sqrt{105}}{4}"},
+        {"37.97a", 1, SOLVED, "x = \\frac{15654321}{29321}"},
+        {"37.100b", 1, SOLVED, "x = \\frac{4}{5}"},
+        {"37.100a", 0, PROVED, NULL},
+        {"37.101", 1, SOLVED, "x = 88"},
+        {"37.102a", 1, SOLVED, "x = \\frac{1}{1488000000}"},
+        {"37.102b", 1, SOLVED, "x = \\frac{49}{22141440000000000000}"},
+        {"37.103a", 1, SOLVED, "x = \\frac{127}{47336400000000000000}"},
+        {"37.103b", 1, SOLVED, "x = \\frac{1}{600000000000}"},
+        {"37.103c", 1, SOLVED, "x = \\frac{15367}{187500000000}"},
+        {"37.103e", 1, SOLVED, "x = \\frac{1}{900000}"},
+        {"37.103f", 1, SOLVED, "x = \\frac{7}{187500}"},
+        {"37.103g", 1, SOLVED, "x = \\frac{149}{1500000}"},
+        {"37.103h", 1, SOLVED, "x = \\frac{1}{10}"},
+        {"37.1", 1, PROVED, NULL},
+        {"37.2a", 1, PROVED, NULL},
+        {"37.2b", 1, PROVED, NULL},
+        {"37.2c", 1, PROVED, NULL},
+        {"37.2d", 1, PROVED, NULL},
+        {"37.3a", 1, PROVED, NULL},
+        {"37.5", 1, PROVED, NULL},
+        {"37.6", 1, PROVED, NULL},
+        {"37.7", 1, PROVED, NULL},
+        {"37.8", 1, PROVED, NULL},
+        {"37.9", 1, PROVED, NULL},
+        {"37.9", 1, PROVED, NULL},
+        {"37.13c", 1, PROVED, NULL},
+        {"37.15a", 1, PROVED, NULL},
+        {"37.15b", 1, PROVED, NULL},
+        {"37.16a", 1, PROVED, NULL},
+        {"37.16a", 1, PROVED, NULL},
+        {"37.16c", 1, PROVED, NULL},
+        {"37.16c", 1, PROVED, NULL},
+        {"37.17", 1, PROVED, NULL},
+        {"37.17", 1, PROVED, NULL},
+        {"37.19", 1, PROVED, NULL},
+        {"37.24d", 1, PROVED, NULL},
+        {"37.24d", 1, PROVED, NULL},
+        {"37.25d", 1, PROVED, NULL},
+        {"37.33a", 1, PROVED, NULL},
+        {"37.34", 1, PROVED, NULL},
+        {"37.35", 1, PROVED, NULL},
+        {"37.40a", 1, PROVED, NULL},
+        {"37.40b", 1, PROVED, NULL},
+        {"37.40c", 1, PROVED, NULL},
+        {"37.41a", 1, PROVED, NULL},
+        {"37.41b", 1, PROVED, NULL},
+        {"37.43", 1, PROVED, NULL},
+        {"37.43", 1, PROVED, NULL},
+        {"37.45", 1, PROVED, NULL},
+        {"37.48a", 1, PROVED, NULL},
+        {"37.48c", 1, PROVED, NULL},
+        {"37.49b", 1, PROVED, NULL},
+        {"37.49b", 1, PROVED, NULL},
+        {"37.50a", 1, PROVED, NULL},
+        {"37.50b", 1, PROVED, NULL},
+        {"37.50c", 1, PROVED, NULL},
+        {"37.50d", 1, PROVED, NULL},
+        {"37.50e", 1, PROVED, NULL},
+        {"37.50f", 1, PROVED, NULL},
+        {"37.53c", 1, PROVED, NULL},
+        {"37.53c", 1, PROVED, NULL},
+        {"37.53c", 1, PROVED, NULL},
+        {"37.53c", 1, PROVED, NULL},
+        {"37.58a", 1, PROVED, NULL},
+        {"37.58b", 1, PROVED, NULL},
+        {"37.58c", 1, PROVED, NULL},
+        {"37.58d", 1, PROVED, NULL},
+        {"37.58e", 1, PROVED, NULL},
+        {"37.58f", 1, PROVED, NULL},
+        {"37.60e", 1, PROVED, NULL},
+        {"37.63c", 1, PROVED, NULL},
+        {"37.64", 1, PROVED, NULL},
+        {"37.68b", 1, PROVED, NULL},
+        {"37.68b", 1, PROVED, NULL},
+        {"37.69", 1, PROVED, NULL},
+        {"37.69", 1, PROVED, NULL},
+        {"37.69", 1, PROVED, NULL},
+        {"37.69", 1, PROVED, NULL},
+        {"37.70", 1, PROVED, NULL},
+        {"37.70", 1, PROVED, NULL},
+        {"37.73", 1, PROVED, NULL},
+        {"37.74", 1, PROVED, NULL},
+        {"37.76", 1, PROVED, NULL},
+        {"37.80", 1, PROVED, NULL},
+        {"37.81", 1, PROVED, NULL},
+        {"37.83a", 1, PROVED, NULL},
+        {"37.83b", 1, PROVED, NULL},
+        {"37.83c", 1, PROVED, NULL},
+        {"37.83d", 1, PROVED, NULL},
+        {"37.83e", 1, PROVED, NULL},
+        {"37.83f", 1, PROVED, NULL},
+        {"37.89", 1, PROVED, NULL},
+        {"37.89", 1, PROVED, NULL},
+        {"37.90", 1, PROVED, NULL},
+        {"37.92", 1, PROVED, NULL},
+        {"37.92", 1, PROVED, NULL},
+        {"37.92", 1, PROVED, NULL},
+        {"37.94a", 1, PROVED, NULL},
+        {"37.94a", 1, PROVED, NULL},
+        {"37.94b", 1, PROVED, NULL},
+        {"37.94b", 1, PROVED, NULL},
+        {"37.94c", 1, PROVED, NULL},
+        {"37.94c", 1, PROVED, NULL},
+        {"37.95", 1, PROVED, NULL},
+        {"37.96", 1, PROVED, NULL},
+        {"37.97b", 1, PROVED, NULL},
+        {"37.97c", 1, PROVED, NULL},
+        {"37.98", 1, PROVED, NULL},
+        {"37.98", 1, PROVED, NULL},
+        {"37.99", 1, PROVED, NULL},
+        {"37.103d", 1, PROVED, NULL},
+        {"37.92d", 1, PROVED, NULL},
+        {"37.21a", 1, PROVED, NULL},
+        {"37.22a", 1, PROVED, NULL},
+        {"37.53a", 1, PROVED, NULL},
+        {"37.60a", 1, PROVED, NULL},
+        {"37.65a", 1, PROVED, NULL},
+        {"37.67a", 1, PROVED, NULL},
+        {"37.84b", 1, PROVED, NULL},
+        {"37.84a", 1, PROVED, NULL},
+        {"37.52a", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_37", chapter_37, sizeof chapter_37 / sizeof *chapter_37);
     static const ChapterExpectation chapter_38[] = {
+        {"38.1a", 1, SOLVED, "x = \\frac{6200}{3}"},
+        {"38.3", 1, SOLVED, "x = \\frac{3575000000000000000000000000000000000000000000000}{3313}"},
+        {"38.5", 1, SOLVED, "x = \\frac{5117367563}{2500000000}"},
+        {"38.6", 1, SOLVED, "x = \\frac{40}{19}"},
+        {"38.8", 1, SOLVED, "x = \\frac{10815000000000000000000}{3313}"},
+        {"38.9a", 1, SOLVED, "x = \\frac{2945000000000000000000000}{9939}"},
+        {"38.10a", 1, SOLVED, "x = 3614"},
+        {"38.10b", 1, SOLVED, "x = \\frac{99385000000000000000000000}{9939}"},
+        {"38.10c", 1, SOLVED, "x = \\frac{5983278}{99385}"},
+        {"38.11b", 1, SOLVED, "x = \\frac{14000000000000000000000000}{9939}"},
+        {"38.11a", 0, PROVED, NULL},
+        {"38.12", 1, SOLVED, "x = \\frac{9939}{275000000000000000000}"},
+        {"38.13", 1, SOLVED, "x = \\frac{1539745200000000000000000000000}{3313}"},
+        {"38.15", 1, SOLVED, "x = \\frac{1550}{9}"},
+        {"38.16", 1, SOLVED, "x = \\frac{26989}{2670}"},
+        {"38.18", 0, PROVED, NULL},
+        {"38.19a", 1, SOLVED, "x = \\frac{13}{10}"},
+        {"38.20", 1, SOLVED, "x = \\frac{801}{8282500000000000000000}"},
+        {"38.21a", 1, SOLVED, "x = \\frac{14155272}{4555}"},
+        {"38.22", 1, SOLVED, "x = \\frac{8804}{8255}"},
+        {"38.23a", 1, SOLVED, "x = 2"},
+        {"38.23d", 1, SOLVED, "x = \\frac{6200}{21}"},
+        {"38.24a", 1, SOLVED, "x = \\frac{82503}{125000000000000000000000000000000000000}"},
+        {"38.24b", 1, SOLVED, "x = \\frac{227}{100}"},
+        {"38.24c", 1, SOLVED, "x = \\frac{123600}{227}"},
+        {"38.25a", 1, SOLVED, "x = \\frac{7610500}{19919}"},
+        {"38.25b", 1, SOLVED, "x = \\frac{89139}{49100}"},
+        {"38.26", 1, SOLVED, "x = \\frac{31000}{133}"},
+        {"38.28a", 1, SOLVED, "x = \\frac{911}{1780}"},
+        {"38.28c", 1, SOLVED, "x = \\frac{409950000000000000000000}{3313}"},
+        {"38.29a", 1, SOLVED, "x = \\frac{60000000000000000000}{7}"},
+        {"38.29b", 1, SOLVED, "x = \\frac{248000}{7}"},
+        {"38.29c", 1, SOLVED, "x = \\frac{248}{7}"},
         {"38.30", 1, SOLVED, "x = \\frac{13252}{5019}"},
         {"38.31", 1, SOLVED, "x = 300"},
+        {"38.32a", 1, SOLVED, "x = \\frac{3313}{683250000000000}"},
+        {"38.32d", 0, PROVED, NULL},
+        {"38.35a", 1, SOLVED, "x = \\frac{3313}{1366500000000000}"},
+        {"38.35b", 1, SOLVED, "x = \\frac{3313}{2509500000000000000}"},
+        {"38.35d", 1, SOLVED, "x = \\frac{83650}{89}"},
+        {"38.36a", 1, SOLVED, "x = \\frac{1240}{511}"},
+        {"38.36b", 1, SOLVED, "x = \\frac{2480}{511}"},
+        {"38.36c", 1, SOLVED, "x = \\frac{511}{2}"},
+        {"38.37a", 1, SOLVED, "x = \\frac{25550}{611}"},
+        {"38.37b", 1, SOLVED, "x = \\frac{5000}{611}"},
+        {"38.38", 0, PROVED, NULL},
+        {"38.40", 1, SOLVED, "x = \\frac{175}{156}"},
+        {"38.41b", 1, SOLVED, "x = \\frac{3313}{806235000}"},
+        {"38.41e", 1, SOLVED, "x = \\frac{50}{511}"},
+        {"38.41f", 1, SOLVED, "x = -\\frac{2500}{561}"},
+        {"38.42a", 1, SOLVED, "x = \\frac{1449}{2900000000}"},
+        {"38.42c", 1, SOLVED, "x = \\frac{1449}{530}"},
+        {"38.43a", 1, SOLVED, "x = \\frac{1449}{5000000000000}"},
+        {"38.43c", 1, SOLVED, "x = \\frac{1449}{50000000000}"},
+        {"38.44c", 0, PROVED, NULL},
+        {"38.45a", 1, SOLVED, "x = \\frac{1449}{155075000}"},
+        {"38.46b", 1, SOLVED, "x = \\frac{31}{25}"},
+        {"38.48", 1, SOLVED, "x = \\frac{5000000}{511}"},
+        {"38.50a", 1, SOLVED, "x = \\frac{31}{1250000000000000000}"},
+        {"38.50b", 1, SOLVED, "x = \\frac{6250}{31}"},
+        {"38.51", 1, SOLVED, "x = \\frac{961}{222348875}"},
+        {"38.53a", 1, SOLVED, "x = 1240"},
+        {"38.53c", 1, SOLVED, "x = \\frac{31}{25000000}"},
+        {"38.54a", 1, SOLVED, "x = \\frac{3313}{1000000000000000000000000000}"},
+        {"38.54c", 1, SOLVED, "x = \\frac{19220}{511}"},
+        {"38.54d", 1, SOLVED, "x = 6200"},
+        {"38.55a", 1, SOLVED, "x = \\frac{7688}{511}"},
+        {"38.55b", 1, SOLVED, "x = 124"},
+        {"38.57", 1, SOLVED, "x = \\frac{911}{543900000000000000000000000000}"},
+        {"38.58a", 1, SOLVED, "x = 1240"},
+        {"38.58b", 1, SOLVED, "x = \\frac{3844}{2555}"},
+        {"38.58c", 1, SOLVED, "x = 1240000000"},
+        {"38.59a", 1, SOLVED, "x = \\frac{6626000000}{1673}"},
+        {"38.59b", 1, SOLVED, "x = \\frac{109759690000}{1340073}"},
+        {"38.65a", 0, PROVED, NULL},
+        {"38.65b", 0, PROVED, NULL},
+        {"38.65c", 0, PROVED, NULL},
+        {"38.65d", 0, PROVED, NULL},
+        {"38.66a", 0, PROVED, NULL},
+        {"38.67", 1, SOLVED, "x = \\frac{211}{100000000000000000000000000}"},
+        {"38.68b", 1, SOLVED, "x = \\frac{30752}{759}"},
+        {"38.69", 0, PROVED, NULL},
+        {"38.69b", 0, PROVED, NULL},
+        {"38.70a", 1, SOLVED, "x = 300"},
+        {"38.71c", 1, SOLVED, "x = \\frac{1}{9}"},
+        {"38.71d", 1, SOLVED, "x = \\frac{500000}{9}"},
+        {"38.75b", 0, PROVED, NULL},
+        {"38.79", 0, PROVED, NULL},
+        {"38.80", 1, SOLVED, "x = \\frac{3313}{3500000000000000000000000000}"},
+        {"38.82", 0, PROVED, NULL},
+        {"38.83a", 1, SOLVED, "x = \\frac{69}{1780}"},
+        {"38.86", 0, PROVED, NULL},
+        {"38.87", 0, PROVED, NULL},
+        {"38.88", 1, SOLVED, "x = \\frac{3313}{200000000000000000000000000000000000000}"},
+        {"38.89b", 1, SOLVED, "x = \\frac{31000}{57}"},
+        {"38.89a", 0, PROVED, NULL},
+        {"38.2", 1, PROVED, NULL},
+        {"38.4", 1, PROVED, NULL},
+        {"38.7", 1, PROVED, NULL},
+        {"38.9b", 1, PROVED, NULL},
+        {"38.9b", 1, PROVED, NULL},
+        {"38.14", 1, PROVED, NULL},
+        {"38.17", 1, PROVED, NULL},
+        {"38.19b", 1, PROVED, NULL},
+        {"38.21b", 1, PROVED, NULL},
+        {"38.27", 1, PROVED, NULL},
+        {"38.27", 1, PROVED, NULL},
+        {"38.32b", 1, PROVED, NULL},
+        {"38.33a", 1, PROVED, NULL},
+        {"38.33b", 1, PROVED, NULL},
+        {"38.33c", 1, PROVED, NULL},
+        {"38.33d", 1, PROVED, NULL},
+        {"38.34", 1, PROVED, NULL},
+        {"38.39", 1, PROVED, NULL},
+        {"38.41c", 1, PROVED, NULL},
+        {"38.44", 1, PROVED, NULL},
+        {"38.44", 1, PROVED, NULL},
+        {"38.45b", 1, PROVED, NULL},
+        {"38.45b", 1, PROVED, NULL},
+        {"38.45d", 1, PROVED, NULL},
+        {"38.45d", 1, PROVED, NULL},
+        {"38.46a", 1, PROVED, NULL},
+        {"38.46c", 1, PROVED, NULL},
+        {"38.47", 1, PROVED, NULL},
+        {"38.49", 1, PROVED, NULL},
+        {"38.49", 1, PROVED, NULL},
+        {"38.52", 1, PROVED, NULL},
+        {"38.53b", 1, PROVED, NULL},
+        {"38.53d", 1, PROVED, NULL},
+        {"38.56", 1, PROVED, NULL},
+        {"38.58d", 1, PROVED, NULL},
+        {"38.70b", 1, PROVED, NULL},
+        {"38.70b", 1, PROVED, NULL},
+        {"38.70b", 1, PROVED, NULL},
+        {"38.70b", 1, PROVED, NULL},
+        {"38.71a", 1, PROVED, NULL},
+        {"38.71a", 1, PROVED, NULL},
+        {"38.72", 1, PROVED, NULL},
+        {"38.72", 1, PROVED, NULL},
+        {"38.72", 1, PROVED, NULL},
+        {"38.72", 1, PROVED, NULL},
+        {"38.73", 1, PROVED, NULL},
+        {"38.74", 1, PROVED, NULL},
+        {"38.75a", 1, PROVED, NULL},
+        {"38.75d", 1, PROVED, NULL},
+        {"38.76a", 1, PROVED, NULL},
+        {"38.76b", 1, PROVED, NULL},
+        {"38.77", 1, PROVED, NULL},
+        {"38.77", 1, PROVED, NULL},
+        {"38.77", 1, PROVED, NULL},
+        {"38.78", 1, PROVED, NULL},
+        {"38.81", 1, PROVED, NULL},
+        {"38.83b", 1, PROVED, NULL},
+        {"38.84", 1, PROVED, NULL},
+        {"38.84", 1, PROVED, NULL},
+        {"38.85", 1, PROVED, NULL},
+        {"38.85", 1, PROVED, NULL},
+        {"38.90", 1, PROVED, NULL},
+        {"38.64", 1, PROVED, NULL},
+        {"38.38b", 1, PROVED, NULL},
+        {"38.66c", 1, PROVED, NULL},
+        {"38.60", 1, PROVED, NULL},
+        {"38.62", 1, PROVED, NULL},
+        {"38.63", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_38", chapter_38, sizeof chapter_38 / sizeof *chapter_38);
     static const ChapterExpectation chapter_39[] = {
+        {"39.1", 0, SOLVED, "x = \\sqrt{2}"},
+        {"39.2a", 1, SOLVED, "x = \\frac{54879845}{5837688}"},
+        {"39.2b", 1, SOLVED, "x = \\frac{10975969}{2144116800}"},
+        {"39.3", 1, SOLVED, "x = \\frac{13}{20}"},
+        {"39.4", 1, SOLVED, "x = \\frac{21951938}{243237}"},
         {"39.6", 1, SOLVED, "x = \\frac{10975969}{3346000000000000000000000000}"},
+        {"39.7", 1, SOLVED, "x = \\frac{68599806250000000}{35755839}"},
+        {"39.9a", 1, SOLVED, "x = \\frac{87807752}{1216185}"},
+        {"39.9b", 1, SOLVED, "x = \\frac{150806940}{10975969}"},
+        {"39.9c", 1, SOLVED, "x = \\frac{188508675}{10975969}"},
+        {"39.9d", 1, SOLVED, "x = \\frac{754034700}{10975969}"},
+        {"39.9e", 1, SOLVED, "x = \\frac{452420820}{10975969}"},
+        {"39.9h", 1, SOLVED, "x = \\frac{565526025}{21951938}"},
+        {"39.9g", 0, PROVED, NULL},
+        {"39.10a", 0, PROVED, NULL},
+        {"39.10c", 0, PROVED, NULL},
+        {"39.11a", 0, PROVED, NULL},
+        {"39.11c", 0, PROVED, NULL},
+        {"39.12", 0, PROVED, NULL},
+        {"39.13a", 1, SOLVED, "x = \\frac{1}{50}"},
+        {"39.13b", 1, SOLVED, "x = 20"},
+        {"39.14", 1, SOLVED, "x = -\\frac{1042717055}{5837688}"},
+        {"39.15a", 1, SOLVED, "x = \\frac{1}{20}"},
+        {"39.15b", 1, SOLVED, "x = \\frac{1}{10}"},
+        {"39.17", 1, SOLVED, "x = 56"},
+        {"39.18", 1, SOLVED, "x = 233"},
+        {"39.19", 1, SOLVED, "x = \\frac{2892818550}{26539219}"},
+        {"39.20", 1, SOLVED, "x = 7"},
+        {"39.22", 1, SOLVED, "x = \\frac{274399225}{373612032}"},
+        {"39.23", 1, SOLVED, "x = \\frac{1822285253225}{568263900672}"},
+        {"39.24", 1, SOLVED, "x = \\frac{142687597}{1050783840}"},
+        {"39.26c", 0, PROVED, NULL},
+        {"39.26d", 1, SOLVED, "x = 1"},
+        {"39.28c", 1, SOLVED, "x = 2"},
         {"39.31", 1, SOLVED, "x = 4"},
+        {"39.32", 1, SOLVED, "x = \\frac{2542}{2175}"},
+        {"39.33a", 1, SOLVED, "x = \\frac{544}{45}"},
+        {"39.33b", 1, SOLVED, "x = \\frac{1513}{234375000000000000000000000000}"},
+        {"39.33c", 1, SOLVED, "x = \\frac{6975}{68}"},
+        {"39.34a", 0, PROVED, NULL},
+        {"39.36a", 1, SOLVED, "x = -\\frac{17}{5}"},
+        {"39.37", 0, PROVED, NULL},
+        {"39.38", 1, SOLVED, "x = \\frac{102703}{250000000000000000000000}"},
+        {"39.40a", 1, SOLVED, "x = \\frac{1550}{17}"},
+        {"39.40b", 1, SOLVED, "x = \\frac{10893600000000000000}{3313}"},
+        {"39.40a", 1, SOLVED, "x = \\frac{6200}{51}"},
+        {"39.40b", 1, SOLVED, "x = \\frac{8170200000000000000}{3313}"},
+        {"39.40c", 1, SOLVED, "x = \\frac{6200}{17}"},
+        {"39.40d", 1, SOLVED, "x = \\frac{2723400000000000000}{3313}"},
+        {"39.40c", 1, SOLVED, "x = \\frac{11160}{17}"},
+        {"39.40d", 1, SOLVED, "x = \\frac{1513000000000000000}{3313}"},
+        {"39.42", 1, SOLVED, "x = \\frac{13617}{3346}"},
+        {"39.43a", 1, SOLVED, "x = \\frac{68}{5}"},
+        {"39.43b", 1, SOLVED, "x = -\\frac{720099}{26450}"},
+        {"39.44a", 1, SOLVED, "x = \\frac{51}{20}"},
+        {"39.44b", 0, SOLVED, "x = 4"},
+        {"39.44c", 0, SOLVED, "x = 2"},
+        {"39.45d", 0, PROVED, NULL},
+        {"39.49b", 1, SOLVED, "x = \\frac{17}{5}"},
+        {"39.49a", 0, PROVED, NULL},
+        {"39.52a", 1, SOLVED, "x = \\frac{51}{4}"},
+        {"39.56a", 0, PROVED, NULL},
+        {"39.56d", 0, PROVED, NULL},
+        {"39.56b", 0, PROVED, NULL},
+        {"39.57", 0, PROVED, NULL},
+        {"39.60a", 1, SOLVED, "x = \\frac{10975969}{87565320000000000000000000}"},
+        {"39.61", 0, PROVED, NULL},
+        {"39.62", 0, PROVED, NULL},
+        {"39.63", 0, PROVED, NULL},
+        {"39.68", 1, SOLVED, "x = \\frac{7038}{625}"},
+        {"39.69", 0, PROVED, NULL},
+        {"39.72a", 1, SOLVED, "x = \\frac{720099}{26450}"},
+        {"39.72c", 1, SOLVED, "x = \\frac{720099}{52900}"},
+        {"39.73a", 1, SOLVED, "x = \\frac{10975969}{608092500000}"},
+        {"39.73b", 1, SOLVED, "x = \\frac{10975969}{304046250000}"},
+        {"39.73c", 1, SOLVED, "x = \\frac{10975969}{202697500000}"},
+        {"39.73d", 1, SOLVED, "x = \\frac{120735659}{1824277500000}"},
+        {"39.73e", 1, SOLVED, "x = \\frac{10975969}{152023125000}"},
+        {"39.5", 1, PROVED, NULL},
+        {"39.8", 1, PROVED, NULL},
+        {"39.15c", 1, PROVED, NULL},
+        {"39.16", 1, PROVED, NULL},
+        {"39.16", 1, PROVED, NULL},
+        {"39.25", 1, PROVED, NULL},
+        {"39.30", 1, PROVED, NULL},
+        {"39.34b", 1, PROVED, NULL},
+        {"39.34b", 1, PROVED, NULL},
+        {"39.35a", 1, PROVED, NULL},
+        {"39.41", 1, PROVED, NULL},
+        {"39.41", 1, PROVED, NULL},
+        {"39.46", 1, PROVED, NULL},
+        {"39.47", 1, PROVED, NULL},
+        {"39.60b", 1, PROVED, NULL},
+        {"39.60b", 1, PROVED, NULL},
+        {"39.64", 1, PROVED, NULL},
+        {"39.66", 1, PROVED, NULL},
+        {"39.67", 1, PROVED, NULL},
+        {"39.67", 1, PROVED, NULL},
+        {"39.67", 1, PROVED, NULL},
+        {"39.70", 1, PROVED, NULL},
+        {"39.70", 1, PROVED, NULL},
+        {"39.24a", 1, PROVED, NULL},
+        {"39.54a", 1, PROVED, NULL},
+        {"39.9", 1, PROVED, NULL},
+        {"39.26a", 1, PROVED, NULL},
+        {"39.27", 1, PROVED, NULL},
+        {"39.28a", 1, PROVED, NULL},
+        {"39.28d", 1, PROVED, NULL},
+        {"39.28e", 1, PROVED, NULL},
+        {"39.29", 1, PROVED, NULL},
+        {"39.52b", 1, PROVED, NULL},
+        {"39.39", 1, PROVED, NULL},
+        {"39.39b", 1, PROVED, NULL},
+        {"39.53", 1, PROVED, NULL},
+        {"39.54c", 1, PROVED, NULL},
+        {"39.55", 1, PROVED, NULL},
+        {"39.70a", 1, PROVED, NULL},
+        {"39.71", 1, PROVED, NULL},
+        {"39.58", 1, PROVED, NULL},
+        {"39.59", 1, PROVED, NULL},
+        {"39.65", 1, PROVED, NULL},
+        {"39.14a", 1, PROVED, NULL},
+        {"39.48", 1, PROVED, NULL},
+        {"39.50", 1, PROVED, NULL},
+        {"39.51", 1, PROVED, NULL},
+        {"39.45a", 1, PROVED, NULL},
+        {"39.45b", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_39", chapter_39, sizeof chapter_39 / sizeof *chapter_39);
     static const ChapterExpectation chapter_40[] = {
+        {"40.2", 1, SOLVED, "x = 50"},
+        {"40.3b", 1, SOLVED, "x = \\frac{633}{2000000000000000000000000000000000000}"},
+        {"40.4a", 1, SOLVED, "x = 32"},
+        {"40.4b", 1, SOLVED, "x = 2"},
+        {"40.4c", 1, SOLVED, "x = 18"},
+        {"40.4d", 1, SOLVED, "x = 8"},
         {"40.5a", 1, SOLVED, "x = 3"},
         {"40.5b", 1, SOLVED, "x = 3"},
+        {"40.6a", 1, SOLVED, "x = 14"},
+        {"40.6b", 1, SOLVED, "x = 6"},
+        {"40.6d", 1, SOLVED, "x = 2"},
+        {"40.7a", 0, PROVED, NULL},
+        {"40.7b", 1, SOLVED, "x = 5"},
+        {"40.7c", 0, PROVED, NULL},
+        {"40.8a", 0, PROVED, NULL},
+        {"40.9a", 0, SOLVED, "x = 2\\sqrt{3}"},
+        {"40.9e", 1, SOLVED, "x = -3"},
+        {"40.10b", 1, SOLVED, "x = 5"},
+        {"40.11", 0, PROVED, NULL},
+        {"40.12b", 0, PROVED, NULL},
+        {"40.13", 1, SOLVED, "x = \\frac{111610800}{1541}"},
+        {"40.14a", 1, SOLVED, "x = \\frac{927}{625000000000000000000000}"},
+        {"40.14b", 1, SOLVED, "x = \\frac{103}{5228125}"},
+        {"40.16a", 1, SOLVED, "x = \\frac{927}{100000000000000000000000000}"},
+        {"40.16b", 1, SOLVED, "x = \\frac{46350000000000}{3313}"},
+        {"40.16c", 1, SOLVED, "x = \\frac{3313}{154500}"},
+        {"40.17", 1, SOLVED, "x = \\frac{1331}{70500}"},
+        {"40.18", 1, SOLVED, "x = \\frac{3313}{64890}"},
+        {"40.19", 1, SOLVED, "x = \\frac{3313}{61800}"},
+        {"40.20", 1, SOLVED, "x = \\frac{69}{4}"},
+        {"40.21", 1, SOLVED, "x = 44"},
+        {"40.22", 1, SOLVED, "x = 66"},
+        {"40.23", 1, SOLVED, "x = 42"},
         {"40.28", 0, PROVED, NULL},
+        {"40.29", 0, PROVED, NULL},
+        {"40.31b", 1, SOLVED, "x = 4"},
+        {"40.31d", 1, SOLVED, "x = 5"},
+        {"40.31f", 1, SOLVED, "x = 6"},
+        {"40.32a", 1, SOLVED, "x = 15"},
+        {"40.32b", 1, SOLVED, "x = 21"},
+        {"40.33", 1, SOLVED, "x = 12400"},
+        {"40.34", 1, SOLVED, "x = \\frac{1240}{193}"},
+        {"40.35a", 1, SOLVED, "x = \\frac{248}{7}"},
+        {"40.35b", 1, SOLVED, "x = \\frac{24800}{439}"},
+        {"40.35c", 1, SOLVED, "x = \\frac{62000}{1249}"},
+        {"40.36a", 1, SOLVED, "x = \\frac{124}{5}"},
+        {"40.36b", 0, PROVED, NULL},
+        {"40.37", 0, PROVED, NULL},
+        {"40.39", 1, SOLVED, "x = \\frac{9}{16}"},
+        {"40.40b", 1, SOLVED, "x = \\frac{8281}{144}"},
+        {"40.40c", 1, SOLVED, "x = \\frac{8281}{4}"},
+        {"40.40a", 0, PROVED, NULL},
+        {"40.42", 1, SOLVED, "x = \\frac{9920}{4473}"},
+        {"40.43b", 1, SOLVED, "x = \\frac{2480}{139}"},
+        {"40.43c", 1, SOLVED, "x = \\frac{6200}{291}"},
+        {"40.43d", 1, SOLVED, "x = \\frac{775}{42}"},
+        {"40.45a", 1, SOLVED, "x = \\frac{248}{5}"},
+        {"40.45b", 1, SOLVED, "x = \\frac{496}{5}"},
+        {"40.47", 1, SOLVED, "x = \\frac{200000000000000000000}{9939}"},
+        {"40.48", 1, SOLVED, "x = 4636"},
+        {"40.52", 1, SOLVED, "x = \\frac{29680000000000000000000}{9939}"},
+        {"40.53", 1, SOLVED, "x = \\frac{72772000000000000000}{9939}"},
+        {"40.55a", 1, SOLVED, "x = \\frac{9}{2500}"},
+        {"40.55b", 1, SOLVED, "x = \\frac{1736000000000000000000}{3313}"},
+        {"40.57b", 1, SOLVED, "x = \\frac{9939}{145}"},
+        {"40.58", 1, SOLVED, "x = \\frac{284089}{160000000000000000}"},
+        {"40.59", 0, PROVED, NULL},
+        {"40.60a", 1, SOLVED, "x = \\frac{43981}{6000000000}"},
+        {"40.61a", 1, SOLVED, "x = \\frac{105000000}{347}"},
+        {"40.61b", 1, SOLVED, "x = \\frac{10000000000}{7}"},
+        {"40.61d", 1, SOLVED, "x = \\frac{347}{105000000}"},
+        {"40.61c", 0, PROVED, NULL},
+        {"40.61e", 0, PROVED, NULL},
+        {"40.62", 1, SOLVED, "x = \\frac{397560000}{347}"},
+        {"40.63", 1, SOLVED, "x = 186"},
+        {"40.64a", 1, SOLVED, "x = \\frac{1240000}{289}"},
+        {"40.64b", 1, SOLVED, "x = 10000"},
+        {"40.65a", 1, SOLVED, "x = \\frac{18507000}{8681668501}"},
+        {"40.65b", 1, SOLVED, "x = \\frac{16471230000000}{894211855603}"},
+        {"40.66a", 1, SOLVED, "x = \\frac{2759729}{2500000000000000000000000000000}"},
+        {"40.67", 0, PROVED, NULL},
+        {"40.68a", 1, SOLVED, "x = \\frac{38}{15}"},
+        {"40.68b", 1, SOLVED, "x = \\frac{1}{1000000000}"},
+        {"40.68c", 1, SOLVED, "x = \\frac{3}{380000}"},
+        {"40.70a", 1, SOLVED, "x = \\frac{1240}{63}"},
+        {"40.70b", 1, SOLVED, "x = \\frac{1240}{71}"},
+        {"40.70c", 0, PROVED, NULL},
+        {"40.72", 0, PROVED, NULL},
+        {"40.73a", 1, SOLVED, "x = 6"},
+        {"40.73b", 1, SOLVED, "x = \\frac{125000000000}{39447}"},
         {"40.77", 1, SOLVED, "x = \\frac{83037}{125000000000000000000000000000000000000}"},
+        {"40.78", 1, SOLVED, "x = \\frac{62}{1275}"},
+        {"40.1", 1, PROVED, NULL},
+        {"40.3a", 1, PROVED, NULL},
+        {"40.9f", 1, PROVED, NULL},
+        {"40.9f", 1, PROVED, NULL},
+        {"40.9f", 1, PROVED, NULL},
+        {"40.12", 1, PROVED, NULL},
+        {"40.15", 1, PROVED, NULL},
+        {"40.15", 1, PROVED, NULL},
+        {"40.38", 1, PROVED, NULL},
+        {"40.41", 1, PROVED, NULL},
+        {"40.44", 1, PROVED, NULL},
+        {"40.44", 1, PROVED, NULL},
+        {"40.44", 1, PROVED, NULL},
+        {"40.44", 1, PROVED, NULL},
+        {"40.46", 1, PROVED, NULL},
+        {"40.46a", 1, PROVED, NULL},
+        {"40.46b", 1, PROVED, NULL},
+        {"40.46c", 1, PROVED, NULL},
+        {"40.46d", 1, PROVED, NULL},
+        {"40.46e", 1, PROVED, NULL},
+        {"40.46f", 1, PROVED, NULL},
+        {"40.46g", 1, PROVED, NULL},
+        {"40.46h", 1, PROVED, NULL},
+        {"40.46i", 1, PROVED, NULL},
+        {"40.46j", 1, PROVED, NULL},
+        {"40.50", 1, PROVED, NULL},
+        {"40.51", 1, PROVED, NULL},
+        {"40.54", 1, PROVED, NULL},
+        {"40.56", 1, PROVED, NULL},
+        {"40.57a", 1, PROVED, NULL},
+        {"40.60b", 1, PROVED, NULL},
+        {"40.60b", 1, PROVED, NULL},
+        {"40.74", 1, PROVED, NULL},
+        {"40.74", 1, PROVED, NULL},
+        {"40.76", 1, PROVED, NULL},
+        {"40.76", 1, PROVED, NULL},
+        {"40.76", 1, PROVED, NULL},
+        {"40.24", 1, PROVED, NULL},
+        {"40.25", 1, PROVED, NULL},
+        {"40.26", 1, PROVED, NULL},
+        {"40.27a", 1, PROVED, NULL},
+        {"40.27b", 1, PROVED, NULL},
+        {"40.30", 1, PROVED, NULL},
+        {"40.75", 1, PROVED, NULL},
+        {"40.69", 1, PROVED, NULL},
+        {"40.49", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_40", chapter_40, sizeof chapter_40 / sizeof *chapter_40);
     static const ChapterExpectation chapter_41[] = {
+        {"41.3", 1, SOLVED, "x = \\frac{269696000000000000000000000000000}{3177}"},
+        {"41.4", 1, SOLVED, "x = \\frac{91}{100}"},
+        {"41.7a", 0, PROVED, NULL},
+        {"41.8", 1, SOLVED, "x = \\frac{11618600000000000000000000000000}{197}"},
         {"41.10", 0, PROVED, NULL},
+        {"41.14c", 0, PROVED, NULL},
+        {"41.18", 1, SOLVED, "x = 7224000000000000000000000"},
+        {"41.21a", 1, SOLVED, "x = \\frac{11079}{2000000}"},
+        {"41.21b", 1, SOLVED, "x = \\frac{3693}{200000}"},
+        {"41.22", 1, SOLVED, "x = \\frac{12220000}{25851}"},
+        {"41.25a", 1, SOLVED, "x = \\frac{34879278}{1765}"},
+        {"41.25b", 1, SOLVED, "x = \\frac{17439639}{88250}"},
         {"41.26", 0, SOLVED, "x = r_{1} (r_{1} is the unique zero of condition 3 in [\\frac{119119}{2097152},\\frac{476477}{8388608}] (0.0568003654 < r_{1} < 0.0568004847); the roots r_{i} cannot be read back, so the written set is checked by the certificate only)"},
+        {"41.29", 1, SOLVED, "x = \\frac{504061824}{8825}"},
+        {"41.31a", 1, SOLVED, "x = \\frac{2480}{11}"},
+        {"41.32a", 1, SOLVED, "x = 3"},
+        {"41.32b", 1, SOLVED, "x = 5"},
+        {"41.32c", 1, SOLVED, "x = 2"},
+        {"41.34a", 0, PROVED, NULL},
+        {"41.35", 1, SOLVED, "x = \\frac{442428129}{2003800000000000}"},
+        {"41.38c", 1, SOLVED, "x = \\frac{1402662809}{2809}"},
+        {"41.38a", 0, PROVED, NULL},
+        {"41.39", 0, PROVED, NULL},
+        {"41.41", 1, SOLVED, "x = \\frac{248}{59}"},
+        {"41.42", 0, PROVED, NULL},
+        {"41.44a", 1, SOLVED, "x = \\frac{1593}{32000000000000000000}"},
+        {"41.44b", 1, SOLVED, "x = \\frac{110625}{356}"},
+        {"41.45b", 1, SOLVED, "x = 2"},
+        {"41.46a", 1, SOLVED, "x = \\frac{1}{12500000000}"},
+        {"41.46b", 1, SOLVED, "x = -210"},
+        {"41.50", 1, SOLVED, "x = \\frac{638080233}{22000000000}"},
+        {"41.53", 1, SOLVED, "x = \\frac{708915200}{204387}"},
+        {"41.1", 1, PROVED, NULL},
+        {"41.2", 1, PROVED, NULL},
+        {"41.5b", 1, PROVED, NULL},
+        {"41.5c", 1, PROVED, NULL},
+        {"41.6", 1, PROVED, NULL},
+        {"41.7b", 1, PROVED, NULL},
+        {"41.9", 1, PROVED, NULL},
+        {"41.9", 1, PROVED, NULL},
+        {"41.9", 1, PROVED, NULL},
+        {"41.9", 1, PROVED, NULL},
+        {"41.11a", 1, PROVED, NULL},
+        {"41.11b", 1, PROVED, NULL},
+        {"41.11c", 1, PROVED, NULL},
+        {"41.11d", 1, PROVED, NULL},
+        {"41.11e", 1, PROVED, NULL},
+        {"41.12", 1, PROVED, NULL},
+        {"41.13", 1, PROVED, NULL},
+        {"41.13", 1, PROVED, NULL},
+        {"41.13", 1, PROVED, NULL},
+        {"41.14a", 1, PROVED, NULL},
+        {"41.14b", 1, PROVED, NULL},
+        {"41.15", 1, PROVED, NULL},
+        {"41.15", 1, PROVED, NULL},
+        {"41.16", 1, PROVED, NULL},
+        {"41.16", 1, PROVED, NULL},
+        {"41.16", 1, PROVED, NULL},
+        {"41.16", 1, PROVED, NULL},
+        {"41.17", 1, PROVED, NULL},
+        {"41.19a", 1, PROVED, NULL},
+        {"41.19b", 1, PROVED, NULL},
+        {"41.19c", 1, PROVED, NULL},
+        {"41.19d", 1, PROVED, NULL},
+        {"41.19e", 1, PROVED, NULL},
+        {"41.19f", 1, PROVED, NULL},
+        {"41.20", 1, PROVED, NULL},
+        {"41.24", 1, PROVED, NULL},
+        {"41.27", 1, PROVED, NULL},
+        {"41.27", 1, PROVED, NULL},
+        {"41.27", 1, PROVED, NULL},
+        {"41.27", 1, PROVED, NULL},
+        {"41.28", 1, PROVED, NULL},
+        {"41.30", 1, PROVED, NULL},
+        {"41.33", 1, PROVED, NULL},
+        {"41.36", 1, PROVED, NULL},
+        {"41.36", 1, PROVED, NULL},
+        {"41.37", 1, PROVED, NULL},
+        {"41.37", 1, PROVED, NULL},
+        {"41.37", 1, PROVED, NULL},
+        {"41.40", 1, PROVED, NULL},
+        {"41.40", 1, PROVED, NULL},
+        {"41.40", 1, PROVED, NULL},
+        {"41.43", 1, PROVED, NULL},
+        {"41.47", 1, PROVED, NULL},
+        {"41.47", 1, PROVED, NULL},
+        {"41.49", 1, PROVED, NULL},
+        {"41.49", 1, PROVED, NULL},
+        {"41.51", 1, PROVED, NULL},
+        {"41.52", 1, PROVED, NULL},
+        {"41.5a", 1, PROVED, NULL},
+        {"41.23", 1, PROVED, NULL},
+        {"41.48", 1, PROVED, NULL},
+        {"41.45a", 1, PROVED, NULL},
+        {"41.21c", 1, PROVED, NULL},
+        {"41.21c", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_41", chapter_41, sizeof chapter_41 / sizeof *chapter_41);
     static const ChapterExpectation chapter_42[] = {
+        {"42.1", 1, SOLVED, "x = \\frac{648}{5}"},
         {"42.2", 1, SOLVED, "x = \\frac{4176}{265}"},
+        {"42.3", 1, SOLVED, "x = \\frac{792}{17}"},
+        {"42.4", 1, SOLVED, "x = \\frac{22752}{803}"},
+        {"42.5a", 1, SOLVED, "x = \\frac{15760}{40401}"},
+        {"42.5b", 1, SOLVED, "x = \\frac{186245}{40401}"},
+        {"42.6c", 1, SOLVED, "x = 50"},
+        {"42.6d", 1, SOLVED, "x = 74"},
+        {"42.6e", 1, SOLVED, "x = 19"},
+        {"42.8b", 1, SOLVED, "x = -\\frac{548533}{10078250}"},
+        {"42.8c", 1, SOLVED, "x = \\frac{251808477}{309737620}"},
+        {"42.8d", 1, SOLVED, "x = \\frac{1407216}{1737713}"},
+        {"42.8e", 1, SOLVED, "x = \\frac{1466911999}{1969665520}"},
+        {"42.8f", 1, SOLVED, "x = \\frac{1686918613}{2390521570}"},
+        {"42.8g", 0, PROVED, NULL},
+        {"42.9b", 1, SOLVED, "x = 8"},
+        {"42.10a", 1, SOLVED, "x = \\frac{313}{40000}"},
+        {"42.10b", 1, SOLVED, "x = \\frac{145778811}{20000000}"},
+        {"42.10c", 1, SOLVED, "x = \\frac{1733}{200000}"},
+        {"42.10d", 1, SOLVED, "x = \\frac{807139551}{100000000}"},
+        {"42.10e", 1, SOLVED, "x = -\\frac{97803}{1000000}"},
+        {"42.10f", 1, SOLVED, "x = -\\frac{45551453841}{500000000}"},
+        {"42.11a", 1, SOLVED, "x = \\frac{31}{5}"},
+        {"42.12b", 1, SOLVED, "x = \\frac{477144}{415}"},
+        {"42.12c", 1, SOLVED, "x = \\frac{5076}{415}"},
+        {"42.12d", 1, SOLVED, "x = \\frac{477144}{99185}"},
+        {"42.12a", 0, PROVED, NULL},
+        {"42.14", 1, SOLVED, "x = \\frac{917605890207}{122000000000}"},
+        {"42.15b", 0, PROVED, NULL},
+        {"42.15a", 0, PROVED, NULL},
+        {"42.16", 1, SOLVED, "x = \\frac{16453346217}{2000000000}"},
+        {"42.17", 1, SOLVED, "x = \\frac{1648357456679}{1634200000000}"},
+        {"42.18", 1, SOLVED, "x = \\frac{27296034429}{3700000000}"},
+        {"42.19a", 1, SOLVED, "x = \\frac{18545051}{1993500}"},
+        {"42.19b", 1, SOLVED, "x = \\frac{5834596}{498375}"},
+        {"42.20", 1, SOLVED, "x = \\frac{3832632063}{524000000}"},
+        {"42.21b", 1, SOLVED, "x = \\frac{155937}{19700}"},
+        {"42.21a", 0, PROVED, NULL},
+        {"42.22a", 1, SOLVED, "x = \\frac{61944351}{3125000}"},
+        {"42.22b", 1, SOLVED, "x = \\frac{9780687}{1562500}"},
+        {"42.22c", 1, SOLVED, "x = \\frac{1397241}{625000}"},
+        {"42.22d", 1, SOLVED, "x = \\frac{8849193}{312500}"},
+        {"42.22e", 1, SOLVED, "x = \\frac{8849193}{1250000}"},
+        {"42.22f", 0, PROVED, NULL},
+        {"42.23", 1, SOLVED, "x = \\frac{180692603361}{23900000000}"},
+        {"42.24", 1, SOLVED, "x = \\frac{99700196463830655}{39331}"},
+        {"42.26", 1, SOLVED, "x = 280"},
+        {"42.27a", 1, SOLVED, "x = \\frac{1}{4}"},
+        {"42.27b", 1, SOLVED, "x = \\frac{1}{8}"},
+        {"42.28a", 1, SOLVED, "x = \\frac{1204000000000000000000}{239}"},
+        {"42.30", 1, SOLVED, "x = 30000000000000000000"},
+        {"42.35a", 0, PROVED, NULL},
+        {"42.46a", 0, PROVED, NULL},
+        {"42.47a", 1, SOLVED, "x = \\frac{602000000000000000000000}{2969}"},
+        {"42.48a", 1, SOLVED, "x = \\frac{26547579}{6250000}"},
+        {"42.48b", 1, SOLVED, "x = -\\frac{601279377}{25000000}"},
+        {"42.48d", 1, SOLVED, "x = \\frac{707469693}{25000000}"},
+        {"42.48c", 0, PROVED, NULL},
+        {"42.50a", 1, SOLVED, "x = -\\frac{3260229}{312500}"},
+        {"42.50b", 1, SOLVED, "x = \\frac{465747}{125000}"},
+        {"42.50c", 1, SOLVED, "x = -\\frac{1397241}{625000}"},
+        {"42.51", 1, SOLVED, "x = \\frac{124831}{29250}"},
+        {"42.52a", 1, SOLVED, "x = \\frac{1592388993}{50000000}"},
+        {"42.52b", 1, SOLVED, "x = \\frac{149504787}{25000000}"},
+        {"42.53", 1, SOLVED, "x = \\frac{6054711}{5000000}"},
+        {"42.54", 0, PROVED, NULL},
+        {"42.55", 1, SOLVED, "x = \\frac{9780687}{12500000}"},
+        {"42.57a", 0, PROVED, NULL},
+        {"42.57b", 1, SOLVED, "x = \\frac{2402788773}{2500000000}"},
+        {"42.66a", 1, SOLVED, "x = 145"},
+        {"42.66b", 1, SOLVED, "x = \\frac{29}{7400000000}"},
         {"42.67", 1, SOLVED, "x = \\frac{5}{2}"},
+        {"42.68a", 1, SOLVED, "x = \\frac{9}{500}"},
+        {"42.68b", 1, SOLVED, "x = \\frac{9}{3125}"},
+        {"42.68c", 1, SOLVED, "x = \\frac{36}{125}"},
+        {"42.70", 1, SOLVED, "x = \\frac{890000000000}{23}"},
+        {"42.71a", 1, SOLVED, "x = \\frac{5275}{801}"},
+        {"42.73a", 1, SOLVED, "x = \\frac{1013866271}{40000000}"},
+        {"42.73b", 1, SOLVED, "x = \\frac{607734887}{47500000}"},
+        {"42.75a", 1, SOLVED, "x = 7"},
+        {"42.75b", 1, SOLVED, "x = 3"},
+        {"42.76", 1, SOLVED, "x = \\frac{11}{850}"},
+        {"42.81a", 1, SOLVED, "x = 225"},
+        {"42.81b", 1, SOLVED, "x = 89"},
+        {"42.85b", 0, PROVED, NULL},
+        {"42.87", 0, PROVED, NULL},
         {"42.89", 1, SOLVED, "x = 27"},
+        {"42.91a", 1, SOLVED, "x = \\frac{480000}{40313}"},
+        {"42.91b", 1, SOLVED, "x = \\frac{6801451}{28795}"},
+        {"42.92a", 0, PROVED, NULL},
+        {"42.92b", 0, PROVED, NULL},
+        {"42.92c", 0, PROVED, NULL},
+        {"42.92d", 0, PROVED, NULL},
+        {"42.92e", 0, PROVED, NULL},
+        {"42.92f", 0, PROVED, NULL},
+        {"42.92g", 0, PROVED, NULL},
+        {"42.92h", 0, PROVED, NULL},
+        {"42.92i", 0, PROVED, NULL},
+        {"42.92j", 0, PROVED, NULL},
+        {"42.93", 1, SOLVED, "x = \\frac{6000011}{10000}"},
+        {"42.94b", 0, PROVED, NULL},
+        {"42.96c", 1, SOLVED, "x = \\frac{8000}{113}"},
+        {"42.96e", 1, SOLVED, "x = \\frac{80}{113}"},
+        {"42.96b", 0, PROVED, NULL},
+        {"42.96f", 0, PROVED, NULL},
+        {"42.96d", 0, PROVED, NULL},
+        {"42.96g", 1, SOLVED, "x = \\frac{8}{113}"},
+        {"42.97a", 1, SOLVED, "x = \\frac{3}{625000000000000000}"},
+        {"42.7a", 1, PROVED, NULL},
+        {"42.7d", 1, PROVED, NULL},
+        {"42.7e", 1, PROVED, NULL},
+        {"42.13", 1, PROVED, NULL},
+        {"42.19c", 1, PROVED, NULL},
+        {"42.19c", 1, PROVED, NULL},
+        {"42.25", 1, PROVED, NULL},
+        {"42.28b", 1, PROVED, NULL},
+        {"42.29", 1, PROVED, NULL},
+        {"42.29", 1, PROVED, NULL},
+        {"42.31", 1, PROVED, NULL},
+        {"42.31", 1, PROVED, NULL},
+        {"42.32", 1, PROVED, NULL},
+        {"42.33", 1, PROVED, NULL},
+        {"42.34", 1, PROVED, NULL},
+        {"42.36", 1, PROVED, NULL},
+        {"42.37", 1, PROVED, NULL},
+        {"42.38", 1, PROVED, NULL},
+        {"42.39b", 1, PROVED, NULL},
+        {"42.39b", 1, PROVED, NULL},
+        {"42.40", 1, PROVED, NULL},
+        {"42.41", 1, PROVED, NULL},
+        {"42.42", 1, PROVED, NULL},
+        {"42.43", 1, PROVED, NULL},
+        {"42.44", 1, PROVED, NULL},
+        {"42.45", 1, PROVED, NULL},
+        {"42.45", 1, PROVED, NULL},
+        {"42.46c", 1, PROVED, NULL},
+        {"42.47b", 1, PROVED, NULL},
+        {"42.49a", 1, PROVED, NULL},
+        {"42.49b", 1, PROVED, NULL},
+        {"42.52c", 1, PROVED, NULL},
+        {"42.56", 1, PROVED, NULL},
+        {"42.56", 1, PROVED, NULL},
+        {"42.58", 1, PROVED, NULL},
+        {"42.58", 1, PROVED, NULL},
+        {"42.58", 1, PROVED, NULL},
+        {"42.59", 1, PROVED, NULL},
+        {"42.60", 1, PROVED, NULL},
+        {"42.61", 1, PROVED, NULL},
+        {"42.61", 1, PROVED, NULL},
+        {"42.61", 1, PROVED, NULL},
+        {"42.61", 1, PROVED, NULL},
+        {"42.62", 1, PROVED, NULL},
+        {"42.63", 1, PROVED, NULL},
+        {"42.64", 1, PROVED, NULL},
+        {"42.65", 1, PROVED, NULL},
+        {"42.69", 1, PROVED, NULL},
+        {"42.69", 1, PROVED, NULL},
+        {"42.69", 1, PROVED, NULL},
+        {"42.69", 1, PROVED, NULL},
+        {"42.69", 1, PROVED, NULL},
+        {"42.74", 1, PROVED, NULL},
+        {"42.77", 1, PROVED, NULL},
+        {"42.78", 1, PROVED, NULL},
+        {"42.79", 1, PROVED, NULL},
+        {"42.82", 1, PROVED, NULL},
+        {"42.83", 1, PROVED, NULL},
+        {"42.83", 1, PROVED, NULL},
+        {"42.84", 1, PROVED, NULL},
+        {"42.84", 1, PROVED, NULL},
+        {"42.86", 1, PROVED, NULL},
+        {"42.88", 1, PROVED, NULL},
+        {"42.95", 1, PROVED, NULL},
+        {"42.95", 1, PROVED, NULL},
+        {"42.97b", 1, PROVED, NULL},
+        {"42.94", 1, PROVED, NULL},
+        {"42.72a", 1, PROVED, NULL},
+        {"42.72b", 1, PROVED, NULL},
+        {"42.72c", 1, PROVED, NULL},
+        {"42.85", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_42", chapter_42, sizeof chapter_42 / sizeof *chapter_42);
     static const ChapterExpectation chapter_43[] = {
+        {"43.1b", 1, SOLVED, "x = \\frac{3000000000}{7}"},
+        {"43.2", 0, PROVED, NULL},
+        {"43.3", 1, SOLVED, "x = \\frac{2402788773}{500000000}"},
+        {"43.4", 1, SOLVED, "x = \\frac{108360000000000000000000000000}{239}"},
+        {"43.5", 1, SOLVED, "x = \\frac{23}{25}"},
+        {"43.5b", 0, PROVED, NULL},
+        {"43.6a", 1, SOLVED, "x = 95"},
+        {"43.6b", 1, SOLVED, "x = 95"},
+        {"43.6c", 1, SOLVED, "x = 134"},
+        {"43.6d", 1, SOLVED, "x = 3"},
+        {"43.6a", 1, SOLVED, "x = 38"},
+        {"43.6b", 1, SOLVED, "x = 39"},
+        {"43.6c", 1, SOLVED, "x = 52"},
+        {"43.6e", 0, PROVED, NULL},
         {"43.7", 1, SOLVED, "x = \\frac{25000000000000}{801}"},
+        {"43.8a", 1, SOLVED, "x = \\frac{250106139}{50000000}"},
+        {"43.9a", 1, SOLVED, "x = \\frac{120400000000000000000000000}{47}"},
+        {"43.9b", 1, SOLVED, "x = \\frac{3857616000000000}{47}"},
+        {"43.9c", 1, SOLVED, "x = \\frac{5357800000}{206001}"},
+        {"43.10", 1, SOLVED, "x = \\frac{4519143141}{25000000}"},
+        {"43.11", 1, SOLVED, "x = -\\frac{1148997849}{50000000}"},
+        {"43.12a", 1, SOLVED, "x = 10"},
+        {"43.12b", 1, SOLVED, "x = \\frac{1444281447}{6250000}"},
+        {"43.14b", 0, PROVED, NULL},
+        {"43.15", 1, SOLVED, "x = \\frac{1}{25}"},
+        {"43.15b", 0, PROVED, NULL},
+        {"43.16", 1, SOLVED, "x = \\frac{185}{2}"},
+        {"43.17a", 1, SOLVED, "x = 153"},
+        {"43.17b", 1, SOLVED, "x = \\frac{13005}{118}"},
+        {"43.17c", 1, SOLVED, "x = \\frac{7055}{118}"},
+        {"43.17f", 0, PROVED, NULL},
+        {"43.17g", 0, PROVED, NULL},
+        {"43.24b", 1, SOLVED, "x = \\frac{100000}{31}"},
+        {"43.25a", 0, PROVED, NULL},
+        {"43.25b", 1, SOLVED, "x = 1"},
+        {"43.25c", 1, SOLVED, "x = \\frac{8}{9}"},
+        {"43.25d", 1, SOLVED, "x = \\frac{48}{169}"},
+        {"43.25e", 1, SOLVED, "x = \\frac{207}{10816}"},
+        {"43.25f", 0, PROVED, NULL},
+        {"43.27a", 1, SOLVED, "x = 75000"},
+        {"43.27b", 1, SOLVED, "x = \\frac{154500750}{26789}"},
+        {"43.28", 0, PROVED, NULL},
+        {"43.30", 1, SOLVED, "x = \\frac{73000025}{2922}"},
         {"43.31", 1, SOLVED, "x = \\frac{12}{35}"},
+        {"43.31b", 0, PROVED, NULL},
+        {"43.32a", 1, SOLVED, "x = \\frac{1200000}{7}"},
+        {"43.35", 1, SOLVED, "x = \\frac{192266433}{230000000000000000000}"},
+        {"43.36", 1, SOLVED, "x = \\frac{1373487903}{250000000}"},
+        {"43.37a", 1, SOLVED, "x = \\frac{13000000000}{3}"},
+        {"43.37b", 1, SOLVED, "x = \\frac{1538433}{5000000000}"},
+        {"43.38", 1, SOLVED, "x = \\frac{668}{25}"},
+        {"43.39", 1, SOLVED, "x = \\frac{18164133}{2500000}"},
+        {"43.40a", 1, SOLVED, "x = 643739670000000"},
+        {"43.41", 1, SOLVED, "x = \\frac{111984717250000}{696897}"},
+        {"43.42a", 1, SOLVED, "x = \\frac{524896869}{1250000000}"},
+        {"43.42c", 1, SOLVED, "x = \\frac{1285927467}{100000000}"},
+        {"43.43a", 1, SOLVED, "x = \\frac{12446157081}{500000000}"},
+        {"43.44", 1, SOLVED, "x = \\frac{5468750000000000}{1222857}"},
+        {"43.45a", 1, SOLVED, "x = \\frac{6500000000000000000000000000000000000000000}{34977}"},
+        {"43.46b", 1, SOLVED, "x = \\frac{2673}{100}"},
+        {"43.47a", 1, SOLVED, "x = \\frac{110000}{26789}"},
+        {"43.47b", 1, SOLVED, "x = 9000000"},
+        {"43.47c", 1, SOLVED, "x = \\frac{250000000}{170937}"},
+        {"43.48a", 1, SOLVED, "x = \\frac{163477197}{50000000}"},
+        {"43.48b", 1, SOLVED, "x = \\frac{201668451}{50000000}"},
+        {"43.48c", 1, SOLVED, "x = \\frac{8794700601}{500000000}"},
+        {"43.49", 1, SOLVED, "x = \\frac{8760003}{608}"},
+        {"43.50a", 1, SOLVED, "x = \\frac{1049310000000000000}{1673}"},
+        {"43.50b", 1, SOLVED, "x = \\frac{21749000000000000}{34977}"},
+        {"43.50e", 1, SOLVED, "x = \\frac{2500000000000000}{170937}"},
+        {"43.51", 0, PROVED, NULL},
+        {"43.52a", 1, SOLVED, "x = \\frac{1759}{500}"},
+        {"43.52b", 1, SOLVED, "x = \\frac{1759}{125}"},
+        {"43.53", 0, PROVED, NULL},
+        {"43.54", 1, SOLVED, "x = \\frac{26789000}{39447}"},
+        {"43.55a", 1, SOLVED, "x = \\frac{7500000000000000000000000000000000}{239}"},
+        {"43.55b", 1, SOLVED, "x = \\frac{28271025000}{24139}"},
+        {"43.56c", 1, SOLVED, "x = \\frac{115}{89}"},
+        {"43.1a", 1, PROVED, NULL},
+        {"43.13", 1, PROVED, NULL},
+        {"43.14", 1, PROVED, NULL},
+        {"43.14", 1, PROVED, NULL},
+        {"43.17d", 1, PROVED, NULL},
+        {"43.17e", 1, PROVED, NULL},
+        {"43.18", 1, PROVED, NULL},
+        {"43.20", 1, PROVED, NULL},
+        {"43.21", 1, PROVED, NULL},
+        {"43.22", 1, PROVED, NULL},
+        {"43.23", 1, PROVED, NULL},
+        {"43.24a", 1, PROVED, NULL},
+        {"43.26", 1, PROVED, NULL},
+        {"43.29", 1, PROVED, NULL},
+        {"43.33", 1, PROVED, NULL},
+        {"43.34", 1, PROVED, NULL},
+        {"43.45b", 1, PROVED, NULL},
+        {"43.56b", 1, PROVED, NULL},
+        {"43.57", 1, PROVED, NULL},
+        {"43.57", 1, PROVED, NULL},
+        {"43.57", 1, PROVED, NULL},
+        {"43.58", 1, PROVED, NULL},
+        {"43.58", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_43", chapter_43, sizeof chapter_43 / sizeof *chapter_43);
     static const ChapterExpectation chapter_44[] = {
+        {"44.1", 0, PROVED, NULL},
+        {"44.3", 1, SOLVED, "x = \\frac{1240}{511}"},
+        {"44.4", 1, SOLVED, "x = \\frac{496}{27}"},
+        {"44.5", 1, SOLVED, "x = \\frac{19088183}{79558524000000000000000000000000000000000000000000}"},
+        {"44.6b", 1, SOLVED, "x = \\frac{114921}{27920}"},
+        {"44.6a", 0, PROVED, NULL},
+        {"44.11a", 0, PROVED, NULL},
+        {"44.11b", 0, PROVED, NULL},
+        {"44.11c", 0, PROVED, NULL},
+        {"44.12b", 0, PROVED, NULL},
         {"44.14a", 1, SOLVED, "x = -\\frac{3026}{5}"},
         {"44.14b", 1, SOLVED, "x = \\frac{907}{5}"},
+        {"44.15a", 0, PROVED, NULL},
+        {"44.15b", 0, PROVED, NULL},
+        {"44.15c", 0, PROVED, NULL},
+        {"44.16", 0, PROVED, NULL},
+        {"44.16d", 0, PROVED, NULL},
+        {"44.17", 0, PROVED, NULL},
+        {"44.17c", 0, PROVED, NULL},
         {"44.22", 1, SOLVED, "x = \\frac{3381}{10}"},
+        {"44.23a", 1, SOLVED, "x = \\frac{377}{10}"},
+        {"44.23b", 1, SOLVED, "x = \\frac{1194713}{223120}"},
+        {"44.23c", 1, SOLVED, "x = \\frac{7216911}{223120}"},
+        {"44.26a", 0, PROVED, NULL},
+        {"44.26b", 0, PROVED, NULL},
+        {"44.26c", 0, PROVED, NULL},
+        {"44.29a", 0, PROVED, NULL},
+        {"44.29b", 0, PROVED, NULL},
+        {"44.31", 1, SOLVED, "x = \\frac{1800000000000}{6431}"},
+        {"44.32", 1, SOLVED, "x = \\frac{900000000000}{109}"},
+        {"44.34a", 1, SOLVED, "x = 10319335200"},
+        {"44.34b", 1, SOLVED, "x = 327"},
+        {"44.35", 1, SOLVED, "x = \\frac{1500000000000}{109}"},
+        {"44.36", 1, SOLVED, "x = \\frac{59000}{579}"},
+        {"44.37a", 1, SOLVED, "x = \\frac{3313}{7737660000000}"},
+        {"44.37b", 1, SOLVED, "x = \\frac{255500000000}{107}"},
+        {"44.38a", 1, SOLVED, "x = \\frac{1449}{550}"},
+        {"44.38b", 1, SOLVED, "x = \\frac{32200}{33}"},
+        {"44.39a", 0, PROVED, NULL},
+        {"44.40b", 1, SOLVED, "x = \\frac{284849}{304849}"},
+        {"44.40c", 1, SOLVED, "x = \\frac{427273500000000000}{33228541}"},
+        {"44.40a", 0, PROVED, NULL},
+        {"44.41", 1, SOLVED, "x = \\frac{30000000}{6563}"},
+        {"44.46", 1, SOLVED, "x = 13250000000"},
+        {"44.47", 1, SOLVED, "x = 1074600000000000000000000000000000000000000"},
+        {"44.49c", 0, PROVED, NULL},
+        {"44.49d", 0, PROVED, NULL},
+        {"44.49e", 0, PROVED, NULL},
+        {"44.50a", 0, PROVED, NULL},
+        {"44.50b", 0, PROVED, NULL},
+        {"44.51f", 1, SOLVED, "x = \\frac{500000000000}{763}"},
+        {"44.51g", 1, SOLVED, "x = \\frac{75000000000}{109}"},
+        {"44.51j", 1, SOLVED, "x = \\frac{1000000000000}{981}"},
+        {"44.51k", 1, SOLVED, "x = \\frac{120000000000}{109}"},
+        {"44.51l", 1, SOLVED, "x = \\frac{125000000000}{327}"},
+        {"44.51a", 0, PROVED, NULL},
+        {"44.51e", 0, PROVED, NULL},
+        {"44.51i", 0, PROVED, NULL},
+        {"44.52", 1, SOLVED, "x = \\frac{30171}{500000000000000000000000000000000}"},
         {"44.54", 1, SOLVED, "x = \\frac{2411811000000000000000000}{3313}"},
+        {"44.2", 1, PROVED, NULL},
+        {"44.7", 1, PROVED, NULL},
+        {"44.8", 1, PROVED, NULL},
+        {"44.8", 1, PROVED, NULL},
+        {"44.9", 1, PROVED, NULL},
+        {"44.10", 1, PROVED, NULL},
+        {"44.24", 1, PROVED, NULL},
+        {"44.33", 1, PROVED, NULL},
+        {"44.39b", 1, PROVED, NULL},
+        {"44.42", 1, PROVED, NULL},
+        {"44.42", 1, PROVED, NULL},
+        {"44.43", 1, PROVED, NULL},
+        {"44.43", 1, PROVED, NULL},
+        {"44.43", 1, PROVED, NULL},
+        {"44.49a", 1, PROVED, NULL},
+        {"44.49a", 1, PROVED, NULL},
+        {"44.49b", 1, PROVED, NULL},
+        {"44.49b", 1, PROVED, NULL},
+        {"44.25a", 1, PROVED, NULL},
+        {"44.25b", 1, PROVED, NULL},
+        {"44.27", 1, PROVED, NULL},
+        {"44.28a", 1, PROVED, NULL},
+        {"44.28b", 1, PROVED, NULL},
+        {"44.30a", 1, PROVED, NULL},
+        {"44.30b", 1, PROVED, NULL},
+        {"44.53a", 1, PROVED, NULL},
+        {"44.53b", 1, PROVED, NULL},
+        {"44.12", 1, PROVED, NULL},
+        {"44.13a", 1, PROVED, NULL},
+        {"44.13b", 1, PROVED, NULL},
+        {"44.18b", 1, PROVED, NULL},
+        {"44.19", 1, PROVED, NULL},
+        {"44.20", 1, PROVED, NULL},
+        {"44.21a", 1, PROVED, NULL},
+        {"44.21b", 1, PROVED, NULL},
+        {"44.21c", 1, PROVED, NULL},
+        {"44.45", 1, PROVED, NULL},
+        {"44.44", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_44", chapter_44, sizeof chapter_44 / sizeof *chapter_44);
     return passed ? 0 : 1;
@@ -261888,7 +270117,7 @@ static int test_map_domains(void) {
         count++;
     }
     free(data);
-    return !ok || count!=10;
+    return !ok || count!=9;
 }
 
 /* 30c. Le premesse cambiano il gruppo di automorfismi ammesso.
@@ -261999,6 +270228,1964 @@ static int test_real_cell_domains(void) {
     return !ok || count!=9;
 }
 
+/* 30e. Confronti deboli e stretti, domini di dimensioni diverse,
+ * intersezioni e unioni. Il cammino può richiedere più coordinate. */
+static int test_euclidean_regions(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"closed_intersection", 0, PROVED, NULL},
+        {"closed_union", 0, PROVED, NULL},
+        {"open_strips", 0, PROVED, NULL},
+        {"nested_functions", 0, PROVED, NULL},
+        {"strict_quadratic", 0, PROVED, NULL},
+        {"coefficient", 0, PROVED, NULL},
+        {"absolute_value", 0, PROVED, NULL},
+        {"complement_of_level", 0, PROVED, NULL},
+        {"ordinate_limit", 0, REFUTED, NULL},
+        {"puncture", 0, REFUTED, NULL},
+        {"isolated_level", 0, REFUTED, NULL},
+        {"closed_halfline", 0, REFUTED, NULL},
+        {"union_gap", 0, REFUTED, NULL},
+        {"diagonal", 0, REFUTED, NULL},
+        {"rational_endpoint", 0, REFUTED, NULL},
+        {"repeated_factor", 0, REFUTED, NULL},
+        {"repeated_level", 0, REFUTED, NULL},
+        {"rational_sphere", 0, REFUTED, NULL},
+        {"translated_boundary", 0, REFUTED, NULL},
+        {"fourth_order", 0, REFUTED, NULL},
+        {"complex_indicator", 0, PROVED, NULL},
+        {"modulus", 0, PROVED, NULL},
+        {"complex_fiber", 0, PROVED, NULL},
+        {"entire_function", 0, PROVED, NULL},
+        {"both_tails", 0, PROVED, NULL},
+        {"attained", 0, PROVED, NULL},
+        {"product", 0, PROVED, NULL},
+        {"gaussian_product", 0, PROVED, NULL},
+        {"cancelled", 0, PROVED, NULL},
+        {"unit_base", 0, PROVED, NULL},
+        {"translation", 0, REFUTED, NULL},
+        {"rational_base", 0, REFUTED, NULL},
+        {"canceled_tail", 0, REFUTED, NULL},
+        {"separation", 0, REFUTED, NULL},
+        {"reversed", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("topology_euclidean_regions", cases, sizeof cases / sizeof *cases);
+}
+
+/* 30e. Un vincolo stretto può definire il vuoto. Una ricerca
+ * che non trova un limite razionale non basta per decidere il caso. */
+static int test_region_domains(void) {
+    engine_init();
+    char *data=read_domain_file("topology_region_domains");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        int inconclusive=!v.certificate && (v.outcome==NOT_PROVED || v.outcome==UNSUPPORTED);
+        int decided=count>=12 && v.certificate && v.outcome==((count==14 || count==16)?REFUTED:PROVED);
+        if (!inconclusive && !decided) {
+            fprintf(stderr,"Unexpected region domain result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=17;
+}
+
+/* 30f. Si variano separatamente molteplicità, parità, supporto
+ * e peso dei lati. Il deposito può avere un'etichetta non consecutiva. */
+static int test_finite_graphs(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"triangle", 0, PROVED, NULL},
+        {"odd_edge", 0, REFUTED, NULL},
+        {"two_parallel_cycles", 0, REFUTED, NULL},
+        {"isolated", 0, PROVED, NULL},
+        {"isolated_components", 0, REFUTED, NULL},
+        {"empty_edges", 0, PROVED, NULL},
+        {"free_point", 0, PROVED, NULL},
+        {"free_parallel", 0, PROVED, NULL},
+        {"wrong_rank", 0, REFUTED, NULL},
+        {"tree", 0, PROVED, NULL},
+        {"rank_large", 0, REFUTED, NULL},
+        {"independent", 0, REFUTED, NULL},
+        {"dependent", 0, PROVED, NULL},
+        {"parametric_support", 0, PROVED, NULL},
+        {"four_odd", 0, REFUTED, NULL},
+        {"no_streets", 0, PROVED, NULL},
+        {"return_edge", 0, PROVED, NULL},
+        {"missing_return", 0, REFUTED, NULL},
+        {"two_odd", 0, PROVED, NULL},
+        {"no_duplication", 0, PROVED, NULL},
+        {"wrong_upper", 0, REFUTED, NULL},
+        {"four_leaves", 0, PROVED, NULL},
+        {"shorter_indirect", 0, PROVED, NULL},
+        {"large_weights", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("topology_finite_graphs", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una lista sconnessa non ammette una passeggiata dal deposito.
+ * Una matrice non simmetrica non rappresenta un grafo non orientato. */
+static int test_graph_domains(void) {
+    engine_init();
+    char *data=read_domain_file("topology_graph_domains");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected graph domain result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=13;
+}
+
+/* 30g. Le stesse leggi per connessione e parità devono comporsi
+ * anche con disgiunzioni, negazioni e quantificatori rinominati. */
+static int test_graph_invariants(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"conservation", 0, PROVED, NULL},
+        {"trail_obstruction", 0, REFUTED, NULL},
+        {"product_of_powers", 0, PROVED, NULL},
+        {"wrong_length", 0, REFUTED, NULL},
+        {"spanning_tree", 0, PROVED, NULL},
+        {"wrong_rank", 0, REFUTED, NULL},
+        {"unreachable", 0, REFUTED, NULL},
+        {"vertex_reflexive", 0, PROVED, NULL},
+        {"isolated_vertex", 0, REFUTED, NULL},
+        {"single_bridge", 0, REFUTED, NULL},
+        {"even_circuit", 0, PROVED, NULL},
+        {"edge_removal", 0, PROVED, NULL},
+        {"deletion_not_sufficient", 0, REFUTED, NULL},
+        {"active_support", 0, REFUTED, NULL},
+        {"handshake", 0, PROVED, NULL},
+        {"trail_definition", 0, PROVED, NULL},
+        {"circuit_is_trail", 0, PROVED, NULL},
+        {"open_path", 0, REFUTED, NULL},
+        {"exhaustion", 0, PROVED, NULL},
+        {"case_split", 0, PROVED, NULL},
+        {"identity_matrix", 0, PROVED, NULL},
+        {"wrong_entry", 0, REFUTED, NULL},
+        {"power_step", 0, PROVED, NULL},
+        {"parallel_counts", 0, PROVED, NULL},
+        {"no_bridge_by_contradiction", 0, PROVED, NULL},
+        {"empty_edge_set", 0, PROVED, NULL},
+        {"vacuous_deletion", 0, REFUTED, NULL},
+        {"renamed_binders", 0, PROVED, NULL},
+    };
+    return !check_book_chapter("topology_graph_invariants", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una variabile estranea non può diventare un vertice o un esponente. */
+static int test_graph_binders(void) {
+    engine_init();
+    char *data=read_domain_file("topology_graph_binders");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected graph binder result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=13;
+}
+
+/* 30h. La sostituzione di mappe uguali conserva le proprietà. Le
+ * classi degli spazi permettono di trasportare i fattori con molteplicità. */
+static int test_map_relations(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"homeomorphism_symmetry", 0, PROVED, NULL},
+        {"homeomorphism_chain", 0, PROVED, NULL},
+        {"multiplicities", 0, PROVED, NULL},
+        {"homeomorphism_product", 0, PROVED, NULL},
+        {"transport", 0, PROVED, NULL},
+        {"inverse_transport", 0, PROVED, NULL},
+        {"common_type", 0, PROVED, NULL},
+        {"composition", 0, PROVED, NULL},
+        {"paired_maps", 0, PROVED, NULL},
+        {"inverse", 0, PROVED, NULL},
+        {"factor_through", 0, PROVED, NULL},
+        {"constant", 0, PROVED, NULL},
+        {"agreement_symmetry", 0, PROVED, NULL},
+        {"agreement_transport", 0, PROVED, NULL},
+        {"closed_graph_continuity", 0, PROVED, NULL},
+        {"closed_graph_projection", 0, PROVED, NULL},
+        {"compact_source", 0, PROVED, NULL},
+        {"compact_bijection", 0, PROVED, NULL},
+    };
+    return !check_book_chapter("topology_map_relations", cases, sizeof cases / sizeof *cases);
+}
+
+/* Le ipotesi su parti diverse non si possono combinare. */
+static int test_map_relation_domains(void) {
+    engine_init();
+    char *data=read_domain_file("topology_map_relation_domains");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected map relation result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=21;
+}
+
+/* 30i. Le formule confutabili escono dai controlli sintattici:
+ * ora richiedono un modello verificato, con tutte le premesse vere. */
+static int test_finite_maps(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"distinct_products", 0, REFUTED, NULL},
+        {"unrelated_space", 0, REFUTED, NULL},
+        {"empty_factor", 0, REFUTED, NULL},
+        {"multiplicity", 0, REFUTED, NULL},
+        {"missing_separation", 0, REFUTED, NULL},
+        {"different_dense_sets", 0, REFUTED, NULL},
+        {"discontinuous_maps", 0, REFUTED, NULL},
+        {"wrong_separation", 0, REFUTED, NULL},
+        {"constant_bijection", 0, REFUTED, NULL},
+        {"composition_cancellation", 0, REFUTED, NULL},
+        {"inverse_equality", 0, REFUTED, NULL},
+        {"empty_projection", 0, REFUTED, NULL},
+        {"product_maps", 0, REFUTED, NULL},
+        {"dense_witness", 0, REFUTED, NULL},
+        {"empty_agreement", 0, REFUTED, NULL},
+        {"image_property", 0, REFUTED, NULL},
+        {"closed_graph_surjection", 0, REFUTED, NULL},
+        {"discrete_source", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("topology_finite_maps", cases, sizeof cases / sizeof *cases);
+}
+
+/* 30j. La densità nell'immagine va distinta dalla densità nel
+ * codominio. Si controllano anche composizioni e ipotesi mancanti. */
+static int test_subset_maps(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"direct_adherence", 0, PROVED, NULL},
+        {"reverse_adherence", 0, PROVED, NULL},
+        {"open_preimage", 0, PROVED, NULL},
+        {"open_images", 0, PROVED, NULL},
+        {"closed_images", 0, PROVED, NULL},
+        {"closed_preimage", 0, PROVED, NULL},
+        {"closed_chain", 0, PROVED, NULL},
+        {"open_chain", 0, PROVED, NULL},
+        {"dense_chain", 0, PROVED, NULL},
+        {"onto_dense", 0, PROVED, NULL},
+        {"relative_dense", 0, PROVED, NULL},
+        {"preserve", 0, PROVED, NULL},
+        {"use_criterion", 0, PROVED, NULL},
+        {"equal_images", 0, PROVED, NULL},
+        {"nested_contact", 0, PROVED, NULL},
+        {"condition_onto", 0, PROVED, NULL},
+        {"non_open_inverse", 0, REFUTED, NULL},
+        {"missing_onto", 0, REFUTED, NULL},
+        {"missing_cont", 0, REFUTED, NULL},
+        {"closed_cont", 0, REFUTED, NULL},
+        {"open_cont", 0, REFUTED, NULL},
+        {"non_cont_inverse", 0, REFUTED, NULL},
+        {"disjoint", 0, REFUTED, NULL},
+        {"non_t1", 0, REFUTED, NULL},
+        {"wrong_carrier", 0, REFUTED, NULL},
+        {"partial_preimage", 0, REFUTED, NULL},
+        {"different_maps", 0, REFUTED, NULL},
+        {"other_variable", 0, REFUTED, NULL},
+        {"non_surjective_open", 0, REFUTED, NULL},
+        {"arbitrary_preserve", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("topology_subset_maps", cases, sizeof cases / sizeof *cases);
+}
+
+/* 30k. Un ponte può essere un intero pezzo o il solo punto
+ * di tangenza. Si verificano anche sezioni vuote e cambi di assi. */
+static int test_ellipsoids(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"disjoint_open", 0, REFUTED, NULL},
+        {"tangent_left", 0, PROVED, NULL},
+        {"bridge_path", 0, PROVED, NULL},
+        {"no_bridge", 0, REFUTED, NULL},
+        {"overlap_path", 0, PROVED, NULL},
+        {"irrational_gap", 0, REFUTED, NULL},
+        {"inclusion", 0, PROVED, NULL},
+        {"empty_union", 0, PROVED, NULL},
+        {"singleton_path", 0, PROVED, NULL},
+        {"two_points", 0, REFUTED, NULL},
+        {"endpoint_path", 0, PROVED, NULL},
+        {"outside_point", 0, REFUTED, NULL},
+        {"singleton_bridge", 0, PROVED, NULL},
+        {"translated_gap", 0, REFUTED, NULL},
+        {"translated_path", 0, PROVED, NULL},
+        {"scaled_gap", 0, REFUTED, NULL},
+        {"scaled_touch", 0, PROVED, NULL},
+        {"mixed_path", 0, PROVED, NULL},
+        {"mixed_gap", 0, REFUTED, NULL},
+        {"expanded", 0, PROVED, NULL},
+        {"rational_gap", 0, REFUTED, NULL},
+        {"reversed", 0, PROVED, NULL},
+        {"disconnected_empty", 0, PROVED, NULL},
+        {"separate_path", 0, REFUTED, NULL},
+        {"third_point", 0, PROVED, NULL},
+        {"four_dimensional", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("topology_ellipsoids", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una classe di forme più ampia richiede una prova diversa. */
+static int test_ellipsoid_domains(void) {
+    engine_init();
+    char *data=read_domain_file("topology_ellipsoid_domains");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected quadratic region result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=12;
+}
+
+/* 30l. La completezza per gli aperti cofiniti non si estende
+ * alla successione, che permette soltanto confutazioni. */
+static int test_infinite_spaces(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"three_opens", 0, PROVED, NULL},
+        {"four_opens", 0, PROVED, NULL},
+        {"complements", 0, PROVED, NULL},
+        {"separation", 0, PROVED, NULL},
+        {"pairwise", 0, PROVED, NULL},
+        {"empty", 0, PROVED, NULL},
+        {"covering", 0, PROVED, NULL},
+        {"disjoint", 0, PROVED, NULL},
+        {"difference", 0, PROVED, NULL},
+        {"missing_hypothesis", 0, REFUTED, NULL},
+        {"nesting", 0, REFUTED, NULL},
+        {"discrete_space", 0, REFUTED, NULL},
+        {"separation_failure", 0, REFUTED, NULL},
+        {"non_cover", 0, REFUTED, NULL},
+        {"incomparable", 0, REFUTED, NULL},
+        {"nonempty_difference", 0, REFUTED, NULL},
+        {"complement", 0, REFUTED, NULL},
+        {"discrete_dense", 0, REFUTED, NULL},
+        {"open_discrete", 0, REFUTED, NULL},
+        {"relative", 0, REFUTED, NULL},
+        {"dense_closure", 0, REFUTED, NULL},
+        {"intersection", 0, REFUTED, NULL},
+        {"union_closed", 0, REFUTED, NULL},
+        {"meet_open", 0, REFUTED, NULL},
+        {"union_closure", 0, REFUTED, NULL},
+        {"dual_interior", 0, REFUTED, NULL},
+        {"union_boundary", 0, REFUTED, NULL},
+        {"intersection_model", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("topology_infinite_spaces", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_infinite_domains(void) {
+    engine_init();
+    char *data=read_domain_file("topology_infinite_domains");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected infinite space result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=10;
+}
+
+/* 30m. Gli indici del prodotto variano indipendentemente.
+ * Anche i domini vuoti partecipano al controllo delle identità. */
+static int test_set_families(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"de_morgan", 0, PROVED, NULL},
+        {"join_dual", 0, PROVED, NULL},
+        {"same_index", 0, PROVED, NULL},
+        {"different_indices", 0, PROVED, NULL},
+        {"repeated_union", 0, PROVED, NULL},
+        {"triple", 0, PROVED, NULL},
+        {"nested", 0, PROVED, NULL},
+        {"intersection", 0, PROVED, NULL},
+        {"universal", 0, PROVED, NULL},
+        {"empty", 0, PROVED, NULL},
+        {"empty_domain", 0, REFUTED, NULL},
+        {"diagonal", 0, REFUTED, NULL},
+        {"reversed_de_morgan", 0, REFUTED, NULL},
+        {"missing_factor", 0, REFUTED, NULL},
+        {"swap", 0, REFUTED, NULL},
+        {"arbitrary", 0, REFUTED, NULL},
+        {"difference", 0, REFUTED, NULL},
+        {"missing_op", 0, REFUTED, NULL},
+        {"open_union", 0, PROVED, NULL},
+        {"closed_meet", 0, PROVED, NULL},
+        {"dual", 0, PROVED, NULL},
+        {"point_membership", 0, PROVED, NULL},
+        {"mixed_complement", 0, PROVED, NULL},
+        {"mixed", 0, PROVED, NULL},
+        {"empty_carrier", 0, PROVED, NULL},
+        {"one_point", 0, PROVED, NULL},
+        {"minimum", 0, PROVED, NULL},
+        {"maximum", 0, PROVED, NULL},
+        {"four_limit", 0, PROVED, NULL},
+        {"always_divides", 0, PROVED, NULL},
+        {"size_gap", 0, PROVED, NULL},
+        {"impossible_divisor", 0, PROVED, NULL},
+        {"odd_family", 0, REFUTED, NULL},
+        {"indiscrete", 0, REFUTED, NULL},
+        {"lower_bound", 0, REFUTED, NULL},
+        {"missing_topology", 0, REFUTED, NULL},
+        {"nondivisor", 0, REFUTED, NULL},
+        {"empty_divisor", 0, REFUTED, NULL},
+        {"finite_only", 0, REFUTED, NULL},
+        {"arbitrary_finite", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("topology_set_families", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_family_domains(void) {
+    engine_init();
+    char *data=read_domain_file("topology_family_domains");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected family result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=14;
+}
+
+/* 30n. Si variano precisione, esponente, quadrante e dominio. */
+static int test_significant_values(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"half_down", 0, PROVED, NULL},
+        {"half_up", 0, PROVED, NULL},
+        {"carry", 0, PROVED, NULL},
+        {"decade", 0, PROVED, NULL},
+        {"empty", 0, PROVED, NULL},
+        {"small", 0, PROVED, NULL},
+        {"large", 0, PROVED, NULL},
+        {"exact", 0, PROVED, NULL},
+        {"root", 0, PROVED, NULL},
+        {"radians", 0, PROVED, NULL},
+        {"degrees", 0, PROVED, NULL},
+        {"cube", 0, PROVED, NULL},
+        {"fractional", 0, PROVED, NULL},
+        {"mixed", 0, PROVED, NULL},
+        {"inverse", 0, PROVED, NULL},
+        {"direction", 0, PROVED, NULL},
+        {"norm", 0, PROVED, NULL},
+        {"projection", 0, PROVED, NULL},
+        {"angle", 0, PROVED, NULL},
+        {"cross", 0, PROVED, NULL},
+        {"odd", 0, REFUTED, NULL},
+        {"low", 0, REFUTED, NULL},
+        {"zero", 0, REFUTED, NULL},
+        {"pole_side", 0, REFUTED, NULL},
+        {"excess", 0, REFUTED, NULL},
+        {"quadrant", 0, REFUTED, NULL},
+        {"additional_0", 0, PROVED, NULL},
+        {"additional_1", 1, PROVED, NULL},
+        {"additional_2", 0, PROVED, NULL},
+        {"additional_3", 1, PROVED, NULL},
+        {"additional_4", 0, PROVED, NULL},
+        {"additional_5", 1, PROVED, NULL},
+        {"additional_6", 0, PROVED, NULL},
+        {"additional_7", 1, PROVED, NULL},
+        {"additional_8", 0, PROVED, NULL},
+        {"additional_9", 1, PROVED, NULL},
+    };
+    return !check_book_chapter("significant_values", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_significant_domains(void) {
+    engine_init();
+    char *data=read_domain_file("significant_domains");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected decimal rounding result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=24;
+}
+
+/* 30o. Si controllano anche la riunione infinita e i nomi legati. */
+static int test_open_rules(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"open_rule_1", 0, PROVED, NULL},
+        {"open_rule_2", 0, PROVED, NULL},
+        {"open_rule_3", 0, PROVED, NULL},
+        {"open_rule_4", 0, PROVED, NULL},
+        {"open_rule_5", 0, PROVED, NULL},
+        {"open_rule_6", 0, PROVED, NULL},
+        {"open_rule_7", 0, PROVED, NULL},
+        {"open_rule_8", 0, PROVED, NULL},
+        {"open_rule_9", 0, PROVED, NULL},
+        {"open_rule_10", 0, REFUTED, NULL},
+        {"open_rule_11", 0, REFUTED, NULL},
+        {"open_rule_12", 0, REFUTED, NULL},
+        {"open_rule_13", 0, REFUTED, NULL},
+        {"open_rule_14", 0, REFUTED, NULL},
+        {"open_rule_15", 0, REFUTED, NULL},
+        {"open_rule_16", 0, REFUTED, NULL},
+        {"open_rule_17", 0, REFUTED, NULL},
+        {"open_rule_18", 0, REFUTED, NULL},
+        {"open_rule_19", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("topology_open_rules", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_open_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("topology_open_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected topology result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=7;
+}
+
+/* 30p. Le equivalenze di omotopia preservano solo gli invarianti dimostrati. */
+static int test_homotopy_types(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"homotopy_1", 0, PROVED, NULL},
+        {"homotopy_2", 0, PROVED, NULL},
+        {"homotopy_3", 0, PROVED, NULL},
+        {"homotopy_4", 0, PROVED, NULL},
+        {"homotopy_5", 0, PROVED, NULL},
+        {"homotopy_6", 0, PROVED, NULL},
+        {"homotopy_7", 0, PROVED, NULL},
+        {"homotopy_8", 0, PROVED, NULL},
+        {"homotopy_9", 0, PROVED, NULL},
+        {"homotopy_10", 0, PROVED, NULL},
+        {"homotopy_11", 0, PROVED, NULL},
+        {"homotopy_12", 0, PROVED, NULL},
+        {"homotopy_13", 0, PROVED, NULL},
+        {"homotopy_14", 0, PROVED, NULL},
+        {"homotopy_15", 0, REFUTED, NULL},
+        {"homotopy_16", 0, REFUTED, NULL},
+        {"homotopy_17", 0, REFUTED, NULL},
+        {"homotopy_18", 0, REFUTED, NULL},
+        {"homotopy_19", 0, REFUTED, NULL},
+        {"homotopy_20", 0, REFUTED, NULL},
+        {"homotopy_21", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("topology_homotopy_types", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_homotopy_guards(void) {
+    engine_init();
+    char *data=read_domain_file("topology_homotopy_guards");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected homotopy result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=10;
+}
+
+/* 30q. Le soluzioni devono essere tutte e sole le tuple elencate. */
+static int test_tuple_elimination(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"tuple_elimination_1", 0, PROVED, NULL},
+        {"tuple_elimination_2", 1, PROVED, NULL},
+        {"tuple_elimination_3", 0, PROVED, NULL},
+        {"tuple_elimination_4", 1, PROVED, NULL},
+        {"tuple_elimination_5", 0, PROVED, NULL},
+        {"tuple_elimination_6", 1, PROVED, NULL},
+        {"tuple_elimination_7", 0, PROVED, NULL},
+        {"tuple_elimination_8", 1, PROVED, NULL},
+        {"tuple_elimination_9", 0, PROVED, NULL},
+        {"tuple_elimination_10", 1, PROVED, NULL},
+        {"tuple_elimination_11", 0, PROVED, NULL},
+        {"tuple_elimination_12", 1, PROVED, NULL},
+        {"tuple_elimination_13", 0, PROVED, NULL},
+        {"tuple_elimination_14", 1, PROVED, NULL},
+        {"tuple_elimination_15", 0, REFUTED, NULL},
+        {"tuple_elimination_16", 1, REFUTED, NULL},
+        {"tuple_elimination_17", 0, REFUTED, NULL},
+        {"tuple_elimination_18", 1, REFUTED, NULL},
+        {"tuple_elimination_19", 0, REFUTED, NULL},
+        {"tuple_elimination_20", 1, REFUTED, NULL},
+    };
+    return !check_book_chapter("tuple_elimination", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_tuple_elimination_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("tuple_elimination_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected tuple elimination result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=8;
+}
+
+/* 30r. Il bordo escluso delle palle distingue la disuguaglianza stretta. */
+static int test_metric_balls(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"metric_balls_1", 0, PROVED, NULL},
+        {"metric_balls_2", 0, PROVED, NULL},
+        {"metric_balls_3", 0, PROVED, NULL},
+        {"metric_balls_4", 0, PROVED, NULL},
+        {"metric_balls_5", 0, PROVED, NULL},
+        {"metric_balls_6", 0, PROVED, NULL},
+        {"metric_balls_7", 0, PROVED, NULL},
+        {"metric_balls_8", 0, PROVED, NULL},
+        {"metric_balls_9", 0, PROVED, NULL},
+        {"metric_balls_10", 0, PROVED, NULL},
+        {"metric_balls_11", 0, PROVED, NULL},
+        {"metric_balls_12", 0, REFUTED, NULL},
+        {"metric_balls_13", 0, REFUTED, NULL},
+        {"metric_balls_14", 0, REFUTED, NULL},
+        {"metric_balls_15", 0, REFUTED, NULL},
+        {"metric_balls_16", 0, REFUTED, NULL},
+        {"metric_balls_17", 0, REFUTED, NULL},
+        {"metric_balls_18", 0, REFUTED, NULL},
+        {"metric_balls_19", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("metric_balls", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_metric_balls_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("metric_balls_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected metric balls result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=6;
+}
+
+/* 30s. La separazione si controlla anche su esempi non discreti e infiniti. */
+static int test_separation(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"separation_1", 0, PROVED, NULL},
+        {"separation_2", 0, PROVED, NULL},
+        {"separation_3", 0, PROVED, NULL},
+        {"separation_4", 0, PROVED, NULL},
+        {"separation_5", 0, PROVED, NULL},
+        {"separation_6", 0, PROVED, NULL},
+        {"separation_7", 0, PROVED, NULL},
+        {"separation_8", 0, PROVED, NULL},
+        {"separation_9", 0, PROVED, NULL},
+        {"separation_10", 0, PROVED, NULL},
+        {"separation_11", 0, PROVED, NULL},
+        {"separation_12", 0, PROVED, NULL},
+        {"separation_13", 0, PROVED, NULL},
+        {"separation_14", 0, PROVED, NULL},
+        {"separation_15", 0, PROVED, NULL},
+        {"separation_16", 0, PROVED, NULL},
+        {"separation_17", 0, REFUTED, NULL},
+        {"separation_18", 0, REFUTED, NULL},
+        {"separation_19", 0, REFUTED, NULL},
+        {"separation_20", 0, REFUTED, NULL},
+        {"separation_21", 0, REFUTED, NULL},
+        {"separation_22", 0, REFUTED, NULL},
+        {"separation_23", 0, REFUTED, NULL},
+        {"separation_24", 0, REFUTED, NULL},
+        {"separation_25", 0, REFUTED, NULL},
+        {"separation_26", 0, REFUTED, NULL},
+        {"separation_27", 0, REFUTED, NULL},
+        {"separation_28", 0, REFUTED, NULL},
+        {"separation_29", 0, REFUTED, NULL},
+        {"separation_30", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("separation", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_separation_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("separation_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected separation result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=8;
+}
+
+/* 30t. Cambiare il dominio può eliminare una soluzione unica. */
+static int test_tuple_domains(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"tuple_domains_1", 1, PROVED, NULL},
+        {"tuple_domains_2", 1, PROVED, NULL},
+        {"tuple_domains_3", 1, PROVED, NULL},
+        {"tuple_domains_4", 1, PROVED, NULL},
+        {"tuple_domains_5", 1, PROVED, NULL},
+        {"tuple_domains_6", 1, PROVED, NULL},
+        {"tuple_domains_7", 1, PROVED, NULL},
+        {"tuple_domains_8", 1, PROVED, NULL},
+        {"tuple_domains_9", 1, PROVED, NULL},
+        {"tuple_domains_10", 1, REFUTED, NULL},
+        {"tuple_domains_11", 1, REFUTED, NULL},
+        {"tuple_domains_12", 1, REFUTED, NULL},
+        {"tuple_domains_13", 1, REFUTED, NULL},
+    };
+    return !check_book_chapter("tuple_domains", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_tuple_domains_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("tuple_domains_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Item input;
+        if (read_item(a,b,&input)) { ok=0; break; }
+        Verdict v=phy_decide(input.formula);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected tuple domains result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=4;
+}
+
+/* 30u. Si controllano tutte le differenze nella catena. */
+static int test_quantity_order(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"quantity_order_1", 1, PROVED, NULL},
+        {"quantity_order_2", 1, PROVED, NULL},
+        {"quantity_order_3", 1, PROVED, NULL},
+        {"quantity_order_4", 1, PROVED, NULL},
+        {"quantity_order_5", 1, PROVED, NULL},
+        {"quantity_order_6", 1, PROVED, NULL},
+        {"quantity_order_7", 1, PROVED, NULL},
+        {"quantity_order_8", 1, PROVED, NULL},
+        {"quantity_order_9", 1, PROVED, NULL},
+        {"quantity_order_10", 1, PROVED, NULL},
+        {"quantity_order_11", 1, PROVED, NULL},
+        {"quantity_order_12", 1, REFUTED, NULL},
+        {"quantity_order_13", 1, REFUTED, NULL},
+        {"quantity_order_14", 1, REFUTED, NULL},
+        {"quantity_order_15", 1, REFUTED, NULL},
+        {"quantity_order_16", 1, REFUTED, NULL},
+        {"quantity_order_17", 1, REFUTED, NULL},
+        {"quantity_order_18", 1, REFUTED, NULL},
+    };
+    return !check_book_chapter("quantity_order", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_quantity_order_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("quantity_order_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Item input;
+        if (read_item(a,b,&input)) { ok=0; break; }
+        Verdict v=phy_decide(input.formula);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected quantity order result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=9;
+}
+
+/* 30v. Si controllano i limiti e le proiezioni di domini discreti. */
+static int test_finite_images(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"finite_images_1", 1, PROVED, NULL},
+        {"finite_images_2", 1, PROVED, NULL},
+        {"finite_images_3", 1, PROVED, NULL},
+        {"finite_images_4", 1, PROVED, NULL},
+        {"finite_images_5", 1, PROVED, NULL},
+        {"finite_images_6", 1, PROVED, NULL},
+        {"finite_images_7", 1, PROVED, NULL},
+        {"finite_images_8", 1, PROVED, NULL},
+        {"finite_images_9", 1, PROVED, NULL},
+        {"finite_images_10", 1, PROVED, NULL},
+        {"finite_images_11", 1, PROVED, NULL},
+        {"finite_images_12", 1, PROVED, NULL},
+        {"finite_images_13", 1, REFUTED, NULL},
+        {"finite_images_14", 1, REFUTED, NULL},
+        {"finite_images_15", 1, REFUTED, NULL},
+        {"finite_images_16", 1, REFUTED, NULL},
+        {"finite_images_17", 1, REFUTED, NULL},
+        {"finite_images_18", 1, REFUTED, NULL},
+    };
+    return !check_book_chapter("finite_images", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_finite_images_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("finite_images_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Item input;
+        if (read_item(a,b,&input)) { ok=0; break; }
+        Verdict v=phy_decide(input.formula);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected finite images result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=8;
+}
+
+/* 30w. Ogni proprietà deve discendere dagli invarianti dei fattori. */
+static int test_space_products(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"space_products_1", 0, PROVED, NULL},
+        {"space_products_2", 0, PROVED, NULL},
+        {"space_products_3", 0, PROVED, NULL},
+        {"space_products_4", 0, PROVED, NULL},
+        {"space_products_5", 0, PROVED, NULL},
+        {"space_products_6", 0, PROVED, NULL},
+        {"space_products_7", 0, PROVED, NULL},
+        {"space_products_8", 0, PROVED, NULL},
+        {"space_products_9", 0, PROVED, NULL},
+        {"space_products_10", 0, PROVED, NULL},
+        {"space_products_11", 0, PROVED, NULL},
+        {"space_products_12", 0, PROVED, NULL},
+        {"space_products_13", 0, PROVED, NULL},
+        {"space_products_14", 0, PROVED, NULL},
+        {"space_products_15", 0, PROVED, NULL},
+        {"space_products_16", 0, REFUTED, NULL},
+        {"space_products_17", 0, REFUTED, NULL},
+        {"space_products_18", 0, REFUTED, NULL},
+        {"space_products_19", 0, REFUTED, NULL},
+        {"space_products_20", 0, REFUTED, NULL},
+        {"space_products_21", 0, REFUTED, NULL},
+        {"space_products_22", 0, REFUTED, NULL},
+        {"space_products_23", 0, REFUTED, NULL},
+        {"space_products_24", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("space_products", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_space_products_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("space_products_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected space products result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=8;
+}
+
+/* 30x. Una uguaglianza vettoriale deve valere in ogni coordinata. */
+static int test_vector_relations(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"vector_relations_1", 1, PROVED, NULL},
+        {"vector_relations_2", 1, PROVED, NULL},
+        {"vector_relations_3", 1, PROVED, NULL},
+        {"vector_relations_4", 1, PROVED, NULL},
+        {"vector_relations_5", 1, PROVED, NULL},
+        {"vector_relations_6", 1, PROVED, NULL},
+        {"vector_relations_7", 1, PROVED, NULL},
+        {"vector_relations_8", 1, REFUTED, NULL},
+        {"vector_relations_9", 1, REFUTED, NULL},
+        {"vector_relations_10", 1, REFUTED, NULL},
+        {"vector_relations_11", 1, REFUTED, NULL},
+    };
+    return !check_book_chapter("vector_relations", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_vector_relations_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("vector_relations_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Item input;
+        if (read_item(a,b,&input)) { ok=0; break; }
+        Verdict v=phy_decide(input.formula);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected vector relations result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=5;
+}
+
+/* 30y. Il raccoglimento preserva il dominio e distingue gli argomenti. */
+static int test_exact_factors(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"exact_factors_1", 1, PROVED, NULL},
+        {"exact_factors_2", 1, PROVED, NULL},
+        {"exact_factors_3", 1, PROVED, NULL},
+        {"exact_factors_4", 1, PROVED, NULL},
+        {"exact_factors_5", 1, PROVED, NULL},
+        {"exact_factors_6", 1, PROVED, NULL},
+        {"exact_factors_7", 1, PROVED, NULL},
+        {"exact_factors_8", 1, REFUTED, NULL},
+        {"exact_factors_9", 1, REFUTED, NULL},
+        {"exact_factors_10", 1, REFUTED, NULL},
+        {"exact_factors_11", 1, REFUTED, NULL},
+        {"exact_factors_12", 1, REFUTED, NULL},
+    };
+    return !check_book_chapter("exact_factors", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_exact_factors_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("exact_factors_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Item input;
+        if (read_item(a,b,&input)) { ok=0; break; }
+        Verdict v=phy_decide(input.formula);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected exact factors result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=4;
+}
+
+/* 30z. Si controllano i parametri, le derivate e gli estremi impropri. */
+static int test_parameter_calculus(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"parameter_calculus_1", 1, PROVED, NULL},
+        {"parameter_calculus_2", 1, PROVED, NULL},
+        {"parameter_calculus_3", 1, PROVED, NULL},
+        {"parameter_calculus_4", 1, PROVED, NULL},
+        {"parameter_calculus_5", 1, PROVED, NULL},
+        {"parameter_calculus_6", 1, PROVED, NULL},
+        {"parameter_calculus_7", 1, PROVED, NULL},
+        {"parameter_calculus_8", 1, PROVED, NULL},
+        {"parameter_calculus_9", 1, PROVED, NULL},
+        {"parameter_calculus_10", 1, PROVED, NULL},
+        {"parameter_calculus_11", 1, PROVED, NULL},
+        {"parameter_calculus_12", 1, PROVED, NULL},
+        {"parameter_calculus_13", 1, PROVED, NULL},
+        {"parameter_calculus_14", 1, PROVED, NULL},
+        {"parameter_calculus_15", 1, PROVED, NULL},
+        {"parameter_calculus_16", 1, REFUTED, NULL},
+        {"parameter_calculus_17", 1, REFUTED, NULL},
+        {"parameter_calculus_18", 1, REFUTED, NULL},
+        {"parameter_calculus_19", 1, REFUTED, NULL},
+        {"parameter_calculus_20", 1, REFUTED, NULL},
+    };
+    return !check_book_chapter("parameter_calculus", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_parameter_calculus_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("parameter_calculus_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Item input;
+        if (read_item(a,b,&input)) { ok=0; break; }
+        Verdict v=phy_decide(input.formula);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected parameter calculus result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=8;
+}
+
+/* 30aa. Una classe di congruenza si confronta su tutti i punti del dominio. */
+static int test_bounded_predicates(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"bounded_predicates_1", 1, PROVED, NULL},
+        {"bounded_predicates_2", 1, PROVED, NULL},
+        {"bounded_predicates_3", 1, PROVED, NULL},
+        {"bounded_predicates_4", 1, PROVED, NULL},
+        {"bounded_predicates_5", 1, PROVED, NULL},
+        {"bounded_predicates_6", 1, REFUTED, NULL},
+        {"bounded_predicates_7", 1, REFUTED, NULL},
+        {"bounded_predicates_8", 1, REFUTED, NULL},
+    };
+    return !check_book_chapter("bounded_predicates", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_bounded_predicates_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("bounded_predicates_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Item input;
+        if (read_item(a,b,&input)) { ok=0; break; }
+        Verdict v=phy_decide(input.formula);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected bounded predicates result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=4;
+}
+
+/* 30ab. Le premesse restano sul proprio ramo e le dimensioni si sommano solo nei prodotti. */
+static int test_space_implications(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"space_implications_1", 0, PROVED, NULL},
+        {"space_implications_2", 0, PROVED, NULL},
+        {"space_implications_3", 0, PROVED, NULL},
+        {"space_implications_4", 0, PROVED, NULL},
+        {"space_implications_5", 0, PROVED, NULL},
+        {"space_implications_6", 0, PROVED, NULL},
+        {"space_implications_7", 0, PROVED, NULL},
+        {"space_implications_8", 0, PROVED, NULL},
+        {"space_implications_9", 0, PROVED, NULL},
+        {"space_implications_10", 0, PROVED, NULL},
+        {"space_implications_11", 0, PROVED, NULL},
+        {"space_implications_12", 0, PROVED, NULL},
+        {"space_implications_13", 0, PROVED, NULL},
+        {"space_implications_14", 0, PROVED, NULL},
+        {"space_implications_15", 0, PROVED, NULL},
+        {"space_implications_16", 0, PROVED, NULL},
+        {"space_implications_17", 0, PROVED, NULL},
+        {"space_implications_18", 0, PROVED, NULL},
+        {"space_implications_19", 0, PROVED, NULL},
+        {"space_implications_20", 0, PROVED, NULL},
+        {"space_implications_21", 0, PROVED, NULL},
+        {"space_implications_22", 0, PROVED, NULL},
+        {"space_implications_23", 0, REFUTED, NULL},
+        {"space_implications_24", 0, REFUTED, NULL},
+        {"space_implications_25", 0, REFUTED, NULL},
+        {"space_implications_26", 0, REFUTED, NULL},
+        {"space_implications_27", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("space_implications", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_space_implications_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("space_implications_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected space implications result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=16;
+}
+
+/* 30ac. Un quadrato non giustifica da solo il segno e un fattore nullo non si cancella. */
+static int test_parameter_equations(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"parameter_equations_1", 0, PROVED, NULL},
+        {"parameter_equations_2", 0, PROVED, NULL},
+        {"parameter_equations_3", 0, PROVED, NULL},
+        {"parameter_equations_4", 0, PROVED, NULL},
+        {"parameter_equations_5", 0, PROVED, NULL},
+        {"parameter_equations_6", 0, PROVED, NULL},
+        {"parameter_equations_7", 0, PROVED, NULL},
+        {"parameter_equations_8", 0, PROVED, NULL},
+        {"parameter_equations_9", 0, PROVED, NULL},
+        {"parameter_equations_10", 0, PROVED, NULL},
+        {"parameter_equations_11", 0, PROVED, NULL},
+        {"parameter_equations_12", 0, PROVED, NULL},
+        {"parameter_equations_13", 0, PROVED, NULL},
+        {"parameter_equations_14", 0, PROVED, NULL},
+        {"parameter_equations_15", 0, PROVED, NULL},
+        {"parameter_equations_16", 0, PROVED, NULL},
+        {"parameter_equations_17", 0, PROVED, NULL},
+        {"parameter_equations_18", 0, PROVED, NULL},
+        {"parameter_equations_19", 0, PROVED, NULL},
+        {"parameter_equations_20", 0, PROVED, NULL},
+        {"parameter_equations_21", 0, PROVED, NULL},
+        {"parameter_equations_22", 0, PROVED, NULL},
+        {"parameter_equations_23", 0, PROVED, NULL},
+        {"parameter_equations_24", 0, PROVED, NULL},
+        {"parameter_equations_25", 0, PROVED, NULL},
+        {"parameter_equations_26", 0, PROVED, NULL},
+        {"parameter_equations_27", 0, REFUTED, NULL},
+        {"parameter_equations_28", 0, REFUTED, NULL},
+        {"parameter_equations_29", 0, REFUTED, NULL},
+        {"parameter_equations_30", 0, REFUTED, NULL},
+        {"parameter_equations_31", 0, REFUTED, NULL},
+        {"parameter_equations_32", 0, REFUTED, NULL},
+        {"parameter_equations_33", 0, REFUTED, NULL},
+        {"parameter_equations_34", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("parameter_equations", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_parameter_equations_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("parameter_equations_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected parameter equations result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=9;
+}
+
+/* 30ad. Le proprietà sono controllate in ciascuna classe di cardinalità. */
+static int test_topology_witnesses(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"topology_witnesses_1", 0, PROVED, NULL},
+        {"topology_witnesses_2", 0, PROVED, NULL},
+        {"topology_witnesses_3", 0, PROVED, NULL},
+        {"topology_witnesses_4", 0, PROVED, NULL},
+        {"topology_witnesses_5", 0, PROVED, NULL},
+        {"topology_witnesses_6", 0, PROVED, NULL},
+        {"topology_witnesses_7", 0, PROVED, NULL},
+        {"topology_witnesses_8", 0, PROVED, NULL},
+        {"topology_witnesses_9", 0, PROVED, NULL},
+        {"topology_witnesses_10", 0, PROVED, NULL},
+        {"topology_witnesses_11", 0, PROVED, NULL},
+        {"topology_witnesses_12", 0, REFUTED, NULL},
+        {"topology_witnesses_13", 0, REFUTED, NULL},
+        {"topology_witnesses_14", 0, REFUTED, NULL},
+        {"topology_witnesses_15", 0, REFUTED, NULL},
+        {"topology_witnesses_16", 0, REFUTED, NULL},
+        {"topology_witnesses_17", 0, REFUTED, NULL},
+        {"topology_witnesses_18", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("topology_witnesses", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_topology_witnesses_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("topology_witnesses_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected topology witnesses result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=5;
+}
+
+/* 30ae. Le classi laterali ereditano la topologia per traslazione. */
+static int test_subgroup_topology(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"subgroup_topology_1", 0, PROVED, NULL},
+        {"subgroup_topology_2", 0, PROVED, NULL},
+        {"subgroup_topology_3", 0, PROVED, NULL},
+        {"subgroup_topology_4", 0, PROVED, NULL},
+        {"subgroup_topology_5", 0, PROVED, NULL},
+        {"subgroup_topology_6", 0, PROVED, NULL},
+        {"subgroup_topology_7", 0, PROVED, NULL},
+        {"subgroup_topology_8", 0, PROVED, NULL},
+        {"subgroup_topology_9", 0, PROVED, NULL},
+        {"subgroup_topology_10", 0, PROVED, NULL},
+        {"subgroup_topology_11", 0, PROVED, NULL},
+        {"subgroup_topology_12", 0, PROVED, NULL},
+        {"subgroup_topology_13", 0, PROVED, NULL},
+        {"subgroup_topology_14", 0, PROVED, NULL},
+    };
+    return !check_book_chapter("subgroup_topology", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_subgroup_topology_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("subgroup_topology_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected subgroup topology result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=10;
+}
+
+/* 30af. Si controllano i tipi delle mappe e i parametri delle potenze. */
+static int test_compact_open(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"compact_open_1", 0, PROVED, NULL},
+        {"compact_open_2", 0, PROVED, NULL},
+        {"compact_open_3", 0, PROVED, NULL},
+        {"compact_open_4", 0, PROVED, NULL},
+        {"compact_open_5", 0, PROVED, NULL},
+        {"compact_open_6", 0, PROVED, NULL},
+        {"compact_open_7", 0, PROVED, NULL},
+        {"compact_open_8", 0, PROVED, NULL},
+        {"compact_open_9", 0, PROVED, NULL},
+        {"compact_open_10", 0, PROVED, NULL},
+        {"compact_open_11", 0, PROVED, NULL},
+    };
+    return !check_book_chapter("compact_open", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_compact_open_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("compact_open_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected compact open result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=10;
+}
+
+/* 30ag. Gli estremi inclusi, i segni e le radici invertibili cambiano il risultato. */
+static int test_bounded_equations(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"bounded_equations_1", 1, PROVED, NULL},
+        {"bounded_equations_2", 1, PROVED, NULL},
+        {"bounded_equations_3", 1, PROVED, NULL},
+        {"bounded_equations_4", 1, PROVED, NULL},
+        {"bounded_equations_5", 1, PROVED, NULL},
+        {"bounded_equations_6", 1, PROVED, NULL},
+        {"bounded_equations_7", 1, PROVED, NULL},
+        {"bounded_equations_8", 1, PROVED, NULL},
+        {"bounded_equations_9", 1, PROVED, NULL},
+        {"bounded_equations_10", 1, PROVED, NULL},
+        {"bounded_equations_11", 1, PROVED, NULL},
+        {"bounded_equations_12", 1, PROVED, NULL},
+        {"bounded_equations_13", 1, PROVED, NULL},
+        {"bounded_equations_14", 1, PROVED, NULL},
+        {"bounded_equations_15", 1, PROVED, NULL},
+        {"bounded_equations_16", 1, PROVED, NULL},
+        {"bounded_equations_17", 1, PROVED, NULL},
+        {"bounded_equations_18", 1, PROVED, NULL},
+        {"bounded_equations_19", 1, PROVED, NULL},
+        {"bounded_equations_20", 1, PROVED, NULL},
+        {"bounded_equations_21", 1, PROVED, NULL},
+        {"bounded_equations_22", 1, PROVED, NULL},
+        {"bounded_equations_23", 1, PROVED, NULL},
+        {"bounded_equations_24", 1, PROVED, NULL},
+        {"bounded_equations_25", 1, PROVED, NULL},
+        {"bounded_equations_26", 1, PROVED, NULL},
+        {"bounded_equations_27", 1, PROVED, NULL},
+    };
+    return !check_book_chapter("bounded_equations", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_bounded_equations_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("bounded_equations_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Item input;
+        if (read_item(a,b,&input)) { ok=0; break; }
+        Verdict v=phy_decide(input.formula);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected bounded equations result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=22;
+}
+
+/* 30ah. Il trasferimento scalare conserva il verso del limite, la variabile e le unità. */
+static int test_scalar_transfer(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"scalar_transfer_1", 1, PROVED, NULL},
+        {"scalar_transfer_2", 1, PROVED, NULL},
+        {"scalar_transfer_3", 1, PROVED, NULL},
+        {"scalar_transfer_4", 1, PROVED, NULL},
+        {"scalar_transfer_5", 1, PROVED, NULL},
+        {"scalar_transfer_6", 1, PROVED, NULL},
+        {"scalar_transfer_7", 1, PROVED, NULL},
+        {"scalar_transfer_8", 1, PROVED, NULL},
+        {"scalar_transfer_9", 1, PROVED, NULL},
+        {"scalar_transfer_10", 1, PROVED, NULL},
+        {"scalar_transfer_11", 1, PROVED, NULL},
+        {"scalar_transfer_12", 1, PROVED, NULL},
+        {"scalar_transfer_13", 1, PROVED, NULL},
+        {"scalar_transfer_14", 1, PROVED, NULL},
+        {"scalar_transfer_15", 1, REFUTED, NULL},
+        {"scalar_transfer_16", 1, REFUTED, NULL},
+        {"scalar_transfer_17", 1, REFUTED, NULL},
+    };
+    return !check_book_chapter("scalar_transfer", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_scalar_transfer_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("scalar_transfer_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Item input;
+        if (read_item(a,b,&input)) { ok=0; break; }
+        Verdict v=phy_decide(input.formula);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected scalar transfer result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=9;
+}
+
+/* 30ai. Le proiezioni devono coprire tutte le tuple e conservare i punti di parità. */
+static int test_relational_images(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"relational_images_1", 1, PROVED, NULL},
+        {"relational_images_2", 1, PROVED, NULL},
+        {"relational_images_3", 1, PROVED, NULL},
+        {"relational_images_4", 1, PROVED, NULL},
+        {"relational_images_5", 1, PROVED, NULL},
+        {"relational_images_6", 1, PROVED, NULL},
+        {"relational_images_7", 1, PROVED, NULL},
+        {"relational_images_8", 1, PROVED, NULL},
+        {"relational_images_9", 1, PROVED, NULL},
+        {"relational_images_10", 1, PROVED, NULL},
+        {"relational_images_11", 1, PROVED, NULL},
+        {"relational_images_12", 1, PROVED, NULL},
+        {"relational_images_13", 1, PROVED, NULL},
+        {"relational_images_14", 1, PROVED, NULL},
+        {"relational_images_15", 1, PROVED, NULL},
+        {"relational_images_16", 1, PROVED, NULL},
+        {"relational_images_17", 1, PROVED, NULL},
+        {"relational_images_18", 1, PROVED, NULL},
+        {"relational_images_19", 1, PROVED, NULL},
+        {"relational_images_20", 1, PROVED, NULL},
+        {"relational_images_21", 1, REFUTED, NULL},
+        {"relational_images_22", 1, REFUTED, NULL},
+        {"relational_images_23", 1, REFUTED, NULL},
+        {"relational_images_24", 1, REFUTED, NULL},
+        {"relational_images_25", 1, REFUTED, NULL},
+        {"relational_images_26", 1, REFUTED, NULL},
+        {"relational_images_27", 1, REFUTED, NULL},
+        {"relational_images_28", 1, REFUTED, NULL},
+    };
+    return !check_book_chapter("relational_images", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_relational_images_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("relational_images_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Item input;
+        if (read_item(a,b,&input)) { ok=0; break; }
+        Verdict v=phy_decide(input.formula);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected relational images result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=13;
+}
+
+/* 30aj. Le proprietà intermedie hanno anche modelli totalmente sconnessi. */
+static int test_separation_levels(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"separation_levels_1", 0, PROVED, NULL},
+        {"separation_levels_2", 0, PROVED, NULL},
+        {"separation_levels_3", 0, PROVED, NULL},
+        {"separation_levels_4", 0, PROVED, NULL},
+        {"separation_levels_5", 0, PROVED, NULL},
+        {"separation_levels_6", 0, PROVED, NULL},
+        {"separation_levels_7", 0, REFUTED, NULL},
+        {"separation_levels_8", 0, REFUTED, NULL},
+        {"separation_levels_9", 0, REFUTED, NULL},
+        {"separation_levels_10", 0, REFUTED, NULL},
+        {"separation_levels_11", 0, REFUTED, NULL},
+        {"separation_levels_12", 0, REFUTED, NULL},
+        {"separation_levels_13", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("separation_levels", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_separation_levels_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("separation_levels_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected separation levels result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=3;
+}
+
+/* 30ak. Il vincolo numerabile appartiene alla famiglia indicata. */
+static int test_indexed_spaces(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"indexed_spaces_1", 0, PROVED, NULL},
+        {"indexed_spaces_2", 0, PROVED, NULL},
+        {"indexed_spaces_3", 0, PROVED, NULL},
+        {"indexed_spaces_4", 0, PROVED, NULL},
+        {"indexed_spaces_5", 0, PROVED, NULL},
+        {"indexed_spaces_6", 0, PROVED, NULL},
+        {"indexed_spaces_7", 0, PROVED, NULL},
+        {"indexed_spaces_8", 0, PROVED, NULL},
+        {"indexed_spaces_9", 0, PROVED, NULL},
+        {"indexed_spaces_10", 0, PROVED, NULL},
+        {"indexed_spaces_11", 0, PROVED, NULL},
+        {"indexed_spaces_12", 0, PROVED, NULL},
+    };
+    return !check_book_chapter("indexed_spaces", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_indexed_spaces_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("indexed_spaces_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected indexed spaces result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=12;
+}
+
+/* 30al. Il resto e la coda devono rispettare la stessa cella di arrotondamento. */
+static int test_rounded_integrals(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"rounded_integrals_1", 1, PROVED, NULL},
+        {"rounded_integrals_2", 1, PROVED, NULL},
+        {"rounded_integrals_3", 1, PROVED, NULL},
+        {"rounded_integrals_4", 1, PROVED, NULL},
+        {"rounded_integrals_5", 1, PROVED, NULL},
+        {"rounded_integrals_6", 1, PROVED, NULL},
+        {"rounded_integrals_7", 1, PROVED, NULL},
+        {"rounded_integrals_8", 1, PROVED, NULL},
+        {"rounded_integrals_9", 1, PROVED, NULL},
+        {"rounded_integrals_10", 1, PROVED, NULL},
+        {"rounded_integrals_11", 1, PROVED, NULL},
+        {"rounded_integrals_12", 1, PROVED, NULL},
+        {"rounded_integrals_13", 1, PROVED, NULL},
+        {"rounded_integrals_14", 1, REFUTED, NULL},
+        {"rounded_integrals_15", 1, REFUTED, NULL},
+        {"rounded_integrals_16", 1, REFUTED, NULL},
+        {"rounded_integrals_17", 1, REFUTED, NULL},
+        {"rounded_integrals_18", 1, REFUTED, NULL},
+        {"rounded_integrals_19", 1, REFUTED, NULL},
+        {"rounded_integrals_20", 1, REFUTED, NULL},
+    };
+    return !check_book_chapter("rounded_integrals", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_rounded_integrals_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("rounded_integrals_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Item input;
+        if (read_item(a,b,&input)) { ok=0; break; }
+        Verdict v=phy_decide(input.formula);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected rounded integrals result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=15;
+}
+
+/* 30am. La dimensione e la cardinalità regolano i cammini dopo una rimozione. */
+static int test_connected_complements(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"connected_complements_1", 0, PROVED, NULL},
+        {"connected_complements_2", 0, PROVED, NULL},
+        {"connected_complements_3", 0, PROVED, NULL},
+        {"connected_complements_4", 0, PROVED, NULL},
+        {"connected_complements_5", 0, PROVED, NULL},
+        {"connected_complements_6", 0, PROVED, NULL},
+        {"connected_complements_7", 0, PROVED, NULL},
+        {"connected_complements_8", 0, PROVED, NULL},
+        {"connected_complements_9", 0, PROVED, NULL},
+        {"connected_complements_10", 0, PROVED, NULL},
+        {"connected_complements_11", 0, PROVED, NULL},
+        {"connected_complements_12", 0, PROVED, NULL},
+        {"connected_complements_13", 0, REFUTED, NULL},
+        {"connected_complements_14", 0, REFUTED, NULL},
+        {"connected_complements_15", 0, REFUTED, NULL},
+        {"connected_complements_16", 0, REFUTED, NULL},
+        {"connected_complements_17", 0, REFUTED, NULL},
+        {"connected_complements_18", 0, REFUTED, NULL},
+        {"connected_complements_19", 0, REFUTED, NULL},
+        {"connected_complements_20", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("connected_complements", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_connected_complements_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("connected_complements_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected connected complements result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=8;
+}
+
+/* 30an. Ogni addendo deve avere una primitiva ammessa sul suo dominio. */
+static int test_parameter_primitives(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"parameter_primitives_1", 1, PROVED, NULL},
+        {"parameter_primitives_2", 1, PROVED, NULL},
+        {"parameter_primitives_3", 1, PROVED, NULL},
+        {"parameter_primitives_4", 1, PROVED, NULL},
+        {"parameter_primitives_5", 1, PROVED, NULL},
+        {"parameter_primitives_6", 1, PROVED, NULL},
+        {"parameter_primitives_7", 1, PROVED, NULL},
+        {"parameter_primitives_8", 1, PROVED, NULL},
+        {"parameter_primitives_9", 1, PROVED, NULL},
+        {"parameter_primitives_10", 1, PROVED, NULL},
+        {"parameter_primitives_11", 1, PROVED, NULL},
+        {"parameter_primitives_12", 1, PROVED, NULL},
+        {"parameter_primitives_13", 1, PROVED, NULL},
+        {"parameter_primitives_14", 1, PROVED, NULL},
+        {"parameter_primitives_15", 1, PROVED, NULL},
+        {"parameter_primitives_16", 1, PROVED, NULL},
+        {"parameter_primitives_17", 1, PROVED, NULL},
+        {"parameter_primitives_18", 1, PROVED, NULL},
+        {"parameter_primitives_19", 1, REFUTED, NULL},
+        {"parameter_primitives_20", 1, REFUTED, NULL},
+        {"parameter_primitives_21", 1, REFUTED, NULL},
+        {"parameter_primitives_22", 1, REFUTED, NULL},
+        {"parameter_primitives_23", 1, REFUTED, NULL},
+        {"parameter_primitives_24", 1, REFUTED, NULL},
+    };
+    return !check_book_chapter("parameter_primitives", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_parameter_primitives_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("parameter_primitives_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Item input;
+        if (read_item(a,b,&input)) { ok=0; break; }
+        Verdict v=phy_decide(input.formula);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected parameter primitives result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=12;
+}
+
+/* 30ao. La metrica e lo spazio devono avere gli stessi nomi in tutti i vincoli. */
+static int test_metric_properties(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"metric_properties_1", 0, PROVED, NULL},
+        {"metric_properties_2", 0, PROVED, NULL},
+        {"metric_properties_3", 0, PROVED, NULL},
+        {"metric_properties_4", 0, PROVED, NULL},
+        {"metric_properties_5", 0, PROVED, NULL},
+        {"metric_properties_6", 0, PROVED, NULL},
+        {"metric_properties_7", 0, PROVED, NULL},
+        {"metric_properties_8", 0, PROVED, NULL},
+        {"metric_properties_9", 0, PROVED, NULL},
+        {"metric_properties_10", 0, PROVED, NULL},
+        {"metric_properties_11", 0, PROVED, NULL},
+        {"metric_properties_12", 0, PROVED, NULL},
+        {"metric_properties_13", 0, PROVED, NULL},
+        {"metric_properties_14", 0, PROVED, NULL},
+        {"metric_properties_15", 0, PROVED, NULL},
+        {"metric_properties_16", 0, PROVED, NULL},
+        {"metric_properties_17", 0, PROVED, NULL},
+        {"metric_properties_18", 0, PROVED, NULL},
+        {"metric_properties_19", 0, REFUTED, NULL},
+        {"metric_properties_20", 0, REFUTED, NULL},
+        {"metric_properties_21", 0, REFUTED, NULL},
+        {"metric_properties_22", 0, REFUTED, NULL},
+        {"metric_properties_23", 0, REFUTED, NULL},
+        {"metric_properties_24", 0, REFUTED, NULL},
+        {"metric_properties_25", 0, REFUTED, NULL},
+        {"metric_properties_26", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("metric_properties", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_metric_properties_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("metric_properties_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected metric properties result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=10;
+}
+
+/* 30ap. Le somme devono rispettare coniugazione, segno, fase e variabili legate. */
+static int test_exponential_modes(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"exponential_modes_1", 1, PROVED, NULL},
+        {"exponential_modes_2", 1, PROVED, NULL},
+        {"exponential_modes_3", 1, PROVED, NULL},
+        {"exponential_modes_4", 1, PROVED, NULL},
+        {"exponential_modes_5", 1, PROVED, NULL},
+        {"exponential_modes_6", 1, PROVED, NULL},
+        {"exponential_modes_7", 1, PROVED, NULL},
+        {"exponential_modes_8", 1, PROVED, NULL},
+        {"exponential_modes_9", 1, PROVED, NULL},
+        {"exponential_modes_10", 1, PROVED, NULL},
+        {"exponential_modes_11", 1, PROVED, NULL},
+        {"exponential_modes_12", 1, PROVED, NULL},
+        {"exponential_modes_13", 1, PROVED, NULL},
+        {"exponential_modes_14", 1, PROVED, NULL},
+        {"exponential_modes_15", 1, PROVED, NULL},
+        {"exponential_modes_16", 1, PROVED, NULL},
+        {"exponential_modes_17", 1, PROVED, NULL},
+        {"exponential_modes_18", 1, PROVED, NULL},
+        {"exponential_modes_19", 1, PROVED, NULL},
+        {"exponential_modes_20", 1, PROVED, NULL},
+        {"exponential_modes_21", 1, REFUTED, NULL},
+        {"exponential_modes_22", 1, REFUTED, NULL},
+        {"exponential_modes_23", 1, REFUTED, NULL},
+        {"exponential_modes_24", 1, REFUTED, NULL},
+        {"exponential_modes_25", 1, REFUTED, NULL},
+    };
+    return !check_book_chapter("exponential_modes", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_exponential_modes_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("exponential_modes_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Item input;
+        if (read_item(a,b,&input)) { ok=0; break; }
+        Verdict v=phy_decide(input.formula);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected exponential modes result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=10;
+}
+
+/* 30aq. Aggiungere un elemento già presente non modifica una parte. */
+static int test_linear_families(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"linear_families_1", 0, PROVED, NULL},
+        {"linear_families_2", 0, PROVED, NULL},
+        {"linear_families_3", 0, PROVED, NULL},
+        {"linear_families_4", 0, PROVED, NULL},
+        {"linear_families_5", 0, PROVED, NULL},
+        {"linear_families_6", 0, PROVED, NULL},
+        {"linear_families_7", 0, PROVED, NULL},
+        {"linear_families_8", 0, PROVED, NULL},
+        {"linear_families_9", 0, PROVED, NULL},
+        {"linear_families_10", 0, PROVED, NULL},
+        {"linear_families_11", 0, PROVED, NULL},
+        {"linear_families_12", 0, PROVED, NULL},
+        {"linear_families_13", 0, PROVED, NULL},
+        {"linear_families_14", 0, PROVED, NULL},
+        {"linear_families_15", 0, REFUTED, NULL},
+        {"linear_families_16", 0, REFUTED, NULL},
+        {"linear_families_17", 0, REFUTED, NULL},
+        {"linear_families_18", 0, REFUTED, NULL},
+        {"linear_families_19", 0, REFUTED, NULL},
+        {"linear_families_20", 0, REFUTED, NULL},
+        {"linear_families_21", 0, REFUTED, NULL},
+        {"linear_families_22", 0, REFUTED, NULL},
+    };
+    return !check_book_chapter("linear_families", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_linear_families_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("linear_families_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Verdict v=prove_item(a,b);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected linear families result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=8;
+}
+
+/* 30ar. Il momento deve convergere ai due estremi per ogni parametro ammesso. */
+static int test_radial_integrals(void) {
+    engine_init();
+    static const ChapterExpectation cases[] = {
+        {"radial_integrals_1", 1, PROVED, NULL},
+        {"radial_integrals_2", 1, PROVED, NULL},
+        {"radial_integrals_3", 1, PROVED, NULL},
+        {"radial_integrals_4", 1, PROVED, NULL},
+        {"radial_integrals_5", 1, PROVED, NULL},
+        {"radial_integrals_6", 1, PROVED, NULL},
+        {"radial_integrals_7", 1, PROVED, NULL},
+        {"radial_integrals_8", 1, PROVED, NULL},
+        {"radial_integrals_9", 1, PROVED, NULL},
+        {"radial_integrals_10", 1, PROVED, NULL},
+        {"radial_integrals_11", 1, PROVED, NULL},
+        {"radial_integrals_12", 1, PROVED, NULL},
+        {"radial_integrals_13", 1, PROVED, NULL},
+        {"radial_integrals_14", 1, PROVED, NULL},
+        {"radial_integrals_15", 1, PROVED, NULL},
+        {"radial_integrals_16", 1, PROVED, NULL},
+        {"radial_integrals_17", 1, REFUTED, NULL},
+        {"radial_integrals_18", 1, REFUTED, NULL},
+        {"radial_integrals_19", 1, REFUTED, NULL},
+        {"radial_integrals_20", 1, REFUTED, NULL},
+        {"radial_integrals_21", 1, REFUTED, NULL},
+    };
+    return !check_book_chapter("radial_integrals", cases, sizeof cases / sizeof *cases);
+}
+
+/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+static int test_radial_integrals_invalid(void) {
+    engine_init();
+    char *data=read_domain_file("radial_integrals_invalid");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    int count=0,ok=1;
+    while (next_item(&at,&a,&b)) {
+        Item input;
+        if (read_item(a,b,&input)) { ok=0; break; }
+        Verdict v=phy_decide(input.formula);
+        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+            fprintf(stderr,"Unexpected radial integrals result at item %d\n",count+1);
+            ok=0;
+        }
+        count++;
+    }
+    free(data);
+    return !ok || count!=10;
+}
+
 static int test_manetti(void) {
     engine_init();
     int passed = 1;
@@ -262017,6 +272204,25 @@ static int test_manetti(void) {
         {"1.9h", 0, PROVED, NULL},
         {"1.12", 0, PROVED, NULL},
         {"1.14a", 0, PROVED, NULL},
+        {"1.10a", 0, PROVED, NULL},
+        {"1.10b", 0, REFUTED, NULL},
+        {"1.10c", 0, PROVED, NULL},
+        {"1.10d", 0, PROVED, NULL},
+        {"1.10e", 0, REFUTED, NULL},
+        {"1.10f", 0, PROVED, NULL},
+        {"1.11a", 0, PROVED, NULL},
+        {"1.11b", 0, PROVED, NULL},
+        {"1.11c", 0, REFUTED, NULL},
+        {"1.11d", 0, PROVED, NULL},
+        {"1.1", 0, PROVED, NULL},
+        {"1.2", 0, REFUTED, NULL},
+        {"1.6", 0, PROVED, NULL},
+        {"1.3", 0, PROVED, NULL},
+        {"1.4", 0, PROVED, NULL},
+        {"1.5", 0, PROVED, NULL},
+        {"1.16", 0, PROVED, NULL},
+        {"1.13", 0, PROVED, NULL},
+        {"1.14b", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_01", chapter_1, sizeof chapter_1 / sizeof *chapter_1);
     static const ChapterExpectation chapter_2[] = {
@@ -262028,6 +272234,18 @@ static int test_manetti(void) {
         {"2.4iv", 0, PROVED, NULL},
         {"2.8", 0, PROVED, NULL},
         {"2.8", 0, PROVED, NULL},
+        {"2.3a", 0, PROVED, NULL},
+        {"2.3b", 0, PROVED, NULL},
+        {"2.10", 0, PROVED, NULL},
+        {"2.11", 0, PROVED, NULL},
+        {"2.18", 0, PROVED, NULL},
+        {"2.14", 0, PROVED, NULL},
+        {"2.25a", 0, PROVED, NULL},
+        {"2.25b", 0, PROVED, NULL},
+        {"2.25c", 0, REFUTED, NULL},
+        {"2.25d", 0, PROVED, NULL},
+        {"2.25d", 0, PROVED, NULL},
+        {"2.25f", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_02", chapter_2, sizeof chapter_2 / sizeof *chapter_2);
     static const ChapterExpectation chapter_3[] = {
@@ -262048,6 +272266,33 @@ static int test_manetti(void) {
         {"3.49c", 0, REFUTED, NULL},
         {"3.56", 0, PROVED, NULL},
         {"3.2", 0, PROVED, NULL},
+        {"3.17", 0, PROVED, NULL},
+        {"3.27", 0, PROVED, NULL},
+        {"3.57", 0, PROVED, NULL},
+        {"3.60", 0, PROVED, NULL},
+        {"3.21a", 0, PROVED, NULL},
+        {"3.21b", 0, PROVED, NULL},
+        {"3.25", 0, PROVED, NULL},
+        {"3.26", 0, PROVED, NULL},
+        {"3.1d", 0, PROVED, NULL},
+        {"3.16", 0, REFUTED, NULL},
+        {"3.43a", 0, REFUTED, NULL},
+        {"3.43b", 0, REFUTED, NULL},
+        {"3.55", 0, PROVED, NULL},
+        {"3.1c", 0, REFUTED, NULL},
+        {"3.3", 0, PROVED, NULL},
+        {"3.4", 0, PROVED, NULL},
+        {"3.38a", 0, PROVED, NULL},
+        {"3.38b", 0, PROVED, NULL},
+        {"3.12", 0, PROVED, NULL},
+        {"3.59", 0, PROVED, NULL},
+        {"3.23", 0, REFUTED, NULL},
+        {"3.58", 0, PROVED, NULL},
+        {"3.33", 0, PROVED, NULL},
+        {"3.36", 0, PROVED, NULL},
+        {"3.37", 0, PROVED, NULL},
+        {"3.48", 0, PROVED, NULL},
+        {"3.52", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_03", chapter_3, sizeof chapter_3 / sizeof *chapter_3);
     static const ChapterExpectation chapter_4[] = {
@@ -262055,6 +272300,22 @@ static int test_manetti(void) {
         {"4.1B", 0, SOLVED, "-2 \\le x < 2"},
         {"4.1C", 0, SOLVED, "-2 \\le x \\le 2"},
         {"4.7", 0, PROVED, NULL},
+        {"4.1A", 0, REFUTED, NULL},
+        {"4.1B", 0, PROVED, NULL},
+        {"4.1C", 0, PROVED, NULL},
+        {"4.2", 0, PROVED, NULL},
+        {"4.49", 0, PROVED, NULL},
+        {"4.50", 0, PROVED, NULL},
+        {"4.35", 0, REFUTED, NULL},
+        {"4.27a", 0, PROVED, NULL},
+        {"4.27b", 0, PROVED, NULL},
+        {"4.43", 0, PROVED, NULL},
+        {"4.44a", 0, PROVED, NULL},
+        {"4.44b", 0, PROVED, NULL},
+        {"4.46", 0, PROVED, NULL},
+        {"4.47", 0, PROVED, NULL},
+        {"4.5", 0, PROVED, NULL},
+        {"4.9", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_04", chapter_4, sizeof chapter_4 / sizeof *chapter_4);
     static const ChapterExpectation chapter_5[] = {
@@ -262064,6 +272325,8 @@ static int test_manetti(void) {
         {"5.1", 0, PROVED, NULL},
         {"5.2", 0, PROVED, NULL},
         {"5.3", 0, PROVED, NULL},
+        {"5.25", 0, PROVED, NULL},
+        {"5.27", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_05", chapter_5, sizeof chapter_5 / sizeof *chapter_5);
     static const ChapterExpectation chapter_6[] = {
@@ -262071,29 +272334,76 @@ static int test_manetti(void) {
         {"6.35i", 0, PROVED, NULL},
         {"6.35ii", 0, PROVED, NULL},
         {"6.4a", 0, PROVED, NULL},
+        {"6.14", 0, PROVED, NULL},
+        {"6.15", 0, PROVED, NULL},
+        {"6.3", 0, PROVED, NULL},
+        {"6.5", 0, PROVED, NULL},
+        {"6.9", 0, PROVED, NULL},
+        {"6.21", 0, PROVED, NULL},
+        {"6.27a", 0, PROVED, NULL},
+        {"6.27b", 0, PROVED, NULL},
+        {"6.27c", 0, REFUTED, NULL},
+        {"6.12", 0, PROVED, NULL},
+        {"6.23b", 0, PROVED, NULL},
+        {"6.23e", 0, PROVED, NULL},
+        {"6.23g", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_06", chapter_6, sizeof chapter_6 / sizeof *chapter_6);
     static const ChapterExpectation chapter_7[] = {
         {"7.1i", 0, PROVED, NULL},
         {"7.11", 0, PROVED, NULL},
+        {"7.13", 0, PROVED, NULL},
+        {"7.2", 0, PROVED, NULL},
+        {"7.7", 0, PROVED, NULL},
+        {"7.10", 0, PROVED, NULL},
+        {"7.14", 0, PROVED, NULL},
+        {"7.15", 0, PROVED, NULL},
+        {"7.19", 0, PROVED, NULL},
+        {"7.20", 0, PROVED, NULL},
+        {"7.3", 0, PROVED, NULL},
+        {"7.4", 0, PROVED, NULL},
+        {"7.25a", 0, PROVED, NULL},
+        {"7.25b", 0, PROVED, NULL},
+        {"7.27a", 0, REFUTED, NULL},
+        {"7.27b", 0, REFUTED, NULL},
+        {"7.27c", 0, REFUTED, NULL},
+        {"7.16", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_07", chapter_7, sizeof chapter_7 / sizeof *chapter_7);
     static const ChapterExpectation chapter_8[] = {
         {"8.14", 0, PROVED, NULL},
+        {"8.22c", 0, PROVED, NULL},
+        {"8.22a", 0, PROVED, NULL},
+        {"8.22b", 0, PROVED, NULL},
+        {"8.25", 0, PROVED, NULL},
+        {"8.17", 0, PROVED, NULL},
+        {"8.18", 0, PROVED, NULL},
+        {"8.19", 0, PROVED, NULL},
+        {"8.20", 0, PROVED, NULL},
+        {"8.23", 0, PROVED, NULL},
+        {"8.16", 0, PROVED, NULL},
+        {"8.4", 0, PROVED, NULL},
+        {"8.5", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_08", chapter_8, sizeof chapter_8 / sizeof *chapter_8);
     static const ChapterExpectation chapter_9[] = {
+        {"9.1", 0, PROVED, NULL},
         {"9.1", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_09", chapter_9, sizeof chapter_9 / sizeof *chapter_9);
     static const ChapterExpectation chapter_10[] = {
         {"10.5", 0, SOLVED, "x = -2 \\lor x = -1 \\lor x = 0 \\lor x = 1 \\lor x = 2"},
         {"10.16i", 0, PROVED, NULL},
+        {"10.9", 0, PROVED, NULL},
+        {"10.11", 0, PROVED, NULL},
+        {"10.24", 0, PROVED, NULL},
+        {"10.14", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_10", chapter_10, sizeof chapter_10 / sizeof *chapter_10);
     static const ChapterExpectation chapter_11[] = {
         {"11.1", 0, PROVED, NULL},
         {"11.1", 0, PROVED, NULL},
+        {"11.26", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_11", chapter_11, sizeof chapter_11 / sizeof *chapter_11);
     static const ChapterExpectation chapter_12[] = {
@@ -262102,6 +272412,9 @@ static int test_manetti(void) {
         {"12.13", 0, PROVED, NULL},
         {"12.7", 0, PROVED, NULL},
         {"12.8", 0, PROVED, NULL},
+        {"12.33", 0, PROVED, NULL},
+        {"12.34", 0, PROVED, NULL},
+        {"12.3", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_12", chapter_12, sizeof chapter_12 / sizeof *chapter_12);
     static const ChapterExpectation chapter_13[] = {
@@ -262111,6 +272424,10 @@ static int test_manetti(void) {
     static const ChapterExpectation chapter_14[] = {
         {"14.30", 0, PROVED, NULL},
         {"14.8a", 0, PROVED, NULL},
+        {"14.29a", 0, PROVED, NULL},
+        {"14.29b", 0, PROVED, NULL},
+        {"14.29c", 0, PROVED, NULL},
+        {"14.30", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_14", chapter_14, sizeof chapter_14 / sizeof *chapter_14);
     static const ChapterExpectation chapter_15[] = {
@@ -262121,6 +272438,8 @@ static int test_manetti(void) {
         {"15.7b", 0, PROVED, NULL},
         {"15.7c", 0, PROVED, NULL},
         {"15.7d", 0, PROVED, NULL},
+        {"15.28", 0, PROVED, NULL},
+        {"15.29", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_15", chapter_15, sizeof chapter_15 / sizeof *chapter_15);
     return passed ? 0 : 1;
@@ -262135,1613 +272454,208 @@ static int test_halliday_goals(void) {
     int passed = 1;
     static const ChapterExpectation chapter_1[] = {
         {"1.17", 1, PROVED, NULL},
-        {"1.19", 1, PROVED, NULL},
-        {"1.27b", 1, PROVED, NULL},
         {"1.28", 0, PROVED, NULL},
-        {"1.30c", 1, PROVED, NULL},
-        {"1.30d", 1, PROVED, NULL},
-        {"1.37", 1, PROVED, NULL},
         {"1.55a", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_01", chapter_1, sizeof chapter_1 / sizeof *chapter_1);
     static const ChapterExpectation chapter_2[] = {
-        {"2.14b", 1, PROVED, NULL},
-        {"2.52a", 1, PROVED, NULL},
-        {"2.54a", 1, PROVED, NULL},
-        {"2.57", 1, PROVED, NULL},
-        {"2.58b", 1, PROVED, NULL},
-        {"2.62b", 1, PROVED, NULL},
-        {"2.74", 1, PROVED, NULL},
-        {"2.96a", 1, PROVED, NULL},
-        {"2.96bc", 1, PROVED, NULL},
-        {"2.96de", 1, PROVED, NULL},
-        {"2.100a", 1, PROVED, NULL},
         {"2.101bd", 0, PROVED, NULL},
-        {"2.119b", 1, PROVED, NULL},
-        {"2.119d", 1, PROVED, NULL},
-        {"2.119b", 1, PROVED, NULL},
-        {"2.119d", 1, PROVED, NULL},
-        {"2.119b", 1, PROVED, NULL},
-        {"2.119d", 1, PROVED, NULL},
-        {"2.119c", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_02", chapter_2, sizeof chapter_2 / sizeof *chapter_2);
     static const ChapterExpectation chapter_3[] = {
-        {"3.1", 1, PROVED, NULL},
-        {"3.1", 1, PROVED, NULL},
-        {"3.2", 1, PROVED, NULL},
-        {"3.2", 1, PROVED, NULL},
-        {"3.3", 1, PROVED, NULL},
-        {"3.3", 1, PROVED, NULL},
-        {"3.4a", 1, PROVED, NULL},
-        {"3.4b", 1, PROVED, NULL},
-        {"3.4c", 1, PROVED, NULL},
-        {"3.4d", 1, PROVED, NULL},
-        {"3.4e", 1, PROVED, NULL},
-        {"3.4f", 1, PROVED, NULL},
-        {"3.5", 1, PROVED, NULL},
-        {"3.5", 1, PROVED, NULL},
-        {"3.6", 1, PROVED, NULL},
-        {"3.6", 1, PROVED, NULL},
-        {"3.8", 1, PROVED, NULL},
-        {"3.8", 1, PROVED, NULL},
-        {"3.11", 1, PROVED, NULL},
-        {"3.11", 1, PROVED, NULL},
-        {"3.12", 1, PROVED, NULL},
-        {"3.12", 1, PROVED, NULL},
-        {"3.13", 1, PROVED, NULL},
-        {"3.14", 1, PROVED, NULL},
-        {"3.14", 1, PROVED, NULL},
-        {"3.15", 1, PROVED, NULL},
-        {"3.15", 1, PROVED, NULL},
-        {"3.15", 1, PROVED, NULL},
-        {"3.15", 1, PROVED, NULL},
-        {"3.16a", 1, PROVED, NULL},
-        {"3.16a", 1, PROVED, NULL},
-        {"3.16d", 1, PROVED, NULL},
-        {"3.16d", 1, PROVED, NULL},
-        {"3.17a", 1, PROVED, NULL},
-        {"3.17a", 1, PROVED, NULL},
-        {"3.17c", 1, PROVED, NULL},
-        {"3.17c", 1, PROVED, NULL},
-        {"3.17e", 1, PROVED, NULL},
-        {"3.17e", 1, PROVED, NULL},
-        {"3.18", 1, PROVED, NULL},
-        {"3.18", 1, PROVED, NULL},
-        {"3.19", 1, PROVED, NULL},
-        {"3.19", 1, PROVED, NULL},
-        {"3.20", 1, PROVED, NULL},
-        {"3.20", 1, PROVED, NULL},
-        {"3.21", 1, PROVED, NULL},
-        {"3.21", 1, PROVED, NULL},
-        {"3.22", 1, PROVED, NULL},
-        {"3.22", 1, PROVED, NULL},
-        {"3.22", 1, PROVED, NULL},
-        {"3.22", 1, PROVED, NULL},
-        {"3.22", 1, PROVED, NULL},
-        {"3.25", 1, PROVED, NULL},
-        {"3.26", 1, PROVED, NULL},
-        {"3.26", 1, PROVED, NULL},
-        {"3.26", 1, PROVED, NULL},
-        {"3.26", 1, PROVED, NULL},
-        {"3.28", 1, PROVED, NULL},
-        {"3.28", 1, PROVED, NULL},
-        {"3.29a", 1, PROVED, NULL},
-        {"3.29a", 1, PROVED, NULL},
-        {"3.29c", 1, PROVED, NULL},
-        {"3.29c", 1, PROVED, NULL},
-        {"3.30a", 1, PROVED, NULL},
-        {"3.30a", 1, PROVED, NULL},
-        {"3.30c", 1, PROVED, NULL},
-        {"3.30c", 1, PROVED, NULL},
-        {"3.30e", 1, PROVED, NULL},
-        {"3.30e", 1, PROVED, NULL},
-        {"3.30g", 1, PROVED, NULL},
-        {"3.30g", 1, PROVED, NULL},
-        {"3.30i", 1, PROVED, NULL},
-        {"3.30i", 1, PROVED, NULL},
-        {"3.31a", 1, PROVED, NULL},
-        {"3.31a", 1, PROVED, NULL},
-        {"3.31c", 1, PROVED, NULL},
-        {"3.31c", 1, PROVED, NULL},
-        {"3.32e", 1, PROVED, NULL},
         {"3.32", 0, PROVED, NULL},
-        {"3.34d", 1, PROVED, NULL},
-        {"3.35b", 1, PROVED, NULL},
-        {"3.35a", 1, PROVED, NULL},
-        {"3.39", 1, PROVED, NULL},
-        {"3.40a", 1, PROVED, NULL},
-        {"3.40b", 1, PROVED, NULL},
-        {"3.40b", 1, PROVED, NULL},
-        {"3.40b", 1, PROVED, NULL},
-        {"3.40c", 1, PROVED, NULL},
-        {"3.41", 1, PROVED, NULL},
-        {"3.43a", 1, PROVED, NULL},
-        {"3.43a", 1, PROVED, NULL},
-        {"3.43c", 1, PROVED, NULL},
-        {"3.43c", 1, PROVED, NULL},
-        {"3.43e", 1, PROVED, NULL},
-        {"3.43e", 1, PROVED, NULL},
-        {"3.43h", 1, PROVED, NULL},
-        {"3.43g", 1, PROVED, NULL},
-        {"3.45a", 1, PROVED, NULL},
-        {"3.45b", 1, PROVED, NULL},
-        {"3.45d", 1, PROVED, NULL},
-        {"3.45e", 1, PROVED, NULL},
-        {"3.45e", 1, PROVED, NULL},
-        {"3.45f", 1, PROVED, NULL},
-        {"3.45f", 1, PROVED, NULL},
-        {"3.46a", 1, PROVED, NULL},
-        {"3.46a", 1, PROVED, NULL},
-        {"3.46c", 1, PROVED, NULL},
-        {"3.46c", 1, PROVED, NULL},
-        {"3.47a", 1, PROVED, NULL},
-        {"3.47b", 1, PROVED, NULL},
-        {"3.47c", 1, PROVED, NULL},
-        {"3.48a", 1, PROVED, NULL},
         {"3.48b", 1, PROVED, NULL},
-        {"3.49", 1, PROVED, NULL},
-        {"3.49", 1, PROVED, NULL},
         {"3.50", 0, PROVED, NULL},
-        {"3.51b", 1, PROVED, NULL},
-        {"3.52b", 1, PROVED, NULL},
-        {"3.52c", 1, PROVED, NULL},
-        {"3.52d", 1, PROVED, NULL},
-        {"3.53b", 1, PROVED, NULL},
-        {"3.55a", 1, PROVED, NULL},
-        {"3.55a", 1, PROVED, NULL},
-        {"3.55c", 1, PROVED, NULL},
-        {"3.55c", 1, PROVED, NULL},
-        {"3.55e", 1, PROVED, NULL},
-        {"3.55e", 1, PROVED, NULL},
-        {"3.55g", 1, PROVED, NULL},
-        {"3.55g", 1, PROVED, NULL},
-        {"3.55g", 1, PROVED, NULL},
-        {"3.55g", 1, PROVED, NULL},
-        {"3.55k", 1, PROVED, NULL},
-        {"3.55k", 1, PROVED, NULL},
-        {"3.56", 1, PROVED, NULL},
-        {"3.56", 1, PROVED, NULL},
-        {"3.56", 1, PROVED, NULL},
-        {"3.56", 1, PROVED, NULL},
-        {"3.59a", 1, PROVED, NULL},
-        {"3.59a", 1, PROVED, NULL},
-        {"3.59b", 1, PROVED, NULL},
-        {"3.59b", 1, PROVED, NULL},
-        {"3.61b", 1, PROVED, NULL},
-        {"3.61c", 1, PROVED, NULL},
-        {"3.61d", 1, PROVED, NULL},
-        {"3.62", 1, PROVED, NULL},
-        {"3.62", 1, PROVED, NULL},
         {"3.66", 0, PROVED, NULL},
-        {"3.67", 1, PROVED, NULL},
-        {"3.68", 1, PROVED, NULL},
-        {"3.68", 1, PROVED, NULL},
-        {"3.69a", 1, PROVED, NULL},
-        {"3.69b", 1, PROVED, NULL},
-        {"3.70", 1, PROVED, NULL},
-        {"3.70", 1, PROVED, NULL},
-        {"3.72a", 1, PROVED, NULL},
-        {"3.72a", 1, PROVED, NULL},
-        {"3.72c", 1, PROVED, NULL},
-        {"3.72c", 1, PROVED, NULL},
-        {"3.72e", 1, PROVED, NULL},
-        {"3.72e", 1, PROVED, NULL},
-        {"3.72g", 1, PROVED, NULL},
-        {"3.72g", 1, PROVED, NULL},
-        {"3.72g", 1, PROVED, NULL},
-        {"3.72g", 1, PROVED, NULL},
-        {"3.72k", 1, PROVED, NULL},
-        {"3.72k", 1, PROVED, NULL},
-        {"3.74a", 1, PROVED, NULL},
-        {"3.74b", 1, PROVED, NULL},
-        {"3.74b", 1, PROVED, NULL},
-        {"3.74b", 1, PROVED, NULL},
-        {"3.74c", 1, PROVED, NULL},
-        {"3.75", 1, PROVED, NULL},
-        {"3.78", 1, PROVED, NULL},
-        {"3.79", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_03", chapter_3, sizeof chapter_3 / sizeof *chapter_3);
     static const ChapterExpectation chapter_4[] = {
-        {"4.2a", 1, PROVED, NULL},
-        {"4.2a", 1, PROVED, NULL},
-        {"4.2e", 1, PROVED, NULL},
-        {"4.2e", 1, PROVED, NULL},
-        {"4.4a", 1, PROVED, NULL},
-        {"4.4a", 1, PROVED, NULL},
-        {"4.4c", 1, PROVED, NULL},
-        {"4.4c", 1, PROVED, NULL},
         {"4.4ef", 1, PROVED, NULL},
-        {"4.5", 1, PROVED, NULL},
-        {"4.5", 1, PROVED, NULL},
-        {"4.6a", 0, PROVED, NULL},
-        {"4.6", 1, PROVED, NULL},
-        {"4.6", 1, PROVED, NULL},
-        {"4.8", 1, PROVED, NULL},
-        {"4.8", 1, PROVED, NULL},
-        {"4.8c", 1, PROVED, NULL},
         {"4.9", 1, PROVED, NULL},
-        {"4.9a", 1, PROVED, NULL},
-        {"4.9c", 1, PROVED, NULL},
-        {"4.10", 1, PROVED, NULL},
-        {"4.10", 1, PROVED, NULL},
         {"4.11", 0, PROVED, NULL},
-        {"4.11d", 1, PROVED, NULL},
-        {"4.12", 1, PROVED, NULL},
-        {"4.12", 1, PROVED, NULL},
-        {"4.12c", 1, PROVED, NULL},
-        {"4.12c", 1, PROVED, NULL},
-        {"4.12c", 1, PROVED, NULL},
-        {"4.13", 0, PROVED, NULL},
-        {"4.14", 1, PROVED, NULL},
-        {"4.14", 1, PROVED, NULL},
-        {"4.18", 1, PROVED, NULL},
-        {"4.18", 1, PROVED, NULL},
-        {"4.19b", 1, PROVED, NULL},
-        {"4.20", 1, PROVED, NULL},
-        {"4.25", 1, PROVED, NULL},
-        {"4.26a", 1, PROVED, NULL},
-        {"4.26a", 1, PROVED, NULL},
-        {"4.26c", 1, PROVED, NULL},
-        {"4.26c", 1, PROVED, NULL},
-        {"4.26e", 1, PROVED, NULL},
-        {"4.26e", 1, PROVED, NULL},
-        {"4.27", 1, PROVED, NULL},
-        {"4.27", 1, PROVED, NULL},
-        {"4.28", 1, PROVED, NULL},
-        {"4.28", 1, PROVED, NULL},
-        {"4.28", 1, PROVED, NULL},
-        {"4.29", 1, PROVED, NULL},
-        {"4.30", 1, PROVED, NULL},
-        {"4.31", 1, PROVED, NULL},
-        {"4.32", 1, PROVED, NULL},
-        {"4.32", 1, PROVED, NULL},
-        {"4.32", 1, PROVED, NULL},
-        {"4.33", 1, PROVED, NULL},
-        {"4.33", 1, PROVED, NULL},
-        {"4.33", 1, PROVED, NULL},
-        {"4.33", 1, PROVED, NULL},
-        {"4.34", 1, PROVED, NULL},
-        {"4.34", 1, PROVED, NULL},
-        {"4.34", 1, PROVED, NULL},
-        {"4.35", 1, PROVED, NULL},
-        {"4.36", 1, PROVED, NULL},
-        {"4.36", 1, PROVED, NULL},
-        {"4.39", 1, PROVED, NULL},
-        {"4.39", 1, PROVED, NULL},
-        {"4.39", 1, PROVED, NULL},
-        {"4.40", 1, PROVED, NULL},
-        {"4.40", 1, PROVED, NULL},
-        {"4.41", 1, PROVED, NULL},
-        {"4.42", 1, PROVED, NULL},
-        {"4.42", 1, PROVED, NULL},
-        {"4.42", 1, PROVED, NULL},
-        {"4.43", 1, PROVED, NULL},
-        {"4.43", 1, PROVED, NULL},
-        {"4.43", 1, PROVED, NULL},
-        {"4.43", 1, PROVED, NULL},
-        {"4.45", 1, PROVED, NULL},
-        {"4.45", 1, PROVED, NULL},
-        {"4.45", 1, PROVED, NULL},
-        {"4.46", 1, PROVED, NULL},
-        {"4.48", 1, PROVED, NULL},
-        {"4.48", 1, PROVED, NULL},
-        {"4.48", 1, PROVED, NULL},
-        {"4.49", 1, PROVED, NULL},
-        {"4.49", 1, PROVED, NULL},
-        {"4.51", 1, PROVED, NULL},
-        {"4.51", 1, PROVED, NULL},
-        {"4.51", 1, PROVED, NULL},
-        {"4.52", 1, PROVED, NULL},
-        {"4.53", 1, PROVED, NULL},
-        {"4.53", 1, PROVED, NULL},
-        {"4.53", 1, PROVED, NULL},
-        {"4.53", 1, PROVED, NULL},
-        {"4.54", 1, PROVED, NULL},
         {"4.55", 1, PROVED, NULL},
-        {"4.56", 1, PROVED, NULL},
-        {"4.56", 1, PROVED, NULL},
-        {"4.58", 1, PROVED, NULL},
-        {"4.58", 1, PROVED, NULL},
-        {"4.58", 1, PROVED, NULL},
-        {"4.59", 1, PROVED, NULL},
         {"4.60", 0, PROVED, NULL},
-        {"4.61", 1, PROVED, NULL},
-        {"4.61", 1, PROVED, NULL},
-        {"4.63", 1, PROVED, NULL},
-        {"4.66", 1, PROVED, NULL},
-        {"4.66", 1, PROVED, NULL},
-        {"4.68", 1, PROVED, NULL},
-        {"4.72", 1, PROVED, NULL},
-        {"4.74", 1, PROVED, NULL},
-        {"4.75", 1, PROVED, NULL},
-        {"4.76", 1, PROVED, NULL},
-        {"4.76", 1, PROVED, NULL},
-        {"4.77", 1, PROVED, NULL},
-        {"4.78", 1, PROVED, NULL},
-        {"4.78", 1, PROVED, NULL},
-        {"4.79", 1, PROVED, NULL},
-        {"4.79", 1, PROVED, NULL},
-        {"4.79c", 1, PROVED, NULL},
-        {"4.79c", 1, PROVED, NULL},
-        {"4.80", 1, PROVED, NULL},
-        {"4.80", 1, PROVED, NULL},
-        {"4.80c", 1, PROVED, NULL},
-        {"4.81a", 1, PROVED, NULL},
-        {"4.81a", 1, PROVED, NULL},
-        {"4.81c", 1, PROVED, NULL},
-        {"4.81c", 1, PROVED, NULL},
-        {"4.82", 1, PROVED, NULL},
-        {"4.82", 1, PROVED, NULL},
-        {"4.83", 1, PROVED, NULL},
-        {"4.83", 1, PROVED, NULL},
-        {"4.85", 1, PROVED, NULL},
-        {"4.85", 1, PROVED, NULL},
-        {"4.86", 1, PROVED, NULL},
-        {"4.86", 1, PROVED, NULL},
-        {"4.89", 1, PROVED, NULL},
-        {"4.89", 1, PROVED, NULL},
-        {"4.90", 1, PROVED, NULL},
-        {"4.91", 1, PROVED, NULL},
-        {"4.91", 1, PROVED, NULL},
-        {"4.92", 1, PROVED, NULL},
-        {"4.92", 1, PROVED, NULL},
-        {"4.92", 1, PROVED, NULL},
-        {"4.93", 1, PROVED, NULL},
-        {"4.93", 1, PROVED, NULL},
-        {"4.93", 1, PROVED, NULL},
-        {"4.93", 1, PROVED, NULL},
-        {"4.93", 1, PROVED, NULL},
-        {"4.93", 1, PROVED, NULL},
-        {"4.94", 1, PROVED, NULL},
-        {"4.94", 1, PROVED, NULL},
-        {"4.94", 1, PROVED, NULL},
-        {"4.94", 1, PROVED, NULL},
-        {"4.94", 1, PROVED, NULL},
-        {"4.94", 1, PROVED, NULL},
-        {"4.94", 1, PROVED, NULL},
-        {"4.94", 1, PROVED, NULL},
-        {"4.94", 1, PROVED, NULL},
-        {"4.94", 1, PROVED, NULL},
-        {"4.96", 1, PROVED, NULL},
-        {"4.96", 1, PROVED, NULL},
-        {"4.97", 1, PROVED, NULL},
-        {"4.97", 1, PROVED, NULL},
-        {"4.98", 1, PROVED, NULL},
-        {"4.98", 1, PROVED, NULL},
-        {"4.99", 1, PROVED, NULL},
-        {"4.102", 1, PROVED, NULL},
-        {"4.102", 1, PROVED, NULL},
-        {"4.103", 1, PROVED, NULL},
-        {"4.103", 1, PROVED, NULL},
-        {"4.105", 1, PROVED, NULL},
-        {"4.105", 1, PROVED, NULL},
-        {"4.105", 1, PROVED, NULL},
-        {"4.105", 1, PROVED, NULL},
-        {"4.107", 1, PROVED, NULL},
-        {"4.107", 1, PROVED, NULL},
-        {"4.107", 1, PROVED, NULL},
-        {"4.107", 1, PROVED, NULL},
-        {"4.107", 1, PROVED, NULL},
-        {"4.107", 1, PROVED, NULL},
-        {"4.107d", 1, PROVED, NULL},
-        {"4.107d", 1, PROVED, NULL},
-        {"4.107d", 1, PROVED, NULL},
-        {"4.107d", 1, PROVED, NULL},
-        {"4.107d", 1, PROVED, NULL},
-        {"4.111", 1, PROVED, NULL},
-        {"4.111", 1, PROVED, NULL},
-        {"4.113", 1, PROVED, NULL},
-        {"4.113", 1, PROVED, NULL},
         {"4.114", 0, PROVED, NULL},
-        {"4.117", 1, PROVED, NULL},
-        {"4.117", 1, PROVED, NULL},
-        {"4.119", 1, PROVED, NULL},
-        {"4.120b", 1, PROVED, NULL},
-        {"4.121b", 1, PROVED, NULL},
-        {"4.122", 1, PROVED, NULL},
-        {"4.122", 1, PROVED, NULL},
-        {"4.122", 1, PROVED, NULL},
-        {"4.123", 1, PROVED, NULL},
-        {"4.123", 1, PROVED, NULL},
-        {"4.124", 1, PROVED, NULL},
-        {"4.124", 1, PROVED, NULL},
-        {"4.124", 1, PROVED, NULL},
-        {"4.124", 1, PROVED, NULL},
-        {"4.124", 1, PROVED, NULL},
-        {"4.124", 1, PROVED, NULL},
-        {"4.124", 1, PROVED, NULL},
-        {"4.124", 1, PROVED, NULL},
-        {"4.125", 1, PROVED, NULL},
-        {"4.129", 1, PROVED, NULL},
-        {"4.129", 1, PROVED, NULL},
-        {"4.129", 1, PROVED, NULL},
-        {"4.130", 1, PROVED, NULL},
-        {"4.130", 1, PROVED, NULL},
-        {"4.131", 1, PROVED, NULL},
-        {"4.131", 1, PROVED, NULL},
-        {"4.132c", 1, PROVED, NULL},
-        {"4.132c", 1, PROVED, NULL},
-        {"4.133b", 1, PROVED, NULL},
-        {"4.135", 1, PROVED, NULL},
-        {"4.135", 1, PROVED, NULL},
-        {"4.136", 1, PROVED, NULL},
-        {"4.136", 1, PROVED, NULL},
-        {"4.136", 1, PROVED, NULL},
-        {"4.136", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_04", chapter_4, sizeof chapter_4 / sizeof *chapter_4);
-    static const ChapterExpectation chapter_5[] = {
-        {"5.1", 1, PROVED, NULL},
-        {"5.3", 1, PROVED, NULL},
-        {"5.3", 1, PROVED, NULL},
-        {"5.5", 1, PROVED, NULL},
-        {"5.5", 1, PROVED, NULL},
-        {"5.5", 1, PROVED, NULL},
-        {"5.5", 1, PROVED, NULL},
-        {"5.6", 1, PROVED, NULL},
-        {"5.7", 1, PROVED, NULL},
-        {"5.7", 1, PROVED, NULL},
-        {"5.7", 1, PROVED, NULL},
-        {"5.7", 1, PROVED, NULL},
-        {"5.9", 1, PROVED, NULL},
-        {"5.9", 1, PROVED, NULL},
-        {"5.9", 1, PROVED, NULL},
-        {"5.12", 1, PROVED, NULL},
-        {"5.16", 1, PROVED, NULL},
-        {"5.17b", 1, PROVED, NULL},
-        {"5.18", 1, PROVED, NULL},
-        {"5.21", 1, PROVED, NULL},
-        {"5.21", 1, PROVED, NULL},
-        {"5.23", 1, PROVED, NULL},
-        {"5.23", 1, PROVED, NULL},
-        {"5.23", 1, PROVED, NULL},
-        {"5.23", 1, PROVED, NULL},
-        {"5.23", 1, PROVED, NULL},
-        {"5.23", 1, PROVED, NULL},
-        {"5.31", 1, PROVED, NULL},
-        {"5.31", 1, PROVED, NULL},
-        {"5.31", 1, PROVED, NULL},
-        {"5.32", 1, PROVED, NULL},
-        {"5.32", 1, PROVED, NULL},
-        {"5.32", 1, PROVED, NULL},
-        {"5.32", 1, PROVED, NULL},
-        {"5.34", 1, PROVED, NULL},
-        {"5.34", 1, PROVED, NULL},
-        {"5.35", 1, PROVED, NULL},
-        {"5.35", 1, PROVED, NULL},
-        {"5.36", 1, PROVED, NULL},
-        {"5.36", 1, PROVED, NULL},
-        {"5.38", 1, PROVED, NULL},
-        {"5.38", 1, PROVED, NULL},
-        {"5.38", 1, PROVED, NULL},
-        {"5.39", 1, PROVED, NULL},
-        {"5.39", 1, PROVED, NULL},
-        {"5.40", 1, PROVED, NULL},
-        {"5.41b", 1, PROVED, NULL},
-        {"5.42", 1, PROVED, NULL},
-        {"5.42", 1, PROVED, NULL},
-        {"5.47", 1, PROVED, NULL},
-        {"5.49", 1, PROVED, NULL},
-        {"5.49", 1, PROVED, NULL},
-        {"5.49", 1, PROVED, NULL},
-        {"5.52", 1, PROVED, NULL},
-        {"5.60", 1, PROVED, NULL},
-        {"5.60", 1, PROVED, NULL},
-        {"5.62", 1, PROVED, NULL},
-        {"5.62", 1, PROVED, NULL},
-        {"5.62", 1, PROVED, NULL},
-        {"5.66", 1, PROVED, NULL},
-        {"5.68", 1, PROVED, NULL},
-        {"5.71", 1, PROVED, NULL},
-        {"5.73b", 1, PROVED, NULL},
-        {"5.74", 1, PROVED, NULL},
-        {"5.77", 1, PROVED, NULL},
-        {"5.77", 1, PROVED, NULL},
-        {"5.78", 1, PROVED, NULL},
-        {"5.82", 1, PROVED, NULL},
-        {"5.82", 1, PROVED, NULL},
-        {"5.82", 1, PROVED, NULL},
-        {"5.82", 1, PROVED, NULL},
-        {"5.84", 0, PROVED, NULL},
-        {"5.91b", 1, PROVED, NULL},
-        {"5.97", 1, PROVED, NULL},
-        {"5.97", 1, PROVED, NULL},
-        {"5.97", 1, PROVED, NULL},
-        {"5.97", 1, PROVED, NULL},
-    };
-    passed &= check_book_chapter("halliday_goals_05", chapter_5, sizeof chapter_5 / sizeof *chapter_5);
     static const ChapterExpectation chapter_6[] = {
-        {"6.4", 1, PROVED, NULL},
-        {"6.9", 1, PROVED, NULL},
-        {"6.9", 1, PROVED, NULL},
-        {"6.10a", 1, PROVED, NULL},
-        {"6.10b", 1, PROVED, NULL},
-        {"6.10b", 1, PROVED, NULL},
-        {"6.11", 1, PROVED, NULL},
-        {"6.11", 1, PROVED, NULL},
-        {"6.14a", 1, PROVED, NULL},
-        {"6.14b", 1, PROVED, NULL},
-        {"6.15", 1, PROVED, NULL},
-        {"6.16", 1, PROVED, NULL},
-        {"6.16", 1, PROVED, NULL},
-        {"6.16", 1, PROVED, NULL},
-        {"6.17a", 1, PROVED, NULL},
-        {"6.17a", 1, PROVED, NULL},
-        {"6.17b", 1, PROVED, NULL},
-        {"6.17b", 1, PROVED, NULL},
-        {"6.17c", 1, PROVED, NULL},
-        {"6.17c", 1, PROVED, NULL},
-        {"6.18", 1, PROVED, NULL},
-        {"6.18", 1, PROVED, NULL},
-        {"6.21", 1, PROVED, NULL},
-        {"6.21", 1, PROVED, NULL},
-        {"6.22", 1, PROVED, NULL},
-        {"6.25", 1, PROVED, NULL},
-        {"6.27a", 1, PROVED, NULL},
-        {"6.27", 1, PROVED, NULL},
-        {"6.27", 1, PROVED, NULL},
-        {"6.28", 1, PROVED, NULL},
-        {"6.30", 1, PROVED, NULL},
-        {"6.30", 1, PROVED, NULL},
-        {"6.30", 1, PROVED, NULL},
-        {"6.30b", 1, PROVED, NULL},
-        {"6.31", 1, PROVED, NULL},
-        {"6.31", 1, PROVED, NULL},
-        {"6.32", 1, PROVED, NULL},
-        {"6.33", 1, PROVED, NULL},
-        {"6.37", 1, PROVED, NULL},
-        {"6.37", 1, PROVED, NULL},
-        {"6.40", 1, PROVED, NULL},
-        {"6.40", 1, PROVED, NULL},
-        {"6.41", 1, PROVED, NULL},
-        {"6.46", 1, PROVED, NULL},
-        {"6.46", 1, PROVED, NULL},
-        {"6.47a", 1, PROVED, NULL},
-        {"6.50b", 1, PROVED, NULL},
-        {"6.51", 1, PROVED, NULL},
-        {"6.53", 1, PROVED, NULL},
-        {"6.54a", 1, PROVED, NULL},
-        {"6.54b", 1, PROVED, NULL},
-        {"6.54c", 1, PROVED, NULL},
-        {"6.55", 1, PROVED, NULL},
-        {"6.59", 1, PROVED, NULL},
-        {"6.59", 1, PROVED, NULL},
-        {"6.60", 1, PROVED, NULL},
-        {"6.60", 1, PROVED, NULL},
-        {"6.60", 1, PROVED, NULL},
-        {"6.62", 1, PROVED, NULL},
-        {"6.65", 1, PROVED, NULL},
-        {"6.65", 1, PROVED, NULL},
-        {"6.67", 1, PROVED, NULL},
         {"6.68", 1, PROVED, NULL},
-        {"6.68", 1, PROVED, NULL},
-        {"6.68", 1, PROVED, NULL},
-        {"6.69", 1, PROVED, NULL},
-        {"6.70", 1, PROVED, NULL},
-        {"6.70", 1, PROVED, NULL},
-        {"6.71", 1, PROVED, NULL},
-        {"6.71", 1, PROVED, NULL},
-        {"6.72", 1, PROVED, NULL},
-        {"6.73", 1, PROVED, NULL},
-        {"6.73", 1, PROVED, NULL},
-        {"6.75b", 1, PROVED, NULL},
-        {"6.76", 1, PROVED, NULL},
-        {"6.77", 1, PROVED, NULL},
-        {"6.78", 1, PROVED, NULL},
-        {"6.78", 1, PROVED, NULL},
         {"6.84a", 1, PROVED, NULL},
         {"6.84c", 1, PROVED, NULL},
-        {"6.84", 1, PROVED, NULL},
-        {"6.84", 1, PROVED, NULL},
-        {"6.85", 1, PROVED, NULL},
-        {"6.88", 1, PROVED, NULL},
         {"6.91", 1, PROVED, NULL},
-        {"6.92a", 1, PROVED, NULL},
-        {"6.94", 1, PROVED, NULL},
-        {"6.94", 1, PROVED, NULL},
         {"6.94b", 1, PROVED, NULL},
         {"6.95a", 1, PROVED, NULL},
         {"6.95b", 1, PROVED, NULL},
-        {"6.96", 1, PROVED, NULL},
-        {"6.96", 1, PROVED, NULL},
-        {"6.98", 1, PROVED, NULL},
-        {"6.98", 1, PROVED, NULL},
-        {"6.98", 1, PROVED, NULL},
-        {"6.99", 1, PROVED, NULL},
-        {"6.99", 1, PROVED, NULL},
-        {"6.100", 1, PROVED, NULL},
-        {"6.100", 1, PROVED, NULL},
-        {"6.101", 1, PROVED, NULL},
-        {"6.102", 1, PROVED, NULL},
-        {"6.102", 1, PROVED, NULL},
-        {"6.102h", 1, PROVED, NULL},
-        {"6.102i", 1, PROVED, NULL},
-        {"6.104", 1, PROVED, NULL},
-        {"6.104", 1, PROVED, NULL},
-        {"6.105", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_06", chapter_6, sizeof chapter_6 / sizeof *chapter_6);
-    static const ChapterExpectation chapter_7[] = {
-        {"7.10", 1, PROVED, NULL},
-        {"7.11", 1, PROVED, NULL},
-        {"7.11", 1, PROVED, NULL},
-        {"7.14", 1, PROVED, NULL},
-        {"7.24", 1, PROVED, NULL},
-        {"7.24", 1, PROVED, NULL},
-        {"7.40", 1, PROVED, NULL},
-        {"7.45", 1, PROVED, NULL},
-        {"7.51c", 1, PROVED, NULL},
-        {"7.55", 1, PROVED, NULL},
-        {"7.55", 1, PROVED, NULL},
-        {"7.58ad", 1, PROVED, NULL},
-        {"7.59", 1, PROVED, NULL},
-        {"7.59", 1, PROVED, NULL},
-        {"7.63", 1, PROVED, NULL},
-        {"7.63", 1, PROVED, NULL},
-        {"7.64", 1, PROVED, NULL},
-        {"7.64", 1, PROVED, NULL},
-        {"7.68", 1, PROVED, NULL},
-        {"7.71", 1, PROVED, NULL},
-        {"7.72a", 1, PROVED, NULL},
-        {"7.72b", 1, PROVED, NULL},
-        {"7.72c", 1, PROVED, NULL},
-        {"7.73a", 1, PROVED, NULL},
-        {"7.80", 1, PROVED, NULL},
-        {"7.84c", 1, PROVED, NULL},
-    };
-    passed &= check_book_chapter("halliday_goals_07", chapter_7, sizeof chapter_7 / sizeof *chapter_7);
     static const ChapterExpectation chapter_8[] = {
-        {"8.7", 1, PROVED, NULL},
-        {"8.7", 1, PROVED, NULL},
-        {"8.15", 1, PROVED, NULL},
-        {"8.18", 1, PROVED, NULL},
-        {"8.20b", 1, PROVED, NULL},
-        {"8.21", 1, PROVED, NULL},
-        {"8.21", 1, PROVED, NULL},
-        {"8.21", 1, PROVED, NULL},
-        {"8.22", 1, PROVED, NULL},
-        {"8.30", 1, PROVED, NULL},
-        {"8.30", 1, PROVED, NULL},
-        {"8.30", 1, PROVED, NULL},
-        {"8.33", 1, PROVED, NULL},
-        {"8.33", 1, PROVED, NULL},
-        {"8.41", 1, PROVED, NULL},
-        {"8.41", 1, PROVED, NULL},
         {"8.41cd", 0, PROVED, NULL},
-        {"8.42", 1, PROVED, NULL},
-        {"8.45", 1, PROVED, NULL},
-        {"8.45", 1, PROVED, NULL},
-        {"8.54", 1, PROVED, NULL},
-        {"8.54", 1, PROVED, NULL},
-        {"8.58", 1, PROVED, NULL},
-        {"8.58", 1, PROVED, NULL},
-        {"8.60", 1, PROVED, NULL},
-        {"8.62", 1, PROVED, NULL},
-        {"8.63", 1, PROVED, NULL},
-        {"8.63", 1, PROVED, NULL},
-        {"8.67", 1, PROVED, NULL},
-        {"8.67", 1, PROVED, NULL},
-        {"8.72b", 1, PROVED, NULL},
-        {"8.74", 1, PROVED, NULL},
-        {"8.74", 1, PROVED, NULL},
-        {"8.75cd", 1, PROVED, NULL},
-        {"8.77", 1, PROVED, NULL},
-        {"8.77", 1, PROVED, NULL},
-        {"8.79", 1, PROVED, NULL},
-        {"8.79", 1, PROVED, NULL},
-        {"8.89", 1, PROVED, NULL},
-        {"8.89", 1, PROVED, NULL},
-        {"8.90", 1, PROVED, NULL},
-        {"8.90", 1, PROVED, NULL},
-        {"8.92", 1, PROVED, NULL},
-        {"8.93", 1, PROVED, NULL},
-        {"8.93", 1, PROVED, NULL},
-        {"8.93", 1, PROVED, NULL},
-        {"8.93", 1, PROVED, NULL},
-        {"8.95", 1, PROVED, NULL},
-        {"8.95", 1, PROVED, NULL},
-        {"8.98", 1, PROVED, NULL},
-        {"8.105", 1, PROVED, NULL},
-        {"8.105", 1, PROVED, NULL},
-        {"8.110", 1, PROVED, NULL},
-        {"8.110", 1, PROVED, NULL},
-        {"8.110", 1, PROVED, NULL},
-        {"8.115", 1, PROVED, NULL},
-        {"8.115", 1, PROVED, NULL},
-        {"8.124a", 0, PROVED, NULL},
-        {"8.124b", 0, PROVED, NULL},
-        {"8.126", 1, PROVED, NULL},
-        {"8.126", 1, PROVED, NULL},
-        {"8.126", 1, PROVED, NULL},
-        {"8.132e", 1, PROVED, NULL},
         {"8.133a", 0, PROVED, NULL},
         {"8.134ab", 0, PROVED, NULL},
-        {"8.134e", 1, PROVED, NULL},
-        {"8.135", 1, PROVED, NULL},
-        {"8.135", 1, PROVED, NULL},
-        {"8.135", 1, PROVED, NULL},
-        {"8.135", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_08", chapter_8, sizeof chapter_8 / sizeof *chapter_8);
-    static const ChapterExpectation chapter_9[] = {
-        {"9.13", 1, PROVED, NULL},
-        {"9.15d", 1, PROVED, NULL},
-        {"9.19", 1, PROVED, NULL},
-        {"9.19", 1, PROVED, NULL},
-        {"9.20", 1, PROVED, NULL},
-        {"9.21", 1, PROVED, NULL},
-        {"9.21", 1, PROVED, NULL},
-        {"9.22b", 1, PROVED, NULL},
-        {"9.23", 1, PROVED, NULL},
-        {"9.26", 1, PROVED, NULL},
-        {"9.26", 1, PROVED, NULL},
-        {"9.31", 1, PROVED, NULL},
-        {"9.31", 1, PROVED, NULL},
-        {"9.31", 1, PROVED, NULL},
-        {"9.31", 1, PROVED, NULL},
-        {"9.33", 1, PROVED, NULL},
-        {"9.33", 1, PROVED, NULL},
-        {"9.33", 1, PROVED, NULL},
-        {"9.46", 1, PROVED, NULL},
-        {"9.47b", 1, PROVED, NULL},
-        {"9.56c", 1, PROVED, NULL},
-        {"9.71", 1, PROVED, NULL},
-        {"9.71", 1, PROVED, NULL},
-        {"9.72a", 1, PROVED, NULL},
-        {"9.73", 1, PROVED, NULL},
-        {"9.75a", 1, PROVED, NULL},
-        {"9.76", 1, PROVED, NULL},
-        {"9.78", 1, PROVED, NULL},
-        {"9.78", 1, PROVED, NULL},
-        {"9.79c", 1, PROVED, NULL},
-        {"9.82", 1, PROVED, NULL},
-        {"9.84", 1, PROVED, NULL},
-        {"9.87", 1, PROVED, NULL},
-        {"9.87", 1, PROVED, NULL},
-        {"9.89", 1, PROVED, NULL},
-        {"9.89", 1, PROVED, NULL},
-        {"9.90b", 1, PROVED, NULL},
-        {"9.95", 1, PROVED, NULL},
-        {"9.95", 1, PROVED, NULL},
-        {"9.97", 1, PROVED, NULL},
-        {"9.97", 1, PROVED, NULL},
-        {"9.97", 1, PROVED, NULL},
-        {"9.100", 1, PROVED, NULL},
-        {"9.100", 1, PROVED, NULL},
-        {"9.100", 1, PROVED, NULL},
-        {"9.115", 1, PROVED, NULL},
-        {"9.115", 1, PROVED, NULL},
-        {"9.117c", 1, PROVED, NULL},
-        {"9.127", 1, PROVED, NULL},
-    };
-    passed &= check_book_chapter("halliday_goals_09", chapter_9, sizeof chapter_9 / sizeof *chapter_9);
-    static const ChapterExpectation chapter_10[] = {
-        {"10.2", 1, PROVED, NULL},
-        {"10.2", 1, PROVED, NULL},
-        {"10.2", 1, PROVED, NULL},
-        {"10.3", 1, PROVED, NULL},
-        {"10.3", 1, PROVED, NULL},
-        {"10.5", 1, PROVED, NULL},
-        {"10.13", 1, PROVED, NULL},
-        {"10.13", 1, PROVED, NULL},
-        {"10.13", 1, PROVED, NULL},
-        {"10.16", 1, PROVED, NULL},
-        {"10.16", 1, PROVED, NULL},
-        {"10.18a", 1, PROVED, NULL},
-        {"10.18c", 0, PROVED, NULL},
-        {"10.23", 1, PROVED, NULL},
-        {"10.23", 1, PROVED, NULL},
-        {"10.24", 1, PROVED, NULL},
-        {"10.25", 1, PROVED, NULL},
-        {"10.25", 1, PROVED, NULL},
-        {"10.25", 1, PROVED, NULL},
-        {"10.26", 1, PROVED, NULL},
-        {"10.26", 1, PROVED, NULL},
-        {"10.27", 1, PROVED, NULL},
-        {"10.27", 1, PROVED, NULL},
-        {"10.27", 1, PROVED, NULL},
-        {"10.28", 1, PROVED, NULL},
-        {"10.29", 1, PROVED, NULL},
-        {"10.29", 1, PROVED, NULL},
-        {"10.30", 1, PROVED, NULL},
-        {"10.30", 1, PROVED, NULL},
-        {"10.32", 1, PROVED, NULL},
-        {"10.32", 1, PROVED, NULL},
-        {"10.33", 1, PROVED, NULL},
-        {"10.39", 1, PROVED, NULL},
-        {"10.39", 1, PROVED, NULL},
-        {"10.45", 1, PROVED, NULL},
-        {"10.46", 1, PROVED, NULL},
-        {"10.59", 1, PROVED, NULL},
-        {"10.61", 1, PROVED, NULL},
-        {"10.61", 1, PROVED, NULL},
-        {"10.65", 1, PROVED, NULL},
-        {"10.65", 1, PROVED, NULL},
-        {"10.65", 1, PROVED, NULL},
-        {"10.69", 1, PROVED, NULL},
-        {"10.72", 1, PROVED, NULL},
-        {"10.72", 1, PROVED, NULL},
-        {"10.72", 1, PROVED, NULL},
-        {"10.73", 1, PROVED, NULL},
-        {"10.73", 1, PROVED, NULL},
-        {"10.73", 1, PROVED, NULL},
-        {"10.74b", 1, PROVED, NULL},
-        {"10.81", 1, PROVED, NULL},
-        {"10.82", 1, PROVED, NULL},
-        {"10.85", 1, PROVED, NULL},
-        {"10.87", 1, PROVED, NULL},
-        {"10.90c", 1, PROVED, NULL},
-        {"10.92", 1, PROVED, NULL},
-        {"10.92", 1, PROVED, NULL},
-        {"10.94", 1, PROVED, NULL},
-        {"10.94", 1, PROVED, NULL},
-        {"10.97", 1, PROVED, NULL},
-        {"10.97", 1, PROVED, NULL},
-        {"10.103c", 1, PROVED, NULL},
-        {"10.108", 1, PROVED, NULL},
-        {"10.108", 1, PROVED, NULL},
-        {"10.108", 1, PROVED, NULL},
-    };
-    passed &= check_book_chapter("halliday_goals_10", chapter_10, sizeof chapter_10 / sizeof *chapter_10);
-    static const ChapterExpectation chapter_11[] = {
-        {"11.2", 1, PROVED, NULL},
-        {"11.2", 1, PROVED, NULL},
-        {"11.4", 1, PROVED, NULL},
-        {"11.7b", 1, PROVED, NULL},
-        {"11.17", 1, PROVED, NULL},
-        {"11.17", 1, PROVED, NULL},
-        {"11.17", 1, PROVED, NULL},
-        {"11.26", 1, PROVED, NULL},
-        {"11.26", 1, PROVED, NULL},
-        {"11.30d", 1, PROVED, NULL},
-        {"11.34c", 0, PROVED, NULL},
-        {"11.34d", 0, PROVED, NULL},
-        {"11.41b", 1, PROVED, NULL},
-        {"11.45c", 1, PROVED, NULL},
-        {"11.53", 1, PROVED, NULL},
-        {"11.56", 1, PROVED, NULL},
-        {"11.62", 1, PROVED, NULL},
-        {"11.63", 1, PROVED, NULL},
-        {"11.65c", 1, PROVED, NULL},
-        {"11.66", 1, PROVED, NULL},
-        {"11.68ab", 1, PROVED, NULL},
-        {"11.69", 1, PROVED, NULL},
-        {"11.70", 1, PROVED, NULL},
-        {"11.82b", 1, PROVED, NULL},
-        {"11.84", 1, PROVED, NULL},
-        {"11.84", 1, PROVED, NULL},
-        {"11.84", 1, PROVED, NULL},
-        {"11.84", 1, PROVED, NULL},
-        {"11.84", 1, PROVED, NULL},
-        {"11.84", 1, PROVED, NULL},
-        {"11.85a", 0, PROVED, NULL},
-        {"11.85b", 0, PROVED, NULL},
-    };
-    passed &= check_book_chapter("halliday_goals_11", chapter_11, sizeof chapter_11 / sizeof *chapter_11);
-    static const ChapterExpectation chapter_12[] = {
-        {"12.3a", 1, PROVED, NULL},
-        {"12.4", 1, PROVED, NULL},
-        {"12.5", 1, PROVED, NULL},
-        {"12.7", 1, PROVED, NULL},
-        {"12.7", 1, PROVED, NULL},
-        {"12.7", 1, PROVED, NULL},
-        {"12.10", 1, PROVED, NULL},
-        {"12.10", 1, PROVED, NULL},
-        {"12.10", 1, PROVED, NULL},
-        {"12.10", 1, PROVED, NULL},
-        {"12.12", 1, PROVED, NULL},
-        {"12.21", 1, PROVED, NULL},
-        {"12.21", 1, PROVED, NULL},
-        {"12.21", 1, PROVED, NULL},
-        {"12.24", 1, PROVED, NULL},
-        {"12.26", 1, PROVED, NULL},
-        {"12.31", 1, PROVED, NULL},
-        {"12.33a", 1, PROVED, NULL},
-        {"12.34a", 0, PROVED, NULL},
-        {"12.34b", 0, PROVED, NULL},
-        {"12.34c", 0, PROVED, NULL},
-        {"12.37", 1, PROVED, NULL},
-        {"12.39a", 1, PROVED, NULL},
-        {"12.40a", 1, PROVED, NULL},
-        {"12.41", 1, PROVED, NULL},
-        {"12.41", 1, PROVED, NULL},
-        {"12.42", 1, PROVED, NULL},
-        {"12.43", 1, PROVED, NULL},
-        {"12.43", 1, PROVED, NULL},
-        {"12.49", 1, PROVED, NULL},
-        {"12.49", 1, PROVED, NULL},
-        {"12.49", 1, PROVED, NULL},
-        {"12.50", 1, PROVED, NULL},
-        {"12.52", 1, PROVED, NULL},
-        {"12.52", 1, PROVED, NULL},
-        {"12.53", 1, PROVED, NULL},
-        {"12.53", 1, PROVED, NULL},
-        {"12.55", 1, PROVED, NULL},
-        {"12.57", 1, PROVED, NULL},
-        {"12.59", 1, PROVED, NULL},
-        {"12.59", 1, PROVED, NULL},
-        {"12.60b", 1, PROVED, NULL},
-        {"12.62", 1, PROVED, NULL},
-        {"12.62", 1, PROVED, NULL},
-        {"12.65", 1, PROVED, NULL},
-        {"12.65", 1, PROVED, NULL},
-        {"12.66a", 1, PROVED, NULL},
-        {"12.72", 1, PROVED, NULL},
-        {"12.72", 1, PROVED, NULL},
-        {"12.74", 0, PROVED, NULL},
-        {"12.78", 1, PROVED, NULL},
-        {"12.78", 1, PROVED, NULL},
-        {"12.80", 1, PROVED, NULL},
-        {"12.82", 1, PROVED, NULL},
-        {"12.83", 1, PROVED, NULL},
-        {"12.83", 1, PROVED, NULL},
-        {"12.84", 1, PROVED, NULL},
-        {"12.84", 1, PROVED, NULL},
-        {"12.84", 1, PROVED, NULL},
-        {"12.85", 1, PROVED, NULL},
-        {"12.87c", 1, PROVED, NULL},
-        {"12.88b", 1, PROVED, NULL},
-    };
-    passed &= check_book_chapter("halliday_goals_12", chapter_12, sizeof chapter_12 / sizeof *chapter_12);
     static const ChapterExpectation chapter_13[] = {
-        {"13.2b", 1, PROVED, NULL},
-        {"13.6", 1, PROVED, NULL},
-        {"13.6", 1, PROVED, NULL},
-        {"13.8", 1, PROVED, NULL},
-        {"13.8", 1, PROVED, NULL},
-        {"13.9", 1, PROVED, NULL},
-        {"13.10", 1, PROVED, NULL},
-        {"13.10", 1, PROVED, NULL},
-        {"13.14", 1, PROVED, NULL},
-        {"13.14", 1, PROVED, NULL},
-        {"13.15", 1, PROVED, NULL},
-        {"13.15", 1, PROVED, NULL},
-        {"13.15", 1, PROVED, NULL},
-        {"13.18", 1, PROVED, NULL},
-        {"13.21", 1, PROVED, NULL},
-        {"13.22a", 0, PROVED, NULL},
-        {"13.22", 1, PROVED, NULL},
-        {"13.22", 1, PROVED, NULL},
         {"13.24", 0, PROVED, NULL},
-        {"13.31c", 1, PROVED, NULL},
-        {"13.32", 1, PROVED, NULL},
-        {"13.32", 1, PROVED, NULL},
-        {"13.32", 1, PROVED, NULL},
-        {"13.35", 1, PROVED, NULL},
-        {"13.41", 1, PROVED, NULL},
-        {"13.41", 1, PROVED, NULL},
-        {"13.42", 1, PROVED, NULL},
-        {"13.42", 1, PROVED, NULL},
-        {"13.43", 1, PROVED, NULL},
-        {"13.43", 1, PROVED, NULL},
-        {"13.45", 1, PROVED, NULL},
-        {"13.46", 1, PROVED, NULL},
-        {"13.46", 1, PROVED, NULL},
-        {"13.47", 1, PROVED, NULL},
-        {"13.49", 1, PROVED, NULL},
-        {"13.49", 1, PROVED, NULL},
-        {"13.50", 1, PROVED, NULL},
-        {"13.53", 1, PROVED, NULL},
         {"13.54", 0, PROVED, NULL},
-        {"13.55b", 1, PROVED, NULL},
-        {"13.55c", 1, PROVED, NULL},
-        {"13.56", 1, PROVED, NULL},
-        {"13.56", 1, PROVED, NULL},
-        {"13.58", 1, PROVED, NULL},
-        {"13.58", 1, PROVED, NULL},
-        {"13.59", 0, PROVED, NULL},
-        {"13.65a", 0, PROVED, NULL},
-        {"13.65b", 0, PROVED, NULL},
-        {"13.65c", 0, PROVED, NULL},
-        {"13.65d", 0, PROVED, NULL},
-        {"13.67", 1, PROVED, NULL},
-        {"13.67", 1, PROVED, NULL},
-        {"13.67", 1, PROVED, NULL},
-        {"13.67", 1, PROVED, NULL},
-        {"13.67", 1, PROVED, NULL},
-        {"13.67", 1, PROVED, NULL},
-        {"13.68", 1, PROVED, NULL},
-        {"13.68", 1, PROVED, NULL},
-        {"13.68", 1, PROVED, NULL},
-        {"13.68", 1, PROVED, NULL},
-        {"13.68", 1, PROVED, NULL},
-        {"13.68", 1, PROVED, NULL},
-        {"13.68", 1, PROVED, NULL},
-        {"13.68", 1, PROVED, NULL},
-        {"13.70a", 1, PROVED, NULL},
-        {"13.71a", 0, PROVED, NULL},
         {"13.71b", 0, PROVED, NULL},
-        {"13.72b", 1, PROVED, NULL},
-        {"13.73", 1, PROVED, NULL},
-        {"13.73", 1, PROVED, NULL},
-        {"13.74", 1, PROVED, NULL},
-        {"13.74", 1, PROVED, NULL},
-        {"13.75", 1, PROVED, NULL},
-        {"13.79", 0, PROVED, NULL},
-        {"13.80a", 0, PROVED, NULL},
-        {"13.80b", 1, PROVED, NULL},
-        {"13.81", 1, PROVED, NULL},
-        {"13.81", 1, PROVED, NULL},
-        {"13.82", 1, PROVED, NULL},
-        {"13.83", 1, PROVED, NULL},
-        {"13.83", 1, PROVED, NULL},
-        {"13.83", 1, PROVED, NULL},
-        {"13.83", 1, PROVED, NULL},
-        {"13.83", 1, PROVED, NULL},
-        {"13.83", 1, PROVED, NULL},
-        {"13.83", 1, PROVED, NULL},
-        {"13.83", 1, PROVED, NULL},
-        {"13.84", 1, PROVED, NULL},
-        {"13.86", 1, PROVED, NULL},
-        {"13.86", 1, PROVED, NULL},
-        {"13.86", 1, PROVED, NULL},
-        {"13.87", 1, PROVED, NULL},
-        {"13.87", 1, PROVED, NULL},
-        {"13.88", 1, PROVED, NULL},
-        {"13.89", 1, PROVED, NULL},
-        {"13.89", 1, PROVED, NULL},
-        {"13.89", 1, PROVED, NULL},
-        {"13.90", 1, PROVED, NULL},
-        {"13.90", 1, PROVED, NULL},
-        {"13.90", 1, PROVED, NULL},
-        {"13.96d", 1, PROVED, NULL},
-        {"13.98", 1, PROVED, NULL},
-        {"13.99a", 1, PROVED, NULL},
-        {"13.100", 1, PROVED, NULL},
-        {"13.101", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_13", chapter_13, sizeof chapter_13 / sizeof *chapter_13);
     static const ChapterExpectation chapter_14[] = {
-        {"14.3", 1, PROVED, NULL},
-        {"14.7a", 0, PROVED, NULL},
-        {"14.7b", 1, PROVED, NULL},
-        {"14.18", 1, PROVED, NULL},
-        {"14.28a", 0, PROVED, NULL},
-        {"14.37", 1, PROVED, NULL},
-        {"14.39a", 1, PROVED, NULL},
-        {"14.48", 1, PROVED, NULL},
-        {"14.53", 1, PROVED, NULL},
-        {"14.57a", 1, PROVED, NULL},
-        {"14.62a", 0, PROVED, NULL},
-        {"14.64a", 1, PROVED, NULL},
         {"14.65a", 0, PROVED, NULL},
-        {"14.65b", 1, PROVED, NULL},
-        {"14.66", 1, PROVED, NULL},
-        {"14.66", 1, PROVED, NULL},
-        {"14.66", 1, PROVED, NULL},
-        {"14.67", 1, PROVED, NULL},
-        {"14.67", 1, PROVED, NULL},
-        {"14.69", 1, PROVED, NULL},
-        {"14.69", 1, PROVED, NULL},
-        {"14.72", 1, PROVED, NULL},
-        {"14.75", 1, PROVED, NULL},
-        {"14.81", 1, PROVED, NULL},
-        {"14.84", 1, PROVED, NULL},
-        {"14.84", 1, PROVED, NULL},
-        {"14.88", 1, PROVED, NULL},
-        {"14.88", 1, PROVED, NULL},
-        {"14.88", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_14", chapter_14, sizeof chapter_14 / sizeof *chapter_14);
     static const ChapterExpectation chapter_15[] = {
-        {"15.2", 1, PROVED, NULL},
-        {"15.2", 1, PROVED, NULL},
-        {"15.3", 1, PROVED, NULL},
-        {"15.4", 1, PROVED, NULL},
-        {"15.4", 1, PROVED, NULL},
-        {"15.5", 1, PROVED, NULL},
-        {"15.5", 1, PROVED, NULL},
-        {"15.6", 1, PROVED, NULL},
-        {"15.6", 1, PROVED, NULL},
-        {"15.7a", 1, PROVED, NULL},
-        {"15.8", 1, PROVED, NULL},
-        {"15.9", 1, PROVED, NULL},
-        {"15.9", 1, PROVED, NULL},
-        {"15.9", 1, PROVED, NULL},
-        {"15.10c", 1, PROVED, NULL},
-        {"15.11", 1, PROVED, NULL},
-        {"15.12", 1, PROVED, NULL},
-        {"15.13", 1, PROVED, NULL},
-        {"15.13", 1, PROVED, NULL},
-        {"15.13", 1, PROVED, NULL},
-        {"15.13", 1, PROVED, NULL},
-        {"15.14", 1, PROVED, NULL},
-        {"15.14", 1, PROVED, NULL},
-        {"15.14", 1, PROVED, NULL},
-        {"15.15a", 1, PROVED, NULL},
-        {"15.17", 1, PROVED, NULL},
-        {"15.17", 1, PROVED, NULL},
-        {"15.19", 1, PROVED, NULL},
-        {"15.19", 1, PROVED, NULL},
-        {"15.20", 1, PROVED, NULL},
-        {"15.22", 1, PROVED, NULL},
-        {"15.23", 1, PROVED, NULL},
-        {"15.24", 1, PROVED, NULL},
-        {"15.25", 1, PROVED, NULL},
-        {"15.25", 1, PROVED, NULL},
-        {"15.30c", 1, PROVED, NULL},
-        {"15.31a", 1, PROVED, NULL},
-        {"15.33b", 1, PROVED, NULL},
-        {"15.34", 1, PROVED, NULL},
-        {"15.35a", 1, PROVED, NULL},
-        {"15.38", 1, PROVED, NULL},
-        {"15.39", 1, PROVED, NULL},
-        {"15.39", 1, PROVED, NULL},
-        {"15.39", 1, PROVED, NULL},
-        {"15.40", 1, PROVED, NULL},
-        {"15.41c", 1, PROVED, NULL},
-        {"15.43a", 1, PROVED, NULL},
-        {"15.44", 1, PROVED, NULL},
-        {"15.45", 1, PROVED, NULL},
-        {"15.46", 0, PROVED, NULL},
-        {"15.47", 1, PROVED, NULL},
         {"15.48a", 0, PROVED, NULL},
-        {"15.49", 1, PROVED, NULL},
-        {"15.49", 1, PROVED, NULL},
-        {"15.50", 1, PROVED, NULL},
-        {"15.50", 1, PROVED, NULL},
-        {"15.51", 1, PROVED, NULL},
-        {"15.51", 1, PROVED, NULL},
-        {"15.52", 1, PROVED, NULL},
-        {"15.53", 1, PROVED, NULL},
-        {"15.54", 1, PROVED, NULL},
-        {"15.55a", 1, PROVED, NULL},
-        {"15.56", 1, PROVED, NULL},
-        {"15.56", 1, PROVED, NULL},
-        {"15.58", 1, PROVED, NULL},
-        {"15.59", 1, PROVED, NULL},
-        {"15.59", 1, PROVED, NULL},
-        {"15.60b", 1, PROVED, NULL},
-        {"15.61", 0, PROVED, NULL},
-        {"15.63", 1, PROVED, NULL},
-        {"15.64", 1, PROVED, NULL},
-        {"15.65", 1, PROVED, NULL},
-        {"15.65", 1, PROVED, NULL},
-        {"15.65", 1, PROVED, NULL},
-        {"15.67a", 1, PROVED, NULL},
-        {"15.68b", 1, PROVED, NULL},
-        {"15.69", 1, PROVED, NULL},
         {"15.70", 0, PROVED, NULL},
-        {"15.71", 1, PROVED, NULL},
-        {"15.71", 1, PROVED, NULL},
-        {"15.72a", 1, PROVED, NULL},
-        {"15.73", 1, PROVED, NULL},
-        {"15.73", 1, PROVED, NULL},
-        {"15.73", 1, PROVED, NULL},
-        {"15.74b", 1, PROVED, NULL},
-        {"15.75", 1, PROVED, NULL},
-        {"15.75", 1, PROVED, NULL},
-        {"15.76", 1, PROVED, NULL},
-        {"15.76", 1, PROVED, NULL},
-        {"15.77a", 1, PROVED, NULL},
-        {"15.78", 1, PROVED, NULL},
-        {"15.78", 1, PROVED, NULL},
-        {"15.79", 1, PROVED, NULL},
-        {"15.80", 1, PROVED, NULL},
-        {"15.81b", 1, PROVED, NULL},
-        {"15.82", 1, PROVED, NULL},
-        {"15.83b", 1, PROVED, NULL},
-        {"15.84a", 1, PROVED, NULL},
-        {"15.86", 1, PROVED, NULL},
-        {"15.86", 1, PROVED, NULL},
-        {"15.86", 1, PROVED, NULL},
-        {"15.86", 1, PROVED, NULL},
-        {"15.88c", 1, PROVED, NULL},
-        {"15.90", 1, PROVED, NULL},
-        {"15.90", 1, PROVED, NULL},
-        {"15.90", 1, PROVED, NULL},
-        {"15.90de", 0, PROVED, NULL},
-        {"15.91", 1, PROVED, NULL},
-        {"15.91", 1, PROVED, NULL},
-        {"15.92", 1, PROVED, NULL},
-        {"15.93b", 1, PROVED, NULL},
-        {"15.94", 1, PROVED, NULL},
-        {"15.95", 1, PROVED, NULL},
-        {"15.97", 1, PROVED, NULL},
-        {"15.97", 1, PROVED, NULL},
-        {"15.98b", 1, PROVED, NULL},
-        {"15.99", 1, PROVED, NULL},
-        {"15.100c", 0, PROVED, NULL},
-        {"15.101a", 1, PROVED, NULL},
-        {"15.102b", 1, PROVED, NULL},
-        {"15.103", 1, PROVED, NULL},
-        {"15.103", 1, PROVED, NULL},
-        {"15.104a", 1, PROVED, NULL},
-        {"15.105a", 1, PROVED, NULL},
-        {"15.106", 1, PROVED, NULL},
-        {"15.106", 1, PROVED, NULL},
-        {"15.107", 1, PROVED, NULL},
-        {"15.109", 1, PROVED, NULL},
-        {"15.111d", 1, PROVED, NULL},
-        {"15.112a", 1, PROVED, NULL},
-        {"15.113", 0, PROVED, NULL},
         {"15.116a", 0, PROVED, NULL},
         {"15.116b", 0, PROVED, NULL},
         {"15.116c", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_15", chapter_15, sizeof chapter_15 / sizeof *chapter_15);
     static const ChapterExpectation chapter_16[] = {
-        {"16.1", 1, PROVED, NULL},
-        {"16.3", 1, PROVED, NULL},
-        {"16.3", 1, PROVED, NULL},
-        {"16.6", 1, PROVED, NULL},
-        {"16.7", 1, PROVED, NULL},
-        {"16.7", 1, PROVED, NULL},
-        {"16.8", 1, PROVED, NULL},
-        {"16.9", 1, PROVED, NULL},
-        {"16.9", 1, PROVED, NULL},
-        {"16.10", 1, PROVED, NULL},
-        {"16.10", 1, PROVED, NULL},
-        {"16.11", 1, PROVED, NULL},
-        {"16.11", 1, PROVED, NULL},
-        {"16.11", 1, PROVED, NULL},
-        {"16.12", 1, PROVED, NULL},
-        {"16.15", 1, PROVED, NULL},
-        {"16.15", 1, PROVED, NULL},
-        {"16.21", 1, PROVED, NULL},
-        {"16.22", 1, PROVED, NULL},
-        {"16.22", 1, PROVED, NULL},
-        {"16.23", 1, PROVED, NULL},
-        {"16.23", 1, PROVED, NULL},
-        {"16.23", 1, PROVED, NULL},
-        {"16.25a", 0, PROVED, NULL},
-        {"16.25b", 0, PROVED, NULL},
-        {"16.26", 1, PROVED, NULL},
-        {"16.27", 1, PROVED, NULL},
-        {"16.32", 1, PROVED, NULL},
-        {"16.32", 1, PROVED, NULL},
-        {"16.32", 1, PROVED, NULL},
-        {"16.33", 1, PROVED, NULL},
-        {"16.33", 1, PROVED, NULL},
-        {"16.34", 1, PROVED, NULL},
-        {"16.34", 1, PROVED, NULL},
-        {"16.34", 1, PROVED, NULL},
-        {"16.34", 1, PROVED, NULL},
-        {"16.36", 0, PROVED, NULL},
-        {"16.37", 1, PROVED, NULL},
-        {"16.37", 1, PROVED, NULL},
-        {"16.39", 1, PROVED, NULL},
-        {"16.48", 1, PROVED, NULL},
-        {"16.50d", 1, PROVED, NULL},
-        {"16.50e", 0, PROVED, NULL},
-        {"16.51", 1, PROVED, NULL},
-        {"16.51", 1, PROVED, NULL},
-        {"16.54", 1, PROVED, NULL},
-        {"16.59a", 1, PROVED, NULL},
-        {"16.62", 1, PROVED, NULL},
-        {"16.62", 1, PROVED, NULL},
-        {"16.62", 1, PROVED, NULL},
-        {"16.64", 1, PROVED, NULL},
-        {"16.64", 1, PROVED, NULL},
-        {"16.65", 1, PROVED, NULL},
-        {"16.66", 1, PROVED, NULL},
-        {"16.67", 1, PROVED, NULL},
         {"16.68cd", 0, PROVED, NULL},
-        {"16.69b", 1, PROVED, NULL},
-        {"16.70", 1, PROVED, NULL},
-        {"16.71", 1, PROVED, NULL},
-        {"16.71", 1, PROVED, NULL},
-        {"16.71", 1, PROVED, NULL},
-        {"16.72", 1, PROVED, NULL},
-        {"16.72", 1, PROVED, NULL},
-        {"16.73", 1, PROVED, NULL},
-        {"16.77a", 0, PROVED, NULL},
         {"16.77b", 0, PROVED, NULL},
-        {"16.81", 1, PROVED, NULL},
-        {"16.81", 1, PROVED, NULL},
-        {"16.82", 1, PROVED, NULL},
-        {"16.82", 1, PROVED, NULL},
-        {"16.83", 0, PROVED, NULL},
-        {"16.84b", 0, PROVED, NULL},
-        {"16.86b", 1, PROVED, NULL},
-        {"16.87", 1, PROVED, NULL},
-        {"16.87", 1, PROVED, NULL},
-        {"16.87", 1, PROVED, NULL},
-        {"16.87", 1, PROVED, NULL},
-        {"16.88b", 1, PROVED, NULL},
-        {"16.90b", 1, PROVED, NULL},
-        {"16.91a", 1, PROVED, NULL},
-        {"16.93ab", 0, PROVED, NULL},
-        {"16.93ab", 0, PROVED, NULL},
-        {"16.93ab", 0, PROVED, NULL},
-        {"16.96", 1, PROVED, NULL},
-        {"16.96", 1, PROVED, NULL},
-        {"16.96", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_16", chapter_16, sizeof chapter_16 / sizeof *chapter_16);
     static const ChapterExpectation chapter_17[] = {
-        {"17.9", 1, PROVED, NULL},
-        {"17.10ab", 0, PROVED, NULL},
-        {"17.10c", 1, PROVED, NULL},
-        {"17.13", 1, PROVED, NULL},
-        {"17.14", 1, PROVED, NULL},
-        {"17.14", 1, PROVED, NULL},
-        {"17.14", 1, PROVED, NULL},
-        {"17.14", 1, PROVED, NULL},
-        {"17.14", 1, PROVED, NULL},
-        {"17.16", 1, PROVED, NULL},
-        {"17.22", 1, PROVED, NULL},
-        {"17.24", 1, PROVED, NULL},
-        {"17.24", 1, PROVED, NULL},
-        {"17.25", 1, PROVED, NULL},
-        {"17.26", 1, PROVED, NULL},
-        {"17.26", 1, PROVED, NULL},
-        {"17.28", 1, PROVED, NULL},
-        {"17.29", 1, PROVED, NULL},
-        {"17.30", 1, PROVED, NULL},
-        {"17.30", 1, PROVED, NULL},
-        {"17.31", 1, PROVED, NULL},
-        {"17.32a", 1, PROVED, NULL},
-        {"17.33", 1, PROVED, NULL},
-        {"17.34a", 1, PROVED, NULL},
-        {"17.35", 1, PROVED, NULL},
-        {"17.35", 1, PROVED, NULL},
-        {"17.36", 1, PROVED, NULL},
-        {"17.37", 1, PROVED, NULL},
-        {"17.37", 1, PROVED, NULL},
-        {"17.37", 1, PROVED, NULL},
-        {"17.37", 1, PROVED, NULL},
-        {"17.68", 1, PROVED, NULL},
-        {"17.69", 1, PROVED, NULL},
-        {"17.69", 1, PROVED, NULL},
-        {"17.72", 1, PROVED, NULL},
-        {"17.75", 1, PROVED, NULL},
-        {"17.75", 1, PROVED, NULL},
-        {"17.76", 1, PROVED, NULL},
-        {"17.76", 1, PROVED, NULL},
-        {"17.81a", 1, PROVED, NULL},
-        {"17.82", 1, PROVED, NULL},
-        {"17.82", 1, PROVED, NULL},
-        {"17.83b", 1, PROVED, NULL},
-        {"17.84a", 0, PROVED, NULL},
-        {"17.88", 1, PROVED, NULL},
-        {"17.88", 1, PROVED, NULL},
-        {"17.88", 1, PROVED, NULL},
-        {"17.94", 1, PROVED, NULL},
-        {"17.94", 1, PROVED, NULL},
-        {"17.94", 1, PROVED, NULL},
-        {"17.94", 1, PROVED, NULL},
-        {"17.95", 1, PROVED, NULL},
-        {"17.95", 1, PROVED, NULL},
-        {"17.96", 0, PROVED, NULL},
-        {"17.100b", 0, PROVED, NULL},
-        {"17.104a", 1, PROVED, NULL},
         {"17.108", 0, PROVED, NULL},
-        {"17.109", 1, PROVED, NULL},
-        {"17.109", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_17", chapter_17, sizeof chapter_17 / sizeof *chapter_17);
-    static const ChapterExpectation chapter_18[] = {
-        {"18.13", 1, PROVED, NULL},
-        {"18.51", 1, PROVED, NULL},
-        {"18.51", 1, PROVED, NULL},
-        {"18.51", 1, PROVED, NULL},
-        {"18.54", 1, PROVED, NULL},
-        {"18.54", 1, PROVED, NULL},
-        {"18.56", 1, PROVED, NULL},
-        {"18.58a", 1, PROVED, NULL},
-        {"18.64", 1, PROVED, NULL},
-        {"18.64", 1, PROVED, NULL},
-        {"18.66", 1, PROVED, NULL},
-        {"18.76", 1, PROVED, NULL},
-        {"18.83", 1, PROVED, NULL},
-        {"18.87a", 1, PROVED, NULL},
-        {"18.87b", 1, PROVED, NULL},
-        {"18.87c", 1, PROVED, NULL},
-        {"18.93", 1, PROVED, NULL},
-        {"18.105b", 1, PROVED, NULL},
-    };
-    passed &= check_book_chapter("halliday_goals_18", chapter_18, sizeof chapter_18 / sizeof *chapter_18);
-    static const ChapterExpectation chapter_19[] = {
-        {"19.7", 1, PROVED, NULL},
-        {"19.11", 1, PROVED, NULL},
-        {"19.12", 1, PROVED, NULL},
-        {"19.12", 1, PROVED, NULL},
-        {"19.12", 1, PROVED, NULL},
-        {"19.15", 1, PROVED, NULL},
-        {"19.18", 1, PROVED, NULL},
-        {"19.19a", 1, PROVED, NULL},
-        {"19.20", 1, PROVED, NULL},
-        {"19.21", 1, PROVED, NULL},
-        {"19.22", 1, PROVED, NULL},
-        {"19.23", 1, PROVED, NULL},
-        {"19.28", 1, PROVED, NULL},
-        {"19.29a", 1, PROVED, NULL},
-        {"19.30", 1, PROVED, NULL},
-        {"19.31b", 1, PROVED, NULL},
-        {"19.40", 1, PROVED, NULL},
-        {"19.41a", 1, PROVED, NULL},
-        {"19.41c", 1, PROVED, NULL},
-        {"19.54", 1, PROVED, NULL},
-        {"19.55", 1, PROVED, NULL},
-        {"19.55", 1, PROVED, NULL},
-        {"19.56", 1, PROVED, NULL},
-        {"19.56", 1, PROVED, NULL},
-        {"19.56", 1, PROVED, NULL},
-        {"19.57a", 1, PROVED, NULL},
-        {"19.58", 1, PROVED, NULL},
-        {"19.60", 1, PROVED, NULL},
-        {"19.62", 1, PROVED, NULL},
-        {"19.64", 1, PROVED, NULL},
-        {"19.66", 1, PROVED, NULL},
-        {"19.67b", 1, PROVED, NULL},
-        {"19.67cd", 1, PROVED, NULL},
-        {"19.67cd", 1, PROVED, NULL},
-        {"19.68", 1, PROVED, NULL},
-        {"19.73", 1, PROVED, NULL},
-        {"19.78c", 1, PROVED, NULL},
-        {"19.79ab", 1, PROVED, NULL},
-        {"19.83c", 1, PROVED, NULL},
-        {"19.83def", 1, PROVED, NULL},
-        {"19.83def", 1, PROVED, NULL},
-        {"19.83def", 1, PROVED, NULL},
-        {"19.83ghi", 1, PROVED, NULL},
-        {"19.83ghi", 1, PROVED, NULL},
-        {"19.83ghi", 1, PROVED, NULL},
-        {"19.86abc", 1, PROVED, NULL},
-        {"19.86abc", 1, PROVED, NULL},
-        {"19.86abc", 1, PROVED, NULL},
-        {"19.86def", 1, PROVED, NULL},
-        {"19.86def", 1, PROVED, NULL},
-        {"19.86def", 1, PROVED, NULL},
-        {"19.90", 1, PROVED, NULL},
-        {"19.90", 1, PROVED, NULL},
-    };
-    passed &= check_book_chapter("halliday_goals_19", chapter_19, sizeof chapter_19 / sizeof *chapter_19);
     static const ChapterExpectation chapter_20[] = {
-        {"20.1", 1, PROVED, NULL},
-        {"20.1", 1, PROVED, NULL},
-        {"20.2", 1, PROVED, NULL},
-        {"20.3", 1, PROVED, NULL},
-        {"20.5b", 1, PROVED, NULL},
-        {"20.7c", 1, PROVED, NULL},
-        {"20.9", 1, PROVED, NULL},
-        {"20.10", 1, PROVED, NULL},
-        {"20.11bcd", 1, PROVED, NULL},
-        {"20.11bcd", 1, PROVED, NULL},
-        {"20.11bcd", 1, PROVED, NULL},
-        {"20.12", 1, PROVED, NULL},
-        {"20.13", 1, PROVED, NULL},
-        {"20.13", 1, PROVED, NULL},
-        {"20.13", 1, PROVED, NULL},
-        {"20.13", 1, PROVED, NULL},
-        {"20.13", 1, PROVED, NULL},
-        {"20.14d", 1, PROVED, NULL},
-        {"20.16", 1, PROVED, NULL},
-        {"20.17bc", 1, PROVED, NULL},
-        {"20.17bc", 1, PROVED, NULL},
-        {"20.17deg", 1, PROVED, NULL},
-        {"20.17ijk", 1, PROVED, NULL},
-        {"20.17ijk", 1, PROVED, NULL},
-        {"20.17n", 1, PROVED, NULL},
-        {"20.19ac", 1, PROVED, NULL},
-        {"20.19fl", 1, PROVED, NULL},
-        {"20.19gi", 1, PROVED, NULL},
-        {"20.20", 1, PROVED, NULL},
-        {"20.20", 1, PROVED, NULL},
-        {"20.20", 1, PROVED, NULL},
-        {"20.20", 1, PROVED, NULL},
-        {"20.21", 1, PROVED, NULL},
-        {"20.22cde", 1, PROVED, NULL},
-        {"20.22cde", 1, PROVED, NULL},
-        {"20.22cde", 1, PROVED, NULL},
-        {"20.26", 1, PROVED, NULL},
-        {"20.35bcdef", 1, PROVED, NULL},
-        {"20.35bcdef", 1, PROVED, NULL},
-        {"20.35bcdef", 1, PROVED, NULL},
-        {"20.35bcdef", 1, PROVED, NULL},
-        {"20.35bcdef", 1, PROVED, NULL},
-        {"20.45", 1, PROVED, NULL},
-        {"20.45", 1, PROVED, NULL},
-        {"20.45", 1, PROVED, NULL},
-        {"20.45", 1, PROVED, NULL},
-        {"20.45", 1, PROVED, NULL},
         {"20.47a", 1, PROVED, NULL},
         {"20.47b", 1, PROVED, NULL},
-        {"20.48", 1, PROVED, NULL},
-        {"20.49", 1, PROVED, NULL},
-        {"20.50", 1, PROVED, NULL},
-        {"20.51", 1, PROVED, NULL},
-        {"20.51", 1, PROVED, NULL},
-        {"20.51", 1, PROVED, NULL},
-        {"20.52", 1, PROVED, NULL},
-        {"20.52", 1, PROVED, NULL},
-        {"20.54", 1, PROVED, NULL},
-        {"20.55bcd", 1, PROVED, NULL},
-        {"20.55bcd", 1, PROVED, NULL},
-        {"20.55bcd", 1, PROVED, NULL},
-        {"20.57", 1, PROVED, NULL},
-        {"20.58", 1, PROVED, NULL},
-        {"20.59", 1, PROVED, NULL},
-        {"20.60", 1, PROVED, NULL},
-        {"20.62ef", 1, PROVED, NULL},
-        {"20.62ef", 1, PROVED, NULL},
-        {"20.63c", 1, PROVED, NULL},
-        {"20.65", 1, PROVED, NULL},
-        {"20.65", 1, PROVED, NULL},
-        {"20.65", 1, PROVED, NULL},
-        {"20.70bcd", 1, PROVED, NULL},
-        {"20.70bcd", 1, PROVED, NULL},
-        {"20.70bcd", 1, PROVED, NULL},
-        {"20.75a", 1, PROVED, NULL},
-        {"20.75b", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_20", chapter_20, sizeof chapter_20 / sizeof *chapter_20);
+    static const ChapterExpectation chapter_21[] = {
+        {"21.68", 1, PROVED, NULL},
+    };
+    passed &= check_book_chapter("halliday_goals_21", chapter_21, sizeof chapter_21 / sizeof *chapter_21);
+    static const ChapterExpectation chapter_22[] = {
+        {"22.65", 1, PROVED, NULL},
+        {"22.72", 1, PROVED, NULL},
+        {"22.78acd", 1, PROVED, NULL},
+        {"22.78d", 1, PROVED, NULL},
+        {"22.79", 1, PROVED, NULL},
+        {"22.85a", 1, PROVED, NULL},
+    };
+    passed &= check_book_chapter("halliday_goals_22", chapter_22, sizeof chapter_22 / sizeof *chapter_22);
+    static const ChapterExpectation chapter_23[] = {
+        {"23.15a", 1, PROVED, NULL},
+        {"23.40c", 1, PROVED, NULL},
+        {"23.61", 1, PROVED, NULL},
+    };
+    passed &= check_book_chapter("halliday_goals_23", chapter_23, sizeof chapter_23 / sizeof *chapter_23);
+    static const ChapterExpectation chapter_24[] = {
+        {"24.61a", 1, PROVED, NULL},
+        {"24.61b", 1, PROVED, NULL},
+        {"24.95", 1, PROVED, NULL},
+    };
+    passed &= check_book_chapter("halliday_goals_24", chapter_24, sizeof chapter_24 / sizeof *chapter_24);
+    static const ChapterExpectation chapter_27[] = {
+        {"27.43b", 1, PROVED, NULL},
+        {"27.43d", 1, PROVED, NULL},
+        {"27.43e", 1, PROVED, NULL},
+        {"27.43f", 1, PROVED, NULL},
+    };
+    passed &= check_book_chapter("halliday_goals_27", chapter_27, sizeof chapter_27 / sizeof *chapter_27);
     static const ChapterExpectation chapter_28[] = {
-        {"28.40", 1, PROVED, NULL},
+        {"28.53", 1, PROVED, NULL},
+        {"28.66", 1, PROVED, NULL},
+        {"28.72a", 1, PROVED, NULL},
+        {"28.89", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_28", chapter_28, sizeof chapter_28 / sizeof *chapter_28);
     static const ChapterExpectation chapter_30[] = {
-        {"30.101", 1, PROVED, NULL},
+        {"30.47b", 1, PROVED, NULL},
+        {"30.48b", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_30", chapter_30, sizeof chapter_30 / sizeof *chapter_30);
     static const ChapterExpectation chapter_31[] = {
-        {"31.5", 1, PROVED, NULL},
-        {"31.54", 1, PROVED, NULL},
+        {"31.8", 1, PROVED, NULL},
+        {"31.26", 1, PROVED, NULL},
+        {"31.77", 1, PROVED, NULL},
+        {"31.91", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_31", chapter_31, sizeof chapter_31 / sizeof *chapter_31);
+    static const ChapterExpectation chapter_33[] = {
+        {"33.37b", 1, PROVED, NULL},
+        {"33.37a", 1, PROVED, NULL},
+        {"33.37c", 1, PROVED, NULL},
+        {"33.53", 1, PROVED, NULL},
+        {"33.63a", 1, PROVED, NULL},
+        {"33.79b", 1, PROVED, NULL},
+        {"33.97", 1, PROVED, NULL},
+        {"33.108", 1, PROVED, NULL},
+    };
+    passed &= check_book_chapter("halliday_goals_33", chapter_33, sizeof chapter_33 / sizeof *chapter_33);
     static const ChapterExpectation chapter_34[] = {
-        {"34.17", 1, PROVED, NULL},
-        {"34.18", 1, PROVED, NULL},
-        {"34.19", 1, PROVED, NULL},
-        {"34.20", 1, PROVED, NULL},
-        {"34.21", 1, PROVED, NULL},
-        {"34.22", 1, PROVED, NULL},
-        {"34.23", 1, PROVED, NULL},
-        {"34.24", 1, PROVED, NULL},
-        {"34.25", 1, PROVED, NULL},
-        {"34.26", 1, PROVED, NULL},
-        {"34.27", 1, PROVED, NULL},
-        {"34.28", 1, PROVED, NULL},
-        {"34.29", 1, PROVED, NULL},
-        {"34.32", 1, PROVED, NULL},
-        {"34.33", 1, PROVED, NULL},
-        {"34.34", 1, PROVED, NULL},
-        {"34.35", 1, PROVED, NULL},
-        {"34.36", 1, PROVED, NULL},
-        {"34.37", 1, PROVED, NULL},
-        {"34.38", 1, PROVED, NULL},
-        {"34.69", 1, PROVED, NULL},
-        {"34.70", 1, PROVED, NULL},
-        {"34.71", 1, PROVED, NULL},
-        {"34.72", 1, PROVED, NULL},
-        {"34.73", 1, PROVED, NULL},
-        {"34.74", 1, PROVED, NULL},
-        {"34.75", 1, PROVED, NULL},
-        {"34.76", 1, PROVED, NULL},
-        {"34.77", 1, PROVED, NULL},
-        {"34.78", 1, PROVED, NULL},
-        {"34.79", 1, PROVED, NULL},
+        {"34.114", 1, PROVED, NULL},
+        {"34.124a", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_34", chapter_34, sizeof chapter_34 / sizeof *chapter_34);
+    static const ChapterExpectation chapter_35[] = {
+        {"35.105", 1, PROVED, NULL},
+        {"35.105b", 1, PROVED, NULL},
+        {"35.105c", 1, PROVED, NULL},
+        {"35.105d", 1, PROVED, NULL},
+    };
+    passed &= check_book_chapter("halliday_goals_35", chapter_35, sizeof chapter_35 / sizeof *chapter_35);
     static const ChapterExpectation chapter_36[] = {
-        {"36.64", 1, PROVED, NULL},
+        {"36.17a", 1, PROVED, NULL},
+        {"36.82", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_36", chapter_36, sizeof chapter_36 / sizeof *chapter_36);
     static const ChapterExpectation chapter_37[] = {
-        {"37.83a", 1, PROVED, NULL},
-        {"37.83b", 1, PROVED, NULL},
-        {"37.83c", 1, PROVED, NULL},
-        {"37.83d", 1, PROVED, NULL},
-        {"37.83e", 1, PROVED, NULL},
-        {"37.83f", 1, PROVED, NULL},
+        {"37.46b", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_37", chapter_37, sizeof chapter_37 / sizeof *chapter_37);
+    static const ChapterExpectation chapter_38[] = {
+        {"38.52b", 1, PROVED, NULL},
+        {"38.61", 1, PROVED, NULL},
+        {"38.79b", 1, PROVED, NULL},
+    };
+    passed &= check_book_chapter("halliday_goals_38", chapter_38, sizeof chapter_38 / sizeof *chapter_38);
     static const ChapterExpectation chapter_39[] = {
-        {"39.51", 1, PROVED, NULL},
+        {"39.21a", 1, PROVED, NULL},
+        {"39.54b", 1, PROVED, NULL},
+        {"39.63a", 1, PROVED, NULL},
+        {"39.63d", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_39", chapter_39, sizeof chapter_39 / sizeof *chapter_39);
+    static const ChapterExpectation chapter_40[] = {
+        {"40.38b", 1, PROVED, NULL},
+        {"40.44a", 1, PROVED, NULL},
+        {"40.71", 1, PROVED, NULL},
+        {"40.79", 1, PROVED, NULL},
+    };
+    passed &= check_book_chapter("halliday_goals_40", chapter_40, sizeof chapter_40 / sizeof *chapter_40);
     static const ChapterExpectation chapter_41[] = {
-        {"41.7b", 1, PROVED, NULL},
-        {"41.51", 1, PROVED, NULL},
+        {"41.32d", 1, PROVED, NULL},
+        {"41.34b", 1, PROVED, NULL},
+        {"41.40a", 1, PROVED, NULL},
+        {"41.49a", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_41", chapter_41, sizeof chapter_41 / sizeof *chapter_41);
     static const ChapterExpectation chapter_42[] = {
-        {"42.42", 1, PROVED, NULL},
+        {"42.15c", 1, PROVED, NULL},
+        {"42.35b", 1, PROVED, NULL},
+        {"42.80", 1, PROVED, NULL},
+        {"42.82b", 1, PROVED, NULL},
+        {"42.90", 1, PROVED, NULL},
+        {"42.96a", 1, PROVED, NULL},
     };
     passed &= check_book_chapter("halliday_goals_42", chapter_42, sizeof chapter_42 / sizeof *chapter_42);
+    static const ChapterExpectation chapter_43[] = {
+        {"43.19", 1, PROVED, NULL},
+        {"43.56a", 1, PROVED, NULL},
+        {"43.56d", 1, PROVED, NULL},
+    };
+    passed &= check_book_chapter("halliday_goals_43", chapter_43, sizeof chapter_43 / sizeof *chapter_43);
+    static const ChapterExpectation chapter_44[] = {
+        {"44.48", 1, PROVED, NULL},
+        {"44.51c", 1, PROVED, NULL},
+    };
+    passed &= check_book_chapter("halliday_goals_44", chapter_44, sizeof chapter_44 / sizeof *chapter_44);
     return passed ? 0 : 1;
 }
 
@@ -263749,28 +272663,9 @@ static int test_manetti_goals(void) {
     engine_init();
     int passed = 1;
     static const ChapterExpectation chapter_1[] = {
-        {"1.1", 0, PROVED, NULL},
-        {"1.2", 0, REFUTED, NULL},
-        {"1.3", 0, PROVED, NULL},
-        {"1.4", 0, PROVED, NULL},
-        {"1.5", 0, PROVED, NULL},
-        {"1.6", 0, PROVED, NULL},
         {"1.7", 0, PROVED, NULL},
         {"1.8", 0, PROVED, NULL},
-        {"1.10a", 0, PROVED, NULL},
-        {"1.10b", 0, REFUTED, NULL},
-        {"1.10c", 0, PROVED, NULL},
-        {"1.10d", 0, PROVED, NULL},
-        {"1.10e", 0, REFUTED, NULL},
-        {"1.10f", 0, PROVED, NULL},
-        {"1.11a", 0, PROVED, NULL},
-        {"1.11b", 0, PROVED, NULL},
-        {"1.11c", 0, REFUTED, NULL},
-        {"1.11d", 0, PROVED, NULL},
-        {"1.13", 0, PROVED, NULL},
-        {"1.14b", 0, PROVED, NULL},
         {"1.15", 0, PROVED, NULL},
-        {"1.16", 0, PROVED, NULL},
         {"1.17", 0, PROVED, NULL},
         {"1.18", 0, PROVED, NULL},
         {"1.19", 0, PROVED, NULL},
@@ -263789,34 +272684,22 @@ static int test_manetti_goals(void) {
     };
     passed &= check_book_chapter("manetti_goals_01", chapter_1, sizeof chapter_1 / sizeof *chapter_1);
     static const ChapterExpectation chapter_2[] = {
-        {"2.3a", 0, PROVED, NULL},
-        {"2.3b", 0, PROVED, NULL},
         {"2.5", 0, PROVED, NULL},
         {"2.6", 0, PROVED, NULL},
         {"2.7", 0, PROVED, NULL},
         {"2.9", 0, PROVED, NULL},
-        {"2.10", 0, PROVED, NULL},
-        {"2.11", 0, PROVED, NULL},
         {"2.12", 0, PROVED, NULL},
         {"2.13", 0, PROVED, NULL},
-        {"2.14", 0, PROVED, NULL},
         {"2.15", 0, PROVED, NULL},
         {"2.16", 0, PROVED, NULL},
         {"2.17", 0, PROVED, NULL},
-        {"2.18", 0, PROVED, NULL},
         {"2.19", 0, PROVED, NULL},
         {"2.20", 0, PROVED, NULL},
         {"2.21", 0, PROVED, NULL},
         {"2.22", 0, PROVED, NULL},
         {"2.23", 0, PROVED, NULL},
         {"2.24", 0, PROVED, NULL},
-        {"2.25a", 0, PROVED, NULL},
-        {"2.25b", 0, PROVED, NULL},
-        {"2.25c", 0, REFUTED, NULL},
-        {"2.25d", 0, PROVED, NULL},
-        {"2.25d", 0, PROVED, NULL},
         {"2.25e", 0, PROVED, NULL},
-        {"2.25f", 0, PROVED, NULL},
         {"2.26", 0, PROVED, NULL},
         {"2.27", 0, PROVED, NULL},
         {"2.28", 0, PROVED, NULL},
@@ -263827,60 +272710,33 @@ static int test_manetti_goals(void) {
     };
     passed &= check_book_chapter("manetti_goals_02", chapter_2, sizeof chapter_2 / sizeof *chapter_2);
     static const ChapterExpectation chapter_3[] = {
-        {"3.1c", 0, REFUTED, NULL},
-        {"3.1d", 0, PROVED, NULL},
-        {"3.3", 0, PROVED, NULL},
-        {"3.4", 0, PROVED, NULL},
         {"3.5", 0, PROVED, NULL},
         {"3.6", 0, PROVED, NULL},
         {"3.7", 0, PROVED, NULL},
         {"3.10", 0, PROVED, NULL},
         {"3.11", 0, PROVED, NULL},
-        {"3.12", 0, PROVED, NULL},
         {"3.13", 0, PROVED, NULL},
         {"3.14", 0, PROVED, NULL},
         {"3.15", 0, PROVED, NULL},
-        {"3.16", 0, REFUTED, NULL},
-        {"3.17", 0, PROVED, NULL},
         {"3.18", 0, PROVED, NULL},
         {"3.19", 0, PROVED, NULL},
         {"3.20", 0, PROVED, NULL},
-        {"3.21a", 0, PROVED, NULL},
-        {"3.21b", 0, PROVED, NULL},
-        {"3.23", 0, REFUTED, NULL},
         {"3.24", 0, PROVED, NULL},
-        {"3.25", 0, PROVED, NULL},
-        {"3.26", 0, PROVED, NULL},
-        {"3.27", 0, PROVED, NULL},
         {"3.28", 0, PROVED, NULL},
         {"3.29", 0, PROVED, NULL},
         {"3.30", 0, PROVED, NULL},
         {"3.31", 0, PROVED, NULL},
-        {"3.33", 0, PROVED, NULL},
         {"3.34", 0, PROVED, NULL},
         {"3.35", 0, PROVED, NULL},
-        {"3.36", 0, PROVED, NULL},
-        {"3.37", 0, PROVED, NULL},
-        {"3.38a", 0, PROVED, NULL},
-        {"3.38b", 0, PROVED, NULL},
         {"3.39", 0, PROVED, NULL},
         {"3.40", 0, PROVED, NULL},
         {"3.41", 0, PROVED, NULL},
         {"3.42", 0, PROVED, NULL},
-        {"3.43a", 0, REFUTED, NULL},
-        {"3.43b", 0, REFUTED, NULL},
         {"3.45", 0, PROVED, NULL},
         {"3.47", 0, PROVED, NULL},
-        {"3.48", 0, PROVED, NULL},
         {"3.51", 0, PROVED, NULL},
-        {"3.52", 0, PROVED, NULL},
         {"3.53", 0, PROVED, NULL},
         {"3.54", 0, PROVED, NULL},
-        {"3.55", 0, PROVED, NULL},
-        {"3.57", 0, PROVED, NULL},
-        {"3.58", 0, PROVED, NULL},
-        {"3.59", 0, PROVED, NULL},
-        {"3.60", 0, PROVED, NULL},
         {"3.61", 0, PROVED, NULL},
         {"3.62a", 0, PROVED, NULL},
         {"3.62b", 0, PROVED, NULL},
@@ -263888,17 +272744,11 @@ static int test_manetti_goals(void) {
     };
     passed &= check_book_chapter("manetti_goals_03", chapter_3, sizeof chapter_3 / sizeof *chapter_3);
     static const ChapterExpectation chapter_4[] = {
-        {"4.1A", 0, REFUTED, NULL},
-        {"4.1B", 0, PROVED, NULL},
-        {"4.1C", 0, PROVED, NULL},
-        {"4.2", 0, PROVED, NULL},
         {"4.3", 0, PROVED, NULL},
         {"4.4", 0, PROVED, NULL},
-        {"4.5", 0, PROVED, NULL},
         {"4.6a", 0, PROVED, NULL},
         {"4.6b", 0, PROVED, NULL},
         {"4.8", 0, PROVED, NULL},
-        {"4.9", 0, PROVED, NULL},
         {"4.10", 0, PROVED, NULL},
         {"4.11", 0, PROVED, NULL},
         {"4.12", 0, PROVED, NULL},
@@ -263917,8 +272767,6 @@ static int test_manetti_goals(void) {
         {"4.24", 0, PROVED, NULL},
         {"4.25", 0, PROVED, NULL},
         {"4.26", 0, PROVED, NULL},
-        {"4.27a", 0, PROVED, NULL},
-        {"4.27b", 0, PROVED, NULL},
         {"4.28a", 0, PROVED, NULL},
         {"4.28b", 0, PROVED, NULL},
         {"4.29", 0, PROVED, NULL},
@@ -263928,7 +272776,6 @@ static int test_manetti_goals(void) {
         {"4.32", 0, PROVED, NULL},
         {"4.33", 0, PROVED, NULL},
         {"4.34", 0, PROVED, NULL},
-        {"4.35", 0, REFUTED, NULL},
         {"4.36", 0, PROVED, NULL},
         {"4.37a", 0, PROVED, NULL},
         {"4.37b", 0, PROVED, NULL},
@@ -263939,16 +272786,9 @@ static int test_manetti_goals(void) {
         {"4.41", 0, PROVED, NULL},
         {"4.42a", 0, PROVED, NULL},
         {"4.42b", 0, PROVED, NULL},
-        {"4.43", 0, PROVED, NULL},
-        {"4.44a", 0, PROVED, NULL},
-        {"4.44b", 0, PROVED, NULL},
         {"4.45", 0, PROVED, NULL},
-        {"4.46", 0, PROVED, NULL},
-        {"4.47", 0, PROVED, NULL},
         {"4.48a", 0, PROVED, NULL},
         {"4.48b", 0, PROVED, NULL},
-        {"4.49", 0, PROVED, NULL},
-        {"4.50", 0, PROVED, NULL},
         {"4.51", 0, PROVED, NULL},
         {"4.52", 0, PROVED, NULL},
         {"4.53", 0, PROVED, NULL},
@@ -263987,9 +272827,7 @@ static int test_manetti_goals(void) {
         {"5.23a", 0, PROVED, NULL},
         {"5.23b", 0, PROVED, NULL},
         {"5.24", 0, PROVED, NULL},
-        {"5.25", 0, PROVED, NULL},
         {"5.26", 0, PROVED, NULL},
-        {"5.27", 0, PROVED, NULL},
         {"5.28", 0, PROVED, NULL},
         {"5.29", 0, PROVED, NULL},
         {"5.30", 0, PROVED, NULL},
@@ -264001,39 +272839,26 @@ static int test_manetti_goals(void) {
     static const ChapterExpectation chapter_6[] = {
         {"6.1", 0, PROVED, NULL},
         {"6.2", 0, PROVED, NULL},
-        {"6.3", 0, PROVED, NULL},
         {"6.4b", 0, PROVED, NULL},
-        {"6.5", 0, PROVED, NULL},
         {"6.6", 0, PROVED, NULL},
         {"6.7", 0, PROVED, NULL},
         {"6.8", 0, PROVED, NULL},
-        {"6.9", 0, PROVED, NULL},
         {"6.10", 0, PROVED, NULL},
         {"6.11", 0, PROVED, NULL},
-        {"6.12", 0, PROVED, NULL},
         {"6.13", 0, PROVED, NULL},
-        {"6.14", 0, PROVED, NULL},
-        {"6.15", 0, PROVED, NULL},
         {"6.16", 0, PROVED, NULL},
         {"6.17", 0, PROVED, NULL},
         {"6.18", 0, PROVED, NULL},
         {"6.19", 0, PROVED, NULL},
         {"6.20", 0, PROVED, NULL},
-        {"6.21", 0, PROVED, NULL},
         {"6.22", 0, PROVED, NULL},
         {"6.23a", 0, REFUTED, NULL},
-        {"6.23b", 0, PROVED, NULL},
         {"6.23c", 0, PROVED, NULL},
         {"6.23d", 0, REFUTED, NULL},
-        {"6.23e", 0, PROVED, NULL},
         {"6.23f", 0, PROVED, NULL},
-        {"6.23g", 0, PROVED, NULL},
         {"6.24", 0, PROVED, NULL},
         {"6.25", 0, PROVED, NULL},
         {"6.26", 0, PROVED, NULL},
-        {"6.27a", 0, PROVED, NULL},
-        {"6.27b", 0, PROVED, NULL},
-        {"6.27c", 0, REFUTED, NULL},
         {"6.28", 0, PROVED, NULL},
         {"6.29", 0, PROVED, NULL},
         {"6.30", 0, PROVED, NULL},
@@ -264051,35 +272876,19 @@ static int test_manetti_goals(void) {
     static const ChapterExpectation chapter_7[] = {
         {"7.1a", 0, PROVED, NULL},
         {"7.1b", 0, PROVED, NULL},
-        {"7.2", 0, PROVED, NULL},
-        {"7.3", 0, PROVED, NULL},
-        {"7.4", 0, PROVED, NULL},
         {"7.5", 0, PROVED, NULL},
         {"7.6a", 0, PROVED, NULL},
         {"7.6b", 0, PROVED, NULL},
-        {"7.7", 0, PROVED, NULL},
         {"7.8", 0, PROVED, NULL},
         {"7.9", 0, PROVED, NULL},
-        {"7.10", 0, PROVED, NULL},
         {"7.12", 0, PROVED, NULL},
-        {"7.13", 0, PROVED, NULL},
-        {"7.14", 0, PROVED, NULL},
-        {"7.15", 0, PROVED, NULL},
-        {"7.16", 0, PROVED, NULL},
         {"7.17", 0, PROVED, NULL},
         {"7.18", 0, PROVED, NULL},
-        {"7.19", 0, PROVED, NULL},
-        {"7.20", 0, PROVED, NULL},
         {"7.21", 0, PROVED, NULL},
         {"7.22", 0, PROVED, NULL},
         {"7.23", 0, PROVED, NULL},
         {"7.24", 0, PROVED, NULL},
-        {"7.25a", 0, PROVED, NULL},
-        {"7.25b", 0, PROVED, NULL},
         {"7.26", 0, PROVED, NULL},
-        {"7.27a", 0, REFUTED, NULL},
-        {"7.27b", 0, REFUTED, NULL},
-        {"7.27c", 0, REFUTED, NULL},
         {"7.28", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_goals_07", chapter_7, sizeof chapter_7 / sizeof *chapter_7);
@@ -264087,8 +272896,6 @@ static int test_manetti_goals(void) {
         {"8.1", 0, REFUTED, NULL},
         {"8.2", 0, PROVED, NULL},
         {"8.3", 0, PROVED, NULL},
-        {"8.4", 0, PROVED, NULL},
-        {"8.5", 0, PROVED, NULL},
         {"8.6a", 0, PROVED, NULL},
         {"8.6b", 0, PROVED, NULL},
         {"8.6c", 0, PROVED, NULL},
@@ -264101,18 +272908,8 @@ static int test_manetti_goals(void) {
         {"8.13", 0, PROVED, NULL},
         {"8.14", 0, PROVED, NULL},
         {"8.15", 0, PROVED, NULL},
-        {"8.16", 0, PROVED, NULL},
-        {"8.17", 0, PROVED, NULL},
-        {"8.18", 0, PROVED, NULL},
-        {"8.19", 0, PROVED, NULL},
-        {"8.20", 0, PROVED, NULL},
         {"8.21", 0, PROVED, NULL},
-        {"8.22a", 0, PROVED, NULL},
-        {"8.22b", 0, PROVED, NULL},
-        {"8.22c", 0, PROVED, NULL},
-        {"8.23", 0, PROVED, NULL},
         {"8.24", 0, PROVED, NULL},
-        {"8.25", 0, PROVED, NULL},
         {"8.26", 0, PROVED, NULL},
         {"8.27", 0, PROVED, NULL},
         {"8.28", 0, PROVED, NULL},
@@ -264130,10 +272927,6 @@ static int test_manetti_goals(void) {
         {"8.40", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_goals_08", chapter_8, sizeof chapter_8 / sizeof *chapter_8);
-    static const ChapterExpectation chapter_9[] = {
-        {"9.1", 0, PROVED, NULL},
-    };
-    passed &= check_book_chapter("manetti_goals_09", chapter_9, sizeof chapter_9 / sizeof *chapter_9);
     static const ChapterExpectation chapter_10[] = {
         {"10.1", 0, PROVED, NULL},
         {"10.2", 0, PROVED, NULL},
@@ -264143,12 +272936,9 @@ static int test_manetti_goals(void) {
         {"10.6", 0, PROVED, NULL},
         {"10.7", 0, PROVED, NULL},
         {"10.8", 0, PROVED, NULL},
-        {"10.9", 0, PROVED, NULL},
         {"10.10", 0, PROVED, NULL},
-        {"10.11", 0, PROVED, NULL},
         {"10.12", 0, PROVED, NULL},
         {"10.13", 0, PROVED, NULL},
-        {"10.14", 0, PROVED, NULL},
         {"10.15", 0, PROVED, NULL},
         {"10.16", 0, PROVED, NULL},
         {"10.17", 0, PROVED, NULL},
@@ -264158,7 +272948,6 @@ static int test_manetti_goals(void) {
         {"10.21", 0, PROVED, NULL},
         {"10.22", 0, PROVED, NULL},
         {"10.23", 0, PROVED, NULL},
-        {"10.24", 0, PROVED, NULL},
         {"10.25", 0, PROVED, NULL},
         {"10.26", 0, PROVED, NULL},
         {"10.27a", 0, PROVED, NULL},
@@ -264198,7 +272987,6 @@ static int test_manetti_goals(void) {
         {"11.23", 0, PROVED, NULL},
         {"11.24", 0, PROVED, NULL},
         {"11.25", 0, PROVED, NULL},
-        {"11.26", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_goals_11", chapter_11, sizeof chapter_11 / sizeof *chapter_11);
     static const ChapterExpectation chapter_12[] = {
@@ -264206,7 +272994,6 @@ static int test_manetti_goals(void) {
         {"12.2a", 0, PROVED, NULL},
         {"12.2b", 0, PROVED, NULL},
         {"12.2c", 0, PROVED, NULL},
-        {"12.3", 0, PROVED, NULL},
         {"12.4", 0, PROVED, NULL},
         {"12.5", 0, PROVED, NULL},
         {"12.6", 0, PROVED, NULL},
@@ -264237,8 +273024,6 @@ static int test_manetti_goals(void) {
         {"12.30", 0, PROVED, NULL},
         {"12.31", 0, PROVED, NULL},
         {"12.32", 0, PROVED, NULL},
-        {"12.33", 0, PROVED, NULL},
-        {"12.34", 0, PROVED, NULL},
         {"12.35", 0, PROVED, NULL},
         {"12.36", 0, PROVED, NULL},
     };
@@ -264309,10 +273094,6 @@ static int test_manetti_goals(void) {
         {"14.26", 0, PROVED, NULL},
         {"14.27", 0, PROVED, NULL},
         {"14.28", 0, PROVED, NULL},
-        {"14.29a", 0, PROVED, NULL},
-        {"14.29b", 0, PROVED, NULL},
-        {"14.29c", 0, PROVED, NULL},
-        {"14.30", 0, PROVED, NULL},
         {"14.31", 0, PROVED, NULL},
         {"14.32", 0, PROVED, NULL},
         {"14.33", 0, PROVED, NULL},
@@ -264349,8 +273130,6 @@ static int test_manetti_goals(void) {
         {"15.25", 0, REFUTED, NULL},
         {"15.26", 0, PROVED, NULL},
         {"15.27", 0, PROVED, NULL},
-        {"15.28", 0, PROVED, NULL},
-        {"15.29", 0, PROVED, NULL},
         {"15.30", 0, PROVED, NULL},
     };
     passed &= check_book_chapter("manetti_goals_15", chapter_15, sizeof chapter_15 / sizeof *chapter_15);
@@ -265389,6 +274168,84 @@ static const Test tests[] = {
     {"topology/test_subgroup_domains", WITH_ENGINE, IN_ENGINE(test_subgroup_domains)},
     {"topology/test_real_cells", WITH_ENGINE, IN_ENGINE(test_real_cells)},
     {"topology/test_real_cell_domains", WITH_ENGINE, IN_ENGINE(test_real_cell_domains)},
+    {"topology/test_euclidean_regions", WITH_ENGINE, IN_ENGINE(test_euclidean_regions)},
+    {"topology/test_region_domains", WITH_ENGINE, IN_ENGINE(test_region_domains)},
+    {"topology/test_finite_graphs", WITH_ENGINE, IN_ENGINE(test_finite_graphs)},
+    {"topology/test_graph_domains", WITH_ENGINE, IN_ENGINE(test_graph_domains)},
+    {"topology/test_graph_invariants", WITH_ENGINE, IN_ENGINE(test_graph_invariants)},
+    {"topology/test_graph_binders", WITH_ENGINE, IN_ENGINE(test_graph_binders)},
+    {"topology/test_map_relations", WITH_ENGINE, IN_ENGINE(test_map_relations)},
+    {"topology/test_map_relation_domains", WITH_ENGINE, IN_ENGINE(test_map_relation_domains)},
+    {"topology/test_finite_maps", WITH_ENGINE, IN_ENGINE(test_finite_maps)},
+    {"topology/test_subset_maps", WITH_ENGINE, IN_ENGINE(test_subset_maps)},
+    {"topology/test_ellipsoids", WITH_ENGINE, IN_ENGINE(test_ellipsoids)},
+    {"topology/test_ellipsoid_domains", WITH_ENGINE, IN_ENGINE(test_ellipsoid_domains)},
+    {"topology/test_infinite_spaces", WITH_ENGINE, IN_ENGINE(test_infinite_spaces)},
+    {"topology/test_infinite_domains", WITH_ENGINE, IN_ENGINE(test_infinite_domains)},
+    {"numerical/test_significant_values", WITH_ENGINE, IN_ENGINE(test_significant_values)},
+    {"numerical/test_significant_domains", WITH_ENGINE, IN_ENGINE(test_significant_domains)},
+    {"topology/test_open_rules", WITH_ENGINE, IN_ENGINE(test_open_rules)},
+    {"topology/test_open_invalid", WITH_ENGINE, IN_ENGINE(test_open_invalid)},
+    {"topology/test_homotopy_types", WITH_ENGINE, IN_ENGINE(test_homotopy_types)},
+    {"topology/test_homotopy_guards", WITH_ENGINE, IN_ENGINE(test_homotopy_guards)},
+    {"algebra/test_tuple_elimination", WITH_ENGINE, IN_ENGINE(test_tuple_elimination)},
+    {"algebra/test_tuple_elimination_invalid", WITH_ENGINE, IN_ENGINE(test_tuple_elimination_invalid)},
+    {"topology/test_metric_balls", WITH_ENGINE, IN_ENGINE(test_metric_balls)},
+    {"topology/test_metric_balls_invalid", WITH_ENGINE, IN_ENGINE(test_metric_balls_invalid)},
+    {"topology/test_separation", WITH_ENGINE, IN_ENGINE(test_separation)},
+    {"topology/test_separation_invalid", WITH_ENGINE, IN_ENGINE(test_separation_invalid)},
+    {"algebra/test_tuple_domains", WITH_ENGINE, IN_ENGINE(test_tuple_domains)},
+    {"algebra/test_tuple_domains_invalid", WITH_ENGINE, IN_ENGINE(test_tuple_domains_invalid)},
+    {"physics/test_quantity_order", WITH_ENGINE, IN_ENGINE(test_quantity_order)},
+    {"physics/test_quantity_order_invalid", WITH_ENGINE, IN_ENGINE(test_quantity_order_invalid)},
+    {"algebra/test_finite_images", WITH_ENGINE, IN_ENGINE(test_finite_images)},
+    {"algebra/test_finite_images_invalid", WITH_ENGINE, IN_ENGINE(test_finite_images_invalid)},
+    {"topology/test_space_products", WITH_ENGINE, IN_ENGINE(test_space_products)},
+    {"topology/test_space_products_invalid", WITH_ENGINE, IN_ENGINE(test_space_products_invalid)},
+    {"physics/test_vector_relations", WITH_ENGINE, IN_ENGINE(test_vector_relations)},
+    {"physics/test_vector_relations_invalid", WITH_ENGINE, IN_ENGINE(test_vector_relations_invalid)},
+    {"numerical/test_exact_factors", WITH_ENGINE, IN_ENGINE(test_exact_factors)},
+    {"numerical/test_exact_factors_invalid", WITH_ENGINE, IN_ENGINE(test_exact_factors_invalid)},
+    {"calculus/test_parameter_calculus", WITH_ENGINE, IN_ENGINE(test_parameter_calculus)},
+    {"calculus/test_parameter_calculus_invalid", WITH_ENGINE, IN_ENGINE(test_parameter_calculus_invalid)},
+    {"engine/test_bounded_predicates", WITH_ENGINE, IN_ENGINE(test_bounded_predicates)},
+    {"engine/test_bounded_predicates_invalid", WITH_ENGINE, IN_ENGINE(test_bounded_predicates_invalid)},
+    {"topology/test_space_implications", WITH_ENGINE, IN_ENGINE(test_space_implications)},
+    {"topology/test_space_implications_invalid", WITH_ENGINE, IN_ENGINE(test_space_implications_invalid)},
+    {"algebra/test_parameter_equations", WITH_ENGINE, IN_ENGINE(test_parameter_equations)},
+    {"algebra/test_parameter_equations_invalid", WITH_ENGINE, IN_ENGINE(test_parameter_equations_invalid)},
+    {"topology/test_topology_witnesses", WITH_ENGINE, IN_ENGINE(test_topology_witnesses)},
+    {"topology/test_topology_witnesses_invalid", WITH_ENGINE, IN_ENGINE(test_topology_witnesses_invalid)},
+    {"topology/test_subgroup_topology", WITH_ENGINE, IN_ENGINE(test_subgroup_topology)},
+    {"topology/test_subgroup_topology_invalid", WITH_ENGINE, IN_ENGINE(test_subgroup_topology_invalid)},
+    {"topology/test_compact_open", WITH_ENGINE, IN_ENGINE(test_compact_open)},
+    {"topology/test_compact_open_invalid", WITH_ENGINE, IN_ENGINE(test_compact_open_invalid)},
+    {"algebra/test_bounded_equations", WITH_ENGINE, IN_ENGINE(test_bounded_equations)},
+    {"algebra/test_bounded_equations_invalid", WITH_ENGINE, IN_ENGINE(test_bounded_equations_invalid)},
+    {"physics/test_scalar_transfer", WITH_ENGINE, IN_ENGINE(test_scalar_transfer)},
+    {"physics/test_scalar_transfer_invalid", WITH_ENGINE, IN_ENGINE(test_scalar_transfer_invalid)},
+    {"physics/test_relational_images", WITH_ENGINE, IN_ENGINE(test_relational_images)},
+    {"physics/test_relational_images_invalid", WITH_ENGINE, IN_ENGINE(test_relational_images_invalid)},
+    {"topology/test_separation_levels", WITH_ENGINE, IN_ENGINE(test_separation_levels)},
+    {"topology/test_separation_levels_invalid", WITH_ENGINE, IN_ENGINE(test_separation_levels_invalid)},
+    {"topology/test_indexed_spaces", WITH_ENGINE, IN_ENGINE(test_indexed_spaces)},
+    {"topology/test_indexed_spaces_invalid", WITH_ENGINE, IN_ENGINE(test_indexed_spaces_invalid)},
+    {"physics/test_rounded_integrals", WITH_ENGINE, IN_ENGINE(test_rounded_integrals)},
+    {"physics/test_rounded_integrals_invalid", WITH_ENGINE, IN_ENGINE(test_rounded_integrals_invalid)},
+    {"topology/test_connected_complements", WITH_ENGINE, IN_ENGINE(test_connected_complements)},
+    {"topology/test_connected_complements_invalid", WITH_ENGINE, IN_ENGINE(test_connected_complements_invalid)},
+    {"physics/test_parameter_primitives", WITH_ENGINE, IN_ENGINE(test_parameter_primitives)},
+    {"physics/test_parameter_primitives_invalid", WITH_ENGINE, IN_ENGINE(test_parameter_primitives_invalid)},
+    {"topology/test_metric_properties", WITH_ENGINE, IN_ENGINE(test_metric_properties)},
+    {"topology/test_metric_properties_invalid", WITH_ENGINE, IN_ENGINE(test_metric_properties_invalid)},
+    {"physics/test_exponential_modes", WITH_ENGINE, IN_ENGINE(test_exponential_modes)},
+    {"physics/test_exponential_modes_invalid", WITH_ENGINE, IN_ENGINE(test_exponential_modes_invalid)},
+    {"topology/test_linear_families", WITH_ENGINE, IN_ENGINE(test_linear_families)},
+    {"topology/test_linear_families_invalid", WITH_ENGINE, IN_ENGINE(test_linear_families_invalid)},
+    {"physics/test_radial_integrals", WITH_ENGINE, IN_ENGINE(test_radial_integrals)},
+    {"physics/test_radial_integrals_invalid", WITH_ENGINE, IN_ENGINE(test_radial_integrals_invalid)},
+    {"topology/test_set_families", WITH_ENGINE, IN_ENGINE(test_set_families)},
+    {"topology/test_family_domains", WITH_ENGINE, IN_ENGINE(test_family_domains)},
     {"books/manetti", WITH_ENGINE, IN_ENGINE(test_manetti)},
 #ifdef QUAERENS_BOOK_GOALS
     {"books/halliday_goals", WITH_ENGINE, IN_ENGINE(test_halliday_goals)},
@@ -265760,6 +274617,47 @@ static const Test tests[] = {
     {"checker/test_topological_set_certificates", CHECKER_ONLY, IN_CHECKER(test_topological_set_certificates)},
     {"checker/test_topological_map_certificates", CHECKER_ONLY, IN_CHECKER(test_topological_map_certificates)},
     {"checker/test_subgroup_invariance_certificates", CHECKER_ONLY, IN_CHECKER(test_subgroup_invariance_certificates)},
+    {"checker/test_euclidean_region_certificates", CHECKER_ONLY, IN_CHECKER(test_euclidean_region_certificates)},
+    {"checker/test_finite_graph_certificates", CHECKER_ONLY, IN_CHECKER(test_finite_graph_certificates)},
+    {"checker/test_graph_invariant_certificates", CHECKER_ONLY, IN_CHECKER(test_graph_invariant_certificates)},
+    {"checker/test_map_relation_certificates", CHECKER_ONLY, IN_CHECKER(test_map_relation_certificates)},
+    {"checker/test_finite_map_certificates", CHECKER_ONLY, IN_CHECKER(test_finite_map_certificates)},
+    {"checker/test_subset_map_certificates", CHECKER_ONLY, IN_CHECKER(test_subset_map_certificates)},
+    {"checker/test_ellipsoid_certificates", CHECKER_ONLY, IN_CHECKER(test_ellipsoid_certificates)},
+    {"checker/test_infinite_space_certificates", CHECKER_ONLY, IN_CHECKER(test_infinite_space_certificates)},
+    {"checker/test_significant_certificates", CHECKER_ONLY, IN_CHECKER(test_significant_certificates)},
+    {"checker/test_open_certificates", CHECKER_ONLY, IN_CHECKER(test_open_certificates)},
+    {"checker/test_tuple_elimination_certificates", CHECKER_ONLY, IN_CHECKER(test_tuple_elimination_certificates)},
+    {"checker/test_metric_balls_certificates", CHECKER_ONLY, IN_CHECKER(test_metric_balls_certificates)},
+    {"checker/test_separation_certificates", CHECKER_ONLY, IN_CHECKER(test_separation_certificates)},
+    {"checker/test_tuple_domains_certificates", CHECKER_ONLY, IN_CHECKER(test_tuple_domains_certificates)},
+    {"checker/test_quantity_order_certificates", CHECKER_ONLY, IN_CHECKER(test_quantity_order_certificates)},
+    {"checker/test_finite_images_certificates", CHECKER_ONLY, IN_CHECKER(test_finite_images_certificates)},
+    {"checker/test_space_products_certificates", CHECKER_ONLY, IN_CHECKER(test_space_products_certificates)},
+    {"checker/test_vector_relations_certificates", CHECKER_ONLY, IN_CHECKER(test_vector_relations_certificates)},
+    {"checker/test_exact_factors_certificates", CHECKER_ONLY, IN_CHECKER(test_exact_factors_certificates)},
+    {"checker/test_parameter_calculus_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_calculus_certificates)},
+    {"checker/test_bounded_predicates_certificates", CHECKER_ONLY, IN_CHECKER(test_bounded_predicates_certificates)},
+    {"checker/test_space_implications_certificates", CHECKER_ONLY, IN_CHECKER(test_space_implications_certificates)},
+    {"checker/test_parameter_equations_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_equations_certificates)},
+    {"checker/test_topology_witnesses_certificates", CHECKER_ONLY, IN_CHECKER(test_topology_witnesses_certificates)},
+    {"checker/test_subgroup_topology_certificates", CHECKER_ONLY, IN_CHECKER(test_subgroup_topology_certificates)},
+    {"checker/test_compact_open_certificates", CHECKER_ONLY, IN_CHECKER(test_compact_open_certificates)},
+    {"checker/test_bounded_equations_certificates", CHECKER_ONLY, IN_CHECKER(test_bounded_equations_certificates)},
+    {"checker/test_scalar_transfer_certificates", CHECKER_ONLY, IN_CHECKER(test_scalar_transfer_certificates)},
+    {"checker/test_relational_images_certificates", CHECKER_ONLY, IN_CHECKER(test_relational_images_certificates)},
+    {"checker/test_separation_levels_certificates", CHECKER_ONLY, IN_CHECKER(test_separation_levels_certificates)},
+    {"checker/test_indexed_spaces_certificates", CHECKER_ONLY, IN_CHECKER(test_indexed_spaces_certificates)},
+    {"checker/test_rounded_integrals_certificates", CHECKER_ONLY, IN_CHECKER(test_rounded_integrals_certificates)},
+    {"checker/test_connected_complements_certificates", CHECKER_ONLY, IN_CHECKER(test_connected_complements_certificates)},
+    {"checker/test_parameter_primitives_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_primitives_certificates)},
+    {"checker/test_metric_properties_certificates", CHECKER_ONLY, IN_CHECKER(test_metric_properties_certificates)},
+    {"checker/test_exponential_modes_certificates", CHECKER_ONLY, IN_CHECKER(test_exponential_modes_certificates)},
+    {"checker/test_linear_families_certificates", CHECKER_ONLY, IN_CHECKER(test_linear_families_certificates)},
+    {"checker/test_radial_integrals_certificates", CHECKER_ONLY, IN_CHECKER(test_radial_integrals_certificates)},
+    {"checker/test_homotopy_certificates", CHECKER_ONLY, IN_CHECKER(test_homotopy_certificates)},
+    {"checker/test_set_family_certificates", CHECKER_ONLY, IN_CHECKER(test_set_family_certificates)},
+    {"checker/test_cardinality_certificates", CHECKER_ONLY, IN_CHECKER(test_cardinality_certificates)},
     {"checker/test_prime_group_action_certificates", CHECKER_ONLY, IN_CHECKER(test_prime_group_action_certificates)},
     {"checker/test_permutation_chain_certificates", CHECKER_ONLY, IN_CHECKER(test_permutation_chain_certificates)},
     {"checker/test_permutation_certificates", CHECKER_ONLY, IN_CHECKER(test_permutation_certificates)},

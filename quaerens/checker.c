@@ -259,7 +259,10 @@
  * Per topological-sets si provano identità booleane di insiemi, con
  * chiusure e sottospazi, in ogni spazio topologico anche vuoto, oppure
  * si verifica un controesempio finito. Per un insieme finito esplicito
- * il conteggio riguarda topologie etichettate, senza quozientare per
+ * per una singola topologia si confrontano le cardinalità degli aperti
+ * e del portatore. Il caso con dimensione finita arbitraria consente
+ * soltanto confutazioni tramite una famiglia esplicita di aperti.
+ * Il conteggio riguarda topologie etichettate, senza quozientare per
  * omeomorfismo.
  *
  * Per la retta si certifica la formula nella topologia usuale per
@@ -270,14 +273,114 @@
  * Per topological-maps si controlla che la congiunzione richiesta
  * discenda dai tipi, dalle premesse e dai singoli passi di trasporto,
  * composizione, inversione e prodotto, in spazi topologici arbitrari.
- * Per una confutazione si ricostruiscono invece spazi numerabili,
- * applicazioni coordinate e la violazione delle proprietà richieste.
+ * Per le parti si verifica il verso di ogni immagine e il dominio
+ * dei criteri universali, inclusa l'equivalenza fra aperti e chiusi
+ * nelle controimmagini. Per confutare si ricostruiscono spazi numerabili con applicazioni
+ * coordinate oppure spazi finiti tramite i loro aperti e tutte le
+ * funzioni assegnate. Ogni ipotesi e il fallimento della conclusione
+ * si controllano nello stesso modello.
  *
  * Per subgroup-invariance si verifica la conclusione universale sui
  * sottogruppi del gruppo ambiente, con le sole ipotesi dichiarate,
  * oppure una confutazione su una tavola finita ricontrollata. Le
  * azioni sono quelle canoniche sulle classi. La struttura vettoriale
  * richiesta usa come somma l'operazione del quoziente.
+ *
+ * Per euclidean-region si controlla l'apertura o la chiusura
+ * della regione richiesta come controimmagine continua e combinazione
+ * finita di aperti o di chiusi, oppure la si confuta verificando
+ * esattamente il limite di un cammino affine e tutti i confronti.
+ * Per unioni finite di palle di una stessa forma definita positiva,
+ * il grafo dei contatti certifica la connessione o la connessione
+ * per archi richieste, o la loro negazione. Si ammette il vuoto.
+ * Per le immagini di Z si controllano la divergenza in modulo o
+ * l'appartenenza dei limiti finiti all'immagine, e per confutarne
+ * la chiusura la mancanza di un limite con una proiezione a segno fisso.
+ *
+ * Per finite-graph si certificano la connessione, l'esistenza di un
+ * cammino o circuito euleriano e il rango libero del gruppo fondamentale
+ * di un grafo connesso senza cappi. Per le strade di peso positivo si
+ * controllano la passeggiata chiusa che copre ogni lato e il suo costo
+ * minimo tramite il limite inferiore degli abbinamenti fra dispari.
+ *
+ * Per significant-digits si verifica che l'espressione chiusa è
+ * definita e che la sua immagine arrotondata soddisfa o smentisce
+ * l'uguaglianza proposta. Un angolo senza unità è in radianti.
+ * Per open-rule si decidono gli assiomi di una topologia su ogni
+ * insieme, con al più un punto distinto e taglie fino alla classe
+ * dei non numerabili. Un esito negativo specifica l'assioma violato.
+ * Per tuple-elimination si verifica l'uguaglianza o la disuguaglianza
+ * fra le soluzioni reali o intere di un sistema e le tuple dichiarate.
+ * Ogni cancellazione richiede la prova che il fattore non si annulla.
+ * Per metric-balls la relazione fra due palle aperte è verificata
+ * su tutti gli spazi metrici o con un testimone metrico esplicito.
+ * Per separation si controllano proprietà di separazione, i
+ * singoletti e la connessione delle parti su spazi arbitrari.
+ * Per quantity-order si verifica il segno di ogni differenza
+ * e il valore di verità dell'intera congiunzione adimensionale.
+ * Per product-spaces si controllano in ZFC i confronti fra
+ * cardinali e le proprietà dei prodotti richieste dalla sorgente.
+ * Per i gruppi di omeomorfismi si usa la topologia compatta-aperta.
+ * Per connected-parts si dimostra in ZFC una implicazione sulle
+ * due parti di uno spazio euclideo o localmente euclideo, oppure
+ * si verifica un controesempio euclideo alla stessa implicazione.
+ * Per exponential-modes si certifica una identità per uguaglianza
+ * dei coefficienti dopo sviluppo esponenziale, o la sua falsità per
+ * un residuo reale di segno stretto senza ipotesi aggiuntive.
+ * Per linear-families si dimostra in ZFC una proprietà universale
+ * di parti di uno spazio vettoriale, vettori e basi. Un esito falso
+ * indica un controesempio in uno spazio reale di dimensione finita.
+ * Per metric-properties si controllano implicazioni universali,
+ * esempi di spazi metrici e la costruzione della metrica unitaria.
+ * La distanza di Hausdorff riguarda i chiusi limitati non vuoti.
+ * Per indexed-spaces si dimostra in ZFC il trasporto dichiarato delle
+ * proprietà lungo sottospazi, somme e prodotti. Per separation le
+ * classi estese includono normalità e regolarità in senso T1 e
+ * metrizzabilità, con un modello per ogni profilo.
+ * Per rounded-integral si certifica la verità o falsità del
+ * confronto dopo arrotondamento alle cifre richieste. Si controllano
+ * esistenza del valore, maggiorazione dell'eventuale coda e resto
+ * su ogni intervallo. Non si dichiara esatto il valore arrotondato.
+ * Per finite-image si certifica una uguaglianza di insiemi o di
+ * cardinali, oppure il valore di verità di un predicato universale
+ * su un dominio finito. I vincoli escludono tutte le
+ * code non visitate e ogni tupla residua è controllata esattamente.
+ * Per parameter-calculus si dimostra o confuta una congiunzione
+ * di identità reali. Si controllano i divisori, i parametri positivi,
+ * le derivate e gli estremi anche impropri degli integrali ammessi.
+ * Si controllano anche radici di polinomi strettamente positivi
+ * e momenti su semirette con convergenza di ogni addendo.
+ * Per space-implications si certificano deduzioni o confutazioni finite in spazi
+ * topologici con sottospazi, applicazioni e prodotti finiti. Le ipotesi
+ * sono locali a ciascun ramo. Le varietà sono di Hausdorff con base
+ * numerabile su ciascuna componente. Le funzioni usano la compatta-aperta.
+ * Normalità e generazione compatta richiedono la separazione di Hausdorff.
+ * Per scalar-transfer si controlla che un limite, un integrale
+ * definito o un'uguaglianza chiusa adimensionale corrisponda agli
+ * alberi della prova interna. Si può anche confutare il valore di
+ * un limite. La prova interna viene verificata con il budget residuo.
+ * Per parameter-equations si dimostrano uguaglianze e disuguaglianze
+ * condizionali, anche su intervalli reali con estremi razionali,
+ * fra espressioni reali definite. Gli eventuali quadrati sostituiscono
+ * membri non negativi e i fattori cancellati non perdono zeri.
+ * Per topology-witness si verificano in ZFC proprietà di topologie
+ * date o da costruire. Per escludere l'esistenza si controllano tutte
+ * le combinazioni di proprietà compatibili con i vincoli necessari.
+ * Per set-families si dimostra un confronto per tutti i domini
+ * di indici, compresi quelli vuoti, oppure si verifica un controesempio
+ * su un portatore singoletto. La stabilità topologica utilizza solo le
+ * proprietà comuni a tutti i membri delle famiglie quantificate.
+ *
+ * Per infinite-spaces si ricontrollano le relazioni fra aperti
+ * cofiniti su tutti i portatori infiniti o un profilo contrario.
+ * Il modello metrico della successione con il limite è ammesso
+ * solo per confutare. Le famiglie in tale modello sono costituite
+ * da tutti i singoletti dei punti isolati.
+ *
+ * Per graph-invariants si verifica una proposizione sui grafi finiti
+ * non orientati mediante implicazioni necessarie sulle proprietà dei
+ * gradi, dei cammini e del rango. Una risposta negativa specifica un
+ * multigrafo concreto e le istanze dei quantificatori che rendono falsa la tesi.
  *
  * Per prime-group la rotazione sulle p-uple di prodotto 1 dimostra
  * l'esistenza di un elemento di ordine p nel gruppo finito arbitrario.
@@ -2017,6 +2120,30 @@
  *  313. Insiemi topologici, verifica per tipi e famiglie di aperti.
  *  314. Derivazioni per prodotti e applicazioni topologiche.
  *  315. Invarianza di sottogruppi e confutazioni su tavole finite.
+ *  316. Controimmagini, limiti e connessione di regioni quadratiche.
+ *  317. Grafi finiti e percorsi minimi.
+ *  318. Invarianti di grafi e verifica di un controesempio.
+ *  319. Profili degli aperti cofiniti e modello metrico convergente.
+ *  320. Famiglie indicizzate e proprietà topologiche delle loro parti.
+ *  321. Arrotondamento certificato a cifre significative e vettori reali.
+ *  322. Assiomi di una topologia per classi di cardinalità.
+ *  323. Eliminazione polinomiale con vincoli di segno.
+ *  324. Relazioni fra palle aperte in spazi metrici.
+ *  325. Assiomi di separazione e connessione dei sottospazi.
+ *  326. Confronti di grandezze adimensionali.
+ *  327. Immagini finite di prodotti e vincoli interi.
+ *  328. Cardinalità e proprietà degli spazi prodotto.
+ *  329. Identità differenziali e integrali con parametri.
+ *  330. Implicazioni fra proprietà topologiche.
+ *  331. Equazioni condizionali e radici principali.
+ *  332. Costruzioni di topologie e ostruzioni cardinali.
+ *  333. Verifica delle richieste scalari adimensionali.
+ *  334. Proprietà di famiglie indicizzate e sottospazi.
+ *  335. Integrali arrotondati con resto certificato.
+ *  336. Connessione e cardinalità di parti complementari.
+ *  337. Proprietà metriche e distanza di Hausdorff.
+ *  338. Somme di esponenziali reali e complessi.
+ *  339. Famiglie lineari, supporti finiti e basi.
  *  267. Azione su p-uple e testimoni di ordine primo.
  *  303. Matrici di ordine qualsiasi: la sorgente tipata.
  *  304. Matrici di ordine qualsiasi: la forma normale non commutativa.
@@ -84049,13 +84176,16 @@ typedef struct {
     char parameter[40];
     CkNum c,d,k,radius;
 } CkLnumPerturbation;
-static int ck_lnum_greek_name(const char *text,size_t length) {
+static int ck_lnum_greek_index(const char *text,size_t length) {
     static const char *const names[]={"alpha","beta","gamma","delta","epsilon","varepsilon","zeta","eta","theta","vartheta",
         "iota","kappa","varkappa","lambda","mu","nu","xi","omicron","pi","varpi","rho","varrho","sigma","varsigma",
         "tau","upsilon","phi","varphi","chi","psi","omega","Gamma","Delta","Theta","Lambda","Xi","Pi","Sigma",
         "Upsilon","Phi","Psi","Omega"};
-    for (size_t i=0;i<sizeof names/sizeof *names;i++) if (strlen(names[i])==length&&!strncmp(text,names[i],length)) return 1;
+    for (size_t i=0;i<sizeof names/sizeof *names;i++) if (strlen(names[i])==length&&!strncmp(text,names[i],length)) return (int)i+1;
     return 0;
+}
+static int ck_lnum_greek_name(const char *text,size_t length) {
+    return ck_lnum_greek_index(text,length)!=0;
 }
 static int ck_lnum_perturbation_binder(CkLaWork *w,const char *source,CkLnumPerturbation *q) {
     CkLaSource s={.at=source,.domain={'R',0},.work=w};
@@ -94249,6 +94379,10 @@ typedef struct {
     CkTln *line;
     int closures, atoms;
     unsigned id, events, inside, seen;
+    /* Il lettore degli atomi esterni usa -2 per i connettivi
+     * prefissi e le parentesi del lettore proposizionale. */
+    int (*predicate)(CkLaSource *,void *);
+    void *context;
 } CkTopo;
 
 /* I valori da 0 a 1 indicano appartenenza, 2 e 3 sono proposizioni
@@ -94402,6 +94536,10 @@ static int ck_topo_expr(CkTopo *q,int layer,int depth) {
     CkLaSource *s=&q->reader;
     if (depth>=64) { ck_unsupported("topological expression is too deep"); return -1; }
     if (layer==8) {
+        if (q->predicate) {
+            int value=q->predicate(s,q->context);
+            if (value!=-2) return value;
+        }
         if (q->line) {
             int value=ck_tln_atom(q);
             if (value!=-2) return value;
@@ -94414,6 +94552,7 @@ static int ck_topo_expr(CkTopo *q,int layer,int depth) {
             int v=ck_topo_expr(q,5,depth+1);
             return v<2?-1:5-v;
         }
+        if (q->predicate) return -1;
         if (ck_la_take(s,"\\operatorname")) return ck_topo_operator(q,depth);
         if (ck_la_take(s,"\\emptyset")) return 0;
         if (q->dimension && *s->at=='\\') return ck_topo_euclidean(q)?1:-1;
@@ -94683,6 +94822,80 @@ done:
     return ok;
 }
 
+/* La lettera isolata precede il controllo della sua dichiarazione. */
+static int ck_topo_letter(CkLaSource *s) {
+    ck_la_space(s);
+    if (!isalpha((unsigned char)*s->at)) return 0;
+    return (unsigned char)*s->at++;
+}
+
+/* Una famiglia finita è una topologia se contiene gli estremi
+ * e se è stabile per unione e intersezione binarie. Ogni unione
+ * arbitraria in tale famiglia ha solo finiti addendi distinti. */
+static int ck_topo_family(unsigned sets,unsigned family) {
+    if (!(family&1u) || !(family&(1u<<(sets-1)))) return 0;
+    for (unsigned a=0;a<sets;a++) if (family&(1u<<a))
+        for (unsigned b=0;b<a;b++) if ((family&(1u<<b)) &&
+            (!(family&(1u<<(a&b))) || !(family&(1u<<(a|b))))) return 0;
+    return 1;
+}
+static int ck_topo_quantity(CkLaSource *s,int x,int t,int n,int count,int *out) {
+    if (ck_la_take(s,"|")) {
+        int a=ck_topo_letter(s);
+        if ((a!=x && a!=t) || !ck_la_take(s,"|")) return 0;
+        *out=a==x?n:count;
+        return 1;
+    }
+    long long value;
+    if (!ck_la_bound_integer(s,&value,0,0) || value<0 || value>INT_MAX) return 0;
+    *out=(int)value;
+    return 1;
+}
+
+/* Si leggono i valori effettivi per ogni famiglia ammissibile,
+ * senza usare il conteggio tramite preordini del motore. */
+static int ck_topo_compare(CkLaSource *s,int x,int t,int n,unsigned family) {
+    int a,b,count=0;
+    for (;family;family>>=1) count+=(int)(family&1);
+    if (!ck_topo_quantity(s,x,t,n,count,&a)) return -1;
+    int op=ck_la_take(s,"\\mid")?'d':ck_la_take(s,"\\nmid")?'n':ck_la_take(s,"=")?'=':
+           ck_la_take(s,"\\ne")?'!':ck_la_take(s,"\\le")?'l':ck_la_take(s,"\\ge")?'g':
+           ck_la_take(s,"<")?'<':ck_la_take(s,">")?'>':0;
+    if (!op || !ck_topo_quantity(s,x,t,n,count,&b) || !ck_la_take(s,")") || !ck_la_take(s,")")) return -1;
+    ck_la_space(s);
+    if (*s->at) return -1;
+    if (op=='d' || op=='n') {
+        int divides=b==0 || (a>0 && b%a==0);
+        return op=='d'?divides:!divides;
+    }
+    return op=='='?a==b:op=='!'?a!=b:op=='l'?a<=b:op=='g'?a>=b:op=='<'?a<b:a>b;
+}
+static int ck_topo_sizes(CkLaSource *s,int proof) {
+    int n,z,x,t;
+    if (!ck_tr_int(&n,0,4) || !ck_tr_int(&z,1,(1<<(1<<n))-1) || !ck_tr_line()) return 0;
+    if (!ck_la_take(s,"\\forall") || !(x=ck_topo_letter(s)) || !ck_la_take(s,"\\in") ||
+        !ck_la_take(s,"\\mathbf{Set}") || !ck_la_take(s,"(") || !ck_la_take(s,"|") ||
+        ck_topo_letter(s)!=x || !ck_la_take(s,"|")) return 0;
+    if (ck_la_take(s,"=")) {
+        long long size;
+        if (!ck_la_bound_integer(s,&size,0,0) || size!=n) return 0;
+    } else if (proof || !ck_la_take(s,"<") || !ck_la_take(s,"\\infty")) return 0;
+    if (!ck_la_take(s,"\\implies") || !ck_la_take(s,"\\forall") || !(t=ck_topo_letter(s)) || x==t ||
+        !ck_la_take(s,"\\in") || !ck_la_take(s,"\\operatorname{Topologies}") ||
+        !ck_la_take(s,"(") || ck_topo_letter(s)!=x || !ck_la_take(s,")") || !ck_la_take(s,"(")) return 0;
+    unsigned sets=1u<<n;
+    if (!proof) return ck_la_spend(s->work,sets*sets) && ck_topo_family(sets,(unsigned)z) &&
+                       ck_topo_compare(s,x,t,n,(unsigned)z)==0;
+    const char *body=s->at;
+    for (unsigned family=(1u<<(sets-1))|1u;family<(1u<<sets);family+=2) {
+        if (!ck_la_spend(s->work,sets*sets)) return 0;
+        if (!ck_topo_family(sets,family)) continue;
+        s->at=body;
+        if (--z<0 || ck_topo_compare(s,x,t,n,family)!=1) return 0;
+    }
+    return z==0;
+}
+
 /* Per un insieme finito ogni unione si riduce a una unione finita.
  * Si enumerano quindi tutte le famiglie contenenti vuoto e totale
  * e si controllano unione e intersezione binarie direttamente. */
@@ -94713,11 +94926,7 @@ static int ck_topo_count(CkLaSource *s,int *truth) {
     unsigned sets=1u<<n, all=1u<<(sets-1);
     for (unsigned family=all|1u;family<(1u<<sets);family+=2) {
         if (!ck_la_spend(s->work,sets*sets)) return 0;
-        int valid=1;
-        for (unsigned a=0;a<sets && valid;a++) if (family&(1u<<a))
-            for (unsigned b=0;b<a;b++) if ((family&(1u<<b)) &&
-                (!(family&(1u<<(a&b))) || !(family&(1u<<(a|b))))) { valid=0; break; }
-        matched+=valid;
+        matched+=ck_topo_family(sets,family);
     }
     *truth=(matched==claim)!=neq;
     return matched==expected;
@@ -94732,7 +94941,12 @@ static CkAnswer ck_topological_sets(const char **text,const char **why,long long
     if (!ck_word("certificate") || !ck_word("topological-sets") || !ck_tr_line() ||
         !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
     CkTopo q={.reader={.at=source,.work=&w}};
-    if (ck_word("line")) {
+    if (ck_word("all-families")) {
+        truth=1;
+        if (!ck_topo_sizes(&q.reader,1)) goto done;
+    } else if (ck_word("open-family")) {
+        if (!ck_topo_sizes(&q.reader,0)) goto done;
+    } else if (ck_word("line")) {
         if (!ck_tr_line() || !ck_tln_result(&q,&truth)) goto done;
     } else if (ck_la_take(&q.reader,"|")) {
         if (!ck_topo_count(&q.reader,&truth)) goto done;
@@ -94778,7 +94992,7 @@ enum {
     CK_TM_QUOT=32, CK_TM_HOME=64, CK_TM_LOCAL=128, CK_TM_COVER=256,
     CK_TM_HAUS=512, CK_TM_COMPACT=1024, CK_TM_PARA=2048, CK_TM_CONN=4096,
     CK_TM_PATH=8192, CK_TM_DISC=16384, CK_TM_FIRST=32768, CK_TM_SECOND=65536,
-    CK_TM_SEP=131072, CK_TM_T1=262144, CK_TM_MAX=128
+    CK_TM_SEP=131072, CK_TM_T1=262144, CK_TM_GRAPH=524288, CK_TM_CONTACT=1048576, CK_TM_CONTRACT=2097152, CK_TM_MAX=128
 };
 
 /* Una mappa ha due estremi. I prodotti e le composizioni puntano ai
@@ -94787,6 +95001,9 @@ typedef struct {
     int op,left,right,from,to,invertible;
     unsigned given,goal;
 } CkTmObject;
+typedef struct { int a,b,part; } CkTmPair;
+typedef struct { int carrier,letter,index,child; } CkTmRegion;
+typedef struct { int op,host,x,y; } CkTmPredicate;
 
 /* Una sola implicazione, congiunzioni ai due lati. Le lettere legate
  * ricevono un oggetto diverso anche quando i loro tipi coincidono. */
@@ -94794,6 +95011,15 @@ typedef struct {
     CkLaSource scan;
     CkTmObject obj[CK_TM_MAX];
     int last,name[256],arrow;
+    CkTmPair link[CK_TM_MAX];
+    int points[256],parts[256],links,premises,restricted;
+    CkTmRegion region[CK_TM_MAX];
+    CkTmPredicate pred[CK_TM_MAX];
+    int nodes,predicates,hypotheses;
+    int types,nt,ht,identity;
+    CkTmPair weak[CK_TM_MAX];
+    unsigned char equivalent[CK_TM_MAX][CK_TM_MAX];
+    unsigned char same[CK_TM_MAX][CK_TM_MAX],dense[256],need_dense[256];
 } CkTm;
 static int ck_tm_formula(CkTm *q,int depth);
 
@@ -94886,8 +95112,189 @@ static int ck_tm_class(CkTm *q,int *x,int *y,int depth) {
  * per ogni singolo spazio, senza dedurla dal numero totale di fattori. */
 static int ck_tm_occurs(const CkTm *q,int product,int letter) {
     CkTmObject p=q->obj[product];
-    if (p.op!='p') return product==letter;
+    if (p.op!='p') return product==letter || q->same[product][letter];
     return ck_tm_occurs(q,p.left,letter)+ck_tm_occurs(q,p.right,letter);
+}
+
+/* 314d. Gli identificatori dei punti e delle parti non sono oggetti
+ * del grafo di composizione. Si controlla il portatore dichiarato
+ * prima di accettare un grafico o un'uguaglianza ristretta. */
+static int ck_tm_new_name(const CkTm *q,int x) {
+    return x && !q->name[x] && !q->points[x] && !q->parts[x];
+}
+static int ck_tm_relation(CkTm *q,int a,int b,int part) {
+    if (a<=0 || b<=0 || q->links>=CK_TM_MAX || q->obj[a].from!=q->obj[b].from || q->obj[a].to!=q->obj[b].to) return 0;
+    if (part && (!q->obj[a].from || q->parts[part]!=q->obj[a].from)) return 0;
+    if (!q->obj[a].from) {
+        int same=1;
+        for (int j=1;j<=q->last;j++) if (!q->obj[j].op && !q->obj[j].from &&
+            ck_tm_occurs(q,a,j)!=ck_tm_occurs(q,b,j)) same=0;
+        if (same) return -1;
+    }
+    q->link[q->links++]=(CkTmPair){a,b,part};
+    return -1;
+}
+static int ck_tm_graph(CkTm *q,int depth) {
+    CkLaSource *s=&q->scan;
+    if (!ck_la_take(s,"_") || !ck_la_take(s,"{")) return 0;
+    int xy=ck_tm_chain(q,depth+1);
+    if (xy<1 || q->obj[xy].op!='p' || q->obj[xy].from || !ck_la_take(s,"}") ||
+        !ck_la_take(s,"(") || !ck_la_take(s,"\\{") || !ck_la_take(s,"(")) return 0;
+    int x=ck_topo_letter(s);
+    if (!ck_tm_new_name(q,x) || !ck_la_take(s,",")) return 0;
+    int f=q->name[ck_topo_letter(s)];
+    if (!f || q->obj[f].from!=q->obj[xy].left || q->obj[f].to!=q->obj[xy].right ||
+        !ck_la_take(s,"(") || ck_topo_letter(s)!=x || !ck_la_take(s,")") || !ck_la_take(s,")") ||
+        !ck_la_take(s,"\\mid") || ck_topo_letter(s)!=x || !ck_la_take(s,"\\in") ||
+        ck_tm_chain(q,depth+1)!=q->obj[f].from || !ck_la_take(s,"\\}") || !ck_la_take(s,")")) return 0;
+    q->obj[f].goal|=CK_TM_GRAPH;
+    return -1;
+}
+static int ck_tm_agreement(CkTm *q) {
+    CkLaSource *s=&q->scan;
+    int x=ck_topo_letter(s),part,a,b;
+    if (!ck_tm_new_name(q,x) || !ck_la_take(s,"\\in") || !q->parts[part=ck_topo_letter(s)] ||
+        !(a=q->name[ck_topo_letter(s)]) || !ck_la_take(s,"(") || ck_topo_letter(s)!=x || !ck_la_take(s,")") ||
+        !ck_la_take(s,"=") || !(b=q->name[ck_topo_letter(s)]) || !ck_la_take(s,"(") ||
+        ck_topo_letter(s)!=x || !ck_la_take(s,")")) return 0;
+    return ck_tm_relation(q,a,b,part);
+}
+
+/* 314g. Il controllore legge la catena dall'esterno, verifica
+ * i tipi al ritorno e confronta le espressioni per struttura. */
+static int ck_tm_region(CkTm *q,int depth) {
+    if (depth>=64 || q->nodes>=CK_TM_MAX-1) return 0;
+    int i=++q->nodes;
+    CkTmRegion *r=q->region+i;
+    int x=ck_topo_letter(&q->scan),f=q->name[x];
+    if (q->parts[x]) { r->letter=x; r->carrier=q->parts[x]; }
+    else if (!f) return 0;
+    else if (!q->obj[f].from) r->carrier=f;
+    else {
+        int inverse=ck_la_take(&q->scan,"^{-1}");
+        r->index=inverse?-f:f;
+        r->carrier=inverse?q->obj[f].from:q->obj[f].to;
+        int domain=inverse?q->obj[f].to:q->obj[f].from;
+        if (!ck_la_take(&q->scan,"(") || !(r->child=ck_tm_region(q,depth+1)) ||
+            q->region[r->child].carrier!=domain || !ck_la_take(&q->scan,")")) return 0;
+    }
+    return i;
+}
+static int ck_tm_predicate(CkTm *q,int op) {
+    CkLaSource *s=&q->scan;
+    if (!ck_la_take(s,"_") || q->predicates==CK_TM_MAX) return 0;
+    int group=ck_la_take(s,"{");
+    int host=ck_tm_region(q,0);
+    if (!host || q->region[host].letter || (q->region[host].index && (!group || op!='D')) ||
+        (group && !ck_la_take(s,"}")) || !ck_la_take(s,"(")) return 0;
+    int x=q->region[host].carrier,u=ck_tm_region(q,0),v=0;
+    if (!u || q->region[u].carrier!=x) return 0;
+    if (op=='A' && (!ck_la_take(s,",") || !(v=ck_tm_region(q,0)) || q->region[v].carrier!=x)) return 0;
+    if (!ck_la_take(s,")")) return 0;
+    if (op=='D' && q->region[u].letter && !q->region[host].index) q->need_dense[q->region[u].letter]=1;
+    q->pred[q->predicates++]=(CkTmPredicate){op,host,u,v};
+    q->restricted=1;
+    return -1;
+}
+static int ck_tm_set_symbol(CkLaSource *s) {
+    if (ck_la_take(s,"{Adherent}")) return 'A';
+    if (ck_la_take(s,"{Dense}")) return 'D';
+    if (ck_la_take(s,"{Closed}")) return 'C';
+    if (ck_la_take(s,"{Open}")) return 'O';
+    return 0;
+}
+
+/* Per le proprietà universali si verifica il legame di ogni variabile,
+ * il portatore e la stessa applicazione in tutti gli argomenti.
+ * La controimmagine commuta col complementare, quindi la prova con
+ * tutti i chiusi e quella con tutti gli aperti sono intercambiabili. */
+static unsigned ck_tm_universal(CkTm *q,int *index) {
+    CkLaSource *s=&q->scan;
+    int x[2],n=0;
+    do {
+        if (n==2 || !ck_tm_new_name(q,x[n]=ck_topo_letter(s)) || (n && x[0]==x[n])) return 0;
+        n++;
+    } while (ck_la_take(s,","));
+    if (!ck_la_take(s,"\\subseteq")) return 0;
+    int from=q->name[ck_topo_letter(s)];
+    if (!from || q->obj[from].from || !ck_la_take(s,"(")) return 0;
+    int op=0,sign=0;
+    for (int side=0;side<2;side++) {
+        if (side && !ck_la_take(s,"\\implies")) return 0;
+        if (!ck_la_take(s,"\\operatorname")) return 0;
+        int k=ck_tm_set_symbol(s);
+        if (!k || k=='D' || (k=='A')!=(n==2) || (side && k!=op) || !ck_la_take(s,"_")) return 0;
+        op=k;
+        int space=q->name[ck_topo_letter(s)];
+        if (!space || q->obj[space].from || (!side && space!=from) || !ck_la_take(s,"(")) return 0;
+        for (int i=0;i<n;i++) {
+            if (i && !ck_la_take(s,",")) return 0;
+            if (side) {
+                int f=q->name[ck_topo_letter(s)],back=ck_la_take(s,"^{-1}");
+                if (!f || !q->obj[f].from || (back && n!=1) || (i && *index!=f) ||
+                    from!=(back?q->obj[f].to:q->obj[f].from) ||
+                    space!=(back?q->obj[f].from:q->obj[f].to) || !ck_la_take(s,"(")) return 0;
+                *index=f;
+                sign=back;
+            }
+            if (ck_topo_letter(s)!=x[i] || (side && !ck_la_take(s,")"))) return 0;
+        }
+        if (!ck_la_take(s,")")) return 0;
+    }
+    if (!ck_la_take(s,")")) return 0;
+    if (sign) return CK_TM_CONT;
+    return op=='A'?CK_TM_CONTACT:op=='C'?CK_TM_CLOSED:CK_TM_OPEN;
+}
+
+/* L'isomorfismo nella categoria omotopica sceglie due classi
+ * inverse. Presi i rappresentanti, i composti sono omotopi alle
+ * identità. Il viceversa segue passando alle classi. */
+static int ck_tm_hsymbol(CkLaSource *s) {
+    return ck_la_take(s,"\\cong_{\\mathbf{KTop}}") || ck_la_take(s,"\\simeq");
+}
+static int ck_tm_hidentity(CkTm *q) {
+    CkLaSource *s=&q->scan;
+    if (!ck_la_take(s,"(")) return 0;
+    int l=ck_tm_chain(q,0);
+    if (l<=0 || q->obj[l].from || !ck_tm_hsymbol(s)) return 0;
+    int r=ck_tm_chain(q,0);
+    if (r<=0 || q->obj[r].from || !ck_la_take(s,"\\iff")) return 0;
+    int u=ck_tm_chain(q,0);
+    if ((u!=l && u!=r) || !ck_tm_hsymbol(s)) return 0;
+    int v=ck_tm_chain(q,0);
+    if (v!=(l==u?r:l) || !ck_la_take(s,")")) return 0;
+    ck_la_space(s);
+    q->types=q->identity=1;
+    return !*s->at && ck_status==CK_ACCEPTED;
+}
+static int ck_tm_identity(CkTm *q) {
+    CkLaSource *s=&q->scan;
+    if (!ck_la_take(s,"(")) return 0;
+    int idx[2]={0};
+    unsigned kind[2]={0};
+    for (int j=0;j<2;j++) {
+        if (j && !ck_la_take(s,"\\iff")) return 0;
+        if (ck_la_take(s,"\\forall")) kind[j]=ck_tm_universal(q,idx+j);
+        else if (ck_la_take(s,"\\operatorname")) {
+            if (ck_la_take(s,"{OpenMap}")) kind[j]=CK_TM_OPEN;
+            else if (ck_la_take(s,"{ClosedMap}")) kind[j]=CK_TM_CLOSED;
+            if (!ck_la_take(s,"(")) return 0;
+            idx[j]=q->name[ck_topo_letter(s)];
+            if (!ck_la_take(s,")")) return 0;
+        } else {
+            idx[j]=q->name[ck_topo_letter(s)];
+            CkTmObject t=q->obj[idx[j]];
+            if (!ck_la_take(s,"\\in") || !ck_la_take(s,"C") || !ck_la_take(s,"(") ||
+                q->name[ck_topo_letter(s)]!=t.from || !ck_la_take(s,",") ||
+                q->name[ck_topo_letter(s)]!=t.to || !ck_la_take(s,")")) return 0;
+            kind[j]=CK_TM_CONT;
+        }
+        if (!kind[j] || !q->obj[idx[j]].from) return 0;
+    }
+    if (!ck_la_take(s,")")) return 0;
+    ck_la_space(s);
+    q->restricted=1;
+    return !*s->at && idx[0]==idx[1] && kind[0]==kind[1] && ck_status==CK_ACCEPTED;
 }
 
 /* I predicati unari richiedono un dominio specifico. Si restituisce
@@ -94895,15 +95302,46 @@ static int ck_tm_occurs(const CkTm *q,int product,int letter) {
 static int ck_tm_atom(CkTm *q,int depth) {
     CkLaSource *s=&q->scan;
     int a;
+    const char *before=s->at;
+    if (ck_la_take(s,"(")) {
+        int x=ck_topo_letter(s);
+        if (x && ck_la_take(s,"\\mapsto")) {
+            int value=ck_topo_letter(s),from,to,kind;
+            if (!ck_tm_new_name(q,x) || !q->points[value] || !ck_la_take(s,")") || !ck_la_take(s,"\\in") ||
+                !(kind=ck_tm_class(q,&from,&to,depth)) || to!=q->points[value]) return 0;
+            return ck_tm_new(q,(CkTmObject){.op='k',.left=value,.from=from,.to=to,.goal=kind})?-1:0;
+        }
+        s->at=before;
+    }
+    if (ck_la_take(s,"\\forall")) {
+        const char *start=s->at;
+        int f;
+        unsigned k=ck_tm_universal(q,&f);
+        if (!k) { s->at=start; return ck_tm_agreement(q); }
+        q->obj[f].goal|=k;
+        q->restricted=1;
+        return -1;
+    }
     if (ck_la_take(s,"\\operatorname")) {
+        int symbol=ck_tm_set_symbol(s);
+        if (symbol) {
+            const char *start=s->at;
+            int old=q->nodes;
+            if (ck_tm_predicate(q,symbol)) return -1;
+            if (symbol!='C') return 0;
+            while (q->nodes>old) q->region[q->nodes--]=(CkTmRegion){0};
+            s->at=start;
+            return ck_tm_graph(q,depth);
+        }
         static const char *const names[]={"{OpenMap}","{ClosedMap}","{Injective}","{Surjective}",
             "{Hausdorff}","{Compact}","{Paracompact}","{Connected}","{PathConnected}","{Discrete}",
-            "{FirstCountable}","{SecondCountable}","{Separable}","{TOne}"};
+            "{FirstCountable}","{SecondCountable}","{Separable}","{TOne}","{Contractible}"};
         size_t i=0,n=sizeof names/sizeof *names;
         while (i<n && !ck_la_take(s,names[i])) i++;
         if (i==n || !ck_la_take(s,"(") || (a=ck_tm_chain(q,depth+1))<=0 ||
             !ck_la_take(s,")") || (i<4)!=!!q->obj[a].from) return 0;
-        q->obj[a].goal|=i<4 ? CK_TM_OPEN<<i : CK_TM_HAUS<<(i-4);
+        if (i==14) { q->types=1; q->obj[a].goal|=CK_TM_CONTRACT; }
+        else q->obj[a].goal|=i<4 ? CK_TM_OPEN<<i : CK_TM_HAUS<<(i-4);
         return -1;
     }
     a=ck_tm_chain(q,depth);
@@ -94914,12 +95352,16 @@ static int ck_tm_atom(CkTm *q,int depth) {
         q->obj[a].goal|=kind;
         return -1;
     }
-    if (!ck_la_take(s,"\\cong")) return a;
+    if (!q->obj[a].from && ck_tm_hsymbol(s)) {
+        int rhs=ck_tm_chain(q,depth+1);
+        if (rhs<1 || q->obj[rhs].from || q->nt>=CK_TM_MAX) return 0;
+        q->types=1;
+        q->weak[q->nt++]=(CkTmPair){a,rhs,0};
+        return -1;
+    }
+    if (!ck_la_take(s,q->obj[a].from?"=":"\\cong")) return a;
     int b=ck_tm_chain(q,depth+1);
-    if (b<=0 || q->obj[a].from || q->obj[b].from) return 0;
-    for (int j=1;j<=q->last;j++) if (!q->obj[j].op && !q->obj[j].from &&
-        ck_tm_occurs(q,a,j)!=ck_tm_occurs(q,b,j)) return 0;
-    return -1;
+    return ck_tm_relation(q,a,b,0);
 }
 
 /* Si trasferiscono fra le premesse solo congiunzioni intere. Un'altra
@@ -94931,6 +95373,11 @@ static int ck_tm_formula(CkTm *q,int depth) {
     if (!ck_la_take(&q->scan,"\\implies")) return -1;
     if (q->arrow) return 0;
     q->arrow=1;
+    q->premises=q->links;
+    q->ht=q->nt;
+    q->hypotheses=q->predicates;
+    memcpy(q->dense,q->need_dense,sizeof q->dense);
+    memset(q->need_dense,0,sizeof q->need_dense);
     for (int i=1;i<=q->last;i++) {
         q->obj[i].given|=q->obj[i].goal;
         q->obj[i].goal=0;
@@ -94949,25 +95396,224 @@ static int ck_tm_parse(CkTm *q) {
         s->at++;
     } while (ck_la_take(s,","));
     if (!ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbf{Top}")) return 0;
-    while (ck_la_take(s,"\\forall")) {
-        ck_la_space(s);
-        unsigned char n=(unsigned char)*s->at;
-        if (!isalpha(n) || q->name[n]) return 0;
-        s->at++;
+while (ck_la_take(s,"\\forall")) {
+        int letters[256],n=0;
+        do {
+            int v=ck_topo_letter(s);
+            if (!ck_tm_new_name(q,v)) return 0;
+            for (int j=0;j<n;j++) if (v==letters[j]) return 0;
+            letters[n++]=v;
+        } while (ck_la_take(s,","));
         int a,b,k=0;
+        if (ck_la_take(s,"\\subseteq")) {
+            int carrier=q->name[ck_topo_letter(s)];
+            if (!carrier || q->obj[carrier].from) return 0;
+            for (int j=0;j<n;j++) q->parts[letters[j]]=carrier;
+            q->restricted=1;
+            continue;
+        }
         if (ck_la_take(s,":")) {
             a=ck_tm_chain(q,0);
             if (a<=0 || q->obj[a].from || !ck_la_take(s,"\\to")) return 0;
             b=ck_tm_chain(q,0);
             if (b<=0 || q->obj[b].from) return 0;
-        } else if (!ck_la_take(s,"\\in") || !(k=ck_tm_class(q,&a,&b,0))) return 0;
-        q->name[n]=ck_tm_new(q,(CkTmObject){.from=a,.to=b,.given=k,.invertible=k==CK_TM_HOME});
-        if (!q->name[n]) return 0;
+        } else {
+            if (!ck_la_take(s,"\\in")) return 0;
+            ck_la_space(s);
+            const char *before=s->at;
+            int x=ck_topo_letter(s),carrier=q->name[x];
+            ck_la_space(s);
+            if (carrier && !q->obj[carrier].from && (x!='C' || *s->at!='(')) {
+                for (int j=0;j<n;j++) q->points[letters[j]]=carrier;
+                q->restricted=1;
+                continue;
+            }
+            s->at=before;
+            if (!(k=ck_tm_class(q,&a,&b,0))) return 0;
+        }
+        for (int i=0;i<n;i++) {
+            int t=ck_tm_new(q,(CkTmObject){.from=a,.to=b,.given=k,.invertible=k==CK_TM_HOME});
+            if (!t) return 0;
+            q->name[letters[i]]=t;
+        }
+    }
+
+    if (strstr(s->at,"\\iff")) {
+        if (strstr(s->at,"\\simeq") || strstr(s->at,"\\cong_{\\mathbf{KTop}}")) return ck_tm_hidentity(q);
+        return ck_tm_identity(q);
     }
     int result=ck_tm_formula(q,0);
     ck_la_space(s);
     return result<0 && !*s->at && ck_status==CK_ACCEPTED;
 }
+/* 314e. Ogni rapporto aggiunto viene chiuso per simmetria e transitività.
+ * L'uguaglianza di funzioni rispetta composizione, prodotto e inversa.
+ * L'omeomorfismo di spazi rispetta i prodotti, anche riordinati, ma non
+ * cambia il tipo letterale di una mappa. Non si cancellano fattori. */
+static void ck_tm_unite(CkTm *q,int a,int b) {
+    if (q->same[a][b]) return;
+    for (int i=1;i<=q->last;i++) if (q->same[i][a])
+        for (int j=1;j<=q->last;j++) if (q->same[j][b]) q->same[i][j]=q->same[j][i]=1;
+}
+static int ck_tm_compatible(CkTm *q,int i,int j) {
+    CkTmObject a=q->obj[i],b=q->obj[j];
+    if (a.from!=b.from || a.to!=b.to || q->same[i][j]) return 0;
+    if (a.from) {
+        /* Due mappe continue in un Hausdorff hanno equalizzatore
+         * chiuso. L'accordo su una parte densa le rende uguali. */
+        for (int k=0;k<q->premises;k++) {
+            CkTmPair r=q->link[k];
+            if (r.part && q->dense[r.part] && ((r.a==i && r.b==j) || (r.a==j && r.b==i)) &&
+                (a.given&b.given&CK_TM_CONT) && (q->obj[a.to].given&CK_TM_HAUS)) return 1;
+        }
+    } else {
+        for (int t=1;t<=q->last;t++) if (q->obj[t].given&CK_TM_HOME) {
+            CkTmObject f=q->obj[t];
+            if ((f.from==i && f.to==j) || (f.from==j && f.to==i)) return 1;
+        }
+    }
+    if (a.op!=b.op || !a.op || a.op=='k') return 0;
+    if (q->same[a.left][b.left] && q->same[a.right][b.right]) return 1;
+    if (a.from || a.op!='p') return 0;
+    for (int k=1;k<=q->last;k++) if (!q->obj[k].from && !q->obj[k].op &&
+        ck_tm_occurs(q,i,k)!=ck_tm_occurs(q,j,k)) return 0;
+    return 1;
+}
+/* La coincidenza delle parti è sintattica, inclusi il verso delle
+ * frecce e il portatore. Il nodo zero serve solo per il secondo
+ * argomento assente o per lo spazio intero dopo una riduzione. */
+static int ck_tm_region_equal(const CkTm *q,int a,int b) {
+    while (a && b) {
+        CkTmRegion x=q->region[a],y=q->region[b];
+        if (x.letter!=y.letter || x.carrier!=y.carrier || x.index!=y.index) return 0;
+        a=x.child; b=y.child;
+    }
+    return a==b;
+}
+
+/* Un aperto relativo non vuoto di f(H) ha controimmagine
+ * relativamente aperta e non vuota in H se f è continua.
+ * La densità in tutto il codominio richiede anche suriettività.
+ * Per una mappa aperta l'immagine di ogni aperto non vuoto
+ * incontra un denso del codominio. L'aderenza si conserva perché
+ * ogni intorno dell'immagine si tira indietro a un intorno. */
+static int ck_tm_check_predicate(const CkTm *q,CkTmPredicate p) {
+    for (;;) {
+        CkTmRegion x=q->region[p.x],y=q->region[p.y],h=q->region[p.host];
+        for (int j=0;j<q->hypotheses;j++) {
+            CkTmPredicate r=q->pred[j];
+            if (r.op!=p.op || x.carrier!=q->region[r.host].carrier) continue;
+            if (p.host?!ck_tm_region_equal(q,p.host,r.host):q->region[r.host].index!=0) continue;
+            if (ck_tm_region_equal(q,p.x,r.x) && ck_tm_region_equal(q,p.y,r.y)) return 1;
+            if (p.op=='A' && ck_tm_region_equal(q,p.x,r.y) && ck_tm_region_equal(q,p.y,r.x)) return 1;
+        }
+        if (p.op=='D' && (p.host?ck_tm_region_equal(q,p.x,p.host):(!x.letter && !x.index))) return 1;
+        if (!x.index) return !x.letter && (p.op=='C' || p.op=='O');
+        int inverse=x.index<0;
+        unsigned facts=q->obj[inverse?-x.index:x.index].given;
+        if (p.op=='A') {
+            if (inverse || x.index!=y.index || !(facts&(CK_TM_CONT|CK_TM_CONTACT))) return 0;
+        } else if (p.op=='D') {
+            if (inverse) {
+                if (h.index || h.letter || !(facts&CK_TM_OPEN)) return 0;
+            } else {
+                if (!(facts&CK_TM_CONT) || h.letter || (h.index?h.index!=x.index:!(facts&CK_TM_SUR))) return 0;
+            }
+        } else {
+            unsigned mask=inverse?CK_TM_CONT:p.op=='C'?CK_TM_CLOSED:CK_TM_OPEN;
+            if (!(facts&mask)) return 0;
+        }
+        p.host=h.child;
+        p.x=x.child; p.y=y.child;
+    }
+}
+
+/* 314h. Gli archi di omotopia non entrano nella tabella delle
+ * identificazioni forti. La transitività usa i composti degli inversi,
+ * la simmetria scambia andata e ritorno. Per una contrazione esistono
+ * un punto e l'omotopia dall'identità alla costante. Il prodotto con
+ * tale spazio si contrae sul fattore restante, anche se questo è vuoto. */
+static void ck_tm_hjoin(CkTm *q,int a,int b) {
+    unsigned char in[CK_TM_MAX]={0};
+    for (int j=1;j<=q->last;j++) in[j]=q->equivalent[a][j] || q->equivalent[b][j];
+    for (int j=1;j<=q->last;j++) if (in[j])
+        for (int i=1;i<=q->last;i++) if (in[i]) q->equivalent[j][i]=1;
+}
+static int ck_tm_drop(const CkTm *q,int i,int j) {
+    CkTmObject t=q->obj[i];
+    if (t.op!='p') return 0;
+    return (t.left==j && (q->obj[t.right].given&CK_TM_CONTRACT)) ||
+           (t.right==j && (q->obj[t.left].given&CK_TM_CONTRACT));
+}
+static int ck_tm_hstep(const CkTm *q,int i,int j) {
+    CkTmObject u=q->obj[i],v=q->obj[j];
+    if (u.from || v.from || q->equivalent[i][j]) return 0;
+    if (q->same[i][j] || (u.given&v.given&CK_TM_CONTRACT)) return 1;
+    if (ck_tm_drop(q,i,j) || ck_tm_drop(q,j,i)) return 1;
+    if (u.op!='p' || v.op!='p') return 0;
+    /* I due prodotti di omotopie coordinata per coordinata danno
+     * i composti richiesti. Non si può cancellare un fattore comune. */
+    return (q->equivalent[u.left][v.left] && q->equivalent[u.right][v.right]) ||
+           (q->equivalent[u.left][v.right] && q->equivalent[u.right][v.left]);
+}
+
+/* Per il modello negativo si ricostruiscono le cardinalità esatte.
+ * Su spazi discreti finiti le omotopie sono costanti in ogni punto,
+ * dunque i tipi di omotopia coincidono se e solo se coincidono le
+ * cardinalità. Gli spazi assegnati sono tutti non vuoti. */
+static int ck_tm_discrete_types(const CkTm *q) {
+    int z;
+    if (q->identity || q->restricted || q->predicates || !ck_tr_int(&z,0,4095) || !ck_tr_line()) return 0;
+    CkNum sizes[CK_TM_MAX];
+    int failed=0,n=0;
+    for (int j=1;j<=q->last;j++) {
+        CkTmObject t=q->obj[j];
+        if (t.from || !ck_finite_step()) return 0;
+        if (t.op=='p') sizes[j]=ck_num_mul(sizes[t.left],sizes[t.right]);
+        else {
+            if (++n>12) return 0;
+            sizes[j]=ck_num_int(1+(z&1));
+            z>>=1;
+        }
+        unsigned valid=CK_TM_COMPACT|CK_TM_DISC|CK_TM_FIRST|CK_TM_SECOND|CK_TM_T1|CK_TM_HAUS|CK_TM_PARA|CK_TM_SEP;
+        if (ck_num_same(sizes[j],ck_num_int(1))) valid|=CK_TM_CONTRACT|CK_TM_PATH|CK_TM_CONN;
+        if (t.given&~valid) return 0;
+        if (t.goal&~valid) failed=1;
+    }
+    if (z) return 0;
+    for (int weak=0;weak<2;weak++) {
+        int given=weak?q->ht:q->premises,all=weak?q->nt:q->links;
+        for (int j=0;j<all;j++) {
+            CkTmPair t=weak?q->weak[j]:q->link[j];
+            if (t.part) return 0;
+            if (!ck_num_same(sizes[t.a],sizes[t.b])) {
+                if (j<given) return 0;
+                failed=1;
+            }
+        }
+    }
+    return failed && ck_status==CK_ACCEPTED;
+}
+
+static int ck_tm_conclusions(const CkTm *q) {
+    for (int i=q->ht;i<q->nt;i++) if (!q->equivalent[q->weak[i].a][q->weak[i].b]) return 0;
+    for (int j=q->hypotheses;j<q->predicates;j++) if (!ck_tm_check_predicate(q,q->pred[j])) return 0;
+    for (int i=1;i<=q->last;i++) if (q->obj[i].goal&~q->obj[i].given) return 0;
+    for (int x=0;x<256;x++) if (q->need_dense[x] && !q->dense[x]) return 0;
+    for (int j=q->premises;j<q->links;j++) {
+        CkTmPair r=q->link[j];
+        if (q->same[r.a][r.b]) continue;
+        int valid=0;
+        for (int k=0;r.part && k<q->premises;k++) {
+            CkTmPair p=q->link[k];
+            if (p.part==r.part && ((q->same[p.a][r.a] && q->same[p.b][r.b]) ||
+                (q->same[p.a][r.b] && q->same[p.b][r.a]))) valid=1;
+        }
+        if (!valid) return 0;
+    }
+    return 1;
+}
+
 /* Un passo può usare solo proprietà già verificate. Per uno spazio
  * prodotto, le basi rettangolari e le sezioni danno le proprietà locali,
  * la connessione e i cammini. Per la compattezza si copre una fetta con
@@ -94978,6 +95624,12 @@ static int ck_tm_parse(CkTm *q) {
 static unsigned ck_tm_space(const CkTm *q,int i) {
     CkTmObject t=q->obj[i];
     unsigned a=t.given,out=0;
+    /* Un'omotopia inversa fornisce un cammino da ogni punto a un
+     * punto dell'immagine. Per la connessione basta che l'immagine
+     * sia connessa. Per la contraibilità si traspone la contrazione. */
+    if (a&CK_TM_CONTRACT) out|=CK_TM_PATH;
+    if (q->types) for (int j=1;j<=q->last;j++) if (q->equivalent[i][j])
+        out|=q->obj[j].given&(CK_TM_CONN|CK_TM_PATH|CK_TM_CONTRACT);
     if (a&CK_TM_PATH) out|=CK_TM_CONN;
     if (a&CK_TM_HAUS) out|=CK_TM_T1;
     if (a&CK_TM_COMPACT) out|=CK_TM_PARA;
@@ -95021,6 +95673,30 @@ static unsigned ck_tm_space(const CkTm *q,int i) {
 static unsigned ck_tm_map(const CkTm *q,int i) {
     CkTmObject t=q->obj[i];
     unsigned h=t.given,out=0;
+    /* Per una costante le controimmagini sono il vuoto o il dominio.
+     * Se il bersaglio è T1 anche ogni immagine è chiusa. Il grafico
+     * di una mappa continua in un Hausdorff è chiuso per separazione.
+     * Dato un grafico chiuso, la proiezione lungo un fattore compatto
+     * è chiusa: sopra un punto esterno si copre la fibra con un numero
+     * finito di rettangoli disgiunti dal chiuso, intersecando gli
+     * intorni sulla base. Applicare la proiezione ai cilindri chiusi
+     * intersecati col grafico dà immagini o controimmagini chiuse. */
+    if (t.op=='k') {
+        out|=CK_TM_CONT;
+        if (q->obj[t.to].given&CK_TM_T1) out|=CK_TM_CLOSED;
+    }
+    /* Se x appartiene alla chiusura della controimmagine di F chiuso,
+     * il singoletto e tale parte sono aderenti. Le immagini lo restano.
+     * Poiché F e il singoletto immagine sono chiusi nel bersaglio T1,
+     * in entrambi i versi f(x) appartiene a F. La direzione diretta
+     * segue tirando indietro ogni intorno con la continuità. */
+    if ((h&CK_TM_CONTACT) && (q->obj[t.to].given&CK_TM_T1)) out|=CK_TM_CONT;
+    if (h&CK_TM_CONT) out|=CK_TM_CONTACT;
+    if ((h&CK_TM_CONT) && (q->obj[t.to].given&CK_TM_HAUS)) out|=CK_TM_GRAPH;
+    if (h&CK_TM_GRAPH) {
+        if (q->obj[t.to].given&CK_TM_COMPACT) out|=CK_TM_CONT;
+        if (q->obj[t.from].given&CK_TM_COMPACT) out|=CK_TM_CLOSED;
+    }
     if (h&CK_TM_HOME) out|=CK_TM_INJ|CK_TM_SUR|CK_TM_LOCAL|CK_TM_CLOSED;
     if (h&CK_TM_LOCAL) out|=CK_TM_OPEN|CK_TM_CONT;
     if (h&CK_TM_COVER) out|=CK_TM_LOCAL;
@@ -95104,11 +95780,12 @@ static unsigned ck_tm_coordinates(CkTmAxes from,CkTmAxes to,uint64_t copy) {
  * Si rileggono tutte le frecce e tutte le ipotesi prima di controllare
  * la violazione indicata. Non si presume alcun fatto sui rivestimenti. */
 static int ck_tm_counter(CkTm *q,CkLaWork *w) {
+    if (q->links || q->restricted) return 0;
     CkTmAxes axes[CK_TM_MAX]={{0}};
     unsigned facts[CK_TM_MAX]={0};
     for (int i=1;i<=q->last;i++) {
         CkTmObject t=q->obj[i];
-        if ((t.goal|t.given)&CK_TM_COVER) return 0;
+        if ((t.goal|t.given)&(CK_TM_COVER|CK_TM_GRAPH)) return 0;
         if (!ck_la_spend(w,64)) return 0;
         CkTmAxes *a=axes+i,u=axes[t.left],v=axes[t.right];
         if (t.op=='p') {
@@ -95143,6 +95820,241 @@ static int ck_tm_counter(CkTm *q,CkLaWork *w) {
 
 /* Nessuna saturazione nel verificatore. Si ricontrollano i soli passi
  * indicati, senza concedere a un passo le sue stesse conseguenze. */
+/* 314f. Per il modello finito la topologia è una famiglia esplicita
+ * di aperti. Si controllano gli assiomi e si enumerano tutti i
+ * sottoinsiemi. Il prodotto usa la base dei rettangoli. In un insieme
+ * finito ogni unione coincide con un'unione finita. */
+typedef struct { int n; unsigned family; } CkTmfSpace;
+typedef struct {
+    CkTmfSpace space[CK_TM_MAX];
+    int image[CK_TM_MAX][4],element[256];
+} CkTmfModel;
+static int ck_tmf_open(CkTmfSpace s,int a) {
+    return (s.family>>a)&1;
+}
+static int ck_tmf_carrier(CkTmfSpace *s) {
+    int bits;
+    if (!ck_tr_int(&s->n,0,2) || !ck_tr_int(&bits,1,(1<<(1<<s->n))-1) || !ck_tr_line()) return 0;
+    s->family=(unsigned)bits;
+    int all=(1<<s->n)-1;
+    if (!ck_tmf_open(*s,0) || !ck_tmf_open(*s,all)) return 0;
+    for (int a=0;a<=all;a++) if (ck_tmf_open(*s,a))
+        for (int b=0;b<=all;b++) if (ck_tmf_open(*s,b) && (!ck_tmf_open(*s,a|b) || !ck_tmf_open(*s,a&b))) return 0;
+    return 1;
+}
+static int ck_tmf_rectangle(int a,int b,int n) {
+    int rectangle=0;
+    for (int i=0;a;i++,a>>=1) if (a&1) rectangle|=b<<(n*i);
+    return rectangle;
+}
+static int ck_tmf_product(CkTmfSpace *s,CkTmfSpace x,CkTmfSpace y) {
+    s->n=x.n*y.n;
+    if (s->n>4) return 0;
+    s->family=0;
+    for (int u=0;u<(1<<s->n);u++) {
+        int inside=0;
+        for (int a=0;a<(1<<x.n);a++) if (ck_tmf_open(x,a))
+            for (int b=0;b<(1<<y.n);b++) if (ck_tmf_open(y,b)) {
+                int r=ck_tmf_rectangle(a,b,y.n);
+                if (!(r&~u)) inside|=r;
+            }
+        if (inside==u) s->family|=1u<<u;
+    }
+    return 1;
+}
+
+/* Nel finito ogni spazio è compatto e ha base finita. T1 equivale
+ * alla discrezione perché tutti i sottoinsiemi sono unioni finite di
+ * singoletti. Una componente del grafo di confrontabilità degli intorni
+ * minimi è aperta e chiusa; due punti confrontabili sono uniti da un
+ * cammino costante salvo a un estremo. Connessione e connessione per
+ * archi coincidono, compreso lo spazio vuoto con la convenzione usuale. */
+static unsigned ck_tmf_flags(CkTmfSpace s) {
+    unsigned out=CK_TM_COMPACT|CK_TM_PARA|CK_TM_FIRST|CK_TM_SECOND|CK_TM_SEP;
+    int all=(1<<s.n)-1;
+    if (s.family==(1u<<(all+1))-1) out|=CK_TM_DISC|CK_TM_T1|CK_TM_HAUS;
+    for (int a=1;a<all;a++) if (ck_tmf_open(s,a) && ck_tmf_open(s,all-a)) return out;
+    return out|CK_TM_CONN|CK_TM_PATH;
+}
+static int ck_tmf_image(int n,const int *f,int a) {
+    int b=0;
+    for (int i=0;i<n;i++) if (a&(1<<i)) b|=1<<f[i];
+    return b;
+}
+static int ck_tmf_preimage(int n,const int *f,int b) {
+    int a=0;
+    for (int i=0;i<n;i++) if (b&(1<<f[i])) a|=1<<i;
+    return a;
+}
+
+/* Si intersecano tutti i chiusi contenenti la parte. La traccia
+ * di questa chiusura sul sottospazio dà la chiusura relativa. */
+static int ck_tmf_closure(CkTmfSpace s,int a) {
+    int full=(1<<s.n)-1,result=full;
+    for (int u=1;u<=full;u++) if (!(u&a) && ck_tmf_open(s,u)) result&=~u;
+    return result;
+}
+static int ck_tmf_predicates(const CkTm *q,const CkTmfModel *m) {
+    int sets[CK_TM_MAX]={0},invalid=0;
+    for (int i=q->nodes;i>0;i--) {
+        CkTmRegion r=q->region[i];
+        if (r.index>0)
+            sets[i]=ck_tmf_image(m->space[q->obj[r.index].from].n,m->image[r.index],sets[r.child]);
+        else if (r.index<0)
+            sets[i]=ck_tmf_preimage(m->space[r.carrier].n,m->image[-r.index],sets[r.child]);
+        else sets[i]=r.letter?m->element[r.letter]:(1<<m->space[r.carrier].n)-1;
+    }
+    for (int j=0;j<q->predicates;j++) {
+        CkTmPredicate p=q->pred[j];
+        int h=sets[p.host],x=sets[p.x]&h,y=sets[p.y]&h;
+        CkTmfSpace s=m->space[q->region[p.host].carrier];
+        int z=ck_tmf_closure(s,x),ok=0;
+        if (p.op=='A') ok=(x&ck_tmf_closure(s,y)) || (z&y);
+        if (p.op=='D') ok=(z&h)==h;
+        if (p.op=='O') ok=ck_tmf_open(s,x);
+        if (p.op=='C') ok=z==x;
+        if (!ok) {
+            if (j<q->hypotheses) return -1;
+            invalid=1;
+        }
+    }
+    return invalid;
+}
+
+/* Si controllano le definizioni su tutti gli aperti e tutti i chiusi.
+ * Il complementare del grafico deve essere unione di rettangoli aperti
+ * disgiunti dal grafico. Si considerano i rettangoli anche quando il
+ * prodotto non compare tra i termini del certificato. */
+static unsigned ck_tmf_mapping(CkTmfSpace x,CkTmfSpace y,const int *f) {
+    int full=(1<<x.n)-1,target=(1<<y.n)-1;
+    unsigned flags=CK_TM_CONT|CK_TM_OPEN|CK_TM_CLOSED|CK_TM_GRAPH|CK_TM_INJ|CK_TM_CONTACT;
+    /* In uno spazio finito la chiusura di ogni unione è l'unione
+     * delle chiusure dei singoletti. Basta verificare le coppie. */
+    for (int i=0;i<x.n;i++) for (int j=0;j<x.n;j++)
+        if ((ck_tmf_closure(x,1<<i)&(1<<j)) && !(ck_tmf_closure(y,1<<f[i])&(1<<f[j])) &&
+            !(ck_tmf_closure(y,1<<f[j])&(1<<f[i]))) flags&=~CK_TM_CONTACT;
+    if (ck_tmf_image(x.n,f,full)==target) flags|=CK_TM_SUR|CK_TM_QUOT;
+    for (int b=0;b<=target;b++) {
+        int pre=ck_tmf_preimage(x.n,f,b);
+        if (ck_tmf_open(y,b)!=ck_tmf_open(x,pre)) {
+            flags&=~CK_TM_QUOT;
+            if (ck_tmf_open(y,b)) flags&=~CK_TM_CONT;
+        }
+    }
+    for (int a=0;a<=full;a++) if (ck_tmf_open(x,a)) {
+        if (!ck_tmf_open(y,ck_tmf_image(x.n,f,a))) flags&=~CK_TM_OPEN;
+        if (!ck_tmf_open(y,target^ck_tmf_image(x.n,f,full^a))) flags&=~CK_TM_CLOSED;
+    }
+    for (int i=0;i<x.n;i++) {
+        for (int j=0;j<i;j++) if (f[i]==f[j]) flags&=~CK_TM_INJ;
+        int outside=0;
+        for (int a=0;a<=full;a++) if ((a&(1<<i)) && ck_tmf_open(x,a)) {
+            int b=ck_tmf_image(x.n,f,a);
+            for (int c=0;c<=target;c++) if (!(b&c) && ck_tmf_open(y,c)) outside|=c;
+        }
+        if (outside!=(target^(1<<f[i]))) flags&=~CK_TM_GRAPH;
+    }
+    if ((flags&CK_TM_QUOT) && (flags&CK_TM_INJ)) flags|=CK_TM_HOME;
+    return flags;
+}
+
+/* Le mappe di una potenziale biiezione sono esattamente n^n. Il
+ * controllo è completo, anche per la funzione vuota. */
+static int ck_tmf_isomorphic(CkTmfSpace a,CkTmfSpace b) {
+    if (a.n!=b.n) return 0;
+    int end=1;
+    for (int j=0;j<a.n;j++) end*=a.n;
+    for (int i=0;i<end;i++) {
+        int map[4],value=i,valid=1;
+        for (int j=0;j<a.n;j++) { map[j]=value%a.n; value/=a.n; }
+        if (ck_tmf_image(a.n,map,(1<<a.n)-1)!=(1<<a.n)-1) continue;
+        for (int u=0;u<(1<<a.n);u++) if (ck_tmf_open(a,u)!=ck_tmf_open(b,ck_tmf_image(a.n,map,u))) valid=0;
+        if (valid) return 1;
+    }
+    return 0;
+}
+static int ck_tmf_same(CkTm *q,CkTmfModel *m,CkTmPair pair) {
+    int space=q->obj[pair.a].from;
+    if (!space) return ck_tmf_isomorphic(m->space[pair.a],m->space[pair.b]);
+    int domain=pair.part?m->element[pair.part]:(1<<m->space[space].n)-1;
+    for (int j=0;j<m->space[space].n;j++) if ((domain&(1<<j)) && m->image[pair.a][j]!=m->image[pair.b][j]) return 0;
+    return 1;
+}
+
+/* I dati dei termini composti non sono nel certificato. Si calcolano
+ * partendo dalle sole funzioni di base, dopo il controllo delle parti
+ * e delle costanti. Le mappe inverse richiedono un omeomorfismo. */
+static int ck_tmf_evaluate(const CkTm *q,CkTmfModel *m,int index) {
+    CkTmObject t=q->obj[index];
+    int n=m->space[t.from].n,p=m->space[t.to].n,*out=m->image[index];
+    if (t.op=='i' && !(ck_tmf_mapping(m->space[t.to],m->space[t.from],m->image[t.left])&CK_TM_HOME)) return 0;
+    for (int j=0;j<n;j++) {
+        if (t.op=='i') {
+            int k=0;
+            while (k<p && m->image[t.left][k]!=j) k++;
+            out[j]=k;
+        } else if (t.op=='k') out[j]=m->element[t.left];
+        else if (t.op=='c') out[j]=m->image[t.left][m->image[t.right][j]];
+        else if (t.op=='p') {
+            CkTmObject right=q->obj[t.right];
+            int b=m->space[right.from].n;
+            if (!b) return 0;
+            out[j]=m->space[right.to].n*m->image[t.left][j/b]+m->image[t.right][j%b];
+        } else if (t.op) return 0;
+        if (out[j]<0 || out[j]>=p) return 0;
+    }
+    return 1;
+}
+static int ck_tmf_counter(CkTm *q,CkLaWork *w) {
+    CkTmfModel m={0};
+    int failed=0;
+    if (!ck_tr_line() || !ck_la_spend(w,256+4096u*q->last+16384u*q->links)) return 0;
+    for (int i=1;i<=q->last;i++) {
+        CkTmObject t=q->obj[i];
+        if ((t.goal|t.given)&(CK_TM_LOCAL|CK_TM_COVER)) return 0;
+        int id;
+        if (t.op) {
+            if (!t.from && (t.op!='p' || !ck_tmf_product(m.space+i,m.space[t.left],m.space[t.right]))) return 0;
+        } else if (!t.from) {
+            if (!ck_word("space") || !ck_tr_int(&id,i,i) || !ck_tmf_carrier(m.space+i)) return 0;
+        } else {
+            if (!ck_word("function") || !ck_tr_int(&id,i,i)) return 0;
+            for (int j=0;j<m.space[t.from].n;j++)
+                if (!ck_tr_int(&m.image[i][j],0,m.space[t.to].n-1)) return 0;
+            if (!ck_tr_line()) return 0;
+        }
+    }
+    for (int x=1;x<256;x++) if (q->points[x] || q->parts[x]) {
+        int id,point=q->points[x];
+        CkTmfSpace s=m.space[point?point:q->parts[x]];
+        if (!ck_word(point?"point":"subset") || !ck_tr_int(&id,x,x) ||
+            !ck_tr_int(&m.element[x],0,(point?s.n:1<<s.n)-1) || !ck_tr_line()) return 0;
+        if (point) continue;
+        for (int a=1;a<(1<<s.n);a++) if (ck_tmf_open(s,a) && !(m.element[x]&a)) {
+            if (q->dense[x]) return 0;
+            if (q->need_dense[x]) failed=1;
+        }
+    }
+    for (int i=1;i<=q->last;i++) {
+        CkTmObject t=q->obj[i];
+        unsigned facts;
+        if (t.from) {
+            if (!ck_tmf_evaluate(q,&m,i)) return 0;
+            facts=ck_tmf_mapping(m.space[t.from],m.space[t.to],m.image[i]);
+        } else facts=ck_tmf_flags(m.space[i]);
+        if (t.given&~facts) return 0;
+        if (t.goal&~facts) failed=1;
+    }
+    int invalid=ck_tmf_predicates(q,&m);
+    if (invalid<0) return 0;
+    failed|=invalid;
+    for (int i=0;i<q->links;i++) if (!ck_tmf_same(q,&m,q->link[i])) {
+        if (i<q->premises) return 0;
+        failed=1;
+    }
+    return failed;
+}
+
 static CkAnswer ck_topological_maps(const char **text,const char **why,long long steps,const CkExpected *expected) {
     ck_begin(*text,steps);
     CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
@@ -95153,20 +96065,49 @@ static CkAnswer ck_topological_maps(const char **text,const char **why,long long
     CkTm q={.scan={.at=source,.work=&w}};
     if (!ck_tm_parse(&q) || !ck_word("objects") || !ck_tr_int(&count,1,CK_TM_MAX-1) ||
         count!=q.last || !ck_tr_line()) goto done;
-    int model=ck_word("carriers");
-    if (model) {
-        if (!ck_tm_counter(&q,&w)) goto done;
+    int discrete=ck_word("discrete-types");
+    int finite=!discrete && ck_word("finite"),model=discrete || finite || ck_word("carriers");
+    if (discrete) {
+        if (!q.types || !ck_tm_discrete_types(&q)) goto done;
+    } else if (model) {
+        if (q.types) goto done;
+        if (finite?!ck_tmf_counter(&q,&w):!ck_tm_counter(&q,&w)) goto done;
     } else {
-        while (ck_word("derive")) {
+        for (int i=0;i<=count;i++) q.same[i][i]=q.equivalent[i][i]=1;
+        for (int i=0;i<q.ht;i++) {
+            if (!ck_la_spend(&w,(unsigned)count*count)) goto done;
+            ck_tm_hjoin(&q,q.weak[i].a,q.weak[i].b);
+        }
+        for (int i=0;i<q.premises;i++) if (!q.link[i].part) {
+            if (!ck_la_spend(&w,(unsigned)count*count)) goto done;
+            ck_tm_unite(&q,q.link[i].a,q.link[i].b);
+        }
+        for (;;) {
             int object,mask;
-            if (!ck_tr_int(&object,1,count) || !ck_tr_int(&mask,1,2*CK_TM_T1-1) ||
+            if (ck_word("homotopy")) {
+                int a,b;
+                if (!q.types || !ck_tr_int(&a,1,count) || !ck_tr_int(&b,1,count) || !ck_tr_line() ||
+                    !ck_la_spend(&w,(unsigned)count*count) || !ck_tm_hstep(&q,a,b)) goto done;
+                ck_tm_hjoin(&q,a,b);
+                continue;
+            }
+            if (ck_word("identify")) {
+                int a,b;
+                if (!ck_tr_int(&a,1,count) || !ck_tr_int(&b,1,count) || !ck_tr_line() ||
+                    !ck_la_spend(&w,(unsigned)count*count) || !ck_tm_compatible(&q,a,b)) goto done;
+                ck_tm_unite(&q,a,b);
+                continue;
+            }
+            if (!ck_word("derive")) break;
+            if (!ck_tr_int(&object,1,count) || !ck_tr_int(&mask,1,2*CK_TM_CONTRACT-1) ||
                 !ck_tr_line() || !ck_la_spend(&w,count)) goto done;
             CkTmObject *t=&q.obj[object];
             unsigned allowed=t->from?ck_tm_map(&q,object):ck_tm_space(&q,object);
+            for (int j=1;j<=count;j++) if (q.same[object][j]) allowed|=q.obj[j].given;
             if ((mask&t->given) || (mask&~allowed)) goto done;
             t->given|=mask;
         }
-        for (int i=1;i<=count;i++) if (q.obj[i].goal&~q.obj[i].given) goto done;
+        if (!ck_la_spend(&w,(unsigned)q.predicates*q.nodes*(q.hypotheses+1)) || !ck_tm_conclusions(&q)) goto done;
     }
     ck_expect_theorem(expected,source,model?"false":"true");
     ok=ck_word("claim") && ck_word(model?"false":"true") && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
@@ -95211,13 +96152,8 @@ static int ck_ivg_add(CkIvg *q,int op,int a,int b) {
     q->node[++q->size]=(CkIvgNode){.op=op,.left=a,.right=b};
     return q->size;
 }
-static int ck_ivg_char(CkLaSource *s) {
-    ck_la_space(s);
-    if (!isalpha((unsigned char)*s->at)) return 0;
-    return (unsigned char)*s->at++;
-}
 static int ck_ivg_binder(CkIvg *q) {
-    int c=ck_ivg_char(&q->reader);
+    int c=ck_topo_letter(&q->reader);
     return c!=q->map && c!=q->defined && !q->letter[c] ? c : 0;
 }
 static int ck_ivg_degree(CkLaSource *s) {
@@ -95241,7 +96177,7 @@ static int ck_ivg_subset(CkIvg *q,int depth) {
         int base=ck_ivg_binder(q);
         if (!base || !ck_la_take(s,"^")) return 0;
         int n=ck_ivg_degree(s);
-        if (!n || !ck_la_take(s,"\\mid") || ck_ivg_char(s)!=base || !ck_la_take(s,"\\in")) return 0;
+        if (!n || !ck_la_take(s,"\\mid") || ck_topo_letter(s)!=base || !ck_la_take(s,"\\in")) return 0;
         a=ck_ivg_add(q,'^',ck_ivg_subset(q,depth+1),n);
         if (!ck_la_take(s,"\\rangle")) return 0;
     } else if (ck_la_take(s,"[")) {
@@ -95251,7 +96187,7 @@ static int ck_ivg_subset(CkIvg *q,int depth) {
         if (!v || !ck_la_take(s,"]")) return 0;
         a=ck_ivg_add(q,'[',u,v);
     } else {
-        int name=ck_ivg_char(s);
+        int name=ck_topo_letter(s);
         if (name=='Z' && ck_la_take(s,"(")) {
             a=ck_ivg_add(q,'z',ck_ivg_subset(q,depth+1),0);
             if (!ck_la_take(s,")")) return 0;
@@ -95264,17 +96200,17 @@ static int ck_ivg_subset(CkIvg *q,int depth) {
     return a;
 }
 static int ck_ivg_den(CkIvg *q) {
-    if (ck_ivg_char(&q->reader)!=q->ambient || !ck_la_take(&q->reader,"/")) return 0;
+    if (ck_topo_letter(&q->reader)!=q->ambient || !ck_la_take(&q->reader,"/")) return 0;
     int a=ck_ivg_subset(q,0);
     return a && q->node[a].op!='&' ? a : 0;
 }
 static int ck_ivg_group_arg(CkIvg *q) {
     CkLaSource *s=&q->reader;
-    return ck_la_take(s,"(") && ck_ivg_char(s)==q->ambient && ck_la_take(s,")");
+    return ck_la_take(s,"(") && ck_topo_letter(s)==q->ambient && ck_la_take(s,")");
 }
 static int ck_ivg_stabilized(CkIvg *q,int name) {
     CkLaSource *s=&q->reader;
-    if (ck_ivg_char(s)!=name || !ck_la_take(s,"(")) return 0;
+    if (ck_topo_letter(s)!=name || !ck_la_take(s,"(")) return 0;
     int a=ck_ivg_subset(q,0);
     if (!a || !ck_la_take(s,")") || !ck_la_take(s,"=") || ck_ivg_subset(q,0)!=a) return 0;
     return a;
@@ -95312,7 +96248,7 @@ static int ck_ivg_claim(CkIvg *q,int depth) {
             if (!ck_ivg_group_arg(q) || !ck_la_take(s,"(") || !(a=ck_ivg_stabilized(q,c))) return 0;
             k=CK_IVG_C;
         } else {
-            if (!(a=ck_ivg_den(q)) || !ck_la_take(s,"(") || ck_ivg_char(s)!=c || !ck_la_take(s,"^") ||
+            if (!(a=ck_ivg_den(q)) || !ck_la_take(s,"(") || ck_topo_letter(s)!=c || !ck_la_take(s,"^") ||
                 !(e=ck_ivg_degree(s)) || !ck_la_take(s,"=") || !ck_la_take(s,"1")) return 0;
             k=CK_IVG_N;
         }
@@ -95326,7 +96262,7 @@ static int ck_ivg_claim(CkIvg *q,int depth) {
             int u=ck_ivg_subset(q,0);
             if (!u) return 0;
             if (ck_la_take(s,"\\trianglelefteq")) {
-                if (ck_ivg_char(s)!=q->ambient) return 0;
+                if (ck_topo_letter(s)!=q->ambient) return 0;
                 a=u;
                 k=CK_IVG_N;
             } else if (ck_la_take(s,"\\subseteq")) {
@@ -95358,7 +96294,7 @@ static int ck_ivg_claim(CkIvg *q,int depth) {
  * Il sottoinsieme definito può comparire solo dopo la definizione. */
 static int ck_ivg_read(CkIvg *q) {
     CkLaSource *s=&q->reader;
-    if (!ck_la_take(s,"\\forall") || !(q->ambient=ck_ivg_char(s)) || !ck_la_take(s,"\\in") ||
+    if (!ck_la_take(s,"\\forall") || !(q->ambient=ck_topo_letter(s)) || !ck_la_take(s,"\\in") ||
         !ck_la_take(s,"\\mathbf{Grp}")) return 0;
     q->letter[q->ambient]=ck_ivg_add(q,'g',q->ambient,0);
     while (ck_la_take(s,"\\forall")) {
@@ -95368,11 +96304,11 @@ static int ck_ivg_read(CkIvg *q) {
             if (q->map || !ck_la_take(s,"\\mathrm{Aut}") || !ck_ivg_group_arg(q)) return 0;
             q->map=c;
         } else if (ck_la_take(s,"\\subseteq")) {
-            if (q->defined || ck_ivg_char(s)!=q->ambient) return 0;
+            if (q->defined || ck_topo_letter(s)!=q->ambient) return 0;
             q->defined=c;
         } else {
             int normal=ck_la_take(s,"\\trianglelefteq");
-            if ((!normal && !ck_la_take(s,"\\le")) || ck_ivg_char(s)!=q->ambient) return 0;
+            if ((!normal && !ck_la_take(s,"\\le")) || ck_topo_letter(s)!=q->ambient) return 0;
             int id=ck_ivg_add(q,'v',c,0);
             if (!id) return 0;
             q->letter[c]=id;
@@ -95381,7 +96317,7 @@ static int ck_ivg_read(CkIvg *q) {
     }
     if (!ck_la_take(s,"(")) return 0;
     if (q->defined) {
-        if (ck_ivg_char(s)!=q->defined || !ck_la_take(s,"=")) return 0;
+        if (ck_topo_letter(s)!=q->defined || !ck_la_take(s,"=")) return 0;
         int n=ck_ivg_subset(q,0);
         if (!n || !ck_la_take(s,"\\implies")) return 0;
         q->letter[q->defined]=n;
@@ -175538,6 +176474,7640 @@ static int ck_tc_verify(CkLaWork *work, const char *source, const char *answer) 
     return w.inner ? ck_tc_project(&w, goal, shown, 0) : ck_tc_formula(&w, goal, shown) && w.waves;
 }
 
+/* =============================================================================
+ * 316. CONTROIMMAGINI CONTINUE E LIMITI LUNGO RETTE
+ * =============================================================================
+ *
+ * Si controllano i termini originali prima delle sostituzioni. Una
+ * retta sulla quale sparisse un denominatore o un esponente variabile
+ * non renderebbe la funzione definita su tutto lo spazio ambiente.
+ */
+enum { CK_ETR_CAP=30 };
+typedef struct {
+    CkNum form[26][26],inverse[26][26],linear[CK_ETR_CAP][26],radius[CK_ETR_CAP];
+    unsigned vertices;
+    int strict[CK_ETR_CAP];
+} CkEtrUnion;
+typedef struct {
+    CkScReader reader;
+    int dims,open,model,atoms,name[26],plane;
+    CkEtrUnion *group;
+    const CkNode *coordinates[256],*path[26];
+} CkEtr;
+
+/* Le coordinate sono indeterminate distinte. L'unico altro simbolo
+ * impiegato nella sostituzione è un parametro privato non alfabetico. */
+static int ck_etr_space(CkLaSource *s,int n) {
+    return ck_la_take(s,"\\mathbb{R}") && (ck_la_take(s,"^")?ck_ivg_degree(s)==n:n==1);
+}
+static int ck_etr_start(CkEtr *q,int image) {
+    CkLaSource *s=&q->reader.input;
+    if (q->group) {
+        if (image || (!ck_la_take(s,"\\operatorname{Connected}") &&
+            !ck_la_take(s,"\\operatorname{PathConnected}"))) return 0;
+    } else {
+        q->open=ck_la_take(s,"\\operatorname{Open}");
+        if ((!q->open && !ck_la_take(s,"\\operatorname{Closed}")) ||
+            !ck_la_take(s,"_") || !ck_la_take(s,"{")) return 0;
+        q->plane=ck_la_take(s,"\\mathbb{C}");
+        if ((q->plane?q->dims!=1:!ck_etr_space(s,q->dims)) || !ck_la_take(s,"}")) return 0;
+    }
+    if (!ck_la_take(s,"(") || !ck_la_take(s,"\\{") || (q->dims>1 && !ck_la_take(s,"("))) return 0;
+    if (q->plane) q->coordinates['i']=ck_tp_variable('i');
+    q->reader.coordinates=q->coordinates;
+    if (image) return 1;
+    for (int j=0;j<q->dims;j++) {
+        if (j && !ck_la_take(s,",")) return 0;
+        int x=ck_topo_letter(s);
+        if (!x || x=='e' || q->coordinates[x]) return 0;
+        q->name[j]=x;
+        q->coordinates[x]=ck_tp_variable(x);
+    }
+    q->reader.disjunction=q->reader.rounding=1;
+    return (q->dims==1 || ck_la_take(s,")")) && ck_la_take(s,"\\in") &&
+           (q->plane?ck_la_take(s,"\\mathbb{C}"):ck_etr_space(s,q->dims)) &&
+           ck_la_take(s,"\\mid");
+}
+
+/* La totalità del capitolo 312 si applica qui a operazioni continue
+ * sulle coordinate. Per una retta si ammette il solo frammento
+ * polinomiale, con divisioni per costanti positive. */
+static int ck_etr_term(CkEtr *q,const CkNode *t) {
+    if (!t || !ck_la_spend(q->reader.input.work,1)) return 0;
+    switch (t->kind) {
+    case CK_LETTER: return q->coordinates[(unsigned char)t->name]?1+q->plane:0;
+    case CK_NUMBER: return 1;
+    case CK_NEG: return ck_etr_term(q,t->a);
+    case CK_ABS: return !q->model && ck_etr_term(q,t->a);
+    case CK_COS: case CK_SIN: return !q->model && ck_etr_term(q,t->a)==1;
+    case CK_ADD: case CK_SUB: case CK_MUL: {
+        int a=ck_etr_term(q,t->a),b=ck_etr_term(q,t->b);
+        if (!a || !b) return 0;
+        return 1+(a==2 || b==2);
+    }
+    case CK_DIV: case CK_POW: return ck_etr_term(q,t->a);
+    default: return 0;
+    }
+}
+
+/* 316c. Si espande ogni disuguaglianza con l'aritmetica polinomiale
+ * del controllore. Devono risultare polinomi di grado al più due
+ * nelle sole coordinate dichiarate. */
+static int ck_etr_quadratic(CkEtr *q,const CkNode *u,CkPoly *out) {
+    if (!u || !ck_la_spend(q->reader.input.work,1)) return -1;
+    if (u->kind==CK_LETTER) {
+        for (int i=0;i<q->dims;i++) if (u->name==q->name[i]) { *out=ck_poly_variable(i); return 1; }
+        return -1;
+    }
+    if (u->kind==CK_NUMBER) { *out=ck_poly_number(ck_num_int(u->value)); return 0; }
+    CkPoly a,b;
+    int x=ck_etr_quadratic(q,u->a,&a);
+    if (x<0 || ck_status!=CK_ACCEPTED) return -1;
+    if (u->kind==CK_NEG || u->kind==CK_DIV) {
+        if (u->kind==CK_DIV && (u->b->kind!=CK_NUMBER || u->b->value<=0)) return -1;
+        CkNum c=u->kind==CK_NEG?ck_num_int(-1):ck_num_make(1,u->b->value);
+        *out=ck_poly_mul(a,ck_poly_number(c));
+        return x;
+    }
+    if (u->kind==CK_POW) {
+        if (u->b->kind!=CK_NUMBER || u->b->value<1 || u->b->value>2 || x*u->b->value>2) return -1;
+        *out=u->b->value==1?a:ck_poly_mul(a,a);
+        return (int)u->b->value*x;
+    }
+    if (u->kind!=CK_ADD && u->kind!=CK_SUB && u->kind!=CK_MUL) return -1;
+    int y=ck_etr_quadratic(q,u->b,&b);
+    if (y<0 || ck_status!=CK_ACCEPTED) return -1;
+    if (u->kind==CK_MUL) {
+        if (x+y>2) return -1;
+        *out=ck_poly_mul(a,b);
+        return x+y;
+    }
+    *out=ck_poly_add(a,b,u->kind==CK_SUB);
+    return x>y?x:y;
+}
+
+/* Per una matrice simmetrica, i pivoti positivi nell'ordine
+ * naturale equivalgono alla positività dei minori principali iniziali.
+ * L'inversa Q^-1 consente di lavorare con il termine lineare -2b:
+ * il centro è Q^-1 b, il quadrato del raggio è b^T Q^-1 b - c. */
+static int ck_etr_inverse(CkEtr *q,CkNum a[26][26]) {
+    CkEtrUnion *g=q->group;
+    int n=q->dims;
+    if (!ck_la_spend(q->reader.input.work,2u*n*n*n)) return 0;
+    for (int i=0;i<n;i++) for (int j=0;j<n;j++) g->inverse[i][j]=ck_num_int(i==j);
+    for (int i=0;i<n;i++) {
+        if (ck_status!=CK_ACCEPTED || ck_num_sign(a[i][i])<=0) return 0;
+        CkNum factor=ck_num_inv(a[i][i]);
+        for (int k=0;k<n;k++) {
+            a[i][k]=ck_num_mul(a[i][k],factor);
+            g->inverse[i][k]=ck_num_mul(g->inverse[i][k],factor);
+        }
+        for (int j=0;j<n;j++) if (i!=j) {
+            CkNum m=ck_num_neg(a[j][i]);
+            for (int k=0;k<n;k++) {
+                a[j][k]=ck_num_add(a[j][k],ck_num_mul(m,a[i][k]));
+                g->inverse[j][k]=ck_num_add(g->inverse[j][k],ck_num_mul(m,g->inverse[i][k]));
+            }
+        }
+    }
+    return ck_status==CK_ACCEPTED;
+}
+static CkNum ck_etr_norm(const CkEtr *q,const CkNum *v) {
+    CkNum total=ck_num_int(0);
+    for (int i=0;i<q->dims;i++) for (int j=0;j<q->dims;j++)
+        total=ck_num_add(total,ck_num_mul(q->group->inverse[i][j],ck_num_mul(v[i],v[j])));
+    return total;
+}
+static int ck_etr_piece(CkEtr *q,const CkNode *lhs,int rel,const CkNode *rhs) {
+    CkEtrUnion *g=q->group;
+    int k=q->atoms,n=q->dims;
+    if (k>=CK_ETR_CAP || (rel!=CK_TR_LT && rel!=CK_TR_LE && rel!=CK_TR_GT && rel!=CK_TR_GE)) return -1;
+    CkPoly a,b;
+    if (ck_etr_quadratic(q,lhs,&a)<0 || ck_etr_quadratic(q,rhs,&b)<0 || ck_status!=CK_ACCEPTED) return -1;
+    CkPoly p=(rel==CK_TR_GT || rel==CK_TR_GE)?ck_poly_add(b,a,1):ck_poly_add(a,b,1);
+    CkNum matrix[26][26],constant=ck_num_int(0),*v=g->linear[k];
+    if (!ck_la_spend(q->reader.input.work,(unsigned)n*n*3)) return -1;
+    for (int i=0;i<n;i++) {
+        v[i]=ck_num_int(0);
+        for (int j=0;j<n;j++) matrix[i][j]=ck_num_int(0);
+    }
+    for (int h=0;h<p.count;h++) {
+        CkTerm t=p.term[h];
+        int i=-1,j=-1;
+        for (int z=0;z<n;z++) for (int d=0;d<t.e[z];d++) {
+            if (i<0) i=z;
+            else if (j<0) j=z;
+            else return -1;
+        }
+        if (i<0) constant=t.coef;
+        else if (j<0) v[i]=ck_num_mul(ck_num_make(-1,2),t.coef);
+        else if (i==j) matrix[i][i]=t.coef;
+        else matrix[i][j]=matrix[j][i]=ck_num_mul(ck_num_make(1,2),t.coef);
+    }
+    if (ck_status!=CK_ACCEPTED || ck_num_sign(matrix[0][0])<=0) return -1;
+    CkNum scale=ck_num_inv(matrix[0][0]);
+    for (int i=0;i<n;i++) {
+        v[i]=ck_num_mul(v[i],scale);
+        for (int j=0;j<n;j++) {
+            matrix[i][j]=ck_num_mul(matrix[i][j],scale);
+            if (!k) g->form[i][j]=matrix[i][j];
+            else if (!ck_num_same(matrix[i][j],g->form[i][j])) return -1;
+        }
+    }
+    if (!k && !ck_etr_inverse(q,matrix)) return -1;
+    g->radius[k]=ck_num_add(ck_etr_norm(q,v),ck_num_neg(ck_num_mul(scale,constant)));
+    g->strict[k]=rel==CK_TR_LT || rel==CK_TR_GT;
+    int sign=ck_num_sign(g->radius[k]);
+    if (sign>0 || (!sign && !g->strict[k])) g->vertices|=1u<<k;
+    q->atoms++;
+    return ck_status==CK_ACCEPTED?3:-1;
+}
+
+/* Due palle non vuote sono aderenti quando i raggi superano la
+ * distanza dei centri, oppure la eguagliano e almeno una palla
+ * include il punto di tangenza. Il segmento dei centri è allora
+ * coperto. Se il grafo si separa, ciascun blocco è relativamente
+ * chiuso: la sua chiusura è unione finita delle chiusure, nessuna
+ * delle quali incontra un altro blocco. Le componenti del grafo
+ * sono perciò esattamente quelle connesse e quelle per archi.
+ * L'insieme vuoto soddisfa entrambe le definizioni universali. */
+static int ck_etr_contacts(CkEtr *q) {
+    CkEtrUnion *g=q->group;
+    CkLaWork *w=q->reader.input.work;
+    unsigned rows[CK_ETR_CAP]={0};
+    int mask,number;
+    if (!ck_word("contacts") || !ck_tr_int(&mask,0,(1<<q->atoms)-1) ||
+        (unsigned)mask!=g->vertices || !ck_tr_line()) return 0;
+    for (int i=0;i<q->atoms;i++) {
+        for (int j=i+1;j<q->atoms;j++) {
+            if (!(g->vertices&(1u<<i)) || !(g->vertices&(1u<<j))) continue;
+            if (!ck_la_spend(w,(unsigned)q->dims*q->dims+8)) return 0;
+            CkNum diff[26];
+            for (int k=0;k<q->dims;k++) diff[k]=ck_num_add(g->linear[i][k],ck_num_neg(g->linear[j][k]));
+            CkNum sum=ck_num_add(g->radius[i],g->radius[j]);
+            CkNum excess=ck_num_add(ck_etr_norm(q,diff),ck_num_neg(sum));
+            CkNum cross=ck_num_mul(ck_num_int(4),ck_num_mul(g->radius[i],g->radius[j]));
+            int side=ck_num_sign(excess)<0?-1:ck_num_cmp(ck_num_mul(excess,excess),cross);
+            if (side<0 || (!side && !(g->strict[i] && g->strict[j]))) {
+                rows[i]|=1u<<j;
+                rows[j]|=1u<<i;
+            }
+        }
+        if (!ck_word("row") || !ck_tr_int(&number,i+1,i+1) ||
+            !ck_tr_int(&mask,0,(1<<q->atoms)-1) || (unsigned)mask!=rows[i] || !ck_tr_line()) return 0;
+    }
+    unsigned reached=g->vertices&(0u-g->vertices),old;
+    do {
+        old=reached;
+        for (int i=0;i<q->atoms;i++) if ((old>>i)&1) reached|=rows[i];
+    } while (old!=reached);
+    q->model=reached!=g->vertices;
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Un polinomio non identicamente nullo ha il segno del termine
+ * di grado minimo a destra dello zero. Dividendo per quella potenza
+ * positiva resta una funzione continua con valore non nullo in zero.
+ * Per un numero finito di confronti lo stesso intorno destro va bene
+ * per tutti. I bit rappresentano la verità al limite e a destra. */
+static int ck_etr_pair(CkEtr *q,const CkNode *lhs,int rel,const CkNode *rhs) {
+    if (!ck_sc_tree_room(q->reader.input.work,lhs,0) || !ck_sc_tree_room(q->reader.input.work,rhs,0) ||
+        !ck_tc_total(lhs) || !ck_tc_total(rhs)) return -1;
+    if (q->group) return ck_etr_piece(q,lhs,rel,rhs);
+    int a=ck_etr_term(q,lhs),b=ck_etr_term(q,rhs);
+    if (!a || !b || (rel!=CK_TR_EQ && rel!=CK_TR_NE && (a!=1 || b!=1))) return -1;
+    q->atoms++;
+    if (!q->model) {
+        int strict=rel==CK_TR_LT || rel==CK_TR_GT || rel==CK_TR_NE;
+        return strict==q->open?3:-1;
+    }
+    const CkNode *difference=ck_pair(CK_SUB,lhs,rhs);
+    for (int i=0;i<q->dims;i++) difference=ck_put_letter(difference,(char)q->name[i],q->path[i]);
+    CkUni p;
+    if (ck_status!=CK_ACCEPTED || !ck_uni_read(difference,ck_var_letter('#'),&p)) return -1;
+    int first=0;
+    while (first<=p.degree && ck_num_is_zero(p.c[first])) first++;
+    int sign=first<=p.degree?ck_num_sign(p.c[first]):0;
+    return ck_tr_holds(rel,first?0:sign)+2*ck_tr_holds(rel,sign);
+}
+
+/* Una catena di confronti è un'intersezione. L'unione ha precedenza
+ * minore. Apertura e chiusura si conservano per entrambe le operazioni
+ * finite. I delimitatori dei termini aritmetici restano al loro lettore. */
+static int ck_etr_formula(CkEtr *q,int depth);
+static int ck_etr_atom(CkEtr *q,int depth) {
+    CkLaSource *s=&q->reader.input;
+    if (depth>=64) return -1;
+    const char *before=s->at;
+    if (ck_la_take(s,"(")) {
+        int count=q->atoms;
+        int sub=ck_etr_formula(q,depth+1);
+        if (sub>=0 && ck_la_take(s,")")) return sub;
+        if (ck_status!=CK_ACCEPTED || q->atoms!=count) return -1;
+        s->at=before;
+    }
+    const CkNode *a=ck_sc_sum_source(&q->reader);
+    if (!a) return -1;
+    /* L'asse reale è il luogo degli zeri della parte immaginaria.
+     * Il suo complemento è aperto in tutto il piano. */
+    if (q->plane && ck_la_take(s,q->open?"\\notin":"\\in")) {
+        if (!ck_la_take(s,"\\mathbb{R}") || !ck_sc_tree_room(s->work,a,0) ||
+            !ck_tc_total(a) || !ck_etr_term(q,a)) return -1;
+        q->atoms++;
+        return 3;
+    }
+    int rel=ck_ivx_relation(s),both=3;
+    if (rel<0) return -1;
+    do {
+        const CkNode *b=ck_sc_sum_source(&q->reader);
+        if (!b) return -1;
+        int pair=ck_etr_pair(q,a,rel,b);
+        if (pair<0) return -1;
+        both&=pair;
+        if (q->group) break;
+        a=b;
+    } while ((rel=ck_ivx_relation(s))>=0);
+    return both;
+}
+static int ck_etr_formula(CkEtr *q,int depth) {
+    CkLaSource *s=&q->reader.input;
+    int result=0;
+    do {
+        int clause=3;
+        do {
+            int atom=ck_etr_atom(q,depth);
+            if (atom<0) return -1;
+            clause&=atom;
+        } while (!q->group && ck_la_take(s,"\\land"));
+        result|=clause;
+    } while (ck_la_take(s,"\\lor"));
+    return result;
+}
+
+/* Per smentire la chiusura è necessario un limite esterno di punti
+ * interni all'insieme, per l'apertura un limite interno di punti esterni.
+ * Non si accetta come testimone una direzione costante. */
+static int ck_etr_ray(CkEtr *q) {
+    int a[26],nonzero=0,den;
+    if (!ck_tr_int(&den,1,INT_MAX) || !ck_tr_line() || !ck_word("point")) return 0;
+    for (int i=0;i<q->dims;i++) if (!ck_tr_int(&a[i],-INT_MAX,INT_MAX)) return 0;
+    if (!ck_tr_line() || !ck_word("direction")) return 0;
+    for (int i=0;i<q->dims;i++) {
+        int v;
+        if (!ck_tr_int(&v,-INT_MAX,INT_MAX)) return 0;
+        nonzero|=v!=0;
+        q->path[i]=ck_pair(CK_ADD,ck_pair(CK_DIV,ck_number_node(a[i]),ck_number_node(den)),ck_pair(CK_MUL,ck_number_node(v),ck_tp_variable('#')));
+    }
+    return nonzero && ck_tr_line();
+}
+/* 316a. Lo sviluppo distributivo produce una lista di monomi. Solo
+ * alla fine si raggruppano tutte le occorrenze della stessa base.
+ * In questo modo controlliamo anche prodotti con cancellazioni. */
+typedef struct CkEtrPower {
+    CkNum base;
+    CkLaScalar coefficient;
+    struct CkEtrPower *next;
+} CkEtrPower;
+static int ck_etr_monomial(CkLaWork *w,CkEtrPower **list,CkNum b,CkLaScalar c) {
+    if (!ck_la_spend(w,1) || ck_num_sign(b)<=0) return 0;
+    CkEtrPower *t=ck_alloc(sizeof *t);
+    if (ck_status!=CK_ACCEPTED) return 0;
+    *t=(CkEtrPower){b,c,*list};
+    *list=t;
+    return 1;
+}
+static int ck_etr_expand(CkLaWork *w,const CkNode *u,int index,CkEtrPower **list) {
+    if (!ck_la_spend(w,1)) return 0;
+    CkLaDomain field={'C',0};
+    CkLaScalar a=ck_la_zero();
+    CkNum unit=ck_num_int(1);
+    if (u->kind==CK_POW) {
+        const CkNode *exp=u->b,*base=u->a;
+        int reverse=exp->kind==CK_NEG;
+        if (reverse) exp=exp->a;
+        if (exp->kind!=CK_LETTER || exp->name!=index) return 0;
+        CkNum divisor=unit;
+        if (base->kind==CK_DIV) {
+            if (base->b->kind!=CK_NUMBER || base->b->value<=0) return 0;
+            divisor=ck_num_int(base->b->value);
+            base=base->a;
+        }
+        if (base->kind!=CK_NUMBER || base->value<=0) return 0;
+        CkNum b=ck_num_mul(ck_num_int(base->value),ck_num_inv(divisor));
+        return ck_etr_monomial(w,list,reverse?ck_num_inv(b):b,ck_la_one());
+    }
+    if (u->kind==CK_NUMBER || (u->kind==CK_LETTER && u->name=='i')) {
+        if (u->kind==CK_NUMBER) a.re=ck_num_int(u->value);
+        else a.im=unit;
+        return ck_etr_monomial(w,list,unit,a);
+    }
+    if (u->kind==CK_ADD)
+        return ck_etr_expand(w,u->a,index,list) && ck_etr_expand(w,u->b,index,list);
+    if (u->kind==CK_SUB || u->kind==CK_NEG || u->kind==CK_DIV) {
+        if (u->kind==CK_SUB && !ck_etr_expand(w,u->a,index,list)) return 0;
+        if (u->kind==CK_DIV && (u->b->kind!=CK_NUMBER || u->b->value<=0)) return 0;
+        a.re=u->kind==CK_DIV?ck_num_inv(ck_num_int(u->b->value)):ck_num_int(-1);
+        CkEtrPower *stop=*list;
+        if (!ck_etr_expand(w,u->kind==CK_SUB?u->b:u->a,index,list)) return 0;
+        for (CkEtrPower *t=*list;t!=stop;t=t->next)
+            if (!ck_la_mul(w,field,t->coefficient,a,&t->coefficient)) return 0;
+        return 1;
+    }
+    CkEtrPower *l=NULL,*r=NULL;
+    if (u->kind!=CK_MUL || !ck_etr_expand(w,u->a,index,&l) || !ck_etr_expand(w,u->b,index,&r)) return 0;
+    for (;l;l=l->next) for (CkEtrPower *t=r;t;t=t->next)
+        if (!ck_la_mul(w,field,l->coefficient,t->coefficient,&a) ||
+            !ck_etr_monomial(w,list,ck_num_mul(l->base,t->base),a)) return 0;
+    return 1;
+}
+
+/* Per n che tende a +infinito, dividendo per la massima base elevata
+ * a n resta al limite il suo coefficiente non nullo. Per n che tende
+ * a -infinito si usa la base minima. Se un verso non diverge, il limite
+ * in quel verso è la parte costante. Questi sono tutti i casi perché
+ * ogni successione di interi ha una sottosuccessione costante oppure
+ * divergente in uno dei due versi. I coefficienti lungo un asse, tutti
+ * concordi con almeno uno non nullo, escludono il valore limite ovunque. */
+static int ck_etr_limit(CkEtr *q) {
+    CkLaSource *s=&q->reader.input;
+    int count,terms=0;
+    if (q->open || q->dims!=1 || !ck_tr_int(&count,0,INT_MAX) || !ck_tr_line() || !ck_word("limit")) return 0;
+    int escape=ck_word("escape"),attained=!escape && ck_word("attained");
+    int project=!escape && !attained;
+    int real=project && ck_word("real");
+    if ((project && !real && !ck_word("imaginary")) || !ck_tr_line()) return 0;
+    const char *bar=strstr(s->at,"\\mid"),*start=s->at;
+    if (!bar) return 0;
+    s->at=bar;
+    if (!ck_la_take(s,"\\mid")) return 0;
+    int index=ck_topo_letter(s);
+    if (!index || index=='i' || index=='e' || !ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbb{Z}")) return 0;
+    const char *end=s->at;
+    s->at=start;
+    q->coordinates[index]=ck_tp_variable(index);
+    q->reader.divisibility=1;
+    const CkNode *u=ck_sc_sum_source(&q->reader);
+    ck_la_space(s);
+    CkEtrPower *list=NULL;
+    if (!u || s->at!=bar || !ck_sc_tree_room(s->work,u,0) || !ck_etr_expand(s->work,u,index,&list)) return 0;
+    s->at=end;
+    CkLaDomain field={'C',0};
+    CkLaScalar value=ck_la_zero();
+    int up=0,down=0,orientation=0;
+    for (CkEtrPower *p=list;p;p=p->next) {
+        int cmp=ck_num_cmp(p->base,ck_num_int(1));
+        if (!cmp) continue;
+        for (CkEtrPower *r=p->next;r;r=r->next) {
+            if (!ck_la_spend(s->work,1)) return 0;
+            if (ck_num_same(p->base,r->base)) {
+                if (!ck_la_add(s->work,field,p->coefficient,r->coefficient,&p->coefficient)) return 0;
+                r->base=ck_num_int(1);
+            }
+        }
+        CkLaScalar c=p->coefficient;
+        if (ck_num_is_zero(c.re) && ck_num_is_zero(c.im)) continue;
+        terms++;
+        if (cmp<0) down=1;
+        else up=1;
+        if (project) {
+            int side=ck_num_sign(real?c.re:c.im);
+            if (orientation && side && orientation!=side) return 0;
+            if (side) orientation=side;
+        }
+        if (attained && !ck_la_add(s->work,field,value,c,&value)) return 0;
+    }
+    if (terms!=count || escape!=(up && down) || (project && !orientation) ||
+        (attained && !ck_la_same(s->work,value,ck_la_zero()))) return 0;
+    q->model=project;
+    return ck_status==CK_ACCEPTED;
+}
+
+static CkAnswer ck_euclidean_region(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    char *source=NULL;
+    int ok=0,atoms;
+    if (!ck_word("certificate") || !ck_word("euclidean-region") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    CkEtr q={.reader={.input={.at=source,.domain={'Q',0},.work=&w}}};
+    if (!ck_word("coordinates") || !ck_tr_int(&q.dims,1,26) || !ck_tr_line()) goto done;
+    int image=ck_word("exponentials");
+    CkEtrUnion graph={0};
+    CkLaSource probe=q.reader.input;
+    if (ck_la_take(&probe,"\\operatorname{Connected}") || ck_la_take(&probe,"\\operatorname{PathConnected}")) {
+        ck_sign_var=ck_index_sign=-1;
+        q.group=&graph;
+    }
+    if (!ck_etr_start(&q,image)) goto done;
+    if (image) {
+        if (!ck_etr_limit(&q)) goto done;
+    } else {
+        if (!ck_word("comparisons") || !ck_tr_int(&atoms,1,INT_MAX) || !ck_tr_line()) goto done;
+        if (q.group) {
+            if (atoms>CK_ETR_CAP || ck_etr_formula(&q,0)!=3 || q.atoms!=atoms || !ck_etr_contacts(&q)) goto done;
+        } else {
+            q.model=ck_word("denominator");
+            if (q.model) {
+                if (q.plane || !ck_etr_ray(&q)) goto done;
+            } else if (!ck_word("preimages") || !ck_tr_line()) goto done;
+            int value=ck_etr_formula(&q,0);
+            if (q.atoms!=atoms || value!=(q.model?(q.open?1:2):3)) goto done;
+        }
+    }
+    CkLaSource *s=&q.reader.input;
+    if (!ck_la_take(s,"\\}") || !ck_la_take(s,")")) goto done;
+    ck_la_space(s);
+    if (*s->at) goto done;
+    ck_expect_theorem(expected,source,q.model?"false":"true");
+    ok=ck_word("claim") && ck_word(q.model?"false":"true") && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the region predicate or its limiting path did not check");
+    free(source);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+/* =============================================================================
+ * 317. CERTIFICATI DI GRAFI FINITI
+ * =============================================================================
+ *
+ * Il supporto è ricavato dal testo: una molteplicità simbolica
+ * richiede una dichiarazione ed una condizione esplicita di positività.
+ * Ai gradi contribuisce un coefficiente affine per ogni lettera distinta.
+ * Le etichette delle strade pesate sono indipendenti dall'ordine di lettura.
+ */
+enum { CK_FNG_N=64,CK_FNG_ODD=20 };
+typedef struct {
+    CkLaSource scan;
+    int n,parameters,slot[256],label[CK_FNG_N],data[CK_FNG_N][CK_FNG_N];
+    uint64_t row[CK_FNG_N];
+    int weighted,rank,connected,circuit,expected,components,active;
+    long long total;
+} CkFng;
+static int ck_fng_literal(CkLaSource *s,int *out) {
+    long long x;
+    if (!ck_la_bound_integer(s,&x,0,0) || x<0 || x>INT_MAX) return 0;
+    *out=(int)x;
+    return 1;
+}
+static int ck_fng_parameters(CkFng *g) {
+    CkLaSource *s=&g->scan;
+    if (!ck_la_take(s,"\\forall")) return 1;
+    do {
+        int c=ck_topo_letter(s);
+        if (!c || c=='e' || g->slot[c] || g->parameters==63) return 0;
+        g->slot[c]=++g->parameters;
+    } while (ck_la_take(s,","));
+    if (!ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbb{N}") || !ck_la_take(s,"(")) return 0;
+    uint64_t seen=0;
+    do {
+        int id=g->slot[ck_topo_letter(s)],v;
+        if (!id || !ck_la_take(s,">") || !ck_fng_literal(s,&v) || v) return 0;
+        seen|=UINT64_C(1)<<(id-1);
+    } while (ck_la_take(s,"\\land"));
+    return seen==(UINT64_C(1)<<g->parameters)-1 && ck_la_take(s,"\\implies");
+}
+static int ck_fng_matrix(CkFng *g) {
+    CkLaSource *s=&g->scan;
+    if (!ck_la_take(s,"(") || !ck_la_take(s,"\\operatorname{Graph}") || !ck_la_take(s,"(") ||
+        !ck_la_take(s,"\\begin{pmatrix}")) return 0;
+    for (int i=0;i<g->n;i++) {
+        if (i && !ck_la_take(s,"\\\\")) return 0;
+        for (int j=0;j<g->n;j++) {
+            if (j && !ck_la_take(s,"&")) return 0;
+            ck_la_space(s);
+            int x=g->slot[(unsigned char)*s->at],a;
+            if (x) { a=-x; s->at++; }
+            else if (!ck_fng_literal(s,&a)) return 0;
+            if (i==j && a) return 0;
+            if (i>j && g->data[j][i]!=a) return 0;
+            g->data[i][j]=a;
+            g->row[i]^=x?UINT64_C(1)<<x:(uint64_t)(a&1);
+            if (i<j && a>0) g->total+=a;
+        }
+    }
+    return ck_la_take(s,"\\end{pmatrix}") && ck_la_take(s,")") && ck_la_take(s,")");
+}
+static int ck_fng_label(CkFng *g,int v,int *count) {
+    for (int j=0;j<*count;j++) if (v==g->label[j]) return j;
+    if (*count>=g->n) return -1;
+    g->label[*count]=v;
+    return (*count)++;
+}
+static int ck_fng_roads(CkFng *g) {
+    CkLaSource *s=&g->scan;
+    int count=1;
+    if (g->parameters || !ck_la_take(s,"(") || !ck_fng_literal(s,g->label) || !ck_la_take(s,",") || !ck_la_take(s,"\\{")) return 0;
+    if (!ck_la_take(s,"\\}")) for (;;) {
+        int x,y,length;
+        if (!ck_la_take(s,"(") || !ck_fng_literal(s,&x) || !ck_la_take(s,",") ||
+            !ck_fng_literal(s,&y) || !ck_la_take(s,",") || !ck_fng_literal(s,&length) ||
+            !length || !ck_la_take(s,")")) return 0;
+        int a=ck_fng_label(g,x,&count),b=ck_fng_label(g,y,&count);
+        if (a<0 || b<0 || a==b || g->data[a][b]) return 0;
+        g->data[a][b]=g->data[b][a]=length;
+        g->total+=length;
+        g->row[a]^=1;
+        g->row[b]^=1;
+        if (ck_la_take(s,"\\}")) break;
+        if (!ck_la_take(s,",")) return 0;
+    }
+    return count==g->n && ck_la_take(s,")") && ck_la_take(s,"=") && ck_fng_literal(s,&g->expected);
+}
+static int ck_fng_source(CkFng *g) {
+    CkLaSource *s=&g->scan;
+    if (!ck_fng_parameters(g)) return 0;
+    g->weighted=ck_la_take(s,"\\operatorname{ClosedWalkMinimum}");
+    if (g->weighted) {
+        if (!ck_fng_roads(g)) return 0;
+    } else {
+        g->connected=ck_la_take(s,"\\operatorname{Connected}");
+        if (!g->connected && !ck_la_take(s,"\\operatorname{EulerTrail}")) {
+            g->circuit=ck_la_take(s,"\\operatorname{EulerCircuit}");
+            if (!g->circuit) {
+                if (g->parameters || !ck_la_take(s,"\\pi") || !ck_la_take(s,"_") || !ck_la_take(s,"1") ||
+                    !ck_la_take(s,"(") || !ck_la_take(s,"\\operatorname{Realization}")) return 0;
+                g->rank=1;
+            }
+        }
+        if (!ck_fng_matrix(g)) return 0;
+        if (g->rank && (!ck_la_take(s,")") || !ck_la_take(s,"\\cong") || !ck_la_take(s,"\\operatorname{FreeGroupOfRank}") ||
+                        !ck_la_take(s,"(") || !ck_fng_literal(s,&g->expected) || !ck_la_take(s,")"))) return 0;
+        if (g->parameters && !ck_la_take(s,")")) return 0;
+    }
+    ck_la_space(s);
+    return !*s->at;
+}
+
+/* Si contano le componenti con una visita, distinguendo quelle che
+ * contengono un lato. Un cammino euleriano può ignorare i vertici isolati. */
+static int ck_fng_visit(CkFng *g) {
+    int seen[CK_FNG_N]={0},queue[CK_FNG_N];
+    if (!ck_la_spend(g->scan.work,(unsigned)g->n*g->n)) return 0;
+    for (int i=0;i<g->n;i++) if (!seen[i]) {
+        queue[0]=i;
+        seen[i]=1;
+        int n=1;
+        for (int j=0;j<n;j++) for (int k=0;k<g->n;k++) if (!seen[k] && g->data[queue[j]][k]) {
+            queue[n++]=k;
+            seen[k]=1;
+        }
+        g->components++;
+        g->active+=n>1;
+    }
+    int a,b;
+    return ck_word("components") && ck_tr_int(&a,1,g->n) && a==g->components && ck_tr_line() &&
+           ck_word("support") && ck_tr_int(&b,0,a) && b==g->active && ck_tr_line();
+}
+
+/* Su un supporto connesso di gradi pari, un cammino massimale senza
+ * ripetizioni di lati termina al punto di partenza. Finché restano
+ * lati, per connessione un suo vertice permette di inserire un altro
+ * ciclo. Due gradi dispari si trattano aggiungendo un lato e tagliando
+ * il circuito ottenuto. Viceversa solo gli estremi possono essere dispari.
+ *
+ * Tre gradi sono simultaneamente dispari se e solo se le corrispondenti
+ * equazioni su F2 sono compatibili. Per il criterio di rango la sola
+ * ostruzione è una somma di righe che dia 0=1. Si provano tutte le
+ * sette somme non vuote. Per un circuito basta una sola equazione. */
+static int ck_fng_parity(CkFng *g,int *truth) {
+    if (ck_word("parity")) {
+        if (g->active>1 || !ck_tr_line()) return 0;
+        for (int i=0;i<g->n;i++) {
+            if (g->circuit && g->row[i]) return 0;
+            if (g->circuit) continue;
+            for (int j=0;j<i;j++) for (int k=0;k<j;k++) {
+                if (!ck_la_spend(g->scan.work,7)) return 0;
+                int inconsistent=0;
+                for (int mask=1;mask<8;mask++) {
+                    uint64_t sum=0;
+                    if (mask&1) sum^=g->row[i]^1;
+                    if (mask&2) sum^=g->row[j]^1;
+                    if (mask&4) sum^=g->row[k]^1;
+                    if (sum==1) inconsistent=1;
+                }
+                if (!inconsistent) return 0;
+            }
+        }
+        *truth=1;
+        return 1;
+    }
+    if (!ck_word("assignment")) return 0;
+    uint64_t values=1;
+    for (int i=1;i<=g->parameters;i++) {
+        int a;
+        if (!ck_tr_int(&a,1,2)) return 0;
+        if (a==1) values|=UINT64_C(1)<<i;
+    }
+    int odd=0;
+    for (int i=0;i<g->n;i++) {
+        int degree=0;
+        for (uint64_t a=values&g->row[i];a;a&=a-1) degree^=1;
+        odd+=degree;
+    }
+    *truth=0;
+    return ck_tr_line() && (g->active>1 || odd>(g->circuit?0:2));
+}
+/* La passeggiata scritta attesta il limite superiore: controlliamo
+ * tutte le incidenze e il ritorno al deposito, anche per la lista vuota. */
+static int ck_fng_walk(CkFng *g,long long cost) {
+    int length,last=0;
+    uint64_t covered[CK_FNG_N]={0};
+    if (!ck_word("route") || !ck_tr_int(&length,1,g->n*(g->n-1)+1)) return 0;
+    for (int i=0;i<length;i++) {
+        int v,n=g->n;
+        if (!ck_la_spend(g->scan.work,(unsigned)n) || !ck_tr_int(&v,0,INT_MAX)) return 0;
+        int j=ck_fng_label(g,v,&n);
+        if (j<0 || (!i && j)) return 0;
+        if (i) {
+            if (!g->data[last][j]) return 0;
+            cost-=g->data[last][j];
+            covered[last]|=UINT64_C(1)<<j;
+            covered[j]|=UINT64_C(1)<<last;
+        }
+        last=j;
+    }
+    for (int i=0;i<g->n;i++) for (int j=0;j<i;j++)
+        if (g->data[i][j] && !(covered[i]&(UINT64_C(1)<<j))) return 0;
+    return !cost && !last && ck_tr_line();
+}
+
+/* Sottratta una copia di ciascun lato, restano dispari proprio i vertici
+ * originariamente dispari. Accoppiando le incidenze salvo una per ognuno
+ * di questi vertici si partizionano i lati residui in cicli e cammini.
+ * I costi sono positivi, quindi la somma delle distanze fra gli estremi
+ * è un limite inferiore. Dijkstra calcola le distanze da ogni dispari.
+ * La tabella per sottoinsiemi pari è completa: in ogni abbinamento
+ * l'ultimo vertice deve essere accoppiato con uno dei precedenti. */
+static int ck_fng_bound(CkFng *g,long long value) {
+    int odd[CK_FNG_ODD],count=0;
+    long long length[CK_FNG_ODD][CK_FNG_ODD];
+    for (int i=0;i<g->n;i++) if (g->row[i]) {
+        if (count==CK_FNG_ODD) { ck_unsupported("too many odd vertices in the route certificate"); return 0; }
+        odd[count++]=i;
+    }
+    if (count%2 || !ck_la_spend(g->scan.work,(unsigned)count*g->n*g->n*2)) return 0;
+    for (int r=0;r<count;r++) {
+        int done[CK_FNG_N]={0};
+        long long d[CK_FNG_N];
+        for (int j=0;j<g->n;j++) d[j]=j==odd[r]?0:LLONG_MAX;
+        for (int k=0;k<g->n;k++) {
+            int a=-1;
+            for (int i=0;i<g->n;i++) if (!done[i] && (a<0 || d[i]<d[a])) a=i;
+            if (a<0 || d[a]==LLONG_MAX) return 0;
+            done[a]=1;
+            for (int j=0;j<g->n;j++) if (g->data[a][j] && d[j]>d[a]+g->data[a][j]) d[j]=d[a]+g->data[a][j];
+        }
+        for (int j=0;j<count;j++) length[r][j]=d[odd[j]];
+    }
+    unsigned limit=1u<<count;
+    if (!ck_la_spend(g->scan.work,limit)) return 0;
+    long long *lower=ck_alloc((size_t)limit*sizeof *lower);
+    if (ck_status!=CK_ACCEPTED) return 0;
+    lower[0]=0;
+    for (unsigned s=1;s<limit;s++) {
+        int parity=0,last=0;
+        for (unsigned t=s;t;t&=t-1) parity^=1;
+        if (parity) continue;
+        while (s>>(last+1)) last++;
+        unsigned rest=s^(1u<<last);
+        lower[s]=LLONG_MAX;
+        if (!ck_la_spend(g->scan.work,(unsigned)last)) return 0;
+        for (int j=0;j<last;j++) if (rest&(1u<<j)) {
+            long long v=length[last][j]+lower[rest^(1u<<j)];
+            if (v<lower[s]) lower[s]=v;
+        }
+    }
+    return value==g->total+lower[limit-1];
+}
+
+/* Un albero massimale del grafo connesso ha V-1 lati. Contraendolo
+ * resta un bouquet di E-V+1 circonferenze, senza relazioni tra i
+ * generatori. Ranghi differenti si distinguono già abelianizzando
+ * e calcolando la dimensione dopo il passaggio a Q. */
+static CkAnswer ck_finite_graph(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    char *source=NULL;
+    int ok=0,truth=0;
+    if (!ck_word("certificate") || !ck_word("finite-graph") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    CkFng g={.scan={.at=source,.domain={'Q',0},.work=&w}};
+    if (!ck_word("vertices") || !ck_tr_int(&g.n,1,CK_FNG_N) || !ck_tr_line() ||
+        !ck_fng_source(&g) || !ck_fng_visit(&g)) goto done;
+    if (g.weighted) {
+        long long cost;
+        if (g.components!=1 || !ck_word("cost") || !ck_tr_ll(&cost,0,LLONG_MAX) || !ck_tr_line() ||
+            !ck_fng_walk(&g,cost) || !ck_fng_bound(&g,cost)) goto done;
+        truth=g.expected==cost;
+    } else if (g.rank) {
+        long long rank;
+        if (g.components!=1 || !ck_word("rank") || !ck_tr_ll(&rank,0,LLONG_MAX) || !ck_tr_line() ||
+            rank!=g.total-g.n+1) goto done;
+        truth=g.expected==rank;
+    } else if (g.connected) {
+        if (!ck_word("connectivity") || !ck_tr_line()) goto done;
+        truth=g.components==1;
+    } else if (!ck_fng_parity(&g,&truth)) goto done;
+    ck_expect_theorem(expected,source,truth?"true":"false");
+    ok=ck_word("claim") && ck_word(truth?"true":"false") && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the graph, parity witness, rank or route did not check");
+    free(source);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+/* =============================================================================
+ * 318. INVARIANTI DI GRAFI E VERIFICA DI UN CONTROESEMPIO
+ * =============================================================================
+ *
+ * I connettivi usano il lettore del capitolo 313. Per le prove si
+ * controllano anche combinazioni di proprietà che potrebbero non avere
+ * un modello. Per un controesempio si ricalcolano tutte le proprietà
+ * dalla matrice di adiacenza indicata dai bit del certificato.
+ */
+typedef struct {
+    int graph,x,y,k,zero,model,vertices,mask,u,v,power,edges;
+    int connected,support,parity,robust,reachable;
+    int adjacency[5][5];
+    unsigned free_bits,choice,atoms;
+} CkFgu;
+static int ck_fgu_of(CkLaSource *s,int g) {
+    return ck_la_take(s,"(") && ck_topo_letter(s)==g && ck_la_take(s,")");
+}
+static int ck_fgu_name(const CkFgu *g,int v) {
+    return v && v!=g->graph && v!=g->x && v!=g->y && v!=g->k;
+}
+static int ck_fgu_point(const CkFgu *g,int v) {
+    return v && (v==g->x || v==g->y);
+}
+static int ck_fgu_binders(CkLaSource *s,CkFgu *g) {
+    g->graph=g->x=g->y=g->k=g->zero=0;
+    if (!ck_la_take(s,"\\forall") || !(g->graph=ck_topo_letter(s)) ||
+        !ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbf{FinGraph}")) return 0;
+    while (ck_la_take(s,"\\forall")) {
+        int a=ck_topo_letter(s),b=0;
+        if (!ck_fgu_name(g,a)) return 0;
+        if (ck_la_take(s,",") && ((b=ck_topo_letter(s))==a || !ck_fgu_name(g,b))) return 0;
+        if (!ck_la_take(s,"\\in")) return 0;
+        if (ck_la_take(s,"\\mathbb{N}")) {
+            if (g->k || b) return 0;
+            g->k=a;
+            if (ck_la_take(s,"_")) {
+                if (!ck_la_take(s,"{0}")) return 0;
+                g->zero=1;
+            }
+        } else {
+            if (g->x || !ck_la_take(s,"V") || !ck_fgu_of(s,g->graph)) return 0;
+            g->x=a;
+            g->y=b;
+        }
+    }
+    return !g->model || ((g->x || !g->u) && (g->y || !g->v) && (g->k?(g->zero || g->power):!g->power));
+}
+
+/* Le sole operazioni sui cardinali sono somma e differenza. L'identità
+ * di due forme affini è determinata dai valori all'origine e sui vettori
+ * della base. Per una lunghezza basta una sola coordinata e si usano
+ * esclusivamente somme di naturali. */
+typedef struct { long long at[3]; } CkFguValues;
+static int ck_fgu_sum(CkLaSource *s,CkFgu *g,int walk,CkFguValues *values,int depth) {
+    if (depth>=64) return 0;
+    int sign=1;
+    for (;;) {
+        CkFguValues t={{0}};
+        if (ck_la_take(s,"(")) {
+            if (!ck_fgu_sum(s,g,walk,&t,depth+1) || !ck_la_take(s,")")) return 0;
+        } else if (!walk && ck_la_take(s,"|")) {
+            int v=ck_la_take(s,"V");
+            if ((!v && !ck_la_take(s,"E")) || !ck_fgu_of(s,g->graph) || !ck_la_take(s,"|")) return 0;
+            t.at[v?1:2]=1;
+        } else {
+            ck_la_space(s);
+            if (walk && g->k && *s->at==g->k) { s->at++; t.at[1]=1; }
+            else {
+                int n;
+                if (!ck_fng_literal(s,&n)) return 0;
+                for (int j=0;j<3;j++) t.at[j]=n;
+            }
+        }
+        for (int j=0;j<3;j++) {
+            values->at[j]+=sign*t.at[j];
+            if (values->at[j]>LLONG_MAX/64 || values->at[j]<-LLONG_MAX/64) return 0;
+        }
+        if (ck_la_take(s,"+")) sign=1;
+        else if (!walk && ck_la_take(s,"-")) sign=-1;
+        else return 1;
+    }
+}
+static int ck_fgu_rank(CkLaSource *s,CkFgu *g) {
+    CkFguValues t={{0}};
+    if (!ck_la_take(s,"_") || !ck_la_take(s,"1") || !ck_la_take(s,"(") || !ck_la_take(s,"\\operatorname{Realization}") ||
+        !ck_fgu_of(s,g->graph) || !ck_la_take(s,")") || !ck_la_take(s,"\\cong") ||
+        !ck_la_take(s,"\\operatorname{FreeGroupOfRank}") || !ck_la_take(s,"(") ||
+        !ck_fgu_sum(s,g,0,&t,0) || !ck_la_take(s,")")) return -1;
+    if (g->model) {
+        long long n=t.at[0]+g->vertices*(t.at[1]-t.at[0])+g->edges*(t.at[2]-t.at[0]);
+        return !g->connected || n<0?-1:2+(n==g->edges-g->vertices+1);
+    }
+    /* Senza connessione il rango senza punto base non è disponibile.
+     * Ogni occorrenza riceve entrambi i valori in maniera indipendente.
+     * Sul connesso vale il calcolo tramite l'albero del capitolo 317. */
+    if (!g->connected) return 2+((g->choice>>g->free_bits++)&1);
+    return t.at[0]==1 && t.at[1]==0 && t.at[2]==2?3:-1;
+}
+
+/* Nel modello finito si moltiplica per la matrice di adiacenza a
+ * partire dall'identità. Per cinque vertici e dodici passi servono
+ * al massimo 8^12 cammini a partire da un vertice. */
+static long long ck_fgu_paths(CkLaSource *s,CkFgu *g,int a,int b,long long k) {
+    if (k<0 || k>12 || !ck_la_spend(s->work,(unsigned)(k+1)*125)) return -1;
+    long long m[5][5]={{0}};
+    for (int i=0;i<g->vertices;i++) m[i][i]=1;
+    for (int step=0;step<k;step++) {
+        long long next[5][5]={{0}};
+        for (int i=0;i<g->vertices;i++) for (int j=0;j<g->vertices;j++)
+            for (int l=0;l<g->vertices;l++) next[i][j]+=m[i][l]*g->adjacency[l][j];
+        memcpy(m,next,sizeof m);
+    }
+    return m[a==g->x?g->u:g->v][b==g->x?g->u:g->v];
+}
+
+/* Il prodotto di due matrici di conteggi concatena cammini: l'indice
+ * sommato è l'unico vertice alla posizione di taglio. La matrice dei
+ * cammini di lunghezza zero è l'identità, quella di lunghezza uno è A
+ * anche con lati paralleli. Per induzione il conteggio è quindi A^k.
+ * La simmetria permette lo scambio dei due estremi. */
+static int ck_fgu_walk(CkLaSource *s,CkFgu *g) {
+    CkFguValues power={{0}},length={{0}};
+    for (;;) {
+        if (!ck_fgu_of(s,g->graph)) return -1;
+        if (!ck_la_take(s,"^")) { power.at[0]++; power.at[1]++; }
+        else if (ck_la_take(s,"{")) {
+            if (!ck_fgu_sum(s,g,1,&power,0) || !ck_la_take(s,"}")) return -1;
+        } else {
+            ck_la_space(s);
+            if (g->k && *s->at==g->k) { s->at++; power.at[1]++; }
+            else {
+                long long n;
+                if (!ck_la_bound_integer(s,&n,0,1)) return -1;
+                power.at[0]+=n;
+                power.at[1]+=n;
+            }
+        }
+        if (!ck_la_take(s,"\\cdot")) break;
+        if (!ck_la_take(s,"\\operatorname{Adjacency}")) return -1;
+    }
+    int a,b,u,v;
+    if (!ck_la_take(s,")") || !ck_la_take(s,"_") || !ck_la_take(s,"{") ||
+        !ck_fgu_point(g,a=ck_topo_letter(s)) || !ck_fgu_point(g,b=ck_topo_letter(s)) || !ck_la_take(s,"}") ||
+        !ck_la_take(s,"=") || !ck_la_take(s,"|") || !ck_la_take(s,"\\operatorname{Walks}") ||
+        !ck_la_take(s,"(") || ck_topo_letter(s)!=g->graph || !ck_la_take(s,",") ||
+        !ck_fgu_point(g,u=ck_topo_letter(s)) || !ck_la_take(s,",") || !ck_fgu_point(g,v=ck_topo_letter(s)) ||
+        !ck_la_take(s,",") || !ck_fgu_sum(s,g,1,&length,0) || !ck_la_take(s,")") || !ck_la_take(s,"|")) return -1;
+    if (g->model) {
+        long long x=ck_fgu_paths(s,g,a,b,power.at[0]+g->power*(power.at[1]-power.at[0]));
+        long long y=ck_fgu_paths(s,g,u,v,length.at[0]+g->power*(length.at[1]-length.at[0]));
+        return x<0 || y<0?-1:2+(x==y);
+    }
+    if (!((a==u && b==v) || (a==v && b==u))) return -1;
+    return power.at[0]==length.at[0] && power.at[1]==length.at[1]?3:-1;
+}
+static int ck_fgu_degree(CkLaSource *s,int graph,int x) {
+    return ck_la_take(s,"\\deg") && ck_la_take(s,"_") && ck_topo_letter(s)==graph &&
+           ck_la_take(s,"(") && ck_topo_letter(s)==x && ck_la_take(s,")");
+}
+
+/* La lunghezza di una traccia conta i lati senza ripetizioni, quindi
+ * l'uguaglianza con il numero di lati equivale alla copertura totale.
+ * Si usa il criterio dimostrato in 317 per il supporto dei lati. */
+static int ck_fgu_atom(CkLaSource *s,void *context) {
+    CkFgu *g=context;
+    const char *before=s->at;
+    if (ck_la_take(s,"(")) {
+        if (!ck_la_take(s,"\\operatorname{Adjacency}")) { s->at=before; return -2; }
+        if (++g->atoms>16) return -1;
+        return ck_fgu_walk(s,g);
+    }
+    if (ck_la_command_at(s->at,"\\neg")) return -2;
+    if (++g->atoms>16) return -1;
+    if (ck_la_take(s,"\\pi")) return ck_fgu_rank(s,g);
+    if (ck_la_take(s,"\\forall")) {
+        int a=ck_topo_letter(s);
+        if (!ck_fgu_name(g,a) || !ck_la_take(s,"\\in")) return -1;
+        if (ck_la_take(s,"E")) {
+            if (!ck_fgu_of(s,g->graph) || !ck_la_take(s,"\\operatorname{Connected}") || !ck_la_take(s,"(") ||
+                ck_topo_letter(s)!=g->graph || !ck_la_take(s,"-") || ck_topo_letter(s)!=a || !ck_la_take(s,")")) return -1;
+            return 2+g->robust;
+        }
+        if (!ck_la_take(s,"V") || !ck_fgu_of(s,g->graph) || !ck_la_take(s,"(") || !ck_la_take(s,"2") ||
+            !ck_la_take(s,"\\mid") || !ck_fgu_degree(s,g->graph,a) || !ck_la_take(s,")")) return -1;
+        return 2+(g->parity==0);
+    }
+    if (ck_la_take(s,"|")) {
+        int a,bound;
+        if (!ck_la_take(s,"\\{") || !ck_fgu_name(g,a=ck_topo_letter(s)) || !ck_la_take(s,"\\in") || !ck_la_take(s,"V") ||
+            !ck_fgu_of(s,g->graph) || !ck_la_take(s,"\\mid") || !ck_la_take(s,"2") || !ck_la_take(s,"\\nmid") ||
+            !ck_fgu_degree(s,g->graph,a) || !ck_la_take(s,"\\}") || !ck_la_take(s,"|") || !ck_la_take(s,"\\le") ||
+            !ck_fng_literal(s,&bound) || bound>3) return -1;
+        return 2+(g->parity<=bound);
+    }
+    if (ck_la_take(s,"\\exists")) {
+        int w=ck_topo_letter(s);
+        if (!ck_fgu_name(g,w) || !ck_la_take(s,"\\in") || !ck_la_take(s,"\\operatorname{Trails}") ||
+            !ck_fgu_of(s,g->graph) || !ck_la_take(s,"(") || !ck_la_take(s,"|") || ck_topo_letter(s)!=w ||
+            !ck_la_take(s,"|") || !ck_la_take(s,"=") || !ck_la_take(s,"|") || !ck_la_take(s,"E") ||
+            !ck_fgu_of(s,g->graph) || !ck_la_take(s,"|") || !ck_la_take(s,")")) return -1;
+        return 2+(g->support && g->parity<=2);
+    }
+    if (ck_la_take(s,"\\operatorname{Reachable}")) {
+        int u,v;
+        if (!ck_la_take(s,"(") || ck_topo_letter(s)!=g->graph || !ck_la_take(s,",") ||
+            !ck_fgu_point(g,u=ck_topo_letter(s)) || !ck_la_take(s,",") || !ck_fgu_point(g,v=ck_topo_letter(s)) ||
+            !ck_la_take(s,")")) return -1;
+        return 2+(u==v || g->reachable);
+    }
+    int value;
+    if (ck_la_take(s,"\\operatorname{Connected}")) value=g->connected;
+    else if (ck_la_take(s,"\\operatorname{EulerTrail}")) value=g->support && g->parity<=2;
+    else if (ck_la_take(s,"\\operatorname{EulerCircuit}")) value=g->support && !g->parity;
+    else return -1;
+    return ck_fgu_of(s,g->graph)?2+value:-1;
+}
+
+static int ck_fgu_eval(CkLaWork *w,CkFgu *g,const char *text) {
+    CkTopo q={.reader={.at=text,.work=w},.predicate=ck_fgu_atom,.context=g};
+    g->atoms=g->free_bits=0;
+    if (!ck_fgu_binders(&q.reader,g)) return -1;
+    int a=ck_topo_expr(&q,1,0);
+    ck_la_space(&q.reader);
+    return *q.reader.at || !g->atoms || a<2?-1:a-2;
+}
+
+/* La somma dei gradi conta due volte i lati. Per le soglie fino a
+ * tre bastano le classi zero, due, almeno quattro. Connessione implica
+ * raggiungibilità e supporto connesso. Se un unico lato attraversasse
+ * un taglio si otterrebbe una somma dispari di gradi da una parte.
+ * Se lo sconnesso ha un lato, cancellandolo resta sconnesso. Solo
+ * in assenza di lati la quantificazione sulla cancellazione è vacua:
+ * il supporto è vuoto e tutti i gradi sono zero. */
+static int ck_fgu_proof(CkLaWork *w,const char *source,int profiles) {
+    CkFgu g={0};
+    int checked=0;
+    for (int odd=0;odd<=4;odd+=2) for (int i=0;i<16;i++) {
+        g.parity=odd;
+        g.reachable=i&1;
+        g.robust=(i>>1)&1;
+        g.connected=(i>>2)&1;
+        g.support=(i>>3)&1;
+        if (g.connected && (!g.support || !g.reachable || (!odd && !g.robust))) continue;
+        if (!g.connected && g.robust && (odd || !g.support)) continue;
+        g.choice=0;
+        do {
+            if (ck_fgu_eval(w,&g,source)!=1) return 0;
+            checked++;
+        } while (++g.choice<(1u<<g.free_bits));
+    }
+    return checked==profiles;
+}
+
+/* Chiusura transitiva dopo l'eventuale cancellazione di un lato.
+ * I vertici isolati restano nella matrice anche dopo la cancellazione. */
+static int ck_fgu_closure(CkFgu *g,int a,int b) {
+    int m[5][5];
+    for (int i=0;i<g->vertices;i++) for (int j=0;j<g->vertices;j++)
+        m[i][j]=g->adjacency[i][j]>0;
+    if (a!=b && g->adjacency[a][b]==1) m[a][b]=m[b][a]=0;
+    for (int i=0;i<g->vertices;i++) m[i][i]=1;
+    for (int k=0;k<g->vertices;k++) for (int i=0;i<g->vertices;i++) for (int j=0;j<g->vertices;j++)
+        m[i][j]|=m[i][k]&m[k][j];
+    int full=1;
+    for (int i=0;i<g->vertices;i++) full&=m[0][i];
+    if (a==b) {
+        g->reachable=m[g->u][g->v];
+        g->support=1;
+        for (int i=0;i<g->vertices;i++) for (int j=0;j<i;j++) if (!m[i][j]) {
+            int u=0,v=0;
+            for (int k=0;k<g->vertices;k++) { u|=g->adjacency[i][k]; v|=g->adjacency[j][k]; }
+            if (u && v) g->support=0;
+        }
+    }
+    return full;
+}
+static int ck_fgu_model(CkLaWork *w,const char *source) {
+    CkFgu g={.model=1,.robust=1};
+    if (!ck_tr_int(&g.vertices,1,5)) return 0;
+    int multiple,n=g.vertices,limit=1<<(n*(n-1)/2);
+    if (!ck_tr_int(&g.mask,0,limit-1) || !ck_tr_int(&multiple,1,2) || !ck_tr_int(&g.u,0,n-1) || !ck_tr_int(&g.v,0,n-1) ||
+        !ck_tr_int(&g.power,0,3) || !ck_tr_line() || !ck_la_spend(w,(unsigned)n*n*n*(n*n+1))) return 0;
+    int bit=1;
+    for (int i=0;i<n;i++) for (int j=0;j<i;j++,bit*=2) {
+        g.adjacency[i][j]=g.adjacency[j][i]=(bit&g.mask)?multiple:0;
+        g.edges+=g.adjacency[i][j];
+    }
+    g.connected=ck_fgu_closure(&g,0,0);
+    for (int i=0;i<n;i++) {
+        int degree=0;
+        for (int j=0;j<n;j++) degree+=g.adjacency[i][j];
+        g.parity+=degree%2;
+        for (int j=0;j<i;j++) if (g.adjacency[i][j]) g.robust&=ck_fgu_closure(&g,i,j);
+    }
+    return ck_fgu_eval(w,&g,source)==0;
+}
+static CkAnswer ck_graph_invariants(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    char *source=NULL;
+    int ok=0,profiles;
+    if (!ck_word("certificate") || !ck_word("graph-invariants") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    int proof=ck_word("profiles");
+    if (proof) {
+        if (!ck_tr_int(&profiles,1,INT_MAX) || !ck_tr_line() || !ck_fgu_proof(&w,source,profiles)) goto done;
+    } else if (!ck_word("model") || !ck_fgu_model(&w,source)) goto done;
+    ck_expect_theorem(expected,source,proof?"true":"false");
+    ok=ck_word("claim") && ck_word(proof?"true":"false") && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the invariant proof or finite counterexample failed");
+    free(source);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+/* =============================================================================
+ * 319. SPAZI INFINITI E APERTI COFINITI
+ * =============================================================================
+ *
+ * I risultati logici hanno codici distinti dalle maschere delle
+ * parti. Ciascun controllo ricostruisce i vincoli sui nomi a partire
+ * dal testo originale e calcola le operazioni sugli insiemi.
+ */
+enum { CK_INF_FALSE=65536,CK_INF_TRUE };
+typedef struct {
+    CkLaSource scan;
+    int space,metric,family,local,cofinite,count,names[4],bound[256];
+    int full,set[256];
+    const char *body;
+} CkInf;
+
+/* Il portatore è l'unico argomento del costruttore cofinito. */
+static int ck_inf_domain(CkInf *q) {
+    CkLaSource *s=&q->scan;
+    return ck_la_take(s,"\\operatorname{Cofinite}") && ck_la_take(s,"(") &&
+           ck_topo_letter(s)==q->space && ck_la_take(s,")");
+}
+static int ck_inf_prefix(CkInf *q) {
+    CkLaSource *s=&q->scan;
+    if (!ck_la_take(s,"\\forall")) return 0;
+    int pair=ck_la_take(s,"(");
+    if (!(q->space=ck_topo_letter(s))) return 0;
+    q->bound[q->space]=1;
+    if (pair) {
+        if (!ck_la_take(s,",") || !(q->metric=ck_topo_letter(s)) || q->bound[q->metric] ||
+            !ck_la_take(s,")")) return 0;
+        q->bound[q->metric]=2;
+    }
+    if (!ck_la_take(s,"\\in")) return 0;
+    if (pair) { if (!ck_la_take(s,"\\mathbf{Met}")) return 0; }
+    else if (ck_la_take(s,"\\mathbf{Set}")) {
+        q->cofinite=1;
+        if (!ck_la_take(s,"(") || !ck_la_take(s,"|") || ck_topo_letter(s)!=q->space ||
+            !ck_la_take(s,"|") || !ck_la_take(s,"=") || !ck_la_take(s,"\\infty") ||
+            !ck_la_take(s,"\\implies")) return 0;
+    } else if (!ck_la_take(s,"\\mathbf{Top}")) return 0;
+    while (ck_la_take(s,"\\forall")) {
+        int letters[4],n=0;
+        do {
+            int a=ck_topo_letter(s);
+            if (!a || q->bound[a] || n>=4) return 0;
+            q->bound[a]=1;
+            letters[n++]=a;
+        } while (ck_la_take(s,","));
+        if (q->cofinite) {
+            if (!ck_la_take(s,"\\in") || !ck_inf_domain(q)) return 0;
+        } else {
+            if (!ck_la_take(s,"\\subseteq")) return 0;
+            if (ck_la_take(s,"\\mathcal{P}")) {
+                if (q->family || n>1 || !ck_la_take(s,"(") || ck_topo_letter(s)!=q->space ||
+                    !ck_la_take(s,")")) return 0;
+                q->family=letters[0];
+                q->bound[q->family]=2;
+                continue;
+            }
+            if (ck_topo_letter(s)!=q->space) return 0;
+        }
+        if (q->count+n>4) return 0;
+        for (int j=0;j<n;j++) q->names[q->count++]=letters[j];
+    }
+    q->body=s->at;
+    return q->cofinite || q->count || q->family;
+}
+static int ck_inf_expr(CkInf *q,int layer,int depth);
+
+/* Nella successione il limite ha maschera 1, gli isolati diversi
+ * dal rappresentante 2, l'isolato rappresentante 4. Ogni intorno
+ * del limite contiene tutti gli isolati salvo un numero finito. */
+static int ck_inf_close(int a) { return (a&2)?a|1:a; }
+static int ck_inf_symbol(CkInf *q) {
+    int name=ck_topo_letter(&q->scan);
+    return q->bound[name]==1?q->set[name]:-1;
+}
+static int ck_inf_operation(CkInf *q,int depth) {
+    CkLaSource *s=&q->scan;
+    if (q->cofinite) {
+        /* Due aperti non vuoti si incontrano: il loro complementare
+         * congiunto è finito. Questo esclude separazioni e Hausdorff.
+         * I singoletti sono chiusi ma non aperti. Da un ricoprimento
+         * basta scegliere un aperto non vuoto e coprire il residuo finito. */
+        int yes=ck_la_take(s,"{Connected}") || ck_la_take(s,"{TOne}") || ck_la_take(s,"{Compact}");
+        if (!yes && !ck_la_take(s,"{Discrete}") && !ck_la_take(s,"{Hausdorff}")) return -1;
+        if (!ck_la_take(s,"(") || !ck_la_take(s,"(") || ck_topo_letter(s)!=q->space ||
+            !ck_la_take(s,",") || !ck_inf_domain(q) || !ck_la_take(s,")") || !ck_la_take(s,")")) return -1;
+        return CK_INF_FALSE+yes;
+    }
+    if (ck_la_take(s,"{Discrete}")) {
+        if (!ck_la_take(s,"(")) return -1;
+        int a=ck_inf_expr(q,1,depth+1);
+        return a>=0 && a<=7 && ck_la_take(s,")")?CK_INF_FALSE+((a&3)!=3):-1;
+    }
+    static const char *const ops[]={"{Open}","{Closed}","{Closure}","{Interior}","{Boundary}","{Dense}","{Adherent}"};
+    int j=0;
+    while (j<7 && !ck_la_take(s,ops[j])) j++;
+    if (j==7 || !ck_la_take(s,"_")) return -1;
+    int brace=ck_la_take(s,"{");
+    int y=brace?ck_inf_expr(q,1,depth+1):ck_inf_symbol(q);
+    if (y<0 || y>7 || (brace && !ck_la_take(s,"}")) || !ck_la_take(s,"(")) return -1;
+    int a=ck_inf_expr(q,1,depth+1),b=0;
+    if (a<0 || a>7) return -1;
+    if (j==6 && (!ck_la_take(s,",") || (b=ck_inf_expr(q,1,depth+1))<0 || b>7)) return -1;
+    if (!ck_la_take(s,")")) return -1;
+    int cl=y&ck_inf_close(y&a),outside=y&ck_inf_close(y&~a);
+    switch (j) {
+    case 0:return CK_INF_FALSE+(a==(y&~outside));
+    case 1:return CK_INF_FALSE+(a==cl);
+    case 2:return cl;
+    case 3:return y&~outside;
+    case 4:return cl&outside;
+    case 5:return CK_INF_FALSE+(!(a&~y) && cl==y);
+    default:return CK_INF_FALSE+((cl&b) || (ck_inf_close(y&b)&y&a));
+    }
+}
+
+/* Le permutazioni degli isolati agiscono transitivamente sulla
+ * famiglia dei singoletti. L'unione satura ogni orbita incontrata,
+ * l'intersezione conserva le sole orbite interamente contenute. */
+static int ck_inf_atom(CkInf *q,int depth) {
+    CkLaSource *s=&q->scan;
+    if (ck_la_take(s,"(")) {
+        int result=ck_inf_expr(q,1,depth+1);
+        return ck_la_take(s,")")?result:-1;
+    }
+    if (ck_la_take(s,"\\neg")) {
+        int a=ck_inf_expr(q,5,depth+1);
+        return a>=CK_INF_FALSE?(a^1):-1;
+    }
+    if (ck_la_take(s,"\\emptyset")) return 0;
+    if (ck_la_take(s,"\\operatorname")) return ck_inf_operation(q,depth);
+    int meet=ck_la_take(s,"\\bigcap");
+    if (!meet && !ck_la_take(s,"\\bigcup")) return ck_inf_symbol(q);
+    if (q->local || !q->family || !ck_la_take(s,"_") || !ck_la_take(s,"{")) return -1;
+    int x=ck_topo_letter(s);
+    if (!x || q->bound[x] || !ck_la_take(s,"\\in") || ck_topo_letter(s)!=q->family || !ck_la_take(s,"}")) return -1;
+    q->bound[x]=1;
+    q->local=x; q->set[x]=4;
+    int a=ck_inf_expr(q,8,depth+1);
+    q->bound[x]=q->local=0;
+    if (a<0 || a>7) return -1;
+    if (meet) a^=7;
+    int result=(a&1)|((a&6)?6:0);
+    return meet?7^result:result;
+}
+
+/* Le operazioni booleane prendono proposizioni, quelle di insieme
+ * soltanto parti. L'implicazione si raggruppa da destra. */
+static int ck_inf_expr(CkInf *q,int layer,int depth) {
+    CkLaSource *s=&q->scan;
+    if (depth>=64 || !ck_la_spend(s->work,1)) return -1;
+    if (layer==8) return ck_inf_atom(q,depth);
+    int a=ck_inf_expr(q,layer+1,depth);
+    while (a>=0) {
+        int op=0;
+        switch (layer) {
+        case 1: if (!ck_la_take(s,"\\iff")) return a; break;
+        case 2: if (!ck_la_take(s,"\\implies")) return a; break;
+        case 3: if (!ck_la_take(s,"\\lor")) return a; break;
+        case 4: if (!ck_la_take(s,"\\land")) return a; break;
+        case 5: if (ck_la_take(s,"\\subseteq")) op=1;
+                else if (ck_la_take(s,"\\ne")) op=2;
+                else if (!ck_la_take(s,"=")) return a;
+                break;
+        case 6: if (ck_la_take(s,"\\setminus")) op=1;
+                else if (!ck_la_take(s,"\\cup")) return a;
+                break;
+        case 7: if (!ck_la_take(s,"\\cap")) return a; break;
+        }
+        int b=ck_inf_expr(q,layer==2?2:layer+1,depth+1);
+        if (b<0 || (a>=CK_INF_FALSE)!=(layer<5) || (b>=CK_INF_FALSE)!=(layer<5)) return -1;
+        if (layer==1) a=CK_INF_FALSE+(a==b);
+        else if (layer==2) a=CK_INF_FALSE+(a<=b);
+        else if (layer==3) a|=b;
+        else if (layer==4) a&=b;
+        else if (layer==5) a=CK_INF_FALSE+(op==1?!(a&~b):op==2?a!=b:a==b);
+        else if (layer==6) a=op?a&~b:a|b;
+        else a&=b;
+    }
+    return -1;
+}
+/* Una maschera descrive le regioni non vuote. I bit presenti nella
+ * loro unione indicano tutti gli aperti non vuoti. La relativa
+ * intersezione è cofinita, quindi il profilo unione deve comparire.
+ * Viceversa si può assegnare a tale regione una parte infinita e
+ * ad ogni altra regione presente un solo punto. Questo prova che
+ * l'enumerazione è completa, anche se alcuni aperti sono vuoti. */
+static int ck_inf_profile(CkInf *q,int mask) {
+    int generic=0;
+    for (int j=0;j<q->count;j++) q->set[q->names[j]]=0;
+    for (int k=0;k<(1<<q->count);k++) if (mask&(1<<k)) {
+        generic|=k;
+        for (int j=0;j<q->count;j++) if (k&(1<<j)) q->set[q->names[j]]|=1<<k;
+    }
+    q->set[q->space]=mask;
+    return !!(mask&(1<<generic));
+}
+static int ck_inf_value(CkInf *q) {
+    q->scan.at=q->body;
+    int a=ck_inf_expr(q,1,0);
+    if (a<CK_INF_FALSE || (q->cofinite && !ck_la_take(&q->scan,")"))) return -1;
+    ck_la_space(&q->scan);
+    return *q->scan.at?-1:a-CK_INF_FALSE;
+}
+
+static CkAnswer ck_infinite_spaces(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    char *source=NULL;
+    int ok=0,number,proof=0;
+    if (!ck_word("certificate") || !ck_word("infinite-spaces") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    CkInf q={.scan={.at=source,.work=&w}};
+    if (!ck_inf_prefix(&q)) goto done;
+    if (q.cofinite) {
+        int end=1<<(1<<q.count);
+        proof=ck_word("profiles");
+        if ((!proof && !ck_word("cofinite")) || !ck_tr_int(&number,1,end-1) || !ck_tr_line()) goto done;
+        if (proof) {
+            if (!ck_la_spend(&w,(unsigned)end*(1u<<q.count))) goto done;
+            for (int m=1;m<end;m++) if (ck_inf_profile(&q,m)) {
+                if (--number<0 || ck_inf_value(&q)!=1) goto done;
+            }
+            if (number) goto done;
+        } else if (!ck_inf_profile(&q,number) || ck_inf_value(&q)!=0) goto done;
+    } else {
+        /* Il sottospazio reale costituito da 0 e dagli 1/n realizza
+         * anche la firma metrica. Il controllo riguarda un unico
+         * modello e può pertanto produrre soltanto una confutazione. */
+        if (!ck_word("sequence") || !ck_tr_int(&number,0,(1<<(2*q.count))-1) || !ck_tr_line()) goto done;
+        q.set[q.space]=7;
+        for (int i=0;i<q.count;i++,number/=4)
+            q.set[q.names[i]]=(number&1?6:0)+(number&2?1:0);
+        if (ck_inf_value(&q)!=0) goto done;
+    }
+    ck_expect_theorem(expected,source,proof?"true":"false");
+    ok=ck_word("claim") && ck_word(proof?"true":"false") && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the cofinite profiles or the convergent sequence do not establish this verdict");
+    free(source);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+/* =============================================================================
+ * 320. VERIFICA DELLE FAMIGLIE INDICIZZATE
+ * =============================================================================
+ *
+ * I domini sono insiemi qualunque, anche vuoti. Per ogni famiglia
+ * si annotano il dominio e la posizione del suo bit sul dominio.
+ * Le variabili locali sono attive solo dentro l'operatore che le lega.
+ */
+typedef struct {
+    CkLaSource scan;
+    int space,dimension,n,m,axis[256],domain[256],offset[256],width[4];
+    int bound[256],value[256],available[4],profile[4];
+    const char *body;
+} CkTpf;
+static int ck_tpf_unused(const CkTpf *q,int x) {
+    return x && x!=q->dimension && x!=q->space && !q->axis[x] && !q->domain[x] && !q->bound[x];
+}
+static int ck_tpf_host(CkTpf *q) {
+    CkLaSource *s=&q->scan;
+    if (q->space) return ck_topo_letter(s)==q->space;
+    return ck_la_take(s,"\\mathbb{R}") && ck_la_take(s,"^") && ck_topo_letter(s)==q->dimension;
+}
+
+/* Nel ramo topologico i due bit dicono rispettivamente chiuso e
+ * aperto. Le premesse sono universali su tutta la famiglia. */
+static int ck_tpf_property(CkTpf *q) {
+    CkLaSource *s=&q->scan;
+    int k=ck_la_take(s,"\\operatorname{Closed}")?1:ck_la_take(s,"\\operatorname{Open}")?2:0;
+    if (!k || !ck_la_take(s,"_")) return 0;
+    int braces=ck_la_take(s,"{");
+    if ((!braces && q->dimension) || !ck_tpf_host(q) || (braces && !ck_la_take(s,"}")) || !ck_la_take(s,"(")) return 0;
+    return k;
+}
+static int ck_tpf_prefix(CkTpf *q,int *goal) {
+    CkLaSource *s=&q->scan;
+    if (!ck_la_take(s,"\\forall") || !(q->space=ck_topo_letter(s))) return 0;
+    while (ck_la_take(s,",")) {
+        int x=ck_topo_letter(s);
+        if (!ck_tpf_unused(q,x) || q->n==3) return 0;
+        q->axis[x]=++q->n;
+    }
+    if (!ck_la_take(s,"\\in")) return 0;
+    if (q->n) {
+        if (!ck_la_take(s,"\\mathbf{Set}")) return 0;
+        while (ck_la_take(s,"\\forall")) {
+            int a=ck_topo_letter(s),d;
+            if (!ck_tpf_unused(q,a) || ++q->m>3 || !ck_la_take(s,":") ||
+                !(d=q->axis[ck_topo_letter(s)]) || !ck_la_take(s,"\\to") || !ck_la_take(s,"\\mathcal{P}") ||
+                !ck_la_take(s,"(") || !ck_tpf_host(q) || !ck_la_take(s,")")) return 0;
+            q->domain[a]=d;
+            q->offset[a]=q->width[d]++;
+        }
+        if (!q->m) return 0;
+    } else {
+        if (ck_la_take(s,"\\mathbb{N}")) { q->dimension=q->space; q->space=0; }
+        else if (!ck_la_take(s,"\\mathbf{Top}")) return 0;
+        while (ck_la_take(s,"\\forall")) {
+            int a=ck_topo_letter(s);
+            if (!ck_tpf_unused(q,a) || q->n>=3 || !ck_la_take(s,"\\subseteq") || !ck_la_take(s,"\\mathcal{P}") ||
+                !ck_la_take(s,"(") || !ck_tpf_host(q) || !ck_la_take(s,")")) return 0;
+            q->axis[a]=++q->n;
+        }
+        if (!q->n || !ck_la_take(s,"(")) return 0;
+        do {
+            int a,d,k;
+            if (!ck_la_take(s,"(") || !ck_la_take(s,"\\forall") || !ck_tpf_unused(q,a=ck_topo_letter(s)) ||
+                !ck_la_take(s,"\\in") || !(d=q->axis[ck_topo_letter(s)]) || !(k=ck_tpf_property(q)) ||
+                ck_topo_letter(s)!=a || !ck_la_take(s,")") || !ck_la_take(s,")")) return 0;
+            q->available[d]|=k;
+        } while (ck_la_take(s,"\\land"));
+        if (!ck_la_take(s,"\\implies") || !(*goal=ck_tpf_property(q))) return 0;
+    }
+    q->body=s->at;
+    return 1;
+}
+static int ck_tpf_expression(CkTpf *q,int layer,int depth);
+
+/* Si esamina ogni scelta di indici del prodotto. Se una coordinata
+ * manca si legge comunque il corpo per controllarne il tipo, ma il
+ * valore è quello neutro dell'unione o dell'intersezione. */
+static int ck_tpf_quantified(CkTpf *q,int join,int depth) {
+    CkLaSource *s=&q->scan;
+    int x[2],d[2];
+    if (!ck_la_take(s,"_") || !ck_la_take(s,"{")) return -1;
+    int n=ck_la_take(s,"(")?2:1,terms=1;
+    for (int i=0;i<n;i++) {
+        if (i && !ck_la_take(s,",")) return -1;
+        if (!ck_tpf_unused(q,x[i]=ck_topo_letter(s)) || (i && x[i]==x[0])) return -1;
+    }
+    if ((n==2 && !ck_la_take(s,")")) || !ck_la_take(s,"\\in")) return -1;
+    for (int i=0;i<n;i++) {
+        if (i && !ck_la_take(s,"\\times")) return -1;
+        if (!(d[i]=q->axis[ck_topo_letter(s)])) return -1;
+        q->bound[x[i]]=d[i];
+        terms*=1<<q->width[d[i]];
+    }
+    if (!ck_la_take(s,"}")) return -1;
+    const char *start=s->at;
+    int result=!join;
+    for (int t=0;t<terms;t++) {
+        int valid=1,v=t;
+        for (int i=0;i<n;i++) {
+            int width=q->width[d[i]],code=v&((1<<width)-1);
+            v>>=width;
+            if (!(q->profile[d[i]]&(1<<code))) valid=0;
+            q->value[x[i]]=q->m?code:q->available[d[i]];
+        }
+        if (q->m && !valid && t) continue;
+        s->at=start;
+        int a=ck_tpf_expression(q,4,depth+1);
+        if (a<0 || (q->m && a>1)) return -1;
+        /* L'unione di aperti e l'intersezione di chiusi sono
+         * rispettivamente aperta e chiusa anche per famiglie vuote. */
+        if (!q->m) result=a&(join?2:1);
+        else if (valid && a==join) result=join;
+    }
+    for (int i=0;i<n;i++) q->bound[x[i]]=0;
+    return result;
+}
+static int ck_tpf_atom(CkTpf *q,int depth) {
+    CkLaSource *s=&q->scan;
+    if (ck_la_take(s,"(")) {
+        int a=ck_tpf_expression(q,1,depth+1);
+        return ck_la_take(s,")")?a:-1;
+    }
+    if (ck_la_take(s,"\\emptyset")) return q->m?0:3;
+    if (ck_la_take(s,"\\bigcup")) return ck_tpf_quantified(q,1,depth);
+    if (ck_la_take(s,"\\bigcap")) return ck_tpf_quantified(q,0,depth);
+    if (!q->m && ck_la_take(s,"\\{")) {
+        int a=ck_topo_letter(s);
+        if (!ck_tpf_unused(q,a) || !ck_la_take(s,"\\in") || !ck_tpf_host(q) || !ck_la_take(s,"\\mid")) return -1;
+        int every=ck_la_take(s,"\\forall");
+        if (!every && !ck_la_take(s,"\\exists")) return -1;
+        int b=ck_topo_letter(s),d;
+        if (!ck_tpf_unused(q,b) || a==b || !ck_la_take(s,"\\in") || !(d=q->axis[ck_topo_letter(s)])) return -1;
+        int grouped=ck_la_take(s,"(");
+        if (ck_topo_letter(s)!=a || !ck_la_take(s,"\\in") || ck_topo_letter(s)!=b ||
+            (grouped && !ck_la_take(s,")")) || !ck_la_take(s,"\\}")) return -1;
+        return q->available[d]&(every?1:2);
+    }
+    ck_la_space(s);
+    if (q->dimension && *s->at=='\\') return ck_tpf_host(q)?3:-1;
+    int a=ck_topo_letter(s);
+    if (!a) return -1;
+    if (a==q->space) return q->m?1:3;
+    if (!q->m) return q->bound[a]?q->value[a]:-1;
+    if (!q->domain[a] || !ck_la_take(s,"_")) return -1;
+    int braces=ck_la_take(s,"{"),i=ck_topo_letter(s);
+    if (q->domain[a]!=q->bound[i] || (braces && !ck_la_take(s,"}"))) return -1;
+    return (q->value[i]>>q->offset[a])&1;
+}
+
+/* Una singola uguaglianza o inclusione si verifica punto per punto.
+ * Nella versione topologica l'operazione finita conserva soltanto le
+ * proprietà comuni, dopo il cambio di verso per il complementare. */
+static int ck_tpf_expression(CkTpf *q,int layer,int depth) {
+    CkLaSource *s=&q->scan;
+    if (depth>=64 || !ck_la_spend(s->work,1)) return -1;
+    if (layer==4) return ck_tpf_atom(q,depth);
+    int a=ck_tpf_expression(q,layer+1,depth);
+    while (a>=0) {
+        int diff=0;
+        if (layer==1) {
+            if (!q->m) return a;
+            diff=ck_la_take(s,"\\subseteq");
+            if (!diff && !ck_la_take(s,"=")) return a;
+        } else if (layer==2) {
+            diff=ck_la_take(s,"\\setminus");
+            if (!diff && !ck_la_take(s,"\\cup")) return a;
+        } else if (!ck_la_take(s,"\\cap")) return a;
+        int b=ck_tpf_expression(q,layer+1,depth+1);
+        if (b<0 || (q->m && (a>1 || b>1))) return -1;
+        if (layer==1) a=2+(diff?a<=b:a==b);
+        else if (q->m) a=layer==3?a&b:diff?a&~b:a|b;
+        else a&=diff?((b&1)<<1)|(b>>1):b;
+    }
+    return -1;
+}
+
+/* Per ogni dominio basta conoscere l'insieme dei profili che
+ * compaiono. Ciascun profilo dice in quali parti sta il punto e
+ * la molteplicità non cambia universali o esistenziali. Il prodotto
+ * cartesiano ammette scelte indipendenti, anche sullo stesso dominio.
+ * Ogni scelta è realizzabile su un singoletto con un indice per profilo. */
+static int ck_tpf_all(CkTpf *q,int d,int *remaining) {
+    if (d>q->n) {
+        if (--*remaining<0) return 0;
+        q->scan.at=q->body;
+        if (ck_tpf_expression(q,1,0)!=3) return 0;
+        ck_la_space(&q->scan);
+        return !*q->scan.at;
+    }
+    int end=1<<(1<<q->width[d]);
+    for (int i=end-1;i>=0;i--) {
+        q->profile[d]=i;
+        if (!ck_tpf_all(q,d+1,remaining)) return 0;
+    }
+    return 1;
+}
+static CkAnswer ck_set_families(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    char *source=NULL;
+    int ok=0,goal=0,proof=1,count;
+    if (!ck_word("certificate") || !ck_word("set-families") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    CkTpf q={.scan={.at=source,.work=&w}};
+    if (!ck_tpf_prefix(&q,&goal)) goto done;
+    if (goal) {
+        int value=ck_tpf_expression(&q,1,0);
+        if (value<0 || !(value&goal) || !ck_la_take(&q.scan,")") || !ck_la_take(&q.scan,")")) goto done;
+        ck_la_space(&q.scan);
+        if (*q.scan.at || !ck_word("stable") || !ck_word(goal==1?"closed":"open") || !ck_tr_line()) goto done;
+    } else if (ck_word("profiles")) {
+        if (!ck_tr_int(&count,1,INT_MAX) || !ck_tr_line() || !ck_tpf_all(&q,1,&count) || count) goto done;
+    } else {
+        proof=0;
+        if (!ck_word("singleton")) goto done;
+        for (int i=1;i<=q.n;i++) if (!ck_tr_int(&q.profile[i],0,(1<<(1<<q.width[i]))-1)) goto done;
+        if (!ck_tr_line() || ck_tpf_expression(&q,1,0)!=2) goto done;
+        ck_la_space(&q.scan);
+        if (*q.scan.at) goto done;
+    }
+    ck_expect_theorem(expected,source,proof?"true":"false");
+    ok=ck_word("claim") && ck_word(proof?"true":"false") && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the supplied profiles or the topological family rule do not verify the statement");
+    free(source);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+/* =============================================================================
+ * 321. VERIFICA DELLA CELLA DECIMALE
+ * =============================================================================
+ *
+ * Il certificato propone una mantissa e una scala. Si rilegge la sorgente
+ * senza usare l'albero del motore. Un valore razionale resta esatto anche
+ * per la verifica di un pareggio. Per gli altri operandi si applicano le
+ * inclusioni del capitolo 40 con arrotondamento verso l'esterno.
+ */
+/* 321b-1. Il fattore unitario è determinato dalla funzione e dal
+ * suo argomento razionale o multiplo razionale di pi. Il coefficiente
+ * e il grado seguono il prodotto. Si sommano solo potenze uguali.
+ * La cancellazione vale dopo i controlli di definizione dei due
+ * operandi. Non si identificano mai due racchiuse numeriche. */
+typedef struct { CkNum arg,weight; int fun,turn,degree; } CkDgPower;
+
+typedef struct { CkIv range; CkNum number,pi_factor,square; int exact,angle,has_square; CkDgPower factor; } CkDgValue;
+typedef struct { int size; CkDgValue *part[16]; } CkDgList;
+typedef struct { CkLaSource scan; CkDgValue *pool; int used,bits,nesting; } CkDg;
+
+static CkDgValue *ck_dg_slot(CkDg *d) {
+    if (d->used>=1536 || !ck_la_spend(d->scan.work,1) || !ck_finite_step()) {
+        ck_unsupported("the decimal expression exceeds the checker budget");
+        return NULL;
+    }
+    return &d->pool[d->used++];
+}
+static int ck_dg_finite(const CkIv *x) { return x->known && !x->lo_inf && !x->hi_inf; }
+static CkDgValue *ck_dg_exact(CkDg *d,CkNum x) {
+    CkDgValue *v=ck_dg_slot(d);
+    if (!v || ck_status!=CK_ACCEPTED || !ck_wy_number_box(&v->range,x,d->bits) || !ck_dg_finite(&v->range)) return NULL;
+    v->number=x; v->exact=1;
+    return v;
+}
+static CkDgValue *ck_dg_constant(CkDg *d,int k) { return ck_dg_exact(d,ck_num_int(k)); }
+static CkDgValue *ck_dg_pi(CkDg *d) {
+    CkDgValue *v=ck_dg_slot(d);
+    if (!v || !ck_iv_pi(&v->range,d->bits) || !ck_dg_finite(&v->range)) return NULL;
+    v->angle=1; v->pi_factor=ck_num_int(1);
+    return v;
+}
+static int ck_dg_track(CkDgValue *v,int op,CkDgValue *x,CkDgValue *y) {
+    CkDgPower a=x->factor,b=y->factor;
+    if (op=='*' && x->exact && b.fun) {
+        v->factor=b;
+        v->factor.weight=ck_num_mul(x->number,b.weight);
+    } else if (a.fun && y->exact && (op=='*' || op=='/')) {
+        v->factor=a;
+        v->factor.weight=ck_num_mul(a.weight,op=='*'?y->number:ck_num_inv(y->number));
+    } else if (a.fun && op=='^' && y->exact) {
+        __int128 n,h;
+        if (ck_num_small_parts(y->number,&n,&h) && h==1 && n>0 && n<=32/a.degree) {
+            v->factor=a;
+            v->factor.degree*=(int)n;
+            v->factor.weight=ck_num_integer_power(a.weight,y->number);
+        }
+    } else if (a.fun && b.fun==a.fun && a.turn==b.turn && ck_num_same(a.arg,b.arg)) {
+        if (op=='*' && a.degree+b.degree<=32) {
+            v->factor=a;
+            v->factor.degree+=b.degree;
+            v->factor.weight=ck_num_mul(a.weight,b.weight);
+        } else if (a.degree==b.degree && (op=='-' || op=='+')) {
+            v->factor=a;
+            v->factor.weight=ck_num_add(a.weight,op=='+'?b.weight:ck_num_neg(b.weight));
+            return ck_num_is_zero(v->factor.weight);
+        }
+    }
+    return 0;
+}
+
+static CkDgValue *ck_dg_operation(CkDg *d,int op,CkDgValue *x,CkDgValue *y) {
+    if (!x || !y || ck_status!=CK_ACCEPTED || (op=='/' && !ck_iv_sign(&y->range))) return NULL;
+    if (x->exact && y->exact) {
+        CkNum a=x->number,b=y->number;
+        if (op=='+' || op=='-') return ck_dg_exact(d,ck_num_add(a,op=='-'?ck_num_neg(b):b));
+        if (op=='*' || op=='/') return ck_dg_exact(d,ck_num_mul(a,op=='/'?ck_num_inv(b):b));
+    }
+    CkDgValue *v=ck_dg_slot(d);
+    if (!v) return NULL;
+    if ((op=='*' && y->exact && ck_num_is_zero(y->number)) ||
+        ((op=='*' || op=='/') && x->exact && ck_num_is_zero(x->number))) return ck_dg_constant(d,0);
+    if (op=='/' && x->angle && y->angle && !ck_num_is_zero(y->pi_factor))
+        return ck_dg_exact(d,ck_num_mul(x->pi_factor,ck_num_inv(y->pi_factor)));
+    if (ck_dg_track(v,op,x,y)) return ck_dg_constant(d,0);
+    if (op=='*' && y->angle && x->exact) { v->angle=1; v->pi_factor=ck_num_mul(y->pi_factor,x->number); }
+    if ((op=='/' || op=='*') && x->angle && y->exact) {
+        v->angle=1;
+        v->pi_factor=ck_num_mul(x->pi_factor,op=='/'?ck_num_inv(y->number):y->number);
+    }
+    if (x->angle && y->angle && (op=='+' || op=='-')) {
+        v->angle=1;
+        v->pi_factor=ck_num_add(x->pi_factor,op=='+'?y->pi_factor:ck_num_neg(y->pi_factor));
+    }
+    CkIv *out=&v->range,*a=&x->range,*b=&y->range;
+    int bits=d->bits,ok=0;
+    if (op=='+' || op=='-') ok=ck_iv_add(out,a,b,op=='-',bits);
+    if (op=='*') ok=ck_iv_mul(out,a,b,bits);
+    if (op=='/') ok=ck_iv_div(out,a,b,bits);
+    if (op=='^') {
+        if (y->exact && ck_num_is_int(y->number)) {
+            __int128 k,h;
+            if (!ck_num_small_parts(y->number,&k,&h) || h!=1 || k < -1024 || k>1024 ||
+                (k<=0 && !ck_iv_sign(a))) return NULL;
+            if (x->exact) return ck_dg_exact(d,ck_num_integer_power(x->number,y->number));
+            if (x->has_square && k%2==0) return ck_dg_exact(d,ck_num_integer_power(x->square,ck_num_int((long long)(k/2))));
+            ok=ck_iv_powi(out,a,(long long)k,bits);
+        } else {
+            CkIv u,z;
+            ok=ck_iv_ln(&u,a,bits)==1 && ck_dg_finite(&u) && ck_iv_mul(&z,&u,b,bits) &&
+               ck_dg_finite(&z) && ck_iv_exp(out,&z,bits);
+        }
+    }
+    return ok && ck_dg_finite(out)?v:NULL;
+}
+
+/* Si rifiuta l'intervallo che esce dal dominio anche se l'immagine
+ * della sua parte definita sarebbe contenuta nella cella richiesta. */
+static CkDgValue *ck_dg_function(CkDg *d,int op,CkDgValue *x) {
+    if (!x) return NULL;
+    CkDgValue *v=ck_dg_slot(d);
+    if (!v) return NULL;
+    CkIv *z=&v->range,*a=&x->range;
+    int bits=d->bits,ok=0;
+    if (op=='C' && x->exact && ck_num_is_zero(x->number))
+        return ck_dg_operation(d,'/',ck_dg_pi(d),ck_dg_constant(d,2));
+    if ((x->exact || x->angle) && strchr("sctelr",op))
+        v->factor=(CkDgPower){x->exact?x->number:x->pi_factor,ck_num_int(1),op,!x->exact,1};
+    if (op=='s' || op=='c') {
+        /* cos(2u) si ottiene dalla ricorrenza C(n+1)=C(n)-C(n-1)
+         * a passo pi/3. Le formule di bisezione e il segno del
+         * quadrante fissano seno e coseno quando sono razionali. */
+        if (x->angle) {
+            CkNum six=ck_num_mul(x->pi_factor,ck_num_int(6));
+            __int128 h,k;
+            if (ck_num_small_parts(six,&h,&k) && k==1) {
+                int n=(int)((h%12+12)%12);
+                int u=2,w=1;
+                for (int j=0;j<n;j++) { int next=w-u; u=w; w=next; }
+                int four=2+(op=='c'?u:-u);
+                if (four!=3) {
+                    int neg=op=='c'?(n>3 && n<9):n>6;
+                    int mag=four==4?2:four;
+                    return ck_dg_exact(d,ck_num_mul(ck_num_int(neg?-mag:mag),ck_num_inv(ck_num_int(2))));
+                }
+                v->has_square=1;
+                v->square=ck_num_mul(ck_num_int(four),ck_num_inv(ck_num_int(4)));
+            }
+        }
+        ok=ck_iv_sincos(z,a,op=='c',bits);
+    }
+    if (op=='t') ok=ck_iv_tan(z,a,bits)==1;
+    if (op=='l') ok=ck_iv_ln(z,a,bits)==1;
+    if (op=='e') ok=ck_iv_exp(z,a,bits);
+    if (op=='r') ok=ck_iv_sqrt(z,a,bits)==1;
+    if (op=='T') ok=ck_iv_atan(z,a,bits);
+    if (op=='S' || op=='C') {
+        CkDy one,minus;
+        ck_dy_set(&one,1); ck_dy_set(&minus,-1);
+        if (ck_dy_cmp(&a->hi,&one)>0 || ck_dy_cmp(&a->lo,&minus)<0 ||
+            !ck_iv_asin(z,a,bits) || !ck_dg_finite(z)) return NULL;
+        if (op=='S') return v;
+        CkDgValue *half=ck_dg_operation(d,'/',ck_dg_pi(d),ck_dg_constant(d,2));
+        return ck_dg_operation(d,'-',half,v);
+    }
+    if (op=='a') {
+        if (x->exact) return ck_dg_exact(d,ck_fz_abs(x->number));
+        if (ck_dy_sign(&a->lo)>=0) return x;
+        ck_iv_neg(z,a);
+        if (ck_dy_sign(&a->hi)>0) {
+            if (ck_dy_cmp(&a->hi,&z->hi)>0) ck_dy_copy(&z->hi,&a->hi);
+            ck_dy_set(&z->lo,0);
+        }
+        ok=1;
+    }
+    return ok && ck_dg_finite(z)?v:NULL;
+}
+static CkDgList ck_dg_unit(CkDgValue *x) { return (CkDgList){x!=NULL,{x}}; }
+static CkDgValue *ck_dg_scalar(CkDgList v) { return v.size==1?v.part[0]:NULL; }
+static CkDgValue *ck_dg_inner(CkDg *d,CkDgList x,CkDgList y) {
+    if (!x.size || y.size!=x.size) return NULL;
+    CkDgValue *sum=ck_dg_constant(d,0);
+    for (int i=0;i<x.size;i++) sum=ck_dg_operation(d,'+',sum,ck_dg_operation(d,'*',x.part[i],y.part[i]));
+    return sum;
+}
+static CkDgValue *ck_dg_norm(CkDg *d,CkDgList v) {
+    return ck_dg_function(d,'r',ck_dg_inner(d,v,v));
+}
+static CkDgValue *ck_dg_degrees(CkDg *d,CkDgValue *angle) {
+    if (angle && angle->angle) return ck_dg_exact(d,ck_num_mul(ck_num_int(180),angle->pi_factor));
+    CkDgValue *scale=ck_dg_operation(d,'/',ck_dg_constant(d,180),ck_dg_pi(d));
+    return ck_dg_operation(d,'*',angle,scale);
+}
+static CkDgValue *ck_dg_argument(CkDg *d,CkDgList pair) {
+    if (pair.size!=2) return NULL;
+    CkDgValue *x=pair.part[0],*y=pair.part[1];
+    if (!x || !y) return NULL;
+    int sx=ck_iv_sign(&x->range),sy=ck_iv_sign(&y->range);
+    if (sx>0) return ck_dg_function(d,'T',ck_dg_operation(d,'/',y,x));
+    if (sy) {
+        CkDgValue *half=ck_dg_operation(d,'/',ck_dg_pi(d),ck_dg_constant(d,2*sy));
+        CkDgValue *delta=ck_dg_function(d,'T',ck_dg_operation(d,'/',x,y));
+        return ck_dg_operation(d,'-',half,delta);
+    }
+    return sx<0 && ck_iv_zero(&y->range)?ck_dg_pi(d):NULL;
+}
+
+/* 321a. Si valutano le operazioni leggendo per livelli di precedenza.
+ * Ogni componente è verificata prima dell'eventuale proiezione. */
+static CkDgList ck_dg_sum(CkDg *d);
+static int ck_dg_take(CkDg *d,const char *sym) { return ck_la_take(&d->scan,sym); }
+static int ck_dg_index(CkDg *d,int braces) {
+    int close=braces && ck_dg_take(d,"{");
+    ck_la_space(&d->scan);
+    int n=0;
+    if (!isdigit((unsigned char)*d->scan.at)) return -1;
+    while (isdigit((unsigned char)*d->scan.at)) {
+        if (n>1024 || !ck_la_spend(d->scan.work,1)) return -1;
+        n=10*n+*d->scan.at++-'0';
+    }
+    return close && !ck_dg_take(d,"}")?-1:n;
+}
+static int ck_dg_decimal(CkDg *d,CkNum *value) {
+    const char *start=d->scan.at;
+    CkNum n=ck_num_int(0),ten=ck_num_int(10);
+    int k=-1;
+    if (!isdigit((unsigned char)*start)) return 0;
+    while (isdigit((unsigned char)*d->scan.at) || *d->scan.at=='.') {
+        if (d->scan.at-start>=128 || ck_status!=CK_ACCEPTED) return 0;
+        char c=*d->scan.at++;
+        if (c=='.') {
+            if (k>=0 || !isdigit((unsigned char)*d->scan.at)) return 0;
+            k=0;
+        } else {
+            n=ck_num_add(ck_num_mul(n,ten),ck_num_int(c-'0'));
+            if (k>=0) k++;
+        }
+    }
+    const char *end=d->scan.at;
+    if ((*end=='e' || *end=='E') && (end[1]=='+' || end[1]=='-') && isdigit((unsigned char)end[2])) return 0;
+    if (k>0) n=ck_num_mul(n,ck_num_integer_power(ten,ck_num_int(-k)));
+    *value=n;
+    return ck_status==CK_ACCEPTED;
+}
+static CkDgValue *ck_dg_number(CkDg *d) {
+    CkNum n;
+    return ck_dg_decimal(d,&n)?ck_dg_exact(d,n):NULL;
+}
+static CkDgValue *ck_dg_group(CkDg *d) {
+    if (!ck_dg_take(d,"{")) return NULL;
+    CkDgValue *x=ck_dg_scalar(ck_dg_sum(d));
+    return ck_dg_take(d,"}")?x:NULL;
+}
+/* Le equazioni normali della retta sui logaritmi si risolvono
+ * senza usare le differenze dalla media calcolate dal motore. */
+static CkDgValue *ck_dg_fit(CkDg *d,int intercept) {
+    CkDgValue *xs[64],*a=ck_dg_constant(d,0),*b=a,*c=a,*e=a;
+    int n=0;
+    if (!ck_dg_take(d,"(") || !ck_dg_take(d,"\\{")) return NULL;
+    do {
+        CkDgList pair=ck_dg_sum(d);
+        if (n==64 || pair.size!=2) return NULL;
+        for (int i=0;i<n;i++) {
+            CkDgValue *delta=ck_dg_operation(d,'-',pair.part[0],xs[i]);
+            if (!delta || !ck_iv_sign(&delta->range)) return NULL;
+        }
+        xs[n++]=pair.part[0];
+        CkDgValue *x=ck_dg_function(d,'l',pair.part[0]),*y=ck_dg_function(d,'l',pair.part[1]);
+        if (!x || !y) return NULL;
+        a=ck_dg_operation(d,'+',a,x);
+        b=ck_dg_operation(d,'+',b,y);
+        c=ck_dg_operation(d,'+',c,ck_dg_operation(d,'*',x,x));
+        e=ck_dg_operation(d,'+',e,ck_dg_operation(d,'*',x,y));
+    } while (ck_dg_take(d,","));
+    if (n<2 || !ck_dg_take(d,"\\}") || !ck_dg_take(d,")")) return NULL;
+    CkDgValue *size=ck_dg_constant(d,n);
+    CkDgValue *den=ck_dg_operation(d,'-',ck_dg_operation(d,'*',size,c),ck_dg_operation(d,'*',a,a));
+    CkDgValue *left=ck_dg_operation(d,'*',intercept?b:size,intercept?c:e);
+    CkDgValue *right=ck_dg_operation(d,'*',a,intercept?e:b);
+    return ck_dg_operation(d,'/',ck_dg_operation(d,'-',left,right),den);
+}
+static CkDgList ck_dg_atom(CkDg *d) {
+    const CkDgList nil={0};
+    ck_la_space(&d->scan);
+    if (isdigit((unsigned char)*d->scan.at)) return ck_dg_unit(ck_dg_number(d));
+    if (ck_dg_take(d,"(")) {
+        CkDgList a=ck_dg_sum(d);
+        if (ck_dg_take(d,",")) {
+            if (a.size!=1) return nil;
+            do {
+                CkDgValue *next=ck_dg_scalar(ck_dg_sum(d));
+                if (!next || a.size==16) return nil;
+                a.part[a.size++]=next;
+            } while (ck_dg_take(d,","));
+        }
+        return ck_dg_take(d,")")?a:nil;
+    }
+    if (ck_dg_take(d,"\\pi")) {
+        if (!ck_dg_take(d,"_")) return ck_dg_unit(ck_dg_pi(d));
+        int j=ck_dg_index(d,1);
+        if (j<1 || !ck_dg_take(d,"(")) return nil;
+        CkDgList v=ck_dg_sum(d);
+        return v.size>=2 && j<=v.size && ck_dg_take(d,")")?ck_dg_unit(v.part[j-1]):nil;
+    }
+    if (ck_dg_take(d,"e_")) {
+        int k=ck_dg_index(d,1);
+        if (k<1 || k>3) return nil;
+        CkDgList v={.size=3};
+        for (int i=0;i<3;i++) if (!(v.part[i]=ck_dg_constant(d,k==i+1))) return nil;
+        return v;
+    }
+    if (ck_dg_take(d,"e")) return ck_dg_unit(ck_dg_function(d,'e',ck_dg_constant(d,1)));
+    if (ck_dg_take(d,"\\frac")) {
+        CkDgValue *num=ck_dg_group(d);
+        CkDgValue *den=ck_dg_group(d);
+        return ck_dg_unit(ck_dg_operation(d,'/',num,den));
+    }
+    if (ck_dg_take(d,"\\sqrt")) {
+        int n=2;
+        if (ck_dg_take(d,"[")) {
+            n=ck_dg_index(d,0);
+            if (n<1 || n>1024 || !ck_dg_take(d,"]")) return nil;
+        }
+        CkDgValue *x=ck_dg_group(d);
+        if (!x || n==2) return ck_dg_unit(ck_dg_function(d,'r',x));
+        if (ck_iv_zero(&x->range)) {
+            CkDgValue *zero=ck_dg_slot(d);
+            if (zero) ck_iv_int(&zero->range,0);
+            return ck_dg_unit(zero);
+        }
+        CkDgValue *minus=ck_dg_constant(d,-1);
+        int neg=ck_iv_sign(&x->range)<0;
+        if (neg) {
+            if (!(n&1)) return nil;
+            x=ck_dg_operation(d,'*',minus,x);
+        }
+        CkDgValue *logarithm=ck_dg_function(d,'l',x);
+        CkDgValue *z=ck_dg_function(d,'e',ck_dg_operation(d,'/',logarithm,ck_dg_constant(d,n)));
+        return ck_dg_unit(neg?ck_dg_operation(d,'*',minus,z):z);
+    }
+    if (ck_dg_take(d,"\\|")) {
+        CkDgList x=ck_dg_sum(d);
+        return ck_dg_take(d,"\\|")?ck_dg_unit(ck_dg_norm(d,x)):nil;
+    }
+    if (ck_dg_take(d,"|")) {
+        CkDgValue *x=ck_dg_scalar(ck_dg_sum(d));
+        return ck_dg_take(d,"|")?ck_dg_unit(ck_dg_function(d,'a',x)):nil;
+    }
+    if (ck_dg_take(d,"\\operatorname{LogSlope}")) return ck_dg_unit(ck_dg_fit(d,0));
+    if (ck_dg_take(d,"\\operatorname{LogIntercept}")) return ck_dg_unit(ck_dg_fit(d,1));
+    int polar=ck_dg_take(d,"\\operatorname{Polar}");
+    int lift=!polar && ck_dg_take(d,"\\operatorname{Lift}");
+    int det=!polar && !lift && ck_dg_take(d,"\\operatorname{Det}");
+    if (polar || lift || det || ck_dg_take(d,"\\operatorname{AngleDeg}")) {
+        if (!ck_dg_take(d,"(")) return nil;
+        CkDgList a=ck_dg_sum(d);
+        if (!ck_dg_take(d,",")) return nil;
+        CkDgList b=ck_dg_sum(d);
+        if (!ck_dg_take(d,")") || !a.size || !b.size) return nil;
+        if (det) {
+            if (a.size!=2 || b.size!=2) return nil;
+            CkDgValue *u=ck_dg_operation(d,'*',a.part[0],b.part[1]);
+            CkDgValue *v=ck_dg_operation(d,'*',a.part[1],b.part[0]);
+            return ck_dg_unit(ck_dg_operation(d,'-',u,v));
+        }
+        if (polar) {
+            CkDgValue *r=ck_dg_scalar(a),*arg=ck_dg_scalar(b);
+            CkDgValue *x=ck_dg_operation(d,'*',r,ck_dg_function(d,'c',arg));
+            CkDgValue *y=ck_dg_operation(d,'*',r,ck_dg_function(d,'s',arg));
+            return x && y?(CkDgList){2,{x,y}}:nil;
+        }
+        if (lift) return a.size==2 && b.size==1?(CkDgList){3,{a.part[0],a.part[1],b.part[0]}}:nil;
+        if (a.size<2 || a.size!=b.size) return nil;
+        CkDgValue *den=ck_dg_operation(d,'*',ck_dg_norm(d,a),ck_dg_norm(d,b));
+        CkDgValue *cosine=ck_dg_operation(d,'/',ck_dg_inner(d,a,b),den);
+        return ck_dg_unit(ck_dg_degrees(d,ck_dg_function(d,'C',cosine)));
+    }
+    int deg=ck_dg_take(d,"\\operatorname{ArgDeg}");
+    if (deg || ck_dg_take(d,"\\operatorname{Arg}")) {
+        if (!ck_dg_take(d,"(")) return nil;
+        CkDgValue *angle=ck_dg_argument(d,ck_dg_sum(d));
+        if (deg) angle=ck_dg_degrees(d,angle);
+        return ck_dg_take(d,")")?ck_dg_unit(angle):nil;
+    }
+    int op=ck_dg_take(d,"\\sin")?'s':ck_dg_take(d,"\\cos")?'c':ck_dg_take(d,"\\tan")?'t':
+           ck_dg_take(d,"\\arcsin")?'S':ck_dg_take(d,"\\arccos")?'C':ck_dg_take(d,"\\arctan")?'T':
+           ck_dg_take(d,"\\ln")?'l':ck_dg_take(d,"\\exp")?'e':0;
+    if (!op || !ck_dg_take(d,"(")) return nil;
+    CkDgValue *arg=ck_dg_scalar(ck_dg_sum(d));
+    return ck_dg_take(d,")")?ck_dg_unit(ck_dg_function(d,op,arg)):nil;
+}
+
+
+static CkDgList ck_dg_factor(CkDg *d) {
+    CkDgList nil={0};
+    int negate=0;
+    for (;;) {
+        if (ck_dg_take(d,"-")) negate=!negate;
+        else if (!ck_dg_take(d,"+")) break;
+    }
+    CkDgList a=ck_dg_atom(d);
+    if (!a.size) return nil;
+    if (ck_dg_take(d,"^")) {
+        CkDgValue *x=ck_dg_scalar(a);
+        if (!x) return nil;
+        if (ck_dg_take(d,"\\circ")) {
+            CkDgValue *scale=ck_dg_operation(d,'/',ck_dg_pi(d),ck_dg_constant(d,180));
+            x=ck_dg_operation(d,'*',x,scale);
+        } else {
+            CkDgValue *e=isdigit((unsigned char)*d->scan.at)?ck_dg_number(d):ck_dg_group(d);
+            x=ck_dg_operation(d,'^',x,e);
+        }
+        a=ck_dg_unit(x);
+    }
+    if (negate) for (int j=0;j<a.size;j++) {
+        a.part[j]=ck_dg_operation(d,'*',ck_dg_constant(d,-1),a.part[j]);
+        if (!a.part[j]) return nil;
+    }
+    return a;
+}
+static CkDgList ck_dg_product(CkDg *d) {
+    CkDgList a=ck_dg_factor(d),nil={0};
+    while (a.size) {
+        int op=ck_dg_take(d,"/")?'/':ck_dg_take(d,"\\times")?'x':
+               (ck_dg_take(d,"\\cdot") || ck_dg_take(d,"*"))?'*':0;
+        if (!op) {
+            const char *p=d->scan.at;
+            if (ck_la_command_at(p,"\\land") || ck_la_command_at(p,"\\le") || ck_la_command_at(p,"\\leq") ||
+                ck_la_command_at(p,"\\ge") || ck_la_command_at(p,"\\geq") ||
+                ck_la_command_at(p,"\\ne") || ck_la_command_at(p,"\\neq")) break;
+            if (*p!='(' && *p!='e' && (*p!='\\' || p[1]=='|' || p[1]=='}')) break;
+            op='*';
+        }
+        CkDgList b=ck_dg_factor(d);
+        if (!b.size) return nil;
+        if (op=='x') {
+            if (a.size!=3 || b.size!=3) return nil;
+            CkDgList next={.size=3};
+            for (int i=0;i<3;i++) {
+                int j=(i+1)%3,k=3-i-j;
+                CkDgValue *u=ck_dg_operation(d,'*',a.part[j],b.part[k]);
+                CkDgValue *v=ck_dg_operation(d,'*',a.part[k],b.part[j]);
+                if (!(next.part[i]=ck_dg_operation(d,'-',u,v))) return nil;
+            }
+            a=next;
+        } else if (op=='*' && a.size>1 && b.size>1) a=ck_dg_unit(ck_dg_inner(d,a,b));
+        else {
+            if (b.size!=1) {
+                if (op!='*') return nil;
+                CkDgList tmp=a; a=b; b=tmp;
+            }
+            for (int i=0;i<a.size;i++) {
+                a.part[i]=ck_dg_operation(d,op,a.part[i],b.part[0]);
+                if (!a.part[i]) return nil;
+            }
+        }
+    }
+    return a;
+}
+static CkDgList ck_dg_sum(CkDg *d) {
+    if (++d->nesting>100 || !ck_finite_step()) {
+        ck_unsupported("the decimal expression exceeds the nesting budget");
+        return (CkDgList){0};
+    }
+    CkDgList a=ck_dg_product(d);
+    while (a.size) {
+        int op=ck_dg_take(d,"+")?'+':ck_dg_take(d,"-")?'-':0;
+        if (!op) break;
+        CkDgList b=ck_dg_product(d);
+        if (a.size!=b.size) { a.size=0; break; }
+        for (int i=0;i<a.size;i++) {
+            a.part[i]=ck_dg_operation(d,op,a.part[i],b.part[i]);
+            if (!a.part[i]) a.size=0;
+        }
+    }
+    d->nesting--;
+    return a;
+}
+
+/* 321b. Il passo è 10^q per una mantissa normalizzata di d cifre.
+ * Al bordo di una decade il vicino inferiore ha passo dieci volte
+ * minore. L'estremo sinistro in quel caso sceglie sempre la nuova
+ * decade, perché la mantissa 10^d è pari. In tutti gli altri casi
+ * ciascun punto medio appartiene al vicino con mantissa pari.
+ * L'operazione è dispari e lo zero ha per controimmagine solo zero. */
+static int ck_dg_cell(CkDgValue *arg,int digits,long long coefficient,int q,CkNum *result) {
+    long long min=1;
+    for (int i=1;i<digits;i++) min*=10;
+    long long m=coefficient<0?-coefficient:coefficient;
+    if (!m) {
+        *result=ck_num_int(0);
+        return q==0 && ck_iv_zero(&arg->range);
+    }
+    if (m<min || m>=min*10) return 0;
+    CkNum step=ck_num_integer_power(ck_num_int(10),ck_num_int(q));
+    *result=ck_num_mul(ck_num_int(coefficient),step);
+    CkNum center=ck_fz_abs(*result);
+    CkNum low=ck_num_add(center,ck_num_neg(ck_num_mul(step,ck_num_inv(ck_num_int(m==min?20:2)))));
+    CkNum high=ck_num_add(center,ck_num_mul(step,ck_num_inv(ck_num_int(2))));
+    CkNum a,b;
+    if (arg->exact) a=b=arg->number;
+    else {
+        if (arg->range.lo.e< -8192 || arg->range.lo.e>8192 || arg->range.hi.e< -8192 || arg->range.hi.e>8192) {
+            ck_unsupported("the decimal endpoints exceed the dyadic range"); return 0;
+        }
+        a=ck_fz_dyadic(&arg->range.lo);
+        b=ck_fz_dyadic(&arg->range.hi);
+    }
+    if (coefficient<0) { CkNum x=ck_num_neg(b); b=ck_num_neg(a); a=x; }
+    int left=ck_num_cmp(a,low),right=ck_num_cmp(b,high);
+    return ck_num_cmp(a,b)<=0 && (left>0 || (!left && (m==min || !(m&1)))) &&
+           (right<0 || (!right && !(m&1))) && ck_status==CK_ACCEPTED;
+}
+static CkAnswer ck_significant(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkDg d={.scan={.work=&w}};
+    int ok=0,q;
+    long long coefficient;
+    char *source=NULL;
+    if (!ck_word("certificate") || !ck_word("significant-digits") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w)) ||
+        !ck_word("cell") || !ck_tr_int(&d.bits,64,512) ||
+        !ck_tr_ll(&coefficient,-9999999999999999LL,9999999999999999LL) ||
+        !ck_tr_int(&q,-512,512) || !ck_tr_line()) goto done;
+    d.scan.at=source;
+    if (!ck_dg_take(&d,"\\operatorname{Sig}") || !ck_dg_take(&d,"_")) goto done;
+    int digits=ck_dg_index(&d,1);
+    if (digits<1 || digits>16 || !ck_dg_take(&d,"(")) goto done;
+    d.pool=calloc(1536,sizeof *d.pool);
+    if (!d.pool) { ck_unsupported("insufficient memory for the decimal expression"); goto done; }
+    CkDgValue *value=ck_dg_scalar(ck_dg_sum(&d));
+    if (!value || !ck_dg_take(&d,")") || !ck_dg_take(&d,"=")) goto done;
+    CkDgValue *rhs=ck_dg_scalar(ck_dg_sum(&d));
+    CkNum answer;
+    ck_la_space(&d.scan);
+    if (*d.scan.at || !rhs || !rhs->exact || !ck_dg_cell(value,digits,coefficient,q,&answer)) goto done;
+    const char *claim=ck_num_same(answer,rhs->number)?"true":"false";
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the expression does not verify the stated decimal cell and equality");
+    free(source); free(d.pool);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+
+/* =============================================================================
+ * 322. ASSIOMI DEGLI APERTI SU CLASSI DI CARDINALITÀ
+ * =============================================================================
+ *
+ * I soli test di taglia distinguono vuoto, finito non vuoto,
+ * numerabile infinito e non numerabile. Perciò ogni ripartizione
+ * finita si può descrivere con le classi dei pezzi. Il punto legato
+ * è esterno al conteggio dei punti ordinari.
+ */
+typedef struct CkOs {
+    CkLaSource scan;
+    int space,letter,point,inside,card,other,separation_rank;
+    int (*custom)(struct CkOs *);
+} CkOs;
+static int ck_os_formula(CkOs *r,int priority,int depth) {
+    CkLaSource *s=&r->scan;
+    if (depth>100 || !ck_finite_step()) return -1;
+    int yes;
+    if (ck_la_take(s,"(")) {
+        yes=ck_os_formula(r,0,depth+1);
+        if (!ck_la_take(s,")")) return -1;
+    } else if (ck_la_take(s,"\\neg")) {
+        yes=ck_os_formula(r,4,depth+1);
+        if (yes<0) return -1;
+        yes=!yes;
+    } else if (r->custom) yes=r->custom(r);
+    else if (ck_la_take(s,"|")) {
+        int symbol=ck_topo_letter(s),size=r->card;
+        if (symbol==r->space) {
+            if (!ck_la_take(s,"\\setminus")) return -1;
+            symbol=ck_topo_letter(s); size=r->other;
+        }
+        if (symbol!=r->letter || !ck_la_take(s,"|")) return -1;
+        if (ck_la_take(s,"\\leq") || ck_la_take(s,"\\le")) {
+            if (!ck_la_take(s,"\\aleph") || !ck_la_take(s,"_") || !ck_la_take(s,"0")) return -1;
+            yes=size<=2;
+        } else {
+            int infinite=ck_la_take(s,"=");
+            if ((!infinite && !ck_la_take(s,"<")) || !ck_la_take(s,"\\infty")) return -1;
+            yes=infinite?size>=2:size<2;
+        }
+    } else {
+        int x=ck_topo_letter(s);
+        if (!x) return -1;
+        if (x==r->point) {
+            int in=ck_la_take(s,"\\in");
+            if ((!in && !ck_la_take(s,"\\notin")) || ck_topo_letter(s)!=r->letter) return -1;
+            yes=in==r->inside;
+        } else if (x==r->letter) {
+            int equality=ck_la_take(s,"=");
+            if (!equality && !ck_la_take(s,"\\ne") && !ck_la_take(s,"\\neq")) return -1;
+            if (ck_la_take(s,"\\emptyset")) yes=!r->card;
+            else if (ck_topo_letter(s)==r->space) yes=!r->other;
+            else return -1;
+            if (!equality) yes=!yes;
+        } else return -1;
+    }
+    while (yes>=0) {
+        int op=priority<4 && ck_la_take(s,"\\land")?4:priority<3 && ck_la_take(s,"\\lor")?3:
+               priority<2 && ck_la_take(s,"\\implies")?2:priority<1 && ck_la_take(s,"\\iff")?1:0;
+        if (!op) break;
+        int right=ck_os_formula(r,op==2?1:op,depth+1);
+        if (right<0) return -1;
+        if (op==1) yes=yes==right;
+        if (op==2) yes=!yes || right;
+        if (op==3) yes=yes || right;
+        if (op==4) yes=yes && right;
+    }
+    return yes;
+}
+static int ck_os_profiles(CkOs *r,long long mask) {
+    CkLaSource *s=&r->scan;
+    if (!ck_la_take(s,"\\forall") || !(r->space=ck_topo_letter(s)) || !ck_la_take(s,"\\in") ||
+        !ck_la_take(s,"\\mathbf{Set}")) return 0;
+    if (ck_la_take(s,"\\forall")) {
+        r->point=ck_topo_letter(s);
+        if (!r->point || r->point==r->space || !ck_la_take(s,"\\in") || ck_topo_letter(s)!=r->space) return 0;
+    }
+    if (!ck_la_take(s,"(") || !ck_la_take(s,"\\{")) return 0;
+    r->letter=ck_topo_letter(s);
+    if (!r->letter || r->letter==r->space || r->letter==r->point || !ck_la_take(s,"\\subseteq") ||
+        ck_topo_letter(s)!=r->space || !ck_la_take(s,"\\mid")) return 0;
+    const char *at=s->at;
+    for (int j=0;j<32;j++) {
+        r->inside=j%2;
+        r->card=j/8; r->other=(j/2)%4;
+        if (r->point && r->inside && !r->card) r->card=1;
+        if (r->point && !r->inside && !r->other) r->other=1;
+        s->at=at;
+        if (ck_os_formula(r,0,0)!=((mask>>j)&1)) return 0;
+    }
+    if (!ck_la_take(s,"\\}") || !ck_la_take(s,"\\in") || !ck_la_take(s,"\\operatorname{Topologies}") ||
+        !ck_la_take(s,"(") || ck_topo_letter(s)!=r->space || !ck_la_take(s,")") || !ck_la_take(s,")")) return 0;
+    ck_la_space(s);
+    return !*s->at;
+}
+
+/* Si provano i diagrammi con quattro regioni. I bit di una parte
+ * indicano esattamente quali regioni contiene. */
+static int ck_os_test(long long mask,int diagram,int part,int point) {
+    int a=0,b=0;
+    for (int j=0;j<4;j++) {
+        int n=(diagram>>(2*j))&3;
+        if ((part>>j)&1) { if (n>a) a=n; }
+        else if (n>b) b=n;
+    }
+    int inside=point>=0 && ((part>>point)&1);
+    return (int)((mask>>(8*a+2*b+inside))&1);
+}
+
+/* Una parte esclusa V è unione di aperti se e solo se per ciascun
+ * suo punto esiste un aperto intermedio. I punti ordinari sono
+ * scambiabili. Per ogni possibile taglia di V si enumerano i profili
+ * di U e V meno U. Le classi infinite ammettono ogni scissione
+ * col massimo prescritto. Per un controesempio finito bastano due
+ * punti ordinari in V, poiché le due richieste possono usare parti
+ * diverse. Quindi questa enumerazione è completa anche per unioni
+ * non numerabili, senza ipotesi di finitezza sullo spazio. */
+static int ck_os_fails(long long mask,int kind,int code,int mark,int pointed) {
+    if (!ck_finite_step()) return 0;
+    if (kind==1 || kind==2) return code<4 && mark==(kind==2 && pointed) &&
+        !ck_os_test(mask,code,kind==1?0:15,pointed?0:-1);
+    if (kind==3) {
+        if (!pointed && mark) return 0;
+        int point=pointed?mark:-1;
+        return ck_os_test(mask,code,10,point) && ck_os_test(mask,code,12,point) && !ck_os_test(mask,code,8,point);
+    }
+    if (kind!=4 || code>=16 || mark>pointed || ((mask>>(code*2+mark))&1)) return 0;
+    int need_point=mark,need_other=code>=4;
+    for (int split=0;split<16;split++) {
+        int take=split%4,leave=split/4;
+        if ((take>leave?take:leave)!=code/4) continue;
+        int diagram=(code%4)+4*leave+16*take;
+        if (mark && ck_os_test(mask,diagram,12,3)) {
+            need_point=0;
+            if (take) need_other=0;
+        }
+        if (take && ck_os_test(mask,diagram,4,pointed?0:-1)) need_other=0;
+    }
+    return !need_point && !need_other;
+}
+static CkAnswer ck_open_rule(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkOs r={.scan={.work=&w}};
+    int ok=0,kind,code,mark;
+    long long mask;
+    char *source=NULL;
+    if (!ck_word("certificate") || !ck_word("open-rule") || !ck_tr_line() || !ck_word("version") ||
+        !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w)) || !ck_word("profiles") ||
+        !ck_tr_ll(&mask,0,UINT32_MAX) || !ck_tr_line() || !ck_word("axiom") || !ck_tr_int(&kind,0,4) ||
+        !ck_tr_int(&code,0,255) || !ck_tr_int(&mark,0,3) || !ck_tr_line()) goto done;
+    r.scan.at=source;
+    if (!ck_os_profiles(&r,mask)) goto done;
+    int p=r.point!=0;
+    if (!kind) {
+        if (code || mark) goto done;
+        for (int i=0;i<4;i++) if (ck_os_fails(mask,1,i,0,p) || ck_os_fails(mask,2,i,p,p)) goto done;
+        for (int i=0;i<256;i++) for (int j=0;j<=(p?3:0);j++)
+            if (ck_os_fails(mask,3,i,j,p)) goto done;
+        for (int i=0;i<16;i++) for (int j=0;j<=p;j++) if (ck_os_fails(mask,4,i,j,p)) goto done;
+    } else if (!ck_os_fails(mask,kind,code,mark,p)) goto done;
+    const char *claim=kind?"false":"true";
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the open set profiles or the topology axiom witness are invalid");
+    free(source);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+
+/* =============================================================================
+ * 323. RIPETIZIONE DELLE ELIMINAZIONI E CONTROLLO DELLE SOLUZIONI
+ * =============================================================================
+ *
+ * Si rilegge l'intero sistema con i polinomi del verificatore. Ogni
+ * riga diventa una differenza da confrontare con zero, salvo i
+ * confronti con un modulo che conservano la soglia separatamente.
+ */
+typedef struct { CkPoly left; CkNum limit; int bars,rel; } CkTeRow;
+typedef struct {
+    CkDg d;
+    const CkNum *values;
+    int compact,syntax;
+    int cols,rows,points,bars,letter[256],domain,lower;
+    CkTeRow input[32];
+    CkNum point[32][8];
+    int seen[32],extra;
+} CkTe;
+static CkNum ck_te_scalar(CkPoly p) { return p.count?p.term[0].coef:ck_num_int(0); }
+static int ck_te_sum(CkTe *q,CkPoly *out,int level);
+static int ck_te_power(CkTe *q,CkPoly *out,int level) {
+    CkDg *d=&q->d;
+    if (level>50 || !ck_finite_step()) return 0;
+    if (ck_dg_take(d,"-")) {
+        CkPoly arg;
+        if (!ck_te_power(q,&arg,level+1)) return 0;
+        *out=ck_poly_mul(ck_poly_number(ck_num_int(-1)),arg);
+    } else if (ck_dg_take(d,"+")) return ck_te_power(q,out,level+1);
+    else {
+        if (ck_dg_take(d,"(")) {
+            if (!ck_te_sum(q,out,level+1) || !ck_dg_take(d,")")) return 0;
+        } else if (ck_dg_take(d,"\\frac")) {
+            CkPoly den;
+            ck_la_space(&d->scan);
+            if (q->compact && isdigit((unsigned char)*d->scan.at) && isdigit((unsigned char)d->scan.at[1])) {
+                *out=ck_poly_number(ck_num_int(*d->scan.at++-'0'));
+                den=ck_poly_number(ck_num_int(*d->scan.at++-'0'));
+            } else if (!ck_dg_take(d,"{") || !ck_te_sum(q,out,level+1) || !ck_dg_take(d,"}") ||
+                       !ck_dg_take(d,"{") || !ck_te_sum(q,&den,level+1) || !ck_dg_take(d,"}")) return 0;
+            if (!ck_poly_is_constant(den) || (!q->syntax && !den.count)) return 0;
+            if (!q->syntax) *out=ck_poly_mul(*out,ck_poly_number(ck_num_inv(ck_te_scalar(den))));
+        } else if (isdigit((unsigned char)*d->scan.at)) {
+            CkNum value;
+            if (!ck_dg_decimal(d,&value)) return 0;
+            *out=ck_poly_number(value);
+        } else {
+            int v=q->letter[(unsigned char)*d->scan.at];
+            if (!v) return 0;
+            d->scan.at++;
+            *out=q->values?ck_poly_number(q->values[v-1]):ck_poly_variable(v-1);
+        }
+        if (ck_dg_take(d,"^")) {
+            int e=ck_dg_index(d,1);
+            if (e<1 || e>16) return 0;
+            *out=ck_poly_power(*out,e);
+        }
+    }
+    return ck_status==CK_ACCEPTED;
+}
+static int ck_te_product(CkTe *q,CkPoly *out,int level) {
+    CkDg *d=&q->d;
+    if (!ck_te_power(q,out,level)) return 0;
+    for (;;) {
+        int divide=ck_dg_take(d,"/");
+        if (!divide && !ck_dg_take(d,"*") && !ck_dg_take(d,"\\cdot") && *d->scan.at!='(' && !q->letter[(unsigned char)*d->scan.at]) break;
+        CkPoly b;
+        if (!ck_te_power(q,&b,level)) return 0;
+        if (divide) {
+            if (!ck_poly_is_constant(b) || (!q->syntax && !b.count)) return 0;
+            b=ck_poly_number(q->syntax?ck_num_int(1):ck_num_inv(ck_te_scalar(b)));
+        }
+        *out=ck_poly_mul(*out,b);
+        if (ck_status!=CK_ACCEPTED) return 0;
+    }
+    return 1;
+}
+static int ck_te_sum(CkTe *q,CkPoly *out,int level) {
+    if (!ck_te_product(q,out,level)) return 0;
+    while (ck_status==CK_ACCEPTED) {
+        int minus=ck_dg_take(&q->d,"-");
+        if (!minus && !ck_dg_take(&q->d,"+")) break;
+        CkPoly b;
+        if (!ck_te_product(q,&b,level)) return 0;
+        *out=ck_poly_add(*out,b,minus);
+    }
+    return ck_status==CK_ACCEPTED;
+}
+/* L'uguaglianza vettoriale fornisce una riga per coordinata.
+ * Il verificatore raccoglie prima le costanti e il coefficiente
+ * comune. I perni vengono poi verificati come nel caso scalare. */
+static int ck_te_vectors(CkTe *q) {
+    CkDg *d=&q->d;
+    int letter=ck_topo_letter(&d->scan);
+    if (!letter || !ck_dg_take(d,"\\in")) return 0;
+    q->domain=ck_dg_take(d,"\\mathbb{R}")?'R':ck_dg_take(d,"\\mathbb{Z}")?'Z':0;
+    if (!q->domain || !ck_dg_take(d,"^")) return 0;
+    q->cols=ck_dg_index(d,1);
+    if (q->cols<2 || q->cols>8 || !ck_dg_take(d,"\\mid")) return 0;
+    do {
+        if (q->rows+q->cols>32) return 0;
+        CkNum a=ck_num_int(0),b[8];
+        for (int i=0;i<q->cols;i++) b[i]=ck_num_int(0);
+        for (int side=0;side<2;side++) {
+            if (side && !ck_dg_take(d,"=")) return 0;
+            for (;;) {
+                int minus=ck_dg_take(d,"-");
+                if (!minus) ck_dg_take(d,"+");
+                CkNum c=ck_num_int(1);
+                ck_la_space(&d->scan);
+                if (isdigit((unsigned char)*d->scan.at) || ck_la_command_at(d->scan.at,"\\frac")) {
+                    CkPoly p;
+                    if (!ck_te_power(q,&p,0) || !ck_poly_is_constant(p)) return 0;
+                    c=ck_te_scalar(p);
+                    if (!ck_dg_take(d,"*")) ck_dg_take(d,"\\cdot");
+                }
+                if (minus!=side) c=ck_num_neg(c);
+                ck_la_space(&d->scan);
+                if (*d->scan.at==letter) { d->scan.at++; a=ck_num_add(a,c); }
+                else {
+                    if (!ck_dg_take(d,"(")) return 0;
+                    for (int i=0;i<q->cols;i++) {
+                        CkPoly p;
+                        if ((i && !ck_dg_take(d,",")) || !ck_te_sum(q,&p,0) || !ck_poly_is_constant(p)) return 0;
+                        b[i]=ck_num_add(b[i],ck_num_mul(c,ck_te_scalar(p)));
+                    }
+                    if (!ck_dg_take(d,")")) return 0;
+                }
+                ck_la_space(&d->scan);
+                if (*d->scan.at!='+' && *d->scan.at!='-') break;
+            }
+        }
+        for (int i=0;i<q->cols;i++) {
+            CkPoly p=ck_poly_mul(ck_poly_number(a),ck_poly_variable(i));
+            q->input[q->rows++]=(CkTeRow){.left=ck_poly_add(p,ck_poly_number(b[i]),0),.rel='='};
+        }
+    } while (ck_dg_take(d,"\\land"));
+    return ck_status==CK_ACCEPTED;
+}
+
+
+static int ck_te_source(CkTe *q) {
+    CkDg *d=&q->d;
+    if (!ck_dg_take(d,"\\{")) return 0;
+    if (!ck_dg_take(d,"(")) {
+        if (!ck_te_vectors(q)) return 0;
+    } else {
+        do {
+            ck_la_space(&d->scan);
+            int c=(unsigned char)*d->scan.at;
+            if (!isalpha(c) || q->cols>=8 || q->letter[c]) return 0;
+            d->scan.at++; q->letter[c]=++q->cols;
+        } while (ck_dg_take(d,","));
+        if (q->cols<2 || !ck_dg_take(d,")") || !ck_dg_take(d,"\\in")) return 0;
+        q->domain=ck_dg_take(d,"\\mathbb{R}")?'R':ck_dg_take(d,"\\mathbb{Z}")?'Z':0;
+        if (ck_dg_take(d,"_")) {
+            if (!ck_dg_take(d,"{")) return 0;
+            q->lower=ck_dg_take(d,"\\ge")?1:ck_dg_take(d,">")?2:0;
+            if (!q->lower || !ck_dg_take(d,"0") || !ck_dg_take(d,"}")) return 0;
+        }
+        if (!q->domain || !ck_dg_take(d,"^") || ck_dg_index(d,1)!=q->cols || !ck_dg_take(d,"\\mid")) return 0;
+        do {
+            if (q->rows>=32) return 0;
+            CkTeRow *r=&q->input[q->rows++];
+            r->bars=ck_dg_take(d,"|");
+            if (!ck_te_sum(q,&r->left,0) || (r->bars && !ck_dg_take(d,"|"))) return 0;
+            r->rel=ck_dg_take(d,"=")?'=':ck_dg_take(d,"\\ne")?'!':ck_dg_take(d,"\\le")?'l':
+                   ck_dg_take(d,"\\ge")?'g':ck_dg_take(d,"<")?'<':ck_dg_take(d,">")?'>':0;
+            CkPoly b;
+            if (!r->rel || !ck_te_sum(q,&b,0)) return 0;
+            if (!r->bars) r->left=ck_poly_add(r->left,b,1);
+            else {
+                if (!ck_poly_is_constant(b)) return 0;
+                r->limit=ck_te_scalar(b);
+                if (r->rel=='=' && ++q->bars>5) return 0;
+            }
+        } while (ck_dg_take(d,"\\land"));
+    }
+    memset(q->letter,0,sizeof q->letter);
+    if (!ck_dg_take(d,"\\}") || !ck_dg_take(d,"=")) return 0;
+    if (!ck_dg_take(d,"\\emptyset")) {
+        if (!ck_dg_take(d,"\\{")) return 0;
+        do {
+            if (q->points>=32 || !ck_dg_take(d,"(")) return 0;
+            for (int j=0;j<q->cols;j++) {
+                CkPoly p;
+                if ((j && !ck_dg_take(d,",")) || !ck_te_sum(q,&p,0) || !ck_poly_is_constant(p)) return 0;
+                q->point[q->points][j]=ck_te_scalar(p);
+            }
+            if (!ck_dg_take(d,")")) return 0;
+            q->points++;
+        } while (ck_dg_take(d,","));
+        if (!ck_dg_take(d,"\\}")) return 0;
+    }
+    ck_la_space(&d->scan);
+    return !*d->scan.at && ck_status==CK_ACCEPTED;
+}
+
+/* 323a. L'uguaglianza scelta è G(a x + P)=0. La riga di guardia
+ * testimonia G diverso da zero. Si tolgono gli esponenti di G termine
+ * per termine e si controllano a costante non nulla e P libero da x.
+ * Sostituire -P/a in tutte le righe conserva allora esattamente le
+ * soluzioni con le coordinate originali ricostruite. */
+static int ck_te_isolate(CkPoly f,int v,const CkTeRow *guard,CkPoly *out) {
+    if (guard && (guard->bars || !strchr("<>!",guard->rel) || guard->left.count!=1)) return 0;
+    CkNum a=ck_num_int(0);
+    CkPoly rest=ck_poly_number(a);
+    for (int j=0;j<f.count;j++) {
+        CkTerm t=f.term[j];
+        if (guard) for (int k=0;k<CK_MAX_VARS;k++) {
+            int e=guard->left.term[0].e[k];
+            if (t.e[k]<e) return 0;
+            t.e[k]-=e;
+        }
+        if (t.e[v]) {
+            if (!ck_num_is_zero(a) || t.e[v]!=1) return 0;
+            for (int k=0;k<CK_MAX_VARS;k++) if (k!=v && t.e[k]) return 0;
+            a=t.coef;
+        } else rest=ck_poly_add(rest,(CkPoly){1,&t},0);
+        if (ck_status!=CK_ACCEPTED) return 0;
+    }
+    if (ck_num_is_zero(a)) return 0;
+    *out=ck_poly_mul(rest,ck_poly_number(ck_num_neg(ck_num_inv(a))));
+    return ck_status==CK_ACCEPTED;
+}
+static CkPoly ck_te_replace(CkPoly p,int v,CkPoly by) {
+    if (!ck_poly_uses(p,v)) return p;
+    CkPoly sum=ck_poly_number(ck_num_int(0));
+    for (int i=0;i<p.count && ck_status==CK_ACCEPTED;i++) {
+        CkTerm t=p.term[i]; int e=t.e[v]; t.e[v]=0;
+        CkPoly u=ck_poly_power(by,e);
+        sum=ck_poly_add(sum,ck_poly_mul((CkPoly){1,&t},u),0);
+    }
+    return sum;
+}
+static int ck_te_holds(CkTeRow r) {
+    CkNum a=ck_te_scalar(r.left);
+    int s=r.bars?ck_num_cmp(ck_num_sign(a)<0?ck_num_neg(a):a,r.limit):ck_num_sign(a);
+    switch (r.rel) {
+        case '=': return !s;
+        case '!': return s!=0;
+        case '<': return s<0;
+        case '>': return s>0;
+        case 'l': return s<=0;
+        default: return s>=0;
+    }
+}
+
+/* 323b. I segni si enumerano in ordine binario, anche quando il
+ * modulo è zero. Una foglia impossibile richiede una contraddizione
+ * numerica esplicita. Le tuple sono confrontate come insiemi. */
+static int ck_te_branch(CkTe *q,int mask) {
+    CkTeRow rows[32]; CkPoly values[8];
+    int bit=0,used=0,n;
+    if (!ck_word("branch") || !ck_tr_int(&n,mask,mask) || !ck_tr_line()) return 0;
+    for (int i=0;i<q->cols;i++) values[i]=ck_poly_variable(i);
+    for (int i=0;i<q->rows;i++) {
+        CkTeRow r=q->input[i];
+        if (r.bars && r.rel=='=') {
+            if (ck_num_sign(r.limit)<0)
+                return ck_word("negative") && ck_tr_int(&n,i+1,i+1) && ck_tr_line();
+            CkNum a=(mask>>bit++)&1?ck_num_neg(r.limit):r.limit;
+            r.left=ck_poly_add(r.left,ck_poly_number(a),1);
+            r.bars=0;
+        }
+        rows[i]=r;
+    }
+    while (ck_word("pivot")) {
+        int i,v,g;
+        if (!ck_tr_int(&i,1,q->rows) || !ck_tr_int(&v,1,q->cols) || !ck_tr_int(&g,0,q->rows) || !ck_tr_line()) return 0;
+        i--; v--;
+        if (rows[i].rel!='=' || (used&(1<<v))) return 0;
+        used|=1<<v;
+        CkPoly p;
+        if (!ck_te_isolate(rows[i].left,v,g?&rows[g-1]:NULL,&p)) return 0;
+        for (int k=0;k<q->rows;k++) rows[k].left=ck_te_replace(rows[k].left,v,p);
+        for (int k=0;k<q->cols;k++) values[k]=ck_te_replace(values[k],v,p);
+        if (ck_status!=CK_ACCEPTED || rows[i].left.count) return 0;
+    }
+    if (ck_word("conflict")) {
+        if (!ck_tr_int(&n,1,q->rows) || !ck_tr_line()) return 0;
+        return ck_poly_is_constant(rows[n-1].left) && !ck_te_holds(rows[n-1]);
+    }
+    if (used!=(1<<q->cols)-1) return 0;
+    for (int k=0;k<q->rows;k++) if (!ck_poly_is_constant(rows[k].left) || !ck_te_holds(rows[k])) return 0;
+    /* Il dominio restringe solo le foglie complete. Per eliminare
+     * una tupla occorre esibire una coordinata incompatibile. */
+    unsigned excluded=0;
+    for (int k=0;k<q->cols;k++) {
+        if (!ck_poly_is_constant(values[k])) return 0;
+        CkNum a=ck_te_scalar(values[k]);
+        if ((q->domain=='Z' && !ck_num_is_int(a)) || ck_num_sign(a)+1<q->lower) excluded|=1u<<k;
+    }
+    if (excluded) return ck_word("outside") && ck_tr_int(&n,1,q->cols) && ck_tr_line() && (excluded&(1u<<(n-1)));
+    if (!ck_word("point") || !ck_tr_line()) return 0;
+    int match=0;
+    for (int j=0;j<q->points;j++) {
+        int k=0;
+        while (k<q->cols && ck_num_same(q->point[j][k],ck_te_scalar(values[k]))) k++;
+        if (k==q->cols) q->seen[j]=match=1;
+    }
+    if (!match) q->extra=1;
+    return ck_status==CK_ACCEPTED;
+}
+static CkAnswer ck_tuple_elimination(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    ck_sign_var=ck_index_sign=-1;
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkTe q={.d={.scan={.work=&w}}};
+    char *source=NULL;
+    int ok=0;
+    if (!ck_word("certificate") || !ck_word("tuple-elimination") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    q.d.scan.at=source;
+    if (!ck_te_source(&q)) goto done;
+    for (int i=0;i<(1<<q.bars);i++) if (!ck_te_branch(&q,i)) goto done;
+    int truth=!q.extra;
+    for (int i=0;i<q.points;i++) truth&=q.seen[i];
+    const char *claim=truth?"true":"false";
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the elimination does not establish this tuple set comparison");
+    free(source);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+
+/* =============================================================================
+ * 324. INCLUSIONI METRICHE E TESTIMONI SULLA RETTA
+ * =============================================================================
+ *
+ * Un testimone si verifica direttamente con la distanza usuale.
+ * Per l'impossibilità bastano vincoli necessari sui tre insiemi
+ * A\B, B\A e A intersezione B. Non occorre fidarsi della ricerca
+ * che ha scelto i punti del modello.
+ */
+typedef struct {
+    int space,metric,x,y,exist,neg,op,comparison;
+    CkNum a,b,c;
+} CkBallPair;
+static int ck_ball_value(CkTe *q,CkNum *a) {
+    CkPoly p;
+    if (!ck_te_sum(q,&p,0) || !ck_poly_is_constant(p)) return 0;
+    *a=ck_te_scalar(p);
+    return 1;
+}
+static int ck_ball_atom(CkTe *q,CkBallPair *p,int *name,CkNum *r) {
+    CkLaSource *s=&q->d.scan;
+    if (!ck_la_take(s,"B") || !ck_la_take(s,"_")) return 0;
+    int braces=ck_la_take(s,"{");
+    if (ck_topo_letter(s)!=p->metric || (braces && !ck_la_take(s,"}")) || !ck_la_take(s,"(")) return 0;
+    *name=ck_topo_letter(s);
+    return ck_la_take(s,",") && ck_ball_value(q,r) && ck_num_sign(*r)>0 && ck_la_take(s,")");
+}
+static int ck_ball_names(CkBallPair *p,int a,int b) {
+    return (p->x==a && p->y==b) || (p->x==b && p->y==a);
+}
+static int ck_ball_source(CkTe *q,CkBallPair *p) {
+    CkLaSource *s=&q->d.scan;
+    p->exist=ck_la_take(s,"\\exists");
+    if ((!p->exist && !ck_la_take(s,"\\forall")) || !ck_la_take(s,"(")) return 0;
+    p->space=ck_topo_letter(s);
+    if (!p->space || !ck_la_take(s,",")) return 0;
+    p->metric=ck_topo_letter(s);
+    if (!p->metric || p->space==p->metric || !ck_la_take(s,")") || !ck_la_take(s,"\\in") ||
+        !ck_la_take(s,"\\mathbf{Met}") || !ck_la_take(s,p->exist?"\\exists":"\\forall")) return 0;
+    p->x=ck_topo_letter(s);
+    if (ck_la_take(s,",")) {
+        p->y=ck_topo_letter(s);
+        if (p->x==p->y) return 0;
+    } else p->y=p->x;
+    if (!p->x || !p->y || p->x==p->space || p->x==p->metric || p->y==p->space || p->y==p->metric ||
+        !ck_la_take(s,"\\in") || ck_topo_letter(s)!=p->space) return 0;
+    int group=ck_la_take(s,"("),u,v;
+    ck_la_space(s);
+    p->c=ck_num_int(0);
+    if (group && *s->at==p->metric && s->at[1]!='_') {
+        s->at++;
+        if (!ck_la_take(s,"(") || !(u=ck_topo_letter(s)) || !ck_la_take(s,",") ||
+            !(v=ck_topo_letter(s)) || !ck_ball_names(p,u,v) || !ck_la_take(s,")")) return 0;
+        p->comparison=ck_la_take(s,"=")?'=':ck_la_take(s,"\\ne")?'!':ck_la_take(s,"\\le")?'l':
+                      ck_la_take(s,"\\ge")?'g':ck_la_take(s,"<")?'<':ck_la_take(s,">")?'>':0;
+        if (!p->comparison || !ck_ball_value(q,&p->c) || !ck_la_take(s,p->exist?"\\land":"\\implies")) return 0;
+    }
+    p->neg=ck_la_take(s,"\\neg");
+    if ((p->neg && !ck_la_take(s,"(")) || !ck_ball_atom(q,p,&u,&p->a)) return 0;
+    p->op=ck_la_take(s,"=")?'=':ck_la_take(s,"\\subseteq")?'l':ck_la_take(s,"\\supseteq")?'g':
+          ck_la_take(s,"\\subsetneq")?'<':ck_la_take(s,"\\supsetneq")?'>':ck_la_take(s,"\\cap")?'&':0;
+    if (!p->op || !ck_ball_atom(q,p,&v,&p->b) || !ck_ball_names(p,u,v)) return 0;
+    if (p->op=='&' && (!ck_la_take(s,"=") || !ck_la_take(s,"\\emptyset"))) return 0;
+    if ((p->neg && !ck_la_take(s,")")) || (group && !ck_la_take(s,")"))) return 0;
+    ck_la_space(s);
+    return !*s->at && ck_status==CK_ACCEPTED;
+}
+static int ck_ball_admissible(CkBallPair p,CkNum t) {
+    if (p.x==p.y && !ck_num_is_zero(t)) return 0;
+    int r=ck_num_cmp(t,p.c);
+    switch (p.comparison) {
+        case '=': return !r;
+        case '!': return r!=0;
+        case 'l': return r<=0;
+        case 'g': return r>=0;
+        case '<': return r<0;
+        case '>': return r>0;
+        default: return 1;
+    }
+}
+static int ck_ball_target(CkBallPair p,int regions) {
+    int ab=!(regions&1),ba=!(regions&2),holds;
+    switch (p.op) {
+        case '=': holds=ab&&ba; break;
+        case 'l': holds=ab; break;
+        case 'g': holds=ba; break;
+        case '<': holds=ab&&!ba; break;
+        case '>': holds=ba&&!ab; break;
+        default: holds=!(regions&4);
+    }
+    return (holds!=p.neg)==p.exist;
+}
+static CkNum ck_ball_abs(CkNum x) { return ck_num_sign(x)<0?ck_num_neg(x):x; }
+static int ck_ball_model(CkBallPair p,CkNum t,int mask) {
+    if (!ck_ball_admissible(p,t)) return 0;
+    CkNum line[]={ck_num_int(0),t,ck_num_add(t,ck_num_neg(p.b)),p.a,
+                  ck_num_mul(ck_num_mul(t,p.a),ck_num_inv(ck_num_add(p.a,p.b)))};
+    int occupied=0;
+    for (int j=0;j<5;j++) if (j<2 || ((mask>>(j-2))&1)) {
+        CkNum d=ck_ball_abs(ck_num_add(line[j],ck_num_neg(t)));
+        int side=(ck_num_cmp(ck_ball_abs(line[j]),p.a)<0)+2*(ck_num_cmp(d,p.b)<0);
+        if (side) occupied|=1<<(side-1);
+    }
+    return ck_ball_target(p,occupied);
+}
+
+/* I centri appartengono alle loro palle. Se A contiene un punto
+ * esterno a B, b<=d(z,y)<=d(z,x)+t<a+t, e viceversa. L'intersezione
+ * impone t<a+b. Le soglie 0,a,b,|a-b|,a+b e quella dell'ipotesi
+ * bastano a rendere costanti tutti i confronti su ogni intervallo.
+ * Escludere tutte le occupazioni compatibili è quindi conclusivo. */
+static int ck_ball_excluded(CkBallPair p,CkNum t) {
+    if (!ck_ball_admissible(p,t)) return 1;
+    int need=ck_num_cmp(t,p.b)<0?4:1;
+    need|=ck_num_cmp(t,p.a)<0?4:2;
+    int forbidden=ck_num_cmp(t,ck_num_add(p.a,p.b))>=0?4:0;
+    if (ck_num_cmp(ck_num_add(t,p.a),p.b)<=0) forbidden|=1;
+    if (ck_num_cmp(ck_num_add(t,p.b),p.a)<=0) forbidden|=2;
+    for (int m=0;m<8;m++) if ((m&need)==need && !(m&forbidden) && ck_ball_target(p,m)) return 0;
+    return 1;
+}
+static CkAnswer ck_metric_balls(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    ck_sign_var=ck_index_sign=-1;
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkTe q={.d={.scan={.work=&w}}};
+    CkBallPair p={0};
+    char *source=NULL;
+    int ok=0,index=-1,mask=0;
+    if (!ck_word("certificate") || !ck_word("metric-balls") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    q.d.scan.at=source;
+    if (!ck_ball_source(&q,&p)) goto done;
+    if (ck_word("line")) {
+        if (!ck_tr_int(&index,0,11) || !ck_tr_int(&mask,0,7)) goto done;
+    } else if (!ck_word("exhausted")) goto done;
+    if (!ck_tr_line()) goto done;
+    CkNum zero=ck_num_int(0);
+    CkNum cuts[]={zero,p.a,p.b,ck_num_add(p.a,p.b),ck_ball_abs(ck_num_add(p.a,ck_num_neg(p.b))),
+                  ck_num_sign(p.c)>0?p.c:zero};
+    for (int i=1;i<6;i++) for (int j=i;j>0 && ck_num_cmp(cuts[j-1],cuts[j])>0;j--) {
+        CkNum swap=cuts[j]; cuts[j]=cuts[j-1]; cuts[j-1]=swap;
+    }
+    for (int i=0;i<12;i++) if (index<0 || index==i) {
+        if (!ck_la_spend(&w,1) || !ck_finite_step()) goto done;
+        CkNum t=cuts[i/2];
+        if (i%2) t=i==11?ck_num_add(t,ck_num_int(1)):ck_num_mul(ck_num_add(t,cuts[i/2+1]),ck_num_make(1,2));
+        if (index<0?!ck_ball_excluded(p,t):!ck_ball_model(p,t,mask)) goto done;
+    }
+    const char *claim=(index>=0)==p.exist?"true":"false";
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the metric model or the exclusion of distance intervals failed");
+    free(source);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+
+/* =============================================================================
+ * 325. VERIFICA DEI PROFILI DI SEPARAZIONE
+ * =============================================================================
+ *
+ * I singoletti chiusi equivalgono a T1 e implicano chiusura di ogni
+ * parte finita. I singoletti aperti equivalgono alla discrezione e
+ * sono proprio le carte di dimensione zero. Le componenti di uno
+ * spazio discreto sono singoletti, quindi hanno base numerabile.
+ * Se y è esterno a un intorno di x, si ha la separazione orientata
+ * di T1. Se y è esterno alla sua chiusura, esiste un intorno di y
+ * disgiunto. Le due intersezioni del testo danno quindi T1 e T2.
+ *
+ * Ogni parte con al più un punto è connessa. A partire da due punti
+ * uno spazio discreto ammette solo parti grandi sconnesse. In T1
+ * una coppia distinta è sempre sconnessa. Fuori da T1 c'è una coppia
+ * connessa, data da un punto e un altro nella sua chiusura. Queste
+ * sono tutte le restrizioni sui due bit di esistenza. Il profilo
+ * senza parti grandi copre anche il vuoto. I modelli in ordine sono
+ * un punto, due punti discreti, Q, R, Q con l'origine raddoppiata,
+ * una topologia cofinita infinita, una coppia indiscreta e la somma
+ * di questa con un punto. Nel quinto caso i due zeri non si separano,
+ * ma la proiezione su Q manda ogni connesso in un punto e ogni fibra
+ * è discreta. La cofinita infinita è connessa e T1 ma non Hausdorff.
+ * Così ogni profilo usato per confutare è effettivamente realizzabile.
+ */
+/* 325b. Regolare e normale includono T1. In uno spazio metrico
+ * due chiusi disgiunti non vuoti sono separati dai due confronti
+ * stretti tra le distanze da essi. Applicando la normalità ai
+ * singoletti si ottengono regolarità e Hausdorff. Ogni discreto
+ * è metrico. Ai profili precedenti si aggiungono dunque tre livelli
+ * intermedi, ciascuno con o senza un connesso non banale.
+ *
+ * Per T2 non regolare si aggiunge agli aperti di Q il complemento
+ * di K={1/n:n>=1}. Ogni intorno di zero contiene un tratto privato
+ * di K, la cui chiusura incontra K. La topologia più fine conserva
+ * la totale sconnessione. Su R la stessa costruzione ha anche un
+ * intervallo ordinario disgiunto da K.
+ *
+ * Il piano di Sorgenfrey ha base di rettangoli semiaperti anche
+ * chiusi, quindi è regolare e totalmente sconnesso. L'antidiagonale
+ * è chiusa e discreta: un rettangolo con vertice nel punto non
+ * contiene altri suoi punti. Se fosse normale, il lemma di Urysohn
+ * darebbe una funzione continua diversa per ogni bipartizione
+ * ordinata dell'antidiagonale. Sono 2^c, ma le restrizioni a Q^2,
+ * denso numerabile, determinano le funzioni e sono al più c.
+ *
+ * Infine la compattificazione a un punto di un discreto non numerabile
+ * è compatta Hausdorff e quindi normale, con base di aperti chiusi.
+ * Gli intorni del punto aggiunto sono cofiniti e nessuna famiglia
+ * numerabile ne è base. Per gli ultimi due spazi la somma disgiunta
+ * con [0,1] conserva il livello esatto e aggiunge un connesso grande.
+ * In questo modo ogni riga che confuta ha un modello effettivo. */
+static int ck_sp_index(CkOs *r) {
+    CkLaSource *s=&r->scan;
+    if (!ck_la_take(s,"_")) return 0;
+    int group=ck_la_take(s,"{");
+    return ck_topo_letter(s)==r->space && (!group || ck_la_take(s,"}"));
+}
+static int ck_sp_call(CkOs *r,int letter) {
+    return ck_la_take(&r->scan,"(") && ck_topo_letter(&r->scan)==letter && ck_la_take(&r->scan,")");
+}
+static int ck_sp_small(CkOs *r) {
+    CkLaSource *s=&r->scan;
+    if (ck_la_take(s,"\\operatorname{Connected}")) return ck_sp_call(r,r->letter)?r->card!=2:-1;
+    if (!ck_la_take(s,"|") || ck_topo_letter(s)!=r->letter || !ck_la_take(s,"|") ||
+        (!ck_la_take(s,"\\leq") && !ck_la_take(s,"\\le")) || !ck_la_take(s,"1")) return -1;
+    return r->card==1;
+}
+static int ck_sp_single(CkOs *r,int x) {
+    return ck_la_take(&r->scan,"\\{") && ck_topo_letter(&r->scan)==x && ck_la_take(&r->scan,"\\}");
+}
+static int ck_sp_atom(CkOs *r) {
+    CkLaSource *s=&r->scan;
+    int discrete=r->inside==3,t1=r->inside>0,t2=r->inside>1;
+    if (ck_la_take(s,"\\operatorname{Manifold}"))
+        return ck_la_take(s,"(") && ck_topo_letter(s)==r->space && ck_la_take(s,",") &&
+               ck_la_take(s,"0") && ck_la_take(s,")")?discrete:-1;
+    if (ck_la_take(s,"\\operatorname{T1}")) return ck_sp_call(r,r->space)?t1:-1;
+    if (ck_la_take(s,"\\operatorname{Hausdorff}")) return ck_sp_call(r,r->space)?t2:-1;
+    if (r->separation_rank>=0) {
+        if (ck_la_take(s,"\\operatorname{Regular}")) return ck_sp_call(r,r->space)?r->separation_rank>=3:-1;
+        if (ck_la_take(s,"\\operatorname{Normal}")) return ck_sp_call(r,r->space)?r->separation_rank>=4:-1;
+        if (ck_la_take(s,"\\operatorname{Metrizable}")) return ck_sp_call(r,r->space)?r->separation_rank>=5:-1;
+    }
+    if (ck_la_take(s,"\\operatorname{Discrete}")) return ck_sp_call(r,r->space)?discrete:-1;
+    if (ck_la_take(s,"\\operatorname{TotallyDisconnected}")) return ck_sp_call(r,r->space)?!(r->other&4):-1;
+    if (!ck_la_take(s,"\\forall")) return -1;
+    int a=ck_topo_letter(s);
+    if (!a || a==r->space) return -1;
+    if (ck_la_take(s,"\\subseteq")) {
+        if (ck_topo_letter(s)!=r->space || !ck_la_take(s,"(")) return -1;
+        const char *start=s->at;
+        if (ck_la_take(s,"|") && ck_topo_letter(s)==a && ck_la_take(s,"|") && ck_la_take(s,"<") && ck_la_take(s,"\\infty")) {
+            if (!ck_la_take(s,"\\implies")) return -1;
+            int open=ck_la_take(s,"\\operatorname{Open}");
+            if ((!open && !ck_la_take(s,"\\operatorname{Closed}")) || !ck_sp_index(r) || !ck_sp_call(r,a) ||
+                !ck_la_take(s,")")) return -1;
+            return open?discrete:t1;
+        }
+        int yes=1;
+        for (int bit=1;bit<=4;bit*=2) if (r->other&bit) {
+            CkOs sub={.scan=r->scan,.letter=a,.card=bit,.custom=ck_sp_small};
+            sub.scan.at=start;
+            int v=ck_os_formula(&sub,0,0);
+            if (v<0 || !ck_la_take(&sub.scan,")")) return -1;
+            if (!v) yes=0;
+            s->at=sub.scan.at;
+        }
+        return yes;
+    }
+    if (!ck_la_take(s,"\\in") || ck_topo_letter(s)!=r->space || !ck_la_take(s,"(")) return -1;
+    int closed=ck_la_take(s,"\\operatorname{Closed}");
+    if (closed || ck_la_take(s,"\\operatorname{Open}")) {
+        if (!ck_sp_index(r) || !ck_la_take(s,"(") || !ck_sp_single(r,a) || !ck_la_take(s,")") || !ck_la_take(s,")")) return -1;
+        return closed?t1:discrete;
+    }
+    if (!ck_sp_single(r,a) || !ck_la_take(s,"=") || !ck_la_take(s,"\\bigcap") || !ck_la_take(s,"_") ||
+        !ck_la_take(s,"{")) return -1;
+    int b=ck_topo_letter(s);
+    if (!b || b==a || b==r->space || !ck_la_take(s,"\\in") || !ck_la_take(s,"\\operatorname{Neighborhoods}") ||
+        !ck_sp_index(r) || !ck_sp_call(r,a) || !ck_la_take(s,"}")) return -1;
+    int closure=ck_la_take(s,"\\operatorname{Closure}");
+    if (closure) {
+        if (!ck_sp_index(r) || !ck_sp_call(r,b)) return -1;
+    } else if (ck_topo_letter(s)!=b) return -1;
+    return ck_la_take(s,")")?(closure?t2:t1):-1;
+}
+static CkAnswer ck_separation(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    char *source=NULL;
+    int ok=0,mask,index,found=0;
+    if (!ck_word("certificate") || !ck_word("separation") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w)) ||
+        ck_status!=CK_ACCEPTED) goto done;
+    int extended=ck_word("levels"),n=extended?14:8,all=(1<<n)-1;
+    if ((!extended && !ck_word("classes")) || !ck_tr_int(&mask,0,all) ||
+        !ck_tr_int(&index,0,n) || !ck_tr_line()) goto done;
+    for (int i=0;i<n;i++) {
+        CkOs r={.scan={.at=source,.work=&w},.custom=ck_sp_atom};
+        r.inside=i<8?3-i/2:2;
+        r.separation_rank=!extended?-1:i>=8?2+(i-8)/2:i<4?6-i/2:r.inside;
+        r.other=i>=8?(i%2?7:3):1;
+        if (i && i!=6) r.other|=2;
+        if (i<8 && (i==3 || i>=5)) r.other|=4;
+        if (!ck_la_take(&r.scan,"\\forall") || !(r.space=ck_topo_letter(&r.scan)) ||
+            !ck_la_take(&r.scan,"\\in") || !ck_la_take(&r.scan,"\\mathbf{Top}")) goto done;
+        int result=ck_os_formula(&r,0,0);
+        ck_la_space(&r.scan);
+        if (*r.scan.at || result<0) goto done;
+        found|=result<<i;
+    }
+    if (mask!=found || (index==0?found!=all:(found&(1<<(index-1)))!=0)) goto done;
+    const char *claim=index?"false":"true";
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the separation profiles do not establish this claim");
+    free(source);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+
+/* =============================================================================
+ * 334. CONTROLLO DEL TRASPORTO DI PROPRIETÀ TOPOLOGICHE E CARDINALI
+ * =============================================================================
+ *
+ * Si verifica il cammino indicato, senza cercare una proprietà adatta.
+ * I livelli 1-6 sono T1, Hausdorff, regolare, normale, metrizzabile e
+ * discreto (325b). Il livello 7 indica una base locale numerabile,
+ * l'8 una base numerabile, il 9 la separabilità. Una base numerabile
+ * dà basi locali e, scegliendo un punto da ogni aperto di base non
+ * vuoto, un denso numerabile. In uno spazio metrico bastano le palle
+ * di raggio 1/n. I livelli 10-12 denotano compattezza, connessione
+ * e connessione per archi. Il 13 confronta cardinali e il 14 vincola
+ * gli indici. Le scelte di famiglia si intendono in ZFC.
+ */
+typedef struct { int kind,left,right,property; } CkIxpFact;
+typedef struct {
+    CkLaSource scan;
+    int space[256],set[256],family[256],parent[256],used[256],param,value,range;
+    CkIxpFact inputs[32];
+    int count,goals;
+} CkIxp;
+static int ck_ixp_names(CkIxp *q) {
+    CkLaSource *s=&q->scan;
+    while (ck_la_take(s,"\\forall")) {
+        int ids[32],n=0;
+        do {
+            int k=ck_topo_letter(s);
+            if (!k || q->used[k] || n>=32) return 0;
+            q->used[k]=-1; ids[n++]=k;
+        } while (ck_la_take(s,","));
+        int host=0,index=0;
+        if (ck_la_take(s,"\\subseteq")) {
+            host=ck_topo_letter(s);
+            if (!q->space[host] || q->family[host]) return 0;
+        } else {
+            if (ck_la_take(s,":")) {
+                index=ck_topo_letter(s);
+                if (!q->set[index] || q->family[index] || !ck_la_take(s,"\\to")) return 0;
+            } else if (!ck_la_take(s,"\\in")) return 0;
+            if (!index && ck_la_take(s,"\\{")) {
+                if (q->param || n!=1) return 0;
+                q->param=ids[0];
+                do {
+                    ck_la_space(s);
+                    if (*s->at<'1' || *s->at>'4') return 0;
+                    q->range|=1<<(*s->at++-'0');
+                } while (ck_la_take(s,","));
+                if (!ck_la_take(s,"\\}")) return 0;
+                continue;
+            }
+        }
+        int top=host || ck_la_take(s,"\\mathbf{Top}");
+        if (!top && !ck_la_take(s,"\\mathbf{Set}")) return 0;
+        for (int j=0;j<n;j++) {
+            int x=ids[j];
+            q->used[x]=1; q->family[x]=index; q->parent[x]=host;
+            q->space[x]=top; q->set[x]=!top;
+        }
+    }
+    if (!q->param) q->range=1;
+    return ck_la_take(s,"(");
+}
+static int ck_ixp_prop(CkIxp *q) {
+    CkLaSource *s=&q->scan;
+    if (!ck_la_take(s,"\\operatorname")) return 0;
+    if (ck_la_take(s,"{Separation}")) {
+        if (!ck_la_take(s,"_")) return 0;
+        int braced=ck_la_take(s,"{");
+        ck_la_space(s);
+        int i;
+        if (*s->at>='1' && *s->at<='4') i=*s->at++-'0';
+        else if (q->param && ck_topo_letter(s)==q->param) i=q->value;
+        else return 0;
+        return !braced || ck_la_take(s,"}")?i:0;
+    }
+    if (ck_la_take(s,"{T1}")) return 1;
+    if (ck_la_take(s,"{Hausdorff}")) return 2;
+    if (ck_la_take(s,"{Regular}")) return 3;
+    if (ck_la_take(s,"{Normal}")) return 4;
+    if (ck_la_take(s,"{Metrizable}")) return 5;
+    if (ck_la_take(s,"{Discrete}")) return 6;
+    if (ck_la_take(s,"{FirstCountable}")) return 7;
+    if (ck_la_take(s,"{SecondCountable}")) return 8;
+    if (ck_la_take(s,"{Separable}")) return 9;
+    if (ck_la_take(s,"{Compact}")) return 10;
+    if (ck_la_take(s,"{Connected}")) return 11;
+    if (ck_la_take(s,"{PathConnected}")) return 12;
+    return 0;
+}
+static int ck_ixp_object(CkIxp *q,int i,int set,int card,int *mode) {
+    CkLaSource *s=&q->scan;
+    if (i) *mode='f';
+    else {
+        *mode=ck_la_take(s,"\\bigsqcup")?'s':ck_la_take(s,"\\prod")?'p':'x';
+        if (*mode!='x') {
+            if (!ck_la_take(s,"_") || !ck_la_take(s,"{") || !(i=ck_topo_letter(s)) || q->used[i] ||
+                !ck_la_take(s,"\\in") || !(set=ck_topo_letter(s)) || !q->set[set] || q->family[set] ||
+                !ck_la_take(s,"}")) return 0;
+        }
+    }
+    int x=ck_topo_letter(s);
+    if (!x || q->family[x]!=set || !(q->space[x] || (card && q->set[x]))) return 0;
+    if (i) {
+        if (!ck_la_take(s,"_")) return 0;
+        int braced=ck_la_take(s,"{");
+        if (ck_topo_letter(s)!=i || (braced && !ck_la_take(s,"}"))) return 0;
+    }
+    return x;
+}
+static int ck_ixp_weaken(int a,int b) {
+    if (a==b) return 1;
+    switch (b) {
+    case 1:case 2:case 3:case 4:case 5:return a>b && a<=6;
+    case 7:return a==5 || a==6 || a==8;
+    case 9:return a==8;
+    case 11:return a==12;
+    default:return 0;
+    }
+}
+
+/* Le tracce sugli insiemi, i restringimenti di metriche e di basi
+ * e la separazione fra punti e chiusi danno i casi ereditari.
+ * In una somma topologica i pezzi sono aperti e chiusi: le separazioni
+ * si uniscono, e si possono incollare metriche limitate da uno usando
+ * distanza due fra pezzi diversi. Basi e densi numerabili si uniscono
+ * quando i pezzi sono in numero al più numerabile.
+ *
+ * In un prodotto le condizioni aperte di base hanno supporto finito:
+ * le separazioni si ottengono per proiezione e la regolarità restringe
+ * ciascun aperto di quel supporto con la sua chiusura. Per un insieme
+ * numerabile di indici le scelte finite di aperti di basi numerabili
+ * danno ancora una base numerabile, anche locale. Variando un punto
+ * fissato su supporti finiti con valori in densi numerabili si ottiene
+ * un denso numerabile. Le metriche troncate e pesate con 2^(-n) danno
+ * la topologia prodotto, perché la coda è uniformemente piccola.
+ *
+ * Ogni ultrafiltro su un prodotto di compatti induce ultrafiltri sui
+ * fattori. Scelto un limite per ognuno, ogni intorno di base della
+ * tupla appartiene al filtro per intersezione finita. Ciò dà la
+ * compattezza anche senza unicità dei limiti. Un prodotto di connessi
+ * è connesso per densità delle fette finite passanti per uno stesso
+ * punto e quello degli archi si verifica coordinata per coordinata.
+ * Il prodotto vuoto di fattori è un punto. Se un fattore è vuoto
+ * lo spazio vuoto verifica tutte queste proprietà per vacuità.
+ * Le biiezioni scelte fibra per fibra e le loro inverse inducono
+ * biiezioni su prodotti e somme disgiunte mantenendo gli indici. */
+static int ck_ixp_step(CkIxp *q,CkIxpFact b) {
+    int i,k,j;
+    if (!ck_word("via") || !ck_tr_int(&i,1,q->count) || !ck_tr_int(&k,1,14) ||
+        !ck_tr_int(&j,0,q->count) || !ck_tr_line()) return 0;
+    CkIxpFact a=q->inputs[i-1];
+    if (!ck_ixp_weaken(a.property,k) || !ck_ixp_weaken(k,b.property)) return 0;
+    if (k==13) {
+        if (j || !((a.left==b.left && a.right==b.right) || (a.right==b.left && a.left==b.right))) return 0;
+        return a.kind==b.kind || (a.kind=='f' && (b.kind=='p' || b.kind=='s'));
+    }
+    if (a.kind==b.kind && a.left==b.left) return !j;
+    if (a.kind=='x' && b.kind=='x') {
+        int x=b.left;
+        while (x && x!=a.left) x=q->parent[x];
+        return x && !j && ((k>=1 && k<=3) || (k>=5 && k<=8));
+    }
+    if (a.kind!='f' || a.left!=b.left) return 0;
+    if (b.kind=='p') {
+        if (k<=3 || (k>=10 && k<=12)) return !j;
+        if (k!=5 && (k<7 || k>9)) return 0;
+    } else if (b.kind=='s') {
+        if (k<=7) return !j;
+        if (k!=8 && k!=9) return 0;
+    } else return 0;
+    return j && q->inputs[j-1].property==14 && q->inputs[j-1].left==q->family[a.left];
+}
+
+static int ck_ixp_list(CkIxp *q,int output,int idx,int host,int depth) {
+    CkLaSource *s=&q->scan;
+    if (depth>32 || !ck_finite_step()) return 0;
+    for (;;) {
+        if (ck_la_take(s,"(")) {
+            if (!ck_ixp_list(q,output,idx,host,depth+1) || !ck_la_take(s,")")) return 0;
+        } else if (ck_la_take(s,"\\forall")) {
+            int i=ck_topo_letter(s);
+            if ((!output && !depth) || idx || !i || q->used[i] || !ck_la_take(s,"\\in")) return 0;
+            int x=ck_topo_letter(s);
+            if (!q->set[x] || q->family[x] || !ck_ixp_list(q,output,i,x,depth+1)) return 0;
+        } else {
+            CkIxpFact f={0};
+            if (ck_la_take(s,"|")) {
+                f.left=ck_ixp_object(q,idx,host,1,&f.kind);
+                if (!f.left || !ck_la_take(s,"|")) return 0;
+                if (ck_la_take(s,"=")) {
+                    int kind;
+                    if (!ck_la_take(s,"|") || !(f.right=ck_ixp_object(q,idx,host,1,&kind)) ||
+                        !ck_la_take(s,"|") || kind!=f.kind) return 0;
+                    f.property=13;
+                } else {
+                    if (f.kind!='x' || !q->set[f.left] || !ck_la_take(s,"\\le") || !ck_la_take(s,"\\aleph_0")) return 0;
+                    f.property=14;
+                }
+            } else {
+                f.property=ck_ixp_prop(q);
+                if (!f.property || !ck_la_take(s,"(") || !(f.left=ck_ixp_object(q,idx,host,0,&f.kind)) ||
+                    !ck_la_take(s,")")) return 0;
+            }
+            if (output) {
+                if (!q->goals || !ck_ixp_step(q,f)) return 0;
+                q->goals--;
+            } else {
+                if (q->count>=32) return 0;
+                q->inputs[q->count++]=f;
+            }
+        }
+        if (!ck_la_take(s,"\\land")) return 1;
+    }
+}
+static CkAnswer ck_indexed_spaces(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkIxp q={.scan={.work=&w}};
+    int ok=0;
+    char *source=NULL;
+    if (!ck_word("certificate") || !ck_word("indexed-spaces") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    q.scan.at=source;
+    if (!ck_ixp_names(&q)) goto done;
+    const char *body=q.scan.at;
+    for (int n=0;n<=4;n++) if (q.range&(1<<n)) {
+        q.scan.at=body;
+        q.count=0;
+        if (!ck_word("case") || !ck_tr_int(&q.value,n,n) || !ck_tr_int(&q.goals,1,32) ||
+            !ck_tr_line() || !ck_ixp_list(&q,0,0,0,0) || !ck_la_take(&q.scan,"\\implies") ||
+            !ck_ixp_list(&q,1,0,0,0) || q.goals || !ck_la_take(&q.scan,")")) goto done;
+        ck_la_space(&q.scan);
+        if (*q.scan.at) goto done;
+    }
+    ck_expect_theorem(expected,source,"true");
+    ok=ck_word("claim") && ck_word("true") && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the typed property derivation is incomplete or invalid");
+    *text=ck_cursor; *why=ck_reason;
+    CkAnswer result=ck_status;
+    free(source); ck_finish();
+    return result;
+}
+
+
+/* =============================================================================
+ * 336. VERIFICA DI CONNESSIONE E CARDINALITÀ DELLE PARTI
+ * =============================================================================
+ *
+ * Un profilo elenca due cardinalità nelle classi 0, 1, 2, finita
+ * maggiore di 2, aleph zero, intermedia, continuo, maggiore del
+ * continuo. Nessuna ipotesi del continuo: includere una classe forse
+ * vuota può soltanto impedire una prova. La connessione è graduata
+ * come assente, presente, presente anche per cammini. Il vuoto e il
+ * singoletto sono connessi per cammini per la definizione universale.
+ *
+ * Il lettore interseca i domini ammessi da ciascuna congiunzione.
+ * Un certificato positivo deve coprire tutte le righe non escluse.
+ * Un certificato negativo invece dà un modello realizzato, le cui
+ * proprietà si verificano direttamente senza cercare altri esempi.
+ */
+enum { CK_COC_A,CK_COC_B,CK_COC_BASE,CK_COC_N,CK_COC_CA,CK_COC_CB,CK_COC_CVX,CK_COC_BND,CK_COC_FIELDS };
+typedef struct {
+    CkLaSource scan;
+    int x,n,part,dim;
+    int permitted[2][CK_COC_FIELDS];
+} CkCoc;
+static int ck_coc_index(CkCoc *p,int exponent) {
+    CkLaSource *s=&p->scan;
+    int braces=exponent && ck_la_take(s,"{");
+    long long value;
+    if (p->n) {
+        if (ck_topo_letter(s)!=p->n) return 0;
+        value=-1;
+    } else if (!ck_la_bound_integer(s,&value,0,exponent && !braces) || value<=0 || value>INT_MAX) return 0;
+    if (braces && !ck_la_take(s,"}")) return 0;
+    if (!p->dim) p->dim=(int)value;
+    return value==p->dim;
+}
+static int ck_coc_universe(CkCoc *p) {
+    if (p->x) return ck_topo_letter(&p->scan)==p->x;
+    return ck_la_take(&p->scan,"\\mathbb{R}") && ck_la_take(&p->scan,"^") && ck_coc_index(p,1);
+}
+static int ck_coc_region(CkCoc *p) {
+    CkLaSource *s=&p->scan;
+    ck_la_space(s);
+    if (*s->at==p->part) { s->at++; return CK_COC_A; }
+    if (!ck_coc_universe(p)) return -1;
+    if (!ck_la_take(s,"\\setminus")) return CK_COC_BASE;
+    return ck_topo_letter(s)==p->part?CK_COC_B:-1;
+}
+
+/* Per le dimensioni i confronti con 0, 1, 2 sono costanti su
+ * d>=3. Per le cardinalità il simbolo infinito non è aleph zero. */
+static int ck_coc_bound(CkLaSource *s,int cardinal,int *mask) {
+    int op=ck_la_take(s,"<")?1:ck_la_take(s,">")?2:ck_la_take(s,"=")?3:
+           ck_la_take(s,"\\ne")?4:ck_la_take(s,"\\le")?5:ck_la_take(s,"\\ge")?6:0;
+    if (!op) return 0;
+    long long b;
+    if (cardinal && ck_la_take(s,"\\infty")) {
+        if (op!=1 && op!=3) return 0;
+        op=op==1?1:6; b=4;
+    } else if (cardinal && ck_la_take(s,"|")) {
+        if (!ck_la_take(s,"\\mathbb{R}") || !ck_la_take(s,"|")) return 0;
+        b=6;
+    } else if (cardinal && ck_la_take(s,"\\aleph_0")) b=4;
+    else if (!ck_la_bound_integer(s,&b,0,0) || b<0 || b>2) return 0;
+    int lower=(1<<(int)b)-1,equal=1<<(int)b;
+    *mask=op==1?lower:op==2?255^(lower|equal):op==3?equal:op==4?255^equal:
+          op==5?lower|equal:255^lower;
+    return 1;
+}
+static int ck_coc_clause(CkCoc *p,int goal,int level) {
+    CkLaSource *s=&p->scan;
+    if (level>24) return 0;
+    for (;;) {
+        int f=-1,bits=0;
+        if (ck_la_take(s,"(")) {
+            if (!ck_coc_clause(p,goal,level+1) || !ck_la_take(s,")")) return 0;
+        } else {
+            int invert=ck_la_take(s,"\\neg");
+            if (ck_la_take(s,"\\operatorname")) {
+                if (ck_la_take(s,"{Manifold}")) {
+                    if (goal || invert || !p->x || !ck_la_take(s,"(") || ck_topo_letter(s)!=p->x ||
+                        !ck_la_take(s,",") || !ck_coc_index(p,0) || !ck_la_take(s,")")) return 0;
+                } else {
+                    if (ck_la_take(s,"{Bounded}")) f=CK_COC_BND;
+                    else if (ck_la_take(s,"{Convex}")) f=CK_COC_CVX;
+                    else if (ck_la_take(s,"{PathConnected}")) bits=4;
+                    else if (ck_la_take(s,"{Connected}")) bits=6;
+                    else return 0;
+                    if (!ck_la_take(s,"(")) return 0;
+                    int r=ck_coc_region(p);
+                    if (r<0 || !ck_la_take(s,")")) return 0;
+                    if (bits) f=r;
+                    else {
+                        if (r!=CK_COC_A || p->x) return 0;
+                        bits=2;
+                    }
+                }
+            } else if (ck_la_take(s,"|")) {
+                int r=ck_coc_region(p);
+                if (r<0 || r==CK_COC_BASE || !ck_la_take(s,"|") || !ck_coc_bound(s,1,&bits)) return 0;
+                f=r==CK_COC_A?CK_COC_CA:CK_COC_CB;
+            } else {
+                if (!p->n || ck_topo_letter(s)!=p->n || !ck_coc_bound(s,0,&bits)) return 0;
+                f=CK_COC_N;
+            }
+            if (f>=0) p->permitted[goal][f]&=invert?255^bits:bits;
+        }
+        if (!ck_la_take(s,"\\land")) return 1;
+    }
+}
+static int ck_coc_statement(CkCoc *p) {
+    CkLaSource *s=&p->scan;
+    for (int j=0;j<2;j++) for (int i=0;i<CK_COC_FIELDS;i++) p->permitted[j][i]=255;
+    while (ck_la_take(s,"\\forall")) {
+        int v=ck_topo_letter(s);
+        if (!v || v==p->x || v==p->n) return 0;
+        if (ck_la_take(s,"\\subseteq")) {
+            if (!ck_coc_universe(p)) return 0;
+            p->part=v; break;
+        }
+        if (!ck_la_take(s,"\\in")) return 0;
+        if (ck_la_take(s,"\\mathbb{N}")) {
+            if (p->n) return 0;
+            p->n=v;
+        } else if (!p->x && ck_la_take(s,"\\mathbf{Top}")) p->x=v;
+        else return 0;
+    }
+    if (!p->part || !ck_la_take(s,"(") || !ck_coc_clause(p,0,0) || !p->dim ||
+        !ck_la_take(s,"\\implies") || !ck_coc_clause(p,1,0) || !ck_la_take(s,")")) return 0;
+    ck_la_space(s);
+    return !*s->at && ck_status==CK_ACCEPTED;
+}
+static int ck_coc_fits(const int *domain,const int *values) {
+    for (int i=0;i<CK_COC_FIELDS;i++) if (!(domain[i]&(1<<values[i]))) return 0;
+    return 1;
+}
+
+/* In R^d una proiezione che separa due punti di un connesso
+ * contiene tutto un intervallo. Il convesso contiene i segmenti;
+ * se è limitato e non vuoto le semirette da un suo punto verso
+ * punti esterni restano fuori dopo averli raggiunti. Si prolungano
+ * fino alla stessa sfera esterna, connessa per cammini per d>=2.
+ *
+ * In una palla di dimensione d>=2, dati due punti superstiti,
+ * prendiamo un segmento trasversale non allineato con nessuno
+ * dei due. Per ciascun punto rimosso sono vietati al più due
+ * vertici intermedi sul segmento. Se si tolgono meno del continuo
+ * di punti ne resta uno utilizzabile. Non serve la regolarità di
+ * tale cardinale. In una varietà connessa ogni coppia è collegata
+ * da una catena finita di palle di carta: le classi di raggiungibilità
+ * sono aperte disgiunte. Ogni sovrapposizione aperta non vuota ha
+ * almeno la potenza del continuo, quindi resta non vuota. Le carte
+ * danno anche connessione per cammini dello spazio connesso stesso.
+ *
+ * Queste esclusioni sono necessarie. Tutti gli altri valori delle
+ * proprietà osservate vengono enumerati, senza ipotizzarne l'esistenza. */
+static int ck_coc_cover(const CkCoc *p,int expected) {
+    int count=0;
+    for (int dim=1;dim<=3;dim++) {
+        if (!p->n && dim!=(p->dim>2?3:p->dim)) continue;
+        for (int a=0;a<8;a++) for (int b=0;b<8;b++) {
+            if (!ck_finite_step()) return 0;
+            if (!p->x && (a>6 || b>6 || (a!=6 && b!=6))) continue;
+            for (int whole=p->x?0:2;whole<=2;whole+=2)
+            for (int left=0;left<=2;left++) for (int right=0;right<=2;right++) {
+                if ((a<=1 && left!=2) || (b<=1 && right!=2)) continue;
+                if (!p->x && ((a>=2 && a<=5 && left) || (b>=2 && b<=5 && right))) continue;
+                if (dim!=1 && whole && ((a<=5 && right!=2) || (b<=5 && left!=2))) continue;
+                for (int cv=0;cv<=!p->x;cv++) for (int bd=0;bd<=!p->x;bd++) {
+                    if (!p->x && ((a<2 && !(cv && bd)) || (cv && left!=2) ||
+                                   (cv && bd && dim>1 && right!=2))) continue;
+                    int values[]={left,right,whole,dim,a,b,cv,bd};
+                    if (!ck_coc_fits(p->permitted[0],values)) continue;
+                    if (!ck_coc_fits(p->permitted[1],values)) return 0;
+                    count++;
+                }
+            }
+        }
+    }
+    return count==expected;
+}
+
+/* Per ordine di indice: origine, coppia di punti, iperpiano,
+ * sfera unitaria, palla chiusa, vuoto, spazio intero, spazio
+ * privato dell'iperpiano. In dimensione uno l'iperpiano è un punto
+ * e la sfera è una coppia. Negli altri casi le proprietà seguono
+ * dai segmenti, dalle due regioni separate dal segno della coordinata
+ * o della distanza meno uno e dai cammini sulle sfere. La coppia
+ * non banale è discreta. La quarta colonna si completa con d. */
+static int ck_coc_refute(const CkCoc *p,int dim,int id) {
+    if (!p->n && dim!=p->dim) return 0;
+    int high=dim>1,joined=high?2:0;
+    int values[][CK_COC_FIELDS]={
+        {2,joined,2,0,1,6,1,1},
+        {0,joined,2,0,2,6,0,1},
+        {2,0,2,0,high?6:1,6,1,!high},
+        {joined,0,2,0,high?6:2,6,0,1},
+        {2,joined,2,0,6,6,1,1},
+        {2,2,2,0,0,6,1,1},
+        {2,2,2,0,6,0,1,0},
+        {0,2,2,0,6,high?6:1,0,0}
+    };
+    int *v=values[id-1];
+    v[CK_COC_N]=dim>2?3:dim;
+    return ck_coc_fits(p->permitted[0],v) && !ck_coc_fits(p->permitted[1],v);
+}
+static CkAnswer ck_connected_parts(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkCoc p={.scan={.work=&w}};
+    int ok=0,count,dim,id;
+    char *source=NULL;
+    if (!ck_word("certificate") || !ck_word("connected-parts") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    p.scan.at=source;
+    if (!ck_coc_statement(&p)) goto done;
+    const char *claim;
+    if (ck_word("model")) {
+        if (!ck_tr_int(&dim,1,INT_MAX) || !ck_tr_int(&id,1,8) || !ck_tr_line() || !ck_coc_refute(&p,dim,id)) goto done;
+        claim="false";
+    } else {
+        if (!ck_word("cover") || !ck_tr_int(&count,0,6912) || !ck_tr_line() || !ck_coc_cover(&p,count)) goto done;
+        claim="true";
+    }
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the partition profiles or the geometric countermodel do not justify the claim");
+    free(source);
+    *text=ck_cursor; *why=ck_reason;
+    CkAnswer result=ck_status;
+    ck_finish();
+    return result;
+}
+
+
+/* =============================================================================
+ * 337. CONTROLLO DI PROPRIETÀ METRICHE E DELLA DISTANZA DI HAUSDORFF
+ * =============================================================================
+ *
+ * I cinque livelli cardinali sono zero, uno, finito maggiore di uno,
+ * numerabile infinito e non numerabile. La compattezza metrica
+ * equivale a completezza e totale limitatezza. Infatti le reti di
+ * raggio tendente a zero permettono di estrarre da ogni successione
+ * una sottosuccessione di Cauchy. Viceversa una successione di Cauchy
+ * con una sottosuccessione convergente converge, e le palle di raggio
+ * fissato ricoprono lo spazio compatto. Le reti finite danno anche
+ * un denso numerabile e un limite al diametro. Nei discreti ogni
+ * denso contiene ogni punto e il ricoprimento dei singoletti ha
+ * sottoricoprimento finito solo se lo spazio è finito. I sottospazi
+ * euclidei ereditano una base numerabile, quindi sono separabili.
+ *
+ * Il profilo universale è una sovrastima, mai un modello da esibire.
+ * Per confutare o dare testimoni si richiedono metriche realizzate.
+ * La distanza unitaria rende discreto ogni insieme e completo perché
+ * ogni successione di Cauchy è definitivamente costante. Sull'insieme
+ * con almeno due elementi la topologia indiscreta non è T1. In ogni
+ * metrica |d(x,y)-d(z,w)| <= d(x,z)+d(y,w) dà la continuità.
+ */
+enum { CK_MCX_UNIVERSAL,CK_MCX_EUCLIDEAN,CK_MCX_RAW,CK_MCX_UNIT,CK_MCX_EXISTS };
+enum { CK_MCX_SIZE,CK_MCX_COMPLETE,CK_MCX_TOTAL,CK_MCX_BOUNDED,CK_MCX_DISCRETE,
+       CK_MCX_SEPARABLE,CK_MCX_COMPACT,CK_MCX_BASIC };
+typedef struct {
+    CkLaSource scan;
+    int mode,spaces,space[2],dist[2],pair;
+    unsigned allowed[2][2][8];
+} CkMcx;
+
+static int ck_mcx_bind(CkMcx *q) {
+    CkLaSource *s=&q->scan;
+    if (ck_la_take(s,"\\exists")) q->mode=CK_MCX_EXISTS;
+    else if (!ck_la_take(s,"\\forall")) return 0;
+    if (ck_la_take(s,"(")) {
+        int present[256]={0};
+        for (;;) {
+            int a=ck_topo_letter(s);
+            if (!a || present[a] || !ck_la_take(s,",")) return 0;
+            int b=ck_topo_letter(s);
+            if (!b || b==a || present[b] || !ck_la_take(s,")")) return 0;
+            present[a]=present[b]=1;
+            q->space[q->spaces]=a;q->dist[q->spaces++]=b;
+            if (!ck_la_take(s,",")) break;
+            if (q->spaces!=1 || q->mode!=CK_MCX_EXISTS || !ck_la_take(s,"(")) return 0;
+        }
+        return ck_la_take(s,"\\in") && ck_la_take(s,"\\mathbf{Met}");
+    }
+    int x=ck_topo_letter(s);
+    if (!x || q->mode==CK_MCX_EXISTS) return 0;
+    q->space[0]=x;q->spaces=1;
+    if (ck_la_take(s,"\\subseteq")) {
+        q->mode=CK_MCX_EUCLIDEAN;
+        if (!ck_la_take(s,"\\mathbb{R}")) return 0;
+        if (ck_la_take(s,"^")) {
+            int br=ck_la_take(s,"{");
+            long long dim;
+            if (!ck_la_bound_integer(s,&dim,0,!br) || dim<1 || dim>INT_MAX || (br && !ck_la_take(s,"}"))) return 0;
+        }
+        return 1;
+    }
+    if (!ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbf{Set}")) return 0;
+    q->mode=CK_MCX_RAW;
+    if (!ck_la_take(s,"\\exists")) return 1;
+    q->mode=CK_MCX_UNIT;
+    int d=ck_topo_letter(s);
+    q->dist[0]=d;
+    return d && d!=x && ck_la_take(s,"\\in") && ck_la_take(s,"\\mathrm{Dist}") &&
+           ck_la_take(s,"(") && ck_topo_letter(s)==x && ck_la_take(s,")");
+}
+static int ck_mcx_owner(CkMcx *q,int distance) {
+    int c=ck_topo_letter(&q->scan);
+    if (c) for (int i=0;i<q->spaces;i++) if (c==(distance?q->dist[i]:q->space[i])) return i;
+    return -1;
+}
+static int ck_mcx_metric(CkMcx *q,int i,int hyper) {
+    CkLaSource *s=&q->scan;
+    if (!hyper) return ck_mcx_owner(q,1)==i;
+    if (!ck_la_take(s,"\\operatorname{HausdorffDistance}") || !ck_la_take(s,"_")) return 0;
+    int brace=ck_la_take(s,"{");
+    return ck_mcx_owner(q,1)==i && (!brace || ck_la_take(s,"}"));
+}
+
+/* H(X) contiene le parti chiuse limitate non vuote. La distanza
+ * è finita, simmetrica e nulla soltanto per insiemi uguali, per
+ * chiusura. Componendo inclusioni in intorni di raggi r e s si
+ * ottiene quella di r+s: passando agli infimi segue la triangolare.
+ * I singoletti formano una copia isometrica chiusa: se convergono
+ * a K, il diametro di K è nullo. Si riflettono dunque completezza,
+ * limitatezza e totale limitatezza. Il diametro di X limita quello
+ * di H(X). Le parti non vuote di una rete finita di raggio eps/2
+ * approssimano ogni chiuso limitato entro eps: si tengono i centri
+ * delle palle che lo incontrano.
+ *
+ * Per la completezza si estrae da una successione di Cauchy una
+ * sottosuccessione con distanze successive minori di 2^(-n).
+ * Da qualunque suo punto si può proseguire con passi minori di
+ * 2^(-n) e risalire fino al primo termine. In X completo le catene
+ * convergono. La chiusura di tutti i limiti è non vuota, limitata
+ * e dista dall'n-esimo termine al più la coda della serie nelle
+ * due direzioni. Allora converge la successione di partenza. */
+static int ck_mcx_closed(CkMcx *q) {
+    CkLaSource *s=&q->scan;
+    if (!ck_la_take(s,"\\operatorname{ClosedBounded}") || !ck_la_take(s,"(")) return -1;
+    int i=ck_mcx_owner(q,0);
+    if (i<0 || !ck_la_take(s,",") || !ck_mcx_metric(q,i,0) || !ck_la_take(s,")")) return -1;
+    return i;
+}
+static int ck_mcx_atom(CkMcx *q,int goal) {
+    CkLaSource *s=&q->scan;
+    int neg=ck_la_take(s,"\\neg"),i=-1,field=CK_MCX_SIZE;
+    unsigned mask=2;
+    if (ck_la_take(s,"|")) {
+        if ((i=ck_mcx_owner(q,0))<0 || !ck_la_take(s,"|")) return 0;
+        if (ck_la_take(s,"\\le")) {
+            if (ck_la_take(s,"1")) mask=3;
+            else if (ck_la_take(s,"\\aleph_0")) mask=15;
+            else return 0;
+        } else if (ck_la_take(s,"\\ge") && ck_la_take(s,"2")) mask=28;
+        else if (ck_la_take(s,"<") && ck_la_take(s,"\\infty")) mask=7;
+        else if (ck_la_take(s,"=") && ck_la_take(s,"\\infty")) mask=24;
+        else if (ck_la_take(s,">") && ck_la_take(s,"\\aleph_0")) mask=16;
+        else return 0;
+    } else if (ck_la_take(s,"\\operatorname{Metrizable}")) {
+        if (!ck_la_take(s,"(") || !ck_la_take(s,"(") || (i=ck_mcx_owner(q,0))<0 || !ck_la_take(s,",") ||
+            !ck_la_take(s,"\\{") || !ck_la_take(s,"\\emptyset") || !ck_la_take(s,",") || ck_mcx_owner(q,0)!=i ||
+            !ck_la_take(s,"\\}") || !ck_la_take(s,")") || !ck_la_take(s,")")) return 0;
+        mask=3;
+    } else if (q->mode==CK_MCX_RAW) return 0;
+    else if (ck_la_take(s,"\\operatorname{Topology}")) {
+        if (!ck_la_take(s,"(") || (i=ck_mcx_owner(q,0))<0 || !ck_la_take(s,",") || !ck_mcx_metric(q,i,0) ||
+            !ck_la_take(s,")") || !ck_la_take(s,"=") || !ck_la_take(s,"\\mathcal{P}") || !ck_la_take(s,"(") ||
+            ck_mcx_owner(q,0)!=i || !ck_la_take(s,")")) return 0;
+        field=CK_MCX_DISCRETE;
+    } else if (ck_la_take(s,"\\operatorname{HausdorffDistance}")) {
+        if (!ck_la_take(s,"_")) return 0;
+        int br=ck_la_take(s,"{");
+        if ((i=ck_mcx_owner(q,1))<0 || (br && !ck_la_take(s,"}")) || !ck_la_take(s,"\\in") ||
+            !ck_la_take(s,"\\mathrm{Dist}") || !ck_la_take(s,"(") || ck_mcx_closed(q)!=i || !ck_la_take(s,")")) return 0;
+        field=CK_MCX_BASIC;
+    } else if (ck_la_take(s,"\\operatorname")) {
+        if (ck_la_take(s,"{Discrete}")) field=CK_MCX_DISCRETE;
+        else if (ck_la_take(s,"{Separable}")) field=CK_MCX_SEPARABLE;
+        else if (ck_la_take(s,"{Compact}")) field=CK_MCX_COMPACT;
+        else if (ck_la_take(s,"{Bounded}")) field=CK_MCX_BOUNDED;
+        else if (ck_la_take(s,"{Complete}")) field=CK_MCX_COMPLETE;
+        else if (ck_la_take(s,"{TotallyBounded}")) field=CK_MCX_TOTAL;
+        else return 0;
+        if (!ck_la_take(s,"(")) return 0;
+        ck_la_space(s);
+        int hyper=*s->at=='\\';
+        i=hyper?ck_mcx_closed(q):ck_mcx_owner(q,0);
+        if (i<0 || (hyper && (field==CK_MCX_SEPARABLE || field==CK_MCX_DISCRETE))) return 0;
+        if (field<=CK_MCX_BOUNDED && (!ck_la_take(s,",") || !ck_mcx_metric(q,i,hyper))) return 0;
+        if (!ck_la_take(s,")")) return 0;
+    } else {
+        const char *start=s->at;
+        i=ck_mcx_owner(q,1);
+        if (i<0) {
+            s->at=start;
+            if (neg || q->spaces!=2 || (i=ck_mcx_owner(q,0))<0 || !ck_la_take(s,"\\cong") ||
+                ck_mcx_owner(q,0)!=1-i) return 0;
+            q->pair=1;
+            return 1;
+        }
+        if (!ck_la_take(s,"\\in") || !ck_la_take(s,"C") || !ck_la_take(s,"(") || ck_mcx_owner(q,0)!=i ||
+            !ck_la_take(s,"\\times") || ck_mcx_owner(q,0)!=i || !ck_la_take(s,",") ||
+            !ck_la_take(s,"\\mathbb{R}") || !ck_la_take(s,")")) return 0;
+        field=CK_MCX_BASIC;
+    }
+    q->allowed[goal][i][field]&=neg?~mask:mask;
+    return 1;
+}
+
+static int ck_mcx_input(CkMcx *q) {
+    CkLaSource *s=&q->scan;
+    for (int j=0;j<2;j++) for (int i=0;i<2;i++) for (int k=0;k<8;k++) q->allowed[j][i][k]=31;
+    if (!ck_mcx_bind(q)) return 0;
+    int brace=ck_la_take(s,"(");
+    unsigned int (*first)[8]=q->allowed[0];
+    int n=0;
+    do {
+        if (++n>48 || !ck_mcx_atom(q,0)) return 0;
+    } while (ck_la_take(s,"\\land"));
+    if (ck_la_take(s,"\\implies")) {
+        if (q->mode==CK_MCX_UNIT || q->mode==CK_MCX_EXISTS) return 0;
+        do {
+            if (++n>48 || !ck_mcx_atom(q,1)) return 0;
+        } while (ck_la_take(s,"\\land"));
+    } else for (int i=0;i<2;i++) for (int k=0;k<8;k++) {
+        q->allowed[1][i][k]=first[i][k];first[i][k]=31;
+    }
+    if (brace && !ck_la_take(s,")")) return 0;
+    ck_la_space(s);
+    return !*s->at && ck_status==CK_ACCEPTED;
+}
+static int ck_mcx_matches(const unsigned *mask,int size,int complete,int total,int bounded,int discrete,int separable) {
+    int row[]={size,complete,total,bounded,discrete,separable,complete && total,1};
+    for (int k=0;k<8;k++) if (!(mask[k]&(1u<<row[k]))) return 0;
+    return 1;
+}
+static int ck_mcx_all(const CkMcx *q,int want) {
+    int count=0;
+    if (q->mode==CK_MCX_EXISTS) return 0;
+    for (int s=0;s<5;s++) for (int c=0;c<=1;c++) for (int t=0;t<=1;t++)
+        for (int b=0;b<=1;b++) for (int d=0;d<=1;d++) for (int h=0;h<=1;h++) {
+            if (!ck_finite_step()) return 0;
+            if (s<=2 && !(c && t && b && d && h)) continue;
+            if ((!h && (s<4 || t || q->mode==CK_MCX_EUCLIDEAN)) || (!b && t)) continue;
+            if (d && ((c && t && s>2) || (h && s==4))) continue;
+            if ((q->mode==CK_MCX_UNIT || q->mode==CK_MCX_RAW) &&
+                !(d && c && b && t==(s<3) && h==(s<4))) continue;
+            if (ck_mcx_matches(q->allowed[0][0],s,c,t,b,d,h) &&
+                !ck_mcx_matches(q->allowed[1][0],s,c,t,b,d,h)) return 0;
+            count++;
+        }
+    return count==want;
+}
+
+/* I modelli 1-3 sono finiti. 4-6 sono discreti numerabili:
+ * la metrica unitaria è limitata, N nella retta non è limitato,
+ * {1/n} è totalmente limitato e manca il suo punto di accumulazione.
+ * 7-9 sono retta, intervallo aperto e intervallo chiuso unitari:
+ * arctan riscalato dà l'omeomorfismo fra i primi due. 10 è il
+ * discreto non numerabile uniforme, 11 sono i razionali euclidei.
+ * Tutti tranne le due metriche unitarie infinite si realizzano
+ * direttamente in una retta coordinata. */
+static int ck_mcx_example(const CkMcx *q,int i,int id,int *type) {
+    if (q->mode==CK_MCX_EUCLIDEAN && (id==4 || id==10)) return 0;
+    int size=id<=3?id-1:id<=6 || id==11?3:4;
+    int c=id!=6 && id!=8 && id!=11;
+    int t=id<=3 || id==6 || id==8 || id==9;
+    int b=t || id==4 || id==10;
+    int d=id<=6 || id==10,h=id!=10;
+    *type=id>=4 && id<=6?4:id==8?7:id;
+    return ck_mcx_matches(q->allowed[0][i],size,c,t,b,d,h) &&
+           ck_mcx_matches(q->allowed[1][i],size,c,t,b,d,h)==(q->mode==CK_MCX_EXISTS);
+}
+static CkAnswer ck_metric_properties(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkMcx p={.scan={.work=&w}};
+    int ok=0,a,b,x,y;
+    char *source=NULL;
+    if (!ck_word("certificate") || !ck_word("metric-properties") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    p.scan.at=source;
+    if (!ck_mcx_input(&p)) goto done;
+    const char *claim="true";
+    if (ck_word("profiles")) {
+        if (!ck_tr_int(&a,1,160) || !ck_tr_line() || !ck_mcx_all(&p,a)) goto done;
+    } else {
+        if (p.mode==CK_MCX_UNIT || !ck_word("spaces") || !ck_tr_int(&a,1,11) || !ck_tr_int(&b,0,11) ||
+            !ck_tr_line() || (p.spaces==2)!=(b!=0) || !ck_mcx_example(&p,0,a,&x)) goto done;
+        if (b && (!ck_mcx_example(&p,1,b,&y) || (p.pair && x!=y))) goto done;
+        if (p.mode!=CK_MCX_EXISTS) claim="false";
+    }
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the metric properties do not follow from the proposed profiles or witnesses");
+    free(source);
+    *text=ck_cursor; *why=ck_reason;
+    CkAnswer result=ck_status;
+    ck_finish();
+    return result;
+}
+
+
+/* =============================================================================
+ * 339. CONTROLLO DI PROPRIETÀ DI FAMIGLIE DI VETTORI
+ * =============================================================================
+ *
+ * Si lavora in ZFC. Una combinazione usa un numero finito di termini
+ * e il supporto vuoto dà zero. Quindi una parte è indipendente se e
+ * solo se lo è ogni sua parte finita. L'unione di una catena di
+ * indipendenti è indipendente: il supporto di un'ipotetica relazione
+ * è contenuto in un membro della catena. Zorn dà un indipendente
+ * massimale, anche imponendo un indipendente iniziale e un generatore
+ * come insieme ambiente. La massimalità implica che lo span contiene
+ * tutto il generatore. Si ottiene così una base, anche da una parte
+ * vuota. Viceversa ogni parte di una base è indipendente e ogni
+ * soprainsieme di una base genera.
+ *
+ * Se una base è finita, lo scambio di un vettore con coefficiente
+ * non nullo nella rappresentazione di un vettore nuovo conserva la
+ * generazione. Inserendo i vettori di un indipendente uno per volta
+ * non si supera la taglia della base. Per due basi infinite, l'unione
+ * dei supporti finiti della prima rispetto alla seconda deve contenere
+ * tutta la seconda per indipendenza. In ZFC la taglia dell'unione è
+ * al più quella della prima. Si scambiano poi le due basi.
+ *
+ * Profili completi. Per un vettore già presente l'unione non cambia.
+ * Per uno nuovo nello span si ha una relazione con coefficiente uno.
+ * Fuori dallo span ogni relazione ha coefficiente nullo sul nuovo
+ * vettore. Lo span cresce solo nell'ultimo caso e allora può ancora
+ * essere proprio oppure esaurire lo spazio. Questi sono tutti i dati
+ * osservabili. Li realizziamo in R^d con A={e1} o A={0,e1} e con
+ * v=e1, 2e1 oppure e2. Le stesse leggi valgono su ogni campo;
+ * per confutare una quantificazione sui campi è lecito usare R.
+ */
+enum { CK_VBF_CARRIER=1,CK_VBF_FIELD,CK_VBF_PART,CK_VBF_POINT,CK_VBF_BASE };
+typedef struct {
+    CkLaSource scan;
+    int role[256],space,field,point,part;
+    int independent,contains,spans,extends,inside;
+} CkVbf;
+static int ck_vbf_free(CkVbf *q) {
+    int t=ck_topo_letter(&q->scan);
+    return q->role[t]?0:t;
+}
+static int ck_vbf_index(CkLaSource *s,int v) {
+    int br=ck_la_take(s,"{");
+    return v && ck_topo_letter(s)==v && (!br || ck_la_take(s,"}"));
+}
+static int ck_vbf_bases(CkVbf *q) {
+    CkLaSource *s=&q->scan;
+    return q->space && ck_la_take(s,"\\operatorname{Bases}") && ck_la_take(s,"(") &&
+           ck_topo_letter(s)==q->space && ck_la_take(s,")");
+}
+static int ck_vbf_bind(CkVbf *q) {
+    CkLaSource *s=&q->scan;
+    if (!ck_la_take(s,"\\forall")) return 0;
+    int name=ck_vbf_free(q);
+    if (!name || !ck_la_take(s,"\\in")) return 0;
+    if (ck_la_take(s,"\\mathbf{Field}")) {
+        q->field=name;q->role[name]=CK_VBF_FIELD;
+        if (!ck_la_take(s,"\\forall") || !(name=ck_vbf_free(q)) || !ck_la_take(s,"\\in")) return 0;
+    }
+    if (!ck_la_take(s,"\\mathbf{Vec}") || (q->field && (!ck_la_take(s,"_") || !ck_vbf_index(s,q->field)))) return 0;
+    q->space=name;q->role[name]=CK_VBF_CARRIER;
+    while (ck_la_take(s,"\\forall")) {
+        int a=ck_vbf_free(q),b=0;
+        if (!a) return 0;
+        if (ck_la_take(s,"\\subseteq")) {
+            if (q->part || ck_topo_letter(s)!=q->space) return 0;
+            q->part=a;q->role[a]=CK_VBF_PART;
+        } else {
+            if (ck_la_take(s,",") && (!(b=ck_vbf_free(q)) || b==a)) return 0;
+            if (!ck_la_take(s,"\\in")) return 0;
+            ck_la_space(s);
+            if (*s->at==q->space) {
+                if (b || q->point) return 0;
+                s->at++;q->point=a;q->role[a]=CK_VBF_POINT;
+            } else {
+                if (!ck_vbf_bases(q)) return 0;
+                q->role[a]=CK_VBF_BASE;
+                if (b) q->role[b]=CK_VBF_BASE;
+            }
+        }
+    }
+    return 1;
+}
+enum { CK_VBF_A=1,CK_VBF_ADJOIN,CK_VBF_WHOLE };
+static int ck_vbf_family(CkVbf *q) {
+    CkLaSource *s=&q->scan;
+    int tag=q->role[ck_topo_letter(s)];
+    if (tag==CK_VBF_BASE) return CK_VBF_WHOLE;
+    if (tag!=CK_VBF_PART) return 0;
+    if (!ck_la_take(s,"\\cup")) return CK_VBF_A;
+    if (!q->point || !ck_la_take(s,"\\{") || ck_topo_letter(s)!=q->point || !ck_la_take(s,"\\}")) return 0;
+    return CK_VBF_ADJOIN;
+}
+static int ck_vbf_is_free(const CkVbf *q,int a) {
+    return a==CK_VBF_WHOLE || (q->independent && (a==CK_VBF_A || q->contains || !q->inside));
+}
+static int ck_vbf_spans(const CkVbf *q,int a) {
+    return a==CK_VBF_WHOLE || (a==CK_VBF_ADJOIN?q->extends:q->spans);
+}
+static int ck_vbf_closure(CkVbf *q) {
+    CkLaSource *s=&q->scan;
+    ck_la_space(s);
+    if (*s->at==q->space) { s->at++;return CK_VBF_WHOLE; }
+    if (ck_la_take(s,"\\operatorname{Span}")) {
+        if (!ck_la_take(s,"(")) return 0;
+        int a=ck_vbf_family(q);
+        return a && ck_la_take(s,")")?a:0;
+    }
+    if (!q->field || !ck_la_take(s,"\\{") || !ck_la_take(s,"\\sum") || !ck_la_take(s,"_") ||
+        !ck_la_take(s,"{")) return 0;
+    int i=ck_vbf_free(q);
+    if (!i || !ck_la_take(s,"=") || !ck_la_take(s,"1") || !ck_la_take(s,"}") || !ck_la_take(s,"^")) return 0;
+    int n=ck_vbf_free(q);
+    if (!n || n==i) return 0;
+    int letters[2];
+    for (int j=0;j<2;j++) {
+        int v=ck_vbf_free(q);
+        if (!v || v==i || v==n || (j && v==letters[0]) || !ck_la_take(s,"_") || !ck_vbf_index(s,i)) return 0;
+        letters[j]=v;
+    }
+    if (!ck_la_take(s,"\\mid") || ck_topo_letter(s)!=n || !ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbb{N}_0")) return 0;
+    int family=0;
+    for (int j=0;j<2;j++) {
+        if (!ck_la_take(s,",") || ck_topo_letter(s)!=letters[j] || !ck_la_take(s,"\\in")) return 0;
+        if (!j) {
+            if (ck_topo_letter(s)!=q->field) return 0;
+        } else {
+            family=ck_vbf_family(q);
+            if (!family || family==CK_VBF_ADJOIN) return 0;
+        }
+        if (!ck_la_take(s,"^") || !ck_vbf_index(s,n)) return 0;
+    }
+    return ck_la_take(s,"\\}")?family:0;
+}
+static int ck_vbf_formula(CkVbf *q,int priority,int depth,int *answer);
+static int ck_vbf_atom(CkVbf *q,int depth,int *answer) {
+    CkLaSource *s=&q->scan;
+    if (ck_la_take(s,"\\forall")) {
+        int f=ck_vbf_free(q);
+        if (!f) return 0;
+        if (ck_la_take(s,"\\in")) {
+            if (!ck_vbf_bases(q) || !ck_la_take(s,"(")) return 0;
+            q->role[f]=CK_VBF_BASE;
+            if (!ck_vbf_formula(q,1,depth+1,answer) || !ck_la_take(s,")")) return 0;
+            q->role[f]=0;return 1;
+        }
+        if (!ck_la_take(s,"\\subseteq")) return 0;
+        int a=ck_vbf_family(q);
+        if (!a || !ck_la_take(s,"(") || !ck_la_take(s,"|") || ck_topo_letter(s)!=f ||
+            !ck_la_take(s,"|") || !ck_la_take(s,"<") || !ck_la_take(s,"\\infty") ||
+            !ck_la_take(s,"\\implies") || !ck_la_take(s,"\\operatorname{Independent}") ||
+            !ck_la_take(s,"(") || ck_topo_letter(s)!=f || !ck_la_take(s,")") || !ck_la_take(s,")")) return 0;
+        *answer=ck_vbf_is_free(q,a);return 1;
+    }
+    if (ck_la_take(s,"\\exists")) {
+        int b=ck_vbf_free(q);
+        if (!b || !ck_la_take(s,"\\in") || !ck_vbf_bases(q) || !ck_la_take(s,"(")) return 0;
+        ck_la_space(s);
+        int a;
+        if (*s->at==b) {
+            s->at++;
+            if (!ck_la_take(s,"\\subseteq") || !(a=ck_vbf_family(q))) return 0;
+            *answer=ck_vbf_spans(q,a);
+        } else {
+            if (!(a=ck_vbf_family(q)) || !ck_la_take(s,"\\subseteq") || ck_topo_letter(s)!=b) return 0;
+            *answer=ck_vbf_is_free(q,a);
+        }
+        return ck_la_take(s,")");
+    }
+    if (ck_la_take(s,"\\operatorname{Independent}")) {
+        int a;
+        if (!ck_la_take(s,"(") || !(a=ck_vbf_family(q)) || !ck_la_take(s,")")) return 0;
+        *answer=ck_vbf_is_free(q,a);return 1;
+    }
+    if (ck_la_take(s,"|")) {
+        *answer=1;
+        return q->role[ck_topo_letter(s)]==CK_VBF_BASE && ck_la_take(s,"|") && ck_la_take(s,"=") &&
+               ck_la_take(s,"|") && q->role[ck_topo_letter(s)]==CK_VBF_BASE && ck_la_take(s,"|");
+    }
+    ck_la_space(s);
+    if (!strncmp(s->at,"\\operatorname{Bases}",strlen("\\operatorname{Bases}"))) {
+        if (!ck_vbf_bases(q)) return 0;
+        *answer=ck_la_take(s,"\\ne");
+        return (*answer || ck_la_take(s,"=")) && ck_la_take(s,"\\emptyset");
+    }
+    ck_la_space(s);
+    int which=q->role[(unsigned char)*s->at];
+    if (which==CK_VBF_POINT) {
+        s->at++;
+        int out=ck_la_take(s,"\\notin");
+        if (!out && !ck_la_take(s,"\\in")) return 0;
+        ck_la_space(s);
+        if (q->part && *s->at==q->part) { s->at++;*answer=q->contains; }
+        else {
+            int a=ck_vbf_closure(q);
+            if (!a) return 0;
+            *answer=a!=CK_VBF_A || q->inside;
+        }
+        if (out) *answer=!*answer;
+        return 1;
+    }
+    if (which==CK_VBF_PART || which==CK_VBF_BASE) {
+        int a=ck_vbf_family(q);
+        if (!a || !ck_la_take(s,"\\in") || !ck_vbf_bases(q)) return 0;
+        *answer=ck_vbf_is_free(q,a) && ck_vbf_spans(q,a);return 1;
+    }
+    int a=ck_vbf_closure(q);
+    if (!a || !ck_la_take(s,"=")) return 0;
+    int b=ck_vbf_closure(q);
+    if (!b) return 0;
+    *answer=a==b || (ck_vbf_spans(q,a) && ck_vbf_spans(q,b)) ||
+        (a!=CK_VBF_WHOLE && b!=CK_VBF_WHOLE && q->inside);
+    return 1;
+}
+
+
+/* La precedenza è quella del lettore logico. Una implicazione
+ * successiva appartiene al conseguente della precedente. */
+static int ck_vbf_formula(CkVbf *q,int priority,int depth,int *answer) {
+    static const char *const ops[]={"","\\iff","\\implies","\\lor","\\land"};
+    CkLaSource *s=&q->scan;
+    if (depth>40) return 0;
+    if (priority==5) {
+        if (ck_la_take(s,"\\neg")) {
+            if (!ck_vbf_formula(q,5,depth+1,answer)) return 0;
+            *answer=!*answer;return 1;
+        }
+        if (ck_la_take(s,"(")) return ck_vbf_formula(q,1,depth+1,answer) && ck_la_take(s,")");
+        return ck_vbf_atom(q,depth,answer);
+    }
+    if (!ck_vbf_formula(q,priority+1,depth,answer)) return 0;
+    while (ck_la_take(s,ops[priority])) {
+        int b;
+        if (!ck_vbf_formula(q,priority+(priority!=2),depth+1,&b)) return 0;
+        if (priority==1) *answer=*answer==b;
+        else if (priority==2) *answer=!*answer || b;
+        else if (priority==3) *answer=*answer || b;
+        else *answer=*answer && b;
+    }
+    return 1;
+}
+
+static CkAnswer ck_linear_families(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    char *source=NULL;
+    int mask,bad,ok=0;
+    if (!ck_word("certificate") || !ck_word("linear-families") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w)) ||
+        !ck_word("classes") || !ck_tr_int(&mask,0,4095) || !ck_tr_int(&bad,0,12) || !ck_tr_line()) goto done;
+    for (int j=0;j<12;j++) {
+        int k=j%6,d=k<2?1:k==5?3:2,axis=k<4?1:2,scale=k==1 || k==3?2:1;
+        CkVbf q={.scan={.at=source,.work=&w},.independent=j<6,.spans=d==1,
+                  .contains=axis==1 && scale==1,.inside=axis==1,.extends=d==1 || (d==2 && axis==2)};
+        int value;
+        if (!ck_vbf_bind(&q) || !ck_vbf_formula(&q,1,0,&value)) goto done;
+        ck_la_space(&q.scan);
+        if (*q.scan.at || value!=((mask>>j)&1) || (bad==j+1 && value)) goto done;
+    }
+    if ((bad==0)!=(mask==4095)) goto done;
+    const char *claim=bad?"false":"true";
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the linear family profiles or the designated counterexample do not verify");
+    free(source);
+    *text=ck_cursor; *why=ck_reason;
+    CkAnswer result=ck_status;
+    ck_finish();
+    return result;
+}
+
+/* =============================================================================
+ * 326. CONTROLLO DEI SEGNI DI GRANDEZZE ADIMENSIONALI
+ * =============================================================================
+ *
+ * Si verifica ciascun segno proposto, compresi quelli non necessari
+ * per falsificare una congiunzione. L'intervallo contenente lo zero
+ * giustifica l'uguaglianza solo se entrambi gli estremi sono zero.
+ */
+typedef struct { CkDg d; int count,truth; char signs[65]; } CkDgOrder;
+static int ck_dgo_list(CkDgOrder *q,int depth) {
+    CkDg *d=&q->d;
+    if (depth>32 || !ck_finite_step()) return 0;
+    do {
+        ck_la_space(&d->scan);
+        const char *p=d->scan.at;
+        int grouped=0;
+        if (*p=='(') {
+            int balance=1;
+            for (p++;*p && balance;p++) {
+                if (*p=='(') balance++;
+                if (*p==')') balance--;
+                if (strchr("<>=",*p) || ck_la_command_at(p,"\\le") || ck_la_command_at(p,"\\ge") ||
+                    ck_la_command_at(p,"\\ne") || ck_la_command_at(p,"\\leq") || ck_la_command_at(p,"\\geq") ||
+                    ck_la_command_at(p,"\\neq")) { grouped=1; break; }
+            }
+        }
+        if (grouped) {
+            if (!ck_dg_take(d,"(") || !ck_dgo_list(q,depth+1) || !ck_dg_take(d,")")) return 0;
+            continue;
+        }
+        int first=q->count;
+        CkDgList a=ck_dg_sum(d);
+        if (!a.size) return 0;
+        for (;;) {
+            int op=ck_dg_take(d,"=")?'=':ck_dg_take(d,"<")?'<':ck_dg_take(d,">")?'>':
+                   ck_dg_take(d,"\\ne") || ck_dg_take(d,"\\neq")?'!':
+                   ck_dg_take(d,"\\le") || ck_dg_take(d,"\\leq")?'l':
+                   ck_dg_take(d,"\\ge") || ck_dg_take(d,"\\geq")?'g':0;
+            if (!op) break;
+            CkDgList b=ck_dg_sum(d);
+            if (a.size!=b.size || (a.size>1 && op!='=') || q->count+a.size>64) return 0;
+            for (int j=0;j<a.size;j++) {
+                CkDgValue *v=ck_dg_operation(d,'-',a.part[j],b.part[j]);
+                if (!v) return 0;
+                int sign=v->exact?ck_num_sign(v->number):ck_iv_sign(&v->range);
+                if (!v->exact && !sign && !ck_iv_zero(&v->range)) return 0;
+                q->signs[q->count++]=sign<0?'-':sign>0?'+':'0';
+                int ok=op=='='?sign==0:op=='!'?sign!=0:op=='<'?sign<0:op=='>'?sign>0:op=='l'?sign<=0:sign>=0;
+                q->truth&=ok;
+            }
+            a=b;
+        }
+        if (q->count==first) return 0;
+    } while (ck_dg_take(d,"\\land"));
+    return ck_status==CK_ACCEPTED;
+}
+static CkAnswer ck_quantity_order(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkDgOrder q={.d={.scan={.work=&w}},.truth=1};
+    char *source=NULL;
+    int ok=0;
+    if (!ck_word("certificate") || !ck_word("quantity-order") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w)) ||
+        !ck_word("differences") || !ck_tr_int(&q.d.bits,64,512)) goto done;
+    q.d.scan.at=source;
+    q.d.pool=calloc(1536,sizeof *q.d.pool);
+    if (!q.d.pool) { ck_unsupported("insufficient memory for the comparison"); goto done; }
+    if (!ck_dgo_list(&q,0)) goto done;
+    ck_la_space(&q.d.scan);
+    if (*q.d.scan.at || !q.count || !ck_word(q.signs) || !ck_tr_line()) goto done;
+    const char *claim=q.truth?"true":"false";
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the signs of the quantity comparisons do not verify");
+    free(source); free(q.d.pool);
+    *text=ck_cursor;
+    *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+
+/* =============================================================================
+ * 335. VERIFICA PER INTERVALLI DELL'ARROTONDAMENTO DI UN INTEGRALE
+ * =============================================================================
+ *
+ * Si controllano gli estremi, il legame della variabile, il segno
+ * del denominatore e il dominio della radice su ciascun intervallo.
+ * Il certificato indica soltanto la suddivisione e la cella proposta.
+ * Il verificatore ricostruisce il resto e il maggiorante di coda.
+ */
+enum { CK_QIG_BITS=96 };
+typedef struct {
+    CkNum a,b,want,offset,p[9],g[9];
+    CkIv scale;
+    int digits,inf,root,quotient;
+} CkQig;
+static int ck_qig_coeff(CkTe *t,CkNum *a,int sum) {
+    CkPoly p;
+    if (!(sum?ck_te_sum(t,&p,0):ck_te_product(t,&p,0))) return 0;
+    for (int j=0;j<p.count;j++) {
+        CkTerm term=p.term[j];
+        for (int k=1;k<CK_MAX_VARS;k++) if (term.e[k]) return 0;
+        int n=term.e[0];
+        if (n<0 || n>8 || !ck_num_is_zero(a[n])) return 0;
+        a[n]=term.coef;
+    }
+    return ck_status==CK_ACCEPTED;
+}
+static int ck_qig_end(CkDg *d,CkNum *a,int *unbounded) {
+    int group=ck_dg_take(d,"{");
+    int minus=group && ck_dg_take(d,"-");
+    if (group && unbounded && !minus) {
+        ck_dg_take(d,"+");
+        if (ck_dg_take(d,"\\infty")) {
+            *unbounded=1;
+            return ck_dg_take(d,"}");
+        }
+    }
+    ck_la_space(&d->scan);
+    if (!group) {
+        int n=(unsigned char)*d->scan.at-'0';
+        if (n<0 || n>9) return 0;
+        d->scan.at++;
+        *a=ck_num_int(n);
+        return 1;
+    }
+    if (!ck_dg_decimal(d,a)) return 0;
+    if (minus) *a=ck_num_neg(*a);
+    return ck_dg_take(d,"}");
+}
+static int ck_qig_input(CkQig *q,CkTe *t) {
+    CkDg *d=&t->d;
+    if (!ck_dg_take(d,"\\operatorname{Sig}") || !ck_dg_take(d,"_") ||
+        (q->digits=ck_dg_index(d,1))<1 || q->digits>16 || !ck_dg_take(d,"(")) return 0;
+    ck_iv_int(&q->scale,1);
+    if (!ck_dg_take(d,"\\int")) {
+        CkDgList item=ck_dg_atom(d);
+        if (item.size!=1 || !item.part[0] || !ck_dg_finite(&item.part[0]->range)) return 0;
+        ck_iv_copy(&q->scale,&item.part[0]->range);
+        ck_dg_take(d,"\\cdot");
+        if (!ck_dg_take(d,"\\int")) return 0;
+    }
+    if (!ck_dg_take(d,"_") || !ck_qig_end(d,&q->a,NULL) ||
+        !ck_dg_take(d,"^") || !ck_qig_end(d,&q->b,&q->inf)) return 0;
+    if (q->inf?ck_num_sign(q->a)<0:ck_num_cmp(q->a,q->b)>=0) return 0;
+    const char *diff=strrchr(d->scan.at,'d');
+    if (!diff) return 0;
+    CkLaSource name=d->scan;
+    name.at=diff+1;
+    int x=ck_topo_letter(&name);
+    if (!x || x=='d' || x=='e') return 0;
+    t->letter[x]=1; t->cols=1;
+    for (int i=0;i<9;i++) q->p[i]=q->g[i]=ck_num_int(0);
+    q->quotient=ck_dg_take(d,"\\frac");
+    if (q->quotient && !ck_dg_take(d,"{")) return 0;
+    ck_la_space(&d->scan);
+    if (*d->scan.at=='e' || ck_la_command_at(d->scan.at,"\\sqrt")) q->p[0]=ck_num_int(1);
+    else if (!ck_qig_coeff(t,q->p,0)) return 0;
+    if (ck_dg_take(d,"\\sqrt")) {
+        q->root=1;
+        if (ck_num_sign(q->a)<=0 || !ck_dg_take(d,"{") || ck_topo_letter(&d->scan)!=x ||
+            !ck_dg_take(d,"}")) return 0;
+    }
+    if (q->quotient) {
+        if (!ck_dg_take(d,"}") || !ck_dg_take(d,"{")) return 0;
+        ck_la_space(&d->scan);
+        if (!ck_dg_decimal(d,&q->offset) || ck_num_sign(q->offset)<0 || !ck_dg_take(d,"+")) return 0;
+    }
+    if (!ck_dg_take(d,"e") || !ck_dg_take(d,"^") || !ck_dg_take(d,"{") ||
+        !ck_qig_coeff(t,q->g,1) || !ck_dg_take(d,"}") || (q->quotient && !ck_dg_take(d,"}")) ||
+        !ck_dg_take(d,"d") || ck_topo_letter(&d->scan)!=x || !ck_dg_take(d,")") || !ck_dg_take(d,"=")) return 0;
+    int neg=ck_dg_take(d,"-");
+    ck_la_space(&d->scan);
+    if (!ck_dg_decimal(d,&q->want)) return 0;
+    if (neg) q->want=ck_num_neg(q->want);
+    ck_la_space(&d->scan);
+    return !*d->scan.at && ck_status==CK_ACCEPTED;
+}
+
+/* Per un esponente affine di pendenza -r negativa il valore
+ * assoluto è dominato da H(x) exp(c-rx). Per il quoziente si
+ * usa 1/(a+exp(g))<=exp(-g), per la radice sqrt(x)<=1+x.
+ * H ha coefficienti non negativi. Il polinomio R ottenuto in ordine
+ * decrescente risolve rR-R'=H. La primitiva -R exp(c-rx) tende a
+ * zero, quindi il valore al taglio maggiora l'intera coda. */
+static int ck_qig_tail(CkQig *q,int span,CkIv *bound) {
+    ck_iv_int(bound,0);
+    if (!q->inf) return !span;
+    if (span<=0) return 0;
+    for (int i=2;i<9;i++) if (!ck_num_is_zero(q->g[i])) return 0;
+    CkNum rate=q->quotient?q->g[1]:ck_num_neg(q->g[1]);
+    if (ck_num_sign(rate)<=0) return 0;
+    CkNum inv=ck_num_inv(rate);
+    q->b=ck_num_add(q->a,ck_num_mul(inv,ck_num_int(span)));
+    CkNum value=ck_num_int(0),last=value;
+    for (int k=9;k>=0;k--) {
+        CkNum h=k==9?ck_num_int(0):ck_fz_abs(q->p[k]);
+        if (q->root && k) h=ck_num_add(h,ck_fz_abs(q->p[k-1]));
+        last=ck_num_mul(inv,ck_num_add(h,ck_num_mul(ck_num_int(k+1),last)));
+        value=ck_num_add(ck_num_mul(value,q->b),last);
+    }
+    CkNum expo=ck_num_add(q->g[0],ck_num_mul(q->b,q->g[1]));
+    if (q->quotient) expo=ck_num_neg(expo);
+    CkIv v,e,f,g;
+    if (!ck_wy_number_box(&v,value,CK_QIG_BITS) || !ck_wy_number_box(&e,expo,CK_QIG_BITS) ||
+        !ck_iv_exp(&f,&e,CK_QIG_BITS) || !ck_iv_mul(&g,&v,&f,CK_QIG_BITS) || !ck_dg_finite(&g)) return 0;
+    ck_iv_neg(&f,&g);
+    ck_iv_hull(bound,&f,&g);
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Nel coefficiente di ordine j di x^m compare il binomiale (m j).
+ * La frazione si moltiplica per l'intervallo di x^(m-j), senza
+ * assumere che campionare il centro controlli tutto il pannello. */
+static int ck_qig_series(const CkNum *a,const CkIv *x,int order,CkJt *out) {
+    out->order=order;
+    for (int j=0;j<=order;j++) {
+        ck_iv_int(&out->c[j],0);
+        int bin=1;
+        for (int k=j;k<9;k++) {
+            if (k>j) bin=bin*k/(k-j);
+            if (ck_num_is_zero(a[k])) continue;
+            CkIv b,p,t;
+            if (!ck_wy_number_box(&b,ck_num_mul(a[k],ck_num_int(bin)),CK_QIG_BITS)) return 0;
+            if (k==j) ck_iv_int(&p,1);
+            else if (!ck_iv_powi(&p,x,k-j,CK_QIG_BITS)) return 0;
+            if (!ck_iv_mul(&t,&b,&p,CK_QIG_BITS) ||
+                !ck_iv_add(&out->c[j],&out->c[j],&t,0,CK_QIG_BITS)) return 0;
+        }
+    }
+    return ck_status==CK_ACCEPTED;
+}
+static int ck_qig_jet(CkQig *q,const CkIv *x,int order,CkJt *f) {
+    CkJt p,g,v,t;
+    if (!ck_qig_series(q->p,x,order,&p) || !ck_qig_series(q->g,x,order,&g)) return 0;
+    if (q->root) {
+        if (ck_iv_sign(x)<=0) return 0;
+        ck_jt_const(&v,x,order);
+        ck_iv_int(&v.c[1],1);
+        if (ck_jt_sqrt(&t,&v,CK_QIG_BITS)!=1 || !ck_jt_mul(&p,&p,&t,CK_QIG_BITS)) return 0;
+    }
+    if (!ck_jt_exp(&v,&g,CK_QIG_BITS)) return 0;
+    if (!q->quotient) return ck_jt_mul(f,&p,&v,CK_QIG_BITS);
+    CkIv a;
+    return ck_wy_number_box(&a,q->offset,CK_QIG_BITS) &&
+           ck_iv_add(&v.c[0],&v.c[0],&a,0,CK_QIG_BITS) && ck_iv_sign(&v.c[0])>0 &&
+           ck_jt_div(f,&p,&v,CK_QIG_BITS);
+}
+
+/* Sul pannello [m-h,m+h] Taylor di ordine cinque dà un resto
+ * (x-m)^6 f^(6)(xi)/6!. Il peso è non negativo, perciò l'integrale
+ * di quel resto appartiene a (2 h^7/7) volte la racchiusa del
+ * coefficiente normalizzato sul pannello chiuso. I termini dispari
+ * scompaiono per simmetria. Ogni operazione resta intervallare. */
+static int ck_qig_panels(CkQig *q,int n,int span,CkIv *out) {
+    CkIv total;
+    if (!ck_qig_tail(q,span,&total)) return 0;
+    CkNum width=ck_num_mul(ck_num_add(q->b,ck_num_neg(q->a)),ck_num_inv(ck_num_int(n)));
+    CkNum h=ck_num_mul(width,ck_num_inv(ck_num_int(2)));
+    if (ck_num_sign(h)<=0) return 0;
+    CkIv weights[4];
+    for (int j=0;j<4;j++) {
+        CkNum v=ck_num_mul(width,ck_num_inv(ck_num_int(2*j+1)));
+        if (j) v=ck_num_mul(v,ck_num_integer_power(h,ck_num_int(2*j)));
+        if (!ck_wy_number_box(&weights[j],v,CK_QIG_BITS)) return 0;
+    }
+    for (int i=0;i<n;i++) {
+        if (!ck_finite_step()) return 0;
+        CkNum m=ck_num_add(q->a,ck_num_mul(h,ck_num_int(2*i+1)));
+        CkIv left,right,center,cell;
+        if (!ck_wy_number_box(&center,m,CK_QIG_BITS) ||
+            !ck_wy_number_box(&left,ck_num_add(m,ck_num_neg(h)),CK_QIG_BITS) ||
+            !ck_wy_number_box(&right,ck_num_add(m,h),CK_QIG_BITS)) return 0;
+        ck_iv_hull(&cell,&left,&right);
+        CkJt outer,inner;
+        if (!ck_qig_jet(q,&cell,6,&outer) || !ck_qig_jet(q,&center,4,&inner)) return 0;
+        for (int j=3;j>=0;j--) {
+            CkIv term;
+            const CkIv *a=j==3?&outer.c[6]:&inner.c[2*j];
+            if (!ck_dg_finite(a) || !ck_iv_mul(&term,&weights[j],a,CK_QIG_BITS) ||
+                !ck_iv_add(&total,&total,&term,0,CK_QIG_BITS)) return 0;
+        }
+    }
+    return ck_iv_mul(out,&total,&q->scale,CK_QIG_BITS) && ck_dg_finite(out) && ck_status==CK_ACCEPTED;
+}
+static CkAnswer ck_rounded_integral(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkTe t={.d={.scan={.work=&work},.bits=CK_QIG_BITS},.compact=1};
+    char *source=NULL;
+    CkQig q={0};
+    CkDgValue enclosure={0};
+    CkNum result;
+    int n,span,k,ok=0;
+    long long coefficient;
+    if (!ck_word("certificate") || !ck_word("rounded-integral") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() ||
+        !(source=ck_la_source_text(&work)) || !ck_word("panels") || !ck_tr_int(&n,1,512) ||
+        !ck_tr_int(&span,0,256) || !ck_tr_line() || !ck_word("rounded") ||
+        !ck_tr_ll(&coefficient,-9999999999999999LL,9999999999999999LL) || !ck_tr_int(&k,-512,512) ||
+        !ck_tr_line()) goto done;
+    t.d.scan.at=source;
+    t.d.pool=calloc(1536,sizeof *t.d.pool);
+    if (!t.d.pool) { ck_unsupported("insufficient memory for the integral prefactor"); goto done; }
+    if (!ck_qig_input(&q,&t) || !ck_qig_panels(&q,n,span,&enclosure.range) ||
+        !ck_dg_cell(&enclosure,q.digits,coefficient,k,&result)) goto done;
+    const char *claim=ck_num_same(result,q.want)?"true":"false";
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the integral does not have the certified rounding enclosure");
+    free(t.d.pool); free(source);
+    *text=ck_cursor; *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+
+/* =============================================================================
+ * 327. VERIFICA DI IMMAGINI FINITE CON LIMITI DIMOSTRATI
+ * =============================================================================
+ *
+ * Il verificatore ricostruisce le variabili e i vincoli. Per induzione
+ * sui tagli il rettangolo contiene ogni soluzione. L'enumerazione del
+ * prodotto residuo è quindi completa anche in presenza di proiezioni.
+ */
+typedef struct { int n,d; CkNum a[96][8]; } CkFiList;
+typedef struct {
+    CkTe t;
+    int universal,projection,sets,table[8],start[8],min[8],max[8];
+    const char *map,*stop;
+    CkNum value[8];
+    int tests;
+    const char *test[32],*stop_test[32];
+    CkFiList options[8],result;
+} CkFi;
+static int ck_fi_member(CkFiList *s,CkNum *a,int d) {
+    if (s->d!=d) return 0;
+    for (int i=0;i<s->n;i++) {
+        int ok=1;
+        for (int j=0;j<d;j++) if (!ck_num_same(s->a[i][j],a[j])) { ok=0; break; }
+        if (ok) return 1;
+    }
+    return 0;
+}
+static int ck_fi_store(CkFiList *s,CkNum *a,int d) {
+    if (d<1 || d>8 || (s->n && s->d!=d)) return 0;
+    if (ck_fi_member(s,a,d)) return 1;
+    if (s->n>=96) { ck_unsupported("too many distinct finite images"); return 0; }
+    s->d=d;
+    for (int j=0;j<d;j++) s->a[s->n][j]=a[j];
+    s->n++;
+    return 1;
+}
+
+/* La scelta fra parentesi di raggruppamento e tupla è data dalla
+ * virgola al primo livello. Le tabelle esplicite sono chiuse. */
+static int ck_fi_point(CkTe *q,CkFiList *s) {
+    CkDg *d=&q->d;
+    ck_la_space(&d->scan);
+    int tuple=0,level=0,n=0;
+    if (*d->scan.at=='(') for (const char *p=d->scan.at;*p;p++) {
+        if (*p=='(') level++;
+        if (*p==')' && --level==0) break;
+        if (*p==',' && level==1) { tuple=1; break; }
+    }
+    if (tuple) d->scan.at++;
+    CkNum a[8];
+    do {
+        CkPoly p;
+        if (n>=8 || !ck_te_sum(q,&p,0) || !ck_poly_is_constant(p)) return 0;
+        a[n++]=ck_te_scalar(p);
+    } while (tuple && ck_dg_take(d,","));
+    return (!tuple || (n>1 && ck_dg_take(d,")"))) && ck_fi_store(s,a,n);
+}
+static int ck_fi_constants(CkDg *d,CkFiList *s) {
+    if (ck_dg_take(d,"\\emptyset")) return 1;
+    if (!ck_dg_take(d,"\\{")) return 0;
+    CkTe literal={.d={.scan=d->scan},.compact=1};
+    do { if (!ck_fi_point(&literal,s)) return 0; } while (ck_dg_take(&literal.d,","));
+    d->scan=literal.d.scan;
+    return ck_dg_take(d,"\\}");
+}
+static int ck_fi_product(CkDg *d,CkFiList *a) {
+    if (!ck_fi_constants(d,a)) return 0;
+    while (ck_dg_take(d,"\\times")) {
+        CkFiList b={0};
+        if (!ck_fi_constants(d,&b) || a->d+b.d>8 || a->n*b.n>96) return 0;
+        for (int i=a->n-1;i>=0;i--) for (int j=b.n-1;j>=0;j--) {
+            CkNum *v=a->a[i*b.n+j];
+            for (int k=0;k<a->d;k++) v[k]=a->a[i][k];
+            for (int k=0;k<b.d;k++) v[a->d+k]=b.a[j][k];
+        }
+        a->n*=b.n; a->d+=b.d;
+    }
+    return 1;
+}
+enum { CK_FI_INF=1000001 };
+static int ck_fi_variables(CkFi *q,int once) {
+    CkTe *t=&q->t;
+    CkDg *d=&t->d;
+    int base=t->cols,width=0;
+    do {
+        int grouped=ck_dg_take(d,"("),i=t->cols;
+        do {
+            ck_la_space(&d->scan);
+            int c=(unsigned char)*d->scan.at;
+            if (t->cols>=8 || !isalpha(c) || t->letter[c]) return 0;
+            d->scan.at++;
+            q->start[t->cols]=i;
+            t->letter[c]=++t->cols;
+        } while (grouped && ck_dg_take(d,","));
+        if (grouped && (t->cols-i<2 || !ck_dg_take(d,")"))) return 0;
+        if (width && (once || width!=t->cols-i)) return 0;
+        width=t->cols-i;
+    } while (ck_dg_take(d,","));
+    if (!ck_dg_take(d,"\\in")) return 0;
+    int floor=-CK_FI_INF;
+    if (ck_dg_take(d,"\\mathbb{N}")) {
+        floor=ck_dg_take(d,"_0") || ck_dg_take(d,"_{0}")?0:1;
+    } else if (ck_dg_take(d,"\\mathbb{Z}")) {
+        if (ck_dg_take(d,"_{\\ge0}")) floor=0;
+        else if (ck_dg_take(d,"_{>0}")) floor=1;
+    } else {
+        CkFiList *data=&q->options[q->sets];
+        if (!ck_fi_constants(d,data) || data->d!=width) return 0;
+        q->sets++;
+        for (int j=base;j<t->cols;j++) q->table[j]=q->sets;
+        return 1;
+    }
+    if ((ck_dg_take(d,"^")?ck_dg_index(d,1):1)!=width) return 0;
+    for (int j=base;j<t->cols;j++) { q->min[j]=floor; q->max[j]=CK_FI_INF; }
+    return 1;
+}
+static int ck_fi_filter(CkTe *t) {
+    CkDg *d=&t->d;
+    int bars=ck_dg_take(d,"|"),count=t->rows;
+    CkPoly p;
+    if (!ck_te_sum(t,&p,0) || (bars && !ck_dg_take(d,"|"))) return 0;
+    for (;;) {
+        int op=ck_dg_take(d,"<")?'<':ck_dg_take(d,">")?'>':ck_dg_take(d,"\\le")?'l':
+               ck_dg_take(d,"\\ge")?'g':ck_dg_take(d,"=")?'=':ck_dg_take(d,"\\ne")?'!':0;
+        if (!op) return t->rows>count;
+        CkPoly b;
+        if (t->rows+bars>=32 || !ck_te_sum(t,&b,0)) return 0;
+        if (bars) {
+            if (op!='<' && op!='l') return 0;
+            CkPoly neg=ck_poly_mul(p,ck_poly_number(ck_num_int(-1)));
+            t->input[t->rows++]=(CkTeRow){.left=ck_poly_add(neg,b,1),.rel=op};
+            bars=0;
+        }
+        t->input[t->rows++]=(CkTeRow){.left=ck_poly_add(p,b,1),.rel=op};
+        p=b;
+    }
+}
+/* Una congruenza richiede due interi e un modulo positivo.
+ * Si visitano tutte le assegnazioni restanti. Il bit zero
+ * nell'immagine basta a confutare il quantificatore. */
+static int ck_fi_logic(CkTe *q,int rank,int depth,int *truth) {
+    CkDg *d=&q->d;
+    if (depth>64 || !ck_finite_step()) return 0;
+    if (rank<5) {
+        if (!ck_fi_logic(q,rank+1,depth+1,truth)) return 0;
+        const char *name=rank==1?"\\iff":rank==2?"\\implies":rank==3?"\\lor":"\\land";
+        while (ck_dg_take(d,name)) {
+            int b;
+            if (!ck_fi_logic(q,rank==2?2:rank+1,depth+1,&b)) return 0;
+            if (rank==4) *truth&=b;
+            else if (rank==3) *truth|=b;
+            else if (rank==2) *truth=!*truth || b;
+            else *truth=*truth==b;
+        }
+        return 1;
+    }
+    if (ck_dg_take(d,"\\neg")) {
+        if (!ck_fi_logic(q,5,depth+1,truth)) return 0;
+        *truth=!*truth;
+        return 1;
+    }
+    const char *a=d->scan.at;
+    CkPoly x,y;
+    if (!ck_te_sum(q,&x,0)) {
+        d->scan.at=a;
+        return ck_dg_take(d,"(") && ck_fi_logic(q,1,depth+1,truth) && ck_dg_take(d,")");
+    }
+    int op=ck_dg_take(d,"\\equiv")?'m':ck_dg_take(d,"=")?'=':ck_dg_take(d,"<")?'<':ck_dg_take(d,">")?'>':
+           ck_dg_take(d,"\\ne") || ck_dg_take(d,"\\neq")?'!':
+           ck_dg_take(d,"\\le") || ck_dg_take(d,"\\leq")?'l':
+           ck_dg_take(d,"\\ge") || ck_dg_take(d,"\\geq")?'g':0;
+    if (!op || !ck_te_sum(q,&y,0) || !ck_poly_is_constant(x) || !ck_poly_is_constant(y)) return 0;
+    CkNum diff=ck_num_add(ck_te_scalar(x),ck_num_neg(ck_te_scalar(y)));
+    if (op=='m') {
+        if (!ck_dg_take(d,"\\pmod") || !ck_dg_take(d,"{")) return 0;
+        int mod=ck_dg_index(d,0);
+        if (mod<=0 || !ck_dg_take(d,"}") || !ck_num_is_int(ck_te_scalar(x)) || !ck_num_is_int(ck_te_scalar(y))) return 0;
+        CkNum n=ck_num_mul(diff,ck_num_inv(ck_num_int(mod)));
+        *truth=ck_num_same(ck_num_floor(n),n);
+    } else {
+        int z=ck_num_sign(diff);
+        *truth=strchr(z>0?">g!":z<0?"<l!":"lg=",op)!=NULL;
+    }
+    return ck_status==CK_ACCEPTED;
+}
+
+
+/* 327d. Le espressioni di insieme in un vincolo sono valutate
+ * nell'ambiente locale. Un elemento sopravvive se appartiene
+ * a tutti i fattori dell'intersezione. */
+static int ck_fi_elements(CkTe *q,CkFiList *out) {
+    CkDg *d=&q->d;
+    if (ck_dg_take(d,"\\emptyset")) return 1;
+    if (!ck_dg_take(d,"\\{")) return 0;
+    for (;;) {
+        if (!ck_fi_point(q,out)) return 0;
+        if (ck_dg_take(d,"\\}")) return 1;
+        if (!ck_dg_take(d,",")) return 0;
+    }
+}
+static int ck_fi_common(CkTe *q,CkFiList *out) {
+    if (!ck_fi_elements(q,out)) return 0;
+    while (ck_dg_take(&q->d,"\\cap")) {
+        CkFiList next={0};
+        if (!ck_fi_elements(q,&next) || (out->d && next.d && out->d!=next.d)) return 0;
+        for (int i=out->n-1;i>=0;i--) if (!ck_fi_member(&next,out->a[i],out->d)) {
+            int last=--out->n;
+            if (i<last) memcpy(out->a[i],out->a[last],sizeof out->a[i]);
+        }
+    }
+    return 1;
+}
+static int ck_fi_test(CkFi *q,const char **at,int syntax,int *truth) {
+    CkTe t={.d={.scan=q->t.d.scan},.compact=1,.syntax=syntax,.values=q->value};
+    memcpy(t.letter,q->t.letter,sizeof t.letter);
+    CkDg *d=&t.d;
+    d->scan.at=*at;
+    ck_la_space(&d->scan);
+    if (!strncmp(d->scan.at,"\\{",2) || ck_la_command_at(d->scan.at,"\\emptyset")) {
+        CkFiList l={0},r={0};
+        if (!ck_fi_common(&t,&l)) return 0;
+        int op=ck_dg_take(d,"=")?1:ck_dg_take(d,"\\subseteq")?2:
+               ck_dg_take(d,"\\neq") || ck_dg_take(d,"\\ne")?3:0;
+        if (!op || !ck_fi_common(&t,&r) || (l.d && r.d && l.d!=r.d)) return 0;
+        int matches=0;
+        for (int i=0;i<l.n;i++) matches+=ck_fi_member(&r,l.a[i],l.d);
+        int same=matches==l.n && matches==r.n;
+        *truth=op==1?same:op==2?matches==l.n:!same;
+    } else if (!ck_fi_logic(&t,5,0,truth)) return 0;
+    *at=d->scan.at;
+    return ck_status==CK_ACCEPTED;
+}
+
+
+static int ck_fi_map(CkFi *q,int syntax) {
+    if (q->projection) return syntax || ck_fi_store(&q->result,q->value,q->projection);
+    CkTe f={.d={.scan=q->t.d.scan},.compact=1,.syntax=syntax,.values=q->value};
+    memcpy(f.letter,q->t.letter,sizeof f.letter);
+    f.d.scan.at=q->map;
+    if (q->universal) {
+        int bit;
+        f.syntax=0;
+        if (!ck_fi_logic(&f,1,0,&bit) || !ck_dg_take(&f.d,")")) return 0;
+        ck_la_space(&f.d.scan);
+        if (*f.d.scan.at) return 0;
+        CkNum v=ck_num_int(bit);
+        return syntax || ck_fi_store(&q->result,&v,1);
+    }
+    CkFiList temp={0};
+    if (!ck_fi_point(&f,syntax?&temp:&q->result)) return 0;
+    ck_la_space(&f.d.scan);
+    return f.d.scan.at==q->stop;
+}
+/* 327g. Un quoziente entra nel confronto fra prodotti solo con
+ * denominatore positivo. Una riga stretta può fornire una nuova
+ * coordinata positiva, la distanza dalla soglia. Si controllano il
+ * verso del coefficiente e tutti i segni dopo la sostituzione. */
+static int ck_fi_positive(CkFi *q,CkPoly p,int row,int col) {
+    CkTe *t=&q->t;
+    if (ck_poly_is_constant(p)) return !row && !col && ck_num_sign(ck_te_scalar(p))>0;
+    for (int i=0;i<t->cols;i++) if (q->table[i] || q->min[i]<=0) return 0;
+    if (row) {
+        if (!col) return 0;
+        CkTeRow r=t->input[row-1];
+        CkPoly root;
+        int k=col-1;
+        if ((r.rel!='<' && r.rel!='>') || !ck_te_isolate(r.left,k,NULL,&root)) return 0;
+        int positive=ck_num_sign(ck_qe_coefficient(r.left,k))>0;
+        CkPoly by=ck_poly_add(root,ck_poly_variable(k),positive==(r.rel=='<'));
+        p=ck_te_replace(p,k,by);
+    } else if (col) return 0;
+    for (int i=0;i<p.count;i++) if (ck_num_sign(p.term[i].coef)<=0) return 0;
+    return p.count && ck_status==CK_ACCEPTED;
+}
+static int ck_fi_decimal(CkFi *q) {
+    CkTe *t=&q->t;
+    CkDg *d=&t->d;
+    int digits,k,row,col;
+    CkPoly a,b;
+    CkNum y;
+    if (t->rows>30 || !ck_dg_take(d,"_") || (digits=ck_dg_index(d,1))<1 || digits>16 ||
+        !ck_dg_take(d,"(") || !ck_dg_take(d,"\\frac") || !ck_dg_take(d,"{") ||
+        !ck_te_sum(t,&a,0) || !ck_dg_take(d,"}") || !ck_dg_take(d,"{") ||
+        !ck_te_sum(t,&b,0) || !ck_dg_take(d,"}") || !ck_dg_take(d,")") || !ck_dg_take(d,"=")) return 0;
+    int negative=ck_dg_take(d,"-");
+    ck_la_space(&d->scan);
+    long long m;
+    if (!ck_dg_decimal(d,&y) || !ck_word("window") || !ck_tr_ll(&m,1,9999999999999999LL) ||
+        !ck_tr_int(&k,-512,512) || !ck_tr_int(&row,0,t->rows) || !ck_tr_int(&col,0,t->cols) ||
+        !ck_tr_line() || !ck_fi_positive(q,b,row,col)) return 0;
+    CkNum step=ck_num_integer_power(ck_num_int(10),ck_num_int(k));
+    long long min=1;
+    for (int j=1;j<digits;j++) min*=10;
+    if (m<min || m>=10*min || !ck_num_same(y,ck_num_mul(ck_num_int(m),step))) return 0;
+    if (negative) a=ck_ag_scale(a,ck_num_int(-1));
+    /* Si ricostruiscono i due numeri rappresentabili adiacenti.
+     * Nei punti medi decide la parità della mantissa, con un riporto
+     * pari a 10^d al confine inferiore di una decade. */
+    CkNum prev=ck_num_mul(ck_num_int(m==min?10*m-1:m-1),step);
+    if (m==min) prev=ck_num_mul(prev,ck_num_inv(ck_num_int(10)));
+    CkNum next=ck_num_mul(ck_num_int(m+1),step),half=ck_num_inv(ck_num_int(2));
+    CkNum lo=ck_num_mul(half,ck_num_add(prev,y)),hi=ck_num_mul(half,ck_num_add(y,next));
+    t->input[t->rows++]=(CkTeRow){.left=ck_poly_add(ck_ag_scale(b,lo),a,1),.rel=(m&1) && m!=min?'<':'l'};
+    t->input[t->rows++]=(CkTeRow){.left=ck_poly_add(a,ck_ag_scale(b,hi),1),.rel=(m&1)?'<':'l'};
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Un certificato di coda con monomi misti usa il fatto che sul
+ * rettangolo x_i=l_i+u_i, u_i>=0. Se l'intervallo è un singoletto
+ * la sostituzione è costante. Sono sufficienti coefficienti non
+ * negativi e, per escludere l'uguaglianza, una costante positiva. */
+static int ck_fi_corner(CkFi *q,CkTeRow r,int sign) {
+    CkPoly f=r.left;
+    for (int k=q->t.cols-1;k>=0;k--) if (ck_poly_uses(f,k)) {
+        int l=q->min[k],h=q->max[k];
+        if (q->table[k] || l<=-CK_FI_INF || l>=CK_FI_INF || l>h) return 0;
+        CkPoly by=ck_poly_number(ck_num_int(l));
+        if (l!=h) by=ck_poly_add(by,ck_poly_variable(k),0);
+        f=ck_te_replace(f,k,by);
+        if (!ck_finite_step() || ck_status!=CK_ACCEPTED) return 0;
+    }
+    int positive=0;
+    for (int i=0;i<f.count;i++) {
+        CkTerm t=f.term[i];
+        if (ck_num_sign(t.coef)!=sign) return 0;
+        int constant=1;
+        for (int j=0;j<CK_MAX_VARS;j++) if (t.e[j]) constant=0;
+        positive|=constant;
+    }
+    return positive || r.rel=='<' || r.rel=='>';
+}
+
+
+static int ck_fi_read(CkFi *q) {
+    CkDg *d=&q->t.d;
+    if (!ck_dg_take(d,"\\{")) return 0;
+    const char *a=strstr(d->scan.at,"\\in"),*b=strstr(d->scan.at,"\\mid");
+    if (!a || !b) return 0;
+    if (a<b) {
+        if (!ck_fi_variables(q,1) || !ck_dg_take(d,"\\mid")) return 0;
+        q->projection=q->t.cols;
+    } else {
+        q->map=d->scan.at; q->stop=b; d->scan.at=b;
+        if (!ck_dg_take(d,"\\mid") || !ck_fi_variables(q,0)) return 0;
+        if (ck_dg_take(d,"\\}")) return ck_fi_map(q,1);
+        if (!ck_dg_take(d,"\\land")) return 0;
+    }
+    int depth=0;
+    do {
+        if (ck_dg_take(d,"\\exists")) {
+            if (!q->projection || !ck_fi_variables(q,0) || !ck_dg_take(d,"(")) return 0;
+            depth++;
+        }
+        ck_la_space(&d->scan);
+        const char *p=d->scan.at;
+        while (*p && (isalpha((unsigned char)*p) || isspace((unsigned char)*p) || strchr(",()",*p))) p++;
+        if (!strncmp(p,"\\in",3)) {
+            if (q->projection || !ck_fi_variables(q,0)) return 0;
+        } else if (ck_dg_take(d,"\\operatorname{Sig}")) {
+            if (!ck_fi_decimal(q)) return 0;
+        } else {
+            const char *origin=d->scan.at;
+            int first=q->t.rows;
+            if (!ck_fi_filter(&q->t)) {
+                if (q->tests>=32 || ck_status!=CK_ACCEPTED) return 0;
+                q->t.rows=first;
+                int value;
+                q->test[q->tests]=origin;
+                d->scan.at=origin;
+                if (!ck_fi_test(q,&d->scan.at,1,&value)) return 0;
+                q->stop_test[q->tests++]=d->scan.at;
+            }
+        }
+    } while (ck_dg_take(d,"\\land"));
+    for (int i=0;i<depth;i++) if (!ck_dg_take(d,")")) return 0;
+    return ck_dg_take(d,"\\}") && ck_fi_map(q,1);
+}
+
+
+/* 327b. Per una potenza dispari l'estremo richiesto è all'estremo
+ * corrispondente dell'intervallo. Per una pari contano la distanza
+ * minima e massima da zero. La somma dei minoranti resta un minorante
+ * anche con termini dipendenti. Nessuna sentinella vale come estremo. */
+static int ck_fi_tail(CkFi *q,CkTeRow r,int sign) {
+    for (int i=0;i<r.left.count;i++) {
+        int arity=0;
+        for (int j=0;j<CK_MAX_VARS;j++) if (r.left.term[i].e[j]) arity++;
+        if (arity>1) return ck_fi_corner(q,r,sign);
+    }
+    CkNum sum=ck_num_int(0);
+    for (int j=0;j<r.left.count;j++) {
+        CkTerm t=r.left.term[j];
+        CkNum term=sign>0?t.coef:ck_num_neg(t.coef);
+        int seen=0;
+        for (int k=0;k<CK_MAX_VARS;k++) if (t.e[k]) {
+            if (seen || k>=q->t.cols || q->table[k]) return 0;
+            seen=1;
+            int x=q->min[k],y=q->max[k],neg=ck_num_sign(term)<0;
+            if (!(t.e[k]&1)) {
+                int left=x,right=y;
+                x=left>0?left:right<0?-right:0;
+                y=right>-left?right:-left;
+            }
+            int u=neg?y:x;
+            if (u<=-CK_FI_INF || u>=CK_FI_INF) return 0;
+            term=ck_num_mul(term,ck_num_integer_power(ck_num_int(u),ck_num_int(t.e[k])));
+        }
+        sum=ck_num_add(sum,term);
+    }
+    return ck_num_sign(sum)>0 || (ck_num_sign(sum)==0 && (r.rel=='<' || r.rel=='>'));
+}
+/* Per ogni combinazione si verificano gli orientamenti e si
+ * ricalcolano i pesi positivi dai coefficienti della colonna indicata.
+ * Due righe non positive danno una somma non positiva. La somma è
+ * strettamente negativa se lo è almeno una delle due righe. Questo
+ * implica il nuovo vincolo anche senza assumere l'indipendenza delle
+ * variabili. Nessuna riga originaria viene scartata. */
+static int ck_fi_weight(CkTeRow r,int col,int flip,CkNum *number) {
+    if (!strchr(flip?">g=":"<l=",r.rel)) return 0;
+    for (int i=0;i<r.left.count;i++) {
+        CkTerm t=r.left.term[i];
+        if (t.e[col]!=1) continue;
+        int linear=1;
+        for (int j=0;j<CK_MAX_VARS;j++) if (j!=col && t.e[j]) linear=0;
+        if (linear) {
+            *number=flip?ck_num_neg(t.coef):t.coef;
+            return !ck_num_is_zero(*number);
+        }
+    }
+    return 0;
+}
+static int ck_fi_extend(CkTe *t) {
+    int n,base=t->rows;
+    if (!ck_word("combinations")) return 1;
+    if (!ck_tr_int(&n,1,32-base) || !ck_tr_line()) return 0;
+    for (int p=0;p<n;p++) {
+        int i,j,k,f,g;
+        if (!ck_word("combine") || !ck_tr_int(&i,1,base) || !ck_tr_int(&j,i+1,base) ||
+            !ck_tr_int(&k,1,t->cols) || !ck_tr_int(&f,0,1) || !ck_tr_int(&g,0,1) || !ck_tr_line()) return 0;
+        CkTeRow a=t->input[i-1],b=t->input[j-1];
+        CkNum x,y;
+        if (!ck_fi_weight(a,k-1,f,&x) || !ck_fi_weight(b,k-1,g,&y) ||
+            ck_num_sign(x)==ck_num_sign(y)) return 0;
+        if (f) a.left=ck_ag_scale(a.left,ck_num_int(-1));
+        if (g) b.left=ck_ag_scale(b.left,ck_num_int(-1));
+        if (ck_num_sign(x)<0) x=ck_num_neg(x);
+        if (ck_num_sign(y)<0) y=ck_num_neg(y);
+        CkPoly sum=ck_poly_add(ck_ag_scale(a.left,y),ck_ag_scale(b.left,x),0);
+        if (ck_status!=CK_ACCEPTED || ck_poly_uses(sum,k-1) || ck_poly_is_constant(sum)) return 0;
+        int op=a.rel=='=' && b.rel=='='?'=':strchr("<>",a.rel) || strchr("<>",b.rel)?'<':'l';
+        t->input[t->rows++]=(CkTeRow){.left=sum,.rel=op};
+    }
+    return 1;
+}
+
+
+static int ck_fi_cuts(CkFi *q) {
+    int cuts;
+    if (!ck_fi_extend(&q->t)) return 0;
+    if (!ck_word("cuts") || !ck_tr_int(&cuts,0,128) || !ck_tr_line()) return 0;
+    for (int i=0;i<cuts;i++) {
+        int row,k,upper,x;
+        if (!ck_word("cut") || !ck_tr_int(&row,1,q->t.rows) || !ck_tr_int(&k,1,q->t.cols) ||
+            !ck_tr_int(&upper,0,1) || !ck_tr_int(&x,1-CK_FI_INF,CK_FI_INF-1) || !ck_tr_line()) return 0;
+        CkTeRow r=q->t.input[row-1];
+        k--;
+        if (q->table[k] || x<q->min[k] || x>q->max[k]) return 0;
+        int *side=upper?&q->min[k]:&q->max[k],old=*side;
+        *side=x+(upper?1:-1);
+        int ok=(strchr("<l=",r.rel) && ck_fi_tail(q,r,1)) ||
+               (strchr(">g=",r.rel) && ck_fi_tail(q,r,-1));
+        *side=old;
+        if (!ok || ck_status!=CK_ACCEPTED) return 0;
+        if (upper) q->max[k]=x; else q->min[k]=x;
+    }
+    for (int k=0;k<q->t.cols;k++) if (!q->table[k] &&
+        (q->min[k]==-CK_FI_INF || q->max[k]==CK_FI_INF)) return 0;
+    return 1;
+}
+
+/* Il verificatore visita il prodotto con un contatore a basi miste. */
+static int ck_fi_run(CkFi *q) {
+    int index[8]={0},width[8]={0};
+    CkTe *t=&q->t;
+    for (int i=0;i<t->cols;i++) width[i]=q->table[i]?
+        (q->start[i]==i?q->options[q->table[i]-1].n:1):q->max[i]-q->min[i]+1;
+    for (;;) {
+        if (!ck_finite_step()) return 0;
+        size_t mark=ck_used;
+        for (int i=0;i<t->cols;i++) {
+            if (q->table[i]) {
+                int k=q->start[i];
+                q->value[i]=q->options[q->table[i]-1].a[index[k]][i-k];
+            } else q->value[i]=ck_num_int(q->min[i]+index[i]);
+        }
+        int use=1;
+        for (int i=0;i<t->rows && use;i++) {
+            CkTeRow r=t->input[i];
+            CkNum sum=ck_num_int(0);
+            for (int j=0;j<r.left.count;j++) {
+                CkTerm u=r.left.term[j];
+                CkNum n=u.coef;
+                for (int k=0;k<t->cols;k++) if (u.e[k])
+                    n=ck_num_mul(n,ck_num_integer_power(q->value[k],ck_num_int(u.e[k])));
+                sum=ck_num_add(sum,n);
+            }
+            int z=ck_num_sign(sum);
+            use=strchr(z<0?"<l!":z>0?">g!":"=lg",r.rel)!=NULL;
+        }
+        for (int j=0;j<q->tests;j++) {
+            const char *pos=q->test[j];
+            int good;
+            if (!ck_fi_test(q,&pos,0,&good) || pos!=q->stop_test[j]) return 0;
+            if (!good) use=0;
+        }
+        if ((use && !ck_fi_map(q,0)) || ck_status!=CK_ACCEPTED) return 0;
+        ck_used=mark;
+        int j=0;
+        while (j<t->cols && ++index[j]==width[j]) index[j++]=0;
+        if (j==t->cols) return 1;
+    }
+}
+/* La seconda immagine richiede una nuova lettura e nuovi limiti.
+ * Soltanto il budget è condiviso con la prima enumerazione. */
+static int ck_fi_other(CkDg *d,CkFiList *out) {
+    if (!ck_word("right")) return ck_fi_product(d,out);
+    if (!ck_tr_line()) return 0;
+    CkFi *q=calloc(1,sizeof *q);
+    if (!q) { ck_unsupported("insufficient memory for the second finite image"); return 0; }
+    q->t.d.scan=d->scan;
+    q->t.compact=1;
+    for (int i=0;i<8;i++) q->value[i]=ck_num_int(1);
+    int ok=ck_fi_read(q) && ck_fi_cuts(q) && ck_fi_run(q);
+    if (ok) { *out=q->result; d->scan.at=q->t.d.scan.at; }
+    free(q);
+    return ok;
+}
+static int ck_fi_proposition(CkFi *q,int *truth) {
+    CkDg *d=&q->t.d;
+    CkFiList *a=&q->result;
+    int bars=ck_dg_take(d,"\\left|")?2:ck_dg_take(d,"|");
+    if (!bars && ck_dg_take(d,"\\forall")) {
+        if (!ck_fi_variables(q,0) || q->sets || !ck_dg_take(d,"(")) return 0;
+        int guard=ck_dg_take(d,"(");
+        do { if (!ck_fi_filter(&q->t)) return 0; } while (ck_dg_take(d,"\\land"));
+        if ((guard && !ck_dg_take(d,")")) || !ck_dg_take(d,"\\implies")) return 0;
+        q->universal=1; q->map=d->scan.at;
+        if (!ck_fi_map(q,1) || !ck_fi_cuts(q) || !ck_fi_run(q)) return 0;
+        CkNum zero=ck_num_int(0);
+        *truth=!ck_fi_member(a,&zero,1);
+        int n;
+        return ck_word("distinct") && ck_tr_int(&n,a->n,a->n) && ck_tr_line();
+    }
+    if (strstr(d->scan.at,"\\mid")) {
+        if (!ck_fi_read(q) || !ck_fi_cuts(q) || !ck_fi_run(q)) return 0;
+    } else if (!ck_fi_product(d,a) || !ck_fi_cuts(q)) return 0;
+    while (ck_dg_take(d,"\\cap")) {
+        CkFiList filter={0};
+        if (!ck_fi_product(d,&filter) || (a->n && filter.n && a->d!=filter.d)) return 0;
+        for (int i=a->n-1;i>=0;i--) if (!ck_fi_member(&filter,a->a[i],a->d)) {
+            a->n--;
+            if (i!=a->n) memcpy(a->a[i],a->a[a->n],sizeof a->a[i]);
+        }
+    }
+    if (bars) {
+        if (!ck_dg_take(d,bars==2?"\\right|":"|") || !ck_dg_take(d,"=")) return 0;
+        int value=ck_dg_index(d,0);
+        if (value<0) return 0;
+        *truth=value==a->n;
+    } else {
+        CkFiList b={0};
+        if (!ck_dg_take(d,"=") || !ck_fi_other(d,&b) || (a->n && b.n && a->d!=b.d)) return 0;
+        *truth=b.n==a->n;
+        for (int i=0;i<b.n;i++) if (!ck_fi_member(a,b.a[i],b.d)) *truth=0;
+    }
+    ck_la_space(&d->scan);
+    int n;
+    return !*d->scan.at && ck_word("distinct") && ck_tr_int(&n,a->n,a->n) && ck_tr_line();
+}
+static CkAnswer ck_finite_image(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    ck_sign_var=ck_index_sign=-1;
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkFi *q=calloc(1,sizeof *q);
+    char *source=NULL;
+    int truth=0,ok=0;
+    if (!q) { ck_unsupported("insufficient memory for finite images"); goto done; }
+    if (!ck_word("certificate") || !ck_word("finite-image") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    q->t.d.scan=(CkLaSource){.at=source,.work=&w};
+    q->t.compact=1;
+    for (int i=0;i<8;i++) q->value[i]=ck_num_int(1);
+    if (!ck_fi_proposition(q,&truth)) goto done;
+    const char *claim=truth?"true":"false";
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the cuts or the finite image do not justify this comparison");
+    free(source); free(q); *text=ck_cursor; *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+
+/* =============================================================================
+ * 328. CONTROLLO DI CARDINALITÀ E PRODOTTI TOPOLOGICI
+ * =============================================================================
+ *
+ * Si usa ZFC. I livelli 0,1,2,... rappresentano finiti di almeno due
+ * elementi, numerabile e beth successivi. La potenza di un insieme
+ * infinito ha il livello successivo (Cantor). Per le biiezioni tra due
+ * insiemi equipotenti infiniti bastano gli scambi su coppie disgiunte
+ * e il limite superiore dato dai grafici. Per le funzioni continue
+ * verso un Hausdorff di cardinalità del continuo bastano le costanti
+ * e la restrizione a una parte numerabile densa del dominio.
+ *
+ * Tutti gli spazi trattati sono Hausdorff non banali. Le proiezioni
+ * conservano la compattezza e la compattezza sequenziale. Si usano
+ * Tychonoff per i prodotti compatti e il procedimento diagonale per
+ * la proprietà sequenziale numerabile. Con almeno tanti indici quante
+ * parti di N, la successione delle valutazioni n -> (1_A(n))_A
+ * non ha sottosuccessione convergente: basta prendere A costituito
+ * dai termini di posto pari della sottosuccessione. Inoltre un sistema
+ * numerabile di intorni di base lascia libera almeno una coordinata.
+ *
+ * Per l^p la completezza segue passando al limite coordinata per
+ * coordinata nelle disuguaglianze di Cauchy sulle sezioni finite.
+ * Per p finito le successioni razionali a supporto finito sono dense.
+ * Per p infinito la famiglia binaria non numerabile ha distanza uno.
+ */
+enum { CK_PS_FIRST=1, CK_PS_DENSE=2, CK_PS_COMPACT=4, CK_PS_SEQ=8, CK_PS_COMPLETE=16,
+       CK_PS_COUNT=CK_PS_FIRST|CK_PS_DENSE, CK_PS_BOTH=CK_PS_COMPACT|CK_PS_SEQ,
+       CK_PS_ALL=CK_PS_COUNT|CK_PS_BOTH|CK_PS_COMPLETE };
+typedef struct { int beth,yes,no,dim,ends; } CkPs;
+static int ck_ps_decimal(CkDg *d,CkNum *v) {
+    int minus=ck_dg_take(d,"-");
+    ck_la_space(&d->scan);
+    if (!ck_dg_decimal(d,v)) return 0;
+    if (minus) *v=ck_num_neg(*v);
+    return 1;
+}
+static int ck_ps_parse(CkDg *d,CkPs *out,int depth,int word);
+static int ck_ps_factor(CkDg *d,CkPs *out,int depth,int word) {
+    if (depth>=32 || !ck_finite_step()) return 0;
+    CkPs x={2,CK_PS_COUNT|CK_PS_COMPLETE,CK_PS_BOTH,0,0},a,b;
+    if (ck_dg_take(d,"\\mathbb{N}")) {
+        if (!ck_dg_take(d,"_{0}")) ck_dg_take(d,"_0");
+        x.beth=1;
+    } else if (ck_dg_take(d,"\\mathbb{Z}")) x.beth=1;
+    else if (ck_dg_take(d,"\\mathbb{Q}")) x=(CkPs){1,CK_PS_COUNT,CK_PS_BOTH|CK_PS_COMPLETE,0,0};
+    else if (ck_dg_take(d,"\\mathbb{C}")) x.dim=2;
+    else if (ck_dg_take(d,"\\mathbb{R}")) x.dim=1;
+    else if (ck_dg_take(d,"I")) x=(CkPs){2,CK_PS_ALL,0,1,2};
+    else if (ck_dg_take(d,"\\ell^")) {
+        int unbounded=ck_dg_take(d,"{\\infty}") || ck_dg_take(d,"\\infty");
+        if (!unbounded && ck_dg_index(d,1)<=0) return 0;
+        if (!ck_dg_take(d,"(") || !(ck_dg_take(d,"\\mathbb{C}") || ck_dg_take(d,"\\mathbb{R}")) ||
+            !ck_dg_take(d,")")) return 0;
+        if (unbounded) { x.yes^=CK_PS_DENSE; x.no|=CK_PS_DENSE; }
+    } else if (ck_dg_take(d,"\\{")) {
+        CkNum f,g;
+        int distinct=0;
+        if (!ck_ps_decimal(d,&f)) return 0;
+        while (ck_dg_take(d,",")) {
+            if (!ck_ps_decimal(d,&g)) return 0;
+            if (ck_num_cmp(f,g)) distinct=1;
+        }
+        if (!ck_dg_take(d,"\\}") || !distinct) return 0;
+        x=(CkPs){0,CK_PS_ALL,0,0,0};
+    } else if (ck_dg_take(d,"\\mathcal{P}")) {
+        if (!ck_dg_take(d,"(") || !ck_ps_parse(d,&a,depth+1,0) || a.beth<1 || !ck_dg_take(d,")")) return 0;
+        x=(CkPs){.beth=a.beth+1};
+    } else {
+        int bij=ck_dg_take(d,"\\operatorname{Bij}");
+        if (bij || ck_dg_take(d,"C")) {
+            if (!ck_dg_take(d,"(") || !ck_ps_parse(d,&a,depth+1,0) || !ck_dg_take(d,",") ||
+                !ck_ps_parse(d,&b,depth+1,0) || !ck_dg_take(d,")")) return 0;
+            if (bij) {
+                if (a.beth<1 || a.beth!=b.beth) return 0;
+                x=(CkPs){.beth=a.beth+1};
+            } else {
+                if (!(a.yes&CK_PS_DENSE) || b.beth!=2 || !(b.yes|b.no)) return 0;
+                x=(CkPs){.beth=2};
+            }
+        } else {
+            int closed=ck_dg_take(d,"[");
+            CkNum l,r;
+            if ((!closed && (*d->scan.at!='(' || !ck_dg_take(d,"("))) || !ck_ps_decimal(d,&l) || !ck_dg_take(d,",")) return 0;
+            int ray=ck_dg_take(d,"+\\infty");
+            if (!ray && (!ck_ps_decimal(d,&r) || ck_num_cmp(l,r)>=0)) return 0;
+            int last=ck_dg_take(d,"]");
+            if (last?ray:(*d->scan.at!=')' || !ck_dg_take(d,")"))) return 0;
+            x.dim=1; x.ends=closed+last;
+            if (x.ends==2) { x.yes=CK_PS_ALL; x.no=0; }
+            if (!closed || (!last && !ray)) { x.yes&=~CK_PS_COMPLETE; x.no|=CK_PS_COMPLETE; }
+        }
+    }
+    if (!word && ck_dg_take(d,"^")) {
+        int braced=ck_dg_take(d,"{");
+        ck_la_space(&d->scan);
+        int n=0,rank=0;
+        if (isdigit((unsigned char)*d->scan.at)) {
+            n=ck_dg_index(d,0);
+            if (n<1) return 0;
+        } else {
+            if (!braced || !ck_ps_parse(d,&b,depth+1,0)) return 0;
+            rank=b.beth;
+        }
+        if (braced && !ck_dg_take(d,"}")) return 0;
+        if (rank>0) {
+            if (x.beth<=rank) x.beth=rank+1;
+            x.yes&=~CK_PS_COMPLETE; x.no&=~CK_PS_COMPLETE;
+            if (rank>=2 && (x.yes|x.no)) {
+                x.no|=CK_PS_FIRST|CK_PS_SEQ;
+                x.yes&=~(CK_PS_FIRST|CK_PS_SEQ|CK_PS_DENSE);
+            }
+        }
+        if (!n || x.dim>10000/n) x.dim=0; else x.dim*=n;
+        if (n!=1 && x.ends) x.ends=1;
+    }
+    *out=x;
+    return ck_status==CK_ACCEPTED;
+}
+static int ck_ps_parse(CkDg *d,CkPs *out,int depth,int word) {
+    CkPs x,y;
+    if (!ck_ps_factor(d,&x,depth,word)) return 0;
+    while (!word && ck_dg_take(d,"\\times")) {
+        if (!ck_ps_factor(d,&y,depth,0)) return 0;
+        if (y.beth>x.beth) x.beth=y.beth;
+        int spatial=(x.yes|x.no) && (y.yes|y.no);
+        x.yes&=y.yes; x.no|=y.no;
+        if (!spatial) x.yes=x.no=0;
+        if (!x.dim || !y.dim || x.dim+y.dim>10000) {
+            x.dim=0; x.yes&=~CK_PS_COMPLETE; x.no&=~CK_PS_COMPLETE;
+        } else {
+            x.dim+=y.dim;
+            x.ends=x.ends && y.ends?1:x.ends+y.ends;
+        }
+    }
+    *out=x;
+    return 1;
+}
+static int ck_ps_card(CkDg *d,int *rank) {
+    if (ck_dg_take(d,"\\aleph_{0}") || ck_dg_take(d,"\\aleph_0")) { *rank=1; return 1; }
+    if (!ck_dg_take(d,"|")) return 0;
+    CkPs x;
+    if (ck_dg_take(d,"\\bigcup_{")) {
+        int k=ck_topo_letter(&d->scan);
+        if (!k || k=='I' || !ck_dg_take(d,"\\in") || !ck_dg_take(d,"\\mathbb{N}")) return 0;
+        if (!ck_dg_take(d,"_0")) ck_dg_take(d,"_{0}");
+        if (!ck_dg_take(d,"}") || !ck_ps_parse(d,&x,0,1) || !ck_dg_take(d,"^{\\{1,\\ldots,") ||
+            ck_topo_letter(&d->scan)!=k || !ck_dg_take(d,"\\}}")) return 0;
+        if (!x.beth) x.beth=1;
+    } else if (!ck_ps_parse(d,&x,0,0) || !x.beth) return 0;
+    *rank=x.beth;
+    return ck_dg_take(d,"|");
+}
+
+/* 328b. L'invarianza del dominio riconosce le carte interne dei
+ * parallelepipedi della stessa dimensione. Il resto è l'unione
+ * delle facce incluse. Le facce di direzioni diverse si incontrano.
+ * Le dimensioni diverse si separano restringendo all'interno di
+ * dimensione maggiore e includendo quello spazio minore in un iperpiano.
+ * Per la topologia compatta-aperta la composizione è continua per
+ * compattezza locale. Per controllare l'inversa vicino all'identità
+ * si sceglie un intorno connesso V di chiusura compatta dentro U:
+ * una piccola parte connessa W di V deve incontrare f(V) e non
+ * incontrare f(frontiera V). Basta far cadere in W un punto di V
+ * ed evitare la chiusura di W con la frontiera. Segue W incluso
+ * in f(V). Su un compatto basta una famiglia finita di tali W.
+ * Due omeomorfismi crescenti affini a tratti su un intervallo interno
+ * non commutano se il primo muove un punto fisso del secondo in
+ * un punto non fisso. Si estendono agendo su una sola coordinata. */
+static int ck_ps_claim(CkDg *d) {
+    ck_la_space(&d->scan);
+    if (*d->scan.at=='|' || !strncmp(d->scan.at,"\\aleph",6)) {
+        int a,b;
+        if (!ck_ps_card(d,&a)) return -1;
+        int code=ck_dg_take(d,"=")?'=':ck_dg_take(d,"<")?'<':ck_dg_take(d,">")?'>':
+                 ck_dg_take(d,"\\le") || ck_dg_take(d,"\\leq")?'l':
+                 ck_dg_take(d,"\\ge") || ck_dg_take(d,"\\geq")?'g':
+                 ck_dg_take(d,"\\ne") || ck_dg_take(d,"\\neq")?'!':0;
+        if (!code || !ck_ps_card(d,&b)) return -1;
+        return strchr(a<b?"<l!":a>b?">g!":"=lg",code)!=NULL;
+    }
+    CkPs x,y;
+    int bit=ck_dg_take(d,"\\operatorname{FirstCountable}")?CK_PS_FIRST:
+            ck_dg_take(d,"\\operatorname{Compact}")?CK_PS_COMPACT:
+            ck_dg_take(d,"\\operatorname{Complete}")?CK_PS_COMPLETE:
+            ck_dg_take(d,"\\operatorname{SequentiallyCompact}")?CK_PS_SEQ:
+            ck_dg_take(d,"\\operatorname{Separable}")?CK_PS_DENSE:
+            ck_dg_take(d,"\\operatorname{Hausdorff}")?-1:0;
+    if (bit) {
+        if (!ck_dg_take(d,"(") || !ck_ps_parse(d,&x,0,0) || !ck_dg_take(d,")") || !(x.yes|x.no)) return -1;
+        return bit<0 || (x.yes&bit)?1:(x.no&bit)?0:-1;
+    }
+    int abelian=ck_dg_take(d,"\\operatorname{Abelian}");
+    if (abelian && !ck_dg_take(d,"((")) return -1;
+    int maps=ck_dg_take(d,"\\operatorname{Homeo}");
+    if (maps?!ck_dg_take(d,"("):abelian) return -1;
+    ck_la_space(&d->scan);
+    const char *start=d->scan.at;
+    if (!ck_ps_parse(d,&x,0,0) || !x.dim) return -1;
+    size_t n=(size_t)(d->scan.at-start);
+    if (!ck_dg_take(d,maps?",":"\\not\\cong")) return -1;
+    ck_la_space(&d->scan);
+    const char *other=d->scan.at;
+    if (!ck_ps_parse(d,&y,0,0) || !y.dim) return -1;
+    int equal=n==(size_t)(d->scan.at-other) && !memcmp(start,other,n);
+    if (maps) {
+        if (!ck_dg_take(d,")")) return -1;
+        if (abelian) return equal && ck_dg_take(d,",") && ck_dg_take(d,"\\circ") && ck_dg_take(d,"))")?0:-1;
+        if (ck_dg_take(d,"\\in")) return equal && ck_dg_take(d,"\\mathbf{TopGrp}")?1:-1;
+        if (!ck_dg_take(d,"=") || !ck_dg_take(d,"\\emptyset")) return -1;
+    }
+    if (x.dim!=y.dim || x.ends!=y.ends) return 1;
+    return equal?0:-1;
+}
+static CkAnswer ck_product_spaces(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkDg d={.scan={.work=&w}};
+    int ok=0,truth=1,count=0;
+    char *source=NULL,values[65]={0};
+    if (!ck_word("certificate") || !ck_word("product-spaces") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    d.scan.at=source;
+    do {
+        int neg=ck_dg_take(&d,"\\neg"),v=ck_ps_claim(&d);
+        if (v<0 || count>=64) goto done;
+        values[count++]=(char)('0'+v);
+        if (neg==v) truth=0;
+    } while (ck_dg_take(&d,"\\land"));
+    ck_la_space(&d.scan);
+    if (*d.scan.at || !ck_word("atoms") || !ck_word(values) || !ck_tr_line()) goto done;
+    const char *claim=truth?"true":"false";
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the product space invariants do not establish this claim");
+    free(source); *text=ck_cursor; *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+
+/* =============================================================================
+ * 329. VERIFICA DEL CALCOLO CON PARAMETRI REALI
+ * =============================================================================
+ *
+ * Per ogni parametro strettamente positivo il verificatore usa il
+ * quadrato di una nuova coordinata positiva. Così le radici di
+ * monomi sono prodotti con esponenti interi e la derivata rispetto
+ * al parametro x=z^2 è (1/(2z)) volte quella rispetto a z.
+ * Le altre coordinate restano inalterate. La sostituzione è biunivoca
+ * nel dominio indicato e non certifica divisioni nei punti di bordo.
+ */
+typedef struct {
+    CkDg d;
+    int segment,improper,divisor,direct;
+    CkRat from,to;
+    int wave,binding,nonreal[CK_MAX_VARS];
+    int index[256],used,strict[CK_MAX_VARS],edge[CK_MAX_VARS],kind[CK_MAX_VARS];
+    CkRat arg[CK_MAX_VARS];
+    int bad,weak,depth;
+    int boxes,interval[CK_MAX_VARS];
+    CkNum low[CK_MAX_VARS],high[CK_MAX_VARS];
+    int equation,positive[CK_MAX_VARS],nn[CK_MAX_VARS],quarter[CK_MAX_VARS],roots,derivatives;
+} CkPcl;
+typedef struct { int size; CkRat item[8]; } CkPclValue;
+static CkRat ck_pcl_number(CkNum v) { return ck_rat_poly(ck_poly_number(v)); }
+static CkRat ck_pcl_symbol(int k) { return ck_rat_poly(ck_poly_variable(k)); }
+static CkRat ck_pcl_base(CkPcl *p,int k) {
+    CkRat r=ck_pcl_symbol(k);
+    return p->strict[k]?ck_rat_mul(r,r):r;
+}
+/* 329e. Un termine di segno noto può annullarsi se un fattore
+ * non è strettamente positivo. Un solo termine strettamente
+ * positivo basta per rendere positiva una somma non negativa. */
+static int ck_peq_strict(const CkPcl *p,int j) {
+    return p->strict[j] || p->positive[j] || p->kind[j]=='e';
+}
+static int ck_peq_coefficients(const CkPcl *p,CkPoly a) {
+    if (!a.count) return 0;
+    int sign=ck_num_sign(a.term[0].coef),interior=0;
+    for (int i=0;i<a.count;i++) {
+        CkTerm t=a.term[i];
+        if (ck_num_sign(t.coef)!=sign) return 0;
+        int all=1;
+        for (int j=0;j<CK_MAX_VARS;j++) if (t.e[j] && !ck_peq_strict(p,j)) {
+            if ((t.e[j]&1) && !p->nn[j]) return 0;
+            all=0;
+        }
+        interior|=all;
+    }
+    return sign*(interior?2:1);
+}
+/* 331d. Per un trinomio si verifica l'identità fra gli esponenti
+ * e il segno del determinante della matrice simmetrica 2 per 2.
+ * Con determinante positivo basta che almeno una delle due basi
+ * monomiali non possa annullarsi. */
+static int ck_peq_binary(const CkPcl *p,CkPoly a) {
+    if (a.count!=3) return 0;
+    for (int u=0;u<2;u++) for (int v=u+1;v<3;v++) {
+        CkTerm x=a.term[u],y=a.term[v],z=a.term[3-u-v];
+        int s=ck_num_sign(x.coef),good=1,first=1,last=1;
+        if (!s || s!=ck_num_sign(y.coef)) continue;
+        for (int j=0;j<CK_MAX_VARS;j++) {
+            if (x.e[j]<0 || y.e[j]<0 || (x.e[j]&1) || (y.e[j]&1) || (int)x.e[j]+y.e[j]!=2*z.e[j]) good=0;
+            if (!ck_peq_strict(p,j)) {
+                if (x.e[j]) first=0;
+                if (y.e[j]) last=0;
+            }
+        }
+        if (!good) continue;
+        CkNum diagonal=ck_num_mul(x.coef,y.coef);
+        CkNum half=ck_num_mul(z.coef,ck_num_inv(ck_num_int(2)));
+        int test=ck_num_cmp(diagonal,ck_num_mul(half,half));
+        if (test>=0) return s*(1+(test>0 && (first || last)));
+    }
+    return 0;
+}
+
+/* Nel prodotto degli intervalli, x=(a+bt)/(1+t) percorre (a,b)
+ * per t>0 e aggiunge a per t=0. Si moltiplica per una potenza di
+ * 1+t comune a tutti i monomi, strettamente positiva. Un polinomio
+ * di segno debole conserva il segno al limite. Per il segno stretto
+ * su [a,b] si considerano tutte le combinazioni dei lati inclusi,
+ * anche i vertici in cui si potrebbero annullare tutti i termini.
+ * L'espansione avviene monomio per monomio, senza usare i coefficienti
+ * intermedi del produttore. */
+static int ck_peq_box(CkPcl *p,CkPoly a,int first) {
+    for (int k=first;k<p->used;k++) if (p->interval[k]) {
+        int degree=0;
+        for (int i=0;i<a.count;i++) if (a.term[i].e[k]>degree) degree=a.term[i].e[k];
+        if (!degree) continue;
+        if (degree>16 || !ck_finite_step()) return 0;
+        int mode=p->interval[k],result=0;
+        p->positive[k]=mode==1;
+        p->nn[k]=1;
+        for (int pass=0;pass<(mode==4?2:1);pass++) {
+            CkNum u=p->low[k],v=p->high[k];
+            if (pass || mode==3) { CkNum swap=u;u=v;v=swap; }
+            CkPoly t=ck_poly_variable(k);
+            CkPoly num=ck_poly_add(ck_poly_number(u),ck_poly_mul(ck_poly_number(v),t),0);
+            CkPoly den=ck_poly_add(t,ck_poly_number(ck_num_int(1)),0);
+            CkPoly sum={0};
+            for (int i=0;i<a.count;i++) {
+                if (!ck_finite_step() || ck_status!=CK_ACCEPTED) return 0;
+                CkTerm term=a.term[i];
+                int exp=term.e[k]; if (exp<0) return 0;
+                term.e[k]=0;
+                CkPoly piece=ck_poly_mul(ck_poly_number(term.coef),ck_monomial(&term));
+                piece=ck_poly_mul(piece,ck_poly_power(num,exp));
+                piece=ck_poly_mul(piece,ck_poly_power(den,degree-exp));
+                sum=ck_poly_add(sum,piece,0);
+            }
+            if (ck_status!=CK_ACCEPTED) return 0;
+            int sign=ck_peq_box(p,sum,k+1);
+            if (!sign || (pass && result*sign<=0)) return 0;
+            result=sign;
+            if (abs(sign)==1) return sign;
+        }
+        return result;
+    }
+    int s=ck_peq_coefficients(p,a);
+    return s?s:ck_peq_binary(p,a);
+}
+static int ck_peq_orientation(const CkPcl *p,CkPoly a) {
+    int basic=ck_peq_coefficients(p,a);
+    if (abs(basic)==2 || !a.count) return basic;
+    int square=ck_peq_binary(p,a);
+    if (abs(square)==2) return square;
+    if (p->boxes) {
+        CkPcl local=*p;
+        int sign=ck_peq_box(&local,a,1);
+        if (sign) return sign;
+    }
+    return basic?basic:square;
+}
+
+static int ck_peq_nonnegative(const CkPcl *p,CkRat a) {
+    if (!a.num.count) return 1;
+    int n=ck_peq_orientation(p,a.num),d=ck_peq_orientation(p,a.den);
+    if (d!=2 && d!=-2) return 0;
+    if (n*d>0) return 1;
+    if (a.num.count!=2) return 0;
+    /* Per seno e coseno il modulo è al più uno. */
+    CkPoly unit=ck_poly_number(ck_num_int(d/2));
+    CkPoly other=ck_poly_add(a.num,unit,1);
+    for (int i=1;i<p->used;i++) if (p->kind[i]=='s' || p->kind[i]=='c') {
+        CkPoly v=ck_poly_variable(i);
+        if (ck_poly_equal(other,v) || !ck_poly_add(other,v,0).count) return 1;
+    }
+    return 0;
+}
+static CkRat ck_peq_surd(CkPcl *p,CkRat x) {
+    if (!ck_peq_nonnegative(p,x)) { p->bad=1;return ck_rat_int(0); }
+    if (!x.num.count) return ck_rat_int(0);
+    for (int j=1;j<p->used;j++) if (p->kind[j]=='r' && ck_fc_same(p->arg[j],x)) return ck_pcl_symbol(j);
+    if (p->used>=CK_MAX_VARS) { p->bad=1; return ck_rat_int(0); }
+    int i=p->used++;
+    p->kind[i]='r';
+    p->nn[i]=1;
+    int s=ck_peq_orientation(p,x.num);
+    p->positive[i]=s==2 || s==-2;
+    p->arg[i]=x;
+    p->roots++;
+    return ck_pcl_symbol(i);
+}
+
+/* Gli estremi del quadrante contano separatamente. Al suo estremo
+ * sinistro il seno si annulla, a quello destro il coseno. */
+static void ck_peq_angle(CkPcl *p,int j) {
+    if (p->kind[j]!='s' && p->kind[j]!='c') return;
+    for (int k=1;k<j;k++) if (!p->kind[k] && (p->nn[k] || ck_peq_strict(p,k)) &&
+        p->quarter[k] && ck_fc_same(p->arg[j],ck_pcl_base(p,k))) {
+        p->nn[j]=1;
+        p->positive[j]=p->kind[j]=='c'?p->quarter[k]==2:ck_peq_strict(p,k);
+    }
+}
+
+static int ck_pcl_sign(CkPcl *p,CkPoly a) {
+    if (p->equation) return ck_peq_orientation(p,a)/2;
+    if (!a.count) return 0;
+    int s=ck_num_sign(a.term[0].coef);
+    for (int i=0;i<a.count;i++) {
+        CkTerm t=a.term[i];
+        if (ck_num_sign(t.coef)!=s) return 0;
+        for (int k=0;k<CK_MAX_VARS;k++) if (t.e[k] && !p->strict[k] &&
+                !(p->direct && p->positive[k]) && p->kind[k]!=(p->wave?'r':'e') && p->kind[k]!='R') return 0;
+    }
+    return s;
+}
+/* 329f. La variabile d'integrazione è il quadrato della
+ * coordinata j. Si richiede una funzione affine in quel quadrato,
+ * priva di dipendenze indirette, poi si valutano entrambi gli
+ * estremi. Due segni stretti uguali escludono ogni polo interno. */
+static int ck_pcl_line(const CkPcl *p,CkPoly u,int j,CkRat *fixed,CkRat *rate) {
+    CkPoly parts[2]={0};
+    for (int i=0;i<u.count;i++) {
+        CkTerm t=u.term[i];
+        if (t.e[j]!=0 && t.e[j]!=2) return 0;
+        for (int k=1;k<p->used;k++) if (t.e[k] && p->kind[k]) return 0;
+        int b=t.e[j]/2;
+        t.e[j]=0;
+        parts[b]=ck_poly_add(parts[b],ck_poly_build(&t,1),0);
+    }
+    *fixed=ck_rat_poly(parts[0]);
+    *rate=ck_rat_poly(parts[1]);
+    return ck_status==CK_ACCEPTED;
+}
+static int ck_pcl_segment(CkPcl *p,CkPoly v,int j,CkRat a,CkRat b,CkRat *lo,CkRat *hi,CkRat *slope) {
+    CkRat c;
+    if (!ck_pcl_line(p,v,j,&c,slope)) return 0;
+    *lo=ck_rat_add(ck_rat_mul(a,*slope),c,0);
+    *hi=ck_rat_add(ck_rat_mul(b,*slope),c,0);
+    int s=ck_pcl_sign(p,lo->num)*ck_pcl_sign(p,lo->den);
+    return s && s==ck_pcl_sign(p,hi->num)*ck_pcl_sign(p,hi->den);
+}
+
+
+/* 329h. Generatori algebrici con ramo positivo. Ogni termine
+ * del radicando è non negativo e almeno uno è sempre positivo.
+ * La radice non è una coordinata libera: la derivata del vincolo
+ * u^2=P è 2u du=dP. Non si può usare u per confutare formalmente
+ * un'identità come se potesse assumere valori arbitrari. */
+static CkRat ck_pcl_radical(CkPcl *p,CkRat a) {
+    if (a.den.count!=1 || ck_peq_coefficients(p,a.den)!=2 || ck_peq_coefficients(p,a.num)!=2) {
+        p->bad=1;return ck_rat_int(0);
+    }
+    for (int j=1;j<p->used;j++) if (p->kind[j] && (ck_poly_uses(a.num,j) || ck_poly_uses(a.den,j))) {
+        p->bad=1;return ck_rat_int(0);
+    }
+    for (int j=1;j<p->used;j++) if (p->kind[j]=='R' && ck_fc_same(a,p->arg[j])) return ck_pcl_symbol(j);
+    if (p->used>=CK_MAX_VARS) { p->bad=1;return ck_rat_int(0); }
+    int j=p->used++;
+    p->kind[j]='R';p->positive[j]=1;p->arg[j]=a;
+    return ck_pcl_symbol(j);
+}
+static int ck_pcl_radial_base(CkPcl *p,CkRat a) {
+    return p->improper && a.num.count==2 && ck_poly_uses(a.num,p->improper) && ck_poly_equal(a.den,ck_poly_number(ck_num_int(1)));
+}
+
+static CkRat ck_pcl_over(CkPcl *p,CkRat a,CkRat b) {
+    if (ck_pcl_radial_base(p,b)) b=ck_rat_power(ck_pcl_radical(p,b),2);
+    if (p->bad) return ck_rat_int(0);
+    if (!ck_pcl_sign(p,b.num)) {
+        CkRat l,r,m;
+        if (!p->segment || !ck_pcl_segment(p,b.num,p->segment,p->from,p->to,&l,&r,&m)) {
+            p->bad=1; return ck_rat_int(0);
+        }
+    }
+    return ck_rat_div(a,b);
+}
+/* Il confronto log(u)=r log(v) richiede due basi positive:
+ * si controlla u^d=v^n per r=n/d. Anche quando il logaritmo si
+ * semplifica rimangono i vincoli originari di dominio. */
+static CkRat ck_pcl_log(CkPcl *p,CkRat a) {
+    if (ck_pcl_sign(p,a.num)*ck_pcl_sign(p,a.den)!=1) { p->bad=1;return ck_rat_int(0); }
+    if (ck_poly_equal(a.num,a.den)) return ck_rat_int(0);
+    for (int i=1;i<p->used;i++) if (p->kind[i]=='l') {
+        CkRat b=p->arg[i];
+        for (int n=1;n<=2;n++) for (int d=1;d<=3-n;d++) {
+            CkRat lhs=ck_rat_power(a,d),rhs=ck_rat_power(b,n);
+            int sign=ck_fc_same(lhs,rhs)?1:ck_fc_same(ck_rat_mul(lhs,rhs),ck_rat_int(1))?-1:0;
+            if (sign) return ck_rat_div(ck_rat_mul(ck_rat_int(sign*n),ck_pcl_symbol(i)),ck_rat_int(d));
+        }
+    }
+    if (p->used>=CK_MAX_VARS) { p->bad=1;return ck_rat_int(0); }
+    p->arg[p->used]=a; p->kind[p->used]='l';
+    return ck_pcl_symbol(p->used++);
+}
+
+
+/* 338a. Il verificatore mantiene i come coordinata distinta. Il
+ * test di segno ammette solo prodotti di fattori strettamente
+ * positivi reali. Qui exp(z) può essere complesso e una somma
+ * di esponenziali non è un divisore automaticamente ammesso. */
+static CkRat ck_wmo_root(CkPcl *p,CkRat a) {
+    if (ck_pcl_sign(p,a.num)*ck_pcl_sign(p,a.den)!=1) { p->bad=1;return ck_rat_int(0); }
+    for (int i=1;i<p->used;i++) if (p->kind[i]=='r' && ck_fc_same(a,p->arg[i])) return ck_pcl_symbol(i);
+    if (p->used>=CK_MAX_VARS) { p->bad=1;return ck_rat_int(0); }
+    p->kind[p->used]='r';p->arg[p->used]=a;
+    return ck_pcl_symbol(p->used++);
+}
+static CkRat ck_pcl_power(CkPcl *p,CkRat a,int n,int half) {
+    if (n>64 || n< -64 || (n<=0 && !ck_pcl_sign(p,a.num))) p->bad=1;
+    if (p->bad) return ck_rat_int(0);
+    if (!half && n && (n<0 || p->divisor) && ck_pcl_radial_base(p,a)) return ck_rat_power(ck_pcl_radical(p,a),2*n);
+    if (p->wave && half) a=ck_wmo_root(p,a);
+    else if (p->equation && half) a=ck_peq_surd(p,a);
+    else if (half && a.num.count>1) a=ck_pcl_radical(p,a);
+    else if (half) {
+        if (a.num.count!=1 || a.den.count!=1 || ck_pcl_sign(p,a.num)*ck_pcl_sign(p,a.den)!=1) {
+            p->bad=1; return ck_rat_int(0);
+        }
+        CkTerm x=a.num.term[0],y=a.den.term[0];
+        CkNum c=ck_num_mul(x.coef,ck_num_inv(y.coef)),root;
+        if (!ck_fz_exact_root(c,2,&root)) { p->bad=1; return ck_rat_int(0); }
+        a=ck_pcl_number(root);
+        for (int j=0;j<p->used;j++) {
+            int e=x.e[j]-y.e[j];
+            if (e%2) { p->bad=1; return ck_rat_int(0); }
+            if (e) a=ck_rat_mul(a,ck_rat_power(ck_pcl_symbol(j),e/2));
+        }
+    }
+    return ck_rat_power(a,n);
+}
+
+/* Due fasi differiscono di k mezzi giri se il loro rapporto di
+ * differenza con pi è un intero. Il test non usa valori numerici di pi. */
+static int ck_pcl_quadrant(CkRat diff,int *quadrant) {
+    CkPoly den=ck_poly_mul(diff.den,ck_poly_variable(0));
+    CkPoly num=ck_poly_mul(diff.num,ck_poly_number(ck_num_int(2)));
+    if (!den.count || !num.count) return 0;
+    CkNum k=ck_num_mul(num.term[0].coef,ck_num_inv(den.term[0].coef));
+    __int128 h,m;
+    if (!ck_num_small_parts(k,&h,&m) || m!=1 || !ck_poly_equal(ck_poly_mul(den,ck_poly_number(k)),num)) return 0;
+    *quadrant=(int)((h%4+4)%4);
+    return 1;
+}
+static int ck_wmo_sign(CkRat difference) {
+    if (!difference.num.count) return 1;
+    int quadrant;
+    CkRat angle={difference.num,ck_poly_mul(difference.den,ck_poly_variable(1))};
+    if (!ck_pcl_quadrant(angle,&quadrant) || quadrant%2) return 0;
+    return quadrant?-1:1;
+}
+static CkRat ck_wmo_exponential(CkPcl *p,CkRat z) {
+    int sign=ck_wmo_sign(z);
+    if (sign) return ck_rat_int(sign);
+    for (int i=2;i<p->used;i++) if (p->kind[i]=='e') {
+        int relative=ck_wmo_sign(ck_rat_add(p->arg[i],z,1));
+        if (relative) return ck_rat_mul(ck_rat_int(relative),ck_pcl_symbol(i));
+    }
+    if (p->used>=CK_MAX_VARS) { p->bad=1;return ck_rat_int(0); }
+    p->kind[p->used]='e';p->arg[p->used]=z;
+    return ck_pcl_symbol(p->used++);
+}
+
+/* Per le funzioni intere seno e coseno valgono le identità di
+ * Eulero anche su argomenti complessi. I segni seguono da 1/i=-i. */
+static CkRat ck_wmo_apply(CkPcl *p,int fn,CkRat z) {
+    if (fn=='e') return ck_wmo_exponential(p,z);
+    CkRat w=ck_rat_mul(z,ck_pcl_symbol(1));
+    CkRat a=ck_wmo_exponential(p,w);
+    CkRat b=ck_wmo_exponential(p,ck_rat_mul(w,ck_rat_int(-1)));
+    CkRat v=ck_rat_add(a,b,fn=='s');
+    if (fn=='s') v=ck_rat_mul(v,ck_pcl_symbol(1));
+    return ck_rat_div(v,ck_rat_int(fn=='s'?-2:2));
+}
+
+/* Il prodotto per il coniugato è il quadrato del modulo. I
+ * parametri complessi liberi non sono fissati dalla coniugazione.
+ * Una radice reale positiva è invece fissata. */
+static CkRat ck_wmo_conjugate(CkPcl *p,CkRat z,int depth) {
+    CkRat parts[2];
+    if (depth>8 || !ck_finite_step()) { p->bad=1;return ck_rat_int(0); }
+    for (int side=0;side<2;side++) {
+        CkPoly poly=side?z.den:z.num;
+        parts[side]=ck_rat_int(0);
+        for (int i=0;i<poly.count;i++) {
+            CkTerm t=poly.term[i];
+            CkRat m=ck_pcl_number((t.e[1]&1)?ck_num_neg(t.coef):t.coef);
+            for (int k=0;k<CK_MAX_VARS;k++) if (t.e[k]) {
+                if (k>=p->used || p->nonreal[k]) { p->bad=1;return ck_rat_int(0); }
+                CkRat variable=ck_pcl_symbol(k);
+                if (p->kind[k]=='e') {
+                    CkRat argument=ck_wmo_conjugate(p,p->arg[k],depth+1);
+                    variable=ck_wmo_exponential(p,argument);
+                }
+                m=ck_rat_mul(m,ck_rat_power(variable,t.e[k]));
+            }
+            parts[side]=ck_rat_add(parts[side],m,0);
+        }
+    }
+    return ck_pcl_over(p,parts[0],parts[1]);
+}
+
+
+static CkRat ck_pcl_apply(CkPcl *p,int fn,CkRat a) {
+    if (p->wave) return ck_wmo_apply(p,fn,a);
+    if (!a.num.count) return ck_rat_int(fn!='s');
+    int k;
+    if (fn!='e' && ck_pcl_quadrant(a,&k)) {
+        int u=fn=='c'?1:0,v=fn=='c'?0:1;
+        for (int j=0;j<k;j++) { int t=u; u=v; v=-t; }
+        return ck_rat_int(u);
+    }
+    for (int j=1;j<p->used;j++) if (p->kind[j]==fn) {
+        CkRat diff=ck_rat_add(p->arg[j],a,1);
+        if (!diff.num.count) return ck_pcl_symbol(j);
+        /* exp(x) exp(-x) = 1 su tutto il dominio reale. */
+        if (fn=='e' && p->equation && ck_fc_same(ck_rat_mul(a,ck_rat_int(-1)),p->arg[j]))
+            return ck_rat_div(ck_rat_int(1),ck_pcl_symbol(j));
+        if (fn!='e' && ck_pcl_quadrant(diff,&k) && !(k&1))
+            return ck_rat_mul(ck_rat_int(k?-1:1),ck_pcl_symbol(j));
+    }
+    if (p->used>=CK_MAX_VARS) { p->bad=1; return ck_rat_int(0); }
+    p->kind[p->used]=fn;
+    p->arg[p->used]=a;
+    if (p->equation) ck_peq_angle(p,p->used);
+    return ck_pcl_symbol(p->used++);
+}
+static CkRat ck_pcl_partial(CkRat v,int j) {
+    CkPoly a=ck_poly_mul(ck_gcell_partial(v.num,j),v.den);
+    CkPoly b=ck_poly_mul(v.num,ck_gcell_partial(v.den,j));
+    return (CkRat){ck_poly_add(a,b,1),ck_poly_mul(v.den,v.den)};
+}
+static CkRat ck_pcl_diff(CkPcl *p,CkRat v,int j,int level) {
+    if (p->equation || p->wave) {
+        p->derivatives=1;
+        if (p->roots) { p->bad=1;return ck_rat_int(0); }
+    }
+    if (level>12 || p->bad || !ck_finite_step()) { p->bad=1; return ck_rat_int(0); }
+    CkRat sum=ck_pcl_partial(v,j);
+    if (p->strict[j]) sum=ck_pcl_over(p,sum,ck_rat_mul(ck_rat_int(2),ck_pcl_symbol(j)));
+    int n=p->used;
+    for (int k=1;k<n && !p->bad;k++) if (p->kind[k]) {
+        CkRat partial=ck_pcl_partial(v,k);
+        if (!partial.num.count) continue;
+        int op=p->kind[k];
+        if (op=='r') { p->bad=1;return ck_rat_int(0); }
+        CkRat factor=op=='R'?ck_pcl_over(p,ck_rat_int(1),ck_rat_mul(ck_rat_int(2),ck_pcl_symbol(k))):
+                     op=='e'?ck_pcl_symbol(k):op=='l'?ck_pcl_over(p,ck_rat_int(1),p->arg[k]):
+                     ck_pcl_apply(p,op=='c'?'s':'c',p->arg[k]);
+        CkRat slope=ck_pcl_diff(p,p->arg[k],j,level+1);
+        sum=ck_rat_add(sum,ck_rat_mul(partial,ck_rat_mul(factor,slope)),op=='c');
+    }
+    return sum;
+}
+
+/* Nella coordinata t=z^2 l'integrale di z^m dt diventa quello
+ * di 2 z^(m+1) dz. L'estremo infinito richiede m+2 negativo,
+ * quello nullo m+2 positivo. Per l'esponenziale deve essere
+ * esattamente exp(-a z^2), con a positivo e indipendente da z.
+ * Il momento di ordine n>=0 su [0,+infinito) vale n!/a^(n+1)
+ * per integrazione per parti e decadimento di z^n exp(-a z). */
+static CkRat ck_pcl_edge_power(CkPcl *p,CkRat x,int e) {
+    if (e>0 && !x.num.count) return ck_rat_int(0);
+    return e%2?ck_pcl_power(p,x,e,1):ck_pcl_power(p,x,e/2,0);
+}
+static int ck_pcl_edge_kind(CkPcl *p,CkRat v) {
+    if (!v.num.count) return 0;
+    if (ck_pcl_sign(p,v.num)*ck_pcl_sign(p,v.den)==1) return 1;
+    for (int i=1;i<p->used;i++) if (p->edge[i] && !ck_rat_add(v,ck_pcl_base(p,i),1).num.count) return 0;
+    return -1;
+}
+/* 329g. Per s=sin u, c=cos u la derivata di s^(m-1)c^(n+1)
+ * è (m-1)s^(m-2)c^n - (m+n)s^m c^n. Si accumulano le differenze
+ * ai bordi e si riducono le potenze di due in due. Per m=0 si
+ * usa la derivata di s c^(n-1). La divisione per la pendenza
+ * corregge il cambio di variabile anche se inverte l'orientamento. */
+static int ck_pcl_trig(CkPcl *p,int j,CkRat a,CkRat b,CkRat phase,int m,int n,CkRat *out) {
+    CkRat fixed,rate,zero;
+    if (!ck_pcl_line(p,phase.num,j,&fixed,&rate) || !ck_pcl_line(p,phase.den,j,&zero,out) ||
+        out->num.count || !ck_pcl_sign(p,rate.num) || !ck_pcl_sign(p,zero.num)) return 0;
+    fixed=ck_rat_div(fixed,zero);rate=ck_rat_div(rate,zero);
+    CkRat start=ck_rat_add(fixed,ck_rat_mul(a,rate),0),end=ck_rat_add(fixed,ck_rat_mul(b,rate),0);
+    CkRat sa=ck_pcl_apply(p,'s',start),ca=ck_pcl_apply(p,'c',start);
+    CkRat sb=ck_pcl_apply(p,'s',end),cb=ck_pcl_apply(p,'c',end);
+    CkRat scale=ck_rat_int(1),value=ck_rat_int(0);
+    while (m+n>0) {
+        if (!ck_finite_step()) return 0;
+        int k=m?m-1:1,l=m?n+1:n-1;
+        CkRat x=ck_rat_mul(ck_rat_power(sa,k),ck_rat_power(ca,l));
+        CkRat y=ck_rat_mul(ck_rat_power(sb,k),ck_rat_power(cb,l));
+        scale=ck_rat_div(scale,ck_rat_int(m+n));
+        value=ck_rat_add(value,ck_rat_mul(scale,ck_rat_add(y,x,1)),m!=0);
+        scale=ck_rat_mul(scale,ck_rat_int(m?m-1:n-1));
+        if (m==1 || (!m && n==1)) break;
+        if (m) m-=2;
+        else n-=2;
+    }
+    value=ck_rat_add(value,ck_rat_mul(scale,ck_rat_add(end,start,1)),0);
+    *out=ck_pcl_over(p,value,rate);
+    return !p->bad && ck_status==CK_ACCEPTED;
+}
+static int ck_pcl_affine(CkPcl *p,int j,CkRat a,CkRat b,CkRat v,CkRat *out) {
+    CkRat c,s,r,x,y;
+    if (!ck_pcl_line(p,v.num,j,&c,&s) || s.num.count ||
+        !ck_pcl_segment(p,v.den,j,a,b,&x,&y,&r)) return 0;
+    /* Per D(t)=rt+s senza zeri la derivata di log|D| è r/D.
+     * Il rapporto dei due valori ha segno positivo. */
+    if (!r.num.count) *out=ck_pcl_over(p,ck_rat_mul(c,ck_rat_add(b,a,1)),x);
+    else *out=ck_rat_mul(ck_pcl_over(p,c,r),ck_pcl_log(p,ck_rat_div(y,x)));
+    return !p->bad && ck_status==CK_ACCEPTED;
+}
+
+
+/* 329i. Il verificatore sostituisce x=(a/b)tan(u). Nella
+ * coordinata x=z^2 il termine quadratico è quello di grado quattro.
+ * Resta il prodotto sin(u)^m cos(u)^l da zero a pi/2 con
+ * l=q-m-2. Due esponenti non negativi garantiscono la convergenza.
+ * Integrando per parti, l'integrale è il rapporto fra il prodotto
+ * (m-1)!!(l-1)!! e (m+l)!!, moltiplicato per pi/2 se m e l
+ * sono entrambi pari. I casi iniziali integrano 1, sin(u) o
+ * cos(u). I fattoriali doppi di zero e meno uno valgono uno. */
+static CkNum ck_pcl_double_factorial(int n) {
+    CkNum v=ck_num_int(1);
+    for (;n>1;n-=2) v=ck_num_mul(v,ck_num_int(n));
+    return v;
+}
+static int ck_pcl_radial(CkPcl *p,int j,CkRat base,int e,int order,CkRat *result) {
+    if (e<0 || e%2 || order>64 || order<e/2+2 || base.num.count!=2 ||
+        !ck_poly_equal(base.den,ck_poly_number(ck_num_int(1)))) return 0;
+    int m=e/2,l=order-m-2;
+    int index=base.num.term[0].e[j]?1:0;
+    CkTerm f=base.num.term[index],g=base.num.term[1-index];
+    if (f.e[j] || g.e[j]!=4) return 0;
+    g.e[j]=0;
+    CkRat a=ck_pcl_power(p,ck_rat_poly(ck_poly_build(&f,1)),1,1);
+    CkRat b=ck_pcl_power(p,ck_rat_poly(ck_poly_build(&g,1)),1,1);
+    if (p->bad || ck_status!=CK_ACCEPTED) return 0;
+    CkNum t=ck_num_mul(ck_pcl_double_factorial(m-1),ck_pcl_double_factorial(l-1));
+    t=ck_num_mul(t,ck_num_inv(ck_pcl_double_factorial(m+l)));
+    CkRat r=ck_pcl_number(t);
+    if (!(m%2) && !(l%2)) r=ck_rat_mul(r,ck_rat_div(ck_pcl_symbol(0),ck_rat_int(2)));
+    *result=ck_pcl_over(p,r,ck_rat_mul(ck_rat_power(a,l+1),ck_rat_power(b,m+1)));
+    return !p->bad && ck_status==CK_ACCEPTED;
+}
+
+static int ck_pcl_primitive(CkPcl *p,int j,CkRat a,CkRat b,int inf,CkRat v,CkRat *out) {
+    int l=ck_pcl_edge_kind(p,a),u=inf?1:ck_pcl_edge_kind(p,b);
+    if (l<0 || u<0) return 0;
+    if (v.den.count!=1)
+        return !inf && !p->equation && ck_pcl_affine(p,j,a,b,v,out);
+    *out=ck_rat_int(0);
+    for (int i=0;i<v.num.count;i++) {
+        CkTerm t=v.num.term[i],h=v.den.term[0];
+        int e=t.e[j]-h.e[j],exp=0,phase=0,powers[2]={0},root=0,order=0;
+        if (e< -60 || e>60) return 0;
+        t.e[j]=h.e[j]=0;
+        for (int k=1;k<p->used;k++) if (p->kind[k] && (t.e[k] || h.e[k])) {
+            if (p->kind[k]=='R') {
+                if (!ck_poly_uses(p->arg[k].num,j) && !ck_poly_uses(p->arg[k].den,j)) continue;
+                if (root || h.e[k]<=t.e[k] || h.e[k]-t.e[k]>64) return 0;
+                root=k;order=h.e[k]-t.e[k];
+                t.e[k]=h.e[k]=0;
+                continue;
+            }
+            if (!p->equation && (p->kind[k]=='s' || p->kind[k]=='c')) {
+                if (h.e[k] || !t.e[k] || t.e[k]>16 || (phase && !ck_fc_same(p->arg[phase],p->arg[k]))) return 0;
+                phase=k;
+                powers[p->kind[k]=='c']+=t.e[k];
+                t.e[k]=0;
+                continue;
+            }
+            if (p->kind[k]!='e' || t.e[k]!=1 || h.e[k] || exp) return 0;
+            exp=k; t.e[k]=0;
+        }
+        CkRat coef={ck_poly_build(&t,1),ck_poly_build(&h,1)},factor;
+        if (root) {
+            if (!inf || a.num.count || phase || exp || !ck_pcl_radial(p,j,p->arg[root],e,order,&factor)) return 0;
+        } else if (phase) {
+            if (exp || e || inf || powers[0]+powers[1]>24 ||
+                !ck_pcl_trig(p,j,a,b,p->arg[phase],powers[0],powers[1],&factor)) return 0;
+        } else if (exp) {
+            if (!inf || a.num.count || e<0 || e%2) return 0;
+            CkRat r=p->arg[exp];
+            if (r.num.count!=1 || r.den.count!=1 || ck_pcl_sign(p,r.num)*ck_pcl_sign(p,r.den)!=-1) return 0;
+            CkTerm f=r.num.term[0],g=r.den.term[0];
+            if (f.e[j]-g.e[j]!=2) return 0;
+            for (int k=1;k<p->used;k++) if (p->kind[k] && (f.e[k] || g.e[k])) return 0;
+            f.e[j]=g.e[j]=0; f.coef=ck_num_neg(f.coef);
+            CkRat rate={ck_poly_build(&f,1),ck_poly_build(&g,1)};
+            CkNum n=ck_num_int(1);
+            for (int k=2;k<=e/2;k++) n=ck_num_mul(n,ck_num_int(k));
+            factor=ck_pcl_over(p,ck_pcl_number(n),ck_rat_power(rate,e/2+1));
+        } else if (!inf && e==-2 && !p->equation) {
+            if (!l || !u) return 0;
+            factor=ck_pcl_log(p,ck_rat_div(b,a));
+        } else {
+            e+=2;
+            if (!e || (e<0 && (!l || !u)) || (e>0 && inf)) return 0;
+            CkRat top=inf?ck_rat_int(0):ck_pcl_edge_power(p,b,e);
+            CkRat bottom=ck_pcl_edge_power(p,a,e);
+            factor=ck_rat_mul(ck_rat_add(top,bottom,1),ck_pcl_number(ck_num_mul(ck_num_int(2),ck_num_inv(ck_num_int(e)))));
+        }
+        *out=ck_rat_add(*out,ck_rat_mul(coef,factor),0);
+    }
+    return !p->bad && ck_status==CK_ACCEPTED;
+}
+
+
+/* 329b. Lettura indipendente. I prodotti precedono le somme e
+ * l'operatore di derivazione agisce su un solo fattore. */
+static int ck_pcl_sum(CkPcl *p,CkPclValue *v);
+static int ck_pcl_group(CkPcl *p,CkRat *x) {
+    CkPclValue v;
+    if (!ck_dg_take(&p->d,"{") || !ck_pcl_sum(p,&v) || v.size!=1 || !ck_dg_take(&p->d,"}")) return 0;
+    *x=v.item[0]; return 1;
+}
+static int ck_pcl_bound(CkPcl *p,CkRat *a) {
+    ck_la_space(&p->d.scan);
+    int c=(unsigned char)*p->d.scan.at;
+    if (c=='{') return ck_pcl_group(p,a);
+    if (isdigit(c)) *a=ck_rat_int(c-'0');
+    else if (p->index[c]) *a=ck_pcl_base(p,p->index[c]);
+    else return 0;
+    p->d.scan.at++; return 1;
+}
+static int ck_pcl_product(CkPcl *p,CkPclValue *v);
+static int ck_pcl_integral(CkPcl *p,CkRat *answer) {
+    CkRat a,b=ck_rat_int(0);
+    CkDg *d=&p->d;
+    if (!ck_pcl_bound(p,&a) || !ck_dg_take(d,"^")) return 0;
+    int infinity=ck_dg_take(d,"{+\\infty}");
+    if (!infinity && !ck_pcl_bound(p,&b)) return 0;
+    const char *end=strstr(d->scan.at,"\\,d");
+    if (!end || end-d->scan.at>8192 || p->used>=CK_MAX_VARS) return 0;
+    int c=(unsigned char)end[3];
+    if (!isalpha(c) || p->index[c]) return 0;
+    int k=p->used++;
+    p->index[c]=k; p->strict[k]=1;
+    size_t n=(size_t)(end-d->scan.at);
+    char *text=ck_alloc(n+1);
+    if (ck_status!=CK_ACCEPTED) return 0;
+    memcpy(text,d->scan.at,n); text[n]=0;
+    d->scan.at=text;
+    CkPclValue v;
+    if (infinity || p->equation) {
+        p->improper=p->equation?0:k;
+        if (!ck_pcl_sum(p,&v) || v.size!=1 || !ck_pcl_primitive(p,k,a,b,infinity,v.item[0],answer)) return 0;
+    } else {
+        /* Si controllano gli addendi separatamente, anche se la
+         * somma è racchiusa fra parentesi. Ogni addendo deve avere
+         * entrambi gli estremi ammissibili. */
+        const char *start=d->scan.at;
+        if (ck_dg_take(d,"(")) {
+            const char *z=d->scan.at;
+            int open=1;
+            for (;*z;z++) {
+                if (*z=='(') open++;
+                if (*z==')' && --open==0) break;
+            }
+            CkLaSource rest=d->scan;
+            rest.at=*z?z+1:z;
+            ck_la_space(&rest);
+            if (*rest.at || !*z) d->scan.at=start;
+            else text[z-text]=0;
+        }
+        p->segment=k; p->from=a; p->to=b;
+        *answer=ck_rat_int(0);
+        int neg=0;
+        do {
+            CkRat term;
+            if (!ck_pcl_product(p,&v) || v.size!=1 || !ck_pcl_primitive(p,k,a,b,0,v.item[0],&term)) return 0;
+            *answer=ck_rat_add(*answer,term,neg);
+            neg=ck_dg_take(d,"-");
+        } while (neg || ck_dg_take(d,"+"));
+        p->segment=0;
+    }
+    ck_la_space(&d->scan);
+    if (*d->scan.at) return 0;
+    d->scan.at=end+4;
+    p->index[c]=0;p->improper=0;
+    return ck_status==CK_ACCEPTED;
+}
+/* Il verificatore legge il nome per esteso e usa un proprio
+ * indice dei comandi. L'ordine di dichiarazione determina gli atomi. */
+static int ck_peq_letter(CkPcl *p) {
+    CkLaSource *s=&p->d.scan;
+    int c=ck_topo_letter(s);
+    if (c || !p->equation || *s->at!='\\') return c;
+    const char *a=s->at+1,*b=a;
+    while (isalpha((unsigned char)*b)) b++;
+    if (b-a==2 && !memcmp(a,"pi",2)) return 0;
+    int id=ck_lnum_greek_index(a,(size_t)(b-a));
+    if (!id || id>127) return 0;
+    s->at=b;
+    return 128+id;
+}
+static int ck_peq_variable(CkPcl *p) {
+    const char *start=p->d.scan.at;
+    int k=p->index[ck_peq_letter(p)];
+    if (!k) p->d.scan.at=start;
+    return k;
+}
+static int ck_pcl_factor(CkPcl *p,CkPclValue *v) {
+    CkDg *d=&p->d;
+    if (++p->depth>52 || !ck_finite_step()) return 0;
+    int minus=0;
+    while (ck_dg_take(d,"+") || ck_dg_take(d,"-")) {
+        if (d->scan.at[-1]=='-') minus=!minus;
+    }
+    v->size=1;
+    CkRat a,b;
+    int c=(unsigned char)*d->scan.at,name=0;
+    if (ck_dg_take(d,"(")) {
+        if (!ck_pcl_sum(p,v)) return 0;
+        if (ck_dg_take(d,",")) {
+            if (v->size!=1) return 0;
+            do {
+                CkPclValue w;
+                if (v->size>=8 || !ck_pcl_sum(p,&w) || w.size!=1) return 0;
+                v->item[v->size++]=w.item[0];
+            } while (ck_dg_take(d,","));
+        }
+        if (!ck_dg_take(d,")")) return 0;
+    } else if (ck_dg_take(d,"\\frac")) {
+        int n=ck_dg_take(d,"{d^2}{d")?2:ck_dg_take(d,"{d}{d")?1:0;
+        if (n) {
+            int k=p->index[ck_topo_letter(&d->scan)];
+            if (!k || (p->wave && (k==1 || p->nonreal[k])) || !ck_dg_take(d,n==1?"}":"^2}") || !ck_pcl_factor(p,v)) return 0;
+            for (int j=0;j<v->size;j++) for (int i=0;i<n;i++) v->item[j]=ck_pcl_diff(p,v->item[j],k,0);
+        } else {
+            if (!ck_pcl_group(p,&a)) return 0;
+            p->divisor++;
+            if (!ck_pcl_group(p,&b)) return 0;
+            p->divisor--;
+            v->item[0]=ck_pcl_over(p,a,b);
+        }
+    } else if (p->wave && ck_dg_take(d,"|")) {
+        CkPclValue value;
+        if (!ck_pcl_sum(p,&value) || value.size!=1 || !ck_dg_take(d,"|") || !ck_dg_take(d,"^") ||
+            (!ck_dg_take(d,"{2}") && !ck_dg_take(d,"2"))) return 0;
+        CkRat conjugate=ck_wmo_conjugate(p,value.item[0],0);
+        v->item[0]=ck_rat_mul(value.item[0],conjugate);
+    } else if (!p->wave && !p->equation && ck_dg_take(d,"\\ln")) {
+        CkPclValue x;
+        if (ck_dg_take(d,"\\frac")) {
+            if (!ck_pcl_group(p,&a) || !ck_pcl_group(p,&b)) return 0;
+            a=ck_pcl_over(p,a,b);
+        } else {
+            if (!ck_dg_take(d,"(") || !ck_pcl_sum(p,&x) || x.size!=1 || !ck_dg_take(d,")")) return 0;
+            a=x.item[0];
+        }
+        v->item[0]=ck_pcl_log(p,a);
+    } else if (ck_dg_take(d,"\\sqrt")) {
+        if (!ck_pcl_group(p,&a)) return 0;
+        v->item[0]=ck_pcl_power(p,a,1,1);
+    } else if (ck_dg_take(d,"\\int_")) {
+        if (p->wave || !ck_pcl_integral(p,v->item)) return 0;
+    } else if (ck_dg_take(d,"\\pi")) v->item[0]=ck_pcl_symbol(0);
+    else if ((name=ck_peq_variable(p))) {
+        v->item[0]=name==p->binding?p->arg[name]:ck_pcl_base(p,name);
+    } else if (isdigit(c)) {
+        CkNum f;
+        if (!ck_dg_decimal(d,&f)) return 0;
+        v->item[0]=ck_pcl_number(f);
+    } else if (ck_dg_take(d,"e^")) {
+        if (ck_dg_take(d,"0")) a=ck_rat_int(0);
+        else if (p->equation && (name=ck_peq_variable(p))) a=ck_pcl_base(p,name);
+        else if (!ck_pcl_group(p,&a)) return 0;
+        v->item[0]=ck_pcl_apply(p,'e',a);
+    } else {
+        CkPclValue w;
+        int fn=ck_dg_take(d,"\\exp")?'e':ck_dg_take(d,"\\sin")?'s':ck_dg_take(d,"\\cos")?'c':0;
+        int power=1;
+        if (p->wave && fn && fn!='e' && ck_dg_take(d,"^")) {
+            int brace=ck_dg_take(d,"{");
+            power=ck_dg_index(d,0);
+            if (power<1 || power>64 || (brace && !ck_dg_take(d,"}"))) return 0;
+        }
+        if (!fn || !ck_dg_take(d,"(") || !ck_pcl_sum(p,&w) || w.size!=1 || !ck_dg_take(d,")")) return 0;
+        v->item[0]=ck_pcl_apply(p,fn,w.item[0]);
+        if (power>1) v->item[0]=ck_rat_power(v->item[0],power);
+    }
+    if (ck_dg_take(d,"^")) {
+        int braces=ck_dg_take(d,"{"),neg=braces && ck_dg_take(d,"-");
+        int e=ck_dg_index(d,0),half=braces && ck_dg_take(d,"/2");
+        if (v->size!=1 || e<0 || e>64 || (braces && !ck_dg_take(d,"}"))) return 0;
+        v->item[0]=ck_pcl_power(p,v->item[0],neg?-e:e,half);
+    }
+    if (minus) for (int j=0;j<v->size;j++) v->item[j]=ck_rat_mul(ck_rat_int(-1),v->item[j]);
+    p->depth--;
+    return ck_status==CK_ACCEPTED && !p->bad;
+}
+static int ck_pcl_product(CkPcl *p,CkPclValue *v) {
+    CkDg *d=&p->d;
+    if (!ck_pcl_factor(p,v)) return 0;
+    for (;;) {
+        int divide=ck_dg_take(d,"/");
+        if (!divide && !ck_dg_take(d,"\\cdot") && !ck_dg_take(d,"*")) {
+            const char *at=d->scan.at;
+            if (ck_la_command_at(at,"\\land") || ck_la_command_at(at,"\\right") ||
+                (p->wave && ck_la_command_at(at,"\\implies")) ||
+                (*at!='(' && *at!='\\' && !isalpha((unsigned char)*at))) break;
+        }
+        CkPclValue w;
+        p->divisor+=divide;
+        if (!ck_pcl_factor(p,&w) || w.size!=1) return 0;
+        p->divisor-=divide;
+        for (int i=0;i<v->size;i++)
+            v->item[i]=divide?ck_pcl_over(p,v->item[i],w.item[0]):ck_rat_mul(v->item[i],w.item[0]);
+        if (p->bad || ck_status!=CK_ACCEPTED) return 0;
+    }
+    return 1;
+}
+static int ck_pcl_sum(CkPcl *p,CkPclValue *v) {
+    if (!ck_pcl_product(p,v)) return 0;
+    for (;;) {
+        int subtract=ck_dg_take(&p->d,"-");
+        if (!subtract && !ck_dg_take(&p->d,"+")) return 1;
+        CkPclValue b;
+        if (!ck_pcl_product(p,&b) || v->size!=b.size) return 0;
+        for (int i=0;i<v->size;i++) v->item[i]=ck_rat_add(v->item[i],b.item[i],subtract);
+    }
+}
+
+/* Il numeratore nullo è sufficiente anche sotto ipotesi aggiuntive.
+ * Per la negazione si richiedono variabili indipendenti su un aperto
+ * non vuoto, con eventuali estremi superiori strettamente positivi,
+ * e nessun atomo trascendente residuo salvo pi. Un polinomio non
+ * nullo a coefficienti razionali in pi resta non nullo perché pi è
+ * trascendente, e non può annullarsi su tutto un aperto. */
+/* Si specifica esattamente quale estremo è incluso, senza
+ * sostituire i parametri del testo con variabili della derivazione. */
+static int ck_peq_range(CkPcl *p,int first) {
+    CkDg *d=&p->d;
+    const char *start=d->scan.at;
+    int ends[2];
+    CkNum n[2];
+    ends[0]=ck_dg_take(d,"[");
+    if (!ends[0] && !ck_dg_take(d,"(")) return 0;
+    for (int i=0;i<2;i++) {
+        if (i && !ck_dg_take(d,",")) goto no;
+        int negative=ck_dg_take(d,"-");
+        if (!ck_dg_decimal(d,&n[i])) goto no;
+        if (negative) n[i]=ck_num_neg(n[i]);
+    }
+    ends[1]=ck_dg_take(d,"]");
+    if ((!ends[1] && !ck_dg_take(d,")")) || ck_num_cmp(n[0],n[1])>=0) goto no;
+    for (int k=first;k<p->used;k++) {
+        p->interval[k]=1+ends[0]+2*ends[1];
+        p->low[k]=n[0]; p->high[k]=n[1];
+        p->nn[k]=ck_num_sign(n[0])>=0;
+        p->positive[k]=ck_num_sign(n[0])>0 || (!ck_num_sign(n[0]) && !ends[0]);
+        p->boxes++;
+    }
+    return 1;
+no:
+    d->scan.at=start;
+    return 0;
+}
+static int ck_pcl_prefix(CkPcl *p) {
+    CkDg *d=&p->d;
+    p->used=1; p->strict[0]=1;
+    while (ck_dg_take(d,"\\forall")) {
+        int begin=p->used;
+        do {
+            int c=ck_peq_letter(p);
+            if (!c || p->index[c] || p->used==CK_MAX_VARS) return 0;
+            p->index[c]=p->used++;
+        } while (ck_dg_take(d,","));
+        if (!ck_dg_take(d,"\\in")) return 0;
+        if (p->equation && ck_peq_range(p,begin)) continue;
+        if (ck_dg_take(d,"\\mathbb{R}_{>0}") || ck_dg_take(d,"(0,+\\infty)") ||
+            (p->equation && ck_dg_take(d,"\\mathbb{N}"))) {
+            for (int j=begin;j<p->used;j++) p->strict[j]=1;
+        } else if (ck_dg_take(d,"[0,")) {
+            if (p->equation) {
+                for (int j=begin;j<p->used;j++) p->nn[j]=1;
+                if (ck_dg_take(d,"\\pi/2]")) {
+                    for (int j=begin;j<p->used;j++) p->quarter[j]=1;
+                    continue;
+                }
+            }
+            int k=ck_topo_letter(&d->scan);
+            if (k) {
+                if (!p->index[k] || p->index[k]>=begin || !p->strict[p->index[k]] || !ck_dg_take(d,"]")) return 0;
+                for (int j=begin;j<p->used;j++) p->edge[j]=1;
+            } else if (!ck_dg_take(d,"+\\infty)")) {
+                CkNum n;
+                if (!ck_dg_decimal(d,&n) || ck_num_sign(n)<=0 || !ck_dg_take(d,"]")) return 0;
+            }
+        } else if (!ck_dg_take(d,"\\mathbb{R}")) return 0;
+    }
+    return 1;
+}
+static int ck_pcl_statement(CkPcl *p,int *truth) {
+    if (!ck_pcl_prefix(p)) return 0;
+    CkDg *d=&p->d;
+    int wrap=ck_dg_take(d,"(");
+    if (strstr(d->scan.at,"\\implies")) {
+        int paren=ck_dg_take(d,"(");
+        do {
+            int j=p->index[ck_topo_letter(&d->scan)];
+            if (!j) return 0;
+            if (ck_dg_take(d,">0")) p->strict[j]=1;
+            else if (!ck_dg_take(d,"\\ge0")) {
+                if ((!ck_dg_take(d,"<") && !ck_dg_take(d,"\\le")) || !p->index[ck_topo_letter(&d->scan)]) return 0;
+                p->weak=1;
+            }
+        } while (ck_dg_take(d,"\\land"));
+        if ((paren && !ck_dg_take(d,")")) || !ck_dg_take(d,"\\implies")) return 0;
+    }
+    /* La coordinata diretta è il parametro stesso, con la sua
+     * positività dimostrata dal prefisso. I monomi sotto radice
+     * devono ancora avere esponenti pari in queste coordinate.
+     * Le variabili locali di integrazione restano quadrati. */
+    if (ck_word("coordinates")) {
+        if (!ck_word("direct") || !ck_tr_line()) return 0;
+        p->direct=1;
+        for (int j=1;j<p->used;j++) if (p->strict[j]) {
+            p->positive[j]=1;
+            p->strict[j]=0;
+        }
+    }
+    char values[65]={0};
+    int used=0;
+    *truth=1;
+    do {
+        CkPclValue a,b;
+        if (!ck_pcl_sum(p,&a) || !ck_dg_take(d,"=") || !ck_pcl_sum(p,&b) || a.size!=b.size || used+a.size>64) return 0;
+        for (int i=0;i<a.size;i++) {
+            CkPoly left=ck_poly_mul(a.item[i].num,b.item[i].den);
+            CkPoly right=ck_poly_mul(b.item[i].num,a.item[i].den);
+            CkPoly diff=ck_poly_add(left,right,1);
+            if (diff.count) {
+                if (p->weak) return 0;
+                for (int j=0;j<diff.count;j++) for (int k=1;k<p->used;k++)
+                    if (diff.term[j].e[k] && p->kind[k]) return 0;
+                *truth=0;
+            }
+            values[used++]=diff.count?'0':'1';
+        }
+    } while (ck_dg_take(d,"\\land"));
+    if (wrap && !ck_dg_take(d,")")) return 0;
+    ck_la_space(&d->scan);
+    return !*d->scan.at && !p->bad && ck_word("identities") && ck_word(values) && ck_tr_line();
+}
+static CkAnswer ck_parameter_calculus(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    ck_sign_var=ck_index_sign=-1;
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkPcl p={.d={.scan={.work=&w}}};
+    char *source=NULL;
+    int ok=0,truth;
+    if (!ck_word("certificate") || !ck_word("parameter-calculus") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    p.d.scan.at=source;
+    if (!ck_pcl_statement(&p,&truth)) goto done;
+    const char *claim=truth?"true":"false";
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the defined parameter identities do not justify this verdict");
+    free(source); *text=ck_cursor; *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+
+/* =============================================================================
+ * 338. CONTROLLO DI IDENTITÀ FRA SOMME ESPONENZIALI
+ * =============================================================================
+ *
+ * Si separano coefficienti pari e dispari in i. Poiché i^2=-1,
+ * il segno cambia ogni due potenze. Ogni fattore exp(z)^k
+ * contribuisce kz all'esponente. Traslare la fase di m i pi
+ * moltiplica per (-1)^m. Una somma con entrambe le componenti
+ * nulle in ogni classe è identicamente nulla, senza ipotesi di
+ * indipendenza delle fasi. Per una confutazione si accetta solo un
+ * residuo reale di segno stretto a fase zero e senza ipotesi extra.
+ */
+static int ck_wmo_test(CkPcl *p,CkPoly diff) {
+    CkRat phase[256],weight[256][2];
+    int used=0;
+    for (int j=0;j<diff.count;j++) {
+        CkTerm t=diff.term[j];
+        int odd=t.e[1]&1;
+        if (t.e[1]&2) t.coef=ck_num_neg(t.coef);
+        t.e[1]=0;
+        CkRat exponent=ck_rat_int(0),scale=ck_rat_int(1);
+        for (int k=2;k<p->used;k++) if (t.e[k]) {
+            if (p->kind[k]=='e') {
+                exponent=ck_rat_add(exponent,ck_rat_mul(ck_rat_int(t.e[k]),p->arg[k]),0);
+                t.e[k]=0;
+            } else if (p->kind[k]=='r') {
+                scale=ck_rat_mul(scale,ck_rat_power(p->arg[k],t.e[k]/2));
+                t.e[k]%=2;
+            }
+        }
+        CkRat value=ck_rat_mul(ck_rat_poly(ck_poly_build(&t,1)),scale);
+        int i=0,sign=1;
+        while (i<used) {
+            if (!ck_finite_step()) return -1;
+            sign=ck_wmo_sign(ck_rat_add(phase[i],exponent,1));
+            if (sign) break;
+            i++;
+        }
+        if (i==used) {
+            if (used==256) return -1;
+            phase[i]=exponent;
+            weight[i][0]=weight[i][1]=ck_rat_int(0);
+            used++;
+            sign=1;
+        }
+        weight[i][odd]=ck_rat_add(weight[i][odd],value,sign<0);
+    }
+    int equal=1;
+    for (int i=0;i<used;i++) {
+        if (weight[i][1].num.count) return -1;
+        if (!weight[i][0].num.count) continue;
+        if (phase[i].num.count || !ck_pcl_sign(p,weight[i][0].num) || !ck_pcl_sign(p,weight[i][0].den)) return -1;
+        equal=0;
+    }
+    return equal;
+}
+static int ck_wmo_prefix(CkPcl *p) {
+    CkDg *d=&p->d;
+    p->used=2;p->strict[0]=1;p->index['i']=1;p->wave=1;
+    while (ck_dg_take(d,"\\forall")) {
+        int begin=p->used;
+        do {
+            int v=ck_topo_letter(&d->scan);
+            if (!v || v=='e' || p->index[v] || p->used==CK_MAX_VARS) return 0;
+            p->index[v]=p->used++;
+        } while (ck_dg_take(d,","));
+        if (!ck_dg_take(d,"\\in")) return 0;
+        if (ck_dg_take(d,"\\mathbb{R}_{>0}") || ck_dg_take(d,"(0,+\\infty)")) {
+            for (int k=begin;k<p->used;k++) p->strict[k]=1;
+        } else if (ck_dg_take(d,"\\mathbb{C}")) {
+            for (int k=begin;k<p->used;k++) p->nonreal[k]=1;
+        } else if (ck_dg_take(d,"[0,")) {
+            if (ck_dg_take(d,"+\\infty)")) continue;
+            if (!ck_dg_take(d,"\\pi")) {
+                long long a,b;
+                if (!ck_la_bound_integer(&d->scan,&a,0,0) || a<=0 ||
+                    (ck_dg_take(d,"/") && (!ck_la_bound_integer(&d->scan,&b,0,0) || b<=0))) return 0;
+            }
+            if (!ck_dg_take(d,"]")) return 0;
+        } else if (!ck_dg_take(d,"\\mathbb{R}")) return 0;
+    }
+    return ck_dg_take(d,"(");
+}
+static int ck_wmo_check(CkPcl *p,int *truth) {
+    if (!ck_wmo_prefix(p)) return 0;
+    CkDg *d=&p->d;
+    int group=0;
+    if (strstr(d->scan.at,"\\implies")) {
+        int br=ck_dg_take(d,"(");
+        p->weak=1;
+        do {
+            int from=ck_dg_take(d,"0\\le"),c=ck_topo_letter(&d->scan),j=p->index[c];
+            if (j<2 || p->nonreal[j] || j==p->binding) return 0;
+            if (from) continue;
+            if (ck_dg_take(d,">0")) p->strict[j]=1;
+            else if (ck_dg_take(d,"\\le")) {
+                long long v;
+                if (!ck_la_bound_integer(&d->scan,&v,0,0) || v<=0 || !ck_dg_take(d,"\\pi")) return 0;
+            } else {
+                if (p->binding || p->strict[j] || !ck_dg_take(d,"=")) return 0;
+                CkPclValue expr;
+                p->index[c]=0;
+                if (!ck_pcl_sum(p,&expr) || expr.size!=1) return 0;
+                p->index[c]=j;p->binding=j;p->arg[j]=expr.item[0];
+            }
+        } while (ck_dg_take(d,"\\land"));
+        if ((br && !ck_dg_take(d,")")) || !ck_dg_take(d,"\\implies")) return 0;
+        CkLaSource start=d->scan;
+        if (ck_dg_take(d,"(")) {
+            int n=1;
+            const char *u=d->scan.at;
+            for (;*u && n;u++) n+=(*u=='(')-(*u==')');
+            CkLaSource after=d->scan;
+            after.at=u;
+            if (!n && ck_la_take(&after,")")) group=1;
+            else d->scan=start;
+        }
+    }
+    int size=0;
+    char bits[65]={0};
+    *truth=1;
+    do {
+        CkPclValue lhs,rhs;
+        if (!ck_pcl_sum(p,&lhs) || !ck_dg_take(d,"=") || !ck_pcl_sum(p,&rhs) ||
+            lhs.size!=rhs.size || size+lhs.size>64 || (p->binding && p->derivatives)) return 0;
+        for (int k=0;k<lhs.size;k++) {
+            CkRat v=ck_rat_add(lhs.item[k],rhs.item[k],1);
+            int b=ck_wmo_test(p,v.num);
+            if (b<0 || (!b && p->weak)) return 0;
+            bits[size++]=b?'1':'0';
+            *truth&=b;
+        }
+    } while (ck_dg_take(d,"\\land"));
+    if ((group && !ck_dg_take(d,")")) || !ck_dg_take(d,")")) return 0;
+    ck_la_space(&d->scan);
+    return !*d->scan.at && !p->bad && ck_word("identities") && ck_word(bits) && ck_tr_line();
+}
+static CkAnswer ck_exponential_modes(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkPcl p={.d={.scan={.work=&w}}};
+    char *source=NULL;
+    int ok=0,truth;
+    if (!ck_word("certificate") || !ck_word("exponential-modes") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    p.d.scan.at=source;
+    if (!ck_wmo_check(&p,&truth)) goto done;
+    const char *claim=truth?"true":"false";
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the exponential coefficients do not justify the claimed identity");
+    free(source); *text=ck_cursor; *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+
+/* =============================================================================
+ * 330. VERIFICA PER RAMI DELLE PROPRIETÀ TOPOLOGICHE
+ * =============================================================================
+ *
+ * I fatti del capitolo 314 hanno il loro spazio di nomi. Gli altri
+ * fatti hanno un secondo registro. Per le dimensioni si confrontano
+ * tutti i coefficienti nell'ordine di dichiarazione dei parametri.
+ */
+enum {
+    CK_TPROP_CLOSED=1, CK_TPROP_OPEN=2, CK_TPROP_DENSE=4, CK_TPROP_RETRACT=8,
+    CK_TPROP_K=16, CK_TPROP_LC=32, CK_TPROP_IRR=64, CK_TPROP_INHABITED=128,
+    CK_TPROP_UNIT=256, CK_TPROP_NORMAL=512, CK_TPROP_CF=1024, CK_TPROP_SF=2048,
+    CK_TPROP_MAN=4096, CK_TPROP_NB=8192, CK_TPROP_GROUP=16384, CK_TPROP_MON=32768,
+    CK_TPROP_LCON=65536, CK_TPROP_LPATH=131072, CK_TPROP_REL=262144, CK_TPROP_COMPOSE=524288, CK_TPROP_TEST=1048576,
+    CK_TPROP_TG=2097152, CK_TPROP_SUB=4194304, CK_TPROP_COMP=8388608, CK_TPROP_ID=16777216,
+    CK_TPROP_INSIDE=33554432, CK_TPROP_CLSUB=67108864, CK_TPROP_TRANSLATES=134217728, CK_TPROP_BOUND=96
+};
+typedef struct { long long c[17]; } CkTpropDegree;
+typedef struct { int kind,left,right,obj; unsigned bit,tag; CkTpropDegree deg; int rule,index; } CkTpropForm;
+typedef struct {
+    CkTm tm;
+    CkTpropForm tree[CK_TPROP_BOUND];
+    int n,env[CK_TM_MAX],scalar[256],rank;
+    unsigned base[CK_TM_MAX],extra[CK_TM_MAX],domain[CK_TM_MAX];
+    CkTpropDegree dim[CK_TM_MAX];
+    unsigned sizes[CK_TM_MAX];
+} CkTprop;
+
+static int ck_tprop_name(CkTprop *m) {
+    return m->tm.name[ck_topo_letter(&m->tm.scan)];
+}
+/* Si risalgono le immagini a partire dalla parte più interna
+ * controllando gli ambienti della catena in ordine inverso. */
+static int ck_tprop_subset(CkTprop *m) {
+    int maps[32],n=0,id;
+    CkTm *q=&m->tm;
+    while ((id=ck_tprop_name(m)) && q->obj[id].from) {
+        if (n>=32 || !ck_la_take(&q->scan,"(")) return 0;
+        maps[n++]=id;
+    }
+    if (!id) return 0;
+    while (n) {
+        int f=maps[--n],k=q->last;
+        if (!ck_la_take(&q->scan,")") || m->env[id]!=q->obj[f].from) return 0;
+        while (k && (q->obj[k].op!='I' || q->obj[k].left!=f || q->obj[k].right!=id)) k--;
+        if (!k) {
+            k=ck_tm_new(q,(CkTmObject){.op='I',.left=f,.right=id});
+            if (!k) return 0;
+            m->env[k]=q->obj[f].to;
+        }
+        id=k;
+    }
+    return id;
+}
+static int ck_tprop_space(CkTprop *m) {
+    CkTm *q=&m->tm;
+    int a=ck_tprop_subset(m);
+    if (!a || q->obj[a].from) return 0;
+    while (ck_la_take(&q->scan,"\\times")) {
+        int b=ck_tprop_subset(m);
+        if (!b || q->obj[b].from || !(a=ck_tm_term(q,'p',a,b))) return 0;
+    }
+    return a;
+}
+static int ck_tprop_fresh(CkTprop *m) {
+    int ch=ck_topo_letter(&m->tm.scan);
+    return m->tm.name[ch] || m->scalar[ch]?0:ch;
+}
+
+/* I sottospazi sono oggetti e non semplici nomi di parti. Si memorizza
+ * il loro ambiente per non trasferire chiusura e densità fra ambienti. */
+static int ck_tprop_bind(CkTprop *m) {
+    CkTm *q=&m->tm;
+    CkLaSource *s=&q->scan;
+    while (ck_la_take(s,"\\forall")) {
+        int id[52],n=0,ambient=0,parameter=0;
+        unsigned type=0;
+        CkTmObject o={0};
+        do {
+            if (n==52 || !(id[n]=ck_tprop_fresh(m))) return 0;
+            n++;
+        } while (ck_la_take(s,","));
+        if (ck_la_take(s,"\\le")) {
+            ambient=ck_tprop_name(m);
+            if (!(m->domain[ambient]&(CK_TPROP_TG|CK_TPROP_SUB))) return 0;
+            type=CK_TPROP_SUB;
+        } else if (ck_la_take(s,"\\subseteq")) {
+            ambient=ck_tprop_space(m);
+            if (!ambient) return 0;
+        } else {
+            if (!ck_la_take(s,"\\in")) return 0;
+            if (ck_la_take(s,"\\mathbb{N}")) {
+                if (!ck_la_take(s,"_0")) return 0;
+                parameter=1;
+            } else if (ck_la_take(s,"\\operatorname{Components}(")) {
+                if (!(ambient=ck_tprop_space(m)) || !ck_la_take(s,")")) return 0;
+                type=CK_TPROP_COMP;
+            } else if (ck_la_take(s,"\\mathbf{TopGrp}")) type=CK_TPROP_TG;
+            else if (!ck_la_take(s,"\\mathbf{Top}")) {
+                if (ck_la_take(s,"C")) o.given=CK_TM_CONT;
+                else if (ck_la_take(s,"\\operatorname{Coverings}")) o.given=CK_TM_COVER;
+                else if (ck_la_take(s,"\\operatorname{LocalHomeo}")) o.given=CK_TM_LOCAL;
+                else if (ck_la_take(s,"\\operatorname{Homeo}")) o.given=CK_TM_HOME;
+                else if (ck_la_take(s,"\\operatorname{QuotientMaps}")) o.given=CK_TM_QUOT;
+                else return 0;
+                if (!ck_la_take(s,"(") || !(o.from=ck_tprop_space(m)) || !ck_la_take(s,",") ||
+                    !(o.to=ck_tprop_space(m)) || !ck_la_take(s,")")) return 0;
+            }
+        }
+        for (int j=0;j<n;j++) {
+            int k=id[j];
+            if (q->name[k] || m->scalar[k]) return 0;
+            if (parameter) {
+                if (++m->rank>16) return 0;
+                m->scalar[k]=m->rank;
+            } else {
+                if (!(q->name[k]=ck_tm_new(q,o))) return 0;
+                m->env[q->last]=ambient;
+                m->domain[q->last]=type;
+                m->base[q->last]=o.given;
+            }
+        }
+    }
+    return q->last>0;
+}
+
+/* La dimensione accetta soltanto somme naturali. Nessun coefficiente
+ * viene dedotto dal numero di variabili o dal nome di una carta. */
+static int ck_tprop_degree(CkTprop *m,CkTpropDegree *d) {
+    CkLaSource *s=&m->tm.scan;
+    do {
+        ck_la_space(s);
+        int k=0;
+        long long v=1;
+        if (isdigit((unsigned char)*s->at)) {
+            if (!ck_la_bound_integer(s,&v,0,0)) return 0;
+        } else if (!(k=m->scalar[ck_topo_letter(s)])) return 0;
+        if (v>INT_MAX-d->c[k]) return 0;
+        d->c[k]+=v;
+    } while (ck_la_take(s,"+"));
+    return 1;
+}
+
+/* Le quantificazioni ausiliarie ricostruiscono intorni e fibre.
+ * Anche una variabile ombreggiata rende inapplicabile la regola. */
+static int ck_tprop_points(CkTprop *m,CkTpropForm *f) {
+    CkLaSource *s=&m->tm.scan;
+    int x=ck_tprop_fresh(m),space;
+    if (!x || !ck_la_take(s,"\\in") || !(space=ck_tprop_space(m))) return 0;
+    if (ck_la_take(s,"\\exists")) {
+        int k=ck_tprop_fresh(m);
+        f->obj=space;
+        f->tag=CK_TPROP_NB;
+        return k && k!=x && ck_la_take(s,"\\in") && ck_la_take(s,"\\operatorname{Neighborhoods}_") &&
+               ck_tprop_name(m)==space && ck_la_take(s,"(") && ck_topo_letter(s)==x && ck_la_take(s,")") &&
+               ck_la_take(s,"\\operatorname{Compact}(") && ck_topo_letter(s)==k && ck_la_take(s,")");
+    }
+    int wrap=ck_la_take(s,"(");
+    if (ck_la_take(s,"|")) f->tag=CK_TPROP_SF;
+    else if (ck_la_take(s,"\\operatorname{Compact}(")) f->tag=CK_TPROP_CF;
+    else return 0;
+    f->obj=ck_tprop_name(m);
+    if (m->tm.obj[f->obj].to!=space || !ck_la_take(s,"^{-1}(\\{") ||
+        ck_topo_letter(s)!=x || !ck_la_take(s,"\\})")) return 0;
+    if (f->tag==CK_TPROP_SF) {
+        if (!ck_la_take(s,"|") || !ck_la_take(s,"\\le") || !ck_la_take(s,"\\aleph_0")) return 0;
+    } else if (!ck_la_take(s,")")) return 0;
+    return !wrap || ck_la_take(s,")");
+}
+
+/* Ogni termine denota la chiusura solo se il prodotto e la famiglia
+ * di intorni usano la stessa legge. Le traslazioni sono omeomorfismi:
+ * x appartiene ad AU^{-1} se e solo se xU incontra A. Al variare di
+ * U gli inversi percorrono la stessa famiglia. */
+static int ck_tprop_closure(CkTprop *m,int *plain) {
+    CkLaSource *s=&m->tm.scan;
+    int u=0;
+    *plain=ck_la_take(s,"\\operatorname{Closure}_");
+    if (!*plain && (!ck_la_take(s,"\\bigcap_{") || !(u=ck_tprop_fresh(m)) ||
+        !ck_la_take(s,"\\in") || !ck_la_take(s,"\\operatorname{Neighborhoods}_"))) return 0;
+    int group=ck_tprop_name(m);
+    if (!(m->domain[group]&(CK_TPROP_TG|CK_TPROP_SUB)) || !ck_la_take(s,"(")) return 0;
+    if (u && (!ck_la_take(s,"e_") || ck_tprop_name(m)!=group || !ck_la_take(s,")}"))) return 0;
+    int i=ck_tprop_subset(m);
+    if (m->env[i]!=group) return 0;
+    if (!u) return ck_la_take(s,")")?i:0;
+    if (ck_topo_letter(s)!=u) return 0;
+    ck_la_take(s,"^{-1}");
+    return i;
+}
+
+/* La grammatica identifica il portatore con il tipo della proprietà.
+ * Scrivere un nome di mappa al posto di uno spazio non introduce fatti. */
+static int ck_tprop_pred(CkTprop *m,CkTpropForm *f) {
+    CkLaSource *s=&m->tm.scan;
+    if (ck_la_take(s,"e_")) {
+        int g=ck_tprop_name(m);
+        f->tag=CK_TPROP_ID;
+        return (m->domain[g]&(CK_TPROP_TG|CK_TPROP_SUB)) && ck_la_take(s,"\\in") &&
+            (f->obj=ck_tprop_subset(m)) && m->env[f->obj]==g;
+    }
+    if (ck_la_take(s,"\\operatorname{Interior}_")) {
+        int x=ck_tprop_space(m);
+        f->tag=CK_TPROP_INSIDE;
+        return x && ck_la_take(s,"(") && (f->obj=ck_tprop_subset(m)) && m->env[f->obj]==x &&
+            ck_la_take(s,")") && ck_la_take(s,"\\ne") && ck_la_take(s,"\\emptyset");
+    }
+    const char *initial=s->at;
+    int plain,b=ck_tprop_closure(m,&plain);
+    if (b) {
+        f->obj=b;
+        if (plain && ck_la_take(s,"\\le")) {
+            f->tag=CK_TPROP_CLSUB;
+            return ck_tprop_name(m)==m->env[b];
+        }
+        f->tag=CK_TPROP_TRANSLATES;
+        int terms=1;
+        while (ck_la_take(s,"=")) {
+            if (ck_tprop_closure(m,&plain)!=b) return 0;
+            terms++;
+        }
+        return terms>1;
+    }
+    s->at=initial;
+    if (ck_la_take(s,"\\forall")) return ck_tprop_points(m,f);
+    if (ck_la_take(s,"|")) {
+        f->tag=CK_TPROP_UNIT;
+        if (!(f->obj=ck_tprop_space(m)) || !ck_la_take(s,"|") || !ck_la_take(s,"=")) return 0;
+        if (ck_la_take(s,"1")) return 1;
+        f->rule=1;
+        f->tag=0;
+        return (f->index=m->scalar[ck_topo_letter(s)])!=0;
+    }
+    if (!ck_la_take(s,"\\operatorname")) {
+        if (!(f->obj=ck_tprop_name(m))) return 0;
+        CkTmObject t=m->tm.obj[f->obj];
+        if (t.from) {
+            f->bit=CK_TM_SUR;
+            return ck_la_take(s,"(") && ck_tprop_space(m)==t.from && ck_la_take(s,")") &&
+                   ck_la_take(s,"=") && ck_tprop_space(m)==t.to;
+        }
+        if (ck_la_take(s,"\\le")) {
+            int g=ck_tprop_name(m);
+            f->tag=CK_TPROP_SUB;
+            return m->env[f->obj]==g && (m->domain[g]&(CK_TPROP_TG|CK_TPROP_SUB));
+        }
+        f->tag=CK_TPROP_INHABITED;
+        return ck_la_take(s,"\\ne") && ck_la_take(s,"\\emptyset");
+    }
+    if (ck_la_take(s,"{Homeo}")) {
+        f->tag=CK_TPROP_GROUP;
+        return ck_la_take(s,"(") && (f->obj=ck_tprop_space(m)) && ck_la_take(s,",") &&
+            ck_tprop_space(m)==f->obj && ck_la_take(s,")") && ck_la_take(s,"\\in") && ck_la_take(s,"\\mathbf{TopGrp}");
+    }
+    static const struct { const char *token; unsigned bit,tag; } names[]={
+        {"{ClosedMap}",CK_TM_CLOSED,0},{"{OpenMap}",CK_TM_OPEN,0},{"{Surjective}",CK_TM_SUR,0},{"{Injective}",CK_TM_INJ,0},
+        {"{Compact}",CK_TM_COMPACT,0},{"{T1}",CK_TM_T1,0},{"{TOne}",CK_TM_T1,0},{"{Hausdorff}",CK_TM_HAUS,0},
+        {"{Connected}",CK_TM_CONN,0},{"{PathConnected}",CK_TM_PATH,0},{"{Paracompact}",CK_TM_PARA,0},
+        {"{Separable}",CK_TM_SEP,0},{"{FirstCountable}",CK_TM_FIRST,0},{"{SecondCountable}",CK_TM_SECOND,0},
+        {"{Discrete}",CK_TM_DISC,0},{"{Contractible}",CK_TM_CONTRACT,0},{"{Irreducible}",0,CK_TPROP_IRR},
+        {"{RelativelyCompact}",0,CK_TPROP_REL},{"{Retract}",0,CK_TPROP_RETRACT},{"{Open}",0,CK_TPROP_OPEN},{"{Dense}",0,CK_TPROP_DENSE},{"{Closed}",0,CK_TPROP_CLOSED},
+        {"{LocallyCompact}",0,CK_TPROP_LC},{"{CompactlyGenerated}",0,CK_TPROP_K},{"{Manifold}",0,CK_TPROP_MAN},
+        {"{Normal}",0,CK_TPROP_NORMAL},{"{LocallyConnected}",0,CK_TPROP_LCON},{"{LocallyPathConnected}",0,CK_TPROP_LPATH}
+    };
+    for (size_t j=0;j<sizeof names/sizeof *names;j++) if (ck_la_take(s,names[j].token)) {
+        f->bit=names[j].bit; f->tag=names[j].tag;
+        break;
+    }
+    if (!f->bit && !f->tag) return 0;
+    if (f->tag&(CK_TPROP_CLOSED|CK_TPROP_OPEN|CK_TPROP_RETRACT|CK_TPROP_DENSE|CK_TPROP_REL)) {
+        int binary=f->tag==CK_TPROP_RETRACT;
+        if (!ck_la_take(s,binary?"(":"_")) return 0;
+        int ambient=ck_tprop_space(m);
+        return ambient && ck_la_take(s,binary?",":"(") && (f->obj=ck_tprop_subset(m)) &&
+            m->env[f->obj]==ambient && ck_la_take(s,")");
+    }
+    if (!ck_la_take(s,"(")) return 0;
+    if (f->bit && f->bit<CK_TM_HAUS) {
+        if (!(f->obj=ck_tprop_name(m)) || !m->tm.obj[f->obj].from) return 0;
+    } else if (!(f->obj=ck_tprop_space(m))) return 0;
+    if (f->tag==CK_TPROP_MAN && (!ck_la_take(s,",") || !ck_tprop_degree(m,&f->deg))) return 0;
+    return ck_la_take(s,")");
+}
+
+/* Il tipo della coppia di funzioni f,g determina sorgente,
+ * oggetto intermedio e bersaglio di f dopo g. */
+static int ck_tprop_function(CkTprop *m,int *from,int *to) {
+    CkLaSource *s=&m->tm.scan;
+    return ck_la_take(s,"C(") && (*from=ck_tprop_space(m)) && ck_la_take(s,",") &&
+           (*to=ck_tprop_space(m)) && ck_la_take(s,")");
+}
+/* Uno spazio di funzioni a valori in un prodotto va confrontato
+ * con i fattori letti nell'ordine originario. Nel caso discreto
+ * la cardinalità viene controllata nel ramo che ne fa uso. */
+static int ck_tprop_coordinates(CkTprop *m,CkTpropForm *p) {
+    CkLaSource *s=&m->tm.scan;
+    int y,parts[CK_TM_MAX],n=0;
+    if (!ck_tprop_function(m,&p->obj,&y) || !ck_la_take(s,"\\cong")) return 0;
+    if (m->tm.obj[y].op!='p') {
+        p->rule=4;
+        return ck_tprop_subset(m)==y && ck_la_take(s,"^") && (p->index=m->scalar[ck_topo_letter(s)]);
+    }
+    while (m->tm.obj[y].op=='p') {
+        if (n>=CK_TM_MAX-1) return 0;
+        parts[n++]=m->tm.obj[y].right;
+        y=m->tm.obj[y].left;
+    }
+    parts[n++]=y;
+    do {
+        int base,value;
+        if (!ck_tprop_function(m,&base,&value) || base!=p->obj || value!=parts[--n]) return 0;
+    } while (n && ck_la_take(s,"\\times"));
+    p->rule=3;
+    return n==0;
+}
+
+/* Si controllano i tipi partendo dal codominio, con una sola
+ * occorrenza della funzione variabile. Le altre mappe sono fissate
+ * dalle dichiarazioni, non da ipotesi sulla continuità congiunta. */
+static int ck_tprop_chain(CkTprop *m,CkTpropForm *p) {
+    CkLaSource *s=&m->tm.scan;
+    int local=ck_tprop_fresh(m),ops[CK_TM_MAX],len=0,occ=0;
+    if (!local || !ck_la_take(s,"\\mapsto")) return 0;
+    do {
+        if (len>=CK_TM_MAX) return 0;
+        int ch=ck_topo_letter(s);
+        if (ch==local) { if (++occ>1) return 0; ops[len++]=0; }
+        else {
+            int k=m->tm.name[ch];
+            if (!(m->base[k]&CK_TM_CONT) || !m->tm.obj[k].from) return 0;
+            ops[len++]=k;
+        }
+    } while (ck_la_take(s,"\\circ"));
+    int to,src,dst;
+    if (!occ || !ck_la_take(s,")") || !ck_la_take(s,"\\in") || !ck_la_take(s,"C(") ||
+        !ck_tprop_function(m,&p->obj,&to) || !ck_la_take(s,",") ||
+        !ck_tprop_function(m,&src,&dst) || !ck_la_take(s,")")) return 0;
+    for (int i=0;i<len;i++) {
+        CkTmObject op=m->tm.obj[ops[i]];
+        if (ops[i]) {
+            if (op.to!=dst) return 0;
+            dst=op.from;
+        } else {
+            if (to!=dst) return 0;
+            dst=p->obj;
+        }
+    }
+    p->rule=5;
+    return src==dst;
+}
+static int ck_tprop_pair(CkTprop *m,CkTpropForm *p) {
+    CkLaSource *s=&m->tm.scan;
+    int a,b,x,y,z,u,v,t;
+    if (!ck_la_take(s,"(") || !(a=ck_tprop_fresh(m)) || !ck_la_take(s,",") ||
+        !(b=ck_tprop_fresh(m)) || b==a || !ck_la_take(s,")") || !ck_la_take(s,"\\mapsto")) return 0;
+    if (ck_topo_letter(s)!=a) return 0;
+    int eval=ck_la_take(s,"(");
+    if ((!eval && !ck_la_take(s,"\\circ")) || ck_topo_letter(s)!=b ||
+        (eval && !ck_la_take(s,")")) || !ck_la_take(s,")") || !ck_la_take(s,"\\in") || !ck_la_take(s,"C(")) return 0;
+    if (eval) {
+        p->rule=2;
+        return ck_tprop_function(m,&p->obj,&z) && ck_la_take(s,"\\times") &&
+            ck_tprop_space(m)==p->obj && ck_la_take(s,",") && ck_tprop_space(m)==z && ck_la_take(s,")");
+    }
+    if (!ck_tprop_function(m,&y,&z) || !ck_la_take(s,"\\times") || !ck_tprop_function(m,&x,&t) ||
+        !ck_la_take(s,",") || !ck_tprop_function(m,&u,&v) || !ck_la_take(s,")")) return 0;
+    p->tag=CK_TPROP_COMPOSE;
+    p->obj=y;
+    return t==y && u==x && v==z;
+}
+
+/* La lettura procede per livelli, senza usare gli indici dell'albero
+ * del produttore. L'ordine delle foglie è quello dell'enunciato. */
+static int ck_tprop_read(CkTprop *m,int level,int depth) {
+    if (depth>=96 || m->n+1>=CK_TPROP_BOUND) return 0;
+    CkLaSource *s=&m->tm.scan;
+    if (level==3) {
+        CkTpropForm f={0};
+        if (ck_la_take(s,"(")) {
+            ck_la_space(s);
+            const char *start=s->at;
+            int count=m->tm.last,x1,x2;
+            int monoid=0;
+            if (!m->tm.name['C'] && ck_tprop_function(m,&x1,&x2) && ck_la_take(s,",")) {
+                if (x1!=x2 || !ck_la_take(s,"\\circ") || !ck_la_take(s,",") ||
+                    !ck_la_take(s,"\\mathrm{id}_") || ck_tprop_space(m)!=x1 || !ck_la_take(s,")") ||
+                    !ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbf{TopMon}")) return 0;
+                f.obj=x1; f.tag=CK_TPROP_MON; monoid=1;
+            }
+            if (!monoid) {
+                s->at=start;
+                m->tm.last=count;
+                if (!ck_tprop_pair(m,&f)) {
+                    if (count!=m->tm.last) return 0;
+                    s->at=start;
+                    f=(CkTpropForm){0};
+                    if (!ck_tprop_chain(m,&f)) {
+                        if (count!=m->tm.last) return 0;
+                        s->at=start;
+                        int a=ck_tprop_read(m,0,depth+1);
+                        return a && ck_la_take(s,")")?a:0;
+                    }
+                }
+            }
+        } else {
+            ck_la_space(s);
+            if (*s->at=='C' && !m->tm.name['C']) {
+                if (!ck_tprop_coordinates(m,&f)) return 0;
+            } else if (!ck_tprop_pred(m,&f)) return 0;
+        }
+        m->tree[++m->n]=f;
+        return m->n;
+    }
+    int a=ck_tprop_read(m,level+1,depth+1);
+    const char *token=level==0?"\\iff":level==1?"\\implies":"\\land";
+    while (a && ck_la_take(s,token)) {
+        int b=ck_tprop_read(m,level==1?1:level+1,depth+1);
+        if (!b || m->n+1>=CK_TPROP_BOUND) return 0;
+        m->tree[++m->n]=(CkTpropForm){.kind=level+1,.left=a,.right=b};
+        a=m->n;
+        if (level<2) break;
+    }
+    return a;
+}
+
+/* 330b. Il passo ordinario aggiunge solo conseguenze già giustificate.
+ * Un chiuso eredita compattezza e paracompattezza aggiungendo al
+ * ricoprimento il suo complementare. Un retratto è immagine continua.
+ * La base numerabile scende per mappe aperte surgettive. Per una mappa
+ * chiusa surgettiva a fibre compatte si copre la fibra con un'unione
+ * finita U di aperti della base e si usa Y meno f(X meno U).
+ * L'immagine inversa di un denso numerabile per una mappa aperta
+ * incontra ogni aperto non vuoto ed è numerabile a fibre numerabili. */
+static unsigned ck_tprop_basic(const CkTprop *m,int id) {
+    const CkTm *q=&m->tm;
+    if (q->obj[id].from) return ck_tm_map(q,id);
+    unsigned out=ck_tm_space(q,id),e=m->extra[id],a=q->obj[id].given;
+    if (e&CK_TPROP_COMP) out|=CK_TM_CONN;
+    if (e&CK_TPROP_UNIT) out|=CK_TM_DISC|CK_TM_COMPACT|CK_TM_CONN;
+    if (e&(CK_TPROP_NORMAL|CK_TPROP_K)) out|=CK_TM_HAUS;
+    if ((e&CK_TPROP_LPATH) && (a&CK_TM_CONN)) out|=CK_TM_PATH;
+    /* In una varietà le componenti sono aperte, con basi numerabili
+     * per convenzione. Sono Hausdorff e localmente compatte, quindi
+     * regolari e a base numerabile, dunque paracompatte. Le famiglie
+     * localmente finite si riuniscono sulle componenti disgiunte. */
+    if (e&CK_TPROP_MAN) {
+        out|=CK_TM_HAUS|CK_TM_FIRST|CK_TM_PARA;
+        if (a&CK_TM_CONN) out|=CK_TM_SECOND;
+    }
+    int host=m->env[id];
+    if (host) {
+        unsigned b=q->obj[host].given;
+        CkTmObject im=q->obj[id];
+        if (im.op=='I' && (q->obj[im.left].given&CK_TM_CONT))
+            out|=q->obj[im.right].given&(CK_TM_COMPACT|CK_TM_CONN|CK_TM_SEP|CK_TM_PATH);
+        out|=b&(CK_TM_HAUS|CK_TM_T1|CK_TM_FIRST|CK_TM_SECOND|CK_TM_DISC);
+        if (e&CK_TPROP_OPEN) out|=b&CK_TM_SEP;
+        if (e&CK_TPROP_CLOSED) out|=b&(CK_TM_COMPACT|CK_TM_PARA);
+        if (e&CK_TPROP_RETRACT) out|=b&(CK_TM_CONN|CK_TM_PATH|CK_TM_SEP|CK_TM_COMPACT);
+    }
+    for (int j=1;j<=q->last;j++) {
+        CkTmObject f=q->obj[j];
+        unsigned h=f.given;
+        if (f.to==id && (h&CK_TM_SUR) && (h&CK_TM_CONT) && (q->obj[f.from].given&CK_TM_SECOND) &&
+            ((h&CK_TM_OPEN) || ((h&CK_TM_CLOSED) && (m->extra[j]&CK_TPROP_CF)))) out|=CK_TM_SECOND;
+        if (f.from==id && (h&CK_TM_LOCAL) && (m->extra[j]&CK_TPROP_SF) && (q->obj[f.to].given&CK_TM_SEP))
+            out|=CK_TM_SEP;
+    }
+    return out;
+}
+
+/* Un prodotto di carte ha dimensione somma. Un aperto eredita la
+ * dimensione. Per un rivestimento si scelgono sulla componente di base
+ * palle banalizzanti da una base numerabile. Ogni foglio è a base
+ * numerabile, perciò incontra solo un numero numerabile di fogli sopra
+ * ciascuna palla fissata, che sono disgiunti e aperti. Il grafo delle
+ * intersezioni ha componenti numerabili, le cui unioni sono aperte e
+ * chiuse. La componente totale ha quindi base numerabile. La separazione
+ * segue da quella della base e dai fogli sopra una stessa palla. */
+static int ck_tprop_charts(CkTprop *m,int id) {
+    CkTmObject t=m->tm.obj[id];
+    int p=m->env[id];
+    if (p && (m->extra[id]&CK_TPROP_OPEN) && (m->extra[p]&CK_TPROP_MAN)) {
+        m->dim[id]=m->dim[p];
+        return 1;
+    }
+    if (t.op=='p' && (m->extra[t.left]&m->extra[t.right]&CK_TPROP_MAN)) {
+        for (int k=0;k<=m->rank;k++) {
+            long long d=m->dim[t.left].c[k]+m->dim[t.right].c[k];
+            if (d>INT_MAX) return 0;
+            m->dim[id].c[k]=d;
+        }
+        return 1;
+    }
+    for (int j=1;j<=m->tm.last;j++) {
+        CkTmObject f=m->tm.obj[j];
+        if (f.from==id && (f.given&CK_TM_COVER) && (m->extra[f.to]&CK_TPROP_MAN)) {
+            m->dim[id]=m->dim[f.to];
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* 330c. Il controllo è locale a una riga. Non si completa il contesto.
+ * Per gli spazi a base locale numerabile una successione con il suo
+ * limite è un compatto che rileva ogni punto mancante della chiusura.
+ * Con intorni compatti basta restringere agli intorni. Sui quozienti
+ * si tirano indietro i test, perché l'immagine di un compatto è compatta.
+ * La normale separazione segue per gli Hausdorff paracompatti dal
+ * raffinamento localmente finito, che permette di prendere le chiusure
+ * prima dell'unione, ed è ereditaria sui chiusi. */
+static int ck_tprop_extend(CkTprop *m,int id,unsigned k) {
+    CkTmObject t=m->tm.obj[id];
+    if (t.from) return k==CK_TPROP_CF && (t.given&CK_TM_CONT) && (m->tm.obj[t.to].given&CK_TM_T1) &&
+                       (m->tm.obj[t.from].given&CK_TM_COMPACT);
+    unsigned a=t.given,e=m->extra[id],b=m->tm.obj[m->env[id]].given,h=m->extra[m->env[id]];
+    unsigned both=t.op=='p'?m->extra[t.left]&m->extra[t.right]:0;
+    /* La proprietà relativa usa un compatto contenente la parte.
+     * L'immagine continua del compatto contiene l'immagine della parte.
+     * La lettura ha già verificato dominio e codominio dell'immagine. */
+    if (t.op=='I') {
+        unsigned map=m->tm.obj[t.left].given,part=m->extra[t.right];
+        if (k==CK_TPROP_CLOSED && (map&CK_TM_CLOSED) && (part&k)) return 1;
+        if (k==CK_TPROP_OPEN && (map&CK_TM_OPEN) && (part&k)) return 1;
+        if (k==CK_TPROP_REL && (map&CK_TM_CONT) && (part&k)) return 1;
+    }
+    switch (k) {
+        /* La componente dell'unità è stabile per (x,y) -> xy^{-1}
+         * perché l'immagine del prodotto connesso è connessa e contiene
+         * l'unità. Per continuità la chiusura di un sottogruppo è stabile
+         * per la stessa operazione e contiene ancora l'unità. */
+        case CK_TPROP_ID: case CK_TPROP_CLSUB: return (e&CK_TPROP_SUB)!=0;
+        case CK_TPROP_SUB: return (e&CK_TPROP_ID) && (e&CK_TPROP_COMP) &&
+            (m->domain[m->env[id]]&(CK_TPROP_TG|CK_TPROP_SUB));
+        case CK_TPROP_TRANSLATES: return (m->domain[m->env[id]]&(CK_TPROP_TG|CK_TPROP_SUB))!=0;
+        case CK_TPROP_INSIDE: return (e&CK_TPROP_OPEN) && (e&CK_TPROP_INHABITED);
+        case CK_TPROP_INHABITED:
+            return (e&(CK_TPROP_UNIT|CK_TPROP_COMP|CK_TPROP_TG|CK_TPROP_SUB|CK_TPROP_INSIDE))!=0;
+        case CK_TPROP_REL: return m->env[id] && ((a|b)&CK_TM_COMPACT);
+        case CK_TPROP_MAN: return ck_tprop_charts(m,id);
+        case CK_TPROP_NB: return (a&CK_TM_COMPACT) || (e&CK_TPROP_LC) || (both&CK_TPROP_NB);
+        case CK_TPROP_LC:
+            /* In Hausdorff un intorno compatto si restringe mediante
+             * regolarità del compatto. Le tracce si restringono ancora
+             * per un aperto, e rimangono compatte per un chiuso. */
+            return (e&CK_TPROP_MAN) || ((e&CK_TPROP_NB) && (a&CK_TM_HAUS)) ||
+                ((e&(CK_TPROP_CLOSED|CK_TPROP_OPEN)) && (h&CK_TPROP_LC) && (b&CK_TM_HAUS));
+        case CK_TPROP_LCON: return (e&CK_TPROP_LPATH)!=0;
+        case CK_TPROP_NORMAL: return ((a&CK_TM_PARA) && (a&CK_TM_HAUS)) || ((e&CK_TPROP_CLOSED) && (h&CK_TPROP_NORMAL));
+        case CK_TPROP_CLOSED:
+            /* La chiusura di un connesso è connessa e una componente
+             * è massimale. Le altre classi laterali di un sottogruppo
+             * aperto sono aperte. Se è discreto, si prende V con
+             * V^{-1}V che lo incontra solo nell'unità. Ogni xV contiene
+             * al massimo un suo elemento, eliminabile per T1 se x è esterno. */
+            if (e&CK_TPROP_COMP) return 1;
+            if ((e&CK_TPROP_SUB) && ((e&CK_TPROP_OPEN) || ((a&CK_TM_DISC) && (b&CK_TM_T1)))) return 1;
+            /* Un compatto è chiuso nell'ambiente Hausdorff. Un retratto
+             * è l'equalizzatore fra retrazione e identità in tale ambiente. */
+            return (b&CK_TM_HAUS) && ((a&CK_TM_COMPACT) || (e&CK_TPROP_RETRACT));
+        case CK_TPROP_OPEN:
+            /* Traslando un interno non vuoto si ricopre il sottogruppo. */
+            if ((e&CK_TPROP_SUB) && (e&CK_TPROP_INSIDE)) return 1;
+            /* Un aperto ambiente U che incontra la parte densa solo
+             * dentro K compatto è contenuto in K, che è chiuso. */
+            return (b&CK_TM_HAUS) && (e&CK_TPROP_NB) && (e&CK_TPROP_DENSE);
+        case CK_TPROP_UNIT:
+            /* Due punti distinti avrebbero intorni disgiunti. */
+            return (a&CK_TM_HAUS) && (e&CK_TPROP_IRR) && (e&CK_TPROP_INHABITED);
+        case CK_TPROP_IRR: return (e&CK_TPROP_UNIT)!=0;
+        case CK_TPROP_MON: return (e&CK_TPROP_COMPOSE)!=0;
+        case CK_TPROP_COMPOSE:
+            /* Se g(f(K)) è contenuto in U aperto, si racchiude f(K)
+             * nell'interno di un compatto L dentro la controimmagine
+             * di U. Le due condizioni subbasiche su K e L bastano. */
+            return (a&CK_TM_HAUS) && (e&CK_TPROP_LC);
+        case CK_TPROP_GROUP:
+            /* Per gli omeomorfismi h, la condizione h^{-1}(K) dentro U
+             * equivale a mandare il compatto X meno U in X meno K aperto. */
+            return (e&CK_TPROP_MON) && (a&CK_TM_COMPACT) && (a&CK_TM_HAUS);
+        /* I test sui compatti da soli non danno la separazione. */
+        case CK_TPROP_K: return (a&CK_TM_HAUS) && (e&CK_TPROP_TEST);
+        case CK_TPROP_TEST:
+            if ((a&CK_TM_FIRST) || (e&(CK_TPROP_NB|CK_TPROP_K))) return 1;
+            break;
+        case CK_TPROP_LPATH:
+            if ((e&CK_TPROP_MAN) || (both&CK_TPROP_LPATH) || ((h&CK_TPROP_LPATH) && (e&CK_TPROP_OPEN))) return 1;
+            break;
+        default: return 0;
+    }
+    for (int i=1;i<=m->tm.last;i++) {
+        CkTmObject f=m->tm.obj[i];
+        if (k==CK_TPROP_TEST && f.to==id && (f.given&CK_TM_QUOT) && (m->extra[f.from]&CK_TPROP_TEST)) return 1;
+        if (k==CK_TPROP_LPATH && f.from==id && (f.given&CK_TM_LOCAL) && (m->extra[f.to]&CK_TPROP_LPATH)) return 1;
+    }
+    return 0;
+}
+
+/* Il percorso di ciascun ramo è determinato dalla sorgente. Nessun
+ * fatto del ramo precedente sopravvive. Una maschera non può contenere
+ * conclusioni di altri passi o proprietà già disponibili. */
+static int ck_tprop_premise(CkTprop *m,int node) {
+    CkTpropForm f=m->tree[node];
+    if (f.kind) return f.kind==3 && ck_tprop_premise(m,f.left) && ck_tprop_premise(m,f.right);
+    if (f.rule) {
+        if (f.rule!=1) return 0;
+        m->sizes[f.obj]|=1u<<f.index;
+        return 1;
+    }
+    if (f.tag==CK_TPROP_COMPOSE) return 0;
+    if (f.tag==CK_TPROP_MAN) {
+        if ((m->extra[f.obj]&f.tag) && memcmp(m->dim[f.obj].c,f.deg.c,sizeof f.deg.c)) return 0;
+        m->dim[f.obj]=f.deg;
+    }
+    m->extra[f.obj]|=f.tag;
+    m->tm.obj[f.obj].given|=f.bit;
+    return 1;
+}
+/* Regole per C(X,Y). Per la valutazione si restringe l'intorno
+ * in X a un intorno compatto. La biiezione delle coordinate ha
+ * inversa continua perché un compatto in X Hausdorff è normale
+ * e il ricoprimento finito con rettangoli ammette un restringimento
+ * chiuso. Sul discreto finito le condizioni su compatti sono prodotti
+ * finiti di condizioni puntuali. Infine la composizione fissa agisce
+ * sulla sottobase [K,U] per immagine del compatto o controimmagine
+ * dell'aperto, anche in assenza di locale compattezza. */
+static int ck_tprop_action(const CkTprop *m,CkTpropForm f) {
+    long long rule,x,j;
+    if (!ck_read_integer(&rule) || rule!=f.rule || !ck_read_integer(&x) || x!=f.obj ||
+        !ck_read_integer(&j) || j!=f.index || !ck_tr_line()) return 0;
+    unsigned flags=m->tm.obj[x].given;
+    switch (rule) {
+        case 1: case 4: return (m->sizes[x]&(1u<<j)) && (rule==1 || (flags&CK_TM_DISC));
+        case 2: return (flags&CK_TM_DISC) || ((flags&CK_TM_HAUS) && (m->extra[x]&CK_TPROP_LC));
+        case 3: return (flags&(CK_TM_DISC|CK_TM_HAUS))!=0;
+        case 5: return 1;
+        default: return 0;
+    }
+}
+static int ck_tprop_branch(CkTprop *m,int at,int *hyp,int n) {
+    CkTpropForm f=m->tree[at];
+    if (f.kind==3) return ck_tprop_branch(m,f.left,hyp,n) && ck_tprop_branch(m,f.right,hyp,n);
+    if (f.kind) {
+        hyp[n]=f.left;
+        if (!ck_tprop_branch(m,f.right,hyp,n+1)) return 0;
+        if (f.kind==2) return 1;
+        hyp[n]=f.right;
+        return ck_tprop_branch(m,f.left,hyp,n+1);
+    }
+    if (!ck_word("branch") || !ck_tr_line()) return 0;
+    for (int i=1;i<=m->tm.last;i++) m->tm.obj[i].given=m->base[i];
+    memset(m->sizes,0,sizeof m->sizes);
+    memcpy(m->extra,m->domain,sizeof m->extra);
+    memset(m->dim,0,sizeof m->dim);
+    for (int j=n;j>0;j--) if (!ck_tprop_premise(m,hyp[j-1])) return 0;
+    while (!ck_word("conclude")) {
+        if (f.rule && ck_word("function")) return ck_tprop_action(m,f) && ck_word("conclude") && ck_tr_line();
+        int base=ck_word("derive");
+        long long id,k;
+        if ((!base && !ck_word("extend")) || !ck_read_integer(&id) || id<1 || id>m->tm.last ||
+            !ck_read_integer(&k) || k<=0 || k>UINT_MAX || !ck_tr_line() ||
+            !ck_la_spend(m->tm.scan.work,m->tm.last)) return 0;
+        unsigned v=(unsigned)k;
+        if (base) {
+            if ((v&m->tm.obj[id].given) || (v&~ck_tprop_basic(m,(int)id))) return 0;
+            m->tm.obj[id].given|=v;
+        } else {
+            if ((m->extra[id]&v) || !ck_tprop_extend(m,(int)id,v)) return 0;
+            m->extra[id]|=v;
+        }
+    }
+    if (f.rule || !ck_tr_line() || (f.tag==CK_TPROP_MAN && memcmp(m->dim[f.obj].c,f.deg.c,sizeof f.deg.c))) return 0;
+    return (m->extra[f.obj]&f.tag) || (m->tm.obj[f.obj].given&f.bit);
+}
+/* Sul modello esplicito si controllano gli assiomi e poi tutti gli
+ * aperti. In uno spazio finito ogni punto ha un intorno minimo e tale
+ * intorno è connesso per archi, perché ogni suo punto è confrontabile
+ * con il centro. Lo spazio è compatto, dunque il test con i compatti
+ * vale sempre. La definizione di generazione compatta chiede inoltre
+ * Hausdorff, che nel finito equivale alla discrezione e quindi anche
+ * alla normalità con la convenzione di separazione adottata. */
+static int ck_tprop_counter(const CkTprop *m,int root) {
+    CkTmfSpace s;
+    if (m->rank || m->domain[1] || m->tm.last!=1 || m->env[1] || m->tm.obj[1].from || !ck_tmf_carrier(&s)) return 0;
+    unsigned bits=ck_tmf_flags(s);
+    int val[CK_TPROP_BOUND]={0};
+    for (int i=1;i<=m->n;i++) {
+        CkTpropForm f=m->tree[i];
+        if (f.rule) return 0;
+        if (!ck_la_spend(m->tm.scan.work,1)) return 0;
+        if (f.kind) {
+            int a=val[f.left],b=val[f.right];
+            val[i]=f.kind==1?a==b:f.kind==2?(!a||b):a&&b;
+        } else if (f.bit) {
+            if (f.bit==CK_TM_CONTRACT) return 0;
+            val[i]=!!(bits&f.bit);
+        } else switch (f.tag) {
+            case CK_TPROP_NB: case CK_TPROP_LCON: case CK_TPROP_LPATH: val[i]=1; break;
+            case CK_TPROP_NORMAL: case CK_TPROP_K: val[i]=(bits&CK_TM_DISC)!=0; break;
+            case CK_TPROP_INHABITED: val[i]=s.n>0; break;
+            case CK_TPROP_UNIT: val[i]=s.n==1; break;
+            case CK_TPROP_IRR:
+                val[i]=1;
+                for (int a=1;a<(1<<s.n);a++) for (int b=1;b<(1<<s.n);b++)
+                    if (ck_tmf_open(s,a) && ck_tmf_open(s,b) && !(a&b)) val[i]=0;
+                break;
+            default: return 0;
+        }
+    }
+    return !val[root];
+}
+
+
+static CkAnswer ck_space_implications(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkTprop m={0};
+    char *source=NULL;
+    int ok=0,tree,hyp[CK_TPROP_BOUND];
+    if (!ck_word("certificate") || !ck_word("space-implications") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    m.tm.scan=(CkLaSource){.work=&w,.at=source};
+    if (!ck_tprop_bind(&m) || !(tree=ck_tprop_read(&m,0,0))) goto done;
+    ck_la_space(&m.tm.scan);
+    if (*m.tm.scan.at) goto done;
+    int neg=ck_word("counter");
+    if (neg?!ck_tprop_counter(&m,tree):!ck_tprop_branch(&m,tree,hyp,0)) goto done;
+    const char *claim=neg?"false":"true";
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("a property is missing or does not follow in its branch");
+    free(source); *text=ck_cursor; *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+/* =============================================================================
+ * 331. VERIFICA DI EQUAZIONI CONDIZIONALI
+ * =============================================================================
+ *
+ * Si controllano i riferimenti alle premesse, i segni necessari alla
+ * scelta della radice e il fattore monomiale fra i due polinomi.
+ * Nessun passaggio richiede di cercare una premessa o una soluzione.
+ */
+typedef struct { CkRat lhs,rhs; } CkPeqPair;
+typedef struct { CkPcl p; CkPeqPair eq[25]; int used,read; } CkPeq;
+
+/* Ogni termine è un coefficiente razionale per potenze dei simboli.
+ * Le coppie di radici danno il radicando. Si ricostruisce un termine
+ * con i soli esponenti rimasti, poi si sommano le frazioni. */
+static CkRat ck_peq_clear(CkPcl *p,CkPoly a) {
+    if (!p->roots) return ck_rat_poly(a);
+    CkRat result=ck_rat_int(0);
+    for (int i=0;i<a.count && ck_status==CK_ACCEPTED;i++) {
+        CkTerm t=a.term[i];
+        CkRat factor=ck_pcl_number(t.coef);
+        for (int j=1;j<p->used;j++) if (p->kind[j]=='r' && t.e[j]>=2) {
+            factor=ck_rat_mul(factor,ck_rat_power(p->arg[j],t.e[j]/2));
+            t.e[j]%=2;
+        }
+        result=ck_rat_add(result,ck_rat_mul(factor,ck_rat_poly(ck_monomial(&t))),0);
+    }
+    return result;
+}
+static int ck_peq_form(CkPcl *p,CkPeqPair eq,int square,CkPoly *out) {
+    if (square) {
+        if (!ck_peq_nonnegative(p,eq.lhs) || !ck_peq_nonnegative(p,eq.rhs)) return 0;
+        eq.lhs=ck_rat_power(eq.lhs,2);
+        eq.rhs=ck_rat_power(eq.rhs,2);
+    }
+    *out=ck_peq_clear(p,ck_rat_add(eq.lhs,eq.rhs,1).num).num;
+    return ck_status==CK_ACCEPTED;
+}
+
+/* Per ogni incognita confrontiamo gli esponenti minimi dei due
+ * polinomi. Se il primo contiene un fattore comune che può annullarsi,
+ * anche il secondo deve contenerlo. Fuori da tali iperpiani la
+ * traslazione degli esponenti e il rapporto costante dei coefficienti
+ * conservano gli zeri. Il confronto esaurisce i termini dei due membri. */
+static int ck_peq_implies(const CkPcl *p,CkPoly a,CkPoly b) {
+    if (!a.count || b.count!=a.count) return 0;
+    for (int j=0;j<CK_MAX_VARS;j++) {
+        int x=a.term[0].e[j],y=b.term[0].e[j];
+        for (int i=1;i<a.count;i++) {
+            if (a.term[i].e[j]<x) x=a.term[i].e[j];
+            if (b.term[i].e[j]<y) y=b.term[i].e[j];
+        }
+        if (x && !y && !ck_peq_strict(p,j)) return 0;
+        for (int i=0;i<a.count;i++)
+            if (a.term[i].e[j]-x!=b.term[i].e[j]-y) return 0;
+    }
+    for (int i=1;i<a.count;i++)
+        if (!ck_num_same(ck_num_mul(a.term[0].coef,b.term[i].coef),ck_num_mul(b.term[0].coef,a.term[i].coef))) return 0;
+    return ck_status==CK_ACCEPTED;
+}
+/* 331b. Si ricostruisce la sostituzione indicata, senza scegliere
+ * il perno. Una coordinata positiva dichiarata x è rappresentata da
+ * z al quadrato, quindi ogni potenza da sostituire dev'essere pari.
+ * Si sommano i monomi omogeneizzati con la stessa potenza del divisore. */
+static int ck_peq_substitute(CkPoly p,int k,int step,CkPoly u,CkPoly v,CkPoly *out) {
+    int degree=ck_ws_degree(p,k);
+    if (degree<0 || degree>4*step || degree%step) return 0;
+    CkPoly sum={0};
+    for (int i=0;i<p.count;i++) {
+        CkTerm t=p.term[i];
+        if (t.e[k]%step) return 0;
+        int n=t.e[k]/step;
+        t.e[k]=0;
+        CkPoly a=ck_poly_mul(ck_poly_number(t.coef),ck_monomial(&t));
+        for (int j=0;j<degree/step;j++) a=ck_poly_mul(a,j<n?u:v);
+        sum=ck_poly_add(sum,a,0);
+    }
+    *out=sum;
+    return ck_status==CK_ACCEPTED;
+}
+/* Un fattore strettamente positivo non modifica gli zeri. Il
+ * verificatore ricava dalla fonte sia la radice sia il suo segno
+ * e riduce nuovamente tutti gli esponenti pari del prodotto. */
+static int ck_peq_scaled(CkPcl *p,CkPoly a,CkPoly b,int side,int factor) {
+    if (factor) {
+        if (p->kind[factor]!='r' || !p->positive[factor]) return 0;
+        CkPoly t=ck_poly_mul(side?b:a,ck_poly_variable(factor));
+        CkRat reduced=ck_peq_clear(p,t);
+        if (!reduced.num.count || !ck_pcl_sign(p,reduced.den)) return 0;
+        if (side) b=reduced.num; else a=reduced.num;
+    }
+    return ck_peq_implies(p,a,b);
+}
+static int ck_peq_pivot(CkPeq *q,CkPeqPair goal,int side,int factor) {
+    CkPcl *p=&q->p;
+    int i,k,j,square;
+    if (!ck_tr_int(&i,1,q->used) || !ck_tr_int(&k,1,p->used-1) || p->kind[k] ||
+        !ck_tr_int(&j,1,q->used) || i==j || !ck_tr_int(&square,0,1) || !ck_tr_line()) return 0;
+    int step=p->strict[k]?2:1;
+    CkPoly a,b,c,first,second;
+    if (!ck_peq_form(p,q->eq[i],0,&a) || !ck_peq_form(p,q->eq[j],0,&b) ||
+        !ck_peq_form(p,goal,square,&c) || ck_ws_degree(a,k)!=step) return 0;
+    for (int h=0;h<a.count;h++) if (a.term[h].e[k]%step) return 0;
+    CkPoly den=ck_ws_coefficient(a,k,step);
+    if (!ck_pcl_sign(p,den)) return 0;
+    CkPoly num=ck_poly_mul(ck_ws_coefficient(a,k,0),ck_poly_number(ck_num_int(-1)));
+    return ck_peq_substitute(b,k,step,num,den,&first) &&
+        ck_peq_substitute(c,k,step,num,den,&second) && ck_peq_scaled(p,first,second,side,factor);
+}
+
+static int ck_peq_check(CkPeq *q,CkPeqPair goal) {
+    int index,square,other;
+    CkPoly a,b;
+    if (++q->read>32) return 0;
+    int side=0,factor=0;
+    if (ck_word("scale") && (!ck_tr_int(&side,0,1) || !ck_tr_int(&factor,1,q->p.used-1) || !ck_tr_line())) return 0;
+    if (ck_word("eliminate")) return ck_peq_pivot(q,goal,side,factor);
+    if (!ck_word("reduce") || !ck_tr_int(&index,0,q->used) || !ck_tr_int(&square,0,1) ||
+        !ck_tr_int(&other,0,1) || !ck_tr_line() || !ck_peq_form(&q->p,goal,other,&b)) return 0;
+    if (!index) return !factor && !square && !b.count;
+    return ck_peq_form(&q->p,q->eq[index],square,&a) && ck_peq_scaled(&q->p,a,b,side,factor);
+}
+
+/* Gli indici delle potenze e le parentesi proteggono le operazioni
+ * interne. Il verificatore costruisce intervalli sul testo originale,
+ * senza riscrivere né i coefficienti né le lettere del certificato. */
+typedef struct { const char *begin,*end; } CkPeqSpan;
+static const char *ck_peq_outside(CkPeqSpan t,const char *op) {
+    int n=0;
+    size_t len=strlen(op);
+    for (const char *p=t.begin;p<t.end;p++) {
+        if (!n && (size_t)(t.end-p)>=len && !memcmp(p,op,len) &&
+            (*op!='\\' || p+len==t.end || !isalpha((unsigned char)p[len]))) return p;
+        if (*p=='(' || *p=='{') n++;
+        if (*p==')' || *p=='}') n--;
+    }
+    return NULL;
+}
+static CkPeqSpan ck_peq_unwrap(CkPeqSpan t) {
+    for (;;) {
+        CkLaSource scan={.at=t.begin};
+        ck_la_space(&scan);
+        t.begin=scan.at;
+        if (t.begin>=t.end || *t.begin!='(') return t;
+        CkPeqSpan inner={t.begin+1,t.end};
+        const char *end=ck_peq_outside(inner,")");
+        if (!end) return t;
+        scan.at=end+1;
+        ck_la_space(&scan);
+        if (scan.at!=t.end) return t;
+        t=(CkPeqSpan){inner.begin,end};
+    }
+}
+static int ck_peq_value(CkPcl *p,CkPeqSpan span,CkRat *a) {
+    if (span.begin>=span.end || span.end-span.begin>8192) return 0;
+    char data[8193];
+    size_t n=(size_t)(span.end-span.begin);
+    memcpy(data,span.begin,n); data[n]=0;
+    p->d.scan.at=data;
+    CkPclValue v;
+    int ok=ck_pcl_sum(p,&v) && v.size==1;
+    ck_la_space(&p->d.scan);
+    ok=ok && !*p->d.scan.at && !p->bad;
+    p->d.scan.at=span.end;
+    if (ok) *a=v.item[0];
+    return ok;
+}
+/* Solo sui non negativi il quadrato rispetta entrambi gli ordini.
+ * Il segno del rapporto richiede sempre un denominatore non nullo.
+ * Il verificatore determina l'ordine stretto dal testo, non dal passo. */
+static int ck_peq_order(CkPeq *q,CkRat low,CkRat high,int strict) {
+    int mode,square;
+    if (++q->read>32 || !ck_word("order") || !ck_tr_int(&mode,0,1) || mode!=strict ||
+        !ck_tr_int(&square,0,1) || !ck_tr_line()) return 0;
+    if (square) {
+        if (!q->p.roots || !ck_peq_nonnegative(&q->p,low) || !ck_peq_nonnegative(&q->p,high)) return 0;
+        low=ck_rat_power(low,2);high=ck_rat_power(high,2);
+    }
+    CkRat difference=ck_rat_add(high,low,1);
+    CkRat num=ck_peq_clear(&q->p,difference.num),den=ck_peq_clear(&q->p,difference.den);
+    CkPoly top=ck_poly_mul(num.num,den.den),bottom=ck_poly_mul(num.den,den.num);
+    int s=ck_peq_orientation(&q->p,bottom);
+    if (abs(s)!=2 || ck_status!=CK_ACCEPTED) return 0;
+    if (!top.count) return !strict;
+    int direction=ck_peq_orientation(&q->p,top);
+    return direction*s>0 && abs(direction)>strict;
+}
+static int ck_peq_pair(CkPeq *q,CkPeqSpan t,int premise,CkPeqPair *out) {
+    static const char *const tokens[]={"=","\\ge",">","\\le","<"};
+    t=ck_peq_unwrap(t);
+    for (int j=0;j<(premise?5:1);j++) {
+        const char *p=ck_peq_outside(t,tokens[j]);
+        if (!p) continue;
+        CkRat left,right;
+        if (!ck_peq_value(&q->p,(CkPeqSpan){t.begin,p},&left) ||
+            !ck_peq_value(&q->p,(CkPeqSpan){p+strlen(tokens[j]),t.end},&right)) return 0;
+        if (!j) {
+            *out=(CkPeqPair){left,right};
+            return 1;
+        }
+        CkRat low=j<3?right:left,high=j<3?left:right;
+        if (premise<0) return ck_peq_order(q,low,high,j%2==0)?2:0;
+        int strong=j%2==0;
+        for (int k=1;k<q->p.used;k++) if (!q->p.kind[k]) {
+            CkRat x=ck_pcl_base(&q->p,k);
+            if (!low.num.count && ck_fc_same(high,x)) {
+                if (strong) q->p.positive[k]=1;
+                q->p.nn[k]=1;
+            }
+            if (ck_fc_same(x,low) && ck_fc_same(ck_rat_mul(ck_rat_int(2),high),ck_pcl_symbol(0)) &&
+                q->p.quarter[k]<strong+1) q->p.quarter[k]=strong+1;
+        }
+        return 2;
+    }
+    return 0;
+}
+static int ck_peq_read(CkPeq *q,CkPeqSpan t,int premise,int depth) {
+    if (depth>=32 || !ck_finite_step()) return 0;
+    t=ck_peq_unwrap(t);
+    if (t.begin>=t.end) return 0;
+    const char *z;
+    CkPeqPair a,b;
+    if (!premise && (z=ck_peq_outside(t,"\\iff"))) {
+        if (q->used>=24 || !ck_peq_pair(q,(CkPeqSpan){t.begin,z},0,&a) ||
+            !ck_peq_pair(q,(CkPeqSpan){z+4,t.end},0,&b)) return 0;
+        q->eq[++q->used]=a;
+        if (!ck_peq_check(q,b)) return 0;
+        q->eq[q->used]=b;
+        if (!ck_peq_check(q,a)) return 0;
+        q->used--;
+        return 1;
+    }
+    if ((z=ck_peq_outside(t,"\\land")))
+        return ck_peq_read(q,(CkPeqSpan){t.begin,z},premise,depth+1) &&
+               ck_peq_read(q,(CkPeqSpan){z+5,t.end},premise,depth+1);
+    int status=ck_peq_pair(q,t,premise?1:-1,&a);
+    if (status!=1) return status==2;
+    if (!premise) return ck_peq_check(q,a);
+    if (q->used>=24) return 0;
+    q->eq[++q->used]=a;
+    return 1;
+}
+
+static CkAnswer ck_parameter_equations(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkPeq q={.p={.d={.scan={.work=&w}},.equation=1}};
+    char *source=NULL;
+    int ok=0;
+    if (!ck_word("certificate") || !ck_word("parameter-equations") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    if (strlen(source)>8192 || strstr(source,"\\int")) goto done;
+    q.p.d.scan.at=source;
+    if (!ck_pcl_prefix(&q.p) || q.p.used<2) goto done;
+    CkPeqSpan whole=ck_peq_unwrap((CkPeqSpan){q.p.d.scan.at,source+strlen(source)});
+    const char *t=ck_peq_outside(whole,"\\implies");
+    if (t) {
+        if (!ck_peq_read(&q,(CkPeqSpan){whole.begin,t},1,0)) goto done;
+        whole.begin=t+8;
+    }
+    if (!ck_peq_read(&q,whole,0,0) || !q.read || q.p.bad || (q.p.derivatives && q.p.roots)) goto done;
+    ck_expect_theorem(expected,source,"true");
+    ok=ck_word("claim") && ck_word("true") && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the supplied equality or its domain does not justify this reduction");
+    free(source); *text=ck_cursor; *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+/* =============================================================================
+ * 332. CONTROLLO DI UNA TOPOLOGIA TESTIMONE
+ * =============================================================================
+ *
+ * Si verifica il modello indicato su ciascuna taglia, oppure una
+ * singola taglia sulla quale nessuna topologia può soddisfare la
+ * richiesta. Il portatore è indipendente dai nomi delle variabili.
+ */
+enum {
+    CK_TCW_DISCRETE=1, CK_TCW_T1=2, CK_TCW_HAUS=4, CK_TCW_NORMAL=8, CK_TCW_METRIC=16,
+    CK_TCW_COMPACT=32, CK_TCW_NOETHER=64, CK_TCW_JOINED=128, CK_TCW_DENSE=256,
+    CK_TCW_LOCAL=512, CK_TCW_BASE=1024
+};
+typedef struct {
+    int set,top,point,first,last,specified;
+    unsigned bits;
+} CkTcw;
+static int ck_tcw_set(CkLaSource *s) {
+    if (ck_la_take(s,"\\mathbb{R}")) return -4;
+    if (ck_la_take(s,"\\mathbb{Q}")) return -3;
+    if (ck_la_take(s,"\\mathbb{Z}")) return -2;
+    if (ck_la_take(s,"\\mathbb{N}")) return -1;
+    return ck_topo_letter(s);
+}
+static int ck_tcw_bind(CkLaSource *s,CkTcw *t) {
+    if (ck_la_take(s,"\\forall")) {
+        t->set=ck_topo_letter(s);
+        if (!t->set || !ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbf{Set}")) return 0;
+        t->last=4;
+        if (ck_la_take(s,"\\forall")) {
+            t->first=1;
+            t->point=ck_topo_letter(s);
+            if (!t->point || t->point==t->set || !ck_la_take(s,"\\in") || ck_topo_letter(s)!=t->set) return 0;
+        }
+    }
+    if (!ck_la_take(s,"\\exists")) return t->set>0;
+    int a=ck_topo_letter(s);
+    if (!a || a==t->set || a==t->point || !ck_la_take(s,"\\in") ||
+        !ck_la_take(s,"\\operatorname{Topologies}(")) return 0;
+    t->top=a;
+    int carrier=ck_tcw_set(s);
+    if (!carrier || !ck_la_take(s,")")) return 0;
+    if (t->set) return carrier==t->set;
+    if (carrier>0) return 0;
+    t->set=carrier;
+    t->first=t->last=carrier==-4?4:3;
+    return 1;
+}
+
+/* Nel caso puntato ogni punto diverso da quello fissato è isolato.
+ * Gli intorni del punto fissato devono avere complemento finito.
+ * Si controllano tutte le occorrenze della variabile di comprensione. */
+static int ck_tcw_label(CkLaSource *s,CkTcw *t) {
+    if (t->top) return ck_topo_letter(s)==t->top;
+    int type=0;
+    if (ck_la_take(s,"\\{")) {
+        int u=ck_topo_letter(s);
+        if (!t->point || !u || u==t->point || u==t->set || !ck_la_take(s,"\\subseteq") ||
+            ck_tcw_set(s)!=t->set || !ck_la_take(s,"\\mid") || ck_topo_letter(s)!=t->point ||
+            !ck_la_take(s,"\\notin") || ck_topo_letter(s)!=u || !ck_la_take(s,"\\lor") ||
+            !ck_la_take(s,"|") || ck_tcw_set(s)!=t->set || !ck_la_take(s,"\\setminus") ||
+            ck_topo_letter(s)!=u || !ck_la_take(s,"|") || !ck_la_take(s,"<") ||
+            !ck_la_take(s,"\\infty") || !ck_la_take(s,"\\}")) return 0;
+        type='p';
+    } else {
+        if (ck_la_take(s,"\\mathcal{P}(")) type='d';
+        else if (ck_la_take(s,"\\operatorname{Cofinite}(")) type='f';
+        if (!type || ck_tcw_set(s)!=t->set || !ck_la_take(s,")")) return 0;
+    }
+    if (t->specified && t->specified!=type) return 0;
+    t->specified=type;
+    return 1;
+}
+static int ck_tcw_test(CkLaSource *s,void *context) {
+    CkTcw *t=context;
+    if (!ck_la_take(s,"\\operatorname")) return -2;
+    static const struct { const char *name;unsigned key; } dict[]={
+        {"{Noetherian}",CK_TCW_NOETHER},{"{T1}",CK_TCW_T1},{"{TOne}",CK_TCW_T1},
+        {"{Normal}",CK_TCW_NORMAL},{"{Discrete}",CK_TCW_DISCRETE},{"{Compact}",CK_TCW_COMPACT},
+        {"{Connected}",CK_TCW_JOINED},{"{Hausdorff}",CK_TCW_HAUS},{"{Metrizable}",CK_TCW_METRIC},
+        {"{FirstCountable}",CK_TCW_LOCAL},{"{SecondCountable}",CK_TCW_BASE},{"{Separable}",CK_TCW_DENSE}
+    };
+    unsigned key=0;
+    for (size_t j=0;j<sizeof dict/sizeof *dict;j++) if (ck_la_take(s,dict[j].name)) {
+        key=dict[j].key;break;
+    }
+    if (!key || !ck_la_take(s,"(") || !ck_la_take(s,"(") || ck_tcw_set(s)!=t->set ||
+        !ck_la_take(s,",") || !ck_tcw_label(s,t) || !ck_la_take(s,")") || !ck_la_take(s,")")) return -1;
+    return 2+!!(key&t->bits);
+}
+static int ck_tcw_formula(CkLaWork *w,CkTcw *t,const char *body,unsigned bits) {
+    CkTopo expr={.reader={.work=w,.at=body},.predicate=ck_tcw_test,.context=t};
+    t->bits=bits;
+    int v=ck_topo_expr(&expr,1,0);
+    ck_la_space(&expr.reader);
+    return v>=2 && !*expr.reader.at?v-2:-1;
+}
+
+/* Nella topologia cofinita la catena dei chiusi è stazionaria
+ * appena si scende a un chiuso proprio finito. Una parte infinita
+ * numerabile è densa. Una base locale numerabile può escludere
+ * soltanto un'unione numerabile di parti finite. Per la topologia
+ * puntata lo stesso argomento vale nel punto speciale, mentre tutti
+ * gli altri punti sono isolati. Nel caso numerabile è una successione
+ * col suo limite. In ZFC queste descrizioni determinano anche le
+ * proprietà di numerabilità e metrizabilità elencate qui sotto.
+ *
+ * Per le progressioni coprime a+kb sui naturali positivi, l'intersezione
+ * presso un suo punto contiene la progressione che inizia in quel
+ * punto e ha passo il prodotto dei passi. Un primo grande separa due
+ * punti. Un intorno di un multiplo di b ha passo coprimo con b e
+ * incontra la progressione per il teorema cinese. Ogni coppia di aperti
+ * non vuoti ha così chiusure incidenti. Lo spazio è connesso e non
+ * normale, quindi nemmeno compatto o metrizzabile. La base è numerabile.
+ * Sui reali una biiezione con [0,1] si ottiene da due iniezioni per
+ * Cantor-Bernstein, e si trasporta la topologia usuale del segmento. */
+static int ck_tcw_profile(const CkTcw *t,int n,int code,unsigned *bits) {
+    if ((t->specified && t->specified!=code) || !strchr("idfpgr",code) ||
+        (code=='g' && n!=3) || (code=='r' && t->set!=-4)) return 0;
+    int finite=n<=2,countable=n<=3,one=n<2;
+    int discrete=one || (finite && code!='i') || code=='d';
+    int haus=discrete || code=='r' || code=='p' || code=='g';
+    int first=countable || code=='d' || code=='r' || code=='i';
+    int dense=countable || code=='f' || code=='i' || code=='r';
+    int compact=finite || code=='p' || code=='f' || code=='i' || code=='r';
+    int joint=one || code=='i' || (code=='f' && !finite) || code=='g' || code=='r';
+    *bits=(discrete?CK_TCW_DISCRETE:0) | (haus?CK_TCW_HAUS:0) |
+          ((haus || code=='f')?CK_TCW_T1:0) | ((haus && code!='g')?CK_TCW_NORMAL:0) |
+          ((discrete || code=='r' || (code=='p' && countable))?CK_TCW_METRIC:0) |
+          (compact?CK_TCW_COMPACT:0) | ((finite || code=='i' || code=='f')?CK_TCW_NOETHER:0) |
+          (joint?CK_TCW_JOINED:0) | (first?CK_TCW_LOCAL:0) | (dense?CK_TCW_DENSE:0) |
+          ((first && dense)?CK_TCW_BASE:0);
+    return 1;
+}
+
+/* Sono solo condizioni necessarie. Ogni topologia reale realizza
+ * una delle maschere non escluse, quindi respingere la formula su
+ * tutte queste maschere basta per una confutazione. Un Hausdorff
+ * noetheriano è finito: tutti i suoi sottospazi sono compatti, quindi
+ * chiusi, perciò è discreto e compatto. Un normale connesso con due
+ * punti distinti si manda su [0,1] separando i punti con Urysohn e
+ * usando la connessione dell'immagine. Non può essere numerabile. */
+static int ck_tcw_required(int n,unsigned p) {
+    if (n<2) return p==2047;
+    unsigned required=0;
+    if (n<=3) required|=CK_TCW_DENSE;
+    if (n==2) {
+        required|=CK_TCW_COMPACT|CK_TCW_NOETHER|CK_TCW_LOCAL|CK_TCW_BASE;
+        if (p&CK_TCW_T1) required|=CK_TCW_DISCRETE;
+    }
+    if (p&CK_TCW_HAUS) {
+        required|=CK_TCW_T1;
+        if (p&CK_TCW_COMPACT) required|=CK_TCW_NORMAL;
+        if (n>2 && (p&CK_TCW_NOETHER)) return 0;
+    }
+    if (p&CK_TCW_DISCRETE) {
+        if ((p&CK_TCW_JOINED) || (n>2 && (p&CK_TCW_COMPACT)) || (n==4 && (p&CK_TCW_DENSE))) return 0;
+        required|=CK_TCW_METRIC;
+    }
+    if (p&CK_TCW_NORMAL) {
+        required|=CK_TCW_HAUS;
+        if (n<=3 && (p&CK_TCW_JOINED)) return 0;
+    }
+    if (p&CK_TCW_METRIC) required|=CK_TCW_NORMAL|CK_TCW_LOCAL;
+    if (p&CK_TCW_BASE) required|=CK_TCW_DENSE|CK_TCW_LOCAL;
+    if (p&CK_TCW_NOETHER) required|=CK_TCW_COMPACT;
+    return (p&required)==required;
+}
+static CkAnswer ck_topology_witness(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    char *source=NULL,models[6];
+    int ok=0,truth,n;
+    CkTcw t={0};
+    if (!ck_word("certificate") || !ck_word("topology-witness") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() || !(source=ck_la_source_text(&w))) goto done;
+    CkLaSource s={.at=source,.work=&w};
+    if (!ck_tcw_bind(&s,&t) || ck_tcw_formula(&w,&t,s.at,0)<0) goto done;
+    if ((truth=ck_word("models"))) {
+        if (!ck_tr_token(models,sizeof models) || strlen(models)!=5 || !ck_tr_line()) goto done;
+        for (int j=0;j<5;j++) {
+            if (j<t.first || j>t.last) { if (models[j]!='-') goto done; continue; }
+            unsigned profile;
+            if (!ck_tcw_profile(&t,j,models[j],&profile) || ck_tcw_formula(&w,&t,s.at,profile)!=1) goto done;
+        }
+    } else {
+        if (!ck_word("obstruction") || !ck_tr_int(&n,t.first,t.last) || !ck_tr_line()) goto done;
+        if (t.specified) {
+            unsigned profile;
+            if (!ck_tcw_profile(&t,n,t.specified,&profile) || ck_tcw_formula(&w,&t,s.at,profile)!=0) goto done;
+        } else {
+            for (unsigned j=0;j<2048;j++)
+                if (ck_tcw_required(n,j) && ck_tcw_formula(&w,&t,s.at,j)!=0) goto done;
+        }
+    }
+    const char *claim=truth?"true":"false";
+    ck_expect_theorem(expected,source,claim);
+    ok=ck_word("claim") && ck_word(claim) && ck_tr_line() && ck_word("end") && ck_tr_line() && ck_status==CK_ACCEPTED;
+done:
+    if (!ok && ck_status==CK_ACCEPTED) ck_reject("the supplied topology or obstruction does not establish this claim");
+    free(source); *text=ck_cursor; *why=ck_reason;
+    CkAnswer status=ck_status;
+    ck_finish();
+    return status;
+}
+
+/* =============================================================================
+ * 333. LEGAME FRA UNA RICHIESTA SCALARE E IL SUO CERTIFICATO MATEMATICO
+ * =============================================================================
+ *
+ * Si controllano due proprietà separate. Il lettore del capitolo 240a
+ * deve ricostruire gli stessi alberi del certificato interno, inclusi
+ * i punti di accumulazione, i versi e gli estremi. Poi il verificatore
+ * originario dimostra il teorema interno con il budget residuo. Nessuna
+ * cancellazione algebrica può nascondere la perdita di un dominio.
+ */
+static int ck_scalar_tree(CkLaWork *w,const CkNode *wanted) {
+    if (!wanted || !ck_sc_tree_room(w,wanted,0)) return 0;
+    const CkNode *given=ck_read();
+    return ck_status==CK_ACCEPTED && given && ck_sc_tree_room(w,given,0) && ck_same(wanted,given);
+}
+static int ck_scalar_end(CkLaSource *s) {
+    ck_la_space(s);
+    return !*s->at && ck_status==CK_ACCEPTED;
+}
+static int ck_scalar_variable(int *letter) {
+    if (!ck_word("variable")) return 0;
+    ck_skip();
+    if (!isalpha((unsigned char)*ck_cursor)) return 0;
+    *letter=(unsigned char)*ck_cursor++;
+    return ck_tr_line();
+}
+
+/* Il verso unilaterale fa parte del teorema, anche se la risposta
+ * coincide con il limite bilatero. Le successioni restano distinte.
+ * L'uguaglianza è confutata soltanto se il certificato interno
+ * confuta esattamente il valore richiesto. */
+static int ck_scalar_limit(CkScReader *r,int truth) {
+    CkLaSource *s=&r->input;
+    int x;
+    if (!ck_word("limit") || !ck_tr_line() || !ck_scalar_variable(&x) ||
+        !ck_la_take(s,"_") || !ck_la_take(s,"{") || ck_topo_letter(s)!=x ||
+        !ck_la_take(s,"\\to") || !ck_word("point")) return 0;
+    int negative=ck_la_take(s,"-");
+    if (!negative) ck_la_take(s,"+");
+    if (ck_la_take(s,"\\infty")) {
+        if (!ck_word(negative?"-infinity":"+infinity")) return 0;
+    } else {
+        const CkNode *point=ck_sc_primary_source(r,0);
+        if (!point) return 0;
+        if (negative) point=ck_pair(CK_NEG,point,NULL);
+        if (!ck_scalar_tree(s->work,point)) return 0;
+        if (ck_la_take(s,"^")) {
+            int braced=ck_la_take(s,"{");
+            int right=ck_la_take(s,"+");
+            if ((!right && !ck_la_take(s,"-")) || (braced && !ck_la_take(s,"}")) ||
+                !ck_word(right?"right":"left")) return 0;
+        }
+    }
+    if (!ck_la_take(s,"}") || !ck_tr_line() || !ck_word("function")) return 0;
+    r->index=(char)x;
+    if (!ck_scalar_tree(s->work,ck_sc_sum_source(r)) || !ck_tr_line() ||
+        !ck_la_take(s,"=") || !ck_word("claim") || !ck_word("value")) return 0;
+    r->index=0;
+    return ck_scalar_tree(s->work,ck_sc_sum_source(r)) && ck_scalar_end(s) &&
+           ck_word(truth?"true":"false") && ck_tr_line();
+}
+
+/* Il differenziale lega la variabile solo nel corpo. Il verificatore
+ * degli integrali controllerà continuità, primitiva ed estremi.
+ * Qui non si usa la primitiva per dedurre il valore atteso. */
+static int ck_scalar_integral(CkScReader *r) {
+    CkLaSource *s=&r->input;
+    int x;
+    if (!ck_word("integral") || !ck_tr_line() || !ck_scalar_variable(&x) ||
+        !ck_word("lower") || !ck_la_take(s,"_") || !ck_scalar_tree(s->work,ck_sc_argument(r)) ||
+        !ck_tr_line() || !ck_word("upper") || !ck_la_take(s,"^") ||
+        !ck_scalar_tree(s->work,ck_sc_argument(r)) || !ck_tr_line() || !ck_word("integrand")) return 0;
+    r->index=(char)x;
+    r->differential=1;
+    if (!ck_scalar_tree(s->work,ck_sc_sum_source(r)) || !ck_tr_line() ||
+        !ck_la_take(s,"d") || ck_topo_letter(s)!=x || !ck_la_take(s,"=") ||
+        !ck_word("primitive") || !ck_read() || !ck_tr_line() || !ck_word("value")) return 0;
+    r->index=0;
+    r->differential=0;
+    return ck_scalar_tree(s->work,ck_sc_sum_source(r)) && ck_scalar_end(s) && ck_tr_line();
+}
+
+/* Nel frammento chiuso manca ogni indice libero, quindi il caso
+ * base di un'induzione con controllo dei divisori basta per la stessa
+ * uguaglianza. Non sono ammesse altre ipotesi o sostituzioni. */
+static int ck_scalar_closed(CkScReader *r) {
+    CkLaSource *s=&r->input;
+    int dummy;
+    if (!ck_word("induction") || !ck_tr_line() || !ck_scalar_variable(&dummy) ||
+        !ck_word("base") || !ck_word("0") || !ck_tr_line() || !ck_word("statement")) return 0;
+    const CkNode *left=ck_sc_sum_source(r);
+    if (!left || !ck_la_take(s,"=")) return 0;
+    const CkNode *right=ck_sc_sum_source(r);
+    return right && ck_scalar_end(s) && ck_scalar_tree(s->work,ck_pair(CK_EQ,left,right)) &&
+           ck_tr_line() && ck_word("factor") && ck_word("0") && ck_tr_line() &&
+           ck_word("defined") && ck_tr_line() && ck_word("end") && ck_tr_line() && !*ck_cursor;
+}
+static CkAnswer ck_scalar_transfer(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork w={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    char *source=NULL,*child=NULL;
+    const char *after=NULL;
+    int bound=0,truth;
+    if (!ck_word("certificate") || !ck_word("scalar-transfer") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line() ||
+        !(source=ck_la_source_text(&w)) || !(child=ck_ls_named_text(&w,"derivation",0)) ||
+        !ck_word("claim")) goto done;
+    truth=ck_word("true");
+    if ((!truth && !ck_word("false")) || !ck_tr_line() || !ck_word("end") || !ck_tr_line()) goto done;
+    after=ck_cursor;
+    ck_expect_theorem(expected,source,truth?"true":"false");
+    if (ck_status!=CK_ACCEPTED || strstr(source,"\\mathrm")) goto done;
+    ck_cursor=child;
+    if (!ck_word("certificate")) goto done;
+    CkScReader r={.input={.at=source,.work=&w},.rounding=1,.exponential=1};
+    if (ck_la_take(&r.input,"\\lim")) bound=ck_scalar_limit(&r,truth);
+    else if (ck_la_take(&r.input,"\\int")) bound=truth && ck_scalar_integral(&r);
+    else bound=truth && ck_scalar_closed(&r);
+done:
+    if (!bound && ck_status==CK_ACCEPTED) ck_reject("the mathematical proof does not bind this dimensionless request");
+    if (!w.left && ck_status==CK_ACCEPTED) ck_unsupported("the scalar certificate work budget is exhausted");
+    CkAnswer result=ck_status;
+    *why=ck_reason;
+    *text=after?after:ck_cursor;
+    ck_finish();
+    /* Sono possibili solo i tre formati elementari già letti. Non
+     * si può annidare un altro trasferimento o aggiungere una prova. */
+    if (result==CK_ACCEPTED) {
+        const char *at=child;
+        result=ck_check_request(&at,why,(long long)w.left,NULL);
+        /* I verificatori elementari si arrestano subito dopo la
+         * parola finale. Oltre ad essa sono ammessi solo spazi. */
+        while (result==CK_ACCEPTED && isspace((unsigned char)*at)) at++;
+        if (result==CK_ACCEPTED && *at) {
+            *why="extra data after the scalar proof";
+            result=CK_REJECTED;
+        }
+    }
+    free(child);free(source);
+    return result;
+}
+
+
 /* Controlla il teorema richiesto se il chiamante lo specifica. Le prove
  * interne dei figli mantengono il proprio contratto: l'aspettativa si
  * applica soltanto alla conclusione esterna. */
@@ -175767,6 +184337,78 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     static const char invariance_header[]="certificate subgroup-invariance";
     if (!strncmp(start,invariance_header,sizeof invariance_header-1) && isspace((unsigned char)start[sizeof invariance_header-1]))
         return ck_subgroup_invariance(text,why,steps,expected);
+    static const char region_header[]="certificate euclidean-region";
+    if (!strncmp(start,region_header,sizeof region_header-1) && isspace((unsigned char)start[sizeof region_header-1]))
+        return ck_euclidean_region(text,why,steps,expected);
+    static const char graph_header[]="certificate finite-graph";
+    if (!strncmp(start,graph_header,sizeof graph_header-1) && isspace((unsigned char)start[sizeof graph_header-1]))
+        return ck_finite_graph(text,why,steps,expected);
+    static const char significant_header[]="certificate significant-digits";
+    if (!strncmp(start,significant_header,sizeof significant_header-1) && isspace((unsigned char)start[sizeof significant_header-1]))
+        return ck_significant(text,why,steps,expected);
+    static const char open_rule_header[]="certificate open-rule";
+    if (!strncmp(start,open_rule_header,sizeof open_rule_header-1) && isspace((unsigned char)start[sizeof open_rule_header-1]))
+        return ck_open_rule(text,why,steps,expected);
+    static const char tuples_header[]="certificate tuple-elimination";
+    if (!strncmp(start,tuples_header,sizeof tuples_header-1) && isspace((unsigned char)start[sizeof tuples_header-1]))
+        return ck_tuple_elimination(text,why,steps,expected);
+    static const char balls_header[]="certificate metric-balls";
+    if (!strncmp(start,balls_header,sizeof balls_header-1) && isspace((unsigned char)start[sizeof balls_header-1]))
+        return ck_metric_balls(text,why,steps,expected);
+    static const char connected_parts_header[]="certificate connected-parts";
+    if (!strncmp(start,connected_parts_header,sizeof connected_parts_header-1) && isspace((unsigned char)start[sizeof connected_parts_header-1]))
+        return ck_connected_parts(text,why,steps,expected);
+    static const char linear_families_header[]="certificate linear-families";
+    if (!strncmp(start,linear_families_header,sizeof linear_families_header-1) && isspace((unsigned char)start[sizeof linear_families_header-1]))
+        return ck_linear_families(text,why,steps,expected);
+    static const char metric_properties_header[]="certificate metric-properties";
+    if (!strncmp(start,metric_properties_header,sizeof metric_properties_header-1) && isspace((unsigned char)start[sizeof metric_properties_header-1]))
+        return ck_metric_properties(text,why,steps,expected);
+    static const char indexed_header[]="certificate indexed-spaces";
+    if (!strncmp(start,indexed_header,sizeof indexed_header-1) && isspace((unsigned char)start[sizeof indexed_header-1]))
+        return ck_indexed_spaces(text,why,steps,expected);
+    static const char rounded_integral_header[]="certificate rounded-integral";
+    if (!strncmp(start,rounded_integral_header,sizeof rounded_integral_header-1) && isspace((unsigned char)start[sizeof rounded_integral_header-1]))
+        return ck_rounded_integral(text,why,steps,expected);
+    static const char separation_header[]="certificate separation";
+    if (!strncmp(start,separation_header,sizeof separation_header-1) && isspace((unsigned char)start[sizeof separation_header-1]))
+        return ck_separation(text,why,steps,expected);
+    static const char order_list_header[]="certificate quantity-order";
+    if (!strncmp(start,order_list_header,sizeof order_list_header-1) && isspace((unsigned char)start[sizeof order_list_header-1]))
+        return ck_quantity_order(text,why,steps,expected);
+    static const char product_spaces_header[]="certificate product-spaces";
+    if (!strncmp(start,product_spaces_header,sizeof product_spaces_header-1) && isspace((unsigned char)start[sizeof product_spaces_header-1]))
+        return ck_product_spaces(text,why,steps,expected);
+    static const char finite_image_header[]="certificate finite-image";
+    if (!strncmp(start,finite_image_header,sizeof finite_image_header-1) && isspace((unsigned char)start[sizeof finite_image_header-1]))
+        return ck_finite_image(text,why,steps,expected);
+    static const char modes_header[]="certificate exponential-modes";
+    if (!strncmp(start,modes_header,sizeof modes_header-1) && isspace((unsigned char)start[sizeof modes_header-1]))
+        return ck_exponential_modes(text,why,steps,expected);
+    static const char param_calc_header[]="certificate parameter-calculus";
+    if (!strncmp(start,param_calc_header,sizeof param_calc_header-1) && isspace((unsigned char)start[sizeof param_calc_header-1]))
+        return ck_parameter_calculus(text,why,steps,expected);
+    static const char tw_header[]="certificate space-implications";
+    if (!strncmp(start,tw_header,sizeof tw_header-1) && isspace((unsigned char)start[sizeof tw_header-1]))
+        return ck_space_implications(text,why,steps,expected);
+    static const char peq_header[]="certificate parameter-equations";
+    if (!strncmp(start,peq_header,sizeof peq_header-1) && isspace((unsigned char)start[sizeof peq_header-1]))
+        return ck_parameter_equations(text,why,steps,expected);
+    static const char scalar_header[]="certificate scalar-transfer";
+    if (!strncmp(start,scalar_header,sizeof scalar_header-1) && isspace((unsigned char)start[sizeof scalar_header-1]))
+        return ck_scalar_transfer(text,why,steps,expected);
+    static const char witness_header[]="certificate topology-witness";
+    if (!strncmp(start,witness_header,sizeof witness_header-1) && isspace((unsigned char)start[sizeof witness_header-1]))
+        return ck_topology_witness(text,why,steps,expected);
+    static const char families_header[]="certificate set-families";
+    if (!strncmp(start,families_header,sizeof families_header-1) && isspace((unsigned char)start[sizeof families_header-1]))
+        return ck_set_families(text,why,steps,expected);
+    static const char infinite_header[]="certificate infinite-spaces";
+    if (!strncmp(start,infinite_header,sizeof infinite_header-1) && isspace((unsigned char)start[sizeof infinite_header-1]))
+        return ck_infinite_spaces(text,why,steps,expected);
+    static const char invariant_header[]="certificate graph-invariants";
+    if (!strncmp(start,invariant_header,sizeof invariant_header-1) && isspace((unsigned char)start[sizeof invariant_header-1]))
+        return ck_graph_invariants(text,why,steps,expected);
     if (!strncmp(start,"certificate prime-group",23) && isspace((unsigned char)start[23])) return ck_prime_group(text,why,steps,expected);
     if (!strncmp(start,"certificate permutation-chain",29) && isspace((unsigned char)start[29])) return ck_permutation_chain(text,why,steps,expected);
     if (!strncmp(start,"certificate radial-region",25) && isspace((unsigned char)start[25])) return ck_radial_region(text,why,steps,expected);

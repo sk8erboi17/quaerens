@@ -1319,6 +1319,30 @@
  *  313. Algebra della chiusura, tracce, preordini e conteggio delle topologie finite.
  *  314. Spazi prodotto, composizione e proprietà delle applicazioni topologiche.
  *  315. Sottogruppi invarianti, potenze e discesa ai quozienti.
+ *  316. Regioni euclidee, limiti di immagini discrete e connessione di unioni di ellissoidi.
+ *  317. Grafi finiti, parità dei gradi e percorsi chiusi minimi.
+ *  318. Invarianti universali di grafi e potenze della matrice di adiacenza.
+ *  319. Topologia cofinita e modelli con un punto di accumulazione.
+ *  320. Famiglie indicizzate, profili di appartenenza e stabilità topologica.
+ *  321. Arrotondamento certificato a cifre significative e vettori reali.
+ *  322. Assiomi di una topologia per classi di cardinalità.
+ *  323. Eliminazione polinomiale con vincoli di segno.
+ *  324. Relazioni fra palle aperte in spazi metrici.
+ *  325. Assiomi di separazione e connessione dei sottospazi.
+ *  326. Confronti di grandezze adimensionali.
+ *  327. Immagini finite di prodotti e vincoli interi.
+ *  328. Cardinalità e proprietà degli spazi prodotto.
+ *  329. Identità differenziali e integrali con parametri.
+ *  330. Implicazioni fra proprietà topologiche.
+ *  331. Equazioni condizionali e radici principali.
+ *  332. Costruzioni di topologie e ostruzioni cardinali.
+ *  333. Verifica delle richieste scalari adimensionali.
+ *  334. Proprietà di famiglie indicizzate e sottospazi.
+ *  335. Integrali arrotondati con resto certificato.
+ *  336. Connessione e cardinalità di parti complementari.
+ *  337. Proprietà metriche e distanza di Hausdorff.
+ *  338. Somme di esponenziali reali e complessi.
+ *  339. Famiglie lineari, supporti finiti e basi.
  *  270. Condizioni periodiche con una misura comune qualsiasi delle fasi: \pi x, \sqrt{2} x (prima di prove()).
  *  271. Condizioni con le fasi in |x - c|: le soluzioni periodiche tagliate sui due lati del centro (prima di prove()).
  *  272. Frequenze alte: le celle di un periodo respinte dal checker si dimezzano (dentro 18p-33 e prima di prove()).
@@ -40142,6 +40166,10 @@ static int nf_implicit_domain(const NfReader *r,size_t names,size_t names_end,si
 }
 static int nf_unary(NfReader *r,size_t *position,size_t to,int depth) {
     size_t p=*position;
+    /* Nel prefisso si ricorda il tipo degli ambienti già dichiarati.
+     * Su un gruppo, la relazione di sottogruppo lega anche una lettera
+     * minuscola. Il controllo della legge spetta al lettore tipato. */
+    unsigned char group[256]={0};
     if(!stack_room()) { nf_problem(r,NF_SHAPE_RESOURCE,p<to?r->token[p].at:r->length,p<to?r->token[p].end:r->length,(size_t)-1,"available working stack",STACK_EXHAUSTED);return 0; }
     while(p<to&&(nf_negation(r,p)||nf_quantifier(r,p))) {
         if(nf_negation(r,p)){p++;continue;}
@@ -40166,7 +40194,18 @@ static int nf_unary(NfReader *r,size_t *position,size_t to,int depth) {
         if(vector&&(p!=vector||!nf_word(r,++p,"in"))) {
             nf_problem(r,NF_SHAPE_MALFORMED,p<to?r->token[p].at:r->length,p<to?r->token[p].end:r->length,r->token[quant].at,"the domain of a vector of letters","a quantified vector of letters (x, y) is followed by \\in and its domain");return 0;
         }
-        if(nf_word(r,p,"in")||nf_word(r,p,"subseteq")||nf_word(r,p,"trianglelefteq")||nf_word(r,p,"colon")||nf_char(r,p,':')||
+        int subgroup=(nf_word(r,p,"le")||nf_word(r,p,"leq")) && p+1<to &&
+            r->token[p+1].kind==NF_NAME && group[(unsigned char)r->token[p+1].ch];
+        int declares_group=subgroup || (nf_word(r,p,"in") && p+2<to &&
+            nf_word(r,p+1,"mathbf") && nf_group_word(r,p+2,"TopGrp"));
+        for(size_t j=names;j<names_end;) {
+            size_t end=nf_name_end(r,j,to);
+            if(end<=j) break;
+            if(end==j+1 && r->token[j].kind==NF_NAME)
+                group[(unsigned char)r->token[j].ch]=(unsigned char)declares_group;
+            j=end+1;
+        }
+        if(nf_word(r,p,"in")||nf_word(r,p,"subseteq")||nf_word(r,p,"trianglelefteq")||subgroup||nf_word(r,p,"colon")||nf_char(r,p,':')||
            ((nf_word(r,p,"le")||nf_word(r,p,"leq"))&&r->token[names].kind==NF_NAME&&isupper((unsigned char)r->token[names].ch))) {
             int map=nf_word(r,p,"colon")||nf_char(r,p,':');
             /* Un ordine di sottospazi puo' dichiarare il campo: U \le_K V.
@@ -40376,13 +40415,18 @@ static int nf_expression(NfReader *r,size_t from,size_t to,int depth) {
             (i>from && (nf_word(r,i-1,"in")||nf_word(r,i-1,"notin"))))) {
             value=1;prefix=0;i++;continue;
         }
+        /* Un'operazione citata fra due separatori di una tupla ha
+         * il ruolo di oggetto. In posizione infissa richiede due operandi. */
+        if(i>from && i+1<to && nf_char(r,i-1,',') && nf_char(r,i+1,',') && nf_word(r,i,"circ")) {
+            value=1;prefix=0;i++;continue;
+        }
         if((nf_word(r,i,"min")||nf_word(r,i,"max"))&&i+1<to&&nf_char(r,i+1,',')) {
             value=1;prefix=0;i++;continue;
         }
         if(nf_binary(r,i)) {
             int sign=nf_char(r,i,'+')||nf_char(r,i,'-');
             if(!value&&!sign && !nf_char(r,i,'&') && !nf_char(r,i,256+'\\')) {nf_problem(r,NF_SHAPE_MALFORMED,t->at,t->end,(size_t)-1,"a left operand","an operator has no left operand");return 0;}
-            int indexed = nf_word(r,i,"le")||nf_word(r,i,"leq")||nf_word(r,i,"ge")||nf_word(r,i,"geq");
+            int indexed = nf_word(r,i,"le")||nf_word(r,i,"leq")||nf_word(r,i,"ge")||nf_word(r,i,"geq")||nf_word(r,i,"cong");
             value=0;prefix=0;i++;
             if(indexed && i<to && nf_char(r,i,'_')) {
                 size_t q=nf_script(r,i+1,to);
@@ -40607,6 +40651,10 @@ static int nf_own_grammar(const NfReader *r) {
 /* Il lettore dei sottogruppi usa anche i nomi del capitolo 313. */
 static int ivg_grammar(const char *source);
 static int tln_grammar(const char *source);
+static int vbf_grammar(const char *source);
+static int mcx_grammar(const char *source);
+static int mbp_grammar(const char *source);
+static int inf_grammar(const char *source);
 static NormalShape normal_shape_read(const char *text,NfReader *retained) {
     NfReader r={.text=text?text:"",.shape={.status=NF_SHAPE_VALID,.opening=(size_t)-1,.family="formal statement",.expected="a complete statement"}};
     r.length=strlen(r.text);
@@ -40643,6 +40691,18 @@ static NormalShape normal_shape_read(const char *text,NfReader *retained) {
         else if(nf_own_grammar(&r)&&!nf_numbers_apart(&r)) { /* nf_number_alone() ha già scritto il motivo. */ }
         else if(strstr(r.text,"\\mathbf{Grp}") && ivg_grammar(r.text)) {
             r.shape.family="subgroups and quotient actions";
+            nf_numbers_apart(&r);
+        }
+        else if(strstr(r.text,"\\mathbf{Met}") && (inf_grammar(r.text) || mbp_grammar(r.text))) {
+            r.shape.family="subsets of metric spaces";
+            nf_numbers_apart(&r);
+        }
+        else if(uses_metric_spaces(r.text) && vbf_grammar(r.text)) {
+            r.shape.family="linear families and bases";
+            nf_numbers_apart(&r);
+        }
+        else if(uses_metric_spaces(r.text) && mcx_grammar(r.text)) {
+            r.shape.family="metric and hyperspace properties";
             nf_numbers_apart(&r);
         }
         else if(uses_metric_spaces(r.text)) {
@@ -259003,11 +259063,11 @@ static int prove_group_translation(const char *source,Verdict *v) {
 
 enum { TP_BITS = 16, TP_NODES = 512, TP_DEPTH = 64 };
 typedef enum {
-    TP_SPACE, TP_ZERO, TP_SET, TP_PIECE, TP_DIFF, TP_MEET, TP_JOIN, TP_CL,
-    TP_EMPTY, TP_NEG, TP_AND, TP_OR, TP_IMPLIES, TP_IFF
+    TP_SPACE, TP_ZERO, TP_SET, TP_PIECE, TP_MEMBER, TP_DIFF, TP_MEET, TP_JOIN, TP_CL,
+    TP_UNION, TP_INTERSECTION, TP_EMPTY, TP_NEG, TP_AND, TP_OR, TP_IMPLIES, TP_IFF, TP_DISCRETE, TP_COF_PROPERTY
 } TpOp;
 
-/* Un indice punta solo a nodi precedenti. Gli ultimi sei operatori
+/* Un indice punta solo a nodi precedenti. Da TP_EMPTY in poi gli operatori
  * producono proposizioni, gli altri producono sottoinsiemi. */
 typedef struct { TpOp op; int left, right; unsigned bit; } TpNode;
 /* La suddivisione della retta è locale al documento. Le costanti
@@ -259019,13 +259079,17 @@ typedef struct {
 } TlnOrder;
 /* Il contesto associa le lettere ai nodi. La seconda forma di richiesta
  * confronta invece la cardinalità delle topologie con un intero. */
-typedef struct {
+typedef struct TpInput {
     const char *at;
     int space, names[256], root, used, variables, closures, atoms;
     TpNode node[TP_NODES];
     int labels[4], points, count, unequal;
     int dimension;
     TlnOrder *line;
+    /* Un altro dominio può fornire gli atomi lasciando al capitolo
+     * i connettivi. Si restituisce -1 prima di parentesi o negazione. */
+    int (*predicate)(struct TpInput *,void *);
+    void *context;
 } TpInput;
 
 /* 313a. Si saltano solo i comandi tipografici completi. */
@@ -259087,7 +259151,7 @@ static int tp_cardinal(TpInput *p) {
 /* Zero segnala un errore e non può mai diventare un operando valido. */
 static int tp_node(TpInput *p,TpOp op,int a,int b) {
     if (p->used+1>=TP_NODES || (op>=TP_DIFF && !a) ||
-        ((op==TP_DIFF || op==TP_MEET || op==TP_JOIN || op>=TP_AND) && !b)) return 0;
+        ((op==TP_DIFF || op==TP_MEET || op==TP_JOIN || (op>=TP_AND && op<=TP_IFF)) && !b)) return 0;
     unsigned bit=0;
     if (op==TP_CL || op==TP_SET) {
         if (p->variables+p->closures>=TP_BITS) return 0;
@@ -259100,7 +259164,12 @@ static int tp_node(TpInput *p,TpOp op,int a,int b) {
     return p->used;
 }
 
-/* L'indice di un operatore è un insieme dello stesso ambiente. */
+/* Una lettera semplice si può legare oppure cercare nel contesto. */
+static int tp_letter(TpInput *s) {
+    tp_skip(s);
+    return isalpha((unsigned char)*s->at) ? (unsigned char)*s->at++ : 0;
+}
+
 static int tp_name(TpInput *p) {
     tp_skip(p);
     int id=p->names[(unsigned char)*p->at];
@@ -259256,7 +259325,7 @@ static int tp_expression(TpInput *p,int level,int depth) {
         {"\\cup",6,TP_JOIN},{"\\setminus",6,TP_DIFF},{"\\cap",7,TP_MEET}
     };
     if (depth>=TP_DEPTH) return 0;
-    int a=p->line?tln_atom(p):-1;
+    int a=p->predicate?p->predicate(p,p->context):p->line?tln_atom(p):-1;
     if (a>=0) {
         if (!a) return 0;
     } else if (tp_take(p,"(")) {
@@ -259266,7 +259335,8 @@ static int tp_expression(TpInput *p,int level,int depth) {
         a=tp_expression(p,5,depth+1);
         if (!a || p->node[a].op<TP_EMPTY) return 0;
         a=tp_node(p,TP_NEG,a,0);
-    } else if (tp_take(p,"\\operatorname")) a=tp_operator(p,depth);
+    } else if (p->predicate) return 0;
+    else if (tp_take(p,"\\operatorname")) a=tp_operator(p,depth);
     else if (tp_take(p,"\\emptyset")) a=tp_node(p,TP_ZERO,0,0);
     else if (p->dimension && *p->at=='\\') a=tp_euclidean(p);
     else a=p->line?0:tp_name(p);
@@ -259328,22 +259398,115 @@ static int tp_read(TpInput *p) {
  * un punto è un aperto minimo. Le righe di questi intorni costituiscono
  * un preordine, e viceversa gli insiemi crescenti ne danno tutti gli aperti.
  * La diagonale è obbligata. Restano n(n-1) scelte binarie indipendenti. */
+static int tp_preorder(int n,unsigned code,unsigned *row) {
+    unsigned bit=1;
+    for (int i=0;i<n;i++) for (int j=0;j<n;j++) {
+        if (i==j || (code&bit)) row[i]|=1u<<j;
+        if (i!=j) bit<<=1;
+    }
+    int transitive=1;
+    for (int i=0;i<n;i++) for (int j=0;j<n;j++)
+        if ((row[i]&(1u<<j)) && (row[j]&~row[i])) transitive=0;
+    return transitive;
+}
+
+/* Conta i preordini delle topologie etichettate. */
 static int tp_count(LaWork *work,int n) {
     unsigned end=1u<<(n*(n-1));
     if (!la_spend(work,end*(1u+n*n))) return -1;
     int count=0;
     for (unsigned code=0;code<end;code++) {
-        unsigned row[4]={0}, bit=1;
-        for (int i=0;i<n;i++) for (int j=0;j<n;j++) {
-            if (i==j || (code&bit)) row[i]|=1u<<j;
-            if (i!=j) bit<<=1;
-        }
-        int transitive=1;
-        for (int i=0;i<n;i++) for (int j=0;j<n;j++)
-            if ((row[i]&(1u<<j)) && (row[j]&~row[i])) transitive=0;
-        count+=transitive;
+        unsigned row[4]={0};
+        count+=tp_preorder(n,code,row);
     }
     return count;
+}
+
+/* 313e. Due cardinalità distinte: il numero dei punti e quello
+ * degli aperti. Con dimensione assegnata si visitano tutti i
+ * preordini. Senza dimensione assegnata si cercano soltanto
+ * controesempi finiti e non si conclude mai per estrapolazione. */
+typedef struct { int size,relation,left,right; } TpSizeLaw;
+
+/* I valori negativi distinguono i due cardinali dai naturali. */
+static int tp_operand(TpInput *s,int x,int t,int *v) {
+    if (!tp_take(s,"|")) return tp_number(s,v);
+    int a=tp_letter(s);
+    *v=a==x?-1:-2;
+    return (a==x || a==t) && tp_take(s,"|");
+}
+static int tp_size_law(TpInput *s,TpSizeLaw *law) {
+    static const char *const ops[]={"=","\\ne","<","\\le",">","\\ge","\\mid","\\nmid"};
+    int x,t;
+    if (!tp_take(s,"\\forall") || !(x=tp_letter(s)) || !tp_take(s,"\\in") ||
+        !tp_take(s,"\\mathbf{Set}") || !tp_take(s,"(") || !tp_take(s,"|") ||
+        tp_letter(s)!=x || !tp_take(s,"|")) return 0;
+    if (tp_take(s,"=")) {
+        if (!tp_number(s,&law->size) || law->size>4) return 0;
+    } else {
+        if (!tp_take(s,"<") || !tp_take(s,"\\infty")) return 0;
+        law->size=-1;
+    }
+    if (!tp_take(s,"\\implies") || !tp_take(s,"\\forall") || !(t=tp_letter(s)) || t==x ||
+        !tp_take(s,"\\in") || !tp_take(s,"\\operatorname{Topologies}") || !tp_take(s,"(") ||
+        tp_letter(s)!=x || !tp_take(s,")") || !tp_take(s,"(") || !tp_operand(s,x,t,&law->left)) return 0;
+    int k=0;
+    while (k<8 && !tp_take(s,ops[k])) k++;
+    law->relation=k;
+    if (k==8 || !tp_operand(s,x,t,&law->right) || !tp_take(s,")") || !tp_take(s,")")) return 0;
+    tp_skip(s);
+    return !*s->at;
+}
+static int tp_size_holds(const TpSizeLaw *law,int n,int count) {
+    int a=law->left,b=law->right;
+    if (a<0) a=a==-1?n:count;
+    if (b<0) b=b==-1?n:count;
+    switch (law->relation) {
+    case 0:return a==b;
+    case 1:return a!=b;
+    case 2:return a<b;
+    case 3:return a<=b;
+    case 4:return a>b;
+    case 5:return a>=b;
+    default:return (a?b%a==0:b==0)==(law->relation==6);
+    }
+}
+
+/* Un sottoinsieme è aperto se contiene con ciascun suo punto
+ * tutto il minimo intorno di quel punto. I bit della famiglia
+ * descrivono l'intera topologia e permettono il controllo diretto. */
+static int tp_size_decide(LaWork *w,const TpSizeLaw *law,int *truth) {
+    for (int n=0;n<=4;n++) {
+        if (law->size>=0 && law->size!=n) continue;
+        int visited=0;
+        for (unsigned code=0;code<(1u<<(n*(n-1)));code++) {
+            unsigned row[4]={0},family=0;
+            if (!la_spend(w,1u+n*n+(1u<<n)*n)) return 0;
+            if (!tp_preorder(n,code,row)) continue;
+            visited++;
+            int count=0;
+            for (unsigned a=0;a<(1u<<n);a++) {
+                int open=1;
+                for (int j=0;j<n;j++) if ((a&(1u<<j)) && (row[j]&~a)) open=0;
+                if (open) { family|=1u<<a; count++; }
+            }
+            if (!tp_size_holds(law,n,count)) {
+                cert_add("open-family %d %u\n",n,family);
+                proof_add("On %d points the open sets have subset masks",n);
+                for (unsigned a=0;a<(1u<<n);a++) if ((family>>a)&1) proof_add(" %u",a);
+                proof_add(". Bit zero denotes the first point. These %d sets include the empty set and the carrier and are closed under unions and intersections. Their cardinality violates the comparison.",count);
+                *truth=0;
+                return 1;
+            }
+        }
+        if (law->size==n) {
+            cert_add("all-families %d %d\n",n,visited);
+            proof_add("Enumerate all %d preorders on %d labelled points. The upward closed sets of each preorder form the corresponding topology. Every resulting number of open sets satisfies the comparison.",visited,n);
+            *truth=1;
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* Un tipo dice quali operandi delle chiusure contengono il punto e
@@ -259630,10 +259793,15 @@ done:
  * incompleto non autorizza nessuno dei due verdetti conclusivi. */
 static int prove_topological_sets(const char *source,Verdict *answer) {
     TpInput p={.at=source};
+    TpSizeLaw law={0};
+    int cardinal=0;
     TlnOrder line={0};
     if (strstr(source,"\\mathbf{Top}") || strstr(source,"\\operatorname{Topologies}") ||
         (strstr(source,"\\mathbb{N}") && strstr(source,"\\mathbb{R}^"))) {
-        if (!tp_read(&p)) return 0;
+        if (strstr(source,"\\operatorname{Topologies}") && strstr(source,"\\mathbf{Set}")) {
+            if (!tp_size_law(&p,&law)) return 0;
+            cardinal=1;
+        } else if (!tp_read(&p)) return 0;
     } else if (!strstr(source,"\\operatorname") || !strstr(source,"\\mathbb{R}") || !tln_read(&p,&line)) return 0;
     LaWork work=la_work();
     if (qa_budget_left()<work.operation_limit) work.operation_limit=qa_budget_left();
@@ -259644,7 +259812,10 @@ static int prove_topological_sets(const char *source,Verdict *answer) {
     cert_add("\n");
     int truth=0,ok=0;
     static char example[2048];
-    if (p.line) {
+    if (cardinal) {
+        ok=tp_size_decide(&work,&law,&truth);
+        if (!ok) { qa_work(work.operations); return 0; }
+    } else if (p.line) {
         cert_add("line\n");
         ok=tln_decide(&p,&truth);
     } else if (p.root) {
@@ -259668,7 +259839,8 @@ static int prove_topological_sets(const char *source,Verdict *answer) {
         }
     }
     if (ok && !truth) {
-        if (p.line) snprintf(example,sizeof example,"on the real line. %s",proof_text);
+        if (cardinal) snprintf(example,sizeof example,"on a finite carrier. %s",proof_text);
+        else if (p.line) snprintf(example,sizeof example,"on the real line. %s",proof_text);
         else if (p.root) snprintf(example,sizeof example,"in a finite topology. %s",proof_text);
         else snprintf(example,sizeof example,"on the given carrier. %s",proof_text);
     }
@@ -259702,10 +259874,13 @@ enum {
     TM_CONT=1, TM_OPEN=2, TM_CLOSED=4, TM_INJ=8, TM_ONTO=16, TM_QUOT=32,
     TM_HOME=64, TM_LOCAL=128, TM_COVER=256, TM_HAUS=512, TM_COMPACT=1024,
     TM_PARA=2048, TM_CONN=4096, TM_PATH=8192, TM_DISC=16384,
-    TM_FIRST=32768, TM_SECOND=65536, TM_SEP=131072, TM_T1=262144,
+    TM_FIRST=32768, TM_SECOND=65536, TM_SEP=131072, TM_T1=262144, TM_GRAPH=524288, TM_CONTACT=1048576, TM_CONTRACT=2097152,
     TM_TERMS=128
 };
-typedef enum { TM_NAME, TM_PAIR, TM_COMPOSE, TM_INVERSE } TmConstruction;
+typedef enum { TM_NAME, TM_PAIR, TM_COMPOSE, TM_INVERSE, TM_CONSTANT, TM_IMAGE } TmConstruction;
+typedef struct { int a,b,on; } TmRelation;
+typedef struct { int space,name,map,arg,back; } TmPart;
+typedef struct { int kind,host,a,b; } TmTest;
 
 /* Per uno spazio gli estremi sono entrambi nulli. Per una mappa
  * puntano agli spazi esatti richiesti dal tipo. */
@@ -259721,6 +259896,16 @@ typedef struct {
     TpInput scan;
     TmTerm term[TM_TERMS];
     int used, implication, permutations;
+    int point[256],subset[256],label[TM_TERMS];
+    unsigned char dense[256],denseGoal[256];
+    TmRelation relation[TM_TERMS];
+    int relations,assumed,restricted;
+    TmPart part[TM_TERMS];
+    TmTest test[TM_TERMS];
+    int parts,tests,given,identity;
+    /* L'etichetta di omotopia non autorizza sostituzioni di tipo. */
+    TmRelation hom[TM_TERMS];
+    int hlabel[TM_TERMS],nh,hgiven,homotopy;
 } TmContext;
 
 /* Un termine nuovo riceve un numero stabile. La composizione g dopo f
@@ -259762,7 +259947,7 @@ static unsigned tm_property(TpInput *s) {
         {"{Surjective}",TM_ONTO},{"{Hausdorff}",TM_HAUS},{"{Compact}",TM_COMPACT},
         {"{Paracompact}",TM_PARA},{"{Connected}",TM_CONN},{"{PathConnected}",TM_PATH},
         {"{Discrete}",TM_DISC},{"{FirstCountable}",TM_FIRST},{"{SecondCountable}",TM_SECOND},
-        {"{Separable}",TM_SEP},{"{TOne}",TM_T1}
+        {"{Separable}",TM_SEP},{"{TOne}",TM_T1},{"{Contractible}",TM_CONTRACT}
     };
     for (size_t j=0;j<sizeof props/sizeof *props;j++)
         if (tp_take(s,props[j].name)) return props[j].flag;
@@ -259801,6 +259986,192 @@ static void tm_factors(const TmContext *c,int x,int sign,int *multiplicity) {
     }
 }
 
+/* 314d. Gli estremi di un'uguaglianza di mappe hanno lo stesso tipo
+ * letterale. Un omeomorfismo di spazi conserva le proprietà, senza
+ * autorizzare la composizione di frecce con estremi soltanto omeomorfi.
+ * Un indice di parte non nullo limita l'uguaglianza a quella parte. */
+static int tm_relation(TmContext *c,int a,int b,int on) {
+    if (a<=0 || b<=0 || c->relations>=TM_TERMS) return 0;
+    TmTerm u=c->term[a],v=c->term[b];
+    if (u.source!=v.source || u.target!=v.target || (on && (!u.source || u.source!=c->subset[on]))) return 0;
+    if (!u.source) {
+        int balance[TM_TERMS]={0},same=1;
+        tm_factors(c,a,1,balance);
+        tm_factors(c,b,-1,balance);
+        for (int i=1;i<=c->used;i++) if (balance[i]) same=0;
+        if (same) { c->permutations++; return -1; }
+    }
+    c->relation[c->relations++]=(TmRelation){a,b,on};
+    return -1;
+}
+
+static int tm_fresh(const TmContext *c,int x) {
+    return x && !c->scan.names[x] && !c->point[x] && !c->subset[x];
+}
+
+/* Una costante ha il tipo assegnato dalla dichiarazione della classe.
+ * Il valore deve essere un punto dello spazio di arrivo. */
+static int tm_constant(TmContext *c,int x,int depth) {
+    TpInput *s=&c->scan;
+    int a,b,y=tp_letter(s);
+    if (!tm_fresh(c,x) || !c->point[y] || !tp_take(s,")") || !tp_take(s,"\\in")) return 0;
+    int flag=tm_class(c,&a,&b,depth+1);
+    if (!flag || c->point[y]!=b || c->used+1>=TM_TERMS) return 0;
+    c->term[++c->used]=(TmTerm){.op=TM_CONSTANT,.a=y,.source=a,.target=b,.wanted=flag};
+    return -1;
+}
+
+/* Nel grafico la stessa lettera compare come prima coordinata e come
+ * argomento della mappa. La proiezione deve restituire la sorgente. */
+static int tm_closed_graph(TmContext *c,int depth) {
+    TpInput *s=&c->scan;
+    int x,f,xy;
+    if (!tp_take(s,"_") || !tp_take(s,"{") || (xy=tm_read(c,4,depth+1))<=0 ||
+        c->term[xy].op!=TM_PAIR || c->term[xy].source || !tp_take(s,"}") || !tp_take(s,"(") ||
+        !tp_take(s,"\\{") || !tp_take(s,"(") || !tm_fresh(c,x=tp_letter(s)) || !tp_take(s,",") ||
+        !(f=tp_name(s)) || c->term[f].source!=c->term[xy].a || c->term[f].target!=c->term[xy].b ||
+        !tp_take(s,"(") || tp_letter(s)!=x || !tp_take(s,")") || !tp_take(s,")") ||
+        !tp_take(s,"\\mid") || tp_letter(s)!=x || !tp_take(s,"\\in") ||
+        tm_read(c,4,depth+1)!=c->term[f].source || !tp_take(s,"\\}") || !tp_take(s,")")) return 0;
+    c->term[f].wanted|=TM_GRAPH;
+    return -1;
+}
+
+static int tm_agreement(TmContext *c) {
+    TpInput *s=&c->scan;
+    int x=tp_letter(s),on,a,b;
+    if (!tm_fresh(c,x) || !tp_take(s,"\\in") || !c->subset[on=tp_letter(s)] ||
+        !(a=tp_name(s)) || !tp_take(s,"(") || tp_letter(s)!=x || !tp_take(s,")") ||
+        !tp_take(s,"=") || !(b=tp_name(s)) || !tp_take(s,"(") || tp_letter(s)!=x || !tp_take(s,")")) return 0;
+    return tm_relation(c,a,b,on);
+}
+
+/* 314g. Le parti sono termini tipati. Una controimmagine si legge
+ * sul codominio, senza richiedere che la mappa sia invertibile.
+ * Un indice di spazio usato come parte rappresenta il portatore. */
+static int tm_part(TmContext *c,int depth) {
+    if (depth>=TP_DEPTH) return 0;
+    TpInput *s=&c->scan;
+    int x=tp_letter(s),f=s->names[x];
+    TmPart p={.space=c->subset[x],.name=x};
+    if (f && c->term[f].source) {
+        p.map=f;
+        p.back=tp_take(s,"^{-1}");
+        if (!tp_take(s,"(") || !(p.arg=tm_part(c,depth+1)) || !tp_take(s,")")) return 0;
+        TmTerm t=c->term[f];
+        if (c->part[p.arg].space!=(p.back?t.target:t.source)) return 0;
+        p.space=p.back?t.source:t.target;
+    } else if (f) { p.space=f; p.name=0; }
+    if (!p.space) return 0;
+    for (int i=1;i<=c->parts;i++) {
+        TmPart q=c->part[i];
+        if (p.space==q.space && p.name==q.name && p.arg==q.arg && p.back==q.back) return i;
+    }
+    if (c->parts+1>=TM_TERMS) return 0;
+    c->part[++c->parts]=p;
+    return c->parts;
+}
+
+/* Nel pedice della densità il sottospazio può essere l'immagine
+ * del portatore. Per le altre proprietà si usa lo spazio intero. */
+static int tm_test(TmContext *c,int kind) {
+    TpInput *s=&c->scan;
+    if (!tp_take(s,"_") || c->tests==TM_TERMS) return 0;
+    int braces=tp_take(s,"{"),h=tm_part(c,0);
+    if (!h || (braces && !tp_take(s,"}")) || !tp_take(s,"(")) return 0;
+    TmPart host=c->part[h];
+    if ((host.name && !host.map) || (host.map && (kind!='d' || !braces))) return 0;
+    int a=tm_part(c,0),b=0;
+    if (!a || c->part[a].space!=host.space) return 0;
+    if (kind=='a' && (!tp_take(s,",") || !(b=tm_part(c,0)) || c->part[b].space!=host.space)) return 0;
+    if (!tp_take(s,")")) return 0;
+    if (kind=='d' && !host.map && !c->part[a].map && c->part[a].name)
+        c->denseGoal[c->part[a].name]=1;
+    c->test[c->tests++]=(TmTest){kind,h,a,b};
+    c->restricted=1;
+    return -1;
+}
+
+/* Un criterio quantificato ha come argomenti variabili locali
+ * distinte, libere da restrizioni. Non si può sostituire un esempio
+ * al quantificatore. Per gli aperti e i chiusi il verso dell'operatore
+ * distingue la continuità dalle proprietà delle immagini dirette. */
+static int tm_kind(TpInput *s) {
+    if (tp_take(s,"{Open}")) return 'o';
+    if (tp_take(s,"{Closed}")) return 'c';
+    if (tp_take(s,"{Adherent}")) return 'a';
+    return 0;
+}
+static unsigned tm_criterion(TmContext *c,int *map) {
+    TpInput *s=&c->scan;
+    int a=tp_letter(s),b=0,x,y,k;
+    if (!tm_fresh(c,a)) return 0;
+    if (tp_take(s,",") && (!tm_fresh(c,b=tp_letter(s)) || b==a)) return 0;
+    if (!tp_take(s,"\\subseteq") || !(x=tp_name(s)) || c->term[x].source ||
+        !tp_take(s,"(") || !tp_take(s,"\\operatorname") || !(k=tm_kind(s)) || (k=='a')!=!!b ||
+        !tp_take(s,"_") || tp_name(s)!=x || !tp_take(s,"(") || tp_letter(s)!=a ||
+        (b && (!tp_take(s,",") || tp_letter(s)!=b)) || !tp_take(s,")") || !tp_take(s,"\\implies") ||
+        !tp_take(s,"\\operatorname") || tm_kind(s)!=k || !tp_take(s,"_") || !(y=tp_name(s)) ||
+        !tp_take(s,"(") || !(*map=tp_name(s))) return 0;
+    TmTerm t=c->term[*map];
+    int back=tp_take(s,"^{-1}");
+    if (!t.source || x!=(back?t.target:t.source) || y!=(back?t.source:t.target) ||
+        !tp_take(s,"(") || tp_letter(s)!=a || !tp_take(s,")") ||
+        (b && (back || !tp_take(s,",") || tp_name(s)!=*map || !tp_take(s,"(") ||
+               tp_letter(s)!=b || !tp_take(s,")"))) || !tp_take(s,")") || !tp_take(s,")")) return 0;
+    return back?TM_CONT:k=='a'?TM_CONTACT:k=='o'?TM_OPEN:TM_CLOSED;
+}
+
+/* Riducendo entrambe le proprietà alla stessa condizione sullo
+ * stesso oggetto si ha un'identità. L'intero corpo deve coincidere
+ * con il bicondizionale, comprese le parentesi esterne. */
+static unsigned tm_description(TmContext *c,int *map) {
+    TpInput *s=&c->scan;
+    if (tp_take(s,"\\forall")) return tm_criterion(c,map);
+    if (tp_take(s,"\\operatorname")) {
+        unsigned k=tm_property(s);
+        if ((k!=TM_OPEN && k!=TM_CLOSED) || !tp_take(s,"(") || !(*map=tp_name(s)) ||
+            !c->term[*map].source || !tp_take(s,")")) return 0;
+        return k;
+    }
+    if (!(*map=tp_name(s)) || !c->term[*map].source || !tp_take(s,"\\in") || !tp_take(s,"C") ||
+        !tp_take(s,"(") || tp_name(s)!=c->term[*map].source || !tp_take(s,",") ||
+        tp_name(s)!=c->term[*map].target || !tp_take(s,")")) return 0;
+    return TM_CONT;
+}
+/* 314h. Nella categoria omotopica un isomorfismo è rappresentato
+ * da due applicazioni i cui composti sono omotopi alle identità. */
+static int tm_hsymbol(TpInput *s) {
+    return tp_take(s,"\\simeq") || tp_take(s,"\\cong_{\\mathbf{KTop}}");
+}
+static int tm_hidentity(TmContext *c) {
+    TpInput *s=&c->scan;
+    int a[2],b[2];
+    for (int j=0;j<2;j++) {
+        if (j && !tp_take(s,"\\iff")) return 0;
+        a[j]=tm_read(c,4,0);
+        if (a[j]<=0 || c->term[a[j]].source || !tm_hsymbol(s)) return 0;
+        b[j]=tm_read(c,4,0);
+        if (b[j]<=0 || c->term[b[j]].source) return 0;
+    }
+    if (!tp_take(s,")")) return 0;
+    tp_skip(s);
+    c->identity=2; c->homotopy=1;
+    return !*s->at && ((a[0]==a[1] && b[0]==b[1]) || (a[0]==b[1] && b[0]==a[1]));
+}
+static int tm_equivalence(TmContext *c) {
+    TpInput *s=&c->scan;
+    int a,b;
+    if (!tp_take(s,"(")) return 0;
+    if (strstr(s->at,"\\simeq") || strstr(s->at,"\\cong_{\\mathbf{KTop}}")) return tm_hidentity(c);
+    unsigned k=tm_description(c,&a);
+    if (!k || !tp_take(s,"\\iff") || k!=tm_description(c,&b) || a!=b || !tp_take(s,")")) return 0;
+    tp_skip(s);
+    c->identity=1;
+    c->restricted=1;
+    return !*s->at;
+}
+
 /* Un indice positivo rappresenta un oggetto, -1 una congiunzione,
  * -2 una singola implicazione e zero un errore. Un'implicazione non
  * può comparire come premessa o come membro di una congiunzione. */
@@ -259809,14 +260180,44 @@ static int tm_read(TmContext *c,int prec,int depth) {
     TpInput *s=&c->scan;
     int a;
     if (tp_take(s,"(")) {
-        a=tm_read(c,1,depth+1);
-        if (!tp_take(s,")") || (a<0 && prec>2)) return 0;
+        const char *before=s->at;
+        int x=tp_letter(s);
+        if (prec<=2 && x && tp_take(s,"\\mapsto")) a=tm_constant(c,x,depth);
+        else {
+            s->at=before;
+            a=tm_read(c,1,depth+1);
+            if (!tp_take(s,")") || (a<0 && prec>2)) return 0;
+        }
+    } else if (prec<=2 && tp_take(s,"\\forall")) {
+        const char *before=s->at;
+        int f;
+        unsigned k=tm_criterion(c,&f);
+        if (k) {
+            c->term[f].wanted|=k;
+            c->restricted=1;
+            a=-1;
+        } else {
+            s->at=before;
+            a=tm_agreement(c);
+        }
     } else if (prec<=2 && tp_take(s,"\\operatorname")) {
-        unsigned flag=tm_property(s);
-        if (!flag || !tp_take(s,"(") || (a=tm_read(c,4,depth+1))<=0 || !tp_take(s,")") ||
-            (flag<TM_HAUS)!=!!c->term[a].source) return 0;
-        c->term[a].wanted|=flag;
-        a=-1;
+        int kind=tm_kind(s);
+        if (!kind && tp_take(s,"{Dense}")) kind='d';
+        if (kind) {
+            const char *before=s->at;
+            a=tm_test(c,kind);
+            if (!a && kind=='c') {
+                s->at=before;
+                a=tm_closed_graph(c,depth);
+            }
+        } else {
+            unsigned flag=tm_property(s);
+            if (!flag || !tp_take(s,"(") || (a=tm_read(c,4,depth+1))<=0 || !tp_take(s,")") ||
+                (flag<TM_HAUS)!=!!c->term[a].source) return 0;
+            if (flag==TM_CONTRACT) c->homotopy=1;
+            c->term[a].wanted|=flag;
+            a=-1;
+        }
     } else a=tp_name(s);
     while (a>0) {
         if (tp_take(s,"^{-1}")) a=tm_build(c,TM_INVERSE,a,0);
@@ -259829,14 +260230,15 @@ static int tm_read(TmContext *c,int prec,int depth) {
             if (!flag || c->term[a].source!=x || c->term[a].target!=y) return 0;
             c->term[a].wanted|=flag;
             a=-1;
-        } else if (prec<=2 && tp_take(s,"\\cong")) {
-            int b=tm_read(c,4,depth+1),balance[TM_TERMS]={0};
-            if (b<=0 || c->term[a].source || c->term[b].source) return 0;
-            tm_factors(c,a,1,balance);
-            tm_factors(c,b,-1,balance);
-            for (int i=1;i<=c->used;i++) if (balance[i]) return 0;
-            c->permutations++;
+        } else if (prec<=2 && !c->term[a].source && tm_hsymbol(s)) {
+            int b=tm_read(c,4,depth+1);
+            if (b<=0 || c->term[b].source || c->nh>=TM_TERMS) return 0;
+            c->homotopy=1;
+            c->hom[c->nh++]=(TmRelation){a,b,0};
             a=-1;
+        } else if (prec<=2 && tp_take(s,c->term[a].source?"=":"\\cong")) {
+            int b=tm_read(c,4,depth+1);
+            a=tm_relation(c,a,b,0);
         } else break;
     }
     if (prec==1 && a==-1) {
@@ -259844,6 +260246,11 @@ static int tm_read(TmContext *c,int prec,int depth) {
         if (tp_take(s,"\\implies")) {
             if (c->implication) return 0;
             c->implication=1;
+            c->assumed=c->relations;
+            c->hgiven=c->nh;
+            c->given=c->tests;
+            memcpy(c->dense,c->denseGoal,sizeof c->dense);
+            memset(c->denseGoal,0,sizeof c->denseGoal);
             for (int i=1;i<=c->used;i++) {
                 c->term[i].known|=c->term[i].wanted;
                 c->term[i].wanted=0;
@@ -259867,20 +260274,46 @@ static int tm_statement(TmContext *c) {
         s->names[name]=++c->used;
     } while (tp_take(s,","));
     if (!tp_take(s,"\\in") || !tp_take(s,"\\mathbf{Top}")) return 0;
-    while (tp_take(s,"\\forall")) {
-        tp_skip(s);
-        unsigned char name=(unsigned char)*s->at;
-        if (!isalpha(name) || s->names[name]) return 0;
-        s->at++;
-        int x,y,flag=0;
+while (tp_take(s,"\\forall")) {
+        int n=0,names[256];
+        do {
+            int x=tp_letter(s);
+            if (!tm_fresh(c,x)) return 0;
+            for (int j=0;j<n;j++) if (names[j]==x) return 0;
+            names[n++]=x;
+        } while (tp_take(s,","));
+        int a=0,b=0,flag=0;
+        if (tp_take(s,"\\subseteq")) {
+            if (!(a=tp_name(s)) || c->term[a].source) return 0;
+            for (int j=0;j<n;j++) c->subset[names[j]]=a;
+            c->restricted=1;
+            continue;
+        }
         if (tp_take(s,":")) {
-            if ((x=tm_read(c,4,0))<=0 || !tp_take(s,"\\to") || (y=tm_read(c,4,0))<=0 ||
-                c->term[x].source || c->term[y].source) return 0;
-        } else if (!tp_take(s,"\\in") || !(flag=tm_class(c,&x,&y,0))) return 0;
-        if (c->used+1>=TM_TERMS) return 0;
-        s->names[name]=++c->used;
-        c->term[c->used]=(TmTerm){.source=x,.target=y,.known=flag,.iso=flag==TM_HOME};
+            if ((a=tm_read(c,4,0))<=0 || !tp_take(s,"\\to") || (b=tm_read(c,4,0))<=0 ||
+                c->term[a].source || c->term[b].source) return 0;
+        } else {
+            if (!tp_take(s,"\\in")) return 0;
+            tp_skip(s);
+            const char *before=s->at;
+            int carrier=tp_name(s);
+            tp_skip(s);
+            if (carrier && !c->term[carrier].source && (*before!='C' || *s->at!='(')) {
+                for (int j=0;j<n;j++) c->point[names[j]]=carrier;
+                c->restricted=1;
+                continue;
+            }
+            s->at=before;
+            if (!(flag=tm_class(c,&a,&b,0))) return 0;
+        }
+        for (int j=0;j<n;j++) {
+            if (c->used+1>=TM_TERMS) return 0;
+            s->names[names[j]]=++c->used;
+            c->term[c->used]=(TmTerm){.source=a,.target=b,.known=flag,.iso=flag==TM_HOME};
+        }
     }
+
+    if (strstr(s->at,"\\iff")) return tm_equivalence(c);
     int result=tm_read(c,1,0);
     tp_skip(s);
     return result<0 && !*s->at;
@@ -259889,7 +260322,14 @@ static int tm_statement(TmContext *c) {
  * del certificato non sostituisce i nomi delle mappe nell'enunciato. */
 static void tm_describe(const TmContext *c,int i) {
     TmTerm t=c->term[i];
-    if (t.op==TM_NAME) {
+    if (t.op==TM_CONSTANT) proof_add("the constant map with value %c",t.a);
+    else if (t.op==TM_IMAGE) {
+        tm_describe(c,t.a);
+        proof_add("(");
+        tm_describe(c,t.b);
+        proof_add(")");
+    }
+    else if (t.op==TM_NAME) {
         for (int k=0;k<256;k++) if (c->scan.names[k]==i) { proof_add("%c",k); break; }
     } else {
         proof_add("(");
@@ -259908,7 +260348,7 @@ static void tm_describe_facts(const TmContext *c,int i,unsigned facts) {
     static const char *const names[]={
         "continuous","open","closed","injective","surjective","quotient","a homeomorphism",
         "a local homeomorphism","a covering","Hausdorff","compact","paracompact","connected",
-        "path connected","discrete","first countable","second countable","separable","T1"
+        "path connected","discrete","first countable","second countable","separable","T1","a map with closed graph","adherence preserving","contractible"
     };
     tm_describe(c,i);
     proof_add(" is ");
@@ -259932,6 +260372,190 @@ static int tm_gain(TmContext *c,int i,unsigned facts,const char *reason) {
     return 1;
 }
 
+/* 314e. Le classi uniscono spazi omeomorfi o mappe uguali. Tutte le
+ * fusioni, salvo le ipotesi esplicite, sono passi del certificato. */
+static int tm_identify(TmContext *c,int a,int b,const char *reason) {
+    int u=c->label[a],v=c->label[b];
+    if (u==v) return 0;
+    for (int i=1;i<=c->used;i++) if (c->label[i]==v) c->label[i]=u;
+    if (reason) {
+        cert_add("identify %d %d\n",a,b);
+        proof_add(" %s. Thus ",reason);
+        tm_describe(c,a);
+        proof_add(c->term[a].source?" equals ":" is homeomorphic to ");
+        tm_describe(c,b);
+        proof_add(".");
+    }
+    return 1;
+}
+/* La composizione di equivalenze dà transitività. Ogni fusione
+ * successiva alle ipotesi è accompagnata dalla propria giustificazione. */
+static int tm_hmerge(TmContext *c,int i,int j,const char *reason) {
+    int a=c->hlabel[i],b=c->hlabel[j];
+    if (a==b) return 0;
+    for (int k=1;k<=c->used;k++) if (c->hlabel[k]==b) c->hlabel[k]=a;
+    if (reason) {
+        cert_add("homotopy %d %d\n",i,j);
+        proof_add(" %s. Hence ",reason);
+        tm_describe(c,i); proof_add(" and "); tm_describe(c,j); proof_add(" have the same homotopy type.");
+    }
+    return 1;
+}
+static void tm_init_relations(TmContext *c) {
+    for (int i=1;i<=c->used;i++) c->hlabel[i]=i;
+    for (int i=0;i<c->hgiven;i++) tm_hmerge(c,c->hom[i].a,c->hom[i].b,NULL);
+    for (int i=1;i<=c->used;i++) c->label[i]=i;
+    for (int j=0;j<c->assumed;j++) {
+        TmRelation r=c->relation[j];
+        if (!r.on) tm_identify(c,r.a,r.b,NULL);
+    }
+}
+/* Per risalire dalle immagini alle ipotesi si toglie sempre
+ * un'applicazione. Un'immagine densa nel suo sottospazio non è
+ * automaticamente densa nell'intero codominio. */
+static int tm_lift(const TmContext *c,TmTest t) {
+    for (int j=0;j<c->given;j++) {
+        TmTest p=c->test[j];
+        if (p.kind!=t.kind || c->part[p.a].space!=c->part[t.a].space) continue;
+        if (t.host?p.host!=t.host:c->part[p.host].map!=0) continue;
+        if ((p.a==t.a && p.b==t.b) || (p.kind=='a' && p.a==t.b && p.b==t.a)) return 1;
+    }
+    TmPart h=c->part[t.host],a=c->part[t.a],b=c->part[t.b];
+    if (t.kind=='d' && (t.host?t.host==t.a:(!a.name && !a.map))) return 1;
+    if (h.name && !h.map) return 0;
+    if (!a.map) return !a.name && (t.kind=='o' || t.kind=='c');
+    unsigned flags=c->term[a.map].known;
+    if (t.kind=='d') {
+        if (a.back) { if (h.map || !(flags&TM_OPEN)) return 0; }
+        else if (!(flags&TM_CONT) || (h.map?(h.map!=a.map || h.back):!(flags&TM_ONTO))) return 0;
+    } else if (t.kind=='a') {
+        if (a.back || b.back || b.map!=a.map || !(flags&(TM_CONT|TM_CONTACT))) return 0;
+    } else if (!(flags&(a.back?TM_CONT:t.kind=='o'?TM_OPEN:TM_CLOSED))) return 0;
+    return tm_lift(c,(TmTest){t.kind,h.arg,a.arg,b.arg});
+}
+
+static int tm_satisfied(const TmContext *c) {
+    for (int j=c->hgiven;j<c->nh;j++) if (c->hlabel[c->hom[j].a]!=c->hlabel[c->hom[j].b]) return 0;
+    for (int j=c->given;j<c->tests;j++) if (!tm_lift(c,c->test[j])) return 0;
+    for (int i=0;i<256;i++) if (c->denseGoal[i] && !c->dense[i]) return 0;
+    for (int j=c->assumed;j<c->relations;j++) {
+        TmRelation r=c->relation[j];
+        if (c->label[r.a]==c->label[r.b]) continue;
+        int found=0;
+        for (int i=0;r.on && i<c->assumed;i++) {
+            TmRelation t=c->relation[i];
+            if (t.on!=r.on) continue;
+            if ((c->label[r.a]==c->label[t.a] && c->label[r.b]==c->label[t.b]) ||
+                (c->label[r.a]==c->label[t.b] && c->label[r.b]==c->label[t.a])) found=1;
+        }
+        if (!found) return 0;
+    }
+    return 1;
+}
+static int tm_compatible(const TmContext *c,int i,int j) {
+    TmTerm a=c->term[i],b=c->term[j];
+    if (a.source!=b.source || a.target!=b.target || a.op!=b.op || a.op==TM_NAME || a.op==TM_CONSTANT) return 0;
+    if (c->label[a.a]==c->label[b.a] && c->label[a.b]==c->label[b.b]) return 1;
+    if (a.source || a.op!=TM_PAIR) return 0;
+    int count[TM_TERMS]={0},balance[TM_TERMS]={0};
+    tm_factors(c,i,1,count);
+    tm_factors(c,j,-1,count);
+    for (int k=1;k<=c->used;k++) balance[c->label[k]]+=count[k];
+    for (int k=1;k<=c->used;k++) if (balance[k]) return 0;
+    return 1;
+}
+/* Si moltiplicano le applicazioni e le omotopie coordinata per
+ * coordinata. Una contrazione permette di dimenticare il fattore,
+ * con inversa omotopica data dalla sezione a coordinata costante. */
+static int tm_htransfer(TmContext *c) {
+    int changed=0;
+    const unsigned invariants=TM_PATH|TM_CONN|TM_CONTRACT;
+    for (int i=1;i<=c->used;i++) if (!c->term[i].source) {
+        TmTerm a=c->term[i];
+        if (a.known&TM_CONTRACT) changed|=tm_gain(c,i,TM_PATH,"Use the contraction to join every point to its centre");
+        if (a.op==TM_PAIR) {
+            if (c->term[a.a].known&TM_CONTRACT) changed|=tm_hmerge(c,i,a.b,"Contract the first coordinate");
+            if (c->term[a.b].known&TM_CONTRACT) changed|=tm_hmerge(c,i,a.a,"Contract the second coordinate");
+        }
+        for (int j=1;j<i;j++) if (!c->term[j].source) {
+            TmTerm b=c->term[j];
+            if (c->label[i]==c->label[j]) changed|=tm_hmerge(c,i,j,"An inverse is also a homotopy inverse");
+            if (a.known&b.known&TM_CONTRACT)
+                changed|=tm_hmerge(c,i,j,"Both spaces are homotopy equivalent to a point");
+            if (a.op==TM_PAIR && b.op==TM_PAIR &&
+                ((c->hlabel[a.a]==c->hlabel[b.a] && c->hlabel[a.b]==c->hlabel[b.b]) ||
+                 (c->hlabel[a.a]==c->hlabel[b.b] && c->hlabel[a.b]==c->hlabel[b.a])))
+                changed|=tm_hmerge(c,i,j,"Take products of maps and homotopies, permuting coordinates if needed");
+            if (c->hlabel[i]==c->hlabel[j]) {
+                const char *why="Transport the contraction or connectedness along homotopy inverses";
+                changed|=tm_gain(c,i,b.known&invariants,why);
+                changed|=tm_gain(c,j,a.known&invariants,why);
+            }
+        }
+    }
+    return changed;
+}
+
+/* Per confutare bastano talvolta spazi discreti con uno o due
+ * punti. Ogni cammino è costante, perciò l'equivalenza di omotopia
+ * è una biiezione. Nei prodotti si sommano i logaritmi in base due.
+ * Un esaurimento non dimostra l'enunciato. */
+static int tm_hmodel(const TmContext *c,unsigned *assignment) {
+    if (c->restricted || c->identity || c->tests) return 0;
+    int n=0,size[TM_TERMS]={0};
+    for (int i=1;i<=c->used;i++) {
+        if (c->term[i].source) return 0;
+        if (c->term[i].op==TM_NAME) n++;
+    }
+    if (n>12) return 0;
+    for (unsigned z=0;z<(1u<<n);z++) {
+        if (!qa_work(c->used)) return 0;
+        int valid=1,failed=0,k=0;
+        for (int i=1;i<=c->used;i++) {
+            TmTerm t=c->term[i];
+            size[i]=t.op==TM_NAME?(int)((z>>k++)&1):size[t.a]+size[t.b];
+            if (size[i]>1000000) return 0;
+            if (size[i]) {
+                unsigned excluded=TM_PATH|TM_CONN|TM_CONTRACT;
+                if (t.known&excluded) valid=0;
+                if (t.wanted&excluded) failed=1;
+            }
+        }
+        for (int i=0;i<c->relations+c->nh;i++) {
+            int j=i-c->relations;
+            TmRelation pair=j<0?c->relation[i]:c->hom[j];
+            if (size[pair.a]==size[pair.b]) continue;
+            if (j<0?i<c->assumed:j<c->hgiven) valid=0;
+            else failed=1;
+        }
+        if (valid && failed) { *assignment=z; return 1; }
+    }
+    return 0;
+}
+static int tm_transfer(TmContext *c) {
+    int changed=0;
+    for (int i=1;i<=c->used;i++) {
+        TmTerm f=c->term[i];
+        if (f.known&TM_HOME) changed|=tm_identify(c,f.source,f.target,"Use the established homeomorphism");
+    }
+    for (int i=0;i<c->assumed;i++) {
+        TmRelation r=c->relation[i];
+        if (r.on && c->dense[r.on] && (c->term[r.a].known&c->term[r.b].known&TM_CONT) &&
+            (c->term[c->term[r.a].target].known&TM_HAUS))
+            changed|=tm_identify(c,r.a,r.b,"The equalizer of continuous maps to a Hausdorff space is closed and contains a dense set");
+    }
+    for (int i=1;i<=c->used;i++) for (int j=1;j<i;j++) {
+        if (c->label[i]!=c->label[j] && tm_compatible(c,i,j))
+            changed|=tm_identify(c,i,j,c->term[i].source?"Apply the same map operation to equal arguments":
+                         "Apply the homeomorphisms coordinatewise and rearrange the product factors");
+        if (c->label[i]!=c->label[j]) continue;
+        const char *reason=c->term[i].source?"Substitute equal maps":"Transport along the homeomorphism";
+        changed|=tm_gain(c,i,c->term[j].known,reason);
+        changed|=tm_gain(c,j,c->term[i].known,reason);
+    }
+    return changed;
+}
+
 /* Proprietà intrinseche e trasporto. La separazione risale lungo
  * un'iniezione continua. Per i rivestimenti si separano i punti della
  * stessa fibra in fogli distinti, gli altri mediante la base. */
@@ -259946,6 +260570,23 @@ static int tm_transport(TmContext *c,int i) {
         if (h&TM_COMPACT) changed|=tm_gain(c,i,TM_PARA,"A finite subcover is locally finite");
         if (h&TM_SECOND) changed|=tm_gain(c,i,TM_FIRST|TM_SEP,"Restrict the countable base at a point and select one point from each nonempty basic open");
         return changed;
+    }
+    if (t.op==TM_CONSTANT) {
+        changed|=tm_gain(c,i,TM_CONT,"Each inverse image is either empty or the whole domain");
+        if (c->term[t.target].known&TM_T1)
+            changed|=tm_gain(c,i,TM_CLOSED,"Each nonempty image is a closed singleton");
+    }
+    if ((t.wanted&TM_CONTACT) && (h&TM_CONT))
+        changed|=tm_gain(c,i,TM_CONTACT,"Pull back a neighbourhood of either image to test adherence");
+    if ((h&TM_CONTACT) && (c->term[t.target].known&TM_T1))
+        changed|=tm_gain(c,i,TM_CONT,"Pair a point in the closure of a preimage with that preimage. Its image singleton is closed, so for a closed target set the point lies in the preimage");
+    if ((h&TM_CONT) && (c->term[t.target].known&TM_HAUS))
+        changed|=tm_gain(c,i,TM_GRAPH,"Separate an off-graph value from the actual image and pull back the latter neighbourhood");
+    if (h&TM_GRAPH) {
+        if (c->term[t.target].known&TM_COMPACT)
+            changed|=tm_gain(c,i,TM_CONT,"Project the intersection of the graph with the inverse cylinder of a closed set along the compact target");
+        if (c->term[t.source].known&TM_COMPACT)
+            changed|=tm_gain(c,i,TM_CLOSED,"Project the graph over a closed subset along the compact source");
     }
     if (h&TM_HOME) changed|=tm_gain(c,i,TM_LOCAL|TM_ONTO|TM_INJ|TM_CLOSED,"Use the inverse homeomorphism on the entire target");
     if (h&TM_COVER) changed|=tm_gain(c,i,TM_LOCAL,"Each sheet maps homeomorphically to its base neighbourhood");
@@ -260098,8 +260739,8 @@ static int tm_example(const TmContext *c,const unsigned char *choice,TmWord *wor
  * La ricerca rispetta la quota di lavoro anche con molti oggetti. */
 static int tm_counterexample(const TmContext *c,int *failed,unsigned char *choice,int *more,int sweep) {
     TmWord word[TM_TERMS];
-    if (!*more) return 0;
-    for (int i=1;i<=c->used;i++) if ((c->term[i].known|c->term[i].wanted)&TM_COVER) { *more=0; return 0; }
+    if (!*more || c->relations || c->restricted) return 0;
+    for (int i=1;i<=c->used;i++) if ((c->term[i].known|c->term[i].wanted)&(TM_COVER|TM_GRAPH)) { *more=0; return 0; }
     unsigned long long left=model_step_limit, cost=TM_WIDTH*(unsigned)c->used;
     while (left>=cost && qa_work(cost)) {
         left-=cost;
@@ -260137,12 +260778,292 @@ static void tm_write_example(const TmContext *c,int failed,const unsigned char *
         proof_add(" Pair the forgotten discrete index with the same index in the copied convergent sequence. This graph is closed, but its image omits the limit.");
 }
 
+/* 314f. Controesempi finiti per le mappe. Due punti per ogni spazio
+ * dichiarato danno tutte le sue topologie assegnando le due incidenze
+ * fuori diagonale del preordine. I prodotti possono avere quattro
+ * punti. Si enumerano tutte le funzioni fra i portatori scelti, poi
+ * tutte le parti e i punti legati. Questo limite riguarda soltanto la
+ * ricerca: non trovare un controesempio non stabilisce un teorema. */
+enum { TMF_MAX=4 };
+typedef struct { int size; unsigned near[TMF_MAX]; } TmfSpace;
+typedef struct {
+    TmfSpace space[TM_TERMS];
+    int image[TM_TERMS][TMF_MAX],point[256];
+    unsigned part[256];
+    unsigned long long left;
+} TmfModel;
+
+static int tmf_open(const TmfSpace *s,unsigned set) {
+    for (int i=0;i<s->size;i++) if ((set&(1u<<i)) && (s->near[i]&~set)) return 0;
+    return 1;
+}
+static unsigned tmf_family(const TmfSpace *s) {
+    unsigned family=0;
+    for (unsigned v=0;v<(1u<<s->size);v++) if (tmf_open(s,v)) family|=1u<<v;
+    return family;
+}
+
+/* In uno spazio finito le componenti sono anche connesse per archi:
+ * due punti confrontabili nel preordine si uniscono con una funzione
+ * a gradino, costante salvo a un estremo. Le catene non orientate
+ * delimitano parti aperte e chiuse. */
+static unsigned tmf_properties(const TmfSpace *s) {
+    unsigned result=TM_FIRST|TM_SECOND|TM_SEP|TM_COMPACT|TM_PARA;
+    int discrete=1,connected=1;
+    for (int i=0;i<s->size;i++) if (s->near[i]!=(1u<<i)) discrete=0;
+    unsigned all=(1u<<s->size)-1;
+    for (unsigned v=1;v<all;v++) if (tmf_open(s,v) && tmf_open(s,all^v)) connected=0;
+    if (connected) result|=TM_CONN|TM_PATH;
+    if (discrete) result|=TM_DISC|TM_HAUS|TM_T1;
+    return result;
+}
+static unsigned tmf_image(const int *f,unsigned set) {
+    unsigned image=0;
+    for (int j=0;set;j++,set>>=1) if (set&1) image|=1u<<f[j];
+    return image;
+}
+static unsigned tmf_dual(const TmfSpace *s,int i) {
+    unsigned mask=0;
+    for (int j=0;j<s->size;j++) if (s->near[j]&(1u<<i)) mask|=1u<<j;
+    return mask;
+}
+
+/* Gli aperti sono unioni di intorni minimi, i chiusi sono unioni
+ * finite di chiusure di singoletti. Il grafico è chiuso se il rettangolo
+ * minimo di ogni punto esterno non lo incontra. */
+static unsigned tmf_map(const TmfSpace *s,const TmfSpace *t,const int *f) {
+    unsigned seen=0,r=TM_CONT|TM_OPEN|TM_CLOSED|TM_INJ|TM_GRAPH|TM_CONTACT;
+    for (int i=0;i<s->size;i++) {
+        unsigned y=1u<<f[i];
+        if (seen&y) r&=~TM_INJ;
+        seen|=y;
+        unsigned image=tmf_image(f,s->near[i]);
+        if (image&~t->near[f[i]]) r&=~TM_CONT;
+        /* Nel caso finito l'aderenza equivale all'esistenza di una
+         * coppia confrontabile, in uno qualunque dei due ordini. */
+        if (image&~(t->near[f[i]]|tmf_dual(t,f[i]))) r&=~TM_CONTACT;
+        if (t->near[f[i]]&~image) r&=~TM_OPEN;
+        if (tmf_dual(t,f[i])&~tmf_image(f,tmf_dual(s,i))) r&=~TM_CLOSED;
+        for (int j=0;j<t->size;j++) if (j!=f[i] && (image&t->near[j])) r&=~TM_GRAPH;
+    }
+    if (seen==(1u<<t->size)-1) {
+        r|=TM_ONTO;
+        if (r&TM_CONT) {
+            r|=TM_QUOT;
+            for (unsigned b=0;b<=seen;b++) {
+                unsigned v=0;
+                for (int j=0;j<s->size;j++) if (b&(1u<<f[j])) v|=1u<<j;
+                if (tmf_open(s,v) && !tmf_open(t,b)) r&=~TM_QUOT;
+            }
+            if ((r&TM_OPEN) && (r&TM_INJ)) r|=TM_HOME;
+        }
+    }
+    return r;
+}
+
+/* Si provano tutte le permutazioni, scartando appena possibile quelle
+ * che non rispettano entrambe le direzioni del preordine. */
+static int tmf_iso(const TmfSpace *a,const TmfSpace *b,int *f,int n,unsigned used) {
+    if (a->size!=b->size) return 0;
+    if (n==a->size) return 1;
+    for (int j=0;j<b->size;j++) if (!(used&(1u<<j))) {
+        int ok=1;
+        for (int i=0;i<n;i++)
+            if (((a->near[i]>>n)&1)!=((b->near[f[i]]>>j)&1) ||
+                ((a->near[n]>>i)&1)!=((b->near[j]>>f[i])&1)) ok=0;
+        f[n]=j;
+        if (ok && tmf_iso(a,b,f,n+1,used|(1u<<j))) return 1;
+    }
+    return 0;
+}
+static int tmf_relation(const TmContext *c,TmfModel *m,TmRelation r) {
+    int from=c->term[r.a].source;
+    if (!from) {
+        int f[TMF_MAX];
+        return tmf_iso(m->space+r.a,m->space+r.b,f,0,0);
+    }
+    for (int i=0;i<m->space[from].size;i++)
+        if ((!r.on || (m->part[r.on]&(1u<<i))) && m->image[r.a][i]!=m->image[r.b][i]) return 0;
+    return 1;
+}
+static int tmf_spend(TmfModel *m,unsigned n) {
+    if (n>m->left) { m->left=0; return 0; }
+    m->left-=n;
+    return qa_work(n);
+}
+
+/* La chiusura relativa si calcola incontrando l'intorno minimo
+ * nella traccia. Per l'aderenza si considerano entrambe le direzioni. */
+static int tmf_tests(const TmContext *c,const TmfModel *m) {
+    unsigned v[TM_TERMS]={0};
+    for (int i=1;i<=c->parts;i++) {
+        TmPart p=c->part[i];
+        int n=m->space[p.space].size;
+        if (!p.map) v[i]=p.name?m->part[p.name]:(1u<<n)-1;
+        else if (!p.back) v[i]=tmf_image(m->image[p.map],v[p.arg]);
+        else for (int j=0;j<n;j++)
+            if ((v[p.arg]>>m->image[p.map][j])&1) v[i]|=1u<<j;
+    }
+    int failed=0;
+    for (int i=0;i<c->tests;i++) {
+        TmTest t=c->test[i];
+        const TmfSpace *s=&m->space[c->part[t.host].space];
+        unsigned a=v[t.a],b=v[t.b],h=v[t.host];
+        int valid=t.kind!='a';
+        if (t.kind=='o' || t.kind=='c') valid=tmf_open(s,t.kind=='o'?a:h^a);
+        else for (int k=0;k<s->size;k++) {
+            unsigned bit=1u<<k;
+            if (t.kind=='d') {
+                if ((h&bit) && !(s->near[k]&a&h)) valid=0;
+            } else if (((a&bit) && (s->near[k]&b)) || ((b&bit) && (s->near[k]&a))) valid=1;
+        }
+        if (!valid) {
+            if (i<c->given) return -1;
+            failed=1;
+        }
+    }
+    return failed;
+}
+
+/* Gli oggetti costruiti si valutano dopo i loro argomenti. L'inversa
+ * compare solo dopo una biiezione verificata sul portatore finito. */
+static int tmf_violation(const TmContext *c,TmfModel *m) {
+    if (!tmf_spend(m,256+32*(unsigned)c->used+128*(unsigned)c->relations)) return 0;
+    int violation=0;
+    for (int i=1;i<=c->used;i++) {
+        TmTerm t=c->term[i];
+        unsigned facts;
+        if (!t.source) facts=tmf_properties(m->space+i);
+        else {
+            int *f=m->image[i];
+            const TmfSpace *s=m->space+t.source,*y=m->space+t.target;
+            for (int k=0;k<s->size;k++) {
+                if (t.op==TM_CONSTANT) f[k]=m->point[t.a];
+                else if (t.op==TM_COMPOSE) f[k]=m->image[t.a][m->image[t.b][k]];
+                else if (t.op==TM_INVERSE) {
+                    int j=0;
+                    while (j<y->size && m->image[t.a][j]!=k) j++;
+                    if (j==y->size) return 0;
+                    f[k]=j;
+                } else if (t.op==TM_PAIR) {
+                    int r=m->space[c->term[t.b].source].size,l=m->space[c->term[t.b].target].size;
+                    if (!r) return 0;
+                    f[k]=m->image[t.a][k/r]*l+m->image[t.b][k%r];
+                }
+                if (f[k]<0 || f[k]>=y->size) return 0;
+            }
+            facts=tmf_map(s,y,f);
+        }
+        if (t.known&~facts) return 0;
+        if (t.wanted&~facts) violation=1;
+    }
+    for (int x=1;x<256;x++) if (c->subset[x]) {
+        TmfSpace *s=m->space+c->subset[x];
+        for (int i=0;i<s->size;i++) if (!(s->near[i]&m->part[x])) {
+            if (c->dense[x]) return 0;
+            if (c->denseGoal[x]) violation=1;
+        }
+    }
+    int value=tmf_tests(c,m);
+    if (value<0) return 0;
+    violation|=value;
+    for (int j=0;j<c->relations;j++) if (!tmf_relation(c,m,c->relation[j])) {
+        if (j<c->assumed) return 0;
+        violation=1;
+    }
+    return violation;
+}
+static int tmf_choose(const TmContext *c,TmfModel *m,int index) {
+    if (!tmf_spend(m,1)) return 0;
+    if (index>c->used) {
+        int x=index-c->used;
+        while (x<256 && !c->point[x] && !c->subset[x]) x++;
+        if (x==256) return tmf_violation(c,m);
+        int limit=c->point[x]?m->space[c->point[x]].size:1<<m->space[c->subset[x]].size;
+        for (int v=0;v<limit && m->left && !qa_stopped;v++) {
+            if (c->point[x]) m->point[x]=v;
+            else m->part[x]=(unsigned)v;
+            if (tmf_choose(c,m,c->used+x+1)) return 1;
+        }
+        return 0;
+    }
+    TmTerm t=c->term[index];
+    TmfSpace *s=m->space+index;
+    if (!t.source && t.op==TM_PAIR) {
+        TmfSpace a=m->space[t.a],b=m->space[t.b];
+        if (a.size*b.size>TMF_MAX) return 0;
+        s->size=a.size*b.size;
+        for (int i=0;i<s->size;i++) {
+            s->near[i]=0;
+            for (int j=0;j<s->size;j++)
+                if ((a.near[i/b.size]&(1u<<(j/b.size))) && (b.near[i%b.size]&(1u<<(j%b.size)))) s->near[i]|=1u<<j;
+        }
+        return tmf_choose(c,m,index+1);
+    }
+    if (t.op!=TM_NAME) return tmf_choose(c,m,index+1);
+    if (!t.source) {
+        for (int n=0;n<=2;n++) for (int v=0;v<(n==2?4:1) && m->left && !qa_stopped;v++) {
+            s->size=n;
+            s->near[0]=1u|((v&1)<<1);
+            s->near[1]=2u|((v&2)>>1);
+            if (!(t.known&~tmf_properties(s)) && tmf_choose(c,m,index+1)) return 1;
+        }
+        return 0;
+    }
+    int n=m->space[t.source].size,p=m->space[t.target].size,limit=1;
+    for (int i=0;i<n;i++) limit*=p;
+    for (int code=0;code<limit && m->left && !qa_stopped;code++) {
+        int value=code;
+        for (int i=0;i<n;i++) { m->image[index][i]=value%p; value/=p; }
+        if (tmf_choose(c,m,index+1)) return 1;
+    }
+    return 0;
+}
+static int tmf_find(const TmContext *c,TmfModel *m) {
+    for (int i=1;i<=c->used;i++) if ((c->term[i].known|c->term[i].wanted)&(TM_LOCAL|TM_COVER)) return 0;
+    m->left=(unsigned long long)model_step_limit;
+    return tmf_choose(c,m,1);
+}
+static void tmf_write(const TmContext *c,const TmfModel *m) {
+    cert_add("finite\n");
+    proof_reset();
+    proof_add("Number points from zero. The open sets below use bit masks with bit j for point j.");
+    for (int i=1;i<=c->used;i++) if (c->term[i].op==TM_NAME) {
+        int from=c->term[i].source;
+        proof_add(" ");
+        tm_describe(c,i);
+        if (!from) {
+            int n=m->space[i].size;
+            unsigned family=tmf_family(m->space+i);
+            cert_add("space %d %d %u\n",i,n,family);
+            proof_add(" has %d %s and open sets",n,n==1?"point":"points");
+            for (int v=0;v<(1<<n);v++) if ((family>>v)&1) proof_add(" %d",v);
+        } else {
+            cert_add("function %d",i);
+            proof_add(" has values in order");
+            for (int j=0;j<m->space[from].size;j++) {
+                cert_add(" %d",m->image[i][j]);
+                proof_add(" %d",m->image[i][j]);
+            }
+            cert_add("\n");
+        }
+        proof_add(".");
+    }
+    for (int x=1;x<256;x++) if (c->point[x] || c->subset[x]) {
+        int point=c->point[x]!=0,value=point?m->point[x]:(int)m->part[x];
+        cert_add("%s %d %d\n",point?"point":"subset",x,value);
+        proof_add(" %c is %s %d.",x,point?"point":"subset mask",value);
+    }
+    proof_add(" Evaluating the maps and the open sets satisfies the hypotheses and violates the conclusion.");
+}
+
 /* La saturazione termina perché ogni avanzamento aggiunge un bit
  * nuovo. Il mancato raggiungimento del bersaglio non lo confuta. */
 static int prove_topological_maps(const char *source,Verdict *answer) {
     if (!strstr(source,"\\mathbf{Top}")) return 0;
     TmContext c={.scan={.at=source}};
     if (!tm_statement(&c)) return 0;
+    tm_init_relations(&c);
     proof_reset();
     certificate_length=certificate_broken=0;
     cert_add("certificate topological-maps\nversion 1\nsource %zu ",strlen(source));
@@ -260150,19 +261071,23 @@ static int prove_topological_maps(const char *source,Verdict *answer) {
     cert_add("\nobjects %d\n",c.used);
     size_t beginning=certificate_length;
     proof_add("Use the declared map types and hypotheses.");
+    if (c.homotopy) proof_add(" An isomorphism of homotopy classes has representatives inverse up to homotopy. Such pairs compose, can be reversed, and include the identities.");
+    if (c.identity==1) proof_add(" Both sides express the same universal map condition. Inverse images commute with complements, so open and closed inverse image tests are equivalent.");
     if (c.permutations) proof_add(" A permutation and regrouping of the same coordinate factors preserves basic open rectangles in both directions.");
     TmContext original=c;
     int finished=0,failed=0,more=1;
     unsigned char choice[TM_TERMS]={0};
-    while (qa_work(c.used)) {
+    while (qa_work((unsigned)c.used*c.used)) {
         int changed=0;
-        finished=1;
+        finished=tm_satisfied(&c);
         for (int i=1;i<=c.used;i++) {
             TmTerm t=c.term[i];
             if (t.wanted&~t.known) finished=0;
         }
         if (finished) break;
-        if (tm_counterexample(&original,&failed,choice,&more,0)) break;
+        if (!c.homotopy && tm_counterexample(&original,&failed,choice,&more,0)) break;
+        changed|=tm_transfer(&c);
+        if (c.homotopy) changed|=tm_htransfer(&c);
         for (int i=1;i<=c.used;i++) {
             TmTerm t=c.term[i];
             changed|=tm_transport(&c,i);
@@ -260172,14 +261097,52 @@ static int prove_topological_maps(const char *source,Verdict *answer) {
                 changed|=tm_gain(&c,i,TM_HOME,"Exchange a homeomorphism with its continuous inverse");
         }
         if (!changed) {
-            tm_counterexample(&original,&failed,choice,&more,1);
+            if (!c.homotopy) tm_counterexample(&original,&failed,choice,&more,1);
             break;
         }
     }
-    if (failed) {
+    if (c.homotopy && !finished && !qa_stopped) {
+        unsigned z;
+        if (tm_hmodel(&original,&z)) {
+            certificate_length=beginning;
+            cert_add("discrete-types %u\n",z);
+            proof_reset();
+            proof_add("Use discrete spaces. Every path is constant, so a homotopy equivalence must be a bijection.");
+            int k=0;
+            for (int i=1;i<=c.used;i++) if (c.term[i].op==TM_NAME) {
+                proof_add(" Give "); tm_describe(&c,i); proof_add((z>>k++)&1?" two points.":" one point.");
+            }
+            proof_add(" Product sizes multiply. These sizes satisfy the hypotheses and violate the conclusion.");
+            failed=-1; finished=1;
+        }
+    }
+    if (!c.homotopy && !finished && !failed && !qa_stopped) {
+        TmfModel model={0};
+        if (tmf_find(&original,&model)) {
+            certificate_length=beginning;
+            tmf_write(&original,&model);
+            failed=-1;
+            finished=1;
+        }
+    }
+    if (!finished && c.relations) {
+        proof_reset();
+        certificate_length=certificate_broken=0;
+        return 0;
+    }
+    if (failed>0) {
         certificate_length=beginning;
         tm_write_example(&original,failed,choice);
         finished=1;
+    }
+    if (finished && !failed && c.tests>c.given) {
+        proof_add(" Evaluate the set operations from the hypotheses outward.");
+        for (int j=c.given;j<c.tests;j++) {
+            TmTest t=c.test[j];
+            if (t.kind=='a') proof_add(" Adherence passes to both images by the neighbourhood test or the assumed preservation property.");
+            else if (t.kind=='d') proof_add(" For density use nonempty relative opens. Pull these back through continuous maps on the indicated image, or take their direct images through open maps.");
+            else proof_add(" Use the corresponding image property for direct images and continuity for inverse images of open or closed sets.");
+        }
     }
     cert_add("claim %s\nend\n",failed?"false":"true");
     if (finished && !certificate_broken && !qa_stopped) {
@@ -260243,10 +261206,6 @@ static int ivg_index(TpInput *s) {
     tp_skip(s);
     return isdigit((unsigned char)*s->at) ? *s->at++-'0' : 0;
 }
-static int ivg_letter(TpInput *s) {
-    tp_skip(s);
-    return isalpha((unsigned char)*s->at) ? (unsigned char)*s->at++ : 0;
-}
 static int ivg_fresh(IvgProblem *q,int x) {
     return x && !q->scan.names[x] && x!=q->automorphism && x!=q->alias;
 }
@@ -260264,10 +261223,10 @@ static int ivg_term(IvgProblem *q,int depth) {
         if (!r || !tp_take(s,"]")) return 0;
         a=ivg_make(q,IVG_BRACKET,l,r);
     } else if (tp_take(s,"\\langle")) {
-        int x=ivg_letter(s);
+        int x=tp_letter(s);
         if (!ivg_fresh(q,x) || !tp_take(s,"^")) return 0;
         int n=ivg_index(s);
-        if (!n || !tp_take(s,"\\mid") || ivg_letter(s)!=x || !tp_take(s,"\\in")) return 0;
+        if (!n || !tp_take(s,"\\mid") || tp_letter(s)!=x || !tp_take(s,"\\in")) return 0;
         a=ivg_term(q,depth+1);
         if (!tp_take(s,"\\rangle")) return 0;
         a=ivg_make(q,IVG_POWER,a,n);
@@ -260291,20 +261250,20 @@ static int ivg_term(IvgProblem *q,int depth) {
  * richiede lo stesso gruppo e lo stesso sottogruppo. */
 static int ivg_quotient(IvgProblem *q) {
     TpInput *s=&q->scan;
-    if (ivg_letter(s)!=q->group || !tp_take(s,"/")) return 0;
+    if (tp_letter(s)!=q->group || !tp_take(s,"/")) return 0;
     int n=ivg_term(q,0);
     return n && q->term[n].kind!=IVG_CAP ? n : 0;
 }
 static int ivg_auto(IvgProblem *q) {
     TpInput *s=&q->scan;
-    return tp_take(s,"\\mathrm{Aut}") && tp_take(s,"(") && ivg_letter(s)==q->group && tp_take(s,")");
+    return tp_take(s,"\\mathrm{Aut}") && tp_take(s,"(") && tp_letter(s)==q->group && tp_take(s,")");
 }
 
 /* La relazione f(S)=S esige lo stesso termine da entrambe le parti.
  * Una premessa su un solo f non è una premessa su ogni f. */
 static int ivg_fixed(IvgProblem *q,int f) {
     TpInput *s=&q->scan;
-    if (!f || ivg_letter(s)!=f || !tp_take(s,"(")) return 0;
+    if (!f || tp_letter(s)!=f || !tp_take(s,"(")) return 0;
     int a=ivg_term(q,0);
     return a && tp_take(s,")") && tp_take(s,"=") && ivg_term(q,0)==a ? a : 0;
 }
@@ -260318,7 +261277,7 @@ static int ivg_atom(IvgProblem *q,int depth) {
         return tp_take(s,")");
     }
     if (tp_take(s,"\\forall")) {
-        int x=ivg_letter(s);
+        int x=tp_letter(s);
         if (!ivg_fresh(q,x) || !tp_take(s,"\\in")) return 0;
         tp_skip(s);
         if (*s->at=='\\') {
@@ -260327,7 +261286,7 @@ static int ivg_atom(IvgProblem *q,int depth) {
             flags=IVG_ALL;
         } else {
             n=ivg_quotient(q);
-            if (!n || !tp_take(s,"(") || ivg_letter(s)!=x || !tp_take(s,"^") ||
+            if (!n || !tp_take(s,"(") || tp_letter(s)!=x || !tp_take(s,"^") ||
                 !(power=ivg_index(s)) || !tp_take(s,"=") || !tp_take(s,"1") || !tp_take(s,")")) return 0;
             flags=IVG_NORMAL;
         }
@@ -260336,7 +261295,7 @@ static int ivg_atom(IvgProblem *q,int depth) {
             !tp_take(s,"\\operatorname{Hom}") || !tp_take(s,"(")) return 0;
         flags=IVG_ALL;
         if (tp_take(s,"\\operatorname{Out}")) {
-            if (!tp_take(s,"(") || ivg_letter(s)!=q->group || !tp_take(s,")")) return 0;
+            if (!tp_take(s,"(") || tp_letter(s)!=q->group || !tp_take(s,")")) return 0;
             flags|=IVG_COMM;
         } else if (!ivg_auto(q)) return 0;
         if (!tp_take(s,",") || !tp_take(s,"\\mathrm{Aut}") || !tp_take(s,"(") ||
@@ -260355,7 +261314,7 @@ static int ivg_atom(IvgProblem *q,int depth) {
             int a=ivg_term(q,0);
             if (!a) return 0;
             if (tp_take(s,"\\trianglelefteq")) {
-                if (ivg_letter(s)!=q->group) return 0;
+                if (tp_letter(s)!=q->group) return 0;
                 n=a;
                 flags=IVG_NORMAL;
             } else if (tp_take(s,"\\subseteq")) {
@@ -260385,17 +261344,17 @@ static int ivg_atom(IvgProblem *q,int depth) {
  * la proprietà da dimostrare durante la lettura delle premesse. */
 static int ivg_read(IvgProblem *q) {
     TpInput *s=&q->scan;
-    if (!tp_take(s,"\\forall") || !(q->group=ivg_letter(s)) || !tp_take(s,"\\in") || !tp_take(s,"\\mathbf{Grp}")) return 0;
+    if (!tp_take(s,"\\forall") || !(q->group=tp_letter(s)) || !tp_take(s,"\\in") || !tp_take(s,"\\mathbf{Grp}")) return 0;
     s->names[q->group]=ivg_make(q,IVG_GROUP,q->group,0);
     while (tp_take(s,"\\forall")) {
-        int h=ivg_letter(s);
+        int h=tp_letter(s);
         if (!ivg_fresh(q,h)) return 0;
         if (tp_take(s,"\\in")) {
             if (q->automorphism || !ivg_auto(q)) return 0;
             q->automorphism=h;
         } else {
             int subset=tp_take(s,"\\subseteq"),normal=!subset && tp_take(s,"\\trianglelefteq");
-            if ((!subset && !normal && !tp_take(s,"\\le")) || ivg_letter(s)!=q->group) return 0;
+            if ((!subset && !normal && !tp_take(s,"\\le")) || tp_letter(s)!=q->group) return 0;
             if (subset) { if (q->alias) return 0; q->alias=h; }
             else {
                 int i=ivg_make(q,IVG_VAR,h,0);
@@ -260407,7 +261366,7 @@ static int ivg_read(IvgProblem *q) {
     }
     if (!tp_take(s,"(")) return 0;
     if (q->alias) {
-        if (ivg_letter(s)!=q->alias || !tp_take(s,"=")) return 0;
+        if (tp_letter(s)!=q->alias || !tp_take(s,"=")) return 0;
         int a=ivg_term(q,0);
         if (!a || !tp_take(s,"\\implies")) return 0;
         s->names[q->alias]=a;
@@ -260670,6 +261629,7779 @@ static int prove_subgroup_invariance(const char *source,Verdict *answer) {
     *answer=(Verdict){.outcome=NOT_PROVED,.reason="the subgroup argument could not be checked"};
     return 1;
 }
+
+/* =============================================================================
+ * 316. REGIONI EUCLIDEE: CONTINUITÀ E LIMITI LUNGO RETTE
+ * =============================================================================
+ *
+ * Il predicato di una regione usa il lettore delle condizioni numeriche.
+ * Si cerca prima una prova per controimmagine, tenendo distinti i lati
+ * aperti e chiusi. Quando non basta, si cerca una retta che cambi il
+ * valore di verità passando da un punto al suo germe destro. La verifica
+ * del segno lungo tale retta usa i polinomi razionali del capitolo 30.
+ */
+enum { ETR_OPEN=1, ETR_CLOSED=2, ETR_CONNECTED=4, ETR_DIM=26 };
+typedef struct {
+    int requested,count,variables[ETR_DIM],point[ETR_DIM],direction[ETR_DIM];
+    int polynomial,atoms,denominator,plane,index,terms,tail;
+    Node *image;
+    char body[MAX_FORMULA];
+    Formula *condition;
+} EtrRegion;
+
+/* La stessa dimensione governa lo spazio ambiente, il numero di
+ * componenti del punto e il dominio nella comprensione. */
+static int etr_space(TpInput *s) {
+    if (tp_take(s,"\\mathbb{C}")) return -1;
+    if (!tp_take(s,"\\mathbb{R}")) return 0;
+    return tp_take(s,"^")?ivg_index(s):1;
+}
+static int etr_read(const char *source,EtrRegion *q) {
+    TpInput scan={.at=source},*s=&scan;
+    if (tp_take(s,"\\operatorname{Closed}")) q->requested=ETR_CLOSED;
+    else if (tp_take(s,"\\operatorname{Open}")) q->requested=ETR_OPEN;
+    else if (tp_take(s,"\\operatorname{Connected}") || tp_take(s,"\\operatorname{PathConnected}"))
+        q->requested=ETR_CONNECTED;
+    else return 0;
+    int dim=0;
+    if (q->requested==ETR_CONNECTED) {
+        if (!tp_take(s,"(") || !tp_take(s,"\\{")) return 0;
+        TpInput look=*s;
+        if (tp_take(&look,"(")) {
+            do {
+                if (!tp_letter(&look) || ++dim>ETR_DIM) return 0;
+            } while (tp_take(&look,","));
+            if (dim<2 || !tp_take(&look,")")) return 0;
+        } else dim=1;
+    } else if (!tp_take(s,"_") || !tp_take(s,"{") || !(dim=etr_space(s)) || dim>ETR_DIM ||
+        !tp_take(s,"}") || !tp_take(s,"(") || !tp_take(s,"\\{")) return 0;
+    q->plane=dim<0;
+    if (q->plane) { dim=1; q->polynomial=0; }
+    const char *bar=strstr(s->at,"\\mid"),*in=strstr(s->at,"\\in");
+    if (dim==1 && q->requested==ETR_CLOSED && bar && in && in>bar) {
+        if (bar==s->at || (size_t)(bar-s->at)>=sizeof q->body) return 0;
+        memcpy(q->body,s->at,(size_t)(bar-s->at));
+        s->at=bar;
+        if (!tp_take(s,"\\mid") || !(q->index=tp_letter(s)) || q->index=='e' || q->index=='i' ||
+            !tp_take(s,"\\in") || !tp_take(s,"\\mathbb{Z}") || !tp_take(s,"\\}") || !tp_take(s,")")) return 0;
+        tp_skip(s);
+        if (*s->at) return 0;
+        q->count=1;
+        q->image=parse_expression(q->body);
+        return q->image && !syntax_error && !failure;
+    }
+    if (dim>1 && !tp_take(s,"(")) return 0;
+    do {
+        int x=tp_letter(s);
+        if (!x || x=='e' || (q->plane && x=='i') || q->count>=dim) return 0;
+        for (int j=0;j<q->count;j++) if (q->variables[j]==x) return 0;
+        q->variables[q->count++]=x;
+    } while (tp_take(s,","));
+    if (q->count!=dim || (dim>1 && !tp_take(s,")")) || !tp_take(s,"\\in") ||
+        etr_space(s)!=(q->plane?-1:dim) || !tp_take(s,"\\mid")) return 0;
+    const char *end=strstr(s->at,"\\}");
+    if (!end || end==s->at || (size_t)(end-s->at)>=sizeof q->body) return 0;
+    memcpy(q->body,s->at,(size_t)(end-s->at));
+    s->at=end+2;
+    if (!tp_take(s,")")) return 0;
+    tp_skip(s);
+    if (*s->at) return 0;
+    q->condition=condition_reread(q->body);
+    return q->condition!=NULL;
+}
+
+/* Servono funzioni continue sull'intero spazio. Anche un fattore nullo
+ * non permette di cancellare un denominatore potenzialmente nullo. */
+static int etr_total(EtrRegion *q,const Node *n,int depth) {
+    if (!n || depth>=TP_DEPTH) return 0;
+    switch (n->kind) {
+    case N_NUM: return 1;
+    case N_VAR:
+        if (q->plane && n->name=='i') return 2;
+        for (int i=0;i<q->count;i++) if (n->name==q->variables[i]) return q->plane?2:1;
+        return 0;
+    case N_NEG: return etr_total(q,n->a,depth+1);
+    case N_ADD: case N_SUB: case N_MUL: {
+        int a=etr_total(q,n->a,depth+1),b=etr_total(q,n->b,depth+1);
+        return a && b ? (a>b?a:b) : 0;
+    }
+    case N_DIV: case N_POW:
+        return n->b && n->b->kind==N_NUM && n->b->value>0 ? etr_total(q,n->a,depth+1) : 0;
+    case N_CALL:
+        if (n->op!=FN_SIN && n->op!=FN_COS && n->op!=FN_ABS) return 0;
+        q->polynomial=0;
+        int a=etr_total(q,n->a,depth+1);
+        return !n->b && a && (n->op==FN_ABS || a==1);
+    default: return 0;
+    }
+}
+static int etr_topology(EtrRegion *q,const Formula *f,int depth) {
+    if (!f || depth>=TP_DEPTH) return -1;
+    if (f->kind==F_AND || f->kind==F_OR) {
+        int a=etr_topology(q,f->a,depth+1),b=etr_topology(q,f->b,depth+1);
+        return a<0 || b<0 ? -1 : a&b;
+    }
+    if (f->kind==F_IN && q->plane && f->numbers.reals && !f->numbers.integers && !f->numbers.complex &&
+        !f->numbers.bounded && !f->numbers.holes && etr_total(q,f->left,0)) {
+        q->atoms++;
+        return f->swapped?ETR_OPEN:ETR_CLOSED;
+    }
+    if (f->kind>F_LESS_EQ) return -1;
+    int a=etr_total(q,f->left,0),b=etr_total(q,f->right,0);
+    if (!a || !b || ((a==2 || b==2) && f->kind!=F_EQUAL && f->kind!=F_DISTINCT)) return -1;
+    q->atoms++;
+    return f->kind==F_LESS || f->kind==F_DISTINCT?ETR_OPEN:ETR_CLOSED;
+}
+
+/* I due bit sono rispettivamente la verità al punto e quella per t>0
+ * sufficientemente piccolo. Si intersecano gli intorni finiti impliciti
+ * quando si combinano i confronti. Nessun campionamento in virgola mobile. */
+static int etr_test(FormulaKind kind,int sign) {
+    return kind==F_EQUAL?!sign:kind==F_DISTINCT?sign!=0:kind==F_LESS?sign<0:sign<=0;
+}
+static int etr_germ(const EtrRegion *q,const Formula *f,const Node **values) {
+    if (f->kind==F_AND || f->kind==F_OR) {
+        int a=etr_germ(q,f->a,values),b=etr_germ(q,f->b,values);
+        return a<0 || b<0 ? -1 : f->kind==F_AND ? a&b : a|b;
+    }
+    if (!qa_work(1)) return -1;
+    size_t saved=arena_used;
+    Node *x=node_substitute(f->left,q->variables,values,q->count);
+    Node *y=node_substitute(f->right,q->variables,values,q->count);
+    QPoly p;
+    int result=-1;
+    if (!failure && letter_qpoly(node_new(N_SUB,x,y),'t',&p) && !failure) {
+        int near=0;
+        for (int k=0;k<=p.degree && !near;k++) near=frac_sign(p.c[k]);
+        int at=p.degree<0?0:frac_sign(p.c[0]);
+        result=etr_test(f->kind,at)+2*etr_test(f->kind,near);
+    }
+    arena_used=saved;
+    return result;
+}
+
+/* Per una retta x=t v, un cambiamento di appartenenza può avvenire
+ * soltanto dove si annulla un confronto non identicamente nullo.
+ * Costruiamo i polinomi in t con le stesse operazioni delle primitive.
+ * Gli zeri razionali forniscono parametri candidati; per ciascuno si
+ * controllano entrambi i lati sull'intera condizione. */
+static int etr_trial(EtrRegion *q) {
+    size_t mark=arena_used;
+    const Node *values[ETR_DIM];
+    for (int j=0;j<q->count;j++) {
+        Node *a=frac_node(frac_make(q->point[j],q->denominator));
+        if (q->direction[j]) a=node_new(N_ADD,a,node_new(N_MUL,node_integer(q->direction[j]),letter_node('t')));
+        values[j]=a;
+    }
+    int bits=etr_germ(q,q->condition,values);
+    arena_used=mark;
+    if (bits<0 || failure) return -1;
+    return bits==q->requested;
+}
+
+/* Non si espandono i divisori di coefficienti grandi. Il limite è
+ * quello del formato del testimone. Una ricerca incompleta non chiude
+ * mai una prova. */
+static int etr_crossing(EtrRegion *q,const Formula *f,const Node **values) {
+    if (f->kind==F_AND || f->kind==F_OR) {
+        int a=etr_crossing(q,f->a,values);
+        return a?a:etr_crossing(q,f->b,values);
+    }
+    if (!qa_work(1)) return -1;
+    size_t mark=arena_used;
+    Node *x=node_substitute(f->left,q->variables,values,q->count);
+    Node *y=node_substitute(f->right,q->variables,values,q->count);
+    QPoly p;
+    Frac roots[MAX_QPOLY+1];
+    int count=0;
+    if (!failure && letter_qpoly(node_new(N_SUB,x,y),'t',&p) && p.degree>0 && !failure) {
+        /* La parte senza fattori ripetuti ha gli stessi zeri. Ridurre
+         * il grado prima di cercare i divisori evita di innalzare una
+         * radice razionale alle potenze introdotte dalla molteplicità.
+         * I segni si controllano comunque sul polinomio originale. */
+        if (p.degree>1 && qa_work((unsigned long long)p.degree*p.degree)) {
+            QPoly g=qpoly_gcd(p,qpoly_derivative(p));
+            if (!failure && g.degree>0) {
+                QPoly reduced,rest;
+                qpoly_divide(p,g,&reduced,&rest);
+                if (!failure && rest.degree<0) p=reduced;
+            }
+        }
+        if (failure || qa_stopped) { arena_used=mark; return -1; }
+        Frac content;
+        p=qpoly_primitive(p,&content);
+        long long coefficients[MAX_QPOLY+1];
+        int ok=!failure;
+        for (int i=0;i<=p.degree && ok;i++) {
+            if (frac_is_big(p.c[i]) || !frac_is_int(p.c[i])) ok=0;
+            else {
+                long long a=frac_num(p.c[i]);
+                if (a < -INT_MAX || a>INT_MAX) ok=0;
+                else coefficients[i]=a;
+            }
+        }
+        if (ok) {
+            unsigned long long cost=1;
+            for (int k=0;k<=p.degree;k++) if (coefficients[k]) {
+                cost+=1+integer_square_root(llabs(coefficients[k]));
+                if (k!=p.degree) cost+=1+integer_square_root(llabs(coefficients[p.degree]));
+                break;
+            }
+            if (qa_work(cost)) count=rational_roots(coefficients,p.degree,roots);
+        }
+    }
+    arena_used=mark;
+    if (failure || qa_stopped) return -1;
+    for (int k=0;k<count;k++) {
+        q->denominator=(int)frac_den(roots[k]);
+        for (int j=0;j<q->count;j++) q->point[j]=(int)frac_num(roots[k])*q->direction[j];
+        for (int side=0;side<2;side++) {
+            int found=etr_trial(q);
+            if (found) return found;
+            for (int j=0;j<q->count;j++) q->direction[j]=-q->direction[j];
+        }
+    }
+    return 0;
+}
+
+/* Le rette coordinate, le bisettrici dei piani coordinati e la
+ * diagonale principale sono un insieme di ricerca dipendente dalla
+ * dimensione. Il controllo finale non ha vincoli sulla direzione. */
+static int etr_counter(EtrRegion *q) {
+    if (!q->polynomial) return 0;
+    for (int i=0;i<=q->count;i++) for (int j=i;j<=q->count;j++) {
+        if (i<q->count && j==q->count) continue;
+        if (i==q->count && q->count<3) continue;
+        for (int d=1;d>=(j==i?1:-1);d-=2) {
+            size_t mark=arena_used;
+            const Node *values[ETR_DIM];
+            for (int k=0;k<q->count;k++) {
+                int v=i==q->count || k==i ? 1 : k==j ? d : 0;
+                q->direction[k]=v;
+                values[k]=node_new(N_MUL,node_integer(v),letter_node('t'));
+            }
+            int result=etr_crossing(q,q->condition,values);
+            arena_used=mark;
+            if (result) return result>0;
+        }
+    }
+    return 0;
+}
+
+/* 316a. Immagini di Z. Le somme di esponenziali reali a base positiva
+ * con coefficienti gaussiani razionali formano un'algebra. Si accumula
+ * il prodotto sulla base prodotto, sommando prima di studiare i limiti:
+ * due addendi dominanti possono cancellarsi esattamente. */
+typedef struct EtrTerm {
+    Frac base;
+    Num factor;
+    struct EtrTerm *next;
+} EtrTerm;
+static int etr_accumulate(EtrTerm **p,Frac base,Num factor) {
+    if (failure || !qa_work(1)) return 0;
+    if (num_is_zero(factor)) return 1;
+    while (*p && !frac_same((*p)->base,base)) {
+        if (!qa_work(1)) return 0;
+        p=&(*p)->next;
+    }
+    if (*p) {
+        (*p)->factor=num_add((*p)->factor,factor);
+        if (num_is_zero((*p)->factor)) *p=(*p)->next;
+    } else {
+        *p=arena_alloc(sizeof **p);
+        if (!*p) return 0;
+        **p=(EtrTerm){base,factor,NULL};
+    }
+    return !failure;
+}
+static int etr_series(const EtrRegion *q,const Node *a,EtrTerm **p,int depth) {
+    if (!a || depth>=TP_DEPTH || failure || !qa_work(1)) return 0;
+    Frac one=frac_int(1);
+    if (a->kind==N_NUM) return etr_accumulate(p,one,num_int(a->value));
+    if (a->kind==N_VAR && q->plane && a->name=='i')
+        return etr_accumulate(p,one,(Num){frac_int(0),one});
+    if (a->kind==N_POW) {
+        const Node *u=a->a,*v=a->b;
+        int inverse=v->kind==N_NEG;
+        if (inverse) v=v->a;
+        if (v->kind!=N_VAR || v->name!=q->index) return 0;
+        const Node *b=u->kind==N_DIV?u->a:u;
+        if (b->kind!=N_NUM || b->value<=0) return 0;
+        if (u->kind==N_DIV && (u->b->kind!=N_NUM || u->b->value<=0)) return 0;
+        long long den=u->kind==N_DIV?u->b->value:1;
+        Frac base=inverse?frac_make(den,b->value):frac_make(b->value,den);
+        return etr_accumulate(p,base,num_int(1));
+    }
+    if (a->kind!=N_ADD && a->kind!=N_SUB && a->kind!=N_MUL && a->kind!=N_NEG && a->kind!=N_DIV) return 0;
+    EtrTerm *x=NULL,*y=NULL;
+    if (!etr_series(q,a->a,&x,depth+1)) return 0;
+    if (a->kind==N_NEG || a->kind==N_DIV) {
+        if (a->kind==N_DIV && (a->b->kind!=N_NUM || a->b->value<=0)) return 0;
+        Num factor=a->kind==N_NEG?num_int(-1):num_frac(frac_make(1,a->b->value));
+        for (;x;x=x->next) if (!etr_accumulate(p,x->base,num_mul(factor,x->factor))) return 0;
+        return 1;
+    }
+    if (!etr_series(q,a->b,&y,depth+1)) return 0;
+    if (a->kind==N_MUL) {
+        for (;x;x=x->next) for (EtrTerm *t=y;t;t=t->next)
+            if (!etr_accumulate(p,frac_mul(x->base,t->base),num_mul(x->factor,t->factor))) return 0;
+    } else {
+        *p=x;
+        for (;y;y=y->next)
+            if (!etr_accumulate(p,y->base,a->kind==N_SUB?num_neg(y->factor):y->factor)) return 0;
+    }
+    return !failure;
+}
+
+/* Si considerano i due versi separatamente. Una base maggiore di uno
+ * fa divergere il modulo a destra, una minore a sinistra. Negli altri
+ * versi resta il termine costante. Si prova l'appartenenza con l'indice
+ * zero, l'esclusione con una proiezione a segno stretto. Se nessuno dei
+ * due argomenti basta, la questione resta aperta. */
+enum { ETR_ESCAPE=1, ETR_ATTAINED, ETR_REAL, ETR_IMAGINARY };
+static int etr_image(EtrRegion *q) {
+    EtrTerm *t=NULL;
+    if (!etr_series(q,q->image,&t,0)) return -1;
+    Num at_zero=num_int(0);
+    int growth=0,signs[2]={0};
+    for (;t;t=t->next) {
+        int cmp=frac_cmp(t->base,frac_int(1));
+        if (!cmp) continue;
+        growth|=cmp<0?1:2;
+        q->terms++;
+        at_zero=num_add(at_zero,t->factor);
+        for (int j=0;j<2;j++) {
+            int s=frac_sign(j?t->factor.im:t->factor.re);
+            signs[j]|=s<0?1:s>0?2:0;
+        }
+    }
+    if (failure) return -1;
+    if (growth==3) q->tail=ETR_ESCAPE;
+    else if (num_is_zero(at_zero)) q->tail=ETR_ATTAINED;
+    else if (signs[0] && signs[0]!=3) q->tail=ETR_REAL;
+    else if (signs[1] && signs[1]!=3) q->tail=ETR_IMAGINARY;
+    else return -1;
+    return q->tail<=ETR_ATTAINED ? ETR_CLOSED : 0;
+}
+static void etr_image_proof(const EtrRegion *q) {
+    const char *reason=q->tail==ETR_ESCAPE?"escape":q->tail==ETR_ATTAINED?"attained":q->tail==ETR_REAL?"real":"imaginary";
+    cert_add("exponentials %d\nlimit %s\n",q->terms,reason);
+    proof_add("Collect equal positive bases. There are %d nonconstant terms with nonzero coefficients. Any new accumulation point needs indices unbounded in at least one direction. ",q->terms);
+    if (q->tail==ETR_ESCAPE)
+        proof_add("The largest base exceeds one and the smallest lies below one. Factoring out the dominant power on each tail leaves a nonzero limiting coefficient. Both tails escape to infinity.");
+    else {
+        proof_add("On every bounded tail the powers with nonunit bases tend to zero. The only possible finite limit is the constant term. ");
+        if (q->tail==ETR_ATTAINED) proof_add("The nonconstant terms sum to zero at index zero, so this value belongs to the image.");
+        else proof_add("At least one tail has that limit. The %s parts of the nonconstant terms have a common weak sign, and one is always nonzero. The limit is missing from the image.",reason);
+    }
+}
+
+/* 316c. Connessione di unioni finite di palle per una stessa
+ * forma quadratica definita positiva. Sono ammessi termini misti.
+ * Prima si verifica il grado totale. Sulle rette di direzione e_i
+ * si leggono i coefficienti puri e su e_i+e_j quelli misti per
+ * polarizzazione. Si confrontano polinomi, non campioni numerici. */
+enum { ETR_BALLS=30 };
+typedef struct {
+    Frac center[ETR_DIM],square;
+    int closed;
+} EtrBall;
+typedef struct {
+    EtrBall ball[ETR_BALLS];
+    Frac form[ETR_DIM][ETR_DIM],pivot[ETR_DIM];
+    unsigned active,near[ETR_BALLS];
+    int components;
+} EtrUnion;
+
+static int etr_degree(const EtrRegion *q,const Node *a,int depth) {
+    if (!a || depth>=TP_DEPTH) return 3;
+    if (a->kind==N_NUM) return 0;
+    if (a->kind==N_VAR) {
+        for (int j=0;j<q->count;j++) if (q->variables[j]==a->name) return 1;
+        return 3;
+    }
+    int x=etr_degree(q,a->a,depth+1);
+    if (x>2 || a->kind==N_NEG) return x;
+    if (a->kind==N_DIV || a->kind==N_POW) {
+        if (!a->b || a->b->kind!=N_NUM || a->b->value<=0) return 3;
+        if (a->kind==N_DIV) return x;
+        return a->b->value>2?3:x*(int)a->b->value;
+    }
+    if (a->kind!=N_ADD && a->kind!=N_SUB && a->kind!=N_MUL) return 3;
+    int y=etr_degree(q,a->b,depth+1);
+    return a->kind==N_MUL?x+(y>2?3:y):x>y?x:y;
+}
+
+static int etr_axis(const EtrRegion *q,const Node *p,int i,int j,Frac *c) {
+    const Node *values[ETR_DIM],*t=letter_node('t'),*zero=node_integer(0);
+    for (int k=0;k<q->count;k++) values[k]=k==i || k==j?t:zero;
+    QPoly a;
+    if (!qa_work(1) || failure) return 0;
+    const Node *u=node_substitute(p,q->variables,values,q->count);
+    if (failure || !u || !letter_qpoly(u,'t',&a) || failure || a.degree>2) return 0;
+    for (int k=0;k<=2;k++) c[k]=k<=a.degree?a.c[k]:frac_int(0);
+    return 1;
+}
+
+/* Si divide ciascuna disuguaglianza per il primo coefficiente
+ * diagonale positivo. Completando un quadrato alla volta, i pivoti
+ * devono essere positivi. Lo stesso cambio di coordinate triangolare
+ * agisce su tutti i centri e sulle loro differenze. */
+static int etr_ball(EtrRegion *q,EtrUnion *g,const Formula *f,int depth) {
+    if (!f || depth>=TP_DEPTH) return 0;
+    if (f->kind==F_OR) return etr_ball(q,g,f->a,depth+1) && etr_ball(q,g,f->b,depth+1);
+    if (q->atoms>=ETR_BALLS || (f->kind!=F_LESS && f->kind!=F_LESS_EQ)) return 0;
+    Node *p=node_new(N_SUB,f->left,f->right);
+    if (failure || etr_degree(q,p,0)>2) return 0;
+    int n=q->count;
+    Frac a[ETR_DIM][ETR_DIM],b[ETR_DIM],c[3],two=frac_int(2);
+    for (int i=0;i<n;i++) {
+        if (!etr_axis(q,p,i,i,c)) return 0;
+        a[i][i]=c[2];
+        b[i]=frac_div(frac_neg(c[1]),two);
+    }
+    Frac scale=a[0][0],radius=frac_neg(c[0]);
+    if (failure || frac_sign(scale)<=0) return 0;
+    for (int i=0;i<n;i++) for (int j=i+1;j<n;j++) {
+        if (!etr_axis(q,p,i,j,c)) return 0;
+        a[i][j]=frac_div(frac_add(c[2],frac_neg(frac_add(a[i][i],a[j][j]))),two);
+    }
+    for (int i=0;i<n;i++) {
+        b[i]=frac_div(b[i],scale);
+        for (int j=i;j<n;j++) {
+            a[i][j]=frac_div(a[i][j],scale);
+            if (!q->atoms) g->form[i][j]=a[i][j];
+            else if (!frac_same(a[i][j],g->form[i][j])) return 0;
+        }
+    }
+    EtrBall *ball=g->ball+q->atoms;
+    radius=frac_div(radius,scale);
+    for (int i=0;i<n;i++) {
+        Frac pivot=a[i][i];
+        if (failure || frac_sign(pivot)<=0 || !qa_work((unsigned)n*n)) return 0;
+        g->pivot[i]=pivot;
+        ball->center[i]=frac_div(b[i],pivot);
+        radius=frac_add(radius,frac_mul(b[i],ball->center[i]));
+        for (int j=i+1;j<n;j++) {
+            Frac ratio=frac_div(a[i][j],pivot);
+            b[j]=frac_add(b[j],frac_neg(frac_mul(ratio,b[i])));
+            for (int k=j;k<n;k++) a[j][k]=frac_add(a[j][k],frac_neg(frac_mul(ratio,a[i][k])));
+        }
+    }
+    if (failure) return 0;
+    ball->square=radius;
+    ball->closed=f->kind==F_LESS_EQ;
+    if (frac_sign(radius)>0 || (ball->closed && frac_is_zero(radius))) g->active|=1u<<q->atoms;
+    q->atoms++;
+    return !failure;
+}
+
+/* Distanza dei centri rispetto alla somma dei raggi. Prima del
+ * secondo quadrato bisogna conoscere il segno della differenza.
+ * Nella tangenza basta che uno dei due pezzi includa il punto.
+ * Si collegano i centri con il segmento che passa per quel punto. */
+static int etr_touch(const EtrUnion *g,int n,int i,int j) {
+    const EtrBall *a=g->ball+i,*b=g->ball+j;
+    Frac excess=frac_neg(frac_add(a->square,b->square));
+    for (int k=0;k<n;k++) {
+        Frac x=frac_add(a->center[k],frac_neg(b->center[k]));
+        excess=frac_add(excess,frac_mul(g->pivot[k],frac_mul(x,x)));
+    }
+    if (frac_sign(excess)<0) return 1;
+    int sign=frac_cmp(frac_mul(excess,excess),frac_mul(frac_int(4),frac_mul(a->square,b->square)));
+    return sign<0 || (!sign && (a->closed || b->closed));
+}
+static int etr_connect(EtrRegion *q,EtrUnion *g) {
+    if (!etr_ball(q,g,q->condition,0)) return -1;
+    int id[ETR_BALLS];
+    for (int i=0;i<q->atoms;i++) {
+        id[i]=i;
+        if (!(g->active&(1u<<i))) continue;
+        g->components++;
+        for (int j=0;j<i;j++) if (g->active&(1u<<j)) {
+            if (!qa_work(q->count) || failure) return -1;
+            if (!etr_touch(g,q->count,i,j)) continue;
+            g->near[i]|=1u<<j;
+            g->near[j]|=1u<<i;
+            if (id[i]==id[j]) continue;
+            int old=id[j];
+            for (int k=0;k<=i;k++) if (id[k]==old) id[k]=id[i];
+            g->components--;
+        }
+    }
+    return failure?-1:g->components<=1;
+}
+static void etr_union_proof(const EtrRegion *q,const EtrUnion *g) {
+    cert_add("contacts %u\n",g->active);
+    proof_add("Normalize the quadratic parts by positive scalars and complete squares. The positive pivots give a common Euclidean metric after a linear coordinate change. Omit empty pieces.");
+    for (int i=0;i<q->atoms;i++) {
+        cert_add("row %d %u\n",i+1,g->near[i]);
+        if (!(g->active&(1u<<i))) continue;
+        proof_add(" Piece %d meets the closure of a neighbour in at least one direction for these earlier pieces",i+1);
+        unsigned edges=g->near[i]&((1u<<i)-1);
+        if (!edges) proof_add(" (none)");
+        for (int j=0;j<i;j++) if ((edges>>j)&1) proof_add(" %d",j+1);
+        proof_add(".");
+    }
+    proof_add(" Compare the centre distance with the sum of radii. At equality the common tangent point must belong to at least one piece. Each edge joins centres by a segment. A finite union of pieces from one component is relatively closed since no other piece meets its closure.");
+    proof_add(" The union has %d path %s, which are also its connected components.",g->components,g->components==1?"component":"components");
+}
+
+/* La prova usa tutte le relazioni e il dominio. Per confutare la
+ * chiusura si arriva dall'interno, per l'apertura dall'esterno. */
+static int prove_euclidean_region(const char *source,Verdict *answer) {
+    if (!strstr(source,"\\mid") || (!strstr(source,"\\mathbb{R}") && !strstr(source,"\\mathbb{C}")) ||
+        (!strstr(source,"\\operatorname{Closed}") && !strstr(source,"\\operatorname{Open}") &&
+         !strstr(source,"\\operatorname{Connected}") && !strstr(source,"\\operatorname{PathConnected}"))) return 0;
+    EtrRegion q={.polynomial=1};
+    size_t mark=arena_used;
+    const char *old_failure=failure,*old_error=syntax_error;
+    failure=syntax_error=NULL;
+    EtrUnion g={0};
+    int read=etr_read(source,&q),connected=q.requested==ETR_CONNECTED;
+    int kind=!read?-1:connected?etr_connect(&q,&g):q.image?etr_image(&q):etr_topology(&q,q.condition,0);
+    int truth=kind>=0 && (connected?kind:(kind&q.requested));
+    int decided=truth || (kind>=0 && (connected || q.image || etr_counter(&q)));
+    arena_used=mark;
+    failure=old_failure;
+    syntax_error=old_error;
+    if (!decided) return 0;
+    proof_reset();
+    certificate_length=certificate_broken=0;
+    cert_add("certificate euclidean-region\nversion 1\nsource %zu ",strlen(source));
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",*p);
+    cert_add("\ncoordinates %d\n",q.count);
+    if (!q.image) cert_add("comparisons %d\n",q.atoms);
+    if (connected) etr_union_proof(&q,&g);
+    else if (q.image) etr_image_proof(&q);
+    else if (truth) {
+        const char *property=q.requested==ETR_OPEN?"open":"closed";
+        cert_add("preimages\n");
+        proof_add("All coordinate expressions are continuous on the whole ambient space. In the %d tests use differences for comparison and the closed real axis for real membership. Each inverse image is %s. Finite intersections and finite unions preserve this property.",q.atoms,property);
+    } else {
+        cert_add("denominator %d\n",q.denominator);
+        for (int k=0;k<2;k++) {
+            cert_add("%s",k?"direction":"point");
+            proof_add("%s(",k?" + t times ":"Use the path ");
+            for (int j=0;j<q.count;j++) {
+                int n=k?q.direction[j]:q.point[j];
+                cert_add(" %d",n);
+                proof_add("%s%d",j?", ":"",n);
+                if (!k && n && q.denominator!=1) proof_add("/%d",q.denominator);
+            }
+            cert_add("\n");
+            proof_add(")");
+        }
+        proof_add(". The first nonzero coefficient fixes each sign for sufficiently small positive t. The path is %s the set there and %s the set at zero.",
+                  q.requested==ETR_CLOSED?"inside":"outside",q.requested==ETR_CLOSED?"outside":"inside");
+    }
+    const char *claim=truth?"true":"false";
+    cert_add("claim %s\nend\n",claim);
+    if (!certificate_broken && !qa_stopped) {
+        CkExpected expectation={source,claim};
+        const char *at=certificate_text,*why=NULL;
+        CkAnswer result=ck_check_request(&at,&why,checker_steps(),&expectation);
+        if (result==CK_ACCEPTED && !*at) {
+            *answer=(Verdict){.outcome=truth?PROVED:REFUTED,.method=connected?"by the contact graph of convex quadratic regions":q.image?"by dominant powers on both integer tails":"by continuity or a polynomial path in Euclidean space",
+                              .certificate=certificate_text,.proof=proof_text,.detail=truth?NULL:proof_text};
+            return 1;
+        }
+        if (result==CK_REJECTED) unjustified_steps++;
+    }
+    *answer=(Verdict){.outcome=NOT_PROVED,.reason="the Euclidean region argument could not be checked"};
+    return 1;
+}
+
+/* =============================================================================
+ * 317. GRAFI FINITI: PARITÀ, GRUPPO FONDAMENTALE E PERCORSI MINIMI
+ * =============================================================================
+ *
+ * Su un multigrafo senza cappi il supporto decide la connessione, mentre
+ * le molteplicità decidono la parità dei gradi e il rango dopo contrazione
+ * di un albero massimale (capitolo 264). Le molteplicità positive possono
+ * dipendere dalle stesse lettere. Per i percorsi pesati le voci indicano
+ * invece la lunghezza di un lato singolo non orientato.
+ */
+enum { FngConnected=1,FngTrail,FngCircuit,FngRank,FngPostman };
+enum { FNG_VERTICES=64,FNG_ODD=20,FNG_PATH=FNG_VERTICES*(FNG_VERTICES-1)+1 };
+typedef struct {
+    int op,n,matrix[FNG_VERTICES][FNG_VERTICES],label[FNG_VERTICES],expected;
+    int parameters,name[FNG_VERTICES],index[256],components,support;
+    uint64_t parity[FNG_VERTICES],values;
+    long long edges;
+    int route[FNG_PATH],length;
+    long long cost;
+} FngGraph;
+
+/* Le lettere compaiono solo come molteplicità. Tutte le ipotesi di
+ * positività vanno lette e devono riguardare variabili dichiarate. */
+static int fng_binders(TpInput *s,FngGraph *g) {
+    if (!tp_take(s,"\\forall")) return 1;
+    do {
+        int x=tp_letter(s);
+        if (!x || x=='e' || g->index[x] || g->parameters>=FNG_VERTICES-1) return 0;
+        g->name[g->parameters++]=x;
+        g->index[x]=g->parameters;
+    } while (tp_take(s,","));
+    if (!tp_take(s,"\\in") || !tp_take(s,"\\mathbb{N}") || !tp_take(s,"(")) return 0;
+    int positive[256]={0};
+    do {
+        int x=tp_letter(s),zero;
+        if (!g->index[x] || !tp_take(s,">") || !tp_number(s,&zero) || zero) return 0;
+        positive[x]=1;
+    } while (tp_take(s,"\\land"));
+    for (int i=0;i<g->parameters;i++) if (!positive[g->name[i]]) return 0;
+    return tp_take(s,"\\implies");
+}
+static int fng_matrix(TpInput *s,FngGraph *g) {
+    if (!tp_take(s,"\\operatorname{Graph}") || !tp_take(s,"(") || !tp_take(s,"\\begin{pmatrix}")) return 0;
+    int width=0;
+    do {
+        if (g->n>=FNG_VERTICES) return 0;
+        int j=0;
+        do {
+            if (j>=FNG_VERTICES) return 0;
+            tp_skip(s);
+            int k=g->index[(unsigned char)*s->at],a;
+            if (k) { s->at++; a=-k; }
+            else if (!tp_number(s,&a)) return 0;
+            if ((g->n==j && a) || (j<g->n && a!=g->matrix[j][g->n])) return 0;
+            g->matrix[g->n][j++]=a;
+        } while (tp_take(s,"&"));
+        if (!width) width=j;
+        if (width!=j) return 0;
+        g->n++;
+    } while (tp_take(s,"\\\\"));
+    return width==g->n && tp_take(s,"\\end{pmatrix}") && tp_take(s,")");
+}
+
+/* La prima etichetta è quella del deposito, anche quando il deposito
+ * non appartiene ad alcun lato. La lista è un insieme di strade. */
+static int fng_vertex(FngGraph *g,int v) {
+    for (int i=0;i<g->n;i++) if (g->label[i]==v) return i;
+    if (g->n==FNG_VERTICES) return -1;
+    g->label[g->n]=v;
+    return g->n++;
+}
+static int fng_weights(TpInput *s,FngGraph *g) {
+    int v;
+    if (!tp_take(s,"(") || !tp_number(s,&v) || fng_vertex(g,v)!=0 || !tp_take(s,",") || !tp_take(s,"\\{")) return 0;
+    if (!tp_take(s,"\\}")) {
+        do {
+            int a,b,w;
+            if (!tp_take(s,"(") || !tp_number(s,&a) || !tp_take(s,",") || !tp_number(s,&b) ||
+                !tp_take(s,",") || !tp_number(s,&w) || !w || !tp_take(s,")")) return 0;
+            int x=fng_vertex(g,a),y=fng_vertex(g,b);
+            if (x<0 || y<0 || x==y || g->matrix[x][y]) return 0;
+            g->matrix[x][y]=g->matrix[y][x]=w;
+        } while (tp_take(s,","));
+        if (!tp_take(s,"\\}")) return 0;
+    }
+    return tp_take(s,")") && tp_take(s,"=") && tp_number(s,&g->expected);
+}
+static int fng_read(const char *source,FngGraph *g) {
+    TpInput scan={.at=source},*s=&scan;
+    if (!fng_binders(s,g)) return 0;
+    if (tp_take(s,"\\operatorname{ClosedWalkMinimum}")) {
+        g->op=FngPostman;
+        if (g->parameters || !fng_weights(s,g)) return 0;
+    } else {
+        if (tp_take(s,"\\operatorname{Connected}")) g->op=FngConnected;
+        else if (tp_take(s,"\\operatorname{EulerTrail}")) g->op=FngTrail;
+        else if (tp_take(s,"\\operatorname{EulerCircuit}")) g->op=FngCircuit;
+        else if (!g->parameters && tp_take(s,"\\pi") && tp_take(s,"_") && tp_take(s,"1") &&
+                 tp_take(s,"(") && tp_take(s,"\\operatorname{Realization}")) g->op=FngRank;
+        else return 0;
+        if (!tp_take(s,"(") || !fng_matrix(s,g) || !tp_take(s,")")) return 0;
+        if (g->op==FngRank && (!tp_take(s,")") || !tp_take(s,"\\cong") || !tp_take(s,"\\operatorname{FreeGroupOfRank}") ||
+                              !tp_take(s,"(") || !tp_number(s,&g->expected) || !tp_take(s,")"))) return 0;
+    }
+    if (g->parameters && !tp_take(s,")")) return 0;
+    tp_skip(s);
+    return !*s->at;
+}
+
+/* Si riusa la fusione delle componenti del capitolo 262. Il bit zero
+ * di ogni forma affine è la parità costante. I restanti coefficienti
+ * sono quelli delle variabili modulo due. */
+static int fng_components(FngGraph *g) {
+    int parent[FNG_VERTICES],active[FNG_VERTICES]={0};
+    LaWork work=la_work();
+    for (int i=0;i<g->n;i++) parent[i]=i;
+    g->components=g->n;
+    for (int i=0;i<g->n;i++) for (int j=i+1;j<g->n;j++) {
+        int c=g->matrix[i][j];
+        if (!c) continue;
+        int a=ctp_root(&work,parent,i),b=ctp_root(&work,parent,j);
+        if (a<0 || b<0) return 0;
+        if (a!=b) { parent[b]=a; g->components--; }
+        active[i]=active[j]=1;
+        uint64_t bit=c<0?UINT64_C(1)<<(-c):g->op==FngPostman?1:(c&1);
+        g->parity[i]^=bit;
+        g->parity[j]^=bit;
+        if (c>0) g->edges+=c;
+    }
+    for (int i=0;i<g->n;i++) if (active[i] && parent[i]==i) g->support++;
+    return qa_work((unsigned long long)g->n*g->n);
+}
+
+/* Una violazione della soglia richiede uno o tre vertici dispari
+ * simultanei. Eliminiamo le incognite su F2; la sostituzione a ritroso
+ * dà molteplicità concrete 1 o 2, sempre compatibili con la positività. */
+static int fng_odd_system(FngGraph *g,int i,int j,int k) {
+    uint64_t row[3]={g->parity[i]^1,g->parity[j]^1,g->parity[k]^1},pivot[3]={0};
+    for (int a=0;a<3;a++) {
+        if (row[a]==1) return 0;
+        if (!row[a]) continue;
+        uint64_t x=row[a]&~UINT64_C(1);
+        pivot[a]=x&(-x);
+        for (int b=a+1;b<3;b++) if (row[b]&pivot[a]) row[b]^=row[a];
+    }
+    g->values=0;
+    for (int a=2;a>=0;a--) {
+        uint64_t x=row[a]&(g->values|1);
+        for (;x;x&=x-1) g->values^=pivot[a];
+    }
+    return 1;
+}
+static int fng_euler(FngGraph *g) {
+    if (g->support>1) return 0;
+    for (int i=0;i<g->n;i++) {
+        if (g->op==FngCircuit) {
+            if (fng_odd_system(g,i,i,i)) return 0;
+        } else for (int j=0;j<i;j++) for (int k=0;k<j;k++) {
+            if (!qa_work(1)) return -1;
+            if (fng_odd_system(g,i,j,k)) return 0;
+        }
+    }
+    return 1;
+}
+/* 317b. Il postino cinese su un grafo non orientato. Le copie aggiunte
+ * si decompongono in cammini fra i vertici dispari e in cicli. Ogni
+ * cammino costa almeno la distanza degli estremi. Viceversa un abbinamento
+ * perfetto realizzato con cammini minimi rende tutti i gradi pari.
+ * Dopo Floyd e Warshall cerchiamo il minimo scegliendo il compagno del
+ * primo vertice dispari ancora libero. Si conservano solo i sottoinsiemi
+ * visitati e la scelta che consente di ricostruire il percorso. */
+typedef struct {
+    int odd[FNG_ODD],count,next[FNG_VERTICES][FNG_VERTICES];
+    long long distance[FNG_VERTICES][FNG_VERTICES],*memo;
+    unsigned char *partner;
+} FngMatching;
+static long long fng_pairing(FngMatching *m,unsigned set) {
+    if (!set) return 0;
+    if (m->memo[set]) return m->memo[set];
+    int i=0;
+    while (!(set&(1u<<i))) i++;
+    long long best=LLONG_MAX;
+    for (int j=i+1;j<m->count;j++) if (set&(1u<<j)) {
+        if (!qa_work(1)) return -1;
+        long long value=fng_pairing(m,set^(1u<<i)^(1u<<j));
+        if (value<0) return -1;
+        value+=m->distance[m->odd[i]][m->odd[j]];
+        if (value<best) { best=value; m->partner[set]=(unsigned char)j; }
+    }
+    return m->memo[set]=best;
+}
+
+/* Registriamo una passeggiata effettiva, con gli identificatori di
+ * partenza. Hierholzer la costruisce in ordine inverso. La simmetria
+ * dei pesi permette di leggerla anche in quest'ordine. */
+static int fng_postman(FngGraph *g) {
+    if (g->components!=1) return -1;
+    FngMatching m={0};
+    int copies[FNG_VERTICES][FNG_VERTICES]={0},n=g->n;
+    for (int i=0;i<n;i++) {
+        if (g->parity[i]) {
+            if (m.count==FNG_ODD) return -1;
+            m.odd[m.count++]=i;
+        }
+        for (int j=0;j<n;j++) {
+            int w=g->matrix[i][j];
+            copies[i][j]=w>0;
+            m.distance[i][j]=w || i==j?w:LLONG_MAX/4;
+            m.next[i][j]=j;
+        }
+    }
+    if (!qa_work((unsigned long long)n*n*n)) return -1;
+    for (int k=0;k<n;k++) for (int i=0;i<n;i++) for (int j=0;j<n;j++) {
+        long long w=m.distance[i][k]+m.distance[k][j];
+        if (w<m.distance[i][j]) { m.distance[i][j]=w; m.next[i][j]=m.next[i][k]; }
+    }
+    unsigned set=(1u<<m.count)-1;
+    m.memo=arena_alloc((set+1)*sizeof *m.memo);
+    m.partner=arena_alloc((set+1)*sizeof *m.partner);
+    if (!m.memo || !m.partner) return -1;
+    memset(m.memo,0,(set+1)*sizeof *m.memo);
+    long long extra=fng_pairing(&m,set);
+    if (extra<0) return -1;
+    g->cost=g->edges+extra;
+    while (set) {
+        int i=0,j=m.partner[set];
+        while (!(set&(1u<<i))) i++;
+        int a=m.odd[i],b=m.odd[j],left=n;
+        while (a!=b) {
+            if (!left--) return -1;
+            int k=m.next[a][b];
+            copies[a][k]++; copies[k][a]++; a=k;
+        }
+        set^=(1u<<i)|(1u<<j);
+    }
+    int stack[FNG_PATH]={0},top=1;
+    while (top) {
+        int a=stack[top-1],b=0;
+        if (!qa_work((unsigned)n)) return -1;
+        while (b<n && !copies[a][b]) b++;
+        if (b==n) {
+            if (g->length>=FNG_PATH) return -1;
+            g->route[g->length++]=g->label[stack[--top]];
+        } else {
+            if (top>=FNG_PATH) return -1;
+            copies[a][b]--; copies[b][a]--; stack[top++]=b;
+        }
+    }
+    return g->cost==g->expected;
+}
+
+/* I parametri sono descritti in ordine di dichiarazione. Nel caso
+ * negativo le loro parità forniscono un'istanza del multigrafo, anche
+ * quando il difetto riguarda soltanto la connessione. */
+static void fng_explain(const FngGraph *g,int truth) {
+    cert_add("vertices %d\ncomponents %d\nsupport %d\n",g->n,g->components,g->support);
+    proof_add("The graph has %d %s and %d connected %s. Components containing edges number %d. ",
+              g->n,g->n==1?"vertex":"vertices",g->components,g->components==1?"component":"components",g->support);
+    if (g->op==FngPostman) {
+        cert_add("cost %lld\nroute %d",g->cost,g->length);
+        proof_add("Covering each edge once costs %lld. Extra copies pair the odd vertices by paths, possibly with additional cycles. The minimum sum of shortest distances over all such pairings is %lld. The following closed walk attains %lld.",g->edges,g->cost-g->edges,g->cost);
+        for (int i=0;i<g->length;i++) { cert_add(" %d",g->route[i]); proof_add("%s%d",i?" -> ":" ",g->route[i]); }
+        cert_add("\n");
+    } else if (g->op==FngRank) {
+        cert_add("rank %lld\n",g->edges-g->n+1);
+        proof_add("Contract the %d edges of a spanning tree. The remaining %lld edges form a bouquet of circles, so the fundamental group is free of rank %lld. Its abelianization distinguishes different ranks.",g->n-1,g->edges-g->n+1,g->edges-g->n+1);
+    } else if (g->op==FngConnected) {
+        cert_add("connectivity\n");
+        proof_add("Connectivity requires exactly one component, including isolated vertices.");
+    } else if (truth) {
+        cert_add("parity\n");
+        proof_add("The edges lie in at most one component. The affine degree equations modulo two exclude more than %d odd vertices. Pairing arrivals with departures gives the necessary parity. Splicing cycles at visited vertices gives a circuit in the even case. For two odd vertices, add an edge between them and cut the circuit at that edge.",g->op==FngCircuit?0:2);
+    } else {
+        cert_add("assignment");
+        for (int j=0;j<g->parameters;j++) {
+            int value=(g->values>>(j+1))&1?1:2;
+            cert_add(" %d",value);
+            proof_add("%c = %d. ",g->name[j],value);
+        }
+        cert_add("\n");
+        if (g->support>1) proof_add("No walk can traverse edges in two different components.");
+        else {
+            int odd=0;
+            for (int i=0;i<g->n;i++) {
+                int bit=0;
+                for (uint64_t x=g->parity[i]&(g->values|1);x;x&=x-1) bit^=1;
+                odd+=bit;
+            }
+            proof_add("There are %d odd vertices. Pairing arrivals with departures permits at most %d.",odd,g->op==FngCircuit?0:2);
+        }
+    }
+}
+static int prove_finite_graph(const char *source,Verdict *answer) {
+    if (!strstr(source,"\\operatorname{Graph}") && !strstr(source,"\\operatorname{ClosedWalkMinimum}")) return 0;
+    FngGraph g={0};
+    if (!fng_read(source,&g) || !fng_components(&g)) return 0;
+    int truth;
+    if (g.op==FngConnected) truth=g.components==1;
+    else if (g.op==FngRank) {
+        if (g.components!=1) return 0;
+        truth=g.edges-g.n+1==g.expected;
+    } else if (g.op==FngPostman) {
+        size_t used=arena_used;
+        truth=fng_postman(&g);
+        arena_used=used;
+    } else truth=fng_euler(&g);
+    if (truth<0 || failure || qa_stopped) return 0;
+    proof_reset();
+    certificate_length=certificate_broken=0;
+    cert_add("certificate finite-graph\nversion 1\nsource %zu ",strlen(source));
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",*p);
+    cert_add("\n");
+    fng_explain(&g,truth);
+    const char *claim=truth?"true":"false";
+    cert_add("claim %s\nend\n",claim);
+    if (!certificate_broken) {
+        CkExpected expectation={source,claim};
+        const char *at=certificate_text,*why=NULL;
+        CkAnswer result=ck_check_request(&at,&why,checker_steps(),&expectation);
+        if (result==CK_ACCEPTED && !*at) {
+            *answer=(Verdict){.outcome=truth?PROVED:REFUTED,.method="by finite graph invariants",
+                              .certificate=certificate_text,.proof=proof_text,.detail=truth?NULL:proof_text};
+            return 1;
+        }
+        if (result==CK_REJECTED) unjustified_steps++;
+    }
+    *answer=(Verdict){.outcome=NOT_PROVED,.reason="the finite graph argument could not be checked"};
+    return 1;
+}
+
+/* =============================================================================
+ * 318. GRAFI ARBITRARI: INVARIANTI, CAMMINI E CONTROESEMPI
+ * =============================================================================
+ *
+ * La logica proposizionale è quella del capitolo 313. Qui se ne fornisce
+ * l'interpretazione sugli invarianti dei grafi. Si controlla ogni profilo
+ * compatibile con le implicazioni dimostrate, anche se non sappiamo
+ * realizzarlo. Per confutare serve invece un grafo effettivo.
+ */
+enum { FGU_CONN=1, FGU_SUPPORT=2, FGU_EVEN=4, FGU_FEW=8, FGU_DELETE=16, FGU_PAIR=32 };
+enum { FguConn,FguReach,FguEven,FguFew,FguDelete,FguTrail,FguCircuit,FguRank,FguWalk };
+typedef struct {
+    int op,first,last,start,end;
+    long long coefficient[3],length[3];
+} FguAtom;
+typedef struct {
+    TpInput scan;
+    FguAtom atom[TP_BITS];
+    int graph,x,y,k,zero,states,vertices,mask,multiple,a,b,exponent,edges;
+    unsigned kinds;
+} FguProblem;
+static int fgu_graph(TpInput *s,const FguProblem *q) {
+    return tp_take(s,"(") && tp_letter(s)==q->graph && tp_take(s,")");
+}
+static int fgu_new(const FguProblem *q,int x) {
+    return x && x!=q->graph && x!=q->x && x!=q->y && x!=q->k;
+}
+static int fgu_vertex(const FguProblem *q,int x) {
+    return x && (x==q->x || x==q->y);
+}
+
+/* Somme affini in |V| e |E|, oppure lunghezze additive nella sola
+ * lettera naturale. Per le lunghezze si esclude la sottrazione. */
+static int fgu_affine(FguProblem *q,long long *a,int walk,int sign,int depth) {
+    TpInput *s=&q->scan;
+    if (depth>=TP_DEPTH) return 0;
+    int factor=sign;
+    do {
+        if (tp_take(s,"(")) {
+            if (!fgu_affine(q,a,walk,factor,depth+1) || !tp_take(s,")")) return 0;
+        } else if (!walk && tp_take(s,"|")) {
+            int c=tp_letter(s);
+            if ((c!='V' && c!='E') || !fgu_graph(s,q) || !tp_take(s,"|")) return 0;
+            a[c=='V'?1:2]+=factor;
+        } else {
+            tp_skip(s);
+            if (walk && q->k && *s->at==q->k) { s->at++; a[1]+=factor; }
+            else {
+                int n;
+                if (!tp_number(s,&n)) return 0;
+                a[0]+=(long long)factor*n;
+            }
+        }
+        if (tp_take(s,"+")) factor=sign;
+        else if (!walk && tp_take(s,"-")) factor=-sign;
+        else break;
+    } while (1);
+    return 1;
+}
+
+/* Si leggono prodotti di potenze della stessa matrice. L'indice
+ * di riga e quello di colonna sono due vertici, anche coincidenti. */
+static int fgu_walk(FguProblem *q,FguAtom *a) {
+    TpInput *s=&q->scan;
+    do {
+        if (!tp_take(s,"\\operatorname{Adjacency}") || !fgu_graph(s,q)) return 0;
+        if (!tp_take(s,"^")) a->coefficient[0]++;
+        else if (tp_take(s,"{")) {
+            if (!fgu_affine(q,a->coefficient,1,1,0) || !tp_take(s,"}")) return 0;
+        } else {
+            tp_skip(s);
+            if (q->k && *s->at==q->k) a->coefficient[1]++;
+            else if (isdigit((unsigned char)*s->at)) a->coefficient[0]+=*s->at-'0';
+            else return 0;
+            s->at++;
+        }
+    } while (tp_take(s,"\\cdot"));
+    if (!tp_take(s,")") || !tp_take(s,"_") || !tp_take(s,"{") ||
+        !fgu_vertex(q,a->first=tp_letter(s)) || !fgu_vertex(q,a->last=tp_letter(s)) ||
+        !tp_take(s,"}") || !tp_take(s,"=") || !tp_take(s,"|") || !tp_take(s,"\\operatorname{Walks}") ||
+        !tp_take(s,"(") || tp_letter(s)!=q->graph || !tp_take(s,",") || !fgu_vertex(q,a->start=tp_letter(s)) ||
+        !tp_take(s,",") || !fgu_vertex(q,a->end=tp_letter(s)) || !tp_take(s,",") ||
+        !fgu_affine(q,a->length,1,1,0) || !tp_take(s,")") || !tp_take(s,"|")) return 0;
+    a->op=FguWalk;
+    return 1;
+}
+static int fgu_degree(TpInput *s,const FguProblem *q,int x) {
+    return tp_take(s,"\\deg") && tp_take(s,"_") && tp_letter(s)==q->graph &&
+           tp_take(s,"(") && tp_letter(s)==x && tp_take(s,")");
+}
+static int fgu_atom(TpInput *s,void *context) {
+    FguProblem *q=context;
+    if (s->atoms>=TP_BITS) return 0;
+    const char *before=s->at;
+    FguAtom *a=&q->atom[s->atoms];
+    if (tp_take(s,"(")) {
+        const char *after=s->at;
+        if (!tp_take(s,"\\operatorname{Adjacency}")) { s->at=before; return -1; }
+        s->at=after;
+        if (!fgu_walk(q,a)) return 0;
+    } else if (tp_take(s,"\\forall")) {
+        int x=tp_letter(s);
+        if (!fgu_new(q,x) || !tp_take(s,"\\in")) return 0;
+        if (tp_take(s,"V")) {
+            if (!fgu_graph(s,q) || !tp_take(s,"(") || !tp_take(s,"2") || !tp_take(s,"\\mid") ||
+                !fgu_degree(s,q,x) || !tp_take(s,")")) return 0;
+            a->op=FguEven;
+        } else {
+            if (!tp_take(s,"E") || !fgu_graph(s,q) || !tp_take(s,"\\operatorname{Connected}") ||
+                !tp_take(s,"(") || tp_letter(s)!=q->graph || !tp_take(s,"-") ||
+                tp_letter(s)!=x || !tp_take(s,")")) return 0;
+            a->op=FguDelete;
+        }
+    } else if (tp_take(s,"\\exists")) {
+        int w=tp_letter(s);
+        if (!fgu_new(q,w) || !tp_take(s,"\\in") || !tp_take(s,"\\operatorname{Trails}") || !fgu_graph(s,q) ||
+            !tp_take(s,"(") || !tp_take(s,"|") || tp_letter(s)!=w || !tp_take(s,"|") || !tp_take(s,"=") ||
+            !tp_take(s,"|") || !tp_take(s,"E") || !fgu_graph(s,q) || !tp_take(s,"|") || !tp_take(s,")")) return 0;
+        a->op=FguTrail;
+    } else if (tp_take(s,"|")) {
+        int v,n;
+        if (!tp_take(s,"\\{") || !fgu_new(q,v=tp_letter(s)) || !tp_take(s,"\\in") || !tp_take(s,"V") ||
+            !fgu_graph(s,q) || !tp_take(s,"\\mid") || !tp_take(s,"2") || !tp_take(s,"\\nmid") ||
+            !fgu_degree(s,q,v) || !tp_take(s,"\\}") || !tp_take(s,"|") || !tp_take(s,"\\le") ||
+            !tp_number(s,&n) || n>3) return 0;
+        a->op=n<2?FguEven:FguFew;
+    } else if (tp_take(s,"\\pi")) {
+        if (!tp_take(s,"_") || !tp_take(s,"1") || !tp_take(s,"(") || !tp_take(s,"\\operatorname{Realization}") ||
+            !fgu_graph(s,q) || !tp_take(s,")") || !tp_take(s,"\\cong") || !tp_take(s,"\\operatorname{FreeGroupOfRank}") ||
+            !tp_take(s,"(") || !fgu_affine(q,a->coefficient,0,1,0) || !tp_take(s,")")) return 0;
+        a->op=FguRank;
+    } else if (tp_take(s,"\\operatorname{Reachable}")) {
+        if (!tp_take(s,"(") || tp_letter(s)!=q->graph || !tp_take(s,",") || !fgu_vertex(q,a->first=tp_letter(s)) ||
+            !tp_take(s,",") || !fgu_vertex(q,a->last=tp_letter(s)) || !tp_take(s,")")) return 0;
+        a->op=FguReach;
+    } else {
+        if (tp_take(s,"\\operatorname{Connected}")) a->op=FguConn;
+        else if (tp_take(s,"\\operatorname{EulerTrail}")) a->op=FguTrail;
+        else if (tp_take(s,"\\operatorname{EulerCircuit}")) a->op=FguCircuit;
+        else { s->at=before; return -1; }
+        if (!fgu_graph(s,q)) return 0;
+    }
+    q->kinds|=1u<<a->op;
+    return tp_node(s,TP_EMPTY,1,0);
+}
+static int fgu_read(const char *text,FguProblem *q) {
+    TpInput *s=&q->scan;
+    s->at=text;
+    s->predicate=fgu_atom;
+    s->context=q;
+    if (!tp_take(s,"\\forall") || !(q->graph=tp_letter(s)) || !tp_take(s,"\\in") || !tp_take(s,"\\mathbf{FinGraph}")) return 0;
+    while (tp_take(s,"\\forall")) {
+        int x=tp_letter(s),y=0;
+        if (!fgu_new(q,x)) return 0;
+        if (tp_take(s,",") && (!fgu_new(q,y=tp_letter(s)) || y==x)) return 0;
+        if (!tp_take(s,"\\in")) return 0;
+        if (tp_take(s,"V")) {
+            if (!fgu_graph(s,q) || q->x) return 0;
+            q->x=x;
+            q->y=y;
+        } else {
+            if (q->k || y || !tp_take(s,"\\mathbb{N}")) return 0;
+            q->k=x;
+            if (tp_take(s,"_")) {
+                if (!tp_take(s,"{") || !tp_take(s,"0") || !tp_take(s,"}")) return 0;
+                q->zero=1;
+            }
+        }
+    }
+    if (!tp_node(s,TP_ZERO,0,0)) return 0;
+    s->root=tp_expression(s,1,0);
+    tp_skip(s);
+    return s->root && s->node[s->root].op>=TP_EMPTY && s->atoms && !*s->at;
+}
+/* 318b. Per una prova bastano invarianti necessari. Un grafo connesso
+ * ha il supporto connesso e ogni coppia è raggiungibile. La somma dei
+ * gradi è pari. Un taglio di un grafo di gradi pari ha cardinalità pari:
+ * sommare i gradi da una parte conta due volte i lati interni e una volta
+ * i lati del taglio. Nessun lato è dunque un ponte in un tale grafo. */
+static int fgu_admissible(int p) {
+    if ((p&FGU_CONN) && (!(p&FGU_SUPPORT) || !(p&FGU_PAIR))) return 0;
+    if ((p&FGU_EVEN) && !(p&FGU_FEW)) return 0;
+    /* Togliere un lato non può unire due componenti diverse.
+     * Su uno sconnesso la condizione universale sulla cancellazione
+     * vale quindi soltanto per vacuità: non ci sono lati. */
+    if (!(p&FGU_CONN) && (p&FGU_DELETE) && (!(p&FGU_EVEN) || !(p&FGU_SUPPORT))) return 0;
+    if ((p&FGU_CONN) && (p&FGU_EVEN) && !(p&FGU_DELETE)) return 0;
+    return 1;
+}
+static int fgu_fact(const FguAtom *a,int p) {
+    switch (a->op) {
+    case FguConn: return p&FGU_CONN;
+    case FguReach: return a->first==a->last || (p&FGU_PAIR);
+    case FguEven: return p&FGU_EVEN;
+    case FguFew: return p&FGU_FEW;
+    case FguDelete: return p&FGU_DELETE;
+    case FguTrail: return (p&FGU_SUPPORT) && (p&FGU_FEW);
+    case FguCircuit: return (p&FGU_SUPPORT) && (p&FGU_EVEN);
+    default: return 0;
+    }
+}
+static int fgu_universal(FguProblem *q) {
+    for (int p=0;p<64;p++) if (fgu_admissible(p)) {
+        unsigned events=0,free_bits=0;
+        for (int j=0;j<q->scan.atoms;j++) {
+            FguAtom *a=&q->atom[j];
+            if (a->op==FguRank) {
+                /* Senza punto base si usa il rango solo sul connesso.
+                 * Altrove la prova deve valere indipendentemente da
+                 * ciascuna occorrenza della proposizione sul rango. */
+                if (!(p&FGU_CONN)) free_bits|=1u<<j;
+                else if (a->coefficient[0]!=1 || a->coefficient[1]!=-1 || a->coefficient[2]!=1) return 0;
+            } else if (a->op==FguWalk) {
+                if (a->length[0]!=a->coefficient[0] || a->length[1]!=a->coefficient[1] ||
+                    !((a->first==a->start && a->last==a->end) || (a->first==a->end && a->last==a->start))) return 0;
+            } else if (!fgu_fact(a,p)) events|=1u<<j;
+        }
+        for (unsigned v=free_bits;;v=(v-1)&free_bits) {
+            if (!qa_work((unsigned)q->scan.used) || !tp_truth(&q->scan,events|v)) return 0;
+            q->states++;
+            if (!v) break;
+        }
+    }
+    return 1;
+}
+
+/* Per confutare si provano multigrafi di ordine crescente. Ogni
+ * bit rappresenta la coppia i<j di indice j(j-1)/2+i. Una visita con
+ * un lato omesso decide se quel lato è un ponte. Le potenze sono
+ * calcolate propagando il vettore dei numeri di cammini. */
+static int fgu_edge(int mask,int i,int j) {
+    if (i==j) return 0;
+    int a=i<j?i:j,b=i<j?j:i;
+    return 1<<(b*(b-1)/2+a)&mask;
+}
+static int fgu_reach(int n,int mask,int u) {
+    int seen=1<<u;
+    for (int old=0;old!=seen;) {
+        old=seen;
+        for (int i=0;i<n;i++) if (seen&(1<<i))
+            for (int j=0;j<n;j++) if (fgu_edge(mask,i,j)) seen|=1<<j;
+    }
+    return seen;
+}
+static int fgu_structure(FguProblem *q) {
+    int n=q->vertices,mask=q->mask,all=(1<<n)-1;
+    int p=FGU_DELETE,odd=0,support=0,first=0;
+    q->edges=0;
+    for (int i=0;i<n;i++) {
+        int degree=0;
+        for (int j=0;j<n;j++) if (fgu_edge(mask,i,j)) {
+            degree+=q->multiple;
+            if (j<i) q->edges+=q->multiple;
+        }
+        if (degree) { support|=1<<i; first=i; }
+        odd+=degree&1;
+    }
+    if (!odd) p|=FGU_EVEN;
+    if (odd<=2) p|=FGU_FEW;
+    if (fgu_reach(n,mask,0)==all) p|=FGU_CONN;
+    if (!support || fgu_reach(n,mask,first)==support) p|=FGU_SUPPORT;
+    for (int m=mask;m;m&=m-1) if (fgu_reach(n,q->multiple==1?mask^(m&-m):mask,0)!=all) { p&=~FGU_DELETE; break; }
+    return p;
+}
+static long long fgu_count(const FguProblem *q,int from,int to,long long length) {
+    if (length<0 || length>12 || !qa_work((unsigned long long)(1+length)*q->vertices*q->vertices)) return -1;
+    long long d[5]={0};
+    d[from==q->x?q->a:q->b]=1;
+    for (int k=0;k<length;k++) {
+        long long t[5]={0};
+        for (int i=0;i<q->vertices;i++) for (int j=0;j<q->vertices;j++)
+            if (fgu_edge(q->mask,i,j)) t[j]+=q->multiple*d[i];
+        memcpy(d,t,sizeof t);
+    }
+    return d[to==q->x?q->a:q->b];
+}
+static int fgu_false(FguProblem *q,int p) {
+    unsigned events=0;
+    if (fgu_reach(q->vertices,q->mask,q->a)&(1<<q->b)) p|=FGU_PAIR;
+    if (!qa_work((unsigned)q->scan.used)) return 0;
+    for (int j=0;j<q->scan.atoms;j++) {
+        FguAtom *a=&q->atom[j];
+        int value;
+        if (a->op==FguRank) {
+            long long rank=a->coefficient[0]+a->coefficient[1]*q->vertices+a->coefficient[2]*q->edges;
+            if (!(p&FGU_CONN) || rank<0) return 0;
+            value=rank==q->edges-q->vertices+1;
+        } else if (a->op==FguWalk) {
+            long long u=fgu_count(q,a->first,a->last,a->coefficient[0]+a->coefficient[1]*q->exponent);
+            long long v=fgu_count(q,a->start,a->end,a->length[0]+a->length[1]*q->exponent);
+            if (u<0 || v<0) return 0;
+            value=u==v;
+        } else value=fgu_fact(a,p);
+        if (!value) events|=1u<<j;
+    }
+    return !tp_truth(&q->scan,events);
+}
+static int fgu_model(FguProblem *q) {
+    /* Per rinomina il primo vertice scelto ha etichetta 0. Il secondo
+     * coincide con lui oppure ha etichetta 1. */
+    for (int n=1;n<=5;n++) {
+        q->vertices=n;
+        int upper=1<<(n*(n-1)/2);
+        /* Raddoppiare ogni lato lascia invariati i collegamenti,
+         * annulla le parità e rende impossibili i ponti. */
+        for (q->mask=0;q->mask<upper;q->mask++) for (q->multiple=1;q->multiple<=2;q->multiple++) {
+            if (!qa_work((unsigned)n*n*n*(n*n+1))) return 0;
+            int p=fgu_structure(q);
+            for (q->b=0;q->b<=(q->y && n>1);q->b++)
+                for (q->exponent=q->k && !q->zero;q->exponent<=(q->k?3:0);q->exponent++)
+                    if (fgu_false(q,p)) return 1;
+        }
+    }
+    return 0;
+}
+static void fgu_explain(const FguProblem *q,int truth) {
+    if (!truth) {
+        cert_add("model %d %d %d %d %d %d\n",q->vertices,q->mask,q->multiple,q->a,q->b,q->exponent);
+        proof_add("Use %d %s numbered from zero. Give multiplicity %d to each pair in {",
+                  q->vertices,q->vertices==1?"vertex":"vertices",q->multiple);
+        int count=0;
+        for (int i=1;i<q->vertices;i++) for (int j=0;j<i;j++)
+            if (fgu_edge(q->mask,i,j)) proof_add("%s(%d,%d)",count++?", ":"",j,i);
+        proof_add("}.");
+        if (q->x) proof_add(" Take %c = %d.",q->x,q->a);
+        if (q->y) proof_add(" Take %c = %d.",q->y,q->b);
+        if (q->k) proof_add(" Take %c = %d.",q->k,q->exponent);
+        return;
+    }
+    cert_add("profiles %d\n",q->states);
+    if (q->kinds&(1u<<FguReach)) proof_add("Vertices in one component are joined by a walk. A zero-length walk joins each vertex to itself. ");
+    if (q->kinds&((1u<<FguEven)|(1u<<FguFew))) proof_add("Each edge contributes two to the degree sum. The number of odd vertices is even. ");
+    if (q->kinds&(1u<<FguDelete)) proof_add("If removing an edge disconnects a connected graph, exactly one edge crosses the resulting cut. The sum of degrees on either side would then be odd. Deletion cannot connect a disconnected graph, so in that case the universal deletion property requires an empty edge set. ");
+    if (q->kinds&((1u<<FguTrail)|(1u<<FguCircuit)))
+        proof_add("Each internal visit pairs two incidences. With even degrees, follow unused edges until returning to the start, then splice in cycles until the active component is exhausted. For exactly two odd vertices join them by one temporary edge and cut the circuit there. ");
+    if (q->kinds&(1u<<FguRank)) proof_add("Contract a spanning tree in the connected realization. This removes one fewer edge than there are vertices. The remaining loops generate freely. ");
+    if (q->kinds&(1u<<FguWalk)) proof_add("A zero-length walk gives the identity matrix and a single step gives the adjacency matrix. Multiplication sums over the unique vertex at the join and counts all concatenations. Induction proves the power formula. Walk reversal exchanges endpoints. ");
+    proof_add("The proposition holds in all %d valuations allowed by these invariants.",q->states);
+}
+static int prove_graph_invariants(const char *source,Verdict *answer) {
+    if (!strstr(source,"\\mathbf{FinGraph}")) return 0;
+    FguProblem q={0};
+    if (!fgu_read(source,&q)) return 0;
+    int truth=fgu_universal(&q);
+    if (!truth && (qa_stopped || !fgu_model(&q))) return 0;
+    if (failure || qa_stopped) return 0;
+    proof_reset();
+    certificate_length=certificate_broken=0;
+    cert_add("certificate graph-invariants\nversion 1\nsource %zu ",strlen(source));
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",*p);
+    cert_add("\n");
+    fgu_explain(&q,truth);
+    const char *claim=truth?"true":"false";
+    cert_add("claim %s\nend\n",claim);
+    if (!certificate_broken) {
+        CkExpected expectation={source,claim};
+        const char *at=certificate_text,*why=NULL;
+        CkAnswer result=ck_check_request(&at,&why,checker_steps(),&expectation);
+        if (result==CK_ACCEPTED && !*at) {
+            *answer=(Verdict){.outcome=truth?PROVED:REFUTED,.method="by finite graph invariants",
+                              .certificate=certificate_text,.proof=proof_text,.detail=truth?NULL:proof_text};
+            return 1;
+        }
+        if (result==CK_REJECTED) unjustified_steps++;
+    }
+    *answer=(Verdict){.outcome=NOT_PROVED,.reason="the graph invariants could not be checked"};
+    return 1;
+}
+
+/* =============================================================================
+ * 319. TOPOLOGIA COFINITA E SPAZI CON UN PUNTO DI ACCUMULAZIONE
+ * =============================================================================
+ *
+ * Per l'algebra di un numero finito di aperti cofiniti basta sapere
+ * quali regioni di appartenenza sono vuote. Fuori da un insieme
+ * finito si appartiene esattamente agli aperti non vuoti. Per cercare
+ * confutazioni in spazi metrici usiamo invece una successione con il
+ * limite e interpretiamo una famiglia di singoletti per simmetria.
+ */
+typedef struct {
+    TpInput scan;
+    int space,metric,family,cofinite,names[4],count,local,depth;
+} InfSpace;
+
+/* Il costruttore fissa l'insieme sul quale si prende la topologia. */
+static int inf_cofinite(InfSpace *q) {
+    TpInput *s=&q->scan;
+    return tp_take(s,"\\operatorname{Cofinite}") && tp_take(s,"(") &&
+           tp_letter(s)==q->space && tp_take(s,")");
+}
+
+/* La famiglia di prova contiene tutti e soli i singoletti isolati.
+ * La variabile dell'operatore resta locale e non può nascondere altri
+ * nomi. Un solo indice variabile permette tre orbite di punti. */
+static int inf_atom(TpInput *s,void *context) {
+    InfSpace *q=context;
+    if (q->depth>=TP_DEPTH) return 0;
+    if (tp_take(s,"\\emptyset")) return tp_node(s,TP_ZERO,0,0);
+    if (tp_take(s,"\\operatorname")) {
+        if (q->cofinite) {
+            static const struct { const char *name;unsigned flag; } properties[]={
+                {"{Hausdorff}",TM_HAUS},{"{Discrete}",TM_DISC},{"{TOne}",TM_T1},
+                {"{Compact}",TM_COMPACT},{"{Connected}",TM_CONN}
+            };
+            size_t k=0,n=sizeof properties/sizeof *properties;
+            while (k<n && !tp_take(s,properties[k].name)) k++;
+            if (k==n || !tp_take(s,"(") || !tp_take(s,"(") || tp_letter(s)!=q->space || !tp_take(s,",") ||
+                !inf_cofinite(q) || !tp_take(s,")") || !tp_take(s,")")) return 0;
+            int id=tp_node(s,TP_COF_PROPERTY,s->space,0);
+            if (id) s->node[id].bit=properties[k].flag;
+            return id;
+        }
+        q->depth++;
+        int a;
+        if (tp_take(s,"{Discrete}")) {
+            int b=tp_take(s,"(")?tp_expression(s,1,q->depth):0;
+            a=b && s->node[b].op<TP_EMPTY && tp_take(s,")") ? tp_node(s,TP_DISCRETE,b,0):0;
+        } else a=tp_operator(s,q->depth);
+        q->depth--;
+        return a;
+    }
+    int join=tp_take(s,"\\bigcup");
+    if (join || tp_take(s,"\\bigcap")) {
+        int x;
+        if (!q->family || q->local || !tp_take(s,"_") || !tp_take(s,"{") || !(x=tp_letter(s)) ||
+            x==q->family || x==q->metric || s->names[x] || !tp_take(s,"\\in") ||
+            tp_letter(s)!=q->family || !tp_take(s,"}")) return 0;
+        q->local=s->names[x]=tp_node(s,TP_SET,0,0);
+        q->depth++;
+        int a=q->local?tp_expression(s,8,q->depth):0;
+        q->depth--;
+        s->names[x]=q->local=0;
+        if (!a || s->node[a].op>=TP_EMPTY) return 0;
+        return tp_node(s,join?TP_UNION:TP_INTERSECTION,a,0);
+    }
+    int a=tp_name(s);
+    return a?a:-1;
+}
+
+/* Nel frammento cofinito i quantificatori degli aperti precedono la
+ * proposizione, sotto l'ipotesi di infinità del portatore. */
+static int inf_read(InfSpace *q,const char *source) {
+    TpInput *s=&q->scan;
+    s->at=source;
+    if (!tp_take(s,"\\forall")) return 0;
+    int metric=tp_take(s,"(");
+    q->space=tp_letter(s);
+    if (!q->space) return 0;
+    s->space=s->names[q->space]=tp_node(s,TP_SPACE,0,0);
+    if (metric && (!tp_take(s,",") || !(q->metric=tp_letter(s)) || q->space==q->metric || !tp_take(s,")"))) return 0;
+    if (!tp_take(s,"\\in")) return 0;
+    if (metric) { if (!tp_take(s,"\\mathbf{Met}")) return 0; }
+    else if (tp_take(s,"\\mathbf{Set}")) {
+        q->cofinite=1;
+        if (!tp_take(s,"(") || !tp_take(s,"|") || tp_letter(s)!=q->space || !tp_take(s,"|") ||
+            !tp_take(s,"=") || !tp_take(s,"\\infty") || !tp_take(s,"\\implies")) return 0;
+    } else if (!tp_take(s,"\\mathbf{Top}")) return 0;
+    while (tp_take(s,"\\forall")) {
+        int names[4],n=0;
+        do {
+            int x=tp_letter(s);
+            if (!x || n==4 || x==q->metric || x==q->family || s->names[x]) return 0;
+            for (int j=0;j<n;j++) if (names[j]==x) return 0;
+            names[n++]=x;
+        } while (tp_take(s,","));
+        if (q->cofinite) {
+            if (!tp_take(s,"\\in") || !inf_cofinite(q)) return 0;
+        } else {
+            if (!tp_take(s,"\\subseteq")) return 0;
+            if (tp_take(s,"\\mathcal{P}")) {
+                if (q->family || n!=1 || !tp_take(s,"(") || tp_letter(s)!=q->space || !tp_take(s,")")) return 0;
+                q->family=*names;
+                continue;
+            }
+            if (tp_letter(s)!=q->space) return 0;
+        }
+        if (q->count+n>4) return 0;
+        for (int j=0;j<n;j++) {
+            q->names[q->count++]=names[j];
+            s->names[names[j]]=tp_node(s,TP_SET,0,0);
+        }
+    }
+    if (!q->cofinite && !q->count && !q->family) return 0;
+    s->predicate=inf_atom;
+    s->context=q;
+    s->root=tp_expression(s,1,0);
+    if (!s->root || s->node[s->root].op<TP_EMPTY || (q->cofinite && !tp_take(s,")"))) return 0;
+    tp_skip(s);
+    return !*s->at;
+}
+
+/* Il controllo della forma comune legge solo i vincoli di tipo:
+ * l'interpretazione e la ricerca del testimone restano separate. */
+static int inf_grammar(const char *source) {
+    InfSpace q={0};
+    return inf_read(&q,source);
+}
+
+/* Nel modello metrico 1 indica il punto isolato scelto, 2 tutti gli
+ * altri punti isolati, 4 il limite. Le parti libere sono invarianti
+ * per ogni permutazione degli isolati. La chiusura aggiunge il limite
+ * esattamente quando la parte contiene infiniti punti isolati. */
+static int inf_evaluate(const InfSpace *q,unsigned carrier,const unsigned *assignment) {
+    unsigned v[TP_NODES]={0};
+    for (int i=1;i<=q->scan.used;i++) {
+        TpNode t=q->scan.node[i];
+        unsigned a=v[t.left],b=v[t.right];
+        switch (t.op) {
+        case TP_SPACE: v[i]=carrier; break;
+        case TP_ZERO: break;
+        case TP_SET:
+            v[i]=1;
+            for (int j=0;j<q->count;j++) if (t.bit==(1u<<j)) v[i]=assignment[j];
+            break;
+        case TP_JOIN: v[i]=a|b; break;
+        case TP_MEET: v[i]=a&b; break;
+        case TP_DIFF: v[i]=a&~b; break;
+        case TP_CL: v[i]=a|((a&2)?4u:0u); break;
+        case TP_UNION: v[i]=(a&4)|((a&3)?3u:0u); break;
+        case TP_INTERSECTION: v[i]=(a&4)|((a&3)==3?3u:0u); break;
+        case TP_DISCRETE: v[i]=(a&6)!=6; break;
+        /* I singoletti sono chiusi e non aperti. Il complemento di
+         * un aperto non vuoto è finito: un ricoprimento ha un estratto
+         * finito e due aperti non vuoti non possono essere disgiunti.
+         * La topologia è dunque T1, compatta e connessa, né discreta
+         * né di Hausdorff sul portatore infinito dichiarato. */
+        case TP_COF_PROPERTY: v[i]=!!(t.bit&(TM_T1|TM_COMPACT|TM_CONN)); break;
+        case TP_EMPTY: v[i]=!a; break;
+        case TP_NEG: v[i]=!a; break;
+        case TP_AND: v[i]=a&&b; break;
+        case TP_OR: v[i]=a||b; break;
+        case TP_IMPLIES: v[i]=!a||b; break;
+        case TP_IFF: v[i]=a==b; break;
+        default: return -1;
+        }
+    }
+    return (int)v[q->scan.root];
+}
+
+/* Una regione cofinita è indicizzata dalle lettere che contiene.
+ * Tutte le regioni occupate sono sottoinsiemi del profilo generico.
+ * La realizzazione mette infiniti punti in quel profilo e un punto
+ * in ciascuno degli altri. Si enumerano solo le regioni ammissibili. */
+static int inf_decide(const InfSpace *q,unsigned *model,int *cases) {
+    unsigned a[4]={0};
+    if (!q->cofinite) {
+        for (unsigned code=0;code<(1u<<(2*q->count));code++) {
+            if (!qa_work(q->scan.used)) return -1;
+            for (int j=0;j<q->count;j++) {
+                unsigned k=code>>(2*j);
+                a[j]=((k&1)?3u:0u)|((k&2)?4u:0u);
+            }
+            if (!inf_evaluate(q,7,a)) { *model=code; return 0; }
+        }
+        return -1;
+    }
+    for (unsigned generic=0;generic<(1u<<q->count);generic++) {
+        unsigned allowed=0,base=1u<<generic;
+        for (unsigned k=0;k<generic;k++) if (!(k&~generic)) allowed|=1u<<k;
+        unsigned rest=allowed;
+        do {
+            if (!qa_work(q->scan.used+(unsigned)q->count*16)) return -1;
+            unsigned occupied=base|rest;
+            for (int j=0;j<q->count;j++) {
+                a[j]=0;
+                for (unsigned k=0;k<=generic;k++) if ((occupied&(1u<<k)) && (k&(1u<<j))) a[j]|=1u<<k;
+            }
+            int result=inf_evaluate(q,occupied,a);
+            if (result<0) return -1;
+            if (!result) { *model=occupied; return 0; }
+            (*cases)++;
+            if (!rest) break;
+            rest=(rest-1)&allowed;
+        } while (1);
+    }
+    return 1;
+}
+/* La prova universale riguarda soltanto la topologia cofinita.
+ * Una successione senza violazioni non autorizza alcuna conclusione. */
+static int prove_infinite_spaces(const char *source,Verdict *answer) {
+    if (!strstr(source,"\\operatorname{Cofinite}") && !strstr(source,"\\operatorname{Discrete}") &&
+        !strstr(source,"\\bigcup") && !strstr(source,"\\bigcap")) return 0;
+    InfSpace q={0};
+    if (!inf_read(&q,source)) return 0;
+    unsigned model=0;
+    int cases=0,truth=inf_decide(&q,&model,&cases);
+    if (truth<0 || qa_stopped) return 0;
+    proof_reset();
+    certificate_length=certificate_broken=0;
+    cert_add("certificate infinite-spaces\nversion 1\nsource %zu ",strlen(source));
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",*p);
+    if (q.cofinite) {
+        proof_add("In an infinite cofinite space every nonempty open set misses only finitely many points. A finite intersection of nonempty opens is nonempty. This gives connectedness and excludes disjoint neighbourhoods of distinct points. Singletons are closed. One nonempty member of an open cover leaves only finitely many points to cover.");
+        if (truth) {
+            cert_add("\nprofiles %d\n",cases);
+            proof_add(" The %d possible patterns of occupied membership regions all satisfy the claim.",cases);
+        } else {
+            cert_add("\ncofinite %u\n",model);
+            unsigned generic=0;
+            for (unsigned j=0;j<(1u<<q.count);j++) if (model&(1u<<j)) generic|=j;
+            proof_add(" Use infinitely many points of membership pattern %u and one point for each remaining pattern",generic);
+            for (unsigned j=0;j<(1u<<q.count);j++) if (j!=generic && (model&(1u<<j))) proof_add(" %u",j);
+            proof_add(". Bit zero denotes the first bound open set. The conclusion fails.");
+        }
+    } else {
+        cert_add("\nsequence %u\n",model);
+        proof_add("Take the subspace formed by 0 and the reciprocals of the positive integers with the usual distance.");
+        static const char *const parts[]={"the empty set","all isolated points","the singleton containing 0","the whole space"};
+        for (int j=0;j<q.count;j++) proof_add(" Take %c to be %s.",q.names[j],parts[(model>>(2*j))&3]);
+        if (q.family) proof_add(" Take %c to consist of the singleton sets of all isolated points. Permuting these points preserves the topology.",q.family);
+        proof_add(" A subset gains 0 in its closure exactly when it omits 0 and contains infinitely many isolated points. It fails to be discrete exactly when it includes 0 and infinitely many of them. Evaluation violates the claim.");
+    }
+    const char *claim=truth?"true":"false";
+    cert_add("claim %s\nend\n",claim);
+    if (!certificate_broken) {
+        CkExpected expectation={source,claim};
+        const char *at=certificate_text,*why=NULL;
+        CkAnswer result=ck_check_request(&at,&why,checker_steps(),&expectation);
+        if (result==CK_ACCEPTED && !*at) {
+            *answer=(Verdict){.outcome=truth?PROVED:REFUTED,.method="by the topology of infinite spaces",
+                              .certificate=certificate_text,.proof=proof_text,.detail=truth?NULL:proof_text};
+            return 1;
+        }
+        if (result==CK_REJECTED) unjustified_steps++;
+    }
+    *answer=(Verdict){.outcome=NOT_PROVED,.reason="the infinite space certificate could not be checked"};
+    return 1;
+}
+
+/* =============================================================================
+ * 320. ALGEBRA DELLE FAMIGLIE INDICIZZATE
+ * =============================================================================
+ *
+ * Si fissa un punto del portatore. Per ogni indice contano soltanto
+ * i bit di appartenenza alle parti che condividono il suo dominio.
+ * Indici con lo stesso profilo sono intercambiabili, anche quando si
+ * quantifica su prodotti. Si conserva anche il dominio vuoto.
+ */
+enum { TPF_MAX=3, TPF_OPEN=1, TPF_CLOSED=2 };
+typedef struct {
+    TpInput scan;
+    int space,dimension,domains,families,depth;
+    int axis[256],domain[256],local[256],index[TP_NODES],width[TPF_MAX+1];
+    unsigned flag[256],support[TPF_MAX+1],entry[256],given[TPF_MAX+1];
+} TpfQuery;
+
+/* Le lettere di indice devono essere fresche anche nei prodotti. */
+static int tpf_fresh(const TpfQuery *q,int x) {
+    return x && x!=q->space && x!=q->dimension && !q->axis[x] && !q->domain[x] && !q->local[x];
+}
+static int tpf_host(TpfQuery *q) {
+    TpInput *s=&q->scan;
+    if (!q->dimension) return tp_letter(s)==q->space;
+    return tp_take(s,"\\mathbb{R}") && tp_take(s,"^") && tp_letter(s)==q->dimension;
+}
+static int tpf_test(TpfQuery *q) {
+    TpInput *s=&q->scan;
+    int op;
+    if (tp_take(s,"\\operatorname{Open}")) op=TPF_OPEN;
+    else if (tp_take(s,"\\operatorname{Closed}")) op=TPF_CLOSED;
+    else return 0;
+    if (!tp_take(s,"_")) return 0;
+    int braces=tp_take(s,"{");
+    if ((!braces && q->dimension) || !tpf_host(q) || (braces && !tp_take(s,"}")) || !tp_take(s,"(")) return 0;
+    return op;
+}
+
+/* Un indice locale non è una variabile libera. La notazione per
+ * comprensione con una quantificazione di appartenenza si traduce
+ * nello stesso nodo di unione o intersezione della famiglia. */
+static int tpf_fold(TpfQuery *q,int join,int x,int d,int arg) {
+    TpInput *s=&q->scan;
+    if (!arg || s->node[arg].op>=TP_EMPTY) return 0;
+    int id=tp_node(s,join?TP_UNION:TP_INTERSECTION,arg,0);
+    if (id) { q->index[id]=x; s->node[id].bit=(unsigned)d; }
+    return id;
+}
+static int tpf_member(TpfQuery *q,int x,unsigned flag) {
+    int id=tp_node(&q->scan,TP_MEMBER,0,0);
+    if (id) { q->index[id]=x; q->scan.node[id].bit=flag; }
+    return id;
+}
+static int tpf_comprehension(TpfQuery *q) {
+    TpInput *s=&q->scan;
+    int point=tp_letter(s),x,d;
+    if (!tpf_fresh(q,point) || !tp_take(s,"\\in") || !tpf_host(q) || !tp_take(s,"\\mid")) return 0;
+    int join=tp_take(s,"\\exists");
+    if ((!join && !tp_take(s,"\\forall")) || !tpf_fresh(q,x=tp_letter(s)) || x==point ||
+        !tp_take(s,"\\in") || !(d=q->axis[tp_letter(s)])) return 0;
+    int bracket=tp_take(s,"(");
+    if (tp_letter(s)!=point || !tp_take(s,"\\in") || tp_letter(s)!=x ||
+        (bracket && !tp_take(s,")")) || !tp_take(s,"\\}")) return 0;
+    return tpf_fold(q,join,x,d,tpf_member(q,x,1));
+}
+static int tpf_atom(TpInput *s,void *context) {
+    TpfQuery *q=context;
+    if (q->depth>=TP_DEPTH) return 0;
+    if (tp_take(s,"\\emptyset")) return tp_node(s,TP_ZERO,0,0);
+    if (!q->families && tp_take(s,"\\{")) return tpf_comprehension(q);
+    int join=tp_take(s,"\\bigcup");
+    if (join || tp_take(s,"\\bigcap")) {
+        int x,y=0,d,e=0;
+        if (!tp_take(s,"_") || !tp_take(s,"{")) return 0;
+        int pair=tp_take(s,"(");
+        if (!tpf_fresh(q,x=tp_letter(s))) return 0;
+        if (pair && (!tp_take(s,",") || !tpf_fresh(q,y=tp_letter(s)) || y==x || !tp_take(s,")"))) return 0;
+        if (!tp_take(s,"\\in") || !(d=q->axis[tp_letter(s)])) return 0;
+        if (pair && (!tp_take(s,"\\times") || !(e=q->axis[tp_letter(s)]))) return 0;
+        if (!tp_take(s,"}")) return 0;
+        q->local[x]=d;
+        if (pair) q->local[y]=e;
+        q->depth++;
+        int a=tp_expression(s,8,q->depth);
+        q->depth--;
+        q->local[x]=q->local[y]=0;
+        if (pair) a=tpf_fold(q,join,y,e,a);
+        return tpf_fold(q,join,x,d,a);
+    }
+    tp_skip(s);
+    if (q->dimension && *s->at=='\\') return tpf_host(q)?s->space:0;
+    int x=tp_letter(s);
+    if (!x) return -1;
+    if (x==q->space) return s->space;
+    if (q->local[x] && !q->families) return tpf_member(q,x,1);
+    if (!q->domain[x] || !tp_take(s,"_")) return 0;
+    int braces=tp_take(s,"{"),i=tp_letter(s);
+    if (q->local[i]!=q->domain[x] || (braces && !tp_take(s,"}"))) return 0;
+    return tpf_member(q,i,q->flag[x]);
+}
+
+/* Proprietà disponibili per ciascun membro di una famiglia, non
+ * soltanto per gli insiemi già ottenuti da una sua operazione. */
+static int tpf_topology(TpfQuery *q,int *goal) {
+    TpInput *s=&q->scan;
+    while (tp_take(s,"\\forall")) {
+        int f=tp_letter(s);
+        if (!tpf_fresh(q,f) || q->domains==TPF_MAX || !tp_take(s,"\\subseteq") || !tp_take(s,"\\mathcal{P}") ||
+            !tp_take(s,"(") || !tpf_host(q) || !tp_take(s,")")) return 0;
+        q->axis[f]=++q->domains;
+    }
+    if (!q->domains || !tp_take(s,"(")) return 0;
+    do {
+        int x,d,kind;
+        if (!tp_take(s,"(") || !tp_take(s,"\\forall") || !tpf_fresh(q,x=tp_letter(s)) ||
+            !tp_take(s,"\\in") || !(d=q->axis[tp_letter(s)]) || !(kind=tpf_test(q)) ||
+            tp_letter(s)!=x || !tp_take(s,")") || !tp_take(s,")")) return 0;
+        q->given[d]|=(unsigned)kind;
+    } while (tp_take(s,"\\land"));
+    if (!tp_take(s,"\\implies") || !(*goal=tpf_test(q))) return 0;
+    s->root=tp_expression(s,1,0);
+    return s->root && s->node[s->root].op<TP_EMPTY && tp_take(s,")") && tp_take(s,")");
+}
+
+/* Il dominio di ciascuna lettera di famiglia determina il suo
+ * bit locale. Due famiglie sullo stesso dominio hanno bit distinti. */
+static int tpf_read(TpfQuery *q,const char *source,int *goal) {
+    TpInput *s=&q->scan;
+    s->at=source;
+    s->space=tp_node(s,TP_SPACE,0,0);
+    s->predicate=tpf_atom;
+    s->context=q;
+    if (!tp_take(s,"\\forall") || !(q->space=tp_letter(s))) return 0;
+    while (tp_take(s,",")) {
+        int x=tp_letter(s);
+        if (!tpf_fresh(q,x) || q->domains==TPF_MAX) return 0;
+        q->axis[x]=++q->domains;
+    }
+    if (!tp_take(s,"\\in")) return 0;
+    if (q->domains) {
+        if (!tp_take(s,"\\mathbf{Set}")) return 0;
+        while (tp_take(s,"\\forall")) {
+            int a=tp_letter(s),d;
+            if (!tpf_fresh(q,a) || ++q->families>TPF_MAX || !tp_take(s,":") ||
+                !(d=q->axis[tp_letter(s)]) || !tp_take(s,"\\to") || !tp_take(s,"\\mathcal{P}") ||
+                !tp_take(s,"(") || tp_letter(s)!=q->space || !tp_take(s,")")) return 0;
+            q->domain[a]=d;
+            q->flag[a]=1u<<q->width[d]++;
+        }
+        if (!q->families) return 0;
+        s->root=tp_expression(s,1,0);
+        if (!s->root || s->node[s->root].op!=TP_EMPTY) return 0;
+    } else {
+        if (tp_take(s,"\\mathbb{N}")) { q->dimension=q->space; q->space=0; }
+        else if (!tp_take(s,"\\mathbf{Top}")) return 0;
+        if (!tpf_topology(q,goal)) return 0;
+    }
+    tp_skip(s);
+    return !*s->at;
+}
+/* Su un solo punto un'unione è un esistenziale e un'intersezione
+ * un universale. Il valore neutro vale anche per l'indice vuoto.
+ * Si visitano tutte le classi di indici effettivamente presenti. */
+static int tpf_point(TpfQuery *q,int id,int depth) {
+    if (depth>=TP_DEPTH || !qa_work(1)) return -1;
+    TpNode t=q->scan.node[id];
+    int x=q->index[id];
+    if (t.op==TP_SPACE) return 1;
+    if (t.op==TP_ZERO) return 0;
+    if (t.op==TP_MEMBER) return !!(q->entry[x]&t.bit);
+    if (t.op==TP_UNION || t.op==TP_INTERSECTION) {
+        int join=t.op==TP_UNION;
+        for (unsigned k=0;k<(1u<<q->width[t.bit]);k++) if ((q->support[t.bit]>>k)&1) {
+            q->entry[x]=k;
+            int value=tpf_point(q,t.left,depth+1);
+            if (value<0 || value==join) return value;
+        }
+        return !join;
+    }
+    int a=tpf_point(q,t.left,depth+1);
+    if (a<0 || t.op==TP_EMPTY) return a<0?-1:!a;
+    int b=tpf_point(q,t.right,depth+1);
+    if (b<0) return -1;
+    return t.op==TP_JOIN?a||b:t.op==TP_MEET?a&&b:t.op==TP_DIFF?a&&!b:-1;
+}
+
+/* Proprietà stabili per operazioni finite e arbitrarie. Un
+ * complementare scambia aperto e chiuso. L'unione arbitraria
+ * trattiene l'apertura, l'intersezione la chiusura. */
+static unsigned tpf_stable(TpfQuery *q,int id,int depth) {
+    if (depth>=TP_DEPTH || !qa_work(1)) return 0;
+    TpNode t=q->scan.node[id];
+    int x=q->index[id];
+    if (t.op==TP_SPACE || t.op==TP_ZERO) return TPF_OPEN|TPF_CLOSED;
+    if (t.op==TP_MEMBER) return q->entry[x];
+    if (t.op==TP_UNION || t.op==TP_INTERSECTION) {
+        q->entry[x]=q->given[t.bit];
+        return tpf_stable(q,t.left,depth+1)&(t.op==TP_UNION?TPF_OPEN:TPF_CLOSED);
+    }
+    if (t.op!=TP_MEET && t.op!=TP_JOIN && t.op!=TP_DIFF) return 0;
+    unsigned a=tpf_stable(q,t.left,depth+1),b=tpf_stable(q,t.right,depth+1);
+    if (t.op==TP_DIFF) b=((b&TPF_OPEN)<<1)|((b&TPF_CLOSED)>>1);
+    return a&b;
+}
+
+/* Il prodotto dei numeri di profili è finito. Un profilo contrario
+ * realizza da solo un modello con un solo punto del portatore. */
+static int tpf_decide(TpfQuery *q,int goal,int *total) {
+    if (goal) return (tpf_stable(q,q->scan.root,0)&goal)?1:-1;
+    int count=1;
+    for (int d=1;d<=q->domains;d++) count*=1<<(1<<q->width[d]);
+    *total=count;
+    for (int code=0;code<count;code++) {
+        unsigned rest=(unsigned)code;
+        for (int d=1;d<=q->domains;d++) {
+            unsigned bits=1u<<q->width[d];
+            q->support[d]=rest&((1u<<bits)-1);
+            rest>>=bits;
+        }
+        int truth=tpf_point(q,q->scan.root,0);
+        if (truth!=1) return truth;
+    }
+    return 1;
+}
+
+static int prove_set_families(const char *source,Verdict *answer) {
+    if (!strstr(source,"\\mathcal{P}")) return 0;
+    TpfQuery q={0};
+    int goal=0,total=0;
+    if (!tpf_read(&q,source,&goal)) return 0;
+    int truth=tpf_decide(&q,goal,&total);
+    if (truth<0 || qa_stopped) return 0;
+    proof_reset();
+    certificate_length=certificate_broken=0;
+    cert_add("certificate set-families\nversion 1\nsource %zu ",strlen(source));
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",*p);
+    if (goal) {
+        cert_add("\nstable %s\n",goal==TPF_OPEN?"open":"closed");
+        proof_add("At each index use only the declared properties of its family. Complements exchange open and closed sets. Finite unions and intersections preserve both properties. Arbitrary unions preserve openness and arbitrary intersections preserve closedness, including the empty family.");
+    } else if (truth) {
+        cert_add("\nprofiles %d\n",total);
+        proof_add("Fix an arbitrary point. Indices with the same membership bits in all their families are interchangeable. The %d possible choices of present profiles, including empty index domains, all satisfy the pointwise comparison.",total);
+    } else {
+        cert_add("\nsingleton");
+        proof_add("Use a singleton carrier. In each index domain take one index for each listed membership code. Low bits follow family declaration order within the domain.");
+        for (int d=1;d<=q.domains;d++) {
+            cert_add(" %u",q.support[d]);
+            for (int j=1;j<256;j++) if (q.axis[j]==d) proof_add(" Domain %c has",j);
+            if (!q.support[d]) proof_add(" no indices");
+            for (unsigned j=0;j<(1u<<q.width[d]);j++) if (q.support[d]&(1u<<j)) proof_add(" %u",j);
+            proof_add(".");
+        }
+        cert_add("\n");
+        proof_add(" The point violates the comparison.");
+    }
+    const char *claim=truth?"true":"false";
+    cert_add("claim %s\nend\n",claim);
+    if (!certificate_broken) {
+        CkExpected expectation={source,claim};
+        const char *at=certificate_text,*why=NULL;
+        CkAnswer result=ck_check_request(&at,&why,checker_steps(),&expectation);
+        if (result==CK_ACCEPTED && !*at) {
+            *answer=(Verdict){.outcome=truth?PROVED:REFUTED,.method="by indexed set operations",
+                              .certificate=certificate_text,.proof=proof_text,.detail=truth?NULL:proof_text};
+            return 1;
+        }
+        if (result==CK_REJECTED) unjustified_steps++;
+    }
+    *answer=(Verdict){.outcome=NOT_PROVED,.reason="the family calculation could not be checked"};
+    return 1;
+}
+
+/* =============================================================================
+ * 321. CIFRE SIGNIFICATIVE DI ESPRESSIONI REALI CHIUSE
+ * =============================================================================
+ *
+ * Si separano la lettura tipata, il calcolo di intervalli e la scelta
+ * della cella decimale. Le componenti di un vettore sono indici di nodi
+ * scalari. Il fatto che la proiezione ne usi una sola non elimina mai
+ * il controllo di dominio delle altre.
+ */
+enum { DG_NUMBER=256,DG_PI,DG_NEG,DG_SQRT,DG_SIN,DG_COS,DG_TAN,DG_ASIN,DG_ACOS,
+       DG_ATAN,DG_ARG,DG_EXP,DG_LN,DG_ABS,DG_RADICAL,DG_CAP=1024 };
+typedef struct { int op,a,b; Frac rational; } DgTerm;
+typedef struct { TpInput input; DgTerm term[DG_CAP]; int used,bad; } DgTree;
+typedef struct { int n,v[16]; } DgVector;
+/* 321b-1. Oltre all'intervallo si trasporta, quando possibile,
+ * una rappresentazione c f(a)^n. Due fattori sono identificati solo
+ * da funzione, argomento esatto e unità (radianti o multipli di pi).
+ * I figli sono stati già calcolati nel proprio dominio reale. */
+typedef struct { int op,pi,power; Frac input,scale; } DgFactor;
+
+typedef struct { Frac value,turns,square; int exact,angular,has_square; Mb box; DgFactor factor; } DgBound;
+typedef struct { long long coefficient; int exponent; } DgDecimal;
+
+static int dg_term(DgTree *t,int op,int a,int b) {
+    if (t->used>=DG_CAP-1 || a<0 || b<0 || !qa_work(1)) { t->bad=1; return 0; }
+    t->term[++t->used]=(DgTerm){.op=op,.a=a,.b=b};
+    return t->used;
+}
+static int dg_literal(DgTree *t,Frac value) {
+    int i=dg_term(t,DG_NUMBER,0,0);
+    t->term[i].rational=value;
+    return i;
+}
+static int dg_int(DgTree *t,int n) { return dg_literal(t,frac_int(n)); }
+static DgVector dg_scalar(int index) { return (DgVector){index!=0,{index}}; }
+static int dg_one(DgTree *t,DgVector a) {
+    if (a.n!=1) { t->bad=1; return 0; }
+    return a.v[0];
+}
+
+/* 321a. I prodotti interni e le operazioni lineari conservano la
+ * dimensione o restituiscono uno scalare. Il prodotto vettoriale ha
+ * orientazione fissata dall'ordine delle tre coordinate. */
+static int dg_dot(DgTree *t,DgVector a,DgVector b) {
+    if (!a.n || a.n!=b.n) { t->bad=1; return 0; }
+    int total=0;
+    for (int i=0;i<a.n;i++) {
+        int p=dg_term(t,'*',a.v[i],b.v[i]);
+        total=i?dg_term(t,'+',total,p):p;
+    }
+    return total;
+}
+static int dg_length(DgTree *t,DgVector a) { return dg_term(t,DG_SQRT,dg_dot(t,a,a),0); }
+static DgVector dg_product(DgTree *t,DgVector a,DgVector b,int op) {
+    if (!a.n || !b.n) return (DgVector){0};
+    if (op=='x') {
+        if (a.n!=3 || b.n!=3) return (DgVector){0};
+        DgVector z={.n=3};
+        for (int i=0;i<3;i++) {
+            int j=(i+1)%3,k=(i+2)%3;
+            int u=dg_term(t,'*',a.v[j],b.v[k]),v=dg_term(t,'*',a.v[k],b.v[j]);
+            z.v[i]=dg_term(t,'-',u,v);
+        }
+        return z;
+    }
+    if (op=='*' && a.n>1 && b.n>1) return dg_scalar(dg_dot(t,a,b));
+    if (op=='*' && a.n==1 && b.n>1) return dg_product(t,b,a,op);
+    if ((op=='+' || op=='-') ? a.n!=b.n : b.n!=1) return (DgVector){0};
+    for (int i=0;i<a.n;i++) a.v[i]=dg_term(t,op,a.v[i],b.v[b.n==1?0:i]);
+    return a;
+}
+
+/* Si leggono decimali esatti. Il separatore delle componenti resta
+ * distinto dal punto decimale. */
+static int dg_read_decimal(TpInput *input,Frac *value) {
+    const char *s=input->at;
+    Frac v=frac_int(0),d=frac_int(1);
+    int point=0;
+    if (!isdigit((unsigned char)*s)) return 0;
+    while (isdigit((unsigned char)*s) || (!point && *s=='.')) {
+        if (s-input->at>=128 || failure) return 0;
+        if (*s=='.') {
+            if (!isdigit((unsigned char)s[1])) return 0;
+            point=1;
+        } else {
+            v=frac_add(frac_mul(v,frac_int(10)),frac_int(*s-'0'));
+            if (point) d=frac_mul(d,frac_int(10));
+        }
+        s++;
+    }
+    if ((*s=='e' || *s=='E') && (s[1]=='+' || s[1]=='-') && isdigit((unsigned char)s[2])) return 0;
+    input->at=s;
+    *value=frac_div(v,d);
+    return !failure;
+}
+static int dg_decimal(DgTree *t) {
+    Frac value;
+    return dg_read_decimal(&t->input,&value)?dg_literal(t,value):0;
+}
+static int dg_subscript(TpInput *s,int *k) {
+    int braced=tp_take(s,"{");
+    return tp_number(s,k) && (!braced || tp_take(s,"}"));
+}
+static DgVector dg_read(DgTree *t,int precedence,int level);
+static int dg_group(DgTree *t,int level) {
+    if (!tp_take(&t->input,"{")) return 0;
+    int a=dg_one(t,dg_read(t,1,level+1));
+    return tp_take(&t->input,"}")?a:0;
+}
+static int dg_degrees(DgTree *t,int rad) {
+    int top=dg_term(t,'*',rad,dg_int(t,180));
+    return dg_term(t,'/',top,dg_term(t,DG_PI,0,0));
+}
+/* Regressione sulle coppie di logaritmi. Un'ascissa ripetuta non
+ * è un elemento nuovo dell'insieme dei dati. Si richiede una lista
+ * di ascisse distinte, con segno e diversità verificati esattamente. */
+static DgVector dg_fit(DgTree *t,int level,int intercept) {
+    TpInput *s=&t->input;
+    int x[64],y[64],n=0;
+    DgVector invalid={0};
+    if (!tp_take(s,"(") || !tp_take(s,"\\{")) return invalid;
+    do {
+        DgVector a=dg_read(t,1,level+1);
+        if (a.n!=2 || n>=64 || t->bad) return invalid;
+        for (int j=0;j<n;j++) {
+            int diff=dg_term(t,'-',a.v[0],t->term[x[j]].a);
+            dg_term(t,'/',dg_int(t,1),diff);
+        }
+        x[n]=dg_term(t,DG_LN,a.v[0],0);
+        y[n]=dg_term(t,DG_LN,a.v[1],0);
+        n++;
+    } while (tp_take(s,","));
+    if (!tp_take(s,"\\}") || !tp_take(s,")") || n<2) return invalid;
+    int sx=x[0],sy=y[0];
+    for (int j=1;j<n;j++) { sx=dg_term(t,'+',sx,x[j]); sy=dg_term(t,'+',sy,y[j]); }
+    int size=dg_int(t,n),mx=dg_term(t,'/',sx,size),my=dg_term(t,'/',sy,size);
+    int xx=dg_int(t,0),xy=xx;
+    for (int j=0;j<n;j++) {
+        int dx=dg_term(t,'-',x[j],mx),dy=dg_term(t,'-',y[j],my);
+        xx=dg_term(t,'+',xx,dg_term(t,'*',dx,dx));
+        xy=dg_term(t,'+',xy,dg_term(t,'*',dx,dy));
+    }
+    int slope=dg_term(t,'/',xy,xx);
+    return dg_scalar(intercept?dg_term(t,'-',my,dg_term(t,'*',slope,mx)):slope);
+}
+static DgVector dg_atom(DgTree *t,int level) {
+    TpInput *s=&t->input;
+    const DgVector invalid={0};
+    tp_skip(s);
+    if (isdigit((unsigned char)*s->at)) return dg_scalar(dg_decimal(t));
+    if (tp_take(s,"(")) {
+        DgVector a=dg_read(t,1,level+1);
+        int first=a.n;
+        while (tp_take(s,",")) {
+            if (a.n<1 || a.n>=16) return invalid;
+            if (first!=1) return invalid;
+            int more=dg_one(t,dg_read(t,1,level+1));
+            a.v[a.n++]=more;
+        }
+        return tp_take(s,")")?a:invalid;
+    }
+    if (tp_take(s,"\\frac")) {
+        int a=dg_group(t,level),b=dg_group(t,level);
+        return a && b?dg_scalar(dg_term(t,'/',a,b)):invalid;
+    }
+    if (tp_take(s,"\\sqrt")) {
+        int k=2;
+        if (tp_take(s,"[") && (!tp_number(s,&k) || k<1 || k>1024 || !tp_take(s,"]"))) return invalid;
+        int a=dg_group(t,level);
+        return a?dg_scalar(dg_term(t,k==2?DG_SQRT:DG_RADICAL,a,k)):invalid;
+    }
+    /* La base orientata dello spazio euclideo tridimensionale. */
+    if (tp_take(s,"e_")) {
+        int k;
+        if (!dg_subscript(s,&k) || k<1 || k>3) return invalid;
+        DgVector v={.n=3};
+        for (int j=0;j<v.n;j++) v.v[j]=dg_int(t,k==j+1);
+        return v;
+    }
+    if (tp_take(s,"e")) return dg_scalar(dg_term(t,DG_EXP,dg_int(t,1),0));
+    if (tp_take(s,"\\pi")) {
+        if (!tp_take(s,"_")) return dg_scalar(dg_term(t,DG_PI,0,0));
+        int k;
+        if (!dg_subscript(s,&k) || k<1 || !tp_take(s,"(")) return invalid;
+        DgVector a=dg_read(t,1,level+1);
+        return k<=a.n && a.n>1 && tp_take(s,")")?dg_scalar(a.v[k-1]):invalid;
+    }
+    if (tp_take(s,"\\|")) {
+        DgVector a=dg_read(t,1,level+1);
+        return a.n && tp_take(s,"\\|")?dg_scalar(dg_length(t,a)):invalid;
+    }
+    if (tp_take(s,"|")) {
+        int a=dg_one(t,dg_read(t,1,level+1));
+        return a && tp_take(s,"|")?dg_scalar(dg_term(t,DG_ABS,a,0)):invalid;
+    }
+    if (tp_take(s,"\\operatorname{LogSlope}")) return dg_fit(t,level,0);
+    if (tp_take(s,"\\operatorname{LogIntercept}")) return dg_fit(t,level,1);
+    if (tp_take(s,"\\operatorname{Polar}")) {
+        if (!tp_take(s,"(")) return invalid;
+        int r=dg_one(t,dg_read(t,1,level+1));
+        if (!tp_take(s,",")) return invalid;
+        int u=dg_one(t,dg_read(t,1,level+1));
+        if (!tp_take(s,")")) return invalid;
+        int x=dg_term(t,'*',r,dg_term(t,DG_COS,u,0)),y=dg_term(t,'*',r,dg_term(t,DG_SIN,u,0));
+        return (DgVector){2,{x,y}};
+    }
+    if (tp_take(s,"\\operatorname{Det}")) {
+        if (!tp_take(s,"(")) return invalid;
+        DgVector a=dg_read(t,1,level+1);
+        if (!tp_take(s,",")) return invalid;
+        DgVector b=dg_read(t,1,level+1);
+        if (a.n!=2 || b.n!=2 || !tp_take(s,")")) return invalid;
+        int u=dg_term(t,'*',a.v[0],b.v[1]),v=dg_term(t,'*',a.v[1],b.v[0]);
+        return dg_scalar(dg_term(t,'-',u,v));
+    }
+    int lift=tp_take(s,"\\operatorname{Lift}");
+    if (lift || tp_take(s,"\\operatorname{AngleDeg}")) {
+        if (!tp_take(s,"(")) return invalid;
+        DgVector a=dg_read(t,1,level+1);
+        if (!tp_take(s,",")) return invalid;
+        DgVector b=dg_read(t,1,level+1);
+        if (!tp_take(s,")") || a.n<2) return invalid;
+        if (lift) {
+            if (a.n!=2 || b.n!=1) return invalid;
+            return (DgVector){3,{a.v[0],a.v[1],b.v[0]}};
+        }
+        int p=dg_dot(t,a,b),u=dg_length(t,a),v=dg_length(t,b);
+        int cosine=dg_term(t,'/',p,dg_term(t,'*',u,v));
+        return dg_scalar(dg_degrees(t,dg_term(t,DG_ACOS,cosine,0)));
+    }
+    int deg=tp_take(s,"\\operatorname{ArgDeg}");
+    if (deg || tp_take(s,"\\operatorname{Arg}")) {
+        if (!tp_take(s,"(")) return invalid;
+        DgVector a=dg_read(t,1,level+1);
+        if (a.n!=2 || !tp_take(s,")")) return invalid;
+        int arg=dg_term(t,DG_ARG,a.v[0],a.v[1]);
+        return dg_scalar(deg?dg_degrees(t,arg):arg);
+    }
+    static const struct { const char *name; int op; } functions[]={
+        {"\\sin",DG_SIN},{"\\cos",DG_COS},{"\\tan",DG_TAN},{"\\arctan",DG_ATAN},
+        {"\\arcsin",DG_ASIN},{"\\arccos",DG_ACOS},{"\\ln",DG_LN},{"\\exp",DG_EXP}
+    };
+    for (size_t j=0;j<sizeof functions/sizeof *functions;j++) if (tp_take(s,functions[j].name)) {
+        if (!tp_take(s,"(")) return invalid;
+        int a=dg_one(t,dg_read(t,1,level+1));
+        return a && tp_take(s,")")?dg_scalar(dg_term(t,functions[j].op,a,0)):invalid;
+    }
+    return invalid;
+}
+
+/* Una potenza lega più del meno unario. Gli esponenti composti
+ * richiedono le graffe, per eliminare l'ambiguità del segno. */
+static DgVector dg_read(DgTree *t,int precedence,int level) {
+    if (level>96 || t->bad || failure || !qa_work(1)) return (DgVector){0};
+    TpInput *s=&t->input;
+    int sign=tp_take(s,"-")?-1:tp_take(s,"+")?1:0;
+    DgVector a=sign?dg_read(t,3,level+1):dg_atom(t,level);
+    if (sign<0) for (int i=0;i<a.n;i++) a.v[i]=dg_term(t,DG_NEG,a.v[i],0);
+    if (!sign && tp_take(s,"^")) {
+        if (a.n!=1) return (DgVector){0};
+        if (tp_take(s,"\\circ")) {
+            int top=dg_term(t,'*',a.v[0],dg_term(t,DG_PI,0,0));
+            a.v[0]=dg_term(t,'/',top,dg_int(t,180));
+        } else {
+            int b;
+            if (isdigit((unsigned char)*s->at)) b=dg_decimal(t);
+            else b=dg_group(t,level);
+            if (!b) return (DgVector){0};
+            a.v[0]=dg_term(t,'^',a.v[0],b);
+        }
+    }
+    while (a.n && !t->bad && precedence<=2) {
+        int op=0;
+        tp_skip(s);
+        if (precedence==1 && tp_take(s,"+")) op='+';
+        else if (precedence==1 && tp_take(s,"-")) op='-';
+        else if (tp_take(s,"/")) op='/';
+        else if (tp_take(s,"\\times")) op='x';
+        else if (tp_take(s,"\\cdot") || tp_take(s,"*")) op='*';
+        else if (!strncmp(s->at,"\\land",5) || !strncmp(s->at,"\\le",3) || !strncmp(s->at,"\\ge",3) || !strncmp(s->at,"\\ne",3)) break;
+        else if (*s->at=='(' || *s->at=='e' || (*s->at=='\\' && s->at[1]!='|' && s->at[1]!='}')) op='*';
+        if (!op) break;
+        DgVector b=dg_read(t,op=='+' || op=='-'?2:3,level+1);
+        a=dg_product(t,a,b,op);
+    }
+    return a;
+}
+
+
+/* 321b. Il valore esatto è conservato lungo tutti i cammini razionali.
+ * Se un'operazione non è razionale si passa alle racchiuse del 61.
+ * Nessun estremo infinito o ritaglio del dominio permette un verdetto. */
+static int dg_valid(const Mb *v) { return v->known && !v->lo_inf && !v->hi_inf; }
+static int dg_arg(Mb *out,const Mb *x,const Mb *y,int bits) {
+    Mb pi,ratio,r;
+    int a=mb_sign(x),b=mb_sign(y);
+    if (!mf_pi(&pi,bits)) return 0;
+    if (!a) {
+        if (!b || !mb_div(&ratio,x,y,bits) || !dg_valid(&ratio) || !mb_atan(&r,&ratio,bits) || !dg_valid(&r)) return 0;
+        Mb two,axis;
+        mb_set_ll(&two,2*b);
+        return mb_div(&axis,&pi,&two,bits) && mb_add(out,&axis,&r,-1,bits);
+    }
+    if (!mb_div(&ratio,y,x,bits) || !dg_valid(&ratio) || !mb_atan(&r,&ratio,bits) || !dg_valid(&r)) return 0;
+    if (a>0) { mb_copy(out,&r); return 1; }
+    if (!b && !mb_is_zero(y)) return 0;
+    return mb_add(out,&r,&pi,b<0?-1:1,bits);
+}
+static void dg_factor_track(DgBound *z,int op,const DgBound *x,const DgBound *y) {
+    if (op==DG_ACOS && x->exact && !frac_sign(x->value)) {
+        z->angular=1; z->turns=frac_div(frac_int(1),frac_int(2));
+    }
+    if (op=='/' && x->angular && y->angular && frac_sign(y->turns) && mb_sign(&y->box)) {
+        z->exact=1; z->value=frac_div(x->turns,y->turns);
+    }
+    if ((op=='*' && ((x->exact && !frac_sign(x->value)) || (y->exact && !frac_sign(y->value)))) ||
+        (op=='/' && x->exact && !frac_sign(x->value) && mb_sign(&y->box))) {
+        z->value=frac_int(0); z->exact=1;
+    }
+    if (z->exact) return;
+    if ((op==DG_SIN || op==DG_COS || op==DG_TAN || op==DG_EXP || op==DG_LN || op==DG_SQRT) &&
+        (x->exact || x->angular)) {
+        z->factor=(DgFactor){op,!x->exact,1,x->exact?x->value:x->turns,frac_int(1)};
+        return;
+    }
+    DgFactor a=x->factor,b=y->factor;
+    if (op=='*' && x->exact && b.op) {
+        b.scale=frac_mul(b.scale,x->value); z->factor=b; return;
+    }
+    if (!a.op) return;
+    if (op==DG_NEG) a.scale=frac_neg(a.scale);
+    else if (op=='*' && y->exact) a.scale=frac_mul(a.scale,y->value);
+    else if (op=='/' && y->exact && frac_sign(y->value)) a.scale=frac_div(a.scale,y->value);
+    else if (op=='^' && y->exact && !frac_is_big(y->value) && frac_is_int(y->value) &&
+             frac_num(y->value)>0 && frac_num(y->value)<=32/a.power) {
+        a.power*=(int)frac_num(y->value);
+        a.scale=frac_integer_power(a.scale,y->value);
+    } else if (a.op==b.op && a.pi==b.pi && frac_same(a.input,b.input)) {
+        if (op=='*' && a.power+b.power<=32) {
+            a.power+=b.power;
+            a.scale=frac_mul(a.scale,b.scale);
+        } else if ((op=='+' || op=='-') && a.power==b.power) {
+            a.scale=frac_add(a.scale,op=='+'?b.scale:frac_neg(b.scale));
+            if (!frac_sign(a.scale)) { z->exact=1; z->value=frac_int(0); return; }
+        } else return;
+    } else return;
+    z->factor=a;
+}
+
+static int dg_eval(LaWork *w,const DgTerm *p,DgBound *v,int i,int bits) {
+    DgBound *z=&v[i],*x=&v[p->a],*y=&v[p->op==DG_RADICAL?0:p->b];
+    Mb *out=&z->box,*a=&x->box,*b=&y->box;
+    const int op=p->op;
+    z->exact=0;
+    /* Per multipli razionali di pi si trasporta anche il coefficiente.
+     * Il coseno su passi di pi/6 segue per simmetria dal triangolo
+     * rettangolo con cateti 1 e radice di 3. Nel solo caso irrazionale
+     * si conserva il quadrato, sufficiente per distinguere i pareggi. */
+    if (op==DG_PI) { z->angular=1; z->turns=frac_int(1); }
+    if (op==DG_NEG && x->angular) { z->angular=1; z->turns=frac_neg(x->turns); }
+    if ((op=='+' || op=='-') && x->angular && y->angular) {
+        z->angular=1; z->turns=frac_add(x->turns,op=='+'?y->turns:frac_neg(y->turns));
+    }
+    if (op=='*' && x->exact && y->angular) { z->angular=1; z->turns=frac_mul(x->value,y->turns); }
+    if (x->angular && y->exact && (op=='*' || (op=='/' && frac_sign(y->value)))) {
+        z->angular=1; z->turns=op=='*'?frac_mul(x->turns,y->value):frac_div(x->turns,y->value);
+    }
+    if (x->angular && (op==DG_SIN || op==DG_COS)) {
+        Frac step=frac_mul(x->turns,frac_int(6));
+        if (frac_is_int(step) && !frac_is_big(step)) {
+            int k=(int)(frac_num(step)%12);
+            if (op==DG_SIN) k=(3-k)%12;
+            if (k<0) k=-k;
+            if (k>6) k=12-k;
+            if (k==1 || k==5) { z->has_square=1; z->square=frac_div(frac_int(3),frac_int(4)); }
+            else {
+                z->exact=1;
+                z->value=frac_div(frac_int(k==3?0:k==0?2:k==6?-2:k<3?1:-1),frac_int(2));
+            }
+        }
+    }
+    if (!la_spend(w,1) || !qa_work(1)) return 0;
+    dg_factor_track(z,op,x,y);
+    if (op==DG_NUMBER) { z->value=p->rational; z->exact=1; }
+    else if (op==DG_NEG && x->exact) { z->value=frac_neg(x->value); z->exact=1; }
+    else if (op==DG_ABS && x->exact) { z->value=las_abs_fraction(x->value); z->exact=1; }
+    else if (x->exact && y->exact && (op=='+' || op=='-' || op=='*' || op=='/')) {
+        Frac u=x->value,h=y->value;
+        if (op=='/' && !frac_sign(h)) return 0;
+        z->value=op=='/'?frac_div(u,h):op=='*'?frac_mul(u,h):frac_add(u,op=='-'?frac_neg(h):h);
+        z->exact=1;
+    } else if (op=='^' && y->exact && frac_is_int(y->value)) {
+        if (frac_is_big(y->value)) return 0;
+        long long k=frac_num(y->value);
+        if (k<-1024 || k>1024 || (k<=0 && !mb_sign(a))) return 0;
+        if (x->has_square && k%2==0)
+            z->value=frac_integer_power(x->square,frac_int(k/2));
+        else if (!x->exact) return mb_pow_int(out,a,k,bits) && dg_valid(out);
+        else z->value=frac_integer_power(x->value,y->value);
+        z->exact=1;
+    }
+    if (z->exact) return !failure && ln_mb_fraction(w,z->value,bits,out) && dg_valid(out);
+    Mb pi,r,s,u;
+    int ok=0;
+    switch (op) {
+        case DG_PI: ok=mf_pi(out,bits); break;
+        case '+': case '-': ok=mb_add(out,a,b,op=='+'?1:-1,bits); break;
+        case '*': ok=mb_mul(out,a,b,bits); break;
+        case '/': ok=mb_sign(b) && mb_div(out,a,b,bits); break;
+        case DG_NEG: mb_neg(out,a); ok=1; break;
+        case DG_ABS:
+            if (mb_sign(a)<0) mb_neg(out,a);
+            else if (mb_sign(a)>0) mb_copy(out,a);
+            else { mb_neg(&r,a); mb_hull(out,a,&r); mf_zero(&out->lo); }
+            ok=1; break;
+        case DG_SQRT: ok=mb_sqrt(out,a,bits)==1; break;
+        case DG_SIN: case DG_COS: ok=mb_sincos(out,a,op==DG_COS,bits); break;
+        case DG_TAN: ok=mb_tan(out,a,bits)==1; break;
+        case DG_ATAN: ok=mb_atan(out,a,bits); break;
+        case DG_ASIN: case DG_ACOS:
+            mb_set_ll(&u,-1); mb_set_ll(&s,1);
+            if (mf_cmp(&a->lo,&u.lo)<0 || mf_cmp(&a->hi,&s.hi)>0 || !mb_asin(&r,a,bits) || !dg_valid(&r)) return 0;
+            if (op==DG_ASIN) { mb_copy(out,&r); ok=1; }
+            else {
+                mb_set_ll(&u,2);
+                ok=mf_pi(&pi,bits) && mb_div(&s,&pi,&u,bits) && mb_add(out,&s,&r,-1,bits);
+            }
+            break;
+        case DG_ARG: ok=dg_arg(out,a,b,bits); break;
+        case DG_LN: ok=mb_ln(out,a,bits)==1; break;
+        case DG_EXP: ok=mb_exp(out,a,bits); break;
+        case DG_RADICAL: case '^': {
+            int negative=op==DG_RADICAL && (p->b&1) && mb_sign(a)<0;
+            if (op==DG_RADICAL && mb_is_zero(a)) { mb_set_ll(out,0); return 1; }
+            if (negative) mb_neg(&s,a); else mb_copy(&s,a);
+            if (mb_ln(&r,&s,bits)!=1 || !dg_valid(&r)) return 0;
+            if (op==DG_RADICAL) {
+                mb_set_ll(&u,p->b);
+                if (!mb_div(&s,&r,&u,bits)) return 0;
+            } else if (!mb_mul(&s,&r,b,bits)) return 0;
+            if (!dg_valid(&s) || !mb_exp(&u,&s,bits) || !dg_valid(&u)) return 0;
+            if (negative) mb_neg(out,&u); else mb_copy(out,&u);
+            ok=1; break;
+        }
+    }
+    return ok && dg_valid(out) && !failure;
+}
+
+/* 321c. Normalizzata la mantissa nell'intervallo [10^(d-1),10^d),
+ * la scelta del più vicino è un confronto esatto col semintero.
+ * L'arrotondamento è monotono anche al passaggio di decade. */
+static int dg_endpoint(Frac x,int digits,DgDecimal *z) {
+    int sign=frac_sign(x),order=0;
+    if (!sign) { *z=(DgDecimal){0,0}; return !failure; }
+    long long base=1;
+    for (int i=1;i<digits;i++) base*=10;
+    Frac v=las_abs_fraction(x),ten=frac_int(10);
+    while (frac_cmp(v,frac_int(base))<0) {
+        if (failure || !qa_work(1) || --order< -513) return 0;
+        v=frac_mul(v,ten);
+    }
+    while (frac_cmp(v,frac_int(10*base))>=0) {
+        if (failure || !qa_work(1) || ++order>512) return 0;
+        v=frac_div(v,ten);
+    }
+    long long k=frac_floor(v);
+    if (failure || k<base || k>=base*10) return 0;
+    int cmp=frac_cmp(frac_mul(v,frac_int(2)),frac_int(2*k+1));
+    if (cmp>0 || (!cmp && (k&1))) k++;
+    if (k==base*10) { k=base; order++; }
+    *z=(DgDecimal){sign*k,order};
+    return !failure && order>=-512 && order<=512;
+}
+static int dg_calculate(DgTree *t,int left,int right,int digits,int bits,DgDecimal *result,int *truth) {
+    LaWork w=la_work();
+    DgBound *v=calloc((size_t)t->used+1,sizeof *v);
+    if (!v) return 0;
+    int ok=0;
+    for (int i=1;i<=t->used;i++) if (!dg_eval(&w,&t->term[i],v,i,bits)) goto done;
+    if (!v[right].exact) goto done;
+    Frac lo,hi;
+    if (v[left].exact) lo=hi=v[left].value;
+    else if (!ln_fraction_mf(&w,&v[left].box.lo,&lo) || !ln_fraction_mf(&w,&v[left].box.hi,&hi)) goto done;
+    DgDecimal end;
+    if (frac_cmp(lo,hi)>0 || !dg_endpoint(lo,digits,result) || !dg_endpoint(hi,digits,&end) ||
+        result->coefficient!=end.coefficient || result->exponent!=end.exponent) goto done;
+    Frac unit=frac_integer_power(frac_int(10),frac_int(end.exponent));
+    *truth=frac_same(frac_mul(frac_int(end.coefficient),unit),v[right].value);
+    ok=!failure;
+done:
+    free(v);
+    return ok;
+}
+static int prove_significant(const char *source,Verdict *answer) {
+    if (!strstr(source,"\\operatorname{Sig}")) return 0;
+    DgTree t={.input={.at=source}};
+    TpInput *s=&t.input;
+    int digits,truth=0;
+    if (!tp_take(s,"\\operatorname{Sig}") || !tp_take(s,"_") || !dg_subscript(s,&digits) ||
+        digits<1 || digits>16 || !tp_take(s,"(")) return 0;
+    int x=dg_one(&t,dg_read(&t,1,0));
+    if (!x || !tp_take(s,")") || !tp_take(s,"=")) return 0;
+    int y=dg_one(&t,dg_read(&t,1,0));
+    tp_skip(s);
+    if (*s->at || !y || t.bad || failure) return 0;
+    DgDecimal rounded;
+    int bits=96;
+    while (!dg_calculate(&t,x,y,digits,bits,&rounded,&truth)) {
+        if (failure || qa_stopped || bits>=384) {
+            *answer=(Verdict){.outcome=NOT_PROVED,.reason="the expression did not determine one defined rounding cell"};
+            return 1;
+        }
+        bits*=2;
+    }
+    const char *claim=truth?"true":"false";
+    proof_reset();
+    certificate_length=certificate_broken=0;
+    cert_add("certificate significant-digits\nversion 1\nsource %zu ",strlen(source));
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",*p);
+    cert_add("\ncell %d %lld %d\nclaim %s\nend\n",bits,rounded.coefficient,rounded.exponent,claim);
+    proof_add("Evaluate each term on its real domain. Use exact rational values when possible and outward bounds at %d bits otherwise. Both endpoints round to %lld times 10 raised to %d at %d significant digits, with ties going to the even integer. This %s the proposed value.",bits,rounded.coefficient,rounded.exponent,digits,truth?"equals":"differs from");
+    if (!certificate_broken) {
+        CkExpected expectation={source,claim};
+        const char *at=certificate_text,*why=NULL;
+        CkAnswer result=ck_check_request(&at,&why,checker_steps(),&expectation);
+        if (result==CK_ACCEPTED && !*at) {
+            *answer=(Verdict){.outcome=truth?PROVED:REFUTED,.method="by certified decimal rounding",
+                              .certificate=certificate_text,.proof=proof_text,.detail=truth?NULL:proof_text};
+            return 1;
+        }
+        if (result==CK_REJECTED) unjustified_steps++;
+    }
+    *answer=(Verdict){.outcome=NOT_PROVED,.reason="the decimal rounding certificate could not be verified"};
+    return 1;
+}
+
+/* =============================================================================
+ * 322. TOPOLOGIE DEFINITE DA CONDIZIONI SULLE PARTI
+ * =============================================================================
+ *
+ * Una parte può distinguere un punto e può interrogare la cardinalità
+ * della parte o del complementare. Per i punti ordinari bastano quattro
+ * classi: nessuno, finiti non nulli, infiniti numerabili, non numerabili.
+ * Riunire due regioni disgiunte equivale a prendere il massimo. Il punto
+ * distinto si aggiunge solo alla fine. Le 32 combinazioni sono i bit di
+ * una tavola, senza fissare una cardinalità per lo spazio ambiente.
+ */
+typedef struct OsReader {
+    TpInput input;
+    int ambient,point,part,bad,levels;
+    uint32_t (*custom)(struct OsReader *);
+} OsReader;
+typedef struct { int kind,code,mark; } OsWitness;
+static int os_max(int a,int b) { return a>b?a:b; }
+static unsigned os_index(int a,int b,int mark) { return (unsigned)(a*8+b*2+mark); }
+static int os_allows(uint32_t mask,int a,int b,int mark) {
+    return (mask>>os_index(a,b,mark))&1u;
+}
+
+/* 322a. Atomi osservabili e connettivi. Le lettere legate hanno
+ * ruoli disgiunti, verificati anche nella conclusione. */
+static uint32_t os_atom(OsReader *r) {
+    TpInput *s=&r->input;
+    int type=0,neg=0,complement=0;
+    if (tp_take(s,"|")) {
+        int symbol=tp_letter(s);
+        if (symbol==r->ambient) {
+            if (!tp_take(s,"\\setminus")) goto bad;
+            complement=1; symbol=tp_letter(s);
+        }
+        if (symbol!=r->part || !tp_take(s,"|")) goto bad;
+        if (tp_take(s,"<") && tp_take(s,"\\infty")) type=2;
+        else if (tp_take(s,"=") && tp_take(s,"\\infty")) { type=2; neg=1; }
+        else if ((tp_take(s,"\\le") || tp_take(s,"\\leq")) && tp_take(s,"\\aleph") &&
+                 tp_take(s,"_") && tp_take(s,"0")) type=3;
+        else goto bad;
+    } else {
+        int symbol=tp_letter(s);
+        if (symbol && symbol==r->point) {
+            neg=tp_take(s,"\\notin");
+            if ((!neg && !tp_take(s,"\\in")) || tp_letter(s)!=r->part) goto bad;
+        } else if (symbol==r->part) {
+            neg=tp_take(s,"\\ne") || tp_take(s,"\\neq");
+            if (!neg && !tp_take(s,"=")) goto bad;
+            if (!tp_take(s,"\\emptyset")) {
+                if (tp_letter(s)!=r->ambient) goto bad;
+                complement=1;
+            }
+            type=1;
+        } else goto bad;
+    }
+    uint32_t result=0;
+    for (int j=0;j<32;j++) {
+        int card=complement?(j>>1)&3:j>>3;
+        if (r->point && (j&1)!=complement) card=os_max(card,1);
+        if ((type?card<type:(j&1))!=neg) result|=UINT32_C(1)<<j;
+    }
+    return result;
+bad:
+    r->bad=1; return 0;
+}
+static uint32_t os_condition(OsReader *r,int min,int depth) {
+    if (depth>96 || !qa_work(1)) { r->bad=1; return 0; }
+    TpInput *s=&r->input;
+    uint32_t mask;
+    if (tp_take(s,"\\neg")) mask=~os_condition(r,5,depth+1);
+    else if (tp_take(s,"(")) {
+        mask=os_condition(r,1,depth+1);
+        if (!tp_take(s,")")) r->bad=1;
+    } else mask=r->custom?r->custom(r):os_atom(r);
+    while (!r->bad) {
+        int op=min<=4 && tp_take(s,"\\land")?4:min<=3 && tp_take(s,"\\lor")?3:
+               min<=2 && tp_take(s,"\\implies")?2:min<=1 && tp_take(s,"\\iff")?1:0;
+        if (!op) break;
+        uint32_t right=os_condition(r,op==2?2:op+1,depth+1);
+        mask=op==4?mask&right:op==3?mask|right:op==2?(~mask)|right:~(mask^right);
+    }
+    return mask;
+}
+static int os_read(OsReader *r,uint32_t *mask) {
+    TpInput *s=&r->input;
+    if (!tp_take(s,"\\forall") || !(r->ambient=tp_letter(s)) || !tp_take(s,"\\in") ||
+        !tp_take(s,"\\mathbf{Set}")) return 0;
+    if (tp_take(s,"\\forall") && (!(r->point=tp_letter(s)) || r->point==r->ambient ||
+        !tp_take(s,"\\in") || tp_letter(s)!=r->ambient)) return 0;
+    if (!tp_take(s,"(") || !tp_take(s,"\\{") || !(r->part=tp_letter(s)) ||
+        r->part==r->ambient || r->part==r->point || !tp_take(s,"\\subseteq") ||
+        tp_letter(s)!=r->ambient || !tp_take(s,"\\mid")) return 0;
+    *mask=os_condition(r,1,0);
+    if (r->bad || !tp_take(s,"\\}") || !tp_take(s,"\\in") ||
+        !tp_take(s,"\\operatorname{Topologies}") || !tp_take(s,"(") ||
+        tp_letter(s)!=r->ambient || !tp_take(s,")") || !tp_take(s,")")) return 0;
+    tp_skip(s);
+    return !*s->at;
+}
+
+/* 322b. Per l'intersezione binaria si scelgono le quattro regioni
+ * del diagramma di Venn. Per una riunione V basta chiedere quali
+ * punti possono stare in un aperto U contenuto in V. Per simmetria
+ * ci sono al massimo due orbite: il punto distinto e tutti gli altri.
+ * Se entrambe sono coperte, le permutazioni di V generano una famiglia
+ * con riunione V. In classe finita non vuota si possono prendere due
+ * punti ordinari: ogni decomposizione in due classi è così realizzabile.
+ */
+static int os_decide(uint32_t mask,int point,OsWitness *witness) {
+    for (int size=0;size<=3;size++) {
+        if (!os_allows(mask,0,size,0)) { *witness=(OsWitness){1,size,0}; return 0; }
+        if (!os_allows(mask,size,0,point)) { *witness=(OsWitness){2,size,point}; return 0; }
+    }
+    for (int code=0;code<256;code++) {
+        int neither=code&3,left=(code>>2)&3,right=(code>>4)&3,both=code>>6;
+        if (!qa_work(1)) return -1;
+        for (int p=0;p<=(point?3:0);p++) {
+            if (os_allows(mask,os_max(both,left),os_max(right,neither),p&1) &&
+                os_allows(mask,os_max(both,right),os_max(left,neither),p>>1) &&
+                !os_allows(mask,both,os_max(neither,os_max(left,right)),p==3)) {
+                *witness=(OsWitness){3,code,p}; return 0;
+            }
+        }
+    }
+    for (int a=0;a<4;a++) for (int b=0;b<4;b++) for (int p=0;p<=point;p++) {
+        if (os_allows(mask,a,b,p)) continue;
+        int covered=0,required=(a?1:0)+2*p;
+        for (int x=0;x<=a;x++) for (int y=0;y<=a;y++) if (os_max(x,y)==a) {
+            for (int mark=0;mark<=p;mark++) if (os_allows(mask,x,os_max(b,y),mark))
+                covered|=(x?1:0)+2*mark;
+        }
+        if (covered==required) { *witness=(OsWitness){4,4*a+b,p}; return 0; }
+    }
+    return 1;
+}
+static int prove_open_rule(const char *source,Verdict *answer) {
+    if (!strstr(source,"\\operatorname{Topologies}") || !strstr(source,"\\mid")) return 0;
+    OsReader r={.input={.at=source}};
+    uint32_t mask;
+    if (!os_read(&r,&mask)) return 0;
+    int point=r.point!=0;
+    OsWitness witness={0};
+    int truth=os_decide(mask,point,&witness);
+    if (truth<0 || qa_stopped) return 0;
+    const char *claim=truth?"true":"false";
+    proof_reset();
+    certificate_length=certificate_broken=0;
+    cert_add("certificate open-rule\nversion 1\nsource %zu ",strlen(source));
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",*p);
+    cert_add("\nprofiles %u\naxiom %d %d %d\nclaim %s\nend\n",(unsigned)mask,witness.kind,witness.code,witness.mark,claim);
+    proof_add("Separate ordinary points into four size classes, empty, nonempty finite, countably infinite and uncountable. Their union takes the greater class. ");
+    if (truth) proof_add("The empty and full sets qualify. The four regions of every pair preserve the condition under intersection. In each excluded subset at least one orbit of points belongs to no admissible subset contained in it. Thus no union of admissible sets can be excluded.");
+    else {
+        static const char *const classes[]={"no","two","countably many","uncountably many"};
+        int k=witness.code;
+        if (witness.kind<=2) proof_add("Take %s ordinary points. The condition excludes the %s set.",classes[k],witness.kind==1?"empty":"full");
+        if (witness.kind==3) proof_add("Use %s ordinary points outside both parts, %s in the first alone, %s in the second alone and %s in both. The parts qualify but their intersection fails.",classes[k&3],classes[(k>>2)&3],classes[(k>>4)&3],classes[k>>6]);
+        if (witness.kind==4) proof_add("Choose a subset with %s ordinary points inside and %s outside. It fails the condition, but its qualifying subsets cover every point by permutation symmetry.",classes[k/4],classes[k%4]);
+        if (point) proof_add(" Place the distinguished point %s.",witness.kind==3?
+            (witness.mark==3?"in both":witness.mark==2?"in the second alone":witness.mark?"in the first alone":"outside both"):
+            (witness.mark?"inside the indicated set":"outside the indicated set"));
+    }
+    if (!certificate_broken) {
+        CkExpected expectation={source,claim};
+        const char *at=certificate_text,*why=NULL;
+        CkAnswer result=ck_check_request(&at,&why,checker_steps(),&expectation);
+        if (result==CK_ACCEPTED && !*at) {
+            *answer=(Verdict){.outcome=truth?PROVED:REFUTED,.method="by the topology axioms on cardinality classes",
+                              .certificate=certificate_text,.proof=proof_text,.detail=truth?NULL:proof_text};
+            return 1;
+        }
+        if (result==CK_REJECTED) unjustified_steps++;
+    }
+    *answer=(Verdict){.outcome=NOT_PROVED,.reason="the open set family could not be checked"};
+    return 1;
+}
+
+/* =============================================================================
+ * 323. ELIMINAZIONE POLINOMIALE CON VINCOLI DI SEGNO
+ * =============================================================================
+ *
+ * I vincoli determinano i perni senza consultare l'insieme proposto.
+ * Si conserva ogni coordinata come polinomio nelle incognite residue.
+ * Il valore assoluto a sinistra di un'uguaglianza dà due rami da
+ * controllare entrambi. Le disuguaglianze rimangono nel sistema.
+ */
+enum { TE_DIM=8,TE_ROWS=32,TE_SPLITS=5,TE_POINTS=32 };
+typedef struct { Poly p; Frac bound; int absolute,relation; } TeRow;
+typedef struct {
+    TpInput scan;
+    const Frac *values;
+    int compact,syntax;
+    int integral,positive,nonnegative,vector;
+    int n,rows,splits,points,name[TE_DIM],atom[TE_DIM];
+    TeRow row[TE_ROWS];
+    Frac answer[TE_POINTS][TE_DIM];
+} TeQuery;
+
+static Frac te_number(Poly p) { return p.count?p.term[0].coef.re:frac_int(0); }
+static Poly te_variable(int x) { return poly_term((Term){num_int(1),mono_atom(x,frac_int(1))}); }
+static int te_expr(TeQuery *q,int depth,int level,Poly *out) {
+    TpInput *s=&q->scan;
+    if (depth>48 || !qa_work(1) || failure) return 0;
+    int neg=tp_take(s,"-");
+    Poly p;
+    if (neg || tp_take(s,"+")) {
+        if (!te_expr(q,depth+1,3,&p)) return 0;
+        if (neg) p=poly_mul(poly_const(num_int(-1)),p);
+    } else {
+        if (tp_take(s,"(")) {
+            if (!te_expr(q,depth+1,1,&p) || !tp_take(s,")")) return 0;
+        } else if (tp_take(s,"\\frac")) {
+            Poly b;
+            tp_skip(s);
+            if (q->compact && isdigit((unsigned char)s->at[0]) && isdigit((unsigned char)s->at[1])) {
+                p=poly_const(num_int(s->at[0]-'0'));
+                b=poly_const(num_int(s->at[1]-'0'));
+                s->at+=2;
+            } else if (!tp_take(s,"{") || !te_expr(q,depth+1,1,&p) || !tp_take(s,"}") ||
+                       !tp_take(s,"{") || !te_expr(q,depth+1,1,&b) || !tp_take(s,"}")) return 0;
+            if (!poly_is_constant(b) || (!q->syntax && !b.count)) return 0;
+            if (!q->syntax) p=poly_mul(p,poly_const(num_inv(b.term[0].coef)));
+        } else if (isdigit((unsigned char)*s->at)) {
+            Frac f;
+            if (!dg_read_decimal(s,&f)) return 0;
+            p=poly_const(num_frac(f));
+        } else {
+            int k=s->names[(unsigned char)*s->at]-1;
+            if (k<0) return 0;
+            s->at++;
+            p=q->values?poly_const(num_frac(q->values[k])):te_variable(q->atom[k]);
+        }
+        if (tp_take(s,"^")) {
+            int e;
+            if (!dg_subscript(s,&e) || e<1 || e>16) return 0;
+            p=fm_sos_power(p,e);
+        }
+    }
+    while (level<=2 && !failure && qa_work(1)) {
+        int op;
+        if (level==1 && tp_take(s,"+")) op='+';
+        else if (level==1 && tp_take(s,"-")) op='-';
+        else if (tp_take(s,"/")) op='/';
+        else if (tp_take(s,"\\cdot") || tp_take(s,"*") || *s->at=='(' || s->names[(unsigned char)*s->at]) op='*';
+        else break;
+        Poly b;
+        int sum=op=='+' || op=='-';
+        if (!te_expr(q,depth+1,sum?2:3,&b)) return 0;
+        if (op=='/') {
+            if (!poly_is_constant(b) || (!q->syntax && !b.count)) return 0;
+            b=q->syntax?poly_const(num_int(1)):poly_const(num_inv(b.term[0].coef));
+        }
+        p=sum?poly_add(p,b,op=='-'):poly_mul(p,b);
+    }
+    *out=p;
+    return !failure && !qa_stopped;
+}
+
+/* Maschera dei segni ammessi, nell'ordine negativo, nullo, positivo. */
+/* 323a. L'uguaglianza di vettori è la congiunzione delle uguaglianze
+ * per coordinate. I nomi interni non entrano nell'ambiente del lettore.
+ * Ogni lato è una combinazione lineare di costanti e dell'incognita. */
+static int te_vector_side(TeQuery *q,int letter,int subtract) {
+    TpInput *s=&q->scan;
+    for (;;) {
+        int neg=tp_take(s,"-");
+        if (!neg) tp_take(s,"+");
+        tp_skip(s);
+        Poly factor=poly_const(num_int(1));
+        if (isdigit((unsigned char)*s->at) || !strncmp(s->at,"\\frac",5)) {
+            if (!te_expr(q,0,3,&factor) || !poly_is_constant(factor)) return 0;
+            if (!tp_take(s,"\\cdot")) tp_take(s,"*");
+        }
+        tp_skip(s);
+        int variable=*s->at==letter;
+        if (variable) s->at++;
+        else if (!tp_take(s,"(")) return 0;
+        for (int i=0;i<q->n;i++) {
+            Poly p;
+            if (variable) p=te_variable(q->atom[i]);
+            else if ((i && !tp_take(s,",")) || !te_expr(q,0,1,&p) || !poly_is_constant(p)) return 0;
+            TeRow *r=&q->row[q->rows+i];
+            r->p=poly_add(r->p,poly_mul(factor,p),neg!=subtract);
+            r->relation=2;
+        }
+        if (!variable && !tp_take(s,")")) return 0;
+        tp_skip(s);
+        if (*s->at!='+' && *s->at!='-') return !failure;
+    }
+}
+static int te_vectors(TeQuery *q) {
+    TpInput *s=&q->scan;
+    int letter=tp_letter(s);
+    if (!letter || !tp_take(s,"\\in")) return 0;
+    q->integral=tp_take(s,"\\mathbb{Z}");
+    if ((!q->integral && !tp_take(s,"\\mathbb{R}")) || !tp_take(s,"^") ||
+        !dg_subscript(s,&q->n) || q->n<2 || q->n>TE_DIM || !tp_take(s,"\\mid")) return 0;
+    for (int j=0;j<q->n;j++) {
+        q->name[j]='a'+j; q->atom[j]=atom_var(q->name[j]);
+    }
+    do {
+        if (q->rows+q->n>TE_ROWS || !te_vector_side(q,letter,0) ||
+            !tp_take(s,"=") || !te_vector_side(q,letter,1)) return 0;
+        q->rows+=q->n;
+    } while (tp_take(s,"\\land"));
+    return 1;
+}
+
+
+static int te_read(TeQuery *q) {
+    TpInput *s=&q->scan;
+    if (!tp_take(s,"\\{")) return 0;
+    if (!tp_take(s,"(")) {
+        if (!te_vectors(q)) return 0;
+        q->vector=1;
+    } else {
+        do {
+            tp_skip(s);
+            int c=(unsigned char)*s->at;
+            if (!isalpha(c) || s->names[c] || q->n==TE_DIM) return 0;
+            s->at++; q->name[q->n]=c; q->atom[q->n]=atom_var(c); s->names[c]=++q->n;
+        } while (tp_take(s,","));
+        int dimension;
+        if (q->n<2 || !tp_take(s,")") || !tp_take(s,"\\in")) return 0;
+        q->integral=tp_take(s,"\\mathbb{Z}");
+        if (!q->integral && !tp_take(s,"\\mathbb{R}")) return 0;
+        if (tp_take(s,"_")) {
+            if (!tp_take(s,"{")) return 0;
+            q->positive=tp_take(s,">");
+            q->nonnegative=!q->positive && tp_take(s,"\\ge");
+            if ((!q->positive && !q->nonnegative) || !tp_take(s,"0") || !tp_take(s,"}")) return 0;
+        }
+        if (!tp_take(s,"^") || !dg_subscript(s,&dimension) || dimension!=q->n || !tp_take(s,"\\mid")) return 0;
+        do {
+            if (q->rows==TE_ROWS) return 0;
+            TeRow *r=&q->row[q->rows++];
+            r->absolute=tp_take(s,"|");
+            if (!te_expr(q,0,1,&r->p) || (r->absolute && !tp_take(s,"|"))) return 0;
+            r->relation=tp_take(s,"=")?2:tp_take(s,"\\ne")?5:tp_take(s,"<")?1:tp_take(s,">")?4:
+                        tp_take(s,"\\le")?3:tp_take(s,"\\ge")?6:0;
+            Poly right;
+            if (!r->relation || !te_expr(q,0,1,&right)) return 0;
+            if (r->absolute) {
+                if (!poly_is_constant(right)) return 0;
+                r->bound=te_number(right);
+                if (r->relation==2 && ++q->splits>TE_SPLITS) return 0;
+            } else r->p=poly_add(r->p,right,1);
+        } while (tp_take(s,"\\land"));
+    }
+    if (!tp_take(s,"\\}") || !tp_take(s,"=")) return 0;
+    /* I nomi legati non sono visibili nell'insieme di destra. */
+    memset(s->names,0,sizeof s->names);
+    if (!tp_take(s,"\\emptyset")) {
+        if (!tp_take(s,"\\{")) return 0;
+        do {
+            if (q->points==TE_POINTS || !tp_take(s,"(")) return 0;
+            for (int j=0;j<q->n;j++) {
+                Poly a;
+                if ((j && !tp_take(s,",")) || !te_expr(q,0,1,&a) || !poly_is_constant(a)) return 0;
+                q->answer[q->points][j]=te_number(a);
+            }
+            if (!tp_take(s,")")) return 0;
+            q->points++;
+        } while (tp_take(s,","));
+        if (!tp_take(s,"\\}")) return 0;
+    }
+    tp_skip(s);
+    return !*s->at && !failure;
+}
+
+/* 323b. Dal vincolo stretto su un monomio si deduce che ogni suo
+ * fattore è diverso da zero. Si divide solo se il monomio divide
+ * tutti i termini, senza perdere le componenti sugli assi. */
+static int te_pivot(Poly p,int atom,const Mono *guard,Poly *value) {
+    int pivot=-1;
+    Mono inv=mono_pow(guard,frac_int(-1));
+    for (int i=0;i<p.count;i++) {
+        Mono *m=&p.term[i].mono;
+        if (!mono_divides(guard,m)) return 0;
+        Mono reduced=mono_mul(m,&inv);
+        if (!frac_is_zero(mono_exponent(&reduced,atom))) {
+            if (pivot>=0 || reduced.count!=1 || !frac_same(reduced.factor[0].exp,frac_int(1))) return 0;
+            pivot=i;
+        }
+    }
+    if (pivot<0) return 0;
+    Num factor=num_neg(num_inv(p.term[pivot].coef));
+    *value=poly_const(num_int(0));
+    for (int j=0;j<p.count;j++) if (j!=pivot) {
+        Term term={num_mul(p.term[j].coef,factor),mono_mul(&p.term[j].mono,&inv)};
+        *value=poly_add(*value,poly_term(term),0);
+    }
+    return !failure;
+}
+
+static int te_branch(TeQuery *q,int mask,unsigned *covered,int *truth) {
+    TeRow r[TE_ROWS];
+    Poly x[TE_DIM];
+    unsigned used=0;
+    int bit=0;
+    cert_add("branch %d\n",mask);
+    for (int j=0;j<q->n;j++) x[j]=te_variable(q->atom[j]);
+    for (int i=0;i<q->rows;i++) {
+        r[i]=q->row[i];
+        if (r[i].absolute && r[i].relation==2) {
+            Frac a=r[i].bound;
+            if (frac_sign(a)<0) {
+                cert_add("negative %d\n",i+1);
+                proof_add("Branch %d fails because constraint %d requires a negative magnitude. ",mask+1,i+1);
+                return 1;
+            }
+            r[i].p=poly_add(r[i].p,poly_const(num_frac(a)),!(mask&(1<<bit++)));
+            r[i].absolute=0;
+        }
+    }
+    for (int step=0;step<=q->n;step++) {
+        if (failure || !qa_work(1)) return 0;
+        for (int i=0;i<q->rows;i++) if (poly_is_constant(r[i].p)) {
+            Frac a=te_number(r[i].p);
+            int sign=r[i].absolute?frac_cmp(frac_sign(a)<0?frac_neg(a):a,r[i].bound):frac_sign(a);
+            if (!(r[i].relation&(1<<(sign+1)))) {
+                cert_add("conflict %d\n",i+1);
+                proof_add("In branch %d constraint %d reduces to a false comparison. ",mask+1,i+1);
+                return 1;
+            }
+        }
+        if (step==q->n) break;
+        int j=-1,pivot=-1,guard=-1;
+        Poly value={0};
+        /* Prima i valori costanti, poi le sostituzioni polinomiali. */
+        for (int pass=0;pass<2 && j<0;pass++) for (int g=-1;g<q->rows && j<0;g++) {
+            Mono m={0};
+            if (g>=0) {
+                if (r[g].absolute || (r[g].relation&2) || r[g].p.count!=1) continue;
+                m=r[g].p.term[0].mono;
+                if (!m.count) continue;
+            }
+            for (int i=0;i<q->rows && j<0;i++) if (r[i].relation==2)
+                for (int k=0;k<q->n;k++) if (!(used&(1u<<k))) {
+                    if (!qa_work(1)) return 0;
+                    if (te_pivot(r[i].p,q->atom[k],&m,&value) && (pass || poly_is_constant(value))) {
+                        j=k; pivot=i; guard=g; break;
+                    }
+                }
+        }
+        if (j<0 || failure) return 0;
+        used|=1u<<j;
+        cert_add("pivot %d %d %d\n",pivot+1,j+1,guard+1);
+        proof_add("Branch %d, equation %d determines %c",mask+1,pivot+1,q->name[j]);
+        if (guard>=0) proof_add(" after cancelling a nonzero factor justified by constraint %d",guard+1);
+        proof_add(". ");
+        Rat v={value,poly_const(num_int(1))};
+        for (int i=0;i<q->rows+q->n;i++) {
+            Poly *a=i<q->rows?&r[i].p:&x[i-q->rows];
+            if (!poly_uses(*a,q->atom[j])) continue;
+            Rat z=poly_substitute(*a,q->atom[j],v);
+            if (failure || !poly_is_one(z.den)) return 0;
+            *a=z.num;
+        }
+    }
+    for (int j=0;j<q->n;j++) if (!poly_is_constant(x[j])) return 0;
+    /* Una soluzione reale isolata può non appartenere al dominio.
+     * I controlli si applicano alle coordinate originali, dopo tutte
+     * le sostituzioni. Nessun arrotondamento è ammesso sugli interi. */
+    for (int j=0;j<q->n;j++) {
+        Frac a=te_number(x[j]);
+        if ((q->integral && !frac_is_int(a)) || (q->positive && frac_sign(a)<=0) ||
+            (q->nonnegative && frac_sign(a)<0)) {
+            cert_add("outside %d\n",j+1);
+            proof_add("In branch %d the determined coordinate %c is outside its declared domain. ",mask+1,q->name[j]);
+            return 1;
+        }
+    }
+    cert_add("point\n");
+    int found=0;
+    for (int i=0;i<q->points;i++) {
+        int equal=1;
+        for (int j=0;j<q->n;j++) if (!frac_same(q->answer[i][j],te_number(x[j]))) equal=0;
+        if (equal) { *covered|=1u<<i; found=1; }
+    }
+    proof_add("Branch %d gives $(",mask+1);
+    for (int j=0;j<q->n;j++) {
+        char number[2*FRAC_DIGITS+32]="";
+        frac_latex(te_number(x[j]),number,sizeof number);
+        proof_add("%s%s",j?",":"",number);
+    }
+    proof_add(")$, %s the proposed set. ",found?"in":"missing from");
+    if (!found) *truth=0;
+    return !failure;
+}
+
+/* 323c. Una conclusione è utilizzabile solo dopo aver verificato
+ * tutti i rami e il legame della sorgente con il documento originale. */
+static int checked_algebraic_answer(const char *source,Verdict *answer,int truth,const char *method) {
+    const char *claim=truth?"true":"false";
+    cert_add("claim %s\nend\n",claim);
+    if (!certificate_broken && !failure && !qa_stopped) {
+        CkExpected expectation={source,claim};
+        const char *at=certificate_text,*why=NULL;
+        CkAnswer result=ck_check_request(&at,&why,checker_steps(),&expectation);
+        if (result==CK_ACCEPTED && !*at) {
+            *answer=(Verdict){.outcome=truth?PROVED:REFUTED,.method=method,
+                              .certificate=certificate_text,.proof=proof_text,.detail=truth?NULL:proof_text};
+            return 1;
+        }
+        if (result==CK_REJECTED) unjustified_steps++;
+    }
+    *answer=(Verdict){.outcome=NOT_PROVED,.reason="the elimination certificate could not be verified"};
+    return 1;
+}
+static void start_algebraic_certificate(const char *source,const char *kind) {
+    proof_reset();
+    certificate_length=certificate_broken=0;
+    cert_add("certificate %s\nversion 1\nsource %zu ",kind,strlen(source));
+    for (const unsigned char *p=(const unsigned char *)source;*p;p++) cert_add("%02x",*p);
+    cert_add("\n");
+}
+static int prove_tuple_constraints(const char *source,Verdict *answer,int physical) {
+    if (!strstr(source,"\\mid") || (!strstr(source,"\\mathbb{R}") && !strstr(source,"\\mathbb{Z}"))) return 0;
+    TeQuery q={.scan={.at=source}};
+    int saved=atom_count;
+    size_t base=arena_used;
+    int ok=te_read(&q),use=physical || q.vector || q.points>1 || q.positive || q.nonnegative || q.integral;
+    /* I sistemi lineari senza vincoli restano al metodo di Gauss. */
+    for (int i=0;ok && i<q.rows && !use;i++) {
+        TeRow row=q.row[i];
+        if (row.absolute || row.relation!=2) use=1;
+        for (int j=0;j<row.p.count;j++) if (mono_degree(&row.p.term[j].mono)>1) use=1;
+    }
+    if (!ok || !use || failure) { atom_count=saved; arena_used=base; return 0; }
+    start_algebraic_certificate(source,"tuple-elimination");
+    unsigned covered=0;
+    int truth=1;
+    for (int mask=0;mask<(1<<q.splits);mask++) {
+        size_t mark=arena_used;
+        if (!te_branch(&q,mask,&covered,&truth)) { ok=0; break; }
+        arena_used=mark;
+    }
+    atom_count=saved;
+    arena_used=base;
+    if (!ok || failure) {
+        proof_reset(); certificate_length=certificate_broken=0;
+        return 0;
+    }
+    for (int i=0;i<q.points;i++) if (!(covered&(1u<<i))) truth=0;
+    proof_add("After substitution each branch is inconsistent or determines a single tuple. Comparing both inclusions %s the proposed set.",truth?"confirms":"refutes");
+    return checked_algebraic_answer(source,answer,truth,"by exact polynomial elimination with sign constraints");
+}
+
+/* =============================================================================
+ * 324. RELAZIONI FRA PALLE APERTE IN SPAZI METRICI
+ * =============================================================================
+ *
+ * Si fissa la distanza t dei centri e si cercano testimoni sulle
+ * parti di due palle. I punti esterni a entrambe non le cambiano.
+ * Con centri 0 e t sulla retta bastano tre punti aggiuntivi.
+ */
+typedef struct {
+    int exists,neg,relation,sign,same;
+    Frac a,b,threshold;
+} MbPair;
+static int mbp_scalar(TeQuery *q,Frac *value) {
+    Poly p;
+    if (!te_expr(q,0,1,&p) || !poly_is_constant(p)) return 0;
+    *value=te_number(p);
+    return 1;
+}
+static int mbp_open(TeQuery *q,int metric,int *center,Frac *radius) {
+    TpInput *s=&q->scan;
+    if (!tp_take(s,"B") || !tp_take(s,"_")) return 0;
+    int group=tp_take(s,"{");
+    return tp_letter(s)==metric && (!group || tp_take(s,"}")) && tp_take(s,"(") &&
+           (*center=tp_letter(s)) && tp_take(s,",") && mbp_scalar(q,radius) && frac_sign(*radius)>0 && tp_take(s,")");
+}
+static int mbp_parse(const char *source,MbPair *p) {
+    TeQuery q={.scan={.at=source}};
+    TpInput *s=&q.scan;
+    p->exists=tp_take(s,"\\exists");
+    if ((!p->exists && !tp_take(s,"\\forall")) || !tp_take(s,"(")) return 0;
+    int space=tp_letter(s),metric;
+    if (!space || !tp_take(s,",") || !(metric=tp_letter(s)) || metric==space || !tp_take(s,")") ||
+        !tp_take(s,"\\in") || !tp_take(s,"\\mathbf{Met}") || !tp_take(s,p->exists?"\\exists":"\\forall")) return 0;
+    int x=tp_letter(s);
+    p->same=!tp_take(s,",");
+    int y=p->same?x:tp_letter(s);
+    if (!x || !y || (!p->same && x==y) || x==metric || y==metric || x==space || y==space ||
+        !tp_take(s,"\\in") || tp_letter(s)!=space) return 0;
+    int outer=tp_take(s,"(");
+    p->sign=7; p->threshold=frac_int(0);
+    tp_skip(s);
+    if (outer && *s->at==metric && s->at[1]!='_') {
+        s->at++;
+        int u,v;
+        if (!tp_take(s,"(") || !(u=tp_letter(s)) || !tp_take(s,",") || !(v=tp_letter(s)) ||
+            !((u==x && v==y) || (u==y && v==x)) || !tp_take(s,")")) return 0;
+        p->sign=tp_take(s,"=")?2:tp_take(s,"\\ne")?5:tp_take(s,"<")?1:tp_take(s,">")?4:
+                tp_take(s,"\\le")?3:tp_take(s,"\\ge")?6:0;
+        if (!p->sign || !mbp_scalar(&q,&p->threshold) || !tp_take(s,p->exists?"\\land":"\\implies")) return 0;
+    }
+    p->neg=tp_take(s,"\\neg");
+    if (p->neg && !tp_take(s,"(")) return 0;
+    int u,v;
+    if (!mbp_open(&q,metric,&u,&p->a)) return 0;
+    p->relation=tp_take(s,"\\subseteq")?1:tp_take(s,"\\subsetneq")?2:tp_take(s,"=")?3:tp_take(s,"\\cap")?4:
+                tp_take(s,"\\supseteq")?5:tp_take(s,"\\supsetneq")?6:0;
+    if (!p->relation || !mbp_open(&q,metric,&v,&p->b) || !((u==x && v==y) || (u==y && v==x))) return 0;
+    if (p->relation==4 && (!tp_take(s,"=") || !tp_take(s,"\\emptyset"))) return 0;
+    if ((outer && !tp_take(s,")")) || (p->neg && !tp_take(s,")"))) return 0;
+    tp_skip(s);
+    return !*s->at && !failure;
+}
+/* Il controllo della forma deve riconoscere le palle prima di
+ * interpretarne il pedice come parte di un nome libero. */
+static int mbp_grammar(const char *source) {
+    size_t mark=arena_used;
+    MbPair p={0};
+    int read=mbp_parse(source,&p);
+    arena_used=mark;
+    return read;
+}
+static Frac mbp_abs(Frac x) { return frac_sign(x)<0?frac_neg(x):x; }
+
+/* 324a. Se un punto della prima palla è fuori dalla seconda,
+ * t+a>b per la disuguaglianza triangolare. Il centro 0 basta
+ * quando t>=b, altrimenti t-b è nella prima e sul bordo della
+ * seconda. Simmetricamente si usa a. Una parte comune è possibile
+ * esattamente quando t<a+b, e allora il punto ta/(a+b) la realizza.
+ * Queste scelte coesistono sulla retta, anche per t=0. */
+static int mbp_line(MbPair p,Frac t,int extra,Frac *point) {
+    point[0]=frac_int(0); point[1]=t;
+    point[2]=frac_add(t,frac_neg(p.b)); point[3]=p.a;
+    point[4]=frac_div(frac_mul(t,p.a),frac_add(p.a,p.b));
+    int left=0,right=0,both=0;
+    for (int i=0;i<5;i++) if (i<2 || (extra&(1<<(i-2)))) {
+        int a=frac_cmp(mbp_abs(point[i]),p.a)<0;
+        int b=frac_cmp(mbp_abs(frac_add(point[i],frac_neg(t))),p.b)<0;
+        left|=a&&!b; right|=b&&!a; both|=a&&b;
+    }
+    int rel=p.relation==1?!left:p.relation==2?!left&&right:p.relation==3?!left&&!right:
+            p.relation==4?!both:p.relation==5?!right:!right&&left;
+    return rel!=p.neg;
+}
+
+/* Tutte le soglie hanno coefficienti interi in a,b e nella costante
+ * del vincolo. Si prova ogni estremo ammissibile e un punto di
+ * ogni intervallo aperto fra due estremi consecutivi. */
+static int prove_metric_balls(const char *source,Verdict *answer) {
+    MbPair p={0};
+    if (!strstr(source,"\\mathbf{Met}") || !mbp_parse(source,&p)) return 0;
+    Frac z=frac_int(0),diff=mbp_abs(frac_add(p.a,frac_neg(p.b)));
+    Frac cuts[6]={z,p.a,p.b,diff,frac_add(p.a,p.b),frac_sign(p.threshold)<0?z:p.threshold};
+    qsort(cuts,6,sizeof *cuts,fraction_order);
+    int slot=-1,mask=0;
+    Frac points[5];
+    for (int i=0;i<12 && slot<0;i++) {
+        Frac t=cuts[i/2];
+        if (i&1) t=i==11?frac_add(t,frac_int(1)):frac_div(frac_add(t,cuts[i/2+1]),frac_int(2));
+        if ((p.same && frac_sign(t)) || !(p.sign&(1<<(1+frac_cmp(t,p.threshold))))) continue;
+        for (int j=0;j<8;j++) {
+            if (!qa_work(1) || failure) return 0;
+            if (mbp_line(p,t,j,points)==p.exists) { slot=i; mask=j; break; }
+        }
+    }
+    if (failure) return 0;
+    start_algebraic_certificate(source,"metric-balls");
+    if (slot>=0) {
+        cert_add("line %d %d\n",slot,mask);
+        proof_add("Use the subspace of the real line with the following coordinates, starting with the two centers in ball order. ");
+        for (int i=0;i<5;i++) if (i<2 || (mask&(1<<(i-2)))) {
+            char a[2*FRAC_DIGITS+32]="";
+            frac_latex(points[i],a,sizeof a);
+            proof_add("%s$%s$",i?", ":"",a);
+        }
+        proof_add(". Test membership using strict distance inequalities. This is %s.",p.exists?"a witness":"a counterexample");
+    } else {
+        cert_add("exhausted\n");
+        proof_add("For center distance $t$ and radii $a,b$, the centers force membership when $t<b$ or $t<a$. By the triangle inequality a point in the first ball only requires $t+a>b$, one in the second only requires $t+b>a$, and a shared point requires $t<a+b$. Testing the boundary values and the intervening intervals excludes every %s.",p.exists?"witness":"counterexample");
+    }
+    return checked_algebraic_answer(source,answer,(slot>=0)==p.exists,"by metric inequalities and finite line models");
+}
+
+/* =============================================================================
+ * 325. ASSIOMI DI SEPARAZIONE E CONNESSIONE DEI SOTTOSPAZI
+ * =============================================================================
+ *
+ * Si confrontano i livelli di separazione fino alla metrizzabilità
+ * e alla discrezione insieme alle taglie dei sottospazi connessi e
+ * sconnessi. Il valore della formula è calcolato simultaneamente
+ * su tutti i profili, con i connettivi del capitolo 322.
+ */
+typedef struct { int rank,regions; const char *model; } SpProfile;
+/* Il bit 1 denota una parte di al più un punto, il 2 una parte
+ * sconnessa, il 4 una parte connessa di almeno due punti. Gli otto
+ * profili iniziali bastano per i certificati anteriori a 325b. */
+static const SpProfile sp_profiles[]={
+    {6,1,"a single point"},
+    {6,3,"a discrete two-point space"},
+    {5,3,"the rationals in the real line"},
+    {5,7,"the real line"},
+    {1,3,"the rational line with a doubled origin"},
+    {1,7,"an infinite set with the cofinite topology"},
+    {0,5,"an indiscrete two-point space"},
+    {0,7,"the disjoint union of an indiscrete pair and a point"},
+    {2,3,"the rational line with the K-topology"},
+    {2,7,"the real line with the K-topology"},
+    {3,3,"the Sorgenfrey plane"},
+    {3,7,"the disjoint union of the Sorgenfrey plane and a real interval"},
+    {4,3,"the one-point compactification of an uncountable discrete space"},
+    {4,7,"the disjoint union of the one-point compactification of an uncountable discrete space and a real interval"}
+};
+static uint32_t sp_property(int kind) {
+    uint32_t mask=0;
+    for (unsigned i=0;i<sizeof sp_profiles/sizeof *sp_profiles;i++) {
+        const SpProfile *p=&sp_profiles[i];
+        int rank=kind==3?6:kind>=5?kind-2:kind;
+        if (kind==4?!(p->regions&4):p->rank>=rank) mask|=1u<<i;
+    }
+    return mask;
+}
+static int sp_named(TpInput *s,int a) {
+    int group=tp_take(s,"{");
+    return tp_letter(s)==a && (!group || tp_take(s,"}"));
+}
+static int sp_bound(OsReader *r,int sub) {
+    TpInput *s=&r->input;
+    return tp_take(s,"_") && sp_named(s,r->ambient) && tp_take(s,"(") && tp_letter(s)==sub && tp_take(s,")");
+}
+
+/* La scelta fra gli intorni e le loro chiusure determina il tipo
+ * di separazione richiesto. In entrambi i casi si legano sia il
+ * punto sia l'intorno, con controllo dello spazio ambiente. */
+static int sp_point(OsReader *r,int x) {
+    TpInput *s=&r->input;
+    int action=tp_take(s,"\\operatorname{Closed}")?1:tp_take(s,"\\operatorname{Open}")?3:0;
+    if (action && (!tp_take(s,"_") || !sp_named(s,r->ambient) || !tp_take(s,"("))) return 0;
+    if (!tp_take(s,"\\{") || tp_letter(s)!=x || !tp_take(s,"\\}")) return 0;
+    if (action) return tp_take(s,")")?action:0;
+    int u;
+    if (!tp_take(s,"=") || !tp_take(s,"\\bigcap") || !tp_take(s,"_") || !tp_take(s,"{") ||
+        !(u=tp_letter(s)) || u==x || u==r->ambient || !tp_take(s,"\\in") ||
+        !tp_take(s,"\\operatorname{Neighborhoods}") || !sp_bound(r,x) || !tp_take(s,"}")) return 0;
+    if (tp_take(s,"\\operatorname{Closure}")) return sp_bound(r,u)?2:0;
+    return tp_letter(s)==u?1:0;
+}
+
+static uint32_t sp_subset_atom(OsReader *r) {
+    TpInput *s=&r->input;
+    if (tp_take(s,"\\operatorname{Connected}") && tp_take(s,"(") && tp_letter(s)==r->part && tp_take(s,")")) return 5;
+    if (tp_take(s,"|") && tp_letter(s)==r->part && tp_take(s,"|") && (tp_take(s,"\\le") || tp_take(s,"\\leq")) && tp_take(s,"1")) return 1;
+    r->bad=1;
+    return 0;
+}
+static uint32_t sp_atom(OsReader *r) {
+    TpInput *s=&r->input;
+    int dim=tp_take(s,"\\operatorname{Manifold}");
+    int kind=dim || tp_take(s,"\\operatorname{Discrete}")?3:tp_take(s,"\\operatorname{T1}")?1:
+             tp_take(s,"\\operatorname{Hausdorff}")?2:tp_take(s,"\\operatorname{TotallyDisconnected}")?4:
+             tp_take(s,"\\operatorname{Regular}")?5:tp_take(s,"\\operatorname{Normal}")?6:
+             tp_take(s,"\\operatorname{Metrizable}")?7:0;
+    if (kind>=5) r->levels=1;
+    if (kind) {
+        if (!tp_take(s,"(") || tp_letter(s)!=r->ambient || (dim && (!tp_take(s,",") || !tp_take(s,"0"))) ||
+            !tp_take(s,")")) r->bad=1;
+        return sp_property(kind);
+    }
+    int x;
+    if (!tp_take(s,"\\forall") || !(x=tp_letter(s)) || x==r->ambient) goto invalid;
+    if (tp_take(s,"\\in")) {
+        if (tp_letter(s)!=r->ambient || !tp_take(s,"(") || !(kind=sp_point(r,x)) || !tp_take(s,")")) goto invalid;
+        return sp_property(kind);
+    }
+    if (!tp_take(s,"\\subseteq") || tp_letter(s)!=r->ambient || !tp_take(s,"(")) goto invalid;
+    const char *start=s->at;
+    if (tp_take(s,"|") && tp_letter(s)==x && tp_take(s,"|") && tp_take(s,"<") && tp_take(s,"\\infty")) {
+        if (!tp_take(s,"\\implies")) goto invalid;
+        kind=tp_take(s,"\\operatorname{Closed}")?1:tp_take(s,"\\operatorname{Open}")?3:0;
+        if (!kind || !sp_bound(r,x) || !tp_take(s,")")) goto invalid;
+        return sp_property(kind);
+    }
+    s->at=start;
+    r->part=x;
+    r->custom=sp_subset_atom;
+    uint32_t good=os_condition(r,1,0),mask=0;
+    r->custom=sp_atom;
+    if (!tp_take(s,")")) goto invalid;
+    for (unsigned i=0;i<sizeof sp_profiles/sizeof *sp_profiles;i++)
+        if (!(sp_profiles[i].regions&~good)) mask|=1u<<i;
+    return mask;
+invalid:
+    r->bad=1;
+    return 0;
+}
+
+static int prove_separation(const char *source,Verdict *answer) {
+    if (!strstr(source,"\\mathbf{Top}")) return 0;
+    OsReader r={.input={.at=source},.custom=sp_atom};
+    TpInput *s=&r.input;
+    if (!tp_take(s,"\\forall") || !(r.ambient=tp_letter(s)) || !tp_take(s,"\\in") || !tp_take(s,"\\mathbf{Top}")) return 0;
+    uint32_t mask=os_condition(&r,1,0);
+    tp_skip(s);
+    if (r.bad || *s->at || qa_stopped) return 0;
+    unsigned n=r.levels?sizeof sp_profiles/sizeof *sp_profiles:8,bad=0;
+    for (unsigned i=0;i<n;i++) if (!(mask&(1u<<i))) { bad=i+1; break; }
+    start_algebraic_certificate(source,"separation");
+    cert_add("%s %u %u\n",r.levels?"levels":"classes",(unsigned)(mask&((1u<<n)-1)),bad);
+    if (bad) proof_add("%s. ",sp_profiles[bad-1].model);
+    if (!bad && r.levels) proof_add("A discrete metric gives the discrete topology. Distances to two disjoint nonempty closed sets separate them in a metric space. Normality implies regularity, which implies Hausdorff separation. These properties include closed points. ");
+    if (bad==9 || bad==10) proof_add("Add the complement of the reciprocals of positive integers to the usual topology. Zero cannot be separated from that closed sequence by disjoint open sets. ");
+    if (bad==11 || bad==12) proof_add("Half-open rectangles form a clopen base. The closed discrete anti-diagonal has continuum cardinality, so normality would give more continuous real functions than their restrictions to the countable dense rational pairs allow. ");
+    if (bad==13 || bad==14) proof_add("The compact Hausdorff summand is normal. At the added point any countable family of neighborhoods misses only countably many isolated points in total and cannot be a local base. ");
+    if (!r.levels) proof_add("Finite sets are finite unions of points. Intersecting all neighborhoods of a point tests whether other points can be excluded. Intersecting their closures asks for disjoint neighborhoods. A chart into a zero-dimensional Euclidean space isolates its point. ");
+    if (!bad) proof_add("Discrete spaces are Hausdorff and Hausdorff spaces have closed points. A nonclosed point gives a connected pair. In a space with closed points every distinct pair is disconnected. The formula holds for all resulting separation and subspace profiles.");
+    return checked_algebraic_answer(source,answer,!bad,"by separation and connected subspace profiles");
+}
+
+/* =============================================================================
+ * 334. TRASPORTO DI PROPRIETÀ LUNGO SOTTOSPAZI E FAMIGLIE INDICIZZATE
+ * =============================================================================
+ *
+ * I nomi locali sono legati solo nella fibra o nel prodotto che li
+ * dichiara. Una deduzione sceglie una premessa, una proprietà che si
+ * conserva attraverso l'operazione e, se serve, il vincolo sulla
+ * cardinalità degli indici. Il trasporto avviene fra due chiusure
+ * logiche, così la proprietà intermedia può differire da entrambe.
+ */
+enum {
+    IXP_T1=1,IXP_HAUS,IXP_REG,IXP_NORMAL,IXP_METRIC,IXP_DISCRETE,
+    IXP_FIRST,IXP_SECOND,IXP_SEPARABLE,IXP_COMPACT,IXP_CONN,IXP_PATH,
+    IXP_EQUIP,IXP_COUNT,IXP_LIMIT=32
+};
+enum { IXP_SPACE=1,IXP_SET,IXP_FAMILY,IXP_SETS,IXP_PARAM };
+enum { IXP_SINGLE=1,IXP_EACH,IXP_PROD,IXP_SUM };
+typedef struct { int op,x,y,prop; } IxpFact;
+typedef struct {
+    TpInput scan;
+    int type[256],host[256],parameter,level,levels;
+    int n,m;
+    IxpFact premise[IXP_LIMIT],goal[IXP_LIMIT];
+} IxpRead;
+
+static int ixp_declare(IxpRead *q) {
+    TpInput *s=&q->scan;
+    while (tp_take(s,"\\forall")) {
+        int letters[IXP_LIMIT],n=0,t=0,h=0;
+        do {
+            int c=tp_letter(s);
+            if (!c || q->type[c] || n==IXP_LIMIT) return 0;
+            for (int j=0;j<n;j++) if (c==letters[j]) return 0;
+            letters[n++]=c;
+        } while (tp_take(s,","));
+        if (tp_take(s,"\\in")) {
+            if (tp_take(s,"\\mathbf{Top}")) t=IXP_SPACE;
+            else if (tp_take(s,"\\mathbf{Set}")) t=IXP_SET;
+            else if (!q->parameter && n==1 && tp_take(s,"\\{")) {
+                q->parameter=letters[0];
+                t=IXP_PARAM;
+                do {
+                    tp_skip(s);
+                    if (*s->at<'1' || *s->at>'4') return 0;
+                    q->levels|=1<<(*s->at++-'0');
+                } while (tp_take(s,","));
+                if (!tp_take(s,"\\}")) return 0;
+            } else return 0;
+        } else if (tp_take(s,"\\subseteq")) {
+            h=tp_letter(s);
+            if (q->type[h]!=IXP_SPACE) return 0;
+            t=IXP_SPACE;
+        } else if (tp_take(s,":")) {
+            h=tp_letter(s);
+            if (q->type[h]!=IXP_SET || !tp_take(s,"\\to")) return 0;
+            if (tp_take(s,"\\mathbf{Top}")) t=IXP_FAMILY;
+            else if (tp_take(s,"\\mathbf{Set}")) t=IXP_SETS;
+            else return 0;
+        } else return 0;
+        for (int j=0;j<n;j++) { q->type[letters[j]]=t; q->host[letters[j]]=h; }
+    }
+    if (!q->parameter) q->levels=1;
+    return tp_take(s,"(");
+}
+static int ixp_symbol(IxpRead *q) {
+    TpInput *s=&q->scan;
+    if (!tp_take(s,"\\operatorname")) return 0;
+    static const char *const names[]={NULL,"{T1}","{Hausdorff}","{Regular}","{Normal}","{Metrizable}",
+        "{Discrete}","{FirstCountable}","{SecondCountable}","{Separable}","{Compact}","{Connected}","{PathConnected}"};
+    for (int j=1;j<=IXP_PATH;j++) if (tp_take(s,names[j])) return j;
+    if (!tp_take(s,"{Separation}") || !tp_take(s,"_")) return 0;
+    int br=tp_take(s,"{"),v;
+    tp_skip(s);
+    if (*s->at>='1' && *s->at<='4') v=*s->at++-'0';
+    else {
+        if (!q->parameter || tp_letter(s)!=q->parameter) return 0;
+        v=q->level;
+    }
+    return v>=1 && v<=4 && (!br || tp_take(s,"}"))?v:0;
+}
+static int ixp_term(IxpRead *q,int idx,int host,int cardinal,int *op) {
+    TpInput *s=&q->scan;
+    if (idx) *op=IXP_EACH;
+    else if ((*op=tp_take(s,"\\prod")?IXP_PROD:tp_take(s,"\\bigsqcup")?IXP_SUM:0)) {
+        if (!tp_take(s,"_") || !tp_take(s,"{") || !(idx=tp_letter(s)) || q->type[idx] ||
+            !tp_take(s,"\\in") || !(host=tp_letter(s)) || q->type[host]!=IXP_SET || !tp_take(s,"}")) return 0;
+    } else *op=IXP_SINGLE;
+    int x=tp_letter(s);
+    if (!idx) return q->type[x]==IXP_SPACE || (cardinal && q->type[x]==IXP_SET)?x:0;
+    if (q->host[x]!=host || (q->type[x]!=IXP_FAMILY && !(cardinal && q->type[x]==IXP_SETS))) return 0;
+    return tp_take(s,"_") && sp_named(s,idx)?x:0;
+}
+static int ixp_list(IxpRead *q,int goal,int idx,int host,int depth) {
+    if (depth>32 || !qa_work(1)) return 0;
+    TpInput *s=&q->scan;
+    do {
+        if (tp_take(s,"(")) {
+            if (!ixp_list(q,goal,idx,host,depth+1) || !tp_take(s,")")) return 0;
+        } else if (tp_take(s,"\\forall")) {
+            int k=tp_letter(s),h;
+            if ((!goal && !depth) || idx || !k || q->type[k] || !tp_take(s,"\\in") || !(h=tp_letter(s)) || q->type[h]!=IXP_SET ||
+                !ixp_list(q,goal,k,h,depth+1)) return 0;
+        } else {
+            IxpFact a={0};
+            if (tp_take(s,"|")) {
+                if (!(a.x=ixp_term(q,idx,host,1,&a.op)) || !tp_take(s,"|")) return 0;
+                if (tp_take(s,"\\le")) {
+                    if (a.op!=IXP_SINGLE || q->type[a.x]!=IXP_SET || !tp_take(s,"\\aleph_0")) return 0;
+                    a.prop=IXP_COUNT;
+                } else {
+                    int op;
+                    if (!tp_take(s,"=") || !tp_take(s,"|") || !(a.y=ixp_term(q,idx,host,1,&op)) ||
+                        op!=a.op || !tp_take(s,"|")) return 0;
+                    a.prop=IXP_EQUIP;
+                }
+            } else if (!(a.prop=ixp_symbol(q)) || !tp_take(s,"(") ||
+                       !(a.x=ixp_term(q,idx,host,0,&a.op)) || !tp_take(s,")")) return 0;
+            if (q->n>=IXP_LIMIT && !goal) return 0;
+            if (q->m>=IXP_LIMIT && goal) return 0;
+            if (goal) q->goal[q->m++]=a; else q->premise[q->n++]=a;
+        }
+    } while (tp_take(s,"\\land"));
+    return 1;
+}
+
+/* 334b. Un'implicazione elementare non usa informazioni sulla
+ * famiglia. La cardinalità degli indici entra solo nel trasporto. */
+static int ixp_entails(int p,int r) {
+    if (p==r) return 1;
+    if (p<=IXP_DISCRETE && r<p) return 1;
+    if (r==IXP_FIRST && (p==IXP_METRIC || p==IXP_DISCRETE || p==IXP_SECOND)) return 1;
+    return (p==IXP_SECOND && r==IXP_SEPARABLE) || (p==IXP_PATH && r==IXP_CONN);
+}
+static int ixp_transport(const IxpRead *q,IxpFact a,IxpFact b,int p,int *count) {
+    *count=0;
+    if (p==IXP_EQUIP) {
+        if (!((a.x==b.x && a.y==b.y) || (a.x==b.y && a.y==b.x))) return 0;
+        return a.op==b.op || (a.op==IXP_EACH && (b.op==IXP_SUM || b.op==IXP_PROD));
+    }
+    if (a.x==b.x && a.op==b.op) return 1;
+    if (a.op==IXP_SINGLE && b.op==IXP_SINGLE) {
+        int host=q->host[b.x];
+        while (host && host!=a.x) host=q->host[host];
+        return host && (p<=IXP_REG || p==IXP_FIRST || p==IXP_SECOND || p==IXP_METRIC || p==IXP_DISCRETE);
+    }
+    if (a.op!=IXP_EACH || a.x!=b.x) return 0;
+    if (b.op==IXP_PROD) {
+        if (p<=IXP_REG || p==IXP_COMPACT || p==IXP_CONN || p==IXP_PATH) return 1;
+        if (p!=IXP_FIRST && p!=IXP_SECOND && p!=IXP_SEPARABLE && p!=IXP_METRIC) return 0;
+    } else if (b.op==IXP_SUM) {
+        if (p<=IXP_FIRST) return 1;
+        if (p!=IXP_SECOND && p!=IXP_SEPARABLE) return 0;
+    } else return 0;
+    for (int j=0;j<q->n;j++) if (q->premise[j].prop==IXP_COUNT && q->premise[j].x==q->host[a.x]) {
+        *count=j+1;
+        return 1;
+    }
+    return 0;
+}
+static int ixp_prove(IxpRead *q,IxpFact b,int emit) {
+    static const char *const names[]={NULL,"closed points","Hausdorff separation","regularity","normality",
+        "metrizability","discreteness","first countability","second countability","separability","compactness",
+        "connectedness","path connectedness","a bijection","countability of the index set"};
+    for (int i=0;i<q->n;i++) {
+        IxpFact a=q->premise[i];
+        for (int p=1;p<=IXP_COUNT;p++) {
+            int count;
+            if (!ixp_entails(a.prop,p) || !ixp_entails(p,b.prop) || !ixp_transport(q,a,b,p,&count)) continue;
+            if (!emit) return 1;
+            cert_add("via %d %d %d\n",i+1,p,count);
+            proof_add("Premise %d gives %s. ",i+1,names[p]);
+            if (count) proof_add("Premise %d bounds the index set by a countable set. ",count);
+            if (a.op==IXP_EACH && b.op!=IXP_EACH) {
+                if (p==IXP_EQUIP) proof_add("Choose a bijection in each fiber. Its inverse in each fiber gives the inverse on the whole construction. ");
+                else if (b.op==IXP_SUM) proof_add("Each summand is open and closed. Apply the construction separately on the summands. ");
+                else if (p==IXP_COMPACT) proof_add("Project each ultrafilter to the factors and choose limits. Every basic neighborhood of their tuple lies in the filter by finite intersection. ");
+                else if (p==IXP_METRIC) proof_add("Sum bounded coordinate metrics with summable positive weights. Finite coordinates and the small tail give the product topology. ");
+                else if (p==IXP_PATH) proof_add("Paths may be chosen coordinatewise because continuity is tested by every projection. ");
+                else if (p==IXP_CONN) proof_add("In a nonempty product the connected finite-coordinate slices through a fixed point have dense union. ");
+                else proof_add("A basic neighborhood restricts only finitely many coordinates. Apply the factor property to those coordinates and pull back by projection. ");
+            } else if (a.x!=b.x && p!=IXP_EQUIP) proof_add("Restrict the ambient structure to the subspace. ");
+            proof_add("This gives %s on the requested object. ",names[b.prop]);
+            return 1;
+        }
+    }
+    return 0;
+}
+static int prove_indexed_spaces(const char *source,Verdict *answer) {
+    if (!strstr(source,"\\implies") || (!strstr(source,"\\mathbf{Top}") && !strstr(source,"\\mathbf{Set}"))) return 0;
+    IxpRead q={.scan={.at=source}};
+    if (!ixp_declare(&q)) return 0;
+    const char *start=q.scan.at;
+    /* La ricerca non altera il testo della prova corrente se manca
+     * uno dei rami richiesti dal parametro di separazione. */
+    for (int pass=0;pass<2;pass++) {
+        if (pass) start_algebraic_certificate(source,"indexed-spaces");
+        for (int k=0;k<=4;k++) if (q.levels&(1<<k)) {
+            q.n=q.m=0; q.level=k; q.scan.at=start;
+            if (!ixp_list(&q,0,0,0,0) || !tp_take(&q.scan,"\\implies") ||
+                !ixp_list(&q,1,0,0,0) || !tp_take(&q.scan,")")) return 0;
+            tp_skip(&q.scan);
+            if (*q.scan.at || failure || qa_stopped) return 0;
+            if (pass) {
+                cert_add("case %d %d\n",k,q.m);
+                if (k) proof_add("Take $%c=%d$. ",q.parameter,k);
+            }
+            for (int i=0;i<q.m;i++) if (!ixp_prove(&q,q.goal[i],pass)) return 0;
+        }
+    }
+    return checked_algebraic_answer(source,answer,1,"by transport of properties through typed constructions");
+}
+
+
+/* =============================================================================
+ * 335. CIFRE SIGNIFICATIVE DI INTEGRALI CON RESTO CERTIFICATO
+ * =============================================================================
+ *
+ * I coefficienti di Taylor del capitolo 61 hanno estremi diadici
+ * arrotondati verso l'esterno. Il valore al centro di ogni cella
+ * fornisce i termini pari, il getto sull'intera cella controlla il
+ * resto. Per una semiretta si aggiunge separatamente la coda assoluta.
+ * Solo l'intervallo finale può scegliere una cella decimale (321).
+ */
+enum { QIG_ORDER=6,QIG_DEGREE=8,QIG_BITS=96,QIG_PANELS=512 };
+typedef struct { Frac c[QIG_DEGREE+1]; int degree; } QigPoly;
+typedef struct {
+    LaWork work;
+    int digits,root,ratio,infinite;
+    Frac lo,hi,offset,goal,rate;
+    QigPoly p,g;
+    Mb scale,tail;
+} Qig;
+
+/* I polinomi sono quelli del capitolo 323, con una sola variabile
+ * locale. Davanti a un altro fattore si legge solo un prodotto:
+ * una somma richiede parentesi. L'esponente ha le proprie graffe. */
+static int qig_poly(TeQuery *t,QigPoly *out,int sum) {
+    Poly p;
+    if (!te_expr(t,0,sum?1:2,&p) || failure) return 0;
+    for (int i=0;i<p.count;i++) {
+        Term a=p.term[i];
+        if (a.mono.count>1 || (a.mono.count && a.mono.factor[0].atom!=t->atom[0])) return 0;
+        long long k=a.mono.count?frac_num(a.mono.factor[0].exp):0;
+        if (k<0 || k>QIG_DEGREE) return 0;
+        out->c[k]=a.coef.re;
+        if (k>out->degree) out->degree=(int)k;
+    }
+    return !failure;
+}
+static int qig_limit(TpInput *s,Frac *a,int *unbounded) {
+    int group=tp_take(s,"{");
+    int neg=group && tp_take(s,"-");
+    if (group && unbounded && !neg) {
+        tp_take(s,"+");
+        if (tp_take(s,"\\infty")) { *unbounded=1; return tp_take(s,"}"); }
+    }
+    if (!group) {
+        tp_skip(s);
+        if (!isdigit((unsigned char)*s->at)) return 0;
+        *a=frac_int(*s->at++-'0');
+        return 1;
+    }
+    if (!dg_read_decimal(s,a) || !tp_take(s,"}")) return 0;
+    if (neg) *a=frac_neg(*a);
+    return 1;
+}
+static int qig_factor(Qig *q,TpInput *s) {
+    DgTree tree={.input=*s};
+    int a=dg_one(&tree,dg_atom(&tree,0));
+    if (!a || tree.bad || failure) return 0;
+    DgBound *items=calloc((size_t)tree.used+1,sizeof *items);
+    if (!items) return 0;
+    int ok=1;
+    for (int i=1;i<=tree.used && ok;i++) ok=dg_eval(&q->work,&tree.term[i],items,i,QIG_BITS);
+    if (ok) mb_copy(&q->scale,&items[a].box);
+    free(items);
+    s->at=tree.input.at;
+    tp_take(s,"\\cdot");
+    return ok && dg_valid(&q->scale);
+}
+static int qig_read(Qig *q,const char *source) {
+    TeQuery t={.scan={.at=source},.compact=1};
+    TpInput *s=&t.scan;
+    if (!tp_take(s,"\\operatorname{Sig}") || !tp_take(s,"_") || !dg_subscript(s,&q->digits) ||
+        q->digits<1 || q->digits>16 || !tp_take(s,"(")) return 0;
+    mb_set_ll(&q->scale,1);
+    if (!tp_take(s,"\\int") && (!qig_factor(q,s) || !tp_take(s,"\\int"))) return 0;
+    if (!tp_take(s,"_") || !qig_limit(s,&q->lo,NULL) ||
+        !tp_take(s,"^") || !qig_limit(s,&q->hi,&q->infinite)) return 0;
+    const char *d=strrchr(s->at,'d');
+    if (!d) return 0;
+    TpInput diff={.at=d+1};
+    int x=tp_letter(&diff);
+    if (!x || x=='e' || x=='d') return 0;
+    s->names[x]=1;
+    t.atom[0]=atom_var(x);
+    for (int i=0;i<=QIG_DEGREE;i++) q->p.c[i]=q->g.c[i]=frac_int(0);
+    q->ratio=tp_take(s,"\\frac");
+    if (q->ratio && !tp_take(s,"{")) return 0;
+    tp_skip(s);
+    if (*s->at=='e' || !strncmp(s->at,"\\sqrt",5)) q->p.c[0]=frac_int(1);
+    else if (!qig_poly(&t,&q->p,0)) return 0;
+    if (tp_take(s,"\\sqrt")) {
+        if (!tp_take(s,"{") || tp_letter(s)!=x || !tp_take(s,"}") || frac_sign(q->lo)<=0) return 0;
+        q->root=1;
+    }
+    if (q->ratio && (!tp_take(s,"}") || !tp_take(s,"{") || !dg_read_decimal(s,&q->offset) ||
+        frac_sign(q->offset)<0 || !tp_take(s,"+"))) return 0;
+    if (!tp_take(s,"e") || !tp_take(s,"^") || !tp_take(s,"{") || !qig_poly(&t,&q->g,1) ||
+        !tp_take(s,"}") || (q->ratio && !tp_take(s,"}")) || !tp_take(s,"d") || tp_letter(s)!=x ||
+        !tp_take(s,")") || !tp_take(s,"=")) return 0;
+    int neg=tp_take(s,"-");
+    if (!dg_read_decimal(s,&q->goal)) return 0;
+    if (neg) q->goal=frac_neg(q->goal);
+    tp_skip(s);
+    if (*s->at || failure) return 0;
+    if (!q->infinite) return frac_cmp(q->lo,q->hi)<0;
+    if (q->g.degree!=1 || frac_sign(q->lo)<0) return 0;
+    q->rate=q->ratio?q->g.c[1]:frac_neg(q->g.c[1]);
+    return frac_sign(q->rate)>0;
+}
+
+/* Per x>=b>=0, sqrt(x)<=1+x. Il reciproco di c+exp(g)
+ * con c>=0 è al più exp(-g). Si integrano quindi i monomi
+ * del maggiorante con il fattore esponenziale per parti. */
+static int qig_tail(Qig *q,int span) {
+    q->hi=frac_add(q->lo,frac_div(frac_int(span),q->rate));
+    Frac base=q->ratio?frac_neg(q->g.c[0]):q->g.c[0];
+    Frac e=frac_add(base,frac_neg(frac_mul(q->rate,q->hi)));
+    Frac coeff=frac_int(0),b=frac_int(1),last=frac_int(0);
+    for (int j=0;j<=q->p.degree+q->root;j++) {
+        Frac c=j<=q->p.degree?las_abs_fraction(q->p.c[j]):frac_int(0);
+        if (j && q->root) c=frac_add(c,las_abs_fraction(q->p.c[j-1]));
+        last=frac_div(frac_add(b,frac_mul(frac_int(j),last)),q->rate);
+        coeff=frac_add(coeff,frac_mul(c,last));
+        b=frac_mul(b,q->hi);
+    }
+    Mb x,y,z;
+    if (failure || !ln_mb_fraction(&q->work,e,QIG_BITS,&x) || !mb_exp(&y,&x,QIG_BITS) ||
+        !ln_mb_fraction(&q->work,coeff,QIG_BITS,&x) || !mb_mul(&z,&x,&y,QIG_BITS) || !dg_valid(&z)) return 0;
+    mb_neg(&y,&z);
+    mb_hull(&q->tail,&y,&z);
+    return 1;
+}
+static int qig_horner(Qig *q,const QigPoly *p,const MbJet *x,MbJet *out) {
+    Mb c;
+    if (!ln_mb_fraction(&q->work,p->c[p->degree],QIG_BITS,&c)) return 0;
+    mj_const(out,&c,x->order);
+    for (int i=p->degree-1;i>=0;i--)
+        if (!mj_mul(out,out,x,QIG_BITS) || !ln_mb_fraction(&q->work,p->c[i],QIG_BITS,&c) ||
+            !mb_add(&out->c[0],&out->c[0],&c,1,QIG_BITS)) return 0;
+    return 1;
+}
+static int qig_jet(Qig *q,const Mb *cell,int order,MbJet *out) {
+    MbJet x,p,g,v;
+    mj_const(&x,cell,order);
+    mb_set_ll(&x.c[1],1);
+    if (!qig_horner(q,&q->p,&x,&p) || !qig_horner(q,&q->g,&x,&g)) return 0;
+    if (q->root && (mj_sqrt(&v,&x,QIG_BITS)!=1 || !mj_mul(&p,&p,&v,QIG_BITS))) return 0;
+    if (!mj_exp(&v,&g,QIG_BITS)) return 0;
+    if (!q->ratio) return mj_mul(out,&p,&v,QIG_BITS);
+    Mb c;
+    return ln_mb_fraction(&q->work,q->offset,QIG_BITS,&c) &&
+           mb_add(&v.c[0],&v.c[0],&c,1,QIG_BITS) && mb_sign(&v.c[0])>0 && mj_div(out,&p,&v,QIG_BITS);
+}
+
+/* Per una cella di centro c e raggio h i pesi dei coefficienti
+ * normalizzati di grado pari k sono 2 h^(k+1)/(k+1). All'ultimo
+ * grado si usa la racchiusa del coefficiente su tutta la cella. */
+static int qig_approximate(Qig *q,int panels,Mb *result) {
+    Frac h=frac_div(frac_add(q->hi,frac_neg(q->lo)),frac_int(2*panels));
+    Frac width=frac_mul(frac_int(2),h),power=width;
+    Mb total,weight[1+QIG_ORDER/2],left;
+    if (!ln_mb_fraction(&q->work,q->lo,QIG_BITS,&left)) return 0;
+    for (int k=0;k<=QIG_ORDER;k+=2) {
+        if (!ln_mb_fraction(&q->work,frac_div(power,frac_int(k+1)),QIG_BITS,&weight[k/2])) return 0;
+        power=frac_mul(power,frac_mul(h,h));
+    }
+    mb_copy(&total,&q->tail);
+    Frac x=q->lo;
+    for (int j=0;j<panels;j++) {
+        Mb mid,right,box,u;
+        MbJet series;
+        if (!qa_work(1) || !ln_mb_fraction(&q->work,frac_add(x,h),QIG_BITS,&mid)) return 0;
+        x=frac_add(x,width);
+        if (!ln_mb_fraction(&q->work,x,QIG_BITS,&right) || !qig_jet(q,&mid,QIG_ORDER-2,&series)) return 0;
+        mb_hull(&box,&left,&right);
+        for (int k=0;k<=QIG_ORDER;k+=2) {
+            if (k==QIG_ORDER && !qig_jet(q,&box,k,&series)) return 0;
+            if (!dg_valid(&series.c[k]) || !mb_mul(&u,&weight[k/2],&series.c[k],QIG_BITS) ||
+                !mb_add(&total,&total,&u,1,QIG_BITS)) return 0;
+        }
+        mb_copy(&left,&right);
+    }
+    return !failure && frac_same(x,q->hi) && mb_mul(result,&total,&q->scale,QIG_BITS) && dg_valid(result);
+}
+static int prove_rounded_integral(const char *source,Verdict *answer) {
+    if (!strstr(source,"\\operatorname{Sig}") || !strstr(source,"\\int")) return 0;
+    Qig q={.work=la_work()};
+    int initial=atom_count;
+    size_t start=arena_used;
+    int parsed=qig_read(&q,source);
+    atom_count=initial;
+    arena_used=start;
+    if (!parsed || failure) return 0;
+    int span=q.infinite?4*(q.digits+6):0;
+    mb_set_ll(&q.tail,0);
+    if (q.infinite && !qig_tail(&q,span)) return 0;
+    for (int n=2;n<=QIG_PANELS;n*=2) {
+        Mb enclosure;
+        DgDecimal a,b;
+        Frac left,right;
+        if (!qig_approximate(&q,n,&enclosure) || !ln_fraction_mf(&q.work,&enclosure.lo,&left) ||
+            !ln_fraction_mf(&q.work,&enclosure.hi,&right) || frac_cmp(left,right)>0 ||
+            !dg_endpoint(left,q.digits,&a) || !dg_endpoint(right,q.digits,&b)) return 0;
+        if (a.coefficient!=b.coefficient || a.exponent!=b.exponent) continue;
+        Frac value=frac_mul(frac_int(a.coefficient),frac_integer_power(frac_int(10),frac_int(a.exponent)));
+        int truth=frac_same(value,q.goal);
+        if (failure || qa_stopped) return 0;
+        start_algebraic_certificate(source,"rounded-integral");
+        cert_add("panels %d %d\nrounded %lld %d\n",n,span,a.coefficient,a.exponent);
+        if (q.infinite) proof_add("Bound the tail after %d exponential decay lengths by integrating an absolute polynomial majorant times the decaying exponential. ",span);
+        proof_add("Split the finite interval into %d equal panels. Integrate the even midpoint Taylor terms of degrees zero, two and four and enclose the sixth-order remainder on each full panel. Both endpoints round to $%lld\\cdot10^{%d}$.",n,a.coefficient,a.exponent);
+        return checked_algebraic_answer(source,answer,truth,"by interval Taylor integration with a checked remainder");
+    }
+    return 0;
+}
+
+
+/* =============================================================================
+ * 336. CONNESSIONE E CARDINALITÀ DI UNA PARTE E DEL COMPLEMENTARE
+ * =============================================================================
+ *
+ * Si astrae la partizione di uno spazio in due parti. I tagli delle
+ * cardinalità sono esattamente quelli osservabili e quelli necessari
+ * alle regole geometriche. Un profilo non escluso non è necessariamente
+ * realizzabile; per confutare serve sempre uno spazio concreto.
+ */
+enum { COC_SIZE=1,COC_DIM,COC_CONN,COC_PATH,COC_CONVEX,COC_BOUNDED };
+enum { COC_COUNT=4,COC_CONT=6,COC_STATES=8 };
+typedef struct { int kind,side,neg,mask; } CocFact;
+typedef struct {
+    TpInput scan;
+    int space,letter,param,dim,n,split;
+    CocFact facts[64];
+} CocQuery;
+typedef struct { int a[2],conn[3],convex,bounded; } CocRow;
+
+/* L'esponente può essere una lettera dichiarata o un naturale
+ * positivo fissato. Le disuguaglianze sul parametro distinguono
+ * soltanto uno, due e le dimensioni maggiori di due. */
+static int coc_dimension(CocQuery *q,int power) {
+    TpInput *s=&q->scan;
+    int group=power && tp_take(s,"{"),v;
+    tp_skip(s);
+    if (q->param) {
+        if (tp_letter(s)!=q->param) return 0;
+        v=-1;
+    } else {
+        if (power && !group) {
+            if (!isdigit((unsigned char)*s->at)) return 0;
+            v=*s->at++-'0';
+        } else if (!tp_number(s,&v)) return 0;
+        if (v<=0) return 0;
+    }
+    if ((group && !tp_take(s,"}")) || (q->dim && q->dim!=v)) return 0;
+    q->dim=v;
+    return 1;
+}
+static int coc_ambient(CocQuery *q) {
+    TpInput *s=&q->scan;
+    if (q->space) return tp_letter(s)==q->space;
+    return tp_take(s,"\\mathbb{R}") && tp_take(s,"^") && coc_dimension(q,1);
+}
+static int coc_side(CocQuery *q) {
+    TpInput *s=&q->scan;
+    tp_skip(s);
+    if (*s->at==q->letter) { s->at++; return 0; }
+    if (!coc_ambient(q)) return -1;
+    if (!tp_take(s,"\\setminus")) return 2;
+    return tp_letter(s)==q->letter?1:-1;
+}
+
+/* Maschera delle classi che verificano il confronto. Infinito
+ * distingue tutti e soli i cardinali infiniti, non un cardinale
+ * particolare fra questi. */
+static int coc_mask(TpInput *s,int size,int *mask) {
+    int op=tp_take(s,"\\le")?3:tp_take(s,"\\ge")?6:tp_take(s,"<")?1:
+           tp_take(s,">")?4:tp_take(s,"=")?2:tp_take(s,"\\ne")?5:0;
+    if (!op) return 0;
+    int b;
+    if (size && tp_take(s,"\\infty")) {
+        if (op!=1 && op!=2) return 0;
+        *mask=op==1?15:240;
+        return 1;
+    }
+    if (size && tp_take(s,"\\aleph_0")) b=COC_COUNT;
+    else if (size && tp_take(s,"|")) {
+        if (!tp_take(s,"\\mathbb{R}") || !tp_take(s,"|")) return 0;
+        b=COC_CONT;
+    } else if (!tp_number(s,&b) || b>2) return 0;
+    *mask=0;
+    for (int i=0;i<COC_STATES;i++) if (op&(i<b?1:i==b?2:4)) *mask|=1<<i;
+    return 1;
+}
+static int coc_conditions(CocQuery *q,int goal,int depth) {
+    if (depth>24 || !qa_work(1)) return 0;
+    TpInput *s=&q->scan;
+    do {
+        if (tp_take(s,"(")) {
+            if (!coc_conditions(q,goal,depth+1) || !tp_take(s,")")) return 0;
+            continue;
+        }
+        CocFact f={.neg=tp_take(s,"\\neg")};
+        if (tp_take(s,"|")) {
+            f.kind=COC_SIZE;
+            f.side=coc_side(q);
+            if (f.side<0 || f.side>1 || !tp_take(s,"|") || !coc_mask(s,1,&f.mask)) return 0;
+        } else if (tp_take(s,"\\operatorname")) {
+            if (tp_take(s,"{Manifold}")) {
+                if (goal || f.neg || !q->space || !tp_take(s,"(") || tp_letter(s)!=q->space ||
+                    !tp_take(s,",") || !coc_dimension(q,0) || !tp_take(s,")")) return 0;
+                continue;
+            }
+            f.kind=tp_take(s,"{Connected}")?COC_CONN:tp_take(s,"{PathConnected}")?COC_PATH:
+                   tp_take(s,"{Convex}")?COC_CONVEX:tp_take(s,"{Bounded}")?COC_BOUNDED:0;
+            if (!f.kind || !tp_take(s,"(") || (f.side=coc_side(q))<0 || !tp_take(s,")") ||
+                (f.kind>=COC_CONVEX && (f.side || q->space))) return 0;
+        } else {
+            if (!q->param || tp_letter(s)!=q->param || !coc_mask(s,0,&f.mask)) return 0;
+            f.kind=COC_DIM;
+        }
+        if (q->n==64) return 0;
+        q->facts[q->n++]=f;
+    } while (tp_take(s,"\\land"));
+    return 1;
+}
+static int coc_parse(CocQuery *q) {
+    TpInput *s=&q->scan;
+    while (!q->letter) {
+        if (!tp_take(s,"\\forall")) return 0;
+        int x=tp_letter(s);
+        if (!x || x==q->param || x==q->space) return 0;
+        if (tp_take(s,"\\in")) {
+            if (!q->space && tp_take(s,"\\mathbf{Top}")) q->space=x;
+            else if (!q->param && tp_take(s,"\\mathbb{N}")) q->param=x;
+            else return 0;
+        } else {
+            if (!tp_take(s,"\\subseteq") || !coc_ambient(q)) return 0;
+            q->letter=x;
+        }
+    }
+    if (!tp_take(s,"(") || !coc_conditions(q,0,0) || !q->dim || !tp_take(s,"\\implies")) return 0;
+    q->split=q->n;
+    if (!coc_conditions(q,1,0) || !tp_take(s,")")) return 0;
+    tp_skip(s);
+    return !*s->at;
+}
+static int coc_holds(const CocQuery *q,const CocRow *r,int d,int start,int end) {
+    for (int i=start;i<end;i++) {
+        CocFact t=q->facts[i];
+        int b=t.kind==COC_DIM?(t.mask>>(d>2?3:d))&1:
+              t.kind==COC_SIZE?(t.mask>>r->a[t.side])&1:
+              t.kind==COC_CONN?r->conn[t.side]>=1:t.kind==COC_PATH?r->conn[t.side]==2:
+              t.kind==COC_CONVEX?r->convex:r->bounded;
+        if (b==t.neg) return 0;
+    }
+    return 1;
+}
+
+/* Un sottoinsieme connesso euclideo con due punti distinti si
+ * proietta su un intervallo non degenere. In dimensione almeno due
+ * una palla privata di meno del continuo di punti ammette ancora
+ * cammini poligonali. Ciò vale in ogni carta di una varietà. */
+static int coc_possible(CocRow r,int d,int manifold) {
+    if (!manifold) {
+        if (r.a[0]>COC_CONT || r.a[1]>COC_CONT || (r.a[0]<COC_CONT && r.a[1]<COC_CONT)) return 0;
+        if ((r.convex && r.conn[0]!=2) || (r.a[0]<2 && (!r.convex || !r.bounded))) return 0;
+        if (r.convex && r.bounded && d>=2 && r.conn[1]!=2) return 0;
+    }
+    for (int i=0;i<2;i++) {
+        if (r.a[i]<2 && r.conn[i]!=2) return 0;
+        if (!manifold && r.conn[i] && r.a[i]>1 && r.a[i]<COC_CONT) return 0;
+        if (r.conn[2] && d>=2 && r.a[1-i]<COC_CONT && r.conn[i]!=2) return 0;
+    }
+    return 1;
+}
+
+/* Ogni modello usa lo spazio euclideo della dimensione indicata.
+ * I complementari di un iperpiano e della sfera sono sconnessi.
+ * Lo scambio delle due parti scambia anche le loro proprietà. */
+static CocRow coc_model(int d,int model) {
+    CocRow r={{COC_CONT,COC_CONT},{2,2,2},1,1};
+    switch (model) {
+        case 1: r.a[0]=1; r.conn[1]=d>1?2:0; break;
+        case 2: r.a[0]=2; r.convex=r.conn[0]=0; r.conn[1]=d>1?2:0; break;
+        case 3: r.bounded=d==1; r.conn[1]=0; r.a[0]=d==1?1:COC_CONT; break;
+        case 4: r.convex=r.conn[1]=0; if (d==1) r.a[0]=2,r.conn[0]=0; break;
+        case 5: r.conn[1]=d>1?2:0; break;
+        case 6: r.a[0]=0; break;
+        case 7: r.bounded=0; r.a[1]=0; break;
+        case 8: r.bounded=r.convex=r.conn[0]=0; if (d==1) r.a[1]=1; break;
+    }
+    return r;
+}
+static int prove_connected_complements(const char *source,Verdict *answer) {
+    if (!strstr(source,"\\subseteq") || !strstr(source,"\\implies") ||
+        (!strstr(source,"\\mathbb{R}") && !strstr(source,"{Manifold}"))) return 0;
+    CocQuery q={.scan={.at=source}};
+    if (!coc_parse(&q)) return 0;
+    int low=q.param?1:q.dim,high=q.param?3:q.dim;
+    int cases=0;
+    for (int d=low;;d++) {
+        for (int model=1;model<=8;model++) {
+            CocRow r=coc_model(d,model);
+            if (coc_holds(&q,&r,d,0,q.split) && !coc_holds(&q,&r,d,q.split,q.n)) {
+                static const char *names[]={"","the origin","two distinct points","a coordinate hyperplane",
+                    "the unit sphere","the closed unit ball","the empty set","the whole space","the complement of a coordinate hyperplane"};
+                start_algebraic_certificate(source,"connected-parts");
+                cert_add("model %d %d\n",d,model);
+                proof_add("In $\\mathbb{R}^{%d}$ take $%c$ to be %s. All the hypotheses hold and the conclusion fails.",d,q.letter,names[model]);
+                return checked_algebraic_answer(source,answer,0,"by a Euclidean countermodel");
+            }
+        }
+        if (d==high) break;
+    }
+    for (int d=low;;d++) {
+        for (int i=0;i<64;i++) for (int j=0;j<9;j++) {
+            if (!qa_work(1)) return 0;
+            for (int k=0;k<(q.space?2:4);k++) {
+                CocRow r={{i%8,i/8},{j%3,j/3,q.space?2*k:2},k&1,k>>1};
+                if (!coc_possible(r,d,q.space) || !coc_holds(&q,&r,d,0,q.split)) continue;
+                if (!coc_holds(&q,&r,d,q.split,q.n)) return 0;
+                cases++;
+            }
+        }
+        if (d==high) break;
+    }
+    start_algebraic_certificate(source,"connected-parts");
+    cert_add("cover %d\n",cases);
+    proof_add("Separate the possible cardinalities of $%c$ and its complement at finite sizes, countability and the continuum. ",q.letter);
+    if (!q.space) proof_add("A coordinate projection separating two points of a connected set contains an interval. A convex set contains its segments. Outside a bounded convex set in dimension at least two, extend rays from an interior or boundary member to a common enclosing sphere. ");
+    proof_add("In a ball of dimension at least two, choose an intermediate point on a transverse segment. Each forbidden point rules out at most two choices. Fewer than continuum many exclusions leave a polygonal path. ");
+    if (q.space) proof_add("Connectedness gives a chain of overlapping chart balls and removal leaves a point in every overlap. ");
+    proof_add("All %d remaining profiles satisfy the conclusion.",cases);
+    return checked_algebraic_answer(source,answer,1,"by cardinal and connectedness bounds on complementary sets");
+}
+
+
+/* =============================================================================
+ * 337. PROPRIETÀ METRICHE E SPAZIO DI HAUSDORFF
+ * =============================================================================
+ *
+ * Si incrociano i vincoli topologici con quelli della metrica
+ * specificata. Il funtore delle parti chiuse limitate non vuote
+ * conserva e riflette limitatezza, totale limitatezza e completezza.
+ * I modelli per i controesempi e per le esistenze hanno invece
+ * metriche esplicite; l'omeomorfismo non trasporta la completezza.
+ */
+enum { MCX_ALL=1,MCX_SUB,MCX_SET,MCX_UNIT,MCX_SOME };
+enum { MCX_COMPLETE=1,MCX_TOTAL=2,MCX_BOUNDED=4,MCX_DISCRETE=8,MCX_SEP=16,
+       MCX_COMPACT=32,MCX_CARD,MCX_INDISCRETE,MCX_METRIC,MCX_HOME };
+typedef struct { int op,x,negative; unsigned cards; } McxTest;
+typedef struct {
+    TpInput scan;
+    int mode,spaces,x[2],d[2],count,split,haus,continuity;
+    McxTest fact[48];
+} Mcx;
+static int mcx_index(const Mcx *q,int letter,int metric) {
+    for (int i=0;i<q->spaces;i++) if (letter && letter==(metric?q->d[i]:q->x[i])) return i;
+    return -1;
+}
+static int mcx_dist(TpInput *s) {
+    return tp_take(s,"\\mathrm{Dist}") && tp_take(s,"(");
+}
+static int mcx_bind(Mcx *q) {
+    TpInput *s=&q->scan;
+    int some=tp_take(s,"\\exists");
+    if (!some && !tp_take(s,"\\forall")) return 0;
+    tp_skip(s);
+    if (*s->at=='(') {
+        q->mode=some?MCX_SOME:MCX_ALL;
+        do {
+            if (q->spaces>=(some?2:1) || !tp_take(s,"(")) return 0;
+            int x=tp_letter(s);
+            if (!x || !tp_take(s,",")) return 0;
+            int d=tp_letter(s);
+            if (!d || d==x || !tp_take(s,")") || s->names[x] || s->names[d]) return 0;
+            s->names[x]=s->names[d]=1;
+            q->x[q->spaces]=x; q->d[q->spaces++]=d;
+        } while (tp_take(s,","));
+        return tp_take(s,"\\in") && tp_take(s,"\\mathbf{Met}");
+    }
+    int x=tp_letter(s);
+    if (some || !x) return 0;
+    q->x[0]=x; q->spaces=1;
+    if (tp_take(s,"\\subseteq")) {
+        q->mode=MCX_SUB;
+        if (!tp_take(s,"\\mathbb{R}")) return 0;
+        if (tp_take(s,"^")) {
+            int v,br=tp_take(s,"{");
+            if (!tp_number(s,&v) || !v || (!br && v>9) || (br && !tp_take(s,"}"))) return 0;
+        }
+        return 1;
+    }
+    if (!tp_take(s,"\\in") || !tp_take(s,"\\mathbf{Set}")) return 0;
+    q->mode=MCX_SET;
+    if (!tp_take(s,"\\exists")) return 1;
+    int d=tp_letter(s);
+    if (!d || x==d || !tp_take(s,"\\in") || !mcx_dist(s) || tp_letter(s)!=x || !tp_take(s,")")) return 0;
+    q->mode=MCX_UNIT;q->d[0]=d;
+    return 1;
+}
+static int mcx_hyperspace(Mcx *q) {
+    TpInput *s=&q->scan;
+    if (!tp_take(s,"\\operatorname{ClosedBounded}") || !tp_take(s,"(")) return -1;
+    int x=mcx_index(q,tp_letter(s),0);
+    if (x<0 || !q->d[x] || !tp_take(s,",") || tp_letter(s)!=q->d[x] || !tp_take(s,")")) return -1;
+    q->haus=1;
+    return x;
+}
+static int mcx_hausdorff(TpInput *s,int d) {
+    return d && tp_take(s,"\\operatorname{HausdorffDistance}") && tp_take(s,"_") && sp_named(s,d);
+}
+static int mcx_property(Mcx *q,McxTest *f) {
+    TpInput *s=&q->scan;
+    if (tp_take(s,"|")) {
+        f->op=MCX_CARD;
+        if ((f->x=mcx_index(q,tp_letter(s),0))<0 || !tp_take(s,"|")) return 0;
+        if (tp_take(s,"<")) { if (!tp_take(s,"\\infty")) return 0; f->cards=7; }
+        else if (tp_take(s,"=")) { if (!tp_take(s,"\\infty")) return 0; f->cards=24; }
+        else if (tp_take(s,"\\le")) {
+            if (tp_take(s,"\\aleph_0")) f->cards=15;
+            else if (tp_take(s,"1")) f->cards=3;
+            else return 0;
+        } else if (tp_take(s,"\\ge") && tp_take(s,"2")) f->cards=28;
+        else if (tp_take(s,">") && tp_take(s,"\\aleph_0")) f->cards=16;
+        else return 0;
+        return 1;
+    }
+    if (tp_take(s,"\\operatorname{Metrizable}")) {
+        f->op=MCX_INDISCRETE;
+        if (!tp_take(s,"(") || !tp_take(s,"(") || (f->x=mcx_index(q,tp_letter(s),0))<0) return 0;
+        return tp_take(s,",") && tp_take(s,"\\{") && tp_take(s,"\\emptyset") && tp_take(s,",") &&
+               tp_letter(s)==q->x[f->x] && tp_take(s,"\\}") && tp_take(s,")") && tp_take(s,")");
+    }
+    if (q->mode==MCX_SET) return 0;
+    if (tp_take(s,"\\operatorname{Topology}")) {
+        f->op=MCX_DISCRETE;
+        if (!tp_take(s,"(") || (f->x=mcx_index(q,tp_letter(s),0))<0 || !q->d[f->x]) return 0;
+        return tp_take(s,",") && tp_letter(s)==q->d[f->x] && tp_take(s,")") && tp_take(s,"=") &&
+               tp_take(s,"\\mathcal{P}") && tp_take(s,"(") && tp_letter(s)==q->x[f->x] && tp_take(s,")");
+    }
+    if (tp_take(s,"\\operatorname{HausdorffDistance}")) {
+        if (!tp_take(s,"_")) return 0;
+        int br=tp_take(s,"{");
+        f->op=MCX_METRIC;
+        f->x=mcx_index(q,tp_letter(s),1);
+        return f->x>=0 && (!br || tp_take(s,"}")) && tp_take(s,"\\in") && mcx_dist(s) &&
+               mcx_hyperspace(q)==f->x && tp_take(s,")");
+    }
+    if (tp_take(s,"\\operatorname")) {
+        f->op=tp_take(s,"{Complete}")?MCX_COMPLETE:tp_take(s,"{Bounded}")?MCX_BOUNDED:
+            tp_take(s,"{TotallyBounded}")?MCX_TOTAL:tp_take(s,"{Discrete}")?MCX_DISCRETE:
+            tp_take(s,"{Separable}")?MCX_SEP:tp_take(s,"{Compact}")?MCX_COMPACT:0;
+        if (!f->op || !tp_take(s,"(")) return 0;
+        tp_skip(s);
+        int hyper=*s->at=='\\';
+        if (hyper && (f->op==MCX_DISCRETE || f->op==MCX_SEP)) return 0;
+        f->x=hyper?mcx_hyperspace(q):mcx_index(q,tp_letter(s),0);
+        if (f->x<0) return 0;
+        if (f->op<=MCX_BOUNDED && (!q->d[f->x] || !tp_take(s,",") ||
+            !(hyper?mcx_hausdorff(s,q->d[f->x]):tp_letter(s)==q->d[f->x]))) return 0;
+        return tp_take(s,")");
+    }
+    int name=tp_letter(s);
+    if ((f->x=mcx_index(q,name,1))>=0) {
+        int x=q->x[f->x];
+        f->op=MCX_METRIC; q->continuity=1;
+        return tp_take(s,"\\in") && tp_take(s,"C") && tp_take(s,"(") && tp_letter(s)==x &&
+               tp_take(s,"\\times") && tp_letter(s)==x && tp_take(s,",") && tp_take(s,"\\mathbb{R}") && tp_take(s,")");
+    }
+    f->op=MCX_HOME;
+    f->x=mcx_index(q,name,0);
+    return q->spaces==2 && !f->negative && f->x>=0 && tp_take(s,"\\cong") && tp_letter(s)==q->x[1-f->x];
+}
+static int mcx_read(Mcx *q) {
+    TpInput *s=&q->scan;
+    if (!mcx_bind(q)) return 0;
+    int par=tp_take(s,"(");
+    for (;;) {
+        McxTest f={.negative=tp_take(s,"\\neg")};
+        if (q->count>=48 || !mcx_property(q,&f)) return 0;
+        q->fact[q->count++]=f;
+        if (tp_take(s,"\\land")) continue;
+        if (!q->split && q->mode!=MCX_SOME && q->mode!=MCX_UNIT && tp_take(s,"\\implies")) {
+            q->split=q->count; continue;
+        }
+        break;
+    }
+    if (par && !tp_take(s,")")) return 0;
+    tp_skip(s);
+    return !*s->at;
+}
+
+
+/* Le cinque classi di taglia sono vuoto, singoletto, finito
+ * con almeno due punti, infinito numerabile, non numerabile.
+ * N, il discreto uniforme numerabile e le successioni senza limite
+ * nello spazio hanno la stessa topologia, con metriche differenti. */
+typedef struct { int size,flags,topology;const char *name; } McxModel;
+static const McxModel mcx_examples[]={
+    {0,0,0,NULL},
+    {0,31,1,"the empty space"},
+    {1,31,2,"a singleton"},
+    {2,31,3,"a two-point discrete space"},
+    {3,MCX_COMPLETE|MCX_BOUNDED|MCX_DISCRETE|MCX_SEP,4,"the positive integers with the unit discrete metric"},
+    {3,MCX_COMPLETE|MCX_DISCRETE|MCX_SEP,4,"the positive integers in the real line"},
+    {3,MCX_TOTAL|MCX_BOUNDED|MCX_DISCRETE|MCX_SEP,4,"the reciprocal positive integers in the real line"},
+    {4,MCX_COMPLETE|MCX_SEP,5,"the Euclidean real line"},
+    {4,MCX_TOTAL|MCX_BOUNDED|MCX_SEP,5,"the open unit interval"},
+    {4,MCX_COMPLETE|MCX_TOTAL|MCX_BOUNDED|MCX_SEP,6,"the closed unit interval"},
+    {4,MCX_COMPLETE|MCX_BOUNDED|MCX_DISCRETE,7,"the real numbers with the unit discrete metric"},
+    {3,MCX_SEP,8,"the rationals in the real line"}
+};
+static int mcx_grammar(const char *source) {
+    Mcx q={.scan={.at=source}};
+    return mcx_read(&q);
+}
+static int mcx_admissible(int sz,int flags) {
+    if (sz<3) return flags==31;
+    if (sz==3 && !(flags&MCX_SEP)) return 0;
+    if ((flags&MCX_TOTAL) && (!(flags&MCX_BOUNDED) || !(flags&MCX_SEP))) return 0;
+    if ((flags&MCX_DISCRETE) && (((flags&MCX_TOTAL) && (flags&MCX_COMPLETE)) ||
+        (sz==4 && (flags&MCX_SEP)))) return 0;
+    return 1;
+}
+static int mcx_test(const Mcx *q,const McxModel *a,const McxModel *b) {
+    int valid=1;
+    for (int i=0;i<q->count;i++) {
+        McxTest f=q->fact[i];
+        const McxModel *x=f.x?b:a;
+        if (!x) return 0;
+        int ok=f.op==MCX_CARD?!!(f.cards&(1u<<x->size)):f.op==MCX_INDISCRETE?x->size<2:
+            f.op==MCX_COMPACT?(x->flags&(MCX_COMPLETE|MCX_TOTAL))==(MCX_COMPLETE|MCX_TOTAL):
+            f.op==MCX_HOME?b && a->topology==b->topology:f.op==MCX_METRIC?1:!!(x->flags&f.op);
+        if (ok==f.negative) {
+            if (i<q->split) return 1;
+            valid=0;
+        }
+    }
+    return valid;
+}
+static int prove_metric_properties(const char *source,Verdict *answer) {
+    if ((!strstr(source,"\\mathbf{Met}") && !strstr(source,"\\mathbf{Set}") &&
+         !strstr(source,"\\subseteq")) || (!strstr(source,"\\forall") && !strstr(source,"\\exists"))) return 0;
+    Mcx q={.scan={.at=source}};
+    if (!mcx_read(&q)) return 0;
+    int first=0,second=0,count=0;
+    if (q.mode!=MCX_UNIT) {
+        int n=(int)(sizeof mcx_examples/sizeof *mcx_examples);
+        for (int i=1;i<n && !first;i++) {
+            if (q.mode==MCX_SUB && (i==4 || i==10)) continue;
+            for (int j=q.spaces==2?1:0;j<(q.spaces==2?n:1);j++) {
+                if (!qa_work(1)) return 0;
+                if (mcx_test(&q,&mcx_examples[i],&mcx_examples[j])==(q.mode==MCX_SOME)) {
+                    first=i;second=j;break;
+                }
+            }
+        }
+        if (!first && q.mode==MCX_SOME) return 0;
+    }
+    if (!first) {
+        for (int size=0;size<=4;size++) for (int flags=0;flags<=31;flags++) {
+            if (!mcx_admissible(size,flags)) continue;
+            if (q.mode==MCX_SUB && !(flags&MCX_SEP)) continue;
+            int unit=MCX_COMPLETE|MCX_BOUNDED|MCX_DISCRETE;
+            if (size<4) unit|=MCX_SEP;
+            if (size<3) unit|=MCX_TOTAL;
+            if ((q.mode==MCX_UNIT || q.mode==MCX_SET) && flags!=unit) continue;
+            McxModel x={size,flags,0,NULL};
+            if (!qa_work(1) || !mcx_test(&q,&x,NULL)) return 0;
+            count++;
+        }
+    }
+    start_algebraic_certificate(source,"metric-properties");
+    if (first) {
+        cert_add("spaces %d %d\n",first,second);
+        proof_add("Use %s",mcx_examples[first].name);
+        if (second) proof_add(" and %s",mcx_examples[second].name);
+        proof_add(". ");
+        if (second && first!=second && mcx_examples[first].topology==mcx_examples[second].topology)
+            proof_add("The spaces are homeomorphic by a bijection of discrete spaces or by a strictly increasing bijection of open intervals. ");
+    } else {
+        cert_add("profiles %d\n",count);
+        if (q.mode==MCX_UNIT) proof_add("Give distinct points distance one. Every Cauchy sequence is eventually constant. ");
+        if (q.mode==MCX_SET) proof_add("An indiscrete topology is metrizable exactly when it has at most one point. ");
+        if (q.mode==MCX_SUB) proof_add("A Euclidean subspace has a countable base. ");
+        if (q.mode!=MCX_SET) proof_add("Compactness is equivalent to completeness together with total boundedness. A discrete compact space is finite and a discrete separable space is countable. ");
+        proof_add("All %d admissible profiles satisfy the assertion. ",count);
+    }
+    if (q.continuity) proof_add("By the triangle inequality, a change in distance is bounded by the sum of the two argument displacements. ");
+    if (q.haus) proof_add("Mutual neighborhood containment gives the Hausdorff metric on nonempty closed bounded subsets. Singleton sets embed isometrically as a closed subspace. Finite nets give finite nets of subsets. Limits of summably close choices give the closed set limit of a Cauchy sequence. ");
+    return checked_algebraic_answer(source,answer,!first || q.mode==MCX_SOME,"by metric space profiles and witnesses");
+}
+
+
+/* =============================================================================
+ * 339. FAMIGLIE LINEARI, SUPPORTI FINITI E BASI
+ * =============================================================================
+ *
+ * Si incrociano l'indipendenza di una parte A e le tre posizioni
+ * di un vettore v: nella parte, solo nello span o fuori dallo span.
+ * Nei primi due casi si distingue se A genera, nell'ultimo se
+ * genera dopo l'aggiunta. Tutti i dodici profili si realizzano
+ * già con una o due coordinate e un'eventuale direzione mancante.
+ * I risultati per basi di dimensione arbitraria sono in ZFC.
+ */
+enum { VBF_SPACE=1,VBF_FIELD,VBF_SUBSET,VBF_VECTOR,VBF_BASIS,VBF_ALL=4095 };
+enum { VBF_SET=1,VBF_JOIN,VBF_FULL };
+typedef struct {
+    TpInput scan;
+    int space,field,set,vector,support,extension,bases;
+    unsigned ind,member,inside,spans,after;
+} Vbf;
+
+static void vbf_profiles(Vbf *q) {
+    for (int i=0;i<12;i++) {
+        unsigned bit=1u<<i;
+        int pos=i%6;
+        if (i<6) q->ind|=bit;
+        if (pos==0 || pos==2) q->member|=bit;
+        if (pos<4) q->inside|=bit;
+        if (pos<2) q->spans|=bit;
+        if (pos<2 || pos==4) q->after|=bit;
+    }
+}
+static int vbf_fresh(Vbf *q) {
+    int c=tp_letter(&q->scan);
+    return c && !q->scan.names[c]?c:0;
+}
+static int vbf_bases(Vbf *q) {
+    TpInput *s=&q->scan;
+    if (!tp_take(s,"\\operatorname{Bases}") || !tp_take(s,"(") || tp_letter(s)!=q->space || !tp_take(s,")")) return 0;
+    if (!q->bases) q->bases=1;
+    return 1;
+}
+static int vbf_prefix(Vbf *q) {
+    TpInput *s=&q->scan;
+    while (tp_take(s,"\\forall")) {
+        int c=vbf_fresh(q);
+        if (!c) return 0;
+        if (q->space && !q->set && tp_take(s,"\\subseteq")) {
+            if (tp_letter(s)!=q->space) return 0;
+            q->set=c;s->names[c]=VBF_SUBSET;
+            continue;
+        }
+        int other=0;
+        if (tp_take(s,",") && (!(other=vbf_fresh(q)) || other==c)) return 0;
+        if (!tp_take(s,"\\in")) return 0;
+        if (!q->space && !other) {
+            if (!q->field && tp_take(s,"\\mathbf{Field}")) { q->field=c;s->names[c]=VBF_FIELD; }
+            else {
+                if (!tp_take(s,"\\mathbf{Vec}") || (q->field && (!tp_take(s,"_") || !sp_named(s,q->field)))) return 0;
+                q->space=c;s->names[c]=VBF_SPACE;
+            }
+        } else if (q->space && (tp_skip(s), !strncmp(s->at,"\\operatorname{Bases}",strlen("\\operatorname{Bases}")))) {
+            if (!vbf_bases(q)) return 0;
+            s->names[c]=VBF_BASIS;
+            if (other) s->names[other]=VBF_BASIS;
+        } else if (q->space && !other && !q->vector && tp_letter(s)==q->space) {
+            q->vector=c;s->names[c]=VBF_VECTOR;
+        } else return 0;
+    }
+    return q->space!=0;
+}
+static int vbf_set(Vbf *q) {
+    TpInput *s=&q->scan;
+    int x=tp_letter(s);
+    if (s->names[x]==VBF_BASIS) return VBF_FULL;
+    if (!x || x!=q->set) return 0;
+    if (!tp_take(s,"\\cup")) return VBF_SET;
+    return q->vector && tp_take(s,"\\{") && tp_letter(s)==q->vector && tp_take(s,"\\}")?VBF_JOIN:0;
+}
+static unsigned vbf_independent(Vbf *q,int a) {
+    if (a==VBF_FULL) return VBF_ALL;
+    if (a==VBF_SET) return q->ind;
+    return q->ind&(q->member|~q->inside);
+}
+static unsigned vbf_generating(Vbf *q,int a) {
+    return a==VBF_FULL?VBF_ALL:a==VBF_SET?q->spans:q->after;
+}
+
+/* Una combinazione è specificata da due famiglie della stessa
+ * lunghezza, di scalari del campo e di vettori della parte. Il
+ * supporto vuoto è essenziale anche quando la parte è vuota. */
+static int vbf_span(Vbf *q) {
+    TpInput *s=&q->scan;
+    if (tp_take(s,"\\operatorname{Span}")) {
+        if (!tp_take(s,"(")) return 0;
+        int a=vbf_set(q);
+        return a && tp_take(s,")")?a:0;
+    }
+    tp_skip(s);
+    if (*s->at==q->space) { s->at++;return VBF_FULL; }
+    if (!q->field || !tp_take(s,"\\{") || !tp_take(s,"\\sum") || !tp_take(s,"_") || !tp_take(s,"{")) return 0;
+    int i=vbf_fresh(q);
+    if (!i || !tp_take(s,"=") || !tp_take(s,"1") || !tp_take(s,"}") || !tp_take(s,"^")) return 0;
+    int n=vbf_fresh(q);
+    if (!n || n==i) return 0;
+    int a=vbf_fresh(q);
+    if (!a || a==i || a==n || !tp_take(s,"_") || !sp_named(s,i)) return 0;
+    int v=vbf_fresh(q);
+    if (!v || v==i || v==n || v==a || !tp_take(s,"_") || !sp_named(s,i) || !tp_take(s,"\\mid") ||
+        tp_letter(s)!=n || !tp_take(s,"\\in") || !tp_take(s,"\\mathbb{N}_0") || !tp_take(s,",") ||
+        tp_letter(s)!=a || !tp_take(s,"\\in") || tp_letter(s)!=q->field || !tp_take(s,"^") || !sp_named(s,n) ||
+        !tp_take(s,",") || tp_letter(s)!=v || !tp_take(s,"\\in")) return 0;
+    int b=vbf_set(q);
+    if (!b || b==VBF_JOIN || !tp_take(s,"^") || !sp_named(s,n) || !tp_take(s,"\\}")) return 0;
+    q->support=1;
+    return b;
+}
+static int vbf_logic(Vbf *q,int min,int depth,unsigned *truth);
+static int vbf_atomic(Vbf *q,int depth,unsigned *truth) {
+    TpInput *s=&q->scan;
+    if (tp_take(s,"\\forall")) {
+        int c=vbf_fresh(q);
+        if (!c) return 0;
+        if (tp_take(s,"\\subseteq")) {
+            int a=vbf_set(q);
+            if (!a || !tp_take(s,"(") || !tp_take(s,"|") || tp_letter(s)!=c || !tp_take(s,"|") ||
+                !tp_take(s,"<") || !tp_take(s,"\\infty") || !tp_take(s,"\\implies") ||
+                !tp_take(s,"\\operatorname{Independent}") || !tp_take(s,"(") || tp_letter(s)!=c ||
+                !tp_take(s,")") || !tp_take(s,")")) return 0;
+            *truth=vbf_independent(q,a);q->support=1;
+            return 1;
+        }
+        if (!tp_take(s,"\\in") || !vbf_bases(q) || !tp_take(s,"(")) return 0;
+        s->names[c]=VBF_BASIS;
+        int ok=vbf_logic(q,1,depth+1,truth) && tp_take(s,")");
+        s->names[c]=0;
+        return ok;
+    }
+    if (tp_take(s,"\\exists")) {
+        int b=vbf_fresh(q);
+        if (!b || !tp_take(s,"\\in") || !vbf_bases(q) || !tp_take(s,"(")) return 0;
+        tp_skip(s);
+        int a,first=*s->at==b;
+        if (first) {
+            s->at++;
+            if (!tp_take(s,"\\subseteq") || !(a=vbf_set(q))) return 0;
+        } else if (!(a=vbf_set(q)) || !tp_take(s,"\\subseteq") || tp_letter(s)!=b) return 0;
+        *truth=first?vbf_generating(q,a):vbf_independent(q,a);
+        q->extension=1;
+        return tp_take(s,")");
+    }
+    if (tp_take(s,"\\operatorname{Independent}")) {
+        int a;
+        if (!tp_take(s,"(") || !(a=vbf_set(q)) || !tp_take(s,")")) return 0;
+        *truth=vbf_independent(q,a);return 1;
+    }
+    if (tp_take(s,"|")) {
+        if (s->names[tp_letter(s)]!=VBF_BASIS || !tp_take(s,"|") || !tp_take(s,"=") ||
+            !tp_take(s,"|") || s->names[tp_letter(s)]!=VBF_BASIS || !tp_take(s,"|")) return 0;
+        *truth=VBF_ALL;q->bases=2;return 1;
+    }
+    tp_skip(s);
+    if (!strncmp(s->at,"\\operatorname{Bases}",strlen("\\operatorname{Bases}"))) {
+        if (!vbf_bases(q)) return 0;
+        int ne=tp_take(s,"\\ne");
+        if ((!ne && !tp_take(s,"=")) || !tp_take(s,"\\emptyset")) return 0;
+        *truth=ne?VBF_ALL:0;
+        return 1;
+    }
+    tp_skip(s);
+    if (q->vector && *s->at==q->vector) {
+        s->at++;
+        int neg=tp_take(s,"\\notin");
+        if (!neg && !tp_take(s,"\\in")) return 0;
+        tp_skip(s);
+        if (q->set && *s->at==q->set) { s->at++;*truth=q->member; }
+        else {
+            int span=vbf_span(q);
+            if (!span) return 0;
+            *truth=span==VBF_SET?q->inside:VBF_ALL;
+        }
+        if (neg) *truth^=VBF_ALL;
+        return 1;
+    }
+    if (s->names[(unsigned char)*s->at]==VBF_SUBSET || s->names[(unsigned char)*s->at]==VBF_BASIS) {
+        int a=vbf_set(q);
+        if (!a || !tp_take(s,"\\in") || !vbf_bases(q)) return 0;
+        *truth=vbf_generating(q,a)&vbf_independent(q,a);return 1;
+    }
+    int a=vbf_span(q),b;
+    if (!a || !tp_take(s,"=") || !(b=vbf_span(q))) return 0;
+    if (a==b) *truth=VBF_ALL;
+    else if (a==VBF_FULL || b==VBF_FULL) *truth=vbf_generating(q,a==VBF_FULL?b:a);
+    else *truth=q->inside;
+    return 1;
+}
+static int vbf_logic(Vbf *q,int min,int depth,unsigned *truth) {
+    if (depth>32 || !qa_work(1)) return 0;
+    TpInput *s=&q->scan;
+    if (tp_take(s,"\\neg")) {
+        if (!vbf_logic(q,5,depth+1,truth)) return 0;
+        *truth^=VBF_ALL;
+    } else if (tp_take(s,"(")) {
+        if (!vbf_logic(q,1,depth+1,truth) || !tp_take(s,")")) return 0;
+    } else if (!vbf_atomic(q,depth,truth)) return 0;
+    while (min<=4) {
+        int op=tp_take(s,"\\land")?4:min<=3 && tp_take(s,"\\lor")?3:
+               min<=2 && tp_take(s,"\\implies")?2:min<=1 && tp_take(s,"\\iff")?1:0;
+        if (!op) break;
+        unsigned r;
+        if (!vbf_logic(q,op+(op!=2),depth+1,&r)) return 0;
+        if (op==4) *truth&=r;
+        else if (op==3) *truth|=r;
+        else if (op==2) *truth=(VBF_ALL^*truth)|r;
+        else *truth=VBF_ALL^(*truth^r);
+    }
+    return 1;
+}
+static int vbf_read(Vbf *q,unsigned *truth) {
+    vbf_profiles(q);
+    if (!vbf_prefix(q) || !vbf_logic(q,1,0,truth)) return 0;
+    tp_skip(&q->scan);
+    return !*q->scan.at;
+}
+static int vbf_grammar(const char *source) {
+    if (!strstr(source,"\\mathbf{Vec}")) return 0;
+    Vbf q={.scan={.at=source}};
+    unsigned bits;
+    return vbf_read(&q,&bits);
+}
+static int prove_linear_families(const char *source,Verdict *answer) {
+    if (!strstr(source,"\\mathbf{Vec}")) return 0;
+    Vbf q={.scan={.at=source}};
+    unsigned bits;
+    if (!vbf_read(&q,&bits)) return 0;
+    int row=0;
+    while (row<12 && (bits&(1u<<row))) row++;
+    start_algebraic_certificate(source,"linear-families");
+    cert_add("classes %u %d\n",bits,row==12?0:row+1);
+    if (q.support) proof_add("A linear relation has finite support. The empty combination gives zero. ");
+    if (q.bases) proof_add("A chain of independent subsets has independent union by finite support. A maximal independent subset spans the available vectors. ");
+    if (q.extension) proof_add("Apply Zorn's lemma to independent sets containing the given part or contained in the given generating family. ");
+    if (q.bases==2) proof_add("Finite exchange compares finite bases. For infinite bases the union of the finite supports of one basis in the other must contain the entire other basis. Compare both directions. ");
+    if (q.vector) proof_add("Adjoining an existing member leaves the set unchanged. A new vector in the span creates a dependence. A vector outside the span preserves independence. ");
+    if (row==12) proof_add("The assertion holds in all twelve possible profiles.");
+    else {
+        int k=row%6,dim=k<2?1:k==5?3:2;
+        proof_add("Take the coordinate space $\\mathbb{R}^{%d}$",dim);
+        if (q.set) proof_add(" with $%c=%s$",q.set,row<6?"\\{e_1\\}":"\\{0,e_1\\}");
+        if (q.vector) proof_add(" and $%c=%s$",q.vector,k>=4?"e_2":(k&1)?"2e_1":"e_1");
+        proof_add(". This realizes failing profile %d.",row+1);
+    }
+    return checked_algebraic_answer(source,answer,row==12,"by finite support and basis extension in ZFC");
+}
+
+
+/* =============================================================================
+ * 326. CONFRONTI DI GRANDEZZE ADIMENSIONALI
+ * =============================================================================
+ *
+ * Si calcolano i segni delle differenze, anche per le catene.
+ * Tutte le espressioni devono essere definite, comprese quelle
+ * che seguono un confronto falso. Non si arrotondano i dati.
+ */
+typedef struct { DgTree tree; int n,term[64],allowed[64]; } DgOrder;
+static int dgo_operator(TpInput *s) {
+    return tp_take(s,"=")?2:tp_take(s,"<")?1:tp_take(s,">")?4:
+           tp_take(s,"\\le") || tp_take(s,"\\leq")?3:tp_take(s,"\\ge") || tp_take(s,"\\geq")?6:
+           tp_take(s,"\\ne") || tp_take(s,"\\neq")?5:0;
+}
+static int dgo_group(TpInput *s) {
+    tp_skip(s);
+    if (*s->at!='(') return 0;
+    int level=1;
+    const char *p=s->at+1;
+    while (*p && level>0) {
+        if (*p=='(') level++;
+        else if (*p==')') level--;
+        else if (strchr("=<>",*p) || (*p=='\\' && (!strncmp(p,"\\le",3) || !strncmp(p,"\\ge",3) || !strncmp(p,"\\ne",3)))) return 1;
+        p++;
+    }
+    return 0;
+}
+static int dgo_read(DgOrder *q,int depth) {
+    if (depth>32 || !qa_work(1)) return 0;
+    DgTree *t=&q->tree;
+    TpInput *s=&t->input;
+    do {
+        if (dgo_group(s)) {
+            s->at++;
+            if (!dgo_read(q,depth+1) || !tp_take(s,")")) return 0;
+        } else {
+            DgVector a=dg_read(t,1,0);
+            int start=q->n,rel;
+            if (!a.n) return 0;
+            while ((rel=dgo_operator(s))) {
+                DgVector b=dg_read(t,1,0);
+                if (b.n!=a.n || (a.n!=1 && rel!=2) || t->bad || q->n+a.n>64) return 0;
+                for (int j=0;j<a.n;j++) {
+                    q->term[q->n]=dg_term(t,'-',a.v[j],b.v[j]);
+                    q->allowed[q->n++]=rel;
+                }
+                a=b;
+            }
+            if (start==q->n) return 0;
+        }
+    } while (tp_take(s,"\\land"));
+    return !failure && !t->bad;
+}
+static int dgo_bounds(DgOrder *q,int bits,char *signs,int *truth) {
+    DgTree *t=&q->tree;
+    DgBound *v=calloc((size_t)t->used+1,sizeof *v);
+    if (!v) return 0;
+    LaWork w=la_work();
+    int ok=0;
+    *truth=1;
+    for (int i=1;i<=t->used;i++) if (!dg_eval(&w,&t->term[i],v,i,bits)) goto done;
+    for (int j=0;j<q->n;j++) {
+        DgBound *a=&v[q->term[j]];
+        int s=a->exact?frac_sign(a->value):mb_sign(&a->box);
+        if (!a->exact && !s && !mb_is_zero(&a->box)) goto done;
+        signs[j]="-0+"[s+1];
+        if (!(q->allowed[j]&(1<<(s+1)))) *truth=0;
+    }
+    signs[q->n]=0;
+    ok=!failure;
+done:
+    free(v);
+    return ok;
+}
+static int prove_quantity_order(const char *source,Verdict *answer) {
+    DgOrder q={.tree={.input={.at=source}}};
+    if (!dgo_read(&q,0)) return 0;
+    tp_skip(&q.tree.input);
+    if (*q.tree.input.at) return 0;
+    int bits=96,truth;
+    char signs[65];
+    while (!dgo_bounds(&q,bits,signs,&truth)) {
+        if (bits>=384 || qa_stopped || failure) {
+            *answer=(Verdict){.outcome=NOT_PROVED,.reason="the quantities were undefined or their order could not be separated"};
+            return 1;
+        }
+        bits*=2;
+    }
+    start_algebraic_certificate(source,"quantity-order");
+    cert_add("differences %d %s\n",bits,signs);
+    proof_add("Evaluate all quantities in their real domains, using exact arithmetic or outward bounds at %d bits. ",bits);
+    for (int i=0;i<q.n;i++) proof_add("In comparison %d the left side minus the right side is %s. ",i+1,signs[i]=='-'?"negative":signs[i]=='+'?"positive":"zero");
+    return checked_algebraic_answer(source,answer,truth,"by exact signs and certified intervals");
+}
+
+/* =============================================================================
+ * 327. IMMAGINI FINITE DI PRODOTTI E VINCOLI INTERI
+ * =============================================================================
+ *
+ * Si separano le coordinate dipendenti, lette da una stessa riga, dalle
+ * scelte indipendenti. Prima di enumerare si devono escludere entrambe le
+ * code di ciascuna variabile intera. Il membro destro non fornisce limiti.
+ */
+enum { FI_SIZE=96, FI_INFINITY=1000001, FI_STEPS=128 };
+typedef struct { int size,width; Frac value[FI_SIZE][TE_DIM]; } FiSet;
+typedef struct { int first,last,table; } FiBlock;
+typedef struct { int row,col,upper,edge; } FiCut;
+typedef struct { DgDecimal rounded; int index,column; } FiWindow;
+typedef struct { int i,j,k,u,v; } FiPair;
+typedef struct {
+    TeQuery t;
+    int universal,groups,tables,lo[TE_DIM],hi[TE_DIM],steps,identity;
+    FiBlock block[TE_DIM];
+    FiCut cut[FI_STEPS];
+    int pairs,tests;
+    int windows;
+    FiWindow window[TE_ROWS/2];
+    FiPair pair[TE_ROWS];
+    const char *test[TE_ROWS],*stop[TE_ROWS];
+    FiSet domain[TE_DIM],image;
+    Frac point[TE_DIM];
+    const char *map,*end;
+} FiQuery;
+
+static int fi_find(const FiSet *a,const Frac *v) {
+    for (int i=0;i<a->size;i++) {
+        int j=0;
+        while (j<a->width && frac_same(a->value[i][j],v[j])) j++;
+        if (j==a->width) return 1;
+    }
+    return 0;
+}
+static int fi_add(FiSet *a,const Frac *v,int n) {
+    if (n<1 || n>TE_DIM || (a->width && n!=a->width)) return 0;
+    a->width=n;
+    if (fi_find(a,v)) return 1;
+    if (a->size==FI_SIZE) return 0;
+    memcpy(a->value[a->size++],v,(size_t)n*sizeof *v);
+    return 1;
+}
+
+/* Un prodotto cartesiano concatena le coordinate dei fattori. */
+static int fi_tuple(TeQuery *q,FiSet *a) {
+    TpInput *s=&q->scan;
+    Frac v[TE_DIM];
+    int n=0;
+    const char *begin=s->at;
+    Poly p;
+    if (te_expr(q,0,1,&p) && poly_is_constant(p)) return fi_add(a,(Frac[]){te_number(p)},1);
+    s->at=begin;
+    if (!tp_take(s,"(")) return 0;
+    do {
+        if (n==TE_DIM || !te_expr(q,0,1,&p) || !poly_is_constant(p)) return 0;
+        v[n++]=te_number(p);
+    } while (tp_take(s,","));
+    return n>=2 && tp_take(s,")") && fi_add(a,v,n);
+}
+static int fi_set(TpInput *s,FiSet *a) {
+    TeQuery q={.scan={.at=s->at},.compact=1};
+    TpInput *r=&q.scan;
+    if (!tp_take(r,"\\emptyset")) {
+        if (!tp_take(r,"\\{")) return 0;
+        do { if (!fi_tuple(&q,a)) return 0; } while (tp_take(r,","));
+        if (!tp_take(r,"\\}")) return 0;
+    }
+    s->at=r->at;
+    return !failure;
+}
+static int fi_product(TpInput *s,FiSet *a) {
+    if (!fi_set(s,a)) return 0;
+    while (tp_take(s,"\\times")) {
+        FiSet b={0},c={0};
+        if (!fi_set(s,&b) || a->width+b.width>TE_DIM) return 0;
+        for (int i=0;i<a->size;i++) for (int j=0;j<b.size;j++) {
+            Frac v[TE_DIM];
+            memcpy(v,a->value[i],sizeof v);
+            memcpy(v+a->width,b.value[j],(size_t)b.width*sizeof *v);
+            if (!fi_add(&c,v,a->width+b.width)) return 0;
+        }
+        *a=c;
+    }
+    return 1;
+}
+
+/* Ogni blocco di nomi legato a una relazione sceglie una sola riga.
+ * N parte da uno, N con indice zero comprende lo zero. */
+static int fi_bind(FiQuery *q,int identity) {
+    TeQuery *t=&q->t;
+    TpInput *s=&t->scan;
+    int before=t->n,g=q->groups;
+    do {
+        int tuple=tp_take(s,"("),first=t->n;
+        do {
+            tp_skip(s);
+            int c=(unsigned char)*s->at;
+            if (t->n==TE_DIM || !isalpha(c) || s->names[c]) return 0;
+            s->at++; t->name[t->n]=c; t->atom[t->n]=atom_var(c); s->names[c]=++t->n;
+        } while (tuple && tp_take(s,","));
+        if (tuple && (!tp_take(s,")") || t->n==first+1)) return 0;
+        q->block[q->groups++]=(FiBlock){first,t->n,-1};
+    } while (tp_take(s,","));
+    if ((identity && q->groups!=g+1) || !tp_take(s,"\\in")) return 0;
+    int lower=-FI_INFINITY;
+    if (tp_take(s,"\\mathbb{Z}")) {
+        if (tp_take(s,"_{>0}")) lower=1;
+        else if (tp_take(s,"_{\\ge0}")) lower=0;
+    } else if (tp_take(s,"\\mathbb{N}")) lower=tp_take(s,"_{0}") || tp_take(s,"_0")?0:1;
+    else {
+        int k=q->tables++;
+        if (!fi_set(s,&q->domain[k]) || !q->domain[k].size) return 0;
+        for (int i=g;i<q->groups;i++) {
+            FiBlock *b=&q->block[i];
+            if (b->last-b->first!=q->domain[k].width) return 0;
+            b->table=k;
+        }
+        return 1;
+    }
+    int dim=1;
+    if (tp_take(s,"^") && !dg_subscript(s,&dim)) return 0;
+    for (int i=g;i<q->groups;i++) if (q->block[i].last-q->block[i].first!=dim) return 0;
+    q->groups=g;
+    for (int i=before;i<t->n;i++) {
+        q->lo[i]=lower; q->hi[i]=FI_INFINITY;
+        q->block[q->groups++]=(FiBlock){i,i+1,-1};
+    }
+    return 1;
+}
+
+/* Ogni riga è un confronto con zero. Il modulo compare solo in
+ * |f| <= g oppure |f| < g, da cui due confronti simultanei. */
+static int fi_constraint(TeQuery *t) {
+    TpInput *s=&t->scan;
+    Poly a,b;
+    int bars=tp_take(s,"|");
+    if (!te_expr(t,0,1,&a) || (bars && !tp_take(s,"|"))) return 0;
+    do {
+        int rel=tp_take(s,"=")?2:tp_take(s,"\\ne")?5:tp_take(s,"<")?1:tp_take(s,">")?4:
+                tp_take(s,"\\le")?3:tp_take(s,"\\ge")?6:0;
+        if (!rel || !te_expr(t,0,1,&b) || t->rows+1+bars>TE_ROWS) return 0;
+        if (bars) {
+            if (rel!=1 && rel!=3) return 0;
+            t->row[t->rows++]=(TeRow){.p=poly_add(poly_const(num_int(0)),poly_add(a,b,0),1),.relation=rel};
+        }
+        t->row[t->rows++]=(TeRow){.p=poly_add(a,b,1),.relation=rel};
+        a=b; bars=0;
+        tp_skip(s);
+    } while (*s->at=='<' || *s->at=='>' || *s->at=='=' || !strncmp(s->at,"\\le",3) ||
+             !strncmp(s->at,"\\ge",3) || !strncmp(s->at,"\\ne",3));
+    return !failure;
+}
+/* Si valuta la mappa soltanto sui punti ammissibili. Una divisione
+ * non definita su uno di essi impedisce l'intero verdetto. */
+/* 327c. Su un dominio finito già giustificato si può proiettare
+ * anche il valore di verità di un predicato. Per l'universale deve
+ * essere assente il valore falso, anche quando il dominio è vuoto. */
+static int fi_logic(TeQuery *q,int level,int depth,int *truth) {
+    TpInput *s=&q->scan;
+    if (depth>48 || !qa_work(1)) return 0;
+    const char *start=s->at;
+    Poly a,b;
+    int x;
+    if (tp_take(s,"\\neg")) {
+        if (!fi_logic(q,5,depth+1,&x)) return 0;
+        x=!x;
+    } else if (te_expr(q,0,1,&a)) {
+        int mod=tp_take(s,"\\equiv"),op=mod?0:dgo_operator(s);
+        if ((!mod && !op) || !te_expr(q,0,1,&b) || !poly_is_constant(a) || !poly_is_constant(b)) return 0;
+        Frac left=te_number(a),right=te_number(b);
+        if (mod) {
+            int m;
+            if (!tp_take(s,"\\pmod") || !tp_take(s,"{") || !tp_number(s,&m) || m<=0 || m>10000 ||
+                !tp_take(s,"}") || !frac_is_int(left) || !frac_is_int(right)) return 0;
+            x=frac_is_int(frac_div(frac_add(left,frac_neg(right)),frac_int(m)));
+        } else {
+            int sign=frac_cmp(left,right);
+            x=!!(op&(1<<(sign<0?0:sign>0?2:1)));
+        }
+    } else {
+        s->at=start;
+        if (!tp_take(s,"(") || !fi_logic(q,1,depth+1,&x) || !tp_take(s,")")) return 0;
+    }
+    for (;;) {
+        int r=level<=1 && tp_take(s,"\\iff")?1:level<=2 && tp_take(s,"\\implies")?2:
+              level<=3 && tp_take(s,"\\lor")?3:level<=4 && tp_take(s,"\\land")?4:0;
+        if (!r) break;
+        int y;
+        if (!fi_logic(q,r+(r!=2),depth+1,&y)) return 0;
+        x=r==1?x==y:r==2?!x || y:r==3?x || y:x && y;
+    }
+    *truth=x;
+    return !failure;
+}
+/* 327d. Le righe di un insieme nel predicato sono espressioni nelle
+ * coordinate già legate. La deduplicazione deve avvenire dopo la
+ * sostituzione, separatamente per ogni punto del prodotto. */
+static int fi_local_set(TeQuery *t,FiSet *a) {
+    if (tp_take(&t->scan,"\\emptyset")) return 1;
+    if (!tp_take(&t->scan,"\\{")) return 0;
+    do { if (!fi_tuple(t,a)) return 0; } while (tp_take(&t->scan,","));
+    return tp_take(&t->scan,"\\}");
+}
+static int fi_restrict(FiSet *a,const FiSet *b) {
+    if (a->width && b->width && a->width!=b->width) return 0;
+    int n=0;
+    for (int i=0;i<a->size;i++) if (fi_find(b,a->value[i])) {
+        if (n!=i) memcpy(a->value[n],a->value[i],sizeof a->value[i]);
+        n++;
+    }
+    a->size=n;
+    return 1;
+}
+static int fi_intersections(TeQuery *t,FiSet *a) {
+    if (!fi_local_set(t,a)) return 0;
+    while (tp_take(&t->scan,"\\cap")) {
+        FiSet b={0};
+        if (!fi_local_set(t,&b) || !fi_restrict(a,&b)) return 0;
+    }
+    return 1;
+}
+static int fi_test(FiQuery *q,const char **at,int syntax,int *truth) {
+    TeQuery t={.scan=q->t.scan,.values=q->point,.compact=1,.syntax=syntax};
+    TpInput *s=&t.scan;
+    s->at=*at;
+    tp_skip(s);
+    if (!strncmp(s->at,"\\{",2) || !strncmp(s->at,"\\emptyset",9)) {
+        FiSet a={0},b={0};
+        if (!fi_intersections(&t,&a)) return 0;
+        int subset=tp_take(s,"\\subseteq");
+        int unequal=!subset && (tp_take(s,"\\neq") || tp_take(s,"\\ne"));
+        if ((!subset && !unequal && !tp_take(s,"=")) || !fi_intersections(&t,&b) ||
+            (a.width && b.width && a.width!=b.width)) return 0;
+        int contained=1;
+        for (int i=0;i<a.size;i++) if (!fi_find(&b,a.value[i])) contained=0;
+        *truth=(contained && (subset || a.size==b.size))!=unequal;
+    } else {
+        /* La congruenza si rilegge sulla tupla per controllare che
+         * entrambi gli operandi siano interi. */
+        if (!fi_logic(&t,5,0,truth)) return 0;
+    }
+    *at=s->at;
+    return !failure && !qa_stopped;
+}
+
+
+/* 327g. Sostituendo alla variabile isolata il suo estremo aperto
+ * più (o meno) una quantità positiva, un polinomio a coefficienti
+ * positivi è strettamente positivo. Le altre coordinate della
+ * dichiarazione devono essere strettamente positive anch'esse. */
+static int fi_positive(Poly p) {
+    if (!p.count || failure) return 0;
+    for (int j=0;j<p.count;j++) if (frac_sign(p.term[j].coef.re)<=0) return 0;
+    return !failure;
+}
+static int fi_divisor(FiQuery *q,Poly d,int *index,int *column) {
+    TeQuery *t=&q->t;
+    if (poly_is_constant(d)) return frac_sign(te_number(d))>0;
+    for (int k=0;k<t->n;k++) if (q->lo[k]<1) return 0;
+    if (fi_positive(d)) return 1;
+    for (int i=0;i<t->rows;i++) {
+        TeRow row=t->row[i];
+        if (row.relation!=1 && row.relation!=4) continue;
+        for (int k=0;k<t->n;k++) {
+            int atom=t->atom[k];
+            Poly x;
+            if (!poly_uses(d,atom) || !te_pivot(row.p,atom,&(Mono){0},&x)) continue;
+            Mono m=mono_atom(atom,frac_int(1));
+            int neg=frac_sign(poly_coefficient(row.p,&m))<0;
+            x=poly_add(x,te_variable(atom),neg!=(row.relation==1));
+            if (fi_positive(fx_substitute(d,atom,x))) {
+                *index=i+1; *column=k+1;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* Si passa dalla cella decimale a due vincoli polinomiali, soltanto
+ * dopo aver certificato il segno del denominatore. L'ampiezza verso
+ * la decade precedente cambia di un fattore dieci. */
+static int fi_decimal(FiQuery *q) {
+    TeQuery *t=&q->t;
+    TpInput *s=&t->scan;
+    Poly p,d;
+    Frac value;
+    int n;
+    if (t->rows>TE_ROWS-2 || !tp_take(s,"_") || !dg_subscript(s,&n) || n<1 || n>16 ||
+        !tp_take(s,"(") || !tp_take(s,"\\frac") || !tp_take(s,"{") || !te_expr(t,0,1,&p) ||
+        !tp_take(s,"}") || !tp_take(s,"{") || !te_expr(t,0,1,&d) || !tp_take(s,"}") ||
+        !tp_take(s,")") || !tp_take(s,"=")) return 0;
+    int negative=tp_take(s,"-");
+    if (!dg_read_decimal(s,&value) || frac_sign(value)<=0) return 0;
+    FiWindow w={0};
+    DgDecimal z;
+    if (!dg_endpoint(value,n,&z) || !fi_divisor(q,d,&w.index,&w.column)) return 0;
+    Frac unit=frac_integer_power(frac_int(10),frac_int(z.exponent));
+    if (!frac_same(value,frac_mul(frac_int(z.coefficient),unit))) return 0;
+    if (negative) p=fm_sos_scale(p,frac_int(-1));
+    long long base=1;
+    for (int i=1;i<n;i++) base*=10;
+    int edge=z.coefficient==base,odd=z.coefficient%2;
+    Frac low=frac_add(value,frac_neg(frac_div(unit,frac_int(edge?20:2))));
+    Frac high=frac_add(value,frac_div(unit,frac_int(2)));
+    t->row[t->rows++]=(TeRow){.p=poly_add(fm_sos_scale(d,low),p,1),.relation=odd && !edge?1:3};
+    t->row[t->rows++]=(TeRow){.p=poly_add(p,fm_sos_scale(d,high),1),.relation=odd?1:3};
+    w.rounded=z;
+    q->window[q->windows++]=w;
+    return !failure;
+}
+
+/* Un prodotto misto può non avere un minorante termine per termine.
+ * La traslazione all'angolo del rettangolo rende non negative le
+ * variabili libere. Un coefficiente negativo lascia il taglio aperto. */
+static int fi_corner(const FiQuery *q,TeRow r,int col,int upper,int edge,int flip) {
+    Poly p=r.p;
+    for (int i=0;i<q->t.n;i++) {
+        int a=q->t.atom[i];
+        if (!poly_uses(p,a)) continue;
+        int l=q->lo[i],h=q->hi[i];
+        if (i==col) {
+            if (upper) l=edge+1; else h=edge-1;
+        }
+        if (l<=-FI_INFINITY || l>=FI_INFINITY || h<l) return 0;
+        Poly x=poly_const(num_int(l));
+        if (l<h) x=poly_add(x,te_variable(a),0);
+        p=fx_substitute(p,a,x);
+        if (!qa_work(1) || failure) return 0;
+    }
+    int strict=!(r.relation&2);
+    for (int i=0;i<p.count;i++) {
+        if (frac_sign(p.term[i].coef.re)!=(flip?-1:1)) return 0;
+        if (!p.term[i].mono.count) strict=1;
+    }
+    return strict;
+}
+
+
+static int fi_read(FiQuery *q) {
+    TeQuery *t=&q->t;
+    TpInput *s=&t->scan;
+    if (!tp_take(s,"\\{")) return 0;
+    const char *mid=strstr(s->at,"\\mid"),*in=strstr(s->at,"\\in");
+    if (!mid || !in) return 0;
+    if (in<mid) {
+        if (!fi_bind(q,1)) return 0;
+        q->identity=t->n;
+        if (!tp_take(s,"\\mid")) return 0;
+    } else {
+        q->map=s->at; q->end=mid;
+        s->at=mid;
+        if (!tp_take(s,"\\mid") || !fi_bind(q,0)) return 0;
+        if (!tp_take(s,"\\land")) return tp_take(s,"\\}");
+    }
+    int close=0;
+    do {
+        if (tp_take(s,"\\exists")) {
+            if (!q->identity || !fi_bind(q,0) || !tp_take(s,"(")) return 0;
+            close++;
+        }
+        tp_skip(s);
+        const char *start=s->at,*p=start;
+        while (*p && (isalpha((unsigned char)*p) || isspace((unsigned char)*p) || strchr(",()",*p))) p++;
+        if (!strncmp(p,"\\in",3)) {
+            if (q->identity || !fi_bind(q,0)) return 0;
+        } else if (tp_take(s,"\\operatorname{Sig}")) {
+            if (!fi_decimal(q)) return 0;
+        } else {
+            int n=t->rows;
+            if (!fi_constraint(t)) {
+                if (failure || q->tests>=TE_ROWS) return 0;
+                t->rows=n;
+                int value;
+                s->at=q->test[q->tests]=start;
+                if (!fi_test(q,&s->at,1,&value)) return 0;
+                q->stop[q->tests++]=s->at;
+            }
+        }
+    } while (tp_take(s,"\\land"));
+    while (close-->0) if (!tp_take(s,")")) return 0;
+    return tp_take(s,"\\}") && !failure;
+}
+
+
+/* 327b. Estremo inferiore della somma di potenze separate sul
+ * rettangolo corrente, ristretto a una coda. Un termine misto
+ * impedisce questo taglio, ma non il controllo sui singoli punti. */
+static int fi_excludes(const FiQuery *q,int row,int col,int upper,int edge,int flip) {
+    TeRow r=q->t.row[row];
+    for (int j=0;j<r.p.count;j++) if (r.p.term[j].mono.count>1)
+        return fi_corner(q,r,col,upper,edge,flip);
+    Frac sum=frac_int(0);
+    for (int i=0;i<r.p.count;i++) {
+        Term t=r.p.term[i];
+        Frac a=flip?frac_neg(t.coef.re):t.coef.re;
+        if (t.mono.count>1) return 0;
+        if (t.mono.count) {
+            int k=0;
+            while (k<q->t.n && q->t.atom[k]!=t.mono.factor[0].atom) k++;
+            if (k==q->t.n) return 0;
+            for (int j=0;j<q->groups;j++) if (q->block[j].table>=0 &&
+                k>=q->block[j].first && k<q->block[j].last) return 0;
+            int lo=q->lo[k],hi=q->hi[k];
+            if (k==col) {
+                if (upper && edge>=lo) lo=edge+1;
+                if (!upper && edge<=hi) hi=edge-1;
+            }
+            int e=(int)frac_num(t.mono.factor[0].exp),pos=frac_sign(a)>0;
+            int x=pos?lo:hi;
+            if (!(e%2)) {
+                if (pos) x=lo>0?lo:hi<0?hi:0;
+                else x=hi>-lo?hi:lo;
+            }
+            if (x<=-FI_INFINITY || x>=FI_INFINITY) return 0;
+            a=frac_mul(a,frac_integer_power(frac_int(x),frac_int(e)));
+        }
+        sum=frac_add(sum,a);
+    }
+    int sign=frac_sign(sum);
+    return sign>0 || (!sign && !(r.relation&2));
+}
+/* 327e. Quando due vincoli hanno coefficienti opposti sulla stessa
+ * lettera, una loro combinazione con pesi positivi elimina la lettera.
+ * Per un'uguaglianza si può scegliere il verso. Sono conseguenze:
+ * il test sui punti continua a usare tutti i vincoli originari. */
+static int fi_extend(FiQuery *q) {
+    TeQuery *t=&q->t;
+    int rows=t->rows;
+    for (int i=0;i<rows;i++) for (int j=i+1;j<rows;j++) {
+        TeRow a=t->row[i],b=t->row[j];
+        if (a.relation==5 || b.relation==5) continue;
+        for (int k=0;k<t->n;k++) {
+            if (t->rows==TE_ROWS) return 1;
+            if (!qa_work(1) || failure) return 0;
+            Mono m=mono_atom(t->atom[k],frac_int(1));
+            Frac x=poly_coefficient(a.p,&m),y=poly_coefficient(b.p,&m);
+            if (!frac_sign(x) || !frac_sign(y)) continue;
+            int u=a.relation&4?-1:1,v=b.relation&4?-1:1;
+            if (u*frac_sign(x)==v*frac_sign(y)) {
+                if (a.relation==2) u=-u;
+                else if (b.relation==2) v=-v;
+                else continue;
+            }
+            Poly p=poly_add(fm_sos_scale(a.p,frac_sign(y)==u?y:frac_neg(y)),
+                            fm_sos_scale(b.p,frac_sign(x)==v?x:frac_neg(x)),0);
+            if (poly_is_constant(p) || poly_uses(p,t->atom[k])) continue;
+            int eq=a.relation==2 && b.relation==2;
+            int weak=(a.relation&2) && (b.relation&2);
+            t->row[t->rows++]=(TeRow){.p=p,.relation=eq?2:weak?3:1};
+            q->pair[q->pairs++]=(FiPair){i,j,k,u,v};
+        }
+    }
+    return !failure;
+}
+
+
+static int fi_bounds(FiQuery *q) {
+    int changed=1;
+    while (changed && q->steps<FI_STEPS && !failure) {
+        changed=0;
+        for (int g=0;g<q->groups;g++) {
+            if (q->block[g].table>=0) continue;
+            int k=q->block[g].first;
+            for (int i=0;i<q->t.rows;i++) {
+                TeRow r=q->t.row[i];
+                if (r.relation==5 || !poly_uses(r.p,q->t.atom[k])) continue;
+                for (int side=0;side<2;side++) for (int flip=0;flip<2;flip++) {
+                    if (r.relation&(flip?1:4)) continue;
+                    int l=q->lo[k],h=q->hi[k];
+                    if (l==h) continue;
+                    int best=side?h:l;
+                    if (l<=0 && h>=0 && fi_excludes(q,i,k,side,0,flip)) {
+                        best=0;
+                        if (fi_excludes(q,i,k,!side,0,flip)) l=h=0;
+                        else if (side) h=0; else l=0;
+                    }
+                    while (l<h) {
+                        if (!qa_work(1)) return 0;
+                        int mid=l+(h-l+!side)/2;
+                        if (mid<=1-FI_INFINITY || mid>=FI_INFINITY-1) break;
+                        if (fi_excludes(q,i,k,side,mid,flip)) {
+                            best=mid;
+                            if (side) h=mid; else l=mid;
+                        } else if (side) l=mid+1; else h=mid-1;
+                    }
+                    int *limit=side?&q->hi[k]:&q->lo[k];
+                    if (*limit==best) continue;
+                    if (q->steps>=FI_STEPS) return 0;
+                    q->cut[q->steps++]=(FiCut){i,k,side,best};
+                    *limit=best; changed=1;
+                }
+            }
+        }
+    }
+    for (int g=0;g<q->groups;g++) if (q->block[g].table<0) {
+        int k=q->block[g].first;
+        if (q->lo[k]==-FI_INFINITY || q->hi[k]==FI_INFINITY) return 0;
+    }
+    return !failure;
+}
+
+static int fi_universal(FiQuery *q) {
+    TpInput *s=&q->t.scan;
+    if (!tp_take(s,"\\forall") || !fi_bind(q,0) || q->tables || !tp_take(s,"(")) return 0;
+    int group=tp_take(s,"(");
+    do { if (!fi_constraint(&q->t)) return 0; } while (tp_take(s,"\\land"));
+    if ((group && !tp_take(s,")")) || !tp_take(s,"\\implies")) return 0;
+    q->map=s->at;
+    q->universal=1;
+    return 1;
+}
+
+
+static int fi_map(FiQuery *q,int syntax) {
+    if (q->identity) return syntax || fi_add(&q->image,q->point,q->identity);
+    TeQuery t={.scan=q->t.scan,.values=q->point,.compact=1,.syntax=syntax};
+    t.scan.at=q->map;
+    if (q->universal) {
+        int value;
+        t.syntax=0;
+        if (!fi_logic(&t,1,0,&value) || !tp_take(&t.scan,")")) return 0;
+        tp_skip(&t.scan);
+        if (*t.scan.at) return 0;
+        Frac bit=frac_int(value);
+        return syntax || fi_add(&q->image,&bit,1);
+    }
+    FiSet dummy={0};
+    if (!fi_tuple(&t,syntax?&dummy:&q->image)) return 0;
+    tp_skip(&t.scan);
+    return t.scan.at==q->end && !failure;
+}
+static int fi_enumerate(FiQuery *q,int g) {
+    if (!qa_work(1) || failure) return 0;
+    if (g<q->groups) {
+        FiBlock b=q->block[g];
+        if (b.table>=0) {
+            FiSet *s=&q->domain[b.table];
+            for (int i=0;i<s->size;i++) {
+                memcpy(q->point+b.first,s->value[i],(size_t)s->width*sizeof(Frac));
+                if (!fi_enumerate(q,g+1)) return 0;
+            }
+        } else for (int i=q->lo[b.first];i<=q->hi[b.first];i++) {
+            q->point[b.first]=frac_int(i);
+            if (!fi_enumerate(q,g+1)) return 0;
+        }
+        return 1;
+    }
+    size_t mark=arena_used;
+    int use=1;
+    for (int i=0;use && i<q->t.rows;i++) {
+        TeRow r=q->t.row[i];
+        Frac sum=frac_int(0);
+        for (int j=0;j<r.p.count;j++) {
+            Term a=r.p.term[j];
+            Frac x=a.coef.re;
+            for (int z=0;z<a.mono.count;z++) {
+                int k=0;
+                while (k<q->t.n && q->t.atom[k]!=a.mono.factor[z].atom) k++;
+                if (k==q->t.n) return 0;
+                x=frac_mul(x,frac_integer_power(q->point[k],a.mono.factor[z].exp));
+            }
+            sum=frac_add(sum,x);
+        }
+        use=r.relation&(1<<(1+frac_sign(sum)));
+    }
+    for (int j=0;j<q->tests;j++) {
+        const char *p=q->test[j];
+        int value;
+        if (!fi_test(q,&p,0,&value) || p!=q->stop[j]) return 0;
+        if (!value) use=0;
+    }
+    int ok=!use || fi_map(q,0);
+    arena_used=mark;
+    return ok && !failure;
+}
+/* 327f. Due immagini nell'uguaglianza hanno nomi legati indipendenti.
+ * I dati dell'una non restringono il dominio dell'altra. */
+static void fi_init(FiQuery *q,const char *at) {
+    q->t.scan.at=at;
+    q->t.compact=1;
+    for (int k=0;k<TE_DIM;k++) {
+        q->lo[k]=-FI_INFINITY; q->hi[k]=FI_INFINITY;
+        q->point[k]=frac_int(1);
+    }
+}
+static int fi_complete(FiQuery *q) {
+    if (!fi_read(q) || !fi_map(q,1)) return 0;
+    if (!fi_bounds(q) && (failure || qa_stopped || !fi_extend(q) || !q->pairs || !fi_bounds(q))) return 0;
+    return fi_enumerate(q,0);
+}
+static int fi_compare(FiQuery *q,FiQuery *other,int bars,int *truth) {
+    TpInput *s=&q->t.scan;
+    FiSet *a=&q->image,b={0};
+    while (tp_take(s,"\\cap")) {
+        b=(FiSet){0};
+        if (!fi_product(s,&b) || !fi_restrict(a,&b)) return 0;
+    }
+    if (bars) {
+        int n;
+        if (!tp_take(s,bars==2?"\\right|":"|") || !tp_take(s,"=") || !tp_number(s,&n)) return 0;
+        *truth=n==a->size;
+    } else {
+        b=(FiSet){0};
+        if (!tp_take(s,"=")) return 0;
+        if (strstr(s->at,"\\mid")) {
+            fi_init(other,s->at);
+            if (!fi_complete(other)) return 0;
+            b=other->image;
+            s->at=other->t.scan.at;
+        } else if (!fi_product(s,&b)) return 0;
+        if (a->size && b.size && a->width!=b.width) return 0;
+        *truth=a->size==b.size;
+        for (int i=0;*truth && i<a->size;i++) *truth=fi_find(&b,a->value[i]);
+    }
+    tp_skip(s);
+    return !*s->at && !failure;
+}
+static void fi_records(const FiQuery *q) {
+    for (int i=0;i<q->windows;i++) {
+        FiWindow w=q->window[i];
+        cert_add("window %lld %d %d %d\n",w.rounded.coefficient,w.rounded.exponent,w.index,w.column);
+        proof_add("Use the rounding interval for the magnitude $%lld\\cdot10^{%d}$ after checking the denominator. ",
+                  w.rounded.coefficient,w.rounded.exponent);
+    }
+    if (q->pairs) cert_add("combinations %d\n",q->pairs);
+    for (int i=0;i<q->pairs;i++) {
+        FiPair p=q->pair[i];
+        cert_add("combine %d %d %d %d %d\n",p.i+1,p.j+1,p.k+1,p.u<0,p.v<0);
+        proof_add("Combine constraints %d and %d to eliminate $%c$ in constraint %d. ",
+                  p.i+1,p.j+1,q->t.name[p.k],q->t.rows-q->pairs+i+1);
+    }
+    cert_add("cuts %d\n",q->steps);
+    for (int i=0;i<q->steps;i++) {
+        FiCut c=q->cut[i];
+        cert_add("cut %d %d %d %d\n",c.row+1,c.col+1,c.upper,c.edge);
+        proof_add("Constraint %d excludes the tail $%c %s %d$ by the bounds on its monomials. ",c.row+1,q->t.name[c.col],c.upper?">":"<",c.edge);
+    }
+}
+static int prove_finite_images(const char *source,Verdict *answer) {
+    int map=strstr(source,"\\mid")!=NULL;
+    int predicate=strstr(source,"\\pmod") && strstr(source,"\\implies") && strstr(source,"\\forall");
+    if (!predicate && ((!map && !strstr(source,"\\cap")) || !strstr(source,"\\{"))) return 0;
+    size_t start=arena_used;
+    int atoms=atom_count;
+    FiQuery q={0},other={0};
+    fi_init(&q,source);
+    TpInput *s=&q.t.scan;
+    int bars=tp_take(s,"\\left|")?2:tp_take(s,"|"),truth=0;
+    int ok;
+    if (predicate) {
+        ok=!bars && fi_universal(&q) && fi_map(&q,1) && fi_bounds(&q) && fi_enumerate(&q,0);
+        Frac zero=frac_int(0);
+        truth=!fi_find(&q.image,&zero);
+    } else {
+        ok=map?fi_complete(&q):fi_product(s,&q.image);
+        if (ok) ok=fi_compare(&q,&other,bars,&truth);
+    }
+    arena_used=start; atom_count=atoms;
+    if (!ok || failure || qa_stopped) return 0;
+    start_algebraic_certificate(source,"finite-image");
+    fi_records(&q);
+    if (other.groups) {
+        cert_add("right\n");
+        fi_records(&other);
+        proof_add("Enumerate the two images with independent bindings. ");
+    }
+    cert_add("distinct %d\n",q.image.size);
+    if (predicate) proof_add("Evaluate every comparison on the remaining product. Congruence means that the difference is an integer multiple of the modulus. The image %s false. ",truth?"excludes":"contains");
+    else proof_add("Enumerate the remaining product, keeping each table row intact. After filtering and removing repeated values, %d distinct values remain. The comparison is %s.",q.image.size,truth?"true":"false");
+    return checked_algebraic_answer(source,answer,truth,"by exhaustive finite images with certified bounds");
+}
+
+
+
+/* =============================================================================
+ * 328. CARDINALITÀ E PROPRIETÀ DEGLI SPAZI PRODOTTO
+ * =============================================================================
+ *
+ * I livelli infiniti sono i beth a partire dal numerabile. Si distinguono
+ * gli insiemi finiti non banali, senza confrontarne le dimensioni. Una
+ * proprietà ignota non si può usare nemmeno sotto una negazione.
+ */
+enum { SP_FINITE=1,SP_COUNTABLE,SP_CONTINUUM };
+typedef struct {
+    int rank,first,separable,compact,sequential,complete;
+    int dimension,faces;
+} SpInfo;
+enum { SP_CARD=7,SP_BOUNDARY,SP_COMMUTES,SP_GROUP };
+typedef struct { int kind,left,right,first,second; } SpProductStep;
+typedef struct { TpInput input; int count,truth; char result[65]; SpProductStep step[64]; } SpTest;
+
+static SpInfo sp_set(int rank) {
+    return (SpInfo){rank,-1,-1,-1,-1,-1,0,0};
+}
+static int sp_and(int x,int y) { return !x || !y?0:x<0 || y<0?-1:1; }
+static int sp_max(int a,int b) { return a>b?a:b; }
+static SpInfo sp_join(SpInfo x,SpInfo y) {
+    if (x.first<0 || y.first<0) return sp_set(sp_max(x.rank,y.rank));
+    SpInfo z={sp_max(x.rank,y.rank),sp_and(x.first,y.first),sp_and(x.separable,y.separable),
+              sp_and(x.compact,y.compact),sp_and(x.sequential,y.sequential),-1,0,0};
+    if (x.dimension && y.dimension && x.dimension<=10000-y.dimension) {
+        z.dimension=x.dimension+y.dimension;
+        z.faces=x.faces && y.faces?1:x.faces+y.faces;
+        z.complete=sp_and(x.complete,y.complete);
+    }
+    return z;
+}
+
+/* Per la potenza con infiniti indici: 2^J si immerge mediante due
+ * punti, mentre (2^K)^J ha la cardinalità di 2^(K per J). */
+static SpInfo sp_power(SpInfo x,int index,int copies) {
+    if (index>SP_FINITE) {
+        x.rank=sp_max(x.rank,index+1);
+        x.dimension=x.faces=0;
+        x.complete=-1;
+        if (index>=SP_CONTINUUM) {
+            if (x.first>=0) x.first=0;
+            if (x.sequential>=0) x.sequential=0;
+            if (x.separable) x.separable=-1;
+        }
+    } else if (copies!=1) {
+        if (copies>1 && x.dimension && copies<=10000/x.dimension) x.dimension*=copies;
+        else x.dimension=0;
+        if (x.faces) x.faces=1;
+    }
+    return x;
+}
+static int sp_number(TpInput *s,Frac *a) {
+    int neg=tp_take(s,"-");
+    tp_skip(s);
+    if (!dg_read_decimal(s,a)) return 0;
+    if (neg) *a=frac_neg(*a);
+    return 1;
+}
+static int sp_space(TpInput *s,int level,SpInfo *out);
+static int sp_factor(TpInput *s,int level,SpInfo *out) {
+    if (level>30 || !qa_work(1)) return 0;
+    SpInfo x={SP_CONTINUUM,1,1,0,0,1,0,0},y;
+    if (tp_take(s,"\\mathbb{R}")) x.dimension=1;
+    else if (tp_take(s,"\\mathbb{C}")) x.dimension=2;
+    else if (tp_take(s,"\\mathbb{N}")) {
+        if (!tp_take(s,"_0")) tp_take(s,"_{0}");
+        x.rank=SP_COUNTABLE;
+    } else if (tp_take(s,"\\mathbb{Z}")) x.rank=SP_COUNTABLE;
+    else if (tp_take(s,"\\mathbb{Q}")) { x.rank=SP_COUNTABLE; x.complete=0; }
+    else if (tp_take(s,"I")) { x.dimension=1; x.faces=2; x.compact=x.sequential=1; }
+    else if (tp_take(s,"\\ell^")) {
+        int p=0,inf=tp_take(s,"\\infty") || tp_take(s,"{\\infty}");
+        if (!inf && (!dg_subscript(s,&p) || p<1)) return 0;
+        if (!tp_take(s,"(") || (!tp_take(s,"\\mathbb{R}") && !tp_take(s,"\\mathbb{C}")) ||
+            !tp_take(s,")")) return 0;
+        x.separable=!inf;
+    } else if (tp_take(s,"\\mathcal{P}")) {
+        if (!tp_take(s,"(") || !sp_space(s,level+1,&x) || x.rank<SP_COUNTABLE || !tp_take(s,")")) return 0;
+        x=sp_set(x.rank+1);
+    } else if (tp_take(s,"\\operatorname{Bij}")) {
+        if (!tp_take(s,"(") || !sp_space(s,level+1,&x) || !tp_take(s,",") ||
+            !sp_space(s,level+1,&y) || !tp_take(s,")") || x.rank!=y.rank || x.rank<SP_COUNTABLE) return 0;
+        x=sp_set(x.rank+1);
+    } else if (tp_take(s,"C(")) {
+        if (!sp_space(s,level+1,&x) || !tp_take(s,",") || !sp_space(s,level+1,&y) || !tp_take(s,")") ||
+            x.separable!=1 || y.rank!=SP_CONTINUUM || y.first<0) return 0;
+        x=sp_set(y.rank);
+    } else if (tp_take(s,"\\{")) {
+        Frac a,b;
+        int multiple=0;
+        if (!sp_number(s,&a)) return 0;
+        while (tp_take(s,",")) {
+            if (!sp_number(s,&b)) return 0;
+            multiple|=!frac_same(a,b);
+        }
+        if (!multiple || !tp_take(s,"\\}")) return 0;
+        x.rank=SP_FINITE; x.sequential=x.compact=1;
+    } else {
+        int l=tp_take(s,"[");
+        if (!l && !tp_take(s,"(")) return 0;
+        Frac a,b;
+        if (!sp_number(s,&a) || !tp_take(s,",")) return 0;
+        int inf=tp_take(s,"+\\infty");
+        if (!inf && (!sp_number(s,&b) || frac_cmp(a,b)>=0)) return 0;
+        int r=tp_take(s,"]");
+        if ((inf && r) || (!r && !tp_take(s,")"))) return 0;
+        x.dimension=1; x.faces=l+r; x.compact=x.sequential=l && r;
+        x.complete=l && (r || inf);
+    }
+    if (tp_take(s,"^")) {
+        int n=0;
+        const char *at=s->at;
+        if (dg_subscript(s,&n)) {
+            if (n<1) return 0;
+            x=sp_power(x,SP_FINITE,n);
+        } else {
+            s->at=at;
+            if (!tp_take(s,"{") || !sp_space(s,level+1,&y) || !tp_take(s,"}")) return 0;
+            x=sp_power(x,y.rank,0);
+        }
+    }
+    *out=x;
+    return !failure;
+}
+static int sp_space(TpInput *s,int level,SpInfo *out) {
+    if (!sp_factor(s,level,out)) return 0;
+    while (tp_take(s,"\\times")) {
+        SpInfo b;
+        if (!sp_factor(s,level,&b)) return 0;
+        *out=sp_join(*out,b);
+    }
+    return 1;
+}
+static int sp_cardinal(TpInput *s,int *rank) {
+    if (tp_take(s,"\\aleph_0") || tp_take(s,"\\aleph_{0}")) { *rank=SP_COUNTABLE; return 1; }
+    if (!tp_take(s,"|")) return 0;
+    SpInfo x;
+    if (tp_take(s,"\\bigcup_{")) {
+        int k=tp_letter(s);
+        if (!k || !tp_take(s,"\\in") || !tp_take(s,"\\mathbb{N}")) return 0;
+        if (!tp_take(s,"_0")) tp_take(s,"_{0}");
+        if (!tp_take(s,"}")) return 0;
+        const char *a=s->at,*b=strstr(a,"^{\\{1,\\ldots,");
+        if (!b || b-a>=256) return 0;
+        char base[256];
+        memcpy(base,a,(size_t)(b-a)); base[b-a]=0;
+        TpInput sub={.at=base};
+        if (!sp_factor(&sub,0,&x) || *sub.at || k=='I') return 0;
+        s->at=b;
+        if (!tp_take(s,"^{\\{1,\\ldots,") || tp_letter(s)!=k || !tp_take(s,"\\}}")) return 0;
+        *rank=sp_max(x.rank,SP_COUNTABLE);
+    } else {
+        if (!sp_space(s,0,&x) || x.rank==SP_FINITE) return 0;
+        *rank=x.rank;
+    }
+    return tp_take(s,"|");
+}
+
+/* 328b. Per i prodotti di intervalli il bordo intrinseco si distingue
+ * dall'interno per invarianza del dominio. Due direzioni di bordo
+ * rendono l'unione delle facce connessa per intersezioni successive.
+ * Con una sola direzione ogni estremo incluso dà una componente. */
+static int sp_assertion(TpInput *s,SpProductStep *step) {
+    SpInfo x,y;
+    tp_skip(s);
+    if (*s->at=='|' || !strncmp(s->at,"\\aleph",6)) {
+        int a,b;
+        if (!sp_cardinal(s,&a)) return -1;
+        int op=dgo_operator(s);
+        if (!op || !sp_cardinal(s,&b)) return -1;
+        *step=(SpProductStep){.kind=SP_CARD,.left=a,.right=b};
+        return !!(op&(1<<(a<b?0:a>b?2:1)));
+    }
+    int pred=tp_take(s,"\\operatorname{FirstCountable}")?1:tp_take(s,"\\operatorname{Separable}")?2:
+             tp_take(s,"\\operatorname{Compact}")?3:tp_take(s,"\\operatorname{SequentiallyCompact}")?4:
+             tp_take(s,"\\operatorname{Complete}")?5:tp_take(s,"\\operatorname{Hausdorff}")?6:0;
+    if (pred) {
+        if (!tp_take(s,"(") || !sp_space(s,0,&x) || x.first<0 || !tp_take(s,")")) return -1;
+        int values[]={-1,x.first,x.separable,x.compact,x.sequential,x.complete,1};
+        *step=(SpProductStep){.kind=pred,.left=x.rank,.right=x.dimension};
+        return values[pred];
+    }
+    int commutes=tp_take(s,"\\operatorname{Abelian}");
+    if (commutes && !tp_take(s,"((")) return -1;
+    int homeo=tp_take(s,"\\operatorname{Homeo}");
+    if (commutes && !homeo) return -1;
+    if (homeo && !tp_take(s,"(")) return -1;
+    tp_skip(s);
+    const char *a=s->at;
+    if (!sp_space(s,0,&x) || !x.dimension) return -1;
+    const char *end=s->at;
+    if (!tp_take(s,homeo?",":"\\not\\cong")) return -1;
+    tp_skip(s);
+    const char *b=s->at;
+    if (!sp_space(s,0,&y) || !y.dimension) return -1;
+    int same=s->at-b==end-a && !memcmp(a,b,(size_t)(end-a));
+    *step=(SpProductStep){SP_BOUNDARY,x.dimension,y.dimension,x.faces,y.faces};
+    if (homeo) {
+        if (commutes) step->kind=SP_COMMUTES;
+        if (!tp_take(s,")")) return -1;
+        if (commutes) return same && tp_take(s,",") && tp_take(s,"\\circ") && tp_take(s,"))")?0:-1;
+        if (tp_take(s,"\\in")) {
+            step->kind=SP_GROUP;
+            return same && tp_take(s,"\\mathbf{TopGrp}")?1:-1;
+        }
+        if (!tp_take(s,"=") || !tp_take(s,"\\emptyset")) return -1;
+    }
+    if (x.dimension!=y.dimension || x.faces!=y.faces) return 1;
+    return same?0:-1;
+}
+static int sp_read(const char *source,SpTest *test) {
+    if (!strstr(source,"\\mathbb") && !strstr(source,"\\operatorname") && !strstr(source,"\\aleph")) return 0;
+    SpTest q={.input={.at=source}};
+    int truth=1;
+    do {
+        int neg=tp_take(&q.input,"\\neg");
+        if (q.count==64) return 0;
+        int v=sp_assertion(&q.input,&q.step[q.count]);
+        if (v<0 || failure || qa_stopped) return 0;
+        q.result[q.count++]=v?'1':'0';
+        truth&=v!=neg;
+    } while (tp_take(&q.input,"\\land"));
+    tp_skip(&q.input);
+    if (*q.input.at || !q.count) return 0;
+    q.truth=truth;
+    *test=q;
+    return 1;
+}
+static Verdict sp_prove(const char *source,const SpTest *q) {
+    Verdict verdict;
+    start_algebraic_certificate(source,"product-spaces");
+    cert_add("atoms %s\n",q->result);
+    for (int j=0;j<q->count;j++) {
+        SpProductStep p=q->step[j];
+        int v=q->result[j]=='1';
+        proof_add("Atom %d. ",j+1);
+        switch (p.kind) {
+            case SP_CARD:
+                proof_add("The left and right cardinalities have beth indices %d and %d. Countable sets start at index zero. A power set raises the index by one. ",p.left-SP_COUNTABLE,p.right-SP_COUNTABLE);
+                break;
+            case SP_BOUNDARY:
+                proof_add("The dimensions are %d and %d. The intrinsic boundaries have %d and %d connected components. Both counts are invariant under homeomorphism. ",p.left,p.right,p.first,p.second);
+                break;
+            case SP_COMMUTES:
+                proof_add("In one interior coordinate choose increasing piecewise linear maps fixing the ends of a closed subinterval. Let the first map move its midpoint to the third quartile, and the second fix the midpoint and move that quartile. Extend by the identity. The compositions differ at the midpoint. ");
+                break;
+            case SP_GROUP:
+                proof_add("The box has dimension %d. Local compactness gives continuity of composition. Relatively compact connected neighborhoods give continuity of inversion in the compact-open topology. ",p.left);
+                break;
+            case 1:
+                proof_add(v?"Countable local bases combine by finite restrictions over at most countably many coordinates. ":"Countably many basic neighborhoods restrict only countably many coordinates. A neighborhood on a fresh coordinate contains none of them. ");
+                break;
+            case 2:
+                proof_add(v?"Use countable dense subsets and finite approximations. ":"Binary sequences at pairwise uniform distance one cannot meet a countable dense set in all their disjoint open balls of radius one third. ");
+                break;
+            case 3:
+                proof_add(v?"Each factor is compact. Apply the product theorem for compact spaces. ":"A noncompact factor is a continuous image under a projection. ");
+                break;
+            case 4:
+                proof_add(v?"Extract subsequences by a diagonal argument over at most countably many coordinates. ":"A failing factor is detected by projection. For at least continuum many indices one can also use two values and one coordinate per subset of the natural numbers. Every subsequence then oscillates on some coordinate. ");
+                break;
+            case 5:
+                proof_add(v?"Limits of Cauchy sequences remain in the space. For sequence norms pass to the coordinate limits in the uniform Cauchy bound on each finite section. ":"A Cauchy sequence approaching a missing limit in the completion has no limit in the space. ");
+                break;
+            default:
+                proof_add("Separate two distinct points in a coordinate where they differ. ");
+        }
+        proof_add("Before negation this gives %s. ",v?"true":"false");
+    }
+    checked_algebraic_answer(source,&verdict,q->truth,"by cardinal arithmetic and product space invariants");
+    return verdict;
+}
+
+/* =============================================================================
+ * 329. IDENTITÀ DIFFERENZIALI E INTEGRALI CON PARAMETRI
+ * =============================================================================
+ *
+ * L'uguaglianza si controlla nel campo delle frazioni dopo avere
+ * giustificato ogni divisione nel dominio dichiarato. Gli esponenti
+ * seminteri richiedono basi positive. Le funzioni di argomento uguale
+ * condividono un atomo e le ramificazioni restano esplicite.
+ */
+enum { PCL_SYMBOLS=32,PCL_DIM=8 };
+typedef struct {
+    TpInput scan;
+    int wave,imag,binding,norms,nonreal[PCL_SYMBOLS];
+    int segment,logs,trigonometric,improper,moments,divisor,fractional;
+    Rat from,to;
+    int variable_zero,nonnegative[PCL_SYMBOLS],count,atom[PCL_SYMBOLS],positive[PCL_SYMBOLS],fn[PCL_SYMBOLS];
+    int functions,derivatives,integrals,bad,weak,checks,uses;
+    int boxes,interval[PCL_SYMBOLS];
+    Frac lo[PCL_SYMBOLS],hi[PCL_SYMBOLS];
+    int equation,roots,upper[PCL_SYMBOLS];
+    Rat arg[PCL_SYMBOLS];
+    char signs[65];
+} PclInput;
+typedef struct { int n; Rat c[PCL_DIM]; } PclValue;
+static PclValue pcl_scalar(Rat r) { return (PclValue){1,{r}}; }
+static int pcl_symbol(PclInput *q,int positive,int fn) {
+    if (q->count>=PCL_SYMBOLS) { q->bad=1; return 0; }
+    int k=q->count++;
+    q->atom[k]=atom_var(128+k);
+    q->positive[k]=positive; q->fn[k]=fn;
+    return k;
+}
+static int pcl_index(const PclInput *q,int atom) {
+    for (int i=0;i<q->count;i++) if (q->atom[i]==atom) return i;
+    return -1;
+}
+/* 329e. Per le equazioni condizionali si distingue un polinomio
+ * strettamente positivo da uno solo non negativo. Il primo richiede
+ * almeno un addendo che non possa annullarsi. */
+static int peq_coefficients(const PclInput *q,Poly p,int weak) {
+    int strict=0;
+    for (int i=0;i<p.count;i++) {
+        Term t=p.term[i];
+        if (frac_sign(t.coef.re)<=0) return 0;
+        int pos=1;
+        for (int j=0;j<t.mono.count;j++) {
+            Factor f=t.mono.factor[j];
+            int k=pcl_index(q,f.atom);
+            if (k<0 || !frac_is_int(f.exp)) return 0;
+            if (q->positive[k]) continue;
+            if (frac_sign(f.exp)<0) return 0;
+            if (!q->nonnegative[k] && (frac_is_big(f.exp) || frac_num(f.exp)%2)) return 0;
+            pos=0;
+        }
+        strict|=pos;
+    }
+    return strict || weak;
+}
+/* 331d. Due monomi reali U,V generano una forma quadratica
+ * a U² + b UV + c V². Si controllano gli esponenti e il
+ * determinante prima di dedurre un segno dal completamento del quadrato. */
+static int peq_quadratic(const PclInput *q,Poly p,int weak) {
+    if (p.count!=3) return 0;
+    for (int i=0;i<3;i++) {
+        Term a=p.term[(i+1)%3],c=p.term[(i+2)%3],b=p.term[i];
+        if (frac_sign(a.coef.re)<=0 || frac_sign(c.coef.re)<=0) continue;
+        int valid=1,strict=0;
+        for (int j=0;j<2;j++) {
+            Mono m=j?a.mono:c.mono;
+            int nz=1;
+            for (int h=0;h<m.count;h++) {
+                Factor f=m.factor[h];
+                int k=pcl_index(q,f.atom);
+                if (k<0 || !frac_is_int(f.exp) || frac_is_big(f.exp) || frac_sign(f.exp)<0 ||
+                    frac_num(f.exp)>128 || frac_num(f.exp)%2) { valid=0;break; }
+                if (!q->positive[k]) nz=0;
+            }
+            strict|=nz;
+        }
+        if (!valid) continue;
+        Mono u=mono_mul(&a.mono,&c.mono),v=mono_pow(&b.mono,frac_int(2));
+        if (mono_cmp(&u,&v)) continue;
+        int sign=frac_cmp(frac_mul(frac_int(4),frac_mul(a.coef.re,c.coef.re)),frac_mul(b.coef.re,b.coef.re));
+        if (weak?sign>=0:(sign>0 && strict)) return 1;
+    }
+    return 0;
+}
+
+/* Si parametrizza [a,b) con (a+bt)/(1+t), t>=0. Su (a,b)
+ * occorre t>0. Scambiando gli estremi si include b. Per un intervallo
+ * chiuso si controllano entrambi i versi quando è richiesto un segno
+ * stretto, mentre per il segno debole basta la continuità del polinomio.
+ * La moltiplicazione per (1+t)^d conserva il segno. */
+static int peq_box(PclInput *q,Poly p,int first,int weak) {
+    for (int k=first;k<q->count;k++) if (q->interval[k]) {
+        int x=q->atom[k],degree=0;
+        for (int j=0;j<p.count;j++) {
+            Frac e=mono_exponent(&p.term[j].mono,x);
+            if (!frac_is_int(e) || frac_is_big(e) || frac_sign(e)<0 || frac_num(e)>16) return 0;
+            if (frac_num(e)>degree) degree=(int)frac_num(e);
+        }
+        if (!degree) continue;
+        Poly parts[17];
+        if (!qa_work((degree+1LL)*p.count) || poly_split(p,x,parts,degree)!=degree) return 0;
+        Poly t=te_variable(x),den=poly_add(poly_const(num_int(1)),t,0);
+        int mode=q->interval[k];
+        q->positive[k]=mode==1;
+        q->nonnegative[k]=1;
+        int runs=(!weak && mode==4)?2:1;
+        for (int h=0;h<runs;h++) {
+            int reverse=h || mode==3;
+            Frac left=reverse?q->hi[k]:q->lo[k],right=reverse?q->lo[k]:q->hi[k];
+            Poly num=poly_add(poly_const(num_frac(left)),poly_mul(t,poly_const(num_frac(right))),0);
+            Poly value=parts[degree],d=poly_const(num_int(1));
+            for (int i=degree-1;i>=0 && !failure;i--) {
+                d=poly_mul(d,den);
+                value=poly_add(poly_mul(value,num),poly_mul(parts[i],d),0);
+            }
+            if (failure || !peq_box(q,value,k+1,weak)) return 0;
+        }
+        return 1;
+    }
+    return peq_coefficients(q,p,weak) || peq_quadratic(q,p,weak);
+}
+static int peq_positive(const PclInput *q,Poly p,int weak) {
+    if (peq_coefficients(q,p,weak) || peq_quadratic(q,p,weak)) return 1;
+    if (!q->boxes) return 0;
+    size_t saved=arena_used;
+    PclInput local=*q;
+    int ok=peq_box(&local,p,1,weak) && !failure && !qa_stopped;
+    arena_used=saved;
+    return ok;
+}
+
+static int pcl_sign(const PclInput *q,Poly p) {
+    if (q->equation) {
+        if (peq_positive(q,p,0)) return 1;
+        if (p.count && (q->boxes || p.count==3 || frac_sign(p.term[0].coef.re)<0) && peq_positive(q,poly_negate(p),0)) return -1;
+        return 0;
+    }
+    int sign=0;
+    for (int i=0;i<p.count;i++) {
+        Term t=p.term[i];
+        int s=frac_sign(t.coef.re);
+        if (sign && s!=sign) return 0;
+        for (int j=0;j<t.mono.count;j++) {
+            int k=pcl_index(q,t.mono.factor[j].atom);
+            if (k<0 || !q->positive[k]) return 0;
+        }
+        sign=s;
+    }
+    return sign;
+}
+static int peq_nonnegative(PclInput *q,Rat a) {
+    int d=pcl_sign(q,a.den);
+    if (!d) return 0;
+    Poly p=d>0?a.num:poly_mul(poly_const(num_int(-1)),a.num);
+    if (peq_positive(q,p,1)) return 1;
+    /* Un termine oscillante è compreso fra meno uno e uno. */
+    for (int i=1;i<q->count;i++) if (q->fn[i]=='s' || q->fn[i]=='c') {
+        Poly v=te_variable(q->atom[i]);
+        if (poly_equal(p,poly_add(poly_const(num_int(1)),v,1)) ||
+            poly_equal(p,poly_add(poly_const(num_int(1)),v,0))) return 1;
+    }
+    return 0;
+}
+static Rat peq_root(PclInput *q,Rat a) {
+    if (!peq_nonnegative(q,a)) { q->bad=1; return rat_int(0); }
+    if (!a.num.count) return rat_int(0);
+    for (int j=1;j<q->count;j++) if (q->fn[j]=='r' && !rat_add(q->arg[j],a,1).num.count)
+        return rat_atom(q->atom[j]);
+    int k=pcl_symbol(q,pcl_sign(q,a.num)!=0,'r');
+    if (!k) return rat_int(0);
+    q->arg[k]=a;
+    q->nonnegative[k]=1;
+    q->roots++;
+    return rat_atom(q->atom[k]);
+}
+
+/* Per gli angoli del primo quadrante si conservano separatamente
+ * l'inclusione di zero e quella di pi greco mezzi. */
+static void peq_quadrant(PclInput *q,int h,Rat a) {
+    if (q->fn[h]!='s' && q->fn[h]!='c') return;
+    for (int j=1;j<h;j++) if (q->upper[j] && (q->positive[j] || q->nonnegative[j]) &&
+        !rat_add(a,rat_atom(q->atom[j]),1).num.count) {
+        q->nonnegative[h]=1;
+        q->positive[h]=q->fn[h]=='s'?q->positive[j]:q->upper[j]==2;
+    }
+}
+
+/* 329f. Su un segmento il segno stretto di una funzione affine
+ * segue da quello dei due estremi. La decomposizione esclude ogni
+ * funzione composta che possa nascondere la variabile locale. */
+static int pcl_split(const PclInput *q,int k,Poly p,Rat *base,Rat *slope) {
+    *base=*slope=rat_int(0);
+    for (int i=0;i<p.count;i++) {
+        Term t=p.term[i];
+        Frac e=mono_exponent(&t.mono,q->atom[k]);
+        for (int j=0;j<t.mono.count;j++) {
+            int h=pcl_index(q,t.mono.factor[j].atom);
+            if (h<0 || q->fn[h]) return 0;
+        }
+        if (frac_same(e,frac_int(1))) {
+            Mono inverse=mono_atom(q->atom[k],frac_int(-1));
+            t.mono=mono_mul(&t.mono,&inverse);
+            slope->num=poly_add(slope->num,poly_term(t),0);
+        } else if (frac_is_zero(e)) base->num=poly_add(base->num,poly_term(t),0);
+        else return 0;
+    }
+    return !failure;
+}
+static int pcl_end_sign(const PclInput *q,int k,Poly p,Rat from,Rat to,Rat *left,Rat *right,Rat *slope) {
+    Rat base;
+    if (!pcl_split(q,k,p,&base,slope)) return 0;
+    *left=rat_add(base,rat_mul(*slope,from),0);
+    *right=rat_add(base,rat_mul(*slope,to),0);
+    int a=pcl_sign(q,left->num)*pcl_sign(q,left->den);
+    int b=pcl_sign(q,right->num)*pcl_sign(q,right->den);
+    return a==b?a:0;
+}
+
+
+/* 329h. La radice positiva di un polinomio strettamente positivo
+ * è un generatore con derivata P'/(2 sqrt(P)). Si escludono qui
+ * le dipendenze indirette, così è lecito estrarre dall'integrale
+ * una radice che non usa la variabile. Nel solo integrale improprio
+ * si può conservare anche P^n come (sqrt(P))^(2n). */
+static Rat pcl_radical(PclInput *q,Rat x) {
+    if (!poly_is_one(x.den) || !peq_coefficients(q,x.num,0)) {
+        q->bad=1;return rat_int(0);
+    }
+    for (int j=1;j<q->count;j++) if (q->fn[j]) {
+        if (poly_uses(x.num,q->atom[j])) { q->bad=1;return rat_int(0); }
+        if (q->fn[j]=='R' && poly_equal(x.num,q->arg[j].num)) return rat_atom(q->atom[j]);
+    }
+    int k=pcl_symbol(q,1,'R');
+    if (!k) return rat_int(0);
+    q->arg[k]=x;
+    q->uses++;
+    return rat_atom(q->atom[k]);
+}
+static int pcl_keep_power(const PclInput *q,Rat x) {
+    return q->improper && x.num.count==2 && poly_is_one(x.den) && poly_uses(x.num,q->atom[q->improper]);
+}
+
+static Rat pcl_divide(PclInput *q,Rat a,Rat b) {
+    if (pcl_keep_power(q,b)) b=rat_pow_int(pcl_radical(q,b),2);
+    if (q->bad) return rat_int(0);
+    if (!pcl_sign(q,b.num)) {
+        Rat left,right,slope;
+        if (!q->segment || !pcl_end_sign(q,q->segment,b.num,q->from,q->to,&left,&right,&slope)) {
+            q->bad=1; return rat_int(0);
+        }
+    }
+    return rat_make(poly_mul(a.num,b.den),poly_mul(a.den,b.num));
+}
+/* Su argomenti positivi il logaritmo trasforma inversione e
+ * quadrato in cambi di segno e raddoppio. Il confronto delle basi
+ * resta algebrico. Nessuna indipendenza fra logaritmi è presunta. */
+static Rat pcl_log(PclInput *q,Rat x) {
+    if (pcl_sign(q,x.num)*pcl_sign(q,x.den)!=1) { q->bad=1;return rat_int(0); }
+    Rat one=rat_int(1);
+    if (!rat_add(x,one,1).num.count) return rat_int(0);
+    for (int i=1;i<q->count;i++) if (q->fn[i]=='l') {
+        Rat y=q->arg[i],f=rat_atom(q->atom[i]);
+        for (int inv=0;inv<2;inv++) {
+            if (!rat_add(x,y,1).num.count) return f;
+            if (!rat_add(x,rat_mul(y,y),1).num.count) return rat_mul(rat_int(2),f);
+            if (!rat_add(rat_mul(x,x),y,1).num.count) return rat_mul(rat_frac(frac_make(1,2)),f);
+            y=pcl_divide(q,one,y);
+            f=rat_mul(rat_int(-1),f);
+        }
+    }
+    int j=pcl_symbol(q,0,'l');
+    if (!j) return rat_int(0);
+    q->arg[j]=x;
+    q->logs++;
+    return rat_atom(q->atom[j]);
+}
+
+
+/* 338a. L'unità immaginaria è una coordinata formale riservata.
+ * Prima di raccogliere i modi non se ne deduce alcun segno. Per
+ * le radici si richiede una base strettamente positiva e reale. */
+static Rat wmo_root(PclInput *q,Rat a) {
+    if (pcl_sign(q,a.num)*pcl_sign(q,a.den)!=1 || !poly_is_one(a.den)) {
+        q->bad=1;return rat_int(0);
+    }
+    for (int i=1;i<q->count;i++) if (q->fn[i]=='r' && !rat_add(q->arg[i],a,1).num.count)
+        return rat_atom(q->atom[i]);
+    int k=pcl_symbol(q,1,'r');
+    if (!k) return rat_int(0);
+    q->arg[k]=a;q->roots++;
+    return rat_atom(q->atom[k]);
+}
+
+static Rat pcl_power(PclInput *q,Rat x,int n,int half) {
+    if (n< -64 || n>64 || (!n && !pcl_sign(q,x.num))) q->bad=1;
+    if (q->bad) return rat_int(0);
+    if (!half && n && (n<0 || q->divisor) && pcl_keep_power(q,x)) { x=pcl_radical(q,x);n*=2; }
+    else if (half && q->wave) x=wmo_root(q,x);
+    else if (half && q->equation) x=peq_root(q,x);
+    else if (half && x.num.count>1) x=pcl_radical(q,x);
+    else if (half) {
+        Frac a;
+        if (x.num.count!=1 || !poly_is_one(x.den) || pcl_sign(q,x.num)!=1 ||
+            !frac_square_root(te_number(x.num),&a)) { q->bad=1; return rat_int(0); }
+        Term t=x.num.term[0];
+        for (int i=0;i<t.mono.count;i++) if (!frac_is_int(t.mono.factor[i].exp)) q->bad=1;
+        t.mono=mono_pow(&t.mono,frac_make(1,2)); t.coef=num_frac(a);
+        for (int i=0;i<t.mono.count;i++) if (!frac_is_int(t.mono.factor[i].exp)) q->fractional=1;
+        x.num=poly_term(t); q->uses++;
+    }
+    if (n<0) x=pcl_divide(q,rat_int(1),x);
+    return rat_pow_int(x,n<0?-n:n);
+}
+
+/* Per le traslazioni intere di i*pi il segno è determinato dalla
+ * parità. Si può scegliere una fase già presente senza perdere
+ * l'informazione su quale esponenziale fosse stato richiesto. */
+static int wmo_shift(const PclInput *q,Rat a) {
+    if (!a.num.count) return 1;
+    if (!poly_is_one(a.den) || a.num.count!=1) return 0;
+    Term t=a.num.term[0];
+    if (t.mono.count!=2 || !frac_is_int(t.coef.re) || frac_is_big(t.coef.re) ||
+        !frac_same(mono_exponent(&t.mono,q->atom[0]),frac_int(1)) ||
+        !frac_same(mono_exponent(&t.mono,q->atom[q->imag]),frac_int(1))) return 0;
+    return frac_num(t.coef.re)%2?-1:1;
+}
+static Rat wmo_exp(PclInput *q,Rat arg) {
+    for (int i=0;i<q->count;i++) if (!i || q->fn[i]=='e') {
+        int s=wmo_shift(q,i?rat_add(arg,q->arg[i],1):arg);
+        if (s) return i?rat_mul(rat_int(s),rat_atom(q->atom[i])):rat_int(s);
+    }
+    int j=pcl_symbol(q,0,'e');
+    if (!j) return rat_int(0);
+    q->arg[j]=arg;q->functions++;
+    return rat_atom(q->atom[j]);
+}
+static Rat wmo_trig(PclInput *q,int op,Rat arg) {
+    Rat unit=rat_atom(q->atom[q->imag]);
+    Rat a=rat_mul(unit,arg);
+    Rat plus=wmo_exp(q,a),minus=wmo_exp(q,rat_mul(rat_int(-1),a));
+    Rat half=rat_frac(frac_make(1,2));
+    return op=='c'?rat_mul(half,rat_add(plus,minus,0)):
+                   rat_mul(half,rat_mul(unit,rat_add(minus,plus,1)));
+}
+
+/* La coniugazione attraversa somme, prodotti e gli esponenziali.
+ * Un parametro complesso libero richiederebbe una seconda variabile
+ * vincolata al suo coniugato: in tal caso si rinuncia. */
+static Rat wmo_conjugate(PclInput *q,Rat v,int depth) {
+    Rat sum=rat_int(0);
+    if (depth>8 || !poly_is_one(v.den)) { q->bad=1;return sum; }
+    for (int i=0;i<v.num.count && !q->bad;i++) {
+        Term t=v.num.term[i];
+        Rat term=rat_frac(t.coef.re);
+        for (int j=0;j<t.mono.count;j++) {
+            int atom=t.mono.factor[j].atom,k=pcl_index(q,atom);
+            Frac e=t.mono.factor[j].exp;
+            if (k<0 || q->nonreal[k] || !frac_is_int(e) || frac_is_big(e) || frac_num(e)<-64 || frac_num(e)>64 ||
+                !qa_work(1)) { q->bad=1;return sum; }
+            Rat f=rat_atom(atom);
+            if (k==q->imag) f=rat_mul(rat_int(-1),f);
+            if (q->fn[k]=='e') {
+                Rat a=wmo_conjugate(q,q->arg[k],depth+1);
+                f=wmo_exp(q,a);
+            }
+            term=rat_mul(term,pcl_power(q,f,(int)frac_num(e),0));
+        }
+        sum=rat_add(sum,term,0);
+    }
+    return sum;
+}
+
+
+/* Gli argomenti trigonometrici si confrontano modulo pi, trasportando
+ * il segno. L'uguaglianza si decide sui polinomi, mai su approssimazioni. */
+static Rat pcl_function(PclInput *q,int op,Rat arg) {
+    if (q->wave) return op=='e'?wmo_exp(q,arg):wmo_trig(q,op,arg);
+    for (int i=0;i<q->count;i++) if (!i || q->fn[i]==op) {
+        Rat diff=i?rat_add(arg,q->arg[i],1):arg;
+        if (!diff.num.count) {
+            if (i) return rat_atom(q->atom[i]);
+            return rat_int(op=='s'?0:1);
+        }
+        /* L'esponenziale non si annulla: l'argomento opposto
+         * rappresenta il reciproco dello stesso atomo positivo. */
+        if (i && op=='e' && q->equation && !rat_add(arg,q->arg[i],0).num.count)
+            return pcl_divide(q,rat_int(1),rat_atom(q->atom[i]));
+        if (op=='e' || !poly_is_one(diff.den) || diff.num.count!=1) continue;
+        Term t=diff.num.term[0];
+        if (t.mono.count!=1 || t.mono.factor[0].atom!=q->atom[0] ||
+            !frac_same(t.mono.factor[0].exp,frac_int(1))) continue;
+        Frac twice=frac_mul(t.coef.re,frac_int(2));
+        if (!frac_is_int(twice) || frac_is_big(twice)) continue;
+        int k=(int)((frac_num(twice)%4+4)%4);
+        if (i) {
+            if (!(k%2)) return rat_mul(rat_int(k==2?-1:1),rat_atom(q->atom[i]));
+        } else {
+            if (op=='s') k=(k+3)%4;
+            return rat_int(k%2?0:k==2?-1:1);
+        }
+    }
+    int k=pcl_symbol(q,op=='e',op);
+    q->arg[k]=arg;
+    if (q->equation) peq_quadrant(q,k,arg);
+    q->functions++;
+    return rat_atom(q->atom[k]);
+}
+
+/* Derivazione per termini con la regola della catena sugli atomi. */
+static Rat pcl_derivative(PclInput *q,Rat r,int k,int depth);
+static Rat pcl_partial(PclInput *q,Poly p,int k,int depth) {
+    Rat answer=rat_int(0);
+    for (int i=0;i<p.count && !q->bad && !failure;i++) {
+        Term t=p.term[i];
+        for (int j=0;j<t.mono.count;j++) {
+            int atom=t.mono.factor[j].atom,h=pcl_index(q,atom);
+            if (h<0 || !qa_work(1)) { q->bad=1; return answer; }
+            int op=q->fn[h];
+            if (op=='r') { q->bad=1;return answer; }
+            if (h!=k && !op) continue;
+            Term u=t;
+            Mono inv=mono_atom(atom,frac_int(-1));
+            u.mono=mono_mul(&t.mono,&inv);
+            u.coef=num_mul(t.coef,num_frac(t.mono.factor[j].exp));
+            Rat v={poly_term(u),poly_const(num_int(1))};
+            if (op) {
+                Rat slope=pcl_derivative(q,q->arg[h],k,depth+1);
+                Rat f=op=='R'?pcl_divide(q,rat_frac(frac_make(1,2)),rat_atom(atom)):
+                      op=='e'?rat_atom(atom):op=='l'?pcl_divide(q,rat_int(1),q->arg[h]):
+                      pcl_function(q,op=='s'?'c':'s',q->arg[h]);
+                v=rat_mul(v,rat_mul(f,slope));
+            }
+            answer=rat_add(answer,v,op=='c');
+        }
+    }
+    return answer;
+}
+static Rat pcl_derivative(PclInput *q,Rat r,int k,int depth) {
+    if (depth>12 || failure || q->bad) { q->bad=1; return rat_int(0); }
+    Rat a=pcl_partial(q,r.num,k,depth);
+    if (poly_is_one(r.den)) return a;
+    Rat b=pcl_partial(q,r.den,k,depth);
+    Rat den={r.den,poly_const(num_int(1))};
+    return pcl_divide(q,rat_add(a,rat_mul(r,b),1),den);
+}
+
+/* Una potenza t^r ha primitiva t^(r+1)/(r+1) fuori da r=-1.
+ * All'infinito serve r+1 negativo, all'origine positivo. Per
+ * t^n exp(-a t), a positivo, l'integrazione per parti dà
+ * I(0)=1/a, I(n)=n I(n-1)/a; i termini di bordo sono nulli. */
+static Rat pcl_boundary(PclInput *q,Rat x,int twice) {
+    if (!x.num.count && twice>0) return rat_int(0);
+    return twice%2?pcl_power(q,x,twice,1):pcl_power(q,x,twice/2,0);
+}
+/* 329g. Integrali di potenze di seno e coseno con la stessa fase.
+ * Per m>=2 si deriva sin^(m-1) cos^(n+1), riducendo m di due.
+ * Per m=0 si scambiano i ruoli con segno opposto. Gli esponenti
+ * nulli indicano fattori assenti, non potenze da valutare. */
+static Rat pcl_trig_primitive(PclInput *q,Rat x,Rat s,Rat c,int m,int n) {
+    if (!qa_work(1) || failure || q->bad) { q->bad=1;return rat_int(0); }
+    if (!m && !n) return x;
+    if (!m) {
+        Rat f=pcl_trig_primitive(q,rat_mul(rat_int(-1),x),c,s,n,0);
+        return rat_mul(rat_int(-1),f);
+    }
+    Rat f=rat_pow_int(c,n+1);
+    if (m==1) return rat_mul(rat_frac(frac_make(-1,n+1)),f);
+    Rat g=pcl_trig_primitive(q,x,s,c,m-2,n);
+    f=rat_mul(f,rat_pow_int(s,m-1));
+    return rat_mul(rat_frac(frac_make(1,m+n)),rat_add(rat_mul(rat_int(m-1),g),f,1));
+}
+static Rat pcl_trig_integral(PclInput *q,int k,Rat lo,Rat hi,Rat phase,int m,int n) {
+    Rat offset,slope;
+    if (!poly_is_one(phase.den) || !pcl_split(q,k,phase.num,&offset,&slope) ||
+        !pcl_sign(q,slope.num)) { q->bad=1;return rat_int(0); }
+    Rat a=rat_add(offset,rat_mul(lo,slope),0),b=rat_add(offset,rat_mul(hi,slope),0);
+    Rat sa=pcl_function(q,'s',a),ca=pcl_function(q,'c',a);
+    Rat sb=pcl_function(q,'s',b),cb=pcl_function(q,'c',b);
+    Rat lower=pcl_trig_primitive(q,a,sa,ca,m,n);
+    Rat upper=pcl_trig_primitive(q,b,sb,cb,m,n);
+    q->trigonometric++;
+    return pcl_divide(q,rat_add(upper,lower,1),slope);
+}
+static Rat pcl_affine_primitive(PclInput *q,int k,Rat lo,Rat hi,Rat v) {
+    Rat a,b,c,g,h;
+    if (!pcl_split(q,k,v.num,&c,&g) || g.num.count ||
+        !pcl_end_sign(q,k,v.den,lo,hi,&a,&b,&h)) { q->bad=1;return rat_int(0); }
+    if (!h.num.count) return pcl_divide(q,rat_mul(c,rat_add(hi,lo,1)),a);
+    Rat f=pcl_log(q,pcl_divide(q,b,a));
+    return pcl_divide(q,rat_mul(c,f),h);
+}
+
+
+/* 329i. Il cambio x=(a/b)t porta il momento su [0,+infinito)
+ * a J(m,q) per t^m/(1+t^2)^(q/2). Occorrono m>=0 e q>m+1.
+ * Integrando per parti, J(m,q)=(m-1)J(m-2,q-2)/(q-2)
+ * per m>=2 e J(1,q)=1/(q-2). Si riduce J(0,q) sottraendo
+ * J(2,q) da J(0,q-2), fino ad arctan(t) o t/sqrt(1+t^2).
+ * Ogni addendo deve convergere prima di sommare i risultati. */
+static Rat pcl_radial_moment(PclInput *q,int k,Rat arg,int m,int n) {
+    if (arg.num.count!=2 || n<=m+1 || m<0 || n>64) { q->bad=1;return rat_int(0); }
+    Rat scale[2];
+    int seen=0;
+    for (int i=0;i<2;i++) {
+        Term t=arg.num.term[i];
+        Frac e=mono_exponent(&t.mono,q->atom[k]);
+        int slot=frac_same(e,frac_int(2));
+        if ((!slot && frac_sign(e)) || (seen&(1<<slot))) { q->bad=1;return rat_int(0); }
+        seen|=1<<slot;
+        if (slot) {
+            Mono inv=mono_atom(q->atom[k],frac_int(-2));
+            t.mono=mono_mul(&t.mono,&inv);
+        }
+        Rat c={poly_term(t),poly_const(num_int(1))};
+        scale[slot]=pcl_power(q,c,1,1);
+        if (q->bad) return rat_int(0);
+    }
+    Rat den=rat_mul(rat_pow_int(scale[0],n-m-1),rat_pow_int(scale[1],m+1));
+    Frac c=frac_int(1);
+    while (m>=2) {
+        c=frac_mul(c,frac_make(m-1,n-2));
+        m-=2;n-=2;
+    }
+    if (m) c=frac_mul(c,frac_make(1,n-2));
+    else {
+        for (;n>3;n-=2) c=frac_mul(c,frac_make(n-3,n-2));
+        if (n==2) c=frac_mul(c,frac_make(1,2));
+    }
+    Rat top=rat_frac(c);
+    if (!m && n==2) top=rat_mul(top,rat_atom(q->atom[0]));
+    q->moments++;
+    return pcl_divide(q,top,den);
+}
+
+static Rat pcl_integrate(PclInput *q,int k,Rat lo,Rat hi,int infinite,Rat value) {
+    Rat total=rat_int(0);
+    int atom=q->atom[k];
+    if (!poly_is_one(value.den)) {
+        if (!infinite && !q->equation) return pcl_affine_primitive(q,k,lo,hi,value);
+        q->bad=1;
+    }
+    for (int i=0;i<value.num.count && !q->bad && !failure;i++) {
+        Term t=value.num.term[i],coef={t.coef,{0}};
+        int exponential=0,m=0,n=0,phase=0,radical=0,order=0;
+        Frac power=frac_int(0);
+        for (int j=0;j<t.mono.count;j++) {
+            int id=t.mono.factor[j].atom,s=pcl_index(q,id);
+            if (s<0) { q->bad=1; return total; }
+            if (id==atom) power=t.mono.factor[j].exp;
+            else if (!q->equation && (q->fn[s]=='s' || q->fn[s]=='c')) {
+                Frac e=t.mono.factor[j].exp;
+                if (!frac_is_int(e) || frac_is_big(e) || frac_num(e)<=0 || frac_num(e)>16 ||
+                    (phase && rat_add(q->arg[s],q->arg[phase],1).num.count)) { q->bad=1;return total; }
+                phase=s;
+                if (q->fn[s]=='s') m+=(int)frac_num(e);
+                else n+=(int)frac_num(e);
+            } else if (q->fn[s]=='R') {
+                Frac e=t.mono.factor[j].exp;
+                if (!poly_uses(q->arg[s].num,atom)) {
+                    Mono part=mono_atom(id,e);
+                    coef.mono=mono_mul(&coef.mono,&part);
+                } else {
+                    if (radical || !frac_is_int(e) || frac_is_big(e) || frac_num(e)>=0 || frac_num(e)<-64) {
+                        q->bad=1;return total;
+                    }
+                    radical=s;order=-(int)frac_num(e);
+                }
+            } else if (q->fn[s]) {
+                if (exponential || q->fn[s]!='e' || !frac_same(t.mono.factor[j].exp,frac_int(1))) q->bad=1;
+                exponential=s;
+            } else {
+                Mono part=mono_atom(id,t.mono.factor[j].exp);
+                coef.mono=mono_mul(&coef.mono,&part);
+            }
+        }
+        Frac d=frac_mul(power,frac_int(2));
+        if (!frac_is_int(d) || frac_is_big(d) || frac_num(d)<-60 || frac_num(d)>60) { q->bad=1; break; }
+        int twice=(int)frac_num(d);
+        Rat c={poly_term(coef),poly_const(num_int(1))};
+        if (radical) {
+            if (!infinite || lo.num.count || phase || exponential || twice<0 || twice%2) { q->bad=1;break; }
+            c=rat_mul(c,pcl_radial_moment(q,k,q->arg[radical],twice/2,order));
+        } else if (phase) {
+            if (infinite || twice || exponential || m+n>24) { q->bad=1;break; }
+            c=rat_mul(c,pcl_trig_integral(q,k,lo,hi,q->arg[phase],m,n));
+        } else if (exponential) {
+            Rat e=q->arg[exponential];
+            if (!infinite || lo.num.count || twice<0 || twice%2 || !poly_is_one(e.den) || e.num.count!=1 ||
+                !frac_same(mono_exponent(&e.num.term[0].mono,atom),frac_int(1)) || pcl_sign(q,e.num)!=-1) {
+                q->bad=1; break;
+            }
+            for (int j=1;j<q->count;j++) if (q->fn[j] && poly_uses(e.num,q->atom[j])) q->bad=1;
+            Rat a=pcl_divide(q,rat_mul(rat_int(-1),e),rat_atom(atom));
+            c=pcl_divide(q,c,a);
+            for (int h=1;h<=twice/2;h++) c=pcl_divide(q,rat_mul(c,rat_int(h)),a);
+        } else {
+            twice+=2;
+            if (!twice && !infinite && !q->equation) {
+                Rat logarithm=pcl_log(q,pcl_divide(q,hi,lo));
+                total=rat_add(total,rat_mul(c,logarithm),0);
+                continue;
+            }
+            if (!twice || (q->variable_zero && twice<0) || (infinite && twice>0) || ((!lo.num.count || (!infinite && !hi.num.count)) && twice<0)) {
+                q->bad=1; break;
+            }
+            Rat a=pcl_boundary(q,lo,twice),b=infinite?rat_int(0):pcl_boundary(q,hi,twice);
+            c=rat_mul(c,rat_mul(rat_frac(frac_make(2,twice)),rat_add(b,a,1)));
+        }
+        total=rat_add(total,c,0);
+    }
+    return total;
+}
+
+
+/* 329b. Il differenziale finale lega una nuova lettera solo nel
+ * corpo dell'integrale. Gli estremi usano il contesto esterno. */
+/* Gli identificatori greci sono comandi interi. All'interno di
+ * questa grammatica gli indici oltre ASCII restano distinti dalle
+ * lettere latine. Pi greco rimane la costante matematica. */
+static int peq_letter(TpInput *s) {
+    int c=tp_letter(s);
+    if (c) return c;
+    const char *end=NULL;
+    int greek=greek_command_name(s->at,&end);
+    if (greek<0 || greek>=128) return 0;
+    s->at=end;
+    return 128+greek;
+}
+static int peq_named(TpInput *s) {
+    const char *start=s->at;
+    int c=peq_letter(s);
+    if (!c || !s->names[c]) { s->at=start;return 0; }
+    return s->names[c];
+}
+static PclValue pcl_expression(PclInput *q,int level,int depth);
+static int pcl_edge(PclInput *q,Rat v) {
+    if (!v.num.count || pcl_sign(q,v.num)*pcl_sign(q,v.den)==1) return 1;
+    for (int i=1;i<q->count;i++) if (q->nonnegative[i] && !rat_add(v,rat_atom(q->atom[i]),1).num.count) {
+        q->variable_zero=1;
+        return 1;
+    }
+    return 0;
+}
+static int pcl_group(PclInput *q,int depth,Rat *x) {
+    TpInput *s=&q->scan;
+    if (!tp_take(s,"{")) return 0;
+    PclValue v=pcl_expression(q,1,depth+1);
+    if (v.n!=1 || !tp_take(s,"}")) return 0;
+    *x=v.c[0]; return 1;
+}
+static int pcl_endpoint(PclInput *q,int depth,Rat *x) {
+    TpInput *s=&q->scan;
+    tp_skip(s);
+    if (*s->at=='{') return pcl_group(q,depth,x);
+    int c=(unsigned char)*s->at;
+    if (isdigit(c)) *x=rat_int(c-'0');
+    else if (s->names[c]) *x=rat_atom(q->atom[s->names[c]]);
+    else return 0;
+    s->at++; return 1;
+}
+static int pcl_exp(TpInput *s,int *n,int *half) {
+    int brace=tp_take(s,"{"),minus=brace && tp_take(s,"-");
+    if (!tp_number(s,n) || *n>64) return 0;
+    *half=brace && tp_take(s,"/2");
+    if (minus) *n=-*n;
+    return !brace || tp_take(s,"}");
+}
+static PclValue pcl_expression(PclInput *q,int level,int depth) {
+    TpInput *s=&q->scan;
+    PclValue nil={0},v={0};
+    if (depth>48 || q->bad || failure || !qa_work(1)) return nil;
+    int minus=tp_take(s,"-");
+    if (minus || tp_take(s,"+")) {
+        v=pcl_expression(q,3,depth+1);
+        if (minus) for (int i=0;i<v.n;i++) v.c[i]=rat_mul(rat_int(-1),v.c[i]);
+    } else {
+        Rat a,b;
+        int name=0;
+        if (tp_take(s,"\\left(") || tp_take(s,"(")) {
+            int tuple=0;
+            v=pcl_expression(q,1,depth+1);
+            if (!v.n) return nil;
+            while (tp_take(s,",")) {
+                if (v.n==PCL_DIM || (v.n>1 && !tuple)) return nil;
+                tuple=1;
+                PclValue w=pcl_expression(q,1,depth+1);
+                if (w.n!=1) return nil;
+                v.c[v.n++]=w.c[0];
+            }
+            if (!tp_take(s,")") && !tp_take(s,"\\right)")) return nil;
+        } else if (tp_take(s,"\\frac")) {
+            int order=tp_take(s,"{d}{d")?1:tp_take(s,"{d^2}{d")?2:0;
+            if (order) {
+                int name=tp_letter(s),k=s->names[name];
+                if (!k || (q->wave && (k==q->imag || q->nonreal[k])) || !tp_take(s,order==2?"^2}":"}")) return nil;
+                v=pcl_expression(q,3,depth+1);
+                if (!v.n) return nil;
+                for (int i=0;i<v.n;i++) for (int j=0;j<order;j++) v.c[i]=pcl_derivative(q,v.c[i],k,0);
+                q->derivatives+=order;
+            } else {
+                if (!pcl_group(q,depth,&a)) return nil;
+                q->divisor++;
+                if (!pcl_group(q,depth,&b)) return nil;
+                q->divisor--;
+                v=pcl_scalar(pcl_divide(q,a,b));
+            }
+        } else if (tp_take(s,"\\int_")) {
+            if (q->wave || !pcl_endpoint(q,depth,&a) || !tp_take(s,"^")) return nil;
+            int infinite=tp_take(s,"{+\\infty}");
+            b=rat_int(0);
+            if (!infinite && !pcl_endpoint(q,depth,&b)) return nil;
+            q->variable_zero=0;
+            if (!pcl_edge(q,a) || !pcl_edge(q,b)) return nil;
+            const char *dx=strstr(s->at,"\\,d");
+            if (!dx || !isalpha((unsigned char)dx[3]) || s->names[(unsigned char)dx[3]]) return nil;
+            int c=(unsigned char)dx[3],k=pcl_symbol(q,1,0);
+            s->names[c]=k;
+            /* Si nasconde il differenziale alla moltiplicazione implicita. */
+            TpInput outer=*s;
+            if (dx-outer.at>8192) return nil;
+            char *text=malloc((size_t)(dx-outer.at)+1);
+            if (!text) return nil;
+            memcpy(text,outer.at,(size_t)(dx-outer.at)); text[dx-outer.at]=0;
+            /* Una coppia di parentesi che chiude tutto il corpo
+             * lascia applicabile la linearità ai singoli addendi. */
+            s->at=text;
+            int linear=!infinite && !q->equation;
+            q->improper=infinite && !q->equation?k:0;
+            if (linear) {
+                q->segment=k; q->from=a; q->to=b;
+                tp_skip(s);
+                if (*s->at=='(') {
+                    int nesting=1;
+                    char *z=(char *)s->at+1;
+                    while (*z && nesting) {
+                        if (*z=='(') nesting++;
+                        else if (*z==')') nesting--;
+                        z++;
+                    }
+                    TpInput tail={.at=z};
+                    tp_skip(&tail);
+                    if (!nesting && !*tail.at) { z[-1]=0;s->at++; }
+                }
+            }
+            Rat sum=rat_int(0);
+            int complete=1,subtract=0;
+            for (;;) {
+                PclValue body=pcl_expression(q,linear?2:1,depth+1);
+                if (body.n!=1 || q->bad || failure) { complete=0;break; }
+                Rat term=pcl_integrate(q,k,a,b,infinite,body.c[0]);
+                sum=rat_add(sum,term,subtract);
+                if (!linear || q->bad || failure) break;
+                subtract=tp_take(s,"-");
+                if (!subtract && !tp_take(s,"+")) break;
+            }
+            q->segment=0;q->improper=0;
+            tp_skip(s);
+            complete=complete && !*s->at;
+            free(text); *s=outer; s->at=dx+4; s->names[c]=0;
+            if (!complete) return nil;
+            v=pcl_scalar(sum);
+            q->integrals++;
+        } else if (q->wave && tp_take(s,"|")) {
+            PclValue z=pcl_expression(q,1,depth+1);
+            if (z.n!=1 || !tp_take(s,"|") || !tp_take(s,"^") ||
+                (!tp_take(s,"2") && !tp_take(s,"{2}"))) return nil;
+            Rat conj=wmo_conjugate(q,z.c[0],0);
+            v=pcl_scalar(rat_mul(z.c[0],conj));
+            q->norms++;
+        } else if (!q->wave && !q->equation && tp_take(s,"\\ln")) {
+            if (tp_take(s,"(")) {
+                PclValue u=pcl_expression(q,1,depth+1);
+                if (u.n!=1 || !tp_take(s,")")) return nil;
+                a=u.c[0];
+            } else {
+                if (!tp_take(s,"\\frac") || !pcl_group(q,depth,&a) || !pcl_group(q,depth,&b)) return nil;
+                a=pcl_divide(q,a,b);
+            }
+            v=pcl_scalar(pcl_log(q,a));
+        } else if (tp_take(s,"\\sqrt")) {
+            if (!pcl_group(q,depth,&a)) return nil;
+            v=pcl_scalar(pcl_power(q,a,1,1));
+        } else if (tp_take(s,"\\pi")) v=pcl_scalar(rat_atom(q->atom[0]));
+        else if (!s->names['e'] && tp_take(s,"e^")) {
+            if (*s->at=='0') { s->at++; a=rat_int(0); }
+            else if (q->equation && (name=peq_named(s))) a=rat_atom(q->atom[name]);
+            else if (!pcl_group(q,depth,&a)) return nil;
+            v=pcl_scalar(pcl_function(q,'e',a));
+        } else if (isdigit((unsigned char)*s->at)) {
+            Frac f;
+            if (!dg_read_decimal(s,&f)) return nil;
+            v=pcl_scalar(rat_frac(f));
+        } else if ((name=peq_named(s))) v=pcl_scalar(name==q->binding?q->arg[name]:rat_atom(q->atom[name]));
+        else {
+            int op=tp_take(s,"\\sin")?'s':tp_take(s,"\\cos")?'c':tp_take(s,"\\exp")?'e':0;
+            int power=1,half=0;
+            if (q->wave && op && op!='e' && tp_take(s,"^") &&
+                (!pcl_exp(s,&power,&half) || half || power<1)) return nil;
+            if (!op || !tp_take(s,"(")) return nil;
+            PclValue x=pcl_expression(q,1,depth+1);
+            if (x.n!=1 || !tp_take(s,")")) return nil;
+            Rat image=pcl_function(q,op,x.c[0]);
+            v=pcl_scalar(power==1?image:rat_pow_int(image,power));
+        }
+        if (tp_take(s,"^")) {
+            int n,half;
+            if (v.n!=1 || !pcl_exp(s,&n,&half)) return nil;
+            v.c[0]=pcl_power(q,v.c[0],n,half);
+        }
+    }
+    while (level<=2 && v.n && !failure && !q->bad) {
+        int op=0;
+        if (level==1 && tp_take(s,"+")) op='+';
+        else if (level==1 && tp_take(s,"-")) op='-';
+        else if (tp_take(s,"/")) op='/';
+        else if (tp_take(s,"*") || tp_take(s,"\\cdot") || *s->at=='(' || isalpha((unsigned char)*s->at) ||
+                 (*s->at=='\\' && strncmp(s->at,"\\land",5) && strncmp(s->at,"\\right",6) &&
+                  (!q->wave || strncmp(s->at,"\\implies",8)))) op='*';
+        else break;
+        int sum=op=='+' || op=='-';
+        if (op=='/') q->divisor++;
+        PclValue w=pcl_expression(q,sum?2:3,depth+1);
+        if (op=='/') q->divisor--;
+        if (!w.n || (sum?v.n!=w.n:w.n!=1)) return nil;
+        for (int i=0;i<v.n;i++)
+            v.c[i]=sum?rat_add(v.c[i],w.c[i],op=='-'):op=='/'?pcl_divide(q,v.c[i],w.c[0]):rat_mul(v.c[i],w.c[0]);
+    }
+    return q->bad || failure?nil:v;
+}
+
+/* Gli estremi decimali sono razionali esatti. Le lettere dei
+ * parametri limitati conservano l'identità nelle equazioni.
+ * La sostituzione avviene soltanto in una richiesta di segno. */
+static int peq_interval(PclInput *q,int first) {
+    TpInput t={.at=q->scan.at};
+    int left=tp_take(&t,"[");
+    if (!left && !tp_take(&t,"(")) return 0;
+    Frac a,b;
+    int neg=tp_take(&t,"-");
+    if (!dg_read_decimal(&t,&a) || !tp_take(&t,",")) return 0;
+    if (neg) a=frac_neg(a);
+    neg=tp_take(&t,"-");
+    if (!dg_read_decimal(&t,&b)) return 0;
+    if (neg) b=frac_neg(b);
+    int right=tp_take(&t,"]");
+    if ((!right && !tp_take(&t,")")) || frac_cmp(a,b)>=0) return 0;
+    q->scan.at=t.at;
+    for (int j=first;j<q->count;j++) {
+        q->boxes++;
+        q->interval[j]=1+left+2*right;
+        q->lo[j]=a;q->hi[j]=b;
+        q->nonnegative[j]=frac_sign(a)>=0;
+        q->positive[j]=frac_sign(a)>0 || (!left && !frac_sign(a));
+    }
+    return 1;
+}
+/* Sono ammesse ipotesi di positività e restrizioni di intervallo.
+ * La riduzione a identità sul dominio più ampio basta per dimostrare.
+ * Per confutare serve anche un dominio con interno non vuoto. */
+static int pcl_header(PclInput *q) {
+    TpInput *s=&q->scan;
+    pcl_symbol(q,1,0);
+    while (tp_take(s,"\\forall")) {
+        int start=q->count;
+        do {
+            int c=q->equation?peq_letter(s):tp_letter(s);
+            if (!c || s->names[c] || q->count==PCL_SYMBOLS) return 0;
+            s->names[c]=pcl_symbol(q,0,0);
+        } while (tp_take(s,","));
+        if (!tp_take(s,"\\in")) return 0;
+        int pos=tp_take(s,"(0,+\\infty)") || tp_take(s,"\\mathbb{R}_{>0}") ||
+                 (q->equation && tp_take(s,"\\mathbb{N}"));
+        if (q->equation && !pos && peq_interval(q,start)) continue;
+        if (q->equation && !pos) {
+            tp_skip(s);
+            if (*s->at=='[') for (int j=start;j<q->count;j++) q->nonnegative[j]=1;
+            if (tp_take(s,"[0,\\pi/2]")) {
+                for (int j=start;j<q->count;j++) q->upper[j]=1;
+                continue;
+            }
+        }
+        if (!pos && !tp_take(s,"\\mathbb{R}") && !tp_take(s,"[0,+\\infty)")) {
+            if (!tp_take(s,"[0,")) return 0;
+            Frac end;
+            int c=tp_letter(s);
+            if (c) {
+                int k=s->names[c];
+                if (!k || k>=start || !q->positive[k]) return 0;
+                for (int j=start;j<q->count;j++) q->nonnegative[j]=1;
+            } else if (!dg_read_decimal(s,&end) || frac_sign(end)<=0) return 0;
+            if (!tp_take(s,"]")) return 0;
+        }
+        for (int j=start;j<q->count;j++) if (pos) q->positive[j]=1;
+    }
+    return !q->bad;
+}
+static int pcl_claim(PclInput *q) {
+    TpInput *s=&q->scan;
+    if (!pcl_header(q)) return 0;
+    int brace=tp_take(s,"\\left(")?2:tp_take(s,"(");
+    if (strstr(s->at,"\\implies")) {
+        int group=tp_take(s,"(");
+        do {
+            int c=tp_letter(s),k=s->names[c];
+            if (!k) return 0;
+            if (tp_take(s,">0")) q->positive[k]=1;
+            else if (!tp_take(s,"\\ge0")) {
+                if ((!tp_take(s,"\\le") && !tp_take(s,"<")) || !s->names[tp_letter(s)]) return 0;
+                q->weak=1;
+            }
+        } while (tp_take(s,"\\land"));
+        if ((group && !tp_take(s,")")) || !tp_take(s,"\\implies")) return 0;
+    }
+    do {
+        PclValue a=pcl_expression(q,1,0);
+        if (!a.n || !tp_take(s,"=")) return 0;
+        PclValue b=pcl_expression(q,1,0);
+        if (a.n!=b.n || q->checks+a.n>64) return 0;
+        for (int i=0;i<a.n;i++) {
+            Rat diff=rat_add(a.c[i],b.c[i],1);
+            if (diff.num.count && q->weak) return 0;
+            for (int k=1;diff.num.count && k<q->count;k++)
+                if (q->fn[k] && poly_uses(diff.num,q->atom[k])) return 0;
+            q->signs[q->checks++]=diff.num.count?'0':'1';
+        }
+    } while (tp_take(s,"\\land"));
+    if (brace && !tp_take(s,brace==2?"\\right)":")")) return 0;
+    tp_skip(s);
+    return !*s->at && !q->bad && !failure && !qa_stopped;
+}
+static int prove_parameter_calculus(const char *source,Verdict *answer) {
+    if ((!strstr(source,"\\forall") && !strstr(source,"\\int_")) || !strchr(source,'=')) return 0;
+    PclInput q={.scan={.at=source}};
+    int atoms=atom_count;
+    size_t base=arena_used;
+    int ok=pcl_claim(&q);
+    arena_used=base; atom_count=atoms;
+    if (!ok) return 0;
+    start_algebraic_certificate(source,"parameter-calculus");
+    /* Un cambio quadratico raddoppierebbe inutilmente il grado
+     * dei parametri quando tutte le loro potenze sono intere. */
+    if (q.moments && !q.fractional) cert_add("coordinates direct\n");
+    cert_add("identities %s\n",q.signs);
+    int truth=!strchr(q.signs,'0');
+    proof_add("Check all denominators and positive bases before simplification. ");
+    if (q.derivatives) proof_add("Apply the product, quotient and chain rules through %d derivative operations. ",q.derivatives);
+    if (q.integrals) proof_add("Use linearity on integrable summands and check each endpoint. Reduce any decaying exponential moments by parts. ");
+    if (q.moments) proof_add("Scale each radial moment to unit coefficients. Check the power at zero and infinity, then reduce by integration by parts. ");
+    if (q.trigonometric) proof_add("Substitute the common affine phase and reduce the powers by differentiating products of sine and cosine. ");
+    if (q.logs) proof_add("Use logarithms on positive arguments only. For a reciprocal affine factor, check the sign at both endpoints before taking the logarithm of their ratio. ");
+    if (q.functions) proof_add("Use the same formal variable for equal function arguments, with the sign determined by any integer half turns. ");
+    for (int i=0;i<q.checks;i++) proof_add("After clearing denominators the numerator of difference %d is %s. ",i+1,q.signs[i]=='1'?"zero":"a nonzero polynomial on a domain with nonempty interior");
+    return checked_algebraic_answer(source,answer,truth,"by exact calculus on the declared parameter domain");
+}
+
+/* =============================================================================
+ * 338. SOMME ESPONENZIALI CON PARAMETRI REALI E COMPLESSI
+ * =============================================================================
+ *
+ * I prodotti di esponenziali si raccolgono per somma di esponenti.
+ * L'uguaglianza richiede l'annullamento del coefficiente di ciascuna
+ * fase distinta. Non si presume l'indipendenza delle funzioni: un
+ * residuo con fase non costante non basta mai per confutare.
+ */
+typedef struct { Rat phase,weight; } WmoGroup;
+static int wmo_reduce(PclInput *q,Poly p) {
+    WmoGroup terms[256];
+    int n=0;
+    for (int j=0;j<p.count;j++) {
+        Term t=p.term[j];
+        Rat phase=rat_int(0),coefficient=rat_frac(t.coef.re);
+        for (int i=0;i<t.mono.count;i++) {
+            int atom=t.mono.factor[i].atom,k=pcl_index(q,atom);
+            Frac e=t.mono.factor[i].exp;
+            if (k<0 || !frac_is_int(e) || frac_is_big(e) || frac_num(e)<-128 || frac_num(e)>128 ||
+                !qa_work(1)) return -1;
+            int m=(int)frac_num(e);
+            if (q->fn[k]=='e') {
+                phase=rat_add(phase,rat_mul(rat_int(m),q->arg[k]),0);
+                continue;
+            }
+            if (k==q->imag) {
+                m=(m%4+4)%4;
+                if (m>=2) coefficient=rat_mul(coefficient,rat_int(-1));
+                m%=2;
+            } else if (q->fn[k]=='r') {
+                coefficient=rat_mul(coefficient,rat_pow_int(q->arg[k],m/2));
+                m%=2;
+            }
+            if (m) coefficient=rat_mul(coefficient,rat_pow_int(rat_atom(atom),m));
+        }
+        int k=0;
+        for (;k<n;k++) {
+            int sign=wmo_shift(q,rat_add(phase,terms[k].phase,1));
+            if (!sign) continue;
+            terms[k].weight=rat_add(terms[k].weight,coefficient,sign<0);
+            break;
+        }
+        if (k==n) {
+            if (n==256) return -1;
+            terms[n++]=(WmoGroup){phase,coefficient};
+        }
+    }
+    int result=1;
+    for (int i=0;i<n;i++) if (terms[i].weight.num.count) {
+        if (terms[i].phase.num.count || !pcl_sign(q,terms[i].weight.num) ||
+            !pcl_sign(q,terms[i].weight.den)) return -1;
+        result=0;
+    }
+    return result;
+}
+
+/* Si lavora sulle variabili reali libere, eventualmente ristrette
+ * da positività o da un intervallo. La lettera i è qui una costante.
+ * L'eventuale uguaglianza di sostituzione ha il membro destro fuori
+ * dalla portata della lettera sostituita. Non si sostituisce sotto
+ * un operatore di derivazione. */
+static int wmo_read(PclInput *q) {
+    TpInput *s=&q->scan;
+    pcl_symbol(q,1,0);
+    q->imag=pcl_symbol(q,0,0);
+    s->names['i']=q->imag;
+    while (tp_take(s,"\\forall")) {
+        int begin=q->count;
+        do {
+            int c=tp_letter(s);
+            if (!c || s->names[c] || c=='e' || q->count==PCL_SYMBOLS) return 0;
+            s->names[c]=pcl_symbol(q,0,0);
+        } while (tp_take(s,","));
+        if (!tp_take(s,"\\in")) return 0;
+        if (tp_take(s,"\\mathbb{C}")) {
+            for (int i=begin;i<q->count;i++) q->nonreal[i]=1;
+        } else if (tp_take(s,"\\mathbb{R}_{>0}") || tp_take(s,"(0,+\\infty)")) {
+            for (int i=begin;i<q->count;i++) q->positive[i]=1;
+        } else if (tp_take(s,"[0,")) {
+            if (tp_take(s,"+\\infty)")) continue;
+            if (!tp_take(s,"\\pi")) {
+                int a,b;
+                if (!tp_number(s,&a) || !a || (tp_take(s,"/") && (!tp_number(s,&b) || !b))) return 0;
+            }
+            if (!tp_take(s,"]")) return 0;
+        } else if (!tp_take(s,"\\mathbb{R}")) return 0;
+    }
+    if (!tp_take(s,"(")) return 0;
+    int group=0;
+    if (strstr(s->at,"\\implies")) {
+        int par=tp_take(s,"(");
+        q->weak=1;
+        do {
+            int from=tp_take(s,"0\\le"),c=tp_letter(s),k=s->names[c];
+            if (k<=q->imag || q->nonreal[k] || k==q->binding) return 0;
+            if (from) continue;
+            if (tp_take(s,">0")) q->positive[k]=1;
+            else if (tp_take(s,"\\le")) {
+                int a;
+                if (!tp_number(s,&a) || !a || !tp_take(s,"\\pi")) return 0;
+            } else if (!q->binding && !q->positive[k] && tp_take(s,"=")) {
+                s->names[c]=0;
+                PclValue v=pcl_expression(q,1,0);
+                s->names[c]=k;
+                if (v.n!=1) return 0;
+                q->binding=k; q->arg[k]=v.c[0];
+            } else return 0;
+        } while (tp_take(s,"\\land"));
+        if ((par && !tp_take(s,")")) || !tp_take(s,"\\implies")) return 0;
+        const char *at=s->at;
+        if (tp_take(s,"(")) {
+            int level=1;
+            const char *p=s->at;
+            while (*p && level) {
+                if (*p=='(') level++;
+                else if (*p==')') level--;
+                p++;
+            }
+            TpInput tail={.at=p};
+            group=!level && tp_take(&tail,")");
+            if (!group) s->at=at;
+        }
+    }
+    do {
+        PclValue a=pcl_expression(q,1,0);
+        if (!a.n || !tp_take(s,"=")) return 0;
+        PclValue b=pcl_expression(q,1,0);
+        if (a.n!=b.n || q->checks+a.n>64 || (q->binding && q->derivatives)) return 0;
+        for (int j=0;j<a.n;j++) {
+            Rat diff=rat_add(a.c[j],b.c[j],1);
+            int ok=wmo_reduce(q,diff.num);
+            if (ok<0 || (!ok && q->weak)) return 0;
+            q->signs[q->checks++]=ok?'1':'0';
+        }
+    } while (tp_take(s,"\\land"));
+    if ((group && !tp_take(s,")")) || !tp_take(s,")")) return 0;
+    tp_skip(s);
+    return !*s->at && !q->bad && !failure && !qa_stopped;
+}
+static int prove_exponential_modes(const char *source,Verdict *answer) {
+    if (!strstr(source,"\\forall") || (!strstr(source,"e^") && !strstr(source,"\\exp") &&
+        !strstr(source,"\\cos") && !strstr(source,"\\sin"))) return 0;
+    PclInput q={.scan={.at=source},.wave=1};
+    int atoms=atom_count;
+    size_t base=arena_used;
+    int ok=wmo_read(&q);
+    arena_used=base;atom_count=atoms;
+    if (!ok) return 0;
+    start_algebraic_certificate(source,"exponential-modes");
+    cert_add("identities %s\n",q.signs);
+    if (q.binding) proof_add("Substitute the defining equality into the conclusions. ");
+    if (q.derivatives) proof_add("Differentiate by the product and chain rules in the real variables. ");
+    if (q.norms) proof_add("Multiply each expression by its complex conjugate to obtain the squared modulus. ");
+    proof_add("Use Euler's identities and add exponents in products. Group equal phases, transporting the sign under integer shifts of $i\\pi$. Reduce powers of $i$ modulo four. ");
+    for (int i=0;i<q.checks;i++) proof_add("For difference %d, %s. ",i+1,q.signs[i]=='1'?"each coefficient cancels":"a coefficient of strict sign remains at zero phase");
+    return checked_algebraic_answer(source,answer,!strchr(q.signs,'0'),"by algebra of complex exponentials");
+}
+
+
+/* =============================================================================
+ * 330. IMPLICAZIONI FRA PROPRIETÀ DI SPAZI, SOTTOSPAZI E MAPPE
+ * =============================================================================
+ *
+ * Si riutilizzano gli oggetti tipati del capitolo 314. Un sottospazio
+ * ha il proprio numero e un unico ambiente immediato. Ogni conclusione
+ * eredita solo le ipotesi lungo il cammino che la raggiunge.
+ */
+enum {
+    TW_CLOSED=1,TW_OPEN=2,TW_DENSE=4,TW_RETRACT=8,TW_KSPACE=16,TW_LC=32,
+    TW_IRRED=64,TW_NONEMPTY=128,TW_ONE=256,TW_NORMAL=512,TW_COMPACT_FIBRES=1024,
+    TW_SMALL_FIBRES=2048,TW_MAN=4096,TW_NEIGH=8192,TW_GROUP=16384,TW_MONOID=32768,
+    TW_LOCAL_CONN=65536,TW_LOCAL_PATH=131072,TW_REL=262144,TW_COMPOSITION=524288,TW_KTEST=1048576,
+    TW_TOPGRP=2097152,TW_SUBGROUP=4194304,TW_COMPONENT=8388608,TW_IDENTITY=16777216,
+    TW_INTERIOR=33554432,TW_CLSUB=67108864,TW_CLEQ=134217728,TW_DIMS=17,TW_NODES=96
+};
+typedef struct { int v[TW_DIMS]; } TwDim;
+enum { TW_SIZE=1,TW_EVALUATE,TW_COORDINATES,TW_DISCRETE_POWER,TW_FUNCTOR };
+typedef struct { int op,a,b,x; unsigned basic,extra; TwDim dim; int action,index; } TwNode;
+typedef struct {
+    TmContext t;
+    int parent[TM_TERMS],param[256],params,count;
+    TwNode node[TW_NODES];
+    unsigned initial[TM_TERMS],facts[TM_TERMS],declaration[TM_TERMS];
+    TwDim dim[TM_TERMS];
+    unsigned sizes[TM_TERMS];
+} TwModel;
+
+/* Il prodotto rimane ordinato. La dimensione, invece, è una somma
+ * commutativa di interi e indeterminate naturali. */
+static int tw_subset(TwModel *w,int depth) {
+    TpInput *s=&w->t.scan;
+    int f=tp_name(s);
+    if (!f || !w->t.term[f].source) return f;
+    if (depth>=32 || !tp_take(s,"(")) return 0;
+    int a=tw_subset(w,depth+1);
+    if (!a || w->parent[a]!=w->t.term[f].source || !tp_take(s,")")) return 0;
+    for (int j=1;j<=w->t.used;j++) {
+        TmTerm t=w->t.term[j];
+        if (t.op==TM_IMAGE && t.a==f && t.b==a) return j;
+    }
+    if (w->t.used+1>=TM_TERMS) return 0;
+    int i=++w->t.used;
+    w->parent[i]=w->t.term[f].target;
+    w->t.term[i]=(TmTerm){.op=TM_IMAGE,.a=f,.b=a};
+    return i;
+}
+static int tw_space(TwModel *w) {
+    TpInput *s=&w->t.scan;
+    int x=tw_subset(w,0);
+    if (!x) return 0;
+    while (tp_take(s,"\\times")) {
+        int y=tw_subset(w,0);
+        if (!y || w->t.term[y].source || !(x=tm_build(&w->t,TM_PAIR,x,y))) return 0;
+    }
+    return x;
+}
+static int tw_dimension(TwModel *w,TwDim *d) {
+    TpInput *s=&w->t.scan;
+    do {
+        int v;
+        if (tp_number(s,&v)) {
+            if (v>INT_MAX-d->v[0]) return 0;
+            d->v[0]+=v;
+        } else {
+            int k=w->param[tp_letter(s)];
+            if (!k || d->v[k]==INT_MAX) return 0;
+            d->v[k]++;
+        }
+    } while (tp_take(s,"+"));
+    return 1;
+}
+
+/* Si leggono i tipi prima di introdurre i nuovi nomi. I punti
+ * quantificati negli atomi locali non entrano nella tabella globale. */
+static int tw_prefix(TwModel *w) {
+    TpInput *s=&w->t.scan;
+    while (tp_take(s,"\\forall")) {
+        int n=0,id[TM_TERMS],x,y=0,z=0,host=0,dim=0;
+        unsigned cls=0,kind=0;
+        do {
+            x=tp_letter(s);
+            if (!x || s->names[x] || w->param[x] || n>=TM_TERMS) return 0;
+            for (int j=0;j<n;j++) if (id[j]==x) return 0;
+            id[n++]=x;
+        } while (tp_take(s,","));
+        if (tp_take(s,"\\le")) {
+            host=tp_name(s);
+            if (!(w->declaration[host]&(TW_TOPGRP|TW_SUBGROUP))) return 0;
+            kind=TW_SUBGROUP;
+        } else if (tp_take(s,"\\subseteq")) {
+            if (!(host=tw_space(w))) return 0;
+        } else if (tp_take(s,"\\in")) {
+            if (tp_take(s,"\\mathbb{N}")) {
+                if (!tp_take(s,"_0")) return 0;
+                dim=1;
+            } else if (tp_take(s,"\\mathbf{TopGrp}")) kind=TW_TOPGRP;
+            else if (tp_take(s,"\\operatorname{Components}(")) {
+                if (!(host=tw_space(w)) || !tp_take(s,")")) return 0;
+                kind=TW_COMPONENT;
+            } else if (!tp_take(s,"\\mathbf{Top}")) {
+                if (tp_take(s,"C")) cls=TM_CONT;
+                else if (tp_take(s,"\\operatorname")) {
+                    if (tp_take(s,"{LocalHomeo}")) cls=TM_LOCAL;
+                    if (!cls && tp_take(s,"{Coverings}")) cls=TM_COVER;
+                    if (!cls && tp_take(s,"{QuotientMaps}")) cls=TM_QUOT;
+                    if (!cls && tp_take(s,"{Homeo}")) cls=TM_HOME;
+                }
+                if (!cls || !tp_take(s,"(") || !(y=tw_space(w)) || !tp_take(s,",") ||
+                    !(z=tw_space(w)) || !tp_take(s,")")) return 0;
+            }
+        } else return 0;
+        for (int j=0;j<n;j++) {
+            if (dim) {
+                if (++w->params>=TW_DIMS) return 0;
+                w->param[id[j]]=w->params;
+            } else {
+                if (++w->t.used>=TM_TERMS) return 0;
+                int k=s->names[id[j]]=w->t.used;
+                w->t.term[k]=(TmTerm){.source=y,.target=z,.known=cls};
+                w->parent[k]=host;
+                w->declaration[k]=kind;
+            }
+        }
+    }
+    return w->t.used!=0;
+}
+
+/* Un controllo di tutte le fibre riguarda il codominio della mappa,
+ * non un sottoinsieme né un altro spazio con la stessa lettera locale. */
+static int tw_local(TwModel *w,TwNode *a) {
+    TpInput *s=&w->t.scan;
+    int p=tp_letter(s);
+    if (!p || s->names[p] || w->param[p] || !tp_take(s,"\\in")) return 0;
+    int x=tw_space(w);
+    if (!x) return 0;
+    if (tp_take(s,"\\exists")) {
+        int k=tp_letter(s);
+        a->x=x;
+        a->extra=TW_NEIGH;
+        return k && p!=k && !w->param[k] && !s->names[k] && tp_take(s,"\\in") &&
+            tp_take(s,"\\operatorname{Neighborhoods}_") && tp_name(s)==x &&
+            tp_take(s,"(") && tp_letter(s)==p && tp_take(s,")") &&
+            tp_take(s,"\\operatorname{Compact}(") && tp_letter(s)==k && tp_take(s,")");
+    }
+    int par=tp_take(s,"("),compact=tp_take(s,"\\operatorname{Compact}(");
+    if (!compact && !tp_take(s,"|")) return 0;
+    a->x=tp_name(s);
+    if (!a->x || w->t.term[a->x].target!=x || !tp_take(s,"^{-1}(\\{") ||
+        tp_letter(s)!=p || !tp_take(s,"\\})")) return 0;
+    a->extra=compact?TW_COMPACT_FIBRES:TW_SMALL_FIBRES;
+    if (compact?!tp_take(s,")"):(!tp_take(s,"|") || !tp_take(s,"\\le") || !tp_take(s,"\\aleph_0"))) return 0;
+    return !par || tp_take(s,")");
+}
+
+/* Una chiusura o l'intersezione dei prodotti di una parte con
+ * gli intorni dell'unità conserva il riferimento alla parte originale.
+ * La variabile dell'intersezione è locale e non può catturare un nome. */
+static int tw_neighbourhood_term(TwModel *w,int *ordinary) {
+    TpInput *s=&w->t.scan;
+    int x,b;
+    *ordinary=tp_take(s,"\\operatorname{Closure}_");
+    if (*ordinary) {
+        if (!(x=tp_name(s)) || !tp_take(s,"(") || !(b=tw_subset(w,0)) || !tp_take(s,")")) return 0;
+    } else {
+        if (!tp_take(s,"\\bigcap_{")) return 0;
+        int u=tp_letter(s);
+        if (!u || s->names[u] || w->param[u] || !tp_take(s,"\\in") ||
+            !tp_take(s,"\\operatorname{Neighborhoods}_") || !(x=tp_name(s)) ||
+            !tp_take(s,"(e_") || tp_name(s)!=x || !tp_take(s,")}") ||
+            !(b=tw_subset(w,0)) || tp_letter(s)!=u) return 0;
+        tp_take(s,"^{-1}");
+    }
+    return w->parent[b]==x && (w->declaration[x]&(TW_TOPGRP|TW_SUBGROUP))?b:0;
+}
+static int tw_group_atom(TwModel *w,TwNode *a) {
+    TpInput *s=&w->t.scan;
+    if (tp_take(s,"e_")) {
+        int x=tp_name(s);
+        a->extra=TW_IDENTITY;
+        return (w->declaration[x]&(TW_TOPGRP|TW_SUBGROUP)) && tp_take(s,"\\in") &&
+            (a->x=tw_subset(w,0)) && w->parent[a->x]==x;
+    }
+    if (tp_take(s,"\\operatorname{Interior}_")) {
+        int x=tw_space(w);
+        a->extra=TW_INTERIOR;
+        return x && tp_take(s,"(") && (a->x=tw_subset(w,0)) && w->parent[a->x]==x &&
+            tp_take(s,")") && tp_take(s,"\\ne") && tp_take(s,"\\emptyset");
+    }
+    int closure;
+    if (!(a->x=tw_neighbourhood_term(w,&closure))) return 0;
+    if (closure && tp_take(s,"\\le")) {
+        a->extra=TW_CLSUB;
+        return tp_name(s)==w->parent[a->x];
+    }
+    if (!tp_take(s,"=")) return 0;
+    do if (tw_neighbourhood_term(w,&closure)!=a->x) return 0;
+    while (tp_take(s,"="));
+    a->extra=TW_CLEQ;
+    return 1;
+}
+
+/* 330a. Gli spazi di funzioni hanno la topologia compatto-aperta.
+ * Una potenza finita ricorda il parametro della cardinalità. Per un
+ * prodotto si conservano ordine e molteplicità di tutti i fattori. */
+static int tw_mapping(TwModel *w,int *x,int *y) {
+    TpInput *s=&w->t.scan;
+    return tp_take(s,"C(") && (*x=tw_space(w)) && tp_take(s,",") &&
+           (*y=tw_space(w)) && tp_take(s,")");
+}
+static int tw_function_homeomorphism(TwModel *w,TwNode *n) {
+    TpInput *s=&w->t.scan;
+    int x,y;
+    if (!tw_mapping(w,&x,&y) || !tp_take(s,"\\cong")) return 0;
+    n->x=x;
+    if (w->t.term[y].op!=TM_PAIR) {
+        n->action=TW_DISCRETE_POWER;
+        return tw_subset(w,0)==y && tp_take(s,"^") && (n->index=w->param[tp_letter(s)]);
+    }
+    int result=0;
+    do {
+        int base,part;
+        if (!tw_mapping(w,&base,&part) || x!=base || w->t.term[part].op==TM_PAIR) return 0;
+        result=result?tm_build(&w->t,TM_PAIR,result,part):part;
+        if (!result) return 0;
+    } while (tp_take(s,"\\times"));
+    n->action=TW_COORDINATES;
+    return result==y;
+}
+
+/* Una catena con una sola variabile si compone da destra verso
+ * sinistra. Tutte le altre mappe devono essere continue per tipo.
+ * Due occorrenze della variabile richiederebbero continuità congiunta. */
+static int tw_action(TwModel *w,TwNode *n) {
+    TpInput *s=&w->t.scan;
+    int local=tp_letter(s),list[TM_TERMS],length=0,count=0;
+    if (!local || s->names[local] || w->param[local] || !tp_take(s,"\\mapsto")) return 0;
+    do {
+        int name=tp_letter(s),f=s->names[name];
+        if (!name || length==TM_TERMS) return 0;
+        if (name==local) count++;
+        else if (!f || !w->t.term[f].source || !(w->t.term[f].known&TM_CONT)) return 0;
+        list[length++]=f;
+    } while (tp_take(s,"\\circ"));
+    int x,y,u,v;
+    if (count!=1 || !tp_take(s,")") || !tp_take(s,"\\in") || !tp_take(s,"C(") ||
+        !tw_mapping(w,&x,&y) || !tp_take(s,",") || !tw_mapping(w,&u,&v) || !tp_take(s,")")) return 0;
+    int here=u;
+    while (length) {
+        int f=list[--length];
+        TmTerm a=w->t.term[f];
+        if (here!=(f?a.source:x)) return 0;
+        here=f?a.target:y;
+    }
+    n->action=TW_FUNCTOR;
+    n->x=x;
+    return here==v;
+}
+
+/* Il tipo distingue un sottospazio aperto da una mappa aperta. */
+static int tw_atom(TwModel *w,TwNode *a) {
+    TpInput *s=&w->t.scan;
+    tp_skip(s);
+    if (!s->names['C'] && *s->at=='C') return tw_function_homeomorphism(w,a);
+    const char *start=s->at;
+    if (tw_group_atom(w,a)) return 1;
+    s->at=start;
+    *a=(TwNode){0};
+    if (tp_take(s,"\\forall")) return tw_local(w,a);
+    if (tp_take(s,"|")) {
+        a->extra=TW_ONE;
+        if (!(a->x=tw_space(w)) || !tp_take(s,"|") || !tp_take(s,"=")) return 0;
+        if (tp_take(s,"1")) return 1;
+        a->action=TW_SIZE;
+        a->extra=0;
+        return (a->index=w->param[tp_letter(s)])!=0;
+    }
+    if (!tp_take(s,"\\operatorname")) {
+        int f=tp_name(s);
+        if (!f) return 0;
+        a->x=f;
+        TmTerm t=w->t.term[f];
+        if (!t.source) {
+            if (tp_take(s,"\\le")) {
+                int group=tp_name(s);
+                a->extra=TW_SUBGROUP;
+                return (w->declaration[group]&(TW_TOPGRP|TW_SUBGROUP)) && w->parent[f]==group;
+            }
+            a->extra=TW_NONEMPTY;
+            return tp_take(s,"\\ne") && tp_take(s,"\\emptyset");
+        }
+        a->basic=TM_ONTO;
+        return tp_take(s,"(") && tw_space(w)==t.source && tp_take(s,")") && tp_take(s,"=") && tw_space(w)==t.target;
+    }
+    if (tp_take(s,"{Homeo}")) {
+        a->extra=TW_GROUP;
+        return tp_take(s,"(") && (a->x=tw_space(w)) && tp_take(s,",") && tw_space(w)==a->x &&
+               tp_take(s,")") && tp_take(s,"\\in") && tp_take(s,"\\mathbf{TopGrp}");
+    }
+    static const struct { const char *name;unsigned property; } second[]={
+        {"{RelativelyCompact}",TW_REL},{"{Closed}",TW_CLOSED},{"{Open}",TW_OPEN},{"{Dense}",TW_DENSE},{"{Retract}",TW_RETRACT},
+        {"{Normal}",TW_NORMAL},{"{Irreducible}",TW_IRRED},{"{Manifold}",TW_MAN},
+        {"{CompactlyGenerated}",TW_KSPACE},{"{LocallyCompact}",TW_LC},
+        {"{LocallyConnected}",TW_LOCAL_CONN},{"{LocallyPathConnected}",TW_LOCAL_PATH}
+    };
+    a->basic=tm_property(s);
+    if (!a->basic && tp_take(s,"{T1}")) a->basic=TM_T1;
+    if (!a->basic) {
+        for (size_t j=0;j<sizeof second/sizeof *second;j++)
+            if (tp_take(s,second[j].name)) { a->extra=second[j].property;break; }
+        if (!a->extra) return 0;
+    }
+    unsigned h=a->extra;
+    if (h&(TW_DENSE|TW_OPEN|TW_CLOSED|TW_RETRACT|TW_REL)) {
+        int retract=h==TW_RETRACT;
+        if (!tp_take(s,retract?"(":"_")) return 0;
+        int x=tw_space(w);
+        return x && tp_take(s,retract?",":"(") && (a->x=tw_subset(w,0)) && w->parent[a->x]==x && tp_take(s,")");
+    }
+    if (!tp_take(s,"(")) return 0;
+    if (a->basic&(TM_OPEN|TM_CLOSED|TM_ONTO|TM_INJ)) {
+        if (!(a->x=tp_name(s)) || !w->t.term[a->x].source) return 0;
+    } else if (!(a->x=tw_space(w))) return 0;
+    if (h==TW_MAN && (!tp_take(s,",") || !tw_dimension(w,&a->dim))) return 0;
+    return tp_take(s,")");
+}
+
+
+/* La composizione degli endomorfismi usa il medesimo spazio nei
+ * quattro posti del tipo e dell'unità. */
+static int tw_monoid(TwModel *w,TwNode *a) {
+    TpInput *s=&w->t.scan;
+    a->extra=TW_MONOID;
+    return tp_take(s,"C(") && (a->x=tw_space(w)) && tp_take(s,",") && tw_space(w)==a->x &&
+        tp_take(s,")") && tp_take(s,",") && tp_take(s,"\\circ") && tp_take(s,",") &&
+        tp_take(s,"\\mathrm{id}_") && tw_space(w)==a->x && tp_take(s,")") &&
+        tp_take(s,"\\in") && tp_take(s,"\\mathbf{TopMon}");
+}
+
+/* Una composizione ha un solo spazio intermedio. I due fattori
+ * devono essere distinti e legati dal parametro della coppia. */
+static int tw_compose(TwModel *w,TwNode *n) {
+    TpInput *s=&w->t.scan;
+    if (!tp_take(s,"(")) return 0;
+    int f=tp_letter(s);
+    if (!f || w->param[f] || s->names[f] || !tp_take(s,",")) return 0;
+    int g=tp_letter(s);
+    if (!g || g==f || w->param[g] || s->names[g] || !tp_take(s,")") || !tp_take(s,"\\mapsto") ||
+        tp_letter(s)!=f) return 0;
+    if (tp_take(s,"(")) {
+        int x,y;
+        if (tp_letter(s)!=g || !tp_take(s,"))") || !tp_take(s,"\\in") || !tp_take(s,"C(") ||
+            !tw_mapping(w,&x,&y) || !tp_take(s,"\\times") || tw_space(w)!=x ||
+            !tp_take(s,",") || tw_space(w)!=y || !tp_take(s,")")) return 0;
+        n->x=x;
+        n->action=TW_EVALUATE;
+        return 1;
+    }
+    if (!tp_take(s,"\\circ") || tp_letter(s)!=g || !tp_take(s,")") ||
+        !tp_take(s,"\\in") || !tp_take(s,"C(") || !tp_take(s,"C(")) return 0;
+    int y=tw_space(w);
+    if (!y || !tp_take(s,",")) return 0;
+    int z=tw_space(w);
+    if (!z || !tp_take(s,")") || !tp_take(s,"\\times") || !tp_take(s,"C(")) return 0;
+    int x=tw_space(w);
+    n->extra=TW_COMPOSITION;
+    n->x=y;
+    return x && tp_take(s,",") && tw_space(w)==y && tp_take(s,")") && tp_take(s,",") &&
+           tp_take(s,"C(") && tw_space(w)==x && tp_take(s,",") && tw_space(w)==z && tp_take(s,"))");
+}
+
+/* Congiunzione, implicazione e doppia implicazione. Non si assegna
+ * alcun significato a catene di equivalenze senza parentesi. */
+static int tw_read(TwModel *w,int prec,int depth) {
+    if (depth>=48 || w->count+1>=TW_NODES) return 0;
+    TpInput *s=&w->t.scan;
+    int a;
+    if (tp_take(s,"(")) {
+        tp_skip(s);
+        const char *before=s->at;
+        TwNode m={0};
+        int used=w->t.used;
+        if (tw_monoid(w,&m) || (s->at==before && tw_compose(w,&m)) || (s->at==before && tw_action(w,&m))) {
+            a=++w->count;
+            w->node[a]=m;
+        } else {
+            s->at=before;
+            if (w->t.used!=used) return 0;
+            a=tw_read(w,1,depth+1);
+            if (!a || !tp_take(s,")")) return 0;
+        }
+    } else {
+        a=++w->count;
+        if (!tw_atom(w,&w->node[a])) return 0;
+    }
+    for (;;) {
+        int op=prec<=3 && tp_take(s,"\\land")?3:prec<=2 && tp_take(s,"\\implies")?2:
+               prec==1 && tp_take(s,"\\iff")?1:0;
+        if (!op) return a;
+        int b=tw_read(w,op==1?2:op==3?4:2,depth+1);
+        if (!b || w->count+1>=TW_NODES) return 0;
+        w->node[++w->count]=(TwNode){.op=op,.a=a,.b=b};
+        a=w->count;
+        if (op==1) return a;
+    }
+}
+
+/* 330b. Il calcolo positivo aggiunge una sola proprietà per passo
+ * supplementare. Le dimensioni si propagano con i loro coefficienti. */
+static int tw_gain(TwModel *w,int i,unsigned add,const TwDim *d,const char *reason) {
+    if (w->facts[i]&add) return 0;
+    w->facts[i]|=add;
+    if (d) w->dim[i]=*d;
+    cert_add("extend %d %u\n",i,add);
+    proof_add(" For ");
+    tm_describe(&w->t,i);
+    proof_add(", %s. ",reason);
+    return 1;
+}
+
+static int tw_space_rules(TwModel *w,int i) {
+    TmContext *c=&w->t;
+    TmTerm t=c->term[i];
+    unsigned h=t.known,e=w->facts[i];
+    int changed=0,p=w->parent[i];
+    /* La traslazione di un aperto interno dà intorni in ciascun punto.
+     * Se il sottogruppo è discreto, un intorno abbastanza piccolo di
+     * ogni punto incontra il sottogruppo in al più un elemento. */
+    if (e&(TW_TOPGRP|TW_SUBGROUP|TW_COMPONENT|TW_INTERIOR))
+        changed|=tw_gain(w,i,TW_NONEMPTY,NULL,"a group contains its unit, a component contains a point and a nonempty interior is a subset");
+    if (e&TW_COMPONENT) {
+        changed|=tm_gain(c,i,TM_CONN,"Components are connected by definition");
+        changed|=tw_gain(w,i,TW_CLOSED,NULL,"the closure is connected and maximality gives equality");
+        if (e&TW_IDENTITY)
+            changed|=tw_gain(w,i,TW_SUBGROUP,NULL,"the image of the product of the component with itself by the continuous difference map is connected and contains the identity, so lies in the same component");
+    }
+    if (p && (w->declaration[p]&(TW_TOPGRP|TW_SUBGROUP)))
+        changed|=tw_gain(w,i,TW_CLEQ,NULL,"translated identity neighbourhoods form a local base. Meeting the subset in every such translate is equivalent to membership in every product with the inverse neighbourhood. Inversion permutes these neighbourhoods");
+    if ((e&TW_OPEN) && (e&TW_NONEMPTY))
+        changed|=tw_gain(w,i,TW_INTERIOR,NULL,"a nonempty open subset has nonempty interior");
+    if (e&TW_SUBGROUP) {
+        changed|=tw_gain(w,i,TW_IDENTITY,NULL,"a subgroup contains the ambient identity");
+        changed|=tw_gain(w,i,TW_CLSUB,NULL,"continuity of the difference map sends pairs of closure points into the closure of the differences. The identity belongs to the subgroup");
+        if (e&TW_INTERIOR) changed|=tw_gain(w,i,TW_OPEN,NULL,"translate an interior point to each point of the subgroup by an element of that subgroup");
+        if (e&TW_OPEN) changed|=tw_gain(w,i,TW_CLOSED,NULL,"every other coset is open by translation and the complement is their union");
+        if ((h&TM_DISC) && (c->term[p].known&TM_T1))
+            changed|=tw_gain(w,i,TW_CLOSED,NULL,"choose an identity neighbourhood whose pairwise differences meet the subgroup only at the identity. Each translate meets the subgroup at most once. Outside the subgroup remove that closed singleton to obtain a disjoint neighbourhood");
+    }
+    if (e&TW_MAN) {
+        changed|=tm_gain(c,i,TM_HAUS|TM_FIRST|TM_PARA,"Use Euclidean charts and the countable bases of the open components, refining separately on each component");
+        if (h&TM_CONN) changed|=tm_gain(c,i,TM_SECOND,"A nonempty connected manifold consists of a single second countable component, and the empty space has an empty base");
+        changed|=tw_gain(w,i,TW_LOCAL_PATH,NULL,"balls inside charts give a base of path connected open sets");
+        changed|=tw_gain(w,i,TW_LC,NULL,"closed balls inside charts give compact neighbourhoods");
+    }
+    if (e&TW_LOCAL_PATH) {
+        changed|=tw_gain(w,i,TW_LOCAL_CONN,NULL,"path connected neighbourhoods are connected");
+        if (h&TM_CONN) changed|=tm_gain(c,i,TM_PATH,"Open path components cannot separate a connected space");
+    }
+    if (e&TW_NORMAL) changed|=tm_gain(c,i,TM_HAUS,"Normality here includes Hausdorff separation");
+    if ((h&TM_PARA) && (h&TM_HAUS))
+        changed|=tw_gain(w,i,TW_NORMAL,NULL,"locally finite refinements in a Hausdorff space separate disjoint closed sets");
+    if ((h&TM_COMPACT) || (e&TW_LC))
+        changed|=tw_gain(w,i,TW_NEIGH,NULL,"every point has a compact neighbourhood");
+    if ((h&TM_HAUS) && (e&TW_NEIGH))
+        changed|=tw_gain(w,i,TW_LC,NULL,"inside a compact Hausdorff neighbourhood shrink to closed neighbourhoods");
+    if (e&TW_KSPACE) {
+        changed|=tm_gain(c,i,TM_HAUS,"Compact generation here includes Hausdorff separation");
+        changed|=tw_gain(w,i,TW_KTEST,NULL,"closedness is detected on compact subspaces by assumption");
+    }
+    if ((h&TM_HAUS) && (e&TW_KTEST))
+        changed|=tw_gain(w,i,TW_KSPACE,NULL,"the compact test and Hausdorff separation give compact generation");
+    if (h&TM_FIRST)
+        changed|=tw_gain(w,i,TW_KTEST,NULL,"a sequence detecting a missing closure point forms a compact subspace with its limit");
+    if (e&TW_NEIGH)
+        changed|=tw_gain(w,i,TW_KTEST,NULL,"openness on compact neighbourhoods gives an open neighbourhood at each point");
+    if ((e&TW_IRRED) && (e&TW_NONEMPTY) && (h&TM_HAUS))
+        changed|=tw_gain(w,i,TW_ONE,NULL,"two distinct points would give disjoint nonempty open sets");
+    if (e&TW_ONE) {
+        changed|=tm_gain(c,i,TM_DISC|TM_COMPACT|TM_CONN,"A one point space has just the trivial open sets");
+        changed|=tw_gain(w,i,TW_NONEMPTY,NULL,"a singleton has a point");
+        changed|=tw_gain(w,i,TW_IRRED,NULL,"every nonempty open contains the unique point");
+    }
+    if ((h&TM_HAUS) && (e&TW_LC))
+        changed|=tw_gain(w,i,TW_COMPOSITION,NULL,"shrink a compact image inside an open preimage to a compact neighbourhood to obtain joint continuity of composition in the compact open topology");
+    if (e&TW_COMPOSITION)
+        changed|=tw_gain(w,i,TW_MONOID,NULL,"specialize composition to endomorphisms and use the identity map as unit");
+    if ((e&TW_MONOID) && (h&TM_COMPACT) && (h&TM_HAUS))
+        changed|=tw_gain(w,i,TW_GROUP,NULL,"restrict composition to homeomorphisms and rewrite the subbasic inverse condition using the compact complement of the open set");
+    if (p) {
+        unsigned b=c->term[p].known,a=w->facts[p];
+        changed|=tm_gain(c,i,b&(TM_HAUS|TM_T1|TM_DISC|TM_FIRST|TM_SECOND),"Restrict neighbourhoods and bases to the subspace");
+        if ((b&TM_COMPACT) || (h&TM_COMPACT))
+            changed|=tw_gain(w,i,TW_REL,NULL,"the subset is contained in a compact subspace");
+        if (t.op==TM_IMAGE) {
+            unsigned map=c->term[t.a].known;
+            if (map&TM_CONT) {
+                if (w->facts[t.b]&TW_REL)
+                    changed|=tw_gain(w,i,TW_REL,NULL,"the continuous image of a compact containing subspace is compact and contains the image");
+                changed|=tm_gain(c,i,c->term[t.b].known&(TM_CONN|TM_PATH|TM_COMPACT|TM_SEP),"Restrict the continuous map to a surjection on its image");
+            }
+            if ((map&TM_OPEN) && (w->facts[t.b]&TW_OPEN)) changed|=tw_gain(w,i,TW_OPEN,NULL,"the map takes open sets to open sets");
+            if ((map&TM_CLOSED) && (w->facts[t.b]&TW_CLOSED)) changed|=tw_gain(w,i,TW_CLOSED,NULL,"the map takes closed sets to closed sets");
+        }
+        if ((b&TM_HAUS) && (h&TM_COMPACT))
+            changed|=tw_gain(w,i,TW_CLOSED,NULL,"compact subspaces of Hausdorff spaces are closed");
+        if ((b&TM_HAUS) && (e&TW_RETRACT))
+            changed|=tw_gain(w,i,TW_CLOSED,NULL,"the fixed points of the retraction form the inverse image of the closed diagonal");
+        if ((b&TM_HAUS) && (e&TW_DENSE) && (e&TW_NEIGH))
+            changed|=tw_gain(w,i,TW_OPEN,NULL,"an ambient open set meeting the dense subspace inside a compact neighbourhood lies in its closed hull");
+        if (e&TW_CLOSED) {
+            changed|=tm_gain(c,i,b&(TM_COMPACT|TM_PARA),"Extend an open cover by the complement, refine and restrict");
+            if (a&TW_NORMAL) changed|=tw_gain(w,i,TW_NORMAL,NULL,"closed subsets of the subspace are closed in the ambient space");
+        }
+        if (e&TW_OPEN) {
+            changed|=tm_gain(c,i,b&TM_SEP,"Intersect a countable dense set with the open subset");
+            if (a&TW_MAN) changed|=tw_gain(w,i,TW_MAN,&w->dim[p],"restrict charts and component bases to the open part");
+            if (a&TW_LOCAL_PATH) changed|=tw_gain(w,i,TW_LOCAL_PATH,NULL,"restrict the base of path connected opens");
+        }
+        if ((e&(TW_CLOSED|TW_OPEN)) && (a&TW_LC) && (b&TM_HAUS))
+            changed|=tw_gain(w,i,TW_LC,NULL,"shrink compact neighbourhoods and take traces on the locally closed subset");
+        if (e&TW_RETRACT) changed|=tm_gain(c,i,b&(TM_SEP|TM_COMPACT|TM_CONN|TM_PATH),"The retraction is a continuous surjection");
+    }
+    if (t.op==TM_PAIR) {
+        unsigned common=w->facts[t.a]&w->facts[t.b];
+        if (common&TW_NEIGH) changed|=tw_gain(w,i,TW_NEIGH,NULL,"take products of compact neighbourhoods");
+        if (common&TW_LOCAL_PATH) changed|=tw_gain(w,i,TW_LOCAL_PATH,NULL,"take product bases and coordinate paths");
+        if (common&TW_MAN) {
+            TwDim d=w->dim[t.a];
+            for (int j=0;j<TW_DIMS;j++) {
+                if (d.v[j]>INT_MAX-w->dim[t.b].v[j]) return changed;
+                d.v[j]+=w->dim[t.b].v[j];
+            }
+            changed|=tw_gain(w,i,TW_MAN,&d,"product charts add dimensions and products of component bases are countable");
+        }
+    }
+    return changed;
+}
+
+/* 330c. Le premesse relative a una fibra non sono proprietà del suo
+ * spazio di arrivo. Si trasportano solo lungo la stessa applicazione. */
+static int tw_map_rules(TwModel *w,int i) {
+    TmContext *c=&w->t;
+    TmTerm f=c->term[i];
+    int x=f.source,y=f.target,changed=0;
+    unsigned h=f.known,b=c->term[y].known,a=c->term[x].known;
+    if ((h&TM_CONT) && (b&TM_T1) && (a&TM_COMPACT))
+        changed|=tw_gain(w,i,TW_COMPACT_FIBRES,NULL,"point fibres are closed in the compact domain");
+    if ((h&TM_CONT) && (h&TM_ONTO) && (a&TM_SECOND)) {
+        if (h&TM_OPEN) changed|=tm_gain(c,y,TM_SECOND,"Images of basic opens form a countable base");
+        if ((h&TM_CLOSED) && (w->facts[i]&TW_COMPACT_FIBRES))
+            changed|=tm_gain(c,y,TM_SECOND,"Cover each fibre inside the preimage by finitely many basic opens and exclude the closed image of their complement");
+    }
+    if ((h&TM_QUOT) && (w->facts[x]&TW_KTEST))
+        changed|=tw_gain(w,y,TW_KTEST,NULL,"pull compact tests back through the quotient using continuous images of compact subspaces");
+    if (h&TM_LOCAL) {
+        if ((b&TM_SEP) && (w->facts[i]&TW_SMALL_FIBRES))
+            changed|=tm_gain(c,x,TM_SEP,"The preimage of a countable dense subset is countable and meets each nonempty open by openness");
+        if (w->facts[y]&TW_LOCAL_PATH) changed|=tw_gain(w,x,TW_LOCAL_PATH,NULL,"lift small path connected chart neighbourhoods");
+    }
+    if ((h&TM_COVER) && (w->facts[y]&TW_MAN))
+        changed|=tw_gain(w,x,TW_MAN,&w->dim[y],"lift charts over a countable base of evenly covered balls in each base component. Each sheet meets at most countably many sheets of that base, so a connected component uses only countably many sheets");
+    return changed;
+}
+
+/* 330d. Ogni ramo ricomincia dal contesto delle dichiarazioni. Una
+ * congiunzione nelle premesse si decompone, una nelle conclusioni
+ * richiede due prove. Non si deduce una negazione dal mancato successo. */
+static int tw_assume(TwModel *w,int at) {
+    TwNode n=w->node[at];
+    if (n.op) return n.op==3 && tw_assume(w,n.a) && tw_assume(w,n.b);
+    if (n.action) {
+        if (n.action!=TW_SIZE) return 0;
+        w->sizes[n.x]|=1u<<n.index;
+        return 1;
+    }
+    if (n.extra==TW_COMPOSITION) return 0;
+    if (n.extra==TW_MAN) {
+        if ((w->facts[n.x]&TW_MAN) && memcmp(w->dim[n.x].v,n.dim.v,sizeof n.dim.v)) return 0;
+        w->dim[n.x]=n.dim;
+    }
+    w->facts[n.x]|=n.extra;
+    w->t.term[n.x].known|=n.basic;
+    return 1;
+}
+/* La composizione con mappe fisse agisce sulla sottobase.
+ * Per l'applicazione di valutazione occorre invece un intorno
+ * compatto abbastanza piccolo nel dominio. */
+static int tw_function_goal(const TwModel *w,TwNode n) {
+    unsigned known=w->t.term[n.x].known;
+    int sized=(w->sizes[n.x]&(1u<<n.index))!=0;
+    switch (n.action) {
+        case TW_SIZE:
+            if (!sized) return 0;
+            proof_add(" Use the cardinality assumption on this space and its specified parameter.");
+            break;
+        case TW_EVALUATE:
+            if (!(known&TM_DISC) && !((known&TM_HAUS) && (w->facts[n.x]&TW_LC))) return 0;
+            proof_add(" Inside the inverse image of an open neighbourhood of the value, choose a compact neighbourhood of the argument. Its interior and the corresponding subbasic set of functions give an open rectangle carried into the prescribed open set.");
+            break;
+        case TW_COORDINATES:
+            if (!(known&(TM_HAUS|TM_DISC))) return 0;
+            proof_add(" Pointwise pairing is inverse to taking coordinates. The projections preserve continuity on function spaces. On each compact subset of the Hausdorff domain, refine the finite cover by inverse images of open rectangles to a finite closed cover. Its compact pieces give coordinate subbasic conditions for the inverse.");
+            break;
+        case TW_DISCRETE_POWER:
+            if (!(known&TM_DISC) || !sized) return 0;
+            proof_add(" Enumerate the finite discrete domain using its given cardinality. All functions are continuous. Subbasic sets are finite intersections of coordinate conditions, and singleton tests recover the product topology, including the empty product.");
+            break;
+        case TW_FUNCTOR:
+            proof_add(" For precomposition, send the tested compact set through the fixed continuous map. For postcomposition, take the inverse image of the tested open set. Iterate along the typed chain to obtain open preimages of every subbasic open.");
+            break;
+        default: return 0;
+    }
+    cert_add("function %d %d %d\n",n.action,n.x,n.index);
+    return 1;
+}
+static int tw_goal(TwModel *w,int at,int *prem,int depth) {
+    TwNode n=w->node[at];
+    if (n.op==3) return tw_goal(w,n.a,prem,depth) && tw_goal(w,n.b,prem,depth);
+    if (n.op) {
+        prem[depth]=n.a;
+        if (!tw_goal(w,n.b,prem,depth+1)) return 0;
+        if (n.op==2) return 1;
+        prem[depth]=n.b;
+        return tw_goal(w,n.a,prem,depth+1);
+    }
+    TmContext *c=&w->t;
+    for (int i=1;i<=c->used;i++) {
+        c->term[i].known=w->initial[i];
+        w->facts[i]=w->declaration[i];
+        w->sizes[i]=0;
+    }
+    for (int j=0;j<depth;j++) if (!tw_assume(w,prem[j])) return 0;
+    cert_add("branch\n");
+    proof_add(" Start from the declarations and the hypotheses of this branch.");
+    int changed;
+    do {
+        if (n.action?tw_function_goal(w,n):((n.extra&w->facts[n.x]) || (n.basic&c->term[n.x].known))) {
+            if (n.extra==TW_MAN && memcmp(w->dim[n.x].v,n.dim.v,sizeof n.dim.v)) return 0;
+            cert_add("conclude\n");
+            proof_add(" This establishes the requested property of ");
+            tm_describe(c,n.x);
+            proof_add(".\n");
+            return 1;
+        }
+        if (!qa_work(c->used)) return 0;
+        changed=0;
+        for (int i=1;i<=c->used;i++) {
+            changed|=tm_transport(c,i);
+            if (c->term[i].op==TM_PAIR) changed|=tm_product(c,i);
+            changed|=c->term[i].source?tw_map_rules(w,i):tw_space_rules(w,i);
+        }
+    } while (changed && !certificate_broken);
+    return 0;
+}
+
+/* 330e. Si riutilizzano gli intorni minimi del capitolo 314.
+ * Su due punti bastano i due confronti non riflessivi del preordine.
+ * Ogni coppia di intorni aperti non vuoti si interseca se e solo se
+ * s'intersecano gli intorni minimi di ogni coppia di punti. */
+static int tw_evaluate(const TwModel *w,int at,unsigned ordinary,unsigned extra) {
+    TwNode f=w->node[at];
+    if (f.op) {
+        int u=tw_evaluate(w,f.a,ordinary,extra),v=tw_evaluate(w,f.b,ordinary,extra);
+        return f.op==3?u&&v:f.op==2?!u||v:u==v;
+    }
+    return !!((f.basic&ordinary) || (f.extra&extra));
+}
+
+static int tw_refute(TwModel *w,int at,const char *source,Verdict *answer) {
+    if (w->t.used!=1 || w->declaration[1] || w->params || w->parent[1] || w->t.term[1].source) return 0;
+    for (int j=1;j<=w->count;j++)
+        if (w->node[j].action || (w->node[j].basic&TM_CONTRACT) || (w->node[j].extra&
+            ~(TW_KSPACE|TW_NORMAL|TW_NEIGH|TW_NONEMPTY|TW_ONE|TW_IRRED|TW_LOCAL_CONN|TW_LOCAL_PATH))) return 0;
+    for (int n=0;n<=2;n++) for (int code=n==2?3:0;code>=0;code--) {
+        if (!qa_work(w->count)) return 0;
+        TmfSpace s={.size=n,.near={1u|((code&1)<<1),2u|((code&2)>>1)}};
+        unsigned ordinary=tmf_properties(&s),e=TW_NEIGH|TW_LOCAL_CONN|TW_LOCAL_PATH;
+        if (ordinary&TM_HAUS) e|=TW_KSPACE|TW_NORMAL;
+        if (n) e|=TW_NONEMPTY;
+        if (n==1) e|=TW_ONE;
+        if (n<2 || (s.near[0]&s.near[1])) e|=TW_IRRED;
+        if (tw_evaluate(w,at,ordinary,e)) continue;
+        start_algebraic_certificate(source,"space-implications");
+        cert_add("counter %d %u\n",n,tmf_family(&s));
+        proof_add("Take a finite space on %d points. Its open subsets, encoded by membership bits starting at point zero, are",n);
+        for (unsigned j=0;j<(1u<<n);j++) if (tmf_open(&s,j)) proof_add(" %u",j);
+        proof_add(". Every finite space is compact and first countable. This topology is %sHausdorff. Both normality and compact generation require Hausdorff separation here. Evaluating the formula gives false.",ordinary&TM_HAUS?"":"not ");
+        return checked_algebraic_answer(source,answer,0,"a finite topological counterexample");
+    }
+    return 0;
+}
+
+
+static int prove_space_implications(const char *source,Verdict *answer) {
+    TwModel w={0};
+    w.t.scan.at=source;
+    if (!tw_prefix(&w)) return 0;
+    int at=tw_read(&w,1,0),prem[TW_NODES],needed=0;
+    tp_skip(&w.t.scan);
+    if (!at || *w.t.scan.at) return 0;
+    for (int j=1;j<=w.count;j++) if (w.node[j].action || w.declaration[w.node[j].x] || w.node[j].extra || w.node[j].basic==TM_ONTO || w.node[j].op==1) needed=1;
+    if (!needed) return 0;
+    for (int i=1;i<=w.t.used;i++) w.initial[i]=w.t.term[i].known;
+    start_algebraic_certificate(source,"space-implications");
+    if (!tw_goal(&w,at,prem,0)) {
+        proof_reset();
+        certificate_length=certificate_broken=0;
+        return tw_refute(&w,at,source,answer);
+    }
+    return checked_algebraic_answer(source,answer,1,"implications between typed topological properties");
+}
+
+/* =============================================================================
+ * 331. EQUAZIONI CONDIZIONALI E RADICI PRINCIPALI
+ * =============================================================================
+ *
+ * Si riducono le due parti a frazioni definite. Si può passare ai
+ * quadrati soltanto quando il segno delle parti rende il passaggio
+ * reversibile. Il certificato indica quale premessa si è usata e in
+ * quale forma sono state confrontate le due equazioni.
+ */
+typedef struct { Poly p[2]; int forms; } PeqEquality;
+typedef struct { int premise,form,second,square,scale; } PeqStep;
+typedef struct { PclInput p; PeqEquality given[24]; PeqStep step[32]; int n,goals; } PeqRun;
+
+/* Ogni potenza pari del simbolo di una radice si riduce usando
+ * la frazione sotto il radicale, anche con più radici in un prodotto. */
+static Rat peq_reduce(PclInput *p,Poly a) {
+    Rat result=rat_int(0);
+    for (int i=0;i<a.count && !p->bad && !failure;i++) {
+        Term t=a.term[i];
+        Rat scale=rat_int(1);
+        int n=0;
+        for (int j=0;j<t.mono.count;j++) {
+            Factor f=t.mono.factor[j];
+            int k=pcl_index(p,f.atom);
+            if (k<0 || !frac_is_int(f.exp) || frac_is_big(f.exp) || (frac_sign(f.exp)<0 && !p->positive[k])) {
+                p->bad=1;return result;
+            }
+            if (p->fn[k]=='r') {
+                long long e=frac_num(f.exp);
+                if (e>128 || e< -128 || !qa_work(llabs(e)+1)) { p->bad=1;return result; }
+                /* Il capitolo 7 incorpora i denominatori monomiali
+                 * negli esponenti. Anche per e negativo si scrive
+                 * e=2q+r con r pari a zero o uno. */
+                int h=(int)((e-(e%2!=0))/2);
+                Rat base=p->arg[k];
+                if (h<0) base=pcl_divide(p,rat_int(1),base);
+                scale=rat_mul(scale,rat_pow_int(base,h<0?-h:h));
+                if (!(e%2)) continue;
+                f.exp=frac_int(1);
+            }
+            t.mono.factor[n++]=f;
+        }
+        t.mono.count=n;
+        result=rat_add(result,rat_mul(scale,(Rat){poly_term(t),poly_const(num_int(1))}),0);
+    }
+    return result;
+}
+static Poly peq_form(PclInput *p,Rat x,Rat y) {
+    Poly v=rat_add(x,y,1).num;
+    /* La rappresentazione di Laurent può aver incorporato il
+     * denominatore radicale nei singoli termini. Prima di ridurre
+     * le potenze pari lo si riporta a denominatore comune, come
+     * nella frazione ordinaria. Si usa solo una radice invertibile. */
+    if (!p->roots) return v;
+    for (int k=1;k<p->count;k++) if (p->fn[k]=='r' && p->positive[k]) {
+        Frac least=frac_int(0);
+        for (int i=0;i<v.count;i++) {
+            Frac e=mono_exponent(&v.term[i].mono,p->atom[k]);
+            if (frac_cmp(e,least)<0) least=e;
+        }
+        if (frac_sign(least)<0)
+            v=poly_mul(v,poly_term((Term){num_int(1),mono_atom(p->atom[k],frac_neg(least))}));
+    }
+    return peq_reduce(p,v).num;
+}
+
+/* Nel confronto si tolgono i fattori comuni ai termini. Se un
+ * fattore può annullarsi nella premessa, anche la conclusione deve
+ * annullarsi sullo stesso iperpiano. Il quoziente residuo è costante. */
+static Poly peq_primitive(Poly p,Mono m) {
+    Mono inv=mono_pow(&m,frac_int(-1));
+    return poly_mul(p,poly_term((Term){num_int(1),inv}));
+}
+static int peq_consequence(PclInput *p,Poly a,Poly b) {
+    if (!b.count) return 1;
+    if (!a.count || a.count!=b.count) return 0;
+    Mono x=poly_common(a),y=poly_common(b);
+    for (int j=0;j<x.count;j++) {
+        int atom=x.factor[j].atom,k=pcl_index(p,atom);
+        if (k<0 || (!p->positive[k] && frac_sign(mono_exponent(&y,atom))<=0)) return 0;
+    }
+    return poly_proportional(peq_primitive(a,x),peq_primitive(b,y));
+}
+
+/* I due residui possono differire per una radice invertibile.
+ * Riducendo il prodotto dopo la sostituzione si eliminano anche
+ * le potenze pari di radici nate durante il cambio di variabile. */
+static int peq_match(PclInput *p,Poly a,Poly b,int *scale) {
+    *scale=0;
+    if (peq_consequence(p,a,b)) return 1;
+    if (!p->roots || !a.count || !b.count) return 0;
+    for (int k=1;k<p->count;k++) if (p->fn[k]=='r' && p->positive[k]) {
+        if (!qa_work(a.count+b.count)) return 0;
+        size_t saved=arena_used;
+        Poly root=te_variable(p->atom[k]);
+        Poly left=peq_reduce(p,poly_mul(root,a)).num;
+        if (left.count && peq_consequence(p,left,b)) *scale=k;
+        else {
+            Poly right=peq_reduce(p,poly_mul(root,b)).num;
+            if (right.count && peq_consequence(p,a,right)) *scale=-k;
+        }
+        arena_used=saved;
+        if (failure || p->bad) return 0;
+        if (*scale) return 1;
+    }
+    return 0;
+}
+
+/* 331b. Una premessa lineare in una lettera permette di sostituirla
+ * in un'altra premessa e nella conclusione. I simboli di funzione sono
+ * valori già fissati nel punto considerato. Non si dividono polinomi
+ * che potrebbero annullarsi su una parte del dominio. */
+static int peq_replace(Poly p,int atom,Rat x,Poly *out) {
+    Poly c[5];
+    int d=poly_split(p,atom,c,4);
+    if (d<0) return 0;
+    Rat v=rat_int(0);
+    for (int j=d;j>=0;j--)
+        v=rat_add(rat_mul(v,x),(Rat){c[j],poly_const(num_int(1))},0);
+    *out=v.num;
+    return !failure;
+}
+static int peq_pivot(PeqRun *r,PeqEquality goal) {
+    PclInput *p=&r->p;
+    if (r->n<2) return 0;
+    for (int i=0;i<r->n;i++) for (int k=1;k<p->count;k++) {
+        int atom=p->atom[k];
+        Poly a=r->given[i].p[0],parts[2];
+        if (p->fn[k] || !poly_uses(a,atom)) continue;
+        if (!qa_work(a.count)) return 0;
+        size_t here=arena_used;
+        if (poly_split(a,atom,parts,1)==1 && pcl_sign(p,parts[1])) {
+            Rat x=rat_make(poly_negate(parts[0]),parts[1]);
+            for (int j=0;j<r->n && !failure;j++) if (i!=j) {
+                Poly b;
+                if (!peq_replace(r->given[j].p[0],atom,x,&b)) continue;
+                for (int v=0;v<goal.forms;v++) {
+                    Poly g;
+                    int scale;
+                    if (!peq_replace(goal.p[v],atom,x,&g) || !g.count || !peq_match(p,b,g,&scale)) continue;
+                    r->step[r->goals-1]=(PeqStep){i+1,k,j+1,v,scale};
+                    return !failure;
+                }
+            }
+        }
+        arena_used=here;
+        if (failure) return 0;
+    }
+    return 0;
+}
+
+/* Si cercano le premesse solo nel produttore. L'indice zero indica
+ * una identità che non usa alcuna equazione precedente. */
+static int peq_show(PeqRun *r,PeqEquality goal) {
+    if (++r->goals>32) return 0;
+    /* Si preferisce sempre un confronto diretto delle forme
+     * disponibili prima di introdurre un ulteriore fattore. */
+    for (int pass=0;pass<=(r->p.roots!=0);pass++) for (int j=0;j<goal.forms;j++) {
+        for (int i=0;i<=r->n;i++) {
+            PeqEquality a=i?r->given[i-1]:(PeqEquality){.forms=1};
+            for (int k=0;k<a.forms;k++) {
+                if (!qa_work(1)) return 0;
+                int scale=0;
+                if (pass?!peq_match(&r->p,a.p[k],goal.p[j],&scale):
+                         !peq_consequence(&r->p,a.p[k],goal.p[j])) continue;
+                r->step[r->goals-1]=(PeqStep){i,k,0,j,scale};
+                return 1;
+            }
+        }
+    }
+    return peq_pivot(r,goal);
+}
+
+/* Le sole disuguaglianze impiegate come informazioni di segno sono
+ * i limiti a zero o a pi greco mezzi. Le altre sono controllate come
+ * espressioni definite e possono solo restringere il dominio. */
+static void peq_guard(PclInput *p,Rat a,Rat b,int strict) {
+    Rat halfpi=rat_mul(rat_frac(frac_make(1,2)),rat_atom(p->atom[0]));
+    for (int j=1;j<p->count;j++) if (!p->fn[j]) {
+        Rat x=rat_atom(p->atom[j]);
+        if (!a.num.count && !rat_add(b,x,1).num.count) {
+            p->nonnegative[j]=1;
+            if (strict) p->positive[j]=1;
+        }
+        if (!rat_add(a,x,1).num.count && !rat_add(b,halfpi,1).num.count && p->upper[j]<strict+1)
+            p->upper[j]=strict+1;
+    }
+}
+static int peq_read_scalar(PclInput *p,char *text,Rat *out) {
+    p->scan.at=text;
+    PclValue v=pcl_expression(p,1,0);
+    tp_skip(&p->scan);
+    if (*p->scan.at || v.n!=1 || p->bad || failure || qa_stopped) return 0;
+    *out=v.c[0];
+    return 1;
+}
+static char *peq_strip(char *s) {
+    for (;;) {
+        TpInput t={.at=s};
+        tp_skip(&t);
+        s=(char *)t.at;
+        if (*s!='(') return s;
+        int n=1;
+        char *q=s+1;
+        for (;*q && n;q++) n+=(*q=='(')-(*q==')');
+        if (n) return s;
+        t.at=q;
+        tp_skip(&t);
+        if (*t.at) return s;
+        q[-1]=0;
+        s++;
+    }
+}
+static char *peq_find(char *s,const char *op) {
+    size_t n=strlen(op);
+    int d=0;
+    for (char *at=s;*at;at++) {
+        if (*at=='(' || *at=='{') d++;
+        if (*at==')' || *at=='}') d--;
+        if (!d && !strncmp(at,op,n) && (op[0]!='\\' || !isalpha((unsigned char)at[n]))) return at;
+    }
+    return NULL;
+}
+/* Il segno di una differenza si calcola solo dopo il controllo
+ * dei denominatori. La riduzione delle radici può introdurre
+ * altre frazioni, anche al denominatore della differenza. */
+static int peq_order(PeqRun *r,Rat high,Rat low,int strict) {
+    PclInput *p=&r->p;
+    if (r->goals>=32) return 0;
+    for (int square=0;square<=1;square++) {
+        if (square) {
+            if (!p->roots || !peq_nonnegative(p,high) || !peq_nonnegative(p,low)) return 0;
+            high=rat_mul(high,high); low=rat_mul(low,low);
+        }
+        Rat gap=rat_add(high,low,1);
+        if (p->roots) {
+            Rat a=peq_reduce(p,gap.num),b=peq_reduce(p,gap.den);
+            gap=pcl_divide(p,a,b);
+        }
+        int sign=pcl_sign(p,gap.den);
+        if (sign && peq_positive(p,sign>0?gap.num:poly_negate(gap.num),!strict) && !p->bad && !failure) {
+            r->step[r->goals++]=(PeqStep){-1,strict,0,square,0};
+            return 1;
+        }
+    }
+    return 0;
+}
+static int peq_atom(PeqRun *r,char *s,int guard,PeqEquality *out) {
+    s=peq_strip(s);
+    static const char *const cmp[]={"=","<",">","\\le","\\ge"};
+    for (int j=0;j<(guard?5:1);j++) {
+        char *sep=peq_find(s,cmp[j]);
+        if (!sep) continue;
+        *sep=0;
+        Rat a,b;
+        PclInput *p=&r->p;
+        if (!peq_read_scalar(p,s,&a) || !peq_read_scalar(p,sep+strlen(cmp[j]),&b)) return 0;
+        if (j) {
+            if (guard<0) {
+                int forward=j==2 || j==4;
+                return peq_order(r,forward?a:b,forward?b:a,j<3)?2:0;
+            }
+            if (j==2 || j==4) peq_guard(p,b,a,j<3);
+            else peq_guard(p,a,b,j<3);
+            return 1;
+        }
+        out->p[0]=peq_form(p,a,b);out->forms=1;
+        if (p->roots && peq_nonnegative(p,a) && peq_nonnegative(p,b)) {
+            out->p[1]=peq_form(p,rat_mul(a,a),rat_mul(b,b));
+            out->forms=2;
+        }
+        return !failure && !p->bad && !qa_stopped;
+    }
+    return 0;
+}
+
+/* Le due direzioni dell'equivalenza non condividono la premessa
+ * aggiuntiva. Una congiunzione di conclusioni richiede tutti i passi. */
+static int peq_request(PeqRun *r,char *s,int hypothesis,int depth) {
+    if (depth>=32) return 0;
+    s=peq_strip(s);
+    char *t;
+    if (!hypothesis && (t=peq_find(s,"\\iff"))) {
+        *t=0;
+        PeqEquality a={0},b={0};
+        if (r->n>=24 || !peq_atom(r,s,0,&a) || !peq_atom(r,t+4,0,&b)) return 0;
+        r->given[r->n++]=a;
+        if (!peq_show(r,b)) return 0;
+        r->given[r->n-1]=b;
+        int ok=peq_show(r,a);
+        r->n--;
+        return ok;
+    }
+    if ((t=peq_find(s,"\\land"))) {
+        *t=0;
+        return peq_request(r,s,hypothesis,depth+1) && peq_request(r,t+5,hypothesis,depth+1);
+    }
+    PeqEquality a={0};
+    int status=peq_atom(r,s,hypothesis?1:-1,&a);
+    if (status!=1) return status==2;
+    if (!hypothesis) return peq_show(r,a);
+    if (a.forms) {
+        if (r->n>=24) return 0;
+        r->given[r->n++]=a;
+    }
+    return 1;
+}
+static int prove_parameter_equations(const char *source,Verdict *answer) {
+    if (!strstr(source,"\\forall") || strlen(source)>8192 || strstr(source,"\\int") ||
+        (!strpbrk(source,"=<>") && !strstr(source,"\\le") && !strstr(source,"\\ge"))) return 0;
+    PeqRun r={.p={.scan={.at=source},.equation=1}};
+    size_t saved=arena_used;
+    int count=atom_count;
+    if (!pcl_header(&r.p) || r.p.count<=1) { arena_used=saved; atom_count=count; return 0; }
+    char buffer[8193];
+    strcpy(buffer,r.p.scan.at);
+    char *s=peq_strip(buffer),*t=peq_find(s,"\\implies");
+    int ok=1;
+    if (t) {
+        *t=0;
+        ok=peq_request(&r,s,1,0);
+        s=t+8;
+    }
+    ok=ok && peq_request(&r,s,0,0) && r.goals && !(r.p.roots && r.p.derivatives) && !failure && !r.p.bad && !qa_stopped;
+    arena_used=saved;
+    atom_count=count;
+    if (!ok) return 0;
+    /* 331c. Solo una derivazione completa può sostituire il testo
+     * del metodo precedente. La ricerca conserva indici, senza toccare
+     * il documento o il certificato nel caso di un tentativo fallito. */
+    start_algebraic_certificate(source,"parameter-equations");
+    proof_add("Check each denominator before clearing fractions. Use the nonnegative square root and keep all possible zero factors. ");
+    if (r.p.boxes) proof_add("For interval signs, write each variable as the weighted average of its endpoints with weights one and a nonnegative parameter. Use a positive parameter for open endpoints. For a strict sign include every closed boundary by checking the corresponding orientation. ");
+    for (int j=0;j<r.goals;j++) {
+        PeqStep step=r.step[j];
+        proof_add(" Conclusion %d. ",j+1);
+        if (step.square) proof_add("Both sides are nonnegative, so compare their squares. ");
+        if (step.scale) {
+            cert_add("scale %d %d\n",step.scale<0,abs(step.scale));
+            proof_add("When comparing residuals, multiply the %s by positive root number %d in the symbol list and replace its square by the radicand. ",step.scale<0?"conclusion":"premise",abs(step.scale));
+        }
+        if (step.premise<0) {
+            cert_add("order %d %d\n",step.form,step.square);
+            proof_add("Orient the difference by its denominator. Check that the numerator is %s by signs of monomials or by completing the square in two monomials.",step.form?"strictly positive":"nonnegative");
+        } else if (step.second) {
+            cert_add("eliminate %d %d %d %d\n",step.premise,step.form,step.second,step.square);
+            int letter=0;
+            for (int h=1;h<256;h++) if (r.p.scan.names[h]==step.form) letter=h;
+            proof_add("Solve equality %d for ",step.premise);
+            if (letter>=128 && letter-128<SCALAR_GREEK_COUNT) proof_add("%s",scalar_greek[letter-128]);
+            else proof_add("%c",letter);
+            proof_add(" using its nonzero coefficient. Substitute into equality %d and the conclusion. Compare the resulting polynomials after clearing the checked factors.",step.second);
+        } else {
+            cert_add("reduce %d %d %d\n",step.premise,step.form,step.square);
+            if (step.premise) {
+                if (step.form) proof_add("Square the two nonnegative sides of the hypothesis. ");
+                proof_add("Separate common monomial factors in equality %d and the conclusion. Every possibly zero factor in the hypothesis still forces the conclusion to vanish. The remaining polynomials are proportional.",step.premise);
+            } else proof_add("The difference has zero numerator.");
+        }
+    }
+    return checked_algebraic_answer(source,answer,1,"by conditional polynomial relations with checked signs");
+}
+
+/* =============================================================================
+ * 332. TOPOLOGIE SU UN INSIEME ASSEGNATO
+ * =============================================================================
+ *
+ * Si separano due problemi. Per costruire una topologia occorre un
+ * testimone per ciascuna taglia richiesta. Per escludere l'esistenza
+ * basta una taglia e un'ostruzione valida per ogni sua topologia.
+ * La mancanza di un modello nella famiglia provata non è un'ostruzione.
+ */
+enum {
+    TC_H=1,TC_C=2,TC_J=4,TC_D=8,TC_T=16,TC_N=32,TC_S=64,TC_F=128,TC_B=256,
+    TC_CHAIN=512,TC_M=1024,TC_ALL=2047
+};
+typedef struct {
+    TpInput scan;
+    int carrier,point,top,mode,low,high;
+    unsigned prop[TP_BITS];
+} TcQuery;
+
+/* Le classi sono vuoto, singoletto, finito con almeno due punti,
+ * numerabile infinito e non numerabile. I simboli numerici indicano
+ * solo il portatore, prima di assegnargli una topologia. */
+static int tc_base(TpInput *s) {
+    if (tp_take(s,"\\mathbb{N}")) return -1;
+    if (tp_take(s,"\\mathbb{Z}")) return -2;
+    if (tp_take(s,"\\mathbb{Q}")) return -3;
+    if (tp_take(s,"\\mathbb{R}")) return -4;
+    return tp_letter(s);
+}
+static int tc_topology(TcQuery *q) {
+    TpInput *s=&q->scan;
+    if (q->top) return tp_letter(s)==q->top;
+    int m=0;
+    if (tp_take(s,"\\operatorname{Cofinite}(")) {
+        if (tc_base(s)!=q->carrier || !tp_take(s,")")) return 0;
+        m='f';
+    } else if (tp_take(s,"\\mathcal{P}(")) {
+        if (tc_base(s)!=q->carrier || !tp_take(s,")")) return 0;
+        m='d';
+    } else if (tp_take(s,"\\{")) {
+        int a=tp_letter(s);
+        if (!a || !q->point || a==q->point || a==q->carrier ||
+            !tp_take(s,"\\subseteq") || tc_base(s)!=q->carrier || !tp_take(s,"\\mid") ||
+            tp_letter(s)!=q->point || !tp_take(s,"\\notin") || tp_letter(s)!=a ||
+            !tp_take(s,"\\lor") || !tp_take(s,"|") || tc_base(s)!=q->carrier ||
+            !tp_take(s,"\\setminus") || tp_letter(s)!=a || !tp_take(s,"|") ||
+            !tp_take(s,"<") || !tp_take(s,"\\infty") || !tp_take(s,"\\}")) return 0;
+        m='p';
+    } else return 0;
+    if (q->mode && q->mode!=m) return 0;
+    q->mode=m;
+    return 1;
+}
+static int tc_atom(TpInput *s,void *context) {
+    TcQuery *q=context;
+    if (!tp_take(s,"\\operatorname")) return -1;
+    static const struct { const char *name;unsigned bit; } props[]={
+        {"{Hausdorff}",TC_H},{"{Compact}",TC_C},{"{Connected}",TC_J},{"{Discrete}",TC_D},
+        {"{T1}",TC_T},{"{TOne}",TC_T},{"{Normal}",TC_N},{"{Separable}",TC_S},{"{FirstCountable}",TC_F},
+        {"{SecondCountable}",TC_B},{"{Noetherian}",TC_CHAIN},{"{Metrizable}",TC_M}
+    };
+    unsigned flag=0;
+    for (size_t j=0;j<sizeof props/sizeof *props;j++)
+        if (tp_take(s,props[j].name)) { flag=props[j].bit;break; }
+    if (!flag || s->atoms>=TP_BITS || !tp_take(s,"(") || !tp_take(s,"(") ||
+        tc_base(s)!=q->carrier || !tp_take(s,",") || !tc_topology(q) ||
+        !tp_take(s,")") || !tp_take(s,")")) return 0;
+    q->prop[s->atoms]=flag;
+    return tp_node(s,TP_EMPTY,1,0);
+}
+static int tc_read(TcQuery *q,const char *source) {
+    TpInput *s=&q->scan;
+    s->at=source;
+    if (tp_take(s,"\\forall")) {
+        q->carrier=tp_letter(s);
+        if (!q->carrier || !tp_take(s,"\\in") || !tp_take(s,"\\mathbf{Set}")) return 0;
+        q->high=4;
+        if (tp_take(s,"\\forall")) {
+            q->point=tp_letter(s);
+            if (!q->point || q->point==q->carrier || !tp_take(s,"\\in") || tp_letter(s)!=q->carrier) return 0;
+            q->low=1;
+        }
+    }
+    if (tp_take(s,"\\exists")) {
+        q->top=tp_letter(s);
+        if (!q->top || q->top==q->carrier || q->top==q->point || !tp_take(s,"\\in") ||
+            !tp_take(s,"\\operatorname{Topologies}(")) return 0;
+        int x=tc_base(s);
+        if (!tp_take(s,")")) return 0;
+        if (!q->carrier && x<0) {
+            q->carrier=x;
+            q->low=q->high=x==-4?4:3;
+        }
+        if (!q->carrier || q->carrier!=x) return 0;
+    }
+    if (!q->carrier) return 0;
+    s->predicate=tc_atom;s->context=q;
+    s->root=tp_expression(s,1,0);
+    tp_skip(s);
+    return s->root && s->atoms && !*s->at;
+}
+
+/* Proprietà delle costruzioni in funzione della taglia. Per un
+ * insieme numerabile si può trasportare la base delle progressioni
+ * coprime. Per i reali si può trasportare la topologia dell'intervallo
+ * compatto con una biiezione. */
+static unsigned tc_profile(int n,int m) {
+    unsigned small=TC_C|TC_CHAIN|TC_F|TC_B|TC_S;
+    unsigned separated=TC_H|TC_T|TC_N|TC_M|TC_F;
+    if (n<2) return TC_ALL;
+    if (m=='i') return small|TC_J;
+    if (n==2) return TC_ALL^TC_J;
+    if (m=='g') return TC_H|TC_T|TC_S|TC_F|TC_B|TC_J;
+    if (m=='r') return separated|TC_S|TC_B|TC_C|TC_J;
+    if (m=='f') return TC_CHAIN|TC_C|TC_T|TC_J|TC_S|(n==3?TC_F|TC_B:0);
+    if (m=='p') return TC_C|TC_H|TC_T|TC_N|(n==3?TC_M|TC_F|TC_S|TC_B:0);
+    return separated|TC_D|(n==3?TC_B|TC_S:0);
+}
+static int tc_holds(const TcQuery *q,unsigned properties) {
+    unsigned denied=0;
+    for (int j=0;j<q->scan.atoms;j++) if (!(q->prop[j]&properties)) denied|=1u<<j;
+    return tp_truth(&q->scan,denied);
+}
+
+/* Si esaminano tutte le assegnazioni di proprietà che non violano
+ * un vincolo necessario. Sono una sovrastima delle topologie possibili,
+ * dunque l'assenza di assegnazioni dimostra l'impossibilità. */
+static int tc_obstructed(const TcQuery *q,int n) {
+    for (unsigned v=0;v<=TC_ALL;v++) {
+        if (!qa_work(1)) return 0;
+        if (n<2 && v!=TC_ALL) continue;
+        if (n==2 && (v&(TC_C|TC_CHAIN|TC_S|TC_F|TC_B))!=(TC_C|TC_CHAIN|TC_S|TC_F|TC_B)) continue;
+        if ((v&TC_D) && (!(v&TC_M) || (n>=2 && (v&TC_J)) || (n>=3 && (v&TC_C)) || (n==4 && (v&TC_S)))) continue;
+        if ((v&TC_H) && (!(v&TC_T) || (n>=3 && (v&TC_CHAIN)) || ((v&TC_C) && !(v&TC_N)))) continue;
+        if (n<=2 && (v&TC_T) && !(v&TC_D)) continue;
+        if (n<=3 && !(v&TC_S)) continue;
+        if ((v&TC_N) && (!(v&TC_H) || ((v&TC_J) && n>=2 && n<=3))) continue;
+        if ((v&TC_M) && (!(v&TC_N) || !(v&TC_F))) continue;
+        if ((v&TC_CHAIN) && !(v&TC_C)) continue;
+        if ((v&TC_B) && (!(v&TC_S) || !(v&TC_F))) continue;
+        if (tc_holds(q,v)) return 0;
+    }
+    return 1;
+}
+static void tc_explain(int m) {
+    if (m=='i') proof_add("Use the indiscrete topology, with only the empty and whole sets open. ");
+    if (m=='d') proof_add("Take the discrete topology and the metric with distance one between distinct points. ");
+    if (m=='f') proof_add("Take the cofinite topology. After a proper closed set every descending chain lies in a finite set and stabilizes. Any two nonempty opens meet on an infinite carrier. ");
+    if (m=='p') proof_add("Make all points except a distinguished point isolated and take cofinite neighbourhoods there. Any cover leaves only finitely many points outside a neighbourhood of that point. Each isolated singleton and its complement separate the two points. On the empty set use its unique topology. ");
+    if (m=='r') proof_add("Transport the usual topology of the closed unit interval along a bijection. The interval and the real line embed in each other. ");
+    if (m=='g') proof_add("Use a bijection with the positive integers. Take progressions with coprime initial term and step as a base. A prime larger than two given points separates them by residue. Every positive multiple of a step lies in the closure of the progression by the Chinese remainder theorem. Thus closures of any two nonempty opens meet, ruling out a separation. ");
+}
+static int prove_topology_witness(const char *source,Verdict *answer) {
+    if (!strstr(source,"\\mathbf{Set}") && !strstr(source,"\\operatorname{Topologies}")) return 0;
+    TcQuery q={0};
+    if (!tc_read(&q,source)) return 0;
+    static const char *const classes[]={"empty sets","singletons","finite sets with at least two points","countably infinite sets","uncountable sets"};
+    char use[6]="-----";
+    int false_at=-1,incomplete=0;
+    for (int n=q.low;n<=q.high;n++) {
+        if (q.mode) {
+            if (!tc_holds(&q,tc_profile(n,q.mode))) { false_at=n;break; }
+            use[n]=(char)q.mode;
+            continue;
+        }
+        for (const char *k="dfipgr";*k;k++) {
+            if ((*k=='g' && n!=3) || (*k=='r' && q.carrier!=-4)) continue;
+            if (tc_holds(&q,tc_profile(n,*k))) { use[n]=*k;break; }
+        }
+        if (use[n]=='-') {
+            if (tc_obstructed(&q,n)) { false_at=n;break; }
+            incomplete=1;
+        }
+    }
+    if (false_at<0 && incomplete) return 0;
+    start_algebraic_certificate(source,"topology-witness");
+    if (false_at>=0) {
+        cert_add("obstruction %d\n",false_at);
+        proof_add("Consider %s. ",classes[false_at]);
+        if (q.mode) {
+            tc_explain(q.mode);
+            proof_add("The resulting properties falsify the requested Boolean condition.");
+        } else proof_add("No assignment of the required properties survives the necessary implications. A compact Hausdorff space is normal. Two distinct points of a connected normal space give a continuous surjection onto the unit interval, which rules out a countable carrier. An infinite discrete space is neither compact nor Noetherian.");
+    } else {
+        cert_add("models %s\n",use);
+        for (int j=q.low;j<=q.high;j++) {
+            proof_add("Consider %s. ",classes[j]);
+            tc_explain(use[j]);
+        }
+    }
+    return checked_algebraic_answer(source,answer,false_at<0,"topology constructions and cardinal obstructions");
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /* =============================================================================
  * 166. SPAZI METRICI: I TERMINI CHIUSI, LE UGUAGLIANZE E LE DISUGUAGLIANZE
@@ -264380,6 +273112,11 @@ static CkAnswer mt_check(const MtStatement *st, int holds, const char *model, in
 static Verdict prove_metric(const char *formula) {
     static char problem[512], rewritten[MAX_FORMULA + 512];
     Verdict verdict = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, MT_PROOF_METHOD, NULL, NULL};
+
+    /* Il percorso compositivo entra qui anche senza il selettore
+     * generale. Una confutazione metrica vale anche in questa firma. */
+    if (prove_metric_balls(formula,&verdict)) return verdict;
+    if (strstr(formula,"\\mathbf{Met}") && prove_infinite_spaces(formula,&verdict)) return verdict;
 
     /* La distanza su \mathbb{R} concreta: gli assiomi, a Quaerens Math. */
     if (mt_concrete_distance(formula, rewritten, sizeof rewritten)) {
@@ -317434,12 +326171,48 @@ static Verdict prove_core_body(const Item *item) {
     }
 
     Verdict simplicial;
+    if (prove_rounded_integral(formula,&simplicial))
+        return nfd_route("rounded integrals (chapter 335)", "an integral with verified decimal rounding",simplicial);
+    if (prove_significant(formula,&simplicial))
+        return nfd_route("significant decimal digits (chapter 321)", "an equality with a closed rounded quantity",simplicial);
+    if (prove_open_rule(formula,&simplicial))
+        return nfd_route("topology axioms (chapter 322)", "an open set rule with cardinality and membership",simplicial);
+    if (prove_tuple_constraints(formula,&simplicial,0))
+        return nfd_route("polynomial constraints (chapter 323)", "a finite set of real tuples determined by a polynomial system",simplicial);
+    if (prove_metric_balls(formula,&simplicial))
+        return nfd_route("metric ball relations (chapter 324)", "open balls with positive radii and an optional constraint on their centers",simplicial);
+    if (prove_separation(formula,&simplicial))
+        return nfd_route("separation axioms (chapter 325)", "a universal comparison of separation and subspace properties",simplicial);
+    if (prove_connected_complements(formula,&simplicial))
+        return nfd_route("cardinality and connectedness (chapter 336)", "a subset and its complement in Euclidean space or a manifold",simplicial);
+    if (prove_linear_families(formula,&simplicial))
+        return nfd_route("linear families (chapter 339)", "finite linear combinations, independence and bases",simplicial);
+    if (prove_metric_properties(formula,&simplicial))
+        return nfd_route("metric properties (chapter 337)", "properties of metric spaces and their Hausdorff hyperspaces",simplicial);
+    if (prove_indexed_spaces(formula,&simplicial))
+        return nfd_route("indexed spaces (chapter 334)", "a property transported along a family or a subspace",simplicial);
+    if (prove_finite_images(formula,&simplicial))
+        return nfd_route("finite images (chapter 327)", "an image or a cardinality over constrained products",simplicial);
+    if (prove_topology_witness(formula,&simplicial))
+        return nfd_route("topology witnesses (chapter 332)","Boolean properties of topologies on specified sets",simplicial);
+    if (prove_space_implications(formula,&simplicial))
+        return nfd_route("space implications (chapter 330)","implications with typed subspaces, maps and products",simplicial);
     if (prove_topological_sets(formula,&simplicial))
         return nfd_route("topological sets (chapter 313)", "a closure algebra statement or a finite topology count", simplicial);
+    if (prove_set_families(formula,&simplicial))
+        return nfd_route("indexed sets (chapter 320)", "indexed set comparisons or open and closed families", simplicial);
+    if (prove_infinite_spaces(formula,&simplicial))
+        return nfd_route("infinite spaces (chapter 319)", "cofinite open sets or a convergent sequence", simplicial);
     if (prove_topological_maps(formula,&simplicial))
         return nfd_route("topological maps (chapter 314)", "typed spaces, products and maps", simplicial);
     if (prove_subgroup_invariance(formula,&simplicial))
         return nfd_route("invariant subgroups (chapter 315)", "group automorphisms, subgroup constructors and quotient actions", simplicial);
+    if (prove_euclidean_region(formula,&simplicial))
+        return nfd_route("Euclidean regions (chapter 316)", "continuity, polynomial paths and limits of exponential sums", simplicial);
+    if (prove_finite_graph(formula,&simplicial))
+        return nfd_route("Finite graphs (chapter 317)", "edge multiplicities, parity, free rank and weighted walks", simplicial);
+    if (prove_graph_invariants(formula,&simplicial))
+        return nfd_route("Graph invariants (chapter 318)", "degree parity, cuts, Euler trails and adjacency powers", simplicial);
     if (prove_group_translation(formula,&simplicial))
         return nfd_route("regular group actions (chapter 267c)", "a typed group translation into its symmetric group", simplicial);
     if (prove_symbolic_prime_group(formula,&simplicial))
@@ -320619,7 +329392,12 @@ static Verdict prove_with_context_raw(const Item *item) {
      * grammatica propria, si controlla solo che i numeri non siano accostati:
      * \Pr(A) \le 1\,1 non è una disuguaglianza vera. */
     Verdict verdict;
-    int own = de_ours(item->formula) || prob_ours(item->formula);
+    /* La grammatica degli spazi ammette intervalli semiaperti anche
+     * negli argomenti e operatori come componenti di una struttura.
+     * Si richiedono comunque il controllo numerico e la lettura completa. */
+    SpTest product;
+    int space=sp_read(item->formula,&product);
+    int own = space || de_ours(item->formula) || prob_ours(item->formula);
     if (nf_shape_refused(own ? normal_numbers_check(item->formula) : normal_shape_check(item->formula), &verdict)) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
         display_root_count = display_endpoint_count = 0; display_trig_basis = -1;
@@ -320627,6 +329405,13 @@ static Verdict prove_with_context_raw(const Item *item) {
         return verdict;
     }
 
+    if (space) {
+        solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
+        display_root_count = display_endpoint_count = 0; display_trig_basis = -1;
+        stack_guard = 0;
+        return nfd_route("cardinal arithmetic and products (chapter 328)",
+                         "a comparison of infinite cardinalities or an invariant of product spaces",sp_prove(item->formula,&product));
+    }
     /* 126. Gli enunciati su eventi e variabili aleatorie a valori finiti
      * hanno il dominio \mathcal{F}, che la forma comune (59a) prenderebbe
      * per una funzione applicata al corpo, come \mathcal{P}(S): li legge
@@ -320717,6 +329502,20 @@ static Verdict prove_with_context_raw(const Item *item) {
      * soluzioni e il controesempio. A una dimostrazione senza certificato
      * danno solo il certificato, che è dello stesso enunciato; se invece lo
      * trovano falso, uno dei due metodi sbaglia, e il verdetto non c'è. */
+    /* Un controesempio trovato prima della tabella dei residui può
+     * essere corretto ma privo di certificato. Si conserva il testimone
+     * e si aggiunge solo una prova autonoma della stessa negazione. */
+    if (verdict.outcome==REFUTED && !verdict.certificate && !item->conditional &&
+        !work_allocation_failed && !stack_exhausted && !qa_stopped && aq_n_candidate(item->formula)) {
+        Verdict residues;
+        if (aq_n_decide(item->formula,written,0,&residues) && residues.certificate) {
+            if (residues.outcome==REFUTED) verdict.certificate=residues.certificate;
+            else if (residues.outcome==PROVED) {
+                unjustified_steps++;
+                verdict=(Verdict){.outcome=NOT_PROVED,.reason="the integer angle proof contradicts the counterexample"};
+            }
+        }
+    }
     int proved = verdict.outcome == PROVED && !verdict.variable;
     if (!verdict.certificate && (proved || verdict.outcome == UNSUPPORTED || verdict.outcome == NOT_PROVED) && !item->conditional &&
         !work_allocation_failed && !stack_exhausted) {
@@ -321067,7 +329866,7 @@ static int nf_written_output_contract(const Verdict *v) {
     return !strncmp(v->method,"by rewriting the statement (",sizeof "by rewriting the statement ("-1);
 }
 
-static Verdict prove_with_context(const Item *item) {
+static Verdict prove_with_context_inner(const Item *item) {
     int outer=nf_dispatch_depth++==0;
     int checked_at_entry=unjustified_steps;
     if(outer) { nf_forget_previous(); nfr_forget_previous(); nfd_forget_previous(); }
@@ -321199,6 +329998,38 @@ static Verdict prove_with_context(const Item *item) {
     nf_dispatch_depth--;
     return result;
 }
+
+/* Una identità rimasta senza certificato può essere verificata per
+ * riduzione esatta senza cambiare la sorgente del documento. Le
+ * ipotesi esterne e i risultati certificati conservano il loro percorso. */
+static Verdict prove_with_context(const Item *item) {
+    Verdict v=prove_with_context_inner(item);
+    const char *formula=item->formula;
+    if (!item->conditional && !nf_dispatch_depth && !v.certificate && !qa_stopped &&
+        (v.outcome==PROVED || v.outcome==UNSUPPORTED || v.outcome==NOT_PROVED) &&
+        (strstr(formula,"\\frac{d") || strstr(formula,"\\int_") || strstr(formula,"\\sqrt") ||
+         strstr(formula,"\\sin") || strstr(formula,"\\cos") || strstr(formula,"e^") || strstr(formula,"\\exp") || strstr(formula,"\\mathbb{R}_{>0}"))) {
+        const char *before=failure;
+        int saved=undefined;
+        failure=NULL; undefined=0;
+        Verdict candidate;
+        if (prove_parameter_calculus(formula,&candidate) || prove_exponential_modes(formula,&candidate)) v=candidate;
+        else { failure=before; undefined=saved; }
+    }
+    if (!item->conditional && !nf_dispatch_depth && !v.certificate && !qa_stopped &&
+        (v.outcome==PROVED || v.outcome==UNSUPPORTED || v.outcome==NOT_PROVED) &&
+        (strstr(formula,"\\implies") || strstr(formula,"\\iff") || strstr(formula,"\\sqrt"))) {
+        const char *before=failure;
+        int saved=undefined;
+        failure=NULL; undefined=0;
+        Verdict candidate;
+        if (prove_parameter_equations(formula,&candidate)) v=candidate;
+        else { failure=before; undefined=saved; }
+    }
+    return v;
+}
+
+
 
 /* =============================================================================
  * 273. INFINITE SOLUZIONI CON LA VARIABILE ANCHE FUORI DALLA GONIOMETRIA
@@ -329251,7 +338082,7 @@ static const CpContract cp_contracts[] = {
     {"metric", "metric tableaux and typed witnesses (chapters 165-168)",
      CP_BIT(CP_ASK_PROVE), {"\\mathbf{Met}", "\\mathbf{Vec}", "\\mathbf{Nrm}", NULL}, {NULL},
      "typed spaces and total maps", "the assumptions of the metric statement; classical countable choice",
-     CP_GIVES_PROPERTY | CP_GIVES_COUNTEREXAMPLE, 2, "metric",
+     CP_GIVES_PROPERTY | CP_GIVES_COUNTEREXAMPLE, 2, "metric, infinite-spaces",
      {{prove_metric, NULL}}},
     {"signs", "sign tables and polynomial positivity (chapters 12 and 18)",
      CP_BIT(CP_ASK_PROVE) | CP_BIT(CP_ASK_SOLVE) | CP_BIT(CP_ASK_BOUND), {NULL}, {"\\int", "\\lim", "\\operatorname", NULL},
@@ -332843,7 +341674,30 @@ static Verdict qa_prove_item_body(const char *item, const char *end) {
     if (bound_real_original(statement.formula, &names, &original) || bound_matrix_original(statement.formula, &names, &original)) { free(names.text); free(names.written); return original; }
     statement.formula = names.text;
     statement.variable = names.variable;
-    return bound_names_verdict(qa_prove_statement(statement, item, end), &names);
+    Verdict checked=qa_prove_statement(statement,item,end);
+    /* I lettori che distinguono una variabile dichiarata da una
+     * costante ripetono la derivazione sulla sorgente originale.
+     * Sostituire lettere nel testo di un certificato non basta. */
+    static const struct {
+        const char *header;
+        int (*check)(const char *,Verdict *);
+    } original_readers[]={
+        {"certificate parameter-equations\n",prove_parameter_equations},
+        {"certificate space-implications\n",prove_space_implications},
+        {"certificate topology-witness\n",prove_topology_witness}
+    };
+    if (checked.certificate) for (size_t j=0;j<sizeof original_readers/sizeof *original_readers;j++) {
+        const char *header=original_readers[j].header;
+        if (strncmp(checked.certificate,header,strlen(header))) continue;
+        Verdict written;
+        int valid=original_readers[j].check(names.written,&written) && written.certificate &&
+                  written.outcome==checked.outcome;
+        free(names.text);
+        free(names.written);
+        if (valid) return written;
+        return (Verdict){.outcome=NOT_PROVED,.reason="the statement could not be verified using the original bound names"};
+    }
+    return bound_names_verdict(checked,&names);
 }
 
 static Verdict prove_item(const char *item, const char *end) {
@@ -377664,6 +386518,53 @@ static int phy_compute(const char *source, char *answer, size_t size, int *outco
 
 /* Costruisce il certificato e pretende che la verifica indipendente leghi
  * sia la sorgente sia la risposta. I testi valgono fino alla voce successiva. */
+/* 333. Una richiesta senza unità può essere un enunciato matematico.
+ * Si rispettano i metodi dimensionali e i valori già decisi. Per
+ * trasferire un risultato occorre il controllo indipendente della
+ * sorgente e della conclusione, anche in caso di confutazione. */
+static int phy_scalar_statement(const char *source,Verdict *answer) {
+    if (strstr(source,"\\mathrm")) return 0;
+    const char *old=syntax_error;
+    if (aq_n_candidate(source)) {
+        Verdict angles;
+        if (aq_n_decide(source,source,1,&angles) && angles.certificate &&
+            (angles.outcome==PROVED || angles.outcome==REFUTED)) {
+            *answer=angles;
+            return 1;
+        }
+    }
+    syntax_error=old;
+    if (!strchr(source,'=') || strstr(source,"\\forall") || strstr(source,"\\exists") ||
+        strstr(source,"\\mid") || strstr(source,"\\operatorname{Sig}") ||
+        failure || qa_stopped) return 0;
+    /* La dichiarazione della variabile o la chiusura dell'espressione
+     * devono essere confermate dal lettore indipendente. */
+    Verdict scalar=prove(source,'n',0,0);
+    syntax_error=old;
+    if (!scalar.certificate || (scalar.outcome!=PROVED && scalar.outcome!=REFUTED) ||
+        failure || qa_stopped) return 0;
+    const char *cert=scalar.certificate;
+    if (strncmp(cert,"certificate limit\n",18) &&
+        strncmp(cert,"certificate integral\n",21) && strncmp(cert,"certificate induction\n",22)) return 0;
+    char *inner=notation_copy(cert);
+    if (!inner) return 0;
+    int truth=scalar.outcome==PROVED;
+    certificate_length=certificate_broken=0;
+    cert_add("certificate scalar-transfer\nversion 1\n");
+    series_certificate_text("source",source);
+    series_certificate_text("derivation",inner);
+    free(inner);
+    cert_add("claim %s\nend\n",truth?"true":"false");
+    if (certificate_broken) return 0;
+    const char *at=certificate_text,*why=NULL;
+    CkExpected expected={source,truth?"true":"false"};
+    if (ck_check_request(&at,&why,checker_steps(),&expected)!=CK_ACCEPTED || *at) return 0;
+    scalar.certificate=certificate_text;
+    *answer=scalar;
+    return 1;
+}
+
+
 static Verdict phy_decide(const char *source) {
     static char answer[ANSWER_BYTES];
     failure = NULL;
@@ -377671,7 +386572,38 @@ static Verdict phy_decide(const char *source) {
     big_restart();
     qa_budget_enter();
     int outcome = NOT_PROVED;
+    /* Una quantità adimensionale può richiedere la cella decimale
+     * invece della conversione SI. La sorgente rimane quella ricevuta. */
+    Verdict rounded;
+    if (prove_rounded_integral(source,&rounded) || prove_significant(source,&rounded) ||
+        prove_tuple_constraints(source,&rounded,1)) {
+        qa_budget_leave();
+        return rounded;
+    }
+    if (prove_finite_images(source,&rounded)) {
+        qa_budget_leave();
+        return rounded;
+    }
+    if (prove_parameter_calculus(source,&rounded)) {
+        qa_budget_leave();
+        return rounded;
+    }
+    if (prove_parameter_equations(source,&rounded) || prove_exponential_modes(source,&rounded)) {
+        qa_budget_leave();
+        return rounded;
+    }
     int ok = phy_compute(source, answer, sizeof answer, &outcome);
+    /* Un confronto privo di unità può usare il calcolo intervallare
+     * del capitolo 321. La grammatica SI mantiene la precedenza. */
+    if (!ok && !failure && !qa_stopped && !strstr(source,"\\mathrm") &&
+        prove_quantity_order(source,&rounded)) {
+        qa_budget_leave();
+        return rounded;
+    }
+    if (!ok && !failure && !qa_stopped && phy_scalar_statement(source,&rounded)) {
+        qa_budget_leave();
+        return rounded;
+    }
     int exhausted = qa_stopped;
     qa_budget_leave();
     if (failure || exhausted)

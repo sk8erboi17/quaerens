@@ -4,9 +4,9 @@ The two inputs are Halliday, Resnick and Walker, *Fundamentals of Physics*, 11th
 
 | Source | Numbered problems | Numbers with a current test | Numbers with a proposed test | In both | Numbers with no new test |
 |---|---:|---:|---:|---:|---:|
-| Physics | 4,170 | 1,595 | 820 | 228 | 1,983 |
-| Topology | 501 | 48 | 476 | 24 | 1 |
-| Total | 4,671 | 1,643 | 1,296 | 252 | 1,984 |
+| Physics | 4,170 | 4,121 | 91 | 48 | 6 |
+| Topology | 501 | 141 | 379 | 20 | 1 |
+| Total | 4,671 | 4,262 | 470 | 68 | 7 |
 
 A number is represented if at least one of its parts has a test. A reduction checks only its displayed claim. Multiple questions, alternative models and proof steps can share one number. The table counts distinct source numbers in the new blocks. It does not measure how many complete exercises Quaerens can solve.
 
@@ -20,7 +20,7 @@ cc -std=c11 -O0 -Wall -Wextra -Werror -o "$scratch/tests" quaerens/tests/all_tes
 "$scratch/tests" --jobs 2 books
 ~~~
 
-The standard build includes 3054 Halliday items and 76 Manetti items. They check 2758 solution requests, 360 proofs and 12 refutations. Every item requires an accepted certificate. Physical quantities additionally bind the independent check to the original request and expected value. A certified physical answer establishes the consequence of the given model and constants. It cannot certify the transcription, an empirical assumption or an entire geometric argument omitted from the formula.
+The standard build includes 8024 Halliday items and 208 Manetti items. They check 4577 solution requests, 3625 proofs and 30 refutations. Every item requires an accepted certificate. Physical quantities additionally bind the independent check to the original request and expected value. A certified physical answer establishes the consequence of the given model and constants. It cannot certify the transcription, an empirical assumption or an entire geometric argument omitted from the formula.
 
 The proposed tests are executable as a separate build.
 
@@ -30,17 +30,48 @@ cc -std=c11 -O0 -Wall -Wextra -Werror -DQUAERENS_BOOK_GOALS \
 "$scratch/goals" --jobs 2 books/halliday_goals books/manetti_goals
 ~~~
 
-The optional build has 1522 Halliday expectations and 561 Manetti expectations. Their target verdicts are 2052 proofs and 31 refutations. The command returns a failure until every selected item meets its target. A rejected or missing certificate, an unreadable item, an unexpected answer, an extra or missing item and a work limit all fail the test. The additional switch belongs only to the tests. The production readers, checker and accepted language remain unchanged.
+The optional build has 108 Halliday expectations and 429 Manetti expectations. Their target verdicts are 522 proofs and 15 refutations. The command returns a failure until every selected item meets its target. A rejected or missing certificate, an unreadable item, an unexpected answer, an extra or missing item and a work limit all fail the test. The additional switch belongs only to the tests. The production readers, checker and accepted language remain unchanged.
 
 Look up each block by its whole marker in [all.tex](quaerens/tests/all.tex), for example `% FILE: halliday_goals_34` or `% FILE: manetti_03`. The corresponding arrays in [all_tests.c](quaerens/tests/all_tests.c) have entries in item order. In each entry the number locates the source, the flag selects Physics (1) or Math (0), the verdict specifies the obligation and the last field holds the exact displayed answer for a solution request. The source number never selects a mathematical method.
 
 When support is implemented, move the item and its expectation together to the ordinary block, preserve the source number, rerun both builds and update the index. Keep a general result separate from the reduction it uses. No solver rule should have to know which book supplied the input.
 
-## Proposed grammar and proof obligations
+### Outstanding checks
 
-These are extensions to [INSTRUCTION.md](INSTRUCTION.md). The formulas using them already appear in the optional blocks. In the tables below, a name such as Closed denotes the LaTeX form $\operatorname{Closed}$. A subscript supplies the ambient space or a numeric parameter. All arguments have explicit types. Unknown signatures, incompatible types and unresolved domains must leave the request open.
+| Source | Unsupported | Not proved | Proved without a certificate | Total |
+|---|---:|---:|---:|---:|
+| Halliday | 108 | 0 | 0 | 108 |
+| Manetti | 429 | 0 | 0 | 429 |
+
+The previous six **NOT PROVED** items and nine proofs without certificates are now active checks. All outstanding requests currently report **UNSUPPORTED**.
+
+Physics now replays the mathematical proofs for 31.27, 32.4, 32.45b, 32.45c, 37.52a, 40.49 and 41.45a after checking their original dimensionless requests. Integer angle residues handle 38.66c. All eight use their original Physics route. The Physics reader verifies 37.22a using interval signs and a checked quadratic bound.
+
+## Accepted and proposed notation
+
+The following sections distinguish checked sublanguages from extensions proposed for [INSTRUCTION.md](INSTRUCTION.md). The optional blocks exercise the outstanding extensions. In the tables below, a name such as Closed denotes the LaTeX form $\operatorname{Closed}$. A subscript supplies the ambient space or a numeric parameter. All arguments have explicit types. Unknown signatures, incompatible types and unresolved domains must leave the request open.
 
 ### Physics and general numerical notation
+
+[Chapter 331](INSTRUCTION.md#conditional-parameter-equations) checks dimensionless conditional equalities and inequalities in both engines, including sign-sensitive squaring, finite intervals, quadratic forms, positive root factors and substitution from a linear premise.
+
+Sections 329f and 329g handle positive logarithms, reciprocal affine integrals and products of powers of sine and cosine with one affine phase. These rules cover 14.7(a), 24.38(a,b), 25.66 and 29.88(a).
+
+[Chapter 338](INSTRUCTION.md#real-and-complex-exponential-sums) covers 16.84(b), 27.68(c,d,e), 35.97, 36.113, 38.60, 38.62, 38.63 and 39.45(a,b). Exponents are combined symbolically. The squared modulus uses complex conjugation.
+
+[Sections 329h and 329i](INSTRUCTION.md#calculus-with-real-parameters) cover 22.33 and 24.99. The verifier checks convergence term by term and uses positive roots to differentiate on the full declared domain.
+
+[Chapter 329](INSTRUCTION.md#calculus-with-real-parameters) verifies identities with derivatives and power integrals, including improper integrals and polynomial moments of a decaying exponential. It also checks trigonometric cancellations and positive square roots under explicit domain assumptions.
+
+[Chapter 327](INSTRUCTION.md#finite-images-of-constrained-products) verifies finite images and cardinalities after proving all integer bounds. It also checks projections from correlated rows and products of independent choices. Chapters 321, 323 and 326 support exact cancellations, coordinate equations and vector equalities.
+
+[Chapter 326](INSTRUCTION.md#comparisons-of-dimensionless-quantities) checks dimensionless inequalities and conjunctions by exact signs or outward bounds. The physics reader retains unit checking. The comparisons include friction thresholds, refraction angles and peak brackets. A bracket checks the displayed inequalities. It does not by itself establish existence or uniqueness of a root.
+
+[Chapter 323](INSTRUCTION.md#polynomial-constraints-on-tuples) checks finite sets of real or integer tuples determined by polynomial equalities and sign constraints. Positive and nonnegative domains are checked on every isolated coordinate. Chapter 44 uses integrality and nonnegativity in particle composition systems. The 31 active systems in chapter 34 use this method. Its certificate verifies all sign choices and any nonzero factor used for cancellation. General nonlinear systems can still require other methods.
+
+[Chapter 321](INSTRUCTION.md#certified-significant-digits-and-dimensionless-expressions) accepts closed scalar and vector rounding checks through Math and Physics. It covers dimensionless arithmetic, roots, trigonometric functions, angles, projections, determinants and least-squares lines in logarithmic coordinates. Quantified and integral expressions still require additional methods. In 29 items, ambiguous decimal literals with a trailing e and signed exponent now use explicit powers of ten.
+
+Two earlier proposed equalities failed the ties-to-even rule. In 8.134e the exact secant expression is $-0.045/0.04=-1.125$, giving $-1.12$. In 33.33 the transmission is $50\cos^4(60^\circ)=3.125$, giving $3.12$. Both original equalities remain as required refutations alongside the corrected positive checks. The values in these tests are for the formal reductions.
 
 | Notation | Meaning and evidence required |
 |---|---|
@@ -51,7 +82,7 @@ These are extensions to [INSTRUCTION.md](INSTRUCTION.md). The formulas using the
 | $\operatorname{LexMin}(S)$ | Return the least tuple under lexicographic order. Exhibit a feasible tuple and exclude smaller tuples at the first differing coordinate. A feasible purchase alone cannot prove optimality. |
 | $\{(x_1,\ldots,x_k)\in\mathbb R^k\mid P\}=\{(a_1,\ldots,a_k)\}$ | Constrained tuple equality requires existence and uniqueness in every coordinate, including sign restrictions and absolute values. Record eliminated factors and prove they are nonzero. A substitution establishes only membership. |
 
-Expressions involving integrals, exponential functions, logarithms, radicals or trigonometry require rigorous enclosures before rounding. For example, Halliday 39.51 integrates a normalized probability density over an unbounded interval. Its certificate needs a tail bound or a justified antiderivative and limiting value. A small computed decimal residual is insufficient.
+Expressions involving integrals, exponential functions, logarithms, radicals or trigonometry require rigorous enclosures before rounding. [Chapter 335](INSTRUCTION.md#rounded-definite-integrals) bounds the Taylor remainder and any infinite tail before testing the decimal cell. It covers the two Gaussian integrals in 7.40 and 7.80, the probability integral in 39.51 and both direct integrations in 41.21(c).
 
 ### Models and choices to review
 
@@ -65,7 +96,19 @@ Expressions involving integrals, exponential functions, logarithms, radicals or 
 
 ### Spaces, sets and topology
 
-[Section 5.46a](INSTRUCTION.md#546a-topological-spaces-relative-closure-and-finite-topologies) specifies the supported closure algebra, ordered cells on the real line and labelled counts. The certified group includes all eight intervals in 1.9, the relative statement in 1.12, the finite union in 1.14(a) and the singleton case in 3.2. Manetti 3.1(a,b), 3.8, 3.9, 3.44 and both parts of 3.46 run in the certified group. Parts 3.1(c,d) still use the proposed notation. The additional controls include false distributivity over intersections and a missing openness hypothesis for relative closure.
+[Chapter 332](INSTRUCTION.md#families-of-topologies-on-a-given-set) checks constructions and cardinal obstructions for topologies on a prescribed set. [Chapter 330](INSTRUCTION.md#subgroups-components-and-function-spaces) also handles subgroup closure, components and typed operations on compact-open function spaces.
+
+[Chapter 330](INSTRUCTION.md#implications-between-topological-properties) verifies implications between topological properties with local hypotheses, subspaces, finite products, maps and manifolds. Compact generation requires Hausdorff separation as well as the compact test. The negative fragment checks explicit finite topologies.
+
+[Chapter 328](INSTRUCTION.md#cardinalities-and-invariants-of-product-spaces) verifies infinite cardinal comparisons, sequence space properties, countability and compactness in products. Euclidean boxes also have dimension and intrinsic boundary obstructions. Unknown invariants leave a claim open.
+
+[Chapter 325](INSTRUCTION.md#separation-and-connected-subspaces) handles Boolean combinations of the T1 and Hausdorff axioms, discreteness, total disconnectedness and manifolds of dimension zero. It also checks finite set and point formulations, intersections of neighborhoods or their closures, and statements comparing connectedness of a subspace to its size being at most one. These include 3.12, 3.59, 4.2 and 7.13.
+
+[Chapter 324](INSTRUCTION.md#relations-between-open-metric-balls) verifies inclusion, proper inclusion, equality and disjointness of two open balls in arbitrary metric spaces. The tests for 3.38a and 3.38b check a universal impossibility and a finite model, respectively. The general notation also permits constraints on the distance between the centers.
+
+[Chapter 322](INSTRUCTION.md#topologies-given-by-conditions-on-subsets) checks membership and cardinality rules for open sets on arbitrary carriers. Manetti 3.3 and 3.4 are in the standard build. [Chapter 314h](INSTRUCTION.md#homotopy-types-of-spaces) checks the space-level homotopy statements 10.9, 10.11 and 10.24. Homotopy classes of individual maps still require additional methods.
+
+[Section 5.46a](INSTRUCTION.md#546a-topological-spaces-relative-closure-and-finite-topologies) specifies the supported closure algebra, ordered cells on the real line and labelled counts. The certified group includes all eight intervals in 1.9, the six planar regions in 1.10, all four complex sets in 1.11, the relative statement in 1.12, the finite union in 1.14(a) and the singleton case in 3.2. Manetti 3.1(a,b), 3.8, 3.9, 3.44 and both parts of 3.46 run in the certified group. An explicit finite topology refutes 3.1(c). Indexed families give certified proofs of 1.14(b) and both parts of 2.3. The cofinite topology gives certified proofs of 3.1(d) and 3.55. A convergent sequence with its limit gives certified counterexamples to 3.16 and both parts of 3.43. In 4.1 the three planar connectedness claims are now checked directly. The original one-dimensional projections remain separate controls. The additional controls include false distributivity over intersections and a missing openness hypothesis for relative closure.
 
 Use $\mathbf{Set},\mathbf{Top},\mathbf{Met},\mathbf{Field},\mathbf{Grp},\mathbf{Cat}$ for the corresponding sorts. Quantifying over a space binds its carrier and structure. A subset in a topological position takes the subspace topology. Maps have a domain and codomain. A map comprehension binds its arguments. The interpreters must preserve distinctions between points, subsets, families, fields, groups and spaces, even when the underlying carrier is identical.
 
@@ -85,7 +128,15 @@ Products carry the product topology, with basic opens restricting finitely many 
 
 ### Maps, coverings and homotopy
 
-[Section 5.46b](INSTRUCTION.md#546b-products-topological-maps-and-transport-of-properties) specifies the typed product and map calculus. The certified blocks include 3.22, all three claims in 3.49, 3.50, 3.56, 4.7, 5.1–3, 6.4(a), 7.11 and 12.7–8. The closed map claim in 3.49(c) requires a certified refutation. Take the projection of an infinite discrete space to a point and the identity on a convergent sequence with its limit. The graph pairing each isolated index with the same discrete index is closed. Its image under the product omits the limit.
+Chapters 325 and 334 add checked separation countermodels for 7.27(a–c), subspace inheritance for 7.25(a) and indexed products and sums for 2.14, 7.3, 7.4, 7.25(b) and 8.16. Regularity and normality include closed points. The family rules use ZFC.
+
+[Chapter 336](INSTRUCTION.md#connectedness-and-cardinality-of-complementary-parts) verifies 4.5, 4.9, 7.16, 8.4 and 8.5 using size bounds, paths inside chart balls and convexity. The rules allow cardinalities strictly between countable and continuum.
+
+[Chapter 339](INSTRUCTION.md#linear-families-and-bases) covers 2.25(a,b,c,d,f) with finite support, set union and basis extension in ZFC. The counterexample in (c) uses a vector already present in the independent set. Part (e) on maximal partial injections remains open.
+
+[Chapter 337](INSTRUCTION.md#metric-properties-and-the-hausdorff-distance) verifies 3.33, 3.36, 3.37, 3.48, 3.52, 6.12 and 6.23(b,e,g). The metric on closed bounded subsets is used only for nonempty members.
+
+[Section 5.46b](INSTRUCTION.md#546b-products-topological-maps-and-transport-of-properties) specifies the typed product and map calculus. The certified blocks include 1.13, 1.16, 3.17, both directions in 3.21, 3.22, 3.25–27, 3.57, 3.60, all three claims in 3.49, 3.50, 3.56, 4.7, 5.1–3, 6.4(a), 7.11 and 12.7–8. The closed map claim in 3.49(c) requires a certified refutation. Take the projection of an infinite discrete space to a point and the identity on a convergent sequence with its limit. The graph pairing each isolated index with the same discrete index is closed. Its image under the product omits the limit.
 
 - $C(X,Y)$ consists of continuous maps, with compact-open topology when used as a space. Homeo and LocalHomeo denote the global and local homeomorphisms. Homeomorphism takes a map and two spaces, optionally a claimed inverse. Check totality, well-definedness on equivalence classes, both inverse identities and continuity in both directions. OpenMap and ClosedMap concern images of all open or closed sets. QuotientMaps are surjections that detect open sets by inverse image.
 - Coverings denotes the maps with evenly covered neighbourhoods, Sheets gives the fibre cardinality over a connected base and a numeric subscript constrains that cardinality. UniversalCoverings additionally requires a simply connected total space. A lift is a continuous map with a commuting triangle. Sheet count alone cannot certify a covering. The lifting exercises use nonempty covering spaces.
@@ -95,7 +146,9 @@ Products carry the product topology, with basic opens restricting finitely many 
 
 ### Graphs, groups and categories
 
-In $\mathbf{FinGraph}$, use a nonempty finite vertex set and undirected edges with individual identities. Parallel edges remain distinct. V, E and degree carry their usual incidence meanings. Adjacency counts edges with multiplicity. Walks counts edge sequences of the given length with the stated endpoints, permitting repeats. Trails forbids repeated edges. Length counts edges. Realization glues closed intervals to their endpoint vertices. Problem 9.1 requires the general existence proof for an Euler trail. Its active parity lemma alone cannot establish that result.
+[Section 5.46c](INSTRUCTION.md#546c-finite-multigraphs-and-weighted-walks) covers the matrix and route notation in 1.1, 1.2, 1.6 and 14.29(a–c). The weights in 1.6 are kilometres. The witness covers all 18 streets, costs 24 km and meets the lower bound of 20 km plus 4 km of repeated travel.
+
+In $\mathbf{FinGraph}$, use a nonempty finite vertex set and undirected edges with individual identities. Parallel edges remain distinct. V, E and degree carry their usual incidence meanings. Adjacency counts edges with multiplicity. Walks counts edge sequences of the given length with the stated endpoints, permitting repeats. Trails forbids repeated edges. Length counts edges. Realization glues closed intervals to their endpoint vertices. [Universal graph propositions](INSTRUCTION.md#universal-graph-propositions) cover 1.3–5, the Euler trail theorem in 9.1 and the full rank assertion in 14.30. In 1.3 only the implication from connectivity to reachability is checked. An actual road network for Rome and Ancona remains an external premise. Chapter 9 has no remaining proposed test.
 
 [Chapter 315](INSTRUCTION.md#invariant-subgroups-and-canonical-quotient-actions) covers the power subgroup and prime-field quotient in 14.8(a), and the four claims in 15.7. The action in 15.7(d) uses the automorphism induced by each outer class on the abelianization. Parts 14.8(b) and (c) require additional functorial and free group arguments.
 
@@ -128,7 +181,7 @@ Use positive integers for $\mathbb N$ and include zero in $\mathbb N_0$. Treat $
 - Manetti 1.3 asks about roads. The test only checks a conditional connectivity claim. It cannot establish the real route without a road network. In 1.6 the depot is vertex zero and the remaining junctions follow the rows of Fig. 1.4. The gluing in 1.7 represents the mathematical part of the construction.
 - Manetti 2.4 uses existing tests for parts ii, v and vi. The other three parts have new tests. Exercise 3.2 reuses 1.9d for nondegenerate intervals and adds the singleton case.
 - In 2.25(3) take the independent set $\{1\}$ in the real line and choose the vector 1. Adjoining it leaves the set independent, yet it belongs to its span. The printed equivalence requires refutation.
-- For the extrema in 4.28 and 4.30 use nonempty domains. In 4.25 a nonempty ambient space avoids the empty family's exceptional case. In 4.35 the indiscrete two-point space gives each point a compact neighbourhood and fails the Hausdorff condition in the printed definition. The proposed test requires a refutation.
+- For the extrema in 4.28 and 4.30 use nonempty domains. In 4.25 a nonempty ambient space avoids the empty family's exceptional case. In 4.35 the indiscrete two-point space gives each point a compact neighbourhood and fails the Hausdorff condition in the printed definition. The active test checks this counterexample through the independent checker.
 - In 5.11 the collapse of a nonempty subset uses a distinguished quotient point. The excision test retains that point. The formula printed in 5.19 sends $[1:i]$ to $(0,i,0)$, outside the real sphere. Test a requires rejection by a certified counterexample to the claimed map property. Test b divides the second component by $i$ and asks for a homeomorphism proof.
 - In 6.23(1) use $X=C=(0,1]$, $D=\{1\}$ and $r=1$. Pointwise strict bounds hold and the Hausdorff distance equals one. In 6.23(4) take $X=C=D=[0,1)$, $A=\{0\}$ and $r=1$. The premise has distance zero. The conclusion again has distance one. Both tests require refutations.
 - For 8.1 the invalid step in the proposed argument is forming a set of all pairs of compact Hausdorff targets and continuous maps. Even singleton targets range over a proper class. The test concerns that step alone. Use a fixed set-theoretic universe for carriers with sorts interpreted as classes.
@@ -258,6 +311,212 @@ Use positive integers for $\mathbb N$ and include zero in $\mathbb N_0$. Treat $
 - The proposed $\operatorname{Multiplicity}((n_1,\ldots,n_r))$ counts assignments of $\sum_i n_i$ distinguishable molecules to labelled cells with exactly those nonnegative integer occupancies. A general proof must account for permutations inside each cell. The numerical tests use binomials and equivalent factorial quotients. In 20.45 entries related by reflection have equal entropy. Problems 20.46 and 20.71 share the central multiplicities. In 20.47(c) use occupancies 34, 33 and 33. Problems 20.48 and 20.75 use the balanced and maximally imbalanced limits of the same model.
 - **20.65, p. 608.** The positive heat input is about 25.5 kJ. Over the whole cycle the net heat equals the work output of about 4.73 kJ. Both quantities appear separately because the question asks for net heat and the answer list gives gross input in (a). Problem 20.78 repeats 20.30 and has no separate test.
 
+### Coulomb's law
+
+- Use $8.99\cdot 10^9$ N square metres per square coulomb, $1.602\cdot10^{-19}$ C for the elementary charge unless a different precision is given, and $8.85\cdot10^{-12}$ F per metre for vacuum permittivity. Retain the electron and proton masses as $9.11\cdot10^{-31}$ and $1.673\cdot10^{-27}$ kg. Counts inferred from rounded forces and masses are continuous estimates before rounding to whole particles.
+- In Fig. 21-25 the labels run across the upper row first. Use the horizontal axis through 3 and 4. In Fig. 21-26 the first charge is at the origin. Read the force zero in Fig. 21-27 at 2 cm with a positive force to the left. Figure 21-30 uses a fixed source at twice the radius of the rotating one. The second curve has endpoint readings 1.25 and 0.75. In Fig. 21-31 the distance between particle 1 and the origin is fixed as the angle changes. In Fig. 21-34 the force zero is at 0.40 m and the force approaches the positive asymptote from below.
+- In 21.36–37 check the charge and nucleon balances. The nuclide names are labels. In 21.42 use the small-angle balance, and in 21.43 assume contact followed by equal sharing. In 21.48 the pair BC after sharing has the same product magnitude as the initial pair AC. In 21.50 neglect the interactions across the ends of the long rod. The maximization step of 21.55(a) is 21.1. In 21.68 use 18.02 grams per mole of water. Figure 21-44 puts particle 1 below the negative horizontal axis. In 21.71 neglect the small opening in the uniformly charged shell.
+
+
+### Electric fields
+
+- Figure 22-38 gives a field zero at 20 cm to the right of the smaller charge. The ratio of charges implies that the charge separation is also 20 cm. Figure 22-40 places the two side electrons at opposite ends of the same diameter. The angles in Fig. 22-39 are $0,30,80,130,160$ degrees in counterclockwise order. Problem 22.14(a) uses the same cancellation as 21.67. For the sketch in (b) check the ratio of flux arriving from infinity to the flux between the charges. In Fig. 22-44 bead 1 moves along the upper semicircle. Assume bead 2 is outside that path, at 270 degrees. If bead 2 can coincide with bead 1, reversing its sign and putting it at 90 degrees gives the same central field.
+- In 22.18–21 the limits use dimensionless ratios to test the expansion coefficients. In 22.24 the subscripted peak is for a positive axial coordinate. Figure 22-58 gives half the central field at 4 cm. For 22.39 neglect air buoyancy. In 22.51 measure the 1 mm gap from the closest side of the pollen grain. For 22.62 use the nonrelativistic acceleration. In 22.65 the arc angle is positive and at most one full turn.
+- In 22.70 the estimated smallest spacing suggests multiples $4,5,7,8,10,11,12,14,16$. Fit a straight line through the origin. In 22.85 check those multiplicities and use an unrestricted linear regression. For 22.78 scale the field by $kq/d^2$ and measure the distance in units of $d$. In 22.79 the first coordinate points to twelve and the second to three. In 22.84 use the ascending intersection. In 22.87 the field checks use positive x toward the right.
+
+
+### Gauss's law
+
+- Flux is signed with the outward convention. For 23.2 and 23.72 use Fig. 23-7 with $1\le x\le3$ and $0\le y\le2$. The lower and upper y coordinates of Fig. 23-35 are 2 and 4 m. In Fig. 23-37 read successive fluxes as $2,-4,6$ in units of $10^5$ N square metres per coulomb. In Fig. 23-39 the readings in the three vacuum regions are $-9,4,-2$ in the same units. The conducting portions have zero flux. For 23.19 treat the intercepted charge as electrons.
+- Ignore end effects for the cylindrical conductors. In 23.26 read the jump at 3.5 cm from 1 to $-2$ kN per coulomb. The field levels at successive regions in 23.35 are $0,2,6,0$ in units of $10^5$ N per coulomb. In 23.38 the velocity crosses zero at 7 ps. In 23.40 the sheet is to the left of the origin. In 23.41 the stated density is that of the facing metal surface.
+- **23.48, p. 682.** Figure 23-53 plots magnitude. Read 2 and 8 in units of $10^7$ N per coulomb just inside 2.5 cm and just outside 3 cm respectively. Both possible exterior directions are tested separately. The interior field points outward. For 23.52 the charge enclosed is zero up to the inner radius. In 23.60 take the quoted density as the magnitude of the negative charge density. In 23.73 the Cartesian identity applies independently to all three components. For 23.79 use the wetted area projected normal to the flow. The dimensionless interior equation of 23.81(a) already occurs in 12.63(b).
+
+
+### Electric potential
+
+- Use the reference at infinity unless a problem sets a different zero. In 24.3 take the magnitude of the energy released, as in the answer key. Points B and C of Fig. 24-34 have the same potential. The vertices of Fig. 24-35 in metres and newtons per coulomb are $(0,0),(2,-20),(4,20),(6,20)$. In Fig. 24-39 the potential crosses zero at 8 cm. Use the infinite-distance limit for the constant offset. In 24.20 take both charges to be nonzero. The field zero is between them. At the center of a circular arc with fixed radius and total charge, the potential is independent of the arc angle.
+- In Fig. 24-51 the x and y slopes are $-2500$ and $1000$ volts per metre. In 24.52 read the turning radius as 0.02 m. In 24.54 the positron turns on the initial ramp and exits at the origin. In Fig. 24-58 the three-particle energy vanishes at 10 cm. For Fig. 24-59 the plateau potentials from left to right are 9, 3 and 5 V. For Fig. 24-65 they are 2, 6 and 5 V.
+- For 24.61 sum pair energies along chords, counting each pair once. An empty sum has value zero. For 24.63 neglect polarization and evaluate the remote contribution at the sphere center. In 24.70 take signed density and zero potential on the wall. In 24.75 use the surface potential magnitude. In 24.79 keep finite dipole separation. For 24.86 the observation point is outside the hemisphere in its base plane. For 24.95–96 integrate spherical layers. The proposed piecewise notation uses mutually exclusive intervals, and each expression is evaluated only in its own interval. In 24.97 neglect energy losses and heat exchange. In 24.99 use the positive side of a positively charged ring for the magnitude relation.
+
+
+### Capacitance
+
+- Use charge magnitudes unless a plate or surface is assigned a sign. In 25.8 the number is an ideal ratio before integer rounding. In Fig. 25-32 read charges 12, 8 and 4 microcoulombs at 2 V. In Fig. 25-33 use 12 V overall and drops of 2 and 5 V for the first two capacitors. In 25.21 the magnitude of the final voltage is requested. The upper node is negative. In Fig. 25-41 use the asymptote at 10 V and readings of 2 and 5 V at 0 and 6 microfarads respectively.
+- For 25.34 use $C_3$ parallel to the series pair. For 25.38 the parallel pair is in series with $C_3$. In 25.36 count the side wall up to the liquid level and the base as the wetted area. In 25.41 and 25.44 use Table 25-1 with relative permittivities 2.6 for polystyrene and 4.7 for Pyrex. The required dielectric constant in 25.43 rounds to 4.7. For 25.44 use the peak field at the inner electrode and a dielectric strength of 14 MV per metre. In 25.52 take the parameters of Fig. 25-17 from Sample Problem 25.06.
+- In Fig. 25-50 the lower circuit gives the charge already checked by 25.14(b) for the mirrored branch. In Fig. 25-54 the effective capacitance changes from 2.4 to 3 microfarads. In 25.63 the corresponding change is from 3 to 4 microfarads. In 25.70 and 25.71 the common final capacitance uses the gap minus the metal thickness. For 25.71 the work on the metal includes energy supplied by the battery. For 25.72 equal charges wired in opposition cancel. For 25.78 assume identical capacitors with equal sharing of the series voltage.
+
+
+### Current and resistance
+
+- In 26.4 compare only the tabulated currents and diameters from the textbook. In Fig. 26-24 read a slope of 5 mA per 4 square millimetres. In 26.9 evaluate the current of a thin annulus to first order in its width. In 26.12 use the projected disk of Earth. In 26.15 neglect the helical pitch. Use Table 26-1 for material values, in particular resistivities of $1.69$, $2.75$, $10.6$ and $1.62$ in units of $10^{-8}$ ohm metres for copper, aluminum, platinum and silver. Use temperature coefficients 0.0045 and 0.0043 per kelvin for tungsten and copper.
+- In Fig. 26-25 read fields of 2.5, 4 and 1.5 kV per metre. In Fig. 26-26 read $(0,9),(4,7),(5,3),(8,0)$ in millimetres and volts. In 26.36 use the local field at the given distance times the width, with uniform hemispherical spreading. Figure 26-32 reaches 2.5 mJ at 5 s. In Fig. 26-34 the readings at 5 s are 40 and 20 mJ. In 26.41 use the exact power in the cost expression. The key uses 1 kW rounded to two significant digits.
+- In 26.59 match the computed resistivity to silver and use its tabulated value for the disk. In 26.60 use the magnitude of the potential difference from 24.70. In 26.61 the alpha mass is $6.64\cdot10^{-27}$ kg. **26.63, p. 769.** The original rated voltage is unspecified. Using 120 V in both states gives $2000\cdot80/70$ W. The key gives 2.4 kW. In 26.66 take 746 W per horsepower. In 26.77 use the idealized pressure work against the piston weight. Problem 26.78 repeats 26.3. In 26.80 use first-order changes and the tabulated resistance coefficient. In 26.84 use 4187 J per kilogram kelvin and 2256 kJ per kilogram.
+
+
+### Circuits
+
+- Voltage drops are signed when endpoints are specified. The meter models assume negligible lead resistance. The expressions for a network use series and parallel reductions or node equations. In 27.14 at 0.1 ohm the terminal voltages are 0.4 V and 0 V. In 27.18 ground d and name the requested potential difference x, so the potential at b is $-x-1$ V. Figure 27-39 gives slopes of 6, 4 and 2 kilohms. Figure 27-43 gives a zero at 6 V for battery one and a zero at 4 V for battery two. Use symmetry around 6 V in the bridge in Fig. 27-46.
+- In 27.43 measure each element voltage and current in units of their allowed magnitudes. Required terminal voltage and current are both $\sqrt5$ in those units. Each path and each separating cut must therefore have at least three edges. The edge form of Menger's theorem gives as many mutually edge-disjoint paths as the minimum cut size. The proposed lower-bound test checks the final counting step using that premise. In Fig. 27-55 use the intercept and limiting current to infer the two resistances. The finite tick labels are unnecessary for those limits.
+- In 27.54 use constant resistance for the lights. In 27.63 the capacitor initially acts as a short and ultimately as an open circuit. In Fig. 27-71 take the lower right node as ground. Following just the ideal voltage sources gives 0 V on the lower left and $-40$ V at the upper end of the indicated branch. In Fig. 27-72 use the source path giving a 15 V potential difference across the bottom network. For 27.77 take the coefficient for pure silicon from Table 26-1. In 27.82 use the values of Sample Problem 27.01. In Fig. 27-79 B and C share a node. In 27.102 the regression uses currents centered at 125 A. In 27.104 the 100 W filament has the resistance already checked in 26.49(b).
+
+
+### Magnetic fields
+
+- Use the nonrelativistic model, the right-handed axes of the diagrams and $1.661\cdot10^{-27}$ kg per atomic mass unit. For radius and energy ratios use integer nucleon counts. Figure 28-33 has vertical intercept $-2\cdot10^{-19}$ N. In Fig. 28-37 read approximately 37 ns at 5 inverse teslas. The fit is approximate. In Fig. 28-38 the radius is 2 mm at 40 square root volts. In 28.37 approximate the path by integrating half-orbit lengths over a continuous gap crossing count. This gives about 231 m. The key estimates 240 m. In 28.47 the tilt calculation is the same inverse tangent as in 12.41.
+- The proposed $\operatorname{ClosedLoop}([0,1],\mathbb R^3)$ consists of continuous piecewise $C^1$ paths with coincident endpoints and finitely many smooth pieces. Use componentwise integration for vector fields. In 28.53 the vector area of a simple planar loop has norm equal to the planar area and orientation induced by the traversal. In 28.60 combine the two oriented rectangular loops. In 28.64 read the extremal potential energies as $\pm5\cdot10^{-4}$ J. For 28.66 use the Lorentz equation for all nonnegative times.
+- In 28.72 the threshold includes grazing as a limiting case. In the normalized test $x$ is the orbit radius divided by the clearance and $b$ the field divided by its limiting magnitude. In 28.73 use the initial acceleration for the short deflection interval. In 28.80 include both angles compatible with the measured acceleration.
+- **28.89, p. 835.** Use the negligible initial speed limit. With $e$ the magnitude of the electron charge and $y$ the upward distance, the transverse momentum magnitude is $eBy$. At the turning point the kinetic energy is $eVy/d$. Thus $t=y/d$ and $h=eB^2d^2/(mV)$ obey $ht^2=2t$. Avoiding contact requires $h>2$. At $h=2$ the trajectory grazes the plate. The printed field on answer page AN-9 gives $h=1/2$ and a free turning height of $4d$, beyond the plate. The tests include this discrepancy.
+
+
+### Magnetic fields due to currents
+
+- Use $\mu_0=4\pi\cdot 10^{-7}$ in SI. For isolated arcs, use signed angles following the current. In 29.20 rotate the loop normal from positive $z$ to positive $x$. In Fig. 29-49 read the zero at 10 cm. In Fig. 29-54 read the intercept as 1 and slope as 5 in the indicated units. In Fig. 29-56 the zero occurs at half scale. In Fig. 29-58 the constant offset is 2 microteslas along positive $x$ and the varying amplitude is 4 microteslas. In Fig. 29-65 the zero occurs at 4 cm.
+- For Fig. 29-68 take positive circulation about an upward current to move right on the near side of a loop. The front passages at the two legs of the left circuit in path 2 give opposite current contributions. In Fig. 29-70 path winding is positive around wires 1, 3, 6 and 7 only. For Fig. 29-74 read the crossing at 6 cm and keep the far asymptote separate from the central field.
+- In 29.63 combine oriented faces before applying the axial far-field approximation. In 29.72 the stated field is a magnitude. Both signed central currents $-5$ mA and $-55$ mA produce the specified magnitude, with the positive axis upward. In 29.75 use the short-segment approximation. In 29.85 and 29.87 use unsigned enclosed currents and the radial intervals stated in each part.
+
+
+### Induction and inductance
+
+- Use the long-solenoid field on its own cross section and neglect end effects. In Fig. 30-37 take currents of 1.5 mA and 0.5 mA. In Fig. 30-44 use field changes of 4, 2 and $-10$ microteslas. In 30.23 the constant $k$ denotes the flux coefficient $\mu_0 i R^2\pi r^2/2$ in the leading term at large separation. In 30.25 integrate the linear interior field up to one radius and the exterior inverse-distance field up to the other axis. In 30.26 take the signed difference of the two reflected parts. Figure 30-53 gives 80 nJ at 2 s. In Fig. 30-56 paths 1 and 3 are counterclockwise and path 2 is clockwise.
+- In Fig. 30-60 take currents of 7 A and 5 A at the two joins. In 30.60 take the turn count from the inner circumference divided by the wire diameter and ignore the small integer packing correction. Figure 30-67 has its minimum at 20 cm. In 30.72 use flux per turn and in 30.73 use flux linkage. In Fig. 30-72 use pulses of 3 and $-2$ microamperes. Figure 30-73 shows a break at 1 square centimetre and 8 nV.
+- **30.91, p. 902.** The text prints 20 kilohms for the first resistor and 20 ohms for the second. The latter gives a steady current of 2.002 A. The key on AN-9 gives 4.0 mA and transient values consistent with two 20 kilohm resistors in parallel. Use this reading for parts (c) through (e). A separate diagnostic checks the literal printed resistance. In 30.100 the common positive coefficient in the squared current drops out of the angular optimization.
+
+
+### Electromagnetic oscillations and alternating current
+
+- In 31.7 use the numerical correspondence from the mechanical analogy in SI units, including displacement for charge. In 31.8 use the common charge and its first and second time derivatives. For 31.12 and 31.79 use magnitudes. For 31.24 use the exact damped period. For 31.25 use the weak damping approximation requested. For the normalized limit in 31.27 hold the natural frequency and inductance fixed. The first source peak in 31.67 is already checked by 31.33(a).
+- In Fig. 31-29 read 500 ohms reactance at 50 radians per second. Figure 31-30 peaks at 25 thousand radians per second. In Fig. 31-31 read 96 ohms at 1600 radians per second from the straight line. The width in 31.47 and 31.51 uses half current amplitude. In 31.47 the width ratio from unrounded roots is approximately 0.0387. The key uses 0.040, consistent with subtraction of the rounded bounds. In 31.48 both switches closed leave a single capacitor in series with the inductor. In 31.87 use 120 V as the source amplitude following the key. Problem 31.22 covers the common frequency of the lossless series combination and 31.91 adds the impedance minimum after including resistance.
+- **31.93, p. 940.** The reference to Sample Problem 31.07 on p. 929 gives 120 V rms, 80 ohms inductive reactance and 150 ohms capacitive reactance. The key on AN-10 instead gives a 36 V peak, consistent in all four entries with Sample Problem 31.06 on p. 926. Test those signed voltages, the literal sample as an additional diagnostic and the loop relation with arbitrary positive reactances.
+
+
+### Maxwell equations and magnetism of matter
+
+- For displacement current take the plate field to be uniform unless the radial dependence is given. Use the full plate area outside the gap and the enclosed subarea inside. In 32.4 the common flux factor after scaling is $\mu_0 i L/(2\pi)$. In 32.6 and 32.23 take magnitudes for paths without an assigned orientation. Figure 32-34 changes slope at 4 and 10 microseconds. Figure 32-35 has a 50 ms initial rise. In Fig. 32-41 the steepest change occurs from 6 to 7 microseconds.
+- **32.26, p. 968.** For 12 A and a 1.20 cm radius the rim field from the displacement current is 0.20 mT. The stated maximum for the radius calculations is 12.0 mT. Use the stated ratio for parts (b) and (c) and test the current-based rim field separately. Under that latter reading the target of 3 mT exceeds the maximum.
+- In Fig. 32-38 use the axial field and its local derivative at the loop. In 32.38 linearize in the small change in orbital speed. Read approximate field-to-temperature ratios of 0.53 and 1.6 T/K at half and nine tenths saturation in Fig. 32-14 for 32.40 and 32.64. The text on p. 960 gives 0.5 T/K as the approximate limit of the linear range. In 32.45 the ratio of the two weights is $\exp(2\mu B/(kT))$.
+- Use an iron molar mass of 55.85 g per mole and Curie temperature of 770 degrees Celsius. In 32.53 use the mean winding radius of 11 cm and include both field contributions. For the terrestrial dipole use a radius of 6370 km and a magnetic axis inclined by 11.5 degrees to the rotation axis. In 32.59 the initial field coefficient multiplies $\exp(-t/\tau)$. Problem 32.68 repeats 32.76, which already has both projection tests.
+
+
+### Electromagnetic waves and optics
+
+- For 33.1 use the two frequency endpoints of a symmetric wavelength band. In 33.3 read 555 nm at the peak in Fig. 33-2. Use 365.25 days per year and $3.90\cdot10^{26}$ W solar output. In 33.16 treat the incident power as intercepted by Earth's projected disk. In Fig. 33-37 the point at the top right has inverse squared distance 10 per square metre. In 33.23 use 3.14159 for the circle factor. Problems 33.17(a) and 33.11(a) share the field amplitude. The magnetic amplitude and intensity of 33.73 are already tested in 33.12.
+- **33.25, p. 1002.** For an opaque target reflecting fraction $r$ at normal incidence, pressure equals the energy density of the two traveling contributions together, $(1+r)I/c$. The wording refers to the incident beam. Equality with $I/c$ alone requires $r=0$. Test both claims separately.
+- Use ideal polarizers and equal rotation steps in 33.37, which maximize the product of squared cosines because the logarithm of cosine is concave between zero and a right angle. In Figs. 33-40 and 33-41 use the indicated sides of the axis. In Figs. 33-43 through 33-45 infer polarizer axes from zeros at 0 and 90 degrees, 60 and 140 degrees, and 160 degrees respectively. Figures 33-47 and 33-48 give reciprocal constructions with limiting angles of 45 and 67.5 degrees in reversed order. In Figs. 33-50 and 33-52 take the index at unchanged angle as 1.6 and 1.7 respectively.
+- For water use 1.33 unless specified. In 33.66 test first interception by comparing the ray rise over the block width with the given height. For 33.77 and 33.78 the derivative of the angular deviation vanishes when $\cos^2 i=(n^2-1)/((k+1)^2-1)$. In 33.89 take approximate quartz indices from Fig. 33-18. In 33.91 use the full small divergence angle. In 33.92 fit the incident sine to the refracted sine by least squares through the origin. In 33.95 use inward normals. The mixed-derivative test in 33.108 requires partial differentiation and equality of continuous mixed derivatives.
+- **33.105, p. 1009.** The positive sign between space and time terms gives propagation along negative $y$. At a positive $B_x$ crest, $E_z$ must be negative for the Poynting vector to point along negative $y$. The key on AN-10 uses positive $E_z$ with the same sine phase. Test the amplitude and signed component separately. The intensity is already checked by 33.81.
+
+
+### Mirrors, lenses and optical instruments
+
+- In 34.3 add the two light intensities from paths of length $d$ and $3d$. In 34.4 use the sightline through the right edge of the mirror. In 34.5 use apparent water depth for both submerged legs. In Figs. 34-35, 34-36 and 34-37 use focal lengths 10, 20 and $-10$ cm. In Figs. 34-40, 34-41, 34-42 and 34-43 use $-15$, 30, $-20$ and 10 cm respectively. In Fig. 34-48 use $-30$ cm from the point $(15,-10)$.
+- In the microscope use an intermediate image just inside the eyepiece focus and a 25 cm near point. For 34.104(a) the first distance has the same equation as the radius in 34.10. In 34.108 use the shorter allowed radius wherever both choices work. For a convex meniscus take signed radii 40 and 60 cm and for a concave meniscus 60 and 40 cm. Use viewing-medium to object-medium index ratios for apparent lengths at plane interfaces.
+- For 34.124 the longitudinal magnification is the limit for short axial objects. In 34.129 use $\beta=\alpha+\arcsin((p-r)\sin(\alpha)/r)$ and $\gamma=2\beta-\alpha$. Retain five significant figures for the finite-angle calculation alongside the paraxial prediction. In 34.135 use radius units for both refractions. The numerical subcases of 34.141 are already tested by 34.93.
+
+
+### Interference
+
+- In 35.1 and 35.2 use an additional path of twice the mirror separation and an even difference in reflection counts. In Fig. 35-32 the incoming and outgoing angles coincide at index 1.50. Use sapphire index 1.77 and diamond index 2.42. In Figs. 35-35 and 35-49 use additional paths of four and five intervals respectively. For 35.15, 35.16, 35.19, 35.21, 35.85, 35.93, 35.95 and 35.101 take the near-axis spacing approximation. In 35.26 the grazing order still counts at equality. In 35.40 use the least positive thickness. In 35.56 choose a film index between 1 and 2, yielding the three-half-wave branch.
+- In the paired tables the new tests for 35.57 through 35.68 verify the order selection using integer inequalities. For a known thickness require a wavelength between 400 and 700 nm. For an unknown thickness check the number of positive allowed half orders up to the exact candidate from the paired reflection test. The doubled order is even for an even number of internal phase reversals at a transmission maximum or an odd number at a transmission minimum.
+- In 35.72 count the contact dark fringe in both measurements. **35.73, p. 1077.** With the stated 48.0 micrometre gap, bright fringes correspond to $(2k+1)683\le4\cdot48000$ in nanometres for nonnegative integers $k$. The final allowed order is 140. This gives 141 bright fringes including order zero. The key on AN-11 gives 140. The last maximum is only 19.25 nm inside the nominal edge in gap thickness. In 35.76 count rings inside the lens radius. In Fig. 35-47 read a period of 12 s. In Figs. 35-51 and 35-52 the first minima occur at index 1.40 and thickness 750 nm.
+- In 35.89 use a half-cycle phase reversal on reflection. In 35.90 use the original lead of 0.30 cycles and compare with the extra travel of 3.20 cycles. In 35.98 choose the least positive solution. In 35.105 the hyperbola assumes a nonzero absolute path difference smaller than the source separation. Zero gives the perpendicular bisector, equality gives the two outer axial rays and larger differences are impossible.
+
+
+### Diffraction
+
+- Use the small-angle approximation for near-axis lengths in 36.1, 36.3, 36.9 and 36.10 and the circular-aperture resolution factor of 1.22 for far-field separations. In 36.11 reduce the phase modulo complete turns. In 36.15 use the given half-width coefficient. In 36.17 the central stationary point is zero. For the first two side peaks the tangent is continuous within the indicated brackets. In 36.34 approximate the red edge by 700 nm. In Fig. 36-44 read the first envelope zero at five degrees and four fringe intervals per envelope interval. In Fig. 36-45 use the endpoint phase of 80 radians.
+- In 36.48 take full width between the two adjacent minima using the derivative approximation of Eq. 36-28. In 36.49 exclude grazing at order 10 and the missing multiples of four. Fit 36.50 through the origin after reflecting negative angles. In 36.55, 36.56, 36.60 and 36.76 use the least integer number of rulings, retaining the mean wavelength without rounding. In Fig. 36-46 read approximately 0.76 and 1.17 degrees for the first two peaks. For 36.73 order the squared lengths of primitive integer pairs. In 36.92 use two uniformly illuminated central spots and a lunar range of 380 thousand kilometres.
+- In 36.100 the three wavelengths are the ones from 36.75. Here test the integer order interval. For 36.104 match the third and fourth orders. In 36.108 the spectral intervals in the coordinate $d\sin\theta$ overlap from 1200 through 1400 nm. Observing a common direction requires spacing of at least 1200 nm, with the limiting ray grazing. This qualification matters when a higher order cannot propagate.
+
+
+
+### Special relativity
+
+- In 37.6, 37.14, 37.32 and 37.62 the intercepts are 8 seconds, 0.80 m, 0.80 and −0.20 in light-speed units for the last two. In 37.20 the intercept and rise are 2 and 4 microseconds over 400 m. In 37.64 they are 2 and 7 m over 10 ns. Use $3\cdot10^8$ m/s in ordinary SI calculations, 299.8 m per microsecond in 37.60–61 and the full SI speed with the indicated masses in the precision exercises. In 37.41 and 37.58 use $1.60217646\cdot10^{-19}$ C for the elementary charge.
+- In 37.21–22 a spacelike displacement admits a simultaneous frame. In 37.26 equality at the lower time bound would require light speed. In 37.60–61 a timelike displacement admits a co-located frame. In 37.69 and 37.92 compare signed time differences of spacelike events. In 37.53 the classical comparison uses the nonrelativistic momentum for the same kinetic energy. In 37.56 the check is limited to the specific-energy conversion and in 37.86 to the rest-energy fraction. In 37.59 compute reaction energy consistently from the kinetic energies and the nonrelativistic recoil approximation.
+- In 37.98 read the printed 1.00 m/s as the walking speed in the ship, with strides parallel to the motion. Compare the sum of their contracted lengths. In 37.103 use the given 1200 km/h for the airspeed, 300 K for room temperature, and 11.2 and 29.8 km/s for the escape and orbital speeds.
+
+
+
+### Photons and matter waves
+
+- Use $hc=1240$ eV nm for energy and wavelength conversions. Use $h=6.626\cdot10^{-34}$ J s and $\hbar=1.055\cdot10^{-34}$ J s in SI calculations. For 38.14 the energy graph runs from the origin to 7.2 nJ at 2 s. In 38.18 use 400 nm for the short-wavelength edge. In 38.24 fit the slope to both measurements before deriving the cutoff. The energy of 38.28(a) in MeV also gives 38.35(c). The wavelength in 38.28(b) and the shifts in 38.41(a,d) are exactly 38.35(a). In 38.32(b,c) the positive recoil kinetic energy is the negative of the photon change. In 38.53(d) the specified GeV is treated as kinetic energy. In 38.55(b) and 38.68(a) the 10 pm probe energy is identical.
+- In 38.60–64 the pending notation uses complex exponentials with $i^2=-1$ and ordinary differential operators on complex-valued functions. In 38.65 strict positivity requires a nonzero complex number. In 38.66 the analytic identities describe the standing wave and its extrema. Plot rendering is outside this test. In 38.67, 38.69, 38.79 and 38.90 use the book's uncertainty *scale* $\hbar$ from Eq. 38-28. The sharp standard-deviation bound uses $\hbar/2$. In 38.69 saturation is an extra assumption. The deviation sizes alone do not specify probabilities.
+- In 38.71 the kinetic energies are 800 and 200 eV, giving a 2 to 1 wavenumber ratio. In 38.73 a negative potential step raises the electron potential energy. In 38.74–78 use the exponential transmission approximation without a prefactor. In 38.77 compare first differentials at the nominal values. In 38.84 take 300 K and 101325 Pa. In 38.85 fit all five points by ordinary least squares in frequency units of $10^{15}$ Hz. The tests cover the slope and intercept. Drawing the fitted line and assigning visible color names remain outside the tests.
+
+
+
+### Bound electrons
+
+- Use the infinite-well model in 39.1–16 and 39.60, including the requested formal extrapolation in 39.7 beyond the nonrelativistic regime. In 39.8 the first absorption line is the transition from 2 to 3. In 39.9 the 29.4 nm line is the transition from 4 to 3. Its two longest lines after that step and the direct transition from 3 to 1 use the same gap tests. For 39.12 read the ordered wavelengths from 39.9(d,h,b). For 39.14 the consecutive nodes fix the initial level at 10. Fig. 39-9 supplies the level energies 106 and 233 eV for 39.17–18. In 39.21 retain the printed exponent $2kx$ with decay parameter magnitude $2k$.
+- For 39.26–29, enumerate positive integral tuples up to the stated energy bound and count distinct energies before forming positive differences. Use quarter units for the rectangle and whole units for the cube. Multiplicities count ordered tuples. In 39.13, 39.15, 39.25, 39.30 and 39.41 use the local density times the probe size.
+- In 39.34(b) and 39.35(b) the radial density is the same. In 39.36 Fig. 39-21 gives $n=2$. The removal energy equals 39.49(b). Use the two Lyman wavelengths in 39.48 and 39.50 to infer both endpoints with $R_H=10967800$ per metre. In 39.45 the angle-dependent quantities use the textbook convention of area times local density. Integrating over the solid angle would eliminate the direction dependence. In 39.54 the maximum at four Bohr radii is local, with greater density at the origin. In 39.62 use the first line and the series limit from 39.40(c). In 39.63 the sum counts magnetic states with multiplicities across different orbital numbers. In 39.72 the ionization energy equals the circular orbit kinetic energy, and the potential energy in eV is the negative of the potential in volts.
+- The tests check transition gaps and analytic densities. Drawing the requested diagrams, plotting the densities, and the qualitative interpretation in 39.56(e) remain outside those checks. In 39.61 the scalar check only compares the length exponent after the mass and time powers cancel. In 39.67 take thermal energy to mean the mean translational kinetic energy.
+
+
+
+### Atoms and radiation
+
+- In 40.6(b,c) each p subshell has the same six states. In 40.7 the magnetic quantum number gives a lower bound on the orbital number. The key's value 4 is its minimum. In 40.8(c) use 40.6(a). For 40.10 use 40.4(c) and 40.5(a) for the total population and subshell count. In 40.12 the mechanical angular momentum compensates the aligned electron spins. In 40.20–26 each spatial state accommodates two electrons. The first omitted one-particle level already places the energy above the fourth total listed even with the remaining electrons packed into their lowest allowed states. The tests enumerate level sums. Diagram rendering remains open.
+- In 40.29 assume complete shells in order. In 40.31 the given filling order has thirty electrons below 4p. For 40.38 fit all ten square roots of frequency against atomic number. The slope is about $5.02\cdot10^7$ in square root Hz, close to the idealized value. In 40.42 use the 63 and 71 pm positions specified in 40.70. In 40.46 the precision input uses SI $h$ and $e$, $m_e=9.1093837\cdot10^{-31}$ kg and Coulomb constant $8.98755179\cdot10^9$ in SI. In 40.57(a) a thermal mean much smaller than one appears as zero atoms after rounding to a whole population. In 40.61 ignore end corrections in counting standing waves. For 40.62 include absorption by the 40 percent lower population.
+- In 40.69 the goal covers the general circular aperture intensity relation alone. For 40.70 the table labels Nb with 40, also assigned to Zr. Use its stated binding energy in 40.70 and the periodic table value 41 in 40.39. Both edges lie between the lines. A ranking by absorption strength would need an attenuation model. In 40.72 strict shell-by-shell filling leaves three electrons in the last shell of europium compared to one for sodium. The requested chemical similarity does not follow from matching outer-shell populations. In 40.75 remove spin degeneracy without reordering the closed subshells. In 40.79 exclude the singular origin from the interior derivative.
+
+
+
+### Conduction in solids
+
+- In 41.1–30 energies are usually in eV with $k=0.00008617$ eV/K, the state-density prefactor $6.81\cdot10^{27}$ per cubic metre per eV to the three halves, and Fermi coefficient $3.65\cdot10^{-19}$ square metre eV. Use 300 K for room temperature. In 41.12 take the leading rare-event estimate for the mean number of independent excitations across the full gap. In 41.14 subtract the spherical cores at the supplied ionic radii. In 41.15 measure the discrepancy relative to Fermi occupancy. In 41.16 use 41.3 for copper. In 41.20 and 41.30 use the central density times the indicated energy width. In 41.30 keep the Fermi energy unrounded throughout in SI.
+- For 41.21 distinguish the book estimate from direct integration at fixed Fermi energy with zero-temperature normalization. The two direct integrations are separate certified checks. In 41.23 the unspecified lower primitive is read over occupied energies from zero to the Fermi level. In 41.32 test the alternating species on the flattened grid and use the combined core charges to count the eight valence electrons per pair, shared across four bonds. In 41.35 and 41.38 assume fully ionized phosphorus donors. In 41.38 compare both carrier types with the initial intrinsic total, ignoring hole depletion. In 41.39 apply the integer part to the energy bound. In 41.40 the current ratio retains the reverse-current sign. In 41.46 use the resistivities and temperature coefficients in Table 41-1. In 41.48 test the exponential identity directly, while 41.10 works with a substituted positive variable.
+- The tests check numerical values on the density and rectifier curves. They do not compare rendered curves or draw the lattice of 41.32. The charge calculation in 41.38 uses the donor premise directly. The verbal descriptions of carrier types, colors and spectra are outside the scalar checks.
+
+
+
+### Nuclear physics
+
+- In 42.5 take the gold and alpha mass ratio as 197 to 4. In 42.6 use the stable yttrium and iodine mass numbers 89 and 127. In 42.7 use one atomic mass unit per nucleon and $1.2A^{1/3}$ fm. For 42.8 use the neutral masses in Table 42-1. In 42.15 count proton pairs at fixed spacing. The short range argument and change of the neutron excess with mass are qualitative premises. In 42.17 neglect the deuteron recoil.
+- **42.19, p. 1303.** The text says mass percent. That requires the reciprocal mean weighted by mass fractions and gives about 7.34 and 13.7 percent for magnesium 25 and 26. The printed key treats the same percentage as an atom fraction and uses the arithmetic weighted mean. Both interpretations have separate checks.
+- Use 365.25 days per year and $3.70\cdot10^{10}$ decays per second per curie. In 42.29(b) use the same three-half-life fraction as 42.27(b). For 42.33 assume a mean ventilation of six litres per minute. In 42.39 production equals the final activity by 42.35. In 42.41 take the quoted abundance as a mass fraction. In 42.44 read half the initial count at two seconds. In 42.46 assume one photon per de-excitation in the specified model. In 42.49 use the logarithm for the very small remaining curium fraction. In 42.58 assume decay chains in steady state. The dose and activity tests are arithmetic exercises under the printed assumptions.
+- In 42.72 classify proton and neutron counts separately. In 42.73 include centre-of-mass motion for both massive projectiles. In 42.80 keep exposed area and year as parameters. For 42.82 test the sum at the final time and the asymptotic logarithmic slope. Estimating both slopes from a finite plot and drawing it remain open. **42.83, p. 1307.** With the radius law and the chapter's reduced Planck constant uncertainty scale, the result is 0.669 MeV. Using a full wavelength equal to that radius yields 26.4 MeV, near the key's one-digit value of 30 MeV. The two estimates have different premises.
+- In 42.85 the 25 nuclides are the rectangle of neutron counts 66–70 and proton counts 48–52. In 42.87 check the decreasing Coulomb tail only. In 42.90 test the three chart filters as a union over disjoint stable and radioactive data sets. The supplied broad band plot in Fig. 42-5 does not tabulate every nuclide. Actual isotope lists for this question need a dated nuclide chart. In 42.94 the coordinates are testable, yet the universal stability claim fails even within the book. Actinium 227 and plutonium 239 have finite half-lives listed in Table 42-1.
+- **42.96, p. 1308.** The diagram prints 22.6 thousand years for lead 210. This contradicts the stated shorter lifetime relative to radium 226 and the century-scale comparison. Use 22.6 years for the intended equilibrium population ratios and check the literal diagram ratio separately. The comparison with fresh and old pigment uses only the supplied activity ratios.
+
+
+
+### Energy from the nucleus
+
+- For 43.1 use the partial half-lives directly. In 43.6 impose both charge and mass-number conservation. In 43.8 and 43.11 compare atomic mass deficits. Energy balance alone does not determine the barrier penetration rate. In 43.14 sum the two daughter self-energies without a mutual term. In 43.17 take the nonrelativistic recoil limit. In 43.18–23 the idealized exercise model treats the generation time and multiplication factor as constants. In 43.22 count one continuing neutron per reaction. Use the same energy per fission as in 43.7. For 43.25 take mass numbers as the mass ratios. In 43.26 and 43.29 convert the present 0.72 percent abundance to an isotope ratio before extrapolating.
+- In 43.31 the contact potential is about 0.343 MeV. The key's 170 keV corresponds to each particle's kinetic energy in the symmetric head-on collision. The two quantities are tested separately. The same per-particle convention is used in 43.33. In 43.35 use the full approach energy of two protons. The hydrogen cycle in 43.38 includes two annihilations. In 43.40(b), 43.42(b), 43.50(c) and 43.53 use the existing calculations of 43.9(b), 43.36, 43.37(a) and 38.83(a) respectively. In 43.45 and 43.50 only the deposited 26.2 MeV enters the luminosity balance. In 43.48 the helium-3 mass comes from 43.42. In 43.55 count free hydrogen protons. For 43.57 use the equal populations and initial density of Sample Problem 43.05.
+- The tests for 43.5, 43.15 and 43.16 are limited to mass fractions, multiplicity ratios and mass balance. The check for 43.43 covers the reaction energy only, and 43.51 covers conservation only. These reductions omit weapon yields, material requirements and production sequences. For 43.56 use reduced velocity units so that the exponential factor is $e^{-u^2}$. The speed maximum is a separate analytic goal.
+
+
+
+### Particles and cosmology
+
+- In 44.1 use the charge-conjugate muon and antineutrino channel. In 44.2 use one kilogram per litre, 18 grams per mole and ten protons per molecule. In 44.6–10 use relativistic energy and momentum. For 44.9 use the equivalent rationalized expression to avoid subtracting two nearly equal speeds.
+- Use integer tripled charges in 44.25–30, 44.45 and 44.53. A negative net flavor count denotes the corresponding antiquark. In 44.12 the six coordinates count positrons, electrons, electron neutrinos, electron antineutrinos, muon neutrinos and muon antineutrinos. In 44.13 retain distinct coordinates only, so the coincident central states have one position. In 44.15(b) strangeness changes. With zero final orbital angular momentum the stated spins also disagree. For 44.16 and 44.17 compare the parity of the number of half-integer spins. The ordered triples of 44.19 and 44.21 store electric charge in units of $e$, baryon number and strangeness. In 44.48 the finite set is the entire Table 44-6. Vector addition acts componentwise and indices start at one. Impose positive curvature on tracks 1, 2, 4, 6, 7, negative on 5, 8, 9 and zero charge on 3. Exhaustive enumeration leaves A, J, I, F, G, C, H, D, E in track order.
+- Use the textbook value 21.8 millimetres per second per light-year throughout the cosmology exercises. In 44.31 use the requested linear Doppler approximation. In 44.32, 44.33 and 44.40 use the relativistic relation under the stated model. In 44.39 the letter $p$ in the algebraic identity stands for the positive geometric factor $\pi$. In 44.46 read 0.40 times light speed at 5.3 billion light-years. For 44.51 the distance in light-years in part (f) is the numerical time in years in part (h). The travel time in years from (g) is the numerical detection distance in light-years in (i). The final separation uses the common expansion factor at the earlier emission. In 44.50 the rest-frame energy identity permits opposite three-momenta, while spin parity forbids the decay.
+- The checks cover numerical quantum numbers, vector balances, possible state sets, particle velocities and analytic graph coordinates. They omit free-form interpretation, rendering the diagrams and inferring a unique particle species solely from nonunique quantum numbers.
+
+
+- **44.49, p. 1366.** The antiproton speed parameter is about 0.785 before losses, between the printed C2 upper edge 0.78 and C1 threshold 0.79. The text mentions a slight reduction at the counters and the key assigns C2. The tests distinguish the computed speed from that conditional assignment. For entrance speed parameter $b$ the loss $d$ must satisfy $b-0.78<d<b-0.75$ with open thresholds. The data do not quantify that loss.
+
+
+### Repeated problem statements and partial reductions
+
+Each reference below reuses the checks attached to the same exercise elsewhere in the book. These six references account for every physics number without a separate test.
+
+| Repeated problem | Test reference | Shared calculation |
+|---|---|---|
+| 3.73, p. 61 | 3.34, p. 59 | Vector products and projection |
+| 4.138, p. 93 | 4.83, p. 89 | River crossing and return trip |
+| 19.97, p. 582 | 19.40, p. 579 | Ratio of molecular masses |
+| 20.78, p. 608 | 20.30, p. 605 | Heat absorbed and rejected by a Carnot engine |
+| 26.78, p. 770 | 26.3, p. 765 | Charge density on a moving belt |
+| 32.68, p. 971 | 32.76, p. 971 | Orbital projections |
+
+The inventory counts a number once when any part has a formal check. A check can cover a numerical subpart, a physical reduction or the formula behind a requested drawing. See each assertion and the chapter notes for the limits of coverage. Neither the counts nor a successful assertion establish that the engine can read a diagram or derive every part from the prose.
+
+For the additional goals, interpret $\mathbb{R}_{>0}^n$ as vectors with every coordinate positive and $\mathbb{Z}_{\ge 0}$ as the nonnegative integers. Use componentwise vector sums, finite indexed products, $C^1$ for continuously differentiable functions and $\exists!$ for existence with uniqueness. In 27.43 track shortest path length, minimum cut size and edge count under series and parallel composition of unit elements. Series adds path lengths and takes the smaller cut size. Parallel takes the smaller path length and adds cut sizes. Both add the edge counts. The local inequalities support induction over these compositions. They do not model an arbitrary bridge network. In 33.37 use the strict concavity and stationary point conditions for the maximum.
+
 
 ### Acceptance controls
 
@@ -265,7 +524,7 @@ Use a nonempty open interval and a closed interval with the same endpoints as op
 
 ## Source index
 
-Each row below identifies source numbers within one chapter. The two test columns can overlap. **Unrepresented** means no new formal item under that number. It includes the duplicate in Halliday 3.73, the cross-reference in Manetti 15.20, possible matches in older blocks and equivalent paired exercises mentioned above. It is not a count of solver failures.
+Each row below identifies source numbers within one chapter. The two test columns can overlap. **Unrepresented** means no new formal item under that number. For physics these six numbers refer to the repeated problems listed above. For topology see the cross-reference in Manetti 15.20. It is not a count of solver failures.
 
 The physical source is [Fundamentals of Physics](local/cyber/Fundamentals%20of%20Physics,%2011th%20Edition.pdf), SHA-256 `08d86bbc455c48f1346dd084c59e7f39de2bb74a4e7fdf7f0a0516470e5c4791`. Its page references use printed numbers. Add 27 for the one-based PDF page. Topological references use one-based PDF pages in [Topologia](local/cyber/auth_2014_Topologia.pdf), SHA-256 `993b9b2af062c3646f25fe974833cb3d48083dd5e197028fecf0dd8423f1b206`.
 
@@ -273,50 +532,50 @@ The physical source is [Fundamentals of Physics](local/cyber/Fundamentals%20of%2
 
 | Chapter | Last number | Additional problems start | Current | Proposed | Unrepresented |
 |---|---:|---:|---|---|---|
-| 1. Measurement | 60 | 32 | 1–16, 18, 20–27, 29–36, 38–60 | 17, 19, 27–28, 30, 37, 55 | — |
-| 2. Motion Along a Straight Line | 119 | 71 | 1–53, 55–56, 58–73, 75–95, 97–119 | 14, 52, 54, 57–58, 62, 74, 96, 100–101, 119 | — |
-| 3. Vectors | 79 | 45 | 7, 9–11, 14, 16, 21, 23–24, 27, 33–34, 36–38, 42, 44, 51–54, 57–58, 60–61, 63–65, 70–71, 76–77 | 1–6, 8, 11–22, 25–26, 28–32, 34–35, 39–41, 43, 45–53, 55–56, 59, 61–62, 66–70, 72, 74–75, 78–79 | 73 |
-| 4. Motion in Two and Three Dimensions | 138 | 83 | 1–3, 7–9, 11, 14–17, 19, 21–24, 37–38, 44, 47, 50, 57–59, 62, 64–65, 67–71, 73, 83–84, 87–88, 95, 100–101, 104, 106, 108–110, 112, 115–116, 118, 120–121, 126–128, 132–134, 137 | 2, 4–6, 8–14, 18–20, 25–36, 39–43, 45–46, 48–49, 51–56, 58–61, 63, 66, 68, 72, 74–83, 85–86, 89–94, 96–99, 102–103, 105, 107, 111, 113–114, 117, 119–125, 129–133, 135–136 | 138 |
-| 5. Force and Motion I | 97 | 69 | 2, 4, 8, 10–11, 13–15, 17, 19–20, 22, 24–30, 33, 37, 41, 43–46, 48, 50–51, 53–59, 61, 63–65, 67, 69–70, 72–73, 75–76, 79–81, 83, 85–96 | 1, 3, 5–7, 9, 12, 16–18, 21, 23, 31–32, 34–36, 38–42, 47, 49, 52, 60, 62, 66, 68, 71, 73–74, 77–78, 82, 84, 91, 97 | — |
-| 6. Force and Motion II | 105 | 60 | 1–3, 5–8, 12–13, 19–20, 23–24, 26, 29, 34–36, 38–39, 42–45, 47–50, 52, 56–59, 61, 63–64, 66, 71, 74–75, 79–83, 86–87, 89–90, 92–93, 97, 99–100, 102–103 | 4, 9–11, 14–18, 21–22, 25, 27–28, 30–33, 37, 40–41, 46–47, 50–51, 53–55, 59–60, 62, 65, 67–73, 75–78, 84–85, 88, 91–92, 94–96, 98–102, 104–105 | — |
-| 7. Kinetic Energy and Work | 85 | 53 | 1–9, 12–13, 15–23, 25–39, 41–44, 46–54, 56–58, 60–67, 69–70, 73–79, 81–85 | 10–11, 14, 24, 40, 45, 51, 55, 58–59, 63–64, 68, 71–73, 80, 84 | — |
-| 8. Potential Energy and Conservation of Energy | 136 | 66 | 1–14, 16–17, 19–20, 23–29, 31–32, 34–41, 43–44, 46–53, 55–57, 59, 61, 63–66, 68–73, 75–78, 80–89, 91, 94, 96–97, 99–104, 106–125, 127–134, 136 | 7, 15, 18, 20–22, 30, 33, 41–42, 45, 54, 58, 60, 62–63, 67, 72, 74–75, 77, 79, 89–90, 92–93, 95, 98, 105, 110, 115, 124, 126, 132–135 | — |
-| 9. Center of Mass and Linear Momentum | 128 | 80 | 1–12, 14–19, 24–25, 27–30, 32, 34–45, 47–70, 72, 74–75, 77, 79–81, 83–99, 101–126, 128 | 13, 15, 19–23, 26, 31, 33, 46–47, 56, 71–73, 75–76, 78–79, 82, 84, 87, 89–90, 95, 97, 100, 115, 117, 127 | — |
-| 10. Rotation | 108 | 68 | 1, 4, 6–12, 14–15, 17–23, 26, 30–31, 34–38, 40–44, 47–58, 60, 62–64, 66–68, 70–72, 74–80, 82–84, 86, 88–91, 93, 95–96, 98–107 | 2–3, 5, 13, 16, 18, 23–30, 32–33, 39, 45–46, 59, 61, 65, 69, 72–74, 81–82, 85, 87, 90, 92, 94, 97, 103, 108 | — |
-| 11. Rolling, Torque and Angular Momentum | 86 | 70 | 1–25, 27–52, 54–55, 57–61, 64–65, 67, 71–83, 86 | 2, 4, 7, 17, 26, 30, 34, 41, 45, 53, 56, 62–63, 65–66, 68–70, 82, 84–85 | — |
-| 12. Equilibrium and Elasticity | 88 | 52 | 1–3, 6, 8–9, 11, 13–20, 22–23, 25, 27–30, 32–33, 35–36, 38–41, 44–48, 51–54, 56, 58–61, 63–71, 73, 75–79, 81, 86–88 | 3–5, 7, 10, 12, 21, 24, 26, 31, 33–34, 37, 39–43, 49–50, 52–53, 55, 57, 59–60, 62, 65–66, 72, 74, 78, 80, 82–85, 87–88 | — |
-| 13. Gravitation | 101 | 70 | 1–5, 7, 11–13, 16–17, 19–20, 22–23, 25–31, 33–34, 36–40, 44, 48, 51–52, 57, 60–64, 66, 69–70, 72, 76–78, 85, 89, 91–97, 99 | 2, 6, 8–10, 14–15, 18, 21–22, 24, 31–32, 35, 41–43, 45–47, 49–50, 53–56, 58–59, 65, 67–68, 70–75, 79–84, 86–90, 96, 98–101 | — |
-| 14. Fluids | 90 | 73 | 1–2, 4–6, 8–36, 38–47, 49–52, 54–64, 68, 70–71, 73–74, 76–80, 82–83, 85–90 | 3, 7, 18, 28, 37, 39, 48, 53, 57, 62, 64–67, 69, 72, 75, 81, 84, 88 | — |
-| 15. Oscillations | 116 | 64 | 1, 5, 7, 9–10, 13, 15–18, 21, 26–33, 35–37, 41–43, 48, 55, 57, 60, 62, 66–68, 72–74, 77, 81, 83–85, 87–91, 93, 96, 98, 100–102, 104–106, 108, 110–112, 114–115 | 2–15, 17, 19–20, 22–25, 30–31, 33–35, 38–41, 43–56, 58–61, 63–65, 67–84, 86, 88, 90–95, 97–107, 109, 111–113, 116 | — |
-| 16. Waves I | 96 | 61 | 2, 4–5, 7, 9–11, 13–14, 16–20, 22–24, 28–31, 34–35, 38, 40–47, 49–63, 65, 67–69, 71, 74–76, 78–80, 84–85, 88–95 | 1, 3, 6–12, 15, 21–23, 25–27, 32–34, 36–37, 39, 48, 50–51, 54, 59, 62, 64–73, 77, 81–84, 86–88, 90–91, 93, 96 | — |
-| 17. Waves II | 111 | 71 | 1–8, 11–12, 15, 17–21, 23–24, 27, 32, 34, 38–67, 70–71, 73–75, 77–82, 84–95, 97–107, 110–111 | 9–10, 13–14, 16, 22, 24–26, 28–37, 68–69, 72, 75–76, 81–84, 88, 94–96, 100, 104, 108–109 | — |
-| 18. Temperature, Heat and the First Law of Thermodynamics | 108 | 67 | 1–12, 14–50, 52–53, 55, 57–63, 65, 67–75, 77–82, 84–86, 88–92, 94–108 | 13, 51, 54, 56, 58, 64, 66, 76, 83, 87, 93, 105 | — |
-| 19. Kinetic Theory of Gases | 97 | 64 | 1–6, 8–10, 13–14, 16–17, 19, 24–27, 31–39, 41–53, 57, 59, 61, 63, 65, 67, 69–72, 74–78, 80–85, 87–89, 91–96 | 7, 11–12, 15, 18–23, 28–31, 40–41, 54–58, 60, 62, 64, 66–68, 73, 78–79, 83, 86, 90 | 97 |
-| 20. Entropy and the Second Law of Thermodynamics | 79 | 48 | 1, 4–8, 11, 14–15, 17–19, 22–48, 53, 55–56, 61–62, 64, 66–77, 79 | 1–3, 5, 7, 9–14, 16–17, 19–22, 26, 35, 45, 47–52, 54–55, 57–60, 62–63, 65, 70, 75 | 78 |
-| 21. Coulomb's Law | 75 | 38 | 4, 25, 54, 59 | — | 1–3, 5–24, 26–53, 55–58, 60–75 |
-| 22. Electric Fields | 87 | 62 | 6, 46, 80 | — | 1–5, 7–45, 47–79, 81–87 |
-| 23. Gauss's Law | 81 | 56 | 18, 21–22, 63 | — | 1–17, 19–20, 23–62, 64–81 |
-| 24. Electric Potential | 103 | 68 | 13, 42, 65, 102 | — | 1–12, 14–41, 43–64, 66–101, 103 |
-| 25. Capacitance | 80 | 56 | 29–30, 76 | — | 1–28, 31–75, 77–80 |
-| 26. Current and Resistance | 85 | 55 | 40, 44, 75 | — | 1–39, 41–43, 45–74, 76–85 |
-| 27. Circuits | 105 | 70 | 15, 21, 86, 95 | — | 1–14, 16–20, 22–85, 87–94, 96–105 |
-| 28. Magnetic Fields | 92 | 66 | 8, 23 | 40 | 1–7, 9–22, 24–39, 41–92 |
-| 29. Magnetic Fields Due to Currents | 88 | 64 | 51–52, 74 | — | 1–50, 53–73, 75–88 |
-| 30. Induction and Inductance | 101 | 78 | 40, 44, 66 | 101 | 1–39, 41–43, 45–65, 67–100 |
-| 31. Electromagnetic Oscillations and Alternating Current | 93 | 66 | 4, 62, 82 | 5, 54 | 1–3, 6–53, 55–61, 63–81, 83–93 |
-| 32. Maxwell's Equations and Magnetism of Matter | 76 | 54 | 35, 41, 76 | — | 1–34, 36–40, 42–75 |
-| 33. Electromagnetic Waves | 110 | 71 | 4, 10, 103 | — | 1–3, 5–9, 11–102, 104–110 |
-| 34. Images | 141 | 94 | 7, 9–16, 49–67, 80–87, 95–100, 125, 137 | 17–29, 32–38, 69–79 | 1–6, 8, 30–31, 39–48, 68, 88–94, 101–124, 126–136, 138–141 |
-| 35. Interference | 105 | 83 | 7, 29, 41–52, 101 | — | 1–6, 8–28, 30–40, 53–100, 102–105 |
-| 36. Diffraction | 114 | 74 | 2, 46 | 64 | 1, 3–45, 47–63, 65–114 |
-| 37. Relativity | 103 | 60 | 42, 54–55 | 83 | 1–41, 43–53, 56–82, 84–103 |
-| 38. Photons and Matter Waves | 90 | 79 | 30–31 | — | 1–29, 32–90 |
-| 39. More About Matter Waves | 73 | 56 | 6, 31 | 51 | 1–5, 7–30, 32–50, 52–73 |
-| 40. All About Atoms | 79 | 63 | 5, 28, 77 | — | 1–4, 6–27, 29–76, 78–79 |
-| 41. Conduction of Electricity in Solids | 53 | 45 | 10, 26 | 7, 51 | 1–6, 8–9, 11–25, 27–50, 52–53 |
-| 42. Nuclear Physics | 97 | 74 | 2, 67, 89 | 42 | 1, 3–41, 43–66, 68–88, 90–97 |
-| 43. Energy from the Nucleus | 58 | 50 | 7, 31 | — | 1–6, 8–30, 32–58 |
-| 44. Quarks, Leptons and the Big Bang | 54 | 45 | 14, 22, 54 | — | 1–13, 15–21, 23–53 |
+| 1. Measurement | 60 | 32 | 1–16, 18–27, 29–60 | 17, 28, 55 | — |
+| 2. Motion Along a Straight Line | 119 | 71 | 1–119 | 101 | — |
+| 3. Vectors | 79 | 45 | 1–49, 51–65, 67–72, 74–79 | 32, 48, 50, 66 | 73 |
+| 4. Motion in Two and Three Dimensions | 138 | 83 | 1–54, 56–59, 61–113, 115–137 | 4, 9, 11, 55, 60, 114 | 138 |
+| 5. Force and Motion I | 97 | 69 | 1–97 | — | — |
+| 6. Force and Motion II | 105 | 60 | 1–90, 92–94, 96–105 | 68, 84, 91, 94–95 | — |
+| 7. Kinetic Energy and Work | 85 | 53 | 1–85 | — | — |
+| 8. Potential Energy and Conservation of Energy | 136 | 66 | 1–136 | 41, 133–134 | — |
+| 9. Center of Mass and Linear Momentum | 128 | 80 | 1–128 | — | — |
+| 10. Rotation | 108 | 68 | 1–108 | — | — |
+| 11. Rolling, Torque and Angular Momentum | 86 | 70 | 1–86 | — | — |
+| 12. Equilibrium and Elasticity | 88 | 52 | 1–88 | — | — |
+| 13. Gravitation | 101 | 70 | 1–23, 25–53, 55–101 | 24, 54, 71 | — |
+| 14. Fluids | 90 | 73 | 1–90 | 65 | — |
+| 15. Oscillations | 116 | 64 | 1–69, 71–115 | 48, 70, 116 | — |
+| 16. Waves I | 96 | 61 | 1–96 | 68, 77 | — |
+| 17. Waves II | 111 | 71 | 1–107, 109–111 | 108 | — |
+| 18. Temperature, Heat and the First Law of Thermodynamics | 108 | 67 | 1–108 | — | — |
+| 19. Kinetic Theory of Gases | 97 | 64 | 1–96 | — | 97 |
+| 20. Entropy and the Second Law of Thermodynamics | 79 | 48 | 1–77, 79 | 47 | 78 |
+| 21. Coulomb's Law | 75 | 38 | 1–67, 69–75 | 68 | — |
+| 22. Electric Fields | 87 | 62 | 1–64, 66–71, 73–77, 80–87 | 65, 72, 78–79, 85 | — |
+| 23. Gauss's Law | 81 | 56 | 1–60, 62–81 | 15, 40, 61 | — |
+| 24. Electric Potential | 103 | 68 | 1–60, 62–94, 96–103 | 61, 95 | — |
+| 25. Capacitance | 80 | 56 | 1–80 | — | — |
+| 26. Current and Resistance | 85 | 55 | 1–77, 79–85 | — | 78 |
+| 27. Circuits | 105 | 70 | 1–105 | 43 | — |
+| 28. Magnetic Fields | 92 | 66 | 1–52, 54–65, 67–92 | 53, 66, 72, 89 | — |
+| 29. Magnetic Fields Due to Currents | 88 | 64 | 1–88 | — | — |
+| 30. Induction and Inductance | 101 | 78 | 1–101 | 47–48 | — |
+| 31. Electromagnetic Oscillations and Alternating Current | 93 | 66 | 1–7, 9–25, 27–76, 78–93 | 8, 26, 77, 91 | — |
+| 32. Maxwell's Equations and Magnetism of Matter | 76 | 54 | 1–67, 69–76 | — | 68 |
+| 33. Electromagnetic Waves | 110 | 71 | 1–36, 38–52, 54–78, 80–96, 98–107, 109–110 | 37, 53, 63, 79, 97, 108 | — |
+| 34. Images | 141 | 94 | 1–113, 115–141 | 114, 124 | — |
+| 35. Interference | 105 | 83 | 1–104 | 105 | — |
+| 36. Diffraction | 114 | 74 | 1–81, 83–114 | 17, 82 | — |
+| 37. Relativity | 103 | 60 | 1–103 | 46 | — |
+| 38. Photons and Matter Waves | 90 | 79 | 1–60, 62–90 | 52, 61, 79 | — |
+| 39. More About Matter Waves | 73 | 56 | 1–20, 22–73 | 21, 54, 63 | — |
+| 40. All About Atoms | 79 | 63 | 1–70, 72–78 | 38, 44, 71, 79 | — |
+| 41. Conduction of Electricity in Solids | 53 | 45 | 1–53 | 32, 34, 40, 49 | — |
+| 42. Nuclear Physics | 97 | 74 | 1–79, 81–89, 91–97 | 15, 35, 80, 82, 90, 96 | — |
+| 43. Energy from the Nucleus | 58 | 50 | 1–18, 20–58 | 19, 56 | — |
+| 44. Quarks, Leptons and the Big Bang | 54 | 45 | 1–47, 49–54 | 48, 51 | — |
 
 <details>
 <summary>Page links and exercise ranges for physics</summary>
@@ -374,21 +633,21 @@ Each link shows the page where the following numbers begin. Parenthesized ranges
 
 | Chapter | Last number | Current | Proposed | Unrepresented |
 |---|---:|---|---|---|
-| 1. Geometric introduction to topology | 31 | 9–10, 12, 14, 22, 28 | 1–8, 10–11, 13–31 | — |
-| 2. Sets | 31 | 1–2, 4, 8 | 3, 5–7, 9–31 | — |
-| 3. Topological structures | 62 | 1–2, 8–9, 22, 32, 39, 44, 46, 49–50, 56 | 1, 3–7, 10–21, 23–31, 33–38, 40–43, 45, 47–48, 51–55, 57–62 | — |
-| 4. Connectedness and compactness | 56 | 1, 7 | 1–6, 8–56 | — |
-| 5. Quotient spaces | 31 | 1–3, 8, 18 | 4–31 | — |
-| 6. Sequences | 37 | 4, 17, 35 | 1–37 | — |
-| 7. Manifolds, infinite products and paracompactness | 28 | 1, 11 | 1–10, 12–28 | — |
-| 8. Further general topology | 40 | 14 | 1–40 | — |
-| 9. Interlude | 1 | 1 | 1 | — |
-| 10. Homotopy | 29 | 5, 16 | 1–29 | — |
-| 11. Fundamental groups | 26 | 1 | 1–26 | — |
-| 12. Covering spaces | 36 | 7–8, 10, 13 | 1–6, 9–36 | — |
+| 1. Geometric introduction to topology | 31 | 1–6, 9–14, 16, 22, 28 | 7–8, 15, 17–31 | — |
+| 2. Sets | 31 | 1–4, 8, 10–11, 14, 18, 25 | 5–7, 9, 12–13, 15–17, 19–31 | — |
+| 3. Topological structures | 62 | 1–4, 8–9, 12, 16–17, 21–23, 25–27, 32–33, 36–39, 43–44, 46, 48–50, 52, 55–60 | 5–7, 10–11, 13–15, 18–20, 24, 28–31, 34–35, 39–42, 45, 47, 51, 53–54, 61–62 | — |
+| 4. Connectedness and compactness | 56 | 1–2, 5, 7, 9, 27, 35, 43–44, 46–47, 49–50 | 3–4, 6, 8, 10–26, 28–34, 36–42, 45, 48, 51–56 | — |
+| 5. Quotient spaces | 31 | 1–3, 8, 18, 25, 27 | 4–24, 26, 28–31 | — |
+| 6. Sequences | 37 | 3–5, 9, 12, 14–15, 17, 21, 23, 27, 35 | 1–2, 4, 6–8, 10–11, 13, 16–20, 22–26, 28–37 | — |
+| 7. Manifolds, infinite products and paracompactness | 28 | 1–4, 7, 10–11, 13–16, 19–20, 25, 27 | 1, 5–6, 8–9, 12, 17–18, 21–24, 26, 28 | — |
+| 8. Further general topology | 40 | 4–5, 14, 16–20, 22–23, 25 | 1–3, 6–15, 21, 24, 26–40 | — |
+| 9. Interlude | 1 | 1 | — | — |
+| 10. Homotopy | 29 | 5, 9, 11, 14, 16, 24 | 1–8, 10, 12–13, 15–23, 25–29 | — |
+| 11. Fundamental groups | 26 | 1, 26 | 1–25 | — |
+| 12. Covering spaces | 36 | 3, 7–8, 10, 13, 33–34 | 1–2, 4–6, 9–32, 35–36 | — |
 | 13. Monodromy | 29 | 6 | 1–29 | — |
-| 14. The Van Kampen theorem | 34 | 8, 30 | 1–34 | — |
-| 15. Further algebraic topology | 30 | 7–8 | 1–6, 8–19, 21–30 | 20 |
+| 14. The Van Kampen theorem | 34 | 8, 29–30 | 1–28, 31–34 | — |
+| 15. Further algebraic topology | 30 | 7–8, 28–29 | 1–6, 8–19, 21–27, 30 | 20 |
 
 <details>
 <summary>Page links and exercise ranges for topology</summary>
