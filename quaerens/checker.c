@@ -1600,33 +1600,33 @@
  *     certificazioni locali per punti razionali di 43h.
  *     Per ogni voce inertia si certifica inoltre la classificazione
  *     del punto con tutte le coordinate non nulle di quel ramo (43g-2).
- *   - "certificate primitive-integral" (capitolo 316): l'integrale di f tra
+ *   - "certificate primitive-integral" (capitolo 416): l'integrale di f tra
  *     lower e upper, reali o infiniti, esiste e vale value, oppure vale
  *     +infinito o -infinito, oppure non esiste. Con "convergence absolute"
  *     esiste come integrale di Lebesgue. Nell'intervallo f può non essere
  *     definita in un numero finito di punti.
- *   - "certificate expectation" (capitolo 317): per la richiesta source, letta
+ *   - "certificate expectation" (capitolo 417): per la richiesta source, letta
  *     dal verificatore, la media sotto la legge con densità (o la probabilità
  *     di un evento) vale answer per ogni valore dei parametri ammesso dalla
  *     legge e dalle condizioni scritte in answer; con \nexists la media non
  *     esiste. Le condizioni sono sufficienti, non necessarie.
- *   - "certificate estimability" (capitolo 318): per la richiesta source,
+ *   - "certificate estimability" (capitolo 418): per la richiesta source,
  *     gli n per cui esiste una statistica di X ~ Bin(n, p) con media g(p) per
  *     ogni p in (0, 1) sono quelli scritti in answer.
- *   - "certificate moment-mean" (319a): la media scritta in source esiste
+ *   - "certificate moment-mean" (419a): la media scritta in source esiste
  *     finita e vale answer per ogni valore dei parametri ammesso dalla legge.
- *   - "certificate composition" (capitolo 319): l'enunciato source, con medie,
+ *   - "certificate composition" (capitolo 419): l'enunciato source, con medie,
  *     probabilità e varianze, è vero per ogni valore delle lettere ammesso
  *     dalle leggi che vi compaiono, dove i due membri sono definiti (answer
  *     true), è falso per almeno uno (answer false), oppure l'espressione
  *     source vale answer. Tutte le medie di source esistono, finite o
  *     infinite, per quei valori; se answer finisce con "\quad\text{for }" e
  *     delle condizioni, per quelli con cui valgono anche queste.
- *   - "certificate count-mean" (capitolo 323): sotto una legge binomiale,
+ *   - "certificate count-mean" (capitolo 423): sotto una legge binomiale,
  *     binomiale negativa o di Poisson, la media, o la probabilità dell'evento,
  *     scritta in source esiste e vale answer per ogni valore dei parametri
  *     ammesso dalla legge.
- *   - "certificate maximum" (capitolo 320): il punto value è l'unico massimo
+ *   - "certificate maximum" (capitolo 420): il punto value è l'unico massimo
  *     (o minimo) della funzione scritta in source, o della verosimiglianza del
  *     campione, sull'insieme aperto del pedice, per ogni valore delle altre
  *     lettere ammesso dalla legge e dalle condizioni scritte con il valore. Se
@@ -1634,23 +1634,23 @@
  *     è quel punto.
  *     Con answer true o false, source è l'uguaglianza tra quel punto e un
  *     numero. La densità si intende sul sostegno chiuso.
- *   - "certificate completed-squares" (capitolo 321): il punto value è l'unico
+ *   - "certificate completed-squares" (capitolo 421): il punto value è l'unico
  *     minimo (o massimo) su \mathbb{R}^k della funzione scritta in source, o
  *     l'insieme di tutti i punti di minimo se è scritto come un insieme, per
  *     ogni valore reale delle osservazioni e delle altre lettere con cui
  *     valgono le condizioni scritte in value.
- *   - "certificate global-extremum" (capitolo 324): value è l'unico punto di
+ *   - "certificate global-extremum" (capitolo 424): value è l'unico punto di
  *     minimo (o massimo) della funzione scritta in source, o della
  *     verosimiglianza del campione elencato, sull'insieme del pedice, o
  *     l'insieme di tutti questi punti se è scritto come un insieme.
- *   - "certificate expectation-limit" (capitolo 322): il limite scritto in
+ *   - "certificate expectation-limit" (capitolo 422): il limite scritto in
  *     source, di un'espressione che contiene medie, è value, per ogni valore
  *     delle altre lettere con cui le leggi sono definite, e le medie esistono,
  *     vicino al punto.
- *   - "certificate power-mean" (capitolo 327): la media scritta in source, di
+ *   - "certificate power-mean" (capitolo 427): la media scritta in source, di
  *     una somma di potenze e logaritmi, esiste finita e vale answer per ogni
  *     valore delle lettere ammesso dalla legge e dalle condizioni di answer.
- *   - "certificate convergence" (capitolo 326): la statistica scritta in source,
+ *   - "certificate convergence" (capitolo 426): la statistica scritta in source,
  *     di un campione indipendente o di un'osservazione con una legge che dipende
  *     da n, converge in probabilità (plim) o in legge (dlim) a value, per ogni
  *     valore dei parametri ammesso dalle leggi e dalle condizioni di value.
@@ -2043,25 +2043,25 @@
  *  291. Fase comune: l'insieme angolare, esatto, di una condizione goniometrica.
  *  292. Fase comune: pezzi monotoni, immagini e giri ammessi.
  *  293. Fase comune: la risposta riscritta e il certificato phase-preimage.
- *  316. Integrali a pezzi e impropri: la primitiva, i suoi limiti agli
+ *  416. Integrali a pezzi e impropri: la primitiva, i suoi limiti agli
  *       estremi di ogni parte, la convergenza assoluta.
- *  317. La media di una funzione come integrale: la densità della legge,
+ *  417. La media di una funzione come integrale: la densità della legge,
  *       o quella scritta nell'enunciato, e il certificato dell'integrale.
- *  318. Stimabilità sotto Bin(n, p): quando un bersaglio è un polinomio.
- *  319. Medie, probabilità e varianze dentro un enunciato: la sostituzione
+ *  418. Stimabilità sotto Bin(n, p): quando un bersaglio è un polinomio.
+ *  419. Medie, probabilità e varianze dentro un enunciato: la sostituzione
  *       dei valori certificati, e il confronto che resta.
- *  320. Il massimo di una funzione di una o più variabili e la massima
+ *  420. Il massimo di una funzione di una o più variabili e la massima
  *       verosimiglianza: il segno della derivata, il bordo del sostegno, o la
  *       sola radice di un'equazione senza formula.
- *  321. I minimi quadrati come completamento dei quadrati
- *  324. Il minimo globale di una funzione di una variabile: due insiemi
- *  325. Sviluppi asintotici: il limite di una funzione quando n = u^{-r}
- *  322. Il limite di una media: la formula al posto della media, poi il limite
- *  323. Leggi discrete: la media come somma finita più una coda nota
- *  326. Convergenza in probabilità e in legge: legge dei grandi numeri, teorema
+ *  421. I minimi quadrati come completamento dei quadrati
+ *  424. Il minimo globale di una funzione di una variabile: due insiemi
+ *  425. Sviluppi asintotici: il limite di una funzione quando n = u^{-r}
+ *  422. Il limite di una media: la formula al posto della media, poi il limite
+ *  423. Leggi discrete: la media come somma finita più una coda nota
+ *  426. Convergenza in probabilità e in legge: legge dei grandi numeri, teorema
  *       del limite centrale, metodo delta, estremi del campione, Curtiss
- *  327. Medie di potenze e logaritmi, con una lettera nell'esponente
- *  328. Misure su un numero finito di insiemi: celle, infiniti, pesi di Farkas
+ *  427. Medie di potenze e logaritmi, con una lettera nell'esponente
+ *  428. Misure su un numero finito di insiemi: celle, infiniti, pesi di Farkas
  *  312. Controimmagini di semirette, intersezioni e separazione razionale.
  *  276. Finestre con un estremo irrazionale o un polo: carte accanto agli
  *       estremi, e la sorgente di una partizione (276a-276d).
@@ -3600,7 +3600,7 @@ static int ck_read_literal(CkNode *node) {
 }
 
 /* Le parole della notazione, con il loro nodo e il numero degli argomenti:
- * le usano ck_read() e la sua inversa ck_tree_put() (capitolo 316). */
+ * le usano ck_read() e la sua inversa ck_tree_put() (capitolo 416). */
 static const struct { const char *word; CkKind kind; int operands; } ck_words[] = {
     {"+", CK_ADD, 2}, {"-", CK_SUB, 2}, {"*", CK_MUL, 2}, {"/", CK_DIV, 2}, {"^", CK_POW, 2}, {"neg", CK_NEG, 1},
     {"fact", CK_FACT, 1}, {"binom", CK_BINOM, 2}, {"sum", CK_SUM, 3}, {"prod", CK_PROD, 3}, {"seq", CK_SEQ, 1},
@@ -14341,7 +14341,7 @@ enum { CK_NEGATIVE_BIT=1, CK_ZERO_BIT=2, CK_POSITIVE_BIT=4, CK_ALL_SIGNS=7 };
  * quelle che dichiara diverse da zero (voce "nonzero"): i segni - e +.
  * Vuote fuori da ck_check_calculus(), che le riempie e il cui chiamante le
  * svuota: un altro certificato non deve trovarci lettere di questo. Agli
- * integrali ne bastano poche; il capitolo 320 ne usa una per ogni fatto. */
+ * integrali ne bastano poche; il capitolo 420 ne usa una per ogni fatto. */
 enum { CK_MAX_POSITIVE = 40 };
 static _Thread_local char ck_positive[CK_MAX_POSITIVE + 1], ck_nonzero[CK_MAX_POSITIVE + 1];
 
@@ -51046,7 +51046,7 @@ static int ck_iv_ncdf(CkIv *out, const CkIv *a, long long bits) {
  *
  * roots e' il piu' grande indice di radice ammesso: due per i certificati
  * nati con le sole radici quadrate (questo e il 40), CK_ANY_ROOT per i segni
- * dei capitoli 316-327. */
+ * dei capitoli 416-427. */
 #define CK_ANY_ROOT LLONG_MAX
 static int ck_floor_constant_tree(const CkNode *n,long long roots) {
     if(!n || !ck_finite_step())return 0;
@@ -65204,7 +65204,7 @@ typedef enum {
     CK_PB_RV, CK_PB_IND,
     CK_PB_EVENT, CK_PB_OMEGA, CK_PB_EMPTY, CK_PB_CUP, CK_PB_CAP, CK_PB_MINUS, CK_PB_COMP, CK_PB_CONDITION,
     CK_PB_AND, CK_PB_OR, CK_PB_IMPLIES, CK_PB_IFF, CK_PB_NOT, CK_PB_COMPARE, CK_PB_INDEP, CK_PB_SUBSET, CK_PB_SAME,
-    /* Solo negli enunciati su misure (328): \mu(E), |T|, \max, \min, \infty, e
+    /* Solo negli enunciati su misure (428): \mu(E), |T|, \max, \min, \infty, e
      * tra le misure numero letter e count \ll e \perp. */
     CK_PB_MEASURE, CK_PB_ABSOLUTE, CK_PB_LARGEST, CK_PB_SMALLEST, CK_PB_INFINITY, CK_PB_BELOW, CK_PB_SINGULAR
 } CkPbKind;
@@ -68664,7 +68664,7 @@ static CkRat ck_special_eval(const CkNode *node) {
 /* 87c. La derivata della lettera v, GAMMA o NCDF, nel capitolo 13: per una
  * NCDF \varphi(u) u' = e^{-u^2/2} (2\pi)^{-1/2} u'; per una GAMMA zero se
  * l'argomento non dipende dalla variabile (la derivata della \Gamma, con la
- * digamma, si usa solo nel capitolo 320); lo stesso per una DIGAMMA. */
+ * digamma, si usa solo nel capitolo 420); lo stesso per una DIGAMMA. */
 static CkRat ck_special_derivative(int v) {
     const CkVar x = ck_vars[v];
     CkRat u = {x.base, x.below}, slope = ck_rat_derivative(u);
@@ -116994,7 +116994,7 @@ typedef struct {
     int matrix_cell; /* Allineamento, fine riga e fine tabella chiudono il termine. */
     int real_sign; /* Segno di una lettera nella risposta di 201i. */
     int expectation; /* Medie scalari delle variabili indipendenti dichiarate. */
-    int extrema;     /* \max(u, v) e \min(u, v) nella funzione di una media (317). */
+    int extrema;     /* \max(u, v) e \min(u, v) nella funzione di una media (417). */
 } CkScReader;
 
 /* Un argomento fra graffe contiene una somma, senza graffe è un primario. */
@@ -167226,7 +167226,7 @@ done:
 }
 
 /* =============================================================================
- * 316. INTEGRALI A PEZZI E IMPROPRI, CON LA PRIMITIVA E I SUOI LIMITI
+ * 416. INTEGRALI A PEZZI E IMPROPRI, CON LA PRIMITIVA E I SUOI LIMITI
  * =============================================================================
  *
  * A che cosa serve. Il capitolo 13 controlla un integrale quando una sola
@@ -167251,7 +167251,7 @@ done:
  *     finish value B side infinity 1/t 2
  *     dominated finish 2 value 0 side infinity 1/t 2       facoltativa
  *     cut 1                            un punto di divisione, poi un'altra part
- *     compared                         al posto di primitive, start e finish (316e)
+ *     compared                         al posto di primitive, start e finish (416e)
  *     exceeds start 1 plus side right a+t 2
  *     value V                          oppure diverges plus | minus | none
  *     end
@@ -167259,7 +167259,7 @@ done:
  * start e finish danno il limite di F agli estremi della parte, da dentro:
  * value A, plus o minus, e la riga side del capitolo 14 che lo controlla;
  * oppure continuous, in un estremo finito: F vi è continua e il limite è il
- * suo valore, che si calcola qui (316d). dominated E s ... dice che nell'estremo E (start o finish) il prodotto
+ * suo valore, che si calcola qui (416d). dominated E s ... dice che nell'estremo E (start o finish) il prodotto
  * w^s f ha limite finito, con w la distanza dall'estremo, o |x| all'infinito.
  *
  * IL TEOREMA. Sia (a, b) l'intervallo aperto, a < c_1 < ... < b i punti di
@@ -167279,7 +167279,7 @@ done:
  *     integrale +infinito.
  *
  * PERCHÉ. Su una parte aperta I = (p, q) si controlla che F sia regolare e f
- * definita (316b), e il certificato antiderivative che si scrive qui prova
+ * definita (416b), e il certificato antiderivative che si scrive qui prova
  * F' = f su I (capitolo 13). Per ogni [u, v] dentro I il teorema
  * fondamentale dà \int_u^v f = F(v) - F(u): quando u -> p+ e v -> q-, in modo
  * indipendente, si ottiene la definizione dell'integrale improprio, che
@@ -167288,7 +167288,7 @@ done:
  * \int_c^q f = +infinito, allora \int f^+ = +infinito, perché f <= f^+.
  *
  * LA CONVERGENZA ASSOLUTA. Due strade, su ogni parte:
- *   - f non cambia segno su I (316b): allora |f| = f o |f| = -f, e i limiti
+ *   - f non cambia segno su I (416b): allora |f| = f o |f| = -f, e i limiti
  *     finiti di F dicono che converge l'integrale di |f|; un limite infinito
  *     lascia finita (zero) la parte di segno opposto;
  *   - a tutti e due gli estremi una riga dominated. All'infinito, |x|^s f ->
@@ -167296,7 +167296,7 @@ done:
  *     s > 1; vicino a un estremo finito w^s f -> c dà |f| <= (|c| + 1)
  *     w^{-s}, integrabile se s < 1. In mezzo f è continua su un compatto.
  *
- * 316e. LA DIVERGENZA SENZA PRIMITIVA. L'integrale di e^{2x}/(1 + x^2) su
+ * 416e. LA DIVERGENZA SENZA PRIMITIVA. L'integrale di e^{2x}/(1 + x^2) su
  * tutta la retta vale +infinito, e una primitiva elementare non c'è. Una parte
  * che comincia con compared non ha primitiva: a ogni estremo ha una riga
  * dominated, e lì |f| è integrabile come sopra, oppure
@@ -167307,17 +167307,17 @@ done:
  * è positivo, o +infinito, c'è un c > 0 con f >= c w^{-s} da un certo punto in
  * poi; w^{-s} ha integrale infinito, e quello di f vicino a E vale +infinito,
  * mentre lì f^- = 0. Con L negativo è lo stesso per -f. In mezzo f è continua
- * su un compatto (316b). Quindi gli estremi exceeds dicono quali tra f^+ e f^-
+ * su un compatto (416b). Quindi gli estremi exceeds dicono quali tra f^+ e f^-
  * hanno integrale infinito: è la risposta diverges. Se non ce n'è nessuno
  * l'integrale converge, ma il valore non si conosce, e il certificato non può
  * dire nulla.
  *
- * 316a. GLI ESTREMI. Un estremo è un numero scritto, senza lettere. Se è
+ * 416a. GLI ESTREMI. Un estremo è un numero scritto, senza lettere. Se è
  * razionale lo si usa com'è; altrimenti due razionali lo racchiudono
  * strettamente, dagli intervalli diadici del capitolo 257. L'ordine dei
  * punti si legge dai racchiusi, e deve essere certo.
  *
- * 316b. SEGNO E REGOLARITÀ SU UNA PARTE. ck_prim_mask() estende al solo
+ * 416b. SEGNO E REGOLARITÀ SU UNA PARTE. ck_prim_mask() estende al solo
  * intervallo aperto I la regola di ck_global_signs() (13e): la maschera non
  * nulla dice che l'espressione è definita e regolare in ogni punto di I, e
  * che lì il suo segno è uno di quelli della maschera. In più:
@@ -167329,8 +167329,8 @@ done:
  *   - \ln u ha il segno di u - 1, \arctan u quello di u;
  *   - una costante ha il segno del suo intervallo diadico;
  *   - u - k, con k un numero, ha il segno che si legge invertendo u:
- *     ck_prim_gap(), anche per seno, coseno e tangente (316h). Gli estremi si
- *     confrontano con i numeri che ne escono in modo esatto (316g).
+ *     ck_prim_gap(), anche per seno, coseno e tangente (416h). Gli estremi si
+ *     confrontano con i numeri che ne escono in modo esatto (416g).
  * I valori assoluti, i minimi e i massimi (scritti con |.|, capitolo 243) si
  * tolgono prima: su I il loro argomento deve avere segno costante, e |u|
  * diventa u o -u.
@@ -167342,7 +167342,7 @@ done:
 
 enum { CK_PRIM_PARTS = 40, CK_PRIM_BRICKS = 16 };
 
-/* 316a. Un estremo di una parte. Se infinite è 0, node è il numero scritto e
+/* 416a. Un estremo di una parte. Se infinite è 0, node è il numero scritto e
  * low <= node <= high, con low = high quando exact vale 1 (razionale), e
  * disuguaglianze strette altrimenti. */
 typedef struct {
@@ -167354,7 +167354,7 @@ typedef struct {
 /* Un limite scritto nel certificato: claim è 0 per un numero, +1 per
  * +infinito, -1 per -infinito; value è il numero. word e goal sono la
  * sostituzione e l'ordine della riga side del capitolo 14. continuous è 1 se
- * il limite è il valore nell'estremo (316d). */
+ * il limite è il valore nell'estremo (416d). */
 typedef struct {
     int claim, continuous;
     const CkNode *value;
@@ -167363,7 +167363,7 @@ typedef struct {
 } CkPrimLimit;
 
 /* Una parte (end[0], end[1]) con la sua primitiva, o NULL per una parte
- * compared (316e). limit[] sono i limiti di F nei due estremi, bound[] quelli
+ * compared (416e). limit[] sono i limiti di F nei due estremi, bound[] quelli
  * di w^s f quando bounded[] vale 1, con s in power[]; exceeds[] è 0 se il
  * confronto è dominated, 1 per una riga exceeds appena letta, e dopo il
  * controllo il segno, +1 o -1, dell'integrale infinito. integrand e primitive
@@ -167421,7 +167421,7 @@ static const CkNode *ck_num_tree(CkNum q) {
     return top < 0 ? ck_pair(CK_NEG, n, NULL) : n;
 }
 
-/* 316a. Racchiude l'estremo e tra due razionali, multipli di 2^{-32}. */
+/* 416a. Racchiude l'estremo e tra due razionali, multipli di 2^{-32}. */
 static void ck_prim_enclose(CkPrimEnd *e) {
     CkNum q;
     e->exact = 0;
@@ -167457,7 +167457,7 @@ static CkNum ck_prim_inside(const CkPrimEnd end[2]) {
     return ck_num_mul(ck_num_add(end[0].high, end[1].low), ck_num_make(1, 2));
 }
 
-/* 316b. Il segno costante su I = (end[0], end[1]) del polinomio n nella x: 1 o
+/* 416b. Il segno costante su I = (end[0], end[1]) del polinomio n nella x: 1 o
  * -1, oppure 0 se n non è un polinomio a coefficienti razionali, si annulla
  * in I, o non si sa. */
 static int ck_prim_polynomial_sign(const CkPrimEnd end[2], char x, const CkNode *n) {
@@ -167519,7 +167519,7 @@ static const CkNode *ck_prim_at(const CkNode *n, char x, const CkNode *e) {
     return n->kind == CK_ABS ? size : ck_pair(CK_LN, size, NULL);
 }
 
-/* 316c. LA SCRITTURA COMUNE DI RADICI ED ESPONENZIALI
+/* 416c. LA SCRITTURA COMUNE DI RADICI ED ESPONENZIALI
  *
  * L'algebra del capitolo 13 tratta \sqrt{2\pi}, \sqrt{8\pi}, \sqrt{e} come
  * lettere, e non vede che \sqrt{8\pi} = 2\sqrt{2}\sqrt{\pi}. Prima di un
@@ -167642,7 +167642,7 @@ static const CkNode *ck_common_form(const CkNode *n) {
     return ck_pair(copy->b->kind, ck_common_form(ck_pair(CK_RADICAL, copy->a, u)), ck_common_form(ck_pair(CK_RADICAL, copy->a, v)));
 }
 
-/* 316g. I CONFRONTI ESATTI
+/* 416g. I CONFRONTI ESATTI
  *
  * Se gli intervalli non separano due numeri scritti, l'algebra del capitolo 13
  * può mostrare che sono uguali. Le sue lettere sono al più CK_MAX_VARS e le sue
@@ -167847,7 +167847,7 @@ static int ck_prim_letter_gap(const CkPrimEnd end[2], const CkNode *k) {
 
 static int ck_prim_gap(const CkPrimEnd end[2], char x, const CkNode *u, const CkNode *k);
 
-/* 316h. SENO, COSENO E TANGENTE
+/* 416h. SENO, COSENO E TANGENTE
  *
  * L'evento \sin X < 1/2 divide il sostegno in parti, e su ognuna \sin X - 1/2 ha
  * un segno solo. Con -1 <= k <= 1 e c = \arcsin k, il seno cresce da -1 a 1 tra
@@ -167869,7 +167869,7 @@ static int ck_prim_gap(const CkPrimEnd end[2], char x, const CkNode *u, const Ck
  * perché con t = \arctan(a/b) si ha \cos(v - t) = \cos t (\cos v + (a/b) \sin v) e
  * \cos t = 1/\sqrt{1 + (a/b)^2}. */
 
-/* La radice di indice index del numero u nella scrittura di 316c, con u ridotto
+/* La radice di indice index del numero u nella scrittura di 416c, con u ridotto
  * prima a q \pi^j, q razionale, se lo è. */
 static const CkNode *ck_prim_root(const CkNode *index, const CkNode *u) {
     CkAngleSum a = {0};
@@ -167998,7 +167998,7 @@ static int ck_prim_wave_gap(const CkPrimEnd end[2], char x, const CkNode *u, con
  * v^m > k se e solo se v supera la radice reale di k; se m è pari v^m > k > 0 se
  * e solo se v è fuori dall'intervallo tra le due radici opposte di k, e v^m > k
  * sempre se k < 0. Somme e prodotti con un numero spostano k; c/v si confronta
- * con k moltiplicando per v, di segno noto. Seni e coseni sono in 316h. */
+ * con k moltiplicando per v, di segno noto. Seni e coseni sono in 416h. */
 static int ck_prim_gap(const CkPrimEnd end[2], char x, const CkNode *u, const CkNode *k) {
     long long power;
     if (ck_status != CK_ACCEPTED) return 0;
@@ -168059,7 +168059,7 @@ static int ck_prim_gap(const CkPrimEnd end[2], char x, const CkNode *u, const Ck
     }
 }
 
-/* 316b. La maschera dei segni di n su I = (end[0], end[1]): vedi la testa del
+/* 416b. La maschera dei segni di n su I = (end[0], end[1]): vedi la testa del
  * capitolo. 0 dice che manca la garanzia che n sia definita e regolare. */
 static int ck_prim_mask(const CkPrimEnd end[2], char x, const CkNode *n) {
     if (!n || ck_status != CK_ACCEPTED) return 0;
@@ -168143,7 +168143,7 @@ static const CkNode *ck_prim_resolve(const CkPrimEnd end[2], char x, const CkNod
     copy->c = ck_prim_resolve(end, x, n->c);
     if (ck_status != CK_ACCEPTED) return copy;
 
-    /* |u|/u vale 1 o -1 dove u è regolare e non è zero (317, gli eventi). */
+    /* |u|/u vale 1 o -1 dove u è regolare e non è zero (417, gli eventi). */
     if (n->kind == CK_DIV && n->a->kind == CK_ABS && ck_same(n->a->a, n->b)) {
         int sign = ck_prim_mask(end, x, copy->b);
         if (sign == CK_POSITIVE_BIT) return ck_number_node(1);
@@ -168157,7 +168157,7 @@ static const CkNode *ck_prim_resolve(const CkPrimEnd end[2], char x, const CkNod
     return n;
 }
 
-/* 316d. IL LIMITE PER CONTINUITÀ
+/* 416d. IL LIMITE PER CONTINUITÀ
  *
  * Se F è regolare sulla parte aperta e una composizione di funzioni continue
  * fino all'estremo finito p, allora F(x) -> F(p). Basta controllare in p ciò
@@ -168248,7 +168248,7 @@ static void ck_prim_read_part(CkPrim *q, CkPrimPart *p) {
     if (!ck_word("finish")) { ck_reject("malformed certificate: the limit at the end of a part is missing"); return; }
     ck_prim_read_limit(&p->limit[1], &p->end[1], 1);
 
-    /* 316d. Il valore di F, che serve già alla prima valutazione. */
+    /* 416d. Il valore di F, che serve già alla prima valutazione. */
     for (int k = 0; k < 2 && ck_status == CK_ACCEPTED; k++)
         if (p->limit[k].continuous) p->limit[k].value = ck_common_form(ck_prim_at(ck_semantic_real(p->primitive), q->x, p->end[k].node));
 }
@@ -168342,7 +168342,7 @@ static void ck_prim_check_part(const CkPrim *q, CkPrimPart *p) {
     if (ck_status != CK_ACCEPTED) return;
     if (!sign) { ck_unsupported("cannot establish that the integrand is defined on a whole part of the interval"); return; }
 
-    /* 316e. Un confronto a ogni estremo, e il segno di quelli che divergono. */
+    /* 416e. Un confronto a ogni estremo, e il segno di quelli che divergono. */
     if (!p->primitive) {
         if (!p->bounded[0] || !p->bounded[1]) { ck_reject("a part without an antiderivative needs a comparison at both ends"); return; }
         for (int k = 0; k < 2; k++) {
@@ -168403,7 +168403,7 @@ static void ck_prim_put_limit(CkPbText *out, const CkPrim *q, const CkPrimPart *
 }
 
 /* La derivata di \Phi(u) è u' e^{-u^2/2}/\sqrt{2\pi} (87c), e lì \sqrt{2\pi} è
- * una lettera sola, mentre 316c la divide in \sqrt{2} e \sqrt{\pi}. Per la
+ * una lettera sola, mentre 416c la divide in \sqrt{2} e \sqrt{\pi}. Per la
  * parte con una \Phi si torna alla prima: \sqrt{\pi} = \sqrt{2\pi}/\sqrt{2}, e
  * \pi^{p/2} = (\sqrt{\pi})^{p}. Sono identità tra numeri positivi. */
 static const CkNode *ck_prim_normal_roots(const CkNode *n) {
@@ -168442,7 +168442,7 @@ static int ck_prim_affine(const CkNode *n, char x) {
     }
 }
 
-/* 316f. LE CODE NORMALI
+/* 416f. LE CODE NORMALI
  *
  * La primitiva di una densità normale è la funzione di ripartizione \Phi, che
  * il certificato limit non conosce. Ma \Phi(v) -> 1 quando v -> +infinito, e
@@ -168563,14 +168563,14 @@ static CkAnswer ck_primitive_integral(const char **text, const char **why, long 
 }
 
 /* =============================================================================
- * 317. LA MEDIA DI UNA FUNZIONE COME INTEGRALE
+ * 417. LA MEDIA DI UNA FUNZIONE COME INTEGRALE
  * =============================================================================
  *
  * A che cosa serve. Il capitolo 21n conosce i momenti di alcune leggi, cioè
  * E[X^j] e qualche variante. E[1/X] sotto la legge uniforme su (1, 2), E[|X|]
  * sotto la normale, E[\ln X] sotto la beta non sono momenti: sono integrali.
  * Qui la media si riduce a un integrale, e l'integrale lo controllano i
- * capitoli 13, 86 e 316. La legge può essere anche una densità scritta
+ * capitoli 13, 86 e 416. La legge può essere anche una densità scritta
  * nell'enunciato.
  *
  *     certificate expectation
@@ -168597,11 +168597,11 @@ static CkAnswer ck_primitive_integral(const char **text, const char **why, long 
  * esiste finito se e solo se converge \int_S |g| k, e vale infinito quando
  * diverge una sola delle due parti. I punti isolati in cui g non è definita
  * hanno misura nulla. Il verificatore legge da sé g e i parametri nel testo
- * dell'enunciato, prende S e k dalla tabella 317a, scrive da sé
+ * dell'enunciato, prende S e k dalla tabella 417a, scrive da sé
  * l'integranda, gli estremi e il valore di un certificato di integrale, e lo
  * fa controllare:
  *
- *   - primitive-integral (316), con convergence absolute: è l'enunciato qui
+ *   - primitive-integral (416), con convergence absolute: è l'enunciato qui
  *     sopra, anche nei casi infiniti;
  *   - global-integral (13e): l'integranda è continua su un intervallo chiuso,
  *     quindi integrabile in valore assoluto;
@@ -168632,14 +168632,14 @@ static CkAnswer ck_primitive_integral(const char **text, const char **why, long 
  * si dichiara positiva nel certificato figlio, a < b tra due lettere si
  * dichiara con ordered, e da a < b con a > 0 si ricava b > 0. Le condizioni scritte nella risposta sono L > 0 e L \ne 0. */
 
-/* 317a. Una legge con densità. Le espressioni sono nella notazione di
+/* 417a. Una legge con densità. Le espressioni sono nella notazione di
  * ck_read(), con x per l'osservazione, p e q per i parametri e g per la
  * costante di normalizzazione; low e high sono gli estremi del sostegno, NULL
  * se infiniti; domain sono le espressioni che la legge vuole positive.
  * normalizer dice che cosa è g: 0 non c'è, 1 è \Gamma(p), 2 è
  * B(p, q) = \Gamma(p)\Gamma(q)/\Gamma(p + q).
  *
- * Warning: è la stessa tabella di law_density[] nel capitolo 317 di main.c,
+ * Warning: è la stessa tabella di law_density[] nel capitolo 417 di main.c,
  * scritta due volte apposta. */
 typedef struct {
     const char *name;
@@ -168659,7 +168659,7 @@ static const CkDensityLaw ck_density_laws[] = {
 
 /* Una media letta dall'enunciato. low e high sono NULL se infiniti; density è
  * la densità nella lettera x, function è g(x). declared è 1 per una densità
- * scritta. claim è 0 per un numero (value), +1, -1 e 2 come nel capitolo 316.
+ * scritta. claim è 0 per un numero (value), +1, -1 e 2 come nel capitolo 416.
  * nonzero sono le lettere che la risposta vuole diverse da zero; quelle
  * positive stanno in ck_positive. ordered sono due lettere a < b per la
  * legge, o zero. */
@@ -168687,7 +168687,7 @@ static const CkNode *ck_ev_fill(const CkNode *n, const CkNode *const *with) {
     return number ? number : copy;
 }
 
-/* Legge un'espressione della tabella 317a. */
+/* Legge un'espressione della tabella 417a. */
 static const CkNode *ck_ev_template(const char *text, const CkNode *const *with) {
     const char *saved = ck_cursor;
     ck_cursor = text;
@@ -169014,7 +169014,7 @@ static CkAnswer ck_expectation(const char **text, const char **why, long long st
 }
 
 /* =============================================================================
- * 318. STIMABILITÀ: QUANDO UN BERSAGLIO È UN POLINOMIO
+ * 418. STIMABILITÀ: QUANDO UN BERSAGLIO È UN POLINOMIO
  * =============================================================================
  *
  * A che cosa serve. Se X ha legge Bin(n, p), la media di uno stimatore T è
@@ -169048,7 +169048,7 @@ static CkAnswer ck_expectation(const char **text, const char **why, long long st
  *
  * g È DEFINITA SU (0, 1). I tagli dividono (0, 1) in parti, e su ognuna i
  * valori assoluti si sciolgono secondo il segno. Il certificato vale se ogni
- * scrittura è regolare sulla sua parte (316b) e continua fino al taglio che la
+ * scrittura è regolare sulla sua parte (416b) e continua fino al taglio che la
  * chiude: allora g è definita anche lì.
  *
  * PERCHÉ BASTA. Su J, un intervallo aperto che incontra (0, 1), g è una
@@ -169074,7 +169074,7 @@ static CkAnswer ck_expectation(const char **text, const char **why, long long st
  * le numerosità ammesse sono quelle del capitolo 21: n >= max(1, grado di g).
  *
  * I figli sono certificati derivative di ordine 1, con le stesse ipotesi di
- * regolarità di 316b, e limit. Il segno di un numero viene dagli intervalli
+ * regolarità di 416b, e limit. Il segno di un numero viene dagli intervalli
  * diadici. */
 
 enum { CK_NP_ORDER = 12, CK_NP_CUTS = 8 };
@@ -169348,10 +169348,10 @@ static CkAnswer ck_estimability(const char **text, const char **why, long long s
 }
 
 /* =============================================================================
- * 319. ENUNCIATI COMPOSTI: MEDIE, PROBABILITÀ E VARIANZE IN UNA FORMULA
+ * 419. ENUNCIATI COMPOSTI: MEDIE, PROBABILITÀ E VARIANZE IN UNA FORMULA
  * =============================================================================
  *
- * A che cosa serve. I capitoli 21 e 317 certificano una media da sola. Qui le
+ * A che cosa serve. I capitoli 21 e 417 certificano una media da sola. Qui le
  * medie stanno dentro un enunciato più grande:
  *
  *     \operatorname{Var}_{X\sim\operatorname{Uniform}(0,1)}(X) = \frac{1}{12}
@@ -169371,7 +169371,7 @@ static CkAnswer ck_estimability(const char **text, const char **why, long long s
  *     point K c q ...          facoltativo: un valore q per ognuna di K lettere
  *     end
  *
- * 319a. LA RISCRITTURA. Il verificatore percorre la sorgente da sinistra a
+ * 419a. LA RISCRITTURA. Il verificatore percorre la sorgente da sinistra a
  * destra. Al posto di \operatorname{Mean}_{X\sim L}(g) e di
  * \operatorname{Prob}_{X\sim L}(A) mette il valore del prossimo figlio, tra
  * parentesi; al posto di \operatorname{Var}_{X\sim L}(g) mette
@@ -169393,7 +169393,7 @@ static CkAnswer ck_estimability(const char **text, const char **why, long long s
  * dovrebbe sapere che i parametri sono nel dominio per ogni X, e il
  * certificato non è controllabile.
  *
- * 319b. I MOMENTI. Il figlio può essere un certificato expectation, oppure
+ * 419b. I MOMENTI. Il figlio può essere un certificato expectation, oppure
  *
  *     certificate moment-mean
  *     version 1
@@ -169420,7 +169420,7 @@ static CkAnswer ck_estimability(const char **text, const char **why, long long s
  * \operatorname{Bin}(n,n) ogni media sarebbe quella giusta, perché non ce n'è
  * nessuna.
  *
- * 319c. IL CONFRONTO. Le lettere rimaste sono i parametri: l'enunciato dice
+ * 419c. IL CONFRONTO. Le lettere rimaste sono i parametri: l'enunciato dice
  * che il confronto vale per tutti i loro valori nel dominio delle leggi, dove
  * i due membri sono definiti. Il segno di L - R si legge dagli intervalli
  * (12c), se non ci sono lettere; altrimenti si prova che L - R è identicamente
@@ -169450,7 +169450,7 @@ typedef struct {
     const CkNode *parameter[2], *function, *letters[256];
 } CkMoment;
 
-/* 319b. Legge "_{X\sim L}(" in *m, dopo \operatorname{Mean} o
+/* 419b. Legge "_{X\sim L}(" in *m, dopo \operatorname{Mean} o
  * \operatorname{Prob}; m->letters è la tabella di r, e d'ora in poi contiene
  * l'osservazione. Ritorna 0 se il testo non ha questa forma. */
 static int ck_moment_open(CkMoment *m, CkScReader *r) {
@@ -169477,7 +169477,7 @@ static int ck_moment_law(CkMoment *m, CkLaWork *work, const char *source) {
     return ck_moment_open(m, &r) && ck_status == CK_ACCEPTED;
 }
 
-/* 319b. Legge \operatorname{Mean}_{X\sim L}(g) in *m; 0 se il testo non ha
+/* 419b. Legge \operatorname{Mean}_{X\sim L}(g) in *m; 0 se il testo non ha
  * questa forma. */
 static int ck_moment_source(CkMoment *m, CkLaWork *work, const char *source) {
     CkScReader r = {.input = {.at = source, .work = work}, .coordinates = m->letters, .tuple = 1, .exponential = 1};
@@ -169568,7 +169568,7 @@ static int ck_moment_growth(const CkNode *n, char x, int exponentials) {
     }
 }
 
-/* 319c. Controlla che gap, senza valori assoluti, sia identicamente zero: due
+/* 419c. Controlla che gap, senza valori assoluti, sia identicamente zero: due
  * valutazioni, come nel capitolo 13. Se non lo è, o non si sa, lo annota. */
 static void ck_comp_zero(const CkNode *gap) {
     size_t mark = ck_used;
@@ -169598,7 +169598,7 @@ static int ck_comp_defined(const CkNode *n) {
     return ck_comp_defined(n->a) && ck_comp_defined(n->b) && ck_comp_defined(n->c);
 }
 
-/* n nella scrittura comune (316c), con le sue costanti controllate. */
+/* n nella scrittura comune (416c), con le sue costanti controllate. */
 static const CkNode *ck_comp_side_form(const CkNode *n) {
     n = ck_common_form(ck_semantic_real(n));
     if (ck_status == CK_ACCEPTED && !ck_comp_defined(n)) ck_unsupported("a constant in a side is not certainly defined");
@@ -169638,7 +169638,7 @@ static void ck_moment_child(CkPbText *out, const CkMoment *m, const CkNode *size
     ck_pb_put(out, "end\n");
 }
 
-/* 319b. La riga general, dopo la sua parola: due lettere nuove n e p, e la
+/* 419b. La riga general, dopo la sua parola: due lettere nuove n e p, e la
  * formula R(n, p) della media di m->function sotto Bin(n, p). Letta nei
  * parametri di m deve dare value. Con la riga over, "D N", la funzione è N / D,
  * con D senza l'osservazione, e R è la media di N. Mette in *size, *chance e
@@ -169666,7 +169666,7 @@ static void ck_moment_general(CkMoment *m, const CkNode *value, const CkNode **s
     if (ck_status == CK_ACCEPTED) ck_comp_zero(ck_pair(CK_SUB, read, value));
 }
 
-/* 319b. Il controllo del certificato moment-mean. */
+/* 419b. Il controllo del certificato moment-mean. */
 static CkAnswer ck_moment_mean(const char **text, const char **why, long long steps, const CkExpected *expected) {
     static _Thread_local char reason[256];
     CkPbText child = {0};
@@ -169681,7 +169681,7 @@ static CkAnswer ck_moment_mean(const char **text, const char **why, long long st
         if (ck_status == CK_ACCEPTED) ck_reject("the source is not the expectation of a law in the table");
     }
 
-    /* La risposta e le condizioni di 319b. */
+    /* La risposta e le condizioni di 419b. */
     CkScReader r = {.input = {.at = answer, .work = &work}, .coordinates = m.letters, .exponential = 1};
     const CkNode *value = ck_status == CK_ACCEPTED ? ck_sc_sum_source(&r) : NULL, *result = value;
     if (value) ck_la_space(&r.input);
@@ -169716,7 +169716,7 @@ static CkAnswer ck_moment_mean(const char **text, const char **why, long long st
     return found;
 }
 
-/* 319a. Una media, una probabilità o una varianza trovata in un testo: head è
+/* 419a. Una media, una probabilità o una varianza trovata in un testo: head è
  * la parola, law il pedice con le graffe, function ciò che sta tra le
  * parentesi, length la lunghezza di tutto; observed la lettera legata. I
  * puntatori vanno dentro il testo di chi chiama. */
@@ -169857,7 +169857,7 @@ static const char *ck_comp_next(CkComposition *c, const CkCompTerm *t, const cha
 }
 
 /* Aggiunge a out i primi length byte di s con ogni termine sostituito dal
- * valore del suo figlio (319a). outer è l'osservazione della media che
+ * valore del suo figlio (419a). outer è l'osservazione della media che
  * contiene s, o 0. */
 static void ck_comp_rewrite(CkComposition *c, CkPbText *out, const char *s, size_t length, char outer) {
     for (size_t i = 0; i < length && ck_status == CK_ACCEPTED;) {
@@ -169875,7 +169875,7 @@ static void ck_comp_rewrite(CkComposition *c, CkPbText *out, const char *s, size
         if (!mean || (variance && !square)) return;
 
         /* Un valore infinito resta senza parentesi: si legge solo se è un
-         * membro intero (319c). */
+         * membro intero (419c). */
         int infinite = !variance && (!strcmp(mean, "+\\infty") || !strcmp(mean, "-\\infty"));
         ck_pb_put(out, variance ? "\\left(\\left(" : infinite ? "" : "\\left(");
         ck_pb_text(out, variance ? square : mean);
@@ -169932,7 +169932,7 @@ static int ck_comp_compare(CkCompSide a, CkCompSide b) {
     return ck_status != CK_ACCEPTED ? 0 : side > 0 ? CK_POSITIVE_BIT : side < 0 ? CK_NEGATIVE_BIT : CK_ZERO_BIT;
 }
 
-/* 319a. Vuole che ogni condizione dei figli segua da una di stated, le condizioni
+/* 419a. Vuole che ogni condizione dei figli segua da una di stated, le condizioni
  * della risposta; con stated NULL, che valga nel punto name = given. Le
  * condizioni della risposta devono valere nel punto. */
 static void ck_comp_conditions(const CkComposition *c, CkLaWork *work, const char *stated, const char *name, const CkNum *given, int points) {
@@ -170043,7 +170043,7 @@ done:;
 }
 
 /* =============================================================================
- * 320. IL MASSIMO DI UNA FUNZIONE E LA MASSIMA VEROSIMIGLIANZA
+ * 420. IL MASSIMO DI UNA FUNZIONE E LA MASSIMA VEROSIMIGLIANZA
  * =============================================================================
  *
  * A che cosa serve. Una stima di massima verosimiglianza è il punto in cui una
@@ -170073,19 +170073,19 @@ done:;
  *     above U  below V             t0 meno l'estremo inferiore, e il superiore meno t0
  *     end
  *
- * Con più variabili ci sono più tappe (320e): prima di ognuna, tranne
+ * Con più variabili ci sono più tappe (420e): prima di ognuna, tranne
  * l'ultima, le righe "eliminate v" e "at E"; poi le stesse righe da score a
- * below. Se l'ultimo punto è una radice senza formula (320f), dopo score ci
+ * below. Se l'ultimo punto è una radice senza formula (420f), dopo score ci
  * sono "factor P" e le righe "term ...", con above e below dove servono.
  *
- * 320a. IL MASSIMO INTERNO. Su un intervallo aperto I la funzione \ell è
+ * 420a. IL MASSIMO INTERNO. Su un intervallo aperto I la funzione \ell è
  * derivabile, \ell'(t) = (A - h(t)) P(t) con P > 0 e h' > 0, e t0 è un punto
  * di I con h(t0) = A. Allora h(t) < A prima di t0 e h(t) > A dopo: \ell cresce
  * fino a t0 e poi cala, quindi t0 è l'unico punto di massimo su I. Per argmin
  * si guarda -\ell. Con h(t) = t si hanno le medie; con h(t) = e^t, o t^2, la
  * stessa prova vale per un parametro scritto in un altro modo.
  *
- * 320b. LA DERIVATA. La densità è un prodotto di fattori positivi, e
+ * 420b. LA DERIVATA. La densità è un prodotto di fattori positivi, e
  * \partial_t \ln f si calcola fattore per fattore. Un fattore senza t, come
  * 1/\Gamma(a) o un coefficiente binomiale, dà zero: per questo nella tabella
  * basta la lettera g. La somma sul campione si controlla per linearità: se
@@ -170093,7 +170093,7 @@ done:;
  * T_j(x) al posto di S_j e 1 al posto di n si ottiene \partial_t \ln f(x;t),
  * allora sommando su x = X_1, ..., X_n si ottiene D.
  *
- * 320c. IL MASSIMO AL BORDO. Se un estremo B(t) del sostegno dipende da t la
+ * 420c. IL MASSIMO AL BORDO. Se un estremo B(t) del sostegno dipende da t la
  * verosimiglianza è zero quando un'osservazione ne resta fuori. Con B
  * crescente, tutte stanno sotto B(t) se e solo se t >= t0, dove B(t0) è il
  * massimo del campione; lì \ell' = -Q < 0, e il massimo è in t0. Per l'estremo
@@ -170101,7 +170101,7 @@ done:;
  * sostegno chiuso: con l'intervallo aperto t0 sarebbe un estremo superiore non
  * raggiunto.
  *
- * 320d. I SEGNI. P > 0, R > 0, U > 0 e V > 0 si leggono dalla forma con cui
+ * 420d. I SEGNI. P > 0, R > 0, U > 0 e V > 0 si leggono dalla forma con cui
  * sono scritti (ck_global_signs()), a partire dai fatti noti: t sta in I, i
  * parametri senza t stanno nel dominio della legge, le osservazioni nel
  * sostegno, n > 0, e le condizioni scritte dopo il valore. Una differenza è
@@ -170110,9 +170110,9 @@ done:;
  * massimo o di un minimo del campione i segni delle osservazioni. Ogni fatto è
  * una quantità a sé: due fatti positivi non dicono niente della loro
  * differenza. Che ogni scrittura sia uguale a ciò che dice di essere è
- * un'identità controllata a parte (319c).
+ * un'identità controllata a parte (419c).
  *
- * 320e. PIÙ VARIABILI, UNA ALLA VOLTA. Il pedice è un elenco di intervalli,
+ * 420e. PIÙ VARIABILI, UNA ALLA VOLTA. Il pedice è un elenco di intervalli,
  * come m\in\mathbb{R}, s>0; un estremo può contenere altre variabili, come in
  * a\in\mathbb{R}, b>a. Si elimina una variabile v: per ogni valore delle altre,
  * la funzione di v ha un solo massimo, in v = E. Resta il profilo g, la
@@ -170135,7 +170135,7 @@ done:;
  * quindi X_i - a >= 0: sono fatti deboli, >= 0 e non > 0, e valgono solo lì. Il
  * punto finale deve soddisfarli.
  *
- * 320f. UNA RADICE SENZA FORMULA. La forma della Gamma risolve un'equazione
+ * 420f. UNA RADICE SENZA FORMULA. La forma della Gamma risolve un'equazione
  * con la digamma \psi = \Gamma'/\Gamma, che non si inverte. La risposta è
  * allora l'insieme \{k>0\mid h(k)=A\}, e il certificato dice che ha un
  * elemento solo: \ell' = (A - h) P con P > 0, h cresce, e A sta tra i limiti di
@@ -170167,7 +170167,7 @@ done:;
 
 enum { CK_MX_FACTS = 24, CK_MX_FACT_LETTER = 8, CK_MX_STATISTICS = 16, CK_MX_SAMPLE = 32, CK_MX_MODULI = 15, CK_MX_MODULUS_LETTER = '!', CK_MX_SHAPE = 9, CK_MX_VARIABLES = 8 };
 
-/* Le leggi discrete, nella notazione di ck_density_laws[] (317a): g raccoglie
+/* Le leggi discrete, nella notazione di ck_density_laws[] (417a): g raccoglie
  * i fattori che non dipendono dal secondo parametro (o dall'unico). Qui
  * normalizer è 1 se il primo parametro sta in quei fattori, e perciò non può
  * contenere t. */
@@ -170193,9 +170193,9 @@ typedef struct {
  * elencato in sample. fact sono espressioni positive; indicated il nome della
  * lettera X del campione. variable sono le lettere rispetto a cui si cerca il
  * massimo, ends i loro intervalli, free quelle che il valore dichiarato lascia
- * libere (321c, e 320f per la radice), settled il valore di quelle eliminate, e
+ * libere (421c, e 420f per la radice), settled il valore di quelle eliminate, e
  * plain[X] la lettera nuova che nei conti sta per X_{i}, 0 se X non è
- * osservata. Il bit i di weak dice che fact[i] è solo >= 0 (320e). level e
+ * osservata. Il bit i di weak dice che fact[i] è solo >= 0 (420e). level e
  * target sono i due membri di una radice senza formula, NULL se non c'è. */
 typedef struct {
     unsigned weak;
@@ -170399,7 +170399,7 @@ static void ck_mx_fact(CkOptimum *o, const CkNode *n) {
     ck_mx_store(o, n, CK_MX_STRICT);
 }
 
-/* 320b. La derivata di n rispetto alla lettera t. */
+/* 420b. La derivata di n rispetto alla lettera t. */
 static const CkNode *ck_mx_derivative(const CkNode *n, char t) {
     if (ck_status != CK_ACCEPTED || !ck_mentions(n, t)) return ck_number_node(0);
     const CkNode *da = n->a ? ck_mx_derivative(n->a, t) : NULL, *db = n->b ? ck_mx_derivative(n->b, t) : NULL;
@@ -170432,7 +170432,7 @@ static const CkNode *ck_mx_derivative(const CkNode *n, char t) {
     return ck_number_node(0);
 }
 
-/* 320b. La derivata di \ln n rispetto a t, per n > 0 prodotto di fattori
+/* 420b. La derivata di \ln n rispetto a t, per n > 0 prodotto di fattori
  * positivi. */
 static const CkNode *ck_mx_score(const CkNode *n, char t) {
     if (ck_status != CK_ACCEPTED || !ck_mentions(n, t)) return ck_number_node(0);
@@ -170637,7 +170637,7 @@ static int ck_mx_source(CkOptimum *o, CkLaWork *work, char *source, const char *
 }
 
 /* I fatti sul campione: le osservazioni stanno nel sostegno. Un estremo che
- * contiene una variabile si guarda in 320c e 320e; se quello inferiore è
+ * contiene una variabile si guarda in 420c e 420e; se quello inferiore è
  * positivo lo sono anche le osservazioni, dove la verosimiglianza non è zero. */
 static void ck_mx_support(CkOptimum *o) {
     const CkNode *end[2] = {o->from, o->to};
@@ -170795,7 +170795,7 @@ static int ck_mx_point(CkOptimum *o, CkScReader *r, const CkNode **point) {
     return count == 1 || ck_la_take(&r->input, ")");
 }
 
-/* 320f. Legge \{t\in I\mid h = A\}, o \{(P,t)\mid t\in I, h = A\} con più
+/* 420f. Legge \{t\in I\mid h = A\}, o \{(P,t)\mid t\in I, h = A\} con più
  * variabili: I è l'intervallo del pedice, t la variabile lasciata libera, P le
  * altre coordinate, che possono contenerla. */
 static int ck_mx_root(CkOptimum *o, CkScReader *r, const CkNode **point) {
@@ -170824,7 +170824,7 @@ static int ck_mx_root(CkOptimum *o, CkScReader *r, const CkNode **point) {
     return (o->level = ck_sc_sum_source(r)) && ck_la_take(s, "=") && (o->target = ck_sc_sum_source(r)) && !ck_mx_varies(o, o->target) && ck_la_take(s, "\\}");
 }
 
-/* Legge in point il valore, un punto o l'insieme di una radice (320f), e le
+/* Legge in point il valore, un punto o l'insieme di una radice (420f), e le
  * condizioni L > 0. Ritorna 0 se non è scritto così. */
 static int ck_mx_value(CkOptimum *o, CkLaWork *work, char *text, const CkNode **point, int *conditions) {
     static const char joint[] = "\\quad\\text{for }";
@@ -170927,7 +170927,7 @@ static void ck_mx_domain(CkOptimum *o) {
     }
 }
 
-/* 320b. Controlla che total sia la somma sul campione di one, dove le lettere
+/* 420b. Controlla che total sia la somma sul campione di one, dove le lettere
  * delle osservazioni stanno per X_{i}: total è lineare nelle statistiche e in
  * n, e con gli addendi al posto delle somme e 1 al posto di n diventa one. */
 static void ck_mx_total(CkOptimum *o, const CkNode *total, const CkNode *one) {
@@ -170942,8 +170942,8 @@ static void ck_mx_total(CkOptimum *o, const CkNode *total, const CkNode *one) {
     ck_mx_identity(o, ck_ev_fill(total, with), one);
 }
 
-/* 320b. Controlla che score sia la derivata di \ell rispetto a t. La funzione è
- * derivabile in tutte le variabili insieme, come vuole 320e. */
+/* 420b. Controlla che score sia la derivata di \ell rispetto a t. La funzione è
+ * derivabile in tutte le variabili insieme, come vuole 420e. */
 static void ck_mx_check_score(CkOptimum *o, const CkNode *score) {
     char t = (char)o->t;
     int kinked = 0;
@@ -170968,7 +170968,7 @@ static void ck_mx_check_score(CkOptimum *o, const CkNode *score) {
     ck_mx_identity(o, score, sum);
 }
 
-/* 320c. Controlla che value sia dove l'estremo del sostegno tocca il campione;
+/* 420c. Controlla che value sia dove l'estremo del sostegno tocca il campione;
  * ritorna l'estremo, con *side +1 per il superiore e -1 per l'inferiore. */
 static const CkNode *ck_mx_boundary(CkOptimum *o, const CkNode *value, int *side) {
     char t = (char)o->t;
@@ -170996,7 +170996,7 @@ static const CkNode *ck_mx_boundary(CkOptimum *o, const CkNode *value, int *side
     return end;
 }
 
-/* I testi di un certificato di questo capitolo o del 321, posseduti: la
+/* I testi di un certificato di questo capitolo o del 421, posseduti: la
  * richiesta, la risposta, il punto, e il punto con le lettere delle
  * statistiche al posto delle somme. */
 typedef struct {
@@ -171068,7 +171068,7 @@ static CkAnswer ck_mx_finish(CkOptimum *o, CkOptimumText *t, const char **text, 
     return found;
 }
 
-/* 320f. Verso un estremo e dell'intervallo (NULL se infinito) l'addendo c F(u),
+/* 420f. Verso un estremo e dell'intervallo (NULL se infinito) l'addendo c F(u),
  * con F del tipo kind (0 psi, 1 psilog, 2 psishift, 3 log, 4 power) tende
  * all'infinito, e allora ritorna 1, o a un limite, che va in *limit. shift è b,
  * o l'esponente r di segno by. u è affine e positiva dentro l'intervallo: verso
@@ -171104,7 +171104,7 @@ static int ck_mx_side(CkOptimum *o, const CkNode *n) {
     return signs == CK_POSITIVE_BIT ? 1 : signs == CK_NEGATIVE_BIT ? -1 : 0;
 }
 
-/* 320f. Controlla che la derivata score sia (A - h) P, con h = A i due membri
+/* 420f. Controlla che la derivata score sia (A - h) P, con h = A i due membri
  * della radice, che h cresca e che A stia tra i suoi limiti. */
 static void ck_mx_unique(CkOptimum *o, const CkNode *score) {
     static const char *const kinds[] = {"psi", "psilog", "psishift", "log", "power"};
@@ -171196,7 +171196,7 @@ static void ck_mx_agree(CkOptimum *o, const CkNode *a, const CkNode *b) {
     if (ck_status == CK_ACCEPTED) ck_mx_identity(o, ck_common_form(ck_semantic_real(a)), ck_common_form(b));
 }
 
-/* Una tappa (320a, 320c, 320f): dove le variabili già eliminate hanno il
+/* Una tappa (420a, 420c, 420f): dove le variabili già eliminate hanno il
  * valore settled, la funzione di t ha un solo massimo, in point. */
 static void ck_mx_stage(CkOptimum *o, const CkNode *point) {
     char t = (char)o->t;
@@ -171246,7 +171246,7 @@ static void ck_mx_stage(CkOptimum *o, const CkNode *point) {
     }
 }
 
-/* 320e. Legge "eliminate v" e "at E", e ritorna E: un'espressione derivabile
+/* 420e. Legge "eliminate v" e "at E", e ritorna E: un'espressione derivabile
  * nelle variabili che restano. NULL se è scritta male. */
 static const CkNode *ck_mx_eliminate(CkOptimum *o) {
     const char *v = ck_status == CK_ACCEPTED && ck_word("eliminate") ? (ck_skip(), *ck_cursor) ? strchr(o->variable, *ck_cursor) : NULL : NULL;
@@ -171264,7 +171264,7 @@ static const CkNode *ck_mx_eliminate(CkOptimum *o) {
     return ck_status == CK_ACCEPTED ? at : NULL;
 }
 
-/* 320e. Le tappe, una per variabile: l'ultima ha il suo punto in point. Alla
+/* 420e. Le tappe, una per variabile: l'ultima ha il suo punto in point. Alla
  * fine le coordinate eliminate devono essere quelle scritte, e i fatti deboli
  * devono valere nel punto finale. */
 static void ck_mx_stages(CkOptimum *o, const CkNode *const *point) {
@@ -171323,7 +171323,7 @@ done:
 }
 
 /* =============================================================================
- * 321. I MINIMI QUADRATI COME COMPLETAMENTO DEI QUADRATI
+ * 421. I MINIMI QUADRATI COME COMPLETAMENTO DEI QUADRATI
  * =============================================================================
  *
  * A che cosa serve. La retta di regressione è il punto (a, b) in cui una somma
@@ -171337,23 +171337,23 @@ done:
  *
  *     certificate completed-squares
  *     version 1
- *     source N ...  answer N ...  value N ...   come nel capitolo 320
- *     statistic S sum, summand N ...            come nel capitolo 320
+ *     source N ...  answer N ...  value N ...   come nel capitolo 420
+ *     statistic S sum, summand N ...            come nel capitolo 420
  *     total D                una riga per ogni somma sul campione, in ordine
- *     change v F             facoltative: una scrittura monotona di v (321d)
+ *     change v F             facoltative: una scrittura monotona di v (421d)
  *     order v_1 ... v_k      le variabili, in un ordine qualunque
  *     weight d_j             poi le k - j righe "shear s_{jl}", l > j; una
  *                            weight per ogni variabile non libera
  *     least c                il valore minimo
  *     end
  *
- * 321a. LE SOMME SUL CAMPIONE. La sorgente è una somma di termini
+ * 421a. LE SOMME SUL CAMPIONE. La sorgente è una somma di termini
  * C \sum_{i=1}^{n} F(X_{i}, Y_{i}, ...), con C senza osservazioni, e di
  * un'espressione R senza osservazioni. D è una di quelle somme, senza C,
  * scritta con le statistiche: è lineare in quelle e in n, e l'addendo si
- * confronta con F (320b). Una somma con estremi numerici si scrive per intero.
+ * confronta con F (420b). Una somma con estremi numerici si scrive per intero.
  *
- * 321b. IL COMPLETAMENTO. Sia q la funzione, con le D al posto delle somme (o
+ * 421b. IL COMPLETAMENTO. Sia q la funzione, con le D al posto delle somme (o
  * la sua opposta per argmax), t il punto
  * dichiarato e u_j = v_j - t_j. Il verificatore controlla l'identità
  *
@@ -171367,7 +171367,7 @@ done:
  * secondo peso è (n \sum X_i^2 - (\sum X_i)^2)/n, positivo quando le X_i non
  * sono tutte uguali.
  *
- * 321c. PIÙ PUNTI DI MINIMO. Se i quadrati sono r < k, le ultime k - r variabili
+ * 421c. PIÙ PUNTI DI MINIMO. Se i quadrati sono r < k, le ultime k - r variabili
  * dell'ordine sono libere, e value è un insieme:
  *
  *     \{(2-b,b)\mid b\in\mathbb{R}\}
@@ -171379,7 +171379,7 @@ done:
  * identicamente zero: allora è quello. Nell'identità t è il punto scritto con
  * zero al posto delle variabili libere.
  *
- * 321d. MODELLI NON LINEARI. Una variabile v può comparire attraverso una
+ * 421d. MODELLI NON LINEARI. Una variabile v può comparire attraverso una
  * funzione F definita e strettamente monotona su \mathbb{R}, come e^v o v^3. Al
  * posto di u_j = v_j - t_j si prende allora F(v_j) - F(t_j): l'identità e i
  * segni si controllano come prima, le forme danno F(v_j) = F(t_j), e una
@@ -171424,7 +171424,7 @@ static int ck_sq_variables(CkOptimum *o, CkLaSource *s) {
 /* Aggiunge term alla somma *sum. */
 static void ck_sq_add(const CkNode **sum, const CkNode *term) { *sum = *sum ? ck_pair(CK_ADD, *sum, term) : term; }
 
-/* 321a. Legge una somma dopo \sum, moltiplicata per by. Con l'estremo n è sul
+/* 421a. Legge una somma dopo \sum, moltiplicata per by. Con l'estremo n è sul
  * campione, e l'indice è i, che compare solo in X_{i}; con due interi si scrive
  * per intero. */
 static int ck_sq_sum(CkSquares *q, CkScReader *r, const CkNode *by) {
@@ -171529,7 +171529,7 @@ static const CkNode *ck_sq_line(CkOptimum *o, const char *word) {
     return ck_status == CK_ACCEPTED ? n : NULL;
 }
 
-/* 321d. La direzione in cui n, funzione della sola v, è strettamente monotona
+/* 421d. La direzione in cui n, funzione della sola v, è strettamente monotona
  * su tutto \mathbb{R}: +1, -1, o 0 se non lo si vede dalla sua forma. Una somma
  * di due funzioni che vanno nella stessa direzione ci va anche lei. */
 static int ck_sq_monotone(const CkNode *n, char v) {
@@ -171569,7 +171569,7 @@ static const CkNode *ck_sq_changed(const CkNode *f, char v, const CkNode *value)
     return logarithm && ck_mx_equal(n->a, logarithm) ? logarithm->a : n;
 }
 
-/* 321c. Se value è un insieme \{P\mid v\in\mathbb{R}, ...\}, mette in o->free le
+/* 421c. Se value è un insieme \{P\mid v\in\mathbb{R}, ...\}, mette in o->free le
  * variabili libere e in *plain il testo P con le condizioni; altrimenti copia
  * value. Ritorna 0 se l'insieme è scritto male. */
 static int ck_sq_set(CkOptimum *o, CkLaWork *work, const char *value, CkPbText *plain) {
@@ -171589,7 +171589,7 @@ static int ck_sq_set(CkOptimum *o, CkLaWork *work, const char *value, CkPbText *
     return 1;
 }
 
-/* 321b. Legge cambi, pesi e forme, e ritorna c + \sum_j d_j (u_j + ...)^2. Le
+/* 421b. Legge cambi, pesi e forme, e ritorna c + \sum_j d_j (u_j + ...)^2. Le
  * variabili libere devono essere le ultime, e il punto annullare le forme. */
 static const CkNode *ck_sq_forms(CkOptimum *o, const CkNode *const *point) {
     int count = (int)strlen(o->variable), squares = count - (int)strlen(o->free), used = 0;
@@ -171707,10 +171707,10 @@ done:
 }
 
 /* =============================================================================
- * 324. IL MINIMO GLOBALE DI UNA FUNZIONE DI UNA VARIABILE
+ * 424. IL MINIMO GLOBALE DI UNA FUNZIONE DI UNA VARIABILE
  * =============================================================================
  *
- * A che cosa serve. Il capitolo 320 vuole una derivata che cambia segno una
+ * A che cosa serve. Il capitolo 420 vuole una derivata che cambia segno una
  * volta sola. Non ce l'hanno |1-m| + |3-m| + |5-m|, che non è derivabile, né
  * t^4 - 2t^2, che ha due punti di minimo, né la verosimiglianza di una legge di
  * Cauchy, che può avere molti massimi:
@@ -171718,7 +171718,7 @@ done:
  *     \operatorname{argmin}_{t\in\mathbb{R}}(t^{4}-2t^{2}) = \{-1, 1\}
  *     \operatorname{MLE}_{m\in\mathbb{R}}(1,3,8\sim\operatorname{Laplace}(m,2)) = 3
  *
- * 324a. DUE INSIEMI BASTANO. Siano \phi una funzione su D, S = \{\phi <= m\}, e
+ * 424a. DUE INSIEMI BASTANO. Siano \phi una funzione su D, S = \{\phi <= m\}, e
  * p un punto di D con \phi(p) = m. Se \{\phi < m\} è vuoto allora m è il minimo
  * di \phi su D, e S è l'insieme di tutti i punti in cui è raggiunto. Le due
  * affermazioni su insiemi sono richieste che il programma sa già risolvere, con
@@ -171726,12 +171726,12 @@ done:
  *
  *     certificate global-extremum
  *     version 1
- *     source N ...   answer N ...   value N ...    come nel capitolo 320
+ *     source N ...   answer N ...   value N ...    come nel capitolo 420
  *     objective N ...              \phi, in esadecimale
  *     level N ...                  m
  *     request, written, child-bytes     \{t\in\mathbb{R}\mid D\land \phi\le m\}
  *     request, written, child-bytes     \{t\in\mathbb{R}\mid D\land \phi<m\}
- *     domain G                     facoltative, come nel capitolo 320
+ *     domain G                     facoltative, come nel capitolo 420
  *     scale c                      f(t) - f(p) = c (\phi(t) - \phi(p))
  *       oppure log c  score D      f' = D = c \phi'/\phi, con \phi > 0
  *     witness p
@@ -171740,7 +171740,7 @@ done:
  * Le richieste non si leggono: il verificatore le scrive da sé, con il pedice
  * della sorgente, \phi e m, e vuole che siano uguali carattere per carattere.
  *
- * 324b. DALLA FUNZIONE A \phi. La f della sorgente può avere altre lettere e
+ * 424b. DALLA FUNZIONE A \phi. La f della sorgente può avere altre lettere e
  * costanti che non spostano il minimo. Con scale, f(t) - f(p) e
  * \phi(t) - \phi(p) differiscono per il fattore c, che non contiene t e ha un
  * segno certo: con c > 0 i minimi di f sono quelli di \phi, con c < 0 i massimi.
@@ -171753,7 +171753,7 @@ done:
  * argmax e MLE), o l'insieme di tutti questi punti se è scritto come un
  * insieme. Con answer true o false la risposta riguarda l'uguaglianza. */
 
-/* 324b. \ln n senza gli addendi che non contengono t, per n > 0 prodotto di
+/* 424b. \ln n senza gli addendi che non contengono t, per n > 0 prodotto di
  * fattori positivi. */
 static const CkNode *ck_gx_log(const CkNode *n, char t) {
     if (ck_status != CK_ACCEPTED || !ck_mentions(n, t)) return ck_number_node(0);
@@ -171766,7 +171766,7 @@ static const CkNode *ck_gx_log(const CkNode *n, char t) {
     }
 }
 
-/* 324a. 1 se request è la richiesta \{t\in\mathbb{R}\mid D\land \phi R m\}. */
+/* 424a. 1 se request è la richiesta \{t\in\mathbb{R}\mid D\land \phi R m\}. */
 static int ck_gx_asks(const CkOptimum *o, const char *request, const char *where, size_t length, const char *phi, const char *relation, const char *level) {
     CkPbText own = {0};
     ck_pb_put(&own, "\\{%c\\in\\mathbb{R}\\mid ", o->t);
@@ -171821,7 +171821,7 @@ static const CkNode *ck_gx_read(CkOptimum *o, CkLaWork *work, const char *text, 
     return ck_status == CK_ACCEPTED ? ck_semantic_real(n) : NULL;
 }
 
-/* 324b. Controlla che i minimi della funzione siano quelli di sign \phi, e
+/* 424b. Controlla che i minimi della funzione siano quelli di sign \phi, e
  * ritorna sign: +1 o -1. */
 static int ck_gx_link(CkOptimum *o, const CkNode *phi, const CkNode **witness) {
     char t = (char)o->t;
@@ -171856,7 +171856,7 @@ static int ck_gx_link(CkOptimum *o, const CkNode *phi, const CkNode **witness) {
 }
 
 /* Legge una richiesta la cui funzione contiene somme con estremi numerici, che
- * il capitolo 321 scrive per intero, sulla sola variabile di o->variable. */
+ * il capitolo 421 scrive per intero, sulla sola variabile di o->variable. */
 static int ck_gx_sums(CkOptimum *o, CkLaWork *work, char *source, const char **claim) {
     CkSquares q = {.of = *o};
     for (int k = 0; k < 128; k++) if (isalpha(k) && k != 'e' && k != 'i') q.of.letters[k] = ck_tp_variable(k);
@@ -171932,7 +171932,7 @@ done:
 }
 
 /* =============================================================================
- * 325. SVILUPPI ASINTOTICI
+ * 425. SVILUPPI ASINTOTICI
  * =============================================================================
  *
  * A che cosa serve. Di (1 - t/n)^n, per n che va all'infinito, non si legge il
@@ -171942,9 +171942,9 @@ done:
  *     n \ln(1 - t/n) = u^{-1} (-t u - t^2 u^2/2 - ...) = -t - t^2 u/2 - ...
  *
  * e il limite è e^{-t}. Lo stesso conto dà il metodo delta della statistica
- * (capitolo 326), dove i coefficienti contengono altre lettere.
+ * (capitolo 426), dove i coefficienti contengono altre lettere.
  *
- * 325a. CHE COSA È UNO SVILUPPO. Sia z il vettore delle altre lettere, vicino a
+ * 425a. CHE COSA È UNO SVILUPPO. Sia z il vettore delle altre lettere, vicino a
  * un punto z_0, e \lambda = \ln u. Che f abbia lo sviluppo
  *
  *     f = \sum_{low <= k < top} c_k(z, \lambda) u^k + R
@@ -171961,7 +171961,7 @@ done:
  * nullo è c_k con k < 0, e il suo segno è certo e senza \lambda, |f| tende
  * all'infinito con quel segno.
  *
- * 325b. LE OPERAZIONI. Somma e prodotto di due sviluppi sono sviluppi, con i
+ * 425b. LE OPERAZIONI. Somma e prodotto di due sviluppi sono sviluppi, con i
  * coefficienti di sempre; top scende a quello che si conosce. Per le altre, sia
  * u^m (c_0 + c_1 u + ...) la funzione dopo aver tolto i coefficienti
  * identicamente nulli, e si chieda che c_0 in z_0 non contenga \lambda e abbia un
@@ -172247,7 +172247,7 @@ static int ck_as_raise(CkAsymptotic *a, const CkNode *n, CkExpansion *e) {
     return ck_status == CK_ACCEPTED;
 }
 
-/* 325b. Mette in *e lo sviluppo di n. Ritorna 0, con il motivo annotato, se
+/* 425b. Mette in *e lo sviluppo di n. Ritorna 0, con il motivo annotato, se
  * non lo trova. */
 static int ck_as_expand(CkAsymptotic *a, const CkNode *n, CkExpansion *e) {
     CkExpansion x, y;
@@ -172294,7 +172294,7 @@ static int ck_as_expand(CkAsymptotic *a, const CkNode *n, CkExpansion *e) {
     return 0;
 }
 
-/* 325a. Il limite di n: *value, o NULL se è infinito, e allora il risultato è
+/* 425a. Il limite di n: *value, o NULL se è infinito, e allora il risultato è
  * il suo segno. Ritorna 0 anche se non si trova, con il motivo annotato. */
 static int ck_as_limit(CkAsymptotic *a, const CkNode *n, const CkNode **value) {
     CkExpansion e;
@@ -172312,7 +172312,7 @@ static int ck_as_limit(CkAsymptotic *a, const CkNode *n, const CkNode **value) {
 }
 
 /* =============================================================================
- * 322. IL LIMITE DI UNA MEDIA
+ * 422. IL LIMITE DI UNA MEDIA
  * =============================================================================
  *
  * A che cosa serve. La statistica asintotica chiede che cosa succede a una
@@ -172327,20 +172327,20 @@ static int ck_as_limit(CkAsymptotic *a, const CkNode *n, const CkNode **value) {
  *     certificate expectation-limit
  *     version 1
  *     source N ...  answer N ...  value N ...    la richiesta, la risposta, il limite
- *     children K ...                             come nel capitolo 319
- *     limit-bytes N e un certificato limit       (322d)
+ *     children K ...                             come nel capitolo 419
+ *     limit-bytes N e un certificato limit       (422d)
  *     near R                                     un intero positivo
  *     witness K c q ...                          K >= 0 lettere con un valore
- *     split s k U w E                            (322e), zero o più volte
- *     continuous s k U F                         (322c), se manca limit-bytes
- *     expansion u r K, poi righe hint E          (322f), al posto delle ultime due
+ *     split s k U w E                            (422e), zero o più volte
+ *     continuous s k U F                         (422c), se manca limit-bytes
+ *     expansion u r K, poi righe hint E          (422f), al posto delle ultime due
  *     end
  *
- * 322a. LA SOSTITUZIONE. È quella del capitolo 319, dentro il limite: dà una
+ * 422a. LA SOSTITUZIONE. È quella del capitolo 419, dentro il limite: dà una
  * funzione G(v), uguale a quella della sorgente per tutti i v e tutte le altre
  * lettere con cui i parametri delle leggi stanno nel loro dominio.
  *
- * 322b. DOVE LE LEGGI SONO DEFINITE. Un limite ha senso se la funzione è
+ * 422b. DOVE LE LEGGI SONO DEFINITE. Un limite ha senso se la funzione è
  * definita vicino al punto. Le condizioni di dominio senza v sono ipotesi sulle
  * altre lettere, e così quelle della forma a v^j > 0, se v è positiva vicino al
  * punto: allora a > 0. Perché non siano impossibili insieme, witness dà un valore a
@@ -172352,7 +172352,7 @@ static int ck_as_limit(CkAsymptotic *a, const CkNode *n, const CkNode **value) {
  * esiste solo sotto condizioni, come E[X^n] = 1/(n + 1) per n > -1, le aggiunge
  * a queste.
  *
- * 322c. PER CONTINUITÀ. Sia v = 1/s, v = -1/s oppure v = a + s, e sia k >= 0
+ * 422c. PER CONTINUITÀ. Sia v = 1/s, v = -1/s oppure v = a + s, e sia k >= 0
  * un intero. U è una scrittura di G(v(s)) s^k definita e continua anche in
  * s = 0: si controlla che sia la stessa funzione, che in s = 0 ogni sua parte
  * sia definita, e che i divisori, gli argomenti dei logaritmi e delle radici
@@ -172368,15 +172368,15 @@ static int ck_as_limit(CkAsymptotic *a, const CkNode *n, const CkNode **value) {
  * sia zero: lo è quello i cui termini hanno tutti lo stesso segno e solo
  * lettere positive.
  *
- * 322d. CON IL CAPITOLO 14. Se l'unica lettera è v, il limite può venire da un
+ * 422d. CON IL CAPITOLO 14. Se l'unica lettera è v, il limite può venire da un
  * certificato limit, che si verifica da solo; qui si controlla che parli della
  * stessa funzione, dello stesso punto e dello stesso valore.
  *
- * 322e. PER CASI. Il segno di U(0) può dipendere dalle altre lettere: di
+ * 422e. PER CASI. Il segno di U(0) può dipendere dalle altre lettere: di
  * n m, con n -> +\infty, il limite è +\infty, 0 o -\infty secondo il segno di m.
  * La riga split dice che H s^k = U, con U continua in s = 0 e U(0) = w E, w > 0
  * e k > 0; H è all'inizio G(v(s)). Allora
- *   - dove E > 0 e dove E < 0 il limite è infinito, come in 322c; dai due lati,
+ *   - dove E > 0 e dove E < 0 il limite è infinito, come in 422c; dai due lati,
  *     con k dispari, non c'è;
  *   - dove E = 0 la funzione è uguale a H - w E / s^k, che prende il posto di H
  *     per le righe seguenti. Se E è una lettera sola, vale 0, e si sostituisce.
@@ -172384,9 +172384,9 @@ static int ck_as_limit(CkAsymptotic *a, const CkNode *n, const CkNode **value) {
  * lettere. value li elenca nell'ordine, separati da ";\quad", ognuno con le sue
  * condizioni dopo "\quad\text{for }"; un caso che i segni noti escludono manca.
  *
- * 322f. CON UNO SVILUPPO. Di (1 - t/n)^n nessuna scrittura è continua in u = 0:
+ * 422f. CON UNO SVILUPPO. Di (1 - t/n)^n nessuna scrittura è continua in u = 0:
  * con n = u^{-r}, v = -u^{-r} o v = a \pm u^r, e u > 0, il limite è quello che dà
- * il capitolo 325 con K coefficienti. Lo sviluppo dice anche che G è definita
+ * il capitolo 425 con K coefficienti. Lo sviluppo dice anche che G è definita
  * vicino al punto.
  *
  * Il teorema. Per ogni valore delle altre lettere con cui le leggi sono definite, e
@@ -172472,7 +172472,7 @@ static int ck_el_positive(const CkPrimEnd end[2], char v, const CkNode *n) {
     return sign && sign == ck_prim_polynomial_sign(end, v, ck_el_polynomial(&part[1], v));
 }
 
-/* 322b. Vuole che need, con i valori dei testimoni, sia positiva in tutto
+/* 422b. Vuole che need, con i valori dei testimoni, sia positiva in tutto
  * l'intorno del punto. */
 static void ck_el_nearby(const CkEvPoint *p, const CkNode *need) {
     CkNum reach = ck_num_int(p->near), step = p->infinite ? reach : ck_num_inv(reach);
@@ -172490,7 +172490,7 @@ static void ck_el_nearby(const CkEvPoint *p, const CkNode *need) {
     }
 }
 
-/* 322b. Vuole che size, il numero di prove di una binomiale con i testimoni al
+/* 422b. Vuole che size, il numero di prove di una binomiale con i testimoni al
  * posto delle lettere, sia un intero per ogni valore di v che il limite vede. */
 static void ck_el_trials(const CkEvPoint *p, const CkNode *size) {
     if (ck_status != CK_ACCEPTED) return;
@@ -172504,7 +172504,7 @@ static void ck_el_trials(const CkEvPoint *p, const CkNode *size) {
     if (u.degree > 0 && p->infinite != 1) ck_reject("the number of trials is an integer, and has no values near the point");
 }
 
-/* 322b. Controlla che need > 0, con i testimoni name = given, valga
+/* 422b. Controlla che need > 0, con i testimoni name = given, valga
  * nell'intorno, e ritorna need con quei valori. */
 static const CkNode *ck_el_need(const CkEvPoint *p, const CkNode *need, const char *name, const CkNum *given, int count) {
     for (int j = 0; j < count; j++) need = ck_prim_at(need, name[j], ck_num_tree(given[j]));
@@ -172513,7 +172513,7 @@ static const CkNode *ck_el_need(const CkEvPoint *p, const CkNode *need, const ch
     return need;
 }
 
-/* 322b. Controlla i domini delle leggi dei figli, e le condizioni dei loro valori;
+/* 422b. Controlla i domini delle leggi dei figli, e le condizioni dei loro valori;
  * quelle senza v, o in cui v è solo un fattore, diventano fatti di *o. name e
  * given sono i testimoni. */
 static void ck_el_laws(CkOptimum *o, const CkEvPoint *p, CkLaWork *work, const CkComposition *c, const char *name, const CkNum *given, int count) {
@@ -172565,7 +172565,7 @@ static void ck_el_laws(CkOptimum *o, const CkEvPoint *p, CkLaWork *work, const C
     }
 }
 
-/* 322c. Vuole che n sia definita e continua in s = 0. */
+/* 422c. Vuole che n sia definita e continua in s = 0. */
 static void ck_el_continuous(CkOptimum *o, const CkNode *n, char s) {
     if (!n || ck_status != CK_ACCEPTED) return;
     if (!ck_mentions(n, s)) { if (!ck_mx_signs(o, n) && ck_status == CK_ACCEPTED) ck_unsupported("a part of the function is not known to be defined"); return; }
@@ -172592,7 +172592,7 @@ static void ck_el_continuous(CkOptimum *o, const CkNode *n, char s) {
     }
 }
 
-/* 322c. 1 se n, funzione razionale delle lettere, ha un numero finito di zeri in
+/* 422c. 1 se n, funzione razionale delle lettere, ha un numero finito di zeri in
  * v per ogni valore delle altre lettere. */
 static int ck_el_few_zeros(const CkNode *n, char v) {
     int at = ck_var_letter(v);
@@ -172609,7 +172609,7 @@ static int ck_el_few_zeros(const CkNode *n, char v) {
     return 0;
 }
 
-/* 322c. Vuole che n, funzione di v, sia definita vicino al punto. */
+/* 422c. Vuole che n, funzione di v, sia definita vicino al punto. */
 static void ck_el_defined(CkOptimum *o, const CkNode *n, char v) {
     long long power;
     if (!n || ck_status != CK_ACCEPTED) return;
@@ -172627,7 +172627,7 @@ static void ck_el_defined(CkOptimum *o, const CkNode *n, char v) {
         ck_unsupported("a divisor may be zero near the point");
 }
 
-/* 322d. Controlla che il certificato child, già verificato, dica che il limite
+/* 422d. Controlla che il certificato child, già verificato, dica che il limite
  * di g nel punto è value. */
 static void ck_el_nested(CkOptimum *o, const CkEvPoint *p, const char *child, const CkNode *g, CkCompSide value) {
     const char *back = ck_cursor;
@@ -172656,7 +172656,7 @@ static void ck_el_nested(CkOptimum *o, const CkEvPoint *p, const char *child, co
     ck_mx_identity(o, function, g);
 }
 
-/* 322e. Un caso della risposta: il limite, che non c'è se missing è 1, e le
+/* 422e. Un caso della risposta: il limite, che non c'è se missing è 1, e le
  * condizioni gate[k] = 0 per k < gates - 1; l'ultima ha la relazione relation:
  * '>', '<', '=' o '!' per \ne. */
 enum { CK_EL_SPLITS = 4, CK_EL_CASES = 2 * CK_EL_SPLITS + 1 };
@@ -172667,7 +172667,7 @@ typedef struct {
     const CkNode *gate[CK_EL_SPLITS];
 } CkEvCase;
 
-/* 322e. Una riga split, o la riga continuous, che ha solo shown, u e k. */
+/* 422e. Una riga split, o la riga continuous, che ha solo shown, u e k. */
 typedef struct {
     long long k;
     const CkNode *u, *weight, *gate, *shown;
@@ -172681,7 +172681,7 @@ static int ck_el_value(CkOptimum *o, CkLaWork *work, const char *text, CkCompSid
     return read && !*r.input.at && ck_status == CK_ACCEPTED && (side->infinite || !ck_mentions(side->value, (char)o->t));
 }
 
-/* 322e. Legge i casi della risposta, che text separa con ";\quad"; text cambia.
+/* 422e. Legge i casi della risposta, che text separa con ";\quad"; text cambia.
  * Ritorna quanti sono, 0 se non è scritta così. */
 static int ck_el_cases(CkOptimum *o, CkLaWork *work, char *text, CkEvCase *list) {
     static const char joint[] = "\\quad\\text{for }";
@@ -172707,7 +172707,7 @@ static int ck_el_cases(CkOptimum *o, CkLaWork *work, char *text, CkEvCase *list)
     return text ? 0 : count;
 }
 
-/* 322e. Legge "s k U" e ciò che segue in una riga split o continuous. */
+/* 422e. Legge "s k U" e ciò che segue in una riga split o continuous. */
 static int ck_el_step(CkEvStep *step, char *s, int split) {
     char name = (ck_skip(), *ck_cursor);
     if (!isalpha((unsigned char)name) || (*s && *s != name)) return 0;
@@ -172719,7 +172719,7 @@ static int ck_el_step(CkEvStep *step, char *s, int split) {
     return ck_status == CK_ACCEPTED && ck_tr_line();
 }
 
-/* 322c. Vuole che l'ultima riga, last, dia il limite del caso one: first è U(0),
+/* 422c. Vuole che l'ultima riga, last, dia il limite del caso one: first è U(0),
  * e le lettere di gone lì valgono 0. */
 static void ck_el_last(CkOptimum *o, const CkEvPoint *p, const CkEvStep *last, const CkNode *first, const CkEvCase *one, const char *gone) {
     if (ck_status != CK_ACCEPTED) return;
@@ -172739,7 +172739,7 @@ static void ck_el_last(CkOptimum *o, const CkEvPoint *p, const CkEvStep *last, c
         ck_unsupported("the sign of the function near the point is not known");
 }
 
-/* 322e. Vuole che la risposta list, di count casi, sia quella delle righe
+/* 422e. Vuole che la risposta list, di count casi, sia quella delle righe
  * step[0..splits], dove l'ultima è continuous; g è la funzione G. */
 static void ck_el_by_cases(CkOptimum *o, const CkEvPoint *p, const CkNode *g, char s, const CkEvStep *step, int splits, const CkEvCase *list, int count) {
     char gone[CK_EL_SPLITS + 1] = "";
@@ -172784,7 +172784,7 @@ static void ck_el_by_cases(CkOptimum *o, const CkEvPoint *p, const CkNode *g, ch
     if (ck_status == CK_ACCEPTED && seen != count) ck_reject("the answer has too many cases");
 }
 
-/* 322e. Mette in *limit il limite con i testimoni al posto delle lettere: è
+/* 422e. Mette in *limit il limite con i testimoni al posto delle lettere: è
  * quello del primo caso in cui le condizioni, che lì sono numeri, valgono. */
 static int ck_el_choose(const CkEvCase *list, int count, const CkEvStep *step, int splits, const char *name, const CkNum *given, int letters, CkCompSide *limit) {
     int seen = 0, sign = 0;
@@ -172805,7 +172805,7 @@ static int ck_el_choose(const CkEvCase *list, int count, const CkEvStep *step, i
     return 0;
 }
 
-/* 322b. Legge la riga "witness K c q ...": al più otto lettere, ognuna con un
+/* 422b. Legge la riga "witness K c q ...": al più otto lettere, ognuna con un
  * numero razionale. */
 static int ck_el_witnesses(char name[8], CkNum given[8], int *letters) {
     long long count;
@@ -172824,7 +172824,7 @@ static int ck_el_witnesses(char name[8], CkNum given[8], int *letters) {
     return ck_status == CK_ACCEPTED;
 }
 
-/* 322f. Legge "expansion u r K" e vuole che lo sviluppo di g dia il limite
+/* 422f. Legge "expansion u r K" e vuole che lo sviluppo di g dia il limite
  * limit. */
 static void ck_el_expanded(CkOptimum *o, const CkEvPoint *p, const CkNode *g, const char *source, const char *value, CkCompSide limit) {
     CkAsymptotic a = {.o = o, .u = (ck_skip(), *ck_cursor)};
@@ -172891,7 +172891,7 @@ static CkAnswer ck_expectation_limit(const char **text, const char **why, long l
     work = (CkLaWork){(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
     for (int k = 0; k < 128; k++) if (isalpha(k) && k != 'e' && k != 'i') o.letters[k] = ck_tp_variable(k);
 
-    /* 322a. La funzione, che finisce al primo "=" fuori dalle parentesi, è un
+    /* 422a. La funzione, che finisce al primo "=" fuori dalle parentesi, è un
      * prodotto solo: \lim f + g si leggerebbe in due modi. */
     const char *body = source, *end;
     int depth = 0;
@@ -172907,7 +172907,7 @@ static CkAnswer ck_expectation_limit(const char **text, const char **why, long l
     ck_la_space(&r.input);
     if (!g || *r.input.at) { if (ck_status == CK_ACCEPTED) ck_unsupported("the function of the limit is not one product of real expressions"); goto done; }
 
-    /* 322b. I domini, e quello che si sa di v nell'intorno. */
+    /* 422b. I domini, e quello che si sa di v nell'intorno. */
     ck_el_laws(&o, &p, &work, &c, name, given, letters);
     const CkNode *v = ck_tp_variable(p.v), *step = ck_pair(CK_DIV, ck_number_node(1), ck_number_node(p.near)), *point = p.infinite ? NULL : ck_num_tree(p.at);
     if (ck_status != CK_ACCEPTED) goto done;
@@ -172975,10 +172975,10 @@ done:;
 }
 
 /* =============================================================================
- * 323. LEGGI DISCRETE: SOMME FINITE E UNA CODA NOTA
+ * 423. LEGGI DISCRETE: SOMME FINITE E UNA CODA NOTA
  * =============================================================================
  *
- * A che cosa serve. Il capitolo 317 trasforma una media in un integrale, ma
+ * A che cosa serve. Il capitolo 417 trasforma una media in un integrale, ma
  * sotto una binomiale o una Poisson la media è una somma, e le funzioni che si
  * incontrano non sono polinomi: l'indicatore di X \ge 1, |X - 2|, \max(X, 3).
  * Queste funzioni però lo diventano da un certo intero in poi.
@@ -172989,7 +172989,7 @@ done:;
  *     from K                         0 <= K <= 256
  *     tail H                         la funzione da K in poi, e la sua media M;
  *     mean M                         mancano se la somma è finita
- *     general n p R                  facoltativa: M letta da una formula (319b)
+ *     general n p R                  facoltativa: M letta da una formula (419b)
  *     end
  *
  * IL TEOREMA. La media di g(X), o la probabilità dell'evento, esiste e vale
@@ -173005,7 +173005,7 @@ done:;
  *
  *   a. Che g = H da K in poi si controlla sull'intervallo (K - 1/2, +infinito),
  *      che contiene quegli interi: lì ogni confronto dell'evento deve avere il
- *      segno costante (316b), e ogni valore assoluto si scioglie. Un intero in
+ *      segno costante (416b), e ogni valore assoluto si scioglie. Un intero in
  *      cui i due lati sono uguali deve restare prima di K: per questo si
  *      parte da K - 1/2 e non da K.
  *   b. Per k < K si calcola: il segno di un numero viene dagli intervalli
@@ -173253,7 +173253,7 @@ done:;
 }
 
 /* =============================================================================
- * 326. CONVERGENZA IN PROBABILITÀ E IN LEGGE
+ * 426. CONVERGENZA IN PROBABILITÀ E IN LEGGE
  * =============================================================================
  *
  * A che cosa serve. Uno stimatore è consistente se si avvicina al parametro
@@ -173273,18 +173273,18 @@ done:;
  *     certificate convergence
  *     version 1
  *     source N ...  answer N ...  value N ...    la richiesta, la risposta, il limite
- *     children K ...                             le medie, come nel capitolo 319
+ *     children K ...                             le medie, come nel capitolo 419
  *     witness K c q ...                          un valore per ogni parametro
- *     statistic S ..., summand N ...             come nel capitolo 320
+ *     statistic S ..., summand N ...             come nel capitolo 420
  *     limit mean m | limit normal z              una riga per ogni statistica
  *     limit edge m | limit exponential w
  *     transform s                                per un'osservazione sola
- *     root u r K                                 n = u^{-r}, e K coefficienti (325)
- *     hint E                                     zero o più scritture (325b)
+ *     root u r K                                 n = u^{-r}, e K coefficienti (425)
+ *     hint E                                     zero o più scritture (425b)
  *     shown F                                    se il limite non è una costante
  *     end
  *
- * 326a. LE STATISTICHE. Per una somma S = \sum_{i=1}^{n} f(X_i) sia
+ * 426a. LE STATISTICHE. Per una somma S = \sum_{i=1}^{n} f(X_i) sia
  * \mu = E f(X), finita: lo dice un figlio, che è la media di f sotto L.
  *
  *   - mean: per la legge dei grandi numeri S/n -> \mu in probabilità. Si scrive
@@ -173301,8 +173301,8 @@ done:;
  *     1/f(b), cioè a \operatorname{Gamma}(1, 1/f(b)): infatti P(w > t) =
  *     (1 - f(b) t/n + o(1/n))^n -> e^{-f(b) t}. Per il minimo w = n (min - a).
  *
- * 326b. LA FUNZIONE. Con n = u^{-r} e queste scritture T diventa una funzione di
- * u, delle z, delle w e delle m, e il capitolo 325 ne trova il limite \phi per
+ * 426b. LA FUNZIONE. Con n = u^{-r} e queste scritture T diventa una funzione di
+ * u, delle z, delle w e delle m, e il capitolo 425 ne trova il limite \phi per
  * u -> 0, uniforme vicino a ogni punto. Vale allora il teorema della funzione
  * continua, nella forma estesa: se Z_n converge in legge a Z e F_n(z_n) -> \phi(z)
  * ogni volta che z_n -> z, per z in un insieme che Z non lascia, F_n(Z_n)
@@ -173317,7 +173317,7 @@ done:;
  * lungo cui tutte convergono insieme (Prochorov), e il limite di T è sempre
  * \phi.
  *
- * 326c. LA LEGGE DI \phi.
+ * 426c. LA LEGGE DI \phi.
  *
  *   - \phi senza z e senza w è una costante;
  *   - \phi = b + \sum_j a_j z_j è \operatorname{N}(b, v), v = \sum_{i,j} a_i
@@ -173334,7 +173334,7 @@ done:;
  * un punto. Se lo è solo per certi parametri, la risposta ne porta la
  * condizione, L > 0 o L \ne 0.
  *
- * 326d. UN'OSSERVAZIONE SOLA. Se T = A X + B, con A e B senza X, il logaritmo
+ * 426d. UN'OSSERVAZIONE SOLA. Se T = A X + B, con A e B senza X, il logaritmo
  * della generatrice dei momenti di T è K_n(s) = B s + \ln E e^{A s X}, e per le
  * leggi seguenti è una formula, con w = A s:
  *
@@ -173348,7 +173348,7 @@ done:;
  * Curtiss). Il limite scritto dà K con la stessa tabella; una costante c dà
  * c s. La s sta vicino a zero: per i segni il suo valore è zero.
  *
- * 326e. I PARAMETRI. Le condizioni di dominio di L senza n sono ipotesi. Quelle
+ * 426e. I PARAMETRI. Le condizioni di dominio di L senza n sono ipotesi. Quelle
  * con n devono valere da un certo n in poi: a n^j > 0 è l'ipotesi a > 0, le
  * altre seguono dallo sviluppo. I testimoni danno a ogni parametro un valore
  * con cui le ipotesi, e le condizioni della risposta, valgono tutte: così il
@@ -173359,7 +173359,7 @@ done:;
  * la sorgente aggiunge "= E" ed E è quel limite; con false, con i testimoni,
  * E è un altro. */
 
-/* Come va una statistica al crescere di n (326a), e i nomi nel certificato,
+/* Come va una statistica al crescere di n (426a), e i nomi nel certificato,
  * nello stesso ordine. */
 enum { CK_CV_MEAN, CK_CV_NORMAL, CK_CV_EDGE, CK_CV_EXPONENTIAL };
 static const char *const ck_cv_kinds[] = {"mean", "normal", "edge", "exponential"};
@@ -173541,7 +173541,7 @@ static const CkNode *ck_cv_at(const CkNode *n, const char *name, const CkNum *gi
     return n;
 }
 
-/* 326e. Vuole che con i testimoni i fatti e i segni delle lettere siano veri. */
+/* 426e. Vuole che con i testimoni i fatti e i segni delle lettere siano veri. */
 static void ck_cv_held(const CkOptimum *o, const char *name, const CkNum *given, int letters) {
     for (int i = 0; i < letters; i++)
         if ((strchr(ck_positive, name[i]) && ck_num_sign(given[i]) <= 0) || (strchr(ck_nonzero, name[i]) && !ck_num_sign(given[i]))) ck_reject("a witness has the wrong sign");
@@ -173552,7 +173552,7 @@ static void ck_cv_held(const CkOptimum *o, const char *name, const CkNum *given,
     }
 }
 
-/* 326e. Vuole che con i testimoni la legge esista, e valga tutto ciò che si è
+/* 426e. Vuole che con i testimoni la legge esista, e valga tutto ciò che si è
  * supposto. */
 static void ck_cv_witnessed(CkConvergence *v, const char *name, const CkNum *given, int letters) {
     const CkOptimum *o = &v->o;
@@ -173566,7 +173566,7 @@ static void ck_cv_witnessed(CkConvergence *v, const char *name, const CkNum *giv
     ck_cv_held(o, name, given, letters);
 }
 
-/* 326e. Le ipotesi della legge. Di a n^j > 0, con 2j intero, resta il fatto
+/* 426e. Le ipotesi della legge. Di a n^j > 0, con 2j intero, resta il fatto
  * a > 0; le altre che contengono n vanno in later, e ritorna quante sono. */
 static int ck_cv_domain(CkConvergence *v, const CkNode *later[3]) {
     const CkNode *need[3], *size = ck_tp_variable(v->o.size);
@@ -173597,8 +173597,8 @@ static const CkNode *ck_cv_trim(const CkNode *n) {
     return copy;
 }
 
-/* 326a. L'estremo del sostegno dal lato di side, e in *rate la densità in quel
- * punto. La legge si rilegge con la tabella del capitolo 317: le lettere dei
+/* 426a. L'estremo del sostegno dal lato di side, e in *rate la densità in quel
+ * punto. La legge si rilegge con la tabella del capitolo 417: le lettere dei
  * parametri si dichiarano variabili, perché ck_mx_law() scriva la costante che
  * le contiene; quella dei soli numeri la si mette qui. */
 static const CkNode *ck_cv_edge(CkConvergence *v, CkLaWork *work, int side, const CkNode **rate) {
@@ -173637,7 +173637,7 @@ static char ck_cv_fresh(const CkConvergence *v, const char *source, const char *
     return c;
 }
 
-/* 326a. Legge le righe limit e ne mette i limiti in tends; lo sviluppo impara
+/* 426a. Legge le righe limit e ne mette i limiti in tends; lo sviluppo impara
  * quelli delle m. */
 static void ck_cv_tendencies(CkConvergence *v, CkLaWork *work, const char *source, const char *value) {
     for (int i = 0; i < v->o.statistics && ck_status == CK_ACCEPTED; i++) {
@@ -173663,7 +173663,7 @@ static void ck_cv_tendencies(CkConvergence *v, CkLaWork *work, const char *sourc
 /* n = u^{-r}. */
 static const CkNode *ck_cv_size(char u, long long r) { return ck_pair(CK_DIV, ck_number_node(1), ck_pair(CK_POW, ck_tp_variable(u), ck_number_node(r))); }
 
-/* 326b. Il limite \phi di T, con le m al loro limite. */
+/* 426b. Il limite \phi di T, con le m al loro limite. */
 static const CkNode *ck_cv_function(CkConvergence *v, const CkNode *t, long long r) {
     const CkNode *u = ck_tp_variable(v->a.u), *size = ck_cv_size(v->a.u, r), *limit;
     for (int i = 0; i < v->o.statistics; i++) {
@@ -173688,7 +173688,7 @@ static const CkNode *ck_cv_point(const CkConvergence *v, const CkNode *phi, cons
     return phi;
 }
 
-/* 326c. La varianza di \sum_i a_i z_i; i figli danno le medie dei prodotti, una
+/* 426c. La varianza di \sum_i a_i z_i; i figli danno le medie dei prodotti, una
  * per ogni coppia di statistiche normal. */
 static const CkNode *ck_cv_variance(CkConvergence *v, CkLaWork *work, const CkNode *const *a) {
     const CkNode *sum = NULL;
@@ -173703,7 +173703,7 @@ static const CkNode *ck_cv_variance(CkConvergence *v, CkLaWork *work, const CkNo
     return sum;
 }
 
-/* 326c. Vuole che \phi abbia la legge law; shown è F, NULL se manca. */
+/* 426c. Vuole che \phi abbia la legge law; shown è F, NULL se manca. */
 static void ck_cv_sampled(CkConvergence *v, CkLaWork *work, const CkNode *phi, const CkLimitLaw *law, const CkNode *shown) {
     int at[CK_MX_STATISTICS] = {0}, count = v->o.statistics, end = -1, normals = 0;
     const CkNode *a[CK_MX_STATISTICS] = {0}, *zero = ck_cv_point(v, phi, at), *form = zero, *scale = NULL, *half = ck_pair(CK_DIV, ck_number_node(1), ck_number_node(2));
@@ -173772,7 +173772,7 @@ static void ck_cv_sampled(CkConvergence *v, CkLaWork *work, const CkNode *phi, c
     ck_mx_positive(&v->o, shown, "the scale of the limit law is not known to be positive");
 }
 
-/* 326d. Il logaritmo della generatrice dei momenti in w della legge di numero
+/* 426d. Il logaritmo della generatrice dei momenti in w della legge di numero
  * law nella tabella di ck_moment_open(). */
 static const CkNode *ck_cv_cumulant(int law, const CkNode *p, const CkNode *q, const CkNode *w) {
     static const char *const formula[CK_LAW_BIN + 1] = {
@@ -173787,7 +173787,7 @@ static const CkNode *ck_cv_cumulant(int law, const CkNode *p, const CkNode *q, c
     return ck_ev_template(formula[law], with);
 }
 
-/* 326d. Vuole che T = A X + B abbia la legge limite law. */
+/* 426d. Vuole che T = A X + B abbia la legge limite law. */
 static void ck_cv_transform(CkConvergence *v, const CkNode *t, const CkNode *const *later, int needs, char s, long long r, const CkLimitLaw *law, const CkNode *shown) {
     char x = (char)v->o.observed, n = (char)v->o.size;
     const CkNode *size = ck_cv_size(v->a.u, r), *spot = ck_tp_variable(s), *limit;
@@ -173942,7 +173942,7 @@ done:;
 }
 
 /* =============================================================================
- * 327. MEDIE DI POTENZE E LOGARITMI
+ * 427. MEDIE DI POTENZE E LOGARITMI
  * =============================================================================
  *
  * A che cosa serve. Dopo n prove uniformi si chiede E[n X^n], per una coda di
@@ -173961,7 +173961,7 @@ done:;
  *     term C r m                      una o più righe: C y^r (\ln y)^m
  *     end
  *
- * 327a. LEGGI DI POTENZA. Sia y la distanza dell'osservazione da un estremo del
+ * 427a. LEGGI DI POTENZA. Sia y la distanza dell'osservazione da un estremo del
  * sostegno, o l'osservazione stessa. In questa tabella y ha densità
  * |\alpha| y^{\alpha - 1}/L^{\alpha}, tra 0 e L se \alpha > 0, tra L e \infty
  * se \alpha < 0:
@@ -173971,7 +173971,7 @@ done:;
  *     Beta(1,q)      y = 1 - x (high)                 \alpha = q    L = 1
  *     Pareto(c,k)    y = x (low)                      \alpha = -k   L = c
  *
- * 327b. LA MEDIA DI UN TERMINE. Sia s = \alpha + r. L'integrale di
+ * 427b. LA MEDIA DI UN TERMINE. Sia s = \alpha + r. L'integrale di
  * y^{s-1} |\ln y|^m converge esattamente quando s ha il segno di \alpha: vicino a 0
  * ogni potenza di y batte il logaritmo, e così all'infinito. Per parti, con
  * F = y^s/s, che all'estremo diverso da L si annulla insieme a F (\ln y)^m,
@@ -173981,7 +173981,7 @@ done:;
  * Con \alpha < 0 il segno dell'integrale, che va da L a \infty, e quello di
  * |\alpha| cambiano insieme: la formula è la stessa.
  *
- * 327c. Il verificatore sostituisce x con y nella funzione e controlla che sia
+ * 427c. Il verificatore sostituisce x con y nella funzione e controlla che sia
  * la somma dei termini, per y > 0; per la linearità la media è la somma delle
  * medie, tutte finite. Che s abbia quel segno segue dal dominio della legge e
  * dalle condizioni della risposta; i testimoni dicono che non si escludono.
@@ -173994,14 +173994,14 @@ done:;
  * vengono prima di CK_MX_FACT_LETTER. */
 enum { CK_PWM_TERMS = 24, CK_PWM_LOGS = 8, CK_PWM_LETTER = 1, CK_PWM_LETTERS = 7 };
 
-/* Una legge di potenza: alpha e length come in 327a, observed l'osservazione x
+/* Una legge di potenza: alpha e length come in 427a, observed l'osservazione x
  * scritta con y, che si chiama con la stessa lettera. */
 typedef struct {
     const CkNode *alpha, *length, *observed;
     int falls;                                    /* 1 se \alpha < 0. */
 } CkPowerLaw;
 
-/* 327a. Riconosce la legge di m dal lato high o low. */
+/* 427a. Riconosce la legge di m dal lato high o low. */
 static int ck_pwm_law(const CkMoment *m, int high, CkPowerLaw *law) {
     const CkNode *p = m->parameter[0], *q = m->parameter[1], *one = ck_number_node(1), *y = ck_tp_variable(m->observed);
     *law = (CkPowerLaw){one, one, y, 0};
@@ -174017,7 +174017,7 @@ static int ck_pwm_law(const CkMoment *m, int high, CkPowerLaw *law) {
     return ck_status == CK_ACCEPTED;
 }
 
-/* 327b. E[y^r (\ln y)^m]. */
+/* 427b. E[y^r (\ln y)^m]. */
 static const CkNode *ck_pwm_mean(CkOptimum *o, const CkPowerLaw *law, const CkNode *r, int m) {
     int unit = law->length->kind == CK_NUMBER && law->length->value == 1;
     const CkNode *s = ck_pair(CK_ADD, law->alpha, r), *log = unit ? ck_number_node(0) : ck_pair(CK_LN, law->length, NULL), *j = ck_pair(CK_DIV, ck_number_node(1), s);
@@ -174191,7 +174191,7 @@ done:;
 }
 
 /* =============================================================================
- * 328. MISURE SU UN NUMERO FINITO DI INSIEMI
+ * 428. MISURE SU UN NUMERO FINITO DI INSIEMI
  * =============================================================================
  *
  * A che cosa serve. Certifica gli enunciati su ogni misura, anche infinita, e su
@@ -174226,7 +174226,7 @@ done:;
  * tutti i casi: il certificato contiene solo i pesi, nell'ordine in cui i casi
  * si presentano.
  *
- * 328a. I RAMI. Si cerca uno spazio in cui la formula ha il valore voluto: non
+ * 428a. I RAMI. Si cerca uno spazio in cui la formula ha il valore voluto: non
  * vero per \forall, vero per \exists. L'ultima formula della lista si apre: "f e
  * g vere" sono due formule, "f o g vera" due rami. Con le tavole di Kleene "f e
  * g non è vera" vuol dire che una delle due non è vera, e "non è falsa" che non
@@ -174240,13 +174240,13 @@ done:;
  *   - \nu \ll \mu non vale: c'è un insieme Z con \mu(Z) = 0 e \nu(Z) > 0;
  *   - \mu \perp \nu vale: c'è un insieme N con \mu(N) = 0 e \nu(N^c) = 0.
  *
- * 328b. LE CELLE. Gli insiemi, con quelli nuovi, dividono \Omega in celle. Un
+ * 428b. LE CELLE. Gli insiemi, con quelli nuovi, dividono \Omega in celle. Un
  * ramo E \subseteq F dice che le celle di E \setminus F sono vuote; la sua
  * negazione che una ha un punto. Se \mu \perp \nu non vale, c'è una cella dove
  * sono positive tutte e due: altrimenti l'unione delle celle in cui \mu è zero
  * sarebbe un insieme N come sopra.
  *
- * 328c. GLI INFINITI. In uno spazio, ogni insieme misurato nel ramo ha misura
+ * 428c. GLI INFINITI. In uno spazio, ogni insieme misurato nel ramo ha misura
  * finita o infinita: si provano tutte le scelte, contando in binario, con il bit
  * k per il k-esimo insieme nell'ordine in cui compare. Le celle di un insieme di
  * misura finita hanno misura finita. Un insieme di misura infinita ne contiene
@@ -174255,7 +174255,7 @@ done:;
  * infinito è deciso; gli altri sono righe \sum a_v x_v + b < 0, <= 0 o = 0 nelle
  * misure finite x_v >= 0.
  *
- * 328d. LA CHIUSURA. Una scelta che resta aperta vuole una prova che è
+ * 428d. LA CHIUSURA. Una scelta che resta aperta vuole una prova che è
  * impossibile. La riga farkas dà un peso w_r a ogni riga, >= 0 se non è
  * un'uguaglianza. La somma pesata ha i coefficienti >= 0 e la costante >= 0,
  * dunque è >= 0 in ogni soluzione, mentre le righe la vogliono <= 0: è
@@ -174501,7 +174501,7 @@ static const CkPbNode *ck_msr_statement(CkMsr *q) {
     return f && !*s->at ? f : NULL;
 }
 
-/* --- 328a. I rami --- */
+/* --- 428a. I rami --- */
 
 /* Le celle dell'insieme e. */
 static CkMsrCells ck_msr_cells(const CkMsr *q, const CkPbNode *e) {
@@ -174576,7 +174576,7 @@ static void ck_msr_walk(CkMsr *q, const CkPbNode *n, CkNum by, CkMsrRow *row, in
 
 /* Una riga del certificato con un peso per ogni riga del caso. Con goal NULL la
  * somma pesata dev'essere impossibile, altrimenti deve dare x_{goal} = 0
- * (328d). */
+ * (428d). */
 static void ck_msr_combine(CkMsr *q, const int *goal) {
     CkNum weight[CK_MSR_FACTS], constant = ck_num_int(0), zero = ck_num_int(0);
     int strict = 0;
@@ -174602,7 +174602,7 @@ static void ck_msr_combine(CkMsr *q, const int *goal) {
     if (ck_num_sign(constant) < 0 || (!goal && !ck_num_sign(constant) && !strict)) ck_reject("the weighted comparisons are not impossible");
 }
 
-/* 328d. Legge la prova che la scelta infinite è impossibile. */
+/* 428d. Legge la prova che la scelta infinite è impossibile. */
 static void ck_msr_settle(CkMsr *q, unsigned infinite) {
     while (ck_status == CK_ACCEPTED) {
         /* Gli zeri passano lungo le relazioni \ll. */
@@ -174630,7 +174630,7 @@ static void ck_msr_settle(CkMsr *q, unsigned infinite) {
     }
 }
 
-/* 328b-c. Un ramo con soli fatti: tutte le scelte di misure infinite. */
+/* 428b-c. Un ramo con soli fatti: tutte le scelte di misure infinite. */
 static void ck_msr_leaf(CkMsr *q) {
     CkPbNode omega = {.kind = CK_PB_OMEGA};
     q->alive = ck_msr_cells(q, &omega);
@@ -174723,7 +174723,7 @@ static void ck_msr_branch(CkMsr *q, const CkMsrGoal *goals, int count, CkMsrGoal
     q->sets = sets;
 }
 
-/* 328a. Apre l'ultima delle count formule; senza formule guarda le celle. */
+/* 428a. Apre l'ultima delle count formule; senza formule guarda le celle. */
 static void ck_msr_open(CkMsr *q, const CkMsrGoal *goals, int count) {
     const CkMsrGoal none = {NULL, 0};
     if (ck_status != CK_ACCEPTED) return;

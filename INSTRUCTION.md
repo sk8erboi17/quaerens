@@ -2364,10 +2364,10 @@ with rational poles; the value is `F(b) - F(a)` plus the limits of
 ```
 
 A definite integral may contain **absolute values, maxima and minima**
-(chapter 316). The interval is split where their arguments vanish, each part
+(chapter 416). The interval is split where their arguments vanish, each part
 is integrated with its own antiderivative, and the parts are added. Improper
 integrals and the split ones carry the same certificate, `certificate
-primitive-integral` (chapter 316 of `checker.c`): for each part the
+primitive-integral` (chapter 416 of `checker.c`): for each part the
 antiderivative and its limits at the two ends, then the value, `+\infty`,
 `-\infty`, or no value when one part is `+\infty` and another `-\infty`.
 
@@ -3837,7 +3837,7 @@ before success number `r` in trials of success probability `p` (`r>0`,
 \operatorname{Mean}_{Z\sim\operatorname{Pareto}(a,nk)}(\frac{(nk-1)Z}{nk})
 ```
 
-**Expectations as integrals** (chapter 317). When the moments of the law do
+**Expectations as integrals** (chapter 417). When the moments of the law do
 not decide the request, and the law has a density `k` on an interval `S`, the
 engine integrates: `E[g(X)] = \int_S g(x)k(x)\,dx`. The function `g` is then
 any function that the integration methods of 5.5 handle, including
@@ -3864,16 +3864,16 @@ engine does not split absolute values, and a written density cannot contain
 parameters. A written density is accepted only if its integral is 1 and it is
 nonnegative; both are checked.
 
-The certificate (`certificate expectation`, chapter 317 of `checker.c`) holds
+The certificate (`certificate expectation`, chapter 417 of `checker.c`) holds
 the request and the answer as written, and the antiderivatives with their
 limits. The checker reads the law, takes the density from its own table,
-writes the integral itself and checks it with chapters 13, 86 or 316, so a
+writes the integral itself and checks it with chapters 13, 86 or 416, so a
 wrong density or a wrong normalization is rejected. When a part of the
 integral diverges and has no elementary antiderivative, the certificate gives
 a comparison instead: `exceeds` states that the integrand, multiplied by a
 power of the distance from the end that is not integrable, has a nonzero limit.
 
-**Probabilities of events** (chapter 317). `\operatorname{Prob}_{X\sim L}(A)`
+**Probabilities of events** (chapter 417). `\operatorname{Prob}_{X\sim L}(A)`
 is the expectation of the indicator of `A`. The event `A` is a comparison with
 `<`, `\le`, `>` or `\ge` between functions of the observation, a chain of
 comparisons, or events joined by `\land` and `\lor`. The law must have a
@@ -3893,7 +3893,7 @@ indicator of `u<v` as `(1+|v-u|/(v-u))/2` by itself, takes products for
 so the integral is certified only if `u=v` at finitely many points. Under a law
 with a density, equalities are refused.
 
-**Periodic events** (chapter 316h of `checker.c`). A comparison may contain a
+**Periodic events** (chapter 416h of `checker.c`). A comparison may contain a
 sine, a cosine, a tangent or a cotangent, and so may an absolute value, a `\max` or
 a `\min` inside a `Mean`:
 
@@ -3916,7 +3916,7 @@ be any function whose comparisons with a number the checker can invert, such as
 many points, as for `\sin(X)>0` under a law on a half-line, when the sines have
 different angles, as in `\sin(2X)>\cos(X)`, or when a parameter moves the cuts.
 
-**Discrete laws** (chapter 323). Under `Bin(n,p)`, `NegBin(r,p)` (the failures
+**Discrete laws** (chapter 423). Under `Bin(n,p)`, `NegBin(r,p)` (the failures
 before success number `r`) and `Poisson(t)` an event may also use `=` and `\ne`,
 and `<` differs from `\le`. The function of a `Mean` may contain absolute values,
 `\max` and `\min`:
@@ -3936,11 +3936,11 @@ any function defined at the integers from 0 to `n`. The sum has at most 256 term
 when the parameters are rational numbers under a binomial law, or under a negative
 binomial law with a whole `r`, and at most 40 otherwise. An event that never stops
 changing, such as `\sin(X)>0`, and an event that contains a parameter have no
-verdict. The certificate (`certificate count-mean`, chapter 323 of `checker.c`)
+verdict. The certificate (`certificate count-mean`, chapter 423 of `checker.c`)
 holds `K`, `H` and its expectation; the checker computes the probabilities, checks
 that `g` is `H` from `K` on, and adds the finite sum by itself.
 
-**Powers with a letter in the exponent** (chapter 327). Let `y` be the distance of
+**Powers with a letter in the exponent** (chapter 427). Let `y` be the distance of
 `X` from an end of `Uniform(a,b)`, or `X` under `Beta(p,1)`, `1-X` under
 `Beta(1,q)`, or `X` under `Pareto(c,k)`. The function of a `Mean` may be a sum of
 terms `C y^{r} (\ln y)^{m}`, with letters in `C` and in `r`:
@@ -3958,12 +3958,12 @@ The expectation exists only for some exponents. The answer then ends with
 expectations inherits their conditions, and so do limits and convergence. An
 equality with letters that holds only under conditions has no verdict, because it
 is not true for all the values; it is false when it fails at a point where the
-conditions hold. The certificate (`certificate power-mean`, chapter 327 of
+conditions hold. The certificate (`certificate power-mean`, chapter 427 of
 `checker.c`) holds the end from which `y` is measured, the terms, and values of the
 letters for which the law exists and the conditions hold. The checker compares the
 function with the terms and computes the expectation by itself.
 
-**Expectations inside a statement** (chapter 319).
+**Expectations inside a statement** (chapter 419).
 `\operatorname{Mean}_{X\sim L}(g)`, `\operatorname{Prob}_{X\sim L}(A)` and
 `\operatorname{Var}_{X\sim L}(g)` are numbers, and may stand inside an
 expression, an equality, an inequality or a chain of comparisons. A `Mean` may
@@ -3979,7 +3979,7 @@ contain another one with its own observation:
 
 The letters that remain are the parameters of the laws, and the statement is
 about every value allowed by the laws in it. Each expectation is computed with
-the moments (chapter 44) or with an integral (chapter 317), its value takes its
+the moments (chapter 44) or with an integral (chapter 417), its value takes its
 place, and the comparison that remains is decided: an equality with letters as
 an identity, a comparison between numbers with certified intervals, a false
 statement with letters by a point of the domain where it fails. A variance is
@@ -3988,12 +3988,12 @@ proved, and the statement stays without a verdict when an expectation may not
 exist for some of the values, when an infinite value enters a sum or a product,
 or when the inner law of a nested expectation depends on the outer observation.
 
-The certificate (`certificate composition`, chapter 319 of `checker.c`) holds
+The certificate (`certificate composition`, chapter 419 of `checker.c`) holds
 the statement, the answer, the certificate of every expectation in the order of
 the substitution, and the point of a refutation. The checker finds the
 expectations in the text and repeats the substitution itself.
 
-**Maxima, minima and maximum likelihood** (chapter 320).
+**Maxima, minima and maximum likelihood** (chapter 420).
 `\operatorname{argmax}_{I}(f)` and `\operatorname{argmin}_{I}(f)` ask for the
 point of an open interval where a function of one variable is largest or
 smallest. `\operatorname{MLE}_{I}(sample\sim L)` asks for the value of a
@@ -4057,16 +4057,16 @@ time, such as the two parameters of a Beta law, the centre of a Laplace or a
 Cauchy law for a sample of `n` observations, `\operatorname{Uniform}(-t,t)`, or a
 function without an extremum inside the interval. A function of one variable
 alone, without other letters, that this method leaves undecided is studied by
-the method of chapter 324, below.
+the method of chapter 424, below.
 
-The certificate (`certificate maximum`, chapter 320 of `checker.c`) holds the
+The certificate (`certificate maximum`, chapter 420 of `checker.c`) holds the
 request, the point, the derivative, and either the constant, the increasing
 function and the factor, or the end of the support that touches the sample;
 with several variables, the same lines for each of them, with its value.
 The checker takes the density from its own table, differentiates it, and
 verifies that the derivative summed over the sample is the one stated.
 
-**Least squares** (chapter 321). A request with several variables, or whose
+**Least squares** (chapter 421). A request with several variables, or whose
 function contains sums, is decided when the function has degree two in the
 variables. The subscript is `m\in\mathbb{R}` or a list of up to eight letters
 with the matching dimension, `(a,b)\in\mathbb{R}^{2}`:
@@ -4114,14 +4114,14 @@ takes, a set in which no variable can take every real value
 sample, or an answer too long to be written, as may happen with three letters
 and several penalties.
 
-The certificate (`certificate completed-squares`, chapter 321 of `checker.c`)
+The certificate (`certificate completed-squares`, chapter 421 of `checker.c`)
 holds the point or the set, the sums over the sample, the increasing functions,
 the coefficients of the squares and the least value. The checker verifies that
 every sum is the sum of its summand, that the function is identically the
 constant plus the squares, that each coefficient is positive, and that the
 squares vanish at the written points.
 
-**Global extrema of a function of one variable** (chapter 324). When the function
+**Global extrema of a function of one variable** (chapter 424). When the function
 or the likelihood contains one variable and no other letter, apart from a factor
 or a constant that does not matter, its derivative may change sign several times
 and may not exist at some points. The function may contain `\left|\cdot\right|`,
@@ -4143,11 +4143,11 @@ solutions of the second are the answer. The value must be a number that these
 methods accept, so an extremum at an irrational point without a short form stays
 without a verdict, as does an extremum that is not reached.
 
-The certificate (`certificate global-extremum`, chapter 324 of `checker.c`) holds
+The certificate (`certificate global-extremum`, chapter 424 of `checker.c`) holds
 the function to be compared and its value, the certificates of the two sets, a
 point of the second one, and the factor that links that function to the request.
 
-**Limits of expectations** (chapter 322). `Mean`, `Prob` and `Var` with the law
+**Limits of expectations** (chapter 422). `Mean`, `Prob` and `Var` with the law
 in the subscript may stand in the function of a limit, as a request or before
 an equality:
 
@@ -4167,7 +4167,7 @@ near the point. The first parameter of a binomial law is a whole number, so it
 may contain the letter of the limit only when that goes to `+\infty`.
 
 The program replaces each expectation by its certified formula, as in chapter
-319, and decides the limit of the function that remains: with the methods for
+419, and decides the limit of the function that remains: with the methods for
 limits when it has no other letter, otherwise by writing `n=\frac{1}{s}` or
 `t=a+s` and the function as `\frac{U}{s^{k}}`, with `U` continuous at `s=0`. The
 limit is the value of `U` there when `k` is zero; otherwise it is infinite, and
@@ -4176,7 +4176,7 @@ false when it fails for some of their values. An expectation that exists only un
 conditions, such as `\operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(nX^{n})`
 for `n>-1`, must exist near the point. When the function is not continuous in
 `s`, as `(1-\frac{t}{n})^{n}`, its expansion in powers of `s` gives the limit
-(chapter 325). The program does not decide an expectation without a formula, or a
+(chapter 425). The program does not decide an expectation without a formula, or a
 law defined on one side of the point when the limit is taken from both.
 
 When the sign of an infinite limit depends on the parameters, the answer lists the
@@ -4191,14 +4191,14 @@ Where the leading coefficient is zero the next one decides, up to four times.
 `\nexists` says that the limits from the two sides are different. An equality that
 holds only in some cases is false.
 
-The certificate (`certificate expectation-limit`, chapter 322 of `checker.c`)
+The certificate (`certificate expectation-limit`, chapter 422 of `checker.c`)
 holds the certificates of the expectations, the limit, values of the parameters
 for which the laws exist near the point, and either `k` and `U`, after one line
 for each division into cases, or the certificate of the limit. The checker replaces the expectations by itself,
 verifies the domain of each law in the whole neighbourhood, that the two
 functions are identical, and that `U` is continuous at `s=0`.
 
-**Convergence in probability and in law** (chapter 326).
+**Convergence in probability and in law** (chapter 426).
 `\operatorname{plim}_{X_{1},\ldots,X_{n}\sim L}(T)` asks for the number to which the
 statistic `T` of an independent sample converges in probability when `n` goes to
 infinity, and `\operatorname{dlim}` for its limit law. With one observation and a law
@@ -4228,7 +4228,7 @@ limit of the logarithm of the moment generating function.
 There is no verdict for sample quantiles, for a sum of squares of several
 fluctuations, for a law whose mean or variance the program cannot compute, for an
 extreme where the density is zero or infinite, and for an equality that holds only
-under conditions. The certificate (`certificate convergence`, chapter 326 of
+under conditions. The certificate (`certificate convergence`, chapter 426 of
 `checker.c`) holds the certificates of the expectations, the limit of each
 statistic, the root of `n` and the number of coefficients. The checker repeats the
 expansion by itself.
@@ -4237,7 +4237,7 @@ The script `tools/fuzz/fuzz_statistics.py` compares random expectations, maxima,
 least squares, limits and convergences with independent oracles and alters their
 certificates.
 
-**Estimability under a binomial law** (chapters 44 and 318). The request
+**Estimability under a binomial law** (chapters 44 and 418). The request
 `\operatorname{Estimable}_{X\sim\operatorname{Bin}(n,p)}(g)` asks for which
 sample sizes `n` some statistic of `X` has expectation `g` for every `p` in
 `(0,1)`. The answer is `n \ge k` or `\varnothing`:
@@ -4922,7 +4922,7 @@ are not proved. Random variables with infinitely many values, densities and
 named laws are not part of this form: see 5.11 and, for integrals of
 densities over half lines, 5.40.
 
-**Measures on finitely many sets** (chapter 328). A group
+**Measures on finitely many sets** (chapter 428). A group
 `\forall\mu,\nu\in\operatorname{Meas}(\Omega)` declares measures on the same
 $\sigma$-algebra $\mathcal{F}$, with values in $[0,+\infty]$: nothing says that
 they are finite or have mass 1. The names are `\mu`, `\nu`, `\lambda`, `\rho`,
@@ -4956,7 +4956,7 @@ the finite atoms: it has a solution, which is a finite space, or nonnegative
 weights that add its inequalities up to an impossible one (Farkas' lemma). An
 absolute continuity is not linear, so the atoms where the inequalities force
 $\mu$ to be zero are found one at a time, each with its own weights. The
-certificate `measure-space` holds only the weights, or the space: chapter 328 of
+certificate `measure-space` holds only the weights, or the space: chapter 428 of
 `checker.c` reads the statement, lists the cases again and adds the
 inequalities up. Sequences of sets (continuity, Borel–Cantelli), the
 construction of measures, products and densities are not part of this form.

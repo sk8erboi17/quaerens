@@ -1325,26 +1325,26 @@
  *  291. Fase comune: l'insieme angolare e la catena del cambio di variabile.
  *  292. Fase comune: i pezzi monotoni e le famiglie di controimmagini.
  *  293. Fase comune: la risposta, la rilettura e il certificato.
- *  316. Integrali a pezzi: i valori assoluti, i massimi e i minimi (prima di prove_core_body()).
- *  317. La media di una funzione come integrale contro la densità della legge.
- *  323. Leggi discrete: la media come somma finita più una coda nota.
- *  320. Il massimo di una funzione di una o più variabili e la massima
+ *  416. Integrali a pezzi: i valori assoluti, i massimi e i minimi (prima di prove_core_body()).
+ *  417. La media di una funzione come integrale contro la densità della legge.
+ *  423. Leggi discrete: la media come somma finita più una coda nota.
+ *  420. Il massimo di una funzione di una o più variabili e la massima
  *       verosimiglianza: il segno della derivata, il bordo del sostegno, o la
  *       sola radice di un'equazione senza formula.
- *  321. I minimi quadrati come algebra lineare: una funzione di secondo grado
+ *  421. I minimi quadrati come algebra lineare: una funzione di secondo grado
  *       è una costante più quadrati, e i minimi sono un punto o un insieme.
- *  324. Il minimo globale di una funzione di una variabile: i candidati, e i
+ *  424. Il minimo globale di una funzione di una variabile: i candidati, e i
  *       due insiemi in cui la funzione non supera il valore più piccolo.
- *  325. Sviluppi asintotici: il limite di una funzione quando n = u^{-r}.
- *  327. Medie di potenze e logaritmi, con una lettera nell'esponente.
- *  319. Medie, probabilità e varianze dentro un enunciato: si sostituiscono i
+ *  425. Sviluppi asintotici: il limite di una funzione quando n = u^{-r}.
+ *  427. Medie di potenze e logaritmi, con una lettera nell'esponente.
+ *  419. Medie, probabilità e varianze dentro un enunciato: si sostituiscono i
  *       valori certificati e si decide il confronto che resta.
- *  322. Il limite di una media: la formula al posto della media, poi il limite.
- *  326. Convergenza in probabilità e in legge: legge dei grandi numeri, teorema
+ *  422. Il limite di una media: la formula al posto della media, poi il limite.
+ *  426. Convergenza in probabilità e in legge: legge dei grandi numeri, teorema
  *       del limite centrale, metodo delta, estremi del campione.
- *  328. Misure su un numero finito di insiemi: celle, misure infinite, e uno
+ *  428. Misure su un numero finito di insiemi: celle, misure infinite, e uno
  *       spazio o dei pesi di Farkas.
- *  318. La stimabilità come problema di analisi: un bersaglio è un polinomio?
+ *  418. La stimabilità come problema di analisi: un bersaglio è un polinomio?
  *  312. Controimmagini di semirette e separazione razionale.
  *  277. Il ponte dagli insiemi di soluzioni certificati ai "per ogni" e agli
  *       "esiste", per ogni metodo che risolve richieste (set-bridge).
@@ -6585,7 +6585,7 @@ typedef enum {
     FN_MIN, FN_MAX, /* estremi di due numeri reali, con controllo del dominio */
     FN_SI, FN_EI, FN_LI, FN_FRESNEL_C, FN_FRESNEL_S, /* integrali speciali con densità e dominio reali */
     FN_PROBIT,  /* quantile della normale standard, inversa di Phi su (0,1) */
-    FN_DIGAMMA, /* la digamma \Gamma'(a)/\Gamma(a), per a > 0 (capitolo 320) */
+    FN_DIGAMMA, /* la digamma \Gamma'(a)/\Gamma(a), per a > 0 (capitolo 420) */
     FN_CONJUGATE /* coniugazione della variabile di un insieme complesso */
 } Function;
 
@@ -36452,7 +36452,7 @@ static const char *geo_read(const char *text, GeoStatement *s) {
  *     \operatorname{Var}(g)  \operatorname{Cov}(g, h)
  *
  * Un gruppo \forall \mu, \nu \in \operatorname{Meas}(\Omega) dichiara misure
- * qualsiasi, anche infinite, e l'enunciato va al capitolo 328. I suoi termini
+ * qualsiasi, anche infinite, e l'enunciato va al capitolo 428. I suoi termini
  * sono fatti di \mu(E), numeri, \infty, |T|, \max(T, T) e \min(T, T), e ci sono
  * due atomi in più: \nu \ll \mu e \mu \perp \nu.
  *
@@ -36478,7 +36478,7 @@ static const char *geo_read(const char *text, GeoStatement *s) {
 #define PROB_LETTERS 8     /* lettere dichiarate, eventi e variabili insieme */
 #define PROB_VALUES 8      /* valori di una variabile */
 #define PROB_NODES 4096    /* nodi di un enunciato */
-#define PROB_MEASURES 3    /* misure dichiarate (328) */
+#define PROB_MEASURES 3    /* misure dichiarate (428) */
 
 /* Le relazioni di un confronto, come sono scritte. */
 typedef enum { PR_EQ, PR_NE, PR_LT, PR_LE, PR_GT, PR_GE } ProbRelation;
@@ -36501,7 +36501,7 @@ typedef enum {
     PB_MEAN,      /* \mathbb{E}[a], o \mathbb{E}[a \mid b]: a variabile, b evento */
     PB_VARIANCE,  /* \operatorname{Var}(a) */
     PB_COV,       /* \operatorname{Cov}(a, b) */
-    /* Solo dove sono dichiarate misure (328): le legge e le usa quel capitolo. */
+    /* Solo dove sono dichiarate misure (428): le legge e le usa quel capitolo. */
     PB_MEASURE,   /* la misura numero letter dell'evento a */
     PB_INFINITY,  /* +\infty */
     PB_ABSOLUTE,  /* |a| */
@@ -36522,7 +36522,7 @@ typedef enum {
     PB_INDEP,     /* le count parti di part[] indipendenti nel loro insieme: eventi o PB_RV */
     PB_SUBSET,    /* a \subseteq b */
     PB_SAME,      /* a = b tra eventi */
-    /* Tra due misure, i numeri letter e count (328). */
+    /* Tra due misure, i numeri letter e count (428). */
     PB_BELOW,     /* letter \ll count: dove count è zero lo è anche letter */
     PB_SINGULAR   /* letter \perp count: vivono su insiemi disgiunti */
 } ProbKind;
@@ -36783,7 +36783,7 @@ static ProbNode *prob_event_list(void) {
     return e;
 }
 
-/* Il fattore di un termine tra misure (328), che non è un numero né una
+/* Il fattore di un termine tra misure (428), che non è un numero né una
  * parentesi: \mu(E), \infty, |T|, \max(T, T), \min(T, T). */
 static ProbNode *prob_measure_factor(void) {
     int measure = prob_measure(), largest = is_command("max");
@@ -37063,7 +37063,7 @@ static ProbNode *prob_atom(void) {
         parser_restore(state);
     }
 
-    /* \nu \ll \mu e \mu \perp \nu (328); altrimenti la misura apre un termine. */
+    /* \nu \ll \mu e \mu \perp \nu (428); altrimenti la misura apre un termine. */
     int measure = prob_measure();
     if (measure >= 0) {
         next_token();
@@ -37174,7 +37174,7 @@ static const char *prob_read(const char *text, ProbStatement *s) {
 }
 
 /* 1 se text comincia con un prefisso di eventi o di variabili aleatorie
- * (125), 2 se tra le lettere c'è una misura (328): il resto lo legge
+ * (125), 2 se tra le lettere c'è una misura (428): il resto lo legge
  * prob_read(). Non tocca il deposito. */
 static int prob_ours(const char *text) {
     if (!strstr(text, "\\mathcal{F}") && !strstr(text, "\\Omega")) return 0;
@@ -40549,7 +40549,7 @@ static int nf_statistical_request(NfReader *r) {
         nf_problem(r,NF_SHAPE_MALFORMED,p<r->count?r->token[p].at:r->length,p<r->count?r->token[p].end:r->length,0,"the request arguments in parentheses","the statistical request needs its arguments in parentheses");return -1;
     }
     size_t close=r->token[p].mate;
-    /* Una media seguita da altro è un numero dentro un enunciato (319). */
+    /* Una media seguita da altro è un numero dentro un enunciato (419). */
     if(close+1!=r->count && !strcmp(names[selected],"Mean")) { r->shape.family=before; return 0; }
     if(!nf_formula(r,p+1,close,0))return -1;
     if(close+1!=r->count) {
@@ -120182,7 +120182,7 @@ static Node *derive(const Node *f, int x) {
             Node *scale=node_call(FN_ROOT,node_new(N_MUL,node_num(2),letter_node(VAR_PI)),node_num(2));
             return chain(node_new(N_MUL,scale,node_new(N_POW,letter_node('e'),exponent)),u,x);
         }
-        /* 320. La digamma è per definizione \Gamma'/\Gamma. */
+        /* 420. La digamma è per definizione \Gamma'/\Gamma. */
         case FN_GAMMA: return chain(node_new(N_MUL, (Node *)f, node_call(FN_DIGAMMA, u, NULL)), u, x);
         case FN_NCDF: {
             /* 128. \Phi' = \varphi, per il teorema fondamentale del calcolo:
@@ -139449,7 +139449,7 @@ static void limit_cert_node(const Node *n, int x, int y) {
     static const struct { Function fn; const char *word; } calls[] = {
         {FN_SIN, "sin"}, {FN_COS, "cos"}, {FN_TAN, "tan"}, {FN_COT, "cot"}, {FN_ARCTAN, "atan"},
         {FN_ARCSIN, "arcsin"}, {FN_ARCCOS, "arccos"}, {FN_LN, "ln"}, {FN_ABS, "abs"},
-        {FN_NCDF, "ncdf"}, /* solo nelle primitive: 30k-3a, 316f in checker.c */
+        {FN_NCDF, "ncdf"}, /* solo nelle primitive: 30k-3a, 416f in checker.c */
     };
     if (n->kind == N_SEQ) {
         cert_add("(seq ");cert_letter(n->name);cert_add(" ");limit_cert_node(n->a,x,y);cert_add(")");return;
@@ -150530,14 +150530,14 @@ static const char *improper_uncertified(int with_F, int by_parts) {
  *
  * A che cosa serve. Il certificato integral di 30cert vuole una primitiva
  * regolare sull'intervallo chiuso. Un integrale improprio ha il certificato
- * primitive-integral (capitolo 316 di checker.c): le parti, la primitiva di
+ * primitive-integral (capitolo 416 di checker.c): le parti, la primitiva di
  * ognuna, i limiti agli estremi con la sostituzione e l'ordine che il
  * capitolo 29 ha usato, e il valore. Il verificatore rifà la derivata, i
  * limiti, la regolarità su ogni parte aperta e la somma.
  *
  * Si prova prima ad affermare la convergenza assoluta, che dice di più: f è
  * integrabile secondo Lebesgue, e serve a chi legge l'integrale come una
- * media (capitolo 317). Se f cambia segno il verificatore vuole un confronto
+ * media (capitolo 417). Se f cambia segno il verificatore vuole un confronto
  * con una potenza a ogni estremo: dal termine principale f ~ c t^{e} L^{d}
  * (29m) si sceglie s in modo che w^{s} f abbia limite finito,
  *
@@ -150549,7 +150549,7 @@ static const char *improper_uncertified(int with_F, int by_parts) {
  * afferma la sola convergenza dell'integrale improprio.
  *
  * Senza primitiva un integrale infinito, o che non esiste, si certifica
- * lo stesso (316e di checker.c): a ogni estremo o il confronto di sopra, o
+ * lo stesso (416e di checker.c): a ogni estremo o il confronto di sopra, o
  * w f -> L con L diverso da zero o infinito, e allora f supera c/w, che
  * diverge sia in un punto sia all'infinito. */
 
@@ -150710,7 +150710,7 @@ static void improper_certify(Verdict *verdict, int x, const char *f_text, const 
         }
     }
     /* Un integrale infinito di segno variabile: gli estremi in cui diverge non
-     * hanno un confronto integrabile, e la primitiva non serve (316e). */
+     * hanno un confronto integrabile, e la primitiva non serve (416e). */
     if (!bounded && result != IMPROPER_FINITE) {
         improper_compare_certify(verdict, x, f_text, ends, result);
         if (verdict->certificate) return;
@@ -308726,7 +308726,7 @@ static int prove_phase_families(const char *source, const Formula *f, Verdict *v
 }
 
 /* =============================================================================
- * 316. INTEGRALI A PEZZI: I VALORI ASSOLUTI
+ * 416. INTEGRALI A PEZZI: I VALORI ASSOLUTI
  * =============================================================================
  *
  * A che cosa serve. \int_{-\infty}^{+\infty} |x| e^{-x^2/2} dx non ha una
@@ -308746,7 +308746,7 @@ static int prove_phase_families(const char *source, const Formula *f, Verdict *v
  * senza annullarsi. Un'equazione periodica può avere per risposta una famiglia,
  * x = \pi/6 + 2k\pi: allora si prendono i valori di k che cadono nell'intervallo.
  * Se ne mancasse uno il risultato non passerebbe: il certificato
- * primitive-integral (capitolo 316 di checker.c) vuole che ogni u abbia un
+ * primitive-integral (capitolo 416 di checker.c) vuole che ogni u abbia un
  * segno costante su ogni parte, e rifà ogni derivata, ogni limite e la somma. */
 
 enum {
@@ -308972,7 +308972,7 @@ static Node *split_resolve(const Node *tree, int x, Range at, int *known) {
     copy->c = split_resolve(tree->c, x, at, known);
     int side = 0;
 
-    /* |u|/u vale 1 o -1: così è scritto l'indicatore di un evento (317). */
+    /* |u|/u vale 1 o -1: così è scritto l'indicatore di un evento (417). */
     if (tree->kind == N_DIV && tree->a->kind == N_CALL && tree->a->op == FN_ABS && node_equal(tree->a->a, tree->b)) {
         if (range_side(sample_value(sample_tree(copy->b, x, 0, 0), x, at), &side) && side) return node_num(side);
         *known = 0;
@@ -309176,7 +309176,7 @@ static int prove_split_integral(const char *formula, Verdict *verdict) {
 }
 
 /* =============================================================================
- * 317. LA MEDIA DI UNA FUNZIONE COME INTEGRALE
+ * 417. LA MEDIA DI UNA FUNZIONE COME INTEGRALE
  * =============================================================================
  *
  * A che cosa serve. Il capitolo 44o calcola le medie con i momenti delle
@@ -309198,8 +309198,8 @@ static int prove_split_integral(const char *formula, Verdict *verdict) {
  * converge solo per oscillazione non è una media.
  *
  * LE DUE STRADE.
- *   317b. Senza parametri: split_integral(), con i valori assoluti.
- *   317c. Con lettere nei parametri o in g: la costante C della densità esce
+ *   417b. Senza parametri: split_integral(), con i valori assoluti.
+ *   417c. Con lettere nei parametri o in g: la costante C della densità esce
  *         dall'integrale, k = C h, e di \int g h si occupano 30j-1 (estremi
  *         finiti) e 127 (infiniti), che dimostrano per ogni valore dei
  *         parametri. Le lettere che la legge vuole positive sono ipotesi; se
@@ -309207,19 +309207,19 @@ static int prove_split_integral(const char *formula, Verdict *verdict) {
  *         L \ne 0 quando la risposta è per casi, e la condizione si scrive
  *         accanto alla risposta.
  *
- * IL CERTIFICATO expectation (capitolo 317 di checker.c) porta l'enunciato e
+ * IL CERTIFICATO expectation (capitolo 417 di checker.c) porta l'enunciato e
  * la risposta come sono scritti, e le prove dell'integrale. Il verificatore
  * rilegge la legge, prende la densità dalla sua tabella e scrive da sé
  * l'integrale da controllare: se qui la densità fosse sbagliata, la
  * derivata della primitiva non tornerebbe. */
 
-/* 317a. Una legge con densità: k = constant \cdot kernel sull'intervallo da
+/* 417a. Una legge con densità: k = constant \cdot kernel sull'intervallo da
  * low a high (NULL se infinito). Nei testi x è l'osservazione, p e q i
  * parametri, g la costante di normalizzazione: normalizer è 1 se è
  * \Gamma(p), 2 se è B(p, q), 0 se non c'è. positive dice quali parametri la
  * legge vuole positivi (bit 1 p, bit 2 q).
  *
- * Warning: è la stessa tabella di ck_density_laws[] nel capitolo 317 di
+ * Warning: è la stessa tabella di ck_density_laws[] nel capitolo 417 di
  * checker.c, scritta due volte apposta: se aggiungi una legge, aggiorna anche
  * quella. */
 typedef struct {
@@ -309265,7 +309265,7 @@ static Node *expectation_end(int sign) {
 
 /* Legge un evento sull'osservazione, un'unione (\lor) di intersezioni
  * (\land) di confronti anche a catena, e ne ritorna l'indicatore: quello di
- * w > 0 è (1 + |w|/w)/2, fuori dagli zeri di w (capitolo 317 di checker.c). */
+ * w > 0 è (1 + |w|/w)/2, fuori dagli zeri di w (capitolo 417 di checker.c). */
 static Node *expectation_event(void) {
     Node *any = NULL, *one = node_num(1);
     for (;;) {
@@ -309449,7 +309449,7 @@ static const char *expectation_certify(const char *source, const char *answer, i
     return ck_check(&text, &why, checker_steps()) == CK_ACCEPTED ? NULL : why;
 }
 
-/* 317b. La media senza parametri. Scrive la risposta in answer e la
+/* 417b. La media senza parametri. Scrive la risposta in answer e la
  * dimostrazione in *shown. Ritorna NULL, o il motivo. */
 static const char *expectation_numeric(const char *source, const Expectation *q, const ExpectationText *t, char *answer, const char **shown) {
     static SplitIntegral mean, mass;
@@ -309513,7 +309513,7 @@ static Node *expectation_positive(const Node *tree, const char *positive) {
     return copy;
 }
 
-/* 317c. Un tentativo con le lettere positive dichiarate; condition è quella
+/* 417c. Un tentativo con le lettere positive dichiarate; condition è quella
  * aggiunta, o 0. Scrive la risposta in answer e la dimostrazione in *shown.
  * Ritorna NULL, o il motivo. */
 static const char *expectation_symbolic(const char *source, const ExpectationText *t, const char *positive, int condition, char *answer, const char **shown) {
@@ -309666,7 +309666,7 @@ static int solve_expectation(const char *formula, Verdict *verdict) {
 }
 
 /* =============================================================================
- * 323. LEGGI DISCRETE: SOMME FINITE E UNA CODA NOTA
+ * 423. LEGGI DISCRETE: SOMME FINITE E UNA CODA NOTA
  * =============================================================================
  *
  * Sotto una binomiale, una binomiale negativa o una Poisson la media è una
@@ -309686,10 +309686,10 @@ static int solve_expectation(const char *formula, Verdict *verdict) {
  * La famiglia. Tutti gli eventi e le funzioni che cambiano forma in un numero
  * finito di punti e poi sono polinomi. Restano fuori quelli che non smettono di
  * cambiare, come "X è pari", e gli eventi con un parametro nel confronto. La
- * giustificazione è nel capitolo 323 di checker.c. */
+ * giustificazione è nel capitolo 423 di checker.c. */
 
 /* Le funzioni che leggono i testi delle richieste, per questo capitolo e per i
- * capitoli 319-327. */
+ * capitoli 419-427. */
 
 /* Una media trovata in un testo: la parola, il pedice con le graffe, ciò che
  * sta tra le parentesi e la lettera legata. I puntatori vanno nel testo di chi
@@ -310210,7 +310210,7 @@ static int solve_count_mean(const char *formula, Verdict *verdict) {
 }
 
 /* =============================================================================
- * 320. IL MASSIMO DI UNA FUNZIONE E LA MASSIMA VEROSIMIGLIANZA
+ * 420. IL MASSIMO DI UNA FUNZIONE E LA MASSIMA VEROSIMIGLIANZA
  * =============================================================================
  *
  * Una stima di massima verosimiglianza non ha un metodo suo: è il massimo di
@@ -310249,8 +310249,8 @@ static int solve_count_mean(const char *formula, Verdict *verdict) {
  * la parte crescente si riconosce addendo per addendo. Restano fuori le
  * equazioni che non si risolvono una variabile alla volta (i due parametri
  * della Beta) e quelle in cui h non è una somma di addendi crescenti (il centro
- * della Cauchy, che con un campione di numeri è del capitolo 324). Il
- * certificato e la sua giustificazione sono nel capitolo 320 di checker.c. */
+ * della Cauchy, che con un campione di numeri è del capitolo 424). Il
+ * certificato e la sua giustificazione sono nel capitolo 420 di checker.c. */
 
 enum { OPTIMUM_STATISTICS = 16, OPTIMUM_SAMPLE = 32, OPTIMUM_FACTS = 16, OPTIMUM_PIECES = 24, OPTIMUM_SHAPE = 8, OPTIMUM_VARIABLES = 3, OPTIMUM_TERMS = 12 };
 
@@ -310258,7 +310258,7 @@ enum { OPTIMUM_STATISTICS = 16, OPTIMUM_SAMPLE = 32, OPTIMUM_FACTS = 16, OPTIMUM
  * parametri p e q; whole è 1 se il primo parametro sta anche in un fattore che
  * qui manca, e allora non può contenere la variabile.
  *
- * Warning: è la tabella ck_count_laws[] nel capitolo 320 di checker.c, scritta
+ * Warning: è la tabella ck_count_laws[] nel capitolo 420 di checker.c, scritta
  * due volte apposta. */
 typedef struct {
     const char *name, *kernel;
@@ -310290,7 +310290,7 @@ typedef struct {
 
 /* I tipi di addendo di una radice senza formula: la digamma, la digamma meno il
  * logaritmo, meno la digamma in u + b, il logaritmo, una potenza. I nomi sono
- * quelli del certificato (320f in checker.c). */
+ * quelli del certificato (420f in checker.c). */
 enum { TERM_PSI, TERM_PSILOG, TERM_PSISHIFT, TERM_LOG, TERM_POWER };
 static const char *const optimum_kinds[] = {"psi", "psilog", "psishift", "log", "power"};
 
@@ -311032,7 +311032,7 @@ static Node *optimum_settled(const Optimum *o, const Node *tree) {
     return copy;
 }
 
-/* 320c. Risolve h(t) = a passo per passo, dove t compare una volta sola. In
+/* 420c. Risolve h(t) = a passo per passo, dove t compare una volta sola. In
  * *root mette 1 se servono radici, esponenziali o logaritmi, e in *positive
  * che a deve essere positivo. NULL se h non si inverte così. */
 static Node *optimum_invert(const Node *h, int t, Node *a, int *root, int *positive) {
@@ -311139,7 +311139,7 @@ static int optimum_level(const Optimum *o, Mono m, char *text) {
     return snprintf(text, ANSWER_BYTES, "%c^{%s}", o->t, power) < ANSWER_BYTES;
 }
 
-/* 320c. Il massimo interno, dalla derivata score. */
+/* 420c. Il massimo interno, dalla derivata score. */
 static const char *optimum_interior(Optimum *o, const Node *score) {
     LawFactors divisors = {0};
     optimum_divisors(score, &divisors);
@@ -311196,7 +311196,7 @@ static const char *optimum_interior(Optimum *o, const Node *score) {
     return why;
 }
 
-/* 320f. Aggiunge by F(u) agli addendi in list, sommandolo a uno uguale. */
+/* 420f. Aggiunge by F(u) agli addendi in list, sommandolo a uno uguale. */
 static int optimum_add_term(OptimumTerm *list, int *count, int kind, Rat by, Rat u, Frac power) {
     for (int i = 0; i < *count; i++)
         if (list[i].kind == kind && rat_same(list[i].u, u) && !frac_cmp(list[i].power, power)) { list[i].by = rat_add(list[i].by, by, 0); return 1; }
@@ -311205,7 +311205,7 @@ static int optimum_add_term(OptimumTerm *list, int *count, int kind, Rat by, Rat
     return 1;
 }
 
-/* 320f. Divide il monomio m nella parte senza t, in *rest, e in quella con t, in
+/* 420f. Divide il monomio m nella parte senza t, in *rest, e in quella con t, in
  * *inside. */
 static void optimum_divide(const Optimum *o, Mono m, Mono *rest, Mono *inside) {
     for (int f = 0; f < m.count; f++) {
@@ -311214,7 +311214,7 @@ static void optimum_divide(const Optimum *o, Mono m, Mono *rest, Mono *inside) {
     }
 }
 
-/* 320f. Aggiunge agli addendi in list la funzione coefficient \cdot tree di t:
+/* 420f. Aggiunge agli addendi in list la funzione coefficient \cdot tree di t:
  * by \psi(u), by \ln u e by u^r, dove una costante è by t^0. Le somme non si
  * riducono a una frazione sola, perché 1/t + 1/(t+1) deve restare di due
  * addendi. Ritorna 0 se c'è un addendo d'altro tipo. */
@@ -311282,7 +311282,7 @@ static Node *optimum_term_tree(const Optimum *o, const OptimumTerm *a, Rat by) {
     return one ? f : node_new(N_MUL, c, f);
 }
 
-/* 320f. Verso l'estremo end (NULL se infinito) l'addendo a tende all'infinito,
+/* 420f. Verso l'estremo end (NULL se infinito) l'addendo a tende all'infinito,
  * e allora ritorna 1, o al limite che va in *limit; -1 se non si sa. */
 static int optimum_reach(const Optimum *o, const OptimumTerm *a, const Node *end, Rat *limit) {
     static char text[ANSWER_BYTES];
@@ -311317,7 +311317,7 @@ static int optimum_grows(const Optimum *o, const OptimumTerm *a) {
     return by * up * (a->kind == TERM_POWER ? frac_sign(a->power) : 1) > 0;
 }
 
-/* 320f. Unisce ogni \psi(u) con un logaritmo o una digamma di segno opposto:
+/* 420f. Unisce ogni \psi(u) con un logaritmo o una digamma di segno opposto:
  * \psi(u) - \ln u e \psi(u) - \psi(u+b) crescono, i loro sottraendi no. */
 static void optimum_pair(const Optimum *o, OptimumTerm *h, int *count) {
     for (int i = 0; i < *count; i++)
@@ -311333,7 +311333,7 @@ static void optimum_pair(const Optimum *o, OptimumTerm *h, int *count) {
         }
 }
 
-/* 320f. Dove c'è \psi(c t) scrive \ln t come \ln(c t) - \ln c, con c > 0: la
+/* 420f. Dove c'è \psi(c t) scrive \ln t come \ln(c t) - \ln c, con c > 0: la
  * costante passa in *target, e il logaritmo si può unire alla digamma. */
 static void optimum_align(const Optimum *o, OptimumTerm *h, int count, Rat *target) {
     for (int i = 0; i < count; i++)
@@ -311347,7 +311347,7 @@ static void optimum_align(const Optimum *o, OptimumTerm *h, int count, Rat *targ
         }
 }
 
-/* 320f. Prova a scrivere la derivata, somma degli addendi in list, come
+/* 420f. Prova a scrivere la derivata, somma degli addendi in list, come
  * (A - h) P: P è t^s per il coefficiente, senza segno, dell'addendo unit; A
  * sono gli addendi che divisi per P non contengono t, h l'opposto degli altri.
  * Con ask il segno ignoto di una potenza diventa una condizione. Ritorna 1 se
@@ -311418,7 +311418,7 @@ static int optimum_balance(Optimum *o, const OptimumTerm *list, int count, Frac 
     return optimum_fraction(o, target, o->target);
 }
 
-/* 320f. Se la derivata è a t^{2d+e} + b t^{d+e} + c t^{e}, divisa per -a t^{d+e}
+/* 420f. Se la derivata è a t^{2d+e} + b t^{d+e} + c t^{e}, divisa per -a t^{d+e}
  * è (-B - h), con h = t^d - D t^{-d}, B = b/a e D = -c/a. Con t > 0, a < 0 e
  * D > 0 la h cresce, e h = -B è un'equazione di secondo grado in t^d: la sua
  * sola radice positiva è (\sqrt{B^2 + 4D} - B)/2. Il massimo si scrive così
@@ -311464,7 +311464,7 @@ static const char *optimum_quadratic(Optimum *o, const Node *score) {
     return NULL;
 }
 
-/* 320f. Un massimo che è la radice di un'equazione senza formula. */
+/* 420f. Un massimo che è la radice di un'equazione senza formula. */
 static const char *optimum_root(Optimum *o, const Node *score) {
     static Optimum before;
     OptimumTerm list[OPTIMUM_TERMS];
@@ -311501,7 +311501,7 @@ static Node *optimum_touching(Optimum *o, const char *formula, int side) {
     return touch;
 }
 
-/* 320e. Con più variabili: dove la verosimiglianza non è zero il campione sta
+/* 420e. Con più variabili: dove la verosimiglianza non è zero il campione sta
  * nel sostegno chiuso. Per ogni estremo che contiene una variabile registra il
  * fatto debole dell'osservazione più vicina. */
 static void optimum_region(Optimum *o, const char *formula) {
@@ -311519,7 +311519,7 @@ static void optimum_region(Optimum *o, const char *formula) {
 }
 
 
-/* 320d. Il massimo al bordo: l'estremo end del sostegno tocca il campione. */
+/* 420d. Il massimo al bordo: l'estremo end del sostegno tocca il campione. */
 static const char *optimum_boundary(Optimum *o, const char *formula, const Node *score) {
     int low = o->from && node_has_variable(o->from, o->t), high = o->to && node_has_variable(o->to, o->t), side = high ? 1 : -1, root = 0, positive = 0;
     if (low == high) return "both ends of the support depend on the parameter";
@@ -311780,7 +311780,7 @@ static Node *optimum_derivative(Optimum *o, const char *source, const char **why
     return *why ? NULL : score;
 }
 
-/* 320e. La tappa della variabile numero k: con le altre già eliminate al loro
+/* 420e. La tappa della variabile numero k: con le altre già eliminate al loro
  * valore, il massimo in t. last è 1 per l'ultima, che può restare una radice
  * senza formula. NULL, o il motivo. */
 static const char *optimum_step(Optimum *o, const char *source, int k, int last) {
@@ -311913,7 +311913,7 @@ static const char *optimum_start(Optimum *start, const char *source, const char 
     return index ? "the letter i is not a real parameter" : NULL;
 }
 
-/* 320e. Elimina le variabili di *stage nell'ordine numero order: a ogni passo
+/* 420e. Elimina le variabili di *stage nell'ordine numero order: a ogni passo
  * il resto della divisione per quante ne restano dice quale. In stage[0],
  * stage[1], ... restano le tappe, poi si scrive la risposta. NULL, o il motivo. */
 static const char *optimum_order(Optimum *stage, OptimumAnswer *a, int order) {
@@ -311963,11 +311963,11 @@ static Verdict solve_optimum(const char *formula) {
 }
 
 /* =============================================================================
- * 321. I MINIMI QUADRATI COME ALGEBRA LINEARE
+ * 421. I MINIMI QUADRATI COME ALGEBRA LINEARE
  * =============================================================================
  *
  * La retta di regressione è il minimo di \sum_i (Y_i - a - b X_i)^2. Come nel
- * capitolo 320 non c'è un metodo per la regressione: la funzione è un
+ * capitolo 420 non c'è un metodo per la regressione: la funzione è un
  * polinomio di secondo grado nelle variabili, cioè una matrice simmetrica G in
  * più nella coordinata 1,
  *
@@ -312004,7 +312004,7 @@ static Verdict solve_optimum(const char *formula) {
  * in loro funzioni monotone, con coefficienti numerici o letterali, anche
  * sommate su un campione: medie, medie pesate, rette, piani, parabole, termini
  * di penalità, disegni in cui i parametri non sono identificabili. Il
- * certificato e la sua giustificazione sono nel capitolo 321 di checker.c. */
+ * certificato e la sua giustificazione sono nel capitolo 421 di checker.c. */
 
 enum { SQUARES_VARIABLES = 8, SQUARES_SUMS = 8, SQUARES_SETS = 1 << (SQUARES_VARIABLES + 1) };
 
@@ -312175,7 +312175,7 @@ static const char *squares_function(Squares *q, const char *text) {
     return loose ? "an observation, or its index, is outside the sums over the sample" : NULL;
 }
 
-/* 321a. Mette in *total la somma sul campione di one, scritta con le
+/* 421a. Mette in *total la somma sul campione di one, scritta con le
  * statistiche. Ritorna 0 se una potenza delle osservazioni non si separa dalle
  * variabili. */
 static int squares_total(Squares *q, const char *formula, Rat one, Rat *total) {
@@ -312201,7 +312201,7 @@ static int squares_total(Squares *q, const char *formula, Rat one, Rat *total) {
     return !failure;
 }
 
-/* 321e. Trova che cosa sta per ogni variabile in p: la lettera, la sola
+/* 421e. Trova che cosa sta per ogni variabile in p: la lettera, la sola
  * espressione in cui compare, o una loro potenza che resta monotona. Ritorna 0
  * se sono più di una. */
 static int squares_atoms(Squares *q, Poly p) {
@@ -312240,7 +312240,7 @@ static int squares_atoms(Squares *q, Poly p) {
     return 1;
 }
 
-/* 321b. Legge in gram i coefficienti di whole; 0 se non è di secondo grado. */
+/* 421b. Legge in gram i coefficienti di whole; 0 se non è di secondo grado. */
 static int squares_gram(Squares *q, Rat whole) {
     int one = q->count;
     if (squares_varies(q, whole.den) || !squares_atoms(q, whole.num)) return 0;
@@ -312332,7 +312332,7 @@ static int squares_base(Squares *q, int k, const char *text) {
     return tree && optimum_fraction(&q->of, eval(tree), q->base[k]) && !failure;
 }
 
-/* 321c. La coordinata della variabile in posizione j < rank, con la regola di
+/* 421c. La coordinata della variabile in posizione j < rank, con la regola di
  * Cramer: il sistema è "le forme sono zero", con le variabili libere tra i
  * termini noti. below è il minore di tutte le righe. */
 static const char *squares_coordinate(Squares *q, int j, Poly below) {
@@ -312351,7 +312351,7 @@ static const char *squares_coordinate(Squares *q, int j, Poly below) {
     if (failure || !optimum_fraction(o, value, text) || !squares_base(q, k, text)) return longer;
     if (!q->change[k][0]) return NULL;
 
-    /* 321e. F(v) = T: si inverte F. Una potenza dispari di un numero negativo
+    /* 421e. F(v) = T: si inverte F. Una potenza dispari di un numero negativo
      * è l'opposta di quella dell'opposto. */
     Node *f = text_tree(q->change[k]), *back = NULL;
     int root = 0, positive = 0, negative = f && q->power[k] > 1 && optimum_sign(o, value.num) * optimum_sign(o, value.den) < 0;
@@ -312371,7 +312371,7 @@ static const char *squares_coordinate(Squares *q, int j, Poly below) {
     return NULL;
 }
 
-/* 321b, 321c. Sceglie l'ordine, chiede che i pesi siano positivi e scrive
+/* 421b, 421c. Sceglie l'ordine, chiede che i pesi siano positivi e scrive
  * quadrati, punto e minimo. NULL, o il motivo. */
 static const char *squares_solve(Squares *q) {
     Optimum *o = &q->of;
@@ -312458,7 +312458,7 @@ static void squares_explain(const Squares *q, const char *value) {
 }
 
 /* 1 se formula chiede un minimo o un massimo su più coordinate, o di una somma:
- * le richieste che il capitolo 320 non legge. */
+ * le richieste che il capitolo 420 non legge. */
 static int squares_request(const char *formula) {
     const char *s = skip_layout(formula);
     if (strncmp(s, "\\operatorname{argmin}_{", 23) && strncmp(s, "\\operatorname{argmax}_{", 23)) return 0;
@@ -312557,10 +312557,10 @@ static Verdict solve_squares(const char *formula) {
 }
 
 /* =============================================================================
- * 324. IL MINIMO GLOBALE DI UNA FUNZIONE DI UNA VARIABILE
+ * 424. IL MINIMO GLOBALE DI UNA FUNZIONE DI UNA VARIABILE
  * =============================================================================
  *
- * Il capitolo 320 decide quando la derivata cambia segno una volta sola, il 321
+ * Il capitolo 420 decide quando la derivata cambia segno una volta sola, il 421
  * quando la funzione è di secondo grado. Qui c'è la strada generale per una
  * funzione che, a parte fattori e costanti, contiene una sola lettera:
  *
@@ -312569,7 +312569,7 @@ static Verdict solve_squares(const char *formula) {
  *      Una somma di logaritmi con lo stesso coefficiente diventa il prodotto
  *      degli argomenti: così la verosimiglianza di Cauchy è un polinomio;
  *   b. i candidati sono i punti in cui un valore assoluto cambia segno e quelli
- *      in cui la derivata di un pezzo è zero (la divisione è del capitolo 316);
+ *      in cui la derivata di un pezzo è zero (la divisione è del capitolo 416);
  *   c. dal candidato p con il valore più piccolo si ha m = \phi(p), e si
  *      chiedono a prove() gli insiemi \{\phi <= m\} e \{\phi < m\}. Se il secondo
  *      è vuoto, il primo è la risposta.
@@ -312583,7 +312583,7 @@ static Verdict solve_squares(const char *formula) {
  * un modello non lineare in un parametro, la verosimiglianza di Laplace e di
  * Cauchy per un campione di numeri. Fuori: un punto di minimo che non si sa
  * scrivere, come una radice di quinto grado. Il certificato e la sua
- * giustificazione sono nel capitolo 324 di checker.c. */
+ * giustificazione sono nel capitolo 424 di checker.c. */
 
 enum { GLOBAL_TERMS = 128 };
 
@@ -312738,7 +312738,7 @@ static void global_answer(int t, const char *written, char *value, size_t size, 
 }
 
 /* Legge la richiesta in *o. Le somme con estremi numerici le scrive per intero
- * il lettore del capitolo 321. NULL, o il motivo. */
+ * il lettore del capitolo 421. NULL, o il motivo. */
 static const char *global_request(Optimum *o, const char *source, const char **claim) {
     static Squares q;
     if (!strstr(source, "\\sum") || strstr(source, "\\operatorname{MLE}")) return optimum_read(o, source, claim);
@@ -312867,7 +312867,7 @@ static Verdict solve_global(const char *formula) {
 }
 
 /* =============================================================================
- * 325. SVILUPPI ASINTOTICI
+ * 425. SVILUPPI ASINTOTICI
  * =============================================================================
  *
  * Il limite di (1 - t/n)^n non si legge per sostituzione. Con n = u^{-r} e u > 0
@@ -312877,11 +312877,11 @@ static Verdict solve_global(const char *formula) {
  *     n \ln(1 - t/n) = -t - t^2 u/2 - ...
  *
  * e il coefficiente di u^0, se quelli prima sono nulli, è il limite. Lo usano i
- * limiti di medie (322d) e la convergenza degli stimatori (326), dove le altre
+ * limiti di medie (422d) e la convergenza degli stimatori (426), dove le altre
  * lettere sono le fluttuazioni del campione: il metodo delta è il primo
  * coefficiente di uno sviluppo.
  *
- * Le regole di calcolo, e perché bastano, sono nel capitolo 325 di checker.c,
+ * Le regole di calcolo, e perché bastano, sono nel capitolo 425 di checker.c,
  * che rifà lo sviluppo da sé. Qui i coefficienti sono funzioni razionali negli
  * atomi del capitolo 4, dove zero si riconosce subito; un segno che manca
  * diventa una condizione sui parametri. */
@@ -313290,7 +313290,7 @@ static int asymptotic_limit(Asymptotic *a, const Node *n, Rat *value) {
 }
 
 /* =============================================================================
- * 327. MEDIE DI POTENZE E LOGARITMI
+ * 427. MEDIE DI POTENZE E LOGARITMI
  * =============================================================================
  *
  * Il massimo di n prove uniformi porta a E[n X^n], la coda di una Pareto a
@@ -313310,9 +313310,9 @@ static int asymptotic_limit(Asymptotic *a, const Node *n, Rat *value) {
  *
  * La famiglia. Polinomi in potenze con esponenti qualunque e logaritmi di y,
  * con parametri. Restano fuori i logaritmi di una somma e le Beta con due
- * parametri diversi da 1, la cui media ha la funzione \Gamma ed è del capitolo 317.
+ * parametri diversi da 1, la cui media ha la funzione \Gamma ed è del capitolo 417.
  * Quando i parametri sono tutti numeri decide l'integrale, e questo capitolo
- * non interviene. La giustificazione è nel capitolo 327 di checker.c. */
+ * non interviene. La giustificazione è nel capitolo 427 di checker.c. */
 
 enum { POWER_TERMS = 24, POWER_LOGS = 8, POWER_RAISED = 12, POWER_LETTERS = 8, POWER_TRIES = 4096 };
 
@@ -313464,7 +313464,7 @@ static int power_expand(const PowerMean *m, const Node *n, PowerSum *out) {
 
 /* a. Legge in *m la legge di q dal lato high, e ritorna l'osservazione scritta
  * con y; NULL se la densità non è una potenza da quel lato.
- * Warning: è la tabella di ck_pwm_law() nel capitolo 327 di checker.c. */
+ * Warning: è la tabella di ck_pwm_law() nel capitolo 427 di checker.c. */
 static Node *power_law(PowerMean *m, const Expectation *q, int high) {
     Node *p = q->parameter[0], *r = q->parameter[1], *one = node_num(1), *y = letter_node(m->y), *length = one, *alpha = one, *observed = y, *distance = y;
     Num number;
@@ -313666,8 +313666,8 @@ static int solve_power_mean(const char *formula, Verdict *verdict) {
 }
 
 /* Mean_{X\sim L}(g) o Prob_{X\sim L}(A) sotto una legge con nome: prima i
- * momenti (44i, 44o), poi una somma (323), le potenze (327) o un integrale
- * (317). Se nessuno decide, il motivo è quello dell'ultimo, che copre più
+ * momenti (44i, 44o), poi una somma (423), le potenze (427) o un integrale
+ * (417). Se nessuno decide, il motivo è quello dell'ultimo, che copre più
  * funzioni. */
 static Verdict law_expectation(const char *formula) {
     Verdict moments = strstr(formula, "\\operatorname{Bin}") ? solve_binomial_mean(formula) : solve_law_mean(formula), other;
@@ -313676,10 +313676,10 @@ static Verdict law_expectation(const char *formula) {
 }
 
 /* =============================================================================
- * 319. MEDIE, PROBABILITÀ E VARIANZE DENTRO UN ENUNCIATO
+ * 419. MEDIE, PROBABILITÀ E VARIANZE DENTRO UN ENUNCIATO
  * =============================================================================
  *
- * I capitoli 44 e 317 rispondono a una domanda alla volta: quanto vale questa
+ * I capitoli 44 e 417 rispondono a una domanda alla volta: quanto vale questa
  * media. Un enunciato di statistica ne contiene di solito più d'una, dentro
  * un'uguaglianza, una disuguaglianza o un'espressione, e parla di varianze e
  * probabilità. Il metodo è la sostituzione:
@@ -313687,8 +313687,8 @@ static Verdict law_expectation(const char *formula) {
  *   a. si cerca nel testo ogni \operatorname{Mean}, \operatorname{Prob} e
  *      \operatorname{Var} con il suo pedice, a partire dalle più interne; la
  *      varianza è E[g^2] - E[g]^2, due medie;
- *   b. ogni media si risolve con i momenti (44), con una somma (323), come media
- *      di potenze (327) o con un integrale (317), e il suo valore certificato va
+ *   b. ogni media si risolve con i momenti (44), con una somma (423), come media
+ *      di potenze (427) o con un integrale (417), e il suo valore certificato va
  *      al suo posto nel testo;
  *   c. quel che resta è un confronto tra espressioni, o un'espressione da
  *      calcolare: lo decidono i conti esatti e gli intervalli. Se restano i
@@ -313698,7 +313698,7 @@ static Verdict law_expectation(const char *formula) {
  *      confronto che vale solo dove valgono non è vero per tutti i parametri, e
  *      non si dimostra.
  *
- * Il certificato e la sua giustificazione sono nel capitolo 319 di checker.c,
+ * Il certificato e la sua giustificazione sono nel capitolo 419 di checker.c,
  * che rifà la sostituzione da sé. */
 
 enum { COMPOSITION_CHILDREN = 24, COMPOSITION_SIDES = 6, COMPOSITION_POINTS = 40, COMPOSITION_LETTERS = 4, COMPOSITION_CONDITIONS = 8 };
@@ -313969,7 +313969,7 @@ static void composition_parameters(const char *source, char *letters, size_t siz
 }
 
 /* Decide un enunciato che contiene medie, probabilità o varianze con il loro
- * pedice. Ritorna 0 se formula è una sola media, che è dei capitoli 44 e 317,
+ * pedice. Ritorna 0 se formula è una sola media, che è dei capitoli 44 e 417,
  * o non ne contiene; altrimenti riempie *verdict e ritorna 1. */
 static int solve_composition(const char *formula, Verdict *verdict) {
     static char source[MAX_FORMULA], answer[ANSWER_BYTES], shown[ANSWER_BYTES];
@@ -314053,7 +314053,7 @@ static int solve_composition(const char *formula, Verdict *verdict) {
 }
 
 /* =============================================================================
- * 322. IL LIMITE DI UNA MEDIA
+ * 422. IL LIMITE DI UNA MEDIA
  * =============================================================================
  *
  * La statistica asintotica chiede il limite di una media o di una varianza
@@ -314061,7 +314061,7 @@ static int solve_composition(const char *formula, Verdict *verdict) {
  *
  *     \lim_{n\to\infty}\operatorname{Var}_{X\sim\operatorname{Bin}(n,p)}(\frac{X}{n}) = 0
  *
- * Non serve una teoria dei limiti di leggi. Il capitolo 319 mette al posto di
+ * Non serve una teoria dei limiti di leggi. Il capitolo 419 mette al posto di
  * ogni media la sua formula certificata; quel che resta è il limite di una
  * funzione G(v), e il motore ne ha due modi:
  *
@@ -314074,13 +314074,13 @@ static int solve_composition(const char *formula, Verdict *verdict) {
  *      un infinito dove E > 0, l'altro dove E < 0, e dove E = 0 si ricomincia
  *      con G - w E/s^k, che lì è la stessa funzione;
  *   d. se nessuno di questi basta, come per (1 - t/n)^n, lo sviluppo del
- *      capitolo 325 con v = \pm u^{-r} o v = a \pm u^r.
+ *      capitolo 425 con v = \pm u^{-r} o v = a \pm u^r.
  *
  * Un limite ha senso solo se le leggi esistono per tutti i v vicini al punto:
  * il motore cerca un valore delle altre lettere e un intorno in cui i parametri
  * di ogni legge sono nel loro dominio, e li scrive nel certificato. Se una media
  * esiste solo sotto condizioni, come E[X^n] per n > -1, devono valere anche
- * quelle. La giustificazione è nel capitolo 322 di checker.c. */
+ * quelle. La giustificazione è nel capitolo 422 di checker.c. */
 
 enum { MEAN_LIMIT_NEEDS = 24, MEAN_LIMIT_LETTERS = 4, MEAN_LIMIT_TRIES = 2000, MEAN_LIMIT_ORDER = 64, MEAN_LIMIT_SPLITS = 4 };
 
@@ -314546,7 +314546,7 @@ static int solve_mean_limit(const char *formula, Verdict *verdict) {
         if (!single && !s) why = "with the values in place of the expectations the limit is not decided";
     }
 
-    /* L'uguaglianza: value = L è una catena del capitolo 319. Se contiene
+    /* L'uguaglianza: value = L è una catena del capitolo 419. Se contiene
      * lettere è falsa quando lo è con i loro testimoni. */
     if (!why && claim && m.splits) {
         /* Con più casi si può solo smentirla: un infinito dove E ha il segno
@@ -314595,7 +314595,7 @@ static int solve_mean_limit(const char *formula, Verdict *verdict) {
 }
 
 /* =============================================================================
- * 326. CONVERGENZA IN PROBABILITÀ E IN LEGGE
+ * 426. CONVERGENZA IN PROBABILITÀ E IN LEGGE
  * =============================================================================
  *
  * Uno stimatore è consistente se si avvicina al parametro quando il campione
@@ -314606,8 +314606,8 @@ static int solve_mean_limit(const char *formula, Verdict *verdict) {
  *     \operatorname{dlim}_{X_{1},\ldots,X_{n}\sim L}(\sqrt{n} \cdot (T - c)) = \operatorname{N}(0,v)
  *     \operatorname{dlim}_{X\sim\operatorname{Bin}(n,\frac{t}{n}),n\to\infty}(X) = \operatorname{Poisson}(t)
  *
- * Il metodo collega tre capitoli che ci sono già: le medie (319), gli sviluppi
- * (325) e l'algebra dei coefficienti (4).
+ * Il metodo collega tre capitoli che ci sono già: le medie (419), gli sviluppi
+ * (425) e l'algebra dei coefficienti (4).
  *
  *   a. T si legge come una funzione di n e di somme \sum f(X_i), massimi e minimi
  *      del campione. Di ogni statistica si conosce la grandezza: S/n va a E f per
@@ -314635,7 +314635,7 @@ static int solve_mean_limit(const char *formula, Verdict *verdict) {
  * di cui il motore calcola i momenti che servono; con un'osservazione sola, le
  * funzioni affini di Bin, Poisson, NegBin, Gamma, N e Laplace. Restano fuori i
  * quantili campionari, le somme di quadrati di più fluttuazioni e le leggi
- * senza media. La giustificazione è nel capitolo 326 di checker.c. */
+ * senza media. La giustificazione è nel capitolo 426 di checker.c. */
 
 enum { TENDS_MEAN, TENDS_NORMAL, TENDS_EDGE, TENDS_EXPONENTIAL };
 static const char *const tendency_kinds[] = {"mean", "normal", "edge", "exponential"};
@@ -315587,7 +315587,7 @@ static Verdict solve_convergence(const char *formula) {
 }
 
 /* =============================================================================
- * 328. MISURE SU UN NUMERO FINITO DI INSIEMI
+ * 428. MISURE SU UN NUMERO FINITO DI INSIEMI
  * =============================================================================
  *
  * A che cosa serve. Il capitolo 126 decide gli enunciati sulla probabilità di
@@ -315600,7 +315600,7 @@ static Verdict solve_convergence(const char *formula) {
  *     \forall\mu,\nu\in\operatorname{Meas}(\Omega)\
  *         (\nu\ll\mu\land\mu\perp\nu\implies\nu(\Omega)=0)
  *
- * 328a. IL SIGNIFICATO. Una misura è una funzione numerabilmente additiva sulla
+ * 428a. IL SIGNIFICATO. Una misura è una funzione numerabilmente additiva sulla
  * \sigma-algebra \mathcal{F}, a valori in [0, +\infty]. Un termine può non avere
  * valore: +\infty - \infty. Le formule hanno perciò tre valori, vero, falso e
  * indefinito, con le tavole di Kleene: un'implicazione con l'ipotesi falsa è
@@ -315608,7 +315608,7 @@ static Verdict solve_convergence(const char *formula) {
  * misura, FALSE che in uno spazio è falsa. Se non è mai falsa ma in qualche
  * spazio è indefinita, la risposta manca, e si dice quale.
  *
- * 328b. LE CELLE. n insiemi dividono \Omega in 2^n celle disgiunte. La misura
+ * 428b. LE CELLE. n insiemi dividono \Omega in 2^n celle disgiunte. La misura
  * di un insieme è la somma di quelle delle sue celle, e ogni scelta di numeri in
  * [0, +\infty] per le celle è una misura su uno spazio con un punto per cella.
  * Quindi l'enunciato riguarda solo quei numeri; \Omega, come nei libri, non è
@@ -315622,7 +315622,7 @@ static Verdict solve_convergence(const char *formula) {
  *     negazione è una cella dove sono positive tutte e due: se non ci fosse, N
  *     sarebbe l'unione delle celle in cui \mu è zero.
  *
- * 328c. LA RICERCA. Si cerca uno spazio in cui l'enunciato non è vero, con un
+ * 428c. LA RICERCA. Si cerca uno spazio in cui l'enunciato non è vero, con un
  * albero di casi. I connettivi e i valori assoluti si aprono in rami, finché
  * restano confronti tra somme di misure. Per ogni ramo si sceglie quali misure
  * scritte sono infinite. Le celle di un insieme di misura finita hanno misura
@@ -315630,7 +315630,7 @@ static Verdict solve_convergence(const char *formula) {
  * insiemi già infiniti. Ora ogni confronto è deciso, o è lineare nelle misure
  * delle celle finite.
  *
- * 328d. LA CHIUSURA. Restano disuguaglianze lineari con incognite >= 0. O hanno
+ * 428d. LA CHIUSURA. Restano disuguaglianze lineari con incognite >= 0. O hanno
  * una soluzione, che è uno spazio, o dei pesi le sommano in una disuguaglianza
  * impossibile: è il lemma di Farkas, e il simplesso (18p-260a) trova l'una o gli
  * altri. Una relazione \nu \ll \mu dice "se \mu(c) = 0", che non è lineare. Ma
@@ -315643,7 +315643,7 @@ static Verdict solve_convergence(const char *formula) {
  * La famiglia. Ogni formula con confronti lineari tra misure di combinazioni di
  * insiemi, inclusioni, \ll e \perp, è decisa: è un metodo completo, nei limiti
  * MSR_* qui sotto. Fuori: i prodotti di due misure, le successioni di insiemi
- * (la continuità, Borel-Cantelli), gli integrali, che sono del capitolo 329. */
+ * (la continuità, Borel-Cantelli), gli integrali, che sono del capitolo 429. */
 
 enum {
     MSR_SETS = 6,        /* insiemi, con quelli nuovi: 64 celle, un bit ognuna */
@@ -315715,7 +315715,7 @@ typedef struct {
 static Msr msr;
 static MsrCase msr_case;
 
-/* 328b. Le celle dell'insieme e. */
+/* 428b. Le celle dell'insieme e. */
 static MsrCells msr_cells(const ProbNode *e) {
     MsrCells all = msr.sets == MSR_SETS ? ~0ULL : (1ULL << (1 << msr.sets)) - 1, in = 0;
     switch (e->kind) {
@@ -315783,7 +315783,7 @@ static void msr_compare(MsrKind kind, const ProbNode *a, const ProbNode *b) {
     msr_sum(&l->side[1], b, frac_int(1));
 }
 
-/* --- 328d. Le disuguaglianze di un caso --- */
+/* --- 428d. Le disuguaglianze di un caso --- */
 
 /* 1 se l'incognita v non è finita, o si sa che è zero: non conta. */
 static int msr_absent(int v) {
@@ -315972,7 +315972,7 @@ static void msr_model(const Frac *total, int count) {
     }
 }
 
-/* 328d. Chiude il caso preparato in msr_case, con le misure infinite dei bit di
+/* 428d. Chiude il caso preparato in msr_case, con le misure infinite dei bit di
  * infinite. Ritorna 1, o 0 con uno spazio in msr o un limite in msr.why. */
 static int msr_settle(unsigned infinite) {
     static Frac total[MSR_MASSES];
@@ -316046,7 +316046,7 @@ static int msr_side(const MsrSum *s) {
     return up && down ? 2 : up - down;
 }
 
-/* 328c. Il caso in cui sono infinite le misure dei bit di infinite. */
+/* 428c. Il caso in cui sono infinite le misure dei bit di infinite. */
 static int msr_choice(unsigned infinite) {
     for (int m = 0; m < PROB_MEASURES; m++) msr_case.finite[m] = msr_case.zero[m] = 0;
     for (int k = 0; k < msr_case.terms; k++) if (!(infinite >> k & 1)) msr_case.finite[msr_case.owner[k]] |= msr_case.term[k];
@@ -316079,7 +316079,7 @@ static int msr_choice(unsigned infinite) {
     return msr_settle(infinite);
 }
 
-/* 328c. Un ramo con soli fatti: le celle, gli insiemi misurati, e tutte le scelte
+/* 428c. Un ramo con soli fatti: le celle, gli insiemi misurati, e tutte le scelte
  * di quali misure sono infinite. */
 static int msr_leaf(void) {
     msr_case.terms = 0;
@@ -316163,10 +316163,10 @@ static int msr_branch(const MsrGoal *goals, int count, const ProbNode *a, int a_
     return closed;
 }
 
-/* 328c. Chiude il ramo in cui valgono i fatti di msr e le count formule goals,
+/* 428c. Chiude il ramo in cui valgono i fatti di msr e le count formule goals,
  * aprendo l'ultima. Con lax "vera" vuol dire non falsa, e "falsa" non vera: le
  * tavole di Kleene si aprono allo stesso modo nei due casi. Il verificatore
- * segue lo stesso ordine (328 di checker.c). */
+ * segue lo stesso ordine (428 di checker.c). */
 static int msr_close(const MsrGoal *goals, int count) {
     if (msr.why) return 0;
     if (!count) return msr_leaf();
@@ -316470,7 +316470,7 @@ static Verdict prove_measures(const char *formula) {
 }
 
 /* =============================================================================
- * 318. LA STIMABILITÀ COME PROBLEMA DI ANALISI
+ * 418. LA STIMABILITÀ COME PROBLEMA DI ANALISI
  * =============================================================================
  *
  * Il capitolo 44 decide la stimabilità sotto Bin(n, p) per i bersagli
@@ -316478,7 +316478,7 @@ static Verdict prove_measures(const char *formula) {
  * e^{p}, \ln(1 + p) o |p - 1/2| la domanda è la stessa, "g è un polinomio su
  * (0, 1)?", ma risponde l'analisi: come cresce g all'infinito, quanto valgono
  * le sue derivate vicino a un punto singolare. Le regole, con la loro
- * giustificazione, sono nel capitolo 318 di checker.c. Qui si cercano i dati:
+ * giustificazione, sono nel capitolo 418 di checker.c. Qui si cercano i dati:
  *
  *   a. i punti in cui g può smettere di essere analitica: gli zeri dei
  *      divisori, dei radicandi, degli argomenti di logaritmi e valori
@@ -316512,7 +316512,7 @@ typedef struct {
     char piece[TRANSCENDENT_CUTS + 1][ANSWER_BYTES], value[TRANSCENDENT_ORDER + 2][ANSWER_BYTES], whole[ANSWER_BYTES];
 } Transcendent;
 
-/* 318a. Mette in list[] le parti di tree i cui zeri possono interrompere
+/* 418a. Mette in list[] le parti di tree i cui zeri possono interrompere
  * l'analiticità. Ritorna 0 se sono troppe. */
 static int transcendent_collect(const Node *tree, int x, const Node **list, int *count) {
     if (!tree || !node_has_variable(tree, x)) return 1;
@@ -316573,7 +316573,7 @@ static int transcendent_point(Transcendent *t, const EndText *p, const EndText *
     return 0;
 }
 
-/* 318b. Se tutte le scritture di g sono lo stesso polinomio, mette in t->whole
+/* 418b. Se tutte le scritture di g sono lo stesso polinomio, mette in t->whole
  * una sua primitiva e in t->minimum la soglia. */
 static int transcendent_polynomial(Transcendent *t) {
     QPoly first = qpoly_zero(), whole = qpoly_zero();
@@ -316600,7 +316600,7 @@ static int transcendent_polynomial(Transcendent *t) {
     return 1;
 }
 
-/* 318c. Il confronto all'estremo infinito k di J. */
+/* 418c. Il confronto all'estremo infinito k di J. */
 static int transcendent_growth(Transcendent *t, int k) {
     static char question[MAX_FORMULA], ratio[MAX_FORMULA];
     const EndText *end = &t->end[k];
@@ -316632,7 +316632,7 @@ static int transcendent_growth(Transcendent *t, int k) {
     return 0;
 }
 
-/* 318d. La prima derivata senza un limite finito nell'estremo finito k. */
+/* 418d. La prima derivata senza un limite finito nell'estremo finito k. */
 static int transcendent_unbounded(Transcendent *t, int k) {
     t->rule = "unbounded";
     t->at_end = k;
@@ -316646,7 +316646,7 @@ static int transcendent_unbounded(Transcendent *t, int k) {
     return 0;
 }
 
-/* 318e. Le due scritture di g accanto al taglio i. */
+/* 418e. Le due scritture di g accanto al taglio i. */
 static int transcendent_kink(Transcendent *t, int i) {
     static char difference[2 * ANSWER_BYTES + 64];
     snprintf(difference, sizeof difference, "\\left(%s\\right) - \\left(%s\\right)", t->piece[i - 1], t->piece[i]);
@@ -317633,9 +317633,9 @@ static Verdict prove_core_body(const Item *item) {
         {
             /* Con una variabile sola, se il grado è più alto resta il metodo generale. */
             Verdict squares = solve_squares(formula), global = squares.outcome == NOT_PROVED || squares.outcome == UNSUPPORTED ? solve_global(formula) : squares;
-            return nfd_route("completed squares and global extrema (chapters 321 and 324)", "an argmax or argmin request over real coordinates, of a function of degree two, or of one variable", global.outcome == UNSUPPORTED ? squares : global);
+            return nfd_route("completed squares and global extrema (chapters 421 and 424)", "an argmax or argmin request over real coordinates, of a function of degree two, or of one variable", global.outcome == UNSUPPORTED ? squares : global);
         }
-        if (convergence_request(formula)) return nfd_route("convergence of statistics (chapter 326)",
+        if (convergence_request(formula)) return nfd_route("convergence of statistics (chapter 426)",
             "a plim or dlim request with a sample X_{1},\\ldots,X_{n}\\sim L, or X\\sim L,n\\to\\infty, in the subscript", solve_convergence(formula));
         if (optimum_request(formula)) {
             /* Su tutta la retta, se la derivata non basta si completa il quadrato:
@@ -317646,12 +317646,12 @@ static Verdict prove_core_body(const Item *item) {
                  * non c'è altro da dire si rifà il verdetto, che il tentativo
                  * ha sovrascritto. */
                 Verdict known = solve_global(formula);
-                if (known.certificate) return nfd_route("global extrema (chapter 324)", "an argmax, argmin or MLE request of a function of one real variable", known);
+                if (known.certificate) return nfd_route("global extrema (chapter 424)", "an argmax, argmin or MLE request of a function of one real variable", known);
                 maximum = solve_optimum(formula);
             }
             Verdict squares = maximum.outcome == NOT_PROVED ? solve_squares(formula) : maximum;
             Verdict global = squares.certificate ? squares : solve_global(formula);
-            return nfd_route("maximum of a function of real variables, one at a time (chapters 320, 321 and 324)",
+            return nfd_route("maximum of a function of real variables, one at a time (chapters 420, 421 and 424)",
                 "an argmax, argmin or MLE request with its variables and their open intervals in the subscript", global.certificate || (maximum.outcome == NOT_PROVED && global.outcome == NOT_PROVED) ? global : maximum);
         }
         Verdict linear_approximation;
@@ -317907,9 +317907,9 @@ static Verdict prove_core_body(const Item *item) {
     if (strstr(formula, "\\operatorname{Mean}_{") || strstr(formula, "\\operatorname{Prob}_{") || strstr(formula, "\\operatorname{Var}_{")) {
         if (stack_guard) return too_long;
         Verdict composed;
-        if (solve_mean_limit(formula, &composed)) return nfd_route("limits of expectations (chapter 322)",
+        if (solve_mean_limit(formula, &composed)) return nfd_route("limits of expectations (chapter 422)",
             "a limit at a rational point or at infinity of one product, with Mean, Prob and Var of laws written in their subscripts", composed);
-        if (solve_composition(formula, &composed)) return nfd_route("expectations inside a statement (chapter 319)",
+        if (solve_composition(formula, &composed)) return nfd_route("expectations inside a statement (chapter 419)",
             "a comparison, or an expression, with Mean, Prob and Var of laws written in their subscripts", composed);
     }
     if (strstr(formula, "\\operatorname{Mean}") && strstr(formula, "\\operatorname{Bin}")) {
@@ -318176,11 +318176,11 @@ static Verdict prove_core_body(const Item *item) {
         if (integral_transform(formula,&pieces,1)) return pieces;
         Verdict integral = prove_integral(formula, variable, has_base, base);
 
-        /* 316. Un valore assoluto divide l'intervallo. La strada nuova
+        /* 416. Un valore assoluto divide l'intervallo. La strada nuova
          * riscrive la dimostrazione: se si ferma, quella di prima si rifà. */
         if (integral.outcome != UNSUPPORTED && !integral.certificate) {
             int split = prove_split_integral(formula, &pieces);
-            if (split > 0) return nfd_route("integrals by parts of the interval (chapter 316)", "a definite integral with absolute values, a maximum or a minimum", pieces);
+            if (split > 0) return nfd_route("integrals by parts of the interval (chapter 416)", "a definite integral with absolute values, a maximum or a minimum", pieces);
             if (split < 0) integral = prove_integral(formula, variable, has_base, base);
         }
         if (integral_transform(formula,&integral,0)) return integral;
@@ -320646,9 +320646,9 @@ static Verdict prove_with_context_raw(const Item *item) {
     if (events) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
         stack_guard = 0;
-        /* 328. Con misure qualsiasi al posto di \Pr l'enunciato è di un altro
+        /* 428. Con misure qualsiasi al posto di \Pr l'enunciato è di un altro
          * capitolo, che ammette masse infinite. */
-        if (events == 2) return nfd_route("measures of finitely many sets (chapters 125 and 328)",
+        if (events == 2) return nfd_route("measures of finitely many sets (chapters 125 and 428)",
                          "\\forall\\mu\\in\\operatorname{Meas}(\\Omega)\\ \\forall A,B\\in\\mathcal{F}, then a formula with \\mu(A), \\infty, \\subseteq, \\ll, \\perp, as in section 5.39",
                          prove_measures(item->formula));
         return nfd_route("finite probability models (chapters 125 and 126)",

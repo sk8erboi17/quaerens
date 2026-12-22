@@ -27468,7 +27468,7 @@ static int test_nonlinear_phase(void) {
  * 12.25 test_split_integrals
  * -----------------------------------------------------------------------------
  *
- * Gli integrali a pezzi (capitolo 316 di main.c e di checker.c) e gli
+ * Gli integrali a pezzi (capitolo 416 di main.c e di checker.c) e gli
  * impropri con il loro certificato (30k-5): valori assoluti, massimi, un
  * integrale infinito o che non esiste anche senza primitiva, una costante
  * annidata in un prodotto (30c-2b). Le risposte attese sono conti a mano,
@@ -39429,7 +39429,7 @@ static int test_moment_steps(void) {
  * checker.c): le risposte di tilted_means.tex hanno il testo atteso, con il
  * certificato, e si ricontrollano a mano con le generatrici dei momenti
  * (vedi l'introduzione del blocco); una media infinita si riconosce con il
- * suo integrale (317), le richieste non ammesse restano senza certificato.
+ * suo integrale (417), le richieste non ammesse restano senza certificato.
  * Ogni certificato dei momenti, con il risultato più 1, è respinto. Dei
  * passi sbagliati di false_tilted_means.tex nessuno è dimostrato, e quelli
  * segnati con 1 sono dichiarati falsi.
@@ -39823,7 +39823,7 @@ static int test_probability_rational_denominators(void) {
  * Le attese sotto la uniforme e la Laplace (44q di main.c, 21n-9 e 21n-10
  * di checker.c): le risposte di uniform_laplace_means hanno il testo atteso,
  * ricontrollato a mano nell'introduzione del blocco, con il certificato; tre
- * richieste fuori dai momenti di 44q si risolvono con un integrale (317), le
+ * richieste fuori dai momenti di 44q si risolvono con un integrale (417), le
  * altre quattro restano senza certificato. Ogni certificato dei momenti, con
  * il risultato più 1, è respinto, e nessun passo sbagliato
  * di false_uniform_laplace_means è dimostrato: tutti sono falsi.
@@ -40415,7 +40415,7 @@ static int test_constant_order(void) {
     return bad;
 }
 
-/* 16.21. Le medie come integrali contro la densità (capitolo 317 di main.c e
+/* 16.21. Le medie come integrali contro la densità (capitolo 417 di main.c e
  * di checker.c). Le risposte sono ricontrollate a mano con formule che il
  * motore non usa: E[\cos X] = 1/(1 + s^2) sotto la legge esponenziale di scala
  * s, E[\ln X] = \psi(a) - \psi(a + b) sotto la beta, E|X| = |m| + s e^{-|m|/s}
@@ -40438,7 +40438,7 @@ static int test_expectation_integrals(void) {
     return !answered || bad;
 }
 
-/* 16.22. La stimabilità di bersagli non razionali (capitolo 318 di main.c e di
+/* 16.22. La stimabilità di bersagli non razionali (capitolo 418 di main.c e di
  * checker.c): una media sotto Bin(n, p) è un polinomio in p, e l'analisi dice
  * se il bersaglio lo è. Le risposte si ricontrollano a mano. La voce 18 viene
  * dopo altre richieste apposta: una primitiva non azzerata tra una richiesta
@@ -40457,7 +40457,7 @@ static int test_estimability_targets(void) {
 }
 
 /* 16.23. La probabilità di un evento come media del suo indicatore (capitolo
- * 317), anche sotto la legge normale, con la ripartizione \Phi (316f di
+ * 417), anche sotto la legge normale, con la ripartizione \Phi (416f di
  * checker.c). I valori sono calcolati a mano dalle ripartizioni. */
 static int test_event_probabilities(void) {
     static const char *const answers[] = {
@@ -40471,7 +40471,7 @@ static int test_event_probabilities(void) {
     return !answered || bad;
 }
 
-/* 16.24. Medie, probabilità e varianze dentro un enunciato (capitolo 319):
+/* 16.24. Medie, probabilità e varianze dentro un enunciato (capitolo 419):
  * enunciati veri, falsi, richieste di un valore, e quelli che devono restare
  * senza verdetto: un infinito in una somma, una varianza che non esiste, una
  * legge interna che dipende dall'osservazione esterna, una costante non reale,
@@ -40485,7 +40485,7 @@ static int test_expectation_statements(void) {
 }
 
 /* 16.25. Punti di massimo e di minimo e stime di massima verosimiglianza
- * (capitolo 320): richieste, uguaglianze vere e false, e le richieste che
+ * (capitolo 420): richieste, uguaglianze vere e false, e le richieste che
  * devono restare senza verdetto. I valori sono calcolati a mano dalla
  * derivata della log-verosimiglianza o dal bordo del sostegno. */
 static int test_maximum_points(void) {
@@ -40509,7 +40509,7 @@ static int test_maximum_points(void) {
 }
 
 /* 16.25a. Più variabili insieme, e i massimi che sono la sola radice di
- * un'equazione senza formula (320e, 320f). I punti con i numeri e le radici
+ * un'equazione senza formula (420e, 420f). I punti con i numeri e le radici
  * sono ricalcolati con l'oracolo di tools/fuzz/fuzz_statistics.py. */
 static int test_joint_maximum_points(void) {
     static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSPPPFFFFNNNNNNNNNNN";
@@ -40528,12 +40528,12 @@ static int test_joint_maximum_points(void) {
     return test_checked_block("joint_maximum_points", "certificate maximum\n", outcomes, parts);
 }
 
-/* 16.26. Minimi quadrati (capitolo 321): richieste, uguaglianze vere e false, e
+/* 16.26. Minimi quadrati (capitolo 421): richieste, uguaglianze vere e false, e
  * le richieste che devono restare senza verdetto. I valori sono le soluzioni
  * delle equazioni normali, ricalcolate con l'oracolo di
  * tools/fuzz/fuzz_statistics.py. Due richieste in una variabile senza somme le
- * risolve la derivata (capitolo 320), e quella con le quarte potenze il metodo
- * per una variabile sola (capitolo 324), ognuna con il suo certificato. */
+ * risolve la derivata (capitolo 420), e quella con le quarte potenze il metodo
+ * per una variabile sola (capitolo 424), ognuna con il suo certificato. */
 static int test_least_squares(void) {
     static const char outcomes[] = "SSSSSSSSSSSSSSSSSSPPPFFFNSSNNNSNNXXXX";
     const char *parts[sizeof outcomes] = {
@@ -40562,7 +40562,7 @@ static int test_least_squares(void) {
     return test_checked_block("least_squares", "certificate ", outcomes, parts);
 }
 
-/* 16.27. Limiti di medie e varianze (capitolo 322): richieste, uguaglianze vere
+/* 16.27. Limiti di medie e varianze (capitolo 422): richieste, uguaglianze vere
  * e false, e le richieste che devono restare senza verdetto, tra cui quelle in
  * cui la legge non esiste da un lato del punto. I valori vengono dai momenti
  * scritti a mano, ricalcolati con l'oracolo di tools/fuzz/fuzz_statistics.py. */
@@ -40575,7 +40575,7 @@ static int test_expectation_limits(void) {
     return test_checked_block("expectation_limits", "certificate expectation-limit\n", outcomes, parts);
 }
 
-/* 16.28. Limiti di medie in cui il segno dipende da un parametro (322e): i casi
+/* 16.28. Limiti di medie in cui il segno dipende da un parametro (422e): i casi
  * si scrivono tutti, e un'uguaglianza che vale solo in alcuni è falsa. */
 static int test_expectation_limit_cases(void) {
     static const char outcomes[] = "SSSSSSSSSFFFN";
@@ -40593,7 +40593,7 @@ static int test_expectation_limit_cases(void) {
     return test_checked_block("expectation_limit_cases", "certificate expectation-limit\n", outcomes, parts);
 }
 
-/* 16.29. Eventi e funzioni sotto leggi discrete (capitolo 323): richieste,
+/* 16.29. Eventi e funzioni sotto leggi discrete (capitolo 423): richieste,
  * enunciati veri e falsi, e le richieste che devono restare senza verdetto. I
  * valori sono ricalcolati sommando la legge in un altro linguaggio. */
 static int test_discrete_laws(void) {
@@ -40631,7 +40631,7 @@ static int test_discrete_laws(void) {
 }
 
 /* 16.30. Minimi quadrati con meno quadrati che variabili, con otto variabili e
- * con parametri dentro una funzione crescente (321c e 321d): l'insieme dei
+ * con parametri dentro una funzione crescente (421c e 421d): l'insieme dei
  * minimi, scritto con le variabili libere, e i casi che devono restare senza
  * verdetto. */
 static int test_least_squares_sets(void) {
@@ -40660,7 +40660,7 @@ static int test_least_squares_sets(void) {
 }
 
 /* 16.31. Minimi e massimi globali di una funzione di una variabile (capitolo
- * 324): mediane, le leggi di Laplace e di Cauchy, più punti di minimo,
+ * 424): mediane, le leggi di Laplace e di Cauchy, più punti di minimo,
  * intervalli. I valori sono ricontrollati su una griglia dall'oracolo di
  * tools/fuzz/fuzz_statistics.py. */
 static int test_global_extrema(void) {
@@ -40674,7 +40674,7 @@ static int test_global_extrema(void) {
 }
 
 /* 16.32. Medie di potenze e logaritmi con una lettera nell'esponente (capitolo
- * 327), le varianze e i limiti che ne nascono, con le condizioni sotto cui le
+ * 427), le varianze e i limiti che ne nascono, con le condizioni sotto cui le
  * medie esistono. Un'uguaglianza che vale solo sotto condizioni non si
  * dimostra. I valori sono integrali fatti a mano, ricalcolati con la
  * quadratura di tools/fuzz/fuzz_statistics.py. */
@@ -40691,7 +40691,7 @@ static int test_power_means(void) {
 }
 
 /* 16.33. Consistenza, teorema del limite centrale, metodo delta, estremi del
- * campione e leggi che dipendono da n (capitolo 326). Le varianze sono
+ * campione e leggi che dipendono da n (capitolo 426). Le varianze sono
  * g'(m)^2 Var X, fatte a mano e ricalcolate con le differenze finite di
  * tools/fuzz/fuzz_statistics.py. Restano senza verdetto le funzioni che non
  * convergono, quelle senza valore con probabilità positiva, e le uguaglianze che
@@ -40710,7 +40710,7 @@ static int test_convergence(void) {
     return test_checked_block("convergence", "certificate ", outcomes, parts);
 }
 
-/* 16.34. Eventi con seni, coseni e tangenti (capitoli 316 e 317): il supporto si
+/* 16.34. Eventi con seni, coseni e tangenti (capitoli 416 e 417): il supporto si
  * divide dove il confronto cambia e nei poli delle tangenti. I valori sono
  * ricalcolati contando i punti di una griglia sui quantili della legge, e gli
  * eventi periodici generati a caso li confronta tools/fuzz/fuzz_statistics.py.
@@ -40733,7 +40733,7 @@ static int test_periodic_events(void) {
 }
 
 /* 16.35. Misure qualsiasi, anche infinite, su un numero finito di insiemi
- * (capitolo 328): ogni enunciato è dimostrato, o smentito da uno spazio finito,
+ * (capitolo 428): ogni enunciato è dimostrato, o smentito da uno spazio finito,
  * o resta senza risposta perché una differenza \infty - \infty non ha valore. Gli
  * enunciati generati a caso li confronta tools/fuzz/fuzz_statistics.py. */
 static int test_measure_statements(void) {
@@ -139865,12 +139865,12 @@ static int test_improper_integral_certificates(void) {
  * 25.85a test_primitive_integral_certificates
  * -----------------------------------------------------------------------------
  *
- * Certificati primitive-integral (capitolo 316 di checker.c). I certificati
+ * Certificati primitive-integral (capitolo 416 di checker.c). I certificati
  * giusti coprono un estremo in cui l'integranda non è limitata, un valore
  * assoluto con un taglio, la convergenza assoluta di una funzione che
  * oscilla, un integrale infinito, uno che non esiste, i limiti per
  * continuità, le scritture diverse di radici, esponenziali e arcotangenti
- * (316c), la divergenza senza primitiva (316e). Ogni falsificazione cambia
+ * (416c), la divergenza senza primitiva (416e). Ogni falsificazione cambia
  * una riga sola di uno di loro, e va respinta o lasciata senza controllo.
  */
 
@@ -139912,7 +139912,7 @@ static int test_primitive_integral_certificates(void) {
         PRIMITIVE_HEAD "lower 1\nupper 2\nintegrand (* (exp (/ (- x 1) 2)) (root 2 (* 8 (pi))))\nconvergence absolute\npart\n"
         "primitive (* 2 (* (exp (/ (- x 1) 2)) (root 2 (* 8 (pi)))))\nstart continuous\nfinish continuous\n"
         "value (* 4 (* (* (root 2 2) (root 2 (pi))) (- (root 2 (exp 1)) 1)))\nend\n",
-        /* 8: la densità normale standard su (0, +\infty), con la \Phi (316f). */
+        /* 8: la densità normale standard su (0, +\infty), con la \Phi (416f). */
         PRIMITIVE_HEAD "lower 0\nupper +infinity\nintegrand (/ (exp (neg (/ (^ x 2) 2))) (root 2 (* 2 (pi))))\nconvergence absolute\npart\n"
         "primitive (ncdf x)\nstart continuous\nfinish value 1 side infinity 1/t 4\nvalue (/ 1 2)\nend\n",
     };
@@ -139994,7 +139994,7 @@ static int test_primitive_integral_certificates(void) {
  * 25.85b test_expectation_certificates
  * -----------------------------------------------------------------------------
  *
- * Certificati expectation (capitolo 317 di checker.c): la media di una
+ * Certificati expectation (capitolo 417 di checker.c): la media di una
  * funzione come integrale contro la densità. L'enunciato e la risposta li
  * legge il verificatore, che scrive da sé l'integranda: per questo una
  * primitiva giusta di un altro integrale, una densità dimenticata, una legge
@@ -140094,7 +140094,7 @@ static int test_expectation_certificates(void) {
  * 25.85c test_estimability_certificates
  * -----------------------------------------------------------------------------
  *
- * Certificati estimability (capitolo 318 di checker.c): un bersaglio che non è
+ * Certificati estimability (capitolo 418 di checker.c): un bersaglio che non è
  * un polinomio su (0, 1), o che lo è con la soglia giusta. Le falsificazioni
  * più pericolose sono due: dichiarare non stimabile un polinomio, e scegliere
  * un intervallo che attraversa un punto in cui il bersaglio non è analitico.
@@ -140222,7 +140222,7 @@ static int test_estimability_certificates(void) {
  * 25.85d test_statement_mean_certificates
  * -----------------------------------------------------------------------------
  *
- * Certificati composition e moment-mean (capitolo 319 di checker.c): medie,
+ * Certificati composition e moment-mean (capitolo 419 di checker.c): medie,
  * probabilità e varianze dentro un confronto. Il verificatore rifà la
  * sostituzione da sé. Le falsificazioni cambiano un valore, l'ordine o il
  * numero dei figli, la verità dichiarata, il punto; altre chiedono una media
@@ -140425,7 +140425,7 @@ static int test_statement_mean_certificates(void) {
  * 25.85e test_maximum_certificates
  * -----------------------------------------------------------------------------
  *
- * Certificati maximum (capitolo 320 di checker.c): il punto di massimo di una
+ * Certificati maximum (capitolo 420 di checker.c): il punto di massimo di una
  * funzione o della verosimiglianza di un campione. Il verificatore scrive da sé
  * la derivata, dalla legge o dalla funzione dell'enunciato. Le falsificazioni
  * cambiano il punto, la statistica, il verso della crescita, le condizioni,
@@ -140672,7 +140672,7 @@ static int test_maximum_certificates(void) {
     return passed ? 0 : 1;
 }
 
-/* Più variabili e radici senza formula (320e, 320f). Ogni caso giusto
+/* Più variabili e radici senza formula (420e, 420f). Ogni caso giusto
  * viene cambiato in un posto solo: un valore eliminato, l'ordine delle
  * coordinate, una condizione, il segno di un addendo, la riga di un limite. Una
  * sella e un intervallo che dipende da una variabile già eliminata hanno un
@@ -140859,14 +140859,14 @@ static int test_joint_maximum_certificates(void) {
  * 25.85f test_square_certificates
  * -----------------------------------------------------------------------------
  *
- * Certificati completed-squares (capitolo 321 di checker.c): una funzione di
+ * Certificati completed-squares (capitolo 421 di checker.c): una funzione di
  * secondo grado scritta come una costante più quadrati con pesi positivi. Le
  * falsificazioni cambiano il punto, il minimo, un peso, una statistica o una
  * somma sul campione; tolgono la condizione o un quadrato; mettono una
  * variabile in un peso, un'osservazione fuori dalla sua somma, o l'indice i al
- * posto di un numero. Quando i minimi sono più di uno (321c) si cambia la retta,
+ * posto di un numero. Quando i minimi sono più di uno (421c) si cambia la retta,
  * se ne dichiara una parte o la si dichiara dove il minimo è un punto; un cambio
- * di variabile (321d) deve essere monotono.
+ * di variabile (421d) deve essere monotono.
  */
 
 /* Un certificato completed-squares: l'enunciato, il punto dichiarato, la
@@ -141119,7 +141119,7 @@ static int test_square_certificates(void) {
  * 25.85g test_expectation_limit_certificates
  * -----------------------------------------------------------------------------
  *
- * Certificati expectation-limit (capitolo 322 di checker.c): il limite di
+ * Certificati expectation-limit (capitolo 422 di checker.c): il limite di
  * un'espressione con medie, per continuità in una lettera nuova o con un
  * certificato limit. Le falsificazioni cambiano il valore, la funzione, il
  * punto, l'ordine o la verità; tolgono un testimone o ne danno uno fuori
@@ -141127,7 +141127,7 @@ static int test_square_certificates(void) {
  * allargano l'intorno fin dove non esiste; fanno andare un numero di prove a un
  * punto finito, o lo rendono frazionario; hanno una divisione per zero nel
  * punto, o un segno che dipende dal lato o da una lettera. Nei limiti per casi
- * (322e) scambiano due casi, ne tolgono uno o lo ripetono, e cambiano la
+ * (422e) scambiano due casi, ne tolgono uno o lo ripetono, e cambiano la
  * condizione, il fattore positivo, l'ordine o la funzione che resta.
  */
 
@@ -141443,7 +141443,7 @@ static int test_expectation_limit_certificates(void) {
  * 25.85h test_discrete_law_certificates
  * -----------------------------------------------------------------------------
  *
- * Certificati count-mean (capitolo 323 di checker.c): una media, o la probabilità
+ * Certificati count-mean (capitolo 423 di checker.c): una media, o la probabilità
  * di un evento, sotto una legge discreta, come somma finita più una coda. Le
  * falsificazioni fanno cominciare la coda troppo presto, le danno un altro
  * segno, un'altra funzione o un'altra media, dimenticano l'ultimo valore della
@@ -141673,7 +141673,7 @@ static int test_exact_root_certificates(void) {
  * 25.85i test_global_extremum_certificates
  * -----------------------------------------------------------------------------
  *
- * Certificati global-extremum (capitolo 324 di checker.c): il minimo di una
+ * Certificati global-extremum (capitolo 424 di checker.c): il minimo di una
  * funzione di una variabile come insieme \{\phi <= m\}, dove \{\phi < m\} è
  * vuoto. I figli sono certificati affine-absolute, che portano solo la
  * richiesta e la risposta, e per la legge di Cauchy la tabella dei segni. Le
@@ -141816,7 +141816,7 @@ static int test_global_extremum_certificates(void) {
  * 25.85k test_power_mean_certificates
  * -----------------------------------------------------------------------------
  *
- * Certificati power-mean (capitolo 327 di checker.c): la media di una somma di
+ * Certificati power-mean (capitolo 427 di checker.c): la media di una somma di
  * potenze e logaritmi, con lettere negli esponenti. Le falsificazioni tolgono la
  * condizione sull'esponente, la allentano o la contraddicono con i testimoni;
  * cambiano il valore, un termine, l'estremo da cui si misura o la legge;
@@ -141890,7 +141890,7 @@ static int test_power_mean_certificates(void) {
  * 25.85l test_convergence_certificates
  * -----------------------------------------------------------------------------
  *
- * Certificati convergence (capitolo 326 di checker.c): il limite in probabilità o in
+ * Certificati convergence (capitolo 426 di checker.c): il limite in probabilità o in
  * legge di una statistica. Ogni caso giusto viene cambiato in un posto solo: la
  * legge limite, un suo parametro, una condizione, la legge del campione, il
  * tipo di limite di una statistica, l'addendo, i testimoni, il numero dei
@@ -142072,7 +142072,7 @@ static int test_convergence_certificates(void) {
  * 25.85m test_periodic_event_certificates
  * -----------------------------------------------------------------------------
  *
- * Le probabilità di eventi con seni e tangenti (316g e 316h di checker.c). I
+ * Le probabilità di eventi con seni e tangenti (416g e 416h di checker.c). I
  * pezzi del supporto sono dentro o fuori dall'evento, e i tagli sono angoli
  * scritti: il verificatore li confronta con le soluzioni che calcola da sé. Un
  * taglio spostato di 10^{-12}, un taglio o un polo dimenticato e un pezzo
@@ -142150,7 +142150,7 @@ static int test_periodic_event_certificates(void) {
  * 25.85n test_measure_certificates
  * -----------------------------------------------------------------------------
  *
- * Certificati measure-space (capitolo 328 di checker.c), scritti a mano. Quelli
+ * Certificati measure-space (capitolo 428 di checker.c), scritti a mano. Quelli
  * giusti sono accettati: una chiusura con dei pesi, le celle azzerate lungo una
  * \ll, uno spazio che smentisce, uno che è un esempio. Quelli sbagliati sono
  * respinti: un peso cambiato, negativo o che manca, un caso dimenticato o di
